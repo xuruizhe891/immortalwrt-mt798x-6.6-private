@@ -1,0 +1,91 @@
+# rz: v7.1 | e2p firmware hotplug fallback | TL-7DR7230 v2 | CRITICAL
+# reason: 内核请求 e2p firmware 时若文件不存在，即时从 factory 提取并 patch MAC
+# history: v7.0 新增 → v7.1 移除顶层 local、head -c 精确提取、patch fallback BIN
+# depends: 85_wifi_e2p(preinit), wifi_e2p.init(init)
+# protect: merge=ours
+
+exec >> /tmp/mt7992-e2p-hotplug.log 2>&1
+echo "[$$(date '+%Y-%m-%d %H:%M:%S')] FIRMWARE=$FIRMWARE ACTION=$ACTION DEVPATH=$DEVPATH"
+
+[ "$FIRMWARE" = "e2p" ] || {
+	echo "not e2p, exit"
+	exit 0
+}
+
+[ -e "/lib/firmware/e2p" ] && {
+	echo "/lib/firmware/e2p already exists"
+	exit 0
+}
+
+[ -f "/etc/wireless/l1profile.dat" ] || {
+	echo "l1profile.dat missing"
+	exit 0
+}
+
+. /lib/functions.sh
+. /lib/functions/system.sh
+
+case "$(board_name)" in
+tplink,tl-7dr7230-v1|tplink,tl-7dr7230-v2)
+	;;
+*)
+	echo "board $(board_name) not supported"
+	exit 0
+	;;
+esac
+
+FW="/lib/firmware/e2p"
+
+# Extract EEPROM from factory partition.
+# l1profile uses offset=0x0 size=0x15c800 for TL-7DR7230 v2.
+mtd=$(find_mtd_part factory)
+mtd=$(echo "$mtd" | sed -e 's/mtdblock/mtd/')
+[ -n "$mtd" ] || {
+	echo "factory mtd not found"
+	exit 0
+}
+
+echo "extracting e2p from $mtd"
+mkdir -p /lib/firmware
+# Do NOT use 'local' at top level in ash/dash hotplug scripts.
+final_size=1427456
+if head -c "$final_size" "$mtd" > "$FW" 2>/dev/null && [ -s "$FW" ]; then
+	echo "extracted e2p using head -c"
+else
+	echo "head -c failed, trying dd+head fallback"
+	blk=4096
+	cnt=$(( (final_size + blk - 1) / blk ))
+	dd if="$mtd" bs=$blk count=$cnt 2>/dev/null | head -c "$final_size" > "$FW" 2>/dev/null
+fi
+
+[ -f "$FW" ] || {
+	echo "e2p extraction failed"
+	exit 0
+}
+ls -l "$FW"
+
+# Patch real MAC (stored at factory 0x1e001c)
+real_mac=$(mtd_get_mac_binary factory 0x1e001c)
+echo "real_mac=$real_mac"
+if [ -n "$real_mac" ] && [ "$real_mac" != "00:00:00:00:00:00" ]; then
+	band1_mac=$(macaddr_add "$real_mac" 1)
+	mac_hex=$(echo "$real_mac" | sed 's/://g')
+	band1_hex=$(echo "$band1_mac" | sed 's/://g')
+
+	echo "patching MAC $real_mac / $band1_mac"
+	printf "$mac_hex" | dd of="$FW" bs=1 seek=4 count=6 conv=notrunc 2>/dev/null
+	printf "$band1_hex" | dd of="$FW" bs=1 seek=10 count=6 conv=notrunc 2>/dev/null
+
+	# Also patch fallback BIN files, same as preinit hook
+	for bin in /lib/firmware/MT7992_MT7975_MT7979_EEPROM_BE7200_iPAiLNA.bin \
+			/lib/firmware/MT7992_EEPROM.bin \
+			/lib/firmware/MT7992_MT7978_MT7979_EEPROM_BE6500_iPAiLNA.bin; do
+		if [ -f "$bin" ]; then
+			printf "$mac_hex" | dd of="$bin" bs=1 seek=4 count=6 conv=notrunc 2>/dev/null
+			printf "$band1_hex" | dd of="$bin" bs=1 seek=10 count=6 conv=notrunc 2>/dev/null
+			echo "patched fallback BIN $bin"
+		fi
+	done
+else
+	echo "failed to read real MAC"
+fi
