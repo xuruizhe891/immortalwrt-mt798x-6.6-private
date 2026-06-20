@@ -739,7 +739,8 @@ function mtwifi_cfg_setup(argv)
                     mtwifi_up(k, cfg, nil, true)
                 else
                     nixio.syslog("info", "mtwifi-cfg: defer wifi up for " .. k)
-                    os.execute("( lock -w /tmp/mtwifi.lock && /sbin/wifi up " .. k .. " ) >/tmp/mtwifi-defer-" .. k .. ".log 2>&1 &")
+                    os.execute("rm -f /tmp/mtwifi-defer-" .. k .. ".log /tmp/mtwifi-defer-" .. k .. ".failed")
+                    os.execute("( timeout 30 lock -w /tmp/mtwifi.lock && /sbin/wifi up " .. k .. " && rm -f /tmp/mtwifi-defer-" .. k .. ".failed ) >/tmp/mtwifi-defer-" .. k .. ".log 2>&1 || touch /tmp/mtwifi-defer-" .. k .. ".failed &")
                 end
             end
         else

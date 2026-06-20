@@ -2,6 +2,7 @@
 
 local mtwifi_utils = {}
 
+local nixio = require "nixio"
 local mtwifi_logfile = "/tmp/mtwifi.log"
 
 function mtwifi_utils.esc(x)
@@ -134,8 +135,9 @@ function mtwifi_utils.wait_for_iface_state(ifname, up, timeout, interval)
 end
 
 function mtwifi_utils.sleep(s)
-    local ntime = os.clock() + s
-    repeat until os.clock() > ntime
+    local sec = math.floor(s)
+    local nsec = math.floor((s - sec) * 1e9)
+    nixio.nanosleep(sec, nsec)
 end
 
 function mtwifi_utils.log2file(str)
