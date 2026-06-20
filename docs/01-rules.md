@@ -63,6 +63,7 @@
 - `.kimi-code/skills/` 和 `.kimi-code/hooks/` 由用户维护；AI 只使用和维护现有文件。
 - 新增 skill 或 hook 需用户明确授权。
 - 改 SKILL.md 前需调用 `Skill(skill="cross-ref-sync")` 检查跨文档引用。
+- 改 `AGENTS.md` 或 `.kimi-code/hooks/*.sh` 后，需同步 `/home/rz/.kimi-code/config.toml` 中的 `[[hooks]]` 路径，确保 hook 指向当前仓库。
 
 ## 7. 沟通与命名规范
 

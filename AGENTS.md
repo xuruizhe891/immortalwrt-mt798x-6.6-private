@@ -41,7 +41,7 @@
 
 - 每个操作、每个方案都要用**完整的中文句子**解释清楚：做什么、为什么、影响范围、怎么回退
 - 需要字母序列、数字编号、缩写代号时，先向用户说明用途，用户同意并写入文档后才能使用
-- 不直接在 `main` 提交 AI 过程记录、CONTEXT、日记类内容
+- AI 过程记录、CONTEXT、日记类内容只写入 `tmp/ai-sessions/` 或 `tmp/vX.Y-work`，`main` 只接收代码、配置和用户确认的文档改动
 - 写入 `main` / `archive/*` 前必须得到用户明确授权
 - commit message 用类型前缀（`v8.1:` / `fix:` / `docs:` / `tmp:`）
 - 改 SKILL.md 前看 `docs/01-rules.md` 第 6 节
@@ -76,5 +76,37 @@
 - push origin 只在用户明确要求时讨论，默认只从上游拉取
 - 改 `docs/01-rules.md` 需用户明确授权
 - 启动 AGENTS.md 修订流程需用户明确授权
+- 改 `AGENTS.md` 或 `.kimi-code/hooks/*.sh` 后，提醒用户同步 `/home/rz/.kimi-code/config.toml` 的 `[[hooks]]` 路径
 - 仓内文档只放与仓库直接相关的内容
-- 不创造新口令 / 新编号体系 / 新 skill / 新 hook（除非用户要求）
+- 新口令 / 新编号体系 / 新 skill / 新 hook 需用户明确要求后再创建
+
+---
+
+## 7. Hook 配置
+
+本仓库使用 kimi-code PreToolUse hook 做两件事：
+
+1. **Edit/Write `.kimi-code/skills/**/SKILL.md` 时**：校验 frontmatter 是否完整，内容是否含未登记字母代号或仪式型词。
+2. **Bash 执行 destructive 命令时**：检查是否已打 `wip/pre-*` 快照 tag。
+
+把下面整块内容复制到 `.kimi-code/config.toml`。**注意路径必须是 `0621V2`，不要复制成 `0620`**：
+
+```toml
+[[hooks]]
+event = "PreToolUse"
+matcher = "^(Edit|Write)$"
+command = "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/.kimi-code/hooks/skill-edit-guard.sh"
+timeout = 5
+
+[[hooks]]
+event = "PreToolUse"
+matcher = "^Bash$"
+command = "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/.kimi-code/hooks/destructive-bash-guard.sh"
+timeout = 5
+```
+
+修改 `config.toml` 后需**重启 kimi-code CLI** 才会生效。验证命令：
+
+```bash
+bash .kimi-code/hooks/test-hooks.sh
+```
