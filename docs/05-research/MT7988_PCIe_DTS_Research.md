@@ -97,6 +97,20 @@ partition@180000 {
 
 如果 `/lib/firmware/e2p` 缺失或内容错误，驱动会 fallback 到默认 BIN，导致 MAC 变成 MTK 默认或随机地址。
 
+### 1.4 wbsys RBUS 残留禁用
+
+`target/linux/mediatek/patches-6.6/9993.patch` 向 MT7988A 通用 DTSI 注入了 `wbsys@18000000` 节点，兼容字符串为 `"mediatek,wbsys"`，默认启用。该节点会被 `pci_mediatek_rbus.c` 虚拟成一个 RBUS PCI host controller，并在总线上扫描出一个假的 PCI 设备（默认 `14c3:7981`）。TL-7DR7230 v2 实际通过 PCIe0 外接 MT7992，不需要这个内部 RBUS 控制器，因此需要在公共 DTSI 中显式禁用：
+
+```dts
+// target/linux/mediatek/dts/mt7988d-tplink-tl-7dr-common.dtsi
+
+&wbsys {
+    status = "disabled";
+};
+```
+
+如果保持启用，内核会多出一个虚假的 RBUS PCI 设备，可能与真实的 PCIe MT7992 在资源分配或驱动匹配上产生干扰。该改动已落地，后续若升级 patch 9993 或移植到同平台其他机型，需要检查是否同样需要禁用 `&wbsys`。
+
 ---
 
 ## 2. 与 MT7988A 通用 DTSI 的关系
