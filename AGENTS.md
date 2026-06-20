@@ -7,7 +7,7 @@
 
 ## 1. Skill 调用强制规则（最高优先级）
 
-以下场景命中时，**必须调用 `Skill()` 工具**，不要手动执行：
+以下场景命中时，**必须调用 `Skill()` 工具**，由运行时注入 skill 内容执行：
 
 | 场景关键词 | 必须调用的 skill |
 |---|---|
@@ -15,9 +15,9 @@
 | 即将 git commit（任何 message） | `Skill(skill="commit-message")` |
 | 即将 reset --hard / rm -rf 仓库内 / push --force / branch -D / rebase / filter-branch | `Skill(skill="pre-destructive-snapshot")` |
 | 用户说"拉上游" / "同步 origin" / 即将 git fetch origin | `Skill(skill="upstream-pull-only")` |
-| 即将改 SKILL.md 的 frontmatter / docs/01-rules.md 的 § 编号 | `Skill(skill="cross-ref-sync")` |
+| 即将改 SKILL.md 的 frontmatter / docs/01-rules.md 的节编号 | `Skill(skill="cross-ref-sync")` |
 | 即将写 commit message / docs / SKILL.md / hook stderr | `Skill(skill="naming-discipline")` |
-| 新 session 启动后用户首句不是问候 | `Skill(skill="session-resume")` |
+| 新 session 启动后用户首句是任务指令 | `Skill(skill="session-resume")` |
 | 单次 Edit/Write >30 行 / 读 ≥3 个文件 / 跨 ≥2 文件写 / 全链路任务 | `Skill(skill="delegate-to-agent")` |
 
 **为什么这一条最重要**：skill 调用率 0 是本仓反复出现的问题。skill 内容是对的，whenToUse 是精准的，但模型看到匹配场景后不调 `Skill()` 工具，而是手动读 SKILL.md 执行——这等于跳过了 skill 注册系统。调用 `Skill()` 会让运行时把 skill 内容注入为 user message，比模型自己"记得"更可靠。
@@ -27,9 +27,9 @@
 ## 2. 分支模型
 
 - **`main`**：规范主干，严格线性，只放经过用户确认的干净提交。无 AI 过程记录、无 merge commit。
-- **`archive/vX.Y-work`**：只读历史档案，保留旧阶段完整记录。不直接修改，不和 `main` 合并。
-- **`tmp/vX.Y-work`**：AI 工作区，放过程记录、上下文、实验性改动。当前是 `tmp/v8.1-work`。
-- **上游 remote**：`origin` 指向本地 `mt798x-6.6-mtwifi-new`，单向 pull-only，永不 push。
+- **`archive/vX.Y-work`**：只读历史档案，保留旧阶段完整记录。只在用户授权时参考或提取内容，不参与 `main` 的合并。
+- **`tmp/vX.Y-work`**：AI 工作区，放过程记录、上下文、实验性改动。当前阶段工作区可直接在 `tmp/ai-sessions/` 保留未提交文件。
+- **上游 remote**：`origin = https://github.com/padavanonly/immortalwrt-mt798x-6.6.git`，单向 pull-only，只从上游拉取。
 
 详细工作流见 `docs/02-engineering.md`。
 
@@ -37,13 +37,14 @@
 
 ## 3. 仓内规则总章
 
-`docs/01-rules.md` 是全部 AI 工作规则（§1-§9，115 行）。本文件不重复其内容，只列最易违反的：
+`docs/01-rules.md` 是全部 AI 工作规则。本文件不重复其内容，只列最易违反的：
 
-- 不写字母代号（Turn99 / agent-7 / U10 / R6 等），不写仪式词（铁律 / 黄金法则 / 封盘 / 决策点）
-- 不直接在 `main` commit（AI 过程记录进入 `tmp/v8.1-work`）
+- 每个操作、每个方案都要用**完整的中文句子**解释清楚：做什么、为什么、影响范围、怎么回退
+- 需要字母序列、数字编号、缩写代号时，先向用户说明用途，用户同意并写入文档后才能使用
+- 不直接在 `main` 提交 AI 过程记录、CONTEXT、日记类内容
 - 写入 `main` / `archive/*` 前必须得到用户明确授权
 - commit message 用类型前缀（`v8.1:` / `fix:` / `docs:` / `tmp:`）
-- 改 SKILL.md 前看 `docs/01-rules.md` §6
+- 改 SKILL.md 前看 `docs/01-rules.md` 第 6 节
 
 ---
 
@@ -60,19 +61,20 @@
 
 ## 5. Session 启动清单
 
-新 session 启动后（用户首句不是问候时）：
+新 session 启动后（用户首句是任务指令时）：
 
-1. `git checkout tmp/v8.1-work`（`main` 无 AI 过程文档，需先切到 AI 工作区）
+1. 切到 `main` 分支
 2. 调用 `Skill(skill="session-resume")` 执行恢复流程
-3. 恢复流程会读 `docs/01-rules.md` + git status + 最新 CONTEXT
+3. 恢复流程会读 `docs/01-rules.md` + git status + `tmp/ai-sessions/` 最新 CONTEXT
 
 ---
 
-## 6. 禁止事项
+## 6. 主动约束
 
-- 不主动改 `docs/01-rules.md`（除非用户明确要求）
-- 不主动写 CONTEXT（除非 context-archive skill 触发或用户要求）
-- 不主动 push origin（永不）
-- 不主动启动 AGENTS.md 修订流程（本文件仅用户授权后改）
-- 不在仓内复制桌面工作流文档
+- 只执行用户明确授权的操作
+- 不确定时先向用户确认，再执行
+- push origin 只在用户明确要求时讨论，默认只从上游拉取
+- 改 `docs/01-rules.md` 需用户明确授权
+- 启动 AGENTS.md 修订流程需用户明确授权
+- 仓内文档只放与仓库直接相关的内容
 - 不创造新口令 / 新编号体系 / 新 skill / 新 hook（除非用户要求）
