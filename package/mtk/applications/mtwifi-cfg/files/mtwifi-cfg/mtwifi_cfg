@@ -74,19 +74,6 @@ function diff_cfg(cfg1, cfg2)
     return diff
 end
 
-function is_dbdc_dev(dev)
-    if not dev then
-        return false
-    end
-    local cnt = 0
-    for _, d in pairs(l1dat.devname_ridx) do
-        if d.INDEX == dev.INDEX and d.mainidx == dev.mainidx then
-            cnt = cnt + 1
-        end
-    end
-    return cnt > 1
-end
-
 function vif_status(ifname)
     local flags = tonumber(utils.read_pipe("cat /sys/class/net/"..ifname.."/flags 2>/dev/null")) or 0
     if flags%2 == 1 then
@@ -231,17 +218,12 @@ function mtwifi_up(devname, cfg, restore_vifs, is_dbdc)
 
     if is_dbdc then
         local dbdc_main_dev = dev.INDEX .. "_1_1"
-        local dbdc_main = l1dat.devname_ridx[dbdc_main_dev]
-        if not dbdc_main then
-            nixio.syslog("err", "mtwifi-cfg: dbdc main dev " .. dbdc_main_dev .. " not found")
-            return
-        end
-        local dbdc_main_ifname = dbdc_main.main_ifname
+        local dbdc_main_ifname = l1dat.devname_ridx[dbdc_main_dev].main_ifname
 
         if not is_dbdc_inited(dbdc_main_ifname) then
             nixio.syslog("info", "mtwifi-cfg: dbdc card init...")
             ifup(dbdc_main_ifname)
-            utils.wait_for_iface_state(dbdc_main_ifname, true, 3, 0.2)
+            utils.sleep(1)
             ifdown(dbdc_main_ifname)
         end
 
@@ -306,9 +288,7 @@ function mtwifi_reinstall()
     --os.execute("rmmod mt7915_mt_wifi")
     os.execute("rmmod mt_wifi")
 
-    if not utils.wait_for_module_unloaded("mt_wifi", 10, 0.2) then
-        nixio.syslog("warn", "mtwifi-cfg: mt_wifi module still loaded after rmmod")
-    end
+    utils.sleep(2)
 
     nixio.syslog("info", "mtwifi-cfg: reload mtwifi module...")
 
@@ -319,16 +299,7 @@ function mtwifi_reinstall()
     --os.execute("modprobe mtfwd")
     --os.execute("modprobe mt_whnat")
 
-    if not utils.wait_for_module_loaded("mt_wifi", 10, 0.2) then
-        nixio.syslog("warn", "mtwifi-cfg: mt_wifi module not loaded after modprobe")
-    end
-
-    if not utils.wait_for_module_loaded("mtk_warp", 10, 0.2) then
-        nixio.syslog("warn", "mtwifi-cfg: mtk_warp module not loaded after modprobe")
-    end
-    if not utils.wait_for_module_loaded("mtk_warp_proxy", 10, 0.2) then
-        nixio.syslog("warn", "mtwifi-cfg: mtk_warp_proxy module not loaded after modprobe")
-    end
+    utils.sleep(1)
 end
 
 function __exec_iwpriv_cmd(ifname, key, val)
@@ -726,7 +697,7 @@ function mtwifi_cfg_setup(argv)
         end
     end
 
-    if is_dbdc_dev(dev) then
+    if string.find(profile, "dbdc") then
         if reinstall_wifidrv then
             for k, _ in pairs(l1dat.devname_ridx) do
                 mtwifi_down(k)
@@ -738,8 +709,7 @@ function mtwifi_cfg_setup(argv)
                 if k == devname then
                     mtwifi_up(k, cfg, nil, true)
                 else
-                    nixio.syslog("info", "mtwifi-cfg: defer wifi up for " .. k)
-                    os.execute("( lock -w /tmp/mtwifi.lock && /sbin/wifi up " .. k .. " ) >/tmp/mtwifi-defer-" .. k .. ".log 2>&1 &")
+                    os.execute("/sbin/wifi up " .. k) -- TODO: may cause deadlock
                 end
             end
         else

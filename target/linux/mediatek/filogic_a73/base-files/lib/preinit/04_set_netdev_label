@@ -1,7 +1,3 @@
-# rz: v7.0 | netdev label preinit hook | TL-7DR7230 v2 | CRITICAL
-# reason: 设置 eth/lan/wan 接口 label，保证用户空间脚本识别正确
-# protect: merge=ours
-
 set_netdev_labels() {
 	local dir
 	local label
@@ -10,14 +6,6 @@ set_netdev_labels() {
 	for dir in /sys/class/net/*; do
 		[ -r "$dir/of_node/label" ] || continue
 		read -r label < "$dir/of_node/label"
-		netdev="${dir##*/}"
-		[ "$netdev" = "$label" ] && continue
-		ip link set "$netdev" name "$label"
-	done
-
-	for dir in /sys/class/net/*; do
-		[ -r "$dir/of_node/openwrt,netdev-name" ] || continue
-		read -r label < "$dir/of_node/openwrt,netdev-name"
 		netdev="${dir##*/}"
 		[ "$netdev" = "$label" ] && continue
 		ip link set "$netdev" name "$label"
