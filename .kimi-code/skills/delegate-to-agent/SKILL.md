@@ -28,4 +28,4 @@ whenToUse: 当前任务即将出现：单次 Edit/Write 累计 >30 行；单次�
 
 - 派完 agent 又自己 Read/Grep 验证一遍（浪费 context）
 - 让一个子 agent 同时干读 + 写 + 验证 + commit（拆成多个）
-- 在主上下文先做三轮搜索式阅读再决定委派（先委派一个 explore agent 摸底）
+- 在主上下文先做三轮搜索式阅读再决定委派（先委派一个 explore agent 了解情况）
