@@ -113,7 +113,7 @@ diff -u -r a/arch/arm64/boot/dts/mediatek/mt7988a.dtsi b/arch/arm64/boot/dts/med
 +		wmcpu_emi: wmcpu-reserved@50000000 {
 +			compatible = "mediatek,wmcpu-reserved";
  			no-map;
-+			reg = <0 0x50000000 0 0x0>;
++			reg = <0 0x50000000 0 0x00100000>;
  		};
 -
 -		wo_emi0: wo-emi@4f600000 {

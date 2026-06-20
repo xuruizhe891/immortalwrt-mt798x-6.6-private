@@ -1,4 +1,5 @@
-/*   This program is free software; you can redistribute it and/or modify
+/* rz-modified: TL-7DR7230 v2 HNAT PPD NULL pointer fix
+ *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
  *   the Free Software Foundation; version 2 of the License
  *
@@ -10,6 +11,14 @@
  *   Copyright (C) 2014-2016 Sean Wang <sean.wang@mediatek.com>
  *   Copyright (C) 2016-2017 John Crispin <blogic@openwrt.org>
  */
+
+/*
+ * rz: v7.0 | HNAT PPD NULL pointer fix | TL-7DR7230 v2 | CRITICAL
+ * reason: br-lan 未建立时 g_ppdev/ppd_dev 可能为 NULL，导致 panic
+ * history: v7.0 增加 NULL 检查
+ * protect: merge=ours
+ */
+
 
 #include <linux/netfilter_bridge.h>
 #include <linux/netfilter_ipv6.h>
@@ -386,8 +395,11 @@ void ppd_dev_setting(void)
                 hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth0");
                 }
 		}
-	pr_info("%s : now rx dev: %s, tx dev: %s\n", 
-		__func__, hnat_priv->g_ppdev->name, ppd_dev->name);
+	if (hnat_priv->g_ppdev && ppd_dev)
+		pr_info("%s : now rx dev: %s, tx dev: %s\n",
+			__func__, hnat_priv->g_ppdev->name, ppd_dev->name);
+	else
+		pr_info("%s : g_ppdev or ppd_dev is NULL\n", __func__);
 }
 
 int nf_hnat_netdevice_event(struct notifier_block *unused, unsigned long event,
@@ -871,6 +883,11 @@ unsigned int do_hnat_mape_w2l_fast(struct sk_buff *skb, const struct net_device 
 		__vlan_hwaccel_put_tag(skb, htons(ETH_P_8021Q), VLAN_CFI_MASK | (in->ifindex & VLAN_VID_MASK));
 		if (!hnat_priv->g_ppdev)
 			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, hnat_priv->ppd);
+
+		if (!hnat_priv->g_ppdev) {
+			trace_printk("%s: g_ppdev is NULL\n", __func__);
+			return -1;
+		}
 
 		skb->dev = hnat_priv->g_ppdev;
 		skb->protocol = htons(ETH_P_IP);
