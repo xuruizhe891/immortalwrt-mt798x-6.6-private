@@ -152,7 +152,7 @@ AI 可以自由写入：
 4. 查看上游新提交：`git log --oneline HEAD..origin/mt798x-mt799x-6.6-mtwifi`。
 5. 查看差异文件：`git diff --name-only HEAD origin/mt798x-mt799x-6.6-mtwifi`。
 6. 把差异清单贴给用户，标出受保护文件。
-7. 用户拍板后，在 `tmp/ai-sessions/` 工作区或当前 `tmp/vX.Y-work` 上 merge 或 rebase。
+7. 用户确认后，在 `tmp/ai-sessions/` 工作区或当前 `tmp/vX.Y-work` 上 merge 或 rebase。
 8. 解决冲突后验证受保护文件没被覆盖。
 9. 把需要进 `main` 的改动整理成干净提交。
 

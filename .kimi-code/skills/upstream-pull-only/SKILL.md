@@ -18,7 +18,7 @@ whenToUse: 用户消息含「拉上游」「同步 origin」「merge upstream」
 4. **AI 把冲突决定权交给用户**：
    - 不用 `git checkout --theirs` / `--ours` 自动选边
    - 冲突全部解决后再 `git commit`
-   - 每个冲突 hunk 由用户拍板取舍，然后 AI 再 `git add`
+   - 每个冲突 hunk 由用户确认取舍，然后 AI 再 `git add`
 
 5. **合并完成后核验**：受保护文件清单的每一项对照 `git diff HEAD~1 -- <file>` 看是否被意外覆盖；有覆盖立刻汇报。
 

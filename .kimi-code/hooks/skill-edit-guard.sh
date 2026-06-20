@@ -9,7 +9,7 @@
 # 设计：
 #   不再要求模型贴"自检字符串"作为放行钥匙（hook 看不到模型回复，仪式无意义）
 #   改为对 tool_input 的内容做实质校验：
-#     1. Write 模式：frontmatter 必须含 name 和 description（否则启动 fail-loud）
+#     1. Write 模式：frontmatter 必须含 name 和 description（否则 CLI 启动时会明显报错）
 #     2. 任何模式：内容含 docs/01-rules.md 第 7.2 节未登记的字母代号 → 拦
 #     3. 任何模式：内容含 docs/01-rules.md 第 7.1 节要求用中文完整解释的仪式型词 → 拦
 set -u
@@ -53,11 +53,11 @@ esac
 # 校验 1：Write 全量替换时，frontmatter 必含 name 和 description
 if [ "$tool" = "Write" ]; then
   if ! printf '%s' "$body" | grep -qE '^name:[[:space:]]*[^[:space:]]'; then
-    echo "请补充 name 字段：SKILL.md frontmatter 缺 name，CLI 启动会 fail-loud。" >&2
+    echo "请补充 name 字段：SKILL.md frontmatter 缺 name，CLI 启动时会明显报错。" >&2
     exit 2
   fi
   if ! printf '%s' "$body" | grep -qE '^description:[[:space:]]*[^[:space:]]'; then
-    echo "请补充 description 字段：SKILL.md frontmatter 缺 description，CLI 启动会 fail-loud。" >&2
+    echo "请补充 description 字段：SKILL.md frontmatter 缺 description，CLI 启动时会明显报错。" >&2
     exit 2
   fi
 fi

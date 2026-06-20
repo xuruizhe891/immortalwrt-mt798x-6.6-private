@@ -1,6 +1,6 @@
 ---
 name: session-resume
-description: 新 session 启动后用户首句是任务指令时，立即跑失忆恢复 3 步，不等用户提示。
+description: 新 session 启动后用户首句是任务指令时，立即跑上下文恢复 3 步，不等用户提示。
 type: inline
 whenToUse: 新 session 启动后用户首句直接给指令 / 提到具体路径 / 提到 commit hash / 提到本仓 / 含「检查」「继续」「还原」「记忆」「恢复」字面；或本会话至今没读过 docs/01-rules.md 而正要做仓内文件操作。
 ---
