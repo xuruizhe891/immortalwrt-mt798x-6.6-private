@@ -20,6 +20,6 @@ whenToUse: 收到 system-reminder 含 compaction / context / auto-compact；用�
 
 4. **告知用户已写入 CONTEXT 文件**（给出路径），然后继续原任务。
 
-不把 CONTEXT 写成"打磨过的总结"——保留犹豫、来源、被推翻的方案、第一人称思考流。新 session 启动后的 AI 看打磨过的结论会以为问题已解决。
+CONTEXT 文件应保留原始判断过程：信息来源、曾被放弃的替代方案、未决问题、当时的思考。不应只记录最终结论，以免后续 AI 误判问题是否已解决。
 
 新 session 启动后的恢复流程见 session-resume skill。
