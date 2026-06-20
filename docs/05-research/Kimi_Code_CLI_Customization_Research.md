@@ -123,7 +123,7 @@ arguments:
 
 任务：$task_name
 
-1. 是否已读取 `docs/02-工程管理规则.md` §0 + `docs/09-当前进程记录.md`？
+1. 是否已读取 `docs/02-工程管理规则.md` 第 0 节 + `docs/09-当前进程记录.md`？
 2. 是否已创建 TodoList 或 CreateGoal？
 3. 是否已确认当前分支，避免直接在 main 修改？
 4. 高危操作前是否已运行 `tools/snapshot-context.sh`？
@@ -210,7 +210,7 @@ whenToUse: 当任务跨越多个文件、需要使用子 Agent、或需要二次
 
 请在继续前先确认：
 
-1. 已读取 `docs/02-工程管理规则.md` §0 + `docs/09-当前进程记录.md`。
+1. 已读取 `docs/02-工程管理规则.md` 第 0 节 + `docs/09-当前进程记录.md`。
 2. 已用 TodoList / CreateGoal 记录阶段与交付物。
 3. 当前不在 `mt798x-mt799x-6.6-mtwifi` main 上直接修改（高危文档更新除外）。
 4. 删除/重命名/上游合并/版本升级前已说明影响范围。

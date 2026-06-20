@@ -297,7 +297,7 @@ iwpriv <vif> set AssocReqRssiThres=<val>
 
 | 时间 | 位置 | 修正内容 | 原错误原因 |
 |------|------|----------|------------|
-| 2026-06-15 | §4.1 | 补充说明 `string.find(profile, "dbdc")` 对当前 MT7992 `.dat` 路径会失效，建议用 `main_ifname` 是否含 `;` 判断 DBDC | 未核对当前 `l1profile.dat` 实际内容，直接沿用旧项目/旧芯片的 `dbdc` 命名假设 |
+| 2026-06-15 | 第 4.1 节 | 补充说明 `string.find(profile, "dbdc")` 对当前 MT7992 `.dat` 路径会失效，建议用 `main_ifname` 是否含 `;` 判断 DBDC | 未核对当前 `l1profile.dat` 实际内容，直接沿用旧项目/旧芯片的 `dbdc` 命名假设 |
 
 ---
 

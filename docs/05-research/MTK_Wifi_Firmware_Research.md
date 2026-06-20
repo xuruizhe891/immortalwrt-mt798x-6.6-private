@@ -909,6 +909,6 @@ cat /proc/mtkhnat/foe_dump
 
 | 时间 | 位置 | 修正内容 | 原错误原因 |
 |------|------|----------|------------|
-| 2026-06-15 | §2 | fallback EEPROM 来源路径从 `package/mtk/drivers/mt_wifi7/files/` 修正为 `package/mtk/drivers/mt_wifi7/src/bin/mt7992/rebb/` | 直接沿用了早期文档的源路径，未核对 `mt_wifi7/Makefile` 中 `$(PKG_BUILD_DIR)/bin/mt7992/rebb/` 的实际安装来源 |
-| 2026-06-15 | §5 | 修正 `mt_wifi7` Makefile `DEPENDS` 描述：真实依赖为 `blkid +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_wifi_cmn`；`kmod-mediatek_hnat` 仅在 `FAST_NAT_SUPPORT` 与 `WHNAT_SUPPORT` 同时启用时追加；没有 `+kmod-warp` | 错误地把包依赖写成 `+kmod-mediatek_hnat +kmod-warp +kmod-mt_wifi_cmn`，与 `package/mtk/drivers/mt_wifi7/Makefile` 实际内容不符 |
-| 2026-06-15 | §4.9 | WOCPU 固件源路径修正为 `bin/7988_WOCPU*.bin`，无 `mt7988/` 子目录 | 误加了不存在的 `mt7988/` 子目录，未核对 `package/mtk/drivers/warp/src/bin/` 实际文件布局 |
+| 2026-06-15 | 第 2 节 | fallback EEPROM 来源路径从 `package/mtk/drivers/mt_wifi7/files/` 修正为 `package/mtk/drivers/mt_wifi7/src/bin/mt7992/rebb/` | 直接沿用了早期文档的源路径，未核对 `mt_wifi7/Makefile` 中 `$(PKG_BUILD_DIR)/bin/mt7992/rebb/` 的实际安装来源 |
+| 2026-06-15 | 第 5 节 | 修正 `mt_wifi7` Makefile `DEPENDS` 描述：真实依赖为 `blkid +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_wifi_cmn`；`kmod-mediatek_hnat` 仅在 `FAST_NAT_SUPPORT` 与 `WHNAT_SUPPORT` 同时启用时追加；没有 `+kmod-warp` | 错误地把包依赖写成 `+kmod-mediatek_hnat +kmod-warp +kmod-mt_wifi_cmn`，与 `package/mtk/drivers/mt_wifi7/Makefile` 实际内容不符 |
+| 2026-06-15 | 第 4.9 节 | WOCPU 固件源路径修正为 `bin/7988_WOCPU*.bin`，无 `mt7988/` 子目录 | 误加了不存在的 `mt7988/` 子目录，未核对 `package/mtk/drivers/warp/src/bin/` 实际文件布局 |

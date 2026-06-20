@@ -430,4 +430,4 @@ DTS 中 `gmac1` 与 `mt7992 band@1` 均指向 `macaddr_factory_1e001c + 1`，这
 
 | 时间 | 位置 | 修正内容 | 原错误原因 |
 |------|------|----------|------------|
-| 2026-06-15 | §6.2 | `mtketh-lan` 一行修正为匹配 DSA LAN 子接口 `lan1`~`lan4`，不直接匹配 `br-lan`（`br-lan` 由 `IS_BR` 处理） | 未核对 `hnat.h` 中 `IS_LAN` / `IS_BR` 宏的实现，误把桥接口也归入 `lan` 前缀匹配 |
+| 2026-06-15 | 第 6.2 节 | `mtketh-lan` 一行修正为匹配 DSA LAN 子接口 `lan1`~`lan4`，不直接匹配 `br-lan`（`br-lan` 由 `IS_BR` 处理） | 未核对 `hnat.h` 中 `IS_LAN` / `IS_BR` 宏的实现，误把桥接口也归入 `lan` 前缀匹配 |

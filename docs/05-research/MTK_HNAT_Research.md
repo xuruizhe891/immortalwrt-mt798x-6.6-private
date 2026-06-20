@@ -530,9 +530,9 @@ cat /sys/kernel/debug/hnat/hnat_setting
 
 | 项目 | 说明 |
 |------|------|
-| **错误来源** | §4.2 的 DTS 代码块直接复制了旧版/其他平台模板，含 `mtketh-ppd = "eth0"`、`ext-devices = "ra0",...` 等，未核对本仓库 `9991-dsa-hnat.patch` 真实内容；§4.1/§6.4/§7.2/§9.5 错误地把 WiFi 接口当作 `ext-devices`/`ext-devices-prefix` 静态注册对象。 |
+| **错误来源** | 第 4.2 节的 DTS 代码块直接复制了旧版/其他平台模板，含 `mtketh-ppd = "eth0"`、`ext-devices = "ra0",...` 等，未核对本仓库 `9991-dsa-hnat.patch` 真实内容；第 4.1/6.4/7.2/9.5 节错误地把 WiFi 接口当作 `ext-devices`/`ext-devices-prefix` 静态注册对象。 |
 | **原来为何错误** | 写作时复用了旧平台 HNAT DTS 示例，未意识到当前 MT7988/WARP_V2 的 WHNAT hook 已由 WARP 驱动通过 `ppe_dev_register_hook()` 动态注册；同时把 `feeds/base/mtk/...` 旧路径直接复制到新仓库。 |
 | **修正依据** | 核对 `target/linux/mediatek/patches-6.6/9991-dsa-hnat.patch`、`target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c`（ext-devices/ext-devices-prefix 解析）、`hnat_nf_hook.c`（`mtk_ppe_dev_register_hook()` 动态注册逻辑）。 |
-| **修正内容** | §4.2 替换为真实补丁内容；明确 WiFi 接口动态注册机制；修正 `feeds/base/mtk/...` 为 `package/mtk/...`。 |
+| **修正内容** | 第 4.2 节替换为真实补丁内容；明确 WiFi 接口动态注册机制；修正 `feeds/base/mtk/...` 为 `package/mtk/...`。 |
 | **修正日期** | 2026-06-15 |
 

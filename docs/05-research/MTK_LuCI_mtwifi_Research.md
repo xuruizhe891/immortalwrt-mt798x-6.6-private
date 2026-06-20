@@ -542,6 +542,6 @@ iwpriv ra0 show
 
 | 时间 | 位置 | 修正内容 | 原错误原因 |
 |------|------|----------|------------|
-| 2026-06-15 | §3.1 | `l1profile.dat` 示例从单频 MT7988 模板替换为 `package/mtk/drivers/wifi-profile/files/mt7992/l1profile.dat` 的真实 DBDC 内容 | 早期整理时直接复制了旧项目/单频模板的示例，未按当前仓库 MT7992 实际文件核对 |
-| 2026-06-15 | §3.3 | 删除 `l1util get <dev> band` 等不存在字段，补充 `subidx`、`profile_path`、`nvram_zone` 及 `idx2if`/`if2dat`/`if2zone`/`if2dbdcidx` 等实际可用命令 | 未核对 `package/mtk/applications/mtwifi-cfg/files/l1util/l1util` 源码，照搬了错误字段 |
-| 2026-06-15 | §7.2 | 说明 WiFi 接口由 WHNAT/WARP 运行时动态注册，DTS `ext-devices-prefix` 不用于 WiFi | 混淆了静态 `ext-devices`/`ext-devices-prefix` 与 WHNAT 动态 hook 的注册机制，未核对 `hnat.c` / `hnat_nf_hook.c` 实际逻辑 |
+| 2026-06-15 | 第 3.1 节 | `l1profile.dat` 示例从单频 MT7988 模板替换为 `package/mtk/drivers/wifi-profile/files/mt7992/l1profile.dat` 的真实 DBDC 内容 | 早期整理时直接复制了旧项目/单频模板的示例，未按当前仓库 MT7992 实际文件核对 |
+| 2026-06-15 | 第 3.3 节 | 删除 `l1util get <dev> band` 等不存在字段，补充 `subidx`、`profile_path`、`nvram_zone` 及 `idx2if`/`if2dat`/`if2zone`/`if2dbdcidx` 等实际可用命令 | 未核对 `package/mtk/applications/mtwifi-cfg/files/l1util/l1util` 源码，照搬了错误字段 |
+| 2026-06-15 | 第 7.2 节 | 说明 WiFi 接口由 WHNAT/WARP 运行时动态注册，DTS `ext-devices-prefix` 不用于 WiFi | 混淆了静态 `ext-devices`/`ext-devices-prefix` 与 WHNAT 动态 hook 的注册机制，未核对 `hnat.c` / `hnat_nf_hook.c` 实际逻辑 |
