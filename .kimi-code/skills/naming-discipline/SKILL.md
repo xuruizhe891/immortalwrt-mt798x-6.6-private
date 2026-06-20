@@ -1,13 +1,13 @@
 ---
 name: naming-discipline
-description: 即将写 commit message / docs / SKILL.md / hook stderr 字符串前，对照 docs/01-rules.md §5 黑名单与 §2 第 5 条仪式词清单自检。
+description: 即将写 commit message / docs / SKILL.md / hook stderr 字符串前，对照 docs/01-rules.md 第 7 节沟通与命名规范自检。
 type: inline
 whenToUse: 即将 git commit / 写 docs/*.md / 写 .kimi-code/**/SKILL.md / 改 .kimi-code/hooks/*.sh 内 stderr 字符串 / 在回复正文中给某事物起编号或代号。
 ---
 
-写之前对照下面两条清单逐字面值扫一遍。命中 → 改；不要把"已经写了再改"当例外。
+写之前对照 docs/01-rules.md 第 7 节逐字面值扫一遍。命中 → 改；每次都要改，不因为"已经写好了"就跳过。
 
-**禁用字母+数字代号**（docs/01-rules.md §5 黑名单的字面 pattern）：
+**检查字母+数字代号**（docs/01-rules.md 第 7.2 节的字面 pattern）：
 
 - `Turn[N]` `agent-[N]`
 - 中文「阶段」+ 字母或一二三四五等顺序词
@@ -15,12 +15,12 @@ whenToUse: 即将 git commit / 写 docs/*.md / 写 .kimi-code/**/SKILL.md / 改 
 - 自造的两层编号体系（M 开头三位、H 开头三位、P 开头一位 + 小数 等）
 - 风险编号、规范编号、事故编号一律不用字母+数字代号
 
-**禁用仪式型词**（docs/01-rules.md §2 第 5 条）：
+**检查仪式型词**（docs/01-rules.md 第 7.1 节要求用中文完整解释，改用具体动词和约束）：
 
 - `铁律` `黄金法则` `三大法则` `N 句话总结` `封盘`
 - `决策点` `决策路径` `决策门槛`
 
-**真要新编号** → 先把定义和用途写进 docs/01-rules.md §5 白名单，再使用。当前白名单只有 3 项：`wip/pre-*` git tag / `local/v*` git tag / `mt798x-mt799x-6.6-mtwifi` 上游分支名。
+**真要新编号** → 先把定义和用途写进 docs/01-rules.md 第 7.2 节已登记合法代号表，再使用。当前已登记的代号只有 3 项：`wip/pre-*` git tag / `local/v*` git tag / `mt798x-mt799x-6.6-mtwifi` 上游分支名。
 
 **自检顺序**：
 
@@ -28,4 +28,4 @@ whenToUse: 即将 git commit / 写 docs/*.md / 写 .kimi-code/**/SKILL.md / 改 
 2. 命中即改写为字面动作或人话——用具体动词或路径替代代号，用具体约束替代仪式词
 3. 改完再回头读一遍；AI 的初稿往往在不察觉时写了简写
 
-不创造新代号。要新名字，先在 docs/01-rules.md §5 登记。
+新名字先在 docs/01-rules.md 第 7.2 节登记，登记后再使用。

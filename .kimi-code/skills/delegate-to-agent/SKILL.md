@@ -13,7 +13,7 @@ whenToUse: 当前任务即将出现：单次 Edit/Write 累计 >30 行；单次�
 
 1. **仓库根 + HEAD**：让子 agent 一进来就知道在哪、HEAD 是哪个 commit。
 2. **具体任务**：用文件路径、行号、命令字面量描述，不让子 agent 猜测。
-3. **边界**：禁 merge main、禁改 docs/01-rules.md、只读 / 可写、是否允许 git commit、是否允许装包。
+3. **边界**：是否允许 merge main、是否允许改 docs/01-rules.md、只读 / 可写、是否允许 git commit、是否允许装包。
 4. **返回格式**：分支名 + commit hash + 摘要 ≤10 行 + 风险点。
 
 **派 agent 做删除 / 重命名 / 批量操作前**，主助手必须先在主上下文跑这 3 步并把结果**明示**给子 agent：
@@ -24,7 +24,7 @@ whenToUse: 当前任务即将出现：单次 Edit/Write 累计 >30 行；单次�
 
 不让子 agent 自己查这三步——它的 context 里可能没你看见的事实。
 
-**主助手避免**：
+**主助手只做**：
 - 派完 agent 又自己 Read/Grep 验证一遍（白烧 context）
 - 让一个子 agent 同时干读 + 写 + 验证 + commit（拆成多个）
 - 在主上下文先做三轮搜索式阅读再决定派单（先派一个 explore agent 摸底）
