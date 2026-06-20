@@ -74,6 +74,19 @@ function diff_cfg(cfg1, cfg2)
     return diff
 end
 
+function is_dbdc_dev(dev)
+    if not dev then
+        return false
+    end
+    local cnt = 0
+    for _, d in pairs(l1dat.devname_ridx) do
+        if d.INDEX == dev.INDEX and d.mainidx == dev.mainidx then
+            cnt = cnt + 1
+        end
+    end
+    return cnt > 1
+end
+
 function vif_status(ifname)
     local flags = tonumber(utils.read_pipe("cat /sys/class/net/"..ifname.."/flags 2>/dev/null")) or 0
     if flags%2 == 1 then
@@ -697,7 +710,7 @@ function mtwifi_cfg_setup(argv)
         end
     end
 
-    if string.find(profile, "dbdc") then
+    if is_dbdc_dev(dev) then
         if reinstall_wifidrv then
             for k, _ in pairs(l1dat.devname_ridx) do
                 mtwifi_down(k)
