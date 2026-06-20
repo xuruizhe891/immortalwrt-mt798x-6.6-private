@@ -336,3 +336,10 @@
 &watchdog {
 	status = "okay";
 };
+
+/* Disable the MT7981 wbsys RBUS residue injected by patch 9993;
+ * TL-7DR7230 uses PCIe MT7992, the internal wbsys device is not used.
+ */
+&wbsys {
+	status = "disabled";
+};
