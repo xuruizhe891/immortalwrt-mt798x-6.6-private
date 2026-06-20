@@ -26,7 +26,7 @@
 
 ## 2. 分支模型
 
-- **`main`**：规范主干，严格线性，只放经过用户确认的干净提交。无 AI 过程记录、无 merge commit。
+- **`main`**：规范主干，严格线性，只放经过用户确认的干净提交、代码改动和文档改动。
 - **`archive/vX.Y-work`**：只读历史档案，保留旧阶段完整记录。只在用户授权时参考或提取内容，不参与 `main` 的合并。
 - **`tmp/vX.Y-work`**：AI 工作区，放过程记录、上下文、实验性改动。当前阶段工作区可直接在 `tmp/ai-sessions/` 保留未提交文件。
 - **上游 remote**：`origin = https://github.com/padavanonly/immortalwrt-mt798x-6.6.git`，单向 pull-only，只从上游拉取。
@@ -37,7 +37,7 @@
 
 ## 3. 仓内规则总章
 
-`docs/01-rules.md` 是全部 AI 工作规则。本文件不重复其内容，只列最易违反的：
+`docs/01-rules.md` 是全部 AI 工作规则。本文件只列最易违反的：
 
 - 每个操作、每个方案都要用**完整的中文句子**解释清楚：做什么、为什么、影响范围、怎么回退
 - 需要字母序列、数字编号、缩写代号时，先向用户说明用途，用户同意并写入文档后才能使用
@@ -89,7 +89,7 @@
 1. **Edit/Write `.kimi-code/skills/**/SKILL.md` 时**：校验 frontmatter 是否完整，内容是否含未登记字母代号或仪式型词。
 2. **Bash 执行 destructive 命令时**：检查是否已打 `wip/pre-*` 快照 tag。
 
-把下面整块内容复制到 `.kimi-code/config.toml`。**注意路径必须是 `0621V2`，不要复制成 `0620`**：
+把下面整块内容复制到 `.kimi-code/config.toml`。**请确认路径是 `0621V2`**：
 
 ```toml
 [[hooks]]
