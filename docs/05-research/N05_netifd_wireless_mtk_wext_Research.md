@@ -1,6 +1,6 @@
 # netifd wireless 驱动脚本与 MTK WEXT 适配研究
 
-> **研究目标**：理清 OpenWrt `netifd` 的 wireless 驱动脚本 ABI，以及 MTK 闭源 `mt_wifi7` 方案如何通过 `mtwifi.sh` 注册为 netifd wireless 驱动、把 UCI 配置转换成 DAT profile 并启停接口，为标准 mac80211 路径的差异、DBDC 死锁风险和启动时序问题提供排查依据。
+> **研究目标**：梳理 OpenWrt `netifd` 的 wireless 驱动脚本 ABI，以及 MTK 闭源 `mt_wifi7` 方案如何通过 `mtwifi.sh` 注册为 netifd wireless 驱动、把 UCI 配置转换成 DAT profile 并启停接口，为标准 mac80211 路径的差异、DBDC 死锁风险和启动时序问题提供排查依据。
 >
 > **阅读前提**：本文聚焦于 `package/mtk/applications/mtwifi-cfg/files/netifd/mtwifi.sh`、`netifd-wireless.sh` 与 `mtwifi_cfg` 的交互；关于 DAT 转换、DBDC 死锁补丁和 LuCI 调用路径的更多细节，可参考 `docs/archive/MTK_mtwifi_cfg_Research.md`（文档编号 M05）。
 
@@ -12,7 +12,7 @@
 2. `netifd-wireless.sh` 提供 `add_driver`、`wireless_add_vif`、`wireless_set_up`、`wireless_set_data` 等 ABI，负责把 netifd 内部的 JSON 配置传递给驱动脚本，并把脚本生成的 VIF / 进程信息通过 `ubus call network.wireless notify` 回传 netifd。
 3. `mtwifi.sh` 在 `drv_mtwifi_setup` 中先 `ubus -t 120 wait_for network.interface.lan`，再持有 `/tmp/mtwifi.lock`，用 `l1util get $dev ext_ifname/apcli_ifname` 为 AP / STA VIF 命名，最后把 JSON 经 `json_dump | /sbin/mtwifi_cfg setup` 写入 `.dat` 并启停接口。
 4. 与标准 `mac80211.sh` 不同，MTK 路径不通过 nl80211 与 `hostapd` / `wpa_supplicant` 交互，而是让 `mtwifi_cfg` 直接写 DAT profile 并调用 `iwpriv <vif> set ...`（WEXT）下发运行时参数。
-5. `/tmp/mtwifi.lock` 用于序列化 setup / teardown，避免多个 netifd 实例并发修改共享的 DAT 与模块状态；DBDC 场景下曾出现“在锁内同步调用 `/sbin/wifi up`”导致的死锁，当前主线已通过后台 `lock -w` 等待并延后拉起修复。
+5. `/tmp/mtwifi.lock` 用于序列化 setup / teardown，避免多个 netifd 实例并发修改共享的 DAT 与模块状态；DBDC 场景下曾出现“在锁内同步调用 `/sbin/wifi up`”导致的死锁，当前代码已通过后台 `lock -w` 等待并延后启动修复。
 
 ---
 
@@ -25,7 +25,7 @@
 | `package/network/config/wifi-scripts/files/lib/netifd/wireless/mac80211.sh` | `/lib/netifd/wireless/mac80211.sh` | 标准 mac80211 驱动脚本，作为对比：使用 nl80211、启动 hostapd / wpa_supplicant。 |
 | `package/network/config/netifd/files/etc/init.d/network` | `/etc/init.d/network` | procd init 脚本，负责启动 `/sbin/netifd` 并注册 `network`、`wireless` 配置重载触发器。 |
 | `package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg` | `/sbin/mtwifi_cfg` | Lua 主控脚本，把 netifd 传来的 JSON 转换为 DAT profile，执行 `mtwifi_up/down/reinstall` 与 `iwpriv` 运行时下发。 |
-| `package/network/config/netifd/patches/001-mtk-wifi-compatiable.patch` | （已打入 netifd） | 关闭 netifd `wireless.c` 中对 `disabled` station/vlan/vif 的跳过逻辑，适配 MTK 脚本自行处理 disabled 的行为。 |
+| `package/network/config/netifd/patches/001-mtk-wifi-compatiable.patch` | （已应用于 netifd） | 关闭 netifd `wireless.c` 中对 `disabled` station/vlan/vif 的跳过逻辑，适配 MTK 脚本自行处理 disabled 的行为。 |
 
 ---
 
@@ -39,7 +39,7 @@
         └─ /sbin/netifd
 ```
 
-`package/network/config/netifd/files/etc/init.d/network` 中 `start_service()` 直接拉起 `/sbin/netifd`，并设置 `watch network.interface` 供 procd 看门。
+`package/network/config/netifd/files/etc/init.d/network` 中 `start_service()` 直接启动 `/sbin/netifd`，并设置 `watch network.interface` 供 procd 监控。
 
 ### 3.2 配置重载阶段
 
@@ -270,7 +270,7 @@ function __exec_iwpriv_cmd(ifname, key, val)
 end
 ```
 
-这正是 WEXT 适配层的核心特征。
+这是 WEXT 适配层的典型特征。
 
 ---
 
@@ -331,13 +331,13 @@ end
 ubus -t 120 wait_for network.interface.lan
 ```
 
-原因有三：
+原因如下：
 
 1. **bridge 成员必须在 bridge 存在后才能加入**。netifd 在 wireless VIF setup 完成后会尝试把 VIF 挂到 `/etc/config/network` 中定义的 bridge（通常是 `lan`）。如果 `lan` 接口还没注册到 ubus，后续操作会失败。
 2. **启动时序竞争**。`netifd` 启动后会并发处理 network 与 wireless 配置，wireless 脚本可能先于 `lan` 接口完成初始化。
-3. **避免 DBDC / WHNAT 等需要 LAN 状态的场景出错**。部分 MTK 配置（如 `dbdc_main`）在 setup 时需要参考网络接口状态，等待 `lan` 可以显著降低竞态概率。
+3. **避免 DBDC / WHNAT 等需要 LAN 状态的场景出错**。部分 MTK 配置（如 `dbdc_main`）在 setup 时需要参考网络接口状态，等待 `lan` 可以降低竞态概率。
 
-超时设置为 120 秒，基本覆盖大系统启动窗口；若 120 秒后仍无 `lan`，`ubus` 返回非零，`drv_mtwifi_setup` 会因 netifd 重试机制再次触发。
+超时设置为 120 秒，覆盖常见启动耗时；若 120 秒后仍无 `lan`，`ubus` 返回非零，`drv_mtwifi_setup` 会因 netifd 重试机制再次触发。
 
 ---
 
@@ -381,9 +381,9 @@ netifd: drv_mtwifi_setup("band0")
    └─ 等待 os.execute 返回 ←──────────────────── 死锁
 ```
 
-### 9.3 当前主线的修复
+### 9.3 死锁修复
 
-当前 `package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg` 中已改为：
+`package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg` 中已改为：
 
 ```lua
 os.execute("( lock -w /tmp/mtwifi.lock && /sbin/wifi up " .. k .. " ) >/tmp/mtwifi-defer-" .. k .. ".log 2>&1 &")
@@ -392,10 +392,10 @@ os.execute("( lock -w /tmp/mtwifi.lock && /sbin/wifi up " .. k .. " ) >/tmp/mtwi
 要点：
 
 - 不立即同步调用 `/sbin/wifi up`；
-- 启动后台 shell，先 `lock -w /tmp/mtwifi.lock` 等待当前 setup 流程释放锁，再执行拉起；
+- 启动后台 shell，先 `lock -w /tmp/mtwifi.lock` 等待当前 setup 流程释放锁，再执行启动；
 - 输出重定向到 `/tmp/mtwifi-defer-<dev>.log`，便于排查延后流程是否失败。
 
-因此当前主线已无该死锁，但在阅读旧版本或回滚时仍需注意此补丁。
+因此该死锁在现有代码中已不存在，但在阅读旧版本或回滚时仍需注意此补丁。
 
 ---
 
@@ -415,16 +415,16 @@ if (cur && blobmsg_get_bool(cur))
     return;
 ```
 
-补丁把这三处 `disabled` 提前返回注释掉了。也就是说，即使某个 VIF / station / vlan 被标记为 `disabled`，netifd 仍会创建对应的内部对象。
+补丁把这三处 `disabled` 提前返回注释掉了。也就是说，即使某个 VIF / station / vlan 被标记为 `disabled`，netifd 也会创建对应的内部对象。
 
-这与 `mtwifi.sh` 中的处理相呼应：`mtwifi_vif_ap_config` / `mtwifi_vif_sta_config` 自行判断 `disabled` 并决定是否调用 `wireless_add_vif`：
+这与 `mtwifi.sh` 中的处理对应：`mtwifi_vif_ap_config` / `mtwifi_vif_sta_config` 自行判断 `disabled` 并决定是否调用 `wireless_add_vif`：
 
 ```sh
 json_get_var disabled disabled
 [ "$disabled" = "1" ] && return
 ```
 
-如果不打这个补丁，netifd 会跳过 disabled VIF，`mtwifi_cfg` 收到的 JSON 中将缺少这些接口，导致 DAT profile 中对应槽位无法被显式清空，可能残留旧配置。
+若不应用此补丁，netifd 会跳过 disabled VIF，`mtwifi_cfg` 收到的 JSON 中将缺少这些接口，导致 DAT profile 中对应槽位无法被显式清空，可能残留旧配置。
 
 ---
 
@@ -478,8 +478,8 @@ iwpriv <vif> show DriverInfo
 
 ## 12. 待进一步研究
 
-1. **netifd wireless ABI 版本兼容性**：当前 `netifd-wireless.sh` 中的命令字（`CMD_UP=0`、`CMD_SET_DATA=1` 等）与 netifd C 代码中的枚举是否一一对应？未来升级 netifd 时是否需要同步调整 `package/network/config/netifd/patches/001-mtk-wifi-compatiable.patch`？
-2. **`wireless_add_vif` 的 ubus notify 机制**：netifd 收到 `CMD_SET_DATA` 后如何更新 `network.wireless` 状态、如何把 VIF 挂到 bridge、何时触发 `network.interface.lan` 的 device 成员变更，值得结合 netifd `wireless.c` 进一步跟踪。
+1. **netifd wireless ABI 版本兼容性**：`netifd-wireless.sh` 中的命令字（`CMD_UP=0`、`CMD_SET_DATA=1` 等）与 netifd C 代码中的枚举是否一一对应？未来升级 netifd 时是否需要同时更新 `package/network/config/netifd/patches/001-mtk-wifi-compatiable.patch`？
+2. **`wireless_add_vif` 的 ubus notify 机制**：netifd 收到 `CMD_SET_DATA` 后如何更新 `network.wireless` 状态、如何把 VIF 挂到 bridge、何时触发 `network.interface.lan` 的 device 成员变更，需结合 netifd `wireless.c` 进一步跟踪。
 3. **`mtwifi_cfg` 对 `disabled` VIF 的 DAT 清理是否彻底**：虽然 `mtwifi.sh` 跳过 disabled VIF 的 `wireless_add_vif`，但 `mtwifi_cfg` 在重置 vif 配置时仍以 `bssid_num` 为循环范围，需确认 disabled 接口对应的 DAT 槽位不会被遗留。
 4. **多 SKU / 三频设备下的 `l1util` 前缀分配**：当设备存在多个 DBDC band 或三频时，`ext_ifname` / `apcli_ifname` 是否会冲突，`MTWIFI_MAX_AP_IDX=15` 是否在所有 SKU 下都足够。
 5. **`ubus -t 120 wait_for network.interface.lan` 的失效场景**：如果用户把 `lan` 改名或删除，该等待会超时；是否应改为等待当前 VIF 实际依赖的 bridge，而不是硬编码 `lan`。

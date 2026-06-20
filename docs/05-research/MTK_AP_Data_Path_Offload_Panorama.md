@@ -1,6 +1,6 @@
 # MTK AP 二层硬件数据路径卸载全景研究（MT7988 / TL-7DR7230 v2）
 
-> **研究目标**：把 TL-7DR7230 v2 在 AP 模式下“WiFi 空口 ⇄ 有线口”的完整二层硬件卸载链路串起来，明确 `mt_wifi7` → `WARP/WHNAT` → `WED/WDMA` → `HNAT/PPE` → `DSA/GMAC/QDMA` 各层如何耦合、如何注册、如何排障。
+> **研究目标**：梳理 TL-7DR7230 v2 在 AP 模式下“WiFi 空口 ⇄ 有线口”的完整二层硬件卸载链路，明确 `mt_wifi7` → `WARP/WHNAT` → `WED/WDMA` → `HNAT/PPE` → `DSA/GMAC/QDMA` 各层如何耦合、如何注册、如何排障。
 >
 > **阅读前提**：本仓库使用 Linux 6.6，MTK 闭源 `mt_wifi7` + `WARP` + `WHNAT` 插件，`kmod-mediatek_hnat` 对应 HNAT V3（`CONFIG_MEDIATEK_NETSYS_V3`）。平台为 MT7988D。
 
@@ -856,7 +856,7 @@ mtwifi_vif_ap_set_data() {
 - `l1dat_parser.lua` 解析 `l1profile.dat`，`l1util get $dev ext_ifname` 返回 `ra;rai`。
 - `mtwifi.sh` 按 AP 索引生成 `ra0`、`ra1`、...、`rai0`、`rai1`、... 等 VIF 名。
 - 这些名字必须被 HNAT 识别：要么在 DTS `ext-devices` 中静态列出，要么匹配 `ext-devices-prefix`。
-- 当前 `9991-dsa-hnat.patch` 默认 `ext-devices-prefix = "usb","wwan","rmnet","eth3","eth4","phy"`，**未包含 `ra`/`rai`/`rax`**，因此 WiFi 接口实际依赖 WHNAT 通过 `ppe_dev_register_hook()` 动态注册。
+- `9991-dsa-hnat.patch` 默认 `ext-devices-prefix = "usb","wwan","rmnet","eth3","eth4","phy"`，**不包含 `ra`/`rai`/`rax`**，因此 WiFi 接口依赖 WHNAT 通过 `ppe_dev_register_hook()` 动态注册。
 
 ### 4.2 `wifi_hook_if[]` 注册时机
 
@@ -877,7 +877,7 @@ mtwifi_vif_ap_set_data() {
 - WED 卸载需要 WOCPU 固件配合，固件路径为 `/lib/firmware/<CHIP>_WOCPU0_RAM_CODE_release.bin`。
 - `warp_fwdl.c` 的 `warp_fw_init()` 加载固件，`warp_fwdl_mcu_mode()` 解析 tailer 并下载到 EMI/ILM/DATA region。
 - `warp_wo.c` 初始化 Host ↔ WOCPU 的 command ring；`warp_proxy.c` 通过 `fw_cmd_notify_traffic_handler()` 向 WOCPU 发送统计/控制命令。
-- 若固件缺失或加载失败，`WED` 无法初始化，`WHNAT` 不会工作，WiFi 流量完全走 CPU 路径。
+- 若固件缺失或加载失败，`WED` 初始化失败，`WHNAT` 不生效，WiFi 流量全部走 CPU 路径。
 
 ### 4.5 `turboacc` 开关影响
 
@@ -919,16 +919,16 @@ start_service() {
 
 | 开关/参数 | 作用 | 风险 |
 |-----------|------|------|
-| `/sys/kernel/debug/hnat/hook_toggle` | HNAT netfilter hook 总开关。`0` 关闭所有硬件加速；`1` 开启。 | 随意关闭会导致所有流量 fallback 到 CPU，CPU 占用飙升。 |
+| `/sys/kernel/debug/hnat/hook_toggle` | HNAT netfilter hook 总开关。`0` 关闭所有硬件加速；`1` 开启。 | 关闭后所有流量 fallback 到 CPU，CPU 占用明显升高。 |
 | `hnat_setting` type 8 | IPv6 HNAT 使能。`echo 8 1 > hnat_setting` 开启 IPv6 offload。 | 关闭后 IPv6 流量全走 CPU；部分 IPv6 特殊封装可能本身不支持硬件 offload。 |
 | `hnat_setting` type 7 | PPE BIND 速率阈值（pps），默认 30。 | 阈值过高会导致低带宽流无法绑定；过低会频繁触发绑定/解绑，增加抖动。 |
 | `/proc/sys/net/netfilter/nf_conntrack_nat_mode` | Full cone NAT 模式。`2` 为 Boardcom fullcone 风格。 | 与 HNAT conntrack 状态强相关，修改后需重启防火墙；与某些游戏/VoIP/P2P 兼容性有关。 |
 
-**为何不能随意改动 `luci-app-turboacc-mtk`**：
+**改动 `luci-app-turboacc-mtk` 的风险**：
 
-1. `start_service()` 一上来就 `echo 0 > hook_toggle && echo 1 > hook_toggle`，在切换 fastpath 时会短暂关闭 HNAT，网络可能出现抖动。
-2. 当 `fastpath` 不是 `mediatek_hnat` 时，脚本会强制关闭 `hook_toggle`，导致 MTK HNAT 完全失效。
-3. `fastpath_mh_eth_hnat_ap` 分支会粗暴修改 `network.wan`、`network.wwan`、`network.wan6`，并修改 `network.@device[0].ports` 和 `network.lan.ipaddr`，容易引起网络拓扑混乱。
+1. `start_service()` 开头会先关闭再开启 `hook_toggle`，切换 fastpath 时会短暂关闭 HNAT，网络可能出现抖动。
+2. 当 `fastpath` 不是 `mediatek_hnat` 时，脚本会强制关闭 `hook_toggle`，导致 MTK HNAT 失效。
+3. `fastpath_mh_eth_hnat_ap` 分支会修改 `network.wan`、`network.wwan`、`network.wan6`，以及 `network.@device[0].ports` 和 `network.lan.ipaddr`，可能导致网络拓扑与预期不一致。
 4. `stop_service()` 会把 `ra0`、`rai0` down 掉并关闭 HNAT，这会导致 WiFi 中断。
 5. 该脚本还会写入 `/etc/wgetrc` 的 `prefer-family = IPv4`、调整 `min_free_kbytes`、`drop_caches`，这些副作用与 HNAT 数据路径无直接关系，但会影响系统行为。
 
@@ -1000,7 +1000,7 @@ ls -l /lib/firmware/*WOCPU*.bin
 # 8. 查看 WHNAT 是否启用
 grep -r "WHNAT" /etc/wireless/mediatek/*.dat
 
-# 9. 查看当前 fullcone 模式
+# 9. 查看 fullcone 模式
 cat /proc/sys/net/netfilter/nf_conntrack_nat_mode
 
 # 10. 查看 turboacc 配置
@@ -1010,7 +1010,7 @@ uci show turboacc
 ### 5.4 判断是否生效
 
 1. `cat hnat_entry` 能看到 `state=BIND` 且五元组正确。
-2. 高速转发时 CPU 占用显著低于纯软件转发。
+2. 高速转发时 CPU 占用低于纯软件转发。
 3. `cat cpu_reason` 无大量 `FOE Un-hit` / `Hit unbind`。
 4. `hnat_entry` 中 `bytes=...|packets=...` 在增长。
 
@@ -1028,7 +1028,7 @@ uci show turboacc
 | 修改 `02_network` 网口命名 | `mtketh-wan`、`mtketh-lan` 与实际 netdev 名不一致会导致 PPE 无法绑定 | 同步更新 HNAT DTS 节点 |
 | 升级 WOCPU 固件 | 版本不匹配可能导致 WED 初始化失败或 TX/RX 异常 | 保留原固件备份，升级后验证 `dmesg` |
 | 修改 WED/WDMA ring size | 内存/性能权衡，过大浪费内存，过小丢包 | 参考 MTK 推荐值，变更后跑 iperf3 验证 |
-| 关闭 `whnat_en` | WiFi 不走 HNAT，AP 模式下高吞吐 CPU 占用极高 | 除非调试需要，否则保持开启 |
+| 关闭 `whnat_en` | WiFi 不走 HNAT，AP 模式下高吞吐时 CPU 占用明显上升 | 除非调试需要，否则保持开启 |
 | 桥接/PPPoE/VLAN 配置变更 | PPE 表项缓存旧封装，会导致流量中断 | 变更后执行 `echo 3 -1 > /sys/kernel/debug/hnat/hnat_entry` 清除表项 |
 
 ---

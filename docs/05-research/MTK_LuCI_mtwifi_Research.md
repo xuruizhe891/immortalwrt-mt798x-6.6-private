@@ -1,6 +1,6 @@
 # MTK LuCI mtwifi 配置接口研究记录
 
-> **研究目标**：梳理 `luci-app-mtwifi-cfg` + `mtwifi-cfg` 这套配置体系的结构、UCI 到 MTK `.dat` 配置文件的转换逻辑、以及常见坑点。MTK 闭源 `mt_wifi7` 不使用标准 `mac80211` + `hostapd`，而是有自己的 `l1profile.dat`、`.dat` 配置文件、`iwpriv` 接口，LuCI 层也需要专门适配。
+> **研究目标**：说明 `luci-app-mtwifi-cfg` + `mtwifi-cfg` 这套配置体系的结构、UCI 到 MTK `.dat` 配置文件的转换逻辑、以及常见问题与注意事项。MTK 闭源 `mt_wifi7` 不使用标准 `mac80211` + `hostapd`，而是有自己的 `l1profile.dat`、`.dat` 配置文件、`iwpriv` 接口，LuCI 层也需要专门适配。
 >
 > **阅读前提**：本仓库使用 MTK 闭源 `mt_wifi7` 驱动，WiFi 类型为 `mtwifi`，不是 `mac80211`。
 
@@ -384,7 +384,7 @@ detect_mtwifi() {
 
 ---
 
-## 7. 常见坑点
+## 7. 常见问题与注意事项
 
 ### 7.1 修改配置后 WiFi 没变化
 
@@ -518,7 +518,7 @@ iwpriv ra0 show
 2. **`l1profile.dat` 是核心索引**，决定设备名、接口名、EEPROM 路径、`.dat` 路径。`l1util` 和 `l1dat_parser.lua` 都依赖它。
 3. **`mtwifi_cfg` 同时负责配置转换和接口生命周期管理**。`reinstall_cfgs` 中的键变更会触发驱动重装。
 4. **`wireless-mtk.js` 是定制 UI**，对 `mtwifi` 类型隐藏了 mac80211 的选项，增加了 MTK 专属选项（`whnat`、`mlo`、`twt`、`mu_beamformer` 等）。
-5. **`whnat` 开关与 HNAT 强相关**：UI 层写 `WHNAT` 到 `.dat`，驱动层 WHNAT 插件再把接口注册到 HNAT。两者缺一不可。
+5. **`whnat` 开关与 HNAT 直接相关**：UI 层写 `WHNAT` 到 `.dat`，驱动层 WHNAT 插件再把接口注册到 HNAT。两者都必须启用。
 6. **调试时要同时看 UCI、`.dat`、`mtwifi.log`、dmesg**，因为转换逻辑在 Lua 层，驱动行为在内核层。
 
 ---
@@ -543,5 +543,5 @@ iwpriv ra0 show
 | 时间 | 位置 | 修正内容 | 原错误原因 |
 |------|------|----------|------------|
 | 2026-06-15 | 第 3.1 节 | `l1profile.dat` 示例从单频 MT7988 模板替换为 `package/mtk/drivers/wifi-profile/files/mt7992/l1profile.dat` 的真实 DBDC 内容 | 早期整理时直接复制了旧项目/单频模板的示例，未按当前仓库 MT7992 实际文件核对 |
-| 2026-06-15 | 第 3.3 节 | 删除 `l1util get <dev> band` 等不存在字段，补充 `subidx`、`profile_path`、`nvram_zone` 及 `idx2if`/`if2dat`/`if2zone`/`if2dbdcidx` 等实际可用命令 | 未核对 `package/mtk/applications/mtwifi-cfg/files/l1util/l1util` 源码，照搬了错误字段 |
+| 2026-06-15 | 第 3.3 节 | 删除 `l1util get <dev> band` 等不存在字段，补充 `subidx`、`profile_path`、`nvram_zone` 及 `idx2if`/`if2dat`/`if2zone`/`if2dbdcidx` 等实际可用命令 | 未核对 `package/mtk/applications/mtwifi-cfg/files/l1util/l1util` 源码，复制了错误字段 |
 | 2026-06-15 | 第 7.2 节 | 说明 WiFi 接口由 WHNAT/WARP 运行时动态注册，DTS `ext-devices-prefix` 不用于 WiFi | 混淆了静态 `ext-devices`/`ext-devices-prefix` 与 WHNAT 动态 hook 的注册机制，未核对 `hnat.c` / `hnat_nf_hook.c` 实际逻辑 |

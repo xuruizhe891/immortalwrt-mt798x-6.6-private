@@ -1,16 +1,16 @@
 # MTK WiFi 固件研究记录（TL-7DR7230 v2 / MT7988 + MT7992）
 
-> **研究目标**：把 TL-7DR7230 v2 上 MTK 闭源 WiFi 相关的所有固件/BIN 单独梳理清楚。市面上几乎找不到针对 `mt_wifi7` + `WARP` + `WOCPU` 的详细中文文档，而固件问题又最容易表现为“随机 MAC”“WOCPU 起不来”“射频异常”“吞吐低”。
+> **研究目标**：整理 TL-7DR7230 v2 上 MTK 闭源 WiFi 相关的所有固件/BIN。目前缺少针对 `mt_wifi7` + `WARP` + `WOCPU` 的详细中文文档，固件问题通常表现为 MAC 地址异常、WOCPU 无法启动、射频异常、吞吐量低。
 >
 > **阅读前提**：本仓库使用 MTK 闭源 `mt_wifi7` 驱动（WEXT 栈），不是开源 `mt76` / `mac80211`。
 
 ---
 
-## 1. 为什么要单独写一份固件文档
+## 1. 单独编写固件文档的原因
 
 1. **固件种类多**：一块主板同时涉及 `e2p`、`EEPROM fallback BIN`、`WOCPU0/1/2 firmware`，来源、格式、加载者都不一样。
 2. **加载时机早**：很多固件在驱动 `probe` 阶段就通过 `request_firmware()` 请求，用户空间还没完全启动，失败后会静默 fallback，导致问题隐蔽。
-3. **替换风险高**：`linux-firmware` 里有 `mt7988_wo_*.bin`，名字像，但接口版本、tailer 格式、region 布局都不匹配，直接替换会导致 WED/WOCPU 初始化失败。
+3. **替换容易失败**：`linux-firmware` 里有 `mt7988_wo_*.bin`，名字像，但接口版本、tailer 格式、region 布局都不匹配，直接替换会导致 WED/WOCPU 初始化失败。
 4. **缺乏官方文档**：MTK SDK 只提供源码和 BIN，没有面向维护者的加载流程说明，必须读代码才能理解。
 
 ---
@@ -32,7 +32,7 @@
 
 ## 3. e2p / EEPROM 固件
 
-### 3.1 为什么 e2p 如此重要
+### 3.1 e2p 的重要性
 
 `mt_wifi7` 在 `probe` 时会执行：
 
@@ -40,9 +40,9 @@
 request_firmware("e2p", ...);
 ```
 
-> ⚠️ **核心原则**：正常流程应该是驱动直接从 `/lib/firmware/e2p` 加载本机 factory 提取的 EEPROM。后续所有“fallback BIN + patch MAC”的逻辑都是**不得已的 workaround**，不是 MTK 设计的正常路径。
+> ⚠️ **要点**：正常流程是驱动直接从 `/lib/firmware/e2p` 加载本机 factory 提取的 EEPROM。后续所有“fallback BIN + patch MAC”的逻辑都是**不得已的 workaround**，不是 MTK 设计的正常路径。
 >
-> 之所以保留这个 workaround，是因为早期调试中驱动对从 factory 提取的 e2p 校验不稳定，会报 `The EEPROM in Flash is wrong, use default` 并 fallback 到默认 BIN；为了避免 fallback 时 MAC 出错，才在三级提取脚本里同时 patch 这些 fallback BIN。
+> 保留这个 workaround 是因为早期调试中驱动对从 factory 提取的 e2p 校验不稳定，会报 `The EEPROM in Flash is wrong, use default` 并 fallback 到默认 BIN；为了避免 fallback 时 MAC 出错，三级提取脚本会同时 patch 这些 fallback BIN。
 
 如果 `/lib/firmware/e2p` 不存在或驱动拒绝，会 fallback 到默认 BIN，后果：
 
@@ -113,7 +113,7 @@ switch (sku) {
 1. **`/lib/firmware/e2p` 不存在或大小不匹配**。
 2. **驱动校验 e2p 失败**：日志出现 `The EEPROM in Flash is wrong, use default`，随后按 SKU 选择 BIN。
 
-> ⚠️ **再次强调**：fallback BIN 是兜底方案。正确做法应确保 `/lib/firmware/e2p` 存在且内容正确，让驱动走 `fgBinMode=TRUE` 的正常路径。patch fallback BIN 只是为了防止驱动误判时至少 MAC 正确。
+> ⚠️ **说明**：fallback BIN 是兜底方案。正确做法应确保 `/lib/firmware/e2p` 存在且内容正确，让驱动走 `fgBinMode=TRUE` 的正常路径。patch fallback BIN 用于在驱动误判时仍保证 MAC 正确。
 
 `mt7992.c` 中的 SKU → fallback 路径映射（`include/chip/mt7992.h`）：
 
@@ -141,7 +141,7 @@ MT7992_EEPROM.bin
 MT7992_MT7978_MT7979_EEPROM_BE6500_iPAiLNA.bin
 ```
 
-为什么只 patch 这三个？因为 TL-7DR7230 v2 硬编码为 BE7200（MT7975+MT7979），实际主要用第一个；`MT7992_EEPROM.bin` 是驱动在 PreCal、默认路径、未知 SKU 时请求的通用 fallback；`MT7992_MT7978_MT7979_EEPROM_BE6500_iPAiLNA.bin` 是因为早期 strap 读取不稳定，可能短暂误判为 BE6500，为避免该路径 MAC 出错而一并 patch。
+只 patch 这三个的原因：TL-7DR7230 v2 硬编码为 BE7200（MT7975+MT7979），实际主要用第一个；`MT7992_EEPROM.bin` 是驱动在 PreCal、默认路径、未知 SKU 时请求的通用 fallback；`MT7992_MT7978_MT7979_EEPROM_BE6500_iPAiLNA.bin` 用于早期 strap 读取不稳定、可能短暂误判为 BE6500 时，避免该路径 MAC 出错。
 
 patch 位置：
 
@@ -175,7 +175,7 @@ dmesg | grep -i "e2p\|EEPROM\|sku"
 
 ## 4. WOCPU / WARP 固件
 
-### 4.1 WOCPU 是什么
+### 4.1 WOCPU 概述
 
 MT7988 上 WED（WiFi Ethernet Dispatch）和 RX 卸载由 **WOCPU**（WiFi Offload CPU）执行。WOCPU 是芯片内部的微核，需要单独固件。
 
@@ -408,7 +408,7 @@ reset 地址：
 
 WARP probe 时会通过 `of_find_compatible_node()` 找到这些节点，ioremap 后作为 `fwdl_region` 使用。如果 DTS 里没有正确预留这些内存，WOCPU 固件无法加载。
 
-### 4.8 为什么不能用 linux-firmware 的 `mt7988_wo_*.bin`
+### 4.8 不使用 linux-firmware 的 `mt7988_wo_*.bin` 的原因
 
 > **修正说明**：经过实际解析，`linux-firmware` 的 `mt7988_wo_*.bin` 尾部**也有相同的 V3 tailer**，但它是为开源 `mt76` / `mtk_wed` 驱动编译的 WO 固件，与闭源 `WARP` + `mt_wifi7` WHNAT 插件并不等价。
 
@@ -430,7 +430,7 @@ WARP probe 时会通过 `of_find_compatible_node()` 找到这些节点，ioremap
 2. **缺少 WOCPU2**：闭源 `mt_wifi7` 在 MT7988 DBDC 场景下需要 3 个 WOCPU，而 `linux-firmware` 只有 2 个。
 3. **版本更旧**：`2023-02-18`  vs `2024-05-23`，WOCPU 与 WARP 的 event/msg 接口可能已经变化。
 4. **WHNAT 接口不兼容**：即使 WOCPU 能启动，闭源 WHNAT 插件与 `mt76` 的 WED 初始化流程、ring/token 配置、中断约定不同，会导致吞吐异常或 panic。
-5. **调试/恢复困难**：一旦 `wocpu is not ready` 或 WED 异常，问题会表现为 WiFi 吞吐低、随机重启，很难直接定位到固件版本。
+5. **调试/恢复困难**：一旦 `wocpu is not ready` 或 WED 异常，问题表现为 WiFi 吞吐量下降、随机重启，定位到固件版本较困难。
 
 结论：**不要尝试用 `linux-firmware` 的 `mt7988_wo_*.bin` 替换 MTK 闭源 WARP 固件**。
 
@@ -463,13 +463,13 @@ u8 *warp_get_wo_bin_ptr(u8 wed_idx)
 #endif
 ```
 
-当前 `.config`：
+`.config` 中的相关配置：
 
 ```
 # CONFIG_WARP_WO_EMBEDDED_LOAD is not set
 ```
 
-因此当前固件**不内嵌到 `mtk_warp.ko`**，运行时必须从 `/lib/firmware/` 加载。如果 `/lib/firmware/7988_WOCPU*.bin` 缺失，会打印：
+因此固件**不内嵌到 `mtk_warp.ko`**，运行时必须从 `/lib/firmware/` 加载。如果 `/lib/firmware/7988_WOCPU*.bin` 缺失，会打印：
 
 ```
 fw not available(/lib/firmware/7988_WOCPU0_RAM_CODE_release.bin)!
@@ -479,7 +479,7 @@ fw not available(/lib/firmware/7988_WOCPU0_RAM_CODE_release.bin)!
 
 ### 4.10 解析工具
 
-已新增 `tools/parse_mtk_wocpu_fw.py`，用法：
+`tools/parse_mtk_wocpu_fw.py` 用法：
 
 ```bash
 python3 tools/parse_mtk_wocpu_fw.py
@@ -509,7 +509,7 @@ ram_ver='____000000' ram_built_date='20240523183007' crc=0x2972ed2b
    - region 0 目标为 `0x151e/152e/153e0000`
    - region 1 目标为 `0x4f60/4f64/4f680000`
    - 三个 BIN 的 `ram_built_date` 接近
-4. **刷机后检查**：
+4. **更新后检查**：
    ```bash
    dmesg | grep -i "wocpu\|WO FW\|warp"
    ls -l /lib/firmware/7988_WOCPU*
@@ -552,7 +552,7 @@ endif
 
 ## 6. MT7992 芯片组合与 SKU 决策
 
-> 这一章把视角从 SoC（MT7988D）转到 WiFi 芯片侧。MT7988D 只是 CPU/以太网侧，真正决定 WiFi 射频能力、EEPROM 选择、Tx power table、天线映射的是 **MT7992 + ADIE（MT7975/MT7976/MT7977/MT7978/MT7979）** 组合。
+> 本节从 SoC（MT7988D）转到 WiFi 芯片侧。MT7988D 仅负责 CPU/以太网，WiFi 射频能力、EEPROM 选择、Tx power table、天线映射由 **MT7992 + ADIE（MT7975/MT7976/MT7977/MT7978/MT7979）** 组合决定。
 
 ### 6.1 芯片角色
 
@@ -685,12 +685,12 @@ static UINT32 mt7992_get_sku_decision(RTMP_ADAPTER *ad)
 }
 ```
 
-**为什么硬编码？**
+**硬编码原因**
 
 - 硬件固定为 MT7975 + MT7979 = BE7200。
 - `CBTOP_GPIO_ADIE_STRAP_ADDR` 在早期初始化时读值不稳定，会短暂返回 `MT7992_ADIE_78_79`（BE6500）。
 - 如果按 BE6500 加载 EEPROM 和 TX power table，会导致 2.4G 射频配置、天线映射、DFS `BW80DedicatedZWSupport` 等路径选错。
-- 硬编码是最稳妥的 workaround，但代价是失去自动识别其他 MT7992 硬件变体的能力。
+- 硬编码是稳妥的 workaround，但代价是失去自动识别其他 MT7992 硬件变体的能力。
 
 ### 6.5 EEPROM BIN 文件名解码
 
@@ -799,7 +799,7 @@ SKU 决策错误会直接影响读取哪一张 power table，从而表现为：
    dmesg | grep -i "EEPROM\|e2p\|sku"
    ```
 4. 如果看到 `The EEPROM in Flash is wrong, use default`，说明驱动走了 fallback BIN 路径。
-5. 如果硬编码 SKU 被意外还原为自动检测，可能看到 BE6500/BE7200 双值，导致射频异常。
+5. 如果硬编码 SKU 被意外还原为自动检测，SKU 可能在 BE6500 与 BE7200 之间切换，导致射频异常。
 
 ---
 

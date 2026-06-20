@@ -15,7 +15,7 @@
 | **日期** | 2026-06-13 |
 | **类型** | MOD / ADD |
 | **文件** | `.config`<br>`configs/tl-7dr7230-v2.config`<br>`include/version.mk`<br>`files/etc/opkg/distfeeds.conf`<br>`package/base-files/files/etc/uci-defaults/99_disable-distfeeds` |
-| **变更原因** | 用户核对 v5.3 实际安装包清单后发现：v7.3 为省空间过度精简了 `collectd`、`htop`、`jq`、`luci-app-cpufreq`、`luci-app-statistics`、`f2fs-tools`、`coremark`、`dbus` 等常用包；同时用户要求保留用户态软件源，使用 6.6.93 release 版本 |
+| **变更原因** | 用户核对 v5.3 实际安装包清单后发现：v7.3 为节省空间移除了 `collectd`、`htop`、`jq`、`luci-app-cpufreq`、`luci-app-statistics`、`f2fs-tools`、`coremark`、`dbus` 等常用包；同时用户要求保留用户态软件源，使用 6.6.93 release 版本 |
 | **变更内容** | 1. 在 `.config` 中重新启用上述包；`coremark` 设置为 3 线程<br>2. 生成 `configs/tl-7dr7230-v2.config` 作为 `.config` 的 diffconfig 备份<br>3. `include/version.mk` 与 `.config` 默认版本改为 `v7.4`<br>4. `files/etc/opkg/distfeeds.conf` 改为启用 ImmortalWrt 24.10.2 release 用户态源（base/luci/packages/routing/telephony），kmod 源注释禁用<br>5. `99_disable-distfeeds` 同步写入同样的源配置 |
 | **影响分析** | 固件体积增大，剩余空间减少；用户态软件可正常 `opkg update`，但 kmod 仍不能从外部源安装；`collectd` 历史统计功能恢复 |
 | **验证状态** | 已验证（v7.4 增量编译成功，manifest 包含新增包） |
@@ -43,7 +43,7 @@
 | **日期** | 2026-06-13 |
 | **类型** | MOD / ADD |
 | **文件** | `.config`<br>`configs/tl-7dr7230-v2.config`<br>`docs/02-工程管理规则.md`<br>`docs/03-当前问题排查.md` |
-| **变更原因** | 用户要求继续补回 v5.3 清单中“有没有必要装”的包；同时提醒 MTK 闭源 WiFi 与开源 hostapd/mac80211 生态不同，不能按开源经验直接加包 |
+| **变更原因** | 用户要求继续补回 v5.3 清单中“有没有必要装”的包；同时提醒 MTK 闭源 WiFi 与开源 hostapd/mac80211 控制工具不同，不能按开源经验直接加包 |
 | **变更内容** | 1. 加入 `tc-full`（替换 `tc-tiny`）、`kmod-sched-flower`、`ucode-mod-digest`、`ucode-mod-log`、`ucode-mod-uclient`、`uhttpd-mod-lua`<br>2. 审查后决定**不加入 `hostapd-utils`**：MTK 闭源 `mt_wifi7` 使用 `mtwifi-cfg`/`iwpriv`/`atenl` 控制 AP，`hostapd_cli` 对 `ra0`/`rai0` 基本无效<br>3. 在 `docs/02-工程管理规则.md` 新增“MTK 闭源 WiFi 包选择规则” |
 | **影响分析** | 增加少量固件体积；避免安装对 MTK 闭源驱动无意义的控制面工具；规则写入文档防止后续 AI/用户误判 |
 | **验证状态** | 已验证（v7.4+ 增量编译成功，manifest 包含新增包） |
@@ -62,7 +62,7 @@
 | **作者/记录者** | rz |
 | **类型** | MOD |
 | **文件** | `include/version.mk`<br>`.config` |
-| **变更原因** | 按工程规则，v7.4 发布后管理流程/文档调整升级次版本 |
+| **变更原因** | 按工程规则，v7.4 发布后整理文档与管理流程，升级次版本 |
 | **变更内容** | `include/version.mk` 默认版本改为 `v7.5`；`.config` 中 `CONFIG_VERSION_NUMBER="v7.5"` |
 | **影响分析** | 版本标识递进；v7.5 未单独产出固件 |
 | **验证状态** | 已验证（版本号已同步） |
@@ -82,7 +82,7 @@
 | **文件** | `files/etc/opkg/distfeeds.conf`<br>`include/version.mk`<br>`.config` |
 | **变更原因** | v6.0 P0-1 已用 `99_disable-distfeeds` 在首次启动后覆盖 `/etc/opkg/distfeeds.conf`，但根文件系统初始仍带 ImmortalWrt 官方 URL；若用户在 uci-defaults 执行前手动 `opkg update` 仍可能触发 ABI 不兼容升级 |
 | **变更内容** | 新增 `files/etc/opkg/distfeeds.conf`，通过 OpenWrt overlay 机制直接覆盖 base-files 生成的默认包源文件，内容禁用外部源并说明原因；版本号升级到 v7.3 |
-| **影响分析** | 刷机后 `/etc/opkg/distfeeds.conf` 从第一次开机就是禁用状态，`99_disable-distfeeds` 作为双重保险保留 |
+| **影响分析** | 刷机后 `/etc/opkg/distfeeds.conf` 从第一次开机就是禁用状态，`99_disable-distfeeds` 作为第二层保护保留 |
 | **验证状态** | 已验证（root.squashfs 中 `/etc/opkg/distfeeds.conf` 为禁用状态） |
 
 ### ECR-7.3-002: 版本号升级到 v7.3
@@ -110,7 +110,7 @@
 | **文件** | `package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js`<br>`package/mtk/drivers/mt_wifi7/files/wifi_e2p.init`<br>`package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c`<br>`package/mtk/drivers/mt_wifi7/src/warp_driver/warp/mcu/warp_woctrl.c`<br>`target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c`<br>`target/linux/mediatek/filogic_a73/base-files/etc/hotplug.d/firmware/10-mt7992-e2p`<br>`target/linux/mediatek/filogic_a73/base-files/lib/preinit/04_set_netdev_label`<br>`target/linux/mediatek/filogic_a73/base-files/lib/preinit/85_wifi_e2p` |
 | **变更原因** | 工程管理需要：快速识别本地修改文件、生成修改清单、上游同步时保护关键修改 |
 | **变更内容** | 在上述 C/H/JS/shell/preinit 文件顶部或修改处附近添加 `rz:` 注释块，注明修改原因、影响、日期、验证状态 |
-| **影响分析** | 不影响编译和运行时行为；便于 `grep "rz:"` 生成清单，减少上游同步时漏保护 |
+| **影响分析** | 不影响编译和运行时行为；便于 `grep "rz:"` 生成清单，避免上游同步时遗漏这些修改 |
 | **验证状态** | 已验证（v7.3 编译成功，清单可正常生成） |
 
 ### ECR-7.3-004: 修正 C 文件 `rz:` 头位置以保留版权声明
@@ -124,7 +124,7 @@
 | **文件** | `package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c`<br>`package/mtk/drivers/mt_wifi7/src/warp_driver/warp/mcu/warp_woctrl.c`<br>`target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c` |
 | **变更原因** | 首次添加 `rz:` 头时放在 GPL/MTK 版权声明之前，可能违反许可证要求并破坏文件头结构 |
 | **变更内容** | 将 `rz:` 头移到原有版权声明之后、代码之前；仅调整注释顺序，不改变代码 |
-| **影响分析** | 无功能影响；合规性提升 |
+| **影响分析** | 无功能影响；满足许可证要求 |
 | **验证状态** | 已验证（增量编译成功） |
 
 ### ECR-7.3-005: 新增本地 Git 可视化/辅助工具
@@ -136,7 +136,7 @@
 | **日期** | 2026-06-13 |
 | **类型** | ADD |
 | **文件** | `tools/git-history-viewer.py`<br>`run-git-gui.sh`<br>`.gitconfig` |
-| **变更原因** | 历史问题审计和文档重构需要频繁对比大量 commit；纯命令行效率低，且用户希望有 GUI 方式查看 diff |
+| **变更原因** | 整理历史变更与重构文档需要频繁对比大量 commit；纯命令行效率低，且用户希望有 GUI 方式查看 diff |
 | **变更内容** | 1. 新增 `tools/git-history-viewer.py`：基于 PyQt5 的 commit/diff 浏览器，可导出 HTML<br>2. 新增 `run-git-gui.sh`：一键启动 meld + git-gui 环境<br>3. 配置 `.gitconfig` 的 `difftool`/`mergetool` 为 `meld` |
 | **影响分析** | 仅开发辅助工具，不进入固件；依赖本地 Python3/PyQt5/meld |
 | **验证状态** | 已验证（脚本可运行，meld 可正常 diff） |
@@ -154,7 +154,7 @@
 | **日期** | 2026-06-13 |
 | **类型** | MOD |
 | **文件** | `package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js` |
-| **变更原因** | 历史问题：5GHz 无线高级设置面板不显示“无线硬件加速（Wireless HWNAT）”开关，而 2.4GHz 面板显示；用户误以为 5GHz 没有硬件加速，但实际 WED/WOCPU 卸载工作正常 |
+| **变更原因** | 5GHz 无线高级设置面板不显示“无线硬件加速（Wireless HWNAT）”开关，而 2.4GHz 面板显示；用户误以为 5GHz 没有硬件加速，但实际 WED/WOCPU 卸载工作正常 |
 | **变更内容** | 将 `whnat` 选项从仅在 `dbdc_main == '1'` 时显示改为对所有 band 显示；`beacon_int` 仍保留在 `dbdc_main` 分支中 |
 | **影响分析** | 5GHz 面板也能看到硬件加速开关，减少误解；底层 WHNAT 仍由 DBDC 主 radio 控制 |
 | **验证状态** | 待刷机验证 |
@@ -182,7 +182,7 @@
 | **日期** | 2026-06-13 |
 | **类型** | INFO |
 | **文件** | `feeds.conf.default` |
-| **变更原因** | 历史问题 P2-1：用户反馈用户态软件包版本太旧 |
+| **变更原因** | P2-1：用户反馈用户态软件包版本太旧 |
 | **变更内容** | 执行 `./scripts/feeds update -a && ./scripts/feeds install -a`；结果所有 feed（packages/luci/routing/telephony）均为最新；`.config` 中版本号与关键配置未丢失 |
 | **影响分析** | 当前 feed 已是最新，无可用更新；问题状态更新为“已是最新，待上游发布新版本” |
 | **验证状态** | 已验证 |
@@ -215,11 +215,11 @@
 | **类型** | MOD |
 | **文件** | `target/linux/mediatek/filogic_a73/base-files/lib/preinit/85_wifi_e2p`<br>`target/linux/mediatek/filogic_a73/base-files/etc/hotplug.d/firmware/10-mt7992-e2p`<br>`package/mtk/drivers/mt_wifi7/files/wifi_e2p.init` |
 | **变更原因** | v7.0 用 `dd bs=4096 count=$(( (final_size + 4095) / 4096 ))` 会向上取整读取，导致 e2p 文件实际为 1429504 字节，比 `l1profile` 期望的 1427456 多 2048 字节；MTK 闭源驱动可能因大小不匹配而拒绝加载 e2p |
-| **变更内容** | 三处提取逻辑均改为优先使用 `head -c $final_size` 精确读取；保留 `dd bs=4096 \| head -c` 作为兼容兜底；`wifi_e2p.init` 非零 offset 时使用 `dd skip + tail + head` |
+| **变更内容** | 三处提取逻辑均改为优先使用 `head -c $final_size` 精确读取；保留 `dd bs=4096 \| head -c` 作为兼容备用；`wifi_e2p.init` 非零 offset 时使用 `dd skip + tail + head` |
 | **影响分析** | `/lib/firmware/e2p` 严格为 1427456 字节，降低驱动拒绝概率 |
 | **验证状态** | 已验证（修改已合并进 v7.2 全量编译） |
 
-### ECR-7.1-002: 修复 hotplug 兜底脚本顶层 `local` 关键字
+### ECR-7.1-002: 修复 hotplug 备用脚本顶层 `local` 关键字
 
 | 字段 | 内容 |
 |------|------|
@@ -228,12 +228,12 @@
 | **日期** | 2026-06-13 |
 | **类型** | MOD |
 | **文件** | `target/linux/mediatek/filogic_a73/base-files/etc/hotplug.d/firmware/10-mt7992-e2p` |
-| **变更原因** | hotplug 脚本被 `/sbin/hotplug-call` 直接 source 执行，顶层作用域使用 `local` 会导致 ash 报错退出，兜底机制失效 |
+| **变更原因** | hotplug 脚本被 `/sbin/hotplug-call` 直接 source 执行，顶层作用域使用 `local` 会导致 ash 报错退出，备用机制失效 |
 | **变更内容** | 删除顶层 `local final_size`/`local blk`/`local cnt`，改为普通变量赋值 |
-| **影响分析** | hotplug 兜底脚本可正常执行 |
+| **影响分析** | hotplug 备用脚本可正常执行 |
 | **验证状态** | 已验证（代码审查通过；v7.2 全量编译包含） |
 
-### ECR-7.1-003: hotplug 兜底脚本同步 patch fallback BIN
+### ECR-7.1-003: hotplug 备用脚本同步 patch fallback BIN
 
 | 字段 | 内容 |
 |------|------|
@@ -244,7 +244,7 @@
 | **文件** | `target/linux/mediatek/filogic_a73/base-files/etc/hotplug.d/firmware/10-mt7992-e2p` |
 | **变更原因** | 原 hotplug 只 patch e2p，未 patch 三个 fallback BIN；若驱动拒绝 e2p 回退到 BIN，BIN 中仍是默认 MAC |
 | **变更内容** | 在 hotplug 脚本中增加对 `MT7992_MT7975_MT7979_EEPROM_BE7200_iPAiLNA.bin`、`MT7992_EEPROM.bin`、`MT7992_MT7978_MT7979_EEPROM_BE6500_iPAiLNA.bin` 的 MAC patch |
-| **影响分析** | 即使走 hotplug 兜底，fallback BIN 也有真实 MAC |
+| **影响分析** | 即使走 hotplug 备用路径，fallback BIN 也有真实 MAC |
 | **验证状态** | 已验证（代码审查通过；v7.2 全量编译包含） |
 
 ### ECR-7.1-004: preinit e2p hook 缺失 l1profile 时降级使用默认值
@@ -291,10 +291,10 @@
 | **文件** | `target/linux/mediatek/filogic_a73/base-files/lib/preinit/85_wifi_e2p`<br>`target/linux/mediatek/filogic_a73/base-files/etc/hotplug.d/firmware/10-mt7992-e2p` |
 | **变更原因** | v6.2 刷机后日志仍出现 `Direct firmware load for e2p failed` 和 `RT_CfgSetMacAddress() invalid length (0)`。preinit hook 已运行并成功读取真实 MAC，但 `dd bs=$final_size count=1` 在 busybox dd / mtd 字符设备上分配/读取失败，导致 `/lib/firmware/e2p` 未生成 |
 | **变更内容** | 将两处 `dd bs=$final_size count=1` / `dd bs=1425408 count=1` 改为 `bs=4096 count=$(( (final_size + 4095) / 4096 ))`；提取前显式 `mkdir -p /lib/firmware` |
-| **影响分析** | e2p 文件可靠生成并 patch 真实 MAC；hotplug 兜底机制也能在驱动请求 firmware 时即时补建 |
+| **影响分析** | e2p 文件可靠生成并 patch 真实 MAC；hotplug 备用机制也能在驱动请求 firmware 时即时补建 |
 | **验证状态** | 已验证（v7.2 全量编译包含；用户决定 v7.x 暂不刷机） |
 
-### ECR-7.0-002: root 密码空密码双重保险
+### ECR-7.0-002: root 空密码双重保护
 
 | 字段 | 内容 |
 |------|------|
@@ -303,7 +303,7 @@
 | **日期** | 2026-06-13 |
 | **类型** | MOD |
 | **文件** | `files/etc/shadow`<br>`package/base-files/files/etc/shadow` |
-| **变更原因** | 上游提交 `fede527364` 把默认 shadow 改为 admin；当前工作树虽已本地改回空密码，但若工作树改动丢失，构建会退回到 admin |
+| **变更原因** | 上游提交 `fede527364` 把默认 shadow 改为 admin；当前工作树虽已本地改回空密码，但若工作树改动丢失，固件会退回到 admin |
 | **变更内容** | 两个 shadow 文件第一行均设为 `root::0:0:99999:7:::`；board.d 中确认无 `ucidef_set_root_password_plain` |
 | **影响分析** | 无论 base-files 默认还是 files overlay，root 都是空密码 |
 | **验证状态** | 已编译验证 |
@@ -369,7 +369,7 @@
 | **影响分析** | 用户可自行选择是否保留当前 root 密码，避免锁死 |
 | **验证状态** | 已验证（语法检查通过） |
 
-### ECR-6.1-003: WiFi e2p 兜底 hotplug
+### ECR-6.1-003: WiFi e2p 备用 hotplug
 
 | 字段 | 内容 |
 |------|------|
@@ -420,7 +420,7 @@
 | **日期** | 2026-06-13 |
 | **类型** | ADD |
 | **文件** | `files/etc/config/*`, `files/etc/shadow`, `files/etc/crontabs/root`, `files/etc/dnsmasq.conf`, `files/etc/hosts`, `files/etc/rc.local`, `files/etc/uci-defaults/10_disable_services` |
-| **变更原因** | 用户运行 `restore-ImmortalWrt-config.sh` 恢复备份后系统崩溃；将配置直接嵌入固件 overlay 可避免运行时覆盖生成文件导致的服务冲突 |
+| **变更原因** | 用户运行 `restore-ImmortalWrt-config.sh` 恢复备份后系统崩溃；将配置直接嵌入固件 overlay 可避免运行时覆盖自动生成的文件，从而避免服务冲突 |
 | **变更内容** | 1. 将备份中的 UCI 配置（network/wireless/dhcp/firewall/system/luci 等）复制到 `files/etc/config/`<br>2. 设置默认 root 密码为 `admin`<br>3. 保留原备份中的 `dnsmasq.conf`、`crontab`、`hosts`、`rc.local`、`10_disable_services` |
 | **影响分析** | 刷机后首次启动即拥有用户配置，无需再执行恢复脚本；`br-lan` 包含 `wan` 为用户的 AP/二层桥接模式 |
 | **验证状态** | 已编译进 v6.2（硬编码 overlay 方案后续被 ECR-6.2-008 的 apply-my-config.sh 替代） |
@@ -504,7 +504,7 @@ boot_hook_add preinit_main create_rootfs_data
 | **影响分析** | 刷机后 root 可直接登录，无需密码 |
 | **验证状态** | 已编译进 v6.2（中间迭代，最终空密码方案见 ECR-6.2-010） |
 
-### ECR-6.2-006: 默认禁用 WiFi，规避 MLO 内核 panic
+### ECR-6.2-006: 默认禁用 WiFi，避免 MLO 内核 panic
 
 | 字段 | 内容 |
 |------|------|
@@ -527,9 +527,9 @@ boot_hook_add preinit_main create_rootfs_data
 | **日期** | 2026-06-14 |
 | **类型** | MOD |
 | **文件** | `files/etc/config/wireless`、`files/etc/shadow`、`target/linux/mediatek/filogic_a73/base-files/etc/board.d/02_network` |
-| **变更原因** | 用户反馈 v5.2/v5.3 无线配置与 admin 密码稳定可用；MLO panic 是 recovery 从 NAND 启动导致，不是 production 无线配置本身问题；空密码和禁用 WiFi 属于过度改动 |
+| **变更原因** | 用户反馈 v5.2/v5.3 无线配置与 admin 密码稳定可用；MLO panic 是 recovery 从 NAND 启动导致，不是 production 无线配置本身问题；空密码和禁用 WiFi 是不必要的改动 |
 | **变更内容** | 1. `files/etc/config/wireless` 回退到 v5.3 备份的可用配置（2G `HT40`、去掉 `he_bss_color`/2G `mu_beamformer` 等）<br>2. `files/etc/shadow` 恢复 admin 密码<br>3. board.d 恢复 `ucidef_set_root_password_plain "admin"`<br>4. 保留 `files/lib/preinit/79_create_rootfs_data` |
-| **影响分析** | 与 v5.3 一致，仅多一个 rootfs_data 自动创建保险 |
+| **影响分析** | 与 v5.3 一致，仅多一个 rootfs_data 自动创建保护 |
 | **验证状态** | 已回退（中间迭代，最终空密码方案见 ECR-6.2-010） |
 
 ### ECR-6.2-008: 移除硬编码 overlay 配置，改为独立应用脚本
@@ -554,7 +554,7 @@ boot_hook_add preinit_main create_rootfs_data
 | **版本** | v6.2 |
 | **日期** | 2026-06-14 |
 | **类型** | MOD |
-| **文件** | 构建命令 |
+| **文件** | 编译命令 |
 | **变更原因** | 网页 LuCI sysupgrade 因镜像签名与系统中公钥不匹配而提示校验不通过 |
 | **变更内容** | 使用 `make target/install BUILD_KEY=` 重新打包，使 sysupgrade.itb 不带签名，仅保留设备元数据 |
 | **影响分析** | 网页升级不再因签名失败；opkg 包签名仍保留 |
@@ -602,7 +602,7 @@ boot_hook_add preinit_main create_rootfs_data
 | **日期** | 2026-06-14 |
 | **类型** | MOD |
 | **文件** | `.config` |
-| **变更原因** | NAND 总共 128MB，旧配置 rootfs 分区偏小且包含冗余包，导致剩余空间异常 |
+| **变更原因** | NAND 总共 128MB，旧配置 rootfs 分区偏小且包含冗余包，导致剩余空间不足 |
 | **变更内容** | 1. `CONFIG_TARGET_ROOTFS_PARTSIZE=104`<br>2. **移除 D-Bus 相关**：`dbus`、`dbus-utils`、`libdbus`<br>3. **移除 USB 主机控制器与外设驱动**（保留 `automount`/`block-mount` 所需的最小 USB 存储栈）：<br>   - 主机控制器：`kmod-usb3`、`kmod-usb2`、`kmod-usb2-pci`、`kmod-usb-ohci`、`kmod-usb-ohci-pci`、`kmod-usb-ehci`、`kmod-usb-uhci`、`kmod-usb-dwc2`、`kmod-usb-dwc2-pci`、`kmod-usb-dwc3`<br>   - HID 与人机交互：`kmod-usb-hid`、`kmod-usb-hid-cp2112`、`kmod-usb-hid-mcp2221`<br>   - USB 转串口：`kmod-usb-serial` 及所有子驱动（ftdi、pl2303、cp210x、ch341、option 等）<br>   - USB 网卡：`kmod-usb-net` 及所有子驱动（rtl8152、ax88179、cdc-ether、rndis、qmi-wwan 等）<br>   - USB 音频/LED/ATM：`kmod-usb-acm`、`kmod-usb-cm109`、`kmod-usb-ledtrig-usbport`、`kmod-usb-atm`<br>   - **保留**：`kmod-usb-core`、`kmod-usb-storage`、`kmod-usb-storage-extras`、`kmod-usb-storage-uas`、`kmod-scsi-core`（`automount` 依赖）<br>4. **精简文件系统模块**（保留 USB 存储常用格式）：<br>   - **保留**：`kmod-fs-vfat`、`kmod-fs-exfat`、`kmod-fs-ntfs3`、`kmod-fs-ext4`（`automount` 依赖）、`kmod-fs-btrfs`（`luci-app-turboacc-mtk` 依赖）<br>   - **移除**：`kmod-fs-f2fs`、`kmod-fs-cifs`、`kmod-fs-nfs`/`nfsd`、`kmod-fs-ksmbd`、`kmod-fs-xfs`、`kmod-fs-udf`、`kmod-fs-hfs`/`hfsplus`、`kmod-fs-jfs`、`kmod-fs-reiserfs`、`kmod-fs-isofs`、`kmod-fs-squashfs`、`kmod-fs-cramfs`、`kmod-fs-minix`、`kmod-fs-msdos`、`kmod-fs-9p`、`kmod-fs-afs`、`kmod-fs-autofs4`、`kmod-fs-configfs`、`kmod-fs-exportfs`、`kmod-fs-fscache`、`kmod-fs-netfs`<br>5. **网络虚拟化/容器/特殊驱动**：<br>   - **移除**：`kmod-sfp`、`kmod-xdp-sockets-diag`、`kmod-tun`、`docker`、`dockerd`、`docker-compose`、`podman`、`lxc`<br>   - **保留但不可移除**：`kmod-veth`、`kmod-bonding`、`kmod-wireguard`（`luci-app-turboacc-mtk` 依赖）；`kmod-macvlan`（`shellsync` 依赖）<br>6. **移除其他 SoC / 无线网卡 firmware**：<br>   - `trusted-firmware-a-mt7981-ram-*`（MT7981 SoC，本机为 MT7988）<br>   - `trusted-firmware-a-mt7986-ram-*`（MT7986 SoC，本机为 MT7988）<br>   - `kmod-phy-aquantia`、`kmod-phy-airoha-*`（AN8855/EN8801SC/EN8811H，0613 上游已移除）<br>   - `ath11k-firmware-*`、`ath12k-firmware-*`、`iwlwifi-firmware-*` 等 x86/Qualcomm 无线固件 |
 | **影响分析** | 释放存储空间，匹配 NAND 实际容量 |
 | **验证状态** | 已验证（v6.0 全量编译成功并刷机） |
@@ -747,7 +747,7 @@ boot_hook_add preinit_main create_rootfs_data
 | **影响分析** | 修复 0613 上游同步导致的 patch 上下文回归，保留 Dosilicon SPI-NAND 支持 |
 | **验证状态** | 已验证（v6.0 全量编译成功并刷机） |
 
-### ECR-6.0-013: 工程文档重命名并统一命名规范
+### ECR-6.0-013: 工程文档重命名并统一命名方式
 
 | 字段 | 内容 |
 |------|------|
@@ -756,7 +756,7 @@ boot_hook_add preinit_main create_rootfs_data
 | **日期** | 2026-06-13 |
 | **类型** | MOD/ORG |
 | **文件** | `docs/*.md` 全部 |
-| **变更原因** | 工程文档文件名均为英文，不便于快速识别内容；且阅读顺序不明显 |
+| **变更原因** | 工程文档文件名均为英文，不便于识别内容，阅读顺序也不清晰 |
 | **变更内容** | 1. 所有 `docs/*.md` 主文档按阅读顺序重命名为 `序号-原名-中文说明.md`<br>2. 同步更新文档内部所有交叉链接<br>3. `docs/archive/99-完整工程记忆.md` 改为由重命名后的主文档重新生成 |
 | **影响分析** | 文档导航更直观，阅读顺序由文件名序号体现；单文件底稿继续保留 |
 | **验证状态** | 已验证（链接已批量替换） |
@@ -789,9 +789,9 @@ boot_hook_add preinit_main create_rootfs_data
 | **日期** | 2026-06-07 |
 | **类型** | MOD |
 | **文件** | `package/mtk/drivers/mt_wifi7/src/warp_driver/warp/mcu/warp_woctrl.c` |
-| **变更原因** | `warp_woctrl_reset_wocpu(): can't get reset control, rst_warp=-517` 在日志中出现6次，但这是无害的调试信息（`warp_wo_reset()` 通过寄存器直接复位WOCPU，不依赖reset control）。`WARP_DBG_OFF` 级别导致该日志始终打印，造成噪音。 |
+| **变更原因** | `warp_woctrl_reset_wocpu(): can't get reset control, rst_warp=-517` 在日志中出现6次，但这是无害的调试信息（`warp_wo_reset()` 通过寄存器直接复位WOCPU，不依赖reset control）。`WARP_DBG_OFF` 级别导致该日志始终打印，产生大量重复输出。 |
 | **变更内容** | 将 `WARP_DBG_OFF` 改为 `WARP_DBG_INF`，降低日志级别 |
-| **影响分析** | 减少日志噪音，不影响WOCPU复位功能 |
+| **影响分析** | 减少无关日志输出，不影响WOCPU复位功能 |
 | **验证状态** | 已编译进 v5.2 |
 
 **Diff**:
@@ -834,7 +834,7 @@ boot_hook_add preinit_main create_rootfs_data
 | **文件** | `include/version.mk`, `target/linux/mediatek/filogic_a73/target.mk` |
 | **变更原因** | `SUBTARGET:=filogic_a73` 导致 `distfeeds.conf` 中 targets 包 URL 为 `mediatek/filogic_a73`，但 ImmortalWrt 官方包源只有 `mediatek/filogic`，返回 404 |
 | **变更内容** | 1. `target.mk` 增加 `VERSION_SUBTARGET:=filogic`<br>2. `version.mk` 中 `%S` 替换逻辑改为优先使用 `VERSION_SUBTARGET` |
-| **影响分析** | opkg update 不再 404，但**绝对不要混用 OpenWrt 官方包源**（ABI不兼容） |
+| **影响分析** | opkg update 不再 404，但**不要混用 OpenWrt 官方包源**（ABI不兼容） |
 | **验证状态** | 已验证 |
 
 **Diff - version.mk**:
@@ -1199,7 +1199,7 @@ boot_hook_add preinit_main create_rootfs_data
 ### v6.1
 1. `.config` (MOD) — 补回 Argon 主题
 2. `/home/rz/桌面/restore-ImmortalWrt-config.sh` → `/home/rz/桌面/apply-my-config.sh` (MOD/NEW) — 恢复脚本改进
-3. `target/linux/mediatek/filogic_a73/base-files/etc/hotplug.d/firmware/10-mt7992-e2p` (ADD) — e2p 兜底 hotplug
+3. `target/linux/mediatek/filogic_a73/base-files/etc/hotplug.d/firmware/10-mt7992-e2p` (ADD) — e2p 备用 hotplug
 4. `include/version.mk`, `.config` (MOD) — 版本号 v6.1
 
 ### v6.2
@@ -1211,7 +1211,7 @@ boot_hook_add preinit_main create_rootfs_data
 ### v7.0
 1. `target/linux/mediatek/filogic_a73/base-files/lib/preinit/85_wifi_e2p` (MOD) — 修复 `dd bs` 过大
 2. `target/linux/mediatek/filogic_a73/base-files/etc/hotplug.d/firmware/10-mt7992-e2p` (MOD) — 同步修复 `dd bs`
-3. `files/etc/shadow`, `package/base-files/files/etc/shadow` (MOD) — root 空密码双重保险
+3. `files/etc/shadow`, `package/base-files/files/etc/shadow` (MOD) — root 空密码双重保护
 4. `include/version.mk`, `.config` (MOD) — 版本号 v7.0
 
 ### v7.1
@@ -1245,13 +1245,13 @@ boot_hook_add preinit_main create_rootfs_data
 | 2026-06-14 | v6.0 | `make dirclean && make -j$(nproc) V=s` 全量编译（已修复 `.config` 版本号配置） | 失败：`340-mtd-spinand-Support-dosilicon.patch` 的 Makefile hunk 不匹配 6.6.94 内核 |
 | 2026-06-14 | v6.0 | 修复 `340-mtd-spinand-Support-dosilicon.patch` 的 Makefile hunk 后重新全量编译 | 失败：`iw-full` 与默认 `iw` 包冲突，都提供 `/usr/sbin/iw` |
 | 2026-06-14 | v6.0 | 取消 `CONFIG_PACKAGE_iw`，保留 `iw-full` 后重新全量编译 | ✅ 成功，产出 `immortalwrt-v6.0-...-tplink_tl-7dr7230-v2-squashfs-sysupgrade.itb` |
-| 2026-06-14 | v6.1 | 补回 Argon 主题、恢复脚本改进、e2p hotplug 兜底后全量编译 | ✅ 成功，产出 `immortalwrt-v6.1-...-tplink_tl-7dr7230-v2-squashfs-sysupgrade.itb` |
+| 2026-06-14 | v6.1 | 补回 Argon 主题、恢复脚本改进、修复 e2p hotplug 备用后全量编译 | ✅ 成功，产出 `immortalwrt-v6.1-...-tplink_tl-7dr7230-v2-squashfs-sysupgrade.itb` |
 | 2026-06-14 | v6.2 | 增强 e2p 调试日志、写入用户配置 overlay 后全量编译 | ✅ 成功，产出 `immortalwrt-v6.2-r33490-1301e9b8a1-mediatek-filogic_a73-tplink_tl-7dr7230-v2-squashfs-sysupgrade.itb`，SHA256 `6e9877a51932642fa20698066e1d18bb28f42874285fb640019060a77fe9d1fe` |
 | 2026-06-14 | v6.2-fix | 新增 `rootfs_data` 自动创建 hook、root 空密码、WiFi 默认禁用后重新打包 | ✅ 成功，产出 `immortalwrt-v6.2-r33490-1301e9b8a1-mediatek-filogic_a73-tplink_tl-7dr7230-v2-squashfs-sysupgrade.itb`，SHA256 `3efd199475582c8e683bd329d8784bafb4a3602e913af72f8cc3d9235d854d39` |
 | 2026-06-14 | v6.2-final | 回退无线配置与密码到 v5.3 可用状态，保留 `rootfs_data` 自动创建 hook 后重新打包 | ✅ 成功，产出 `immortalwrt-v6.2-r33490-1301e9b8a1-mediatek-filogic_a73-tplink_tl-7dr7230-v2-squashfs-sysupgrade.itb`，SHA256 `7865eb4a299d7911a794e64b130bd9a9ae182c14f3c7ee8f059abb77c2c343e7` |
 | 2026-06-14 | v6.2-rtm | 移除硬编码 overlay 配置、root 空密码、取消镜像签名后重新打包 | ✅ 成功，产出 `immortalwrt-v6.2-r33490-1301e9b8a1-mediatek-filogic_a73-tplink_tl-7dr7230-v2-squashfs-sysupgrade.itb`，SHA256 `fcfd3ba7a65db5105da377a4e41f193bf059951c2ef21895b1785c8dbc4ca15e`，命令 `make target/install BUILD_KEY=` |
-| 2026-06-13 | v7.0 | 修复 e2p `dd bs` 过大问题、root 空密码双重保险、版本升级到 v7.0 后全量编译 | ✅ 成功，产出 `immortalwrt-v7.0-r184-1301e9b8a1-mediatek-filogic_a73-tplink_tl-7dr7230-v2-squashfs-sysupgrade.itb`，SHA256 `4c70ada79c0182754dec7da4ecef55570bab427a30bc875be9215c05f489ad1c`，命令 `make dirclean && make -j$(nproc) V=s && make target/install BUILD_KEY=` |
-| 2026-06-13 | v7.1 | e2p 精确提取修复（`head -c`）、hotplug 兜底修正、l1profile 缺失降级 | 代码已修改，未单独产出固件；验证合并入 v7.2 全量编译 |
+| 2026-06-13 | v7.0 | 修复 e2p `dd bs` 过大问题、root 空密码双重保护、版本升级到 v7.0 后全量编译 | ✅ 成功，产出 `immortalwrt-v7.0-r184-1301e9b8a1-mediatek-filogic_a73-tplink_tl-7dr7230-v2-squashfs-sysupgrade.itb`，SHA256 `4c70ada79c0182754dec7da4ecef55570bab427a30bc875be9215c05f489ad1c`，命令 `make dirclean && make -j$(nproc) V=s && make target/install BUILD_KEY=` |
+| 2026-06-13 | v7.1 | e2p 精确提取修复（`head -c`）、hotplug 备用修正、l1profile 缺失降级 | 代码已修改，未单独产出固件；验证合并入 v7.2 全量编译 |
 | 2026-06-13 | v7.2 | 在 v7.1 基础上增加 5GHz `whnat` 显示修复、MT7988 firmware/feed 调查后全量编译 | ✅ 成功，产出 `immortalwrt-v7.2-r184-1301e9b8a1-mediatek-filogic_a73-tplink_tl-7dr7230-v2-squashfs-sysupgrade.itb`，SHA256 `f1d235c8bb2c2dc443586065e4ec03cf6e86780f2e4a4d9696881e7b4e28612c`，命令 `make dirclean && make -j$(nproc) V=s && make target/install BUILD_KEY=` |
 | 2026-06-13 | v7.3 | 加固 P0-1 外部包源禁用（`files/etc/opkg/distfeeds.conf` overlay）后增量编译 | ✅ 成功，产出 `immortalwrt-v7.3-r184-1301e9b8a1-mediatek-filogic_a73-tplink_tl-7dr7230-v2-squashfs-sysupgrade.itb`，SHA256 `8f4d2c3ce510ff7ffc2328551fc016f6ababe8d088414ade132628a049938edc`，命令 `make -j$(nproc) V=s && make target/install BUILD_KEY=` |
 

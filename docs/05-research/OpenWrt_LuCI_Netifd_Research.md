@@ -5,11 +5,11 @@
 > **阅读前提**：仓库为 `immortalwrt-mt798x-6.6-mtwifi`，平台 MT7988/MT7987/MT7986，DSA 与 GSW 两种交换机形态并存，WiFi 使用 MTK 闭源 `mt_wifi7` 而非标准 `mac80211`。
 >
 > **5 行摘要**：
-> 1. `/etc/config/network` 由 netifd 解析，netifd 通过 ubus 暴露 `network.interface.*`、`network.device` 等对象，并调用 `/lib/netifd/proto/*.sh` 完成接口配置。
+> 1. `/etc/config/network` 由 netifd 解析，netifd 通过 ubus 暴露 `network.interface.*`、`network.device` 等对象，并调用 `/lib/netifd/proto/*.sh` 配置接口。
 > 2. `02_network` 根据设备树判断 DSA/GSW 与 `mt7531` P5 端口，为 TL-7DR7230 v1/v2 默认分配 `lan1-4` + `wan`，并从 Factory 分区读取 LAN/WAN MAC。
 > 3. `netifd` 区分 interface（L3 逻辑接口）、device（L2 网络设备/bridge/VLAN）和 proto（协议处理脚本）；`ubus call network reload` 会重载网络，`/sbin/wifi reload_legacy` 同步重载无线。
-> 4. MTK `mtwifi.sh` 是 netifd 的 wireless 驱动脚本，不运行 `hostapd`，而是把 UCI 序列化为 JSON 交给 `/sbin/mtwifi_cfg` 写入 `.dat` 并加载闭源驱动。
-> 5. firewall4 基于 ucode/nftables，`001-firewall4-add-support-for-fullcone-nat.patch` 在运行时检测 nftables `fullcone` 表达式并生成 fullcone NAT 规则；`002-forbid-using-flow-offload.patch` 禁用了 firewall4 自身的 flow offload，让路给 HNAT/WHNAT 硬件加速。
+> 4. MTK `mtwifi.sh` 是 netifd 的 wireless 驱动脚本，不运行 `hostapd`，而是把 UCI 序列化为 JSON 传给 `/sbin/mtwifi_cfg` 写入 `.dat` 并加载闭源驱动。
+> 5. firewall4 基于 ucode/nftables，`001-firewall4-add-support-for-fullcone-nat.patch` 在运行时检测 nftables `fullcone` 表达式并生成 fullcone NAT 规则；`002-forbid-using-flow-offload.patch` 禁用 firewall4 自身的 flow offload，硬件加速由 HNAT/WHNAT 处理。
 
 ---
 
@@ -157,7 +157,7 @@ mediatek,mt7988*)
 
 ## 3. netifd 的 proto / device / interface 概念
 
-### 3.1 三个核心概念
+### 3.1 三个概念
 
 | 概念 | 含义 | UCI 类型 | 例子 |
 |------|------|----------|------|
@@ -183,7 +183,7 @@ config interface 'lan'
     option netmask '255.255.255.0'
 ```
 
-- `device` 负责把物理端口聚合为二层桥。
+- `device` 把物理端口聚合为二层桥。
 - `interface 'lan'` 在 `br-lan` 上配置三层地址。
 
 ### 3.3 `ubus call network reload` 与 `/sbin/wifi`
@@ -200,8 +200,8 @@ reload_service() {
 }
 ```
 
-- `ubus call network reload` 让 netifd 重新读取 `/etc/config/network`，diff 后 up/down 接口。
-- `/sbin/wifi reload_legacy` 让无线后端（mtwifi/mac80211）重新应用 `/etc/config/wireless`。
+- `ubus call network reload` 使 netifd 重新读取 `/etc/config/network`，比较差异后启用或停用接口。
+- `/sbin/wifi reload_legacy` 使无线后端（mtwifi/mac80211）重新应用 `/etc/config/wireless`。
 - 在 MTK 闭源路径上，`/sbin/wifi` 会调用 `mtwifi.sh` 的 `drv_mtwifi_setup` / `drv_mtwifi_teardown`。
 
 ---
@@ -219,7 +219,7 @@ reload_service() {
 | netifd 角色 | 启动/停止 hostapd | 调用 `/sbin/mtwifi_cfg` 写 `.dat` 并加载驱动 |
 | VIF 命名 | wlan0、wlan1... | ra0-ra15、rai0-rai15、apcli0... |
 
-### 4.2 `mtwifi.sh` 关键流程
+### 4.2 `mtwifi.sh` 流程
 
 ```sh
 . /lib/netifd/netifd-wireless.sh
@@ -258,7 +258,7 @@ wireless_set_up
 
 ### 4.3 配置变更时的驱动重装
 
-`mtwifi_cfg` 内部维护一份 `.dat` 配置。当 `BssidNum`、`WHNAT`、`E2pAccessMode`、`HT_RxStream`、`HT_TxStream`、`WdsEnable` 等关键项变化时，会执行 rmmod/modprobe `mt_wifi`、`mtk_warp`、`mtk_warp_proxy` 并恢复接口。详细逻辑参见 `docs/archive/MTK_LuCI_mtwifi_Research.md`。
+`mtwifi_cfg` 内部维护一份 `.dat` 配置。当 `BssidNum`、`WHNAT`、`E2pAccessMode`、`HT_RxStream`、`HT_TxStream`、`WdsEnable` 等项变化时，会执行 rmmod/modprobe `mt_wifi`、`mtk_warp`、`mtk_warp_proxy` 并恢复接口。详细逻辑参见 `docs/archive/MTK_LuCI_mtwifi_Research.md`。
 
 ---
 
@@ -308,7 +308,7 @@ s.load = function() {
 };
 ```
 
-- `network.getNetworks()` 通过 ubus 拉取 `network.interface.*` 状态。
+- `network.getNetworks()` 通过 ubus 获取 `network.interface.*` 状态。
 - `firewall.getZones()` 获取防火墙区域，用于接口与 zone 的关联。
 - 页面每几秒 poll 一次，更新接口 up/down、RX/TX、IP 地址。
 
@@ -356,7 +356,7 @@ ss.filter = function(section_id) {
 ```
 
 - 点击 “Set up DHCP Server” 时，若 proto 为 `static` 默认写入 `start 100`、`limit 150`、`leasetime 12h`。
-- 包含 IPv4 DHCP、DHCPv6、RA、NDP-Proxy 等完整配置。
+- 包含 IPv4 DHCP、DHCPv6、RA、NDP-Proxy 等配置。
 
 ### 5.6 旧配置迁移
 
@@ -393,11 +393,11 @@ DEPENDS:= \
     +ucode +ucode-mod-fs +ucode-mod-ubus +ucode-mod-uci
 ```
 
-- firewall4 是 OpenWrt 第四代防火墙，完全基于 **nftables** 与 **ucode**。
+- firewall4 是 OpenWrt 第四代防火墙，基于 **nftables** 与 **ucode**。
 - 启动脚本 `/etc/init.d/firewall`（在上游源码 `root/etc/init.d/firewall`）通常调用 `fw4 reload` 生成并加载规则。
 - 用户自定义可放在 `/etc/nftables.d/`。
 
-### 6.2 核心规则集模型
+### 6.2 规则集模型
 
 firewall4 读取 `/etc/config/firewall` 后，生成 `table inet fw4`：
 
@@ -465,7 +465,7 @@ function nft_try_fullcone() {
 - 删除 flowtable 模板中的 `flags offload`。
 - 在 `fw4.uc` 的 `resolve_offload_devices()` 中直接 `return []`，不再解析 offload 设备。
 
-原因：MTK 平台使用 HNAT/WHNAT 做硬件加速，若 firewall4 同时启用 flowtable offload，可能与 PPE/WED 冲突。因此把 offload 交给 HNAT 控制面，firewall4 只负责纯 nftables 的 filter/NAT 规则。
+原因：MTK 平台使用 HNAT/WHNAT 做硬件加速，若 firewall4 同时启用 flowtable offload，可能与 PPE/WED 冲突。因此本分支禁用 firewall4 的 flow offload，由 HNAT 控制面管理硬件加速；firewall4 只生成 nftables 的 filter/NAT 规则。
 
 ---
 
@@ -507,12 +507,12 @@ ubus call network reload
 
 ---
 
-## 8. 关键结论
+## 8. 结论
 
-1. **UCI 是配置入口，netifd 是控制面中枢**。`/etc/config/network` 不直接等于内核配置，netifd 负责把 UCI 翻译成 interface/device/route 并维护生命周期。
+1. **UCI 是配置入口，netifd 是控制面中枢**。`/etc/config/network` 不直接等于内核配置，netifd 把 UCI 转换为 interface/device/route 并维护生命周期。
 2. **`02_network` 是板级默认模板**。它依据设备树决定 DSA/GSW、端口角色和 MAC，最终写入 `/etc/board.json`，再由 `/bin/config_generate` 转成 UCI。
-3. **netifd 的三层抽象**（interface / device / proto）让 bridge/VLAN/PPPoE/DHCP 可以统一建模，也 LuCI 页面渲染的基础。
-4. **MTK 闭源 WiFi 不走 hostapd**。`mtwifi.sh` 作为 netifd wireless 驱动，把 JSON 配置转给 `mtwifi_cfg`，由后者写 `.dat` 并控制 `mt_wifi7` 驱动加载/重装。
+3. **netifd 的三层抽象**（interface / device / proto）把 bridge/VLAN/PPPoE/DHCP 统一建模，也是 LuCI 页面渲染的基础。
+4. **MTK 闭源 WiFi 不走 hostapd**。`mtwifi.sh` 作为 netifd wireless 驱动，把 JSON 配置转给 `mtwifi_cfg`，由 `mtwifi_cfg` 写 `.dat` 并控制 `mt_wifi7` 驱动加载/重装。
 5. **firewall4 是 nftables 的规则生成器**。fullcone NAT 需要 nftables/libnftnl 补丁支持，并由运行时探测决定是否启用；flow offload 在本分支被禁用以配合 HNAT/WHNAT。
 
 ---
@@ -521,7 +521,7 @@ ubus call network reload
 
 - `netifd` 内部事件循环与 ubus 消息队列：接口 up/down 的顺序、依赖等待（如 `mtwifi.sh` 等待 `network.interface.lan`）在高并发启动时是否稳定。
 - DSA 与 GSW 同时存在时的 `02_network` 行为，特别是 `mt7531 P5` 端口的动态检测是否覆盖所有实际硬件变体。
-- firewall4 生成规则的完整模板集合（`ruleset.uc`、`zone-*.uc`、`redirect.uc`）以及自定义 `includes` 钩子 `/usr/share/firewall4/main.uc` 的用法。
+- firewall4 生成规则的模板集合（`ruleset.uc`、`zone-*.uc`、`redirect.uc`）以及自定义 `includes` 钩子 `/usr/share/firewall4/main.uc` 的用法。
 - fullcone NAT 与 HNAT 的协同：当 `fullcone` 与 PPE 硬件 NAT 同时命中时，conntrack 与 FOE 表项的建立顺序和一致性。
 - LuCI `network.getNetworks()` 与 netifd ubus 对象之间的缓存/刷新机制，尤其是桥接 VLAN 过滤页面与底层 `bridge vlan` 命令的同步。
 - `mtwifi.sh` 与 `netifd-wireless.sh` 的 ABI：`wireless_add_vif`、`wireless_set_up`、`for_each_interface` 等函数在不同 netifd 版本中的兼容性。

@@ -7,7 +7,7 @@ whenToUse: 用户消息含「拉上游」「同步 origin」「merge upstream」
 
 1. **只从上游拉取**：本仓库是 fork，主分支与上游 `https://github.com/padavanonly/immortalwrt-mt798x-6.6.git` 单向 pull-only（详见 `docs/02-engineering.md` 第 1.3 节）。本地 commit 保留在本地；要把改动给别人看，用 patch / tar / 其他分支。
 
-2. **同步前打锚点**：`git tag wip/pre-upstream-merge-$(date +%Y%m%d-%H%M%S) HEAD`。
+2. **同步前创建快照标签**：`git tag wip/pre-upstream-merge-$(date +%Y%m%d-%H%M%S) HEAD`。
 
 3. **列冲突清单交给用户主导审查**：
    - `git fetch origin`（取最新但不 merge）

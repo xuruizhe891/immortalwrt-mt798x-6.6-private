@@ -7,7 +7,7 @@ whenToUse: 即将执行 git reset --hard / rm -rf 仓库内目录 / git push --f
 
 按顺序执行；任一步失败或边界模糊应暂停并询问用户。**先汇报现状，再用第二个 destructive 命令补救**。
 
-1. **打可恢复 tag**：`git tag wip/pre-<topic>-$(date +%Y%m%d-%H%M%S) HEAD`
+1. **创建可恢复 tag**：`git tag wip/pre-<topic>-$(date +%Y%m%d-%H%M%S) HEAD`
 
 2. **仓库外双备份**：`tar -czf ~/桌面/repo-bk-$(date +%Y%m%d-%H%M%S).tgz -C <repo父目录> <repo名>`
 

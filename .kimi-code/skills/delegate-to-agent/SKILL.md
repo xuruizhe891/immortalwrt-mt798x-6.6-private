@@ -16,11 +16,11 @@ whenToUse: 当前任务即将出现：单次 Edit/Write 累计 >30 行；单次�
 3. **边界**：是否允许 merge main、是否允许改 docs/01-rules.md、只读 / 可写、是否允许 git commit、是否允许装包。
 4. **返回格式**：分支名 + commit hash + 摘要 ≤10 行 + 风险点。
 
-**委派 agent 做删除 / 重命名 / 批量操作前**，当前助手必须先在主上下文执行这 3 步并把结果**明确告知**子 agent：
+**委派 agent 做删除 / 重命名 / 批量操作前**，当前助手必须先在主上下文执行这 3 步并把结果**说明**给子 agent：
 
-- `git ls-files <path>` 列被 git 追踪的子文件
-- `du -sh <path>/*` 列实际占用
-- `cat .gitignore` 看忽略规则
+- `git ls-files <path>` 列出被 git 追踪的子文件
+- `du -sh <path>/*` 列出实际占用
+- `cat .gitignore` 查看忽略规则
 
 不让子 agent 自己查这三步——子 agent 的 context 里可能没有当前助手看到的事实。
 

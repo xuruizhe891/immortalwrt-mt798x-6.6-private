@@ -32,11 +32,11 @@ whenToUse: 即将执行 git commit / git commit -m / git commit --amend 时（�
    - 仪式型词（详见 docs/01-rules.md 第 7.1 节）
 
 6. **分支约束**：
-   - `main` = 规范主干，只放经用户确认的提交
+   - `main` = 主分支，只放经用户确认的提交
    - AI 过程记录、CONTEXT、日记类内容保留在工作区
    - 日常整理在 `tmp/ai-sessions/` 工作区完成，用户确认后拆分为独立提交进入 `main`
    - **不 merge `tmp/vX.Y-work` 进 `main`**，保持 `main` 线性
-   - 高危操作前打 `wip/pre-<topic>-<timestamp>` tag（详见 docs/02-engineering.md 第 1.4 节）
+   - 破坏性操作前创建 `wip/pre-<topic>-<timestamp>` tag（详见 docs/02-engineering.md 第 1.4 节）
    - 只从 origin 拉取，不向 origin 推送（详见 docs/02-engineering.md 第 1.3 节）
 
 不确定该用哪种类型时先暂停并询问用户，确认后再写 commit。

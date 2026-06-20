@@ -12,11 +12,11 @@
 
 ## 1. 五句话摘要
 
-1. **Agent / 子 Agent**：Kimi Code CLI 内置 `coder`、`explore`、`plan` 三种子 Agent；主 Agent 可根据任务复杂度自动派发，`explore` 适合只读审计，`coder` 适合落地改动；子 Agent 独立上下文、可并行，但会额外消耗 token。
+1. **Agent / 子 Agent**：Kimi Code CLI 内置 `coder`、`explore`、`plan` 三种子 Agent；主 Agent 可根据任务复杂度自动派发，`explore` 适合只读审计，`coder` 适合实施改动；子 Agent 独立上下文、可并行，但会额外消耗 token。
 2. **Hooks**：通过 `~/.kimi-code/config.toml` 的 `[[hooks]]` 在事件（如 `PreToolUse`、`SubagentStop`、`UserPromptSubmit`）触发本地脚本，可实现危险命令拦截、后台任务通知、上下文注入；fail-open 设计意味着不能作为唯一安全防线。
-3. **Skills**：带 YAML frontmatter 的 Markdown 文档，放在 `~/.kimi-code/skills/`（用户级）或项目 `.kimi-code/skills/`（项目级），可通过 `/skill:name` 调用或让模型自动触发；适合把重复性工作流（如代码审查、提交规范）沉淀为可复用指令。
+3. **Skills**：带 YAML frontmatter 的 Markdown 文档，放在 `~/.kimi-code/skills/`（用户级）或项目 `.kimi-code/skills/`（项目级），可通过 `/skill:name` 调用或让模型自动触发；适合把重复性工作流（如代码审查、提交规范）整理为可复用指令。
 4. **MCP**：Kimi Code CLI 作为 MCP client 接入外部工具（stdio 或 HTTP），工具名格式 `mcp__<server>__<tool>`；本工程目前未接入任何 MCP server，主要用于未来集成 GitHub、数据库、远程服务等。
-5. **对本工程的结论**：没有现成 skill 可直接使用；建议创建一个“自我监督 / 防跑题” skill 并在 hooks 中增加后台任务通知；MCP 当前不是刚需，但未来可考虑接入文件系统或 issue 追踪 server。
+5. **对本工程的结论**：没有现成 skill 可直接使用；建议创建一个“自我监督 / 防偏离主题” skill 并在 hooks 中增加后台任务通知；MCP 当前不是必需，但未来可考虑接入文件系统或 issue 追踪 server。
 
 ---
 
@@ -26,7 +26,7 @@
 
 | 类型 | 用途 | 是否修改文件 | 适用场景 |
 |---|---|---|---|
-| `coder` | 通用软件工程助手 | 是 | 读写文件、执行命令、搜索代码、落地改动 |
+| `coder` | 通用软件工程助手 | 是 | 读写文件、执行命令、搜索代码、实施改动 |
 | `explore` | 代码库探索 | 否（只读） | 快速搜索、阅读、总结、审计 |
 | `plan` | 实现规划 | 否（无 Shell） | 想清楚怎么做，输出计划 |
 
@@ -40,8 +40,8 @@
 
 - 子 Agent 只能看到主 Agent 显式传入的任务描述，看不到完整对话历史。
 - 子 Agent 的中间思考和工具调用记录不会回流，只有最终结果进入主上下文。
-- 好处：主上下文保持精炼；多个子 Agent 可并行。
-- 代价：每个子 Agent 独立消耗 token；简单任务自己处理更经济。
+- 优点：主上下文保持精炼；多个子 Agent 可并行。
+- 成本：每个子 Agent 独立消耗 token；简单任务自己处理更经济。
 
 ### 2.4 权限继承
 
@@ -114,7 +114,7 @@ Skill 是带 YAML frontmatter 的 Markdown 文件：
 ```markdown
 ---
 name: self-supervision
-description: 多文件/多阶段任务时的自我监督与防跑题检查清单
+description: 多文件/多阶段任务时的自我监督与防偏离主题检查清单
 type: prompt
 whenToUse: 当任务跨越多个文件、需要子代理、或需要二次审查时
 arguments:
@@ -126,7 +126,7 @@ arguments:
 1. 是否已读取 `docs/02-工程管理规则.md` 第 0 节 + `docs/09-当前进程记录.md`？
 2. 是否已创建 TodoList 或 CreateGoal？
 3. 是否已确认当前分支，避免直接在 main 修改？
-4. 高危操作前是否已运行 `tools/snapshot-context.sh`？
+4. 高风险操作前是否已运行 `tools/snapshot-context.sh`？
 5. 是否使用了子 Agent 进行二次审查？
 6. 完成是否验证了 `git status --short` 干净？
 ```
@@ -172,7 +172,7 @@ arguments:
 ### 5.3 对本工程的结论
 
 - **当前未接入任何 MCP server**。
-- **短期非刚需**：本工程的核心工作（源码阅读、文档编写、构建验证）用内置工具即可覆盖。
+- **短期非必需**：本工程的核心工作（源码阅读、文档编写、构建验证）用内置工具即可覆盖。
 - **长期可探索**：
   - `filesystem` server：在受限路径下读写文件（但本仓库已有 `Read`/`Write`/`Edit`）。
   - GitHub server：自动读取 issue / PR / release 信息。
@@ -180,7 +180,7 @@ arguments:
 
 ---
 
-## 6. 实际落地建议
+## 6. 实际使用建议
 
 ### 6.1 立即可以做的
 
@@ -203,7 +203,7 @@ arguments:
 ```markdown
 ---
 name: self-supervision
-description: 多文件/多阶段任务时的自我监督与防跑题检查清单
+description: 多文件/多阶段任务时的自我监督与防偏离主题检查清单
 type: prompt
 whenToUse: 当任务跨越多个文件、需要使用子 Agent、或需要二次审查时
 ---
@@ -212,7 +212,7 @@ whenToUse: 当任务跨越多个文件、需要使用子 Agent、或需要二次
 
 1. 已读取 `docs/02-工程管理规则.md` 第 0 节 + `docs/09-当前进程记录.md`。
 2. 已用 TodoList / CreateGoal 记录阶段与交付物。
-3. 当前不在 `mt798x-mt799x-6.6-mtwifi` main 上直接修改（高危文档更新除外）。
+3. 当前不在 `mt798x-mt799x-6.6-mtwifi` main 上直接修改（高风险文档更新除外）。
 4. 删除/重命名/上游合并/版本升级前已说明影响范围。
 5. 子 Agent 任务描述中已明确禁止直接 merge 到 main。
 6. 完成后检查 `git status --short` 是否干净，并验证 HEAD 与文档一致。
@@ -228,7 +228,7 @@ whenToUse: 当任务跨越多个文件、需要使用子 Agent、或需要二次
 
 ## 8. 报告结论
 
-- **Agent**：继续作为主力工具，`explore` 用于审计，`coder` 用于落地修改。
+- **Agent**：继续作为主力工具，`explore` 用于审计，`coder` 用于实施修改。
 - **Hooks**：适合通知和轻量拦截；建议添加 `Notification` 后台任务完成通知。
 - **Skills**：当前无内置可用 skill；建议创建用户级 `self-supervision` skill，不提交到固件仓库。
-- **MCP**：当前非刚需；未来如需集成外部服务再评估。
+- **MCP**：当前非必需；未来如需集成外部服务再评估。

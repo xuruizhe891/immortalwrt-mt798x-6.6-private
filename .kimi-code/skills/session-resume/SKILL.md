@@ -7,9 +7,9 @@ whenToUse: 新 session 启动后用户首句直接给指令 / 提到具体路径
 
 按顺序执行完成后才回应用户的首句任务。
 
-1. **切到 main 分支**：`git checkout main`。然后 **读规则全文**：`Read docs/01-rules.md`（≤200 行，全读）。读完知道当前规则边界。
+1. **切换到 main 分支**：`git checkout main`。然后 **读规则全文**：`Read docs/01-rules.md`（≤200 行，全读）。读完知道当前规则边界。
 
-2. **看仓库当前状态**：`git status --short && git log --oneline -10 && git tag --sort=-creatordate | head -5`。把 HEAD hash + 上次 commit 标题 + 最新 wip/pre-* tag 记到当前上下文。
+2. **检查仓库当前状态**：`git status --short && git log --oneline -10 && git tag --sort=-creatordate | head -5`。把 HEAD hash + 上次 commit 标题 + 最新 wip/pre-* tag 记到当前上下文。
 
 3. **读最新会话归档**：`ls tmp/ai-sessions/CONTEXT-*.md | sort | tail -1` 找最新 CONTEXT，`Read` 全文。重点提取「未决问题」和「下一步计划」。
 

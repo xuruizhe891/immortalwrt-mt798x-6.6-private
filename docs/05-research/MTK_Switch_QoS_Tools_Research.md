@@ -101,7 +101,7 @@ mii_mgr -z -g -p 0 -r 0
 switch devs
 switch sysctl
 
-# 读/写/倾倒交换机寄存器（默认 eth0）
+# 读/写/转储交换机寄存器（默认 eth0）
 switch reg r 0x7ffc          # 读芯片 ID
 switch reg w 0x2004 0x80ff   # 写端口 0 PCR
 switch reg d 0x2000          # dump 0x2000 开始的 64 字节
@@ -119,7 +119,7 @@ switch phy cl22 w 3 0 0x2100 # 写 PHY 3 寄存器 0
 switch phy cl45 r 3 0x1e 0x400
 
 # VLAN
-switch vlan dump             # 倾倒 VLAN 表与端口 egress tag
+switch vlan dump             # 转储 VLAN 表与端口 egress tag
 switch vlan set 0 100 10000100   # fid=0, vid=100, 成员端口 map（7 位，CPU 口包含在内）
 switch vlan pvid dump
 switch vlan pvid 3 100       # 端口 3 的 PVID = 100
@@ -176,7 +176,7 @@ regs m 0x1b100000 0x0 29 3
 
 ### 4.4 注意事项
 
-- `/dev/mem` 访问没有任何保护，写错地址可能立即崩溃或损坏 PHY/GMAC 状态。
+- `/dev/mem` 访问没有任何保护，写错地址可能导致系统崩溃或 PHY/GMAC 状态异常。
 - 对 MT7988 内置 2.5G PHY 的 PMB 区域（`0x0f100000`）或 MD32 控制寄存器（`0x0f0f0018`）操作时，应先停止 MCU 再写固件，详见 `MT7988_Ethernet_DSA_Research.md` 第 5.2 节。
 
 ---
@@ -268,8 +268,8 @@ echo 0 1 300000 1 1000000 4 4 > /sys/kernel/debug/hnat/qdma_txq0
 | HWNAT 开关 | `fastpath_mh_eth_hnat` | 写 `/sys/kernel/debug/hnat/hook_toggle` |
 | IPv6 HNAT | `fastpath_mh_eth_hnat_v6` | `echo 8 $v6 > /sys/kernel/debug/hnat/hnat_setting` |
 | HNAT bind 阈值 | `fastpath_mh_eth_hnat_bind_rate` | `echo 7 $rate > hnat_setting`（pps） |
-| HNAT PPE 数量 | `fastpath_mh_eth_hnat_ppenum` | 仅前端提示“重启生效” |
-| AP 模式 hack | `fastpath_mh_eth_hnat_ap` | 填入 IP 后会把所有可用接口桥接进 LAN（风险较高） |
+| HNAT PPE 数量 | `fastpath_mh_eth_hnat_ppenum` | 前端仅提示重启后生效 |
+| AP 模式兼容处理 | `fastpath_mh_eth_hnat_ap` | 填入 IP 后会把所有可用接口桥接进 LAN（风险较高） |
 | Full cone NAT | `fullcone` | `0`=关闭，`1`/ Boardcom 模式写 `/proc/sys/net/netfilter/nf_conntrack_nat_mode` |
 | TCP CCA | `tcpcca` | 通过 `sysctl -w net.ipv4.tcp_congestion_control` |
 | PPE 状态 | `getMTKPPEStat` | 读取 `/sys/kernel/debug/hnat/hnat_stats` 的 `PPE_NUM`、`ALL_PPE*`、`BIND_PPE*` |
@@ -291,7 +291,7 @@ elif [ -e shortcut-fe-cm.ko ]; then
 fi
 ```
 
-- 当 `fastpath=mediatek_hnat` 时，init 脚本会先 `echo 0/1`  toggling `hook_toggle`，再写 `hnat_setting`。
+- 当 `fastpath=mediatek_hnat` 时，init 脚本会先 `echo 0/1` 切换 `hook_toggle`，再写 `hnat_setting`。
 - `flow_offloading` 在 `mt798x` 上被前端禁用（`hasFLOWOFFLOADING = false`），避免与 HNAT 冲突。
 - `stop_service` 会 down 掉 `rai0`/`ra0` 并关闭 `hook_toggle`。
 
@@ -338,7 +338,7 @@ cat /sys/class/net/eth0/queues/rx-0/rps_cpus
 ### 8.1 DSA 与 `switch` 工具共享同一块 GSW
 
 - TL-7DR7230 v2 的 LAN 口通过 `mt7988-switch` DSA 驱动管理，`lan1~lan4` 对应 switch port@3~@0（参考 `MT7988_Ethernet_DSA_Research.md` 第 2.2 节）。
-- `switch vlan` / `switch reg` 直接写硬件 VLAN/MAC/PCR 寄存器，会绕过 DSA 与 `bridge vlan`。调试后建议重启 `network` 恢复 DSA 视角一致性。
+- `switch vlan` / `switch reg` 直接写硬件 VLAN/MAC/PCR 寄存器，会绕过 DSA 与 `bridge vlan`。调试后建议重启 `network`，使 DSA 配置与硬件状态保持一致。
 
 ### 8.2 2.5G WAN PHY 不经过外部 MDIO
 
@@ -348,12 +348,12 @@ cat /sys/class/net/eth0/queues/rx-0/rps_cpus
 ### 8.3 HNAT 控制面共享同一组 debugfs
 
 - `mtkhqos_util` 与 `turboacc` 都操作 `/sys/kernel/debug/hnat/hook_toggle`、`qos_toggle`、`hnat_setting`。
-- 若两者同时启用或顺序不对，会出现“LuCI 显示 HNAT 开但实际 hook 被关”的现象。排查时应直接读 `cat /sys/kernel/debug/hnat/hook_toggle`。
+- 若两者同时启用或顺序不对，会导致 LuCI 显示 HNAT 开启，而 hook 实际被关闭。排查时应直接读 `cat /sys/kernel/debug/hnat/hook_toggle`。
 - HNAT 需要 conntrack + flow offload + 正确的 netdev 命名才能建立 FOE 表项；`turboacc` 重启 firewall 后会触发 flow offload 重新学习，`mtk-smp` 的 IRQ/RPS 配置影响学习阶段 CPU 负载。
 
 ### 8.4 WHNAT 路径与 SMP
 
-- 无线 offload 路径为 `WiFi → WPDMA → WED → WDMA → PPE → GDMA`。`mtk-smp` 把 Wi-Fi 与以太网 RX/TX IRQ 分散到不同 CPU，若 IRQ 过于集中，会出现高吞吐时单核 CPU 满载、WHNAT 表项学习不及时。
+- 无线 offload 路径为 `WiFi → WPDMA → WED → WDMA → PPE → GDMA`。`mtk-smp` 把 Wi-Fi 与以太网 RX/TX IRQ 分散到不同 CPU，若 IRQ 过于集中，高吞吐时单核 CPU 可能满载，WHNAT 表项学习也会延迟。
 
 ---
 

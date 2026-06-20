@@ -57,7 +57,7 @@
 };
 ```
 
-### 1.2 逐项拆解
+### 1.2 逐项说明
 
 | 字段 | 含义 | 排错要点 |
 |------|------|----------|
@@ -97,7 +97,7 @@ partition@180000 {
 
 如果 `/lib/firmware/e2p` 缺失或内容错误，驱动会 fallback 到默认 BIN，导致 MAC 变成 MTK 默认或随机地址。
 
-### 1.4 wbsys RBUS 残留禁用
+### 1.4 禁用 wbsys RBUS 节点
 
 `target/linux/mediatek/patches-6.6/9993.patch` 向 MT7988A 通用 DTSI 注入了 `wbsys@18000000` 节点，兼容字符串为 `"mediatek,wbsys"`，默认启用。该节点会被 `pci_mediatek_rbus.c` 虚拟成一个 RBUS PCI host controller，并在总线上扫描出一个假的 PCI 设备（默认 `14c3:7981`）。TL-7DR7230 v2 实际通过 PCIe0 外接 MT7992，不需要这个内部 RBUS 控制器，因此需要在公共 DTSI 中显式禁用：
 
@@ -109,7 +109,7 @@ partition@180000 {
 };
 ```
 
-如果保持启用，内核会多出一个虚假的 RBUS PCI 设备，可能与真实的 PCIe MT7992 在资源分配或驱动匹配上产生干扰。该改动已落地，后续若升级 patch 9993 或移植到同平台其他机型，需要检查是否同样需要禁用 `&wbsys`。
+如果保持启用，内核会多出一个虚假的 RBUS PCI 设备，可能与真实的 PCIe MT7992 在资源分配或驱动匹配上产生干扰。该改动已在公共 DTSI 中应用，后续若升级 patch 9993 或移植到同平台其他机型，需要检查是否同样需要禁用 `&wbsys`。
 
 ---
 
@@ -224,7 +224,7 @@ if (of_dma_is_coherent(node)) {
 - 开启 CCI（Cache Coherent Interconnect）后，PCIe 设备与 CPU 之间做 DMA 不需要软件刷 cache，降低延迟、提升吞吐。
 - `HIFSYS_DMA_AG_MAP` 寄存器把 PCIe0/PCIe1 映射到一致性强 snoop group。
 
-**对 TL-7DR7230 v2 的影响**：MT7992 走 PCIe0，如果一致性问题存在，高并发 WiFi 流量下会出现数据损坏、低吞吐或 WED 卸载异常。当前分支的 MT7988A 通用 DTSI 尚未显式给 `pcie0` 加 `dma-coherent`，如果后续需要极致性能，可参考 mt7622 的补丁方式补充。
+**对 TL-7DR7230 v2 的影响**：MT7992 走 PCIe0，如果一致性问题存在，高并发 WiFi 流量下会出现数据损坏、低吞吐或 WED 卸载异常。当前分支的 MT7988A 通用 DTSI 尚未显式给 `pcie0` 加 `dma-coherent`，如果后续需要更高性能，可参考 mt7622 的补丁方式补充。
 
 ---
 
@@ -277,11 +277,11 @@ lspci -vv -s 00:00.0 | grep -i "LnkSta\|LnkCap"
 cat /sys/kernel/debug/pci/0000:00:00.0/link
 ```
 
-### 4.3 排查思路
+### 4.3 排查步骤
 
-1. **先看 lspci**：如果 `lspci` 没有 MT7992，问题在 PCIe 物理层/控制器/reset/clock。
-2. **再看 dmesg**：如果 `lspci` 有设备但 `mt_wifi7` 没加载，检查 `mt7992@0,0` 节点和 `nvmem-cells`。
-3. **最后看 MAC/e2p**：如果驱动加载但 MAC 随机，检查 factory 分区偏移和 e2p 提取脚本。
+1. **检查 lspci 输出**：如果 `lspci` 没有 MT7992，问题在 PCIe 物理层/控制器/reset/clock。
+2. **检查 dmesg 日志**：如果 `lspci` 有设备但 `mt_wifi7` 没加载，检查 `mt7992@0,0` 节点和 `nvmem-cells`。
+3. **检查 MAC 和 e2p**：如果驱动加载但 MAC 随机，检查 factory 分区偏移和 e2p 提取脚本。
 
 ---
 
@@ -290,7 +290,7 @@ cat /sys/kernel/debug/pci/0000:00:00.0/link
 1. **TL-7DR7230 v2 的 MT7992 挂在 `pcie0`（domain 0）上**，PERST# 由 `&pio 7 GPIO_ACTIVE_LOW` 控制，引脚复用为 `pcie0_1_pins`。
 2. **EEPROM 和 MAC 都来自 factory 分区**：e2p 用 `eeprom_factory_0`（0x0~0x10000），MAC 用 `macaddr_factory_1e001c`，band1 MAC = base + 1。
 3. **MT7988A 通用 DTSI 提供 4 个 PCIe controller**，TL-7DR7230 v2 只启用 `pcie0`，其余 disabled。
-4. **PERST 100ms 补丁对 MT7992 稳定枚举至关重要**，未应用时可能出现 link training 失败或配置空间访问异常。
+4. **PERST 100ms 补丁是 MT7992 稳定枚举的必要条件**，未应用时可能出现 link training 失败或配置空间访问异常。
 5. **Coherent DMA 补丁可提升 PCIe WiFi 高并发性能**，当前 MT7988A 通用 DTSI 未默认开启，后续可按需补充。
 
 ---

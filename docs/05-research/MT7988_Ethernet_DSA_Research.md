@@ -1,6 +1,6 @@
 # MT7988 Ethernet / DSA / 内置 2.5G PHY 研究记录（TL-7DR7230 v2）
 
-> **研究目标**：把 TL-7DR7230 v2 上以太网口布局、DSA switch 端口映射、内置 2.5G PHY 初始化、HNAT 接口命名关系梳理清楚。该设备使用 MT7988 内置 GSW（4×1G PHY）做 LAN，内置 2.5G PHY 做 WAN，任何一环的 DTS / 固件 / board.d 配置错误都会导致 LAN/WAN 不通或 HNAT 不加速。
+> **研究目标**：整理 TL-7DR7230 v2 的以太网口布局、DSA switch 端口映射、内置 2.5G PHY 初始化和 HNAT 接口命名关系。该设备使用 MT7988 内置 GSW（4×1G PHY）做 LAN，内置 2.5G PHY 做 WAN，DTS / 固件 / board.d 任一项配置错误都会造成 LAN/WAN 不通或 HNAT 不加速。
 >
 > **阅读前提**：本仓库 Linux 6.6，MT7988A 通用 DTSI 为 `target/linux/mediatek/files-6.6/arch/arm64/boot/dts/mediatek/mt7988a.dtsi`，TL-7DR7230 v2 共用设备树为 `target/linux/mediatek/dts/mt7988d-tplink-tl-7dr-common.dtsi`，v2 专用设备树包含 v1。
 
@@ -192,7 +192,7 @@ int_2p5g_phy: ethernet-phy@15 {
 
 ## 4. 02_network 的 LAN/WAN 桥分配
 
-### 4.1 关键代码
+### 4.1 相关代码
 
 ```bash
 # target/linux/mediatek/filogic_a73/base-files/etc/board.d/02_network
@@ -220,7 +220,7 @@ tplink,tl-7dr7230-v2)
 | LAN4     | lan4      | lan4            |
 | WAN      | —         | wan             |
 
-### 4.4 默认 fallback
+### 4.4 默认回退配置
 
 ```bash
 *)
@@ -228,7 +228,7 @@ tplink,tl-7dr7230-v2)
     ;;
 ```
 
-即使 board 匹配失败，fallback 也使用同样的 LAN/WAN 分配。
+即使 board 匹配失败，回退配置也使用同样的 LAN/WAN 分配。
 
 ---
 
@@ -270,7 +270,7 @@ endif
 - 固件由 `mt798x-2p5g-phy-firmware-internal` 包安装。
 - 驱动编译为 `mtk-2p5ge.ko`，`AUTOLOAD:=$(call AutoLoad,73,mtk-2p5ge)`。
 
-### 5.4 关键补丁要点
+### 5.4 补丁实现要点
 
 | 要点 | 说明 |
 |------|------|
@@ -278,7 +278,7 @@ endif
 | MD32 MCU | 固件运行在 PHY 内部 MCU 上，`MD32_EN` 控制启停 |
 | 不支持 HDX | `get_features()` 清除 100baseT_Half，驱动强制全双工 |
 | 速率读取 | 通过 vendor specific `PHY_AUX_CTRL_STATUS` 解析 10/100/1000/2500 |
-| rate matching | 固件默认启用 rate adaptation，`RATE_MATCH_PAUSE` |
+| 速率匹配 | 固件默认启用 rate adaptation，`RATE_MATCH_PAUSE` |
 
 ### 5.5 常见问题
 
@@ -334,11 +334,11 @@ hnat: hnat@15000000 {
 - `ppd_dev_setting()` 在设备 UP/DOWN/REGISTER 时更新 `g_ppdev`。
 - 对 TL-7DR7230 v2 来说，`wan` 是 HNAT 识别的 WAN 口，`lan1`~`lan4` 作为 `br-lan` slave 被识别为 LAN。
 
-### 6.4 为什么命名一致很重要
+### 6.4 命名不一致的影响
 
 1. 如果 `02_network` 把 WAN 口命名为 `eth1` 但 DTS 中 `mtketh-wan = "wan"`，HNAT 会找不到 WAN 设备，导致 NAT 流无法绑定到正确端口。
-2. 如果 `br-lan` 成员名与 `mtketh-lan` 预期不一致，PPD 路径会 fallback 到 CPU，出现 `g_ppdev or ppd_dev is NULL`。
-3. `ext-devices-prefix` 中的前缀用于识别外部设备（USB、WWAN、额外以太网）。TL-7DR7230 v2 主要关注 WiFi 接口（通过 WHNAT 动态注册）和 USB 网卡。
+2. 如果 `br-lan` 成员名与 `mtketh-lan` 预期不一致，PPD 路径会回退到 CPU，出现 `g_ppdev or ppd_dev is NULL`。
+3. `ext-devices-prefix` 中的前缀用于识别外部设备（USB、WWAN、额外以太网）。TL-7DR7230 v2 的外部设备主要是 WiFi 接口（通过 WHNAT 动态注册）和 USB 网卡。
 
 ---
 
@@ -402,7 +402,7 @@ dmesg | grep -i "mt7988-eth\|mt7988-switch\|mtk-2p5ge\|hnat"
 
 ---
 
-## 9. 关键结论
+## 9. 结论
 
 1. **TL-7DR7230 v2 的 LAN 口是 4×1G 内置 GSW PHY**，通过 DSA `mt7988-switch` 的 `port@0`~`port@3` 接入，CPU 口为 `port@6` → `gmac0`。
 2. **WAN 口是内置 2.5G PHY**，通过 `gmac1` + `int_2p5g_phy`（`ethernet-phy@15`）直连，netdev 名为 `wan`。
@@ -420,9 +420,9 @@ DTS 中 `gmac1` 与 `mt7992 band@1` 均指向 `macaddr_factory_1e001c + 1`，这
 1. `mt7988-switch` DSA 驱动中各端口的 VLAN/PVID 默认配置，以及它与 `br-lan` 的交互细节。
 2. 2.5G PHY 固件 `i2p5ge-phy-pmb.bin` 的 tailer/版本格式，以及如何校验加载是否完整。
 3. HNAT `ppd_dev` 在 DSA 场景下的选择逻辑：为什么默认优先 `eth0`/`eth1`/`eth2`/`hnat`，而不是 DSA master。
-4. `gmac1` 的 `pcs-handle` 同时引用 `sgmiipcs1` 和 `usxgmiisys1` 的用途，是否支持 10G/5G fallback。
-5. 内置 GSW PHY 的节能/EEE 配置对低延迟游戏/高并发小包的影响。
-6. `02_network` 中 `mediatek_get_switch_type()` 对 `mt7988-switch` 的检测逻辑，以及它如何影响 fallback 配置。
+4. `gmac1` 的 `pcs-handle` 同时引用 `sgmiipcs1` 和 `usxgmiisys1` 的用途，是否支持 10G/5G 速率回退。
+5. 内置 GSW PHY 的节能/EEE 配置对时延敏感应用/高并发小包的影响。
+6. `02_network` 中 `mediatek_get_switch_type()` 对 `mt7988-switch` 的检测逻辑，以及它如何影响回退配置。
 
 ---
 
@@ -430,4 +430,4 @@ DTS 中 `gmac1` 与 `mt7992 band@1` 均指向 `macaddr_factory_1e001c + 1`，这
 
 | 时间 | 位置 | 修正内容 | 原错误原因 |
 |------|------|----------|------------|
-| 2026-06-15 | 第 6.2 节 | `mtketh-lan` 一行修正为匹配 DSA LAN 子接口 `lan1`~`lan4`，不直接匹配 `br-lan`（`br-lan` 由 `IS_BR` 处理） | 未核对 `hnat.h` 中 `IS_LAN` / `IS_BR` 宏的实现，误把桥接口也归入 `lan` 前缀匹配 |
+| 2026-06-15 | 第 6.2 节 | `mtketh-lan` 一行修正为匹配 DSA LAN 子接口 `lan1`~`lan4`，不直接匹配 `br-lan`（`br-lan` 由 `IS_BR` 处理） | 未核对 `hnat.h` 中 `IS_LAN` / `IS_BR` 宏的实现，误将桥接口也归入 `lan` 前缀匹配 |

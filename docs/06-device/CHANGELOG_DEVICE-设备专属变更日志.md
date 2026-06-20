@@ -15,11 +15,11 @@
 |------|------|
 | 版本 | v7.3 |
 | 日期 | 2026-06-13 |
-| 核心修复 | 新增 `files/etc/opkg/distfeeds.conf`，从根文件系统直接禁用外部 ImmortalWrt 包源，防止 uci-defaults 执行前误升级；`99_disable-distfeeds` 保留为双重保险 |
+| 核心修复 | 新增 `files/etc/opkg/distfeeds.conf`，从根文件系统直接禁用外部 ImmortalWrt 包源，防止 uci-defaults 执行前误升级；`99_disable-distfeeds` 仍保留作为备用 |
 | 密码策略 | root 空密码（与 v7.2/v7.1/v7.0 一致） |
 | 保留机制 | rootfs_data 自动创建 hook、镜像无签名、`apply-my-config.sh` 配置恢复脚本 |
 | MT7988 固件 | 无更新的可直接替换公开二进制，v7.3 暂不替换 |
-| 编译状态 | ✅ 2026-06-13 17:53 CST 增量编译成功 |
+| 编译状态 | 2026-06-13 17:53 CST 增量编译成功 |
 | 详细排查 | 见 [03-当前问题排查.md](../03-当前问题排查.md) |
 
 ---
@@ -30,8 +30,8 @@
 |------|------|
 | 版本 | v7.2 |
 | 日期 | 2026-06-13 |
-| 核心修复 | 5GHz 面板显示 `whnat`（无线硬件加速）开关；MT7988 WOCPU firmware 已调查（linux-firmware-20241110 不直接兼容，暂不替换）；feeds update 已是最新 |
-| 编译状态 | ✅ 2026-06-13 11:25 CST 全量编译成功 |
+| 核心修复 | 5GHz 面板显示 `whnat`（无线硬件加速）开关；MT7988 WOCPU firmware 已调查（linux-firmware-20241110 不直接兼容，暂不替换）；feeds update 已完成 |
+| 编译状态 | 2026-06-13 11:25 CST 全量编译成功 |
 | 密码策略 | root 空密码（与 v7.1/v7.0 一致） |
 | 保留机制 | rootfs_data 自动创建 hook、镜像无签名、`apply-my-config.sh` 配置恢复脚本 |
 | MT7988 固件 | 无更新的可直接替换公开二进制，v7.2 暂不替换 |
@@ -59,8 +59,8 @@
 |------|------|
 | 版本 | v7.0 |
 | 日期 | 2026-06-13 |
-| 核心修复 | WiFi EEPROM (e2p) 提取 `dd bs` 过大导致失败，改为 `bs=4096` 分块读取；同时修复 hotplug 兜底脚本 |
-| 密码策略 | root 空密码；`package/base-files/files/etc/shadow` 和 `files/etc/shadow` 双重保险 |
+| 核心修复 | WiFi EEPROM (e2p) 提取 `dd bs` 过大导致失败，改为 `bs=4096` 分块读取；同时修复 hotplug fallback 脚本 |
+| 密码策略 | root 空密码；`package/base-files/files/etc/shadow` 和 `files/etc/shadow` 同时保留 |
 | 保留机制 | rootfs_data 自动创建 hook、镜像无签名、`apply-my-config.sh` 配置恢复脚本 |
 | MT7988 固件 | 调查上游/官方 feeds/linux-firmware，未找到更新的公开二进制，v7.0 暂不替换 |
 | 详细排查 | 见 [10-CORRECTION_LOG_v7.0-v7.0问题排查.md](./archive/CORRECTION_LOG_v7.0-v7.0问题排查.md) |
@@ -166,7 +166,7 @@ Reference to non-existent node or label "cpu3"
 
 **修复**：手动在 `.config` 中增加 `CONFIG_PACKAGE_wpad-openssl=y`，并执行 `make oldconfig` + `make defconfig` 同步。
 
-**说明**：`wpad-openssl` 提供 WPA3/EAP 等高级无线认证能力；基础 AP 功能由 `mtwifi-cfg` + `luci-app-mtwifi-cfg` 管理，不强制依赖 wpad。
+**说明**：`wpad-openssl` 提供 WPA3/EAP 等无线认证功能；基础 AP 功能由 `mtwifi-cfg` + `luci-app-mtwifi-cfg` 管理，不强制依赖 wpad。
 
 ---
 
@@ -190,17 +190,17 @@ Reference to non-existent node or label "cpu3"
 
 ---
 
-## 三、模块检查总结
+## 三、模块检查结果
 
 | 模块 | 状态 | 说明 |
 |------|------|------|
-| 模块 1：DTS / 设备树 | ✅ | thermal、HNAT、LED、PCIe、SPI-NAND 均已确认正确 |
-| 模块 2：HNAT 驱动 | ✅ | 2 处 NULL 修复已应用，WAN/LAN 配置无需修改 |
-| 模块 3：WiFi7 / mtwifi | ✅ | `mtwifi-cfg` + `luci-app-mtwifi-cfg` 已启用，EEPROM/MAC fixup 已就位 |
-| 模块 4：LED / 网络 / base-files | ✅ | filogic_a73 配置正确；filogic 残留代码已清理 |
-| 模块 5：U-Boot / image build | ✅ | v2 使用 ddr3 preloader，镜像规则正确 |
-| 模块 6：SPI-NAND / 内核 config | ✅ | DSA、MT7530、SPI-NAND、UBI、HNAT 内核配置均正确；`wpad-openssl` 已补全 |
-| 模块 7：版本号 / 密码 | ✅ | V4 + admin 已确认 |
+| 模块 1：DTS / 设备树 | 通过 | thermal、HNAT、LED、PCIe、SPI-NAND 均已确认正确 |
+| 模块 2：HNAT 驱动 | 通过 | 2 处 NULL 修复已应用，WAN/LAN 配置无需修改 |
+| 模块 3：WiFi7 / mtwifi | 通过 | `mtwifi-cfg` + `luci-app-mtwifi-cfg` 已启用，EEPROM/MAC fixup 已完成 |
+| 模块 4：LED / 网络 / base-files | 通过 | filogic_a73 配置正确；filogic 残留代码已清理 |
+| 模块 5：U-Boot / image build | 通过 | v2 使用 ddr3 preloader，镜像规则正确 |
+| 模块 6：SPI-NAND / 内核 config | 通过 | DSA、MT7530、SPI-NAND、UBI、HNAT 内核配置均正确；`wpad-openssl` 已补全 |
+| 模块 7：版本号 / 密码 | 通过 | V4 + admin 已确认 |
 
 ---
 
@@ -218,7 +218,7 @@ Reference to non-existent node or label "cpu3"
 
 ---
 
-## 五、待验证项（用户决定暂不刷机，保留清单）
+## 五、待验证项（用户决定暂不刷机）
 
 1. **LED 状态灯**：v2 的 green/red 状态灯 GPIO 极性。
 2. **LAN/WAN 指示灯**：`mt7530-0:0x` 和 `mdio-bus:0f` 映射。

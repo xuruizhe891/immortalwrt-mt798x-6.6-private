@@ -1,6 +1,6 @@
 # OpenWrt Image / Recovery / Sysupgrade 研究记录（TL-7DR7230 v2）
 
-> **研究目标**：梳理 TL-7DR7230 v2 在 `mediatek/filogic_a73` 子目标下的镜像生成、FIT 打包、`initramfs` recovery、`sysupgrade` 刷写与 overlay 持久化机制，明确各产物用途、关键 Makefile/脚本字段以及现场排查命令。
+> **研究目标**：记录 TL-7DR7230 v2 在 `mediatek/filogic_a73` 子目标下的镜像生成、FIT 打包、`initramfs` recovery、`sysupgrade` 刷写与 overlay 持久化机制，说明各产物用途、关键 Makefile/脚本字段以及现场排查命令。
 >
 > **阅读前提**：本仓库基于 ImmortalWrt 24.10.2 / Linux 6.6，平台为 MT7988D + MT7992；镜像使用 U-Boot FIT 格式，NAND 上采用 UBI 分区布局。
 
@@ -202,7 +202,7 @@ endef
 
 ## 5. U-Boot 选项 5 TFTP 刷入流程
 
-基于 `docs/05-固件构建信息.md`、`docs/08-关键代码理解.md` 与 `docs/04-工程变更记录.md` 的实践经验，U-Boot 菜单两种典型用法：
+参考 `docs/05-固件构建信息.md`、`docs/08-关键代码理解.md` 与 `docs/04-工程变更记录.md`，U-Boot 菜单两种典型用法如下：
 
 ### 5.1 推荐救援流程（选项 2）
 
@@ -223,7 +223,7 @@ endef
 1. U-Boot 通过 TFTP 下载 `squashfs-sysupgrade.itb`。
 2. 菜单选项 5 把 FIT 镜像直接写入 NAND 的 UBI `fit` 卷。
 3. **问题**：U-Boot 只写 `fit` 卷，不会创建 `rootfs_data` 卷；没有 `rootfs_data` 时 `mount_root` 只能挂载内部只读 overlay。
-4. **缓解**：`files/lib/preinit/79_create_rootfs_data` 在 `80_mount_root` 之前自动检测并创建 `rootfs_data` 卷，使 U-Boot 选项 5 刷机后也能获得可写 overlay。
+4. **解决**：`files/lib/preinit/79_create_rootfs_data` 在 `80_mount_root` 之前自动检测并创建 `rootfs_data` 卷，使 U-Boot 选项 5 刷机后也能获得可写 overlay。
 
 ---
 
@@ -441,7 +441,7 @@ sysupgrade -F -n /tmp/xxx-squashfs-sysupgrade.itb
 3. **运行时 UBI 卷名映射**：`nand_upgrade_prepare_ubi` 如何创建/重命名 `fit`、`rootfs_data`、`u-boot-env` 等卷，需要结合运行时 `/sys/class/ubi` 输出进一步验证。
 4. **U-Boot 选项 5 的实际命令**：当前仅能从现象推断 U-Boot 菜单将 FIT 写入 `fit` 卷，U-Boot 环境变量与选项 5 的精确脚本尚未 dump。
 5. **recovery NAND 启动 MLO panic（U-15）**：`initramfs-recovery.itb` 若被写入 NAND `recovery` 卷启动，会触发 `UniEventAllStaUnsolicitHandler` panic；其触发条件与生产路径差异可进一步抓串口日志确认。
-6. **secure-boot / `KERNEL_INITRAMFS` 路径**：`mediatek_mt7988a-rfb` 使用 `secure-boot-initramfs` 与 `secure-boot`，TL-7DR7230 v2 未启用，但相关命令对 FIT 结构的影响值得归档。
+6. **secure-boot / `KERNEL_INITRAMFS` 路径**：`mediatek_mt7988a-rfb` 使用 `secure-boot-initramfs` 与 `secure-boot`，TL-7DR7230 v2 未启用，但相关命令对 FIT 结构的影响值得记录。
 7. **`external-with-rootfs` 下 rootfs 的 hash 验证**：`mkits.sh` 对 rootfs 做 `pagesync` 后生成 SHA1/CRC32，实际启动时 U-Boot / 内核是否校验该 hash，失败后的回退行为。
 
 ---

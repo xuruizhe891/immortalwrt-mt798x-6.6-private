@@ -1,17 +1,17 @@
 # MTK HNAT / WHNAT 研究记录（MT7988 / TL-7DR7230 v2）
 
-> **研究目标**：把 MT7988D 上 HNAT（Hardware NAT）和 WHNAT（WiFi HNAT）的架构、数据路径、常见坑梳理清楚。HNAT 与 WED/WiFi 深度耦合，很多“吞吐低”“NAT 不通”“flow offload 不生效”“虚拟接口异常”问题最终都要落到 HNAT 表项和接口注册上。
+> **研究目标**：整理 MT7988D 上 HNAT（Hardware NAT）和 WHNAT（WiFi HNAT）的架构、数据路径与常见问题。HNAT 与 WED/WiFi 深度耦合，很多“吞吐低”“NAT 不通”“flow offload 不生效”“虚拟接口异常”问题最终都与 HNAT 表项和接口注册有关。
 >
 > **阅读前提**：本仓库使用 MTK 闭源 `mt_wifi7` + `WARP` + `WHNAT` 插件，HNAT 驱动为 `kmod-mediatek_hnat`（`target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/`）。平台为 `CONFIG_MEDIATEK_NETSYS_V3`，对应 HNAT V3。
 
 ---
 
-## 1. 为什么 HNAT 容易踩坑
+## 1. 为什么 HNAT 容易遇到问题
 
-1. **硬件路径长**：包从 GDMA 进入 PPE，再经 WDMA/WED 到 WiFi，反向亦然；任何一环接口没注册对，表项就建不起来。
+1. **硬件路径长**：包从 GDMA 进入 PPE，再经 WDMA/WED 到 WiFi，反向亦然；任一环节接口注册不正确，表项就建不起来。
 2. **控制面依赖 Netfilter**：HNAT 需要 conntrack + flow offload 做流识别，如果防火墙规则、conntrack、QoS 标记冲突，硬件加速就无法绑定。
 3. **虚拟接口限制多**：macvlan、AP_VLAN、WDS、隧道接口默认不走 HNAT，需要补丁和显式配置。
-4. **调试信息分散**：驱动日志、debugfs、`/proc/mtkhnat/`、`/proc/whnat_ctrl/` 都要结合看。
+4. **调试信息分散**：驱动日志、debugfs、`/proc/mtkhnat/`、`/proc/whnat_ctrl/` 需结合查看。
 
 ---
 
@@ -21,7 +21,7 @@
 
 | 模块 | 全称 | 作用 |
 |------|------|------|
-| **GDMA** | General DMA / GMAC DMA | 以太网口 RX/TX，把包送到 PPE 或从 PPE 取出 |
+| **GDMA** | General DMA / GMAC DMA | 以太网口 RX/TX，将包送至 PPE 或从 PPE 取出 |
 | **QDMA** | Queue DMA | CPU 路径的 TX 队列调度 |
 | **PDMA** | Packet DMA | CPU 路径的 RX/TX |
 | **PPE** | Packet Processing Engine | HNAT 核心，维护 FOE 转发表，做 NAT/NAPT/VLAN/PPPoE 修改 |
@@ -427,12 +427,12 @@ echo "ra0 1" > /sys/kernel/debug/hnat/whnat_interface
 
 ---
 
-## 9. 常见坑点与排查方法
+## 9. 常见问题与排查方法
 
 ### 9.1 PPD / `g_ppdev` NULL 指针 panic
 
 - **现象**: 启动早期 `br-lan` 未建立或物理口未 up 时，`hnat_priv->g_ppdev` / `ppd_dev` 为 NULL，导致 `do_hnat_ext_to_ge` 等路径 panic。
-- **当前分支已做保护**: `hnat_nf_hook.c` 增加了 NULL 检查。
+- **修复状态**: `hnat_nf_hook.c` 已增加 NULL 检查。
 - **排查**: 查看 dmesg 中 `g_ppdev or ppd_dev is NULL`。
 
 ### 9.2 WiFi offload 不生效
@@ -491,7 +491,7 @@ cat /sys/kernel/debug/hnat/hnat_setting
 3. `mt_wifi7` 加载，WHNAT 插件把 `ra0`/`rai0`/`rax0` 注册到 HNAT。
 4. `netifd` / `mtwifi-cfg` 根据 UCI 生成 `.dat`，up 接口。
 
-如果 HNAT 还没准备好 WHNAT 就开始注册，或者 WARP 加载失败，`mt_wifi7` 的 WHNAT 插件调用 HNAT hook 时可能拿到 NULL 指针，导致 panic。
+如果 HNAT 尚未初始化完成 WHNAT 就开始注册，或者 WARP 加载失败，`mt_wifi7` 的 WHNAT 插件调用 HNAT hook 时可能拿到 NULL 指针，导致 panic。
 
 ---
 
@@ -500,9 +500,9 @@ cat /sys/kernel/debug/hnat/hnat_setting
 1. **MT7988 HNAT V3** 在硬件上支持 3 个 PPE、128 字节表项、IPv4/IPv6 NAT/NAPT、DS-Lite/MAP-E/6RD、HQOS、WHNAT。
 2. **WHNAT 的核心元数据是 `hnat_winfo`**（`wcid` + `bssid`），由 WARP 层在 WiFi TX 时写入 skb，最终由 WED/PPE 用于直接生成 WiFi TX descriptor。
 3. **Netfilter + flow offload 是 HNAT 的控制面基础**：PPE 未命中包上 CPU 后，由 conntrack/route 信息填充 FOE 表，再转为硬件转发。
-4. **虚拟接口和隧道是主要坑点**：需要 patch 999-3020、999-2741、999-2742 等支持 macvlan/VLAN/WDS/L2TP，否则会出现错绑、不通或 panic。
-5. **debugfs 是现场定位利器**：`hnat_entry`、`cpu_reason`、`hnat_stats`、`whnat_interface` 能快速确认表项是否建立、为何 fallback 到 CPU。
-6. **该分支已对 TL-7DR7230 v2 做了特定保护**：包括 PPD NULL 指针修复和 extdev FDB 修复。
+4. **虚拟接口和隧道是主要问题来源**：需要 patch 999-3020、999-2741、999-2742 等支持 macvlan/VLAN/WDS/L2TP，否则会出现错绑、不通或 panic。
+5. **debugfs 用于现场定位**：`hnat_entry`、`cpu_reason`、`hnat_stats`、`whnat_interface` 可确认表项是否建立、以及 fallback 到 CPU 的原因。
+6. **TL-7DR7230 v2 相关修复**：包括 PPD NULL 指针修复和 extdev FDB 修复。
 
 ---
 
@@ -524,15 +524,4 @@ cat /sys/kernel/debug/hnat/hnat_setting
 - `target/linux/mediatek/patches-6.6/9996-ext-hnat.patch`
 - `target/linux/mediatek/patches-6.6/99999-hnat-extdevice-fix-fdberr.patch`
 
----
-
-## 13. 勘误记录
-
-| 项目 | 说明 |
-|------|------|
-| **错误来源** | 第 4.2 节的 DTS 代码块直接复制了旧版/其他平台模板，含 `mtketh-ppd = "eth0"`、`ext-devices = "ra0",...` 等，未核对本仓库 `9991-dsa-hnat.patch` 真实内容；第 4.1/6.4/7.2/9.5 节错误地把 WiFi 接口当作 `ext-devices`/`ext-devices-prefix` 静态注册对象。 |
-| **原来为何错误** | 写作时复用了旧平台 HNAT DTS 示例，未意识到当前 MT7988/WARP_V2 的 WHNAT hook 已由 WARP 驱动通过 `ppe_dev_register_hook()` 动态注册；同时把 `feeds/base/mtk/...` 旧路径直接复制到新仓库。 |
-| **修正依据** | 核对 `target/linux/mediatek/patches-6.6/9991-dsa-hnat.patch`、`target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c`（ext-devices/ext-devices-prefix 解析）、`hnat_nf_hook.c`（`mtk_ppe_dev_register_hook()` 动态注册逻辑）。 |
-| **修正内容** | 第 4.2 节替换为真实补丁内容；明确 WiFi 接口动态注册机制；修正 `feeds/base/mtk/...` 为 `package/mtk/...`。 |
-| **修正日期** | 2026-06-15 |
 

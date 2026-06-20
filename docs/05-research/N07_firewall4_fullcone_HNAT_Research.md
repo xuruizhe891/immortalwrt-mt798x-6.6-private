@@ -21,7 +21,7 @@
 - `002-forbid-using-flow-offload.patch` 主动禁用 firewall4 自身的 `flow offload`，避免与 HNAT/WHNAT 在 FOE/PPE 入口、flowtable 绑定上产生双加速器竞争。
 - libnftnl 与 nftables 补丁分别在用户态增加 `fullcone` 表达式的 netlink 属性、词法/语法/线性化/反线性化支持，但当前仓库内核侧未找到对应的 `nft_fullcone` 表达式实现。
 - 内核 `682-add-bcm-fullconenat-support.patch` 新增 `nf_conntrack_nat_mode` sysctl，在 `nf_nat_masquerade_ipv4()` 中通过 conntrack expectation 与 BCM-NAT helper 实现 UDP masquerade 的 fullcone 映射。
-- turboacc-mtk 的 init 脚本通过切换 `nf_conntrack_nat_mode`、`hook_toggle`、IPv6 HNAT 与 bind rate 把“是否启用 fullcone”与“是否启用 HNAT/WHNAT”联动起来；HNAT 的 PPE entry 必须从 post-NAT 报文头中读取 `new_sip/new_sport`，因此 fullcone 的 NAT 结果必须与 conntrack/HW 表项保持一致。
+- turboacc-mtk 的 init 脚本通过切换 `nf_conntrack_nat_mode`、`hook_toggle`、IPv6 HNAT 与 bind rate，将“是否启用 fullcone”与“是否启用 HNAT/WHNAT”联动；HNAT 的 PPE entry 必须从 post-NAT 报文头中读取 `new_sip/new_sport`，因此 fullcone 的 NAT 结果必须与 conntrack/HW 表项保持一致。
 
 ---
 
@@ -176,7 +176,7 @@ function nft_try_fullcone() {
 - 这与 MTK HNAT hook 在 `pre_routing`、`post_routing`、`forward` 等位置的期望可能冲突；
 - 双加速器会导致部分流被重复/错误绑定、PPE entry 状态不一致，甚至丢包。
 
-因此该补丁主动让 firewall4 退出 offload 竞争，把加速完全交给 `mtkhnat` 驱动。
+因此该补丁让 firewall4 不再参与 offload，将加速交由 `mtkhnat` 驱动。
 
 ---
 
@@ -240,7 +240,7 @@ $ rg -l "nft_fullcone|NFTA_FULLCONE|eval_fullcone" target/linux/
 - 当前内核源码树中**没有**看到对应的 `nft_fullcone` 表达式 eval 函数；
 - 如果没有额外内核补丁，`nft -c` 中的 `fullcone` 规则很可能无法通过，firewall4 会按 2.3 节回退到 `masquerade`。
 
-这也解释了为什么第 2 章的运行时探测如此重要。
+这也说明了第 2 章运行时探测的必要性。
 
 ---
 
@@ -345,7 +345,7 @@ if (ct && (ct->status & IPS_SRC_NAT)) {
 }
 ```
 
-这说明 HNAT 加速的合法性**完全依赖于 skb 头部与 conntrack NAT 状态一致**。如果 fullcone 在 conntrack 层选择的公网端口/地址与 skb 头部不一致，PPE entry 就会编程错误，导致硬件转发异常。
+这说明 HNAT 加速的合法性**依赖于 skb 头部与 conntrack NAT 状态一致**。如果 fullcone 在 conntrack 层选择的公网端口/地址与 skb 头部不一致，PPE entry 就会编程错误，导致硬件转发异常。
 
 ### 6.2 HNAT/WHNAT 与 flow offload 的边界
 
@@ -378,7 +378,7 @@ if (out->netdev_ops->ndo_flow_offload_check) {
 
 ### 6.4 为什么 002 补丁必须与 fullcone 协同
 
-firewall4 自己的 `flow offload` 会占用 flowtable 并把skb 推入 `nf_flow_table`，这与 MTK HNAT 的 hook 点、FOE entry 生命周期、WED tag 处理可能冲突。关掉 software flow offload 后：
+firewall4 自己的 `flow offload` 会使用 flowtable 并把 skb 推入 `nf_flow_table`，这与 MTK HNAT 的 hook 点、FOE entry 生命周期、WED tag 处理可能冲突。关掉 software flow offload 后：
 
 - 所有 NAT 仍由 firewall4/nftables 完成；
 - HNAT 在 post_routing/forward 中根据 conntrack 与 skb 头部编程 PPE；
@@ -386,7 +386,7 @@ firewall4 自己的 `flow offload` 会占用 flowtable 并把skb 推入 `nf_flow
 
 ### 6.5 fullcone expectation 与 HNAT bind rate
 
-HNAT 通常只在 `HIT_UNBIND_RATE_REACH` 时绑定 flow。fullcone 使用 permanent expectation 来维持映射，这会延长 conntrack 生命周期，因此也可能影响 HNAT entry 的老化与刷新节奏。turboacc 提供的 `fastpath_mh_eth_hnat_bind_rate` 配置（默认 30）会调节绑定速率，对 fullcone 大量 UDP 期望条目尤为重要。
+HNAT 通常只在 `HIT_UNBIND_RATE_REACH` 时绑定 flow。fullcone 使用 permanent expectation 来维持映射，这会延长 conntrack 生命周期，因此也可能影响 HNAT entry 的老化与刷新节奏。turboacc 提供的 `fastpath_mh_eth_hnat_bind_rate` 配置（默认 30）会调节绑定速率，对 fullcone 产生的大量 UDP 期望条目影响更明显。
 
 ---
 
@@ -467,7 +467,7 @@ echo "$fullcone" > /proc/sys/net/netfilter/nf_conntrack_nat_mode
 
 ## 9. 待进一步研究
 
-1. **nftables `fullcone` 表达式在内核的完整落地路径**：当前仓库只找到用户态 libnftnl/nftables 补丁，内核源码中缺少 `nft_fullcone` eval 实现。需要确认在实际运行固件中是否另有内核补丁，或者 firewall4 的运行时探测总是失败并回退到 `masquerade + nf_conntrack_nat_mode` 模式。
+1. **nftables `fullcone` 表达式在内核的完整实现路径**：当前仓库只找到用户态 libnftnl/nftables 补丁，内核源码中缺少 `nft_fullcone` eval 实现。需要确认在实际运行固件中是否另有内核补丁，或者 firewall4 的运行时探测总是失败并回退到 `masquerade + nf_conntrack_nat_mode` 模式。
 
 2. **WHNAT/WED + fullcone expectation 的交互**：当 WiFi 启用 WED 卸载时，skb 从无线侧进入 HNAT 的数据路径已带有 WED tag。fullcone 产生的 permanent expectation 是否会导致 HNAT 在 `HIT_UNBIND_RATE_REACH` 阶段绑定到错误接口或无法刷新，需要实际流量测试验证。
 

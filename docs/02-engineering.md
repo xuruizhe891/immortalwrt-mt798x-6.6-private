@@ -8,7 +8,7 @@
 
 ### 1.1 分支模型
 
-`0621V2` 采用双轨隔离架构：
+`0621V2` 使用双轨隔离分支模型：
 
 | 分支 | 用途 | 规则 |
 |---|---|---|
@@ -40,7 +40,7 @@
 - `origin` 是**单向 pull-only**，AI 只从上游拉取，不向 origin 推送
 - 上游分支：`mt798x-mt799x-6.6-mtwifi`
 
-### 1.4 高危操作前快照
+### 1.4 破坏性操作前快照
 
 执行以下操作前，必须打 `wip/pre-<topic>-<timestamp>` 标签：
 
@@ -82,7 +82,7 @@ AI 可以自由写入：
 - AI 过程记录
 - CONTEXT
 - 日记类内容
-- 多主题混合的大杂烩提交
+- 多主题混合提交
 
 ### 2.3 工作区目录
 
@@ -92,7 +92,7 @@ AI 可以自由写入：
 | `tmp/process-logs/` | 过程日志 |
 | `tmp/snapshots/` | 临时快照 |
 
-这些目录在 `tmp/vX.Y-work` 跟踪。当前阶段 `tmp/v8.1-work` 已删除，可直接在 `tmp/ai-sessions/` 工作区保留未提交文件。
+这些目录在 `tmp/vX.Y-work` 跟踪。未提交文件可保留在 `tmp/ai-sessions/` 工作区。
 
 ---
 
@@ -129,8 +129,8 @@ AI 可以自由写入：
 
 ### 3.5 阶段结束处理
 
-- 有价值的内容归档到 `archive/vX.Y-work` 或合并到 `docs/`
-- 无价值的直接删除
+- 需要保留的内容归档到 `archive/vX.Y-work` 或合并到 `docs/`
+- 不需要的内容直接删除
 - 临时 CONTEXT 保留在工作区
 
 ---
@@ -147,11 +147,11 @@ AI 可以自由写入：
 ## 5. 上游更新流程
 
 1. 调用 `Skill(skill="upstream-pull-only")`。
-2. 打锚点 tag：`git tag wip/pre-upstream-merge-YYYYMMDD-HHMMSS HEAD`。
+2. 创建标签：`git tag wip/pre-upstream-merge-YYYYMMDD-HHMMSS HEAD`。
 3. `git fetch origin mt798x-mt799x-6.6-mtwifi`。
 4. 查看上游新提交：`git log --oneline HEAD..origin/mt798x-mt799x-6.6-mtwifi`。
 5. 查看差异文件：`git diff --name-only HEAD origin/mt798x-mt799x-6.6-mtwifi`。
-6. 把差异清单贴给用户，标出受保护文件。
+6. 将差异清单提供给用户，并标出受保护文件。
 7. 用户确认后，在 `tmp/ai-sessions/` 工作区或当前 `tmp/vX.Y-work` 上 merge 或 rebase。
 8. 解决冲突后验证受保护文件没被覆盖。
 9. 把需要进 `main` 的改动整理成干净提交。

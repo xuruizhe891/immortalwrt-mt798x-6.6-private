@@ -8,10 +8,10 @@
 
 ## 1. 五句话摘要
 
-1. `mtwifi-cfg` 是 MTK 闭源 Wi-Fi 在 OpenWrt 上的控制面胶水层：netifd 通过 `/lib/netifd/wireless/mtwifi.sh` 调用 `/sbin/mtwifi_cfg`，把 UCI `/etc/config/wireless` 翻译成 MTK 驱动可识别的 DAT profile，并通过 `iwpriv` 下发运行时参数。
+1. `mtwifi-cfg` 是 MTK 闭源 Wi-Fi 在 OpenWrt 上的控制面适配层：netifd 通过 `/lib/netifd/wireless/mtwifi.sh` 调用 `/sbin/mtwifi_cfg`，把 UCI `/etc/config/wireless` 翻译成 MTK 驱动可识别的 DAT profile，并通过 `iwpriv` 下发运行时参数。
 2. 核心入口为 `mtwifi_cfg_setup`（UCI → DAT → 驱动生效）、`mtwifi_up`/`mtwifi_down`（接口启停）、`mtwifi_reinstall`（rmmod/modprobe 重载 `mt_wifi`/`mtk_warp`/`mtk_warp_proxy`）；其中 `reinstall_cfgs` 列表决定哪些配置变更必须触发驱动重载。
 3. DBDC 设备在 `mtwifi_cfg_setup` 中走特殊分支：当 `reinstall_cfgs` 中某一项发生变化时，会先把所有虚拟设备 down 掉，再 `mtwifi_reinstall()`，然后为当前设备 `mtwifi_up()`，其余设备通过 `/sbin/wifi up <dev>` 延后拉起。
-4. 上述 DBDC 重载分支曾是死锁高发区：netifd 持有 `/tmp/mtwifi.lock` 时同步调用 `/sbin/wifi up` 会导致 netifd 再次尝试加锁而循环等待；当前仓库已合并补丁，改为 `lock -w /tmp/mtwifi.lock && /sbin/wifi up <dev>` 后台等待锁释放，并引入 `/sys/module` 与 `/sys/class/net` 轮询替代固定 sleep。
+4. 上述 DBDC 重载分支容易出现死锁：netifd 持有 `/tmp/mtwifi.lock` 时同步调用 `/sbin/wifi up` 会导致 netifd 再次尝试加锁而循环等待；当前仓库已合并补丁，改为 `lock -w /tmp/mtwifi.lock && /sbin/wifi up <dev>` 后台等待锁释放，并引入 `/sys/module` 与 `/sys/class/net` 轮询替代固定 sleep。
 5. LuCI 面板 `wireless-mtk.js` 本质上是标准 LuCI 表单视图，用户点击“保存&应用”后由 `ui.changes.apply()` 把 UCI 变更提交给 netifd，而“重启”按钮则直接调用 `fs.exec('/sbin/wifi', ['up', section_id])` 触发驱动重配。
 
 ---
@@ -134,7 +134,7 @@ os.execute("modprobe mtk_warp")
 os.execute("modprobe mtk_warp_proxy")
 ```
 
-注意：当前版本已通过 `mtwifi_utils.wait_for_module_loaded/unloaded()` 轮询 `/sys/module/<name>`，替代了早期固定 sleep，提升了重载可靠性。
+注意：当前版本已通过 `mtwifi_utils.wait_for_module_loaded/unloaded()` 轮询 `/sys/module/<name>`，替代了早期固定 sleep，减少因等待时间不足或过长导致的重载失败。
 
 ### 3.5 `reinstall_cfgs` 与配置生效方式的关系
 
@@ -155,7 +155,7 @@ mtwifi_defs.reinstall_cfgs = {
 | 修改 WHNAT、BssidNum、E2pAccessMode、HT_RxStream、HT_TxStream、WdsEnable | 是 | 非 DBDC：`down` → `reinstall` → `up`；DBDC：所有设备 down → reinstall → 当前设备 up + 其余设备延后 `wifi up`。 |
 | 修改 channel / country / htmode（带宽） | 部分会触发 DAT 重写并 down/up；htmode 变更可能同时改变 `WirelessMode`，通常走 down/up 而不一定命中 reinstall_cfgs。 |
 
-> 实践中，WHNAT 开关是最容易触发驱动重载的配置项之一，也是 DBDC 死锁问题的触发条件。
+> 实践中，WHNAT 开关常触发驱动重载，也会触发 DBDC 死锁问题。
 
 ---
 
@@ -202,7 +202,7 @@ os.execute("( lock -w /tmp/mtwifi.lock && /sbin/wifi up " .. k .. " ) >/tmp/mtwi
 - 输出重定向到 `/tmp/mtwifi-defer-<dev>.log`，便于排查延后拉起是否失败。
 - `mtwifi_reinstall()` 中引入 `wait_for_module_loaded/unloaded()`，避免固定 sleep 导致的时序问题。
 
-因此，当前主线已不存在该死锁，但阅读旧版本或回滚时仍需注意此补丁。
+因此，当前代码已不存在该死锁，但阅读旧版本或回滚时仍需注意此补丁。
 
 ---
 
@@ -228,7 +228,7 @@ os.execute("( lock -w /tmp/mtwifi.lock && /sbin/wifi up " .. k .. " ) >/tmp/mtwi
 
 - `wireless-mtk.js` 本身**不直接读写 DAT profile**，所有操作都先落到 UCI `/etc/config/wireless`。
 - 真正触发驱动重载的是 netifd 对 `/lib/netifd/wireless/mtwifi.sh` 的调用，而不是 LuCI。
-- 由于“重启”按钮直接 `fs.exec('/sbin/wifi', ['up', ...])`，在 DBDC 场景下同样会经过 `/tmp/mtwifi.lock`，因此仍可能受锁等待影响（当前补丁已规避死锁，但可能观察到短暂延迟）。
+- 由于“重启”按钮直接 `fs.exec('/sbin/wifi', ['up', ...])`，在 DBDC 场景下同样会经过 `/tmp/mtwifi.lock`，因此仍可能受锁等待影响（当前补丁已避免死锁，但可能出现短暂延迟）。
 
 ---
 
@@ -287,7 +287,7 @@ iwpriv <vif> set AssocReqRssiThres=<val>
 
 1. **`mtwifi_cfg_iwpriv_hook` 的完整参数映射**：目前仅看到 `kicklow`、`assocthres` 两个运行时 iwpriv 配置，是否有更多需要在 setup 后动态下发的参数（如 DFS、TxBf、MU-MIMO 开关）待补齐。
 2. **`l1dat_parser` 与多 SKU 兼容性**：`l1profile.dat` 的解析逻辑在 DBDC、三频、MT7988/MT799x 混用场景下如何确保设备索引正确，特别是 `subidx`/`mainidx` 与 UCI section name 的对应关系。
-3. **`mtwifi_reinstall` 的可靠性**：虽然已引入 `/sys/module` 轮询，但 `mtk_warp_proxy` 依赖关系复杂，在系统负载高或固件加载慢时是否仍会出现模块未就绪就继续 `up` 的情况，需要实机压测验证。
+3. **`mtwifi_reinstall` 的可靠性**：虽然已引入 `/sys/module` 轮询，但 `mtk_warp_proxy` 依赖关系复杂，在系统负载高或固件加载慢时是否仍会出现模块未就绪就继续 `up` 的情况，需要在目标设备上通过压力测试验证。
 4. **LuCI “保存&应用” 与 `/sbin/wifi up` 的竞态**：当用户快速连续点击“保存并应用”与“重启”时，netifd 与 LuCI 直接调用 `/sbin/wifi` 可能产生多次锁竞争，是否有队列化或去重机制。
 5. **WHNAT 开关与 HNAT/WARP 的衔接**：WHNAT 作为 `reinstall_cfgs` 成员，其开关会触发驱动重载，与 `MTK_HNAT_Research.md` 中 WHNAT/WED 数据路径如何协同，仍需结合运行时调试。
 

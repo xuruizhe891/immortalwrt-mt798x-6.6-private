@@ -2,7 +2,7 @@
 
 > **研究时间**：2026-06-13  
 > **研究分支**：`dev/mtk-wifi-research-doc`  
-> **研究目标**：彻底理解 TL-7DR7230 v2 上 MTK 闭源 WiFi7 栈（`mt_wifi7` + `warp` + `mtwifi-cfg`）的组成、控制面、加密实现、固件来源和内核兼容性，为后续排障和包选择提供依据。
+> **研究目标**：系统梳理 TL-7DR7230 v2 上 MTK 闭源 WiFi7 栈（`mt_wifi7` + `warp` + `mtwifi-cfg`）的组成、控制面、加密实现、固件来源和内核兼容性，为后续排障和包选择提供依据。
 
 ---
 
@@ -101,7 +101,7 @@
 ### 3.6 `package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua`
 
 - 运行时解析 `/etc/wireless/l1profile.dat`。
-- 构建两张反向索引：
+- 生成两张反向索引：
   - `ifname_ridx[ifname]`
   - `devname_ridx[devname]`（格式 `<芯片名>_<mainidx>_<subidx>`，例如 `MT7992_1_1`）
 - DBDC 场景下，一个 `main_ifname=ra0;rai0` 会被拆成两个虚拟设备。
@@ -206,7 +206,7 @@ CONFIG_MTK_WIFI7_WPA3_SUPPORT=y
 
 ## 7. HNAT / WED / WHNAT 耦合详细研究
 
-> 研究动机：固件中很多性能/稳定性问题最终都集中在数据路径卸载上。WHNAT（WiFi Hardware NAT）依赖 HNAT PPE、WED/WARP 硬件引擎、WiFi 驱动三者的紧密配合，任意一环初始化失败或状态不一致都会导致吞吐下降或 panic。
+> 研究动机：固件中的性能与稳定性问题多与数据路径卸载有关。WHNAT（WiFi Hardware NAT）依赖 HNAT PPE、WED/WARP 硬件引擎、WiFi 驱动三者协同工作，任一环节初始化失败或状态不一致都会引起吞吐下降或 panic。
 
 ### 7.1 相关文件
 
@@ -240,7 +240,7 @@ if (hnat_priv->data->whnat) {
 }
 ```
 
-这些函数指针是 HNAT 与 WHNAT 之间的“契约”。`mt_wifi7` 的 WHNAT 插件通过它们把 WiFi 接口注册进 HNAT，并在收发路径上更新 PPE entry。
+这些函数指针是 HNAT 与 WHNAT 之间的“约定”。`mt_wifi7` 的 WHNAT 插件通过它们把 WiFi 接口注册进 HNAT，并在收发路径上更新 PPE entry。
 
 ### 7.3 WiFi 接口注册流程
 
@@ -258,7 +258,7 @@ if (hnat_priv->data->whnat) {
      (get_wifi_hook_if_index_from_dev(dev) != 0)) ? 1 : 0)
 ```
 
-这是一个“鸡生蛋蛋生鸡”的判据：接口需要先被注册到 `wifi_hook_if[]`，`IS_WHNAT` 才为 true；而 `mtk_ppe_dev_register_hook` 内部又会检查 `find_extif_from_devname(dev->name)`。实际执行顺序由 `mt_wifi7` WHNAT 插件在接口 up 时调用 `ppe_dev_register_hook` 完成。
+这是一个循环依赖判据：接口需要先被注册到 `wifi_hook_if[]`，`IS_WHNAT` 才为 true；而 `mtk_ppe_dev_register_hook` 内部又会检查 `find_extif_from_devname(dev->name)`。实际执行顺序由 `mt_wifi7` WHNAT 插件在接口 up 时调用 `ppe_dev_register_hook` 完成。
 
 ### 7.4 MT7988 的 HNAT 版本
 
@@ -322,7 +322,7 @@ MT7988 使用 `hnat_data_v5`，因此 `whnat = true`、`version = MTK_HNAT_V3`�
 | 调用 HNAT hook | ❌ | ✅ `woe_main.c` / `wed.c` |
 | WDMA 端口映射 | ✅（独立 WDMA） | ✅ `wdma.c` |
 
-> **说明**：上表中“mt_wifi7 WHNAT 插件”指 `package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/plug_in/whnat/` 目录下的旧实现。当前 MT7988/WARP_V2 的 Makefile 已将该目录注释掉，旧代码仅作历史参考；WHNAT hook（调用 HNAT、注册 WiFi 接口、WED TX/RX 元数据写入）实际由 `package/mtk/drivers/warp/` 驱动承载。
+> **说明**：上表中“mt_wifi7 WHNAT 插件”指 `package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/plug_in/whnat/` 目录下的旧实现。当前 MT7988/WARP_V2 的 Makefile 已将该目录注释掉，旧代码仅作历史参考；WHNAT hook（调用 HNAT、注册 WiFi 接口、WED TX/RX 元数据写入）实际由 `package/mtk/drivers/warp/` 驱动实现。
 
 实际启动顺序（推测）：
 
@@ -368,14 +368,14 @@ endif
 
 1. **模块加载顺序**：如果 HNAT 后加载，WHNAT hook 函数指针为 NULL，`mt_wifi7` 调用时会崩溃。实际 `mt_wifi7` Makefile 的 DEPENDS 保证了包依赖，但运行时 modprobe 顺序仍由 autoload 编号决定（`mt_wifi`=61，`mtk_warp`=60，`mediatek_hnat` 由 target 决定）。
 2. **接口热插拔**：WiFi 接口反复 up/down 会导致 `mtk_ppe_dev_register/unregister_hook` 频繁调用，若 `hnat_priv` 已释放会 use-after-free。
-3. **br-lan 重建**：每次 `br-lan` 重建都会触发 `ppd_dev_setting()`，若期间有流量经过 `do_hnat_mape_w2l_fast`，NULL 检查是最后防线。
+3. **br-lan 重建**：每次 `br-lan` 重建都会触发 `ppd_dev_setting()`，若期间有流量经过 `do_hnat_mape_w2l_fast`，NULL 检查可避免空指针发送 skb。
 4. **WED ring 配置与射频模式不匹配**：例如 4T4R + 160MHz 下 token 数量不足，会导致 WED TX 阻塞，表现为 ping 正常但吞吐极低。
 
 ---
 
 ## 8. WED 数据路径深度研究
 
-> 研究动机：WED/WARP 是 MT7988 上 WiFi 吞吐的核心卸载路径。理解 ring、token、buffer manager 的初始化与交互，才能在“ping 通但吞吐低”“高并发 panic”“WOCPU 加载失败”时快速定位。
+> 研究动机：WED/WARP 是 MT7988 上 WiFi 吞吐的主要卸载路径。理解 ring、token、buffer manager 的初始化与交互，有助于定位“ping 通但吞吐低”“高并发 panic”“WOCPU 加载失败”等问题。
 
 ### 8.1 关键文件
 
@@ -467,7 +467,7 @@ ring_ctrl->txd_len = hw->txd_size;
 1. 协议栈通过 `ra0`/`rai0` 调用 `ndo_start_xmit()`。
 2. WHNAT 插件判断 `hw_tx_en` 和 `wifi_hw_tx_allow()`；若允许硬件卸载，skb 进入 WED。
 3. WED 从 TX BM 取一个 token，把 skb 映射到预分配 buffer，构造 `warp_bm_txdmad`。
-4. 把 descriptor 挂到对应 TX ring，更新 producer index。
+4. 把 descriptor 写入对应 TX ring，更新 producer index。
 5. WED/WDMA 把帧送到 PPE / GMAC；HNAT 若已绑定，直接根据 PPE entry 转发，不再经过 CPU。
 6. TX done 中断时，WED 根据 token id 回收 buffer。
 
@@ -575,7 +575,7 @@ echo [0:WED|1:WDMA|2:WIFI] [0:READ|1:WRITE] [ADDR] {VALUE} > cr
 
 ## 9. WOCPU 固件加载机制
 
-> **说明**：MTK 固件/EEPROM/WOCPU 的完整研究与用户可读说明已单独整理到 `docs/archive/MTK_Wifi_Firmware_Research.md`。本章保留简要记录，细节请参见该文档。
+> **说明**：MTK 固件/EEPROM/WOCPU 的完整研究与说明文档已单独整理到 `docs/archive/MTK_Wifi_Firmware_Research.md`。本章保留简要记录，细节请参见该文档。
 
 ### 9.1 固件来源与命名
 
@@ -884,7 +884,7 @@ subcategory 示例（节选）：
 
 ## 11. 进阶研究方向（续）
 
-> 本章继续完成第 5 节列出的未完成方向，重点深入 HNAT ↔ WHNAT/WARP 接口契约、WED 硬件数据路径与 SER、mtwifi-cfg DBDC 死锁、MT7992 SKU 硬编码对 DFS 的影响，以及 mt_wifi7 e2p 加载时序问题。本章内容基于源码静态分析，为后续排障和优化提供依据。
+> 本章继续完成第 5 节列出的未完成方向，重点深入 HNAT ↔ WHNAT/WARP 接口约定、WED 硬件数据路径与 SER、mtwifi-cfg DBDC 死锁、MT7992 SKU 硬编码对 DFS 的影响，以及 mt_wifi7 e2p 加载时序问题。本章内容基于源码静态分析，为后续排障和优化提供依据。
 
 ### 11.1 核心阅读文件
 
@@ -909,13 +909,13 @@ subcategory 示例（节选）：
 
 ---
 
-### 11.2 HNAT ↔ WHNAT 接口契约深度分析
+### 11.2 HNAT ↔ WHNAT 接口约定深度分析
 
-> **说明**：本章引用的 `package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/plug_in/whnat/` 代码在当前 MT7988/WARP_V2 分支中已被注释掉，仅作为历史实现参考；当前 WHNAT hook（`ppe_dev_register_hook`、`ra_sw_nat_hook_tx/rx` 等）实际由 `package/mtk/drivers/warp/` 驱动承载。
+> **说明**：本章引用的 `package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/plug_in/whnat/` 代码在当前 MT7988/WARP_V2 分支中已被注释掉，仅作为历史实现参考；当前 WHNAT hook（`ppe_dev_register_hook`、`ra_sw_nat_hook_tx/rx` 等）实际由 `package/mtk/drivers/warp/` 驱动实现。
 
 ### 1.1 HNAT 向 WHNAT 导出的函数指针
 
-导出点在 `hnat.c:651-676`，把 HNAT 内部实现挂到一组全局函数指针；这些指针在 `hnat.c:33-51` 声明并 `EXPORT_SYMBOL`。
+导出点在 `hnat.c:651-676`，把 HNAT 内部实现赋值给一组全局函数指针；这些指针在 `hnat.c:33-51` 声明并 `EXPORT_SYMBOL`。
 
 ```c
 /* hnat.c:33-51 */
@@ -972,7 +972,7 @@ int hnat_enable_hook(void)
 | `hnat_get_wdma_tx_port` / `hnat_get_wdma_rx_port` | `int (*)(u32 wdma_idx)` | 返回对应 WDMA 的 PSE TX/RX 端口号。 |
 | `hnat_set_wdma_pse_port_state` | `int (*)(u32 wdma_idx, bool up)` | 设置 WDMA 对应 PSE 端口的 link up/down。 |
 
-### 1.2 `mtk_ppe_dev_register_hook()` / `unregister` 与 `IS_WHNAT()` 的“蛋生鸡”问题
+### 1.2 `mtk_ppe_dev_register_hook()` / `unregister` 与 `IS_WHNAT()` 的“循环依赖”问题
 
 `hnat.h` 中定义的数据结构：
 
@@ -1052,7 +1052,7 @@ add_wifi_hook_if:
 
 `get_wifi_hook_if_index_from_dev()` 只看 `wifi_hook_if[]` 表。
 
-**“蛋生鸡”问题**：HNAT 判断一个设备是否 WHNAT，取决于它是否已在 `wifi_hook_if[]` 里；而 `wifi_hook_if[]` 由 WHNAT 通过 `ppe_dev_register_hook()` 填充。因此，在接口调用注册前，`IS_WHNAT(dev)` 永远返回 false。
+**“循环依赖”问题**：HNAT 判断一个设备是否 WHNAT，取决于它是否已在 `wifi_hook_if[]` 里；而 `wifi_hook_if[]` 由 WHNAT 通过 `ppe_dev_register_hook()` 填充。因此，在接口调用注册前，`IS_WHNAT(dev)` 永远返回 false。
 
 ### 1.3 TX hook 与 RX hook 的调用链
 
@@ -1153,7 +1153,7 @@ int mtk_sw_nat_hook_rx(struct sk_buff *skb)
 }
 ```
 
-### 1.4 预填充与 BIND 的两阶段契约
+### 1.4 预填充与 BIND 的两阶段约定
 
 在 `skb_to_hnat_info()` 中（`hnat_nf_hook.c:1549-1557`）：
 
@@ -1187,7 +1187,7 @@ if (!whnat) {
 
 ### 1.5 已知风险
 
-1. **NULL hook 风险**：`hnat_disable_hook()` 会直接把这些全局指针置 `NULL`，但 WiFi/WHNAT 不会收到通知；若调用者未判空会踩空指针。
+1. **NULL hook 风险**：`hnat_disable_hook()` 会直接把这些全局指针置 `NULL`，但 WiFi/WHNAT 不会收到通知；若调用者未判空会触发空指针解引用。
 2. **接口热插拔残留**：`unregister` 不清 `ext_if[]` 中的 entry，只把 `dev` 置 NULL。重新 up 时可能复用旧 entry，`dev_hold`/`dev_put` 必须严格配对。
 3. **模块加载顺序**：HNAT probe 末尾才执行 `hnat_enable_hook()`；若 WiFi 接口在 HNAT 加载前已 up，`RT_MOD_HNAT_REG()` 因 hook 为 NULL 而 no-op，必须手动 `iwpriv ra0 set hw_nat_register=1`。
 4. **`IS_WHNAT()` 误判**：接口未注册时 `IS_WHNAT()` 为 false，`skb_to_hnat_info()` 会直接把 entry 置 BIND。之后即使 WHNAT 发包路径调用 `ra_sw_nat_hook_tx()`，也可能因 state 已 BIND 而直接返回，WDMA 元数据永远不会写入 PPE。
@@ -1649,7 +1649,7 @@ else
 
 ### 11.6 mt_wifi7 e2p 加载时序与 fallback 问题
 
-> 背景：`docs/04-工程变更记录.md` 记录“WiFi MAC 恢复为设备真实 MAC，但驱动仍可能拒绝 e2p 文件（时序问题未解决）”。本节给出根因分析与修复方向。
+> 背景：`docs/04-工程变更记录.md` 记录“WiFi MAC 恢复为设备真实 MAC，但驱动仍可能拒绝 e2p 文件（时序问题未解决）”。本节给出根本原因分析与修复方向。
 
 #### 11.6.1 驱动请求 e2p 的时机
 
@@ -1704,8 +1704,8 @@ The EEPROM in Flash is wrong, use default
 | 级别 | 文件 | 触发阶段 | 作用 |
 |------|------|----------|------|
 | L1 | `target/linux/mediatek/filogic_a73/base-files/lib/preinit/85_wifi_e2p` | `preinit_main` hook | 最早生成 `/lib/firmware/e2p` 并 patch fallback BIN |
-| L2 | `target/linux/mediatek/filogic_a73/base-files/etc/hotplug.d/firmware/10-mt7992-e2p` | 内核 `request_firmware("e2p")` 失败触发 uevent | 运行时兜底 |
-| L3 | `package/mtk/drivers/mt_wifi7/files/wifi_e2p.init` | procd boot START=07 | 最后防线 |
+| L2 | `target/linux/mediatek/filogic_a73/base-files/etc/hotplug.d/firmware/10-mt7992-e2p` | 内核 `request_firmware("e2p")` 失败触发 uevent | 运行时补救 |
+| L3 | `package/mtk/drivers/mt_wifi7/files/wifi_e2p.init` | procd boot START=07 | 最终补救 |
 
 #### 11.6.4 为什么 hotplug 可能错过最早一次请求
 
@@ -1716,7 +1716,7 @@ The EEPROM in Flash is wrong, use default
 #### 11.6.5 修复方向
 
 1. **延迟 `mt_wifi` 加载**：在 `wifi_e2p.init` 之后显式 `modprobe mt_wifi`，或增加 module parameter 在 `flash_bin_read()` 内失败时 retry 若干次。
-2. **initramfs 静态放置 e2p**：构建时把 factory 分区前 `0x15c800` 字节打包进 `/lib/firmware/e2p`，启动只剩 MAC patch。
+2. **initramfs 静态放置 e2p**：构建时把 factory 分区前 `0x15c800` 字节打包进 `/lib/firmware/e2p`，启动时只需 patch MAC。
 3. **驱动中加入 retry / defer probe**：让 `flash_bin_read()` 失败后 `msleep()` 重试；或让 `rtmp_ee_flash_init()` 在 firmware 缺失时返回失败，由 netifd 重试 `ifup`。
 4. **统一 firmware 路径**：确保 `wifi_fw_path.init` 不会意外屏蔽 `/lib/firmware/e2p`。
 
@@ -1724,11 +1724,11 @@ The EEPROM in Flash is wrong, use default
 
 ### 11.7 本章结论
 
-1. **WED/HNAT 耦合是性能关键**：HNAT 与 WHNAT/WARP 通过 EXPORT_SYMBOL 回调协作，核心契约是“WHNAT 注册 → HNAT 预填充 → WHNAT 发包补齐 BIND”。最大结构风险是 `IS_WHNAT()` 与 `ppe_dev_register_hook()` 的循环依赖，容易导致 WHNAT 接口被误判为普通 ext 设备。
-2. **WED 数据路径由 WARP v3 实际承载**：TX BM v2 的 `token_num`、`pkt_num`、`ring_len` 共同决定并发能力；SER 默认只 dump 不自动恢复，需要手动触发 reset。
+1. **WED/HNAT 耦合是性能关键**：HNAT 与 WHNAT/WARP 通过 EXPORT_SYMBOL 回调协作，核心约定是“WHNAT 注册 → HNAT 预填充 → WHNAT 发包补齐 BIND”。最大风险是 `IS_WHNAT()` 与 `ppe_dev_register_hook()` 的循环依赖，容易导致 WHNAT 接口被误判为普通 ext 设备。
+2. **WED 数据路径由 WARP v3 实现**：TX BM v2 的 `token_num`、`pkt_num`、`ring_len` 共同决定并发能力；SER 默认只 dump 不自动恢复，需要手动触发 reset。
 3. **DBDC 死锁已通过后台异步 + 模块轮询修复**：当前 `mtwifi_cfg` 在 DBDC 驱动重载时，用 `lock -w /tmp/mtwifi.lock` 后台等待锁释放后再执行 `/sbin/wifi up <other_band>`，并用 `/sys/module` 与 `/sys/class/net` 轮询替换固定 sleep，已不存在该死锁。
 4. **MT7992 SKU 硬编码固定了 DFS/BW80DedicatedZW**：BE7200 SKU 强制 `BW80DedicatedZWSupport = TRUE`，160 MHz DFS Zero-Wait 使用 80 MHz 专用 out-band。要支持完整 160 MHz DFS，需要解除该硬编码并扩展相关策略函数。
-5. **e2p 时序问题仍未完全解决**：驱动在接口 up 时一次性请求 firmware，若 e2p 尚未生成则 fallback 到默认 BIN。最彻底的修复是静态放置 e2p 或让驱动支持 retry/defer。
+5. **e2p 时序问题仍未完全解决**：驱动在接口 up 时一次性请求 firmware，若 e2p 尚未生成则 fallback 到默认 BIN。彻底修复需要静态放置 e2p 或让驱动支持 retry/defer。
 
 
 ---
@@ -1749,6 +1749,6 @@ The EEPROM in Flash is wrong, use default
 |------|------|----------|------------|
 | 2026-06-15 | 第 5 节 | DBDC 死锁问题标记为**已解决**，并链接到 `MTK_mtwifi_cfg_Research.md` 第 4.3 节 | 该补丁已合并，但方向列表仍按待研究状态保留 |
 | 2026-06-15 | 第 3.6 节 | `devname_ridx` 格式修正为 `<芯片名>_<mainidx>_<subidx>`，示例 `MT7992_1_1` | 未核对 `l1dat_parser.lua` 中 `dev.INDEX` 实际为芯片名而非 `INDEX#` |
-| 2026-06-15 | 第 7.7、11.2 节 | 说明 `plug_in/whnat/` 旧代码仅作历史参考，当前 MT7988/WARP_V2 的 WHNAT hook 由 WARP 驱动承载 | 未核对 `mt_wifi7` 当前 Makefile 已注释掉旧 WHNAT 插件目录，仍按旧插件逻辑描述 |
+| 2026-06-15 | 第 7.7、11.2 节 | 说明 `plug_in/whnat/` 旧代码仅作历史参考，当前 MT7988/WARP_V2 的 WHNAT hook 由 WARP 驱动实现 | 未核对 `mt_wifi7` 当前 Makefile 已注释掉旧 WHNAT 插件目录，仍按旧插件逻辑描述 |
 | 2026-06-15 | 第 11.4 节 | 改为描述当前已合并的实现（后台 `lock -w` + 模块状态轮询），旧 diff 移入“补丁前代码”小节 | 补丁合并后未及时重写该节，仍按修复前风险分析呈现 |
 | 2026-06-15 | 第 11.7 节结论 3 | 改为“DBDC 死锁已通过后台异步 + 模块轮询修复” | 与第 11.4 节同步，结论未随补丁合并更新 |
