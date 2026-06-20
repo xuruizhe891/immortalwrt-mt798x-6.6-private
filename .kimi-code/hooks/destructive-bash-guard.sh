@@ -1,79 +1,73 @@
 #!/usr/bin/env bash
-# kimi-code PreToolUse hook: 拦高危 Bash 命令；要求最近 5 分钟内有 wip/pre-* tag
-# 协议同 skill-edit-guard.sh
-# 推荐 matcher: ^Bash$
-# 时间窗判定：取 .git/refs/tags/wip/pre-* 文件 mtime（loose ref）的最大值
-#              packed 的旧 tag 用 commit 时间兜底（基本都老于 5 分钟，不会误放行）
+# kimi-code PreToolUse hook: 高危 Bash 命令前必须已打 wip/pre-* tag
+# 协议：
+#   stdin = JSON（snake_case）：cwd / tool_name / tool_input
+#   退出码：0 放行 / 2 阻止（stderr.trim() 作为 reason 给 AI）
+# 触发命令：git reset --hard / git rebase / git branch -D / git push --force / rm -rf
+# 例外：路径不匹配本仓库 → 放行；命令带 --dry-run / --abort / --continue / --skip → 放行
+# 校验：最近一个 wip/pre-* tag 指向当前 HEAD，且 tag 创建时间距现在 ≤ 5 分钟
 set -u
 
-REPO_MARK="mt798x-6.6-mtwifi-new"
-REPO_ROOT="/mnt/sda2/home/rz/mt798x-6.6-mtwifi-new"
+REPO_MARK="immortalwrt-mt798x-6.6-mtwifi-0621V2"
+REPO_ROOT="/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2"
 WINDOW_SEC=300
 
 JSON=$(cat)
 
 if command -v jq >/dev/null 2>&1; then
   cwd=$(printf '%s' "$JSON" | jq -r '.cwd // empty' 2>/dev/null)
-  cmd=$(printf '%s' "$JSON" | jq -r '.tool_input.command // empty' 2>/dev/null)
+  cmd=$(printf '%s' "$JSON" | jq -r '.tool_input.command // .tool_input.shell // empty' 2>/dev/null)
+  tool=$(printf '%s' "$JSON" | jq -r '.tool_name // empty' 2>/dev/null)
 else
   cwd=$(printf '%s' "$JSON" | sed -n 's/.*"cwd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-  cmd=$(printf '%s' "$JSON" | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+  c1=$(printf '%s' "$JSON"  | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+  c2=$(printf '%s' "$JSON"  | sed -n 's/.*"shell"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+  cmd="${c1:-$c2}"
+  tool=$(printf '%s' "$JSON" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
 fi
 
-# 自门控：cwd 命中 OR command 串内出现仓库标识 → 视为针对本仓库；都不命中 → 放行
-in_repo=0
-case "$cwd" in *"$REPO_MARK"*) in_repo=1 ;; esac
-case "$cmd" in *"$REPO_MARK"*) in_repo=1 ;; esac
-[ "$in_repo" = "0" ] && exit 0
+[ "$tool" = "Bash" ] || exit 0
+case "$cwd"  in *"$REPO_MARK"*) ;; *) exit 0 ;; esac
 
-# tag 目录：cwd 在仓库内时用 cwd，否则用绝对仓库根（覆盖"用户在 /home/rz 调命令针对仓库"场景）
-case "$cwd" in
-  *"$REPO_MARK"*) tag_base="$cwd" ;;
-  *) tag_base="$REPO_ROOT" ;;
+# 拒绝含危险字的命令，但允许 --dry-run / --abort / --continue / --skip
+case "$cmd" in
+  *--dry-run*|*--abort*|*--continue*|*--skip*) exit 0 ;;
 esac
 
-# 检查命令是否高危
 is_destructive=0
+# git 高危子命令
 case "$cmd" in
-  *"git filter-branch"*) is_destructive=1 ;;
-  *"git push"*"--force"*|*"git push"*" -f"*) is_destructive=1 ;;
-  *"git reset"*"--hard"*) is_destructive=1 ;;
-  *"git branch"*" -D"*) is_destructive=1 ;;
-  *"git tag"*" -d"*) is_destructive=1 ;;
-esac
-# rm -rf：仅当紧跟行首/分隔符
-case "$cmd" in
-  "rm -rf "*|*"; rm -rf "*|*"&& rm -rf "*|*"|| rm -rf "*|*"| rm -rf "*) is_destructive=1 ;;
+  *"git reset --hard"*)       is_destructive=1 ;;
+  *"git rebase"*)             is_destructive=1 ;;
+  *"git branch -D"*)          is_destructive=1 ;;
+  *"git push --force"*)       is_destructive=1 ;;
+  *"git push -f"*)            is_destructive=1 ;;
+  *"git tag -d"*)             is_destructive=1 ;;
+  *"git filter-branch"*)      is_destructive=1 ;;
+  *"rm -rf"*)                 is_destructive=1 ;;
 esac
 
 [ "$is_destructive" = "0" ] && exit 0
 
-# 高危命令 → 检查 wip/pre-* tag mtime
-TAG_DIR="$tag_base/.git/refs/tags/wip"
-latest_mtime=0
-if [ -d "$TAG_DIR" ]; then
-  for f in $(find "$TAG_DIR" -type f -name 'pre-*' 2>/dev/null); do
-    m=$(stat -c %Y "$f" 2>/dev/null || echo 0)
-    [ "$m" -gt "$latest_mtime" ] && latest_mtime=$m
-  done
-fi
+# 校验 wip/pre-* tag
+cd "$REPO_ROOT" || { echo "无法进入仓库根目录" >&2; exit 2; }
+HEAD_HASH=$(git rev-parse HEAD 2>/dev/null) || { echo "无法读取 HEAD" >&2; exit 2; }
+LATEST_TAG=$(git tag --sort=-creatordate --list 'wip/pre-*' | head -1)
+[ -z "$LATEST_TAG" ] && {
+  echo "请先打快照 tag：未找到 wip/pre-* tag。按 docs/02-engineering.md 第 1.4 节，高危 Bash 前必须先执行。" >&2
+  exit 2
+}
+TAG_HASH=$(git rev-list -n1 "$LATEST_TAG" 2>/dev/null)
+[ "$TAG_HASH" != "$HEAD_HASH" ] && {
+  echo "请先更新快照 tag：最新 tag $LATEST_TAG 不指向当前 HEAD。" >&2
+  exit 2
+}
+TAG_TIME=$(git log -1 --format='%ct' "$LATEST_TAG" 2>/dev/null)
+NOW=$(date +%s)
+ELAPSED=$((NOW - TAG_TIME))
+[ "$ELAPSED" -gt "$WINDOW_SEC" ] && {
+  echo "请重新打 wip/pre-* tag：快照 tag $LATEST_TAG 已超过 ${WINDOW_SEC}s。" >&2
+  exit 2
+}
 
-now=$(date +%s)
-elapsed=$((now - latest_mtime))
-
-if [ "$latest_mtime" -gt 0 ] && [ "$elapsed" -le "$WINDOW_SEC" ]; then
-  exit 0  # 5 分钟内有 tag，放行
-fi
-
-# 拒绝
-mins_ago=$((elapsed / 60))
-[ "$latest_mtime" = "0" ] && mins_ago="∞"
-cat >&2 <<EOF
-拦截：高危命令需要 5 分钟内有 wip/pre-* tag 备份。最近 tag 距今 $mins_ago 分钟。
-
-按 docs/01-rules.md §2 第 2 条 + .kimi-code/skills/pre-destructive-snapshot/SKILL.md：
-1. git tag wip/pre-<topic>-\$(date +%Y%m%d-%H%M%S) HEAD
-2. tar -czf ~/桌面/repo-bk-\$(date +%Y%m%d-%H%M%S).tgz -C <repo父目录> <repo名>
-3. 再重试本命令
-EOF
-exit 2
+exit 0
