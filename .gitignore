@@ -9,7 +9,10 @@
 /bin
 /build_dir
 /staging_dir
-/tmp
+/tmp/*
+!/tmp/ai-sessions/
+!/tmp/process-logs/
+!/tmp/snapshots/
 /logs
 /feeds
 /feeds.conf
