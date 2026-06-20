@@ -5,11 +5,11 @@ type: inline
 whenToUse: 即将 Edit/Write docs/01-rules.md 中改动节编号或节标题；即将改任何 SKILL.md 的 frontmatter（name / description / whenToUse）；即将改 .kimi-code/hooks/*.sh 中 stderr 字符串里出现的 docs 路径或节编号；改 docs/01-rules.md / docs/02-engineering.md / docs/05-research/*.md / docs/06-device/*.md 中互相引用的节标题。
 ---
 
-跨档引用漂移是本仓的高发故障（已实证 2 处死链：一个 SKILL.md 引 docs/01 第 10 节不存在；hook 提示文本含 "≤30 行" 已废）。改之前必扫，改之后再扫。
+跨档引用漂移是本仓的高发故障（已实证 2 处失效链接：一个 SKILL.md 引 docs/01 第 10 节不存在；hook 提示文本含 "≤30 行" 已过时）。改之前必须扫描，改之后再扫描。
 
 **改之前 3 步**：
 
-1. **抓引用方向**：你要改的字面值是「被引用」（如 docs/01 第 6 节标题）还是「引用方」（如 SKILL.md 里写的 "docs/01-rules.md 第 6 节"）。被引用方改 → 引用方全部要跟。引用方改 → 单点。
+1. **确定引用方向**：你要改的字面值是「被引用」（如 docs/01 第 6 节标题）还是「引用方」（如 SKILL.md 里写的 "docs/01-rules.md 第 6 节"）。被引用方改 → 引用方全部要跟。引用方改 → 单点。
 
 2. **grep 全仓引用**：
    ```bash
@@ -17,7 +17,7 @@ whenToUse: 即将 Edit/Write docs/01-rules.md 中改动节编号或节标题；�
    ```
    把命中清单贴出来给自己看。例如改 docs/01 第 6 节标题 → grep `'docs/01-rules.md 第 6 节|第 6 节\b'`；改 SKILL.md 名 → grep `'<旧 skill 名>'`。
 
-3. **列同步清单**：每条命中写一行「文件:行号 旧字面 → 新字面」。手抄一遍，确保不遗漏。
+3. **列同步清单**：每条命中写一行「文件:行号 旧字面 → 新字面」。手动抄写一遍，确保不遗漏。
 
 **改的时候**：
 
@@ -28,11 +28,11 @@ whenToUse: 即将 Edit/Write docs/01-rules.md 中改动节编号或节标题；�
 5. 再 grep 一遍同样 pattern，确认 0 命中（被改全的旧字面）或仅命中预期保留点。
 6. 跑 `bash .kimi-code/hooks/test-hooks.sh`（如果改的是 hook 相关 stderr 字符串）。
 
-**典型死链类型**：
+**典型失效链接类型**：
 
-- SKILL.md 里写 `docs/01-rules.md 第 <不存在的编号> 节`：rules 重排后死链
+- SKILL.md 里写 `docs/01-rules.md 第 <不存在的编号> 节`：rules 重排后失效
 - SKILL.md 里写 `<别的 skill 名> 第 <编号> 节`：skill 文件不设节编号
 - hook stderr 里写 `≤<硬数字>`：rules 改后过时
-- docs 互引节标题：节改名后死链
+- docs 互引节标题：节改名后失效
 
 **必须**：改 docs/01-rules.md 的节编号前先查所有引用；同步 SKILL 引用时连同主文件一起改。两种顺序都会让仓库进入不一致中间态。

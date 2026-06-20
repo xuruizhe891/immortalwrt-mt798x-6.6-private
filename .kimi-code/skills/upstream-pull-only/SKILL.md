@@ -1,6 +1,6 @@
 ---
 name: upstream-pull-only
-description: 仓库与上游单向 pull-only 关系；冲突由用户主审，AI 只从上游拉取，把切边决定权交给用户。
+description: 仓库与上游单向 pull-only 关系；冲突由用户主导审查，AI 只从上游拉取，把冲突选择决定权交给用户。
 type: inline
 whenToUse: 用户消息含「拉上游」「同步 origin」「merge upstream」「pull origin」；即将执行 git fetch origin / git pull / git merge origin/<branch> / git rebase origin/<branch>；或即将执行任何 git push（含 push origin / push --force / push 标签）时。
 ---
@@ -9,13 +9,13 @@ whenToUse: 用户消息含「拉上游」「同步 origin」「merge upstream」
 
 2. **同步前打锚点**：`git tag wip/pre-upstream-merge-$(date +%Y%m%d-%H%M%S) HEAD`。
 
-3. **列冲突清单交用户主审**：
+3. **列冲突清单交给用户主导审查**：
    - `git fetch origin`（取最新但不 merge）
    - `git log --oneline HEAD..origin/mt798x-mt799x-6.6-mtwifi`（看上游新 commit）
    - `git diff --name-only HEAD origin/mt798x-mt799x-6.6-mtwifi`（差异文件清单）
-   - 把清单原样贴给用户，标出与 `docs/02-engineering.md` 第 6 节「受保护文件清单」相交的项
+   - 把清单原样展示给用户，标出与 `docs/02-engineering.md` 第 6 节「受保护文件清单」相交的项
 
-4. **AI 把冲突决定权交给用户**：
+4. **AI 把冲突选择决定权交给用户**：
    - 不用 `git checkout --theirs` / `--ours` 自动选边
    - 冲突全部解决后再 `git commit`
    - 每个冲突 hunk 由用户确认取舍，然后 AI 再 `git add`

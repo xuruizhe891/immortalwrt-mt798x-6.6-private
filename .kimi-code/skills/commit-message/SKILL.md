@@ -24,7 +24,7 @@ whenToUse: 即将执行 git commit / git commit -m / git commit --amend 时（�
    - 备份位置（tag 名或 tar 路径）
 
 5. **这些描述需要改写**：
-   - `update`（动词太空）
+   - `update`（含义模糊）
    - `chore: cleanup`（写出清的什么）
    - `docs: backup at X% context`（用 `docs(ai-sessions):` 加事实）
    - 末尾「依据：用户『xxx』」格式
@@ -39,4 +39,4 @@ whenToUse: 即将执行 git commit / git commit -m / git commit --amend 时（�
    - 高危操作前打 `wip/pre-<topic>-<timestamp>` tag（详见 docs/02-engineering.md 第 1.4 节）
    - 只从 origin 拉取，不向 origin 推送（详见 docs/02-engineering.md 第 1.3 节）
 
-不确定该用哪种类型时停下问用户，先确认再写 commit。
+不确定该用哪种类型时先停下来问用户，确认后再写 commit。
