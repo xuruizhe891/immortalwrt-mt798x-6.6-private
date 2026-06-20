@@ -1,6 +1,6 @@
 ---
 name: context-archive
-description: 上下文压缩 / 长指令 / 多 agent 派单 / 高轮次前，把当前会话核心事实写入 CONTEXT 文件。
+description: 上下文压缩 / 长指令 / 多 agent 委派 / 高轮次前，把当前会话核心事实写入 CONTEXT 文件。
 type: inline
 whenToUse: 收到 system-reminder 含 compaction / context / auto-compact；用户单条指令字数 >200；即将派 ≥2 个子 agent；上下文利用率达到 50% / 65% / 75% 任一阈值；普通模式每 3 轮一次；复杂模式 ≥10 / ≥15 / ≥25 轮各一次。
 ---

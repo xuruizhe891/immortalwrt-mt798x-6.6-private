@@ -5,7 +5,7 @@ type: inline
 whenToUse: 即将 Edit/Write docs/01-rules.md 中改动节编号或节标题；即将改任何 SKILL.md 的 frontmatter（name / description / whenToUse）；即将改 .kimi-code/hooks/*.sh 中 stderr 字符串里出现的 docs 路径或节编号；改 docs/01-rules.md / docs/02-engineering.md / docs/05-research/*.md / docs/06-device/*.md 中互相引用的节标题。
 ---
 
-跨档引用漂移是本仓的高发故障（已实证 2 处失效链接：一个 SKILL.md 引 docs/01 第 10 节不存在；hook 提示文本含 "≤30 行" 已过时）。改之前必须扫描，改之后再扫描。
+跨档引用漂移是本仓的常见问题（已实证 2 处失效链接：一个 SKILL.md 引 docs/01 第 10 节不存在；hook 提示文本含 "≤30 行" 已过时）。改之前必须扫描，改之后再扫描。
 
 **改之前 3 步**：
 
@@ -15,7 +15,7 @@ whenToUse: 即将 Edit/Write docs/01-rules.md 中改动节编号或节标题；�
    ```bash
    grep -rnE '<旧字面或第 N 节>' docs/ .kimi-code/ 2>/dev/null
    ```
-   把命中清单贴出来给自己看。例如改 docs/01 第 6 节标题 → grep `'docs/01-rules.md 第 6 节|第 6 节\b'`；改 SKILL.md 名 → grep `'<旧 skill 名>'`。
+   列出命中清单供核对。例如改 docs/01 第 6 节标题 → grep `'docs/01-rules.md 第 6 节|第 6 节\b'`；改 SKILL.md 名 → grep `'<旧 skill 名>'`。
 
 3. **列同步清单**：每条命中写一行「文件:行号 旧字面 → 新字面」。手动抄写一遍，确保不遗漏。
 

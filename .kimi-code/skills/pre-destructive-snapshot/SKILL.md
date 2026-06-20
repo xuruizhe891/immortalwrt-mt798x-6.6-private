@@ -5,7 +5,7 @@ type: inline
 whenToUse: 即将执行 git reset --hard / rm -rf 仓库内目录 / git push --force / git rebase / git branch -D / git tag -d / git filter-branch；或即将提交意图为「删除/废弃/重命名/迁移」的 commit；或即将修改 *.dts *.dtsi / .config / Kconfig / 升级版本号 / 删除或重命名 ≥5 个源码文件时。
 ---
 
-按顺序执行；任一步失败或边界模糊立刻停下来问用户。**先汇报现状，再用第二个 destructive 命令补救**。
+按顺序执行；任一步失败或边界模糊应暂停并询问用户。**先汇报现状，再用第二个 destructive 命令补救**。
 
 1. **打可恢复 tag**：`git tag wip/pre-<topic>-$(date +%Y%m%d-%H%M%S) HEAD`
 
@@ -20,4 +20,4 @@ whenToUse: 即将执行 git reset --hard / rm -rf 仓库内目录 / git push --f
 
 5. **若是删除/废弃/重命名/迁移类 commit**，message 必含 commit-message skill 中「删除性 commit 的 4 字段」要求（时间 / 原因 / 影响 / 备份位置）。备份位置 = 第 1 步 tag 名或第 2 步 tar 路径。
 
-正确做法：rebase 失败先停下来汇报、误删后保留工作区现状、远端历史问题先与用户确认方案。任何慌乱中的二次 destructive 操作都会让状态更难恢复——先把现状原样汇报给用户。
+正确做法：rebase 失败先暂停并汇报、误删后保留工作区现状、远端历史问题先与用户确认方案。任何在紧急情况下的二次 destructive 操作都会让状态更难恢复——应先把现状原样汇报给用户。

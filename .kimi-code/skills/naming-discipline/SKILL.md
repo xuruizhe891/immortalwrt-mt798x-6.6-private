@@ -5,7 +5,7 @@ type: inline
 whenToUse: 即将 git commit / 写 docs/*.md / 写 .kimi-code/**/SKILL.md / 改 .kimi-code/hooks/*.sh 内 stderr 字符串 / 在回复正文中给某事物起编号或代号。
 ---
 
-写之前对照 docs/01-rules.md 第 7 节逐字面值扫一遍。命中后改写；每次都要改，不因为"已经写好了"就跳过。
+写之前对照 docs/01-rules.md 第 7 节逐字检查。命中后改写；每次都要改，不能因为已完成就不检查。
 
 **检查字母+数字代号**（docs/01-rules.md 第 7.2 节的字面 pattern）：
 
@@ -26,6 +26,6 @@ whenToUse: 即将 git commit / 写 docs/*.md / 写 .kimi-code/**/SKILL.md / 改 
 
 1. 写完文本 / 命令字符串 后，先 `grep -nE` 扫一下文本中是否有上述 pattern
 2. 命中即改写为字面动作或日常用语——用具体动词或路径替代代号，用具体约束替代仪式词
-3. 改完再回头读一遍；AI 的初稿往往在不察觉时写了简写
+3. 修改后再次检查；AI 初稿容易在不知不觉中使用简写
 
 新名字先在 docs/01-rules.md 第 7.2 节登记，登记后再使用。
