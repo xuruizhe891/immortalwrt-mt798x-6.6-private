@@ -39,7 +39,7 @@
 `0621V2` 的目标是保持为干净、可维护、可回溯的固件仓库：
 - 每个提交单一目的
 - 历史档案完整保留
-- AI 工作区与规范主干严格隔离
+- AI 工作区与主分支严格隔离
 
 本仓库基于 `0613-snapshots` 重建；`tmp/vX.Y-work` 用于存放 AI 临时过程和实验内容，阶段结束后需要清理。
 
@@ -62,7 +62,7 @@
 
 - `.kimi-code/skills/` 和 `.kimi-code/hooks/` 由用户维护；AI 只使用和维护现有文件。
 - 新增 skill 或 hook 需用户明确授权。
-- 改 SKILL.md 前需调用 `Skill(skill="cross-ref-sync")` 检查跨文档引用。
+- 改 SKILL.md 前需调用 `Skill(skill="03-cross-ref-sync")` 检查跨文档引用。
 - 改 `AGENTS.md` 或 `.kimi-code/hooks/*.sh` 后，需同步 `/home/rz/.kimi-code/config.toml` 中的 `[[hooks]]` 路径，确保 hook 指向当前仓库。
 
 ## 7. 沟通与命名规范

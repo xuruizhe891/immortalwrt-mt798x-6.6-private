@@ -143,7 +143,7 @@ arguments:
 
 ### 4.3 调用方式
 
-- 用户主动：`/skill:self-supervision`
+- 用户主动：`/skill:04-delegate-to-agent`
 - 模型自动：根据 `description` + `whenToUse` 触发（除非 `disableModelInvocation: true` 或 `type: flow`）。
 - 最多嵌套 3 层。
 
@@ -221,7 +221,7 @@ whenToUse: 当任务跨越多个文件、需要使用子 Agent、或需要二次
 调用方式：
 
 ```
-/skill:self-supervision
+/skill:04-delegate-to-agent
 ```
 
 ---

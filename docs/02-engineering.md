@@ -12,7 +12,7 @@
 
 | 分支 | 用途 | 规则 |
 |---|---|---|
-| `main` | 规范主干 | 严格线性，只放经用户确认的干净提交；AI 只读 |
+| `main` | 主分支 | 严格线性，只放经用户确认的干净提交；AI 只读 |
 | `archive/vX.Y-work` | 历史档案 | 只读，保留旧阶段完整历史 |
 | `tmp/vX.Y-work` | AI 工作区 | 可混乱、可实验、可丢弃 |
 
@@ -140,13 +140,13 @@ AI 可以自由写入：
 1. 在 `tmp/ai-sessions/` 或当前 `tmp/vX.Y-work` 完成整理。
 2. 用户确认后，把干净改动拆分为独立提交。
 3. 每个提交必须有明确目的和正确前缀。
-4. 提交前调用 `Skill(skill="commit-message")` 核对 message。
+4. 提交前调用 `Skill(skill="01-commit-message")` 核对 message。
 
 ---
 
 ## 5. 上游更新流程
 
-1. 调用 `Skill(skill="upstream-pull-only")`。
+1. 调用 `Skill(skill="08-upstream-pull-only")`。
 2. 创建标签：`git tag wip/pre-upstream-merge-YYYYMMDD-HHMMSS HEAD`。
 3. `git fetch origin mt798x-mt799x-6.6-mtwifi`。
 4. 查看上游新提交：`git log --oneline HEAD..origin/mt798x-mt799x-6.6-mtwifi`。

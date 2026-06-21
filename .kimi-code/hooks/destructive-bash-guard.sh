@@ -54,7 +54,7 @@ cd "$REPO_ROOT" || { echo "无法进入仓库根目录" >&2; exit 2; }
 HEAD_HASH=$(git rev-parse HEAD 2>/dev/null) || { echo "无法读取 HEAD" >&2; exit 2; }
 LATEST_TAG=$(git tag --sort=-creatordate --list 'wip/pre-*' | head -1)
 [ -z "$LATEST_TAG" ] && {
-  echo "请先打快照 tag：未找到 wip/pre-* tag。按 docs/02-engineering.md 第 1.4 节，高危 Bash 前必须先执行。" >&2
+  echo "请先打快照 tag：未找到 wip/pre-* tag。按 docs/02-engineering.md 第 1.4 节，破坏性 Bash 前必须先执行。" >&2
   exit 2
 }
 TAG_HASH=$(git rev-list -n1 "$LATEST_TAG" 2>/dev/null)
