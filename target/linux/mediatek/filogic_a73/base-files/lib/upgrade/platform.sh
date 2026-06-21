@@ -69,9 +69,10 @@ platform_check_image() {
 	tplink,tl-7dr7230-v2|\
 	tplink,tl-7dr7230-rev1.0-sp2|\
 	tplink,tl-7dr7299-v1)
-		magic="$(dd if="$1" bs=1 skip=257 count=5 2>/dev/null)"
+		# FIT image magic: 0xd00dfeed (big-endian)
+		magic="$(get_magic_long "$1")"
 
-		[ "$magic" != "ustar" ] && {
+		[ "$magic" != "d00dfeed" ] && {
 			echo "Invalid image type."
 			return 1
 		}
