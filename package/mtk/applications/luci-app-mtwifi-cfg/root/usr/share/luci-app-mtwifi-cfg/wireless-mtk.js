@@ -1068,11 +1068,15 @@ return view.extend({
 
 					var is_dbdc_main = uci.get('wireless', radioNet.getWifiDeviceName(), 'dbdc_main') == '1';
 
+					/* rz: v8.1 | whnat UI fix | TL-7DR7230 v2
+					 * reason: whnat 开关原只在 dbdc_main 显示，5GHz 面板不显示
+					 * history: v7.2 移出 is_dbdc_main 分支 → 0621V2 回退 → v8.1 恢复
+					 */
+					o = ss.taboption('advanced', form.Flag, 'whnat', _('Wireless HWNAT'));
+					o.default = o.enabled;
+
 					if (is_dbdc_main)
 					{
-						o = ss.taboption('advanced', form.Flag, 'whnat', _('Wireless HWNAT'));
-						o.default = o.enabled;
-	
 						o = ss.taboption('advanced', form.Value, 'beacon_int', _('Beacon Interval'));
 						o.optional = true;
 						o.datatype = 'range(20,999)';

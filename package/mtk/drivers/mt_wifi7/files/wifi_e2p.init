@@ -1,88 +1,113 @@
 #!/bin/sh /etc/rc.common
 
+# rz: v8.1 | e2p init fallback fix | TL-7DR7230 v2
+# reason: 与 85_wifi_e2p / 10-mt7992-e2p 对齐，统一用 head -c 精确提取并 patch MAC
+# history: v7.1 已改 preinit/hotplug → init 脚本遗漏 → v8.1 补齐
+# depends: 85_wifi_e2p, 10-mt7992-e2p
+
 START=07
 
-mtk_wifi_e2p_die() {
-	echo "mtk wifi eeprom:" "$*"
+mtk_wifi_e2p_log() {
+	echo "mtk wifi eeprom: $*" >&2
 }
 
-mtk_wifi_e2p_extract() {
-	local part=$1
-	local offset=$2
-	local count=$3
-	local mtd
-
+boot() {
 	. /lib/functions.sh
+	. /lib/functions/system.sh
 
-	mtd=$(find_mtd_part $part)
-	mtd=`echo $mtd | sed -e 's/mtdblock/mtd/'`
-	mmc=`blkid -t PARTLABEL=factory -o device`
-
-	if [ -n "$mtd" ]
-	then
-		input_dev=$mtd
-	elif [ -n "$mmc" ]
-	then
-		input_dev=$mmc
-	else
-		mtk_wifi_e2p_die "no flash device found for partition $part"
+	local board=$(board_name)
+	case "$board" in
+	tplink,tl-7dr7230-v1|tplink,tl-7dr7230-v2)
+		;;
+	*)
+		mtk_wifi_e2p_log "unsupported board $board, abort"
 		return
-	fi
-
-	dd if=$input_dev of=/lib/firmware/$FIRMWARE bs=$count skip=$offset count=1 2>/dev/null
-}
-
-check_e2p() {
-	[ -f "/etc/wireless/l1profile.dat" ] || return
-	# first line "Default" is illegal in shell
-	cat /etc/wireless/l1profile.dat | grep "EEPROM" > /tmp/l1profile.sh
-
-	. /tmp/l1profile.sh
-
-	[ "$FIRMWARE" != "" ] || FIRMWARE=$INDEX0_EEPROM_name
-	FW="/lib/firmware/$FIRMWARE"
-	[ -e "$FW" ] && return
-
-	# This is the ideal way, but driver does not follow...
-	# case "$FIRMWARE" in
-	# $INDEX0_EEPROM_name)
-	# 	mtk_wifi_e2p_extract "Factory" `printf "%d" $INDEX0_EEPROM_offset` `printf "%d" $INDEX0_EEPROM_size`
-	# 	;;
-	# $INDEX1_EEPROM_name)
-	# 	mtk_wifi_e2p_extract "Factory" `printf "%d" $INDEX1_EEPROM_offset` `printf "%d" $INDEX1_EEPROM_size`
-	# 	;;
-	# $INDEX2_EEPROM_name)
-	# 	mtk_wifi_e2p_extract "Factory" `printf "%d" $INDEX2_EEPROM_offset` `printf "%d" $INDEX2_EEPROM_size`
-	# 	;;
-	# esac
-
-	# Then here's the compromised way
-
-	case "$FIRMWARE" in
-	$INDEX2_EEPROM_name)
-		l1_e2p_offset=`printf "%d" $INDEX2_EEPROM_offset`
-		l1_e2p_size=`printf "%d" $INDEX2_EEPROM_size`
-		final_size=`expr $l1_e2p_offset + $l1_e2p_size`
-		mtk_wifi_e2p_extract "Factory" 0 $final_size
-		;;
-	$INDEX1_EEPROM_name)
-		l1_e2p_offset=`printf "%d" $INDEX1_EEPROM_offset`
-		l1_e2p_size=`printf "%d" $INDEX1_EEPROM_size`
-		final_size=`expr $l1_e2p_offset + $l1_e2p_size`
-		mtk_wifi_e2p_extract "Factory" 0 $final_size
-		;;
-	$INDEX0_EEPROM_name)
-		l1_e2p_offset=`printf "%d" $INDEX0_EEPROM_offset`
-		l1_e2p_size=`printf "%d" $INDEX0_EEPROM_size`
-		final_size=`expr $l1_e2p_offset + $l1_e2p_size`
-		mtk_wifi_e2p_extract "Factory" 0 $final_size
 		;;
 	esac
 
-	rm -f /tmp/l1profile.sh
-}
+	local l1file="/etc/wireless/l1profile.dat"
+	local EEPROM_name="e2p"
+	local EEPROM_offset="0x0"
+	local EEPROM_size="0x15c800"
 
+	if [ -f "$l1file" ]; then
+		local parsed_name parsed_offset parsed_size
+		parsed_name=$(grep "INDEX0_EEPROM_name=" "$l1file" | sed 's/.*=//; s/"//g')
+		parsed_offset=$(grep "INDEX0_EEPROM_offset=" "$l1file" | sed 's/.*=//; s/"//g')
+		parsed_size=$(grep "INDEX0_EEPROM_size=" "$l1file" | sed 's/.*=//; s/"//g')
+		[ -n "$parsed_name" ] && EEPROM_name="$parsed_name"
+		[ -n "$parsed_offset" ] && EEPROM_offset="$parsed_offset"
+		[ -n "$parsed_size" ] && EEPROM_size="$parsed_size"
+	else
+		mtk_wifi_e2p_log "$l1file missing, using defaults"
+	fi
 
-boot() {
-	check_e2p
+	local FW="/lib/firmware/$EEPROM_name"
+	[ -e "$FW" ] && {
+		mtk_wifi_e2p_log "$FW already exists, skip"
+		return
+	}
+
+	local mtd=$(find_mtd_part factory)
+	mtd=$(echo "$mtd" | sed -e 's/mtdblock/mtd/')
+	local mmc=$(blkid -t PARTLABEL=factory -o device)
+	local input_dev
+
+	if [ -n "$mtd" ]; then
+		input_dev=$mtd
+	elif [ -n "$mmc" ]; then
+		input_dev=$mmc
+	else
+		mtk_wifi_e2p_log "no factory input device found, abort"
+		return
+	fi
+
+	local offset_dec=$(printf "%d" $EEPROM_offset)
+	local size_dec=$(printf "%d" $EEPROM_size)
+	local final_size=$((offset_dec + size_dec))
+
+	mtk_wifi_e2p_log "extracting e2p (size=$final_size) from $input_dev"
+	mkdir -p /lib/firmware
+	if head -c "$final_size" "$input_dev" > "$FW.tmp" 2>/dev/null && [ -s "$FW.tmp" ]; then
+		mv "$FW.tmp" "$FW"
+		mtk_wifi_e2p_log "extracted e2p using head -c"
+	else
+		mtk_wifi_e2p_log "head -c failed, trying dd+head fallback"
+		local blk=4096
+		local cnt=$(( (final_size + blk - 1) / blk ))
+		dd if="$input_dev" bs=$blk count=$cnt 2>/dev/null | head -c "$final_size" > "$FW" 2>/dev/null
+	fi
+	rm -f "$FW.tmp"
+
+	# Patch real MAC for TP-Link TL-7DR series
+	local real_mac=$(mtd_get_mac_binary factory 0x1e001c)
+	if [ -n "$real_mac" ] && [ "$real_mac" != "00:00:00:00:00:00" ]; then
+		local band1_mac=$(macaddr_add "$real_mac" 1)
+		local mac_hex=$(echo "$real_mac" | sed 's/://g')
+		local band1_hex=$(echo "$band1_mac" | sed 's/://g')
+
+		mtk_wifi_e2p_log "patching MAC $real_mac / $band1_mac"
+		if [ -f "$FW" ]; then
+			printf "$mac_hex" | dd of="$FW" bs=1 seek=4 count=6 conv=notrunc 2>/dev/null
+			printf "$band1_hex" | dd of="$FW" bs=1 seek=10 count=6 conv=notrunc 2>/dev/null
+		fi
+
+		for bin in /lib/firmware/MT7992_MT7975_MT7979_EEPROM_BE7200_iPAiLNA.bin \
+				/lib/firmware/MT7992_EEPROM.bin \
+				/lib/firmware/MT7992_MT7978_MT7979_EEPROM_BE6500_iPAiLNA.bin; do
+			if [ -f "$bin" ]; then
+				printf "$mac_hex" | dd of="$bin" bs=1 seek=4 count=6 conv=notrunc 2>/dev/null
+				printf "$band1_hex" | dd of="$bin" bs=1 seek=10 count=6 conv=notrunc 2>/dev/null
+			fi
+		done
+	else
+		mtk_wifi_e2p_log "failed to read real MAC ($real_mac), e2p left unpatched"
+	fi
+
+	if [ -f "$FW" ]; then
+		local actual_size=$(wc -c < "$FW" 2>/dev/null || echo 0)
+		mtk_wifi_e2p_log "$FW ready (size=$actual_size, expected=$final_size)"
+	else
+		mtk_wifi_e2p_log "$FW missing after extraction"
+	fi
 }

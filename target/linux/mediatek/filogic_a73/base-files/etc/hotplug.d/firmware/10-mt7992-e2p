@@ -5,7 +5,7 @@
 # protect: merge=ours
 
 exec >> /tmp/mt7992-e2p-hotplug.log 2>&1
-echo "[$$(date '+%Y-%m-%d %H:%M:%S')] FIRMWARE=$FIRMWARE ACTION=$ACTION DEVPATH=$DEVPATH"
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] FIRMWARE=$FIRMWARE ACTION=$ACTION DEVPATH=$DEVPATH"
 
 [ "$FIRMWARE" = "e2p" ] || {
 	echo "not e2p, exit"

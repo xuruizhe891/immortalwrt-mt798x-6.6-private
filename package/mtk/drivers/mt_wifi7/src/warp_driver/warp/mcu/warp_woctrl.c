@@ -230,7 +230,11 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 	struct reset_control *rst_warp = of_reset_control_get(node, "wocpu_rst");
 
 	if (IS_ERR(rst_warp)) {
-		warp_dbg(WARP_DBG_OFF, "%s(): can't get reset control, rst_warp=%ld\n",
+		/* rz: v8.1 | log level fix | TL-7DR7230 v2
+		 * reason: reset control 获取失败（常见 -517）无害，warp_wo_reset() 会用寄存器复位
+		 * history: v5.2 改为 WARP_DBG_INF → 0621V2 回退 → v8.1 恢复
+		 */
+		warp_dbg(WARP_DBG_INF, "%s(): can't get reset control, rst_warp=%ld (using register reset instead)\n",
 			__func__, PTR_ERR(rst_warp));
 		return WARP_FAIL_STATUS;
 	}
