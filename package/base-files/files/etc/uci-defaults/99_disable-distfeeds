@@ -2,23 +2,23 @@
 # rz-modified: configure external package feeds for TL-7DR7230 v2 closed-source firmware
 # TL-7DR7230 v2 closed-source firmware uses its own SDK; mixing kernel modules from
 # ImmortalWrt release feeds causes ABI breakage. User-space packages from the
-# matching 24.10.2 release are enabled, but kmod feeds are intentionally omitted.
+# matching 24.10-SNAPSHOT release are enabled, but kmod feeds are intentionally omitted.
 
 cat > /etc/opkg/distfeeds.conf <<'EOF'
 # TL-7DR7230 v2 closed-source firmware package feeds
 #
-# User-space feeds point to ImmortalWrt 24.10.2 release (kernel 6.6.93),
-# which is the closest ABI-compatible release for this SDK build.
+# User-space feeds point to ImmortalWrt 24.10-SNAPSHOT, which tracks the latest
+# ABI-compatible user-space packages for this SDK build and avoids manual upgrades.
 #
 # WARNING: kmod feeds are intentionally DISABLED because this firmware runs
-# kernel 6.6.94 and pre-built 6.6.93 kmods will fail the version check.
+# a custom kernel and pre-built kmods will fail the version check.
 # Do NOT install kmods from external feeds.
 
-src/gz immortalwrt_base https://downloads.immortalwrt.org/releases/24.10.2/packages/aarch64_cortex-a53/base
-src/gz immortalwrt_luci https://downloads.immortalwrt.org/releases/24.10.2/packages/aarch64_cortex-a53/luci
-src/gz immortalwrt_packages https://downloads.immortalwrt.org/releases/24.10.2/packages/aarch64_cortex-a53/packages
-src/gz immortalwrt_routing https://downloads.immortalwrt.org/releases/24.10.2/packages/aarch64_cortex-a53/routing
-src/gz immortalwrt_telephony https://downloads.immortalwrt.org/releases/24.10.2/packages/aarch64_cortex-a53/telephony
+src/gz immortalwrt_base https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base
+src/gz immortalwrt_luci https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/luci
+src/gz immortalwrt_packages https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/packages
+src/gz immortalwrt_routing https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/routing
+src/gz immortalwrt_telephony https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/telephony
 EOF
 
 exit 0
