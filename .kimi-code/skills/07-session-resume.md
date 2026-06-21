@@ -10,7 +10,7 @@ whenToUse: 新 session 启动后用户首句直接给指令 / 提到具体路径
 
 2. **检查仓库当前状态**：`git status --short && git log --oneline -10 && git tag --sort=-creatordate | head -5`。把 HEAD hash + 上次 commit 标题 + 最新 wip/pre-* tag 记到当前上下文。
 
-3. **读最新会话归档**：`ls tmp/ai-sessions/CONTEXT-*.md | sort | tail -1` 找最新 CONTEXT，`Read` 全文。重点提取「未决问题」和「下一步计划」。
+3. **读取最新会话归档**：`ls tmp/ai-sessions/CONTEXT-*.md | sort | tail -1` 找最新 CONTEXT，`Read` 全文。重点提取「未决问题」和「下一步计划」。
 
 4. **回应用户首句前**先报告本仓 HEAD + 上次会话最后做了什么 + 是否有未决项。这样用户能立刻判断恢复的状态是否正确。
 
