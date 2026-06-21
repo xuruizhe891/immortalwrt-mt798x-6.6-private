@@ -1,24 +1,24 @@
 # AI 工作规则
 
 > 本文件是 `0621V2` 仓库的 AI 工作总规则。
-> `AGENTS.md` 只列最易违反的强制规则，详细规则在本文件。
+> `AGENTS.md` 只列常见易违反的强制规则，详细规则在本文件。
 
 ---
 
-## 1. Skill 调用强制规则
+## 1. 技能（skill）调用强制规则
 
-以下情况出现时，**必须调用 `Skill()` 工具**，由运行时注入 skill 内容执行：
+以下情况出现时，**必须调用 `Skill()` 工具**，由运行时注入技能（skill）内容执行：
 
-| 场景 | Skill |
+| 场景 | 技能（skill） |
 |---|---|
-| 备份上下文 / 存档 / 上下文压缩 | `context-archive` |
-| 即将 git commit | `commit-message` |
-| 即将 reset --hard / rm -rf / push --force / branch -D / rebase | `pre-destructive-snapshot` |
-| 用户说"拉上游" / "同步 origin" / git fetch origin | `upstream-pull-only` |
-| 改 SKILL.md frontmatter / docs/01-rules.md 的节编号 | `cross-ref-sync` |
-| 写 commit message / docs / SKILL.md / hook stderr | `naming-discipline` |
-| 新 session 启动后用户首句是任务指令 | `session-resume` |
-| 单次 Edit/Write >30 行 / 读 ≥3 文件 / 跨 ≥2 文件写 | `delegate-to-agent` |
+| 备份上下文 / 存档 / 上下文压缩 | `02-context-archive` |
+| 即将 git commit | `01-commit-message` |
+| 即将 reset --hard / rm -rf / push --force / branch -D / rebase | `06-pre-destructive-snapshot` |
+| 用户说"拉上游" / "同步 origin" / git fetch origin | `08-upstream-pull-only` |
+| 改 SKILL.md 前言区（frontmatter）/ docs/01-rules.md 的节编号 | `03-cross-ref-sync` |
+| 写 commit message / docs / SKILL.md / hook stderr | `05-naming-discipline` |
+| 新 session 启动后用户首句是任务指令 | `07-session-resume` |
+| 单次 Edit/Write >30 行 / 读 ≥3 文件 / 跨 ≥2 文件写 | `04-delegate-to-agent` |
 
 ## 2. 分支模型
 
@@ -50,6 +50,7 @@
 - `v8.1: <description>` — 设备适配、target 配置、文档整理等阶段性内容
 - `fix: <description>` — 代码修复
 - `docs: <description>` — 文档改动
+- `tmp: <description>` — 工作区临时记录（只在 `tmp/vX.Y-work` 或 `tmp/ai-sessions/` 使用，不进 `main`）
 
 ### 5.2 main 只接受这些提交
 
@@ -58,12 +59,12 @@
 - 提交内容是代码、配置或用户确认的文档改动
 - 不写 AI 过程记录、CONTEXT、日记类内容进 `main`
 
-## 6. SKILL 与 HOOK
+## 6. 技能（skill）与钩子（hook）
 
 - `.kimi-code/skills/` 和 `.kimi-code/hooks/` 由用户维护；AI 只使用和维护现有文件。
-- 新增 skill 或 hook 需用户明确授权。
+- 新增技能（skill）或钩子（hook）需用户明确授权。
 - 改 SKILL.md 前需调用 `Skill(skill="03-cross-ref-sync")` 检查跨文档引用。
-- 改 `AGENTS.md` 或 `.kimi-code/hooks/*.sh` 后，需同步 `/home/rz/.kimi-code/config.toml` 中的 `[[hooks]]` 路径，确保 hook 指向当前仓库。
+- 改 `AGENTS.md` 或 `.kimi-code/hooks/*.sh` 后，需同步 `/home/rz/.kimi-code/config.toml` 中的 `[[hooks]]` 路径，确保钩子（hook）指向当前仓库。
 
 ## 7. 沟通与命名规范
 
@@ -78,7 +79,7 @@
 
 用完整的中文句子说明操作、原因、影响范围和回退方式。
 
-### 7.2 命名用字面动作或直接描述
+### 7.2 命名用字面（literal）动作或直接描述
 
 给事物命名时，优先使用：
 

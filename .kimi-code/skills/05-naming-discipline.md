@@ -6,7 +6,7 @@ whenToUse: 即将 git commit / 写 docs/*.md / 写 .kimi-code/**/SKILL.md / 改 
 
 写之前对照 docs/01-rules.md 第 7 节逐字检查。匹配后改写；每次都要改，不能因为已完成就不检查。
 
-**检查字母+数字代号**（docs/01-rules.md 第 7.2 节的字面 pattern）：
+**检查字母+数字代号**（docs/01-rules.md 第 7.2 节的字面（literal）pattern）：
 
 - `Turn[N]` `agent-[N]`
 - 中文「阶段」+ 字母或一二三四五等顺序词
@@ -24,7 +24,7 @@ whenToUse: 即将 git commit / 写 docs/*.md / 写 .kimi-code/**/SKILL.md / 改 
 **自检顺序**：
 
 1. 写完文本 / 命令字符串 后，先 `grep -nE` 扫一下文本中是否有上述 pattern
-2. 匹配即改写为字面动作或日常用语——用具体动词或路径替代代号，用具体约束替代仪式词
+2. 匹配即改写为字面（literal）动作或日常用语——用具体动词或路径替代代号，用具体约束替代仪式词
 3. 修改后再次检查；AI 初稿容易在不知不觉中使用简写
 
 新名字先在 docs/01-rules.md 第 7.2 节登记，登记后再使用。

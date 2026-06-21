@@ -11,7 +11,7 @@ whenToUse: 当前任务即将出现：出现以下任一情况：单次 Edit/Wri
 **任务 prompt 须含4个强制字段**：
 
 1. **仓库根 + HEAD**：让子agent自启动即明确所在位置与当前 HEAD 是哪个 commit。
-2. **具体任务**：用文件路径、行号、命令文字段描述，不让子agent猜测。
+2. **具体任务**：用文件路径、行号、命令字面（literal）描述，不让子agent猜测。
 3. **边界**：是否允许 merge main、是否允许改 docs/01-rules.md、只读/可写、是否允许 git commit、是否允许安装依赖软件包。
 4. **返回格式**：分支名 + commit hash + 摘要 ≤10 行 + 所有值得注意的信息。
 
@@ -21,7 +21,7 @@ whenToUse: 当前任务即将出现：出现以下任一情况：单次 Edit/Wri
 - `du -sh <path>/*` 列出实际占用
 - `cat .gitignore` 查看忽略规则
 
-不让子 agent 自己查这三步——子agent的 context里可能没有当前助手看到的事实。
+不让子 agent 自己查看这三步——子agent的 context里可能没有当前助手看到的事实。
 
 **当前助手仅承担规划、监督与执行复核，同时须避免以下情况**：
 

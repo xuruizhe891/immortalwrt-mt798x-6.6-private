@@ -1,10 +1,10 @@
 # 工程工作流
 
-> 本文件描述 `0621V2` 的 Git 管理模式、双轨隔离工作流、CONTEXT/日志规则和上游同步规则。
+> 本文件描述 `0621V2` 的 Git（分布式版本控制工具）管理模式、双轨隔离工作流、会话上下文（CONTEXT）/日志规则和上游同步规则。
 
 ---
 
-## 1. Git 管理模式
+## 1. Git（分布式版本控制工具）管理模式
 
 ### 1.1 分支模型
 
@@ -14,7 +14,7 @@
 |---|---|---|
 | `main` | 主分支 | 严格线性，只放经用户确认的干净提交；AI 只读 |
 | `archive/vX.Y-work` | 历史档案 | 只读，保留旧阶段完整历史 |
-| `tmp/vX.Y-work` | AI 工作区 | 可混乱、可实验、可丢弃 |
+| `tmp/vX.Y-work` | AI 工作区 | 可自由实验，结果可丢弃 |
 
 周期：`tmp/v8.1-work` 工作 → 清理 → 提取到 `main` → 归档到 `archive/v8.1-work` → 开始 `tmp/v8.2-work`。
 
@@ -34,7 +34,7 @@
 - 过程记录、CONTEXT、日记类内容只留在 `tmp/ai-sessions/` 或 `tmp/vX.Y-work`，`main` 只接收代码、配置和用户确认的文档改动
 - 删除/废弃/重命名/迁移类 commit 必须说明时间、原因、影响、备份位置
 
-### 1.3 上游 remote
+### 1.3 上游远端（remote）
 
 - `origin = https://github.com/padavanonly/immortalwrt-mt798x-6.6.git`
 - `origin` 是**单向 pull-only**，AI 只从上游拉取，不向 origin 推送
@@ -42,7 +42,7 @@
 
 ### 1.4 破坏性操作前快照
 
-执行以下操作前，必须打 `wip/pre-<topic>-<timestamp>` 标签：
+执行以下操作前，必须创建 `wip/pre-<topic>-<timestamp>` 标签：
 
 - `git reset --hard`
 - `git rebase`
@@ -96,9 +96,9 @@ AI 可以自由写入：
 
 ---
 
-## 3. CONTEXT 与日志规则
+## 3. 会话上下文（CONTEXT）与日志规则
 
-### 3.1 什么时候写 CONTEXT
+### 3.1 什么时候写会话上下文（CONTEXT）
 
 - 上下文压缩前
 - 长任务分段完成时
@@ -116,14 +116,14 @@ AI 可以自由写入：
 ### 3.3 写什么
 
 - 当前目标和阶段
-- 关键状态（分支、HEAD、remote）
+- 关键状态（分支、HEAD、远端（remote））
 - 已完成的步骤
 - 待处理事项
 - 用户明确的重要决策
 
 ### 3.4 不写什么
 
-- 用户情绪、抱怨、感叹
+- 用户情绪、主观吐槽、无信息量的感叹
 - 无意义的流水账
 - 已经过时或随时会变的临时猜测
 
@@ -135,7 +135,7 @@ AI 可以自由写入：
 
 ---
 
-## 4. 提交到 main 的流程
+## 4. 提交（commit）到 main 的流程
 
 1. 在 `tmp/ai-sessions/` 或当前 `tmp/vX.Y-work` 完成整理。
 2. 用户确认后，把干净改动拆分为独立提交。
@@ -152,7 +152,7 @@ AI 可以自由写入：
 4. 查看上游新提交：`git log --oneline HEAD..origin/mt798x-mt799x-6.6-mtwifi`。
 5. 查看差异文件：`git diff --name-only HEAD origin/mt798x-mt799x-6.6-mtwifi`。
 6. 将差异清单提供给用户，并标出受保护文件。
-7. 用户确认后，在 `tmp/ai-sessions/` 工作区或当前 `tmp/vX.Y-work` 上 merge 或 rebase。
+7. 用户确认后，在 `tmp/ai-sessions/` 工作区或当前 `tmp/vX.Y-work` 上合并（merge）或变基（rebase）。
 8. 解决冲突后验证受保护文件没被覆盖。
 9. 把需要进 `main` 的改动整理成干净提交。
 

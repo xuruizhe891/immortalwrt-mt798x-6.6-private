@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# kimi-code PreToolUse hook: 高危 Bash 命令前必须已打 wip/pre-* tag
+# kimi-code PreToolUse hook: 破坏性 Bash 命令前必须已创建 wip/pre-* tag
 # 协议：
 #   stdin = JSON（snake_case）：cwd / tool_name / tool_input
 #   退出码：0 放行 / 2 阻止（stderr.trim() 作为 reason 给 AI）
@@ -35,7 +35,7 @@ case "$cmd" in
 esac
 
 is_destructive=0
-# git 高危子命令
+# git 破坏性子命令
 case "$cmd" in
   *"git reset --hard"*)       is_destructive=1 ;;
   *"git rebase"*)             is_destructive=1 ;;
