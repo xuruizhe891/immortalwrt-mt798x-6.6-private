@@ -15,7 +15,7 @@ whenToUse: 收到 system-reminder 含 compaction / context / auto-compact；用�
    - **外部约束**：用户原话引用（非标注用语改写为标准用语，技术术语保留）、系统约束、决策来源和依据
    - **下一步计划**：数条可下次执行的计划（next action）
 
-3. **保留在工作区**：CONTEXT 文件留在 `tmp/ai-sessions/` 即可。如果用户要求写入 git，用 `tmp/vX.Y-work` 分支。
+3. **提交到工作区分支**：CONTEXT 文件写入 `tmp/ai-sessions/` 后，默认提交到当前 `tmp/vX.Y-work` 分支。用户明确要求不提交时，才只保留在 `tmp/ai-sessions/` 工作区。
 
 4. **告知用户已写入 CONTEXT 文件**（给出路径），然后继续原任务。
 

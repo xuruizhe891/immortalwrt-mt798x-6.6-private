@@ -12,7 +12,7 @@ whenToUse: 即将执行 git commit / git commit -m / git commit --amend 时（�
    - `docs:` 文档改动
    - `tmp:` 工作区临时记录（只在 `tmp/vX.Y-work` 或 `tmp/ai-sessions/` 使用，不进 `main`）
 
-2. **AI 会话归档**（`tmp/ai-sessions/CONTEXT-*.md`）只保留在工作区。
+2. **AI 会话归档**（`tmp/ai-sessions/CONTEXT-*.md`）写入 `tmp/ai-sessions/` 后，默认提交到 `tmp/vX.Y-work` 分支；用户明确要求不提交时才只保留在工作区。
 
 3. **代码变更**：commit message 引用相关文件路径或主题。
 
@@ -32,7 +32,7 @@ whenToUse: 即将执行 git commit / git commit -m / git commit --amend 时（�
 
 6. **分支约束**：
    - `main` = 主分支，只放经用户确认的提交
-   - AI 过程记录、CONTEXT、日记类内容保留在工作区
+   - AI 过程记录、CONTEXT、日记类内容写入 `tmp/ai-sessions/`，默认提交到 `tmp/vX.Y-work` 分支，不进 `main`
    - 日常整理在 `tmp/ai-sessions/` 工作区完成，用户确认后拆分为独立提交进入 `main`
    - **不 merge `tmp/vX.Y-work` 进 `main`**，保持 `main` 线性
    - 破坏性操作前创建 `wip/pre-<topic>-<timestamp>` tag（详见 docs/02-engineering.md 第 1.4 节）
