@@ -1,5 +1,4 @@
 ---
-name: commit-message
 description: 任何 git commit 前核对 message 类型前缀、scope、可用描述。
 type: inline
 whenToUse: 即将执行 git commit / git commit -m / git commit --amend 时（任何场景）。

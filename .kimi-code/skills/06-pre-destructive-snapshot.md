@@ -1,5 +1,4 @@
 ---
-name: pre-destructive-snapshot
 description: destructive 操作前先做可恢复双备份；删除性 commit 必含 4 字段。
 type: inline
 whenToUse: 即将执行 git reset --hard / rm -rf 仓库内目录 / git push --force / git rebase / git branch -D / git tag -d / git filter-branch；或即将提交意图为「删除/废弃/重命名/迁移」的 commit；或即将修改 *.dts *.dtsi / .config / Kconfig / 升级版本号 / 删除或重命名 ≥5 个源码文件时。

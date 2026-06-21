@@ -1,5 +1,4 @@
 ---
-name: upstream-pull-only
 description: 仓库与上游单向 pull-only 关系；冲突由用户主导审查，AI 只从上游拉取，把冲突选择决定权交给用户。
 type: inline
 whenToUse: 用户消息含「拉上游」「同步 origin」「merge upstream」「pull origin」；即将执行 git fetch origin / git pull / git merge origin/<branch> / git rebase origin/<branch>；或即将执行任何 git push（含 push origin / push --force / push 标签）时。

@@ -1,5 +1,4 @@
 ---
-name: naming-discipline
 description: 即将写 commit message / docs / SKILL.md / hook stderr 字符串前，对照 docs/01-rules.md 第 7 节沟通与命名规范自检。
 type: inline
 whenToUse: 即将 git commit / 写 docs/*.md / 写 .kimi-code/**/SKILL.md / 改 .kimi-code/hooks/*.sh 内 stderr 字符串 / 在回复正文中给某事物起编号或代号。

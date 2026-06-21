@@ -1,5 +1,4 @@
 ---
-name: cross-ref-sync
 description: 改 docs/01-rules.md 任何节编号 / SKILL.md 关键字面 / hook stderr 字符串前，先 grep 跨档引用列出所有需同步位置。
 type: inline
 whenToUse: 即将 Edit/Write docs/01-rules.md 中改动节编号或节标题；即将改任何 SKILL.md 的 frontmatter（name / description / whenToUse）；即将改 .kimi-code/hooks/*.sh 中 stderr 字符串里出现的 docs 路径或节编号；改 docs/01-rules.md / docs/02-engineering.md / docs/05-research/*.md / docs/06-device/*.md 中互相引用的节标题。
@@ -7,7 +6,7 @@ whenToUse: 即将 Edit/Write docs/01-rules.md 中改动节编号或节标题；�
 
 跨档引用漂移是本仓的常见问题。例如本仓库历史上曾出现 2 处失效链接：一个 SKILL.md 引用 docs/01 第 10 节，但该节已不存在；某个 hook 提示文本含 "≤30 行"，该阈值已过时。改之前必须扫描，改之后再扫描。
 
-**改之前 3 步**：
+**改之前需要执行的基础 3 步**：
 
 1. **确定引用方向**：你要改的字面值是「被引用」（如 docs/01 第 6 节标题）还是「引用方」（如 SKILL.md 里写的 "docs/01-rules.md 第 6 节"）。被引用方改 → 引用方全部要跟。引用方改 → 单点。
 
@@ -17,7 +16,7 @@ whenToUse: 即将 Edit/Write docs/01-rules.md 中改动节编号或节标题；�
    ```
    列出匹配清单供核对。例如改 docs/01 第 6 节标题 → grep `'docs/01-rules.md 第 6 节|第 6 节\b'`；改 SKILL.md 名 → grep `'<旧 skill 名>'`。
 
-3. **列同步清单**：每条匹配写一行「文件:行号 旧字面 → 新字面」。手动抄写一遍，确保不遗漏。
+3. **列出同步清单**：每条匹配写一行「文件:行号 旧文字段 → 新文字段」。手动抄写一遍，确保不遗漏。
 
 **改的时候**：
 
@@ -35,4 +34,4 @@ whenToUse: 即将 Edit/Write docs/01-rules.md 中改动节编号或节标题；�
 - hook stderr 里写 `≤<硬数字>`：rules 改后过时
 - docs 互引节标题：节改名后失效
 
-**必须**：改 docs/01-rules.md 的节编号前先查所有引用；同步 SKILL 引用时连同主文件一起改。两种顺序都会让仓库进入不一致中间态。
+**必须**：改 docs/01-rules.md 的节编号前先查所有引用；同步 SKILL 引用时连同主文件一起改。两个文件未同步更改会导致仓库规则进入不一致中间态。

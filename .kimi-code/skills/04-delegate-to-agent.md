@@ -1,5 +1,4 @@
 ---
-name: delegate-to-agent
 description: 大批量文件操作（读/写/跨文件修改/git commit）类全流程任务，派多个子agent执行具体变更；当前助手仅承担规划、监督与执行复核。任务 prompt 须含4个强制字段。
 type: inline
 whenToUse: 当前任务即将出现：出现以下任一情况：单次 Edit/Write 累计 >30 行；单次读取 ≥3 个独立文件；单文件 >1000 行或 >100 KiB；写入跨 ≥2 个文件；任务需经「读→改→验证→commit」多个步骤；或需子agent删文件/改文件名/批量处理文件。
@@ -12,7 +11,7 @@ whenToUse: 当前任务即将出现：出现以下任一情况：单次 Edit/Wri
 **任务 prompt 须含4个强制字段**：
 
 1. **仓库根 + HEAD**：让子agent自启动即明确所在位置与当前 HEAD 是哪个 commit。
-2. **具体任务**：用文件路径、行号、命令字面量描述（literal），不让子agent猜测。
+2. **具体任务**：用文件路径、行号、命令文字段描述，不让子agent猜测。
 3. **边界**：是否允许 merge main、是否允许改 docs/01-rules.md、只读/可写、是否允许 git commit、是否允许安装依赖软件包。
 4. **返回格式**：分支名 + commit hash + 摘要 ≤10 行 + 所有值得注意的信息。
 
