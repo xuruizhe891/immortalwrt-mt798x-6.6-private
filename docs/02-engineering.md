@@ -22,7 +22,7 @@
 
 **前缀**：
 
-- `v8.1: <description>` — 设备适配、target 配置、文档整理等阶段性内容
+- `v8.1: <description>` — 设备适配、target（目标平台）配置、文档整理等阶段性内容
 - `fix: <description>` — 代码修复
 - `docs: <description>` — 文档改动
 - `tmp: <description>` — 工作区临时记录（只在 `tmp/vX.Y-work` 使用，不进 `main`）
@@ -60,7 +60,7 @@
 
 ### 2.1 可写区域
 
-AI 可以自由写入：
+AI 可以写入：
 
 - `tmp/ai-sessions/` — 会话上下文
 - `tmp/process-logs/` — 过程日志
@@ -111,7 +111,7 @@ AI 可以自由写入：
 
 - 位置：`tmp/ai-sessions/`
 - 命名：`CONTEXT-YYYYMMDD-N.md`，N 是当天第 N 份
-- session-end 备份：`CONTEXT-YYYYMMDD-N-session-end.md`
+- 会话结束（session-end）备份：`CONTEXT-YYYYMMDD-N-session-end.md`
 
 ### 3.3 写什么
 
@@ -123,7 +123,7 @@ AI 可以自由写入：
 
 ### 3.4 不写什么
 
-- 用户情绪、主观吐槽、无信息量的感叹
+- 用户情绪、主观抱怨、无信息量的感叹
 - 无意义的流水账
 - 已经过时或随时会变的临时猜测
 
