@@ -5,7 +5,7 @@ type: inline
 whenToUse: 即将 Edit/Write docs/01-rules.md 中改动节编号或节标题；即将改任何 SKILL.md 的 frontmatter（name / description / whenToUse）；即将改 .kimi-code/hooks/*.sh 中 stderr 字符串里出现的 docs 路径或节编号；改 docs/01-rules.md / docs/02-engineering.md / docs/05-research/*.md / docs/06-device/*.md 中互相引用的节标题。
 ---
 
-跨档引用漂移是本仓的常见问题（已发现 2 处失效链接：一个 SKILL.md 引 docs/01 第 10 节不存在；hook 提示文本含 "≤30 行" 已过时）。改之前必须扫描，改之后再扫描。
+跨档引用漂移是本仓的常见问题。例如本仓库历史上曾出现 2 处失效链接：一个 SKILL.md 引用 docs/01 第 10 节，但该节已不存在；某个 hook 提示文本含 "≤30 行"，该阈值已过时。改之前必须扫描，改之后再扫描。
 
 **改之前 3 步**：
 
@@ -21,7 +21,7 @@ whenToUse: 即将 Edit/Write docs/01-rules.md 中改动节编号或节标题；�
 
 **改的时候**：
 
-4. 一次 commit 改完所有命中。把主文件和引用方放在同一次 commit，确保引用同步生效。
+4. 一次 commit 改完所有匹配。把主文件和引用方放在同一次 commit，确保引用同步生效。
 
 **改之后**：
 
