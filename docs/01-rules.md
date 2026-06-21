@@ -47,7 +47,7 @@
 
 ### 5.1 main 提交格式
 
-- `v8.1: <description>` — 设备适配、target 配置、文档整理等阶段性内容
+- `v8.1: <description>` — 设备适配、target（目标平台）配置、文档整理等阶段性内容
 - `fix: <description>` — 代码修复
 - `docs: <description>` — 文档改动
 - `tmp: <description>` — 工作区临时记录（只在 `tmp/vX.Y-work` 或 `tmp/ai-sessions/` 使用，不进 `main`）

@@ -11,7 +11,7 @@
 #   改为对 tool_input 的内容做实质校验：
 #     1. Write 模式：frontmatter 必须含 description；目录型 SKILL.md 还必须含 name，扁平型 NN-name.md 由文件名提供 name
 #     2. 任何模式：内容含 docs/01-rules.md 第 7.2 节未登记的字母代号 → 拦
-#     3. 任何模式：内容含 docs/01-rules.md 第 7.1 节要求用中文完整解释的仪式型词 → 拦
+#     3. 任何模式：内容含 docs/01-rules.md 第 7.1 节要求用中文完整解释的仪式型（formulaic）词 → 拦
 set -u
 
 REPO_MARK="immortalwrt-mt798x-6.6-mtwifi-0621V2"
@@ -75,9 +75,9 @@ if printf '%s' "$body" | grep -qE '(\bTurn[0-9]+|\bagent-[0-9]+|阶段 [A-Z一�
   exit 2
 fi
 
-# 校验 3：仪式型词
+# 校验 3：仪式型（formulaic）词
 if printf '%s' "$body" | grep -qE '(铁律|黄金法则|三大法则|封盘|决策门槛|决策路径|决策点)'; then
-  echo "请改用中文完整解释：SKILL.md 内容含 docs/01-rules.md 第 7.1 节的仪式型词。" >&2
+  echo "请改用中文完整解释：SKILL.md 内容含 docs/01-rules.md 第 7.1 节的仪式型（formulaic）词。" >&2
   exit 2
 fi
 

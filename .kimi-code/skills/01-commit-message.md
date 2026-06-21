@@ -28,7 +28,7 @@ whenToUse: 即将执行 git commit / git commit -m / git commit --amend 时（�
    - `docs: backup at X% context`（用 `docs(ai-sessions):` 加事实）
    - 末尾「依据：用户『xxx』」格式
    - 自造的字母+数字代号（详见 docs/01-rules.md 第 7.2 节）
-   - 仪式型词（详见 docs/01-rules.md 第 7.1 节）
+   - 仪式型（formulaic）词（详见 docs/01-rules.md 第 7.1 节）
 
 6. **分支约束**：
    - `main` = 主分支，只放经用户确认的提交

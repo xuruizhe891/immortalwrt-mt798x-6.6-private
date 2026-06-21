@@ -37,7 +37,7 @@
 ### 1.3 上游远端（remote）
 
 - `origin = https://github.com/padavanonly/immortalwrt-mt798x-6.6.git`
-- `origin` 是**单向 pull-only**，AI 只从上游拉取，不向 origin 推送
+- `origin` 是**单向仅拉取（pull-only）**，AI 只从上游拉取，不向 origin 推送
 - 上游分支：`mt798x-mt799x-6.6-mtwifi`
 
 ### 1.4 破坏性操作前快照
