@@ -576,6 +576,22 @@ function mtwifi_cfg_setup(argv)
         dats.TWTSupport = 0
     end
 
+    -- rz: v8.1 | force BSS Color | TL-7DR7230 v2
+    -- 基础服务集颜色 (BSS Color)
+    -- 实测驱动自选 (255) 不生效，因此必须硬写入有效值。
+    -- 默认：ra0 (b0, 2.4G) = 48；rai0 (b1, 5G) = 52。
+    -- UCI 中的 bss_color 取值 1..63 时优先用 UCI 值覆盖默认值；
+    -- 0 或留空时回退到 band 对应的硬默认值，永不写 255。
+    local bsscolor = tonumber(cfg.config.bss_color)
+    if bsscolor and bsscolor >= 1 and bsscolor <= 63 then
+        dats.BSSColorValue = bsscolor
+    elseif cfg.config.band == "2g" then
+        dats.BSSColorValue = 48
+    else
+        -- 5g / 6g 与未知 band 一律走 5G 默认
+        dats.BSSColorValue = 52
+    end
+
     -- reset vif cfgs to default
     for k,v in pairs(defs.vif_cfgs) do
         dats[k] = ""
@@ -688,9 +704,19 @@ function mtwifi_cfg_setup(argv)
                 set_idx_dat(dats, apidx-1, "AccessControlList", maclist)
             end
 
-            local authmode = defs.enc2dat[v.config.encryption][1]
+            -- rz: v8.1 | enc2dat nil-guard | TL-7DR7230 v2
+            -- 空值保护 (nil-guard)：用户在 LuCI 选了未覆盖的 encryption+cipher 组合
+            -- (例如 sae+tkip，WPA3 规范不允许 TKIP) 时，回退到 OPEN 并写日志告警，
+            -- 避免 Lua 在 defs.enc2dat[...][1] 处 nil index 崩溃，导致整张 dat 写不下去。
+            local enc_map = defs.enc2dat[v.config.encryption]
+            if not enc_map then
+                utils.log2file("mtwifi-cfg: unknown encryption '" ..
+                    tostring(v.config.encryption) .. "', fallback to OPEN")
+                enc_map = defs.enc2dat["none"]
+            end
+            local authmode = enc_map[1]
             set_dat(dats, apidx, "AuthMode", authmode)
-            set_dat(dats, apidx, "EncrypType", defs.enc2dat[v.config.encryption][2])
+            set_dat(dats, apidx, "EncrypType", enc_map[2])
 
             if authmode == "OWE" or authmode == "WPA3PSK" then
                 set_dat(dats, apidx, "PMFMFPC", 1)

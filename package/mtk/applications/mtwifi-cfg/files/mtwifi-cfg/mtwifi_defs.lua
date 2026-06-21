@@ -100,7 +100,7 @@ mtwifi_defs.chip_cfgs = {
 }
 
 mtwifi_defs.reinstall_cfgs = {
-    "BssidNum", "WHNAT", "E2pAccessMode",
+    "BssidNum", "WHNAT", "E2pAccessMode", "BSSColorValue",
     "HT_RxStream", "HT_TxStream", "WdsEnable"
 }
 
@@ -112,10 +112,15 @@ mtwifi_defs.iwpriv_ap_cfgs = {
 
 mtwifi_defs.enc2dat = {
     -- enc = AuthMode, EncrypType
+    -- rz: v8.1 | enc2dat completeness fix | TL-7DR7230 v2
+    -- 补齐 sae+ccmp / sae-mixed+ccmp 映射，修正 psk+tkip 的密码套件 bug
+    -- (原值写成 AES，与字面 TKIP 不符，导致 UI 选 WPA-PSK+TKIP 实际下发 AES)。
     ["none"] = {"OPEN", "NONE"},
     ["sae"] = {"WPA3PSK", "AES"},
+    ["sae+ccmp"] = {"WPA3PSK", "AES"},
     ["sae+gcmp256"] = {"WPA3PSK", "GCMP256"},
     ["sae-mixed"] = {"WPA2PSKWPA3PSK", "AES"},
+    ["sae-mixed+ccmp"] = {"WPA2PSKWPA3PSK", "AES"},
     ["sae-mixed+gcmp256"] = {"WPA2PSKWPA3PSK", "GCMP256"},
     ["psk2+tkip+ccmp"] = {"WPA2PSK", "TKIPAES"},
     ["psk2+tkip+aes"] = {"WPA2PSK", "TKIPAES"},
@@ -124,9 +129,9 @@ mtwifi_defs.enc2dat = {
     ["psk2+aes"] = {"WPA2PSK", "AES"},
     ["psk2+gcmp256"] = {"WPA2PSK", "GCMP256"},
     ["psk2"] = {"WPA2PSK", "AES"},
-    ["psk+tkip+ccmp"] = {"WPAPSK", "AES"},
-    ["psk+tkip+aes"] = {"WPAPSK", "AES"},
-    ["psk+tkip"] = {"WPAPSK", "AES"},
+    ["psk+tkip+ccmp"] = {"WPAPSK", "TKIPAES"},
+    ["psk+tkip+aes"] = {"WPAPSK", "TKIPAES"},
+    ["psk+tkip"] = {"WPAPSK", "TKIP"},
     ["psk+ccmp"] = {"WPAPSK", "AES"},
     ["psk+aes"] = {"WPAPSK", "AES"},
     ["psk"] = {"WPAPSK", "AES"},

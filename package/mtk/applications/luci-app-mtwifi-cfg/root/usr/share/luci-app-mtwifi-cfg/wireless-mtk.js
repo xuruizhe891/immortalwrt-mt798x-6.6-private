@@ -1086,6 +1086,17 @@ return view.extend({
 					o = ss.taboption('advanced', form.Value, 'txpower', _('Maximum transmit power'));
 					o.datatype = 'range(1,100)';
 					o.placeholder = 100;
+
+					/* rz: v8.1 | force BSS Color | TL-7DR7230 v2
+					 * 基础服务集颜色 (BSS Color)：802.11ax/be 用来区分相邻接入点的 6 位染色值。
+					 * 取值 1..63 表示强制使用该颜色；0 或留空时由 mtwifi_cfg 回退到 band 默认值
+					 * (2.4G=48, 5G/6G=52)。驱动自选 (255) 实测不生效，故不再使用。
+					 */
+					o = ss.taboption('advanced', form.Value, 'bss_color',
+						_('BSS Color'),
+						_('BSS Color (1..63). Empty or 0 falls back to band default (2.4G=48, 5G=52). Driver auto (255) does not actually work on MT7992.'));
+					o.datatype = 'or("",range(0,63))';
+					o.rmempty = true;
 				}
 
 				o = s.option(form.SectionValue, '_device', form.NamedSection, radioNet.getName(), 'wifi-iface', _('Interface Configuration'));
