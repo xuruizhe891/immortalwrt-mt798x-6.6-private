@@ -1,0 +1,54 @@
+#!/bin/sh
+
+# rz: v6.2 | rootfs_data auto-create hook | TL-7DR7230 v2 | CRITICAL
+# reason: U-Boot 选项 5 只写 fit 卷，不创建 rootfs_data，导致 overlay 只读
+# history: v6.2 新增
+# depends: ubi-utils (ubimkvol)
+# protect: merge=ours
+
+# Copyright (C) 2026 rz
+#
+# U-Boot option 5 writes the production FIT image but does not create the
+# rootfs_data UBI volume. Without rootfs_data, mount_root cannot mount a
+# writable overlay and the system runs entirely from the read-only squashfs.
+# This hook creates rootfs_data automatically if it is missing.
+
+. /lib/functions.sh
+
+LOG_PREFIX="preinit: create_rootfs_data:"
+
+rootfs_data_exists() {
+	local name
+	for vol in /sys/class/ubi/ubi0_*; do
+		[ -e "$vol/name" ] || continue
+		name=$(cat "$vol/name" 2>/dev/null)
+		[ "$name" = "rootfs_data" ] && return 0
+	done
+	return 1
+}
+
+create_rootfs_data() {
+	# Do nothing in initramfs/recovery; overlay is not needed there
+	[ "$INITRAMFS" = "1" ] && return
+
+	# Only act if UBI is available on mtd4
+	[ -d /sys/class/ubi/ubi0 ] || return
+
+	# Already present - nothing to do
+	rootfs_data_exists && return
+
+	# Require the user-space UBI tools to be present
+	[ -x /usr/sbin/ubimkvol ] || {
+		echo "$LOG_PREFIX /usr/sbin/ubimkvol missing, cannot create rootfs_data"
+		return
+	}
+
+	echo "$LOG_PREFIX rootfs_data volume missing, creating..."
+	if /usr/sbin/ubimkvol /dev/ubi0 -N rootfs_data -m; then
+		echo "$LOG_PREFIX rootfs_data created successfully"
+	else
+		echo "$LOG_PREFIX failed to create rootfs_data"
+	fi
+}
+
+boot_hook_add preinit_main create_rootfs_data
