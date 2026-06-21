@@ -1482,8 +1482,13 @@ return view.extend({
 				o.value('auto', _('auto'));
 				o.value('ccmp', _('Force CCMP (AES)'));
 				o.value('gcmp256', _('Force GCMP-256 (AES)'));
-				o.value('tkip', _('Force TKIP'));
-				o.value('tkip+ccmp', _('Force TKIP and CCMP (AES)'));
+				// mtwifi (MT7992/MT7988) 闭源驱动对 TKIP 系列加密支持不稳定，仅在非 mtwifi 驱动分支保留 TKIP 选项。
+				// mtwifi (MT7992/MT7988) closed-source driver does not reliably support TKIP-based ciphers,
+				// so keep TKIP options only for non-mtwifi drivers.
+				if (hwtype != 'mtwifi') {
+					o.value('tkip', _('Force TKIP'));
+					o.value('tkip+ccmp', _('Force TKIP and CCMP (AES)'));
+				}
 				o.write = ss.children.filter(function(o) { return o.option == 'encryption' })[0].write;
 
 				o.cfgvalue = function(section_id) {
