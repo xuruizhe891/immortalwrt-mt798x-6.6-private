@@ -116,11 +116,13 @@ mtwifi_defs.enc2dat = {
     ["sae"] = {"WPA3PSK", "AES"},
     ["sae+gcmp256"] = {"WPA3PSK", "GCMP256"},
     ["sae-mixed"] = {"WPA2PSKWPA3PSK", "AES"},
+    ["sae-mixed+gcmp256"] = {"WPA2PSKWPA3PSK", "GCMP256"},
     ["psk2+tkip+ccmp"] = {"WPA2PSK", "TKIPAES"},
     ["psk2+tkip+aes"] = {"WPA2PSK", "TKIPAES"},
     ["psk2+tkip"] = {"WPA2PSK", "TKIP"},
     ["psk2+ccmp"] = {"WPA2PSK", "AES"},
     ["psk2+aes"] = {"WPA2PSK", "AES"},
+    ["psk2+gcmp256"] = {"WPA2PSK", "GCMP256"},
     ["psk2"] = {"WPA2PSK", "AES"},
     ["psk+tkip+ccmp"] = {"WPAPSK", "AES"},
     ["psk+tkip+aes"] = {"WPAPSK", "AES"},
@@ -133,8 +135,10 @@ mtwifi_defs.enc2dat = {
     ["psk-mixed+tkip"] = {"WPAPSKWPA2PSK", "TKIP"},
     ["psk-mixed+ccmp"] = {"WPAPSKWPA2PSK", "AES"},
     ["psk-mixed+aes"] = {"WPAPSKWPA2PSK", "AES"},
+    ["psk-mixed+gcmp256"] = {"WPAPSKWPA2PSK", "GCMP256"},
     ["psk-mixed"] = {"WPAPSKWPA2PSK", "AES"},
     ["owe"] = {"OWE", "AES"},
+    ["owe+gcmp256"] = {"OWE", "GCMP256"},
 }
 
 mtwifi_defs.countryRegions = {
