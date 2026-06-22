@@ -13,6 +13,7 @@
 !/tmp/ai-sessions/
 !/tmp/process-logs/
 !/tmp/snapshots/
+!/tmp/bugs/
 /logs
 /feeds
 /feeds.conf
