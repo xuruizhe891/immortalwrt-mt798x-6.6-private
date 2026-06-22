@@ -1087,14 +1087,16 @@ return view.extend({
 					o.datatype = 'range(1,100)';
 					o.placeholder = 100;
 
-					/* rz: v8.1 | force BSS Color | TL-7DR7230 v2
+					/* rz: v8.1 | BSS Color UI 字段名修正 | TL-7DR7230 v2
 					 * 基础服务集颜色 (BSS Color)：802.11ax/be 用来区分相邻接入点的 6 位染色值。
-					 * 取值 1..63 表示强制使用该颜色；0 或留空时由 mtwifi_cfg 回退到 band 默认值
-					 * (2.4G=48, 5G/6G=52)。驱动自选 (255) 实测不生效，故不再使用。
+					 * 取值 1..63 表示强制使用该颜色，由 mtwifi_cfg 写入 dat 的 BSSColorValue。
+					 * 留空或 0 时不覆盖 dat 模板，dat 模板默认 255（驱动自选 auto），
+					 * 驱动会在 1..63 之间自选一个值；与闭源 5.2/5.3 默认行为一致。
+					 * 字段名 he_bss_color 与实机闭源固件、netifd mtwifi.sh 的 config_add_int 保持一致。
 					 */
-					o = ss.taboption('advanced', form.Value, 'bss_color',
+					o = ss.taboption('advanced', form.Value, 'he_bss_color',
 						_('BSS Color'),
-						_('BSS Color (1..63). Empty or 0 falls back to band default (2.4G=48, 5G=52). Driver auto (255) does not actually work on MT7992.'));
+						_('BSS Color (1..63). Empty or 0 lets driver auto-select (255). Field name matches stock firmware and netifd config_add_int.'));
 					o.datatype = 'or("",range(0,63))';
 					o.rmempty = true;
 				}

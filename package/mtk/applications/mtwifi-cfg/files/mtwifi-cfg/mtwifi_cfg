@@ -576,20 +576,15 @@ function mtwifi_cfg_setup(argv)
         dats.TWTSupport = 0
     end
 
-    -- rz: v8.1 | force BSS Color | TL-7DR7230 v2
-    -- 基础服务集颜色 (BSS Color)
-    -- 实测驱动自选 (255) 不生效，因此必须硬写入有效值。
-    -- 默认：ra0 (b0, 2.4G) = 48；rai0 (b1, 5G) = 52。
-    -- UCI 中的 bss_color 取值 1..63 时优先用 UCI 值覆盖默认值；
-    -- 0 或留空时回退到 band 对应的硬默认值，永不写 255。
-    local bsscolor = tonumber(cfg.config.bss_color)
+    -- rz: v8.1 | BSS Color UCI 覆盖 | TL-7DR7230 v2
+    -- 基础服务集颜色 (BSS Color)，仅在 UCI 显式给出 1..63 时覆盖 dat。
+    -- UCI he_bss_color 取值 1..63：写入 dat 的 BSSColorValue。
+    -- 留空 / 0 / 非数字：不覆盖 dat，dat 模板默认 255（驱动 auto），
+    -- 驱动会在 1..63 之间自选；与闭源 5.2/5.3 默认行为一致。
+    -- 字段名与实机闭源固件、netifd mtwifi.sh 的 config_add_int 保持一致。
+    local bsscolor = tonumber(cfg.config.he_bss_color)
     if bsscolor and bsscolor >= 1 and bsscolor <= 63 then
         dats.BSSColorValue = bsscolor
-    elseif cfg.config.band == "2g" then
-        dats.BSSColorValue = 48
-    else
-        -- 5g / 6g 与未知 band 一律走 5G 默认
-        dats.BSSColorValue = 52
     end
 
     -- reset vif cfgs to default
