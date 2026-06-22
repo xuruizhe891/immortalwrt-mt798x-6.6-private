@@ -35,7 +35,7 @@ ERROR: package/network/services/dnsmasq failed to build (build variant: full).
   - patch 自己的 metadata 就声明 *"upstream, v2.91test8"*
   - **已合入 upstream 2.91**
 
-三个 patch 都因为升级到 2.91 后变成无用代码，且上下文锚点失配，所以 patch 阶段直接失败。
+三个 patch 都因为升级到 2.91 后变成无用修改，且 hunk 上下文相对于新源码已不匹配，patch 阶段直接失败。
 
 ## 当前 workaround
 

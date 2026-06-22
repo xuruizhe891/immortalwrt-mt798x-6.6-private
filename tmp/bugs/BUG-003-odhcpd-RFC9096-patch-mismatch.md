@@ -31,7 +31,7 @@ ERROR: package/network/services/odhcpd failed to build (build variant: ipv6only)
 
 本仓在 commit `48d71e35`（2026-06-21）从上游 immortalwrt 同步时，把 odhcpd 升级到 `odhcpd-2026.03.16~edf2e523`（基于该日期 git 快照）。但同包内的 `001-odhcpd-RFC-9096-compliance.patch` 是 Aviana Cruz 在 **2023-09-16** 提交的旧 patch，针对当时的 README / src/config.c / src/dhcpv6-ia.c / src/odhcpd.h / src/router.c 多文件做改动。
 
-到了 2026.03.16 这份 odhcpd 快照，5 个源文件的内容都已经被上游主线大幅重构，patch 的所有 hunk 锚点（README:79/91/134/144/215/647/979 等共 18+ 个）全部失配。
+到了 2026.03.16 这份 odhcpd 快照，5 个源文件的内容都已经被上游主线大幅重构，patch 中所有 hunk 引用的上下文匹配位置（README:79/91/134/144/215/647/979 等共 18+ 处）相对于新源码已不一致。
 
 合理推测（未在 odhcpd 主线核实）：RFC 9096 兼容（即可配置 `max_preferred_lifetime` / `max_valid_lifetime` / 默认 `ra_lifetime=2700` 等）可能已在 2026.03.16 之前合入 odhcpd 主线，导致 patch 冗余；也可能上游 odhcpd 走了不同方向，让 patch 永远不会再适用。
 

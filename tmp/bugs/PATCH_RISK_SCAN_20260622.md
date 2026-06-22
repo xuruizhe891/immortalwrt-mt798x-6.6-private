@@ -3,7 +3,7 @@
 > 日期：2026-06-22
 > 分支：`tmp/v8.1-work`
 > HEAD：`0ec9a2e7`
-> 触发：commit `48d71e35`（2026-06-21 上游同步）已升级多个包的 tarball 版本但未清理旧 patch，已累计踩坑 BUG-001 ~ BUG-004。
+> 触发：commit `48d71e35`（2026-06-21 上游同步）已升级多个包的 tarball 版本但未清理旧 patch，已累计在 BUG-001 ~ BUG-004 中观察到 4 次同类失败。
 > 任务：在下一次编译启动前，主动预扫描所有可能产生同类 patch 失配的包，给出风险清单。
 > 评估方式：仅做元数据级（作者 + 日期 + patch 路径 + 当前 PKG_VERSION），**不实际应用 patch**。
 
@@ -64,7 +64,7 @@
 ## 4. 高风险 patch TOP 10（按建议处置优先级）
 
 > 命名约定：「patch 路径 — 一句话理由」
-> 这些 patch 的失配模式与 BUG-001~004 完全同构：tarball 升级后上游已合入或文件已重构，旧 patch 锚点失效。
+> 这些 patch 的失配模式与 BUG-001~004 完全同构：tarball 升级后上游已合入或文件已重构，旧 patch 上下文与新源码不再匹配。
 
 1. **`package/network/services/dnsmasq/patches/100-remove-old-runtime-kernel-support.patch`**
    作者 Kevin Darbyshire-Bryant（dnsmasq 上游/OpenWrt 双重维护者），2020-04-05 的老 patch，删除 dnsmasq 对 2.x 内核兼容代码；dnsmasq 2.91 中相关运行时分支已重构。**和 BUG-002 同包**。
@@ -100,9 +100,9 @@
 
 ## 5. 建议行动（供主 agent 决策）
 
-- **立即 disable 候选（编译前）**：上面 #1 ~ #9 共 9 个 patch，**建议在下次 `make` 之前主动 `mv` 进对应 `patches-disabled/`**，可大幅减少后续连环踩坑。
+- **立即 disable 候选（编译前）**：上面 #1 ~ #9 共 9 个 patch，**建议在下次 `make` 之前主动 `mv` 进对应 `patches-disabled/`**，可显著减少后续逐个失败的次数。
 - **保持监视**：#10、以及 mbedtls 001/002、libpcap 300-batadv 等中风险条目，首轮编译过 patch 阶段即可放心。
-- **本扫描局限**：未实际 `quilt push` 验证，可能存在「日期早但锚点仍稳定」的假阳性；反之也可能漏掉某些 hunk 已被上游悄悄改动的 patch。请把本清单当作概率排序，而非确定结论。
+- **本扫描局限**：未实际 `quilt push` 验证，可能存在「日期早但 hunk 上下文仍稳定」的假阳性；反之也可能漏掉某些 hunk 已被上游悄悄改动的 patch。请把本清单当作概率排序，而非确定结论。
 
 ---
 

@@ -24,7 +24,7 @@ ERROR: package/libs/libpcap failed to build.
 
 上游 immortalwrt-mt798x-6.6 仓库在 commit `7aeaa153`(2026-06-12, Author: Ivan Pavlov) 把 libpcap 从 **1.10.5 升级到 1.10.6**，但同包内的两个 RTL DSA patch（001/002）未同步更新。
 
-1.10.6 中 `pcap-linux.c` 在 `iface_get_offload()` 之后增加了硬件时间戳支持代码（~75 行），导致 `static struct dsa_proto` 代码段从 1.10.5 的 `~5281 行` 变成了 `~5471 行`。patch 锚点行号全量失配。
+1.10.6 中 `pcap-linux.c` 在 `iface_get_offload()` 之后增加了硬件时间戳支持代码（约 75 行），导致 `static struct dsa_proto` 所在代码段从 1.10.5 的第 5281 行附近被推移到第 5471 行附近。patch 引用的所有上下文匹配位置（context lines）相对于新源码全部偏移，无法定位修改点。
 
 ## 当前 workaround
 
@@ -49,7 +49,7 @@ package/libs/libpcap/patches-disabled/
 
 ## 修复方向（未来）
 
-- **方向 1**：重新生成 patch，把上下文锚点更新到 1.10.6 的 `pcap-linux.c:5471` 附近
+- **方向 1**：重新生成 patch，使其上下文匹配位置与 1.10.6 的 `pcap-linux.c:5471` 附近代码对齐
 - **方向 2**：回退 libpcap 到 1.10.5（如果有兼容性问题需要保留 RTL DSA 抓包能力）
 - **方向 3**：等上游 immortalwrt 仓库发布 fix 后 cherry-pick
 
