@@ -11,10 +11,10 @@
 > - 勘误段（行 429–433）
 > **用途**：v8.1 阶段编译完成后上设备验证以太网链路的调试储备。
 > **互补关系**：
-> - REREAD_01 偏 WiFi 侧（`ra*` / `rai*` → `wifi_hook_if[]`），并指出 `ext-devices-prefix` 缺 WiFi 前缀。
+> - REREAD_01 偏 WiFi 侧（`ra*` / `rai*` 到 `wifi_hook_if[]`），并指出 `ext-devices-prefix` 缺 WiFi 前缀。
 > - REREAD_02 偏 HNAT debugfs 与表项时序。
 > - REREAD_05 偏 PCIe / wbsys（与 ETH 解耦）。
-> - **本篇专注 ETH 物理层接口名 → DSA 重命名 → 02_network 桥分配 → HNAT ext_if 注册** 全链路。
+> - **本篇专注 ETH 物理层接口名 到 DSA 重命名 到 02_network 桥分配 到 HNAT ext_if 注册** 全链路。
 
 ---
 
@@ -24,12 +24,12 @@
 
 ```
 mt7988a.dtsi（GSW switch 节点 / mdio / gmac0 / gmac1 / int_2p5g_phy）
-    └── mt7988d-tplink-tl-7dr-common.dtsi（设备共享：gmac1 → int_2p5g_phy okay）
+    └── mt7988d-tplink-tl-7dr-common.dtsi（设备共享：gmac1 到 int_2p5g_phy okay）
             └── mt7988d-tplink-tl-7dr7230-v1.dts（label 覆盖、openwrt,netdev-name = "wan"、hnat 覆盖）
                     └── mt7988d-tplink-tl-7dr7230-v2.dts（#include v1.dts，仅改 LED GPIO）
                             └── 内核 DSA / driver 注册 net_device
                                     ├── DSA 子接口名 = port.label（lan1/lan2/lan3/lan4）
-                                    └── gmac1 通过 openwrt,netdev-name 覆盖默认 ethN → wan
+                                    └── gmac1 通过 openwrt,netdev-name 覆盖默认 ethN 改为 wan
 ```
 
 > 关键事实：`mt7988d-tplink-tl-7dr7230-v2.dts` 第 7 行 `#include "mt7988d-tplink-tl-7dr7230-v1.dts"`，所以 v2 的端口 label、`openwrt,netdev-name`、`mtketh-wan` 全部继承 v1。v2 只覆盖两个 status LED 的 GPIO，**不动 ETH 端口拓扑**。
@@ -128,9 +128,9 @@ fi
 
 ### 3.3 加载时序
 
-1. 内核启动 → DSA / mtk_eth_soc 探测 → 解析 `mt7988a.dtsi` 的 `mdio { int_2p5g_phy: ethernet-phy@15 { compatible="ethernet-phy-ieee802.3-c45"; reg=<15>; } }`。
+1. 内核启动 到 DSA / mtk_eth_soc 探测 到 解析 `mt7988a.dtsi` 的 `mdio { int_2p5g_phy: ethernet-phy@15 { compatible="ethernet-phy-ieee802.3-c45"; reg=<15>; } }`。
 2. procd 触发 `AutoLoad 73 mtk-2p5ge`，`mtk-2p5ge.ko` 注册 PHY 驱动并被 `int_2p5g_phy` 节点绑定（match 通过 `MTK_2P5GPHY_ID_MT7988`）。
-3. PHY probe → `request_firmware("mediatek/mt7988/i2p5ge-phy-pmb.bin")`。
+3. PHY probe 到 `request_firmware("mediatek/mt7988/i2p5ge-phy-pmb.bin")`。
 4. 若 PHY MD32 MCU 已运行（`MD32_EN` 置位），先复位；通过 `phy_write_mmd()` 写 magic 安全暂停 MCU。
 5. 把固件按 4 字节流式写入 `0x0f100000`（PMB 区域），写完清零再置位 `MD32_EN` 启动 MCU。
 6. `usleep_range(7000, 8000)` 等待 MCU 稳定，再配置 LED / downshift / link-up fix。
@@ -211,8 +211,8 @@ struct extdev_entry *ext_if[MAX_EXT_DEVS];        /* 任意外部设备：USB/WW
 
 ### 5.4 与 REREAD_01 的对照
 
-- **WiFi 侧**（REREAD_01）：`l1profile.dat → mtwifi.sh → ra0/rai0 → cmm_cfg.c::set_hnat_register() → ppe_dev_register_hook → wifi_hook_if[]`。
-- **ETH 侧**（本篇）：`mt7988a.dtsi switch ports → 设备 DTS label 覆盖 → DSA 子接口名 → 02_network ucidef_set_interfaces_lan_wan → IS_WAN/IS_LAN 前缀匹配 → 不进 ext_if[]，走 HNAT 主路径`。
+- **WiFi 侧**（REREAD_01）：`l1profile.dat 到 mtwifi.sh 到 ra0/rai0 到 cmm_cfg.c::set_hnat_register() 到 ppe_dev_register_hook 到 wifi_hook_if[]`。
+- **ETH 侧**（本篇）：`mt7988a.dtsi switch ports 到 设备 DTS label 覆盖 到 DSA 子接口名 到 02_network ucidef_set_interfaces_lan_wan 到 IS_WAN/IS_LAN 前缀匹配 到 不进 ext_if[]，走 HNAT 主路径`。
 - **关键差异**：ETH 侧不需要注册到 `ext_if[]`，因为 `lan*/wan` 由 `IS_WAN`/`IS_LAN` 前缀直接命中；WiFi 侧 `ra*` 不在 `ext_if_prefix[]`（REREAD_01 已指出此缺口），靠 mt_wifi 主动 `ppe_dev_register_hook()` 注册到 `wifi_hook_if[]`。
 
 ---
@@ -222,20 +222,20 @@ struct extdev_entry *ext_if[MAX_EXT_DEVS];        /* 任意外部设备：USB/WW
 ### 6.1 场景 A：DSA port label 写错（例如忘了覆盖 `&gsw_port0`）
 
 - 通用 DTSI label 是 `lan0/lan1/lan2/lan3`，覆盖失败后 4 个 LAN 子接口仍叫 `lan0..lan3`。
-- 02_network 写的是 `"lan1 lan2 lan3 lan4"`，`lan4` 不存在 → `br-lan` 只能加进 3 个 slave；`lan0` 不在 LAN 桥成员里 → 物理 LAN4 口（port@0）变成游离设备，无 IP 配置，可以 UP 但不通。
+- 02_network 写的是 `"lan1 lan2 lan3 lan4"`，`lan4` 不存在导致 `br-lan` 只能加进 3 个 slave；`lan0` 不在 LAN 桥成员里导致 物理 LAN4 口（port@0）变成游离设备，无 IP 配置，可以 UP 但不通。
 - 影响 HNAT：`IS_LAN(lan0)` 仍命中（前缀 `lan`），但 `br-lan` 成员不全，桥外 `lan0` 流量走 CPU 不加速。
 - 影响 WED offload：WED 对接 DSA master `eth0`，DSA 子接口名错位不影响 WED 链路本身，但 `br-lan` slave 错位会让上层 NAT 流找不到对应硬件流。
 
 ### 6.2 场景 B：`02_network` 重命名失败（compatible 没命中、回退分支也错）
 
 - `mediatek_get_switch_type` 在 DSA 场景下返回 `sw_is_dsa`；`mediatek,mt7988*` 通配回退给 `lan0 lan1 lan2 lan3 eth2`+`eth1`，**与 v8.1 设备实际命名不一致**。
-- 结果：`br-lan` 加入 `lan0..lan3` 但实际接口是 `lan1..lan4` → 桥成员匹配失败；WAN 设为 `eth1` 但实际 WAN 设备名是 `wan` → DHCP/PPPoE 配置不到正确网卡。
-- HNAT：DTS 已显式 `mtketh-wan = "wan"`，但 UCI 把 WAN 配到 `eth1`，二者错位 → 上层 firewall / netifd 看到 `eth1` 上没流量，`wan` 上没配置，全部走 CPU。
+- 结果：`br-lan` 加入 `lan0..lan3` 但实际接口是 `lan1..lan4`导致 桥成员匹配失败；WAN 设为 `eth1` 但实际 WAN 设备名是 `wan`导致 DHCP/PPPoE 配置不到正确网卡。
+- HNAT：DTS 已显式 `mtketh-wan = "wan"`，但 UCI 把 WAN 配到 `eth1`，二者错位导致 上层 firewall / netifd 看到 `eth1` 上没流量，`wan` 上没配置，全部走 CPU。
 - 修复：确保 `/tmp/sysinfo/board_name` 输出 `tplink,tl-7dr7230-v2`（DTS compatible 已正确写入）。
 
 ### 6.3 场景 C：DTS `&hnat { mtketh-wan = ?; }` 写错
 
-- 若没覆盖（用默认 `eth1`）：`IS_WAN(wan)` = false，`IS_WAN(eth1)` = true 但 `eth1` 在本设备根本不存在 → 所有 WAN 上行流量不进 PPE BIND，CPU 占用上升，2.5G WAN 速度上不去。
+- 若没覆盖（用默认 `eth1`）：`IS_WAN(wan)` = false，`IS_WAN(eth1)` = true 但 `eth1` 在本设备根本不存在导致 所有 WAN 上行流量不进 PPE BIND，CPU 占用上升，2.5G WAN 速度上不去。
 - 若写成 `"wa"`（误打字）：`IS_WAN` 前缀变 2 字符，会误命中 `wan` 也会误命中 `wakeup`、`watchdog` 等（虚拟设备），引起 PPE 表项错配。
 - 修复：本仓 v1.dts 第 57 行 `mtketh-wan = "wan";` 已正确，v2.dts 继承，无需改动。
 
@@ -246,9 +246,9 @@ struct extdev_entry *ext_if[MAX_EXT_DEVS];        /* 任意外部设备：USB/WW
 
 ### 6.5 场景 E：2.5G PHY 固件缺失或 `CONFIG_WARP_CHIPSET` 错
 
-- 若 `CONFIG_WARP_CHIPSET=mt7987`：固件包安装 `mt7987/i2p5ge-phy-pmb.bin`，路径不对，`mt7988` 设备 `request_firmware()` 找不到 → WAN PHY MCU 不启动，`wan` 设备永远 link down 或只能 1G。
+- 若 `CONFIG_WARP_CHIPSET=mt7987`：固件包安装 `mt7987/i2p5ge-phy-pmb.bin`，路径不对，`mt7988` 设备 `request_firmware()` 找不到导致 WAN PHY MCU 不启动，`wan` 设备永远 link down 或只能 1G。
 - 若固件大小 ≠ `0x20000`：驱动 `mtk-2p5ge.c` 会拒绝加载，dmesg 报错。
-- 若 `mtk-2p5ge.ko` 没 AUTOLOAD（procd 配置错）：PHY 设备探测失败，`wan` net_device 不创建 → UCI 配 WAN 时报 `Interface 'wan' does not exist`。
+- 若 `mtk-2p5ge.ko` 没 AUTOLOAD（procd 配置错）：PHY 设备探测失败，`wan` net_device 不创建导致 UCI 配 WAN 时报 `Interface 'wan' does not exist`。
 
 ---
 
@@ -258,12 +258,12 @@ struct extdev_entry *ext_if[MAX_EXT_DEVS];        /* 任意外部设备：USB/WW
 # Step 1：确认所有 ETH net_device 全部存在，名字与预期一致
 ls /sys/class/net | grep -E '^(eth0|lan[1-4]|wan|br-lan)$'
 # 预期输出（顺序无关）：eth0 lan1 lan2 lan3 lan4 wan br-lan
-# 失败：缺 lan4 / 出现 lan0 → DSA label 覆盖失败（场景 A）；缺 wan / 出现 eth1 → openwrt,netdev-name 失效（场景 C）
+# 失败：缺 lan4 / 出现 lan0导致 DSA label 覆盖失败（场景 A）；缺 wan / 出现 eth1导致 openwrt,netdev-name 失效（场景 C）
 
 # Step 2：确认 br-lan 成员就是 lan1..lan4
 bridge link show | awk '/master br-lan/ {print $2}' | sort
 # 预期：lan1 lan2 lan3 lan4
-# 失败：成员不全 → 02_network 重命名失败（场景 B）
+# 失败：成员不全导致 02_network 重命名失败（场景 B）
 
 # Step 3：确认 WAN 物理层用的是 2.5G PHY + 固件已加载
 ethtool wan | grep -E 'Speed|Link'
@@ -279,35 +279,35 @@ dmesg | grep -iE 'hnat.*(wan|lan|ppd|ext device prefix)'
 #   "lan = lan"
 #   "ppd = eth0"
 #   "ext device prefix = usb / wwan / rmnet / eth3 / eth4 / phy"
-# 失败：wan = eth1 → DTS 覆盖没生效（场景 C）
+# 失败：wan = eth1导致 DTS 覆盖没生效（场景 C）
 
 # Step 5（可选）：跑一条 NAT 流后看 PPE 表项是否绑定到 wan + lanX
-# 先制造 LAN 客户端 → 公网的 TCP 流，然后：
+# 先制造 LAN 客户端 到 公网的 TCP 流，然后：
 cat /sys/kernel/debug/hnat/hnat_entry | grep -i bind | head
 # 预期：能看到 BIND 状态、in: lanX out: wan（或反向）
-# 失败：BIND 出不来或都是 UNBIND → 端口命名 / PPE 注册不正确，回到 Step 4
+# 失败：BIND 出不来或都是 UNBIND导致 端口命名 / PPE 注册不正确，回到 Step 4
 ```
 
 ---
 
-## 8. 勘误记录是否已落地（第 429–433 行扫描）
+## 8. 勘误记录是否已实现（第 429–433 行扫描）
 
 报告自带一条勘误（2026-06-15）：
 
 | 时间 | 位置 | 修正内容 | 状态 |
 |------|------|----------|------|
-| 2026-06-15 | 第 6.2 节 | `mtketh-lan` 一行修正为匹配 DSA LAN 子接口 `lan1`~`lan4`，**不直接匹配 `br-lan`**（`br-lan` 由 `IS_BR` 处理） | **已落地**：本仓 `hnat.h:1175-1180` `IS_LAN` 用 `LAN_DEV_NAME`（即 `hnat_priv->lan = "lan"`）前缀匹配，`IS_BR` 用 `"br"` 前缀独立匹配；二者不重叠。报告描述与代码一致。 |
+| 2026-06-15 | 第 6.2 节 | `mtketh-lan` 一行修正为匹配 DSA LAN 子接口 `lan1`~`lan4`，**不直接匹配 `br-lan`**（`br-lan` 由 `IS_BR` 处理） | **已实现**：本仓 `hnat.h:1175-1180` `IS_LAN` 用 `LAN_DEV_NAME`（即 `hnat_priv->lan = "lan"`）前缀匹配，`IS_BR` 用 `"br"` 前缀独立匹配；二者不重叠。报告描述与代码一致。 |
 
 报告第 10 节「待进一步研究」6 个项的 v8.1 状态：
 
 | # | 待研究项 | v8.1 状态 |
 |---|----------|-----------|
-| 1 | `mt7988-switch` DSA VLAN/PVID 默认配置 | **未落地**，本仓没开 bridge-vlan-filtering，DSA 驱动行为待上设备实测 |
-| 2 | `i2p5ge-phy-pmb.bin` tailer/版本格式 | **未落地**，固件包没附带 metadata，加载是否完整只能靠 dmesg + 链路 up 判断 |
-| 3 | HNAT `ppd_dev` 在 DSA 场景下的选择逻辑 | **部分落地**：`hnat.c:805-810` 验证 `mtketh-ppd` 未设置时回退 `"eth0"`，本设备未显式设置，命中回退路径 |
-| 4 | `gmac1` 同时引用 `sgmiipcs1` + `usxgmiisys1` 用途 | **未落地**，10G/5G 速率回退情况待实测 |
-| 5 | 内置 GSW PHY EEE 配置对时延的影响 | **未落地**，EEE backport 补丁已就位（999-1700..1722），具体 EEE 行为待 ethtool 验证 |
-| 6 | `mediatek_get_switch_type()` 对 mt7988-switch 的检测逻辑 | **部分落地**：02_network 行 154 `mediatek,mt7988*` 分支已用 `mediatek_get_switch_type()` 区分 dsa / swconfig，回退路径正确 |
+| 1 | `mt7988-switch` DSA VLAN/PVID 默认配置 | **未实现**，本仓没开 bridge-vlan-filtering，DSA 驱动行为待上设备实测 |
+| 2 | `i2p5ge-phy-pmb.bin` tailer/版本格式 | **未实现**，固件包没附带 metadata，加载是否完整只能靠 dmesg + 链路 up 判断 |
+| 3 | HNAT `ppd_dev` 在 DSA 场景下的选择逻辑 | **部分实现**：`hnat.c:805-810` 验证 `mtketh-ppd` 未设置时回退 `"eth0"`，本设备未显式设置，命中回退路径 |
+| 4 | `gmac1` 同时引用 `sgmiipcs1` + `usxgmiisys1` 用途 | **未实现**，10G/5G 速率回退情况待实测 |
+| 5 | 内置 GSW PHY EEE 配置对时延的影响 | **未实现**，EEE backport 补丁已就位（999-1700..1722），具体 EEE 行为待 ethtool 验证 |
+| 6 | `mediatek_get_switch_type()` 对 mt7988-switch 的检测逻辑 | **部分实现**：02_network 行 154 `mediatek,mt7988*` 分支已用 `mediatek_get_switch_type()` 区分 dsa / swconfig，回退路径正确 |
 
 > 结论：报告原结构与本仓代码一致，无新发现错误；待研究的 6 项中只有第 3、第 6 项在 v8.1 已能通过代码验证，其余 4 项需上设备实测。
 
@@ -330,13 +330,13 @@ REREAD_01 已识别「`ext-devices-prefix` 没有 WiFi 前缀」是因为 WiFi �
 
 ## 10. 摘要（≤ 10 行）
 
-1. v8.1 TL-7DR7230 v2 ETH 拓扑：4×1G LAN 通过 DSA `mt7988-switch` → `eth0`，1×2.5G WAN 通过 `gmac1 + int_2p5g_phy` 命名 `wan`。
+1. v8.1 TL-7DR7230 v2 ETH 拓扑：4×1G LAN 通过 DSA `mt7988-switch` 到 `eth0`，1×2.5G WAN 通过 `gmac1 + int_2p5g_phy` 命名 `wan`。
 2. DSA label 覆盖把通用 DTSI `lan0/lan1` 重命名为 `lan4/lan3`，最终 4 个子接口连续为 `lan1..lan4`。
-3. `02_network` 用 `ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"`，与 DTS label 严格对齐。
+3. `02_network` 用 `ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"`，与 DTS label 严格保持一致。
 4. WAN 走 `openwrt,netdev-name = "wan"` 强制命名，不依赖 udev rename。
 5. 2.5G PHY 固件由 `mt798x-2p5g-phy-firmware-internal` 提供，`CONFIG_WARP_CHIPSET=mt7988` 触发安装到 `/lib/firmware/mediatek/mt7988/i2p5ge-phy-pmb.bin`；驱动 `mtk-2p5ge.ko` AUTOLOAD 73。
 6. HNAT `mtketh-wan = "wan"`（v1.dts 覆盖默认 `"eth1"`），`mtketh-lan = "lan"`（默认沿用），`mtketh-ppd` 未设置回退 `"eth0"`。
 7. ETH 侧不走 `ext_if[]`，而是走 `IS_WAN/IS_LAN/IS_BR/IS_PPD` 前缀匹配；`ext_if[]` 是 USB/WWAN/eth3/eth4/phy 通用入口。
-8. 接口名错位的连锁影响：DSA label 错 → `lan4` 不存在；02_network 回退到 `mediatek,mt7988*` 通配 → 全部命名错位；DTS `mtketh-wan` 错 → HNAT 不识别 WAN。
+8. 接口名错位的连锁影响：DSA label 错导致 `lan4` 不存在；02_network 回退到 `mediatek,mt7988*` 通配导致 全部命名错位；DTS `mtketh-wan` 错导致 HNAT 不识别 WAN。
 9. 上设备 5 步验证：`/sys/class/net` 名字、`bridge link show` 桥成员、`ethtool wan` 速率、`dmesg` HNAT 命名行、`hnat_entry` BIND 状态。
-10. 报告勘误已落地；待研究 6 项中 2 项可代码验证，4 项需实测。
+10. 报告勘误已实现；待研究 6 项中 2 项可代码验证，4 项需实测。

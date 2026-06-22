@@ -1,8 +1,8 @@
 # N09: 实机第二轮诊断块 2-6 源码分析
 
-> 第 10 项 P2 代码研究产物。2026-06-22 会话 17 归档。
-> 来源：agent-12 explore 子 agent 仔细阅读后输出。
-> 目的：记录实机第二轮诊断脚本块 2-6 的命令清单 + 对应仓内源码分析，供刷机后实机执行参考。
+> 第 10 项 中优先级 代码研究产物。2026-06-22 会话 17 归档。
+> 来源：子 agent 仔细阅读后输出。
+> 目的：记录实机第二轮诊断脚本块 2-6 的命令清单 + 对应仓内源码分析，供写入固件后实机执行参考。
 
 ---
 
@@ -14,7 +14,7 @@
 
 诊断脚本：`/home/rz/桌面/diag-7230-round2.txt`（236 行，6 块）
 
-已跑 vs 未跑：只跑过块 1（CONTEXT-9 + CONTEXT-12），块 2-6 全部未在实机执行。
+已执行 vs 未执行：只执行过块 1（CONTEXT-9 + CONTEXT-12），块 2-6 全部未在实机执行。
 
 ---
 
@@ -22,13 +22,13 @@
 
 ### 2.1 目的
 
-- 验证 wireless-mtk.js 改了 bss_color → he_bss_color 字段名后，UCI 写 he_bss_color=N 是否真让驱动生效 N
+- 验证 wireless-mtk.js 改了 bss_color 改为 he_bss_color 字段名后，UCI 写 he_bss_color=N 是否真让驱动生效 N
 - 验证 iwpriv ra0 show bss_color 是哪条子命令真正返回 BSS Color
 - 验证 dat 文件中 BSSColorValue= 写入路径是否走通
 
 ### 2.2 仓内对应源码
 
-- wireless-mtk.js:1090-1100：v8.1 头里 BSS Color UI 已由 commit 18005715 改成 he_bss_color，与实机 5.2 闭源固件对齐
+- wireless-mtk.js:1090-1100：v8.1 头里 BSS Color UI 已由 commit 18005715 改成 he_bss_color，与实机 5.2 闭源固件保持一致
 - mt7992.b0.dat:440 / mt7992.b1.dat:443：模板默认 BSSColorValue=255（IEEE 802.11ax 哨兵值），驱动接受 255 后自选
 - dat 字段权威源：luci-app-mtk/.../mt_wifi_dev_cfg.htm:78、chip_cfg.htm:77
 
@@ -61,7 +61,7 @@ grep -i 'bsscolor' /etc/wireless/mediatek/mt7992.b0.dat
 
 ### 2.5 优先级
 
-上机第 1 步必跑（决定 BSS Color 链路是否真生效）
+在设备上第 1 步必须执行（决定 BSS Color 链路是否真生效）
 
 ---
 
@@ -93,7 +93,7 @@ grep -i 'bsscolor' /etc/wireless/mediatek/mt7992.b0.dat
 
 ### 3.4 优先级
 
-上机第 2 步必跑——若 ko 链断（如 mtk_wed 未加载或 mtkhnat 未注册），后续 BSS Color/cipher 测试都没意义
+在设备上第 2 步必须执行——若 ko 链断（如 mtk_wed 未加载或 mtkhnat 未注册），后续 BSS Color/cipher 测试都没意义
 
 ---
 
@@ -109,7 +109,7 @@ grep -i 'bsscolor' /etc/wireless/mediatek/mt7992.b0.dat
 ### 4.2 仓内对应源码
 
 - REREAD_04_wifi_firmware_e2p_tailer.md（244 行）完整覆盖：
-  - §3.2 三级提取：preinit → hotplug → init.d
+  - §3.2 三级提取：preinit 到 hotplug 到 init.d
   - §3.4 fallback BIN 路径：MT7992_EEPROM.bin 是 NULL EEPROM、MT7992_*_iPAiLNA.bin 是 SKU 模板
   - §4.4-4.6 WOCPU V3 tailer 格式
   - §6.5 EEPROM BIN 文件名解码（iPAiLNA / iFEMiLNA / 6500 / 7200）
@@ -119,13 +119,13 @@ grep -i 'bsscolor' /etc/wireless/mediatek/mt7992.b0.dat
 ### 4.3 预期结果
 
 - /lib/firmware/e2p 文件大小应是 6144 字节（mt7988a EEPROM 标准）
-- 三个 BIN fallback：MT7992_EEPROM.bin（NULL）→ MT7992_MT7975_MT7979_EEPROM_BE7200_iPAiLNA.bin → MT7992_MT7978_MT7979_EEPROM_BE6500_iPAiLNA.bin
+- 三个 BIN fallback：MT7992_EEPROM.bin（NULL）回退（fallback）到 MT7992_MT7975_MT7979_EEPROM_BE7200_iPAiLNA.bin，再回退（fallback）到 MT7992_MT7978_MT7979_EEPROM_BE6500_iPAiLNA.bin
 - l1profile.dat 第 1 节有 INDEX0_EEPROM_NAME = MT7992_EEPROM.bin、INDEX0_EEPROM_FROM = 5（5=mtd factory）、INDEX0_OFFSET = 0、INDEX0_SIZE = 0xC00
-- /dev/mtd2 0x1e001c 6 字节应与 /lib/firmware/e2p 0x4 偏移一致 → MAC patch 成功
+- /dev/mtd2 0x1e001c 6 字节应与 /lib/firmware/e2p 0x4 偏移一致，表明 MAC patch 成功
 
 ### 4.4 优先级
 
-上机第 3 步必跑（与块 3 同时跑）——EEPROM 三级提取与 MAC patch 是 WiFi 启动失败的首查
+在设备上第 3 步必须执行（与块 3 同时跑）——EEPROM 三级提取与 MAC patch 是 WiFi 启动失败的首查
 
 ---
 
@@ -151,14 +151,14 @@ grep -i 'bsscolor' /etc/wireless/mediatek/mt7992.b0.dat
 ### 5.3 预期结果
 
 - iwpriv ra0 命令清单应有约 100-200 行子命令
-- 如果 iwpriv ra0 set EncrypType=GCMP256 返回 OK + show_cipher 反映 GCMP256 → 驱动确认支持
-- 如果 set EncrypType=TKIP 返回 OK → 驱动其实接受 TKIP，v8.1-debug 屏蔽 TKIP 的 UI 决策变成纯安全策略
+- 如果 iwpriv ra0 set EncrypType=GCMP256 返回 OK + show_cipher 反映 GCMP256，表明驱动确认支持
+- 如果 set EncrypType=TKIP 返回 OK，表明驱动其实接受 TKIP，v8.1-debug 屏蔽 TKIP 的 UI 决策变成纯安全策略
 - ra0..ra3 / rai0..rai3 MAC：BSSID Num=4 时 last byte 递增
 - iwpriv ra0 e2p 0 应返回 chip ID（0x7992 或 0x7988）；e2p 4 返回 BN0 MAC 前 2 字节；e2p a 返回 BN1 MAC 前 2 字节
 
 ### 5.4 优先级
 
-上机第 4 步——驱动 cipher 真值未确认，块 5 跑完才能定
+在设备上第 4 步——驱动 cipher 真值未确认，块 5 跑完才能定
 
 ---
 
@@ -173,14 +173,14 @@ grep -i 'bsscolor' /etc/wireless/mediatek/mt7992.b0.dat
 
 ### 6.2 仓内对应源码
 
-- wireless-mtk.js:1090 已改 bss_color → he_bss_color（commit 18005715）
+- wireless-mtk.js:1090 已改 bss_color 改为 he_bss_color（commit 18005715）
 - mtwifi_cfg lua（package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg）：行 585 段有 BSS Color 翻译逻辑
 - mtwifi.sh netifd：drv_mtwifi_init_device_config 未注册 he_bss_color / bss_color（CONTEXT-12 §2 抓出的关键事实）
 
 ### 6.3 预期结果
 
 - 实验 A 期望：dat BSSColorValue 不变（lua 翻译走 he_bss_color，bss_color 被忽略）
-- 实验 B 期望：dat BSSColorValue 变 30，iwpriv 返回 30 → v8.1 BSS Color UI 链路真生效
+- 实验 B 期望：dat BSSColorValue 变 30，iwpriv 返回 30，表明 v8.1 BSS Color UI 链路真生效
 - 实验 C 期望：iwpriv set 33 立即生效，但 wifi reload 后 dat 值覆盖回 30
 
 ### 6.4 破坏性副作用
@@ -190,7 +190,7 @@ grep -i 'bsscolor' /etc/wireless/mediatek/mt7992.b0.dat
 
 ### 6.5 优先级
 
-上机第 5 步（需用户授权含三次 wifi reload 的破坏性同意）
+在设备上第 5 步（需用户授权含三次 wifi reload 的破坏性同意）
 
 ---
 
@@ -263,10 +263,10 @@ v8.1-debug 与 v8.1 在二进制层面唯一区别是：(a) 版本号字符串 +
 
 ---
 
-## 8. 刷机后执行顺序
+## 8. 写入固件后执行顺序
 
-1. 块 3（ko 链 + HNAT debugfs）→ 确认硬件基础正常
-2. 块 4（e2p + l1profile）→ 确认 EEPROM 与 MAC patch
-3. 块 2（BSSColorValue）→ 验证 BSS Color 链路
-4. 块 5（iwpriv cipher）→ 验证 cipher 真值
-5. 块 6（UCI 闭环，需用户授权 3 次 wifi reload）→ 验证 UCI→dat→driver 闭环
+1. 块 3（ko 链 + HNAT debugfs）：确认硬件基础正常
+2. 块 4（e2p + l1profile）：确认 EEPROM 与 MAC patch
+3. 块 2（BSSColorValue）：验证 BSS Color 链路
+4. 块 5（iwpriv cipher）：验证 cipher 真值
+5. 块 6（UCI 完整流程，需用户授权 3 次 wifi reload）：验证 UCI 到 dat 到 driver 完整流程

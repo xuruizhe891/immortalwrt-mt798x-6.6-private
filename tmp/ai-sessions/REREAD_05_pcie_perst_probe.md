@@ -19,7 +19,7 @@
 | `601-PCI-mediatek-Assert-PERST-for-100ms-for-power-and-cl.patch` | `drivers/pci/controller/pcie-mediatek.c` | `mtk_pcie_startup_port_v2()` 中 PHY/PE/PIPE/MAC reset 之前插入 `msleep(100)` |
 | `611-pcie-mediatek-gen3-PERST-for-100ms.patch` | `drivers/pci/controller/pcie-mediatek-gen3.c` | reset 拆两步：先 deassert MAC/PHY/Bridge → `msleep(100)` → 再 deassert `PCIE_PE_RSTB` |
 
-**为何 MT7992 需要**：MT7992 是 WiFi7 模组，电源域比 WiFi6 更复杂；PERST# 过早释放会让模组在参考时钟稳定前进入 link training，结果是 `lspci` 完全看不到设备、或能看到但 config space 全 0xff。Gen3 控制器路径（MT7988/7986）走 `611`，Gen2 路径（MT7622 等）走 `601`。TL-7DR7230 v2 走 `pcie0`（domain 0）+ MT7988-pcie 兼容链 → 实际生效的是 `611`。
+**为何 MT7992 需要**：MT7992 是 WiFi7 模组，电源域比 WiFi6 更复杂；PERST# 过早释放会让模组在参考时钟稳定前进入 link training，结果是 `lspci` 完全看不到设备、或能看到但 config space 全 0xff。Gen3 控制器路径（MT7988/7986）走 `611`，Gen2 路径（MT7622 等）走 `601`。TL-7DR7230 v2 走 `pcie0`（domain 0）+ MT7988-pcie 兼容链中实际生效的是 `611`。
 
 ---
 
@@ -91,13 +91,13 @@ dmesg | grep -i AER                                     # 链路抖动/电源不
 
 ---
 
-## 4. 常见 Probe 失败现象 → 根因 → 命令
+## 4. 常见 Probe 失败现象、根因与命令
 
 | 现象 | 最可能根因 | 立即执行的命令 |
 |------|-----------|----------------|
 | `lspci` 完全空 | PERST GPIO 错（极性、编号、复用冲突）/ 时钟未出 / PHY 未初始化 / `pcie0` DTS `status` 非 `okay` | A 组 + `cat /proc/device-tree/.../status` + `cat /sys/kernel/debug/gpio` |
 | `lspci` 有设备但 config space 全 `0xff` | PERST 100ms 不足（补丁 611 未应用）/ link training 失败 / 参考时钟抖动 | B 组 + `dmesg \| grep -i 'link.*up\|training'` |
-| 设备枚举 OK，BAR 大小为 0 或不对齐 | DTS `ranges` 不对 / config space 写入失败 | `lspci -vv -s 00:00.0`（看 BAR 行）+ dmesg 中 `BAR` 警告 |
+| 设备枚举 OK，BAR 大小为 0 或不保持一致 | DTS `ranges` 不对 / config space 写入失败 | `lspci -vv -s 00:00.0`（看 BAR 行）+ dmesg 中 `BAR` 警告 |
 | `lspci` 有设备但 `mt_wifi7` 不加载 | DTS 缺 `mt7992@0,0` 子节点 / `compatible` 不匹配 / `nvmem-cells` 引用错 | C 组 |
 | 驱动 probe 但 MAC 全 0/全 ff/随机 | `macaddr_factory_1e001c` 偏移错 / factory 分区未挂 / e2p 脚本失败 | D 组 |
 | IRQ 抓不到（驱动卡在 request_irq） | `interrupt-map` 未覆盖 INT A/B/C/D / MSI 控制器 phandle 错 | `cat /proc/interrupts \| grep -i pcie` + `dmesg \| grep -i irq` |
@@ -137,21 +137,21 @@ dmesg | grep -i AER                                     # 链路抖动/电源不
 ```bash
 dmesg | grep -iE 'mtk_pcie|pcie-mediatek' | head -20
 ```
-期望看到 `pcie-mediatek-gen3 11300000.pcie: PCIe link up` 或等价信息；若出现 `link down` / `timeout` → 跳 第 4 节「lspci 完全空」行。
+期望看到 `pcie-mediatek-gen3 11300000.pcie: PCIe link up` 或等价信息；若出现 `link down` / `timeout`，跳 第 4 节「lspci 完全空」行。
 
 **Step 2 — 设备枚举到了没**
 
 ```bash
 lspci -nnk
 ```
-期望出现 `0000:00:00.0 ... [14c3:7992]` 或类似 MT7992 vendor:device；若空 → 检查 PERST GPIO + `pcie0` DTS `status`。
+期望出现 `0000:00:00.0 ... [14c3:7992]` 或类似 MT7992 vendor:device；若空，检查 PERST GPIO + `pcie0` DTS `status`。
 
 **Step 3 — link 协商速率正确**
 
 ```bash
 lspci -vv -s 00:00.0 | grep -iE 'LnkSta|LnkCap'
 ```
-期望 `LnkSta: Speed 8GT/s (ok), Width x2 (ok)`（Gen3 x2）；若 Speed/Width 降级 → 第 2 节 coherent DMA 暂不动，先查电源/时钟。
+期望 `LnkSta: Speed 8GT/s (ok), Width x2 (ok)`（Gen3 x2）；若 Speed/Width 降级，查 第 2 节 coherent DMA 暂不动，先查电源/时钟。
 
 **Step 4 — 驱动 probe 成功 + 接口出现**
 
@@ -166,9 +166,9 @@ ls /sys/class/net/ | grep -E '^(ra|rai|wlan|phy)'
 ```bash
 cat /sys/class/net/ra0/address /sys/class/net/rai0/address 2>/dev/null
 ```
-期望两个 MAC 来自 factory 分区偏移 `0x1e001c`，且 band1 = base + 1。若是 `00:00:00:*` 或 locally administered bit 置位（第二个 nibble 含 2/6/A/E）→ 第 4 节「MAC 随机」行，查 nvmem。
+期望两个 MAC 来自 factory 分区偏移 `0x1e001c`，且 band1 = base + 1。若是 `00:00:00:*` 或 locally administered bit 置位（第二个 nibble 含 2/6/A/E），跳 第 4 节「MAC 随机」行，查 nvmem。
 
-**5 步全过 → MT7992 PCIe + 驱动 probe 成功，可进入 WED/wifi7 数据路径验证（见 REREAD_03）。**
+**5 步全过，MT7992 PCIe + 驱动 probe 成功，可进入 WED/wifi7 数据路径验证（见 REREAD_03）。**
 
 ---
 
@@ -188,7 +188,7 @@ cat /sys/class/net/ra0/address /sys/class/net/rai0/address 2>/dev/null
 
 1. **`lspci -nnk` 是否有 14c3:7992** — 否则去 Step 2；是则跳 Step 4。
 2. **`dmesg | grep -i pcie` 找控制器层错误** — 关注 `link.*down/timeout/training fail`。是 → 检查 PERST 100ms 补丁（`611`）是否打入 `build_dir/`，以及 PERST GPIO 极性。
-3. **`cat /proc/device-tree/soc/pcie@11300000/status`** — 必须是 `okay`；若被设成 `disabled` → DTS overlay 没生效，回溯 `mt7988d-tplink-tl-7dr7230-v2.dts`。
+3. **`cat /proc/device-tree/soc/pcie@11300000/status`** — 必须是 `okay`；若被设成 `disabled`，DTS overlay 没生效，回溯 `mt7988d-tplink-tl-7dr7230-v2.dts`。
 4. **`cat /proc/device-tree/.../pcie@0,0/mt7992@0,0/status`** — link up 但驱动不 probe 时，子节点 / `compatible` / `nvmem-cells` 出错。
 5. **`dmesg | grep -iE 'mt7992|mt76' + cat /sys/class/net/ra0/address`** — 驱动 probe + MAC 来自 factory；若 MAC 随机，查 `macaddr_factory_1e001c` 偏移与 factory 分区挂载（REREAD_01 已有调试链）。
 

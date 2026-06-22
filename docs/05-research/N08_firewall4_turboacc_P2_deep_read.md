@@ -1,18 +1,18 @@
-# N08: firewall4 / turboacc P2 深度阅读记录
+# N08: firewall4 / turboacc 中优先级 深度阅读记录
 
-> 第 4 轮 P2 代码研究产物。2026-06-22 会话 17 归档。
-> 来源：agent-12 explore 子 agent 仔细阅读后输出。
-> 目的：记录 firewall4 fullcone + flow-offload-disable + turboacc init.d 的关键事实，供刷机后实机调试参考。
+> 第 4 轮 中优先级 代码研究产物。2026-06-22 会话 17 归档。
+> 来源：子 agent 仔细阅读后输出。
+> 目的：记录 firewall4 fullcone + flow-offload-disable + turboacc init.d 的关键事实，供写入固件后实机调试参考。
 
 ---
 
 ## 1. 研究范围
 
-agent-65 速读 7 篇 docs/05-research/ 报告后筛出 24 条重读候选（P0 11 + P1 9 + P2 4），P2 实际是 2 个研究问题分布在 4 个源文件：
+子 agent 速读 7 篇 docs/05-research/ 报告后筛出 24 条重读候选（最高优先级 11 + 高优先级 9 + 中优先级 4），中优先级 实际是 2 个研究问题分布在 4 个源文件：
 
 | # | 路径 | 行数 | 来源 |
 |---|---|---|---|
-| 1 | docs/05-research/N07_firewall4_fullcone_HNAT_Research.md | 482 | agent-65 清单 #23 (§6.1+§6.5) + #24 (§3) |
+| 1 | docs/05-research/N07_firewall4_fullcone_HNAT_Research.md | 482 | 子 agent 清单 #23 (§6.1+§6.5) + #24 (§3) |
 | 2 | package/network/config/firewall4/patches/001-firewall4-add-support-for-fullcone-nat.patch | 216 | N07 §2 引用 |
 | 3 | package/network/config/firewall4/patches/002-forbid-using-flow-offload.patch | 22 | N07 §3 引用 |
 | 4 | package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc | 137 | N07 §7 引用 |
@@ -40,12 +40,12 @@ agent-65 速读 7 篇 docs/05-research/ 报告后筛出 24 条重读候选（P0 
 - fullcone 在 conntrack 层选择的映射必须先生效，HNAT 才能正确编程 PPE
 - fullcone permanent expectation 会延长 conntrack 生命周期，对 `fastpath_mh_eth_hnat_bind_rate=30`（默认）产生影响
 
-### 2.4 WED + fullcone 互动风险（N07 §9.2，刷机后必测）
+### 2.4 WED + fullcone 互动风险（N07 §9.2，写入固件后必测）
 
 - WED 卸载启用时 skb 自带 WED tag，进入 HNAT 时再叠加 fullcone permanent expectation
 - 是否会导致 `HIT_UNBIND_RATE_REACH` 阶段绑错接口需要实机流量测试
 - 测试方法：iperf3 UDP 双向流 + `cat /sys/kernel/debug/hnat/foe_dump`
-- 这是 v8.1 刷机后必须实测的"未知-未知"
+- 这是 v8.1 写入固件后必须实测的"尚未识别的风险"
 
 ---
 
@@ -149,7 +149,7 @@ option fullcone6            0
 - `fastpath_mh_eth_hnat_bind_rate=30`
 - `fullcone=2`
 
-### 5.2 刷机后必查项
+### 5.2 写入固件后必查项
 
 - `cat /etc/config/turboacc` 验证默认值
 - **不要给 `fastpath_mh_eth_hnat_ap` 填 IPv4**——会删 WAN 把设备变成纯 AP
@@ -157,7 +157,7 @@ option fullcone6            0
 
 ---
 
-## 6. 刷机后实测清单
+## 6. 写入固件后实测清单
 
 1. `nft list ruleset | grep fullcone` — 验证 nft 探测路径（ok 还是 fallback masquerade）
 2. `cat /etc/config/turboacc` — 验证默认值

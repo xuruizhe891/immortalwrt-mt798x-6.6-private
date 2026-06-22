@@ -16,7 +16,7 @@
 
 研究报告 3.4.4 节（行 701-728）实际只展开了 `hnat_winfo` / `hnat_winfo_pao` 两个嵌入式子结构的位定义（与 REREAD_02 第 1 节 100% 重叠），**没有覆盖**：整体表项字节布局、各条目类型差异、hash 算法、aging/counter 字段位置、表大小、SRAM 映射方式。
 
-→ 本文以仓内 `hnat.h` 内核驱动头文件为权威信息源，把这些缺口补齐，作为 v8.1 调试储备最后一项 P1。
+本文以仓内 `hnat.h` 内核驱动头文件为权威信息源，把这些缺口补齐，作为 v8.1 调试储备最后一项高优先级。
 
 ---
 
@@ -30,7 +30,7 @@
 | `MTK_HNAT_V2` | V2 | mt7981 / mt7986 | **96 字节** | `1`（与 V1 同值，硬件按 NETSYS 解释） | `ENTRY_96B` |
 | `MTK_HNAT_V3` | V3 | **mt7988（本仓 TL-7DR7230 v2）** | **128 字节** | `0` | `ENTRY_128B` |
 
-来源：`hnat.h:1016-1018` 宏定义 + `hnat.c:355-364` 寄存器配置代码。`ENTRY_80B` 与 `ENTRY_96B` 寄存器值同为 `1`，硬件按 NETSYS 版本解释 → 注意：寄存器值不能直接反推表项大小，必须结合 NETSYS 版本判断。
+来源：`hnat.h:1016-1018` 宏定义 + `hnat.c:355-364` 寄存器配置代码。`ENTRY_80B` 与 `ENTRY_96B` 寄存器值同为 `1`，硬件按 NETSYS 版本解释，注意：寄存器值不能直接反推表项大小，必须结合 NETSYS 版本判断。
 
 ### 1.2 表内最大条目数
 
@@ -44,9 +44,9 @@
  */
 ```
 
-→ V3 默认 **32K 条目**（每条 128 B），单 PPE 表占 SRAM **4 MiB**；本仓 `mt7988d` 启用 3 个 PPE（`MAX_PPE_NUM=3`，`hnat.h:875-876`），最坏占用 12 MiB SRAM。
+V3 默认 **32K 条目**（每条 128 B），单 PPE 表占 SRAM **4 MiB**；本仓 `mt7988d` 启用 3 个 PPE（`MAX_PPE_NUM=3`，`hnat.h:875-876`），最坏占用 12 MiB SRAM。
 
-回退策略：`hnat.c:475-477` 在 `dma_alloc_coherent()` 失败时把 `foe_etry_num` 减半重试（32K → 16K → 8K …），同时减小 `etry_num_cfg`。
+回退策略：`hnat.c:475-477` 在 `dma_alloc_coherent()` 失败时把 `foe_etry_num` 减半重试（32K 到 16K 到 8K …），同时减小 `etry_num_cfg`。
 
 ### 1.3 地址映射到 SRAM 的方式
 
@@ -287,9 +287,9 @@ V3 表项**自身不直接放 packets/bytes 计数**，counter 走独立 **MIB �
 ```c
 struct mib_entry {
     u32 byt_cnt_l;     /* bytes low 32 */
-    u16 byt_cnt_h;     /* bytes high 16  → 总 48 bit bytes */
+    u16 byt_cnt_h;     /* bytes high 16，总 48 bit bytes */
     u32 pkt_cnt_l;     /* packets low 32 */
-    u8  pkt_cnt_h;     /* packets high 8 → 总 40 bit packets */
+    u8  pkt_cnt_h;     /* packets high 8，总 40 bit packets */
     u8  resv0;
     u32 resv1;
 };
@@ -325,7 +325,7 @@ PPE_ID = 1
 
 每行 `dbg_dump_entry()` 输出**仅含**：表项类型字符串 + `hash_index`（即 PPE table 下标，0..32767）+ 原始 IP/port + 改写后 IP/port。**不显示** MAC / VLAN / PPPoE / winfo / counter / state / timestamp（这些字段要看 `hnat_static_entry` / `hnat_ext_entry` 或自己加 `seq_printf`）。
 
-### 7.2 实战字段对照（一行 NAPT 输出 → 表项字段）
+### 7.2 实战字段对照（一行 NAPT 输出到表项字段）
 
 ```
 NAPT(12345): 192.168.1.100:54321->8.8.8.8:443 => 1.2.3.4:54321->8.8.8.8:443
@@ -362,7 +362,7 @@ NAPT(12345): 192.168.1.100:54321->8.8.8.8:443 => 1.2.3.4:54321->8.8.8.8:443
 
 `winfo_pao` 是 **byte 72-75**（4 字节），V3 新增（`hnat.h:428`）。
 
-→ winfo+winfo_pao 共 **8 字节**，是 V3 128 B 表项尾部 16 字节（68-83）的核心 WiFi 直通信息区，配合最后的 `cdrt_id/tops_entry/tport_id` (byte 76-79)。
+winfo+winfo_pao 共 **8 字节**，是 V3 128 B 表项尾部 16 字节（68-83）的核心 WiFi 直通信息区，配合最后的 `cdrt_id/tops_entry/tport_id` (byte 76-79)。
 
 ### 8.2 与表项整体的关系
 
@@ -381,7 +381,7 @@ NAPT(12345): 192.168.1.100:54321->8.8.8.8:443 => 1.2.3.4:54321->8.8.8.8:443
 按"出问题时优先看什么"排序：
 
 1. **看是否有条目**：`cat /sys/kernel/debug/hnat/hnat_entry | grep -c NAPT`。0 条说明 PPE 完全没卸载，先查 hnat.ko 加载、`wifi_hook_if[]` 注册（REREAD_02 第 5 节）。
-2. **看 PPE_ID 分布**：3 个 PPE 是否都有流量。若只 PPE0 有，PPE1/PPE2 全空，可能 GDMA → PPE 端口映射 `GDMA*_FWD_CFG`（`hnat.h:112-114`）配置错（应 round-robin 到 NR_PPE0/1/2_PORT，`hnat.h:1156-1158`）。
+2. **看 PPE_ID 分布**：3 个 PPE 是否都有流量。若只 PPE0 有，PPE1/PPE2 全空，可能 GDMA 到 PPE 端口映射 `GDMA*_FWD_CFG`（`hnat.h:112-114`）配置错（应 round-robin 到 NR_PPE0/1/2_PORT，`hnat.h:1156-1158`）。
 3. **看条目类型**：WiFi 转发应该是 `NAPT` (IPV4_HNAPT) 或 `IPv6_5T` / `IPv6_HNAPT`；若只看到大量 `IPv6_5T` 而无 `IPv6_HNAPT`，且实际有 IPv6 NAT 用户，说明 IPv6 NAPT V3 新特性未启用。
 4. **看 hash_index 分布**：若集中在前 1024 项，表大小可能被回退到 1K（DMA 分配失败回退路径 `hnat.c:475-480`），`cat /sys/kernel/debug/hnat/hnat_setting` 确认 `foe_etry_num`。
 5. **看转换是否生效**：`NAPT(x): A:p1->B:p2 => C:p1->B:p2`，C 应为 WAN 公网 IP；若 C == A，说明 SNAT 未生效或 hairpin 流。
@@ -393,8 +393,8 @@ NAPT(12345): 192.168.1.100:54321->8.8.8.8:443 => 1.2.3.4:54321->8.8.8.8:443
 
 `cat hnat_entry` 默认不打印 winfo，但可通过侧面验证：
 
-- 若 BIND 条目持续累积但 STA 实际收不到包 → winfo.wcid / bssid 错（看 WED 描述符 dump，REREAD_03 第 3 节）。
-- `dmesg | grep "mtk_sw_nat_hook_tx"` 应看到 hook 调用计数，若 0 → WHNAT 模块未绑定 hook 函数指针（`hnat.c:570-580` `hnat_enable_hook()` 未执行）。
+- 若 BIND 条目持续累积但 STA 实际收不到包，winfo.wcid / bssid 错（看 WED 描述符 dump，REREAD_03 第 3 节）。
+- `dmesg | grep "mtk_sw_nat_hook_tx"` 应看到 hook 调用计数，若 0，WHNAT 模块未绑定 hook 函数指针（`hnat.c:570-580` `hnat_enable_hook()` 未执行）。
 
 ### 9.2 v8.1 现阶段重点关注（mt7988 / TL-7DR7230 v2）
 
@@ -413,7 +413,7 @@ NAPT(12345): 192.168.1.100:54321->8.8.8.8:443 => 1.2.3.4:54321->8.8.8.8:443
 | REREAD_02 第 5 节 | hnat debugfs 命令清单 | 不复读命令，只说 `hnat_entry` 一行的字段对照表（见第 7 节） |
 | REREAD_03 全篇 | WED 数据路径 + EXPORT_SYMBOL + hook 链 | 不复读 WED，只说 winfo 通过 WED 直通 WiFi descriptor |
 
-→ 本篇是 REREAD_02 / REREAD_03 在"PPE 表项整体布局"维度的补全，三篇并读即可覆盖 V3 HNAT 数据路径排查所需全部硬件结构知识。
+本篇是 REREAD_02 / REREAD_03 在"PPE 表项整体布局"维度的补全，三篇并读即可覆盖 V3 HNAT 数据路径排查所需全部硬件结构知识。
 
 ---
 

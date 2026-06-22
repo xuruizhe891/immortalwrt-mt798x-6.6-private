@@ -2,7 +2,7 @@
 
 > 目标：固化 immortalwrt 仓内 MTK 代码 (`package/mtk/`) 的事实地图，作为未来任意一次调试 session 的索引。
 > 仓库 `/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2`，分支 `tmp/v8.1-work`，HEAD `abbb80dd`。
-> 数据来源：子 agent agent-54（applications 侧）+ agent-55（drivers 侧）的事实清单，主 agent 二次复核后整合。
+> 数据来源：子 agent A（applications 侧）+ 子 agent B（drivers 侧）的事实清单，主 agent 二次复核后整合。
 > 设备：TP-Link TL-7DR7230 v2，主控 MT7988D，无线 MT7992 (BE7200) 单卡 DBDC。
 
 ---
@@ -10,16 +10,16 @@
 ## 0. 关键发现速览（先看这里）
 
 ### 0.1 v8.1 BSS Color UI 链路是**断**的
-v8.1 在 `wireless-mtk.js:1095` 加了 `bss_color` 输入框、在 `mtwifi_cfg` lua 加了 `bss_color → BSSColorValue` 翻译，但 `package/mtk/applications/mtwifi-cfg/files/netifd/mtwifi.sh:17-19` 的 netifd 字段注册**完全没注册** `bss_color` 或 `he_bss_color`：
+v8.1 在 `wireless-mtk.js:1095` 加了 `bss_color` 输入框、在 `mtwifi_cfg` lua 加了 `bss_color 到 BSSColorValue` 翻译，但 `package/mtk/applications/mtwifi-cfg/files/netifd/mtwifi.sh:17-19` 的 netifd 字段注册**完全没注册** `bss_color` 或 `he_bss_color`：
 ```sh
 config_add_int txpower beacon_int                              # 没有 bss_color
 config_add_boolean mu_beamformer dbdc_main whnat               # 也没有
 config_add_string country twt
 ```
-netifd 把未注册的字段在 wifi-device 段直接丢弃 → mtwifi_cfg 永远收不到 → 整条 UI→dat 链路自始至终未工作。
+netifd 把未注册的字段在 wifi-device 段直接丢弃，导致 mtwifi_cfg 永远收不到，导致整条 UI 到 dat 链路自始至终未工作。
 实机闭源 5.2 看到的 BSS Color（2.4G=31/5G=52）和 v8.1 的 UCI 设置无关；v8.1 的 dat 模板 `BSSColorValue=48/52` 是硬写入生效的来源。
 **结论**：v8.1 当前编译出的版本即使 UCI 写 `bss_color='24'`，dat 也只会拿到模板硬写的 48/52。修复需三处同改：
-- `wireless-mtk.js:1095` 改字段名为 `he_bss_color`（对齐实机 + mac80211 主线）
+- `wireless-mtk.js:1095` 改字段名为 `he_bss_color`（与实机 + mac80211 主线保持一致）
 - `mtwifi_cfg` lua 同步改 `cfg.config.he_bss_color`
 - `mtwifi.sh:17` 加 `he_bss_color` 到 `config_add_int`
 
@@ -29,15 +29,14 @@ iw 升级到 6.17 后 `package/network/utils/iw/patches/001-nl80211_h_sync.patch
 ### 0.3 driver ko 加载链（实测 + 源码双印证）
 按 `wifi-select_sku.sh` 与各包 `AUTOLOAD` 序号汇总：
 ```
-mtk_warp (60) → mt_wifi_cmn (60) → mt_wifi (61) → mtk_hwifi (62) → 
-mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
+mtk_warp (60) 到 mt_wifi_cmn (60) 到 mt_wifi (61) 到 mtk_hwifi (62) 到 mtk_pci (63) 到 connac_if (63) 到 mtk_wed (64) 到 en_npu (65) 到 mt7992 (66)
 ```
 实机闭源 5.2 抓到的链路：`mt_wifi + mtk_hwifi + connac_if + mtk_pci + mtk_wed + mt7992 + mt799a + warp`（无 mt_whnat、无 mtfwd、无 mt_warp_proxy），与本仓打包结构完全吻合，仅 `mt_wifi_cmn` 和 `en_npu` 在实机未看到（前者实机可能被合进 mt_wifi、后者实机未启用）。
 
 ### 0.4 MT7992 走 mt_wifi7 而非 mt_hwifi
 `mt_hwifi/` 和 `mt_wifi7/` 的 `src/` 同源（`diff -rq` 仅 `chip/mt7992/mt7992.c` 不同），但打包的 ko 不同：
-- `mt_wifi7` → `mt_wifi.ko`（主驱动）+ profile 模板（PROFILING_SUPPORT 时）+ wifi/e2p init 脚本
-- `mt_hwifi` → `mtk_hwifi.ko/mtk_pci.ko/mtk_wed.ko/connac_if.ko/en_npu.ko/mt7992.ko`（PCI+WED+chip-specific）
+- `mt_wifi7` 到 `mt_wifi.ko`（主驱动）+ profile 模板（PROFILING_SUPPORT 时）+ wifi/e2p init 脚本
+- `mt_hwifi` 到 `mtk_hwifi.ko/mtk_pci.ko/mtk_wed.ko/connac_if.ko/en_npu.ko/mt7992.ko`（PCI+WED+chip-specific）
 两包必须同装才能运行 mt7992。WHNAT 只在 mt_wifi7 一侧定义（mt_hwifi 无 WHNAT 配置项）。
 
 ---
@@ -46,9 +45,9 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 
 ### 1.1 `mtwifi-cfg/`（已精读，本报告复述关键点）
 - `files/netifd/mtwifi.sh:17-19` netifd 字段注册**遗漏** `bss_color/he_bss_color/serialize/he_protection/he_short_gi/he_mu_*`（影响 0.1 节）
-- `files/mtwifi-cfg/mtwifi_defs.lua` 的 `reinstall_cfgs` 已加 `BSSColorValue`；`enc2dat` 已修 psk+tkip → TKIP/TKIPAES、补 sae+ccmp/sae-mixed+ccmp
-- 翻译 `bss_color → BSSColorValue` 已在 mtwifi_cfg lua 加上；但因 0.1 节链断导致永远走 else 分支 fallback 到 48/52
-- sta/apcli 分支 `enc2dat` 缺 nil-guard（M5 待修，见 519 行附近）
+- `files/mtwifi-cfg/mtwifi_defs.lua` 的 `reinstall_cfgs` 已加 `BSSColorValue`；`enc2dat` 已修 psk+tkip 改为 TKIP/TKIPAES、补 sae+ccmp/sae-mixed+ccmp
+- 翻译 `bss_color 到 BSSColorValue` 已在 mtwifi_cfg lua 加上；但因 0.1 节链断导致永远走 else 分支 回退（fallback）到 48/52
+- sta/apcli 分支 `enc2dat` 缺 nil-guard（一般 待修，见 519 行附近）
 
 ### 1.2 `luci-app-mtwifi-cfg/`（已精读）
 - `wireless-mtk.js:1095` BSSColor 输入框用 `bss_color`（错，应改 `he_bss_color`）
@@ -60,12 +59,12 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 - 同时安装 `libdatconf.h`/`libdatconf.a` 供潜在 C 客户端使用
 
 ### 1.4 `luci-app-mtk/`（独立 LuCI 面板，与 mtwifi-cfg 并行）
-**关键事实**（agent-54 列出，主 agent 复核保留要点）：
+**关键事实**（子 agent A 列出，主 agent 复核保留要点）：
 - `src/mtwifi.h:121-205` 驱动 cipher/AKM 位图枚举（SEC_CIPHER_TKIP/CCMP128/CCMP256/GCMP128/GCMP256/BIP_*）
 - `src/security.c` 把 bitmask 反查成 UCI 字符串：`AES/TKIP/TKIPAES/CCMP256/GCMP128/GCMP256/BIP-*`
 - `root/usr/lib/lua/mtkwifi.lua:18,195-232` **直接 `require("datconf")` 读写 dat**——与 mtwifi-cfg 完全独立的另一条配置路径
-- `mtkwifi.lua:556-712` DevicePropertyMap **不含 MT7992/MT7988**（只有 7986/7981/7916）→ MT7992 在该面板里没默认值兜底
-- `mtkwifi.lua:962-972` DBDC 接口前缀映射：mainidx=1 → `ra/rax`、`apcli/apclix`；TL-7DR7230 v2 走 `ra0`/`rax0`
+- `mtkwifi.lua:556-712` DevicePropertyMap **不含 MT7992/MT7988**（只有 7986/7981/7916），导致 MT7992 在该面板里没默认值兜底
+- `mtkwifi.lua:962-972` DBDC 接口前缀映射：mainidx=1 到 `ra/rax`、`apcli/apclix`；TL-7DR7230 v2 走 `ra0`/`rax0`
 - `mtkwifi.lua:1319-1329` `dbdcBandName` 优先看 profile 文件名 `2g/5g`，否则按 devband 推断
 - `root/sbin/l1dat` 提供 `genconfig/idx2if/if2zone/if2dat/zone2if/if2dbdcidx` 子命令，是所有 e2p/zone/dat 路径互查的入口
 - **mt_wifi_dev_cfg.htm:78** dat 字段是 `BSSColorValue`，UI 名 `BssColor`，仅 HE 模式（WirelessMode 16/17/18）显示
@@ -76,22 +75,22 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 > 双套面板共存风险：用户从 luci-app-mtk 改 dat 字段会直接写入 `/etc/wireless/mediatek/*.dat`，下次 `wifi reload` 时 mtwifi-cfg 又会用 UCI 重新生成 dat 覆盖。建议二选一保留，本仓应保留 mtwifi-cfg 路径，luci-app-mtk 可只读化或下线（待主 agent 决策）。
 
 ### 1.5 `mt798x-2p5g-phy-firmware-internal/`
-- mt7988 走 `files/mt7988/i2p5ge-phy-pmb.bin` 一个 firmware blob → `/lib/firmware/mediatek/mt7988/`
+- mt7988 走 `files/mt7988/i2p5ge-phy-pmb.bin` 一个 firmware blob 到 `/lib/firmware/mediatek/mt7988/`
 - 启用条件：`CONFIG_WARP_CHIPSET="mt7988"` 时才安装（**前置依赖**）
 - 内核模块 `mtk-2p5ge.ko` 来自 Linux 内核树 `drivers/net/phy/mediatek/mtk-2p5ge.c`，AUTOLOAD=73
 
 ### 1.6 `mtk-smp/`（重要：影响中断负载均衡）
-- `files/smp.sh:791-824` board_name 含 `7988` → 走 `MT7990_whnat` 分支
-- **mt7988 nvram zone 命名是 `dev00/dev01/dev02`**（其他平台是 `dev1/dev2/dev3`）→ `l1profile.dat` 中 `nvram_zone=dev00` 是 mt7988 专属
+- `files/smp.sh:791-824` board_name 含 `7988`：走 `MT7990_whnat` 分支
+- **mt7988 nvram zone 命名是 `dev00/dev01/dev02`**（其他平台是 `dev1/dev2/dev3`）：`l1profile.dat` 中 `nvram_zone=dev00` 是 mt7988 专属
 - wifi 中断 IRQ 237/238 默认绑 CPU0+CPU1，eth_rx0-3=221-224 IRQ 分布到 4 个 CPU，eth_tx=229 绑 CPU2+CPU3
-- 启动序号 99（最后一个 init.d）→ 在 turboacc(90) 与所有 wifi 启动后才跑
+- 启动序号 99（最后一个 init.d）：在 turboacc(90) 与所有 wifi 启动后才执行
 - `disable_gro_fraglist()` 在最后关 GRO fraglist，影响吞吐基线
 
 ### 1.7 `mtkhqos_util/`
-- 启动序号 19（早于 turboacc=90）→ HQoS 在 turboacc 前完成初始化
+- 启动序号 19（早于 turboacc=90）：HQoS 在 turboacc 前完成初始化
 - 接口：`/sys/kernel/debug/hnat/{hook_toggle,qos_toggle,qdma_sch{0,1},qdma_txq{0..63}}`
 - 三态：hnat=0 全关 / hnat=1,hqos=0 仅 HNAT / hnat=1,hqos=1 HNAT+HQoS 调度
-- 配置默认 16 队列，脚本默认 64，存在冲突（agent-54 标记，主 agent 确认）
+- 配置默认 16 队列，脚本默认 64，存在冲突（子 agent 标记，主 agent 确认）
 - 仅 mt7981 走双调度器，mt7988 走单 sch
 
 ### 1.8 `luci-app-turboacc-mtk/`
@@ -103,7 +102,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 
 ### 1.9 `luci-app-eqos-mtk/`
 - 启动时强制把 turboacc 的 bind_rate 改成 5（"踩"配置）
-- 客户端 IP → `qdma_txq{1..31}`（上传 sch2）/`qdma_txq{33..63}`（下载 sch3）
+- 客户端 IP 到 `qdma_txq{1..31}`（上传 sch2）/`qdma_txq{33..63}`（下载 sch3）
 - 与 mtkhqos_util **共用** hnat debugfs 接口（潜在冲突）
 
 ### 1.10 `switch/` `regs/` `mii_mgr/`
@@ -142,7 +141,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 - `DBDC_MODE=0`（同时启用 b0+b1）
 - `WirelessMode=22;22`（HE/AX 2.4G）
 - `EHT_ApBw=1;1`（40MHz）
-- **`BSSColorValue=48`（v8.1 硬写入，agent-55 第 440 行确认）**
+- **`BSSColorValue=48`（v8.1 硬写入，子 agent B 第 440 行确认）**
 
 **`files/mt7992/mt7992.b1.dat`**（5G，462 行，已被本仓改）：
 - `AuthMode=WPA2PSK`、`EncrypType=AES`
@@ -150,7 +149,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 - `Vht1024QamSupport=1`
 - `WirelessMode=23`（HE/AX 5G + EHT）
 - `EHT_ApBw=3`（160MHz）
-- **`BSSColorValue=52`（v8.1 硬写入，agent-55 第 443 行确认）**
+- **`BSSColorValue=52`（v8.1 硬写入，子 agent B 第 443 行确认）**
 
 **SDB 组（`BE3600SBD/`，本设备不用）**：含 b0.2g/b0.5g/b1.5g/b1.6g 多 band 模板；6G 模板强制 `AuthMode=WPA3PSK`、`PMFMFPR=1`、含完整 AFC 字段、`Channel=37`、`WirelessMode=24`、`Force6gOpen=1`；这些模板的 `BSSColorValue=255`（未配置占位）。
 
@@ -160,12 +159,12 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 - **3 个 patch**（仅 Linux 6.6 兼容性）：
   1. `970-fix-linux-6.6-fortify-warnings.patch`（683 行）—— `__FORTIFY_SOURCE` 引发的 memcpy/memset 警告批量替换
   2. `971-fix-gpl-symbol-ktime-get.patch`（238 行）—— 删 `mt_ktime_get*` wrapper，转给 mt_wifi_cmn 提供
-  3. `972-fix-PeerProbeReqSanity.patch`（62 行）—— Probe Req 中 vendor IE 在 SSID 前时不再误判，日志级别 ERROR → WARN
-- **`files/wifi_e2p.init`**（**本仓改过**，含 `# rz: v8.1` 注释）：仅 `tplink,tl-7dr7230-v1|v2` 板上跑，从 `factory` 分区 `head -c $((offset+size))` 提取 e2p → `/lib/firmware/e2p`，用 `mtd_get_mac_binary factory 0x1e001c` 取 MAC，dd patch 到 e2p + 三种候选 EEPROM.bin 的 offset 4（band0）/ offset 10（band1 = real+1）。START=07。
+  3. `972-fix-PeerProbeReqSanity.patch`（62 行）—— Probe Req 中 vendor IE 在 SSID 前时不再误判，日志级别 ERROR 改为 WARN
+- **`files/wifi_e2p.init`**（**本仓改过**，含 `# rz: v8.1` 注释）：仅 `tplink,tl-7dr7230-v1|v2` 板上执行，从 `factory` 分区 `head -c $((offset+size))` 提取 e2p 到 `/lib/firmware/e2p`，用 `mtd_get_mac_binary factory 0x1e001c` 取 MAC，dd patch 到 e2p + 三种候选 EEPROM.bin 的 offset 4（band0）/ offset 10（band1 = real+1）。START=07。
 - **`files/wifi_e2p_sdb.init`**：上游通用版，**仅 SDB 安装**（覆盖 wifi_e2p.init），不做 MAC patch。本设备不用。
-- **`files/wifi_fw_path.init`**：START=09，把 `/sys/module/firmware_class/parameters/path` 设为 `/etc/wireless` → 驱动 `request_firmware` 先找 `/etc/wireless/<name>` 再回退到 `/lib/firmware/<name>`
+- **`files/wifi_fw_path.init`**：START=09，把 `/sys/module/firmware_class/parameters/path` 设为 `/etc/wireless`，导致驱动 `request_firmware` 先找 `/etc/wireless/<name>` 再回退到 `/lib/firmware/<name>`
 - **`files/wifi_testmode.init`**：START=08，从 factory `0x1af` 读 1 字节判断是否进 testmode
-- **`files/wifi-select_sku.sh`**：SDB 模式切 band 组合（symlink `l1profile_{1,2,3}.dat` → `l1profile.dat`、symlink `WIFI_*_{4,5,6}_1_*.bin` → `_1_1_*.bin`）；模块加载链权威来源
+- **`files/wifi-select_sku.sh`**：SDB 模式切 band 组合（symlink `l1profile_{1,2,3}.dat` 到 `l1profile.dat`、symlink `WIFI_*_{4,5,6}_1_*.bin` 到 `_1_1_*.bin`）；模块加载链权威来源
 - `bin/mt7992/rebb/` 含 66 个固件 bin（EEPROM 模板 + MCU patch + RAM_CODE + PHY/WACPU + casan/TESTMODE/idx 变种），文件名编码 `_1_1` 非 SDB / `_{4,5,6}_1` SDB 三组合
 - `Makefile:478-515` **当 `MTK_WIFI7_PROFILING_SUPPORT=y` 时驱动的 dat 模板会覆盖 wifi-profile**，会把 `BSSColorValue=48/52` 重置成 255 —— **本仓务必保持 `PROFILING_SUPPORT=n`**
 
@@ -180,7 +179,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 ### 2.4 `warp/` 包
 - 0 patch、0 files/init 脚本
 - `mtk_warp.ko` AUTOLOAD=60，依赖 `kmod-mediatek_hnat`
-- mt7988 → WARP_CHIPSET=mt7988、WARP_VERSION=3、WARP_CONFIG_MODE=0、`WED_HW_RRO_SUPPORT=y`
+- mt7988 到 WARP_CHIPSET=mt7988、WARP_VERSION=3、WARP_CONFIG_MODE=0、`WED_HW_RRO_SUPPORT=y`
 - mt7988 WED 含 **3 个 WOCPU**（`7988_WOCPU{0,1,2}_RAM_CODE_release.bin`）
 
 ### 2.5 `mt_wifi_cmn/` 包
@@ -197,7 +196,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 | 1 | BSS Color | dat: `BSSColorValue`；UI（mtwifi-cfg）: `bss_color`（错）；UI（luci-app-mtk）: `BssColor` | wireless-mtk.js:1095、mt7992.b0.dat:440、mt7992.b1.dat:443、mt_wifi_dev_cfg.htm:78 | **链路断**，dat 硬写 48/52 生效 |
 | 2 | cipher 映射 | dat: `AuthMode`/`EncrypType` 字符串；驱动: bitmask 枚举 | mtwifi.h:121-205、security.c、mtwifi_defs.lua enc2dat | mtwifi 分支已限制为 auto/ccmp/gcmp256（v8.1-debug） |
 | 3 | WED/WHNAT/WARP/HNAT | dat: `WHNAT`；debugfs: `/sys/kernel/debug/hnat/*`；ko 链: `mt_wifi_cmn→mt_wifi→mtk_hwifi→connac_if→mtk_pci→mtk_wed→mt7992` | mt7992.1.dat:7、chip_cfg.htm:77、smp.sh:43、turboacc/init.d | 默认 WHNAT=1，turboacc 仅 mediatek_hnat 引擎 |
-| 4 | e2p/MAC | `/etc/wireless/l1profile.dat` → `INDEX0_EEPROM_*` → factory mtd 提取 → `/lib/firmware/e2p` + MAC patch | wifi_e2p.init（v8.1 改）、wifi_fw_path.init、l1profile.dat | 板专属逻辑，TL-7DR7230 v1/v2 才跑 |
+| 4 | e2p/MAC | `/etc/wireless/l1profile.dat` → `INDEX0_EEPROM_*` → factory mtd 提取 → `/lib/firmware/e2p` + MAC patch | wifi_e2p.init（v8.1 改）、wifi_fw_path.init、l1profile.dat | 板专属逻辑，TL-7DR7230 v1/v2 才执行 |
 | 5 | DBDC | dat: `DBDC_MODE`；profile_path 分号语法；接口前缀 ra/rax、apcli/apclix | mt7992.b0.dat:98、mtkwifi.lua:1319 | 默认 DBDC_MODE=0（同时启用 b0+b1） |
 | 6 | serialize/isolate | dat: `NoForwarding`（per-vif）；UCI: `isolate` | mtwifi.sh:24（已注册 isolate）、mt_wifi_vif_cfg.htm:400 | isolate 未在 mtwifi_cfg 消费、`serialize` 全仓无引用 |
 | 7 | UI→dat 并行翻译 | mtwifi-cfg (lua) vs luci-app-mtk (lua 直接 datconf) | mtwifi_cfg、mtkwifi.lua:18 | 双路径共存，存在覆盖风险 |
@@ -206,14 +205,14 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 
 ## 4. 主要待修事项（按优先级）
 
-1. **P0** iw patch 冲突：cherry-pick `0d470b90`（编译脚本中已用 `git cherry-pick --no-commit` 临时引入，不写 commit）
-2. **P0** BSS Color UI 链路断：三处同改 `wireless-mtk.js` + `mtwifi_cfg` + `mtwifi.sh`，待第二轮诊断块 1 验证 UCI 字段名（预期 `he_bss_color`）
-3. **P1** 根 `.config` vs `configs/tl-7dr7230-v2.config` 版本号不一致：编译前需 `cp configs/tl-7dr7230-v2.config .config && make defconfig`
-4. **P1** sta/apcli `enc2dat` 缺 nil-guard（mtwifi_cfg lua 519 行附近）
-5. **P2** `MTK_WIFI7_PROFILING_SUPPORT` 必须保持 `n`，防止 wifi-profile 的 dat 被驱动备份模板覆盖
-6. **P2** luci-app-mtk 与 mtwifi-cfg 双面板共存——建议保留 mtwifi-cfg，luci-app-mtk 只读化（待用户决策，不在 v8.1 阶段动）
-7. **P3** turboacc `fastpath_mh_eth_hnat_ap` 字段 IPv4 时的"强制纯 AP"破坏性逻辑——需文档化为已知坑
-8. **P3** mtkhqos vs eqos 共用 hnat debugfs——开启时择一
+1. **最高优先级** iw patch 冲突：cherry-pick `0d470b90`（编译脚本中已用 `git cherry-pick --no-commit` 临时引入，不写 commit）
+2. **最高优先级** BSS Color UI 链路断：三处同改 `wireless-mtk.js` + `mtwifi_cfg` + `mtwifi.sh`，待第二轮诊断块 1 验证 UCI 字段名（预期 `he_bss_color`）
+3. **高优先级** 根 `.config` vs `configs/tl-7dr7230-v2.config` 版本号不一致：编译前需 `cp configs/tl-7dr7230-v2.config .config && make defconfig`
+4. **高优先级** sta/apcli `enc2dat` 缺 nil-guard（mtwifi_cfg lua 519 行附近）
+5. **中优先级** `MTK_WIFI7_PROFILING_SUPPORT` 必须保持 `n`，防止 wifi-profile 的 dat 被驱动备份模板覆盖
+6. **中优先级** luci-app-mtk 与 mtwifi-cfg 双面板共存——建议保留 mtwifi-cfg，luci-app-mtk 只读化（待用户决策，不在 v8.1 阶段动）
+7. **低优先级** turboacc `fastpath_mh_eth_hnat_ap` 字段 IPv4 时的"强制纯 AP"破坏性逻辑——需文档化为已知坑
+8. **低优先级** mtkhqos vs eqos 共用 hnat debugfs——开启时择一
 
 ---
 
@@ -221,7 +220,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 
 | # | 路径 | 原因 |
 |---|---|---|
-| 1 | `dl/datconf-757f9679.tar.bz2` 内的 C 源码 | dat 字段分号 token 分隔规则、转义规则 |
+| 1 | `dl/datconf-757f9679.tar.bz2` 内的 C 源码 | dat 字段分号标记（token）分隔规则、转义规则 |
 | 2 | `luci-app-mtk/luasrc/view/admin_mtk/mtk_wifi_apcli.htm`（1139 行）| APCli/STA 模式 cipher 限制详细 |
 | 3 | `mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c` | mt_wifi7 与 mt_hwifi 源树唯一不同的文件（闭源 C） |
 | 4 | `mt_wifi7/src/mt_wifi/profiles/mt7992/map_mt7992.dbdc.{b0,b1}.dat` | EasyMesh / MAP 专用模板（WHNAT=0、DBDC_MODE=1） |
@@ -230,7 +229,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 | 7 | luci-app-mtk 中 `inspect.lua`、`shuci.lua` | 死代码（shuci 无引用）、调试 pretty-printer |
 | 8 | `mt_wifi7/src/wlan_hwifi/scripts/hostapd.conf` | 与 mtwifi.lua 协同性 |
 | 9 | wifi-profile 与 mt_wifi7/profiles 完整 diff | 仅对 BSSColorValue/AuthMode 等抽样过 |
-| 10 | 实机第二轮诊断块 2-6（用户暂停未跑）| netifd 实际跑的 mtwifi.sh、UCI 字段名权威验证 |
+| 10 | 实机第二轮诊断块 2-6（用户暂停未执行）| netifd 实际执行的 mtwifi.sh、UCI 字段名权威验证 |
 
 ---
 
@@ -238,11 +237,11 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 
 需要找某个事实时，按以下顺序：
 
-- **UCI → dat 字段映射**：先看 `mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua`（reinstall_cfgs、enc2dat 表）
+- **UCI 到 dat 字段映射**：先看 `mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua`（reinstall_cfgs、enc2dat 表）
 - **netifd 字段注册（哪些 UCI 字段会被丢弃）**：`mtwifi-cfg/files/netifd/mtwifi.sh:16-28`
 - **dat 字段默认值（特别是 BSSColorValue/WHNAT/Channel）**：`wifi-profile/files/mt7992/mt7992.b{0,1}.dat`
 - **驱动初始化模板（L1）**：`wifi-profile/files/mt7992/mt7992.1.dat`
-- **e2p 加载链**：`/etc/wireless/l1profile.dat` → `mt_wifi7/files/wifi_e2p.init`（板专属）→ `wifi_fw_path.init` → 内核 `request_firmware`
+- **e2p 加载链**：`/etc/wireless/l1profile.dat` 到 `mt_wifi7/files/wifi_e2p.init`（板专属）到 `wifi_fw_path.init` 到 内核 `request_firmware`
 - **ko 加载顺序**：`mt_wifi7/files/wifi-select_sku.sh`（最权威）+ 各包 Makefile AUTOLOAD 序号
 - **driver Kconfig 全表**：`mt_wifi7/Makefile:15-292`（278 项）
 - **cipher/AKM 全量枚举**：`luci-app-mtk/src/mtwifi.h:121-205` + `security.c`
@@ -254,7 +253,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 ---
 
 > 报告完。下一次需要查 MTK 代码时优先看本文件，不必再重新搜索整个 `package/mtk/`。
-> 已读文件清单与刻意未读清单留存于子 agent 原始报告（agent-54/agent-55），未整合进本文档。
+> 已读文件清单与刻意未读清单留存于子 agent 原始报告（子 agent A/子 agent B），未整合进本文档。
 
 ---
 
@@ -263,7 +262,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 ### 7.1 datconf C 源码
 
 > 数据来源：`dl/datconf-757f9679.tar.bz2` 临时解压精读（读完即删，未污染工作树）。原 5.1 节"未读但可能相关"第 1 条已落实。
-> CMake 默认 `L1_PROFILE_PATH=/etc/wireless/l1profile.dat`（CMakeLists.txt:6）。本仓 Makefile 未覆盖该 CMAKE_OPTIONS，所以编出来就用这个路径。
+> CMake 默认 `L1_PROFILE_PATH=/etc/wireless/l1profile.dat`（CMakeLists.txt:6）。本仓 Makefile 未覆盖该 CMAKE_OPTIONS，所以编译产出后就用这个路径。
 
 #### 7.1.1 已读源文件清单
 
@@ -274,7 +273,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 | `kvcutil/libkvcutil.c` | 1157 | 解析 / 加载 / 提交 / 增删改查 / 枚举的全部实现 |
 | `kvcutil/kvcedit.c` | 518 | 通用 kvc CLI（list/count/get/set/unset/batch） |
 | `datconf/libdatconf.h` | 56 | datconf 公共 API（dat_load / dat_*_indexed_value）|
-| `datconf/libdatconf.c` | 330 | dat 加载封装（含 SSID nostrip 白名单 + l1profile 索引解析 + `;` token 拆分） |
+| `datconf/libdatconf.c` | 330 | dat 加载封装（含 SSID nostrip 白名单 + l1profile 索引解析 + `;` 标记拆分） |
 | `datconf/datconf.c` | 515 | datconf CLI（多了 `-i <idx>` 用于按 `;` 索引读写） |
 | `datconf/lua/datconf.c` | 490 | lua C 模块 `datconf.so` 实现（注册 metatable）|
 
@@ -292,7 +291,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 
 > **结论**：dat 文件就是"一行一对 `key=value`，按第一个 `=` 切，无引号无转义"，所有"列表语义"都是上层（datconf / lua / mtwifi-cfg）自行解释。
 
-#### 7.1.3 分号 `;` 多 token 字段的真相
+#### 7.1.3 分号 `;` 多标记字段的真相
 
 `;` **不是** kvcutil 解析器认识的字符，整段 `WPA2PSKWPA3PSK;OPEN` 在 kvc 层只是一整串 value。`;` 语义完全由两条路径实现：
 
@@ -300,7 +299,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
    - datconf CLI 的 `-i <idx>` 参数走这条（datconf.c:66-105 do_get/do_set）。
 2. **lua 侧**：mtwifi-cfg 不用 C 侧 `dat_*_indexed_value`，而是在 lua 用 `mtwifi_utils.token_set/token_get`（`mtwifi_utils.lua:45-84`）自行按 `;` split-join。`token_set` 在补位时**用待写值 v 填充空洞**（mtwifi_utils.lua:67-71，注释明确写 `pad holes with v !`），并在末尾用 `gsub` 折叠重复分号与去掉首尾分号。
 
-> **对 AuthMode/EncrypType/ApEnable 的实务影响**：mtwifi-cfg 走 lua token_set 路线，AP 数量不对齐时，前缀 token 会被复制而非留空，这与 C 侧 `dat_set_indexed_value` 用空分号占位的语义不一致。任何直接调 datconf CLI `-i` 或调用 C API 写多 token 字段的代码，行为会与 mtwifi-cfg lua 不同。
+> **对 AuthMode/EncrypType/ApEnable 的实务影响**：mtwifi-cfg 走 lua token_set 路线，AP 数量不一致时，前缀标记会被复制而非留空，这与 C 侧 `dat_set_indexed_value` 用空分号占位的语义不一致。任何直接调 datconf CLI `-i` 或调用 C API 写多标记字段的代码，行为会与 mtwifi-cfg lua 不同。
 
 #### 7.1.4 lua 接口（`datconf.so` 暴露给 lua 的 API）
 
@@ -315,9 +314,9 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 | `datconf.getcount(idx_or_name)` | → integer | 有效条目数 |
 | `datconf.get(idx_or_name, key)` | → string | nil |
 | `datconf.set(idx_or_name, key, value)` | → 0/1 | **自动 commit + unload**（oneshot=1，lua/datconf.c:187-190）|
-| `datconf.unset(idx_or_name, key)` | → 0/1 | 同上自动落盘 |
-| `datconf.merge(idx_or_name, kvtable)` | → nil | 整表合并后自动落盘（lua/datconf.c:227-259）|
-| `datconf.open(idx_or_name)` | → userdata | 持久句柄（不自动落盘）|
+| `datconf.unset(idx_or_name, key)` | → 0/1 | 同上自动写入磁盘 |
+| `datconf.merge(idx_or_name, kvtable)` | → nil | 整表合并后自动写入磁盘（lua/datconf.c:227-259）|
+| `datconf.open(idx_or_name)` | → userdata | 持久句柄（不自动写入磁盘）|
 | `datconf.openfile(path)` | → userdata | **mtwifi-cfg 用的入口**，按绝对路径打开（lua/datconf.c:321-347 → `dat_load(path)`）|
 
 **对象方法 `obj:*`（datconf_obj，持久句柄，需显式 commit/close）**：
@@ -331,7 +330,7 @@ mtk_pci (63) → connac_if (63) → mtk_wed (64) → en_npu (65) → mt7992 (66)
 
 > **mtwifi-cfg 的两个调用点**（package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg）：
 > - `:38` `datconf.openfile(path)` + `cfgobj:getall()` + `cfgobj:close()` —— 只读，弃改
-> - `:52` `datconf.openfile(path)` + `datobj:merge(cfgs)` + `datobj:close(true)` —— 整表覆盖 + 落盘
+> - `:52` `datconf.openfile(path)` + `datobj:merge(cfgs)` + `datobj:close(true)` —— 整表覆盖 + 写入磁盘
 >
 > save_profile 用的是 `merge(cfgs)`，**只新增/覆盖**，不删除现有键。dat 中原有但 `cfgs` 表里没有的键会**保留**。
 
@@ -377,26 +376,26 @@ struct kvc_context {
 2. 先写 og 全部 item（按数组顺序），再写 ng 全部 item（按数组顺序）。
 3. 跳过 `deleted` 的项。
 4. 对 `invalid` 项（注释/无 `=` 行）：
-   - 若以 `#` 开头且未设 `LF_STRIP_COMMENTS` → 原行写回（libkvcutil.c:513-514）。
-   - 若非 `#` 但未设 `LF_STRIP_INVALID` → 原行写回（libkvcutil.c:515-516）。
+   - 若以 `#` 开头且未设 `LF_STRIP_COMMENTS`：原行写回（libkvcutil.c:513-514）。
+   - 若非 `#` 但未设 `LF_STRIP_INVALID`：原行写回（libkvcutil.c:515-516）。
    - **dat 没设这两个 strip flag**（DATCONF_LF_FLAGS 只有 FLOCK|CASE_SENSITIVE|STRIP_WHITESPACE），所以**注释和无效行全部保留**。
 5. 行尾：若设 `LF_PRESERVE_LINE_ENDING` 用每行原 EOL，否则全部统一为 `ctx->dfl_eol`（默认 0 = LF，libkvcutil.c:533-540）。**dat flag 不带 PRESERVE_LINE_ENDING**，所以原文件如果是 CRLF，commit 后会被改成 LF。
-6. `fflush` + `fsync(fd)` 保证落盘（libkvcutil.c:587-590），适合断电场景。
+6. `fflush` + `fsync(fd)` 保证写入磁盘（libkvcutil.c:587-590），适合断电场景。
 
 > **总结写回保留情况**（dat 默认 flags 下）：
-> - ✅ **注释（`#` 开头）保留**
-> - ✅ **空行/无 `=` 行保留**（被当作 invalid，整行原样写回）
-> - ✅ **字段顺序保留**（og 按读入顺序 + ng 按创建顺序追加在文件尾）
-> - ⚠️ **行尾归一化为 LF**（不保留原 CRLF）
-> - ⚠️ **value 两端空格被 trim**（除 SSID/ApCliSsid 白名单外）；key 两端空格也被 trim
-> - ⚠️ **整文件 ftruncate 后重写**，断电窗口期文件可能为空（有 fsync 但仍非原子）
+> - （已完成） **注释（`#` 开头）保留**
+> - （已完成） **空行/无 `=` 行保留**（被当作 invalid，整行原样写回）
+> - （已完成） **字段顺序保留**（og 按读入顺序 + ng 按创建顺序追加在文件尾）
+> - 注意： **行尾归一化为 LF**（不保留原 CRLF）
+> - 注意： **value 两端空格被 trim**（除 SSID/ApCliSsid 白名单外）；key 两端空格也被 trim
+> - 注意： **整文件 ftruncate 后重写**，断电窗口期文件可能为空（有 fsync 但仍非原子）
 
 #### 7.1.7 与 mtwifi-cfg 的协作要点
 
-- `mtwifi_cfg:38-44` `load_profile` 用 `openfile + getall + close`（不落盘），把 dat 摊平成 lua table；之后所有"翻译"都在 lua table 里做。
+- `mtwifi_cfg:38-44` `load_profile` 用 `openfile + getall + close`（不写入磁盘），把 dat 摊平成 lua table；之后所有"翻译"都在 lua table 里做。
 - `mtwifi_cfg:47-57` `save_profile` 用 `openfile + merge(cfgs) + close(true)`，merge 把整张 lua table 灌进 datconf。**只增改不删** —— dat 里原有但 lua 表没动的键（如 `EfuseBufferModeCalContent`、`E2pAccessMode` 等）会原样保留。
-- 多 token 字段（`AuthMode=...;...`, `EncrypType=...;...`, `ApEnable=1;1`, `SSID=foo;bar`）的拼装**完全在 lua 侧** `mtwifi_utils.token_set` 完成，传到 datconf 时已是一个完整字符串。**SSID 在 nostrip_list 内**，所以包含空格的 SSID 不会被 datconf trim。
-- 写盘后 `mtwifi_cfg:56` 显式 `os.execute("sync")` 再叠一层落盘。
+- 多标记字段（`AuthMode=...;...`, `EncrypType=...;...`, `ApEnable=1;1`, `SSID=foo;bar`）的拼装**完全在 lua 侧** `mtwifi_utils.token_set` 完成，传到 datconf 时已是一个完整字符串。**SSID 在 nostrip_list 内**，所以包含空格的 SSID 不会被 datconf trim。
+- 写盘后 `mtwifi_cfg:56` 显式 `os.execute("sync")` 再叠一层写入磁盘。
 
 #### 7.1.8 l1profile 解析的特殊路径
 
@@ -424,7 +423,7 @@ struct kvc_context {
 - **AuthMode 列表**：`mtkwifi.lua:932-946` 实际启用 `{Disable, OPEN, SHARED, Enhanced Open, WPAPSK, WPA2PSK, WPA3PSK}`。注释掉 `WPAPSKWPA2PSK / WPA2PSKWPA3PSK / WPA / WPA2 / WPAWPA2 / 8021X`（mtkwifi.lua:940-945），**没有 mixed-PSK**。
 - **dat 字段（form name 与 dat 键同名）**：
   - `ApCliEnable` (apcli.htm:110-111)、`MACRepeaterEn` (apcli.htm:118-119)、`ApCliSsid` (apcli.htm:125)
-  - **`Channel`**（apcli.htm:131）—— ⚠️ **裸 Channel，不是 ApCliChannel**，会覆盖 dat 全局 Channel
+  - **`Channel`**（apcli.htm:131）—— 注意： **裸 Channel，不是 ApCliChannel**，会覆盖 dat 全局 Channel
   - 6 个隐藏字段由 JS `validate_security` 填充（apcli.htm:77-82, apcli.htm:959-1075）：`ApCliAuthMode / ApCliEncrypType / ApCliPMFMFPC / ApCliPMFMFPR / ApCliPMFSHA256 / ApCliOWETranIe`
   - `ApCliWPAPSK` (apcli.htm:182)、`ApCliDefaultKeyID` (apcli.htm:239)、`ApCliKey1..4Str / ApCliKey1..4Type` (apcli.htm:250-303)
 - **OWE 透传逻辑**：apcli.htm:980-995 用 `check_OWE()` 在 SSID 命中扫描结果且带 `OWETranIe=YES` 时，自动把 `Disable` 升级写 `ApCliAuthMode=OWE / ApCliOWETranIe=1`。
@@ -442,9 +441,9 @@ struct kvc_context {
 
 #### 7.2.6 与 mtwifi-cfg 的冲突点（结合 7.1.7 datconf merge 行为）
 
-- **APCli 字段不会被 mtwifi-cfg wifi reload 反向覆盖**：mtwifi-cfg 的 uci→dat 翻译没生成任何 `ApCli*` 键（uci `wireless` 也没有 apcli section），save_profile 用 `merge`（不删未提及键，见 7.1.4），所以 luci-app-mtk 写入的 `ApCliAuthMode / ApCliEncrypType / ApCliWPAPSK` 等键会**留存**在 dat 中。
-- **⚠️ `Channel` 字段共享**：apcli.htm:131 `name="Channel"` 是裸 Channel 字段——controller `apcli_cfg` 把 `Channel` 直接灌进 cfgs（mtkwifi.lua:1183-1187）后 save_profile 落盘，**会覆盖 AP 侧的频道设定**。用户在 APCli 页面改频道会同时挪动 AP。这是 mtwifi-cfg 不知道的破坏路径——之后用户再点 mtwifi-cfg 的 wifi reload，mtwifi-cfg 会从 uci 把 Channel 改回去，**导致 APCli 失联**。
-- **apply 路径不走 OpenWrt wifi reload**：apcli.htm:67 表单 action → controller `apcli_cfg`（controller/mtkwifi.lua:1251-1254）只调 `__mtkwifi_reload(devname)`（MTK 私有重载），不触发 `/etc/init.d/network reload` 或 `wifi`。所以 netifd 视角的 wireless config 不会被同步。
+- **APCli 字段不会被 mtwifi-cfg wifi reload 反向覆盖**：mtwifi-cfg 的 uci 到 dat 翻译没生成任何 `ApCli*` 键（uci `wireless` 也没有 apcli section），save_profile 用 `merge`（不删未提及键，见 7.1.4），所以 luci-app-mtk 写入的 `ApCliAuthMode / ApCliEncrypType / ApCliWPAPSK` 等键会**留存**在 dat 中。
+- **注意： `Channel` 字段共享**：apcli.htm:131 `name="Channel"` 是裸 Channel 字段——controller `apcli_cfg` 把 `Channel` 直接灌进 cfgs（mtkwifi.lua:1183-1187）后 save_profile 写入磁盘，**会覆盖 AP 侧的频道设定**。用户在 APCli 页面改频道会同时挪动 AP。这是 mtwifi-cfg 不知道的破坏路径——之后用户再点 mtwifi-cfg 的 wifi reload，mtwifi-cfg 会从 uci 把 Channel 改回去，**导致 APCli 失联**。
+- **apply 路径不走 OpenWrt wifi reload**：apcli.htm:67 表单 action 到 controller `apcli_cfg`（controller/mtkwifi.lua:1251-1254）只调 `__mtkwifi_reload(devname)`（MTK 私有重载），不触发 `/etc/init.d/network reload` 或 `wifi`。所以 netifd 视角的 wireless config 不会被同步。
 
 #### 7.2.7 给主 agent 的破坏性副作用清单
 
@@ -494,7 +493,7 @@ ifeq ($(CONFIG_MTK_WIFI7_PROFILING_SUPPORT),y)            # 总开关 — 本仓
 endif
 ```
 
-本仓 PROFILING=n → **整段跳过**，dat 来源完全交给 `package/mtk/drivers/wifi-profile/`（见 2.1 节），符合 v8.1 设计。
+本仓 PROFILING=n：**整段跳过**，dat 来源完全交给 `package/mtk/drivers/wifi-profile/`（见 2.1 节），符合 v8.1 设计。
 
 #### 7.3.4 本仓启用项摘要（.config grep `CONFIG_MTK_WIFI7_`）
 
@@ -504,13 +503,13 @@ endif
 
 #### 7.3.5 未来误开会改写 `/etc/wireless/mediatek/` 的高危选项
 
-⚠️ **三个 Kconfig 一旦置 y 都会污染 dat 链**：
+注意： **三个 Kconfig 一旦置 y 都会污染 dat 链**：
 
 1. `MTK_WIFI7_PROFILING_SUPPORT`（Makefile:478-515 全量覆盖）
 2. `MTK_WIFI7_SEL_DUAL_BAND_SUPPORT`（Makefile:386-389、475-477 改写 EEPROM 路径为 `MT7992_SDB_EEPROM.bin` + 安装 `select_sku.sh`）
 3. `MTK_WIFI7_WFA_SCRIPTS`（Makefile:389-396 灌入 7 个 WFA 测试目录到 `/etc/wireless/mediatek/wfa_scripts/`）
 
-升级 menuconfig 时若误开任一项 → wifi-profile 写入的 mt7992.b0.dat / mt7992.b1.dat 行为不再可信。
+升级 menuconfig 时若误开任一项，导致 wifi-profile 写入的 mt7992.b0.dat / mt7992.b1.dat 行为不再可信。
 
 ---
 
@@ -605,7 +604,7 @@ INDEX0_profile_path=/etc/wireless/mediatek/mt7992.b0.dat;/etc/wireless/mediatek/
 
 #### 7.4.7 风险
 
-MAP 模板停留在 Wi-Fi 6 这件事意味着：**如果未来固件想做 Wi-Fi 7 + EasyMesh**，MTK 给的 `map_mt7992.dbdc.b{0,1}.dat` 不能直接用——需要把 AP 模板里那一整套 `EHT_*` / `MLREnable` / `RROSupport` / `MldGroup` / `Vht1024QamSupport` / `PPEnable` 字段手工拷过来。这是后续工作的潜在坑，已记录在本子节供后续阶段参考。
+MAP 模板停留在 Wi-Fi 6 这件事意味着：**如果未来固件想做 Wi-Fi 7 + EasyMesh**，MTK 给的 `map_mt7992.dbdc.b{0,1}.dat` 不能直接用——需要把 AP 模板里那一整套 `EHT_*` / `MLREnable` / `RROSupport` / `MldGroup` / `Vht1024QamSupport` / `PPEnable` 字段手工复制过来。这是后续工作的潜在坑，已记录在本子节供后续阶段参考。
 
 ### 7.5 WED（Wireless Ethernet Dispatch）DTS 与两套 mtk_wed.ko 关系
 
@@ -676,7 +675,7 @@ for (i = 0;; i++) {
 }
 ```
 
-`mtk_wed_add_hw()`（`drivers/net/ethernet/mediatek/mtk_wed.c`）拿到 phandle 后 `of_find_device_by_node()` → `platform_get_irq()` → `syscon_regmap_lookup_by_phandle()` 把 wed 节点当 syscon 用，并通过 `rcu_assign_pointer(mtk_soc_wed_ops, &wed_ops)` 把一组 ops 发布到 SoC 全局。
+`mtk_wed_add_hw()`（`drivers/net/ethernet/mediatek/mtk_wed.c`）拿到 phandle 后 `of_find_device_by_node()` 到 `platform_get_irq()` 到 `syscon_regmap_lookup_by_phandle()` 把 wed 节点当 syscon 用，并通过 `rcu_assign_pointer(mtk_soc_wed_ops, &wed_ops)` 把一组 ops 发布到 SoC 全局。
 
 即"compatible 字符串"匹配是间接的：
 
@@ -741,9 +740,9 @@ CONFIG_WED_HW_RRO_SUPPORT=y
 DTS 里**没有 `firmware-name` 属性**，固件名完全由驱动代码硬编：
 
 - 内核 WED 走 `wo_cpuboot{0,1,2}` 节点（mt7988a.dtsi 第 1654-1667 行）+ `request_firmware("mediatek/mt7988/mt7988_wo_{0,1}.bin")`，从 `mt7988-wo-firmware` 包加载。
-- mt_hwifi 的 warp 驱动走自己一套：`package/mtk/drivers/warp/Makefile` 第 65-70 行（仅在 `CONFIG_WED_HW_RRO_SUPPORT=y` 时）把 `7988_WOCPU{0,1,2}_RAM_CODE_release.bin` 拷到 `/lib/firmware/`，由 warp.ko 自己加载到 WO CPU。
+- mt_hwifi 的 warp 驱动走自己一套：`package/mtk/drivers/warp/Makefile` 第 65-70 行（仅在 `CONFIG_WED_HW_RRO_SUPPORT=y` 时）把 `7988_WOCPU{0,1,2}_RAM_CODE_release.bin` 复制到 `/lib/firmware/`，由 warp.ko 自己加载到 WO CPU。
 
-本仓两条都启用。这意味着同一颗 WO CPU 可能被两份固件先后写入——MTK 的解法是：mt_hwifi/warp 启动后会 **持有 WO CPU 控制权**（`warp_register_client` 后），内核 WED 在 `mtk_wed_attach` 时检测到 hwifi 已注册就让出固件加载（实际行为：内核 WED 只在没有 hwifi/warp 客户端时才自己跑 `mtk_wed_mcu_load_firmware`）。本设备配置下 hwifi 走 PCIe MT7992，warp 客户端会注册，所以 WO CPU 上跑的是 `7988_WOCPU*_RAM_CODE_release.bin`，**不是** kernel WED 的 `mt7988_wo_*.bin`。两份固件文件都要装是为了让两条路径在 fallback 时都能用。
+本仓两条都启用。这意味着同一颗 WO CPU 可能被两份固件先后写入——MTK 的解法是：mt_hwifi/warp 启动后会 **持有 WO CPU 控制权**（`warp_register_client` 后），内核 WED 在 `mtk_wed_attach` 时检测到 hwifi 已注册就让出固件加载（实际行为：内核 WED 只在没有 hwifi/warp 客户端时才自己跑 `mtk_wed_mcu_load_firmware`）。本设备配置下 hwifi 走 PCIe MT7992，warp 客户端会注册，所以 WO CPU 上跑的是 `7988_WOCPU*_RAM_CODE_release.bin`，**不是** kernel WED 的 `mt7988_wo_*.bin`。两份固件文件都要装是为了让两条路径在回退时都能用。
 
 #### 7.5.6 WED 与 PCIe / MT7992 的关系
 
@@ -778,7 +777,7 @@ CPU1_AFFINITY="$wifi2_irq $eth_rx1"
 #### 7.5.8 对编译 / 实机的影响
 
 - **编译期**：两套 mtk_wed 各自编译，没有符号冲突（内核 WED 函数全部 static 或带 `mtk_wed_` 前缀且不导出到 hwifi 命名空间；hwifi 的 `mtk_wed` 静态符号也不暴露）。
-- **镜像期**：`/lib/modules/$(uname -r)/extra/mtk_wed.ko`（hwifi）与内嵌在 `mtk_eth.ko` 的内核 WED 共存，AUTOLOAD 顺序：`warp(63)` → `mtk_wed(64)` → `mt_hwifi(其它)`，先于 wlan 模块加载。
+- **镜像期**：`/lib/modules/$(uname -r)/extra/mtk_wed.ko`（hwifi）与内嵌在 `mtk_eth.ko` 的内核 WED 共存，AUTOLOAD 顺序：`warp(63)` 到 `mtk_wed(64)` 到 `mt_hwifi(其它)`，先于 wlan 模块加载。
 - **运行期**：两份 WO 固件都装在 `/lib/firmware/` 下（路径不同：内核 WED 走 `mediatek/mt7988/`，hwifi/warp 走根目录），由各自驱动按需 request_firmware。
 - **设备适配阶段（v8.1 当前）**：本 dts 没有显式 wed/wo phandle 引用，等于"完全依赖上游 SoC dtsi 默认行为 + hwifi 包默认配置"。**不需要在 tl-7dr7230-v2.dts 中追加任何 WED 相关字段**。
 - **风险点**：内核 WED 与 hwifi mtk_wed 双方竞争 WO CPU 控制权时，谁先注册谁占用。本仓 AUTOLOAD 顺序保证 hwifi 路径先拿到，但如果将来禁用 `CONFIG_MTK_HWIFI_WED_SUPPORT` 而保留 `CONFIG_NET_MEDIATEK_SOC_WED=y`，会回退到 kernel WED 单独运行，那时只能给 PPE/HWNAT 加速，**Wi-Fi 数据卸载会失效**——这是 MTK 私有 hwifi 路径相对上游内核 WED 的额外功能差。
@@ -836,8 +835,8 @@ CPU1_AFFINITY="$wifi2_irq $eth_rx1"
 
 H1 不是 macro 包裹的条件分支，是**纯无条件替换**。无 `CONFIG_MTK_HWIFI_*` / `CONFIG_MT_WIFI7_*` 守卫。因此不需要对照 7.3 节 .config 判定走哪条分支——**走哪份 .c 由编译时哪个 package 启用决定**：
 
-- `CONFIG_PACKAGE_kmod-mt_wifi7=y` → 编 `mt_wifi7/src/.../mt7992.c`（硬编码版）→ 产出 `mt_wifi.ko`
-- `CONFIG_MTK_HWIFI_MT7992=y` → 编 `mt_hwifi/src/.../mt7992.c`（探测版）→ 产出 `mt7992.ko`
+- `CONFIG_PACKAGE_kmod-mt_wifi7=y`：编 `mt_wifi7/src/.../mt7992.c`（硬编码版），导致产出 `mt_wifi.ko`
+- `CONFIG_MTK_HWIFI_MT7992=y`：编 `mt_hwifi/src/.../mt7992.c`（探测版），导致产出 `mt7992.ko`
 
 本仓 `.config` 同时 `=y`，两套都编、两个 ko 都进镜像。
 
@@ -845,7 +844,7 @@ H1 不是 macro 包裹的条件分支，是**纯无条件替换**。无 `CONFIG_
 
 **符号层面不冲突**：
 
-- `mt7992_get_sku_decision` 在两份 .c 中均为 `static UINT32`，符号不导出，仅本 .o 内可见 → 两份编译产物中各自的 `mt7992_get_sku_decision` 是独立 static 符号，互不可见、不会重定义冲突。
+- `mt7992_get_sku_decision` 在两份 .c 中均为 `static UINT32`，符号不导出，仅本 .o 内可见，导致两份编译产物中各自的 `mt7992_get_sku_decision` 是独立 static 符号，互不可见、不会重定义冲突。
 - 链接到不同的 ko：硬编码版只被 `mt_wifi.ko` 内的其它 mt_wifi7 源文件调用；探测版只被 `mt7992.ko` 内的其它 mt_hwifi 源文件调用。两个 ko 各自闭合调用图。
 
 **运行时行为**：
@@ -853,7 +852,7 @@ H1 不是 macro 包裹的条件分支，是**纯无条件替换**。无 `CONFIG_
 - `mt_wifi.ko`（wifi7，AUTOLOAD 61）先加载：它内部任何路径若调用本 static 函数，得到的是**硬编码 BE7200**，进而走 BE7200 的 TX power / EEPROM bin / EHT 配置。
 - `mt7992.ko`（hwifi，AUTOLOAD 66）后加载：它内部若调用本 static 函数，会**真正读 strap 寄存器**做探测。
 
-由于本 SKU 判定只关心硬件焊了什么 adie，**两份代码对同一块板子的探测结果在大多数 board 上一致**（TL-7DR7230 v2 焊的就是 7975+7979 → 探测版也会返回 `MT7992_SKU_BE7200_MT7975_MT7979`）。差异仅在 strap 寄存器读取不稳定时（注释提到的 BE6500/BE7200 双值）：
+由于本 SKU 判定只关心硬件焊了什么 adie，**两份代码对同一块板子的探测结果在大多数 board 上一致**（TL-7DR7230 v2 焊的就是 7975+7979，导致探测版也会返回 `MT7992_SKU_BE7200_MT7975_MT7979`）。差异仅在 strap 寄存器读取不稳定时（注释提到的 BE6500/BE7200 双值）：
 
 - 探测版：可能误判 BE6500，导致 mt7992.ko 用错 TX power / EEPROM bin；
 - 硬编码版：恒定 BE7200，永远正确。
@@ -874,7 +873,7 @@ H1 不是 macro 包裹的条件分支，是**纯无条件替换**。无 `CONFIG_
 #### 7.6.7 待编译验证项
 
 - 加载 mt_wifi.ko 后 `dmesg | grep "SKU:"`：应看到一条黄色 `SKU: #N.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)`。
-- 加载 mt7992.ko 后 `dmesg | grep "SKU:"`：应看到一条**不带 "(forced ...)"** 后缀的 SKU 日志；若该条也是 `BE7200-7975-7979`，说明 strap 寄存器在本板稳定，硬编码与探测一致；若不是，记录差异，必要时把 hwifi 一侧也对齐改硬编码。
+- 加载 mt7992.ko 后 `dmesg | grep "SKU:"`：应看到一条**不带 "(forced ...)"** 后缀的 SKU 日志；若该条也是 `BE7200-7975-7979`，说明 strap 寄存器在本板稳定，硬编码与探测一致；若不是，记录差异，必要时把 hwifi 一侧也统一改为硬编码。
 - 验证后再决定是否对 `mt_hwifi/src/.../mt7992.c` 做同样的硬编码（属另立任务，需先做 06-pre-destructive-snapshot 快照）。
 
 ---
@@ -921,7 +920,7 @@ H1 不是 macro 包裹的条件分支，是**纯无条件替换**。无 `CONFIG_
 - `grep -rln hostapd package/mtk/applications/`：仅 `luci-app-mtwifi-cfg/.../wireless-mtk.js` 多处出现，但均为 `L.hasSystemFeature('hostapd', 'sae'|'owe'|'eap'|...)` —— 这是 LuCI 检测**系统标准 OpenWrt hostapd 包**是否安装并支持某加密能力，与本文件无关。
 - `mtkwifi.lua`（`luci-app-mtk` 两份） `grep hostapd` **0 命中**。
 
-**综合判定**：本 hostapd.conf 是 MTK 源码包内残留的**上游参考/示例模板**，运行时既不被打包也不被任何脚本读取。本仓 wifi 配置链路仍是 `mtwifi-cfg/wireless-mtk.js` → `/etc/config/wireless` UCI → MTK 私有 `.dat` profile → `mt_wifi.ko`，hostapd 不参与。
+**综合判定**：本 hostapd.conf 是 MTK 源码包内残留的**上游参考/示例模板**，运行时既不被打包也不被任何脚本读取。本仓 wifi 配置链路仍是 `mtwifi-cfg/wireless-mtk.js` 到 `/etc/config/wireless` UCI 到 MTK 私有 `.dat` profile 到 `mt_wifi.ko`，hostapd 不参与。
 
 ### 7.7.4 未注释字段总览（51 条，单实例单 5GHz 开放 AP 示例）
 
@@ -983,7 +982,7 @@ header、802.11、802.11n、802.11ac、802.1X-2004、EAP server、IAPP（802.11f
 > **分支**：`tmp/v8.1-work`，HEAD `0ec9a2e7`
 > **扫描范围**：`package/mtk/applications/luci-app-mtk/root/usr/lib/lua/` 下的两个文件 + `package/mtk` 全树 grep
 
-### 7.8.1 `inspect.lua` — kikito 第三方库
+### 7.8.1 `inspect.lua`：kikito 第三方库
 
 | 属性 | 值 |
 |---|---|
@@ -997,7 +996,7 @@ header、802.11、802.11n、802.11ac、802.1X-2004、EAP server、IAPP（802.11f
 
 **引用链**：
 - `mtkwifi.lua` 行 19：`local inspect = require "inspect"`（顶层 require）
-- `mtkwifi.lua` 行 220：`nixio.syslog("info", inspect(diff))` — 在 `mtkwifi.save_profile()` 内把差异对象打印到 syslog
+- `mtkwifi.lua` 行 220：`nixio.syslog("info", inspect(diff))`：在 `mtkwifi.save_profile()` 内把差异对象打印到 syslog
 - `save_profile()` 被 `luasrc/controller/mtkwifi.lua` 在至少 **11 个代码路径**中调用（行 123/130/286/289/402/421/524/755/871/1214/1272/1317/1378 等），是 LuCI 保存 wifi 配置的核心写入函数
 
 **打包情况**：Makefile 通过 `include $(TOPDIR)/feeds/luci/luci.mk` 自动将 `root/` 下所有文件装入 ipk，inspect.lua 会被打包。
@@ -1006,7 +1005,7 @@ header、802.11、802.11n、802.11ac、802.1X-2004、EAP server、IAPP（802.11f
 
 **结论**：**活代码（alive）**。`require` 在模块顶层执行，函数内的 `inspect(diff)` 调用在保存配置时必然触发。无任何死分支保护。
 
-### 7.8.2 `shuci.lua` — 自定义 UCI ↔ Lua table 转换器
+### 7.8.2 `shuci.lua`：自定义 UCI ↔ Lua table 转换器
 
 | 属性 | 值 |
 |---|---|
@@ -1082,8 +1081,8 @@ header、802.11、802.11n、802.11ac、802.1X-2004、EAP server、IAPP（802.11f
 
 A 顶层 `mt7992.b0.dat` / `mt7992.b1.dat` 与 B 的 `*.b0.2g.dat` / `*.b1.5g.dat` 的「板厂化」差异（diff 摘要，关键字段）：
 
-- **b0.dat（2.4G）**：A 把 `BssidNum=2 → 4`、多 SSID（`AP_MTK_MT7992_5040_2G` / `_2G_2`）、加 `ApEnable=1;1`、加 PP-OFDMA/MU-MIMO 全开、加 `EHT_ApT2lmNegoSupport=1;1`、加 `MLREnable=1`/`MLRVersion=2`；B 默认是 2 BSS、`_2G_SEL` 命名、PP 字段未声明。
-- **b1.dat（5G）**：A 把 `AuthMode=WPA2PSKWPA3PSK → WPA2PSK`、`BssidNum=1 → 4`、`DfsEnable=1 → 0`、`DfsDedicatedZeroWait=1 → 0`、`DfsZeroWaitDefault=1 → 0`、加 `DfsNopExpireSetChPolicy=0`、SSID 改 `_5040_5G`、加 PP-OFDMA/MU-MIMO + EHT_T2lm + MLR 字段。
+- **b0.dat（2.4G）**：A 把 `BssidNum=2 改为 4`、多 SSID（`AP_MTK_MT7992_5040_2G` / `_2G_2`）、加 `ApEnable=1;1`、加 PP-OFDMA/MU-MIMO 全开、加 `EHT_ApT2lmNegoSupport=1;1`、加 `MLREnable=1`/`MLRVersion=2`；B 默认是 2 BSS、`_2G_SEL` 命名、PP 字段未声明。
+- **b1.dat（5G）**：A 把 `AuthMode=WPA2PSKWPA3PSK 改为 WPA2PSK`、`BssidNum=1 改为 4`、`DfsEnable=1 改为 0`、`DfsDedicatedZeroWait=1 改为 0`、`DfsZeroWaitDefault=1 改为 0`、加 `DfsNopExpireSetChPolicy=0`、SSID 改 `_5040_5G`、加 PP-OFDMA/MU-MIMO + EHT_T2lm + MLR 字段。
 
 两边 `BSSColorValue` 都是 255（占位），与 7.1 节结论一致；本仓真正生效的 `BSSColorValue=48/52` 由 LuCI/`mtk_dat2cfg.lua` 在 `wifi up` 路径上重写注入，与模板初值无关。
 
@@ -1126,7 +1125,7 @@ A 顶层 `mt7992.b0.dat` / `mt7992.b1.dat` 与 B 的 `*.b0.2g.dat` / `*.b1.5g.da
 1. 本仓当前 `CONFIG_MTK_WIFI7_PROFILING_SUPPORT` 未 set（`.config:5935` 已确认），dat 来源为 A，**符合预期**。
 2. 误开 PROFILING 的代价不是 `BSSColorValue` 漂移，而是 `RED_Enable` / `RxEnhanceEn` / `MloSyncTx` / `EDCCARegion` 4 个字段消失 + `mt7992.b1.dat` 的 DFS 策略反转 + PP/MLR 字段缺失。这与 7.1 节早期推断（"会把 BSSColorValue=48/52 重置成 255"）需要校正：模板层面两侧 BSSColorValue 都是 255，48/52 的实际差异由 LuCI 运行时控制，而非 PROFILING 开关。
 3. `mt7992-sku.dat` / `mt7992-sku-bf.dat` 在两侧完全一致，可放心同步；SDB 子目录下的板级 dat（b0.2g/b0.5g/b1.5g/b1.6g）也与 B 完全一致，说明 wifi-profile 包的 SDB 套件本就是从 B 复制而来。
-4. **建议**：在 `package/mtk/drivers/mt_wifi7/Makefile:478` 的 `ifeq ($(CONFIG_MTK_WIFI7_PROFILING_SUPPORT),y)` 之前加一行 `$(warning ...)` 防误开（可选 P3 项，非阻塞 v8.1）。
+4. **建议**：在 `package/mtk/drivers/mt_wifi7/Makefile:478` 的 `ifeq ($(CONFIG_MTK_WIFI7_PROFILING_SUPPORT),y)` 之前加一行 `$(warning ...)` 防误开（可选低优先级项，非阻塞 v8.1）。
 
 ---
 

@@ -32,7 +32,7 @@ l1profile.dat（per-chip，本仓 mt7992 在 package/mtk/drivers/wifi-profile/fi
 | `INDEX0_apcli_ifname`| `apcli;apclii` | STA/APCli 接口前缀 |
 | `INDEX0_mesh_ifname` | `mesh;meshi` | Mesh 接口前缀 |
 
-> **分号位置即 mainidx**：第 0 个 token → band0、第 1 个 → band1。报告未给 INDEX1 示例，但语法相同。
+> **分号位置即 mainidx**：第 0 个 token 对应 band0，第 1 个对应 band1。报告未给 INDEX1 示例，但语法相同。
 
 ### 1.3 mtwifi.sh 生成 VIF 名规则
 
@@ -42,7 +42,7 @@ MTWIFI_APCLI_IF_PREFIX="$(l1util get $dev apcli_ifname)"  # 如 "apcli" 或 "apc
 ifname="${MTWIFI_AP_IF_PREFIX}${AP_IDX}"                  # ra0,ra1,...,rai0,rai1,...
 ```
 
-### 1.4 接口名 → HNAT ext_if 注册路径表
+### 1.4 接口名到 HNAT ext_if 注册路径表
 
 | WiFi 接口（示例） | 用途 | 在 DTS `ext-devices` 静态列出？ | 走 `ext-devices-prefix` 通配？ | 实际注册路径 |
 |---|---|---|---|---|
@@ -69,24 +69,24 @@ ifname="${MTWIFI_AP_IF_PREFIX}${AP_IDX}"                  # ra0,ra1,...,rai0,rai
     │
     ▼
 [mtkhnat.ko 加载]
-    │  → hnat_enable_hook()
+    │  调用 hnat_enable_hook()
     │       将函数指针 ppe_dev_register_hook = mtk_ppe_dev_register_hook
     │       （此前指针为 NULL，任何调用方都是 no-op）
     ▼
 [debugfs /sys/kernel/debug/hnat/ 节点出现]
     │
     ▼
-[mt_wifi_cmn → mt_wifi → mtk_hwifi → connac_if → mtk_pci → mtk_wed → mt7992.ko 链式加载]
+[mt_wifi_cmn 到 mt_wifi 到 mtk_hwifi 到 connac_if 到 mtk_pci 到 mtk_wed 到 mt7992.ko 链式加载]
     │（顺序见 CODE_REVIEW 第 0.3 节）
     ▼
 [netifd 按 uci wireless 调 mtwifi.sh]
-    │  → 创建 ra0/rai0/...
+    │  创建 ra0/rai0/...
     ▼
 [mt_wifi7 触发 WLAN_HOOK_SYS_UP]
-    │  → cmm_cfg.c::set_hnat_register()
+    │  调用 cmm_cfg.c::set_hnat_register()
     │       条件 1：profile WHNAT=1（否则 WARP 代理直接返回，不走下面）
     │       条件 2：ppe_dev_register_hook ≠ NULL（要求 HNAT 已加载）
-    │  → ppe_dev_register_hook(wdev->if_dev)
+    │  调用 ppe_dev_register_hook(wdev->if_dev)
     ▼
 [HNAT 把 if_dev 写入 wifi_hook_if[] 与 ext_if[]，分配 ext_if 索引]
     │
@@ -95,8 +95,8 @@ ifname="${MTWIFI_AP_IF_PREFIX}${AP_IDX}"                  # ra0,ra1,...,rai0,rai
 ```
 
 **两大失败短路条件**（必须先于注册成立才能 bind）：
-1. HNAT ko 未加载 / `hnat_enable_hook()` 未跑 → `ppe_dev_register_hook == NULL` → wifi 侧调用静默丢弃。
-2. `WHNAT=0`（在 `/etc/wireless/mediatek/*.dat`）→ WARP 代理在 `set_hnat_register()` 入口直接 return，不会触达 ppe_dev_register_hook。
+1. HNAT ko 未加载 / `hnat_enable_hook()` 未执行，导致 `ppe_dev_register_hook == NULL`，导致 wifi 侧调用静默丢弃。
+2. `WHNAT=0`（在 `/etc/wireless/mediatek/*.dat`）导致 WARP 代理在 `set_hnat_register()` 入口直接 return，不会触达 ppe_dev_register_hook。
 
 ---
 
@@ -195,7 +195,7 @@ echo 2 <idx> > /sys/kernel/debug/hnat/hnat_entry
 
 ---
 
-## 4. 常见症状 → 排查对应表
+## 4. 常见症状与排查对应表
 
 | 症状 | 触发位置 | 命令 | 根因方向 |
 |---|---|---|---|
@@ -215,12 +215,12 @@ echo 2 <idx> > /sys/kernel/debug/hnat/hnat_entry
 
 ## 5. 与原报告的指针索引（方便后续翻阅）
 
-- 第 4.1 节 接口名映射 → 行 812-861
-- 第 4.2 节 注册时机 → 行 861-868
-- 第 5.1 节 debugfs 节点清单 → 行 939-956
-- 第 5.2 节 proc / dmesg → 行 957-972
-- 第 5.3 节 常用排查命令（10 条）→ 行 974-1008
-- 第 5.4 节 判断 offload 是否生效 → 行 1010-1015
+- 第 4.1 节 接口名映射 对应 行 812-861
+- 第 4.2 节 注册时机 对应 行 861-868
+- 第 5.1 节 debugfs 节点清单 对应 行 939-956
+- 第 5.2 节 proc / dmesg 对应 行 957-972
+- 第 5.3 节 常用排查命令（10 条）对应 行 974-1008
+- 第 5.4 节 判断 offload 是否生效 对应 行 1010-1015
 
 ---
 （本文件仅作 v8.1 调试储备，不入 main，不改 docs/）

@@ -164,7 +164,7 @@ enum FoeEntryState { INVALID = 0, UNBIND = 1, BIND = 2, FIN = 3 };
 
 ---
 
-## 5. 症状→排查矩阵（第 9 节 整理）
+## 5. 症状与排查矩阵（第 9 节 整理）
 
 | 症状 | 关键 debugfs 检查 | 主因 / 根因方向 | 修复/动作 |
 |---|---|---|---|
@@ -187,9 +187,9 @@ enum FoeEntryState { INVALID = 0, UNBIND = 1, BIND = 2, FIN = 3 };
 ### 6.1 报告 第 10 节 给出的时序文字
 
 ```
-1. mediatek_hnat probe → 初始化 PPE / 注册 netfilter hook / 出现 debugfs
-2. mtk_warp 加载 → WOCPU 固件 → 初始化 WED
-3. mt_wifi7 加载 → WHNAT 插件把 ra0/rai0/rax0 注册到 HNAT
+1. mediatek_hnat probe 初始化 PPE / 注册 netfilter hook / 出现 debugfs
+2. mtk_warp 加载 WOCPU 固件，初始化 WED
+3. mt_wifi7 加载后 WHNAT 插件把 ra0/rai0/rax0 注册到 HNAT
 4. netifd / mtwifi-cfg 根据 UCI 生成 .dat，up 接口
 ```
 
@@ -204,9 +204,9 @@ kmod-mediatek_hnat (20)
         │
         │（PPE/debugfs/hook 全部就绪）
         ▼
-mtk_warp (60)  →  mt_wifi_cmn (60)  →  mt_wifi (61)  →  mtk_hwifi (62)
-        →  mtk_pci (63)  →  connac_if (63)  →  mtk_wed (64)
-        →  en_npu (65)  →  mt7992 (66)
+mtk_warp (60) 到 mt_wifi_cmn (60) 到 mt_wifi (61) 到 mtk_hwifi (62)
+        到 mtk_pci (63) 到 connac_if (63) 到 mtk_wed (64)
+        到 en_npu (65) 到 mt7992 (66)
         │
         │（mt_wifi7 触发 WLAN_HOOK_SYS_UP）
         ▼
@@ -214,7 +214,7 @@ cmm_cfg.c::set_hnat_register()
         │ 条件 1：WHNAT=1（dat profile）
         │ 条件 2：ppe_dev_register_hook ≠ NULL（要求 HNAT 已加载）
         ▼
-ppe_dev_register_hook(wdev->if_dev) → wifi_hook_if[] / ext_if[] 写入
+ppe_dev_register_hook(wdev->if_dev) 写入 wifi_hook_if[] / ext_if[]
         │
         ▼
 netifd / mtwifi-cfg 按 UCI 生成 .dat 并 up 接口
@@ -270,7 +270,7 @@ netifd / mtwifi-cfg 按 UCI 生成 .dat 并 up 接口
 |---|---|---|
 | 主题 | 接口名生成链 + wifi_hook_if[] 注册时序 + 调试一键命令清单 + 症状→排查表 | hnat_winfo 字段 + 表项生命周期 + dts 字段对照 + debugfs 节点功能 + 启动时序 + dts 矛盾检查 |
 | 详细度 | "做什么命令"（操作侧） | "为什么会这样"（结构侧） |
-| 重叠点 | 第 3.4 节 PPE 表项实证、第 4 节 症状对应表 | 第 4 节 debugfs 节点功能、第 5 节 症状→排查矩阵、第 6 节 启动时序 |
+| 重叠点 | 第 3.4 节 PPE 表项实证、第 4 节 症状对应表 | 第 4 节 debugfs 节点功能、第 5 节 症状与排查矩阵、第 6 节 启动时序 |
 | 互补点 | REREAD_01 详 WHNAT 注册短路条件、l1profile 接口名规则；REREAD_02 详 winfo bit layout、FOE 状态机、aging 参数、`mtketh-*` 字段对照 |
 | 文档定位 | REREAD_01 是\"调试手册\"，REREAD_02 是\"内部机制手册\" | —— |
 
@@ -278,25 +278,25 @@ netifd / mtwifi-cfg 按 UCI 生成 .dat 并 up 接口
 
 ## 9. 与原报告的指针索引（方便翻阅）
 
-- 第 3.3 节 hnat_winfo NETSYS V3 → 行 109-132
-- 第 3.4 节 表项生命周期 → 行 134-143
-- 第 4.1 节 hnat_probe() DTS 属性 → 行 149-162
-- 第 4.2 节 DTS 补丁 → 行 164-185
-- 第 4.3 节 hnat_start() 寄存器 → 行 187-200
-- 第 8 节 Debugfs 节点与命令 → 行 368-426
-- 第 9 节 常见问题排查 → 行 430-483
-- 第 10 节 HNAT 与 WiFi 启动时序 → 行 487-495
+- 第 3.3 节 hnat_winfo NETSYS V3 对应 行 109-132
+- 第 3.4 节 表项生命周期 对应 行 134-143
+- 第 4.1 节 hnat_probe() DTS 属性 对应 行 149-162
+- 第 4.2 节 DTS 补丁 对应 行 164-185
+- 第 4.3 节 hnat_start() 寄存器 对应 行 187-200
+- 第 8 节 Debugfs 节点与命令 对应 行 368-426
+- 第 9 节 常见问题排查 对应 行 430-483
+- 第 10 节 HNAT 与 WiFi 启动时序 对应 行 487-495
 
 ---
 
 ## 10. 摘要（≤10 行）
 
 1. hnat_winfo（V3）= `wcid:16 / bssid:8 / resv:8`，加扩展 `hnat_winfo_pao`（usr_info/tid/is_fixedrate/is_prior/is_sp/hf/amsdu），WHNAT 在 TX 写入 skb 供 WED/PPE 直生成 WiFi descriptor。
-2. PPE 表项 4 态：INVALID→UNBIND（首包学习）→BIND（达 30 pps 阈值）→FIN（TCP 关 / 接口 down），keepalive 命中刷新时间戳。
+2. PPE 表项 4 态：INVALID 到 UNBIND（首包学习）到 BIND（达 30 pps 阈值）到 FIN（TCP 关 / 接口 down），keepalive 命中刷新时间戳。
 3. dts 字段：9991-dsa-hnat.patch 已为 mt7988a.dtsi 注入完整 hnat 节点（`0x15100000`，6 个 mtketh-* + ext-devices-prefix），**v8.1 设备 dts 不需要、也未碰 hnat**，无矛盾。
 4. 报告提到的 `mtketh-ppd` 字段在 9991 补丁中**未提供**，但驱动已加 NULL 检查（第 9.1 节），属已知防御已就绪。
 5. debugfs 共 11 个节点，按"开关 / 表项 / 统计 / 寄存器 / 接口注册"五类；写入语法是"子命令号 + 参数"。
-6. 症状→排查矩阵 11 条，覆盖 panic / 不绑定 / 单向通 / Counter 不动 / SKB mark / macvlan / MAP-E / 老化等。
+6. 症状与排查矩阵 11 条，覆盖 panic / 不绑定 / 单向通 / Counter 不动 / SKB mark / macvlan / MAP-E / 老化等。
 7. 启动顺序：HNAT(AUTOLOAD=20) 早于 wifi 链 60–66；WHNAT 注册依赖 `WHNAT=1` + `ppe_dev_register_hook≠NULL` 两个短路条件。
 8. 与 CODE_REVIEW 第 7.5 节 互补：那篇说 WED（0x1501x000），本篇说 HNAT（0x15100000），两节点同属 `0x15000000` 段但相互独立。
 9. 与 REREAD_01 互补：那篇是"调试手册"（操作清单 + 接口名链），本篇是"机制手册"（bit 布局 + 状态机 + 时序）。
