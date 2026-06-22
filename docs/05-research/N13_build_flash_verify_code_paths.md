@@ -241,3 +241,153 @@ mtkhnat (CONFIG_NET_MEDIATEK_HNAT=m)
 | e2p MAC 正确 | `iwpriv ra0 e2p 4` 和 `iwpriv ra0 e2p a` | 与 factory 0x1e001c 一致 | preinit hook patch |
 | SKU 硬编码 | `dmesg \| grep SKU` | "BE7200-7975-7979 (forced)" | `mt7992.c:820-821` |
 | bootdelay 3 秒 | 启动时 U-Boot 等待 3 秒 | 可中断进入 U-Boot 菜单 | U-Boot env `bootdelay=3` |
+
+---
+
+## 7. U-Boot 启动流程
+
+### U-Boot env 关键变量
+
+**文件**：`package/boot/uboot-mediatek/patches/472-add-tplink_tl-7dr72x0.patch` 第 314-369 行（v2 env）
+
+| 变量 | 值 | 说明 |
+|---|---|---|
+| `bootdelay` | `3` | 启动等待 3 秒，可中断进入菜单 |
+| `bootcmd` | `if pstore check ; then run boot_recovery ; else run boot_ubi ; fi` | 有 pstore 记录则走 recovery，否则走 UBI 生产分区 |
+| `bootargs` | `console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait ubi.block=0,fit` | 内核命令行 |
+| `bootfile` | `immortalwrt-...-v2-initramfs-recovery.itb` | TFTP recovery 文件名 |
+| `bootfile_upg` | `immortalwrt-...-v2-squashfs-sysupgrade.itb` | TFTP 升级文件名 |
+
+### 启动流程
+
+```
+上电 → BL2 → BL31+U-Boot FIP
+  ↓
+bootdelay 3 秒（可中断进 bootmenu）
+  ↓
+bootcmd: pstore check
+  ├─ 有 pstore → boot_recovery（从 UBI recovery 卷启动 initramfs）
+  └─ 无 pstore → boot_ubi
+       ├─ boot_production: ubi read fit → bootm $loadaddr#config-1
+       └─ boot_recovery: ubi read recovery → bootm $loadaddr#config-1
+```
+
+### 首次启动流程
+
+`_firstboot`（env 第 357 行 v2 对应行）：
+1. `ethaddr_factory`：从 factory 分区 0x1e001c 读取 MAC
+2. `_switch_to_menu`：设置 bootdelay=3，进入 bootmenu
+3. `_init_env`：创建 UBI env 卷，saveenv
+4. `boot_first`：检查 reset 按钮是否按下
+   - 按下 → LED 红色 → TFTP recovery
+   - 未按下 → bootmenu
+
+### rootfs_data 自动创建
+
+U-Boot env 中 `ubi_prepare_rootfs`（第 302 行 v1，v2 同）：
+```
+ubi_prepare_rootfs=if ubi check rootfs_data ; then else ... ubi create rootfs_data - dynamic ; fi
+```
+
+`ubi_read_production` 调用 `ubi_prepare_rootfs`——首次从 UBI 启动时自动创建 rootfs_data 卷。
+
+OpenWrt 侧 `75_rootfs_prepare`（`target/linux/mediatek/filogic_a73/base-files/lib/preinit/75_rootfs_prepare`）定义了 `rootfs_create()` 但未注册到 boot_hook，实际不执行。rootfs_data 创建完全由 U-Boot 侧完成。
+
+---
+
+## 8. turboacc init.d 与 HNAT/WiFi 冲突
+
+### stop_service 冲突
+
+**文件**：`package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc` 第 128-133 行
+
+```sh
+stop_service() {
+    ifconfig rai0 down
+    ifconfig ra0 down
+    echo 0 > /sys/kernel/debug/hnat/hook_toggle
+    stop
+}
+```
+
+`stop_service()` 会强制 `ra0 down` / `rai0 down`，然后关闭 HNAT hook。如果 turboacc reload 时 mtwifi 正在运行，WiFi 接口会被强制 down，可能导致：
+- 已连接的 STA 断开
+- mtwifi 驱动状态不一致
+- 后续 `wifi reload` 无法正常恢复
+
+### start_service 中的 HNAT hook 切换
+
+第 24-28 行：
+```sh
+echo 0 > /sys/kernel/debug/hnat/hook_toggle
+echo 1 > /sys/kernel/debug/hnat/hook_toggle
+```
+
+先关再开 HNAT hook，相当于重置 HNAT 绑定表。如果 `fastpath != mediatek_hnat` 且 `mtkhnat` 已加载，则关闭 hook（第 26-28 行）。
+
+### AP 模式陷阱
+
+第 79-116 行有一段 AP 模式配置逻辑：如果 `fastpath_mh_eth_hnat_ap` 被设为有效 IPv4 地址，会：
+- 删除 `network.wan` / `network.wwan` / `network.wan6`
+- 修改 br-lan 端口（把 `eth0`/`eth1`/`wan` 中存在的加入）
+- 修改 `lan.ipaddr` 为该 IPv4 地址
+- 设置 `dhcp.lan.ignore=1`
+
+**这段代码在正常路由模式下不应触发**（`fastpath_mh_eth_hnat_ap` 默认为空），但如果用户在 LuCI 中误设此字段，会导致网络配置被意外修改。
+
+### uci-defaults 默认值
+
+**文件**：`package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc`
+
+首次启动时检测 `mtkhnat.ko` 存在则设置：
+- `fastpath=mediatek_hnat`
+- `fastpath_mh_eth_hnat=1`（HNAT hook 开启）
+- `fastpath_mh_eth_hnat_v6=1`（IPv6 加速）
+- `fastpath_mh_eth_hnat_bind_rate=30`（绑定速率阈值 30 包/秒）
+- `fullcone=1`（NAT fullcone 模式）
+
+---
+
+## 9. 以太网接口名与 br-lan 构成
+
+### DTS 接口命名
+
+| DTS 节点 | `openwrt,netdev-name` | 内核接口名 | 连接 |
+|---|---|---|---|
+| `gmac0` | 未设置（默认） | `eth0` | 内部 switch trunk 口 |
+| `gmac1` | `"wan"` | `wan` | 2.5G PHY（MT7988 内建） |
+| `gsw_port0` | `"lan4"` | `lan4` | 物理网口 1 |
+| `gsw_port1` | `"lan3"` | `lan3` | 物理网口 2 |
+| `gsw_port2` | `"lan2"` | `lan2` | 物理网口 3 |
+| `gsw_port3` | `"lan1"` | `lan1` | 物理网口 4 |
+
+### 02_network 配置
+
+**文件**：`target/linux/mediatek/filogic_a73/base-files/etc/board.d/02_network` 第 140-142 行
+
+```sh
+tplink,tl-7dr7230-v1|\
+tplink,tl-7dr7230-v2)
+    ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
+```
+
+- **br-lan** = `lan1 lan2 lan3 lan4`（4 个物理 LAN 口）
+- **WAN** = `wan`（2.5G PHY）
+- `eth0` 不在 br-lan 中（它是 switch trunk 口，由 DSA 管理）
+- `ra0` / `rai0` 由 mtwifi 驱动通过 netifd 动态加入 br-lan
+
+### HNAT 接口配置
+
+**文件**：`target/linux/mediatek/dts/mt7988d-tplink-tl-7dr7230-v1.dts` 第 56-58 行
+
+```dts
+&hnat {
+    mtketh-wan = "wan";
+};
+```
+
+HNAT 的 `mtketh-wan` 覆盖为 `"wan"`（与 02_network 一致）。`mtketh-lan = "lan"` 和 `mtketh-lan2 = "eth2"` 来自补丁 9991 的默认值。
+
+### eth0 在 br-lan 中的风险
+
+正常配置下 `eth0` 不在 br-lan 中。但 turboacc init.d 的 AP 模式逻辑（第 79-107 行）会检测 `eth0` 是否存在并加入 br-lan。如果此逻辑被误触发，`eth0`（switch trunk 口）会直接加入 br-lan，与 DSA 框架冲突。
