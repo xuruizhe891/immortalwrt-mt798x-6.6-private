@@ -63,7 +63,7 @@
 
 ## 4. 高风险 patch TOP 10（按建议处置优先级）
 
-> 命名约定：「patch 路径 — 一句话理由」
+> 命名约定：「patch 路径 — 简要说明」
 > 这些 patch 的失配模式与 BUG-001~004 完全同构：tarball 升级后上游已合入或文件已重构，旧 patch 上下文与新源码不再匹配。
 
 1. **`package/network/services/dnsmasq/patches/100-remove-old-runtime-kernel-support.patch`**

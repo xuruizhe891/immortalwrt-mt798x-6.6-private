@@ -146,7 +146,7 @@ enum FoeEntryState { INVALID = 0, UNBIND = 1, BIND = 2, FIN = 3 };
 
 挂载点：`/sys/kernel/debug/hnat/`（前提 debugfs 已挂载、`kmod-mediatek_hnat` 已加载——AUTOLOAD=20，早于 wifi 链 60–66）。
 
-| 节点 | 一句话功能 | 典型读 | 典型写（示例） |
+| 节点 | 功能说明 | 典型读 | 典型写（示例） |
 |---|---|---|---|
 | `all_entry` | 所有 PPE 表项的概览（含每条 idx、state、五元组、计数） | `cat all_entry` | 只读 |
 | `hnat_entry` | 指定状态/索引表项的查看与删除 | `cat hnat_entry` | `echo 2 <idx>`（查）/ `echo 3 <idx>`（删单条）/ `echo 3 -1`（删全部） |
@@ -272,7 +272,7 @@ netifd / mtwifi-cfg 按 UCI 生成 .dat 并 up 接口
 | 详细度 | "做什么命令"（操作侧） | "为什么会这样"（结构侧） |
 | 重叠点 | 第 3.4 节 PPE 表项实证、第 4 节 症状对应表 | 第 4 节 debugfs 节点功能、第 5 节 症状→排查矩阵、第 6 节 启动时序 |
 | 互补点 | REREAD_01 详 WHNAT 注册短路条件、l1profile 接口名规则；REREAD_02 详 winfo bit layout、FOE 状态机、aging 参数、`mtketh-*` 字段对照 |
-| 一句话总结 | REREAD_01 是"调试手册"，REREAD_02 是"内部机制手册" | —— |
+| 文档定位 | REREAD_01 是\"调试手册\"，REREAD_02 是\"内部机制手册\" | —— |
 
 ---
 

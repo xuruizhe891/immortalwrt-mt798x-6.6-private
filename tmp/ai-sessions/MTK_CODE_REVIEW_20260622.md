@@ -811,7 +811,7 @@ CPU1_AFFINITY="$wifi2_irq $eth_rx1"
 
 #### 7.6.2 唯一 hunk 总结
 
-| Hunk | 位置 | 一句话总结 |
+| Hunk | 位置 | 改动说明 |
 |---|---|---|
 | H1 | `@@ -807,54 +807,18 @@` `mt7992_get_sku_decision()` | mt_wifi7 一侧把整个 strap-寄存器探测 + adie chip-id 二级判定（约 45 行）替换为**单行硬编码** `sku_type = MT7992_SKU_BE7200_MT7975_MT7979`，并补一条黄色 MTWF_PRINT 日志，函数顶部加一块 `rz:` 标注头注释（`v8.1 | SKU hardcoded BE7200 | CRITICAL`）。 |
 
