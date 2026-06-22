@@ -2,18 +2,18 @@
 
 > 子 agent 重读 `docs/05-research/MTK_Wifi_Firmware_Research.md` 的产物。
 > 与 `REREAD_03_wifi7_wed_wocpu_hnat_hook.md` 互补：REREAD_03 偏「驱动侧加载行为」，本文件偏「固件文件本身的字节布局与提取/校验链路」。
-> 与 `MTK_CODE_REVIEW_20260622.md` §7.5 互补：CODE_REVIEW §7.5 给出 WED+WOCPU 的路径分歧总览，本文件给出固件 bin 的实际字段值。
+> 与 `MTK_CODE_REVIEW_20260622.md` 第 7.5 节 互补：CODE_REVIEW 第 7.5 节 给出 WED+WOCPU 的路径分歧总览，本文件给出固件 bin 的实际字段值。
 >
 > - 分支：`tmp/v8.1-work`
 > - HEAD：`0ec9a2e7`
 > - 重读范围：`docs/05-research/MTK_Wifi_Firmware_Research.md`
->   - §3.2 e2p 三级提取（行 54-69）
->   - §3.4 正常路径 vs fallback BIN 路径（行 70-163）
->   - §4.4 加载流程（行 243-314）
->   - §4.5 V3 tailer 格式（行 315-350）
->   - §4.6 本仓实际 WOCPU 解析结果（行 351-367）
->   - §6.5 EEPROM BIN 文件名解码（行 695-712）
->   - §6.6 关键 EEPROM 偏移（行 712-756）
+>   - 第 3.2 节 e2p 三级提取（行 54-69）
+>   - 第 3.4 节 正常路径 vs fallback BIN 路径（行 70-163）
+>   - 第 4.4 节 加载流程（行 243-314）
+>   - 第 4.5 节 V3 tailer 格式（行 315-350）
+>   - 第 4.6 节 本仓实际 WOCPU 解析结果（行 351-367）
+>   - 第 6.5 节 EEPROM BIN 文件名解码（行 695-712）
+>   - 第 6.6 节 关键 EEPROM 偏移（行 712-756）
 >   - 勘误记录（行 908-914）
 
 ---
@@ -60,7 +60,7 @@
 | `BE5040_MT7976DA` | `MT7991_MT7976_EEPROM_BE5040_ePAeLNA.bin` |
 | default / PreCal / 未知 SKU | `MT7992_EEPROM.bin` |
 
-**v8.1 实际行为**：因为 SKU 硬编码（见 §6.4 of 原报告），99% 命中第一行。但 PreCal 等路径仍会请求 `MT7992_EEPROM.bin`，所以三级脚本同时 patch 这 3 个 fallback BIN：
+**v8.1 实际行为**：因为 SKU 硬编码（见 第 6.4 节 of 原报告），99% 命中第一行。但 PreCal 等路径仍会请求 `MT7992_EEPROM.bin`，所以三级脚本同时 patch 这 3 个 fallback BIN：
 - `MT7992_MT7975_MT7979_EEPROM_BE7200_iPAiLNA.bin`（主用）
 - `MT7992_EEPROM.bin`（PreCal/通用兜底）
 - `MT7992_MT7978_MT7979_EEPROM_BE6500_iPAiLNA.bin`（strap 早期窗口）
@@ -100,7 +100,7 @@ WARP 驱动加载 `7988_WOCPU{0,1,2}_RAM_CODE_release.bin` 时，从 **文件末
 | 4 | `feature_set` | 特性标志（实际只用低 1 字节） |
 | 12 | — | reserved |
 
-**与 V2 区别**（原报告未单独列；从代码字面差异）：V2 没有 `format_ver` / `format_flag` 字段，region tailer 也不含 `decomp_*` 三元组；V3 走的是「先按 dl_addr 路由 region 到 ILM/EMI，再做 CRC 校验」流程，V2 则是单一 blob 直接 memcpy。driver 通过 `warp->wed.ver / sub_ver` 在 §4.3 的两条路径间分流（也决定文件名是 `mt7988_` 还是 `7988_` 开头）。
+**与 V2 区别**（原报告未单独列；从代码字面差异）：V2 没有 `format_ver` / `format_flag` 字段，region tailer 也不含 `decomp_*` 三元组；V3 走的是「先按 dl_addr 路由 region 到 ILM/EMI，再做 CRC 校验」流程，V2 则是单一 blob 直接 memcpy。driver 通过 `warp->wed.ver / sub_ver` 在 第 4.3 节 的两条路径间分流（也决定文件名是 `mt7988_` 还是 `7988_` 开头）。
 
 ---
 
@@ -182,7 +182,7 @@ WARP 驱动加载 `7988_WOCPU{0,1,2}_RAM_CODE_release.bin` 时，从 **文件末
 | MAC 显示 `00:0c:43:26:60:10` 或类似 | patch 脚本未执行 / fallback BIN 未 patch | `cat /tmp/preinit-wifi-e2p.log`；`cat /tmp/mt7992-e2p-hotplug.log` |
 | 2.4G/5G 任一频段缺失 | strap 早期误判 BE6500、走错 fallback | `dmesg \| grep -i "sku\|adie\|strap"` |
 | `dmesg` 出现 `WO FW DL failed!` | WOCPU 固件加载失败（文件缺失 / size 错 / region tailer 解析错） | `ls -l /lib/firmware/7988_WOCPU*.bin`；预期 size = 108952 / 109144 / 109144 |
-| WOCPU `wocpu is ready` 后 ping 不通 | WED region 地址与 DT `wo_ilm/wo_emi` 不一致 | `dtc -I fs /sys/firmware/devicetree/base \| grep -A2 -E "wocpu0_(ilm\|emi)"` 比对 §4 表 |
+| WOCPU `wocpu is ready` 后 ping 不通 | WED region 地址与 DT `wo_ilm/wo_emi` 不一致 | `dtc -I fs /sys/firmware/devicetree/base \| grep -A2 -E "wocpu0_(ilm\|emi)"` 比对 第 4 节 表 |
 | 三个 WOCPU bin 未成套 | 升级时只覆盖了部分 bin | 对比 `ram_built_date`，应相差 < 90s |
 | 内核请求 `e2p` 但 hotplug 未触发 | `firmware_class.path` 配置 / busybox `udevd` 缺失 | `find /sys -name "loading" 2>/dev/null \| head`；查 hotplug 脚本 |
 
@@ -200,8 +200,8 @@ cat /tmp/preinit-wifi-e2p.log /tmp/mt7992-e2p-hotplug.log 2>/dev/null
 
 | 时间 | 位置 | 原报告勘误 | v8.1 是否已落地 |
 |---|---|---|---|
-| 2026-06-15 | §2 | fallback EEPROM 来源路径改为 `package/mtk/drivers/mt_wifi7/src/bin/mt7992/rebb/`（不是 `mt_wifi7/files/`） | 已落地 — Makefile 安装链以 `$(PKG_BUILD_DIR)/bin/mt7992/rebb/` 为源 |
-| 2026-06-15 | §5 | `mt_wifi7` Makefile `DEPENDS` 真实为 `blkid +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_wifi_cmn`；`kmod-mediatek_hnat` 仅在 `FAST_NAT_SUPPORT && WHNAT_SUPPORT` 时追加；**无 `+kmod-warp`** | 已落地 — 与 REREAD_03 §3 WOCPU 决策树及 CODE_REVIEW §7.5「WED+WOCPU 路径分歧」一致；v8.1 没有重新引入 `+kmod-warp` 依赖 |
+| 2026-06-15 | 第 2 节 | fallback EEPROM 来源路径改为 `package/mtk/drivers/mt_wifi7/src/bin/mt7992/rebb/`（不是 `mt_wifi7/files/`） | 已落地 — Makefile 安装链以 `$(PKG_BUILD_DIR)/bin/mt7992/rebb/` 为源 |
+| 2026-06-15 | 第 5 节 | `mt_wifi7` Makefile `DEPENDS` 真实为 `blkid +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_wifi_cmn`；`kmod-mediatek_hnat` 仅在 `FAST_NAT_SUPPORT && WHNAT_SUPPORT` 时追加；**无 `+kmod-warp`** | 已落地 — 与 REREAD_03 第 3 节 WOCPU 决策树及 CODE_REVIEW 第 7.5 节「WED+WOCPU 路径分歧」一致；v8.1 没有重新引入 `+kmod-warp` 依赖 |
 
 本报告未发现 v8.1 阶段需要新增的勘误条目。
 
@@ -209,13 +209,13 @@ cat /tmp/preinit-wifi-e2p.log /tmp/mt7992-e2p-hotplug.log 2>/dev/null
 
 ## 与既有文档的差异点
 
-- **vs `MTK_CODE_REVIEW_20260622.md` §7.5（WED + WOCPU 路径分歧）**
-  - §7.5 给「驱动加载路径」的两条分支总览（`mt7988_` vs `7988_` 命名、内嵌 fallback、WHNAT 协同）。
-  - 本文件补 V3 tailer 的字节级布局（§3）和本仓三个 bin 的具体 size/版本/region 地址（§4），是 §7.5 缺失的"数据层证据"。
-- **vs `REREAD_03_wifi7_wed_wocpu_hnat_hook.md` §3（WOCPU 决策树）+ §8（e2p 三级提取时序）**
-  - §3 重决策树（驱动选哪条加载路径、内嵌/外置切换）。本文件补「bin 文件本身末尾的 tailer 怎么读」（§3）和「三个 bin 必须成套」的运维结论（§4）。
-  - §8 重三级 hook 的执行**时序**（preinit → hotplug → procd 之间的次序与边界条件）。本文件补三级 hook 写入的**字节位置**（factory `0x1e001c` → e2p `0x04`/`0x0a`）和大小校验值（`0x15c800`，§1）。
-  - 失败模式表（§7）整合了驱动侧（REREAD_03）和文件侧（本文件）两端的现象 + 排查命令。
+- **vs `MTK_CODE_REVIEW_20260622.md` 第 7.5 节（WED + WOCPU 路径分歧）**
+  - 第 7.5 节 给「驱动加载路径」的两条分支总览（`mt7988_` vs `7988_` 命名、内嵌 fallback、WHNAT 协同）。
+  - 本文件补 V3 tailer 的字节级布局（第 3 节）和本仓三个 bin 的具体 size/版本/region 地址（第 4 节），是 第 7.5 节 缺失的"数据层证据"。
+- **vs `REREAD_03_wifi7_wed_wocpu_hnat_hook.md` 第 3 节（WOCPU 决策树）+ 第 8 节（e2p 三级提取时序）**
+  - 第 3 节 重决策树（驱动选哪条加载路径、内嵌/外置切换）。本文件补「bin 文件本身末尾的 tailer 怎么读」（第 3 节）和「三个 bin 必须成套」的运维结论（第 4 节）。
+  - 第 8 节 重三级 hook 的执行**时序**（preinit → hotplug → procd 之间的次序与边界条件）。本文件补三级 hook 写入的**字节位置**（factory `0x1e001c` → e2p `0x04`/`0x0a`）和大小校验值（`0x15c800`，第 1 节）。
+  - 失败模式表（第 7 节）整合了驱动侧（REREAD_03）和文件侧（本文件）两端的现象 + 排查命令。
 
 ---
 
@@ -240,5 +240,5 @@ cat /tmp/preinit-wifi-e2p.log /tmp/mt7992-e2p-hotplug.log 2>/dev/null
 - `chip_id` 字段在 release bin 中是 `0x00`，驱动只校验文件名，不校验该字段。
 - fallback BIN 实际命中的是第一行（BE7200_MT7975_MT7979），但 `MT7992_EEPROM.bin` 和 BE6500 兜底也要同步 patch。
 - 失败模式表整合了 8 类典型现象 + 排查命令；v8.1 实机 3 步候选按「文件 → WOCPU → SKU 决策」顺序排查。
-- 与 CODE_REVIEW §7.5、REREAD_03 §3/§8 的差异：本文件补「bin 文件字节布局 + 本仓实际字段值 + e2p 字节位置」三类数据层证据。
+- 与 CODE_REVIEW 第 7.5 节、REREAD_03 第 3 节/第 8 节 的差异：本文件补「bin 文件字节布局 + 本仓实际字段值 + e2p 字节位置」三类数据层证据。
 - 报告自带勘误 2 条均已在 v8.1 落地，无需新增。

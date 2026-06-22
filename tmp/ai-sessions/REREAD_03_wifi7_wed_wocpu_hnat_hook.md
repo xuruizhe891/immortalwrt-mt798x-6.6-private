@@ -3,8 +3,8 @@
 - 分支：`tmp/v8.1-work`
 - HEAD：`0ec9a2e7`
 - 报告：`docs/05-research/MTK_Wifi7_Closed_Stack_Research.md`（共 1754 行）
-- 已读区间：§8 行 376–575、§9 行 576–695、§10 行 696–885、§11.2 行 912–1196、§11.3 行 1196–1383、§11.4 行 1384–1593、§11.6 行 1650–1725、勘误段 行 1740–1754
-- 已对照：CODE_REVIEW §7.5（WED DTS + mtk_wed.ko 双源）、REREAD_01（接口名/调试手册）、REREAD_02（HNAT debugfs + 状态机）。本文只补**这三份没写或写得粗的细节**，不复读。
+- 已读区间：第 8 节 行 376–575、第 9 节 行 576–695、第 10 节 行 696–885、第 11.2 节 行 912–1196、第 11.3 节 行 1196–1383、第 11.4 节 行 1384–1593、第 11.6 节 行 1650–1725、勘误段 行 1740–1754
+- 已对照：CODE_REVIEW 第 7.5 节（WED DTS + mtk_wed.ko 双源）、REREAD_01（接口名/调试手册）、REREAD_02（HNAT debugfs + 状态机）。本文只补**这三份没写或写得粗的细节**，不复读。
 
 ---
 
@@ -30,18 +30,18 @@
 
 ## 2. WED proc 节点字段表
 
-WHNAT 与 WARP 各自挂一套 proc。报告 §8.5 给 `whnat_ctrl`，§11.3 给 `warp_ctrl`；当前生效路径是 **`/proc/warp_ctrl/warp*/`**（旧 `whnat/` 插件 Makefile 已注释，§11.3 §2.4）。
+WHNAT 与 WARP 各自挂一套 proc。报告 第 8.5 节 给 `whnat_ctrl`，第 11.3 节 给 `warp_ctrl`；当前生效路径是 **`/proc/warp_ctrl/warp*/`**（旧 `whnat/` 插件 Makefile 已注释，第 11.3 节 第 2.4 节）。
 
 | 路径 | 子节点 | 命令 / 字段 | 用途 |
 |---|---|---|---|
 | `/proc/warp_ctrl/warp{0,1,2}/` | `wed` | `echo 0` TX_RING_BASIC / `1` TX_BUF_BASIC / `2 [tkid]` TX_BUF_INFO / `3 [ring] [idx]` TX_RING_CELL / `4 [ring] [idx]` TX_RING_RAW / `5` DBG_INFO / `6` TX_DYN_FREE / `7` TX_DYN_ALLOC / `8` TX_FREE_CNT / `14` TXBM 统计 / `15` RXBM 统计 / `18` SER 错误+reset 计数 | 主体调试入口 |
 | 同上 | `wdma` | （直读） | WDMA ring 状态 |
-| 同上 | `ctrl` | `echo 0 1` HW_TX_EN=1 / `0 0`=0 / `1 1` CR_MIRROR_EN=1（§11.3 §2.5：CR_MIRROR case **未实现** handler，写了不生效） | 全局开关 |
+| 同上 | `ctrl` | `echo 0 1` HW_TX_EN=1 / `0 0`=0 / `1 1` CR_MIRROR_EN=1（第 11.3 节 第 2.5 节：CR_MIRROR case **未实现** handler，写了不生效） | 全局开关 |
 | 同上 | `cr` | `echo [0:WED|1:WDMA|2:WIFI] [0:R|1:W] [ADDR] {VAL}` | 直读写 CR（**误写可 panic**） |
 | 同上 | `stat` | `0` OFF / `1` ERR / `2` INF / `10` 触发 SER / `11` dump WED SER 计数 | 日志/SER 触发 |
 | 同上 | `tx`、`rx`、`tracer` | — | 顶层统计 / CPU tracer |
 
-token / pkt / ring 关键字段（§11.3 §2.2）：
+token / pkt / ring 关键字段（第 11.3 节 第 2.2 节）：
 - `tkn_grp_sz = 0x80`（128/组，固定）
 - `token_num = hw->tx_token_nums − hw->sw_tx_token_nums`
 - `ring_len = 65536`（描述符环深度固定）
@@ -60,9 +60,9 @@ token / pkt / ring 关键字段（§11.3 §2.2）：
 | 来源 | 文件名样式 | 是否被本仓驱动请求 |
 |---|---|---|
 | MTK hwifi（`package/mtk/drivers/warp/src/bin/`） | `7988_WOCPU{0,1,2}_RAM_CODE_release.bin` | ✅ `warp_fw_init()` 实际请求 |
-| linux-firmware（外部 upstream） | `mt7988_wo_*.bin` | ❌ **从不请求**（详见 §9.5 四点不兼容） |
+| linux-firmware（外部 upstream） | `mt7988_wo_*.bin` | ❌ **从不请求**（详见 第 9.5 节 四点不兼容） |
 
-决策树（§9.2 `warp_fw_init()`）：
+决策树（第 9.2 节 `warp_fw_init()`）：
 
 ```
 if (wed.ver == 2 && wed.sub_ver == 0):
@@ -92,13 +92,13 @@ warp probe (mtk_warp.ko)
           → warp_fwdl_ready_check_mcu_mode()  // 轮询 WED_DUMMY_CR_FWDL
 ```
 
-不兼容点（§9.5）：
+不兼容点（第 9.5 节）：
 1. **tailer 格式**：v3 有 common+region tailer，linux-firmware 无；
 2. **start address 约定**：与 SDK 镜像内 reset 向量绑定；
 3. **请求文件名**：驱动写死 `7988_WOCPU*_RAM_CODE_release.bin`，linux-firmware 是 `mt7988_wo_*.bin`；
 4. **region 布局/解压格式**：feature set 不一致，重命名也跑不起来。
 
-> 与 CODE_REVIEW §7.5 的差异：§7.5 强调的是 **DTS 中 `mediatek,wocpu*_emi/ilm` 节点与两套 `mtk_wed.ko` 共存**；本节补 **`request_firmware_direct` 调用栈 + fallback 决策树 + 不兼容四点**。
+> 与 CODE_REVIEW 第 7.5 节 的差异：第 7.5 节 强调的是 **DTS 中 `mediatek,wocpu*_emi/ilm` 节点与两套 `mtk_wed.ko` 共存**；本节补 **`request_firmware_direct` 调用栈 + fallback 决策树 + 不兼容四点**。
 
 ---
 
@@ -156,12 +156,12 @@ memcpy(hw_entry, &entry, sizeof(...));                     // 4. 一次性写回
 spin_unlock(...);
 ```
 
-### 4.4 已知风险（§11.2 §1.5）
+### 4.4 已知风险（第 11.2 节 第 1.5 节）
 
 1. **NULL hook 风险**：`hnat_disable_hook()` 把指针置 NULL 不通知 WiFi，调用者未判空 → 空指针解引用。
 2. **接口热插拔残留**：`unregister` 不清 `ext_if[]` 条目，只置 `dev=NULL`；再次 up 复用旧 entry，`dev_hold/_put` 须严格配对。
 3. **模块加载顺序**：HNAT probe 末尾才 `hnat_enable_hook()`；若 WiFi 已先 up，`RT_MOD_HNAT_REG()` 因 hook 为 NULL 而 no-op，必须 `iwpriv ra0 set hw_nat_register=1` 手动补注册。
-4. **`IS_WHNAT` 误判**：见 §4.2，最阴的 bug，定位线索 = `cat /proc/mtkhnat/foe_dump` 看 entry.winfo 是否全 0。
+4. **`IS_WHNAT` 误判**：见 第 4.2 节，最阴的 bug，定位线索 = `cat /proc/mtkhnat/foe_dump` 看 entry.winfo 是否全 0。
 
 > 与 REREAD_02 差异：REREAD_02 写的是 HNAT 内部状态机（UNBIND→BIND→DEAD）+ debugfs 字段表；本节写的是 **HNAT 对外 EXPORT_SYMBOL 接口、IS_WHNAT 闭环、WHNAT 路径的“预填充 vs BIND”两阶段时序**。
 
@@ -169,7 +169,7 @@ spin_unlock(...);
 
 ## 5. GPL 屏蔽源头与 EXPORT 表
 
-§11.2 §1.1 列出的 HNAT 全部 8 个 hook 指针 **统一使用 `EXPORT_SYMBOL`**（**非** `_GPL`），这是 MTK 闭源 WiFi 栈能加载的根本：
+第 11.2 节 第 1.1 节 列出的 HNAT 全部 8 个 hook 指针 **统一使用 `EXPORT_SYMBOL`**（**非** `_GPL`），这是 MTK 闭源 WiFi 栈能加载的根本：
 
 ```c
 EXPORT_SYMBOL(ra_sw_nat_hook_rx);       // 非 GPL
@@ -186,7 +186,7 @@ EXPORT_SYMBOL(hnat_set_wdma_pse_port_state);
 - 若 upstream HNAT 任何 commit 把这批 EXPORT 改成 `_GPL`，闭源 `mt_wifi_cmn` / `mtk_warp` 立刻 modpost taint，加载会被拒绝；
 - 反过来：本仓 HNAT 必须保持 `EXPORT_SYMBOL`（非 GPL），是“拉上游 patch 时优先核对”的强约束。
 
-> 报告未在 §11.2 直接列出 `mt_wifi_cmn` 与这些指针的具体对应表；CODE_REVIEW §7.5 已记 `mt_wifi_cmn.ko` 必须与 `mtk_warp.ko` 同源，本节补 **EXPORT_SYMBOL（非 _GPL）名单**作为 GPL 屏蔽源头的事实依据。
+> 报告未在 第 11.2 节 直接列出 `mt_wifi_cmn` 与这些指针的具体对应表；CODE_REVIEW 第 7.5 节 已记 `mt_wifi_cmn.ko` 必须与 `mtk_warp.ko` 同源，本节补 **EXPORT_SYMBOL（非 _GPL）名单**作为 GPL 屏蔽源头的事实依据。
 
 ---
 
@@ -228,7 +228,7 @@ SIOCIWFIRSTPRIV+0x00 / +0x01 RT_PRIV_IOCTL
 | 安全参数 | `iwpriv ra0 show secinfo` |
 | 硬件 STA 表 | `iwpriv ra0 show wtbl` |
 | WFDMA ring | `iwpriv ra0 show wfdma_dump` |
-| WED 工作 | `cat /proc/warp_ctrl/warp0/wed`（注意：报告 §8.5 写 `whnat_ctrl`，§11.3 §2.6 写 `warp_ctrl`，当前实际路径以 `warp_ctrl` 为准） |
+| WED 工作 | `cat /proc/warp_ctrl/warp0/wed`（注意：报告 第 8.5 节 写 `whnat_ctrl`，第 11.3 节 第 2.6 节 写 `warp_ctrl`，当前实际路径以 `warp_ctrl` 为准） |
 | HNAT 流表 | `cat /proc/mtkhnat/foe_dump` |
 | 提高日志 | `iwpriv ra0 set Debug=4` |
 | 关 HW 卸载排查 | `echo 0 0 > /proc/warp_ctrl/warp0/ctrl`（关 HW_TX_EN） |
@@ -239,7 +239,7 @@ SIOCIWFIRSTPRIV+0x00 / +0x01 RT_PRIV_IOCTL
 
 ## 7. SER 触发条件与 HW_TX_EN / CR Mirror
 
-### 7.1 HW_TX_EN（§11.3 §2.5）
+### 7.1 HW_TX_EN（第 11.3 节 第 2.5 节）
 
 - 默认 `cfg->hw_tx_en = CFG_HW_TX_SUPPORT = 1`（`warp_main.c:748`）。
 - 关闭命令 `echo "0 0" > /proc/warp_ctrl/warp0/ctrl`。
@@ -261,7 +261,7 @@ SIOCIWFIRSTPRIV+0x00 / +0x01 RT_PRIV_IOCTL
 
 ---
 
-## 8. e2p 三级提取时序与 fallback（§11.6）
+## 8. e2p 三级提取时序与 fallback（第 11.6 节）
 
 ### 8.1 驱动请求 e2p 的时机
 
@@ -295,7 +295,7 @@ mt_wifi_open()
 3. `request_firmware` 阻塞期间，**用户态写入文件**无法让阻塞中的内核调用拿到内容（内核 udev cache 已锁）；
 4. 结果：MAC 落回 fallback BIN，表面看 `ip link` 有合理 MAC（但是 SKU 默认值），其实校准也错。
 
-### 8.4 修复方向（§11.6.5）
+### 8.4 修复方向（第 11.6.5 节）
 
 1. 延后 `mt_wifi` 加载（先跑 `wifi_e2p.init` 再 modprobe）；
 2. 把 factory 前 `0x15c800` 字节静态打包进 `/lib/firmware/e2p`，启动只 patch MAC；
@@ -304,9 +304,9 @@ mt_wifi_open()
 
 ---
 
-## 9. 勘误更新（§11.4 DBDC 死锁 TODO 是否已修复）
+## 9. 勘误更新（第 11.4 节 DBDC 死锁 TODO 是否已修复）
 
-**结论：已修复，且现行实现比报告 §11.4.1 描述更稳。**
+**结论：已修复，且现行实现比报告 第 11.4.1 节 描述更稳。**
 
 源码核对（`package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg`）：
 
@@ -320,18 +320,18 @@ mt_wifi_open()
     > /tmp/mtwifi-defer-<k>.log 2>&1 \
     || touch /tmp/mtwifi-defer-<k>.failed &
   ```
-  比报告 §11.4.1 的 `( lock -w /tmp/mtwifi.lock && /sbin/wifi up k ) >/tmp/...log 2>&1 &` **额外加了两层**：
+  比报告 第 11.4.1 节 的 `( lock -w /tmp/mtwifi.lock && /sbin/wifi up k ) >/tmp/...log 2>&1 &` **额外加了两层**：
   1. `timeout 30` 防止 `lock -w` 永远卡死；
   2. `|| touch ...failed` 标记失败，便于上层巡检发现“延后 up 未完成”。
 - L774 还额外 `rm -f .log .failed` 清理上一轮残留，避免误判。
 
-**判定**：报告 §11.4「TODO: may cause deadlock」对应代码片段在 v8.1 已经**完全消失**，是历史代码引用，本仓 HEAD `0ec9a2e7` 无须再担心该死锁。建议下次更新报告时把 §11.4.1 的 shell 行同步成 `timeout 30 … || touch …failed` 的当前版本。
+**判定**：报告 第 11.4 节「TODO: may cause deadlock」对应代码片段在 v8.1 已经**完全消失**，是历史代码引用，本仓 HEAD `0ec9a2e7` 无须再担心该死锁。建议下次更新报告时把 第 11.4.1 节 的 shell 行同步成 `timeout 30 … || touch …failed` 的当前版本。
 
 ---
 
 ## 摘要（≤ 12 行）
 
-1. 报告 §8、§9、§10、§11.2/.3/.4/.6 + 勘误段已读完，未复读 CODE_REVIEW §7.5 / REREAD_01 / REREAD_02。
+1. 报告 第 8 节、第 9 节、第 10 节、第 11.2/11.3/11.4/11.6 节 + 勘误段已读完，未复读 CODE_REVIEW 第 7.5 节 / REREAD_01 / REREAD_02。
 2. 产出 `tmp/ai-sessions/REREAD_03_wifi7_wed_wocpu_hnat_hook.md`，共 9 节。
 3. WED 数据路径整理出 9 个 hop + 对应 proc 节点；当前路径用 `/proc/warp_ctrl/warp*/`，旧 `whnat_ctrl/` 插件已注释。
 4. WED proc 字段表覆盖 wed/wdma/ctrl/cr/stat/tx/rx/tracer 全套命令码，含 token/ring/pkt 关键字段含义。
@@ -340,6 +340,6 @@ mt_wifi_open()
 7. iwpriv 调试给出 ioctl ID、32 个 Category 表、Debug 三段语法、关键 sub_cat、v8.1 现场 checklist。
 8. SER 触发四计数器 + recovery 默认 dump-only；HW_TX_EN 关闭只断 hook 不停 WED；CR_MIRROR proc case 未实现。
 9. e2p 在 `ndo_open` 一次性请求、失败 fallback 默认 BIN；三级提取链 L1 preinit / L2 hotplug / L3 procd，hotplug 错过最早请求会落 fallback。
-10. §11.4 DBDC 死锁 TODO 在 `mtwifi_cfg` 源码已**完全消失**：当前用 `timeout 30 lock -w + 后台 wifi up + .failed 标记`，比报告 §11.4.1 描述还多 timeout + 失败标记两层。
-11. 与 CODE_REVIEW §7.5 差异：补 WOCPU 调用栈 + EXPORT_SYMBOL 表；与 REREAD_01 差异：补 iwpriv ioctl + sub_cat；与 REREAD_02 差异：补 9 hop 链 + HNAT↔WHNAT EXPORT 接口 + 两阶段 BIND。
+10. 第 11.4 节 DBDC 死锁 TODO 在 `mtwifi_cfg` 源码已**完全消失**：当前用 `timeout 30 lock -w + 后台 wifi up + .failed 标记`，比报告 第 11.4.1 节 描述还多 timeout + 失败标记两层。
+11. 与 CODE_REVIEW 第 7.5 节 差异：补 WOCPU 调用栈 + EXPORT_SYMBOL 表；与 REREAD_01 差异：补 iwpriv ioctl + sub_cat；与 REREAD_02 差异：补 9 hop 链 + HNAT↔WHNAT EXPORT 接口 + 两阶段 BIND。
 12. 全部为只读分析，未改源码、未 git 任何动作。

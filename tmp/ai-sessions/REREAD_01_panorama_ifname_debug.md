@@ -1,13 +1,13 @@
 # REREAD 01：MTK AP 数据通路全景报告·接口名映射与调试章节精读
 
 > 来源：`docs/05-research/MTK_AP_Data_Path_Offload_Panorama.md`
-> 精读范围：§4.1（行 812-861）/ §4.2（行 861-868）/ §5.1-5.4（行 939-1018）
+> 精读范围：第 4.1 节（行 812-861）/ 第 4.2 节（行 861-868）/ 第 5.1 节～第 5.4 节（行 939-1018）
 > 用途：v8.1 阶段编译完成后上设备验证 HNAT/WHNAT 数据通路时的调试储备
 > 仓库：`tmp/v8.1-work` @ `0ec9a2e7`
 
 ---
 
-## 1. 接口名映射事实表（来自 §4.1）
+## 1. 接口名映射事实表（来自 第 4.1 节）
 
 ### 1.1 名字生成链（确定唯一来源）
 
@@ -58,11 +58,11 @@ ifname="${MTWIFI_AP_IF_PREFIX}${AP_IDX}"                  # ra0,ra1,...,rai0,rai
 
 ### 1.5 ext_if 索引
 
-报告 §4.1 未给出 `wifi_hook_if[]` / `ext_if[]` 的固定索引号——索引由 `mtk_ppe_dev_register_hook` 在注册顺序中动态分配，**不是静态映射**。运行时由 `cat /sys/kernel/debug/hnat/whnat_interface` 输出真值。
+报告 第 4.1 节 未给出 `wifi_hook_if[]` / `ext_if[]` 的固定索引号——索引由 `mtk_ppe_dev_register_hook` 在注册顺序中动态分配，**不是静态映射**。运行时由 `cat /sys/kernel/debug/hnat/whnat_interface` 输出真值。
 
 ---
 
-## 2. wifi_hook_if[] 注册时序（来自 §4.2）
+## 2. wifi_hook_if[] 注册时序（来自 第 4.2 节）
 
 ```
 [内核启动]
@@ -77,7 +77,7 @@ ifname="${MTWIFI_AP_IF_PREFIX}${AP_IDX}"                  # ra0,ra1,...,rai0,rai
     │
     ▼
 [mt_wifi_cmn → mt_wifi → mtk_hwifi → connac_if → mtk_pci → mtk_wed → mt7992.ko 链式加载]
-    │（顺序见 CODE_REVIEW §0.3）
+    │（顺序见 CODE_REVIEW 第 0.3 节）
     ▼
 [netifd 按 uci wireless 调 mtwifi.sh]
     │  → 创建 ra0/rai0/...
@@ -100,7 +100,7 @@ ifname="${MTWIFI_AP_IF_PREFIX}${AP_IDX}"                  # ra0,ra1,...,rai0,rai
 
 ---
 
-## 3. 调试一键命令清单（来自 §5.1-5.3，按"先 A 再 B"排查序排好）
+## 3. 调试一键命令清单（来自 第 5.1 节～第 5.3 节，按"先 A 再 B"排查序排好）
 
 ### 3.1 第 0 步：环境前置
 
@@ -125,7 +125,7 @@ cat /sys/kernel/debug/hnat/hnat_ppd_if
 ip link show | grep -E 'ra[ix]?[0-9]|apcli'
 ```
 
-> 排查口径：1-B 列出的接口名必须与 1-C 一致；不一致即 §4.2 的两大短路条件之一命中。
+> 排查口径：1-B 列出的接口名必须与 1-C 一致；不一致即 第 4.2 节 的两大短路条件之一命中。
 
 ### 3.3 第 2 步：profile / 配置面
 
@@ -186,7 +186,7 @@ echo 3 -1 > /sys/kernel/debug/hnat/hnat_entry
 echo 2 <idx> > /sys/kernel/debug/hnat/hnat_entry
 ```
 
-### 3.8 第 7 步：判定是否真在 offload（§5.4）
+### 3.8 第 7 步：判定是否真在 offload（第 5.4 节）
 
 1. `hnat_entry` 至少有一条 `state=BIND` 且五元组与实测会话相符。
 2. 高速 iperf3 时 CPU `top` 占用显著低于 hook_toggle=0 时。
@@ -200,27 +200,27 @@ echo 2 <idx> > /sys/kernel/debug/hnat/hnat_entry
 | 症状 | 触发位置 | 命令 | 根因方向 |
 |---|---|---|---|
 | `whnat_interface` 列表为空 | 第 1 步 1-B | `cat hook_toggle && cat whnat_interface` | HNAT 未加载，或 `set_hnat_register()` 还没跑（wifi 未 up）|
-| wifi 已 up 但接口仍不在 ext_if | 第 1 步 + 第 2 步 2-A | `grep ^WHNAT= /etc/wireless/mediatek/*.dat` | `WHNAT=0`，WARP 代理直接 return（§4.2 第 4 条）|
+| wifi 已 up 但接口仍不在 ext_if | 第 1 步 + 第 2 步 2-A | `grep ^WHNAT= /etc/wireless/mediatek/*.dat` | `WHNAT=0`，WARP 代理直接 return（第 4.2 节 第 4 条）|
 | HNAT 加载、接口注册，但 `hnat_entry` 永远 UNBIND | 第 4 步 | `echo 0 7 > cpu_reason; dmesg -w` | CPU reason 暴 FOE Un-hit，可能 turboacc 没启用 mediatek_hnat / fullcone 关 / IPv6 流未开 |
 | `ra0` / `rai0` 接口名根本对不上（用户看到 `rax0`）| 第 2 步 2-C | `grep _ifname= l1profile.dat` | l1profile 的 `ext_ifname` 字段定义为 `rax` 而非 `ra`，mtwifi.sh 派生即变 `rax0` |
 | `lsmod` 无 mtkhnat | 第 0 步 0-A | `dmesg \| grep -i hnat` | ko 未编译进固件或 `insmod` 失败；查 `.config` 的 `CONFIG_MTK_HNAT` 类项 |
 | debugfs 节点全无 | 第 0 步 0-B | `mount \| grep debugfs` | debugfs 未挂载或 ko 加载早于 mount；`mount -t debugfs none /sys/kernel/debug` |
-| WED ko 未加载 | 第 5 步 5-A | `dmesg \| grep -iE 'wed\|warp'` | 检查 `mt_wifi_cmn→mt_wifi→mtk_hwifi→connac_if→mtk_pci→mtk_wed→mt7992` 加载链是否断（CODE_REVIEW §0.3）|
+| WED ko 未加载 | 第 5 步 5-A | `dmesg \| grep -iE 'wed\|warp'` | 检查 `mt_wifi_cmn→mt_wifi→mtk_hwifi→connac_if→mtk_pci→mtk_wed→mt7992` 加载链是否断（CODE_REVIEW 第 0.3 节）|
 | WOCPU 固件缺失 | 第 5 步 5-B | `ls /lib/firmware/*WOCPU*.bin` | 固件包未装到 rootfs |
 | `hnat_entry` 有 BIND 但 bytes/packets 不涨 | 第 3 步 3-C 多次采样 | 重跑 3-A→3-C | 可能 PPE 老化把表项标记 BIND 但实际命中失败；删表项 `echo 3 -1` 重测 |
 | iperf3 速率与 hook_toggle=0 时一致（offload 无效）| 第 7 步 判定 | hook_toggle=0/1 各测 | offload 链路其实没生效；按上述顺序回查 1→6 |
-| APCli 模式接口 `apcli0` 不在 ext_if | 第 1 步 + §4.2 | 同 1-B/1-C | APCli `if_dev` 在 STA 关联前可能未实例化；先确认 `apcli0` 已 up 再查 |
+| APCli 模式接口 `apcli0` 不在 ext_if | 第 1 步 + 第 4.2 节 | 同 1-B/1-C | APCli `if_dev` 在 STA 关联前可能未实例化；先确认 `apcli0` 已 up 再查 |
 
 ---
 
 ## 5. 与原报告的指针索引（方便后续翻阅）
 
-- §4.1 接口名映射 → 行 812-861
-- §4.2 注册时机 → 行 861-868
-- §5.1 debugfs 节点清单 → 行 939-956
-- §5.2 proc / dmesg → 行 957-972
-- §5.3 常用排查命令（10 条）→ 行 974-1008
-- §5.4 判断 offload 是否生效 → 行 1010-1015
+- 第 4.1 节 接口名映射 → 行 812-861
+- 第 4.2 节 注册时机 → 行 861-868
+- 第 5.1 节 debugfs 节点清单 → 行 939-956
+- 第 5.2 节 proc / dmesg → 行 957-972
+- 第 5.3 节 常用排查命令（10 条）→ 行 974-1008
+- 第 5.4 节 判断 offload 是否生效 → 行 1010-1015
 
 ---
 （本文件仅作 v8.1 调试储备，不入 main，不改 docs/）

@@ -2,9 +2,9 @@
 
 > **日期**：2026-06-22
 > **分支 / HEAD**：`tmp/v8.1-work` @ `0ec9a2e7`
-> **依据**：`docs/05-research/MT7988_PCIe_DTS_Research.md`（§1.4、§3.1、§3.2、§4，行 100-115 / 170-202 / 203-230 / 231-295）
+> **依据**：`docs/05-research/MT7988_PCIe_DTS_Research.md`（第 1.4 节、第 3.1 节、第 3.2 节、第 4 节，行 100-115 / 170-202 / 203-230 / 231-295）
 > **作用**：v8.1 实机首跑 MT7992 PCIe link up 失败时的快速排查储备。
-> **与既有文档关系**：补 CODE_REVIEW §7.5（DTS WED + wbsys 禁用）、REREAD_01（接口名/调试手册）、REREAD_03（WED + WOCPU）所未覆盖的「PCIe 控制器 reset 时序 + DMA 一致性 + probe 失败现象学」。
+> **与既有文档关系**：补 CODE_REVIEW 第 7.5 节（DTS WED + wbsys 禁用）、REREAD_01（接口名/调试手册）、REREAD_03（WED + WOCPU）所未覆盖的「PCIe 控制器 reset 时序 + DMA 一致性 + probe 失败现象学」。
 
 ---
 
@@ -102,7 +102,7 @@ dmesg | grep -i AER                                     # 链路抖动/电源不
 | 驱动 probe 但 MAC 全 0/全 ff/随机 | `macaddr_factory_1e001c` 偏移错 / factory 分区未挂 / e2p 脚本失败 | D 组 |
 | IRQ 抓不到（驱动卡在 request_irq） | `interrupt-map` 未覆盖 INT A/B/C/D / MSI 控制器 phandle 错 | `cat /proc/interrupts \| grep -i pcie` + `dmesg \| grep -i irq` |
 | 高负载下 AER correctable error 暴增 | 电源/时钟不稳 / coherent DMA 未开导致软件刷 cache 跟不上 / PCB 走线问题 | E 组 + `lspci -vv -s 00:00.0 \| grep -A4 'Advanced Error'` |
-| WiFi 起来但吞吐极低 / WED 卡 ring | `dma-coherent` 未开 / WED ring 与 cache 不同步 | 看 §2，确认是否需要补 coherent DMA 补丁 |
+| WiFi 起来但吞吐极低 / WED 卡 ring | `dma-coherent` 未开 / WED ring 与 cache 不同步 | 看 第 2 节，确认是否需要补 coherent DMA 补丁 |
 
 ---
 
@@ -124,7 +124,7 @@ dmesg | grep -i AER                                     # 链路抖动/电源不
 };
 ```
 
-**维护提醒**：升级 patch 9993 / 移植到同平台其他 WiFi7-only 机型时，重新检查是否需要补这一禁用。CODE_REVIEW §7.5 已列入交叉检查项。
+**维护提醒**：升级 patch 9993 / 移植到同平台其他 WiFi7-only 机型时，重新检查是否需要补这一禁用。CODE_REVIEW 第 7.5 节 已列入交叉检查项。
 
 ---
 
@@ -137,7 +137,7 @@ dmesg | grep -i AER                                     # 链路抖动/电源不
 ```bash
 dmesg | grep -iE 'mtk_pcie|pcie-mediatek' | head -20
 ```
-期望看到 `pcie-mediatek-gen3 11300000.pcie: PCIe link up` 或等价信息；若出现 `link down` / `timeout` → 跳 §4「lspci 完全空」行。
+期望看到 `pcie-mediatek-gen3 11300000.pcie: PCIe link up` 或等价信息；若出现 `link down` / `timeout` → 跳 第 4 节「lspci 完全空」行。
 
 **Step 2 — 设备枚举到了没**
 
@@ -151,7 +151,7 @@ lspci -nnk
 ```bash
 lspci -vv -s 00:00.0 | grep -iE 'LnkSta|LnkCap'
 ```
-期望 `LnkSta: Speed 8GT/s (ok), Width x2 (ok)`（Gen3 x2）；若 Speed/Width 降级 → §2 coherent DMA 暂不动，先查电源/时钟。
+期望 `LnkSta: Speed 8GT/s (ok), Width x2 (ok)`（Gen3 x2）；若 Speed/Width 降级 → 第 2 节 coherent DMA 暂不动，先查电源/时钟。
 
 **Step 4 — 驱动 probe 成功 + 接口出现**
 
@@ -166,7 +166,7 @@ ls /sys/class/net/ | grep -E '^(ra|rai|wlan|phy)'
 ```bash
 cat /sys/class/net/ra0/address /sys/class/net/rai0/address 2>/dev/null
 ```
-期望两个 MAC 来自 factory 分区偏移 `0x1e001c`，且 band1 = base + 1。若是 `00:00:00:*` 或 locally administered bit 置位（第二个 nibble 含 2/6/A/E）→ §4「MAC 随机」行，查 nvmem。
+期望两个 MAC 来自 factory 分区偏移 `0x1e001c`，且 band1 = base + 1。若是 `00:00:00:*` 或 locally administered bit 置位（第二个 nibble 含 2/6/A/E）→ 第 4 节「MAC 随机」行，查 nvmem。
 
 **5 步全过 → MT7992 PCIe + 驱动 probe 成功，可进入 WED/wifi7 数据路径验证（见 REREAD_03）。**
 
@@ -176,7 +176,7 @@ cat /sys/class/net/ra0/address /sys/class/net/rai0/address 2>/dev/null
 
 | 文档 | 既有内容 | 本文新增 |
 |------|----------|----------|
-| **CODE_REVIEW §7.5** | DTS WED 节点交叉检查、wbsys 禁用结论 | wbsys 禁用的 3 条根因（设备不存在 / 驱动冲突 / EEPROM 错位）展开 |
+| **CODE_REVIEW 第 7.5 节** | DTS WED 节点交叉检查、wbsys 禁用结论 | wbsys 禁用的 3 条根因（设备不存在 / 驱动冲突 / EEPROM 错位）展开 |
 | **REREAD_01**（接口名 + 调试手册） | `ra0`/`rai0` 命名、UCI 路径、通用调试 | PCIe 层专属命令链（lspci/link/AER/PERST GPIO） |
 | **REREAD_03**（WED + WOCPU） | WED 数据路径、WOCPU 加载流程 | 在 WED 之下一层的 PCIe 物理 + DMA 一致性的必要前提；coherent DMA 与 WED ring 卡死的关联 |
 
