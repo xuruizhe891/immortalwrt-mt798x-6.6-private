@@ -1,7 +1,7 @@
 # N12: MTK 闭源驱动未理解项补齐阅读记录
 
-> 2026-06-23 会话产物。
-> 来源：6 个 explore 子 agent 并行阅读 MTK_CODE_REVIEW 中标记为"未读"或"未理解"的项。
+> 2026-06-23 会话产物，2026-06-23 复核修正。
+> 来源：6 个 explore 子 agent 并行阅读 MTK_CODE_REVIEW 中标记为"未读"或"未理解"的项；第 5、6 节用 2026-06-22 实机日志和源码复核修正。
 > 目的：补齐 dbdc_main 写入路径、cipher bitmask 驱动侧、EHT_ApBw/WirelessMode/TWTSupport、MLO key 组、iwpriv 清单、SER 触发条件。
 
 ---
@@ -162,25 +162,32 @@
 
 ### 架构
 
-三层分发：内核 `ap_priv_handler[]` → `ap_priv_tab[]`（11 个用户可见子命令）→ `RTMP_AP_IoctlHandle()` 按 CMD 枚举分发。
+三层分发：内核 `ap_priv_handler[]` → `ap_priv_tab[]`（用户可见 ioctl）→ `RTMP_AP_IoctlHandle()` 按 CMD 枚举分发。
 
-### 用户可见子命令
+### 实机验证的顶层 ioctl
 
-| iwpriv 子命令 | 说明 |
-|---|---|
-| `set` | `iwpriv ra0 set <cmd>=<val>` |
-| `show` | `iwpriv ra0 show <cmd>` |
-| `e2p` | EEPROM 读写 |
-| `mac` | MAC CR 读写（仅 DBG 编译） |
-| `stat` | 统计计数器 |
-| `get_site_survey` | 扫描结果 |
-| `get_ba_table` | BA 表 |
-| `rd` | RvR Debug |
-| `rx` | RX 统计 |
-| `phystate` | PHY 状态 |
-| `get_driverinfo` | 驱动信息 |
+实机 `iwpriv ra0` 输出 14 个顶层 ioctl（2026-06-22 实机日志）：
 
-### set 命令分类（约 500+ 条目，`ap_cfg.c:803-2533`）
+| iwpriv 子命令 | ioctl 号 | 说明 |
+|---|---|---|
+| `set` | 8BE2 | `iwpriv ra0 set <cmd>=<val>`，子命令在 `RTMP_PRIVATE_AP_SUPPORT_PROC[]` 表中线性查找 |
+| `show` | 8BF1 | `iwpriv ra0 show <cmd>`，子命令在 `RTMP_PRIVATE_AP_SHOW_SUPPORT_PROC[]` 表中线性查找 |
+| `phystate` | 8C01 | PHY 状态 |
+| `get_site_survey` | 8BED | 扫描结果 |
+| `set_wsc_oob` | 8BF9 | WSC OOB |
+| `get_driverinfo` | 8BFD | 驱动信息 |
+| `e2p` | 8BE7 | EEPROM 读写 |
+| `mac` | 8BE5 | MAC CR 读写（仅 `DBG` 宏编译时注册） |
+| `get_wsc_profile` | 8BF2 | WSC profile（仅 `WSC_AP_SUPPORT` 时注册） |
+| `get_ba_table` | 8BF6 | BA 表 |
+| `stat` | 8BE9 | 统计计数器 |
+| `rd` | 8BF7 | RvR Debug |
+| `rx` | 8BFB | RX 统计 |
+| `testengine` | 8BEB | 测试引擎（仅 `CONFIG_WLAN_SERVICE` 时注册） |
+
+`ap_priv_tab[]` 定义在 `package/mtk/drivers/mt_hwifi/src/mt_wifi/os/linux/ap_ioctl.c` 第 526-607 行。实机出现 14 个 ioctl 说明 `DBG`、`WSC_AP_SUPPORT`、`CONFIG_WLAN_SERVICE` 三个宏均已定义。
+
+### set 命令分类（源码约 1181 个条目含条件编译，`ap_cfg.c:803-2590`）
 
 | 分类 | 代表命令 |
 |---|---|
@@ -198,7 +205,7 @@
 | EHT/MLO | `apmld`、`mloagctx`、`mlooption`、`eml_oper_trig` |
 | ATE | `ATE*` 系列 |
 
-### show 命令分类（约 200+ 条目，`ap_cfg.c:2592-3097`）
+### show 命令分类（源码约 330 个条目含条件编译，`ap_cfg.c:2592-3099`）
 
 | 分类 | 代表命令 |
 |---|---|
@@ -212,13 +219,37 @@
 | SER | `serinfo`、`ser` |
 | EHT/MLO | `eht_config`、`mldinfo`、`bssmngr`、`mldrec` |
 
-### cfg80211 模式下的行为
+### cfg80211 模式下的行为（本构建未启用）
 
-所有 iwpriv 路径会打印 WARNING（`ap_ioctl.c:917-921`）："iwpriv/ioctl will be phase out after 2022/4/E"，但命令仍会执行。
+源码中有 3 处 WARNING 打印（`ap_ioctl.c` 第 917、964、988 行），均在 `#ifdef RT_CFG80211_SUPPORT` 守卫下。WARNING 文本为 "iwpriv/ioctl will be phase out after 2022/4/E"。
+
+但本仓库 `.config` 中 `CONFIG_MTK_WIFI7_CFG80211_SUPPORT is not set`，config.mk 第 540 行 `ifeq ($(CONFIG_CFG80211_SUPPORT),y)` 不成立，`RT_CFG80211_SUPPORT` 宏未定义。因此 WARNING 代码不会编译进驱动，iwpriv 路径不会打印任何 WARNING。
+
+如果将来启用 CFG80211_SUPPORT，Makefile 第 362-365 行会定义 `-DNO_MTK_WEXT_PRIV`，导致 `ap_priv_tab[]` 整体不编译，iwpriv 将完全不可用。
+
+### 实机验证结果（2026-06-22 实机日志）
+
+实机测试暴露了多个命令名错误。以下命令在 show 表中**不存在**，返回 `Invalid argument`：
+
+| 尝试的命令 | show 表中实际存在的命令 | 说明 |
+|---|---|---|
+| `show bss_color` | `show colorinfo` | BSS Color 信息，命令名是 `colorinfo` 不是 `bss_color` |
+| `show heinfo` | 无 | 没有对应的 HE 信息命令 |
+| `show bsscolorinfo` | `show colorinfo` | 同上 |
+| `show he_bss_color` | `show colorinfo` | 同上 |
+
+`set BSSColorValue=24` 返回 `Invalid argument`——`BSSColorValue` 在 set 表中**完全不存在**（全源码 grep 零结果）。BSS Color 只能通过 dat 文件配置，不能通过 iwpriv set 动态修改。
+
+`set EncrypType=GCMP256` 静默成功——`EncrypType` 在 set 表第 1010 行存在，`GCMP256` 在 `cmm_sec.c:419-420` 被接受。
+
+以下命令在 show 表中存在且无 `#ifdef` 守卫，实机可用：
+- `show stainfo`（`ap_cfg.c:2597`）——无关联站点时不输出任何内容，但不报错
+- `show stat`（`ap_cfg.c:2708`）
+- `show colorinfo`（`ap_cfg.c:2850`，`#ifdef DOT11_HE_AX` 守卫，本构建已启用）
 
 ### 影响
 
-不影响 v8.1 编译/刷机/实机验证。实机调试时可用 `iwpriv ra0 show stainfo`、`iwpriv ra0 show stat` 等只读命令。
+不影响 v8.1 编译/刷机/实机验证。实机调试时可用 `iwpriv ra0 show stainfo`、`iwpriv ra0 show stat`、`iwpriv ra0 show colorinfo` 等只读命令，但需注意命令名必须与源码表中的字面一致。
 
 ---
 
@@ -269,16 +300,22 @@ STOP_IDLE → STOP_IDLE_DONE → STOP_PDMA0 → RESET_PDMA0 → WAIT_N9_NORMAL �
 
 ### 调试接口
 
-| 命令 | 功能 |
-|---|---|
-| `iwpriv ra0 ser` | dump SER 状态 + CR + 时间日志 + N9 心跳值 |
-| `iwpriv ra0 serinfo` | dump SER 状态 + CR + 时间日志 |
+`show` 表中 SER 相关命令（`ap_cfg.c:2900-2903`，`#ifdef ERR_RECOVERY` 守卫）：
+
+| 命令 | 功能 | handler 函数 |
+|---|---|---|
+| `iwpriv ra0 show ser` | dump SER 状态 + CR + 时间日志 + N9 心跳值 | `ShowSerProc2` |
+| `iwpriv ra0 show serinfo` | dump SER 状态 + CR + 时间日志 | `ShowSerProc` |
+
+`set` 表中也有 `ser` 命令（`ap_cfg.c:2185`），handler 为 `set_ser`，用于手动触发 SER。
+
+注意：`show ser` 和 `set ser` 是不同的 handler 函数。`ERR_RECOVERY` 宏在 config.mk 第 11 行硬编码为 `y`，本构建已启用，这些命令在实机上应该可用，但尚未在实机上验证。
 
 8 段时间戳计数器（T0-T7），13 个硬件状态寄存器 dump。
 
 ### 影响
 
-不影响 v8.1 编译/刷机/实机验证。实机异常断流时可通过 `iwpriv ra0 ser` 检查是否触发了 SER 恢复。
+不影响 v8.1 编译/刷机/实机验证。`ERR_RECOVERY` 已启用，`iwpriv ra0 show ser` / `show serinfo` 在实机上应该可用，但需要在下次实机测试时验证。
 
 ---
 
@@ -290,7 +327,12 @@ STOP_IDLE → STOP_IDLE_DONE → STOP_PDMA0 → RESET_PDMA0 → WAIT_N9_NORMAL �
 | 2 cipher bitmask 驱动侧 | 否 | 否 | 否 | 无 |
 | 3 EHT_ApBw/WirelessMode/TWTSupport | 否 | 否 | 否 | 无 |
 | 4 MLO key 组接管 | 否 | 否 | 否 | 无 |
-| 5 iwpriv 清单 | 否 | 否 | 否（调试接口） | 无 |
-| 6 SER 触发条件 | 否 | 否 | 否（异常时排查） | 无 |
+| 5 iwpriv 清单 | 否 | 否 | 否（调试接口） | 下次实机测试验证 `show ser` / `show serinfo` |
+| 6 SER 触发条件 | 否 | 否 | 否（异常时排查） | 同上 |
 
-**当前结论**：6 项未理解项全部阅读完成，均不影响 v8.1 编译/刷机/实机验证。这些是驱动内部既有逻辑，代码完整且自洽。
+**当前结论**：6 项未理解项全部阅读完成，均不影响 v8.1 编译/刷机/实机验证。第 5 节和第 6 节已用 2026-06-22 实机日志和源码复核修正，修正了以下错误：
+- iwpriv 顶层 ioctl 数量从"11 个"修正为"14 个"
+- set/show 命令条目数从"500+/200+"修正为"源码约 1181/330 个（含条件编译）"
+- 删除了"cfg80211 模式下命令仍会执行"的错误描述（本构建未启用 CFG80211_SUPPORT）
+- 补充了实机验证结果：`BSSColorValue` set 命令不存在，`show bss_color` 等命令名错误
+- SER 调试接口补充了 handler 函数名和"尚未实机验证"的说明
