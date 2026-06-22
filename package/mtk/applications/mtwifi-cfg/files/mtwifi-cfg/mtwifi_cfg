@@ -514,8 +514,19 @@ function mtwifi_cfg_setup(argv)
             dats.ApCliBssid = v.config.bssid or ""
             dats.MACRepeaterEn = (v.config.bssid and v.config.bssid ~= "") and 1 or 0
             dats.ApcliMacAddress = v.config.macaddr or (dats.MacAddress_Default or "")
-            dats.ApCliAuthMode = defs.enc2dat[v.config.encryption][1]
-            dats.ApCliEncrypType = defs.enc2dat[v.config.encryption][2]
+            -- rz: v8.1 | apcli enc2dat nil-guard | TL-7DR7230 v2
+            -- 空值保护：用户在 LuCI 选了 enc2dat 表未覆盖的 encryption+cipher 组合
+            -- (例如 sae+tkip，WPA3 规范不允许 TKIP) 时，回退到 OPEN 并写日志告警，
+            -- 避免 Lua 在 defs.enc2dat[...][1] 处 nil index 崩溃，导致整张 dat 写不下去。
+            -- 与 AP 路径 (700+ 行) 同等保护。
+            local apcli_enc_map = defs.enc2dat[v.config.encryption]
+            if not apcli_enc_map then
+                utils.log2file("mtwifi-cfg: apcli unknown encryption '" ..
+                    tostring(v.config.encryption) .. "', fallback to OPEN")
+                apcli_enc_map = defs.enc2dat["none"]
+            end
+            dats.ApCliAuthMode = apcli_enc_map[1]
+            dats.ApCliEncrypType = apcli_enc_map[2]
             dats.ApCliWPAPSK = v.config.key or ""
 
             if dats.ApCliAuthMode == "OWE" or dats.ApCliAuthMode == "WPA3PSK" then
