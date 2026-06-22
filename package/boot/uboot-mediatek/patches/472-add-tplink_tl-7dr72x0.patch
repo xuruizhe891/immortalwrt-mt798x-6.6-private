@@ -260,7 +260,7 @@
 +bootargs=console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait ubi.block=0,fit
 +bootconf=config-1
 +bootcmd=if pstore check ; then run boot_recovery ; else run boot_ubi ; fi
-+bootdelay=0
++bootdelay=3
 +bootfile=immortalwrt-mediatek-filogic-tplink_tl-7dr7230-v1-initramfs-recovery.itb
 +bootfile_bl2=immortalwrt-mediatek-filogic-tplink_tl-7dr7230-v1-preloader.bin
 +bootfile_fip=immortalwrt-mediatek-filogic-tplink_tl-7dr7230-v1-bl31-uboot.fip
@@ -319,7 +319,7 @@
 +bootargs=console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait ubi.block=0,fit
 +bootconf=config-1
 +bootcmd=if pstore check ; then run boot_recovery ; else run boot_ubi ; fi
-+bootdelay=0
++bootdelay=3
 +bootfile=immortalwrt-mediatek-filogic-tplink_tl-7dr7230-v2-initramfs-recovery.itb
 +bootfile_bl2=immortalwrt-mediatek-filogic-tplink_tl-7dr7230-v2-preloader.bin
 +bootfile_fip=immortalwrt-mediatek-filogic-tplink_tl-7dr7230-v2-bl31-uboot.fip
