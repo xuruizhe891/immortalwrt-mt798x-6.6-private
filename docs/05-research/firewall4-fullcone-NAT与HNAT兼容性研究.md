@@ -477,6 +477,5 @@ echo "$fullcone" > /proc/sys/net/netfilter/nf_conntrack_nat_mode
 
 ---
 
-*文档编号：N07*  
 *创建日期：2026-06-15*  
 *对应分支：`docs/n07-firewall4-fullcone-20260615`*

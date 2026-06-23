@@ -1,4 +1,4 @@
-# N08: firewall4 / turboacc 中优先级 深度阅读记录
+# firewall4 / turboacc 中优先级 深度阅读记录
 
 > 第 4 轮 中优先级 代码研究产物。2026-06-22 会话 17 归档。
 > 来源：子 agent 仔细阅读后输出。
@@ -12,18 +12,18 @@
 
 | # | 路径 | 行数 | 来源 |
 |---|---|---|---|
-| 1 | docs/05-research/N07_firewall4_fullcone_HNAT_Research.md | 482 | 子 agent 清单 #23 (§6.1+§6.5) + #24 (§3) |
-| 2 | package/network/config/firewall4/patches/001-firewall4-add-support-for-fullcone-nat.patch | 216 | N07 §2 引用 |
-| 3 | package/network/config/firewall4/patches/002-forbid-using-flow-offload.patch | 22 | N07 §3 引用 |
-| 4 | package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc | 137 | N07 §7 引用 |
+| 1 | docs/05-research/firewall4-fullcone-NAT与HNAT兼容性研究.md | 482 | 子 agent 清单 #23 (§6.1+§6.5) + #24 (§3) |
+| 2 | package/network/config/firewall4/patches/001-firewall4-add-support-for-fullcone-nat.patch | 216 | firewall4-fullcone 研究 §2 引用 |
+| 3 | package/network/config/firewall4/patches/002-forbid-using-flow-offload.patch | 22 | firewall4-fullcone 研究 §3 引用 |
+| 4 | package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc | 137 | firewall4-fullcone 研究 §7 引用 |
 
 ---
 
-## 2. N07 报告关键事实
+## 2. firewall4-fullcone 研究关键事实
 
 ### 2.1 fullcone 实现路径
 
-- fullcone **不是** nftables 内核表达式：仓内 target/linux/ 树搜索 `nft_fullcone|NFTA_FULLCONE|eval_fullcone` 全部 0 命中（N07 §4.3）
+- fullcone **不是** nftables 内核表达式：仓内 target/linux/ 树搜索 `nft_fullcone|NFTA_FULLCONE|eval_fullcone` 全部 0 命中（firewall4-fullcone 研究 §4.3）
 - fullcone 实际由内核 682 patch `nf_conntrack_nat_mode` sysctl + `nf_nat_masquerade_ipv4()` 中的 fullcone 实现
 - 用户态 nft 规则里的 `fullcone` 关键字大概率在 `nft_try_fullcone()` 探测时失败，从而被 firewall4 全局回退到普通 `masquerade`
 - 真实路径：firewall4 退 masquerade + 内核 sysctl `nf_conntrack_nat_mode=2`
@@ -40,7 +40,7 @@
 - fullcone 在 conntrack 层选择的映射必须先生效，HNAT 才能正确编程 PPE
 - fullcone permanent expectation 会延长 conntrack 生命周期，对 `fastpath_mh_eth_hnat_bind_rate=30`（默认）产生影响
 
-### 2.4 WED + fullcone 互动风险（N07 §9.2，写入固件后必测）
+### 2.4 WED + fullcone 互动风险（firewall4-fullcone 研究 §9.2，写入固件后必测）
 
 - WED 卸载启用时 skb 自带 WED tag，进入 HNAT 时再叠加 fullcone permanent expectation
 - 是否会导致 `HIT_UNBIND_RATE_REACH` 阶段绑错接口需要实机流量测试
@@ -163,4 +163,4 @@ option fullcone6            0
 2. `cat /etc/config/turboacc` — 验证默认值
 3. `cat /proc/sys/net/netfilter/nf_conntrack_nat_mode` — 应为 2
 4. `cat /sys/kernel/debug/hnat/hook_toggle` — 应为 1
-5. iperf3 UDP 双向流 + `cat /sys/kernel/debug/hnat/foe_dump` — WED+fullcone bind 异常检查（N07 §9.2）
+5. iperf3 UDP 双向流 + `cat /sys/kernel/debug/hnat/foe_dump` — WED+fullcone bind 异常检查（firewall4-fullcone 研究 §9.2）

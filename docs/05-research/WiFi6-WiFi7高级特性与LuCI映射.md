@@ -1,4 +1,4 @@
-# N11: Wi-Fi 6/7 高级特性代码实现与 LuCI/uci 映射研究报告
+# Wi-Fi 6/7 高级特性代码实现与 LuCI/uci 映射研究报告
 
 > 2026-06-23 会话产物。
 > 范围：TL-7DR7230 v2（MT7992 BE7200）mt_wifi7 驱动 + mtwifi-cfg + luci-app-mtwifi-cfg。
