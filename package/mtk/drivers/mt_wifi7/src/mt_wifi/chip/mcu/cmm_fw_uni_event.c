@@ -7320,6 +7320,15 @@ static VOID uni_event_parse_all_sta_tx_rate(
 	prEventResult = (struct UNI_EVENT_ALL_STA_TX_RATE_T *)Data;
 
 	for (Idx = 0; Idx < StaNum; Idx++) {
+		/*
+		 * Fix u2WlanIdx endian conversion (parity with tx_stat parser
+		 * which already does this at line 7453).  Without le2cpu16(),
+		 * if firmware ever emits a malformed u2WlanIdx (high byte
+		 * set), entry_get() returns a wild pEntry and the subsequent
+		 * pEntry->wdev dereference panics.
+		 */
+		prEventResult->arTxRateResult[Idx].u2WlanIdx =
+			le2cpu16(prEventResult->arTxRateResult[Idx].u2WlanIdx);
 		pEntry = entry_get(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx);
 		if (pEntry && pEntry->wdev &&  IS_ENTRY_CLIENT(pEntry) && pEntry->Sst == SST_ASSOC) {
 			/*For TX rate*/
@@ -7910,30 +7919,92 @@ VOID UniEventAllStaUnsolicitHandler(
 
 	tags_len = Length - fixed_len;
 
+	/*
+	 * Defensive sanity check: clamp firmware-reported u2StaNum to the
+	 * compile-time array bound of the per-tag container.  Without this
+	 * guard a malformed UNI_EVENT_ID_ALL_STA_INFO event (observed on EHT
+	 * 160 MHz association on MT7992) can drive the loop past arXxxResult[]
+	 * and turn stale memory into a u2WlanIdx, producing a wild pEntry
+	 * pointer and a subsequent panic at +0x4b0 / pEntry->wdev dereference.
+	 */
 	switch (tlv->u2Tag) {
 	case UNI_EVENT_ALL_STA_TX_RATE:
-		uni_event_parse_all_sta_tx_rate(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		{
+			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
+			if (sta_num > UNI_EVENT_ALL_STA_TX_RATE_PER_EVENT) {
+				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+					"TX_RATE: StaNum %u > cap %u, clamp\n",
+					sta_num, UNI_EVENT_ALL_STA_TX_RATE_PER_EVENT);
+				sta_num = UNI_EVENT_ALL_STA_TX_RATE_PER_EVENT;
+			}
+			uni_event_parse_all_sta_tx_rate(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
+		}
 		break;
 
 	case UNI_EVENT_ALL_STA_TX_STAT:
-		uni_event_parse_all_sta_tx_stat(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		{
+			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
+			if (sta_num > UNI_EVENT_ALL_STA_TX_STAT_PER_EVENT) {
+				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+					"TX_STAT: StaNum %u > cap %u, clamp\n",
+					sta_num, UNI_EVENT_ALL_STA_TX_STAT_PER_EVENT);
+				sta_num = UNI_EVENT_ALL_STA_TX_STAT_PER_EVENT;
+			}
+			uni_event_parse_all_sta_tx_stat(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
+		}
 		break;
 
 	case UNI_EVENT_ALL_STA_TXRX_ADM_STAT:
-		uni_event_parse_all_sta_txrx_adm_stat(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		{
+			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
+			if (sta_num > UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT) {
+				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+					"TXRX_ADM_STAT: StaNum %u > cap %u, clamp\n",
+					sta_num, UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT);
+				sta_num = UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT;
+			}
+			uni_event_parse_all_sta_txrx_adm_stat(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
+		}
 		break;
 
 	case UNI_EVENT_ALL_STA_TXRX_AIR_TIME:
-		uni_event_parse_all_sta_txrx_air_time(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		{
+			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
+			if (sta_num > UNI_EVENT_ALL_STA_TXRX_AIR_TIME_PER_EVENT) {
+				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+					"TXRX_AIR_TIME: StaNum %u > cap %u, clamp\n",
+					sta_num, UNI_EVENT_ALL_STA_TXRX_AIR_TIME_PER_EVENT);
+				sta_num = UNI_EVENT_ALL_STA_TXRX_AIR_TIME_PER_EVENT;
+			}
+			uni_event_parse_all_sta_txrx_air_time(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
+		}
 		break;
 
 	case UNI_EVENT_ALL_STA_TRX_MSDU_COUNT:
-		uni_event_parse_all_sta_trx_msdu_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		{
+			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
+			if (sta_num > UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_PER_EVENT) {
+				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+					"TRX_MSDU_COUNT: StaNum %u > cap %u, clamp\n",
+					sta_num, UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_PER_EVENT);
+				sta_num = UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_PER_EVENT;
+			}
+			uni_event_parse_all_sta_trx_msdu_count(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
+		}
 		break;
 
 #if defined(TXRX_STAT_SUPPORT) || defined(TR181_SUPPORT)
 	case UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT:
-		uni_event_parse_all_sta_data_tx_retry_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		{
+			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
+			if (sta_num > UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_PER_EVENT) {
+				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+					"DATA_TX_RETRY_COUNT: StaNum %u > cap %u, clamp\n",
+					sta_num, UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_PER_EVENT);
+				sta_num = UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_PER_EVENT;
+			}
+			uni_event_parse_all_sta_data_tx_retry_count(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
+		}
 		break;
 #endif /* TXRX_STAT_SUPPORT */
 
