@@ -8,7 +8,11 @@ whenToUse: 即将执行 git reset --hard / rm -rf 仓库内目录 / git push --f
 
 1. **创建可恢复 tag**：`git tag wip/pre-<topic>-$(date +%Y%m%d-%H%M%S) HEAD`
 
-2. **仓库外双备份**：`tar -czf ~/桌面/repo-bk-$(date +%Y%m%d-%H%M%S).tgz -C <repo父目录> <repo名>`
+2. **仓库外双备份**：
+   - 普通 destructive 操作：先创建不压缩 tar 归档，只排除 `build_dir/`、`staging_dir/` 等体积很大的编译缓存；`bin/`、`tmp/`、`logs/` 要进入备份，因为这些目录可能保存固件产物、日常过程记录、上下文和排错日志：
+     `tar --exclude='<repo名>/build_dir' --exclude='<repo名>/staging_dir' -cf ~/桌面/repo-bk-$(date +%Y%m%d-%H%M%S).tar -C <repo父目录> <repo名>`
+   - 编译固件前、重大仓库变动前、Git 历史修复前：同样使用上面的不压缩 tar 归档，并把这份 tar 复制到外置硬盘；外置硬盘路径不确定时先 `lsblk -f` / `df -h` 确认挂载点，不要猜路径。
+   - 如果备份命令失败、外置硬盘不可写、空间不足或路径不确定，暂停并向用户汇报，不继续执行后续高风险操作。
 
 3. **执行 destructive 操作**。
 
