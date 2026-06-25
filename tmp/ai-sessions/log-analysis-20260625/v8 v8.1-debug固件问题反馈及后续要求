@@ -1,0 +1,136 @@
+
+20260623 v8.1带后续两字；v8.1-debug不带
+
+1.这段是你后续需要加入的源：
+root@ImmortalWrt:~# opkg update
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/Packages.gz
+Updated list of available packages in /var/opkg-lists/immortalwrt_base
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/luci/Packages.gz
+Updated list of available packages in /var/opkg-lists/immortalwrt_luci
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/packages/Packages.gz
+Updated list of available packages in /var/opkg-lists/immortalwrt_packages
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/routing/Packages.gz
+Updated list of available packages in /var/opkg-lists/immortalwrt_routing
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/telephony/Packages.gz
+Updated list of available packages in /var/opkg-lists/immortalwrt_telephony
+root@ImmortalWrt:~# opkg list-upgradable | grep -v kernel | awk '{print $1}' | xargs opkg upgrade
+Collected errors:
+ * pkg_hash_check_unresolved: cannot find dependency iptables for iptables-mod-fullconenat
+ * pkg_hash_fetch_best_installation_candidate: Packages for iptables-mod-fullconenat found, but incompatible with the architectures configured
+ * pkg_hash_check_unresolved: cannot find dependency libip4tc2 for firewall
+ * pkg_hash_check_unresolved: cannot find dependency libip6tc2 for firewall
+ * pkg_hash_check_unresolved: cannot find dependency libiptext0 for firewall
+ * pkg_hash_check_unresolved: cannot find dependency libiptext6-0 for firewall
+ * pkg_hash_check_unresolved: cannot find dependency ip6tables for miniupnpd-iptables
+ * pkg_hash_check_unresolved: cannot find dependency libip6tc2 for miniupnpd-iptables
+ * pkg_hash_check_unresolved: cannot find dependency iptables for miniupnpd-iptables
+ * pkg_hash_check_unresolved: cannot find dependency libip4tc2 for miniupnpd-iptables
+Upgrading ucode-mod-log on root from 2025.05.11~d5b3a9dc-r1 to 2025.07.18~3f64c808-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/ucode-mod-log_2025.07.18~3f64c808-r1_aarch64_cortex-a53.ipk
+Upgrading ucode-mod-uloop on root from 2025.05.11~d5b3a9dc-r1 to 2025.07.18~3f64c808-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/ucode-mod-uloop_2025.07.18~3f64c808-r1_aarch64_cortex-a53.ipk
+Upgrading ucode-mod-ubus on root from 2025.05.11~d5b3a9dc-r1 to 2025.07.18~3f64c808-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/ucode-mod-ubus_2025.07.18~3f64c808-r1_aarch64_cortex-a53.ipk
+Installing libubus20250102 (2025.10.17~60e04048-r1) to root...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/libubus20250102_2025.10.17~60e04048-r1_aarch64_cortex-a53.ipk
+Upgrading libustream-openssl20201210 on root from 2024.07.28~99bd3d2b-r1 to 2026.03.01~99f1c0db-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/libustream-openssl20201210_2026.03.01~99f1c0db-r1_aarch64_cortex-a53.ipk
+Upgrading procd-ujail on root from 2026.03.13~58eb263d-r1 to 2026.03.14~c59f2d80-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/procd-ujail_2026.03.14~c59f2d80-r1_aarch64_cortex-a53.ipk
+Upgrading ucode-mod-uci on root from 2025.05.11~d5b3a9dc-r1 to 2025.07.18~3f64c808-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/ucode-mod-uci_2025.07.18~3f64c808-r1_aarch64_cortex-a53.ipk
+Upgrading procd on root from 2026.03.13~58eb263d-r1 to 2026.03.14~c59f2d80-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/procd_2026.03.14~c59f2d80-r1_aarch64_cortex-a53.ipk
+Upgrading ucode-mod-math on root from 2025.05.11~d5b3a9dc-r1 to 2025.07.18~3f64c808-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/ucode-mod-math_2025.07.18~3f64c808-r1_aarch64_cortex-a53.ipk
+Upgrading ucode-mod-fs on root from 2025.05.11~d5b3a9dc-r1 to 2025.07.18~3f64c808-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/ucode-mod-fs_2025.07.18~3f64c808-r1_aarch64_cortex-a53.ipk
+Upgrading procd-seccomp on root from 2026.03.13~58eb263d-r1 to 2026.03.14~c59f2d80-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/procd-seccomp_2026.03.14~c59f2d80-r1_aarch64_cortex-a53.ipk
+Upgrading ucode-mod-nl80211 on root from 2025.05.11~d5b3a9dc-r1 to 2025.07.18~3f64c808-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/ucode-mod-nl80211_2025.07.18~3f64c808-r1_aarch64_cortex-a53.ipk
+Upgrading libjson-script20240329 on root from 2024.12.19~3868f47c-r1 to 2025.07.23~49056d17-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/libjson-script20240329_2025.07.23~49056d17-r1_aarch64_cortex-a53.ipk
+Upgrading ucode on root from 2025.05.11~d5b3a9dc-r1 to 2025.07.18~3f64c808-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/ucode_2025.07.18~3f64c808-r1_aarch64_cortex-a53.ipk
+Upgrading jshn on root from 2024.12.19~3868f47c-r1 to 2025.07.23~49056d17-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/jshn_2025.07.23~49056d17-r1_aarch64_cortex-a53.ipk
+Upgrading libblobmsg-json20240329 on root from 2024.12.19~3868f47c-r1 to 2025.07.23~49056d17-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/libblobmsg-json20240329_2025.07.23~49056d17-r1_aarch64_cortex-a53.ipk
+Upgrading ucode-mod-rtnl on root from 2025.05.11~d5b3a9dc-r1 to 2025.07.18~3f64c808-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/ucode-mod-rtnl_2025.07.18~3f64c808-r1_aarch64_cortex-a53.ipk
+Upgrading ca-bundle on root from 20241223-r1 to 20250419-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/ca-bundle_20250419-r1_all.ipk
+Upgrading ucode-mod-digest on root from 2025.05.11~d5b3a9dc-r1 to 2025.07.18~3f64c808-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/ucode-mod-digest_2025.07.18~3f64c808-r1_aarch64_cortex-a53.ipk
+Upgrading libucode20230711 on root from 2025.05.11~d5b3a9dc-r1 to 2025.07.18~3f64c808-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/libucode20230711_2025.07.18~3f64c808-r1_aarch64_cortex-a53.ipk
+Upgrading libubox20240329 on root from 2024.12.19~3868f47c-r1 to 2025.07.23~49056d17-r1...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/libubox20240329_2025.07.23~49056d17-r1_aarch64_cortex-a53.ipk
+Upgrading libudebug on root from 2023.12.06~6d3f51f9 to 2025.08.24~edeb4d6d...
+Downloading https://downloads.immortalwrt.org/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/libudebug_2025.08.24~edeb4d6d_aarch64_cortex-a53.ipk
+Configuring libubox20240329.
+Configuring libblobmsg-json20240329.
+Configuring libucode20230711.
+Configuring ucode.
+Configuring ucode-mod-fs.
+Configuring ucode-mod-uci.
+Configuring libubus20250102.
+Configuring ucode-mod-ubus.
+Configuring ucode-mod-math.
+Configuring jshn.
+Configuring ucode-mod-log.
+Configuring ucode-mod-uloop.
+Configuring libustream-openssl20201210.
+Configuring libudebug.
+Configuring ucode-mod-nl80211.
+Configuring ucode-mod-rtnl.
+Configuring procd-ujail.
+Configuring libjson-script20240329.
+Configuring procd.
+Configuring procd-seccomp.
+Configuring ca-bundle.
+Configuring ucode-mod-digest.
+2.这个日志段 你要看下
+[   36.512109] procd: Instance ubus::instance1 exit with error code 32512 after 0 seconds
+[   37.520301] procd: Started instance ubus::instance1[1159]
+[   37.525734] procd: running /etc/init.d/ubus running
+[   37.530637] procd: glob failed on /etc/init.d/ubus
+[   37.552122] procd: Instance ubus::instance1 exit with error code 32512 after 0 seconds
+[   38.560326] procd: Started instance ubus::instance1[1160]
+[   38.565757] procd: running /etc/init.d/ubus running
+[   38.570659] procd: glob failed on /etc/init.d/ubus
+[   38.592131] procd: Instance ubus::instance1 exit with error code 32512 after 0 seconds
+[   39.600320] procd: Started instance ubus::instance1[1161]
+[   39.605748] procd: running /etc/init.d/ubus running
+[   39.610656] procd: glob failed on /etc/init.d/ubus
+[   39.632141] procd: Instance ubus::instance1 exit with error code 32512 after 0 seconds
+[   40.640338] procd: Started instance ubus::instance1[1162]
+[   40.645767] procd: running /etc/init.d/ubus running
+[   40.650667] procd: glob failed on /etc/init.d/ubus
+[   40.672125] procd: Instance ubus::instance1 exit with error code 32512 after 0 seconds
+[   41.680325] procd: Started instance ubus::instance1[1163]
+[   41.685749] procd: running /etc/init.d/ubus running
+[   41.690656] procd: glob failed on /etc/init.d/ubus
+[   41.712120] procd: Instance ubus::instance1 exit with error code 32512 after 0 seconds
+[   42.720315] procd: Started instance ubus::instance1[1164]
+[   42.725738] procd: running /etc/init.d/ubus running
+[   42.730646] procd: glob failed on /etc/init.d/ubus
+[   42.752132] procd: Instance ubus::instance1 exit with error code 32512 after 0 seconds
+[   43.760331] procd: Started instance ubus::instance1[1165]
+[   43.765766] procd: running /etc/init.d/ubus running
+[   43.770668] procd: glob failed on /etc/init.d/ubus
+[   43.792134] procd: Instance ubus::instance1 exit with error code 32512 after 0 seconds
+[   44.800349] procd: Started instance ubus::instance1[1166]
+[   44.805773] procd: running /etc/init.d/ubus running
+[   44.810675] procd: glob failed on /etc/init.d/ubus
+[   44.832121] procd: Instance ubus::instance1 exit with error code 32512 after 0 seconds
+[   45.840305] procd: Started instance ubus::instance1[1167]
+[   45.845730] procd: running /etc/init.d/ubus running
+[   45.850638] procd: glob failed on /etc/init.d/ubus
+3.wifi需要设置cn作为默认
+4.剩下的问题你读刷机/ttl日志分析吧
+5.更新正确的软件源
+6.wifi不稳定问题比较大
+7.然后重新完整编译（8.1debug相当于被放弃了）
+8.自己规划确定如何解决

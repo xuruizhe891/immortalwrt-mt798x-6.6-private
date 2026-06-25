@@ -1,0 +1,2587 @@
+﻿[BEGIN] 2026-06-23 10:46:51
+root@ImmortalWrt:~# firstboot -y && reboot -f
+/dev/ubi0_4 is mounted as /overlay, only erasing files
+[  504.904955] reboot: Restarting system
+
+F0: 102B 0000
+FA: 1042 0000
+FA: 1042 0000 [0200]
+F9: 0000 0000
+V0: 0000 0000 [0001]
+00: 0000 0000
+BP: 0600 0041 [0000]
+G0: 1190 0000
+EC: 0000 0000 [1000]
+MK: 0000 0000 [0000]
+T0: 0000 01A6 [0101]
+Jump to BL
+
+NOTICE:  BL2: v2.13.0(release):ImmortalWrt v2025.07.11~78a0dfd9-1 (mt7988-spim-nand-ddr3)
+NOTICE:  BL2: Built : 03:00:36, Apr 14 2026
+NOTICE:  WDT: [40000000] Software reset (reboot)
+NOTICE:  CPU: MT7988
+NOTICE:  EMI: Using DDR3 settings
+NOTICE:  EMI: Detected DRAM size: 512 MB
+NOTICE:  EMI: complex R/W mem test passed
+NOTICE:  LVTS: Enable thermal HW reset
+NOTICE:  SPI_NAND parses attributes from parameter page.
+NOTICE:  SPI_NAND Detected ID 0xe5
+NOTICE:  Page size 2048, Block size 131072, size 134217728
+NOTICE:  BL2: Booting BL31
+NOTICE:  BL31: v2.13.0(release):ImmortalWrt v2025.07.11~78a0dfd9-1 (mt7988-spim-nand-ddr3)
+NOTICE:  BL31: Built : 03:00:36, Apr 14 2026
+
+
+U-Boot 2025.10-ImmortalWrt-r37753-914b6e73dfb7 (Apr 14 2026 - 03:00:36 +0000)
+
+CPU:   MediaTek MT7988
+Model: TP-Link TL-7DR7230 v2
+DRAM:  512 MiB
+Core:  48 devices, 20 uclasses, devicetree: embed
+spi-nand: spi_nand spi_nand@0: CASN page check failed
+spi-nand: spi_nand spi_nand@0: Fallback to read ID
+spi-nand: spi_nand spi_nand@0: dosilicon SPI NAND was found.
+spi-nand: spi_nand spi_nand@0: 128 MiB, block size: 128 KiB, page size: 2048, OOB size: 128
+MMC:   
+Loading Environment from UBI... Read 126976 bytes from volume ubootenv to 000000005f7c1d00
+Read 126976 bytes from volume ubootenv2 to 000000005f7e0d40
+OK
+In:    serial@11000000
+Out:   serial@11000000
+Err:   serial@11000000
+reset button found
+Loading Environment from UBI... UBI partition 'ubi' already selected
+Read 126976 bytes from volume ubootenv to 000000005f7c1d00
+Read 126976 bytes from volume ubootenv2 to 000000005f7e0d40
+OK
+Net:   MediaTek MT7988 built-in switch
+eth0: ethernet@15110100
+        ( ( ( OpenWrt ) ) )       U-Boot 2025.10-ImmortalWrt-r37753-914b6e73dfb7 (Apr 14 2026 - 03:00:36 +0000)
+      1. Run default boot command.
+      2. Boot system via TFTP.
+      3. Boot production system from NAND.
+      4. Boot recovery system from NAND.
+      5. Load production system via TFTP then write to NAND.
+      6. Load recovery system via TFTP then write to NAND.
+      7. Load BL31+U-Boot FIP via TFTP then write to NAND.
+      8. Load BL2 preloader via TFTP then write to NAND.
+      9. Reboot.
+      a. Reset all settings to factory defaults.
+      0. Exit
+  Press UP/DOWN to move, ENTER to select, ESC to quit
+No size specified -> Using max size (26791936)
+Read 26791936 bytes from volume fit to 0000000050000000
+
+## Checking Image at 50000000 ...
+   FIT image found
+   FIT description: ARM64 OpenWrt FIT (Flattened Image Tree)
+    Image 0 (kernel-1)
+     Description:  ARM64 OpenWrt Linux-6.6.94
+     Type:         Kernel Image
+     Compression:  gzip compressed
+     Data Start:   0x50001000
+     Data Size:    6724955 Bytes = 6.4 MiB
+     Architecture: AArch64
+     OS:           Linux
+     Load Address: 0x46000000
+     Entry Point:  0x46000000
+     Hash algo:    crc32
+     Hash value:   6c4e1b1a
+     Hash algo:    sha1
+     Hash value:   f067d0700821dd71219333a5c5f7d469177ea802
+    Image 1 (fdt-1)
+     Description:  ARM64 OpenWrt tplink_tl-7dr7230-v2 device tree blob
+     Type:         Flat Device Tree
+     Compression:  uncompressed
+     Data Start:   0x5066b000
+     Data Size:    43765 Bytes = 42.7 KiB
+     Architecture: AArch64
+     Load Address: 0x45f00000
+     Hash algo:    crc32
+     Hash value:   29808934
+     Hash algo:    sha1
+     Hash value:   620df1618cf5f10c6586a20e1bafe663f9f73f4a
+    Image 2 (rootfs-1)
+     Description:  ARM64 OpenWrt tplink_tl-7dr7230-v2 rootfs
+     Type:         Filesystem Image
+     Compression:  uncompressed
+     Data Start:   0x50676000
+     Data Size:    19894272 Bytes = 19 MiB
+     Hash algo:    crc32
+     Hash value:   351d057f
+     Hash algo:    sha1
+     Hash value:   341ab873135d34b5c8bf2dfe5fc0a0944393e735
+    Default Configuration: 'config-1'
+    Configuration 0 (config-1)
+     Description:  OpenWrt tplink_tl-7dr7230-v2
+     Kernel:       kernel-1
+     FDT:          fdt-1
+     Loadables:    rootfs-1
+## Checking hash(es) for FIT Image at 50000000 ...
+   Hash(es) for Image 0 (kernel-1): crc32+ sha1+ 
+   Hash(es) for Image 1 (fdt-1): crc32+ sha1+ 
+   Hash(es) for Image 2 (rootfs-1): crc32+ sha1+ 
+## Loading kernel (any) from FIT Image at 50000000 ...
+   Using 'config-1' configuration
+   Trying 'kernel-1' kernel subimage
+     Description:  ARM64 OpenWrt Linux-6.6.94
+     Type:         Kernel Image
+     Compression:  gzip compressed
+     Data Start:   0x50001000
+     Data Size:    6724955 Bytes = 6.4 MiB
+     Architecture: AArch64
+     OS:           Linux
+     Load Address: 0x46000000
+     Entry Point:  0x46000000
+     Hash algo:    crc32
+     Hash value:   6c4e1b1a
+     Hash algo:    sha1
+     Hash value:   f067d0700821dd71219333a5c5f7d469177ea802
+   Verifying Hash Integrity ... crc32+ sha1+ OK
+## Loading fdt (any) from FIT Image at 50000000 ...
+   Using 'config-1' configuration
+   Trying 'fdt-1' fdt subimage
+     Description:  ARM64 OpenWrt tplink_tl-7dr7230-v2 device tree blob
+     Type:         Flat Device Tree
+     Compression:  uncompressed
+     Data Start:   0x5066b000
+     Data Size:    43765 Bytes = 42.7 KiB
+     Architecture: AArch64
+     Load Address: 0x45f00000
+     Hash algo:    crc32
+     Hash value:   29808934
+     Hash algo:    sha1
+     Hash value:   620df1618cf5f10c6586a20e1bafe663f9f73f4a
+   Verifying Hash Integrity ... crc32+ sha1+ OK
+   Loading fdt from 0x5066b000 to 0x45f00000
+   Booting using the fdt blob at 0x45f00000
+Working FDT set to 45f00000
+## Loading loadables (any) from FIT Image at 50000000 ...
+   Trying 'rootfs-1' loadables subimage
+     Description:  ARM64 OpenWrt tplink_tl-7dr7230-v2 rootfs
+     Type:         Filesystem Image
+     Compression:  uncompressed
+     Data Start:   0x50676000
+     Data Size:    19894272 Bytes = 19 MiB
+     Hash algo:    crc32
+     Hash value:   351d057f
+     Hash algo:    sha1
+     Hash value:   341ab873135d34b5c8bf2dfe5fc0a0944393e735
+   Verifying Hash Integrity ... crc32+ sha1+ OK
+   Uncompressing Kernel Image to 46000000
+   Loading Device Tree to 000000005e7ee000, end 000000005e7fbaf4 ... OK
+Working FDT set to 5e7ee000
+
+Starting kernel ...
+
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x411fd090]
+[    0.000000] Linux version 6.6.94 (rz@rz) (aarch64-openwrt-linux-musl-gcc (OpenWrt GCC 13.3.0 r0-95caf7e1) 13.3.0, GNU ld (GNU Binutils) 2.42) #0 SMP Mon Jun 22 05:11:47 2026
+[    0.000000] Machine model: TP-Link TL-7DR7230 v2
+[    0.000000] OF: reserved mem: 0x0000000042ff0000..0x0000000042ffffff (64 KiB) map non-reusable ramoops@42ff0000
+[    0.000000] OF: reserved mem: 0x0000000043000000..0x000000004304ffff (320 KiB) nomap non-reusable secmon@43000000
+[    0.000000] OF: reserved mem: 0x000000004f600000..0x000000004f63ffff (256 KiB) nomap non-reusable wocpu0_emi@4F600000
+[    0.000000] OF: reserved mem: 0x000000004f640000..0x000000004f67ffff (256 KiB) nomap non-reusable wocpu1_emi@4F640000
+[    0.000000] OF: reserved mem: 0x000000004f680000..0x000000004f6bffff (256 KiB) nomap non-reusable wocpu2_emi@4F680000
+[    0.000000] OF: reserved mem: 0x000000004f700000..0x000000004fefffff (8192 KiB) nomap non-reusable wocpu_data@4F700000
+[    0.000000] OF: reserved mem: 0x0000000050000000..0x00000000500fffff (1024 KiB) nomap non-reusable wmcpu-reserved@50000000
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000040000000-0x000000005fffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   empty
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000040000000-0x0000000042ffffff]
+[    0.000000]   node   0: [mem 0x0000000043000000-0x000000004304ffff]
+[    0.000000]   node   0: [mem 0x0000000043050000-0x000000004f5fffff]
+[    0.000000]   node   0: [mem 0x000000004f600000-0x000000004f6bffff]
+[    0.000000]   node   0: [mem 0x000000004f6c0000-0x000000004f6fffff]
+[    0.000000]   node   0: [mem 0x000000004f700000-0x000000004fefffff]
+[    0.000000]   node   0: [mem 0x000000004ff00000-0x000000004fffffff]
+[    0.000000]   node   0: [mem 0x0000000050000000-0x00000000500fffff]
+[    0.000000]   node   0: [mem 0x0000000050100000-0x000000005fffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000040000000-0x000000005fffffff]
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.5
+[    0.000000] percpu: Embedded 28 pages/cpu s74600 r8192 d31896 u114688
+[    0.000000] pcpu-alloc: s74600 r8192 d31896 u114688 alloc=28*4096
+[    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2 
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: detected: GIC system register CPU interface
+[    0.000000] CPU features: detected: Spectre-BHB
+[    0.000000] CPU features: kernel page table isolation disabled by kernel configuration
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait ubi.block=0,fit
+[    0.000000] Dentry cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 129024
+[    0.000000] mem auto-init: stack:off, heap alloc:off, heap free:off
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size adjusted to 0MB
+[    0.000000] software IO TLB: area num 4.
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size roundup to 1MB
+[    0.000000] software IO TLB: mapped [mem 0x000000005f480000-0x000000005f580000] (1MB)
+[    0.000000] Memory: 486480K/524288K available (10048K kernel code, 1572K rwdata, 3136K rodata, 576K init, 313K bss, 37808K reserved, 0K cma-reserved)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=3, Nodes=1
+[    0.000000] 
+[    0.000000] **********************************************************
+[    0.000000] **   NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE   **
+[    0.000000] **                                                      **
+[    0.000000] ** trace_printk() being used. Allocating extra memory.  **
+[    0.000000] **                                                      **
+[    0.000000] ** This means that this is a DEBUG kernel and it is     **
+[    0.000000] ** unsafe for production use.                           **
+[    0.000000] **                                                      **
+[    0.000000] ** If you see this message and you are not debugging    **
+[    0.000000] ** the kernel, report this immediately to your vendor!  **
+[    0.000000] **                                                      **
+[    0.000000] **   NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE   **
+[    0.000000] **********************************************************
+[    0.000000] rcu: Hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=3.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=3
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] GICv3: GIC: Using split EOI/Deactivate mode
+[    0.000000] GICv3: 416 SPIs implemented
+[    0.000000] GICv3: 0 Extended SPIs implemented
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] GICv3: GICv3 features: 16 PPIs
+[    0.000000] GICv3: CPU0: found redistributor 0 region 0:0x000000000c080000
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] arch_timer: cp15 timer(s) running at 13.00MHz (phys).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x2ff89eacb, max_idle_ns: 440795202429 ns
+[    0.000001] sched_clock: 56 bits at 13MHz, resolution 76ns, wraps every 4398046511101ns
+[    0.000167] Calibrating delay loop (skipped), value calculated using timer frequency.. 26.00 BogoMIPS (lpj=130000)
+[    0.000173] pid_max: default: 32768 minimum: 301
+[    0.002150] Mount-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.002155] Mountpoint-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.003595] cacheinfo: Unable to detect cache hierarchy for CPU 0
+[    0.003875] RCU Tasks Trace: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=3.
+[    0.003958] rcu: Hierarchical SRCU implementation.
+[    0.003960] rcu: 	Max phase no-delay instances is 1000.
+[    0.004313] smp: Bringing up secondary CPUs ...
+[    0.004675] Detected VIPT I-cache on CPU1
+[    0.004708] GICv3: CPU1: found redistributor 1 region 0:0x000000000c0a0000
+[    0.004729] CPU1: Booted secondary processor 0x0000000001 [0x411fd090]
+[    0.005117] Detected VIPT I-cache on CPU2
+[    0.005139] GICv3: CPU2: found redistributor 2 region 0:0x000000000c0c0000
+[    0.005150] CPU2: Booted secondary processor 0x0000000002 [0x411fd090]
+[    0.005182] smp: Brought up 1 node, 3 CPUs
+[    0.005186] SMP: Total of 3 processors activated.
+[    0.005188] CPU features: detected: 32-bit EL0 Support
+[    0.005190] CPU features: detected: CRC32 instructions
+[    0.005219] CPU features: emulated: Privileged Access Never (PAN) using TTBR0_EL1 switching
+[    0.005222] CPU: All CPU(s) started at EL2
+[    0.005223] alternatives: applying system-wide alternatives
+[    0.008392] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+[    0.008403] futex hash table entries: 1024 (order: 4, 65536 bytes, linear)
+[    0.009154] pinctrl core: initialized pinctrl subsystem
+[    0.009854] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.010113] DMA: preallocated 128 KiB GFP_KERNEL pool for atomic allocations
+[    0.010144] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.010172] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.010417] thermal_sys: Registered thermal governor 'fair_share'
+[    0.010420] thermal_sys: Registered thermal governor 'bang_bang'
+[    0.010422] thermal_sys: Registered thermal governor 'step_wise'
+[    0.010424] thermal_sys: Registered thermal governor 'user_space'
+[    0.010470] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.010497] ASID allocator initialised with 65536 entries
+[    0.011212] pstore: Using crash dump compression: deflate
+[    0.011216] printk: console [ramoops-1] enabled
+[    0.011465] pstore: Registered ramoops as persistent store backend
+[    0.011469] ramoops: using 0x10000@0x42ff0000, ecc: 0
+[    0.013420] /soc/interrupt-controller@c000000: Fixed dependency cycle(s) with /soc/interrupt-controller@c000000
+[    0.017553] Modules: 28816 pages in range for non-PLT usage
+[    0.017558] Modules: 520336 pages in range for PLT usage
+[    0.018344] cryptd: max_cpu_qlen set to 1000
+[    0.019926] SCSI subsystem initialized
+[    0.020018] libata version 3.00 loaded.
+[    0.020996] clocksource: Switched to clocksource arch_sys_counter
+[    0.022603] NET: Registered PF_INET protocol family
+[    0.022682] IP idents hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.023564] tcp_listen_portaddr_hash hash table entries: 256 (order: 0, 4096 bytes, linear)
+[    0.023576] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.023584] TCP established hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.023602] TCP bind hash table entries: 4096 (order: 5, 131072 bytes, linear)
+[    0.023665] TCP: Hash tables configured (established 4096 bind 4096)
+[    0.023883] MPTCP token hash table entries: 512 (order: 1, 12288 bytes, linear)
+[    0.023957] UDP hash table entries: 256 (order: 1, 8192 bytes, linear)
+[    0.023969] UDP-Lite hash table entries: 256 (order: 1, 8192 bytes, linear)
+[    0.024095] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.024118] NET: Registered PF_XDP protocol family
+[    0.024125] PCI: CLS 0 bytes, default 64
+[    0.030871] workingset: timestamp_bits=46 max_order=17 bucket_order=0
+[    0.034424] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.034430] jffs2: version 2.2 (NAND) (SUMMARY) (LZMA) (RTIME) (CMODE_PRIORITY) (c) 2001-2006 Red Hat, Inc.
+[    0.066813] mtk-pcie-gen3 11300000.pcie: host bridge /soc/pcie@11300000 ranges:
+[    0.066837] mtk-pcie-gen3 11300000.pcie: Parsing ranges property...
+[    0.066848] mtk-pcie-gen3 11300000.pcie:       IO 0x0030000000..0x00301fffff -> 0x0030000000
+[    0.066860] mtk-pcie-gen3 11300000.pcie:      MEM 0x0030200000..0x0037ffffff -> 0x0030200000
+[    0.066890] /soc/pcie@11300000: Failed to get clk index: 0 ret: -517
+[    0.066899] mtk-pcie-gen3 11300000.pcie: failed to get clocks
+[    0.071245] Serial: 8250/16550 driver, 3 ports, IRQ sharing disabled
+[    0.071993] printk: console [ttyS0] disabled
+[    0.092240] 11000000.serial: ttyS0 at MMIO 0x11000000 (irq = 99, base_baud = 2500000) is a ST16650V2
+[    0.092272] printk: console [ttyS0] enabled
+[    1.064853] loop: module loaded
+[    1.069768] spi-nand spi0.0: CASN page check failed
+[    1.074673] spi-nand spi0.0: Fallback to read ID
+[    1.079356] spi-nand spi0.0: dosilicon SPI NAND was found.
+[    1.084846] spi-nand spi0.0: 128 MiB, block size: 128 KiB, page size: 2048, OOB size: 128
+[    1.093190] 5 fixed-partitions partitions found on MTD device spi0.0
+[    1.099674] Creating 5 MTD partitions on "spi0.0":
+[    1.104529] 0x000000000000-0x000000100000 : "bl2"
+[    1.109985] 0x000000100000-0x000000180000 : "u-boot-env"
+[    1.115749] 0x000000180000-0x000000580000 : "factory"
+[    1.123359] 0x000000580000-0x000000780000 : "fip"
+[    1.129353] 0x000000780000-0x000007800000 : "ubi"
+[    1.193845] ubi0: default fastmap pool size: 45
+[    1.198370] ubi0: default fastmap WL pool size: 22
+[    1.203158] ubi0: attaching mtd4
+[    1.535170] ubi0: scanning is finished
+[    1.543714] ubi0: attached mtd4 (name "ubi", size 112 MiB)
+[    1.549194] ubi0: PEB size: 131072 bytes (128 KiB), LEB size: 126976 bytes
+[    1.556063] ubi0: min./max. I/O unit sizes: 2048/2048, sub-page size 2048
+[    1.562841] ubi0: VID header offset: 2048 (aligned 2048), data offset: 4096
+[    1.569788] ubi0: good PEBs: 898, bad PEBs: 2, corrupted PEBs: 0
+[    1.575784] ubi0: user volume: 5, internal volumes: 1, max. volumes count: 128
+[    1.582994] ubi0: max/mean erase counter: 43/32, WL threshold: 4096, image sequence number: 1315581660
+[    1.592286] ubi0: available PEBs: 0, total reserved PEBs: 898, PEBs reserved for bad PEB handling: 18
+[    1.601495] ubi0: background thread "ubi_bgt0d" started, PID 220
+[    1.601784] block ubiblock0_2: created from ubi0:2(fit)
+[    1.615373] mt7530-mmio 15020000.switch: Failed to register DSA switch: -517
+[    1.752499] i2c_dev: i2c /dev entries driver
+[    1.757225] /soc/i2c@11003000/rt5190a@64: Fixed dependency cycle(s) with /soc/i2c@11003000/rt5190a@64/regulators/buck1
+[    1.772847] mtk-wdt 1001c000.watchdog: Watchdog enabled (timeout=31 sec, nowayout=0)
+[    1.785106] hw perfevents: enabled with armv8_cortex_a73 PMU driver, 7 counters available
+[    1.794032] NET: Registered PF_INET6 protocol family
+[    1.799306] Segment Routing with IPv6
+[    1.802979] In-situ OAM (IOAM) with IPv6
+[    1.806928] NET: Registered PF_PACKET protocol family
+[    1.811986] Bridge firewalling registered
+[    1.816021] 8021q: 802.1Q VLAN Support v1.8
+[    1.831820] mtk-pcie-gen3 11300000.pcie: host bridge /soc/pcie@11300000 ranges:
+[    1.839135] mtk-pcie-gen3 11300000.pcie: Parsing ranges property...
+[    1.845410] mtk-pcie-gen3 11300000.pcie:       IO 0x0030000000..0x00301fffff -> 0x0030000000
+[    1.853856] mtk-pcie-gen3 11300000.pcie:      MEM 0x0030200000..0x0037ffffff -> 0x0030200000
+[    1.862321] mtk-pcie-gen3 11300000.pcie: failed to get max link width
+[    2.107817] mtk-pcie-gen3 11300000.pcie: set IO trans window[0]: cpu_addr = 0x30000000, pci_addr = 0x30000000, size = 0x200000
+[    2.119209] mtk-pcie-gen3 11300000.pcie: set MEM trans window[1]: cpu_addr = 0x30200000, pci_addr = 0x30200000, size = 0x200000
+[    2.130672] mtk-pcie-gen3 11300000.pcie: set MEM trans window[2]: cpu_addr = 0x30400000, pci_addr = 0x30400000, size = 0x400000
+[    2.142134] mtk-pcie-gen3 11300000.pcie: set MEM trans window[3]: cpu_addr = 0x30800000, pci_addr = 0x30800000, size = 0x800000
+[    2.153597] mtk-pcie-gen3 11300000.pcie: set MEM trans window[4]: cpu_addr = 0x31000000, pci_addr = 0x31000000, size = 0x1000000
+[    2.165145] mtk-pcie-gen3 11300000.pcie: set MEM trans window[5]: cpu_addr = 0x32000000, pci_addr = 0x32000000, size = 0x2000000
+[    2.176693] mtk-pcie-gen3 11300000.pcie: set MEM trans window[6]: cpu_addr = 0x34000000, pci_addr = 0x34000000, size = 0x4000000
+[    2.188472] mtk-pcie-gen3 11300000.pcie: PCI host bridge to bus 0000:00
+[    2.195083] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    2.200559] pci_bus 0000:00: root bus resource [io  0x0000-0x1fffff] (bus address [0x30000000-0x301fffff])
+[    2.210199] pci_bus 0000:00: root bus resource [mem 0x30200000-0x37ffffff]
+[    2.217064] pci_bus 0000:00: scanning bus
+[    2.221084] pci 0000:00:00.0: [14c3:7988] type 01 class 0x060400
+[    2.227089] pci 0000:00:00.0: reg 0x10: [mem 0x00000000-0x00007fff 64bit]
+[    2.233925] pci 0000:00:00.0: PME# supported from D0 D3hot D3cold
+[    2.240008] pci 0000:00:00.0: PME# disabled
+[    2.245253] pci_bus 0000:00: fixups for bus
+[    2.249427] pci 0000:00:00.0: scanning [bus 00-00] behind bridge, pass 0
+[    2.256118] pci 0000:00:00.0: bridge configuration invalid ([bus 00-00]), reconfiguring
+[    2.264114] pci 0000:00:00.0: scanning [bus 00-00] behind bridge, pass 1
+[    2.270848] pci_bus 0000:01: scanning bus
+[    2.274870] pci 0000:01:00.0: [14c3:7992] type 00 class 0x028000
+[    2.280885] pci 0000:01:00.0: reg 0x10: [mem 0x00000000-0x001fffff 64bit]
+[    2.287677] pci 0000:01:00.0: reg 0x18: [mem 0x00000000-0x00007fff 64bit]
+[    2.294560] pci 0000:01:00.0: PME# supported from D0 D3hot D3cold
+[    2.300642] pci 0000:01:00.0: PME# disabled
+[    2.331033] pci_bus 0000:01: fixups for bus
+[    2.335205] pci_bus 0000:01: bus scan returning with max=01
+[    2.340765] pci_bus 0000:01: busn_res: [bus 01-ff] end is updated to 01
+[    2.347374] pci_bus 0000:00: bus scan returning with max=01
+[    2.352945] pci 0000:00:00.0: BAR 8: assigned [mem 0x30200000-0x304fffff]
+[    2.359721] pci 0000:00:00.0: BAR 0: assigned [mem 0x30500000-0x30507fff 64bit]
+[    2.367024] pci 0000:01:00.0: BAR 0: assigned [mem 0x30200000-0x303fffff 64bit]
+[    2.374331] pci 0000:01:00.0: BAR 2: assigned [mem 0x30400000-0x30407fff 64bit]
+[    2.381637] pci 0000:00:00.0: PCI bridge to [bus 01]
+[    2.386591] pci 0000:00:00.0:   bridge window [mem 0x30200000-0x304fffff]
+[    2.393378] pci 0000:00:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+[    2.401818] pci 0000:01:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+[    2.410311] pcieport 0000:00:00.0: assign IRQ: got 113
+[    2.415445] pcieport 0000:00:00.0: enabling device (0000 -> 0002)
+[    2.421538] pcieport 0000:00:00.0: enabling bus mastering
+[    2.427251] mtk-pcie-gen3 11300000.pcie: msi#0x0 address_hi 0x0 address_lo 0x11300c00 data 0
+[    2.435685] mtk-pcie-gen3 11300000.pcie: msi#0x1 address_hi 0x0 address_lo 0x11300c00 data 1
+[    2.444111] mtk-pcie-gen3 11300000.pcie: msi#0x2 address_hi 0x0 address_lo 0x11300c00 data 2
+[    2.452536] mtk-pcie-gen3 11300000.pcie: msi#0x3 address_hi 0x0 address_lo 0x11300c00 data 3
+[    2.460959] mtk-pcie-gen3 11300000.pcie: msi#0x4 address_hi 0x0 address_lo 0x11300c00 data 4
+[    2.469383] mtk-pcie-gen3 11300000.pcie: msi#0x5 address_hi 0x0 address_lo 0x11300c00 data 5
+[    2.477807] mtk-pcie-gen3 11300000.pcie: msi#0x6 address_hi 0x0 address_lo 0x11300c00 data 6
+[    2.486231] mtk-pcie-gen3 11300000.pcie: msi#0x7 address_hi 0x0 address_lo 0x11300c00 data 7
+[    2.494655] mtk-pcie-gen3 11300000.pcie: msi#0x8 address_hi 0x0 address_lo 0x11300c00 data 8
+[    2.503079] mtk-pcie-gen3 11300000.pcie: msi#0x9 address_hi 0x0 address_lo 0x11300c00 data 9
+[    2.511505] mtk-pcie-gen3 11300000.pcie: msi#0xa address_hi 0x0 address_lo 0x11300c00 data 10
+[    2.520014] mtk-pcie-gen3 11300000.pcie: msi#0xb address_hi 0x0 address_lo 0x11300c00 data 11
+[    2.528526] mtk-pcie-gen3 11300000.pcie: msi#0xc address_hi 0x0 address_lo 0x11300c00 data 12
+[    2.537036] mtk-pcie-gen3 11300000.pcie: msi#0xd address_hi 0x0 address_lo 0x11300c00 data 13
+[    2.545547] mtk-pcie-gen3 11300000.pcie: msi#0xe address_hi 0x0 address_lo 0x11300c00 data 14
+[    2.554059] mtk-pcie-gen3 11300000.pcie: msi#0xf address_hi 0x0 address_lo 0x11300c00 data 15
+[    2.562570] mtk-pcie-gen3 11300000.pcie: msi#0x10 address_hi 0x0 address_lo 0x11300c00 data 16
+[    2.571167] mtk-pcie-gen3 11300000.pcie: msi#0x11 address_hi 0x0 address_lo 0x11300c00 data 17
+[    2.579763] mtk-pcie-gen3 11300000.pcie: msi#0x12 address_hi 0x0 address_lo 0x11300c00 data 18
+[    2.588361] mtk-pcie-gen3 11300000.pcie: msi#0x13 address_hi 0x0 address_lo 0x11300c00 data 19
+[    2.596959] mtk-pcie-gen3 11300000.pcie: msi#0x14 address_hi 0x0 address_lo 0x11300c00 data 20
+[    2.605558] mtk-pcie-gen3 11300000.pcie: msi#0x15 address_hi 0x0 address_lo 0x11300c00 data 21
+[    2.614156] mtk-pcie-gen3 11300000.pcie: msi#0x16 address_hi 0x0 address_lo 0x11300c00 data 22
+[    2.622754] mtk-pcie-gen3 11300000.pcie: msi#0x17 address_hi 0x0 address_lo 0x11300c00 data 23
+[    2.631351] mtk-pcie-gen3 11300000.pcie: msi#0x18 address_hi 0x0 address_lo 0x11300c00 data 24
+[    2.639947] mtk-pcie-gen3 11300000.pcie: msi#0x19 address_hi 0x0 address_lo 0x11300c00 data 25
+[    2.648545] mtk-pcie-gen3 11300000.pcie: msi#0x1a address_hi 0x0 address_lo 0x11300c00 data 26
+[    2.657143] mtk-pcie-gen3 11300000.pcie: msi#0x1b address_hi 0x0 address_lo 0x11300c00 data 27
+[    2.665742] mtk-pcie-gen3 11300000.pcie: msi#0x1c address_hi 0x0 address_lo 0x11300c00 data 28
+[    2.674339] mtk-pcie-gen3 11300000.pcie: msi#0x1d address_hi 0x0 address_lo 0x11300c00 data 29
+[    2.682937] mtk-pcie-gen3 11300000.pcie: msi#0x1e address_hi 0x0 address_lo 0x11300c00 data 30
+[    2.691537] mtk-pcie-gen3 11300000.pcie: msi#0x1f address_hi 0x0 address_lo 0x11300c00 data 31
+[    2.700482] mtk-pcie-gen3 11300000.pcie: msi#0x0 address_hi 0x0 address_lo 0x11300c00 data 0
+[    2.708980] pcieport 0000:00:00.0: PME: Signaling with IRQ 114
+[    2.714904] pcieport 0000:00:00.0: AER: enabled with IRQ 114
+[    2.720596] pcieport 0000:00:00.0: save config 0x00: 0x798814c3
+[    2.726512] pcieport 0000:00:00.0: save config 0x04: 0x00100406
+[    2.732423] pcieport 0000:00:00.0: save config 0x08: 0x06040001
+[    2.738330] pcieport 0000:00:00.0: save config 0x0c: 0x00010000
+[    2.744240] pcieport 0000:00:00.0: save config 0x10: 0x30500004
+[    2.750146] pcieport 0000:00:00.0: save config 0x14: 0x00000000
+[    2.756054] pcieport 0000:00:00.0: save config 0x18: 0x00010100
+[    2.761962] pcieport 0000:00:00.0: save config 0x1c: 0x000001f1
+[    2.767869] pcieport 0000:00:00.0: save config 0x20: 0x30403020
+[    2.773778] pcieport 0000:00:00.0: save config 0x24: 0x0001fff1
+[    2.779684] pcieport 0000:00:00.0: save config 0x28: 0x00000000
+[    2.785592] pcieport 0000:00:00.0: save config 0x2c: 0x00000000
+[    2.791503] pcieport 0000:00:00.0: save config 0x30: 0x00000000
+[    2.797409] pcieport 0000:00:00.0: save config 0x34: 0x00000080
+[    2.803318] pcieport 0000:00:00.0: save config 0x38: 0x00000000
+[    2.809225] pcieport 0000:00:00.0: save config 0x3c: 0x00020171
+[    2.815769] FIT: Detected U-Boot 2025.10-ImmortalWrt-r37753-914b6e73dfb7
+[    2.822475] FIT: Selected configuration: "config-1" (OpenWrt tplink_tl-7dr7230-v2)
+[    2.830037] FIT:           kernel sub-image 0x00001000..0x0066ad5a "kernel-1" (ARM64 OpenWrt Linux-6.6.94) 
+[    2.839773] FIT:          flat_dt sub-image 0x0066b000..0x00675af4 "fdt-1" (ARM64 OpenWrt tplink_tl-7dr7230-v2 device tree blob) 
+[    2.851418] FIT:       filesystem sub-image 0x00676000..0x0196efff "rootfs-1" (ARM64 OpenWrt tplink_tl-7dr7230-v2 rootfs) 
+[    2.862692] block ubiblock0_2: mapped 1 uImage.FIT filesystem sub-image as /dev/fit0
+[    2.871444] mt7530-mmio 15020000.switch: Failed to register DSA switch: -517
+[    3.153417] (unnamed net_device) (dummy): netif_napi_add_weight() called with weight 256
+[    3.162041] mtk_soc_eth 15100000.ethernet eth0: mediatek frame engine at 0xffffffc082480000, irq 106
+[    3.171674] mtk_soc_eth 15100000.ethernet eth1: mediatek frame engine at 0xffffffc082480000, irq 106
+[    3.220360] MediaTek MT7988 PHY mt7530-0:01: Led green:lan renamed to green:lan_1 due to name collision
+[    3.248854] MediaTek MT7988 PHY mt7530-0:02: Led green:lan renamed to green:lan_2 due to name collision
+[    3.277550] MediaTek MT7988 PHY mt7530-0:03: Led green:lan renamed to green:lan_3 due to name collision
+[    3.287079] mt7530-mmio 15020000.switch: configuring for fixed/internal link mode
+[    3.294565] mt7530-mmio 15020000.switch: Link is Up - 10Gbps/Full - flow control rx/tx
+[    3.324113] mt7530-mmio 15020000.switch lan4 (uninitialized): PHY [mt7530-0:00] driver [MediaTek MT7988 PHY] (irq=116)
+[    3.334823] mt7530-mmio 15020000.switch: nonfatal error -34 setting MTU to 1500 on port 0
+[    3.372867] mt7530-mmio 15020000.switch lan3 (uninitialized): PHY [mt7530-0:01] driver [MediaTek MT7988 PHY] (irq=117)
+[    3.383569] mt7530-mmio 15020000.switch: nonfatal error -34 setting MTU to 1500 on port 1
+[    3.421723] mt7530-mmio 15020000.switch lan2 (uninitialized): PHY [mt7530-0:02] driver [MediaTek MT7988 PHY] (irq=118)
+[    3.432425] mt7530-mmio 15020000.switch: nonfatal error -34 setting MTU to 1500 on port 2
+[    3.470996] mt7530-mmio 15020000.switch lan1 (uninitialized): PHY [mt7530-0:03] driver [MediaTek MT7988 PHY] (irq=119)
+[    3.481693] mt7530-mmio 15020000.switch: nonfatal error -34 setting MTU to 1500 on port 3
+[    3.490110] eth0: mtu greater than device maximum
+[    3.494809] mtk_soc_eth 15100000.ethernet eth0: error -22 setting MTU to 1504 to include DSA overhead
+[    3.504019] mtk_soc_eth 15100000.ethernet eth0: entered promiscuous mode
+[    3.510720] DSA: tree 0 setup
+[    3.513679] mt7530-nl: genl_register_family_with_ops 
+[    3.518977] clk: Disabling unused clocks
+[    3.526205] VFS: Mounted root (squashfs filesystem) readonly on device 259:0.
+[    3.533506] Freeing unused kernel memory: 576K
+[    3.537969] Run /sbin/init as init process
+[    3.542072]   with arguments:
+[    3.545028]     /sbin/init
+[    3.547722]   with environment:
+[    3.550851]     HOME=/
+[    3.553200]     TERM=linux
+[    3.679345] init: Console is alive
+[    3.682854] init: - watchdog -
+[    3.811020] random: crng init done
+[    4.173655] kmodloader: loading kernel modules from /etc/modules-boot.d/*
+[    4.190478] rtl8261d: loading out-of-tree module taints kernel.
+[    4.202516] usbcore: registered new interface driver usbfs
+[    4.208021] usbcore: registered new interface driver hub
+[    4.213364] usbcore: registered new device driver usb
+[    4.219329] raid6: skipped pq benchmark and selected neonx8
+[    4.224910] raid6: using neon recovery algorithm
+[    4.229970] xor: measuring software checksum speed
+[    4.235206]    8regs           :  7389 MB/sec
+[    4.240007]    32regs          :  7194 MB/sec
+[    4.244921]    arm64_neon      :  5784 MB/sec
+[    4.249265] xor: using function: 8regs (7389 MB/sec)
+[    4.343048] Btrfs loaded, zoned=no, fsverity=no
+[    4.368976] mediatek_soc_hnat 15100000.hnat: wan = wan
+[    4.374131] mediatek_soc_hnat 15100000.hnat: lan = lan
+[    4.379258] mediatek_soc_hnat 15100000.hnat: lan2 = eth2
+[    4.384568] mediatek_soc_hnat 15100000.hnat: ppd = eth0
+[    4.389780] mediatek_soc_hnat 15100000.hnat: gmac num = 3
+[    4.395186] mediatek_soc_hnat 15100000.hnat: ppe num = 3
+[    4.400699] mediatek_soc_hnat 15100000.hnat: ext device prefix = usb
+[    4.407051] mediatek_soc_hnat 15100000.hnat: ext device prefix = wwan
+[    4.413487] mediatek_soc_hnat 15100000.hnat: ext device prefix = rmnet
+[    4.420000] mediatek_soc_hnat 15100000.hnat: ext device prefix = eth3
+[    4.426432] mediatek_soc_hnat 15100000.hnat: ext device prefix = eth4
+[    4.432859] mediatek_soc_hnat 15100000.hnat: ext device prefix = phy
+[    4.440895] mediatek_soc_hnat 15100000.hnat: PPE0 entry number = 32768
+[    4.459024] mediatek_soc_hnat 15100000.hnat: PPE0 hwnat start
+[    4.466448] mediatek_soc_hnat 15100000.hnat: PPE1 entry number = 32768
+[    4.484573] mediatek_soc_hnat 15100000.hnat: PPE1 hwnat start
+[    4.491996] mediatek_soc_hnat 15100000.hnat: PPE2 entry number = 32768
+[    4.510117] mediatek_soc_hnat 15100000.hnat: PPE2 hwnat start
+[    4.515895] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.521196] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.526494] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.531794] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.537092] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.542391] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.547688] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.553002] hnat roaming work enable
+[    4.559220] warp_module_init(): module init and register callback for warp
+[    4.566133] create warp_ctrl ok!!!
+[    4.569584] wed_get_slot_map(): assign slot_id:0 for entry: 0!
+[    4.575422] wed_get_slot_map(): assign slot_id:1 for entry: 1!
+[    4.581257] wed_get_slot_map(): assign slot_id:2 for entry: 2!
+[    4.588311] usbcore: registered new interface driver usb-storage
+[    4.594862] usbcore: registered new interface driver uas
+[    4.600273] kmodloader: done loading kernel modules from /etc/modules-boot.d/*
+[    4.614569] init: - preinit -
+[    4.822943] mtk_soc_eth 15100000.ethernet wan: renamed from eth1
+[    4.870630] mtk_soc_eth 15100000.ethernet eth0: configuring for fixed/internal link mode
+[    4.878765] mtk_soc_eth 15100000.ethernet eth0: Link is Up - 10Gbps/Full - flow control rx/tx
+[    4.879484] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.892695] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.909305] mt7530-mmio 15020000.switch lan1: configuring for phy/internal link mode
+[    4.917175] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+Press the [f] key and hit [enter] to enter failsafe mode
+Press the [1], [2], [3] or [4] key and hit [enter] to select the debug level
+4
+[    6.307239] mount_root: loading kmods from internal overlay
+[    6.324202] kmodloader: loading kernel modules from //etc/modules-boot.d/*
+[    6.333339] kmodloader: done loading kernel modules from //etc/modules-boot.d/*
+[    6.510354] block: attempting to load /tmp/overlay/upper/etc/config/fstab
+[    6.519050] block: unable to load configuration (fstab: Entry not found)
+[    6.525808] block: attempting to load /tmp/overlay/etc/config/fstab
+[    6.532117] block: unable to load configuration (fstab: Entry not found)
+[    6.538835] block: attempting to load /etc/config/fstab
+[    6.558890] block: extroot: not configured
+[    6.565077] UBIFS (ubi0:4): Mounting in unauthenticated mode
+[    6.570781] UBIFS (ubi0:4): background thread "ubifs_bgt0_4" started, PID 831
+[    6.593136] UBIFS (ubi0:4): recovery needed
+[    6.706586] UBIFS (ubi0:4): recovery completed
+[    6.711060] UBIFS (ubi0:4): UBIFS: mounted UBI device 0, volume 4, name "rootfs_data"
+[    6.718878] UBIFS (ubi0:4): LEB size: 126976 bytes (124 KiB), min./max. I/O unit sizes: 2048 bytes/2048 bytes
+[    6.728781] UBIFS (ubi0:4): FS size: 58916864 bytes (56 MiB, 464 LEBs), max 474 LEBs, journal size 2920448 bytes (2 MiB, 23 LEBs)
+[    6.740421] UBIFS (ubi0:4): reserved for root: 2782788 bytes (2717 KiB)
+[    6.747025] UBIFS (ubi0:4): media format: w5/r0 (latest is w5/r0), UUID B6A929AB-600F-44F1-9350-A8C9AABFCD7D, small LPT model
+[    6.758619] block: attempting to load /tmp/ubifs_cfg/upper/etc/config/fstab
+[    6.765665] block: unable to load configuration (fstab: Entry not found)
+[    6.772396] block: attempting to load /tmp/ubifs_cfg/etc/config/fstab
+[    6.778877] block: unable to load configuration (fstab: Entry not found)
+[    6.785612] block: attempting to load /etc/config/fstab
+[    6.790970] block: extroot: not configured
+[    6.795115] UBIFS (ubi0:4): un-mount UBI device 0
+[    6.799816] UBIFS (ubi0:4): background thread "ubifs_bgt0_4" stops
+[    6.808249] UBIFS (ubi0:4): Mounting in unauthenticated mode
+[    6.813952] UBIFS (ubi0:4): background thread "ubifs_bgt0_4" started, PID 834
+[    6.857621] UBIFS (ubi0:4): UBIFS: mounted UBI device 0, volume 4, name "rootfs_data"
+[    6.865446] UBIFS (ubi0:4): LEB size: 126976 bytes (124 KiB), min./max. I/O unit sizes: 2048 bytes/2048 bytes
+[    6.875350] UBIFS (ubi0:4): FS size: 58916864 bytes (56 MiB, 464 LEBs), max 474 LEBs, journal size 2920448 bytes (2 MiB, 23 LEBs)
+[    6.886989] UBIFS (ubi0:4): reserved for root: 2782788 bytes (2717 KiB)
+[    6.893594] UBIFS (ubi0:4): media format: w5/r0 (latest is w5/r0), UUID B6A929AB-600F-44F1-9350-A8C9AABFCD7D, small LPT model
+[    6.985204] block: attempting to load /tmp/overlay/upper/etc/config/fstab
+[    6.992120] block: unable to load configuration (fstab: Entry not found)
+[    6.998841] block: attempting to load /tmp/overlay/etc/config/fstab
+[    7.005159] block: unable to load configuration (fstab: Entry not found)
+[    7.011882] block: attempting to load /etc/config/fstab
+[    7.017263] block: extroot: not configured
+[    7.022769] block: attempting to load /tmp/ubifs_cfg/upper/etc/config/fstab
+[    7.029770] block: unable to load configuration (fstab: Entry not found)
+[    7.036561] block: attempting to load /tmp/ubifs_cfg/etc/config/fstab
+[    7.043041] block: unable to load configuration (fstab: Entry not found)
+[    7.049760] block: attempting to load /etc/config/fstab
+[    7.055142] block: extroot: not configured
+[    7.060211] mount_root: overlay filesystem has not been fully initialized yet
+[    7.067678] mount_root: switching to ubifs overlay
+[    7.077084] overlayfs: null uuid detected in lower fs '/', falling back to xino=off,index=off,nfs_export=off.
+[    7.089220] urandom-seed: Seed file not found (/etc/urandom.seed)
+preinit: wifi_e2p: starting
+preinit: wifi_e2p: board=tplink,tl-7dr7230-v2
+preinit: wifi_e2p: using mtd input /dev/mtd2
+preinit: wifi_e2p: extracting e2p (size=1427456) from /dev/mtd2
+preinit: wifi_e2p: extracted e2p using head -c
+preinit: wifi_e2p: patching MAC f8:ce:21:50:1a:97 / f8:ce:21:50:1a:98
+preinit: wifi_e2p: /lib/firmware/e2p ready (size=1427456, expected=1427456)
+[    7.792684] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    7.811632] procd: Change state 0 -> 1
+[    7.815419] procd: - early -
+[    7.818321] procd: Watchdog handover: fd=3
+[    7.822467] procd: - watchdog -
+[    7.825639] procd: Ping
+[    7.828113] procd: Opened watchdog with timeout 30s
+[    7.833021] procd: Watchdog does not have CARDRESET support
+[    7.868076] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/mem/full","SUBSYSTEM":"mem","SYNTH_UUID":"0","MAJOR":"1","MINOR":"7","DEVNAME":"full","DEVMODE":"0666","SEQNUM":"861"}
+[    7.884300] procd: Command: makedev
+[    7.887809] procd:  /dev/full
+[    7.890797] procd:  0666
+[    7.893358] procd: Message:
+[    7.896171] procd:  ACTION=add
+[    7.899252] procd:  DEVPATH=/devices/virtual/mem/full
+[    7.904328] procd:  SUBSYSTEM=mem
+[    7.907664] procd:  SYNTH_UUID=0
+[    7.910913] procd:  MAJOR=1
+[    7.913733] procd:  MINOR=7
+[    7.916548] procd:  DEVNAME=full
+[    7.919795] procd:  DEVMODE=0666
+[    7.923048] procd:  SEQNUM=861
+[    7.926153] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/mem/null","SUBSYSTEM":"mem","SYNTH_UUID":"0","MAJOR":"1","MINOR":"3","DEVNAME":"null","DEVMODE":"0666","SEQNUM":"862"}
+[    7.942340] procd: Command: makedev
+[    7.945849] procd:  /dev/null
+[    7.948835] procd:  0666
+[    7.951399] procd: Message:
+[    7.954213] procd:  ACTION=add
+[    7.957289] procd:  DEVPATH=/devices/virtual/mem/null
+[    7.962365] procd:  SUBSYSTEM=mem
+[    7.965700] procd:  SYNTH_UUID=0
+[    7.968949] procd:  MAJOR=1
+[    7.971768] procd:  MINOR=3
+[    7.974583] procd:  DEVNAME=null
+[    7.977833] procd:  DEVMODE=0666
+[    7.981091] procd:  SEQNUM=862
+[    7.984179] procd: Command: exec
+[    7.987427] procd:  /bin/ln
+[    7.990242] procd:  -s
+[    7.992642] procd:  /proc/self/fd
+[    7.995977] procd:  /dev/fd
+[    7.998791] procd: Message:
+[    8.001617] procd:  ACTION=add
+[    8.004692] procd:  DEVPATH=/devices/virtual/mem/null
+[    8.009761] procd:  SUBSYSTEM=mem
+[    8.013102] procd:  SYNTH_UUID=0
+[    8.016358] procd:  MAJOR=1
+sendto()[    8.019188] procd:  MINOR=3
+: Network unreac[    8.022675] procd:  DEVNAME=null
+hable
+[    8.027258] procd:  DEVMODE=0666
+[    8.031084] procd:  SEQNUM=862
+[    8.034343] procd: Launched hotplug exec instance, pid=962
+[    8.039906] procd: Command: exec
+[    8.043167] procd:  /bin/ln
+[    8.045982] procd:  -s
+[    8.048362] procd:  /proc/self/fd/0
+[    8.051876] procd:  /dev/stdin
+[    8.054950] procd: Message:
+[    8.057765] procd:  ACTION=add
+[    8.060839] procd:  DEVPATH=/devices/virtual/mem/null
+[    8.065914] procd:  SUBSYSTEM=mem
+[    8.069233] procd:  SYNTH_UUID=0
+[    8.072477] procd:  MAJOR=1
+[    8.075274] procd:  MINOR=3
+[    8.078072] procd:  DEVNAME=null
+[    8.081316] procd:  DEVMODE=0666
+[    8.084548] procd:  SEQNUM=862
+[    8.087613] procd: Command: exec
+[    8.090843] procd:  /bin/ln
+[    8.093651] procd:  -s
+[    8.096015] procd:  /proc/self/fd/1
+[    8.099506] procd:  /dev/stdout
+[    8.102736] procd: Message:
+[    8.105533] procd:  ACTION=add
+[    8.108591] procd:  DEVPATH=/devices/virtual/mem/null
+[    8.113965] procd:  SUBSYSTEM=mem
+[    8.117284] procd:  SYNTH_UUID=0
+[    8.120516] procd:  MAJOR=1
+[    8.123319] procd:  MINOR=3
+[    8.126116] procd:  DEVNAME=null
+[    8.129347] procd:  DEVMODE=0666
+[    8.132591] procd:  SEQNUM=862
+[    8.135656] procd: Command: exec
+[    8.138887] procd:  /bin/ln
+[    8.141688] procd:  -s
+[    8.144051] procd:  /proc/self/fd/2
+[    8.147542] procd:  /dev/stderr
+[    8.150685] procd: Message:
+[    8.153487] procd:  ACTION=add
+[    8.156544] procd:  DEVPATH=/devices/virtual/mem/null
+[    8.161604] procd:  SUBSYSTEM=mem
+[    8.164922] procd:  SYNTH_UUID=0
+[    8.168152] procd:  MAJOR=1
+[    8.170950] procd:  MINOR=3
+[    8.173750] procd:  DEVNAME=null
+[    8.176981] procd:  DEVMODE=0666
+[    8.180212] procd:  SEQNUM=862
+[    8.183297] procd: Finished hotplug exec instance, pid=962
+[    8.188967] procd: Launched hotplug exec instance, pid=963
+[    8.194511] procd: Finished hotplug exec instance, pid=963
+[    8.200154] procd: Launched hotplug exec instance, pid=964
+[    8.205703] procd: Finished hotplug exec instance, pid=964
+[    8.211346] procd: Launched hotplug exec instance, pid=965
+[    8.216880] procd: Finished hotplug exec instance, pid=965
+[    8.222416] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/misc/loop-control","SUBSYSTEM":"misc","SYNTH_UUID":"0","MAJOR":"10","MINOR":"237","DEVNAME":"loop-control","SEQNUM":"863"}
+[    8.239028] procd: Command: makedev
+[    8.242526] procd:  /dev/loop-control
+[    8.246191] procd:  0600
+[    8.248726] procd: Message:
+[    8.251539] procd:  ACTION=add
+[    8.254597] procd:  DEVPATH=/devices/virtual/misc/loop-control
+[    8.260431] procd:  SUBSYSTEM=misc
+[    8.263841] procd:  SYNTH_UUID=0
+[    8.267072] procd:  MAJOR=10
+[    8.269956] procd:  MINOR=237
+[    8.272933] procd:  DEVNAME=loop-control
+[    8.276858] procd:  SEQNUM=863
+[    8.280054] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/misc/btrfs-control","SUBSYSTEM":"misc","SYNTH_UUID":"0","MAJOR":"10","MINOR":"234","DEVNAME":"btrfs-control","SEQNUM":"864"}
+[    8.296811] procd: Command: makedev
+[    8.300303] procd:  /dev/btrfs-control
+[    8.304060] procd:  0600
+[    8.306596] procd: Message:
+[    8.309395] procd:  ACTION=add
+[    8.312458] procd:  DEVPATH=/devices/virtual/misc/btrfs-control
+[    8.318378] procd:  SUBSYSTEM=misc
+[    8.321788] procd:  SYNTH_UUID=0
+[    8.325020] procd:  MAJOR=10
+[    8.327903] procd:  MINOR=234
+[    8.330874] procd:  DEVNAME=btrfs-control
+[    8.334891] procd:  SEQNUM=864
+[    8.338049] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/misc/ubi_ctrl","SUBSYSTEM":"misc","SYNTH_UUID":"0","MAJOR":"10","MINOR":"127","DEVNAME":"ubi_ctrl","SEQNUM":"865"}
+[    8.353935] procd: Command: makedev
+[    8.357427] procd:  /dev/ubi_ctrl
+[    8.360745] procd:  0600
+[    8.363286] procd: Message:
+[    8.366084] procd:  ACTION=add
+[    8.369141] procd:  DEVPATH=/devices/virtual/misc/ubi_ctrl
+[    8.374634] procd:  SUBSYSTEM=misc
+[    8.378039] procd:  SYNTH_UUID=0
+[    8.381277] procd:  MAJOR=10
+[    8.384161] procd:  MINOR=127
+[    8.387132] procd:  DEVNAME=ubi_ctrl
+[    8.390710] procd:  SEQNUM=865
+[    8.393908] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/misc/hw_random","SUBSYSTEM":"misc","SYNTH_UUID":"0","MAJOR":"10","MINOR":"183","DEVNAME":"hwrng","SEQNUM":"866"}
+[    8.409618] procd: Command: makedev
+[    8.413126] procd:  /dev/hwrng
+[    8.416183] procd:  0600
+[    8.418719] procd: Message:
+[    8.421522] procd:  ACTION=add
+[    8.424580] procd:  DEVPATH=/devices/virtual/misc/hw_random
+[    8.430153] procd:  SUBSYSTEM=misc
+[    8.433562] procd:  SYNTH_UUID=0
+[    8.436793] procd:  MAJOR=10
+[    8.439678] procd:  MINOR=183
+[    8.442657] procd:  DEVNAME=hwrng
+[    8.445975] procd:  SEQNUM=866
+[    8.449130] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/1001c000.watchdog/misc/watchdog","SUBSYSTEM":"misc","SYNTH_UUID":"0","MAJOR":"10","MINOR":"130","DEVNAME":"watchdog","SEQNUM":"867"}
+[    8.467009] procd: Command: makedev
+[    8.470501] procd:  /dev/watchdog
+[    8.473823] procd:  0600
+[    8.476358] procd: Message:
+[    8.479156] procd:  ACTION=add
+[    8.482219] procd:  DEVPATH=/devices/platform/soc/1001c000.watchdog/misc/watchdog
+[    8.489701] procd:  SUBSYSTEM=misc
+[    8.493111] procd:  SYNTH_UUID=0
+[    8.496342] procd:  MAJOR=10
+[    8.499225] procd:  MINOR=130
+[    8.502201] procd:  DEVNAME=watchdog
+[    8.505779] procd:  SEQNUM=867
+[    8.508936] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/pmsg/pmsg0","SUBSYSTEM":"pmsg","SYNTH_UUID":"0","MAJOR":"253","MINOR":"0","DEVNAME":"pmsg0","DEVMODE":"0220","SEQNUM":"868"}
+[    8.525704] procd: Command: makedev
+[    8.529196] procd:  /dev/pmsg0
+[    8.532272] procd:  0600
+[    8.534809] procd: Message:
+[    8.537606] procd:  ACTION=add
+[    8.540663] procd:  DEVPATH=/devices/virtual/pmsg/pmsg0
+[    8.545895] procd:  SUBSYSTEM=pmsg
+[    8.549299] procd:  SYNTH_UUID=0
+[    8.552534] procd:  MAJOR=253
+[    8.555505] procd:  MINOR=0
+[    8.558302] procd:  DEVNAME=pmsg0
+[    8.561625] procd:  DEVMODE=0220
+[    8.564855] procd:  SEQNUM=868
+[    8.568034] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/tty/ptmx","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"5","MINOR":"2","DEVNAME":"ptmx","DEVMODE":"0666","SEQNUM":"869"}
+[    8.584206] procd: Command: makedev
+[    8.587697] procd:  /dev/ptmx
+[    8.590668] procd:  0666
+[    8.593208] procd: Message:
+[    8.596006] procd:  ACTION=add
+[    8.599063] procd:  DEVPATH=/devices/virtual/tty/ptmx
+[    8.604121] procd:  SUBSYSTEM=tty
+[    8.607439] procd:  SYNTH_UUID=0
+[    8.610670] procd:  MAJOR=5
+[    8.613472] procd:  MINOR=2
+[    8.616270] procd:  DEVNAME=ptmx
+[    8.619501] procd:  DEVMODE=0666
+[    8.622746] procd:  SEQNUM=869
+[    8.625832] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/tty/console","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"5","MINOR":"1","DEVNAME":"console","SEQNUM":"870"}
+[    8.641125] procd: Command: makedev
+[    8.644617] procd:  /dev/console
+[    8.647848] procd:  0600
+[    8.650383] procd: Message:
+[    8.653188] procd:  ACTION=add
+[    8.656246] procd:  DEVPATH=/devices/virtual/tty/console
+[    8.661578] procd:  SUBSYSTEM=tty
+[    8.664896] procd:  SYNTH_UUID=0
+[    8.668126] procd:  MAJOR=5
+[    8.670923] procd:  MINOR=1
+[    8.673726] procd:  DEVNAME=console
+[    8.677217] procd:  SEQNUM=870
+[    8.680381] procd: {"ACTION":"add","DEVPATH":"/devices/platform/serial8250/tty/ttyS2","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"4","MINOR":"66","DEVNAME":"ttyS2","SEQNUM":"871"}
+[    8.696438] procd: Command: makedev
+[    8.699929] procd:  /dev/ttyS2
+[    8.702991] procd:  0660
+[    8.705528] procd:  dialout
+[    8.708324] procd: Message:
+[    8.711129] procd:  ACTION=add
+[    8.714187] procd:  DEVPATH=/devices/platform/serial8250/tty/ttyS2
+[    8.720367] procd:  SUBSYSTEM=tty
+[    8.723690] procd:  SYNTH_UUID=0
+[    8.726921] procd:  MAJOR=4
+[    8.729718] procd:  MINOR=66
+[    8.732605] procd:  DEVNAME=ttyS2
+[    8.735923] procd:  SEQNUM=871
+[    8.739151] procd: Command: makedev
+[    8.742648] procd:  /dev/ttyS2
+[    8.745706] procd:  0600
+[    8.748241] procd: Message:
+[    8.751043] procd:  ACTION=add
+[    8.754102] procd:  DEVPATH=/devices/platform/serial8250/tty/ttyS2
+[    8.760283] procd:  SUBSYSTEM=tty
+[    8.763605] procd:  SYNTH_UUID=0
+[    8.766836] procd:  MAJOR=4
+[    8.769633] procd:  MINOR=66
+[    8.772522] procd:  DEVNAME=ttyS2
+[    8.775840] procd:  SEQNUM=871
+[    8.778995] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11000000.serial/tty/ttyS0","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"4","MINOR":"64","DEVNAME":"ttyS0","SEQNUM":"872"}
+[    8.795834] procd: Command: makedev
+[    8.799326] procd:  /dev/ttyS0
+[    8.802401] procd:  0660
+[    8.804938] procd:  dialout
+[    8.807734] procd: Message:
+[    8.810531] procd:  ACTION=add
+[    8.813594] procd:  DEVPATH=/devices/platform/soc/11000000.serial/tty/ttyS0
+[    8.820556] procd:  SUBSYSTEM=tty
+[    8.823879] procd:  SYNTH_UUID=0
+[    8.827110] procd:  MAJOR=4
+[    8.829907] procd:  MINOR=64
+[    8.832803] procd:  DEVNAME=ttyS0
+[    8.836122] procd:  SEQNUM=872
+[    8.839219] procd: Command: makedev
+[    8.842716] procd:  /dev/ttyS0
+[    8.845773] procd:  0600
+[    8.848308] procd: Message:
+[    8.851110] procd:  ACTION=add
+[    8.854168] procd:  DEVPATH=/devices/platform/soc/11000000.serial/tty/ttyS0
+[    8.861133] procd:  SUBSYSTEM=tty
+[    8.864452] procd:  SYNTH_UUID=0
+[    8.867682] procd:  MAJOR=4
+[    8.870480] procd:  MINOR=64
+[    8.873369] procd:  DEVNAME=ttyS0
+[    8.876687] procd:  SEQNUM=872
+[    8.879894] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/tty/tty","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"5","MINOR":"0","DEVNAME":"tty","DEVMODE":"0666","SEQNUM":"873"}
+[    8.895895] procd: Command: makedev
+[    8.899386] procd:  /dev/tty
+[    8.902275] procd:  0666
+[    8.904811] procd: Message:
+[    8.907608] procd:  ACTION=add
+[    8.910666] procd:  DEVPATH=/devices/virtual/tty/tty
+[    8.915637] procd:  SUBSYSTEM=tty
+[    8.918961] procd:  SYNTH_UUID=0
+[    8.922200] procd:  MAJOR=5
+[    8.924998] procd:  MINOR=0
+[    8.927795] procd:  DEVNAME=tty
+[    8.930938] procd:  DEVMODE=0666
+[    8.934185] procd:  SEQNUM=873
+[    8.937272] procd: {"ACTION":"add","DEVPATH":"/devices/platform/serial8250/tty/ttyS1","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"4","MINOR":"65","DEVNAME":"ttyS1","SEQNUM":"874"}
+[    8.953328] procd: Command: makedev
+[    8.956819] procd:  /dev/ttyS1
+[    8.959876] procd:  0660
+[    8.962417] procd:  dialout
+[    8.965213] procd: Message:
+[    8.968010] procd:  ACTION=add
+[    8.971073] procd:  DEVPATH=/devices/platform/serial8250/tty/ttyS1
+[    8.977254] procd:  SUBSYSTEM=tty
+[    8.980588] procd:  SYNTH_UUID=0
+[    8.983827] procd:  MAJOR=4
+[    8.986624] procd:  MINOR=65
+[    8.989508] procd:  DEVNAME=ttyS1
+[    8.992831] procd:  SEQNUM=874
+[    8.995930] procd: Command: makedev
+[    8.999422] procd:  /dev/ttyS1
+[    9.002483] procd:  0600
+[    9.005020] procd: Message:
+[    9.007817] procd:  ACTION=add
+[    9.010874] procd:  DEVPATH=/devices/platform/serial8250/tty/ttyS1
+[    9.017060] procd:  SUBSYSTEM=tty
+[    9.020381] procd:  SYNTH_UUID=0
+[    9.023670] procd:  MAJOR=4
+[    9.026473] procd:  MINOR=65
+[    9.029358] procd:  DEVNAME=ttyS1
+[    9.032702] procd:  SEQNUM=874
+[    9.035925] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11003000.i2c/i2c-0/i2c-dev/i2c-0","SUBSYSTEM":"i2c-dev","SYNTH_UUID":"0","MAJOR":"89","MINOR":"0","DEVNAME":"i2c-0","SEQNUM":"875"}
+[    9.053743] procd: Command: makedev
+[    9.057234] procd:  /dev/i2c-0
+[    9.060291] procd:  0600
+[    9.062854] procd: Message:
+[    9.065652] procd:  ACTION=add
+[    9.068710] procd:  DEVPATH=/devices/platform/soc/11003000.i2c/i2c-0/i2c-dev/i2c-0
+[    9.076288] procd:  SUBSYSTEM=i2c-dev
+[    9.079953] procd:  SYNTH_UUID=0
+[    9.083190] procd:  MAJOR=89
+[    9.086074] procd:  MINOR=0
+[    9.088871] procd:  DEVNAME=i2c-0
+[    9.092195] procd:  SEQNUM=875
+[    9.095384] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/block/loop1","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"1","DEVNAME":"loop1","DEVTYPE":"disk","DISKSEQ":"2","SEQNUM":"876"}
+[    9.113352] procd: Command: makedev
+[    9.116844] procd:  /dev/loop1
+[    9.119901] procd:  0600
+[    9.122443] procd: Message:
+[    9.125241] procd:  ACTION=add
+[    9.128300] procd:  DEVPATH=/devices/virtual/block/loop1
+[    9.133619] procd:  SUBSYSTEM=block
+[    9.137111] procd:  SYNTH_UUID=0
+[    9.140341] procd:  MAJOR=7
+[    9.143144] procd:  MINOR=1
+[    9.145942] procd:  DEVNAME=loop1
+[    9.149260] procd:  DEVTYPE=disk
+[    9.152497] procd:  DISKSEQ=2
+[    9.155468] procd:  SEQNUM=876
+[    9.158636] procd: Command: exec
+[    9.161877] procd:  /sbin/hotplug-call
+[    9.165629] procd:  block
+[    9.168252] procd: Message:
+[    9.171055] procd:  ACTION=add
+[    9.174114] procd:  DEVPATH=/devices/virtual/block/loop1
+[    9.179427] procd:  SUBSYSTEM=block
+[    9.182925] procd:  SYNTH_UUID=0
+[    9.186155] procd:  MAJOR=7
+[    9.188952] procd:  MINOR=1
+[    9.191757] procd:  DEVNAME=loop1
+[    9.195076] procd:  DEVTYPE=disk
+[    9.198307] procd:  DISKSEQ=2
+[    9.201304] procd:  SEQNUM=876
+[    9.204568] procd: Launched hotplug exec instance, pid=967
+[    9.210103] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/mtdblock4","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"31","MINOR":"4","DEVNAME":"mtdblock4","DEVTYPE":"disk","DISKSEQ":"14","SEQNUM":"877"}
+sh: write error:[    9.232835] procd: Command: makedev
+[    9.237594] procd:  /dev/mtdblock4
+
+[    9.242381] procd:  0600
+[    9.244989] procd: Message:
+[    9.247798] procd:  ACTION=add
+[    9.250858] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/mtdblock4
+[    9.260352] procd:  SUBSYSTEM=block
+[    9.263860] procd:  SYNTH_UUID=0
+[    9.267091] procd:  MAJOR=31
+[    9.269993] procd:  MINOR=4
+[    9.272797] procd:  DEVNAME=mtdblock4
+[    9.276463] procd:  DEVTYPE=disk
+[    9.279694] procd:  DISKSEQ=14
+[    9.282757] procd:  SEQNUM=877
+[    9.285960] procd: Command: exec
+[    9.289193] procd:  /sbin/hotplug-call
+[    9.292951] procd:  block
+[    9.295574] procd: Message:
+[    9.298371] procd:  ACTION=add
+[    9.301434] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/mtdblock4
+[    9.310912] procd:  SUBSYSTEM=block
+[    9.314408] procd:  SYNTH_UUID=0
+[    9.317639] procd:  MAJOR=31
+[    9.320523] procd:  MINOR=4
+[    9.323327] procd:  DEVNAME=mtdblock4
+[    9.326991] procd:  DEVTYPE=disk
+[    9.330222] procd:  DISKSEQ=14
+[    9.333289] procd:  SEQNUM=877
+[    9.336359] procd: Finished hotplug exec instance, pid=967
+[    9.342072] procd: Launched hotplug exec instance, pid=981
+[    9.347642] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/block/loop6","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"6","DEVNAME":"loop6","DEVTYPE":"disk","DISKSEQ":"7","SEQNUM":"878"}
+[    9.365714] procd: Command: makedev
+[    9.369217] procd:  /dev/loop6
+[    9.372281] procd:  0600
+[    9.374816] procd: Message:
+[    9.377614] procd:  ACTION=add
+[    9.380671] procd:  DEVPATH=/devices/virtual/block/loop6
+[    9.385989] procd:  SUBSYSTEM=block
+[    9.389482] procd:  SYNTH_UUID=0
+[    9.392719] procd:  MAJOR=7
+[    9.395517] procd:  MINOR=6
+[    9.398315] procd:  DEVNAME=loop6
+[    9.401637] procd:  DEVTYPE=disk
+[    9.404869] procd:  DISKSEQ=7
+[    9.407839] procd:  SEQNUM=878
+[    9.411020] procd: Command: exec
+[    9.414252] procd:  /sbin/hotplug-call
+[    9.418003] procd:  block
+[    9.420626] procd: Message:
+[    9.423429] procd:  ACTION=add
+[    9.426487] procd:  DEVPATH=/devices/virtual/block/loop6
+[    9.431816] procd:  SUBSYSTEM=block
+[    9.435327] procd:  SYNTH_UUID=0
+[    9.438559] procd:  MAJOR=7
+[    9.441371] procd:  MINOR=6
+[    9.444169] procd:  DEVNAME=loop6
+[    9.447488] procd:  DEVTYPE=disk
+[    9.450719] procd:  DISKSEQ=7
+[    9.453701] procd:  SEQNUM=878
+[    9.456770] procd: Finished hotplug exec instance, pid=981
+[    9.462482] procd: Launched hotplug exec instance, pid=995
+sh: write error:[    9.468052] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd2/mtdblock2","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"31","MINOR":"2","DEVNAME":"mtdblock2","DEVTYPE":"disk","DISKSEQ":"11","SEQNUM":"879"}
+[    9.492108] procd: Command: makedev
+
+[    9.496793] procd:  /dev/mtdblock2
+[    9.500263] procd:  0600
+[    9.502806] procd: Message:
+[    9.505604] procd:  ACTION=add
+[    9.508662] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd2/mtdblock2
+[    9.518145] procd:  SUBSYSTEM=block
+[    9.521645] procd:  SYNTH_UUID=0
+[    9.524876] procd:  MAJOR=31
+[    9.527759] procd:  MINOR=2
+[    9.530556] procd:  DEVNAME=mtdblock2
+[    9.534226] procd:  DEVTYPE=disk
+[    9.537456] procd:  DISKSEQ=11
+[    9.540514] procd:  SEQNUM=879
+[    9.543694] procd: Command: exec
+[    9.546927] procd:  /sbin/hotplug-call
+[    9.550678] procd:  block
+[    9.553308] procd: Message:
+[    9.556105] procd:  ACTION=add
+[    9.559162] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd2/mtdblock2
+[    9.568645] procd:  SUBSYSTEM=block
+[    9.572141] procd:  SYNTH_UUID=0
+[    9.575373] procd:  MAJOR=31
+[    9.578257] procd:  MINOR=2
+[    9.581061] procd:  DEVNAME=mtdblock2
+[    9.584726] procd:  DEVTYPE=disk
+[    9.587956] procd:  DISKSEQ=11
+[    9.591025] procd:  SEQNUM=879
+[    9.594099] procd: Finished hotplug exec instance, pid=995
+[    9.599786] procd: Launched hotplug exec instance, pid=1009
+[    9.605498] procd: {"ACTION":"add","DEVPATH":"/devices/platform/fitblk/fit0/block/fit0","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"259","MINOR":"0","DEVNAME":"fit0","DEVTYPE":"disk","DISKSEQ":"15","SEQNUM":"880"}
+[    9.624784] procd: Command: makedev
+[    9.628285] procd:  /dev/fit0
+[    9.631263] procd:  0600
+[    9.633799] procd: Message:
+[    9.636597] procd:  ACTION=add
+[    9.639654] procd:  DEVPATH=/devices/platform/fitblk/fit0/block/fit0
+[    9.646014] procd:  SUBSYSTEM=block
+[    9.649506] procd:  SYNTH_UUID=0
+[    9.652742] procd:  MAJOR=259
+[    9.655712] procd:  MINOR=0
+[    9.658510] procd:  DEVNAME=fit0
+[    9.661746] procd:  DEVTYPE=disk
+[    9.664977] procd:  DISKSEQ=15
+[    9.668034] procd:  SEQNUM=880
+[    9.671214] procd: Command: exec
+[    9.674446] procd:  /sbin/hotplug-call
+[    9.678197] procd:  block
+[    9.680820] procd: Message:
+[    9.683623] procd:  ACTION=add
+[    9.686681] procd:  DEVPATH=/devices/platform/fitblk/fit0/block/fit0
+[    9.693040] procd:  SUBSYSTEM=block
+[    9.696531] procd:  SYNTH_UUID=0
+[    9.699762] procd:  MAJOR=259
+[    9.702749] procd:  MINOR=0
+[    9.705546] procd:  DEVNAME=fit0
+[    9.708777] procd:  DEVTYPE=disk
+[    9.712017] procd:  DISKSEQ=15
+[    9.715074] procd:  SEQNUM=880
+[    9.718143] procd: Finished hotplug exec instance, pid=1009
+[    9.723920] procd: Launched hotplug exec instance, pid=1023
+sh: write error:[    9.729569] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/block/loop4","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"4","DEVNAME":"loop4","DEVTYPE":"disk","DISKSEQ":"5","SEQNUM":"881"}
+[    9.748961] procd: Command: makedev
+
+[    9.753640] procd:  /dev/loop4
+[    9.756756] procd:  0600
+[    9.759292] procd: Message:
+[    9.762096] procd:  ACTION=add
+[    9.765154] procd:  DEVPATH=/devices/virtual/block/loop4
+[    9.770467] procd:  SUBSYSTEM=block
+[    9.773964] procd:  SYNTH_UUID=0
+[    9.777195] procd:  MAJOR=7
+[    9.779992] procd:  MINOR=4
+[    9.782794] procd:  DEVNAME=loop4
+[    9.786113] procd:  DEVTYPE=disk
+[    9.789343] procd:  DISKSEQ=5
+[    9.792319] procd:  SEQNUM=881
+[    9.795493] procd: Command: exec
+[    9.798725] procd:  /sbin/hotplug-call
+[    9.802487] procd:  block
+[    9.805110] procd: Message:
+[    9.807908] procd:  ACTION=add
+[    9.810964] procd:  DEVPATH=/devices/virtual/block/loop4
+[    9.816283] procd:  SUBSYSTEM=block
+[    9.819775] procd:  SYNTH_UUID=0
+[    9.823010] procd:  MAJOR=7
+[    9.825808] procd:  MINOR=4
+[    9.828607] procd:  DEVNAME=loop4
+[    9.831930] procd:  DEVTYPE=disk
+[    9.835161] procd:  DISKSEQ=5
+[    9.838132] procd:  SEQNUM=881
+[    9.841205] procd: Finished hotplug exec instance, pid=1023
+[    9.846983] procd: Launched hotplug exec instance, pid=1037
+sh: write error:[    9.852653] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd0/mtdblock0","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"31","MINOR":"0","DEVNAME":"mtdblock0","DEVTYPE":"disk","DISKSEQ":"9","SEQNUM":"882"}
+[    9.876599] procd: Command: makedev
+
+[    9.881330] procd:  /dev/mtdblock0
+[    9.884763] procd:  0600
+[    9.887299] procd: Message:
+[    9.890096] procd:  ACTION=add
+[    9.893165] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd0/mtdblock0
+[    9.902648] procd:  SUBSYSTEM=block
+[    9.906140] procd:  SYNTH_UUID=0
+[    9.909371] procd:  MAJOR=31
+[    9.912271] procd:  MINOR=0
+[    9.915069] procd:  DEVNAME=mtdblock0
+[    9.918733] procd:  DEVTYPE=disk
+[    9.921969] procd:  DISKSEQ=9
+[    9.924939] procd:  SEQNUM=882
+[    9.928142] procd: Command: exec
+[    9.931380] procd:  /sbin/hotplug-call
+[    9.935132] procd:  block
+[    9.937754] procd: Message:
+[    9.940551] procd:  ACTION=add
+[    9.943614] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd0/mtdblock0
+[    9.953096] procd:  SUBSYSTEM=block
+[    9.956588] procd:  SYNTH_UUID=0
+[    9.959818] procd:  MAJOR=31
+[    9.962720] procd:  MINOR=0
+[    9.965518] procd:  DEVNAME=mtdblock0
+[    9.969188] procd:  DEVTYPE=disk
+[    9.972425] procd:  DISKSEQ=9
+[    9.975396] procd:  SEQNUM=882
+[    9.978517] procd: Finished hotplug exec instance, pid=1037
+[    9.984298] procd: Launched hotplug exec instance, pid=1051
+[    9.989960] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/block/loop2","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"2","DEVNAME":"loop2","DEVTYPE":"disk","DISKSEQ":"3","SEQNUM":"883"}
+[   10.008044] procd: Command: makedev
+[   10.011553] procd:  /dev/loop2
+[   10.014611] procd:  0600
+[   10.017147] procd: Message:
+[   10.019944] procd:  ACTION=add
+[   10.023015] procd:  DEVPATH=/devices/virtual/block/loop2
+[   10.028328] procd:  SUBSYSTEM=block
+[   10.031852] procd:  SYNTH_UUID=0
+[   10.035086] procd:  MAJOR=7
+[   10.037884] procd:  MINOR=2
+[   10.040681] procd:  DEVNAME=loop2
+[   10.044005] procd:  DEVTYPE=disk
+[   10.047237] procd:  DISKSEQ=3
+[   10.050207] procd:  SEQNUM=883
+[   10.053419] procd: Command: exec
+[   10.056652] procd:  /sbin/hotplug-call
+[   10.060403] procd:  block
+[   10.063032] procd: Message:
+[   10.065830] procd:  ACTION=add
+[   10.068888] procd:  DEVPATH=/devices/virtual/block/loop2
+[   10.074224] procd:  SUBSYSTEM=block
+[   10.077717] procd:  SYNTH_UUID=0
+[   10.080947] procd:  MAJOR=7
+[   10.083753] procd:  MINOR=2
+[   10.086551] procd:  DEVNAME=loop2
+[   10.089869] procd:  DEVTYPE=disk
+[   10.093136] procd:  DISKSEQ=3
+[   10.096108] procd:  SEQNUM=883
+[   10.099193] procd: Finished hotplug exec instance, pid=1051
+[   10.104994] procd: Launched hotplug exec instance, pid=1065
+sh: write error:[   10.110642] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/block/loop0","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"0","DEVNAME":"loop0","DEVTYPE":"disk","DISKSEQ":"1","SEQNUM":"884"}
+[   10.130025] procd: Command: makedev
+
+[   10.134714] procd:  /dev/loop0
+[   10.137831] procd:  0600
+[   10.140367] procd: Message:
+[   10.143170] procd:  ACTION=add
+[   10.146229] procd:  DEVPATH=/devices/virtual/block/loop0
+[   10.151547] procd:  SUBSYSTEM=block
+[   10.155039] procd:  SYNTH_UUID=0
+[   10.158269] procd:  MAJOR=7
+[   10.161075] procd:  MINOR=0
+[   10.163873] procd:  DEVNAME=loop0
+[   10.167191] procd:  DEVTYPE=disk
+[   10.170423] procd:  DISKSEQ=1
+[   10.173399] procd:  SEQNUM=884
+[   10.176579] procd: Command: exec
+[   10.179811] procd:  /sbin/hotplug-call
+[   10.183569] procd:  block
+[   10.186191] procd: Message:
+[   10.188988] procd:  ACTION=add
+[   10.192052] procd:  DEVPATH=/devices/virtual/block/loop0
+[   10.197365] procd:  SUBSYSTEM=block
+[   10.200858] procd:  SYNTH_UUID=0
+[   10.204095] procd:  MAJOR=7
+[   10.206892] procd:  MINOR=0
+[   10.209689] procd:  DEVNAME=loop0
+[   10.213013] procd:  DEVTYPE=disk
+[   10.216244] procd:  DISKSEQ=1
+[   10.219215] procd:  SEQNUM=884
+[   10.222293] procd: Finished hotplug exec instance, pid=1065
+[   10.228072] procd: Launched hotplug exec instance, pid=1079
+sh: write error:[   10.233820] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/block/loop7","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"7","DEVNAME":"loop7","DEVTYPE":"disk","DISKSEQ":"8","SEQNUM":"885"}
+[   10.253093] procd: Command: makedev
+
+[   10.257784] procd:  /dev/loop7
+[   10.260906] procd:  0600
+[   10.263449] procd: Message:
+[   10.266247] procd:  ACTION=add
+[   10.269305] procd:  DEVPATH=/devices/virtual/block/loop7
+[   10.274625] procd:  SUBSYSTEM=block
+[   10.278116] procd:  SYNTH_UUID=0
+[   10.281352] procd:  MAJOR=7
+[   10.284149] procd:  MINOR=7
+[   10.286946] procd:  DEVNAME=loop7
+[   10.290264] procd:  DEVTYPE=disk
+[   10.293500] procd:  DISKSEQ=8
+[   10.296472] procd:  SEQNUM=885
+[   10.299642] procd: Command: exec
+[   10.302879] procd:  /sbin/hotplug-call
+[   10.306631] procd:  block
+[   10.309254] procd: Message:
+[   10.312057] procd:  ACTION=add
+[   10.315114] procd:  DEVPATH=/devices/virtual/block/loop7
+[   10.320427] procd:  SUBSYSTEM=block
+[   10.323923] procd:  SYNTH_UUID=0
+[   10.327155] procd:  MAJOR=7
+[   10.329953] procd:  MINOR=7
+[   10.332766] procd:  DEVNAME=loop7
+[   10.336084] procd:  DEVTYPE=disk
+[   10.339315] procd:  DISKSEQ=8
+[   10.342295] procd:  SEQNUM=885
+[   10.345363] procd: Finished hotplug exec instance, pid=1079
+[   10.351151] procd: Launched hotplug exec instance, pid=1093
+sh: write error:[   10.356800] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd3/mtdblock3","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"31","MINOR":"3","DEVNAME":"mtdblock3","DEVTYPE":"disk","DISKSEQ":"12","SEQNUM":"886"}
+[   10.380837] procd: Command: makedev
+
+[   10.385553] procd:  /dev/mtdblock3
+[   10.389039] procd:  0600
+[   10.391582] procd: Message:
+[   10.394380] procd:  ACTION=add
+[   10.397439] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd3/mtdblock3
+[   10.406922] procd:  SUBSYSTEM=block
+[   10.410414] procd:  SYNTH_UUID=0
+[   10.413650] procd:  MAJOR=31
+[   10.416534] procd:  MINOR=3
+[   10.419331] procd:  DEVNAME=mtdblock3
+[   10.423001] procd:  DEVTYPE=disk
+[   10.426232] procd:  DISKSEQ=12
+[   10.429290] procd:  SEQNUM=886
+[   10.432468] procd: Command: exec
+[   10.435700] procd:  /sbin/hotplug-call
+[   10.439451] procd:  block
+[   10.442079] procd: Message:
+[   10.444876] procd:  ACTION=add
+[   10.447934] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd3/mtdblock3
+[   10.457417] procd:  SUBSYSTEM=block
+[   10.460908] procd:  SYNTH_UUID=0
+[   10.464145] procd:  MAJOR=31
+[   10.467029] procd:  MINOR=3
+[   10.469826] procd:  DEVNAME=mtdblock3
+[   10.473497] procd:  DEVTYPE=disk
+[   10.476728] procd:  DISKSEQ=12
+[   10.479786] procd:  SEQNUM=886
+[   10.482863] procd: Finished hotplug exec instance, pid=1093
+[   10.488642] procd: Launched hotplug exec instance, pid=1107
+[   10.494349] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/block/loop5","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"5","DEVNAME":"loop5","DEVTYPE":"disk","DISKSEQ":"6","SEQNUM":"887"}
+[   10.512441] procd: Command: makedev
+[   10.515941] procd:  /dev/loop5
+[   10.518999] procd:  0600
+[   10.521568] procd: Message:
+[   10.524369] procd:  ACTION=add
+[   10.527428] procd:  DEVPATH=/devices/virtual/block/loop5
+[   10.532748] procd:  SUBSYSTEM=block
+[   10.536240] procd:  SYNTH_UUID=0
+[   10.539471] procd:  MAJOR=7
+[   10.542285] procd:  MINOR=5
+[   10.545084] procd:  DEVNAME=loop5
+[   10.548402] procd:  DEVTYPE=disk
+[   10.551638] procd:  DISKSEQ=6
+[   10.554609] procd:  SEQNUM=887
+[   10.557819] procd: Command: exec
+[   10.561060] procd:  /sbin/hotplug-call
+[   10.564811] procd:  block
+[   10.567433] procd: Message:
+[   10.570229] procd:  ACTION=add
+[   10.573292] procd:  DEVPATH=/devices/virtual/block/loop5
+[   10.578606] procd:  SUBSYSTEM=block
+[   10.582102] procd:  SYNTH_UUID=0
+[   10.585332] procd:  MAJOR=7
+[   10.588130] procd:  MINOR=5
+[   10.590926] procd:  DEVNAME=loop5
+[   10.594249] procd:  DEVTYPE=disk
+[   10.597480] procd:  DISKSEQ=6
+[   10.600451] procd:  SEQNUM=887
+[   10.603533] procd: Finished hotplug exec instance, pid=1107
+[   10.609316] procd: Launched hotplug exec instance, pid=1121
+sh: write error:[   10.614999] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd1/mtdblock1","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"31","MINOR":"1","DEVNAME":"mtdblock1","DEVTYPE":"disk","DISKSEQ":"10","SEQNUM":"888"}
+[   10.638973] procd: Command: makedev
+
+[   10.643719] procd:  /dev/mtdblock1
+[   10.647182] procd:  0600
+[   10.649718] procd: Message:
+[   10.652527] procd:  ACTION=add
+[   10.655601] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd1/mtdblock1
+[   10.665086] procd:  SUBSYSTEM=block
+[   10.668578] procd:  SYNTH_UUID=0
+[   10.671814] procd:  MAJOR=31
+[   10.674698] procd:  MINOR=1
+[   10.677495] procd:  DEVNAME=mtdblock1
+[   10.681164] procd:  DEVTYPE=disk
+[   10.684396] procd:  DISKSEQ=10
+[   10.687453] procd:  SEQNUM=888
+[   10.690618] procd: Command: exec
+[   10.693856] procd:  /sbin/hotplug-call
+[   10.697609] procd:  block
+[   10.700232] procd: Message:
+[   10.703038] procd:  ACTION=add
+[   10.706096] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd1/mtdblock1
+[   10.715578] procd:  SUBSYSTEM=block
+[   10.719070] procd:  SYNTH_UUID=0
+[   10.722305] procd:  MAJOR=31
+[   10.725189] procd:  MINOR=1
+[   10.727986] procd:  DEVNAME=mtdblock1
+[   10.731656] procd:  DEVTYPE=disk
+[   10.734887] procd:  DISKSEQ=10
+[   10.737945] procd:  SEQNUM=888
+[   10.741023] procd: Finished hotplug exec instance, pid=1121
+[   10.746799] procd: Launched hotplug exec instance, pid=1135
+[   10.752531] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_2/ubiblock0_2","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"254","MINOR":"0","DEVNAME":"ubiblock0_2","DEVTYPE":"disk","DISKSEQ":"13","SEQNUM":"889"}
+[   10.776718] procd: Command: makedev
+[   10.780220] procd:  /dev/ubiblock0_2
+[   10.783806] procd:  0600
+[   10.786341] procd: Message:
+[   10.789140] procd:  ACTION=add
+[   10.792210] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_2/ubiblock0_2
+[   10.802908] procd:  SUBSYSTEM=block
+[   10.806399] procd:  SYNTH_UUID=0
+[   10.809630] procd:  MAJOR=254
+[   10.812606] procd:  MINOR=0
+[   10.815404] procd:  DEVNAME=ubiblock0_2
+[   10.819242] procd:  DEVTYPE=disk
+[   10.822478] procd:  DISKSEQ=13
+[   10.825535] procd:  SEQNUM=889
+[   10.828699] procd: Command: exec
+[   10.831938] procd:  /sbin/hotplug-call
+[   10.835690] procd:  block
+[   10.838311] procd: Message:
+[   10.841114] procd:  ACTION=add
+[   10.844172] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_2/ubiblock0_2
+[   10.854869] procd:  SUBSYSTEM=block
+[   10.858360] procd:  SYNTH_UUID=0
+[   10.861597] procd:  MAJOR=254
+[   10.864569] procd:  MINOR=0
+[   10.867365] procd:  DEVNAME=ubiblock0_2
+[   10.871214] procd:  DEVTYPE=disk
+[   10.874445] procd:  DISKSEQ=13
+[   10.877520] procd:  SEQNUM=889
+[   10.880588] procd: Finished hotplug exec instance, pid=1135
+[   10.886394] procd: Launched hotplug exec instance, pid=1149
+sh: write error:[   10.892058] procd: {"ACTION":"add","DEVPATH":"/devices/virtual/block/loop3","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"3","DEVNAME":"loop3","DEVTYPE":"disk","DISKSEQ":"4","SEQNUM":"890"}
+[   10.911359] procd: Command: makedev
+
+[   10.916105] procd:  /dev/loop3
+[   10.919227] procd:  0600
+[   10.921770] procd: Message:
+[   10.924568] procd:  ACTION=add
+[   10.927627] procd:  DEVPATH=/devices/virtual/block/loop3
+[   10.932946] procd:  SUBSYSTEM=block
+[   10.936438] procd:  SYNTH_UUID=0
+[   10.939668] procd:  MAJOR=7
+[   10.942471] procd:  MINOR=3
+[   10.945269] procd:  DEVNAME=loop3
+[   10.948586] procd:  DEVTYPE=disk
+[   10.951823] procd:  DISKSEQ=4
+[   10.954794] procd:  SEQNUM=890
+[   10.957956] procd: Command: exec
+[   10.961206] procd:  /sbin/hotplug-call
+[   10.964958] procd:  block
+[   10.967580] procd: Message:
+[   10.970378] procd:  ACTION=add
+[   10.973444] procd:  DEVPATH=/devices/virtual/block/loop3
+[   10.978757] procd:  SUBSYSTEM=block
+[   10.982253] procd:  SYNTH_UUID=0
+[   10.985484] procd:  MAJOR=7
+[   10.988281] procd:  MINOR=3
+[   10.991083] procd:  DEVNAME=loop3
+[   10.994402] procd:  DEVTYPE=disk
+[   10.997632] procd:  DISKSEQ=4
+[   11.000602] procd:  SEQNUM=890
+[   11.003733] procd: Finished hotplug exec instance, pid=1149
+[   11.009512] procd: Launched hotplug exec instance, pid=1163
+sh: write error:[   11.015196] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_4","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"5","DEVNAME":"ubi0_4","SEQNUM":"891"}
+[   11.036302] procd: Command: makedev
+
+[   11.040959] procd:  /dev/ubi0_4
+[   11.044201] procd:  0600
+[   11.046739] procd: Message:
+[   11.049536] procd:  ACTION=add
+[   11.052607] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_4
+[   11.062268] procd:  SUBSYSTEM=ubi
+[   11.065587] procd:  SYNTH_UUID=0
+[   11.068818] procd:  MAJOR=250
+[   11.071794] procd:  MINOR=5
+[   11.074592] procd:  DEVNAME=ubi0_4
+[   11.077996] procd:  SEQNUM=891
+[   11.081241] procd: Finished hotplug exec instance, pid=1163
+[   11.086857] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_2","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"3","DEVNAME":"ubi0_2","OF_NAME":"ubi-volume-fit","OF_FULLNAME":"/soc/spi@11007000/flash@0/partitions/partition@780000/volumes/ubi-volume-fit","OF_COMPATIBLE_N":"0","SEQNUM":"892"}
+[   11.118840] procd: Command: makedev
+[   11.122339] procd:  /dev/ubi0_2
+[   11.125483] procd:  0600
+[   11.128019] procd: Message:
+[   11.130816] procd:  ACTION=add
+[   11.133879] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_2
+[   11.143535] procd:  SUBSYSTEM=ubi
+[   11.146853] procd:  SYNTH_UUID=0
+[   11.150084] procd:  MAJOR=250
+[   11.153062] procd:  MINOR=3
+[   11.155860] procd:  DEVNAME=ubi0_2
+[   11.159264] procd:  OF_NAME=ubi-volume-fit
+[   11.163370] procd:  OF_FULLNAME=/soc/spi@11007000/flash@0/partitions/partition@780000/volumes/ubi-volume-fit
+[   11.173215] procd:  OF_COMPATIBLE_N=0
+[   11.176881] procd:  SEQNUM=892
+[   11.180040] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_0","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"1","DEVNAME":"ubi0_0","SEQNUM":"893"}
+[   11.199701] procd: Command: makedev
+[   11.203199] procd:  /dev/ubi0_0
+[   11.206344] procd:  0600
+[   11.208879] procd: Message:
+[   11.211682] procd:  ACTION=add
+[   11.214739] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_0
+[   11.224395] procd:  SUBSYSTEM=ubi
+[   11.227713] procd:  SYNTH_UUID=0
+[   11.230944] procd:  MAJOR=250
+[   11.233920] procd:  MINOR=1
+[   11.236718] procd:  DEVNAME=ubi0_0
+[   11.240122] procd:  SEQNUM=893
+[   11.243272] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_3","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"4","DEVNAME":"ubi0_3","SEQNUM":"894"}
+[   11.262932] procd: Command: makedev
+[   11.266423] procd:  /dev/ubi0_3
+[   11.269567] procd:  0600
+[   11.272108] procd: Message:
+[   11.274907] procd:  ACTION=add
+[   11.277976] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_3
+[   11.287633] procd:  SUBSYSTEM=ubi
+[   11.290952] procd:  SYNTH_UUID=0
+[   11.294189] procd:  MAJOR=250
+[   11.297160] procd:  MINOR=4
+[   11.299956] procd:  DEVNAME=ubi0_3
+[   11.303369] procd:  SEQNUM=894
+[   11.306512] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_1","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"2","DEVNAME":"ubi0_1","SEQNUM":"895"}
+[   11.326182] procd: Command: makedev
+[   11.329674] procd:  /dev/ubi0_1
+[   11.332827] procd:  0600
+[   11.335363] procd: Message:
+[   11.338160] procd:  ACTION=add
+[   11.341223] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_1
+[   11.350875] procd:  SUBSYSTEM=ubi
+[   11.354199] procd:  SYNTH_UUID=0
+[   11.357430] procd:  MAJOR=250
+[   11.360401] procd:  MINOR=2
+[   11.363203] procd:  DEVNAME=ubi0_1
+[   11.366607] procd:  SEQNUM=895
+[   11.369764] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"0","DEVNAME":"ubi0","SEQNUM":"896"}
+[   11.388650] procd: Command: makedev
+[   11.392147] procd:  /dev/ubi0
+[   11.395119] procd:  0600
+[   11.397655] procd: Message:
+[   11.400452] procd:  ACTION=add
+[   11.403516] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0
+[   11.412566] procd:  SUBSYSTEM=ubi
+[   11.415885] procd:  SYNTH_UUID=0
+[   11.419117] procd:  MAJOR=250
+[   11.422096] procd:  MINOR=0
+[   11.424894] procd:  DEVNAME=ubi0
+[   11.428125] procd:  SEQNUM=896
+[   11.431275] procd: {"ACTION":"add","DEVPATH":"/devices/platform/soc/1001c000.watchdog/watchdog/watchdog0","SUBSYSTEM":"watchdog","SYNTH_UUID":"0","MAJOR":"251","MINOR":"0","DEVNAME":"watchdog0","SEQNUM":"897"}
+[   11.449902] procd: Command: makedev
+[   11.453399] procd:  /dev/watchdog0
+[   11.456803] procd:  0600
+[   11.459338] procd: Message:
+[   11.462142] procd:  ACTION=add
+[   11.465199] procd:  DEVPATH=/devices/platform/soc/1001c000.watchdog/watchdog/watchdog0
+[   11.473120] procd:  SUBSYSTEM=watchdog
+[   11.476872] procd:  SYNTH_UUID=0
+[   11.480103] procd:  MAJOR=251
+[   11.483080] procd:  MINOR=0
+[   11.485878] procd:  DEVNAME=watchdog0
+[   11.489543] procd:  SEQNUM=897
+[   11.992190] procd: Coldplug complete
+[   11.995769] procd: Change state 1 -> 2
+[   11.999521] procd: - watchdog -
+[   12.002687] procd: Ping
+[   12.005143] procd: Opened watchdog with timeout 30s
+[   12.010023] procd: Watchdog does not have CARDRESET support
+[   12.022440] procd: - ubus -
+[   12.025284] procd: Create service ubus
+[   12.029108] procd: Start instance ubus::instance1
+[   12.034033] procd: Started instance ubus::instance1[1177]
+[   12.039450] procd: running /etc/init.d/ubus running
+[   12.044391] procd: glob failed on /etc/init.d/ubus
+[   12.075370] procd: Connection to ubus failed
+[   12.182952] procd: Connected to ubus, id=ad6e5ac7
+[   12.187674] procd: Change state 2 -> 3
+[   12.191433] procd: - init -
+[   12.195882] procd: Parsing inittab - ::sysinit:/etc/init.d/rcS S boot
+[   12.202370] procd: Parsing inittab - ::shutdown:/etc/init.d/rcS K shutdown
+[   12.209275] procd: Parsing inittab - ::askconsole:/usr/libexec/login.sh
+[   12.216164] procd: Launched new askconsole action, pid=1178
+[   12.221764] procd: running /etc/rc.d/S* boot
+Please press Enter to activate this console.
+[   12.503881] kmodloader: loading kernel modules from /etc/modules.d/*
+[   12.511849] urngd: v1.0.2 started.
+[   12.525112] NET: Registered PF_ALG protocol family
+[   12.545830] mt_wifi_cmn: loaded
+[   13.181348] mt_wifi: module license 'Proprietary' taints kernel.
+[   13.190485] Disabling lock debugging due to kernel taint
+[   13.195803] mt_wifi: module license taints kernel.
+[   13.212633] WiFi@ERROR.CFG,get_dbg_setting_by_profile() 920: debug level setting=INDEX0_debug_level not found!!
+[   13.222742] WiFi@ERROR.CFG,get_dbg_setting_by_profile() 947: debug option setting=INDEX0_debug_option not found!!
+[   13.232995] physical_device_init!
+[   13.236301] WiFi@ERROR.MLO,bss_mngr_con_init() 3333: inited = 0
+[   13.242224] WiFi@ERROR.MLO,bss_idx_bitmap_init() 88: map_size=12
+[   13.248216] WiFi@ERROR.MLO,mld_grp_bitmap_init() 209: : map_size=12
+[   13.254509] WiFi@ERROR.MLO,bss_mngr_ext_entry_init() 3314: bss(64), grp(65)
+[   13.261480] ser_mngr_init()
+[   13.261563] WiFi@ERROR.MLO,init_sta_mld_link_mgr() 3179: --->
+[   13.272773] mtk_hwifi: module uses symbols mtk_mac_txs_handler from proprietary module mt_wifi, inheriting taint.
+[   13.284211] connac_if: module uses symbols mtk_mac_alloc_hw from proprietary module mt_wifi, inheriting taint.
+[   13.294809] mtk_pci: module uses symbols mtk_bus_rx_poll from proprietary module mtk_hwifi, inheriting taint.
+[   13.305409] mtk_wed: module uses symbols mtk_bus_driver_register from proprietary module mtk_hwifi, inheriting taint.
+[   13.316523] mt7992: module uses symbols mtk_chip_unregister from proprietary module mtk_hwifi, inheriting taint.
+[   13.326904] mt7992 0000:01:00.0: assign IRQ: got 113
+[   13.331898] mt7992 0000:01:00.0: enabling device (0000 -> 0002)
+[   13.337842] mt7992 0000:01:00.0: enabling bus mastering
+[   13.343062] mt7992 0000:01:00.0: Using 36bit DMA for streaming map
+[   13.349228] mt7992 0000:01:00.0: Using 32bit DMA for coherent map
+[   13.355314] mt7992 0000:01:00.0: connac_if_alloc_device()
+[   13.360701] --> RTMPAllocAdapterBlock
+[   13.365184] 
+[   13.365184] 
+[   13.365184] === pAd = 000000003f28b2c9, size = 2718576 ===
+[   13.365184] 
+[   13.375493] <-- RTMPAllocAdapterBlock, Status=0
+[   13.380012] mt7992 0000:01:00.0: connac_if_alloc_device(): hw:00000000bd97c012, priv:00000000bcdf5f59, phy_size = 288
+[   13.392781] mtk_mat_tb_init(): tb_size 64, mem_size 576
+[   13.398198] mt7992_init_default()-->
+[   13.401766] Use the default iPAiLNA bin image!
+[   13.406196] <--mt7992_init_default()
+[   13.409816] llget_profile_setting: dev_idx = 0!
+[   13.414396] load l1profile succeed!
+[   13.430652] BN0_profile_path: /etc/wireless/mediatek/mt7992.b0.dat
+[   13.436847] BN1_profile_path: /etc/wireless/mediatek/mt7992.b1.dat
+[   13.443022] E2pAccessMode=2
+[   13.445824] WHNAT=1
+[   13.447915] rtmp_read_physical_device_parms: RxEnhanceEn=1
+[   13.453393] read_red_parms_from_file: RED_Enable --> 1
+[   13.458527] rtmp_read_physical_device_parms: MloSyncTx=0x1
+[   13.464006] TestModeEn=0
+[   13.466541] rtmp_read_physical_device_parms: EDCCARegion:0
+[   13.472881] entry_table_init: PD_GET_HW_WTBL_MAX(device)=273
+[   13.479553] pause_bitmap_init: band_num=2, all_ac=68, per_ac=17, twt=17, pause=0000000052279e43, twt_pause=00000000dde5e90f
+[   13.490694] pause[0]=0000000009d22861
+[   13.494348] twt_pause[0]=00000000f668ab51
+[   13.498345] pause[1]=0000000033ac8c32
+[   13.501997] twt_pause[1]=00000000bad9feac
+[   13.505993] physical_device_add_main_device: add physical device obj 0000000028814589, device(=0000000099a4e79b), index(=0), chip=(0x7992)!
+[   13.518505] mt7992 0000:01:00.0: connac_if_register_device_with_phy()
+[   13.524976] WiFi@NOTICE.HIF,mtk_mac_hw_register() 2637: hw_dev(=0000000099a4e79b), chip=(0x7992), ad(=000000003f28b2c9), band_idx(=0)!
+[   13.537046] physical_device_add_mac_adapter(): device(=0000000099a4e79b, index=0), mac_ad index(=0)!
+[   13.546173] SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)
+[   13.553649] WiFi@WARN.INIT,RtmpRaDevCtrlInit() 2059: MCS_LUT not used because MacTb size(273) > 128!
+[   13.563169] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   13.568528] mt7992 0000:01:00.0: connac_if_alloc_phy()
+[   13.573683] --> RTMPAllocAdapterBlock
+[   13.578164] 
+[   13.578164] 
+[   13.578164] === pAd = 000000009ee6ca7f, size = 2718576 ===
+[   13.578164] 
+[   13.588513] <-- RTMPAllocAdapterBlock, Status=0
+[   13.593046] mt7992 0000:01:00.0: connac_if_alloc_phy(): hw:00000000896389db, priv:00000000ab314233
+[   13.601999] mt7992 0000:01:00.0: connac_if_register_device_with_phy()
+[   13.608459] WiFi@NOTICE.HIF,mtk_mac_hw_register() 2637: hw_dev(=0000000099a4e79b), chip=(0x7992), ad(=000000009ee6ca7f), band_idx(=1)!
+[   13.620541] physical_device_add_mac_adapter(): device(=0000000099a4e79b, index=0), mac_ad index(=1)!
+[   13.629676] SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)
+[   13.637159] WiFi@WARN.INIT,RtmpRaDevCtrlInit() 2059: MCS_LUT not used because MacTb size(273) > 128!
+[   13.646638] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   13.652007] vendor: 14c3, device: 7992
+[   13.655750] subvendor: ffffffff, subdevice: ffffffff
+[   13.660703] class: 0, class_mask: 0
+Command failed: [   13.664198] driver_data : 0000000000000000
+Not found
+Command failed: Not found
+Command failed: [   13.678047] mt799a: module uses symbols mtk_chip_unregister from proprietary module mtk_hwifi, inheriting taint.
+Not found
+[   13.690249] GACT probability on
+[   13.694111] Mirror/redirect action on
+[   13.699968] u32 classifier
+[   13.702723]     input device check on
+[   13.706374]     Actions configured
+[   13.753267] MediaTek MT7988 2.5GbE PHY mdio-bus:0f: Firmware date code: 2024/10/30, version: 10.0.0
+[   13.765993] ntfs3: Enabled Linux POSIX ACLs support
+[   13.823442] usbcore: registered new interface driver ums-alauda
+[   13.829761] usbcore: registered new interface driver ums-cypress
+[   13.836222] usbcore: registered new interface driver ums-datafab
+[   13.842646] usbcore: registered new interface driver ums-freecom
+[   13.849091] usbcore: registered new interface driver ums-isd200
+[   13.855474] usbcore: registered new interface driver ums-jumpshot
+[   13.861998] usbcore: registered new interface driver ums-karma
+[   13.868372] usbcore: registered new interface driver ums-sddr09
+[   13.874764] usbcore: registered new interface driver ums-sddr55
+[   13.881182] usbcore: registered new interface driver ums-usbat
+[   13.889766] xt_time: kernel timezone is -0000
+[   13.905423] PPP generic driver version 2.4.2
+[   13.910148] PPP MPPE Compression module registered
+[   13.915367] NET: Registered PF_PPPOX protocol family
+[   13.921505] wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+[   13.929329] wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <Jason@zx2c4.com>. All Rights Reserved.
+[   13.940455] kmodloader: done loading kernel modules from /etc/modules.d/*
+[   18.839129] HQoS is going to be disabled!
+[   19.450679] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   19.463675] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   19.469491] mtk_soc_eth 15100000.ethernet eth0: Link is Down
+[   19.915286] mtk_soc_eth 15100000.ethernet eth0: configuring for fixed/internal link mode
+[   19.923408] mtk_soc_eth 15100000.ethernet eth0: Link is Up - 10Gbps/Full - flow control rx/tx
+[   19.923436] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   19.937312] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   19.943847] mt7530-mmio 15020000.switch lan1: configuring for phy/internal link mode
+[   19.951706] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   19.957128] br-lan: port 1(lan1) entered blocking state
+[   19.962370] br-lan: port 1(lan1) entered disabled state
+[   19.967593] mt7530-mmio 15020000.switch lan1: entered allmulticast mode
+[   19.974198] mtk_soc_eth 15100000.ethernet eth0: entered allmulticast mode
+[   19.981079] mt7530-mmio 15020000.switch lan1: entered promiscuous mode
+[   19.988303] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   19.997175] mt7530-mmio 15020000.switch lan2: configuring for phy/internal link mode
+[   20.005115] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   20.011467] br-lan: port 2(lan2) entered blocking state
+[   20.016702] br-lan: port 2(lan2) entered disabled state
+[   20.021994] mt7530-mmio 15020000.switch lan2: entered allmulticast mode
+[   20.028777] mt7530-mmio 15020000.switch lan2: entered promiscuous mode
+[   20.038307] mt7530-mmio 15020000.switch lan3: configuring for phy/internal link mode
+[   20.046290] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   20.051866] br-lan: port 3(lan3) entered blocking state
+[   20.057109] br-lan: port 3(lan3) entered disabled state
+[   20.062398] mt7530-mmio 15020000.switch lan3: entered allmulticast mode
+[   20.069185] mt7530-mmio 15020000.switch lan3: entered promiscuous mode
+[   20.078914] mt7530-mmio 15020000.switch lan4: configuring for phy/internal link mode
+[   20.086867] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   20.092380] br-lan: port 4(lan4) entered blocking state
+[   20.097601] br-lan: port 4(lan4) entered disabled state
+[   20.102869] mt7530-mmio 15020000.switch lan4: entered allmulticast mode
+[   20.109696] mt7530-mmio 15020000.switch lan4: entered promiscuous mode
+[   20.117396] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   20.124180] mtk_soc_eth 15100000.ethernet wan: PHY [mdio-bus:0f] driver [MediaTek MT7988 2.5GbE PHY] (irq=POLL)
+[   20.134296] mtk_soc_eth 15100000.ethernet wan: configuring for phy/internal link mode
+[   20.142885] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+udhcpc: started, v1.37.0
+udhcpc: broadcasting discover
+[   22.077063] hook is going to be disabled !
+[   22.092490] hook is going to be enabled !
+[   22.097825] Enable hnat ipv6
+[   22.100774] input error
+[   22.434052] mt7530-mmio 15020000.switch lan3: Link is Up - 1Gbps/Full - flow control off
+[   22.434078] br-lan: port 3(lan3) entered blocking state
+[   22.447371] br-lan: port 3(lan3) entered forwarding state
+[   22.452844] ppd_dev_setting : now rx dev: eth0, tx dev: lan3
+[   22.458650] ppd_dev_setting : now rx dev: eth0, tx dev: lan3
+[   22.459927] mt7530-mmio 15020000.switch lan2: Link is Up - 1Gbps/Full - flow control rx/tx
+[   22.464371] br-lan: port 2(lan2) entered blocking state
+[   22.477796] br-lan: port 2(lan2) entered forwarding state
+[   22.483235] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   23.248696] S90turboacc (4843): drop_caches: 3
+udhcpc: no lease, failing
+[   24.343074] Per-port-per-queue mode is going to be enabled!
+[   24.348651] PPPQ use qid 0~11 (scheduler 0).
+[   24.715179] mt7530-mmio 15020000.switch lan3: Link is Down
+[   24.720835] br-lan: port 3(lan3) entered disabled state
+[   24.725579] mt7530-mmio 15020000.switch lan2: Link is Down
+[   24.726131] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   24.737483] br-lan: port 2(lan2) entered disabled state
+[   24.742787] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   25.751047] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   29.313395] mt7530-mmio 15020000.switch lan2: Link is Up - 1Gbps/Full - flow control rx/tx
+[   29.313417] br-lan: port 2(lan2) entered blocking state
+[   29.326881] br-lan: port 2(lan2) entered forwarding state
+[   29.332320] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   29.338043] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   30.703651] mt7530-mmio 15020000.switch lan3: Link is Up - 1Gbps/Full - flow control off
+[   30.703673] br-lan: port 3(lan3) entered blocking state
+[   30.716980] br-lan: port 3(lan3) entered forwarding state
+[   30.722466] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   30.756205] WiFi@NOTICE.INIT,RTMP_COM_IoctlHandle() 1591: -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_INIT
+[   30.764833] get_dev_l2profile: Band0: profile path=/etc/wireless/mediatek/mt7992.b0.dat
+[   30.774538] RtmpMgmtTaskInit(956): task_name is RtmpCmdQTask_00
+[   30.780543] WscThreadInit(11511): task_name is RtmpWscTask_00
+[   30.786376] bcn_bpcc_TaskInit(3835): task_name is BPCCCmdQTask_00
+[   30.792500] ser_init(313): task_name is ser_task_00
+[   30.797574] get_dev_l2profile: Band0: profile path=/etc/wireless/mediatek/mt7992.b0.dat
+[   30.805862] WiFi@ERROR.HW,RT_CfgSetMacAddress() 910: invalid length (0)
+[   30.812514] WiFi@ERROR.HW,RT_CfgSetMacAddress() 910: invalid length (0)
+[   30.819160] WiFi@ERROR.HW,RT_CfgSetMacAddress() 910: invalid length (0)
+[   30.825811] WiFi@ERROR.HW,RT_CfgSetMacAddress() 910: invalid length (0)
+[   30.832461] WiFi@ERROR.HW,RT_CfgSetMacAddress() 910: invalid length (0)
+[   30.839575] WiFi@ERROR.CFG,RTMPWirelessModeCfg() 353: Init: BSS0 PhyMode=590
+[   30.846670] WiFi@WARN.CFG80211,auto_ch_select_set_cfg() 4090: AutoChannelAtBootup=1, AutoChannelAlg = 3
+[   30.858539] configure(ra0)bVLAN_Tag=1
+[   30.865507] WiFi@NOTICE.CFG,RTMPSetProfileParameters() 6822: 2.4G.
+[   30.871681] WiFi@NOTICE.CFG,RTMPSetProfileParameters() 6825: IEEE80211H=0
+[   30.882648] WiFi@ERROR.SEC,Set_PMFMFPC_Proc() 2177: [PMF] :: apidx=0, Desired MFPC=0
+[   30.891685] WiFi@ERROR.SEC,Set_ApCliPMFMFPC_Proc() 2545: [PMF]: MFPC=0, MFPR=0, SHA256=0
+[   30.899804] WiFi@ERROR.SEC,Set_ApCliPMFMFPR_Proc() 2609: [PMF]: MFPC=0, MFPR=0, SHA256=0
+[   30.907956] WiFi@ERROR.CFG,rtmp_read_ap_client_from_file() 1091: APCLI[0] ApCliMuMimoDlEnable = 0
+[   30.916825] WiFi@ERROR.CFG,rtmp_read_ap_client_from_file() 1110: APCLI[0] ApCliMuMimoUlEnable = 0
+[   30.926359] WiFi@NOTICE.PROTO,wlan_config_set_ht_bw() 63: ht_bw=1
+[   30.932443] WiFi@NOTICE.PROTO,wlan_operate_set_support_ch_width_set() 266: ch_width_set=1
+[   30.940605] WiFi@NOTICE.PROTO,wlan_config_set_ht_bw() 63: ht_bw=1
+[   30.946688] WiFi@NOTICE.PROTO,wlan_operate_set_support_ch_width_set() 266: ch_width_set=1
+[   30.954853] WiFi@NOTICE.PROTO,wlan_config_set_ht_bw() 63: ht_bw=1
+[   30.960933] WiFi@NOTICE.PROTO,wlan_operate_set_support_ch_width_set() 266: ch_width_set=1
+[   30.969099] WiFi@NOTICE.PROTO,wlan_config_set_ht_bw() 63: ht_bw=1
+[   30.975182] WiFi@NOTICE.PROTO,wlan_operate_set_support_ch_width_set() 266: ch_width_set=1
+[   30.983373] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   30.988498] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   30.993626] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   30.998751] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   31.003905] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   31.009029] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   31.014157] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   31.019281] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   31.025130] WiFi@NOTICE.PROTO,wlan_config_set_vht_bw() 62: vht_bw=0
+[   31.031388] WiFi@NOTICE.PROTO,wlan_config_set_vht_bw() 62: vht_bw=0
+[   31.037640] WiFi@NOTICE.PROTO,wlan_config_set_vht_bw() 62: vht_bw=0
+[   31.043896] WiFi@NOTICE.PROTO,wlan_config_set_vht_bw() 62: vht_bw=0
+[   31.057907] BSS0 mld_grp_idx=0 AP_MLO_DISABLE =1
+[   31.062515] BSS1 mld_grp_idx=0 AP_MLO_DISABLE =1
+[   31.067163] BSS0 TidMapping=0xff
+[   31.070378] BSS1 TidMapping=0xff
+[   31.073639] Line.1156 - AP Band0(MBSS0) ==> wlan_config_set_nsep_priority_access: cfg nsep_priority_access_enable = 1
+[   31.084236] Line.1156 - AP Band0(MBSS1) ==> wlan_config_set_nsep_priority_access: cfg nsep_priority_access_enable = 1
+[   31.094872] Line.1177 - AP Band0(MBSS0) ==> wlan_config_set_eht_om_ctrl: cfg eht_om_ctrl_enable = 1
+[   31.103947] Line.1198 - AP Band0(MBSS0) ==> wlan_config_set_eht_txop_sharing_trigger: cfg txop_sharing_trigger_enable = 0
+[   31.114889] Line.1198 - AP Band0(MBSS1) ==> wlan_config_set_eht_txop_sharing_trigger: cfg txop_sharing_trigger_enable = 0
+[   31.126142] Line.1372 - AP Band0(MBSS0) ==> wlan_config_set_emlsr_mr: cfg emlsr_mr = 1
+[   31.134122] Line.1372 - AP Band0(MBSS1) ==> wlan_config_set_emlsr_mr: cfg emlsr_mr = 1
+[   31.142077] Line.1393 - AP Band0(MBSS0) ==> wlan_config_set_trans_to: cfg trans_to = 0
+[   31.149980] Line.1393 - AP Band0(MBSS1) ==> wlan_config_set_trans_to: cfg trans_to = 0
+[   31.157962] Line.1414 - AP Band0(MBSS0) ==> wlan_config_set_eml_omn_en: cfg EML OMN enable = 0
+[   31.166562] Line.1414 - AP Band0(MBSS1) ==> wlan_config_set_eml_omn_en: cfg EML OMN enable = 0
+[   31.175203] Line.1440 - AP Band0(MBSS0) ==> wlan_config_set_eht_bw: cfg bw = 1
+[   31.182414] wlan_config_set_eht_bw: cfg bw = 1
+[   31.186845] wlan_config_set_eht_bw: cfg bw = 1
+[   31.191278] wlan_config_set_eht_bw: cfg bw = 1
+[   31.195708] Line.1440 - AP Band0(MBSS1) ==> wlan_config_set_eht_bw: cfg bw = 1
+[   31.203145] Line.1553 - AP Band0(MBSS0) ==> wlan_config_set_t2lm_nego_support: cfg t2lm_nego_support = 1
+[   31.212612] Line.1553 - AP Band0(MBSS1) ==> wlan_config_set_t2lm_nego_support: cfg t2lm_nego_support = 1
+[   31.222122] Line.1574 - Apcli Band0(BSS0) ==> wlan_config_set_t2lm_nego_support: cfg t2lm_nego_support = 1
+[   31.232464] I/F STA (ra0) ==> ApcliMloDisable = 1
+[   31.237535] bss_color_profile_enable: value = 255
+[   31.242933] twt_ctrl_init()
+[   31.245723] WiFi@NOTICE.RSV,hwifi_start() 372: 
+[   31.250241] HwCmdThreadInit: task_name is HwCtrlTask_0
+[   31.255414] <--- HwCmdThreadInit(): status=0!
+[   31.259766] mt7992 0000:01:00.0: connac_if_start()
+[   31.291010] warp_cap_support(): chip_id=7992 is in WHNAT support list
+[   31.297452] warp_get_pcie_slot():domain_nr: 0
+[   31.301814] warp_entry_acquire(): bus slot:0, hook to WARP, entry id=0, entry: 0000000091fd3961, slot_id:0
+[   31.311572] warp_entry_assign_by_pdev():prob success!return entry[0]
+[   31.317992] warp_msg_register():warp,pid,6239,id,0,wed_idx,0
+[   31.323648] warp_dev0 15010000.wed: Using 36bit DMA for streaming map
+[   31.330077] warp_dev0 15010000.wed: Using 32bit DMA for coherent map
+[   31.336444] wed_init(0): res_start = 0x0000000015010000[p], size = 2000, irq=101,base_addr=0xffffffc0836bc000
+[   31.347114] create wed ok!!!
+[   31.350771] warp_fw_init:print error
+[   31.354354] warp_fw_init:print error
+[   31.372844] ########## WO Firmware ##########
+[   31.377201] Chip ID: 0x0000
+[   31.380022] ECO version:0
+[   31.382647] Version: ____000000
+[   31.385779] Build date: 20240523183007
+[   31.389514] Total region:2
+[   31.392212] #################################
+[   31.396556] Parsing tailer region 0
+[   31.400032] 	Target address: 0x151e0000
+[   31.403858] 	Download size: 21792
+[   31.407245] Parsing tailer region 1
+[   31.410745] 	Target address: 0x4f600000
+[   31.414572] 	Download size: 87008
+[   31.467712] warp_fwdl_ready_check_mcu_mode(): wocpu is ready
+[   31.473414] warp_woctrl_init_state(), wo_state: WO_STATE_ENABLE
+[   31.481121] mt7992 0000:01:00.0: dump_chip_info(): chip id: 7992
+[   31.631372] warp_set_rrocfg(): wed_idx:0
+[   31.638946] warp_pao_all_sta_info_init(): init uccess:
+[   31.638949] max_amsdu_nums/len/hdrt/rm_vlan = 8/1536/1/1
+[   31.689456] wdma_dma_ctrl(): WDMA_GLO_CFG0=be274, txrx = 3
+[   31.694952] mt7992 0000:01:00.0: mt7992_check_fwdl_state(): check target stat=1, cur state=1
+[   31.725196] mt7992 0000:01:00.0: HW/SW Version: 0x8a108a10, Build Time: 20260310125447a
+[   31.725196] 
+[   31.901380] mt7992 0000:01:00.0: WM Firmware Version: ____000000, Build Time: 20260310125641, FW Mode: 0
+[   31.939336] mt7992 0000:01:00.0: DSP Firmware Version: ____000000, Build Time: 20260310125442
+[   32.009284] mt7992 0000:01:00.0: WA Firmware Version: ____000000, Build Time: 20260310125812
+[   32.224961] mt7992 0000:01:00.0: mt7992_check_fwdl_state(): check target stat=7, cur state=7
+[   32.287767] mt7992_set_rro_timeout(12229):ret=0x0,step_one_timeout = 128,flush_all_timeout = 256
+[   32.296711] mt7992_set_rro_rss_map(12244):ret=0x0,rro_rss_map0 = 0x32103210,rro_rss_map1 = 0x32103210
+[   32.306518] hwifi_init_hw_ring_setting(2022): ret=0x0, rx_path_type = 0
+[   32.313286] hwifi_init_hw_ring_setting(2026): ret=0x0, rro_bypass_type = 2
+[   32.320338] hwifi_init_hw_ring_setting(2032): ret=0x0, txfreedone_path = 1
+[   32.327205] hwifi_init_hw_ring_setting(2039): ret=0x0, hif_txd_ver_sdo = 33
+[   32.334160] WiFi@NOTICE.INIT,hwifi_start() 425: MAC Init Done!
+[   32.339994] efuse_probe: efuse = 0
+[   32.423115] WiFi@NOTICE.HW,mt7992_get_band_select_from_eeprom() 1314: band_idx:0, band_sel:1
+[   32.431568] SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)
+[   32.448429] SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)
+[   32.465161] WiFi@ERROR.HW,cal_free_data_get() 1100: 
+[   38.169408] NICReadEEPROMParameters: MacAddrAdj=0x0
+[   38.174302] WiFi@ERROR.HW,antenna_default_reset() 1234: value = 0x20, TxPath = 4, RxPath = 4
+[   38.182733] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   38.187867] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   38.192996] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   38.198121] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   38.203261] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   38.208384] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   38.213513] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   38.218637] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   38.223772] WiFi@NOTICE.INIT,hwifi_start() 442: EEPROM Init Done!
+[   38.229855] mt7992 0000:01:00.0: uwtbl.end from 511 to 256
+[   38.235340] mt7992 0000:01:00.0: group.start from 512 to 257
+[   38.240986] mt7992 0000:01:00.0: group.end from 543 to 272
+[   38.246464] WiFi@NOTICE.INIT,mt7992_mactbl_uwtbl_adjust() 12348: orig_max_wtbl=273, new max_wtbl=273, new ucast_wtbl=256
+[   38.258218] ---> physical_device_thread_init()
+[   38.262662] ---> physical_device_thread_queue_init()
+[   38.267612] <--- physical_device_thread_queue_init()
+[   38.272570] physical_device_thread_init(356): task_name is DeviceTask_0
+[   38.279231] <--- physical_device_thread_init(): status=0!
+[   38.284907] MlmeInit(1882): task_name is RtmpMlmeTask_00
+[   38.291011] WiFi@NOTICE.CFG80211,UNI_Set_SCSEnable_Proc() 4932: : BandIdx=0, SCSEnable=1
+[   38.299275] WiFi@NOTICE.CFG80211,UNI_Set_SCSEnable_Proc() 4941: (Ret = 0_
+[   38.306054] SCS_init(): SCS Default Enable, Ret=0
+[   38.311354] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   38.316481] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   38.321922] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   38.327639] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   38.332782] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   38.338181] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   38.343943] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   38.349077] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   38.354578] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   38.360331] WiFi@NOTICE.PROTO,wlan_config_set_ht_bw() 63: ht_bw=1
+[   38.366431] WiFi@NOTICE.PROTO,wlan_operate_set_support_ch_width_set() 266: ch_width_set=1
+[   38.374599] WiFi@NOTICE.PROTO,wlan_config_set_vht_bw() 62: vht_bw=0
+[   38.380867] wlan_config_set_eht_bw: cfg bw = 1
+[   38.385305] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   38.390431] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   38.395859] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   38.401604] mt_serv_get_chip_info: 4293
+[   38.405437] SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)
+[   38.412915] [mt_serv_init_test][515]: band_num = 2, band_idx = 0
+[   38.431689] WiFi@NOTICE.INIT,RTMP_COM_IoctlHandle() 1564:  -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_UP
+[   38.440220] WiFi@WARN.CFG,wifi_sys_open() 1005: wdev idx = 0
+[   38.446058] WiFi@NOTICE.HW,MtAsicSetMbssWdevIfAddrGen2() 364: band_idx=0, mbss_idx=0, if_addr =66:38:63:65:32:31
+[   38.456277] WiFi@WARN.FW,wdev_attr_update() 496: (): wdevId0 = 66:38:63:65:32:31
+[   38.463818] WiFi@WARN.INIT,hwifi_add_interface() 581: (caller:HcAcquireRadioForWdev+0x24/0x84 [mt_wifi]), wdev(0,ra0).
+[   38.474613] mt7992 0000:01:00.0: connac_if_config_bss(): fw_idx 0, omac_idx 0, wmm_idx 0, band_idx 0
+[   38.483939] WiFi@WARN.HIF,hwifi_update_wdev() 504: (caller:mtk_mac_free_hw+0x63c/0xa2c [mt_wifi]), wdev(0).
+[   38.493692] WiFi@NOTICE.CFG80211,BuildChannelList() 689: BandIdx = 0, PhyMode = 590
+[   38.501343] WiFi@WARN.CFG80211,channel_related_info_backup() 528: ChListNum = 0, no need to backup, update from cfg.
+[   38.511879] WiFi@NOTICE.CFG80211,BuildChannelList() 725: BandIdx = 0, PhyMode = 590, ChListNum = 11:
+[   38.521025] WiFi@ERROR.CFG80211,DfsBuildChannelList() 4701: [RDM]: wdev is not 5G.
+[   38.528605] WiFi@NOTICE.CFG80211,radio_operate_init() 72: coex(0), bNeedFallBack(0).
+[   38.536534] WiFi@NOTICE.CFG80211,operate_loader_phy() 491: (caller:wlan_operate_init+0xd0/0x1e4 [mt_wifi]), PhyMode=590.
+[   38.547408] WiFi@NOTICE.CFG80211,operate_loader_phy() 494: oper_cfg: prim_ch(0), ht_bw(1), extcha(3), vht_bw(0), eht_bw(1), cen_ch_2(0).
+[   38.559676] WiFi@ERROR.CFG80211,phy_freq_adjust() 171: no prim_ch value for adjust!
+[   38.567336] WiFi@ERROR.CFG80211,operate_loader_phy() 511: phy_freq_adjust failed!
+[   38.567513] WiFi@WARN.PROTO,dump_ht_cap() 35: Caller: wlan_operate_init+0xd8/0x1e4 [mt_wifi]
+[   38.583578] mt7992 0000:01:00.0: mtk_hwctrl_sta_alloc(G): mld_sta_idx=65535, wcid=257, hw_sta=000000007e935b6d
+[   38.594704] WiFi@WARN.HW,AsicRadioOnOffCtrl() 1843: DbdcIdx=0 RadioOn
+[   38.601468] WiFi@WARN.CFG80211,ApAutoChannelAtBootUp() 310: ----------------->
+[   38.609061] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:0, caller:MTAPAutoSelectChannel+0xb4/0x2b8 [mt_wifi])!!
+[   38.621696] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 1
+[   38.629848] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   38.641025] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   38.652090] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=1, cen_ch=1, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=0, scan=1
+[   38.663595] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=9
+[   38.682258] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=1, control_ch2=0, central_chl=1, eht_cen_ch=0, BW=0.
+[   38.693396] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=1, Channel_Band=0, TXStream=4, RXStream=4.
+[   38.921663] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 2
+[   38.929635] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   38.940670] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   38.951701] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=2, cen_ch=2, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=0, scan=1
+[   38.963191] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=9
+[   38.981651] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=2, control_ch2=0, central_chl=2, eht_cen_ch=0, BW=0.
+[   38.992767] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=1, Channel_Band=0, TXStream=4, RXStream=4.
+[   39.221371] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 3
+[   39.229327] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   39.240358] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   39.251388] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=3, cen_ch=3, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=0, scan=1
+[   39.262851] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=9
+[   39.281428] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=3, control_ch2=0, central_chl=3, eht_cen_ch=0, BW=0.
+[   39.292544] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=1, Channel_Band=0, TXStream=4, RXStream=4.
+[   39.521372] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 4
+[   39.529292] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   39.540325] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   39.551356] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=4, cen_ch=4, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=0, scan=1
+[   39.562819] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=9
+[   39.581315] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=4, control_ch2=0, central_chl=4, eht_cen_ch=0, BW=0.
+[   39.592431] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=1, Channel_Band=0, TXStream=4, RXStream=4.
+[   39.821369] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 5
+[   39.829323] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   39.840360] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   39.851392] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=5, cen_ch=5, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=0, scan=1
+[   39.862855] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=9
+[   39.881346] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=5, control_ch2=0, central_chl=5, eht_cen_ch=0, BW=0.
+[   39.892463] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=1, Channel_Band=0, TXStream=4, RXStream=4.
+[   40.121368] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 6
+[   40.129317] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   40.140349] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   40.151379] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=6, cen_ch=6, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=0, scan=1
+[   40.162841] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=9
+[   40.181302] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=6, control_ch2=0, central_chl=6, eht_cen_ch=0, BW=0.
+[   40.192419] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=1, Channel_Band=0, TXStream=4, RXStream=4.
+[   40.421435] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 7
+[   40.429380] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   40.440418] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   40.451450] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=7, cen_ch=7, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=0, scan=1
+[   40.462914] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=9
+[   40.482353] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=7, control_ch2=0, central_chl=7, eht_cen_ch=0, BW=0.
+[   40.493471] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=1, Channel_Band=0, TXStream=4, RXStream=4.
+[   40.721361] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 8
+[   40.729316] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   40.740348] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   40.751380] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=8, cen_ch=8, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=0, scan=1
+[   40.762844] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=9
+[   40.781303] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=8, control_ch2=0, central_chl=8, eht_cen_ch=0, BW=0.
+[   40.792420] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=1, Channel_Band=0, TXStream=4, RXStream=4.
+[   41.021362] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 9
+[   41.029253] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   41.040286] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   41.051316] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=9, cen_ch=9, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=0, scan=1
+[   41.062798] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=9
+[   41.081285] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=9, control_ch2=0, central_chl=9, eht_cen_ch=0, BW=0.
+[   41.092403] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=1, Channel_Band=0, TXStream=4, RXStream=4.
+[   41.321358] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 10
+[   41.329402] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   41.340433] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   41.351463] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=10, cen_ch=10, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=0, scan=1
+[   41.363100] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=9
+[   41.381578] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=10, control_ch2=0, central_chl=10, eht_cen_ch=0, BW=0.
+[   41.392869] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=1, Channel_Band=0, TXStream=4, RXStream=4.
+[   41.621387] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 11
+[   41.629431] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   41.640471] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   41.651502] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=11, cen_ch=11, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=0, scan=1
+[   41.663138] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=9
+[   41.681602] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=11, control_ch2=0, central_chl=11, eht_cen_ch=0, BW=0.
+[   41.692892] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=1, Channel_Band=0, TXStream=4, RXStream=4.
+[   41.921526] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:0, caller:MTAPAutoSelectChannel+0x1e4/0x2b8 [mt_wifi])!!
+[   41.934059] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1889: ====================================================================
+[   41.946193] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1892: Channel   1 : Busy Time =  34401, Skip Channel = FALSE, BwCap = TRUE, Priority = 255
+[   41.959654] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1892: Channel   2 : Busy Time =  35996, Skip Channel = FALSE, BwCap = TRUE, Priority = 255
+[   41.973111] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1892: Channel   3 : Busy Time =  33959, Skip Channel = FALSE, BwCap = TRUE, Priority = 255
+[   41.986569] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1892: Channel   4 : Busy Time =  42799, Skip Channel = FALSE, BwCap = TRUE, Priority = 255
+[   42.000032] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1892: Channel   5 : Busy Time =  38146, Skip Channel = FALSE, BwCap = TRUE, Priority = 255
+[   42.013493] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1892: Channel   6 : Busy Time =  46802, Skip Channel = FALSE, BwCap = TRUE, Priority = 255
+[   42.026958] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1892: Channel   7 : Busy Time =  77486, Skip Channel = FALSE, BwCap = TRUE, Priority = 255
+[   42.040416] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1892: Channel   8 : Busy Time =  54403, Skip Channel = FALSE, BwCap = TRUE, Priority = 255
+[   42.053873] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1892: Channel   9 : Busy Time =  28789, Skip Channel = FALSE, BwCap = TRUE, Priority = 255
+[   42.067329] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1892: Channel  10 : Busy Time =  20978, Skip Channel = FALSE, BwCap = TRUE, Priority = 255
+[   42.080787] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1892: Channel  11 : Busy Time =  34681, Skip Channel = FALSE, BwCap = TRUE, Priority = 255
+[   42.094244] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 1900: ====================================================================
+[   42.106320] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 2186: Rule 3 Channel Busy time value : Select Primary Channel 10, priority 255
+[   42.118737] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 2189: Rule 3 Channel Busy time value : Min Channel Busy = 20978
+[   42.129852] WiFi@WARN.CFG80211,SelectClearChannelBusyTime() 2191: Rule 3 Channel Busy time value : BW = 20
+[   42.139605] WiFi@NOTICE.CFG80211,wlan_operate_set_prim_ch() 765: (caller:ApAutoChannelAtBootUp+0x150/0x524 [mt_wifi]), wdev_idx:0.
+[   42.151401] WiFi@NOTICE.CFG80211,operate_loader_phy() 491: (caller:wlan_operate_set_prim_ch+0x5c/0x110 [mt_wifi]), PhyMode=590.
+[   42.162866] WiFi@NOTICE.CFG80211,operate_loader_phy() 494: oper_cfg: prim_ch(10), ht_bw(1), extcha(3), vht_bw(0), eht_bw(1), cen_ch_2(0).
+[   42.175272] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   42.188125] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 10
+[   42.196186] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(1)---------------------
+[   42.207220] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT1
+[   42.218273] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=10, cen_ch=8, eht_cen_ch=0, DBDCIdx=0, Band=0, BW=1, scan=0
+[   42.229826] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=4, RXStream=4, ap_bw=0, ap_central_channel=0, reason=0
+[   42.528454] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=10, control_ch2=0, central_chl=8, eht_cen_ch=0, BW=1.
+[   42.539659] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=f, BandIdx=0, scan=0, Channel_Band=0, TXStream=4, RXStream=4.
+[   42.551742] UniEventEDCCAThresholdProc: fginit = 1, EDCCA Threshold=192, 194, 197, 200
+[   42.559909] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(1) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   42.572832] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(2) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   42.585750] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(3) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   42.598602] WiFi@NOTICE.CFG80211,operate_loader_phy() 602: Channel updating done. prim_ch(10), bw(1), ch_chg_cnt(1)!
+[   42.609112] WiFi@ERROR.HW,UniCmdTxPwrShowInfo() 23963: u1BandIdx 0, ucTxPowerInfoCatg = 2
+[   42.617496] WiFi@ERROR.CFG80211,DfsBuildChannelList() 4701: [RDM]: wdev is not 5G.
+[   42.625123] WiFi@NOTICE.CFG80211,zero_wait_dfs_switch_ch() 1225: (caller:ApAutoChannelAtBootUp+0x430/0x524 [mt_wifi]), outband ch 0, ch_stat 0
+[   42.637954] WiFi@WARN.RSV,APStartUpForMbss() 1037: ===>(caller:ap_inf_open+0x1e0/0x4d8 [mt_wifi]), mbss_idx:0, CfgMode:0
+[   42.648823] WiFi@NOTICE.CFG80211,BuildChannelList() 689: BandIdx = 0, PhyMode = 590
+[   42.656478] WiFi@NOTICE.PROTO,wlan_config_set_ht_bw() 63: ht_bw=1
+[   42.662561] WiFi@NOTICE.PROTO,wlan_operate_set_support_ch_width_set() 266: ch_width_set=1
+[   42.670789] WiFi@NOTICE.CFG80211,wlan_operate_set_ht_bw() 296: (caller:RTMPSetHT+0x1f8/0x340 [mt_wifi]), PhyMode=590.
+[   42.681458] WiFi@WARN.PROTO,dump_ht_cap() 35: Caller: dump_ht_cap+0x10/0x1c [mt_wifi]
+[   42.689282] WiFi@NOTICE.MLO,eht_ap_mld_create() 6913: ===> Create AP MLD, grp(0), addr(66:38:63:65:32:31)
+[   42.698838] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_create() 1969: ===> mld_grp(0), mld_addr(66:38:63:65:32:31)
+[   42.708828] WiFi@WARN.MLO,mld_grp_aquire() 186: : found non-occupied mld_grp:17
+[   42.716129] WiFi@ERROR.MLO,mld_grp_aquire() 197: mld_grp [17]
+[   42.721865] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_create() 2023: 	Old id 0 -> New id 17
+[   42.730011] WiFi@NOTICE.MLO,hwifi_add_mld() 817: (caller:HcAcquireMldRsc+0x28/0x88 [mt_wifi]) type(1), idx(17), addr(66:38:63:65:32:31).
+[   42.742274] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_create() 2081: 	Create mld_grp(0->17) w/ type(1) addr(66:38:63:65:32:31) success
+[   42.754086] WiFi@NOTICE.MLO,eht_ap_mld_create() 6937: 	Create AP MLD Success, grp(17)(ML:0), type(1), addr(66:38:63:65:32:31)
+[   42.765442] WiFi@WARN.RSV,ap_link_up() 9284: (caller:wdev_do_linkup+0x44/0x70 [mt_wifi]), wdev(0)
+[   42.774304] WiFi@WARN.CFG,wifi_sys_linkup() 1464: wdev idx = 0
+[   42.780212] WiFi@NOTICE.AP,bssinfo_feature_decision() 641: wdev(0) is legacy bss, func_idx=0, ROLE=0
+[   42.789334] WiFi@ERROR.MLO,bss_mngr_dev_reg() 1481: wdev(0)
+[   42.794897] WiFi@ERROR.MLO,bss_mngr_fill_bss_info() 1386: dev_type UNDEFINED
+[   42.802152] WiFi@NOTICE.MLO,bss_mngr_fill_bss_info() 1445: phymode=590, reg_time=4037777296, hw_tsf=10750705
+[   42.811971] WiFi@ERROR.MLO,bss_mngr_con_dev_reg() 3108: ===> netdev(08) (ra0)
+[   42.819092] WiFi@WARN.MLO,bss_idx_aquire() 65: : found non-occupied bssidx:0
+[   42.826129] WiFi@ERROR.MLO,bss_idx_aquire() 75: : bssidx [0]
+[   42.831809] WiFi@ERROR.MLO,bss_mngr_con_sync_entry() 2947: [0]
+[   42.837629] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_add_link() 2384: ===> wdev(ra0) requests to join mld_grp(17)
+[   42.847776] WiFi@NOTICE.MLO,hwifi_mld_add_link() 857: (caller:HcAcquireMldLinkRsc+0x28/0x88 [mt_wifi]) if(ra0), idx(17).
+[   42.858635] mt7992 0000:01:00.0: connac_if_mld_add_link(): grp 17, mat 16, mldmat 16, remap 255
+[   42.867324] WiFi@WARN.MLO,tid_map_sanity() 1742: [0] unmapped_tid(0x0)
+[   42.873841] WiFi@NOTICE.MLO,bss_mngr_event_bss_attr_update() 50: ===> ra0
+[   42.880613] wlan_config_set_t2lm_nego_support: cfg t2lm_nego_support = 1
+[   42.887303] wlan_config_set_emlsr_mr: cfg emlsr_mr = 1
+[   42.892433] wlan_config_set_trans_to: cfg trans_to = 0
+[   42.897558] wlan_config_set_eml_omn_en: cfg EML OMN enable = 0
+[   42.903381] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_add_link() 2491: 	bss_idx(0,ra0) join mld_grp(17) success
+[   42.913268] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:2, caller:bss_mngr_event_bcn_update+0x40/0x9c [mt_wifi])!!
+[   42.925947] WiFi@ERROR.MLO,bss_mngr_con_dev_reg() 3185: <=== entry = 00000000713a5626(bss_idx_tx = 0) (dev_cnt = 1)
+[   42.936370] WiFi@NOTICE.MLO,bss_mngr_con_sync_ml_probe_rsp_per_sta_profile() 5379: ra0(active) sync probe rsp STA-Pf, mlo:1, cnt:1
+[   42.948223] WiFi@NOTICE.MLO,wifi_sys_bss_query_mld() 2017: (in):lk_cnt=1,lk_id=0,mld_gp_idx=17,mld_addr=66:38:63:65:32:31
+[   42.959169] WiFi@NOTICE.MLO,wifi_sys_bss_query_mld() 2034: (out):mld_gp_idx=17,mld_addr=66:38:63:65:32:31
+[   42.968739] WiFi@NOTICE.FW,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=32768,McRate=32768,ucPreamMode=1,BcFRateIdx=8,McFRateIdx=8
+[   42.981596] WiFi@NOTICE.FW,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=8
+[   42.988377] WiFi@NOTICE.FW,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=32768,McRate=32768,ucPreamMode=1,BcFRateIdx=8,McFRateIdx=8
+[   43.001230] WiFi@NOTICE.FW,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=8
+[   43.008007] WiFi@NOTICE.FW,UniCmdBssInfoMld() 1423: if_addr(66:38:63:65:32:31),mld_group_idx=17,T=26,L=16,GrpMldId=16,MldIdx=16,RemaIdx=255,MldAddr=66:38:63:65:32:31
+[   43.024422] WiFi@ERROR.HW,UniCmdTxPowerSKUCtrl() 23518: BandIdx 0, tx_pwr_sku_en: 0
+[   43.032714] WiFi@ERROR.BF,UniCmdTxBfBackoffCtrl() 23746: BandIdx 0, fgTxBFBackoffEn: 0
+[   43.040887] WiFi@ERROR.HW,UniCmdTxPowerPercentCtrl() 23594: BandIdx 0, fgTxPowerPercentEn: 0
+[   43.050026] WiFi@ERROR.HW,UniCmdTxPowerDropCtrl() 23670: BandIdx 0, cPowerDropLevel: 0
+[   43.058629] u1CCKTxStream = 4 
+[   43.061695] set wrong parameters
+[   43.084093] WiFi@WARN.FW,UniCmdResultRsp() 67: BUG::UniCmdResult.u4Status = 0xc0000001 cid: = 0x37
+[   43.094258] UniEventEDCCAThresholdProc: fginit = 1, EDCCA Threshold=192, 194, 197, 200
+[   43.102356] WiFi@ERROR.HW,UniCmdTxPwrShowInfo() 23963: u1BandIdx 0, ucTxPowerInfoCatg = 2
+[   43.110895] WiFi@WARN.CFG,set_pp_on_off_ctrl() 189: band(0),enable(1) success!
+[   43.118109] WiFi@WARN.CFG,pp_mu_ctrl_init() 328: pp_mu_ctrl_init:: bitmap(15),value=(3)
+[   43.126283] WiFi@WARN.CFG,pp_mu_ctrl_init() 343: pp_mu_ctrl_init:: init success!
+[   43.133680] mtk_ppe_dev_register_hook : ineterface ra0 register (1)
+[   43.140084] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   43.146161] br-lan: port 5(ra0) entered blocking state
+[   43.151307] br-lan: port 5(ra0) entered disabled state
+[   43.156460] ra0: entered allmulticast mode
+[   43.160651] ra0: entered promiscuous mode
+[   43.164731] br-lan: port 5(ra0) entered blocking state
+[   43.169861] br-lan: port 5(ra0) entered forwarding state
+[   43.175199] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   43.192188] WiFi@NOTICE.INIT,RTMP_COM_IoctlHandle() 1579:  -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_DOWN
+[   43.201017] WiFi@WARN.CLIENT,DoActionBeforeDownIntf() 924: caller:ap_inf_close+0x40/0x168 [mt_wifi], wdev(0)
+[   43.201130] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:2, caller:ap_link_down+0x80/0x134 [mt_wifi])!!
+[   43.222586] WiFi@WARN.CFG,wifi_sys_linkdown() 1616: wdev idx = 0
+[   43.228649] WiFi@NOTICE.AP,bssinfo_feature_decision() 641: wdev(0) is legacy bss, func_idx=0, ROLE=0
+[   43.237771] WiFi@ERROR.MLO,bss_mngr_dev_dereg() 1499: wdev(0)
+[   43.243507] WiFi@ERROR.MLO,bss_mngr_con_dev_dereg() 3211: ===> netdev(08) (ra0)
+[   43.250802] WiFi@ERROR.MLO,bss_mngr_con_sync_entry() 2947: [0]
+[   43.256628] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_del_link() 2516: ===> wdev(ra0) requests to leave mld_grp
+[   43.266447] WiFi@WARN.MLO,tid_map_sanity() 1742: [0] unmapped_tid(0xff)
+[   43.273118] WiFi@NOTICE.MLO,hwifi_mld_remove_link() 878: (caller:HcReleaseMldLinkRsc+0x28/0x88 [mt_wifi]) if(ra0).
+[   43.283487] mt7992 0000:01:00.0: connac_if_mld_remove_link(): grp 17, mat 16, mldmat 255, remap 255
+[   43.292525] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_del_link() 2576: 	bss_idx(0,ra0) leave mld_grp(17) success
+[   43.302425] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_destroy() 2106: ===> mld_grp(17)
+[   43.310134] WiFi@NOTICE.MLO,hwifi_remove_mld() 837: (caller:HcReleaseMldRsc+0x28/0x88 [mt_wifi]) idx(17).
+[   43.319708] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_destroy() 2143: 	Destroy mld_grp(17) success
+[   43.328399] WiFi@ERROR.MLO,bss_mngr_con_dev_dereg() 3232: <=== bss_mngr_con_dev_dereg:
+[   43.336307] WiFi@ERROR.MLO,bss_mngr_con_sync_ml_probe_rsp_per_sta_profile() 5373: bss_idx (0), mld grp invalid(17)
+[   43.348098] WiFi@NOTICE.FW,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=0,McRate=0,ucPreamMode=0,BcFRateIdx=0,McFRateIdx=0
+[   43.360265] WiFi@NOTICE.FW,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=0
+[   43.367055] WiFi@NOTICE.FW,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=0,McRate=0,ucPreamMode=0,BcFRateIdx=0,McFRateIdx=0
+[   43.379211] WiFi@NOTICE.FW,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=0
+[   43.385994] WiFi@NOTICE.FW,UniCmdBssInfoMld() 1423: if_addr(66:38:63:65:32:31),mld_group_idx=17,T=26,L=16,GrpMldId=255,MldIdx=16,RemaIdx=255,MldAddr=66:38:63:65:32:31
+[   43.402115] WiFi@WARN.CFG,wifi_sys_close() 1064: wdev idx = 0
+[   43.408917] mt7992 0000:01:00.0: mtk_hwctrl_sta_free(G): mld_sta_idx=65535, wcid=257, hw_sta=000000007e935b6d
+[   43.491017] WiFi@NOTICE.INIT,RTMP_COM_IoctlHandle() 1602: -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_DEINIT
+[   43.499865] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[   43.511030] WiFi@ERROR.HW,ser_get_curr_state() 343: hw_id not found
+[   43.511541] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(1) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[   43.529460] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(2) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[   43.541092] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(3) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[   43.557740] twt_ctrl_exit()
+[   43.560623] mt7992 0000:01:00.0: mt7992_check_fwdl_state(): check target stat=1, cur state=7
+[   43.569084] wdma_dma_ctrl(): WDMA_GLO_CFG0=be275, txrx = 0
+[   43.586626] wdma_dma_ctrl(): WDMA_GLO_CFG0=be270, txrx = 4
+[   43.592126] warp_woctrl_send_msg_and_wait_cr(), idx:0, state:DISABLE
+[   43.598468] warp_woctrl_send_msg_and_wait_cr(): wait for wocpu
+[   43.604290] [tmp]warp_woctrl_send_msg_and_wait_cr(): wait for wocpu, value:1, value_done:1
+[   43.612541] warp_woctrl_send_msg_and_wait_cr(): wocpu is ready, done_value:1
+[   43.619575] warp_woctrl_kickout(), idx: 0, state:HALT
+[   43.624616] warp_woctrl_kickout(): wait for wocpu
+[   43.629306] [tmp]warp_woctrl_kickout(): wait for wocpu, value:7, value_done:7
+[   43.636428] warp_woctrl_kickout(): wocpu is ready, done_value:7
+[   43.642360] warp_woctrl_reset_wocpu(): can't get reset control, rst_warp=-517
+[   43.659481] warp_wo_reset: wed_idx:0 --->
+[   43.663500] warp_wo_reset: <---
+[   43.676645] wdma_dma_ctrl(): WDMA_GLO_CFG0=be270, txrx = 5
+[   43.694855] wed_ser_task(): wed_ser exist, wed->irq=101!
+[   43.700582] wo_exception_exit(0): wo_exception_exit done
+[   43.705921] warp_msg_receive(),go,warp,6239,0
+[   43.710270] warp_msg_process(): module id(0), wed_idx(0), something wrong(ret = -1)
+[   43.717938] warp_msg_unregister():done
+[   43.721771] warp_client_remove(): warp entry clear done!!
+[   43.753907] WiFi@ERROR.INIT,multi_inf_active_cnt() 66: failed to find nonempty adapt_list!
+[   43.764236] <--- physical_device_main_thread()
+[   43.768769] [Nop_List_Backup] NopList Channel count:0 <----
+[   43.774385] extif_put_dev(ra0)
+[   43.777428] mtk_ppe_dev_unregister_hook : ineterface ra0 set null (1)
+[   43.783982] br-lan: port 5(ra0) entered disabled state
+[   43.790220] ra0: left allmulticast mode
+[   43.794097] ra0: left promiscuous mode
+[   43.797895] br-lan: port 5(ra0) entered disabled state
+[   43.851177] WiFi@NOTICE.INIT,RTMP_COM_IoctlHandle() 1591: -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_INIT
+[   43.859785] get_dev_l2profile: Band1: profile path=/etc/wireless/mediatek/mt7992.b1.dat
+[   43.867850] RtmpMgmtTaskInit(956): task_name is RtmpCmdQTask_01
+[   43.873820] WscThreadInit(11511): task_name is RtmpWscTask_01
+[   43.879581] bcn_bpcc_TaskInit(3835): task_name is BPCCCmdQTask_01
+[   43.885699] ser_init(313): task_name is ser_task_01
+[   43.890778] get_dev_l2profile: Band1: profile path=/etc/wireless/mediatek/mt7992.b1.dat
+[   43.899042] WiFi@ERROR.HW,RT_CfgSetMacAddress() 910: invalid length (0)
+[   43.905695] WiFi@ERROR.HW,RT_CfgSetMacAddress() 910: invalid length (0)
+[   43.912345] WiFi@ERROR.HW,RT_CfgSetMacAddress() 910: invalid length (0)
+[   43.918990] WiFi@ERROR.HW,RT_CfgSetMacAddress() 910: invalid length (0)
+[   43.925645] WiFi@ERROR.HW,RT_CfgSetMacAddress() 910: invalid length (0)
+[   43.932766] WiFi@ERROR.CFG,RTMPWirelessModeCfg() 353: Init: BSS0 PhyMode=1201
+[   43.939944] WiFi@WARN.CFG80211,auto_ch_select_set_cfg() 4090: AutoChannelAtBootup=0, AutoChannelAlg = 0
+[   43.951832] configure(rai0)bVLAN_Tag=1
+[   43.958816] WiFi@NOTICE.CFG,RTMPSetProfileParameters() 6825: IEEE80211H=1
+[   43.969829] WiFi@ERROR.SEC,Set_PMFMFPC_Proc() 2177: [PMF] :: apidx=0, Desired MFPC=0
+[   43.978829] WiFi@ERROR.SEC,Set_ApCliPMFMFPC_Proc() 2545: [PMF]: MFPC=0, MFPR=0, SHA256=0
+[   43.986954] WiFi@ERROR.SEC,Set_ApCliPMFMFPR_Proc() 2609: [PMF]: MFPC=0, MFPR=0, SHA256=0
+[   43.995108] WiFi@ERROR.CFG,rtmp_read_ap_client_from_file() 1091: APCLI[0] ApCliMuMimoDlEnable = 0
+[   44.003977] WiFi@ERROR.CFG,rtmp_read_ap_client_from_file() 1110: APCLI[0] ApCliMuMimoUlEnable = 0
+[   44.013506] WiFi@NOTICE.PROTO,wlan_config_set_ht_bw() 63: ht_bw=1
+[   44.019586] WiFi@NOTICE.PROTO,wlan_operate_set_support_ch_width_set() 266: ch_width_set=1
+[   44.027751] WiFi@NOTICE.PROTO,wlan_config_set_ht_bw() 63: ht_bw=1
+[   44.033833] WiFi@NOTICE.PROTO,wlan_operate_set_support_ch_width_set() 266: ch_width_set=1
+[   44.041998] WiFi@NOTICE.PROTO,wlan_config_set_ht_bw() 63: ht_bw=1
+[   44.048077] WiFi@NOTICE.PROTO,wlan_operate_set_support_ch_width_set() 266: ch_width_set=1
+[   44.056241] WiFi@NOTICE.PROTO,wlan_config_set_ht_bw() 63: ht_bw=1
+[   44.062324] WiFi@NOTICE.PROTO,wlan_operate_set_support_ch_width_set() 266: ch_width_set=1
+[   44.070503] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   44.075632] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   44.080756] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   44.085884] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   44.091029] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   44.096153] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   44.101280] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   44.106404] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   44.112272] WiFi@NOTICE.PROTO,wlan_config_set_vht_bw() 62: vht_bw=2
+[   44.118525] WiFi@NOTICE.PROTO,wlan_config_set_vht_bw() 62: vht_bw=2
+[   44.124782] WiFi@NOTICE.PROTO,wlan_config_set_vht_bw() 62: vht_bw=2
+[   44.131038] WiFi@NOTICE.PROTO,wlan_config_set_vht_bw() 62: vht_bw=2
+[   44.145051] BSS0 mld_grp_idx=0 AP_MLO_DISABLE =1
+[   44.149700] BSS0 TidMapping=0xff
+[   44.152962] Line.1156 - AP Band1(MBSS0) ==> wlan_config_set_nsep_priority_access: cfg nsep_priority_access_enable = 1
+[   44.163631] Line.1177 - AP Band1(MBSS0) ==> wlan_config_set_eht_om_ctrl: cfg eht_om_ctrl_enable = 1
+[   44.172706] Line.1198 - AP Band1(MBSS0) ==> wlan_config_set_eht_txop_sharing_trigger: cfg txop_sharing_trigger_enable = 0
+[   44.183962] Line.1372 - AP Band1(MBSS0) ==> wlan_config_set_emlsr_mr: cfg emlsr_mr = 1
+[   44.191913] Line.1393 - AP Band1(MBSS0) ==> wlan_config_set_trans_to: cfg trans_to = 0
+[   44.199859] Line.1414 - AP Band1(MBSS0) ==> wlan_config_set_eml_omn_en: cfg EML OMN enable = 0
+[   44.208499] Line.1440 - AP Band1(MBSS0) ==> wlan_config_set_eht_bw: cfg bw = 3
+[   44.215711] wlan_config_set_eht_bw: cfg bw = 3
+[   44.220141] wlan_config_set_eht_bw: cfg bw = 3
+[   44.224573] wlan_config_set_eht_bw: cfg bw = 3
+[   44.229227] Line.1553 - AP Band1(MBSS0) ==> wlan_config_set_t2lm_nego_support: cfg t2lm_nego_support = 1
+[   44.238738] Line.1574 - Apcli Band1(BSS0) ==> wlan_config_set_t2lm_nego_support: cfg t2lm_nego_support = 1
+[   44.249051] I/F STA (ra0) ==> ApcliMloDisable = 1
+[   44.254192] bss_color_profile_enable: value = 255
+[   44.259588] twt_ctrl_init()
+[   44.262381] WiFi@NOTICE.RSV,hwifi_start() 372: 
+[   44.266900] HwCmdThreadInit: task_name is HwCtrlTask_0
+[   44.272070] <--- HwCmdThreadInit(): status=0!
+[   44.276420] mt7992 0000:01:00.0: connac_if_start()
+[   44.313780] warp_cap_support(): chip_id=7992 is in WHNAT support list
+[   44.320223] warp_get_pcie_slot():domain_nr: 0
+[   44.324579] warp_entry_acquire(): bus slot:0, hook to WARP, entry id=0, entry: 0000000091fd3961, slot_id:0
+[   44.334328] warp_entry_assign_by_pdev():prob success!return entry[0]
+[   44.340747] warp_msg_register():warp,pid,6371,id,0,wed_idx,0
+[   44.346404] warp_dev1 15010000.wed: Using 36bit DMA for streaming map
+[   44.352834] warp_dev1 15010000.wed: Using 32bit DMA for coherent map
+[   44.359196] wed_init(0): res_start = 0x0000000015010000[p], size = 2000, irq=101,base_addr=0xffffffc081498000
+[   44.369866] create wed ok!!!
+[   44.373465] warp_fw_init:print error
+[   44.377031] warp_fw_init:print error
+[   44.380852] ########## WO Firmware ##########
+[   44.385208] Chip ID: 0x0000
+[   44.387991] ECO version:0
+[   44.390599] Version: ____000000
+[   44.393740] Build date: 20240523183007
+[   44.397476] Total region:2
+[   44.400171] #################################
+[   44.404519] Parsing tailer region 0
+[   44.407995] 	Target address: 0x151e0000
+[   44.411822] 	Download size: 21792
+[   44.415209] Parsing tailer region 1
+[   44.418684] 	Target address: 0x4f600000
+[   44.422510] 	Download size: 87008
+[   44.471811] warp_fwdl_ready_check_mcu_mode(): wocpu is ready
+[   44.477486] warp_woctrl_init_state(), wo_state: WO_STATE_ENABLE
+[   44.485153] mt7992 0000:01:00.0: dump_chip_info(): chip id: 7992
+[   44.635449] warp_set_rrocfg(): wed_idx:0
+[   44.643040] warp_pao_all_sta_info_init(): init uccess:
+[   44.643043] max_amsdu_nums/len/hdrt/rm_vlan = 8/1536/1/1
+[   44.693491] wdma_dma_ctrl(): WDMA_GLO_CFG0=be27c, txrx = 3
+[   44.700016] mt7992 0000:01:00.0: mt7992_check_fwdl_state(): check target stat=1, cur state=1
+[   44.710080] mt7992 0000:01:00.0: WM Firmware Version: ____000000, Build Time: 20260310125641, FW Mode: 0
+[   44.747855] mt7992 0000:01:00.0: DSP Firmware Version: ____000000, Build Time: 20260310125442
+[   44.760612] mt7992 0000:01:00.0: WA Firmware Version: ____000000, Build Time: 20260310125812
+[   44.976429] mt7992 0000:01:00.0: mt7992_check_fwdl_state(): check target stat=7, cur state=7
+[   45.039238] mt7992_set_rro_timeout(12229):ret=0x0,step_one_timeout = 128,flush_all_timeout = 256
+[   45.048211] mt7992_set_rro_rss_map(12244):ret=0x0,rro_rss_map0 = 0x32103210,rro_rss_map1 = 0x32103210
+[   45.058013] hwifi_init_hw_ring_setting(2022): ret=0x0, rx_path_type = 0
+[   45.064788] hwifi_init_hw_ring_setting(2026): ret=0x0, rro_bypass_type = 2
+[   45.071840] hwifi_init_hw_ring_setting(2032): ret=0x0, txfreedone_path = 1
+[   45.078703] hwifi_init_hw_ring_setting(2039): ret=0x0, hif_txd_ver_sdo = 33
+[   45.085658] WiFi@NOTICE.INIT,hwifi_start() 425: MAC Init Done!
+[   45.091494] efuse_probe: efuse = 0
+[   45.098112] WiFi@NOTICE.HW,mt7992_get_band_select_from_eeprom() 1314: band_idx:1, band_sel:2
+[   45.106566] SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)
+[   45.123490] SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)
+[   45.140441] WiFi@ERROR.HW,cal_free_data_get() 1100: 
+[   50.845212] WiFi@NOTICE.HW,NICReadEEPROMParameters() 626: BN(0) MAC: =60:38:63:65:32:31
+[   50.853215]  !!! BN(0) and BN(1): MAC ADDR ADJACENT !!! 
+[   50.859210] WiFi@NOTICE.HW,NICReadEEPROMParameters() 636: BN(1) MAC: =66:38:63:65:32:31
+[   50.867202] NICReadEEPROMParameters: MacAddrAdj=0x0
+[   50.872074] WiFi@ERROR.HW,antenna_default_reset() 1234: value = 0x4, TxPath = 5, RxPath = 5
+[   50.880410] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   50.885538] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   50.890662] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   50.895791] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   50.900917] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   50.906043] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   50.911170] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   50.916293] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   50.921426] WiFi@NOTICE.INIT,hwifi_start() 442: EEPROM Init Done!
+[   50.927509] mt7992 0000:01:00.0: uwtbl.end from 511 to 256
+[   50.932988] mt7992 0000:01:00.0: group.start from 512 to 257
+[   50.938634] mt7992 0000:01:00.0: group.end from 543 to 272
+[   50.944112] WiFi@NOTICE.INIT,mt7992_mactbl_uwtbl_adjust() 12348: orig_max_wtbl=273, new max_wtbl=273, new ucast_wtbl=256
+[   50.955890] ---> physical_device_thread_init()
+[   50.960322] ---> physical_device_thread_queue_init()
+[   50.965278] <--- physical_device_thread_queue_init()
+[   50.970228] physical_device_thread_init(356): task_name is DeviceTask_0
+[   50.976902] <--- physical_device_thread_init(): status=0!
+[   50.982552] MlmeInit(1882): task_name is RtmpMlmeTask_01
+[   50.988685] WiFi@NOTICE.CFG80211,UNI_Set_SCSEnable_Proc() 4932: : BandIdx=1, SCSEnable=1
+[   50.996959] WiFi@NOTICE.CFG80211,UNI_Set_SCSEnable_Proc() 4941: (Ret = 0_
+[   51.003736] SCS_init(): SCS Default Enable, Ret=0
+[   51.009219] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   51.014349] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   51.019775] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   51.025529] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   51.030664] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   51.036778] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   51.042550] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   51.047687] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   51.053200] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   51.058992] WiFi@NOTICE.PROTO,wlan_config_set_ht_bw() 63: ht_bw=1
+[   51.065129] WiFi@NOTICE.PROTO,wlan_operate_set_support_ch_width_set() 266: ch_width_set=1
+[   51.073336] WiFi@NOTICE.PROTO,wlan_config_set_vht_bw() 62: vht_bw=2
+[   51.079592] wlan_config_set_eht_bw: cfg bw = 3
+[   51.084039] wlan_config_set_eht_tx_nss: cfg tx_nss = 4
+[   51.089166] wlan_config_set_eht_rx_nss: cfg rx_nss = 4
+[   51.094639] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   51.100371] mt_serv_get_chip_info: 4293
+[   51.104251] [mt_serv_init_test][515]: band_num = 2, band_idx = 1
+[   51.125211] WiFi@NOTICE.INIT,RTMP_COM_IoctlHandle() 1564:  -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_UP
+[   51.133770] WiFi@WARN.CFG,wifi_sys_open() 1005: wdev idx = 0
+[   51.139570] WiFi@NOTICE.HW,MtAsicSetMbssWdevIfAddrGen2() 364: band_idx=1, mbss_idx=0, if_addr =66:38:63:65:32:31
+[   51.149739] WiFi@WARN.FW,wdev_attr_update() 496: (): wdevId0 = 66:38:63:65:32:31
+[   51.157196] WiFi@WARN.INIT,hwifi_add_interface() 581: (caller:HcAcquireRadioForWdev+0x24/0x84 [mt_wifi]), wdev(0,rai0).
+[   51.167992] mt7992 0000:01:00.0: connac_if_config_bss(): fw_idx 0, omac_idx 0, wmm_idx 0, band_idx 1
+[   51.177184] WiFi@WARN.HIF,hwifi_update_wdev() 504: (caller:mtk_mac_free_hw+0x63c/0xa2c [mt_wifi]), wdev(0).
+[   51.186914] WiFi@NOTICE.CFG80211,BuildChannelList() 689: BandIdx = 1, PhyMode = 1201
+[   51.194646] WiFi@WARN.CFG80211,channel_related_info_backup() 528: ChListNum = 0, no need to backup, update from cfg.
+[   51.205164] WiFi@NOTICE.CFG80211,BuildChannelList() 725: BandIdx = 1, PhyMode = 1201, ChListNum = 13:
+[   51.214435] WiFi@WARN.CFG80211,RadarStateCheck() 455:  CHAN_NORMAL_MODE  
+[   51.222081] WiFi@ERROR.CFG80211,Set_Zwdfs_Proc() 3891: zero-wait DFS Dedicated is not enabled
+[   51.230622] WiFi@NOTICE.CFG80211,radio_operate_init() 72: coex(1), bNeedFallBack(0).
+[   51.238448] WiFi@NOTICE.CFG80211,operate_loader_phy() 491: (caller:wlan_operate_init+0xd0/0x1e4 [mt_wifi]), PhyMode=1201.
+[   51.249410] WiFi@NOTICE.CFG80211,operate_loader_phy() 494: oper_cfg: prim_ch(36), ht_bw(1), extcha(3), vht_bw(2), eht_bw(3), cen_ch_2(0).
+[   51.261813] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   51.274729] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   51.287584] mt7992 0000:01:00.0: connac_if_config_phy(): update channel to 36
+[   51.295515] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 564: ---------------------DoCAL(0) Band(2)---------------------
+[   51.306609] WiFi@ERROR.HW,mt7992_apply_dpd_flatness_data() 620: eeprom 0x1a5 bit 0 is 0, do runtime cal DOCAL0 BANDSELECT2
+[   51.317647] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6458: ctl_chl=36, cen_ch=50, eht_cen_ch=0, DBDCIdx=1, Band=1, BW=3, scan=0
+[   51.329291] WiFi@NOTICE.CFG80211,UniCmdChannelSwitch() 6562: TXStream=5, RXStream=5, ap_bw=0, ap_central_channel=0, reason=0
+[   51.765761] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6723: control_chl=36, control_ch2=0, central_chl=50, eht_cen_ch=0, BW=3.
+[   51.777071] WiFi@NOTICE.CFG80211,UniCmdSetTxRxPath() 6727: RXPath=1f, BandIdx=1, scan=0, Channel_Band=1, TXStream=5, RXStream=5.
+[   51.789192] UniEventEDCCAThresholdProc: fginit = 1, EDCCA Threshold=187, 190, 193, 200
+[   51.797372] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(1) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   51.810295] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(1) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   51.823212] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(2) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   51.836128] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(2) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   51.849045] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(3) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   51.861963] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(3) bss not ready (state:0, caller:UpdateBeaconHandler_BPCC+0x43c/0x13c0 [mt_wifi])!!
+[   51.874815] WiFi@NOTICE.CFG80211,operate_loader_phy() 602: Channel updating done. prim_ch(36), bw(3), ch_chg_cnt(1)!
+[   51.885388] WiFi@WARN.PROTO,dump_ht_cap() 35: Caller: wlan_operate_init+0xd8/0x1e4 [mt_wifi]
+[   51.893838] mt7992 0000:01:00.0: mtk_hwctrl_sta_alloc(G): mld_sta_idx=65535, wcid=257, hw_sta=000000001582416d
+[   51.905694] WiFi@WARN.HW,AsicRadioOnOffCtrl() 1843: DbdcIdx=1 RadioOn
+[   51.912366] WiFi@WARN.CFG80211,ApAutoChannelAtBootUp() 310: ----------------->
+[   51.919817] WiFi@NOTICE.CFG80211,wlan_operate_set_prim_ch() 765: (caller:ApAutoChannelAtBootUp+0x150/0x524 [mt_wifi]), wdev_idx:0.
+[   51.931645] WiFi@NOTICE.CFG80211,operate_loader_phy() 491: (caller:wlan_operate_set_prim_ch+0x5c/0x110 [mt_wifi]), PhyMode=1201.
+[   51.943197] WiFi@NOTICE.CFG80211,operate_loader_phy() 494: oper_cfg: prim_ch(36), ht_bw(1), extcha(3), vht_bw(2), eht_bw(3), cen_ch_2(0).
+[   51.955543] WiFi@ERROR.HW,UniCmdTxPwrShowInfo() 23963: u1BandIdx 1, ucTxPowerInfoCatg = 2
+[   51.964023] WiFi@NOTICE.CFG80211,zero_wait_dfs_switch_ch() 1225: (caller:ApAutoChannelAtBootUp+0x430/0x524 [mt_wifi]), outband ch 0, ch_stat 0
+[   51.976790] WiFi@WARN.CFG80211,zero_wait_dfs_switch_ch() 1232: bDedicatedZeroWaitDefault == 0
+[   51.985369] WiFi@WARN.RSV,APStartUpForMbss() 1037: ===>(caller:ap_inf_open+0x1e0/0x4d8 [mt_wifi]), mbss_idx:0, CfgMode:0
+[   51.996280] WiFi@NOTICE.CFG80211,BuildChannelList() 689: BandIdx = 1, PhyMode = 1201
+[   52.004124] WiFi@WARN.PROTO,dump_ht_cap() 35: Caller: dump_ht_cap+0x10/0x1c [mt_wifi]
+[   52.011969] WiFi@WARN.CFG80211,APOverlappingBSSScan() 4888: not support 2G PhyMode, return!
+[   52.020313] WiFi@NOTICE.MLO,eht_ap_mld_create() 6913: ===> Create AP MLD, grp(0), addr(66:38:63:65:32:31)
+[   52.029884] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_create() 1969: ===> mld_grp(0), mld_addr(66:38:63:65:32:31)
+[   52.039873] WiFi@WARN.MLO,mld_grp_aquire() 186: : found non-occupied mld_grp:17
+[   52.047173] WiFi@ERROR.MLO,mld_grp_aquire() 197: mld_grp [17]
+[   52.052908] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_create() 2023: 	Old id 0 -> New id 17
+[   52.061055] WiFi@NOTICE.MLO,hwifi_add_mld() 817: (caller:HcAcquireMldRsc+0x28/0x88 [mt_wifi]) type(1), idx(17), addr(66:38:63:65:32:31).
+[   52.073335] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_create() 2081: 	Create mld_grp(0->17) w/ type(1) addr(66:38:63:65:32:31) success
+[   52.085167] WiFi@NOTICE.MLO,eht_ap_mld_create() 6937: 	Create AP MLD Success, grp(17)(ML:0), type(1), addr(66:38:63:65:32:31)
+[   52.096531] WiFi@WARN.RSV,ap_link_up() 9284: (caller:wdev_do_linkup+0x44/0x70 [mt_wifi]), wdev(0)
+[   52.105449] WiFi@WARN.CFG,wifi_sys_linkup() 1464: wdev idx = 0
+[   52.111406] WiFi@NOTICE.AP,bssinfo_feature_decision() 641: wdev(0) is legacy bss, func_idx=0, ROLE=0
+[   52.120555] WiFi@ERROR.MLO,bss_mngr_dev_reg() 1481: wdev(0)
+[   52.126124] WiFi@ERROR.MLO,bss_mngr_fill_bss_info() 1386: dev_type UNDEFINED
+[   52.133633] WiFi@NOTICE.MLO,bss_mngr_fill_bss_info() 1445: phymode=1201, reg_time=4047107296, hw_tsf=7347384
+[   52.143453] WiFi@ERROR.MLO,bss_mngr_con_dev_reg() 3108: ===> netdev(09) (rai0)
+[   52.150661] WiFi@WARN.MLO,bss_idx_aquire() 65: : found non-occupied bssidx:1
+[   52.157698] WiFi@ERROR.MLO,bss_idx_aquire() 75: : bssidx [1]
+[   52.163363] WiFi@ERROR.MLO,bss_mngr_con_sync_entry() 2947: [1]
+[   52.169201] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_add_link() 2384: ===> wdev(rai0) requests to join mld_grp(17)
+[   52.179432] WiFi@NOTICE.MLO,hwifi_mld_add_link() 857: (caller:HcAcquireMldLinkRsc+0x28/0x88 [mt_wifi]) if(rai0), idx(17).
+[   52.190378] mt7992 0000:01:00.0: connac_if_mld_add_link(): grp 17, mat 16, mldmat 16, remap 255
+[   52.199091] WiFi@WARN.MLO,tid_map_sanity() 1742: [1] unmapped_tid(0x0)
+[   52.205634] WiFi@NOTICE.MLO,bss_mngr_event_bss_attr_update() 50: ===> rai0
+[   52.212517] wlan_config_set_t2lm_nego_support: cfg t2lm_nego_support = 1
+[   52.219205] wlan_config_set_emlsr_mr: cfg emlsr_mr = 1
+[   52.224353] wlan_config_set_trans_to: cfg trans_to = 0
+[   52.229494] wlan_config_set_eml_omn_en: cfg EML OMN enable = 0
+[   52.235318] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_add_link() 2491: 	bss_idx(1,rai0) join mld_grp(17) success
+[   52.245294] WiFi@ERROR.AP,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:2, caller:bss_mngr_event_bcn_update+0x40/0x9c [mt_wifi])!!
+[   52.257974] WiFi@ERROR.MLO,bss_mngr_con_dev_reg() 3185: <=== entry = 0000000003fdefbe(bss_idx_tx = 1) (dev_cnt = 2)
+[   52.268396] WiFi@NOTICE.MLO,bss_mngr_con_sync_ml_probe_rsp_per_sta_profile() 5379: rai0(active) sync probe rsp STA-Pf, mlo:1, cnt:1
+[   52.280287] WiFi@NOTICE.MLO,wifi_sys_bss_query_mld() 2017: (in):lk_cnt=1,lk_id=1,mld_gp_idx=17,mld_addr=66:38:63:65:32:31
+[   52.291231] WiFi@NOTICE.MLO,wifi_sys_bss_query_mld() 2034: (out):mld_gp_idx=17,mld_addr=66:38:63:65:32:31
+[   52.300819] WiFi@NOTICE.FW,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=32768,McRate=32768,ucPreamMode=1,BcFRateIdx=8,McFRateIdx=8
+[   52.313674] WiFi@NOTICE.FW,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=8
+[   52.320456] WiFi@NOTICE.FW,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=32768,McRate=32768,ucPreamMode=1,BcFRateIdx=8,McFRateIdx=8
+[   52.333308] WiFi@NOTICE.FW,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=8
+[   52.340085] WiFi@NOTICE.FW,UniCmdBssInfoMld() 1423: if_addr(66:38:63:65:32:31),mld_group_idx=17,T=26,L=16,GrpMldId=16,MldIdx=16,RemaIdx=255,MldAddr=66:38:63:65:32:31
+[   52.356709] WiFi@ERROR.HW,UniCmdTxPowerSKUCtrl() 23518: BandIdx 1, tx_pwr_sku_en: 0
+[   52.364994] WiFi@ERROR.BF,UniCmdTxBfBackoffCtrl() 23746: BandIdx 1, fgTxBFBackoffEn: 0
+[   52.373246] WiFi@ERROR.HW,UniCmdTxPowerPercentCtrl() 23594: BandIdx 1, fgTxPowerPercentEn: 0
+[   52.382383] WiFi@ERROR.HW,UniCmdTxPowerDropCtrl() 23670: BandIdx 1, cPowerDropLevel: 0
+[   52.390972] u1CCKTxStream = 4 
+[   52.394022] set wrong parameters
+[   52.416662] WiFi@WARN.FW,UniCmdResultRsp() 67: BUG::UniCmdResult.u4Status = 0xc0000001 cid: = 0x37
+[   52.426948] UniEventEDCCAThresholdProc: fginit = 1, EDCCA Threshold=187, 190, 193, 200
+[   52.435106] WiFi@ERROR.HW,UniCmdTxPwrShowInfo() 23963: u1BandIdx 1, ucTxPowerInfoCatg = 2
+[   52.443679] WiFi@WARN.CFG,set_pp_on_off_ctrl() 189: band(1),enable(1) success!
+[   52.450890] WiFi@WARN.CFG,pp_mu_ctrl_init() 328: pp_mu_ctrl_init:: bitmap(15),value=(3)
+[   52.459066] WiFi@WARN.CFG,pp_mu_ctrl_init() 343: pp_mu_ctrl_init:: init success!
+[   52.466462] mtk_ppe_dev_register_hook : ineterface rai0 register (1)
+[   52.472965] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[   52.528894] br-lan: port 5(rai0) entered blocking state
+[   52.534127] br-lan: port 5(rai0) entered disabled state
+[   52.539367] rai0: entered allmulticast mode
+[   52.543632] rai0: entered promiscuous mode
+[   52.547776] br-lan: port 5(rai0) entered blocking state
+[   52.552995] br-lan: port 5(rai0) entered forwarding state
+[   53.761002] 7992@WARN.AP,rai0,BcnCheck() 4163: start after 3700 ms (rai0)
+[   56.511001] 7992@WARN.AP,rai0,BcnCheck() 4163: start after 1200 ms (rai0)
+[  141.713333] mt7530-mmio 15020000.switch lan3: Link is Down
+[  141.718854] br-lan: port 3(lan3) entered disabled state
+[  141.724136] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[  144.725660] 7992@NOTICE.MLME,rai0,ap_peer_auth_req_at_idle_action() 619: received auth req from d4:4d:a4:e4:7b:88 (alg=0, seq=1, status=0)...
+[  144.738381] mt7992 0000:01:00.0: mtk_hwctrl_sta_alloc(N): mld_sta_idx=65535, wcid=1, hw_sta=00000000a1211929
+[  144.748241] 7992@NOTICE.MLME,rai0,ap_peer_auth_simple_rsp_gen_and_send() 532: send auth resp to d4:4d:a4:e4:7b:88 (alg=0, seq=2, status=0)...
+[  144.764363] 7992@NOTICE.MLME,rai0,ap_cmm_peer_assoc_req_action() 1858: received assoc req from d4:4d:a4:e4:7b:88  ...
+[  144.775028] 7992@NOTICE.MLME,rai0,ap_cmm_peer_assoc_req_action() 3450: send assoc resp to d4:4d:a4:e4:7b:88 (status=0)...
+[  144.775192] 7992@NOTICE.FW,rai0,UniCmdStaRecRsp() 147: PeerAddr(00:00:00:00:00:00) Wcid=0x1/0x0 (1/0), Cipher=0x0, BssIndex=0x0, Operation=1
+[  144.798562] 7992@NOTICE.FW,rai0,UniCmdStaRecRsp() 158: KeyIdx=0x0, igtk_key_idx=0x0, bigtk_key_idx=0x0
+[  144.809205] WiFi@NOTICE.FW,StaRecAutoRateParamSet() 502: wcid(1), PhyMode(177), RateMode(14), 256QAM(1), AmpduF(7), MaxPhyCfg: MODE(5) Flag(0) STBC(0) GI(1) BW(2) ldpc(1) MCS(11) Nss(2)
+[  146.011588] mtk_soc_eth 15100000.ethernet wan: Link is Up - 2.5Gbps/Full - flow control off
+[  146.011684] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[  164.893127] 7992@WARN.MLME,rai0,ap_peer_disassoc_action() 4124: ASSOC - 1 receive DIS-ASSOC request
+[  164.902177] WiFi@NOTICE.MLME,ap_peer_disassoc_action() 4130: ASSOC - receive DIS-ASSOC(seq-2362) request from d4:4d:a4:e4:7b:88, reason=8
+[  164.914673] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:txcmdsu_dbg_init+0xcf8/0x241c [mt_wifi]): wcid 1 =====
+[  164.928164] mt7992 0000:01:00.0: mtk_hwctrl_sta_free(N): mld_sta_idx=65535, wcid=1, hw_sta=00000000a1211929
+[  164.938096] 7992@NOTICE.MLME,rai0,_MacTableDeleteEntry() 2005: Del Sta:d4:4d:a4:e4:7b:88, Wcid 1 del=1
+[  167.352706] 7992@NOTICE.MLME,rai0,ap_peer_auth_req_at_idle_action() 619: received auth req from d4:4d:a4:e4:7b:88 (alg=0, seq=1, status=0)...
+[  167.365422] mt7992 0000:01:00.0: mtk_hwctrl_sta_alloc(N): mld_sta_idx=65535, wcid=1, hw_sta=00000000fab9f90b
+[  167.375284] 7992@NOTICE.MLME,rai0,ap_peer_auth_simple_rsp_gen_and_send() 532: send auth resp to d4:4d:a4:e4:7b:88 (alg=0, seq=2, status=0)...
+[  167.389290] 7992@NOTICE.MLME,rai0,ap_cmm_peer_assoc_req_action() 1858: received assoc req from d4:4d:a4:e4:7b:88  ...
+[  167.399963] 7992@NOTICE.MLME,rai0,ap_cmm_peer_assoc_req_action() 3450: send assoc resp to d4:4d:a4:e4:7b:88 (status=0)...
+[  167.400202] 7992@NOTICE.FW,rai0,UniCmdStaRecRsp() 147: PeerAddr(00:00:00:00:00:00) Wcid=0x1/0x0 (1/0), Cipher=0x0, BssIndex=0x0, Operation=1
+[  167.423548] 7992@NOTICE.FW,rai0,UniCmdStaRecRsp() 158: KeyIdx=0x0, igtk_key_idx=0x0, bigtk_key_idx=0x0
+[  167.434490] WiFi@NOTICE.FW,StaRecAutoRateParamSet() 502: wcid(1), PhyMode(177), RateMode(14), 256QAM(1), AmpduF(7), MaxPhyCfg: MODE(5) Flag(0) STBC(0) GI(1) BW(2) ldpc(1) MCS(11) Nss(2)
+[  167.952287] mt7530-mmio 15020000.switch lan2: Link is Down
+[  167.957801] br-lan: port 2(lan2) entered disabled state
+[  167.963094] ppd_dev_setting : now rx dev: eth0, tx dev: rai0
+[  173.139498] mt7530-mmio 15020000.switch lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[  173.139519] br-lan: port 1(lan1) entered blocking state
+[  173.152985] br-lan: port 1(lan1) entered forwarding state
+[  173.158420] ppd_dev_setting : now rx dev: eth0, tx dev: lan1
+[  185.721945] 7992@WARN.MLME,rai0,ap_peer_disassoc_action() 4124: ASSOC - 1 receive DIS-ASSOC request
+[  185.731000] WiFi@NOTICE.MLME,ap_peer_disassoc_action() 4130: ASSOC - receive DIS-ASSOC(seq-2392) request from d4:4d:a4:e4:7b:88, reason=8
+[  185.743484] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:txcmdsu_dbg_init+0xcf8/0x241c [mt_wifi]): wcid 1 =====
+[  185.757216] mt7992 0000:01:00.0: mtk_hwctrl_sta_free(N): mld_sta_idx=65535, wcid=1, hw_sta=00000000fab9f90b
+[  185.767123] 7992@NOTICE.MLME,rai0,_MacTableDeleteEntry() 2005: Del Sta:d4:4d:a4:e4:7b:88, Wcid 1 del=1
+[  198.791006] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  201.030998] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 5420 ms
+[  201.911004] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  205.031007] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  206.070997] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 10460 ms
+[  208.151004] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  211.030997] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 15420 ms
+[  211.271003] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  214.391004] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  216.070997] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 20460 ms
+[  217.511005] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  220.631007] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  221.030995] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 25420 ms
+[  223.751007] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  226.070999] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 30460 ms
+[  226.871005] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  229.991005] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  231.030996] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 35420 ms
+[  233.111012] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  236.071000] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 40460 ms
+[  236.231005] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  239.351006] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  241.030997] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 45420 ms
+[  242.471003] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  245.591004] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  246.070995] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 50460 ms
+[  248.711003] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  251.030997] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 55420 ms
+[  251.831003] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  254.951005] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  256.070997] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 60460 ms
+[  258.071006] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  261.030997] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 65420 ms
+[  261.191000] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  264.311005] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  266.080997] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 70470 ms
+[  268.471008] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  271.030998] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 75420 ms
+[  271.591004] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  274.711006] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  276.070999] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 80460 ms
+[  277.831006] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  280.951003] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  281.030995] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 85420 ms
+[  284.071006] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  286.070997] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 90460 ms
+[  287.191011] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  290.311005] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  291.030997] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 95420 ms
+[  293.431009] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  296.070999] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 100460 ms
+[  296.551004] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  299.671005] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  301.030998] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 105420 ms
+[  302.791004] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  305.911006] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  306.070996] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 110460 ms
+[  309.031008] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  311.030998] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 115420 ms
+[  312.151008] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  315.271007] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  316.070999] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 120460 ms
+[  318.391004] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  321.030999] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 125420 ms
+[  321.511008] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+
+
+
+BusyBox v1.37.0 (2026-06-22 04:33:53 UTC) built-in shell (ash)
+
+.___                               __         .__
+|   | _____   _____   ____________/  |______  |  |
+|   |/     \ /     \ /  _ \_  __ \   __\__  \ |  |
+|   |  Y Y  \  Y Y  (  <_> )  | \/|  |  / __ \|  |__
+|___|__|_|  /__|_|  /\____/|__|   |__| (____  /____/
+          \/      \/  BE FREE AND UNAFRAID  \/
+ -----------------------------------------------------
+ ImmortalWrt v8.1, r0-a6a0c3d9
+ -----------------------------------------------------
+root@ImmortalWrt:~# [  324.631007] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  326.070998] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 130460 ms
+[  327.751005] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+reboot
+root@ImmortalWrt:~# [  330.731081] ppd_dev_setting : now rx dev: eth0, tx dev: lan1
+[  330.748078] 7992@NOTICE.INIT,rai0,RTMP_COM_IoctlHandle() 1579:  -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_DOWN
+[  330.757361] WiFi@WARN.CLIENT,DoActionBeforeDownIntf() 924: caller:ap_inf_close+0x40/0x168 [mt_wifi], wdev(0)
+[  330.757483] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:2, caller:ap_link_down+0x80/0x134 [mt_wifi])!!
+[  330.779370] 7992@WARN.CFG,rai0,wifi_sys_linkdown() 1616: wdev idx = 0
+[  330.785870] WiFi@NOTICE.AP,bssinfo_feature_decision() 641: wdev(0) is legacy bss, func_idx=0, ROLE=0
+[  330.794992] WiFi@ERROR.MLO,bss_mngr_dev_dereg() 1499: wdev(0)
+[  330.800726] WiFi@ERROR.MLO,bss_mngr_con_dev_dereg() 3211: ===> netdev(09) (rai0)
+[  330.808111] WiFi@ERROR.MLO,bss_mngr_con_sync_entry() 2947: [1]
+[  330.813941] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_del_link() 2516: ===> wdev(rai0) requests to leave mld_grp
+[  330.823842] WiFi@WARN.MLO,tid_map_sanity() 1742: [1] unmapped_tid(0xff)
+[  330.830511] 7992@NOTICE.MLO,rai0,hwifi_mld_remove_link() 878: (caller:HcReleaseMldLinkRsc+0x28/0x88 [mt_wifi]) if(rai0).
+[  330.841374] mt7992 0000:01:00.0: connac_if_mld_remove_link(): grp 17, mat 16, mldmat 255, remap 255
+[  330.850407] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_del_link() 2576: 	bss_idx(1,rai0) leave mld_grp(17) success
+[  330.860395] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_destroy() 2106: ===> mld_grp(17)
+[  330.868106] 7992@NOTICE.MLO,rai0,hwifi_remove_mld() 837: (caller:HcReleaseMldRsc+0x28/0x88 [mt_wifi]) idx(17).
+[  330.871008] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[  330.878171] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_destroy() 2143: 	Destroy mld_grp(17) success
+[  330.892816] WiFi@ERROR.MLO,bss_mngr_con_dev_dereg() 3232: <=== bss_mngr_con_dev_dereg:
+[  330.900720] WiFi@ERROR.MLO,bss_mngr_con_sync_ml_probe_rsp_per_sta_profile() 5373: bss_idx (1), mld grp invalid(17)
+[  330.912688] 7992@NOTICE.FW,rai0,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=0,McRate=0,ucPreamMode=0,BcFRateIdx=0,McFRateIdx=0
+[  330.925283] 7992@NOTICE.FW,rai0,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=0
+[  330.932526] 7992@NOTICE.FW,rai0,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=0,McRate=0,ucPreamMode=0,BcFRateIdx=0,McFRateIdx=0
+[  330.945150] 7992@NOTICE.FW,rai0,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=0
+[  330.952381] 7992@NOTICE.FW,rai0,UniCmdBssInfoMld() 1423: if_addr(66:38:63:65:32:31),mld_group_idx=17,T=26,L=16,GrpMldId=255,MldIdx=16,RemaIdx=255,MldAddr=66:38:63:65:32:31
+[  330.969007] WiFi@WARN.CFG,wifi_sys_close() 1064: wdev idx = 0
+[  330.975773] mt7992 0000:01:00.0: mtk_hwctrl_sta_free(G): mld_sta_idx=65535, wcid=257, hw_sta=000000001582416d
+[  331.030996] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 1: transmit queue 1 timed out 135420 ms
+[  331.071002] 7992@ERROR.CFG,rai0,QBSS_LoadUpdate() 679: wdev is NULL
+[  331.077262] 7992@ERROR.CFG,rai0,QBSS_LoadUpdate() 679: wdev is NULL
+[  331.081231] 7992@NOTICE.INIT,rai0,RTMP_COM_IoctlHandle() 1602: -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_DEINIT
+[  331.092802] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  331.104856] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:MacTableResetWdev+0xc8/0x2b8 [mt_wifi]): wcid 1 =====
+[  331.115973] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1573: Del Sta:00:00:00:00:00:00???, do nothing here
+[  331.125806] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(1) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  331.137805] 7992@ERROR.FW,rai0,wdev_search_by_band_omac_idx() 713: can not find registered wdev
+[  331.137867] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(2) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  331.158485] 7992@ERROR.FW,rai0,wdev_search_by_band_omac_idx() 713: can not find registered wdev
+[  331.158548] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(3) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  331.179163] 7992@ERROR.FW,rai0,wdev_search_by_band_omac_idx() 713: can not find registered wdev
+[  331.184256] twt_ctrl_exit()
+[  331.190738] mt7992 0000:01:00.0: mt7992_check_fwdl_state(): check target stat=1, cur state=7
+[  331.199201] wdma_dma_ctrl(): WDMA_GLO_CFG0=be275, txrx = 0
+[  331.216741] wdma_dma_ctrl(): WDMA_GLO_CFG0=be270, txrx = 4
+[  331.222240] warp_woctrl_send_msg_and_wait_cr(), idx:0, state:DISABLE
+[  331.228584] warp_woctrl_send_msg_and_wait_cr(): wait for wocpu
+[  331.234405] [tmp]warp_woctrl_send_msg_and_wait_cr(): wait for wocpu, value:1, value_done:1
+[  331.242655] warp_woctrl_send_msg_and_wait_cr(): wocpu is ready, done_value:1
+[  331.249688] warp_woctrl_kickout(), idx: 0, state:HALT
+[  331.254728] warp_woctrl_kickout(): wait for wocpu
+[  331.259419] [tmp]warp_woctrl_kickout(): wait for wocpu, value:7, value_done:7
+[  331.266546] warp_woctrl_kickout(): wocpu is ready, done_value:7
+[  331.272478] warp_woctrl_reset_wocpu(): can't get reset control, rst_warp=-517
+[  331.289599] warp_wo_reset: wed_idx:0 --->
+[  331.293628] warp_wo_reset: <---
+[  331.306772] wdma_dma_ctrl(): WDMA_GLO_CFG0=be270, txrx = 5
+[  331.324198] wed_ser_task(): wed_ser exist, wed->irq=101!
+[  331.329933] wo_exception_exit(0): wo_exception_exit done
+[  331.335251] warp_msg_receive(),go,warp,6371,0
+[  331.339599] warp_msg_process(): module id(0), wed_idx(0), something wrong(ret = -1)
+[  331.347260] warp_msg_unregister():done
+[  331.351090] warp_client_remove(): warp entry clear done!!
+[  331.383541] WiFi@ERROR.INIT,multi_inf_active_cnt() 66: failed to find nonempty adapt_list!
+[  331.393880] <--- physical_device_main_thread()
+[  331.398411] [Nop_List_Backup] NopList Channel count:0 <----
+[  331.403998] extif_put_dev(rai0)
+[  331.407128] mtk_ppe_dev_unregister_hook : ineterface rai0 set null (1)
+[  331.413801] br-lan: port 5(rai0) entered disabled state
+[  331.419096] rai0: left allmulticast mode
+[  331.423054] rai0: left promiscuous mode
+[  331.426944] br-lan: port 5(rai0) entered disabled state
+[  331.491524] hook is going to be disabled !
+[  333.991044] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+
+[END] 2026-06-23 10:52:36

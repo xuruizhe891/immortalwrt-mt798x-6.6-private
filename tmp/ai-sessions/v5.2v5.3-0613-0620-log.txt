@@ -1,0 +1,300 @@
+   1: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Booting Linux on physical CPU 0x0000000000 [0x411fd090]
+   2: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    0.000000] Linux version 6.6.94 (rz@rz-VMware-Virtual-Platform) (aarch64-openwrt-linux-musl-gcc (OpenWrt GCC 13.3.0 r0-a1e5b69) 13.3.0, GNU ld (GNU Binutils) 2.42) #0 SMP Sun May 31 12:29:48 2026
+   3: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Machine model: TP-Link TL-7DR7230 v2
+   4: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] OF: reserved mem: 0x0000000042ff0000..0x0000000042ffffff (64 KiB) map non-reusable ramoops@42ff0000
+   5: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] OF: reserved mem: 0x0000000043000000..0x000000004304ffff (320 KiB) nomap non-reusable secmon@43000000
+   6: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] OF: reserved mem: 0x000000004f600000..0x000000004f63ffff (256 KiB) nomap non-reusable wocpu0_emi@4F600000
+   7: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] OF: reserved mem: 0x000000004f640000..0x000000004f67ffff (256 KiB) nomap non-reusable wocpu1_emi@4F640000
+   8: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] OF: reserved mem: 0x000000004f680000..0x000000004f6bffff (256 KiB) nomap non-reusable wocpu2_emi@4F680000
+   9: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] OF: reserved mem: 0x000000004f700000..0x000000004fefffff (8192 KiB) nomap non-reusable wocpu_data@4F700000
+  10: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] OF: reserved mem: 0x0000000050000000..0x00000000500fffff (1024 KiB) nomap non-reusable wmcpu-reserved@50000000
+  11: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Zone ranges:
+  12: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   DMA      [mem 0x0000000040000000-0x000000005fffffff]
+  13: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   DMA32    empty
+  14: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   Normal   empty
+  15: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Movable zone start for each node
+  16: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Early memory node ranges
+  17: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   node   0: [mem 0x0000000040000000-0x0000000042ffffff]
+  18: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   node   0: [mem 0x0000000043000000-0x000000004304ffff]
+  19: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   node   0: [mem 0x0000000043050000-0x000000004f5fffff]
+  20: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   node   0: [mem 0x000000004f600000-0x000000004f6bffff]
+  21: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   node   0: [mem 0x000000004f6c0000-0x000000004f6fffff]
+  22: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   node   0: [mem 0x000000004f700000-0x000000004fefffff]
+  23: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   node   0: [mem 0x000000004ff00000-0x000000004fffffff]
+  24: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   node   0: [mem 0x0000000050000000-0x00000000500fffff]
+  25: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000]   node   0: [mem 0x0000000050100000-0x000000005fffffff]
+  26: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Initmem setup node 0 [mem 0x0000000040000000-0x000000005fffffff]
+  27: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] psci: probing for conduit method from DT.
+  28: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] psci: PSCIv1.1 detected in firmware.
+  29: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] psci: Using standard PSCI v0.2 function IDs
+  30: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+  31: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] psci: SMC Calling Convention v1.5
+  32: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] percpu: Embedded 18 pages/cpu s35176 r8192 d30360 u73728
+  33: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    0.000000] pcpu-alloc: s35176 r8192 d30360 u73728 alloc=18*4096
+  34: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2
+  35: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Detected VIPT I-cache on CPU0
+  36: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] CPU features: detected: GIC system register CPU interface
+  37: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] CPU features: detected: Spectre-BHB
+  38: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] CPU features: kernel page table isolation disabled by kernel configuration
+  39: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] alternatives: applying boot alternatives
+  40: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    0.000000] Kernel command line: console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait ubi.block=0,fit
+  41: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Dentry cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+  42: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Inode-cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+  43: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 129024
+  44: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] mem auto-init: stack:off, heap alloc:off, heap free:off
+  45: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] software IO TLB: SWIOTLB bounce buffer size adjusted to 0MB
+  46: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] software IO TLB: area num 4.
+  47: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] software IO TLB: SWIOTLB bounce buffer size roundup to 1MB
+  48: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] software IO TLB: mapped [mem 0x000000005f480000-0x000000005f580000] (1MB)
+  49: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Memory: 488324K/524288K available (9216K kernel code, 1076K rwdata, 2888K rodata, 448K init, 300K bss, 35964K reserved, 0K cma-reserved)
+  50: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=3, Nodes=1
+  51: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] rcu: Hierarchical RCU implementation.
+  52: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] rcu: RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=3.
+  53: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Tracing variant of Tasks RCU enabled.
+  54: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+  55: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=3
+  56: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+  57: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] GICv3: GIC: Using split EOI/Deactivate mode
+  58: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] GICv3: 416 SPIs implemented
+  59: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] GICv3: 0 Extended SPIs implemented
+  60: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] Root IRQ handler: gic_handle_irq
+  61: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] GICv3: GICv3 features: 16 PPIs
+  62: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] GICv3: CPU0: found redistributor 0 region 0:0x000000000c080000
+  63: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+  64: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] arch_timer: cp15 timer(s) running at 13.00MHz (phys).
+  65: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x2ff89eacb, max_idle_ns: 440795202429 ns
+  66: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000000] sched_clock: 56 bits at 13MHz, resolution 76ns, wraps every 4398046511101ns
+  67: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000058] Calibrating delay loop (skipped), value calculated using timer frequency.. 26.00 BogoMIPS (lpj=130000)
+  68: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.000064] pid_max: default: 32768 minimum: 301
+  69: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.002046] Mount-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+  70: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.002051] Mountpoint-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+  71: Sat Jun 13 06:58:50 2026 kern.warn kernel: [    0.003506] cacheinfo: Unable to detect cache hierarchy for CPU 0
+  72: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.003785] RCU Tasks Trace: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=3.
+  73: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.003861] rcu: Hierarchical SRCU implementation.
+  74: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.003862] rcu: Max phase no-delay instances is 1000.
+  75: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004125] smp: Bringing up secondary CPUs ...
+  76: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004336] Detected VIPT I-cache on CPU1
+  77: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004367] GICv3: CPU1: found redistributor 1 region 0:0x000000000c0a0000
+  78: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004387] CPU1: Booted secondary processor 0x0000000001 [0x411fd090]
+  79: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004619] Detected VIPT I-cache on CPU2
+  80: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004639] GICv3: CPU2: found redistributor 2 region 0:0x000000000c0c0000
+  81: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004650] CPU2: Booted secondary processor 0x0000000002 [0x411fd090]
+  82: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004681] smp: Brought up 1 node, 3 CPUs
+  83: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004685] SMP: Total of 3 processors activated.
+  84: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004688] CPU features: detected: 32-bit EL0 Support
+  85: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004690] CPU features: detected: CRC32 instructions
+  86: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004716] CPU features: emulated: Privileged Access Never (PAN) using TTBR0_EL1 switching
+  87: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004720] CPU: All CPU(s) started at EL2
+  88: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.004721] alternatives: applying system-wide alternatives
+  89: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.007834] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+  90: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.007844] futex hash table entries: 1024 (order: 4, 65536 bytes, linear)
+  91: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.008794] pinctrl core: initialized pinctrl subsystem
+  92: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.009488] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+  93: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.009704] DMA: preallocated 128 KiB GFP_KERNEL pool for atomic allocations
+  94: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.009735] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+  95: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.009763] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+  96: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.010031] thermal_sys: Registered thermal governor 'fair_share'
+  97: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.010034] thermal_sys: Registered thermal governor 'bang_bang'
+  98: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.010035] thermal_sys: Registered thermal governor 'step_wise'
+  99: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.010037] thermal_sys: Registered thermal governor 'user_space'
+ 100: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.010083] ASID allocator initialised with 65536 entries
+ 101: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.010806] pstore: Using crash dump compression: deflate
+ 102: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.010811] printk: console [ramoops-1] enabled
+ 103: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.011027] pstore: Registered ramoops as persistent store backend
+ 104: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.011031] ramoops: using 0x10000@0x42ff0000, ecc: 0
+ 105: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.012998] /soc/interrupt-controller@c000000: Fixed dependency cycle(s) with /soc/interrupt-controller@c000000
+ 106: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.017140] Modules: 29248 pages in range for non-PLT usage
+ 107: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.017147] Modules: 520768 pages in range for PLT usage
+ 108: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.017819] cryptd: max_cpu_qlen set to 1000
+ 109: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    0.019422] SCSI subsystem initialized
+ 110: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    0.019508] libata version 3.00 loaded.
+ 111: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.020506] rbus 18000000.wbsys: PCI host bridge to bus 0004:00
+ 112: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.020515] pci_bus 0004:00: root bus resource [mem 0x18000000-0x18ffffff]
+ 113: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.020522] pci_bus 0004:00: root bus resource [bus 00-ff]
+ 114: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    0.020528] pci_bus 0004:00: scanning bus
+ 115: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.020544] pci 0004:00:00.0: [14c3:7981] type 00 class 0x000280
+ 116: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.020554] pci 0004:00:00.0: reg 0x10: [mem 0x18000000-0x1800000f 64bit]
+ 117: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.020560] pci 0004:00:00.0: reg 0x18: [mem 0x00000000-0x0000000f]
+ 118: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.020566] pci 0004:00:00.0: reg 0x1c: [mem 0x00000000-0x0000000f]
+ 119: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.020571] pci 0004:00:00.0: reg 0x20: [mem 0x00000000-0x0000000f]
+ 120: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.020576] pci 0004:00:00.0: reg 0x24: [mem 0x00000000-0x0000000f]
+ 121: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    0.021731] pci_bus 0004:00: fixups for bus
+ 122: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    0.021737] pci_bus 0004:00: bus scan returning with max=00
+ 123: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.021949] clocksource: Switched to clocksource arch_sys_counter
+ 124: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.023527] NET: Registered PF_INET protocol family
+ 125: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.023608] IP idents hash table entries: 8192 (order: 4, 65536 bytes, linear)
+ 126: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.024510] tcp_listen_portaddr_hash hash table entries: 256 (order: 0, 4096 bytes, linear)
+ 127: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.024522] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+ 128: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.024530] TCP established hash table entries: 4096 (order: 3, 32768 bytes, linear)
+ 129: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.024549] TCP bind hash table entries: 4096 (order: 5, 131072 bytes, linear)
+ 130: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.024609] TCP: Hash tables configured (established 4096 bind 4096)
+ 131: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.024834] MPTCP token hash table entries: 512 (order: 1, 12288 bytes, linear)
+ 132: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.024908] UDP hash table entries: 256 (order: 1, 8192 bytes, linear)
+ 133: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.024921] UDP-Lite hash table entries: 256 (order: 1, 8192 bytes, linear)
+ 134: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.025051] NET: Registered PF_UNIX/PF_LOCAL protocol family
+ 135: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.025080] PCI: CLS 0 bytes, default 64
+ 136: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.025790] workingset: timestamp_bits=46 max_order=17 bucket_order=0
+ 137: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.029309] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+ 138: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.029315] jffs2: version 2.2 (NAND) (SUMMARY) (LZMA) (RTIME) (CMODE_PRIORITY) (c) 2001-2006 Red Hat, Inc.
+ 139: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.061109] mtk-pcie-gen3 11300000.pcie: host bridge /soc/pcie@11300000 ranges:
+ 140: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    0.061131] mtk-pcie-gen3 11300000.pcie: Parsing ranges property...
+ 141: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.061142] mtk-pcie-gen3 11300000.pcie:       IO 0x0030000000..0x00301fffff -> 0x0030000000
+ 142: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.061154] mtk-pcie-gen3 11300000.pcie:      MEM 0x0030200000..0x0037ffffff -> 0x0030200000
+ 143: Sat Jun 13 06:58:50 2026 kern.err kernel: [    0.061179] /soc/pcie@11300000: Failed to get clk index: 0 ret: -517
+ 144: Sat Jun 13 06:58:50 2026 kern.err kernel: [    0.061188] mtk-pcie-gen3 11300000.pcie: failed to get clocks
+ 145: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.065593] Serial: 8250/16550 driver, 3 ports, IRQ sharing disabled
+ 146: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.066323] printk: console [ttyS0] disabled
+ 147: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.086571] 11000000.serial: ttyS0 at MMIO 0x11000000 (irq = 100, base_baud = 2500000) is a ST16650V2
+ 148: Sat Jun 13 06:58:50 2026 kern.info kernel: [    0.086605] printk: console [ttyS0] enabled
+ 149: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.033007] loop: module loaded
+ 150: Sat Jun 13 06:58:50 2026 kern.err kernel: [    1.038021] spi-nand spi0.0: CASN page check failed
+ 151: Sat Jun 13 06:58:50 2026 kern.warn kernel: [    1.042915] spi-nand spi0.0: Fallback to read ID
+ 152: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.047609] spi-nand spi0.0: dosilicon SPI NAND was found.
+ 153: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.053101] spi-nand spi0.0: 128 MiB, block size: 128 KiB, page size: 2048, OOB size: 128
+ 154: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.061799] 5 fixed-partitions partitions found on MTD device spi0.0
+ 155: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.068293] Creating 5 MTD partitions on "spi0.0":
+ 156: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.073162] 0x000000000000-0x000000100000 : "bl2"
+ 157: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.078644] 0x000000100000-0x000000180000 : "u-boot-env"
+ 158: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.084431] 0x000000180000-0x000000580000 : "factory"
+ 159: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.091927] 0x000000580000-0x000000780000 : "fip"
+ 160: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.097875] 0x000000780000-0x000007800000 : "ubi"
+ 161: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.161718] ubi0: default fastmap pool size: 45
+ 162: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.166250] ubi0: default fastmap WL pool size: 22
+ 163: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.171030] ubi0: attaching mtd4
+ 164: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.504020] ubi0: scanning is finished
+ 165: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.512491] ubi0: attached mtd4 (name "ubi", size 112 MiB)
+ 166: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.517971] ubi0: PEB size: 131072 bytes (128 KiB), LEB size: 126976 bytes
+ 167: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.524838] ubi0: min./max. I/O unit sizes: 2048/2048, sub-page size 2048
+ 168: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.531613] ubi0: VID header offset: 2048 (aligned 2048), data offset: 4096
+ 169: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.538563] ubi0: good PEBs: 898, bad PEBs: 2, corrupted PEBs: 0
+ 170: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.544558] ubi0: user volume: 5, internal volumes: 1, max. volumes count: 128
+ 171: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.551766] ubi0: max/mean erase counter: 38/29, WL threshold: 4096, image sequence number: 1315581660
+ 172: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.561058] ubi0: available PEBs: 0, total reserved PEBs: 898, PEBs reserved for bad PEB handling: 18
+ 173: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.570267] ubi0: background thread "ubi_bgt0d" started, PID 215
+ 174: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.570542] block ubiblock0_2: created from ubi0:2(fit)
+ 175: Sat Jun 13 06:58:50 2026 kern.err kernel: [    1.584310] mt7530-mmio 15020000.switch: Failed to register DSA switch: -517
+ 176: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.723461] i2c_dev: i2c /dev entries driver
+ 177: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.728189] /soc/i2c@11003000/rt5190a@64: Fixed dependency cycle(s) with /soc/i2c@11003000/rt5190a@64/regulators/buck1
+ 178: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.743785] mtk-wdt 1001c000.watchdog: Watchdog enabled (timeout=31 sec, nowayout=0)
+ 179: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.756425] NET: Registered PF_INET6 protocol family
+ 180: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.761700] Segment Routing with IPv6
+ 181: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.765375] In-situ OAM (IOAM) with IPv6
+ 182: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.769326] NET: Registered PF_PACKET protocol family
+ 183: Sat Jun 13 06:58:50 2026 kern.notice kernel: [    1.774384] Bridge firewalling registered
+ 184: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.778413] 8021q: 802.1Q VLAN Support v1.8
+ 185: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.794089] mtk-pcie-gen3 11300000.pcie: host bridge /soc/pcie@11300000 ranges:
+ 186: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    1.801405] mtk-pcie-gen3 11300000.pcie: Parsing ranges property...
+ 187: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.807691] mtk-pcie-gen3 11300000.pcie:       IO 0x0030000000..0x00301fffff -> 0x0030000000
+ 188: Sat Jun 13 06:58:50 2026 kern.info kernel: [    1.816129] mtk-pcie-gen3 11300000.pcie:      MEM 0x0030200000..0x0037ffffff -> 0x0030200000
+ 189: Sat Jun 13 06:58:50 2026 kern.err kernel: [    1.824594] mtk-pcie-gen3 11300000.pcie: failed to get max link width
+ 190: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.068111] mtk-pcie-gen3 11300000.pcie: set IO trans window[0]: cpu_addr = 0x30000000, pci_addr = 0x30000000, size = 0x200000
+ 191: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.079503] mtk-pcie-gen3 11300000.pcie: set MEM trans window[1]: cpu_addr = 0x30200000, pci_addr = 0x30200000, size = 0x200000
+ 192: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.090966] mtk-pcie-gen3 11300000.pcie: set MEM trans window[2]: cpu_addr = 0x30400000, pci_addr = 0x30400000, size = 0x400000
+ 193: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.102428] mtk-pcie-gen3 11300000.pcie: set MEM trans window[3]: cpu_addr = 0x30800000, pci_addr = 0x30800000, size = 0x800000
+ 194: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.113889] mtk-pcie-gen3 11300000.pcie: set MEM trans window[4]: cpu_addr = 0x31000000, pci_addr = 0x31000000, size = 0x1000000
+ 195: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.125438] mtk-pcie-gen3 11300000.pcie: set MEM trans window[5]: cpu_addr = 0x32000000, pci_addr = 0x32000000, size = 0x2000000
+ 196: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.136985] mtk-pcie-gen3 11300000.pcie: set MEM trans window[6]: cpu_addr = 0x34000000, pci_addr = 0x34000000, size = 0x4000000
+ 197: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.148651] mtk-pcie-gen3 11300000.pcie: PCI host bridge to bus 0000:00
+ 198: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.155260] pci_bus 0000:00: root bus resource [bus 00-ff]
+ 199: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.160736] pci_bus 0000:00: root bus resource [io  0x0000-0x1fffff] (bus address [0x30000000-0x301fffff])
+ 200: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.170376] pci_bus 0000:00: root bus resource [mem 0x30200000-0x37ffffff]
+ 201: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.177240] pci_bus 0000:00: scanning bus
+ 202: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.181258] pci 0000:00:00.0: [14c3:7988] type 01 class 0x060400
+ 203: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.187266] pci 0000:00:00.0: reg 0x10: [mem 0x00000000-0x00007fff 64bit]
+ 204: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.194103] pci 0000:00:00.0: PME# supported from D0 D3hot D3cold
+ 205: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.200185] pci 0000:00:00.0: PME# disabled
+ 206: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.205486] pci_bus 0000:00: fixups for bus
+ 207: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.209661] pci 0000:00:00.0: scanning [bus 00-00] behind bridge, pass 0
+ 208: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.216353] pci 0000:00:00.0: bridge configuration invalid ([bus 00-00]), reconfiguring
+ 209: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.224350] pci 0000:00:00.0: scanning [bus 00-00] behind bridge, pass 1
+ 210: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.231090] pci_bus 0000:01: scanning bus
+ 211: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.235113] pci 0000:01:00.0: [14c3:7992] type 00 class 0x028000
+ 212: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.241127] pci 0000:01:00.0: reg 0x10: [mem 0x00000000-0x001fffff 64bit]
+ 213: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.247918] pci 0000:01:00.0: reg 0x18: [mem 0x00000000-0x00007fff 64bit]
+ 214: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.254801] pci 0000:01:00.0: PME# supported from D0 D3hot D3cold
+ 215: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.260884] pci 0000:01:00.0: PME# disabled
+ 216: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.291983] pci_bus 0000:01: fixups for bus
+ 217: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.296156] pci_bus 0000:01: bus scan returning with max=01
+ 218: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.301715] pci_bus 0000:01: busn_res: [bus 01-ff] end is updated to 01
+ 219: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.308323] pci_bus 0000:00: bus scan returning with max=01
+ 220: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.313893] pci 0000:00:00.0: BAR 8: assigned [mem 0x30200000-0x304fffff]
+ 221: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.320668] pci 0000:00:00.0: BAR 0: assigned [mem 0x30500000-0x30507fff 64bit]
+ 222: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.327972] pci 0000:01:00.0: BAR 0: assigned [mem 0x30200000-0x303fffff 64bit]
+ 223: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.335278] pci 0000:01:00.0: BAR 2: assigned [mem 0x30400000-0x30407fff 64bit]
+ 224: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.342585] pci 0000:00:00.0: PCI bridge to [bus 01]
+ 225: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.347539] pci 0000:00:00.0:   bridge window [mem 0x30200000-0x304fffff]
+ 226: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.354326] pci 0000:00:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+ 227: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.362765] pci 0000:01:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+ 228: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.371260] pcieport 0000:00:00.0: assign IRQ: got 113
+ 229: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.376393] pcieport 0000:00:00.0: enabling device (0000 -> 0002)
+ 230: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.382486] pcieport 0000:00:00.0: enabling bus mastering
+ 231: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.388189] mtk-pcie-gen3 11300000.pcie: msi#0x0 address_hi 0x0 address_lo 0x11300c00 data 0
+ 232: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.396622] mtk-pcie-gen3 11300000.pcie: msi#0x1 address_hi 0x0 address_lo 0x11300c00 data 1
+ 233: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.405047] mtk-pcie-gen3 11300000.pcie: msi#0x2 address_hi 0x0 address_lo 0x11300c00 data 2
+ 234: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.413472] mtk-pcie-gen3 11300000.pcie: msi#0x3 address_hi 0x0 address_lo 0x11300c00 data 3
+ 235: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.421894] mtk-pcie-gen3 11300000.pcie: msi#0x4 address_hi 0x0 address_lo 0x11300c00 data 4
+ 236: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.430319] mtk-pcie-gen3 11300000.pcie: msi#0x5 address_hi 0x0 address_lo 0x11300c00 data 5
+ 237: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.438742] mtk-pcie-gen3 11300000.pcie: msi#0x6 address_hi 0x0 address_lo 0x11300c00 data 6
+ 238: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.447166] mtk-pcie-gen3 11300000.pcie: msi#0x7 address_hi 0x0 address_lo 0x11300c00 data 7
+ 239: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.455589] mtk-pcie-gen3 11300000.pcie: msi#0x8 address_hi 0x0 address_lo 0x11300c00 data 8
+ 240: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.464013] mtk-pcie-gen3 11300000.pcie: msi#0x9 address_hi 0x0 address_lo 0x11300c00 data 9
+ 241: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.472438] mtk-pcie-gen3 11300000.pcie: msi#0xa address_hi 0x0 address_lo 0x11300c00 data 10
+ 242: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.480947] mtk-pcie-gen3 11300000.pcie: msi#0xb address_hi 0x0 address_lo 0x11300c00 data 11
+ 243: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.489458] mtk-pcie-gen3 11300000.pcie: msi#0xc address_hi 0x0 address_lo 0x11300c00 data 12
+ 244: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.497968] mtk-pcie-gen3 11300000.pcie: msi#0xd address_hi 0x0 address_lo 0x11300c00 data 13
+ 245: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.506478] mtk-pcie-gen3 11300000.pcie: msi#0xe address_hi 0x0 address_lo 0x11300c00 data 14
+ 246: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.514989] mtk-pcie-gen3 11300000.pcie: msi#0xf address_hi 0x0 address_lo 0x11300c00 data 15
+ 247: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.523499] mtk-pcie-gen3 11300000.pcie: msi#0x10 address_hi 0x0 address_lo 0x11300c00 data 16
+ 248: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.532096] mtk-pcie-gen3 11300000.pcie: msi#0x11 address_hi 0x0 address_lo 0x11300c00 data 17
+ 249: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.540691] mtk-pcie-gen3 11300000.pcie: msi#0x12 address_hi 0x0 address_lo 0x11300c00 data 18
+ 250: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.549289] mtk-pcie-gen3 11300000.pcie: msi#0x13 address_hi 0x0 address_lo 0x11300c00 data 19
+ 251: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.557886] mtk-pcie-gen3 11300000.pcie: msi#0x14 address_hi 0x0 address_lo 0x11300c00 data 20
+ 252: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.566485] mtk-pcie-gen3 11300000.pcie: msi#0x15 address_hi 0x0 address_lo 0x11300c00 data 21
+ 253: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.575082] mtk-pcie-gen3 11300000.pcie: msi#0x16 address_hi 0x0 address_lo 0x11300c00 data 22
+ 254: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.583679] mtk-pcie-gen3 11300000.pcie: msi#0x17 address_hi 0x0 address_lo 0x11300c00 data 23
+ 255: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.592276] mtk-pcie-gen3 11300000.pcie: msi#0x18 address_hi 0x0 address_lo 0x11300c00 data 24
+ 256: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.600871] mtk-pcie-gen3 11300000.pcie: msi#0x19 address_hi 0x0 address_lo 0x11300c00 data 25
+ 257: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.609468] mtk-pcie-gen3 11300000.pcie: msi#0x1a address_hi 0x0 address_lo 0x11300c00 data 26
+ 258: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.618065] mtk-pcie-gen3 11300000.pcie: msi#0x1b address_hi 0x0 address_lo 0x11300c00 data 27
+ 259: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.626662] mtk-pcie-gen3 11300000.pcie: msi#0x1c address_hi 0x0 address_lo 0x11300c00 data 28
+ 260: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.635260] mtk-pcie-gen3 11300000.pcie: msi#0x1d address_hi 0x0 address_lo 0x11300c00 data 29
+ 261: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.643856] mtk-pcie-gen3 11300000.pcie: msi#0x1e address_hi 0x0 address_lo 0x11300c00 data 30
+ 262: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.652455] mtk-pcie-gen3 11300000.pcie: msi#0x1f address_hi 0x0 address_lo 0x11300c00 data 31
+ 263: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.661395] mtk-pcie-gen3 11300000.pcie: msi#0x0 address_hi 0x0 address_lo 0x11300c00 data 0
+ 264: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.669889] pcieport 0000:00:00.0: PME: Signaling with IRQ 114
+ 265: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.675818] pcieport 0000:00:00.0: AER: enabled with IRQ 114
+ 266: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.681495] pcieport 0000:00:00.0: save config 0x00: 0x798814c3
+ 267: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.687408] pcieport 0000:00:00.0: save config 0x04: 0x00100406
+ 268: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.693318] pcieport 0000:00:00.0: save config 0x08: 0x06040001
+ 269: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.699224] pcieport 0000:00:00.0: save config 0x0c: 0x00010000
+ 270: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.705132] pcieport 0000:00:00.0: save config 0x10: 0x30500004
+ 271: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.711039] pcieport 0000:00:00.0: save config 0x14: 0x00000000
+ 272: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.716947] pcieport 0000:00:00.0: save config 0x18: 0x00010100
+ 273: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.722855] pcieport 0000:00:00.0: save config 0x1c: 0x000001f1
+ 274: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.728761] pcieport 0000:00:00.0: save config 0x20: 0x30403020
+ 275: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.734670] pcieport 0000:00:00.0: save config 0x24: 0x0001fff1
+ 276: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.740576] pcieport 0000:00:00.0: save config 0x28: 0x00000000
+ 277: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.746485] pcieport 0000:00:00.0: save config 0x2c: 0x00000000
+ 278: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.752393] pcieport 0000:00:00.0: save config 0x30: 0x00000000
+ 279: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.758299] pcieport 0000:00:00.0: save config 0x34: 0x00000080
+ 280: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.764206] pcieport 0000:00:00.0: save config 0x38: 0x00000000
+ 281: Sat Jun 13 06:58:50 2026 kern.debug kernel: [    2.770112] pcieport 0000:00:00.0: save config 0x3c: 0x00020171
+ 282: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.776658] FIT: Detected U-Boot 2025.10-ImmortalWrt-r37753-914b6e73dfb7
+ 283: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.783363] FIT: Selected configuration: "config-1" (OpenWrt tplink_tl-7dr7230-v2)
+ 284: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.790925] FIT:           kernel sub-image 0x00001000..0x005ed21e "kernel-1" (ARM64 OpenWrt Linux-6.6.94)
+ 285: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.800666] FIT:          flat_dt sub-image 0x005ee000..0x005f8adc "fdt-1" (ARM64 OpenWrt tplink_tl-7dr7230-v2 device tree blob)
+ 286: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.812313] FIT:       filesystem sub-image 0x005f9000..0x01764fff "rootfs-1" (ARM64 OpenWrt tplink_tl-7dr7230-v2 rootfs)
+ 287: Sat Jun 13 06:58:50 2026 kern.info kernel: [    2.823589] block ubiblock0_2: mapped 1 uImage.FIT filesystem sub-image as /dev/fit0
+ 288: Sat Jun 13 06:58:50 2026 kern.err kernel: [    2.832279] mt7530-mmio 15020000.switch: Failed to register DSA switch: -517
+ 289: Sat Jun 13 06:58:50 2026 kern.err kernel: [    3.114381] (unnamed net_device) (dummy): netif_napi_add_weight() called with weight 256
+ 290: Sat Jun 13 06:58:50 2026 kern.info kernel: [    3.123025] mtk_soc_eth 15100000.ethernet eth0: mediatek frame engine at 0xffffffc082500000, irq 107
+ 291: Sat Jun 13 06:58:50 2026 kern.info kernel: [    3.132630] mtk_soc_eth 15100000.ethernet eth1: mediatek frame engine at 0xffffffc082500000, irq 107
+ 292: Sat Jun 13 06:58:50 2026 kern.warn kernel: [    3.181183] MediaTek MT7988 PHY mt7530-0:01: Led green:lan renamed to green:lan_1 due to name collision
+ 293: Sat Jun 13 06:58:50 2026 kern.warn kernel: [    3.209656] MediaTek MT7988 PHY mt7530-0:02: Led green:lan renamed to green:lan_2 due to name collision
+ 294: Sat Jun 13 06:58:50 2026 kern.warn kernel: [    3.238298] MediaTek MT7988 PHY mt7530-0:03: Led green:lan renamed to green:lan_3 due to name collision
+ 295: Sat Jun 13 06:58:50 2026 kern.info kernel: [    3.247814] mt7530-mmio 15020000.switch: configuring for fixed/internal link mode
+ 296: Sat Jun 13 06:58:50 2026 kern.info kernel: [    3.255299] mt7530-mmio 15020000.switch: Link is Up - 10Gbps/Full - flow control rx/tx
+ 297: Sat Jun 13 06:58:50 2026 kern.info kernel: [    3.285118] mt7530-mmio 15020000.switch lan4 (uninitialized): PHY [mt7530-0:00] driver [MediaTek MT7988 PHY] (irq=116)
+ 298: Sat Jun 13 06:58:50 2026 kern.warn kernel: [    3.295825] mt7530-mmio 15020000.switch: nonfatal error -34 setting MTU to 1500 on port 0
+ 299: Sat Jun 13 06:58:50 2026 kern.info kernel: [    3.334397] mt7530-mmio 15020000.switch lan3 (uninitialized): PHY [mt7530-0:01] driver [MediaTek MT7988 PHY] (irq=117)
+ 300: Sat Jun 13 06:58:50 2026 kern.warn kernel: [    3.345092] mt7530-mmio 15020000.switch: nonfatal error -34 setting MTU to 1500 on port 1

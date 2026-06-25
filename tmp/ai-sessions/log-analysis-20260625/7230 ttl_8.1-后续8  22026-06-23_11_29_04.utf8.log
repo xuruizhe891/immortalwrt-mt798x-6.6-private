@@ -1,0 +1,1750 @@
+﻿[BEGIN] 2026-06-23 11:28:52
+[  454.682563] ppd_dev_setting : now rx dev: eth0, tx dev: lan1
+[  454.699716] 7992@NOTICE.INIT,ra0,RTMP_COM_IoctlHandle() 1579:  -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_DOWN
+[  454.708975] WiFi@WARN.CLIENT,DoActionBeforeDownIntf() 924: caller:ap_inf_close+0x40/0x168 [mt_wifi], wdev(0)
+[  454.709179] 7992@ERROR.AP,ra0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:2, caller:ap_link_down+0x80/0x134 [mt_wifi])!!
+[  454.731008] 7992@WARN.CFG,ra0,wifi_sys_linkdown() 1616: wdev idx = 0
+[  454.737419] WiFi@NOTICE.AP,bssinfo_feature_decision() 641: wdev(0) is legacy bss, func_idx=0, ROLE=0
+[  454.746547] WiFi@ERROR.MLO,bss_mngr_dev_dereg() 1499: wdev(0)
+[  454.752289] WiFi@ERROR.MLO,bss_mngr_con_dev_dereg() 3211: ===> netdev(08) (ra0)
+[  454.759584] WiFi@ERROR.MLO,bss_mngr_con_sync_entry() 2947: [0]
+[  454.765416] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_del_link() 2516: ===> wdev(ra0) requests to leave mld_grp
+[  454.775241] WiFi@WARN.MLO,tid_map_sanity() 1742: [0] unmapped_tid(0xff)
+[  454.781930] 7992@NOTICE.MLO,ra0,hwifi_mld_remove_link() 878: (caller:HcReleaseMldLinkRsc+0x28/0x88 [mt_wifi]) if(ra0).
+[  454.792616] mt7992 0000:01:00.0: connac_if_mld_remove_link(): grp 17, mat 16, mldmat 255, remap 255
+[  454.801653] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_del_link() 2576: 	bss_idx(0,ra0) leave mld_grp(17) success
+[  454.811553] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_destroy() 2106: ===> mld_grp(17)
+[  454.819261] 7992@NOTICE.MLO,ra0,hwifi_remove_mld() 837: (caller:HcReleaseMldRsc+0x28/0x88 [mt_wifi]) idx(17).
+[  454.829182] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_destroy() 2143: 	Destroy mld_grp(17) success
+[  454.837879] WiFi@ERROR.MLO,bss_mngr_con_dev_dereg() 3232: <=== bss_mngr_con_dev_dereg:
+[  454.845849] WiFi@ERROR.MLO,bss_mngr_con_sync_ml_probe_rsp_per_sta_profile() 5373: bss_idx (0), mld grp invalid(17)
+[  454.857575] 7992@NOTICE.FW,ra0,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=0,McRate=0,ucPreamMode=0,BcFRateIdx=0,McFRateIdx=0
+[  454.870104] 7992@NOTICE.FW,ra0,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=0
+[  454.877235] 7992@NOTICE.FW,ra0,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=0,McRate=0,ucPreamMode=0,BcFRateIdx=0,McFRateIdx=0
+[  454.889742] 7992@NOTICE.FW,ra0,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=0
+[  454.896872] 7992@NOTICE.FW,ra0,UniCmdBssInfoMld() 1423: if_addr(66:38:63:65:32:31),mld_group_idx=17,T=26,L=16,GrpMldId=255,MldIdx=16,RemaIdx=255,MldAddr=66:38:63:65:32:31
+[  454.913261] WiFi@WARN.CFG,wifi_sys_close() 1064: wdev idx = 0
+[  454.920160] mt7992 0000:01:00.0: mtk_hwctrl_sta_free(G): mld_sta_idx=65535, wcid=257, hw_sta=00000000794d2319
+[  455.020305] 7992@NOTICE.INIT,ra0,RTMP_COM_IoctlHandle() 1602: -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_DEINIT
+[  455.029499] 7992@ERROR.AP,ra0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  455.041504] 7992@ERROR.AP,ra0,UpdateBeaconHandler() 1621: wdev(1) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  455.053480] 7992@ERROR.AP,ra0,UpdateBeaconHandler() 1621: wdev(2) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  455.065451] 7992@ERROR.AP,ra0,UpdateBeaconHandler() 1621: wdev(3) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  455.082473] twt_ctrl_exit()
+[  455.085385] mt7992 0000:01:00.0: mt7992_check_fwdl_state(): check target stat=1, cur state=7
+[  455.093851] wdma_dma_ctrl(): WDMA_GLO_CFG0=be275, txrx = 0
+[  455.111388] wdma_dma_ctrl(): WDMA_GLO_CFG0=be270, txrx = 4
+[  455.116884] warp_woctrl_send_msg_and_wait_cr(), idx:0, state:DISABLE
+[  455.123232] warp_woctrl_send_msg_and_wait_cr(): wait for wocpu
+[  455.129050] [tmp]warp_woctrl_send_msg_and_wait_cr(): wait for wocpu, value:1, value_done:1
+[  455.137301] warp_woctrl_send_msg_and_wait_cr(): wocpu is ready, done_value:1
+[  455.144338] warp_woctrl_kickout(), idx: 0, state:HALT
+[  455.149376] warp_woctrl_kickout(): wait for wocpu
+[  455.154070] [tmp]warp_woctrl_kickout(): wait for wocpu, value:7, value_done:7
+[  455.161192] warp_woctrl_kickout(): wocpu is ready, done_value:7
+[  455.167120] warp_woctrl_reset_wocpu(): can't get reset control, rst_warp=-517
+[  455.184244] warp_wo_reset: wed_idx:0 --->
+[  455.188265] warp_wo_reset: <---
+[  455.201418] wdma_dma_ctrl(): WDMA_GLO_CFG0=be270, txrx = 5
+[  455.218964] wed_ser_task(): wed_ser exist, wed->irq=101!
+[  455.224743] wo_exception_exit(0): wo_exception_exit done
+[  455.230055] warp_msg_receive(),go,warp,4080,0
+[  455.234416] warp_msg_process(): module id(0), wed_idx(0), something wrong(ret = -1)
+[  455.242067] warp_msg_unregister():done
+[  455.245902] warp_client_remove(): warp entry clear done!!
+[  455.278649] WiFi@ERROR.INIT,multi_inf_active_cnt() 66: failed to find nonempty adapt_list!
+[  455.288988] <--- physical_device_main_thread()
+[  455.293587] [Nop_List_Backup] NopList Channel count:0 <----
+[  455.299292] extif_put_dev(ra0)
+[  455.302344] mtk_ppe_dev_unregister_hook : ineterface ra0 set null (1)
+[  455.308929] br-lan: port 5(ra0) entered disabled state
+[  455.314123] ra0: left allmulticast mode
+[  455.317953] ra0: left promiscuous mode
+[  455.320382] hook is going to be disabled !
+[  455.321731] br-lan: port 5(ra0) entered disabled state
+[  472.527789] reboot: Restarting system
+
+F0: 102B 0000
+FA: 1042 0000
+FA: 1042 0000 [0200]
+F9: 0000 0000
+V0: 0000 0000 [0001]
+00: 0000 0000
+BP: 0600 0041 [0000]
+G0: 1190 0000
+EC: 0000 0000 [1000]
+MK: 0000 0000 [0000]
+T0: 0000 01A6 [0101]
+Jump to BL
+
+NOTICE:  BL2: v2.13.0(release):ImmortalWrt v2025.07.11~78a0dfd9-1 (mt7988-spim-nand-ddr3)
+NOTICE:  BL2: Built : 03:00:36, Apr 14 2026
+NOTICE:  WDT: [40000000] Software reset (reboot)
+NOTICE:  CPU: MT7988
+NOTICE:  EMI: Using DDR3 settings
+NOTICE:  EMI: Detected DRAM size: 512 MB
+NOTICE:  EMI: complex R/W mem test passed
+NOTICE:  LVTS: Enable thermal HW reset
+NOTICE:  SPI_NAND parses attributes from parameter page.
+NOTICE:  SPI_NAND Detected ID 0xe5
+NOTICE:  Page size 2048, Block size 131072, size 134217728
+NOTICE:  BL2: Booting BL31
+NOTICE:  BL31: v2.13.0(release):ImmortalWrt v2025.07.11~78a0dfd9-1 (mt7988-spim-nand-ddr3)
+NOTICE:  BL31: Built : 03:00:36, Apr 14 2026
+
+
+U-Boot 2025.10-ImmortalWrt-r37753-914b6e73dfb7 (Apr 14 2026 - 03:00:36 +0000)
+
+CPU:   MediaTek MT7988
+Model: TP-Link TL-7DR7230 v2
+DRAM:  512 MiB
+Core:  48 devices, 20 uclasses, devicetree: embed
+spi-nand: spi_nand spi_nand@0: CASN page check failed
+spi-nand: spi_nand spi_nand@0: Fallback to read ID
+spi-nand: spi_nand spi_nand@0: dosilicon SPI NAND was found.
+spi-nand: spi_nand spi_nand@0: 128 MiB, block size: 128 KiB, page size: 2048, OOB size: 128
+MMC:   
+Loading Environment from UBI... Read 126976 bytes from volume ubootenv to 000000005f7c1d00
+Read 126976 bytes from volume ubootenv2 to 000000005f7e0d40
+OK
+In:    serial@11000000
+Out:   serial@11000000
+Err:   serial@11000000
+reset button found
+Loading Environment from UBI... UBI partition 'ubi' already selected
+Read 126976 bytes from volume ubootenv to 000000005f7c1d00
+Read 126976 bytes from volume ubootenv2 to 000000005f7e0d40
+OK
+Net:   MediaTek MT7988 built-in switch
+eth0: ethernet@15110100
+        ( ( ( OpenWrt ) ) )       U-Boot 2025.10-ImmortalWrt-r37753-914b6e73dfb7 (Apr 14 2026 - 03:00:36 +0000)
+      1. Run default boot command.
+      2. Boot system via TFTP.
+      3. Boot production system from NAND.
+      4. Boot recovery system from NAND.
+      5. Load production system via TFTP then write to NAND.
+      6. Load recovery system via TFTP then write to NAND.
+      7. Load BL31+U-Boot FIP via TFTP then write to NAND.
+      8. Load BL2 preloader via TFTP then write to NAND.
+      9. Reboot.
+      a. Reset all settings to factory defaults.
+      0. Exit
+  Press UP/DOWN to move, ENTER to select, ESC to quit
+No size specified -> Using max size (26791936)
+Read 26791936 bytes from volume fit to 0000000050000000
+
+## Checking Image at 50000000 ...
+   FIT image found
+   FIT description: ARM64 OpenWrt FIT (Flattened Image Tree)
+    Image 0 (kernel-1)
+     Description:  ARM64 OpenWrt Linux-6.6.94
+     Type:         Kernel Image
+     Compression:  gzip compressed
+     Data Start:   0x50001000
+     Data Size:    6724955 Bytes = 6.4 MiB
+     Architecture: AArch64
+     OS:           Linux
+     Load Address: 0x46000000
+     Entry Point:  0x46000000
+     Hash algo:    crc32
+     Hash value:   6c4e1b1a
+     Hash algo:    sha1
+     Hash value:   f067d0700821dd71219333a5c5f7d469177ea802
+    Image 1 (fdt-1)
+     Description:  ARM64 OpenWrt tplink_tl-7dr7230-v2 device tree blob
+     Type:         Flat Device Tree
+     Compression:  uncompressed
+     Data Start:   0x5066b000
+     Data Size:    43765 Bytes = 42.7 KiB
+     Architecture: AArch64
+     Load Address: 0x45f00000
+     Hash algo:    crc32
+     Hash value:   29808934
+     Hash algo:    sha1
+     Hash value:   620df1618cf5f10c6586a20e1bafe663f9f73f4a
+    Image 2 (rootfs-1)
+     Description:  ARM64 OpenWrt tplink_tl-7dr7230-v2 rootfs
+     Type:         Filesystem Image
+     Compression:  uncompressed
+     Data Start:   0x50676000
+     Data Size:    19894272 Bytes = 19 MiB
+     Hash algo:    crc32
+     Hash value:   351d057f
+     Hash algo:    sha1
+     Hash value:   341ab873135d34b5c8bf2dfe5fc0a0944393e735
+    Default Configuration: 'config-1'
+    Configuration 0 (config-1)
+     Description:  OpenWrt tplink_tl-7dr7230-v2
+     Kernel:       kernel-1
+     FDT:          fdt-1
+     Loadables:    rootfs-1
+## Checking hash(es) for FIT Image at 50000000 ...
+   Hash(es) for Image 0 (kernel-1): crc32+ sha1+ 
+   Hash(es) for Image 1 (fdt-1): crc32+ sha1+ 
+   Hash(es) for Image 2 (rootfs-1): crc32+ sha1+ 
+## Loading kernel (any) from FIT Image at 50000000 ...
+   Using 'config-1' configuration
+   Trying 'kernel-1' kernel subimage
+     Description:  ARM64 OpenWrt Linux-6.6.94
+     Type:         Kernel Image
+     Compression:  gzip compressed
+     Data Start:   0x50001000
+     Data Size:    6724955 Bytes = 6.4 MiB
+     Architecture: AArch64
+     OS:           Linux
+     Load Address: 0x46000000
+     Entry Point:  0x46000000
+     Hash algo:    crc32
+     Hash value:   6c4e1b1a
+     Hash algo:    sha1
+     Hash value:   f067d0700821dd71219333a5c5f7d469177ea802
+   Verifying Hash Integrity ... crc32+ sha1+ OK
+## Loading fdt (any) from FIT Image at 50000000 ...
+   Using 'config-1' configuration
+   Trying 'fdt-1' fdt subimage
+     Description:  ARM64 OpenWrt tplink_tl-7dr7230-v2 device tree blob
+     Type:         Flat Device Tree
+     Compression:  uncompressed
+     Data Start:   0x5066b000
+     Data Size:    43765 Bytes = 42.7 KiB
+     Architecture: AArch64
+     Load Address: 0x45f00000
+     Hash algo:    crc32
+     Hash value:   29808934
+     Hash algo:    sha1
+     Hash value:   620df1618cf5f10c6586a20e1bafe663f9f73f4a
+   Verifying Hash Integrity ... crc32+ sha1+ OK
+   Loading fdt from 0x5066b000 to 0x45f00000
+   Booting using the fdt blob at 0x45f00000
+Working FDT set to 45f00000
+## Loading loadables (any) from FIT Image at 50000000 ...
+   Trying 'rootfs-1' loadables subimage
+     Description:  ARM64 OpenWrt tplink_tl-7dr7230-v2 rootfs
+     Type:         Filesystem Image
+     Compression:  uncompressed
+     Data Start:   0x50676000
+     Data Size:    19894272 Bytes = 19 MiB
+     Hash algo:    crc32
+     Hash value:   351d057f
+     Hash algo:    sha1
+     Hash value:   341ab873135d34b5c8bf2dfe5fc0a0944393e735
+   Verifying Hash Integrity ... crc32+ sha1+ OK
+   Uncompressing Kernel Image to 46000000
+   Loading Device Tree to 000000005e7ee000, end 000000005e7fbaf4 ... OK
+Working FDT set to 5e7ee000
+
+Starting kernel ...
+
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x411fd090]
+[    0.000000] Linux version 6.6.94 (rz@rz) (aarch64-openwrt-linux-musl-gcc (OpenWrt GCC 13.3.0 r0-95caf7e1) 13.3.0, GNU ld (GNU Binutils) 2.42) #0 SMP Mon Jun 22 05:11:47 2026
+[    0.000000] Machine model: TP-Link TL-7DR7230 v2
+[    0.000000] OF: reserved mem: 0x0000000042ff0000..0x0000000042ffffff (64 KiB) map non-reusable ramoops@42ff0000
+[    0.000000] OF: reserved mem: 0x0000000043000000..0x000000004304ffff (320 KiB) nomap non-reusable secmon@43000000
+[    0.000000] OF: reserved mem: 0x000000004f600000..0x000000004f63ffff (256 KiB) nomap non-reusable wocpu0_emi@4F600000
+[    0.000000] OF: reserved mem: 0x000000004f640000..0x000000004f67ffff (256 KiB) nomap non-reusable wocpu1_emi@4F640000
+[    0.000000] OF: reserved mem: 0x000000004f680000..0x000000004f6bffff (256 KiB) nomap non-reusable wocpu2_emi@4F680000
+[    0.000000] OF: reserved mem: 0x000000004f700000..0x000000004fefffff (8192 KiB) nomap non-reusable wocpu_data@4F700000
+[    0.000000] OF: reserved mem: 0x0000000050000000..0x00000000500fffff (1024 KiB) nomap non-reusable wmcpu-reserved@50000000
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000040000000-0x000000005fffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   empty
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000040000000-0x0000000042ffffff]
+[    0.000000]   node   0: [mem 0x0000000043000000-0x000000004304ffff]
+[    0.000000]   node   0: [mem 0x0000000043050000-0x000000004f5fffff]
+[    0.000000]   node   0: [mem 0x000000004f600000-0x000000004f6bffff]
+[    0.000000]   node   0: [mem 0x000000004f6c0000-0x000000004f6fffff]
+[    0.000000]   node   0: [mem 0x000000004f700000-0x000000004fefffff]
+[    0.000000]   node   0: [mem 0x000000004ff00000-0x000000004fffffff]
+[    0.000000]   node   0: [mem 0x0000000050000000-0x00000000500fffff]
+[    0.000000]   node   0: [mem 0x0000000050100000-0x000000005fffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000040000000-0x000000005fffffff]
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.5
+[    0.000000] percpu: Embedded 28 pages/cpu s74600 r8192 d31896 u114688
+[    0.000000] pcpu-alloc: s74600 r8192 d31896 u114688 alloc=28*4096
+[    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2 
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: detected: GIC system register CPU interface
+[    0.000000] CPU features: detected: Spectre-BHB
+[    0.000000] CPU features: kernel page table isolation disabled by kernel configuration
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: console=ttyS0,115200n1 pci=pcie_bus_perf root=/dev/fit0 rootwait ubi.block=0,fit
+[    0.000000] Dentry cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 129024
+[    0.000000] mem auto-init: stack:off, heap alloc:off, heap free:off
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size adjusted to 0MB
+[    0.000000] software IO TLB: area num 4.
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size roundup to 1MB
+[    0.000000] software IO TLB: mapped [mem 0x000000005f480000-0x000000005f580000] (1MB)
+[    0.000000] Memory: 486480K/524288K available (10048K kernel code, 1572K rwdata, 3136K rodata, 576K init, 313K bss, 37808K reserved, 0K cma-reserved)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=3, Nodes=1
+[    0.000000] 
+[    0.000000] **********************************************************
+[    0.000000] **   NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE   **
+[    0.000000] **                                                      **
+[    0.000000] ** trace_printk() being used. Allocating extra memory.  **
+[    0.000000] **                                                      **
+[    0.000000] ** This means that this is a DEBUG kernel and it is     **
+[    0.000000] ** unsafe for production use.                           **
+[    0.000000] **                                                      **
+[    0.000000] ** If you see this message and you are not debugging    **
+[    0.000000] ** the kernel, report this immediately to your vendor!  **
+[    0.000000] **                                                      **
+[    0.000000] **   NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE NOTICE   **
+[    0.000000] **********************************************************
+[    0.000000] rcu: Hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=3.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=3
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] GICv3: GIC: Using split EOI/Deactivate mode
+[    0.000000] GICv3: 416 SPIs implemented
+[    0.000000] GICv3: 0 Extended SPIs implemented
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] GICv3: GICv3 features: 16 PPIs
+[    0.000000] GICv3: CPU0: found redistributor 0 region 0:0x000000000c080000
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] arch_timer: cp15 timer(s) running at 13.00MHz (phys).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x2ff89eacb, max_idle_ns: 440795202429 ns
+[    0.000000] sched_clock: 56 bits at 13MHz, resolution 76ns, wraps every 4398046511101ns
+[    0.000166] Calibrating delay loop (skipped), value calculated using timer frequency.. 26.00 BogoMIPS (lpj=130000)
+[    0.000173] pid_max: default: 32768 minimum: 301
+[    0.002168] Mount-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.002172] Mountpoint-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.003612] cacheinfo: Unable to detect cache hierarchy for CPU 0
+[    0.003893] RCU Tasks Trace: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=3.
+[    0.003976] rcu: Hierarchical SRCU implementation.
+[    0.003977] rcu: 	Max phase no-delay instances is 1000.
+[    0.004335] smp: Bringing up secondary CPUs ...
+[    0.004693] Detected VIPT I-cache on CPU1
+[    0.004726] GICv3: CPU1: found redistributor 1 region 0:0x000000000c0a0000
+[    0.004748] CPU1: Booted secondary processor 0x0000000001 [0x411fd090]
+[    0.005134] Detected VIPT I-cache on CPU2
+[    0.005155] GICv3: CPU2: found redistributor 2 region 0:0x000000000c0c0000
+[    0.005166] CPU2: Booted secondary processor 0x0000000002 [0x411fd090]
+[    0.005202] smp: Brought up 1 node, 3 CPUs
+[    0.005206] SMP: Total of 3 processors activated.
+[    0.005208] CPU features: detected: 32-bit EL0 Support
+[    0.005210] CPU features: detected: CRC32 instructions
+[    0.005239] CPU features: emulated: Privileged Access Never (PAN) using TTBR0_EL1 switching
+[    0.005242] CPU: All CPU(s) started at EL2
+[    0.005243] alternatives: applying system-wide alternatives
+[    0.008490] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+[    0.008501] futex hash table entries: 1024 (order: 4, 65536 bytes, linear)
+[    0.009276] pinctrl core: initialized pinctrl subsystem
+[    0.010015] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.010238] DMA: preallocated 128 KiB GFP_KERNEL pool for atomic allocations
+[    0.010270] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.010298] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.010557] thermal_sys: Registered thermal governor 'fair_share'
+[    0.010560] thermal_sys: Registered thermal governor 'bang_bang'
+[    0.010562] thermal_sys: Registered thermal governor 'step_wise'
+[    0.010564] thermal_sys: Registered thermal governor 'user_space'
+[    0.010604] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.010629] ASID allocator initialised with 65536 entries
+[    0.011341] pstore: Using crash dump compression: deflate
+[    0.011346] printk: console [ramoops-1] enabled
+[    0.011597] pstore: Registered ramoops as persistent store backend
+[    0.011601] ramoops: using 0x10000@0x42ff0000, ecc: 0
+[    0.013542] /soc/interrupt-controller@c000000: Fixed dependency cycle(s) with /soc/interrupt-controller@c000000
+[    0.017695] Modules: 28816 pages in range for non-PLT usage
+[    0.017701] Modules: 520336 pages in range for PLT usage
+[    0.018481] cryptd: max_cpu_qlen set to 1000
+[    0.020047] SCSI subsystem initialized
+[    0.020362] libata version 3.00 loaded.
+[    0.021287] clocksource: Switched to clocksource arch_sys_counter
+[    0.038892] NET: Registered PF_INET protocol family
+[    0.038974] IP idents hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.039870] tcp_listen_portaddr_hash hash table entries: 256 (order: 0, 4096 bytes, linear)
+[    0.039881] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.039890] TCP established hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.039907] TCP bind hash table entries: 4096 (order: 5, 131072 bytes, linear)
+[    0.039970] TCP: Hash tables configured (established 4096 bind 4096)
+[    0.040205] MPTCP token hash table entries: 512 (order: 1, 12288 bytes, linear)
+[    0.040279] UDP hash table entries: 256 (order: 1, 8192 bytes, linear)
+[    0.040292] UDP-Lite hash table entries: 256 (order: 1, 8192 bytes, linear)
+[    0.040423] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.040444] NET: Registered PF_XDP protocol family
+[    0.040453] PCI: CLS 0 bytes, default 64
+[    0.041344] workingset: timestamp_bits=46 max_order=17 bucket_order=0
+[    0.044840] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.044846] jffs2: version 2.2 (NAND) (SUMMARY) (LZMA) (RTIME) (CMODE_PRIORITY) (c) 2001-2006 Red Hat, Inc.
+[    0.076961] mtk-pcie-gen3 11300000.pcie: host bridge /soc/pcie@11300000 ranges:
+[    0.076984] mtk-pcie-gen3 11300000.pcie: Parsing ranges property...
+[    0.076996] mtk-pcie-gen3 11300000.pcie:       IO 0x0030000000..0x00301fffff -> 0x0030000000
+[    0.077008] mtk-pcie-gen3 11300000.pcie:      MEM 0x0030200000..0x0037ffffff -> 0x0030200000
+[    0.077034] /soc/pcie@11300000: Failed to get clk index: 0 ret: -517
+[    0.077043] mtk-pcie-gen3 11300000.pcie: failed to get clocks
+[    0.081431] Serial: 8250/16550 driver, 3 ports, IRQ sharing disabled
+[    0.082202] printk: console [ttyS0] disabled
+[    0.102458] 11000000.serial: ttyS0 at MMIO 0x11000000 (irq = 99, base_baud = 2500000) is a ST16650V2
+[    0.102491] printk: console [ttyS0] enabled
+[    1.075069] loop: module loaded
+[    1.080093] spi-nand spi0.0: CASN page check failed
+[    1.084997] spi-nand spi0.0: Fallback to read ID
+[    1.089680] spi-nand spi0.0: dosilicon SPI NAND was found.
+[    1.095172] spi-nand spi0.0: 128 MiB, block size: 128 KiB, page size: 2048, OOB size: 128
+[    1.103514] 5 fixed-partitions partitions found on MTD device spi0.0
+[    1.109995] Creating 5 MTD partitions on "spi0.0":
+[    1.114796] 0x000000000000-0x000000100000 : "bl2"
+[    1.120310] 0x000000100000-0x000000180000 : "u-boot-env"
+[    1.126041] 0x000000180000-0x000000580000 : "factory"
+[    1.133533] 0x000000580000-0x000000780000 : "fip"
+[    1.139501] 0x000000780000-0x000007800000 : "ubi"
+[    1.204900] ubi0: default fastmap pool size: 45
+[    1.209423] ubi0: default fastmap WL pool size: 22
+[    1.214209] ubi0: attaching mtd4
+[    1.548276] ubi0: scanning is finished
+[    1.556603] ubi0: attached mtd4 (name "ubi", size 112 MiB)
+[    1.562092] ubi0: PEB size: 131072 bytes (128 KiB), LEB size: 126976 bytes
+[    1.568954] ubi0: min./max. I/O unit sizes: 2048/2048, sub-page size 2048
+[    1.575732] ubi0: VID header offset: 2048 (aligned 2048), data offset: 4096
+[    1.582682] ubi0: good PEBs: 898, bad PEBs: 2, corrupted PEBs: 0
+[    1.588676] ubi0: user volume: 5, internal volumes: 1, max. volumes count: 128
+[    1.595888] ubi0: max/mean erase counter: 46/33, WL threshold: 4096, image sequence number: 1315581660
+[    1.605181] ubi0: available PEBs: 0, total reserved PEBs: 898, PEBs reserved for bad PEB handling: 18
+[    1.614390] ubi0: background thread "ubi_bgt0d" started, PID 218
+[    1.614677] block ubiblock0_2: created from ubi0:2(fit)
+[    1.628309] mt7530-mmio 15020000.switch: Failed to register DSA switch: -517
+[    1.772799] i2c_dev: i2c /dev entries driver
+[    1.777529] /soc/i2c@11003000/rt5190a@64: Fixed dependency cycle(s) with /soc/i2c@11003000/rt5190a@64/regulators/buck1
+[    1.793127] mtk-wdt 1001c000.watchdog: Watchdog enabled (timeout=31 sec, nowayout=0)
+[    1.805346] hw perfevents: enabled with armv8_cortex_a73 PMU driver, 7 counters available
+[    1.814254] NET: Registered PF_INET6 protocol family
+[    1.819523] Segment Routing with IPv6
+[    1.823193] In-situ OAM (IOAM) with IPv6
+[    1.827140] NET: Registered PF_PACKET protocol family
+[    1.832213] Bridge firewalling registered
+[    1.836246] 8021q: 802.1Q VLAN Support v1.8
+[    1.852219] mtk-pcie-gen3 11300000.pcie: host bridge /soc/pcie@11300000 ranges:
+[    1.859536] mtk-pcie-gen3 11300000.pcie: Parsing ranges property...
+[    1.865809] mtk-pcie-gen3 11300000.pcie:       IO 0x0030000000..0x00301fffff -> 0x0030000000
+[    1.874243] mtk-pcie-gen3 11300000.pcie:      MEM 0x0030200000..0x0037ffffff -> 0x0030200000
+[    1.882709] mtk-pcie-gen3 11300000.pcie: failed to get max link width
+[    2.127241] mtk-pcie-gen3 11300000.pcie: set IO trans window[0]: cpu_addr = 0x30000000, pci_addr = 0x30000000, size = 0x200000
+[    2.138631] mtk-pcie-gen3 11300000.pcie: set MEM trans window[1]: cpu_addr = 0x30200000, pci_addr = 0x30200000, size = 0x200000
+[    2.150094] mtk-pcie-gen3 11300000.pcie: set MEM trans window[2]: cpu_addr = 0x30400000, pci_addr = 0x30400000, size = 0x400000
+[    2.161556] mtk-pcie-gen3 11300000.pcie: set MEM trans window[3]: cpu_addr = 0x30800000, pci_addr = 0x30800000, size = 0x800000
+[    2.173019] mtk-pcie-gen3 11300000.pcie: set MEM trans window[4]: cpu_addr = 0x31000000, pci_addr = 0x31000000, size = 0x1000000
+[    2.184567] mtk-pcie-gen3 11300000.pcie: set MEM trans window[5]: cpu_addr = 0x32000000, pci_addr = 0x32000000, size = 0x2000000
+[    2.196116] mtk-pcie-gen3 11300000.pcie: set MEM trans window[6]: cpu_addr = 0x34000000, pci_addr = 0x34000000, size = 0x4000000
+[    2.207891] mtk-pcie-gen3 11300000.pcie: PCI host bridge to bus 0000:00
+[    2.214505] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    2.219981] pci_bus 0000:00: root bus resource [io  0x0000-0x1fffff] (bus address [0x30000000-0x301fffff])
+[    2.229621] pci_bus 0000:00: root bus resource [mem 0x30200000-0x37ffffff]
+[    2.236484] pci_bus 0000:00: scanning bus
+[    2.240501] pci 0000:00:00.0: [14c3:7988] type 01 class 0x060400
+[    2.246509] pci 0000:00:00.0: reg 0x10: [mem 0x00000000-0x00007fff 64bit]
+[    2.253345] pci 0000:00:00.0: PME# supported from D0 D3hot D3cold
+[    2.259428] pci 0000:00:00.0: PME# disabled
+[    2.264661] pci_bus 0000:00: fixups for bus
+[    2.268836] pci 0000:00:00.0: scanning [bus 00-00] behind bridge, pass 0
+[    2.275528] pci 0000:00:00.0: bridge configuration invalid ([bus 00-00]), reconfiguring
+[    2.283525] pci 0000:00:00.0: scanning [bus 00-00] behind bridge, pass 1
+[    2.290261] pci_bus 0000:01: scanning bus
+[    2.294285] pci 0000:01:00.0: [14c3:7992] type 00 class 0x028000
+[    2.300300] pci 0000:01:00.0: reg 0x10: [mem 0x00000000-0x001fffff 64bit]
+[    2.307092] pci 0000:01:00.0: reg 0x18: [mem 0x00000000-0x00007fff 64bit]
+[    2.313973] pci 0000:01:00.0: PME# supported from D0 D3hot D3cold
+[    2.320056] pci 0000:01:00.0: PME# disabled
+[    2.351322] pci_bus 0000:01: fixups for bus
+[    2.355494] pci_bus 0000:01: bus scan returning with max=01
+[    2.361054] pci_bus 0000:01: busn_res: [bus 01-ff] end is updated to 01
+[    2.367663] pci_bus 0000:00: bus scan returning with max=01
+[    2.373233] pci 0000:00:00.0: BAR 8: assigned [mem 0x30200000-0x304fffff]
+[    2.380008] pci 0000:00:00.0: BAR 0: assigned [mem 0x30500000-0x30507fff 64bit]
+[    2.387312] pci 0000:01:00.0: BAR 0: assigned [mem 0x30200000-0x303fffff 64bit]
+[    2.394619] pci 0000:01:00.0: BAR 2: assigned [mem 0x30400000-0x30407fff 64bit]
+[    2.401925] pci 0000:00:00.0: PCI bridge to [bus 01]
+[    2.406878] pci 0000:00:00.0:   bridge window [mem 0x30200000-0x304fffff]
+[    2.413665] pci 0000:00:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+[    2.422104] pci 0000:01:00.0: Max Payload Size set to  256/ 256 (was  128), Max Read Rq  256
+[    2.430597] pcieport 0000:00:00.0: assign IRQ: got 113
+[    2.435731] pcieport 0000:00:00.0: enabling device (0000 -> 0002)
+[    2.441824] pcieport 0000:00:00.0: enabling bus mastering
+[    2.447533] mtk-pcie-gen3 11300000.pcie: msi#0x0 address_hi 0x0 address_lo 0x11300c00 data 0
+[    2.455967] mtk-pcie-gen3 11300000.pcie: msi#0x1 address_hi 0x0 address_lo 0x11300c00 data 1
+[    2.464392] mtk-pcie-gen3 11300000.pcie: msi#0x2 address_hi 0x0 address_lo 0x11300c00 data 2
+[    2.472817] mtk-pcie-gen3 11300000.pcie: msi#0x3 address_hi 0x0 address_lo 0x11300c00 data 3
+[    2.481240] mtk-pcie-gen3 11300000.pcie: msi#0x4 address_hi 0x0 address_lo 0x11300c00 data 4
+[    2.489665] mtk-pcie-gen3 11300000.pcie: msi#0x5 address_hi 0x0 address_lo 0x11300c00 data 5
+[    2.498089] mtk-pcie-gen3 11300000.pcie: msi#0x6 address_hi 0x0 address_lo 0x11300c00 data 6
+[    2.506512] mtk-pcie-gen3 11300000.pcie: msi#0x7 address_hi 0x0 address_lo 0x11300c00 data 7
+[    2.514937] mtk-pcie-gen3 11300000.pcie: msi#0x8 address_hi 0x0 address_lo 0x11300c00 data 8
+[    2.523361] mtk-pcie-gen3 11300000.pcie: msi#0x9 address_hi 0x0 address_lo 0x11300c00 data 9
+[    2.531787] mtk-pcie-gen3 11300000.pcie: msi#0xa address_hi 0x0 address_lo 0x11300c00 data 10
+[    2.540296] mtk-pcie-gen3 11300000.pcie: msi#0xb address_hi 0x0 address_lo 0x11300c00 data 11
+[    2.548806] mtk-pcie-gen3 11300000.pcie: msi#0xc address_hi 0x0 address_lo 0x11300c00 data 12
+[    2.557318] mtk-pcie-gen3 11300000.pcie: msi#0xd address_hi 0x0 address_lo 0x11300c00 data 13
+[    2.565829] mtk-pcie-gen3 11300000.pcie: msi#0xe address_hi 0x0 address_lo 0x11300c00 data 14
+[    2.574339] mtk-pcie-gen3 11300000.pcie: msi#0xf address_hi 0x0 address_lo 0x11300c00 data 15
+[    2.582851] mtk-pcie-gen3 11300000.pcie: msi#0x10 address_hi 0x0 address_lo 0x11300c00 data 16
+[    2.591448] mtk-pcie-gen3 11300000.pcie: msi#0x11 address_hi 0x0 address_lo 0x11300c00 data 17
+[    2.600044] mtk-pcie-gen3 11300000.pcie: msi#0x12 address_hi 0x0 address_lo 0x11300c00 data 18
+[    2.608641] mtk-pcie-gen3 11300000.pcie: msi#0x13 address_hi 0x0 address_lo 0x11300c00 data 19
+[    2.617238] mtk-pcie-gen3 11300000.pcie: msi#0x14 address_hi 0x0 address_lo 0x11300c00 data 20
+[    2.625837] mtk-pcie-gen3 11300000.pcie: msi#0x15 address_hi 0x0 address_lo 0x11300c00 data 21
+[    2.634433] mtk-pcie-gen3 11300000.pcie: msi#0x16 address_hi 0x0 address_lo 0x11300c00 data 22
+[    2.643032] mtk-pcie-gen3 11300000.pcie: msi#0x17 address_hi 0x0 address_lo 0x11300c00 data 23
+[    2.651628] mtk-pcie-gen3 11300000.pcie: msi#0x18 address_hi 0x0 address_lo 0x11300c00 data 24
+[    2.660224] mtk-pcie-gen3 11300000.pcie: msi#0x19 address_hi 0x0 address_lo 0x11300c00 data 25
+[    2.668821] mtk-pcie-gen3 11300000.pcie: msi#0x1a address_hi 0x0 address_lo 0x11300c00 data 26
+[    2.677419] mtk-pcie-gen3 11300000.pcie: msi#0x1b address_hi 0x0 address_lo 0x11300c00 data 27
+[    2.686016] mtk-pcie-gen3 11300000.pcie: msi#0x1c address_hi 0x0 address_lo 0x11300c00 data 28
+[    2.694613] mtk-pcie-gen3 11300000.pcie: msi#0x1d address_hi 0x0 address_lo 0x11300c00 data 29
+[    2.703211] mtk-pcie-gen3 11300000.pcie: msi#0x1e address_hi 0x0 address_lo 0x11300c00 data 30
+[    2.711810] mtk-pcie-gen3 11300000.pcie: msi#0x1f address_hi 0x0 address_lo 0x11300c00 data 31
+[    2.720757] mtk-pcie-gen3 11300000.pcie: msi#0x0 address_hi 0x0 address_lo 0x11300c00 data 0
+[    2.729251] pcieport 0000:00:00.0: PME: Signaling with IRQ 114
+[    2.735189] pcieport 0000:00:00.0: AER: enabled with IRQ 114
+[    2.740868] pcieport 0000:00:00.0: save config 0x00: 0x798814c3
+[    2.746781] pcieport 0000:00:00.0: save config 0x04: 0x00100406
+[    2.752693] pcieport 0000:00:00.0: save config 0x08: 0x06040001
+[    2.758599] pcieport 0000:00:00.0: save config 0x0c: 0x00010000
+[    2.764507] pcieport 0000:00:00.0: save config 0x10: 0x30500004
+[    2.770414] pcieport 0000:00:00.0: save config 0x14: 0x00000000
+[    2.776322] pcieport 0000:00:00.0: save config 0x18: 0x00010100
+[    2.782230] pcieport 0000:00:00.0: save config 0x1c: 0x000001f1
+[    2.788137] pcieport 0000:00:00.0: save config 0x20: 0x30403020
+[    2.794045] pcieport 0000:00:00.0: save config 0x24: 0x0001fff1
+[    2.799952] pcieport 0000:00:00.0: save config 0x28: 0x00000000
+[    2.805860] pcieport 0000:00:00.0: save config 0x2c: 0x00000000
+[    2.811767] pcieport 0000:00:00.0: save config 0x30: 0x00000000
+[    2.817674] pcieport 0000:00:00.0: save config 0x34: 0x00000080
+[    2.823581] pcieport 0000:00:00.0: save config 0x38: 0x00000000
+[    2.829488] pcieport 0000:00:00.0: save config 0x3c: 0x00020171
+[    2.836012] FIT: Detected U-Boot 2025.10-ImmortalWrt-r37753-914b6e73dfb7
+[    2.842720] FIT: Selected configuration: "config-1" (OpenWrt tplink_tl-7dr7230-v2)
+[    2.850283] FIT:           kernel sub-image 0x00001000..0x0066ad5a "kernel-1" (ARM64 OpenWrt Linux-6.6.94) 
+[    2.860019] FIT:          flat_dt sub-image 0x0066b000..0x00675af4 "fdt-1" (ARM64 OpenWrt tplink_tl-7dr7230-v2 device tree blob) 
+[    2.871661] FIT:       filesystem sub-image 0x00676000..0x0196efff "rootfs-1" (ARM64 OpenWrt tplink_tl-7dr7230-v2 rootfs) 
+[    2.882954] block ubiblock0_2: mapped 1 uImage.FIT filesystem sub-image as /dev/fit0
+[    2.891651] mt7530-mmio 15020000.switch: Failed to register DSA switch: -517
+[    3.173722] (unnamed net_device) (dummy): netif_napi_add_weight() called with weight 256
+[    3.182343] mtk_soc_eth 15100000.ethernet eth0: mediatek frame engine at 0xffffffc082480000, irq 106
+[    3.191977] mtk_soc_eth 15100000.ethernet eth1: mediatek frame engine at 0xffffffc082480000, irq 106
+[    3.240639] MediaTek MT7988 PHY mt7530-0:01: Led green:lan renamed to green:lan_1 due to name collision
+[    3.269153] MediaTek MT7988 PHY mt7530-0:02: Led green:lan renamed to green:lan_2 due to name collision
+[    3.297785] MediaTek MT7988 PHY mt7530-0:03: Led green:lan renamed to green:lan_3 due to name collision
+[    3.307303] mt7530-mmio 15020000.switch: configuring for fixed/internal link mode
+[    3.314790] mt7530-mmio 15020000.switch: Link is Up - 10Gbps/Full - flow control rx/tx
+[    3.344426] mt7530-mmio 15020000.switch lan4 (uninitialized): PHY [mt7530-0:00] driver [MediaTek MT7988 PHY] (irq=116)
+[    3.355131] mt7530-mmio 15020000.switch: nonfatal error -34 setting MTU to 1500 on port 0
+[    3.393865] mt7530-mmio 15020000.switch lan3 (uninitialized): PHY [mt7530-0:01] driver [MediaTek MT7988 PHY] (irq=117)
+[    3.404565] mt7530-mmio 15020000.switch: nonfatal error -34 setting MTU to 1500 on port 1
+[    3.443233] mt7530-mmio 15020000.switch lan2 (uninitialized): PHY [mt7530-0:02] driver [MediaTek MT7988 PHY] (irq=118)
+[    3.453931] mt7530-mmio 15020000.switch: nonfatal error -34 setting MTU to 1500 on port 2
+[    3.492573] mt7530-mmio 15020000.switch lan1 (uninitialized): PHY [mt7530-0:03] driver [MediaTek MT7988 PHY] (irq=119)
+[    3.503271] mt7530-mmio 15020000.switch: nonfatal error -34 setting MTU to 1500 on port 3
+[    3.511690] eth0: mtu greater than device maximum
+[    3.516384] mtk_soc_eth 15100000.ethernet eth0: error -22 setting MTU to 1504 to include DSA overhead
+[    3.525596] mtk_soc_eth 15100000.ethernet eth0: entered promiscuous mode
+[    3.532298] DSA: tree 0 setup
+[    3.535256] mt7530-nl: genl_register_family_with_ops 
+[    3.540549] clk: Disabling unused clocks
+[    3.547776] VFS: Mounted root (squashfs filesystem) readonly on device 259:0.
+[    3.555070] Freeing unused kernel memory: 576K
+[    3.559534] Run /sbin/init as init process
+[    3.563626]   with arguments:
+[    3.566581]     /sbin/init
+[    3.569276]   with environment:
+[    3.572411]     HOME=/
+[    3.574758]     TERM=linux
+[    3.700997] init: Console is alive
+[    3.704498] init: - watchdog -
+[    3.831313] random: crng init done
+[    4.193611] kmodloader: loading kernel modules from /etc/modules-boot.d/*
+[    4.210368] rtl8261d: loading out-of-tree module taints kernel.
+[    4.222397] usbcore: registered new interface driver usbfs
+[    4.227905] usbcore: registered new interface driver hub
+[    4.233246] usbcore: registered new device driver usb
+[    4.239286] raid6: skipped pq benchmark and selected neonx8
+[    4.244872] raid6: using neon recovery algorithm
+[    4.249929] xor: measuring software checksum speed
+[    4.255172]    8regs           :  7398 MB/sec
+[    4.259971]    32regs          :  7226 MB/sec
+[    4.264884]    arm64_neon      :  5790 MB/sec
+[    4.269228] xor: using function: 8regs (7398 MB/sec)
+[    4.362865] Btrfs loaded, zoned=no, fsverity=no
+[    4.388795] mediatek_soc_hnat 15100000.hnat: wan = wan
+[    4.393946] mediatek_soc_hnat 15100000.hnat: lan = lan
+[    4.399072] mediatek_soc_hnat 15100000.hnat: lan2 = eth2
+[    4.404373] mediatek_soc_hnat 15100000.hnat: ppd = eth0
+[    4.409584] mediatek_soc_hnat 15100000.hnat: gmac num = 3
+[    4.414976] mediatek_soc_hnat 15100000.hnat: ppe num = 3
+[    4.420485] mediatek_soc_hnat 15100000.hnat: ext device prefix = usb
+[    4.426829] mediatek_soc_hnat 15100000.hnat: ext device prefix = wwan
+[    4.433257] mediatek_soc_hnat 15100000.hnat: ext device prefix = rmnet
+[    4.439769] mediatek_soc_hnat 15100000.hnat: ext device prefix = eth3
+[    4.446197] mediatek_soc_hnat 15100000.hnat: ext device prefix = eth4
+[    4.452624] mediatek_soc_hnat 15100000.hnat: ext device prefix = phy
+[    4.460657] mediatek_soc_hnat 15100000.hnat: PPE0 entry number = 32768
+[    4.478785] mediatek_soc_hnat 15100000.hnat: PPE0 hwnat start
+[    4.486210] mediatek_soc_hnat 15100000.hnat: PPE1 entry number = 32768
+[    4.504333] mediatek_soc_hnat 15100000.hnat: PPE1 hwnat start
+[    4.511755] mediatek_soc_hnat 15100000.hnat: PPE2 entry number = 32768
+[    4.529876] mediatek_soc_hnat 15100000.hnat: PPE2 hwnat start
+[    4.535652] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.540950] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.546250] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.551549] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.556846] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.562145] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.567442] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.572766] hnat roaming work enable
+[    4.578950] warp_module_init(): module init and register callback for warp
+[    4.585857] create warp_ctrl ok!!!
+[    4.589306] wed_get_slot_map(): assign slot_id:0 for entry: 0!
+[    4.595153] wed_get_slot_map(): assign slot_id:1 for entry: 1!
+[    4.600979] wed_get_slot_map(): assign slot_id:2 for entry: 2!
+[    4.608028] usbcore: registered new interface driver usb-storage
+[    4.614544] usbcore: registered new interface driver uas
+[    4.619961] kmodloader: done loading kernel modules from /etc/modules-boot.d/*
+[    4.637654] init: - preinit -
+[    4.846451] mtk_soc_eth 15100000.ethernet wan: renamed from eth1
+[    4.910786] mtk_soc_eth 15100000.ethernet eth0: configuring for fixed/internal link mode
+[    4.918934] mtk_soc_eth 15100000.ethernet eth0: Link is Up - 10Gbps/Full - flow control rx/tx
+[    4.919627] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.932870] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.949581] mt7530-mmio 15020000.switch lan1: configuring for phy/internal link mode
+[    4.957470] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    4.959252] mt7530-mmio 15020000.switch lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[    4.962837] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+Press the [f] key and hit [enter] to enter failsafe mode
+Press the [1], [2], [3] or [4] key and hit [enter] to select the debug level
+4
+[    6.697476] mount_root: loading kmods from internal overlay
+[    6.714209] kmodloader: loading kernel modules from //etc/modules-boot.d/*
+[    6.723403] kmodloader: done loading kernel modules from //etc/modules-boot.d/*
+[    6.901428] block: attempting to load /tmp/overlay/upper/etc/config/fstab
+[    6.910079] block: unable to load configuration (fstab: Entry not found)
+[    6.916818] block: attempting to load /tmp/overlay/etc/config/fstab
+[    6.923125] block: unable to load configuration (fstab: Entry not found)
+[    6.929842] block: attempting to load /etc/config/fstab
+[    6.949915] block: extroot: not configured
+[    6.956086] UBIFS (ubi0:4): Mounting in unauthenticated mode
+[    6.961797] UBIFS (ubi0:4): background thread "ubifs_bgt0_4" started, PID 836
+[    6.984016] UBIFS (ubi0:4): recovery needed
+[    7.057877] UBIFS (ubi0:4): recovery completed
+[    7.062435] UBIFS (ubi0:4): UBIFS: mounted UBI device 0, volume 4, name "rootfs_data"
+[    7.070255] UBIFS (ubi0:4): LEB size: 126976 bytes (124 KiB), min./max. I/O unit sizes: 2048 bytes/2048 bytes
+[    7.080170] UBIFS (ubi0:4): FS size: 58916864 bytes (56 MiB, 464 LEBs), max 474 LEBs, journal size 2920448 bytes (2 MiB, 23 LEBs)
+[    7.091809] UBIFS (ubi0:4): reserved for root: 2782788 bytes (2717 KiB)
+[    7.098429] UBIFS (ubi0:4): media format: w5/r0 (latest is w5/r0), UUID AD811A68-98E3-40D7-8974-7EA04A6D78FA, small LPT model
+[    7.110894] block: attempting to load /tmp/ubifs_cfg/upper/etc/config/fstab
+[    7.122190] block: extroot: not configured
+[    7.126341] UBIFS (ubi0:4): un-mount UBI device 0
+[    7.131043] UBIFS (ubi0:4): background thread "ubifs_bgt0_4" stops
+[    7.139479] UBIFS (ubi0:4): Mounting in unauthenticated mode
+[    7.145190] UBIFS (ubi0:4): background thread "ubifs_bgt0_4" started, PID 842
+[    7.193542] UBIFS (ubi0:4): UBIFS: mounted UBI device 0, volume 4, name "rootfs_data"
+[    7.201377] UBIFS (ubi0:4): LEB size: 126976 bytes (124 KiB), min./max. I/O unit sizes: 2048 bytes/2048 bytes
+[    7.211295] UBIFS (ubi0:4): FS size: 58916864 bytes (56 MiB, 464 LEBs), max 474 LEBs, journal size 2920448 bytes (2 MiB, 23 LEBs)
+[    7.222946] UBIFS (ubi0:4): reserved for root: 2782788 bytes (2717 KiB)
+[    7.229554] UBIFS (ubi0:4): media format: w5/r0 (latest is w5/r0), UUID AD811A68-98E3-40D7-8974-7EA04A6D78FA, small LPT model
+[    7.244368] mount_root: loading kmods from internal overlay
+[    7.265929] kmodloader: loading kernel modules from /tmp/overlay/upper/etc/modules-boot.d/*
+[    7.275648] kmodloader: done loading kernel modules from /tmp/overlay/upper/etc/modules-boot.d/*
+[    7.367986] block: attempting to load /tmp/overlay/upper/etc/config/fstab
+[    7.377690] block: extroot: not configured
+[    7.383234] block: attempting to load /tmp/ubifs_cfg/upper/etc/config/fstab
+[    7.390302] block: extroot: not configured
+[    7.395882] mount_root: switching to ubifs overlay
+[    7.406505] overlayfs: null uuid detected in lower fs '/', falling back to xino=off,index=off,nfs_export=off.
+[    7.419565] urandom-seed: Seeding with /etc/urandom.seed
+preinit: wifi_e2p: starting
+preinit: wifi_e2p: board=tplink,tl-7dr7230-v2
+preinit: wifi_e2p: /lib/firmware/e2p already exists, skip
+[    7.487413] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[    7.504089] mt7530-mmio 15020000.switch lan1: Link is Down
+[    7.563147] procd: Change state 0 -> 1
+[    7.566940] procd: - early -
+[    7.570243] procd: Watchdog handover: fd=3
+[    7.574378] procd: - watchdog -
+[    7.578119] procd: Ping
+[    7.580594] procd: Opened watchdog with timeout 30s
+[    7.585504] procd: Watchdog does not have CARDRESET support
+[    7.606961] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/mem/full","SUBSYSTEM":"mem","SYNTH_UUID":"0","MAJOR":"1","MINOR":"7","DEVNAME":"full","DEVMODE":"0666","SEQNUM":"861"}}
+[    7.623399] procd: Command: makedev
+[    7.626910] procd:  /dev/full
+[    7.629897] procd:  0666
+[    7.632515] procd: Message:
+[    7.635332] procd:  ACTION=add
+[    7.638414] procd:  DEVPATH=/devices/virtual/mem/full
+[    7.643666] procd:  SUBSYSTEM=mem
+[    7.647002] procd:  SYNTH_UUID=0
+[    7.650250] procd:  MAJOR=1
+[    7.653074] procd:  MINOR=7
+[    7.655888] procd:  DEVNAME=full
+[    7.659136] procd:  DEVMODE=0666
+[    7.662392] procd:  SEQNUM=861
+[    7.665511] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/mem/null","SUBSYSTEM":"mem","SYNTH_UUID":"0","MAJOR":"1","MINOR":"3","DEVNAME":"null","DEVMODE":"0666","SEQNUM":"862"}}
+[    7.681874] procd: Command: makedev
+[    7.685382] procd:  /dev/null
+[    7.688370] procd:  0666
+[    7.690923] procd: Message:
+[    7.693744] procd:  ACTION=add
+[    7.696819] procd:  DEVPATH=/devices/virtual/mem/null
+[    7.701895] procd:  SUBSYSTEM=mem
+[    7.705230] procd:  SYNTH_UUID=0
+[    7.708478] procd:  MAJOR=1
+[    7.711298] procd:  MINOR=3
+[    7.714113] procd:  DEVNAME=null
+[    7.717361] procd:  DEVMODE=0666
+[    7.720609] procd:  SEQNUM=862
+[    7.723704] procd: Command: exec
+[    7.726951] procd:  /bin/ln
+[    7.729766] procd:  -s
+[    7.732151] procd:  /proc/self/fd
+[    7.735485] procd:  /dev/fd
+[    7.738299] procd: Message:
+[    7.741113] procd:  ACTION=add
+[    7.744195] procd:  DEVPATH=/devices/virtual/mem/null
+[    7.749265] procd:  SUBSYSTEM=mem
+[    7.752610] procd:  SYNTH_UUID=0
+[    7.755859] procd:  MAJOR=1
+[    7.758674] procd:  MINOR=3
+[    7.761495] procd:  DEVNAME=null
+[    7.764744] procd:  DEVMODE=0666
+[    7.767993] procd:  SEQNUM=862
+[    7.771253] procd: Launched hotplug exec instance, pid=916
+[    7.776822] procd: Command: exec
+[    7.780071] procd:  /bin/ln
+[    7.782894] procd:  -s
+[    7.785275] procd:  /proc/self/fd/0
+[    7.788783] procd:  /dev/stdin
+[    7.791867] procd: Message:
+[    7.794682] procd:  ACTION=add
+[    7.797758] procd:  DEVPATH=/devices/virtual/mem/null
+[    7.802843] procd:  SUBSYSTEM=mem
+[    7.806162] procd:  SYNTH_UUID=0
+[    7.809393] procd:  MAJOR=1
+[    7.812197] procd:  MINOR=3
+[    7.814995] procd:  DEVNAME=null
+[    7.818225] procd:  DEVMODE=0666
+[    7.821462] procd:  SEQNUM=862
+[    7.824526] procd: Command: exec
+[    7.827757] procd:  /bin/ln
+[    7.830554] procd:  -s
+[    7.832923] procd:  /proc/self/fd/1
+[    7.836415] procd:  /dev/stdout
+[    7.839558] procd: Message:
+[    7.842365] procd:  ACTION=add
+[    7.845423] procd:  DEVPATH=/devices/virtual/mem/null
+[    7.850475] procd:  SUBSYSTEM=mem
+[    7.853799] procd:  SYNTH_UUID=0
+[    7.857030] procd:  MAJOR=1
+[    7.859828] procd:  MINOR=3
+[    7.862630] procd:  DEVNAME=null
+[    7.865862] procd:  DEVMODE=0666
+[    7.869093] procd:  SEQNUM=862
+[    7.872161] procd: Command: exec
+[    7.875393] procd:  /bin/ln
+[    7.878189] procd:  -s
+[    7.880552] procd:  /proc/self/fd/2
+[    7.884048] procd:  /dev/stderr
+[    7.887192] procd: Message:
+[    7.889989] procd:  ACTION=add
+[    7.893052] procd:  DEVPATH=/devices/virtual/mem/null
+[    7.898106] procd:  SUBSYSTEM=mem
+[    7.901428] procd:  SYNTH_UUID=0
+[    7.904659] procd:  MAJOR=1
+[    7.907456] procd:  MINOR=3
+[    7.910252] procd:  DEVNAME=null
+[    7.913488] procd:  DEVMODE=0666
+[    7.916720] procd:  SEQNUM=862
+[    7.919800] procd: Finished hotplug exec instance, pid=916
+[    7.925449] procd: Launched hotplug exec instance, pid=917
+[    7.930981] procd: Finished hotplug exec instance, pid=917
+[    7.936631] procd: Launched hotplug exec instance, pid=918
+[    7.942249] procd: Finished hotplug exec instance, pid=918
+[    7.947896] procd: Launched hotplug exec instance, pid=919
+[    7.953436] procd: Finished hotplug exec instance, pid=919
+[    7.958967] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/misc/loop-control","SUBSYSTEM":"misc","SYNTH_UUID":"0","MAJOR":"10","MINOR":"237","DEVNAME":"loop-control","SEQNUM":"863"}}
+[    7.975780] procd: Command: makedev
+[    7.979273] procd:  /dev/loop-control
+[    7.982944] procd:  0600
+[    7.985480] procd: Message:
+[    7.988277] procd:  ACTION=add
+[    7.991341] procd:  DEVPATH=/devices/virtual/misc/loop-control
+[    7.997175] procd:  SUBSYSTEM=misc
+[    8.000579] procd:  SYNTH_UUID=0
+[    8.003817] procd:  MAJOR=10
+[    8.006702] procd:  MINOR=237
+[    8.009673] procd:  DEVNAME=loop-control
+[    8.013604] procd:  SEQNUM=863
+[    8.016801] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/misc/btrfs-control","SUBSYSTEM":"misc","SYNTH_UUID":"0","MAJOR":"10","MINOR":"234","DEVNAME":"btrfs-control","SEQNUM":"864"}}
+[    8.033733] procd: Command: makedev
+[    8.037230] procd:  /dev/btrfs-control
+sendto()[    8.040991] procd:  0600
+: Network unreac[    8.044218] procd: Message:
+hable
+[    8.048383] procd:  ACTION=add
+[    8.052036] procd:  DEVPATH=/devices/virtual/misc/btrfs-control
+[    8.057957] procd:  SUBSYSTEM=misc
+[    8.061367] procd:  SYNTH_UUID=0
+[    8.064599] procd:  MAJOR=10
+[    8.067482] procd:  MINOR=234
+[    8.070453] procd:  DEVNAME=btrfs-control
+[    8.074493] procd:  SEQNUM=864
+[    8.077713] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/misc/ubi_ctrl","SUBSYSTEM":"misc","SYNTH_UUID":"0","MAJOR":"10","MINOR":"127","DEVNAME":"ubi_ctrl","SEQNUM":"865"}}
+[    8.093789] procd: Command: makedev
+[    8.097281] procd:  /dev/ubi_ctrl
+[    8.100598] procd:  0600
+[    8.103142] procd: Message:
+[    8.105939] procd:  ACTION=add
+[    8.108997] procd:  DEVPATH=/devices/virtual/misc/ubi_ctrl
+[    8.114489] procd:  SUBSYSTEM=misc
+[    8.117894] procd:  SYNTH_UUID=0
+[    8.121124] procd:  MAJOR=10
+[    8.124017] procd:  MINOR=127
+[    8.126988] procd:  DEVNAME=ubi_ctrl
+[    8.130567] procd:  SEQNUM=865
+[    8.133732] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/misc/hw_random","SUBSYSTEM":"misc","SYNTH_UUID":"0","MAJOR":"10","MINOR":"183","DEVNAME":"hwrng","SEQNUM":"866"}}
+[    8.149617] procd: Command: makedev
+[    8.153115] procd:  /dev/hwrng
+[    8.156172] procd:  0600
+[    8.158708] procd: Message:
+[    8.161511] procd:  ACTION=add
+[    8.164569] procd:  DEVPATH=/devices/virtual/misc/hw_random
+[    8.170142] procd:  SUBSYSTEM=misc
+[    8.173552] procd:  SYNTH_UUID=0
+[    8.176783] procd:  MAJOR=10
+[    8.179667] procd:  MINOR=183
+[    8.182643] procd:  DEVNAME=hwrng
+[    8.185961] procd:  SEQNUM=866
+[    8.189119] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/1001c000.watchdog/misc/watchdog","SUBSYSTEM":"misc","SYNTH_UUID":"0","MAJOR":"10","MINOR":"130","DEVNAME":"watchdog","SEQNUM":"867"}}
+[    8.207171] procd: Command: makedev
+[    8.210663] procd:  /dev/watchdog
+[    8.213991] procd:  0600
+[    8.216527] procd: Message:
+[    8.219324] procd:  ACTION=add
+[    8.222390] procd:  DEVPATH=/devices/platform/soc/1001c000.watchdog/misc/watchdog
+[    8.229872] procd:  SUBSYSTEM=misc
+[    8.233306] procd:  SYNTH_UUID=0
+[    8.236538] procd:  MAJOR=10
+[    8.239421] procd:  MINOR=130
+[    8.242398] procd:  DEVNAME=watchdog
+[    8.245975] procd:  SEQNUM=867
+[    8.249133] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/pmsg/pmsg0","SUBSYSTEM":"pmsg","SYNTH_UUID":"0","MAJOR":"253","MINOR":"0","DEVNAME":"pmsg0","DEVMODE":"0220","SEQNUM":"868"}}
+[    8.266072] procd: Command: makedev
+[    8.269564] procd:  /dev/pmsg0
+[    8.272627] procd:  0600
+[    8.275163] procd: Message:
+[    8.277960] procd:  ACTION=add
+[    8.281017] procd:  DEVPATH=/devices/virtual/pmsg/pmsg0
+[    8.286248] procd:  SUBSYSTEM=pmsg
+[    8.289652] procd:  SYNTH_UUID=0
+[    8.292889] procd:  MAJOR=253
+[    8.295860] procd:  MINOR=0
+[    8.298656] procd:  DEVNAME=pmsg0
+[    8.301981] procd:  DEVMODE=0220
+[    8.305212] procd:  SEQNUM=868
+[    8.308397] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/tty/ptmx","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"5","MINOR":"2","DEVNAME":"ptmx","DEVMODE":"0666","SEQNUM":"869"}}
+[    8.324742] procd: Command: makedev
+[    8.328233] procd:  /dev/ptmx
+[    8.331203] procd:  0666
+[    8.333744] procd: Message:
+[    8.336542] procd:  ACTION=add
+[    8.339599] procd:  DEVPATH=/devices/virtual/tty/ptmx
+[    8.344658] procd:  SUBSYSTEM=tty
+[    8.347976] procd:  SYNTH_UUID=0
+[    8.351207] procd:  MAJOR=5
+[    8.354010] procd:  MINOR=2
+[    8.356808] procd:  DEVNAME=ptmx
+[    8.360039] procd:  DEVMODE=0666
+[    8.363278] procd:  SEQNUM=869
+[    8.366364] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/tty/console","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"5","MINOR":"1","DEVNAME":"console","SEQNUM":"870"}}
+[    8.381828] procd: Command: makedev
+[    8.385319] procd:  /dev/console
+[    8.388551] procd:  0600
+[    8.391086] procd: Message:
+[    8.393893] procd:  ACTION=add
+[    8.396951] procd:  DEVPATH=/devices/virtual/tty/console
+[    8.402271] procd:  SUBSYSTEM=tty
+[    8.405588] procd:  SYNTH_UUID=0
+[    8.408819] procd:  MAJOR=5
+[    8.411623] procd:  MINOR=1
+[    8.414421] procd:  DEVNAME=console
+[    8.417912] procd:  SEQNUM=870
+[    8.421074] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/serial8250/tty/ttyS2","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"4","MINOR":"66","DEVNAME":"ttyS2","SEQNUM":"871"}}
+[    8.437305] procd: Command: makedev
+[    8.440797] procd:  /dev/ttyS2
+[    8.443859] procd:  0660
+[    8.446396] procd:  dialout
+[    8.449192] procd: Message:
+[    8.451995] procd:  ACTION=add
+[    8.455053] procd:  DEVPATH=/devices/platform/serial8250/tty/ttyS2
+[    8.461234] procd:  SUBSYSTEM=tty
+[    8.464557] procd:  SYNTH_UUID=0
+[    8.467789] procd:  MAJOR=4
+[    8.470586] procd:  MINOR=66
+[    8.473477] procd:  DEVNAME=ttyS2
+[    8.476795] procd:  SEQNUM=871
+[    8.480895] procd: Command: makedev
+[    8.484404] procd:  /dev/ttyS2
+[    8.487462] procd:  0600
+[    8.489997] procd: Message:
+[    8.492813] procd:  ACTION=add
+[    8.495871] procd:  DEVPATH=/devices/platform/serial8250/tty/ttyS2
+[    8.502058] procd:  SUBSYSTEM=tty
+[    8.505376] procd:  SYNTH_UUID=0
+[    8.508606] procd:  MAJOR=4
+[    8.511410] procd:  MINOR=66
+[    8.514294] procd:  DEVNAME=ttyS2
+[    8.517611] procd:  SEQNUM=871
+[    8.520766] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11000000.serial/tty/ttyS0","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"4","MINOR":"64","DEVNAME":"ttyS0","SEQNUM":"872"}}
+[    8.537777] procd: Command: makedev
+[    8.541269] procd:  /dev/ttyS0
+[    8.544332] procd:  0660
+[    8.546868] procd:  dialout
+[    8.549664] procd: Message:
+[    8.552468] procd:  ACTION=add
+[    8.555525] procd:  DEVPATH=/devices/platform/soc/11000000.serial/tty/ttyS0
+[    8.562492] procd:  SUBSYSTEM=tty
+[    8.565810] procd:  SYNTH_UUID=0
+[    8.569040] procd:  MAJOR=4
+[    8.571846] procd:  MINOR=64
+[    8.574731] procd:  DEVNAME=ttyS0
+[    8.578047] procd:  SEQNUM=872
+[    8.581148] procd: Command: makedev
+[    8.584645] procd:  /dev/ttyS0
+[    8.587702] procd:  0600
+[    8.590237] procd: Message:
+[    8.593040] procd:  ACTION=add
+[    8.596098] procd:  DEVPATH=/devices/platform/soc/11000000.serial/tty/ttyS0
+[    8.603066] procd:  SUBSYSTEM=tty
+[    8.606384] procd:  SYNTH_UUID=0
+[    8.609614] procd:  MAJOR=4
+[    8.612419] procd:  MINOR=64
+[    8.615303] procd:  DEVNAME=ttyS0
+[    8.618620] procd:  SEQNUM=872
+[    8.621837] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/tty/tty","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"5","MINOR":"0","DEVNAME":"tty","DEVMODE":"0666","SEQNUM":"873"}}
+[    8.638014] procd: Command: makedev
+[    8.641511] procd:  /dev/tty
+[    8.644395] procd:  0666
+[    8.646930] procd: Message:
+[    8.649728] procd:  ACTION=add
+[    8.652789] procd:  DEVPATH=/devices/virtual/tty/tty
+[    8.657755] procd:  SUBSYSTEM=tty
+[    8.661080] procd:  SYNTH_UUID=0
+[    8.664331] procd:  MAJOR=5
+[    8.667129] procd:  MINOR=0
+[    8.669927] procd:  DEVNAME=tty
+[    8.673078] procd:  DEVMODE=0666
+[    8.676309] procd:  SEQNUM=873
+[    8.679396] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/serial8250/tty/ttyS1","SUBSYSTEM":"tty","SYNTH_UUID":"0","MAJOR":"4","MINOR":"65","DEVNAME":"ttyS1","SEQNUM":"874"}}
+[    8.695635] procd: Command: makedev
+[    8.699127] procd:  /dev/ttyS1
+[    8.702189] procd:  0660
+[    8.704726] procd:  dialout
+[    8.707521] procd: Message:
+[    8.710318] procd:  ACTION=add
+[    8.713380] procd:  DEVPATH=/devices/platform/serial8250/tty/ttyS1
+[    8.719560] procd:  SUBSYSTEM=tty
+[    8.722900] procd:  SYNTH_UUID=0
+[    8.726132] procd:  MAJOR=4
+[    8.728930] procd:  MINOR=65
+[    8.731819] procd:  DEVNAME=ttyS1
+[    8.735138] procd:  SEQNUM=874
+[    8.738236] procd: Command: makedev
+[    8.741733] procd:  /dev/ttyS1
+[    8.744790] procd:  0600
+[    8.747326] procd: Message:
+[    8.750123] procd:  ACTION=add
+[    8.753188] procd:  DEVPATH=/devices/platform/serial8250/tty/ttyS1
+[    8.759369] procd:  SUBSYSTEM=tty
+[    8.762692] procd:  SYNTH_UUID=0
+[    8.765922] procd:  MAJOR=4
+[    8.768720] procd:  MINOR=65
+[    8.771608] procd:  DEVNAME=ttyS1
+[    8.774926] procd:  SEQNUM=874
+[    8.778078] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11003000.i2c/i2c-0/i2c-dev/i2c-0","SUBSYSTEM":"i2c-dev","SYNTH_UUID":"0","MAJOR":"89","MINOR":"0","DEVNAME":"i2c-0","SEQNUM":"875"}}
+[    8.796043] procd: Command: makedev
+[    8.799536] procd:  /dev/i2c-0
+[    8.802601] procd:  0600
+[    8.805137] procd: Message:
+[    8.807934] procd:  ACTION=add
+[    8.810992] procd:  DEVPATH=/devices/platform/soc/11003000.i2c/i2c-0/i2c-dev/i2c-0
+[    8.818573] procd:  SUBSYSTEM=i2c-dev
+[    8.822244] procd:  SYNTH_UUID=0
+[    8.825474] procd:  MAJOR=89
+[    8.828358] procd:  MINOR=0
+[    8.831156] procd:  DEVNAME=i2c-0
+[    8.834479] procd:  SEQNUM=875
+[    8.837653] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/block/loop1","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"1","DEVNAME":"loop1","DEVTYPE":"disk","DISKSEQ":"2","SEQNUM":"876"}}
+[    8.855795] procd: Command: makedev
+[    8.859287] procd:  /dev/loop1
+[    8.862350] procd:  0600
+[    8.864885] procd: Message:
+[    8.867683] procd:  ACTION=add
+[    8.870740] procd:  DEVPATH=/devices/virtual/block/loop1
+[    8.876059] procd:  SUBSYSTEM=block
+[    8.879550] procd:  SYNTH_UUID=0
+[    8.882786] procd:  MAJOR=7
+[    8.885583] procd:  MINOR=1
+[    8.888380] procd:  DEVNAME=loop1
+[    8.891703] procd:  DEVTYPE=disk
+[    8.894933] procd:  DISKSEQ=2
+[    8.897904] procd:  SEQNUM=876
+[    8.901065] procd: Command: exec
+[    8.904301] procd:  /sbin/hotplug-call
+[    8.908053] procd:  block
+[    8.910676] procd: Message:
+[    8.913478] procd:  ACTION=add
+[    8.916536] procd:  DEVPATH=/devices/virtual/block/loop1
+[    8.921854] procd:  SUBSYSTEM=block
+[    8.925344] procd:  SYNTH_UUID=0
+[    8.928575] procd:  MAJOR=7
+[    8.931381] procd:  MINOR=1
+[    8.934178] procd:  DEVNAME=loop1
+[    8.937495] procd:  DEVTYPE=disk
+[    8.940726] procd:  DISKSEQ=2
+[    8.943716] procd:  SEQNUM=876
+[    8.946977] procd: Launched hotplug exec instance, pid=923
+[    8.952530] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/mtdblock4","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"31","MINOR":"4","DEVNAME":"mtdblock4","DEVTYPE":"disk","DISKSEQ":"14","SEQNUM":"877"}}
+sh: write error:[    8.975432] procd: Command: makedev
+[    8.980190] procd:  /dev/mtdblock4
+
+[    8.984981] procd:  0600
+[    8.987573] procd: Message:
+[    8.990393] procd:  ACTION=add
+[    8.993518] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/mtdblock4
+[    9.003009] procd:  SUBSYSTEM=block
+[    9.006500] procd:  SYNTH_UUID=0
+[    9.009732] procd:  MAJOR=31
+[    9.012622] procd:  MINOR=4
+[    9.015419] procd:  DEVNAME=mtdblock4
+[    9.019084] procd:  DEVTYPE=disk
+[    9.022320] procd:  DISKSEQ=14
+[    9.025377] procd:  SEQNUM=877
+[    9.028575] procd: Command: exec
+[    9.031836] procd:  /sbin/hotplug-call
+[    9.035589] procd:  block
+[    9.038212] procd: Message:
+[    9.041010] procd:  ACTION=add
+[    9.044079] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/mtdblock4
+[    9.053626] procd:  SUBSYSTEM=block
+[    9.057122] procd:  SYNTH_UUID=0
+[    9.060354] procd:  MAJOR=31
+[    9.063246] procd:  MINOR=4
+[    9.066044] procd:  DEVNAME=mtdblock4
+[    9.069708] procd:  DEVTYPE=disk
+[    9.072945] procd:  DISKSEQ=14
+[    9.076002] procd:  SEQNUM=877
+[    9.079084] procd: Finished hotplug exec instance, pid=923
+[    9.084783] procd: Launched hotplug exec instance, pid=938
+[    9.090354] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/block/loop6","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"6","DEVNAME":"loop6","DEVTYPE":"disk","DISKSEQ":"7","SEQNUM":"878"}}
+[    9.108603] procd: Command: makedev
+[    9.112109] procd:  /dev/loop6
+[    9.115167] procd:  0600
+[    9.117703] procd: Message:
+[    9.120500] procd:  ACTION=add
+[    9.123567] procd:  DEVPATH=/devices/virtual/block/loop6
+[    9.128880] procd:  SUBSYSTEM=block
+[    9.132376] procd:  SYNTH_UUID=0
+[    9.135607] procd:  MAJOR=7
+[    9.138405] procd:  MINOR=6
+[    9.141202] procd:  DEVNAME=loop6
+[    9.144525] procd:  DEVTYPE=disk
+[    9.147756] procd:  DISKSEQ=7
+[    9.150727] procd:  SEQNUM=878
+[    9.153908] procd: Command: exec
+[    9.157140] procd:  /sbin/hotplug-call
+[    9.160891] procd:  block
+[    9.163520] procd: Message:
+[    9.166317] procd:  ACTION=add
+[    9.169375] procd:  DEVPATH=/devices/virtual/block/loop6
+[    9.174696] procd:  SUBSYSTEM=block
+[    9.178207] procd:  SYNTH_UUID=0
+[    9.181449] procd:  MAJOR=7
+[    9.184246] procd:  MINOR=6
+[    9.187044] procd:  DEVNAME=loop6
+[    9.190361] procd:  DEVTYPE=disk
+[    9.193612] procd:  DISKSEQ=7
+[    9.196583] procd:  SEQNUM=878
+[    9.199659] procd: Finished hotplug exec instance, pid=938
+[    9.205344] procd: Launched hotplug exec instance, pid=952
+sh: write error:[    9.210911] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd2/mtdblock2","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"31","MINOR":"2","DEVNAME":"mtdblock2","DEVTYPE":"disk","DISKSEQ":"11","SEQNUM":"879"}}
+[    9.235133] procd: Command: makedev
+
+[    9.239826] procd:  /dev/mtdblock2
+[    9.243304] procd:  0600
+[    9.245840] procd: Message:
+[    9.248638] procd:  ACTION=add
+[    9.251702] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd2/mtdblock2
+[    9.261182] procd:  SUBSYSTEM=block
+[    9.264679] procd:  SYNTH_UUID=0
+[    9.267909] procd:  MAJOR=31
+[    9.270793] procd:  MINOR=2
+[    9.273596] procd:  DEVNAME=mtdblock2
+[    9.277261] procd:  DEVTYPE=disk
+[    9.280491] procd:  DISKSEQ=11
+[    9.283554] procd:  SEQNUM=879
+[    9.286734] procd: Command: exec
+[    9.289966] procd:  /sbin/hotplug-call
+[    9.293724] procd:  block
+[    9.296347] procd: Message:
+[    9.299144] procd:  ACTION=add
+[    9.302209] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd2/mtdblock2
+[    9.311696] procd:  SUBSYSTEM=block
+[    9.315188] procd:  SYNTH_UUID=0
+[    9.318419] procd:  MAJOR=31
+[    9.321345] procd:  MINOR=2
+[    9.324143] procd:  DEVNAME=mtdblock2
+[    9.327808] procd:  DEVTYPE=disk
+[    9.331038] procd:  DISKSEQ=11
+[    9.334102] procd:  SEQNUM=879
+[    9.337176] procd: Finished hotplug exec instance, pid=952
+[    9.342876] procd: Launched hotplug exec instance, pid=966
+[    9.348442] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/fitblk/fit0/block/fit0","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"259","MINOR":"0","DEVNAME":"fit0","DEVTYPE":"disk","DISKSEQ":"15","SEQNUM":"880"}}
+[    9.367905] procd: Command: makedev
+[    9.371413] procd:  /dev/fit0
+[    9.374383] procd:  0600
+[    9.376919] procd: Message:
+[    9.379716] procd:  ACTION=add
+[    9.382779] procd:  DEVPATH=/devices/platform/fitblk/fit0/block/fit0
+[    9.389133] procd:  SUBSYSTEM=block
+[    9.392631] procd:  SYNTH_UUID=0
+[    9.395862] procd:  MAJOR=259
+[    9.398832] procd:  MINOR=0
+[    9.401635] procd:  DEVNAME=fit0
+[    9.404865] procd:  DEVTYPE=disk
+[    9.408095] procd:  DISKSEQ=15
+[    9.411152] procd:  SEQNUM=880
+[    9.414332] procd: Command: exec
+[    9.417565] procd:  /sbin/hotplug-call
+[    9.421322] procd:  block
+[    9.423945] procd: Message:
+[    9.426743] procd:  ACTION=add
+[    9.429801] procd:  DEVPATH=/devices/platform/fitblk/fit0/block/fit0
+[    9.436163] procd:  SUBSYSTEM=block
+[    9.439654] procd:  SYNTH_UUID=0
+[    9.442897] procd:  MAJOR=259
+[    9.445868] procd:  MINOR=0
+[    9.448665] procd:  DEVNAME=fit0
+[    9.451923] procd:  DEVTYPE=disk
+[    9.455154] procd:  DISKSEQ=15
+[    9.458212] procd:  SEQNUM=880
+[    9.461291] procd: Finished hotplug exec instance, pid=966
+[    9.466983] procd: Launched hotplug exec instance, pid=980
+sh: write error:[    9.472565] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/block/loop4","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"4","DEVNAME":"loop4","DEVTYPE":"disk","DISKSEQ":"5","SEQNUM":"881"}}
+[    9.492085] procd: Command: makedev
+
+[    9.496781] procd:  /dev/loop4
+[    9.499904] procd:  0600
+[    9.502451] procd: Message:
+[    9.505250] procd:  ACTION=add
+[    9.508307] procd:  DEVPATH=/devices/virtual/block/loop4
+[    9.513627] procd:  SUBSYSTEM=block
+[    9.517119] procd:  SYNTH_UUID=0
+[    9.520350] procd:  MAJOR=7
+[    9.523153] procd:  MINOR=4
+[    9.525950] procd:  DEVNAME=loop4
+[    9.529268] procd:  DEVTYPE=disk
+[    9.532504] procd:  DISKSEQ=5
+[    9.535474] procd:  SEQNUM=881
+[    9.538650] procd: Command: exec
+[    9.541888] procd:  /sbin/hotplug-call
+[    9.545639] procd:  block
+[    9.548262] procd: Message:
+[    9.551059] procd:  ACTION=add
+[    9.554122] procd:  DEVPATH=/devices/virtual/block/loop4
+[    9.559435] procd:  SUBSYSTEM=block
+[    9.562932] procd:  SYNTH_UUID=0
+[    9.566163] procd:  MAJOR=7
+[    9.568960] procd:  MINOR=4
+[    9.571768] procd:  DEVNAME=loop4
+[    9.575087] procd:  DEVTYPE=disk
+[    9.578317] procd:  DISKSEQ=5
+[    9.581319] procd:  SEQNUM=881
+[    9.584397] procd: Finished hotplug exec instance, pid=980
+[    9.590087] procd: Launched hotplug exec instance, pid=994
+sh: write error:[    9.595679] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd0/mtdblock0","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"31","MINOR":"0","DEVNAME":"mtdblock0","DEVTYPE":"disk","DISKSEQ":"9","SEQNUM":"882"}}
+[    9.619784] procd: Command: makedev
+
+[    9.624492] procd:  /dev/mtdblock0
+[    9.627953] procd:  0600
+[    9.630488] procd: Message:
+[    9.633291] procd:  ACTION=add
+[    9.636350] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd0/mtdblock0
+[    9.645834] procd:  SUBSYSTEM=block
+[    9.649326] procd:  SYNTH_UUID=0
+[    9.652561] procd:  MAJOR=31
+[    9.655446] procd:  MINOR=0
+[    9.658243] procd:  DEVNAME=mtdblock0
+[    9.661912] procd:  DEVTYPE=disk
+[    9.665142] procd:  DISKSEQ=9
+[    9.668114] procd:  SEQNUM=882
+[    9.671310] procd: Command: exec
+[    9.674542] procd:  /sbin/hotplug-call
+[    9.678293] procd:  block
+[    9.680916] procd: Message:
+[    9.683723] procd:  ACTION=add
+[    9.686794] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd0/mtdblock0
+[    9.696278] procd:  SUBSYSTEM=block
+[    9.699769] procd:  SYNTH_UUID=0
+[    9.703007] procd:  MAJOR=31
+[    9.705891] procd:  MINOR=0
+[    9.708689] procd:  DEVNAME=mtdblock0
+[    9.712370] procd:  DEVTYPE=disk
+[    9.715601] procd:  DISKSEQ=9
+[    9.718571] procd:  SEQNUM=882
+[    9.721724] procd: Finished hotplug exec instance, pid=994
+[    9.727417] procd: Launched hotplug exec instance, pid=1008
+[    9.733107] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/block/loop2","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"2","DEVNAME":"loop2","DEVTYPE":"disk","DISKSEQ":"3","SEQNUM":"883"}}
+[    9.751367] procd: Command: makedev
+[    9.754866] procd:  /dev/loop2
+[    9.757925] procd:  0600
+[    9.760461] procd: Message:
+[    9.763264] procd:  ACTION=add
+[    9.766323] procd:  DEVPATH=/devices/virtual/block/loop2
+[    9.771645] procd:  SUBSYSTEM=block
+[    9.775136] procd:  SYNTH_UUID=0
+[    9.778368] procd:  MAJOR=7
+[    9.781166] procd:  MINOR=2
+[    9.783967] procd:  DEVNAME=loop2
+[    9.787286] procd:  DEVTYPE=disk
+[    9.790516] procd:  DISKSEQ=3
+[    9.793492] procd:  SEQNUM=883
+[    9.796669] procd: Command: exec
+[    9.799902] procd:  /sbin/hotplug-call
+[    9.803660] procd:  block
+[    9.806282] procd: Message:
+[    9.809079] procd:  ACTION=add
+[    9.812142] procd:  DEVPATH=/devices/virtual/block/loop2
+[    9.817456] procd:  SUBSYSTEM=block
+[    9.820948] procd:  SYNTH_UUID=0
+[    9.824184] procd:  MAJOR=7
+[    9.826981] procd:  MINOR=2
+[    9.829778] procd:  DEVNAME=loop2
+[    9.833101] procd:  DEVTYPE=disk
+[    9.836332] procd:  DISKSEQ=3
+[    9.839303] procd:  SEQNUM=883
+[    9.842378] procd: Finished hotplug exec instance, pid=1008
+[    9.848150] procd: Launched hotplug exec instance, pid=1022
+sh: write error:[    9.853834] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/block/loop0","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"0","DEVNAME":"loop0","DEVTYPE":"disk","DISKSEQ":"1","SEQNUM":"884"}}
+[    9.873369] procd: Command: makedev
+
+[    9.878034] procd:  /dev/loop0
+[    9.881157] procd:  0600
+[    9.883702] procd: Message:
+[    9.886500] procd:  ACTION=add
+[    9.889558] procd:  DEVPATH=/devices/virtual/block/loop0
+[    9.894877] procd:  SUBSYSTEM=block
+[    9.898368] procd:  SYNTH_UUID=0
+[    9.901604] procd:  MAJOR=7
+[    9.904402] procd:  MINOR=0
+[    9.907199] procd:  DEVNAME=loop0
+[    9.910516] procd:  DEVTYPE=disk
+[    9.913753] procd:  DISKSEQ=1
+[    9.916723] procd:  SEQNUM=884
+[    9.919905] procd: Command: exec
+[    9.923143] procd:  /sbin/hotplug-call
+[    9.926894] procd:  block
+[    9.929516] procd: Message:
+[    9.932319] procd:  ACTION=add
+[    9.935377] procd:  DEVPATH=/devices/virtual/block/loop0
+[    9.940691] procd:  SUBSYSTEM=block
+[    9.944187] procd:  SYNTH_UUID=0
+[    9.947419] procd:  MAJOR=7
+[    9.950217] procd:  MINOR=0
+[    9.953018] procd:  DEVNAME=loop0
+[    9.956336] procd:  DEVTYPE=disk
+[    9.959566] procd:  DISKSEQ=1
+[    9.962546] procd:  SEQNUM=884
+[    9.965614] procd: Finished hotplug exec instance, pid=1022
+[    9.971387] procd: Launched hotplug exec instance, pid=1036
+sh: write error:[    9.977044] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/block/loop7","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"7","DEVNAME":"loop7","DEVTYPE":"disk","DISKSEQ":"8","SEQNUM":"885"}}
+[    9.996599] procd: Command: makedev
+
+[   10.001271] procd:  /dev/loop7
+[   10.004407] procd:  0600
+[   10.006944] procd: Message:
+[   10.009742] procd:  ACTION=add
+[   10.012838] procd:  DEVPATH=/devices/virtual/block/loop7
+[   10.018151] procd:  SUBSYSTEM=block
+[   10.021648] procd:  SYNTH_UUID=0
+[   10.024880] procd:  MAJOR=7
+[   10.027677] procd:  MINOR=7
+[   10.030474] procd:  DEVNAME=loop7
+[   10.033798] procd:  DEVTYPE=disk
+[   10.037030] procd:  DISKSEQ=8
+[   10.040001] procd:  SEQNUM=885
+[   10.043187] procd: Command: exec
+[   10.046419] procd:  /sbin/hotplug-call
+[   10.050170] procd:  block
+[   10.052804] procd: Message:
+[   10.055601] procd:  ACTION=add
+[   10.058658] procd:  DEVPATH=/devices/virtual/block/loop7
+[   10.063977] procd:  SUBSYSTEM=block
+[   10.067469] procd:  SYNTH_UUID=0
+[   10.070699] procd:  MAJOR=7
+[   10.073513] procd:  MINOR=7
+[   10.076312] procd:  DEVNAME=loop7
+[   10.079630] procd:  DEVTYPE=disk
+[   10.082868] procd:  DISKSEQ=8
+[   10.085839] procd:  SEQNUM=885
+[   10.088915] procd: Finished hotplug exec instance, pid=1036
+[   10.094761] procd: Launched hotplug exec instance, pid=1050
+sh: write error:[   10.100407] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd3/mtdblock3","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"31","MINOR":"3","DEVNAME":"mtdblock3","DEVTYPE":"disk","DISKSEQ":"12","SEQNUM":"886"}}
+[   10.124588] procd: Command: makedev
+
+[   10.129332] procd:  /dev/mtdblock3
+[   10.132831] procd:  0600
+[   10.135367] procd: Message:
+[   10.138166] procd:  ACTION=add
+[   10.141225] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd3/mtdblock3
+[   10.150713] procd:  SUBSYSTEM=block
+[   10.154215] procd:  SYNTH_UUID=0
+[   10.157447] procd:  MAJOR=31
+[   10.160331] procd:  MINOR=3
+[   10.163134] procd:  DEVNAME=mtdblock3
+[   10.166800] procd:  DEVTYPE=disk
+[   10.170031] procd:  DISKSEQ=12
+[   10.173093] procd:  SEQNUM=886
+[   10.176251] procd: Command: exec
+[   10.179484] procd:  /sbin/hotplug-call
+[   10.183242] procd:  block
+[   10.185865] procd: Message:
+[   10.188663] procd:  ACTION=add
+[   10.191726] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd3/mtdblock3
+[   10.201203] procd:  SUBSYSTEM=block
+[   10.204700] procd:  SYNTH_UUID=0
+[   10.207932] procd:  MAJOR=31
+[   10.210817] procd:  MINOR=3
+[   10.213620] procd:  DEVNAME=mtdblock3
+[   10.217285] procd:  DEVTYPE=disk
+[   10.220516] procd:  DISKSEQ=12
+[   10.223584] procd:  SEQNUM=886
+[   10.226653] procd: Finished hotplug exec instance, pid=1050
+[   10.232452] procd: Launched hotplug exec instance, pid=1064
+[   10.238122] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/block/loop5","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"5","DEVNAME":"loop5","DEVTYPE":"disk","DISKSEQ":"6","SEQNUM":"887"}}
+[   10.256320] procd: Command: makedev
+[   10.259822] procd:  /dev/loop5
+[   10.262886] procd:  0600
+[   10.265423] procd: Message:
+[   10.268220] procd:  ACTION=add
+[   10.271277] procd:  DEVPATH=/devices/virtual/block/loop5
+[   10.276597] procd:  SUBSYSTEM=block
+[   10.280089] procd:  SYNTH_UUID=0
+[   10.283325] procd:  MAJOR=7
+[   10.286123] procd:  MINOR=5
+[   10.288920] procd:  DEVNAME=loop5
+[   10.292244] procd:  DEVTYPE=disk
+[   10.295475] procd:  DISKSEQ=6
+[   10.298447] procd:  SEQNUM=887
+[   10.301615] procd: Command: exec
+[   10.304847] procd:  /sbin/hotplug-call
+[   10.308598] procd:  block
+[   10.311220] procd: Message:
+[   10.314023] procd:  ACTION=add
+[   10.317080] procd:  DEVPATH=/devices/virtual/block/loop5
+[   10.322402] procd:  SUBSYSTEM=block
+[   10.325893] procd:  SYNTH_UUID=0
+[   10.329125] procd:  MAJOR=7
+[   10.331928] procd:  MINOR=5
+[   10.334725] procd:  DEVNAME=loop5
+[   10.338044] procd:  DEVTYPE=disk
+[   10.341274] procd:  DISKSEQ=6
+[   10.344250] procd:  SEQNUM=887
+[   10.347318] procd: Finished hotplug exec instance, pid=1064
+[   10.353093] procd: Launched hotplug exec instance, pid=1078
+sh: write error:[   10.358739] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd1/mtdblock1","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"31","MINOR":"1","DEVNAME":"mtdblock1","DEVTYPE":"disk","DISKSEQ":"10","SEQNUM":"888"}}
+[   10.382967] procd: Command: makedev
+
+[   10.387660] procd:  /dev/mtdblock1
+[   10.391130] procd:  0600
+[   10.393672] procd: Message:
+[   10.396470] procd:  ACTION=add
+[   10.399527] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd1/mtdblock1
+[   10.409011] procd:  SUBSYSTEM=block
+[   10.412512] procd:  SYNTH_UUID=0
+[   10.415743] procd:  MAJOR=31
+[   10.418626] procd:  MINOR=1
+[   10.421429] procd:  DEVNAME=mtdblock1
+[   10.425095] procd:  DEVTYPE=disk
+[   10.428326] procd:  DISKSEQ=10
+[   10.431389] procd:  SEQNUM=888
+[   10.434547] procd: Command: exec
+[   10.437780] procd:  /sbin/hotplug-call
+[   10.441537] procd:  block
+[   10.444161] procd: Message:
+[   10.446958] procd:  ACTION=add
+[   10.450015] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd1/mtdblock1
+[   10.459497] procd:  SUBSYSTEM=block
+[   10.462994] procd:  SYNTH_UUID=0
+[   10.466225] procd:  MAJOR=31
+[   10.469109] procd:  MINOR=1
+[   10.471913] procd:  DEVNAME=mtdblock1
+[   10.475578] procd:  DEVTYPE=disk
+[   10.478809] procd:  DISKSEQ=10
+[   10.481875] procd:  SEQNUM=888
+[   10.484943] procd: Finished hotplug exec instance, pid=1078
+[   10.490717] procd: Launched hotplug exec instance, pid=1092
+[   10.496437] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_2/ubiblock0_2","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"254","MINOR":"0","DEVNAME":"ubiblock0_2","DEVTYPE":"disk","DISKSEQ":"13","SEQNUM":"889"}}
+[   10.520798] procd: Command: makedev
+[   10.524305] procd:  /dev/ubiblock0_2
+[   10.527884] procd:  0600
+[   10.530419] procd: Message:
+[   10.533222] procd:  ACTION=add
+[   10.536280] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_2/ubiblock0_2
+[   10.546978] procd:  SUBSYSTEM=block
+[   10.550470] procd:  SYNTH_UUID=0
+[   10.553707] procd:  MAJOR=254
+[   10.556679] procd:  MINOR=0
+[   10.559476] procd:  DEVNAME=ubiblock0_2
+[   10.563319] procd:  DEVTYPE=disk
+[   10.566550] procd:  DISKSEQ=13
+[   10.569608] procd:  SEQNUM=889
+[   10.572778] procd: Command: exec
+[   10.576010] procd:  /sbin/hotplug-call
+[   10.579762] procd:  block
+[   10.582392] procd: Message:
+[   10.585189] procd:  ACTION=add
+[   10.588247] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_2/ubiblock0_2
+[   10.598945] procd:  SUBSYSTEM=block
+[   10.602446] procd:  SYNTH_UUID=0
+[   10.605676] procd:  MAJOR=254
+[   10.608647] procd:  MINOR=0
+[   10.611456] procd:  DEVNAME=ubiblock0_2
+[   10.615294] procd:  DEVTYPE=disk
+[   10.618526] procd:  DISKSEQ=13
+[   10.621629] procd:  SEQNUM=889
+[   10.624712] procd: Finished hotplug exec instance, pid=1092
+[   10.630496] procd: Launched hotplug exec instance, pid=1106
+sh: write error:[   10.636166] procd: {{"ACTION":"add","DEVPATH":"/devices/virtual/block/loop3","SUBSYSTEM":"block","SYNTH_UUID":"0","MAJOR":"7","MINOR":"3","DEVNAME":"loop3","DEVTYPE":"disk","DISKSEQ":"4","SEQNUM":"890"}}
+[   10.655635] procd: Command: makedev
+
+[   10.660381] procd:  /dev/loop3
+[   10.663511] procd:  0600
+[   10.666048] procd: Message:
+[   10.668845] procd:  ACTION=add
+[   10.671908] procd:  DEVPATH=/devices/virtual/block/loop3
+[   10.677222] procd:  SUBSYSTEM=block
+[   10.680713] procd:  SYNTH_UUID=0
+[   10.683949] procd:  MAJOR=7
+[   10.686746] procd:  MINOR=3
+[   10.689543] procd:  DEVNAME=loop3
+[   10.692870] procd:  DEVTYPE=disk
+[   10.696101] procd:  DISKSEQ=4
+[   10.699072] procd:  SEQNUM=890
+[   10.702240] procd: Command: exec
+[   10.705472] procd:  /sbin/hotplug-call
+[   10.709223] procd:  block
+[   10.711853] procd: Message:
+[   10.714650] procd:  ACTION=add
+[   10.717707] procd:  DEVPATH=/devices/virtual/block/loop3
+[   10.723026] procd:  SUBSYSTEM=block
+[   10.726517] procd:  SYNTH_UUID=0
+[   10.729748] procd:  MAJOR=7
+[   10.732551] procd:  MINOR=3
+[   10.735349] procd:  DEVNAME=loop3
+[   10.738667] procd:  DEVTYPE=disk
+[   10.741904] procd:  DISKSEQ=4
+[   10.744876] procd:  SEQNUM=890
+[   10.747992] procd: Finished hotplug exec instance, pid=1106
+[   10.753789] procd: Launched hotplug exec instance, pid=1120
+sh: write error:[   10.759440] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_4","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"5","DEVNAME":"ubi0_4","SEQNUM":"891"}}
+[   10.780703] procd: Command: makedev
+
+[   10.785420] procd:  /dev/ubi0_4
+[   10.788635] procd:  0600
+[   10.791172] procd: Message:
+[   10.793975] procd:  ACTION=add
+[   10.797035] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_4
+[   10.806691] procd:  SUBSYSTEM=ubi
+[   10.810010] procd:  SYNTH_UUID=0
+[   10.813246] procd:  MAJOR=250
+[   10.816217] procd:  MINOR=5
+[   10.819014] procd:  DEVNAME=ubi0_4
+[   10.822425] procd:  SEQNUM=891
+[   10.825607] procd: Finished hotplug exec instance, pid=1120
+[   10.831216] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_2","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"3","DEVNAME":"ubi0_2","OF_NAME":"ubi-volume-fit","OF_FULLNAME":"/soc/spi@11007000/flash@0/partitions/partition@780000/volumes/ubi-volume-fit","OF_COMPATIBLE_N":"0","SEQNUM":"892"}}
+[   10.863371] procd: Command: makedev
+[   10.866863] procd:  /dev/ubi0_2
+[   10.870006] procd:  0600
+[   10.872552] procd: Message:
+[   10.875350] procd:  ACTION=add
+[   10.878407] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_2
+[   10.888067] procd:  SUBSYSTEM=ubi
+[   10.891416] procd:  SYNTH_UUID=0
+[   10.894647] procd:  MAJOR=250
+[   10.897618] procd:  MINOR=3
+[   10.900415] procd:  DEVNAME=ubi0_2
+[   10.903825] procd:  OF_NAME=ubi-volume-fit
+[   10.907926] procd:  OF_FULLNAME=/soc/spi@11007000/flash@0/partitions/partition@780000/volumes/ubi-volume-fit
+[   10.917755] procd:  OF_COMPATIBLE_N=0
+[   10.921425] procd:  SEQNUM=892
+[   10.924594] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_0","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"1","DEVNAME":"ubi0_0","SEQNUM":"893"}}
+[   10.944427] procd: Command: makedev
+[   10.947919] procd:  /dev/ubi0_0
+[   10.951064] procd:  0600
+[   10.953605] procd: Message:
+[   10.956402] procd:  ACTION=add
+[   10.959460] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_0
+[   10.969119] procd:  SUBSYSTEM=ubi
+[   10.972442] procd:  SYNTH_UUID=0
+[   10.975672] procd:  MAJOR=250
+[   10.978644] procd:  MINOR=1
+[   10.981446] procd:  DEVNAME=ubi0_0
+[   10.984850] procd:  SEQNUM=893
+[   10.987991] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_3","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"4","DEVNAME":"ubi0_3","SEQNUM":"894"}}
+[   11.007825] procd: Command: makedev
+[   11.011333] procd:  /dev/ubi0_3
+[   11.014479] procd:  0600
+[   11.017014] procd: Message:
+[   11.019812] procd:  ACTION=add
+[   11.022878] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_3
+[   11.032594] procd:  SUBSYSTEM=ubi
+[   11.035914] procd:  SYNTH_UUID=0
+[   11.039144] procd:  MAJOR=250
+[   11.042125] procd:  MINOR=4
+[   11.044922] procd:  DEVNAME=ubi0_3
+[   11.048327] procd:  SEQNUM=894
+[   11.051523] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_1","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"2","DEVNAME":"ubi0_1","SEQNUM":"895"}}
+[   11.071358] procd: Command: makedev
+[   11.074849] procd:  /dev/ubi0_1
+[   11.077994] procd:  0600
+[   11.080530] procd: Message:
+[   11.083334] procd:  ACTION=add
+[   11.086392] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0/ubi0_1
+[   11.096048] procd:  SUBSYSTEM=ubi
+[   11.099365] procd:  SYNTH_UUID=0
+[   11.102602] procd:  MAJOR=250
+[   11.105573] procd:  MINOR=2
+[   11.108371] procd:  DEVNAME=ubi0_1
+[   11.111780] procd:  SEQNUM=895
+[   11.114939] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0","SUBSYSTEM":"ubi","SYNTH_UUID":"0","MAJOR":"250","MINOR":"0","DEVNAME":"ubi0","SEQNUM":"896"}}
+[   11.133991] procd: Command: makedev
+[   11.137483] procd:  /dev/ubi0
+[   11.140453] procd:  0600
+[   11.142997] procd: Message:
+[   11.145794] procd:  ACTION=add
+[   11.148852] procd:  DEVPATH=/devices/platform/soc/11007000.spi/spi_master/spi0/spi0.0/mtd/mtd4/ubi0
+[   11.157902] procd:  SUBSYSTEM=ubi
+[   11.161220] procd:  SYNTH_UUID=0
+[   11.164459] procd:  MAJOR=250
+[   11.167430] procd:  MINOR=0
+[   11.170227] procd:  DEVNAME=ubi0
+[   11.173466] procd:  SEQNUM=896
+[   11.176615] procd: {{"ACTION":"add","DEVPATH":"/devices/platform/soc/1001c000.watchdog/watchdog/watchdog0","SUBSYSTEM":"watchdog","SYNTH_UUID":"0","MAJOR":"251","MINOR":"0","DEVNAME":"watchdog0","SEQNUM":"897"}}
+[   11.195408] procd: Command: makedev
+[   11.198900] procd:  /dev/watchdog0
+[   11.202310] procd:  0600
+[   11.204846] procd: Message:
+[   11.207643] procd:  ACTION=add
+[   11.210700] procd:  DEVPATH=/devices/platform/soc/1001c000.watchdog/watchdog/watchdog0
+[   11.218623] procd:  SUBSYSTEM=watchdog
+[   11.222378] procd:  SYNTH_UUID=0
+[   11.225609] procd:  MAJOR=251
+[   11.228581] procd:  MINOR=0
+[   11.231386] procd:  DEVNAME=watchdog0
+[   11.235052] procd:  SEQNUM=897
+[   11.737703] procd: Coldplug complete
+[   11.741294] procd: Change state 1 -> 2
+[   11.745047] procd: - watchdog -
+[   11.748203] procd: Ping
+[   11.750659] procd: Opened watchdog with timeout 30s
+[   11.755546] procd: Watchdog does not have CARDRESET support
+[   11.762564] procd: - ubus -
+[   11.765827] procd: Create service ubus
+[   11.770435] procd: Start instance ubus::instance1
+[   11.775752] procd: Started instance ubus::instance1[1134]
+[   11.781563] procd: running /etc/init.d/ubus running
+[   11.787767] procd: glob failed on /etc/init.d/ubus
+[   11.815917] procd: Connection to ubus failed
+[   11.923441] procd: Connected to ubus, id=b57ccb67
+[   11.928165] procd: Change state 2 -> 3
+[   11.931925] procd: - init -
+[   11.935648] procd: Parsing inittab - ::sysinit:/etc/init.d/rcS S boot
+[   11.942117] procd: Parsing inittab - ::shutdown:/etc/init.d/rcS K shutdown
+[   11.949002] procd: Parsing inittab - ::askconsole:/usr/libexec/login.sh
+[   11.955910] procd: Launched new askconsole action, pid=1135
+[   11.961504] procd: running /etc/rc.d/S* boot
+Please press Enter to activate this console.
+[   12.274914] urngd: v1.0.2 started.
+[   12.324256] kmodloader: loading kernel modules from /etc/modules.d/*
+[   12.344692] NET: Registered PF_ALG protocol family
+[   12.361086] mt_wifi_cmn: loaded
+[   12.997794] mt_wifi: module license 'Proprietary' taints kernel.
+[   13.006954] Disabling lock debugging due to kernel taint
+[   13.012260] mt_wifi: module license taints kernel.
+[   13.029037] WiFi@ERROR.CFG,get_dbg_setting_by_profile() 920: debug level setting=INDEX0_debug_level not found!!
+[   13.039161] WiFi@ERROR.CFG,get_dbg_setting_by_profile() 947: debug option setting=INDEX0_debug_option not found!!
+[   13.049416] physical_device_init!
+[   13.052725] WiFi@ERROR.MLO,bss_mngr_con_init() 3333: inited = 0
+[   13.058645] WiFi@ERROR.MLO,bss_idx_bitmap_init() 88: map_size=12
+[   13.064640] WiFi@ERROR.MLO,mld_grp_bitmap_init() 209: : map_size=12
+[   13.070931] WiFi@ERROR.MLO,bss_mngr_ext_entry_init() 3314: bss(64), grp(65)
+[   13.077880] ser_mngr_init()
+[   13.077966] WiFi@ERROR.MLO,init_sta_mld_link_mgr() 3179: --->
+[   13.089162] mtk_hwifi: module uses symbols mtk_mac_txs_handler from proprietary module mt_wifi, inheriting taint.
+[   13.100623] connac_if: module uses symbols mtk_mac_alloc_hw from proprietary module mt_wifi, inheriting taint.
+[   13.111211] mtk_pci: module uses symbols mtk_bus_rx_poll from proprietary module mtk_hwifi, inheriting taint.
+[   13.121819] mtk_wed: module uses symbols mtk_bus_driver_register from proprietary module mtk_hwifi, inheriting taint.
+[   13.132947] mt7992: module uses symbols mtk_chip_unregister from proprietary module mtk_hwifi, inheriting taint.
+[   13.143330] mt7992 0000:01:00.0: assign IRQ: got 113
+[   13.148318] mt7992 0000:01:00.0: enabling device (0000 -> 0002)
+[   13.154271] mt7992 0000:01:00.0: enabling bus mastering
+[   13.159489] mt7992 0000:01:00.0: Using 36bit DMA for streaming map
+[   13.165657] mt7992 0000:01:00.0: Using 32bit DMA for coherent map
+[   13.171739] mt7992 0000:01:00.0: connac_if_alloc_device()
+[   13.177126] --> RTMPAllocAdapterBlock
+[   13.181600] 
+[   13.181600] 
+[   13.181600] === pAd = 0000000081287f9a, size = 2718576 ===
+[   13.181600] 
+[   13.191902] <-- RTMPAllocAdapterBlock, Status=0
+[   13.196421] mt7992 0000:01:00.0: connac_if_alloc_device(): hw:000000006ea695b3, priv:000000004fda0833, phy_size = 288
+[   13.209184] mtk_mat_tb_init(): tb_size 64, mem_size 576
+[   13.214603] mt7992_init_default()-->
+[   13.218167] Use the default iPAiLNA bin image!
+[   13.222608] <--mt7992_init_default()
+[   13.226225] llget_profile_setting: dev_idx = 0!
+[   13.230800] load l1profile succeed!
+[   13.234553] BN0_profile_path: /etc/wireless/mediatek/mt7992.b0.dat
+[   13.240722] BN1_profile_path: /etc/wireless/mediatek/mt7992.b1.dat
+[   13.246900] E2pAccessMode=2
+[   13.249700] WHNAT=1
+[   13.251802] rtmp_read_physical_device_parms: RxEnhanceEn=1
+[   13.257279] read_red_parms_from_file: RED_Enable --> 1
+[   13.262419] rtmp_read_physical_device_parms: MloSyncTx=0x1
+[   13.267897] TestModeEn=0
+[   13.270432] rtmp_read_physical_device_parms: EDCCARegion:0
+[   13.276794] entry_table_init: PD_GET_HW_WTBL_MAX(device)=273
+[   13.283466] pause_bitmap_init: band_num=2, all_ac=68, per_ac=17, twt=17, pause=000000001fc7271e, twt_pause=00000000fe59caee
+[   13.294597] pause[0]=000000001cd849f4
+[   13.298247] twt_pause[0]=00000000b6719eb0
+[   13.302257] pause[1]=00000000b3669a22
+[   13.305906] twt_pause[1]=000000002891902d
+[   13.309903] physical_device_add_main_device: add physical device obj 00000000da48553e, device(=00000000f35fb1da), index(=0), chip=(0x7992)!
+[   13.322412] mt7992 0000:01:00.0: connac_if_register_device_with_phy()
+[   13.328873] WiFi@NOTICE.HIF,mtk_mac_hw_register() 2637: hw_dev(=00000000f35fb1da), chip=(0x7992), ad(=0000000081287f9a), band_idx(=0)!
+[   13.340942] physical_device_add_mac_adapter(): device(=00000000f35fb1da, index=0), mac_ad index(=0)!
+[   13.350069] SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)
+[   13.357544] WiFi@WARN.INIT,RtmpRaDevCtrlInit() 2059: MCS_LUT not used because MacTb size(273) > 128!
+[   13.367041] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   13.372422] mt7992 0000:01:00.0: connac_if_alloc_phy()
+[   13.377559] --> RTMPAllocAdapterBlock
+[   13.382044] 
+[   13.382044] 
+[   13.382044] === pAd = 00000000d7714c78, size = 2718576 ===
+[   13.382044] 
+[   13.392373] <-- RTMPAllocAdapterBlock, Status=0
+[   13.396897] mt7992 0000:01:00.0: connac_if_alloc_phy(): hw:000000005ed96d4e, priv:000000004b0b2733
+[   13.405851] mt7992 0000:01:00.0: connac_if_register_device_with_phy()
+[   13.412328] WiFi@NOTICE.HIF,mtk_mac_hw_register() 2637: hw_dev(=00000000f35fb1da), chip=(0x7992), ad(=00000000d7714c78), band_idx(=1)!
+[   13.424409] physical_device_add_mac_adapter(): device(=00000000f35fb1da, index=0), mac_ad index(=1)!
+[   13.433543] SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)
+[   13.441020] WiFi@WARN.INIT,RtmpRaDevCtrlInit() 2059: MCS_LUT not used because MacTb size(273) > 128!
+[   13.450518] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   13.455894] vendor: 14c3, device: 7992
+[   13.459639] subvendor: ffffffff, subdevice: ffffffff
+[   13.464616] class: 0, class_mask: 0
+[   13.468095] driver_data : 0000000000000000
+[   13.478666] mt799a: module uses symbols mtk_chip_unregister from proprietary module mtk_hwifi, inheriting taint.
+[   13.489970] GACT probability on
+[   13.493509] Mirror/redirect action on
+[   13.499263] u32 classifier
+[   13.502018]     input device check on
+[   13.505668]     Actions configured
+[   13.550492] MediaTek MT7988 2.5GbE PHY mdio-bus:0f: Firmware date code: 2024/10/30, version: 10.0.0
+[   13.563380] ntfs3: Enabled Linux POSIX ACLs support
+[   13.620684] usbcore: registered new interface driver ums-alauda
+[   13.627028] usbcore: registered new interface driver ums-cypress
+[   13.634429] usbcore: registered new interface driver ums-datafab
+[   13.640876] usbcore: registered new interface driver ums-freecom
+[   13.647397] usbcore: registered new interface driver ums-isd200
+[   13.654078] usbcore: registered new interface driver ums-jumpshot
+[   13.660591] usbcore: registered new interface driver ums-karma
+[   13.666983] usbcore: registered new interface driver ums-sddr09
+[   13.673425] usbcore: registered new interface driver ums-sddr55
+[   13.679851] usbcore: registered new interface driver ums-usbat
+[   13.688392] xt_time: kernel timezone is -0000
+[   13.703902] PPP generic driver version 2.4.2
+[   13.708618] PPP MPPE Compression module registered
+[   13.713825] NET: Registered PF_PPPOX protocol family
+[   13.719919] wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+[   13.727756] wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <Jason@zx2c4.com>. All Rights Reserved.
+[   13.738830] kmodloader: done loading kernel modules from /etc/modules.d/*
+[   15.778072] HQoS is going to be disabled!
+[   16.303155] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   16.309402] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   16.318900] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   16.324741] mtk_soc_eth 15100000.ethernet eth0: Link is Down
+[   16.805683] mtk_soc_eth 15100000.ethernet eth0: configuring for fixed/internal link mode
+[   16.813813] mtk_soc_eth 15100000.ethernet eth0: Link is Up - 10Gbps/Full - flow control rx/tx
+[   16.813834] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   16.827726] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   16.834350] mt7530-mmio 15020000.switch lan1: configuring for phy/internal link mode
+[   16.842209] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   16.847636] br-lan: port 1(lan1) entered blocking state
+[   16.852864] br-lan: port 1(lan1) entered disabled state
+[   16.858087] mt7530-mmio 15020000.switch lan1: entered allmulticast mode
+[   16.864714] mtk_soc_eth 15100000.ethernet eth0: entered allmulticast mode
+[   16.871614] mt7530-mmio 15020000.switch lan1: entered promiscuous mode
+[   16.880428] mt7530-mmio 15020000.switch lan2: configuring for phy/internal link mode
+[   16.888380] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   16.893925] br-lan: port 2(lan2) entered blocking state
+[   16.899144] br-lan: port 2(lan2) entered disabled state
+[   16.904420] mt7530-mmio 15020000.switch lan2: entered allmulticast mode
+[   16.911160] mt7530-mmio 15020000.switch lan2: entered promiscuous mode
+[   16.919524] mt7530-mmio 15020000.switch lan3: configuring for phy/internal link mode
+[   16.927400] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   16.932824] br-lan: port 3(lan3) entered blocking state
+[   16.938040] br-lan: port 3(lan3) entered disabled state
+[   16.943279] mt7530-mmio 15020000.switch lan3: entered allmulticast mode
+[   16.949970] mt7530-mmio 15020000.switch lan3: entered promiscuous mode
+[   16.958207] mt7530-mmio 15020000.switch lan4: configuring for phy/internal link mode
+[   16.966071] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   16.971497] br-lan: port 4(lan4) entered blocking state
+[   16.976713] br-lan: port 4(lan4) entered disabled state
+[   16.981942] mt7530-mmio 15020000.switch lan4: entered allmulticast mode
+[   16.988627] mt7530-mmio 15020000.switch lan4: entered promiscuous mode
+[   16.996158] mtk_soc_eth 15100000.ethernet wan: PHY [mdio-bus:0f] driver [MediaTek MT7988 2.5GbE PHY] (irq=POLL)
+[   17.006257] mtk_soc_eth 15100000.ethernet wan: configuring for phy/internal link mode
+[   17.014781] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   17.020372] br-lan: port 5(wan) entered blocking state
+[   17.025534] br-lan: port 5(wan) entered disabled state
+[   17.030682] mtk_soc_eth 15100000.ethernet wan: entered allmulticast mode
+[   17.037491] mtk_soc_eth 15100000.ethernet wan: entered promiscuous mode
+[   17.044352] br-lan: port 6(eth0) entered blocking state
+[   17.049567] br-lan: port 6(eth0) entered disabled state
+[   17.055557] br-lan: port 6(eth0) entered blocking state
+[   17.060773] br-lan: port 6(eth0) entered disabled state
+[   17.066801] br-lan: port 6(eth0) entered blocking state
+[   17.072037] br-lan: port 6(eth0) entered disabled state
+[   17.078191] ppd_dev_setting : g_ppdev or ppd_dev is NULL
+[   17.177498] br-lan: port 6(eth0) entered blocking state
+[   17.182796] br-lan: port 6(eth0) entered disabled state
+[   17.188368] br-lan: port 6(eth0) entered blocking state
+[   17.193633] br-lan: port 6(eth0) entered disabled state
+[   17.199125] br-lan: port 6(eth0) entered blocking state
+[   17.204398] br-lan: port 6(eth0) entered disabled state
+[   18.095566] mtk_soc_eth 15100000.ethernet wan: Link is Up - 2.5Gbps/Full - flow control off
+[   18.101070] br-lan: port 5(wan) entered blocking state
+[   18.109074] br-lan: port 5(wan) entered forwarding state
+[   18.114496] ppd_dev_setting : now rx dev: eth0, tx dev: wan
+[   18.120258] ppd_dev_setting : now rx dev: eth0, tx dev: wan
+[   18.672603] hook is going to be disabled !
+[   18.688143] hook is going to be enabled !
+[   18.693688] Enable hnat ipv6
+[   18.696644] input error
+[   19.707303] S90turboacc (4275): drop_caches: 3
+[   20.708532] Per-port-per-queue mode is going to be enabled!
+[   20.714175] PPPQ use qid 0~11 (scheduler 0).
+[   23.773425] mt7530-mmio 15020000.switch lan1: Link is Up - 1Gbps/Full - flow control rx/tx
+[   23.773524] br-lan: port 1(lan1) entered blocking state
+[   23.786913] br-lan: port 1(lan1) entered forwarding state
+[   23.792356] ppd_dev_setting : now rx dev: eth0, tx dev: lan1
+
+[END] 2026-06-23 11:32:41

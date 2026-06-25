@@ -1,0 +1,89 @@
+﻿[BEGIN] 2026-06-23 09:28:47
+root@ImmortalWrt:~# 'MT7992_1_2' is disabled
+'MT7992_1_2' is disabled
+'MT7992_1_2' is disabled
+'MT7992_1_2' is disabled
+[  138.488991] ra0: left allmulticast mode
+[  138.492863] ra0: left promiscuous mode
+[  138.496675] br-lan: port 5(ra0) entered disabled state
+'MT7992_1_1' is disabled
+'MT7992_1_2' is disabled
+'MT7992_1_1' is disabled
+'MT7992_1_2' is disabled
+[  138.638569] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+'MT7992_1_1' is disabled
+'MT7992_1_2' is disabl[  138.656747] 7992@NOTICE.INIT,ra0,RTMP_COM_IoctlHandle() 1579:  -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_DOWN
+ed
+'MT7992_1_1' is [  138.666914] WiFi@WARN.CLIENT,DoActionBeforeDownIntf() 924: caller:ap_inf_close+0x40/0x168 [mt_wifi], wdev(0)
+disabled
+[  138.667010] 7992@ERROR.AP,ra0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:2, caller:ap_link_down+0x80/0x134 [mt_wifi])!!
+'MT7992_1_2' is [  138.691017] 7992@WARN.CFG,ra0,wifi_sys_linkdown() 1616: wdev idx = 0
+disabled
+[  138.698860] WiFi@NOTICE.AP,bssinfo_feature_decision() 641: wdev(0) is legacy bss, func_idx=0, ROLE=0
+[  138.708728] WiFi@ERROR.MLO,bss_mngr_dev_dereg() 1499: wdev(0)
+[  138.714474] WiFi@ERROR.MLO,bss_mngr_con_dev_dereg() 3211: ===> netdev(08) (ra0)
+[  138.721907] WiFi@ERROR.MLO,bss_mngr_con_sync_entry() 2947: [0]
+[  138.727729] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_del_link() 2516: ===> wdev(ra0) requests to leave mld_grp
+[  138.737555] WiFi@WARN.MLO,tid_map_sanity() 1742: [0] unmapped_tid(0xff)
+[  138.744244] 7992@NOTICE.MLO,ra0,hwifi_mld_remove_link() 878: (caller:HcReleaseMldLinkRsc+0x28/0x88 [mt_wifi]) if(ra0).
+[  138.754937] mt7992 0000:01:00.0: connac_if_mld_remove_link(): grp 17, mat 16, mldmat 255, remap 255
+[  138.763980] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_del_link() 2576: 	bss_idx(0,ra0) leave mld_grp(17) success
+[  138.773901] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_destroy() 2106: ===> mld_grp(17)
+[  138.781621] 7992@NOTICE.MLO,ra0,hwifi_remove_mld() 837: (caller:HcReleaseMldRsc+0x28/0x88 [mt_wifi]) idx(17).
+[  138.791573] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_destroy() 2143: 	Destroy mld_grp(17) success
+[  138.800264] WiFi@ERROR.MLO,bss_mngr_con_dev_dereg() 3232: <=== bss_mngr_con_dev_dereg:
+[  138.808226] WiFi@ERROR.MLO,bss_mngr_con_sync_ml_probe_rsp_per_sta_profile() 5373: bss_idx (0), mld grp invalid(17)
+[  138.820026] 7992@NOTICE.FW,ra0,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=0,McRate=0,ucPreamMode=0,BcFRateIdx=0,McFRateIdx=0
+[  138.832546] 7992@NOTICE.FW,ra0,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=0
+[  138.839677] 7992@NOTICE.FW,ra0,UniCmdBssInfoRate() 357: Bssid:(66:38:63:65:32:31),BcRate=0,McRate=0,ucPreamMode=0,BcFRateIdx=0,McFRateIdx=0
+[  138.852184] 7992@NOTICE.FW,ra0,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=0
+[  138.859308] 7992@NOTICE.FW,ra0,UniCmdBssInfoMld() 1423: if_addr(66:38:63:65:32:31),mld_group_idx=17,T=26,L=16,GrpMldId=255,MldIdx=16,RemaIdx=255,MldAddr=66:38:63:65:32:31
+[  138.875492] WiFi@WARN.CFG,wifi_sys_close() 1064: wdev idx = 0
+[  138.882280] mt7992 0000:01:00.0: mtk_hwctrl_sta_free(G): mld_sta_idx=65535, wcid=257, hw_sta=000000004d875a15
+[  138.970962] 7992@NOTICE.INIT,ra0,RTMP_COM_IoctlHandle() 1602: -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_DEINIT
+[  138.980155] 7992@ERROR.AP,ra0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  138.992173] 7992@ERROR.AP,ra0,UpdateBeaconHandler() 1621: wdev(1) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  139.004158] 7992@ERROR.AP,ra0,UpdateBeaconHandler() 1621: wdev(2) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  139.016134] 7992@ERROR.AP,ra0,UpdateBeaconHandler() 1621: wdev(3) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[  139.033167] twt_ctrl_exit()
+[  139.036079] mt7992 0000:01:00.0: mt7992_check_fwdl_state(): check target stat=1, cur state=7
+[  139.044548] wdma_dma_ctrl(): WDMA_GLO_CFG0=be275, txrx = 0
+[  139.062124] wdma_dma_ctrl(): WDMA_GLO_CFG0=be270, txrx = 4
+[  139.067620] warp_woctrl_send_msg_and_wait_cr(), idx:0, state:DISABLE
+[  139.073971] warp_woctrl_send_msg_and_wait_cr(): wait for wocpu
+[  139.079790] [tmp]warp_woctrl_send_msg_and_wait_cr(): wait for wocpu, value:1, value_done:1
+[  139.088041] warp_woctrl_send_msg_and_wait_cr(): wocpu is ready, done_value:1
+[  139.095078] warp_woctrl_kickout(), idx: 0, state:HALT
+[  139.100117] warp_woctrl_kickout(): wait for wocpu
+[  139.104810] [tmp]warp_woctrl_kickout(): wait for wocpu, value:7, value_done:7
+[  139.111939] warp_woctrl_kickout(): wocpu is ready, done_value:7
+[  139.117868] warp_woctrl_reset_wocpu(): can't get reset control, rst_warp=-517
+[  139.134993] warp_wo_reset: wed_idx:0 --->
+[  139.139013] warp_wo_reset: <---
+[  139.152164] wdma_dma_ctrl(): WDMA_GLO_CFG0=be270, txrx = 5
+[  139.169917] wed_ser_task(): wed_ser exist, wed->irq=101!
+[  139.175679] wo_exception_exit(0): wo_exception_exit done
+[  139.180999] warp_msg_receive(),go,warp,4048,0
+[  139.185346] warp_msg_process(): module id(0), wed_idx(0), something wrong(ret = -1)
+[  139.192998] warp_msg_unregister():done
+[  139.196825] warp_client_remove(): warp entry clear done!!
+[  139.229598] WiFi@ERROR.INIT,multi_inf_active_cnt() 66: failed to find nonempty adapt_list!
+[  139.239946] <--- physical_device_main_thread()
+[  139.244557] [Nop_List_Backup] NopList Channel count:0 <----
+[  139.250125] extif_put_dev(ra0)
+[  139.253184] mtk_ppe_dev_unregister_hook : ineterface ra0 set null (1)
+
+root@ImmortalWrt:~# wifi down
+'MT7992_1_1' is disabled
+'MT7992_1_2' is disabled
+root@ImmortalWrt:~# [  272.612052] mt7530-mmio 15020000.switch lan2: Link is Down
+[  272.617570] br-lan: port 2(lan2) entered disabled state
+[  272.622858] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[  273.692971] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[  280.431746] mt7530-mmio 15020000.switch lan2: Link is Up - 1Gbps/Full - flow control rx/tx
+[  280.431766] br-lan: port 2(lan2) entered blocking state
+[  280.445229] br-lan: port 2(lan2) entered forwarding state
+[  280.450673] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+[  280.456403] ppd_dev_setting : now rx dev: eth0, tx dev: lan2
+
+[END] 2026-06-23 09:32:58

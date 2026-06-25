@@ -1,0 +1,1030 @@
+make[1]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/scripts/config'
+make[1]: 'conf' is up to date.
+make[1]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/scripts/config'
++ mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/staging_dir/toolchain-aarch64_generic+cortex-a73_gcc-13.3.0_musl
++ cd /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/staging_dir/toolchain-aarch64_generic+cortex-a73_gcc-13.3.0_musl
++ ln -nsf lib lib64
++ ln -nsf lib lib32
++ mkdir -p stamp lib usr/include usr/lib
+WARNING: Makefile 'package/utils/busybox/Makefile' has a dependency on 'libcrypt-compat', which does not exist
+WARNING: Makefile 'package/utils/busybox/Makefile' has a dependency on 'libcrypt-compat', which does not exist
+WARNING: Makefile 'package/network/services/dropbear/Makefile' has a dependency on 'libcrypt-compat', which does not exist
+WARNING: Makefile 'package/libs/libpcap/Makefile' has a dependency on 'libcrypt-compat', which does not exist
+WARNING: Makefile 'package/network/services/ppp/Makefile' has a dependency on 'libcrypt-compat', which does not exist
+WARNING: Makefile 'package/network/services/ppp/Makefile' has a dependency on 'libcrypt-compat', which does not exist
+WARNING: Makefile 'package/system/rpcd/Makefile' has a dependency on 'libcrypt-compat', which does not exist
+WARNING: Makefile 'package/network/services/uhttpd/Makefile' has a dependency on 'libcrypt-compat', which does not exist
+make[1]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2'
+unset ERROR; \
+for package in boot/uboot-mediatek; do \
+	export MAKEFLAGS= ;make V=ss -s -r -C package/$package prereq || ERROR=1; \
+done; \
+if [ -n "$ERROR" ]; then \
+	echo "Package prerequisite check failed."; \
+	false; \
+fi
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/autoconf'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/bison'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/bc'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/autoconf-archive'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/cmake'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/automake'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/autoconf'
+time: tools/autoconf/download#0.01#0.03#0.06
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/autoconf-archive'
+time: tools/autoconf-archive/download#0.01#0.04#0.06
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/cmake'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/bison'
+time: tools/cmake/download#0.02#0.03#0.07
+time: tools/bison/download#0.01#0.04#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/automake'
+time: tools/automake/download#0.01#0.04#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/bc'
+time: tools/bc/download#0.01#0.04#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/cpio'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/dosfstools'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/elfutils'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/e2fsprogs'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/expat'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/fakeroot'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/dosfstools'
+time: tools/dosfstools/download#0.01#0.05#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/cpio'
+time: tools/cpio/download#0.02#0.04#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/findutils'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/e2fsprogs'
+time: tools/e2fsprogs/download#0.02#0.05#0.08
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/expat'
+make[2]: Nothing to be done for 'download'.
+time: tools/expat/download#0.03#0.04#0.07
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/fakeroot'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/elfutils'
+time: tools/fakeroot/download#0.02#0.05#0.07
+time: tools/elfutils/download#0.03#0.05#0.08
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/firmware-utils'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/gnulib'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/flex'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/gengetopt'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/libressl'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/findutils'
+time: tools/findutils/download#0.03#0.05#0.09
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/firmware-utils'
+time: tools/firmware-utils/download#0.03#0.04#0.09
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/libtool'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/lzma'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/flex'
+time: tools/flex/download#0.03#0.05#0.09
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/gengetopt'
+time: tools/gengetopt/download#0.03#0.05#0.09
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/gnulib'
+time: tools/gnulib/download#0.02#0.06#0.10
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/libressl'
+time: tools/libressl/download#0.03#0.06#0.10
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/m4'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/make-ext4fs'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/meson'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/missing-macros'
+Checking 'python3-dev'... make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/libtool'
+time: tools/libtool/download#0.03#0.05#0.08
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/lzma'
+time: tools/lzma/download#0.02#0.04#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mkimage'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mklibs'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/m4'
+time: tools/m4/download#0.02#0.04#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/make-ext4fs'
+time: tools/make-ext4fs/download#0.02#0.05#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/meson'
+time: tools/meson/download#0.02#0.04#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mtd-utils'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/missing-macros'
+time: tools/missing-macros/download#0.02#0.04#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mtools'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/ninja'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/padjffs2'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mkimage'
+time: tools/mkimage/download#0.02#0.05#0.06
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/padjffs2'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mtools'
+time: tools/padjffs2/download#0.01#0.03#0.04
+time: tools/mtools/download#0.01#0.03#0.05
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mklibs'
+time: tools/mklibs/download#0.02#0.04#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/patch-image'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/patchelf'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/pkgconf'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/quilt'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mtd-utils'
+time: tools/mtd-utils/download#0.03#0.04#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/squashfs4'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/ninja'
+time: tools/ninja/download#0.02#0.06#0.08
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/sstrip'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/patchelf'
+time: tools/patchelf/download#0.02#0.04#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/patch-image'
+time: tools/patch-image/download#0.02#0.04#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/pkgconf'
+time: tools/pkgconf/download#0.03#0.03#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/quilt'
+time: tools/quilt/download#0.02#0.04#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/util-linux'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/xz'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/squashfs4'
+time: tools/squashfs4/download#0.02#0.04#0.06
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/zip'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/zlib'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/gmp'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/sstrip'
+time: tools/sstrip/download#0.02#0.05#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mpc'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/xz'
+time: tools/xz/download#0.02#0.05#0.07
+ok.
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/zip'
+time: tools/zip/download#0.02#0.04#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/util-linux'
+time: tools/util-linux/download#0.02#0.05#0.07
+Checking 'python3-setuptools'... make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/zlib'
+time: tools/zlib/download#0.02#0.04#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mpfr'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/gmp'
+time: tools/gmp/download#0.03#0.03#0.06
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/patch'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/libdeflate'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/tar'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/zstd'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mpc'
+time: tools/mpc/download#0.02#0.05#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/flock'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/mpfr'
+time: tools/mpfr/download#0.02#0.05#0.06
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/libdeflate'
+time: tools/libdeflate/download#0.02#0.04#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/tar'
+time: tools/tar/download#0.02#0.05#0.07
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/sed'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/zstd'
+time: tools/zstd/download#0.02#0.04#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/patch'
+time: tools/patch/download#0.03#0.05#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/flock'
+time: tools/flock/download#0.02#0.04#0.06
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tools/sed'
+time: tools/sed/download#0.01#0.05#0.07
+ok.
+Checking 'swig'... ok.
+touch tmp/.prereq_packages
+make[3]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/target/linux'
+make[4]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/target/linux/mediatek'
+make[5]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/target/linux/mediatek/image'
+make[5]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/target/linux/mediatek/image'
+make[4]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/target/linux/mediatek'
+make[3]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/target/linux'
+time: target/linux/prereq#0.06#0.11#0.19
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2'
+make[1]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2'
+make[1]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/gdb'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/binutils'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/kernel-headers'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/gcc/initial'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/gcc/final'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/musl'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/fortify-headers'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/gdb'
+time: toolchain/gdb/download#0.00#0.01#0.03
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/gcc/initial'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/binutils'
+time: toolchain/gcc/initial/download#0.00#0.01#0.04
+time: toolchain/binutils/download#0.00#0.00#0.04
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/gcc/final'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/fortify-headers'
+time: toolchain/gcc/final/download#0.00#0.01#0.04
+time: toolchain/fortify-headers/download#0.00#0.01#0.04
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/kernel-headers'
+time: toolchain/kernel-headers/download#0.02#0.02#0.07
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/toolchain/musl'
+time: toolchain/musl/download#0.02#0.05#0.10
+make[1]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2'
+make[1]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/base-files'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/boot/arm-trusted-firmware-mediatek'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/boot/uboot-envtools'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/boot/uboot-mediatek'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/emortal/automount'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/emortal/autocore'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/emortal/default-settings'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/emortal/cpufreq'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/emortal/automount'
+make[2]: Nothing to be done for 'download'.
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/emortal/default-settings'
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/emortal/cpufreq'
+time: package/emortal/automount/ntfs3-mount/download#0.04#0.08#0.13
+time: package/emortal/cpufreq/download#0.04#0.07#0.13
+time: package/emortal/default-settings/download#0.04#0.08#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-argon-config'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/collections/luci'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-cpufreq'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/emortal/autocore'
+time: package/emortal/autocore/arm/download#0.04#0.09#0.15
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-firewall'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/boot/arm-trusted-firmware-mediatek'
+time: package/boot/arm-trusted-firmware-mediatek/mt7988-spim-nand-ddr3/download#0.07#0.10#0.19
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/boot/arm-trusted-firmware-mediatek'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/base-files'
+time: package/base-files/download#0.07#0.13#0.23
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-package-manager'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/boot/uboot-envtools'
+time: package/boot/uboot-envtools/download#0.12#0.10#0.25
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-statistics'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/boot/uboot-mediatek'
+time: package/boot/uboot-mediatek/mt7988_tplink_tl-7dr7230-v2/download#0.15#0.11#0.28
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-ttyd'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/boot/arm-trusted-firmware-mediatek'
+time: package/boot/arm-trusted-firmware-mediatek/mt7988-ram-comb/download#0.08#0.09#0.16
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-upnp'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/collections/luci'
+time: package/feeds/luci/luci/download#0.06#0.18#0.24
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-base'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-cpufreq'
+time: package/feeds/luci/luci-app-cpufreq/download#0.06#0.18#0.25
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-compat'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-argon-config'
+time: package/feeds/luci/luci-app-argon-config/download#0.07#0.19#0.27
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/luci-lib-base'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-compat'
+time: package/feeds/luci/luci-compat/download#0.07#0.16#0.24
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/luci-lib-base'
+time: package/feeds/luci/luci-lib-base/download#0.07#0.16#0.23
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/luci-lib-ip'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-firewall'
+time: package/feeds/luci/luci-app-firewall/download#0.13#0.34#0.49
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/luci-lib-ipkg'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/luci-lib-jsonc'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-package-manager'
+time: package/feeds/luci/luci-app-package-manager/download#0.09#0.36#0.47
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/luci-lib-nixio'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-statistics'
+time: package/feeds/luci/luci-app-statistics/download#0.12#0.35#0.48
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/collections/luci-light'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-ttyd'
+time: package/feeds/luci/luci-app-ttyd/download#0.11#0.35#0.47
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-lua-runtime'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/applications/luci-app-upnp'
+time: package/feeds/luci/luci-app-upnp/download#0.12#0.33#0.46
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-mod-admin-full'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/luci-lib-ipkg'
+time: package/feeds/luci/luci-lib-ipkg/download#0.04#0.16#0.21
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-mod-network'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/luci-lib-ip'
+time: package/feeds/luci/luci-lib-ip/download#0.06#0.21#0.27
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/luci-lib-jsonc'
+time: package/feeds/luci/luci-lib-jsonc/download#0.07#0.19#0.26
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-mod-status'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-mod-system'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-base'
+time: package/feeds/luci/luci-base/download#0.13#0.43#0.57
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/collections/luci-light'
+time: package/feeds/luci/luci-light/download#0.06#0.15#0.22
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/protocols/luci-proto-ipv6'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/protocols/luci-proto-ppp'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/luci-lib-nixio'
+time: package/feeds/luci/luci-lib-nixio/download#0.08#0.20#0.27
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/themes/luci-theme-argon'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-lua-runtime'
+time: package/feeds/luci/luci-lua-runtime/download#0.06#0.20#0.26
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/themes/luci-theme-bootstrap'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-mod-admin-full'
+time: package/feeds/luci/luci-mod-admin-full/download#0.06#0.15#0.22
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/contrib/package/lucihttp'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-mod-network'
+time: package/feeds/luci/luci-mod-network/download#0.06#0.16#0.22
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/rpcd-mod-luci'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/themes/luci-theme-argon'
+time: package/feeds/luci/luci-theme-argon/download#0.05#0.07#0.11
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/rpcd-mod-rrdns'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-mod-system'
+time: package/feeds/luci/luci-mod-system/download#0.06#0.16#0.22
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/contrib/package/ucode-mod-html'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/protocols/luci-proto-ipv6'
+time: package/feeds/luci/luci-proto-ipv6/download#0.07#0.15#0.22
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/contrib/package/lucihttp'
+time: package/feeds/luci/lucihttp/download#0.04#0.09#0.13
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/modules/luci-mod-status'
+time: package/feeds/luci/luci-mod-status/download#0.08#0.20#0.28
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/protocols/luci-proto-ppp'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/contrib/package/ucode-mod-lua'
+time: package/feeds/luci/luci-proto-ppp/download#0.06#0.16#0.23
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/net/cgi-io'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/collectd'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/coremark'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/rpcd-mod-luci'
+time: package/feeds/luci/rpcd-mod-luci/download#0.04#0.08#0.12
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/net/curl'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/libs/rpcd-mod-rrdns'
+time: package/feeds/luci/rpcd-mod-rrdns/download#0.07#0.07#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/dbus'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/contrib/package/ucode-mod-html'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/themes/luci-theme-bootstrap'
+time: package/feeds/luci/ucode-mod-html/download#0.04#0.08#0.12
+time: package/feeds/luci/luci-theme-bootstrap/download#0.07#0.16#0.24
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/admin/htop'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/libs/expat'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/luci/contrib/package/ucode-mod-lua'
+time: package/feeds/luci/ucode-mod-lua/download#0.06#0.07#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/hwdata'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/net/cgi-io'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/coremark'
+time: package/feeds/packages/cgi-io/download#0.05#0.09#0.14
+time: package/feeds/packages/coremark/download#0.05#0.08#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/net/iperf3'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/jq'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/net/curl'
+time: package/feeds/packages/curl/download#0.06#0.09#0.15
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/kmod'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/dbus'
+time: package/feeds/packages/dbus/download#0.05#0.09#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/libs/libcap-ng'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/admin/htop'
+time: package/feeds/packages/htop/download#0.05#0.08#0.13
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/libs/expat'
+time: package/feeds/packages/expat/download#0.05#0.09#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/libs/libuv'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/collectd'
+time: package/feeds/packages/collectd/download#0.11#0.11#0.21
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/libs/libwebsockets'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/lang/lua-cjson'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/hwdata'
+time: package/feeds/packages/hwdata/download#0.05#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/net/miniupnpd'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/jq'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/net/iperf3'
+time: package/feeds/packages/jq/noregex/download#0.05#0.10#0.14
+time: package/feeds/packages/iperf3/nossl/download#0.05#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/libs/nghttp2'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/nano'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/kmod'
+time: package/feeds/packages/kmod/download#0.05#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/pciutils'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/libs/libcap-ng'
+time: package/feeds/packages/libcap-ng/download#0.05#0.10#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/rrdtool1'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/libs/libuv'
+time: package/feeds/packages/libuv/download#0.06#0.08#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/ttyd'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/libs/libwebsockets'
+time: package/feeds/packages/libwebsockets/full/download#0.09#0.11#0.20
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/lang/lua-cjson'
+time: package/feeds/packages/lua-cjson/lua-51/download#0.07#0.14#0.20
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/libs/nghttp2'
+time: package/feeds/packages/nghttp2/download#0.06#0.09#0.13
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/net/miniupnpd'
+time: package/feeds/packages/miniupnpd/nftables/download#0.05#0.10#0.16
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/net/wget'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/firmware/linux-firmware'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/firmware/wireless-regdb'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/kernel/gpio-button-hotplug'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/nano'
+time: package/feeds/packages/nano/plus/download#0.05#0.10#0.15
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/pciutils'
+time: package/feeds/packages/pciutils/download#0.06#0.08#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/kernel/linux'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/rrdtool1'
+time: package/feeds/packages/rrdtool1/download#0.05#0.08#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/kernel/mac80211'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/kernel/rtl8261d'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/utils/ttyd'
+time: package/feeds/packages/ttyd/download#0.05#0.10#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/kernel/rtl837x-gsw'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/firmware/wireless-regdb'
+time: package/firmware/wireless-regdb/download#0.05#0.07#0.12
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/elfutils'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/kernel/gpio-button-hotplug'
+time: package/kernel/gpio-button-hotplug/download#0.05#0.08#0.13
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/feeds/packages/net/wget'
+time: package/feeds/packages/wget/ssl/download#0.06#0.08#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/gmp'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/jansson'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/kernel/rtl8261d'
+time: package/kernel/rtl8261d/download#0.05#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libbpf'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/kernel/rtl837x-gsw'
+time: package/kernel/rtl837x-gsw/download#0.05#0.10#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libcap'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/jansson'
+time: package/libs/jansson/download#0.05#0.08#0.12
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/kernel/mac80211'
+time: package/kernel/mac80211/regular/download#0.13#0.13#0.25
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libjson-c'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libmnl'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/elfutils'
+time: package/libs/elfutils/download#0.08#0.10#0.18
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libbpf'
+time: package/libs/libbpf/download#0.05#0.09#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libnetfilter-conntrack'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libnfnetlink'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/gmp'
+time: package/libs/gmp/download#0.08#0.14#0.20
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libnftnl'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libcap'
+time: package/libs/libcap/download#0.04#0.11#0.15
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libnl-tiny'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libmnl'
+time: package/libs/libmnl/download#0.06#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libpcap'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libnetfilter-conntrack'
+time: package/libs/libnetfilter-conntrack/download#0.05#0.08#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libtool'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libnfnetlink'
+time: package/libs/libnfnetlink/download#0.05#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libubox'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libjson-c'
+time: package/libs/libjson-c/download#0.08#0.14#0.21
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libnl-tiny'
+time: package/libs/libnl-tiny/download#0.05#0.08#0.13
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libnftnl'
+time: package/libs/libnftnl/download#0.04#0.10#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libusb'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/ncurses'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/nettle'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libpcap'
+time: package/libs/libpcap/download#0.06#0.09#0.15
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/openssl'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libtool'
+time: package/libs/libtool/download#0.06#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/pcre2'
+Package/openssl/add-module 1='provider'; 2='legacy'; 3='/usr/lib/ossl-modules' 4=''
+MOD_TYPE='provider'; MOD_NAME='legacy'; MOD_DIR='/usr/lib/ossl-modules' OSSL_PKG='libopenssl-legacy'
+Package/openssl/add-module 1='engine'; 2='afalg'; 3='/usr/lib/engines-3' 4=''
+MOD_TYPE='engine'; MOD_NAME='afalg'; MOD_DIR='/usr/lib/engines-3' OSSL_PKG='libopenssl-afalg'
+Package/openssl/add-module 1='engine'; 2='devcrypto'; 3='/usr/lib/engines-3' 4=''
+MOD_TYPE='engine'; MOD_NAME='devcrypto'; MOD_DIR='/usr/lib/engines-3' OSSL_PKG='libopenssl-devcrypto'
+Package/openssl/add-module 1='engine'; 2='padlock'; 3='/usr/lib/engines-3' 4=''
+MOD_TYPE='engine'; MOD_NAME='padlock'; MOD_DIR='/usr/lib/engines-3' OSSL_PKG='libopenssl-padlock'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libusb'
+time: package/libs/libusb/download#0.08#0.10#0.17
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/readline'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/nettle'
+time: package/libs/nettle/download#0.08#0.10#0.18
+mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl
+SHELL= flock /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/.libubox-2025.07.23~49056d17.tar.zst.flock -c '  	/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/scripts/download.pl "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl" "libubox-2025.07.23~49056d17.tar.zst" "51b48648a3a64eed74bcb1ab352aaad6ef7679a574df4445d2914b990aba5bbf" "" || (  	echo "Checking out files from the git repository..."; mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && cd /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && rm -rf libubox-2025.07.23~49056d17 && [ \! -d libubox-2025.07.23~49056d17 ] && git clone --filter=blob:none  https://git.openwrt.org/project/libubox.git libubox-2025.07.23~49056d17 && (cd libubox-2025.07.23~49056d17 && git checkout 49056d178f42da98048a5d4c23f83a6f6bc6dd80) && export TAR_TIMESTAMP=`cd libubox-2025.07.23~49056d17 && git log -1 --format='\''@%ct'\''` && echo "Generating formal git archive (apply .gitattributes rules)" && (cd libubox-2025.07.23~49056d17 && git config core.abbrev 8 && git archive --format=tar HEAD --output=../libubox-2025.07.23~49056d17.tar.git) && tar --ignore-failed-read -C libubox-2025.07.23~49056d17 -f libubox-2025.07.23~49056d17.tar.git -r .git .gitmodules 2>/dev/null && rm -rf libubox-2025.07.23~49056d17 && mkdir libubox-2025.07.23~49056d17 && tar -C libubox-2025.07.23~49056d17 -xf libubox-2025.07.23~49056d17.tar.git && (cd libubox-2025.07.23~49056d17 && git submodule update --init --recursive --  && rm -rf .git .gitmodules) && echo "Packing checkout..." && 	tar --numeric-owner --owner=0 --group=0 --mode=a-s --sort=name ${TAR_TIMESTAMP:+--mtime="$TAR_TIMESTAMP"} -c libubox-2025.07.23~49056d17 | 	zstd -T0 --ultra -20 -c > /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/libubox-2025.07.23~49056d17.tar.zst && mv /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/libubox-2025.07.23~49056d17.tar.zst /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl/ && rm -rf libubox-2025.07.23~49056d17;  )    '
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/toolchain'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/ncurses'
+time: package/libs/ncurses/download#0.11#0.17#0.25
++ curl -f --connect-timeout 20 --retry 5 --location https://mirror2.immortalwrt.org/sources/libubox-2025.07.23~49056d17.tar.zst
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/uclient'
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/pcre2'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/toolchain'
+time: package/libs/pcre2/download#0.10#0.15#0.24
+time: package/libs/toolchain/download#0.08#0.08#0.15
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/ustream-ssl'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/udebug'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/readline'
+time: package/libs/readline/download#0.09#0.16#0.24
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/zlib'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/openssl'
+time: package/libs/openssl/download#0.23#0.13#0.35
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/uclient'
+time: package/libs/uclient/download#0.07#0.11#0.17
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/5g-modem/ndisc'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/datconf'
+mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl
+SHELL= flock /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/.udebug-2025.08.24~edeb4d6d.tar.zst.flock -c '  	/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/scripts/download.pl "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl" "udebug-2025.08.24~edeb4d6d.tar.zst" "5e7b713aa1bff3b6480d4bd94d607b9cafed787b3d1cb27513883c83e56b0273" "" || (  	echo "Checking out files from the git repository..."; mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && cd /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && rm -rf udebug-2025.08.24~edeb4d6d && [ \! -d udebug-2025.08.24~edeb4d6d ] && git clone --filter=blob:none  https://git.openwrt.org/project/udebug.git udebug-2025.08.24~edeb4d6d && (cd udebug-2025.08.24~edeb4d6d && git checkout edeb4d6dc690acb476a47e6b11633b5632b08437) && export TAR_TIMESTAMP=`cd udebug-2025.08.24~edeb4d6d && git log -1 --format='\''@%ct'\''` && echo "Generating formal git archive (apply .gitattributes rules)" && (cd udebug-2025.08.24~edeb4d6d && git config core.abbrev 8 && git archive --format=tar HEAD --output=../udebug-2025.08.24~edeb4d6d.tar.git) && tar --ignore-failed-read -C udebug-2025.08.24~edeb4d6d -f udebug-2025.08.24~edeb4d6d.tar.git -r .git .gitmodules 2>/dev/null && rm -rf udebug-2025.08.24~edeb4d6d && mkdir udebug-2025.08.24~edeb4d6d && tar -C udebug-2025.08.24~edeb4d6d -xf udebug-2025.08.24~edeb4d6d.tar.git && (cd udebug-2025.08.24~edeb4d6d && git submodule update --init --recursive --  && rm -rf .git .gitmodules) && echo "Packing checkout..." && 	tar --numeric-owner --owner=0 --group=0 --mode=a-s --sort=name ${TAR_TIMESTAMP:+--mtime="$TAR_TIMESTAMP"} -c udebug-2025.08.24~edeb4d6d | 	zstd -T0 --ultra -20 -c > /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/udebug-2025.08.24~edeb4d6d.tar.zst && mv /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/udebug-2025.08.24~edeb4d6d.tar.zst /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl/ && rm -rf udebug-2025.08.24~edeb4d6d;  )    '
+mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl
+SHELL= flock /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/.ustream-ssl-2026.03.01~99f1c0db.tar.zst.flock -c '  	/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/scripts/download.pl "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl" "ustream-ssl-2026.03.01~99f1c0db.tar.zst" "631ce829a510895cdf0bcfa48970e963e6c910ccd09718b90d85e455ec35f290" "" || (  	echo "Checking out files from the git repository..."; mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && cd /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && rm -rf ustream-ssl-2026.03.01~99f1c0db && [ \! -d ustream-ssl-2026.03.01~99f1c0db ] && git clone --filter=blob:none  https://git.openwrt.org/project/ustream-ssl.git ustream-ssl-2026.03.01~99f1c0db && (cd ustream-ssl-2026.03.01~99f1c0db && git checkout 99f1c0db5a729f615bc5114b3b52fd8ac8083f34) && export TAR_TIMESTAMP=`cd ustream-ssl-2026.03.01~99f1c0db && git log -1 --format='\''@%ct'\''` && echo "Generating formal git archive (apply .gitattributes rules)" && (cd ustream-ssl-2026.03.01~99f1c0db && git config core.abbrev 8 && git archive --format=tar HEAD --output=../ustream-ssl-2026.03.01~99f1c0db.tar.git) && tar --ignore-failed-read -C ustream-ssl-2026.03.01~99f1c0db -f ustream-ssl-2026.03.01~99f1c0db.tar.git -r .git .gitmodules 2>/dev/null && rm -rf ustream-ssl-2026.03.01~99f1c0db && mkdir ustream-ssl-2026.03.01~99f1c0db && tar -C ustream-ssl-2026.03.01~99f1c0db -xf ustream-ssl-2026.03.01~99f1c0db.tar.git && (cd ustream-ssl-2026.03.01~99f1c0db && git submodule update --init --recursive --  && rm -rf .git .gitmodules) && echo "Packing checkout..." && 	tar --numeric-owner --owner=0 --group=0 --mode=a-s --sort=name ${TAR_TIMESTAMP:+--mtime="$TAR_TIMESTAMP"} -c ustream-ssl-2026.03.01~99f1c0db | 	zstd -T0 --ultra -20 -c > /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/ustream-ssl-2026.03.01~99f1c0db.tar.zst && mv /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/ustream-ssl-2026.03.01~99f1c0db.tar.zst /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl/ && rm -rf ustream-ssl-2026.03.01~99f1c0db;  )    '
++ curl -f --connect-timeout 20 --retry 5 --location https://mirror2.immortalwrt.org/sources/udebug-2025.08.24~edeb4d6d.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0+ curl -f --connect-timeout 20 --retry 5 --location https://mirror2.immortalwrt.org/sources/ustream-ssl-2026.03.01~99f1c0db.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/zlib'
+time: package/libs/zlib/download#0.07#0.09#0.16
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/luci-app-mtwifi-cfg'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/datconf'
+time: package/mtk/applications/datconf/download#0.08#0.09#0.16
+mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl
+SHELL= flock /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/.ndisc6-1.0.2.tar.bz2.flock -c '  	/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/scripts/download.pl "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl" "ndisc6-1.0.2.tar.bz2" "50cb4c19606cf6ff2b7388e71832f579" "" "http://www.remlab.net/files/ndisc6"    '
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/mii_mgr'
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/5g-modem/ndisc'
+time: package/mtk/applications/5g-modem/ndisc/download#0.09#0.11#0.21
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/mt798x-2p5g-phy-firmware-internal'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/luci-app-mtwifi-cfg'
+time: package/mtk/applications/luci-app-mtwifi-cfg/download#0.07#0.09#0.15
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/mtk-smp'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/mii_mgr'
+time: package/mtk/applications/mii_mgr/download#0.07#0.10#0.16
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/mtkhqos_util'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/mt798x-2p5g-phy-firmware-internal'
+time: package/mtk/applications/mt798x-2p5g-phy-firmware-internal/download#0.06#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/mtwifi-cfg'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/mtk-smp'
+time: package/mtk/applications/mtk-smp/download#0.05#0.07#0.12
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/switch'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/mtkhqos_util'
+time: package/mtk/applications/mtkhqos_util/download#0.06#0.07#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/drivers/mt_hwifi'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/mtwifi-cfg'
+time: package/mtk/applications/mtwifi-cfg/download#0.05#0.08#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/drivers/mt_wifi7'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/applications/switch'
+time: package/mtk/applications/switch/download#0.06#0.09#0.15
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/drivers/mt_wifi_cmn'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/firmware/linux-firmware'
+time: package/firmware/linux-firmware/download#1.30#0.32#1.63
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/drivers/warp'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/drivers/mt_hwifi'
+time: package/mtk/drivers/mt_hwifi/download#0.08#0.12#0.21
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/drivers/wifi-profile'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/drivers/mt_wifi7'
+time: package/mtk/drivers/mt_wifi7/download#0.06#0.12#0.20
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/config/firewall4'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/drivers/mt_wifi_cmn'
+time: package/mtk/drivers/mt_wifi_cmn/download#0.05#0.09#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/config/netifd'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/kernel/linux'
+time: package/kernel/linux/download#1.43#0.15#1.70
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/config/swconfig'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/drivers/wifi-profile'
+time: package/mtk/drivers/wifi-profile/download#0.05#0.07#0.11
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/mtk/drivers/warp'
+time: package/mtk/drivers/warp/download#0.05#0.08#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/config/wifi-scripts'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/ipv6/odhcp6c'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/config/firewall4'
+time: package/network/config/firewall4/download#0.04#0.08#0.12
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/dnsmasq'
+  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/config/netifd'
+time: package/network/config/netifd/download#0.04#0.09#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/dropbear'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/config/swconfig'
+time: package/network/config/swconfig/download#0.04#0.09#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/hostapd'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/config/wifi-scripts'
+time: package/network/config/wifi-scripts/download#0.03#0.08#0.12
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/odhcpd'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/ipv6/odhcp6c'
+time: package/network/ipv6/odhcp6c/download#0.04#0.09#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/ppp'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/dnsmasq'
+time: package/network/services/dnsmasq/full/download#0.05#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/shellsync'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/dropbear'
+time: package/network/services/dropbear/download#0.05#0.07#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/uhttpd'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/odhcpd'
+time: package/network/services/odhcpd/ipv6only/download#0.04#0.10#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/ebtables'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/ppp'
+time: package/network/services/ppp/default/download#0.05#0.09#0.14
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/shellsync'
+time: package/network/services/shellsync/download#0.04#0.08#0.11
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/ethtool'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/fullconenat'
+  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/uhttpd'
+time: package/network/services/uhttpd/download#0.04#0.09#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/iproute2'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/ebtables'
+time: package/network/utils/ebtables/download#0.04#0.08#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/iptables'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/ethtool'
+time: package/network/utils/ethtool/tiny/download#0.04#0.09#0.12
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/ethtool'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/fullconenat'
+time: package/network/utils/fullconenat/download#0.06#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/iw'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/iproute2'
+time: package/network/utils/iproute2/tcfull/download#0.07#0.12#0.19
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/iwinfo'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/services/hostapd'
+time: package/network/services/hostapd/wpad-full-openssl/download#0.14#0.29#0.45
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/nftables'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/ethtool'
+time: package/network/utils/ethtool/full/download#0.04#0.09#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/tcpdump'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/iptables'
+time: package/network/utils/iptables/download#0.08#0.09#0.16
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/wireless-tools'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/iw'
+time: package/network/utils/iw/full/download#0.06#0.11#0.15
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/ca-certificates'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/iwinfo'
+time: package/network/utils/iwinfo/download#0.05#0.10#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/fstools'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/nftables'
+time: package/network/utils/nftables/json/download#0.06#0.09#0.14
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/tcpdump'
+time: package/network/utils/tcpdump/full/download#0.04#0.10#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/fwtool'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/network/utils/wireless-tools'
+time: package/network/utils/wireless-tools/download#0.05#0.09#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/mtd'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/openwrt-keyring'
+mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl
+SHELL= flock /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/.ca-certificates_20260223.tar.xz.flock -c '  	/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/scripts/download.pl "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl" "ca-certificates_20260223.tar.xz" "2fa2b00d4360f0d14ec51640ae8aea9e563956b95ea786e3c3c01c4eead42b56" "" "@DEBIAN/pool/main/c/ca-certificates"    '
++ curl -f --connect-timeout 20 --retry 5 --location https://mirrors.tencent.com/debian/pool/main/c/ca-certificates/ca-certificates_20260223.tar.xz
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/fstools'
+time: package/system/fstools/download#0.06#0.10#0.15
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/opkg'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/mtd'
+time: package/system/mtd/download#0.06#0.09#0.14
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/openwrt-keyring'
+time: package/system/openwrt-keyring/download#0.05#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/procd'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/rpcd'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/fwtool'
+time: package/system/fwtool/download#0.08#0.13#0.20
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/ubox'
+mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl
+SHELL= flock /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/.procd-2026.03.14~c59f2d80.tar.zst.flock -c '  	/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/scripts/download.pl "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl" "procd-2026.03.14~c59f2d80.tar.zst" "0f9dc9c9b72c24db277d649b625e2a33be04c7a9e89eb302e3b03e21ee842f1a" "" || (  	echo "Checking out files from the git repository..."; mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && cd /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && rm -rf procd-2026.03.14~c59f2d80 && [ \! -d procd-2026.03.14~c59f2d80 ] && git clone --filter=blob:none  https://git.openwrt.org/project/procd.git procd-2026.03.14~c59f2d80 && (cd procd-2026.03.14~c59f2d80 && git checkout c59f2d801f6a1b3740a8f08b2fcfe3cfb274699a) && export TAR_TIMESTAMP=`cd procd-2026.03.14~c59f2d80 && git log -1 --format='\''@%ct'\''` && echo "Generating formal git archive (apply .gitattributes rules)" && (cd procd-2026.03.14~c59f2d80 && git config core.abbrev 8 && git archive --format=tar HEAD --output=../procd-2026.03.14~c59f2d80.tar.git) && tar --ignore-failed-read -C procd-2026.03.14~c59f2d80 -f procd-2026.03.14~c59f2d80.tar.git -r .git .gitmodules 2>/dev/null && rm -rf procd-2026.03.14~c59f2d80 && mkdir procd-2026.03.14~c59f2d80 && tar -C procd-2026.03.14~c59f2d80 -xf procd-2026.03.14~c59f2d80.tar.git && (cd procd-2026.03.14~c59f2d80 && git submodule update --init --recursive --  && rm -rf .git .gitmodules) && echo "Packing checkout..." && 	tar --numeric-owner --owner=0 --group=0 --mode=a-s --sort=name ${TAR_TIMESTAMP:+--mtime="$TAR_TIMESTAMP"} -c procd-2026.03.14~c59f2d80 | 	zstd -T0 --ultra -20 -c > /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/procd-2026.03.14~c59f2d80.tar.zst && mv /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/procd-2026.03.14~c59f2d80.tar.zst /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl/ && rm -rf procd-2026.03.14~c59f2d80;  )    '
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/rpcd'
+time: package/system/rpcd/download#0.06#0.11#0.16
+  0   244    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+curl: (22) The requested URL returned error: 404
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/ubus'
+  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://mirrors.aliyun.com/debian/pool/main/c/ca-certificates/ca-certificates_20260223.tar.xz
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/opkg'
+time: package/system/opkg/download#0.08#0.14#0.21
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/ubox'
+time: package/system/ubox/download#0.05#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/uci'
++ curl -f --connect-timeout 20 --retry 5 --location https://mirror2.immortalwrt.org/sources/procd-2026.03.14~c59f2d80.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/urandom-seed'
+mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/urandom-seed'
+SHELL= flock /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/.ubus-2025.10.17~60e04048.tar.zst.flock -c '  	/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/scripts/download.pl "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl" "ubus-2025.10.17~60e04048.tar.zst" "2db028305ae58afe184bb01e51d3635898d84ffcd04308a73ce143c05fc7b2db" "" || (  	echo "Checking out files from the git repository..."; mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && cd /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && rm -rf ubus-2025.10.17~60e04048 && [ \! -d ubus-2025.10.17~60e04048 ] && git clone --filter=blob:none  https://git.openwrt.org/project/ubus.git ubus-2025.10.17~60e04048 && (cd ubus-2025.10.17~60e04048 && git checkout 60e04048a0e2f3e33651c19e62861b41be4c290f) && export TAR_TIMESTAMP=`cd ubus-2025.10.17~60e04048 && git log -1 --format='\''@%ct'\''` && echo "Generating formal git archive (apply .gitattributes rules)" && (cd ubus-2025.10.17~60e04048 && git config core.abbrev 8 && git archive --format=tar HEAD --output=../ubus-2025.10.17~60e04048.tar.git) && tar --ignore-failed-read -C ubus-2025.10.17~60e04048 -f ubus-2025.10.17~60e04048.tar.git -r .git .gitmodules 2>/dev/null && rm -rf ubus-2025.10.17~60e04048 && mkdir ubus-2025.10.17~60e04048 && tar -C ubus-2025.10.17~60e04048 -xf ubus-2025.10.17~60e04048.tar.git && (cd ubus-2025.10.17~60e04048 && git submodule update --init --recursive --  && rm -rf .git .gitmodules) && echo "Packing checkout..." && 	tar --numeric-owner --owner=0 --group=0 --mode=a-s --sort=name ${TAR_TIMESTAMP:+--mtime="$TAR_TIMESTAMP"} -c ubus-2025.10.17~60e04048 | 	zstd -T0 --ultra -20 -c > /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/ubus-2025.10.17~60e04048.tar.zst && mv /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/ubus-2025.10.17~60e04048.tar.zst /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl/ && rm -rf ubus-2025.10.17~60e04048;  )    '
+time: package/system/urandom-seed/download#0.04#0.08#0.12
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/urngd'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/uci'
+time: package/system/uci/download#0.05#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/usign'
++ curl -f --connect-timeout 20 --retry 5 --location https://mirror2.immortalwrt.org/sources/ubus-2025.10.17~60e04048.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0  2318    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+curl: (22) The requested URL returned error: 404
+Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://mirrors.tuna.tsinghua.edu.cn/debian/pool/main/c/ca-certificates/ca-certificates_20260223.tar.xz
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/urngd'
+time: package/system/urngd/download#0.06#0.10#0.15
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/busybox'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/usign'
+time: package/system/usign/download#0.09#0.13#0.21
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/e2fsprogs'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/busybox'
+time: package/utils/busybox/default/download#0.06#0.08#0.12
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/f2fs-tools'
+  0   153    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+curl: (22) The requested URL returned error: 404
+Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://mirrors.ustc.edu.cn/debian/pool/main/c/ca-certificates/ca-certificates_20260223.tar.xz
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/f2fs-tools'
+time: package/utils/f2fs-tools/default/download#0.06#0.09#0.14
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/e2fsprogs'
+time: package/utils/e2fsprogs/download#0.08#0.13#0.21
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/f2fs-tools'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/fitblk'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/fitblk'
+time: package/utils/fitblk/download#0.04#0.08#0.12
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/jsonfilter'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/f2fs-tools'
+time: package/utils/f2fs-tools/default/download#0.05#0.09#0.13
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/f2fs-tools'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/jsonfilter'
+time: package/utils/jsonfilter/download#0.05#0.08#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/lua'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/f2fs-tools'
+time: package/utils/f2fs-tools/default/download#0.05#0.08#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/f2fs-tools'
+  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/f2fs-tools'
+time: package/utils/f2fs-tools/default/download#0.04#0.09#0.15
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/mhz'
+  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/lua'
+time: package/utils/lua/download#0.06#0.14#0.20
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/mtd-utils'
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/mhz'
+time: package/utils/mhz/download#0.04#0.09#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/ucode'
+  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/mtd-utils'
+time: package/utils/mtd-utils/download#0.05#0.08#0.14
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/util-linux'
+  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl
+SHELL= flock /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/.ucode-2025.07.18~3f64c808.tar.zst.flock -c '  	/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/scripts/download.pl "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl" "ucode-2025.07.18~3f64c808.tar.zst" "55fbff7c527e1fadbda2e038636f39419649841ee63a5f3cdb50b9714b13420c" "" || (  /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/scripts/dl_github_archive.py --dl-dir="/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl" --url="https://github.com/jow-/ucode.git" --version="3f64c8089bf3ea4847c96b91df09fbfcaec19e1d" --subdir="ucode-2025.07.18~3f64c808" --source="ucode-2025.07.18~3f64c808.tar.zst" --hash="55fbff7c527e1fadbda2e038636f39419649841ee63a5f3cdb50b9714b13420c" --submodules  || ( 	echo "Checking out files from the git repository..."; mkdir -p /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && cd /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl && rm -rf ucode-2025.07.18~3f64c808 && [ \! -d ucode-2025.07.18~3f64c808 ] && git clone --filter=blob:none  https://github.com/jow-/ucode.git ucode-2025.07.18~3f64c808 && (cd ucode-2025.07.18~3f64c808 && git checkout 3f64c8089bf3ea4847c96b91df09fbfcaec19e1d) && export TAR_TIMESTAMP=`cd ucode-2025.07.18~3f64c808 && git log -1 --format='\''@%ct'\''` && echo "Generating formal git archive (apply .gitattributes rules)" && (cd ucode-2025.07.18~3f64c808 && git config core.abbrev 8 && git archive --format=tar HEAD --output=../ucode-2025.07.18~3f64c808.tar.git) && tar --ignore-failed-read -C ucode-2025.07.18~3f64c808 -f ucode-2025.07.18~3f64c808.tar.git -r .git .gitmodules 2>/dev/null && rm -rf ucode-2025.07.18~3f64c808 && mkdir ucode-2025.07.18~3f64c808 && tar -C ucode-2025.07.18~3f64c808 -xf ucode-2025.07.18~3f64c808.tar.git && (cd ucode-2025.07.18~3f64c808 && git submodule update --init --recursive --  && rm -rf .git .gitmodules) && echo "Packing checkout..." && 	tar --numeric-owner --owner=0 --group=0 --mode=a-s --sort=name ${TAR_TIMESTAMP:+--mtime="$TAR_TIMESTAMP"} -c ucode-2025.07.18~3f64c808 | 	zstd -T0 --ultra -20 -c > /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/ucode-2025.07.18~3f64c808.tar.zst && mv /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/tmp/dl/ucode-2025.07.18~3f64c808.tar.zst /mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/dl/ && rm -rf ucode-2025.07.18~3f64c808; );  )    '
+make[2]: Nothing to be done for 'download'.
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/util-linux'
+time: package/utils/util-linux/download#0.07#0.09#0.21
++ curl -f --connect-timeout 20 --retry 5 --location https://mirror2.immortalwrt.org/sources/ucode-2025.07.18~3f64c808.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0100   138    0   138    0     0     38      0 --:--:--  0:00:03 --:--:--    38
+  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0
+curl: (22) The requested URL returned error: 403
+Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://ftp.debian.org/debian/pool/main/c/ca-certificates/ca-certificates_20260223.tar.xz
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0100   138    0   138    0     0     69      0 --:--:--  0:00:01 --:--:--    69
+  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0100   138    0   138    0     0     30      0 --:--:--  0:00:04 --:--:--    30
+  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0100   467  100   467    0     0    156      0  0:00:02  0:00:02 --:--:--  3384
+  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:06 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:06 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:06 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:07 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:07 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:07 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:06 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:08 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0
+curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to mirror2.immortalwrt.org:443 
+Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://mirror.immortalwrt.org/sources/ucode-2025.07.18~3f64c808.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:08 --:--:--     0100   138    0   138    0     0     16      0 --:--:--  0:00:08 --:--:--    32
+  0     0    0     0    0     0      0      0 --:--:--  0:00:08 --:--:--     0 38 41640   38 16119    0     0   2369      0  0:00:17  0:00:06  0:00:11  5734 11  276k   11 32768    0     0   6155      0  0:00:45  0:00:05  0:00:40  7602  0     0    0     0    0   1 0 00    4 1 6 400     1 0 0  04 1-6-4:0- - : - -0    0 : 0 00: 0 7  6-0-5:9- - : - -    0     00:00:06  0:00:06 --:--:-- 14458
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/ubus'
+time: package/system/ubus/download#0.10#0.14#7.05
+  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0100  276k  100  276k    0     0  48545      0  0:00:05  0:00:05 --:--:-- 74250
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/ca-certificates'
+time: package/system/ca-certificates/download#0.15#0.15#7.91
+  0     0    0     0    0     0      0      0 --:--:--  0:00:09 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:09 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:09 --:--:--     0
+curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to downloads.sourceforge.net:443 
+Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://mirror.immortalwrt.org/sources/ustream-ssl-2026.03.01~99f1c0db.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:08 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:10 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:10 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:09 --:--:--     0100   138    0   138    0     0     49      0 --:--:--  0:00:02 --:--:--    49
+  0     0    0     0    0     0      0      0 --:--:--  0:00:11 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:11 --:--:--     0100   473  100   473    0     0     40      0  0:00:11  0:00:11 --:--:--   112
+  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:10 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:12 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:12 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:11 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:13 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0100 81511  100 81511    0     0   6028      0  0:00:13  0:00:13 --:--:--  104k
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/libubox'
+time: package/libs/libubox/download#0.18#0.19#13.84
+  0     0    0     0    0     0      0      0 --:--:--  0:00:13 --:--:--     0
+curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to downloads.sourceforge.net:443 
+Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://mirror.immortalwrt.org/sources/udebug-2025.08.24~edeb4d6d.tar.zst
+  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0100   138    0   138    0     0     33      0 --:--:--  0:00:04 --:--:--    33
+  0     0    0     0    0     0      0      0 --:--:--  0:00:12 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0100   138    0   138    0     0     11      0 --:--:--  0:00:12 --:--:--    31
+  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:06 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:13 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:06 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:07 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:14 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:08 --:--:--     0
+curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to ftp.jaist.ac.jp:443 
+Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://sources-cdn.immortalwrt.org/ucode-2025.07.18~3f64c808.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:07 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:15 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:08 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:16 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:09 --:--:--     0
+curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to ftp.jaist.ac.jp:443 
+Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://sources-cdn.immortalwrt.org/ustream-ssl-2026.03.01~99f1c0db.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:17 --:--:--     0
+curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to downloads.sourceforge.net:443 
+Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://mirror.immortalwrt.org/sources/procd-2026.03.14~c59f2d80.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:06 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:07 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:08 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:09 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0 10  412k   10 42320    0     0   6529      0  0:01:04  0:00:06  0:00:58  9476  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:10 --:--:--     0100   138    0   138    0     0     31      0 --:--:--  0:00:04 --:--:--    31
+  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0100  412k  100  412k    0     0  57084      0  0:00:07  0:00:07 --:--:-- 96426
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/utils/ucode'
+time: package/utils/ucode/download#0.14#0.17#20.72
+  0     0    0     0    0     0      0      0 --:--:--  0:00:11 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:06 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:06 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:12 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:06 --:--:--     0 28 14616   28  4098    0     0    542      0  0:00:26  0:00:07  0:00:19   904100 14616  100 14616    0     0   1897      0  0:00:07  0:00:07 --:--:--  3968
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/ustream-ssl'
+time: package/libs/ustream-ssl/openssl/download#0.17#0.14#26.51
+  0     0    0     0    0     0      0      0 --:--:--  0:00:13 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:07 --:--:--     0100   138    0   138    0     0     10      0 --:--:--  0:00:13 --:--:--    31
+  0     0    0     0    0     0      0      0 --:--:--  0:00:07 --:--:--     0  0   291    0     0    0     0      0      0 --:--:--  0:00:07 --:--:--     0
+curl: (22) The requested URL returned error: 404
+Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://sources-cdn.immortalwrt.org/procd-2026.03.14~c59f2d80.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:14 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:15 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:16 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:17 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:18 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:19 --:--:--     0  0 86788    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0100 86788  100 86788    0     0  13981      0  0:00:06  0:00:06 --:--:-- 20727
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/system/procd'
+time: package/system/procd/default/download#0.14#0.16#31.65
+  0     0    0     0    0     0      0      0 --:--:--  0:00:20 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:21 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:22 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:23 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:24 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:25 --:--:--     0  0   291    0     0    0     0      0      0 --:--:--  0:00:25 --:--:--     0
+curl: (22) The requested URL returned error: 404
+Download failed.
++ curl -f --connect-timeout 20 --retry 5 --location https://sources-cdn.immortalwrt.org/udebug-2025.08.24~edeb4d6d.tar.zst
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0 15 17339   15  2729    0     0   1014      0  0:00:17  0:00:02  0:00:15  1014100 17339  100 17339    0     0   6274      0  0:00:02  0:00:02 --:--:--  6273
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/package/libs/udebug'
+time: package/libs/udebug/download#0.17#0.14#42.15
+make[1]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2'
+make[1]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2'
+make[2]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/target/linux'
+make[3]: Entering directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/target/linux/mediatek'
+make[3]: Nothing to be done for 'download'.
+make[3]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/target/linux/mediatek'
+make[2]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/target/linux'
+time: target/linux/download#0.01#0.04#0.06
+make[1]: Leaving directory '/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2'
