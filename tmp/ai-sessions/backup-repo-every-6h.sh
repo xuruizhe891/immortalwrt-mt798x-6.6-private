@@ -11,7 +11,7 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="${BACKUP_ROOT}/${REPO_NAME}-auto-${STAMP}.tar"
 LOG_DIR="${BACKUP_ROOT}/logs"
 LOG="${LOG_DIR}/backup-${STAMP}.log"
-KEEP_COUNT=12
+KEEP_COUNT=48
 
 if ! mountpoint -q "${MOUNT_POINT}"; then
   echo "ERROR: external disk is not mounted at ${MOUNT_POINT}" >&2
