@@ -525,3 +525,20 @@ cat /sys/kernel/debug/hnat/hnat_setting
 - `target/linux/mediatek/patches-6.6/99999-hnat-extdevice-fix-fdberr.patch`
 
 
+
+---
+
+## 澄清：本固件实例化 3 个 PPE（订正"只有 2 个"的误解）
+
+经源码逐行核实（HEAD `4f880565`，分支 `tmp/v9-work`），TL-7DR7230 v2（MT7988D）当前固件**实例化 3 个 PPE（PPE0/PPE1/PPE2）**，依据：
+
+- 设备树：`target/linux/mediatek/patches-6.6/9991-dsa-hnat.patch:17` 注入 `mtketh-ppe-num = <3>`，`hnat@15000000` 的 compatible 为 `mediatek,mtk-hnat_v5`；该 patch 自创建起即为 `<3>`，历史上从未是 2。
+- 内核配置：`target/linux/mediatek/filogic_a73/config-6.6:261` `CONFIG_MEDIATEK_NETSYS_V3=y`，使闭源 `mtk_hnat/hnat.h:876` 的 `MAX_PPE_NUM=3`。
+- 闭源驱动：`mtk_hnat/hnat.c:850-856` 按 `CFG_PPE_NUM` 映射 3 个 `ppe_base`（+0x2200 / +0x2600 / +0x2e00）。
+
+"只有 2 个 PPE"的说法在本仓源码与历史文档中均无依据，属误解，来源可能是：
+
+1. 与兄弟 SoC **MT7987** 混淆：MT7987 才是 `mtketh-ppe-num = <2>`（`mt7987-netsys.dtsi`）、`mt7987_data.ppe_num = 2`。
+2. 误看了开源 `mtk_eth_soc` 驱动里的 `soc->ppe_num`：但本固件启用闭源 HNAT（`CONFIG_NET_MEDIATEK_HNAT`）时，开源 PPE 路径被 `patches-6.6/999-2745-mtkhnat-add-mtkhnat-driver-support.patch` 以 `#if !defined(CONFIG_NET_MEDIATEK_HNAT)` 条件编译禁用，其 `ppe_num` 与实际 PPE 数无关。
+
+实机自证（不改文件）：开机 `dmesg | grep -i "ppe num"` 应显示 `ppe num = 3`；`cat /sys/kernel/debug/hnat/...` 的 `PPE_NUM` 应为 3。若实测为 2，再排查实机设备树 `mtketh-ppe-num` 与 9991 补丁是否真正进入该镜像。
