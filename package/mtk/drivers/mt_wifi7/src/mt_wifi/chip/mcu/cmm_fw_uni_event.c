@@ -95,6 +95,10 @@ VOID UniCmdStaRecRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 			UINT_16 hw_wcid = StaRecCfg->u2WlanIdx;
 			MAC_TABLE_ENTRY *pEntry = entry_get(pAd, hw_wcid);
 
+			/* entry_get() 只计算地址不解引用；先取得 pEntry 再拦截越界 wcid，避免后续解引用野指针 */
+			if (!IS_WCID_VALID(pAd, hw_wcid))
+				return;
+
 #ifdef SW_CONNECT_SUPPORT
 			if (hc_is_sw_sta_enable(pAd)) {
 				/* If H/W BC WCID : map to SW WCID */
@@ -2638,6 +2642,10 @@ VOID uni_event_rro_del_chk(
 	if (hc_init_rro_addr_elem_by_seid(ad, prUniEventRRODelChk->u2Seid))
 		RTMP_FREE_RRO_SETBL(ad, prUniEventRRODelChk->u2Seid);
 
+	if (!IS_WCID_VALID(ad, prUniEventRRODelChk->u2MldId)) {
+		reclaim_ba_rec_session_by_seid(ad, prUniEventRRODelChk->u2Seid, prUniEventRRODelChk->ucTid);
+		return;
+	}
 	pEntry = entry_get(ad, prUniEventRRODelChk->u2MldId);
 
 	if (!IS_VALID_ENTRY(pEntry)) {
@@ -2819,6 +2827,8 @@ VOID uni_event_mlr_fsm_update(
 	if (prUniEventMlrFsmUpdate->ucMlrMode != MLR_MODE_MLR_V2)
 		return;
 
+	if (!IS_WCID_VALID(pAd, prUniEventMlrFsmUpdate->u2WlanIdx))
+		return;
 	pEntry = entry_get(pAd, prUniEventMlrFsmUpdate->u2WlanIdx);
 	if (pEntry->Sst == SST_ASSOC &&
 		pEntry->MlrMode == MLR_MODE_MLR_V2) {
@@ -3687,6 +3697,8 @@ static VOID UniEventGBand256QamProbeResult(RTMP_ADAPTER *pAd,
 	if (Data != NULL) {
 		pResult = (struct UNI_EVENT_RA_G_BAND_256QAM_PROBE_RESULT_T *)(Data);
 		u2WlanIdx = WCID_GET_H_L(pResult->u1WlanIdxHnVer, pResult->u1WlanIdxL);
+		if (!IS_WCID_VALID(pAd, u2WlanIdx))
+			return;
 		pEntry = entry_get(pAd, u2WlanIdx);
 
 		if (IS_ENTRY_NONE(pEntry)) {
@@ -3836,6 +3848,8 @@ static VOID UniEventGetRuRaInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	u2Direction = CmdRuRaInfo->u2Direction;
 	u2DumpGroup = CmdRuRaInfo->u2DumpGroup;
 
+	if (!IS_WCID_VALID(pAd, u2WlanIdx))
+		return;
 	pEntry = entry_get(pAd, u2WlanIdx);
 	u1MaxBw = pEntry->MaxHTPhyMode.field.BW;
 
@@ -7329,6 +7343,8 @@ static VOID uni_event_parse_all_sta_tx_rate(
 		 */
 		prEventResult->arTxRateResult[Idx].u2WlanIdx =
 			le2cpu16(prEventResult->arTxRateResult[Idx].u2WlanIdx);
+		if (!IS_WCID_VALID(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx))
+			continue;
 		pEntry = entry_get(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx);
 		if (pEntry && pEntry->wdev &&  IS_ENTRY_CLIENT(pEntry) && pEntry->Sst == SST_ASSOC) {
 			/*For TX rate*/
@@ -7460,6 +7476,8 @@ static VOID uni_event_parse_all_sta_tx_stat(
 		struct UNI_EVENT_ONE_STA_TX_STAT_T *prTxStatResult = (struct UNI_EVENT_ONE_STA_TX_STAT_T *)&prEventResult->arTxStatResult[Idx];
 
 		prTxStatResult->u2WlanIdx = le2cpu16(prTxStatResult->u2WlanIdx);
+		if (!IS_WCID_VALID(pAd, prTxStatResult->u2WlanIdx))
+			continue;
 		pEntry = entry_get(pAd, prTxStatResult->u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && pEntry->Sst == SST_ASSOC &&
@@ -7521,6 +7539,8 @@ static VOID uni_event_parse_all_sta_txrx_adm_stat(
 	prEventResult = (struct UNI_EVENT_ALL_STA_TXRX_ADM_STAT_T *)Data;
 
 	for (Idx = 0; Idx < StaNum; Idx++) {
+		if (!IS_WCID_VALID(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx))
+			continue;
 		pEntry = entry_get(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) ||
@@ -7630,6 +7650,8 @@ static VOID uni_event_parse_all_sta_txrx_air_time(
 	prEventResult = (struct UNI_EVENT_ALL_STA_TXRX_AIR_TIME_T *)Data;
 
 	for (Idx = 0; Idx < StaNum; Idx++) {
+		if (!IS_WCID_VALID(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx))
+			continue;
 		pEntry = entry_get(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx);
 		if (pEntry && pEntry->wdev &&  IS_ENTRY_CLIENT(pEntry) && pEntry->Sst == SST_ASSOC) {
 			for (k = 0; k < 4; k++) {
@@ -7684,6 +7706,8 @@ static VOID uni_event_parse_all_sta_trx_msdu_count(
 	prEventResult = (struct UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_T *)Data;
 
 	for (Idx = 0; Idx < StaNum; Idx++) {
+		if (!IS_WCID_VALID(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx))
+			continue;
 		pEntry = entry_get(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)
@@ -7868,6 +7892,8 @@ static VOID uni_event_parse_all_sta_data_tx_retry_count(
 	prEventResult = (struct UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_T *)Data;
 
 	for (Idx = 0; Idx < StaNum; Idx++) {
+		if (!IS_WCID_VALID(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx))
+			continue;
 		pEntry = entry_get(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)) && pEntry->Sst == SST_ASSOC) {
