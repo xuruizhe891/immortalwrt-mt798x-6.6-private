@@ -186,6 +186,7 @@
 | ECR-v9-007 | 删除 mt_wifi7/mt_hwifi 残留 hostapd.conf 老样例 | `9062d123` | 已处理（删除四要素见下） |
 | ECR-v9-008 | 用户态软件源从 24.10-SNAPSHOT 固定到 24.10.6 release | 已处理 | 内核态 6.6.94 不动，仅换用户态；distfeeds + 编译 feeds 两处统一钉到 24.10.6（见第六/七节）；核心库 ABI 已核与 24.10.6 一致。注：另有 `CONFIG_VERSION_REPO` 仍指 24.10-SNAPSHOT，属本条漏网，已由 ECR-v9-009 补齐 |
 | ECR-v9-009 | 版本号字串统一为 v9（`.config` 与 `configs` 两处原为 v8.1 / v8.1-debug），并把 `CONFIG_VERSION_REPO` 从 24.10-SNAPSHOT 补齐到 24.10.6（补全 ECR-v9-008 的源统一） | `8d344f39` | 已处理（改前快照 tag `wip/pre-version-v9-repo-20260626-035204`、桌面同名 tar） |
+| ECR-v9-010 | mtwifi 加密补 CCMP-256：`mtwifi_defs.lua` enc2dat 新增 5 条 CCMP256 映射（sae/sae-mixed/psk2/psk-mixed/owe），`wireless-mtk.js` 写回白名单与 cipher 下拉补 `ccmp256`，并为 `sae-mixed`/`owe` 暴露 cipher 下拉 | `3aeb203a` | 已处理（改前快照 tag `wip/pre-cipher-ccmp256-20260626-041434`；TKIP 系列仅 hwtype!=mtwifi 给，闭源驱动 TKIP 不稳故意排除；EAP 不加，6GHz 仅 sae/owe） |
 
 ### ECR-v9-006 删除四要素
 
