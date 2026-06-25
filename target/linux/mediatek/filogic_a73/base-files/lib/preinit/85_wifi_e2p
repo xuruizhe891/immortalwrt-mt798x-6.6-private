@@ -93,32 +93,9 @@ preinit_wifi_e2p() {
 	fi
 	rm -f "$FW.tmp"
 
-	# Fixup real MAC for TP-Link TL-7DR series
-	# Real MAC stored at factory 0x1e001c, not standard EEPROM 0x04
-	local real_mac=$(mtd_get_mac_binary factory 0x1e001c)
-	if [ -n "$real_mac" ] && [ "$real_mac" != "00:00:00:00:00:00" ]; then
-		local band1_mac=$(macaddr_add "$real_mac" 1)
-		local mac_hex=$(echo "$real_mac" | sed 's/://g')
-		local band1_hex=$(echo "$band1_mac" | sed 's/://g')
-
-		_log "patching MAC $real_mac / $band1_mac"
-		if [ -f "$FW" ]; then
-			printf "$mac_hex" | dd of="$FW" bs=1 seek=4 count=6 conv=notrunc 2>/dev/null
-			printf "$band1_hex" | dd of="$FW" bs=1 seek=10 count=6 conv=notrunc 2>/dev/null
-		fi
-
-		# Also patch fallback BIN files before driver loads
-		for bin in /lib/firmware/MT7992_MT7975_MT7979_EEPROM_BE7200_iPAiLNA.bin \
-				/lib/firmware/MT7992_EEPROM.bin \
-				/lib/firmware/MT7992_MT7978_MT7979_EEPROM_BE6500_iPAiLNA.bin; do
-			if [ -f "$bin" ]; then
-				printf "$mac_hex" | dd of="$bin" bs=1 seek=4 count=6 conv=notrunc 2>/dev/null
-				printf "$band1_hex" | dd of="$bin" bs=1 seek=10 count=6 conv=notrunc 2>/dev/null
-			fi
-		done
-	else
-		_log "failed to read real MAC ($real_mac), e2p left unpatched"
-	fi
+	# v9 撤销：已移除 MAC 写入块。本设备真实 MAC 由 LuCI 运行时写入 /etc/config，
+	# 不依赖本脚本；原 printf|dd 写入的是 ASCII 文本而非 MAC 二进制，属无效死代码。
+	# 保留上方 head -c 提取，驱动仍需 /lib/firmware/e2p。
 
 	if [ -f "$FW" ]; then
 		local actual_size=$(wc -c < "$FW" 2>/dev/null || echo 0)
