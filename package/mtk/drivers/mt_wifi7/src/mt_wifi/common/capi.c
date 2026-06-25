@@ -349,6 +349,13 @@ VOID dev_send_frame_qos_null(
 	if (NState != NDIS_STATUS_SUCCESS)
 		return;
 
+	/* u4wcid 来自 iwpriv 测试命令、无范围限制；越界时 entry_get 返回野指针，
+	 * 随后解引用 pEntry->Addr 会崩溃。索引使用前做边界校验，越界先释放已分配帧再返回 */
+	if (!IS_WCID_VALID(pAd, prQosInfo->u4wcid)) {
+		MlmeFreeMemory(pFrame);
+		return;
+	}
+
 	MgtMacHeaderInit(pAd, pNullFr, SUBTYPE_DATA_NULL, 0, pEntry->Addr,
 					 wdev->if_addr, wdev->bssid);
 
