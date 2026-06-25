@@ -6,7 +6,7 @@ whenToUse: 新 session 启动后用户首句直接给指令 / 提到具体路径
 
 按顺序执行完成后才回应用户的首句任务。
 
-1. **切换到 main 分支**：`git checkout main`。然后 **读规则全文**：`Read docs/01-rules.md`（≤200 行，全读）。读完知道当前规则边界。
+1. **记录当前分支和 HEAD**：先执行 `git branch --show-current && git rev-parse HEAD`，记录当前分支名和 HEAD hash。**不要自动切分支**。然后 **读规则全文**：`Read docs/01-rules.md`（≤200 行，全读）。读完知道当前规则边界。
 
 2. **检查仓库当前状态**：`git status --short && git log --oneline -10 && git tag --sort=-creatordate | head -5`。把 HEAD hash + 上次 commit 标题 + 最新 wip/pre-* tag 记到当前上下文。
 

@@ -63,7 +63,7 @@
 
 新 session 启动后（用户首句是任务指令时）：
 
-1. 切到 `main` 分支
+1. 记录当前分支和 HEAD；**不要自动切分支**
 2. 调用 `Skill(skill="session-resume")` 执行恢复流程
 3. 恢复流程会读 `docs/01-rules.md` + git status + `tmp/ai-sessions/` 最新 CONTEXT
 
