@@ -1463,7 +1463,7 @@ return view.extend({
 					if (value == 'wpa' || value == 'wpa2' || value == 'wpa3' || value == 'wpa3-mixed')
 						uci.unset('wireless', section_id, 'key');
 
-					if (co.isActive(section_id) && e && (c == 'tkip' || c == 'ccmp' || c == 'tkip+ccmp' || c == 'gcmp256'))
+					if (co.isActive(section_id) && e && (c == 'tkip' || c == 'ccmp' || c == 'ccmp256' || c == 'tkip+ccmp' || c == 'gcmp256'))
 						e += '+' + c;
 
 					uci.set('wireless', section_id, 'encryption', e);
@@ -1478,12 +1478,15 @@ return view.extend({
 				o.depends('encryption', 'psk2');
 				o.depends('encryption', 'wpa-mixed');
 				o.depends('encryption', 'psk-mixed');
+				o.depends('encryption', 'sae-mixed');
+				o.depends('encryption', 'owe');
 				if (hwtype != 'mtwifi') {
 					o.depends('encryption', 'psk');
 				}
 				o.value('auto', _('auto'));
 				o.value('ccmp', _('Force CCMP (AES)'));
 				o.value('gcmp256', _('Force GCMP-256 (AES)'));
+				o.value('ccmp256', _('Force CCMP-256 (AES)'));
 				// mtwifi (MT7992/MT7988) 闭源驱动对 TKIP 系列加密支持不稳定，仅在非 mtwifi 驱动分支保留 TKIP 选项。
 				// mtwifi (MT7992/MT7988) closed-source driver does not reliably support TKIP-based ciphers,
 				// so keep TKIP options only for non-mtwifi drivers.
