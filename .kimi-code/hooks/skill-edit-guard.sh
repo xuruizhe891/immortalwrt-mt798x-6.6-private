@@ -14,7 +14,7 @@
 #     3. 任何模式：内容含 docs/01-rules.md 第 7.1 节要求用中文完整解释的仪式型（formulaic）词 → 拦
 set -u
 
-REPO_MARK="immortalwrt-mt798x-6.6-mtwifi-0621V2"
+REPO_MARK="0621V2-mt798x-6.6-mtwifi"
 
 JSON=$(cat)
 

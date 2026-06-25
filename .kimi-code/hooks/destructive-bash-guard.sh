@@ -8,8 +8,8 @@
 # 校验：最近一个 wip/pre-* tag 指向当前 HEAD，且 tag 创建时间距现在 ≤ 5 分钟
 set -u
 
-REPO_MARK="immortalwrt-mt798x-6.6-mtwifi-0621V2"
-REPO_ROOT="/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2"
+REPO_MARK="0621V2-mt798x-6.6-mtwifi"
+REPO_ROOT="/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi"
 WINDOW_SEC=300
 
 JSON=$(cat)

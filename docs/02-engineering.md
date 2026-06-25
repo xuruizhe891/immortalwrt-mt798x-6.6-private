@@ -92,7 +92,7 @@ AI 可以写入：
 | `tmp/process-logs/` | 过程日志 |
 | `tmp/snapshots/` | 临时快照 |
 
-这些目录在 `tmp/vX.Y-work` 跟踪。未提交文件可保留在 `tmp/ai-sessions/` 工作区。
+这些目录在 `tmp/vX.Y-work` 跟踪。当前阶段工作区为 `tmp/v8.1-work`；未提交文件可保留在 `tmp/ai-sessions/`。
 
 ---
 
