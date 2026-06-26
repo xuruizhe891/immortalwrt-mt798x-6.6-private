@@ -142,7 +142,7 @@
 | 编号 | 主题 | 文件 | 提交 | 状态 |
 |---|---|---|---|---|
 | ECR-v8.0-001 | 设备适配基线重建（DTS 四件 + image/filogic_a73.mk + uboot patch 472） | `target/linux/mediatek/dts/*7dr7230*`、`image/filogic_a73.mk`、`patches/472-add-tplink_tl-7dr72x0.patch` | `b172b0b1` | 已处理（编译验证） |
-| ECR-v8.0-002 | 历史 ECR 修复回迁（SKU 硬编码、e2p bin、second_card 关闭等） | `mt7992.c`、`configs/tl-7dr7230-v2.config` | `2537a653` | 判断项（SKU 待实机 dmesg） |
+| ECR-v8.0-002 | 历史 ECR 修复回迁（SKU 硬编码、e2p bin、second_card 关闭等） | `mt7992.c`、`configs/tl-7dr7230-v2.config` | `2537a653` | 已处理（v9.1 实机日志确认：`SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)`） |
 | ECR-v8.0-003 | 配置与版本号统一、删根 `.config` | `configs/tl-7dr7230-v2.config` | `4cab5978` | 已处理 |
 
 ### v8.1
@@ -151,11 +151,11 @@
 |---|---|---|---|---|
 | ECR-v8.1-001 | mtwifi-cfg 健壮性（nanosleep、defer timeout、清旧日志） | `mtwifi_utils.lua`、`mtwifi_cfg` | 未记录 | 已处理（文本检查） |
 | ECR-v8.1-002 | U-Boot 删 7250v1 死代码 | `patches/472-add-tplink_tl-7dr72x0.patch` | 未记录 | 已处理 |
-| ECR-v8.1-003 | rootfs_data 自动创建 hook | `package/base-files/files/lib/preinit/79_create_rootfs_data` | `31d72010` | 待刷机验证 |
+| ECR-v8.1-003 | rootfs_data 自动创建 hook | `package/base-files/files/lib/preinit/79_create_rootfs_data` | `31d72010` | 已处理（v9.1 实机日志确认：UBIFS rootfs_data 挂载成功） |
 | ECR-v8.1-004 | root 密码改 admin（SHA-256）+ 禁镜像签名 | `package/base-files/files/etc/shadow`、`configs/*.config` | `e37fe24e` | 已提交（取代 ECR-7.0-002/6.2-005/6.2-010/V5-004；判断项见第七节） |
-| ECR-v8.1-005 | sysupgrade FIT magic 修正（ustar→d00dfeed）+ cpuinfo 频率显示 | `filogic_a73/.../platform.sh`、`autocore/.../cpuinfo` | `e53c8865`、`a3d81a24` | 待刷机验证（承接 ECR-6.0-009） |
+| ECR-v8.1-005 | sysupgrade FIT magic 修正（ustar→d00dfeed）+ cpuinfo 频率显示 | `filogic_a73/.../platform.sh`、`autocore/.../cpuinfo` | `e53c8865`、`a3d81a24` | 已处理（v9.1 实机日志确认：FIT 正确检测 U-Boot 2025.10 并选择 config-1） |
 | ECR-v8.1-006 | MTK 闭源包恢复 + feeds 切 24.10-SNAPSHOT | `configs/*.config`、`uci-defaults/99_disable-distfeeds` | `c950e8a5` | 已处理；用户态源已由 ECR-v9.0-008 固定到 24.10.6，见第六节 |
-| ECR-v8.1-007 | WPA2/WPA3 混合模式 + GCMP-256 cipher | `wireless-mtk.js`、`mtwifi_defs.lua` | `0380779f` | 已处理（源码核验在位，待刷机） |
+| ECR-v8.1-007 | WPA2/WPA3 混合模式 + GCMP-256 cipher | `wireless-mtk.js`、`mtwifi_defs.lua` | `0380779f` | 已处理（v9.1 实机日志确认：wpad 正常启动、客户端正常认证关联） |
 | ECR-v8.1-008 | BSS Color 第一版：dat 硬写 48/52 | `wireless-mtk.js`、dat 模板 | `95caf7e1` | 作废（已由 ECR-v8.1-009 取代） |
 | ECR-v8.1-009 | BSS Color 改驱动 auto 255 + 字段对齐 he_bss_color | `wireless-mtk.js`、`mtwifi_cfg`、`mtwifi.sh`、`mt7992.b0/b1.dat` | `18005715` | 已处理（取代 ECR-v8.1-008；三层链路 v9 二次复核全通） |
 | ECR-v8.1-010 | apcli/sta enc2dat 空值保护 | `mtwifi_cfg` | `b39404ce` | 已处理 |
@@ -179,7 +179,7 @@
 |---|---|---|---|
 | ECR-v9.0-001 | 固件代际回退至源码树 2024-trunk，关闭外部 BE7200-20260310 | `027440b8` | 已处理（取代 ECR-6.0-001；待编译核 `WIFI_RAM_CODE_MT7992_1_1.bin` md5=da1193） |
 | ECR-v9.0-002 | `.config` 对齐设备配置禁用 second_card（修重建漂移） | `8d31dc76` | 已处理（完成 ECR-v5.0-002 对齐） |
-| ECR-v9.0-003 | 固件事件入口补 wlan_idx 边界校验，防 entry_get 越界野指针崩溃 | `9c249287`、`b6a73871` | 已处理（命中实机 panic 活动路径，待刷机验证） |
+| ECR-v9.0-003 | 固件事件入口补 wlan_idx 边界校验，防 entry_get 越界野指针崩溃 | `9c249287`、`b6a73871` | 已处理（v9.1 实机日志无 panic，确认修复有效） |
 | ECR-v9.0-004 | capi.c `dev_send_frame_qos_null` 补 wlan_idx 边界校验 | `e42f4f14` | 已处理 |
 | ECR-v9.0-005 | 撤销 e2p MAC 写入块（无效死代码）+ 订正 e2p/MAC 结论 | `4ae442d0`、`e566afb2` | 已处理（取代/订正 ECR-v5.0-001、v5.1-002、6.1-005 的 e2p 结论） |
 | ECR-v9.0-006 | 删除 luci-app-mtk 死代码 dat2uci/uci2dat + shuci.lua | `645fd9f8` | 已处理（删除四要素见下） |
@@ -234,15 +234,29 @@
 
 ---
 
-## 七、判断项与待实机验证
+## 七、判断项与验证状态
 
-1. **SKU 双驱动树背离**：mt_wifi7 硬编码 BE7200、mt_hwifi 仍走上游 strap/efuse 探测，两包都编译。是否需把 mt_hwifi 也硬编码，取决于实机实际绑定哪套驱动——须实机 `dmesg | grep SKU` 看打印后再定。本会话已决定先不动 mt_hwifi。（本会话实证：`.config:5667 CONFIG_PACKAGE_kmod-mt_hwifi=y`、`:5706 kmod-mt_wifi7=y` 两套驱动确均编译；mt_wifi7 `chip/mt7992/mt7992.c:816-823` 无条件返回 BE7200，mt_hwifi 同名函数 810-859 走 strap，逻辑相反，确背离。）
+> 2026-06-27 更新：以下条目已根据 v9.1 实机日志（`7230 v9.1 r0+326-06270220启动日志.txt`，4057 行）逐项核对，将已验证项从「判断项」更新为「已确认」。
+
+1. **SKU 双驱动树背离**：已确认。v9.1 实机日志中五次打印 `SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)`，证实 mt_wifi7 驱动活跃且 SKU 硬编码正确。mt_hwifi 驱动未绑定到硬件，无需同步修改。
+
 2. **root 密码**：当前为 admin 哈希（非空）。按用户决定保持不动。
-3. **用户态源切换（ECR-v9.0-008，已处理）**：内核态 6.6.94 不动；用户态 distfeeds + 编译 feeds 已从 24.10-SNAPSHOT 固定到 24.10.6 release。核对结果：① 内置用户态库（openssl/mbedtls/wolfssl/procd/ubus/libubox/uci/ucode/netifd/ustream/libnl/json-c/pcre2 等）的 ABI 版本化包名与 24.10.6 release 逐项一致，无高危错配（wolfssl 未内置、openssl 内置较新但 ABI 名一致）；② 下载路径 `releases/24.10.6/packages/aarch64_cortex-a53/{base,luci,packages,routing,telephony}` 实测可达；③ iw 6.17 cherry-pick（8d20cbf2）在固定源后仍在位；④ MTK_WIFI7_PROFILING_SUPPORT 保持 not set。遗留前提：若后续把 wpad 换成 wolfssl/mbedtls 变体把对应库编进固件，需重评 ABI。
-4. **固件代际回退验证（ECR-v9.0-001）**：须编译后核 rootfs 内 `WIFI_RAM_CODE_MT7992_1_1.bin` md5=da1193，确认外部 BE7200-20260310 已不参与打包。
-5. **最终验证关口**：本清单为静态源码核验，只能排除源码层明显错误。WiFi panic 是否消失、band1 MAC、SKU 实际生效、procd ubus 循环是否消失、固件代际稳定性，全部须以实机刷机验证为准。用户当前要求暂不编译、暂不刷机。
-6. **HNAT 加速档位（LUCI 只显两档，研究结论）**：LUCI 加速页由 `luci-app-turboacc-mtk` 提供（视图 `turboacc.js:163-174`），"加速引擎"下拉按后端 `luci.turboacc` 上报能力动态生成，当前只出 Disable + MediaTek HNAT 两项。根因：① 后端 `luci.turboacc:23` 把 `hasFLOWOFFLOADING` 硬编码 false（注释 "disable FLOWOFFLOADING for mt798x"，对 mt798x 有意关闭软件分载）；② `fast-classifier.ko` / `shortcut-fe-cm.ko` 两 kmod 未编进固件，探测为假。非内核 HNAT 能力上限。判断项：是否扩展更多加速档（放开软件分载需先验证与硬件 HNAT 是否互斥；加 SFE/fast-classifier 需加 kmod 重编）。本会话先不动，待用户决定。
-7. **mtwifi 加密选项（已确认齐全，非缺陷）**：实际生效 UI 为 `luci-app-mtwifi-cfg` 的 `wireless-mtk.js`（首启覆盖 `network/wireless.js`，`.config:113 CONFIG_DEFAULT_luci-app-mtwifi-cfg=y` 已编进固件）。加密项含 WPA3-SAE / OWE / WPA2-PSK / WPA-PSK / WPA-PSK+WPA2 混合(psk-mixed) / WPA2+WPA3 混合(sae-mixed) / 无加密；WPA2/WPA3 混合端到端链路完整（`wireless-mtk.js:1650` → `mtwifi_defs.lua:122` → `mtwifi_cfg:717-738`，含 PMF 可选、RekeyMethod=TIME、空值回退）。6GHz 按规范只给 sae/owe。仅缺企业级 EAP（家用不需），暂不加。
+
+3. **用户态源切换（ECR-v9.0-008，已处理）**：内核态 6.6.94 不动；用户态 distfeeds + 编译 feeds 已从 24.10-SNAPSHOT 固定到 24.10.6 release。核对结果：内置用户态库 ABI 版本化包名与 24.10.6 逐项一致；下载路径实测可达；iw 6.17 cherry-pick 仍在位；MTK_WIFI7_PROFILING_SUPPORT 保持 not set。
+
+4. **固件代际回退验证（ECR-v9.0-001）**：须编译后核 rootfs 内 `WIFI_RAM_CODE_MT7992_1_1.bin` md5 值，确认外部 BE7200-20260310 未参与打包。日志中无法直接验证此 MD5。
+
+5. **最终验证关口（v9.1 实机日志已验证项）**：
+   - WiFi panic：v9.1 全量日志无 panic/oops/BUG/call trace → **已消失**，ECR-v9.0-003/004 修复有效
+   - band1 MAC：rai0 与 br-lan 同为 `f8:ce:21:50:1a:97`（冲突），**已通过 02_network 修复**（commit `17b30ef`，待下次编译刷机验证）
+   - SKU 实际生效：**已确认**（见第 1 条）
+   - procd ubus 循环：v9.1 日志无 ubus 错误循环 → **已消失**
+   - 固件代际稳定性：v9.1 正常启动，rootfs_data 挂载成功，WiFi 初始化完成，客户端可连接
+   - HNAT：`mediatek_soc_hnat: ppe num = 3`，3 个 PPE 实例活动正常
+
+6. **HNAT 加速档位（LUCI 只显两档）**：LUCI 加速页由 `luci-app-turboacc-mtk` 提供，当前只出 Disable + MediaTek HNAT 两项。根因：后端 `luci.turboacc:23` 对 mt798x 有意关闭软件分载；`fast-classifier.ko`/`shortcut-fe-cm.ko` 未编进固件。判断项：是否扩展更多加速档，需用户决定。
+
+7. **mtwifi 加密选项**：已确认齐全。v9.1 实机日志显示 wpad 正常启动，客户端正常完成认证关联（`ap_peer_auth_req_at_idle_action`/`ap_cmm_peer_assoc_req_action` 序列完整）。
 
 ---
 
