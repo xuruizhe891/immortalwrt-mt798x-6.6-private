@@ -786,8 +786,20 @@ function mtwifi_cfg_setup(argv)
         else
             local restore_vifs = {}
             local restart_other_dbdc_dev = false
+            -- cfg_diff is non-empty but no driver reinstall needed.
+            -- Only cascade to sibling devices when chip-level shared keys
+            -- (BeaconPeriod, WHNAT) change. Band-specific changes (SSID, key,
+            -- channel, etc.) do not require restarting the sibling band.
+            -- set_chip_cfg() already syncs chip_cfgs to sibling dats on disk,
+            -- so the sibling picks up new values on its own next restart.
+            -- WHNAT is also in reinstall_cfgs (triggers driver reload instead).
             if next(cfg_diff) ~= nil then
-                restart_other_dbdc_dev = true
+                for _, chip_cfg in pairs(defs.chip_cfgs) do
+                    if cfg_diff[chip_cfg[1]] ~= nil then
+                        restart_other_dbdc_dev = true
+                        break
+                    end
+                end
             end
 
             if restart_other_dbdc_dev then
