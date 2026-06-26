@@ -414,8 +414,8 @@ echo 1 30 > /sys/kernel/debug/hnat/hnat_setting
 # 开关 macvlan 支持
 echo 12 1 > /sys/kernel/debug/hnat/hnat_setting
 
-# 将 WiFi 接口注册到 HNAT
-echo "ra0 1" > /sys/kernel/debug/hnat/whnat_interface
+# 查看已注册到 HNAT 的 WiFi 接口（只读/调试）
+cat /sys/kernel/debug/hnat/whnat_interface
 ```
 
 ### 8.3 如何判断 HNAT 是否生效

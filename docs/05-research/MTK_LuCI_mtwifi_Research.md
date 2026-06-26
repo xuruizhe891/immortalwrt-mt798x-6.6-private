@@ -222,9 +222,15 @@ UCI 中每个 `wifi-iface` 对应 `.dat` 中以 `;` 分隔的 token。例如 `SS
 | `none` | `OPEN` | `NONE` |
 | `psk2+ccmp` | `WPA2PSK` | `AES` |
 | `psk2+tkip+ccmp` | `WPA2PSK` | `TKIPAES` |
+| `psk+ccmp` | `WPA1PSK` | `AES` |
+| `psk-mixed+ccmp` | `WPA1PSKWPA2PSK` | `AES` |
 | `sae` | `WPA3PSK` | `AES` |
+| `sae+ccmp` | `WPA3PSK` | `AES` |
 | `sae-mixed` | `WPA2PSKWPA3PSK` | `AES` |
+| `sae-mixed+ccmp` | `WPA2PSKWPA3PSK` | `AES` |
 | `owe` | `OWE` | `AES` |
+
+> 注：驱动侧 `Get_ScanSecurityMode`（`cmm_cfg.c:14241-14278`）是 10 值条件链（None/WEP/WPA/WPA2/WPA-WPA2/WPA-ENT/WPA2-ENT/WPA-WPA2-ENT/WPA3-SAE/WPA2+WPA3/WPA3-ENT），**不含 OWE 分类**。即使 dat 写 `AuthMode=OWE` 且驱动按 OWE 运行，扫描阶段不会将对端识别为 OWE，此处为已知限制。
 
 WPA3/OWE 会自动设置 `PMFMFPC=1`、`PMFMFPR=1`。
 

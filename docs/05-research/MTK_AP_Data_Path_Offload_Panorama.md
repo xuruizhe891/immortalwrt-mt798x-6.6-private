@@ -342,17 +342,16 @@ static struct mt_wlan_hook_ops whnat_ops = {
 调用链：
 
 ```
-rt28xx_open() / MBSS up
-    └── WLAN_HOOK_CALL(WLAN_HOOK_SYS_UP, pAd, NULL)
-            ├── warp_proxy.c: client_handle() → client_driver_probe()
-            └── whnat/woe_main.c: whnat_handle() → whnat_driver_init()
-                    └── (vdev up 后)
-                        cmm_cfg.c: set_hnat_register()
-                            └── if (ppe_dev_register_hook != NULL)
-                                ppe_dev_register_hook(wdev->if_dev);
-                                    └── hnat_nf_hook.c: mtk_ppe_dev_register_hook(dev)
-                                            ├── extif_set_dev(dev, 0) / ext_if_add()
-                                            └── hnat_priv->wifi_hook_if[i] = dev
+rt28xx_open() / MBSS up → VIF open
+    └── main_virtual_if_open() / msta_virtual_if_open() / ap_mbss_inf_open() 等
+            └── RT_MOD_HNAT_REG(net_dev)
+                └── ppe_dev_register_hook(net_dev)
+                    └── hnat_nf_hook.c: mtk_ppe_dev_register_hook(dev)
+                            ├── extif_set_dev(dev, 0) / ext_if_add()
+                            └── hnat_priv->wifi_hook_if[i] = dev
+
+注：`set_hnat_register()`（cmm_cfg.c:10317）是独立的 iwpriv 命令处理器，不在 WLAN_HOOK_SYS_UP 链中。
+HNAT 注册由 RT_MOD_HNAT_REG/DEREG 宏在 7 处 VIF open/close 自动完成（rt_main_dev.c、sta.c、ap_mbss_inf.c、ap_wds_inf.c 等）。
 ```
 
 `cmm_cfg.c` 中的显式注册代码：

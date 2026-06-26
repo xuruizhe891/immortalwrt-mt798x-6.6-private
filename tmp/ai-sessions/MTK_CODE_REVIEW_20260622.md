@@ -45,7 +45,7 @@ mtk_warp (60) 到 mt_wifi_cmn (60) 到 mt_wifi (61) 到 mtk_hwifi (62) 到 mtk_p
 
 ### 1.1 `mtwifi-cfg/`（已精读，本报告复述关键点）
 - `files/netifd/mtwifi.sh:17-19` netifd 字段注册**遗漏** `bss_color/he_bss_color/serialize/he_protection/he_short_gi/he_mu_*`（影响 0.1 节）
-- `files/mtwifi-cfg/mtwifi_defs.lua` 的 `reinstall_cfgs` 已加 `BSSColorValue`；`enc2dat` 已修 psk+tkip 改为 TKIP/TKIPAES、补 sae+ccmp/sae-mixed+ccmp
+- `files/mtwifi-cfg/mtwifi_defs.lua` 的 `reinstall_cfgs` 已加 `BSSColorValue`；`enc2dat` 已修 psk+tkip 改为 TKIP/TKIPAES、补 sae+ccmp/sae-mixed+ccmp。**2026-06-27 补充**：驱动侧 `Get_ScanSecurityMode`（`cmm_cfg.c:14241-14278`）不含 OWE 分类——即使 dat 写 `AuthMode=OWE`，扫描阶段不会将对端识别为 OWE
 - 翻译 `bss_color 到 BSSColorValue` 已在 mtwifi_cfg lua 加上；但因 0.1 节链断导致永远走 else 分支 回退（fallback）到 48/52
 - sta/apcli 分支 `enc2dat` 缺 nil-guard（一般 待修，见 519 行附近）
 
@@ -196,7 +196,7 @@ mtk_warp (60) 到 mt_wifi_cmn (60) 到 mt_wifi (61) 到 mtk_hwifi (62) 到 mtk_p
 | 1 | BSS Color | dat: `BSSColorValue`；UI（mtwifi-cfg）: `bss_color`（错）；UI（luci-app-mtk）: `BssColor` | wireless-mtk.js:1095、mt7992.b0.dat:440、mt7992.b1.dat:443、mt_wifi_dev_cfg.htm:78 | **链路断**，dat 硬写 48/52 生效 |
 | 2 | cipher 映射 | dat: `AuthMode`/`EncrypType` 字符串；驱动: bitmask 枚举 | mtwifi.h:121-205、security.c、mtwifi_defs.lua enc2dat | mtwifi 分支已限制为 auto/ccmp/gcmp256（v8.1-debug） |
 | 3 | WED/WHNAT/WARP/HNAT | dat: `WHNAT`；debugfs: `/sys/kernel/debug/hnat/*`；ko 链: `mt_wifi_cmn→mt_wifi→mtk_hwifi→connac_if→mtk_pci→mtk_wed→mt7992` | mt7992.1.dat:7、chip_cfg.htm:77、smp.sh:43、turboacc/init.d | 默认 WHNAT=1，turboacc 仅 mediatek_hnat 引擎 |
-| 4 | e2p/MAC | `/etc/wireless/l1profile.dat` → `INDEX0_EEPROM_*` → factory mtd 提取 → `/lib/firmware/e2p` + MAC patch | wifi_e2p.init（v8.1 改）、wifi_fw_path.init、l1profile.dat | 板专属逻辑，TL-7DR7230 v1/v2 才执行 |
+| 4 | e2p/MAC | 主路径：`.dat` 的 `MacAddress` 键 → `cmm_profile.c:8823` `PD_SET_ADMIN_ADDRESS` → `rt_linux.c:1841-1872` AdminAddress→CurrentAddress→PermanentAddress（6条写入）。e2p 原始偏移读取为独立路径（`cmm_cfg.c:1990` `CMD_RTPRIV_IOCTL_MAC_ADDR_GET`）。`module_param mac`（rt_main_dev.c:36）为死代码，mt_wifi_init 未使用 | wifi_e2p.init（v8.1 改）、wifi_fw_path.init、l1profile.dat | 板专属逻辑，TL-7DR7230 v1/v2 才执行 |
 | 5 | DBDC | dat: `DBDC_MODE`；profile_path 分号语法；接口前缀 ra/rax、apcli/apclix | mt7992.b0.dat:98、mtkwifi.lua:1319 | 默认 DBDC_MODE=0（同时启用 b0+b1） |
 | 6 | serialize/isolate | dat: `NoForwarding`（per-vif）；UCI: `isolate` | mtwifi.sh:24（已注册 isolate）、mt_wifi_vif_cfg.htm:400 | isolate 未在 mtwifi_cfg 消费、`serialize` 全仓无引用 |
 | 7 | UI→dat 并行翻译 | mtwifi-cfg (lua) vs luci-app-mtk (lua 直接 datconf) | mtwifi_cfg、mtkwifi.lua:18 | 双路径共存，存在覆盖风险 |
@@ -1084,7 +1084,7 @@ A 顶层 `mt7992.b0.dat` / `mt7992.b1.dat` 与 B 的 `*.b0.2g.dat` / `*.b1.5g.da
 - **b0.dat（2.4G）**：A 把 `BssidNum=2 改为 4`、多 SSID（`AP_MTK_MT7992_5040_2G` / `_2G_2`）、加 `ApEnable=1;1`、加 PP-OFDMA/MU-MIMO 全开、加 `EHT_ApT2lmNegoSupport=1;1`、加 `MLREnable=1`/`MLRVersion=2`；B 默认是 2 BSS、`_2G_SEL` 命名、PP 字段未声明。
 - **b1.dat（5G）**：A 把 `AuthMode=WPA2PSKWPA3PSK 改为 WPA2PSK`、`BssidNum=1 改为 4`、`DfsEnable=1 改为 0`、`DfsDedicatedZeroWait=1 改为 0`、`DfsZeroWaitDefault=1 改为 0`、加 `DfsNopExpireSetChPolicy=0`、SSID 改 `_5040_5G`、加 PP-OFDMA/MU-MIMO + EHT_T2lm + MLR 字段。
 
-两边 `BSSColorValue` 都是 255（占位），与 7.1 节结论一致；本仓真正生效的 `BSSColorValue=48/52` 由 LuCI/`mtk_dat2cfg.lua` 在 `wifi up` 路径上重写注入，与模板初值无关。
+两边 `BSSColorValue` 都是 255（占位），与 7.1 节结论一致；本仓真正生效的 BSS Color 值（如 48/52）由 LuCI/`mtk_dat2cfg.lua` 在 `wifi up` 路径上重写注入 `.dat` 文件，与模板初值无关。驱动侧也有独立 BSS Color iwpriv 通道（`set_color_dbg`/`show_bsscolor_proc`，见 `cmm_info.c:4983/14900`），不依赖 LuCI→UCI→dat 链路。
 
 ### 7.9.3 B 独有文件的用途（仅样本，PROFILING=n 不入镜像）
 
@@ -1118,7 +1118,7 @@ A 顶层 `mt7992.b0.dat` / `mt7992.b1.dat` 与 B 的 `*.b0.2g.dat` / `*.b1.5g.da
 
 **关键差异汇总**：本仓最敏感的几项 v8.1 改动（`mt7992.1.dat` 的 `RED_Enable=1`/`RxEnhanceEn=1`/`MloSyncTx=1`/`EDCCARegion=0`，b0.dat 板厂的多 SSID + 4 BSS + DFS 关 + MLR/PP 字段全开）**全部都会被 B 覆盖回 MTK 上游默认**。`l1profile.dat` 不在覆盖名单内（B 无），但 BE3600SBD 形态的 l1profile 在 SDB SKU 下由 Makefile 加工生成，与本仓 BE7200 无关。
 
-`BSSColorValue` 模板初值在两侧都是 255，**误开 PROFILING 不会改变 BSSColorValue 的取值**——真正的 48/52 注入路径在 mtkwifi.lua/dat2cfg 运行时，与模板独立。
+`BSSColorValue` 模板初值在两侧都是 255，**误开 PROFILING 不会改变 BSSColorValue 的取值**——真正的 48/52 注入路径在 mtkwifi.lua/dat2cfg 运行时写入 `.dat` 文件，与模板独立。驱动侧也有独立 BSS Color iwpriv 调试通道（`set_color_dbg`/`show_bsscolor_proc`）。
 
 ### 7.9.5 对 v8.1 的结论
 
