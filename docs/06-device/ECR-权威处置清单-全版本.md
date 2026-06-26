@@ -187,6 +187,9 @@
 | ECR-v9.0-008 | 用户态软件源从 24.10-SNAPSHOT 固定到 24.10.6 release | 已处理 | 内核态 6.6.94 不动，仅换用户态；distfeeds + 编译 feeds 两处统一钉到 24.10.6（见第六/七节）；核心库 ABI 已核与 24.10.6 一致。注：另有 `CONFIG_VERSION_REPO` 仍指 24.10-SNAPSHOT，属本条漏网，已由 ECR-v9.0-009 补齐 |
 | ECR-v9.0-009 | 版本号字串统一为 v9（`.config` 与 `configs` 两处原为 v8.1 / v8.1-debug），并把 `CONFIG_VERSION_REPO` 从 24.10-SNAPSHOT 补齐到 24.10.6（补全 ECR-v9.0-008 的源统一） | `8d344f39` | 已处理（改前快照 tag `wip/pre-version-v9-repo-20260626-035204`、桌面同名 tar） |
 | ECR-v9.0-010 | mtwifi 加密补 CCMP-256：`mtwifi_defs.lua` enc2dat 新增 5 条 CCMP256 映射（sae/sae-mixed/psk2/psk-mixed/owe），`wireless-mtk.js` 写回白名单与 cipher 下拉补 `ccmp256`，并为 `sae-mixed`/`owe` 暴露 cipher 下拉 | `3aeb203a` | 已处理（改前快照 tag `wip/pre-cipher-ccmp256-20260626-041434`；TKIP 系列仅 hwtype!=mtwifi 给，闭源驱动 TKIP 不稳故意排除；EAP 不加，6GHz 仅 sae/owe） |
+| ECR-v9.0-011 | e2p MAC 二进制写入修复 三脚本同步（85_wifi_e2p + 10-mt7992-e2p + wifi_e2p.init） | `b8d0260f` | **已撤销**（`1b7ed42efb` revert）。技术上可行（wifi_e2p.init 在驱动加载前 patch `/lib/firmware/e2p` 偏移 0x04/0x0A），但被 dat 方案（ECR-v9.0-012）取代。撤销原因：dat 路径更规范，与其他设备（7299）一致 |
+| ECR-v9.0-012 | 02_network 为 7230 v1/v2 新增 WiFi MAC 分配（`MacAddress_Default`→dat→`MacAddress`），修复 rai0/br-lan MAC 冲突 | `17b30ef` | **已提交未编译**。方案：从 factory 0x1e001c 读 base MAC，band0=base+2、band1=base+3，写入 `MacAddress_Default` 到 dat 文件。mtwifi_cfg 读取后转为 `MacAddress` 字段，驱动通过 `cmm_profile.c:8823` `RTMPGetKeyParameter("MacAddress")`→`PD_SET_ADMIN_ADDRESS`→`bLocalAdminMAC=TRUE` 生效。**不在 v9.1 编译固件（`68062b92a6`）祖先链上** |
+| ECR-v9.0-013 | DTS band@0/band@1 MAC 修正——band@1 改用 mac-address-increment | `33e87e8` | **无效提交**。MT7992 闭源驱动全代码 0 次调用 `of_get_mac_address()`/`nvmem_get_mac()`，DTS nvmem-cells 对当前驱动是死属性。commit message 描述具有误导性（暗示 DTS 修正能解决 MAC 问题）。仅作为标准 mt76 驱动的备选路径保留 DTS 写法。**不在 v9.1 编译固件祖先链上** |
 
 ### ECR-v9.0-006 删除四要素
 
@@ -248,7 +251,7 @@
 
 5. **最终验证关口（v9.1 实机日志已验证项）**：
    - WiFi panic：v9.1 全量日志无 panic/oops/BUG/call trace → **已消失**，ECR-v9.0-003/004 修复有效
-   - band1 MAC：rai0 与 br-lan 同为 `f8:ce:21:50:1a:97`（冲突），**已通过 02_network 修复**（commit `17b30ef`，待下次编译刷机验证）
+   - band1 MAC：rai0 与 br-lan 同为 `f8:ce:21:50:1a:97`（冲突）。**ECR-v9.0-012 已提交修复（commit `17b30ef`），但不在 v9.1 编译固件祖先链上，待下次编译刷机验证**。v9.1 固件不含任何 MAC 修复——`17b30ef`（02_network）和 `33e87e8`（DTS，无效）均非 `68062b92a6` 的祖先
    - SKU 实际生效：**已确认**（见第 1 条）
    - procd ubus 循环：v9.1 日志无 ubus 错误循环 → **已消失**
    - 固件代际稳定性：v9.1 正常启动，rootfs_data 挂载成功，WiFi 初始化完成，客户端可连接
