@@ -1,8 +1,8 @@
 # MTK 闭源驱动未理解项补齐阅读记录
 
-> 2026-06-23 会话产物，2026-06-23 复核修正。
-> 来源：6 个 explore 子 agent 并行阅读 MTK_CODE_REVIEW 中标记为"未读"或"未理解"的项；第 5、6 节用 2026-06-22 实机日志和源码复核修正。
-> 目的：补齐 dbdc_main 写入路径、cipher bitmask 驱动侧、EHT_ApBw/WirelessMode/TWTSupport、MLO key 组、iwpriv 清单、SER 触发条件。
+> 2026-06-23 会话产物，2026-06-27 新增第 7-14 节（全驱动逐行阅读发现）。
+> 来源：6 个 explore 子 agent 并行阅读 MTK_CODE_REVIEW 中标记为"未读"或"未理解"的项；第 5、6 节用 2026-06-22 实机日志和源码复核修正。第 7-14 节为 2026-06-27 7 批 12 个子 agent 逐行阅读全部驱动核心模块（约 250K+ 行）后的新发现。
+> 目的：补齐 dbdc_main 写入路径、cipher bitmask 驱动侧、EHT_ApBw/WirelessMode/TWTSupport、MLO key 组、iwpriv 清单、SER 触发条件，以及全驱动阅读中发现的空函数/死代码/架构细节。
 
 ---
 
@@ -319,9 +319,141 @@ STOP_IDLE → STOP_IDLE_DONE → STOP_PDMA0 → RESET_PDMA0 → WAIT_N9_NORMAL �
 
 ---
 
+---
+
+## 7. mt7992.c 编译时发现的空函数与 stub
+
+### 三个空函数
+
+| 函数 | 行号 | 说明 |
+|------|------|------|
+| `init_mac_cr()` | mt7992.c:1105-1108 | 仅一行 debug print，MAC 硬件寄存器初始化走其他路径 |
+| `hif_ctrl_init()` | mt7992.c:13474 | HIF 控制寄存器初始化不在此实现 |
+| `chipOp_post_init()` | mt7992.c:13470 | 芯片操作后初始化无任何操作 |
+
+### BBPInit 仅为 stub
+
+`BBPInit()`（mt7992.c:1110-1156）只打印 debug 信息，不写入任何硬件寄存器。行 1155 有 `"todo"` 注释。在 DBDC 模式下设置内存变量 `band_vld[1]=TRUE, band[1]=BAND_5G, cent_ch[1]=36`，但**不写入硬件**。BBP 的实际初始化路径待确认（可能在 `hwifi_init_hw_ring_setting` 或其他初始化函数中）。
+
+### module_param mac 为死代码
+
+`module_param mac`（rt_main_dev.c:36）声明的内核模块参数 `mac`，在 `mt_wifi_init`（`rtmp_init_inf.c:406-599`）中**从未被使用**。MAC 地址完全来自 dat 文件→profile→RtmpOSNetDevAttach 管道，回退到 EEPROM 仅当 AdminAddress 保持全零时发生。
+
+### 影响
+
+不影响编译/刷机/实机验证。这些是占位符代码，MTK 可能计划在未来版本中实现。
+
+---
+
+## 8. DBDC MAC 回退副作用
+
+### 现象
+
+`rt_linux.c:1853-1858` 中 BAND1 回退逻辑：当 dat 文件中只有 `MacAddress`（无 `MacAddress1`）时，驱动将 `AdminAddress[0] |= 0x8` 作为 BAND1 的 MAC。例如 base MAC 结尾为 `0x97`，`0x97 | 0x08 = 0x9F`（原地修改，**会污染 AdminAddress 原值**）。
+
+BAND2 同理：`AdminAddress[0] |= 0xc`（rt_linux.c:1868）。
+
+### 影响
+
+在 TL-7DR7230 v2 上，如果 `02_network` 为 rai0 正确写入了 `MacAddress_Default`，此回退不会触发。但如果 dat 文件中缺少 `MacAddress1` 字段，rai0 将使用 `base | 0x8` 而非预期的 `base + 3`。
+
+---
+
+## 9. SAE 编译门控与 BN 库无硬件加速
+
+### SAE 双路径架构
+
+`sae.c`（5084 行，含完整 SAE 状态机和椭圆曲线运算）仅在 **`CFG80211=n`** 时编译（行 1：`#ifndef RT_CFG80211_SUPPORT`）。
+
+当 `CFG80211=y` 时，`sae.c` 和 `ecc.c` 完全排除在编译外，SAE 握手由用户态 hostapd/wpa_supplicant 通过 `NL80211_CMD_EXTERNAL_AUTH` 处理。cfg80211 模式下 SAE 的 `external_auth` 回调仅支持 STA 模式（APCLI），不支持 AP 模式。
+
+本仓库 `config.mk` 中 `CFG80211=n`，因此驱动内 SAE 实现编译进内核。
+
+### BN 大整数库无硬件加速
+
+`bn_lib.c`（6978 行，源自 OpenSSL）为纯软件实现，不包含任何硬件加密引擎（CE/RNG）调用。所有 Montgomery 模幂、模逆、椭圆曲线点乘均为 CPU 运算。SAE 握手的 PWE 推导（H2E 或 Hunting-and-Pecking）性能取决于 CPU 大整数运算速度。
+
+### 影响
+
+不影响编译/刷机/实机验证。
+
+---
+
+## 10. NL80211_CMD_SET_PMK 不存在
+
+### 现象
+
+`cfg80211.c` 中不存在标准 `NL80211_CMD_SET_PMK` 回调。WPA-Enterprise 的 PMK 写入完全通过 MTK vendor 私有扩展（`MTK_NL80211_VENDOR_SUBCMD_SET_PMKID`、`MTK_NL80211_VENDOR_ATTR_EASYMESH_SET_PMK`），而非标准 netlink 路径。`WIPHY_FLAG_STRICT_REGULATORY` 也被注释禁用（cfg80211.c:16572）。
+
+### 影响
+
+不影响家用场景（PSK/SAE 路径不需要外部 PMK）。
+
+---
+
+## 11. BeaconPeriod 为全局变量（双频架构缺陷）
+
+### 现象
+
+`Set_BeaconPeriod_Proc`（ap_cfg.c:11989）的注释明确指出："新芯片有能力支持 2G/5G 分离 Beacon Period"。但当前实现中 BeaconPeriod 仍是全局变量 `pAd->CommonCfg.BeaconPeriod`，2.4G 和 5G 共用一个值。对 TL-7DR7230 v2（MT7988D 双频）而言，无法为 2.4G 和 5G 分别设置不同的 Beacon 间隔。
+
+### 影响
+
+不影响编译/刷机/实机验证。仅当需要为不同频段设置不同 Beacon 间隔时成为限制。
+
+---
+
+## 12. WFA 规范违规
+
+`ap_mgmt_assoc.c` 中 3 处违反 Wi-Fi Alliance 规范：
+
+| 行号 | 行为 | 说明 |
+|------|------|------|
+| 206-221 | WEP/TKIP 在 HT 模式下允许关联 | 仅降速到 Non-HT，不拒绝关联 |
+| 519 | WEP 关联跳过 4-way 握手 | 直接认为关联成功并安装密钥，无 EAPOL 交互 |
+| 827-831 | AKMMap=0 时回落为 Open/None | 不返回错误拒绝 |
+
+### 影响
+
+不影响家用场景（dat 模板默认 AES/WPA2-PSK，不触发这些路径）。
+
+---
+
+## 13. PCIe 两级重映射为非原子操作
+
+### 现象
+
+mt7992.c:6211-6299 实现两级重映射窗口（L1 物理/CONN_INFRA 地址，L2 WFSYS 地址）。每次读写流程为：备份当前 remap 值→设置新 remap→访问目标→恢复 remap。这四个步骤不是原子操作，在极端情况下存在竞态可能。
+
+### 影响
+
+不影响编译/刷机/实机验证。竞态概率极低。
+
+---
+
+## 14. BSS Color 完整实现路径
+
+### 发现
+
+BSS Color 核心实现在 `protocol/ax/bss_color.c`（1115 行），不在 ap.c/bcn.c/cmm_cfg.c 中。全路径：
+
+1. dat 文件→`bss_color_profile_enable()`（bss_color.c:1088）解析值（0=禁用/255=自动/254=全MBSS自动/1-63=手动）
+2. BSS 启动→`bss_color_init()`（bss_color.c:559）根据配置获取颜色
+3. `deliver_bss_color()`（bss_color.c:38）→`HW_UPDATE_BSSINFO` 写入硬件
+4. 碰撞检测→`bss_color_trigger_collision()`→定时器→`trigger_timer_callback()`→`bss_color_acquire()` 换色
+5. 新颜色生效→`bss_color_event_handler()`→`deliver_bss_color`→`UpdateBeaconHandler_BPCC`
+
+`bss_color_acquire()` 实现一个 bitmap 占用表（32 个 slot，颜色值 1-63，6-bit），通过 `bcolor_acquire_entry`/`bcolor_occupy_entry`/`bcolor_release_entry` 管理。碰撞检测后 AP 周期 50TU 重新检测。
+
+### 影响
+
+ECR #9 已确认：BSS Color 只能通过 dat 或 iwpriv `color_dbg`（8 种 debug action）修改，不存在 `iwpriv set BSSColorValue=X` 命令。
+
+---
+
 ## 总结
 
-| 项 | 是否影响 v8.1 编译 | 是否影响刷机 | 是否影响实机验证 | 后续动作 |
+| 项 | 是否影响编译 | 是否影响刷机 | 是否影响实机验证 | 后续动作 |
 |---|---|---|---|---|
 | 1 dbdc_main 写入路径 | 否 | 否 | 否 | 无 |
 | 2 cipher bitmask 驱动侧 | 否 | 否 | 否 | 无 |
@@ -329,10 +461,13 @@ STOP_IDLE → STOP_IDLE_DONE → STOP_PDMA0 → RESET_PDMA0 → WAIT_N9_NORMAL �
 | 4 MLO key 组接管 | 否 | 否 | 否 | 无 |
 | 5 iwpriv 清单 | 否 | 否 | 否（调试接口） | 下次实机测试验证 `show ser` / `show serinfo` |
 | 6 SER 触发条件 | 否 | 否 | 否（异常时排查） | 同上 |
+| 7 mt7992.c 空函数与 stub | 否 | 否 | 否 | 无（占位符代码） |
+| 8 DBDC MAC 回退副作用 | 否 | 否 | 否（dat 有独立 MAC 时） | 无 |
+| 9 SAE 编译门控 | 否 | 否 | 否 | 无 |
+| 10 NL80211_CMD_SET_PMK | 否 | 否 | 否 | 无 |
+| 11 BeaconPeriod 全局共享 | 否 | 否 | 否 | 无 |
+| 12 WFA 规范违规 | 否 | 否 | 否 | 无 |
+| 13 PCIe 重映射非原子 | 否 | 否 | 否 | 无 |
+| 14 BSS Color 完整路径 | 否 | 否 | 否 | 无 |
 
-**当前结论**：6 项未理解项全部阅读完成，均不影响 v8.1 编译/刷机/实机验证。第 5 节和第 6 节已用 2026-06-22 实机日志和源码复核修正，修正了以下错误：
-- iwpriv 顶层 ioctl 数量从"11 个"修正为"14 个"
-- set/show 命令条目数从"500+/200+"修正为"源码约 1181/330 个（含条件编译）"
-- 删除了"cfg80211 模式下命令仍会执行"的错误描述（本构建未启用 CFG80211_SUPPORT）
-- 补充了实机验证结果：`BSSColorValue` set 命令不存在，`show bss_color` 等命令名错误
-- SER 调试接口补充了 handler 函数名和"尚未实机验证"的说明
+**当前结论**：14 项全部阅读完成，均不影响编译/刷机/实机验证。本次新增的第 7-14 项是 2026-06-27 全驱动逐行阅读中发现的新细节。

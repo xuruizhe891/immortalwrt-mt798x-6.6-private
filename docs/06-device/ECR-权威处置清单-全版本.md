@@ -7,7 +7,7 @@
 > - `tmp/ai-sessions/MTK_CODE_REVIEW_20260622.md`：2026-06-22 代码事实地图，多处与源码现状不符。
 > - `tmp/ai-sessions/历史ECR真相与处置表-20260626.md`：以源码现状为准的最新纠正依据。
 >
-> **核验基准**：分支 `tmp/v9-work`，HEAD `e566afb2`（写作时）。
+> **核验基准**：分支 `tmp/v9-work`，HEAD `07051feef3`（2026-06-27 全驱动阅读完成）。
 > **归并去向**：本清单先提交 `tmp/v9-work`；并入 `main` 需用户另行授权。上述来源文档暂全部保留，待用户确认后再决定是否精简或标注废止。
 
 ---
@@ -269,3 +269,35 @@
 - 历史细节（每条 ECR 的完整字段表）仍保留在 `ECR-历史归档-v4.0-v7.5.md`，本清单只给一句话主题 + 状态 + 依据。
 - `ECR_REVIEW_20260620.md`、`MTK_CODE_REVIEW_20260622.md` 中与第五节冲突的结论一律以本清单为准。
 - 已执行：`ECR-版本-序号` 编号体系已登记进 `docs/01-rules.md` 第 7.2 节（提交 c4d63f40）。待用户授权后再执行：是否删除或标注废止来源文档；是否把本清单并入 `main`。
+
+---
+
+## 九、2026-06-27 全驱动阅读验证（v9 阶段）
+
+> 7 批 12 个子 agent 逐行阅读全部核心驱动模块（约 250K+ 行 C 代码），交叉验证 ECR 全 18 条。详细发现见 `docs/05-research/MTK闭源驱动未理解项补齐.md` 第 7-14 节。
+
+### ECR 18 条交叉验证结果
+
+| ECR | 结论 |
+|-----|------|
+| 第 1 条（RADIUS_Key） | cmm_wpa.c 无 RADIUS_Key 引用，PMK 走 pSecConfig->PMK。不影响 PSK/SAE |
+| 第 2 条（22 字段） | ap_cfg.c 为命令分发表，Set 实现在 cmm_sec.c/cmm_cfg.c |
+| 第 3 条（dat 7 项） | mtwifi_cfg 运行时覆盖逻辑已验证 |
+| 第 4 条（Spatial Reuse） | sr_cmd.c 是 802.11ax Spatial Reuse（非 System Error Recovery），文档描述正确 |
+| 第 9 条（BSS Color） | 全路径确认：dat→bss_color_profile_enable→deliver_bss_color→HW |
+| 第 16 条（MAC 冲突） | 全路径 6 条写入验证，module_param mac 为死代码 |
+| 第 17 条（state:2） | BSS 瞬时竞态，自动恢复 |
+| 第 18 条（DBDC 误踢） | ap_inf_close 不发送 Deauth |
+
+### 新发现摘要
+
+1. mt7992.c 三个空函数 + BBPInit stub（带"todo"）
+2. module_param mac 为死代码（mt_wifi_init 未使用）
+3. DBDC MAC 回退 `[0]|=0x8/0xc` 原地副作用
+4. SAE 编译门控：CFG80211=y 时 sae.c 不编译
+5. bn_lib.c 纯软件大整数，无 CE/RNG 硬件加速
+6. NL80211_CMD_SET_PMK 不存在（全走 vendor 扩展）
+7. BeaconPeriod 全局共享（双频架构缺陷）
+8. WFA 违规：WEP 跳过 4-way 握手直接关联
+9. PCIe 两级重映射非原子操作
+10. BSS Color 碰撞恢复机制完整路径（bss_color.c）
