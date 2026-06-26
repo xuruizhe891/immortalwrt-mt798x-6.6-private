@@ -1,0 +1,18 @@
+==== 备份开始 2026-06-26 07:06:34 ====
+---- ① 不带(排除 build_dir/staging_dir) → 桌面 ----
+-rw-rw-r-- 1 rz rz 3.5G  6月 26 07:06 /home/rz/桌面/0621V2-mt798x-6.6-mtwifi-v9编译成功-不含编译缓存-20260626-070634.tar
+---- 复制不带份到外盘并校验 ----
+不带份 校验一致 ✅
+---- ② 带全部数据(整仓) → 外盘 ----
+-rwxr-xr-x 1 rz rz 20G  6月 26 07:12 /media/rz/1CED-75F9/repo-backups/0621V2-mt798x-6.6-mtwifi-v9编译成功-完整含build_dir-20260626-070634.tar
+---- 带全部份 内容抽检(前5项) ----
+0621V2-mt798x-6.6-mtwifi/
+0621V2-mt798x-6.6-mtwifi/.gitignore
+0621V2-mt798x-6.6-mtwifi/.gitattributes
+0621V2-mt798x-6.6-mtwifi/COPYING
+0621V2-mt798x-6.6-mtwifi/toolchain/
+==== 备份完成 2026-06-26 07:13:03 ====
+不带(桌面): /home/rz/桌面/0621V2-mt798x-6.6-mtwifi-v9编译成功-不含编译缓存-20260626-070634.tar
+不带(外盘): /media/rz/1CED-75F9/repo-backups/0621V2-mt798x-6.6-mtwifi-v9编译成功-不含编译缓存-20260626-070634.tar
+带全部(外盘): /media/rz/1CED-75F9/repo-backups/0621V2-mt798x-6.6-mtwifi-v9编译成功-完整含build_dir-20260626-070634.tar
+BACKUP_DONE

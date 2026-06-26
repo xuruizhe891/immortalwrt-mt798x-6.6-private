@@ -116,7 +116,7 @@
 | `docs/02-engineering.md` | 工程工作流 |
 | `docs/05-research/` | 研究文档 |
 | `docs/06-device/` | ECR 设备记录 |
-| `docs/08-assets/` | 参考资料、数据手册 |
+| `docs/archive/research-v8.1/` | 已归档的 v8.1 阶段研究文档 |
 | `tmp/ai-sessions/` | AI 会话上下文（保留在工作区） |
 
 
