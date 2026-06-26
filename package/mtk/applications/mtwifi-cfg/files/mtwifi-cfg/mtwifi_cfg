@@ -307,7 +307,9 @@ function mtwifi_reinstall()
     os.execute("rmmod mt_wifi")
 
     if not utils.wait_for_module_unloaded("mt_wifi", 10, 0.2) then
-        nixio.syslog("warn", "mtwifi-cfg: mt_wifi module still loaded after rmmod")
+        nixio.syslog("warning", "mtwifi-cfg: mt_wifi module still loaded after rmmod")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mt_wifi module unloaded OK")
     end
 
     nixio.syslog("info", "mtwifi-cfg: reload mtwifi module...")
@@ -320,14 +322,20 @@ function mtwifi_reinstall()
     --os.execute("modprobe mt_whnat")
 
     if not utils.wait_for_module_loaded("mt_wifi", 10, 0.2) then
-        nixio.syslog("warn", "mtwifi-cfg: mt_wifi module not loaded after modprobe")
+        nixio.syslog("warning", "mtwifi-cfg: mt_wifi module not loaded after modprobe")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mt_wifi module loaded OK")
     end
 
     if not utils.wait_for_module_loaded("mtk_warp", 10, 0.2) then
-        nixio.syslog("warn", "mtwifi-cfg: mtk_warp module not loaded after modprobe")
+        nixio.syslog("warning", "mtwifi-cfg: mtk_warp module not loaded after modprobe")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mtk_warp module loaded OK")
     end
     if not utils.wait_for_module_loaded("mtk_warp_proxy", 10, 0.2) then
-        nixio.syslog("warn", "mtwifi-cfg: mtk_warp_proxy module not loaded after modprobe")
+        nixio.syslog("warning", "mtwifi-cfg: mtk_warp_proxy module not loaded after modprobe")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mtk_warp_proxy module loaded OK")
     end
 end
 

@@ -18,3 +18,25 @@
 &led_status_red {
 	gpios = <&pio 28 GPIO_ACTIVE_LOW>;
 };
+
+/* v2 LED labels: match physical silkscreen (green:lan1–lan4, green:wan) */
+
+&gsw_phy0_led0 {
+	label = "green:lan4";
+};
+
+&gsw_phy1_led0 {
+	label = "green:lan3";
+};
+
+&gsw_phy2_led0 {
+	label = "green:lan2";
+};
+
+&gsw_phy3_led0 {
+	label = "green:lan1";
+};
+
+&i2p5gbe_led0 {
+	label = "green:wan";
+};
