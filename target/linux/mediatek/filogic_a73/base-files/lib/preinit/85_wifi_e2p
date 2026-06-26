@@ -93,9 +93,40 @@ preinit_wifi_e2p() {
 	fi
 	rm -f "$FW.tmp"
 
-	# v9 撤销：已移除 MAC 写入块。本设备真实 MAC 由 LuCI 运行时写入 /etc/config，
-	# 不依赖本脚本；原 printf|dd 写入的是 ASCII 文本而非 MAC 二进制，属无效死代码。
-	# 保留上方 head -c 提取，驱动仍需 /lib/firmware/e2p。
+	# rz: v9.1 | Fix WiFi MAC conflict — write correct MAC to e2p binary
+	# Background: DTS nvmem-cells are ignored by MT7992 closed-source driver.
+	# The driver reads band0/band1 MAC from e2p offsets 0x04/0x0A (hardcoded).
+	# Without this fix, band0/band1 use factory-burned raw values which may
+	# conflict with gmac0/gmac1.  We allocate:
+	#   gmac0(LAN)=base+0  gmac1(WAN)=base+1
+	#   band0(2.4G)=base+2  band1(5G)=base+3
+	# The old printf|dd approach wrote ASCII text (invalid); use eval+printf
+	# for binary output since xxd is not available on target.
+	_mac_to_bin() {
+		local hex=$(echo -n "$1" | tr -d ':' | tr 'abcdef' 'ABCDEF')
+		local i=0 cmd="printf '"
+		while [ $i -lt 12 ]; do
+			cmd="$cmd\\x${hex:$i:2}"
+			i=$((i+2))
+		done
+		cmd="$cmd'"
+		eval "$cmd"
+	}
+	if grep -q 'macaddr_factory_1e001c' /proc/device-tree/__symbols__ 2>/dev/null; then
+		# Get real MAC from TP-Link label (factory offset 0x1e001c, 6 bytes)
+		local real_mac=$(mtd_get_mac_binary factory 0x1e001c 2>/dev/null)
+		if [ -n "$real_mac" ] && [ "$real_mac" != "00:00:00:00:00:00" ]; then
+			local b0_mac=$(macaddr_add "$real_mac" 2)
+			local b1_mac=$(macaddr_add "$real_mac" 3)
+			_log "patching e2p MAC: b0=$b0_mac b1=$b1_mac"
+			_mac_to_bin "$b0_mac" | dd of="$FW" bs=1 seek=4 count=6 conv=notrunc 2>/dev/null
+			_mac_to_bin "$b1_mac" | dd of="$FW" bs=1 seek=10 count=6 conv=notrunc 2>/dev/null
+		else
+			_log "no valid real_mac from factory, skip MAC patch"
+		fi
+	else
+		_log "/proc/dts mismatch, skip MAC patch"
+	fi
 
 	if [ -f "$FW" ]; then
 		local actual_size=$(wc -c < "$FW" 2>/dev/null || echo 0)
