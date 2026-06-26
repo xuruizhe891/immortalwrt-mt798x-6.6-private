@@ -809,8 +809,24 @@ function mtwifi_cfg_setup(argv)
                     end
                 end
             else
-                mtwifi_down(devname)
-                mtwifi_up(devname, cfg, nil, true)
+                -- cfg_diff is empty and no driver reinstall needed.
+                -- If the device is already up, skip the down/up cycle to avoid
+                -- kicking all clients (2.4G jitter). Otherwise, restore from
+                -- a failed or stopped state.
+                local dev_already_up = false
+                for _,vif in ipairs(string.split(utils.read_pipe("ls /sys/class/net"), "\n")) do
+                    if vif_status(vif) == "up" and vif_in_dev(vif, dev) then
+                        dev_already_up = true
+                        break
+                    end
+                end
+                if dev_already_up then
+                    nixio.syslog("info", "mtwifi-cfg: device already up, skip restart for "..devname)
+                else
+                    nixio.syslog("info", "mtwifi-cfg: device not up, restarting "..devname)
+                    mtwifi_down(devname)
+                    mtwifi_up(devname, cfg, nil, true)
+                end
             end
         end
     else
