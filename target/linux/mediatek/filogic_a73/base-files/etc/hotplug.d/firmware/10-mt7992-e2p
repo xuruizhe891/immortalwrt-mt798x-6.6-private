@@ -64,25 +64,6 @@ fi
 }
 ls -l "$FW"
 
-# rz: v9.1 | Fix WiFi MAC conflict — same logic as 85_wifi_e2p (preinit)
-# See 85_wifi_e2p for detailed rationale.  This is the firmware-hotplug fallback.
-_mac_to_bin() {
-	local hex=$(echo -n "$1" | tr -d ':' | tr 'abcdef' 'ABCDEF')
-	local i=0 cmd="printf '"
-	while [ $i -lt 12 ]; do
-		cmd="$cmd\\x${hex:$i:2}"
-		i=$((i+2))
-	done
-	cmd="$cmd'"
-	eval "$cmd"
-}
-if grep -q 'macaddr_factory_1e001c' /proc/device-tree/__symbols__ 2>/dev/null; then
-	local real_mac=$(mtd_get_mac_binary factory 0x1e001c 2>/dev/null)
-	if [ -n "$real_mac" ] && [ "$real_mac" != "00:00:00:00:00:00" ]; then
-		local b0_mac=$(macaddr_add "$real_mac" 2)
-		local b1_mac=$(macaddr_add "$real_mac" 3)
-		echo "e2p-hotplug: patching MAC b0=$b0_mac b1=$b1_mac"
-		_mac_to_bin "$b0_mac" | dd of="$FW" bs=1 seek=4 count=6 conv=notrunc 2>/dev/null
-		_mac_to_bin "$b1_mac" | dd of="$FW" bs=1 seek=10 count=6 conv=notrunc 2>/dev/null
-	fi
-fi
+# v9 撤销：已移除 MAC 写入块。本设备真实 MAC 由 LuCI 运行时写入 /etc/config，
+# 不依赖本脚本；原 printf|dd 写入的是 ASCII 文本而非 MAC 二进制，属无效死代码。
+# 保留上方 head -c 提取，驱动仍需 /lib/firmware/e2p。
