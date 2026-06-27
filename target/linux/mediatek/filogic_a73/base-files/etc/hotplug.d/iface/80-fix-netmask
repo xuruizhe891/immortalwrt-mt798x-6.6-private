@@ -1,0 +1,40 @@
+#!/bin/sh
+
+# ECR #15 兜底修复：LuCI 保存 LAN 配置时可能丢失 netmask 导致 /32 断网
+# 每次 iface hotplug 事件触发时检查，若 br-lan IPv4 为 /32 则自动修正为 /24
+# 适用场景：用户通过 LuCI 修改网络设置后 netmask 丢失
+# 恢复方法：删除此脚本即可（不影响其他功能）
+
+[ "$ACTION" = "ifup" ] || exit 0
+[ "$INTERFACE" = "lan" ] || exit 0
+
+check_and_fix_netmask() {
+	local ifname="$1"
+	local expected_prefix="${2:-24}"
+
+	# 获取当前 IPv4 地址和前缀
+	local ip_info
+	ip_info=$(ip -4 addr show dev "$ifname" 2>/dev/null | grep -oP 'inet \S+')
+	[ -n "$ip_info" ] || return 0
+
+	local current_prefix
+	current_prefix=$(echo "$ip_info" | grep -oP '/\K[0-9]+')
+
+	# 不是 /32 则无需修复
+	[ "$current_prefix" = "32" ] || return 0
+
+	local ip_addr
+	ip_addr=$(echo "$ip_info" | awk '{print $1}' | cut -d'/' -f1)
+
+	logger -t fix-netmask "br-lan $ip_addr has /32, auto-correcting to /$expected_prefix"
+
+	# 修正 netmask：先删 /32 再加 /24
+	ip addr del "$ip_addr/32" dev "$ifname" 2>/dev/null
+	ip addr add "$ip_addr/$expected_prefix" dev "$ifname" 2>/dev/null
+
+	# 持久化到 UCI（防止重启后恢复）
+	uci set network.lan.netmask='255.255.255.0'
+	uci commit network
+}
+
+check_and_fix_netmask "br-lan" 24
