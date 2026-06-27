@@ -1033,8 +1033,6 @@ return view.extend({
 					o = ss.taboption('advanced', form.Flag, 'noscan', _('Force 40MHz mode'), _('Always use 40MHz channels even if the secondary channel overlaps. Using this option does not comply with IEEE 802.11n-2009!'));
 					o.rmempty = true;
 
-
-
 					o = ss.taboption('advanced', form.Flag, 'vendor_vht', _('Enable 256-QAM'), _('802.11n 2.4Ghz Only'));
 					o.default = o.disabled;
 
@@ -1042,20 +1040,6 @@ return view.extend({
 					o.datatype = 'range(15,65535)';
 					o.placeholder = 100;
 					o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				}
 				else if (hwtype == 'mtwifi') {
 					o = ss.taboption('advanced', CBIWifiCountryValue, 'country', _('Country Code'));
@@ -1115,20 +1099,24 @@ return view.extend({
 						_('BSS Color (1..63). Empty or 0 lets driver auto-select (255). Field name matches stock firmware and netifd config_add_int.'));
 					o.datatype = 'or("",range(0,63))';
 					o.rmempty = true;
+						o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
+						o:value('0', _('Long (800ns)'));
+						o:value('1', _('Short (400ns) - higher throughput'));
+						o.default = '1';
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
+						o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
+						o.default = o.enabled;
 
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
+						o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
+						o.default = o.enabled;
 
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
+						o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
+						o.default = o.disabled;
 
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
+						o = ss.taboption('advanced', form.Flag, 'mu_beamformer', _('MU-MIMO Beamformer'), _('Enable MU-MIMO transmit beamforming. Improves throughput to multiple MU-MIMO capable clients simultaneously.'));
+						o.default = o.enabled;
+
+						o = ss.taboption('advanced', form.Flag, 'force_ax', _('Force 802.11ax mode'), _('Disable WiFi 7 BE, use WiFi 6 AX. Try if some devices cannot see this AP.'));
 				}
 
 				o = s.option(form.SectionValue, '_device', form.NamedSection, radioNet.getName(), 'wifi-iface', _('Interface Configuration'));
@@ -1182,20 +1170,6 @@ return view.extend({
 
 				o = ss.taboption('general', widgets.NetworkSelect, 'network', _('Network'), _('Choose the network(s) you want to attach to this wireless interface or fill out the <em>custom</em> field to define a new network.'));
 				o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				o.multiple = true;
 				o.novirtual = true;
 				o.write = function(section_id, value) {
@@ -1325,19 +1299,15 @@ return view.extend({
 					o = ss.taboption('advanced', form.Flag, 'multicast_to_unicast', _('Multi To Unicast'), _('ARP, IPv4 and IPv6 (even 802.1Q) with multicast destination MACs are unicast to the STA MAC address. Note: This is not Directed Multicast Service (DMS) in 802.11v. Note: might break receiver STA multicast expectations.'));
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
+					o = ss.taboption('advanced', form.Flag, 'hidden', _('Hide SSID'), _('Do not broadcast the SSID in beacon frames. Clients must manually enter the SSID to connect.'));
+					o.depends('mode', 'ap');
+					o.depends('mode', 'ap-wds');
+					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
+					o = ss.taboption('advanced', form.Flag, 'wmm', _('WMM QoS'), _('Wi-Fi Multimedia Quality of Service. Prioritizes voice/video traffic. Disabling may reduce throughput.'));
+					o.depends('mode', 'ap');
+					o.depends('mode', 'ap-wds');
 					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 
 					o = ss.taboption('advanced', form.Flag, 'isolate', _('Isolate Clients'), _('Prevents client-to-client communication'));
 					o.depends('mode', 'ap');
@@ -1432,20 +1402,6 @@ return view.extend({
 					o = ss.taboption('advanced', form.Flag, 'bss_transition', _('BSS Transition'), _('802.11v: Basic Service Set (BSS) transition management.'));
 					o.depends('mode', 'ap');
 					o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 
 					o = ss.taboption('advanced', form.Value, 'wpa_group_rekey', _('Time interval for rekeying GTK'), _('sec'));
 					o.optional    = true;
@@ -1751,172 +1707,46 @@ return view.extend({
 				o = ss.taboption('encryption', form.Value, 'auth_server', _('Radius-Authentication-Server'));
 				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
 				o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				o.datatype = 'host(0)';
 
 				o = ss.taboption('encryption', form.Value, 'auth_port', _('Radius-Authentication-Port'), _('Default %d').format(1812));
 				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
 				o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				o.datatype = 'port';
 
 				o = ss.taboption('encryption', form.Value, 'auth_secret', _('Radius-Authentication-Secret'));
 				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
 				o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				o.password = true;
 
 				o = ss.taboption('encryption', form.Value, 'acct_server', _('Radius-Accounting-Server'));
 				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
 				o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				o.datatype = 'host(0)';
 
 				o = ss.taboption('encryption', form.Value, 'acct_port', _('Radius-Accounting-Port'), _('Default %d').format(1813));
 				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
 				o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				o.datatype = 'port';
 
 				o = ss.taboption('encryption', form.Value, 'acct_secret', _('Radius-Accounting-Secret'));
 				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
 				o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				o.password = true;
 
 				o = ss.taboption('encryption', form.Value, 'dae_client', _('DAE-Client'));
 				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
 				o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				o.datatype = 'host(0)';
 
 				o = ss.taboption('encryption', form.Value, 'dae_port', _('DAE-Port'), _('Default %d').format(3799));
 				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
 				o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				o.datatype = 'port';
 
 				o = ss.taboption('encryption', form.Value, 'dae_secret', _('DAE-Secret'));
 				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
 				o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				o.password = true;
 
 
@@ -1929,20 +1759,6 @@ return view.extend({
 				o.depends('encryption', 'sae-mixed');
 				o.datatype = 'wpakey';
 				o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 				o.password = true;
 
 				o.cfgvalue = function(section_id) {
@@ -1982,20 +1798,6 @@ return view.extend({
 					o.depends('encryption', 'wep-shared');
 					o.datatype = 'wepkey';
 					o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 					o.password = true;
 
 					o.write = function(section_id, value) {
@@ -2026,57 +1828,15 @@ return view.extend({
 					o.depends({ mode: 'ap-wds', encryption: 'sae-mixed' });
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.Flag, 'rrm_neighbor_report', _('Enable neighbor report via radio measurements'));
 					o.default = o.enabled;
 					o.depends({ ieee80211k: '1' });
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.Flag, 'rrm_beacon_report', _('Enable beacon report via radio measurements'));
 					o.default = o.enabled;
 					o.depends({ ieee80211k: '1' });
 					o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 					// End of 802.11k options
 
 					// Probe 802.11v support
@@ -2097,57 +1857,15 @@ return view.extend({
 					o.depends({ mode: 'ap-wds', encryption: 'sae-mixed' });
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.Flag, 'wnm_sleep_mode', _('extended sleep mode for stations'));
 					o.default = o.enabled;
 					o.depends({ ieee80211v: '1' });
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.Flag, 'bss_transition', _('BSS Transition Management'));
 					o.default = o.enabled;
 					o.depends({ ieee80211v: '1' });
 					o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 
 					o = ss.taboption('encryption', form.ListValue, 'time_advertisement', _('Time advertisement"'));
 					o.depends({ ieee80211v: '1' });
@@ -2155,38 +1873,10 @@ return view.extend({
 					o.value('2', _('UTC time at which the TSF timer is 0'));
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.Value, 'time_zone', _('Local time zone as specified in 8.3 of IEEE Std 1003.1-2004'));
 					o.depends({ time_advertisement: '2' });
 					o.placeholder = 'UTC8';
 					o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 					// End of 802.11v options
 
 					// Probe 802.11r support (and EAP support as a proxy for Openwrt)
@@ -2198,38 +1888,10 @@ return view.extend({
 						add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['psk', 'psk2', 'psk-mixed', 'sae', 'sae-mixed'] });
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.Value, 'nasid', _('NAS ID'), _('Used for two different purposes: RADIUS NAS ID and 802.11r R0KH-ID. Not needed with normal WPA(2)-PSK.'));
 					add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
 					o.depends({ ieee80211r: '1' });
 					o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 
 					o = ss.taboption('encryption', form.Value, 'mobility_domain', _('Mobility Domain'), _('4-character hexadecimal ID'));
 					o.depends({ ieee80211r: '1' });
@@ -2237,59 +1899,17 @@ return view.extend({
 					o.datatype = 'and(hexstring,length(4))';
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.Value, 'reassociation_deadline', _('Reassociation Deadline'), _('time units (TUs / 1.024 ms) [1000-65535]'));
 					o.depends({ ieee80211r: '1' });
 					o.placeholder = '1000';
 					o.datatype = 'range(1000,65535)';
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.ListValue, 'ft_over_ds', _('FT protocol'));
 					o.depends({ ieee80211r: '1' });
 					o.value('0', _('FT over the Air'));
 					o.value('1', _('FT over DS'));
 					o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 
 					o = ss.taboption('encryption', form.Flag, 'ft_psk_generate_local', _('Generate PMK locally'), _('When using a PSK, the PMK can be automatically generated. When enabled, the R0/R1 key options below are not applied. Disable this to use the R0 and R1 key options.'));
 					o.depends({ ieee80211r: '1' });
@@ -2302,94 +1922,24 @@ return view.extend({
 					o.datatype = 'uinteger';
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.Value, 'r1_key_holder', _('R1 Key Holder'), _('6-octet identifier as a hex string - no colons'));
 					o.depends({ ieee80211r: '1' });
 					o.placeholder = '00004f577274';
 					o.datatype = 'and(hexstring,length(12))';
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.Flag, 'pmk_r1_push', _('PMK R1 Push'));
 					o.depends({ ieee80211r: '1' });
 					o.placeholder = '0';
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.DynamicList, 'r0kh', _('External R0 Key Holder List'), _('List of R0KHs in the same Mobility Domain. <br />Format: MAC-address,NAS-Identifier,128-bit key as hex string. <br />This list is used to map R0KH-ID (NAS Identifier) to a destination MAC address when requesting PMK-R1 key from the R0KH that the STA used during the Initial Mobility Domain Association.'));
 					o.depends({ ieee80211r: '1' });
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 					o = ss.taboption('encryption', form.DynamicList, 'r1kh', _('External R1 Key Holder List'), _ ('List of R1KHs in the same Mobility Domain. <br />Format: MAC-address,R1KH-ID as 6 octets with colons,128-bit key as hex string. <br />This list is used to map R1KH-ID to a destination MAC address when sending PMK-R1 key from the R0KH. This is also the list of authorized R1KHs in the MD that can request PMK-R1 keys.'));
 					o.depends({ ieee80211r: '1' });
 					o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 					// End of 802.11r options
 
 					o = ss.taboption('encryption', form.ListValue, 'eap_type', _('EAP-Method'));
@@ -2533,40 +2083,12 @@ return view.extend({
 						o.placeholder = '1000';
 						o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
-
 						o = ss.taboption('encryption', form.Value, 'ieee80211w_retry_timeout', _('802.11w retry timeout'), _('802.11w Association SA Query retry timeout'));
 						o.depends('ieee80211w', '1');
 						o.depends('ieee80211w', '2');
 						o.datatype = 'uinteger';
 						o.placeholder = '201';
 						o.rmempty = true;
-
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
-
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 
 						o = ss.taboption('encryption', form.Flag, 'wpa_disable_eapol_key_retries', _('Enable key reinstallation (KRACK) countermeasures'), _('Complicates key reinstallation attacks on the client side by disabling retransmission of EAPOL-Key frames that are used to install keys. This workaround might cause interoperability issues and reduced robustness of key negotiation especially in environments with heavy traffic load.'));
 						add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['psk2', 'psk-mixed', 'sae', 'sae-mixed', 'wpa2', 'wpa3', 'wpa3-mixed'] });

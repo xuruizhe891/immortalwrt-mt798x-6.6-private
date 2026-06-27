@@ -434,8 +434,11 @@ function mtwifi_cfg_setup(argv)
         nixio.syslog("err", "mtwifi-cfg: only support one apcli vif!")
     end
 
-        dats.BssidNum = 4
-    
+    if bssid_num > 0 then
+        dats.BssidNum = bssid_num
+    else
+        dats.BssidNum = 1
+    end
 
     -- setup wireless mode
     if type(cfg.config.htmode) ~= type("") then

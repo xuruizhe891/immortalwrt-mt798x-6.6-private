@@ -15,7 +15,7 @@ MTWIFI_CFG_IFNAME_KEY="mtwifi_ifname"
 
 drv_mtwifi_init_device_config() {
 	config_add_int txpower beacon_int he_bss_color gi
-	config_add_boolean mu_beamformer dbdc_main whnat ldpc stbc igmp
+	config_add_boolean mu_beamformer dbdc_main whnat ldpc stbc igmp force_ax
 	config_add_string country twt
 }
 
