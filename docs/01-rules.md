@@ -110,13 +110,15 @@
 
 ## 8. 文档目录
 
-| 目录 | 用途 |
-|---|---|
-| `docs/01-rules.md` | 本文件，AI 工作总规则 |
-| `docs/02-engineering.md` | 工程工作流 |
-| `docs/05-research/` | 研究文档 |
-| `docs/06-device/` | ECR 设备记录 |
-| `docs/archive/research-v8.1/` | 已归档的 v8.1 阶段研究文档 |
-| `tmp/ai-sessions/` | AI 会话上下文（保留在工作区） |
+| 编号范围 | 目录 | 用途 |
+|----------|------|------|
+| 01-02 | `docs/01-rules.md` `docs/02-engineering.md` | AI 工作规则与工程工作流 |
+| 03-04 | `docs/05-research/` | 硬件平台（以太网DSA / PCIeDTS） |
+| 05-10 | `docs/05-research/` | WiFi驱动与配置（闭源栈/固件/深度阅读/mtwifi-cfg/LuCI/高级特性） |
+| 11-14 | `docs/05-research/` | 网络加速（HNAT/PPE/fullcone/数据路径） |
+| 15-17 | `docs/06-device/` | 设备适配（ECR权威/ECR历史/已知问题与决策） |
+| 18-19 | `docs/` | 全系统研究总览 / 命令行排障手册 |
+| — | `docs/archive/research-v8.1/` | 已归档的 v8.1 阶段研究文档 |
+| — | `tmp/ai-sessions/` | AI 会话上下文（保留在工作区） |
 
 
