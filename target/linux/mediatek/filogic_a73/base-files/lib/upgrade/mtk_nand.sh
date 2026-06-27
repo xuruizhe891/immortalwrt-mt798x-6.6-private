@@ -93,6 +93,7 @@ dual_boot_upgrade_prepare_ubi() {
 	fi
 
 	# create firmware vol
+	[ "$firmware_length" -gt 0 ] || { echo "invalid firmware length (zero)"; return 1; }
 	if ! ubimkvol /dev/$ubidev -N "$firmware_vol_name" -s "$firmware_length"; then
 		echo "cannot create firmware volume"
 		return 1;
@@ -118,7 +119,7 @@ dual_boot_upgrade_prepare_ubi() {
 
 	if ! ubimkvol /dev/$ubidev -N "$rootfs_data_vol" "$rootfs_data_length"; then
 		if [ -n "${rootfs_data_size}" ]; then
-			if ! ubimkvol /dev/$root_ubidev -N "$rootfs_data_vol" -m; then
+			if ! ubimkvol /dev/$ubidev -N "$rootfs_data_vol" -m; then
 				echo "cannot initialize $rootfs_data_vol volume"
 				return 1
 			fi
@@ -195,8 +196,9 @@ nand_upgrade_itb() {
 ubi_do_upgrade() {
 	local file=$1
 	local dual_boot=$([ -f /sys/firmware/devicetree/base/mediatek,dual-boot ] && echo Y)
+	local gz="$(identify_if_gzip "$file")"
 
-	local file_type="$(identify "$file" "cat" "0")"
+	local file_type="$(identify "$file" "${gz}cat" "0")"
 
 	case "$file_type" in
 		"fit")
