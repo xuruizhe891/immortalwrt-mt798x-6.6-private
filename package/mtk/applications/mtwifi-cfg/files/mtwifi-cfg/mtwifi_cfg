@@ -184,6 +184,9 @@ function is_be_mode(cfg)
     if not cfg.config.htmode then
         return false
     end
+    if cfg.config.force_ax then
+        return false
+    end
     if string.sub(cfg.config.htmode,1,3) == "EHT" then
         return true
     end
@@ -620,6 +623,7 @@ function mtwifi_cfg_setup(argv)
     -- device-level PHY overrides (set after vif_cfgs reset to override defaults)
     if cfg.config.gi ~= nil then
         dats.HT_GI = tostring(cfg.config.gi)
+        dats.VHT_SGI = tostring(cfg.config.gi)
     end
     if cfg.config.ldpc ~= nil then
         local v = tostring(cfg.config.ldpc)
