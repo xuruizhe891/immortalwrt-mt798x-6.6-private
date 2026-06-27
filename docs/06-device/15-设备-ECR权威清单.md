@@ -115,14 +115,14 @@
 | ECR-v5.2-002 | 版本号 v5.2 | 已处理 | 被后续版本号取代 |
 | ECR-v5.1-001 | 包源 404 修复（filogic_a73 → filogic） | 订正 | `version.mk:98` 已用 VERSION_SUBTARGET、`target.mk:4` 设 filogic，无 404 风险，见第五节 |
 | ECR-v5.1-002 | WiFi e2p 时序修复 | 订正 | e2p MAC 写入路径已由 ECR-v9.0-005 撤销 |
-| ECR-v5.1-003 | SKU 硬编码 BE7200 | 判断项 | mt_wifi7 硬编码生效，mt_hwifi 仍走 strap，须实机 dmesg，见第七节 |
+| ECR-v5.1-003 | SKU 硬编码 BE7200 | 已处理 | v9.1-debug commit `7f78670470` 已将 mt_hwifi 也改为硬编码 BE7200（删除 49 行 strap/efuse 逻辑），两驱动统一。见第七节 |
 | ECR-v5.1-004 | 固件文件名包含版本号 | 已处理 | 保留 |
 | ECR-v5.0-001 | WiFi EEPROM/MAC 随机地址修复 | 订正 | eeprom 默认 MAC 两版均不可靠，真实 MAC 由用户态建立；已由 ECR-v9.0-005 订正 |
 | ECR-v5.0-002 | 禁用第二 WiFi 卡 | 已处理 | configs 早禁用，`.config` 漂移由 ECR-v9.0-002 对齐 |
 | ECR-v5.0-003 | 版本号 V5 | 已处理 | 被后续版本号取代 |
 | ECR-v5.0-004 | root 空密码 | 作废 | 已由 ECR-v8.1-004 取代（改 admin） |
 | ECR-v5.0-005 | 包源更新 | 已处理 | — |
-| ECR-v4.0-001 | mt7988d thermal cooling-maps 编译错误 | 保留 | — |
+| ECR-v4.0-001 | mt7988d thermal cooling-maps 编译错误 | 保留 | 原修复解决编译错误；v9.1-debug commit `7f78670470` 补了 cooling-map 缺 trip 属性（`trip = <&cpu_trip_hot>`），thermal framework 完整闭环 |
 | ECR-v4.0-002 | HNAT PPD NULL 指针 panic | 保留 | — |
 | ECR-v4.0-003 | wpad-openssl 缺失 | 保留 | — |
 | ECR-v4.0-004 | filogic 子目标 LED pattern 续行符错误 | 已处理 | — |
@@ -191,6 +191,27 @@
 | ECR-v9.0-012 | 02_network 为 7230 v1/v2 新增 WiFi MAC 分配（`MacAddress_Default`→dat→`MacAddress`），修复 rai0/br-lan MAC 冲突 | `17b30ef` | **已提交未编译**。方案：从 factory 0x1e001c 读 base MAC，band0=base+2、band1=base+3，写入 `MacAddress_Default` 到 dat 文件。mtwifi_cfg 读取后转为 `MacAddress` 字段，驱动通过 `cmm_profile.c:8823` `RTMPGetKeyParameter("MacAddress")`→`PD_SET_ADMIN_ADDRESS`→`bLocalAdminMAC=TRUE` 生效。**不在 v9.1 编译固件（`68062b92a6`）祖先链上** |
 | ECR-v9.0-013 | DTS band@0/band@1 MAC 修正——band@1 改用 mac-address-increment | `33e87e8` | **无效提交**。MT7992 闭源驱动全代码 0 次调用 `of_get_mac_address()`/`nvmem_get_mac()`，DTS nvmem-cells 对当前驱动是死属性。commit message 描述具有误导性（暗示 DTS 修正能解决 MAC 问题）。仅作为标准 mt76 驱动的备选路径保留 DTS 写法。**不在 v9.1 编译固件祖先链上** |
 
+### ECR-v9.1-debug 新增修复（14 项，分支 `v9.1-debug`，HEAD `68390adaea`）
+
+| 编号 | 主题 | 对应提交 | 说明 |
+|---|---|---|---|
+| ECR-v9.1-debug-001 | cmm_fw_uni_event.c LocDone 补 IS_WCID_VALID 守卫（补全 ECR-v9.0-003） | `a1adebcc22` | 33 个 entry_get 调用点中最后 1 个未保护路径 |
+| ECR-v9.1-debug-002 | U-Boot patch 472 移除 `.dtsi` 中冗余 `/dts-v1/` | `a1adebcc22` | .dtsi 包含文件不应声明 /dts-v1/，仅 .dts 需要 |
+| ECR-v9.1-debug-003 | wireless-mtk.js 删除 mu_beamformer/hidden/wmm 重复注册 | `a1adebcc22` | 后注册覆盖前注册，保留带 depends 的正确版本 |
+| ECR-v9.1-debug-004 | mt_hwifi SKU 硬编码 BE7200（闭合 ECR-v5.1-003） | `7f78670470` | 删 49 行 strap/efuse，改为 14 行无条件返回，两驱动统一 |
+| ECR-v9.1-debug-005 | common.dtsi cooling-maps 补 trip 属性（闭合 ECR-v4.0-001） | `7f78670470` | trip=<&cpu_trip_hot>，thermal framework 完整闭环 |
+| ECR-v9.1-debug-006 | BssidNum 从硬编码 4 恢复为按 VIF 数量动态计算 | `4735ba5c8a` | 原来永远写 4 个 BSSID，单 VIF 也能设 4 个 SSID |
+| ECR-v9.1-debug-007 | .config 关闭 RX_PROCESS_WORKQUEUE | `4735ba5c8a` | 疑似 QDMA Tx hang 元凶，改用 NAPI |
+| ECR-v9.1-debug-008 | turboacc restart 后 WiFi 恢复 | `312febb3bc` | start_service 补 ifconfig ra0/rai0 up |
+| ECR-v9.1-debug-009 | 02_network MTD 分区名统一（Factory→factory） | `312febb3bc` | 与内核 mtd 分区名匹配 |
+| ECR-v9.1-debug-010 | platform.sh 移除死代码 | `312febb3bc` | 删除重复 mt7988a-rfb case |
+| ECR-v9.1-debug-011 | uci-defaults 启用以太网 DMA hang 自动恢复 | `1e2e7ac4b7` | 防止 GMAC DMA 挂死导致断网 |
+| ECR-v9.1-debug-012 | 升级脚本 4 个 bug：mtk_nand $root_ubidev 未定义/$gz 未赋值/FIT 零长度无保护、mtk_mmc 管道错误静默吞掉 | `da82c17b1d` | 修复 sysupgrade 升级失败隐患 |
+| ECR-v9.1-debug-013 | LuCI 控件整理：删 force_ax + 9 个 RADIUS 空壳 + VHT_SGI 双写；增 sr_enable + legacy_rates + 8 个中文标签 | `68390adaea` | Device Advanced 控件 +8 个、加密页 -9 个空壳 |
+| ECR-v9.1-debug-014 | mtwifi_cfg: SREnable + BasicRate（legacy_rates）写入适配 | `68390adaea` | 与 ECR-v9.1-debug-013 配套的后端实现 |
+
+
+
 ### ECR-v9.0-006 删除四要素
 
 - 删除时间：2026-06-26。
@@ -218,7 +239,7 @@
 | BSS Color UI→dat 链路 | 链路不通，dat 硬写 48/52 | 三层全通：UI `he_bss_color`(wireless-mtk.js:1097) → netifd(mtwifi.sh:17) → mtwifi_cfg(596-598) → mtwifi_defs.lua:103；dat 模板均 255(auto) | 历史结论错误，订正 |
 | version.mk 子目标 | 未用 VERSION_SUBTARGET、有 404 风险 | `version.mk:98` 已用、`filogic_a73/target.mk:4` 设 filogic | 修复在位，订正 |
 | warp_woctrl 日志级别 | 已回退为 OFF | 活动驱动 mt_wifi7 `warp_woctrl.c:237` 为 INF | 符合修复意图，保留 |
-| SKU 硬编码 | 已回退读 strap | mt_wifi7 `mt7992.c:816-823` 无条件返回 BE7200；mt_hwifi `mt7992.c:810-859` 仍走 strap/efuse | 两树背离，判断项（实机 dmesg） |
+| SKU 硬编码 | 已回退读 strap | mt_wifi7 `mt7992.c:816-823` 无条件返回 BE7200；v9.1-debug commit `7f78670470` 已同步改 mt_hwifi 为硬编码 BE7200 | 两驱动统一，已处理 |
 | e2p / MAC | 随机 MAC 已修；时序待修 | 三脚本 MAC 写入块 v9 已撤销，仅留 `head -c` 提取；真实 MAC 由 `board.d/02_network`、`hotplug.d/ieee80211/11_fix_wifi_mac` 建立 | v9 撤销干净。注：v5.2/v5.3 首启同为 00 开头固定 eeprom MAC，eeprom 默认 MAC 两版均不可靠，不宣称"恢复 v5.2 干净行为" |
 | second_card | 已禁用 | `configs:351` not set，但 `.config:5946` 曾漂移 =y | v9 已对齐禁用（ECR-v9.0-002） |
 | root 密码 | 反复 admin↔空，现 admin | `package/base-files/files/etc/shadow:1` 为 admin 的 SHA-256 哈希 | 判断项，用户决定保持 admin |
@@ -241,7 +262,7 @@
 
 > 2026-06-27 更新：以下条目已根据 v9.1 实机日志（`7230 v9.1 r0+326-06270220启动日志.txt`，4057 行）逐项核对，将已验证项从「判断项」更新为「已确认」。
 
-1. **SKU 双驱动树背离**：已确认。v9.1 实机日志中五次打印 `SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)`，证实 mt_wifi7 驱动活跃且 SKU 硬编码正确。mt_hwifi 驱动未绑定到硬件，无需同步修改。
+1. **SKU 双驱动树背离**：已确认并已处理。v9.1 实机日志中五次打印 `SKU: #1.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)`，证实 mt_wifi7 驱动活跃且 SKU 硬编码正确。v9.1-debug commit `7f78670470` 已将 mt_hwifi 也同步改为硬编码 BE7200，两驱动一致。
 
 2. **root 密码**：当前为 admin 哈希（非空）。按用户决定保持不动。
 

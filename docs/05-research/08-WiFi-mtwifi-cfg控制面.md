@@ -136,6 +136,29 @@ os.execute("modprobe mtk_warp_proxy")
 
 注意：当前版本已通过 `mtwifi_utils.wait_for_module_loaded/unloaded()` 轮询 `/sys/module/<name>`，替代了早期固定 sleep，减少因等待时间不足或过长导致的重载失败。
 
+
+**`mtwifi_utils` token 操作细节**：
+
+- `token_set(str, n, v)`：向分号分隔字符串的第 n 个 token 写入 v。重要行为：如果当前 token 数不足 n，会用 v 填充间隙（例如 str="A" 时 `token_set(str, 3, "C")` 返回 `A;C;C`）。这就是 per-VIF dat 字段（如 `HT_GI`）支持多 VIF 独立值的机制——每个 VIF 占一个 token 位置，第 1 个 VIF 对应 token 1，以此类推。
+- `token_get(str, n, v)`：读取第 n 个 token，不存在时返回默认值 v。
+- `read_pipe(pipe)`：执行 shell 命令并读取 stdout，最多重试 10 次（应对 cat 文件瞬时不存在等竞争条件）。
+- 等待函数族（`wait_for_condition` / `wait_for_module_loaded` / `wait_for_module_unloaded` / `wait_for_iface` / `wait_for_iface_state`）：基于 `nixio.nanosleep` 的高精度轮询，超时默认 10 秒，间隔 0.2 秒。替代了旧版固定 `sleep()`。
+
+**`l1dat_parser` 设备索引结构**：
+
+- 输入：`/etc/wireless/l1profile.dat`（L1 硬件 profile，格式为 `KEY=VALUE`，`INDEX0_*` 到 `INDEXN_*` 索引芯片实例）。
+- 输出两套反向索引：`devname_ridx[devname]` 和 `ifname_ridx[ifname]`，均 O(1) 查询。
+- DBDC 设备的 devname 格式：`INDEX_N_subidx`（例如 MT7992 DBDC 有 `MT7992_1_1` 和 `MT7992_1_2` 两个 devname），每个指向独立 band 的 `profile_path`（如 `mt7992.b0.dat` 和 `mt7992.b1.dat`）。
+- 非 DBDC 设备的 devname 格式：`INDEX_N`（无 subidx 后缀）。
+- `add_default_value()` 自动补齐接口名：`ext_ifname = main_ifname + "_"`、`apcli_ifname = "apcli" + N + "_"` 等。
+- 全局最大限制：`MAX_NUM_APCLI=1`、`MAX_NUM_WDS=4`、`MAX_NUM_MESH=1`、`MAX_NUM_EXTIF=16`、`MAX_NUM_DBDC_BAND=2`。
+
+**`datconf` 库**：
+
+- 编译后的 C 二进制库（`datconf.so`），通过 `require "datconf"` 加载。
+- 底层依赖 `libkvcutil`（Key-Value 配置 C 库）和 `kvcedit`（KV 编辑命令行工具）。
+- 暴露给 Lua 的 API：`openfile(path)` 返回 dat 对象、`getall()` 读取全部 KV、`merge(cfgs)` 合并 KV、`close(true)` 保存并关闭（`true`=flush 到磁盘+sync）。
+
 ### 3.5 `reinstall_cfgs` 与配置生效方式的关系
 
 `mtwifi_defs.lua` 中定义：
