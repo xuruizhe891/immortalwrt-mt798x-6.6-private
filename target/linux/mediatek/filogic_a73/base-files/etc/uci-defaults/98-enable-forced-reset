@@ -1,0 +1,17 @@
+#!/bin/sh
+# TL-7DR7230 v2: enable Ethernet forced reset on DMA hang
+# mtk_eth_soc.c defaults reset.force=0, so DMA hang is detected
+# but never recovered. Enable auto-recovery with 3-second debounce.
+#
+# echo 2 = enable forced reset
+# echo 0 = disable (kernel default)
+# See: mtk_eth_dbg.c:795-815, mtk_eth_soc.c:5027, mtk_eth_soc.c:4038
+
+mount -t debugfs none /sys/kernel/debug 2>/dev/null
+
+if [ -e /sys/kernel/debug/mtketh/reset ]; then
+	echo 2 > /sys/kernel/debug/mtketh/reset
+	logger -t forced-reset -p daemon.info "Ethernet forced reset enabled (DMA hang auto-recovery)"
+fi
+
+exit 0
