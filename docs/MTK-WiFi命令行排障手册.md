@@ -378,4 +378,486 @@ cat /sys/kernel/debug/hnat/whnat_interface
 
 ---
 
+---
+
+## 九、高级参数命令（按分类）
+
+以下命令来自驱动命令表（`ap_cfg.c:803-3099`），分类整理。标注"可用"表示经 config.mk 确认对应编译宏已开启；标注"不可用"表示对应宏未开启。
+
+### 9.1 基础配置
+
+```
+# 查看/修改 SSID（per-BSS）
+iwpriv ra0 set SSID1=新名称      # BSS0
+iwpriv ra0 set SSID2=新名称      # BSS1（多BSS时）
+
+# 隐藏 SSID
+iwpriv ra0 set HideSSID=1        # 0=广播, 1=隐藏
+
+# 国家/区域码
+iwpriv ra0 set CountryRegion=CN  # 可用，但接口up后如e2p已编程则锁定
+iwpriv ra0 show countryregion    # 查看当前国家码
+
+# WMM 开关
+iwpriv ra0 set WmmCapable=1      # 0=关, 1=开
+
+# U-APSD 省电
+iwpriv ra0 set UAPSDCapable=1    # 0=关, 1=开   【不确定：需 CONFIG_UAPSD=y】
+```
+
+### 9.2 安全/加密
+
+```
+# AuthMode 和 EncrypType（运行时修改）
+iwpriv ra0 set AuthMode=WPA2PSK              # OPEN/WPAPSK/WPA2PSK/WPA3PSK/WPA2PSKWPA3PSK/OWE
+iwpriv ra0 set EncrypType=AES                # NONE/WEP/TKIP/AES/TKIPAES/GCMP128/GCMP256
+iwpriv ra0 set WPAPSK1=新密码                # 改密码（per-BSS）
+iwpriv ra0 set DefaultKeyID=1                # WEP 默认密钥ID
+
+# PMF（Protected Management Frame）
+iwpriv ra0 set PMFMFPC=1                     # 0=关, 1=可选, 2=必须
+iwpriv ra0 set PMFMFPR=1
+
+# 802.1X/RADIUS（企业认证，本设备通常不用）
+iwpriv ra0 set IEEE8021X=0                   # 【不可用：需 RADIUS 服务器】
+iwpriv ra0 set RADIUS_Server=192.168.1.1     # 【不可用】
+iwpriv ra0 set RADIUS_Port=1812              # 【不可用】
+iwpriv ra0 set RADIUS_Key=secret             # 【不可用——驱动无消费路径】
+iwpriv ra0 set session_timeout_interval=3600 # 【不可用】
+iwpriv ra0 set PreAuth=0                     # 【不确定】
+
+# WPA3 SAE 测试（调试用）
+iwpriv ra0 set wpa3_test=0                   # 0=正常, 2/3/4=测试模式（延迟/暂停握手）【可用：DOT11_SAE_SUPPORT=y】
+iwpriv ra0 show saeinfo                       # SAE 握手实例信息
+
+# PMKID 缓存（漫游加速）
+iwpriv ra0 set PMKCachePeriod=10             # PMK 缓存时间(分钟)
+```
+
+### 9.3 信道 / 带宽 / 功率
+
+```
+# 信道设置
+iwpriv ra0 set Channel=6                     # 2.4G: 1-13
+iwpriv rai0 set Channel=36                   # 5G: 36-48, 149-165（中国法规）
+
+# 带宽设置
+iwpriv ra0 set HtBw=1                        # 0=20M, 1=40M
+iwpriv rai0 set VhtBw=2                      # 0=20M, 1=40M, 2=80M, 3=160M
+iwpriv rai0 set HtBw=1                       # 同HtBw（5G也适用）
+
+# 扩展信道（40M时决定是上边带还是下边带）
+iwpriv ra0 set HtExtcha=1                    # 0=Below, 1=Above
+
+# 前导码类型
+iwpriv ra0 set TxPreamble=0                  # 0=长, 1=短, 2=自动
+
+# 发射功率
+iwpriv ra0 set TxPower=100                   # 百分比 0-100
+iwpriv ra0 set TxPwrManualSet=0              # 手动功率模式
+iwpriv ra0 set tpc=1                         # TPC(Transmit Power Control)开关 【可用：TPC_SUPPORT?】
+iwpriv ra0 show tpinfo                       # 功率信息
+
+# SKU 功率控制
+iwpriv ra0 set SKUCtrl=1                     # SKU 功率控制开关
+iwpriv ra0 set TxPowerPercentCtrl=0          # 功率百分比模式
+iwpriv ra0 set PowerDropCtrl=0               # 功率降幅(dB)
+
+# MU 功率
+iwpriv ra0 set MuTxPower=1                   # MU 模式下独立功率控制
+
+# 信道列表
+iwpriv ra0 show chlist                       # 当前可用信道列表
+```
+
+### 9.4 HT / VHT / HE / EHT 参数
+
+```
+# HT 保护模式
+iwpriv ra0 set HT_PROTECT=0                  # 0=自动, 1=始终, 2=从不
+
+# HT 操作模式
+iwpriv ra0 set HT_OpMode=0                   # 0=混合, 1=Greenfield
+
+# HT 参数
+iwpriv ra0 set HT_GI=1                       # 0=长GI, 1=短GI
+iwpriv ra0 set HT_LDPC=1                     # LDPC编码
+iwpriv ra0 set HT_STBC=1                     # STBC空时编码
+iwpriv ra0 set HT_AutoBA=1                   # 自动Block ACK
+iwpriv ra0 set HT_AMSDU=1                    # A-MSDU聚合
+iwpriv ra0 set HT_MCS=33                     # MCS速率(0-15基本, 33=自动)
+iwpriv ra0 set HT_RxStream=2                 # 接收流数
+iwpriv ra0 set HT_TxStream=2                 # 发送流数
+
+# VHT 参数
+iwpriv rai0 set VHT_BW_SIGNAL=1              # VHT BW信号
+iwpriv rai0 set VHT_LDPC=1                   # LDPC
+iwpriv rai0 set VHT_SGI=1                    # 短GI
+iwpriv rai0 set VHT_STBC=1                   # STBC
+
+# HE 参数（WiFi 6）
+iwpriv ra0 set he_gi=1                       # HE GI/LTF参数
+iwpriv rai0 show heinfo                      # HE能力信息【不确定：show表中有无此条目】
+
+# EHT 参数（WiFi 7）
+iwpriv ra0 set pp_enable=1                   # Preamble Puncture启用【可用：DOT11_EHT_BE + FALCON_PP】
+iwpriv ra0 set change_pp_cap=1               # PP能力变更通知
+iwpriv ra0 show eht_config                   # EHT配置信息
+```
+
+### 9.5 MU-MIMO / OFDMA（Falcon 系列）
+
+```
+# 全部可用（CFG_SUPPORT_FALCON_MURU=y, CFG_SUPPORT_MU_MIMO=y）
+
+iwpriv ra0 set mu_beamformer=1              # MU Beamformer开关（强依赖ETxBfEnCond）
+
+# OFDMA DL/UL
+iwpriv ra0 set ofdma_dl=1                   # 下行OFDMA
+iwpriv ra0 set ofdma_ul=1                   # 上行OFDMA
+
+# MU-MIMO DL/UL
+iwpriv ra0 set mumimo_dl=1                  # 下行MU-MIMO
+iwpriv ra0 set mumimo_ul=1                  # 上行MU-MIMO
+
+# MU EDCA 参数
+iwpriv ra0 set MuEdcaTimer=0                # MU EDCA 定时器
+
+# BSRP（Buffer Status Report Poll）
+iwpriv ra0 set muru_bsrp=1                  # BSRP触发帧
+
+# MU-RTS/CTS 保护帧阈值
+iwpriv ra0 set muru_prot_thr=0              # 0=自动
+
+# 强制 SU（单用户）传输
+iwpriv ra0 set muru_su_tx=0                 # 1=强制SU,跳过MU
+
+# MU TXOP
+iwpriv ra0 set muru_txop=1                  # TXOP开关
+
+# DBDC MU-MIMO workaround
+iwpriv ra0 set muru_dbdc_en=0               # DBDC模式下MU使能控制
+
+# 黑名单控制（驱动侧）
+iwpriv ra0 set muru_drv_black_list=X        # 禁用指定STA的DL/UL OFDMA
+
+# Show 命令
+iwpriv ra0 show muru_info                   # MU-MIMO/OFDMA 综合信息
+iwpriv ra0 show muru_group                  # MU-MIMO Group 表
+iwpriv ra0 show muru_stat                   # MU统计(DL/UL OFDMA字节数等)
+iwpriv ra0 show muru_mimo_stat              # MIMO NSTS统计
+```
+
+### 9.6 TxBF（发射波束成形）
+
+```
+# 全部可用（TXBF_SUPPORT=y）
+
+iwpriv ra0 set ETxBfEnCond=1               # 显式TxBF启用条件
+iwpriv ra0 set ETxBfCodebook=1             # Codebook配置【不确定：HIF_MT不支持】
+iwpriv ra0 set ETxBfCoefficient=1          # 系数配置【不确定】
+iwpriv ra0 set ETxBfGrouping=1             # 分组配置【不确定】
+iwpriv ra0 set ITxBfEn=1                   # 隐式TxBF
+
+# PFMU（Phase Feedback Matrix Unit）
+iwpriv ra0 set TxBfProfileTag=0            # PFMU Tag 写入
+iwpriv ra0 set TxBfProfileAngle=0          # 角度设置
+iwpriv ra0 set TxBfDSNR=0                  # DSNR设置
+
+# Show
+iwpriv ra0 show txbf_info                  # TxBF综合信息【不确定】
+```
+
+### 9.7 空间复用（Spatial Reuse / Falcon SR）
+
+```
+# 全部可用（CFG_SUPPORT_FALCON_SR=y）
+
+# BSS Color（核心）
+iwpriv ra0 show colorinfo                       # BSS Color 状态
+
+# BSS Color 调试（8种 action）
+iwpriv ra0 set color_dbg=<wdev_idx>:<action>:<value>
+# action 含义：
+#   1=占一个color entry        （value=颜色值1-63）
+#   2=设置碰撞检测周期           （value=周期ms）
+#   3=手动触发碰撞检测定时器
+#   4=触发BSS Color Change事件
+#   5=直接指定BSS Color值        （value=1-63）
+#   6=手动发起颜色切换
+#   7=启用/禁用BSS Color        （value=0/1）
+#   8=忽略碰撞检测              （value=0/1）
+
+# SR 参数（Falcon Spatial Reuse）
+iwpriv ra0 set sr_enable=1                    # SR总开关 SREnable
+iwpriv ra0 set sr_mode=1                      # SR模式 SRMode(0/1/2)
+iwpriv ra0 set sr_sd_enable=1                 # SR SD 子信道检测 SRSDEnable
+iwpriv ra0 set sr_dpd_enable=1                # SR DPD 双包检测 SRDPDEnable
+iwpriv ra0 show sr_info                       # SR综合信息
+iwpriv ra0 show sr_stats                      # SR统计
+
+# CSR 协调空间复用
+iwpriv ra0 set csr_coordap=0                  # CSR CoordAP模式(0=自动,1=手动)
+iwpriv ra0 show csr_info                      # CSR信息
+
+# OBSS_PD
+iwpriv ra0 set obss_pd=1                      # OBSS PD 开关
+```
+
+### 9.8 速率控制（固定速率/速率自适）
+
+```
+# 固定速率模式
+iwpriv ra0 set FixedTxMode=0                  # 0=自动速率, 1=HT固定, 2=VHT固定, 3=HE固定
+iwpriv ra0 set HtMcs=33                       # HT速率: 0-15固定, 33=自动
+
+# 组播/广播速率
+iwpriv ra0 set McastTxRate=0                  # 组播速率指定
+iwpriv ra0 set BcnTxRate=0                    # Beacon速率
+
+# 管理帧 TX 速率/功率
+iwpriv ra0 set MgmtTxRate=0                   # 管理帧速率
+iwpriv ra0 set MgmtTxPower=0                  # 管理帧功率偏移(dB)
+
+# 速率自适应参数
+iwpriv ra0 show rateinfo                      # 速率信息
+iwpriv ra0 show rate_stat                     # 速率统计
+
+# 传统速率集（禁止某些低速率）
+iwpriv ra0 set BasicRate=15                   # bitmask: bit0=1M, bit1=2M, bit2=5.5M, bit3=11M, ...
+```
+
+### 9.9 BA（Block ACK）管理
+
+```
+iwpriv ra0 set BASetup=1                      # 手动发起ADDBA请求
+iwpriv ra0 set BATearDown=1                   # 手动发起DELBA
+iwpriv ra0 set AutoBA=1                       # 自动BA
+iwpriv ra0 show ba_info                       # BA会话表（聚合窗口大小/状态/重排序）
+iwpriv ra0 show ba_table                      # 同ba_info，可能有更多字段
+```
+
+### 9.10 ACS / DFS / 信道扫描
+
+```
+# 手动触发 ACS（可用：AP_SCAN_SUPPORT=y）
+iwpriv ra0 set AutoChannelSel=1               # 1=AP数量算法, 3=CCA忙时间算法
+iwpriv ra0 set AutoChannelSelCheckTime=24     # 周期性检查间隔(小时)
+iwpriv ra0 show AcsInfo                       # ACS结果
+
+# 站点扫描
+iwpriv ra0 set SiteSurvey=1                   # 触发扫描
+iwpriv ra0 show sitesurvey                    # 扫描结果
+
+# DFS（可用：MT_DFS_SUPPORT=y）
+iwpriv rai0 set DfsEnable=1                   # DFS开关
+iwpriv rai0 set DfsZeroWait=1                 # 零等待DFS
+iwpriv rai0 set DfsDedicatedZeroWait=1        # 专用零等待
+iwpriv rai0 set RadarDetectStart=1            # 手动启动雷达检测
+iwpriv rai0 show DfsProvideChList             # DFS可用信道列表
+iwpriv rai0 show DfsNOP                       # 非占用期(NOP)状态
+iwpriv rai0 show dfs_info                     # DFS综合信息
+```
+
+### 9.11 温度保护
+
+```
+# 可用（需 CONFIG_THERMAL_PROTECT_SUPPORT=y）【不确定：未在config.mk中确认启用】
+iwpriv ra0 set ThermalProtect=1               # 温度保护开关
+iwpriv ra0 set ThermalHighTh=110              # 高温阈值(摄氏度)
+iwpriv ra0 set ThermalLowTh=100               # 低温阈值
+iwpriv ra0 set ThermalRFOffTh=120             # RF关闭阈值
+iwpriv ra0 set ThermalRechkTime=5             # 重检间隔(秒)
+# 温度保护占空比（Lv0-Lv3四级）
+iwpriv ra0 set ThermalDutyLv0=100             # 正常：满功率
+iwpriv ra0 set ThermalDutyLv1=80              # 轻微过热：80%占空
+iwpriv ra0 set ThermalDutyLv2=50              # 中度过热：50%占空
+iwpriv ra0 set ThermalDutyLv3=30              # 严重过热：30%占空
+```
+
+### 9.12 TWT（目标唤醒时间）
+
+```
+# 可用（WIFI_TWT_SUPPORT=y）
+iwpriv ra0 set twtsupport=3                   # bit0=iTWT, bit1=bTWT, 3=全开
+iwpriv ra0 set twt_request=1                  # 触发TWT协商
+iwpriv ra0 show twt_info                      # TWT参数(唤醒间隔/时长等)
+```
+
+### 9.13 天线控制
+
+```
+# 【不确定：需 CONFIG_ANTENNA_CONTROL_SUPPORT=y】
+iwpriv ra0 set AntennaSelect=0                # 0=自动, 1=天线1, 2=天线2
+iwpriv ra0 set TxAntenna=0                    # 发送天线选择
+iwpriv ra0 set RxAntenna=0                    # 接收天线选择
+iwpriv ra0 show ant_info                      # 天线分集信息
+```
+
+### 9.14 APCLI / WDS / Repeater
+
+```
+# 全部可用（APCLI_SUPPORT=y, WDS_SUPPORT=y）
+
+# APCLI（STA模式连接上游AP）
+iwpriv ra0 set ApCliEnable=1                  # 启用APCLI
+iwpriv ra0 set ApCliSsid=上游SSID
+iwpriv ra0 set ApCliBssid=00:11:22:33:44:55  # 指定BSSID
+iwpriv ra0 set ApCliAuthMode=WPA2PSK
+iwpriv ra0 set ApCliEncrypType=AES
+iwpriv ra0 set ApCliWPAPSK=上游密码
+iwpriv ra0 set ApCliAutoConnect=3             # 0=禁用, 1=手动, 2=部分扫描, 3=自动
+iwpriv ra0 set ApCliTxMcs=33                  # APCLI TX速率(33=自动)
+iwpriv ra0 set ApCliTWT=1                     # APCLI TWT
+iwpriv ra0 show apcli_info                    # APCLI连接状态
+
+# WDS
+iwpriv ra0 set WdsEnable=1                    # WDS启用
+iwpriv ra0 show wds_info                      # WDS连接信息
+
+# MAC Repeater
+iwpriv ra0 set MACRepeaterEn=1                # Repeater模式
+iwpriv ra0 set CliLinkMap=1                   # APCLI<->MBSS链路映射
+```
+
+### 9.15 MLO / MLD（多链路操作，WiFi 7）
+
+```
+# 可用（DOT11_EHT_BE=y）
+iwpriv ra0 set mld_group=1                    # MLD组ID(1-16启用MLO, 0禁用)
+iwpriv ra0 set mlo_option=0                   # MLO选项(STR/EMLSR等)
+iwpriv ra0 set eml_oper_trig=1                # EML操作触发
+iwpriv ra0 show mld_info                      # MLD组信息
+iwpriv ra0 show mldrec                        # MLD记录
+```
+
+### 9.16 ACL（访问控制）
+
+```
+iwpriv ra0 set AccessPolicy=0                 # 0=禁用, 1=白名单, 2=黑名单
+iwpriv ra0 set ACLAddEntry=XX:XX:XX:XX:XX:XX # 添加MAC
+iwpriv ra0 set ACLDelEntry=XX:XX:XX:XX:XX:XX # 删除MAC
+iwpriv ra0 set ACLSetPolicy=1                 # 设置策略后生效
+iwpriv ra0 show acl_info                      # ACL列表
+```
+
+### 9.17 IGMP Snooping
+
+```
+# 可用（IGMP_SNOOP_SUPPORT=y）
+iwpriv ra0 set IgmpSnEnable=0                 # IGMP侦听开关
+iwpriv ra0 show igmp_info                     # IGMP组信息
+```
+
+### 9.18 GreenAP / 省电
+
+```
+# GreenAP（可用：GREENAP_SUPPORT=y）
+iwpriv ra0 set GreenAP=1                      # GreenAP开关
+
+# 省电/UAPSD
+iwpriv ra0 set PSMode=1                       # 省电模式(CAM=常醒, PSM=省电)
+
+# 站点保活
+iwpriv ra0 set StationKeepAlive=30            # 保活间隔(秒)
+```
+
+### 9.19 调试与日志
+
+```
+# Debug等级（可用：DBG=y）
+iwpriv ra0 set Debug=3                        # 0=关, 1=错误, 2=警告, 3=信息
+iwpriv ra0 set DebugCat=0                     # 调试类别过滤(bitmask)
+iwpriv ra0 show debug                         # 查看当前调试设置
+
+# FW Log
+iwpriv ra0 set fwlog=1                        # 固件日志开关
+
+# 触发 Core Dump（问题诊断时用）
+iwpriv ra0 set trig_core_dump=1               # 手动触发固件coredump → /etc/
+
+# 命令超时信息
+iwpriv ra0 show cmd_timeout                   # 命令超时诊断
+
+# 统计计数器
+iwpriv ra0 set ResetCounter=1                 # 清零统计
+```
+
+### 9.20 特殊/内部调试（MT_MAC 系列）
+
+以下命令需要 `MT_MAC` 宏编译（通常在 DBG 开启时自动启用），用于寄存器级调试。标注"不确定"的表示命令存在于源码表但未经实机验证。
+
+```
+# 寄存器读写
+iwpriv ra0 set reg_read=<地址>                 # 读寄存器【不确定】
+iwpriv ra0 set reg_write=<地址>=<值>           # 写寄存器【不确定】
+
+# 内存dump
+iwpriv ra0 show mem_info                      # 内存使用
+iwpriv ra0 show sysinfo                       # 系统信息(驱动版本等)
+
+# DMA 调度器
+iwpriv ra0 show dsch_info                     # DMA调度器状态【不确定】
+iwpriv ra0 show agginfo                       # AMPDU聚合信息
+iwpriv ra0 show txq_info                      # TX队列信息
+iwpriv ra0 show swq_info                      # 软件队列信息
+
+# PSE/PLE
+iwpriv ra0 show pse_info                      # PSE页面流控状态
+iwpriv ra0 show ple_info                      # PLE队列状态
+
+# WTBL（无线客户端表）
+iwpriv ra0 show wtbl                          # WTBL物理表dump
+
+# BA表
+iwpriv ra0 show ba_info                       # BA会话表
+```
+
+---
+
+## 十、命令可用性总表
+
+### 10.1 根据编译宏确定可用的命令
+
+| 分类 | 确认可用 | 不确定/不可用 |
+|------|---------|-------------|
+| 基础配置 | SSID, HideSSID, WmmCapable, CountryRegion, 全部 Show | — |
+| 安全 | AuthMode, EncrypType, WPAPSK, PMFMFPC/PR, wpa3_test | RADIUS_*, IEEE8021X, PreAuth（无企业认证场景） |
+| 信道/功率 | Channel, HtBw, VhtBw, TxPower, SKUCtrl | tpc（需 TPC_SUPPORT） |
+| HT/VHT/HE/EHT | 全部set命令 | — |
+| MU-MIMO/OFDMA | ofdma_dl/ul, mumimo_dl/ul, muru_bsrp, muru_stat 等 | — |
+| TxBF | ETxBfEnCond, ITxBfEn, PFMU系列 | ETxBfCodebook/Coefficient/Grouping（HIF_MT不支持） |
+| Spatial Reuse | color_dbg, sr_enable/mode/sd/dpd, colorinfo, sr_info | — |
+| ACS/DFS | AutoChannelSel, SiteSurvey, DfsEnable, 全部Show | — |
+| APCLI/WDS | ApCli* 全部, WdsEnable | MWDS（CONFIG_MWDS=n） |
+| TWT | twtsupport, twt_request, twt_info | — |
+| 温度保护 | 系列命令 | **未经实机确认是否编译进去** |
+| 天线 | AntennaSelect 系列 | **需 CONFIG_ANTENNA_CONTROL_SUPPORT** |
+| IGMP | IgmpSnEnable, igmp_info | — |
+| GreenAP | GreenAP | — |
+| 调试 | Debug, trig_core_dump, ResetCounter | — |
+| MLO | mld_group, mlo_option, mld_info | — |
+| ACL | AccessPolicy, ACLAdd/DelEntry | — |
+
+### 10.2 需要你实机验证后反馈的命令（不确定能否用）
+
+以下命令源码中存在但在 config.mk 中对应的宏未经明确确认，或者有 HIF 平台限制：
+
+- `iwpriv ra0 set tpc=1` — 需 `CONFIG_TPC_SUPPORT`
+- `iwpriv ra0 set ThermalProtect=1` — 需 `CONFIG_THERMAL_PROTECT_SUPPORT`
+- `iwpriv ra0 set AntennaSelect=1` — 需 `CONFIG_ANTENNA_CONTROL_SUPPORT`
+- `iwpriv ra0 set ETxBfCodebook=1` — HIF_MT 平台标记为不支持
+- `iwpriv ra0 set ETxBfCoefficient=1` — 同上
+- `iwpriv ra0 set ETxBfGrouping=1` — 同上
+- `iwpriv ra0 set UAPSDCapable=1` — 需 `CONFIG_UAPSD`
+- `iwpriv ra0 show heinfo` — show 表中有对应条目但不确定输出内容
+- `iwpriv ra0 show txbf_info` — 同上
+- `iwpriv ra0 show dsch_info` — 同上
+- `iwpriv ra0 set reg_read=<addr>` — 内部调试命令，需要 DBG 且可能只有特定编译才有
+- `iwpriv ra0 show cmd_timeout` — 同上
+
+如果某个命令返回 `Invalid argument` 或 `no private ioctls`，说明要么命令名打错了，要么对应编译宏没有启用。把结果反馈出来，可以去 config.mk 加对应的 `CONFIG_XXX=y` 重新编译。
+
+---
+
 > 本文基于 2026-06-27 全驱动源码逐行阅读编写，所有命令和路径均经源码确认。
