@@ -1033,19 +1033,7 @@ return view.extend({
 					o = ss.taboption('advanced', form.Flag, 'noscan', _('Force 40MHz mode'), _('Always use 40MHz channels even if the secondary channel overlaps. Using this option does not comply with IEEE 802.11n-2009!'));
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.ListValue, 'gi', _('Guard Interval'));
-					o:value('0', _('Long (800ns)'));
-					o:value('1', _('Short (400ns) - higher throughput'));
-					o.default = '1';
 
-					o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC coding'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'stbc', _('STBC (Space-Time Block Coding)'));
-					o.default = o.enabled;
-
-					o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
-					o.default = o.disabled;
 
 					o = ss.taboption('advanced', form.Flag, 'vendor_vht', _('Enable 256-QAM'), _('802.11n 2.4Ghz Only'));
 					o.default = o.disabled;
@@ -1516,6 +1504,14 @@ return view.extend({
 					o = ss.taboption('advanced', form.Flag, 'autoba', _('Auto Block ACK'));
 					o.depends('mode', 'ap');
 					o.default = o.enabled;
+
+					o = ss.taboption('advanced', form.ListValue, 'pmf', _('Protected Management Frames'));
+					o:value('', _('Auto (depends on encryption)'));
+					o:value('0', _('Disabled'));
+					o:value('1', _('Capable (advertise but not required)'));
+					o:value('2', _('Required (reject PMF-incapable devices)'));
+					o.default = '';
+					o.depends('mode', 'ap');
 
 					o = ss.taboption('advanced', form.Flag, 'uapsd', _('U-APSD'));
 					o.depends('mode', 'ap');
