@@ -1052,7 +1052,7 @@ WARP 模块在 mtwifi_restart() 中管理：
 | UI 不显示 flow_offloading | mt798x 硬编码禁用 | 正常行为（rpcd hasFLOWOFFLOADING=false） |
 | AP 模式启用后无法恢复 | WAN 被删除 | 需手动恢复 `uci set network.wan=...`，或重置路由器 |
 | PPE 绑定数为 0 | 无流量或绑定阈值过高 | 降低 `fastpath_mh_eth_hnat_bind_rate` |
-| stop turboacc 后 WiFi 断开 | stop_service 关闭 ra0/rai0 | 正常行为；restart turboacc 会恢复 |
+| stop turboacc 后 WiFi 断开 | stop_service 关闭 ra0/rai0 | 正常行为（上游 bf810f6a 有意为之）；restart 后 WiFi **不会自动恢复**——需手动 `ifconfig rai0 up; ifconfig ra0 up` |
 | fullcone 不生效 | nf_conntrack_nat_mode=0 | `cat /proc/sys/net/netfilter/nf_conntrack_nat_mode` |
 | TCP CCA 不生效 | 内核不支持 | `cat /proc/sys/net/ipv4/tcp_available_congestion_control` |
 | uci-defaults 未执行 | 首次启动未触发 | 手动执行 `/etc/uci-defaults/turboacc` |
@@ -1064,7 +1064,11 @@ WARP 模块在 mtwifi_restart() 中管理：
 
 1. **AP 模式是单向陷阱**：turboacc 的 `fastpath_mh_eth_hnat_ap` 一旦填入有效 IP 并保存，init.d 会删除 network.wan/wwan/wan6、禁用 DHCP、修改 LAN IP、修改 wireless 绑定。这些操作通过 `uci commit` 永久生效，无法通过 UI 逆向恢复。
 
-2. **stop_service 会关闭 WiFi**：`ifconfig rai0 down; ifconfig ra0 down` — 停止 turboacc 服务会中断所有无线连接。
+2. **stop_service 会关闭 WiFi**：`ifconfig rai0 down; ifconfig ra0 down` — 停止 turboacc 服务会中断所有无线连接。这是上游 commit `bf810f6a` 有意为之的设计（原为 `wifi down`），用于 HNAT 关闭时重建 WiFi↔WED 硬件卸载数据路径。**重要**：stop 后 restart 时 `start_service` 不含 `ifconfig rai0/ra0 up`，WiFi 不会自动恢复。
+
+2b. **reload 路径不会触发 WiFi down**（V9.1 补充分析）：`rc.common` procd 模式下 `reload()` 直接调用 `reload_service()` → `start` → `start_service`，不经过 `stop_service`。LuCI 配置变更触发 reload 不会踢 WiFi。只有显式 `stop` 或 `restart` 才会。
+
+2c. **WiFi down 的上游演变**（V9.1 补充分析）：上游 commit `bf810f6a`（padavanonly, 2025-11-11）将 `stop_service()` 中原来的 `wifi down` 改为 `ifconfig rai0 down; ifconfig ra0 down; rmmod xhci-mtk-hcd`。当前版本中 `rmmod xhci-mtk-hcd` 已丢失（被 `echo 0 > /sys/kernel/debug/hnat/hook_toggle` 替代），但 WiFi down 逻辑保留。HNAT 关闭需要 bounce WiFi 接口以重建 WED DMA 路径——此逻辑不能删除。
 
 3. **flow_offloading 在 mt798x 被硬编码禁用**：rpcd 中 `hasFLOWOFFLOADING = false`，UI 永远不显示此选项。
 
