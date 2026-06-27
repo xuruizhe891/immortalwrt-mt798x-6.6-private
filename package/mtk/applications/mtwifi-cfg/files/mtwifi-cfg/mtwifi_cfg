@@ -614,6 +614,24 @@ function mtwifi_cfg_setup(argv)
         end
     end
 
+    -- device-level PHY overrides (set after vif_cfgs reset to override defaults)
+    if cfg.config.gi ~= nil then
+        dats.HT_GI = tostring(cfg.config.gi)
+    end
+    if cfg.config.ldpc ~= nil then
+        local v = tostring(cfg.config.ldpc)
+        dats.HT_LDPC = v
+        dats.VHT_LDPC = v
+    end
+    if cfg.config.stbc ~= nil then
+        local v = tostring(cfg.config.stbc)
+        dats.HT_STBC = v
+        dats.VHT_STBC = v
+    end
+    if cfg.config.igmp ~= nil then
+        dats.IgmpSnEnable = tostring(cfg.config.igmp)
+    end
+
     for k,v in pairs(defs.vif_cfgs_idx) do
         for i = 1, defs.max_mbssid do
             dats[k..tostring(i)] = ""
