@@ -118,6 +118,10 @@ fi
 	echo "prefer-family = IPv4" >> /etc/wgetrc
 	echo 4096 > /proc/sys/vm/min_free_kbytes
 	echo 3 > /proc/sys/vm/drop_caches
+		# 恢复 WiFi 接口——stop_service 会 down 掉它们以重建 HNAT↔WED 路径
+		# restart 时 start_service 需要把它们拉回来
+		ifconfig rai0 up 2>/dev/null
+		ifconfig ra0 up 2>/dev/null
 	
 }
 
