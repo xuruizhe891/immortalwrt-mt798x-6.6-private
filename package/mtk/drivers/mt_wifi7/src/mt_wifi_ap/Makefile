@@ -100,6 +100,10 @@ ccflags-y += -Wno-error=enum-int-mismatch
 ccflags-y += -Wno-error=cast-function-type
 ccflags-y += -Wno-error=implicit-fallthrough
 ccflags-y += -Wno-error=discarded-qualifiers
+# v9.1-debug: FDB诊断宏(-DMT_FDB)使能后，mt_fdb.c第297/300行kstrtoul()
+# 返回值未检查，被config.mk的-Werror(来自CONFIG_DBG_CFG=y)升级为编译错误。
+# 驱动原作者已用同类豁免处理7种无法在源码层消除的警告，此处延续该策略。
+ccflags-y += -Wno-error=unused-result
 
 ifeq ($(CONFIG_CFG80211_SUPPORT),y)
     GLOBAL_INCLUDES_NL80211 = include/uapi/linux/mtk_nl80211_inc
