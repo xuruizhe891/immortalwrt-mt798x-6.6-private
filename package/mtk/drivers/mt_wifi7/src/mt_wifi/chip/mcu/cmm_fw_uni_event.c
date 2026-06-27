@@ -5602,6 +5602,9 @@ static void UniEventLocDone(
 		"ucSeqNum=%hhd\n", tag->ucSeqNum);
 
 	/* get pEntry */
+	if (!IS_WCID_VALID(pAd, wcid))
+		return;
+
 	pEntry = entry_get(pAd, wcid);
 	if (!pEntry) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,

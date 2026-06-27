@@ -377,7 +377,6 @@
 + * Author: Sam Shih <sam.shih@mediatek.com>
 + */
 +
-+/dts-v1/;
 +#include "mt7988.dtsi"
 +#include <dt-bindings/gpio/gpio.h>
 +#include <dt-bindings/input/linux-event-codes.h>

@@ -1113,8 +1113,6 @@ return view.extend({
 						o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP Snooping'));
 						o.default = o.disabled;
 
-						o = ss.taboption('advanced', form.Flag, 'mu_beamformer', _('MU-MIMO Beamformer'), _('Enable MU-MIMO transmit beamforming. Improves throughput to multiple MU-MIMO capable clients simultaneously.'));
-						o.default = o.enabled;
 
 						o = ss.taboption('advanced', form.Flag, 'force_ax', _('Force 802.11ax mode'), _('Disable WiFi 7 BE, use WiFi 6 AX. Try if some devices cannot see this AP.'));
 				}
@@ -1299,15 +1297,7 @@ return view.extend({
 					o = ss.taboption('advanced', form.Flag, 'multicast_to_unicast', _('Multi To Unicast'), _('ARP, IPv4 and IPv6 (even 802.1Q) with multicast destination MACs are unicast to the STA MAC address. Note: This is not Directed Multicast Service (DMS) in 802.11v. Note: might break receiver STA multicast expectations.'));
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.Flag, 'hidden', _('Hide SSID'), _('Do not broadcast the SSID in beacon frames. Clients must manually enter the SSID to connect.'));
-					o.depends('mode', 'ap');
-					o.depends('mode', 'ap-wds');
-					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.Flag, 'wmm', _('WMM QoS'), _('Wi-Fi Multimedia Quality of Service. Prioritizes voice/video traffic. Disabling may reduce throughput.'));
-					o.depends('mode', 'ap');
-					o.depends('mode', 'ap-wds');
-					o.default = o.enabled;
 
 					o = ss.taboption('advanced', form.Flag, 'isolate', _('Isolate Clients'), _('Prevents client-to-client communication'));
 					o.depends('mode', 'ap');
