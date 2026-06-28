@@ -1,8 +1,8 @@
-# MTK 闭源驱动未理解项补齐阅读记录
+# MTK 闭源驱动未理解项补充阅读记录
 
 > 2026-06-23 会话产物，2026-06-27 新增第 7-14 节（全驱动逐行阅读发现）。
 > 来源：6 个 explore 子 agent 并行阅读 MTK_CODE_REVIEW 中标记为"未读"或"未理解"的项；第 5、6 节用 2026-06-22 实机日志和源码复核修正。第 7-14 节为 2026-06-27 7 批 12 个子 agent 逐行阅读全部驱动核心模块（约 250K+ 行）后的新发现。
-> 目的：补齐 dbdc_main 写入路径、cipher bitmask 驱动侧、EHT_ApBw/WirelessMode/TWTSupport、MLO key 组、iwpriv 清单、SER 触发条件，以及全驱动阅读中发现的空函数/死代码/架构细节。
+> 目的：补充 dbdc_main 写入路径、cipher bitmask 驱动侧、EHT_ApBw/WirelessMode/TWTSupport、MLO key 组、iwpriv 清单、SER 触发条件，以及全驱动阅读中发现的空函数/死代码/架构细节。
 
 ---
 

@@ -662,7 +662,7 @@ Feature set
 加载步骤：
 
 1. `request_firmware_direct()` 或 fallback 到内嵌数组。
-2. 按 region 把固件拷贝到 device tree 预留的内存（EMI/ILM/DLM）。
+2. 按 region 把固件复制到 device tree 预留的内存（EMI/ILM/DLM）。
 3. `warp_fwdl_write_start_address(ctrl, ctrl->region[0].base_addr_pa, wed_idx)`。
 4. `warp_fwdl_reset(ctrl, 1, wed_idx)` 释放 WOCPU reset。
 5. `warp_fwdl_ready_check_mcu_mode()` 轮询 `WED_DUMMY_CR_FWDL`，值为 0 表示 WOCPU ready。
@@ -1183,7 +1183,7 @@ if (!whnat) {
 ```
 
 - 普通路径：HNAT nfhook 直接写 BIND。
-- WHNAT 路径：HNAT nfhook 只写 5 tuple 和预填充标记；真正的 `dp` / `winfo` / `BIND` 由 WHNAT 在发包时通过 `ra_sw_nat_hook_tx()` 补齐。
+- WHNAT 路径：HNAT nfhook 只写 5 tuple 和预填充标记；真正的 `dp` / `winfo` / `BIND` 由 WHNAT 在发包时通过 `ra_sw_nat_hook_tx()` 补充。
 
 ### 1.5 已知风险
 
@@ -1724,7 +1724,7 @@ The EEPROM in Flash is wrong, use default
 
 ### 11.7 本章结论
 
-1. **WED/HNAT 耦合是性能关键**：HNAT 与 WHNAT/WARP 通过 EXPORT_SYMBOL 回调协作，核心约定是“WHNAT 注册 → HNAT 预填充 → WHNAT 发包补齐 BIND”。最大风险是 `IS_WHNAT()` 与 `ppe_dev_register_hook()` 的循环依赖，容易导致 WHNAT 接口被误判为普通 ext 设备。
+1. **WED/HNAT 耦合是性能关键**：HNAT 与 WHNAT/WARP 通过 EXPORT_SYMBOL 回调协作，核心约定是“WHNAT 注册 → HNAT 预填充 → WHNAT 发包补充 BIND”。最大风险是 `IS_WHNAT()` 与 `ppe_dev_register_hook()` 的循环依赖，容易导致 WHNAT 接口被误判为普通 ext 设备。
 2. **WED 数据路径由 WARP v3 实现**：TX BM v2 的 `token_num`、`pkt_num`、`ring_len` 共同决定并发能力；SER 默认只 dump 不自动恢复，需要手动触发 reset。
 3. **DBDC 死锁已通过后台异步 + 模块轮询修复**：当前 `mtwifi_cfg` 在 DBDC 驱动重载时，用 `lock -w /tmp/mtwifi.lock` 后台等待锁释放后再执行 `/sbin/wifi up <other_band>`，并用 `/sys/module` 与 `/sys/class/net` 轮询替换固定 sleep，已不存在该死锁。
 4. **MT7992 SKU 硬编码固定了 DFS/BW80DedicatedZW**：BE7200 SKU 强制 `BW80DedicatedZWSupport = TRUE`，160 MHz DFS Zero-Wait 使用 80 MHz 专用 out-band。要支持完整 160 MHz DFS，需要解除该硬编码并扩展相关策略函数。

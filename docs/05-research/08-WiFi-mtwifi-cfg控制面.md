@@ -150,7 +150,7 @@ os.execute("modprobe mtk_warp_proxy")
 - 输出两套反向索引：`devname_ridx[devname]` 和 `ifname_ridx[ifname]`，均 O(1) 查询。
 - DBDC 设备的 devname 格式：`INDEX_N_subidx`（例如 MT7992 DBDC 有 `MT7992_1_1` 和 `MT7992_1_2` 两个 devname），每个指向独立 band 的 `profile_path`（如 `mt7992.b0.dat` 和 `mt7992.b1.dat`）。
 - 非 DBDC 设备的 devname 格式：`INDEX_N`（无 subidx 后缀）。
-- `add_default_value()` 自动补齐接口名：`ext_ifname = main_ifname + "_"`、`apcli_ifname = "apcli" + N + "_"` 等。
+- `add_default_value()` 自动补充接口名：`ext_ifname = main_ifname + "_"`、`apcli_ifname = "apcli" + N + "_"` 等。
 - 全局最大限制：`MAX_NUM_APCLI=1`、`MAX_NUM_WDS=4`、`MAX_NUM_MESH=1`、`MAX_NUM_EXTIF=16`、`MAX_NUM_DBDC_BAND=2`。
 
 **`datconf` 库**：
@@ -308,7 +308,7 @@ iwpriv <vif> set AssocReqRssiThres=<val>
 
 ## 7. 待进一步研究
 
-1. **`mtwifi_cfg_iwpriv_hook` 的完整参数映射**：目前仅看到 `kicklow`、`assocthres` 两个运行时 iwpriv 配置，是否有更多需要在 setup 后动态下发的参数（如 DFS、TxBf、MU-MIMO 开关）待补齐。**2026-06-27 补充**：驱动侧暴露约 670 条 iwpriv 命令（~420 set + ~250 show，见 `ap_cfg.c:803-3099`），包括 BSS Color 独立 iwpriv 通道 `set_color_dbg`/`show_bsscolor_proc`（`cmm_info.c:4983/14900`），这些不经过 mtwifi_cfg 的 Lua 层。
+1. **`mtwifi_cfg_iwpriv_hook` 的完整参数映射**：目前仅看到 `kicklow`、`assocthres` 两个运行时 iwpriv 配置，是否有更多需要在 setup 后动态下发的参数（如 DFS、TxBf、MU-MIMO 开关）待补充。**2026-06-27 补充**：驱动侧暴露约 670 条 iwpriv 命令（~420 set + ~250 show，见 `ap_cfg.c:803-3099`），包括 BSS Color 独立 iwpriv 通道 `set_color_dbg`/`show_bsscolor_proc`（`cmm_info.c:4983/14900`），这些不经过 mtwifi_cfg 的 Lua 层。
 2. **`l1dat_parser` 与多 SKU 兼容性**：`l1profile.dat` 的解析逻辑在 DBDC、三频、MT7988/MT799x 混用场景下如何确保设备索引正确，特别是 `subidx`/`mainidx` 与 UCI section name 的对应关系。
 3. **`mtwifi_reinstall` 的可靠性**：虽然已引入 `/sys/module` 轮询，但 `mtk_warp_proxy` 依赖关系复杂，在系统负载高或固件加载慢时是否仍会出现模块未就绪就继续 `up` 的情况，需要在目标设备上通过压力测试验证。
 4. **LuCI “保存&应用” 与 `/sbin/wifi up` 的竞态**：当用户快速连续点击“保存并应用”与“重启”时，netifd 与 LuCI 直接调用 `/sbin/wifi` 可能产生多次锁竞争，是否有队列化或去重机制。

@@ -16,7 +16,7 @@
 | `archive/vX.Y-work` | 历史档案 | 只读，保留旧阶段完整历史 |
 | `tmp/vX.Y-work` | AI 工作区 | 可自由实验，结果可丢弃 |
 
-周期：`tmp/v8.1-work` 工作 → 清理 → 提取到 `main` → 归档到 `archive/v8.1-work` → 开始 `tmp/v8.2-work`。
+周期：`tmp/v8.1-work` 工作，然后清理，提取到 `main` ，归档到 `archive/v8.1-work` ，开始 `tmp/v8.2-work`。
 
 ### 1.2 提交规范
 

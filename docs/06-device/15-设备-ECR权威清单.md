@@ -18,7 +18,7 @@
 - **v8.0 及以后阶段**历史上没有建立 ECR 编号。经用户确认继续启用 `ECR-版本-序号` 体系，本清单为这些改动正式补号（`ECR-v8.0-NNN`、`ECR-v8.1-NNN`、`ECR-v8.1-debug-NNN`、`ECR-v9.0-NNN`）。该编号体系待登记进 `docs/01-rules.md` 第 7.2 节合法代号表（需用户授权后写入）。
 - **被撤销/作废的旧 ECR**：原编号保留并维持「作废」状态，在说明里注明「已由 ECR-vX-NNN 取代」，由新版本号的 ECR 承接当前事实。不把旧编号改写成新编号。
 - 状态取值含义：
-  - **已处理**：改动已落地，并经编译或源码核验；
+  - **已处理**：改动已部署，并经编译或源码核验；
   - **保留**：当前源码符合当初修复意图，维持不动；
   - **订正**：历史文档结论有误或已过时，本清单以源码现状更正；
   - **作废**：该条已无对象，或被后续 ECR 取代；
@@ -160,7 +160,7 @@
 | ECR-v8.1-009 | BSS Color 改驱动 auto 255 + 字段对齐 he_bss_color | `wireless-mtk.js`、`mtwifi_cfg`、`mtwifi.sh`、`mt7992.b0/b1.dat` | `18005715` | 已处理（取代 ECR-v8.1-008；三层链路 v9 二次复核全通） |
 | ECR-v8.1-010 | apcli/sta enc2dat 空值保护 | `mtwifi_cfg` | `b39404ce` | 已处理 |
 | ECR-v8.1-011 | 锁掉 luci-app-mtk 避免双面板冲突 | `configs/tl-7dr7230-v2.config` | `6101a6e3` | 已处理 |
-| ECR-v8.1-012 | 补齐 7230v2 专属构建项（uboot v2 define + ATF spim-nand-ddr3 + TARGET_PROFILE） | `package/boot/uboot-mediatek/Makefile`、`configs/*.config` | `45284ed5` | 已处理（编译通过） |
+| ECR-v8.1-012 | 补充 7230v2 专属构建项（uboot v2 define + ATF spim-nand-ddr3 + TARGET_PROFILE） | `package/boot/uboot-mediatek/Makefile`、`configs/*.config` | `45284ed5` | 已处理（编译通过） |
 | ECR-v8.1-013 | iw 同步上游 6.17（删 001/300 patch 解冲突） | `package/network/utils/iw/` | `8d20cbf2`（源 `0d470b90`） | 已处理（取代 ECR-6.0-014；见第六节上游策略） |
 | ECR-v8.1-014 | 上游同步副作用 patch 失配处理（libpcap/dnsmasq/odhcpd/ppp/iproute2/busybox） | 各包 patches | `0b95fe21`、`de5cb6fb`、`e43645ae`、`61b1f2d7` | 已处理（编译通过） |
 | ECR-v8.1-015 | 网络拓扑硬写入 | — | — | 作废（用户最终决定不写入） |
@@ -184,8 +184,8 @@
 | ECR-v9.0-005 | 撤销 e2p MAC 写入块（无效死代码）+ 订正 e2p/MAC 结论 | `4ae442d0`、`e566afb2` | 已处理（取代/订正 ECR-v5.0-001、v5.1-002、6.1-005 的 e2p 结论） |
 | ECR-v9.0-006 | 删除 luci-app-mtk 死代码 dat2uci/uci2dat + shuci.lua | `645fd9f8` | 已处理（删除四要素见下） |
 | ECR-v9.0-007 | 删除 mt_wifi7/mt_hwifi 残留 hostapd.conf 老样例 | `9062d123` | 已处理（删除四要素见下） |
-| ECR-v9.0-008 | 用户态软件源从 24.10-SNAPSHOT 固定到 24.10.6 release | 已处理 | 内核态 6.6.94 不动，仅换用户态；distfeeds + 编译 feeds 两处统一钉到 24.10.6（见第六/七节）；核心库 ABI 已核与 24.10.6 一致。注：另有 `CONFIG_VERSION_REPO` 仍指 24.10-SNAPSHOT，属本条漏网，已由 ECR-v9.0-009 补齐 |
-| ECR-v9.0-009 | 版本号字串统一为 v9（`.config` 与 `configs` 两处原为 v8.1 / v8.1-debug），并把 `CONFIG_VERSION_REPO` 从 24.10-SNAPSHOT 补齐到 24.10.6（补全 ECR-v9.0-008 的源统一） | `8d344f39` | 已处理（改前快照 tag `wip/pre-version-v9-repo-20260626-035204`、桌面同名 tar） |
+| ECR-v9.0-008 | 用户态软件源从 24.10-SNAPSHOT 固定到 24.10.6 release | 已处理 | 内核态 6.6.94 不动，仅换用户态；distfeeds + 编译 feeds 两处统一钉到 24.10.6（见第六/七节）；核心库 ABI 已核与 24.10.6 一致。注：另有 `CONFIG_VERSION_REPO` 仍指 24.10-SNAPSHOT，属本条漏网，已由 ECR-v9.0-009 补充 |
+| ECR-v9.0-009 | 版本号字串统一为 v9（`.config` 与 `configs` 两处原为 v8.1 / v8.1-debug），并把 `CONFIG_VERSION_REPO` 从 24.10-SNAPSHOT 补充到 24.10.6（补全 ECR-v9.0-008 的源统一） | `8d344f39` | 已处理（改前快照 tag `wip/pre-version-v9-repo-20260626-035204`、桌面同名 tar） |
 | ECR-v9.0-010 | mtwifi 加密补 CCMP-256：`mtwifi_defs.lua` enc2dat 新增 5 条 CCMP256 映射（sae/sae-mixed/psk2/psk-mixed/owe），`wireless-mtk.js` 写回白名单与 cipher 下拉补 `ccmp256`，并为 `sae-mixed`/`owe` 暴露 cipher 下拉 | `3aeb203a` | 已处理（改前快照 tag `wip/pre-cipher-ccmp256-20260626-041434`；TKIP 系列仅 hwtype!=mtwifi 给，闭源驱动 TKIP 不稳故意排除；EAP 不加，6GHz 仅 sae/owe） |
 | ECR-v9.0-011 | e2p MAC 二进制写入修复 三脚本同步（85_wifi_e2p + 10-mt7992-e2p + wifi_e2p.init） | `b8d0260f` | **已撤销**（`1b7ed42efb` revert）。技术上可行（wifi_e2p.init 在驱动加载前 patch `/lib/firmware/e2p` 偏移 0x04/0x0A），但被 dat 方案（ECR-v9.0-012）取代。撤销原因：dat 路径更规范，与其他设备（7299）一致 |
 | ECR-v9.0-012 | 02_network 为 7230 v1/v2 新增 WiFi MAC 分配（`MacAddress_Default`→dat→`MacAddress`），修复 rai0/br-lan MAC 冲突 | `17b30ef` | **已提交未编译**。方案：从 factory 0x1e001c 读 base MAC，band0=base+2、band1=base+3，写入 `MacAddress_Default` 到 dat 文件。mtwifi_cfg 读取后转为 `MacAddress` 字段，驱动通过 `cmm_profile.c:8823` `RTMPGetKeyParameter("MacAddress")`→`PD_SET_ADMIN_ADDRESS`→`bLocalAdminMAC=TRUE` 生效。**不在 v9.1 编译固件（`68062b92a6`）祖先链上** |
@@ -252,9 +252,9 @@
 - **远端关系**：上游 `origin = https://github.com/padavanonly/immortalwrt-mt798x-6.6.git`，单向仅拉取（pull-only），只从上游拉取，本仓不向其推送。拉取冲突由用户主导审查。
 - **本地修改标记**：设备侧关键改动用 `rz:` 注释标记（ECR-7.3-003/004 建立），便于上游同步时 `grep "rz:"` 识别并保护，避免被上游覆盖。
 - **删除类改动的同步约定**：ECR-v9.0-006/007 删除的两组对象都是上游闭源包内的死代码/老样例。若上游后续更新重新带回（`luci-app-mtk` 的 `dat2uci`/`uci2dat`/`shuci.lua`、或 `hostapd.conf` 样例），同步后按本清单记录重做删除，并追加一条 ECR 登记。删除不影响编入固件的功能，无需阻断上游同步。
-- **iw 6.17 修复依赖**：ECR-v8.1-013 的修复靠 cherry-pick 外部提交 `0d470b90`（落地为本仓 `8d20cbf2`），动作是删 `001-nl80211_h_sync.patch` 与 `300-wiphy_radios.patch`。换源或 rebase 后须确认该修复仍在，否则 `iw-full` 会再次因 patch 冲突编译失败。
+- **iw 6.17 修复依赖**：ECR-v8.1-013 的修复靠 cherry-pick 外部提交 `0d470b90`（部署为本仓 `8d20cbf2`），动作是删 `001-nl80211_h_sync.patch` 与 `300-wiphy_radios.patch`。换源或 rebase 后须确认该修复仍在，否则 `iw-full` 会再次因 patch 冲突编译失败。
 - **驱动配置守则**：`MTK_WIFI7_PROFILING_SUPPORT` 必须保持 not set。若误开 =y，`mt_wifi7/Makefile` 会用驱动 profiles 目录整体覆盖 `wifi-profile` 的 dat 模板（丢 RED_Enable/RxEnhanceEn/MloSyncTx/EDCCARegion，b1.dat DFS 反转）。当前 `.config:5918` 为 not set，符合。
-- **用户态软件源策略（ECR-v9.0-008，已处理）**：**内核态保持 6.6.94 不动**，只把用户态软件源从滚动的 `24.10-SNAPSHOT` 固定到 24.10 系列最新稳定版 `24.10.6` release（用户态包不依赖内核补丁号，本仓不降内核）。已改两处：`feeds.conf.default`（编译 feeds，由 `;openwrt-24.10` 滚动分支钉到 24.10.6 精确提交 packages `ffe6ebe7` / luci `6ac4a039` / routing `cd05be68` / telephony `92892fa2`）与 `99_disable-distfeeds`（运行时 distfeeds.conf 五条 src/gz 改为 `releases/24.10.6/packages/aarch64_cortex-a53/{base,luci,packages,routing,telephony}`）。运行时只保留 5 条用户态源，`kmod` 与 `core`（targets/.../packages）两条内核绑定源故意不写。lib 依赖面已核对：内置库 ABI 版本化包名与 24.10.6 逐项一致（libopenssl3/libubox20240329/libubus20250102/libuci20250120/libucode20230711/libnl-tiny1/libjson-c5/libpcre2/libudebug/libiwinfo20230701/libustream-openssl20201210 等），无高危错配；wolfssl 未内置故无冲突；openssl 内置 3.5.6 较 feed 3.0.19 新但 ABI 名同为 libopenssl3、3.x 向后兼容。架构名 `aarch64_cortex-a53` 路径已实测可达。另注：编译期 `CONFIG_VERSION_REPO` 此前仍指 24.10-SNAPSHOT（决定镜像首启前内置的 distfeeds.conf），已由 ECR-v9.0-009 一并补齐到 24.10.6；至此 `feeds.conf.default`、`99_disable-distfeeds`、`CONFIG_VERSION_REPO` 三处全部统一。
+- **用户态软件源策略（ECR-v9.0-008，已处理）**：**内核态保持 6.6.94 不动**，只把用户态软件源从滚动的 `24.10-SNAPSHOT` 固定到 24.10 系列最新稳定版 `24.10.6` release（用户态包不依赖内核补丁号，本仓不降内核）。已改两处：`feeds.conf.default`（编译 feeds，由 `;openwrt-24.10` 滚动分支钉到 24.10.6 精确提交 packages `ffe6ebe7` / luci `6ac4a039` / routing `cd05be68` / telephony `92892fa2`）与 `99_disable-distfeeds`（运行时 distfeeds.conf 五条 src/gz 改为 `releases/24.10.6/packages/aarch64_cortex-a53/{base,luci,packages,routing,telephony}`）。运行时只保留 5 条用户态源，`kmod` 与 `core`（targets/.../packages）两条内核绑定源故意不写。lib 依赖面已核对：内置库 ABI 版本化包名与 24.10.6 逐项一致（libopenssl3/libubox20240329/libubus20250102/libuci20250120/libucode20230711/libnl-tiny1/libjson-c5/libpcre2/libudebug/libiwinfo20230701/libustream-openssl20201210 等），无高危错配；wolfssl 未内置故无冲突；openssl 内置 3.5.6 较 feed 3.0.19 新但 ABI 名同为 libopenssl3、3.x 向后兼容。架构名 `aarch64_cortex-a53` 路径已实测可达。另注：编译期 `CONFIG_VERSION_REPO` 此前仍指 24.10-SNAPSHOT（决定镜像首启前内置的 distfeeds.conf），已由 ECR-v9.0-009 一并补充到 24.10.6；至此 `feeds.conf.default`、`99_disable-distfeeds`、`CONFIG_VERSION_REPO` 三处全部统一。
 
 ---
 

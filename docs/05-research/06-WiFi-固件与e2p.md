@@ -113,7 +113,7 @@ switch (sku) {
 1. **`/lib/firmware/e2p` 不存在或大小不匹配**。
 2. **驱动校验 e2p 失败**：日志出现 `The EEPROM in Flash is wrong, use default`，随后按 SKU 选择 BIN。
 
-> ⚠️ **说明**：fallback BIN 是兜底方案。正确做法应确保 `/lib/firmware/e2p` 存在且内容正确，让驱动走 `fgBinMode=TRUE` 的正常路径。patch fallback BIN 用于在驱动误判时仍保证 MAC 正确。
+> ⚠️ **说明**：fallback BIN 是备用方案。正确做法应确保 `/lib/firmware/e2p` 存在且内容正确，让驱动走 `fgBinMode=TRUE` 的正常路径。patch fallback BIN 用于在驱动误判时仍保证 MAC 正确。
 
 `mt7992.c` 中的 SKU → fallback 路径映射（`include/chip/mt7992.h`）：
 
@@ -289,7 +289,7 @@ MT7988 实际请求：
    img_get_32bit(&dl_len, &img_ptr, 1);
    img_get_8bit(&dl_feature_set, &img_ptr, 1);
    ```
-   根据 `dl_addr` 找到 `fwdl_region`（EMI/ILM/DLM），把 `ctrl->bin_ptr + offset` 拷贝到 `region->base_addr`。
+   根据 `dl_addr` 找到 `fwdl_region`（EMI/ILM/DLM），把 `ctrl->bin_ptr + offset` 复制到 `region->base_addr`。
 
 5. **写启动地址并释放 reset**：
    ```c
