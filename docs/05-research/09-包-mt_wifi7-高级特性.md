@@ -4,6 +4,7 @@
 > 范围：TL-7DR7230 v2（MT7992 BE7200）mt_wifi7 驱动 + mtwifi-cfg + luci-app-mtwifi-cfg。
 > 目的：为 Spatial Reuse、OFDMA、MU-MIMO、MLO 四项高级特性的后续 LuCI/uci 扩展提供代码依据。
 
+> **版本：V2（2026-06-30 重组）** — 按仓库代码路径重新编号，内容保持 V1 不变。上一版本：V1（原编号文档）。
 ---
 
 ## 0. 通用背景

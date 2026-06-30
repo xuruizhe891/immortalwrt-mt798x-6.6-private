@@ -14,6 +14,7 @@
 !/tmp/process-logs/
 !/tmp/snapshots/
 !/tmp/bugs/
+!/tmp/v9.2-knowledge-base/
 /logs
 /feeds
 /feeds.conf

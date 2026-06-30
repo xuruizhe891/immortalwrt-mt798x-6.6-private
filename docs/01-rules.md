@@ -113,9 +113,12 @@
 | 编号范围 | 目录 | 用途 |
 |----------|------|------|
 | 01-02 | `docs/01-rules.md` `docs/02-engineering.md` | AI 工作规则与工程工作流 |
-| 03-04 | `docs/05-research/` | 硬件平台（以太网DSA / PCIeDTS） |
-| 05-10 | `docs/05-research/` | WiFi驱动与配置（闭源栈/固件/深度阅读/mtwifi-cfg/LuCI/高级特性） |
-| 11-14 | `docs/05-research/` | 网络加速（HNAT/PPE/fullcone/数据路径） |
+| 03-04 | `docs/05-research/` | 硬件平台（DTS设备树 / 内核以太网与交换驱动） |
+| 05-06 | `docs/05-research/` | 内核加速驱动（HNAT与PPE / WARP-WED卸载引擎） |
+| 07-09 | `docs/05-research/` | WiFi驱动（mt_wifi7驱动架构 / 固件与e2p / 高级特性） |
+| 10-11 | `docs/05-research/` | WiFi控制面与界面（mtwifi-cfg / luci-app-mtwifi-cfg） |
+| 12 | `docs/05-research/` | 网络加速（fullcone NAT与turboacc） |
+| 13-14 | `docs/05-research/` | 编译参考（编译宏完整参考 / 编译参数影响分析） |
 | 15-17 | `docs/06-device/` | 设备适配（ECR权威/ECR历史/已知问题与决策） |
 | 18-19 | `docs/` | 全系统研究总览 / 命令行排障手册 |
 | — | `docs/archive/research-v8.1/` | 已归档的 v8.1 阶段研究文档 |
