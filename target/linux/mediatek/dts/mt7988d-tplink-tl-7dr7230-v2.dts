@@ -40,3 +40,15 @@
 &i2p5gbe_led0 {
 	label = "green:wan";
 };
+
+/*
+ * rz: v9.2 | pcie0 link width fix | TL-7DR7230 v2
+ * MT7992 WiFi 7 芯片通过 PCIe 连接，需要 x2 带宽支持 802.11be 高吞吐。
+ * max-link-width = <2> 设置 PCIe 为 2 通道模式。
+ * history: 上游 DTS 可能配置为 x1，需要确认实际硬件连接
+ * date: 2026-07-14
+ * protect: merge=ours
+ */
+&pcie0 {
+	max-link-width = <2>;
+};

@@ -53,8 +53,18 @@
 	label = "lan1";
 };
 
+/*
+ * rz: v9.2 | HNAT ppd_dev fix | TL-7DR7230 v2
+ * ppd_dev_setting 报错 "g_ppdev or ppd_dev is NULL"，原因是 DTS 未配置
+ * mtketh-ppd，HNAT 驱动默认使用 eth0，但 DSA 模式下 LAN 设备是 lan1-lan4。
+ * 配置 mtketh-ppd 指向正确的 LAN 设备。
+ * history: hnat.c:801 默认 eth0 在 DSA 模式下不正确
+ * date: 2026-07-14
+ * protect: merge=ours
+ */
 &hnat {
 	mtketh-wan = "wan";
+	mtketh-ppd = "lan1";
 };
 
 &i2p5gbe_led0 {

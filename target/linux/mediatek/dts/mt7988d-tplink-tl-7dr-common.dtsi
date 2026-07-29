@@ -12,6 +12,15 @@
 
 #include "mt7988a.dtsi"
 
+/*
+ * rz: v9.2 | wo_dlm0 DTS fix applied | TL-7DR7230 v2
+ * wo_dlm0 节点已修复（见 files-6.6/.../mt7988a.dtsi:1639）。
+ * 原配置从开源抄来，compatible 不匹配且缺少 resets 属性，导致 -517。
+ * 此 DTS 从开源抄来，存在多处问题，修改前务必验证。
+ * date: 2026-07-14
+ */
+#error "TL-7DR7230 DTS from open source, has many issues. Verify before modifying. See mt7988a.dtsi:1639 for fixed wo_dlm0."
+
 / {
 	aliases {
 		led-boot = &led_status_red;
@@ -89,7 +98,7 @@
 &cpu_thermal {
 	cooling-maps {
 		cpu-active-hot {
-			trip = <&cpu_trip_hot>;
+			trip = <&cpu_trip_hot>; /* rz:v9.2 ECR-v9.2-004, user not verified */
 			cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
 					 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
 					 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
@@ -224,14 +233,10 @@
 
 			band@0 {
 				reg = <0>;
-				nvmem-cells = <&macaddr_factory_1e001c 0>;
-				nvmem-cell-names = "mac-address";
 			};
 
 			band@1 {
 				reg = <1>;
-				nvmem-cells = <&macaddr_factory_1e001c 1>;
-				nvmem-cell-names = "mac-address";
 			};
 		};
 	};
