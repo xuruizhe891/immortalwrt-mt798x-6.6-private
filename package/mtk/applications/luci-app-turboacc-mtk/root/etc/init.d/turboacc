@@ -1,6 +1,13 @@
 #!/bin/sh /etc/rc.common
 # Copyright (C) 2018 Lean <coolsnowwolf@gmail.com>
 # Copyright (C) 2019-2022 Tianling Shen <cnsztl@immortalwrt.org>
+# rz: v9.2 | bind_rate 命令号 7→11 修正 | TL-7DR7230 v2
+# reason: 上游 2025-08-26 padavanonly 将命令号从 11 改为 7（原因不明），
+#         导致 echo "7 $bind_rate" 错误调用了 set_nf_update_toggle()，bind rate
+#         设置永不写入 PPE_BNDR 寄存器。改回 11 后 bind_rate_setting() 正常生效。
+# history: upstream 11→7 (2025-08-26) → v9.1 发现 input error → v9.2 改回 11
+# date: 2026-07-09
+# protect: merge=ours
 
 START=90
 STOP=10
@@ -58,7 +65,7 @@ start_service() {
 			echo "8 $fastpath_mh_eth_hnat_v6" > "$hnat_path/hnat_setting"
 
 			config_get "fastpath_mh_eth_hnat_bind_rate" "config" "fastpath_mh_eth_hnat_bind_rate" "30"
-			echo "7 $fastpath_mh_eth_hnat_bind_rate" > "$hnat_path/hnat_setting"
+			echo "11 $fastpath_mh_eth_hnat_bind_rate" > "$hnat_path/hnat_setting"
 
 			config_get "fastpath_mh_eth_hnat_ap" "config" "fastpath_mh_eth_hnat_ap" ""
 		fi
@@ -130,9 +137,9 @@ reload_service() {
 }
 
 stop_service() {
+	echo 0 > /sys/kernel/debug/hnat/hook_toggle
 	ifconfig rai0 down
 	ifconfig ra0 down
-        echo 0 > /sys/kernel/debug/hnat/hook_toggle 
 	stop
 }
 
