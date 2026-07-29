@@ -1,0 +1,192 @@
+﻿[BEGIN] 2026-07-05 04:47:28
+ ImmortalWrt v9.1, r0+326-68062b92a6
+ -----------------------------------------------------
+root@ImmortalWrt:~# 
+root@ImmortalWrt:~# [27786.154099] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27787.594035] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 0: transmit queue 1 timed out 5590 ms
+[27787.603704] mtk_soc_eth 15100000.ethernet wan: transmit timed out
+[27789.273988] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27792.393886] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27792.633871] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 0: transmit queue 1 timed out 10630 ms
+[27792.643614] mtk_soc_eth 15100000.ethernet wan: transmit timed out
+[27795.513780] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27797.593700] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 0: transmit queue 1 timed out 15590 ms
+[27797.603460] mtk_soc_eth 15100000.ethernet wan: transmit timed out
+[27798.633674] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27801.753565] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27802.633526] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 0: transmit queue 1 timed out 20630 ms
+[27802.643279] mtk_soc_eth 15100000.ethernet wan: transmit timed out
+[27804.873470] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27807.593360] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 0: transmit queue 1 timed out 25590 ms
+[27807.603113] mtk_soc_eth 15100000.ethernet wan: transmit timed out
+[27807.993353] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27811.113254] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27812.633202] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 0: transmit queue 1 timed out 30630 ms
+[27812.642959] mtk_soc_eth 15100000.ethernet wan: transmit timed out
+[27814.233162] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27817.353044] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27817.593021] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 0: transmit queue 1 timed out 35590 ms
+[27817.602762] mtk_soc_eth 15100000.ethernet wan: transmit timed out
+[27820.472939] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27822.632855] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 0: transmit queue 1 timed out 40630 ms
+[27822.642608] mtk_soc_eth 15100000.ethernet wan: transmit timed out
+[27823.592836] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27826.712745] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27827.592690] mtk_soc_eth 15100000.ethernet wan: NETDEV WATCHDOG: CPU: 0: transmit queue 1 timed out 45590 ms
+[27827.602449] mtk_soc_eth 15100000.ethernet wan: transmit timed out
+[27829.592707] mtk_soc_eth 15100000.ethernet wan: Link is Down
+[27829.598779] br-lan: port 5(wan) entered disabled state
+[27829.604027] ppd_dev_setting : now rx dev: eth0, tx dev: rai0
+[27829.832623] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27831.547799] mt7530-mmio 15020000.switch lan1: Link is Up - 1Gbps/Full - flow control off
+[27831.547917] br-lan: port 1(lan1) entered blocking state
+[27831.561121] br-lan: port 1(lan1) entered forwarding state
+[27831.566570] ppd_dev_setting : now rx dev: eth0, tx dev: lan1
+[27835.032465] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27836.602388] mtk_soc_eth 15100000.ethernet eth0: NETDEV WATCHDOG: CPU: 1: transmit queue 6 timed out 5010 ms
+[27836.612143] mtk_soc_eth 15100000.ethernet eth0: transmit timed out
+[27838.152352] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27841.272250] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27841.592229] mtk_soc_eth 15100000.ethernet eth0: NETDEV WATCHDOG: CPU: 1: transmit queue 6 timed out 10000 ms
+[27841.602059] mtk_soc_eth 15100000.ethernet eth0: transmit timed out
+[27844.392147] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27846.552061] mtk_soc_eth 15100000.ethernet eth0: NETDEV WATCHDOG: CPU: 1: transmit queue 6 timed out 14960 ms
+[27846.561903] mtk_soc_eth 15100000.ethernet eth0: transmit timed out
+[27847.512043] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+
+root@ImmortalWrt:~# [27850.631940] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+
+root@ImmortalWrt:~# [27851.591894] mtk_soc_eth 15100000.ethernet eth0: NETDEV WATCHDOG: CPU: 1: transmit queue 6 timed out 20000 ms
+[27851.601737] mtk_soc_eth 15100000.ethernet eth0: transmit timed out
+
+root@ImmortalWrt:~# [27853.751833] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+re[27856.551730] mtk_soc_eth 15100000.ethernet eth0: NETDEV WATCHDOG: CPU: 1: transmit queue 6 timed out 24960 ms
+[27856.561565] mtk_soc_eth 15100000.ethernet eth0: transmit timed out
+[27856.871729] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+reboot
+-ash: rereboot: not found
+root@ImmortalWrt:~# [27859.991629] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27861.591566] mtk_soc_eth 15100000.ethernet eth0: NETDEV WATCHDOG: CPU: 1: transmit queue 6 timed out 30000 ms
+[27861.601409] mtk_soc_eth 15100000.ethernet eth0: transmit timed out
+reb[27863.111534] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+866.231433] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+
+root@ImmortalWrt:~# [27866.551407] mtk_soc_eth 15100000.ethernet eth0: NETDEV WATCHDOG: CPU: 1: transmit queue 6 timed out 34960 ms
+[27866.561247] mtk_soc_eth 15100000.ethernet eth0: transmit timed out
+reboot[27869.351334] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+
+root@ImmortalWrt:~# [27869.542914] ppd_dev_setting : now rx dev: eth0, tx dev: lan1
+[27869.560132] 7992@NOTICE.INIT,rai0,RTMP_COM_IoctlHandle() 1579:  -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_DOWN
+[27869.569420] WiFi@WARN.CLIENT,DoActionBeforeDownIntf() 924: caller:ap_inf_close+0x40/0x168 [mt_wifi], wdev(0)
+[27869.569446] WiFi@NOTICE.MLME,APMlmeKickOutSta() 4427: ASSOC - MLME disassociates 80:39:8c:0f:6c:da, reason=4 in dis-assoc req
+[27869.590648] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:APMlmeKickOutSta+0x190/0x2f8 [mt_wifi]): wcid 1 =====
+[27869.605324] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:2, caller:set_pp_cap_ctrl+0x484/0xb3c [mt_wifi])!!
+[27869.617899] mt7992 0000:01:00.0: mtk_hwctrl_sta_free(N): mld_sta_idx=65535, wcid=1, hw_sta=00000000e740aec7
+[27869.627801] 7992@NOTICE.MLME,rai0,_MacTableDeleteEntry() 2005: Del Sta:00:00:00:00:00:00, Wcid 1 del=1
+[27869.637114] WiFi@NOTICE.MLME,APMlmeKickOutSta() 4427: ASSOC - MLME disassociates a4:b8:05:ab:89:0a, reason=4 in dis-assoc req
+[27869.648513] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:APMlmeKickOutSta+0x190/0x2f8 [mt_wifi]): wcid 2 =====
+[27869.663276] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:2, caller:set_pp_cap_ctrl+0x484/0xb3c [mt_wifi])!!
+[27869.675802] mt7992 0000:01:00.0: mtk_hwctrl_sta_free(N): mld_sta_idx=65535, wcid=2, hw_sta=00000000ab889e1a
+[27869.685657] 7992@NOTICE.MLME,rai0,_MacTableDeleteEntry() 2005: Del Sta:00:00:00:00:00:00, Wcid 2 del=1
+[27869.694962] WiFi@NOTICE.MLME,APMlmeKickOutSta() 4427: ASSOC - MLME disassociates b0:e5:f9:dd:f3:9e, reason=4 in dis-assoc req
+[27869.706341] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:APMlmeKickOutSta+0x190/0x2f8 [mt_wifi]): wcid 3 =====
+[27869.724015] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:2, caller:set_pp_cap_ctrl+0x484/0xb3c [mt_wifi])!!
+[27869.736633] mt7992 0000:01:00.0: mtk_hwctrl_sta_free(N): mld_sta_idx=65535, wcid=3, hw_sta=00000000611d97dd
+[27869.746495] 7992@NOTICE.MLME,rai0,_MacTableDeleteEntry() 2005: Del Sta:00:00:00:00:00:00, Wcid 3 del=1
+[27869.755801] WiFi@NOTICE.MLME,APMlmeKickOutSta() 4427: ASSOC - MLME disassociates d4:4d:a4:e4:7b:88, reason=4 in dis-assoc req
+[27869.767173] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:APMlmeKickOutSta+0x190/0x2f8 [mt_wifi]): wcid 4 =====
+[27869.781967] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:2, caller:set_pp_cap_ctrl+0x484/0xb3c [mt_wifi])!!
+[27869.794460] mt7992 0000:01:00.0: mtk_hwctrl_sta_free(N): mld_sta_idx=65535, wcid=4, hw_sta=000000008e0e338d
+[27869.804291] 7992@NOTICE.MLME,rai0,_MacTableDeleteEntry() 2005: Del Sta:00:00:00:00:00:00, Wcid 4 del=1
+[27869.813729] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:2, caller:ap_link_down+0x80/0x134 [mt_wifi])!!
+[27869.825815] 7992@WARN.CFG,rai0,wifi_sys_linkdown() 1616: wdev idx = 0
+[27869.832364] WiFi@NOTICE.AP,bssinfo_feature_decision() 641: wdev(0) is legacy bss, func_idx=0, ROLE=0
+[27869.841498] WiFi@ERROR.MLO,bss_mngr_dev_dereg() 1499: wdev(0)
+[27869.847238] WiFi@ERROR.MLO,bss_mngr_con_dev_dereg() 3211: ===> netdev(09) (rai0)
+[27869.854630] WiFi@ERROR.MLO,bss_mngr_con_sync_entry() 2947: [1]
+[27869.860455] WiFi@NOTICE.MLO,bss_mngr_con_mld_group_del_link() 2516: ===> wdev(rai0) requests to leave mld_grp
+[27869.870364] WiFi@ERROR.MLO,bss_mngr_con_mld_group_del_link() 2524: 	entry(rai0) is not in any mld, (grp_idx:0)
+[27869.880405] WiFi@ERROR.MLO,bss_mngr_con_dev_dereg() 3232: <=== bss_mngr_con_dev_dereg:
+[27869.888389] WiFi@ERROR.MLO,bss_mngr_con_sync_ml_probe_rsp_per_sta_profile() 5373: bss_idx (1), mld grp invalid(0)
+[27869.901093] 7992@NOTICE.FW,rai0,UniCmdBssInfoRate() 357: Bssid:(f8:ce:21:50:1a:96),BcRate=0,McRate=0,ucPreamMode=0,BcFRateIdx=0,McFRateIdx=0
+[27869.913689] 7992@NOTICE.FW,rai0,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=0
+[27869.920902] 7992@NOTICE.FW,rai0,UniCmdBssInfoRate() 357: Bssid:(f8:ce:21:50:1a:96),BcRate=0,McRate=0,ucPreamMode=0,BcFRateIdx=0,McFRateIdx=0
+[27869.933494] 7992@NOTICE.FW,rai0,UniCmdBssInfoRate() 361: ucMloCPFixedRateIdx=0
+[27869.940706] 7992@NOTICE.FW,rai0,UniCmdBssInfoMld() 1423: if_addr(f8:ce:21:50:1a:96),mld_group_idx=255,T=26,L=16,GrpMldId=255,MldIdx=16,RemaIdx=255,MldAddr=00:00:00:00:00:00
+[27869.956187] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:1, caller:APUpdateOperationMode+0x128/0x288 [mt_wifi])!!
+[27869.971474] WiFi@WARN.CFG,wifi_sys_close() 1064: wdev idx = 0
+[27869.979745] mt7992 0000:01:00.0: mtk_hwctrl_sta_free(G): mld_sta_idx=65535, wcid=257, hw_sta=0000000057aedce4
+[27870.061340] 7992@NOTICE.INIT,rai0,RTMP_COM_IoctlHandle() 1602: -> CMD_RTPRIV_IOCTL_VIRTUAL_INF_DEINIT
+[27870.070665] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(0) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[27870.082776] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:MacTableResetWdev+0xc8/0x2b8 [mt_wifi]): wcid 1 =====
+[27870.093903] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1573: Del Sta:00:00:00:00:00:00???, do nothing here
+[27870.103744] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:MacTableResetWdev+0xc8/0x2b8 [mt_wifi]): wcid 2 =====
+[27870.114868] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1573: Del Sta:00:00:00:00:00:00???, do nothing here
+[27870.124708] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:MacTableResetWdev+0xc8/0x2b8 [mt_wifi]): wcid 3 =====
+[27870.135831] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1573: Del Sta:00:00:00:00:00:00???, do nothing here
+[27870.145670] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:MacTableResetWdev+0xc8/0x2b8 [mt_wifi]): wcid 4 =====
+[27870.156803] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1573: Del Sta:00:00:00:00:00:00???, do nothing here
+[27870.166643] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:MacTableResetWdev+0xc8/0x2b8 [mt_wifi]): wcid 5 =====
+[27870.177770] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1573: Del Sta:00:00:00:00:00:00???, do nothing here
+[27870.187609] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:MacTableResetWdev+0xc8/0x2b8 [mt_wifi]): wcid 6 =====
+[27870.198732] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1573: Del Sta:00:00:00:00:00:00???, do nothing here
+[27870.208571] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:MacTableResetWdev+0xc8/0x2b8 [mt_wifi]): wcid 8 =====
+[27870.219695] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1573: Del Sta:00:00:00:00:00:00???, do nothing here
+[27870.229534] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:MacTableResetWdev+0xc8/0x2b8 [mt_wifi]): wcid 9 =====
+[27870.240656] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1573: Del Sta:00:00:00:00:00:00???, do nothing here
+[27870.250499] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1569: (caller:MacTableResetWdev+0xc8/0x2b8 [mt_wifi]): wcid 13 =====
+[27870.261710] 7992@NOTICE.MLME,rai0,MacTableDeleteEntry() 1573: Del Sta:00:00:00:00:00:00???, do nothing here
+[27870.271604] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(1) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[27870.283621] 7992@ERROR.FW,rai0,wdev_search_by_band_omac_idx() 713: can not find registered wdev
+[27870.283723] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(2) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[27870.304320] 7992@ERROR.FW,rai0,wdev_search_by_band_omac_idx() 713: can not find registered wdev
+[27870.304423] 7992@ERROR.AP,rai0,UpdateBeaconHandler() 1621: wdev(3) bss not ready (state:0, caller:APStopByBss+0xbc/0x43c [mt_wifi])!!
+[27870.325012] 7992@ERROR.FW,rai0,wdev_search_by_band_omac_idx() 713: can not find registered wdev
+[27870.330125] twt_ctrl_exit()
+[27870.336608] mt7992 0000:01:00.0: mt7992_check_fwdl_state(): check target stat=1, cur state=7
+[27870.345077] wdma_dma_ctrl(): WDMA_GLO_CFG0=be275, txrx = 0
+[27870.362614] wdma_dma_ctrl(): WDMA_GLO_CFG0=be270, txrx = 4
+[27870.368110] warp_woctrl_send_msg_and_wait_cr(), idx:0, state:DISABLE
+[27870.374458] warp_woctrl_send_msg_and_wait_cr(): wait for wocpu
+[27870.380276] [tmp]warp_woctrl_send_msg_and_wait_cr(): wait for wocpu, value:1, value_done:1
+[27870.388527] warp_woctrl_send_msg_and_wait_cr(): wocpu is ready, done_value:1
+[27870.395569] warp_woctrl_kickout(), idx: 0, state:HALT
+[27870.400607] warp_woctrl_kickout(): wait for wocpu
+[27870.405301] [tmp]warp_woctrl_kickout(): wait for wocpu, value:7, value_done:7
+[27870.412423] warp_woctrl_kickout(): wocpu is ready, done_value:7
+[27870.418351] warp_woctrl_reset_wocpu(): can't get reset control, rst_warp=-517
+[27870.435476] warp_wo_reset: wed_idx:0 --->
+[27870.439499] warp_wo_reset: <---
+[27870.452648] wdma_dma_ctrl(): WDMA_GLO_CFG0=be270, txrx = 5
+[27870.470111] wed_ser_task(): wed_ser exist, wed->irq=101!
+[27870.475873] wo_exception_exit(0): wo_exception_exit done
+[27870.481182] warp_msg_receive(),go,warp,23337,0
+[27870.485629] warp_msg_process(): module id(0), wed_idx(0), something wrong(ret = -1)
+[27870.493281] warp_msg_unregister():done
+[27870.497105] warp_client_remove(): warp entry clear done!!
+[27870.529098] WiFi@ERROR.INIT,multi_inf_active_cnt() 66: failed to find nonempty adapt_list!
+[27870.539483] <--- physical_device_main_thread()
+[27870.544199] [Nop_List_Backup] NopList Channel count:0 <----
+[27870.549777] extif_put_dev(rai0)
+[27870.552924] mtk_ppe_dev_unregister_hook : ineterface rai0 set null (1)
+[27870.559594] br-lan: port 6(rai0) entered disabled state
+[27870.564937] rai0: left allmulticast mode
+[27870.568857] rai0: left promiscuous mode
+[27870.572754] br-lan: port 6(rai0) entered disabled state
+[27870.960872] hook is going to be disabled !
+[27871.591254] mtk_soc_eth 15100000.ethernet eth0: NETDEV WATCHDOG: CPU: 1: transmit queue 6 timed out 40000 ms
+[27871.601109] mtk_soc_eth 15100000.ethernet eth0: transmit timed out
+[27872.551264] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27875.672291] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27876.551093] mtk_soc_eth 15100000.ethernet eth0: NETDEV WATCHDOG: CPU: 1: transmit queue 6 timed out 44960 ms
+[27876.560935] mtk_soc_eth 15100000.ethernet eth0: transmit timed out
+[27878.801339] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27881.590978] mtk_soc_eth 15100000.ethernet eth0: NETDEV WATCHDOG: CPU: 1: transmit queue 6 timed out 50000 ms
+[27881.600821] mtk_soc_eth 15100000.ethernet eth0: transmit timed out
+[27881.910946] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27885.030817] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27886.550754] mtk_soc_eth 15100000.ethernet eth0: NETDEV WATCHDOG: CPU: 1: transmit queue 6 timed out 54960 ms
+[27886.560591] mtk_soc_eth 15100000.ethernet eth0: transmit timed out
+[27888.150703] mtk_soc_eth 15100000.ethernet: detect QDMA Tx hang !
+[27889.061148] reboot: Restarting system
+[END] 2026-07-05 04:50:14
