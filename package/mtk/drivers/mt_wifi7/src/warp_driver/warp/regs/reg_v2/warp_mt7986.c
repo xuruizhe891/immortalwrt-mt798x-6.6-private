@@ -85,7 +85,7 @@ warp_wo_reset(u8 wed_idx)
 			writel(value, (void *)addr);
 			break;
 		default:
-			warp_dbg(WARP_DBG_ERR, "%s(): wrong wed_idx=%d!\n", __func__, wed_idx);
+			warp_dbg(WARP_DBG_INF, "%s(): wrong wed_idx=%d!\n", __func__, wed_idx);
 			break;
 	}
 
@@ -107,13 +107,13 @@ warp_wo_pc_lr_cr_dump(u8 wed_idx)
 			addr = (unsigned long)ioremap(WOCPU_WO0_DBG_PC_LOG_CTL + (i * 0x4), 4);
 			value = readl((void *)addr);
 			iounmap((void *)addr);
-			warp_dbg(WARP_DBG_ERR, "(PC:0x0%x): 0x0%x\n", WOCPU_WO0_DBG_PC_LOG_CTL + (i * 0x4), value);
+			warp_dbg(WARP_DBG_INF, "(PC:0x0%x): 0x0%x\n", WOCPU_WO0_DBG_PC_LOG_CTL + (i * 0x4), value);
 		}
 		for(i = 0; i <= 32; i++) {
 			addr = (unsigned long)ioremap(WOCPU_WO0_DBG_GPR_LOG_CTL + (i * 0x4), 4);
 			value = readl((void *)addr);
 			iounmap((void *)addr);
-			warp_dbg(WARP_DBG_ERR, "(LR:0x0%x): 0x0%x\n", WOCPU_WO0_DBG_PC_LOG_CTL + (i * 0x4), value);
+			warp_dbg(WARP_DBG_INF, "(LR:0x0%x): 0x0%x\n", WOCPU_WO0_DBG_PC_LOG_CTL + (i * 0x4), value);
 		}
 	}
 	else {
@@ -121,13 +121,13 @@ warp_wo_pc_lr_cr_dump(u8 wed_idx)
 			addr = (unsigned long)ioremap(WOCPU_WO1_DBG_PC_LOG_CTL + (i * 0x4), 4);
 			value = readl((void *)addr);
 			iounmap((void *)addr);
-			warp_dbg(WARP_DBG_ERR, "(PC:0x0%x): 0x0%x\n", WOCPU_WO0_DBG_PC_LOG_CTL + (i * 0x4), value);
+			warp_dbg(WARP_DBG_INF, "(PC:0x0%x): 0x0%x\n", WOCPU_WO0_DBG_PC_LOG_CTL + (i * 0x4), value);
 		}
 		for(i = 0; i <= 32; i++) {
 			addr = (unsigned long)ioremap(WOCPU_WO1_DBG_GPR_LOG_CTL + (i * 0x4), 4);
 			value = readl((void *)addr);
 			iounmap((void *)addr);
-			warp_dbg(WARP_DBG_ERR, "(LR:0x0%x): 0x0%x\n", WOCPU_WO0_DBG_PC_LOG_CTL + (i * 0x4), value);
+			warp_dbg(WARP_DBG_INF, "(LR:0x0%x): 0x0%x\n", WOCPU_WO0_DBG_PC_LOG_CTL + (i * 0x4), value);
 		}
 
 	}
@@ -197,7 +197,7 @@ warp_wed_rro_init(struct wed_entry *wed)
 	/* allocate RRO queue */
 	len = hw->rxd_size * rro_ctrl->rro_que_cnt;
 	if (warp_dma_buf_alloc(wed->pdev, &rro_ctrl->rro_que, len) < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): allocate rro queue fail!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): allocate rro queue fail!\n", __func__);
 		goto err0;
 	}
 
@@ -336,7 +336,7 @@ warp_bus_set_hw_pcie(struct wed_entry *wed, struct warp_bus *bus, int idx)
 	u32 value = 0;
 
 	if (node == NULL)
-		warp_dbg(WARP_DBG_ERR, "%s(): get device_node faill\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): get device_node faill\n", __func__);
 
 	infra.base_addr = (unsigned long)of_iomap(node, 0);
 	warp_io_read32(&infra, WED_PCIE_INT_MASK, &value);
@@ -412,7 +412,7 @@ warp_bus_set_hw(struct wed_entry *wed, struct warp_bus *bus,
 	else if (hif_type == BUS_TYPE_AXI)
 		warp_bus_set_hw_axi(wed, bus, idx);
 	else
-		warp_dbg(WARP_DBG_ERR, "%s(): wrong BUS_TYPE, hif_type = %d\n", __func__, hif_type);
+		warp_dbg(WARP_DBG_INF, "%s(): wrong BUS_TYPE, hif_type = %d\n", __func__, hif_type);
 
 	return;
 }

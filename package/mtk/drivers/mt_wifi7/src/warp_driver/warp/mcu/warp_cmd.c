@@ -23,17 +23,17 @@ static int warp_cmd_sanity(unsigned char *msg, u32 msg_len)
 	struct warp_cmd_header *hdr = (struct warp_cmd_header *)msg;
 
 	if (hdr->ver != 0) {
-		warp_dbg(WARP_DBG_OFF, "%s(): ver(%d) should be zero \n", __func__, hdr->ver);
+		warp_dbg(WARP_DBG_INF, "%s(): ver(%d) should be zero \n", __func__, hdr->ver);
 		return WARP_INVALID_PARA_STATUS;
 	}
 
 	if (msg_len < sizeof(struct warp_cmd_header)) {
-		warp_dbg(WARP_DBG_OFF, "%s(): msg_len(%d) \n", __func__, msg_len);
+		warp_dbg(WARP_DBG_INF, "%s(): msg_len(%d) \n", __func__, msg_len);
 		return WARP_INVALID_PARA_STATUS;
 	}
 
 	if (hdr->length != msg_len) {
-		warp_dbg(WARP_DBG_OFF, "%s(): hdr->length(%d), msg_len(%d)\n",
+		warp_dbg(WARP_DBG_INF, "%s(): hdr->length(%d), msg_len(%d)\n",
 			 __func__, hdr->length, msg_len);
 		return WARP_INVALID_PARA_STATUS;
 	}

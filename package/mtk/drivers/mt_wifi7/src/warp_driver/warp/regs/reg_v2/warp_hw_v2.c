@@ -44,7 +44,7 @@ wed_agt_dis_ck(struct wed_entry *wed, u32 addr, u32 busy_bit)
 	}
 
 	if (cnt >= WED_POLL_MAX) {
-		warp_dbg(WARP_DBG_ERR, "%s(): %x disable bit %d fail!!\n", __func__, addr,
+		warp_dbg(WARP_DBG_INF, "%s(): %x disable bit %d fail!!\n", __func__, addr,
 			 busy_bit);
 		return -1;
 	}
@@ -71,7 +71,7 @@ wdma_agt_dis_ck(struct wdma_entry *wdma, u32 addr, u32 busy_bit)
 	}
 
 	if (cnt >= WED_POLL_MAX) {
-		warp_dbg(WARP_DBG_ERR, "%s(): %x disable bit %d fail!!\n", __func__, addr,
+		warp_dbg(WARP_DBG_INF, "%s(): %x disable bit %d fail!!\n", __func__, addr,
 			 busy_bit);
 		return -1;
 	}
@@ -98,7 +98,7 @@ wifi_agt_dis_ck(struct wifi_entry *wifi, u32 addr, u32 busy_bit)
 	}
 
 	if (cnt >= WED_POLL_MAX) {
-		warp_dbg(WARP_DBG_ERR, "%s(): %x disable bit %d fail!!\n", __func__, addr,
+		warp_dbg(WARP_DBG_INF, "%s(): %x disable bit %d fail!!\n", __func__, addr,
 			 busy_bit);
 		return -1;
 	}
@@ -270,7 +270,7 @@ wed_dma_ctrl(struct wed_entry *wed, u8 txrx)
 			d_cfg |= (0x1 << 2);
 			warp_io_write32(wifi, hw->rx_dma_glo_cfg, d_cfg);
 		} else {
-			warp_dbg(WARP_DBG_ERR,
+			warp_dbg(WARP_DBG_INF,
 				 "%s(): wfdma rx data dma enable fail\n", __func__);
 		}
 #endif
@@ -564,7 +564,7 @@ warp_bfm_update_hw(struct wed_entry *wed, u8 reduce)
 	}
 
 	if (cnt == WED_POLL_MAX) {
-		warp_dbg(WARP_DBG_ERR, "%s(): can't poll tx buf status to clear!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): can't poll tx buf status to clear!\n", __func__);
 		goto end;
 	} else
 		warp_dbg(WARP_DBG_INF, "%s(): polling %d time(s) to idle!\n", __func__, cnt);
@@ -606,7 +606,7 @@ warp_btkn_update_hw(struct wed_entry *wed, u8 reduce)
 	}
 
 	if (cnt == WED_POLL_MAX) {
-		warp_dbg(WARP_DBG_ERR, "%s(): can't poll tx buf status to clear!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): can't poll tx buf status to clear!\n", __func__);
 		goto end;
 	} else
 		warp_dbg(WARP_DBG_INF, "%s(): polling %d time(s) to idle!\n", __func__, cnt);
@@ -655,7 +655,7 @@ reset_wed_tx_dma(struct wed_entry *wed, u32 reset_type)
 	warp_io_write32(wed, WED_GLO_CFG, value);
 
 	if (wed_agt_dis_ck(wed, WED_GLO_CFG, WED_GLO_CFG_FLD_TX_DMA_BUSY) < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_tx_dma is busy\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_tx_dma is busy\n", __func__);
 		ret = -1;
 	}
 	if (reset_type == WARP_RESET_IDX_ONLY && ret == 0) {
@@ -689,7 +689,7 @@ reset_wdma_rx(struct wdma_entry *wdma)
 	warp_io_write32(wdma, WDMA_GLO_CFG, value);
 
 	if (wdma_agt_dis_ck(wdma, WDMA_GLO_CFG, WDMA_GLO_CFG_FLD_RX_DMA_BUSY) < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wdma_rx is busy\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wdma_rx is busy\n", __func__);
 		ret = -1;
 	}
 
@@ -720,7 +720,7 @@ reset_wdma_tx(struct wdma_entry *wdma)
 	warp_io_write32(wdma, WDMA_GLO_CFG, value);
 
 	if (wdma_agt_dis_ck(wdma, WDMA_GLO_CFG, WDMA_GLO_CFG_FLD_TX_DMA_BUSY) < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wdma_tx is busy\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wdma_tx is busy\n", __func__);
 		ret = -1;
 	}
 	/* Reset Frame Engine WDMA DTX/CTX index*/
@@ -941,7 +941,7 @@ int wed_dram_prof(struct wed_entry *wed, u8 direction)
 		ret = stop_wed_ddr_prof(wed);
 
 	if (ret)
-		warp_dbg(WARP_DBG_ERR, "%s(): not supported!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): not supported!\n", __func__);
 
 	return ret;
 }
@@ -965,7 +965,7 @@ static int reset_wed_rx_drv(struct wed_entry *wed, u32 reset_type)
 	warp_io_write32(wdma, WDMA_GLO_CFG, value);
 
 	if (wdma_agt_dis_ck(wdma, WDMA_GLO_CFG, WDMA_GLO_CFG_FLD_RX_DMA_BUSY) < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_rx_drv is busy\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_rx_drv is busy\n", __func__);
 		ret = -1;
 	}
 	/*Stop WED WDMA Rx Driver Engine*/
@@ -979,7 +979,7 @@ static int reset_wed_rx_drv(struct wed_entry *wed, u32 reset_type)
 
 	if (wed_agt_dis_ck(wed, WED_WDMA_GLO_CFG,
 			   WED_WDMA_GLO_CFG_FLD_RX_DRV_BUSY) < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): rx drv can't return idle state!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): rx drv can't return idle state!\n", __func__);
 #ifdef WED_WORK_AROUND_WDMA_RETURN_IDLE
 		value &= ~(1 << WED_WDMA_GLO_CFG_FLD_FSM_RETURN_IDLE);
 		warp_io_write32(wed, WED_WDMA_GLO_CFG, value);
@@ -1018,7 +1018,7 @@ static int reset_wed_rx_drv(struct wed_entry *wed, u32 reset_type)
 		warp_io_write32(wed, WED_CTRL, value);
 
 		if (wed_agt_dis_ck(wed, WED_CTRL, WED_CTRL_FLD_WDMA_INT_AGT_BUSY) < 0) {
-			warp_dbg(WARP_DBG_ERR, "%s():WED_CTRL_FLD_WDMA_INT_AGT_BUSY is busy!\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s():WED_CTRL_FLD_WDMA_INT_AGT_BUSY is busy!\n", __func__);
 			ret = -1;
 		}
 		value = 1 << WED_MOD_RST_FLD_WDMA_INT_AGT;
@@ -1144,28 +1144,28 @@ reset_tx_traffic(struct wed_entry *wed, u32 reset_type)
 	/*host tx dma*/
 	ret = reset_wed_tx_dma(wed, reset_type);
 	if (ret < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): wed_tx_dma is busy do module reset\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): wed_tx_dma is busy do module reset\n", __func__);
 		busy_cnt->reset_wdma_tx++;
 	}
 
 	/*wdma rx dma and rx driver*/
 	ret = reset_wed_rx_drv(wed, reset_type);
 	if (ret < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): wed_wdma_rx_drv is busy do module reset\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): wed_wdma_rx_drv is busy do module reset\n", __func__);
 		busy_cnt->reset_wed_wdma_rx_drv++;
 	}
 
 	/*wed txbm*/
 	ret = reset_wed_tx_bm(wed);
 	if (ret < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): wed_tx_bm is busy\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): wed_tx_bm is busy\n", __func__);
 		busy_cnt->reset_wed_tx_bm++;
 	}
 
 	/*wpdma tx driver*/
 	ret = reset_wed_tx_drv(wed, reset_type);
 	if (ret < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): wed_tx_drv is busy do module reset\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): wed_tx_drv is busy do module reset\n", __func__);
 		busy_cnt->reset_wed_wpdma_tx_drv++;
 	}
 
@@ -1193,7 +1193,7 @@ reset_rx_traffic(struct wed_entry *wed, u32 reset_type)
 
 	if (wed_agt_dis_ck(wed, WED_WPDMA_GLO_CFG,
 			   WED_WPDMA_GLO_CFG_FLD_RX_DRV_BUSY) < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_rx_traffic is busy, force reset\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_rx_traffic is busy, force reset\n", __func__);
 		ret = -1;
 	}
 	if (reset_type == WARP_RESET_IDX_ONLY && ret == 0) {
@@ -1226,7 +1226,7 @@ reset_rx_traffic(struct wed_entry *wed, u32 reset_type)
 		warp_io_write32(wed, WED_CTRL, value);
 
 		if (wed_agt_dis_ck(wed, WED_CTRL, WED_CTRL_FLD_WPDMA_INT_AGT_BUSY) < 0) {
-			warp_dbg(WARP_DBG_ERR, "%s(): WARP_RESET_IDX_MODULE: reset_rx_traffic is busy\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s(): WARP_RESET_IDX_MODULE: reset_rx_traffic is busy\n", __func__);
 			ret = -1;
 		}
 		value = (1 << WED_MOD_RST_FLD_WPDMA_INT_AGT);
@@ -1263,7 +1263,7 @@ static int reset_wed_rx_d_drv(struct wed_entry *wed, u32 reset_type)
 	} while (cnt++ < WED_POLL_MAX);
 
 	if (cnt >= WED_POLL_MAX) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_rx_d_drv is busy, force reset\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_rx_d_drv is busy, force reset\n", __func__);
 		ret = -1;
 	}
 	if (reset_type == WARP_RESET_IDX_ONLY && ret == 0) {
@@ -1289,7 +1289,7 @@ static int reset_wed_rx_d_drv(struct wed_entry *wed, u32 reset_type)
 		warp_io_write32(wed, WED_CTRL, value);
 
 		if (wed_agt_dis_ck(wed, WED_CTRL, WED_CTRL_FLD_WPDMA_INT_AGT_BUSY) < 0) {
-			warp_dbg(WARP_DBG_ERR, "%s(): WED_CTRL_FLD_WPDMA_INT_AGT_BUSY is busy\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s(): WED_CTRL_FLD_WPDMA_INT_AGT_BUSY is busy\n", __func__);
 			ret = -1;
 		}
 		value = 1 << WED_MOD_RST_FLD_WPDMA_INT_AGT;
@@ -1321,7 +1321,7 @@ static int reset_wed_rx_rro_qm(struct wed_entry *wed, u32 reset_type)
 	} while (cnt++ < WED_POLL_MAX);
 
 	if (cnt >= WED_POLL_MAX) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_rx_rro_qm is busy, force reset\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_rx_rro_qm is busy, force reset\n", __func__);
 		ret = -1;
 	}
 	if (reset_type == WARP_RESET_IDX_ONLY && ret == 0) {
@@ -1354,7 +1354,7 @@ static int reset_wed_rx_route_qm(struct wed_entry *wed, u32 reset_type)
 	} while (cnt++ < WED_POLL_MAX);
 
 	if (cnt >= WED_POLL_MAX) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_rx_route_qm is busy, force reset\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_rx_route_qm is busy, force reset\n", __func__);
 		ret = -1;
 	}
 	warp_io_read32(wed, WED_CTRL, &value);
@@ -1393,7 +1393,7 @@ static int reset_wed_rx_dma(struct wed_entry *wed, u32 reset_type)
 	} while (cnt++ < WED_POLL_MAX);
 
 	if (cnt >= WED_POLL_MAX) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_rx_dma is busy, force reset\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_rx_dma is busy, force reset\n", __func__);
 		ret = -1;
 	}
 	warp_io_read32(wed, WED_GLO_CFG, &value);
@@ -1437,7 +1437,7 @@ static int reset_wed_rx_bm(struct wed_entry *wed, u32 reset_type)
 	} while (cnt++ < WED_POLL_MAX);
 
 	if (cnt >= WED_POLL_MAX) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_rx_bm is busy\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_rx_bm is busy\n", __func__);
 		ret = -1;
 	}
 	warp_io_read32(wed, WED_MOD_RST, &value);
@@ -1470,7 +1470,7 @@ static int reset_wdma_tx_drv(struct wed_entry *wed, u32 reset_type)
 	} while (cnt++ < WED_POLL_MAX);
 
 	if (cnt >= WED_POLL_MAX) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wdma_tx_drv busy check fail,FE reset?\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wdma_tx_drv busy check fail,FE reset?\n", __func__);
 		ret = -1;
 	}
 	warp_io_read32(wed, WED_MOD_RST, &value);
@@ -1497,62 +1497,62 @@ reset_rx_d_traffic(struct wed_entry *wed, u32 reset_type)
 	/* WOCPU Enter SER */
 #ifdef WED_RX_HW_RRO_2_0
 	warp_woctrl_enter_state((struct warp_entry *)wed->warp, WO_STATE_SER_RESET);
-	warp_dbg(WARP_DBG_ERR, "%s(): WOCPU Enter SER\n", __func__);
+	warp_dbg(WARP_DBG_INF, "%s(): WOCPU Enter SER\n", __func__);
 #endif
 
 	ret = reset_wed_rx_d_drv(wed, reset_type);
 
 	if (ret < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_rx_d_drv busy check fail,ret=%d\n", __func__, ret);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_rx_d_drv busy check fail,ret=%d\n", __func__, ret);
 		busy_cnt->reset_wed_wpdma_rx_d_drv++;
 	}
 
 	ret = reset_wed_rx_rro_qm(wed, reset_type);
 
 	if (ret < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_rx_rro_qm busy check fail,ret=%d\n", __func__, ret);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_rx_rro_qm busy check fail,ret=%d\n", __func__, ret);
 		busy_cnt->reset_wed_rx_rro_qm++;
 	}
 
 	ret = reset_wed_rx_route_qm(wed, reset_type);
 
 	if (ret < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_rx_route_qm busy check fail,ret=%d\n", __func__, ret);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_rx_route_qm busy check fail,ret=%d\n", __func__, ret);
 		busy_cnt->reset_wed_rx_route_qm++;
 	}
 
 	ret = reset_wdma_tx(wdma);
 
 	if (ret < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wdma_tx busy check fail,ret=%d\n", __func__, ret);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wdma_tx busy check fail,ret=%d\n", __func__, ret);
 		busy_cnt->reset_wdma_tx++;
 	}
 
 	ret = reset_wdma_tx_drv(wed, reset_type);
 
 	if (ret < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_wdma_tx_drv busy check fail,ret=%d\n", __func__, ret);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_wdma_tx_drv busy check fail,ret=%d\n", __func__, ret);
 		busy_cnt->reset_wdma_tx_drv++;
 	}
 
 	ret = reset_wed_rx_dma(wed, reset_type);
 
 	if (ret < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_rx_dma fail busy check fail,ret=%d\n", __func__, ret);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_rx_dma fail busy check fail,ret=%d\n", __func__, ret);
 		busy_cnt->reset_wed_rx_dma++;
 	}
 
 	ret = reset_wed_rx_bm(wed, reset_type);
 
 	if (ret < 0) {
-		warp_dbg(WARP_DBG_ERR, "%s(): reset_wed_rx_bm fail busy check fail,ret=%d\n", __func__, ret);
+		warp_dbg(WARP_DBG_INF, "%s(): reset_wed_rx_bm fail busy check fail,ret=%d\n", __func__, ret);
 		busy_cnt->reset_wed_rx_bm++;
 	}
 
 	/* WOCPU Enter SER */
 #ifdef WED_RX_HW_RRO_2_0
 	warp_woctrl_exit_state((struct warp_entry *)wed->warp, WO_STATE_SER_RESET);
-	warp_dbg(WARP_DBG_ERR, "%s(): WOCPU Exit SER\n", __func__);
+	warp_dbg(WARP_DBG_INF, "%s(): WOCPU Exit SER\n", __func__);
 #endif
 
 	return ret;
@@ -1601,7 +1601,7 @@ reset_interface(struct wed_entry *wed, struct wdma_entry *wdma)
 			/* clear fwdl parameter for wo fwdl next time */
 			warp_fwdl_clear(warp);
 		} else {
-			warp_dbg(WARP_DBG_ERR,
+			warp_dbg(WARP_DBG_INF,
 				 "%s(): wo_heartbeat != 0, wo reset fail.\n", __func__);
 		}
 	} else {
@@ -1767,7 +1767,7 @@ wifi_cr_get(struct warp_entry *entry, u32 cr)
 		i++;
 	}
 
-	warp_dbg(WARP_DBG_ERR, "%s(): can't get wifi cr from warp cr %x\n", __func__,
+	warp_dbg(WARP_DBG_INF, "%s(): can't get wifi cr from warp cr %x\n", __func__,
 		 cr);
 	return 0;
 }
@@ -2600,7 +2600,7 @@ is_warp_rx_dybm_add_op(struct wed_entry *wed)
 
 	if (value & (0x1 << WED_RX_BM_DYN_ALLOC_CFG_SW_ADD_BUF_REQ)) {
 #ifdef WARP_DVT
-		warp_dbg(WARP_DBG_ERR, "%s(): Add operation!!!!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): Add operation!!!!\n", __func__);
 #endif
 		ret = true;
 	}
@@ -2618,7 +2618,7 @@ warp_rx_dybm_addsub_acked(struct wed_entry *wed)
 
 	if (value & (0x1 << WED_RX_BM_DYN_ALLOC_CFG_HW_ADDSUB_ACK)) {
 #ifdef WARP_DVT
-		warp_dbg(WARP_DBG_ERR, "%s(): Cache drained!!!!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): Cache drained!!!!\n", __func__);
 #endif
 		drained = true;
 	} else
@@ -2737,7 +2737,7 @@ warp_rx_dybm_fifo_jump(struct wed_entry *wed, u32 ring_cnt, u32 *stop_idx)
 		warp_io_read32(wed, WED_RX_BM_DYN_ALLOC_CFG, &value);
 
 	if (max_wait == 0)
-		warp_dbg(WARP_DBG_ERR,
+		warp_dbg(WARP_DBG_INF,
 				 "%s(): Wait pause flag for 100 times polling!!!\n", __func__);
 #ifdef WARP_DVT
 	else
@@ -2763,7 +2763,7 @@ warp_rx_dybm_fifo_jump(struct wed_entry *wed, u32 ring_cnt, u32 *stop_idx)
 		warp_io_read32(wed, WED_RX_BM_DYN_ALLOC_CFG, &value);
 
 	if (max_wait == 0)
-		warp_dbg(WARP_DBG_ERR,
+		warp_dbg(WARP_DBG_INF,
 				 "%s(): Wait ACK flag for 100 times polling!!!\n", __func__);
 
 	warp_io_read32(wed, WED_RX_BM_PTR, &value);
@@ -2880,15 +2880,15 @@ warp_reset_hw(struct wed_entry *wed, u32 reset_type)
 		ret = reset_tx_traffic(wed, reset_type);
 
 		if (ret < 0) {
-			warp_dbg(WARP_DBG_ERR, "%s(): wed_tx reset check fail,ret=%d\n", __func__, ret);
-			warp_dbg(WARP_DBG_ERR, "%s(): check ser_busy_cnt: echo 18 > wed\n", __func__, ret);
+			warp_dbg(WARP_DBG_INF, "%s(): wed_tx reset check fail,ret=%d\n", __func__, ret);
+			warp_dbg(WARP_DBG_INF, "%s(): check ser_busy_cnt: echo 18 > wed\n", __func__, ret);
 		}
 		/* TX free done reset - rx path */
 		ret = reset_rx_traffic(wed, reset_type);
 
 		if (ret < 0) {
-			warp_dbg(WARP_DBG_ERR, "%s(): wed_rx reset check fail,ret=%d\n", __func__, ret);
-			warp_dbg(WARP_DBG_ERR, "%s(): check ser_busy_cnt: echo 18 > wed\n", __func__, ret);
+			warp_dbg(WARP_DBG_INF, "%s(): wed_rx reset check fail,ret=%d\n", __func__, ret);
+			warp_dbg(WARP_DBG_INF, "%s(): check ser_busy_cnt: echo 18 > wed\n", __func__, ret);
 		}
 
 #ifdef WED_RX_D_SUPPORT
@@ -2896,8 +2896,8 @@ warp_reset_hw(struct wed_entry *wed, u32 reset_type)
 		ret = reset_rx_d_traffic(wed, reset_type);
 
 		if (ret < 0) {
-			warp_dbg(WARP_DBG_ERR, "%s(): wed_rx_data check fail,ret=%d\n", __func__, ret);
-			warp_dbg(WARP_DBG_ERR, "%s(): check ser_busy_cnt: echo 18 > wed\n", __func__, ret);
+			warp_dbg(WARP_DBG_INF, "%s(): wed_rx_data check fail,ret=%d\n", __func__, ret);
+			warp_dbg(WARP_DBG_INF, "%s(): check ser_busy_cnt: echo 18 > wed\n", __func__, ret);
 		}
 #endif
 
@@ -3928,18 +3928,18 @@ warp_eint_work_hw(struct wed_entry *wed, u32 status, u32 err_status)
 #ifdef WED_RX_SUPPORT
 
 	if (status & (1 << WED_EX_INT_STA_FLD_RX_BM_FREE_AT_EMPTY))
-		warp_dbg(WARP_DBG_ERR, "%s(): rx bm free at empty!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): rx bm free at empty!\n", __func__);
 
 	if (status & (1 << WED_EX_INT_STA_FLD_RX_BM_DMAD_RD_ERR))
-		warp_dbg(WARP_DBG_ERR, "%s(): rx bm dmad rd err!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): rx bm dmad rd err!\n", __func__);
 
 #endif
 
 	if (status & (1 << WED_EX_INT_STA_FLD_TF_LEN_ERR))
-		warp_dbg(WARP_DBG_ERR, "%s(): tx free notify len error!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): tx free notify len error!\n", __func__);
 
 	if (status & (1 << WED_EX_INT_STA_FLD_TF_TKID_WO_PYLD))
-		warp_dbg(WARP_DBG_ERR, "%s(): tx free token has no packet to point!\n",
+		warp_dbg(WARP_DBG_INF, "%s(): tx free token has no packet to point!\n",
 			 __func__);
 
 	if (status & (1 << WED_EX_INT_STA_FLD_TX_BM_HTH)) {
@@ -3950,7 +3950,7 @@ warp_eint_work_hw(struct wed_entry *wed, u32 status, u32 err_status)
 			dybm_dl_int_disp(wed, WARP_DYBM_EINT_BM_H);
 		} else
 #endif /* WED_DYNAMIC_TXBM_SUPPORT */
-			warp_dbg(WARP_DBG_ERR, "%s(): DYTXBM high threshold INT w/o enabled!\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s(): DYTXBM high threshold INT w/o enabled!\n", __func__);
 	}
 
 	if (status & (1 << WED_EX_INT_STA_FLD_TX_BM_LTH)) {
@@ -3961,7 +3961,7 @@ warp_eint_work_hw(struct wed_entry *wed, u32 status, u32 err_status)
 			dybm_dl_int_disp(wed, WARP_DYBM_EINT_BM_L);
 		} else
 #endif /* WED_DYNAMIC_TXBM_SUPPORT */
-			warp_dbg(WARP_DBG_ERR, "%s(): DYTXBM low threshold INT w/o enabled!\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s(): DYTXBM low threshold INT w/o enabled!\n", __func__);
 	}
 
 	if (status & (1 << WED_EX_INT_STA_FLD_RX_BM_H_BUF)) {
@@ -3973,11 +3973,11 @@ warp_eint_work_hw(struct wed_entry *wed, u32 status, u32 err_status)
 				/* intend to reverse action handler, due to H/W definition reversed */
 				dybm_ul_int_disp(wed, WARP_DYBM_EINT_RXBM_L);
 //			} else {
-//				warp_dbg(WARP_DBG_ERR, "%s(): DYBM high threshold INT but BM will be less then reserved size. dismissed!\n", __func__);
+//				warp_dbg(WARP_DBG_INF, "%s(): DYBM high threshold INT but BM will be less then reserved size. dismissed!\n", __func__);
 //			}
 		} else
 #endif /* WED_DYNAMIC_RXBM_SUPPORT */
-			warp_dbg(WARP_DBG_ERR, "%s(): DYRXBM high threshold INT w/o enabled!\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s(): DYRXBM high threshold INT w/o enabled!\n", __func__);
 	}
 
 	if (status & (1 << WED_EX_INT_STA_FLD_RX_BM_L_BUF)) {
@@ -3989,11 +3989,11 @@ warp_eint_work_hw(struct wed_entry *wed, u32 status, u32 err_status)
 				/* intend to reverse action handler, due to H/W definition reversed */
 				dybm_ul_int_disp(wed, WARP_DYBM_EINT_RXBM_H);
 //			} else {
-//				warp_dbg(WARP_DBG_ERR, "%s(): DYBM high threshold INT but BM will exceed capability. dismissed!\n", __func__);
+//				warp_dbg(WARP_DBG_INF, "%s(): DYBM high threshold INT but BM will exceed capability. dismissed!\n", __func__);
 //			}
 		} else
 #endif /* WED_DYNAMIC_TXBM_SUPPORT */
-			warp_dbg(WARP_DBG_ERR, "%s(): DYRXBM low threshold INT w/o enabled!\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s(): DYRXBM low threshold INT w/o enabled!\n", __func__);
 	}
 
 #if 0
@@ -4010,7 +4010,7 @@ warp_eint_work_hw(struct wed_entry *wed, u32 status, u32 err_status)
 			}
 		} else
 #endif /* WED_DYNAMIC_TXBM_SUPPORT */
-			warp_dbg(WARP_DBG_ERR, "%s(): DYTKID high threshold INT w/o enabled!\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s(): DYTKID high threshold INT w/o enabled!\n", __func__);
 	}
 
 	if (status & (1 << WED_EX_INT_STA_FLD_TX_TKID_LTH)) {
@@ -4028,33 +4028,33 @@ warp_eint_work_hw(struct wed_entry *wed, u32 status, u32 err_status)
 			}
 		} else
 #endif /* WED_DYNAMIC_TXBM_SUPPORT */
-			warp_dbg(WARP_DBG_ERR, "%s(): DYTKID low threshold INT w/o enabled!\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s(): DYTKID low threshold INT w/o enabled!\n", __func__);
 	}
 #endif
 
 	if (status & (1 << WED_EX_INT_STA_FLD_TX_DMA_W_RESP_ERR))
-		warp_dbg(WARP_DBG_ERR, "%s(): tx dma write resp err!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): tx dma write resp err!\n", __func__);
 
 	if (status & (1 << WED_EX_INT_STA_FLD_TX_DMA_R_RESP_ERR))
-		warp_dbg(WARP_DBG_ERR, "%s(): tx dma read resp err!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): tx dma read resp err!\n", __func__);
 
 	if (status & (1 << WED_EX_INT_STA_FLD_RX_DRV_INTI_WDMA_ENABLED))
-		warp_dbg(WARP_DBG_ERR, "%s(): rx drv inti wdma enable!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): rx drv inti wdma enable!\n", __func__);
 
 	if (status & (1 << WED_EX_INT_STA_FLD_RX_DRV_COHERENT))
 		warp_dbg(WARP_DBG_LOU, "%s(): rx drv coherent!\n", __func__);
 
 	if (status & (1 << WED_EX_INT_STA_FLD_RX_DRV_W_RESP_ERR))
-		warp_dbg(WARP_DBG_ERR, "%s(): rx drv write resp err!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): rx drv write resp err!\n", __func__);
 
 	if (status & (1 << WED_EX_INT_STA_FLD_RX_DRV_R_RESP_ERR))
-		warp_dbg(WARP_DBG_ERR, "%s(): rx drv read resp err!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): rx drv read resp err!\n", __func__);
 
 	if (status & (1 << WED_EX_INT_STA_FLD_TF_TKID_FIFO_INVLD))
-		warp_dbg(WARP_DBG_ERR, "%s(): tx free token id is invaild!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): tx free token id is invaild!\n", __func__);
 
 	if (status & (1 << WED_EX_INT_STA_FLD_RX_DRV_BM_DMAD_COHERENT))
-		warp_dbg(WARP_DBG_ERR, "%s(): rx drv buffer mgmt dmad coherent!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): rx drv buffer mgmt dmad coherent!\n", __func__);
 }
 
 #ifdef WARP_CPU_TRACER

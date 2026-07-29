@@ -164,7 +164,7 @@ static int warp_msg_receive(u8 id, u8 wed_idx, struct msg_element **msg_ret)
 	wait_event_interruptible(ctrl->kthread_q, ctrl->thread_running ||
 				 kthread_should_stop());
 
-	warp_dbg(WARP_DBG_OFF, "%s(),go,%s,%ld,%d\n", __func__,  thread_name[id], (long)ctrl->kthread_task->pid, ctrl->thread_running);
+	warp_dbg(WARP_DBG_INF, "%s(),go,%s,%ld,%d\n", __func__,  thread_name[id], (long)ctrl->kthread_task->pid, ctrl->thread_running);
 
 	if (kthread_should_stop())
 		return -1;
@@ -205,15 +205,15 @@ static int warp_msg_process(void *data)
 	while (1) {
 		ret = warp_msg_receive(ctrl->module_id, ctrl->wed_idx, &msg_ins);
 		if (ret != 0) {
-			warp_dbg(WARP_DBG_OFF,
+			warp_dbg(WARP_DBG_INF,
 				 "%s(): module id(%d), wed_idx(%d), something wrong(ret = %d)\n",
 				 __func__, ctrl->module_id, ctrl->wed_idx, ret);
 			break;
 		}
 
-		/* warp_hex_dump("msg", msg, msg_len, WARP_DBG_OFF); */
+		/* warp_hex_dump("msg", msg, msg_len, WARP_DBG_INF); */
 		if (msg_ins == NULL) {
-			warp_dbg(WARP_DBG_OFF, "%s(): msg_ins is null\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s(): msg_ins is null\n", __func__);
 			continue;
 		}
 
@@ -245,7 +245,7 @@ int warp_msg_send_by_msg_q(u8 to_id, u8 wed_idx, unsigned char *msg, u32 msg_len
 		return -1;
 	}
 
-	warp_dbg(WARP_DBG_OFF, "%s(),to,%s,%ld\n", __func__, thread_name[to_id], (long)ctrl->kthread_task->pid);
+	warp_dbg(WARP_DBG_INF, "%s(),to,%s,%ld\n", __func__, thread_name[to_id], (long)ctrl->kthread_task->pid);
 
 	msg_q = &ctrl->msg_q;
 
@@ -401,7 +401,7 @@ static void warp_msg_wait_node_deq(
 		if (seach_cnt)
 			seach_cnt--;
 		else {
-			warp_dbg(WARP_DBG_OFF, "%s(%d), surspicious search! break forcedly! last_node:%p\n",
+			warp_dbg(WARP_DBG_INF, "%s(%d), surspicious search! break forcedly! last_node:%p\n",
 					 __func__, __LINE__, cur_node);
 			cur_node = NULL;
 			break;
@@ -409,7 +409,7 @@ static void warp_msg_wait_node_deq(
 	}
 
 	if (cur_node == NULL) {
-		warp_dbg(WARP_DBG_OFF, "%s(), cmd_id:%d, node:%p NOT found! msg_q->size:%d\n", __func__,
+		warp_dbg(WARP_DBG_INF, "%s(), cmd_id:%d, node:%p NOT found! msg_q->size:%d\n", __func__,
 				node->cmd_id, node, msg_q->size);
 		return;
 	} else if (cur_node == msg_q->head) {
@@ -444,7 +444,7 @@ static struct warp_msg_wait_node *warp_msg_get_wait_node_by_uni_id(
 		if (q_len)
 			q_len--;
 		else {
-			warp_dbg(WARP_DBG_OFF, "%s(%d), surspicious search! break forcedly! last_node:%p\n",
+			warp_dbg(WARP_DBG_INF, "%s(%d), surspicious search! break forcedly! last_node:%p\n",
 					 __func__, __LINE__, node);
 			node = NULL;
 			break;
@@ -695,7 +695,7 @@ int warp_msg_register(u8 id, u8 wed_idx, void *cmd_event_process)
 		return -1;
 
 	if (warp_msg_queue_init(&ctrl->msg_q) != 0) {
-		warp_dbg(WARP_DBG_OFF, "%s(): msg_q is inited\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): msg_q is inited\n", __func__);
 		return -1;
 	}
 
@@ -706,7 +706,7 @@ int warp_msg_register(u8 id, u8 wed_idx, void *cmd_event_process)
 	ctrl->cmd_event_process = cmd_event_process;
 	ctrl->kthread_task = kthread_run(warp_msg_process, (void *)ctrl, thread_name[id]);
 
-	warp_dbg(WARP_DBG_OFF, "%s():%s,pid,%ld,id,%d,wed_idx,%d\n", __func__,thread_name[id], (long)ctrl->kthread_task->pid, id,
+	warp_dbg(WARP_DBG_INF, "%s():%s,pid,%ld,id,%d,wed_idx,%d\n", __func__,thread_name[id], (long)ctrl->kthread_task->pid, id,
 		wed_idx);
 
 	return 0;
@@ -729,7 +729,7 @@ int warp_msg_unregister(u8 id, u8 wed_idx)
 	ctrl->thread_running = 0;
 	ctrl->cmd_event_process = NULL;
 
-	warp_dbg(WARP_DBG_OFF, "%s():done\n", __func__);
+	warp_dbg(WARP_DBG_INF, "%s():done\n", __func__);
 
 	return 0;
 }
@@ -784,7 +784,7 @@ int warp_msg_send_cmd(u8 wed_idx, struct warp_msg_cmd *msg_cmd)
 
 	if (wait_queue == NULL || wait_queue->state != MSG_Q_INITED) {
 
-		warp_dbg(WARP_DBG_OFF, "%s(): queue state isn't inited\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): queue state isn't inited\n", __func__);
 		return WARP_FAIL_STATUS;
 	}
 
@@ -802,7 +802,7 @@ int warp_msg_send_cmd(u8 wed_idx, struct warp_msg_cmd *msg_cmd)
 	ret = warp_msg_send_cmd_with_header(wed_idx, msg_cmd, uni_id);
 
 	if (ret != WARP_OK_STATUS) {
-		warp_dbg(WARP_DBG_OFF, "%s(): cmd_id:%d send failed!\n",
+		warp_dbg(WARP_DBG_INF, "%s(): cmd_id:%d send failed!\n",
 				 __func__, msg_cmd->param.cmd_id);
 
 		if (uni_id) {

@@ -456,7 +456,7 @@ static void bus_rx_task(unsigned long data)
 				cmd.param.rsp_hdlr = NULL;
 
 				warp_msg_send_cmd(warp->idx , &cmd);
-				warp_dbg(WARP_DBG_OFF,
+				warp_dbg(WARP_DBG_INF,
 						 "(%s) Host keep waiting cidx:%d ddone for 10 times! Acquire WO dump CCIF ring!\n",
 						 __func__, cidx);
 				warp_dbg(WARP_DBG_ERR, "%s(): didx:0x%x cidx:0x%xx\n", __func__, didx, cidx);
@@ -583,7 +583,7 @@ err:
 
 void wo_log_handle(char *msg, u16 msg_len, void *user_data)
 {
-	warp_dbg(WARP_DBG_OFF, " [WO LOG]: %s(): %s\n", __func__, msg);
+	warp_dbg(WARP_DBG_INF, " [WO LOG]: %s(): %s\n", __func__, msg);
 }
 
 void wo_profiling_statistic(struct profiling_statistic_t *record, u32 value, u8 lvl_bound)
@@ -605,13 +605,13 @@ void wo_profiling_dump_clr(struct profiling_statistic_t *report, u8 count)
 
 	for (loop = 0 ; loop < count ; loop++) {
 		if (loop == 0) {
-			warp_dbg(WARP_DBG_OFF, "\033[1;34m\t\t < %u ticks: %u packets\033[m\n",
+			warp_dbg(WARP_DBG_INF, "\033[1;34m\t\t < %u ticks: %u packets\033[m\n",
 				 report[loop].bound, report[loop].record);
 		} else if (loop == (count-1)) {
-			warp_dbg(WARP_DBG_OFF, "\033[1;34m\t\t > %u ticks: %u packets\033[m\n",
+			warp_dbg(WARP_DBG_INF, "\033[1;34m\t\t > %u ticks: %u packets\033[m\n",
 				 report[loop-1].bound-1, report[loop].record);
 		} else {
-			warp_dbg(WARP_DBG_OFF, "\033[1;34m\t\t %u ~ %u ticks: %u packets\033[m\n",
+			warp_dbg(WARP_DBG_INF, "\033[1;34m\t\t %u ~ %u ticks: %u packets\033[m\n",
 				 report[loop-1].bound, report[loop].bound-1, report[loop].record);
 		}
 
@@ -638,12 +638,12 @@ void wo_profiling_handle(char *msg, u16 msg_len, void *user_data)
 
 void wo_profiling_report(void)
 {
-	warp_dbg(WARP_DBG_OFF, "\033[1;34m\t[WO Profiling]: wo handling profiling:\033[m\n");
-	warp_dbg(WARP_DBG_OFF, "\033[1;34m\t\t\t total handling statistics:\033[m\n");
+	warp_dbg(WARP_DBG_INF, "\033[1;34m\t[WO Profiling]: wo handling profiling:\033[m\n");
+	warp_dbg(WARP_DBG_INF, "\033[1;34m\t\t\t total handling statistics:\033[m\n");
 	wo_profiling_dump_clr(profiling_total, ARRAY_SIZE(profiling_total));
-	warp_dbg(WARP_DBG_OFF, "\n\033[1;34m\t\t\t rro handling statistics:\033[m\n");
+	warp_dbg(WARP_DBG_INF, "\n\033[1;34m\t\t\t rro handling statistics:\033[m\n");
 	wo_profiling_dump_clr(profiling_rro, ARRAY_SIZE(profiling_rro));
-	warp_dbg(WARP_DBG_OFF, "\n\033[1;34m\t\t\t mod handling statistics:\033[m\n");
+	warp_dbg(WARP_DBG_INF, "\n\033[1;34m\t\t\t mod handling statistics:\033[m\n");
 	wo_profiling_dump_clr(profiling_mod, ARRAY_SIZE(profiling_mod));
 }
 
@@ -728,7 +728,7 @@ static void wo_exception_exit(struct woif_entry *woif)
 		warp_os_free_mem(exp_ctrl->log);
 		exp_ctrl->log = NULL;
 	}
-	warp_dbg(WARP_DBG_OFF, "%s(%d): wo_exception_exit done\n", __func__, woif->idx);
+	warp_dbg(WARP_DBG_INF, "%s(%d): wo_exception_exit done\n", __func__, woif->idx);
 }
 
 int32_t woif_init(struct warp_entry *warp, struct warp_bus *bus)
@@ -767,7 +767,7 @@ void woif_exit(struct woif_entry *woif)
 {
 	woif_bus_exit(woif);
 	if (woif->fwdl_ctrl.status == WO_FWDL_FAIL) {
-		warp_dbg(WARP_DBG_OFF, "%s WO FWDL fail:(status:%d):\n", __func__, WO_FWDL_FAIL);
+		warp_dbg(WARP_DBG_INF, "%s WO FWDL fail:(status:%d):\n", __func__, WO_FWDL_FAIL);
 	}
 	else
 		wo_exception_exit(woif);

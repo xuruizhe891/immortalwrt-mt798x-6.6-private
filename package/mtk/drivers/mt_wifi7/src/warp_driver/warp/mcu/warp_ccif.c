@@ -162,7 +162,7 @@ static bool ccif_wo_exception(struct woif_bus *bus)
 
 	value =  warp_ccif_get_rxchnum(bus->hw);
 	if( value  & (1 << AP2WO_RXCH_NUM_WO_EXCEPTION) ){
-		warp_dbg(WARP_DBG_OFF, "%s(): wo excpetion happen %d\n", __func__, value);
+		warp_dbg(WARP_DBG_INF, "%s(): wo excpetion happen %d\n", __func__, value);
 		return true;
 	}
 	return false;

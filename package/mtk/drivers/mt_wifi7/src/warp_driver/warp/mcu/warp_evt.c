@@ -156,14 +156,14 @@ static void warp_evt_notify_hdlr_node(
 			if (search_cnt)
 				search_cnt--;
 			else {
-				warp_dbg(WARP_DBG_OFF, "%s(%d), suspicious search! break forcedly\n", __func__, __LINE__);
+				warp_dbg(WARP_DBG_INF, "%s(%d), suspicious search! break forcedly\n", __func__, __LINE__);
 				break;
 			}
 		}
 
 		spin_unlock(&hdlr_queue->q_lock);
 	} else {
-		warp_dbg(WARP_DBG_OFF, "%s(%d), suspicious locked! dismissed!\n", __func__, __LINE__);
+		warp_dbg(WARP_DBG_INF, "%s(%d), suspicious locked! dismissed!\n", __func__, __LINE__);
 	}
 }
 
@@ -180,13 +180,13 @@ void warp_evt_handle_event(
 
 	hdlr_queue = get_warp_evt_hdlr_queue(MODULE_ID_WO, wed_idx);
 	if (hdlr_queue == NULL) {
-		warp_dbg(WARP_DBG_OFF, "%s(): warp evt hdlr_queue is NULL!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): warp evt hdlr_queue is NULL!\n", __func__);
 		return;
 	}
 
 	if (hdlr_queue->state != MSG_Q_INITED) {
 
-		warp_dbg(WARP_DBG_OFF, "%s(): queue state isn't inited\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): queue state isn't inited\n", __func__);
 		return;
 	}
 
@@ -203,7 +203,7 @@ int warp_evt_hdlr_queue_init(u8 wed_idx) {
 	for (to_id = 0; to_id < MAX_MODULE_ID; to_id ++){
 		hdlr_queue = get_warp_evt_hdlr_queue(to_id, wed_idx);
 		if (hdlr_queue == NULL) {
-			warp_dbg(WARP_DBG_OFF, "%s(): warp evt hdlr_queue is NULL!\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s(): warp evt hdlr_queue is NULL!\n", __func__);
 			return WARP_FAIL_STATUS;
 		}
 
@@ -226,7 +226,7 @@ int warp_evt_hdlr_queue_deinit(u8 wed_idx) {
 	for (to_id = 0; to_id < MAX_MODULE_ID; to_id ++){
 		hdlr_queue = get_warp_evt_hdlr_queue(to_id, wed_idx);
 		if (hdlr_queue == NULL) {
-			warp_dbg(WARP_DBG_OFF, "%s(): warp evt hdlr_queue is NULL!\n", __func__);
+			warp_dbg(WARP_DBG_INF, "%s(): warp evt hdlr_queue is NULL!\n", __func__);
 			return WARP_FAIL_STATUS;
 		}
 
@@ -261,13 +261,13 @@ int register_wo_event_handler (
 
 	if (hdlr_queue->state != MSG_Q_INITED) {
 
-		warp_dbg(WARP_DBG_OFF, "%s(): queue state isn't inited\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): queue state isn't inited\n", __func__);
 		return WARP_FAIL_STATUS;
 	}
 
 	node = warp_evt_hdlr_node_init(evt_id, func, user_data);
 	if (node == NULL) {
-		warp_dbg(WARP_DBG_OFF, "%s(): warp_evt_hdlr_node_init fail\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): warp_evt_hdlr_node_init fail\n", __func__);
 		return WARP_FAIL_STATUS;
 	}
 	warp_evt_hdlr_node_enq(hdlr_queue, node);
@@ -289,7 +289,7 @@ void unregister_wo_event_handler (
 
 	hdlr_queue = get_warp_evt_hdlr_queue(MODULE_ID_WO, wed_idx);
 	if (hdlr_queue == NULL) {
-		warp_dbg(WARP_DBG_OFF, "%s(): warp evt hdlr_queue is NULL!\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): warp evt hdlr_queue is NULL!\n", __func__);
 		return;
 	}
 

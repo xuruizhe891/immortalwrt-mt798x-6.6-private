@@ -44,7 +44,7 @@ static char *warp_woctrl_state_to_string(u8 state)
 		return "UNDEFINED";
 
 	default:
-		warp_dbg(WARP_DBG_OFF, "%s(), state: %d\n", __func__, state);
+		warp_dbg(WARP_DBG_INF, "%s(), state: %d\n", __func__, state);
 		return "UNKNOWN";
 	}
 }
@@ -62,7 +62,7 @@ static int warp_woctrl_get_trigger_cr_value(u8 state)
 		return WOIF_TRIGGER_HALT;
 
 	default:
-		warp_dbg(WARP_DBG_OFF,
+		warp_dbg(WARP_DBG_INF,
 			"%s(), state: %d, %s, unfinded trigger value\n",
 			__func__, state, warp_woctrl_state_to_string(state));
 
@@ -86,7 +86,7 @@ static int warp_woctrl_get_done_cr_value(u8 state)
 		return WOIF_HALT_DONE;
 
 	default:
-		warp_dbg(WARP_DBG_OFF,
+		warp_dbg(WARP_DBG_INF,
 			"%s(), wrong state: %d, %s, , unfinded done value\n",
 			__func__, state, warp_woctrl_state_to_string(state));
 
@@ -105,7 +105,7 @@ static void warp_woctrl_send_msg_and_wait_cr(struct warp_entry *warp, u8 state)
 	bool print_once = false;
 	unsigned long timeout = jiffies + WOCPU_TIMEOUT;
 
-	warp_dbg(WARP_DBG_OFF, "%s(), idx:%d, state:%s\n", __func__,
+	warp_dbg(WARP_DBG_INF, "%s(), idx:%d, state:%s\n", __func__,
 		warp->idx, warp_woctrl_state_to_string(state));
 
 	/* send wo cmd */
@@ -121,17 +121,17 @@ static void warp_woctrl_send_msg_and_wait_cr(struct warp_entry *warp, u8 state)
 	done_value = warp_woctrl_get_done_cr_value(state);
 
 	if (done_value != WOIF_UNDEFINED) {
-		warp_dbg(WARP_DBG_OFF, "%s(): wait for wocpu\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): wait for wocpu\n", __func__);
 		do {
 			warp_dummy_cr_get(wed, WED_DUMMY_CR_WO_STATUS, &value);
 
 			if (!print_once) {
-				warp_dbg(WARP_DBG_OFF, "[tmp]%s(): wait for wocpu, value:%d, value_done:%d\n", __func__, value, done_value);
+				warp_dbg(WARP_DBG_INF, "[tmp]%s(): wait for wocpu, value:%d, value_done:%d\n", __func__, value, done_value);
 				print_once = true;
 			}
 		} while (value != done_value && !time_after(jiffies, timeout));
 
-		warp_dbg(WARP_DBG_OFF, "%s(): wocpu is ready, done_value:%d\n",
+		warp_dbg(WARP_DBG_INF, "%s(): wocpu is ready, done_value:%d\n",
 			__func__, done_value);
 	}
 
@@ -160,7 +160,7 @@ static void warp_woctrl_kickout(struct warp_entry *warp, u8 state)
 	bool print_once = false;
 	unsigned long timeout = jiffies + WOCPU_TIMEOUT;
 
-	warp_dbg(WARP_DBG_OFF, "%s(), idx: %d, state:%s\n", __func__,
+	warp_dbg(WARP_DBG_INF, "%s(), idx: %d, state:%s\n", __func__,
 		warp->idx, warp_woctrl_state_to_string(state));
 
 	/* set CR */
@@ -176,19 +176,19 @@ static void warp_woctrl_kickout(struct warp_entry *warp, u8 state)
 	done_value = warp_woctrl_get_done_cr_value(state);
 
 	if (done_value != WOIF_UNDEFINED) {
-		warp_dbg(WARP_DBG_OFF, "%s(): wait for wocpu\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): wait for wocpu\n", __func__);
 		do {
 			warp_dummy_cr_get(wed, WED_DUMMY_CR_WO_STATUS, &value);
 
 			if (!print_once) {
-				warp_dbg(WARP_DBG_OFF,
+				warp_dbg(WARP_DBG_INF,
 					"[tmp]%s(): wait for wocpu, value:%d, value_done:%d\n",
 					__func__, value, done_value);
 				print_once = true;
 			}
 		} while (value != done_value && !time_after(jiffies, timeout));
 
-		warp_dbg(WARP_DBG_OFF, "%s(): wocpu is ready, done_value:%d\n",
+		warp_dbg(WARP_DBG_INF, "%s(): wocpu is ready, done_value:%d\n",
 			__func__, done_value);
 	}
 }
@@ -198,7 +198,7 @@ static void warp_woctrl_send_msg_and_wait_rsp(struct warp_entry *warp, u8 state)
 	struct warp_msg_cmd cmd = {0};
 	u8 wo_state = state;
 
-	warp_dbg(WARP_DBG_OFF, "%s(), idx: %d, state:%s\n",
+	warp_dbg(WARP_DBG_INF, "%s(), idx: %d, state:%s\n",
 		__func__, warp->idx, warp_woctrl_state_to_string(state));
 
 	/* send wo ENABLED cmd */
@@ -231,8 +231,16 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 
 	if (IS_ERR(rst_warp)) {
 		/* rz: v8.1 | log level fix | TL-7DR7230 v2
-		 * reason: reset control 获取失败（常见 -517）无害，warp_wo_reset() 会用寄存器复位
-		 * history: v5.2 改为 WARP_DBG_INF → 0621V2 回退 → v8.1 恢复
+		 * WARNING: fallback warp_wo_reset() only resets WOCPU core registers.
+		 * Does NOT clear WDMA/QDMA/PPE state. In QDMA hang scenarios this
+		 * fallback is INSUFFICIENT - QDMA hang continues after reset.
+		 * Root cause: repo DTS (files-6.6/ arch/arm64/.../mt7988a.dtsi)
+		 * replaces upstream wocpu_dlm node with wo_dlm0 that has NO resets
+		 * property. of_find_compatible_node(NULL,NULL,"mediatek,wocpu_dlm")
+		 * finds nothing. This is NOT a probe timing issue - it's permanent.
+		 * history: v5.2 改为 WARP_DBG_INF → v8.1 撤回 → 0710：修改注释
+		 * date: 2026-06-22
+		 * protect: merge=ours
 		 */
 		warp_dbg(WARP_DBG_INF, "%s(): can't get reset control, rst_warp=%ld (using register reset instead)\n",
 			__func__, PTR_ERR(rst_warp));
@@ -241,22 +249,22 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 
 	ret = reset_control_assert(rst_warp);
 	if (ret) {
-		warp_dbg(WARP_DBG_OFF, "%s(): unable to assert, ret:%d\n", __func__, ret);
+		warp_dbg(WARP_DBG_INF, "%s(): unable to assert, ret:%d\n", __func__, ret);
 		return WARP_FAIL_STATUS;
 	}
 
-	warp_dbg(WARP_DBG_OFF, "%s(): wait for wocpu assert\n", __func__);
+	warp_dbg(WARP_DBG_INF, "%s(): wait for wocpu assert\n", __func__);
 
 	do {
 		ret = reset_control_status(rst_warp);
 	} while (ret <= 0);
 
-	warp_dbg(WARP_DBG_OFF, "%s(): wocpu is assert\n", __func__);
+	warp_dbg(WARP_DBG_INF, "%s(): wocpu is assert\n", __func__);
 
 	ret = reset_control_deassert(rst_warp);
 
 	if (ret) {
-		warp_dbg(WARP_DBG_OFF, "%s(): unable to deassert, ret:%d\n", __func__, ret);
+		warp_dbg(WARP_DBG_INF, "%s(): unable to deassert, ret:%d\n", __func__, ret);
 		return WARP_FAIL_STATUS;
 	}
 
@@ -277,7 +285,7 @@ static int warp_woctrl_enter_disable_state(struct warp_entry *warp)
 		if (wo_ctrl->prev_state == WO_STATE_DISABLE)
 			warp_woctrl_wakeup_wo(warp, WO_STATE_DISABLE);
 		else if (wo_ctrl->prev_state == WO_STATE_ENABLE) {
-			warp_dbg(WARP_DBG_OFF,
+			warp_dbg(WARP_DBG_INF,
 				"%s(), warning! it will leave gating\n", __func__);
 
 			/* gating -> enable -> disable */
@@ -285,7 +293,7 @@ static int warp_woctrl_enter_disable_state(struct warp_entry *warp)
 			warp_woctrl_send_msg_and_wait_cr(warp, WO_STATE_DISABLE);
 		}
 	} else {
-		warp_dbg(WARP_DBG_OFF, "%s(), wrong state:%s\n", __func__,
+		warp_dbg(WARP_DBG_INF, "%s(), wrong state:%s\n", __func__,
 			warp_woctrl_state_to_string(wo_ctrl->cur_state));
 		return WARP_FAIL_STATUS;
 	}
@@ -308,7 +316,7 @@ static int warp_woctrl_enter_enable_state(struct warp_entry *warp)
 	} else if (wo_ctrl->cur_state == WO_STATE_SER_RESET)
 		warp_woctrl_send_msg_and_wait_rsp(warp, WO_STATE_ENABLE);
 	else {
-		warp_dbg(WARP_DBG_OFF, "%s(), wrong state:%s\n", __func__,
+		warp_dbg(WARP_DBG_INF, "%s(), wrong state:%s\n", __func__,
 			warp_woctrl_state_to_string(wo_ctrl->cur_state));
 		return WARP_FAIL_STATUS;
 	}
@@ -334,7 +342,7 @@ static int warp_woctrl_enter_halt_state(struct warp_entry *warp)
 			/* gating -> halt */
 			warp_woctrl_wakeup_wo(warp, WO_STATE_HALT);
 	} else {
-		warp_dbg(WARP_DBG_OFF, "%s(), wrong state:%s\n", __func__,
+		warp_dbg(WARP_DBG_INF, "%s(), wrong state:%s\n", __func__,
 			warp_woctrl_state_to_string(wo_ctrl->cur_state));
 		return WARP_FAIL_STATUS;
 	}
@@ -353,7 +361,7 @@ static int warp_woctrl_enter_gating_state(struct warp_entry *warp)
 	else if (wo_ctrl->cur_state == WO_STATE_DISABLE)
 		warp_woctrl_wakeup_wo(warp, WO_STATE_GATING);
 	else {
-		warp_dbg(WARP_DBG_OFF, "%s(), wrong state:%s\n", __func__,
+		warp_dbg(WARP_DBG_INF, "%s(), wrong state:%s\n", __func__,
 			warp_woctrl_state_to_string(wo_ctrl->cur_state));
 		return WARP_FAIL_STATUS;
 	}
@@ -368,7 +376,7 @@ static int warp_woctrl_enter_ser_reset_state(struct warp_entry *warp)
 	if (wo_ctrl->cur_state == WO_STATE_ENABLE)
 		warp_woctrl_send_msg_and_wait_rsp(warp, WO_STATE_SER_RESET);
 	else {
-		warp_dbg(WARP_DBG_OFF, "%s(), wrong state:%s\n", __func__,
+		warp_dbg(WARP_DBG_INF, "%s(), wrong state:%s\n", __func__,
 			warp_woctrl_state_to_string(wo_ctrl->cur_state));
 		return WARP_FAIL_STATUS;
 	}
@@ -381,7 +389,7 @@ static bool warp_woctrl_sanity_check(struct warp_entry *warp, u8 state)
 	struct warp_wo_ctrl *wo_ctrl = &warp->woif.wo_ctrl;
 
 	if (state == wo_ctrl->cur_state) {
-		warp_dbg(WARP_DBG_OFF, "%s(), alreay in the state, state: %s\n",
+		warp_dbg(WARP_DBG_INF, "%s(), alreay in the state, state: %s\n",
 			__func__, warp_woctrl_state_to_string(state));
 
 		return false;
@@ -389,7 +397,7 @@ static bool warp_woctrl_sanity_check(struct warp_entry *warp, u8 state)
 
 #if (WED_HWRRO_MODE != WED_HWRRO_MODE_WOCPU)
 	if (state == WO_STATE_GATING) {
-		warp_dbg(WARP_DBG_OFF, "%s(), can't enter GATING in non-cpu mode\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(), can't enter GATING in non-cpu mode\n", __func__);
 		return false;
 	}
 #endif /* (WED_HWRRO_MODE != WED_HWRRO_MODE_WOCPU) */
@@ -449,7 +457,7 @@ void warp_woctrl_init_state(struct warp_entry *warp)
 {
 	struct warp_wo_ctrl *wo_ctrl = &warp->woif.wo_ctrl;
 
-	warp_dbg(WARP_DBG_OFF, "%s(), wo_state: WO_STATE_ENABLE\n", __func__);
+	warp_dbg(WARP_DBG_INF, "%s(), wo_state: WO_STATE_ENABLE\n", __func__);
 
 	wo_ctrl->cur_state = WO_STATE_ENABLE;
 	wo_ctrl->prev_state = WO_STATE_UNDEFINED;
@@ -459,14 +467,14 @@ void warp_woctrl_exit_state(struct warp_entry *warp, u8 state)
 {
 	struct warp_wo_ctrl *wo_ctrl = &warp->woif.wo_ctrl;
 
-	warp_dbg(WARP_DBG_OFF, "%s(), wo_state:%d, prev:%s, cur:%s, req: %s\n",
+	warp_dbg(WARP_DBG_INF, "%s(), wo_state:%d, prev:%s, cur:%s, req: %s\n",
 		__func__, state,
 		warp_woctrl_state_to_string(wo_ctrl->prev_state),
 		warp_woctrl_state_to_string(wo_ctrl->cur_state),
 		warp_woctrl_state_to_string(state));
 
 	if (wo_ctrl->cur_state != state) {
-		warp_dbg(WARP_DBG_OFF, "%s(), current state is wrong. prev:%s, cur:%s\n",
+		warp_dbg(WARP_DBG_INF, "%s(), current state is wrong. prev:%s, cur:%s\n",
 			__func__,
 			warp_woctrl_state_to_string(wo_ctrl->prev_state),
 			warp_woctrl_state_to_string(wo_ctrl->cur_state));

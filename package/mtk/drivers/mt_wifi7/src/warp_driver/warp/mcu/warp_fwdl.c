@@ -109,25 +109,25 @@ static int warp_fwdl_ctrl_init_mcu_mode(struct warp_fwdl_ctrl *ctrl, u8 wed_idx)
 
 	ret = get_region_info(&ctrl->region[0], warp_get_wo_emi_node(wed_idx), 0);
 	if (ret) {
-		warp_dbg(WARP_DBG_OFF, "warp_get_wo_emi_node fail\n");
+		warp_dbg(WARP_DBG_INF, "warp_get_wo_emi_node fail\n");
 		return ret;
 	}
 
 	ret = get_region_info(&ctrl->region[1], warp_get_wo_ilm_node(wed_idx), dts_idx);
 	if (ret) {
-		warp_dbg(WARP_DBG_OFF, "warp_get_wo_ilm_node fail\n");
+		warp_dbg(WARP_DBG_INF, "warp_get_wo_ilm_node fail\n");
 		return ret;
 	}
 
 	ret = get_region_info(&ctrl->region[2], WOCPU_DATA_DEV_NODE, 0);
 	if (ret) {
-		warp_dbg(WARP_DBG_OFF, "WOCPU_DATA_DEV_NODE fail\n");
+		warp_dbg(WARP_DBG_INF, "WOCPU_DATA_DEV_NODE fail\n");
 		return ret;
 	}
 
 	ret = get_region_info(&ctrl->boot_setting, WOCPU_BOOT_DEV_NODE, wed_idx);
 	if (ret)
-		warp_dbg(WARP_DBG_OFF, "WOCPU_BOOT_DEV_NODE fail\n");
+		warp_dbg(WARP_DBG_INF, "WOCPU_BOOT_DEV_NODE fail\n");
 
 	return ret;
 }
@@ -153,21 +153,21 @@ static int warp_fwdl_write_wed_idx_host_mode(struct warp_fwdl_ctrl *ctrl,
 
 	if (ctrl == NULL) {
 		ret = -1;
-		warp_dbg(WARP_DBG_OFF, "%s(): invalid ctrl pointer [%p]\n", __func__,
+		warp_dbg(WARP_DBG_INF, "%s(): invalid ctrl pointer [%p]\n", __func__,
 			 ctrl);
 		goto err_out;
 	}
 
 	if (*ctrl->wo_host_exist == NULL) {
 		ret = -1;
-		warp_dbg(WARP_DBG_OFF, "%s(): invalid host pointer [%p]\n", __func__,
+		warp_dbg(WARP_DBG_INF, "%s(): invalid host pointer [%p]\n", __func__,
 			 *ctrl->wo_host_exist);
 		goto err_out;
 	}
 
 	wo_host_exist = *ctrl->wo_host_exist;
 	wo_host_exist->wed_idx = wed_idx;
-	warp_dbg(WARP_DBG_OFF, "%s(): wed_idx = %d\n", __func__,
+	warp_dbg(WARP_DBG_INF, "%s(): wed_idx = %d\n", __func__,
 		 wo_host_exist->wed_idx);
 
 err_out:
@@ -213,14 +213,14 @@ static int warp_fw_init(struct warp_entry *warp)
 	/*  surpress warning message */
 	if (request_firmware_direct(&fw_entry, bin_name, &pdev->dev) != 0) {
 #ifdef CONFIG_WARP_WO_EMBEDDED_LOAD
-		warp_dbg(WARP_DBG_OFF,
+		warp_dbg(WARP_DBG_INF,
 			"%s:fw not available(/lib/firmware/%s), loading embedded version!\n",
 			__func__, bin_name);
 
 		ctrl->bin_size = warp_get_wo_bin_size(warp->idx);
 		ctrl->bin_mode = WO_FW_EMBEDDED;
 #else
-		warp_dbg(WARP_DBG_OFF,
+		warp_dbg(WARP_DBG_INF,
 				 "%s:fw not available(/lib/firmware/%s)!\n", __func__, bin_name);
 
 		goto err_out;
@@ -283,19 +283,19 @@ static int warp_fwdl_mcu_mode(struct warp_fwdl_ctrl *ctrl, struct wed_entry *wed
 
 		num_of_region = fw_info->num_of_region;
 
-		warp_dbg(WARP_DBG_OFF, "########## WO Firmware ##########\n");
-		warp_dbg(WARP_DBG_OFF, "Chip ID: 0x%04x\n", fw_info->chip_id);
-		warp_dbg(WARP_DBG_OFF, "ECO version:%d\n", fw_info->eco_ver);
+		warp_dbg(WARP_DBG_INF, "########## WO Firmware ##########\n");
+		warp_dbg(WARP_DBG_INF, "Chip ID: 0x%04x\n", fw_info->chip_id);
+		warp_dbg(WARP_DBG_INF, "ECO version:%d\n", fw_info->eco_ver);
 		fw_info_str[0] = '\0';
 		for (i = 0 ; i < sizeof(fw_info->ram_ver) ; i++)
 			strncat(fw_info_str, fw_info->ram_ver+i, sizeof(u8));
-		warp_dbg(WARP_DBG_OFF, "Version: %s\n", fw_info_str);
+		warp_dbg(WARP_DBG_INF, "Version: %s\n", fw_info_str);
 		fw_info_str[0] = '\0';
 		for (i = 0 ; i < sizeof(fw_info->ram_built_date) ; i++)
 			strncat(fw_info_str, fw_info->ram_built_date+i, sizeof(u8));
-		warp_dbg(WARP_DBG_OFF, "Build date: %s\n", fw_info_str);
-		warp_dbg(WARP_DBG_OFF, "Total region:%d\n", fw_info->num_of_region);
-		warp_dbg(WARP_DBG_OFF, "#################################\n");
+		warp_dbg(WARP_DBG_INF, "Build date: %s\n", fw_info_str);
+		warp_dbg(WARP_DBG_INF, "Total region:%d\n", fw_info->num_of_region);
+		warp_dbg(WARP_DBG_INF, "#################################\n");
 
 		for (i = 0; i < num_of_region; i++) {
 			struct fw_dl_buf region_info = {0};
@@ -304,7 +304,7 @@ static int warp_fwdl_mcu_mode(struct warp_fwdl_ctrl *ctrl, struct wed_entry *wed
 			u8 dl_feature_set = 0;
 			u8 j = 0;
 
-			warp_dbg(WARP_DBG_OFF, "Parsing tailer region %d\n", i);
+			warp_dbg(WARP_DBG_INF, "Parsing tailer region %d\n", i);
 
 			img_ptr = img_ptr_tail - FW_V3_COMMON_TAILER_SIZE - (num_of_region - i) * FW_V3_REGION_TAILER_SIZE;
 			img_get_32bit(&decomp_crc, &img_ptr, 1);
@@ -319,10 +319,10 @@ static int warp_fwdl_mcu_mode(struct warp_fwdl_ctrl *ctrl, struct wed_entry *wed
 			img_ptr += 4; /* bypass reserved field */
 
 			img_get_32bit(&dl_addr, &img_ptr, 1);
-			warp_dbg(WARP_DBG_OFF, "\tTarget address: 0x%x\n", dl_addr);
+			warp_dbg(WARP_DBG_INF, "\tTarget address: 0x%x\n", dl_addr);
 
 			img_get_32bit(&dl_len, &img_ptr, 1);
-			warp_dbg(WARP_DBG_OFF, "\tDownload size: %d\n", dl_len);
+			warp_dbg(WARP_DBG_INF, "\tDownload size: %d\n", dl_len);
 
 			if (dl_len > MAX_FWDL_SIZE) {
 				warp_dbg(WARP_DBG_ERR, "\terror:wrong fwdl size:%d\n", dl_len);
@@ -367,7 +367,7 @@ static int warp_fwdl_mcu_mode(struct warp_fwdl_ctrl *ctrl, struct wed_entry *wed
 
 static int warp_fwdl_host_mode(struct warp_fwdl_ctrl *ctrl, struct wed_entry *wed, u8 wed_idx)
 {
-	warp_dbg(WARP_DBG_OFF, "%s(): ko mode, don't need fwdl\n", __func__);
+	warp_dbg(WARP_DBG_INF, "%s(): ko mode, don't need fwdl\n", __func__);
 	return 0;
 }
 
@@ -383,10 +383,10 @@ static int warp_fwdl_ready_check_mcu_mode(struct warp_fwdl_ctrl *ctrl,
 	} while (v != 0 && !time_after(jiffies, timeout));
 
 	if (v != 0) {
-		warp_dbg(WARP_DBG_OFF, "\033[0;32;31m%s(): WO FW DL failed!\033[m\n", __func__);
+		warp_dbg(WARP_DBG_INF, "\033[0;32;31m%s(): WO FW DL failed!\033[m\n", __func__);
 		ret = -1;
 	} else {
-		warp_dbg(WARP_DBG_OFF, "%s(): wocpu is ready\n", __func__);
+		warp_dbg(WARP_DBG_INF, "%s(): wocpu is ready\n", __func__);
 	}
 
 	if (ctrl->bin_ptr) {
@@ -418,11 +418,11 @@ static int warp_fwdl_ready_check_host_mode(struct warp_fwdl_ctrl *ctrl,
 	complete(&wo_host_exist->fwdl_warp_notify_wo);
 	wait_for_completion(&wo_host_exist->fwdl_wo_notify_warp);
 	if (wo_host_exist->wed_idx != UNDEFINE_WED_IDX) {
-		warp_dbg(WARP_DBG_OFF, "%s(): wed_idx should be 0xff instead of %d\n", __func__,
+		warp_dbg(WARP_DBG_INF, "%s(): wed_idx should be 0xff instead of %d\n", __func__,
 			 wo_host_exist->wed_idx);
 		return -1;
 	}
-	warp_dbg(WARP_DBG_OFF, "%s(): wo get wed_idx, fwdl ready\n", __func__);
+	warp_dbg(WARP_DBG_INF, "%s(): wo get wed_idx, fwdl ready\n", __func__);
 
 	return 0;
 }

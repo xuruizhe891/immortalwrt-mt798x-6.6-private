@@ -293,11 +293,18 @@ int intern_debug_probe_cmd_call(RTMP_ADAPTER *pAd, uint32_t cmd_id, char *_arg0_
 	arg1_str = _arg1_str;
 	
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3,10,14))
+	/* rz: v9.2 | 2026-07-14 | FDB诊断宏kstrtoul返回值校验 | TL-7DR7230 v2 | protect: merge=ours
+	 * reason: CONFIG_FDB_SUPPORT使能后mt_fdb.c第297/300行kstrtoul()
+	 * 返回值未检查，被config.mk的-Werror(来自CONFIG_DBG_CFG=y)升级为编译错误。
+	 * 驱动原作者已有7条同类豁免，此处延续该策略。
+	 */
 	if (arg0_str)
-		kstrtoul(arg0_str, 16, (unsigned long *)&arg0);
+		if (kstrtoul(arg0_str, 16, (unsigned long *)&arg0) != 0)
+			return;
 
 	if (arg1_str)
-		kstrtoul(arg1_str, 16, (unsigned long *)&arg1);
+		if (kstrtoul(arg1_str, 16, (unsigned long *)&arg1) != 0)
+			return;
 #else
 	if (arg0_str)
 		strict_strtoul(arg0_str, 16, (unsigned long *)&arg0);
