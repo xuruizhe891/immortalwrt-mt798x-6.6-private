@@ -74,6 +74,11 @@ function diff_cfg(cfg1, cfg2)
     return diff
 end
 
+    -- rz: v9.1 | is_dbdc_dev 辅助函数 | TL-7DR7230 v2
+    -- reason: MT7992 闭源驱动在 DBDC 模式下对 ifup/ifdown 时序有严格要求。
+    --         原代码直接拼接 "_1_1" 取设备，如果驱动未初始化完成则 l1dat 表中
+    --         不存在此条目，dbdc_main_ifname 为 nil 随后被 ifup 传递导致 Lua 异常。
+    -- history: v9.1 中增加此函数和 nil 守卫，上游无此修改
 function is_dbdc_dev(dev)
     if not dev then
         return false
@@ -640,7 +645,8 @@ function mtwifi_cfg_setup(argv)
     if cfg.config.igmp ~= nil then
         dats.IgmpSnEnable = tostring(cfg.config.igmp)
     end
-    if cfg.config.legacy_rates ~= nil then
+    -- rz:v9.2 ECR-v9.2-007/008
+	if cfg.config.legacy_rates ~= nil then
         if cfg.config.legacy_rates == "ac" then
             dats.BasicRate = 48
         elseif cfg.config.legacy_rates == "n" then

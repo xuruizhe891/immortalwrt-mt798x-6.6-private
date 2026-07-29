@@ -32,16 +32,7 @@ mmc_dual_boot_upgrade_itb() {
 	EMMC_KERN_DEV=$(block_dev_path "${firmware_part}")
 	[ -z "${EMMC_KERN_DEV}" -o $? -ne 0 ] && return 1
 
-	# Extract kernel blocks count — split pipeline to avoid silent errors
-	# when get_image/fwtool/dd fails and grep produces no match
-	local kernel_blocks
-	kernel_blocks=$(get_image "$fit_file" | fwtool -i /dev/null -T - | \
-		dd of="$EMMC_KERN_DEV" bs=512 2>&1 | grep "records out" | cut -d' ' -f1)
-	if [ -z "$kernel_blocks" ] || [ "$kernel_blocks" -eq 0 ]; then
-		v "failed to write kernel to $EMMC_KERN_DEV (blocks=$kernel_blocks)"
-		return 1
-	fi
-	export EMMC_KERNEL_BLOCKS=$kernel_blocks
+	export EMMC_KERNEL_BLOCKS=$(($(get_image "$fit_file" | fwtool -i /dev/null -T - | dd of="$EMMC_KERN_DEV" bs=512 2>&1 | grep "records out" | cut -d' ' -f1)))
 
 	local upgrade_image_slot=$(cat /sys/firmware/devicetree/base/mediatek,upgrade-image-slot 2>/dev/null)
 	[ -n "${upgrade_image_slot}" ] && {

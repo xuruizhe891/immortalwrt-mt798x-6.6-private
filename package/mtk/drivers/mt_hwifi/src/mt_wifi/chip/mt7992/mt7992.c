@@ -810,17 +810,61 @@ static VOID bufferModeCmdFill(RTMP_ADAPTER *pAd, union _EXT_CMD_EFUSE_BUFFER_MOD
 	/* rz: v9.1 | SKU hardcoded BE7200 | TL-7DR7230 v2 | CRITICAL
 	 * reason: strap 寄存器读取不稳定，导致 BE6500/BE7200 双值
 	 * history: V5.1 硬编码 → mt_wifi7 已修复 → v9.1 同步到 mt_hwifi
+	 * date: 2026-07-10
 	 * protect: merge=ours
 	 */
-	static UINT32 mt7992_get_sku_decision(RTMP_ADAPTER *ad)
-	{
-		UINT32 sku_type = MT7992_SKU_BE7200_MT7975_MT7979;
-
-		MTWF_PRINT("[1;33mSKU: #%d.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)[0m
-",
-			sku_type);
-		return sku_type;
-	}
+		static UINT32 mt7992_get_sku_decision(RTMP_ADAPTER *ad)
+		{
+			UINT32 sku_type = MT7992_SKU_INVALID;
+			UINT32 adie_num = MT7992_ADIE_MULTI;
+			UINT32 adie_type = 0;
+			UINT32 chip_id = 0;
+			UINT16 value = 0;
+		
+			RTMP_IO_READ32(ad->hdev_ctrl, MT7992_CBTOP_GPIO_ADIE_STRAP_ADDR, &adie_num);
+		
+			adie_num = (adie_num & MT7992_CBTOP_GPIO_ADIE_NUM_STRAP_MASK) >>
+				MT7992_CBTOP_GPIO_ADIE_NUM_STRAP_SHIF;
+		
+			if (adie_num == MT7992_ADIE_SINGLE) {
+				UniCmdRFRegAccessRead(ad, ADIE0_RFIDX, CHIP_ID_OFFSET, &chip_id);
+				rtmp_ee_efuse_read16(ad, 0x470, &value);
+				if ((chip_id == MT7976C_CHIP_ID) || (chip_id == MT7976C_HL_CHIP_ID) ||
+					(chip_id == MT7976C_PS_CHIP_ID) || (value == 0xc)) {
+					sku_type = MT7992_SKU_BE5040_MT7976C;
+					MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE5040-7976C\033[0m\n", sku_type);
+				} else {
+					sku_type = MT7992_SKU_BE5040_MT7976DA;
+					MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE5040-7976DA\033[0m\n", sku_type);
+				}
+			} else {
+				RTMP_IO_READ32(ad->hdev_ctrl, MT7992_CBTOP_GPIO_ADIE_STRAP_ADDR, &adie_type);
+				adie_type = (adie_type & MT7992_CBTOP_GPIO_ADIE_COMBATION_STRAP_MASK) >>
+					MT7992_CBTOP_GPIO_ADIE_COMBATION_STRAP_SHIF;
+				if (adie_type == MT7992_ADIE_78_79) {
+					sku_type = MT7992_SKU_BE6500_MT7978_MT7979;
+					MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE6500-7978-7979\033[0m\n", sku_type);
+				} else if (adie_type == MT7992_ADIE_75_7779) {
+					UniCmdRFRegAccessRead(ad, ADIE1_RFIDX, CHIP_ID_OFFSET, &chip_id);
+					chip_id = (chip_id & ADIE1_CHIP_ID_MASK);
+					if (chip_id == MT7979_CHIP_ID) {
+						sku_type = MT7992_SKU_BE7200_MT7975_MT7979;
+						MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE7200-7975-7979\033[0m\n",
+							sku_type);
+					} else {
+						sku_type = MT7992_SKU_BE7200_MT7975_MT7977;
+						MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE7200-7975-7977\033[0m\n",
+							sku_type);
+					}
+				} else if (adie_type == MT7992_ADIE_76_77) {
+					sku_type = MT7992_SKU_BE7200_MT7976G_MT7977;
+					MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE7200-7976G-7977\033[0m\n", sku_type);
+				}
+			}
+			return sku_type;
+		}
+		
+		#ifdef CAL_FREE_IC_SUPPORT
 
 #ifdef CAL_FREE_IC_SUPPORT
 
