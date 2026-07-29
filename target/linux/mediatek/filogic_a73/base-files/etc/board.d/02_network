@@ -191,8 +191,8 @@ mediatek_setup_macs()
 		wan_mac=$(macaddr_add $(cat /sys/class/net/eth0/address) 1)
 		;;
 	mediatek,mt7988*)
-		lan_mac=$(mtd_get_mac_binary factory "0xFFFF4")
-		wan_mac=$(mtd_get_mac_binary factory "0xFFFFA")
+		lan_mac=$(mtd_get_mac_binary "Factory" "0xFFFF4")
+		wan_mac=$(mtd_get_mac_binary "Factory" "0xFFFFA")
 		;;
 	tplink,tl-7dr7299-v1)
 		label_mac=$(get_mac_label)
@@ -202,19 +202,6 @@ mediatek_setup_macs()
 		local b0mac="$(macaddr_add $label_mac 0)"
 		echo "MacAddress_Default=$b0mac" >> ${b0dat}
 		local b1mac="$(macaddr_add $label_mac 2)"
-		echo "MacAddress_Default=$b1mac" >> ${b1dat}
-		;;
-	tplink,tl-7dr7230-v1|\
-	tplink,tl-7dr7230-v2)
-		label_mac=$(mtd_get_mac_binary factory 0x1e001c)
-		local b0dat="$(l1dat if2dat ra0)"
-		local b1dat="$(l1dat if2dat rai0)"
-
-		# MAC 分配：gmac0=base+0(eth0)  gmac1=base+1(wan)
-		#           band0=base+2(ra0)   band1=base+3(rai0)
-		local b0mac="$(macaddr_add $label_mac 2)"
-		echo "MacAddress_Default=$b0mac" >> ${b0dat}
-		local b1mac="$(macaddr_add $label_mac 3)"
 		echo "MacAddress_Default=$b1mac" >> ${b1dat}
 		;;
 esac
