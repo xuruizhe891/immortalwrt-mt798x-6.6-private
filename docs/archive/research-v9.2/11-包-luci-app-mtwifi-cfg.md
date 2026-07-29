@@ -552,3 +552,97 @@ iwpriv ra0 show
 | 2026-06-15 | 第 3.1 节 | `l1profile.dat` 示例从单频 MT7988 模板替换为 `package/mtk/drivers/wifi-profile/files/mt7992/l1profile.dat` 的真实 DBDC 内容 | 早期整理时直接复制了旧项目/单频模板的示例，未按当前仓库 MT7992 实际文件核对 |
 | 2026-06-15 | 第 3.3 节 | 删除 `l1util get <dev> band` 等不存在字段，补充 `subidx`、`profile_path`、`nvram_zone` 及 `idx2if`/`if2dat`/`if2zone`/`if2dbdcidx` 等实际可用命令 | 未核对 `package/mtk/applications/mtwifi-cfg/files/l1util/l1util` 源码，复制了错误字段 |
 | 2026-06-15 | 第 7.2 节 | 说明 WiFi 接口由 WHNAT/WARP 运行时动态注册，DTS `ext-devices-prefix` 不用于 WiFi | 混淆了静态 `ext-devices`/`ext-devices-prefix` 与 WHNAT 动态 hook 的注册机制，未核对 `hnat.c` / `hnat_nf_hook.c` 实际逻辑 |
+
+---
+
+## 11. 补充说明
+
+### 11.1 mt_hwifi vs mt_wifi7 的分层依赖关系
+
+`mt_wifi7` 和 `mt_hwifi` 不是冗余的两套驱动，而是**分层依赖**关系：
+
+```
+mt_wifi_cmn  (AutoLoad 55)  ← 符号导出层
+  └── mt_wifi7  → 产出 mt_wifi.ko  (AutoLoad 60)  ← 核心 WiFi 驱动
+        └── mt_hwifi  → 产出 mtk_hwifi.ko + 芯片 .ko  (AutoLoad 60)  ← HW 抽象层
+```
+
+**mt_wifi_cmn — 符号导出层**（`package/mtk/drivers/mt_wifi_cmn/`）
+
+仅 3 个源文件（420 行 C + 151 行头文件），提供 `mt_` 前缀的内核 API 包装函数，包括：
+
+- RCU：`mt_rcu_read_lock/unlock`、`mt_call_rcu`、`mt_synchronize_rcu`
+- 时间：`mt_ktime_get`、`mt_ktime_get_with_offset`、`mt_ktime_get_boottime_ns`
+- 固件：`mt_firmware_request_nowarn`
+- 工作队列、debugfs、IDR、crypto AEAD 等
+
+设计意图：通过 `mt_` 前缀将内核内部 API 间接化，解决跨模块符号依赖和内核版本兼容问题（如 `kallsyms_lookup_name` 在 kernel > 5.7 后不可用）。
+
+**mt_wifi7 — 核心驱动**（`package/mtk/drivers/mt_wifi7/`）
+
+编译 `mt_wifi_ap/` 目录，产出单一 `mt_wifi.ko`。`config.in`（1304 行）控制 WiFi 功能特性（802.11ax/be、AP/STA、WPA3、MBSSID、APCLI 等 290+ 个 KCONFIG 选项），以及选择第一/第二/第三接口的芯片型号。
+
+**mt_hwifi — HW 抽象层**（`package/mtk/drivers/mt_hwifi/`）
+
+编译 `wlan_hwifi/` 目录，产出 `mtk_hwifi.ko` + 各芯片独立模块（`mt7992.ko`、`mt7990.ko` 等）。`config.in`（216 行）控制 HW 抽象层特性（PCIe/WED/NPU 支持）、固件版本选择（按 SKU+日期版本），以及选择哪些芯片 .ko 被编译。
+
+两套包的 `src/` 目录源码完全相同，但 Makefile 编译不同的子目录：`mt_wifi7` 编译 `mt_wifi_ap/`，`mt_hwifi` 编译 `wlan_hwifi/`。二者**共存**：`mt_hwifi` 的 DEPENDS 声明了 `+kmod-mt_wifi7 +kmod-mt_wifi_cmn`。
+
+### 11.2 驱动 ko 加载链
+
+AutoLoad 顺序（数字越小越先加载）：
+
+```
+mt_wifi_cmn(55) → mt_wifi(60) → mtk_hwifi(60) → connac_if → mtk_pci
+→ mtk_wed(60) → mt7992(66) → mtk_warp(60)
+```
+
+- `mt_wifi_cmn`：最底层共享层，先加载
+- `mt_wifi`（来自 mt_wifi7）：核心 WiFi 驱动，依赖 `mt_wifi_cmn`
+- `mtk_hwifi`（来自 mt_hwifi）：HW 抽象层，依赖 `mt_wifi7` 和 `mt_wifi_cmn`
+- `connac_if` / `mtk_pci`：CONNAC 接口和 PCIe 驱动
+- `mtk_wed`：WiFi Ethernet Dispatcher
+- `mt7992`：MT7992 芯片驱动（AutoLoad 66，最后加载）
+- `mtk_warp`：WARP 硬件加速代理
+
+**两套驱动的 patches 差异**：
+
+| 包 | 补丁数 | 内容 |
+|---|---|---|
+| `mt_wifi_cmn` | 1 | `001-add-ktime-get-real-ts64-wrapper.patch` |
+| `mt_wifi7` | 3 | `970-fix-linux-6.6-fortify-warnings.patch`、`971-fix-gpl-symbol-ktime-get.patch`、`972-fix-PeerProbeReqSanity.patch` |
+| `mt_hwifi` | 1 | `010-fix-fortify-mcu-wm-restart.patch` |
+
+`mt_wifi7` 补丁最多，主要修复 Linux 6.6 内核兼容性问题（fortify 警告、GPL 符号导出）。
+
+### 11.3 OWE 扫描限制
+
+驱动侧 `Get_ScanSecurityMode` 函数（`cmm_cfg.c:14241-14278`）是 10 值条件链：
+
+```
+None → WEP → WPA → WPA2 → WPA-WPA2 → WPA-ENT → WPA2-ENT
+→ WPA-WPA2-ENT → WPA3-SAE → WPA2+WPA3 → WPA3-ENT
+```
+
+该函数**不包含 OWE 分类**。即使 `.dat` 写 `AuthMode=OWE` 且驱动按 OWE 运行，扫描阶段无法将对端 OWE AP 识别为 Enhanced Open 类型，导致 OWE AP 在扫描结果中显示不正确。此为驱动层已知限制，与 LuCI 或 `mtwifi-cfg` 无关。
+
+### 11.4 5g-modem 路径纠正
+
+5g-modem 实际位于 `package/mtk/applications/5g-modem/`，而非 `package/mtk/drivers/5g-modem/`。这是一个包含 21 个子目录的大型 5G 模组支持包：
+
+**内核模块（6 个）**：
+
+| 模块 | .ko | 硬件 |
+|------|-----|------|
+| `quectel_Gobinet` | `GobiNet.ko` | Quectel USB Gobinet |
+| `quectel_QMI_WWAN` | `qmi_wwan_q.ko` | Quectel USB QMI WWAN |
+| `quectel_MHI` | `pcie_mhi.ko` | Quectel PCIe MHI |
+| `quectel_SRPD_PCIE` | `sprd_pcie.ko` | 展讯(SPRD) PCIe |
+| `fibocom_MHI` | `pcie_mhi_fb.ko` | Fibocom PCIe MHI |
+| `fibocom_QMI_WWAN` | `qmi_wwan_f.ko` | Fibocom USB QMI WWAN |
+
+**拨号工具（4 个）**：`quectel-cm-5G`、`fibocom-dial`、`meig-cm`、`ndisc`
+
+**LuCI 应用（8 个）**：`luci-app-modem`、`luci-app-cpe`、`luci-app-hypermodem`、`luci-app-usbmodem`、`luci-app-pcimodem`、`luci-app-gobinetmodem`、`luci-app-spdmodem`、`luci-app-sms-tool`
+
+**当前 .config 状态**：所有 5g-modem 相关包均未选中（`not set`），不参与编译。5g-modem 是独立可选的 USB/PCIe WWAN 模组支持，与 MT7988 SoC 编译完全无关。

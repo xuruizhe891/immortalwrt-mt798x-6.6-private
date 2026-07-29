@@ -536,3 +536,113 @@ iwpriv <vif> set AssocReqRssiThres=<val>
 | 时间 | 位置 | 修正内容 | 原错误原因 |
 |------|------|----------|------------|
 | 2026-06-15 | 第 6.1 节 | 补充说明 `string.find(profile, "dbdc")` 对当前 MT7992 `.dat` 路径会失效，建议用 `main_ifname` 是否含 `;` 判断 DBDC | 未核对当前 `l1profile.dat` 实际内容，直接沿用旧项目/旧芯片的 `dbdc` 命名假设 |
+
+---
+
+## 9. 配置参考速查
+
+> 本表综合 `wireless-mtk.js`（LuCI UI 定义）、`netifd/mtwifi.sh`（netifd `config_add_*` 声明）、`mtwifi_defs.lua`（dat 映射表）三方信息。
+
+### 9.1 UCI 设备级（wifi-device）完整配置项
+
+netifd 声明：`config_add_int txpower beacon_int he_bss_color gi` / `config_add_boolean mu_beamformer dbdc_main whnat ldpc stbc igmp sr_enable` / `config_add_string country twt legacy_rates`。
+
+| UCI 选项 | 类型 | UI 控件 | 简要说明 |
+|----------|------|---------|----------|
+| `txpower` | int | Value, range(1,100) | 最大发射功率百分比，默认 100（detect 生成） |
+| `beacon_int` | int | Value, range(20,999) | Beacon 帧发送间隔，仅 `dbdc_main=1` 时生效，默认 100 TU |
+| `he_bss_color` | int | Value, range(0,63) | BSS Color（802.11ax/be），留空或 0 时保持 dat 模板默认 255（驱动自动选择） |
+| `gi` | int | ListValue（UI 下拉选 Guard Interval 组合） | 保护间隔（Guard Interval），netifd 声明为 int |
+| `mu_beamformer` | boolean | Flag, default=disabled | MU-MIMO 波束成形发射，依赖 HE/VHT/EHT 模式 |
+| `dbdc_main` | boolean | —（detect 脚本设定，UI 不暴露） | 是否 DBDC 主 band。subidx=1 设为 1，subidx=2 设为 0 |
+| `whnat` | boolean | Flag, default=enabled | 无线硬件 NAT 加速，写 `WHNAT` dat 字段（芯片级），变更触发驱动重装 |
+| `ldpc` | boolean | Flag（UI: LDPC 编码） | LDPC 低密度奇偶校验编码 |
+| `stbc` | boolean | Flag（UI: 空时块编码） | 空时块编码（Space-Time Block Coding） |
+| `igmp` | boolean | Flag（UI: IGMP 侦听） | IGMP Snooping 组播侦听 |
+| ~~`force_ax`~~ | — | **已删除（v9.1）** | 原用于强制启用 AX 模式，后改为通过 `htmode` 直接选择 AX/BE。替代项：`sr_enable`（空间复用，Spatial Reuse） |
+| `country` | string | CBIWifiCountryValue，验证 `^[A-Z0-9][A-Z0-9]$` | 国家码，默认 `US`（detect 生成） |
+| `twt` | string | ListValue：`''` / `'1'` / `'2'` | Target Wake Time 省电模式，依赖 HE/EHT |
+
+> **注意**：原 `force_ax` 选项已在 v9.1 commit `68390adaea` 中删除，同时新增 `sr_enable`（Flag，空间复用）和 `legacy_rates`（ListValue，最低支持速率）。netifd 声明的 device 级选项共 14 项（含 `sr_enable` 和 `legacy_rates`）；本表按用户指定列 13 项原列表。
+
+### 9.2 UCI 接口级（wifi-iface）完整配置项
+
+netifd 声明：`config_add_string ssid macfilter bssid kicklow assocthres macaddr` / `config_add_boolean mlo wmm hidden isolate ieee80211k bss_transition` / `config_add_int wpa_group_rekey frag rts dtim_period pmf` / `config_add_array maclist` / `config_add_boolean mumimo_dl mumimo_ul ofdma_dl ofdma_ul amsdu autoba uapsd`。
+
+| UCI 选项 | 类型 | UI 控件 | 简要说明 |
+|----------|------|---------|----------|
+| `ssid` | string | Value, maxlength(32) | 网络名，ap/sta 模式均适用 |
+| `macfilter` | string | ListValue：`''` / `allow` / `deny` | MAC 地址过滤策略，仅 ap 模式 |
+| `bssid` | string | Value(macaddr) | 目标 BSSID，仅 sta 模式，写入 dat `ApCliBssid` |
+| `kicklow` | int | Value, range(-100,0) | 弱信号剔除阈值(dBm)，通过 iwpriv `KickStaRssiLow` 下发 |
+| `assocthres` | int | Value, range(-100,0) | 弱信号接入阈值(dBm)，通过 iwpriv `AssocReqRssiThres` 下发 |
+| `macaddr` | string | Value(macaddr) | 覆盖 BSS 的 MAC 地址 |
+| `mlo` | boolean | Flag, default=disabled | 启用 MLO（Multi-Link Operation，Wi-Fi 7），仅 ap 模式 |
+| `wmm` | boolean | Flag, default=enabled | WMM QoS 模式，仅 ap 模式 |
+| `hidden` | boolean | Flag | 隐藏 SSID，仅 ap 模式 |
+| `isolate` | boolean | Flag | 客户端隔离（禁止 BSS 内客户端互通），仅 ap 模式 |
+| `ieee80211k` | boolean | Flag, default=enabled | 802.11k 无线资源测量，仅 ap 模式 |
+| `bss_transition` | boolean | Flag | 802.11v BSS Transition 漫游引导，仅 ap 模式 |
+| `wpa_group_rekey` | int | Value(uinteger), placeholder=3600 | GTK 组密钥更新间隔（秒），仅 ap 模式 |
+| `frag` | int | Value, min(256), placeholder=2346 | 分片阈值 |
+| `rts` | int | Value(uinteger), placeholder=2347 | RTS/CTS 阈值 |
+| `dtim_period` | int | Value, range(1,255), placeholder=1 | DTIM 间隔（Beacon 周期的倍数） |
+| `pmf` | int | （netifd 声明为 int，UI 通过 encryption 联动设置） | Protected Management Frame（802.11w），实际由 encryption 选择联动写入 dat `PMFMFPC`/`PMFMFSHA256` |
+| `maclist` | array | DynamicList(macaddr) | MAC 地址列表，配合 `macfilter` 使用 |
+| `mumimo_dl` | boolean | Flag, default=disabled | 下行 MU-MIMO（BE: `PpMuMimoDlEnable`，AX: `MuMimoDlEnable`） |
+| `mumimo_ul` | boolean | Flag, default=disabled | 上行 MU-MIMO（BE: `PpMuMimoUlEnable`，AX: `MuMimoUlEnable`） |
+| `ofdma_dl` | boolean | Flag, default=enabled | 下行 OFDMA（BE: `PpOfdmaDlEnable`，AX: `MuOfdmaDlEnable`） |
+| `ofdma_ul` | boolean | Flag, default=enabled | 上行 OFDMA（BE: `PpOfdmaUlEnable`，AX: `MuOfdmaUlEnable`） |
+| `amsdu` | boolean | Flag, default=enabled | A-MSDU 帧聚合 |
+| `autoba` | boolean | Flag, default=enabled | 自动 Block ACK 协商 |
+| `uapsd` | boolean | Flag, default=enabled | U-APSD 省电模式 |
+| `encryption` | string | ListValue（7 种模式） | 加密模式：`none` / `psk` / `psk2` / `psk-mixed` / `sae` / `sae-mixed` / `owe` |
+| `key` | string | Value(wpakey) | WPA 预共享密钥（LuCI 控件 `_wpa_key`，写入 uci `key`） |
+| `cipher` | string | ListValue（auto/ccmp/gcmp256，**不含 TKIP**） | 加密套件。mtwifi 分支不提供 TKIP 选项；仅 mac80211 分支保留 `tkip` / `tkip+ccmp` |
+
+> **说明**：`pmf` 在 netifd 声明为 `config_add_int`，但在 `wireless-mtk.js` 中不暴露为独立控件——其值由 `encryption` 选择联动决定：sae / sae-mixed 自动启用 PMF 并写入 dat 字段 `PMFMFPC=2`、`PMFMFSHA256=2`。`encryption` 和 `cipher` 的值通过 `mtwifi_defs.lua` 的 `enc2dat` 表映射为 dat 的 `AuthMode` + `EncrypType`。
+
+### 9.3 mtwifi vs mac80211 关键差异
+
+以下限制来自 MTK 闭源驱动，**非** LuCI 设计选择：
+
+| 特性 | mtwifi | mac80211 | 说明 |
+|------|--------|----------|------|
+| TKIP 加密 | ❌ 不支持 | ✅ 支持 | 代码注释："闭源驱动对 TKIP 支持不稳定"。`wireless-mtk.js` 加密套件下拉只显示 `auto`/`ccmp`/`gcmp256`，TKIP 选项仅在 `if (hwtype != 'mtwifi')` 分支存在 |
+| WEP | ❌ 不支持 | ✅ 支持 | 不提供 WEP 加密选项 |
+| WPA-EAP / 802.1X | ❌ 不支持 | ✅ 支持 | 无 RADIUS 配置项（v9.1 已删除 9 个 RADIUS 空壳控件） |
+| 802.11r FT over DS | ❌ 不支持 | ✅ 支持 | 快速漫游（Fast Transition over DS）不可用 |
+| 802.11w（PMF 独立配置） | ❌ 无独立控件 | ✅ 支持 | PMF 由 encryption 选择自动联动（sae/sae-mixed 自动启用） |
+| WDS | ❌ 不支持 | ✅ 支持 | WDS 模式不可用 |
+| Mesh / Ad-Hoc / Monitor | ❌ 不支持 | ✅ 支持 | 仅 ap / sta 两种模式 |
+| MLO（Multi-Link Op） | ✅ 支持 | ❌ 不支持 | Wi-Fi 7 MLO，通过 `mlo` Flag 控制 |
+| MBSSID 上限 | 最多 16 | 无硬限制 | BSS 数上限 16 |
+| AP 最少保留 | 至少 1 | 无硬限制 | 每个 radio 必须保留至少 1 个 AP BSS |
+| signal 显示 | 固定 100% | 实际获取 | 不获取实际信号强度 |
+| noise 显示 | 不显示 | 显示 | — |
+| channel_analysis | 移除 | 支持 | `luci-mod-status.json` 中移除该菜单项（依赖 mac80211） |
+
+**TKIP 在 mac80211 分支保留的证据**（`wireless-mtk.js`）：
+```javascript
+// mtwifi 分支：仅 auto / ccmp / gcmp256
+if (hwtype != 'mtwifi') {
+    // mac80211 分支额外提供 tkip / tkip+ccmp
+}
+```
+
+**enc2dat 映射表仍保留 TKIP 组合**（`mtwifi_defs.lua`），但 LuCI 对 mtwifi 设备不暴露这些选项，因此用户无法通过 UI 选择。若通过 CLI 直接设 uci `encryption='psk2+tkip'`，`mtwifi_cfg` 会正常转换 dat，但闭源驱动运行时行为未经验证。
+
+### 9.4 关键配置文件路径速查
+
+| 路径 | 用途 | 写入者/来源 |
+|------|------|------------|
+| `/etc/config/wireless` | UCI 无线配置（wifi-device + wifi-iface） | `detect_mtwifi()` 首次生成；LuCI/CLI `uci commit` |
+| `/etc/wireless/l1profile.dat` | L1 硬件 profile：设备→dat 文件映射、接口名定义 | `wifi-dats` 包安装 |
+| `/etc/wireless/mediatek/mt7992.b0.dat` | band0（2.4G）DAT 模板/运行时配置 | `wifi-dats` 包安装模板；`mtwifi_cfg` save_profile 更新 |
+| `/etc/wireless/mediatek/mt7992.b1.dat` | band1（5G）DAT 模板/运行时配置 | `wifi-dats` 包安装模板；`mtwifi_cfg` save_profile 更新 |
+| `/etc/wireless/mediatek/mt7992.1.dat` | 初始化 dat（芯片级：WHNAT=1, E2pAccessMode=2） | `wifi-dats` 包安装 |
+| `/tmp/mtwifi.lock` | 配置锁文件，串行化 mtwifi setup/teardown | `netifd/mtwifi.sh`（lock 命令） |
+| `/tmp/mtwifi.log` | mtwifi_cfg 运行日志（input JSON、diff、异常告警） | `mtwifi_utils.log2file()` |
+| `/tmp/mtwifi-defer-*.log` | DBDC 异步恢复日志（后台 `wifi up` 输出） | DBDC 异步恢复 shell |
+| `/tmp/mtwifi-defer-*.failed` | DBDC 异步恢复失败标记文件 | DBDC 异步恢复 shell |
+| `/tmp/mtwifi-defer-*.pid` | DBDC 异步恢复的 PID 文件 | DBDC 异步恢复 shell |

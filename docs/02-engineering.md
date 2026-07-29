@@ -16,16 +16,16 @@
 | `archive/vX.Y-work` | 历史档案 | 只读，保留旧阶段完整历史 |
 | `tmp/vX.Y-work` | AI 工作区 | 可自由实验，结果可丢弃 |
 
-周期：`tmp/v8.1-work` 工作，然后清理，提取到 `main` ，归档到 `archive/v8.1-work` ，开始 `tmp/v8.2-work`。
+周期：在当前 `tmp/v9.x-work` 工作，然后清理，提取到 `main`，归档到 `archive/v9.x-work`，开始下一阶段。
 
 ### 1.2 提交规范
 
 **前缀**：
 
-- `v8.1: <description>` — 设备适配、target（目标平台）配置、文档整理等阶段性内容
-- `fix: <description>` — 代码修复
 - `docs: <description>` — 文档改动
+- `fix: <description>` — 代码修复
 - `tmp: <description>` — 工作区临时记录（只在 `tmp/vX.Y-work` 使用，不进 `main`）
+- 阶段前缀（如 `v9.x: <description>`）— 阶段性汇总提交
 
 **要求**：
 
@@ -92,7 +92,7 @@ AI 可以写入：
 | `tmp/process-logs/` | 过程日志 |
 | `tmp/snapshots/` | 临时快照 |
 
-这些目录在 `tmp/vX.Y-work` 跟踪。当前阶段工作区为 `tmp/v8.1-work`；未提交文件可保留在 `tmp/ai-sessions/`。
+这些目录在 `tmp/vX.Y-work` 跟踪。当前阶段工作区为 `tmp/v9.x-work`。
 
 ---
 

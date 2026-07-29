@@ -5,6 +5,14 @@
 
 ---
 
+## 0. 仓库性质
+
+本仓库是 MT7988D + MT7992 的 ImmortalWrt 固件，本质上是一个 MTK SDK 构建产物。Wi-Fi 驱动栈、硬件加速引擎、和配置体系来自 MTK 专有方案，使用自有 OS 抽象层和私有接口。
+
+新会话启动后，在分析或修改任何行为之前，必须先阅读 `docs/03-知识文档使用指南.md` 开头的仓库技术构成说明。
+
+---
+
 ## 1. 技能（skill）调用强制规则
 
 以下情况出现时，**必须调用 `Skill()` 工具**，由运行时注入技能（skill）内容执行：
@@ -18,7 +26,7 @@
 | 改 SKILL.md 前言区（frontmatter）/ docs/01-rules.md 的节编号 | `03-cross-ref-sync` |
 | 写 commit message / docs / SKILL.md / hook stderr | `05-naming-discipline` |
 | 新 session 启动后用户首句是任务指令 | `07-session-resume` |
-| 单次 Edit/Write >30 行 / 读 ≥3 文件 / 跨 ≥2 文件写 | `04-delegate-to-agent` |
+| 单次 Edit/Write >50 行 / 读 ≥3 文件 / 跨 ≥2 文件写 | `04-delegate-to-agent` |
 
 ## 2. 分支模型
 
@@ -41,13 +49,13 @@
 - 历史档案完整保留
 - AI 工作区与主分支严格隔离
 
-本仓库基于 `0613-snapshots` 重建；`tmp/vX.Y-work` 用于存放 AI 临时过程和实验内容，阶段结束后需要清理。
+本仓库基于 `0613-snapshots` 重建；`tmp/vX.Y-work` 用于存放 AI 临时过程和实验内容，阶段结束后由 AI 提示用户清理（删除 `tmp/` 下不再需要的临时文件和 CONTEXT），经用户明确授权后执行删除。
 
 ## 5. 提交规范
 
 ### 5.1 main 提交格式
 
-- `v8.1: <description>` — 设备适配、target（目标平台）配置、文档整理等阶段性内容
+- `v9.x: <description>` — 设备适配、target（目标平台）配置、文档整理等阶段性内容
 - `fix: <description>` — 代码修复
 - `docs: <description>` — 文档改动
 - `tmp: <description>` — 工作区临时记录（只在 `tmp/vX.Y-work` 或 `tmp/ai-sessions/` 使用，不进 `main`）
@@ -58,6 +66,8 @@
 - 使用线性历史（rebase / cherry-pick，不用 merge commit）
 - 提交内容是代码、配置或用户确认的文档改动
 - 不写 AI 过程记录、CONTEXT、日记类内容进 `main`
+
+> **当前实际状态**：`main` 目前只接收上游变更同步，尚无本地代码改动合入。
 
 ## 6. 技能（skill）与钩子（hook）
 
@@ -100,28 +110,28 @@
 | `wip/pre-*` git tag | 本文档第 7.2 节 | 破坏性操作前快照 |
 | `local/v*` git tag | 用户约定 | 本地版本里程碑 |
 | `mt798x-mt799x-6.6-mtwifi` | 上游仓库 | 上游分支名 |
-| `ECR-版本-序号` 编号 | 本文档第 7.2 节；记录于 `docs/06-device/` | 设备适配变更记录编号（历史 `ECR-7.4-001`、`ECR-v5.0-002`；新阶段 `ECR-v8.1-004`、`ECR-v9.0-001`、`ECR-v9.1-debug-001` 到 `ECR-v9.1-debug-014`）。每条对应一次设备侧变更，含主题、提交、状态。 |
+| `ECR-vx.x-xxx` 编号（例如 `ECR-v9.1-001`）| 本文档第 7.2 节；记录于 `docs/06-device/` | 设备适配变更记录编号，随版本自动迭代。历史编号 `ECR-7.4-001`、`ECR-v5.0-002`、`ECR-v8.1-004` 等已归档。每条对应一次设备侧变更，含主题、提交、状态 |
 
-### 7.3 主动约束
+### 7.3 操作与沟通约束
 
+- 全程使用中文思考（reasoning/thinking 语言为中文），确保用户可审查推理过程
 - 只执行用户明确授权的操作
-- 不确定时先向用户确认，再执行
+- 不确定时先向用户完整解释不确认之处（尤其是 git 仓库操作时，用中文解释将要执行的具体步骤和影响），经用户确认后再执行
 - 在回复中用中文完整解释，不用仪式型（formulaic）表达
+- 破坏性操作前执行 `bash backup-repo.sh` 做仓库备份（脚本位于仓库根目录），再调用 `Skill(skill="06-pre-destructive-snapshot")` 打快照标签
 
 ## 8. 文档目录
 
-| 编号范围 | 目录 | 用途 |
-|----------|------|------|
-| 01-02 | `docs/01-rules.md` `docs/02-engineering.md` | AI 工作规则与工程工作流 |
-| 03-04 | `docs/05-research/` | 硬件平台（DTS设备树 / 内核以太网与交换驱动） |
-| 05-06 | `docs/05-research/` | 内核加速驱动（HNAT与PPE / WARP-WED卸载引擎） |
-| 07-09 | `docs/05-research/` | WiFi驱动（mt_wifi7驱动架构 / 固件与e2p / 高级特性） |
-| 10-11 | `docs/05-research/` | WiFi控制面与界面（mtwifi-cfg / luci-app-mtwifi-cfg） |
-| 12 | `docs/05-research/` | 网络加速（fullcone NAT与turboacc） |
-| 13-14 | `docs/05-research/` | 编译参考（编译宏完整参考 / 编译参数影响分析） |
-| 15-17 | `docs/06-device/` | 设备适配（ECR权威/ECR历史/已知问题与决策） |
-| 18-19 | `docs/` | 全系统研究总览 / 命令行排障手册 |
+| 编号 | 文件 | 用途 |
+|------|------|------|
+| 01 | `docs/01-rules.md` | AI 工作规则 |
+| 02 | `docs/02-engineering.md` | 工程工作流 |
+| 03 | `docs/03-知识文档使用指南.md` | 知识文档查阅路径 |
+| 04 | `docs/04-命令行排障手册.md` | 命令行排障手册 |
+| 0501-0527 | `docs/05-research/` | 深度知识文档 27 篇（MT7992 芯片/寄存器/交换/有线侧 HNAT/无线侧 WHNAT/内核补丁/wlan-hwifi/HwCtrl/Common/安全/AP/STA/Feature/OS 集成/卸载架构/WED/WOCPU/MCU/以太网/配置面/DTS/故障传播链/sr_cmd 空间复用/归档审计/iwpriv 手册/MCU 科普/编译宏参考） |
+| 0601-0699 | `docs/06-device/` | 设备适配（ECR 权威清单/已知问题与决策/变更日志与历史归档【已废弃】） |
 | — | `docs/archive/research-v8.1/` | 已归档的 v8.1 阶段研究文档 |
+| — | `docs/archive/research-v9.2/` | 已归档的 v9.2 旧工程层文档与 tmp 研究文档 |
 | — | `tmp/ai-sessions/` | AI 会话上下文（保留在工作区） |
 
 
