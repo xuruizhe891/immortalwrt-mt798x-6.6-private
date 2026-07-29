@@ -1,4 +1,15 @@
 /*
+ * rz: v9.2 | WCID 越界校验 + 字节序修复 + LocDone 守卫 | TL-7DR7230 v2
+ * reason: 固件事件回调中 u2WlanIdx/MLD ID 来自固件消息，无范围限制。直接传给
+ *         entry_get() 后解引用可能得到不在 WTBL 分配范围内的无效指针，触发
+ *         kernel panic。另外 all_sta_tx_rate 解析器缺少 le2cpu16 字节序转换，
+ *         与 tx_stat 解析器（第 7453 行已有此转换）不一致。
+ * history: v9.1-debug 三次提交累计完成 10 处 WCID 边界校验 + 1 处字节序修复
+ *          + 1 处 LocDone 守卫，v9.2 合并入主线。上游无此修改。
+ * date: 2026-07-03
+ * protect: merge=ours
+ */
+/*
  ***************************************************************************
  * MediaTek Inc.
  *
@@ -5602,6 +5613,7 @@ static void UniEventLocDone(
 		"ucSeqNum=%hhd\n", tag->ucSeqNum);
 
 	/* get pEntry */
+	/* rz: v9.2 | WCID LocDone 守卫 */
 	if (!IS_WCID_VALID(pAd, wcid))
 		return;
 

@@ -1,3 +1,10 @@
+# rz: v7.0 | wmcpu-reserved DTS 区域大小修正 | TL-7DR7230 v2
+# reason: 上游（padavanonly, 2025-07-07）在 9993.patch（又名 9999-2-mtwifi.patch）
+#         中新增 wmcpu_emi reserved-memory 节点时，size 写为 0x0（无效值）。
+#         本地在 0621V2 仓库重建时修正为 0x00100000（1 MB）。
+# history: 0cfb866f39 (2026-06-21) fix: restore TL-7DR local configuration
+# date: 2026-07-10
+# protect: merge=ours
 diff -u -r a/arch/arm64/boot/dts/mediatek/mt7988a.dtsi b/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
 --- a/arch/arm64/boot/dts/mediatek/mt7988a.dtsi	2025-07-02 01:09:25.192002459 +0800
 +++ b/arch/arm64/boot/dts/mediatek/mt7988a.dtsi	2025-07-05 00:04:21.642001693 +0800

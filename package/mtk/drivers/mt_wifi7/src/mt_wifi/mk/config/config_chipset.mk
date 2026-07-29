@@ -67,7 +67,14 @@ CONFIG_CAL_FREE_IC_SUPPORT=y
 CONFIG_PRE_CAL_SUPPORT=y
 CONFIG_SWACI_MECHANISM_SUPPORT=y
 CONFIG_CSI_SUPPORT=y
-# CONFIG_FDB_SUPPORT disabled per N12 analysis: can halt firmware CPU
+# rz: v9.2 | FDB_SUPPORT 禁用 + CSI_SUPPORT 启用 | TL-7DR7230 v2
+# reason: FDB_SUPPORT 诊断宏使能后，其内部状态机在 WiFi 运行期间会反复拉停固件 CPU
+#         (halt)，导致 DBDC 同步锁死和 WiFi panic。CSI_SUPPORT 仅在 config_chipset.mk
+#         中启用宏定义，不影响编译和运行时。
+# date: 2026-06-28
+# protect: merge=ours
+# history: v9.1-debug 日志分析定位 panic 根因后禁用，上游无此修改
+# MT7990/MT7992/MT7993 三个芯片配置块同步修改
 CONFIG_FDB_SUPPORT=n
 
 WFLAGS += -DSOFT_BIP_GMAC
@@ -136,7 +143,14 @@ CONFIG_PRE_CAL_SUPPORT=y
 CONFIG_RED_SUPPORT=y
 CONFIG_SWACI_MECHANISM_SUPPORT=y
 CONFIG_CSI_SUPPORT=y
-# CONFIG_FDB_SUPPORT disabled per N12 analysis: can halt firmware CPU
+# rz: v9.2 | FDB_SUPPORT 禁用 + CSI_SUPPORT 启用 | TL-7DR7230 v2
+# reason: FDB_SUPPORT 诊断宏使能后，其内部状态机在 WiFi 运行期间会反复拉停固件 CPU
+#         (halt)，导致 DBDC 同步锁死和 WiFi panic。CSI_SUPPORT 仅在 config_chipset.mk
+#         中启用宏定义，不影响编译和运行时。
+# date: 2026-06-28
+# protect: merge=ours
+# history: v9.1-debug 日志分析定位 panic 根因后禁用，上游无此修改
+# MT7990/MT7992/MT7993 三个芯片配置块同步修改
 CONFIG_FDB_SUPPORT=n
 
 WFLAGS += -DSOFT_BIP_GMAC
@@ -213,7 +227,14 @@ CONFIG_PRE_CAL_SUPPORT=y
 CONFIG_RED_SUPPORT=y
 CONFIG_SWACI_MECHANISM_SUPPORT=y
 CONFIG_CSI_SUPPORT=y
-# CONFIG_FDB_SUPPORT disabled per N12 analysis: can halt firmware CPU
+# rz: v9.2 | FDB_SUPPORT 禁用 + CSI_SUPPORT 启用 | TL-7DR7230 v2
+# reason: FDB_SUPPORT 诊断宏使能后，其内部状态机在 WiFi 运行期间会反复拉停固件 CPU
+#         (halt)，导致 DBDC 同步锁死和 WiFi panic。CSI_SUPPORT 仅在 config_chipset.mk
+#         中启用宏定义，不影响编译和运行时。
+# date: 2026-06-28
+# protect: merge=ours
+# history: v9.1-debug 日志分析定位 panic 根因后禁用，上游无此修改
+# MT7990/MT7992/MT7993 三个芯片配置块同步修改
 CONFIG_FDB_SUPPORT=n
 CONFIG_FPGA_MODE=y
 

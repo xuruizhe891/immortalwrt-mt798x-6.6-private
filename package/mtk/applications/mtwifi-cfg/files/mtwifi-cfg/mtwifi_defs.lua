@@ -113,8 +113,10 @@ mtwifi_defs.iwpriv_ap_cfgs = {
 mtwifi_defs.enc2dat = {
     -- enc = AuthMode, EncrypType
     -- rz: v8.1 | enc2dat completeness fix | TL-7DR7230 v2
-    -- 补齐 sae+ccmp / sae-mixed+ccmp 映射，修正 psk+tkip 的密码套件 bug
-    -- (原值写成 AES，与字面 TKIP 不符，导致 UI 选 WPA-PSK+TKIP 实际下发 AES)。
+    -- reason: 补齐 sae+ccmp / sae-mixed+ccmp 映射，修正 psk+tkip 的密码套件 bug
+    --         (原值写成 AES，与字面 TKIP 不符，导致 UI 选 WPA-PSK+TKIP 实际下发 AES)。
+    -- date: 2026-07-10
+    -- protect: merge=ours
     ["none"] = {"OPEN", "NONE"},
     ["sae"] = {"WPA3PSK", "AES"},
     ["sae+ccmp"] = {"WPA3PSK", "AES"},

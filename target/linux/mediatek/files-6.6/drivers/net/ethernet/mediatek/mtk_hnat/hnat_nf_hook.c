@@ -16,6 +16,7 @@
  * rz: v7.0 | HNAT PPD NULL pointer fix | TL-7DR7230 v2 | CRITICAL
  * reason: br-lan 未建立时 g_ppdev/ppd_dev 可能为 NULL，导致 panic
  * history: v7.0 增加 NULL 检查
+ * date: 2026-07-10
  * protect: merge=ours
  */
 

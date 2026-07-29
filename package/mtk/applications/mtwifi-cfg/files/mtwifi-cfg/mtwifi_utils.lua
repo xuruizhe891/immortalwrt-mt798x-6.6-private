@@ -83,6 +83,14 @@ function mtwifi_utils.token_get(str, n, v)
     return tmp[tonumber(n)] or v
 end
 
+    -- rz: v8.1 | wait_for_* 轮询函数族 | TL-7DR7230 v2
+    -- reason: MT7992 闭源驱动模块加载和网络接口出现存在时序不确定性。
+    --         原代码用固定 sleep(1)/sleep(3) 等待，在慢速启动（如 NAND 校验
+    --         失败后走识别路径）时可能不够，导致 ifup 操作失败。
+    -- date: 2026-06-21
+    -- protect: merge=ours
+    --         改为轮询等待，超时可配，更可靠。
+    -- history: v9.1 新增，上游无此系列函数
 function mtwifi_utils.wait_for_condition(check_fn, timeout, interval)
     timeout = timeout or 10
     interval = interval or 0.2

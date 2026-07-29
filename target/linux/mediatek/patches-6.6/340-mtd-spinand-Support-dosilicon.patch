@@ -3,6 +3,26 @@ From: Jon Lin <jon.lin@rock-chips.com>
 Date: Sun, 17 Oct 2021 09:51:39 +0800
 Subject: [PATCH] mtd: spinand: Support dosilicon
 
+rz: v7.0+ | Dosilicon SPI-NAND 驱动 | TL-7DR7230 v2 | CRITICAL
+# reason: 设备使用 Dosilicon SPI-NAND 芯片（非标准 SPI-NAND ID），
+#         需内核 spinand 驱动添加识别支持。
+# date: 2026-07-10
+# protect: merge=ours
+reason: TL-7DR7230 v2 使用 Dosilicon DS35 SPI-NAND 闪存。无此补丁则内核
+        无法识别 NAND 芯片，ubimkvol/rootfs_data 等全部不可用，系统无法启动。
+        GPL 原补丁来自 Rockchip SDK（Jon Lin, 2021-10-17），上游（vanilla
+        Linux）和 mt798x-mt799x-6.6-mtwifi 上游均已移除此补丁。
+history: 0613 仓库中引入，ECR-6.0-012 修复过 Makefile hunk 冲突，当前
+        Makefile hunk 仍需根据内核源码版本手动适配 fidelix.o 行位置。
+status: 功能正常，无缺陷。CASN page check failed 是预期行为——Dosilicon
+        DS35 芯片硬件不支持 CASN 参数页（MTK 提出的较新 SPI-NAND 标准），
+        内核 CASN 检测失败后走备选 ID 识别路径是标准流程。Winbond 等不支
+        持 CASN 的芯片走同样路径。此行为无法通过软件消除，也不影响功能。
+verify: Mon Jun 29 18:16:27 2026 kern.err kernel: spi-nand spi0.0: CASN
+        page check failed → Fallback to read ID → dosilicon SPI NAND was
+        found. 128 MiB, block size: 128 KiB, page size: 2048, OOB size: 128
+protect: merge=ours
+
 DS35X1GA, DS35Q2GA, DS35M1GA, DS35M2GA, DS35Q2GB, DS35M1GB, DS35Q1GB
 
 Change-Id: I5aeb0219f01dbe98d36b398e66b94ab31b07788e

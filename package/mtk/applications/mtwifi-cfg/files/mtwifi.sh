@@ -48,6 +48,12 @@ detect_mtwifi() {
 					set wireless.${dev}.channel=${channel}
 					set wireless.${dev}.txpower=100
 					set wireless.${dev}.htmode=${htmode}
+					# rz: v9.1 | 默认国家码改为 CN | TL-7DR7230 v2
+					# reason: 上游默认为 US（FCC 管制域），在中国使用可能因监管
+					#         域不匹配导致部分信道不可用或发射功率受限。
+					# history: v9.1 修改，上游仍为 US
+					# date: 2026-06-23
+					# protect: merge=ours
 					set wireless.${dev}.country=CN
 					set wireless.${dev}.mu_beamformer=1
 					set wireless.${dev}.noscan=${htbsscoex}
