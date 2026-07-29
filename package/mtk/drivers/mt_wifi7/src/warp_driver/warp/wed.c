@@ -388,6 +388,17 @@ int wed_acquire_rx_token(
 	return 0;
 }
 
+/* rz: v9.2 | wed_release_rx_token 空实现分析 | TL-7DR7230 v2
+ * reason: 上游根据 padavanonly（2025-08-26）发布的 MTK WiFi 7 WARP 驱动
+ *         （源自 MT7988/MT7992 闭源 SDK 代码），此函数体为 int ret=-1; return ret;。
+ *         调用方 wed_rx_bm_token_deinit()（warp_rx_bm.c:218）检查 == 0 才走成功路径，
+ *         失败路径仅打印 WARP_DBG_LOU 调试信息，不做回滚。
+ *         Token 释放由 WED_RX_BM 硬件自动管理（参见 rx_dma_cb_exit 注释），
+ *         驱动层的 token release 函数可能仅为预留接口（stub），尚未完成实现。
+ *         MTK 闭源 SDK 无额外文档或参考实现可确认该函数是否应返回 0 或 -1。
+ *         保守策略：保持与上游一致（返回 -1），不做修改。
+ * history: 上游原始 → v8.1 fix 返回 0（无充分验证）→ v9.2 回退为上游原始
+ */
 int wed_release_rx_token(
 	struct wed_entry *wed,
 	u32 token_id)
