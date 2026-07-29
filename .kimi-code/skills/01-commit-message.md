@@ -7,10 +7,10 @@ whenToUse: 即将执行 git commit / git commit -m / git commit --amend 时（�
 按以下顺序核对 message：
 
 1. **类型前缀**必须是以下之一：
-   - `v8.1:` 设备适配、target 配置、文档整理等阶段性内容
-   - `fix:` 代码修复
    - `docs:` 文档改动
+   - `fix:` 代码修复
    - `tmp:` 工作区临时记录（只在 `tmp/vX.Y-work` 或 `tmp/ai-sessions/` 使用，不进 `main`）
+   - 阶段前缀（如 `v9.x:`）— 设备适配、target 配置、文档整理等阶段性内容
 
 2. **AI 会话归档**（`tmp/ai-sessions/CONTEXT-*.md`）写入 `tmp/ai-sessions/` 后，默认提交到 `tmp/vX.Y-work` 分支；用户明确要求不提交时才只保留在工作区。
 

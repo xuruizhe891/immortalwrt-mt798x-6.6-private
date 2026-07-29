@@ -1,17 +1,22 @@
 ---
-description: 新 session 启动后用户首句是任务指令时，立即执行上下文恢复 3 步，不待用户额外提示。
+description: 新 session 启动后用户首句是任务指令时，立即执行上下文恢复，不待用户额外提示。
 type: inline
 whenToUse: 新 session 启动后用户首句直接给指令 / 提到具体路径 / 提到 commit hash / 提到本仓 / 含「检查」「继续」「还原」「记忆」「恢复」字面（literal）；或本会话至今没读过 docs/01-rules.md 而正要做仓内文件操作。
 ---
 
 按顺序执行完成后才回应用户的首句任务。
 
-1. **记录当前分支和 HEAD**：先执行 `git branch --show-current && git rev-parse HEAD`，记录当前分支名和 HEAD hash。**不要自动切分支**。然后 **读规则全文**：`Read docs/01-rules.md`（≤200 行，全读）。读完知道当前规则边界。
+1. **记录当前分支和 HEAD**：执行 `git branch --show-current && git rev-parse HEAD`，记录当前分支名和 HEAD hash。不自动切分支。
 
-2. **检查仓库当前状态**：`git status --short && git log --oneline -10 && git tag --sort=-creatordate | head -5`。把 HEAD hash + 上次 commit 标题 + 最新 wip/pre-* tag 记到当前上下文。
+2. **阅读仓库规则与技术构成（强制）**：按顺序阅读以下三个文件，建立完整的仓库认知：
+   - `Read docs/01-rules.md` — AI 工作规则（含第 0 节仓库性质）
+   - `Read docs/02-engineering.md` — 工程工作流（分支模型、提交规范、上游同步）
+   - `Read docs/03-知识文档使用指南.md` 开头 — 仓库技术构成（硬件数据路径、驱动栈、配置体系）
 
-3. **读取最新会话归档**：`ls tmp/ai-sessions/CONTEXT-*.md | sort | tail -1` 找最新 CONTEXT，`Read` 全文。重点提取「未决问题」和「下一步计划」。
+3. **检查仓库当前状态**：`git status --short && git log --oneline -10 && git tag --sort=-creatordate | head -5`。记录 HEAD hash、最新提交标题、最近的 wip/pre-* 标签。
 
-4. **回应用户首句前**先报告本仓 HEAD + 上次会话最后做了什么 + 是否有未决项。这样用户能立刻判断恢复的状态是否正确。
+4. **读取会话归档**：从 `tmp/ai-sessions/` 中读取最新 CONTEXT（至少最新一份，必要时向前翻阅更多以获取完整上下文）。提取未决问题和下一步计划。
 
-只读 docs/01-rules.md 和最新 CONTEXT 作为恢复依据。读完先汇报状态，改文件需用户首句明确要求。
+5. **向用户汇报恢复状态**：报告当前 HEAD、上次会话的关键结论、以及未决项。用户确认后继续执行首句任务。
+
+恢复期间不修改任何文件，仅在用户首句明确要求时才执行文件改动。

@@ -11,14 +11,14 @@
 
 | 场景关键词 | 必须调用的 skill |
 |---|---|
-| "备份上下文" / "存档" / 上下文压缩 / context-archive 的 whenToUse 命中 | `Skill(skill="context-archive")` |
-| 即将 git commit（任何 message） | `Skill(skill="commit-message")` |
-| 即将 reset --hard / rm -rf 仓库内 / push --force / branch -D / rebase / filter-branch | `Skill(skill="pre-destructive-snapshot")` |
-| 用户说"拉上游" / "同步 origin" / 即将 git fetch origin | `Skill(skill="upstream-pull-only")` |
-| 即将改 SKILL.md 的 frontmatter / docs/01-rules.md 的节编号 | `Skill(skill="cross-ref-sync")` |
-| 即将写 commit message / docs / SKILL.md / hook stderr | `Skill(skill="naming-discipline")` |
-| 新 session 启动后用户首句是任务指令 | `Skill(skill="session-resume")` |
-| 单次 Edit/Write >30 行 / 读 ≥3 个文件 / 跨 ≥2 文件写 / 全链路任务 | `Skill(skill="delegate-to-agent")` |
+| "备份上下文" / "存档" / 上下文压缩 / 02-context-archive 的 whenToUse 命中 | `Skill(skill="02-context-archive")` |
+| 即将 git commit（任何 message） | `Skill(skill="01-commit-message")` |
+| 即将 reset --hard / rm -rf 仓库内 / push --force / branch -D / rebase / filter-branch | `Skill(skill="06-pre-destructive-snapshot")` |
+| 用户说"拉上游" / "同步 origin" / 即将 git fetch origin | `Skill(skill="08-upstream-pull-only")` |
+| 即将改 SKILL.md 的 frontmatter / docs/01-rules.md 的节编号 | `Skill(skill="03-cross-ref-sync")` |
+| 即将写 commit message / docs / SKILL.md / hook stderr | `Skill(skill="05-naming-discipline")` |
+| 新 session 启动后用户首句是任务指令 | `Skill(skill="07-session-resume")` |
+| 单次 Edit/Write >50 行 / 读 ≥3 个文件 / 跨 ≥2 文件写 / 全链路任务 | `Skill(skill="04-delegate-to-agent")` |
 
 **为什么这一条最重要**：skill 调用率 0 是本仓反复出现的问题。skill 内容是对的，whenToUse 是精准的，但模型看到匹配场景后不调 `Skill()` 工具，而是手动读 SKILL.md 执行——这等于跳过了 skill 注册系统。调用 `Skill()` 会让运行时把 skill 内容注入为 user message，比模型自己"记得"更可靠。
 
@@ -35,27 +35,30 @@
 
 ---
 
-## 3. 仓内规则总章
+## 3. 仓内规则与文档
 
-`docs/01-rules.md` 是全部 AI 工作规则。本文件只列最易违反的：
+**规则**：`docs/01-rules.md` 是全部 AI 工作规则。本文件只列最易违反的。
 
-- 每个操作、每个方案都要用**完整的中文句子**解释清楚：做什么、为什么、影响范围、怎么回退
-- 需要字母序列、数字编号、缩写代号时，先向用户说明用途，用户同意并写入文档后才能使用
-- AI 过程记录、CONTEXT、日记类内容只写入 `tmp/ai-sessions/` 或 `tmp/vX.Y-work`，`main` 只接收代码、配置和用户确认的文档改动
-- 写入 `main` / `archive/*` 前必须得到用户明确授权
-- commit message 用类型前缀（`v8.1:` / `fix:` / `docs:` / `tmp:`）
-- 改 SKILL.md 前看 `docs/01-rules.md` 第 6 节
+**技术构成**：`docs/03-知识文档使用指南.md` 开头完整介绍了本仓库的技术架构——从硬件数据路径到配置体系。分析任何问题前，建议先看该文档建立系统心智模型。
+
+规则要点：
+
+- 每个操作、每个方案都要用完整中文句子解释：做什么、为什么、影响范围、怎么回退
+- 字母序列、数字编号、缩写代号先向用户说明用途，用户同意并登记到文档后才能使用
+- AI 过程记录、CONTEXT、日记只写入 `tmp/ai-sessions/` 或 `tmp/vX.Y-work`
+- `main` 只接受代码、配置和用户确认的文档改动，写入 `main` / `archive/*` 必须得到用户明确授权
+- commit message 用类型前缀（`docs:` / `fix:` / `tmp:` / 阶段前缀如 `v9.x:`）
+- 改 SKILL.md 前调用 `Skill(skill="03-cross-ref-sync")` 检查跨文档引用
 
 ---
 
 ## 4. 项目概述
 
-- **仓库**：`/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2`
 - **内容**：immortalwrt MT798x OpenWrt 固件，TL-7DR7230 v2 设备适配
 - **上游**：`https://github.com/padavanonly/immortalwrt-mt798x-6.6.git`
-- **构建**：标准 OpenWrt buildroot（`make menuconfig` → `make -j$(nproc)`）
+- **构建**：OpenWrt buildroot（`make menuconfig` → `make -j$(nproc)`）
 - **设备 DTS**：`target/linux/mediatek/dts/mt7988d-tplink-tl-7dr7230-v2.dts`
-- **当前阶段**：v8.1，device 适配 baseline 已完成，待编译验证
+- **当前阶段**：v9.x，设备适配基线完成
 
 ---
 
@@ -63,50 +66,29 @@
 
 新 session 启动后（用户首句是任务指令时）：
 
-1. 记录当前分支和 HEAD；**不要自动切分支**
-2. 调用 `Skill(skill="session-resume")` 执行恢复流程
-3. 恢复流程会读 `docs/01-rules.md` + git status + `tmp/ai-sessions/` 最新 CONTEXT
+1. 记录当前分支和 HEAD，不自动切分支
+2. 调用 `Skill(skill="07-session-resume")` 执行恢复流程
+3. 恢复流程会读 `docs/01-rules.md`（含第 0 节仓库性质指向 `docs/03-知识文档使用指南.md`）+ git status + `tmp/ai-sessions/` 最新 CONTEXT
 
 ---
 
-## 6. 主动约束
+## 6. 操作边界
 
-- 只执行用户明确授权的操作
-- 不确定时先向用户确认，再执行
-- push origin 只在用户明确要求时讨论，默认只从上游拉取
-- 改 `docs/01-rules.md` 需用户明确授权
-- 启动 AGENTS.md 修订流程需用户明确授权
-- 改 `AGENTS.md` 或 `.kimi-code/hooks/*.sh` 后，提醒用户同步 `/home/rz/.kimi-code/config.toml` 的 `[[hooks]]` 路径
+- 操作以用户授权为边界
+- 有疑问先确认再执行
+- 与上游保持 pull-only 关系，push 由用户决定
+- `docs/01-rules.md` 的修改经用户确认后执行
+- AGENTS.md 的修订经用户确认后执行。若发现 AGENTS.md 内容与当前仓库基线不一致，先提醒用户注意，经用户二次文字确认后方可修订
+- 新 skill / hook / 编号体系由用户发起，AI 不主动建议创建
 - 仓内文档只放与仓库直接相关的内容
-- 新口令 / 新编号体系 / 新 skill / 新 hook 需用户明确要求后再创建
 
 ---
 
 ## 7. Hook 配置
 
-本仓库使用 kimi-code PreToolUse hook 做两件事：
+本仓库使用 kimi-code PreToolUse hook：
 
-1. **Edit/Write `.kimi-code/skills/**/SKILL.md` 时**：校验 frontmatter 是否完整，内容是否含未登记字母代号或仪式型词。
-2. **Bash 执行 destructive 命令时**：检查是否已打 `wip/pre-*` 快照 tag。
+1. **Edit/Write `.kimi-code/skills/**/SKILL.md`** — 校验 frontmatter 完整性和命名规范
+2. **Bash destructive 命令** — 检查是否已打 `wip/pre-*` 快照 tag
 
-把下面整块内容复制到 `.kimi-code/config.toml`。**请确认路径是 `0621V2`**：
-
-```toml
-[[hooks]]
-event = "PreToolUse"
-matcher = "^(Edit|Write)$"
-command = "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/.kimi-code/hooks/skill-edit-guard.sh"
-timeout = 5
-
-[[hooks]]
-event = "PreToolUse"
-matcher = "^Bash$"
-command = "/mnt/sda2/home/rz/immortalwrt-mt798x-6.6-mtwifi-0621V2/.kimi-code/hooks/destructive-bash-guard.sh"
-timeout = 5
-```
-
-修改 `config.toml` 后需**重启 kimi-code CLI** 才会生效。验证命令：
-
-```bash
-bash .kimi-code/hooks/test-hooks.sh
-```
+Hook 脚本在本仓 `.kimi-code/hooks/` 下。配置路径需指向当前仓库的实际路径，修改 `config.toml` 后重启 kimi-code CLI 生效。
