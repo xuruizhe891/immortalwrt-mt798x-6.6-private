@@ -312,7 +312,7 @@ uint16_t MT7992_DNL_CAL_ABAND_BW20_FREQ[] = {
 uint16_t MT7992_DNL_CAL_BW20_FREQ[] = {
 	2412, 2442, 2472,
 	4960, 5060, 5180, 5240, 5260, 5320, 5340, 5480,
-	5500, 5560, 5580, 5640, 660, 5720, 5785, 5845};
+	5500, 5560, 5580, 5640, 5660, 5720, 5785, 5845};
 
 uint16_t MT7992_DNL_CAL_GBAND_BW20_CH[] = {1, 7, 13};
 uint16_t MT7992_DNL_CAL_ABAND_BW20_CH[] = {
@@ -810,6 +810,7 @@ static VOID bufferModeCmdFill(RTMP_ADAPTER *pAd, union _EXT_CMD_EFUSE_BUFFER_MOD
 /* rz: v8.1 | SKU hardcoded BE7200 | TL-7DR7230 v2 | CRITICAL
  * reason: strap 寄存器读取不稳定，导致 BE6500/BE7200 双值
  * history: v5.1 硬编码 → 0621V2 仓库重建后回退 → v8.1 重新恢复
+ * date: 2026-06-22
  * depends: MT7992_MT7975_MT7979_EEPROM_BE7200_iPAiLNA.bin
  * protect: merge=ours
  */
@@ -13087,6 +13088,46 @@ VOID mt7992_testmode_get_chip_info(RTMP_ADAPTER *pAd, struct _chip_testmode_chip
 }
 #endif /* CONFIG_WLAN_SERVICE */
 
+/*
+ * rz: v9.2 | show_pwr_info init | TL-7DR7230 v2
+ * show_pwr_info 是 iwpriv ra0 pwrinfo 的最终回调。
+ * 整个 chip 目录（mt7990/mt7992）此前均设为 NULL，命令返回空。
+ * 当前实现打印每个 band 的默认功率百分比、通道功率表和 SKU 速率功率表。
+ * 后续维护者如需扩展输出字段，直接在此函数内追加 MTWF_PRINT。
+ * history: mt7990.c:12265 / mt7992.c:13124 原本均为 NULL
+ * date: 2026-07-11
+ * protect: merge=ours
+ */
+static VOID mt7992_show_pwr_info(struct _RTMP_ADAPTER *pAd)
+{
+    int band, ch;
+    UCHAR power;
+
+    MTWF_PRINT("show_pwr_info: TL-7DR7230 v2 (MT7988D + MT7992) BE7200\n");
+
+    for (band = 0; band < pAd->band_cnt; band++) {
+        MTWF_PRINT(" Band %d:\n", band);
+        MTWF_PRINT("   Default power percentage: %u%%\n",
+               pAd->ucTxPowerDefault);
+
+        MTWF_PRINT("   Per-channel TX power (visible channels, up to 16):\n");
+        for (ch = 0; ch < MAX_NUM_OF_CHANNELS && ch < 16; ch++) {
+            power = pAd->TxPower[ch].watt;
+            if (power > 0)
+                MTWF_PRINT("     ch%d: %ddBm\n",
+                       pAd->TxPower[ch].Channel, power);
+        }
+
+        MTWF_PRINT("   SKU rate power table (non-zero entries, up to 32):\n");
+        for (ch = 0; ch < SKU_SIZE && ch < 32; ch++) {
+            if (pAd->TxPowerSKU[ch] > 0)
+                MTWF_PRINT("     idx%d: %ddBm\n", ch, pAd->TxPowerSKU[ch]);
+        }
+    }
+
+    MTWF_PRINT("show_pwr_info: done\n");
+}
+
 static struct _RTMP_CHIP_OP mt7992_chip_op = { 0 };
 
 static VOID mt7992_chipOp_init(struct _RTMP_ADAPTER *pAd, RTMP_CHIP_OP *chip_op)
@@ -13120,7 +13161,7 @@ static VOID mt7992_chipOp_init(struct _RTMP_ADAPTER *pAd, RTMP_CHIP_OP *chip_op)
 	chip_op->AsicWOWDisable = MT76xxAndesWOWDisable;
 	/* chip_op->.AsicWOWInit = MT76xxAndesWOWInit, */
 #endif /* MT_WOW_SUPPORT */
-	chip_op->show_pwr_info = NULL;
+	chip_op->show_pwr_info = mt7992_show_pwr_info;  /* rz: v9.2 impl, 2026-07-11 */
 	chip_op->bufferModeCmdFill = bufferModeCmdFill;
 	chip_op->MtCmdTx = MtCmdSendMsg;
 	chip_op->HeraStbcPriorityCtrl   = CmdHeraStbcPriorityCtrl;
