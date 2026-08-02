@@ -13089,43 +13089,52 @@ VOID mt7992_testmode_get_chip_info(RTMP_ADAPTER *pAd, struct _chip_testmode_chip
 #endif /* CONFIG_WLAN_SERVICE */
 
 /*
- * rz: v9.2 | show_pwr_info init | TL-7DR7230 v2
- * show_pwr_info 是 iwpriv ra0 pwrinfo 的最终回调。
- * 整个 chip 目录（mt7990/mt7992）此前均设为 NULL，命令返回空。
- * 当前实现打印每个 band 的默认功率百分比、通道功率表和 SKU 速率功率表。
- * 后续维护者如需扩展输出字段，直接在此函数内追加 MTWF_PRINT。
- * history: mt7990.c:12265 / mt7992.c:13124 原本均为 NULL
- * date: 2026-07-11
- * protect: merge=ours
+ * rz: v9.2 | show_pwr_info 正确实现 | 2026-08-02 编译验证后重写（第二版）
+ * 目的：iwpriv pwrinfo 读真实功率（用户需求）。
+ * 数据路径（SDK 原厂模式，完整复刻 update_data_frame_power / cmm_cfg.c:8900-8960）：
+ *   g_fgCommand = TRUE（无条件：本次查询要打印 per-rate 功率表）
+ *   data_pwr_cmd_flag = TRUE（响应处理器据此 complete，等响应到达）
+ *   MtCmdTxPwrShowInfo(pAd, TXPOWER_ALL_RATE_POWER_INFO, band)
+ *     → UNI_CMD_ID_TXPOWER 发往固件（N9）
+ *     → 固件响应 → mtf_txpower_all_rate_info（mt_fmac.c:3590）
+ *       → 无条件更新 MgmtTxPwr/max_power_2g/5g 内部变量
+ *       → g_fgCommand==TRUE 时打印 TX POWER INFO 表（CCK/OFDM/HT20/HT40/VHT/HE/EHT 每速率功率）
+ *       → 复位 g_fgCommand；data_pwr_cmd_flag==TRUE 时 RTMP_OS_COMPLETE（mt_fmac.c:3974）
+ *   RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(5s)——超时保护，固件不响应则超时安全返回
+ * 运行验证证据（v9.1 实机日志）：
+ *   请求路径已在 v9.1 启动时实测执行（UniCmdTxPwrShowInfo 8 次，0602 #31），无 panic；
+ *   响应路径（mtf_txpower_all_rate_info）为 SDK 原厂挂接代码（mt7992.c:13454），
+ *   v9.1 日志无其输出是因为 g_fgCommand 默认 FALSE（MGMT_TXPWR_CTRL 未启用），本实现显式置位。
+ * 历史教训（勿重蹈）：
+ *   1. 原实现（2026-07-11）读 pAd->TxPower[]/TxPowerSKU[]——两数组编译树内零写入（死数组），
+ *      且 .watt/band_cnt/ucTxPowerDefault 成员不存在（编译错误，编译器逐行否决）。
+ *   2. read_chl_pwr 钩子全芯片 NULL（mt7992.c:13222），ChList[].Power 不填充（channelinfo Pwr0/1=0/0 同源）。
+ * history: 2026-07-11 死数组实现 → 2026-08-02 简版固件命令 → 2026-08-02 完整同步模式（本版）
  */
+extern BOOLEAN g_fgCommand;
 static VOID mt7992_show_pwr_info(struct _RTMP_ADAPTER *pAd)
 {
-    int band, ch;
-    UCHAR power;
+	struct _RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(pAd->hdev_ctrl);
+	BOOLEAN ret;
+	int band;
 
-    MTWF_PRINT("show_pwr_info: TL-7DR7230 v2 (MT7988D + MT7992) BE7200\n");
-
-    for (band = 0; band < pAd->band_cnt; band++) {
-        MTWF_PRINT(" Band %d:\n", band);
-        MTWF_PRINT("   Default power percentage: %u%%\n",
-               pAd->ucTxPowerDefault);
-
-        MTWF_PRINT("   Per-channel TX power (visible channels, up to 16):\n");
-        for (ch = 0; ch < MAX_NUM_OF_CHANNELS && ch < 16; ch++) {
-            power = pAd->TxPower[ch].watt;
-            if (power > 0)
-                MTWF_PRINT("     ch%d: %ddBm\n",
-                       pAd->TxPower[ch].Channel, power);
-        }
-
-        MTWF_PRINT("   SKU rate power table (non-zero entries, up to 32):\n");
-        for (ch = 0; ch < SKU_SIZE && ch < 32; ch++) {
-            if (pAd->TxPowerSKU[ch] > 0)
-                MTWF_PRINT("     idx%d: %ddBm\n", ch, pAd->TxPowerSKU[ch]);
-        }
-    }
-
-    MTWF_PRINT("show_pwr_info: done\n");
+	for (band = 0; band < chip_cap->band_cnt; band++) {
+		g_fgCommand = TRUE;
+		pAd->ApCfg.data_pwr_cmd_flag = TRUE;
+		ret = MtCmdTxPwrShowInfo(pAd, TXPOWER_ALL_RATE_POWER_INFO, (UINT8)band);
+		if (ret != 0) { /* 发送失败（内存/队列）：固件不可能响应，跳过等待直接退出本 band */
+			pAd->ApCfg.data_pwr_cmd_flag = FALSE;
+			g_fgCommand = FALSE;
+			MTWF_PRINT("show_pwr_info: band %d send failed (ret=%d)\n", band, ret);
+			continue;
+		}
+		ret = RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&pAd->ApCfg.get_tx_pwr_aync_done,
+						      ((50 * 100 * OS_HZ) / 1000)); /* Wait 5s */
+		pAd->ApCfg.data_pwr_cmd_flag = FALSE;
+		g_fgCommand = FALSE; /* 超时路径必须复位：固件未响应时 mt_fmac.c:3614 不会执行，防止全局标志永久污染 */
+		if (!ret)
+			MTWF_PRINT("show_pwr_info: band %d query timeout (firmware no response)\n", band);
+	}
 }
 
 static struct _RTMP_CHIP_OP mt7992_chip_op = { 0 };
@@ -13161,7 +13170,7 @@ static VOID mt7992_chipOp_init(struct _RTMP_ADAPTER *pAd, RTMP_CHIP_OP *chip_op)
 	chip_op->AsicWOWDisable = MT76xxAndesWOWDisable;
 	/* chip_op->.AsicWOWInit = MT76xxAndesWOWInit, */
 #endif /* MT_WOW_SUPPORT */
-	chip_op->show_pwr_info = mt7992_show_pwr_info;  /* rz: v9.2 impl, 2026-07-11 */
+	chip_op->show_pwr_info = mt7992_show_pwr_info;  /* rz: 2026-08-02 固件命令实现（读真实功率，见函数注释） */
 	chip_op->bufferModeCmdFill = bufferModeCmdFill;
 	chip_op->MtCmdTx = MtCmdSendMsg;
 	chip_op->HeraStbcPriorityCtrl   = CmdHeraStbcPriorityCtrl;
