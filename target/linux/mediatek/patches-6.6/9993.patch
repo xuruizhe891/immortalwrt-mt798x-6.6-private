@@ -194,7 +194,7 @@ diff -u -r a/arch/arm64/boot/dts/mediatek/mt7988a.dtsi b/arch/arm64/boot/dts/med
 +		#address-cells = <1>;
 +		#size-cells = <1>;
 +		compatible = "mediatek,mt7988-ethsys",
-+			     "syscon";
++			     "syscon", "simple-mfd";
 +		reg = <0 0x15000000 0 0x1000>;
  			#clock-cells = <1>;
  			#reset-cells = <1>;

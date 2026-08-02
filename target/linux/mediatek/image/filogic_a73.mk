@@ -308,7 +308,7 @@ define Device/tplink_tl-7dr-common
   DEVICE_VENDOR := TP-Link
   DEVICE_DTS_DIR := ../dts
   DEVICE_DTS_LOADADDR := 0x45f00000
-  DEVICE_PACKAGES := mt798x-2p5g-phy-firmware-internal kmod-mt7992-firmware mt7988-wo-firmware mtwifi-cfg luci-app-mtwifi-cfg
+  DEVICE_PACKAGES := mt798x-2p5g-phy-firmware-internal mt7988-wo-firmware mtwifi-cfg luci-app-mtwifi-cfg
   KERNEL_LOADADDR := 0x46000000
   UBINIZE_OPTS := -E 5
   BLOCKSIZE := 128k
@@ -324,16 +324,6 @@ define Device/tplink_tl-7dr-common
 	fit gzip $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb external-with-rootfs | append-metadata
   ARTIFACTS := preloader.bin bl31-uboot.fip
 endef
-
-define Device/tplink_tl-7dr7230-v1
-  DEVICE_MODEL := TL-7DR7230
-  DEVICE_VARIANT := v1
-  DEVICE_DTS := mt7988d-tplink-tl-7dr7230-v1
-  ARTIFACT/preloader.bin := mt7988-bl2 spim-nand-ddr4
-  ARTIFACT/bl31-uboot.fip := mt7988-bl31-uboot tplink_tl-7dr7230-v1
-  $(call Device/tplink_tl-7dr-common)
-endef
-TARGET_DEVICES += tplink_tl-7dr7230-v1
 
 define Device/tplink_tl-7dr7230-v2
   DEVICE_MODEL := TL-7DR7230

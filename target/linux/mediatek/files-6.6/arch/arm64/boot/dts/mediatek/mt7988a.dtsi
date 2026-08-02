@@ -1636,21 +1636,9 @@
 			reg = <0 0x153e0000 0 0x8000>;
 		};
 
-		/*
-		 * rz: v9.2 | wocpu_dlm compatible fix | TL-7DR7230 v2
-		 * warp_woctrl_reset_wocpu() 用 of_find_compatible_node(NULL, NULL, "mediatek,wocpu_dlm")
-		 * 搜索节点。原 compatible "mediatek,mt7988-wo-dlm" 不匹配，导致 reset control
-		 * 获取永远失败，返回 -517。同时缺少 resets 属性，of_reset_control_get 也无法工作。
-		 * 修复：compatible 改为 "mediatek,wocpu_dlm"，添加 resets/reset-names 属性。
-		 * history: 原配置导致 warp_woctrl.c:229 的 of_find_compatible_node 永远返回 NULL
-		 * date: 2026-07-14
-		 * protect: merge=ours
-		 */
 		wo_dlm0: syscon@151e8000 {
-			compatible = "mediatek,wocpu_dlm", "syscon";
+			compatible = "mediatek,mt7988-wo-dlm", "syscon";
 			reg = <0 0x151e8000 0 0x2000>;
-			resets = <&ethsysrst 0>;
-			reset-names = "wocpu_rst";
 		};
 
 		wo_dlm1: syscon@152e8000 {
