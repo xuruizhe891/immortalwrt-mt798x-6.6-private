@@ -16,7 +16,7 @@
 | `archive/vX.Y-work` | 历史档案 | 只读，保留旧阶段完整历史 |
 | `tmp/vX.Y-work` | AI 工作区 | 可自由实验，结果可丢弃 |
 
-周期：在当前 `tmp/v9.x-work` 工作，然后清理，提取到 `main`，归档到 `archive/v9.x-work`，开始下一阶段。
+周期：在当前 `tmp/v9.x-work` 工作，然后清理，归档到 `archive/v9.x-work`，开始下一阶段。本地改动不计划合入 `main`（单人仓库、单设备适配，无合入管理需要）；`main` 只接收上游变更同步（见 docs/01-rules.md 第 5.2 节）。
 
 ### 1.2 提交规范
 
@@ -42,7 +42,7 @@
 
 ### 1.4 破坏性操作前快照
 
-执行以下操作前，必须创建 `wip/pre-<topic>-<timestamp>` 标签：
+执行以下操作前，必须成功执行 `bash backup-repo.sh`（脚本位于仓库根目录，备份到外置硬盘 `/media/rz/284A-3698/repo-backups/`）：
 
 - `git reset --hard`
 - `git rebase`
@@ -52,7 +52,7 @@
 - 修改 `.dts` / `.dtsi` / `.config` / Kconfig
 - 删除或重命名 5 个以上源码文件
 
-标签格式：`wip/pre-<主题>-YYYYMMDD-HHMMSS`，例如 `wip/pre-upstream-sync-20260621-120000`。
+外部备份设备未挂载或备份失败时，拒绝执行以上操作；此拒绝为必须级别，不区分指令来源（含用户直接命令）。本仓库不使用 git tag 作为破坏性操作的保护手段（历史教训：tag 指向的对象可能不可达，且发生过删错 tag 的事故）。
 
 ---
 
@@ -63,8 +63,6 @@
 AI 可以写入：
 
 - `tmp/ai-sessions/` — 会话上下文
-- `tmp/process-logs/` — 过程日志
-- `tmp/snapshots/` — 临时快照
 - `tmp/vX.Y-work` 分支上的任何位置
 
 ### 2.2 受限区域
@@ -89,8 +87,6 @@ AI 可以写入：
 | 目录 | 用途 |
 |---|---|
 | `tmp/ai-sessions/` | AI 会话上下文、方案、分析报告 |
-| `tmp/process-logs/` | 过程日志 |
-| `tmp/snapshots/` | 临时快照 |
 
 这些目录在 `tmp/vX.Y-work` 跟踪。当前阶段工作区为 `tmp/v9.x-work`。
 
@@ -137,6 +133,8 @@ AI 可以写入：
 
 ## 4. 提交（commit）到 main 的流程
 
+当前适用范围：`main` 只接收上游变更同步，本节流程用于上游同步后的提交整理。本地改动不计划合入 `main`（见 docs/01-rules.md 第 5.2 节）。
+
 1. 在 `tmp/ai-sessions/` 或当前 `tmp/vX.Y-work` 完成整理。
 2. 用户确认后，把干净改动拆分为独立提交。
 3. 每个提交必须有明确目的和正确前缀。
@@ -147,7 +145,7 @@ AI 可以写入：
 ## 5. 上游更新流程
 
 1. 调用 `Skill(skill="08-upstream-pull-only")`。
-2. 创建标签：`git tag wip/pre-upstream-merge-YYYYMMDD-HHMMSS HEAD`。
+2. 执行备份：`bash backup-repo.sh`，确认外置硬盘生成新备份 tar 后再继续。
 3. `git fetch origin mt798x-mt799x-6.6-mtwifi`。
 4. 查看上游新提交：`git log --oneline HEAD..origin/mt798x-mt799x-6.6-mtwifi`。
 5. 查看差异文件：`git diff --name-only HEAD origin/mt798x-mt799x-6.6-mtwifi`。
@@ -171,7 +169,7 @@ AI 可以写入：
 - `target/linux/mediatek/filogic_a73/base-files/lib/preinit/85_wifi_e2p`
 - `target/linux/mediatek/filogic_a73/base-files/etc/hotplug.d/firmware/10-mt7992-e2p`
 - `package/mtk/drivers/mt_wifi7/files/wifi_e2p.init`
-- `package/mtk/drivers/mt_wifi7/src/m_wifi/chip/mt7992/mt7992.c`
+- `package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c`
 - `package/base-files/files/etc/shadow`
 - `include/version.mk`
 - `.config`
