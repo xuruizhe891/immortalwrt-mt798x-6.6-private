@@ -12,7 +12,7 @@ whenToUse: 收到 system-reminder 含 compaction / context / auto-compact；用�
    - **当前 HEAD**：commit hash + 分支 + 上次 commit 标题
    - **已做工作**：本次会话的动作清单（按时间序）
    - **未决问题**：用户确认的、AI 推迟的、后续要继续处理的任务或事件
-   - **外部约束**：用户原话引用（非标注用语改写为标准用语，技术术语保留）、系统约束、决策来源和依据
+   - **外部约束**：用户原话引用（用户的口语化表述改写为可定义的专业表述，例如"垃圾"改写为"未验证内容"、"糊弄"改写为"未按规范执行的行为"；技术术语、函数名、错误码、文件路径原样保留）、系统约束、决策来源和依据
    - **下一步计划**：数条可下次执行的计划（next action）
 
 3. **提交到工作区分支**：CONTEXT 文件写入 `tmp/ai-sessions/` 后，默认提交到当前 `tmp/vX.Y-work` 分支。用户明确要求不提交时，才只保留在 `tmp/ai-sessions/` 工作区。
@@ -21,4 +21,4 @@ whenToUse: 收到 system-reminder 含 compaction / context / auto-compact；用�
 
 CONTEXT 文件应保留原始判断过程：信息来源、曾被放弃的替代方案、未决问题、当时的思考。不应只记录最终结论，以免后续 AI 误判问题已解决或决策彻底完成。
 
-新 session 启动后的恢复流程见 session-resume skill。
+新 session 启动后的恢复流程见 07-session-resume skill。

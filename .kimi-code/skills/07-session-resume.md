@@ -13,7 +13,7 @@ whenToUse: 新 session 启动后用户首句直接给指令 / 提到具体路径
    - `Read docs/02-engineering.md` — 工程工作流（分支模型、提交规范、上游同步）
    - `Read docs/03-知识文档使用指南.md` 开头 — 仓库技术构成（硬件数据路径、驱动栈、配置体系）
 
-3. **检查仓库当前状态**：`git status --short && git log --oneline -10 && git tag --sort=-creatordate | head -5`。记录 HEAD hash、最新提交标题、最近的 wip/pre-* 标签。
+3. **检查仓库当前状态**：`git status --short && git log --oneline -10 && ls -lht /media/rz/284A-3698/repo-backups/*-auto-*.tar 2>/dev/null | head -3`。记录 HEAD hash、最新提交标题、最近备份 tar 的时间。
 
 4. **读取会话归档**：从 `tmp/ai-sessions/` 中读取最新 CONTEXT（至少最新一份，必要时向前翻阅更多以获取完整上下文）。提取未决问题和下一步计划。
 

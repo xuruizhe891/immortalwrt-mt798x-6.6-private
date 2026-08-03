@@ -39,7 +39,9 @@ run "skill-edit: naming-discipline 自身放行" 0 ./skill-edit-guard.sh '{"tool
 # destructive-bash-guard
 run "destructive: 非本仓库放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/tmp","tool_input":{"command":"git reset --hard HEAD"}}'
 run "destructive: dry-run 放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git push --force --dry-run"}}'
-run "destructive: git reset --hard 无 tag 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git reset --hard HEAD"}}'
+# 注意：下一个用例预期拦截，前提是"最近 5 分钟内 backup-repo.sh 没有生成新备份 tar"。
+# 若测试前刚执行过 bash backup-repo.sh，hook 会放行导致本用例失败——属环境状态，等 5 分钟再跑或先确认备份时间。
+run "destructive: git reset --hard 无 5 分钟内新备份时拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git reset --hard HEAD"}}'
 
 echo ""
 echo "SUMMARY: PASS=$PASS FAIL=$FAIL"

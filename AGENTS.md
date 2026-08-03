@@ -18,9 +18,9 @@
 | 即将改 SKILL.md 的 frontmatter / docs/01-rules.md 的节编号 | `Skill(skill="03-cross-ref-sync")` |
 | 即将写 commit message / docs / SKILL.md / hook stderr | `Skill(skill="05-naming-discipline")` |
 | 新 session 启动后用户首句是任务指令 | `Skill(skill="07-session-resume")` |
-| 单次 Edit/Write >50 行 / 读 ≥3 个文件 / 跨 ≥2 文件写 / 全链路任务 | `Skill(skill="04-delegate-to-agent")` |
 
-**为什么这一条最重要**：skill 调用率 0 是本仓反复出现的问题。skill 内容是对的，whenToUse 是精准的，但模型看到匹配场景后不调 `Skill()` 工具，而是手动读 SKILL.md 执行——这等于跳过了 skill 注册系统。调用 `Skill()` 会让运行时把 skill 内容注入为 user message，比模型自己"记得"更可靠。
+
+**为什么这一条最重要**：skill 调用率低 是本仓反复出现的问题。skill 内容是对的，whenToUse 是精准的，但模型看到匹配场景后不调 `Skill()` 工具，而是手动读 SKILL.md 执行——这等于跳过了 skill 注册系统。调用 `Skill()` 会让运行时把 skill 内容注入为 user message，比模型自己"记得"更可靠。
 
 ---
 
@@ -39,7 +39,7 @@
 
 **规则**：`docs/01-rules.md` 是全部 AI 工作规则。本文件只列最易违反的。
 
-**技术构成**：`docs/03-知识文档使用指南.md` 开头完整介绍了本仓库的技术架构——从硬件数据路径到配置体系。分析任何问题前，建议先看该文档建立系统心智模型。
+**技术构成**：`docs/03-知识文档使用指南.md` 完整介绍了本仓库的技术架构——从硬件数据路径到配置体系。任何会话压缩后/初始化时都要完整阅读建立系统心智模型。
 
 规则要点：
 
@@ -89,6 +89,6 @@
 本仓库使用 kimi-code PreToolUse hook：
 
 1. **Edit/Write `.kimi-code/skills/**/SKILL.md`** — 校验 frontmatter 完整性和命名规范
-2. **Bash destructive 命令** — 检查是否已打 `wip/pre-*` 快照 tag
+2. **Bash destructive 命令** — 检查外部备份设备已挂载且最近 5 分钟内 `backup-repo.sh` 生成了新备份 tar；不满足则拒绝执行（必须级别，不区分指令来源）
 
 Hook 脚本在本仓 `.kimi-code/hooks/` 下。配置路径需指向当前仓库的实际路径，修改 `config.toml` 后重启 kimi-code CLI 生效。

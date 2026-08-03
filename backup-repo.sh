@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_PARENT="/home/rz/Openwrt Developer"
-REPO_NAME="0621V2-mt798x-6.6-mtwifi"
+REPO_PARENT="/mnt/sda3"
+REPO_NAME="0621V2-mt798x-6.6-mtwifi-auto-20260802-230353"
 REPO_PATH="${REPO_PARENT}/${REPO_NAME}"
-BACKUP_ROOT="/media/rz/284A-3698/repo-backups"
+BACKUP_ROOT="/media/rz/284A-3698/repo-backups-0802"
 MOUNT_POINT="/media/rz/284A-3698"
 LOCK_FILE="/tmp/0621V2-mt798x-backup.lock"
 STAMP="$(date +%Y%m%d-%H%M%S)"

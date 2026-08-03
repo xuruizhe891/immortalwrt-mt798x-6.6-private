@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# kimi-code PreToolUse hook: 破坏性 Bash 命令前必须已创建 wip/pre-* tag
+# kimi-code PreToolUse hook: 破坏性 Bash 命令前必须已成功执行 backup-repo.sh
 # 协议：
 #   stdin = JSON（snake_case）：cwd / tool_name / tool_input
 #   退出码：0 放行 / 2 阻止（stderr.trim() 作为 reason 给 AI）
-# 触发命令：git reset --hard / git rebase / git branch -D / git push --force / rm -rf
+# 触发命令：git reset --hard / git rebase / git branch -D / git push --force / git push -f / git tag -d / git filter-branch / rm -rf
 # 例外：路径不匹配本仓库 → 放行；命令带 --dry-run / --abort / --continue / --skip → 放行
-# 校验：最近一个 wip/pre-* tag 指向当前 HEAD，且 tag 创建时间距现在 ≤ 5 分钟
+# 校验：外部备份设备已挂载，且最近 ≤ 5 分钟内 backup-repo.sh 生成了新的备份 tar
+# 拒绝级别：必须。不区分指令来源（含用户直接命令）。本仓库已废弃 wip/pre-* tag 快照机制。
 set -u
 
 REPO_MARK="0621V2-mt798x-6.6-mtwifi"
-REPO_ROOT="/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi"
+BACKUP_DIR="/media/rz/284A-3698/repo-backups"
+MOUNT_POINT="/media/rz/284A-3698"
 WINDOW_SEC=300
 
 JSON=$(cat)
@@ -49,25 +51,24 @@ esac
 
 [ "$is_destructive" = "0" ] && exit 0
 
-# 校验 wip/pre-* tag
-cd "$REPO_ROOT" || { echo "无法进入仓库根目录" >&2; exit 2; }
-HEAD_HASH=$(git rev-parse HEAD 2>/dev/null) || { echo "无法读取 HEAD" >&2; exit 2; }
-LATEST_TAG=$(git tag --sort=-creatordate --list 'wip/pre-*' | head -1)
-[ -z "$LATEST_TAG" ] && {
-  echo "请先打快照 tag：未找到 wip/pre-* tag。按 docs/02-engineering.md 第 1.4 节，破坏性 Bash 前必须先执行。" >&2
+# 校验 1：外部备份设备已挂载
+if ! mountpoint -q "$MOUNT_POINT"; then
+  echo "拒绝执行 destructive 命令：外部备份设备未挂载（$MOUNT_POINT）。按 docs/02-engineering.md 第 1.4 节，破坏性操作前必须成功执行 bash backup-repo.sh 完成外置硬盘备份；无法备份时必须拒绝执行，此拒绝不区分指令来源。" >&2
   exit 2
-}
-TAG_HASH=$(git rev-list -n1 "$LATEST_TAG" 2>/dev/null)
-[ "$TAG_HASH" != "$HEAD_HASH" ] && {
-  echo "请先更新快照 tag：最新 tag $LATEST_TAG 不指向当前 HEAD。" >&2
+fi
+
+# 校验 2：最近 WINDOW_SEC 秒内 backup-repo.sh 生成了新的备份 tar
+LATEST_TAR=$(ls -t "$BACKUP_DIR"/0621V2-mt798x-6.6-mtwifi-auto-*.tar 2>/dev/null | head -1)
+if [ -z "$LATEST_TAR" ]; then
+  echo "拒绝执行 destructive 命令：$BACKUP_DIR 中没有任何自动备份 tar。按 docs/02-engineering.md 第 1.4 节，破坏性操作前必须成功执行 bash backup-repo.sh；无法备份时必须拒绝执行，此拒绝不区分指令来源。" >&2
   exit 2
-}
-TAG_TIME=$(git log -1 --format='%ct' "$LATEST_TAG" 2>/dev/null)
+fi
+TAR_MTIME=$(stat -c '%Y' "$LATEST_TAR" 2>/dev/null || echo 0)
 NOW=$(date +%s)
-ELAPSED=$((NOW - TAG_TIME))
-[ "$ELAPSED" -gt "$WINDOW_SEC" ] && {
-  echo "请重新打 wip/pre-* tag：快照 tag $LATEST_TAG 已超过 ${WINDOW_SEC}s。" >&2
+ELAPSED=$((NOW - TAR_MTIME))
+if [ "$ELAPSED" -gt "$WINDOW_SEC" ]; then
+  echo "拒绝执行 destructive 命令：最近的备份 tar（$LATEST_TAR）生成于 ${ELAPSED}s 前，超过 ${WINDOW_SEC}s 窗口。请先执行 bash backup-repo.sh 生成新备份；无法备份时必须拒绝执行，此拒绝不区分指令来源。" >&2
   exit 2
-}
+fi
 
 exit 0
