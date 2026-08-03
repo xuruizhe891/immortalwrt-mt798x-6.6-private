@@ -9,7 +9,7 @@ endif
 
 ifneq ($(SOURCE_DATE_EPOCH),)
   ifndef DUMP
-    KBUILD_BUILD_TIMESTAMP:=$(shell perl -e 'print scalar gmtime($(SOURCE_DATE_EPOCH))')
+    KBUILD_BUILD_TIMESTAMP:=$(shell perl -e 'print scalar localtime($(SOURCE_DATE_EPOCH))')
   endif
 endif
 
