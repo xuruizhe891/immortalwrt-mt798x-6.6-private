@@ -19,9 +19,64 @@
 #   - OpenWrt 层：CONFIG_VERSION_NUMBER -> 固件文件名 / etc/openwrt_release
 #   - 内核层：include/kernel.mk 的 KERNELRELEASE 自动拼接本版本号 -> uname -r
 #   - ipk 层：不动（风险大，用户决策维持现状）
+#
+# kmod 自动清零（2026-08-04 补，用户要求"一旦启动新编译就自动删除需要
+# 手工删除的文件"）：
+#   版本号递增 -> KERNELRELEASE 变化 -> 内核全量重编 -> 所有内核模块包
+#   （kmod 与依赖内核的驱动包 mt_wifi7/mt_hwifi/warp 等）必须重建。
+#   但包的构建 stamp 不会自动失效（stamp 名只依赖内核 .config 的
+#   kconfig.pl md5，与 CONFIG_VERSION_NUMBER 无关）。若上次编译被中断
+#   （内核重编未完成时模块包已打包），续跑编译会沿用旧模块产物，固件里
+#   出现"新内核 + 旧模块"（vermagic 不匹配，modprobe 全挂）——2026-08-04
+#   v9.2.16 实测踩中：内核 6.6.94-v9.2.16 配模块 6.6.94-v9.2.15，
+#   WiFi 驱动栈全挂。且只删 stamp 不够：install 阶段会复制构建目录里
+#   残留的旧 .ko（目录名已新、vermagic 仍旧），必须连 .ko 编译产物一起删。
+#   所以版本号变化后必须主动清零以下四类构建产物（均可再生成，不影响源码）：
+#     1. kmod 内核包 stamp 与 .pkgdir（build_dir/.../linux-mediatek_filogic_a73/packages/）
+#     2. 依赖内核的驱动包 stamp/.pkgdir/.ko（同上目录下含 .ko 的包目录）
+#     3. staging root 的 lib/modules/（root-copy 来源，装的是旧模块）
+#     4. bin/targets/.../packages/kmod-*.ipk（旧 ipk，打包时会被复用）
 # ============================================================
 set -e
 cd "$(dirname "$0")"
+
+clean_kmod_stale() {
+    local kdir
+    kdir=$(ls -d build_dir/target-*/linux-mediatek_filogic_a73 2>/dev/null | head -1 || true)
+    if [ -z "$kdir" ]; then
+        echo "提示：未找到内核构建目录，跳过 kmod 清理（首次编译无需清理）"
+        return 0
+    fi
+    echo "清理内核模块包残留（版本号变化 -> 内核模块必须重建）："
+    # 1. kmod 内核包（packages/）：构建 stamp + .pkgdir（强制重建）
+    rm -rf "$kdir"/packages/.built_* "$kdir"/packages/.configured_* \
+           "$kdir"/packages/.prepared_* "$kdir"/packages/.pkgdir \
+           "$kdir"/packages/ipkg-*
+    echo "  - kmod 构建 stamp/.pkgdir: $kdir/packages/"
+    # 2. 依赖内核的驱动包（mt_wifi7/mt_hwifi/mt_wifi_cmn/warp/fullconenat/
+    #    gpio-button-hotplug 等，构建目录内含 .ko 的全部处理）：
+    #    stamp + .pkgdir + 已编译 .ko 全部删除，强制用新内核头文件重编。
+    #    只删 stamp 不够——install 阶段会从构建目录复制残留的旧 .ko
+    #    （2026-08-04 实测：目录名已是新版本但 .ko vermagic 仍是旧版）。
+    for d in "$kdir"/*/; do
+        name=$(basename "$d")
+        [ "$name" = "linux-6.6.94" ] && continue   # 内核树本身不动（会自动重编）
+        [ "$name" = "packages" ] && continue       # 已在上一步处理
+        if find "$d" -maxdepth 2 -name '*.ko' 2>/dev/null | grep -q .; then
+            rm -rf "$d"/.built "$d"/.built_check "$d"/.configured_* \
+                   "$d"/.prepared_* "$d"/.no_autorebuild "$d"/.pkgdir \
+                   "$d"/ipkg-*
+            find "$d" -name '*.ko' -delete 2>/dev/null
+            echo "  - 驱动包: $name（stamp/.pkgdir/.ko 已删）"
+        fi
+    done
+    # 3. staging root 旧模块目录（root-copy 来源）
+    rm -rf staging_dir/target-*/root-mediatek/lib/modules
+    echo "  - staging root 模块目录: staging_dir/target-*/root-mediatek/lib/modules"
+    # 4. 旧 kmod ipk（避免打包时复用旧包）
+    rm -f bin/targets/mediatek/filogic_a73/packages/kmod-*.ipk
+    echo "  - 旧 kmod ipk: bin/targets/mediatek/filogic_a73/packages/kmod-*.ipk"
+}
 
 CONFIG_FILE=".config"
 CONFIG_SRC="configs/tl-7dr7230-v2.config"
@@ -58,6 +113,9 @@ sed -i "s/^CONFIG_VERSION_NUMBER=.*/CONFIG_VERSION_NUMBER=\"$new\"/" "$CONFIG_SR
 
 # 创建日志目录（日志规范：tmp/<版本号>/）
 mkdir -p "tmp/$new"
+
+# 版本号变化 -> kmod 必须重建 -> 清理可能残留的旧 kmod 产物（见文件头注释）
+clean_kmod_stale
 
 echo "版本已更新: $cur -> $new"
 echo "已同步: $CONFIG_FILE + $CONFIG_SRC"
