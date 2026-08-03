@@ -733,7 +733,7 @@ RX方向:
 - **VLAN 处理**: `ap_data.c` → `ap_fp_tx_pkt_vlan_tag_handle()`（5 种 VLAN 策略）
 - **硬件卸载判断**: `RTMPCheckEtherType` 中 DHCP/ICMP 打 `LEGACY_FRAME` 标记 → `asic_hw_tx()`（`hw_ctrl/cmm_asic.c`）→ WFDMA DMA 环 → WF MAC
 - **RX 接收**: WF MAC → WFDMA → `fill_rx_pkt_info()` → `netif_receive_skb()`
-- **以太网交换**: AMDMA → GDM → GMAC → MT7531 DSA 驱动（`target/linux/mediatek/files-6.6/drivers/net/dsa/mt7530.c`）
+- **以太网交换**: AMDMA → GDM → GMAC → MT7988 内置交换（DSA mt7530-mmio/mt7530.c 驱动——**上游内核源码，位于编译树** `build_dir/.../linux-6.6.94/drivers/net/dsa/`，不在 files-6.6；本设备非外挂 MT7531 芯片，见 0503 7.2）
 
 ### 5.2 共享数据结构跨模块使用矩阵
 
