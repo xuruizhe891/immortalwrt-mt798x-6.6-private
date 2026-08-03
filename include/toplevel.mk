@@ -77,19 +77,19 @@ _ignore = $(foreach p,$(IGNORE_PACKAGES),--ignore $(p))
 
 prepare-tmpinfo: FORCE
 	@+$(MAKE) -r -s $(STAGING_DIR_HOST)/.prereq-build $(PREP_MK)
-	mkdir -p tmp/info feeds
+	mkdir -p $(TMP_DIR)/info feeds
 	[ -e $(TOPDIR)/feeds/base ] || ln -sf $(TOPDIR)/package $(TOPDIR)/feeds/base
-	$(_SINGLE)$(NO_TRACE_MAKE) -j1 -r -s -f include/scan.mk SCAN_TARGET="packageinfo" SCAN_DIR="package" SCAN_NAME="package" SCAN_DEPTH=5 SCAN_EXTRA=""
-	$(_SINGLE)$(NO_TRACE_MAKE) -j1 -r -s -f include/scan.mk SCAN_TARGET="targetinfo" SCAN_DIR="target/linux" SCAN_NAME="target" SCAN_DEPTH=3 SCAN_EXTRA="" SCAN_MAKEOPTS="TARGET_BUILD=1"
+	$(_SINGLE)$(NO_TRACE_MAKE) -j1 -r -s -f include/scan.mk TMP_DIR=$(TMP_DIR) SCAN_TARGET="packageinfo" SCAN_DIR="package" SCAN_NAME="package" SCAN_DEPTH=5 SCAN_EXTRA=""
+	$(_SINGLE)$(NO_TRACE_MAKE) -j1 -r -s -f include/scan.mk TMP_DIR=$(TMP_DIR) SCAN_TARGET="targetinfo" SCAN_DIR="target/linux" SCAN_NAME="target" SCAN_DEPTH=3 SCAN_EXTRA="" SCAN_MAKEOPTS="TARGET_BUILD=1"
 	for type in package target; do \
-		f=tmp/.$${type}info; t=tmp/.config-$${type}.in; \
+		f=$(TMP_DIR)/.$${type}info; t=$(TMP_DIR)/.config-$${type}.in; \
 		[ "$$t" -nt "$$f" ] || ./scripts/$${type}-metadata.pl $(_ignore) config "$$f" > "$$t" || { rm -f "$$t"; echo "Failed to build $$t"; false; break; }; \
 	done
-	[ tmp/.config-feeds.in -nt tmp/.packageauxvars ] || ./scripts/feeds feed_config > tmp/.config-feeds.in
-	./scripts/package-metadata.pl mk tmp/.packageinfo > tmp/.packagedeps || { rm -f tmp/.packagedeps; false; }
-	./scripts/package-metadata.pl pkgaux tmp/.packageinfo > tmp/.packageauxvars || { rm -f tmp/.packageauxvars; false; }
-	./scripts/package-metadata.pl usergroup tmp/.packageinfo > tmp/.packageusergroup || { rm -f tmp/.packageusergroup; false; }
-	touch $(TOPDIR)/tmp/.build
+	[ $(TMP_DIR)/.config-feeds.in -nt $(TMP_DIR)/.packageauxvars ] || ./scripts/feeds feed_config > $(TMP_DIR)/.config-feeds.in
+	./scripts/package-metadata.pl mk $(TMP_DIR)/.packageinfo > $(TMP_DIR)/.packagedeps || { rm -f $(TMP_DIR)/.packagedeps; false; }
+	./scripts/package-metadata.pl pkgaux $(TMP_DIR)/.packageinfo > $(TMP_DIR)/.packageauxvars || { rm -f $(TMP_DIR)/.packageauxvars; false; }
+	./scripts/package-metadata.pl usergroup $(TMP_DIR)/.packageinfo > $(TMP_DIR)/.packageusergroup || { rm -f $(TMP_DIR)/.packageusergroup; false; }
+	touch $(TMP_DIR)/.build
 
 .config: ./scripts/config/conf $(if $(CONFIG_HAVE_DOT_CONFIG),,prepare-tmpinfo)
 	@+if [ \! -e .config ] || ! grep CONFIG_HAVE_DOT_CONFIG .config >/dev/null; then \
@@ -230,9 +230,9 @@ else
 %::
 	@+$(PREP_MK) $(NO_TRACE_MAKE) -r -s prereq
 	@( \
-		cp .config tmp/.config; \
-		./scripts/config/conf $(KCONF_FLAGS) --defconfig=tmp/.config -w tmp/.config Config.in > /dev/null 2>&1; \
-		if ./scripts/kconfig.pl '>' .config tmp/.config | grep -q CONFIG; then \
+		cp .config $(TMP_DIR)/.config; \
+		./scripts/config/conf $(KCONF_FLAGS) --defconfig=$(TMP_DIR)/.config -w $(TMP_DIR)/.config Config.in > /dev/null 2>&1; \
+		if ./scripts/kconfig.pl '>' .config $(TMP_DIR)/.config | grep -q CONFIG; then \
 			printf "$(_R)WARNING: your configuration is out of sync. Please run make menuconfig, oldconfig or defconfig!$(_N)\n" >&2; \
 		fi \
 	)
