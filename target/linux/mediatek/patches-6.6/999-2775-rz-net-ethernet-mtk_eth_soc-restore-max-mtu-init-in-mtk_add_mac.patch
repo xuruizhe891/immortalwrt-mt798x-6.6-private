@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: rz <rz@localhost>
+From: rz <xuruizhe891@outlook.com>
 Date: Tue, 4 Aug 2026 00:00:00 +0800
 Subject: [PATCH] net: ethernet: mtk_eth_soc: restore max_mtu init in mtk_add_mac
 
