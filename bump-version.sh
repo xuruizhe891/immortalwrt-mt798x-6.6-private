@@ -9,8 +9,10 @@
 #   2. 自动递增（v9.2.N -> v9.2.N+1），或者用你显式给的版本号
 #   3. 同步更新两处配置：.config 和 configs/tl-7dr7230-v2.config
 #      （两处必须一致，手工改容易漏一处，导致固件名和版本文件不一致）
-#   4. 创建日志目录 tmp/<新版本号>/（日志规范见 docs/06-device/0603 第 4.2 节）
-#   5. 打印下一步编译命令（日志 tee 到该目录）
+#   4. 创建构建与日志目录 tmp/build-<新版本号>/（构建临时目录 TMP_DIR 与
+#      编译日志统一放这里，2026-08-04 用户要求：构建目录用版本号命名，
+#      日志合并输出到仓库 tmp/build-版本号，不再用日期命名或系统 /tmp）
+#   5. 打印下一步编译命令（日志 tee 到该目录，V=s 详细版）
 #
 # 为什么需要它：2026-08-04 会话中手工改版本号多次出错（改漏/改错/改完不生效），
 #   用户要求"每次打包自动版本变更"。版本号规则：v9.2.<N>，N = 打包次数递增。
@@ -111,17 +113,17 @@ fi
 sed -i "s/^CONFIG_VERSION_NUMBER=.*/CONFIG_VERSION_NUMBER=\"$new\"/" "$CONFIG_FILE"
 sed -i "s/^CONFIG_VERSION_NUMBER=.*/CONFIG_VERSION_NUMBER=\"$new\"/" "$CONFIG_SRC"
 
-# 创建日志目录（日志规范：tmp/<版本号>/）
-mkdir -p "tmp/$new"
+# 创建构建与日志目录（版本号命名，日志规范见 docs/06-device/0603 第 4.2 节）
+mkdir -p "tmp/build-$new"
 
 # 版本号变化 -> kmod 必须重建 -> 清理可能残留的旧 kmod 产物（见文件头注释）
 clean_kmod_stale
 
 echo "版本已更新: $cur -> $new"
 echo "已同步: $CONFIG_FILE + $CONFIG_SRC"
-echo "日志目录: tmp/$new"
+echo "构建与日志目录: tmp/build-$new"
 echo ""
 echo "下一步编译命令:"
-echo "  make TMP_DIR=\"\$(pwd)/tmp/build-20260803\" -j1 2>&1 | tee tmp/$new/build.log"
+echo "  make TMP_DIR=\"\$(pwd)/tmp/build-$new\" V=s -j1 2>&1 | tee tmp/build-$new/build.log"
 echo "编译完成后提取错误摘要:"
-echo "  grep -iaE 'error|failed' tmp/$new/build.log > tmp/$new/build.err.log"
+echo "  grep -iaE 'error|failed' tmp/build-$new/build.log > tmp/build-$new/build.err.log"
