@@ -26,7 +26,7 @@
 | 改 SKILL.md 前言区（frontmatter）/ docs/01-rules.md 的节编号 | `03-cross-ref-sync` |
 | 写 commit message / docs / SKILL.md / hook stderr | `05-naming-discipline` |
 | 新 session 启动后用户首句是任务指令 | `07-session-resume` |
-| 单次 Edit/Write >50 行 / 读 ≥3 文件 / 跨 ≥2 文件写 | `04-delegate-to-agent` |
+| 用户指令派子代理 / 用户授权范围内自主派发子代理 | `04-delegate-to-agent` |
 
 ## 2. 分支模型
 
