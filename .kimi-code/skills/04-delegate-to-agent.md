@@ -28,3 +28,9 @@ whenToUse: 当前任务即将出现：出现以下任一情况：单次 Edit/Wri
 
 - 让一个子 agent 同时只做读取 + 写 + 验证 （拆分为多个）
 - 在主上下文先做三轮搜索式阅读再决定委派（可以先派一个 explore子agent了解具体情况）
+
+**子代理的规矩与审计（2026-08-09 补强，用户授权）**：
+
+- 子代理上下文隔离：它看不到主会话历史，不会自动读 docs/01/02/03。只读机械任务优先派项目自定义模板 `repo-explore`（`.kimi-code/agents/repo-explore.md`——系统提示注入 `${agents_md}` 与仓库硬约束；判断性任务不派子代理）。
+- 子代理过同一道 hook 闸：截断命令（head/tail<300 等）在子代理的 Bash 调用上同样被 PreToolUse 拦截。任务描述里直接写全量输出要求，减少子代理被拦后的重试浪费。
+- 返回后必须 wire 审计：子代理的返回摘要不作数。用 `python3 /home/rz/桌面/任务相关/20260801-extract-wire.py <session目录>/agents/<agent-id>/wire.jsonl` 提取它实际执行的命令与输出核对——wire 记录的才算数。

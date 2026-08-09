@@ -17,7 +17,7 @@ whenToUse: 即将执行 git reset --hard / rm -rf 仓库内目录 / git push --f
 4. **核验**：
    - `git status` 干净
    - `git log --oneline -5` 显示新 HEAD 符合预期
-   - 备份 tar 文件存在于外置硬盘：`ls -lht /media/rz/284A-3698/repo-backups/*-auto-*.tar | head -3`
+   - 备份 tar 文件存在于外置硬盘：`ls -lht /media/rz/284A-3698/repo-backups/*-auto-*.tar 2>/dev/null`（全量列出，最新一行即最近备份；不接 head 截断——现行 hook 拦截 head N<300，截断写法会被拒绝）
 
 5. **若是删除/废弃/重命名/迁移类 commit**，message 必含 01-commit-message skill 中「删除性 commit 的 4 字段」要求（时间 / 原因 / 影响 / 备份位置）。备份位置 = 第 1 步生成的 tar 文件路径。
 
