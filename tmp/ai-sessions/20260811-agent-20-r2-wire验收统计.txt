@@ -1,0 +1,716 @@
+===== 思考程度统计 =====
+思考条目总数: 602
+总字符数: 288238
+平均字符/条: 479
+中位字符/条: 295
+最小: 0  最大: 4435
+分布（字符数区间: 条数, 占比）:
+  0(空): 85 条 (14.1%)
+  1-49: 64 条 (10.6%)
+  50-199: 94 条 (15.6%)
+  200-499: 150 条 (24.9%)
+  500-999: 122 条 (20.3%)
+  1000-1999: 70 条 (11.6%)
+  >=2000: 17 条 (2.8%)
+
+正文条数: 511  命令条数: 601  用户消息数: 0  疑似hook拦截结果数: 13
+
+===== 最短的 20 条思考（wire行号: 字符数） =====
+  wire行650: 0 字符
+  wire行819: 0 字符
+  wire行859: 0 字符
+  wire行866: 0 字符
+  wire行881: 0 字符
+  wire行888: 0 字符
+  wire行935: 0 字符
+  wire行966: 0 字符
+  wire行997: 0 字符
+  wire行1012: 0 字符
+  wire行1027: 0 字符
+  wire行1034: 0 字符
+  wire行1049: 0 字符
+  wire行1080: 0 字符
+  wire行1111: 0 字符
+  wire行1159: 0 字符
+  wire行1174: 0 字符
+  wire行1197: 0 字符
+  wire行1261: 0 字符
+  wire行1348: 0 字符
+
+===== 操作序列（每条前 200 字符） =====
+[13] Read: {"path": "docs/01-rules.md"}
+[21] Read: {"path": "docs/02-engineering.md"}
+[29] Read: {"path": ".kimi-code/skills/05-naming-discipline.md"}
+[37] Bash: {"command": "wc -l docs/03-知识文档使用指南.md", "description": "查看 03 文档总行数"}
+[45] Read: {"path": "docs/03-知识文档使用指南.md", "line_offset": 1, "n_lines": 200}
+[53] Bash: {"command": "grep -n \"CONFIG_PACKAGE_kmod-mac80211\" .config", "description": "验证命令 1：mac80211 包配置"}
+[61] Bash: {"command": "grep -n \"CONFIG_MTK_WIFI7_CFG80211_SUPPORT\" .config", "description": "验证命令 2：驱动 cfg80211 挂接开关"}
+[69] Bash: {"command": "grep -n \"Paul Lin\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/rt_config.h", "description": "验证命令 3：Ralink 2002 年创建标记"}
+[77] Bash: {"command": "grep -rn \"module_platform_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "验证命令 4：平台驱动出现次数"}
+[85] Bash: {"command": "grep -rln \"pci_register_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi package/mtk/drivers/mt_wifi7/src/wlan_hwifi package/mtk/drivers/mt_hwifi/src/mt_wifi package/mtk/drivers/mt_hwif
+[94] Bash: {"command": "grep -rn \"of_get_mac_address\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "验证命令 6：of_get_mac_address 调用次数"}
+[102] Bash: {"command": "grep -n \"SIOCDEVPRIVATE\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_os.h", "description": "验证命令 7：私有 ioctl 入口定义"}
+[110] Bash: {"command": "grep -n \"INT32 chip_cmd_tx\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_chip.c", "description": "验证命令 8：chip_cmd_tx 函数定义位置"}
+[118] Bash: {"command": "find package/mtk/drivers -name \"mt7992.c\" | wc -l", "description": "验证命令 9：mt7992.c 同名文件数量"}
+[126] Bash: {"command": "grep -n \"define NdisMoveMemory\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_linux.h", "description": "验证命令 10：NdisMoveMemory 宏定义"}
+[134] Read: {"line_offset": 200, "n_lines": 200, "path": "docs/03-知识文档使用指南.md"}
+[142] Read: {"line_offset": 400, "n_lines": 200, "path": "docs/03-知识文档使用指南.md"}
+[150] Read: {"line_offset": 600, "n_lines": 200, "path": "docs/03-知识文档使用指南.md"}
+[158] Read: {"line_offset": 800, "n_lines": 58, "path": "docs/03-知识文档使用指南.md"}
+[166] Bash: {"command": "grep -n \"CONFIG_PACKAGE_kmod-mac80211\" .config", "description": "重跑验证命令 1"}
+[175] Bash: {"command": "grep -n \"CONFIG_MTK_WIFI7_CFG80211_SUPPORT\" .config", "description": "重跑验证命令 2"}
+[183] Bash: {"command": "grep -n \"Paul Lin\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/rt_config.h", "description": "重跑验证命令 3"}
+[191] Bash: {"command": "grep -rn \"module_platform_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "重跑验证命令 4"}
+[199] Bash: {"command": "grep -rln \"pci_register_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi package/mtk/drivers/mt_wifi7/src/wlan_hwifi package/mtk/drivers/mt_hwifi/src/mt_wifi package/mtk/drivers/mt_hwif
+[207] Bash: {"command": "grep -rn \"of_get_mac_address\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "重跑验证命令 6"}
+[215] Bash: {"command": "grep -n \"SIOCDEVPRIVATE\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_os.h", "description": "重跑验证命令 7"}
+[223] Bash: {"command": "grep -n \"INT32 chip_cmd_tx\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_chip.c", "description": "重跑验证命令 8"}
+[231] Bash: {"command": "find package/mtk/drivers -name \"mt7992.c\" | wc -l", "description": "重跑验证命令 9"}
+[239] Bash: {"command": "grep -n \"define NdisMoveMemory\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_linux.h", "description": "重跑验证命令 10"}
+[247] Bash: {"command": "grep -n \"CONFIG_CFG80211\" build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/linux-6.6.94/.config", "description": "深检 1：编译树内核配置 cfg80211"}
+[256] Bash: {"command": "modinfo -F depends build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mac80211-regular/backports-6.12.6/ipkg-aarch64_cortex-a53/kmod-cfg80211/lib/modules/6.6.94-v
+[264] Bash: {"command": "grep -n \"INT32 AndesSendCmdMsg\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hdev_ctrl.c", "description": "深检 3：AndesSendCmdMsg 定义位置"}
+[272] Bash: {"command": "grep -n \"^struct _RTMP_ADAPTER {\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/rtmp.h", "description": "深检 4：RTMP_ADAPTER 结构体定义"}
+[280] Bash: {"command": "grep -n \"#define NDIS_STATUS\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_drv.h", "description": "深检 5：NDIS_STATUS 宏定义"}
+[288] Bash: {"command": "wc -l tmp/ai-sessions/CONTEXT-20260730-02.md tmp/ai-sessions/CONTEXT-20260730-02-订正历史.md", "description": "查看两个目标文件总行数"}
+[296] Read: {"line_offset": 1, "n_lines": 200, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[304] Read: {"path": "/home/rz/.kimi-code/sessions/wd_0621v2-mt798x-6.6-mtwifi-auto-20260802-2_5f5523868320/session_1fe8d120-8264-4095-a2ae-084126be37bd/agents/agent-20/tool-results/Read-call_00_IrgEiu6EwiVZOvMny
+[312] Read: {"line_offset": 1, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[320] Read: {"line_offset": 16, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[328] Read: {"line_offset": 31, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[337] Read: {"line_offset": 46, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[345] Read: {"line_offset": 61, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[353] Read: {"line_offset": 76, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[361] Read: {"line_offset": 91, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[369] Read: {"line_offset": 106, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[377] Read: {"line_offset": 121, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[385] Read: {"line_offset": 136, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[393] Read: {"line_offset": 151, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[401] Read: {"line_offset": 166, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[409] Read: {"line_offset": 181, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[418] Read: {"line_offset": 196, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[426] Read: {"line_offset": 211, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[434] Read: {"line_offset": 226, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[442] Read: {"line_offset": 241, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[450] Read: {"line_offset": 256, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[458] Read: {"line_offset": 271, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[466] Read: {"line_offset": 286, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[474] Read: {"line_offset": 301, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[482] Read: {"line_offset": 316, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[490] Read: {"line_offset": 331, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[499] Read: {"line_offset": 346, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[507] Read: {"line_offset": 361, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[515] Read: {"line_offset": 376, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[523] Read: {"line_offset": 391, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[531] Read: {"line_offset": 406, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[547] Bash: {"command": "wc -l package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992.c", "description": "验证 mt7992.c 两版当前行数"}
+[555] Bash: {"command": "grep -n \"MtCmdTx\\|mt7992_chipOp_init\\|mt7992_init\\|uni_cmd_support\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c", "description": "定位 mt7992.c 关键函数与注册行"}
+[563] Bash: {"command": "grep -n \"mt7992_archOp_init\\|rx_event_handler\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c", "description": "定位 archOp_init 与 rx_event_handler 挂接"}
+[571] Bash: {"command": "grep -n \"CONFIG_HWIFI_DBG\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk", "description": "验证 CONFIG_HWIFI_DBG 配置值"}
+[579] Bash: {"command": "grep -rn \"define mtk_dbg\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/ | head -20", "description": "定位 mtk_dbg 宏定义文件"}
+[588] Bash: {"command": "grep -rn \"define mtk_dbg\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/ | wc -l", "description": "先看 mtk_dbg 宏定义命中总量"}
+[596] Bash: {"command": "grep -rn \"mtk_dbg\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/include/ | wc -l", "description": "裸名 mtk_dbg 在 include 目录的总量"}
+[604] Bash: {"command": "find package/mtk/drivers/mt_hwifi/src/wlan_hwifi -name \"debug.h\"", "description": "查找 debug.h 实际位置"}
+[612] Read: {"line_offset": 65, "n_lines": 25, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/debug.h"}
+[620] Read: {"line_offset": 70, "n_lines": 12, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/Makefile"}
+[628] Bash: {"command": "grep -n \"CONFIG_ARCH_DMA_ADDR_T_64BIT\" target/linux/mediatek/filogic_a73/config-6.6", "description": "验证 64 位 DMA 地址配置"}
+[636] Bash: {"command": "grep -n \"UNIFIED_COMMAND\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_chipset.mk", "description": "验证 UNIFIED_COMMAND 配置与宏传递"}
+[644] Bash: {"command": "grep -rn \"ERR_RECOVERY\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/ | wc -l", "description": "ERR_RECOVERY 在 mk/config 的总量"}
+[651] Bash: {"command": "grep -rn \"ERR_RECOVERY\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/", "description": "全量看 ERR_RECOVERY 配置行"}
+[659] Read: {"line_offset": -150, "n_lines": 150, "path": "tmp/ai-sessions/CONTEXT-20260730-02-订正历史.md"}
+[668] Edit: {}
+[676] Edit: {"path": "tmp/ai-sessions/CONTEXT-20260730-02-订正历史.md", "old_string": "- 本轮未触及的公共链 2 区域（2.7 诊断链/2.9 统计/2.11 SER 等）：公共链 1 对应节已由 2026-08-10 重做轮第十三/二十一/二十三批深验，本轮对照无新增疑点。", "new_string": "- 本轮未触及的公共链 2 区域
+[684] Read: {"line_offset": -20, "n_lines": 20, "path": "tmp/ai-sessions/CONTEXT-20260730-02-订正历史.md"}
+[692] Read: {"line_offset": 33, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[700] Bash: {"command": "grep -n \"pci_io_write\\|writel\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c", "description": "定位 pci_io_write 与 writel"}
+[708] Read: {"line_offset": 40, "n_lines": 22, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[716] Bash: {"command": "grep -n -e \"mt799a\" -e \"SUPPORT_OPENWRT\" -e \"UNIFIED_COMMAND\" -e \"MT_MAC\" -e \"EHT_BE\" -e \"FALCON_SR\" -e \"ZERO_PKT_LOSS\" -e \"WHNAT\" -e \"WARP_V2\" -e \"DEBUGGER\" -e \"WLAN
+[724] Read: {"line_offset": 48, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[732] Bash: {"command": "grep -n \"CONFIG_HWIFI_HIF_WED\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk", "description": "验证 HIF_WED 配置值"}
+[740] Bash: {"command": "grep -n \"HIF_WED\\|bus_type\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992.c", "description": "定位 wlan_hwifi 版 mt7992.c 的 HIF_WED 与 bus_type"}
+[749] Read: {"line_offset": 1660, "n_lines": 60, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992.c"}
+[757] Read: {"line_offset": 1, "n_lines": 20, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/plug_in/Makefile"}
+[765] Bash: {"command": "grep -n \"WHNAT_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi_ap/Makefile", "description": "定位 WHNAT_SUPPORT 宏传递行"}
+[773] Read: {"line_offset": 150, "n_lines": 12, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_ap.mk"}
+[781] Read: {"line_offset": 270, "n_lines": 12, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_ap.mk"}
+[789] Bash: {"command": "grep -n \"CONFIG_HWIFI_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_common.mk package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk", "description": "验证 HWIF
+[797] Read: {"line_offset": 77, "n_lines": 6, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk"}
+[805] Bash: {"command": "grep -n \"CFG_RX_HW_RRO_2_0\\|WARP_VERSION\" package/mtk/drivers/warp/src/include/warp_cfg.h", "description": "定位 warp_cfg.h 的 RRO 宏与版本"}
+[813] Bash: {"command": "find package/mtk/drivers/warp -name \"warp_cfg.h\"", "description": "查找 warp_cfg.h"}
+[820] Bash: {"command": "grep -n \"CFG_RX_HW_RRO_2_0\" package/mtk/drivers/warp/src/warp_cfg.h", "description": "验证 warp_cfg.h:44 的 RRO 宏"}
+[829] Read: {"line_offset": 28, "n_lines": 42, "path": "package/mtk/drivers/warp/src/warp_cfg.h"}
+[837] Bash: {"command": "grep -rn \"WARP_VERSION\" package/mtk/drivers/warp/src/Makefile package/mtk/drivers/warp/Makefile", "description": "验证 WARP_VERSION 到 CONFIG_WARP_V3 的映射"}
+[845] Read: {"line_offset": 94, "n_lines": 17, "path": "package/mtk/drivers/warp/src/Makefile"}
+[853] Bash: {"command": "grep -rn \"warp_mcu_wo_support\" package/mtk/drivers/warp/src/ | wc -l", "description": "warp_mcu_wo_support 总量"}
+[860] Bash: {"command": "grep -rn \"warp_mcu_wo_support\" package/mtk/drivers/warp/src/", "description": "全量看 warp_mcu_wo_support"}
+[867] Read: {"line_offset": 1700, "n_lines": 15, "path": "package/mtk/drivers/warp/src/warp_main.c"}
+[875] Bash: {"command": "grep -rn \"WED_RX_HW_RRO_2_0\" package/mtk/drivers/warp/ | wc -l", "description": "WED_RX_HW_RRO_2_0 总量"}
+[882] Bash: {"command": "grep -rn \"define WED_RX_HW_RRO_2_0\" package/mtk/drivers/warp/", "description": "定位 WED_RX_HW_RRO_2_0 宏定义"}
+[889] Read: {"line_offset": 138, "n_lines": 20, "path": "package/mtk/drivers/warp/src/warp_cfg.h"}
+[897] Bash: {"command": "grep -n \"arEventTable\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c | wc -l", "description": "arEventTable 命中总量"}
+[905] Bash: {"command": "grep -n \"arEventTable\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c", "description": "全量看 arEventTable 三处"}
+[913] Read: {"line_offset": 8059, "n_lines": 80, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c"}
+[921] Bash: {"command": "grep -rn \"WIFI_MD_COEX_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ | wc -l", "description": "WIFI_MD_COEX_SUPPORT 在 mk 配置的总量"}
+[929] Bash: {"command": "grep -rn \"WIFI_MD_COEX_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "WIFI_MD_COEX_SUPPORT 全树总量"}
+[936] Bash: {"command": "grep -rn \"WIFI_MD_COEX_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | grep -n \"define\\|-D\" | wc -l", "description": "WIFI_MD_COEX_SUPPORT 定义与 -D 传递数"}
+[944] Bash: {"command": "grep -rn \"WIFI_MD_COEX_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "全量看 WIFI_MD_COEX_SUPPORT 91 处"}
+[952] Bash: {"command": "grep -rn \"CONFIG_WIFI_MD_COEX_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "查 CONFIG_WIFI_MD_COEX_SUPPORT 配置值"}
+[960] Bash: {"command": "grep -c \"WIFI_MD_COEX\" .config", "description": ".config 中 WIFI_MD_COEX 计数"}
+[967] Bash: {"command": "grep -n \"WIFI_MD_COEX\" .config", "description": "看 .config 中 WIFI_MD_COEX 那一行"}
+[975] Bash: {"command": "grep -rn \"FTM_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/ | wc -l", "description": "FTM_SUPPORT 在 mk/config 总量"}
+[983] Bash: {"command": "grep -rn \"FTM_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/", "description": "全量看 FTM_SUPPORT 3 处"}
+[991] Bash: {"command": "grep -rn -e \"DOT11_HE_AX\" -e \"TXBF_SUPPORT\" -e \"WIFI_TWT_SUPPORT\" -e \"CFG_SUPPORT_CSI\" -e \"MLR_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_common.mk | wc 
+[998] Bash: {"command": "grep -rn -e \"DOT11_HE_AX\" -e \"TXBF_SUPPORT\" -e \"WIFI_TWT_SUPPORT\" -e \"CFG_SUPPORT_CSI\" -e \"MLR_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_common.mk", "de
+[1006] Bash: {"command": "grep -rn -e \"CONFIG_DOT11_HE_AX\" -e \"CFG_SUPPORT_CSI\" -e \"CONFIG_MLR_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/ | wc -l", "description": "其余三宏在 mk/config 总量"}
+[1013] Bash: {"command": "grep -rn -e \"CONFIG_DOT11_HE_AX\" -e \"CFG_SUPPORT_CSI\" -e \"CONFIG_MLR_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/", "description": "全量看三宏配置行"}
+[1021] Bash: {"command": "grep -rn \"DOT11_HE_AX\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ | wc -l", "description": "DOT11_HE_AX 在 mk 目录总量"}
+[1028] Bash: {"command": "grep -rn \"DOT11_HE_AX\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "看 DOT11_HE_AX 那一处"}
+[1035] Read: {"line_offset": 164, "n_lines": 8, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk"}
+[1043] Bash: {"command": "grep -rn \"CONFIG_DOT11_HE_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_common.mk", "description": "查 DOT11_HE_SUPPORT 配置值"}
+[1050] Bash: {"command": "grep -rn \"CONFIG_DOT11_HE_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ | wc -l", "description": "CONFIG_DOT11_HE_SUPPORT 全 mk 总量"}
+[1058] Bash: {"command": "grep -rn \"CONFIG_DOT11_HE_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "全量看 CONFIG_DOT11_HE_SUPPORT 5 处"}
+[1066] Read: {"line_offset": 50, "n_lines": 22, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_chipset.mk"}
+[1074] Bash: {"command": "grep -rn \"MLR_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "查 MLR_SUPPORT 配置"}
+[1081] Read: {"line_offset": 468, "n_lines": 9, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_ap.mk"}
+[1089] Bash: {"command": "grep -rn \"TXBF_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk", "description": "查 TXBF_SUPPORT 在 config.mk 的传递"}
+[1097] Bash: {"command": "grep -rn \"WFLAGS += -DTXBF_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "查 TXBF_SUPPORT 的 WFLAGS 定义"}
+[1105] Bash: {"command": "grep -rn \"TXBF_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ | wc -l", "description": "TXBF_SUPPORT 全 mk 总量"}
+[1112] Bash: {"command": "grep -rn \"TXBF_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "全量看 TXBF_SUPPORT 8 处"}
+[1120] Bash: {"command": "grep -rn \"TXBF\" package/mtk/drivers/mt_wifi7/src/mt_wifi_ap/Makefile package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/Makefile.mt_wifi_ap | wc -l", "description": "TXBF 在包 Makefile 的总量
+[1128] Read: {"line_offset": 1, "n_lines": 40, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk"}
+[1137] Read: {"line_offset": 388, "n_lines": 14, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_ap.mk"}
+[1145] Bash: {"command": "grep -n \"TXBF\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_chipset.mk", "description": "查 config_chipset.mk 的 TXBF"}
+[1153] Bash: {"command": "grep -rn \"define TXBF_SUPPORT\\|-DTXBF_SUPPORT\" package/mtk/drivers/mt_wifi7/src/ | wc -l", "description": "全树 TXBF_SUPPORT 定义形式总量"}
+[1160] Bash: {"command": "grep -rn \"define TXBF_SUPPORT\\|-DTXBF_SUPPORT\" package/mtk/drivers/mt_wifi7/src/", "description": "看那唯一一处"}
+[1168] Bash: {"command": "grep -rn \"CONFIG_NATIVE_CFG\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ | wc -l", "description": "CONFIG_NATIVE_CFG 总量"}
+[1175] Bash: {"command": "grep -rn \"CONFIG_NATIVE_CFG\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "全量看 CONFIG_NATIVE_CFG 5 处"}
+[1183] Edit: {"new_string": "- 未做完：停在本批终点（正文 1-30 行验证完成）。下一段：正文 33-61 行（层数口径声明 + 配置分叉总表）。\n\n**2026-08-10 重做轮·第二十四批续（第九轮第 2 段：正文 33-62 行\"层数口径声明 + 配置分叉总表\"——订正 1 处加深，全部当次实测）**：\n\n- **验证内容与结论**：\n  - 层数口径两端：hdev_c
+[1191] Read: {"line_offset": 56, "n_lines": 1, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[1198] Edit: {"new_string": "| CONFIG_WARP_VERSION | \"3\"（.config:5965）→ warp/src/Makefile:94 分支（:103 `-DCONFIG_WARP_V3`、:104 `-DCONFIG_WARP_HW_RRO_WO`）→ warp_cfg.h:44（CONFIG_WARP_V3 分支内）`CFG_RX_HW_RRO_2_0=1` → w
+[1206] Read: {"line_offset": 54, "n_lines": 5, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[1215] Read: {"line_offset": 64, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[1223] Bash: {"command": "grep -n \"chip_cmd_tx\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_chip.c", "description": "定位 cmm_chip.c 中 chip_cmd_tx"}
+[1231] Read: {"line_offset": 1, "n_lines": 110, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_chip.c"}
+[1239] Read: {"line_offset": 1644, "n_lines": 15, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hdev_ctrl.c"}
+[1247] Bash: {"command": "grep -n \"MtCmdSendMsg\\|ChipOpsMCUHook\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/andes_core.c package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/mcu.c", "description": "定位 MtCmdS
+[1255] Bash: {"command": "find package/mtk/drivers/mt_wifi7/src/mt_wifi -name \"andes_core.c\"", "description": "查找 andes_core.c"}
+[1262] Bash: {"command": "grep -n \"MtCmdSendMsg\\|ChipOpsMCUHook\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/mcu.c", "description": "定位 MtCmd
+[1270] Read: {"line_offset": 1000, "n_lines": 26, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c"}
+[1278] Read: {"line_offset": 43, "n_lines": 18, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/mcu.c"}
+[1286] Bash: {"command": "grep -rn \"ChipOpsMCUHook\" package/mtk/drivers/mt_wifi7/src/ | wc -l", "description": "ChipOpsMCUHook 全树总量"}
+[1294] Bash: {"command": "grep -rn \"ChipOpsMCUHook\" package/mtk/drivers/mt_wifi7/src/", "description": "全量看 ChipOpsMCUHook 2 处"}
+[1302] Read: {"line_offset": 230, "n_lines": 70, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/mt_cmd.h"}
+[1310] Read: {"line_offset": 300, "n_lines": 42, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/mt_cmd.h"}
+[1318] Read: {"line_offset": 380, "n_lines": 120, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/mt_cmd.h"}
+[1326] Bash: {"command": "grep -rn \"->wcid\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "cmd_msg 的 wcid 字段全树总量"}
+[1334] Bash: {"command": "grep -rn -e \"->wcid\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "cmd_msg 的 wcid 字段全树总量"}
+[1342] Bash: {"command": "grep -rn -e \"msg->wcid\" -e \"pMsg->wcid\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "cmd_msg 常见变量名的 wcid 访问数"}
+[1349] Bash: {"command": "grep -rn -e \"msg->wcid\" -e \"pMsg->wcid\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "全量看 7 处 wcid 访问"}
+[1357] Read: {"line_offset": 1435, "n_lines": 25, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/feature/twt/twt_core.c"}
+[1365] Bash: {"command": "grep -rn -e \"wcid\" -e \"cmd_tx_len\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/mt_cmd.c package/mtk/drivers/mt_wif
+[1374] Bash: {"command": "grep -rn -e \"wcid\" -e \"cmd_tx_len\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/mt_cmd.c package/mtk/drivers/mt_wif
+[1382] Bash: {"command": "grep -rn \"DBG_STARVATION\" package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/Makefile* package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/*.mk", "description": "查 DBG_STARVATION 在 Makefi
+[1390] Read: {"line_offset": 148, "n_lines": 12, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/Makefile.mt_wifi_ap"}
+[1398] Read: {"line_offset": 1338, "n_lines": 55, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hwifi_main.c"}
+[1406] Edit: {"new_string": "- 未做完：停在本批终点（正文 33-62 行验证完成，正文 :56 已订正）。下一段：正文 64-90 行（公共函数 2 节开头）。\n\n**2026-08-10 重做轮·第二十四批续 2（第九轮第 3 段：正文 64-81 行\"公共函数 2 节：胶水层 + CMD_ATTRIBUTE + cmd_msg\"——订正 1 处行号，全部当次实测）**：\n\n-
+[1414] Read: {"line_offset": 81, "n_lines": 1, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[1421] Edit: {"new_string": "- DBG_STARVATION 不编译（Makefile.mt_wifi_ap:153 注释【2026-08-10 重做轮第二十四批订正：旧写 \"Makefile:168\"，实测唯一命中 os/linux/Makefile.mt_wifi_ap:153 `#ccflags-y += -DDBG_STARVATION`】）→ starv（:485）不占空间", 
+[1429] Read: {"line_offset": 82, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[1437] Read: {"line_offset": 30, "n_lines": 130, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c"}
+[1445] Read: {"line_offset": 48, "n_lines": 15, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c"}
+[1454] Read: {"line_offset": 2385, "n_lines": 20, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hdev_ctrl.c"}
+[1462] Bash: {"command": "grep -rn \"mcu_alloc_msg\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "mcu_alloc_msg 全树总量"}
+[1469] Bash: {"command": "grep -rn \"mcu_alloc_msg\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "全量看 mcu_alloc_msg 7 处"}
+[1477] Read: {"line_offset": 11620, "n_lines": 20, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c"}
+[1485] Read: {"line_offset": 555, "n_lines": 25, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/mt_cmd.h"}
+[1493] Read: {"line_offset": 138, "n_lines": 20, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/mt_bmac.h"}
+[1501] Bash: {"command": "find package/mtk/drivers/mt_wifi7/src/mt_wifi -name \"mt_bmac.h\"", "description": "查找 mt_bmac.h"}
+[1508] Read: {"line_offset": 138, "n_lines": 20, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/chip/mac_mt/bmac/mt_bmac.h"}
+[1516] Read: {"line_offset": 46, "n_lines": 85, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_cmd.h"}
+[1524] Read: {"line_offset": 487, "n_lines": 20, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/chip/mac_mt/mt_dmac.h"}
+[1533] Bash: {"command": "find package/mtk/drivers/mt_wifi7/src/mt_wifi -name \"mt_dmac.h\"", "description": "查找 mt_dmac.h"}
+[1540] Read: {"line_offset": 487, "n_lines": 20, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/chip/mac_mt/dmac/mt_dmac.h"}
+[1548] Read: {"line_offset": 410, "n_lines": 26, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/rt_linux.c"}
+[1556] Read: {"line_offset": 95, "n_lines": 18, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/rt_linux.c"}
+[1564] Read: {"line_offset": 106, "n_lines": 60, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/rt_linux.c"}
+[1572] Read: {"line_offset": 166, "n_lines": 85, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/rt_linux.c"}
+[1580] Bash: {"command": "grep -rn \"DBG_LVL_ERROR\\|DBG_LVL_WARN\\|DBG_LVL_NOTICE\\|DBG_LVL_INFO\\|DBG_LVL_DEBUG\\|DBG_LVL_MAX\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_linux.h | wc -l", "descripti
+[1587] Bash: {"command": "grep -rn \"DBG_LVL_ERROR\\|DBG_LVL_WARN\\|DBG_LVL_NOTICE\\|DBG_LVL_INFO\\|DBG_LVL_DEBUG\\|DBG_LVL_MAX\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_linux.h", "description": "全量
+[1595] Bash: {"command": "grep -rn \"DBG_LVL_TRACE\\|DBG_LVL_MAX\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/ | wc -l", "description": "DBG_LVL_TRACE/MAX 在 os 头文件总量"}
+[1602] Bash: {"command": "grep -rln \"DBG_LVL_MAX\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/ | wc -l", "description": "含 DBG_LVL_MAX 的头文件数"}
+[1610] Bash: {"command": "grep -rln \"DBG_LVL_MAX\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/", "description": "找含 DBG_LVL_MAX 的文件"}
+[1617] Bash: {"command": "grep -n \"DBG_LVL\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/common/debug.h | wc -l", "description": "debug.h 中 DBG_LVL 总量"}
+[1624] Bash: {"command": "grep -n \"DBG_LVL\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/common/debug.h", "description": "全量看 debug.h 的 DBG_LVL 8 处"}
+[1632] Read: {"line_offset": 130, "n_lines": 15, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/andes_core.h"}
+[1640] Bash: {"command": "grep -rn \"MT_CMD_TX_HOOK\" package/mtk/drivers/mt_wifi7/src/ | wc -l", "description": "MT_CMD_TX_HOOK 全树总量"}
+[1647] Bash: {"command": "grep -rn \"MT_CMD_TX_HOOK\" package/mtk/drivers/mt_wifi7/src/", "description": "看那 1 处"}
+[1655] Read: {"line_offset": 105, "n_lines": 35, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu.c"}
+[1663] Read: {"line_offset": 44, "n_lines": 22, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/mt_cmd.c"}
+[1671] Read: {"line_offset": 160, "n_lines": 70, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c"}
+[1679] Read: {"line_offset": 3125, "n_lines": 25, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/rt_linux.c"}
+[1688] Edit: {"new_string": "- 未做完：停在本批终点。下一段：正文 83-90 行（消息分配管线 + 消息初始化 AndesInitCmdMsg）——andes_core.c:52-136 函数体、hdev_ctrl.c:2390-2399、rt_linux.c:415-427、mt7992.c:11627-11631、结构定义（FW_TXD/bmac_txd/UNI_CMD_HEADER/T
+[1696] Read: {"line_offset": 97, "n_lines": 6, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[1704] Read: {"line_offset": 70, "n_lines": 50, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/andes_core.h"}
+[1712] Bash: {"command": "grep -rn \"cmd_seq\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "cmd_seq 全树总量"}
+[1719] Bash: {"command": "grep -rn \"cmd_seq\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "全量看 cmd_seq 16 处"}
+[1727] Bash: {"command": "grep -rn \"free_cmd_msg\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "free_cmd_msg 全树总量"}
+[1734] Bash: {"command": "grep -rn \"free_cmd_msg\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "全量看 free_cmd_msg 3 处"}
+[1742] Bash: {"command": "grep -rn \"INIT_NOTIFY_HEAD\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "INIT_NOTIFY_HEAD 全树总量"}
+[1749] Bash: {"command": "grep -rn \"INIT_NOTIFY_HEAD\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "看那 1 处"}
+[1757] Read: {"line_offset": 470, "n_lines": 16, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/rt_linux.c"}
+[1766] Bash: {"command": "grep -n \"fw_cmd_notify_head\\|AndesIncErrorCount\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c", "description": "定位 fw_cmd_notify_head 与 AndesIncErrorCount"}
+[1774] Read: {"line_offset": 460, "n_lines": 90, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c"}
+[1782] Read: {"line_offset": 550, "n_lines": 90, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c"}
+[1790] Read: {"line_offset": 300, "n_lines": 28, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c"}
+[1798] Edit: {"new_string": "- 未做完：停在本批终点（正文 82-96 行验证完成）。下一段：正文 97-102 行（消息生命周期剩余 + MCU_CTRL + 重试机制）。\n\n**2026-08-10 重做轮·第二十四批续 4（第九轮第 5 段：正文 97-102 行\"free_cmd_msg 半成品 + RTMPFreeNdisPacket + MCU_CTRL + 重试机制\"——
+[1806] Edit: {"new_string": "死字段**六队列七锁**（txq/rxq/ackq/kickq/**tx_doneq/rx_doneq** + 各队列锁 + msg_lock——2026-08-10 重做轮订正：旧版写\"txq/rxq/ackq/kickq 及 6 把锁\"漏 tx_doneq/rx_doneq 两队列及其两把锁；**cmd_seq（:76，2026-08-10 重做轮第二十四批
+[1814] Read: {"line_offset": 99, "n_lines": 3, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[1822] Read: {"line_offset": 104, "n_lines": 3, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[1830] Read: {"line_offset": 2725, "n_lines": 25, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hwifi_main.c"}
+[1838] Read: {"line_offset": 1180, "n_lines": 90, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[1847] Read: {"line_offset": 1895, "n_lines": 30, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[1855] Bash: {"command": "grep -rn \"pci_dma_sw_init_mcu2host_swi\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/ | wc -l", "description": "pci_dma_sw_init_mcu2host_swi 调用者数"}
+[1862] Bash: {"command": "grep -rn \"pci_dma_sw_init_mcu2host_swi\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/", "description": "全量看 2 处"}
+[1870] Read: {"line_offset": 2145, "n_lines": 16, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[1878] Read: {"line_offset": 330, "n_lines": 92, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_basic.c"}
+[1886] Read: {"line_offset": 885, "n_lines": 18, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl.h"}
+[1894] Read: {"line_offset": 145, "n_lines": 36, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/include/mac_if.h"}
+[1901] Bash: {"command": "find package/mtk/drivers/mt_hwifi/src/wlan_hwifi -name \"mac_if.h\"", "description": "查找 mac_if.h"}
+[1908] Read: {"line_offset": 145, "n_lines": 36, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_if.h"}
+[1916] Read: {"line_offset": 140, "n_lines": 22, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/connac_if.c"}
+[1925] Bash: {"command": "find package/mtk/drivers/mt_hwifi/src/wlan_hwifi -name \"connac_if.c\"", "description": "查找 connac_if.c"}
+[1932] Read: {"line_offset": 138, "n_lines": 20, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/interface/connac_if.c"}
+[1940] Bash: {"command": "grep -n \"rx_ser_event\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/interface/connac_if.c", "description": "定位 rx_ser_event 挂接"}
+[1948] Read: {"line_offset": 630, "n_lines": 42, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/bus.c"}
+[1955] Bash: {"command": "find package/mtk/drivers/mt_hwifi/src/wlan_hwifi -name \"bus.c\"", "description": "查找 bus.c"}
+[1962] Read: {"line_offset": 630, "n_lines": 42, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus.c"}
+[1970] Read: {"line_offset": 398, "n_lines": 14, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/wed/mtk_wed.c"}
+[1977] Bash: {"command": "find package/mtk/drivers/mt_hwifi/src/wlan_hwifi -name \"mtk_wed.c\"", "description": "查找 mtk_wed.c"}
+[1984] Read: {"line_offset": 396, "n_lines": 16, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_wed.c"}
+[1992] Edit: {"new_string": "- 未做完：停在本批终点（正文 97-102 行验证完成，正文 :100 已订正）。下一段：正文 104-123 行（SER 状态机大段）。\n\n**2026-08-10 重做轮·第二十四批续 5（第九轮第 6 段：正文 104-106 行\"SER 状态机：硬件入口链 + FE 第二入口\"——零订正，全部命中，当次 Read 实测）**：\n\n- **验证内
+[2001] Read: {"line_offset": 107, "n_lines": 3, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[2009] Bash: {"command": "find package/mtk/drivers/mt_wifi7/src/mt_wifi -name \"ser_mngr.c\"", "description": "查找 ser_mngr.c"}
+[2016] Read: {"line_offset": 80, "n_lines": 48, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2024] Read: {"line_offset": 165, "n_lines": 96, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2032] Read: {"line_offset": 360, "n_lines": 66, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2040] Read: {"line_offset": 422, "n_lines": 14, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2048] Read: {"line_offset": 755, "n_lines": 90, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2056] Read: {"line_offset": 30, "n_lines": 50, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2064] Bash: {"command": "grep -rn \"WFLAGS += -DMT7990\\|WFLAGS += -DMT7992\\|WFLAGS += -DMT7993\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/", "description": "查 MT799x 宏传递"}
+[2072] Read: {"line_offset": 148, "n_lines": 28, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_chipset.mk"}
+[2081] Read: {"line_offset": 844, "n_lines": 116, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2089] Read: {"line_offset": 35, "n_lines": 26, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.h"}
+[2096] Bash: {"command": "find package/mtk/drivers/mt_wifi7/src/mt_wifi -name \"ser_mngr.h\"", "description": "查找 ser_mngr.h"}
+[2103] Read: {"line_offset": 35, "n_lines": 30, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/ser_mngr.h"}
+[2111] Bash: {"command": "wc -l package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992_ser.c", "description": "mt7992_ser.c 总行数"}
+[2118] Read: {"line_offset": 25, "n_lines": 115, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992_ser.c"}
+[2126] Read: {"line_offset": 139, "n_lines": 170, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992_ser.c"}
+[2134] Read: {"line_offset": 308, "n_lines": 65, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992_ser.c"}
+[2142] Read: {"line_offset": 374, "n_lines": 163, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992_ser.c"}
+[2150] Read: {"line_offset": 6320, "n_lines": 15, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c"}
+[2159] Bash: {"command": "grep -n \"dump_ser_stat\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_chip.c", "description": "定位 dump_ser_stat 绑定与分
+[2167] Bash: {"command": "grep -rn \"chip_dump_ser_stat\" package/mtk/drivers/mt_wifi7/src/ | wc -l", "description": "chip_dump_ser_stat 全树总量"}
+[2174] Bash: {"command": "grep -rn \"chip_dump_ser_stat\" package/mtk/drivers/mt_wifi7/src/", "description": "全量看 chip_dump_ser_stat 2 处"}
+[2182] Edit: {"new_string": "- 未做完：停在本批终点（正文 104-106 行验证完成）。下一段：正文 107-109 行（SER 事件链 ser_event_enq → ser_handler → ser_tbl）。\n\n**2026-08-10 重做轮·第二十四批续 6（第九轮第 7 段：正文 107-109 行\"SER 事件链完整闭合 + 状态机族\"——订正 2 处，全部当次实测）
+[2190] Edit: {"new_string": "绑定 chip_op->dump_ser_stat（:13288【2026-08-10 重做轮第二十四批订正：旧写 :13279，实测 :13288，旧值为 +9 漂移前行号（13279+9=13288）】）→ 分发者 chip_dump_ser_stat（cmm_chip.c:714-719，:718-719 调 ops->dump_ser_stat）**全树无调
+[2198] Read: {"line_offset": 116, "n_lines": 1, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[2206] Read: {"line_offset": 110, "n_lines": 2, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[2214] Read: {"line_offset": 540, "n_lines": 42, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2222] Read: {"line_offset": 3640, "n_lines": 90, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/ba_action.c"}
+[2229] Bash: {"command": "find package/mtk/drivers/mt_wifi7/src/mt_wifi -name \"ba_action.c\" -o -name \"action.c\"", "description": "查找 ba_action.c 与 action.c"}
+[2238] Read: {"line_offset": 3640, "n_lines": 90, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/common/ba_action.c"}
+[2246] Read: {"line_offset": 1630, "n_lines": 40, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/common/action.c"}
+[2254] Read: {"line_offset": 1550, "n_lines": 165, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/common/bcn.c"}
+[2262] Read: {"line_offset": 1100, "n_lines": 30, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_cmd.c"}
+[2270] Edit: {"new_string": "- 未做完：停在本批终点（正文 107-109 行验证完成，正文 :116 已订正 2 处）。下一段：正文 110-113 行（状态机函数体逐行实证 + ser_tans_ser_state/ser_ack_event）。\n\n**2026-08-10 重做轮·第二十四批续 7（第九轮第 8 段：正文 110-111 行\"状态机函数体逐行实证 + 恢复循环\"—
+[2278] Read: {"line_offset": 112, "n_lines": 2, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[2286] Read: {"line_offset": 272, "n_lines": 58, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2294] Read: {"line_offset": 28, "n_lines": 14, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mt_hif_pci.h"}
+[2301] Bash: {"command": "find package/mtk/drivers/mt_hwifi/src/wlan_hwifi -name \"mt_hif_pci.h\"", "description": "查找 mt_hif_pci.h"}
+[2309] Bash: {"command": "find package/mtk/drivers -name \"mt_hif_pci.h\"", "description": "全驱动树查找 mt_hif_pci.h"}
+[2318] Read: {"line_offset": 25, "n_lines": 20, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hif/mt_hif_pci.h"}
+[2326] Read: {"line_offset": 85, "n_lines": 12, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/ser_mngr.h"}
+[2334] Read: {"line_offset": 4015, "n_lines": 20, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/common/cmm_asic.c"}
+[2341] Bash: {"command": "find package/mtk/drivers/mt_wifi7/src/mt_wifi -name \"cmm_asic.c\"", "description": "查找 cmm_asic.c"}
+[2348] Read: {"line_offset": 4015, "n_lines": 20, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_asic.c"}
+[2356] Bash: {"command": "grep -n \"ser_handler\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hwifi_main.c | wc -l", "description": "ser_handler 在
+[2363] Bash: {"command": "grep -n \"ser_handler\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hwifi_main.c", "description": "全量看 4 处 ser_handler"}
+[2371] Read: {"line_offset": 2040, "n_lines": 16, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hwifi_main.c"}
+[2379] Bash: {"command": "grep -n \"ser_handler\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/interface/connac_if.c", "description": "定位 connac_if.c 的 ser_handler"}
+[2387] Read: {"line_offset": 938, "n_lines": 75, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/interface/connac_if.c"}
+[2396] Edit: {"new_string": "- 未做完：停在本批终点。下一段：正文 112-114 行（ser_tans_ser_state/ser_ack_event/asic_ser_handler 三层链）。\n\n**2026-08-10 重做轮·第二十四批续 8（第九轮第 9 段：正文 112-113 行\"ser_tans_ser_state/ser_ack_event 双分支 + asic_se
+[2404] Edit: {"new_string": "**asic_ser_handler 函数指针链（三层全闭合）**：cmm_asic.c:4020-4029（#ifdef ERR_RECOVERY 内，:4030 #endif）→ arch_ops->ser_handler 绑定 mt7992.c:13476【2026-08-10 重做轮第二十四批订正：旧写 :13467，实测 :13476，旧值为 +9 漂移前
+[2412] Read: {"line_offset": 114, "n_lines": 2, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[2420] Read: {"line_offset": 878, "n_lines": 15, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus.h"}
+[2428] Read: {"line_offset": 2555, "n_lines": 18, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[2436] Read: {"line_offset": 2772, "n_lines": 16, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[2444] Read: {"line_offset": 385, "n_lines": 20, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_ops.c"}
+[2452] Read: {"line_offset": 213, "n_lines": 48, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_ops_connac.c"}
+[2460] Read: {"line_offset": 295, "n_lines": 26, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_ops.h"}
+[2468] Read: {"line_offset": 262, "n_lines": 36, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_ops_connac.c"}
+[2477] Read: {"line_offset": 1123, "n_lines": 18, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/interface/connac_if.c"}
+[2485] Bash: {"command": "grep -n \"HWIFI_STATE_RESET\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_wed.c", "description": "定位 mtk_wed.c 的 HWIFI_STATE_RESET"}
+[2493] Read: {"line_offset": 655, "n_lines": 46, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2501] Read: {"line_offset": 21790, "n_lines": 55, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/common/cmm_info.c"}
+[2509] Read: {"line_offset": 23, "n_lines": 7, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c"}
+[2517] Read: {"line_offset": 9730, "n_lines": 32, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c"}
+[2525] Read: {"line_offset": 9912, "n_lines": 30, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c"}
+[2533] Read: {"line_offset": 158, "n_lines": 10, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi_ap/Makefile"}
+[2541] Read: {"line_offset": 108, "n_lines": 14, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/ser_mngr.h"}
+[2549] Read: {"line_offset": 575, "n_lines": 42, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2558] Read: {"line_offset": 699, "n_lines": 32, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2566] Edit: {"new_string": "- 未做完：停在本批终点（正文 112-113 行验证完成，正文 :113 已订正）。下一段：正文 114-115 行（asic_ser_handler 函数体完整范围 + MTK_FE_RESET_RECOVER 编译状态）。\n\n**2026-08-10 重做轮·第二十四批续 9（第九轮第 10 段：正文 114-115 行\"动作分派执行链 + MTK_FE
+[2574] Read: {"line_offset": 117, "n_lines": 2, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[2582] Read: {"line_offset": 613, "n_lines": 46, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2590] Read: {"line_offset": 455, "n_lines": 46, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2598] Read: {"line_offset": 300, "n_lines": 16, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl.h"}
+[2606] Read: {"line_offset": 434, "n_lines": 14, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[2614] Bash: {"command": "grep -n \"_ser_dump_timelog\\|SER_TIME_ID_T6\\|SER_TIME_ID_T7\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7990/mt7990_ser.c", "description": "定位 mt7990_ser.c 的 dump 与 T6/T7"}
+[2622] Read: {"line_offset": 33, "n_lines": 33, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c"}
+[2630] Edit: {"new_string": "- 未做完：停在本批终点。下一段：正文 116-118 行（ser_dump_timelog 族 + _ser_dump_timelog/ser_timediff + 锁设计观察）。\n\n**2026-08-10 重做轮·第二十四批续 10（第九轮第 11 段：正文 117-118 行\"ser_dump_timelog 族 + 锁设计观察 + 调用者全景\"——
+[2639] Read: {"line_offset": 119, "n_lines": 2, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[2647] Read: {"line_offset": 20, "n_lines": 30, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_cmd.c"}
+[2655] Read: {"line_offset": 610, "n_lines": 145, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_basic.c"}
+[2663] Read: {"line_offset": 105, "n_lines": 155, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_basic.c"}
+[2671] Read: {"line_offset": 25, "n_lines": 56, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_basic.c"}
+[2679] Read: {"line_offset": 2205, "n_lines": 18, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl.c"}
+[2687] Read: {"line_offset": 2415, "n_lines": 19, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl.c"}
+[2695] Read: {"line_offset": 930, "n_lines": 135, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl.c"}
+[2703] Read: {"line_offset": 3845, "n_lines": 66, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/common/bcn.c"}
+[2711] Edit: {"new_string": "- 未做完：停在本批终点。下一段：正文 119-122 行（hw_ctrl 命令队列消费端 + HwCmdTable + beacon 更新最终路径 + SER 触发入口全景）。\n\n**2026-08-10 重做轮·第二十四批续 11（第九轮第 12 段：正文 119-120 行\"hw_ctrl 命令队列消费端 + HwCmdTable\"——零订正，全部命中
+[2720] Read: {"line_offset": 121, "n_lines": 3, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[2728] Read: {"line_offset": 420, "n_lines": 16, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_asic.c"}
+[2736] Bash: {"command": "grep -n \"MtUpdateBcnToMcuV2\\|MtAsicSetBssidByFw\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c", "description": "定位 beacon 两个 arch 挂接"}
+[2744] Read: {"line_offset": 13355, "n_lines": 45, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c"}
+[2752] Read: {"line_offset": 158, "n_lines": 8, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_chipset.mk"}
+[2760] Read: {"line_offset": 1498, "n_lines": 23, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_asic.c"}
+[2768] Read: {"line_offset": 60, "n_lines": 23, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_asic_mt_fw.c"}
+[2776] Read: {"line_offset": 1568, "n_lines": 14, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c"}
+[2783] Read: {"line_offset": 1788, "n_lines": 44, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c"}
+[2791] Read: {"line_offset": 755, "n_lines": 42, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_cmd.c"}
+[2800] Read: {"line_offset": 70, "n_lines": 12, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hif/mt_hif_pci.h"}
+[2808] Read: {"line_offset": 925, "n_lines": 18, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl.h"}
+[2816] Read: {"line_offset": 255, "n_lines": 85, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_basic.c"}
+[2824] Read: {"line_offset": 528, "n_lines": 90, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_basic.c"}
+[2832] Bash: {"command": "grep -rn \"RTMP_MAC_RECOVERY\" package/mtk/drivers/mt_wifi7/src/ | wc -l", "description": "RTMP_MAC_RECOVERY 全树总量"}
+[2839] Bash: {"command": "grep -rn \"RTMP_MAC_RECOVERY\" package/mtk/drivers/mt_wifi7/src/", "description": "全量看 2 处"}
+[2847] Read: {"line_offset": 1148, "n_lines": 30, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/rt_linux.c"}
+[2855] Edit: {"new_string": "- 未做完：停在本批终点。下一段：正文 121-123 行（beacon 最终路径 MCU 命令 + SER 触发入口全景第三线 RTMP_MAC_RECOVERY）。\n\n**2026-08-10 重做轮·第二十四批续 12（第九轮第 13 段：正文 121-122 行\"beacon 最终路径 = MCU 命令链 + SER 第三入口 RTMP_MAC_REC
+[2863] Edit: {"new_string": "**beacon 更新的最终路径 = MCU 命令**：AsicUpdateBeacon（cmm_asic.c:423-432）→ archUpdateBeacon = MtUpdateBcnToMcuV2（mt7992.c:13391【2026-08-10 重做轮第二十四批订正：旧写 :13382，实测 :13391，+9 漂移未应用】）→ AsicBssInfo
+[2871] Edit: {"new_string": "**beacon 更新的最终路径 = MCU 命令**：AsicUpdateBeacon（cmm_asic.c:423-432）→ archUpdateBeacon = MtUpdateBcnToMcuV2（mt7992.c:13391【2026-08-10 重做轮第二十四批订正：旧写 :13382，实测 :13391，+9 漂移未应用】，DOT11V_MBSSID
+[2880] Read: {"line_offset": 121, "n_lines": 1, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[2888] Read: {"line_offset": 124, "n_lines": 6, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[2896] Read: {"line_offset": 980, "n_lines": 12, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_linux.h"}
+[2904] Read: {"line_offset": 130, "n_lines": 6, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[2912] Bash: {"command": "grep -rn -e \"need_sent_in_frag\" -e \"frag_cmd_sent_count\" -e \"orig_cmd_whole_len\" -e \"back_orig_frag_fw_txd_and_cmd_struct_content\" -e \"back_orig_frag_cmd_struct_content_offset\" 
+[2919] Bash: {"command": "grep -rn -e \"need_sent_in_frag\" -e \"frag_cmd_sent_count\" -e \"orig_cmd_whole_len\" -e \"back_orig_frag_fw_txd_and_cmd_struct_content\" -e \"back_orig_frag_cmd_struct_content_offset\" 
+[2927] Read: {"line_offset": 1293, "n_lines": 14, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hwifi_main.c"}
+[2935] Read: {"line_offset": 170, "n_lines": 22, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bmac.c"}
+[2942] Bash: {"command": "find package/mtk/drivers/mt_hwifi/src/wlan_hwifi -name \"bmac.c\"", "description": "查找 bmac.c"}
+[2949] Read: {"line_offset": 170, "n_lines": 22, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/bmac.c"}
+[2958] Bash: {"command": "grep -rn \"AndesAllocCmdMsg\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "AndesAllocCmdMsg 全树总量"}
+[2966] Bash: {"command": "grep -rn \"AndesAllocCmdMsg(\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "AndesAllocCmdMsg( 调用形式总量"}
+[2974] Bash: {"command": "grep -rn \"MtAndesAllocCmdMsg(\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "MtAndesAllocCmdMsg 族总量"}
+[2982] Bash: {"command": "grep -rn \"AndesAllocCmdMsg(\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ --include=\"*.h\"", "description": "头文件中的 AndesAllocCmdMsg 声明"}
+[2990] Bash: {"command": "grep -rn \"AndesAllocCmdMsg(\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ --include=\"*.c\"", "description": "全量看 .c 文件 AndesAllocCmdMsg 命中"}
+[2998] Read: {"line_offset": 1, "n_lines": 200, "path": "/home/rz/.kimi-code/sessions/wd_0621v2-mt798x-6.6-mtwifi-auto-20260802-2_5f5523868320/session_1fe8d120-8264-4095-a2ae-084126be37bd/agents/agent-20/tasks/bas
+[3006] Read: {"line_offset": 201, "n_lines": 200, "path": "/home/rz/.kimi-code/sessions/wd_0621v2-mt798x-6.6-mtwifi-auto-20260802-2_5f5523868320/session_1fe8d120-8264-4095-a2ae-084126be37bd/agents/agent-20/tasks/b
+[3014] Read: {"line_offset": 401, "n_lines": 87, "path": "/home/rz/.kimi-code/sessions/wd_0621v2-mt798x-6.6-mtwifi-auto-20260802-2_5f5523868320/session_1fe8d120-8264-4095-a2ae-084126be37bd/agents/agent-20/tasks/ba
+[3022] Edit: {"new_string": "- 未做完：停在本批终点。下一段：正文 124-135 行（SET_CMD_MSG_* 写入宏展开 + 数据追加边界 + 旧分片字段 + AndesAllocCmdMsg 调用点分布）。\n\n**2026-08-10 重做轮·第二十四批续 13（第九轮第 14 段：正文 124-135 行\"写入宏展开 + 数据追加边界 + 旧分片字段 + AndesAllocC
+[3030] Read: {"line_offset": -8, "n_lines": 8, "path": "tmp/ai-sessions/CONTEXT-20260730-02-订正历史.md"}
+[3039] Edit: {"new_string": "- 未做完：停在本批终点（正文 121-122 行验证完成，正文 :121 已订正 2 处）。下一段：正文 124-135 行（SET_CMD_MSG_* 写入宏展开 + 数据追加边界 + 旧分片字段 + AndesAllocCmdMsg 调用点分布）。\n\n**2026-08-10 重做轮·第二十四批续 13（第九轮第 14 段：正文 124-135 行\"写入
+[3047] Read: {"line_offset": 137, "n_lines": 13, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3055] Read: {"line_offset": 1370, "n_lines": 18, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992.c"}
+[3063] Read: {"line_offset": 1555, "n_lines": 16, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992.c"}
+[3071] Read: {"line_offset": 195, "n_lines": 65, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992_wfdma_wa.h"}
+[3078] Bash: {"command": "find package/mtk/drivers/mt_hwifi/src/wlan_hwifi -name \"mt7992_wfdma_wa.h\"", "description": "查找 mt7992_wfdma_wa.h"}
+[3085] Read: {"line_offset": 195, "n_lines": 65, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992_wfdma_wa.h"}
+[3093] Read: {"line_offset": 545, "n_lines": 65, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992_wfdma_wa.h"}
+[3101] Read: {"line_offset": 790, "n_lines": 35, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992_wfdma_wa.h"}
+[3109] Read: {"line_offset": 560, "n_lines": 22, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu.c"}
+[3118] Read: {"line_offset": 14, "n_lines": 10, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hwifi_mac.h"}
+[3125] Bash: {"command": "find package/mtk/drivers/mt_wifi7/src/mt_wifi -name \"hwifi_mac.h\"", "description": "查找 hwifi_mac.h"}
+[3132] Read: {"line_offset": 14, "n_lines": 10, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/hwifi_mac.h"}
+[3140] Edit: {"new_string": "- 未做完：停在本批终点（正文 124-135 行验证完成）。下一段：正文 137-149 行（1.1 结论）。\n\n**2026-08-10 重做轮·第二十四批续 14（第九轮第 15 段：正文 137-149 行\"1.1 结论\"——零订正，全部命中，当次 Read 实测）**：\n\n- **验证内容与结论**（本段为总览，引用点大部分前批已验，本次补验未
+[3148] Read: {"line_offset": 151, "n_lines": 9, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3156] Bash: {"command": "find package/mtk/drivers/mt_wifi7/src/mt_wifi -name \"fmac.c\" | wc -l", "description": "查找 fmac.c"}
+[3164] Bash: {"command": "find package/mtk/drivers -name \"fmac.c\" | wc -l", "description": "全驱动树查找 fmac.c"}
+[3171] Bash: {"command": "find package/mtk/drivers -name \"fmac.c\"", "description": "看 fmac.c 的两个位置"}
+[3179] Read: {"line_offset": 455, "n_lines": 45, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/fmac.c"}
+[3187] Read: {"line_offset": 558, "n_lines": 21, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/fmac.c"}
+[3196] Bash: {"command": "grep -rn \"fmac_ops_init\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/ | wc -l", "description": "fmac_ops_init 调用者数"}
+[3203] Bash: {"command": "grep -rn \"fmac_ops_init\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/", "description": "全量看 2 处"}
+[3211] Bash: {"command": "grep -n \"bmac_ops_init\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992.c package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7990/mt7990.c", "description": "定位 bmac_ops_ini
+[3219] Bash: {"command": "find package/mtk/drivers -path \"*wlan_hwifi*\" -name \"mt7990.c\"", "description": "查找 wlan_hwifi 树的 mt7990.c"}
+[3226] Bash: {"command": "grep -n \"bmac_ops_init\\|fmac_ops_init\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7990/mt7990.c", "description": "查 wlan_hwifi 版 mt7990.c 的 ops_init 挂接"}
+[3234] Read: {"line_offset": 225, "n_lines": 35, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu_wm.c"}
+[3243] Bash: {"command": "grep -n \"MtCmdEfuseAccessRead\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ee_efuse.c package/mtk/drivers/mt_wifi7/src/mt_wifi/common/cmm_cfg.c", "description": "定位 MtCmdEfuseAccessRead 调用
+[3251] Bash: {"command": "find package/mtk/drivers/mt_wifi7/src/mt_wifi -name \"ee_efuse.c\"", "description": "查找 ee_efuse.c"}
+[3258] Bash: {"command": "grep -n \"MtCmdEfuseAccessRead\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ee_efuse.c", "description": "定位 ee_efuse.c 的调用者"}
+[3266] Bash: {"command": "grep -rn \"fill_uni_cmd_header\\|fill_cmd_header\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "fill_* 挂接全树总量"}
+[3274] Bash: {"command": "grep -rn \"fill_uni_cmd_header\\|fill_cmd_header\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "全量看 fill_* 11 处"}
+[3282] Read: {"line_offset": 280, "n_lines": 10, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_linux.h"}
+[3290] Bash: {"command": "grep -rn \"AndesGetCmdMsgSeq\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "AndesGetCmdMsgSeq 全树总量"}
+[3297] Bash: {"command": "grep -rn \"AndesGetCmdMsgSeq\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | grep -v \"andes_core.c\" | wc -l", "description": "排除 andes_core.c 后的调用者数"}
+[3305] Bash: {"command": "grep -c \"AndesGetCmdMsgSeq\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c", "description": "cmm_fw_uni_cmd.c 的 AndesGetCmdMsgSeq 计数"}
+[3312] Bash: {"command": "grep -c \"AndesGetCmdMsgSeq\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/sr_cmd.c", "description": "sr_cmd.c 的 AndesGetCmdMsgSeq 计数"}
+[3319] Bash: {"command": "grep -rn \"AndesGetCmdMsgSeq\" package/mtk/drivers/mt_wifi7/src/mt_wifi/common/dabs_qos.c package/mtk/drivers/mt_wifi7/src/mt_wifi/dvt/pre_cfg.c package/mtk/drivers/mt_wifi7/src/mt_wifi/c
+[3327] Read: {"line_offset": 170, "n_lines": 12, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c"}
+[3335] Read: {"line_offset": 228, "n_lines": 14, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c"}
+[3343] Edit: {"new_string": "- 未做完：停在本批终点（正文 137-149 行验证完成）。下一段：正文 151-159 行（1.1 结论剩余：静默/L2 展开段开头）。\n\n**2026-08-10 重做轮·第二十四批续 15（第九轮第 16 段：正文 151-159 行\"1.1 结论剩余：静默 + 错误码 + 协议零保护 + 死代码入口\"——零订正，全部命中，当次 grep/Read 
+[3352] Read: {"line_offset": 163, "n_lines": 24, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3360] Edit: {"new_string": "- 未做完：停在本批终点（正文 151-159 行验证完成）。下一段：正文 163-186 行（混合模式说明）。\n\n**2026-08-10 重做轮·第二十四批续 16（第九轮第 17 段：正文 163-186 行\"混合模式说明\"——零订正，全部命中）**：\n\n- **验证内容与结论**：本段为前几段的汇总性段落（材料指向 1.1 结论/静默点表/L2/
+[3368] Read: {"line_offset": 190, "n_lines": 16, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3376] Read: {"line_offset": 1738, "n_lines": 14, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hwifi_main.c"}
+[3384] Bash: {"command": "grep -n \"mcu_tx\\|mtk_mac_alloc_hw\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/interface/connac_if.c | wc -l", "description": "connac_if.c 的 mcu_tx/alloc_hw 总量"}
+[3391] Bash: {"command": "grep -n \"mcu_tx\\|mtk_mac_alloc_hw\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/interface/connac_if.c", "description": "全量看 28 处"}
+[3399] Read: {"line_offset": 398, "n_lines": 14, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu_wa.c"}
+[3407] Read: {"line_offset": 350, "n_lines": 48, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu.c"}
+[3415] Read: {"line_offset": 355, "n_lines": 18, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/bmac.c"}
+[3423] Read: {"line_offset": 30, "n_lines": 130, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu_ops.c"}
+[3432] Bash: {"command": "grep -n \"mtk_hw_get_mem\\|dump_ple_txd\\|mt7992_show_ple_info\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/tools/mt7992_dbg.c", "description": "定位 get_mem 调用链"}
+[3440] Read: {"line_offset": 1345, "n_lines": 10, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/tools/mt7992_dbg.c"}
+[3448] Read: {"line_offset": 965, "n_lines": 30, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992.c"}
+[3456] Read: {"line_offset": 1325, "n_lines": 16, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992.c"}
+[3464] Read: {"line_offset": 134, "n_lines": 14, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci.c"}
+[3472] Read: {"line_offset": 38, "n_lines": 28, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/hw_ops.h"}
+[3480] Bash: {"command": "grep -c \"fw_log_2_host\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/hw_ops.h", "description": "hw_ops.h 的 fw_log_2_host 计数"}
+[3488] Bash: {"command": "grep -rn \"fw_log_2_host\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/core.h", "description": "core.h 的 fw_log_2_host 成员"}
+[3496] Bash: {"command": "grep -n \"mtk_hw_check_fwdl_state\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu_wm.c package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu_wa.c", "description": "定位 check_fwdl_state
+[3504] Bash: {"command": "grep -n \"CONFIG_HWIFI_CHIP_MT7992_DBG\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk", "description": "验证 DBG 模块配置"}
+[3513] Edit: {"new_string": "- 未做完：停在本批终点（正文 163-186 行验证完成）。下一段：正文 190-205 行（1.2 函数指针注册链 + 排查启示）。\n\n**2026-08-10 重做轮·第二十四批续 17（第九轮第 18 段：正文 190-205 行\"1.2 函数指针注册链 + 排查启示\"——零订正，全部命中，当次 grep/Read 实测）**：\n\n- **验证内
+[3521] Read: {"line_offset": 209, "n_lines": 47, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3529] Read: {"line_offset": 256, "n_lines": 45, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3537] Bash: {"command": "grep -rn \"define writel\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/ | wc -l", "description": "wlan_hwifi 树的 writel 重映射计数"}
+[3544] Bash: {"command": "grep -rn \"RTMP_PCI_Writel\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/ | wc -l", "description": "mt_wifi 树的 RTMP_PCI_Writel 总量"}
+[3551] Bash: {"command": "grep -rn \"RTMP_PCI_Writel\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/", "description": "全量看 2 处"}
+[3559] Read: {"line_offset": 143, "n_lines": 15, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_init.c"}
+[3566] Bash: {"command": "find package/mtk/drivers/mt_wifi7/src/mt_wifi -name \"hw_init.c\"", "description": "查找 hw_init.c"}
+[3573] Read: {"line_offset": 143, "n_lines": 15, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_init.c"}
+[3581] Bash: {"command": "grep -n \"WfSysPreInit\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_init.c", "description": "定位 WfSysPreInit"}
+[3590] Read: {"line_offset": 192, "n_lines": 14, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hdev_ctrl.c"}
+[3598] Read: {"line_offset": 2035, "n_lines": 15, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/common/rtmp_init.c"}
+[3606] Edit: {"new_string": "- 未做完：停在本批终点（正文 190-205 行验证完成）。下一段：正文 209-300 行（1.3 完整调用链树形图）。\n\n**2026-08-10 重做轮·第二十四批续 18（第九轮第 19 段：正文 209-300 行\"1.3 完整调用链树形图\"——零订正，全部命中，当次 grep/Read 实测）**：\n\n- **验证内容与结论**：树形图 1
+[3614] Read: {"line_offset": 304, "n_lines": 27, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3622] Read: {"line_offset": 331, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3630] Read: {"line_offset": 329, "n_lines": 33, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[3638] Bash: {"command": "grep -n \"AndesForceFreeCmdMsg\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c", "description": "cmm_fw_uni_cmd.c 的 ForceFree 调用"}
+[3645] Bash: {"command": "grep -n \"ser_is_idle_state\" package/mtk/drivers/mt_wifi7/src/mt_wifi/common/cmm_info.c", "description": "cmm_info.c 的 ser_is_idle_state 调用"}
+[3653] Read: {"line_offset": 346, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3661] Read: {"line_offset": 498, "n_lines": 26, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[3670] Edit: {"new_string": "- 未做完：停在本批终点（正文 209-300 行验证完成）。下一段：正文 304-361 行（1.4 L1 展开）。\n\n**2026-08-10 重做轮·第二十四批续 19（第九轮第 20 段：正文 304-360 行\"1.4 L1 展开全段\"——零订正，全部命中，当次 Read 实测）**：\n\n- **验证内容与结论**（L1 展开段的引用点大部分前
+[3678] Read: {"line_offset": 365, "n_lines": 26, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3686] Read: {"line_offset": 1266, "n_lines": 75, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hwifi_main.c"}
+[3694] Read: {"line_offset": 1240, "n_lines": 28, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hwifi_main.c"}
+[3702] Read: {"line_offset": 98, "n_lines": 12, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/mt_cmd.h"}
+[3710] Read: {"line_offset": 368, "n_lines": 14, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/hwifi_mac.h"}
+[3718] Read: {"line_offset": 391, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3726] Bash: {"command": "grep -n \"RTMP_WLAN_HOOK_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk", "description": "验证 RTMP_WLAN_HOOK_SUPPORT 配置"}
+[3734] Bash: {"command": "grep -n \"whnat_ops\\|\\.hooks\" package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/plug_in/whnat/woe_main.c", "description": "定位 woe_main.c 的 whnat_ops 与 hooks"}
+[3741] Read: {"line_offset": 850, "n_lines": 16, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/plug_in/whnat/woe_main.c"}
+[3750] Bash: {"command": "grep -n \"warp_ops\\|\\.hooks\" package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/plug_in/warp_proxy/warp_proxy.c", "description": "定位 warp_proxy.c 的 warp_ops"}
+[3757] Read: {"line_offset": 744, "n_lines": 28, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/plug_in/warp_proxy/warp_proxy.c"}
+[3765] Read: {"line_offset": 275, "n_lines": 12, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi_ap/Makefile"}
+[3773] Edit: {"new_string": "- 未做完：停在本批终点（正文 304-360 行验证完成）。下一段：正文 365-420 行（L2 展开）。\n\n**2026-08-10 重做轮·第二十四批续 20（第九轮第 21 段：正文 365-420 行\"L2 展开全段\"——零订正，全部命中，当次 Read 实测）**：\n\n- **验证内容与结论**（L2 展开段引用点大部分前批已验，本批补验未
+[3781] Read: {"line_offset": 421, "n_lines": 20, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3789] Read: {"line_offset": 446, "n_lines": 16, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[3797] Edit: {"new_string": "- 未做完：停在本批终点（正文 365-420 行验证完成）。下一段：正文 421-455 行（L2 剩余 + L3 展开）。\n\n**2026-08-10 重做轮·第二十四批续 21（第九轮第 22 段：正文 421-455 行\"L2 SER 时间窗细节 + 调用清单表\"——订正 1 处（3 行连续偏 1），全部当次实测）**：\n\n- **验证内容与结论
+[3805] Edit: {"new_string": "`ser_get_time()`（ser_mngr.c:448-459，函数体实测）：:454【2026-08-10 重做轮第二十四批订正：旧写 :453，连续偏 1】 `NdisGetSystemUpTime(&timestamp)` = jiffies（rt_linux.h:623-626，Linux 构建 inline `*time = jiffies`）→ 
+[3813] Read: {"line_offset": 441, "n_lines": 15, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3821] Read: {"line_offset": 523, "n_lines": 22, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[3830] Read: {"line_offset": 3381, "n_lines": 56, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/mt_cmd.c"}
+[3838] Bash: {"command": "grep -rn \"MtCmdFwLog2Host\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "MtCmdFwLog2Host 全树总量"}
+[3845] Bash: {"command": "grep -rn \"MtCmdFwLog2Host\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "全量看 12 处"}
+[3853] Read: {"line_offset": 2070, "n_lines": 22, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl.c"}
+[3861] Bash: {"command": "grep -n \"CMD_FwLog2Host\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl.c package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_cmd.c | wc -l", "description": "CMD_FwLog2Ho
+[3868] Bash: {"command": "grep -n \"CMD_FwLog2Host\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl.c package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_cmd.c", "description": "全量看 4 处"}
+[3875] Read: {"line_offset": 460, "n_lines": 20, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_cmd.c"}
+[3883] Bash: {"command": "grep -rn \"RTMP_FWLog2Host\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "RTMP_FWLog2Host 全树总量"}
+[3890] Bash: {"command": "grep -rn \"RTMP_FWLog2Host\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "全量看 4 处"}
+[3898] Edit: {"new_string": "- 未做完：停在本批终点（正文 421-440 行验证完成，正文 :421 已订正）。下一段：正文 441-455 行（L2 调用清单剩余 + 静默点）。\n\n**2026-08-10 重做轮·第二十四批续 22（第九轮第 23 段：正文 441-454 行\"L2 调用清单剩余 + SER 链补充 + 命令分配链\"——订正 1 处（调用者统计 8→10），全部
+[3907] Edit: {"new_string": "**Dest[3] 越界判定**：10 个直接调用者【2026-08-10 重做轮第二十四批订正：旧写 8 个，漏 hw_ctrl.c:2082（HwCtrl FWLog2Host 处理器 legacy 分支，McuDest 经 RTMP_FWLog2Host hw_ctrl_cmd.c:467-475 链由 bcn.c:4207/:4210 传 0，值域恒 0）与
+[3915] Read: {"line_offset": 456, "n_lines": 25, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3923] Read: {"line_offset": 481, "n_lines": 31, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[3931] Read: {"line_offset": 8410, "n_lines": 60, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c"}
+[3939] Read: {"line_offset": 9182, "n_lines": 27, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c"}
+[3947] Read: {"line_offset": 3510, "n_lines": 72, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/common/cmm_cfg.c"}
+[3955] Bash: {"command": "grep -rn \"SET_CMD_ATTR_MCU_DEST\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "SET_CMD_ATTR_MCU_DEST 全树总量"}
+[3963] Bash: {"command": "grep -rn \"SET_CMD_ATTR_MCU_DEST(attr, HOST2N9\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "HOST2N9 形式计数"}
+[3970] Bash: {"command": "grep -rn \"SET_CMD_ATTR_MCU_DEST(attr, HOST2CR4N9\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "HOST2CR4N9 形式计数"}
+[3977] Bash: {"command": "grep -rn \"SET_CMD_ATTR_MCU_DEST(attr, HOST2CR4)\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "HOST2CR4 形式计数（不含 N9）"}
+[3986] Bash: {"command": "grep -rn \"SET_CMD_ATTR_MCU_DEST\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | grep -c \"attr, HOST2\"", "description": "常量形式总计数"}
+[3994] Bash: {"command": "grep -rnE \"SET_CMD_ATTR_MCU_DEST\\(attr, [^H]\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "变量形式全量看"}
+[4002] Edit: {"new_string": "- 未做完：停在本批终点（正文 441-454 行验证完成，正文 :454 已订正）。下一段：正文 456-511 行（L3 展开）。\n\n**2026-08-10 重做轮·第二十四批续 23（第九轮第 24 段：正文 456-511 行\"L3 展开全段\"——零订正，全部命中，当次 grep/Read 实测）**：\n\n- **验证内容与结论**（L3 展开
+[4010] Read: {"line_offset": 512, "n_lines": 19, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4018] Bash: {"command": "find package/mtk/drivers -name \"mac_ops_connac.c\"", "description": "查找 mac_ops_connac.c 归属"}
+[4026] Bash: {"command": "wc -l package/mtk/drivers/mt_wifi7/src/wlan_hwifi/mac_ops_connac.c package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_ops_connac.c", "description": "两树 mac_ops_connac.c 行数对比"}
+[4034] Bash: {"command": "diff package/mtk/drivers/mt_wifi7/src/wlan_hwifi/mac_ops_connac.c package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_ops_connac.c", "description": "两树 mac_ops_connac.c diff"}
+[4042] Edit: {"new_string": "- 未做完：停在本批终点（正文 456-511 行验证完成）。下一段：正文 512-530 行（L4-L5 展开）。\n\n**2026-08-10 重做轮·第二十四批续 24（第九轮第 25 段：正文 512-530 行\"路径勘误 + L4 展开\"——订正 1 处（mac_ops_connac.c 存在性声明），全部当次实测）**：\n\n- **验证内容与结
+[4050] Edit: {"new_string": "实测 diff：connac_if.c、mac_ops.c 两树 IDENTICAL（行号一致，本文档行号基准仍有效），mac_ops_connac.c 同样两树均有且 IDENTICAL（各 297 行，diff 零差异【2026-08-10 重做轮第二十四批订正：旧写\"mac_ops_connac.c 仅 mt_hwifi 树存在（mt_wifi7 树无此文件
+[4058] Read: {"line_offset": 532, "n_lines": 29, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4067] Read: {"line_offset": 255, "n_lines": 26, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu_dsp.c"}
+[4075] Read: {"line_offset": 560, "n_lines": 41, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4083] Bash: {"command": "grep -n \"dest_2_path\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt799a.c | wc -l", "description": "mt799a.c 的 dest_2_path 总量"}
+[4090] Bash: {"command": "grep -n \"dest_2_path\" package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt799a.c", "description": "全量看 2 处"}
+[4104] Read: {"line_offset": -150, "n_lines": 150, "path": "tmp/ai-sessions/CONTEXT-20260730-02-订正历史.md"}
+[4112] Read: {"line_offset": 12992, "n_lines": 200, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c"}
+[4120] Read: {"line_offset": 13192, "n_lines": 101, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c"}
+[4128] Read: {"line_offset": 13293, "n_lines": 68, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c"}
+[4136] Read: {"line_offset": 13400, "n_lines": 130, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c"}
+[4144] Read: {"line_offset": 13528, "n_lines": 51, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992.c"}
+[4153] Edit: {"new_string": "- 未做完：停在本批终点（正文 512-530 行验证完成，正文 :512 已订正）。下一段：正文 532-560 行（L5-L6 展开）。\n\n**2026-08-11 重做轮·第十轮第 1 段（扩大范围阅读轮：正文 1-30 行\"行号基准与编译配置\"——零订正，函数体扩大范围重读）**：\n\n- **本轮性质**：按主会话要求，从正文第 1 行重新走（订
+[4161] Read: {"line_offset": 33, "n_lines": 30, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4169] Read: {"line_offset": 1, "n_lines": 200, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[4177] Read: {"line_offset": 1526, "n_lines": 205, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/chips/mt7992/mt7992.c"}
+[4185] Read: {"line_offset": 7909, "n_lines": 200, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c"}
+[4193] Read: {"line_offset": 8109, "n_lines": 177, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c"}
+[4201] Edit: {"new_string": "- 未做完：停在本批终点（正文 1-30 行扩大范围验证完成）。下一段：正文 33-62 行（层数口径声明 + 配置分叉总表）——引用点（writel/pci_io_write/HIF_WED 块等）上轮已验，本轮补函数体扩大读。接续位置：本批起为第十轮记录。\n\n**2026-08-11 重做轮·第十轮第 2 段（扩大范围阅读轮：正文 33-62 行\"层数口径
+[4209] Read: {"line_offset": 64, "n_lines": 27, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4217] Read: {"line_offset": 111, "n_lines": 99, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_chip.c"}
+[4225] Read: {"line_offset": 1499, "n_lines": 200, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hdev_ctrl.c"}
+[4234] Bash: {"command": "grep -n \"1641\" tmp/ai-sessions/CONTEXT-20260730-02.md | wc -l", "description": "正文中 1641 出现次数"}
+[4241] Bash: {"command": "grep -n \"1641\" tmp/ai-sessions/CONTEXT-20260730-02.md", "description": "全量看正文 1641 两处"}
+[4249] Read: {"line_offset": 1636, "n_lines": 11, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hdev_ctrl.c"}
+[4257] Edit: {"new_string": "- 未做完：停在本批终点（正文 33-62 行扩大范围验证完成）。下一段：正文 64-90 行（公共函数 2 节：胶水层 + CMD_ATTRIBUTE + cmd_msg + 消息分配管线）——引用函数（chip_cmd_tx/hc_get_chip_ops/MtCmdSendMsg/AndesAllocCmdMsgGe 等）上轮已验，本轮补函数体扩大读。\n\n
+[4265] Edit: {"new_string": "**`hc_get_chip_cap(ad->hdev_ctrl)`（:55，hdev_ctrl.c:1636-1644：:1641 空行、:1642 `return &ph_dev->chip_cap;`、:1643 函数尾、:1644 EXPORT_SYMBOL；`hc_get_hdev_privdata(ctrl)` → `ad->physical_dev` 
+[4273] Read: {"line_offset": 857, "n_lines": 200, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c"}
+[4281] Read: {"line_offset": 1057, "n_lines": 13, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c"}
+[4288] Read: {"line_offset": 161, "n_lines": 126, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c"}
+[4296] Read: {"line_offset": 1, "n_lines": 29, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/andes_core.c"}
+[4304] Read: {"line_offset": 1, "n_lines": 204, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/mcu.c"}
+[4313] Read: {"line_offset": 2240, "n_lines": 200, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hdev_ctrl.c"}
+[4321] Read: {"line_offset": 2440, "n_lines": 68, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hdev_ctrl.c"}
+[4329] Read: {"line_offset": 265, "n_lines": 200, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/rt_linux.c"}
+[4337] Read: {"line_offset": 465, "n_lines": 113, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/rt_linux.c"}
+[4345] Read: {"line_offset": 1, "n_lines": 200, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/mt_cmd.c"}
+[4353] Edit: {"new_string": "- 未做完：停在本批终点（正文 64-90 行验证中：cmm_chip.c/hdev_ctrl.c 区域已扩大读）。下一批：andes_core.c 区域扩大读（MtCmdSendMsg :1007-1013 前 150 行 :857 起 + AndesAllocCmdMsgGe/AndesInitCmdMsg 后 150 行 :161-286）+ mcu.c:1-
+[4361] Read: {"line_offset": 91, "n_lines": 12, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4369] Read: {"line_offset": 2979, "n_lines": 200, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/rt_linux.c"}
+[4377] Read: {"line_offset": 3179, "n_lines": 118, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/rt_linux.c"}
+[4385] Edit: {"new_string": "- 未做完：停在本批终点（正文 64-90 行扩大范围验证完成）。下一段：正文 91-102 行（消息生命周期 + MCU_CTRL + 重试机制）——引用函数（AndesFreeCmdMsg/ForceFree 已全文件覆盖、AndesCtrlInit/Exit/CmdMsgBh/BhSchedule 上轮已读 :460-640、ser_l1_timeout 等前
+[4394] Read: {"line_offset": 104, "n_lines": 3, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4402] Read: {"line_offset": 1, "n_lines": 164, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[4410] Read: {"line_offset": 240, "n_lines": 89, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[4418] Read: {"line_offset": 630, "n_lines": 30, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[4426] Read: {"line_offset": 730, "n_lines": 33, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/ser_mngr/ser_mngr.c"}
+[4434] Read: {"line_offset": 1030, "n_lines": 150, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[4442] Read: {"line_offset": 1270, "n_lines": 150, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[4450] Read: {"line_offset": 488, "n_lines": 200, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus.c"}
+[4458] Read: {"line_offset": 688, "n_lines": 131, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus.c"}
+[4466] Read: {"line_offset": 187, "n_lines": 200, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_basic.c"}
+[4475] Read: {"line_offset": 386, "n_lines": 100, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hw_ctrl_basic.c"}
+[4483] Edit: {"new_string": "- 未做完：停在本批终点（正文 91-102 行扩大范围验证完成）。下一段：正文 104-123 行（SER 状态机大段）——ser_mngr.c 函数族前批已全函数读（ser_event_enq/ser_create_ser_cb/ser_get_ser_cb/ser_handler/ser_action/ser_mngr_ctrl_task/init/exit/
+[4491] Read: {"line_offset": 137, "n_lines": 23, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4499] Read: {"line_offset": 2128, "n_lines": 200, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[4507] Read: {"line_offset": 2328, "n_lines": 161, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[4515] Read: {"line_offset": 1, "n_lines": 104, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu.c"}
+[4523] Read: {"line_offset": 195, "n_lines": 156, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu.c"}
+[4531] Edit: {"new_string": "- 未做完：停在本批终点（正文 104-123 行扩大范围验证完成）。下一段：正文 137-159 行（1.1 结论）——引用点已全函数读（mt7992_rebb_dest_2_path/队列布局/s2d/三档超时/fmac 死链/check_crc/fill_*/AndesGetCmdMsgSeq），本轮补 pci_dma_add_buf/tx_queue_skb
+[4539] Read: {"line_offset": 143, "n_lines": 150, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/interface/connac_if.c"}
+[4547] Read: {"line_offset": 326, "n_lines": 151, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/interface/connac_if.c"}
+[4556] Read: {"line_offset": 145, "n_lines": 200, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_ops.c"}
+[4564] Read: {"line_offset": 345, "n_lines": 71, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_ops.c"}
+[4572] Edit: {"new_string": "- 未做完：停在本批终点（正文 137-159 行扩大范围验证完成）。下一段：正文 163-205 行（混合模式说明 + 1.2 注册链）——本轮补 connac_if.c:143-292/:326-476 与 mac_ops.c:145-444 扩大读（L3-L5 区域）。\n\n**2026-08-11 重做轮·第十轮第 8 段（扩大范围阅读轮：正文 163-2
+[4580] Read: {"line_offset": 1118, "n_lines": 150, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hwifi_main.c"}
+[4588] Read: {"line_offset": 5071, "n_lines": 200, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992_dbg.c"}
+[4596] Read: {"line_offset": 5271, "n_lines": 77, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mt7992/mt7992_dbg.c"}
+[4604] Read: {"line_offset": 1, "n_lines": 200, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu_wa.c"}
+[4612] Read: {"line_offset": 201, "n_lines": 35, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu_wa.c"}
+[4619] Read: {"line_offset": 331, "n_lines": 80, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu_wa.c"}
+[4627] Read: {"line_offset": 51, "n_lines": 180, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu_wm.c"}
+[4636] Read: {"line_offset": 233, "n_lines": 200, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mcu/mcu_wm.c"}
+[4644] Read: {"line_offset": 100, "n_lines": 200, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_ops.h"}
+[4652] Read: {"line_offset": 1, "n_lines": 99, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_ops.h"}
+[4659] Read: {"line_offset": 300, "n_lines": 109, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/mac_ops.h"}
+[4667] Edit: {"new_string": "- 未做完：停在本批终点（正文 163-205 行扩大范围验证完成）。下一段：正文 209-300 行（树形图——引用点已全部扩大覆盖，本轮补 hwifi_main.c:1118-1268（hwifi_mcu_tx 前 150 行区域）后收口）。\n\n**2026-08-11 重做轮·第十轮第 9-11 段（扩大范围阅读轮：正文 209-360 行\"树形图 + 
+[4675] Read: {"line_offset": 365, "n_lines": 56, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4683] Read: {"line_offset": 421, "n_lines": 35, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4691] Read: {"line_offset": 456, "n_lines": 56, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4699] Read: {"line_offset": 512, "n_lines": 89, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4707] Read: {"line_offset": 600, "n_lines": 61, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4716] Read: {"line_offset": 661, "n_lines": 70, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4724] Edit: {"new_string": "- 未做完：停在本批终点（正文 209-360 行扩大范围验证完成）。下一段：正文 365-511 行（L2-L3 展开——引用区域已全部扩大覆盖，本轮重读正文后收口）+ 正文 512-600 行（L4-L6——mac_ops.c/mcu.c 已全文件覆盖）+ 正文 600 行后（L6 剩余/L7-L18/静默点表/1.6/勘误表/终版——函数体前批已全函数读，本轮
+[4732] Read: {"line_offset": 731, "n_lines": 70, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4740] Read: {"line_offset": 1655, "n_lines": 50, "path": "package/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci_dma.c"}
+[4748] Read: {"line_offset": 801, "n_lines": 70, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4756] Read: {"line_offset": 871, "n_lines": 70, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4764] Read: {"line_offset": 941, "n_lines": 70, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4772] Read: {"line_offset": 1011, "n_lines": 70, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4780] Read: {"line_offset": 1081, "n_lines": 70, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4788] Read: {"line_offset": 1151, "n_lines": 40, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[4797] Edit: {"new_string": "- 未做完：停在本批终点（正文 365-730 行重读收口完成）。下一段：正文 731-1190 行（L10-L18/DMA skb 生命周期/静默点表/1.6/勘误表/终版）——引用函数（bmac/bus.h/mtk_pci_dma 的 L10-L18、静默点表 18 项、统计）前批已全函数验证，本轮按文档顺序重读确认。\n\n**2026-08-11 重做轮·第
+
+===== A. 相邻命令间隔（秒） =====
+命令数: 601  间隔数: 600
+中位: 12.8s  P90: 27.5s  最大: 1859.0s
+  <2s(物理不可能思考): 0 条 (0.0%)
+  2-5s: 31 条 (5.2%)
+  5-15s: 286 条 (47.7%)
+  15-60s: 281 条 (46.8%)
+  >=60s: 2 条 (0.3%)
+Read 后间隔（理解时间）: n=345 中位 15.4s  最小 3.1s  最大 164.0s
+
+===== B. 阅读行数分布 =====
+Read 带 n_lines: 341 次
+  <50 行: 225 次
+  50-99: 57 次
+  100-149: 17 次
+  150-200: 16 次
+  >200 行: 26 次
+sed 范围读: 0 次
+
+===== C. Edit/Write 前置阅读（同文件） =====
+  有前置阅读(<=5命令内): 7 次
+  前置阅读远(>5命令): 10 次
+  无前置阅读: 32 次
+
+===== D. 单条 grep 的模式数分布 =====
+grep 命令数（可解析模式）: 173
+  单模式: 148 条
+  2-3 模式: 22 条
+  4-6 模式: 3 条
+  >=7 模式: 0 条
+  >=5 模式（一条验多件事形态）: 2 条 (1.2%)
+  最多的 5 条（wire行: 模式数）: [(1580, 6), (1587, 6), (555, 4), (2064, 3), (2614, 3)]
+
+===== E. 思考位置分布（思考的前驱事件类型） =====
+  Read 后: 345 条 (57.3%)
+  Bash 后: 207 条 (34.4%)
+  Edit/Write 后: 49 条 (8.1%)
+  思考/开头 后: 1 条 (0.2%)
+  Skill 后: 0 条 (0.0%)
+  其他 后: 0 条 (0.0%)
+
+===== TTFT（首 token 延迟，毫秒） =====
+n=602  中位 5381  P90 23261  最大 29252
+
+===== 输出速度（token/秒） =====
+n=600  中位 93  P10 46  P90 141  最大 634
+
+===== 单步输出 token =====
+n=601  中位 291  P90 1153  最大 3405
+
+===== 流式时长（秒，生成阶段耗时） =====
+n=601  中位 3.5s  P90 9.4s  最大 25.6s
+  <2s: 105 条 (17.5%)
+  2-5s: 326 条 (54.2%)
+  5-10s: 117 条 (19.5%)
+  10-20s: 50 条 (8.3%)
+  20-60s: 3 条 (0.5%)
+  >=60s: 0 条 (0.0%)
+一步总时延分解（中位）：TTFT 5.4s + 流式 3.5s ≈ 8.8s；TTFT 占比 61%
+
+===== 基准估算（读 200 行文档约 4000-8000 token 输入） =====
+按中位速度 93 tok/s：输出 500 字笔记（约 700 tok）需 7.5s；
+即：一段阅读后间隔 <8s 时，不可能写了 500 字笔记——低于此值判打勾
+读+思考一段合理下限参考：TTFT 中位 5381ms + 笔记输出 7.5s ≈ 13s
+
+===== 空思考条目的伴随事件（验证工具调用后空思考正常说） =====
+空思考总数: 85
+  后续命令 Bash: 58 条
+  后续命令 Read: 25 条
+  后续命令 Edit: 2 条
+
+===== 成本与末回合上下文占用 =====
+/home/rz/.kimi-code/sessions/wd_0621v2-mt798x-6.6-mtwifi-auto-20260802-2_5f5523868320/session_1fe8d120-8264-4095-a2ae-084126be37bd/agents/agent-20/wire.jsonl: step=602  TTFT中位=5381ms (P90=23261)  速度中位=93tok/s  输出总token=280,729  输入其他=557,816 缓存读=216,181,248 缓存写=0 输入合计=216,739,064
+末回合上下文占用（最后一条 usage.record 输入侧合计）: 796,314 tokens
