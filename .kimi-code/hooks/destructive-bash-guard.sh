@@ -13,10 +13,13 @@
 #      awk/tr/sort/uniq 重定向、python 写文件）——写文件只用 Edit/Write（docs/01-rules.md 第 7.3 节）
 #   3. 证据截断/筛选（docs/03 第 2.4 节惯性 1）：
 #      head/tail -N（N<300 或无参数）、head/tail -c（字节）、grep -v（排除式筛选，静默丢证据）、
-#      grep -m N（N<300 匹配数截断）、管道 cut（列截断）、awk NR<（行号截断）、管道 sed -n（跳读）
-# 例外：cwd 不匹配本仓库 → 放行；命令含 --dry-run / --abort / --continue / --skip → 放行；
-#       写入目标为 /dev/null → 放行；head -N / tail -N 且 N≥300 → 放行；grep -m N 且 N≥300 → 放行；
-#       sed -n '范围p' 直接读文件（无管道）→ 放行；cut/awk 直接处理文件（无管道）→ 放行。
+#      grep -m N（N<300 匹配数截断）、管道 cut（列截断）、awk NR<（行号截断）、管道 sed -n（跳读）、
+#      awk 全禁（2026-08-10 用户指令，暂时物理拦截——head/tail 被拦后模型改用 awk 实现同款截断）
+# 例外：脚本自身路径不匹配本仓库 → 放行（2026-08-07 v2.3 起用 SELF_DIR 判断——CLI 传的 cwd 是进程启动目录非项目目录，
+#       原 cwd 判断永远放行；脚本位于仓库 .kimi-code/hooks/ 下，自身路径是权威来源）；命令含 --dry-run / --abort /
+#       --continue / --skip → 放行；写入目标为 /dev/null → 放行；head -N / tail -N 且 N≥300 → 放行；
+#       git log 场景 head/tail -N 且 N>50 → 放行（v2.6：N≤50 相对 reflog 835 条是少看证据拦截，N>50 认真看放行）；
+#       grep -m N 且 N≥300 → 放行；sed -n '范围p' 直接读文件（无管道）→ 放行；cut/awk 直接处理文件（无管道）→ 放行。
 # 实现要点：匹配前先剥除引号内容与 /dev/null 重定向（STRIPPED），避免误伤 `echo "a > b"`、
 #       `grep "head"`、`cmd 2>/dev/null` 类合法命令。
 set -u
@@ -43,7 +46,10 @@ else
 fi
 
 [ "$tool" = "Bash" ] || exit 0
-case "$cwd"  in *"$REPO_MARK"*) ;; *) exit 0 ;; esac
+# 仓库范围：用 hook 脚本自身路径判断（2026-08-07 修复——CLI 传的 cwd 是进程启动目录，实测为 /home/rz
+# 而非会话项目目录，原 `case "$cwd"` 检查永远不匹配导致全部放行；脚本自身路径含仓库名，是权威来源）
+SELF_DIR=$(cd "$(dirname "$0")" && pwd)
+case "$SELF_DIR" in *"$REPO_MARK"*) ;; *) exit 0 ;; esac
 
 # 例外：含 --dry-run / --abort / --continue / --skip 的命令放行（只读/模拟执行）
 case "$cmd" in
@@ -108,6 +114,11 @@ while IFS= read -r m; do
         headtail_reason="$tool_name 无参数截断（默认 10 行）"
         break
       fi
+      # git log 场景 head 特殊阈值（v2.6 用户确认）：N > 50 放行（AI 至少在认真看 50+ 条）；
+      # N ≤ 50 拦截（相对 reflog 835 条原始提交是严重少看——AI 能 head 3 个绝不多给的惯性正是要拦的）
+      if printf '%s' "$STRIPPED" | grep -qE '\bgit log\b' && [ "$num" -gt 50 ] 2>/dev/null; then
+        continue
+      fi
       if [ "$num" -lt 300 ] 2>/dev/null; then
         headtail_reason="$tool_name -$num 截断（少于 300 行）"
         break
@@ -126,6 +137,12 @@ case "$STRIPPED" in
   *"|"*"sed -n"*)
     filter_reason="管道 sed -n 跳读截断" ;;
 esac
+# 3d. awk 物理禁用（2026-08-10 用户指令：head/tail 被拦后模型改用 awk substr/NR/-F 实现同款截断与列提取——
+# 禁止名单列不完，暂时全禁，解禁时同步评估替代写法）。匹配用 STRIPPED（剥引号后），`grep "awk"` 类搜索不误伤。
+# 下方 awk NR 行号截断检查自本段生效起不可达，保留无害。
+if [ -z "$filter_reason" ] && printf '%s' "$STRIPPED" | grep -qE '\bawk\b'; then
+  filter_reason="awk 已物理禁用（2026-08-10 用户指令：head/tail 被拦后用 awk substr/NR/-F 实现同款截断，禁止名单列不完，暂时物理拦截）。读文件用 Read 工具（输出可翻页、有 output_path，超长单行同样完整读完）"
+fi
 # awk NR 行号截断：用原命令检查（awk 程序通常在引号内，STRIPPED 剥引号会漏掉；`echo "NR<=20"` 类误伤可接受，宁拦勿放）
 if printf '%s' "$cmd" | grep -qE 'awk[^|]*NR<='; then
   filter_reason="awk NR 行号截断"

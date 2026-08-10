@@ -37,14 +37,14 @@ run "skill-edit: 内容含 封盘 拦截" 2 ./skill-edit-guard.sh '{"tool_name":
 run "skill-edit: naming-discipline 自身放行" 0 ./skill-edit-guard.sh '{"tool_name":"Edit","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"path":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi/.kimi-code/skills/naming-discipline/SKILL.md","new_string":"name: naming-discipline\ndescription: x\n---\nTurn99"}}'
 
 # destructive-bash-guard
-run "destructive: 非本仓库放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/tmp","tool_input":{"command":"git reset --hard HEAD"}}'
+run "destructive: cwd 非仓库但脚本在仓库内仍检查（2026-08-07 修复后语义：仓库范围由脚本自身路径决定）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/tmp","tool_input":{"command":"git reset --hard HEAD"}}'
 run "destructive: dry-run 放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git push --force --dry-run"}}'
 # 注意：下一个用例预期拦截，前提是"最近 5 分钟内 backup-repo.sh 没有生成新备份 tar"。
 # 若测试前刚执行过 bash backup-repo.sh，hook 会放行导致本用例失败——属环境状态，等 5 分钟再跑或先确认备份时间。
 run "destructive: git reset --hard 无 5 分钟内新备份时拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git reset --hard HEAD"}}'
 
 # write/headtail 规则（2026-08-07 新增）
-run "write: 非本仓库放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/tmp","tool_input":{"command":"echo x > /tmp/f.txt"}}'
+run "write: cwd 非仓库但脚本在仓库内仍检查（2026-08-07 修复后语义）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/tmp","tool_input":{"command":"echo x > /tmp/f.txt"}}'
 run "write: cat 纯读取放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"cat file.txt"}}'
 run "write: 写入目标 /dev/null 放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"echo x > /dev/null"}}'
 run "write: 非写入工具重定向放行（make 日志）" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"make -j4 > build.log 2>&1"}}'
@@ -65,7 +65,14 @@ run "write: python 写文件拦截" 2 ./destructive-bash-guard.sh '{"tool_name":
 run "headtail: head -300 放行（N≥300）" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline | head -300"}}'
 run "headtail: head -n 300 放行（N≥300）" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -rn x . | head -n 300"}}'
 run "headtail: 引号内的 head 字样放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -rn \"head\" file"}}'
-run "headtail: head -5 拦截（<300）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline | head -5"}}'
+run "headtail: git log head -5 拦截（v2.6 阈值 50——N≤50 少看证据拦截）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline | head -5"}}'
+run "headtail: git log head -30 拦截（N≤50）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline | head -30"}}'
+run "headtail: git log head -50 拦截（阈值边界）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline | head -50"}}'
+run "headtail: git log head -60 放行（v2.6 N>50 认真看）" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline | head -60"}}'
+run "headtail: git log head -100 放行（v2.6 N>50）" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline | head -100"}}'
+run "headtail: git log 裸跑放行（裸跑全量在 output_path，工具截断是工具行为）" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline"}}'
+run "headtail: git log -30 放行（git 自带条数限制，显式选择）" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline -30"}}'
+run "headtail: 非 git log 的 head -5 仍拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -rn x . | head -5"}}'
 run "headtail: 裸 head 拦截（默认 10）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -rn x . | head"}}'
 run "headtail: head -n 50 拦截（<300）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -rn x . | head -n 50"}}'
 run "headtail: tail -10 拦截（<300）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log | tail -10"}}'
@@ -102,11 +109,12 @@ run "filter: grep -v 排除式筛选拦截" 2 ./destructive-bash-guard.sh '{"too
 run "filter: grep -v 直接排除拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -v \"^#\" config"}}'
 run "filter: grep -m 5 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -m 5 x file"}}'
 run "filter: 管道 cut 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -rn x . | cut -c1-50"}}'
-run "filter: awk NR 截断拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"awk \"NR<=20\" file"}}'
+run "filter: awk NR 拦截（2026-08-10 起 3d 全禁覆盖）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"awk \"NR<=20\" file"}}'
 run "filter: 管道 sed -n 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"cat file | sed -n \"1,20p\""}}'
 run "filter: sed -n 直接读文件放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"sed -n \"1,20p\" file"}}'
 run "filter: cut 直接处理文件放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"cut -d: -f1 /etc/passwd"}}'
-run "filter: awk 字段提取放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"awk \"{print \\$1}\" file"}}'
+run "filter: awk 字段提取拦截（2026-08-10 起 awk 全禁）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"awk \"{print \\$1}\" file"}}'
+run "filter: grep 引号内 awk 字样放行（STRIPPED 剥引号不误伤）" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -rn \"awk\" package/"}}'
 
 # 复杂组合筛选（2026-08-07 第三轮：筛选工具 ≥2 个直接拦）
 run "complex: grep|grep 组合拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -rn a . | grep b"}}'
@@ -114,7 +122,7 @@ run "complex: sort|uniq 组合拦截" 2 ./destructive-bash-guard.sh '{"tool_name
 run "complex: grep|sed 组合拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -rn x . | sed \"s/y/z/\""}}'
 run "complex: 单筛选工具放行（grep|wc 统计）" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -rn x . | wc -l"}}'
 run "complex: cat|grep 单筛选放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"cat file | grep x"}}'
-run "complex: awk 单工具放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"awk \"{print \\$1}\" file | wc -l"}}'
+run "complex: awk 单工具拦截（2026-08-10 起 awk 全禁）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"awk \"{print \\$1}\" file | wc -l"}}'
 
 # 绝对禁止（A 组，2026-08-07 第四轮）
 run "forbid: git push 拦截（pull-only）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git push origin main"}}'
