@@ -1,0 +1,197 @@
+===== 思考程度统计 =====
+思考条目总数: 83
+总字符数: 78884
+平均字符/条: 950
+中位字符/条: 389
+最小: 0  最大: 13954
+分布（字符数区间: 条数, 占比）:
+  0(空): 13 条 (15.7%)
+  1-49: 1 条 (1.2%)
+  50-199: 10 条 (12.0%)
+  200-499: 26 条 (31.3%)
+  500-999: 9 条 (10.8%)
+  1000-1999: 11 条 (13.3%)
+  >=2000: 13 条 (15.7%)
+
+正文条数: 70  命令条数: 83  用户消息数: 0  疑似hook拦截结果数: 9
+
+===== 最短的 20 条思考（wire行号: 字符数） =====
+  wire行434: 0 字符
+  wire行465: 0 字符
+  wire行480: 0 字符
+  wire行487: 0 字符
+  wire行503: 0 字符
+  wire行518: 0 字符
+  wire行533: 0 字符
+  wire行564: 0 字符
+  wire行580: 0 字符
+  wire行595: 0 字符
+  wire行618: 0 字符
+  wire行633: 0 字符
+  wire行665: 0 字符
+  wire行385: 34 字符
+  wire行19: 73 字符
+  wire行262: 75 字符
+  wire行318: 90 字符
+  wire行27: 93 字符
+  wire行335: 105 字符
+  wire行472: 108 字符
+
+===== 操作序列（每条前 200 字符） =====
+[13] Read: {"path": "docs/01-rules.md", "n_lines": 200}
+[21] Read: {"n_lines": 200, "path": "docs/02-engineering.md"}
+[29] Read: {"n_lines": 200, "path": ".kimi-code/skills/05-naming-discipline.md"}
+[37] Read: {"n_lines": 200, "path": "docs/03-知识文档使用指南.md"}
+[45] Bash: {"command": "grep -n \"CONFIG_PACKAGE_kmod-mac80211\" .config", "description": "验证命令 1：查 mac80211 包开关"}
+[53] Bash: {"command": "grep -n \"CONFIG_MTK_WIFI7_CFG80211_SUPPORT\" .config", "description": "验证命令 2：查驱动 cfg80211 挂接开关"}
+[61] Bash: {"command": "grep -n \"Paul Lin\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/rt_config.h", "description": "验证命令 3：查 Ralink 2002 创建者署名"}
+[69] Bash: {"command": "grep -rn \"module_platform_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "验证命令 4：查平台驱动注册宏"}
+[77] Bash: {"command": "grep -rln \"pci_register_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi package/mtk/drivers/mt_wifi7/src/wlan_hwifi package/mtk/drivers/mt_hwifi/src/mt_wifi package/mtk/drivers/mt_hwif
+[85] Bash: {"command": "grep -rn \"of_get_mac_address\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "验证命令 6：查 nvmem MAC 消费函数"}
+[94] Bash: {"command": "grep -n \"SIOCDEVPRIVATE\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_os.h", "description": "验证命令 7：查私有 ioctl 入口定义"}
+[102] Bash: {"command": "grep -n \"INT32 chip_cmd_tx\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_chip.c", "description": "验证命令 8：查私有命令链入口函数"}
+[110] Bash: {"command": "find package/mtk/drivers -name \"mt7992.c\" | wc -l", "description": "验证命令 9：统计同名文件 mt7992.c 副本数"}
+[118] Bash: {"command": "grep -n \"define NdisMoveMemory\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_linux.h", "description": "验证命令 10：查 NdisMoveMemory 宏定义"}
+[126] Read: {"line_offset": 200, "n_lines": 64, "path": "docs/03-知识文档使用指南.md"}
+[134] Bash: {"command": "grep -n \"CONFIG_PACKAGE_kmod-mac80211\" .config", "description": "重跑验证命令 1：查 mac80211 包开关"}
+[142] Bash: {"command": "grep -n \"CONFIG_MTK_WIFI7_CFG80211_SUPPORT\" .config", "description": "重跑验证命令 2：查驱动 cfg80211 挂接开关"}
+[150] Bash: {"command": "grep -n \"Paul Lin\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/rt_config.h", "description": "重跑验证命令 3：查 Ralink 2002 创建者署名"}
+[158] Bash: {"command": "grep -rn \"module_platform_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "重跑验证命令 4：查平台驱动注册宏"}
+[166] Bash: {"command": "grep -rln \"pci_register_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi package/mtk/drivers/mt_wifi7/src/wlan_hwifi package/mtk/drivers/mt_hwifi/src/mt_wifi package/mtk/drivers/mt_hwif
+[175] Bash: {"command": "grep -rn \"of_get_mac_address\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "重跑验证命令 6：查 nvmem MAC 消费函数"}
+[183] Bash: {"command": "grep -n \"SIOCDEVPRIVATE\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_os.h", "description": "重跑验证命令 7：查私有 ioctl 入口定义"}
+[191] Bash: {"command": "grep -n \"INT32 chip_cmd_tx\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_chip.c", "description": "重跑验证命令 8：查私有命令链入口函数"}
+[199] Bash: {"command": "find package/mtk/drivers -name \"mt7992.c\" | wc -l", "description": "重跑验证命令 9：统计同名文件 mt7992.c 副本数"}
+[207] Bash: {"command": "grep -n \"define NdisMoveMemory\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_linux.h", "description": "重跑验证命令 10：查 NdisMoveMemory 宏定义"}
+[215] Bash: {"command": "grep -n \"^# \\|^## \" docs/03-知识文档使用指南.md", "description": "定位 03 文档各部分标题行"}
+[223] Read: {"line_offset": 678, "n_lines": 34, "path": "docs/03-知识文档使用指南.md"}
+[231] Bash: {"command": "grep -n \"CONFIG_PACKAGE_kmod-cfg80211\" .config", "description": "快检第 2 条口径一：包层 cfg80211 选择"}
+[239] Bash: {"command": "grep -n \"CONFIG_CFG80211\" build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/linux-6.6.94/.config", "description": "快检第 2 条口径二：内核层 cfg80211 开关"}
+[247] Read: {"line_offset": 294, "n_lines": 200, "path": "docs/03-知识文档使用指南.md"}
+[256] Read: {"line_offset": 494, "n_lines": 130, "path": "docs/03-知识文档使用指南.md"}
+[264] Read: {"line_offset": 624, "n_lines": 54, "path": "docs/03-知识文档使用指南.md"}
+[272] Bash: {"command": "modinfo -F depends build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mac80211-regular/backports-6.12.6/ipkg-aarch64_cortex-a53/kmod-cfg80211/lib/modules/6.6.94-v
+[280] Bash: {"command": "grep -n \"INT32 AndesSendCmdMsg\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hdev_ctrl.c", "description": "深检 3：AndesSendCmdMsg 定义行"}
+[288] Bash: {"command": "grep -n \"^struct _RTMP_ADAPTER {\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/rtmp.h", "description": "深检 4：RTMP_ADAPTER 结构体定义行"}
+[296] Bash: {"command": "grep -n \"#define NDIS_STATUS\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_drv.h", "description": "深检 5：NDIS_STATUS 返回码定义"}
+[304] Read: {"line_offset": 712, "n_lines": 73, "path": "docs/03-知识文档使用指南.md"}
+[312] Read: {"line_offset": 264, "n_lines": 30, "path": "docs/03-知识文档使用指南.md"}
+[320] Read: {"line_offset": 785, "n_lines": 74, "path": "docs/03-知识文档使用指南.md"}
+[328] Read: {"n_lines": 150, "path": "tmp/ai-sessions/20260811-arEventTable-探索.md"}
+[337] Read: {"line_offset": 151, "n_lines": 135, "path": "tmp/ai-sessions/20260811-arEventTable-探索.md"}
+[347] Read: {"line_offset": 40, "n_lines": 40, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[355] Read: {"line_offset": 710, "n_lines": 50, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+[363] Bash: {"command": "grep -n \"arEventTable\\|UniEventUnsolicitMainHandler\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c", "description": "定位表体与分派函数当次行号"}
+[371] Read: {"line_offset": 8059, "n_lines": 79, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c"}
+[379] Bash: {"command": "grep -rn \"UNI_EVENT_ID_MAX_NUM\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "统计 UNI_EVENT_ID_MAX_NUM 全树命中总量"}
+[387] Bash: {"command": "grep -rn \"UNI_EVENT_ID_MAX_NUM\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "列出 UNI_EVENT_ID_MAX_NUM 全部命中"}
+[395] Bash: {"command": "grep -n \"enum\\|UNI_EVENT_ID\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_event.h | head -80", "description": "定位事件 ID 枚举结构"}
+[403] Bash: {"command": "grep -n \"UNI_EVENT_ID\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_event.h | wc -l", "description": "统计头文件 UNI_EVENT_ID 命中总量"}
+[411] Bash: {"command": "grep -n \"typedef enum\\|enum _UNI_EVENT\\|enum UNI_EVENT\\|UNI_EVENT_ID_BASE\\|UNI_EVENT_ID_UNKNOWN\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_event.h", "descr
+[420] Read: {"line_offset": 64, "n_lines": 85, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_event.h"}
+[428] Bash: {"command": "grep -rn \"define GET_EVENT_HDR_ADDR\\|define GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN\\|define GET_EVENT_FW_RXD_EID\\|define GET_EVENT_FW_RXD_SEQ_NUM\\|PROCESS_RX_UNSOLICIT_EVENT_FUNCTION\" p
+[435] Bash: {"command": "grep -rn \"define GET_EVENT_HDR_ADDR\\|define GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN\\|define GET_EVENT_FW_RXD_EID\\|define GET_EVENT_FW_RXD_SEQ_NUM\\|PROCESS_RX_UNSOLICIT_EVENT_FUNCTION\" p
+[443] Read: {"line_offset": 25, "n_lines": 60, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/andes_mt.h"}
+[451] Read: {"line_offset": 20, "n_lines": 45, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_event.h"}
+[459] Bash: {"command": "grep -rn \"struct.*EVENT_RXD\\|EVENT_RXD\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/andes_mt.h | wc -l", "description": "统计 EVENT_RXD 在 andes_mt.h 命中量"}
+[466] Bash: {"command": "grep -rn \"struct.*EVENT_RXD\\|typedef.*EVENT_RXD\\|EVENT_RXD;\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/andes_mt.h", "description": "定位 EVENT_RXD 结构体定义行"}
+[474] Bash: {"command": "grep -rn \"} EVENT_RXD\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "全树统计 EVENT_RXD 结构体定义"}
+[481] Bash: {"command": "grep -rn \"} EVENT_RXD\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "列出 EVENT_RXD 定义位置"}
+[488] Read: {"line_offset": 1100, "n_lines": 82, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/mt_cmd.h"}
+[497] Bash: {"command": "wc -l build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mt_wifi7/mt_wifi/chip/mcu/.cmm_fw_uni_event.o.cmd", "description": "统计 .o.cmd 总行数"}
+[504] Bash: {"command": "grep -oE \"\\-D[A-Z0-9_]+\" build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mt_wifi7/mt_wifi/chip/mcu/.cmm_fw_uni_event.o.cmd", "description": "全量提取 .o.cmd 编译命
+[512] Bash: {"command": "grep -rn \"CFG_SUPPORT_FALCON_SR\\|WIFI_MD_COEX_SUPPORT\\|CFG_SUPPORT_CSI\\|ZERO_PKT_LOSS_SUPPORT\\|WIFI_TWT_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ | wc -l", "description"
+[519] Bash: {"command": "grep -rn \"CFG_SUPPORT_FALCON_SR\\|WIFI_MD_COEX_SUPPORT\\|CFG_SUPPORT_CSI\\|ZERO_PKT_LOSS_SUPPORT\\|WIFI_TWT_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "列出 mk
+[527] Bash: {"command": "grep -rn \"DOT11_HE_AX\\|DOT11_EHT_BE\\|TXBF_SUPPORT\\|MLR_SUPPORT\\|FTM_SUPPORT\\|CFG_SUPPORT_FALCON_MURU\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ | wc -l", "description": "统计剩余条件宏
+[534] Bash: {"command": "grep -rn \"DOT11_HE_AX\\|DOT11_EHT_BE\\|TXBF_SUPPORT\\|MLR_SUPPORT\\|FTM_SUPPORT\\|CFG_SUPPORT_FALCON_MURU\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "列出剩余条件宏在 mk 目录全
+[542] Read: {"line_offset": 130, "n_lines": 50, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk"}
+[550] Bash: {"command": "grep -rn \"CONFIG_DOT11_HE_SUPPORT\\|CONFIG_DOT11_EHT_SUPPORT\\|CONFIG_CFG_SUPPORT_FALCON_SR\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\|CONFIG_WIFI_MD_COEX\" package/mtk/drivers/mt_wifi7/src/mt_wif
+[558] Bash: {"command": "grep -rn \"CONFIG_DOT11_HE_SUPPORT\\s*=\\|CONFIG_DOT11_EHT_SUPPORT\\s*=\\|CONFIG_CFG_SUPPORT_FALCON_SR\\s*=\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\s*=\" package/mtk/drivers/mt_wifi7/src/mt_wifi/
+[565] Bash: {"command": "grep -rn \"CONFIG_DOT11_HE_SUPPORT\\s*=\\|CONFIG_DOT11_EHT_SUPPORT\\s*=\\|CONFIG_CFG_SUPPORT_FALCON_SR\\s*=\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\s*=\" package/mtk/drivers/mt_wifi7/src/mt_wifi/
+[574] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\|CONFIG_FTM_SUPPORT\\|CONFIG_MLR_SUPPORT\\|CONFIG_CFG_SUPPORT_FALCON_MURU\\|CONFIG_WIFI_MD_COEX_SUPPORT\" package/m
+[581] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\|CONFIG_FTM_SUPPORT\\|CONFIG_MLR_SUPPORT\\|CONFIG_CFG_SUPPORT_FALCON_MURU\\|CONFIG_WIFI_MD_COEX_SUPPORT\" package/m
+[589] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\" package/mtk/drivers/mt_wifi7/src/ | wc -l", "description": "全 mt_wifi7/src 统计 FALCON_SR 命中总量"}
+[596] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\" package/mtk/drivers/mt_wifi7/src/", "description": "列出 FALCON_SR 唯一命中"}
+[604] Read: {"line_offset": 380, "n_lines": 40, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk"}
+[612] Bash: {"command": "grep -rn \"CONFIG_FALCON_MURU_SUPPORT\\s*=\\|CONFIG_CFG_SUPPORT_FALCON_SR\\s*=\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\s*=\\|CONFIG_MLR_SUPPORT\\s*=\" package/mtk/drivers/mt_wifi7/src/ | wc -l", 
+[619] Bash: {"command": "grep -rn \"CONFIG_FALCON_MURU_SUPPORT\\s*=\\|CONFIG_CFG_SUPPORT_FALCON_SR\\s*=\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\s*=\\|CONFIG_MLR_SUPPORT\\s*=\" package/mtk/drivers/mt_wifi7/src/", "descrip
+[627] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\|CONFIG_MLR_SUPPORT\" package/mtk/drivers/mt_wifi7/ | wc -l", "description": "统计三个变量在 mt_wifi7 包内总量"}
+[634] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\|CONFIG_MLR_SUPPORT\" package/mtk/drivers/mt_wifi7/", "description": "列出三个变量全部 2 处命中"}
+[642] Bash: {"command": "grep -n \"savedcmd\" build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mt_wifi7/mt_wifi/chip/mcu/.cmm_fw_uni_event.o.cmd | wc -l", "description": "统计 savedcmd 行数
+[651] Read: {"line_offset": 1, "n_lines": 1, "path": "build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mt_wifi7/mt_wifi/chip/mcu/.cmm_fw_uni_event.o.cmd"}
+[659] Bash: {"command": "grep -rn \"FALCON_SR\" package/mtk/drivers/mt_wifi7/ | wc -l", "description": "统计 FALCON_SR 全包命中总量"}
+[666] Bash: {"command": "grep -rn \"FALCON_SR\" package/mtk/drivers/mt_wifi7/ | grep -v \"\\.c:\" | grep -v \"\\.h:\"", "description": "列出 FALCON_SR 在非源码文件中的命中"}
+
+===== A. 相邻命令间隔（秒） =====
+命令数: 83  间隔数: 82
+中位: 11.9s  P90: 51.3s  最大: 651.2s
+  <2s(物理不可能思考): 0 条 (0.0%)
+  2-5s: 2 条 (2.4%)
+  5-15s: 49 条 (59.8%)
+  15-60s: 23 条 (28.0%)
+  >=60s: 8 条 (9.8%)
+Read 后间隔（理解时间）: n=24 中位 16.6s  最小 5.7s  最大 651.2s
+
+===== B. 阅读行数分布 =====
+Read 带 n_lines: 24 次
+  <50 行: 6 次
+  50-99: 10 次
+  100-149: 2 次
+  150-200: 6 次
+  >200 行: 0 次
+sed 范围读: 0 次
+
+===== C. Edit/Write 前置阅读（同文件） =====
+  有前置阅读(<=5命令内): 0 次
+  前置阅读远(>5命令): 0 次
+  无前置阅读: 0 次
+
+===== D. 单条 grep 的模式数分布 =====
+grep 命令数（Bash 命令 + Grep 工具，可解析模式）: 55
+  单模式: 34 条
+  2-3 模式: 7 条
+  4-6 模式: 14 条
+  >=7 模式: 0 条
+  >=5 模式（一条验多件事形态）: 10 条 (18.2%)
+  最多的 5 条（wire行: 模式数）: [(527, 6), (534, 6), (574, 6), (581, 6), (411, 5)]
+
+===== E. 思考位置分布（思考的前驱事件类型） =====
+  Bash 后: 58 条 (69.9%)
+  Read 后: 24 条 (28.9%)
+  思考/开头 后: 1 条 (1.2%)
+  Edit/Write 后: 0 条 (0.0%)
+  Skill 后: 0 条 (0.0%)
+  其他 后: 0 条 (0.0%)
+
+===== TTFT（首 token 延迟，毫秒） =====
+n=83  中位 5354  P90 9880  最大 13103
+
+===== 输出速度（token/秒） =====
+n=83  中位 44  P10 12  P90 105  最大 221
+
+===== 单步输出 token =====
+n=83  中位 266  P90 1185  最大 5194
+
+===== 流式时长（秒，生成阶段耗时） =====
+n=83  中位 6.1s  P90 42.8s  最大 260.2s
+  <2s: 3 条 (3.6%)
+  2-5s: 32 条 (38.6%)
+  5-10s: 22 条 (26.5%)
+  10-20s: 9 条 (10.8%)
+  20-60s: 10 条 (12.0%)
+  >=60s: 7 条 (8.4%)
+一步总时延分解（中位）：TTFT 5.4s + 流式 6.1s ≈ 11.5s；TTFT 占比 47%
+
+===== 基准估算（读 200 行文档约 4000-8000 token 输入） =====
+按中位速度 44 tok/s：输出 500 字笔记（约 700 tok）需 16.1s；
+即：一段阅读后间隔 <16s 时，不可能写了 500 字笔记——低于此值判打勾
+读+思考一段合理下限参考：TTFT 中位 5354ms + 笔记输出 16.1s ≈ 21s
+
+===== 空思考条目的伴随事件（验证工具调用后空思考正常说） =====
+空思考总数: 13
+  后续命令 Bash: 12 条
+  后续命令 Read: 1 条
+
+===== 成本与末回合上下文占用 =====
+/home/rz/.kimi-code/sessions/wd_0621v2-mt798x-6.6-mtwifi-auto-20260802-2_5f5523868320/session_1fe8d120-8264-4095-a2ae-084126be37bd/agents/agent-27/wire.jsonl: step=83  TTFT中位=5354ms (P90=9880)  速度中位=44tok/s  输出总token=39,688  输入其他=100,128 缓存读=7,376,512 缓存写=0 输入合计=7,476,640
+末回合上下文占用（最后一条 usage.record 输入侧合计）: 142,159 tokens

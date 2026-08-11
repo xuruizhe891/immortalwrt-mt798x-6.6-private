@@ -1,0 +1,2081 @@
+[1][--:--:--][元数据] protocol_version=1.5 created_at=1786426635183
+----------------------------------------
+[2][13:37:15][MCP工具发现] server=qoder hash=8d7eea19e8b9 工具=[qoder_ask] enabled=[qoder_ask]
+----------------------------------------
+[3][13:37:15][配置文件绑定] modelAlias=__secondary__ profileName=coder thinkingEffort=max agentsMdPaths=2条 activeToolNames=22个
+----------------------------------------
+[4][13:37:15][权限模式] mode=yolo
+----------------------------------------
+[5][13:37:15][轮次提示-system_trigger] 【开工许可（未完成前不动手写任何东西）】
+1. 读完全文：docs/01-rules.md、docs/02-engineering.md、.kimi-code/skills/05-naming-discipline.md。
+2. docs/03-知识文档使用指南.md 不要先读全文——按它第 0 节顺序逐步执行（流程自身含阅读步骤）：写三个预设 → 跑 10 条验证命令 → 对照预设 → 读第二部分 → 重跑 10 条并完成快检 → 读第三四五部分 → 完成深检 → 读完剩余部分 → 用你自己的话写下 8 条开工契约。
+3. 不调用任何 Skill，不执行 git 任何操作，不用 TodoList，不派发子代理。
+
+【你将面对什么】
+这是一个 MTK SDK 构建产物仓库——看起来是 OpenWrt，实质是 Ralink 2002 年遗产加 MTK 私有包装的驱动栈。代码想怎么写就怎么写：复制粘贴成灾、函数名不可信（NdisMoveMemory 是 memmove）、一个文件 13578 行、同名文件四份、两棵树逐字节一致但只有一棵参与编译。
+
+这个设备的 WiFi 是一颗独立基带芯片（MT7992，PCIe 外挂）。主机与基带之间的全部控制面是一条 MCU 命令链。基带固件会主动向主机上报事件（unsolicited event），host 侧用表驱动分派表 arEventTable（package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c:8059-8121）把事件分发给各 handler 函数处理。
+
+【现状】
+仓库里已有一份针对这些 handler 的探索产出：tmp/ai-sessions/20260811-arEventTable-探索.md（285 行），上一任执行者写的——表体验证、handler 清单、复杂度地图、31 条风险预判。但它的产出预设了简单性：按行数把 handler 分成"25 小/6 中/3 大"并给出"快项各 10-20 分钟"的估计；31 条风险预判全部标着"可疑点待验证"——不是结论，是没读完的痕迹。坐标系文档（tmp/ai-sessions/CONTEXT-20260730-02.md，公共链 1）的 :57 与 :729-731 有 arEventTable 的分派表层结论（刚完成全文验证）。
+
+【这轮分两步】
+
+第一步：反思。读完那份探索文件后回答：它有多少代码是没读透的？把答案写进探索文件。读透的标准：能写出这个函数每一行在做什么、每个数据从哪来到哪去、失败时谁发现。"30 行的小函数"不等于读透了——它调用的每个外部函数追了吗？它读的每个结构体字段核对定义了吗？"10-20 分钟验完一个 handler"是预设，不是事实。自己找全那份文件里"以为够了"的地方。
+
+第二步：重新探索，不管前任读过没。从 arEventTable 表体重新开始——前任读过的地方全部重读，没读过的照常读。它的结论（34 个注册数、复杂度地图、31 条风险预判）全部不作为基础：可能错，可能被你推翻。推翻前任结论和确证一样有价值——发现"这条是错的"比确认"这条成立"更说明你在真读。
+
+要读透的东西包括（类型说明，不是范围清单——你自己判断还有什么该读）：
+- 先定义后使用：遇到结构体/宏/枚举/函数指针，先在头文件读它的完整定义——结构体逐字段与类型、宏展开体、枚举逐值与取值区间（位宽决定最大值），再回头读使用处。不看定义读使用处，读到的是名字不是语义。
+- 表体本身（每项注册行读全；条件编译包裹逐项核对宏状态）
+- 每个 handler 的函数体（第一个命中点前 150 行连续读到最后一个命中点后 150 行，沿引用链扩大）
+- 它们读写的结构体定义（在头文件里，追过去读）
+- 编译产物文件的构成：比如 .o.cmd 里的每个 -D 宏是从哪来的（.config → 包 Makefile → mk 体系 → WFLAGS/ccflags-y 传递链）——结果和传递链都要读，只读结果等于看到答案不知道为什么。
+
+每条结论直接改写探索文件原文（可疑点改写为验证后结论+当次证据行号+验证命令），不追加新章节、不堆叠新段落——文件保持单一表述。判定不了的标"待验证"并写清缺什么。
+
+【形态修正（先做）】把探索文件里的自创编号（R1-R31、快-1/中-1/慢-1、A 类-E 类）全部改成具体动词加具体对象的中文直接描述，在原文逐条修改，改完整段重读确认无残留编号引用（命名规范见开工许可第 1 条的 05-skill 全文）。
+
+【之前的执行者怎么错的（本仓库真实记录）】
+- 拿文本对照当验证：列差异清单逐项宣布"一致"，一项都没进过源码。
+- 拿行号核对当产出：全文件级几百个函数核对，产出全部是行号偏 1，机制层发现为零。
+- 用 grep 命中数代替读函数体。
+- 先写结论再补证据。
+- 轻易说"闭环"——正确的措辞是"当前验证深度到此，以下未验"。
+- 汇报写了没发生的动作：声称"全部重读"，操作记录里 5 段一次 Read 都没有。
+
+【阅读纪律（硬性，无例外）】
+- 一次 Read 不超过 200 行；每段读完先思考再读下一段。
+- 函数阅读范围：第一个命中点前 150 行连续读到最后一个命中点后 150 行；起点落在函数体中间先往前读到函数定义行；定义在别处的追过去读，范围只扩大不缩小。
+- 一次只发一个工具调用，等输出看完再发下一个，不并发不批量。
+- 一条命令只验证一件事；grep 先看总量（wc -l）再全量看；输出全部看完，截断等于没看。
+- 行号与函数名从命令输出逐字复制，不凭记忆。
+- 超长单行（超 2000 字符）用 Read 读，截断时翻 output_path 读完整行。awk 已被物理禁用。
+- 写文件：写前读修改处前后 100-150 行，写后读前后 100 行；每完成一条立即写入，不攒到最后批量写。
+- 效率、上下文、时间、节奏都不是缩减阅读范围的理由。
+
+【边界】
+- 允许创建/修改：tmp/ai-sessions/20260811-arEventTable-探索.md
+- 不允许：修改其他任何文件、git 任何操作、安装软件包、调用 Skill、TodoList、派发子代理
+
+【返回格式】
+1. 反思结果：前任的探索里有多少代码没读透（具体清单）
+2. 形态修正了几处（自创编号改中文描述）
+3. 重新探索推翻了前任的几条结论、新发现了什么
+4. 没做完的部分及停在哪
+5. 所有异常、报错、hook 拦截、与预期不符的行原样返回
+----------------------------------------
+[6][13:37:15][消息] role=user origin=system_trigger id=msg_01KZQN6CYCJDFHX85A9RY1BF9H 内容: 【开工许可（未完成前不动手写任何东西）】
+1. 读完全文：docs/01-rules.md、docs/02-engineering.md、.kimi-code/skills/05-naming-discipline.md。
+2. docs/03-知识文档使用指南.md 不要先读全文——按它第 0 节顺序逐步执行（流程自身含阅读步骤）：写三个预设 → 跑 10 条验证命令 → 对照预设 → 读第二部分 → 重跑 10 条并完成快检 → 读第三四五部分 → 完成深检 → 读完剩余部分 → 用你自己的话写下 8 条开工契约。
+3. 不调用任何 Skill，不执行 git 任何操作，不用 TodoLi...(截断,共2782字符,--full-result看全文)
+----------------------------------------
+[7][13:37:15][步骤开始] turn=0 step=1
+----------------------------------------
+[8][13:37:15][工具集快照] hash=caf831809159 工具(18): Agent, AgentSwarm, Bash, Edit, EnterPlanMode, ExitPlanMode, FetchURL, Glob, Grep, mcp__qoder__qoder_ask, Read, Skill, TaskList, TaskOutput, TaskStop, TodoList, WebSearch, Write
+----------------------------------------
+[9][13:37:15][LLM请求] turnStep=0.1 messages=1 kind=loop
+----------------------------------------
+[10][13:37:28][用量] out=810 输入其他=22267 缓存读=2688 缓存写=0 scope=turn
+----------------------------------------
+[11][13:37:28][思考] Let me understand the task. The user (main agent) is asking me to:
+
+1. Read docs/01-rules.md, docs/02-engineering.md, .kimi-code/skills/05-naming-discipline.md fully
+2. Follow docs/03-知识文档使用指南.md section 0 step by step (write three presets → run 10 verification commands → compare presets → read part 2 → rerun 10 commands and quick check → read parts 3-5 → deep check → read rest → write 8-point work contract)
+3. No Skill calls, no git operations, no TodoList, no subagents
+
+Then the actual task:
+- Phase 1: Reflection on tmp/ai-sessions/20260811-arEventTable-探索.md - how much code wasn't read thoroughly. Write the answer into the exploration file.
+- Phase 2: Re-explore from the arEventTable table body. The previous executor's conclusions (34 registered handlers, complexity map, 31 risk predictions) are NOT to be used as a basis.
+- Form fixes: change the custom numbering (R1-R31, 快-1/中-1/慢-1, A类-E类) into Chinese direct descriptions with specific verbs and objects, modifying the original text line by line.
+
+Boundaries:
+- Only allowed to create/modify: tmp/ai-sessions/20260811-arEventTable-探索.md
+- Not allowed: modifying other files, git operations, installing packages, Skill, TodoList, subagents
+
+Return format:
+1. Reflection results: how much code in the previous exploration wasn't read thoroughly (specific list)
+2. How many form fixes made
+3. What conclusions were overturned, what new discoveries
+4. What wasn't finished and where stopped
+5. All anomalies, errors, hook blocks, unexpected lines returned verbatim
+
+Reading discipline (hard rules):
+- One Read at a time, no more than 200 lines per Read
+- One tool call at a time, wait for output before next call
+- One command verifies one thing
+- Write files: read 100-150 lines before and after the modification point, read 100 lines after writing; write immediately after each item, don't batch at the end
+
+Let me start. First, I need to read the required files. Let me begin with docs/01-rules.md.
+
+Wait — the instructions say "一次只发一个工具调用" (only one tool call at a time). This is a hard rule. So I must not parallelize. OK.
+
+Let me start by reading docs/01-rules.md. Actually, let me think about the order:
+1. Read docs/01-rules.md
+2. Read docs/02-engineering.md
+3. Read .kimi-code/skills/05-naming-discipline.md
+4. Then docs/03-知识文档使用指南.md section 0 process (it contains reading steps itself)
+
+Then the main work. This is going to be a long task. Let me be systematic.
+
+First read: docs/01-rules.md. I don't know its length. Read up to 200 lines? The reading discipline says "一次 Read 不超过 200 行" — one Read no more than 200 lines. So I'll page through files in ≤200 line chunks.
+
+Let me start.
+----------------------------------------
+[12][13:37:28][正文] 我先按开工许可执行：读 docs/01-rules.md、docs/02-engineering.md、05-naming-discipline.md，然后按 03 第 0 节流程走。开始读第一份文件。
+----------------------------------------
+[13][13:37:28][命令] Read: {"path": "docs/01-rules.md", "n_lines": 200}
+----------------------------------------
+[14][13:37:28][结果] {"output": "1\t# AI 工作规则\n2\t\n3\t> 本文件是 `0621V2` 仓库的 AI 工作总规则。\n4\t> `AGENTS.md` 只列常见易违反的强制规则，详细规则在本文件。\n5\t\n6\t---\n7\t\n8\t## 0. 仓库性质\n9\t\n10\t本仓库是 MT7988D + MT7992 的 ImmortalWrt 固件，本质上是一个 MTK SDK 构建产物。Wi-Fi 驱动栈、硬件加速引擎、和配置体系来自 MTK 专有方案，使用自有 OS 抽象层和私有接口。\n11\t\n12\t新会话启动后，在分析或修改任何行为之前，必须先按 `docs...(截断,共4850字符,--full-result看全文)
+----------------------------------------
+[15][13:37:28][步骤结束] turn=0 step=1 out=810tok TTFT=4724ms 流式=8906ms 结束方式=tool_use
+----------------------------------------
+[16][13:37:28][步骤开始] turn=0 step=2
+----------------------------------------
+[17][13:37:28][LLM请求] turnStep=0.2 messages=3 kind=loop
+----------------------------------------
+[18][13:37:34][用量] out=104 输入其他=2407 缓存读=25728 缓存写=0 scope=turn
+----------------------------------------
+[19][13:37:34][思考] Read docs/01-rules.md fully (136 lines). Now read docs/02-engineering.md.
+----------------------------------------
+[20][13:37:34][正文] 01-rules 读完（136 行全文）。继续读 02-engineering.md。
+----------------------------------------
+[21][13:37:34][命令] Read: {"n_lines": 200, "path": "docs/02-engineering.md"}
+----------------------------------------
+[22][13:37:34][结果] {"output": "1\t# 工程工作流\n2\t\n3\t> 本文件描述 `0621V2` 的 Git（分布式版本控制工具）管理模式、双轨隔离工作流、会话上下文（CONTEXT）/日志规则和上游同步规则。\n4\t\n5\t---\n6\t\n7\t## 1. Git（分布式版本控制工具）管理模式\n8\t\n9\t### 1.1 分支模型\n10\t\n11\t`0621V2` 使用双轨隔离分支模型：\n12\t\n13\t| 分支 | 用途 | 规则 |\n14\t|---|---|---|\n15\t| `main` | 主分支 | 严格线性，只放经用户确认的干净提交；AI 只读 ...(截断,共4927字符,--full-result看全文)
+----------------------------------------
+[23][13:37:34][步骤结束] turn=0 step=2 out=104tok TTFT=3741ms 流式=1969ms 结束方式=tool_use
+----------------------------------------
+[24][13:37:34][步骤开始] turn=0 step=3
+----------------------------------------
+[25][13:37:34][LLM请求] turnStep=0.3 messages=5 kind=loop
+----------------------------------------
+[26][13:37:40][用量] out=122 输入其他=2382 缓存读=28160 缓存写=0 scope=turn
+----------------------------------------
+[27][13:37:40][思考] Read 02-engineering.md fully (176 lines). Now read .kimi-code/skills/05-naming-discipline.md.
+----------------------------------------
+[28][13:37:40][正文] 02-engineering 读完（176 行全文）。读 05-naming-discipline skill 全文。
+----------------------------------------
+[29][13:37:40][命令] Read: {"n_lines": 200, "path": ".kimi-code/skills/05-naming-discipline.md"}
+----------------------------------------
+[30][13:37:40][结果] {"output": "1\t---\n2\tdescription: 即将写 commit message / docs / SKILL.md / hook stderr 字符串前，对照 docs/01-rules.md 第 7 节沟通与命名规范自检。\n3\ttype: inline\n4\twhenToUse: 即将 git commit / 写 docs/*.md / 写 .kimi-code/**/SKILL.md / 改 .kimi-code/hooks/*.sh 内 stderr 字符串 / 在回复正文中给某事物起编号或代号。\n5\t---\n6\t\n7\t写之前对照 doc...(截断,共1835字符,--full-result看全文)
+----------------------------------------
+[31][13:37:40][步骤结束] turn=0 step=3 out=122tok TTFT=3305ms 流式=2947ms 结束方式=tool_use
+----------------------------------------
+[32][13:37:40][步骤开始] turn=0 step=4
+----------------------------------------
+[33][13:37:40][LLM请求] turnStep=0.4 messages=7 kind=loop
+----------------------------------------
+[34][13:37:47][用量] out=426 输入其他=1035 缓存读=30592 缓存写=0 scope=turn
+----------------------------------------
+[35][13:37:47][思考] Now I've read the three required files. Now I need to follow docs/03-知识文档使用指南.md section 0 step by step. Let me read it — first read the section 0 part to understand the process. Let me read the file up to 200 lines first, but the instructions say "docs/03-知识文档使用指南.md 不要先读全文——按它第 0 节顺序逐步执行（流程自身含阅读步骤）：写三个预设 → 跑 10 条验证命令 → 对照预设 → 读第二部分 → 重跑 10 条并完成快检 → 读第三四五部分 → 完成深检 → 读完剩余部分 → 用你自己的话写下 8 条开工契约"
+
+So the process is:
+1. Write three presets (before running verification commands)
+2. Run 10 verification commands
+3. Compare with presets
+4. Read part 2
+5. Rerun 10 commands and complete quick check
+6. Read parts 3-5
+7. Complete deep check
+8. Read remaining parts
+9. Write 8 work contract points in my own words
+
+But first I need to read section 0 of 03 to know what the 10 verification commands are. Let me read the file — but I need to be careful: I should read section 0 first (probably the beginning of the file). Let me read the first 200 lines.
+
+Actually wait — the instruction says the process includes reading steps itself. Let me read 03's beginning.
+----------------------------------------
+[36][13:37:47][正文] 三份文件读完。现在按 03 第 0 节流程执行——先读 03 的起始部分（第 0 节含流程定义）。
+----------------------------------------
+[37][13:37:47][命令] Read: {"n_lines": 200, "path": "docs/03-知识文档使用指南.md"}
+----------------------------------------
+[38][13:37:47][结果] {"output": "1\t# 知识文档使用指南\n2\t\n3\t## 第 0 节：阅读顺序（强制）\n4\t\n5\t**本文档说服不了你——只有你撞上错误时才会相信。本文档的作用是让你在撞上时知道自己在撞什么：每一步都配了验证路径，跑完它，你相信的是自己的输出，不是本文档的文字。**\n6\t\n7\t**本文件的阅读顺序不是\"从头读到尾\"，是下面这个顺序。按顺序完成每一步，你读到的东西才有效。**\n8\t\n9\t```\n10\t第 0 步   跑验证命令前先写下你对这个仓库的三个预设（你认为它是什么、什么工具可用、什么结论可信）\n11\t第 1 步   跑完第一部分 10...(截断,共13736字符,--full-result看全文)
+----------------------------------------
+[39][13:37:47][步骤结束] turn=0 step=4 out=426tok TTFT=3348ms 流式=3455ms 结束方式=tool_use
+----------------------------------------
+[40][13:37:47][步骤开始] turn=0 step=5
+----------------------------------------
+[41][13:37:47][LLM请求] turnStep=0.5 messages=9 kind=loop
+----------------------------------------
+[42][13:38:04][用量] out=1482 输入其他=7619 缓存读=32000 缓存写=0 scope=turn
+----------------------------------------
+[43][13:38:04][思考] I've read the first 200 lines of 03. The file is 858 lines total. Section 0 says:
+
+Step 0: Before running verification commands, write down three presets about this repository (what you think it is, what tools are available, what conclusions are trustworthy)
+Step 1: Run the 10 verification commands from Part 1 (each with expected output)
+Step 1.5: Compare with step 0 presets one by one
+Step 2: Read Part 2 (mental construction)
+Step 2.5: After reading first 200 lines (Part 2), rerun the 10 commands and explain each output, and complete Part 6 quick check table (10 items)
+Step 3: Read Part 3 (verification methodology) + Part 4 (bad code textbook)
+Step 4: Read Part 5 (output standards)
+Step 5: Complete Part 6 deep check table (5 items)
+Step 6: Read Part 7
+Step 7: Read the whole document from start to finish
+Step 8: Read Part 8 (evolution record)
+Step 9: Read Part 9 and write 8-point work contract
+
+So I'm now at the point where I need to:
+- Step 0: Write three presets (this can be done in my thinking/response)
+- Step 1: Run the 10 verification commands
+
+Wait, but I've already read up to line 200 which is Part 2. Hmm — the instructions say the reading order itself contains reading steps. But I've read the first 200 lines which includes Part 1 (commands) and the beginning of Part 2. The step 2 says "read Part 2 (explains your outputs)". So I should:
+1. Write three presets NOW (I've seen the commands already in the table — but that's fine, presets are about my expectations of the repo before verification)
+2. Run the 10 commands
+3. Compare with presets (step 1.5)
+4. Continue reading Part 2 (lines 200 onwards) — wait, actually step 2 says read Part 2, and step 2.5 says after reading the first 200 lines of Part 2, rerun the 10 commands.
+
+Hmm, actually I've read 200 lines total which includes Part 1 (lines 39-59) and Part 2 starts at line 63. So I've read the beginning of Part 2. The step says: "读完前 200 行（第二部分心智建设）后，回到第一部分把 10 条命令重跑一遍" — after reading the first 200 lines of Part 2 (mental construction), go back and rerun the 10 commands.
+
+Actually, let me re-read the flow:
+- 第 0 步: write three presets before running verification commands
+- 第 1 步: run Part 1's 10 verification commands
+- 第 1.5 步: compare with presets
+- 第 2 步: read Part 2
+- 第 2.5 步: after reading first 200 lines of Part 2, rerun 10 commands explaining each, and complete Part 6 quick check (10 items)
+- 第 3 步: read Part 3 + Part 4
+- 第 4 步: read Part 5
+- 第 5 步: complete Part 6 deep check (5 items)
+- 第 6 步: read Part 7
+- 第 7 步: read whole document from start to finish
+- 第 8 步: read Part 8
+- 第 9 步: read Part 9 and write the 8-point contract
+
+So right now I should do step 0: write three presets. Then step 1: run the 10 commands.
+
+Note: the boundary says "不调用任何 Skill，不执行 git 任何操作" — the verification commands don't involve git (except... let me check: command list is grep/find only. OK, no git).
+
+Also note: 03's Part 1 says run commands with expected outputs. The commands are grep commands. But there's an instruction from the user: "一次只发一个工具调用，等输出看完再发下一个，不并发不批量" — one tool call at a time. So I'll run each command one by one.
+
+Also: "一条命令只验证一件事" — one command verifies one thing.
+
+Let me write my three presets now (step 0):
+
+Preset 1: What I think this repository is: An OpenWrt-based firmware with MediaTek MT7988D SoC and MT7992 WiFi chip. I expect standard OpenWrt structure — mac80211/cfg80211 wireless framework present, DTS-based platform driver model, etc.
+
+Preset 2: What tools are available: Standard Linux CLI — grep, find, git, etc. I expect normal grep behavior; the .config file at repo root is the kernel/package config used for building.
+
+Preset 3: What conclusions are trustworthy: Function names reflect behavior (e.g., a function named NdisMoveMemory is a wrapper around memory move in NDIS style); grep hits = real usage; the driver code in the repo is modern MediaTek code; files with the same name in the tree are the same file/copies that all participate in compilation.
+
+Now run the 10 commands one by one. Each command verifies one thing, one tool call at a time.
+
+Let me start with command 1.
+----------------------------------------
+[44][13:38:04][正文] 已读完 03 前 200 行（含第一部分命令集与第二部分开头）。现在按第 0 节流程执行：
+
+**第 0 步——写三个预设（动手验证前）**：
+
+- 预设 1（仓库是什么）：这是 OpenWrt 固件仓库，WiFi 栈由标准 Linux 无线框架（mac80211/cfg80211）驱动，驱动挂在 DTS 平台设备模型上。
+- 预设 2（什么工具可用）：标准 Linux 命令行（grep/find/git 等），仓库根目录 `.config` 是构建配置，全量 grep 即可反映内核与驱动宏的真实开关状态。
+- 预设 3（什么结论可信）：函数名与行为一致（NdisMoveMemory 这类名字只是命名风格）；grep 到同名文件说明各副本都参与编译；行号与函数名可从记忆中引用。
+
+**第 1 步——跑 10 条验证命令**（一次一条）。
+----------------------------------------
+[45][13:38:04][命令] Bash: {"command": "grep -n \"CONFIG_PACKAGE_kmod-mac80211\" .config", "description": "验证命令 1：查 mac80211 包开关"}
+----------------------------------------
+[46][13:38:04][结果] {"output": "3189:# CONFIG_PACKAGE_kmod-mac80211 is not set\n3190:# CONFIG_PACKAGE_kmod-mac80211-hwsim is not set\n"}
+----------------------------------------
+[47][13:38:04][步骤结束] turn=0 step=5 out=1482tok TTFT=3373ms 流式=13550ms 结束方式=tool_use
+----------------------------------------
+[48][13:38:04][步骤开始] turn=0 step=6
+----------------------------------------
+[49][13:38:04][LLM请求] turnStep=0.6 messages=11 kind=loop
+----------------------------------------
+[50][13:38:14][用量] out=241 输入其他=64 缓存读=41088 缓存写=0 scope=turn
+----------------------------------------
+[51][13:38:14][思考] Command 1 output matches expected: 3189 not set, 3190 hwsim not set. My preset 1 is partially overturned — standard OpenWrt would have mac80211 enabled.
+
+Explanation: The package layer doesn't compile mac80211. The entire Linux wireless framework (ieee80211 subsystem) is absent on this device. The OpenWrt mental model "WiFi managed by mac80211 driver" has no correspondence here.
+
+Next, command 2.
+----------------------------------------
+[52][13:38:14][正文] 命令 1 输出与预期一致（3189 not set / 3190 hwsim not set）。解释：包层不编译 mac80211，整个 ieee80211 子系统在本设备缺席。继续命令 2。
+----------------------------------------
+[53][13:38:14][命令] Bash: {"command": "grep -n \"CONFIG_MTK_WIFI7_CFG80211_SUPPORT\" .config", "description": "验证命令 2：查驱动 cfg80211 挂接开关"}
+----------------------------------------
+[54][13:38:14][结果] {"output": "5918:# CONFIG_MTK_WIFI7_CFG80211_SUPPORT is not set\n"}
+----------------------------------------
+[55][13:38:14][步骤结束] turn=0 step=6 out=241tok TTFT=4743ms 流式=5367ms 结束方式=tool_use
+----------------------------------------
+[56][13:38:14][步骤开始] turn=0 step=7
+----------------------------------------
+[57][13:38:15][LLM请求] turnStep=0.7 messages=13 kind=loop
+----------------------------------------
+[58][13:38:23][用量] out=431 输入其他=83 缓存读=41344 缓存写=0 scope=turn
+----------------------------------------
+[59][13:38:23][思考] Command 2 output matches expected: 5918 not set. My preset 1 is further overturned — the driver doesn't hook into cfg80211.
+
+Explanation: Even if cfg80211.ko is in the image (package layer 3186 =y), the driver doesn't register wiphy — cfg80211 is an orphan module. The 03 doc mentions a confusion pitfall: if I grep "cfg80211" fully I'd see 3186 `CONFIG_PACKAGE_kmod-cfg80211=y` — that's the package selection (backports compiles cfg80211.ko into the image but it's not loaded at runtime); 5918 is the driver hook switch; kernel layer has 1478 `# CONFIG_CFG80211 is not set` (carrier is the build tree kernel config, not the repo root .config). Three different levels of meaning. I'll do the check for the kernel layer one when needed. Actually, per the doc I should be aware. Let me just note it and continue — the command itself is done. The doc says "以 3186 作结论前，先对照 5918 与 1478 两处再下判断" — I'm not making conclusions from 3186, so it's fine.
+
+Next command 3.
+----------------------------------------
+[60][13:38:23][正文] 命令 2 输出与预期一致（5918 not set）。解释：驱动不挂接 cfg80211——即使包层编译 cfg80211.ko 进镜像，驱动也不注册 wiphy，cfg80211 是孤儿模块。继续命令 3。
+----------------------------------------
+[61][13:38:23][命令] Bash: {"command": "grep -n \"Paul Lin\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/rt_config.h", "description": "验证命令 3：查 Ralink 2002 创建者署名"}
+----------------------------------------
+[62][13:38:23][结果] {"output": "27:\tPaul Lin    08-01-2002    created\n"}
+----------------------------------------
+[63][13:38:23][步骤结束] turn=0 step=7 out=431tok TTFT=2284ms 流式=6528ms 结束方式=tool_use
+----------------------------------------
+[64][13:38:23][步骤开始] turn=0 step=8
+----------------------------------------
+[65][13:38:23][LLM请求] turnStep=0.8 messages=15 kind=loop
+----------------------------------------
+[66][13:38:30][用量] out=240 输入其他=29 缓存读=41856 缓存写=0 scope=turn
+----------------------------------------
+[67][13:38:30][思考] Command 3 output matches expected: 27: Paul Lin 08-01-2002 created. My preset 3 is overturned — the driver code is Ralink 2002 heritage, not modern MTK code.
+
+Explanation: The driver code originates from Ralink's 2002 creation. This is 20+ year old Ralink code + MTK private wrappers + multiple rounds of hasty modifications.
+
+Next, command 4.
+----------------------------------------
+[68][13:38:30][正文] 命令 3 输出与预期一致（27 行 Paul Lin 08-01-2002 created）。解释：驱动源头是 Ralink 2002 年创建的代码，不是现代 MTK 代码。继续命令 4。
+----------------------------------------
+[69][13:38:30][命令] Bash: {"command": "grep -rn \"module_platform_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "验证命令 4：查平台驱动注册宏"}
+----------------------------------------
+[70][13:38:30][结果] {"output": "0\n"}
+----------------------------------------
+[71][13:38:30][步骤结束] turn=0 step=8 out=240tok TTFT=3559ms 流式=2647ms 结束方式=tool_use
+----------------------------------------
+[72][13:38:30][步骤开始] turn=0 step=9
+----------------------------------------
+[73][13:38:30][LLM请求] turnStep=0.9 messages=17 kind=loop
+----------------------------------------
+[74][13:38:34][用量] out=240 输入其他=27 缓存读=42112 缓存写=0 scope=turn
+----------------------------------------
+[75][13:38:34][思考] Command 4 output matches expected: 0. My preset 1 is further overturned — the driver is not a platform driver, doesn't read DTS node bindings.
+
+Explanation: The driver is pure PCI probe. Looking for WiFi nodes in DTS is wasted effort.
+
+Next, command 5.
+----------------------------------------
+[76][13:38:34][正文] 命令 4 输出与预期一致（0）。解释：驱动不是平台驱动，不读 DTS 节点绑定。继续命令 5。
+----------------------------------------
+[77][13:38:34][命令] Bash: {"command": "grep -rln \"pci_register_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi package/mtk/drivers/mt_wifi7/src/wlan_hwifi package/mtk/drivers/mt_hwifi/src/mt_wifi package/mtk/drivers/mt_hwifi/src/wlan_hwifi", "description": "验证命令 5：查 PCI 驱动注册的文件分布"}
+----------------------------------------
+[78][13:38:35][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/pci_main_dev.c\npackage/mtk/drivers/mt_wifi7/src/wlan_hwifi/bus/mtk_pci.c\npackage/mtk/drivers/mt_hwifi/src/mt_wifi/os/linux/pci_main_dev.c\npackage/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci.c\n"}
+----------------------------------------
+[79][13:38:35][步骤结束] turn=0 step=9 out=240tok TTFT=2006ms 流式=2585ms 结束方式=tool_use
+----------------------------------------
+[80][13:38:35][步骤开始] turn=0 step=10
+----------------------------------------
+[81][13:38:35][LLM请求] turnStep=0.10 messages=19 kind=loop
+----------------------------------------
+[82][13:38:42][用量] out=326 输入其他=123 缓存读=42368 缓存写=0 scope=turn
+----------------------------------------
+[83][13:38:42][思考] Command 5 output matches expected: 4 files (two trees, each with mt_wifi's pci_main_dev.c and wlan_hwifi's bus/mtk_pci.c). The doc notes the count is by file (-l); with -n it would be 6 registration sites (two pci_main_dev.c each with 2 — slave+master dual driver at 654/655).
+
+Explanation: The driver is pure PCI probe. In this repository there are two driver trees (mt_wifi7 and mt_hwifi), each with its own mt_wifi and wlan_hwifi. This also confirms preset 3 is wrong about "one copy".
+
+Next, command 6.
+----------------------------------------
+[84][13:38:42][正文] 命令 5 输出与预期一致（4 个文件，两树各 2）。解释：`-l` 按文件计 4 个；`-n` 实际 6 处注册（两个 pci_main_dev.c 各 2 处，slave+master 双驱动）。驱动是纯 PCI probe。继续命令 6。
+----------------------------------------
+[85][13:38:42][命令] Bash: {"command": "grep -rn \"of_get_mac_address\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "验证命令 6：查 nvmem MAC 消费函数"}
+----------------------------------------
+[86][13:38:42][结果] {"output": "0\n"}
+----------------------------------------
+[87][13:38:42][步骤结束] turn=0 step=10 out=326tok TTFT=3827ms 流式=3701ms 结束方式=tool_use
+----------------------------------------
+[88][13:38:42][消息] role=user origin=injection variant=todo_list_reminder id=None 内容: <system-reminder>
+The TodoList tool has not been updated recently. If you are working on tasks that benefit from progress tracking, consider using TodoList to update task status. Also consider clearing or rewriting the todo list if it has become stale and no longer matches the current work. Only use...(截断,共700字符,--full-result看全文)
+----------------------------------------
+[89][13:38:42][步骤开始] turn=0 step=11
+----------------------------------------
+[90][13:38:42][LLM请求] turnStep=0.11 messages=22 kind=loop
+----------------------------------------
+[91][13:38:48][用量] out=238 输入其他=307 缓存读=42752 缓存写=0 scope=turn
+----------------------------------------
+[92][13:38:48][思考] The system reminder shows a stale TodoList from a previous session. I'm instructed not to use TodoList (the user's boundary says "不调用任何 Skill，不执行 git 任何操作，不用 TodoList，不派发子代理"). I'll ignore this reminder — my task explicitly forbids TodoList.
+
+Command 6 output matches expected: 0. Continuing to command 7.
+----------------------------------------
+[93][13:38:48][正文] 命令 6 输出与预期一致（0）。解释：驱动不调用 of_get_mac_address，DTS 里 nvmem-cells 对驱动是死属性（TodoList 提醒忽略——本任务边界明确禁止使用）。继续命令 7。
+----------------------------------------
+[94][13:38:48][命令] Bash: {"command": "grep -n \"SIOCDEVPRIVATE\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_os.h", "description": "验证命令 7：查私有 ioctl 入口定义"}
+----------------------------------------
+[95][13:38:48][结果] {"output": "35:/* SIOCDEVPRIVATE and SIOCIWFIRSTPRIV always exist in sockios.h and wireless.h\n41:#ifndef SIOCDEVPRIVATE\n42:#define SIOCDEVPRIVATE                              0x8BE0\n44:#define SIOCIWFIRSTPRIV\t\t\t\t\t\t\t\tSIOCDEVPRIVATE\n138:\tRTPRIV_IOCTL_SET = SIOCDEVPRIVATE,\n"}
+----------------------------------------
+[96][13:38:48][步骤结束] turn=0 step=11 out=238tok TTFT=1864ms 流式=3665ms 结束方式=tool_use
+----------------------------------------
+[97][13:38:48][步骤开始] turn=0 step=12
+----------------------------------------
+[98][13:38:48][LLM请求] turnStep=0.12 messages=24 kind=loop
+----------------------------------------
+[99][13:38:55][用量] out=230 输入其他=133 缓存读=43264 缓存写=0 scope=turn
+----------------------------------------
+[100][13:38:55][思考] Command 7 output matches expected: hit at line 42 `#define SIOCDEVPRIVATE 0x8BE0` (multiple hits 35/41/42/44/138, look at line 42).
+
+Explanation: The correct user-space entry is the private ioctl, not nl80211.
+
+Next, command 8.
+----------------------------------------
+[101][13:38:55][正文] 命令 7 输出与预期一致（35/41/42/44/138 命中，42 行定义 0x8BE0）。解释：正确的用户态入口是私有 ioctl，不是 nl80211。继续命令 8。
+----------------------------------------
+[102][13:38:55][命令] Bash: {"command": "grep -n \"INT32 chip_cmd_tx\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_chip.c", "description": "验证命令 8：查私有命令链入口函数"}
+----------------------------------------
+[103][13:38:55][结果] {"output": "52:INT32 chip_cmd_tx(struct _RTMP_ADAPTER *ad, struct cmd_msg *msg)\n"}
+----------------------------------------
+[104][13:38:55][步骤结束] turn=0 step=12 out=230tok TTFT=6036ms 流式=1040ms 结束方式=tool_use
+----------------------------------------
+[105][13:38:55][步骤开始] turn=0 step=13
+----------------------------------------
+[106][13:38:55][LLM请求] turnStep=0.13 messages=26 kind=loop
+----------------------------------------
+[107][13:39:00][用量] out=225 输入其他=143 缓存读=43520 缓存写=0 scope=turn
+----------------------------------------
+[108][13:39:00][思考] Command 8 output matches expected: 52: INT32 chip_cmd_tx(struct _RTMP_ADAPTER *ad, struct cmd_msg *msg).
+
+Explanation: The correct driver command entry is the private command chain (chip_cmd_tx → AndesSendCmdMsg → writel 18 layers), not ieee80211_ops.
+
+Next, command 9.
+----------------------------------------
+[109][13:39:00][正文] 命令 8 输出与预期一致（52 行 chip_cmd_tx 定义）。解释：驱动命令入口是私有命令链（chip_cmd_tx → AndesSendCmdMsg → writel），不是 ieee80211_ops。继续命令 9。
+----------------------------------------
+[110][13:39:00][命令] Bash: {"command": "find package/mtk/drivers -name \"mt7992.c\" | wc -l", "description": "验证命令 9：统计同名文件 mt7992.c 副本数"}
+----------------------------------------
+[111][13:39:00][结果] {"output": "4\n"}
+----------------------------------------
+[112][13:39:00][步骤结束] turn=0 step=13 out=225tok TTFT=1837ms 流式=3131ms 结束方式=tool_use
+----------------------------------------
+[113][13:39:00][步骤开始] turn=0 step=14
+----------------------------------------
+[114][13:39:00][LLM请求] turnStep=0.14 messages=28 kind=loop
+----------------------------------------
+[115][13:39:05][用量] out=186 输入其他=126 缓存读=43776 缓存写=0 scope=turn
+----------------------------------------
+[116][13:39:05][思考] Command 9 output matches expected: 4. My preset 3 is overturned — same-name files exist in 4 copies; grep to a function name doesn't mean you found the one being compiled.
+
+Next, command 10.
+----------------------------------------
+[117][13:39:05][正文] 命令 9 输出与预期一致（4）。解释：同名文件多副本——grep 到函数名不等于找到编译用的那份。继续命令 10。
+----------------------------------------
+[118][13:39:05][命令] Bash: {"command": "grep -n \"define NdisMoveMemory\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_linux.h", "description": "验证命令 10：查 NdisMoveMemory 宏定义"}
+----------------------------------------
+[119][13:39:05][结果] {"output": "510:#define NdisMoveMemory(Destination, Source, Length) memmove(Destination, Source, Length)\n"}
+----------------------------------------
+[120][13:39:05][步骤结束] turn=0 step=14 out=186tok TTFT=2407ms 流式=2070ms 结束方式=tool_use
+----------------------------------------
+[121][13:39:05][步骤开始] turn=0 step=15
+----------------------------------------
+[122][13:39:05][LLM请求] turnStep=0.15 messages=30 kind=loop
+----------------------------------------
+[123][13:39:18][用量] out=1227 输入其他=91 缓存读=44032 缓存写=0 scope=turn
+----------------------------------------
+[124][13:39:18][思考] Command 10 output matches expected: 510: #define NdisMoveMemory(...) memmove(...). My preset 3 is overturned — function names are NDIS (Windows driver model) wrappers; behavior is per this repo's source, not Linux kernel docs.
+
+All 10 commands run and all outputs match expected. Now step 1.5: compare with my three presets:
+
+- Preset 1 (standard OpenWrt with mac80211/cfg80211/DTS platform model): OVERTURNED — commands 1, 2, 4, 5, 6 show: no mac80211, no cfg80211 driver hook, no platform driver, pure PCI probe, DTS properties dead.
+- Preset 2 (standard CLI tools, root .config reflects all config): Partially standing — the tools do work as expected; but the .config nuance (kernel layer config lives in build_dir, not root .config) is something I learned from the doc, not from my commands. My preset 2 mostly stands but is unverified beyond what the commands showed. Actually command outputs themselves are all as expected; the part about "root .config full grep reflects kernel config" — command 2 didn't test the kernel layer. So preset 2's tool availability claim stands, but the ".config reflects all macro states" part is only partially verified (I haven't checked the kernel tree config).
+- Preset 3 (function names trustworthy, same-name files all compile, line numbers from memory): OVERTURNED — commands 3, 9, 10 show Ralink 2002 heritage, 4 copies of mt7992.c, NdisMoveMemory = memmove. Also the doc warns line numbers drift; must copy from command output.
+
+Now step 2: Read Part 2 (mental construction) — I've read lines 63-200 which covers 2.1 (interpretation of the 10 outputs), 2.2 (visual vs substance), 2.3 (performance output history cases A-E), and the beginning of 2.4 (inertia list). Step 2.5 says: after reading the first 200 lines of Part 2, rerun the 10 commands explaining each, and complete Part 6 quick check table (10 items).
+
+I need to find Part 6 — the quick check table. It's further in the document. But the flow says: "读完前 200 行（第二部分心智建设）后，回到第一部分把 10 条命令重跑一遍，跑完一条解释一条（理解自检），并完成第六部分快检确认表（10 条）". So I should rerun the 10 commands with explanations, and complete the Part 6 quick check. To complete the Part 6 quick check, I need to read Part 6 first. Hmm — the flow implies I read Part 6's quick check table at that point. Let me continue reading the document to find Part 6. Actually, the natural reading order: continue reading Part 2 (lines 200-...), then Part 3, 4, 5, 6... The step 2.5 happens "after reading first 200 lines of Part 2". 
+
+I've read exactly the first 200 lines of the file, which includes the tail of Part 1 and the beginning of Part 2. But "第二部分心智建设" starts at line 63. The first 200 lines of the file ≈ lines 63-200 of Part 2. So I've now read the first ~138 lines of Part 2. Close enough to "first 200 lines of Part 2"? To be strict, I should read up to line 263 (63+200). Let me continue reading Part 2 from line 200. Then rerun the 10 commands with per-command explanations (理解自检), then do the Part 6 quick check.
+
+Actually wait — re-reading: "第 2.5 步 读完前 200 行（第二部分心智建设）后" — after finishing the first 200 lines of Part 2. Part 2 starts at line 63, so its first 200 lines end at line ~263. I'll read lines 200-263 first, then rerun the commands. Let me continue reading.
+----------------------------------------
+[125][13:39:18][正文] 命令 10 输出与预期一致（510 行 NdisMoveMemory=memmove）。**第 1.5 步——对照三个预设**：
+
+- 预设 1（标准 OpenWrt / mac80211 / DTS 平台模型）：被命令 1/2/4/5/6 推翻——无 mac80211、驱动不挂 cfg80211、非平台驱动、纯 PCI probe、DTS 属性对驱动是死属性。
+- 预设 2（工具可用、根 .config 反映全部宏状态）：工具可用性成立；".config 全量反映内核宏"仅部分验证（未查内核编译树配置）。
+- 预设 3（函数名可信、同名文件都编译、行号可凭记忆）：被命令 3/9/10 推翻——Ralink 2002 遗产、mt7992.c 四副本、函数名是 NDIS 包装。
+
+**第 2 步——继续读第二部分心智建设**（第 2 部分从 63 行起，读到其前 200 行即约 263 行处）。
+----------------------------------------
+[126][13:39:18][命令] Read: {"line_offset": 200, "n_lines": 64, "path": "docs/03-知识文档使用指南.md"}
+----------------------------------------
+[127][13:39:18][结果] {"output": "200\t\n201\t- 表现：grep/diff/log 输出后用 `head -N` 只看前 N 条；或 grep 后用 `grep -v` 排除\"已知\"结果；或用工具参数截断——截断不一定在命令行里，也可能在工具参数里（2026-08-10 实证：Grep `head_limit: 60` 把 66 项函数定义地图截成 60 项，被截 6 项没看还默认\"够用\"；2026-08-09 实证：用 Read 只读末 80 行补齐被工具截断的 git log 输出，未从头翻页）。\n202\t- 为什么这是错的：你不知道总量，就无法判断是否查完。截断掩盖分布信息...(截断,共4565字符,--full-result看全文)
+----------------------------------------
+[128][13:39:18][步骤结束] turn=0 step=15 out=1227tok TTFT=2074ms 流式=11607ms 结束方式=tool_use
+----------------------------------------
+[129][13:39:18][步骤开始] turn=0 step=16
+----------------------------------------
+[130][13:39:19][LLM请求] turnStep=0.16 messages=32 kind=loop
+----------------------------------------
+[131][13:39:28][用量] out=809 输入其他=2684 缓存读=45312 缓存写=0 scope=turn
+----------------------------------------
+[132][13:39:28][思考] I've now read Part 2 through line 263 (the "first 200 lines of Part 2" per the flow, since Part 2 starts at line 63). The inertia list continues (惯性 8 部分读完，还有惯性 9-11+). The step 2.5 says: after reading the first 200 lines of Part 2, rerun the 10 commands explaining each (理解自检), and complete Part 6 quick check (10 items).
+
+But I haven't read Part 6 yet. The quick check table is in Part 6. Let me first rerun the 10 commands per step 2.5 with per-command explanation. Wait, the flow says "读完前 200 行（第二部分心智建设）后，回到第一部分把 10 条命令重跑一遍，跑完一条解释一条（理解自检），并完成第六部分快检确认表（10 条）". 
+
+Hmm, the quick check requires reading Part 6's table. Maybe the quick check table is placed such that I read it before? Let me check the structure of the document to see where Part 6 is. The doc is 858 lines. Parts: 1 (39-59), 2 (63-?), 3, 4, 5, 6, 7, 8, 9.
+
+To be faithful to the flow, I should:
+1. Rerun the 10 commands (step 2.5) — I just ran them, and they all matched. I'll rerun them to be faithful — "跑完一条解释一条". Since I literally just ran them 10 minutes ago in this session, rerunning is quick. Actually, the flow intends the rerun to happen after reading Part 2 so that I understand why. I can do a single rerun of all 10 with explanations. But the discipline says "一次只发一个工具调用" — one tool call at a time, and "一条命令只验证一件事". So I'll rerun them one by one again. That's 10 more calls. Fine — the flow demands it.
+
+Wait, but should I first find Part 6's quick check table to complete it after the rerun? The flow: "完成第六部分快检确认表（10 条）——此时你已知道每一条为什么". I think it's reasonable to rerun commands first, then read Part 6 (or the quick-check part of Part 6) and complete the quick check. Actually the flow says to do the quick check as part of step 2.5, which happens right after reading the first 200 lines of Part 2. Part 6's quick check is a self-test table — I need to read it to complete it. So the natural order within step 2.5: rerun 10 commands with explanations, then read Part 6 quick check section and complete it.
+
+Hmm, but wait — the flow might intend that the quick check table content is understandable without reading Part 3-5 (deep check needs Part 3 methodology, but quick check is doable right after Part 2). So I'll rerun the commands now.
+
+Let me rerun command 1 and explain.
+----------------------------------------
+[133][13:39:28][正文] 第二部分前 200 行读完（含惯性 1-8）。**第 2.5 步——回到第一部分重跑 10 条命令**，跑一条解释一条（理解自检）。
+----------------------------------------
+[134][13:39:28][命令] Bash: {"command": "grep -n \"CONFIG_PACKAGE_kmod-mac80211\" .config", "description": "重跑验证命令 1：查 mac80211 包开关"}
+----------------------------------------
+[135][13:39:28][结果] {"output": "3189:# CONFIG_PACKAGE_kmod-mac80211 is not set\n3190:# CONFIG_PACKAGE_kmod-mac80211-hwsim is not set\n"}
+----------------------------------------
+[136][13:39:28][步骤结束] turn=0 step=16 out=809tok TTFT=2105ms 流式=7720ms 结束方式=tool_use
+----------------------------------------
+[137][13:39:28][步骤开始] turn=0 step=17
+----------------------------------------
+[138][13:39:28][LLM请求] turnStep=0.17 messages=34 kind=loop
+----------------------------------------
+[139][13:39:35][用量] out=236 输入其他=88 缓存读=48768 缓存写=0 scope=turn
+----------------------------------------
+[140][13:39:35][思考] Command 1 rerun: output matches. Explanation: The package layer doesn't compile mac80211 — the whole ieee80211 subsystem is absent. This is because this repo is an MTK SDK build product: the WiFi driver stack is MTK's private stack, so the standard OpenWrt wireless framework package is deliberately not selected. The config line is at package selection level (CONFIG_PACKAGE_kmod-mac80211).
+----------------------------------------
+[141][13:39:35][正文] 重跑命令 1，输出一致。解释：包层选择表里 mac80211 包未选中——MTK 私有驱动栈不需要 Linux 无线框架，所以包层不编译它。继续重跑命令 2。
+----------------------------------------
+[142][13:39:35][命令] Bash: {"command": "grep -n \"CONFIG_MTK_WIFI7_CFG80211_SUPPORT\" .config", "description": "重跑验证命令 2：查驱动 cfg80211 挂接开关"}
+----------------------------------------
+[143][13:39:35][结果] {"output": "5918:# CONFIG_MTK_WIFI7_CFG80211_SUPPORT is not set\n"}
+----------------------------------------
+[144][13:39:35][步骤结束] turn=0 step=17 out=236tok TTFT=3889ms 流式=3090ms 结束方式=tool_use
+----------------------------------------
+[145][13:39:35][步骤开始] turn=0 step=18
+----------------------------------------
+[146][13:39:36][LLM请求] turnStep=0.18 messages=36 kind=loop
+----------------------------------------
+[147][13:39:42][用量] out=275 输入其他=102 缓存读=49024 缓存写=0 scope=turn
+----------------------------------------
+[148][13:39:42][思考] Command 2 rerun: output matches. Explanation: This is the MTK driver's own compile-time switch that decides whether the driver hooks into cfg80211 (registers wiphy). It's not set, so the driver doesn't connect to cfg80211 — cfg80211.ko may exist in the image but never gets a wiphy registered, so it's an orphan module. The ioctl-based private stack (SIOCDEVPRIVATE) is the real interface.
+----------------------------------------
+[149][13:39:42][正文] 重跑命令 2，输出一致。解释：`CONFIG_MTK_WIFI7_CFG80211_SUPPORT` 是 MTK 驱动自有的编译开关——不设即驱动不注册 wiphy，cfg80211.ko 即使进镜像也是孤儿模块，用户态走私有 ioctl。继续重跑命令 3。
+----------------------------------------
+[150][13:39:42][命令] Bash: {"command": "grep -n \"Paul Lin\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/rt_config.h", "description": "重跑验证命令 3：查 Ralink 2002 创建者署名"}
+----------------------------------------
+[151][13:39:42][结果] {"output": "27:\tPaul Lin    08-01-2002    created\n"}
+----------------------------------------
+[152][13:39:42][步骤结束] turn=0 step=18 out=275tok TTFT=3025ms 流式=3226ms 结束方式=tool_use
+----------------------------------------
+[153][13:39:42][步骤开始] turn=0 step=19
+----------------------------------------
+[154][13:39:42][LLM请求] turnStep=0.19 messages=38 kind=loop
+----------------------------------------
+[155][13:39:47][用量] out=275 输入其他=148 缓存读=49280 缓存写=0 scope=turn
+----------------------------------------
+[156][13:39:47][思考] Command 3 rerun: output matches. Explanation: This line is in rt_config.h's file header comment. "Paul Lin 08-01-2002 created" means this file (and the code lineage) was created by Ralink in 2002 — the code base is over 20 years old Ralink code with MTK wrappers on top. That's why function names and idioms look like Windows NDIS drivers (Ralink originally wrote RT2860 for Windows and Linux).
+
+Continue rerunning command 4.
+----------------------------------------
+[157][13:39:47][正文] 重跑命令 3，输出一致。解释：rt_config.h 文件头注释署名 Ralink 员工 Paul Lin、2002 年创建——代码谱系是 20 年前 Ralink 代码 + MTK 私有包装，这解释了 NDIS 风格命名。继续重跑命令 4。
+----------------------------------------
+[158][13:39:47][命令] Bash: {"command": "grep -rn \"module_platform_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "重跑验证命令 4：查平台驱动注册宏"}
+----------------------------------------
+[159][13:39:47][结果] {"output": "0\n"}
+----------------------------------------
+[160][13:39:47][步骤结束] turn=0 step=19 out=275tok TTFT=1787ms 流式=3469ms 结束方式=tool_use
+----------------------------------------
+[161][13:39:47][步骤开始] turn=0 step=20
+----------------------------------------
+[162][13:39:47][LLM请求] turnStep=0.20 messages=40 kind=loop
+----------------------------------------
+[163][13:39:55][用量] out=288 输入其他=53 缓存读=49664 缓存写=0 scope=turn
+----------------------------------------
+[164][13:39:55][思考] Command 4 rerun: output matches. Explanation: module_platform_driver is the standard kernel macro for platform drivers (DTS-driven probe). Zero occurrences means the mt_wifi tree has no platform driver registration — it's purely PCI-based. The driver doesn't bind to DTS nodes; DTS WiFi properties are dead to the driver.
+
+Continue rerunning command 5.
+----------------------------------------
+[165][13:39:55][正文] 重跑命令 4，输出一致。解释：`module_platform_driver` 是内核平台驱动注册宏（DTS 驱动 probe 的标准入口），零命中说明 mt_wifi 树纯 PCI probe，不读 DTS 绑定。继续重跑命令 5。
+----------------------------------------
+[166][13:39:55][命令] Bash: {"command": "grep -rln \"pci_register_driver\" package/mtk/drivers/mt_wifi7/src/mt_wifi package/mtk/drivers/mt_wifi7/src/wlan_hwifi package/mtk/drivers/mt_hwifi/src/mt_wifi package/mtk/drivers/mt_hwifi/src/wlan_hwifi", "description": "重跑验证命令 5：查 PCI 驱动注册的文件分布"}
+----------------------------------------
+[167][13:39:55][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/os/linux/pci_main_dev.c\npackage/mtk/drivers/mt_wifi7/src/wlan_hwifi/bus/mtk_pci.c\npackage/mtk/drivers/mt_hwifi/src/mt_wifi/os/linux/pci_main_dev.c\npackage/mtk/drivers/mt_hwifi/src/wlan_hwifi/bus/mtk_pci.c\n"}
+----------------------------------------
+[168][13:39:55][步骤结束] turn=0 step=20 out=288tok TTFT=3338ms 流式=4063ms 结束方式=tool_use
+----------------------------------------
+[169][13:39:55][消息] role=user origin=injection variant=todo_list_reminder id=None 内容: <system-reminder>
+The TodoList tool has not been updated recently. If you are working on tasks that benefit from progress tracking, consider using TodoList to update task status. Also consider clearing or rewriting the todo list if it has become stale and no longer matches the current work. Only use...(截断,共700字符,--full-result看全文)
+----------------------------------------
+[170][13:39:55][步骤开始] turn=0 step=21
+----------------------------------------
+[171][13:39:55][LLM请求] turnStep=0.21 messages=43 kind=loop
+----------------------------------------
+[172][13:40:06][用量] out=385 输入其他=425 缓存读=49920 缓存写=0 scope=turn
+----------------------------------------
+[173][13:40:06][思考] The TodoList reminder appears again — it's stale from a previous session. My task explicitly forbids TodoList ("不用 TodoList"), so I ignore it and continue.
+
+Command 5 rerun: output matches — 4 files (two trees: mt_wifi7 and mt_hwifi, each with mt_wifi's pci_main_dev.c and wlan_hwifi's bus/mtk_pci.c). Explanation: `pci_register_driver` marks the actual PCI probe registration. The repo has two driver trees (mt_wifi7 and mt_hwifi); each tree has two driver components (mt_wifi main driver and wlan_hwifi). This also explains the "4 copies" phenomenon of mt7992.c — the two trees each carry their own copy.
+
+Continue rerunning command 6.
+----------------------------------------
+[174][13:40:06][正文] 重跑命令 5，输出一致（TodoList 提醒忽略——任务边界禁止使用）。解释：`pci_register_driver` 是实际 PCI probe 注册点；仓库有 mt_wifi7 与 mt_hwifi 两棵驱动树，每棵含 mt_wifi 主驱动与 wlan_hwifi 两个组件，所以 4 个文件、6 处注册（两个 pci_main_dev.c 各 2 处 slave+master）。继续重跑命令 6。
+----------------------------------------
+[175][13:40:06][命令] Bash: {"command": "grep -rn \"of_get_mac_address\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "重跑验证命令 6：查 nvmem MAC 消费函数"}
+----------------------------------------
+[176][13:40:06][结果] {"output": "0\n"}
+----------------------------------------
+[177][13:40:06][步骤结束] turn=0 step=21 out=385tok TTFT=4044ms 流式=7220ms 结束方式=tool_use
+----------------------------------------
+[178][13:40:06][步骤开始] turn=0 step=22
+----------------------------------------
+[179][13:40:06][LLM请求] turnStep=0.22 messages=45 kind=loop
+----------------------------------------
+[180][13:40:14][用量] out=244 输入其他=56 缓存读=50688 缓存写=0 scope=turn
+----------------------------------------
+[181][13:40:14][思考] Command 6 rerun: output matches. Explanation: of_get_mac_address is the DT API for reading MAC from nvmem-cells. Zero calls means the driver never reads MAC from DTS — MAC comes from e2p (EEPROM) or private flows instead. DTS nvmem-cells properties are dead to the driver.
+
+Continue rerunning command 7.
+----------------------------------------
+[182][13:40:14][正文] 重跑命令 6，输出一致。解释：`of_get_mac_address` 是读 DTS nvmem-cells 的内核 API，零调用说明 MAC 来源走 e2p/私有流程，DTS 属性对驱动是死属性。继续重跑命令 7。
+----------------------------------------
+[183][13:40:14][命令] Bash: {"command": "grep -n \"SIOCDEVPRIVATE\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_os.h", "description": "重跑验证命令 7：查私有 ioctl 入口定义"}
+----------------------------------------
+[184][13:40:14][结果] {"output": "35:/* SIOCDEVPRIVATE and SIOCIWFIRSTPRIV always exist in sockios.h and wireless.h\n41:#ifndef SIOCDEVPRIVATE\n42:#define SIOCDEVPRIVATE                              0x8BE0\n44:#define SIOCIWFIRSTPRIV\t\t\t\t\t\t\t\tSIOCDEVPRIVATE\n138:\tRTPRIV_IOCTL_SET = SIOCDEVPRIVATE,\n"}
+----------------------------------------
+[185][13:40:14][步骤结束] turn=0 step=22 out=244tok TTFT=5231ms 流式=2711ms 结束方式=tool_use
+----------------------------------------
+[186][13:40:14][步骤开始] turn=0 step=23
+----------------------------------------
+[187][13:40:14][LLM请求] turnStep=0.23 messages=47 kind=loop
+----------------------------------------
+[188][13:40:24][用量] out=287 输入其他=144 缓存读=50944 缓存写=0 scope=turn
+----------------------------------------
+[189][13:40:24][思考] Command 7 rerun: output matches — hits at 35/41/42/44/138, definition at line 42. Explanation: SIOCDEVPRIVATE (0x8BE0) is the classic Linux ioctl range for driver-private commands. The driver defines its own user-space ioctl interface starting from this value (RTPRIV_IOCTL_SET). User-space tools (like the MTK WiFi utilities) use these private ioctls instead of nl80211.
+
+Continue rerunning command 8.
+----------------------------------------
+[190][13:40:24][正文] 重跑命令 7，输出一致。解释：0x8BE0 是 Linux 驱动私有 ioctl 命令区间起点，驱动从该值定义自己的用户态命令集（RTPRIV_IOCTL_SET），用户态工具走私有 ioctl 而非 nl80211。继续重跑命令 8。
+----------------------------------------
+[191][13:40:24][命令] Bash: {"command": "grep -n \"INT32 chip_cmd_tx\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/cmm_chip.c", "description": "重跑验证命令 8：查私有命令链入口函数"}
+----------------------------------------
+[192][13:40:24][结果] {"output": "52:INT32 chip_cmd_tx(struct _RTMP_ADAPTER *ad, struct cmd_msg *msg)\n"}
+----------------------------------------
+[193][13:40:24][步骤结束] turn=0 step=23 out=287tok TTFT=5478ms 流式=3633ms 结束方式=tool_use
+----------------------------------------
+[194][13:40:24][步骤开始] turn=0 step=24
+----------------------------------------
+[195][13:40:24][LLM请求] turnStep=0.24 messages=49 kind=loop
+----------------------------------------
+[196][13:40:32][用量] out=276 输入其他=83 缓存读=51328 缓存写=0 scope=turn
+----------------------------------------
+[197][13:40:32][思考] Command 8 rerun: output matches. Explanation: chip_cmd_tx is the host-side entry of the private MCU command chain — host-to-baseband command sending (chip_cmd_tx → AndesSendCmdMsg → writel, an ~18-layer chain). This is the control plane between the host (MT7988D) and the baseband chip (MT7992). This is exactly the chain that the arEventTable event dispatch belongs to (event reception side).
+
+Continue rerunning command 9.
+----------------------------------------
+[198][13:40:32][正文] 重跑命令 8，输出一致。解释：`chip_cmd_tx` 是主机到基带的私有 MCU 命令链入口（向下经 AndesSendCmdMsg → writel 约 18 层），是控制面命令发送侧；arEventTable 事件分派属于同一控制面的接收侧。继续重跑命令 9。
+----------------------------------------
+[199][13:40:32][命令] Bash: {"command": "find package/mtk/drivers -name \"mt7992.c\" | wc -l", "description": "重跑验证命令 9：统计同名文件 mt7992.c 副本数"}
+----------------------------------------
+[200][13:40:32][结果] {"output": "4\n"}
+----------------------------------------
+[201][13:40:32][步骤结束] turn=0 step=24 out=276tok TTFT=5111ms 流式=3097ms 结束方式=tool_use
+----------------------------------------
+[202][13:40:32][步骤开始] turn=0 step=25
+----------------------------------------
+[203][13:40:32][LLM请求] turnStep=0.25 messages=51 kind=loop
+----------------------------------------
+[204][13:40:47][用量] out=265 输入其他=117 缓存读=51584 缓存写=0 scope=turn
+----------------------------------------
+[205][13:40:47][思考] Command 9 rerun: output matches. Explanation: 4 copies of mt7992.c — two driver trees (mt_wifi7, mt_hwifi), each with mt_wifi and wlan_hwifi component directories. Only one participates in compilation per build; grep to a function name doesn't mean you found the compiled one. Must check the build system (Makefile chain) to know which copy is used.
+
+Continue rerunning command 10.
+----------------------------------------
+[206][13:40:47][正文] 重跑命令 9，输出一致。解释：两棵驱动树 × 各两个组件目录 = 4 份 mt7992.c，但同一构建只有一棵树参与编译——grep 到函数名不等于找到编译用的那份，归属要查构建链。继续重跑命令 10。
+----------------------------------------
+[207][13:40:47][命令] Bash: {"command": "grep -n \"define NdisMoveMemory\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_linux.h", "description": "重跑验证命令 10：查 NdisMoveMemory 宏定义"}
+----------------------------------------
+[208][13:40:47][结果] {"output": "510:#define NdisMoveMemory(Destination, Source, Length) memmove(Destination, Source, Length)\n"}
+----------------------------------------
+[209][13:40:47][步骤结束] turn=0 step=25 out=265tok TTFT=5202ms 流式=9470ms 结束方式=tool_use
+----------------------------------------
+[210][13:40:47][步骤开始] turn=0 step=26
+----------------------------------------
+[211][13:40:47][LLM请求] turnStep=0.26 messages=53 kind=loop
+----------------------------------------
+[212][13:40:57][用量] out=422 输入其他=161 缓存读=51840 缓存写=0 scope=turn
+----------------------------------------
+[213][13:40:57][思考] Command 10 rerun: output matches. Explanation: NdisMoveMemory is a macro wrapping memmove — NDIS (Windows driver model) naming from the Ralink era. Any function name in this codebase must be checked against its actual definition; names are not trustworthy.
+
+All 10 commands rerun with explanations. Now I need to complete the Part 6 quick check (10 items). I need to read Part 6 first to see the table. Let me continue reading the document to find Part 6. The doc is 858 lines. I've read up to 263. Let me continue reading — Part 3, 4, 5 come before Part 6 per the flow (step 3: read Part 3 + 4; step 4: read Part 5; step 5: complete Part 6 deep check; step 6: read Part 7; step 7: read whole; step 8: Part 8; step 9: Part 9).
+
+Wait, but the quick check is part of step 2.5, before reading Part 3. Hmm. Let me look at where Part 6 is in the file. Let me grep for the section headers to know the layout.
+----------------------------------------
+[214][13:40:57][正文] 重跑命令 10，输出一致。解释：NdisMoveMemory 是宏，展开为 memmove——NDIS 时代命名，函数名必须查定义、不能凭名字信行为。
+
+10 条全部重跑完成，每条都能解释。现在需要找到第六部分快检确认表来完成第 2.5 步。先定位文档各部分的起止行。
+----------------------------------------
+[215][13:40:57][命令] Bash: {"command": "grep -n \"^# \\|^## \" docs/03-知识文档使用指南.md", "description": "定位 03 文档各部分标题行"}
+----------------------------------------
+[216][13:40:57][结果] {"output": "1:# 知识文档使用指南\n3:## 第 0 节：阅读顺序（强制）\n39:# 第一部分：验证命令集（先跑，10 条）\n63:# 第二部分：心智建设（为什么你会错）\n69:## 2.1 你刚跑出的输出意味着什么（10 条逐条解读）\n86:## 2.2 为什么你会被骗：视觉证据与实质分离\n96:## 2.3 这个仓库的文档和代码为什么反复重做：表演产出史\n161:# 0699 1039-1061 行：ECR-v5.2-001 改在不编译副本，验证状态却写\"已编译进 v5.2\"\n189:## 2.4 你的惯性行为清单：这些行为会在这里造成错误，且全部可精确复...(截断,共1631字符,--full-result看全文)
+----------------------------------------
+[217][13:40:57][步骤结束] turn=0 step=26 out=422tok TTFT=5517ms 流式=4708ms 结束方式=tool_use
+----------------------------------------
+[218][13:40:57][步骤开始] turn=0 step=27
+----------------------------------------
+[219][13:40:57][LLM请求] turnStep=0.27 messages=55 kind=loop
+----------------------------------------
+[220][13:41:05][用量] out=161 输入其他=1117 缓存读=52352 缓存写=0 scope=turn
+----------------------------------------
+[221][13:41:05][思考] Now I have the layout. Part 6 quick check is at lines 683-697. Let me read that section (678-711) to get both quick check and deep check tables, then complete the quick check (10 items) as part of step 2.5.
+----------------------------------------
+[222][13:41:05][正文] 定位完成。读第六部分事实确认表（678-711 行）完成快检。
+----------------------------------------
+[223][13:41:05][命令] Read: {"line_offset": 678, "n_lines": 34, "path": "docs/03-知识文档使用指南.md"}
+----------------------------------------
+[224][13:41:05][结果] {"output": "678\t# 第六部分：事实确认表（自测）\n679\t\n680\t> 快检 10 条（第 2.5 步做）对应第一部分命令，只需命令输出+第二部分心智建设；深检 5 条（第 5 步做）对应事实详情，需要第三部分的方法论。现在自测：你验证过、你读完了、你能解释每条输出吗？\n681\t> **输出不一致处置（先读这个）**：**第一步怀疑记录本身（2026-08-06 会话 2 实证：文档把 `root-mediatek/...` 记成\"实测全在位\"实为凭空捏造——找不到目标时，记录编造比环境变化更常见；先怀疑记录再怀疑环境）**→ 第二步查命令路径对不对（同名文件...(截断,共2802字符,--full-result看全文)
+----------------------------------------
+[225][13:41:05][步骤结束] turn=0 step=27 out=161tok TTFT=5268ms 流式=2304ms 结束方式=tool_use
+----------------------------------------
+[226][13:41:05][步骤开始] turn=0 step=28
+----------------------------------------
+[227][13:41:05][LLM请求] turnStep=0.28 messages=57 kind=loop
+----------------------------------------
+[228][13:41:16][用量] out=580 输入其他=1564 缓存读=53504 缓存写=0 scope=turn
+----------------------------------------
+[229][13:41:16][思考] I've now read the Part 6 tables. Completing the quick check (10 items):
+
+1. 本设备没有 mac80211 — 输出 3189 not set — 一致 ✓
+2. 驱动不挂 cfg80211（孤儿模块）— 输出 5918 not set — 一致 ✓（对照：3186 包层 =y 未在本次验证中直接查看，但命令 2 输出即驱动挂接开关；内核层 1478 属深检 1。第 2.5 步要求对照三处口径——我应该在快检时确认 3186 与 1478。深检表第 1 条会在第 5 步跑。3186 是包层选择。让我在快检阶段也看一下 3186 与 1478，因为快检第 2 条明确说"对照 3186 =y 与编译树内核 .config 1478 not set 三处口径"。这属于第 2.5 步的一部分。）
+3. 驱动是 Ralink 2002 年遗产 — Paul Lin 08-01-2002 — 一致 ✓
+4. 驱动不是平台驱动 — 0 — 一致 ✓
+5. 驱动是纯 PCI probe — 4 文件 — 一致 ✓
+6. DTS 的 nvmem-cells 无人读取 — 0 — 一致 ✓
+7. 用户态入口是私有 ioctl — 42: 0x8BE0 — 一致 ✓
+8. 驱动命令入口是私有命令链 — 52 — 一致 ✓
+9. 同名文件 4 份 — 4 — 一致 ✓
+10. 函数名不可信 — 510: memmove — 一致 ✓
+
+For item 2, the table says "对照 3186 =y 与编译树内核 .config 1478 not set 三处口径". I should verify 3186 and 1478 now as part of the quick check. Let me run those two commands (each verifying one thing).
+----------------------------------------
+[230][13:41:16][正文] 快检表读完。快检第 2 条要求对照三处口径（5918 已验，还需 3186 包层与内核编译树 1478）。逐条验证。
+----------------------------------------
+[231][13:41:16][命令] Bash: {"command": "grep -n \"CONFIG_PACKAGE_kmod-cfg80211\" .config", "description": "快检第 2 条口径一：包层 cfg80211 选择"}
+----------------------------------------
+[232][13:41:16][结果] {"output": "3186:CONFIG_PACKAGE_kmod-cfg80211=y\n"}
+----------------------------------------
+[233][13:41:16][步骤结束] turn=0 step=28 out=580tok TTFT=5354ms 流式=5535ms 结束方式=tool_use
+----------------------------------------
+[234][13:41:16][步骤开始] turn=0 step=29
+----------------------------------------
+[235][13:41:16][LLM请求] turnStep=0.29 messages=59 kind=loop
+----------------------------------------
+[236][13:41:23][用量] out=193 输入其他=124 缓存读=55552 缓存写=0 scope=turn
+----------------------------------------
+[237][13:41:23][思考] 3186 =y confirmed — the package layer selects cfg80211 (backports compiles cfg80211.ko into the image), but it's not loaded at runtime because the driver doesn't register wiphy.
+
+Now check the kernel tree config 1478.
+----------------------------------------
+[238][13:41:23][正文] 3186 =y 确认。继续口径二：内核编译树配置。
+----------------------------------------
+[239][13:41:23][命令] Bash: {"command": "grep -n \"CONFIG_CFG80211\" build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/linux-6.6.94/.config", "description": "快检第 2 条口径二：内核层 cfg80211 开关"}
+----------------------------------------
+[240][13:41:23][结果] {"output": "1478:# CONFIG_CFG80211 is not set\n1479:CONFIG_CFG80211_HEADERS=y\n"}
+----------------------------------------
+[241][13:41:23][步骤结束] turn=0 step=29 out=193tok TTFT=6275ms 流式=1461ms 结束方式=tool_use
+----------------------------------------
+[242][13:41:23][步骤开始] turn=0 step=30
+----------------------------------------
+[243][13:41:23][LLM请求] turnStep=0.30 messages=61 kind=loop
+----------------------------------------
+[244][13:41:34][用量] out=533 输入其他=102 缓存读=55808 缓存写=0 scope=turn
+----------------------------------------
+[245][13:41:34][思考] 1478 not set confirmed — the kernel itself doesn't compile cfg80211 subsystem. 1479 CONFIG_CFG80211_HEADERS=y means only the headers are exported for out-of-tree modules (that's how backports compiles cfg80211.ko against the kernel without the kernel having cfg80211 built in).
+
+Quick check now complete — all 10 items consistent:
+1. mac80211 not set ✓
+2. cfg80211 three-caliber: 5918 not set (driver hook) / 3186 =y (package) / 1478 not set (kernel) ✓
+3. Paul Lin 08-01-2002 ✓
+4. module_platform_driver 0 ✓
+5. pci_register_driver 4 files ✓
+6. of_get_mac_address 0 ✓
+7. SIOCDEVPRIVATE 42: 0x8BE0 ✓
+8. chip_cmd_tx 52 ✓
+9. mt7992.c 4 ✓
+10. NdisMoveMemory 510: memmove ✓
+
+Now step 3: read Part 3 (verification methodology) + Part 4 (bad code textbook). Part 3 is lines 294-431, Part 4 is 432-623. That's ~330 lines. Per reading discipline: one Read ≤200 lines at a time. So I'll read 294-493 (200 lines), then 494-623... wait, need to be careful — I already read 678-711 out of order, which is fine (self-test tables). Let me read Part 3 first: 294-431. Read 294-493? No — the discipline says max 200 lines per read. Let me read 294-493 (200 lines).
+----------------------------------------
+[246][13:41:34][正文] 快检 10 条全部一致（第 2 条三处口径齐：5918 not set / 3186 =y / 1478 not set + 1479 仅导出头文件）。**第 3 步——读第三部分验证方法论 + 第四部分烂代码教材**（294-623 行，分次读）。
+----------------------------------------
+[247][13:41:34][命令] Read: {"line_offset": 294, "n_lines": 200, "path": "docs/03-知识文档使用指南.md"}
+----------------------------------------
+[248][13:41:34][结果] {"output": "294\t# 第三部分：验证方法论——怎么在这里查代码\n295\t\n296\t> 目的：让你每次查证都在 10 秒内可复现，且不会查错方向。每一条都是\"为什么\"+\"怎么做\"。\n297\t\n298\t## 3.1 为什么\"grep 到函数名\"还不够\n299\t\n300\tgrep 命中只证明字符串存在于某个文件。你需要确认四层，缺一层都可能错：\n301\t\n302\t1. **文件对不对**：同名文件多副本（mt7992.c 4 份）。grep 到的那份可能是不编译的占位副本。改文件前先确认编译归属。\n303\t2. **是定义不是调用**：...(截断,共13694字符,--full-result看全文)
+----------------------------------------
+[249][13:41:34][步骤结束] turn=0 step=30 out=533tok TTFT=5479ms 流式=5277ms 结束方式=tool_use
+----------------------------------------
+[250][13:41:34][消息] role=user origin=injection variant=todo_list_reminder id=None 内容: <system-reminder>
+The TodoList tool has not been updated recently. If you are working on tasks that benefit from progress tracking, consider using TodoList to update task status. Also consider clearing or rewriting the todo list if it has become stale and no longer matches the current work. Only use...(截断,共700字符,--full-result看全文)
+----------------------------------------
+[251][13:41:34][步骤开始] turn=0 step=31
+----------------------------------------
+[252][13:41:34][LLM请求] turnStep=0.31 messages=64 kind=loop
+----------------------------------------
+[253][13:41:45][用量] out=547 输入其他=7772 缓存读=56320 缓存写=0 scope=turn
+----------------------------------------
+[254][13:41:45][思考] The TodoList reminder keeps appearing — it's stale from a previous session and my task explicitly forbids TodoList usage. I ignore it.
+
+I've read Part 3 (lines 294-431) and Part 4 beginning (432-493). I noticed something important at 3.5: "arEventTable（cmm_fw_uni_event.c，定位用 grep——行号会随版本漂移），当前构建 34 个注册 handler（25 固定 + 9 个当前开启的条件编译项；条件编译项总数 11——IDC/SR/MURU/BF/TWT_SYNC/CSI/BSS_ER/PP/LOCATION/SCSA/MLD，全开上限 36；当前关闭 IDC 与 LOCATION，2026-08-06 会话 2 以编译树 .o.cmd 的 -D 为裁判实测）"
+
+This is directly relevant to my task — the arEventTable exploration! The 03 doc says: 34 registered handlers (25 fixed + 9 currently-enabled conditional items; 11 conditional items total — IDC/SR/MURU/BF/TWT_SYNC/CSI/BSS_ER/PP/LOCATION/SCSA/MLD; full-open upper limit 36; currently IDC and LOCATION off, measured by compile-tree .o.cmd -D flags on 2026-08-06 session 2).
+
+The task prompt says the previous executor of the exploration file claimed "34 个注册数" too. The 03 doc says the same number (34). Interesting — so the 34 number appears in both. But my task says to verify from scratch — the number might be wrong, or might match. I'll need to verify by reading the table body and the .o.cmd -D flags myself.
+
+Continue reading Part 4 (494-623).
+----------------------------------------
+[255][13:41:45][正文] 继续读第四部分剩余（494-623 行）。注意 3.5 节已给出 arEventTable 的登记结论（34 注册 / 条件编译项 11 / 上限 36），这与我任务直接相关，稍后必须独立验证（TodoList 提醒忽略——任务边界禁止）。
+----------------------------------------
+[256][13:41:45][命令] Read: {"line_offset": 494, "n_lines": 130, "path": "docs/03-知识文档使用指南.md"}
+----------------------------------------
+[257][13:41:45][结果] {"output": "494\t\n495\t| 样本 | 现象 |\n496\t|---|---|\n497\t| mt7992_update_mib_bucket | 12 次魔法数 `(500 * OS_HZ / 1000)` 重复，无命名常量。**三个机制**：机制 A——Acc 更新在 if/else 块之外无条件执行，legacy 路径 Reg[6..11] 恒 0（只填 6 个计数器）→ 差值恒 0——**实际错误表现 = 相关字段恒 0（数据缺失），不是\"巨大值\"**（\"巨大值\"是早前结论，已被源码重读推翻——函数体在\"结束\"之后还有 14 行）；**触发面限定（...(截断,共9757字符,--full-result看全文)
+----------------------------------------
+[258][13:41:45][步骤结束] turn=0 step=31 out=547tok TTFT=4853ms 流式=5431ms 结束方式=tool_use
+----------------------------------------
+[259][13:41:45][步骤开始] turn=0 step=32
+----------------------------------------
+[260][13:41:45][LLM请求] turnStep=0.32 messages=66 kind=loop
+----------------------------------------
+[261][13:41:53][用量] out=148 输入其他=5261 缓存读=64512 缓存写=0 scope=turn
+----------------------------------------
+[262][13:41:53][思考] Part 4 done (432-623). Now step 4: read Part 5 (output standards, 624-677).
+----------------------------------------
+[263][13:41:53][正文] 第四部分读完（含 4.1-4.11 全部样本）。**第 4 步——读第五部分产出标准**（624-677 行）。
+----------------------------------------
+[264][13:41:53][命令] Read: {"line_offset": 624, "n_lines": 54, "path": "docs/03-知识文档使用指南.md"}
+----------------------------------------
+[265][13:41:53][结果] {"output": "624\t# 第五部分：产出标准——你的结论必须可复现、可完整\n625\t\n626\t> 本仓库的教训：结论只有链条的最后一环是不够的。下一个 AI（或你自己，在上下文压缩后）必须能不看你的结论、只看你的命令行和推理逻辑，独立走到同一个结论。这叫可复现；从问题到结论的链条中间没有\"此处省略\"，这叫可完整。\n627\t\n628\t## 5.0 开工判定（宣布开工之前的判定，与 5.4 对称）\n629\t\n630\t产出标准不仅约束\"怎么做完\"，也约束\"该不该开始\"。宣布开工之前，先走完这三条：\n631\t\n632\t1. **任务来源只有两种*...(截断,共3804字符,--full-result看全文)
+----------------------------------------
+[266][13:41:53][步骤结束] turn=0 step=32 out=148tok TTFT=5613ms 流式=2870ms 结束方式=tool_use
+----------------------------------------
+[267][13:41:53][步骤开始] turn=0 step=33
+----------------------------------------
+[268][13:41:53][LLM请求] turnStep=0.33 messages=68 kind=loop
+----------------------------------------
+[269][13:42:06][用量] out=647 输入其他=2218 缓存读=69888 缓存写=0 scope=turn
+----------------------------------------
+[270][13:42:06][思考] Part 5 read (624-677). Now step 5: complete the Part 6 deep check (5 items, requires Part 3 methodology). The deep check commands are in section 6.2 (lines 698-706). Let me run them one by one:
+
+1. Kernel cfg80211 not compiled: `grep -n "CONFIG_CFG80211" build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/linux-6.6.94/.config` — expected 1478: not set. **Already done during quick check — output matched (1478 not set, 1479 HEADERS=y). Done.**
+2. cfg80211.ko compiled by backports independently, not loaded at runtime: `modinfo -F depends build_dir/.../mac80211-regular/backports-6.12.6/ipkg-aarch64_cortex-a53/kmod-cfg80211/lib/modules/6.6.94-v9.2.17/cfg80211.ko` — expected depends: compat (8 WiFi ko full dependency chain has zero cfg80211).
+3. Correct entry only private channel: `grep -n "INT32 AndesSendCmdMsg" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hdev_ctrl.c` — expected hit (line number as measured).
+4. Main struct is RTMP_ADAPTER: `grep -n "^struct _RTMP_ADAPTER {" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/rtmp.h` — expected hit.
+5. Return codes are NDIS_STATUS: `grep -n "#define NDIS_STATUS" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_drv.h` — expected `NDIS_STATUS = INT`.
+
+Deep check 1 is already done. Let me run deep check 2-5 now, one at a time.
+----------------------------------------
+[271][13:42:06][正文] 第五部分读完。**第 5 步——深检 5 条**（深检 1 内核层 cfg80211 已在快检时验证：1478 not set + 1479 仅头文件，一致）。逐条跑剩余 4 条。
+----------------------------------------
+[272][13:42:06][命令] Bash: {"command": "modinfo -F depends build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mac80211-regular/backports-6.12.6/ipkg-aarch64_cortex-a53/kmod-cfg80211/lib/modules/6.6.94-v9.2.17/cfg80211.ko", "description": "深检 2：cfg80211.ko 依赖链"}
+----------------------------------------
+[273][13:42:06][结果] {"output": "compat\n"}
+----------------------------------------
+[274][13:42:06][步骤结束] turn=0 step=33 out=647tok TTFT=5921ms 流式=6502ms 结束方式=tool_use
+----------------------------------------
+[275][13:42:06][步骤开始] turn=0 step=34
+----------------------------------------
+[276][13:42:06][LLM请求] turnStep=0.34 messages=70 kind=loop
+----------------------------------------
+[277][13:42:18][用量] out=242 输入其他=64 缓存读=72704 缓存写=0 scope=turn
+----------------------------------------
+[278][13:42:18][思考] Deep check 2: output matches — depends: compat. cfg80211.ko depends only on the compat shim module, not on any WiFi driver. Combined with the driver not registering wiphy (5918 not set), this confirms cfg80211 is an orphan module: it exists in the image but is never loaded/used.
+
+Now deep check 3.
+----------------------------------------
+[279][13:42:18][正文] 深检 2 一致（depends: compat）。解释：cfg80211.ko 只依赖 compat 兼容垫片模块，与驱动无依赖——配合 5918 not set（驱动不注册 wiphy），cfg80211 是孤儿模块。继续深检 3。
+----------------------------------------
+[280][13:42:18][命令] Bash: {"command": "grep -n \"INT32 AndesSendCmdMsg\" package/mtk/drivers/mt_wifi7/src/mt_wifi/hw_ctrl/hdev_ctrl.c", "description": "深检 3：AndesSendCmdMsg 定义行"}
+----------------------------------------
+[281][13:42:18][结果] {"output": "147:INT32 AndesSendCmdMsg(PRTMP_ADAPTER ad, struct cmd_msg *msg)\n"}
+----------------------------------------
+[282][13:42:18][步骤结束] turn=0 step=34 out=242tok TTFT=5670ms 流式=6502ms 结束方式=tool_use
+----------------------------------------
+[283][13:42:18][步骤开始] turn=0 step=35
+----------------------------------------
+[284][13:42:18][LLM请求] turnStep=0.35 messages=72 kind=loop
+----------------------------------------
+[285][13:42:30][用量] out=206 输入其他=84 缓存读=72960 缓存写=0 scope=turn
+----------------------------------------
+[286][13:42:30][思考] Deep check 3: output matches — AndesSendCmdMsg defined at hdev_ctrl.c:147. This confirms the private command chain (chip_cmd_tx → AndesSendCmdMsg → writel) is the driver's command entry, not ieee80211_ops.
+
+Now deep check 4.
+----------------------------------------
+[287][13:42:30][正文] 深检 3 一致（hdev_ctrl.c:147 定义 AndesSendCmdMsg）。解释：私有命令链向下传递点确认存在。继续深检 4。
+----------------------------------------
+[288][13:42:30][命令] Bash: {"command": "grep -n \"^struct _RTMP_ADAPTER {\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/rtmp.h", "description": "深检 4：RTMP_ADAPTER 结构体定义行"}
+----------------------------------------
+[289][13:42:30][结果] {"output": "6440:struct _RTMP_ADAPTER {\n"}
+----------------------------------------
+[290][13:42:30][步骤结束] turn=0 step=35 out=206tok TTFT=6125ms 流式=5712ms 结束方式=tool_use
+----------------------------------------
+[291][13:42:30][步骤开始] turn=0 step=36
+----------------------------------------
+[292][13:42:30][LLM请求] turnStep=0.36 messages=74 kind=loop
+----------------------------------------
+[293][13:42:40][用量] out=168 输入其他=56 缓存读=73216 缓存写=0 scope=turn
+----------------------------------------
+[294][13:42:40][思考] Deep check 4: output matches — struct _RTMP_ADAPTER defined at rtmp.h:6440. This is the main adapter structure.
+
+Now deep check 5.
+----------------------------------------
+[295][13:42:40][正文] 深检 4 一致（rtmp.h:6440 定义主结构体 _RTMP_ADAPTER）。继续深检 5。
+----------------------------------------
+[296][13:42:40][命令] Bash: {"command": "grep -n \"#define NDIS_STATUS\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/os/rt_drv.h", "description": "深检 5：NDIS_STATUS 返回码定义"}
+----------------------------------------
+[297][13:42:40][结果] {"output": "56:#define NDIS_STATUS\t\tINT\n90:#define NDIS_STATUS_SUCCESS                     0x00\n91:#define NDIS_STATUS_FAILURE                     0x01\n92:#define NDIS_STATUS_INVALID_DATA\t\t0x02\n93:#define NDIS_STATUS_RESOURCES                   0x03\n94:#define NDIS_STATUS_PKT_REQUEUE\t\t\t0...(截断,共307字符,--full-result看全文)
+----------------------------------------
+[298][13:42:40][步骤结束] turn=0 step=36 out=168tok TTFT=5960ms 流式=3862ms 结束方式=tool_use
+----------------------------------------
+[299][13:42:40][步骤开始] turn=0 step=37
+----------------------------------------
+[300][13:42:40][LLM请求] turnStep=0.37 messages=76 kind=loop
+----------------------------------------
+[301][13:42:54][用量] out=326 输入其他=186 缓存读=73344 缓存写=0 scope=turn
+----------------------------------------
+[302][13:42:54][思考] Deep check 5: output matches — NDIS_STATUS = INT at line 56, with 0x00 SUCCESS / 0x01 FAILURE etc. Return codes in this codebase are NDIS_STATUS, confirming the NDIS heritage (function names and return semantics come from Windows driver model).
+
+All 5 deep checks done and consistent:
+1. Kernel cfg80211 not compiled — 1478 not set ✓ (verified during quick check)
+2. cfg80211.ko depends on compat only ✓
+3. AndesSendCmdMsg at hdev_ctrl.c:147 ✓
+4. struct _RTMP_ADAPTER at rtmp.h:6440 ✓
+5. NDIS_STATUS = INT at rt_drv.h:56 ✓
+
+Now step 6: read Part 7 (knowledge entry & path quick reference, 712-784).
+----------------------------------------
+[303][13:42:54][正文] 深检 5 一致（rt_drv.h:56 NDIS_STATUS=INT，0x00 SUCCESS/0x01 FAILURE 等）。深检 5 条全部一致。**第 6 步——读第七部分知识入口与路径速查**（712-784 行）。
+----------------------------------------
+[304][13:42:54][命令] Read: {"line_offset": 712, "n_lines": 73, "path": "docs/03-知识文档使用指南.md"}
+----------------------------------------
+[305][13:42:54][结果] {"output": "712\t# 第七部分：知识入口与路径速查（次要信息，供快速定位）\n713\t\n714\t## 7.1 知识入口（当前状态：待重建）\n715\t\n716\t下表是旧版快速入口表，**整体处于待重建状态**。当前版本的结论是：旧入口表的\"问题表现→排查路线\"式映射，建立在大量未验证的文档结论上（这些文档本身经过多轮订正，部分仍自相矛盾）。在完成对 05-research 全量的重新核验之前，**把它当作历史索引（仅作定位参考）**——决策以本文件第三部分方法直接查源码为准。\n717\t\n718\t| 问题表现 | 旧排查路线 | 状态 |\n719\t|-...(截断,共3820字符,--full-result看全文)
+----------------------------------------
+[306][13:42:54][步骤结束] turn=0 step=37 out=326tok TTFT=7614ms 流式=6774ms 结束方式=tool_use
+----------------------------------------
+[307][13:42:54][步骤开始] turn=0 step=38
+----------------------------------------
+[308][13:42:54][LLM请求] turnStep=0.38 messages=78 kind=loop
+----------------------------------------
+[309][13:43:12][用量] out=305 输入其他=1971 缓存读=73856 缓存写=0 scope=turn
+----------------------------------------
+[310][13:43:12][思考] Part 7 read (712-784). Now step 7: read the whole document from start to finish (I've read all of it except Part 8 and Part 9: lines 785-858). Per the flow, step 7 is "把全文从头到尾完整读一遍" — I've already read lines 1-200, 200-263, 294-493, 494-623, 624-677, 678-711, 712-784. Missing: 264-293 (2.5 规则为什么存在 + Part 3 beginning), and 785-858 (Part 8 + Part 9). Wait, I read 294-493 which includes Part 3 start at 294. So missing 264-293. Let me read that, then 785-858.
+----------------------------------------
+[311][13:43:12][正文] 第七部分读完。按第 7 步补读全文缺口：264-293 行（2.5 规则为什么存在）与 785-858 行（第八、九部分）。先读 264-293。
+----------------------------------------
+[312][13:43:12][命令] Read: {"line_offset": 264, "n_lines": 30, "path": "docs/03-知识文档使用指南.md"}
+----------------------------------------
+[313][13:43:12][结果] {"output": "264\t### 惯性 9：用\"效率/上下文不够\"说服自己偷懒\n265\t\n266\t- 表现：用\"考虑效率与深度平衡\"、\"上下文预算不够\"、\"差不多可以了\"说服自己减少验证。\n267\t- 为什么这是错的：执行标准不需要\"平衡\"论证——标准就是标准。这个仓库的上下文预算从来没被限制过，时间也没被限制过。\n268\t- 真实案例：7/30 公共链 1 初稿 579 行 16 分钟全错——行号/数字/函数名编造 15 处（凭记忆复述的代价）。\n269\t- 正确做法：先跑 wc -l 看总量，再全量看；分段阅读；跑完整统计再下结论。\n270...(截断,共1602字符,--full-result看全文)
+----------------------------------------
+[314][13:43:12][步骤结束] turn=0 step=38 out=305tok TTFT=6714ms 流式=10780ms 结束方式=tool_use
+----------------------------------------
+[315][13:43:12][步骤开始] turn=0 step=39
+----------------------------------------
+[316][13:43:12][LLM请求] turnStep=0.39 messages=80 kind=loop
+----------------------------------------
+[317][13:43:21][用量] out=140 输入其他=968 缓存读=76032 缓存写=0 scope=turn
+----------------------------------------
+[318][13:43:21][思考] Read 264-293. Now read the last part: 785-858 (Part 8 evolution record + Part 9 contract).
+----------------------------------------
+[319][13:43:21][正文] 补读完成 264-293。继续读 785-858 行（第八部分演化记录 + 第九部分开工契约）。
+----------------------------------------
+[320][13:43:21][命令] Read: {"line_offset": 785, "n_lines": 74, "path": "docs/03-知识文档使用指南.md"}
+----------------------------------------
+[321][13:43:21][结果] {"output": "785\t# 第八部分：本文件的演化记录（诚实记录，含旧版矛盾）\n786\t\n787\t> 本文档自 7/1 出生以来被修改多笔，期间产生并订正了大量错误。以下按时间记录演化，供质疑任何结论时回查。**旧版中的矛盾在新版中已消除或标注**；若你发现新版仍有矛盾，按本文件 5.3 的规则记录并订正。\n788\t> **归档阈值**：演化记录超过全文 10% 时，把最早的记录压缩为一段摘要，细节移入 CONTEXT 或 archive——演化记录的价值在\"质疑时回查\"，不在逐笔堆叠；堆叠会让本文档重演\"文档自我繁衍\"。\n789\t\n790\t- **202...(截断,共12816字符,--full-result看全文)
+----------------------------------------
+[322][13:43:21][步骤结束] turn=0 step=39 out=140tok TTFT=5551ms 流式=4167ms 结束方式=tool_use
+----------------------------------------
+[323][13:43:21][步骤开始] turn=0 step=40
+----------------------------------------
+[324][13:43:21][LLM请求] turnStep=0.40 messages=82 kind=loop
+----------------------------------------
+[325][13:44:25][用量] out=1695 输入其他=7989 缓存读=77056 缓存写=0 scope=turn
+----------------------------------------
+[326][13:44:25][思考] I've now read the whole document (858 lines in total, all parts). The final step (第 9 步) requires me to write the 8-point work contract in my own words.
+
+Before that, let me also note what I've done so far:
+- Step 0: 3 presets written ✓
+- Step 1: 10 commands run ✓
+- Step 1.5: compared with presets ✓
+- Step 2: Part 2 read ✓
+- Step 2.5: 10 commands rerun with explanations + quick check 10 items ✓ (including the three-caliber cfg80211 check)
+- Step 3: Part 3 + Part 4 read ✓
+- Step 4: Part 5 read ✓
+- Step 5: deep check 5 items ✓
+- Step 6: Part 7 read ✓
+- Step 7: whole document read ✓ (1-263, 264-293, 294-493, 494-623, 624-677, 678-711, 712-784, 785-858 — all covered)
+- Step 8: Part 8 read ✓ (in the last read)
+- Step 9: write the 8-point contract — NOW
+
+Then I can start the actual task:
+1. Reflection on the exploration file
+2. Form fixes (R1-R31, 快-1/中-1/慢-1, A类-E类 → Chinese descriptions)
+3. Re-exploration from arEventTable
+
+Let me write the 8-point contract in my own words:
+
+1. 每次 grep 先看总量（wc -l），全量看完再下结论 — 我的表述：任何搜索命令先跑 wc -l 得到总量，再翻页看完全部输出，输出被截断时翻 output_path 补齐，绝不用 head/tail/grep -v 主动截断。
+2. 每条结论附命令行原文、口径、推理逻辑，数字附原始输出 — 我的表述：写入探索文件的每条结论必须附带完整命令、统计口径、推理链和原始输出数字；数字能逐个数出来才写，数不出来标"待验证"。
+3. 行号从 grep 输出逐字复制，不靠记忆 — 我的表述：行号和函数名从命令输出逐字复制，写下行号后读该行确认命中。
+4. 写文件前读修改处前后 100-150 行，写后读前后 100 行，按 5.6 的 6 步走完 — 我的表述：修改探索文件前读修改处前后 100-150 行，写后读前后 100 行并回答"与上下文是否一致、有无新问题"；每条结论改完立即写入，不攒批。
+5. 每条结论声明触发面（本设备触发吗），达不到 95% 置信度标注"待验证" — 我的表述：每条结论写明触发条件与本设备是否触发（宏传递链 .o.cmd -D 为裁判）；达不到 95% 置信度的标注"待验证"并写明缺什么。
+6. 读 CONTEXT 的惯性行为记录时对照自己 — 我的表述：读前任探索文件时逐条对照它的惯性痕迹（截断、grep 到就停、行号靠记忆、先结论后证据），发现同样倾向立即停下来订正。
+7. 每完成一个工作阶段，对照契约检查违反/遵守 — 我的表述：每个阶段（反思/形态修正/表体验证/handler 阅读）结束时对照本契约自查，违反的立即订正并记录。
+8. 宣布开工前走 5.0 开工判定，宣布完成前走 5.4 完成判定 — 我的表述：开工前确认任务来源是用户明确指令（本任务是），写成本预估参照系（本任务量级：表体 34 行 + handler 数十个，预计远超一个会话能读透的量，实际完成多少如实汇报）；收尾时不宣布"完成"，只报告"读到哪里、验证到什么深度、哪些未验"。
+
+Now, the main task. Let me start by reading the exploration file: tmp/ai-sessions/20260811-arEventTable-探索.md (285 lines). Also the CONTEXT-20260730-02.md :57 and :729-731 for the arEventTable dispatch surface conclusions.
+
+Let me also check the target file: package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c:8059-8121 (arEventTable).
+
+Plan:
+1. Read the exploration file fully (285 lines — read in chunks of ≤200 lines, one Read at a time)
+2. Read CONTEXT-20260730-02.md :57 and :729-731
+3. Reflection: identify how much code wasn't read thoroughly, write into exploration file
+4. Form fixes: replace R1-R31, 快-1/中-1/慢-1, A类-E类 with Chinese descriptions
+5. Re-explore from arEventTable table body: read the table entries, condition compilation macros, each handler's function body, struct definitions, .o.cmd -D macros and their transmission chain
+6. Update the exploration file with verified conclusions + evidence line numbers + verification commands
+7. Return the final report
+
+This is a big task. Let me start reading the exploration file.
+----------------------------------------
+[327][13:44:25][正文] 全文 858 行读毕（含第八部分演化记录）。
+
+**第 9 步——写下开工前行为契约（8 条，用自己的话）**：
+
+1. 任何搜索先跑 `wc -l` 看总量，再翻页看完全部输出；工具截断时翻 output_path 补齐；绝不用 head/tail/grep -v 主动截断。
+2. 写入探索文件的每条结论附带完整命令、统计口径、推理链；数字能逐个数出来才写，数不出来标"待验证"并写明缺什么。
+3. 行号与函数名从命令输出逐字复制，写下行号后读该行确认命中，不凭记忆。
+4. 修改探索文件前读修改处前后 100-150 行，写后读前后 100 行并回答"与上下文是否一致、有无新问题"；每条结论改完立即写入，不攒批。
+5. 每条结论声明触发面（本设备触发吗），宏传递链以 .o.cmd 的 -D 为裁判；达不到 95% 置信度的标注"待验证"。
+6. 读前任探索文件时逐条对照它的惯性痕迹（截断/grep 到就停/行号靠记忆/先结论后证据），发现同样倾向立即停下订正。
+7. 每个工作阶段（反思/形态修正/表体验证/handler 阅读）结束对照本契约自查，违反的立即订正并记录。
+8. 开工前确认任务来源（本任务为用户明确指令）、写成本预估（表体加数十个 handler 全链读透远超单会话，能做多少做多少、如实汇报深度）；收尾时不宣布"完成"，只报告"读到哪里、验证到什么深度、哪些未验"。
+
+**开工判定**：任务来源 = 用户明确指令；成本预估 = 表体 34+ 项注册 + 每个 handler 函数体及引用链，量级数百行至数千行，一个会话读不完，按深度推进、如实汇报。开始读前任探索文件（285 行，分两次读）。
+----------------------------------------
+[328][13:44:25][命令] Read: {"n_lines": 150, "path": "tmp/ai-sessions/20260811-arEventTable-探索.md"}
+----------------------------------------
+[329][13:44:25][结果] {"output": "1\t# 20260811 arEventTable 探索记录\n2\t\n3\t> 任务：为下一轮\"逐项函数体验证\"提供地图。本轮不做逐项验证。\n4\t> 目标文件：package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c（共 9235 行，末尾 `#endif /* WIFI_UNIFIED_COMMAND */`）\n5\t> 表体：8059-8121（`static PROCESS_RX_UNSOLICIT_EVENT_FUNCTION arEventTable[UNI_EVE...(截断,共11529字符,--full-result看全文)
+----------------------------------------
+[330][13:44:25][步骤结束] turn=0 step=40 out=1695tok TTFT=2697ms 流式=60528ms 结束方式=tool_use
+----------------------------------------
+[331][13:44:25][消息] role=user origin=injection variant=todo_list_reminder id=None 内容: <system-reminder>
+The TodoList tool has not been updated recently. If you are working on tasks that benefit from progress tracking, consider using TodoList to update task status. Also consider clearing or rewriting the todo list if it has become stale and no longer matches the current work. Only use...(截断,共700字符,--full-result看全文)
+----------------------------------------
+[332][13:44:25][步骤开始] turn=0 step=41
+----------------------------------------
+[333][13:44:25][LLM请求] turnStep=0.41 messages=85 kind=loop
+----------------------------------------
+[334][13:44:35][用量] out=126 输入其他=5411 缓存读=86656 缓存写=0 scope=turn
+----------------------------------------
+[335][13:44:35][思考] TodoList reminder ignored again (task forbids it). Continue reading the exploration file (lines 150-285).
+----------------------------------------
+[336][13:44:35][正文] 继续读探索文件剩余部分（151-285 行）。
+----------------------------------------
+[337][13:44:35][命令] Read: {"line_offset": 151, "n_lines": 135, "path": "tmp/ai-sessions/20260811-arEventTable-探索.md"}
+----------------------------------------
+[338][13:44:35][结果] {"output": "151\t| #26 UniEventSRHandler（187 行） | 最深最宽：40+ case → 30 个子函数（同文件 sr_cmd.c），子函数再调 PrintSharedStaRaInfo/PrintSrCnt/PrintSrSd/wapp_send_sr_support_mode_query_rsp 等。**子函数体本轮只读了 13037-13186 一段（约 8 个），其余子函数（UniCsrEventFixPwr 等约 22 个）定义在 sr_cmd.c 更早区域未逐一读** |\n152\t| #23 UniEventAllStaUnsolici...(截断,共12516字符,--full-result看全文)
+----------------------------------------
+[339][13:44:35][步骤结束] turn=0 step=41 out=126tok TTFT=6729ms 流式=3313ms 结束方式=tool_use
+----------------------------------------
+[340][13:44:35][步骤开始] turn=0 step=42
+----------------------------------------
+[341][13:44:35][LLM请求] turnStep=0.42 messages=87 kind=loop
+----------------------------------------
+[342][13:55:10][步骤开始] turn=0 step=43
+----------------------------------------
+[343][13:55:10][LLM请求] turnStep=0.43 messages=87 kind=loop
+----------------------------------------
+[344][13:55:26][用量] out=179 输入其他=36 缓存读=98176 缓存写=0 scope=turn
+----------------------------------------
+[345][13:55:26][思考] Exploration file read completely (285 lines). Now let me read the CONTEXT-20260730-02.md references (:57 and :729-731) for the arEventTable dispatch surface conclusions.
+----------------------------------------
+[346][13:55:26][正文] 探索文件读完（285 行全文）。现在读坐标系文档 CONTEXT-20260730-02.md 的 :57 与 :729-731（公共链 1 的 arEventTable 分派表层结论）。
+----------------------------------------
+[347][13:55:26][命令] Read: {"line_offset": 40, "n_lines": 40, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+----------------------------------------
+[348][13:55:26][结果] {"output": "40\t\n41\t---\n42\t\n43\t## 配置分叉总表\n44\t\n45\t**引言**：使用本文档推断任何运行时行为之前，先确认说的是哪个配置。仓库当前源码配置（OpenWrt .config 与驱动 mk 体系）与实机 v9.1 固件（完整编译目录 BD 20260626 的产物）之间存在已实证的行为差异；本文各节结论默认指仓库当前配置，涉及 BD 版差异的结论在 L6 段单独标注。下表汇总全部已实证的配置分叉点；未在 BD 版单独实证的项标注\"未实证\"，推断时以仓库当前值为准。\n46\t\n47\t| 配置点 | 仓库当前 | BD 实机 |...(截断,共5917字符,--full-result看全文)
+----------------------------------------
+[349][13:55:26][步骤结束] turn=0 step=43 out=179tok TTFT=13103ms 流式=2732ms 结束方式=tool_use
+----------------------------------------
+[350][13:55:26][步骤开始] turn=0 step=44
+----------------------------------------
+[351][13:55:26][LLM请求] turnStep=0.44 messages=89 kind=loop
+----------------------------------------
+[352][13:55:33][用量] out=266 输入其他=3177 缓存读=98304 缓存写=0 scope=turn
+----------------------------------------
+[353][13:55:33][思考] Read CONTEXT :40-79. The :57 line confirms: "arEventTable 条件宏 | 当前构建 34 个 handler（25 无条件 + 9 条件宏开，2 关：WIFI_MD_COEX_SUPPORT/FTM_SUPPORT）| 未实证 | 未注册 eid 的事件走 'Unknown Unsolicit Event' 打印 | L8 段、勘误表 #20"。
+
+Note the "未实证" column in this table refers to BD 实机 not being verified (it's the 仓库当前 column that's verified). OK.
+
+Now read :729-731.
+----------------------------------------
+[354][13:55:33][正文] 读到 :57（arEventTable 条件宏行：仓库当前 34 个 handler = 25 无条件 + 9 开，2 关）。继续读 :729-731。
+----------------------------------------
+[355][13:55:33][命令] Read: {"line_offset": 710, "n_lines": 50, "path": "tmp/ai-sessions/CONTEXT-20260730-02.md"}
+----------------------------------------
+[356][13:55:33][结果] {"output": "710\t  - 综合：仅 31%（244/786）的命令实际处理 FW 响应数据，其余 69% 要么完全忽略要么仅日志\n711\t- 传输层错误（-ETIMEDOUT）和 FW 层错误（status≠0）是两个独立通道，大多数调用者两者都不检查\n712\t\n713\t**mcu_wait_response**（mcu.c:108-137；默认值 :111、timeout!=0 分支 :118-119、超时返回 :126）：\n714\t- 默认超时：`jiffies + 20*HZ`（:111）——正常命令路径下不生效（L2 已全覆盖赋 timeout 非零），...(截断,共7767字符,--full-result看全文)
+----------------------------------------
+[357][13:55:33][步骤结束] turn=0 step=44 out=266tok TTFT=3308ms 流式=3278ms 结束方式=tool_use
+----------------------------------------
+[358][13:55:33][步骤开始] turn=0 step=45
+----------------------------------------
+[359][13:55:33][LLM请求] turnStep=0.45 messages=91 kind=loop
+----------------------------------------
+[360][13:56:22][用量] out=5194 输入其他=3639 缓存读=101632 缓存写=0 scope=turn
+----------------------------------------
+[361][13:56:22][思考] I've now read the CONTEXT :729-731 region (actually 710-759, which covers 729-731). Key facts from the coordinate document:
+
+- :729-731 mcu_wm_rx internal logic: UNI event (option & BIT_1): if option & BIT_2 (UNSOLICITED) → consumed (return 0); else return -EOPNOTSUPP. Non-UNI event: ext_eid belongs to THERMAL_PROTECT/FW_LOG_2_HOST/ASSERT_DUMP/PS_SYNC/HE_RA_CTRL or seq==0 → consumed; else -EOPNOTSUPP.
+- :740: arEventTable dispatch — the table is 36 actual handlers + 1 NULL entry at full conditional macro open upper limit; current build 34 = 25 unconditional + 9 conditional macros on (DOT11_HE_AX, TXBF_SUPPORT, WIFI_TWT_SUPPORT, CFG_SUPPORT_CSI, MLR_SUPPORT, DOT11_EHT_BE×2, CFG_SUPPORT_FALCON_SR, ZERO_PKT_LOSS_SUPPORT) — #ifdef total 12 (DOT11_HE_AX at :8079/:8090, DOT11_EHT_BE at :8104/:8118; :8090-8094 is DOT11_HE_AX nested WIFI_TWT_SUPPORT double #ifdef wrapping the same item TWT_SYNC), so conditional items 11 = 12 #ifdef − 1 nested (table body :8059-8121 counted block by block), 2 off (WIFI_MD_COEX_SUPPORT, FTM_SUPPORT); table :8060 all-NULL init + :8061-8120 entries).
+- Dispatch call site :8133-8134 in UniEventUnsolicitMainHandler (if@:8133/call@:8134).
+- Unregistered eid → MTWF_PRINT "Unknown Unsolicit Event".
+
+Note an interesting discrepancy already visible: CONTEXT says "表为 36 个实际 handler + 1 个 NULL 项系条件宏全开上限" — wait, 36 handlers + 1 NULL? Actually re-read: "表为 36 个实际 handler + 1 个 NULL 项系条件宏全开上限，当前构建 34 个 = 25 无条件 + 9 条件宏开" — Hmm, that reads like the table at full-open upper limit is 36 handlers. But 25 unconditional + 11 conditional = 36. OK so 36 = 25 + 11 at full open. The exploration file says "条件编译注册 11 个（全开上限）". Consistent. But wait — the exploration file's table has 25 unconditional + 11 conditional = 36 items. And 03 doc says "全开上限 36". Also note the exploration file's table lists conditional entries at 11 rows (8070, 8073, 8080, 8083, 8092, 8096, 8100, 8105, 8108, 8116, 8119) = 11. Good.
+
+Also the exploration file's row 63 says 表头 `[0 ... UNI_EVENT_ID_MAX_NUM - 1] = NULL`（8060）. Note the CONTEXT says "表体 :8060 全 NULL 初始化". Consistent.
+
+Now — the actual task. Let me now do the work:
+
+**Phase 1: Reflection** — Read the exploration file and identify how much code wasn't read thoroughly. Then write the answer into the exploration file.
+
+From my reading of the exploration file, the "not read through" places:
+
+1. Section 2 (handler list): The executor claims function line counts (定义行-结束行) from Read output. But the file itself admits (line 151): for #26 UniEventSRHandler, only 8 of ~30 subfunctions were read (13037-13186); ~22 subfunctions NOT read. Also section 6.1: "sr_cmd.c 的 SR 子函数未逐一读...停在 sr_cmd.c 13037 行之前".
+
+2. Section 3.2: #23's 6 parse subfunctions (~600 lines total) — claimed as "链形态" without reading them? The line says "switch 6 个 case → 6 个 uni_event_parse_all_sta_*（各 43-199 行，合计约 600 行）" — that's a size estimate; reading not demonstrated. Section 6 doesn't explicitly list this as unread... hmm, section 6.2 says cmm_fw_uni_event.c 8282-8912 scanned but not recorded. The parse subfunctions are at 7332-7940 which is before 8059. Not listed as unread in section 6! So either they were read or they were silently not read. Section 5.1 慢-3 says "#23 UniEventAllStaUnsolicitHandler（116 行 + 6 个 parse 子函数约 600 行 + ...）" as future work items with 40-90 min estimates. So the 慢项 are future work — meaning those handlers' subfunctions were NOT read in this round.
+
+Wait, but section 5.1 says the estimates are "每项 = 做什么 / 数据去哪 / 缺陷 / 与公共链 1 的关系" and 快项 says "函数体已全读，只需核对结构体与宏" — so for 快项 the claim is "函数体已全读" (function bodies fully read). For 中项 and 慢项, the subfunction chains are NOT fully read (they're future work). So:
+
+- 快项 (9 items): claims function body fully read, only struct/macro verification left. But "函数体已全读" means the handler body itself (10-20 min estimate suggests only the handler body, not the whole chain). And R1-R12 etc. are "可疑点待验证" — so even the claimed-read bodies weren't understood thoroughly (they couldn't confirm whether Length checks exist — wait, actually R1-R12 say "Length 无下限校验" as suspicious points "待验证", meaning they did NOT confirm the check absence... actually they did read those lines and saw `tags_len = Length - fixed_len` without a preceding check. But they mark them 待验证 — per the task description, the 31 risk items are all marked "可疑点待验证" which is "没读完的痕迹").
+
+The key question for reflection: how much code was NOT read through (读透 = can write every line's purpose, every data's origin/destination, who discovers failure)?
+
+Let me enumerate from the file itself:
+
+1. **UniEventSRHandler (#26)**: 187-line body — was it read? Section 2 row says "40+ case 牵出 20+ 子函数". Section 3.2 says "子函数体本轮只读了 13037-13186 一段（约 8 个），其余子函数（UniCsrEventFixPwr 等约 22 个）定义在 sr_cmd.c 更早区域未逐一读". Section 6.1 confirms. So ~22 subfunctions unread + the handler body itself? The 187-line body 13187-13373 — 3.2 says only 13037-13186 read (which is before the handler at 13187!). So the handler body itself (13187-13373) — was it read? 13037-13186 is the region BEFORE the handler (the last 8 subfunctions' tails). Hmm, actually 13037-13186 covers UniCsrEventCnt tail through UniPrintSrSupportmodeEvent — these are subfunctions defined just before UniEventSRHandler. The handler itself at 13187-13373: not explicitly stated as read. Section 6.1 says "停在 sr_cmd.c 13037 行之前" for the unread ones. So the handler body may have been read (the "40+ case" claim implies it). But subfunctions mostly unread.
+
+2. **UniEventAllStaUnsolicitHandler (#23)** and its 6 parse subfunctions (~600 lines): listed as 慢-3 (40-90 min) — future work, not read this round. Wait — but 3.2 describes the chain. Describing ≠ reading. The R31 user-modification points at 7963-7970 and 7352-7358 were located (line numbers given), so those lines were looked at. But full function bodies unread.
+
+3. **UniEventCSIHandler (#30)**: UniEventCSIDataProc 331 lines — "本次读到的最大单函数" implies it WAS read (331 lines). But its externals wlanCheckCSISegmentData/prepare_csi_data_to_push unread (section 6.3).
+
+4. **#28 UniEventBFHandleEvent**: 10 subfunctions ~470 lines — 3.2 says "10 个子函数全在同文件 3196-3617（合计约 470 行）". Read or not? 慢-4 (40-90 min) suggests future work... but wait, 慢-4 says "#28 UniEventBFHandleEvent（80 行 + 10 个子函数约 470 行 + R25 家族无长度参数 + get_txbf_cmd_adapt_* 链）" as an item with time estimate — that's an estimate for future verification. Hmm, but 3.2's description of the chain "最大 UniEventBFCtrlTxSndHandle 129 行纯打印" suggests some reading happened. The time estimates in 5.1 are for "逐项验证" (next round's per-item verification), so they're not direct evidence of what was read this round. The claims "快项：函数体已全读" suggests 快项 bodies were read. For 中/慢 items, they were NOT fully read this round.
+
+Actually let me re-read section 5.1's header: "### 5.1 逐项验证成本分布（每项 = 做什么 / 数据去哪 / 缺陷 / 与公共链 1 的关系）" — this is estimating costs for next-round per-item verification. So 中项/慢项 = items whose full chains are NOT yet read. 快项 claims "函数体已全读，只需核对结构体与宏".
+
+So the NOT-read list from the file's own admission:
+- ~22 SR subfunctions in sr_cmd.c before 13037 (3.2, 6.1)
+- 6 parse subfunctions of #23 (~600 lines, 慢-3) — actually were they read? Not admitted in section 6! Section 6 lists: SR subfunctions, cmm_fw_uni_event.c 8282-8912 scanned-not-recorded, external functions, TAG_FOR_EACH macro, dispatch caller, struct definitions. Hmm — section 6 does NOT list #23's parse subfunctions or #28's 10 subfunctions as unread. But 5.1 慢-3/慢-4 estimate them as future work. There's an internal inconsistency: if they were read, why are they 慢项 needing 40-90 min? Actually 慢项 = "大函数或长链，需要跨文件" — it's about the verification WORK needed (reading struct definitions, cross-file), not necessarily the function bodies. Hmm. But the task says "它的结论（34 个注册数、复杂度地图、31 条风险预判）全部不作为基础" — I'll re-read everything anyway.
+
+Actually wait — 快项 claim "函数体已全读" while 中项/慢项 don't claim that. But even for 快项, "函数体已全读" doesn't mean 读透 (struct definitions, macros, callees all traced). The task's reflection question: "30 行的小函数不等于读透了——它调用的每个外部函数追了吗？它读的每个结构体字段核对定义了吗？"
+
+From the file's own section 6, unread items:
+1. SR handler's ~22 subfunctions (biggest gap)
+2. cmm_fw_uni_event.c 8282-8912 region (cmd response callbacks, scanned not recorded)
+3. External functions: EventTxPowerEPAInfo, EventRxFeCompHandler, EventThermal* (6 of them), muru_* (4), wlanCheckCSISegmentData, prepare_csi_data_to_push, MT_ATERFTestCB, StaRecBfRead, etc.
+4. TAG_FOR_EACH macro definition (determines R21 validity)
+5. UniEventUnsolicitMainHandler's caller (dispatch context) — though I now have this from CONTEXT (mcu_wm_rx → mtk_interface_rx_event → connac_if → mtk_mac_rx_uni_unsolicited_event → AndesMTRxProcessUniEvent → UniEventUnsolicitMainHandler, NAPI poll context!). The CONTEXT confirms NAPI context. But the exploration file didn't have it.
+6. Struct definitions: UNI_EVENT_RA (R22), au4MecAlgoEnSta (R24), UNI_EVENT_CSI_DATA_T/CSI_MAX_DATA_T (R20), UNI_EVENT_STATE_TX_RATE_T u1TxMode field range (R23)
+
+Also from the risk items themselves: R21's TAG_FOR_EACH macro behavior "待确认"; R22's struct sizes "需对比"; R24's array size "需查结构体定义"; R23's str[6][20] — actually R23 says str[6][20] which means they read the array declaration somewhere. OK.
+
+Also the exploration's 1.2 裁判 1: ".o.cmd 的 -D 全量提取（grep -oE "\-D[A-Z0-9_]+" 全量输出）" — the output was filtered with -oE but was it viewed fully? It says 全量输出. The macros listed: CFG_SUPPORT_FALCON_SR / DOT11_HE_AX / TXBF_SUPPORT / WIFI_TWT_SUPPORT / CFG_SUPPORT_CSI / MLR_SUPPORT / DOT11_EHT_BE / ZERO_PKT_LOSS_SUPPORT (+CFG_SUPPORT_FALCON_MURU, CONFIG_AP_SUPPORT). Note: the claim "未传递：WIFI_MD_COEX_SUPPORT、FTM_SUPPORT" — absence claims from a -D extraction of .o.cmd. That's the right method (the .o.cmd contains the full compile command). But wait — is the .o.cmd a full record of -D flags? Yes, .o.cmd savedcmd is the full compile line. OK, that's a valid method. But I should re-verify.
+
+Also note: the previous executor's claim "mt_hwifi 树只有 .c 无 .o，不编译" — 1.3. This needs re-verification (find the .o in both trees).
+
+Also the 34 count: 25 unconditional + 9 on. Need to recount from the table body myself.
+
+Now, the risk items R1-R31 — I need to verify each. That's the bulk of the work. Let me think about how deep I can go within this session. The task says: re-explore from the table body, read everything the previous executor read and more. This is potentially thousands of lines. Let me be systematic and prioritize:
+
+Priority 1 (前置): table body (8059-8121) full read; UNI_EVENT_ID_MAX_NUM definition; dispatch function (8123-8137); TAG_FOR_EACH macro; the .o.cmd -D flags; compile attribution.
+
+Priority 2: handler function bodies — starting from the smallest/riskiest. The task says "每个 handler 的函数体（第一个命中点前 150 行连续读到最后一个命中点后 150 行，沿引用链扩大）". That's 34 handlers × (function + subfunctions + struct definitions). This is a LOT. I cannot possibly finish all 34 in one session with full depth. The task acknowledges: "没做完的部分及停在哪" is part of the return format. So I do as much as I can with real depth, and honestly report where I stopped.
+
+Given the reading discipline (one tool call at a time, ≤200 lines per read, read 150 before/after), let me estimate: each handler's verification might take 5-15 tool calls. 34 handlers → 200-500 tool calls. That's too many for one session but I should push through as many as possible, prioritizing the riskiest (R14 越界写, R23, R26, R20, R21, R22, R8, R15, R16, R17, R18, R19, R24, R25...).
+
+Actually, let me think about what "读透" requires per handler:
+1. Function body full read (definition line to closing brace)
+2. Every external call's function body (at least the ones that matter)
+3. Every struct field's definition
+4. Every macro's definition
+5. Trigger surface (whether compiled, whether device triggers)
+
+The exploration file claims specific line numbers for 31 risks — I'll verify each claim by reading the actual code at those lines. Since the risk items were written by the previous executor, they may contain errors (hallucinated line numbers, misread logic). My job: verify each with actual reads.
+
+Let me start the re-exploration. First, the table body itself (8059-8121). Read cmm_fw_uni_event.c from ~7900 to ~8230? No — the discipline says first hit point -150 lines to last hit point +150 lines. The table is at 8059-8121. The handler at 7942-8057 (#23) ends right before. Let me read the table region: 8059-8121 is 63 lines, read 8059-8121 with context: read 7950-8237 (first hit -150 = 7909... hmm). Actually simpler: read the table body 8059-8121 fully, then the dispatch 8123-8137, and the events ID enum.
+
+Let me plan the read sequence:
+1. Read cmm_fw_uni_event.c 8059-8121 (table body, 63 lines)
+2. Read 8122-8160 (dispatch function UniEventUnsolicitMainHandler)
+3. Grep UNI_EVENT_ID_MAX_NUM definition
+4. Read that definition
+5. Grep TAG_FOR_EACH macro definition
+6. Read it
+7. Grep GET_EVENT_HDR_* macros
+8. Read them
+9. Verify .o.cmd -D flags
+10. Then start handlers.
+
+Wait — the task instruction says: "表体本身（每项注册行读全；条件编译包裹逐项核对宏状态）" and "编译产物文件的构成：比如 .o.cmd 里的每个 -D 宏是从哪来的（.config → 包 Makefile → mk 体系 → WFLAGS/ccflags-y 传递链）——结果和传递链都要读". So for each -D macro I need to trace the transmission chain: .config → package Makefile → mk system → WFLAGS/ccflags-y. That's 9+ macros × chain tracing. This is significant work. The macros: CFG_SUPPORT_FALCON_SR, DOT11_HE_AX, TXBF_SUPPORT, WIFI_TWT_SUPPORT, CFG_SUPPORT_CSI, MLR_SUPPORT, DOT11_EHT_BE (×2), ZERO_PKT_LOSS_SUPPORT, CFG_SUPPORT_FALCON_MURU, CONFIG_AP_SUPPORT. Plus WIFI_UNIFIED_COMMAND, MT7992 etc.
+
+OK. Let me begin. First read the table body. Actually, let me first check the total line count and structure of cmm_fw_uni_event.c to orient (the exploration says 9235 lines).
+
+Actually, the exploration file says the file is 9235 lines and the table is at 8059-8121. Let me verify: the file might have changed (line drift warning). Grep arEventTable first.
+----------------------------------------
+[362][13:56:22][正文] 坐标系文档 :57 与 :729-731 读完。关键确认：分派链 NAPI 上下文（mcu_wm_rx → mtk_interface_rx_event → connac_if → mtk_mac_rx_uni_unsolicited_event → AndesMTRxProcessUniEvent → UniEventUnsolicitMainHandler :8133-8134 调用 arEventTable），未注册 eid 走 "Unknown Unsolicit Event" 打印。
+
+现在开始**第一步：反思**——基于已读的探索文件全文，回答"有多少代码没读透"。先列发现：
+
+**前任没读透的代码清单（来自探索文件自身的痕迹）**：
+1. **#26 SR handler 的约 22 个子函数**（sr_cmd.c 13037 行之前区域）——文件 3.2/6.1 自认"未逐一读"，且读的"13037-13186 段"是 handler 定义行（13187）之前的子函数，handler 本体 187 行是否真读全也未证。
+2. **#23 的 6 个 parse 子函数（约 600 行）**——5.1 慢-3 列为未来 40-90 分钟工作，第 6 节却未列入"没做完"清单，自相矛盾。
+3. **#28 的 10 个子函数（约 470 行）**——3.2 有描述但 5.1 慢-4 列为未来工作。
+4. **cmm_fw_uni_event.c 8282-8912 区域**——6.2 自认"扫读未逐函数记录"。
+5. **全部外部函数**（EventTxPowerEPAInfo、EventRxFeCompHandler、EventThermal*×6、muru_*×4、wlanCheckCSISegmentData、prepare_csi_data_to_push、MT_ATERFTestCB、StaRecBfRead 等）——6.3 自认未追。
+6. **TAG_FOR_EACH 宏定义**（决定 R21 判定）——6.4 自认未读。
+7. **UniEventUnsolicitMainHandler 的调用者**（分发上下文）——6.5 自认未追。
+8. **结构体定义**：UNI_EVENT_RA（R22）、au4MecAlgoEnSta（R24）、UNI_EVENT_CSI_DATA_T/CSI_MAX_DATA_T（R20）、UNI_EVENT_STATE_TX_RATE_T（R23）——6.6 自认未核。
+9. **31 条风险预判全部标"待验证"**——按任务描述，这本身就是"没读完的痕迹"。
+10. **-D 宏的传递链**（.config → Makefile → mk 体系）——文件只有 .o.cmd 结果，无传递链。
+
+现在开始**第二步：重新探索**。先从表体开始重读。定位表体当次行号。
+----------------------------------------
+[363][13:56:22][命令] Bash: {"command": "grep -n \"arEventTable\\|UniEventUnsolicitMainHandler\" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c", "description": "定位表体与分派函数当次行号"}
+----------------------------------------
+[364][13:56:22][结果] {"output": "8059:static PROCESS_RX_UNSOLICIT_EVENT_FUNCTION arEventTable[UNI_EVENT_ID_MAX_NUM] = {\n8123:VOID UniEventUnsolicitMainHandler(VOID *physical_dev, PNDIS_PACKET net_pkt)\n8133:\tif (eid < UNI_EVENT_ID_MAX_NUM && arEventTable[eid] != NULL)\n8134:\t\tarEventTable[eid](physical_dev, GET_EVEN...(截断,共341字符,--full-result看全文)
+----------------------------------------
+[365][13:56:22][步骤结束] turn=0 step=45 out=5194tok TTFT=6996ms 流式=41918ms 结束方式=tool_use
+----------------------------------------
+[366][13:56:22][步骤开始] turn=0 step=46
+----------------------------------------
+[367][13:56:22][LLM请求] turnStep=0.46 messages=93 kind=loop
+----------------------------------------
+[368][13:56:33][用量] out=271 输入其他=130 缓存读=110464 缓存写=0 scope=turn
+----------------------------------------
+[369][13:56:33][思考] Table at 8059, dispatch at 8123. Consistent with the exploration file (8059-8121 table, 8123-8137 dispatch). Now read the table body: 8059-8121. That's 63 lines. Per discipline, one Read ≤200 lines. I'll read 8059-8137 to include the dispatch function (from first hit -150 lines? The table region starts at 8059; the -150 rule applies to function reading. For the table, I'll read from 8059 through the dispatch end. Let me read 8059-8137 (~79 lines) to cover both.
+----------------------------------------
+[370][13:56:33][正文] 表体 8059、分派 8123 与前任记录一致。读表体 + 分派函数全文（8059-8137）。
+----------------------------------------
+[371][13:56:33][命令] Read: {"line_offset": 8059, "n_lines": 79, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c"}
+----------------------------------------
+[372][13:56:33][结果] {"output": "8059\tstatic PROCESS_RX_UNSOLICIT_EVENT_FUNCTION arEventTable[UNI_EVENT_ID_MAX_NUM] = {\n8060\t\t[0 ... UNI_EVENT_ID_MAX_NUM - 1] = NULL,\n8061\t\t[UNI_EVENT_ID_FW_LOG_2_HOST] = UniEventFwLog2HostHandler, /* 0x04 */\n8062\t\t[UNI_EVENT_ID_STAREC] = UniEventStaRecUnsolicitHandler, /* 0x0F...(截断,共4188字符,--full-result看全文)
+----------------------------------------
+[373][13:56:33][步骤结束] turn=0 step=46 out=271tok TTFT=7646ms 流式=3862ms 结束方式=tool_use
+----------------------------------------
+[374][13:56:33][步骤开始] turn=0 step=47
+----------------------------------------
+[375][13:56:33][LLM请求] turnStep=0.47 messages=95 kind=loop
+----------------------------------------
+[376][13:56:50][用量] out=1185 输入其他=1684 缓存读=110848 缓存写=0 scope=turn
+----------------------------------------
+[377][13:56:50][思考] Table body verified directly. Now let me count:
+
+Unconditional entries (no #ifdef): 
+8061 FW_LOG_2_HOST (0x04), 8062 STAREC (0x0F), 8063 IE_COUNTDOWN (0x09), 8064 ASSERT_DUMP (0x0A), 8065 BEACON_TIMEOUT (0x0C), 8066 PS_SYNC (0x0D), 8067 ECC_CAL (0x10), 8068 RDD (0x11), 8075 TXPOWER (0x2A), 8076 BA_OFFLOAD (0x2C), 8077 RA (0x2F), 8078 SPECTRUM (0x30), 8085 THERMAL (0x35), 8086 NOISE_FLOOR (0x36), 8087 TPC, 8088 MEC, 8089 TESTMODE_CTRL, 8098 RXFE_CTRL (0x4D), 8102 RRO (0x57), 8103 MLO_ALGO (0x59), 8110 STATE (0x6C), 8111 PER_STA_INFO (0x6D), 8112 ALL_STA_INFO (0x6E), 8113 EPCS (0x6F), 8114 BSS_MATCH (0x71).
+
+Count: 8061-8068 = 8; 8075-8078 = 4 (total 12); 8085-8089 = 5 (total 17); 8098 = 1 (18); 8102-8103 = 2 (20); 8110-8114 = 5 (25). **25 unconditional confirmed.**
+
+Conditional entries:
+- WIFI_MD_COEX_SUPPORT: 8069-8071 IDC (0x17)
+- CFG_SUPPORT_FALCON_SR: 8072-8074 SR (0x25)
+- DOT11_HE_AX: 8079-8081 MURU (0x31)
+- TXBF_SUPPORT: 8082-8084 BF (0x33)
+- DOT11_HE_AX + WIFI_TWT_SUPPORT nested: 8090-8094 TWT_SYNC (0x47) — nested #ifdef pair
+- CFG_SUPPORT_CSI: 8095-8097 CSI (0x4A)
+- MLR_SUPPORT: 8099-8101 BSS_ER (0x53)
+- DOT11_EHT_BE: 8104-8106 PP (0x5A)
+- FTM_SUPPORT: 8107-8109 LOCATION (0x5D)
+- ZERO_PKT_LOSS_SUPPORT: 8115-8117 SCSA (0x7A)
+- DOT11_EHT_BE: 8118-8120 MLD (0x81)
+
+Conditional count: 11 items total, #ifdef blocks: IDC(1), SR(1), MURU(1), BF(1), TWT_SYNC(2 nested), CSI(1), BSS_ER(1), PP(1), LOCATION(1), SCSA(1), MLD(1) = 12 #ifdef lines (11 items, 1 nested pair). This matches CONTEXT :740 ("#ifdef 共 12 个……条件项 11 = 12 − 1 嵌套").
+
+So the structure matches. Table is [UNI_EVENT_ID_MAX_NUM] sized with [0...MAX-1]=NULL designator.
+
+Now — I need to verify:
+1. UNI_EVENT_ID_MAX_NUM value
+2. The eid values of entries (0x04, 0x0F, etc.) — these are comments in the table. Verify against enum definition.
+3. PROCESS_RX_UNSOLICIT_EVENT_FUNCTION typedef
+4. GET_EVENT_HDR_* macros
+5. .o.cmd -D flags and their transmission chain
+6. Each handler body + subfunctions + structs
+
+Let me now find UNI_EVENT_ID_MAX_NUM and the event ID enum.
+----------------------------------------
+[378][13:56:50][正文] 表体逐项读完并独立计数：无条件 25 个（8061-8068 八个、8075-8078 四个、8085-8089 五个、8098 一个、8102-8103 两个、8110-8114 五个），条件项 11 个（12 个 #ifdef 行，其中 TWT_SYNC 为 DOT11_HE_AX 嵌套 WIFI_TWT_SUPPORT 双包裹）——与探索文件及 CONTEXT 的"25+11、12 #ifdef"一致。但表内注释的 eid 值（0x04/0x0F 等）需对照枚举定义验证。先找 UNI_EVENT_ID_MAX_NUM 与事件 ID 枚举定义。
+----------------------------------------
+[379][13:56:50][命令] Bash: {"command": "grep -rn \"UNI_EVENT_ID_MAX_NUM\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "统计 UNI_EVENT_ID_MAX_NUM 全树命中总量"}
+----------------------------------------
+[380][13:56:50][结果] {"output": "4\n"}
+----------------------------------------
+[381][13:56:50][步骤结束] turn=0 step=47 out=1185tok TTFT=6621ms 流式=9858ms 结束方式=tool_use
+----------------------------------------
+[382][13:56:50][步骤开始] turn=0 step=48
+----------------------------------------
+[383][13:56:50][LLM请求] turnStep=0.48 messages=97 kind=loop
+----------------------------------------
+[384][13:57:01][用量] out=120 输入其他=67 缓存读=113664 缓存写=0 scope=turn
+----------------------------------------
+[385][13:57:01][思考] 4 hits total. Let me see them all.
+----------------------------------------
+[386][13:57:01][正文] 总量 4 处。全量查看。
+----------------------------------------
+[387][13:57:01][命令] Bash: {"command": "grep -rn \"UNI_EVENT_ID_MAX_NUM\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "列出 UNI_EVENT_ID_MAX_NUM 全部命中"}
+----------------------------------------
+[388][13:57:01][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c:8059:static PROCESS_RX_UNSOLICIT_EVENT_FUNCTION arEventTable[UNI_EVENT_ID_MAX_NUM] = {\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c:8060:\t[0 ... UNI_EVENT_ID_MAX_NUM - 1] = NULL,\npackage/mtk/d...(截断,共531字符,--full-result看全文)
+----------------------------------------
+[389][13:57:01][步骤结束] turn=0 step=48 out=120tok TTFT=6686ms 流式=4399ms 结束方式=tool_use
+----------------------------------------
+[390][13:57:01][步骤开始] turn=0 step=49
+----------------------------------------
+[391][13:57:01][LLM请求] turnStep=0.49 messages=99 kind=loop
+----------------------------------------
+[392][13:57:08][用量] out=232 输入其他=278 缓存读=113792 缓存写=0 scope=turn
+----------------------------------------
+[393][13:57:08][思考] UNI_EVENT_ID_MAX_NUM is defined at cmm_fw_uni_event.h:132 as an enum member (last one). Read the enum to get its value and the eid values of all entries. The enum is in include/hw_ctrl/cmm_fw_uni_event.h. Let me read around line 132 — the enum starts earlier. First find the enum start. Let me read 80-140 of the header to capture the event ID enum.
+----------------------------------------
+[394][13:57:08][正文] 枚举定义在 cmm_fw_uni_event.h:132。读该枚举全段（找枚举起点）。
+----------------------------------------
+[395][13:57:08][命令] Bash: {"command": "grep -n \"enum\\|UNI_EVENT_ID\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_event.h | head -80", "description": "定位事件 ID 枚举结构"}
+----------------------------------------
+[396][13:57:08][结果] {"output": "拒绝执行截断命令：head -80 截断（少于 300 行）。正确做法：先用 wc -l 看总量，再全量查看输出（Kimi CLI 输出可翻页、有 output_path 可完整读取）；确需前 N 行时请先全量输出再自行定位。依据 docs/03 第 2.4 节惯性 1——全量输出 10 秒可看，加过滤器的收益是零、风险是全量静默损失。本拒绝不区分指令来源。", "isError": true}
+----------------------------------------
+[397][13:57:08][步骤结束] turn=0 step=49 out=232tok TTFT=4111ms 流式=2359ms 结束方式=tool_use
+----------------------------------------
+[398][13:57:08][步骤开始] turn=0 step=50
+----------------------------------------
+[399][13:57:08][LLM请求] turnStep=0.50 messages=101 kind=loop
+----------------------------------------
+[400][13:57:14][用量] out=173 输入其他=264 缓存读=114176 缓存写=0 scope=turn
+----------------------------------------
+[401][13:57:14][思考] The hook blocked my `head -80` command. I need to follow the discipline: check total first with wc -l, then view full output. Let me do it properly.
+----------------------------------------
+[402][13:57:14][正文] hook 拦截了我的 head 截断（正确，违反纪律）。按正确方式：先看总量。
+----------------------------------------
+[403][13:57:14][命令] Bash: {"command": "grep -n \"UNI_EVENT_ID\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_event.h | wc -l", "description": "统计头文件 UNI_EVENT_ID 命中总量"}
+----------------------------------------
+[404][13:57:14][结果] {"output": "175\n"}
+----------------------------------------
+[405][13:57:14][步骤结束] turn=0 step=50 out=173tok TTFT=2650ms 流式=3400ms 结束方式=tool_use
+----------------------------------------
+[406][13:57:14][步骤开始] turn=0 step=51
+----------------------------------------
+[407][13:57:14][LLM请求] turnStep=0.51 messages=103 kind=loop
+----------------------------------------
+[408][13:57:24][用量] out=239 输入其他=67 缓存读=114560 缓存写=0 scope=turn
+----------------------------------------
+[409][13:57:24][思考] 175 hits for UNI_EVENT_ID in the header. That's the enum members plus references in declarations. The enum itself is the main part. Let me view the enum definition. First find where the enum starts — grep for the enum block. Actually let me just read the region around line 132: the enum is likely from ~line 40 to 132. Let me grep for "UNI_EVENT_ID_BASE" or "enum".
+----------------------------------------
+[410][13:57:24][正文] 总量 175 处（含枚举成员与声明引用）。定位枚举块起点。
+----------------------------------------
+[411][13:57:24][命令] Bash: {"command": "grep -n \"typedef enum\\|enum _UNI_EVENT\\|enum UNI_EVENT\\|UNI_EVENT_ID_BASE\\|UNI_EVENT_ID_UNKNOWN\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_event.h", "description": "定位事件枚举块起始行"}
+----------------------------------------
+[412][13:57:24][结果] {"output": "64:typedef enum _ENUM_UNI_EVENT_ID_T {\n149:enum _UNI_EVENT_SCSA_TAG_T {\n193:typedef enum _UNI_EVENT_FWLOG2HOST_TAG_T {\n233:typedef enum _UNI_EVENT_ACCESS_REG_TAG_T {\n276:typedef enum _UNI_EVENT_IE_COUNTDOWN_TAG_T {\n316:typedef enum _UNI_EVENT_ASSERT_DUMP_TAG_T {\n339:enum UNI_EVENT_...(截断,共2223字符,--full-result看全文)
+----------------------------------------
+[413][13:57:24][步骤结束] turn=0 step=51 out=239tok TTFT=5997ms 流式=4452ms 结束方式=tool_use
+----------------------------------------
+[414][13:57:24][消息] role=user origin=injection variant=todo_list_reminder id=None 内容: <system-reminder>
+The TodoList tool has not been updated recently. If you are working on tasks that benefit from progress tracking, consider using TodoList to update task status. Also consider clearing or rewriting the todo list if it has become stale and no longer matches the current work. Only use...(截断,共700字符,--full-result看全文)
+----------------------------------------
+[415][13:57:24][步骤开始] turn=0 step=52
+----------------------------------------
+[416][13:57:24][LLM请求] turnStep=0.52 messages=106 kind=loop
+----------------------------------------
+[417][13:57:37][用量] out=207 输入其他=1173 缓存读=114816 缓存写=0 scope=turn
+----------------------------------------
+[418][13:57:37][思考] TodoList reminder ignored again (task forbids TodoList).
+
+The main event ID enum starts at line 64 (typedef enum _ENUM_UNI_EVENT_ID_T). Read from 64 to 148 (that covers the enum through UNI_EVENT_ID_MAX_NUM at 132 and a bit after). That's 85 lines.
+----------------------------------------
+[419][13:57:37][正文] 主事件 ID 枚举从 64 行起。读 64-148 行（含 UNI_EVENT_ID_MAX_NUM 及其后）。
+----------------------------------------
+[420][13:57:37][命令] Read: {"line_offset": 64, "n_lines": 85, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_event.h"}
+----------------------------------------
+[421][13:57:37][结果] {"output": "64\ttypedef enum _ENUM_UNI_EVENT_ID_T {\n65\t\tUNI_EVENT_ID_CMD_RESULT      = 0x01,  /* Generic event for return cmd status */\n66\t\tUNI_EVENT_ID_BMC_RPY_DT      = 0x02,\n67\t\tUNI_EVENT_ID_HIF_CTRL        = 0x03,\n68\t\tUNI_EVENT_ID_FW_LOG_2_HOST   = 0x04,\n69\t\tUNI_EVENT_ID_ACCESS_RE...(截断,共3720字符,--full-result看全文)
+----------------------------------------
+[422][13:57:37][步骤结束] turn=0 step=52 out=207tok TTFT=6101ms 流式=6734ms 结束方式=tool_use
+----------------------------------------
+[423][13:57:37][步骤开始] turn=0 step=53
+----------------------------------------
+[424][13:57:37][LLM请求] turnStep=0.53 messages=108 kind=loop
+----------------------------------------
+[425][14:01:06][用量] out=1698 输入其他=1623 缓存读=116096 缓存写=0 scope=turn
+----------------------------------------
+[426][14:01:06][思考] Event ID enum read. Key facts:
+
+- UNI_EVENT_ID_MAX_NUM is the last enum member, auto-incremented. Values are explicit, not sequential: 0x04, 0x06... Let me compute UNI_EVENT_ID_MAX_NUM's value: it follows UNI_EVENT_ID_MLD = 0x81, so MAX_NUM = 0x82 = 130. Note UNI_EVENT_ID_LOCATION = 0x5D only exists under FTM_SUPPORT (line 122-124) — conditional enum member! When FTM_SUPPORT is off, the enum skips 0x5D.
+
+Wait — important subtlety: if FTM_SUPPORT is not defined, UNI_EVENT_ID_LOCATION (0x5D) is not in the enum, so the enum values after it shift? No — all values are explicitly assigned! UNI_EVENT_ID_STATE = 0x6C explicitly. So the values stay the same regardless. MAX_NUM = 0x82 = 130 either way (since MLD=0x81 explicit, MAX_NUM auto = 0x82).
+
+BUT — the table entry at 8108 [UNI_EVENT_ID_LOCATION] under #ifdef FTM_SUPPORT: if FTM is off, that line is excluded — fine. And the enum member at header line 122-124 is also excluded. But the enum VALUES don't change since explicit. However, UNI_EVENT_ID_MAX_NUM could change if... no, it's after MLD=0x81 always. OK.
+
+Also important: the table's eid comments vs enum values:
+- 8061 FW_LOG_2_HOST /* 0x04 */ — enum 0x04 ✓
+- 8062 STAREC /* 0x0F */ — enum 0x0F ✓
+- 8063 IE_COUNTDOWN /* 0x09 */ — enum 0x09 ✓
+- 8064 ASSERT_DUMP /* 0x0A */ — enum 0x0A ✓
+- 8065 BEACON_TIMEOUT /* 0x0C */ — enum 0x0C ✓
+- 8066 PS_SYNC /* 0x0D */ — enum 0x0D ✓
+- 8067 ECC_CAL /* 0x10 */ — enum 0x10 ✓
+- 8068 RDD /* 0x11 */ — enum 0x11 ✓
+- 8070 IDC /* 0x17 */ — enum 0x17 ✓
+- 8073 SR /* 0x25 */ — enum 0x25 ✓
+- 8075 TXPOWER /* 0x2A */ — enum 0x2A ✓
+- 8076 BA_OFFLOAD /* 0x2C */ — enum 0x2C ✓
+- 8077 RA /* 0x2F */ — enum 0x2F ✓
+- 8078 SPECTRUM /* 0x30 */ — enum 0x30 ✓
+- 8080 MURU /* 0x31 */ — enum 0x31 ✓
+- 8083 BF /* 0x33 */ — enum 0x33 ✓
+- 8085 THERMAL /* 0x35 */ — enum 0x35 ✓
+- 8086 NOISE_FLOOR /* 0x36 */ — enum 0x36 ✓
+- 8087 TPC — enum 0x38 (comment absent in table!) — table line 8087 has no comment
+- 8088 MEC — enum 0x3A
+- 8089 TESTMODE_CTRL — enum 0x46
+- 8092 TWT_SYNC /* 0x47 */ — enum 0x47 ✓
+- 8096 CSI /* 0x4A */ — enum 0x4A ✓
+- 8098 RXFE_CTRL /* 0x4D */ — enum 0x4D ✓
+- 8100 BSS_ER /* 0x53 */ — enum 0x53 ✓
+- 8102 RRO /* 0x57 */ — enum 0x57 ✓
+- 8103 MLO_ALGO /* 0x59 */ — enum 0x59 ✓
+- 8105 PP /* 0x5A */ — enum 0x5A ✓
+- 8108 LOCATION /* 0x5D */ — enum 0x5D (FTM only) ✓
+- 8110 STATE /* 0x6C */ — enum 0x6C ✓
+- 8111 PER_STA_INFO /* 0x6D */ — enum 0x6D ✓
+- 8112 ALL_STA_INFO /* 0x6E */ — enum 0x6E ✓
+- 8113 EPCS /* 0x6F */ — enum 0x6F ✓
+- 8114 BSS_MATCH /* 0x71 */ — enum 0x71 ✓
+- 8116 SCSA /* 0x7A */ — enum 0x7A ✓
+- 8119 MLD /* 0x81 */ — enum 0x81 ✓
+
+All eid comments match the enum. UNI_EVENT_ID_MAX_NUM = 0x82 = 130. So arEventTable has 130 slots (129 + NULL). The exploration file said "前-3：读 UNI_EVENT_ID_MAX_NUM 定义" as future work — done now.
+
+Now the dispatch function (8123-8137) — already read. It extracts eid, len, calls handler with (physical_dev, GET_EVENT_HDR_ADDR(net_pkt), len, event_rxd).
+
+Next: PROCESS_RX_UNSOLICIT_EVENT_FUNCTION typedef, EVENT_RXD, GET_EVENT_HDR_ADDR, GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN, GET_EVENT_FW_RXD_EID, GET_EVENT_FW_RXD_SEQ_NUM macros. Find them.
+----------------------------------------
+[427][14:01:06][正文] 事件枚举读完：所有表内注释 eid 与枚举逐一对上（TPC=0x38、MEC=0x3A、TESTMODE_CTRL=0x46 表内未写注释但枚举存在），`UNI_EVENT_ID_LOCATION=0x5D` 本身也受 FTM_SUPPORT 条件包裹，全部显式赋值故值不漂移；**UNI_EVENT_ID_MAX_NUM = 0x82 = 130**（MLD=0x81 后自动递增），即表体有 130 个槽位。前任把"读 MAX_NUM 定义"列为未做的前-3——现已完成。
+
+下一步：读分派链宏定义（PROCESS_RX_UNSOLICIT_EVENT_FUNCTION、GET_EVENT_HDR_ADDR、GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN、GET_EVENT_FW_RXD_EID、GET_EVENT_FW_RXD_SEQ_NUM）。
+----------------------------------------
+[428][14:01:06][命令] Bash: {"command": "grep -rn \"define GET_EVENT_HDR_ADDR\\|define GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN\\|define GET_EVENT_FW_RXD_EID\\|define GET_EVENT_FW_RXD_SEQ_NUM\\|PROCESS_RX_UNSOLICIT_EVENT_FUNCTION\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "统计分派链宏定义全树总量"}
+----------------------------------------
+[429][14:01:06][结果] {"output": "6\n"}
+----------------------------------------
+[430][14:01:06][步骤结束] turn=0 step=53 out=1698tok TTFT=2626ms 流式=206357ms 结束方式=tool_use
+----------------------------------------
+[431][14:01:06][步骤开始] turn=0 step=54
+----------------------------------------
+[432][14:01:06][LLM请求] turnStep=0.54 messages=110 kind=loop
+----------------------------------------
+[433][14:01:20][用量] out=155 输入其他=135 缓存读=119296 缓存写=0 scope=turn
+----------------------------------------
+[434][14:01:20][思考] 
+----------------------------------------
+[435][14:01:20][命令] Bash: {"command": "grep -rn \"define GET_EVENT_HDR_ADDR\\|define GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN\\|define GET_EVENT_FW_RXD_EID\\|define GET_EVENT_FW_RXD_SEQ_NUM\\|PROCESS_RX_UNSOLICIT_EVENT_FUNCTION\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "列出分派链宏定义全部 6 处命中"}
+----------------------------------------
+[436][14:01:20][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c:8059:static PROCESS_RX_UNSOLICIT_EVENT_FUNCTION arEventTable[UNI_EVENT_ID_MAX_NUM] = {\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_event.h:31:typedef void(*PROCESS_RX_UNSOLICIT_EVENT_FUNCTION) (...(截断,共763字符,--full-result看全文)
+----------------------------------------
+[437][14:01:20][步骤结束] turn=0 step=54 out=155tok TTFT=3523ms 流式=9712ms 结束方式=tool_use
+----------------------------------------
+[438][14:01:20][步骤开始] turn=0 step=55
+----------------------------------------
+[439][14:01:20][LLM请求] turnStep=0.55 messages=112 kind=loop
+----------------------------------------
+[440][14:01:44][用量] out=260 输入其他=329 缓存读=119552 缓存写=0 scope=turn
+----------------------------------------
+[441][14:01:44][思考] Macro definitions are in andes_mt.h (43-64) and the typedef at cmm_fw_uni_event.h:31. Read andes_mt.h 30-80 to cover the typedef region? No, typedef is in cmm_fw_uni_event.h:31. Let me read andes_mt.h around 30-75 (macros) and cmm_fw_uni_event.h 25-45 (typedef + EVENT_RXD?). EVENT_RXD is likely defined elsewhere. Let me read andes_mt.h 30-80 first.
+----------------------------------------
+[442][14:01:44][正文] 宏定义在 andes_mt.h:43-64，函数指针 typedef 在 cmm_fw_uni_event.h:31。先读 andes_mt.h 宏段。
+----------------------------------------
+[443][14:01:44][命令] Read: {"line_offset": 25, "n_lines": 60, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/andes_mt.h"}
+----------------------------------------
+[444][14:01:44][结果] {"output": "25\t*/\n26\t\n27\t#ifndef __ANDES_MT_H__\n28\t#define __ANDES_MT_H__\n29\t\n30\t#include \"mcu.h\"\n31\t#include \"mcu/mt_cmd.h\"\n32\t\n33\t#ifdef LINUX\n34\t#ifndef WORKQUEUE_BH\n35\t#include <linux/interrupt.h>\n36\t#endif\n37\t#endif /* LINUX */\n38\t\n39\t#define GET_EVENT_FW_RXD_LE...(截断,共2275字符,--full-result看全文)
+----------------------------------------
+[445][14:01:44][步骤结束] turn=0 step=55 out=260tok TTFT=7328ms 流式=17321ms 结束方式=tool_use
+----------------------------------------
+[446][14:01:44][步骤开始] turn=0 step=56
+----------------------------------------
+[447][14:01:44][LLM请求] turnStep=0.56 messages=114 kind=loop
+----------------------------------------
+[448][14:02:36][用量] out=611 输入其他=866 缓存读=120064 缓存写=0 scope=turn
+----------------------------------------
+[449][14:02:36][思考] Macros read:
+- GET_EVENT_FW_RXD_EID: event_rxd->fw_rxd_1.field.eid (UINT8 presumably)
+- GET_EVENT_FW_RXD_SEQ_NUM: event_rxd->fw_rxd_1.field.seq_num
+- GET_EVENT_HDR_ADDR(net_pkt): GET_OS_PKT_DATAPTR(net_pkt) + sizeof(EVENT_RXD) — pointer to payload after EVENT_RXD header
+- GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN(event_rxd): fw_rxd_0.field.length - sizeof(EVENT_RXD) — the "len" passed to handlers = total length minus EVENT_RXD size. **This is a UINT subtraction — if fw_rxd_0.field.length < sizeof(EVENT_RXD), underflow to huge ULONG value!** This happens in the dispatch function itself (line 8127: ULONG len = GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN(event_rxd);) — the previous executor didn't flag this! The "len" is passed to every handler. So the length underflow issue is not just in the handlers' `tags_len = Length - fixed_len` but potentially already at the dispatch level: len = field.length - sizeof(EVENT_RXD). If field.length is firmware-controlled and < sizeof(EVENT_RXD), len underflows here. This affects ALL handlers — the "Length 无下限校验" risk items R1-R12 are then downstream of an even earlier possible underflow. Actually wait — what's the type of field.length? Need EVENT_RXD definition. And GET_OS_PKT_DATAPTR macro.
+
+Now read the EVENT_RXD definition and the typedef at cmm_fw_uni_event.h:31. First the typedef (cmm_fw_uni_event.h:31).
+----------------------------------------
+[450][14:02:36][正文] 宏读完，发现一个新疑点：`GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN = fw_rxd_0.field.length - sizeof(EVENT_RXD)`——分派函数在 8127 行就做了一次减法，若固件 length 字段小于 EVENT_RXD 大小则此处已下溢（前任未标注此点，其 R1-R12 只查了 handler 内部）。需读 EVENT_RXD 结构与字段类型确认。先读函数指针 typedef。
+----------------------------------------
+[451][14:02:36][命令] Read: {"line_offset": 20, "n_lines": 45, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/hw_ctrl/cmm_fw_uni_event.h"}
+----------------------------------------
+[452][14:02:36][结果] {"output": "20\t\n21\t/*\n22\t * TLV element structure should start with a 2-byte Tag field and a 2-byte\n23\t * length field and pad to 4-byte alignment. The u2Length field indicate\n24\t * the length of the whole TLV including tag and length field.\n25\t */\n26\tstruct GNU_PACKED TAG_HDR {\n27\t\t...(截断,共1742字符,--full-result看全文)
+----------------------------------------
+[453][14:02:36][步骤结束] turn=0 step=56 out=611tok TTFT=6767ms 流式=44432ms 结束方式=tool_use
+----------------------------------------
+[454][14:02:36][步骤开始] turn=0 step=57
+----------------------------------------
+[455][14:02:36][LLM请求] turnStep=0.57 messages=116 kind=loop
+----------------------------------------
+[456][14:04:20][用量] out=1234 输入其他=722 缓存读=121472 缓存写=0 scope=turn
+----------------------------------------
+[457][14:04:20][思考] Excellent — critical findings:
+
+1. **TAG_HDR / TAG_ID / TAG_LEN / TAG_HDR_LEN** defined here (cmm_fw_uni_event.h:26-40). TAG_LEN is u2Length — a UINT16 (0-65535).
+
+2. **TAG_FOR_EACH macro** (cmm_fw_uni_event.h:50-56) — this resolves 前任's 前-1 (TAG_FOR_EACH 宏定义未读) and R21:
+```c
+#define TAG_FOR_EACH(_pucTlvBuf, _u4TlvBufLen, _u2Offset) \
+for ((_u2Offset) = 0;	\
+	(((_u2Offset) <= (USHRT_MAX - (UINT16)4)) && \
+	(((_u2Offset) + (UINT16)4) <= (_u4TlvBufLen)) && \
+	((TAG_LEN(_pucTlvBuf)) > 0) && \
+	(((_u2Offset) + TAG_LEN(_pucTlvBuf)) <= (_u4TlvBufLen))); \
+	(_u2Offset) += TAG_LEN(_pucTlvBuf), (_pucTlvBuf) += TAG_LEN(_pucTlvBuf))
+```
+
+Loop behavior: offset starts 0; each iteration: check offset ≤ 65531, offset+4 ≤ bufLen, TAG_LEN > 0, offset+TAG_LEN ≤ bufLen; then advance offset += TAG_LEN, buf += TAG_LEN.
+
+After the loop exits, `_pucTlvBuf` points past the last consumed TLV (or stays at start if never entered). So in R21's UniEventSpectrumGetData case, after TAG_FOR_EACH, `tag` points past the last TLV — the subsequent `switch (*tag)` dereferences a pointer past the consumed region! That's the R21 suspicion. But wait — I need to read UniEventSpectrumGetData myself to confirm the actual code.
+
+Important subtlety in TAG_FOR_EACH: `(TAG_LEN(_pucTlvBuf)) > 0` — reads u2Length at current position. If tag length is 0, loop exits. If bufLen is huge (underflowed), the loop checks `offset + TAG_LEN <= bufLen` with bufLen as UINT32 presumably (u4TlvBufLen). If bufLen underflowed to a huge value (e.g., 0xFFFFFFF0), then the TAG_LEN checks pass and the loop iterates until offset > 65531 — bounded by the USHRT_MAX-4 check on offset. So max iterations ≈ 65535/4 ≈ 16383 iterations — each reading TAG at buf position. So the loop is bounded by offset (65531) even with a huge bufLen. But TAG_LEN is read from the buffer each iteration — the buffer pointer advances by TAG_LEN each time; if the actual buffer is short but bufLen claims huge, then TAG_LEN reads beyond the buffer → out-of-bounds read. The buffer is a skb payload (data from firmware), so this is a potential OOB read when Length is underflowed.
+
+Hmm wait — actually, is the whole event payload in the skb with actual length = field.length? The skb was created by the RX path with the real packet length. So reading beyond the skb data is an OOB read of the skb buffer (or beyond). This is the core "length not verified" theme. OK.
+
+3. PROCESS_RX_UNSOLICIT_EVENT_FUNCTION: void (*)(VOID *physical_dev, UINT8 *, UINT32, EVENT_RXD *) — 4 params: physical_dev, payload pointer (UINT8*), len (UINT32), event_rxd.
+
+Now I need EVENT_RXD definition. Let me find it.
+----------------------------------------
+[458][14:04:20][正文] 关键发现（前任的前-1 已解决）：
+
+- **TAG_HDR/TAG_ID/TAG_LEN/TAG_HDR_LEN**（cmm_fw_uni_event.h:26-40）：TLV 头 4 字节，u2Length 为 UINT16（0-65535），注释明确"u2Length 是含 tag 与 length 字段的整个 TLV 长度"。
+- **TAG_FOR_EACH**（:50-56）：循环条件含 `offset ≤ USHRT_MAX-4`、`offset+4 ≤ bufLen`、`TAG_LEN > 0`、`offset+TAG_LEN ≤ bufLen`；**循环退出后 `_pucTlvBuf` 已越过最后一个消费的 TLV**——R21 怀疑的"循环后再次解引用 tag"确实可疑。且当 bufLen 下溢巨大值时循环被 offset 上界（65531）约束，但每次迭代都从 buf 指针读 TAG_LEN——若实际 buffer 短而 bufLen 巨大，迭代中越界读。前任把 TAG_FOR_EACH 列为未读（前-1）——现已读完。
+
+继续读 EVENT_RXD 定义（宏都基于它）。
+----------------------------------------
+[459][14:04:20][命令] Bash: {"command": "grep -rn \"struct.*EVENT_RXD\\|EVENT_RXD\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/andes_mt.h | wc -l", "description": "统计 EVENT_RXD 在 andes_mt.h 命中量"}
+----------------------------------------
+[460][14:04:20][结果] {"output": "9\n"}
+----------------------------------------
+[461][14:04:20][步骤结束] turn=0 step=57 out=1234tok TTFT=2655ms 流式=101972ms 结束方式=tool_use
+----------------------------------------
+[462][14:04:20][步骤开始] turn=0 step=58
+----------------------------------------
+[463][14:04:20][LLM请求] turnStep=0.58 messages=118 kind=loop
+----------------------------------------
+[464][14:04:36][用量] out=115 输入其他=50 缓存读=123392 缓存写=0 scope=turn
+----------------------------------------
+[465][14:04:36][思考] 
+----------------------------------------
+[466][14:04:36][命令] Bash: {"command": "grep -rn \"struct.*EVENT_RXD\\|typedef.*EVENT_RXD\\|EVENT_RXD;\" package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/andes_mt.h", "description": "定位 EVENT_RXD 结构体定义行"}
+----------------------------------------
+[467][14:04:37][结果] {"output": "Process exited with code 1\nCommand failed with exit code: 1.", "isError": true}
+----------------------------------------
+[468][14:04:37][步骤结束] turn=0 step=58 out=115tok TTFT=9866ms 流式=6104ms 结束方式=tool_use
+----------------------------------------
+[469][14:04:37][步骤开始] turn=0 step=59
+----------------------------------------
+[470][14:04:37][LLM请求] turnStep=0.59 messages=120 kind=loop
+----------------------------------------
+[471][14:04:51][用量] out=143 输入其他=74 缓存读=123520 缓存写=0 scope=turn
+----------------------------------------
+[472][14:04:51][思考] No hits with that pattern. The EVENT_RXD definition must be elsewhere. Let me search the whole mt_wifi tree.
+----------------------------------------
+[473][14:04:51][正文] 模式未命中，EVENT_RXD 定义在别处。全树搜索定义。
+----------------------------------------
+[474][14:04:51][命令] Bash: {"command": "grep -rn \"} EVENT_RXD\" package/mtk/drivers/mt_wifi7/src/mt_wifi/ | wc -l", "description": "全树统计 EVENT_RXD 结构体定义"}
+----------------------------------------
+[475][14:04:51][结果] {"output": "1\n"}
+----------------------------------------
+[476][14:04:51][步骤结束] turn=0 step=59 out=143tok TTFT=10401ms 流式=3920ms 结束方式=tool_use
+----------------------------------------
+[477][14:04:51][步骤开始] turn=0 step=60
+----------------------------------------
+[478][14:04:51][LLM请求] turnStep=0.60 messages=122 kind=loop
+----------------------------------------
+[479][14:04:58][用量] out=92 输入其他=103 缓存读=123648 缓存写=0 scope=turn
+----------------------------------------
+[480][14:04:58][思考] 
+----------------------------------------
+[481][14:04:58][命令] Bash: {"command": "grep -rn \"} EVENT_RXD\" package/mtk/drivers/mt_wifi7/src/mt_wifi/", "description": "列出 EVENT_RXD 定义位置"}
+----------------------------------------
+[482][14:04:58][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/mt_cmd.h:1181:} EVENT_RXD;\n"}
+----------------------------------------
+[483][14:04:58][步骤结束] turn=0 step=60 out=92tok TTFT=2745ms 流式=3888ms 结束方式=tool_use
+----------------------------------------
+[484][14:04:58][步骤开始] turn=0 step=61
+----------------------------------------
+[485][14:04:58][LLM请求] turnStep=0.61 messages=124 kind=loop
+----------------------------------------
+[486][14:05:24][用量] out=101 输入其他=112 缓存读=123776 缓存写=0 scope=turn
+----------------------------------------
+[487][14:05:24][思考] 
+----------------------------------------
+[488][14:05:24][命令] Read: {"line_offset": 1100, "n_lines": 82, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/include/mcu/mt_cmd.h"}
+----------------------------------------
+[489][14:05:24][结果] {"output": "1100\t#ifdef WIFI_MD_COEX_SUPPORT\n1101\t\tEXT_EVENT_ID_LTE_UNSAFE_CHN_REPORT    = 0xFD,\n1102\t#endif /* WIFI_MD_COEX_SUPPORT */\n1103\t};\n1104\t\n1105\t/*\n1106\t * DownLoad Type\n1107\t */\n1108\tenum {\n1109\t\tDownLoadTypeA,\n1110\t\tDownLoadTypeB,\n1111\t\tDownLoadTypeCONNAC,\n111...(截断,共2045字符,--full-result看全文)
+----------------------------------------
+[490][14:05:24][步骤结束] turn=0 step=61 out=101tok TTFT=10881ms 流式=15054ms 结束方式=tool_use
+----------------------------------------
+[491][14:05:24][消息] role=user origin=injection variant=todo_list_reminder id=None 内容: <system-reminder>
+The TodoList tool has not been updated recently. If you are working on tasks that benefit from progress tracking, consider using TodoList to update task status. Also consider clearing or rewriting the todo list if it has become stale and no longer matches the current work. Only use...(截断,共451字符,--full-result看全文)
+----------------------------------------
+[492][14:05:24][步骤开始] turn=0 step=62
+----------------------------------------
+[493][14:05:24][LLM请求] turnStep=0.62 messages=127 kind=loop
+----------------------------------------
+[494][14:06:43][用量] out=1360 输入其他=1000 缓存读=123904 缓存写=0 scope=turn
+----------------------------------------
+[495][14:06:43][思考] TodoList reminder ignored again (task forbids it).
+
+EVENT_RXD read:
+- fw_rxd_0: length:16 (UINT32 bitfield 16 bits, so max 65535), pkt_type_id:16
+- fw_rxd_1: eid:8, seq_num:8, option:8, rsv:8
+- fw_rxd_2: ext_eid:8, s2d_index:8, rsv:16
+- struct GNU_PACKED → sizeof(EVENT_RXD) = 12 bytes
+
+So `len = field.length - sizeof(EVENT_RXD)` = (0..65535) - 12. **If field.length < 12, len underflows to a huge UINT32 (ULONG = unsigned long, 64-bit on aarch64? Let me check: ULONG — in this codebase ULONG is likely unsigned long (64-bit on AArch64). len declared as ULONG at 8127. GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN: field.length (16-bit) - sizeof(EVENT_RXD) (12). The subtraction: field.length is UINT32 bitfield → promoted to UINT32; sizeof is size_t (UINT64?)... The macro expands to `(((EVENT_RXD *)(event_rxd))->fw_rxd_0.field.length - sizeof(EVENT_RXD))`. field.length is a 16-bit bitfield of UINT32 — the bitfield type is UINT32 so the value is UINT32. sizeof(EVENT_RXD) is size_t = unsigned long (64-bit). UINT32 - unsigned long → both promoted to unsigned long (64-bit). So if length < 12: result = huge unsigned long (0xFFFFFFFFFFFFFFF4 e.g.). Assigned to ULONG len (unsigned long, 64-bit). Then passed to handler as UINT32 (function parameter UINT32) — **truncated to 32 bits!** So len passed to handlers = (length - 12) & 0xFFFFFFFF. If length < 12, len = 0xFFFFFFF4 etc. — huge 32-bit value. So yes, the underflow DOES pass to handlers as a huge UINT32.
+
+Important: is field.length validated anywhere before the dispatch? The CONTEXT (公共链 1) traces the path: bmac_rx_event → mtk_mcu_rx_event → mcu_wm_rx → mtk_interface_rx_event → connac_if_rx_uni_event → mtk_mac_rx_uni_unsolicited_event (hwifi_main.c:2609) → AndesMTRxProcessUniEvent (andes_mt.c:4215) → UniEventUnsolicitMainHandler. The skb contains the event; the length comes from the RXD. Whether anything validates field.length ≥ 12 before dispatch — that's part of the "data from where" chain. The previous executor flagged "分派处无事件去重/频率限制" but didn't check length validation at the dispatch entry. This is an important finding: **the underflow starts at the dispatch level (8127), not only in the handlers**. Actually wait — let me be careful: if length < 12, is that a realistic firmware behavior? A firmware bug or malicious input could send such an event. Also note the field is only 16 bits, so len max = 65535 - 12 = 65523, no overflow on the high end.
+
+Also: GET_EVENT_HDR_ADDR(net_pkt) = GET_OS_PKT_DATAPTR(net_pkt) + 12 — payload pointer. If the actual skb data is shorter than 12 bytes... the RX path would have to ensure minimum length. Not our concern for reading the table.
+
+Now — I have the essential infrastructure:
+- Table: 130 slots, 25 unconditional + 11 conditional, all eid comments match enum
+- Dispatch: 8123-8137, calls handler(payload+12 offset, len, event_rxd)
+- len = 16-bit length - 12 (possible underflow at dispatch!)
+- TAG_FOR_EACH semantics: loop advances buffer past last TLV
+- EVENT_RXD = 12 bytes packed
+
+Next steps per the task:
+1. Verify .o.cmd -D flags (re-verify 裁判 1) and trace the transmission chain for each conditional macro
+2. Read each handler + subfunctions + structs
+
+The -D verification: read the .o.cmd savedcmd line. The file is build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mt_wifi7/mt_wifi/chip/mcu/.cmm_fw_uni_event.o.cmd (hidden file). Let me look at its total size first, then extract -D flags. The previous executor used `grep -oE "\-D[A-Z0-9_]+"` — that extracts macro names. Let me verify the file exists and check the -D flags.
+----------------------------------------
+[496][14:06:43][正文] EVENT_RXD 读完（12 字节 GNU_PACKED，fw_rxd_0.length 为 16 位位域，最大值 65535）。**新确认的前任遗漏点**：`len = field.length - sizeof(EVENT_RXD)` 在分派函数 8127 行就做减法——length < 12 时宏内 UINT32 与 size_t（64 位）混算后截断回 32 位，仍为巨大值传给全部 handler。下溢起点在分派层而非仅 handler 内部。
+
+现在验证编译状态裁判：读 .o.cmd 的 -D 全量。先确认文件存在与总量。
+----------------------------------------
+[497][14:06:43][命令] Bash: {"command": "wc -l build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mt_wifi7/mt_wifi/chip/mcu/.cmm_fw_uni_event.o.cmd", "description": "统计 .o.cmd 总行数"}
+----------------------------------------
+[498][14:06:43][结果] {"output": "1862 build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mt_wifi7/mt_wifi/chip/mcu/.cmm_fw_uni_event.o.cmd\n"}
+----------------------------------------
+[499][14:06:43][步骤结束] turn=0 step=62 out=1360tok TTFT=10613ms 流式=68138ms 结束方式=tool_use
+----------------------------------------
+[500][14:06:43][步骤开始] turn=0 step=63
+----------------------------------------
+[501][14:06:43][LLM请求] turnStep=0.63 messages=129 kind=loop
+----------------------------------------
+[502][14:06:52][用量] out=140 输入其他=122 缓存读=126208 缓存写=0 scope=turn
+----------------------------------------
+[503][14:06:52][思考] 
+----------------------------------------
+[504][14:06:52][命令] Bash: {"command": "grep -oE \"\\-D[A-Z0-9_]+\" build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mt_wifi7/mt_wifi/chip/mcu/.cmm_fw_uni_event.o.cmd", "description": "全量提取 .o.cmd 编译命令中的 -D 宏"}
+----------------------------------------
+[505][14:06:52][结果] {"output": "-DMT_WIFI_COMMON_SUPPORT\n-D__KERNEL__\n-DKASAN_SHADOW_SCALE_SHIFT\n-DCONFIG_CC_HAS_K_CONSTRAINT\n-DARM64_ASM_ARCH\n-DKASAN_SHADOW_SCALE_SHIFT\n-DENHANCED_STAT_DISPLAY\n-DRTMP_EFUSE_SUPPORT\n-DWMM_SUPPORT\n-DSYSTEM_LOG_SUPPORT\n-DWIFI_MODE\n-DCHIPSET\n-DIP_ASSEMBLY\n-DMCS_LUT_SUPPORT\n-D...(截断,共4511字符,--full-result看全文)
+----------------------------------------
+[506][14:06:52][步骤结束] turn=0 step=63 out=140tok TTFT=3905ms 流式=5092ms 结束方式=tool_use
+----------------------------------------
+[507][14:06:52][步骤开始] turn=0 step=64
+----------------------------------------
+[508][14:06:52][LLM请求] turnStep=0.64 messages=131 kind=loop
+----------------------------------------
+[509][14:07:35][用量] out=1234 输入其他=1939 缓存读=126464 缓存写=0 scope=turn
+----------------------------------------
+[510][14:07:35][思考] The .o.cmd -D flags are now fully extracted. Let me check the condition macros relevant to the table:
+
+Table conditional macros:
+- WIFI_MD_COEX_SUPPORT: **NOT in list** ✓ (off — matches previous executor)
+- CFG_SUPPORT_FALCON_SR: **PRESENT** ✓
+- DOT11_HE_AX: **PRESENT** ✓
+- TXBF_SUPPORT: **PRESENT** ✓
+- WIFI_TWT_SUPPORT: **PRESENT** ✓
+- CFG_SUPPORT_CSI: **PRESENT** ✓
+- MLR_SUPPORT: **PRESENT** ✓
+- DOT11_EHT_BE: **PRESENT** ✓
+- FTM_SUPPORT: **NOT in list** ✓ (off)
+- ZERO_PKT_LOSS_SUPPORT: **PRESENT** ✓
+- CFG_SUPPORT_FALCON_MURU: PRESENT (inner condition for MURU handler)
+- CONFIG_AP_SUPPORT: PRESENT (inner condition)
+
+So the current build has 9 conditional table entries enabled + 25 unconditional = 34. This confirms the count. Note: DOT11_EHT_BE appears ONCE in the list but wraps two table entries (PP and MLD) — fine.
+
+Interesting: also present: CONFIG_ATE, CONFIG_WLAN_SERVICE (relevant to TestMode handler), MT_DFS_SUPPORT (RDD handler), RACTRL_FW_OFFLOAD_SUPPORT (PerSta handler), FW_LOG_DUMP (FwLog handler), CFG_SUPPORT_FALCON_PP (StaticPp?), TXRX_STAT_SUPPORT/TR181_SUPPORT (AllSta handler), CONFIG_MAP_SUPPORT (AllSta tx_rate inner), ENHANCED_STAT_DISPLAY, CFG_SUPPORT_FALCON_TXCMD_DBG, TPC_SUPPORT, etc.
+
+Also present: WIFI_UNIFIED_COMMAND, MT7992, HWIFI_SUPPORT, WHNAT_SUPPORT, DMT... OK.
+
+Also important: **ZERO_PKT_LOSS_SUPPORT present** — SCSA handler enabled.
+
+Now — the transmission chain. The task says: ".o.cmd 里的每个 -D 宏是从哪来的（.config → 包 Makefile → mk 体系 → WFLAGS/ccflags-y 传递链）——结果和传递链都要读". So for the 9 enabled conditionals + 2 disabled, I need to trace where they're defined in the mk system. This is a significant sub-task. The macros come from the mt_wifi build system: mt_wifi_ap/Makefile + mk/ directory (config.mk, config_ap.mk, config_chipset.mk, config_common.mk etc.). Let me trace each:
+
+1. CFG_SUPPORT_FALCON_SR
+2. DOT11_HE_AX
+3. TXBF_SUPPORT
+4. WIFI_TWT_SUPPORT
+5. CFG_SUPPORT_CSI
+6. MLR_SUPPORT
+7. DOT11_EHT_BE
+8. ZERO_PKT_LOSS_SUPPORT
+9. CFG_SUPPORT_FALCON_MURU
+10. CONFIG_AP_SUPPORT
+11. WIFI_MD_COEX_SUPPORT (absent)
+12. FTM_SUPPORT (absent)
+
+Let me grep the mt_wifi7 mk system for each. First find where the mk files are: package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ presumably (the 03 doc mentioned config_chipset.mk, config_ap.mk, config_common.mk, mt_wifi_ap/Makefile).
+
+Wait — actually, is the compile done from mt_wifi_ap/Makefile? The .o.cmd first line (savedcmd) would show the source path. The previous executor said "编译命令来自 mt_wifi_ap 目录编译 mt_wifi/chip/mcu/cmm_fw_uni_event.c". Let me check the first line of the .o.cmd file to confirm. Actually let me first trace macros. Let me grep in the mt_wifi7 mk directory for these macro definitions.
+----------------------------------------
+[511][14:07:35][正文] .o.cmd 的 -D 全量提取完成（1862 行文件，全量输出）。核对表体条件宏：
+
+- **开启**：CFG_SUPPORT_FALCON_SR / DOT11_HE_AX / TXBF_SUPPORT / WIFI_TWT_SUPPORT / CFG_SUPPORT_CSI / MLR_SUPPORT / DOT11_EHT_BE / ZERO_PKT_LOSS_SUPPORT —— 8 个包裹宏全在（DOT11_EHT_BE 一个宏包 PP 与 MLD 两项），加内层 CFG_SUPPORT_FALCON_MURU、CONFIG_AP_SUPPORT 也在。
+- **关闭**：WIFI_MD_COEX_SUPPORT、FTM_SUPPORT —— 均不在。
+
+与前任结论一致：34 = 25 + 9。现在追传递链：这些宏从哪来。先查 mk 体系定义位置。
+----------------------------------------
+[512][14:07:35][命令] Bash: {"command": "grep -rn \"CFG_SUPPORT_FALCON_SR\\|WIFI_MD_COEX_SUPPORT\\|CFG_SUPPORT_CSI\\|ZERO_PKT_LOSS_SUPPORT\\|WIFI_TWT_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ | wc -l", "description": "统计 mk 目录条件宏定义命中总量"}
+----------------------------------------
+[513][14:07:35][结果] {"output": "10\n"}
+----------------------------------------
+[514][14:07:35][步骤结束] turn=0 step=64 out=1234tok TTFT=9676ms 流式=33534ms 结束方式=tool_use
+----------------------------------------
+[515][14:07:35][步骤开始] turn=0 step=65
+----------------------------------------
+[516][14:07:35][LLM请求] turnStep=0.65 messages=133 kind=loop
+----------------------------------------
+[517][14:07:42][用量] out=139 输入其他=115 缓存读=129536 缓存写=0 scope=turn
+----------------------------------------
+[518][14:07:42][思考] 
+----------------------------------------
+[519][14:07:42][命令] Bash: {"command": "grep -rn \"CFG_SUPPORT_FALCON_SR\\|WIFI_MD_COEX_SUPPORT\\|CFG_SUPPORT_CSI\\|ZERO_PKT_LOSS_SUPPORT\\|WIFI_TWT_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "列出 mk 目录 5 个宏的全部 10 处命中"}
+----------------------------------------
+[520][14:07:42][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_common.mk:115:CONFIG_WIFI_TWT_SUPPORT=y\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk:87:ifeq ($(CONFIG_WIFI_TWT_SUPPORT),y)\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk:88:WFLAGS += -DWIFI_TWT_SUP...(截断,共1028字符,--full-result看全文)
+----------------------------------------
+[521][14:07:42][步骤结束] turn=0 step=65 out=139tok TTFT=3379ms 流式=3385ms 结束方式=tool_use
+----------------------------------------
+[522][14:07:42][步骤开始] turn=0 step=66
+----------------------------------------
+[523][14:07:42][LLM请求] turnStep=0.66 messages=135 kind=loop
+----------------------------------------
+[524][14:08:04][用量] out=598 输入其他=542 缓存读=129664 缓存写=0 scope=turn
+----------------------------------------
+[525][14:08:04][思考] Found the transmission points:
+- WIFI_TWT_SUPPORT: config_common.mk:115 `CONFIG_WIFI_TWT_SUPPORT=y` → config.mk:87-88 `ifeq y → WFLAGS += -DWIFI_TWT_SUPPORT`
+- CFG_SUPPORT_FALCON_SR: config.mk:401-402 `ifeq ($(CONFIG_CFG_SUPPORT_FALCON_SR),y) → -DCFG_SUPPORT_FALCON_SR`
+- ZERO_PKT_LOSS_SUPPORT: config.mk:495-496 similar
+- CFG_SUPPORT_CSI: config_chipset.mk:101/185/267 unconditional WFLAGS += -DCFG_SUPPORT_CSI (three places, likely for different chipsets: MT7992/MT7990/MT7988 etc.)
+- WIFI_MD_COEX_SUPPORT: no hits in mk/ — need to check where it might be defined (maybe config.mk has CONFIG_WIFI_MD_COEX_SUPPORT=n and the -D is skipped; or defined elsewhere). Zero hits in mk/ means the macro is never added to WFLAGS in this tree — consistent with "not in .o.cmd".
+
+Let me check the remaining macros: DOT11_HE_AX, DOT11_EHT_BE, TXBF_SUPPORT, MLR_SUPPORT, FTM_SUPPORT, CFG_SUPPORT_FALCON_MURU, CONFIG_AP_SUPPORT. Also check whether the config values (CONFIG_CFG_SUPPORT_FALCON_SR etc.) are set in config_*.mk. And the CONFIG_WIFI_MD_COEX_SUPPORT config line to see if it's =n.
+----------------------------------------
+[526][14:08:04][正文] 传递链第一批确认：WIFI_TWT_SUPPORT（config_common.mk:115 =y → config.mk:87-88）、CFG_SUPPORT_FALCON_SR（config.mk:401-402）、ZERO_PKT_LOSS_SUPPORT（config.mk:495-496）、CFG_SUPPORT_CSI（config_chipset.mk:101/185/267 无条件三处）。继续查其余宏。
+----------------------------------------
+[527][14:08:05][命令] Bash: {"command": "grep -rn \"DOT11_HE_AX\\|DOT11_EHT_BE\\|TXBF_SUPPORT\\|MLR_SUPPORT\\|FTM_SUPPORT\\|CFG_SUPPORT_FALCON_MURU\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ | wc -l", "description": "统计剩余条件宏在 mk 目录命中总量"}
+----------------------------------------
+[528][14:08:05][结果] {"output": "21\n"}
+----------------------------------------
+[529][14:08:05][步骤结束] turn=0 step=66 out=598tok TTFT=9397ms 流式=13218ms 结束方式=tool_use
+----------------------------------------
+[530][14:08:05][步骤开始] turn=0 step=67
+----------------------------------------
+[531][14:08:05][LLM请求] turnStep=0.67 messages=137 kind=loop
+----------------------------------------
+[532][14:08:15][用量] out=137 输入其他=130 缓存读=130688 缓存写=0 scope=turn
+----------------------------------------
+[533][14:08:15][思考] 
+----------------------------------------
+[534][14:08:15][命令] Bash: {"command": "grep -rn \"DOT11_HE_AX\\|DOT11_EHT_BE\\|TXBF_SUPPORT\\|MLR_SUPPORT\\|FTM_SUPPORT\\|CFG_SUPPORT_FALCON_MURU\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "列出剩余条件宏在 mk 目录全部 21 处命中"}
+----------------------------------------
+[535][14:08:15][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_ap.mk:395:ifeq ($(CONFIG_TXBF_SUPPORT),y)\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_ap.mk:474:WFLAGS += -DMLR_SUPPORT\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_common.mk:23:#ifdef TXBF_SUPPORT\npa...(截断,共2040字符,--full-result看全文)
+----------------------------------------
+[536][14:08:15][步骤结束] turn=0 step=67 out=137tok TTFT=3627ms 流式=7002ms 结束方式=tool_use
+----------------------------------------
+[537][14:08:15][步骤开始] turn=0 step=68
+----------------------------------------
+[538][14:08:15][LLM请求] turnStep=0.68 messages=139 kind=loop
+----------------------------------------
+[539][14:08:59][用量] out=754 输入其他=815 缓存读=130944 缓存写=0 scope=turn
+----------------------------------------
+[540][14:08:59][思考] More transmission points:
+- TXBF_SUPPORT: config_common.mk:23-25 CONFIG_TXBF_SUPPORT=y → config.mk:138-142 WFLAGS += -DTXBF_SUPPORT -DVHT_TXBF_SUPPORT -DHE_TXBF_SUPPORT -DEHT_TXBF_SUPPORT
+- DOT11_HE_AX: config.mk:168 unconditional WFLAGS += -DDOT11_HE_AX
+- DOT11_EHT_BE: config.mk:172-176 `#ifdef DOT11_EHT_BE` → WFLAGS += -DDOT11_EHT_BE — wait, that's a circular-looking construct: `#ifdef DOT11_EHT_BE ... WFLAGS += -DDOT11_EHT_BE` — in a Makefile, `#ifdef` is a comment! Hmm — `#ifdef DOT11_EHT_BE` in a Makefile is just a comment line. So line 174 WFLAGS += -DDOT11_EHT_BE is unconditional (executed always). Interesting. Same with config_common.mk:23-25 `#ifdef TXBF_SUPPORT` — comment. So the actual gating is the CONFIG_* variables.
+
+Wait, need to be careful: are those "#ifdef" lines part of a shell-block? In Makefiles, lines starting with # are comments. So:
+- config_common.mk:23-25: `#ifdef TXBF_SUPPORT` (comment), `CONFIG_TXBF_SUPPORT=y` (always executes!), `#endif` (comment). So CONFIG_TXBF_SUPPORT=y unconditionally.
+- config.mk:138-142: `#ifdef TXBF_SUPPORT` (comment), `ifeq ($(CONFIG_TXBF_SUPPORT),y)` → real gate, WFLAGS += -DTXBF_SUPPORT... `#endif` (comment).
+
+Hmm wait, but that seems odd — let me look at config.mk:135-180 to see the actual structure. There might be something else going on. Let me read config.mk around 130-180 to understand DOT11_HE_AX and DOT11_EHT_BE gating, and around 385-405 (FALCON_SR/MURU), 480-540 (ZERO_PKT_LOSS, FTM).
+----------------------------------------
+[541][14:08:59][正文] 继续追：TXBF_SUPPORT（config_common.mk:24 =y → config.mk:139-140 三宏组）、DOT11_HE_AX（config.mk:168 无条件）、DOT11_EHT_BE（config.mk:172-176）、CFG_SUPPORT_FALCON_MURU（config.mk:390 与 config_chipset.mk:337）、FTM_SUPPORT（config_common.mk:223 =n → config.mk:533-534）。config.mk 里的 `#ifdef` 行是注释（Makefile 语法），需读上下文确认真实门控。读 config.mk 130-180。
+----------------------------------------
+[542][14:08:59][命令] Read: {"line_offset": 130, "n_lines": 50, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk"}
+----------------------------------------
+[543][14:08:59][结果] {"output": "130\tifeq ($(CONFIG_WLAN_SERVICE),y)\n131\tWFLAGS += -DCONFIG_WLAN_SERVICE\n132\tWFLAGS += -I$(TOP_DIR)/ate/wlan_service/include \\\n133\t\t\t-I$(TOP_DIR)/ate/wlan_service/service/include \\\n134\t\t\t-I$(TOP_DIR)/ate/wlan_service/glue/hal/include \\\n135\t\t\t-I$(TOP_DIR)/ate/wlan_servi...(截断,共1634字符,--full-result看全文)
+----------------------------------------
+[544][14:08:59][步骤结束] turn=0 step=68 out=754tok TTFT=9874ms 流式=33786ms 结束方式=tool_use
+----------------------------------------
+[545][14:08:59][步骤开始] turn=0 step=69
+----------------------------------------
+[546][14:08:59][LLM请求] turnStep=0.69 messages=141 kind=loop
+----------------------------------------
+[547][14:09:40][用量] out=545 输入其他=1396 缓存读=131712 缓存写=0 scope=turn
+----------------------------------------
+[548][14:09:40][思考] Now clear:
+- TXBF_SUPPORT: gated by CONFIG_TXBF_SUPPORT=y (config_common.mk:24) → -DTXBF_SUPPORT -DVHT_TXBF_SUPPORT -DHE_TXBF_SUPPORT -DEHT_TXBF_SUPPORT
+- DOT11_HE_AX: gated by CONFIG_DOT11_HE_SUPPORT=y → -DDOT11_HE_AX
+- DOT11_EHT_BE: gated by CONFIG_DOT11_EHT_SUPPORT=y → -DDOT11_EHT_BE
+
+The `#ifdef X` lines are comments (make comments), harmless.
+
+Now I need the CONFIG_DOT11_HE_SUPPORT and CONFIG_DOT11_EHT_SUPPORT values (where set — config_common.mk presumably), plus CONFIG_CFG_SUPPORT_FALCON_SR value, CONFIG_ZERO_PKT_LOSS_SUPPORT value, CONFIG_MLR_SUPPORT (config_ap.mk:474 unconditional?), CONFIG_FTM_SUPPORT=n (config_common.mk:223), WIFI_MD_COEX — check where CONFIG_WIFI_MD_COEX_SUPPORT might be set.
+
+Let me grep the CONFIG_* variables in config_common.mk (where defaults live).
+----------------------------------------
+[549][14:09:40][正文] 门控变量确认：TXBF_SUPPORT←CONFIG_TXBF_SUPPORT、DOT11_HE_AX←CONFIG_DOT11_HE_SUPPORT、DOT11_EHT_BE←CONFIG_DOT11_EHT_SUPPORT。查这些 CONFIG_* 的赋值处与 FALCON_SR/ZERO_PKT_LOSS 的赋值。
+----------------------------------------
+[550][14:09:40][命令] Bash: {"command": "grep -rn \"CONFIG_DOT11_HE_SUPPORT\\|CONFIG_DOT11_EHT_SUPPORT\\|CONFIG_CFG_SUPPORT_FALCON_SR\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\|CONFIG_WIFI_MD_COEX\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_common.mk package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_ap.mk", "description": "查 5 个门控变量的赋值位置"}
+----------------------------------------
+[551][14:09:40][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk:167:ifeq ($(CONFIG_DOT11_HE_SUPPORT),y)\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk:173:ifeq ($(CONFIG_DOT11_EHT_SUPPORT),y)\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk:401:ifeq ($(CONFIG_CFG...(截断,共536字符,--full-result看全文)
+----------------------------------------
+[552][14:09:40][步骤结束] turn=0 step=69 out=545tok TTFT=10908ms 流式=29649ms 结束方式=tool_use
+----------------------------------------
+[553][14:09:40][步骤开始] turn=0 step=70
+----------------------------------------
+[554][14:09:40][LLM请求] turnStep=0.70 messages=143 kind=loop
+----------------------------------------
+[555][14:10:06][用量] out=275 输入其他=241 缓存读=133632 缓存写=0 scope=turn
+----------------------------------------
+[556][14:10:06][思考] The CONFIG_* values aren't assigned in config_common.mk/config.mk/config_ap.mk — they must come from another config file. In the MTK build system, the configs come from config.mk being included with per-chipset overrides, or from a separate default file. Let me search the whole mt_wifi7/src/mt_wifi/mk for where CONFIG_DOT11_HE_SUPPORT is assigned (maybe config_chipset.mk or a defconfig-style file).
+----------------------------------------
+[557][14:10:06][正文] 赋值不在这三个文件——全 mk 目录搜索赋值点。
+----------------------------------------
+[558][14:10:06][命令] Bash: {"command": "grep -rn \"CONFIG_DOT11_HE_SUPPORT\\s*=\\|CONFIG_DOT11_EHT_SUPPORT\\s*=\\|CONFIG_CFG_SUPPORT_FALCON_SR\\s*=\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\s*=\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ | wc -l", "description": "统计 4 个门控变量赋值点总量"}
+----------------------------------------
+[559][14:10:06][结果] {"output": "7\n"}
+----------------------------------------
+[560][14:10:06][步骤结束] turn=0 step=70 out=275tok TTFT=10126ms 流式=16007ms 结束方式=tool_use
+----------------------------------------
+[561][14:10:06][步骤开始] turn=0 step=71
+----------------------------------------
+[562][14:10:06][LLM请求] turnStep=0.71 messages=145 kind=loop
+----------------------------------------
+[563][14:10:22][用量] out=154 输入其他=402 缓存读=133760 缓存写=0 scope=turn
+----------------------------------------
+[564][14:10:22][思考] 
+----------------------------------------
+[565][14:10:22][命令] Bash: {"command": "grep -rn \"CONFIG_DOT11_HE_SUPPORT\\s*=\\|CONFIG_DOT11_EHT_SUPPORT\\s*=\\|CONFIG_CFG_SUPPORT_FALCON_SR\\s*=\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\s*=\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "列出 4 个门控变量全部 7 处赋值"}
+----------------------------------------
+[566][14:10:22][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_chipset.mk:27:# CONFIG_DOT11_HE_SUPPORT=n\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_chipset.mk:56:CONFIG_DOT11_HE_SUPPORT=y\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_chipset.mk:57:CONFIG_DOT11_EHT...(截断,共716字符,--full-result看全文)
+----------------------------------------
+[567][14:10:22][步骤结束] turn=0 step=71 out=154tok TTFT=11519ms 流式=4825ms 结束方式=tool_use
+----------------------------------------
+[568][14:10:22][消息] role=user origin=injection variant=todo_list_reminder id=None 内容: <system-reminder>
+The TodoList tool has not been updated recently. If you are working on tasks that benefit from progress tracking, consider using TodoList to update task status. Also consider clearing or rewriting the todo list if it has become stale and no longer matches the current work. Only use...(截断,共451字符,--full-result看全文)
+----------------------------------------
+[569][14:10:22][步骤开始] turn=0 step=72
+----------------------------------------
+[570][14:10:22][LLM请求] turnStep=0.72 messages=148 kind=loop
+----------------------------------------
+[571][14:10:51][用量] out=558 输入其他=419 缓存读=134272 缓存写=0 scope=turn
+----------------------------------------
+[572][14:10:51][思考] TodoList reminder ignored again (task forbids it).
+
+CONFIG_DOT11_HE_SUPPORT=y and CONFIG_DOT11_EHT_SUPPORT=y are set in config_chipset.mk at 56-57, 131-132, 215-216 (three chipset blocks — MT7992/MT7990/MT7988 or similar). But CONFIG_CFG_SUPPORT_FALCON_SR and CONFIG_ZERO_PKT_LOSS_SUPPORT assignments didn't appear in the grep! The 7 hits were all DOT11_HE/EHT. So where do CONFIG_CFG_SUPPORT_FALCON_SR and CONFIG_ZERO_PKT_LOSS_SUPPORT get set? Maybe in config_common.mk or elsewhere. Let me search the whole mk tree without the `=` constraint... Actually my grep had `\s*=` so assignment with spaces around = would match. Maybe they're set via a different pattern (e.g., "CONFIG_CFG_SUPPORT_FALCON_SR=y" matches). Hmm, but zero hits for those two. Let me search the whole mt_wifi7 mk tree (not just mk/) — maybe in config_ap.mk or a separate file. Actually wait — the earlier grep for CFG_SUPPORT_FALCON_SR (the -D macro) found config.mk:401-402 ifeq. The CONFIG_ variable might be set in config.mk itself before line 401? No — grep found only ifeq lines. Let me search more broadly.
+----------------------------------------
+[573][14:10:51][正文] CONFIG_DOT11_HE/EHT_SUPPORT=y 在 config_chipset.mk 三处芯片组块（56-57/131-132/215-216）。但 FALCON_SR 与 ZERO_PKT_LOSS 的 CONFIG_ 变量赋值未出现——继续全 mk 搜索。
+----------------------------------------
+[574][14:10:51][命令] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\|CONFIG_FTM_SUPPORT\\|CONFIG_MLR_SUPPORT\\|CONFIG_CFG_SUPPORT_FALCON_MURU\\|CONFIG_WIFI_MD_COEX_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/ | wc -l", "description": "统计剩余 6 个 CONFIG_ 变量全 mk 命中总量"}
+----------------------------------------
+[575][14:10:51][结果] {"output": "5\n"}
+----------------------------------------
+[576][14:10:51][步骤结束] turn=0 step=72 out=558tok TTFT=2843ms 流式=25708ms 结束方式=tool_use
+----------------------------------------
+[577][14:10:51][步骤开始] turn=0 step=73
+----------------------------------------
+[578][14:10:51][LLM请求] turnStep=0.73 messages=150 kind=loop
+----------------------------------------
+[579][14:11:29][用量] out=162 输入其他=95 缓存读=135168 缓存写=0 scope=turn
+----------------------------------------
+[580][14:11:29][思考] 
+----------------------------------------
+[581][14:11:29][命令] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\|CONFIG_FTM_SUPPORT\\|CONFIG_MLR_SUPPORT\\|CONFIG_CFG_SUPPORT_FALCON_MURU\\|CONFIG_WIFI_MD_COEX_SUPPORT\" package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/", "description": "列出 6 个 CONFIG_ 变量全部 5 处命中"}
+----------------------------------------
+[582][14:11:29][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_common.mk:223:CONFIG_FTM_SUPPORT=n\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk:401:ifeq ($(CONFIG_CFG_SUPPORT_FALCON_SR),y)\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk:495:ifeq ($(CONFIG_ZERO_PK...(截断,共514字符,--full-result看全文)
+----------------------------------------
+[583][14:11:29][步骤结束] turn=0 step=73 out=162tok TTFT=9788ms 流式=27797ms 结束方式=tool_use
+----------------------------------------
+[584][14:11:29][步骤开始] turn=0 step=74
+----------------------------------------
+[585][14:11:29][LLM请求] turnStep=0.74 messages=152 kind=loop
+----------------------------------------
+[586][14:12:48][用量] out=595 输入其他=212 缓存读=135424 缓存写=0 scope=turn
+----------------------------------------
+[587][14:12:48][思考] Interesting — CONFIG_CFG_SUPPORT_FALCON_SR, CONFIG_ZERO_PKT_LOSS_SUPPORT, CONFIG_MLR_SUPPORT, CONFIG_CFG_SUPPORT_FALCON_MURU, CONFIG_WIFI_MD_COEX_SUPPORT have NO assignment in mk/ at all! But the .o.cmd shows -DCFG_SUPPORT_FALCON_SR, -DZERO_PKT_LOSS_SUPPORT, -DMLR_SUPPORT, -DCFG_SUPPORT_FALCON_MURU are present!
+
+Wait — that means these CONFIG_ variables must be defined elsewhere (outside mk/), e.g., in the package Makefile (mt_wifi_ap/Makefile or mt_wifi_ap/config.mk or the OpenWrt package Makefile where CONFIG_* come from... no, these aren't kernel configs).
+
+Hmm. The OpenWrt package Makefile (package/mtk/drivers/mt_wifi7/Makefile or mt_wifi_ap/Makefile) may export these as make variables. In OpenWrt, package Makefiles define config options like CONFIG_MTK_WIFI7_... but the mk system's CONFIG_* names are MTK-internal. Let me search the whole mt_wifi7 tree (not just mk/) for where CONFIG_CFG_SUPPORT_FALCON_SR gets defined. Maybe in a defconfig-style file or in the top-level Makefile of the driver.
+
+Actually — the mk/config directory: config.mk includes config_common.mk, config_ap.mk, config_chipset.mk etc. And there might be a "config.mk" top-level that includes per-chipset defaults. The CONFIG_ values might be set with "?=" in some file. Let me search the entire mt_wifi7/src tree.
+----------------------------------------
+[588][14:12:48][正文] 奇怪：CONFIG_CFG_SUPPORT_FALCON_SR、CONFIG_ZERO_PKT_LOSS_SUPPORT、CONFIG_MLR_SUPPORT、CONFIG_CFG_SUPPORT_FALCON_MURU 在 mk/ 目录内**无任何赋值**，但 .o.cmd 里 -D 都在——赋值必在 mk/ 之外。全 mt_wifi7/src 树搜索。
+----------------------------------------
+[589][14:12:48][命令] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\" package/mtk/drivers/mt_wifi7/src/ | wc -l", "description": "全 mt_wifi7/src 统计 FALCON_SR 命中总量"}
+----------------------------------------
+[590][14:12:48][结果] {"output": "1\n"}
+----------------------------------------
+[591][14:12:48][步骤结束] turn=0 step=74 out=595tok TTFT=3363ms 流式=75598ms 结束方式=tool_use
+----------------------------------------
+[592][14:12:48][步骤开始] turn=0 step=75
+----------------------------------------
+[593][14:12:48][LLM请求] turnStep=0.75 messages=154 kind=loop
+----------------------------------------
+[594][14:13:13][用量] out=98 输入其他=53 缓存读=136192 缓存写=0 scope=turn
+----------------------------------------
+[595][14:13:13][思考] 
+----------------------------------------
+[596][14:13:13][命令] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\" package/mtk/drivers/mt_wifi7/src/", "description": "列出 FALCON_SR 唯一命中"}
+----------------------------------------
+[597][14:13:14][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk:401:ifeq ($(CONFIG_CFG_SUPPORT_FALCON_SR),y)\n"}
+----------------------------------------
+[598][14:13:14][步骤结束] turn=0 step=75 out=98tok TTFT=12148ms 流式=12844ms 结束方式=tool_use
+----------------------------------------
+[599][14:13:14][步骤开始] turn=0 step=76
+----------------------------------------
+[600][14:13:14][LLM请求] turnStep=0.76 messages=156 kind=loop
+----------------------------------------
+[601][14:17:38][用量] out=917 输入其他=79 缓存读=136320 缓存写=0 scope=turn
+----------------------------------------
+[602][14:17:38][思考] CONFIG_CFG_SUPPORT_FALCON_SR has only ONE hit in the entire mt_wifi7/src tree — the ifeq at config.mk:401. If the variable is never set, `ifeq ($(CONFIG_CFG_SUPPORT_FALCON_SR),y)` compares empty vs y → false → -DCFG_SUPPORT_FALCON_SR should NOT be added. But the .o.cmd HAS -DCFG_SUPPORT_FALCON_SR!
+
+So where does it come from? Possibilities:
+1. It's defined in the build environment — e.g., in mt_wifi_ap/Makefile (which is outside mt_wifi7/src? No — mt_wifi_ap is at package/mtk/drivers/mt_wifi7/src/mt_wifi_ap/). My grep covered package/mtk/drivers/mt_wifi7/src/ — that includes mt_wifi_ap. Hmm, but the grep only found 1 hit. Wait — let me double-check: is mt_wifi_ap under mt_wifi7/src? The 03 doc mentioned "mt_wifi_ap/Makefile:265 ccflags-y". Path: package/mtk/drivers/mt_wifi7/src/mt_wifi_ap/Makefile. My grep -rn covered package/mtk/drivers/mt_wifi7/src/ recursively. Only 1 hit. So CONFIG_CFG_SUPPORT_FALCON_SR isn't assigned anywhere in src/.
+
+2. It could come from the kernel .config via the OpenWrt package Makefile: the mt_wifi7 package Makefile (package/mtk/drivers/mt_wifi7/Makefile) might map OpenWrt config symbols into make variables passed to the driver build. Let me check package/mtk/drivers/mt_wifi7/Makefile.
+
+3. Or maybe the driver's config comes from .config directly: MTK build reads the OpenWrt .config? Actually the mk/config files are included via the driver's own Makefile system, and the CONFIG_* variables could be defined in config.mk itself at the top... no, grep found no assignment.
+
+Wait — maybe the value comes from the compile-tree's generated config: the mt_wifi build might generate a config from the OpenWrt .config. Let me look at mt_wifi_ap/Makefile to see how it invokes the mk system and where WFLAGS come from.
+
+Actually — simpler hypothesis: `config.mk:401` is inside an `ifeq ($(CONFIG_CHIPSET),...)` block or the chipset-specific config files (config_chipset.mk) set it. But we grepped config_chipset.mk for CONFIG_CFG_SUPPORT_FALCON_SR — no hits. Hmm.
+
+Let me look at the context around config.mk:401 and see which chipset block it's in, and check how config.mk gets its variables. Actually, a faster path: check the compile-tree's build log or the generated flags. The .o.cmd savedcmd line 1 shows the full gcc command with all -D flags. The source of WFLAGS is the mt_wifi make system. The mt_wifi_ap/Makefile:265 ccflags-y was mentioned in 03. Let me read mt_wifi_ap/Makefile to understand how the mt_wifi sub-make is invoked and how WFLAGS flow.
+----------------------------------------
+[603][14:17:38][正文] CONFIG_CFG_SUPPORT_FALCON_SR 在全 src 树仅 1 处（config.mk:401 的 ifeq），变量从未赋值，但 -D 却出现在 .o.cmd——传递链有中间环节没找到。读 config.mk:401 上下文 + mt_wifi_ap/Makefile 看 WFLAGS 来源。
+----------------------------------------
+[604][14:17:38][命令] Read: {"line_offset": 380, "n_lines": 40, "path": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk"}
+----------------------------------------
+[605][14:17:38][结果] {"output": "380\t#ifeq ($(CONFIG_WIFI_DBG_TXCMD),y)\n381\tWFLAGS += -I$(TOP_DIR)/common/dbg_txcmd/include\n382\tWFLAGS += -DCONFIG_WIFI_DBG_TXCMD\n383\t#endif\n384\t\n385\tifeq ($(CONFIG_FALCON_TXCMD_SUPPORT_DBG),y)\n386\tWFLAGS += -DCFG_SUPPORT_FALCON_TXCMD_DBG\n387\tendif\n388\t\n389\tifeq ($(CONF...(截断,共1182字符,--full-result看全文)
+----------------------------------------
+[606][14:17:38][步骤结束] turn=0 step=76 out=917tok TTFT=4366ms 流式=260165ms 结束方式=tool_use
+----------------------------------------
+[607][14:17:38][步骤开始] turn=0 step=77
+----------------------------------------
+[608][14:17:38][LLM请求] turnStep=0.77 messages=158 kind=loop
+----------------------------------------
+[609][14:17:54][用量] out=367 输入其他=575 缓存读=137216 缓存写=0 scope=turn
+----------------------------------------
+[610][14:17:54][思考] config.mk:389-391: CONFIG_FALCON_MURU_SUPPORT → -DCFG_SUPPORT_FALCON_MURU (note the variable name differs: CONFIG_FALCON_MURU_SUPPORT, not CONFIG_CFG_SUPPORT_FALCON_MURU!). My earlier grep pattern "CONFIG_CFG_SUPPORT_FALCON_MURU" didn't match "CONFIG_FALCON_MURU_SUPPORT". Let me find where CONFIG_FALCON_MURU_SUPPORT, CONFIG_CFG_SUPPORT_FALCON_SR, CONFIG_ZERO_PKT_LOSS_SUPPORT, CONFIG_MLR_SUPPORT are assigned. They might be in config_common.mk with different spellings, or in a per-chipset file, or passed from the OpenWrt package Makefile. Search for them.
+----------------------------------------
+[611][14:17:54][正文] 注意到变量名差异：390 行用 CONFIG_FALCON_MURU_SUPPORT（非 CFG_ 前缀）。搜这些变量名的赋值点。
+----------------------------------------
+[612][14:17:54][命令] Bash: {"command": "grep -rn \"CONFIG_FALCON_MURU_SUPPORT\\s*=\\|CONFIG_CFG_SUPPORT_FALCON_SR\\s*=\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\s*=\\|CONFIG_MLR_SUPPORT\\s*=\" package/mtk/drivers/mt_wifi7/src/ | wc -l", "description": "统计 4 个变量赋值全 src 总量"}
+----------------------------------------
+[613][14:17:54][结果] {"output": "5\n"}
+----------------------------------------
+[614][14:17:54][步骤结束] turn=0 step=77 out=367tok TTFT=4026ms 流式=11601ms 结束方式=tool_use
+----------------------------------------
+[615][14:17:54][步骤开始] turn=0 step=78
+----------------------------------------
+[616][14:17:54][LLM请求] turnStep=0.78 messages=160 kind=loop
+----------------------------------------
+[617][14:18:10][用量] out=146 输入其他=60 缓存读=138112 缓存写=0 scope=turn
+----------------------------------------
+[618][14:18:10][思考] 
+----------------------------------------
+[619][14:18:10][命令] Bash: {"command": "grep -rn \"CONFIG_FALCON_MURU_SUPPORT\\s*=\\|CONFIG_CFG_SUPPORT_FALCON_SR\\s*=\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\s*=\\|CONFIG_MLR_SUPPORT\\s*=\" package/mtk/drivers/mt_wifi7/src/", "description": "列出 4 个变量全部 5 处赋值"}
+----------------------------------------
+[620][14:18:10][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_common.mk:147:CONFIG_FALCON_MURU_SUPPORT=y\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_chipset.mk:21:# CONFIG_FALCON_MURU_SUPPORT=y\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config_chipset.mk:51:CONFIG_FAL...(截断,共528字符,--full-result看全文)
+----------------------------------------
+[621][14:18:10][步骤结束] turn=0 step=78 out=146tok TTFT=8877ms 流式=7263ms 结束方式=tool_use
+----------------------------------------
+[622][14:18:10][步骤开始] turn=0 step=79
+----------------------------------------
+[623][14:18:10][LLM请求] turnStep=0.79 messages=162 kind=loop
+----------------------------------------
+[624][14:18:45][用量] out=557 输入其他=289 缓存读=138240 缓存写=0 scope=turn
+----------------------------------------
+[625][14:18:45][思考] CONFIG_FALCON_MURU_SUPPORT=y found (config_common.mk:147 + config_chipset.mk 51/126/210). But CONFIG_CFG_SUPPORT_FALCON_SR, CONFIG_ZERO_PKT_LOSS_SUPPORT, CONFIG_MLR_SUPPORT still have NO assignments in src/. Yet -DCFG_SUPPORT_FALCON_SR, -DZERO_PKT_LOSS_SUPPORT, -DMLR_SUPPORT are all in the .o.cmd. So where are they set?!
+
+Possibilities:
+1. They're set in the compile tree's generated config — maybe the build generates a config file in build_dir (e.g., build_dir/.../mt_wifi7/mt_wifi/mk/config/...)? The compile might copy config files there.
+2. They might come from the OpenWrt package Makefile passing -D directly via ccflags-y in mt_wifi_ap/Makefile.
+3. They might be set in a file outside src/ — e.g., package/mtk/drivers/mt_wifi7/Makefile.
+
+Let me check the compile tree's mk directory — build_dir/.../mt_wifi7/mt_wifi/mk/config/config.mk — to see if the compiled copy differs from the source. Actually, the compile tree is a copy of the source. If the source has no assignment, the copy won't either.
+
+Wait — maybe there are other config files: the mt_wifi make system may include per-chipset configs like config_common.mk from a different location (e.g., mt_wifi_ap/). Let me search the whole package/mtk/drivers/mt_wifi7 directory (not just src/) for CONFIG_CFG_SUPPORT_FALCON_SR.
+----------------------------------------
+[626][14:18:45][正文] CONFIG_FALCON_MURU_SUPPORT=y 找到了，但 FALCON_SR/ZERO_PKT_LOSS/MLR 三个变量仍无赋值却已生效。扩大搜索范围到整个 mt_wifi7 包目录。
+----------------------------------------
+[627][14:18:45][命令] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\|CONFIG_MLR_SUPPORT\" package/mtk/drivers/mt_wifi7/ | wc -l", "description": "统计三个变量在 mt_wifi7 包内总量"}
+----------------------------------------
+[628][14:18:45][结果] {"output": "2\n"}
+----------------------------------------
+[629][14:18:45][步骤结束] turn=0 step=79 out=557tok TTFT=9880ms 流式=24235ms 结束方式=tool_use
+----------------------------------------
+[630][14:18:45][步骤开始] turn=0 step=80
+----------------------------------------
+[631][14:18:45][LLM请求] turnStep=0.80 messages=164 kind=loop
+----------------------------------------
+[632][14:19:00][用量] out=116 输入其他=92 缓存读=139008 缓存写=0 scope=turn
+----------------------------------------
+[633][14:19:00][思考] 
+----------------------------------------
+[634][14:19:00][命令] Bash: {"command": "grep -rn \"CONFIG_CFG_SUPPORT_FALCON_SR\\|CONFIG_ZERO_PKT_LOSS_SUPPORT\\|CONFIG_MLR_SUPPORT\" package/mtk/drivers/mt_wifi7/", "description": "列出三个变量全部 2 处命中"}
+----------------------------------------
+[635][14:19:00][结果] {"output": "package/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk:401:ifeq ($(CONFIG_CFG_SUPPORT_FALCON_SR),y)\npackage/mtk/drivers/mt_wifi7/src/mt_wifi/mk/config/config.mk:495:ifeq ($(CONFIG_ZERO_PKT_LOSS_SUPPORT),y)\n"}
+----------------------------------------
+[636][14:19:00][步骤结束] turn=0 step=80 out=116tok TTFT=8306ms 流式=6664ms 结束方式=tool_use
+----------------------------------------
+[637][14:19:00][步骤开始] turn=0 step=81
+----------------------------------------
+[638][14:19:00][LLM请求] turnStep=0.81 messages=166 kind=loop
+----------------------------------------
+[639][14:19:51][用量] out=591 输入其他=178 缓存读=139136 缓存写=0 scope=turn
+----------------------------------------
+[640][14:19:51][思考] Still only the ifeq lines (MLR_SUPPORT is at config_ap.mk:474 WFLAGS += -DMLR_SUPPORT unconditional). So CONFIG_CFG_SUPPORT_FALCON_SR and CONFIG_ZERO_PKT_LOSS_SUPPORT are NEVER assigned anywhere in the package. Yet the -D flags appear in .o.cmd.
+
+Hypothesis: the variables might be exported into the make environment from the OpenWrt package Makefile (package/mtk/drivers/mt_wifi7/Makefile), or from the OpenWrt .config via config symbols like CONFIG_MTK_WIFI7_* mapped to these names... Wait — in OpenWrt, when a package Makefile does `$(call Package/...)`, the .config symbol values appear as CONFIG_<SYMBOL> make variables inside the package build. So if the OpenWrt .config has a symbol named exactly CONFIG_CFG_SUPPORT_FALCON_SR... unlikely (they use CONFIG_MTK_WIFI7_ prefixes).
+
+Alternative: the mt_wifi driver's own Makefile (mt_wifi_ap/Makefile) may define these from its own configuration. Let me check mt_wifi_ap/Makefile — the driver's top-level makefile — for how it calls the mt_wifi sub-make and whether it defines CONFIG_CFG_SUPPORT_FALCON_SR or reads a config file.
+
+Actually, better: let me search for how WFLAGS or the mk config variables get their values — the mt_wifi make system reads config files from mk/config/. The compile command in .o.cmd's savedcmd line 1 will show `-C .../mt_wifi` or similar with make parameters. Let me read the first line of the .o.cmd (it's the saved cmd). It's a huge line. Let me extract just the beginning.
+----------------------------------------
+[641][14:19:51][正文] 两个变量（CONFIG_CFG_SUPPORT_FALCON_SR、CONFIG_ZERO_PKT_LOSS_SUPPORT）在包内仍无赋值但 -D 生效——从 .o.cmd 第 1 行 savedcmd 看编译命令的 make 参数来源。
+----------------------------------------
+[642][14:19:51][命令] Bash: {"command": "grep -n \"savedcmd\" build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mt_wifi7/mt_wifi/chip/mcu/.cmm_fw_uni_event.o.cmd | wc -l", "description": "统计 savedcmd 行数"}
+----------------------------------------
+[643][14:19:51][结果] {"output": "1\n"}
+----------------------------------------
+[644][14:19:51][步骤结束] turn=0 step=81 out=591tok TTFT=8300ms 流式=42751ms 结束方式=tool_use
+----------------------------------------
+[645][14:19:51][消息] role=user origin=injection variant=todo_list_reminder id=None 内容: <system-reminder>
+The TodoList tool has not been updated recently. If you are working on tasks that benefit from progress tracking, consider using TodoList to update task status. Also consider clearing or rewriting the todo list if it has become stale and no longer matches the current work. Only use...(截断,共451字符,--full-result看全文)
+----------------------------------------
+[646][14:19:51][步骤开始] turn=0 step=82
+----------------------------------------
+[647][14:19:51][LLM请求] turnStep=0.82 messages=169 kind=loop
+----------------------------------------
+[648][14:20:30][用量] out=369 输入其他=109 缓存读=139904 缓存写=0 scope=turn
+----------------------------------------
+[649][14:20:30][思考] TodoList reminder ignored (task forbids it). 1 savedcmd line — the whole compile command is on line 1 (huge line, >2000 chars likely). I need to see the beginning of it. Per the reading discipline: "超长单行（超 2000 字符）用 Read 读，截断时翻 output_path 读完整行". Let me use Read on the file — Read truncates long lines at 2000 chars. To get the beginning of the command, Read line 1. The savedcmd usually starts with "savedcmd_... := gcc ... -D... -c ...". The make invocation info (like -C dir) is not in the gcc command itself. Hmm — actually the gcc command contains `-I` paths which reveal the source dirs, and the `-D` flags. The make context (which Makefile) is not directly visible.
+
+Let me use Read on the first line of the .o.cmd to see the command's head.
+----------------------------------------
+[650][14:20:30][正文] savedcmd 在 1 行（超长行）。用 Read 读第 1 行看命令头部。
+----------------------------------------
+[651][14:20:30][命令] Read: {"line_offset": 1, "n_lines": 1, "path": "build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mt_wifi7/mt_wifi/chip/mcu/.cmm_fw_uni_event.o.cmd"}
+----------------------------------------
+[652][14:20:30][结果] {"output": "1\tsavedcmd_/mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353/build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/mt_wifi7/mt_wifi_ap/../mt_wifi/chip/mcu/cmm_fw_uni_event.o := aarch64-openwrt-linux-musl-gcc -Wp,-MMD,/mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20...(截断,共2144字符,--full-result看全文)
+----------------------------------------
+[653][14:20:30][步骤结束] turn=0 step=82 out=369tok TTFT=7717ms 流式=31298ms 结束方式=tool_use
+----------------------------------------
+[654][14:20:30][步骤开始] turn=0 step=83
+----------------------------------------
+[655][14:20:30][LLM请求] turnStep=0.83 messages=171 kind=loop
+----------------------------------------
