@@ -1,0 +1,687 @@
+                                                                                                                            RSS
+ MT7988A
+
+
+4.7          RSS
+
+4.7.1        Register Definition
+Module name: RSS2 Base address: (+0x15107000)
+
+       Address                     Name                          Width                                  Register Function
+      15107000     RSS2_GLO_CFG                                   32            RSS global configuration
+      15107008     RSS2_GLO_CFG3                                  32            RSS global configuration 3
+      15107020     RSS2_HASH_KEY_DW0                              32            RSS hash key DW0
+      15107024     RSS2_HASH_KEY_DW1                              32            RSS hash key DW1
+      15107028     RSS2_HASH_KEY_DW2                              32            RSS hash key DW2
+      1510702C     RSS2_HASH_KEY_DW3                              32            RSS hash key DW3
+      15107030     RSS2_HASH_KEY_DW4                              32            RSS hash key DW4
+      15107034     RSS2_HASH_KEY_DW5                              32            RSS hash key DW5
+      15107038     RSS2_HASH_KEY_DW6                              32            RSS hash key DW6
+      1510703C     RSS2_HASH_KEY_DW7                              32            RSS hash key DW7
+      15107040     RSS2_HASH_KEY_DW8                              32            RSS hash key DW8
+      15107044     RSS2_HASH_KEY_DW9                              32            RSS hash key DW9
+      15107050     RSS2_INDR_TABLE_DW0                            32            RSS indirection table DW0
+      15107054     RSS2_INDR_TABLE_DW1                            32            RSS indirection table DW1
+      15107058     RSS2_INDR_TABLE_DW2                            32            RSS indirection table DW2
+      1510705C     RSS2_INDR_TABLE_DW3                            32            RSS indirection table DW3
+      15107060     RSS2_INDR_TABLE_DW4                            32            RSS indirection table DW4
+      15107064     RSS2_INDR_TABLE_DW5                            32            RSS indirection table DW5
+      15107068     RSS2_INDR_TABLE_DW6                            32            RSS indirection table DW6
+      1510706C     RSS2_INDR_TABLE_DW7                            32            RSS indirection table DW7
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  1462
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                        RSS
+ MT7988A
+
+
+15107000          RSS2_GLO_CFG                                RSS global configuration                                                       1F1F3370
+   Bit      31     30       29       28        27        26       25        24       23        22        21       20         19   18     17      16
+ Name                                           IPV4_TUPLE_EN                                                                IPV6_TUPLE_EN
+  Type                                                  RW                                                                        RW
+ Reset                                1         1        1         1        1                                      1         1     1     1       1
+   Bit      15     14       13       12        11        10        9        8         7         6        5         4         3     2     1       0
+                                                                                                                         RSS_CF RSS_CF RSS_B RSS_E
+ Name                   IPV4_TYPE                             IPV6_TYPE                          INDR_TBL_SIZE
+                                                                                                                         G_RDY G_REQ USY NABLE
+  Type                     RW                                     RW                                    RW                   RO   RW    RO       RW
+ Reset             0        1         1                  0         1        1                   1        1         1         0     0     0       0
+
+
+  Bit(s)   Name                                               Description
+
+ 28:24     IPV4_TUPLE_EN                                      IPv4 Hash Tuple Global Enable
+
+                                                              This field controls which hash tuple is valid for IPv4 hash calculation. The
+                                                              invalid(disabled) tuple can be seem as 0x0 when calculating HASH.
+
+
+
+                                                              For example, when SIP is disabled, 2-tuple and 4-tuple hash will not
+                                                              consider SIP. Another example, when DPORT is disabled, 4-tuple hash will
+                                                              not consider DPORT.
+
+
+
+                                                              Bit Maps: {DPROT,SPORT,DIP,SIP,Reserved}
+
+                                                              Set the bits to 1 to enable corresponding hash tuple for hash calculation.
+
+                                                              Set the bits to 0 to disable corresponding hash tuple for hash calculation.
+
+                                                              5'b00000: Disable All
+
+                                                              5'b00010: Enable SIP for HASH
+
+                                                              5'b00100: Enable DIP for HASH
+
+                                                              5'b01000: Enable SPORT for HASH
+
+                                                              5'b10000: Enable DPORT for HASH
+
+                                                              5'b11111: Enable DPORT, SPORT, DIP, SIP for HASH
+
+                                                              Others: Combinations of the above hash tuple
+
+ 20:16     IPV6_TUPLE_EN                                      IPv6 Hash Tuple Global Enable
+
+                                                              This field controls which hash tuple is valid for IPv6 hash calculation.
+
+                                                              See description of IPV4_TUPLE_EN for more detail.
+
+
+
+                                                              Bit Maps: {DPROT,SPORT,DIP,SIP,Reserved}
+
+                                                              Set the bits to 1 to enable corresponding hash tuple for hash calculation.
+
+                                                              Set the bits to 0 to disable corresponding hash tuple for hash calculation.
+
+                                                              5'b00000: Disable All
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                              1463
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                        RSS
+MT7988A
+
+
+Bit(s)   Name                                             Description
+
+                                                          5'b00010: Enable SIP for HASH
+
+                                                          5'b00100: Enable DIP for HASH
+
+                                                          5'b01000: Enable SPORT for HASH
+
+                                                          5'b10000: Enable DPORT for HASH
+
+                                                          5'b11111: Enable DPORT, SPORT, DIP, SIP for HASH
+
+                                                          Others: Combinations of the above hash tuple
+
+14:12    IPV4_TYPE                                        IPv4 Hash Type Selection Flag
+
+                                                          This field controls the selection of hash 2-tuple and 4-tuple for different
+                                                          kinds of IPv4 packet.
+
+
+
+                                                          Bit Maps: {UDP 4-tuple,TCP4-tuple,IP 2-tuple}
+
+                                                          RSS performs the hash calculations as specified for the enabled case.
+
+                                                          For example, IPV4_TYPE=3'b011, RSS will use 4-tuple hash for IPv4 TCP
+                                                          packets and 2-tuple hash for IPv4 non-TCP packets (such as IPv4 fragment
+                                                          packet).
+
+                                                          3'b000: Disable IPv4 packets for RSS. RSS does not accept IPv4 packets
+
+                                                          3'b001: Enable IPv4 2-tuple hash
+
+                                                          3'b010: Enable TCP 4-tuple hash
+
+                                                          3'b100: Enable UDP 4-tuple hash
+
+                                                          3'b011: Enable IPv4 2-tuple hash + TCP 4-tuple hash
+
+                                                          3'b101: Enable IPv4 2-tuple hash + UDP 4-tuple hash
+
+                                                          3'b110: TCP 4-tuple hash + UDP 4-tuple hash
+
+                                                          3'b111: IPv4 2-tuple hash + TCP 4-tuple hash + UDP 4-tuple hash
+
+10:8     IPV6_TYPE                                        IPv6 Hash Type Selection Flag
+
+                                                          This field controls the selection of hash 2-tuple and 4-tuple for different
+                                                          kinds of IPv6 packet.
+
+                                                          Bit Maps: {UDP 4-tuple,TCP4-tuple,IP 2-tuple}
+
+                                                          See description of IPV4_TYPE for more detail.
+
+                                                          3'b000: Disable IPv6 packets for RSS. RSS does not accept IPv4 packets
+
+                                                          3'b001: Enable IPv6 2-tuple hash
+
+                                                          3'b010: Enable TCP 4-tuple hash
+
+                                                          3'b100: Enable UDP 4-tuple hash
+
+                                                          3'b011: Enable IPv6 2-tuple hash + TCP 4-tuple hash
+
+                                                          3'b101: Enable IPv6 2-tuple hash + UDP 4-tuple hash
+
+
+
+
+                 Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                              1464
+                 Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                         RSS
+MT7988A
+
+
+Bit(s)   Name                                             Description
+
+                                                          3'b110: TCP 4-tuple hash + UDP 4-tuple hash
+
+                                                          3'b111: IPv6 2-tuple hash + TCP 4-tuple hash + UDP 4-tuple hash
+
+ 6:4     INDR_TBL_SIZE                                    Change the size of indirection table.
+
+                                                          This register field affects how many bits of hash result will be used as the
+                                                          entry of indirection table.
+
+                                                          For example, INDR_TBL_SIZE=6 means RSS use only 6 bits of hash result
+                                                          as indirection table entry, which also means that indirection table has
+                                                          2^6=64 entries.
+
+                                                          3'd1: Indirection table size = 2 entries
+
+                                                          3'd2: Indirection table size = 4 entries
+
+                                                          3'd3: Indirection table size = 8 entries
+
+                                                          3'd4: Indirection table size = 16 entries
+
+                                                          3'd5: Indirection table size = 32 entries
+
+                                                          3'd6: Indirection table size = 64 entries
+
+                                                          3'd7: Indirection table size = 128 entries
+
+                                                          Other: Invalid value
+
+  3      RSS_CFG_RDY                                      RSS is ready to accept new register configuration.
+
+                                                          This register will be asserted after RSS accepts the request from
+                                                          RSS_CFG_REQ. See description of RSS_CFG_REQ for more details.
+
+                                                          0: Not Ready
+
+                                                          1: Ready
+
+  2      RSS_CFG_REQ                                      Request to change RSS register configuration.
+
+                                                          When request is asserted, RSS will be paused after the process of current
+                                                          packet has finished. Note that assert RSS_CFG_REQ is required before
+                                                          enabling RSS or changing other register setting (such as indirection table).
+                                                          Must wait until RSS_CFG_RDY=1 before changing RSS register value
+                                                          (including RSS_ENABLE).
+
+                                                          0: Request deassert
+
+                                                          1: Request assert
+
+  1      RSS_BUSY                                         RSS is working or not
+
+                                                          0: RSS IDLE
+
+                                                          1: RSS BUSY
+
+  0      RSS_ENABLE                                       Enables or disables RSS
+
+                                                          0: Disable RSS
+
+                                                          1: Enable RSS
+
+
+
+
+                 Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                               1465
+                 Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                       RSS
+ MT7988A
+
+
+  Bit(s)   Name                                                Description
+
+
+
+
+15107008          RSS2_GLO_CFG3                                RSS global configuration 3                                                 00008100
+  Bit      31      30        29        28       27        26       25        24          23     22        21       20          19   18   17     16
+                                                                                                                                              SPC_TA
+ Name                                                                       REV
+                                                                                                                                               G_EN
+ Type                                                                       RW                                                                 RW
+ Reset      0      0          0        0         0         0        0         0          0       0         0        0          0    0    0      0
+  Bit      15      14        13        12       11        10        9         8          7       6         5        4          3    2    1      0
+ Name                                                                        EXT_TPID
+ Type                                                                             RW
+ Reset      1      0          0        0         0         0        0         1          0       0         0        0          0    0    0      0
+
+
+  Bit(s)   Name                                                Description
+
+ 31:17     REV                                                 Reserved
+
+   16      SPC_TAG_EN                                          Special tag enable
+
+  15:0     EXT_TPID                                            User extended TPID
+
+
+
+
+15107020          RSS2_HASH_KEY_DW0                            RSS hash key DW0                                                          BEAC01FA
+  Bit      31      30        29        28       27        26       25        24          23     22        21       20          19   18   17     16
+ Name                                                                             DATA
+ Type                                                                             RW
+ Reset      1      0          1        1         1         1        1         0          1       0         1        0          1    1    0      0
+  Bit      15      14        13        12       11        10        9         8          7       6         5        4          3    2    1      0
+ Name                                                                             DATA
+ Type                                                                             RW
+ Reset      0      0          0        0         0         0        0         1          1       1         1        1          1    0    1      0
+
+
+  Bit(s)   Name                                                Description
+
+  31:0     DATA                                                Hash key bits 31~0
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                             1466
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   RSS
+ MT7988A
+
+
+15107024          RSS2_HASH_KEY_DW1                          RSS hash key DW1                                                          6A42B73B
+  Bit      31     30       29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      1        1        0         1         0        1         0          0       1         0        0          0    0    1    0
+  Bit      15     14       13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        1        1         0         1        1         1          0       0         1        1          1    0    1    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Hash key bits 63~32
+
+
+
+
+15107028          RSS2_HASH_KEY_DW2                          RSS hash key DW2                                                           8030F20C
+  Bit      31     30       29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        0        0         0         0        0         0          0       0         1        1          0    0    0    0
+  Bit      15     14       13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      1        1        1         0         0        1         0          0       0         0        0          1    1    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Hash key bits 95~64
+
+
+
+
+1510702C          RSS2_HASH_KEY_DW3                          RSS hash key DW3                                                          77CB2DA3
+  Bit      31     30       29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      1        1        1         0         1        1         1          1       1         0        0          1    0    1    1
+  Bit      15     14       13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        1        0         1         1        0         1          1       0         1        0          0    0    1    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Hash key bits 127~96
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1467
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   RSS
+ MT7988A
+
+
+15107030          RSS2_HASH_KEY_DW4                          RSS hash key DW4                                                          AE7B30B4
+  Bit      31     30       29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        1        0         1         1        1         0          0       1         1        1          1    0    1    1
+  Bit      15     14       13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        1        1         0         0        0         0          1       0         1        1          0    1    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Hash key bits 159~128
+
+
+
+
+15107034          RSS2_HASH_KEY_DW5                          RSS hash key DW5                                                          D0CA2BCB
+  Bit      31     30       29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      1        0        1         0         0        0         0          1       1         0        0          1    0    1    0
+  Bit      15     14       13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        1        0         1         0        1         1          1       1         0        0          1    0    1    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Hash key bits 191~160
+
+
+
+
+15107038          RSS2_HASH_KEY_DW6                          RSS hash key DW6                                                           43A38FB0
+  Bit      31     30       29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      1        0        0         0         0        1         1          1       0         1        0          0    0    1    1
+  Bit      15     14       13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        0        0         1         1        1         1          1       0         1        1          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Hash key bits 223~192
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1468
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   RSS
+ MT7988A
+
+
+1510703C          RSS2_HASH_KEY_DW7                          RSS hash key DW7                                                           4167253D
+  Bit      31     30       29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      1        0        0         0         0        0         1          0       1         1        0          0    1    1    1
+  Bit      15     14       13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        1        0         0         1        0         1          0       0         1        1          1    1    0    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Hash key bits 255~224
+
+
+
+
+15107040          RSS2_HASH_KEY_DW8                          RSS hash key DW8                                                           255B0EC2
+  Bit      31     30       29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        1        0         0         1        0         1          0       1         0        1          1    0    1    1
+  Bit      15     14       13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         1         1        1         0          1       1         0        0          0    0    1    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Hash key bits 287~256
+
+
+
+
+15107044          RSS2_HASH_KEY_DW9                          RSS hash key DW9                                                          6D5A56DA
+  Bit      31     30       29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      1        1        0         1         1        0         1          0       1         0        1          1    0    1    0
+  Bit      15     14       13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      1        0        1         0         1        1         0          1       1         0        1          1    0    1    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Hash key bits 319~288
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1469
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  RSS
+ MT7988A
+
+
+15107050          RSS2_INDR_TABLE_DW0                        RSS indirection table DW0                                                 DEADBEEF
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      1        0        1         1         1        1         0          1       0         1        0          1    1    0    1
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        1        1         1         1        1         0          1       1         1        0          1    1    1    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Indirection table entries 15~0
+
+                                                             Each entry has 2 bits
+
+
+
+
+15107054          RSS2_INDR_TABLE_DW1                        RSS indirection table DW1                                                 DEADBEEF
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      1        0        1         1         1        1         0          1       0         1        0          1    1    0    1
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        1        1         1         1        1         0          1       1         1        0          1    1    1    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Indirection table entries 31~16
+
+                                                             Each entry has 2 bits
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1470
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  RSS
+ MT7988A
+
+
+15107058          RSS2_INDR_TABLE_DW2                        RSS indirection table DW2                                                 DEADBEEF
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      1        0        1         1         1        1         0          1       0         1        0          1    1    0    1
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        1        1         1         1        1         0          1       1         1        0          1    1    1    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Indirection table entries 47~32
+
+                                                             Each entry has 2 bits
+
+
+
+
+1510705C          RSS2_INDR_TABLE_DW3                        RSS indirection table DW3                                                 DEADBEEF
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      1        0        1         1         1        1         0          1       0         1        0          1    1    0    1
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        1        1         1         1        1         0          1       1         1        0          1    1    1    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Indirection table entries 63~48
+
+                                                             Each entry has 2 bits
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1471
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  RSS
+ MT7988A
+
+
+15107060          RSS2_INDR_TABLE_DW4                        RSS indirection table DW4                                                 DEADBEEF
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      1        0        1         1         1        1         0          1       0         1        0          1    1    0    1
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        1        1         1         1        1         0          1       1         1        0          1    1    1    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Indirection table entries 79~64
+
+                                                             Each entry has 2 bits
+
+
+
+
+15107064          RSS2_INDR_TABLE_DW5                        RSS indirection table DW5                                                 DEADBEEF
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      1        0        1         1         1        1         0          1       0         1        0          1    1    0    1
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        1        1         1         1        1         0          1       1         1        0          1    1    1    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Indirection table entries 95~80
+
+                                                             Each entry has 2 bits
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1472
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  RSS
+ MT7988A
+
+
+15107068          RSS2_INDR_TABLE_DW6                        RSS indirection table DW6                                                 DEADBEEF
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      1        0        1         1         1        1         0          1       0         1        0          1    1    0    1
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        1        1         1         1        1         0          1       1         1        0          1    1    1    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Indirection table entries 111~96
+
+                                                             Each entry has 2 bits
+
+
+
+
+1510706C          RSS2_INDR_TABLE_DW7                        RSS indirection table DW7                                                 DEADBEEF
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      1        0        1         1         1        1         0          1       0         1        0          1    1    0    1
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      1      0        1        1         1         1        1         0          1       1         1        0          1    1    1    1
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Indirection table entries 127~112
+
+                                                             Each entry has 2 bits
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1473
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+

@@ -1,0 +1,3181 @@
+                                                                                                                            NETSYS
+ MT7988A
+
+
+
+4        Connectivity
+
+4.1          NETSYS
+
+4.1.1        Register Definition
+Module name: ETHDMASYS_SYSCTL Base address: (+0x1500_0000)
+
+       Address             Name                                Width                             Register Function
+      1500000C   REVISION_ID                                    32            ETHSYS revision identification
+      15000010   SYSCFG0                                        32            System configuration register 0
+      15000014   SYSCFG1                                        32            System configuration register 1
+      15000018   TESTSTAT0                                      32            Firmware test status 0
+      1500001C   TESTSTAT1                                      32            Firmware test status 1
+      15000024   BOOT_RELEASE                                   32            Release CPU's command to boot from SRAM
+      1500002C   CLKCFG0                                        32            Clock configuration register 0
+      15000030   CLKCFG1                                        32            Clock configuration register 1
+      15000034   RSTCTL                                         32            Reset control register
+      15000038   RSTSTAT                                        32            Reset status register
+      15000040   GPIO0_MODE                                     32            GPIO0 purpose selection
+      15000044   GPIO1_MODE                                     32            GPIO1 purpose selection
+      15000048   MEMO0                                          32            Memory0
+      1500004C   MEMO1                                          32            Memory1
+      15000050   MEMO2                                          32            Memory2
+      15000054   MEMO3                                          32            Memory3
+      15000058   MEMO4                                          32            Memory4
+      1500005C   MEMO5                                          32            Memory5
+      15000060   IOC_EN                                         32            NETSYS IO coherence enable register
+      15000064   BIST_CTRL                                      32            NETSYS Global BIST configuration register
+      15000068   BIST_NETSYS2EMI0                               32            NETSYS2EMI_M0 BIST configuration register 0
+      1500006C   BIST_NETSYS2EMI1                               32            NETSYS2EMI_M0 BIST configuration register 1
+      15000070   BIST_NETSYS2EMI2                               32            NETSYS2EMI_M1 BIST configuration register 0
+      15000074   BIST_NETSYS2EMI3                               32            NETSYS2EMI_M1 BIST configuration register 1
+      15000078   BIST_NETSYS2INFRA0                             32            NETSYS2INFRA BIST configuration register 0
+      1500007C   BIST_NETSYS2INFRA1                             32            NETSYS2INFRA BIST configuration register 1
+      15000080   AXICFG0                                        32            AXI sideband configuration register 0
+      15000084   AXICFG1                                        32            AXI sideband configuration register 1
+      15000088   GALSCFG0                                       32            GALS configuration register 0
+      1500008C   GALSCFG1                                       32            GALS configuration register 1
+      15000090   MISTAT                                         32            NETSYS bus MI status register
+      15000094   SI0STAT0                                       32            NETSYS bus SI status register 0
+      15000098   SI0STAT1                                       32            NETSYS bus SI status register 1
+      1500009C   SI0STAT2                                       32            NETSYS bus SI status register 2
+      150000A0   S2PSTAT0                                       32            NETSYS bus S2P status register 0
+      150000A4   S2PSTAT1                                       32            NETSYS bus S2P status register 1
+      150000A8   X2SSTAT0                                       32            NETSYS bus X2S status register 0
+      150000AC   X2SSTAT1                                       32            NETSYS bus X2S status register 1
+      150000B0   R2XCFG0                                        32            R2X configuration register 0
+      150000B4   R2XCFG1                                        32            R2X configuration register 1
+
+
+
+                 Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                     4
+                 Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                       NETSYS
+MT7988A
+
+
+  Address                   Name                          Width                                  Register Function
+ 150000B8   R2XSTAT0                                       32            R2X status register 0
+ 150000BC   R2XSTAT1                                       32            R2X status register 1
+ 150000C0   APBCFG                                         32            NETSYS_APB configuration register
+ 150000C4   APBSTAT                                        32            NETSYS_APB status register
+ 15000150   BIST_NETSYS2EMI4                               32            NETSYS2EMI_M2 BIST configuration register 0
+ 15000154   BIST_NETSYS2EMI5                               32            NETSYS2EMI_M2 BIST configuration register 1
+ 15000180   GALSCFG2                                       32            GALS configuration register 2
+ 150001C0   SI0STAT3                                       32            NETSYS bus SI status register 3
+ 150001C4   SI0STAT4                                       32            NETSYS bus SI status register 4
+ 150001C8   SI0STAT5                                       32            NETSYS bus SI status register 5
+ 150001CC   SI0STAT6                                       32            NETSYS bus SI status register 6
+ 150001D0   SI0STAT7                                       32            NETSYS bus SI status register 7
+
+
+
+
+            Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                5
+            Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 NETSYS
+ MT7988A
+
+
+1500000C          REVISION_ID                                ETHSYS revision identification                                             30000000
+  Bit      31      30      29        28        27       26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     ETHSYS_VER
+ Type                                                                           RO
+ Reset      0      0        1        1         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12        11       10        9         8        7         6         5        4          3    2    1    0
+ Name                              ETHSYS_VER                                                                 ETHSYS_ECO_ID
+ Type                                     RO                                                                          RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:8     ETHSYS_VER                                        ETHSYS revision number
+
+   7:0     ETHSYS_ECO_ID                                     ETHSYS ECO ID (IPM version in FPGA)
+
+
+
+
+15000010          SYSCFG0                                    System configuration register 0                                            00000000
+  Bit      31      30      29        28        27       26       25        24        23       22        21       20          19   18   17   16
+ Name                               TEST_CODE
+ Type                                     RW
+ Reset      0      0        0        0         0         0        0         0
+  Bit      15      14      13        12        11       10        9         8        7         6         5        4          3    2    1    0
+ Name
+ Type
+ Reset
+
+
+  Bit(s)   Name                                              Description
+
+ 31:24     TEST_CODE                                         Default value is from bootstrap and can be modified by software.
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                          6
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                        NETSYS
+ MT7988A
+
+
+15000014          SYSCFG1                                      System configuration register 1                                            00110014
+  Bit      31        30      29        28       27        26       25          24      23       22        21       20          19   18   17        16
+ Name                                                                   RSV1                                                             GE3_MODE
+ Type                                                                   RW                                                                    RW
+ Reset      0        0        0        0         0         0        0          0       0         0         0        1          0    0    0         1
+  Bit      15        14      13        12       11        10        9          8       7         6         5        4          3    2    1         0
+                                                                 SGMII_ SGMII_ SGMII_
+ Name      GE2_MODE         GE1_MODE            GE0_MODE         CONFI CONFI CONFI                                         RSV0
+                                                                  G_0    G_1    G_2
+ Type           RW                RW                 RW            RW        RW       RW                                       RW
+ Reset      0        0        0        0         0         0        0          0       0         0         0        1          0    1    0         0
+
+
+  Bit(s)   Name                                                Description
+
+ 31:18     RSV1                                                Reserved
+
+ 17:16     GE3_MODE                                            Gigabit Port #3 Mode
+
+                                                               Sets the interface mode on Gigabit port 3
+
+                                                               0: RGMII Mode (10/100/1000 Mbps)
+
+                                                               1: MII Mode (10/100 Mbps)
+
+                                                               2: Reverse MII Mode (10/100 Mbps)
+
+                                                               3: Reduced MII (10/100Mbps)
+
+ 15:14     GE2_MODE                                            Gigabit Port #2 Mode
+
+                                                               Sets the interface mode on Gigabit port 2
+
+                                                               0: RGMII Mode (10/100/1000 Mbps)
+
+                                                               1: MII Mode (10/100 Mbps)
+
+                                                               2: Reverse MII Mode (10/100 Mbps)
+
+                                                               3: Reduced MII (10/100Mbps)
+
+ 13:12     GE1_MODE                                            Gigabit Port #1 Mode
+
+                                                               Sets the interface mode on Gigabit port 1
+
+                                                               0: RGMII Mode (10/100/1000 Mbps)
+
+                                                               1: MII Mode (10/100 Mbps)
+
+                                                               2: Reverse MII Mode (10/100 Mbps)
+
+                                                               3: Reserved
+
+ 11:10     GE0_MODE                                            Gigabit Port #0 Mode
+
+                                                               Sets the interface mode on Gigabit port 0
+
+                                                               0: RGMII Mode (10/100/1000 Mbps)
+
+                                                               1: MII Mode (10/100 Mbps)
+
+                                                               2: Reverse MII Mode (10/100 Mbps)
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                 7
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 NETSYS
+ MT7988A
+
+
+  Bit(s)   Name                                              Description
+
+                                                             3: Reserved
+
+    9      SGMII_CONFIG_0                                    SGMII path enable of GMAC1
+
+                                                             0: SGMII disable
+
+                                                             1: SGMII enable
+
+    8      SGMII_CONFIG_1                                    SGMII path enable of GMAC2
+
+                                                             0: SGMII disable
+
+                                                             1: SGMII enable
+
+    7      SGMII_CONFIG_2                                    SGMII path enable of GMAC3
+
+                                                             0: SGMII disable
+
+                                                             1: SGMII enable
+
+   6:0     RSV0                                              Reserved
+
+
+
+
+15000018          TESTSTAT0                                  Firmware test status 0                                                     00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                      TESTSTAT0
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                      TESTSTAT0
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     TESTSTAT0                                         Firmware Test Status Register 0
+
+                                                             NOTE: This register is reset only by a power-on reset.
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                          8
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 NETSYS
+ MT7988A
+
+
+1500001C          TESTSTAT1                                  Firmware test status 1                                                     00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                      TESTSTAT1
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                      TESTSTAT1
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     TESTSTAT1                                         Firmware Test Status Register 1
+
+                                                             NOTE: This register is reset only by a power-on reset.
+
+
+
+
+15000024          BOOT_RELEASE                               Release CPU's command to boot from SRAM                                    00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                   BOOT_RELEASE
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                   BOOT_RELEASE
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     BOOT_RELEASE                                      Reserved
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                          9
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                    NETSYS
+ MT7988A
+
+
+1500002C          CLKCFG0                                    Clock configuration register 0                                                C4001FE0
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17      16
+ Name                    OSC_1US_DIV
+ Type                           RW
+ Reset      1      1        0        0         0         1
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1       0
+ Name
+ Type
+ Reset
+
+
+  Bit(s)   Name                                              Description
+
+ 31:26     OSC_1US_DIV                                       Oscillator 1 usec Divider
+
+                                                             Sets the maximum for the reference clock counter for either a 20 MHz or
+                                                             40 MHz external XTAL input. The count increments each 1usec (indicating
+                                                             1 MHz), up to the maximum, before resetting to zero. This counts the
+                                                             frequency of an external XTAL. This count is used to output a 32 kHz
+                                                             frequency to the REFCLK0 pin.
+
+                                                             0: Automatically generates a 1 usec system tick regardless of whether
+                                                             XTAL frequency is 20 MHz or 40 MHz.
+
+                                                             49: Default value for a reference 50 MHz clock.
+
+                                                             39: Default value for an external 40 MHz XTAL.
+
+                                                             19: Default value for an external 20 MHz XTAL.
+
+                                                             Others: Manual mode for tick generation.
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                             10
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                       NETSYS
+ MT7988A
+
+
+15000030          CLKCFG1                                    Clock configuration register 1                                                    FFFFFFFF
+  Bit       31     30      29        28       27        26       25        24        23       22        21       20          19     18    17      16
+                                                                                                                                                 ESW_C
+ Name
+                                                                                                                                                 LK_EN
+ Type                                                                                                                                             RW
+ Reset                                                                                                                                             1
+  Bit       15     14      13        12       11        10        9         8        7         6         5        4          3      2      1       0
+           WOCP WOCP WOCP                                                                                                                       XGP1_
+                                                     GP3_CL             GP1_CL GP2_CL FE_CLK                                      XGP3_ XGP2_
+ Name      U0_CL U1_CLK U2_CLK                                                                                                                  CLK_E
+                                                      K_EN               K_EN K_EN _EN                                            CLK_EN CLK_EN
+           K_EN _EN      _EN                                                                                                                      N
+ Type       RW    RW      RW                           RW                 RW        RW        RW                                   RW     RW      RW
+ Reset       1     1        1                            1                  1        1         1                                    1      1       1
+
+
+  Bit(s)   Name                                              Description
+
+   16      ESW_CLK_EN                                        Ethernet switch clock control
+
+                                                             1: Clock enable
+
+                                                             0: Clock disable
+
+   15      WOCPU0_CLK_EN                                     WOCPU clock control
+
+                                                             1: Clock enable
+
+                                                             0: Clock disable
+
+   14      WOCPU1_CLK_EN                                     WOCPU clock control
+
+                                                             1: Clock enable
+
+                                                             0: Clock disable
+
+   13      WOCPU2_CLK_EN                                     WOCPU clock control
+
+                                                             1: Clock enable
+
+                                                             0: Clock disable
+
+   10      GP3_CLK_EN                                        Giga port 3 clock control
+
+                                                             1: Clock enable
+
+                                                             0: Clock disable
+
+    8      GP1_CLK_EN                                        Giga port 1 clock control
+
+                                                             1: Clock enable
+
+                                                             0: Clock disable
+
+    7      GP2_CLK_EN                                        Giga port 2 clock control
+
+                                                             1: Clock enable
+
+                                                             0: Clock disable
+
+    6      FE_CLK_EN                                         Frame Engine clock control
+
+                                                             1: Clock enable
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                11
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+                                                         0: Clock disable
+
+  2      XGP3_CLK_EN                                     10 Giga port 3 clock control
+
+                                                         1: Clock enable
+
+                                                         0: Clock disable
+
+  1      XGP2_CLK_EN                                     10 Giga port 2 clock control
+
+                                                         1: Clock enable
+
+                                                         0: Clock disable
+
+  0      XGP1_CLK_EN                                     10 Giga port 1 clock control
+
+                                                         1: Clock enable
+
+                                                         0: Clock disable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  12
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   NETSYS
+ MT7988A
+
+
+15000034          RSTCTL                                       Reset control register                                                     00000004
+  Bit      31      30        29        28       27        26       25        24        23       22        21       20          19   18   17   16
+      PPE2_R PPE1_R PPE0_R                             WDMA WDMA WDMA GMAC_
+ Name
+        ST     ST     ST                               2_RST 1_RST 0_RST RST
+ Type      RW     RW        RW                           RW        RW       RW        RW
+ Reset      0      0          0                            0        0         0        0
+  Bit      15      14        13        12       11        10        9         8        7         6         5        4          3    2    1    0
+                                                                          PMTR_
+ Name                                                                                        FE_RST
+                                                                           RST
+ Type                                                                       RW                  RW
+ Reset                                                                        0                  0
+
+
+  Bit(s)   Name                                                Description
+
+   31      PPE2_RST                                            PPE2 reset control
+
+                                                               1: Reset assert
+
+                                                               0: Reset de-assert
+
+   30      PPE1_RST                                            PPE1 reset control
+
+                                                               1: Reset assert
+
+                                                               0: Reset de-assert
+
+   29      PPE0_RST                                            PPE0 reset control
+
+                                                               1: Reset assert
+
+                                                               0: Reset de-assert
+
+   26      WDMA2_RST                                           WDMA2 reset control
+
+                                                               1: Reset assert
+
+                                                               0: Reset de-assert
+
+   25      WDMA1_RST                                           WDMA1 reset control
+
+                                                               1: Reset assert
+
+                                                               0: Reset de-assert
+
+   24      WDMA0_RST                                           WDMA0 reset control
+
+                                                               1: Reset assert
+
+                                                               0: Reset de-assert
+
+   23      GMAC_RST                                            GMAC reset control
+
+                                                               1: Reset assert
+
+                                                               0: Reset de-assert
+
+    8      PMTR_RST                                            PMTR reset control
+
+                                                               1: Reset assert
+
+                                                               0: Reset de-assert
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                            13
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                     NETSYS
+ MT7988A
+
+
+  Bit(s)   Name                                               Description
+
+    6      FE_RST                                             Frame Engine reset control
+
+                                                              1: Reset assert
+
+                                                              0: Reset de-assert
+
+
+
+
+15000038          RSTSTAT                                     Reset status register                                                         00000000
+  Bit      31       30      29        28       27        26       25        24        23       22        21       20          19    18     17   16
+ Name
+ Type
+ Reset
+  Bit      15       14      13        12       11        10        9         8        7         6         5        4          3      2     1    0
+                                                                                                                                   SWSYS
+ Name
+                                                                                                                                    RST
+ Type                                                                                                                              W1C
+ Reset                                                                                                                               0
+
+
+  Bit(s)   Name                                               Description
+
+    2      SWSYSRST                                           Software system reset occurred
+
+                                                              This bit will be set if software reset the chip by writing to the RSTSYS bit
+                                                              in RSTCTL. Writing a '1' will clear this bit. Writing a '0' has not effect.
+
+                                                              NOTE: This register is reset only by a power on reset.
+
+                                                              0: Have no effect.
+
+                                                              1: Clear this bit.
+
+
+
+
+                     Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                              14
+                     Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                NETSYS
+ MT7988A
+
+
+15000040          GPIO0_MODE                                GPIO0 purpose selection                                                    00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                    GPIO0_MODE
+ Type                                                                          RW
+ Reset      0      0       0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                    GPIO0_MODE
+ Type                                                                          RW
+ Reset      0      0       0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                             Description
+
+  31:0     GPIO0_MODE                                       Depend on SB_FIFO_SW_RD_EN.
+
+                                                            If SB_FIFO_SW_RD_EN=0: Reserved
+
+                                                            If SB_FIFO_SW_RD_EN=1: Side band FIFO read LSB
+
+
+
+
+15000044          GPIO1_MODE                                GPIO1 purpose selection                                                    00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                    GPIO1_MODE
+ Type                                                                          RW
+ Reset      0      0       0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                    GPIO1_MODE
+ Type                                                                          RW
+ Reset      0      0       0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                             Description
+
+  31:0     GPIO1_MODE                                       Depend on SB_FIFO_SW_RD_EN.
+
+                                                            If SB_FIFO_SW_RD_EN=0: Reserved
+
+                                                            If SB_FIFO_SW_RD_EN=1: Side band FIFO read MSB
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         15
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 NETSYS
+ MT7988A
+
+
+15000048          MEMO0                                      Memory0                                                                    00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                       MEMO0
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                       MEMO0
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     MEMO0                                             Memory0
+
+
+
+
+1500004C          MEMO1                                      Memory1                                                                    00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                       MEMO1
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                       MEMO1
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     MEMO1                                             Memory1
+
+
+
+
+15000050          MEMO2                                      Memory2                                                                    00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                       MEMO2
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                       MEMO2
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     MEMO2                                             Memory2 (utif_in debug read)
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                          16
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 NETSYS
+ MT7988A
+
+
+15000054          MEMO3                                      Memory3                                                                    00000000
+  Bit       31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                       MEMO3
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit       15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                       MEMO3
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     MEMO3                                             Memory3 (utif_out debug read)
+
+
+
+
+15000058          MEMO4                                      Memory4                                                                    00000000
+  Bit       31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+           MEMO
+ Name
+             4
+ Type       RW
+ Reset      0
+  Bit       15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name
+ Type
+ Reset
+
+
+  Bit(s)   Name                                              Description
+
+   31      MEMO4                                             Memory4 (MCUSYS_DBG_SEL0)
+
+
+
+
+1500005C          MEMO5                                      Memory5                                                                    00000000
+  Bit       31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                       MEMO5
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit       15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                       MEMO5
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     MEMO5                                             Memory5 (MCUSYS_DBG_SEL1)
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                          17
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 NETSYS
+ MT7988A
+
+
+15000060          IOC_EN                                     NETSYS IO coherence enable register                                        00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+      GLOBA
+ Name L_IOC_
+        EN
+ Type      RW
+ Reset      0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+                                           WOCP                        EDMA1 EDMA0 MDMA WDMA WDMA                       ADMA
+                                                  WED1_ WED0_ FDMA_                                       PPE1_I PPE0_I
+ Name                                      U_IOC_                      _IOC_E _IOC_E _IOC_E 1_IOC_ 0_IOC_               _IOC_E
+                                                  IOC_EN IOC_EN IOC_EN                                    OC_EN OC_EN
+                                             EN                           N      N      N     EN     EN                    N
+ Type                                         RW       RW        RW       RW        RW        RW       RW        RW          RW   RW   RW   RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+   31      GLOBAL_IOC_EN                                     Global IOC enable
+
+                                                             0: Disable
+
+                                                             1: Enable
+
+   11      WOCPU_IOC_EN                                      WOCPU IOC enable
+
+                                                             Only valid when GLOBAL_IOC_EN = 1
+
+                                                             0: Disable
+
+                                                             1: Enable
+
+   10      WED1_IOC_EN                                       WED1 IOC enable
+
+                                                             Only valid when GLOBAL_IOC_EN = 1
+
+                                                             0: Disable
+
+                                                             1: Enable
+
+    9      WED0_IOC_EN                                       WED0 IOC enable
+
+                                                             Only valid when GLOBAL_IOC_EN = 1
+
+                                                             0: Disable
+
+                                                             1: Enable
+
+    8      FDMA_IOC_EN                                       FDMA IOC enable
+
+                                                             Only valid when GLOBAL_IOC_EN = 1
+
+                                                             0: Disable
+
+                                                             1: Enable
+
+    7      EDMA1_IOC_EN                                      EDMA1 IOC enable
+
+                                                             Only valid when GLOBAL_IOC_EN = 1
+
+                                                             0: Disable
+
+                                                             1: Enable
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                          18
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+  6      EDMA0_IOC_EN                                    EDMA0 IOC enable
+
+                                                         Only valid when GLOBAL_IOC_EN = 1
+
+                                                         0: Disable
+
+                                                         1: Enable
+
+  5      MDMA_IOC_EN                                     MDMA IOC enable
+
+                                                         Only valid when GLOBAL_IOC_EN = 1
+
+                                                         0: Disable
+
+                                                         1: Enable
+
+  4      WDMA1_IOC_EN                                    WDMA1 IOC enable
+
+                                                         Only valid when GLOBAL_IOC_EN = 1
+
+                                                         0: Disable
+
+                                                         1: Enable
+
+  3      WDMA0_IOC_EN                                    WDMA0 IOC enable
+
+                                                         Only valid when GLOBAL_IOC_EN = 1
+
+                                                         0: Disable
+
+                                                         1: Enable
+
+  2      PPE1_IOC_EN                                     PPE1 IOC enable
+
+                                                         Only valid when GLOBAL_IOC_EN = 1
+
+                                                         0: Disable
+
+                                                         1: Enable
+
+  1      PPE0_IOC_EN                                     PPE0 IOC enable
+
+                                                         Only valid when GLOBAL_IOC_EN = 1
+
+                                                         0: Disable
+
+                                                         1: Enable
+
+  0      ADMA_IOC_EN                                     ADMA IOC enable
+
+                                                         Only valid when GLOBAL_IOC_EN = 1
+
+                                                         0: Disable
+
+                                                         1: Enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  19
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                       NETSYS
+ MT7988A
+
+
+15000064          BIST_CTRL                                   NETSYS Global BIST configuration register                                      00000000
+  Bit      31       30      29        28       27        26       25        24        23       22        21       20          19     18     17    16
+      INFRA2
+      NETSYS
+ Name
+      _NEAR
+       _FULL
+ Type      RO
+ Reset      0
+  Bit      15       14      13        12       11        10        9         8        7         6         5        4          3      2      1      0
+                                                             NETSYS                                NETSYS                                 NETSYS
+                  NETSYS NETSYS NETSYS                NETSYS        NETSYS                  NETSYS        NETSYS                   NETSYS        NETSYS
+                                                             2EMI_                                 2EMI_                                  2EMI_
+                  2INFRA 2INFRA 2INFRA                2EMI_         2EMI_                   2EMI_         2EMI_                    2EMI_         2EMI_
+ Name                                                        M2_BIS                                M1_BIS                                 M0_BIS
+                  _BIST_ _BIST_ _BIST_                M2_BIS        M2_BIS                  M1_BIS        M1_BIS                   M0_BIS        M0_BI
+                                                             T_DON                                 T_DON                                  T_DON
+                    FAIL DONE     EN                  T_FAIL         T_EN                   T_FAIL         T_EN                    T_FAIL        ST_EN
+                                                               E                                     E                                      E
+ Type              RO       RO       RW                  RO       RO       RW                  RO        RO       RW                 RO    RO     RW
+ Reset              0        0        0                   0        0         0                  0         0        0                 0      0      0
+
+
+  Bit(s)   Name                                               Description
+
+   31      INFRA2NETSYS_NEAR_FULL                             INFRA2NETSYS GALS read data FIFO near full flag
+
+   14      NETSYS2INFRA_BIST_FAIL                             Asserted when NETSYS2INFRA BIST test fails.
+
+                                                              Only valid when NETSYS2INFRA_BIST_DONE = 1
+
+   13      NETSYS2INFRA_BIST_DONE                             Asserted when NETSYS2INFRA BIST test finishes
+
+   12      NETSYS2INFRA_BIST_EN                               Starts NETSYS2INFRA BIST test
+
+                                                              0: Disable
+
+                                                              1: Enable
+
+   10      NETSYS2EMI_M2_BIST_FAIL                            Asserted when NETSYS2EMI_M2 BIST test fails.
+
+                                                              Only valid when NETSYS2EMI_M2_BIST_DONE = 1
+
+    9      NETSYS2EMI_M2_BIST_DONE                            Asserted when NETSYS2EMI_M2 BIST test finishes
+
+    8      NETSYS2EMI_M2_BIST_EN                              Starts NETSYS2EMI_M2 BIST test
+
+                                                              0: Disable
+
+                                                              1: Enable
+
+    6      NETSYS2EMI_M1_BIST_FAIL                            Asserted when NETSYS2EMI_M1 BIST test fails.
+
+                                                              Only valid when NETSYS2EMI_M1_BIST_DONE = 1
+
+    5      NETSYS2EMI_M1_BIST_DONE                            Asserted when NETSYS2EMI_M1 BIST test finishes
+
+    4      NETSYS2EMI_M1_BIST_EN                              Starts NETSYS2EMI_M1 BIST test
+
+                                                              0: Disable
+
+                                                              1: Enable
+
+    2      NETSYS2EMI_M0_BIST_FAIL                            Asserted when NETSYS2EMI_M0 BIST test fails.
+
+                                                              Only valid when NETSYS2EMI_M0_BIST_DONE = 1
+
+    1      NETSYS2EMI_M0_BIST_DONE                            Asserted when NETSYS2EMI_M0 BIST test finishes
+
+
+
+
+                     Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                20
+                     Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+  0      NETSYS2EMI_M0_BIST_EN                           Starts NETSYS2EMI_M0 BIST test
+
+                                                         0: Disable
+
+                                                         1: Enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  21
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                              NETSYS
+ MT7988A
+
+
+15000068          BIST_NETSYS2EMI0                              NETSYS2EMI_M0 BIST configuration register 0                                     00000000
+  Bit       31        30      29        28       27        26       25        24        23        22       21        20         19        18   17        16
+                                                                                                                            NETSYS2EMI_ NETSYS2EMI_
+ Name                                                                                                                       M0_AWULTRA M0_AWDOMAI
+                                                                                                                                _EN        N_EN
+ Type                                                                                                                                RW             RW
+ Reset                                                                                                                          0         0    0         0
+  Bit       15        14      13        12       11        10        9         8        7         6         5        4          3         2    1         0
+           NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+                                                                                               NETSYS2EMI_
+ Name      M0_AWUSER_ M0_AWPROT_ M0_AWCACHE M0_AWBURST M0_AWSIZE_E M0_AWADDR_ M0_AWLEN_E
+                                                                                               M0_AWID_EN
+               EN          EN          _EN         _EN          N          EN           N
+ Type            RW                RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset       0        0        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+
+
+  Bit(s)   Name                                                 Description
+
+ 19:18     NETSYS2EMI_M0_AWULTRA_EN                             Tests NETSYS2EMI_M0 awultra signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+ 17:16     NETSYS2EMI_M0_AWDOMAIN_EN                            Tests NETSYS2EMI_M0 awdomain signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+ 15:14     NETSYS2EMI_M0_AWUSER_EN                              Tests NETSYS2EMI_M0 awuser signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+ 13:12     NETSYS2EMI_M0_AWPROT_EN                              Tests NETSYS2EMI_M0 awprot signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: 7 enable
+
+                                                                2'b11: 0 enable
+
+ 11:10     NETSYS2EMI_M0_AWCACHE_EN                             Tests NETSYS2EMI_M0 awcache signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+   9:8     NETSYS2EMI_M0_AWBURST_EN                             Tests NETSYS2EMI_M0 awburst signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: INCR(01) enable
+
+
+
+
+                       Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                       22
+                       Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+                                                         2'b10: WRAP(10) enable
+
+                                                         2'b11: FIXED(00) enable
+
+ 7:6     NETSYS2EMI_M0_AWSIZE_EN                         Tests NETSYS2EMI_M0 awsize signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 7 enable
+
+                                                         2'b11: 0 enable
+
+ 5:4     NETSYS2EMI_M0_AWADDR_EN                         Tests NETSYS2EMI_M0 awaddr signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 0xFFFFF800 enable
+
+                                                         2'b10: 0xFFFFFFFF enable
+
+                                                         2'b11: 0x00000000 enable
+
+ 3:2     NETSYS2EMI_M0_AWLEN_EN                          Tests NETSYS2EMI_M0 awlen signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+ 1:0     NETSYS2EMI_M0_AWID_EN                           Tests NETSYS2EMI_M0 awid signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  23
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                             NETSYS
+ MT7988A
+
+
+1500006C          BIST_NETSYS2EMI1                             NETSYS2EMI_M0 BIST configuration register 1                                     00000000
+  Bit      31        30      29        28       27        26       25        24        23        22       21        20         19        18   17        16
+                                                                          NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+                          NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+ Name                                                                     M0_WDATA_E M0_ARULTRA_ M0_ARDOMAI
+                          M0_RRESP_EN M0_RDATA_EN M0_BRESP_EN M0_WSTRB_EN
+                                                                               N          EN         N_EN
+ Type                             RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset                        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+  Bit      15        14      13        12       11        10        9         8        7         6         5        4          3         2    1         0
+      NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_              NETSYS2EMI_
+                                                      NETSYS2EMI_              NETSYS2EMI_ NETSYS2EMI_
+ Name M0_ARUSER_E M0_ARPROT_E M0_ARCACHE_ M0_ARBURST_              M0_ARADDR_E
+                                                      M0_ARSIZE_EN             M0_ARLEN_EN M0_ARID_EN
+           N           N          EN          EN                        N
+ Type           RW                RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset      0        0        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+
+
+  Bit(s)   Name                                                Description
+
+ 29:28     NETSYS2EMI_M0_RRESP_EN                              Tests NETSYS2EMI_M0 rresp signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: 11 enable
+
+                                                               2'b11: 00 enable
+
+ 27:26     NETSYS2EMI_M0_RDATA_EN                              Tests NETSYS2EMI_M0 rdata signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+ 25:24     NETSYS2EMI_M0_BRESP_EN                              Tests NETSYS2EMI_M0 bresp signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: 11 enable
+
+                                                               2'b11: 00 enable
+
+ 23:22     NETSYS2EMI_M0_WSTRB_EN                              Tests NETSYS2EMI_M0 wstrb signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+ 21:20     NETSYS2EMI_M0_WDATA_EN                              Tests NETSYS2EMI_M0 wdata signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                      24
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+19:18    NETSYS2EMI_M0_ARULTRA_EN                        Tests NETSYS2EMI_M0 arultra signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+17:16    NETSYS2EMI_M0_ARDOMAIN_EN                       Tests NETSYS2EMI_M0 ardomain signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+15:14    NETSYS2EMI_M0_ARUSER_EN                         Tests NETSYS2EMI_M0 aruser signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+13:12    NETSYS2EMI_M0_ARPROT_EN                         Tests NETSYS2EMI_M0 arprot signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 7 enable
+
+                                                         2'b11: 0 enable
+
+11:10    NETSYS2EMI_M0_ARCACHE_EN                        Tests NETSYS2EMI_M0 arcache signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+ 9:8     NETSYS2EMI_M0_ARBURST_EN                        Tests NETSYS2EMI_M0 arburst signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: INCR(01) enable
+
+                                                         2'b10: WRAP(10) enable
+
+                                                         2'b11: FIXED(00) enable
+
+ 7:6     NETSYS2EMI_M0_ARSIZE_EN                         Tests NETSYS2EMI_M0 arsize signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 7 enable
+
+                                                         2'b11: 0 enable
+
+ 5:4     NETSYS2EMI_M0_ARADDR_EN                         Tests NETSYS2EMI_M0 araddr signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 0xFFFFF800 enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  25
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+                                                         2'b10: 0xFFFFFFFF enable
+
+                                                         2'b11: 0x00000000 enable
+
+ 3:2     NETSYS2EMI_M0_ARLEN_EN                          Tests NETSYS2EMI_M0 arlen signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+ 1:0     NETSYS2EMI_M0_ARID_EN                           Tests NETSYS2EMI_M0 arid signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  26
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                              NETSYS
+ MT7988A
+
+
+15000070          BIST_NETSYS2EMI2                              NETSYS2EMI_M1 BIST configuration register 0                                     00000000
+  Bit       31        30      29        28       27        26       25        24        23        22       21        20         19        18   17        16
+                                                                                                                            NETSYS2EMI_ NETSYS2EMI_
+ Name                                                                                                                       M1_AWULTRA M1_AWDOMAI
+                                                                                                                                _EN        N_EN
+ Type                                                                                                                                RW             RW
+ Reset                                                                                                                          0         0    0         0
+  Bit       15        14      13        12       11        10        9         8        7         6         5        4          3         2    1         0
+           NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+                                                                                               NETSYS2EMI_
+ Name      M1_AWUSER_ M1_AWPROT_ M1_AWCACHE M1_AWBURST M1_AWSIZE_E M1_AWADDR_ M1_AWLEN_E
+                                                                                               M1_AWID_EN
+               EN          EN          _EN         _EN          N          EN           N
+ Type            RW                RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset       0        0        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+
+
+  Bit(s)   Name                                                 Description
+
+ 19:18     NETSYS2EMI_M1_AWULTRA_EN                             Tests NETSYS2EMI_M1 awultra signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+ 17:16     NETSYS2EMI_M1_AWDOMAIN_EN                            Tests NETSYS2EMI_M1 awdomain signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+ 15:14     NETSYS2EMI_M1_AWUSER_EN                              Tests NETSYS2EMI_M1 awuser signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+ 13:12     NETSYS2EMI_M1_AWPROT_EN                              Tests NETSYS2EMI_M1 awprot signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: 7 enable
+
+                                                                2'b11: 0 enable
+
+ 11:10     NETSYS2EMI_M1_AWCACHE_EN                             Tests NETSYS2EMI_M1 awcache signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+   9:8     NETSYS2EMI_M1_AWBURST_EN                             Tests NETSYS2EMI_M1 awburst signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: INCR(01) enable
+
+
+
+
+                       Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                       27
+                       Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+                                                         2'b10: WRAP(10) enable
+
+                                                         2'b11: FIXED(00) enable
+
+ 7:6     NETSYS2EMI_M1_AWSIZE_EN                         Tests NETSYS2EMI_M1 awsize signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 7 enable
+
+                                                         2'b11: 0 enable
+
+ 5:4     NETSYS2EMI_M1_AWADDR_EN                         Tests NETSYS2EMI_M1 awaddr signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 0xFFFFF800 enable
+
+                                                         2'b10: 0xFFFFFFFF enable
+
+                                                         2'b11: 0x00000000 enable
+
+ 3:2     NETSYS2EMI_M1_AWLEN_EN                          Tests NETSYS2EMI_M1 awlen signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+ 1:0     NETSYS2EMI_M1_AWID_EN                           Tests NETSYS2EMI_M1 awid signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  28
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                             NETSYS
+ MT7988A
+
+
+15000074          BIST_NETSYS2EMI3                             NETSYS2EMI_M1 BIST configuration register 1                                     00000000
+  Bit      31        30      29        28       27        26       25        24        23        22       21        20         19        18   17        16
+                                                                          NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+                          NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+ Name                                                                     M1_WDATA_E M1_ARULTRA_ M1_ARDOMAI
+                          M1_RRESP_EN M1_RDATA_EN M1_BRESP_EN M1_WSTRB_EN
+                                                                               N          EN         N_EN
+ Type                             RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset                        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+  Bit      15        14      13        12       11        10        9         8        7         6         5        4          3         2    1         0
+      NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_              NETSYS2EMI_
+                                                      NETSYS2EMI_              NETSYS2EMI_ NETSYS2EMI_
+ Name M1_ARUSER_E M1_ARPROT_E M1_ARCACHE_ M1_ARBURST_              M1_ARADDR_E
+                                                      M1_ARSIZE_EN             M1_ARLEN_EN M1_ARID_EN
+           N           N          EN          EN                        N
+ Type           RW                RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset      0        0        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+
+
+  Bit(s)   Name                                                Description
+
+ 29:28     NETSYS2EMI_M1_RRESP_EN                              Tests NETSYS2EMI_M1 rresp signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: 11 enable
+
+                                                               2'b11: 00 enable
+
+ 27:26     NETSYS2EMI_M1_RDATA_EN                              Tests NETSYS2EMI_M1 rdata signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+ 25:24     NETSYS2EMI_M1_BRESP_EN                              Tests NETSYS2EMI_M1 bresp signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: 11 enable
+
+                                                               2'b11: 00 enable
+
+ 23:22     NETSYS2EMI_M1_WSTRB_EN                              Tests NETSYS2EMI_M1 wstrb signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+ 21:20     NETSYS2EMI_M1_WDATA_EN                              Tests NETSYS2EMI_M1 wdata signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                      29
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+19:18    NETSYS2EMI_M1_ARULTRA_EN                        Tests NETSYS2EMI_M1 arultra signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+17:16    NETSYS2EMI_M1_ARDOMAIN_EN                       Tests NETSYS2EMI_M1 ardomain signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+15:14    NETSYS2EMI_M1_ARUSER_EN                         Tests NETSYS2EMI_M1 aruser signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+13:12    NETSYS2EMI_M1_ARPROT_EN                         Tests NETSYS2EMI_M1 arprot signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 7 enable
+
+                                                         2'b11: 0 enable
+
+11:10    NETSYS2EMI_M1_ARCACHE_EN                        Tests NETSYS2EMI_M1 arcache signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+ 9:8     NETSYS2EMI_M1_ARBURST_EN                        Tests NETSYS2EMI_M1 arburst signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: INCR(01) enable
+
+                                                         2'b10: WRAP(10) enable
+
+                                                         2'b11: FIXED(00) enable
+
+ 7:6     NETSYS2EMI_M1_ARSIZE_EN                         Tests NETSYS2EMI_M1 arsize signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 7 enable
+
+                                                         2'b11: 0 enable
+
+ 5:4     NETSYS2EMI_M1_ARADDR_EN                         Tests NETSYS2EMI_M1 araddr signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 0xFFFFF800 enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  30
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+                                                         2'b10: 0xFFFFFFFF enable
+
+                                                         2'b11: 0x00000000 enable
+
+ 3:2     NETSYS2EMI_M1_ARLEN_EN                          Tests NETSYS2EMI_M1 arlen signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+ 1:0     NETSYS2EMI_M1_ARID_EN                           Tests NETSYS2EMI_M1 arid signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  31
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                             NETSYS
+ MT7988A
+
+
+15000078          BIST_NETSYS2INFRA0                           NETSYS2INFRA BIST configuration register 0                                      00000000
+  Bit      31        30      29        28       27        26       25        24        23        22       21        20         19        18   17        16
+                                                                                                                                       NETSYS2INFRA
+                                                                                                                          NETSYS2INFRA
+ Name                                                                                                                                  _AWDOMAIN_
+                                                                                                                          _AWULTRA_EN
+                                                                                                                                            EN
+ Type                                                                                                                               RW             RW
+ Reset                                                                                                                         0         0    0         0
+  Bit      15        14      13        12       11        10        9         8        7         6         5        4          3         2    1         0
+      NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA
+ Name
+      _AWUSER_EN _AWPROT_EN _AWCACHE_EN _AWBURST_EN _AWSIZE_EN _AWADDR_EN _AWLEN_EN               _AWID_EN
+ Type           RW                RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset      0        0        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+
+
+  Bit(s)   Name                                                Description
+
+ 19:18     NETSYS2INFRA_AWULTRA_EN                             Tests NETSYS2INFRA awultra signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: F enable
+
+                                                               2'b11: 0 enable
+
+ 17:16     NETSYS2INFRA_AWDOMAIN_EN                            Tests NETSYS2INFRA awdomain signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: F enable
+
+                                                               2'b11: 0 enable
+
+ 15:14     NETSYS2INFRA_AWUSER_EN                              Tests NETSYS2INFRA awuser signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: F enable
+
+                                                               2'b11: 0 enable
+
+ 13:12     NETSYS2INFRA_AWPROT_EN                              Tests NETSYS2INFRA awprot signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: 7 enable
+
+                                                               2'b11: 0 enable
+
+ 11:10     NETSYS2INFRA_AWCACHE_EN                             Tests NETSYS2INFRA awcache signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: F enable
+
+                                                               2'b11: 0 enable
+
+   9:8     NETSYS2INFRA_AWBURST_EN                             Tests NETSYS2INFRA awburst signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: INCR(01) enable
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                      32
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+                                                         2'b10: WRAP(10) enable
+
+                                                         2'b11: FIXED(00) enable
+
+ 7:6     NETSYS2INFRA_AWSIZE_EN                          Tests NETSYS2INFRA awsize signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 7 enable
+
+                                                         2'b11: 0 enable
+
+ 5:4     NETSYS2INFRA_AWADDR_EN                          Tests NETSYS2INFRA awaddr signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 0xFFFFF800 enable
+
+                                                         2'b10: 0xFFFFFFFF enable
+
+                                                         2'b11: 0x00000000 enable
+
+ 3:2     NETSYS2INFRA_AWLEN_EN                           Tests NETSYS2INFRA awlen signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+ 1:0     NETSYS2INFRA_AWID_EN                            Tests NETSYS2INFRA awid signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  33
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                             NETSYS
+ MT7988A
+
+
+1500007C          BIST_NETSYS2INFRA1                           NETSYS2INFRA BIST configuration register 1                                      00000000
+  Bit      31        30      29        28       27        26       25        24        23        22       21        20         19        18   17        16
+                                                                                                        NETSYS2INFRA
+                          NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA
+ Name                                                                                                   _ARDOMAIN_E
+                           _RRESP_EN    _RDATA_EN    _BRESP_EN    _WSTRB_EN _WDATA_EN _ARULTRA_EN
+                                                                                                             N
+ Type                             RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset                        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+  Bit      15        14      13        12       11        10        9         8        7         6         5        4          3         2    1         0
+      NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA
+ Name
+      _ARUSER_EN _ARPROT_EN _ARCACHE_EN _ARBURST_EN _ARSIZE_EN _ARADDR_EN _ARLEN_EN                _ARID_EN
+ Type           RW                RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset      0        0        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+
+
+  Bit(s)   Name                                                Description
+
+ 29:28     NETSYS2INFRA_RRESP_EN                               Tests NETSYS2INFRA rresp signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: 11 enable
+
+                                                               2'b11: 00 enable
+
+ 27:26     NETSYS2INFRA_RDATA_EN                               Tests NETSYS2INFRA rdata signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+ 25:24     NETSYS2INFRA_BRESP_EN                               Tests NETSYS2INFRA bresp signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: 11 enable
+
+                                                               2'b11: 00 enable
+
+ 23:22     NETSYS2INFRA_WSTRB_EN                               Tests NETSYS2INFRA wstrb signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+ 21:20     NETSYS2INFRA_WDATA_EN                               Tests NETSYS2INFRA wdata signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                      34
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                          NETSYS
+MT7988A
+
+
+Bit(s)   Name                                             Description
+
+19:18    NETSYS2INFRA_ARULTRA_EN                          Tests NETSYS2INFRA arultra signal
+
+                                                          2'b00: Designed functional pattern enable
+
+                                                          2'b01: F enable
+
+                                                          2'b11: 0 enable
+
+17:16    NETSYS2INFRA_ARDOMAIN_EN                         Tests NETSYS2INFRA ardomain signal
+
+                                                          2'b00: Designed functional pattern enable
+
+                                                          2'b01: F enable
+
+                                                          2'b11: 0 enable
+
+15:14    NETSYS2INFRA_ARUSER_EN                           Tests NETSYS2INFRA aruser signal
+
+                                                          2'b00: Designed functional pattern enable
+
+                                                          2'b01: F enable
+
+                                                          2'b11: 0 enable
+
+13:12    NETSYS2INFRA_ARPROT_EN                           Tests NETSYS2INFRA arprot signal
+
+                                                          2'b00: Designed functional pattern enable
+
+                                                          2'b01: 7 enable
+
+                                                          2'b11: 0 enable
+
+11:10    NETSYS2INFRA_ARCACHE_EN                          Tests NETSYS2INFRA arcache signal
+
+                                                          2'b00: Designed functional pattern enable
+
+                                                          2'b01: F enable
+
+                                                          2'b11: 0 enable
+
+ 9:8     NETSYS2INFRA_ARBURST_EN                          Tests NETSYS2INFRA arburst signal
+
+                                                          2'b00: Designed functional pattern enable
+
+                                                          2'b01: INCR(01) enable
+
+                                                          2'b10: WRAP(10) enable
+
+                                                          2'b11: FIXED(00) enable
+
+ 7:6     NETSYS2INFRA_ARSIZE_EN                           Tests NETSYS2INFRA arsize signal
+
+                                                          2'b00: Designed functional pattern enable
+
+                                                          2'b01: 7 enable
+
+                                                          2'b11: 0 enable
+
+ 5:4     NETSYS2INFRA_ARADDR_EN                           Tests NETSYS2INFRA araddr signal
+
+                                                          2'b00: Designed functional pattern enable
+
+                                                          2'b01: 0xFFFFF800 enable
+
+
+
+
+                 Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                   35
+                 Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                          NETSYS
+MT7988A
+
+
+Bit(s)   Name                                             Description
+
+                                                          2'b10: 0xFFFFFFFF enable
+
+                                                          2'b11: 0x00000000 enable
+
+ 3:2     NETSYS2INFRA_ARLEN_EN                            Tests NETSYS2INFRA arlen signal
+
+                                                          2'b00: Designed functional pattern enable
+
+                                                          2'b01: F enable
+
+                                                          2'b11: 0 enable
+
+ 1:0     NETSYS2INFRA_ARID_EN                             Tests NETSYS2INFRA arid signal
+
+                                                          2'b00: Designed functional pattern enable
+
+                                                          2'b01: F enable
+
+                                                          2'b11: 0 enable
+
+
+
+
+                 Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                   36
+                 Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                        NETSYS
+ MT7988A
+
+
+15000080          AXICFG0                                      AXI sideband configuration register 0                                           00000000
+  Bit      31        30      29        28       27        26        25       24        23        22       21        20         19   18        17   16
+ Name
+ Type
+ Reset
+  Bit      15        14      13        12       11        10        9         8        7         6         5        4          3    2         1    0
+      ADMA_M_ARF ADMA_M_ARU                                                         ADMA_M_AW ADMA_M_AW
+ Name                                                ADMA_M_ARDOMAIN                                                            ADMA_M_AWDOMAIN
+         LUSH       LTRA                                                               FLUSH     ULTRA
+ Type           RW                RW                           RW                           RW                 RW                        RW
+ Reset      0        0        0        0         0         0        0         0        0         0         0        0          0    0         0    0
+
+
+  Bit(s)   Name                                                Description
+
+ 15:14     ADMA_M_ARFLUSH                                      ADMA arflush
+
+ 13:12     ADMA_M_ARULTRA                                      ADMA arultra
+
+  11:8     ADMA_M_ARDOMAIN                                     ADMA ardomain
+
+   7:6     ADMA_M_AWFLUSH                                      ADMA awflush
+
+   5:4     ADMA_M_AWULTRA                                      ADMA awultra
+
+   3:0     ADMA_M_AWDOMAIN                                     ADMA awdomain
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                 37
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                           NETSYS
+ MT7988A
+
+
+15000084          AXICFG1                                       AXI sideband configuration register 1                                             00000000
+  Bit       31        30      29        28       27        26        25       24        23        22       21        20         19     18        17   16
+           PPE1_M_ARFL PPE1_M_ARUL                                                   PPE1_M_AWFL PPE1_M_AWUL
+ Name                                                 PPE1_M_ARDOMAIN                                                               PPE1_M_AWDOMAIN
+               USH         TRA                                                           USH          TRA
+ Type            RW                RW                           RW                           RW                 RW                          RW
+ Reset      0         0        0        0         0         0        0         0        0         0         0        0          0       0        0    0
+  Bit       15        14      13        12       11        10        9         8        7         6         5        4          3       2        1    0
+           PPE0_M_ARFL PPE0_M_ARUL                                                   PPE0_M_AWFL PPE0_M_AWUL
+ Name                                                 PPE0_M_ARDOMAIN                                                               PPE0_M_AWDOMAIN
+               USH         TRA                                                           USH          TRA
+ Type            RW                RW                           RW                           RW                 RW                          RW
+ Reset      0         0        0        0         0         0        0         0        0         0         0        0          0       0        0    0
+
+
+  Bit(s)   Name                                                 Description
+
+ 31:30     PPE1_M_ARFLUSH                                       PPE1 arflush
+
+ 29:28     PPE1_M_ARULTRA                                       PPE1 arultra
+
+ 27:24     PPE1_M_ARDOMAIN                                      PPE1 ardomain
+
+ 23:22     PPE1_M_AWFLUSH                                       PPE1 awflush
+
+ 21:20     PPE1_M_AWULTRA                                       PPE1 awultra
+
+ 19:16     PPE1_M_AWDOMAIN                                      PPE1 awdomain
+
+ 15:14     PPE0_M_ARFLUSH                                       PPE0 arflush
+
+ 13:12     PPE0_M_ARULTRA                                       PPE0 arultra
+
+  11:8     PPE0_M_ARDOMAIN                                      PPE0 ardomain
+
+   7:6     PPE0_M_AWFLUSH                                       PPE0 awflush
+
+   5:4     PPE0_M_AWULTRA                                       PPE0 awultra
+
+   3:0     PPE0_M_AWDOMAIN                                      PPE0 awdomain
+
+
+
+
+                       Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                    38
+                       Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                            NETSYS
+ MT7988A
+
+
+15000088          GALSCFG0                                    GALS configuration register 0                                                   21002100
+  Bit      31      30       29        28       27        26       25        24        23        22       21        20         19        18   17        16
+                                                               NETSYS NETSYS
+                                                               2EMI_ 2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+                  NETSYS2EMI_M1_IDLE
+ Name                                                          M1_O M1_SA M1_SLV_SYNC M1_MST_SYNC M1_ARFLUSH_ M1_AWFLUSH
+                        _MASK
+                                                               UTPUT MPLE_     _SEL        _SEL       THRE        _THRE
+                                                                _TIE   SEL
+ Type                      RW                                     RW       RW              RW                 RW                   RW             RW
+ Reset              0        1        0                            0         1        0         0         0        0          0         0    0         0
+  Bit      15      14       13        12       11        10        9         8        7         6         5        4          3         2    1         0
+                                                                         NETSYS
+                                                                         2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+                  NETSYS2EMI_M0_IDLE
+ Name                                                                    M0_SA M0_SLV_SYNC M0_MST_SYNC M0_ARFLUSH_ M0_AWFLUSH
+                        _MASK
+                                                                         MPLE_     _SEL        _SEL       THRE        _THRE
+                                                                          SEL
+ Type                      RW                                              RW              RW                 RW                   RW             RW
+ Reset              0        1        0                                      1        0         0         0        0          0         0    0         0
+
+
+  Bit(s)   Name                                               Description
+
+ 30:28     NETSYS2EMI_M1_IDLE_MASK                            Idle signal mask
+
+                                                              [2]: NETSYS2EMI_M1_BIST_idle
+
+                                                              [1]: NETSYS2EMI_M1_slpprot_idle
+
+                                                              [0]: NETSYS2EMI_M1_axi_idle
+
+   25      NETSYS2EMI_M1_OUTPUT_TIE                           NETSYS2EMI_M1 GALS output ties to 0 for debug power correlation
+                                                              mode
+
+                                                              1'b0: disable
+
+                                                              1'b1: enable output ties to 0
+
+   24      NETSYS2EMI_M1_SAMPLE_SEL                           NETSYS2EMI_M1 GALS select first step of sample clock edge of master
+                                                              & slaver synchronizer
+
+ 23:22     NETSYS2EMI_M1_SLV_SYNC_SEL                         NETSYS2EMI_M1 GALS slaver synchronizer step
+
+ 21:20     NETSYS2EMI_M1_MST_SYNC_SEL                         NETSYS2EMI_M1 GALS master synchronizer step
+
+ 19:18     NETSYS2EMI_M1_ARFLUSH_THRE                         NETSYS2EMI_M1 GALS read FIFO near full threshold
+
+ 17:16     NETSYS2EMI_M1_AWFLUSH_THRE                         NETSYS2EMI_M1 GALS write FIFO near full threshold
+
+ 14:12     NETSYS2EMI_M0_IDLE_MASK                            Idle signal mask
+
+                                                              [2]: NETSYS2EMI_M0_BIST_idle
+
+                                                              [1]: NETSYS2EMI_M0_slpprot_idle
+
+                                                              [0]: NETSYS2EMI_M0_axi_idle
+
+    8      NETSYS2EMI_M0_SAMPLE_SEL                           NETSYS2EMI_M0 GALS select first step of sample clock edge of master
+                                                              & slaver synchronizer
+
+   7:6     NETSYS2EMI_M0_SLV_SYNC_SEL                         NETSYS2EMI_M0 GALS slaver synchronizer step
+
+   5:4     NETSYS2EMI_M0_MST_SYNC_SEL                         NETSYS2EMI_M0 GALS master synchronizer step
+
+
+
+
+                     Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                     39
+                     Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+ 3:2     NETSYS2EMI_M0_ARFLUSH_THRE                      NETSYS2EMI_M0 GALS read FIFO near full threshold
+
+ 1:0     NETSYS2EMI_M0_AWFLUSH_THRE                      NETSYS2EMI_M0 GALS write FIFO near full threshold
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  40
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                                NETSYS
+ MT7988A
+
+
+1500008C          GALSCFG1                                   GALS configuration register 1                                                        01002100
+  Bit      31      30      29        28       27        26       25        24        23        22       21        20         19        18        17        16
+                                                              INFRA2
+                                                              NETSYS INFRA2
+                                                                            INFRA2NETSYS INFRA2NETSYS
+                        INFRA2NETSYS                          _RFIFO NETSYS
+ Name                                                                       _SLV_SYNC_SE _MST_SYNC_SE INFRA2NETSYS_RFIFO_THRE
+                         _IDLE_MASK                           _NEAR _SAMP
+                                                                                  L            L
+                                                              _FULL_ LE_SEL
+                                                                EN
+ Type                           RW                               RW       RW              RW                 RW                             RW
+ Reset                      0        0                            0         1        0         0         0        0          0         0         0         0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3         2         1         0
+                                                              NETSYS NETSYS
+                                                                            NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA NETSYS2INFRA
+                NETSYS2INFRA_IDLE_M                           2INFRA 2INFRA
+ Name                                                                       _SLV_SYNC_SE _MST_SYNC_SE _ARFLUSH_THR _AWFLUSH_TH
+                        ASK                                   _OUTP _SAMP
+                                                                                  L           L             E           RE
+                                                              UT_TIE LE_SEL
+ Type                     RW                                     RW       RW              RW                 RW                   RW                  RW
+ Reset             0        1        0                            0         1        0         0         0        0          0         0         0         0
+
+
+  Bit(s)   Name                                              Description
+
+ 29:28     INFRA2NETSYS_IDLE_MASK                            Idle signal mask
+
+                                                             [1]: INFRA2NETSYS_BIST_idle
+
+                                                             [0]: INFRA2NETSYS_slpprot_idle
+
+   25      INFRA2NETSYS_RFIFO_NEAR_FULL_EN INFRA2NETSYS GALS read data FIFO near full control enable
+
+   24      INFRA2NETSYS_SAMPLE_SEL                           INFRA2NETSYS GALS select first step of sample clock edge of master &
+                                                             slaver synchronizer
+
+ 23:22     INFRA2NETSYS_SLV_SYNC_SEL                         INFRA2NETSYS GALS slaver synchronizer step
+
+ 21:20     INFRA2NETSYS_MST_SYNC_SEL                         INFRA2NETSYS GALS master synchronizer step
+
+ 19:16     INFRA2NETSYS_RFIFO_THRE                           INFRA2NETSYS GALS read data FIFO near full threshold
+
+ 14:12     NETSYS2INFRA_IDLE_MASK                            Idle signal mask
+
+                                                             [2]: NETSYS2INFRA_BIST_idle
+
+                                                             [1]: NETSYS2INFRA_slpprot_idle
+
+                                                             [0]: NETSYS2INFRA_axi_idle
+
+    9      NETSYS2INFRA_OUTPUT_TIE                           NETSYS2INFRA GALS output ties to 0 for debug power correlation mode
+
+                                                             1'b0: Disable
+
+                                                             1'b1: Enable output ties to 0
+
+    8      NETSYS2INFRA_SAMPLE_SEL                           NETSYS2INFRA GALS select first step of sample clock edge of master &
+                                                             slaver synchronizer
+
+   7:6     NETSYS2INFRA_SLV_SYNC_SEL                         NETSYS2INFRA GALS slaver synchronizer step
+
+   5:4     NETSYS2INFRA_MST_SYNC_SEL                         NETSYS2INFRA GALS master synchronizer step
+
+   3:2     NETSYS2INFRA_ARFLUSH_THRE                         NETSYS2INFRA GALS read FIFO near full threshold
+
+   1:0     NETSYS2INFRA_AWFLUSH_THRE                         NETSYS2INFRA GALS write FIFO near full threshold
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                         41
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  42
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                      NETSYS
+ MT7988A
+
+
+15000090          MISTAT                                     NETSYS bus MI status register                                                  00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19     18     17    16
+                                                                                                                                                MAS_U
+                                                                                                                                  MAS_U MAS_U
+                                                                                                                                                P0_ER
+ Name                                                                                                                             P2_ERR P1_ERR
+                                                                                                                                                R_FLG
+                                                                                                                                   _FLGA _FLGA
+                                                                                                                                                  A
+ Type                                                                                                                              RO     RO     RO
+ Reset                                                                                                                              0      0      0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3      2      1      0
+                       SLV_MI SLV_MI                        SLV_MI SLV_MI                   MAS_ MAS_ MAS_                         MAS_ MAS_ MAS_
+                SLV_MI                               SLV_MI
+                        1_ERR 1_ERR                          0_ERR 0_ERR                   MI1_L MI1_ER MI1_ER                    MI0_L MI0_ER MI0_E
+                1_LOCK                               0_LOCK
+ Name                  MID_S MID_S                          MID_S MID_S                    OCK_E RMID_ RMID_                      OCK_E RMID_ RRMID
+                _ERR_F                               _ERR_F
+                       ET_RIR ET_BIR                        ET_RIR ET_BIR                  RR_FLA SET_RI SET_BI                   RR_FLA SET_RI _SET_B
+                  LAG                                  LAG
+                          Q      Q                             Q      Q                      G      RQ     RQ                       G      RQ     IRQ
+ Type             RO       RO       RO                  RO       RO        RO                 RO        RO       RO                RO     RO     RO
+ Reset             0        0        0                   0        0         0                  0         0        0                 0      0      0
+
+
+  Bit(s)   Name                                              Description
+
+   18      MAS_UP2_ERR_FLGA                                  MAS_UP1 detects error
+
+   17      MAS_UP1_ERR_FLGA                                  MAS_UP0 detects error
+
+   16      MAS_UP0_ERR_FLGA                                  MAS_UP0 detects error
+
+   14      SLV_MI1_LOCK_ERR_FLAG                             SLV_MI detects lock error
+
+   13      SLV_MI1_ERRMID_SET_RIRQ                           SLV_MI detects error MID from slave in R channel
+
+   12      SLV_MI1_ERRMID_SET_BIRQ                           SLV_MI detects error MID from slave in B channel
+
+   10      SLV_MI0_LOCK_ERR_FLAG                             SLV_MI detects lock error
+
+    9      SLV_MI0_ERRMID_SET_RIRQ                           SLV_MI detects error MID from slave in R channel
+
+    8      SLV_MI0_ERRMID_SET_BIRQ                           SLV_MI detects error MID from slave in B channel
+
+    6      MAS_MI1_LOCK_ERR_FLAG                             MAS_MI1 detects lock error
+
+    5      MAS_MI1_ERRMID_SET_RIRQ                           MAS_MI1 detects error MID from slave in R channel
+
+    4      MAS_MI1_ERRMID_SET_BIRQ                           MAS_MI1 detects error MID from slave in B channel
+
+    2      MAS_MI0_LOCK_ERR_FLAG                             MAS_MI0 detects lock error
+
+    1      MAS_MI0_ERRMID_SET_RIRQ                           MAS_MI0 detects error MID from slave in R channel
+
+    0      MAS_MI0_ERRMID_SET_BIRQ                           MAS_MI0 detects error MID from slave in B channel
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                               43
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                       NETSYS
+ MT7988A
+
+
+15000094          SI0STAT0                                   NETSYS bus SI status register 0                                                  00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19    18     17      16
+ Name                                                                                                                         SLV_SI_VIO_ID
+ Type                                                                                                                              RO
+ Reset                                                                                                            0          0     0          0   0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3     2          1   0
+                                                                                                                                      SLV_SI
+                                                                                                                        SLV_SI SLV_SI
+                                                                                                                                      _VIO_
+ Name                                      SLV_SI_VIO_ID                                              SLV_SI_VIO_WAY_EN _VIO_ _VIO_R
+                                                                                                                                      DECER
+                                                                                                                         WR      D
+                                                                                                                                        R
+ Type                                              RO                                                            RO                RO     RO      RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0     0          0   0
+
+
+  Bit(s)   Name                                              Description
+
+  20:6     SLV_SI_VIO_ID                                     SLV_SI violation ID
+
+   5:3     SLV_SI_VIO_WAY_EN                                 SLV_SI violation way_en
+
+    2      SLV_SI_VIO_WR                                     SLV_SI violation write transaction
+
+    1      SLV_SI_VIO_RD                                     SLV_SI violation read transaction
+
+    0      SLV_SI_VIO_DECERR                                 SLV_SI violation decode error
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                44
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  NETSYS
+ MT7988A
+
+
+15000098          SI0STAT1                                   NETSYS bus SI status register 1                                            00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17    16
+                                                                                                                                            MAS_S
+ Name                                                                                                                                       I0_VIO
+                                                                                                                                              _ID
+ Type                                                                                                                                        RO
+ Reset                                                                                                                                        0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1      0
+                                                                                                                                      MAS_S
+                                                                                                                        MAS_SI MAS_SI
+                                                                                                      MAS_SI0_VIO_WAY_E               I0_VIO
+ Name                                     MAS_SI0_VIO_ID                                                                0_VIO_ 0_VIO_
+                                                                                                              N                       _DECE
+                                                                                                                          WR     RD
+                                                                                                                                        RR
+ Type                                              RO                                                            RO               RO   RO    RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0      0
+
+
+  Bit(s)   Name                                              Description
+
+  16:6     MAS_SI0_VIO_ID                                    MAS_SI0 violation ID
+
+   5:3     MAS_SI0_VIO_WAY_EN                                MAS_SI0 violation way_en
+
+    2      MAS_SI0_VIO_WR                                    MAS_SI0 violation write transaction
+
+    1      MAS_SI0_VIO_RD                                    MAS_SI0 violation read transaction
+
+    0      MAS_SI0_VIO_DECERR                                MAS_SI0 violation decode error
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                           45
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 NETSYS
+ MT7988A
+
+
+1500009C          SI0STAT2                                   NETSYS bus SI status register 2                                            00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+                                                                                                                                      MAS_S
+                                                                                                                        MAS_SI MAS_SI
+                                                                                                      MAS_SI1_VIO_WAY_E               I1_VIO
+ Name                                                                       MAS_SI1_VIO_ID                              1_VIO_ 1_VIO_
+                                                                                                              N                       _DECE
+                                                                                                                          WR     RD
+                                                                                                                                        RR
+ Type                                                                               RO                           RO               RO   RO   RO
+ Reset                                                                      0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+   8:6     MAS_SI1_VIO_ID                                    MAS_SI1 violation ID
+
+   5:3     MAS_SI1_VIO_WAY_EN                                MAS_SI1 violation way_en
+
+    2      MAS_SI1_VIO_WR                                    MAS_SI1 violation write transaction
+
+    1      MAS_SI1_VIO_RD                                    MAS_SI1 violation read transaction
+
+    0      MAS_SI1_VIO_DECERR                                MAS_SI1 violation decode error
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                          46
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   NETSYS
+ MT7988A
+
+
+150000A0         S2PSTAT0                                   NETSYS bus S2P status register 0                                             00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18    17     16
+                                                                                                                                            SLV_S2
+                                                                                                                                            P_VIO_
+ Name                                                            SLV_S2P_VIO_ID
+                                                                                                                                            DOMAI
+                                                                                                                                              N
+ Type                                                                     RO                                                                  RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0      0      0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2      1      0
+                                                                                                                                            SLV_S2
+                                                                                                                                     SLV_S2
+                                                                                                                       SLV_S2 SLV_S2        P_VIO_
+                                                                                                                                     P_VIO_
+ Name SLV_S2P_VIO_DOMAIN                                     SLV_S2P_VIO_WAY_EN                                        P_VIO_ P_VIO_        ADDR_
+                                                                                                                                     DECER
+                                                                                                                         WR     RD          unalign
+                                                                                                                                        R
+                                                                                                                                              ed
+ Type            RO                                                       RO                                                RO   RO    RO     RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0      0      0
+
+
+ Bit(s)   Name                                              Description
+
+ 31:17    SLV_S2P_VIO_ID                                    SLV_S2P violation ID
+
+ 16:13    SLV_S2P_VIO_DOMAIN                                SLV_S2P violation domain
+
+  12:4    SLV_S2P_VIO_WAY_EN                                SLV_S2P violation way_en
+
+   3      SLV_S2P_VIO_WR                                    SLV_S2P violation write transaction
+
+   2      SLV_S2P_VIO_RD                                    SLV_S2P violation read transaction
+
+   1      SLV_S2P_VIO_DECERR                                SLV_S2P violation decode error
+
+   0      SLV_S2P_VIO_ADDR_unaligned                        SLV_S2P violation unaligned address
+
+
+
+
+150000A4         S2PSTAT1                                   NETSYS bus S2P status register 1                                             00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18    17     16
+ Name                                                                SLV_S2P_VIO_ADDR
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0      0      0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2      1      0
+ Name                                                                SLV_S2P_VIO_ADDR
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0      0      0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    SLV_S2P_VIO_ADDR                                  SLV_S2P violation address
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                            47
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                     NETSYS
+ MT7988A
+
+
+150000A8         X2SSTAT0                                    NETSYS bus X2S status register 0                                             00000000
+  Bit      31     30        29       28       27        26       25        24        23       22        21       20          19   18     17     16
+ Name                                                                                          SLV_X2S_VIO_ID
+ Type                                                                                                   RO
+ Reset                                                   0        0         0        0         0         0        0          0    0      0       0
+  Bit      15     14        13       12       11        10        9         8        7         6         5        4          3    2      1       0
+                                                                                                                                              SLV_X2
+                                                                                                                                       SLV_X2
+                                           SLV_X2 SLV_X2                                                                                      S_VIO_
+                                                                                                                                       S_VIO_
+ Name           SLV_X2S_VIO_ID             S_VIO_ S_VIO_                                                                                      ADDR_
+                                                                                                                                       DECER
+                                             WR     RD                                                                                        unalign
+                                                                                                                                          R
+                                                                                                                                                ed
+ Type                  RO                     RO        RO                                                                               RO     RO
+ Reset     0       0        0        0         0         0                                                                               0       0
+
+
+ Bit(s)   Name                                               Description
+
+ 26:12    SLV_X2S_VIO_ID                                     SLV_X2S violation ID
+
+   11     SLV_X2S_VIO_WR                                     SLV_X2S violation write transaction
+
+   10     SLV_X2S_VIO_RD                                     SLV_X2S violation read transaction
+
+   1      SLV_X2S_VIO_DECERR                                 SLV_X2S violation decode error
+
+   0      SLV_X2S_VIO_ADDR_unaligned                         SLV_X2S violation unaligned address
+
+
+
+
+150000AC         X2SSTAT1                                    NETSYS bus X2S status register 1                                             00000000
+  Bit      31     30        29       28       27        26       25        24        23       22        21       20          19   18     17     16
+ Name                                                                 SLV_X2S_VIO_ADDR
+ Type                                                                           RO
+ Reset     0       0        0        0         0         0        0         0        0         0         0        0          0    0      0       0
+  Bit      15     14        13       12       11        10        9         8        7         6         5        4          3    2      1       0
+ Name                                                                 SLV_X2S_VIO_ADDR
+ Type                                                                           RO
+ Reset     0       0        0        0         0         0        0         0        0         0         0        0          0    0      0       0
+
+
+ Bit(s)   Name                                               Description
+
+  31:0    SLV_X2S_VIO_ADDR                                   SLV_X2S violation address
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                              48
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  NETSYS
+ MT7988A
+
+
+150000B0         R2XCFG0                                    R2X configuration register 0                                                  000F00FF
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17     16
+ Name                 R2X_MST_SEL                                                                               R2X_INT_B
+ Type                     RW                                                                                         RO
+ Reset            0        0        0                                               0         0         0        0          1    1    1       1
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1       0
+ Name                                                                                                          R2X_INT_EN
+ Type                                                                                                                RW
+ Reset                                                                              1         1         1        1          1    1    1       1
+
+
+ Bit(s)   Name                                              Description
+
+ 30:28    R2X_MST_SEL                                       R2X channel debug information select
+
+                                                            0: NETSYS ADMA
+
+                                                            1: NETSYS PPE0
+
+                                                            2: NETSYS PPE1
+
+ 23:16    R2X_INT_B                                         R2X interrupt status
+
+                                                            R2X wrapper interrupt will set 1'b1 when receive len = 0 cmd from rbus
+                                                            master.
+
+                                                            [0]: NETSYS ADMA
+
+                                                            [1]: NETSYS PPE0
+
+                                                            [2]: NETSYS PPE1
+
+                                                            Others: Reserved
+
+  7:0     R2X_INT_EN                                        R2X Interrupt Enable
+
+                                                            Enable R2X wrapper interrupt when receive len = 0 cmd from rbus
+                                                            master.
+
+                                                            0: Disable
+
+                                                            1: Enable
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                           49
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                       NETSYS
+ MT7988A
+
+
+150000B4         R2XCFG1                                    R2X configuration register 1                                                      00000000
+  Bit      31     30        29      28       27        26        25       24        23       22        21       20          19     18        17   16
+ Name           R2X_DBG_SEL_7                      R2X_DBG_SEL_6                          R2X_DBG_SEL_5                          R2X_DBG_SEL_4
+ Type                  RW                                   RW                                    RW                                    RW
+ Reset     0      0         0       0         0         0        0         0        0         0         0        0          0      0         0    0
+  Bit      15     14        13      12       11        10        9         8        7         6         5        4          3      2         1    0
+ Name           R2X_DBG_SEL_3                      R2X_DBG_SEL_2                          R2X_DBG_SEL_1                          R2X_DBG_SEL_0
+ Type                  RW                                   RW                                    RW                                    RW
+ Reset     0      0         0       0         0         0        0         0        0         0         0        0          0      0         0    0
+
+
+ Bit(s)   Name                                              Description
+
+ 31:28    R2X_DBG_SEL_7                                     Selects debug information from R2X (Reserved)
+
+ 27:24    R2X_DBG_SEL_6                                     Selects debug information from R2X (Reserved)
+
+ 23:20    R2X_DBG_SEL_5                                     Selects debug information from R2X (Reserved)
+
+ 19:16    R2X_DBG_SEL_4                                     Selects debug information from R2X (Reserved)
+
+ 15:12    R2X_DBG_SEL_3                                     Selects debug information from R2X (Reserved)
+
+  11:8    R2X_DBG_SEL_2                                     Selects debug information from R2X (NETSYS PPE1)
+
+  7:4     R2X_DBG_SEL_1                                     Selects debug information from R2X (NETSYS PPE0)
+
+  3:0     R2X_DBG_SEL_0                                     Selects debug information from R2X (NETSYS ADMA)
+
+                                                            0: r2x interrupt status
+
+                                                            1: r2x interrupt enable and Rbus status
+
+                                                            2: Rbus address
+
+                                                            3: AXI status
+
+                                                            4: AXI write address
+
+                                                            5: AXI read address
+
+                                                            6: Internal buffer handshake
+
+                                                            7: Coherence sequence and Coherence length
+
+                                                            8: Coherence compare address
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                50
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                NETSYS
+ MT7988A
+
+
+150000B8         R2XSTAT0                                   R2X status register 0                                                      00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 R2X_INT_STATUS
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 R2X_INT_STATUS
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    R2X_INT_STATUS                                    Records the address when receive len = 0 cmd from R2X selected
+                                                            channel according to R2XCFG0[30:28]
+
+
+
+
+150000BC         R2XSTAT1                                   R2X status register 1                                                      00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                  R2X_DBG_INFO
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                  R2X_DBG_INFO
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    R2X_DBG_INFO                                      Records debug information from R2X selected channel according to
+                                                            R2XCFG0[30:28]
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         51
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  NETSYS
+ MT7988A
+
+
+150000C0          APBCFG                                     NETSYS_APB configuration register                                          00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21        20         19   18   17    16
+                                                                                                                                            NETSYS
+                                                                                                                                            _APB_I
+ Name
+                                                                                                                                            NT_CL
+                                                                                                                                              R
+ Type                                                                                                                                        W1C
+ Reset                                                                                                                                        0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1      0
+ Name               NETSYS_APB_ERR_CNT                                                             NETSYS_APB_INT_CNT
+ Type                           RO                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0      0
+
+
+  Bit(s)   Name                                              Description
+
+   16      NETSYS_APB_INT_CLR                                NETSYS_APB interrupt clear
+
+                                                             Write 1 to clear this interrupt.
+
+ 15:10     NETSYS_APB_ERR_CNT                                NETSYS_APB error counter
+
+   9:0     NETSYS_APB_INT_CNT                                NETSYS_APB interrupt countdown timer
+
+                                                             Sets a delay timer which begins counting down when an error is
+                                                             detected.
+
+                                                             When the timer reaches zero the interrupt is then triggered.
+
+                                                             10'b0000000000: Disable NETSYS_APB monitoring
+
+                                                             10'b0000000001: 20 us
+
+                                                             10'b0000000010: 40 us
+
+                                                             10'b1000000000: 40 ms
+
+
+
+
+150000C4          APBSTAT                                    NETSYS_APB status register                                                 00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21        20         19   18   17    16
+ Name                                                             NETSYS_APB_ERR_ADDR
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0      0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1      0
+ Name                                                             NETSYS_APB_ERR_ADDR
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0      0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     NETSYS_APB_ERR_ADDR                               NETSYS_APB address record for previous error found
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                           52
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                              NETSYS
+ MT7988A
+
+
+15000150          BIST_NETSYS2EMI4                              NETSYS2EMI_M2 BIST configuration register 0                                     00000000
+  Bit       31        30      29        28       27        26       25        24        23        22       21        20         19        18   17        16
+                                                                                                                            NETSYS2EMI_ NETSYS2EMI_
+ Name                                                                                                                       M2_AWULTRA M2_AWDOMAI
+                                                                                                                                _EN        N_EN
+ Type                                                                                                                                RW             RW
+ Reset                                                                                                                          0         0    0         0
+  Bit       15        14      13        12       11        10        9         8        7         6         5        4          3         2    1         0
+           NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+                                                                                               NETSYS2EMI_
+ Name      M2_AWUSER_ M2_AWPROT_ M2_AWCACHE M2_AWBURST M2_AWSIZE_E M2_AWADDR_ M2_AWLEN_E
+                                                                                               M2_AWID_EN
+               EN          EN          _EN         _EN          N          EN           N
+ Type            RW                RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset       0        0        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+
+
+  Bit(s)   Name                                                 Description
+
+ 19:18     NETSYS2EMI_M2_AWULTRA_EN                             Tests NETSYS2EMI_M2 awultra signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+ 17:16     NETSYS2EMI_M2_AWDOMAIN_EN                            Tests NETSYS2EMI_M2 awdomain signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+ 15:14     NETSYS2EMI_M2_AWUSER_EN                              Tests NETSYS2EMI_M2 awuser signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+ 13:12     NETSYS2EMI_M2_AWPROT_EN                              Tests NETSYS2EMI_M2 awprot signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: 7 enable
+
+                                                                2'b11: 0 enable
+
+ 11:10     NETSYS2EMI_M2_AWCACHE_EN                             Tests NETSYS2EMI_M2 awcache signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: F enable
+
+                                                                2'b11: 0 enable
+
+   9:8     NETSYS2EMI_M2_AWBURST_EN                             Tests NETSYS2EMI_M2 awburst signal
+
+                                                                2'b00: Designed functional pattern enable
+
+                                                                2'b01: INCR(01) enable
+
+
+
+
+                       Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                       53
+                       Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+                                                         2'b10: WRAP(10) enable
+
+                                                         2'b11: FIXED(00) enable
+
+ 7:6     NETSYS2EMI_M2_AWSIZE_EN                         Tests NETSYS2EMI_M2 awsize signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 7 enable
+
+                                                         2'b11: 0 enable
+
+ 5:4     NETSYS2EMI_M2_AWADDR_EN                         Tests NETSYS2EMI_M2 awaddr signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 0xFFFFF800 enable
+
+                                                         2'b10: 0xFFFFFFFF enable
+
+                                                         2'b11: 0x00000000 enable
+
+ 3:2     NETSYS2EMI_M2_AWLEN_EN                          Tests NETSYS2EMI_M2 awlen signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+ 1:0     NETSYS2EMI_M2_AWID_EN                           Tests NETSYS2EMI_M2 awid signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  54
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                             NETSYS
+ MT7988A
+
+
+15000154          BIST_NETSYS2EMI5                             NETSYS2EMI_M2 BIST configuration register 1                                     00000000
+  Bit      31        30      29        28       27        26       25        24        23        22       21        20         19        18   17        16
+                                                                          NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+                          NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+ Name                                                                     M2_WDATA_E M2_ARULTRA_ M2_ARDOMAI
+                          M2_RRESP_EN M2_RDATA_EN M2_BRESP_EN M2_WSTRB_EN
+                                                                               N          EN         N_EN
+ Type                             RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset                        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+  Bit      15        14      13        12       11        10        9         8        7         6         5        4          3         2    1         0
+      NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_              NETSYS2EMI_
+                                                      NETSYS2EMI_              NETSYS2EMI_ NETSYS2EMI_
+ Name M2_ARUSER_E M2_ARPROT_E M2_ARCACHE_ M2_ARBURST_              M2_ARADDR_E
+                                                      M2_ARSIZE_EN             M2_ARLEN_EN M2_ARID_EN
+           N           N          EN          EN                        N
+ Type           RW                RW                 RW                 RW                  RW                 RW                   RW             RW
+ Reset      0        0        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+
+
+  Bit(s)   Name                                                Description
+
+ 29:28     NETSYS2EMI_M2_RRESP_EN                              Tests NETSYS2EMI_M2 rresp signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: 11 enable
+
+                                                               2'b11: 00 enable
+
+ 27:26     NETSYS2EMI_M2_RDATA_EN                              Tests NETSYS2EMI_M2 rdata signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+ 25:24     NETSYS2EMI_M2_BRESP_EN                              Tests NETSYS2EMI_M2 bresp signal
+
+                                                               2'b00: Designed functional pattern enable
+
+                                                               2'b01: 11 enable
+
+                                                               2'b11: 00 enable
+
+ 23:22     NETSYS2EMI_M2_WSTRB_EN                              Tests NETSYS2EMI_M2 wstrb signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+ 21:20     NETSYS2EMI_M2_WDATA_EN                              Tests NETSYS2EMI_M2 wdata signal
+
+                                                               2'b00: 00-FF enable
+
+                                                               2'b01: F enable
+
+                                                               2'b10: 55-AA enable
+
+                                                               2'b11: 0 enable
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                      55
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+19:18    NETSYS2EMI_M2_ARULTRA_EN                        Tests NETSYS2EMI_M2 arultra signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+17:16    NETSYS2EMI_M2_ARDOMAIN_EN                       Tests NETSYS2EMI_M2 ardomain signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+15:14    NETSYS2EMI_M2_ARUSER_EN                         Tests NETSYS2EMI_M2 aruser signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+13:12    NETSYS2EMI_M2_ARPROT_EN                         Tests NETSYS2EMI_M2 arprot signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 7 enable
+
+                                                         2'b11: 0 enable
+
+11:10    NETSYS2EMI_M2_ARCACHE_EN                        Tests NETSYS2EMI_M2 arcache signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+ 9:8     NETSYS2EMI_M2_ARBURST_EN                        Tests NETSYS2EMI_M2 arburst signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: INCR(01) enable
+
+                                                         2'b10: WRAP(10) enable
+
+                                                         2'b11: FIXED(00) enable
+
+ 7:6     NETSYS2EMI_M2_ARSIZE_EN                         Tests NETSYS2EMI_M2 arsize signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 7 enable
+
+                                                         2'b11: 0 enable
+
+ 5:4     NETSYS2EMI_M2_ARADDR_EN                         Tests NETSYS2EMI_M2 araddr signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: 0xFFFFF800 enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  56
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         NETSYS
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+                                                         2'b10: 0xFFFFFFFF enable
+
+                                                         2'b11: 0x00000000 enable
+
+ 3:2     NETSYS2EMI_M2_ARLEN_EN                          Tests NETSYS2EMI_M2 arlen signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+ 1:0     NETSYS2EMI_M2_ARID_EN                           Tests NETSYS2EMI_M2 arid signal
+
+                                                         2'b00: Designed functional pattern enable
+
+                                                         2'b01: F enable
+
+                                                         2'b11: 0 enable
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                  57
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                            NETSYS
+ MT7988A
+
+
+15000180          GALSCFG2                                    GALS configuration register 2                                                   00002100
+  Bit      31      30       29        28       27        26       25        24        23        22       21        20         19        18   17        16
+ Name
+ Type
+ Reset
+  Bit      15      14       13        12       11        10        9         8        7         6         5        4          3         2    1         0
+                                                                         NETSYS
+                                                                         2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_ NETSYS2EMI_
+                  NETSYS2EMI_M2_IDLE
+ Name                                                                    M2_SA M2_SLV_SYNC M2_MST_SYNC M2_ARFLUSH_ M2_AWFLUSH
+                        _MASK
+                                                                         MPLE_     _SEL        _SEL       THRE        _THRE
+                                                                          SEL
+ Type                      RW                                              RW              RW                 RW                   RW             RW
+ Reset              0        1        0                                      1        0         0         0        0          0         0    0         0
+
+
+  Bit(s)   Name                                               Description
+
+ 14:12     NETSYS2EMI_M2_IDLE_MASK                            Idle signal mask
+
+                                                              [2]: NETSYS2EMI_M2_BIST_idle
+
+                                                              [1]: NETSYS2EMI_M2_slpprot_idle
+
+                                                              [0]: NETSYS2EMI_M2_axi_idle
+
+    8      NETSYS2EMI_M2_SAMPLE_SEL                           NETSYS2EMI_M2 GALS select first step of sample clock edge of master
+                                                              & slaver synchronizer
+
+   7:6     NETSYS2EMI_M2_SLV_SYNC_SEL                         NETSYS2EMI_M2 GALS slaver synchronizer step
+
+   5:4     NETSYS2EMI_M2_MST_SYNC_SEL                         NETSYS2EMI_M2 GALS master synchronizer step
+
+   3:2     NETSYS2EMI_M2_ARFLUSH_THRE                         NETSYS2EMI_M2 GALS read FIFO near full threshold
+
+   1:0     NETSYS2EMI_M2_AWFLUSH_THRE                         NETSYS2EMI_M2 GALS write FIFO near full threshold
+
+
+
+
+150001C0          SI0STAT3                                    NETSYS bus SI status register 3                                                 00000000
+  Bit      31      30       29        28       27        26       25        24        23        22       21        20         19        18   17        16
+ Name                                                                  SLV_SI_VIO_ADDR
+ Type                                                                            RO
+ Reset      0       0        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+  Bit      15      14       13        12       11        10        9         8        7         6         5        4          3         2    1         0
+ Name                                                                  SLV_SI_VIO_ADDR
+ Type                                                                            RO
+ Reset      0       0        0        0         0         0        0         0        0         0         0        0          0         0    0         0
+
+
+  Bit(s)   Name                                               Description
+
+  31:0     SLV_SI_VIO_ADDR                                    SLV_SI violation address
+
+
+
+
+                     Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                     58
+                     Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 NETSYS
+ MT7988A
+
+
+150001C4          SI0STAT4                                   NETSYS bus SI status register 4                                            00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                              MAS_SI0_VIO_ADDR_L
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                              MAS_SI0_VIO_ADDR_L
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     MAS_SI0_VIO_ADDR_L                                MAS_SI0 [31:0] violation address
+
+
+
+
+150001C8          SI0STAT5                                   NETSYS bus SI status register 5                                            00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                              MAS_SI0_VIO_ADDR_H
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                              MAS_SI0_VIO_ADDR_H
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     MAS_SI0_VIO_ADDR_H                                MAS_SI0 [X:32] violation address
+
+
+
+
+150001CC          SI0STAT6                                   NETSYS bus SI status register 6                                            00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                              MAS_SI1_VIO_ADDR_L
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                              MAS_SI1_VIO_ADDR_L
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     MAS_SI1_VIO_ADDR_L                                MAS_SI1 [31:0] violation address
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                          59
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                NETSYS
+ MT7988A
+
+
+150001D0         SI0STAT7                                   NETSYS bus SI status register 7                                            00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                             MAS_SI1_VIO_ADDR_H
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                             MAS_SI1_VIO_ADDR_H
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    MAS_SI1_VIO_ADDR_H                                MAS_SI1 [X:32] violation address
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         60
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+

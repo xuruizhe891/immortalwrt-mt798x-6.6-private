@@ -1,0 +1,1709 @@
+                                                                                                                          LRO
+ MT7988A
+
+
+4.6          LRO
+
+4.6.1        Register Definition
+Module name: LRO2 Base address: (+0x15106C00)
+
+       Address                   Name                          Width                                  Register Function
+      15106C08     LRO2_CTRL_DW0                                32            LRO2 control register
+      15106C0C     LRO2_CTRL_DW1                                32            LRO2 control register
+      15106C10     LRO2_CTRL_DW2                                32            LRO2 control register
+      15106C14     LRO2_CTRL_DW3                                32            LRO2 control register
+      15106C18     LRO2_CTRL_DW4                                32            LRO2 control register
+      15106C1C     LRO2_ALT_SCORE_DELTA                         32            LRO2 control register
+      15106C20     LRO2_TIMEOUT_FLAG                            32            LRO2 timeout flag
+      15106C30     LRO2_RING1_STS                               32            LRO2 ring 1 status
+      15106C34     LRO2_RING2_STS                               32            LRO2 ring 2 status
+      15106C38     LRO2_RING3_STS                               32            LRO2 ring 3 status
+      15106C3C     LRO2_RING4_STS                               32            LRO2 ring 4 status
+      15106C50     LRO2_RING1_STP_DTP_DW                        32            Source TCP port number
+      15106C54     LRO2_RING1_DIP_DW0                           32            Destination IP address[31:0]
+      15106C58     LRO2_RING1_DIP_DW1                           32            Destination IP address[63:32]
+      15106C5C     LRO2_RING1_DIP_DW2                           32            Destination IP address[95:64]
+      15106C60     LRO2_RING1_DIP_DW3                           32            Destination IP address[127:96]
+      15106C64     LRO2_RING1_SIP_DW0                           32            Source IP address[31:0]
+      15106C68     LRO2_RING1_SIP_DW1                           32            Source IP address[63:32]
+      15106C6C     LRO2_RING1_SIP_DW2                           32            Source IP address[95:64]
+      15106C70     LRO2_RING1_SIP_DW3                           32            Source IP address[127:96]
+      15106C74     LRO2_RING1_CTRL_DW0                          32            l2_vlan_vid_l2_l
+      15106C78     LRO2_RING1_CTRL_DW1                          32            RX ring age time[9:0]
+      15106C7C     LRO2_RING1_CTRL_DW2                          32            LRO2_MAX_AGGREGATED_CNT_L
+      15106C80     LRO2_RING1_CTRL_DW3                          32            Reserved
+      15106C90     LRO2_RING2_STP_DTP_DW                        32            Source TCP port number
+      15106C94     LRO2_RING2_DIP_DW0                           32            Destination IP address[31:0]
+      15106C98     LRO2_RING2_DIP_DW1                           32            Destination IP address[63:32]
+      15106C9C     LRO2_RING2_DIP_DW2                           32            Destination IP address[95:64]
+      15106CA0     LRO2_RING2_DIP_DW3                           32            Destination IP address[127:96]
+      15106CA4     LRO2_RING2_SIP_DW0                           32            Source IP address[31:0]
+      15106CA8     LRO2_RING2_SIP_DW1                           32            Source IP address[63:32]
+      15106CAC     LRO2_RING2_SIP_DW2                           32            Source IP address[95:64]
+      15106CB0     LRO2_RING2_SIP_DW3                           32            Source IP address[127:96]
+      15106CB4     LRO2_RING2_CTRL_DW0                          32            l2_vlan_vid_l2_l
+      15106CB8     LRO2_RING2_CTRL_DW1                          32            RX ring age time[9:0]
+      15106CBC     LRO2_RING2_CTRL_DW2                          32            LRO2_MAX_AGGREGATED_CNT_L
+      15106CC0     LRO2_RING2_CTRL_DW3                          32            Reserved
+      15106CD0     LRO2_RING3_STP_DTP_DW                        32            Source TCP port number
+      15106CD4     LRO2_RING3_DIP_DW0                           32            Destination IP address[31:0]
+      15106CD8     LRO2_RING3_DIP_DW1                           32            Destination IP address[63:32]
+      15106CDC     LRO2_RING3_DIP_DW2                           32            Destination IP address[95:64]
+      15106CE0     LRO2_RING3_DIP_DW3                           32            Destination IP address[127:96]
+      15106CE4     LRO2_RING3_SIP_DW0                           32            Source IP address[31:0]
+
+
+
+
+                 Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                1433
+                 Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                     LRO
+MT7988A
+
+
+  Address                   Name                          Width                                  Register Function
+ 15106CE8   LRO2_RING3_SIP_DW1                             32            Source IP address[63:32]
+ 15106CEC   LRO2_RING3_SIP_DW2                             32            Source IP address[95:64]
+ 15106CF0   LRO2_RING3_SIP_DW3                             32            Source IP address[127:96]
+ 15106CF4   LRO2_RING3_CTRL_DW0                            32            l2_vlan_vid_l2_l
+ 15106CF8   LRO2_RING3_CTRL_DW1                            32            RX ring age time[9:0]
+ 15106CFC   LRO2_RING3_CTRL_DW2                            32            LRO2_MAX_AGGREGATED_CNT_L
+ 15106D00   LRO2_RING3_CTRL_DW3                            32            Reserved
+ 15106D10   LRO2_RING4_STP_DTP_DW                          32            Source TCP port number
+ 15106D14   LRO2_RING4_DIP_DW0                             32            Destination IP address[31:0]
+ 15106D18   LRO2_RING4_DIP_DW1                             32            Destination IP address[63:32]
+ 15106D1C   LRO2_RING4_DIP_DW2                             32            Destination IP address[95:64]
+ 15106D20   LRO2_RING4_DIP_DW3                             32            Destination IP address[127:96]
+ 15106D24   LRO2_RING4_SIP_DW0                             32            Source IP address[31:0]
+ 15106D28   LRO2_RING4_SIP_DW1                             32            Source IP address[63:32]
+ 15106D2C   LRO2_RING4_SIP_DW2                             32            Source IP address[95:64]
+ 15106D30   LRO2_RING4_SIP_DW3                             32            Source IP address[127:96]
+ 15106D34   LRO2_RING4_CTRL_DW0                            32            l2_vlan_vid_l2_l
+ 15106D38   LRO2_RING4_CTRL_DW1                            32            RX ring age time[9:0]
+ 15106D3C   LRO2_RING4_CTRL_DW2                            32            LRO2_MAX_AGGREGATED_CNT_L
+ 15106D40   LRO2_RING4_CTRL_DW3                            32            Reserved
+
+
+
+
+            Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                           1434
+            Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                       LRO
+ MT7988A
+
+
+15106C08          LRO2_CTRL_DW0                                LRO2 control register                                                        F0884000
+   Bit      31       30        29     28        27        26        25         24     23        22        21       20         19    18     17     16
+                                                                                                            first_in
+                                                                                    cr_l4_c         cr_alt_ eligible L3_CKS
+                                                                                            lro_crs
+ Name       RING_RELINGUISH_DONE                 RING_RELINGUISH_REQ                trl_psh         score_ _pkt_r _UPD_                   SDL
+                                                                                            n_bnw
+                                                                                      _en            mode edirect EN
+                                                                                                              _en
+ Type                     RO                                   RW                     RW       RW        RW        RW         RW          RW
+ Reset       1       1         1       1         0        0          0         0       1         0        0         0         1      0     0      0
+   Bit      15       14        13     12        11        10         9         8       7         6        5         4         3      2     1      0
+                                                                                                                                   MULTI
+                                                                                                                                   PLE_N IPv6_E
+ Name                                                               SDL                                                                           EN
+                                                                                                                                   ON_RI    N
+                                                                                                                                   NG_EN
+ Type                                                               RW                                                              RW    RW      RW
+ Reset       0       1         0       0         0        0          0         0       0         0        0         0         0      0     0      0
+
+
+  Bit(s)   Name                                                Description
+
+ 31:28     RING_RELINGUISH_DONE                                Indicates there are relinquished rings
+
+ 27:24     RING_RELINGUISH_REQ                                 FW requests to flush aggregated packets by writing 1, and then 0
+
+   23      cr_l4_ctrl_psh_en                                   0: Disable l4 PSH LRO eligibility check
+
+                                                               1: Push asserted is LRO ineligible
+
+   22      lro_crsn_bnw                                        lro_crsn_bnw
+
+                                                               1: Black list
+
+                                                               0: White list
+
+   21      cr_alt_score_mode                                   0: Throughput (byte count)
+
+                                                               1: Packet count
+
+   20      first_ineligible_pkt_redirect_en                    In order to save one LRO RXD with large sdl0 (64KB), it is better to
+                                                               redirect ineligible packet into Normal ring when the hit LRO ring is clean
+                                                               and empty without existing aggregated packets.
+
+   19      L3_CKS_UPD_EN                                       IPv4 checksum update enable
+
+                                                               1: Enable
+
+                                                               0: Disable
+
+  18:3     SDL                                                 Max aggregated packet length
+
+    2      MULTIPLE_NON_RING_EN                                To enable multiple non-LRO RX rings
+
+                                                               0: Multiple non-LRO RX rings disable
+
+                                                               1: Multiple non-LRO RX rings enable
+
+    1      IPv6_EN                                             Enable bit for IPv6 packet LRO
+
+                                                               0: Disable LRO to IPv6 flow
+
+                                                               1: Enable LRO to IPv6 flow
+
+    0      EN                                                  Enable bit to activate RX LRO feature
+
+
+
+
+                     Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                             1435
+                     Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   LRO
+ MT7988A
+
+
+  Bit(s)   Name                                               Description
+
+                                                              0: Disable LRO
+
+                                                              1: Enable LRO
+
+
+
+
+15106C0C          LRO2_CTRL_DW1                               LRO2 control register                                                     1F1E1F1E
+   Bit      31     30       29       28        27        26       25        24        23       22        21       20         19   18   17   16
+ Name                                                                     CPU_REASON
+ Type                                                                            RW
+ Reset      0      0        0         1         1        1         1        1         0         0        0         1         1    1    1    0
+  Bit       15     14       13       12        11        10        9        8         7         6        5         4         3    2    1    0
+ Name                                                                     CPU_REASON
+ Type                                                                            RW
+ Reset      0      0        0         1         1        1         1        1         0         0        0         1         1    1    1    0
+
+
+  Bit(s)   Name                                               Description
+
+  31:0     CPU_REASON                                         CPU reason code set (5b per reason).
+
+
+
+
+15106C10          LRO2_CTRL_DW2                               LRO2 control register                                                    00000000
+   Bit      31     30       29       28        27        26       25        24        23       22        21       20         19   18   17   16
+ Name                                                         AUTO_LEARN_ELIGIBLE_THRESHOLD
+ Type                                                                            RW
+ Reset      0      0        0         0         0        0         0        0         0         0        0         0         0    0    0    0
+  Bit       15     14       13       12        11        10        9        8         7         6        5         4         3    2    1    0
+ Name                                                         AUTO_LEARN_ELIGIBLE_THRESHOLD
+ Type                                                                            RW
+ Reset      0      0        0         0         0        0         0        0         0         0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                               Description
+
+  31:0     AUTO_LEARN_ELIGIBLE_THRESHOLD                      Min threshold to become a candidate for LRO aggregation
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1436
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                     LRO
+ MT7988A
+
+
+15106C14          LRO2_CTRL_DW3                                 LRO2 control register                                                     05F20F00
+   Bit      31        30      29        28       27        26        25       24        23       22        21       20         19   18   17   16
+ Name                                                                       MIN_RXD_SDL0
+ Type                                                                              RW
+ Reset      0         0       0         0         0        1         0        1         1         1        1         1         0    0    1    0
+   Bit      15        14      13        12       11        10        9        8         7         6        5         4         3    2    1    0
+      CAND_WGT_ID VLAN_VID_CM
+ Name                                                      VLAN_EN                                                       REV
+           X        P_DEPTH
+ Type            RW                RW                           RW                                                       RW
+ Reset      0         0       0         0         1        1         1        1         0         0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                                 Description
+
+ 31:16     MIN_RXD_SDL0                                         The least remaining room of SDL0 in RXD for LRO aggregation.
+
+                                                                It should be greater than the maximum size of packet which RX MAC can
+                                                                accept without dropping. That is, MIN_RXD_SDL0 MUST be equal to or
+                                                                greater than MAX_RX_JUMBO/MAC_RX_PKT_LEN fields in CR
+                                                                MAC_P*_MCR(address: 1B11_0100)
+
+ 15:14     CAND_WGT_IDX                                         Candidate weight index
+
+                                                                Estimated candidate weight value = throughput >>
+                                                                {CAND_WGT_IDX,1'b0}
+
+ 13:12     VLAN_VID_CMP_DEPTH                                   Determines the depth of VLAN ID that needs to be compared
+
+  11:8     VLAN_EN                                              Supports max 4-depth VLAN for LRO
+
+   7:0     REV                                                  Reserved
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                           1437
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                       LRO
+ MT7988A
+
+
+15106C18          LRO2_CTRL_DW4                                 LRO2 control register                                                    00008100
+   Bit      31     30         29       28        27        26       25        24        23       22        21       20         19   18   17     16
+                                                                                                                                              SPC_TA
+ Name                                                                        REV
+                                                                                                                                               G_EN
+ Type                                                                        RW                                                                RW
+ Reset      0      0          0         0         0        0         0        0         0         0        0         0         0    0    0      0
+  Bit       15     14         13       12        11        10        9        8         7         6        5         4         3    2    1      0
+ Name                                                                         EXT_TPID
+ Type                                                                              RW
+ Reset      1      0          0         0         0        0         0        1         0         0        0         0         0    0    0      0
+
+
+  Bit(s)   Name                                                 Description
+
+ 31:17     REV                                                  Reserved
+
+   16      SPC_TAG_EN                                           Special tag enable
+
+  15:0     EXT_TPID                                             User extended TPID
+
+
+
+
+15106C1C          LRO2_ALT_SCORE_DELTA                          LRO2 control register                                                    00000000
+   Bit      31     30         29       28        27        26       25        24        23       22        21       20         19   18   17     16
+ Name                                                                    ALT_SCORE_DELTA
+ Type                                                                              RW
+ Reset      0      0          0         0         0        0         0        0         0         0        0         0         0    0    0      0
+  Bit       15     14         13       12        11        10        9        8         7         6        5         4         3    2    1      0
+ Name                                                                    ALT_SCORE_DELTA
+ Type                                                                              RW
+ Reset      0      0          0         0         0        0         0        0         0         0        0         0         0    0    0      0
+
+
+  Bit(s)   Name                                                 Description
+
+  31:0     ALT_SCORE_DELTA                                      To add a delta before determining whether to replace it or not
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                             1438
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                         LRO
+ MT7988A
+
+
+15106C20          LRO2_TIMEOUT_FLAG                            LRO2 timeout flag                                                             00000000
+   Bit      31     30        29       28        27        26       25        24          23        22     21       20         19        18   17    16
+ Name                                                                             REV0
+ Type                                                                             RO
+ Reset      0      0         0         0         0        0         0        0           0         0      0         0         0         0    0     0
+  Bit       15     14        13       12        11        10        9        8           7         6      5         4         3         2    1     0
+ Name                                REV0                                           AGE_TIMEOUT                           AGG_TIMEOUT             BUSY
+ Type                                 RO                                                      RC                                   RC              RC
+ Reset      0      0         0         0         0        0         0        0           0         0      0         0         0         0    0     0
+
+
+  Bit(s)   Name                                                Description
+
+  31:9     REV0                                                Reserved
+
+   8:5     AGE_TIMEOUT                                         If the ring times out, the related bit will be on. After CR reading, the bit
+                                                               will be cleared.
+
+   4:1     AGG_TIMEOUT                                         If the ring times out, the related bit will be on. After CR reading, the bit
+                                                               will be cleared.
+
+    0      BUSY                                                LRO busy
+
+
+
+
+15106C30          LRO2_RING1_STS                               LRO2 ring 1 status                                                            00000100
+   Bit      31     30        29       28        27        26       25        24          23        22     21       20         19        18   17    16
+ Name                                                                             REV
+ Type                                                                             RO
+ Reset      0      0         0         0         0        0         0        0           0         0      0         0         0         0    0     0
+   Bit      15     14        13       12        11        10        9        8           7         6      5         4         3         2    1     0
+                                                                           AGG_C
+ Name                                REV                                   NT_ZER                                   AGG_CNT
+                                                                             O
+ Type                                 RO                                    RO                                          RO
+ Reset      0      0         0         0         0        0         0        1           0         0      0         0         0         0    0     0
+
+
+  Bit(s)   Name                                                Description
+
+  31:9     REV                                                 Reserved
+
+    8      AGG_CNT_ZERO                                        1'b1: There is no aggregated packet
+
+                                                               1'b0: There is already aggregated packet
+
+   7:0     AGG_CNT                                             Current aggregated packet count number
+
+
+
+
+                     Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                               1439
+                     Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   LRO
+ MT7988A
+
+
+15106C34          LRO2_RING2_STS                               LRO2 ring 2 status                                                       00000100
+   Bit      31     30        29       28        27        26       25        24         23      22        21       20         19   18   17   16
+ Name                                                                             REV
+ Type                                                                             RO
+ Reset      0      0         0         0         0        0         0        0          0        0        0         0         0    0    0    0
+   Bit      15     14        13       12        11        10        9        8          7        6        5         4         3    2    1    0
+                                                                           AGG_C
+ Name                                REV                                   NT_ZER                                   AGG_CNT
+                                                                             O
+ Type                                 RO                                    RO                                          RO
+ Reset      0      0         0         0         0        0         0        1          0        0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                                Description
+
+  31:9     REV                                                 Reserved
+
+    8      AGG_CNT_ZERO                                        1'b1: There is no aggregated packet
+
+                                                               1'b0: There is already aggregated packet
+
+   7:0     AGG_CNT                                             Current aggregated packet count number
+
+
+
+
+15106C38          LRO2_RING3_STS                               LRO2 ring 3 status                                                       00000100
+   Bit      31     30        29       28        27        26       25        24         23      22        21       20         19   18   17   16
+ Name                                                                             REV
+ Type                                                                             RO
+ Reset      0      0         0         0         0        0         0        0          0        0        0         0         0    0    0    0
+   Bit      15     14        13       12        11        10        9        8          7        6        5         4         3    2    1    0
+                                                                           AGG_C
+ Name                                REV                                   NT_ZER                                   AGG_CNT
+                                                                             O
+ Type                                 RO                                    RO                                          RO
+ Reset      0      0         0         0         0        0         0        1          0        0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                                Description
+
+  31:9     REV                                                 Reserved
+
+    8      AGG_CNT_ZERO                                        1'b1: There is no aggregated packet
+
+                                                               1'b0: There is already aggregated packet
+
+   7:0     AGG_CNT                                             Current aggregated packet count number
+
+
+
+
+                     Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1440
+                     Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   LRO
+ MT7988A
+
+
+15106C3C          LRO2_RING4_STS                               LRO2 ring 4 status                                                       00000100
+   Bit      31     30        29       28        27        26       25        24         23      22        21       20         19   18   17   16
+ Name                                                                             REV
+ Type                                                                             RO
+ Reset      0      0         0         0         0        0         0        0          0        0        0         0         0    0    0    0
+   Bit      15     14        13       12        11        10        9        8          7        6        5         4         3    2    1    0
+                                                                           AGG_C
+ Name                                REV                                   NT_ZER                                   AGG_CNT
+                                                                             O
+ Type                                 RO                                    RO                                          RO
+ Reset      0      0         0         0         0        0         0        1          0        0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                                Description
+
+  31:9     REV                                                 Reserved
+
+    8      AGG_CNT_ZERO                                        1'b1: There is no aggregated packet
+
+                                                               1'b0: There is already aggregated packet
+
+   7:0     AGG_CNT                                             Current aggregated packet count number
+
+
+
+
+15106C50          LRO2_RING1_STP_DTP_DW                        Source TCP port number                                                   00000000
+   Bit      31     30        29       28        27        26       25        24         23      22        21       20         19   18   17   16
+ Name                                                                             STP
+ Type                                                                             RW
+ Reset      0      0         0         0         0        0         0        0          0        0        0         0         0    0    0    0
+  Bit       15     14        13       12        11        10        9        8          7        6        5         4         3    2    1    0
+ Name                                                                             DTP
+ Type                                                                             RW
+ Reset      0      0         0         0         0        0         0        0          0        0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                                Description
+
+ 31:16     STP                                                 Source TCP port number
+
+  15:0     DTP                                                 Destination TCP port number
+
+
+
+
+                     Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1441
+                     Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  LRO
+ MT7988A
+
+
+15106C54          LRO2_RING1_DIP_DW0                          Destination IP address[31:0]                                             00000000
+   Bit      31     30       29       28        27        26       25        24         23      22        21       20         19   18   17   16
+ Name                                                                           DATA
+ Type                                                                            RW
+ Reset      0      0        0         0         0        0         0        0          0        0        0         0         0    0    0    0
+  Bit       15     14       13       12        11        10        9        8          7        6        5         4         3    2    1    0
+ Name                                                                           DATA
+ Type                                                                            RW
+ Reset      0      0        0         0         0        0         0        0          0        0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                               Description
+
+  31:0     DATA                                               Destination IP address[31:0]
+
+
+
+
+15106C58          LRO2_RING1_DIP_DW1                          Destination IP address[63:32]                                            00000000
+   Bit      31     30       29       28        27        26       25        24         23      22        21       20         19   18   17   16
+ Name                                                                           DATA
+ Type                                                                            RW
+ Reset      0      0        0         0         0        0         0        0          0        0        0         0         0    0    0    0
+  Bit       15     14       13       12        11        10        9        8          7        6        5         4         3    2    1    0
+ Name                                                                           DATA
+ Type                                                                            RW
+ Reset      0      0        0         0         0        0         0        0          0        0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                               Description
+
+  31:0     DATA                                               Destination IP address[63:32]
+
+
+
+
+15106C5C          LRO2_RING1_DIP_DW2                          Destination IP address[95:64]                                            00000000
+   Bit      31     30       29       28        27        26       25        24         23      22        21       20         19   18   17   16
+ Name                                                                           DATA
+ Type                                                                            RW
+ Reset      0      0        0         0         0        0         0        0          0        0        0         0         0    0    0    0
+  Bit       15     14       13       12        11        10        9        8          7        6        5         4         3    2    1    0
+ Name                                                                           DATA
+ Type                                                                            RW
+ Reset      0      0        0         0         0        0         0        0          0        0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                               Description
+
+  31:0     DATA                                               Destination IP address[95:64]
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1442
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   LRO
+ MT7988A
+
+
+15106C60          LRO2_RING1_DIP_DW3                         Destination IP address[127:96]                                             00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Destination IP address[127:96]
+
+
+
+
+15106C64          LRO2_RING1_SIP_DW0                         Source IP address[31:0]                                                    00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Source IP address[31:0]
+
+
+
+
+15106C68          LRO2_RING1_SIP_DW1                         Source IP address[63:32]                                                   00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Source IP address[63:32]
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1443
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   LRO
+ MT7988A
+
+
+15106C6C          LRO2_RING1_SIP_DW2                         Source IP address[95:64]                                                   00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Source IP address[95:64]
+
+
+
+
+15106C70          LRO2_RING1_SIP_DW3                         Source IP address[127:96]                                                  00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Source IP address[127:96]
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1444
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                                LRO
+ MT7988A
+
+
+15106C74          LRO2_RING1_CTRL_DW0                           l2_vlan_vid_l2_l                                                                  00000002
+  Bit       31        30      29        28       27        26       25        24        23       22        21        20         19        18    17         16
+ Name                      VLAN_VID_L2_L                                                                 VLAN_VID_L1
+ Type                              RW                                                                           RW
+ Reset      0         0        0        0         0         0        0         0        0         0         0        0          0         0      0         0
+  Bit       15        14      13        12       11        10        9         8        7         6         5        4          3         2      1         0
+                                                                                                                                               FRCP_I FRCP_I
+ Name      VLAN_VID_L1                                                       VLAN_VID_L0                                                       PV4_E PV6_E
+                                                                                                                                                 N      N
+ Type            RW                                                                RW                                                           RW         RW
+ Reset      0         0        0        0         0         0        0         0        0         0         0        0          0         0      1         0
+
+
+  Bit(s)   Name                                                 Description
+
+ 31:26     VLAN_VID_L2_L                                        VLAN VID of four forced port LRO rings
+
+ 25:14     VLAN_VID_L1                                          To validate IPv4 flow of forced port LRO ring
+
+  13:2     VLAN_VID_L0                                          To validate IPv4 flow of forced port LRO ring
+
+    1      FRCP_IPV4_EN                                         To validate IPv4 flow of forced port LRO ring
+
+    0      FRCP_IPV6_EN                                         To validate IPv6 flow of forced port LRO ring
+
+
+
+
+15106C78          LRO2_RING1_CTRL_DW1                           RX ring age time[9:0]                                                                FFC00000
+  Bit       31        30      29        28       27        26       25        24        23       22        21        20         19        18    17         16
+                                                                                                        VLAN_ VLAN_ VLAN_ VLAN_
+ Name                                           AGE_TIME_L                                                                          VLAN_VID_L3
+                                                                                                        VLD_L3 VLD_L2 VLD_L1 VLD_L0
+ Type                                                 RW                                                  RW         RW         RW        RW          RW
+ Reset      1         1        1        1         1         1        1         1        1         1         0        0          0         0      0         0
+  Bit       15        14      13        12       11        10        9         8        7         6         5        4          3         2      1         0
+ Name                                          VLAN_VID_L3                                                                VLAN_VID_L2_H
+ Type                                                 RW                                                                             RW
+ Reset      0         0        0        0         0         0        0         0        0         0         0        0          0         0      0         0
+
+
+  Bit(s)   Name                                                 Description
+
+ 31:22     AGE_TIME_L                                           Age time to flush LRO ring
+
+   21      VLAN_VLD_L3                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   20      VLAN_VLD_L2                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   19      VLAN_VLD_L1                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   18      VLAN_VLD_L0                                          Valid bit of VLAN VID for four forced port LRO ring
+
+  17:6     VLAN_VID_L3                                          VLAN VID of four forced port LRO rings
+
+   5:0     VLAN_VID_L2_H                                        VLAN VID of four forced port LRO rings
+
+
+
+
+                       Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                      1445
+                       Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                            LRO
+ MT7988A
+
+
+15106C7C          LRO2_RING1_CTRL_DW2                        LRO2_MAX_AGGREGATED_CNT_L                                                           03FFFCBF
+  Bit      31      30      29        28       27        26       25         24         23        22     21        20         19        18    17        16
+ Name             MAX_AGGREGATED_CNT_L                                                                MAX_AGG_TIME
+ Type                           RW                                                                           RW
+ Reset      0      0        0        0         0         0        1          1         1         1       1        1          1         1     1         1
+  Bit      15      14      13        12       11        10        9          8         7         6       5        4          3         2     1         0
+                                                               MYIP_
+ Name                   MAX_AGG_TIME                                        VLD        OP_MODE                           AGE_TIME_H
+                                                                VLD
+ Type                           RW                               RW         RW              RW                                    RW
+ Reset      1      1        1        1         1         1        0          0         1         0       1        1          1         1     1         1
+
+
+  Bit(s)   Name                                              Description
+
+ 31:26     MAX_AGGREGATED_CNT_L                              To limit max aggregated packets
+
+ 25:10     MAX_AGG_TIME                                      Maximum aggregation time to flush, = 0 to disable flush
+
+    9      MYIP_VLD                                          To validate programmed DIP information
+
+    8      VLD                                               To validate programmed flow information
+
+   7:6     OP_MODE                                           00: Normal, 01: PSE, 10: forced_port, 11: auto_learn
+
+   5:0     AGE_TIME_H                                        Age time to flush LRO ring, = 0 to disable flush
+
+
+
+
+15106C80          LRO2_RING1_CTRL_DW3                        Reserved                                                                         00000001
+  Bit      31      30      29        28       27        26       25         24         23        22     21        20         19        18    17        16
+ Name                                                                            REV
+ Type                                                                             RO
+ Reset      0      0        0        0         0         0        0          0         0         0       0        0          0         0     0         0
+  Bit      15      14      13        12       11        10        9          8         7         6       5        4          3         2     1         0
+                                                                                                                                            MAX_AGGREG
+ Name                                                                 REV
+                                                                                                                                            ATED_CNT_H
+ Type                                                                 RO                                                                          RW
+ Reset      0      0        0        0         0         0        0          0         0         0       0        0          0         0     0         1
+
+
+  Bit(s)   Name                                              Description
+
+  31:2     REV                                               To limit max aggregated packets
+
+   1:0     MAX_AGGREGATED_CNT_H                              To limit max aggregated packets
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                  1446
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   LRO
+ MT7988A
+
+
+15106C90          LRO2_RING2_STP_DTP_DW                      Source TCP port number                                                     00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           STP
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DTP
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+ 31:16     STP                                               Source TCP port number
+
+  15:0     DTP                                               Destination TCP port number
+
+
+
+
+15106C94          LRO2_RING2_DIP_DW0                         Destination IP address[31:0]                                               00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Destination IP address[31:0]
+
+
+
+
+15106C98          LRO2_RING2_DIP_DW1                         Destination IP address[63:32]                                              00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Destination IP address[63:32]
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1447
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  LRO
+ MT7988A
+
+
+15106C9C         LRO2_RING2_DIP_DW2                         Destination IP address[95:64]                                              00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Destination IP address[95:64]
+
+
+
+
+15106CA0         LRO2_RING2_DIP_DW3                         Destination IP address[127:96]                                             00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Destination IP address[127:96]
+
+
+
+
+15106CA4         LRO2_RING2_SIP_DW0                         Source IP address[31:0]                                                    00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Source IP address[31:0]
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1448
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  LRO
+ MT7988A
+
+
+15106CA8         LRO2_RING2_SIP_DW1                         Source IP address[63:32]                                                   00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Source IP address[63:32]
+
+
+
+
+15106CAC         LRO2_RING2_SIP_DW2                         Source IP address[95:64]                                                   00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Source IP address[95:64]
+
+
+
+
+15106CB0         LRO2_RING2_SIP_DW3                         Source IP address[127:96]                                                  00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Source IP address[127:96]
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1449
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                               LRO
+ MT7988A
+
+
+15106CB4         LRO2_RING2_CTRL_DW0                           l2_vlan_vid_l2_l                                                                  00000002
+  Bit      31        30      29        28       27        26       25        24        23       22        21        20         19        18    17         16
+ Name                     VLAN_VID_L2_L                                                                 VLAN_VID_L1
+ Type                             RW                                                                           RW
+ Reset     0         0        0        0         0         0        0         0        0         0         0        0          0         0      0         0
+  Bit      15        14      13        12       11        10        9         8        7         6         5        4          3         2      1         0
+                                                                                                                                              FRCP_I FRCP_I
+ Name     VLAN_VID_L1                                                       VLAN_VID_L0                                                       PV4_E PV6_E
+                                                                                                                                                N      N
+ Type           RW                                                                RW                                                           RW         RW
+ Reset     0         0        0        0         0         0        0         0        0         0         0        0          0         0      1         0
+
+
+ Bit(s)   Name                                                 Description
+
+ 31:26    VLAN_VID_L2_L                                        VLAN VID of four forced port LRO rings
+
+ 25:14    VLAN_VID_L1                                          To validate IPv4 flow of forced port LRO ring
+
+  13:2    VLAN_VID_L0                                          To validate IPv4 flow of forced port LRO ring
+
+   1      FRCP_IPV4_EN                                         To validate IPv4 flow of forced port LRO ring
+
+   0      FRCP_IPV6_EN                                         To validate IPv6 flow of forced port LRO ring
+
+
+
+
+15106CB8         LRO2_RING2_CTRL_DW1                           RX ring age time[9:0]                                                                FFC00000
+  Bit      31        30      29        28       27        26       25        24        23       22        21        20         19        18    17         16
+                                                                                                       VLAN_ VLAN_ VLAN_ VLAN_
+ Name                                          AGE_TIME_L                                                                          VLAN_VID_L3
+                                                                                                       VLD_L3 VLD_L2 VLD_L1 VLD_L0
+ Type                                                RW                                                  RW         RW         RW        RW          RW
+ Reset     1         1        1        1         1         1        1         1        1         1         0        0          0         0      0         0
+  Bit      15        14      13        12       11        10        9         8        7         6         5        4          3         2      1         0
+ Name                                         VLAN_VID_L3                                                                VLAN_VID_L2_H
+ Type                                                RW                                                                             RW
+ Reset     0         0        0        0         0         0        0         0        0         0         0        0          0         0      0         0
+
+
+ Bit(s)   Name                                                 Description
+
+ 31:22    AGE_TIME_L                                           Age time to flush LRO ring
+
+   21     VLAN_VLD_L3                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   20     VLAN_VLD_L2                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   19     VLAN_VLD_L1                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   18     VLAN_VLD_L0                                          Valid bit of VLAN VID for four forced port LRO ring
+
+  17:6    VLAN_VID_L3                                          VLAN VID of four forced port LRO rings
+
+  5:0     VLAN_VID_L2_H                                        VLAN VID of four forced port LRO rings
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                     1450
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                           LRO
+ MT7988A
+
+
+15106CBC         LRO2_RING2_CTRL_DW2                        LRO2_MAX_AGGREGATED_CNT_L                                                           03FFFCBF
+  Bit      31     30      29        28       27        26       25         24         23        22     21        20         19        18    17        16
+ Name            MAX_AGGREGATED_CNT_L                                                                MAX_AGG_TIME
+ Type                          RW                                                                           RW
+ Reset     0      0        0        0         0         0        1          1         1         1       1        1          1         1     1         1
+  Bit      15     14      13        12       11        10        9          8         7         6       5        4          3         2     1         0
+                                                              MYIP_
+ Name                  MAX_AGG_TIME                                        VLD        OP_MODE                           AGE_TIME_H
+                                                               VLD
+ Type                          RW                               RW         RW              RW                                    RW
+ Reset     1      1        1        1         1         1        0          0         1         0       1        1          1         1     1         1
+
+
+ Bit(s)   Name                                              Description
+
+ 31:26    MAX_AGGREGATED_CNT_L                              To limit max aggregated packets
+
+ 25:10    MAX_AGG_TIME                                      Maximum aggregation time to flush, =0 to disable flush
+
+   9      MYIP_VLD                                          To validate programmed DIP information
+
+   8      VLD                                               To validate programmed flow information
+
+  7:6     OP_MODE                                           00: Normal, 01: PSE, 10: forced_port, 11: auto_learn
+
+  5:0     AGE_TIME_H                                        Age time to flush LRO ring, = 0 to disable flush
+
+
+
+
+15106CC0         LRO2_RING2_CTRL_DW3                        Reserved                                                                         00000001
+  Bit      31     30      29        28       27        26       25         24         23        22     21        20         19        18    17        16
+ Name                                                                           REV
+ Type                                                                            RO
+ Reset     0      0        0        0         0         0        0          0         0         0       0        0          0         0     0         0
+  Bit      15     14      13        12       11        10        9          8         7         6       5        4          3         2     1         0
+                                                                                                                                           MAX_AGGREG
+ Name                                                                REV
+                                                                                                                                           ATED_CNT_H
+ Type                                                                RO                                                                          RW
+ Reset     0      0        0        0         0         0        0          0         0         0       0        0          0         0     0         1
+
+
+ Bit(s)   Name                                              Description
+
+  31:2    REV                                               To limit max aggregated packets
+
+  1:0     MAX_AGGREGATED_CNT_H                              To limit max aggregated packets
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                 1451
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  LRO
+ MT7988A
+
+
+15106CD0         LRO2_RING3_STP_DTP_DW                      Source TCP port number                                                     00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          STP
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DTP
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+ 31:16    STP                                               Source TCP port number
+
+  15:0    DTP                                               Destination TCP port number
+
+
+
+
+15106CD4         LRO2_RING3_DIP_DW0                         Destination IP address[31:0]                                               00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Destination IP address[31:0]
+
+
+
+
+15106CD8         LRO2_RING3_DIP_DW1                         Destination IP address[63:32]                                              00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Destination IP address[63:32]
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1452
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   LRO
+ MT7988A
+
+
+15106CDC          LRO2_RING3_DIP_DW2                         Destination IP address[95:64]                                              00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Destination IP address[95:64]
+
+
+
+
+15106CE0          LRO2_RING3_DIP_DW3                         Destination IP address[127:96]                                             00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Destination IP address[127:96]
+
+
+
+
+15106CE4          LRO2_RING3_SIP_DW0                         Source IP address[31:0]                                                    00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Source IP address[31:0]
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1453
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   LRO
+ MT7988A
+
+
+15106CE8          LRO2_RING3_SIP_DW1                         Source IP address[63:32]                                                   00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Source IP address[63:32]
+
+
+
+
+15106CEC          LRO2_RING3_SIP_DW2                         Source IP address[95:64]                                                   00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Source IP address[95:64]
+
+
+
+
+15106CF0          LRO2_RING3_SIP_DW3                         Source IP address[127:96]                                                  00000000
+  Bit      31      30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                           DATA
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     DATA                                              Source IP address[127:96]
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1454
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                                LRO
+ MT7988A
+
+
+15106CF4          LRO2_RING3_CTRL_DW0                           l2_vlan_vid_l2_l                                                                  00000002
+  Bit       31        30      29        28       27        26       25        24        23       22        21        20         19        18    17         16
+ Name                      VLAN_VID_L2_L                                                                 VLAN_VID_L1
+ Type                              RW                                                                           RW
+ Reset      0         0        0        0         0         0        0         0        0         0         0        0          0         0      0         0
+  Bit       15        14      13        12       11        10        9         8        7         6         5        4          3         2      1         0
+                                                                                                                                               FRCP_I FRCP_I
+ Name      VLAN_VID_L1                                                       VLAN_VID_L0                                                       PV4_E PV6_E
+                                                                                                                                                 N      N
+ Type            RW                                                                RW                                                           RW         RW
+ Reset      0         0        0        0         0         0        0         0        0         0         0        0          0         0      1         0
+
+
+  Bit(s)   Name                                                 Description
+
+ 31:26     VLAN_VID_L2_L                                        VLAN VID of four forced port LRO rings
+
+ 25:14     VLAN_VID_L1                                          To validate IPv4 flow of forced port LRO ring
+
+  13:2     VLAN_VID_L0                                          To validate IPv4 flow of forced port LRO ring
+
+    1      FRCP_IPV4_EN                                         To validate IPv4 flow of forced port LRO ring
+
+    0      FRCP_IPV6_EN                                         To validate IPv6 flow of forced port LRO ring
+
+
+
+
+15106CF8          LRO2_RING3_CTRL_DW1                           RX ring age time[9:0]                                                                FFC00000
+  Bit       31        30      29        28       27        26       25        24        23       22        21        20         19        18    17         16
+                                                                                                        VLAN_ VLAN_ VLAN_ VLAN_
+ Name                                           AGE_TIME_L                                                                          VLAN_VID_L3
+                                                                                                        VLD_L3 VLD_L2 VLD_L1 VLD_L0
+ Type                                                 RW                                                  RW         RW         RW        RW          RW
+ Reset      1         1        1        1         1         1        1         1        1         1         0        0          0         0      0         0
+  Bit       15        14      13        12       11        10        9         8        7         6         5        4          3         2      1         0
+ Name                                          VLAN_VID_L3                                                                VLAN_VID_L2_H
+ Type                                                 RW                                                                             RW
+ Reset      0         0        0        0         0         0        0         0        0         0         0        0          0         0      0         0
+
+
+  Bit(s)   Name                                                 Description
+
+ 31:22     AGE_TIME_L                                           Age time to flush LRO ring
+
+   21      VLAN_VLD_L3                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   20      VLAN_VLD_L2                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   19      VLAN_VLD_L1                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   18      VLAN_VLD_L0                                          Valid bit of VLAN VID for four forced port LRO ring
+
+  17:6     VLAN_VID_L3                                          VLAN VID of four forced port LRO rings
+
+   5:0     VLAN_VID_L2_H                                        VLAN VID of four forced port LRO rings
+
+
+
+
+                       Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                      1455
+                       Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                            LRO
+ MT7988A
+
+
+15106CFC          LRO2_RING3_CTRL_DW2                        LRO2_MAX_AGGREGATED_CNT_L                                                           03FFFCBF
+  Bit      31      30      29        28       27        26       25         24         23        22     21        20         19        18    17        16
+ Name             MAX_AGGREGATED_CNT_L                                                                MAX_AGG_TIME
+ Type                           RW                                                                           RW
+ Reset      0      0        0        0         0         0        1          1         1         1       1        1          1         1     1         1
+  Bit      15      14      13        12       11        10        9          8         7         6       5        4          3         2     1         0
+                                                               MYIP_
+ Name                   MAX_AGG_TIME                                        VLD        OP_MODE                           AGE_TIME_H
+                                                                VLD
+ Type                           RW                               RW         RW              RW                                    RW
+ Reset      1      1        1        1         1         1        0          0         1         0       1        1          1         1     1         1
+
+
+  Bit(s)   Name                                              Description
+
+ 31:26     MAX_AGGREGATED_CNT_L                              To limit max aggregated packets
+
+ 25:10     MAX_AGG_TIME                                      Maximum aggregation time to flush, = 0 to disable flush
+
+    9      MYIP_VLD                                          To validate programmed DIP information
+
+    8      VLD                                               To validate programmed flow information
+
+   7:6     OP_MODE                                           00: Normal, 01: PSE, 10: forced_port, 11: auto_learn
+
+   5:0     AGE_TIME_H                                        Age time to flush LRO ring, = 0 to disable flush
+
+
+
+
+15106D00          LRO2_RING3_CTRL_DW3                        Reserved                                                                         00000001
+  Bit      31      30      29        28       27        26       25         24         23        22     21        20         19        18    17        16
+ Name                                                                            REV
+ Type                                                                             RO
+ Reset      0      0        0        0         0         0        0          0         0         0       0        0          0         0     0         0
+  Bit      15      14      13        12       11        10        9          8         7         6       5        4          3         2     1         0
+                                                                                                                                            MAX_AGGREG
+ Name                                                                 REV
+                                                                                                                                            ATED_CNT_H
+ Type                                                                 RO                                                                          RW
+ Reset      0      0        0        0         0         0        0          0         0         0       0        0          0         0     0         1
+
+
+  Bit(s)   Name                                              Description
+
+  31:2     REV                                               To limit max aggregated packets
+
+   1:0     MAX_AGGREGATED_CNT_H                              To limit max aggregated packets
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                  1456
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  LRO
+ MT7988A
+
+
+15106D10         LRO2_RING4_STP_DTP_DW                      Source TCP port number                                                     00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          STP
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DTP
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+ 31:16    STP                                               Source TCP port number
+
+  15:0    DTP                                               Destination TCP port number
+
+
+
+
+15106D14         LRO2_RING4_DIP_DW0                         Destination IP address[31:0]                                               00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Destination IP address[31:0]
+
+
+
+
+15106D18         LRO2_RING4_DIP_DW1                         Destination IP address[63:32]                                              00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Destination IP address[63:32]
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1457
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  LRO
+ MT7988A
+
+
+15106D1C         LRO2_RING4_DIP_DW2                         Destination IP address[95:64]                                              00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Destination IP address[95:64]
+
+
+
+
+15106D20         LRO2_RING4_DIP_DW3                         Destination IP address[127:96]                                             00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Destination IP address[127:96]
+
+
+
+
+15106D24         LRO2_RING4_SIP_DW0                         Source IP address[31:0]                                                    00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Source IP address[31:0]
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1458
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  LRO
+ MT7988A
+
+
+15106D28         LRO2_RING4_SIP_DW1                         Source IP address[63:32]                                                   00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Source IP address[63:32]
+
+
+
+
+15106D2C         LRO2_RING4_SIP_DW2                         Source IP address[95:64]                                                   00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Source IP address[95:64]
+
+
+
+
+15106D30         LRO2_RING4_SIP_DW3                         Source IP address[127:96]                                                  00000000
+  Bit      31     30      29        28       27        26       25        24          23     22        21       20          19   18   17   16
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8          7       6         5        4          3    2    1    0
+ Name                                                                          DATA
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0          0       0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    DATA                                              Source IP address[127:96]
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1459
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                               LRO
+ MT7988A
+
+
+15106D34         LRO2_RING4_CTRL_DW0                           l2_vlan_vid_l2_l                                                                  00000002
+  Bit      31        30      29        28       27        26       25        24        23       22        21        20         19        18    17         16
+ Name                     VLAN_VID_L2_L                                                                 VLAN_VID_L1
+ Type                             RW                                                                           RW
+ Reset     0         0        0        0         0         0        0         0        0         0         0        0          0         0      0         0
+  Bit      15        14      13        12       11        10        9         8        7         6         5        4          3         2      1         0
+                                                                                                                                              FRCP_I FRCP_I
+ Name     VLAN_VID_L1                                                       VLAN_VID_L0                                                       PV4_E PV6_E
+                                                                                                                                                N      N
+ Type           RW                                                                RW                                                           RW         RW
+ Reset     0         0        0        0         0         0        0         0        0         0         0        0          0         0      1         0
+
+
+ Bit(s)   Name                                                 Description
+
+ 31:26    VLAN_VID_L2_L                                        VLAN VID of four forced port LRO rings
+
+ 25:14    VLAN_VID_L1                                          To validate IPv4 flow of forced port LRO ring
+
+  13:2    VLAN_VID_L0                                          To validate IPv4 flow of forced port LRO ring
+
+   1      FRCP_IPV4_EN                                         To validate IPv4 flow of forced port LRO ring
+
+   0      FRCP_IPV6_EN                                         To validate IPv6 flow of forced port LRO ring
+
+
+
+
+15106D38         LRO2_RING4_CTRL_DW1                           RX ring age time[9:0]                                                                FFC00000
+  Bit      31        30      29        28       27        26       25        24        23       22        21        20         19        18    17         16
+                                                                                                       VLAN_ VLAN_ VLAN_ VLAN_
+ Name                                          AGE_TIME_L                                                                          VLAN_VID_L3
+                                                                                                       VLD_L3 VLD_L2 VLD_L1 VLD_L0
+ Type                                                RW                                                  RW         RW         RW        RW          RW
+ Reset     1         1        1        1         1         1        1         1        1         1         0        0          0         0      0         0
+  Bit      15        14      13        12       11        10        9         8        7         6         5        4          3         2      1         0
+ Name                                         VLAN_VID_L3                                                                VLAN_VID_L2_H
+ Type                                                RW                                                                             RW
+ Reset     0         0        0        0         0         0        0         0        0         0         0        0          0         0      0         0
+
+
+ Bit(s)   Name                                                 Description
+
+ 31:22    AGE_TIME_L                                           Age time to flush LRO ring
+
+   21     VLAN_VLD_L3                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   20     VLAN_VLD_L2                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   19     VLAN_VLD_L1                                          Valid bit of VLAN VID for four forced port LRO ring
+
+   18     VLAN_VLD_L0                                          Valid bit of VLAN VID for four forced port LRO ring
+
+  17:6    VLAN_VID_L3                                          VLAN VID of four forced port LRO rings
+
+  5:0     VLAN_VID_L2_H                                        VLAN VID of four forced port LRO rings
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                     1460
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                           LRO
+ MT7988A
+
+
+15106D3C         LRO2_RING4_CTRL_DW2                        LRO2_MAX_AGGREGATED_CNT_L                                                           03FFFCBF
+  Bit      31     30      29        28       27        26       25         24         23        22     21        20         19        18    17        16
+ Name            MAX_AGGREGATED_CNT_L                                                                MAX_AGG_TIME
+ Type                          RW                                                                           RW
+ Reset     0      0        0        0         0         0        1          1         1         1       1        1          1         1     1         1
+  Bit      15     14      13        12       11        10        9          8         7         6       5        4          3         2     1         0
+                                                              MYIP_
+ Name                  MAX_AGG_TIME                                        VLD        OP_MODE                           AGE_TIME_H
+                                                               VLD
+ Type                          RW                               RW         RW              RW                                    RW
+ Reset     1      1        1        1         1         1        0          0         1         0       1        1          1         1     1         1
+
+
+ Bit(s)   Name                                              Description
+
+ 31:26    MAX_AGGREGATED_CNT_L                              To limit max aggregated packets
+
+ 25:10    MAX_AGG_TIME                                      Maximum aggregation time to flush, = 0 to disable flush
+
+   9      MYIP_VLD                                          To validate programmed DIP information
+
+   8      VLD                                               To validate programmed flow information
+
+  7:6     OP_MODE                                           00: Normal, 01: PSE, 10: forced_port, 11: auto_learn
+
+  5:0     AGE_TIME_H                                        Age time to flush LRO ring, = 0 to disable flush
+
+
+
+
+15106D40         LRO2_RING4_CTRL_DW3                        Reserved                                                                         00000001
+  Bit      31     30      29        28       27        26       25         24         23        22     21        20         19        18    17        16
+ Name                                                                           REV
+ Type                                                                            RO
+ Reset     0      0        0        0         0         0        0          0         0         0       0        0          0         0     0         0
+  Bit      15     14      13        12       11        10        9          8         7         6       5        4          3         2     1         0
+                                                                                                                                           MAX_AGGREG
+ Name                                                                REV
+                                                                                                                                           ATED_CNT_H
+ Type                                                                RO                                                                          RW
+ Reset     0      0        0        0         0         0        0          0         0         0       0        0          0         0     0         1
+
+
+ Bit(s)   Name                                              Description
+
+  31:2    REV                                               To limit max aggregated packets
+
+  1:0     MAX_AGGREGATED_CNT_H                              To limit max aggregated packets
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                 1461
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+

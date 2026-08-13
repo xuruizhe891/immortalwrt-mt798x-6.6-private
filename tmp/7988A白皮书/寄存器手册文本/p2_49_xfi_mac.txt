@@ -1,0 +1,1087 @@
+                                                                                                                              XFI MAC
+ MT7988A
+
+
+4.9          XFI MAC
+
+4.9.1        Register Definition
+Module name: xfimac Base address: (+0x1511_3000)
+
+       Address                   Name                          Width                                  Register Function
+      15113000   xfi_glb_cfg                                    32            XFI global MAC control
+      15113004   xfi_int_sts                                    32            XFI interrupt status
+      15113008   xfi_int_en                                     32            XFI interrupt enable
+      15113020   xfi_fc_sts                                     32            XFI global status
+      15113060   xfi_macaddrh                                   32            XFI MAC address high
+      15113064   xfi_macaddrl                                   32            XFI MAC address low
+      151130CC   xfi_if_sts                                     32            XFI interface status
+      151130D0   xfi_rx_cfg_2                                   32            XFI RX configuration 2
+      151130D4   xfi_tx_cfg_2                                   32            XFI TX configuration 2
+      151130E0   xfi_rx_sts_2                                   32            XFI USXGMII channel information
+      15113100   xfi_cnt_ctrl                                   32            XFI count global control
+      15113104   xfi_tx_octets_cnt                              32            XFI transmit octets counter
+      15113108   xfi_tx_pkt_cnt                                 32            XFI transmit packet counter
+      15113150   xfi_tx_uc_pkt_cnt_l                            32            XFI transmit unicast packet counter [31:0]
+      15113154   xfi_tx_uc_pkt_cnt_h                            32            XFI transmit unicast packet counter [63:32]
+      15113158   xfi_tx_uc_byte_cnt_l                           32            XFI transmit unicast byte counter [31:0]
+      1511315C   xfi_tx_uc_byte_cnt_h                           32            XFI transmit unicast byte counter [63:32]
+      15113160   xfi_tx_mc_pkt_cnt_l                            32            XFI transmit multicast packet counter [31:0]
+      15113164   xfi_tx_mc_pkt_cnt_h                            32            XFI transmit multicast packet counter [63:32]
+      15113168   xfi_tx_mc_byte_cnt_l                           32            XFI transmit multicast byte counter [31:0]
+      1511316C   xfi_tx_mc_byte_cnt_h                           32            XFI transmit multicast byte counter [63:32]
+      15113170   xfi_tx_bc_pkt_cnt_l                            32            XFI transmit broadcast packet counter [31:0]
+      15113174   xfi_tx_bc_pkt_cnt_h                            32            XFI transmit broadcast packet counter [63:32]
+      15113178   xfi_tx_bc_byte_cnt_l                           32            XFI transmit broadcast byte counter [31:0]
+      1511317C   xfi_tx_bc_byte_cnt_h                           32            XFI transmit broadcast byte counter [63:32]
+      15113184   xfi_rx_octets_cnt                              32            XFI receive octets counter
+      15113188   xfi_rx_pkt_cnt                                 32            XFI receive packet counter
+      15113190   xfi_rx_pause_cnt                               32            XFI receive pause packet counter
+      151131C0   xfi_rx_uc_pkt_cnt_l                            32            XFI receive unicast packet counter [31:0]
+      151131C4   xfi_rx_uc_pkt_cnt_h                            32            XFI receive unicast packet counter [63:32]
+      151131C8   xfi_rx_uc_byte_cnt_l                           32            XFI receive unicast byte counter [31:0]
+      151131CC   xfi_rx_uc_byte_cnt_h                           32            XFI receive unicast byte counter [63:32]
+      151131D0   xfi_rx_mc_pkt_cnt_l                            32            XFI receive multicast packet counter [31:0]
+      151131D4   xfi_rx_mc_pkt_cnt_h                            32            XFI receive multicast packet counter [63:32]
+      151131D8   xfi_rx_mc_byte_cnt_l                           32            XFI receive multicast byte counter [31:0]
+      151131DC   xfi_rx_mc_byte_cnt_h                           32            XFI receive multicast byte counter [63:32]
+      151131E0   xfi_rx_bc_pkt_cnt_l                            32            XFI receive broadcast packet counter [31:0]
+      151131E4   xfi_rx_bc_pkt_cnt_h                            32            XFI receive broadcast packet counter [63:32]
+      151131E8   xfi_rx_bc_byte_cnt_l                           32            XFI receive broadcast byte counter [31:0]
+      151131EC   xfi_rx_bc_byte_cnt_h                           32            XFI receive broadcast byte counter [63:32]
+
+
+
+
+                 Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                        1553
+                 Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 XFI MAC
+ MT7988A
+
+
+15113000          xfi_glb_cfg                                   XFI global MAC control                                                       77FE2C00
+   Bit      31        30      29       28        27        26       25        24       23        22        21       20         19      18   17   16
+ Name                                                                    rx_frag_len                                     tx_frag_len
+  Type                                                                       RW                                                RW
+ Reset                                                     1         1        1         1         1        1         1         1       1    1
+   Bit      15        14      13       12        11        10        9        8         7         6        5         4         3       2    1    0
+                                                                                                        tx_fc_e rx_fc_e rxmpi_ rxmbi_ txmpi_ txmbi_
+ Name
+                                                                                                           n       n     stop stop stop stop
+  Type                                                                                                    RW        RW         RW      RW   RW   RW
+ Reset                                                                                                     0         0         0       0    0    0
+
+
+  Bit(s)   Name                                                 Description
+
+ 26:22     rx_frag_len                                          Fragment length when transferred from xfi_mac to FE, rx_frag_len[4:0]:
+
+                                                                0-2: 64 bytes
+
+                                                                3-30: rx_frag_len * 32 (bytes)
+
+                                                                31: rx_frag_len = 0, no fragment
+
+ 21:17     tx_frag_len                                          Fragment length when transferred from FE to xfi_mac, tx_frag_len[4:0]:
+
+                                                                0-2: 64 bytes
+
+                                                                3-30: tx_frag_len * 32 (bytes)
+
+                                                                31: tx_frag_len = 0, no fragment;
+
+                                                                Recommended value: 4 to 26
+
+                                                                This register should be used with register xfi_txdfifo_thr.
+                                                                txdfifo_aempty_thr should satisfy:
+
+                                                                2*tx_frag_len + txdfifo_aempty_thr <= 60 (fifo_depth)
+
+    5      tx_fc_en                                             Enable TX Flow control
+
+    4      rx_fc_en                                             Enable RX Flow control
+
+    3      rxmpi_stop                                           RXMPI_STOP
+
+                                                                0: Normal RX
+
+                                                                1: MAC stop receiving data from PHY
+
+    2      rxmbi_stop                                           RXMBI_STOP
+
+                                                                0: Normal RX
+
+                                                                1: MAC stop sending data to RXMBI
+
+    1      txmpi_stop                                           TXMPI_STOP
+
+                                                                0: Normal TX
+
+                                                                1: MAC stop sending data to PHY
+
+    0      txmbi_stop                                           TXMBI_STOP
+
+                                                                0: Normal TX
+
+                                                                1: MAC stop requesting data from TXMBI
+
+
+
+
+                      Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                           1554
+                      Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         XFI MAC
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                   1555
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                              XFI MAC
+ MT7988A
+
+
+15113004          xfi_int_sts                                 XFI interrupt status                                                       00000000
+  Bit       31     30        29       28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit       15     14        13       12       11        10        9         8        7         6         5        4          3    2    1    0
+                                                      rx_codi rx_leng rx_frag rx_crc_ rx_pau remote local_f
+ Name                                                 ng_err _error_ _error_ error_i se_fra _fault_i ault_in
+                                                       or_int int       int     nt me_int nt            t
+ Type                                                   W1C      W1C       W1C      W1C       W1C       W1C      W1C
+ Reset                                                    0        0         0        0         0         0        0
+
+
+  Bit(s)   Name                                               Description
+
+   10      rx_coding_error_int                                When se, indicates that a coding error was detected.
+
+    9      rx_leng_error_int                                  When set, indicates that a packet was received with length over 16000
+                                                              bytes.
+
+    8      rx_frag_error_int                                  When set, indicates that a fragment was received.
+
+                                                              A fragment is a frame that has a start of frame delimiter but no end of
+                                                              frame. Typically, it is immediately followed by a new start of frame.
+
+    7      rx_crc_error_int                                   When set, indicates that a frame was received with
+
+                                                              invalid CRC.
+
+    6      rx_pause_frame_int                                 When set, indicates that a pause frame was received.
+
+                                                              Pause frames are discarded.
+
+    5      remote_fault_int                                   When set, indicates that the fault state-machine has transitioned in or
+                                                              out of remote fault condition.
+
+    4      local_fault_int                                    When set, indicates that the fault state-machine has transitioned in or
+                                                              out of local fault condition.
+
+
+
+
+                     Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1556
+                     Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                             XFI MAC
+ MT7988A
+
+
+15113008          xfi_int_en                                 XFI interrupt enable                                                       00000000
+  Bit      31      30       29       28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14       13       12       11        10        9         8        7         6         5        4          3    2    1    0
+                                                     rx_codi rx_leng rx_frag rx_crc_ rx_pau remote
+                                                                                                   local_f
+ Name                                                ng_err _error_ _error_ error_e se_fra _fault_
+                                                                                                   ault_en
+                                                      or_en    en      en       n    me_en en
+ Type                                                  RW        RW       RW        RW        RW       RW        RW
+ Reset                                                   0        0         0        0         0         0        0
+
+
+  Bit(s)   Name                                              Description
+
+   10      rx_coding_error_en                                Set 1 to enable RX_CODING_ERROR_INT interrupt.
+
+    9      rx_leng_error_en                                  Set 1 to enable RX_LENG_ERROR_INT interrupt.
+
+    8      rx_frag_error_en                                  Set 1 to enable RX_FRAG_ERROR_INT interrupt.
+
+    7      rx_crc_error_en                                   Set 1 to enable RX_CRC_ERROR_INT interrupt.
+
+    6      rx_pause_frame_en                                 Set 1 to enable RX_PAUSE_FRAME_INT interrupt.
+
+    5      remote_fault_en                                   Set 1 to enable REMOTE_FAULT_INT interrupt.
+
+    4      local_fault_en                                    Set 1 to enable LOCAL_FAULT_INT interrupt.
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1557
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   XFI MAC
+ MT7988A
+
+
+15113020          xfi_fc_sts                                    XFI global status                                                           00000000
+  Bit      31      30         29        28       27        26       25        24        23       22        21       20          19   18    17     16
+ Name
+ Type
+ Reset
+  Bit      15      14         13        12       11        10        9         8        7         6         5        4          3    2     1       0
+                                                                                                                  tx_pau
+                                                                                                                          fe_q_f rx_pau tx_fc_s rx_fc_s
+ Name                                                                                                             se_pktt
+                                                                                                                          ull_sts se_sts   ts      ts
+                                                                                                                    ype
+ Type                                                                                                               RO          RO   RO   RO      RO
+ Reset                                                                                                               0          0    0     0       0
+
+
+  Bit(s)   Name                                                 Description
+
+    4      tx_pause_pkttype                                     Last TX pause packet type
+
+                                                                1'b1: Pause on
+
+                                                                1'b0: Pause off
+
+    3      fe_q_full_sts                                        Indicates FE -- XFI port RX buffer usage status is nearly full
+
+    2      rx_pause_sts                                         RX pause frame is OK and on pause RX status
+
+    1      tx_fc_sts                                            Pause on frame is sent when tx_fc_sts is set;
+
+                                                                Pause off frame is sent when tx_fc_sts is not set.
+
+                                                                tx_fc_sts is set when tx_fc_en & fe_q_full_sts
+
+    0      rx_fc_sts                                            TX frame will be paused when rx_fc_sts is 1
+
+                                                                This bit is set when rx_fc_en and RX pause on frame and unset when
+                                                                pause timer expires or RX pause off frame
+
+
+
+
+15113060          xfi_macaddrh                                  XFI MAC address high                                                        00000000
+  Bit      31      30         29        28       27        26       25        24        23       22        21       20          19   18    17     16
+ Name
+ Type
+ Reset
+  Bit      15      14         13        12       11        10        9         8        7         6         5        4          3    2     1       0
+ Name                                                                        xfi_macaddrh
+ Type                                                                              RW
+ Reset      0          0       0        0         0         0        0         0        0         0         0        0          0    0     0       0
+
+
+  Bit(s)   Name                                                 Description
+
+  15:0     xfi_macaddrh                                         XFIMAC address
+
+
+
+
+                       Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                             1558
+                       Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                    XFI MAC
+ MT7988A
+
+
+15113064          xfi_macaddrl                                XFI MAC address low                                                           00000000
+  Bit      31      30       29        28       27        26       25        24        23       22        21       20          19   18      17      16
+ Name                                                                      xfi_macaddrl
+ Type                                                                            RW
+ Reset      0       0        0        0         0         0        0         0        0         0         0        0          0    0       0       0
+  Bit      15      14       13        12       11        10        9         8        7         6         5        4          3    2       1       0
+ Name                                                                      xfi_macaddrl
+ Type                                                                            RW
+ Reset      0       0        0        0         0         0        0         0        0         0         0        0          0    0       0       0
+
+
+  Bit(s)   Name                                               Description
+
+  31:0     xfi_macaddrl                                       XFIMAC address
+
+
+
+
+151130CC          xfi_if_sts                                  XFI interface status                                                          00000000
+  Bit      31      30       29        28       27        26       25        24        23       22        21       20          19   18      17      16
+ Name
+ Type
+ Reset
+  Bit      15      14       13        12       11        10        9         8        7         6         5        4          3    2       1       0
+                                                                                                                         rxmpi_ rxmbi_ txmpi_ txmbi_
+ Name                                                                                                                    stop_st stop_st stop_st stop_st
+                                                                                                                            s       s       s       s
+ Type                                                                                                                         RO   RO      RO     RO
+ Reset                                                                                                                        0    0       0       0
+
+
+
+  Bit(s)   Name                                               Description
+
+    3      rxmpi_stop_sts                                     Status of rxmpi stop or not
+
+    2      rxmbi_stop_sts                                     Status of rxmbi stop or not
+
+    1      txmpi_stop_sts                                     Status of txmpi stop or not
+
+    0      txmbi_stop_sts                                     Status of txmbi stop or not
+
+
+
+
+                     Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                              1559
+                     Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                   XFI MAC
+ MT7988A
+
+
+151130D0         xfi_rx_cfg_2                               XFI RX configuration 2                                                          00000800
+  Bit      31     30        29      28       27        26       25        24        23        22       21       20          19     18      17     16
+                                                                                                                                 rx_crc_
+ Name                                                                                                                            strip_e
+                                                                                                                                    n
+ Type                                                                                                                             RW
+ Reset                                                                                                                             0
+  Bit      15     14        13      12       11        10        9         8        7         6         5        4          3      2       1      0
+ Name                                                                           rx_max_len_cfg
+ Type                                                                                    RW
+ Reset                      0       0         1         0        0         0        0         0         0        0          0      0       0      0
+
+
+ Bit(s)   Name                                              Description
+
+   18     rx_crc_strip_en                                   Strip RX CRC
+
+                                                            1'b0: No effect
+
+                                                            1'b1: Strip 4-byte CRC at the end of RX packet
+
+  13:0    rx_max_len_cfg                                    The maximum RX packet size (unit is byte)
+
+
+
+
+151130D4         xfi_tx_cfg_2                               XFI TX configuration 2                                                          00000000
+  Bit      31     30        29      28       27        26       25        24        23        22       21       20          19     18      17     16
+ Name
+ Type
+ Reset
+  Bit      15     14        13      12       11        10        9         8        7         6         5        4          3      2       1      0
+                                                                                                                                                tx_pad
+                                                                                                                                                ding_8
+ Name
+                                                                                                                                                byte_al
+                                                                                                                                                  ign
+ Type                                                                                                                                            RW
+ Reset                                                                                                                                            0
+
+
+
+ Bit(s)   Name                                              Description
+
+   0      tx_padding_8byte_align                            TX padding is 8-byte aligned
+
+                                                            1'b0: TX padding is added from 1-byte aligned byte_cnt
+
+                                                            1'b1: TX padding is added from 8-byte aligned byte_cnt
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                             1560
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                         XFI MAC
+ MT7988A
+
+
+151130E0          xfi_rx_sts_2                                   XFI USXGMII channel information                                                  00000000
+  Bit      31      30          29        28       27        26       25        24        23       22        21       20          19     18      17      16
+ Name
+ Type
+ Reset
+  Bit      15      14          13        12       11        10        9         8        7         6         5        4          3       2       1      0
+ Name                                                                      usxgmii_chn_info
+ Type                                                                               RO
+ Reset      0       0           0        0         0         0        0         0        0         0         0        0          0       0       0      0
+
+
+  Bit(s)   Name                                                  Description
+
+  15:0     usxgmii_chn_info                                      USXGMII channel information status
+
+
+
+
+15113100          xfi_cnt_ctrl                                   XFI count global control                                                         00000006
+  Bit      31      30          29        28       27        26       25        24        23       22        21       20          19     18      17      16
+ Name
+ Type
+ Reset
+  Bit      15      14          13        12       11        10        9         8        7         6         5        4          3       2       1      0
+                                                                                                                                      glb_cnt glb_cnt
+                                                                                                                                                      glb_cnt
+ Name                                                                                                                                 64b_wr 64b_re
+                                                                                                                                                         clr
+                                                                                                                                         ap    ad_clr
+ Type                                                                                                                                   RW     RW       A0
+ Reset                                                                                                                                   1       1      0
+
+
+
+  Bit(s)   Name                                                  Description
+
+    2      glb_cnt64b_wrap                                       64-bit counter (0x150~0x17c, 0x1c0~0x1ec) wrap around control
+
+                                                                 1'b0: Counter keeps in maximux value when saturated
+
+                                                                 1'b1: Counter wraps around when saturated
+
+    1      glb_cnt64b_read_clr                                   64-bit counter (0x150~0x17c, 0x1c0~0x1ec) read clear control
+
+                                                                 1'b0: Counter is not read clear
+
+                                                                 1'b1: Counter is read clear
+
+    0      glb_cntclr                                            Global counter clear
+
+
+
+
+                        Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                                   1561
+                        Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                             XFI MAC
+ MT7988A
+
+
+15113104          xfi_tx_octets_cnt                          XFI transmit octets counter                                                00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     tx_octets_cnt
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     tx_octets_cnt
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     tx_octets_cnt                                     Counter for all transmitted octets.
+
+                                                             Counter will wrap when limit is reached.
+
+
+
+
+15113108          xfi_tx_pkt_cnt                             XFI transmit packet counter                                                00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     tx_packet_cnt
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     tx_packet_cnt
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     tx_packet_cnt                                     Counter for all transmitted packet.
+
+                                                             Counter will wrap when limit is reached.
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1562
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                             XFI MAC
+ MT7988A
+
+
+15113150          xfi_tx_uc_pkt_cnt_l                        XFI transmit unicast packet counter [31:0]                                 00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_tx_uc_pkt_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_tx_uc_pkt_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_uc_pkt_cnt_l                               Counter for all transmitted unicast packet[31:0].
+
+
+
+
+15113154          xfi_tx_uc_pkt_cnt_h                        XFI transmit unicast packet counter [63:32]                                00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_tx_uc_pkt_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_tx_uc_pkt_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_uc_pkt_cnt_h                               Counter for all transmitted unicast packet[63:32].
+
+
+
+
+15113158          xfi_tx_uc_byte_cnt_l                       XFI transmit unicast byte counter [31:0]                                   00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_tx_uc_byte_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_tx_uc_byte_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_uc_byte_cnt_l                              Counter for all transmitted unicast byte[31:0].
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1563
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                             XFI MAC
+ MT7988A
+
+
+1511315C          xfi_tx_uc_byte_cnt_h                       XFI transmit unicast byte counter [63:32]                                  00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_tx_uc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_tx_uc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_uc_byte_cnt_h                              Counter for all transmitted unicast byte[63:32].
+
+
+
+
+15113160          xfi_tx_mc_pkt_cnt_l                        XFI transmit multicast packet counter [31:0]                               00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_tx_mc_pkt_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_tx_mc_pkt_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_mc_pkt_cnt_l                               Counter for all transmitted multicast packet[31:0].
+
+
+
+
+15113164          xfi_tx_mc_pkt_cnt_h                        XFI transmit multicast packet counter [63:32]                              00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_tx_mc_pkt_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_tx_mc_pkt_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_mc_pkt_cnt_h                               Counter for all transmitted multicast packet[63:32].
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1564
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                             XFI MAC
+ MT7988A
+
+
+15113168          xfi_tx_mc_byte_cnt_l                       XFI transmit multicast byte counter [31:0]                                 00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_tx_mc_byte_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_tx_mc_byte_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_mc_byte_cnt_l                              Counter for all transmitted multicast byte[31:0].
+
+
+
+
+1511316C          xfi_tx_mc_byte_cnt_h                       XFI transmit multicast byte counter [63:32]                                00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_tx_mc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_tx_mc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_mc_byte_cnt_h                              Counter for all transmitted multicast byte[63:32].
+
+
+
+
+15113170          xfi_tx_bc_pkt_cnt_l                        XFI transmit broadcast packet counter [31:0]                               00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                  xfi_tx_bc_pkt_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                  xfi_tx_bc_pkt_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_bc_pkt_cnt_l                               Counter for all transmitted broadcast packet[31:0].
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1565
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                             XFI MAC
+ MT7988A
+
+
+15113174          xfi_tx_bc_pkt_cnt_h                        XFI transmit broadcast packet counter [63:32]                              00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_tx_bc_pkt_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_tx_bc_pkt_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_bc_pkt_cnt_h                               Counter for all transmitted broadcast packet[63:32].
+
+
+
+
+15113178          xfi_tx_bc_byte_cnt_l                       XFI transmit broadcast byte counter [31:0]                                 00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_tx_bc_byte_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_tx_bc_byte_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_bc_byte_cnt_l                              Counter for all transmitted broadcast byte[31:0].
+
+
+
+
+1511317C          xfi_tx_bc_byte_cnt_h                       XFI transmit broadcast byte counter [63:32]                                00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_tx_bc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_tx_bc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_tx_bc_byte_cnt_h                              Counter for all transmitted broadcast byte[63:32].
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1566
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                             XFI MAC
+ MT7988A
+
+
+15113184          xfi_rx_octets_cnt                          XFI receive octets counter                                                 00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     rx_octets_cnt
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     rx_octets_cnt
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     rx_octets_cnt                                     Counter for all received octets.
+
+                                                             Counter will wrap when limit is reached.
+
+
+
+
+15113188          xfi_rx_pkt_cnt                             XFI receive packet counter                                                 00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     rx_packet_cnt
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     rx_packet_cnt
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     rx_packet_cnt                                     Counter for all received packet.
+
+                                                             Counter will wrap when limit is reached.
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1567
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                             XFI MAC
+ MT7988A
+
+
+15113190          xfi_rx_pause_cnt                           XFI receive pause packet counter                                           00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                  rx_pauseoff_cnt
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                   rx_pauseon_cnt
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+ 31:16     rx_pauseoff_cnt                                   Counter for all received pause off packet.
+
+                                                             Counter will wrap when limit is reached.
+
+  15:0     rx_pauseon_cnt                                    Counter for all received pause on packet.
+
+                                                             Counter will wrap when limit is reached.
+
+
+
+
+151131C0          xfi_rx_uc_pkt_cnt_l                        XFI receive unicast packet counter [31:0]                                  00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_rx_uc_pkt_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_rx_uc_pkt_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_rx_uc_pkt_cnt_l                               Counter for all received unicast packet[31:0].
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1568
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                             XFI MAC
+ MT7988A
+
+
+151131C4          xfi_rx_uc_pkt_cnt_h                        XFI receive unicast packet counter [63:32]                                 00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_rx_uc_pkt_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_rx_uc_pkt_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_rx_uc_pkt_cnt_h                               Counter for all received unicast packet[63:32].
+
+
+
+
+151131C8          xfi_rx_uc_byte_cnt_l                       XFI receive unicast byte counter [31:0]                                    00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_rx_uc_byte_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_rx_uc_byte_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_rx_uc_byte_cnt_l                              Counter for all received unicast byte[31:0].
+
+
+
+
+151131CC          xfi_rx_uc_byte_cnt_h                       XFI receive unicast byte counter [63:32]                                   00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_rx_uc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_rx_uc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_rx_uc_byte_cnt_h                              Counter for all received unicast byte[63:32].
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1569
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                            XFI MAC
+ MT7988A
+
+
+151131D0         xfi_rx_mc_pkt_cnt_l                        XFI receive multicast packet counter [31:0]                                00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                xfi_rx_mc_pkt_cnt_l
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                xfi_rx_mc_pkt_cnt_l
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    xfi_rx_mc_pkt_cnt_l                               Counter for all received multicast packet[31:0].
+
+
+
+
+151131D4         xfi_rx_mc_pkt_cnt_h                        XFI receive multicast packet counter [63:32]                               00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                xfi_rx_mc_pkt_cnt_h
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                xfi_rx_mc_pkt_cnt_h
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    xfi_rx_mc_pkt_cnt_h                               Counter for all received multicast packet[63:32].
+
+
+
+
+151131D8         xfi_rx_mc_byte_cnt_l                       XFI receive multicast byte counter [31:0]                                  00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                xfi_rx_mc_byte_cnt_l
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                xfi_rx_mc_byte_cnt_l
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    xfi_rx_mc_byte_cnt_l                              Counter for all received multicast byte[31:0].
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                      1570
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                             XFI MAC
+ MT7988A
+
+
+151131DC          xfi_rx_mc_byte_cnt_h                       XFI receive multicast byte counter [63:32]                                 00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_rx_mc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_rx_mc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_rx_mc_byte_cnt_h                              Counter for all received multicast byte[63:32].
+
+
+
+
+151131E0          xfi_rx_bc_pkt_cnt_l                        XFI receive broadcast packet counter [31:0]                                00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                  xfi_rx_bc_pkt_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                  xfi_rx_bc_pkt_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_rx_bc_pkt_cnt_l                               Counter for all received broadcast packet[31:0].
+
+
+
+
+151131E4          xfi_rx_bc_pkt_cnt_h                        XFI receive broadcast packet counter [63:32]                               00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_rx_bc_pkt_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_rx_bc_pkt_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_rx_bc_pkt_cnt_h                               Counter for all received broadcast packet[63:32].
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1571
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                             XFI MAC
+ MT7988A
+
+
+151131E8          xfi_rx_bc_byte_cnt_l                       XFI receive broadcast byte counter [31:0]                                  00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_rx_bc_byte_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_rx_bc_byte_cnt_l
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_rx_bc_byte_cnt_l                              Counter for all received broadcast byte[31:0].
+
+
+
+
+151131EC          xfi_rx_bc_byte_cnt_h                       XFI receive broadcast byte counter [63:32]                                 00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                 xfi_rx_bc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                 xfi_rx_bc_byte_cnt_h
+ Type                                                                           RO
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     xfi_rx_bc_byte_cnt_h                              Counter for all received broadcast byte[63:32].
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1572
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+

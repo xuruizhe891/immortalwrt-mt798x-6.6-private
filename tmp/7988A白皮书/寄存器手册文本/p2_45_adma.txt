@@ -1,0 +1,2388 @@
+                                                                                                                          ADMA
+ MT7988A
+
+
+4.5          ADMA
+
+4.5.1        Register Definition
+Module name: ADMAv2 Base address: (+0x15106800)
+
+       Address                   Name                          Width                                  Register Function
+      15106800   ADMA_TX_BASE_PTR_0                             32            TX ring #0 base pointer
+      15106804   ADMA_TX_MAX_CNT_0                              32            TX ring #0 maximum count
+      15106808   ADMA_TX_CTX_IDX_0                              32            TX ring #0 CPU pointer
+      1510680C   ADMA_TX_DTX_IDX_0                              32            TX ring #0 DMA pointer
+      15106810   ADMA_TX_BASE_PTR_1                             32            TX ring #1 base pointer
+      15106814   ADMA_TX_MAX_CNT_1                              32            TX ring #1 maximum count
+      15106818   ADMA_TX_CTX_IDX_1                              32            TX ring #1 CPU pointer
+      1510681C   ADMA_TX_DTX_IDX_1                              32            TX ring #1 DMA pointer
+      15106820   ADMA_TX_BASE_PTR_2                             32            TX ring #2 base pointer
+      15106824   ADMA_TX_MAX_CNT_2                              32            TX ring #2 maximum count
+      15106828   ADMA_TX_CTX_IDX_2                              32            TX ring #2 CPU pointer
+      1510682C   ADMA_TX_DTX_IDX_2                              32            TX ring #2 DMA pointer
+      15106830   ADMA_TX_BASE_PTR_3                             32            TX ring #3 base pointer
+      15106834   ADMA_TX_MAX_CNT_3                              32            TX ring #3 maximum count
+      15106838   ADMA_TX_CTX_IDX_3                              32            TX ring #3 CPU pointer
+      1510683C   ADMA_TX_DTX_IDX_3                              32            TX ring #3 DMA pointer
+      15106900   ADMA_RX_BASE_PTR_0                             32            RX ring #0 base pointer
+      15106904   ADMA_RX_MAX_CNT_0                              32            RX ring #0 maximum count
+      15106908   ADMA_RX_CRX_IDX_0                              32            RX ring #0 CPU pointer
+      1510690C   ADMA_RX_DRX_IDX_0                              32            RX ring #0 DMA pointer
+      15106910   ADMA_RX_BASE_PTR_1                             32            RX ring #1 base pointer
+      15106914   ADMA_RX_MAX_CNT_1                              32            RX ring #1 maximum count
+      15106918   ADMA_RX_CRX_IDX_1                              32            RX ring #1 CPU pointer
+      1510691C   ADMA_RX_DRX_IDX_1                              32            RX ring #1 DMA pointer
+      15106920   ADMA_RX_BASE_PTR_2                             32            RX ring #2 base pointer
+      15106924   ADMA_RX_MAX_CNT_2                              32            RX ring #2 maximum count
+      15106928   ADMA_RX_CRX_IDX_2                              32            RX ring #2 CPU pointer
+      1510692C   ADMA_RX_DRX_IDX_2                              32            RX ring #2 DMA pointer
+      15106930   ADMA_RX_BASE_PTR_3                             32            RX ring #3 base pointer
+      15106934   ADMA_RX_MAX_CNT_3                              32            RX ring #3 maximum count
+      15106938   ADMA_RX_CRX_IDX_3                              32            RX ring #3 CPU pointer
+      1510693C   ADMA_RX_DRX_IDX_3                              32            RX ring #3 DMA pointer
+      15106940   ADMA_RX_BASE_PTR_4                             32            RX ring #4 base pointer
+      15106944   ADMA_RX_MAX_CNT_4                              32            RX ring #4 maximum count
+      15106948   ADMA_RX_CRX_IDX_4                              32            RX ring #4 CPU pointer
+      1510694C   ADMA_RX_DRX_IDX_4                              32            RX ring #4 DMA pointer
+      15106950   ADMA_RX_BASE_PTR_5                             32            RX ring #5 base pointer
+      15106954   ADMA_RX_MAX_CNT_5                              32            RX ring #5 maximum count
+      15106958   ADMA_RX_CRX_IDX_5                              32            RX ring #5 CPU pointer
+      1510695C   ADMA_RX_DRX_IDX_5                              32            RX ring #5 DMA pointer
+      15106960   ADMA_RX_BASE_PTR_6                             32            RX ring #6 base pointer
+      15106964   ADMA_RX_MAX_CNT_6                              32            RX ring #6 maximum count
+      15106968   ADMA_RX_CRX_IDX_6                              32            RX ring #6 CPU pointer
+
+
+
+
+                 Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                 1387
+                 Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                     ADMA
+MT7988A
+
+
+  Address                   Name                          Width                                  Register Function
+ 1510696C   ADMA_RX_DRX_IDX_6                              32            RX ring #6 DMA pointer
+ 15106970   ADMA_RX_BASE_PTR_7                             32            RX ring #7 base pointer
+ 15106974   ADMA_RX_MAX_CNT_7                              32            RX ring #7 maximum count
+ 15106978   ADMA_RX_CRX_IDX_7                              32            RX ring #7 CPU pointer
+ 1510697C   ADMA_RX_DRX_IDX_7                              32            RX ring #7 DMA pointer
+ 15106A00   ADMA_INFO                                      32            ADMA information
+ 15106A04   ADMA_GLO_CFG                                   32            ADMA global configuration
+ 15106A08   ADMA_RST_IDX                                   32            ADMA reset index
+ 15106A10   ADMA_RX_CFG                                    32            ADMA RX DMA configuration
+ 15106A20   ADMA_INT_STATUS                                32            ADMA interrupt status
+ 15106A28   ADMA_INT_MASK                                  32            ADMA interrupt mask
+ 15106A40   ADMA_INT_STS_GRP0                              32            ADMA interrupt status group 0
+ 15106A44   ADMA_INT_STS_GRP1                              32            ADMA interrupt status group 1
+ 15106A48   ADMA_INT_STS_GRP2                              32            ADMA interrupt status group 2
+ 15106A4C   ADMA_INT_STS_GRP3                              32            ADMA interrupt status group 3
+ 15106A50   ADMA_INT_GRP1                                  32            ADMA interrupt group 1 control
+ 15106A54   ADMA_INT_GRP2                                  32            ADMA interrupt group 2 control
+ 15106A58   ADMA_INT_GRP3                                  32            ADMA interrupt group 3 control
+ 15106A60   ADMA_BUS_CFG                                   32            ADMA AXI BUS configuration
+ 15106A64   ADMA_ULTRA_CFG                                 32            ADMA AXI ULTRA configuration
+ 15106A90   ADMA_INT_STATUS_0                              32            ADMA interrupt status 0
+ 15106A94   ADMA_INT_MASK_0                                32            ADMA interrupt mask 0
+ 15106A98   ADMA_INT_STATUS_1                              32            ADMA interrupt status 1
+ 15106A9C   ADMA_INT_MASK_1                                32            ADMA interrupt mask 1
+ 15106AA0   ADMA_INT_STATUS_2                              32            ADMA interrupt status 2
+ 15106AA4   ADMA_INT_MASK_2                                32            ADMA interrupt mask 2
+ 15106AA8   ADMA_INT_STATUS_3                              32            ADMA interrupt status 3
+ 15106AAC   ADMA_INT_MASK_3                                32            ADMA interrupt mask 3
+ 15106AB0   ADMA_TX_DELAY_INT_CFG_0                        32            ADMA TX delay interrupt configuration 0
+ 15106AB4   ADMA_TX_DELAY_INT_CFG_1                        32            ADMA TX delay interrupt configuration 1
+ 15106AC0   ADMA_RX_DELAY_INT_CFG_0                        32            ADMA RX delay interrupt configuration 0
+
+
+
+
+            Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                            1388
+            Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106800          ADMA_TX_BASE_PTR_0                          TX ring #0 base pointer                                                  00000000
+   Bit      31     30       29       28        27        26       25        24        23       22        21       20         19   18   17   16
+ Name                                                                     TX_BASE_PTR
+ Type                                                                            RW
+ Reset      0      0        0         0         0        0         0        0         0         0        0         0         0    0    0    0
+  Bit       15     14       13       12        11        10        9        8         7         6        5         4         3    2    1    0
+ Name                                                                     TX_BASE_PTR
+ Type                                                                            RW
+ Reset      0      0        0         0         0        0         0        0         0         0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                               Description
+
+  31:0     TX_BASE_PTR                                        Points to the base address of TX ring #0 (4-DW aligned address)
+
+
+
+
+15106804          ADMA_TX_MAX_CNT_0                           TX ring #0 maximum count                                                 00000000
+   Bit      31     30       29       28        27        26       25        24        23       22        21       20         19   18   17   16
+ Name
+  Type
+ Reset
+   Bit      15     14       13       12        11        10        9        8         7         6        5         4         3    2    1    0
+ Name                                                                                        TX_MAX_CNT
+  Type                                                                                              RW
+ Reset                                          0        0         0        0         0         0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                               Description
+
+  11:0     TX_MAX_CNT                                         Maximum number of TXD count in TX ring #0
+
+
+
+
+15106808          ADMA_TX_CTX_IDX_0                           TX ring #0 CPU pointer                                                   00000000
+   Bit      31     30       29       28        27        26       25        24        23       22        21       20         19   18   17   16
+ Name
+  Type
+ Reset
+  Bit       15     14       13       12        11        10        9        8         7         6        5         4         3    2    1    0
+ Name                                                                                         TX_CTX_IDX
+  Type                                                                                              RW
+ Reset                                          0        0         0        0         0         0        0         0         0    0    0    0
+
+
+  Bit(s)   Name                                               Description
+
+  11:0     TX_CTX_IDX                                         Points to the next TXD CPU is to use
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1389
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+1510680C          ADMA_TX_DTX_IDX_0                          TX ring #0 DMA pointer                                                     00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        TX_DTX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     TX_DTX_IDX                                        Points to the next TXD DMA is to use
+
+
+
+
+15106810          ADMA_TX_BASE_PTR_1                         TX ring #1 base pointer                                                    00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     TX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     TX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     TX_BASE_PTR                                       Points to the base address of TX ring #1 (4-DW aligned address)
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1390
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106814          ADMA_TX_MAX_CNT_1                          TX ring #1 maximum count                                                   00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                       TX_MAX_CNT
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     TX_MAX_CNT                                        Maximum number of TXD count in TX ring #1
+
+
+
+
+15106818          ADMA_TX_CTX_IDX_1                          TX ring #1 CPU pointer                                                     00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        TX_CTX_IDX
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     TX_CTX_IDX                                        Points to the next TXD CPU is to use
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1391
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+1510681C          ADMA_TX_DTX_IDX_1                          TX ring #1 DMA pointer                                                     00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        TX_DTX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     TX_DTX_IDX                                        Points to the next TXD DMA is to use
+
+
+
+
+15106820          ADMA_TX_BASE_PTR_2                         TX ring #2 base pointer                                                    00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     TX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     TX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     TX_BASE_PTR                                       Points to the base address of TX ring #2 (4-DW aligned address)
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1392
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106824          ADMA_TX_MAX_CNT_2                          TX ring #2 maximum count                                                   00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                       TX_MAX_CNT
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     TX_MAX_CNT                                        Maximum number of TXD count in TX ring #2
+
+
+
+
+15106828          ADMA_TX_CTX_IDX_2                          TX ring #2 CPU pointer                                                     00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        TX_CTX_IDX
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     TX_CTX_IDX                                        Points to the next TXD CPU is to use
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1393
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+1510682C          ADMA_TX_DTX_IDX_2                          TX ring #2 DMA pointer                                                     00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        TX_DTX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     TX_DTX_IDX                                        Points to the next TXD DMA is to use
+
+
+
+
+15106830          ADMA_TX_BASE_PTR_3                         TX ring #3 base pointer                                                    00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     TX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     TX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     TX_BASE_PTR                                       Points to the base address of TX ring #3 (4-DW aligned address)
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1394
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106834          ADMA_TX_MAX_CNT_3                          TX ring #3 maximum count                                                   00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                       TX_MAX_CNT
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     TX_MAX_CNT                                        Maximum number of TXD count in TX ring #3
+
+
+
+
+15106838          ADMA_TX_CTX_IDX_3                          TX ring #3 CPU pointer                                                     00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        TX_CTX_IDX
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     TX_CTX_IDX                                        Points to the next TXD CPU is to use
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1395
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+1510683C          ADMA_TX_DTX_IDX_3                          TX ring #3 DMA pointer                                                     00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        TX_DTX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     TX_DTX_IDX                                        Points to the next TXD DMA is to use
+
+
+
+
+15106900          ADMA_RX_BASE_PTR_0                         RX ring #0 base pointer                                                    00000000
+  Bit      31      30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15      14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     RX_BASE_PTR                                       Points to the base address of RX ring #0 (4-DW aligned address)
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1396
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106904          ADMA_RX_MAX_CNT_0                          RX ring #0 maximum count                                                   00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                       RX_MAX_CNT
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_MAX_CNT                                        Maximum number of RXD count in RX ring #0
+
+
+
+
+15106908          ADMA_RX_CRX_IDX_0                          RX ring #0 CPU pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_CRX_IDX
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_CRX_IDX                                        Points to the next RXD CPU is to use
+
+
+
+
+1510690C          ADMA_RX_DRX_IDX_0                          RX ring #0 DMA pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_DRX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_DRX_IDX                                        Points to the next RXD DMA is to use
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1397
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+
+15106910          ADMA_RX_BASE_PTR_1                         RX ring #1 base pointer                                                    00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     RX_BASE_PTR                                       Points to the base address of RX ring #1 (4-DW aligned address)
+
+
+
+
+15106914          ADMA_RX_MAX_CNT_1                          RX ring #1 maximum count                                                   00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                       RX_MAX_CNT
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_MAX_CNT                                        Maximum number of RXD count in RX ring #1
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1398
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106918          ADMA_RX_CRX_IDX_1                          RX ring #1 CPU pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_CRX_IDX
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_CRX_IDX                                        Points to the next RXD CPU is to use
+
+
+
+
+1510691C          ADMA_RX_DRX_IDX_1                          RX ring #1 DMA pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_DRX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_DRX_IDX                                        Points to the next RXD DMA is to use
+
+
+
+
+15106920          ADMA_RX_BASE_PTR_2                         RX ring #2 base pointer                                                    00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     RX_BASE_PTR                                       Points to the base address of RX ring #2 (4-DW aligned address)
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1399
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106924          ADMA_RX_MAX_CNT_2                          RX ring #2 maximum count                                                   00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                       RX_MAX_CNT
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_MAX_CNT                                        Maximum number of RXD count in RX ring #2
+
+
+
+
+15106928          ADMA_RX_CRX_IDX_2                          RX ring #2 CPU pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_CRX_IDX
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_CRX_IDX                                        Points to the next RXD CPU is to use
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1400
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+1510692C          ADMA_RX_DRX_IDX_2                          RX ring #2 DMA pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_DRX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_DRX_IDX                                        Points to the next RXD DMA is to use
+
+
+
+
+15106930          ADMA_RX_BASE_PTR_3                         RX ring #3 base pointer                                                    00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     RX_BASE_PTR                                       Points to the base address of RX ring #3 (4-DW aligned address)
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1401
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106934          ADMA_RX_MAX_CNT_3                          RX ring #3 maximum count                                                   00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                       RX_MAX_CNT
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_MAX_CNT                                        Maximum number of RXD count in RX ring #3
+
+
+
+
+15106938          ADMA_RX_CRX_IDX_3                          RX ring #3 CPU pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_CRX_IDX
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_CRX_IDX                                        Points to the next RXD CPU is to use
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1402
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+1510693C          ADMA_RX_DRX_IDX_3                          RX ring #3 DMA pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_DRX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_DRX_IDX                                        Points to the next RXD DMA is to use
+
+
+
+
+15106940          ADMA_RX_BASE_PTR_4                         RX ring #4 base pointer                                                    00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     RX_BASE_PTR                                       Points to the base address of RX ring #4 (4-DW aligned address)
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1403
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106944          ADMA_RX_MAX_CNT_4                          RX ring #4 maximum count                                                   00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                       RX_MAX_CNT
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_MAX_CNT                                        Maximum number of RXD count in RX ring #4
+
+
+
+
+15106948          ADMA_RX_CRX_IDX_4                          RX ring #4 CPU pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_CRX_IDX
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_CRX_IDX                                        Points to the next RXD CPU is to use
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1404
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+1510694C          ADMA_RX_DRX_IDX_4                          RX ring #4 DMA pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_DRX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_DRX_IDX                                        Points to the next RXD DMA is to use
+
+
+
+
+15106950          ADMA_RX_BASE_PTR_5                         RX ring #5 base pointer                                                    00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     RX_BASE_PTR                                       Points to the base address of RX ring #5 (4-DW aligned address)
+
+
+
+
+15106954          ADMA_RX_MAX_CNT_5                          RX ring #5 maximum count                                                   00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                       RX_MAX_CNT
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_MAX_CNT                                        Maximum number of RXD count in RX ring #5
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1405
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106958          ADMA_RX_CRX_IDX_5                          RX ring #5 CPU pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_CRX_IDX
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_CRX_IDX                                        Points to the next RXD CPU is to use
+
+
+
+
+1510695C          ADMA_RX_DRX_IDX_5                          RX ring #5 DMA pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_DRX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_DRX_IDX                                        Points to the next RXD DMA is to use
+
+
+
+
+15106960          ADMA_RX_BASE_PTR_6                         RX ring #6 base pointer                                                    00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     RX_BASE_PTR                                       Points to the base address of RX ring #6 (4-DW aligned address)
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1406
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106964          ADMA_RX_MAX_CNT_6                          RX ring #6 maximum count                                                   00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                       RX_MAX_CNT
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_MAX_CNT                                        Maximum number of RXD count in RX ring #6
+
+
+
+
+15106968          ADMA_RX_CRX_IDX_6                          RX ring #6 CPU pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_CRX_IDX
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_CRX_IDX                                        Points to the next RXD CPU is to use
+
+
+
+
+1510696C          ADMA_RX_DRX_IDX_6                          RX ring #6 DMA pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_DRX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_DRX_IDX                                        Points to the next RXD DMA is to use
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1407
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+
+15106970          ADMA_RX_BASE_PTR_7                         RX ring #7 base pointer                                                    00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                     RX_BASE_PTR
+ Type                                                                           RW
+ Reset      0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  31:0     RX_BASE_PTR                                       Points to the base address of RX ring #7 (4-DW aligned address)
+
+
+
+
+15106974          ADMA_RX_MAX_CNT_7                          RX ring #7 maximum count                                                   00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                       RX_MAX_CNT
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_MAX_CNT                                        Maximum number of RXD count in RX ring #7
+
+
+
+
+15106978          ADMA_RX_CRX_IDX_7                          RX ring #7 CPU pointer                                                     00000000
+  Bit      31     30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_CRX_IDX
+ Type                                                                                              RW
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_CRX_IDX                                        Points to the next RXD CPU is to use
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1408
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+
+1510697C          ADMA_RX_DRX_IDX_7                          RX ring #7 DMA pointer                                                     00000000
+  Bit      31     30       29        28        27       26        25       24        23       22        21       20          19   18   17   16
+ Name
+ Type
+ Reset
+  Bit      15     14       13        12        11       10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                                        RX_DRX_IDX
+ Type                                                                                              RO
+ Reset                                         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+  Bit(s)   Name                                              Description
+
+  11:0     RX_DRX_IDX                                        Points to the next RXD DMA is to use
+
+
+
+
+15106A00          ADMA_INFO                                  ADMA information                                                           4C000804
+  Bit      31     30       29        28        27       26        25       24        23       22        21       20          19   18   17   16
+ Name                                                INDEX_WIDTH                                             BASE_PTR_WIDTH
+ Type                                                        RO                                                       RO
+ Reset                                         1         1        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14       13        12        11       10        9         8        7         6         5        4          3    2    1    0
+ Name                            RX_RING_NUM                                                                   TX_RING_NUM
+ Type                                     RO                                                                          RO
+ Reset      0      0        0        0         1         0        0         0        0         0         0        0          0    1    0    0
+
+
+  Bit(s)   Name                                              Description
+
+ 27:24     INDEX_WIDTH                                       Ring index width
+
+ 23:16     BASE_PTR_WIDTH                                    Base pointer width, x
+
+                                                             Base_addr[31:32-x] is shared with all ring base addresses.
+
+                                                             Only ring #0 base address[31:32-x] field is writable.
+
+                                                             Note: 0 means no bit of base_address is shared.
+
+  15:8     RX_RING_NUM                                       RX ring number
+
+   7:0     TX_RING_NUM                                       TX ring number
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1409
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                               ADMA
+ MT7988A
+
+
+15106A04         ADMA_GLO_CFG                              ADMA global configuration                                                  50404C70
+  Bit      31    30        29      28       27        26       25        24        23       22        21        20         19   18   17   16
+                                             BIG_EN
+      RX_2B CSR_CL                    BYTE_S
+                   BYTE_S DEC_W PKT_W        DIAN_ LB_MO
+ Name _OFFSE KGATE                    WAP_B
+                    WAP COMP COMP            BIT_SE DE
+        T     _BYP                    IT_SEL
+                                                L
+ Type      RW    RW        RW     RW        RW       RW        RW       RW
+ Reset     0      1        0       1         0         0        0         0
+  Bit      15    14        13      12       11        10        9         8        7         6         5        4          3    2    1    0
+                                                                      RX_DM        TX_WB             RX_DM       TX_DM
+                                          MULTI CHK_D                       BIG_EN                         RX_DM       TX_DM
+ Name            MUTLI_CNT                                            A_LRO        _DDON DMA_BT_SIZE A_BUS       A_BUS
+                                           _EN DONE                          DIAN                           A_EN        A_EN
+                                                                       _EN           E                 Y           Y
+ Type                 RW                    RW       RW                 RW        RW        RW             RW              RO   RW   RO   RW
+ Reset     0      1        0       0         1         1                  0        0         1         1        1          0    0    0    0
+
+
+
+ Bit(s)   Name                                             Description
+
+   31     RX_2B_OFFSET                                     Prepends 2 bytes to RX buffer (packet) for aligning IP header to 32-bit
+                                                           boundary
+
+                                                           Default MAC header: 14 bytes
+
+                                                           0: Disable 2-byte prepended
+
+                                                           1: Enable 2-byte prepended
+
+   30     CSR_CLKGATE_BYP                                  Bypasses clock gating
+
+                                                           0: DMA clock is gated as idle.
+
+                                                           1: DMA clock is free-running.
+
+   29     BYTE_SWAP                                        Swaps byte
+
+                                                           0: DMA does not swap byte for TX/RX packet descriptor.
+
+                                                           1: DMA swaps byte for TX/RX packet descriptor.
+
+   28     DEC_WCOMP                                        DMA checks WDONE or WCOMPLETE when updating descriptor into
+                                                           DRAM
+
+                                                           0: DMA checks WDONE when updating descriptor into DRAM.
+
+                                                           1: DMA checking WCOMPLETE when updating descriptor into DRAM.
+
+   27     PKT_WCOMP                                        RX_DMA checks WDONE or WCOMPLETE when writing packet into
+                                                           DRAM
+
+                                                           0: RX_DMA checks WDONE when writing packet into DRAM.
+
+                                                           1: RX_DMA checks WCOMPLETE when writing packet into DRAM.
+
+   26     BYTE_SWAP_BIT_SEL                                Selects bit for byte swap function
+
+                                                           0: 64-bit byte swap mode
+
+                                                           1: 32-bit byte swap mode
+
+   25     BIG_ENDIAN_BIT_SEL                               Selects bit for endian control
+
+                                                           0: 64-bit endian mode
+
+
+
+
+                  Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                      1410
+                  Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         ADMA
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+                                                         1: 32-bit endian mode
+
+ 24      LB_MODE                                         Power correlation
+
+                                                         0: Disable loopback R2T xDMA
+
+                                                         1: Enable loopback R2T xDMA
+
+15:12    MUTLI_CNT                                       Number of TX DMA read outstanding transactions when
+                                                         ADMA_GLO_CFG[11] = 1'b1
+
+                                                         4'h1: Single issue
+
+                                                         4'h2: 2 read transactions
+
+                                                         4'h4: 4 read transactions
+
+                                                         4'hf: 15 read transactions
+
+ 11      MULTI_EN                                        Enables TX DAM AXI read outstanding transaction
+
+                                                         0: Disable TX DMA read outstanding transaction
+
+                                                         1: Enable TX DMA read outstanding transaction
+
+ 10      CHK_DDONE                                       Enables DMA checking DDONE
+
+                                                         If DDONE = 1, DMA enters coherence protection.
+
+                                                         0: Bypass checking DDONE
+
+                                                         1: Check DDONE
+
+  8      RX_DMA_LRO_EN                                   Enables ADMA RX DMA LRO
+
+                                                         0: Disable RX LRO ring
+
+                                                         1: Enable RX LRO ring
+
+  7      BIG_ENDIAN                                      Big endian
+
+                                                         0: DMA does not swap byte for TX/RX packet header and payload
+
+                                                         1: DMA swaps byte for TX/RX packet header and payload
+
+  6      TX_WB_DDONE                                     0: Disable TX_DMA writing back DDONE into TXD
+
+                                                         1: Enable TX_DMA writing back DDONE into TXD
+
+ 5:4     DMA_BT_SIZE                                     Burst size of ADMA
+
+                                                         0: Reserved
+
+                                                         1: 8 DWORDs (32 bytes)
+
+                                                         2: 16 DWORDs (64 bytes)
+
+                                                         3: 32 DWORDs (128 bytes)
+
+  3      RX_DMA_BUSY                                     0: RX_DMA is not busy.
+
+                                                         1: RX_DMA is busy.
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                1411
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                ADMA
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+  2      RX_DMA_EN                                       0: Disable RX_DMA (RX_DMA finishes the current receiving packet then
+                                                         stops).
+
+                                                         1: Enable RX_DMA
+
+  1      TX_DMA_BUSY                                     0: TX_DMA is not busy.
+
+                                                         1: TX_DMA is busy.
+
+  0      TX_DMA_EN                                       0: Disable TX_DMA (TX_DMA finishes the current sending packet then
+                                                         stops).
+
+                                                         1: Enable TX_DMA
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                       1412
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                  ADMA
+ MT7988A
+
+
+15106A08         ADMA_RST_IDX                               ADMA reset index                                                            00000000
+  Bit      31    30       29        28       27        26       25        24        23       22        21       20          19   18    17    16
+                                                                                 RST_D RST_D RST_D RST_D RST_D RST_D RST_D RST_D
+ Name                                                                            RX_IDX RX_IDX RX_IDX RX_IDX RX_IDX RX_IDX RX_IDX RX_IDX
+                                                                                   7      6      5      4      3      2      1      0
+ Type                                                                              WO        WO       WO        WO          WO   WO   WO     WO
+ Reset                                                                              0         0         0        0          0    0     0      0
+  Bit      15    14       13        12       11        10        9         8        7         6         5        4          3    2     1      0
+                                                                                                                                            RST_D
+                                                                                                                       RST_DT RST_DT RST_DT
+ Name                                                                                                                                       TX_IDX
+                                                                                                                       X_IDX3 X_IDX2 X_IDX1
+                                                                                                                                              0
+ Type                                                                                                                       WO   WO   WO     WO
+ Reset                                                                                                                      0    0     0      0
+
+
+ Bit(s)   Name                                              Description
+
+   23     RST_DRX_IDX7                                      Write 1 to reset RX_DMA RX_IDX7 to 0.
+
+   22     RST_DRX_IDX6                                      Write 1 to reset RX_DMA RX_IDX6 to 0.
+
+   21     RST_DRX_IDX5                                      Write 1 to reset RX_DMA RX_IDX5 to 0.
+
+   20     RST_DRX_IDX4                                      Write 1 to reset RX_DMA RX_IDX4 to 0.
+
+   19     RST_DRX_IDX3                                      Write 1 to reset RX_DMA RX_IDX3 to 0.
+
+   18     RST_DRX_IDX2                                      Write 1 to reset RX_DMA RX_IDX2 to 0.
+
+   17     RST_DRX_IDX1                                      Write 1 to reset RX_DMA RX_IDX1 to 0.
+
+   16     RST_DRX_IDX0                                      Write 1 to reset RX_DMA RX_IDX0 to 0.
+
+   3      RST_DTX_IDX3                                      Write 1 to reset TX_DMA TX_IDX3 to 0.
+
+   2      RST_DTX_IDX2                                      Write 1 to reset TX_DMA TX_IDX2 to 0.
+
+   1      RST_DTX_IDX1                                      Write 1 to reset TX_DMA TX_IDX1 to 0.
+
+   0      RST_DTX_IDX0                                      Write 1 to reset TX_DMA TX_IDX0 to 0.
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                         1413
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                       ADMA
+ MT7988A
+
+
+15106A10         ADMA_RX_CFG                                 ADMA RX DMA configuration                                                        00000002
+  Bit      31    30        29        28       27        26       25        24        23       22        21       20          19    18        17   16
+ Name                                                                       LRO_SDL
+ Type                                                                           RW
+ Reset     0      0         0        0         0         0        0         0        0         0         0        0          0     0         0    0
+  Bit      15    14        13        12       11        10        9         8        7         6         5        4          3     2         1    0
+ Name                                                                                                                             FREEQ_THRES
+ Type                                                                                                                                   RW
+ Reset                                                                                                                       0     0         1    0
+
+
+ Bit(s)   Name                                               Description
+
+ 31:16    LRO_SDL                                            ADMA LRO free buffer SDL
+
+  3:0     FREEQ_THRES                                        RX free queue threshold
+
+                                                             ADMA stops DMA interface when left RX descriptors reach this threshold.
+
+
+
+
+                    Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                              1414
+                    Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                    ADMA
+ MT7988A
+
+
+15106A20         ADMA_INT_STATUS                            ADMA interrupt status                                                        00000000
+  Bit      31    30       29        28       27        26       25        24        23       22        21       20          19    18    17    16
+      RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO
+ Name NE_DL NE_DL NE_DL NE_DL NE_DL NE_DL NE_DL NE_DL NE_INT NE_INT NE_INT NE_INT NE_INT NE_INT NE_INT NE_INT
+      Y_INT7 Y_INT6 Y_INT5 Y_INT4 Y_INT3 Y_INT2 Y_INT1 Y_INT0 7 6     5      4      3      2      1      0
+ Type     W1C    W1C     W1C      W1C       W1C       W1C      W1C       W1C      W1C       W1C       W1C      W1C          W1C   W1C   W1C   W1C
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0           0     0     0     0
+  Bit      15    14       13        12       11        10        9         8        7         6         5        4           3     2     1     0
+      RX_CO        TX_CO                                                         TX_DO TX_DO TX_DO TX_DO TX_DO TX_DO TX_DO TX_DO
+            RX_DLY       TX_DLY
+ Name HEREN        HEREN                                                         NE_DL NE_DL NE_DL NE_DL NE_INT NE_INT NE_INT NE_INT
+             _INT         _INT
+        T            T                                                           Y_INT3 Y_INT2 Y_INT1 Y_INT0 3    2      1      0
+ Type     W1C    W1C     W1C      W1C                                             W1C       W1C       W1C      W1C          W1C   W1C   W1C   W1C
+ Reset     0      0        0        0                                               0         0         0        0           0     0     0     0
+
+
+ Bit(s)   Name                                              Description
+
+   31     RX_DONE_DLY_INT7                                  RX ring #7 packet receive delay interrupt
+
+   30     RX_DONE_DLY_INT6                                  RX ring #6 packet receive delay interrupt
+
+   29     RX_DONE_DLY_INT5                                  RX ring #5 packet receive delay interrupt
+
+   28     RX_DONE_DLY_INT4                                  RX ring #4 packet receive delay interrupt
+
+   27     RX_DONE_DLY_INT3                                  RX ring #3 packet receive delay interrupt
+
+   26     RX_DONE_DLY_INT2                                  RX ring #2 packet receive delay interrupt
+
+   25     RX_DONE_DLY_INT1                                  RX ring #1 packet receive delay interrupt
+
+   24     RX_DONE_DLY_INT0                                  RX ring #0 packet receive delay interrupt
+
+   23     RX_DONE_INT7                                      RX ring #7 packet receive interrupt
+
+   22     RX_DONE_INT6                                      RX ring #6 packet receive interrupt
+
+   21     RX_DONE_INT5                                      RX ring #5 packet receive interrupt
+
+   20     RX_DONE_INT4                                      RX ring #4 packet receive interrupt
+
+   19     RX_DONE_INT3                                      RX ring #3 packet receive interrupt
+
+   18     RX_DONE_INT2                                      RX ring #2 packet receive interrupt
+
+   17     RX_DONE_INT1                                      RX ring #1 packet receive interrupt
+
+   16     RX_DONE_INT0                                      RX ring #0 packet receive interrupt
+
+   15     RX_COHERENT                                       RX_DMA finds data coherent event while checking DDONE bit.
+
+   14     RX_DLY_INT                                        Summary of entire ADMA RX related interrupts
+
+   13     TX_COHERENT                                       TX_DMA finds data coherent event while checking DDONE bit.
+
+   12     TX_DLY_INT                                        Summary of entire ADMA TX related interrupts
+
+   7      TX_DONE_DLY_INT3                                  TX ring #3 packet transmit delay interrupt
+
+   6      TX_DONE_DLY_INT2                                  TX ring #2 packet transmit delay interrupt
+
+   5      TX_DONE_DLY_INT1                                  TX ring #1 packet transmit delay interrupt
+
+   4      TX_DONE_DLY_INT0                                  TX ring #0 packet transmit delay interrupt
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                           1415
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                         ADMA
+MT7988A
+
+
+Bit(s)   Name                                            Description
+
+  3      TX_DONE_INT3                                    TX ring #3 packet transmit interrupt
+
+  2      TX_DONE_INT2                                    TX ring #2 packet transmit interrupt
+
+  1      TX_DONE_INT1                                    TX ring #1 packet transmit interrupt
+
+  0      TX_DONE_INT0                                    TX ring #0 packet transmit interrupt
+
+
+
+
+                Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                1416
+                Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                               ADMA
+ MT7988A
+
+
+15106A28         ADMA_INT_MASK                             ADMA interrupt mask                                                        00000000
+  Bit      31    30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+      RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO RX_DO
+ Name NE_DL NE_DL NE_DL NE_DL NE_DL NE_DL NE_DL NE_DL NE_INT NE_INT NE_INT NE_INT NE_INT NE_INT NE_INT NE_INT
+      Y_INT7 Y_INT6 Y_INT5 Y_INT4 Y_INT3 Y_INT2 Y_INT1 Y_INT0 7 6     5      4      3      2      1      0
+ Type      RW    RW     RW        RW        RW       RW        RW       RW        RW        RW       RW        RW          RW   RW   RW   RW
+ Reset     0      0       0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15    14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+      RX_CO        TX_CO                                                        TX_DO TX_DO TX_DO TX_DO TX_DO TX_DO TX_DO TX_DO
+            RX_DLY       TX_DLY
+ Name HEREN        HEREN                                                        NE_DL NE_DL NE_DL NE_DL NE_INT NE_INT NE_INT NE_INT
+             _INT         _INT
+        T            T                                                          Y_INT3 Y_INT2 Y_INT1 Y_INT0 3    2      1      0
+ Type      RW    RW     RW        RW                                              RW        RW       RW        RW          RW   RW   RW   RW
+ Reset     0      0       0        0                                               0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                             Description
+
+   31     RX_DONE_DLY_INT7                                 RX ring #7 packet receive delay interrupt
+
+                                                           0: Disable interrupt
+
+                                                           1: Enable interrupt
+
+   30     RX_DONE_DLY_INT6                                 RX ring #6 packet receive delay interrupt
+
+                                                           0: Disable interrupt
+
+                                                           1: Enable interrupt
+
+   29     RX_DONE_DLY_INT5                                 RX ring #5 packet receive delay interrupt
+
+                                                           0: Disable interrupt
+
+                                                           1: Enable interrupt
+
+   28     RX_DONE_DLY_INT4                                 RX ring #4 packet receive delay interrupt
+
+                                                           0: Disable interrupt
+
+                                                           1: Enable interrupt
+
+   27     RX_DONE_DLY_INT3                                 RX ring #3 packet receive delay interrupt
+
+                                                           0: Disable interrupt
+
+                                                           1: Enable interrupt
+
+   26     RX_DONE_DLY_INT2                                 RX ring #2 packet receive delay interrupt
+
+                                                           0: Disable interrupt
+
+                                                           1: Enable interrupt
+
+   25     RX_DONE_DLY_INT1                                 RX ring #1 packet receive delay interrupt
+
+                                                           0: Disable interrupt
+
+                                                           1: Enable interrupt
+
+   24     RX_DONE_DLY_INT0                                 RX ring #0 packet receive delay interrupt
+
+                                                           0: Disable interrupt
+
+
+
+
+                  Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                      1417
+                  Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                          ADMA
+MT7988A
+
+
+Bit(s)   Name                                             Description
+
+                                                          1: Enable interrupt
+
+ 23      RX_DONE_INT7                                     RX ring #7 packet receive interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+ 22      RX_DONE_INT6                                     RX ring #6 packet receive interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+ 21      RX_DONE_INT5                                     RX ring #5 packet receive interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+ 20      RX_DONE_INT4                                     RX ring #4 packet receive interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+ 19      RX_DONE_INT3                                     RX ring #3 packet receive interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+ 18      RX_DONE_INT2                                     RX ring #2 packet receive interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+ 17      RX_DONE_INT1                                     RX ring #1 packet receive interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+ 16      RX_DONE_INT0                                     RX ring #0 packet receive interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+ 15      RX_COHERENT                                      RX_DMA finds data coherent event while checking DDONE bit.
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+ 14      RX_DLY_INT                                       Summary of entire ADMA RX related interrupts
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+ 13      TX_COHERENT                                      TX_DMA finds data coherent event while checking DDONE bit.
+
+
+
+
+                 Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                 1418
+                 Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                          ADMA
+MT7988A
+
+
+Bit(s)   Name                                             Description
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+ 12      TX_DLY_INT                                       Summary of entire ADMA TX related interrupts
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+  7      TX_DONE_DLY_INT3                                 TX ring #3 packet transmit delay interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+  6      TX_DONE_DLY_INT2                                 TX ring #2 packet transmit delay interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+  5      TX_DONE_DLY_INT1                                 TX ring #1 packet transmit delay interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+  4      TX_DONE_DLY_INT0                                 TX ring #0 packet transmit delay interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+  3      TX_DONE_INT3                                     TX ring #3 packet transmit interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+  2      TX_DONE_INT2                                     TX ring #2 packet transmit interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+  1      TX_DONE_INT1                                     TX ring #1 packet transmit interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+  0      TX_DONE_INT0                                     TX ring #0 packet transmit interrupt
+
+                                                          0: Disable interrupt
+
+                                                          1: Enable interrupt
+
+
+
+
+                 Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                 1419
+                 Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106A40         ADMA_INT_STS_GRP0                          ADMA interrupt status group 0                                              00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                ADMA_INT_STS_GRP0
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                ADMA_INT_STS_GRP0
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    ADMA_INT_STS_GRP0                                 Interrupt group 0 status
+
+                                                            This information already "and" with "~ADMA_INT_GRP1 &
+                                                            ~ADMA_INT_GRP2"
+
+                                                            Each bit's definition is the same as "ADMA_INT_STATUS".
+
+
+
+
+15106A44         ADMA_INT_STS_GRP1                          ADMA interrupt status group 1                                              00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                ADMA_INT_STS_GRP1
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                ADMA_INT_STS_GRP1
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    ADMA_INT_STS_GRP1                                 Interrupt group 1 status
+
+                                                            This information already "and" with "ADMA_INT_GRP1"
+
+                                                            Each bit's definition is the same as "ADMA_INT_STATUS".
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1420
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106A48         ADMA_INT_STS_GRP2                          ADMA interrupt status group 2                                              00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                ADMA_INT_STS_GRP2
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                ADMA_INT_STS_GRP2
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    ADMA_INT_STS_GRP2                                 Interrupt group 2 status
+
+                                                            This information already "and" with "ADMA_INT_GRP2"
+
+                                                            Each bit's definition is the same as "ADMA_INT_STATUS".
+
+
+
+
+15106A4C         ADMA_INT_STS_GRP3                          ADMA interrupt status group 3                                              00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                ADMA_INT_STS_GRP3
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                ADMA_INT_STS_GRP3
+ Type                                                                          RO
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    ADMA_INT_STS_GRP3                                 Interrupt group 3 status
+
+                                                            This information already "and" with "ADMA_INT_GRP3"
+
+                                                            Each bit's definition is the same as "ADMA_INT_STATUS".
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1421
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106A50         ADMA_INT_GRP1                              ADMA interrupt group 1 control                                             00000000
+  Bit      31    30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                ADMA_INT_GRP1
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15    14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                ADMA_INT_GRP1
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    ADMA_INT_GRP1                                     Interrupt group 1 assignment
+
+                                                            Each bit's definition is the same as "ADMA_INT_STATUS".
+
+                                                            0: Leave to ADMA interrupt group 0, if (ADMA_INT_GRP1[n]==0 &
+                                                            ADMA_INT_GRP2[n]==0 & ADMA_INT_GRP3[n]==0)
+
+                                                            1: Assign to ADMA interrupt group 1
+
+
+
+
+15106A54         ADMA_INT_GRP2                              ADMA interrupt group 2 control                                             00000000
+  Bit      31    30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                ADMA_INT_GRP2
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15    14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                ADMA_INT_GRP2
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    ADMA_INT_GRP2                                     Interrupt group 2 assignment
+
+                                                            Each bit's definition is the same as "ADMA_INT_STATUS".
+
+                                                            0: Leave to ADMA interrupt group 0, if (ADMA_INT_GRP1[n]==0 &
+                                                            ADMA_INT_GRP2[n]==0 & ADMA_INT_GRP3[n]==0)
+
+                                                            1: Assign to ADMA interrupt group 2
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1422
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106A58         ADMA_INT_GRP3                              ADMA interrupt group 3 control                                             00000000
+  Bit      31    30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+ Name                                                                ADMA_INT_GRP3
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15    14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+ Name                                                                ADMA_INT_GRP3
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    ADMA_INT_GRP3                                     Interrupt group 3 assignment
+
+                                                            Each bit's definition is the same as "ADMA_INT_STATUS".
+
+                                                            0: Leave to ADMA interrupt group 0, if (ADMA_INT_GRP1[n]==0 &
+                                                            ADMA_INT_GRP2[n]==0 & ADMA_INT_GRP3[n]==0)
+
+                                                            1: Assign to ADMA interrupt group 3
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1423
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                 ADMA
+ MT7988A
+
+
+15106A60         ADMA_BUS_CFG                              ADMA AXI BUS configuration                                                 00000400
+  Bit      31    30      29        28       27        26       25        24        23       22        21       20          19   18   17     16
+ Name
+ Type
+ Reset
+  Bit      15    14      13        12       11        10        9         8        7         6         5        4          3    2    1      0
+                                                                                                               AXI_O
+                                                                                                AXI_ER AXI_ER
+                                                   AXI_CT                                AXI_LO               UTSTA                       AXI_CG
+                                                          AXI_R_ AXI_W                          RMID_ RMID_          AXI_Q
+ Name                                              RL_UP                                 CK_ERR               NDING                       _DISAB
+                                                           BUSY _BUSY                           SET_RI SET_BI        OS_ON
+                                                   DATED                                   OR                 _EXTEN                        LE
+                                                                                                  RQ     RQ
+                                                                                                                 D
+ Type                                                 RO       RO        RO                 RO        RO       RO          RW   RW         RW
+ Reset                                                 1        0         0                  0         0        0          0    0           0
+
+
+ Bit(s)   Name                                             Description
+
+   10     AXI_CTRL_UPDATED                                 Master interface control signal updated status
+
+   9      AXI_R_BUSY                                       Read transaction not complete
+
+   8      AXI_W_BUSY                                       Write transaction not complete
+
+   6      AXI_LOCK_ERROR                                   Detects lock error
+
+   5      AXI_ERRMID_SET_RIRQ                              Detects error MID from slave in R channel
+
+   4      AXI_ERRMID_SET_BIRQ                              Detects error MID from slave in B channel
+
+   3      AXI_OUTSTANDING_EXTEND                           Auto-adds extra outstanding for QoS command
+
+                                                           0: Disable
+
+                                                           1: Enable
+
+   2      AXI_QOS_ON                                       Enables QoS function
+
+                                                           0: Disable
+
+                                                           1: Enable
+
+   0      AXI_CG_DISABLE                                   Disables auto clock gating of AXI component
+
+                                                           0: Disable
+
+                                                           1: Enable
+
+
+
+
+                  Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                        1424
+                  Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106A64         ADMA_ULTRA_CFG                             ADMA AXI ULTRA configuration                                               00000000
+  Bit      31    30       29        28       27        26       25        24        23       22        21       20          19   18   17   16
+      AXI_UL
+ Name TRA_E                                                                                  AXI_ULTRA_THRES
+        N
+ Type      RW                                                                                         RW
+ Reset     0                                            0        0         0        0         0         0        0          0    0    0    0
+  Bit      15    14       13        12       11        10        9         8        7         6         5        4          3    2    1    0
+      AXI_PR
+ Name EULTR                                                                                AXI_PREULTRA_THRES
+       A_EN
+ Type      RW                                                                                         RW
+ Reset     0                                            0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+   31     AXI_ULTRA_EN                                      Enables AXI ultra transaction
+
+                                                            0: Disable
+
+                                                            1: Enable
+
+ 26:16    AXI_ULTRA_THRES                                   AXI ultra threshold
+
+                                                            If CDM TX free FIFO count is bigger than AXI_ULTRA_THRES, AXI ultra
+                                                            transaction is triggered when AXI_ULTRA_EN = 1.
+
+   15     AXI_PREULTRA_EN                                   Enables AXI preultra transaction
+
+                                                            0: Disable
+
+                                                            1: Enable
+
+  10:0    AXI_PREULTRA_THRES                                AXI preultra threshold
+
+                                                            If CDM TX free FIFO count is bigger than AXI_PREULTRA_THRES, AXI
+                                                            preultra transaction is triggered when AXI_PREULTRA_EN = 1.
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1425
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106A90         ADMA_INT_STATUS_0                          ADMA interrupt status 0                                                    00000000
+  Bit      31     30      29        28       27        26       25        24         23      22        21       20          19   18   17   16
+ Name                                                                    INT_STATUS
+ Type                                                                          W1C
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8         7        6         5        4          3    2    1    0
+ Name                                                                    INT_STATUS
+ Type                                                                          W1C
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    INT_STATUS                                        Interrupt status
+
+                                                            Bitmap is the same as ADMA_INT_STATUS.
+
+
+
+
+15106A94         ADMA_INT_MASK_0                            ADMA interrupt mask 0                                                      00000000
+  Bit      31     30      29        28       27        26       25        24         23      22        21       20          19   18   17   16
+ Name                                                                     INT_MASK
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8         7        6         5        4          3    2    1    0
+ Name                                                                     INT_MASK
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    INT_MASK                                          Interrupt mask
+
+                                                            Bitmap is the same as ADMA_INT_MASK.
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1426
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106A98         ADMA_INT_STATUS_1                          ADMA interrupt status 1                                                    00000000
+  Bit      31     30      29        28       27        26       25        24         23      22        21       20          19   18   17   16
+ Name                                                                    INT_STATUS
+ Type                                                                          W1C
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8         7        6         5        4          3    2    1    0
+ Name                                                                    INT_STATUS
+ Type                                                                          W1C
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    INT_STATUS                                        Interrupt status
+
+                                                            Bitmap is the same as ADMA_INT_STATUS.
+
+
+
+
+15106A9C         ADMA_INT_MASK_1                            ADMA interrupt mask 1                                                      00000000
+  Bit      31     30      29        28       27        26       25        24         23      22        21       20          19   18   17   16
+ Name                                                                     INT_MASK
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8         7        6         5        4          3    2    1    0
+ Name                                                                     INT_MASK
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    INT_MASK                                          Interrupt mask
+
+                                                            Bitmap is the same as ADMA_INT_MASK.
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1427
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106AA0         ADMA_INT_STATUS_2                          ADMA interrupt status 2                                                    00000000
+  Bit      31     30      29        28       27        26       25        24         23      22        21       20          19   18   17   16
+ Name                                                                    INT_STATUS
+ Type                                                                          W1C
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8         7        6         5        4          3    2    1    0
+ Name                                                                    INT_STATUS
+ Type                                                                          W1C
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    INT_STATUS                                        Interrupt status
+
+                                                            Bitmap is the same as ADMA_INT_STATUS.
+
+
+
+
+15106AA4         ADMA_INT_MASK_2                            ADMA interrupt mask 2                                                      00000000
+  Bit      31     30      29        28       27        26       25        24         23      22        21       20          19   18   17   16
+ Name                                                                     INT_MASK
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8         7        6         5        4          3    2    1    0
+ Name                                                                     INT_MASK
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    INT_MASK                                          Interrupt mask
+
+                                                            Bitmap is the same as ADMA_INT_MASK.
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1428
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106AA8         ADMA_INT_STATUS_3                          ADMA interrupt status 3                                                    00000000
+  Bit      31     30      29        28       27        26       25        24         23      22        21       20          19   18   17   16
+ Name                                                                    INT_STATUS
+ Type                                                                          W1C
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8         7        6         5        4          3    2    1    0
+ Name                                                                    INT_STATUS
+ Type                                                                          W1C
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    INT_STATUS                                        Interrupt status
+
+                                                            Bitmap is the same as ADMA_INT_STATUS.
+
+
+
+
+15106AAC         ADMA_INT_MASK_3                            ADMA interrupt mask 3                                                      00000000
+  Bit      31     30      29        28       27        26       25        24         23      22        21       20          19   18   17   16
+ Name                                                                     INT_MASK
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8         7        6         5        4          3    2    1    0
+ Name                                                                     INT_MASK
+ Type                                                                          RW
+ Reset     0      0        0        0         0         0        0         0         0        0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+  31:0    INT_MASK                                          Interrupt mask
+
+                                                            Bitmap is the same as ADMA_INT_MASK.
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1429
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106AB0         ADMA_TX_DELAY_INT_CFG_0 ADMA TX delay interrupt configuration 0                                                       00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+      RING1_
+ Name TXDLY_                      RING1_TXMAX_PINT                                                          RING1_TXMAX_PTIME
+      INT_EN
+ Type      RW                                RW                                                                      RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+      RING0_
+ Name TXDLY_                      RING0_TXMAX_PINT                                                          RING0_TXMAX_PTIME
+      INT_EN
+ Type      RW                                RW                                                                      RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+   31     RING1_TXDLY_INT_EN                                Enables delay interrupt mechanism for TX ring 1
+
+                                                            0: Disable
+
+                                                            1: Enable
+
+ 30:24    RING1_TXMAX_PINT                                  Specified maximum number of pending interrupts
+
+                                                            Note: Reset this to 0 to disable pending interrupt count check.
+
+ 23:16    RING1_TXMAX_PTIME                                 Specified maximum pending time
+
+                                                            Note: Reset this to 0 to disable pending interrupt time check.
+
+   15     RING0_TXDLY_INT_EN                                Enables delay interrupt mechanism for TX ring 0
+
+                                                            0: Disable
+
+                                                            1: Enable
+
+  14:8    RING0_TXMAX_PINT                                  Specified maximum number of pending interrupts
+
+                                                            Note: Reset this to 0 to disable pending interrupt count check.
+
+  7:0     RING0_TXMAX_PTIME                                 Specified maximum pending time
+
+                                                            Note: Reset this to 0 to disable pending interrupt time check.
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1430
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106AB4         ADMA_TX_DELAY_INT_CFG_1 ADMA TX delay interrupt configuration 1                                                       00000000
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+      RING3_
+ Name TXDLY_                      RING3_TXMAX_PINT                                                          RING3_TXMAX_PTIME
+      INT_EN
+ Type      RW                                RW                                                                      RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+      RING2_
+ Name TXDLY_                      RING2_TXMAX_PINT                                                          RING2_TXMAX_PTIME
+      INT_EN
+ Type      RW                                RW                                                                      RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+   31     RING3_TXDLY_INT_EN                                Enables delay interrupt mechanism for TX ring 3
+
+                                                            0: Disable
+
+                                                            1: Enable
+
+ 30:24    RING3_TXMAX_PINT                                  Specified maximum number of pending interrupts
+
+                                                            Note: Reset this to 0 to disable pending interrupt count check.
+
+ 23:16    RING3_TXMAX_PTIME                                 Specified maximum pending time
+
+                                                            Note: Reset this to 0 to disable pending interrupt time check.
+
+   15     RING2_TXDLY_INT_EN                                Enables delay interrupt mechanism for TX ring 2
+
+                                                            0: Disable
+
+                                                            1: Enable
+
+  14:8    RING2_TXMAX_PINT                                  Specified maximum number of pending interrupts
+
+                                                            Note: Reset this to 0 to disable pending interrupt count check.
+
+  7:0     RING2_TXMAX_PTIME                                 Specified maximum pending time
+
+                                                            Note: Reset this to 0 to disable pending interrupt time check.
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1431
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+                                                                                                                                                ADMA
+ MT7988A
+
+
+15106AC0         ADMA_RX_DELAY_INT_CFG_ ADMA RX delay interrupt configuration 0                                                        00000000
+                 0
+  Bit      31     30      29        28       27        26       25        24        23       22        21       20          19   18   17   16
+      RING_4
+      _7_RX
+ Name                           RING_4_7_RXMAX_PINT                                                    RING_4_7_RXMAX_PTIME
+      DLY_IN
+       T_EN
+ Type      RW                                RW                                                                      RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+  Bit      15     14      13        12       11        10        9         8        7         6         5        4          3    2    1    0
+      RING_0
+      _3_RX
+ Name                           RING_0_3_RXMAX_PINT                                                    RING_0_3_RXMAX_PTIME
+      DLY_IN
+       T_EN
+ Type      RW                                RW                                                                      RW
+ Reset     0      0        0        0         0         0        0         0        0         0         0        0          0    0    0    0
+
+
+ Bit(s)   Name                                              Description
+
+   31     RING_4_7_RXDLY_INT_EN                             Enables delay interrupt mechanism for RX ring 4~7
+
+                                                            0: Disable
+
+                                                            1: Enable
+
+ 30:24    RING_4_7_RXMAX_PINT                               Specified maximum number of pending interrupts for RX ring 4~7
+
+                                                            Note: Reset this to 0 to disable pending interrupt count check.
+
+ 23:16    RING_4_7_RXMAX_PTIME                              Specified maximum pending time for RX ring 4~7
+
+                                                            Note: Reset this to 0 to disable pending interrupt time check.
+
+   15     RING_0_3_RXDLY_INT_EN                             Enables delay interrupt mechanism for RX ring 0~3
+
+                                                            0: Disable
+
+                                                            1: Enable
+
+  14:8    RING_0_3_RXMAX_PINT                               Specified maximum number of pending interrupts for RX ring 0~3
+
+                                                            Note: Reset this to 0 to disable pending interrupt count check.
+
+  7:0     RING_0_3_RXMAX_PTIME                              Specified maximum pending time for RX ring 0~3
+
+                                                            Note: Reset this to 0 to disable pending interrupt time check.
+
+
+
+
+                   Copyright 2023 © MediaTek Inc. All rights reserved.
+                                                                                                                                                       1432
+                   Unauthorized reproduction or disclosure of this document, in whole or in part, is strictly prohibited.
+
