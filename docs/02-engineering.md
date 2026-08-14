@@ -42,7 +42,7 @@
 
 ### 1.4 破坏性操作前快照
 
-执行以下操作前，必须成功执行 `bash backup-repo.sh`（脚本位于仓库根目录，备份到外置硬盘 `/media/rz/284A-3698/repo-backups/`）：
+执行以下操作前，必须成功执行 `bash backup-repo.sh`（脚本位于仓库根目录，备份到外置硬盘；备份目标路径以脚本内 `BACKUP_ROOT` 为准——当前为 `/media/rz/284A-3698/repo-backups-0802`，勿按本文档历史路径 `repo-backups/` 判断）：
 
 - `git reset --hard`
 - `git rebase`
