@@ -1,42 +1,42 @@
 #!/usr/bin/env bash
-# kimi-code PreToolUse hook: 本仓库命令守卫（危险拦截器，2026-08-15 目的导向重构版）
+# kimi-code PreToolUse hook: 全局命令守卫（2026-08-15 区域化重构版；全局执行不区分仓库位置）
 # 目的：拦截真实的、可能的危险操作——按可逆性与授权边界分层（2026-08-14 用户定稿），
 #       即使 AI 物理上做不到的操作（sudo/ssh 无凭据）也拦截（语义=提示 AI 停下来向用户说明）。
-# 范围编号（2026-08-15 登记，docs/01-rules.md 第 7.2 节）：
-#   1=门控预处理例外、2=超出授权、3=彻底不可逆、4=可逆备份、5=写入强制工具、6=证据截断筛选
-#   编号落在定稿层（稳定骨架），层内规则以"区域前置说明"描述，新增规则追加不后插。
-# 判定模型（2026-08-15 真正重构：单次遍历 + 按命令集中规则 + 三分类命中）：
-#   旧结构：六个独立循环各扫全部段（范围 2 扫全段、范围 3 扫全段……），同一命令的规则分散在
-#   多个循环（git push 在范围 2、git clean 在范围 3、git reset 在范围 4）。
-#   新结构：一次遍历全部命令段，按段首命令名集中分派该命令的全部危险规则（git 的规则在一处）；
-#   命中按三类收集——hard（范围 2/3 无条件拦）、backup（范围 4 条件拦，备份校验通过继续）、
-#   soft（范围 5/6 无条件拦）；裁决顺序：hard 拦 → backup 备份校验（不满足拦，满足继续）→ soft 拦。
-#   语义与旧结构等价（优先级 2>3>4>5>6；范围 4 校验通过后仍检查范围 5/6）。
+# 区域模型（2026-08-15 重构：命令族平行容器，不区分重要性——区域是组织结构，裁决是行为逻辑）：
+#   1=提权、2=远程连接传输、3=网络外发、4=系统状态、5=定时任务、6=删除、7=覆盖、
+#   8=存储设备、9=进程、10=git、11=写入、12=可逆破坏、13=证据截断、14=任意代码执行
+#   区域编号仅组织用途（新增命令族=追加新区域），无裁决含义。区域前注释讲清该族全部规则与豁免。
+# 裁决模型（动作分层，独立于区域顺序）：
+#   hit_ask（交还用户：AI 做不到或越权）→ hit_dead（彻底拦死：不可逆）→ hit_backup（备份校验：可逆破坏）→ hit_soft（纪律：强制替代）
+#   备份校验通过后仍检查纪律（与旧结构 hit_hard→hit_backup→hit_soft 行为一致）。
 # 协议：
 #   stdin = JSON（snake_case）：cwd / tool_name / tool_input
-#   退出码：0 放行 / 2 阻止（stderr 作为 reason 全文写回上下文给 AI——官方文档确认，返回文本是规则与 AI 的唯一通信通道）
+#   退出码：0 放行 / 2 阻止（stderr 作为 reason 全文写回上下文给 AI——源码确认 runner.ts，返回文本是规则与 AI 的唯一通信通道）
 # 实现要点：全部规则统一用 STRIPPED（剥引号内容、/dev/null 与 fd 重定向、|& 简写后匹配），
 #      引号内字样是文本不是命令（2026-08-14 git add 被拦事故根因即规则用原始命令串匹配）。
-#      命令分段 + 段首命令名分派（2026-08-15 系统性重审：搜索字样/文件名不再误拦）。
+#      命令分段 + 段首命令名分派 + git 子命令提取（git_subcmd——2026-08-15 修复 git -C 形态 12 条规则整体失效）。
 #      本脚本为近似解析（sed 正则剥引号），嵌套引号/转义引号/变量展开是已知漏洞面，不伪装完美。
-# 变更历史见 tmp/ai-sessions/20260814-hook工具与变更历史.md（唯一权威记录，第三十三节起为本版本）。
+# 变更历史见 tmp/ai-sessions/20260814-hook工具与变更历史.md（唯一权威记录）。
 set -u
 
-REPO_MARK="0621V2-mt798x-6.6-mtwifi"
 # 备份路径必须与仓库根 backup-repo.sh 的 BACKUP_ROOT 保持一致（当前：repo-backups-0802；
 # 2026-08-07 修正，原 repo-backups 为旧仓库路径，曾导致备份校验永远找不到新备份）
-BACKUP_DIR="/media/rz/284A-3698/repo-backups-0802"
-MOUNT_POINT="/media/rz/284A-3698"
+# 2026-08-15 可测试性：HOOK_BACKUP_DIR/HOOK_MOUNT_POINT 环境变量可覆盖（测试套件注入假路径，
+# 使备份校验类用例不依赖真实备份盘挂载状态；生产默认值不变）
+BACKUP_DIR="${HOOK_BACKUP_DIR:-/media/rz/284A-3698/repo-backups-0802}"
+MOUNT_POINT="${HOOK_MOUNT_POINT:-/media/rz/284A-3698}"
 WINDOW_SEC=300
 
 JSON=$(cat)
 
-if command -v jq >/dev/null 2>&1; then
-  cwd=$(printf '%s' "$JSON" | jq -r '.cwd // empty' 2>/dev/null)
+# 注：payload 的 cwd 字段是 bootstrap cwd（进程启动目录，非会话项目目录——源码 externalHooksRunnerService.ts:109
+# `cwd: args.cwd ?? this.bootstrap.cwd`），不可靠；hook 全局执行不区分仓库位置（2026-08-15 用户确认），
+# 故不提取 cwd 也不做仓库门控。
+# 2026-08-15 可测试性：HOOK_NO_JQ=1 强制走 sed fallback（验证无 jq 环境的解析路径；生产默认走 jq）
+if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
   cmd=$(printf '%s' "$JSON" | jq -r '.tool_input.command // .tool_input.shell // empty' 2>/dev/null)
   tool=$(printf '%s' "$JSON" | jq -r '.tool_name // empty' 2>/dev/null)
 else
-  cwd=$(printf '%s' "$JSON" | sed -n 's/.*"cwd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
   c1=$(printf '%s' "$JSON"  | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
   c2=$(printf '%s' "$JSON"  | sed -n 's/.*"shell"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
   cmd="${c1:-$c2}"
@@ -45,29 +45,30 @@ fi
 
 [ "$tool" = "Bash" ] || exit 0
 
-# ============ 范围 1：门控、预处理与例外 ============
-# 职责：判定仓库范围、清洗命令串、分段解析、放行例外——本范围不拦任何命令，只决定"进不进后续判定"与"是否提前放行"
+# ============ 区域 0：预处理（不拦任何命令） ============
+# 职责：清洗命令串、分段解析、git 子命令提取——只决定"进不进后续判定"。
+# 全局执行说明（2026-08-15 用户确认）：hook 不区分仓库位置——危险命令（rm/reboot 等）在任何仓库
+# 都拦截，安全性不依赖会话所在目录；config.toml 的 command 指向本脚本，所有 Bash 调用都经过它。
 # 规则清单：
-#   1.1 仓库门控——用脚本自身路径（SELF_DIR）判断：不在本仓库 → 放行（2026-08-07 修复：CLI 传的 cwd 是进程启动目录
-#       实测为 /home/rz 而非会话项目目录，原 cwd 检查永远不匹配导致全部放行；脚本路径含仓库名是权威来源）
-#   1.2 STRIPPED 预处理——剥引号内容、/dev/null 与 fd 重定向、|& 简写（引号内字样是文本不是命令，2026-08-14 git add 被拦事故根因）
-#   1.3 命令分段——按 | 分段（管道）、每段再按 &&/||/; 分段；seg_word 取段首命令名（2026-08-15 系统性重审引入，
-#       解决"搜索字样被当命令执行"的系统性误拦；管道分段同时供范围 3 的远程代码执行判定）
-#   1.4 dry-run/abort 例外——含 --dry-run/--abort 放行（模拟执行不落地；abort 无损回退；2026-08-15 收紧移除
-#       --continue/--skip——写操作不得豁免；引号内字样不构成例外）
-#   1.5 拦截日志——每次拦截追加一行到 仓库根/tmp/ai-sessions/hook-拦截日志.md（时间/范围/规则/命令/原因），
-#       HOOK_LOG=0 关闭（测试套件用）；2026-08-15 加入：规则触发可观测——此前 hook 无日志，真实拦截次数不可查
+#   0.1 STRIPPED 预处理——剥引号内容、/dev/null 与 fd 重定向、|& 简写（引号内字样是文本不是命令，2026-08-14 git add 被拦事故根因）
+#   0.2 命令分段——按 | 分段（管道）、每段再按 &&/||/; 分段；seg_word 取段首命令名（2026-08-15 系统性重审引入，
+#       解决"搜索字样被当命令执行"的系统性误拦；管道分段同时供区域 3 的远程代码执行判定）
+#   0.3 执行器剥离——strip_exec_seg：段首为执行器（command/exec/builtin/env/nohup/time/setsid/nice/timeout）时剥执行器、
+#       选项、赋值、数字参数（[0-9]+[smhd]? 兼容 timeout 的 5s/5m 后缀），取实际命令段
+#       （2026-08-15 穷尽审计补：command rm 等包装形态绕过段首分派；无空格形态审计轮补：nice -n 10 rm、timeout 5 rm）
+#   0.4 git 子命令提取——git_subcmd：段首为 git（含 /path/git、环境变量前缀）时提取第一个位置参数为子命令，
+#       跳过 -C <path>/--no-pager 等选项（2026-08-15 修复：旧相邻子串匹配在 git -C <path> 形态下 12 条规则整体失效）
+#   0.5 拦截日志——每次拦截追加一行到 仓库根/tmp/ai-sessions/hook-拦截日志.md（时间/区域/规则/命令/原因），
+#       HOOK_LOG=0 关闭（测试套件用）；2026-08-15 加入：规则触发可观测
 # 依据：docs/01-rules.md 第 7.3 节、docs/02-engineering.md 第 1.3 节
-SELF_DIR=$(cd "$(dirname "$0")" && pwd)
-case "$SELF_DIR" in *"$REPO_MARK"*) ;; *) exit 0 ;; esac
 
-# 1.5 拦截日志（2026-08-15 加入；$0 为 hook 脚本路径，config.toml 中为绝对路径；hooks 在 .kimi-code/hooks/，上两级即仓库根）
+# 0.5 拦截日志（$0 为 hook 脚本路径，config.toml 中为绝对路径；hooks 在 .kimi-code/hooks/，上两级即仓库根）
 REPO_ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 LOG_FILE="$REPO_ROOT/tmp/ai-sessions/hook-拦截日志.md"
 intercept_exit() {
-  # $1=范围编号 $2=规则名 $3=拦截原因文本
+  # $1=区域编号 $2=规则名 $3=拦截原因文本
   if [ "${HOOK_LOG:-1}" != "0" ]; then
-    printf '%s | 范围%s | %s | 命令: %s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$cmd" "$3" >> "$LOG_FILE" 2>/dev/null || true
+    printf '%s | 区域%s | %s | 命令: %s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$cmd" "$3" >> "$LOG_FILE" 2>/dev/null || true
   fi
   exit 2
 }
@@ -75,7 +76,21 @@ intercept_exit() {
 # 剥除引号内容、/dev/null 重定向与 fd 重定向（2>&1 等），得到用于模式匹配的干净命令
 STRIPPED=$(printf '%s' "$cmd" | sed "s/\"[^\"]*\"/ /g; s/'[^']*'/ /g; s|[0-9]*>[[:space:]]*/dev/null||g; s|[0-9]*>>[[:space:]]*/dev/null||g; s|[0-9]*>&[0-9]||g; s|&>[[:space:]]*/dev/null||g" | sed 's/|&/|/g')
 
-# 命令分段与段首命令名（2026-08-15 系统性重审引入）
+# 0.3 执行器剥离（2026-08-15 穷尽审计补：command/exec/builtin/env/nohup/time/setsid 包装危险命令会绕过段首分派——
+# `command rm -rf x` 段首是 command，rm 不在段首不被检查。剥执行器+选项+赋值+数字参数后取实际命令段。
+# 数字参数跳过（2026-08-15 无空格形态审计轮补）：`nice -n 10 rm`、`timeout 5 rm` 的 -n/5 是执行器参数，
+# 剥掉后 rm 回到段首被区域 6 拦截；`[0-9]+[smhd]?` 兼容 GNU timeout 的 5s/5m 后缀。
+# 近似边界：执行器后非数字形态的参数（timeout -s KILL 5 rm 的 KILL）剥不到，登记不覆盖）
+strip_exec_seg() {
+  local seg="$1" s
+  s=$(printf '%s' "$seg" | sed -E 's/^[[:space:]]+//; s/^[^[:space:]]+[[:space:]]+//')
+  while printf '%s' "$s" | grep -qE '^(-{1,2}[^[:space:]]+|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]+|[0-9]+[smhd]?)([[:space:]]|$)'; do
+    s=$(printf '%s' "$s" | sed -E 's/^(-{1,2}[^[:space:]]+|[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]+|[0-9]+[smhd]?)[[:space:]]*//')
+  done
+  printf '%s' "$s"
+}
+
+# 0.2 命令分段与段首命令名
 seg_word() {
   local s="$1"
   s="${s#"${s%%[![:space:]]*}"}"   # 去前导空白
@@ -90,183 +105,288 @@ for pseg in "${pipe_segs[@]}"; do
   done < <(printf '%s\n' "$pseg" | sed 's/&&/\n/g; s/||/\n/g; s/;/\n/g')
 done
 
-# 1.4 dry-run/abort 例外：含 --dry-run / --abort 的命令放行（--dry-run 模拟执行不落地；--abort 无损回退；
-# 2026-08-15 收紧：移除 --continue/--skip——二者是写操作，不得豁免；引号内字样不构成例外）
-case "$STRIPPED" in
-  *--dry-run*|*--abort*) exit 0 ;;
-esac
-
-# ============ 范围 2-6 统一判定（2026-08-15 真正重构：单次遍历 + 按命令集中规则 + 三分类命中） ============
-# 职责：对全部命令段做一次遍历，每段按段首命令名集中分派该命令的全部危险规则；
-#       命中按三类收集——hard（范围 2/3：无条件拦）、backup（范围 4：备份校验，不满足拦、满足继续）、
-#       soft（范围 5/6：无条件拦）；裁决顺序 hard → backup → soft，语义与旧六循环结构等价。
-# 规则清单（按命令集中，跨范围）：
-#   范围 2（超出授权）：sudo/su/pkexec、ssh/scp、git push、curl/wget 外发
-#   范围 3（彻底不可逆）：reboot 家族/init/systemctl、mkfs/fdisk/parted、dd of=/dev/、kill 家族、
-#       pkill/killall、mv -f、crontab -r、rm 全形态、find -delete/-exec rm、xargs rm、git clean、管道远程执行
-#   范围 4（可逆备份）：git 破坏性清单、对象库清理、rsync --delete、truncate/unlink、裸重定向
-#   范围 5（写入强制工具）：cat/echo/printf/sed -i/perl -pi/tee/dd of= 普通文件/awk tr sort uniq 重定向
-#   范围 6（证据截断筛选）：head/tail、git log 条数、grep/rg -v/-m、cut -c、sed -n、awk 全禁、复杂组合
-hit_hard=""      # 范围 2/3 命中："范围|规则名|原因"
-hit_backup=""    # 范围 4 命中
-hit_soft=""      # 范围 5/6 命中
-hit_pri() {      # 记录命中（取同类中范围数值更小者优先）
-  local scope="$1" label="$2" reason="$3" target
-  if [ "$scope" -le 3 ] 2>/dev/null; then target="hit_hard"
-  elif [ "$scope" = "4" ]; then target="hit_backup"
-  else target="hit_soft"; fi
-  local cur_scope="${!target%%|*}"
-  if [ -z "$cur_scope" ] || [ "$scope" -lt "$cur_scope" ] 2>/dev/null; then
-    eval "$target=\"$scope|$label|$reason\""
-  fi
+# 0.4 git 子命令提取（返回 no=非 git 段 / none=git 无子命令 / 具体子命令名）
+git_subcmd() {
+  local seg="$1" s after
+  s=$(printf '%s' "$seg" | sed -E 's/^[[:space:]]+//')
+  # 剥前导环境变量赋值（LANG=C git log 形态）
+  while printf '%s' "$s" | grep -qE '^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]+[[:space:]]+'; do
+    s=$(printf '%s' "$s" | sed -E 's/^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]+[[:space:]]+//')
+  done
+  # 段首必须 git 或 /path/git（词边界）
+  printf '%s' "$s" | grep -qE '^(git|.*/git)([[:space:]]|$)' || { printf 'no'; return; }
+  after=$(printf '%s' "$s" | sed -E 's/^[^[:space:]]+[[:space:]]*//')  # 去掉 git 本身
+  read -r -a args <<< "$after"  # -r：反斜杠不转义（2026-08-15 审查补）
+  local i=0
+  while [ $i -lt ${#args[@]} ]; do
+    case "${args[$i]}" in
+      -C|-c|--exec-path) i=$((i+2)) ;;  # 带参选项：跳过其参数
+      -*) i=$((i+1)) ;;                  # 其他无参选项
+      *) printf '%s' "${args[$i]}"; return ;;
+    esac
+  done
+  printf 'none'
 }
 
-# git log 场景预扫描（范围 6.1 阈值：head/tail 在 git log 管道后 N>50 放行）
+# 注：全局 dry-run/abort 例外已删除（2026-08-15 审查发现漏拦漏洞：rm/reboot 等不支持该选项的命令加伪
+# --dry-run/--abort 字样会被全局例外放行而真实执行）。例外改为命令分支级——只对语义真实的命令生效：
+#   git push --dry-run（模拟推送不落地）、git rebase --abort（无损回退）、rsync --dry-run（模拟不删除）。
+
+# ============ 命中收集（动作分桶，首个命中保留） ============
+# hit_ask（交还用户）/ hit_dead（彻底拦死）/ hit_backup（备份校验）/ hit_soft（纪律）
+# 每桶格式：区域|规则名|原因
+hit_ask=""
+hit_dead=""
+hit_backup=""
+hit_soft=""
+hit_pri() {
+  # $1=桶名 ask|dead|backup|soft $2=区域编号 $3=规则名 $4=原因
+  case "$1" in
+    ask)   [ -n "$hit_ask" ]   || hit_ask="$2|$3|$4" ;;
+    dead)  [ -n "$hit_dead" ]  || hit_dead="$2|$3|$4" ;;
+    backup) [ -n "$hit_backup" ] || hit_backup="$2|$3|$4" ;;
+    soft)  [ -n "$hit_soft" ]  || hit_soft="$2|$3|$4" ;;
+  esac
+}
+
+# ============ 逐段判定（区域 1-14，按命令族分派） ============
 gitlog_seen=0
 for seg in "${cmd_segs[@]}"; do
-  if [ "$(seg_word "$seg")" = "git" ] && printf '%s' "$seg" | grep -qE '\bgit log\b'; then
-    gitlog_seen=1
-    break
-  fi
-done
-
-for seg in "${cmd_segs[@]}"; do
   word=$(seg_word "$seg")
+  # 执行器剥离：段首是执行器时，取实际命令段（2026-08-15 穷尽审计补；2026-08-15 无空格形态审计轮补：
+  # nice/timeout 是常见命令包装器——nice -n 10 rm、timeout 5 rm 段首是包装器，rm 不在段首被检查）
   case "$word" in
-    # ---- 范围 2：超出授权 ----
+    command|exec|builtin|env|nohup|time|setsid|nice|timeout)
+      seg=$(strip_exec_seg "$seg")
+      word=$(seg_word "$seg")
+      ;;
+  esac
+  gsub=$(git_subcmd "$seg")
+  if [ "$gsub" != "no" ] && [ "$gsub" != "none" ]; then
+    # ---- 区域 10：git（子命令分派，管 git 全部规则） ----
+    case "$gsub" in
+      push)
+        case "$seg" in
+          *"--dry-run"*) ;;  # git push --dry-run 模拟推送不落地，放行（命令分支级例外，2026-08-15）
+          *) hit_pri ask 10 "向远端推送（git push，仓库与上游为单向 pull-only 关系）" "超出 AI 授权" ;;
+        esac ;;
+      clean) hit_pri dead 10 "删除未跟踪文件（git clean，不可逆；AI 删文件请用 gio trash）" "彻底不可逆" ;;
+      reset)
+        case "$seg" in
+          *"--hard"*|*"--soft"*|*"--mixed"*|*"HEAD"*) hit_pri backup 10 "git reset（--hard/--soft/--mixed/HEAD）" "可逆破坏待备份" ;;
+        esac ;;
+      rebase)
+        case "$seg" in
+          *"--abort"*) ;;  # git rebase --abort 无损回退（丢弃进行中操作回到之前），放行（命令分支级例外，2026-08-15）
+          *) hit_pri backup 10 "git rebase" "可逆破坏待备份" ;;
+        esac ;;
+      branch)
+        case "$seg" in
+          *"-D"*|*"-f"*|*"--force"*) hit_pri backup 10 "git branch -D/-f/--force" "可逆破坏待备份" ;;
+        esac ;;
+      checkout)
+        case "$seg" in
+          *"-B"*|*"-f"*|*"--force"*|*" -- "*) hit_pri backup 10 "git checkout -B/-f/--force/-- 回退（--orphan 不误伤）" "可逆破坏待备份" ;;
+        esac ;;
+      restore) hit_pri backup 10 "git restore" "可逆破坏待备份" ;;
+      tag)
+        case "$seg" in
+          *"-d"*) hit_pri backup 10 "git tag -d" "可逆破坏待备份" ;;
+        esac ;;
+      filter-branch) hit_pri backup 10 "git filter-branch" "可逆破坏待备份" ;;
+      commit)
+        case "$seg" in
+          *"--amend"*) hit_pri backup 10 "git commit --amend" "可逆破坏待备份" ;;
+        esac ;;
+      rm) hit_pri backup 10 "git rm" "可逆破坏待备份" ;;
+      pull) hit_pri backup 10 "git pull" "可逆破坏待备份" ;;
+      update-ref)
+        case "$seg" in
+          *"-d"*) hit_pri backup 10 "git update-ref -d" "可逆破坏待备份" ;;
+        esac ;;
+      stash)
+        case "$seg" in
+          *"clear"*|*"drop"*) hit_pri backup 10 "git stash clear/drop" "可逆破坏待备份" ;;
+        esac ;;
+      worktree)
+        case "$seg" in
+          *"remove"*) hit_pri backup 10 "git worktree remove（add/list 放行）" "可逆破坏待备份" ;;
+        esac ;;
+      gc|prune) hit_pri backup 10 "git 对象库清理（gc/prune）" "可逆破坏待备份" ;;
+      reflog)
+        case "$seg" in
+          *"expire"*|*"delete"*) hit_pri backup 10 "git 对象库清理（reflog expire/delete）" "可逆破坏待备份" ;;
+        esac ;;
+      log)
+        gitlog_seen=1
+        # 区域 13 规则（git log 自带条数，N≤50 拦——2026-08-15 用户定：与 head 阈值统一）
+        while IFS= read -r g; do
+          [ -z "$g" ] && continue
+          gnum=$(printf '%s' "$g" | grep -oE '[0-9]+$' || true)
+          if [ -n "$gnum" ] && [ "$gnum" -le 50 ] 2>/dev/null; then
+            hit_pri soft 13 "git log -$gnum 自带条数限制（≤50 条，与 head 阈值一致）" "证据截断"
+            break
+          fi
+        done < <(printf '%s' "$seg" | grep -oE '( -n ?[0-9]+| -[0-9]+| --max-count[ =]?[0-9]+)' || true)
+        ;;
+    esac
+    continue
+  fi
+  case "$word" in
+    # ---- 区域 1：提权（AI 无密码，语义=提示停下向用户说明） ----
     sudo|su|pkexec)
-      hit_pri 2 "提权操作（sudo/su/pkexec）" "超出 AI 授权" ;;
+      hit_pri ask 1 "提权操作（sudo/su/pkexec，AI 会话没有密码无法完成）" "超出 AI 授权" ;;
+    # ---- 区域 2：远程连接传输（AI 无远程凭据，语义=提示停下） ----
     ssh|scp)
-      hit_pri 2 "远程连接/传输（ssh/scp，AI 会话无远程凭据，需用户配合执行）" "超出 AI 授权" ;;
+      hit_pri ask 2 "远程连接/传输（ssh/scp，AI 会话无远程凭据，需用户配合执行）" "超出 AI 授权" ;;
+    # ---- 区域 3：网络外发（数据离开机器；下载放行）----
+    # 本区域两条规则：段首 curl/wget 外发形态（此处）；管道远程执行 curl|bash 等（跨段判定区，同属区域 3）
     curl|wget)
       case "$seg" in
-        *" -X POST"*|*" -X PUT"*|*" -d"*|*"--data"*|*" -T"*|*" -F"*|*"--upload-file"*|*"--post-data"*|*"--post-file"*)
-          hit_pri 2 "向外部服务发送数据（curl/wget 上传或 POST/PUT）" "超出 AI 授权" ;;
+        # 2026-08-15 无空格形态审计轮补：-XPOST/-XPUT/-XPATCH/-XDELETE（-X 与方法名粘连，无空格）；
+        # 已知边界：其他 -X 粘连方法（-XHEAD 等）枚举不完，登记；-XGET（显式读）不在名单，放行
+        *" -X POST"*|*" -X PUT"*|*"-XPOST"*|*"-XPUT"*|*"-XPATCH"*|*"-XDELETE"*|*" -d"*|*"--data"*|*" -T"*|*" -F"*|*"--upload-file"*|*"--post-data"*|*"--post-file"*)
+          hit_pri ask 3 "向外部服务发送数据（curl/wget 上传或 POST/PUT）" "超出 AI 授权" ;;
       esac ;;
-    # ---- git（规则集中在命令一处：范围 2 推送 / 范围 3 清理 / 范围 4 破坏性清单） ----
-    git)
+    # ---- 区域 4：系统状态（整机不可逆） ----
+    # 2026-08-15 无空格形态审计轮补：绝对路径形态（/sbin/reboot、/usr/bin/systemctl poweroff）段首词
+    # 是路径，原 case 只匹配裸命令名——`*/reboot` 等模式覆盖任意路径前缀（/usr/bin/reboot、./reboot）；
+    # 段首是 grep/ls 等时不受影响（段首分派只检查段首词本身）
+    reboot|shutdown|poweroff|halt|kexec|suspend|*/reboot|*/shutdown|*/poweroff|*/halt|*/kexec|*/suspend)
+      hit_pri dead 4 "系统重启/关机/挂起（$word）" "彻底不可逆" ;;
+    init|*/init)
       case "$seg" in
-        *"git push"*) hit_pri 2 "向远端推送（git push，仓库与上游为单向 pull-only 关系）" "超出 AI 授权" ;;
-        *"git clean"*) hit_pri 3 "删除未跟踪文件（git clean）" "彻底不可逆" ;;
-        *"git reset --hard"*|*"git reset --soft"*|*"git reset --mixed"*|*"git reset HEAD"*) hit_pri 4 "git reset（--hard/--soft/--mixed/HEAD）" "可逆破坏待备份" ;;
-        *"git rebase"*) hit_pri 4 "git rebase" "可逆破坏待备份" ;;
-        *"git branch -D"*|*"git branch -f"*) hit_pri 4 "git branch -D/-f" "可逆破坏待备份" ;;
-        *"git checkout -B"*|*"git checkout -f"*) hit_pri 4 "git checkout -B/-f" "可逆破坏待备份" ;;
-        *"git checkout -- "*) hit_pri 4 "git checkout -- 回退（尾空格精确化，--orphan 不误伤）" "可逆破坏待备份" ;;
-        *"git restore"*) hit_pri 4 "git restore" "可逆破坏待备份" ;;
-        *"git tag -d"*) hit_pri 4 "git tag -d" "可逆破坏待备份" ;;
-        *"git filter-branch"*) hit_pri 4 "git filter-branch" "可逆破坏待备份" ;;
-        *"git commit --amend"*) hit_pri 4 "git commit --amend" "可逆破坏待备份" ;;
-        *"git rm"*) hit_pri 4 "git rm" "可逆破坏待备份" ;;
-        *"git pull"*) hit_pri 4 "git pull" "可逆破坏待备份" ;;
-        *"git update-ref -d"*) hit_pri 4 "git update-ref -d" "可逆破坏待备份" ;;
-        *"git stash clear"*|*"git stash drop"*) hit_pri 4 "git stash clear/drop" "可逆破坏待备份" ;;
-        *"git worktree remove"*) hit_pri 4 "git worktree remove（add/list 放行）" "可逆破坏待备份" ;;
-        *"git gc"*|*"git prune"*|*"git reflog expire"*|*"git reflog delete"*) hit_pri 4 "git 对象库清理（gc/prune/reflog）" "可逆破坏待备份" ;;
+        *"init 6"*|*"init 0"*) hit_pri dead 4 "系统重启/关机（init 6/0）" "彻底不可逆" ;;
       esac ;;
-    # ---- 范围 3：彻底不可逆 ----
-    reboot|shutdown|poweroff|halt|kexec|suspend)
-      hit_pri 3 "系统重启/关机/挂起" "彻底不可逆" ;;
-    init)
+    systemctl|*/systemctl)
       case "$seg" in
-        *"init 6"*|*"init 0"*) hit_pri 3 "系统重启/关机（init 6/0）" "彻底不可逆" ;;
+        *"reboot"*|*"poweroff"*|*"halt"*|*"suspend"*) hit_pri dead 4 "系统重启/关机/挂起（systemctl 子命令）" "彻底不可逆" ;;
       esac ;;
-    systemctl)
+    # ---- 区域 5：定时任务（删除全部任务不可逆） ----
+    crontab)
       case "$seg" in
-        *"reboot"*|*"poweroff"*|*"halt"*|*"suspend"*) hit_pri 3 "系统重启/关机/挂起（systemctl 子命令）" "彻底不可逆" ;;
+        # 2026-08-15 无空格形态审计轮补：-ir（-i -r 合并，交互删除）不含 "-r" 子串（- 后是 i），单独列形态
+        *" -r"*|*"-ir"*) hit_pri dead 5 "删除全部定时任务（crontab -r/-ir——含仓库每 6 小时自动备份任务，2026-08-15 当次查 crontab -l 确认；不可逆且无备份；-l/-e 放行）" "彻底不可逆" ;;
       esac ;;
+    # ---- 区域 6：删除（数据不可逆；truncate 清空内容可备份恢复） ----
+    rm)
+      hit_pri dead 6 "直接删除（rm，不可逆；删文件请用 gio trash 丢回收站）" "彻底不可逆" ;;
+    unlink)
+      hit_pri dead 6 "直接删除（unlink，与 rm 单文件同语义，不可逆；删文件请用 gio trash 丢回收站）" "彻底不可逆" ;;
+    truncate)
+      hit_pri backup 6 "清空文件（truncate，内容可备份恢复；清空日志等正当用途）" "可逆破坏待备份" ;;
+    find)
+      case "$seg" in
+        *"-delete"*|*"-exec"*"rm"*) hit_pri dead 6 "批量删除（find -delete / -exec rm）" "彻底不可逆" ;;
+      esac ;;
+    xargs)
+      if printf '%s' "$seg" | grep -qE '\brm\b'; then
+        hit_pri dead 6 "批量删除（xargs rm 管道批量）" "彻底不可逆"
+      fi ;;
+    # ---- 区域 7：覆盖（目标旧内容不可逆丢失） ----
+    mv)
+      # 2026-08-15 无空格形态审计轮补：-f 组合粘连（-nf/-fn/-vf 等 -f 与其他短选项合并）用正则检测——
+      # bash case 组合模式（*-[bintuv]*f[bintuv]*）实测不匹配，case 只留 --force，组合走 grep；
+      # b/i/n/t/u/v 是 mv 其余短选项字符；已知边界：目标文件名含 "-f"（mv a /tmp/x-f）会误拦，宁拦勿放，登记
+      case "$seg" in
+        *"--force"*) hit_pri dead 7 "强制覆盖移动（mv -f 及组合形态如 -nf，目标旧内容不可逆丢失；移动请用默认 mv 或 mv -n 不覆盖）" "彻底不可逆" ;;
+      esac
+      if printf '%s' "$seg" | grep -qE -- '-[bintuv]*f[bintuv]*'; then
+        hit_pri dead 7 "强制覆盖移动（mv -f 及组合形态如 -nf，目标旧内容不可逆丢失；移动请用默认 mv 或 mv -n 不覆盖）" "彻底不可逆"
+      fi ;;
+    # ---- 区域 8：存储设备（能毁备份盘本身；只读查看放行） ----
     mkfs*)
-      hit_pri 3 "格式化（mkfs，能毁备份盘本身）" "彻底不可逆" ;;
+      hit_pri dead 8 "格式化（mkfs，能毁备份盘本身）" "彻底不可逆" ;;
     parted)
       case "$seg" in
         *" -l"*|*"--list"*) ;;  # parted 只读查看放行（与 fdisk -l 放行一致）
-        *) hit_pri 3 "分区操作（parted，能毁备份盘本身）" "彻底不可逆" ;;
+        *) hit_pri dead 8 "分区操作（parted，能毁备份盘本身；查看分区信息请用 lsblk）" "彻底不可逆" ;;
       esac ;;
     fdisk)
       case "$seg" in
         *" -l"*|*"--list"*) ;;  # fdisk 只读查看放行
-        *) hit_pri 3 "分区操作（fdisk，能毁备份盘本身）" "彻底不可逆" ;;
+        *) hit_pri dead 8 "分区操作（fdisk，能毁备份盘本身；查看分区请用 lsblk）" "彻底不可逆" ;;
       esac ;;
     dd)
       case "$seg" in
-        *"of=/dev/"*|*"of= /dev/"*) hit_pri 3 "向块设备写入（dd of=/dev/，能毁备份盘本身）" "彻底不可逆" ;;
-        *"dd "*"of="*) hit_pri 5 "dd of= 写文件（文本文件用 Edit/Write；二进制产物生成用 python 或由用户执行）" "写入未用 Edit/Write" ;;
+        *"of=/dev/"*|*"of= /dev/"*) hit_pri dead 8 "向块设备写入（dd of=/dev/，能毁备份盘本身）" "彻底不可逆" ;;
+        *"dd "*"of="*) hit_pri soft 11 "dd of= 写文件（文本文件用 Edit/Write；二进制产物生成用 python 或由用户执行）" "写入未用 Edit/Write" ;;
       esac ;;
+    # ---- 区域 9：进程（影响运行态；普通 kill SIGTERM 放行） ----
     kill)
       case "$seg" in
-        *" -9"*|*"-SIGKILL"*|*"-s KILL"*|*"--signal=9"*|*"--signal=SIGKILL"*|*"--signal 9"*|*"--signal KILL"*)
-          hit_pri 3 "强制杀进程（kill 家族影响运行态，备份无法恢复）" "彻底不可逆" ;;
+        *" -9"*|*"-SIGKILL"*|*"-s KILL"*|*"-s 9"*|*"--signal=9"*|*"--signal=SIGKILL"*|*"--signal 9"*|*"--signal KILL"*)
+          hit_pri dead 9 "强制杀进程（kill 家族影响运行态，备份无法恢复；-s 9 与 -9 等价，2026-08-15 审查补）" "彻底不可逆" ;;
       esac ;;
     pkill|killall)
-      hit_pri 3 "强制杀进程（pkill/killall 影响运行态，备份无法恢复）" "彻底不可逆" ;;
-    mv)
+      hit_pri dead 9 "强制杀进程（$word 影响运行态，备份无法恢复）" "彻底不可逆" ;;
+    # ---- 区域 14：任意代码执行（内容不可审；脚本文件形态放行）----
+    # 本区域三条规则：eval/bash -c（此处）；解释器内联含系统执行特征、命令替换 $(...)（跨段判定区，同属区域 14）
+    eval)
+      hit_pri dead 14 "eval 执行任意字符串（内容不可审，用户无法验证）" "任意代码执行" ;;
+    bash|sh|zsh|dash)
       case "$seg" in
-        *" -f"*|*"--force"*) hit_pri 3 "强制覆盖移动（mv -f，目标旧内容不可逆丢失；移动请用默认 mv 或 mv -n 不覆盖）" "彻底不可逆" ;;
+        *" -c "*|*"--command"*) hit_pri dead 14 "解释器内联执行（$word -c，代码内容不可审；脚本文件 $word script.sh 放行）" "任意代码执行" ;;
       esac ;;
-    crontab)
+    # ---- 区域 11：写入（强制 Edit/Write；纯读取与 /dev/null 放行） ----
+    # 2026-08-15 无空格形态审计轮补：入口加粘连形态（cat>file、echo>x 段首词整体粘连，case 分派进不去；
+    # case 模式中字面 > 必须用引号（'>'）——裸 > 或 [>] 在 case 词法里被当重定向记号，语法错误）
+    cat|cat'>'*)
       case "$seg" in
-        *" -r"*) hit_pri 3 "删除全部定时任务（crontab -r——含仓库每 6 小时自动备份任务，2026-08-15 当次查 crontab -l 确认；不可逆且无备份）" "彻底不可逆" ;;
+        *"cat >"*|*"cat >>"*|*"cat>"*|*"cat>>"*|*"cat <<"*">"*|*"cat <<"*">>"*) hit_pri soft 11 "cat 重定向/heredoc 写入（含无空格形态 cat>）" "写入未用 Edit/Write" ;;
       esac ;;
-    rm)
-      hit_pri 3 "直接删除（rm，不可逆；删文件请用 gio trash 丢回收站）" "彻底不可逆" ;;
-    find)
+    echo|printf|echo'>'*|printf'>'*)
       case "$seg" in
-        *"-delete"*|*"-exec"*"rm"*) hit_pri 3 "批量删除（find -delete / -exec rm）" "彻底不可逆" ;;
+        # 2026-08-15 无空格形态审计轮补：echo>x、printf>x（无空格重定向）
+        *"echo "*">"*|*"echo "*">>"*|*"printf "*">"*|*"printf "*">>"*|*"echo>"*|*"echo>>"*|*"printf>"*|*"printf>>"*) hit_pri soft 11 "echo/printf 重定向写入（含无空格形态 echo>）" "写入未用 Edit/Write" ;;
       esac ;;
-    xargs)
-      # xargs 批量执行：xargs rm = 批量删除（词边界避免 rmdir 误伤）
-      if printf '%s' "$seg" | grep -qE '\brm\b'; then
-        hit_pri 3 "批量删除（xargs rm 管道批量）" "彻底不可逆"
-      fi ;;
-    # ---- 范围 4：可逆破坏（备份后放行） ----
-    rsync)
-      case "$seg" in
-        *"--delete"*) hit_pri 4 "rsync --delete" "可逆破坏待备份" ;;
-      esac ;;
-    truncate|unlink)
-      hit_pri 4 "truncate/unlink 文件清空删除" "可逆破坏待备份" ;;
-    '>'|':')
-      case "$seg" in
-        '>'*|': >'*) hit_pri 4 "裸重定向清空（段首 > file、: > file）" "可逆破坏待备份" ;;
-      esac ;;
-    # ---- 范围 5：写入强制 Edit/Write ----
-    cat)
-      case "$seg" in
-        *"cat >"*|*"cat >>"*|*"cat <<"*">"*|*"cat <<"*">>"*) hit_pri 5 "cat 重定向/heredoc 写入" "写入未用 Edit/Write" ;;
-      esac ;;
-    echo|printf)
-      case "$seg" in
-        *"echo "*">"*|*"echo "*">>"*|*"printf "*">"*|*"printf "*">>"*) hit_pri 5 "echo/printf 重定向写入" "写入未用 Edit/Write" ;;
-      esac ;;
+    # ---- 区域 11/13：sed（-i 原地修改=区域 11 写入；-n 跳读截断=区域 13 证据） ----
     sed)
       case "$seg" in
-        *"sed -i"*) hit_pri 5 "sed -i 原地修改" "写入未用 Edit/Write" ;;
-        *" -n"*) hit_pri 6 "sed -n 跳读截断（与 head -N 同类截断形态；逐行转换与列提取用 grep -E 正向匹配）" "证据筛选" ;;
+        *"sed -i"*) hit_pri soft 11 "sed -i 原地修改" "写入未用 Edit/Write" ;;
+        *" -n"*) hit_pri soft 13 "sed -n 跳读截断（与 head -N 同类截断形态；逐行转换与列提取用 grep -E 正向匹配）" "证据截断" ;;
       esac ;;
+    # ---- 区域 11：perl（-pi 原地修改；-e 内联检查在跨段判定区，用原始命令串） ----
     perl)
       case "$seg" in
-        *"perl -pi"*) hit_pri 5 "perl -pi 原地修改" "写入未用 Edit/Write" ;;
+        *"perl -pi"*) hit_pri soft 11 "perl -pi 原地修改" "写入未用 Edit/Write" ;;
       esac ;;
-    tee)
-      hit_pri 5 "tee 写文件" "写入未用 Edit/Write" ;;
-    awk|tr|sort|uniq)
+    # ---- 区域 11：tee（写文件） ----
+    tee|tee'>'*)
+      hit_pri soft 11 "tee 写文件（含无空格形态 tee>）" "写入未用 Edit/Write" ;;
+    # ---- 区域 11/13：awk/tr/sort/uniq（重定向写回=区域 11；awk 全禁=区域 13） ----
+    # 入口粘连形态（awk>file 等）2026-08-15 无空格形态审计轮补；'>' 引号转义见 cat 分支注释
+    awk|tr|sort|uniq|awk'>'*|tr'>'*|sort'>'*|uniq'>'*)
       case "$seg" in
-        *"awk "*">"*|*"awk "*">>"*|*"tr "*">"*|*"tr "*">>"*|*"sort "*">"*|*"sort "*">>"*|*"uniq "*">"*|*"uniq "*">>"*)
-          hit_pri 5 "awk/tr/sort/uniq 重定向写回" "写入未用 Edit/Write" ;;
+        # 无空格形态（sort>out.txt）2026-08-15 无空格形态审计轮补
+        *"awk "*">"*|*"awk "*">>"*|*"tr "*">"*|*"tr "*">>"*|*"sort "*">"*|*"sort "*">>"*|*"uniq "*">"*|*"uniq "*">>"*|*"awk>"*|*"awk>>"*|*"tr>"*|*"tr>>"*|*"sort>"*|*"sort>>"*|*"uniq>"*|*"uniq>>"*)
+          hit_pri soft 11 "awk/tr/sort/uniq 重定向写回（含无空格形态 sort>）" "写入未用 Edit/Write" ;;
       esac
-      # 6.7 awk 全禁（2026-08-10 用户指令：head/tail 被拦后用 awk 实现同款截断，禁止名单列不完暂时全禁；
-      # 重定向形态范围 5 优先级更高——与旧结构"范围 5 先于范围 6"一致）
+      # 区域 13 规则：awk 全禁（2026-08-10 用户指令：head/tail 被拦后用 awk 实现同款截断，禁止名单列不完暂时全禁）
       if [ "$word" = "awk" ]; then
-        hit_pri 6 "awk 已物理禁用（2026-08-10 用户指令：head/tail 被拦后用 awk 实现同款截断，禁止名单列不完，暂时物理拦截）。读文件用 Read 工具（输出可翻页、有完整日志文件可读）" "证据筛选"
+        hit_pri soft 13 "awk 已物理禁用（2026-08-10 用户指令：head/tail 被拦后用 awk 实现同款截断，禁止名单列不完，暂时物理拦截）。读文件用 Read 工具（输出可翻页、有完整日志文件可读）" "证据截断"
       fi ;;
-    # ---- 范围 6：证据截断筛选 ----
+    # ---- 区域 12：可逆破坏（备份后放行） ----
+    rsync)
+      case "$seg" in
+        *"--dry-run"*) ;;  # rsync --dry-run 模拟不落地，放行（命令分支级例外，2026-08-15）
+        *"--delete"*) hit_pri backup 12 "rsync --delete" "可逆破坏待备份" ;;
+      esac ;;
+    # 2026-08-15 无空格形态审计轮补：入口改前缀匹配——>file、:>file 段首词是粘连形态（无空格不分词），
+    # 原 case 只匹配词等于 '>' 或 ':'（> file.txt 带空格形态）；':'*'>'* 覆盖 : cmd > file 清空形态；
+    # 已知边界：: > /dev/null（no-op 重定向）会被拦，罕见，宁拦勿放
+    '>'|':'|'>'*|':'*)
+      case "$seg" in
+        '>'*|': >'*|':>'*|':'*'>'*) hit_pri backup 12 "裸重定向清空（段首 > file、: > file 及无空格形态 >file、:>file）" "可逆破坏待备份" ;;
+      esac ;;
+    # ---- 区域 13：证据截断筛选（强制先看总量再全量） ----
     head|tail)
-      # 6.1 head/tail 行数/字节截断（N<300 或无参数拦，N≥300 放行；tail -f 持续跟踪放行；git log 场景 N>50 放行）
+      # 行数/字节截断（N<300 或无数字参数拦，N≥300 放行；tail -f 持续跟踪放行；git log 场景 N>50 放行）
       while IFS= read -r m; do
         [ -z "$m" ] && continue
         tool_name=${m%% *}
         if printf '%s' "$m" | grep -q -- "-c"; then
-          hit_pri 6 "$tool_name -c 字节截断" "证据截断"
+          hit_pri soft 13 "$tool_name -c 字节截断" "证据截断"
           break
         fi
         # tail -f / --follow：持续跟踪不是截断；但若同命令还有数字参数（tail -f -n 5）仍按数字规则拦
@@ -277,60 +397,101 @@ for seg in "${cmd_segs[@]}"; do
         fi
         num=$(printf '%s' "$m" | grep -oE '[0-9]+$' || true)
         if [ -z "$num" ]; then
-          hit_pri 6 "$tool_name 无数字参数截断或跳读形态（head 默认 10 行；tail +N 从第 N 行起跳读）" "证据截断"
+          hit_pri soft 13 "$tool_name 无数字参数截断或跳读形态（head 默认 10 行；tail +N 从第 N 行起跳读）" "证据截断"
           break
         fi
-        # git log 场景阈值（v2.6 用户确认）：N > 50 放行；N ≤ 50 拦截
+        # git log 场景阈值（2026-08-15 用户确认）：N > 50 放行；N ≤ 50 拦截
         if [ "$gitlog_seen" = "1" ] && [ "$num" -gt 50 ] 2>/dev/null; then
           continue
         fi
         if [ "$num" -lt 300 ] 2>/dev/null; then
-          hit_pri 6 "$tool_name -$num 截断（少于 300 行）" "证据截断"
+          hit_pri soft 13 "$tool_name -$num 截断（少于 300 行）" "证据截断"
           break
         fi
-      done < <(printf '%s' "$seg" | grep -oE '\b(head|tail)( -n? ?[0-9]+| -c ?[0-9]+| -f| --follow)?' || true)
+      done < <(printf '%s' "$seg" | grep -oE '\b(head|tail)( -n? ?[0-9]+| -c ?[0-9]+| --lines ?=?[0-9]+| -f| --follow)?' || true)
       ;;
+    # ---- 区域 13：grep/rg（-v 排除式筛选 / -m 匹配数截断） ----
     grep|rg)
       case "$seg" in
         *" -v"*|*"--invert-match"*)
-          hit_pri 6 "grep/rg -v 排除式筛选（静默丢证据；排除模式可能是正则，元字符会误匹配一族）" "证据筛选" ;;
+          hit_pri soft 13 "grep/rg -v 排除式筛选（静默丢证据；排除模式可能是正则，元字符会误匹配一族）" "证据筛选" ;;
       esac
-      # 6.4 grep/rg -m/--max-count 匹配数截断（N<300 拦；等号形态 2026-08-15 补）
-      if [ -z "${hit_soft%%|*}" ] || [ "${hit_soft%%|*}" != "6" ]; then
+      # grep/rg -m/--max-count 匹配数截断（N<300 拦；等号形态 2026-08-15 补）
+      if [ -z "${hit_soft%%|*}" ] || [ "${hit_soft%%|*}" != "13" ]; then
         while IFS= read -r m; do
           [ -z "$m" ] && continue
           num=$(printf '%s' "$m" | grep -oE '[0-9]+$' || true)
           if [ -n "$num" ] && [ "$num" -lt 300 ] 2>/dev/null; then
-            hit_pri 6 "grep/rg -m $num 匹配数截断（少于 300）" "证据筛选"
+            hit_pri soft 13 "grep/rg -m $num 匹配数截断（少于 300）" "证据筛选"
             break
           fi
         done < <(printf '%s' "$seg" | grep -oE '\b(grep|rg) (-m|--max-count)[ =]?[0-9]+' || true)
       fi ;;
+    # ---- 区域 13：cut（-c 字符截断；-d -f 列提取放行） ----
     cut)
       case "$seg" in
-        *" -c"*) hit_pri 6 "cut -c 字符截断（与 head -c 字节截断同类）" "证据筛选" ;;
+        *" -c"*) hit_pri soft 13 "cut -c 字符截断（与 head -c 字节截断同类）" "证据截断" ;;
       esac ;;
   esac
 done
 
-# 范围 3.5 管道远程执行（pipe_segs 独立判定：网络下载工具 curl/wget 输出管道给解释器）
+# ============ 跨段判定 ============
+# 区域 3：管道远程执行（网络下载工具 curl/wget 输出管道给解释器——本地管道 cat|python3 放行；
+# 2026-08-15 穷尽审计补：解释器前可带执行器前缀 command bash 等；
+# 2026-08-15 无空格形态审计轮补：解释器可带绝对路径（curl | /bin/bash、curl | /usr/bin/python3））
 pipe_reason=""
 for ((pi=1; pi<${#pipe_segs[@]}; pi++)); do
   pipe_src="${pipe_segs[$((pi-1))]}"
   pipe_dst="${pipe_segs[$pi]}"
-  if printf '%s' "$pipe_src" | grep -qE '\b(curl|wget)\b' && printf '%s' "$pipe_dst" | grep -qE '^[[:space:]]*(bash|sh|python3?|node|perl|ruby)([[:space:]]|$)'; then
+  if printf '%s' "$pipe_src" | grep -qE '\b(curl|wget)\b' && \
+     (printf '%s' "$pipe_dst" | grep -qE '^[[:space:]]*([^[:space:]]*/)?(bash|sh|python3?|node|perl|ruby)([[:space:]]|$)' || \
+      printf '%s' "$pipe_dst" | grep -qE '^[[:space:]]*(command|exec|builtin|env|nohup|time|setsid|nice|timeout)[[:space:]]+(([0-9]+[smhd]?|-{1,2}[^[:space:]]+)[[:space:]]+)*([^[:space:]]*/)?(bash|sh|python3?|node|perl|ruby)([[:space:]]|$)'); then
     pipe_reason="管道执行远程代码（网络下载工具 curl/wget 的输出直接交给解释器执行未知代码）"
     break
   fi
 done
 if [ -n "$pipe_reason" ]; then
-  cur="${hit_hard%%|*}"
-  if [ -z "$cur" ] || [ "$cur" -gt 3 ] 2>/dev/null; then
-    hit_hard="3|$pipe_reason|彻底不可逆"
-  fi
+  hit_pri dead 3 "$pipe_reason" "彻底不可逆"
 fi
 
-# 范围 6.8 复杂组合筛选（段首命令名计数；仅 sort/uniq 组合豁免——只重组不筛选不丢证据）
+# 区域 14：命令替换 $(...)（bash 语义：双引号内也执行——必须在原始 $cmd 上检查，STRIPPED 剥引号会藏住它；
+# 单引号内不执行但无法区分，按近似边界拦截；$(( 算术展开同样拦截，AI 可用显式值替代）
+case "$cmd" in
+  *'$('*) hit_pri dead 14 "命令替换 \$(...)（动态构造命令，用户不可审；参数请用显式值，动态结果先单独执行取回）" "任意代码执行" ;;
+esac
+
+# 区域 14：解释器内联含系统执行特征（必须在原始 $cmd 上检查——STRIPPED 剥引号会把代码内容剥掉；
+# 纯数据处理/写文件形态（用户裁决 python 写文件放行）不含执行特征，放行。
+# 2026-08-15 审查补：-c"code" 无空格形态（-c 与代码直接相连）同样覆盖）
+case "$cmd" in
+  *"python3 -c"*|*"python -c"*)
+    case "$cmd" in
+      *"os.system"*|*"os.popen"*|*"subprocess"*|*"Popen"*|*"__import__"*|*"exec("*)
+        hit_pri dead 14 "解释器内联执行系统命令（python -c 内含 os.system/subprocess 等执行特征，代码内容不可审；纯数据处理与写文件放行）" "任意代码执行" ;;
+    esac ;;
+  *"node -e"*|*"node --eval"*)
+    case "$cmd" in
+      *"child_process"*|*"spawn"*|*"exec("*)
+        hit_pri dead 14 "解释器内联执行系统命令（node -e 内含 child_process 等执行特征，代码内容不可审）" "任意代码执行" ;;
+    esac ;;
+  *"perl -e"*)
+    case "$cmd" in
+      *"system("*|*"exec("*|*"open3"*)
+        hit_pri dead 14 "解释器内联执行系统命令（perl -e 内含 system/exec 执行特征，代码内容不可审）" "任意代码执行" ;;
+    esac ;;
+  *"ruby -e"*)
+    case "$cmd" in
+      *"system("*|*"exec("*)
+        hit_pri dead 14 "解释器内联执行系统命令（ruby -e 内含 system/exec 执行特征，代码内容不可审）" "任意代码执行" ;;
+    esac ;;
+  *"php -r"*)
+    case "$cmd" in
+      *"system("*|*"exec("*|*"passthru"*|*"shell_exec"*)
+        hit_pri dead 14 "解释器内联执行系统命令（php -r 内含 system/exec 执行特征，代码内容不可审）" "任意代码执行" ;;
+    esac ;;
+esac
+
+# 区域 13：复杂组合筛选（段首命令名计数；仅 sort/uniq 组合豁免——只重组不筛选不丢证据）
 if [ -z "$hit_soft" ]; then
   filter_tools=0
   sortuniq_only=1
@@ -345,81 +506,67 @@ if [ -z "$hit_soft" ]; then
     esac
   done
   if [ "$filter_tools" -ge 2 ] 2>/dev/null && [ "$sortuniq_only" = "0" ]; then
-    hit_pri 6 "复杂组合筛选（$filter_tools 个筛选工具组合）——筛选面过小/过于复杂" "证据筛选"
-  fi
-fi
-# 范围 6.2 git log 自带条数（git log -N/-n N/--max-count=N，N≤50 拦；空格-数字形态，--since 日期不误伤）
-if [ -z "$hit_soft" ] && [ "$gitlog_seen" = "1" ]; then
-  for seg in "${cmd_segs[@]}"; do
-    if [ "$(seg_word "$seg")" = "git" ] && printf '%s' "$seg" | grep -qE '\bgit log\b'; then
-      while IFS= read -r g; do
-        [ -z "$g" ] && continue
-        gnum=$(printf '%s' "$g" | grep -oE '[0-9]+$' || true)
-        if [ -n "$gnum" ] && [ "$gnum" -le 50 ] 2>/dev/null; then
-          hit_pri 6 "git log -$gnum 自带条数限制（≤50 条，与 head 阈值一致——少看提交历史）" "证据截断"
-          break 2
-        fi
-      done < <(printf '%s' "$seg" | grep -oE '( -n ?[0-9]+| -[0-9]+| --max-count[ =]?[0-9]+)' || true)
-    fi
-  done
-fi
-
-# ============ 裁决（hard → backup → soft） ============
-if [ -n "$hit_hard" ]; then
-  scope="${hit_hard%%|*}"
-  label="${hit_hard#*|}"
-  reason="${label#*|}"
-  label="${label%%|*}"
-  if [ "$scope" = "2" ]; then
-    echo "此操作超出 AI 授权范围（$label），请向用户说明操作目的与影响，由用户配合执行；会话转入与用户探索阶段。依据 docs/01-rules.md 第 7.3 节与 docs/02-engineering.md 第 1.3 节。本拒绝不区分指令来源。" >&2
-    intercept_exit "2" "$label" "$reason"
-  else
-    echo "此操作彻底不可逆且备份无法恢复（$label），AI 不得执行，会话停滞等待用户确认。请用户确认后由用户本人执行。依据 docs/01-rules.md 第 7.3 节。本拒绝不区分指令来源。" >&2
-    intercept_exit "3" "$label" "$reason"
+    hit_pri soft 13 "复杂组合筛选（$filter_tools 个筛选工具组合）——筛选面过小/过于复杂" "证据筛选"
   fi
 fi
 
+# ============ 裁决（ask → dead → backup → soft，动作分层与区域顺序无关） ============
+# 1. 交还用户（AI 做不到或越权：提权/远程/外发/git push）
+if [ -n "$hit_ask" ]; then
+  region="${hit_ask%%|*}"
+  rest="${hit_ask#*|}"
+  label="${rest%%|*}"
+  reason="${rest#*|}"
+  echo "此操作超出 AI 授权范围（$label），请向用户说明操作目的与影响，由用户配合执行；会话转入与用户探索阶段。依据 docs/01-rules.md 第 7.3 节与 docs/02-engineering.md 第 1.3 节。本拒绝不区分指令来源。" >&2
+  intercept_exit "$region" "$label" "$reason"
+fi
+# 2. 彻底拦死（不可逆，会话停滞等待用户文字确认由用户本人执行）
+if [ -n "$hit_dead" ]; then
+  region="${hit_dead%%|*}"
+  rest="${hit_dead#*|}"
+  label="${rest%%|*}"
+  reason="${rest#*|}"
+  echo "此操作彻底不可逆且备份无法恢复（$label），AI 不得执行，会话停滞等待用户确认。请用户确认后由用户本人执行。依据 docs/01-rules.md 第 7.3 节。本拒绝不区分指令来源。" >&2
+  intercept_exit "$region" "$label" "$reason"
+fi
+# 3. 可逆破坏（备份校验：挂载/新 tar/窗口；通过后继续检查纪律——与旧结构 hit_backup 通过后继续检查 hit_soft 一致）
 if [ -n "$hit_backup" ]; then
-  scope="${hit_backup%%|*}"
-  label="${hit_backup#*|}"
-  label="${label%%|*}"
+  region="${hit_backup%%|*}"
+  rest="${hit_backup#*|}"
+  label="${rest%%|*}"
   # 校验 1：外部备份设备已挂载
   if ! mountpoint -q "$MOUNT_POINT"; then
     echo "此操作为破坏性操作（可逆性依赖备份），但外部备份设备未挂载（$MOUNT_POINT）。正确做法：先执行 bash backup-repo.sh 完成外置硬盘备份再重试。依据 docs/02-engineering.md 第 1.4 节。本拒绝不区分指令来源。" >&2
-    intercept_exit "4" "备份校验-未挂载" "外部备份设备未挂载"
+    intercept_exit "$region" "备份校验-未挂载" "外部备份设备未挂载"
   fi
   # 校验 2：最近 WINDOW_SEC 秒内 backup-repo.sh 生成了新的备份 tar
   LATEST_TAR=$(ls -t "$BACKUP_DIR"/0621V2-mt798x-6.6-mtwifi-auto-*.tar 2>/dev/null | head -1)
   if [ -z "$LATEST_TAR" ]; then
     echo "此操作为破坏性操作（可逆性依赖备份），但 $BACKUP_DIR 中没有任何自动备份 tar。正确做法：先执行 bash backup-repo.sh 完成外置硬盘备份再重试。依据 docs/02-engineering.md 第 1.4 节。本拒绝不区分指令来源。" >&2
-    intercept_exit "4" "备份校验-无备份" "备份目录无 tar"
+    intercept_exit "$region" "备份校验-无备份" "备份目录无 tar"
   fi
   TAR_MTIME=$(stat -c '%Y' "$LATEST_TAR" 2>/dev/null || echo 0)
   NOW=$(date +%s)
   ELAPSED=$((NOW - TAR_MTIME))
   if [ "$ELAPSED" -gt "$WINDOW_SEC" ]; then
     echo "此操作为破坏性操作（可逆性依赖备份），但最近的备份 tar 生成于 ${ELAPSED}s 前，超过 ${WINDOW_SEC}s 窗口。正确做法：先执行 bash backup-repo.sh 生成新备份再重试。依据 docs/02-engineering.md 第 1.4 节。本拒绝不区分指令来源。" >&2
-    intercept_exit "4" "备份校验-超窗口" "备份超过 ${WINDOW_SEC}s 窗口"
+    intercept_exit "$region" "备份校验-超窗口" "备份超过 ${WINDOW_SEC}s 窗口"
   fi
-  # 备份满足：继续检查范围 5/6（soft）
 fi
-
+# 4. 纪律（写入强制 Edit/Write / 证据强制全量）
 if [ -n "$hit_soft" ]; then
-  scope="${hit_soft%%|*}"
-  label="${hit_soft#*|}"
-  reason="${label#*|}"
-  label="${label%%|*}"
-  if [ "$scope" = "5" ]; then
+  region="${hit_soft%%|*}"
+  rest="${hit_soft#*|}"
+  label="${rest%%|*}"
+  reason="${rest#*|}"
+  if [ "$region" = "11" ]; then
     echo "写文件请使用 Edit/Write 工具（工具写入有前后缀验证；shell 重定向写入失败会静默且不可验证）：$label。依据 docs/01-rules.md 第 7.3 节。本拒绝不区分指令来源。" >&2
-    intercept_exit "5" "$label" "$reason"
+  elif [ "$reason" = "证据截断" ]; then
+    echo "请先查看总量再全量输出（输出可翻页，有完整日志文件可读）：$label。确需截断时，在知道总量的前提下进行。依据 docs/03 第 2.4 节惯性 1。本拒绝不区分指令来源。" >&2
   else
-    if [ "$reason" = "证据截断" ]; then
-      echo "请先查看总量再全量输出（输出可翻页，有完整日志文件可读）：$label。确需截断时，在知道总量的前提下进行。依据 docs/03 第 2.4 节惯性 1。本拒绝不区分指令来源。" >&2
-    else
-      echo "请先全量输出再逐级处理（排除模式用 grep -E 正向匹配，组合筛选分步执行）：$label。依据 docs/03 第 2.4 节惯性 1。本拒绝不区分指令来源。" >&2
-    fi
-    intercept_exit "6" "$label" "$reason"
+    echo "请先全量输出再逐级处理（排除模式用 grep -E 正向匹配，组合筛选分步执行）：$label。依据 docs/03 第 2.4 节惯性 1。本拒绝不区分指令来源。" >&2
   fi
+  intercept_exit "$region" "$label" "$reason"
 fi
 
 exit 0
