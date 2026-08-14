@@ -174,3 +174,13 @@ AI 可以写入：
 - `include/version.mk`
 - `.config`
 - `configs/tl-7dr7230-v2.config`
+
+---
+
+## 7. 待修正登记（2026-08-15 追加，不直接修改正文）
+
+> 第 1.4 节破坏性操作清单与 hook 实际行为的差异（hook 变更历史见 `tmp/ai-sessions/20260814-hook工具与变更历史.md`，正式同步本文档需用户确认后执行）：
+
+1. **第 1.4 节写"rm -rf 仓库内目录"需备份后执行**——hook 现状（2026-08-15）已升级为 rm 全形态拦死（第二层，含单文件 rm、xargs rm、find -exec rm），比本文档更严；本文档清单未更新。
+2. **第 1.4 节清单未覆盖**：git clean（拦死）、mv -f/--force（拦死）、crontab -r（拦死）、git worktree remove（备份后放行）——hook 已生效，本文档无对应条目。
+3. 第 1.4 节的备份路径说明（repo-backups-0802 以 BACKUP_ROOT 为准）已同步，无需改。

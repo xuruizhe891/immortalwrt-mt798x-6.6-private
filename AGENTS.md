@@ -18,6 +18,7 @@
 | 即将改 SKILL.md 的 frontmatter / docs/01-rules.md 的节编号 | `Skill(skill="03-cross-ref-sync")` |
 | 即将写 commit message / docs / SKILL.md / hook stderr | `Skill(skill="05-naming-discipline")` |
 | 新 session 启动后用户首句是任务指令 | `Skill(skill="07-session-resume")` |
+| 用户指令派子代理 / 用户授权范围内自主派发子代理 | `Skill(skill="04-delegate-to-agent")` |
 
 
 **为什么这一条最重要**：skill 调用率低 是本仓反复出现的问题。skill 内容是对的，whenToUse 是精准的，但模型看到匹配场景后不调 `Skill()` 工具，而是手动读 SKILL.md 执行——这等于跳过了 skill 注册系统。调用 `Skill()` 会让运行时把 skill 内容注入为 user message，比模型自己"记得"更可靠。
@@ -39,7 +40,7 @@
 
 **规则**：`docs/01-rules.md` 是全部 AI 工作规则。本文件只列最易违反的。
 
-**技术构成**：`docs/03-知识文档使用指南.md` 完整介绍了本仓库的技术架构——从硬件数据路径到配置体系。任何会话压缩后/初始化时都要**按 03 第 0 节阅读顺序执行**：先跑完第一部分 10 条验证命令，再读完全文（含第六部分事实确认表自测），之后才允许动手（2026-08-06 同步：03 已重写为"先验证后阅读"心智建设版）。
+**技术构成**：`docs/03-知识文档使用指南.md` 是仓库工作复核手册——先验证后阅读（第 0 节阅读顺序、第一部分 10 条验证命令、第六部分事实确认表自测、心智建设与验证方法论）。任何会话压缩后/初始化时都要**按 03 第 0 节阅读顺序执行**：先按任务类型判定表选档——完整执行档：先跑完第一部分 10 条验证命令，再读完全文（含第六部分事实确认表自测），之后才允许动手；基础知识档：读完指定节与命名纪律后才允许动手（2026-08-14 同步：03 阅读顺序两档化）。
 
 规则要点：
 
@@ -69,6 +70,7 @@
 1. 记录当前分支和 HEAD，不自动切分支
 2. 调用 `Skill(skill="07-session-resume")` 执行恢复流程
 3. 恢复流程会读 `docs/01-rules.md`（含第 0 节仓库性质指向 `docs/03-知识文档使用指南.md`）+ git status + `tmp/ai-sessions/` 最新 CONTEXT
+4. 恢复完成后按 03 第 0 节第 9 步写下开工前行为契约（7 条，写不出等于没读完 03）
 
 ---
 
@@ -86,9 +88,12 @@
 
 ## 7. Hook 配置
 
-本仓库使用 kimi-code PreToolUse hook：
+本仓库使用 kimi-code PreToolUse hook，**单一脚本管三类工具**（2026-08-15 hooks 合并后现状）：
 
-1. **Edit/Write `.kimi-code/skills/**/SKILL.md`** — 校验 frontmatter 完整性和命名规范
-2. **Bash destructive 命令** — 检查外部备份设备已挂载且最近 5 分钟内 `backup-repo.sh` 生成了新备份 tar；不满足则拒绝执行（必须级别，不区分指令来源）
+`destructive-bash-guard.sh`（`.kimi-code/hooks/` 下），config.toml 的 `[[hooks]]` matcher 为 `^(Bash|Edit|Write)$`：
+
+1. **Bash 命令守卫（五层）**：第一层超出授权交还用户（提权/push/外发）→ 第二层彻底不可逆拦死（重启关机/格式化/强杀/管道执行/rm 全形态/mv -f/crontab -r/git clean）→ 第三层可逆破坏备份后放行（git 破坏性清单/worktree remove/裸重定向清空，外部备份设备挂载校验+5 分钟备份窗口，不满足则拒绝执行——必须级别，不区分指令来源）→ 第四层写入强制 Edit/Write → 第五层截断强制全量。另配 `[permission]` deny 规则做静态形态兜底（双层防线）。
+2. **Edit/Write 守卫**：命中 `.kimi-code/skills/` 的 skill 文件时校验 frontmatter 完整性、字母代号登记、仪式词禁用（原 skill-edit-guard.sh 逻辑已并入，旧文件为空壳待删）。
+3. **规则细节与变更历史**：`tmp/ai-sessions/20260814-hook工具与变更历史.md`（唯一权威记录，二十六节）。
 
 Hook 脚本在本仓 `.kimi-code/hooks/` 下。配置路径需指向当前仓库的实际路径，修改 `config.toml` 后重启 kimi-code CLI 生效。
