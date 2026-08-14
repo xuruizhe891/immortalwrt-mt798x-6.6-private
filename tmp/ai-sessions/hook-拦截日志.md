@@ -43,3 +43,6 @@ for cmd in '> file.txt' ':>file.txt' 'cat>file.txt' 'echo>x file' 'printf x>file
 done | 任意代码执行
 2026-08-15 06:32:46 | 区域13 | 复杂组合筛选（3 个筛选工具组合）——筛选面过小/过于复杂 | 命令: cd /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353/.kimi-code/hooks && bash test-hooks.sh 2>&1 | grep -c '^PASS' ; bash test-hooks.sh 2>&1 | grep '^FAIL' ; bash test-hooks.sh 2>&1 | grep '^SUMMARY' | 证据筛选
 2026-08-15 06:35:41 | 区域13 | git log -3 自带条数限制（≤50 条，与 head 阈值一致） | 命令: git -C /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 log --oneline -3 | 证据截断
+2026-08-15 06:40:04 | 区域13 | git log -3 自带条数限制（≤50 条，与 head 阈值一致） | 命令: cd /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 && git status --short .kimi-code/hooks/destructive-bash-guard.sh .kimi-code/hooks/test-hooks.sh tmp/ai-sessions/20260814-hook工具与变更历史.md tmp/ai-sessions/20260815-hook维护指南.md tmp/ai-sessions/20260815-hook重构计划.md tmp/ai-sessions/hook-拦截日志.md && git log --oneline -3 | 证据截断
+2026-08-15 06:41:35 | 区域13 | git log -1 自带条数限制（≤50 条，与 head 阈值一致） | 命令: git -C /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 -c core.quotepath=false log -1 --stat --oneline | 证据截断
+2026-08-15 06:46:36 | 区域13 | git log -3 自带条数限制（≤50 条，与 head 阈值一致） | 命令: git -C /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 log --oneline -3 | 证据截断
