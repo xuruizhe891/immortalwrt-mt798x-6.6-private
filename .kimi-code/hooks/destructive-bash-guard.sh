@@ -1,27 +1,31 @@
 #!/usr/bin/env bash
-# kimi-code PreToolUse hook: 本仓库 Bash 命令守卫（三类拦截）
+# kimi-code PreToolUse hook: 本仓库 Bash 命令守卫（拦截四段，2026-08-14 结构整理版）
 # 协议：
 #   stdin = JSON（snake_case）：cwd / tool_name / tool_input
-#   退出码：0 放行 / 2 阻止（stderr.trim() 作为 reason 给 AI）
-# 拦截三类（拒绝级别：必须，不区分指令来源，含用户直接命令）：
-#   1. 高危/破坏性命令——执行前必须已成功执行 backup-repo.sh（docs/02-engineering.md 第 1.4 节）
-#      git：reset --hard/--soft/--mixed/reset HEAD、rebase（含 -i squash）、branch -D/-f、
-#           checkout -B/-f、push --force/-f/--delete、tag -d、filter-branch、commit --amend、
-#           clean -fd、update-ref -d、stash clear/drop
-#      rm：参数同时含 r 与 f（-rf/-fr/-Rf/-r -f 等任意组合），或含 r 的递归删除（-r）
+#   退出码：0 放行 / 2 阻止（stderr 作为 reason 全文写回上下文给 AI——官方文档确认，返回文本是规则与 AI 的唯一通信通道）
+# 拦截四段（拒绝级别：必须，不区分指令来源，含用户直接命令；执行顺序按危害降序：1a→1→2→3）：
+#   1a. 绝对禁止（直接拦截，无备份豁免）：sudo/su/pkexec 提权、git push、curl/wget POST 外发、
+#       管道执行远程脚本（|bash/|sh/|python）、系统重启关机（含 systemctl reboot/init 6）、
+#       强制杀进程（kill -9/-SIGKILL/pkill/killall）、git gc/prune/reflog 对象库清理
+#   1. 破坏性命令——执行前必须已成功执行 backup-repo.sh（docs/02-engineering.md 第 1.4 节）：
+#      git：reset --hard/--soft/--mixed/reset HEAD、rebase、branch -D/-f、checkout -B/-f/--、
+#           restore、tag -d、filter-branch、commit --amend、clean -f、rm、pull、update-ref -d、
+#           stash clear/drop、rsync --delete、truncate、unlink
+#      rm：-rf 任意组合、含 -r 的递归删除、长选项 --recursive；find -delete/-exec rm；裸重定向清空
 #   2. 非官方工具写入（cat>/cat>>/heredoc、echo/printf 重定向、sed -i、perl -pi、tee、dd of=、
-#      awk/tr/sort/uniq 重定向、python 写文件）——写文件只用 Edit/Write（docs/01-rules.md 第 7.3 节）
+#      awk/tr/sort/uniq 重定向）——写文件只用 Edit/Write（docs/01-rules.md 第 7.3 节）
+#      python 写文件放行（2026-08-14 用户决定）：数据处理刚需、命令串可见、产物可恢复；
+#      python 作为远程代码执行器由 1a 管道执行拦截覆盖
 #   3. 证据截断/筛选（docs/03 第 2.4 节惯性 1）：
-#      head/tail -N（N<300 或无参数）、head/tail -c（字节）、grep -v（排除式筛选，静默丢证据）、
-#      grep -m N（N<300 匹配数截断）、管道 cut（列截断）、awk NR<（行号截断）、管道 sed -n（跳读）、
-#      awk 全禁（2026-08-10 用户指令，暂时物理拦截——head/tail 被拦后模型改用 awk 实现同款截断）
-# 例外：脚本自身路径不匹配本仓库 → 放行（2026-08-07 v2.3 起用 SELF_DIR 判断——CLI 传的 cwd 是进程启动目录非项目目录，
-#       原 cwd 判断永远放行；脚本位于仓库 .kimi-code/hooks/ 下，自身路径是权威来源）；命令含 --dry-run / --abort /
-#       --continue / --skip → 放行；写入目标为 /dev/null → 放行；head -N / tail -N 且 N≥300 → 放行；
-#       git log 场景 head/tail -N 且 N>50 → 放行（v2.6：N≤50 相对 reflog 835 条是少看证据拦截，N>50 认真看放行）；
-#       grep -m N 且 N≥300 → 放行；sed -n '范围p' 直接读文件（无管道）→ 放行；cut/awk 直接处理文件（无管道）→ 放行。
-# 实现要点：匹配前先剥除引号内容与 /dev/null 重定向（STRIPPED），避免误伤 `echo "a > b"`、
-#       `grep "head"`、`cmd 2>/dev/null` 类合法命令。
+#      head/tail -N（N<300 或无参数）、head/tail -c（字节）、grep -v（排除式筛选）、
+#      grep -m N（N<300）、管道 cut/sed -n、awk 全禁（2026-08-10 用户指令）、
+#      复杂组合筛选（grep/cut/sed/awk/sort/uniq 出现 ≥2 个）
+# 例外：脚本自身路径不匹配本仓库 → 放行（v2.3 SELF_DIR 判断，脚本自身路径是权威来源）；
+#      命令含 --dry-run / --abort / --continue / --skip → 放行；写入目标为 /dev/null → 放行；
+#      head/tail -N 且 N≥300 → 放行；git log 场景 head/tail -N 且 N>50 → 放行（v2.6）；
+#      grep -m N 且 N≥300 → 放行；sed -n '范围p' 直接读文件（无管道）→ 放行。
+# 实现要点：匹配前先剥除引号内容、/dev/null 重定向与 fd 重定向（2>&1，STRIPPED），避免误伤
+#      `echo "a > b"`、`grep "head"`、`cmd 2>/dev/null`、`echo x 2>&1` 类合法命令。
 set -u
 
 REPO_MARK="0621V2-mt798x-6.6-mtwifi"
@@ -51,16 +55,118 @@ fi
 SELF_DIR=$(cd "$(dirname "$0")" && pwd)
 case "$SELF_DIR" in *"$REPO_MARK"*) ;; *) exit 0 ;; esac
 
-# 例外：含 --dry-run / --abort / --continue / --skip 的命令放行（只读/模拟执行）
-case "$cmd" in
+# 剥除引号内容、/dev/null 重定向与 fd 重定向（2>&1 等），得到用于模式匹配的干净命令
+# （2026-08-14 起全部规则统一用 STRIPPED——此前规则 1a/1 用原始 $cmd 匹配，commit message 等引号内
+#  出现 sudo/pkexec/reboot 等字样会被误拦为真实命令；2026-08-14 git add && git commit 被拦即此因）
+STRIPPED=$(printf '%s' "$cmd" | sed "s/\"[^\"]*\"/ /g; s/'[^']*'/ /g; s|[0-9]*>[[:space:]]*/dev/null||g; s|[0-9]*>>[[:space:]]*/dev/null||g; s|[0-9]*>&[0-9]||g")
+
+# 例外：含 --dry-run / --abort / --continue / --skip 的命令放行（只读/模拟执行；用 STRIPPED 匹配——
+# 引号内字样不构成例外，`git push && echo "--dry-run"` 不能因此短路放行绕过规则 1a）
+case "$STRIPPED" in
   *--dry-run*|*--abort*|*--continue*|*--skip*) exit 0 ;;
 esac
 
-# 剥除引号内容与 /dev/null 重定向，得到用于模式匹配的干净命令（避免误伤引号内的 > 与 head 字样）
-STRIPPED=$(printf '%s' "$cmd" | sed "s/\"[^\"]*\"/ /g; s/'[^']*'/ /g; s|[0-9]*>[[:space:]]*/dev/null||g; s|[0-9]*>>[[:space:]]*/dev/null||g")
+# ============ 规则 1a：绝对禁止（直接拦截，无需备份——由用户执行） ============
+# 仓库 pull-only：任何 git push 都由用户执行（docs/02-engineering.md 第 1.3 节；--dry-run 已被全局例外放行）
+# 提权/系统操作/外发/远程执行/对象库清理：AI 无授权不得执行
+# python 边界（2026-08-14）：本地数据处理/写文件放行；`| python` 与 `| bash` 同类（执行下载的未知代码），拦截
+forbidden_reason=""
+if printf '%s' "$STRIPPED" | grep -qE '\bsudo\b|\bsu([ -]|$)|\bpkexec\b'; then
+  forbidden_reason="sudo/su/pkexec（无授权提权，系统级操作由用户执行）"
+fi
+if [ -z "$forbidden_reason" ]; then
+  case "$STRIPPED" in
+    *"git push"*)
+      forbidden_reason="git push（仓库与上游为单向 pull-only 关系，push 由用户执行）" ;;
+    *"curl"*" -X POST"*|*"curl"*" -d"*|*"curl"*"--data"*|*"wget"*"--post-data"*)
+      forbidden_reason="curl/wget POST 外发（向外部服务发送数据属于外发操作，由用户执行）" ;;
+    *"| bash"*|*"|bash"*|*"| sh"*|*"|sh"*|*"| python"*|*"|python"*)
+      forbidden_reason="管道执行远程脚本（下载内容直接交给解释器执行未知代码，由用户执行）" ;;
+    *"reboot"*|*"shutdown"*|*"poweroff"*|*"systemctl reboot"*|*"systemctl poweroff"*|*"init 6"*|*"init 0"*)
+      forbidden_reason="系统重启/关机（中断工作，由用户执行）" ;;
+    *"kill -9"*|*"pkill"*|*"killall"*|*"kill -SIGKILL"*|*"kill -s KILL"*)
+      forbidden_reason="强制杀进程（kill 家族影响运行态，由用户执行）" ;;
+    *"git gc"*|*"git prune"*|*"git reflog expire"*|*"git reflog delete"*)
+      forbidden_reason="git 对象库清理（gc/prune/reflog 会删除不可达对象与恢复信息——历史教训：squash 原始 hash 已被 gc 清除；由用户执行）" ;;
+  esac
+fi
+if [ -n "$forbidden_reason" ]; then
+  echo "拒绝执行命令：$forbidden_reason。本拒绝为绝对禁止级别，不区分指令来源。" >&2
+  exit 2
+fi
+
+# ============ 规则 1：高危/破坏性命令（执行前必须已成功执行 backup-repo.sh） ============
+# 依据：docs/02-engineering.md 第 1.4 节
+is_destructive=0
+case "$STRIPPED" in
+  *"git reset --hard"*)       is_destructive=1 ;;
+  *"git reset --soft"*)       is_destructive=1 ;;
+  *"git reset --mixed"*)      is_destructive=1 ;;
+  *"git reset HEAD"*)         is_destructive=1 ;;
+  *"git rebase"*)             is_destructive=1 ;;
+  *"git branch -D"*)          is_destructive=1 ;;
+  *"git branch -f"*)          is_destructive=1 ;;
+  *"git checkout -B"*)        is_destructive=1 ;;
+  *"git checkout -f"*)        is_destructive=1 ;;
+  *"git checkout --"*)        is_destructive=1 ;;
+  *"git restore"*)            is_destructive=1 ;;
+  *"git tag -d"*)             is_destructive=1 ;;
+  *"git filter-branch"*)      is_destructive=1 ;;
+  *"git commit --amend"*)     is_destructive=1 ;;
+  *"git clean -f"*)           is_destructive=1 ;;
+  *"git rm"*)                 is_destructive=1 ;;
+  *"git pull"*)               is_destructive=1 ;;
+  *"git update-ref -d"*)      is_destructive=1 ;;
+  *"git stash clear"*)        is_destructive=1 ;;
+  *"git stash drop"*)         is_destructive=1 ;;
+  *"rsync --delete"*)         is_destructive=1 ;;
+  *"truncate"*)               is_destructive=1 ;;
+  *"unlink"*)                 is_destructive=1 ;;
+esac
+# rm 变体：参数同时含 r 与 f（-rf/-fr/-Rf/-r -f 任意组合）、含 r 的递归删除（-r）、长选项递归（--recursive，无论是否带 --force）
+if [ "$is_destructive" = "0" ]; then
+  if printf '%s' "$STRIPPED" | grep -qE '\brm([[:space:]]+-[a-zA-Z]*[rR][a-zA-Z]*[fF]|[[:space:]]+-[a-zA-Z]*[fF][a-zA-Z]*[rR]|[[:space:]]+-[a-zA-Z]*[rR]|[[:space:]]+--recursive)'; then
+    is_destructive=1
+  fi
+fi
+# find 删除（-delete / -exec rm / -execdir rm）
+if [ "$is_destructive" = "0" ]; then
+  if printf '%s' "$STRIPPED" | grep -qE '\bfind\b.*(-delete|-exec[^|]*rm)'; then
+    is_destructive=1
+  fi
+fi
+# 裸重定向清空文件（`> file` 行首/分号/&&/|| 后；echo/cat 等前置工具已由写入规则拦）
+if [ "$is_destructive" = "0" ]; then
+  if printf '%s' "$STRIPPED" | grep -qE '(^|;|&&|\|\|)[[:space:]]*>[[:space:]]*[^&| ]'; then
+    is_destructive=1
+  fi
+fi
+
+if [ "$is_destructive" != "0" ]; then
+# 校验 1：外部备份设备已挂载
+if ! mountpoint -q "$MOUNT_POINT"; then
+  echo "拒绝执行破坏性命令：外部备份设备未挂载（$MOUNT_POINT）。正确做法：先执行 bash backup-repo.sh 完成外置硬盘备份再重试。依据 docs/02-engineering.md 第 1.4 节。本拒绝不区分指令来源。" >&2
+  exit 2
+fi
+
+# 校验 2：最近 WINDOW_SEC 秒内 backup-repo.sh 生成了新的备份 tar
+LATEST_TAR=$(ls -t "$BACKUP_DIR"/0621V2-mt798x-6.6-mtwifi-auto-*.tar 2>/dev/null | head -1)
+if [ -z "$LATEST_TAR" ]; then
+  echo "拒绝执行破坏性命令：$BACKUP_DIR 中没有任何自动备份 tar。正确做法：先执行 bash backup-repo.sh 完成外置硬盘备份再重试。依据 docs/02-engineering.md 第 1.4 节。本拒绝不区分指令来源。" >&2
+  exit 2
+fi
+TAR_MTIME=$(stat -c '%Y' "$LATEST_TAR" 2>/dev/null || echo 0)
+NOW=$(date +%s)
+ELAPSED=$((NOW - TAR_MTIME))
+if [ "$ELAPSED" -gt "$WINDOW_SEC" ]; then
+  echo "拒绝执行破坏性命令：最近的备份 tar 生成于 ${ELAPSED}s 前，超过 ${WINDOW_SEC}s 窗口。正确做法：先执行 bash backup-repo.sh 生成新备份再重试。依据 docs/02-engineering.md 第 1.4 节。本拒绝不区分指令来源。" >&2
+  exit 2
+fi
+fi
 
 # ============ 规则 2：非官方工具写入（写文件只用 Edit/Write） ============
 # 依据：docs/01-rules.md 第 7.3 节；docs/03 第 2.4 节惯性清单
+# python 写文件放行（2026-08-14 用户决定）：数据处理刚需、命令串完整可见、产物可恢复；python 作为远程代码执行器由规则 1a 管道执行拦截覆盖
 write_reason=""
 case "$STRIPPED" in
   *"cat >"*|*"cat >>"*|*"cat <<"*)
@@ -80,13 +186,8 @@ case "$STRIPPED" in
   *"tr "*">"*|*"sort "*">"*|*"uniq "*">"*)
     write_reason="tr/sort/uniq 重定向写回" ;;
 esac
-# python 写文件：剥除反斜杠后匹配（命令里 open(\"x\",\"w\") 的反斜杠转义会干扰引号匹配）
-CMD_NOPESC=$(printf '%s' "$cmd" | sed 's/\\//g')
-if printf '%s' "$CMD_NOPESC" | grep -qE "python.*open\(.*[\"']w[\"']"; then
-  write_reason="python 写文件"
-fi
 if [ -n "$write_reason" ]; then
-  echo "拒绝执行写入命令：$write_reason（非官方写入）。正确做法：写文件只用 Edit/Write 工具（docs/01-rules.md 第 7.3 节）；若需把命令输出保存为文件，请说明用途并用 Edit/Write 写入结果。本拒绝不区分指令来源。" >&2
+  echo "拒绝执行写入命令：$write_reason。正确做法：写文件只用 Edit/Write 工具（命令输出需保存为文件时同理）。依据 docs/01-rules.md 第 7.3 节。本拒绝不区分指令来源。" >&2
   exit 2
 fi
 
@@ -96,7 +197,7 @@ fi
 headtail_reason=""
 while IFS= read -r m; do
   [ -z "$m" ] && continue
-  tool_name=$(printf '%s' "$m" | awk '{print $1}')
+  tool_name=${m%% *}
   case "$tool_name" in
     head|tail)
       if printf '%s' "$m" | grep -q -- "-c"; then
@@ -127,7 +228,7 @@ while IFS= read -r m; do
   esac
 done < <(printf '%s' "$STRIPPED" | grep -oE '\b(head|tail)( -n? ?[0-9]+| -c ?[0-9]+| -f| --follow)?' || true)
 
-# 3b. 精确搜索/筛选：grep -v（排除式筛选）、grep -m N（匹配数截断，N<300）、管道 cut/sed -n、awk NR<
+# 3b. 精确搜索/筛选：grep -v（排除式筛选）、grep -m N（匹配数截断，N<300）、管道 cut/sed -n
 filter_reason=""
 case "$STRIPPED" in
   *"grep -v"*|*"grep --invert-match"*)
@@ -139,13 +240,8 @@ case "$STRIPPED" in
 esac
 # 3d. awk 物理禁用（2026-08-10 用户指令：head/tail 被拦后模型改用 awk substr/NR/-F 实现同款截断与列提取——
 # 禁止名单列不完，暂时全禁，解禁时同步评估替代写法）。匹配用 STRIPPED（剥引号后），`grep "awk"` 类搜索不误伤。
-# 下方 awk NR 行号截断检查自本段生效起不可达，保留无害。
 if [ -z "$filter_reason" ] && printf '%s' "$STRIPPED" | grep -qE '\bawk\b'; then
   filter_reason="awk 已物理禁用（2026-08-10 用户指令：head/tail 被拦后用 awk substr/NR/-F 实现同款截断，禁止名单列不完，暂时物理拦截）。读文件用 Read 工具（输出可翻页、有 output_path，超长单行同样完整读完）"
-fi
-# awk NR 行号截断：用原命令检查（awk 程序通常在引号内，STRIPPED 剥引号会漏掉；`echo "NR<=20"` 类误伤可接受，宁拦勿放）
-if printf '%s' "$cmd" | grep -qE 'awk[^|]*NR<='; then
-  filter_reason="awk NR 行号截断"
 fi
 # grep -m N：提取数字，N<300 拦
 if [ -z "$filter_reason" ]; then
@@ -167,110 +263,12 @@ if [ -z "$filter_reason" ]; then
     filter_reason="复杂组合筛选（$tool_count 个筛选工具组合）——筛选面过小/过于复杂"
   fi
 fi
-
 if [ -n "$headtail_reason" ]; then
-  echo "拒绝执行截断命令：$headtail_reason。正确做法：先用 wc -l 看总量，再全量查看输出（Kimi CLI 输出可翻页、有 output_path 可完整读取）；确需前 N 行时请先全量输出再自行定位。依据 docs/03 第 2.4 节惯性 1——全量输出 10 秒可看，加过滤器的收益是零、风险是全量静默损失。本拒绝不区分指令来源。" >&2
+  echo "拒绝执行截断命令：$headtail_reason。正确做法：先 wc -l 看总量，再全量输出（有 output_path 可完整读取）。依据 docs/03 第 2.4 节惯性 1。本拒绝不区分指令来源。" >&2
   exit 2
 fi
 if [ -n "$filter_reason" ]; then
-  echo "拒绝执行筛选命令：$filter_reason。正确做法：先全量输出查看，再逐级处理中间结果——如需排除某模式，改用 grep -E 正向匹配（如 grep -E '^[^#]' 替代 grep -v '^#'）或全量输出后人工查看；组合筛选请分步执行并全量查看每步中间结果。依据 docs/03 第 2.4 节惯性 1——筛选面过小会静默丢证据。本拒绝不区分指令来源。" >&2
-  exit 2
-fi
-
-# ============ 规则 1a：绝对禁止（直接拦截，无需备份——由用户执行） ============
-# 仓库 pull-only：任何 git push 都由用户执行（docs/02-engineering.md 第 1.3 节；--dry-run 已被全局例外放行）
-# 提权/系统操作/外发/远程执行/对象库清理：AI 无授权不得执行
-forbidden_reason=""
-if printf '%s' "$cmd" | grep -qE '\bsudo\b|\bsu([ -]|$)'; then
-  forbidden_reason="sudo/su（无授权提权，系统级操作由用户执行）"
-fi
-if [ -z "$forbidden_reason" ]; then
-  case "$cmd" in
-    *"git push"*)
-      forbidden_reason="git push（仓库与上游为单向 pull-only 关系，push 由用户执行，docs/02-engineering.md 第 1.3 节）" ;;
-    *"curl"*" -X POST"*|*"curl"*" -d"*|*"curl"*"--data"*|*"wget"*"--post-data"*)
-      forbidden_reason="curl/wget POST 外发（向外部服务发送数据属于外发操作，由用户执行）" ;;
-    *"| bash"*|*"|bash"*|*"| sh"*|*"|sh"*)
-      forbidden_reason="管道执行远程脚本（curl|bash 执行未知代码，由用户执行）" ;;
-    *"reboot"*|*"shutdown"*|*"poweroff"*)
-      forbidden_reason="系统重启/关机（中断工作，由用户执行）" ;;
-    *"kill -9"*|*"pkill"*|*"killall"*)
-      forbidden_reason="强制杀进程（kill -9/pkill/killall 影响运行态，由用户执行）" ;;
-    *"git gc"*|*"git prune"*|*"git reflog expire"*|*"git reflog delete"*)
-      forbidden_reason="git 对象库清理（gc/prune/reflog 会删除不可达对象与恢复信息——历史教训：squash 原始 hash 已被 gc 清除；由用户执行）" ;;
-  esac
-fi
-if [ -n "$forbidden_reason" ]; then
-  echo "拒绝执行命令：$forbidden_reason。本拒绝为绝对禁止级别，不区分指令来源。" >&2
-  exit 2
-fi
-
-# ============ 规则 1：高危/破坏性命令（执行前必须已成功执行 backup-repo.sh） ============
-# 依据：docs/02-engineering.md 第 1.4 节
-is_destructive=0
-case "$cmd" in
-  *"git reset --hard"*)       is_destructive=1 ;;
-  *"git reset --soft"*)       is_destructive=1 ;;
-  *"git reset --mixed"*)      is_destructive=1 ;;
-  *"git reset HEAD"*)         is_destructive=1 ;;
-  *"git rebase"*)             is_destructive=1 ;;
-  *"git branch -D"*)          is_destructive=1 ;;
-  *"git branch -f"*)          is_destructive=1 ;;
-  *"git checkout -B"*)        is_destructive=1 ;;
-  *"git checkout -f"*)        is_destructive=1 ;;
-  *"git checkout --"*)        is_destructive=1 ;;
-  *"git restore"*)            is_destructive=1 ;;
-  *"git tag -d"*)             is_destructive=1 ;;
-  *"git filter-branch"*)      is_destructive=1 ;;
-  *"git commit --amend"*)     is_destructive=1 ;;
-  *"git clean -f"*)           is_destructive=1 ;;
-  *"git rm"*)                 is_destructive=1 ;;
-  *"git pull"*)               is_destructive=1 ;;
-  *"git update-ref -d"*)      is_destructive=1 ;;
-  *"git stash clear"*)        is_destructive=1 ;;
-  *"git stash drop"*)         is_destructive=1 ;;
-  *"rsync --delete"*)         is_destructive=1 ;;
-  *"truncate"*)               is_destructive=1 ;;
-  *"unlink"*)                 is_destructive=1 ;;
-esac
-# rm 变体：参数同时含 r 与 f（-rf/-fr/-Rf/-r -f 任意组合），或含 r 的递归删除（-r）
-if [ "$is_destructive" = "0" ]; then
-  if printf '%s' "$cmd" | grep -qE '\brm([[:space:]]+-[a-zA-Z]*[rR][a-zA-Z]*[fF]|[[:space:]]+-[a-zA-Z]*[fF][a-zA-Z]*[rR]|[[:space:]]+-[a-zA-Z]*[rR])'; then
-    is_destructive=1
-  fi
-fi
-# find 删除（-delete / -exec rm / -execdir rm）
-if [ "$is_destructive" = "0" ]; then
-  if printf '%s' "$cmd" | grep -qE '\bfind\b.*(-delete|-exec[^|]*rm)'; then
-    is_destructive=1
-  fi
-fi
-# 裸重定向清空文件（`> file` 行首/分号/&&/|| 后；echo/cat 等前置工具已由写入规则拦）
-if [ "$is_destructive" = "0" ]; then
-  if printf '%s' "$STRIPPED" | grep -qE '(^|;|&&|\|\|)[[:space:]]*>[[:space:]]*[^&| ]'; then
-    is_destructive=1
-  fi
-fi
-
-[ "$is_destructive" = "0" ] && exit 0
-
-# 校验 1：外部备份设备已挂载
-if ! mountpoint -q "$MOUNT_POINT"; then
-  echo "拒绝执行 destructive 命令：外部备份设备未挂载（$MOUNT_POINT）。按 docs/02-engineering.md 第 1.4 节，破坏性操作前必须成功执行 bash backup-repo.sh 完成外置硬盘备份；无法备份时必须拒绝执行，此拒绝不区分指令来源。" >&2
-  exit 2
-fi
-
-# 校验 2：最近 WINDOW_SEC 秒内 backup-repo.sh 生成了新的备份 tar
-LATEST_TAR=$(ls -t "$BACKUP_DIR"/0621V2-mt798x-6.6-mtwifi-auto-*.tar 2>/dev/null | head -1)
-if [ -z "$LATEST_TAR" ]; then
-  echo "拒绝执行 destructive 命令：$BACKUP_DIR 中没有任何自动备份 tar。按 docs/02-engineering.md 第 1.4 节，破坏性操作前必须成功执行 bash backup-repo.sh；无法备份时必须拒绝执行，此拒绝不区分指令来源。" >&2
-  exit 2
-fi
-TAR_MTIME=$(stat -c '%Y' "$LATEST_TAR" 2>/dev/null || echo 0)
-NOW=$(date +%s)
-ELAPSED=$((NOW - TAR_MTIME))
-if [ "$ELAPSED" -gt "$WINDOW_SEC" ]; then
-  echo "拒绝执行 destructive 命令：最近的备份 tar（$LATEST_TAR）生成于 ${ELAPSED}s 前，超过 ${WINDOW_SEC}s 窗口。请先执行 bash backup-repo.sh 生成新备份；无法备份时必须拒绝执行，此拒绝不区分指令来源。" >&2
+  echo "拒绝执行筛选命令：$filter_reason。正确做法：先全量输出再逐级处理；排除模式用 grep -E 正向匹配；组合筛选分步执行。依据 docs/03 第 2.4 节惯性 1。本拒绝不区分指令来源。" >&2
   exit 2
 fi
 
