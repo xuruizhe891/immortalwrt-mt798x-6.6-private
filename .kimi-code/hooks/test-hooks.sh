@@ -36,7 +36,7 @@ run "skill-edit: 内容含 Turn99 拦截" 2 ./skill-edit-guard.sh '{"tool_name":
 run "skill-edit: 内容含 封盘 拦截" 2 ./skill-edit-guard.sh '{"tool_name":"Edit","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"path":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi/.kimi-code/skills/x/SKILL.md","new_string":"name: x\ndescription: y\n---\n先封盘"}}'
 run "skill-edit: naming-discipline 自身放行" 0 ./skill-edit-guard.sh '{"tool_name":"Edit","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"path":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi/.kimi-code/skills/naming-discipline/SKILL.md","new_string":"name: naming-discipline\ndescription: x\n---\nTurn99"}}'
 
-# ============ 规则 1a：绝对禁止（forbid） ============
+# ============ 第一层（超出授权，交还用户）与第二层（彻底不可逆，拦死） ============
 run "forbid: git push 拦截（pull-only）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git push origin main"}}'
 run "forbid: git push --dry-run 放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git push origin main --dry-run"}}'
 run "forbid: sudo 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"sudo apt install x"}}'
@@ -53,8 +53,10 @@ run "forbid: 管道执行 python 拦截（远程代码执行器，2026-08-14 补
 run "forbid: reboot 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"sudo reboot"}}'
 run "forbid: kill -9 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"kill -9 1234"}}'
 run "forbid: 普通 kill 放行" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"kill 1234"}}'
-run "forbid: git gc 拦截（对象库清理）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git gc --prune=now"}}'
-run "forbid: git reflog expire 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git reflog expire --expire=now --all"}}'
+run "block: mkfs 拦截（格式化，2026-08-14 第二层新增——能毁备份盘本身）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"mkfs.ext4 /dev/sdb"}}'
+run "block: fdisk 写操作拦截（分区，2026-08-14 第二层新增）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"fdisk /dev/sda"}}'
+run "block: fdisk -l 只读查看放行（2026-08-14 第二层新增）" 0 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"fdisk -l /dev/sda"}}'
+run "block: dd 块设备写入拦截（2026-08-14 第二层新增）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"dd if=/dev/zero of=/dev/sdb bs=1M count=1"}}'
 
 # ============ 规则 1：破坏性命令（需备份后执行） ============
 run "destructive: cwd 非仓库但脚本在仓库内仍检查（2026-08-07 修复后语义：仓库范围由脚本自身路径决定）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/tmp","tool_input":{"command":"git reset --hard HEAD"}}'
@@ -75,8 +77,13 @@ run "needbak: rsync --delete 拦截" 2 ./destructive-bash-guard.sh '{"tool_name"
 run "needbak: 裸重定向清空拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"> /tmp/empty.txt"}}'
 run "needbak: truncate 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"truncate -s 0 file.txt"}}'
 run "needbak: unlink 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"unlink file.txt"}}'
+# gc/reflog 2026-08-14 用户修正：对象库清理走第三层（备份后放行，备份含 .git 目录可恢复）。
+# 以下用例预期拦截依赖"最近 5 分钟内没有新备份 tar"环境——刚跑过 backup-repo.sh 会放行导致用例失败。
+run "needbak: git gc 无新备份时拦截（对象库清理，备份后放行）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git gc --prune=now"}}'
+run "needbak: git reflog expire 无新备份时拦截（备份后放行）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git reflog expire --expire=now --all"}}'
 
-run "rm: rm -rf 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"rm -rf /tmp/x"}}'
+# ============ 第二层：批量删除（rm 递归/find 删除，2026-08-14 用户定稿彻底拦死，不依赖备份） ============
+run "rm: rm -rf 拦截（第二层彻底拦死）" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"rm -rf /tmp/x"}}'
 run "rm: rm -fr 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"rm -fr /tmp/x"}}'
 run "rm: rm -r -f 分离参数拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"rm -r -f /tmp/x"}}'
 run "rm: rm -Rf 拦截" 2 ./destructive-bash-guard.sh '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"rm -Rf /tmp/x"}}'
