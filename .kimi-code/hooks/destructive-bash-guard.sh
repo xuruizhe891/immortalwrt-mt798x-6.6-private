@@ -937,10 +937,18 @@ esac
 
 # 区域 14：解释器 -c/--command 在参数位置（find -exec sh -c "rm" 等——命令位置分派只抓命令名，
 # sh 在 find 的参数位置不进入 bash|sh 分支；2026-08-15 词法扫描器版新增，修复 26 号形态）
-# 词边界收紧：`cat sh -c.txt`（文件名含 sh -c）不误拦——-c 后必须跟空格/行尾（引号内容已被 STRIPPED 剥掉）
-if printf '%s' "$STRIPPED" | grep -qE '\b(sh|bash|zsh|dash)[[:space:]]+(-c|--command)([[:space:]]|$)'; then
-  hit_pri dead 14 "解释器内联执行（参数位置 sh/bash/zsh/dash -c，代码内容不可审；脚本文件形态放行）" "任意代码执行"
-fi
+# 词边界收紧：`cat sh -c.txt`（文件名含 sh -c）不误拦——-c 后必须跟空格/引号/行尾（引号内容已被扫描器跳过）
+# 2026-08-15 修补：匹配源从 STRIPPED 全串改为 SCAN_SEGS 段内——STRIPPED 用 sed 按行剥引号，
+# 跨行引号（多行 commit message）剥不净导致引号内字样误拦（实测多行 exit=2、单行 exit=0）；
+# 扫描器逐字符跳过引号内容（含跨行/注释/heredoc），段内匹配只在真实命令位置命中，不引入漏拦。
+for seg14 in "${SCAN_SEGS[@]}"; do
+  # -c 后允许空格/引号/行尾：段内引号字符保留（sh -c"rm" 段为 sh -c""），引号粘连是真实形态；
+  # . 不匹配保持 cat sh -c.txt 不误拦；sh -crm（无引号粘连）为既有边界（旧版同样不命中）
+  if printf '%s' "$seg14" | grep -qE '\b(sh|bash|zsh|dash)[[:space:]]+(-c|--command)([[:space:]]|["'"'"']|$)'; then
+    hit_pri dead 14 "解释器内联执行（参数位置 sh/bash/zsh/dash -c，代码内容不可审；脚本文件形态放行）" "任意代码执行"
+    break
+  fi
+done
 
 # 区域 13：复杂组合筛选（命令位置计数；仅 sort/uniq 组合豁免——只重组不筛选不丢证据；
 # 筛选工具名单见常量区 FILTER_TOOLS）

@@ -476,6 +476,15 @@ run "扫描器: 变量值放行（$RM 变量间接登记边界）" 0 '{"tool_nam
 run "扫描器: 写devnull 放行" 0 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"echo test > /dev/null"}}'
 run "扫描器: fd重定向放行（2>&1 剥除）" 0 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"echo test 2>&1"}}'
 run "扫描器: 文件名含sh-c放行（词边界不误拦）" 0 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"cat sh -c.txt"}}'
+# 区域14 参数位置匹配源修补（2026-08-15 三审：STRIPPED 按行剥引号 → 跨行引号误拦；改 SCAN_SEGS 段内匹配）
+run "区域14: 多行message含sh-c放行（跨行引号不误拦）" 0 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"git commit -m \"第一行\n第二行含 sh -c 字样\""}}'
+run "区域14: 多行message含bash-c放行（跨行引号不误拦）" 0 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"git commit -m \"line1\nline2 bash -c 字样\""}}'
+run "区域14: 单行message含sh-c放行（引号内字样）" 0 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"git commit -m \"含 sh -c 字样\""}}'
+run "区域14: heredoc内容含sh-c放行（内容不是命令）" 0 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"cat << EOF\n内容含 sh -c 字样\nEOF"}}'
+run "区域14: 注释含sh-c放行（注释不是命令）" 0 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"echo hi # 注释含 sh -c 字样"}}'
+run "区域14: sh-c引号粘连拦截（-c后直接跟引号）" 2 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"sh -c\"rm -rf /tmp/x\""}}'
+run "区域14: 段内sh-c拦截（分隔符后参数位置）" 2 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"echo a && sh -c \"rm -rf /tmp/x\""}}'
+run "区域14: 赋值前缀sh-c拦截" 2 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"x=1 sh -c \"rm -rf /tmp/x\""}}'
 
 echo ""
 echo "SUMMARY: PASS=$PASS FAIL=$FAIL"
