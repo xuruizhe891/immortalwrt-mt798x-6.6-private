@@ -118,29 +118,29 @@ bash-analyzer.mjs（node 分析器，约 350 行）
 
 ## 6. 执行步骤与验证（维护指南 9.2 六步）
 
-1. ✅ 完整分析（本文件第 1 节，反例优先：tree-sitter-bash 实测 8 场景）
-2. ✅ 方案落盘（本文件）
-3. 读自己的计划对照（执行前）⚠️ 部分——当时只读前 30 行，完整重读 2026-08-16 晚补（发现 7 处过时已修正）
+1. 已完成：完整分析（本文件第 1 节，反例优先：tree-sitter-bash 实测 8 场景）
+2. 已完成：方案落盘（本文件）
+3. 部分完成：读自己的计划对照（执行前）——当时只读前 30 行，完整重读 2026-08-16 晚补（发现 7 处过时已修正）
 4. 用户已特别授权重构（2026-08-16，"重构的必要授权我是允许的"）——免问
 5. 执行（已完成）：
-   a. ✅ 拷贝 tree-sitter-bash dist → `.kimi-code/hooks/tree-sitter-bash.mjs`（来源 commit a23680e29，hash fcf39bab，140200 字节）
-   b. ✅ 写 `bash-analyzer.mjs`（549 行，规则全迁移）
-   c. ✅ 重写 `01-bash-guard.sh`（127 行 bash 外壳，旧版 931 行减 87%）
-   d. ✅ 重写测试矩阵 `test-hooks.sh`（v3 数据驱动规则表，311 用例）
+   a. 已完成：拷贝 tree-sitter-bash dist → `.kimi-code/hooks/tree-sitter-bash.mjs`（来源 commit a23680e29，hash fcf39bab，140200 字节）
+   b. 已完成：写 `bash-analyzer.mjs`（549 行，规则全迁移）
+   c. 已完成：重写 `01-bash-guard.sh`（127 行 bash 外壳，旧版 931 行减 87%）
+   d. 已完成：重写测试矩阵 `test-hooks.sh`（v3 数据驱动规则表，311 用例）
 6. 验证：
-   - ✅ 全量测试（v3 矩阵 311 PASS；冒烟 56 PASS；行为对照旧 366 用例 365 PASS）
-   - ✅ 行为级对照：旧 366 用例跑新实现（对照结果见 7.3，未另立对照表——366 用例本身即对照记录）
-   - ✅ 真实链路：rm/git push/head -5/git reset（备份校验）全链路验证
-   - ✅ 反例攻击：kill -KILL / dd /dev/null / git --exec-path / $(ls) 等（含于测试矩阵）
-   - ❌ 文档同步（第 5 节）：未做（遗留登记见 7.4）
+   - 已完成：全量测试（v3 矩阵 311 PASS；冒烟 56 PASS；行为对照旧 366 用例 365 PASS）
+   - 已完成：行为级对照（旧 366 用例跑新实现，对照结果见 7.3，未另立对照表——366 用例本身即对照记录）
+   - 已完成：真实链路（rm/git push/head -5/git reset 备份校验全链路验证）
+   - 已完成：反例攻击（kill -KILL / dd /dev/null / git --exec-path / $(ls) 等，含于测试矩阵）
+   - 未完成：文档同步（第 5 节，遗留登记见 7.4）
 
 ## 7. 执行记录（2026-08-16 补——方案与执行脱节修正）
 
 ### 7.1 已执行
-- a. 拷贝 tree-sitter-bash dist → `.kimi-code/hooks/tree-sitter-bash.mjs`（来源 commit a23680e29，hash fcf39bab，140200 字节）✓
-- b. 写 `bash-analyzer.mjs`（549 行，规则全迁移）✓
-- c. 重写 `01-bash-guard.sh`（127 行 bash 外壳，旧版 931 行减 87%）✓
-- d. 重写测试矩阵 `test-hooks.sh`（v2 初版 203 用例 → v3 定版 311 用例，数据驱动规则表）+ 冒烟 `tmp/ai-sessions/test-analyzer-smoke.mjs`（56 用例）✓
+- a. 拷贝 tree-sitter-bash dist → `.kimi-code/hooks/tree-sitter-bash.mjs`（来源 commit a23680e29，hash fcf39bab，140200 字节）
+- b. 写 `bash-analyzer.mjs`（549 行，规则全迁移）
+- c. 重写 `01-bash-guard.sh`（127 行 bash 外壳，旧版 931 行减 87%）
+- d. 重写测试矩阵 `test-hooks.sh`（v2 初版 203 用例 → v3 定版 311 用例，数据驱动规则表）+ 冒烟 `tmp/ai-sessions/test-analyzer-smoke.mjs`（56 用例）
 
 ### 7.2 回归修复清单（行为级对照暴露，全部当次实测确认）
 | # | 缺陷 | 根因 | 修复 |
@@ -158,7 +158,7 @@ bash-analyzer.mjs（node 分析器，约 350 行）
 - 新测试矩阵：v2 初版 203 PASS → v3 定版 311 PASS / 0 FAIL（数据驱动规则表，独立日志断言）
 - 冒烟测试：56 PASS / 0 FAIL（`tmp/ai-sessions/test-analyzer-smoke.mjs`，探索脚本）
 - 行为级对照（旧 366 用例跑新实现）：365 PASS / 1 FAIL——唯一 FAIL 为旧测试"单文件复制到 /tmp"机制假设过时（新版三文件架构，副本缺分析器 fail-open），非行为缺陷；已在新矩阵补"cwd 无关"用例（绝对路径+任意 cwd）验证全局执行语义
-- 真实链路：rm/git push/head -5/git reset（备份校验）全链路验证 ✓
+- 真实链路：rm/git push/head -5/git reset（备份校验）全链路验证通过
 
 ### 7.4 遗留登记（诚实，未做/待定）
 - 方案第 5 节文档同步：维护指南/权威记录/AGENTS.md 第 9 节/dosc 01 7.2 未做（待用户确认）
