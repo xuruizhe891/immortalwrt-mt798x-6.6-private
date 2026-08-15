@@ -53,7 +53,7 @@ WINDOW_SEC=300                          # 备份新鲜度窗口（秒）
 THRESHOLD_LINES=300                     # head/tail 截断行数阈值（N<300 拦，N≥300 放行）
 THRESHOLD_GITLOG=50                     # git log 条数阈值（N≤50 拦，与 head 统一）
 EXEC_WRAPPERS='command|exec|builtin|env|nohup|time|setsid|nice|timeout'   # 执行器剥离名单
-INTERPRETERS='bash|sh|python3?|node|perl|ruby'                            # 管道远程执行解释器名单
+INTERPRETERS='bash|sh|zsh|dash|python3?|node|perl|ruby|php'              # 解释器名单（管道远程执行/heredoc 消费者共用；2026-08-15 自我审计：原名单缺 zsh/dash/php 致 curl|zsh 等 3 形态漏拦实测 exit=0）
 FILTER_TOOLS='grep|rg|cut|sed|awk|sort|uniq'                              # 组合筛选工具名单
 
 JSON=$(cat)
@@ -965,7 +965,7 @@ for hd_word14 in "${SCAN_CMDS[@]}"; do
       hd_seg14=$(strip_exec_seg "$hd_seg14")
       hd_word14=$(seg_word "$hd_seg14")
     fi
-    if printf '%s' "$hd_word14" | grep -qE '^(.*/)?(bash|sh|zsh|dash|python3?|node|perl|ruby|php)$'; then
+    if printf '%s' "$hd_word14" | grep -qE "^(.*/)?($INTERPRETERS)$"; then
       hit_pri dead 14 "解释器从 heredoc 读取脚本（$hd_word14 << EOF，脚本内容作为代码执行，内容不可审）" "任意代码执行"
       break
     fi
