@@ -145,22 +145,21 @@ git_subcmd() {
   printf 'none'
 }
 
-# 0.6 数字提取统一模式（head/tail、grep/rg -m、git log 条数三处共用）
+# 0.6 数字提取统一模式（git log 条数、grep/rg -m 两处共用）
 # 输入：$1=段字符串 $2=提取正则（产出含尾随数字的匹配行）
-# 输出：stdout = 匹配行中最后一个数字（无匹配输出空）
-# 实现：grep -oE 逐行提取 → 行尾数字 → 交给调用方比较阈值。
+# 输出：stdout = 全部匹配行的尾随数字（每行一个；无匹配输出空），调用方遍历比较
+# 实现：grep -oE 逐行提取 → 行尾数字逐行输出。
 # 注：提取正则各区域不同（与规则语义绑定），本函数只统一"从匹配行取数字"的模式。
-extract_last_num() {
+# 2026-08-15 审查修正：旧实现（extract_last_num）只返回第一个数字，与旧版 while 循环
+# "遍历全部匹配行直到命中阈值"语义不等价——git log --max-count=60 -5（60 与 -5 两个匹配）
+# 旧版拦、新版漏（实测确认，对照 .bak-20260815-彻底重写前）。
+extract_all_nums() {
   local seg="$1" pattern="$2" m num
   while IFS= read -r m; do
     [ -z "$m" ] && continue
     num=$(printf '%s' "$m" | grep -oE '[0-9]+$' || true)
-    if [ -n "$num" ]; then
-      printf '%s' "$num"
-      return 0
-    fi
+    [ -n "$num" ] && printf '%s\n' "$num"
   done < <(printf '%s' "$seg" | grep -oE "$pattern" || true)
-  return 1
 }
 
 # 注：全局 dry-run/abort 例外已删除（2026-08-15 审查发现漏拦漏洞：rm/reboot 等不支持该选项的命令加伪
@@ -261,12 +260,17 @@ for seg in "${cmd_segs[@]}"; do
         esac ;;
       log)
         gitlog_seen=1
-        # 区域 13 规则（git log 自带条数，N≤50 拦——2026-08-15 用户定：与 head 阈值统一；
-        # 用 extract_last_num 统一提取模式；日期参数 --since=2026-08-01 不误伤——正则要求空格/连字符+数字形态）
-        num=$(extract_last_num "$seg" '( -n ?[0-9]+| -[0-9]+| --max-count[ =]?[0-9]+)' || true)
-        if [ -n "$num" ] && [ "$num" -le "$THRESHOLD_GITLOG" ] 2>/dev/null; then
-          hit_pri soft 13 "git log -$num 自带条数限制（≤${THRESHOLD_GITLOG} 条，与 head 阈值一致）" "证据截断"
-        fi
+        # 区域 13 规则（git log 自带条数，任一 ≤50 拦——2026-08-15 用户定：与 head 阈值统一；
+        # extract_all_nums 输出全部匹配数字、遍历比较——多形态并存如 --max-count=60 -5 会取到 -5 拦
+        # （2026-08-15 审查修正，旧实现只取第一个数字漏拦）；日期参数 --since=2026-08-01 不误伤——
+        # 正则要求空格/连字符+数字形态）
+        while IFS= read -r num; do
+          [ -z "$num" ] && continue
+          if [ "$num" -le "$THRESHOLD_GITLOG" ] 2>/dev/null; then
+            hit_pri soft 13 "git log -$num 自带条数限制（≤${THRESHOLD_GITLOG} 条，与 head 阈值一致）" "证据截断"
+            break
+          fi
+        done < <(extract_all_nums "$seg" '( -n ?[0-9]+| -[0-9]+| --max-count[ =]?[0-9]+)' || true)
         ;;
     esac
     continue
@@ -493,12 +497,16 @@ for seg in "${cmd_segs[@]}"; do
         *" -v"*|*"--invert-match"*)
           hit_pri soft 13 "grep/rg -v 排除式筛选（静默丢证据；排除模式可能是正则，元字符会误匹配一族）" "证据筛选" ;;
       esac
-      # grep/rg -m/--max-count 匹配数截断（N<300 拦；等号形态 2026-08-15 补）
+      # grep/rg -m/--max-count 匹配数截断（任一 <300 拦；等号形态 2026-08-15 补；
+      # extract_all_nums 遍历——提取正则要求 grep/rg 前缀，天然单匹配，遍历保一致）
       if [ -z "${hit_soft%%|*}" ] || [ "${hit_soft%%|*}" != "13" ]; then
-        num=$(extract_last_num "$seg" '\b(grep|rg) (-m|--max-count)[ =]?[0-9]+' || true)
-        if [ -n "$num" ] && [ "$num" -lt "$THRESHOLD_LINES" ] 2>/dev/null; then
-          hit_pri soft 13 "grep/rg -m $num 匹配数截断（少于 ${THRESHOLD_LINES}）" "证据筛选"
-        fi
+        while IFS= read -r num; do
+          [ -z "$num" ] && continue
+          if [ "$num" -lt "$THRESHOLD_LINES" ] 2>/dev/null; then
+            hit_pri soft 13 "grep/rg -m $num 匹配数截断（少于 ${THRESHOLD_LINES}）" "证据筛选"
+            break
+          fi
+        done < <(extract_all_nums "$seg" '\b(grep|rg) (-m|--max-count)[ =]?[0-9]+' || true)
       fi ;;
     # ---- 区域 13：cut（-c 字符截断；-d -f 列提取放行） ----
     cut)

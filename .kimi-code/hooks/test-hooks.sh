@@ -276,6 +276,9 @@ run "区域10: git log | head -60 放行（N>50）" 0 '{"tool_name":"Bash","cwd"
 run "区域10: git log -30 拦截（自带条数≤50）" 2 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline -30"}}'
 run "区域10: git log -60 放行（N>50）" 0 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline -60"}}'
 run "区域10: git log --max-count=5 拦截" 2 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --max-count=5"}}'
+run "区域10: git log 多形态并存取小值拦截（--max-count=60 -5，2026-08-15 审查修正）" 2 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline --max-count=60 -5"}}'
+run "区域10: git log 多形态并存全大值放行（--max-count=300 -60，2026-08-15 审查修正）" 0 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline --max-count=300 -60"}}'
+run "区域10: git log 多形态并存首值小拦截（--max-count=5 -60，2026-08-15 审查修正）" 2 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline --max-count=5 -60"}}'
 run "区域10: git log --since 日期不误伤" 0 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --since=2026-08-01"}}'
 run "区域10: git log 裸跑放行" 0 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline"}}'
 
