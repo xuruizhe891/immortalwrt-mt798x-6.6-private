@@ -135,3 +135,18 @@ v2 引擎 permission 层失效（桌面 bug 报告当次验证）→ hook 为唯
 2026-08-15 16:20:34 | 区域13 | head -10 截断（少于 300 行） | 命令: ls -lt tmp/ai-sessions/ | grep -i "CONTEXT" | head -10 | 证据截断
 2026-08-15 16:21:24 | 区域13 | 复杂组合筛选（2 个筛选工具组合）——筛选面过小/过于复杂 | 命令: grep -c "run_test\|^test_" .kimi-code/hooks/test-hooks.sh 2>/dev/null; echo "---"; grep -n "用例\|303\|PASS\|合计" .kimi-code/hooks/test-hooks.sh | wc -l | 证据筛选
 2026-08-15 16:21:46 | 区域13 | tail -5 截断（少于 300 行） | 命令: bash .kimi-code/hooks/test-hooks.sh 2>&1 | tail -5 | 证据截断
+2026-08-15 16:22:30 | 区域13 | head -25 截断（少于 300 行） | 命令: git -C /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 -c core.quotepath=false status --short -- .kimi-code/hooks/ tmp/ai-sessions/ | head -25; git -C /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 -c core.quotepath=false show -s --format='%h %s' HEAD | 证据截断
+2026-08-15 16:23:37 | 区域13 | 复杂组合筛选（2 个筛选工具组合）——筛选面过小/过于复杂 | 命令: grep -n "gmac1\|2p5g\|spi-nand\|partition\|label.*ubi" target/linux/mediatek/dts/mt7988d-tplink-tl-7dr7230-v2.dts && echo "===COMMON===" && grep -n "gmac1\|2p5g\|mt7530\|spi-nand" target/linux/mediatek/dts/mt7988d-tplink-tl-7dr-common.dtsi | 证据筛选
+2026-08-15 16:25:50 | 区域13 | head -20 截断（少于 300 行） | 命令: find /home/rz -maxdepth 5 -type d -name "agents" -path "*sessions*" 2>/dev/null | head -20; echo "---"; find /home/rz -maxdepth 4 -type d -name "*session*" 2>/dev/null | head -20 | 证据截断
+2026-08-15 16:26:00 | 区域13 | tail -60 截断（少于 300 行） | 命令: find /home/rz -maxdepth 5 -type d -name "agents" -path "*sessions*" 2>/dev/null | sort -t/ -k6 | tail -60 | 证据截断
+2026-08-15 16:26:26 | 区域13 | head -30 截断（少于 300 行） | 命令: grep -n "test-hooks.sh" /tmp/agent-2-wire.txt | head -30 | 证据截断
+2026-08-15 16:26:53 | 区域13 | git log -5 自带条数限制（≤50 条，与 head 阈值一致） | 命令: git log --oneline -5 && echo "---BRANCH---" && git branch --show-current | 证据截断
+2026-08-15 16:26:57 | 区域13 | head -10 截断（少于 300 行） | 命令: git log --oneline | head -10 | 证据截断
+2026-08-15 16:27:15 | 区域13 | head -20 截断（少于 300 行） | 命令: git show 9d12787af5 --stat | head -20 | 证据截断
+2026-08-15 16:31:59 | 区域13 | tail -12 截断（少于 300 行） | 命令: bash /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353/.kimi-code/hooks/test-hooks.sh 2>&1 | tail -12 | 证据截断
+2026-08-15 16:33:12 | 区域13 | 复杂组合筛选（3 个筛选工具组合）——筛选面过小/过于复杂 | 命令: cd /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353/.kimi-code/hooks && grep -c "^run " test-hooks.sh; grep -oE "'\{[^']*'" test-hooks.sh | wc -l; grep -oE "'\{.*\}'" test-hooks.sh | wc -l | 证据筛选
+2026-08-15 16:33:23 | 区域13 | 复杂组合筛选（2 个筛选工具组合）——筛选面过小/过于复杂 | 命令: cd /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353/.kimi-code/hooks && grep -n "run \"" test-hooks.sh | grep -v "^[0-9]*:run \"" | grep -c "" | 证据筛选
+2026-08-15 16:34:49 | 区域13 | git log -3 自带条数限制（≤50 条，与 head 阈值一致） | 命令: git diff --stat AGENTS.md; echo "---"; wc -l AGENTS.md; echo "---"; git log --oneline -3 -- AGENTS.md 2>&1 | head -5 | 证据截断
+2026-08-15 16:36:02 | 区域13 | head -20 截断（少于 300 行） | 命令: ls build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/ | head -20 | 证据截断
+2026-08-15 16:36:40 | 区域13 | head -40 截断（少于 300 行） | 命令: grep -rn "mt_wifi_cmn\|mtk_warp\|mt_wifi.ko\|mtk_hwifi\|mtk_pci\|connac_if\|mtk_wed\|mt7992" package/mtk/drivers/*/Makefile | grep -i "autoload\|insert\|install" | head -40 | 证据截断
+2026-08-15 16:36:44 | 区域13 | 复杂组合筛选（2 个筛选工具组合）——筛选面过小/过于复杂 | 命令: grep -rn "mt_wifi_cmn\|mtk_warp\|mt_wifi.ko\|mtk_hwifi\|mtk_pci\|connac_if\|mtk_wed\|mt7992" package/mtk/drivers/*/Makefile | grep -i "autoload\|insert\|install" | wc -l | 证据筛选
