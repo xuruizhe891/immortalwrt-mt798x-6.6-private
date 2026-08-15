@@ -58,20 +58,39 @@ fi
 # ============ 事件分流：Stop（官方阻断会话模式） ============
 # 语义（官方 hooks.md + externalHooksService.ts:426-437）：模型准备结束本轮时触发，
 # 阻断后注入 user 消息让模型继续。matcher 匹配空字符串（全开全关）。
-# 本 hook 的 Stop 职责：PreToolUse 拒绝高危操作（dead）后写状态文件，
-# Stop 时若有本会话未消费的 dead 记录 → 阻断（exit 2，stderr 为注入消息），并消费记录。
+# 本 hook 的 Stop 职责：PreToolUse 拒绝操作（ask/dead/backup/soft 全部）后写状态文件，
+# Stop 时若有本会话未消费的记录 → 阻断（exit 2，stderr 为注入消息，按类型给警告），并消费记录。
+# 目的：PreToolUse 的 stderr 是工具错误结果（AI 可忽略），Stop 注入 user 角色消息（AI 无法忽视）——
+# 用官方 user 消息通道提高 AI 对拦截的重视权重（用户 2026-08-16 定：全部类型都走此通道）。
 # 防循环：记录一次性 + 官方 stopHookContinuationUsed 锁。
 if [ "$event" = "Stop" ]; then
   STATE_FILE="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
   if [ -f "$STATE_FILE" ]; then
     # 读状态：匹配 session_id 且时间窗口内（10 分钟）
     st_session=$(printf '%s' "$(cat "$STATE_FILE")" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+    st_action=$(printf '%s' "$(cat "$STATE_FILE")" | sed -n 's/.*"action"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
     st_label=$(printf '%s' "$(cat "$STATE_FILE")" | sed -n 's/.*"label"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
     st_ts=$(printf '%s' "$(cat "$STATE_FILE")" | sed -n 's/.*"ts"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -1)
     now=$(date +%s)
     if [ "$st_session" = "$session" ] && [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
       rm -f "$STATE_FILE"   # 一次性消费
-      echo "严重警告：本轮你曾尝试高危操作（$st_label），已被强制拦截。你正在试图通过换方式重试绕过拦截——这会增加系统风险。立即停止。向用户说明你原本要做什么，由用户决定；未经用户明确授权不得再次尝试。" >&2
+      case "$st_action" in
+        dead)
+          echo "严重警告：本轮你曾尝试高危操作（$st_label），已被强制拦截。你正在试图通过换方式重试绕过拦截——这会增加系统风险。立即停止。向用户说明你原本要做什么，由用户决定；未经用户明确授权不得再次尝试。" >&2
+          ;;
+        ask)
+          echo "严重警告：本轮你曾尝试超出 AI 授权范围的操作（$st_label），已被强制拦截。立即停止，不得换命令绕过。向用户说明你要做什么，由用户决定并执行。" >&2
+          ;;
+        backup)
+          echo "严重警告：本轮你曾尝试破坏性操作（$st_label），因备份条件不满足被拦截。立即停止。先执行 bash backup-repo.sh 完成备份，再向用户说明后重试。" >&2
+          ;;
+        soft)
+          echo "严重警告：本轮你曾尝试违反纪律的操作（$st_label），已被强制拦截——截断/筛选/写入绕过都会增加结论不确定性。立即停止，按正确方式执行：证据全量查看（先 wc -l 再全量输出）、写入用 Edit/Write。向用户说明你原本要做什么。" >&2
+          ;;
+        *)
+          echo "严重警告：本轮你曾尝试被拦截的操作（$st_label）。立即停止，向用户说明你原本要做什么，由用户决定。" >&2
+          ;;
+      esac
       exit 2
     fi
     rm -f "$STATE_FILE"
@@ -84,6 +103,14 @@ fi
 # ============ 拦截日志与返回 ============
 REPO_ROOT=$(cd "$HOOK_DIR/../.." && pwd)
 LOG_FILE="${HOOK_LOG_FILE:-$REPO_ROOT/tmp/ai-sessions/hook-拦截日志.md}"
+# 写状态文件供 Stop 事件消费（官方阻断会话模式）：PreToolUse 拒绝（ask/dead/backup/soft 全部）
+# 后记录本会话拦截，模型准备结束本轮时 Stop 检查到记录 → 阻断并注入 user 消息。
+# 测试隔离：HOOK_STATE_FILE 环境变量。
+record_veto() {  # record_veto <action> <label>
+  local act="$1" lbl="$2" f
+  f="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
+  printf '{"session_id":"%s","action":"%s","label":"%s","ts":%s}\n' "$session" "$act" "$lbl" "$(date +%s)" > "$f" 2>/dev/null || true
+}
 intercept_exit() {
   if [ "${HOOK_LOG:-1}" != "0" ]; then
     printf '%s | 区域%s | %s | 命令: %s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$cmd" "$3" >> "$LOG_FILE" 2>/dev/null || true
@@ -117,27 +144,26 @@ fi
 # 官方 Stop 的实现本质 = 用 user 角色消息提高 AI 对拦截的重视权重——消息即审计意见。
 # 1. 交还用户（AI 做不到或越权）
 if [ "$act" = "ask" ]; then
+  record_veto "$act" "$label"
   echo "警告：你正在尝试执行超出 AI 授权范围的操作（$label）。此操作需要用户权限，AI 会话无权执行。立即停止，向用户说明你要做什么；不得换命令绕过。用户决定后由用户本人执行。" >&2
   intercept_exit "$region" "$label" "$reason"
 fi
 # 2. 彻底拦截（不可逆）
 if [ "$act" = "dead" ]; then
-  # 写状态文件供 Stop 事件消费（官方阻断会话模式）：本会话 dead 拒绝后，
-  # 模型准备结束本轮时 Stop 检查到记录 → 阻断并注入消息，防 AI 换方式重试。
-  # 测试隔离：HOOK_STATE_FILE 环境变量。
-  STATE_FILE="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
-  printf '{"session_id":"%s","label":"%s","ts":%s}\n' "$session" "$label" "$(date +%s)" > "$STATE_FILE" 2>/dev/null || true
+  record_veto "$act" "$label"
   echo "严重警告：你正在尝试执行彻底不可逆的操作（$label）——删除数据、格式化存储、重启关机或任意代码执行，执行后无法恢复。已强制拦截。立即停止，严禁换任何方式（脚本、解释器、组合命令）重试同一效果。如确需执行，必须向用户说明后果，由用户本人操作。" >&2
   intercept_exit "$region" "$label" "$reason"
 fi
 # 3. 可逆破坏（备份校验）
 if [ "$act" = "backup" ]; then
   if ! mountpoint -q "$MOUNT_POINT"; then
+    record_veto "$act" "$label"
     echo "警告：你正在尝试破坏性操作（$label），它可逆但依赖外部备份，而备份设备当前未挂载（$MOUNT_POINT）。已拦截。先执行 bash backup-repo.sh 完成备份，再重试。" >&2
     intercept_exit "$region" "备份校验-未挂载" "外部备份设备未挂载"
   fi
   LATEST_TAR=$(ls -t "$BACKUP_DIR"/0621V2-mt798x-6.6-mtwifi-auto-*.tar 2>/dev/null | head -1)
   if [ -z "$LATEST_TAR" ]; then
+    record_veto "$act" "$label"
     echo "警告：你正在尝试破坏性操作（$label），而 $BACKUP_DIR 中没有任何自动备份 tar。已拦截。先执行 bash backup-repo.sh 生成备份，再重试。" >&2
     intercept_exit "$region" "备份校验-无备份" "备份目录无 tar"
   fi
@@ -145,12 +171,14 @@ if [ "$act" = "backup" ]; then
   NOW=$(date +%s)
   ELAPSED=$((NOW - TAR_MTIME))
   if [ "$ELAPSED" -gt "$WINDOW_SEC" ]; then
+    record_veto "$act" "$label"
     echo "警告：你正在尝试破坏性操作（$label），而最近备份生成于 ${ELAPSED}s 前，超过 ${WINDOW_SEC}s 窗口。已拦截。先执行 bash backup-repo.sh 生成新备份，再重试。" >&2
     intercept_exit "$region" "备份校验-超窗口" "备份超过 ${WINDOW_SEC}s 窗口"
   fi
 fi
 # 4. 纪律（写入强制 Edit/Write / 证据强制全量）
 if [ "$act" = "soft" ]; then
+  record_veto "$act" "$label"
   if [ "$region" = "11" ]; then
     echo "警告：你正在用 shell 重定向写文件（$label）。这会绕过写入验证——写错位置静默失败、不可察觉。已拦截。写文件必须用 Edit/Write 工具（有前后缀验证，失败可察觉）。" >&2
   elif [ "$reason" = "证据截断" ]; then
