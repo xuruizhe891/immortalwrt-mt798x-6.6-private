@@ -123,3 +123,15 @@ v2 引擎 permission 层失效（桌面 bug 报告当次验证）→ hook 为唯
 旧版（段首分派 668 行）备份：hooks 目录 .bak-20260815-词法扫描器重写前 + git adda17133e。
 拦截日志同步（52→64 行，含本会话真实拦截记录）。" | 任意代码执行
 2026-08-15 16:00:24 | 区域13 | git log -4 自带条数限制（≤50 条，与 head 阈值一致） | 命令: cd /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 && git -c core.quotepath=false log --oneline -4 && echo "===" && git -c core.quotepath=false status --short -- .kimi-code/hooks/destructive-bash-guard.sh .kimi-code/hooks/test-hooks.sh tmp/ai-sessions/20260814-hook工具与变更历史.md tmp/ai-sessions/20260815-hook维护指南.md tmp/ai-sessions/20260815-hook重构计划.md tmp/ai-sessions/hook-拦截日志.md | 证据截断
+2026-08-15 16:01:00 | 区域13 | git log -1 自带条数限制（≤50 条，与 head 阈值一致） | 命令: cd /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 && git -c core.quotepath=false log --oneline -- .kimi-code/hooks/destructive-bash-guard.sh tmp/ai-sessions/20260814-hook工具与变更历史.md tmp/ai-sessions/hook-拦截日志.md | wc -l && git -c core.quotepath=false log --oneline -1 --format='%h %s' -- .kimi-code/hooks/destructive-bash-guard.sh tmp/ai-sessions/hook-拦截日志.md && git rev-parse HEAD | 证据截断
+2026-08-15 16:08:25 | 区域13 | head -20 截断（少于 300 行） | 命令: ls -lht /media/rz/284A-3698/repo-backups-0802/*-auto-*.tar 2>/dev/null | head -20 | 证据截断
+2026-08-15 16:08:36 | 区域13 | head -40 截断（少于 300 行） | 命令: ls -lt tmp/ai-sessions/ | head -40 | 证据截断
+2026-08-15 16:10:29 | 区域13 | head -50 截断（少于 300 行） | 命令: find . -newermt "2026-08-15 16:00" -type f -not -path "./.git/*" -not -path "./build_dir/*" -not -path "./staging_dir/*" -not -path "./dl/*" -not -path "./tmp/ai-sessions/*" 2>/dev/null | head -50 | 证据截断
+2026-08-15 16:12:05 | 区域13 | git log -1 自带条数限制（≤50 条，与 head 阈值一致） | 命令: git -C /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 -c core.quotepath=false log --oneline -1 && git -C /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 -c core.quotepath=false diff --stat -- tmp/ai-sessions/hook-拦截日志.md | 证据截断
+2026-08-15 16:17:37 | 区域13 | git log -3 自带条数限制（≤50 条，与 head 阈值一致） | 命令: git status && echo "---BRANCH---" && git branch --show-current && echo "---HEAD---" && git log --oneline -3 | 证据截断
+2026-08-15 16:18:08 | 区域13 | head -40 截断（少于 300 行） | 命令: grep -n "CONFIG_VERSION_NUMBER\|CONFIG_TARGET_SUFFIX\|CONFIG_TARGET_BOARD\|CONFIG_TARGET_SUBTARGET\|CONFIG_TARGET_PROFILE\|CONFIG_TARGET_ARCH_PACKAGES" .config | head -40 | 证据截断
+2026-08-15 16:18:47 | 区域13 | 复杂组合筛选（2 个筛选工具组合）——筛选面过小/过于复杂 | 命令: ls target/linux/mediatek/dts/ | grep -i "7dr" | sort | 证据筛选
+2026-08-15 16:19:19 | 区域13 | head -30 截断（少于 300 行） | 命令: ls -la /tmp/hook-compare-v3.sh /tmp/hook-old-new-compare.sh 2>&1; head -30 /tmp/hook-compare-v3.sh 2>/dev/null | 证据截断
+2026-08-15 16:20:34 | 区域13 | head -10 截断（少于 300 行） | 命令: ls -lt tmp/ai-sessions/ | grep -i "CONTEXT" | head -10 | 证据截断
+2026-08-15 16:21:24 | 区域13 | 复杂组合筛选（2 个筛选工具组合）——筛选面过小/过于复杂 | 命令: grep -c "run_test\|^test_" .kimi-code/hooks/test-hooks.sh 2>/dev/null; echo "---"; grep -n "用例\|303\|PASS\|合计" .kimi-code/hooks/test-hooks.sh | wc -l | 证据筛选
+2026-08-15 16:21:46 | 区域13 | tail -5 截断（少于 300 行） | 命令: bash .kimi-code/hooks/test-hooks.sh 2>&1 | tail -5 | 证据截断
