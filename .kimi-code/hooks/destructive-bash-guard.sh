@@ -1,8 +1,16 @@
 #!/usr/bin/env bash
 # ============================================================
-# kimi-code PreToolUse hook: 全局命令守卫（2026-08-15 彻底重写版）
+# kimi-code PreToolUse hook: 全局命令守卫（2026-08-15 词法扫描器版）
 # 目的：拦截真实的、可能的危险操作——按可逆性与授权边界分层（2026-08-14 用户定稿），
 #       即使 AI 物理上做不到的操作（sudo/ssh 无凭据）也拦截（语义=提示 AI 停下来向用户说明）。
+# 架构（2026-08-15 第三次彻底重写——二轮审计发现段首分派系统性漏拦后）：
+#   段首命令名分派（v1/v2）→ 词法扫描器 + 命令位置分派（v3）。
+#   第一性原理：危险由"被执行的命令"产生，不由"命令串的写法"产生；bash 中命令可以出现在
+#   有限的语法位置集合（分隔符后/控制关键字后/分组符后/替换符内/赋值前缀后），
+#   扫描器识别全部命令位置，区域规则应用到每个被扫描出的命令名——
+#   结构性修复控制结构（do/then/else）、分组（{}）、子 shell（()）、& 分隔、换行分隔、
+#   命令替换（$(...)/反引号）、进程替换（<(...)）、函数定义、case 分支、变量赋值前缀
+#   共 28 种实测漏拦形态（2026-08-15 当次实测，全部 exit=0 放行；对照组 exit=2）。
 # 区域模型（命令族平行容器，编号仅组织用途，不区分重要性——区域是组织结构，裁决是行为逻辑）：
 #   1=提权、2=远程连接传输、3=网络外发、4=系统状态、5=定时任务、6=删除、7=覆盖、
 #   8=存储设备、9=进程、10=git、11=写入、12=可逆破坏、13=证据截断、14=任意代码执行
@@ -16,19 +24,23 @@
 #   退出码：0 放行 / 2 阻止（stderr 作为 reason 全文写回上下文给 AI——源码确认 runner.ts，
 #   返回文本是规则与 AI 的唯一通信通道，每个字都是教学材料）
 # 实现要点：
-#   1. 全部规则统一用 STRIPPED 匹配（剥引号内容、/dev/null 与 fd 重定向、|& 简写）——
-#      引号内字样是文本不是命令（2026-08-14 git add 被拦事故根因即规则用原始命令串匹配）
-#   2. 命令分段（管道→条件→段）+ 段首命令名分派——搜索字样不再被当命令执行（系统性重审修复）
-#   3. git 子命令提取（git_subcmd）——git -C <path> push 与 git push 同判（12 条规则整体失效修复）
+#   1. 词法扫描器（scan_cmd）逐字符状态机：跳过单引号/双引号字符串/注释/heredoc 内容，
+#      穿透 $(...) 与反引号（递归扫描内部命令位置），识别分隔符/控制关键字/分组符/
+#      赋值前缀后的命令位置——输出全部"命令名|段"对
+#   2. 区域规则应用在每个扫描出的命令位置（不是只段首）——结构性覆盖 28 种漏拦形态
+#   3. git 子命令提取（git_subcmd）——git -C <path> push 与 git push 同判
 #   4. 执行器剥离（strip_exec_seg）——command/nice/timeout 等包装形态剥到实际命令
-#   5. 近似解析（sed 正则剥引号）：嵌套引号/转义引号/变量展开是已知漏洞面，不伪装完美
-# 变更历史：2026-08-15 彻底重写——结构重排（常量集中/注释模板化/提取逻辑统一），语义与旧版等价；
-#   重写过程实测发现：case 模式中变量展开不重新解析（| 变字面量），名单类判断必须用 grep 正则；
-#   2026-08-15 审查修正：extract_last_num 只取第一个数字漏拦（git log --max-count=60 -5 形态）→
-#   extract_all_nums 输出全部数字、调用方遍历；tail -f 数字参数参与阈值比较（tail -f -n 300 放行）；
-#   旧版（区域化重构版）考古保留：git 提交 ee3c90b6cb 与 hooks 目录 .bak-20260815-彻底重写前。
+#   5. 跨段判定保留：管道远程执行（区域 3）、命令替换 $（与解释器内联（区域 14，
+#      用原始命令串——STRIPPED 剥引号会藏住它们）
+#   6. 近似解析（词法级非完整解析）：变量展开别名（$RM）、动态命令（eval 生成的命令）、
+#      引号包命令名（'rm' -rf）是已知漏洞面，不伪装完美
+# 变更历史：
+#   2026-08-15 词法扫描器版——二轮审计（28 种漏拦形态实测 + 旧版对照历史遗留 +
+#     桌面 bug 报告验证 v2 引擎 permission 层失效，hook 为唯一自动防线）后的第三次彻底重写。
+#     旧版（段首分派 668 行）考古保留：git 提交 adda17133e 与 hooks 目录 .bak-20260815-词法扫描器重写前。
 # 维护文档：tmp/ai-sessions/20260815-hook维护指南.md（操作手册）；
-#   tmp/ai-sessions/20260814-hook工具与变更历史.md（唯一权威记录）。
+#   tmp/ai-sessions/20260814-hook工具与变更历史.md（唯一权威记录）；
+#   tmp/ai-sessions/20260815-hook重构计划.md 第十章（二轮审计与方案修正）。
 set -u
 
 # ============ 常量区（改阈值/名单只改这里；维护指南第 5 节对应） ============
@@ -63,22 +75,25 @@ fi
 [ "$tool" = "Bash" ] || exit 0
 
 # ============ 区域 0：预处理（不拦任何命令） ============
-# 职责：清洗命令串、分段解析、git 子命令提取、拦截日志——只决定"进不进后续判定"。
+# 职责：拦截日志、STRIPPED 清洗、词法扫描器（命令位置提取）、git 子命令提取、执行器剥离——
+# 只决定"哪些命令位置进入区域判定"。
 # 全局执行说明（2026-08-15 用户确认）：hook 不区分仓库位置——危险命令在任何仓库都拦截，
 # 安全性不依赖会话所在目录；config.toml 的 command 指向本脚本，所有 Bash 调用都经过它。
 # 规则清单：
-#   0.1 STRIPPED 预处理——剥引号内容、/dev/null 与 fd 重定向、|& 简写
-#       （引号内字样是文本不是命令，2026-08-14 git add 被拦事故根因）
-#   0.2 命令分段——按 | 分段（管道）、每段再按 &&/||/; 分段；seg_word 取段首命令名
-#       （2026-08-15 系统性重审引入：解决"搜索字样被当命令执行"的系统性误拦；
-#        管道分段同时供区域 3 的远程代码执行判定）
-#   0.3 执行器剥离——strip_exec_seg：段首为执行器时剥执行器、选项、赋值、数字参数，取实际命令段
-#       （2026-08-15 穷尽审计补：command rm 等包装形态绕过段首分派；
-#        无空格形态审计轮补：nice -n 10 rm、timeout 5 rm 的 -n/5 是执行器参数）
-#   0.4 git 子命令提取——git_subcmd：段首为 git（含 /path/git、环境变量前缀）时提取第一个
-#       位置参数为子命令，跳过 -C <path>/--no-pager 等选项（git -C 形态 12 条规则整体失效修复）
-#   0.5 拦截日志——每次拦截追加一行到 仓库根/tmp/ai-sessions/hook-拦截日志.md
-#       （时间/区域/规则/命令/原因）；HOOK_LOG=0 关闭（测试套件用）
+#   0.1 STRIPPED——剥引号内容、/dev/null 与 fd 重定向、|& 简写（跨段判定用；
+#       引号内字样是文本不是命令，2026-08-14 git add 被拦事故根因）
+#   0.2 词法扫描器 scan_cmd——逐字符状态机，输出全部命令位置（命令名|段）：
+#       跳过单引号/双引号字符串/注释/heredoc 内容；穿透 $( 与反引号（递归）；
+#       识别分隔符（; & && || | |& 换行）、控制关键字（do/then/else/elif/in/function/
+#       time/!/for/while/until/case/if/select/[[）、结束关键字（esac/fi/done/]]）、
+#       分组符（{ ( } )）、赋值前缀后的命令位置
+#       （2026-08-15 二轮审计新增：修复 28 种"危险命令不在段首"漏拦形态）
+#   0.3 执行器剥离 strip_exec_seg——段首为执行器（command/exec/nice/timeout 等）时
+#       剥执行器、选项、赋值、数字参数，取实际命令段
+#   0.4 git 子命令提取 git_subcmd——段首为 git（含 /path/git、环境变量前缀）时提取
+#       第一个位置参数为子命令，跳过 -C <path>/--no-pager 等选项
+#   0.5 拦截日志 intercept_exit——每次拦截追加一行（时间/区域/规则/命令/原因）；
+#       HOOK_LOG=0 关闭（测试套件用）
 # 依据：docs/01-rules.md 第 7.3 节、docs/02-engineering.md 第 1.3 节
 
 # 0.5 拦截日志（$0 为 hook 脚本路径，config.toml 中为绝对路径；hooks 在 .kimi-code/hooks/，上两级即仓库根）
@@ -92,12 +107,355 @@ intercept_exit() {
   exit 2
 }
 
-# 0.1 STRIPPED：剥除引号内容、/dev/null 重定向与 fd 重定向（2>&1 等），得到用于模式匹配的干净命令
+# 0.1 STRIPPED：剥除引号内容、/dev/null 重定向与 fd 重定向（2>&1 等），得到用于跨段判定的干净命令
 STRIPPED=$(printf '%s' "$cmd" | sed "s/\"[^\"]*\"/ /g; s/'[^']*'/ /g; s|[0-9]*>[[:space:]]*/dev/null||g; s|[0-9]*>>[[:space:]]*/dev/null||g; s|[0-9]*>&[0-9]||g; s|&>[[:space:]]*/dev/null||g" | sed 's/|&/|/g')
 
-# 0.3 执行器剥离（2026-08-15 穷尽审计补 + 无空格形态审计轮补：
-# command/exec/builtin/env/nohup/time/setsid/nice/timeout 包装危险命令会绕过段首分派——
-# `command rm -rf x` 段首是 command，rm 不在段首不被检查。剥执行器+选项+赋值+数字参数后取实际命令段。
+# 0.2 词法扫描器：从命令串提取全部"命令位置"（命令名 + 完整命令段）
+# 输出：全局数组 SCAN_CMDS（命令名）/ SCAN_SEGS（段内容），下标对齐
+SCAN_CMDS=()
+SCAN_SEGS=()
+
+# 找到从 start 开始的匹配 ) 的位置（start 指向 '(' 本身；处理嵌套 ( / 引号）
+# 输出：匹配 ) 的索引（不含）；找不到输出 -1
+find_matching_paren() {
+  local s start n i d ch
+  s="$1"; start="$2"; n=${#1}; i=$((start+1)); d=1
+  while [ $i -lt $n ]; do
+    ch="${s:i:1}"
+    case "$ch" in
+      '(') d=$((d+1)) ;;
+      ')') d=$((d-1)); if [ "$d" -le 0 ]; then printf '%d' "$i"; return 0; fi ;;
+      "'")
+        i=$((i+1))
+        while [ $i -lt $n ] && [ "${s:i:1}" != "'" ]; do i=$((i+1)); done
+        ;;
+      '"')
+        i=$((i+1))
+        while [ $i -lt $n ] && [ "${s:i:1}" != '"' ]; do
+          [ "${s:i:1}" = '\' ] && i=$((i+1))
+          i=$((i+1))
+        done
+        ;;
+      '`')
+        i=$((i+1))
+        while [ $i -lt $n ] && [ "${s:i:1}" != '`' ]; do i=$((i+1)); done
+        ;;
+    esac
+    i=$((i+1))
+  done
+  printf '%d' -1
+}
+
+# 找到从 start 开始的匹配反引号位置；找不到输出 -1
+find_matching_backtick() {
+  local s start n i
+  s="$1"; start="$2"; n=${#1}; i=$((start+1))
+  while [ $i -lt $n ]; do
+    if [ "${s:i:1}" = '`' ]; then printf '%d' "$i"; return 0; fi
+    i=$((i+1))
+  done
+  printf '%d' -1
+}
+
+is_space() { case "$1" in ' '|$'\t'|$'\n') return 0 ;; *) return 1 ;; esac; }
+is_meta()  { case "$1" in '|'|'&'|';'|'<'|'>'|'('|')'|'{'|'}'|'`'|'$'|'"'|"'") return 0 ;; *) return 1 ;; esac; }
+
+# 主扫描：$1=命令串。递归（命令替换/反引号/进程替换）时仍输出到同一数组。
+scan_cmd() {
+  local s="$1" n=${#1} i=0 ch
+  local state="NORMAL" hd_word="" hd_line="" hd_pending=0
+  local seg="" seg_cmd="" have_cmd=0 at_cmd=1
+  local word=""
+
+  emit() {
+    if [ "$have_cmd" = 1 ] && [ -n "$seg_cmd" ]; then
+      SCAN_CMDS+=("$seg_cmd")
+      SCAN_SEGS+=("$seg")
+    fi
+    seg=""; seg_cmd=""; have_cmd=0; at_cmd=1
+  }
+  add() { seg+="$1"; }
+
+  while [ $i -lt $n ]; do
+    ch="${s:i:1}"
+    case "$state" in
+      COMMENT)
+        if [ "$ch" = $'\n' ]; then state="NORMAL"; at_cmd=1; fi
+        i=$((i+1)); continue
+        ;;
+      SQUOTE)
+        # 单引号内容：不加入段（引号内字样是文本不是命令）
+        if [ "$ch" = "'" ]; then state="NORMAL"; add "'"; fi
+        i=$((i+1)); continue
+        ;;
+      DQUOTE)
+        # 双引号内容：不加入段；但 $( 与反引号在双引号内仍执行（bash 语义）——穿透
+        case "$ch" in
+          '"') state="NORMAL"; add '"' ;;
+          '$')
+            if [ $((i+1)) -lt $n ] && [ "${s:i+1:1}" = "(" ]; then
+              if [ $((i+2)) -lt $n ] && [ "${s:i+2:1}" = "(" ]; then
+                # $(( 算术：跳到匹配 ))
+                local d=2 j=$((i+3)) c2
+                while [ $j -lt $n ]; do
+                  c2="${s:j:1}"
+                  if [ "$c2" = "(" ]; then d=$((d+1)); fi
+                  if [ "$c2" = ")" ]; then d=$((d-1)); if [ "$d" -le 0 ]; then j=$((j+1)); break; fi; fi
+                  j=$((j+1))
+                done
+                i=$j; continue
+              fi
+              local mp
+              mp=$(find_matching_paren "$s" $((i+1)))
+              if [ "$mp" -gt "$i" ]; then
+                local inner="${s:i+2:mp-i-2}"
+                scan_cmd "$inner"
+                i=$((mp+1)); continue
+              fi
+            fi
+            i=$((i+1)); continue
+            ;;
+          '`')
+            local bt
+            bt=$(find_matching_backtick "$s" "$i")
+            if [ "$bt" -gt "$i" ]; then
+              local inner2="${s:i+1:bt-i-1}"
+              scan_cmd "$inner2"
+              i=$((bt+1)); continue
+            fi
+            i=$((i+1)); continue
+            ;;
+          *) i=$((i+1)); continue ;;
+        esac
+        i=$((i+1)); continue
+        ;;
+      HEREDOC)
+        if [ "$ch" = $'\n' ]; then
+          if [ "$hd_line" = "$hd_word" ]; then state="NORMAL"; at_cmd=1; fi
+          hd_line=""
+        else
+          hd_line+="$ch"
+        fi
+        i=$((i+1)); continue
+        ;;
+    esac
+
+    case "$ch" in
+      $'\n')
+        if [ "$hd_pending" = "1" ]; then
+          state="HEREDOC"; hd_pending=0; hd_line=""
+        else
+          emit
+        fi
+        i=$((i+1)); continue
+        ;;
+      ' '|$'\t')
+        i=$((i+1)); continue
+        ;;
+      '#')
+        state="COMMENT"; i=$((i+1)); continue
+        ;;
+      "'")
+        state="SQUOTE"; add "'"; i=$((i+1)); continue
+        ;;
+      '"')
+        state="DQUOTE"; add '"'; i=$((i+1)); continue
+        ;;
+      '`')
+        # 反引号命令替换：递归内部
+        local bt2
+        bt2=$(find_matching_backtick "$s" "$i")
+        if [ "$bt2" -gt "$i" ]; then
+          local inner3="${s:i+1:bt2-i-1}"
+          scan_cmd "$inner3"
+          i=$((bt2+1)); continue
+        fi
+        i=$((i+1)); continue
+        ;;
+      '$')
+        # ${ 参数展开：内容不是命令，跳到匹配 }
+        if [ $((i+1)) -lt $n ] && [ "${s:i+1:1}" = "{" ]; then
+          local j2=$((i+2)) d3=1 c4
+          while [ $j2 -lt $n ]; do
+            c4="${s:j2:1}"
+            if [ "$c4" = "{" ]; then d3=$((d3+1)); fi
+            if [ "$c4" = "}" ]; then d3=$((d3-1)); if [ "$d3" -le 0 ]; then j2=$((j2+1)); break; fi; fi
+            j2=$((j2+1))
+          done
+          i=$j2; continue
+        fi
+        # $( 命令替换：递归内部（$(( 算术展开不是命令，跳过）
+        if [ $((i+1)) -lt $n ] && [ "${s:i+1:1}" = "(" ]; then
+          if [ $((i+2)) -lt $n ] && [ "${s:i+2:1}" = "(" ]; then
+            local d4=2 j3=$((i+3)) c5
+            while [ $j3 -lt $n ]; do
+              c5="${s:j3:1}"
+              if [ "$c5" = "(" ]; then d4=$((d4+1)); fi
+              if [ "$c5" = ")" ]; then d4=$((d4-1)); if [ "$d4" -le 0 ]; then j3=$((j3+1)); break; fi; fi
+              j3=$((j3+1))
+            done
+            i=$j3; continue
+          fi
+          local mp2
+          mp2=$(find_matching_paren "$s" $((i+1)))
+          if [ "$mp2" -gt "$i" ]; then
+            local inner4="${s:i+2:mp2-i-2}"
+            scan_cmd "$inner4"
+            i=$((mp2+1)); continue
+          fi
+        fi
+        # 普通变量 $x：参数，跳过
+        i=$((i+1)); continue
+        ;;
+      '<'|'>')
+        # 进程替换 <( ... ) / >( ... )：递归内部
+        if [ $((i+1)) -lt $n ] && [ "${s:i+1:1}" = "(" ]; then
+          local mp3
+          mp3=$(find_matching_paren "$s" $((i+1)))
+          if [ "$mp3" -gt "$i" ]; then
+            local inner5="${s:i+2:mp3-i-2}"
+            scan_cmd "$inner5"
+            i=$((mp3+1)); continue
+          fi
+        fi
+        # heredoc <<WORD / <<-WORD：记录定界符与"待进入"标志——定界符同一行的剩余内容
+        # （如 `cat << EOF > file.txt` 的 > file.txt）仍是命令部分，遇到换行才进入内容跳过
+        if [ "$ch" = "<" ] && [ $((i+1)) -lt $n ] && [ "${s:i+1:1}" = "<" ]; then
+          local k2=$((i+2))
+          if [ $k2 -lt $n ] && [ "${s:k2:1}" = "-" ]; then k2=$((k2+1)); fi
+          if [ $k2 -lt $n ] && [ "${s:k2:1}" = "<" ]; then
+            # <<< here-string：单行数据，跳到行尾
+            while [ $k2 -lt $n ] && [ "${s:k2:1}" != $'\n' ]; do k2=$((k2+1)); done
+            i=$k2; continue
+          fi
+          # 定界符词（`<< EOF` 与 `<<EOF` 等价——先跳过空白）
+          local hw=""
+          while [ $k2 -lt $n ] && { case "${s:k2:1}" in ' '|$'\t') true ;; *) false ;; esac; }; do
+            k2=$((k2+1))
+          done
+          while [ $k2 -lt $n ]; do
+            local c6="${s:k2:1}"
+            if is_space "$c6" || is_meta "$c6"; then break; fi
+            hw+="$c6"; k2=$((k2+1))
+          done
+          hd_word="$hw"; hd_line=""; hd_pending=1
+          i=$k2; continue
+        fi
+        # 普通重定向 > >> < 2> 2>&1 &>：符号加入段（区域 11 靠 > 判定），跳过目标词
+        # /dev/null 与 fd 重定向（2>&1 等）不加入段——与 STRIPPED 语义一致（写 /dev/null 放行）
+        # 裸重定向（段首 >、:>）是"清空文件"命令本身（区域 12 语义），命令名记为 >
+        local k3=$((i+1)) redir="$ch"
+        local redir_at_cmd=$at_cmd
+        while [ $k3 -lt $n ] && { case "${s:k3:1}" in '<'|'>') true ;; *) false ;; esac; }; do
+          redir+="${s:k3:1}"; k3=$((k3+1))
+        done
+        # 数字 fd 前缀（2> 2>> 等）
+        if [ "$ch" = ">" ] || [ "$ch" = "<" ]; then
+          local kfd=$((i-1))
+          if [ $kfd -ge 0 ] && printf '%s' "${s:kfd:1}" | grep -qE '[0-9]'; then
+            redir="${s:kfd:1}$redir"
+            redir_at_cmd=0  # fd 重定向（2> file）不是清空命令
+          fi
+        fi
+        if [ $k3 -lt $n ] && [ "${s:k3:1}" = "&" ]; then
+          redir+="&"; k3=$((k3+1))
+          while [ $k3 -lt $n ] && { case "${s:k3:1}" in '<'|'>') true ;; *) false ;; esac; }; do
+            redir+="${s:k3:1}"; k3=$((k3+1))
+          done
+          redir_at_cmd=0  # fd 重定向（2>&1）不是清空命令
+        fi
+        # 跳过空白后取目标词
+        while [ $k3 -lt $n ] && { case "${s:k3:1}" in ' '|$'\t') true ;; *) false ;; esac; }; do
+          k3=$((k3+1))
+        done
+        local target=""
+        while [ $k3 -lt $n ]; do
+          local c7="${s:k3:1}"
+          if [ "$c7" = $'\n' ] || is_space "$c7" || is_meta "$c7"; then
+            break
+          fi
+          target+="$c7"; k3=$((k3+1))
+        done
+        # /dev/null 与 fd 重定向（含 2>&1、&>、>& 后跟数字）不加入段；其余重定向符号加入段
+        # 裸重定向清空（段首 > file、:> file）命令名记为 >（区域 12 判定）
+        case "$target" in
+          /dev/null|/dev/null[0-9]*)
+            : ;;  # 写 /dev/null 放行（2026-08-15 词法扫描器版补：与 STRIPPED 语义一致）
+          *)
+            case "$redir" in
+              *'&'*) : ;;  # fd 重定向（2>&1 等）不加入段
+              *)
+                if [ "$redir_at_cmd" = "1" ] && printf '%s' "$redir" | grep -qE '^[0-9]*>$'; then
+                  # 段首裸重定向：命令名 = >（清空文件），段 = redir+target
+                  seg_cmd=">"; have_cmd=1; seg=">"; at_cmd=0
+                else
+                  add "$redir"
+                fi
+                ;;
+            esac
+            ;;
+        esac
+        i=$k3
+        continue
+        ;;
+      ';'|'&'|'|')
+        emit
+        if [ "$ch" = '&' ] && [ $((i+1)) -lt $n ] && [ "${s:i+1:1}" = "&" ]; then
+          i=$((i+2)); continue
+        fi
+        if [ "$ch" = '|' ] && [ $((i+1)) -lt $n ] && [ "${s:i+1:1}" = "&" ]; then
+          i=$((i+2)); continue
+        fi
+        i=$((i+1)); continue
+        ;;
+      '('|')'|'{'|'}')
+        emit
+        i=$((i+1)); continue
+        ;;
+      *)
+        word=""
+        while [ $i -lt $n ]; do
+          local c8="${s:i:1}"
+          if [ "$c8" = $'\n' ] || is_space "$c8" || is_meta "$c8"; then
+            break
+          fi
+          word+="$c8"; i=$((i+1))
+        done
+        if [ -z "$word" ]; then continue; fi
+        case "$word" in
+          'do'|'then'|'else'|'elif'|'in'|'function'|'time'|'!'|'for'|'while'|'until'|'case'|'if'|'select'|'[[')
+            emit
+            ;;
+          'esac'|'fi'|'done'|']]')
+            emit
+            ;;
+          *=*)
+            # 赋值前缀（命令位置时）：作为段前缀，继续等命令名
+            if [ "$at_cmd" = 1 ]; then
+              seg+="$word"; seg+=" "
+            else
+              add " $word"
+            fi
+            ;;
+          *)
+            if [ "$at_cmd" = 1 ]; then
+              seg_cmd="$word"; have_cmd=1; seg="$word"; at_cmd=0
+            else
+              add " $word"
+            fi
+            ;;
+        esac
+        continue
+        ;;
+    esac
+  done
+  emit
+}
+
+scan_cmd "$cmd"
+
+# 0.3 执行器剥离（command/exec/builtin/env/nohup/time/setsid/nice/timeout 包装危险命令
+# 会绕过命令位置分派——`command rm -rf x` 的命令名是 command 不是 rm。
 # [0-9]+[smhd]? 兼容 GNU timeout 的 5s/5m/5h/5d 后缀。
 # 近似边界：执行器后非数字形态的参数（timeout -s KILL 5 rm 的 KILL）剥不到，登记不覆盖）
 strip_exec_seg() {
@@ -109,20 +467,29 @@ strip_exec_seg() {
   printf '%s' "$s"
 }
 
-# 0.2 命令分段与段首命令名
+# 段首命令名（取第一个词；执行器剥离后用）
 seg_word() {
   local s="$1"
   s="${s#"${s%%[![:space:]]*}"}"   # 去前导空白
   printf '%s' "${s%%[[:space:]]*}" # 第一个词
 }
-cmd_segs=()
-IFS='|' read -ra pipe_segs <<< "$STRIPPED"
-for pseg in "${pipe_segs[@]}"; do
-  while IFS= read -r cseg; do
-    [ -z "$cseg" ] && continue
-    cmd_segs+=("$cseg")
-  done < <(printf '%s\n' "$pseg" | sed 's/&&/\n/g; s/||/\n/g; s/;/\n/g')
-done
+
+# 数字提取统一模式（git log 条数、grep/rg -m 两处共用）
+# 输入：$1=段字符串 $2=提取正则（产出含尾随数字的匹配行）
+# 输出：stdout = 全部匹配行的尾随数字（每行一个；无匹配输出空），调用方遍历比较
+# 实现：grep -oE 逐行提取 → 行尾数字逐行输出。
+# 注：提取正则各区域不同（与规则语义绑定），本函数只统一"从匹配行取数字"的模式。
+# 2026-08-15 审查修正：旧实现（extract_last_num）只返回第一个数字，与旧版 while 循环
+# "遍历全部匹配行直到命中阈值"语义不等价——git log --max-count=60 -5（60 与 -5 两个匹配）
+# 旧版拦、新版漏（实测确认，对照 .bak-20260815-彻底重写前）。
+extract_all_nums() {
+  local seg="$1" pattern="$2" m num
+  while IFS= read -r m; do
+    [ -z "$m" ] && continue
+    num=$(printf '%s' "$m" | grep -oE '[0-9]+$' || true)
+    [ -n "$num" ] && printf '%s\n' "$num"
+  done < <(printf '%s' "$seg" | grep -oE "$pattern" || true)
+}
 
 # 0.4 git 子命令提取（返回 no=非 git 段 / none=git 无子命令 / 具体子命令名）
 git_subcmd() {
@@ -147,23 +514,6 @@ git_subcmd() {
   printf 'none'
 }
 
-# 0.6 数字提取统一模式（git log 条数、grep/rg -m 两处共用）
-# 输入：$1=段字符串 $2=提取正则（产出含尾随数字的匹配行）
-# 输出：stdout = 全部匹配行的尾随数字（每行一个；无匹配输出空），调用方遍历比较
-# 实现：grep -oE 逐行提取 → 行尾数字逐行输出。
-# 注：提取正则各区域不同（与规则语义绑定），本函数只统一"从匹配行取数字"的模式。
-# 2026-08-15 审查修正：旧实现（extract_last_num）只返回第一个数字，与旧版 while 循环
-# "遍历全部匹配行直到命中阈值"语义不等价——git log --max-count=60 -5（60 与 -5 两个匹配）
-# 旧版拦、新版漏（实测确认，对照 .bak-20260815-彻底重写前）。
-extract_all_nums() {
-  local seg="$1" pattern="$2" m num
-  while IFS= read -r m; do
-    [ -z "$m" ] && continue
-    num=$(printf '%s' "$m" | grep -oE '[0-9]+$' || true)
-    [ -n "$num" ] && printf '%s\n' "$num"
-  done < <(printf '%s' "$seg" | grep -oE "$pattern" || true)
-}
-
 # 注：全局 dry-run/abort 例外已删除（2026-08-15 审查发现漏拦漏洞：rm/reboot 等不支持该选项的命令加伪
 # --dry-run/--abort 字样会被全局例外放行而真实执行）。例外改为命令分支级——只对语义真实的命令生效：
 #   git push --dry-run（模拟推送不落地）、git rebase --abort（无损回退）、rsync --dry-run（模拟不删除）。
@@ -185,13 +535,16 @@ hit_pri() {
   esac
 }
 
-# ============ 逐段判定（区域 1-14，按命令族分派） ============
+# ============ 逐命令位置判定（区域 1-14，按命令名分派） ============
+# 与旧版差异：遍历的是扫描器输出的全部命令位置（含控制结构 do/then/{}/(/&/换行/
+# 命令替换/反引号/进程替换/函数定义/case/赋值前缀后的位置），不是只段首。
 gitlog_seen=0
-for seg in "${cmd_segs[@]}"; do
-  word=$(seg_word "$seg")
-  # 执行器剥离：段首是执行器时，取实际命令段（名单见常量区 EXEC_WRAPPERS）
-  # 2026-08-15 彻底重写实测：case 模式中变量展开不重新解析（| 变字面量、名单失效），
-  # 故用 grep 正则全词匹配（正则中 | 是交替符）——14 个执行器用例失败暴露
+idx=0
+while [ $idx -lt ${#SCAN_CMDS[@]} ]; do
+  word="${SCAN_CMDS[$idx]}"
+  seg="${SCAN_SEGS[$idx]}"
+  idx=$((idx+1))
+  # 执行器剥离：命令名是执行器时，取实际命令段（名单见常量区 EXEC_WRAPPERS）
   if printf '%s' "$word" | grep -qE "^($EXEC_WRAPPERS)$"; then
     seg=$(strip_exec_seg "$seg")
     word=$(seg_word "$seg")
@@ -297,10 +650,9 @@ for seg in "${cmd_segs[@]}"; do
       esac ;;
     # ---- 区域 4：系统状态（整机不可逆） ----
     # 职责：改变整机运行态的操作——重启/关机/挂起。
-    # 规则清单：reboot/shutdown/poweroff/halt/kexec/suspend（含绝对路径 */reboot 等，段首词是路径时
-    #       case 模式 */reboot 匹配任意路径前缀）→dead；init 6/0 →dead；systemctl 段内
-    #       reboot/poweroff/halt/suspend →dead。
-    # 豁免：systemctl status 等正常子命令；段首是 grep/ls 时不受影响（段首分派只检查段首词本身）。
+    # 规则清单：reboot/shutdown/poweroff/halt/kexec/suspend（含绝对路径 */reboot 等）→dead；
+    #       init 6/0 →dead；systemctl 段内 reboot/poweroff/halt/suspend →dead。
+    # 豁免：systemctl status 等正常子命令。
     reboot|shutdown|poweroff|halt|kexec|suspend|*/reboot|*/shutdown|*/poweroff|*/halt|*/kexec|*/suspend)
       hit_pri dead 4 "系统重启/关机/挂起（$word）" "彻底不可逆" ;;
     init|*/init)
@@ -326,7 +678,7 @@ for seg in "${cmd_segs[@]}"; do
     # 规则清单：rm 全形态（词边界 \brm\b，rmdir 不误伤）→dead；unlink（与 rm 单文件同语义，
     #       POSIX unlink=删除单个文件，用户裁决语义覆盖）→dead；find 段内 -delete/-exec rm →dead；
     #       xargs 段内 rm 词 →dead；truncate（清空内容非删除文件，有正当用途如清空日志，备份可恢复）→backup。
-    # 豁免：rmdir（空目录删除，非文件删除）；搜索 rm 字样（grep 段首，段首分派不误伤）。
+    # 豁免：rmdir（空目录删除，非文件删除）；搜索 rm 字样（grep 段首，命令位置分派不误伤）。
     rm)
       hit_pri dead 6 "直接删除（rm，不可逆；删文件请用 gio trash 丢回收站）" "彻底不可逆" ;;
     unlink)
@@ -344,8 +696,7 @@ for seg in "${cmd_segs[@]}"; do
     # ---- 区域 7：覆盖（目标旧内容不可逆丢失） ----
     # 职责：mv 强制覆盖目标（目标旧内容不可逆丢失）。
     # 规则清单：mv --force、-f 及组合粘连（-nf/-fn/-vf 等 -f 与其他短选项合并）→dead；
-    #       组合用 grep 正则 -[bintuv]*f[bintuv]*（b/i/n/t/u/v 是 mv 其余短选项字符；
-    #       bash case 组合模式实测不可靠，弃用）。
+    #       组合用 grep 正则 -[bintuv]*f[bintuv]*（bash case 组合模式实测不可靠，弃用）。
     # 豁免：默认 mv、mv -n（不覆盖）、-v/-t 等无 -f 形态。
     # 已知边界：目标文件名含 "-f"（mv a /tmp/x-f）会误拦，宁拦勿放，登记。
     mv)
@@ -357,7 +708,7 @@ for seg in "${cmd_segs[@]}"; do
       fi ;;
     # ---- 区域 8：存储设备（能毁备份盘本身；只读查看放行） ----
     # 职责：块设备写入/格式化/分区——能毁备份盘本身。
-    # 规则清单：mkfs*（段首前缀）→dead；parted/fdisk 非只读 →dead；dd of=/dev/（含 of= /dev/ 空格）→dead；
+    # 规则清单：mkfs*（命令名前缀）→dead；parted/fdisk 非只读 →dead；dd of=/dev/（含 of= /dev/ 空格）→dead；
     #       dd of= 普通文件 →soft 11（写入纪律）。
     # 豁免：fdisk -l/--list、parted -l/--list（只读查看，与 lsblk 等价替代）。
     mkfs*)
@@ -380,7 +731,7 @@ for seg in "${cmd_segs[@]}"; do
     # ---- 区域 9：进程（影响运行态；普通 kill SIGTERM 放行） ----
     # 职责：强制杀进程——影响运行态，备份无法恢复。
     # 规则清单：kill 段内 -9/-SIGKILL/-s KILL/-s 9/--signal=9/--signal=SIGKILL/--signal 9/--signal KILL
-    #       →dead；pkill/killall（段首）→dead。
+    #       →dead；pkill/killall（命令名）→dead。
     # 豁免：普通 kill（SIGTERM，进程可重启，可恢复）。
     kill)
       case "$seg" in
@@ -391,7 +742,7 @@ for seg in "${cmd_segs[@]}"; do
       hit_pri dead 9 "强制杀进程（$word 影响运行态，备份无法恢复）" "彻底不可逆" ;;
     # ---- 区域 14：任意代码执行（内容不可审；脚本文件形态放行） ----
     # 职责：动态构造/内联执行代码——内容不可审，用户无法验证。
-    # 规则清单：eval（段首）→dead；bash/sh/zsh/dash 段内 -c/--command →dead；
+    # 规则清单：eval（命令名）→dead；bash/sh/zsh/dash 段内 -c/--command →dead；
     #       解释器内联含系统执行特征（python os.system/subprocess、node child_process、
     #       perl/ruby system/exec、php system/exec/passthru/shell_exec）→dead（跨段判定区，用原始命令串）；
     #       命令替换 $(...) →dead（跨段判定区，bash 语义双引号内也执行）。
@@ -408,8 +759,7 @@ for seg in "${cmd_segs[@]}"; do
     # 规则清单：cat/echo/printf 重定向与 heredoc（含无空格形态 cat>、echo>）→soft；
     #       sed -i、perl -pi、tee（含 tee>）→soft；awk/tr/sort/uniq 重定向（含无空格形态 sort>）→soft。
     # 豁免：cat 纯读取、heredoc 无重定向纯输出、echo 2>&1（fd 重定向剥除）、echo > /dev/null、
-    #       引号内 > 字样（STRIPPED 剥引号后是文本不是命令）、python 写文件（2026-08-14 用户决定）。
-    # 已知边界：case 模式中字面 > 必须用引号（'>'）——裸 > 或 [>] 在 case 词法里被当重定向记号，语法错误。
+    #       python 写文件（2026-08-14 用户决定）。
     cat|cat'>'*)
       case "$seg" in
         *"cat >"*|*"cat >>"*|*"cat>"*|*"cat>>"*|*"cat <<"*">"*|*"cat <<"*">>"*) hit_pri soft 11 "cat 重定向/heredoc 写入（含无空格形态 cat>）" "写入未用 Edit/Write" ;;
@@ -531,10 +881,9 @@ done
 
 # ============ 跨段判定 ============
 # 区域 3：管道远程执行（网络下载工具 curl/wget 输出管道给解释器——本地管道 cat|python3 放行；
-# 2026-08-15 穷尽审计补：解释器前可带执行器前缀 command bash 等；
-# 无空格形态审计轮补：解释器可带绝对路径（/bin/bash、/usr/bin/python3）与执行器数字/选项参数
-# （timeout 5 bash、env -i bash）；解释器名单见常量区 INTERPRETERS）
+# 解释器前可带执行器前缀与绝对路径；解释器名单见常量区 INTERPRETERS）
 pipe_reason=""
+IFS='|' read -ra pipe_segs <<< "$STRIPPED"
 for ((pi=1; pi<${#pipe_segs[@]}; pi++)); do
   pipe_src="${pipe_segs[$((pi-1))]}"
   pipe_dst="${pipe_segs[$pi]}"
@@ -557,7 +906,7 @@ esac
 
 # 区域 14：解释器内联含系统执行特征（必须在原始 $cmd 上检查——STRIPPED 剥引号会把代码内容剥掉；
 # 纯数据处理/写文件形态（用户裁决 python 写文件放行）不含执行特征，放行。
-# 2026-08-15 审查补：-c"code" 无空格形态（-c 与代码直接相连）同样覆盖）
+# 2026-08-15 审查补：-c"code" 无空格形态（-c 与代码直接相连）同样覆盖
 case "$cmd" in
   *"python3 -c"*|*"python -c"*)
     case "$cmd" in
@@ -586,13 +935,19 @@ case "$cmd" in
     esac ;;
 esac
 
-# 区域 13：复杂组合筛选（段首命令名计数；仅 sort/uniq 组合豁免——只重组不筛选不丢证据；
-# 筛选工具名单见常量区 FILTER_TOOLS；grep 正则全词匹配——case 变量展开不重新解析，同执行器剥离）
+# 区域 14：解释器 -c/--command 在参数位置（find -exec sh -c "rm" 等——命令位置分派只抓命令名，
+# sh 在 find 的参数位置不进入 bash|sh 分支；2026-08-15 词法扫描器版新增，修复 26 号形态）
+# 词边界收紧：`cat sh -c.txt`（文件名含 sh -c）不误拦——-c 后必须跟空格/行尾（引号内容已被 STRIPPED 剥掉）
+if printf '%s' "$STRIPPED" | grep -qE '\b(sh|bash|zsh|dash)[[:space:]]+(-c|--command)([[:space:]]|$)'; then
+  hit_pri dead 14 "解释器内联执行（参数位置 sh/bash/zsh/dash -c，代码内容不可审；脚本文件形态放行）" "任意代码执行"
+fi
+
+# 区域 13：复杂组合筛选（命令位置计数；仅 sort/uniq 组合豁免——只重组不筛选不丢证据；
+# 筛选工具名单见常量区 FILTER_TOOLS）
 if [ -z "$hit_soft" ]; then
   filter_tools=0
   sortuniq_only=1
-  for seg in "${cmd_segs[@]}"; do
-    word=$(seg_word "$seg")
+  for word in "${SCAN_CMDS[@]}"; do
     if printf '%s' "$word" | grep -qE "^($FILTER_TOOLS)$"; then
       filter_tools=$((filter_tools+1))
       case "$word" in
