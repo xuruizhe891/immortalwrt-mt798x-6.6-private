@@ -114,6 +114,7 @@ STRIPPED=$(printf '%s' "$cmd" | sed "s/\"[^\"]*\"/ /g; s/'[^']*'/ /g; s|[0-9]*>[
 # 输出：全局数组 SCAN_CMDS（命令名）/ SCAN_SEGS（段内容），下标对齐
 SCAN_CMDS=()
 SCAN_SEGS=()
+SCAN_HEREDOC=()   # 与 SCAN_CMDS/SCAN_SEGS 对齐：段是否关联 heredoc（2026-08-15 三轮修补）
 
 # 找到从 start 开始的匹配 ) 的位置（start 指向 '(' 本身；处理嵌套 ( / 引号）
 # 输出：匹配 ) 的索引（不含）；找不到输出 -1
@@ -165,14 +166,15 @@ scan_cmd() {
   local s="$1" n=${#1} i=0 ch
   local state="NORMAL" hd_word="" hd_line="" hd_pending=0
   local seg="" seg_cmd="" have_cmd=0 at_cmd=1
-  local word=""
+  local word="" hd_seen=0
 
   emit() {
     if [ "$have_cmd" = 1 ] && [ -n "$seg_cmd" ]; then
       SCAN_CMDS+=("$seg_cmd")
       SCAN_SEGS+=("$seg")
+      SCAN_HEREDOC+=("$hd_seen")   # 段是否关联 heredoc（2026-08-15 三轮修补：解释器 heredoc 拦截用）
     fi
-    seg=""; seg_cmd=""; have_cmd=0; at_cmd=1
+    seg=""; seg_cmd=""; have_cmd=0; at_cmd=1; hd_seen=0
   }
   add() { seg+="$1"; }
 
@@ -338,7 +340,7 @@ scan_cmd() {
             if is_space "$c6" || is_meta "$c6"; then break; fi
             hw+="$c6"; k2=$((k2+1))
           done
-          hd_word="$hw"; hd_line=""; hd_pending=1
+          hd_word="$hw"; hd_line=""; hd_pending=1; hd_seen=1
           i=$k2; continue
         fi
         # 普通重定向 > >> < 2> 2>&1 &>：符号加入段（区域 11 靠 > 判定），跳过目标词
@@ -948,6 +950,27 @@ for seg14 in "${SCAN_SEGS[@]}"; do
     hit_pri dead 14 "解释器内联执行（参数位置 sh/bash/zsh/dash -c，代码内容不可审；脚本文件形态放行）" "任意代码执行"
     break
   fi
+done
+
+# 区域 14：解释器从 heredoc 读取脚本（sh << EOF、bash -s << EOF、python3 - << EOF 等——
+# heredoc 内容作为脚本执行，内容不可审；2026-08-15 三轮修补反例发现：参数位置规则改段内匹配后
+# heredoc 内容被扫描器跳过，修补前 STRIPPED 全串含内容字样命中拦、修补后漏拦（实测新旧对比
+# sh << EOF 内容含 sh -c 旧=2 新=0）——按命令位置锚定恢复拦截：解释器命令名 + 段关联 heredoc；
+# 执行器剥离与命令名分派一致；echo sh << EOF（sh 是参数）不误拦）
+hd_idx=0
+for hd_word14 in "${SCAN_CMDS[@]}"; do
+  if [ "${SCAN_HEREDOC[$hd_idx]:-0}" = "1" ]; then
+    hd_seg14="${SCAN_SEGS[$hd_idx]}"
+    if printf '%s' "$hd_word14" | grep -qE "^($EXEC_WRAPPERS)$"; then
+      hd_seg14=$(strip_exec_seg "$hd_seg14")
+      hd_word14=$(seg_word "$hd_seg14")
+    fi
+    if printf '%s' "$hd_word14" | grep -qE '^(.*/)?(bash|sh|zsh|dash|python3?|node|perl|ruby|php)$'; then
+      hit_pri dead 14 "解释器从 heredoc 读取脚本（$hd_word14 << EOF，脚本内容作为代码执行，内容不可审）" "任意代码执行"
+      break
+    fi
+  fi
+  hd_idx=$((hd_idx+1))
 done
 
 # 区域 13：复杂组合筛选（命令位置计数；仅 sort/uniq 组合豁免——只重组不筛选不丢证据；

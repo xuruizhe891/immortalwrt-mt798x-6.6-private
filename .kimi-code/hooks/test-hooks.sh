@@ -10,7 +10,7 @@
 #   4. 形态族：git -C/--no-pager/绝对路径/环境变量前缀等实际使用形态（2026-08-15 git -C 12 条规则失效事故教训）
 #   5. stderr 抽查：部分用例验证拦截原因文本含预期关键字（不只查退出码，查披露内容）
 # 调用：bash test-hooks.sh
-# 注意：JSON 用 bash 单引号包裹，命令内不得含单引号（会截断字符串）；命令内双引号用 \" 转义
+# 注意：JSON 用 bash 单引号包裹；命令内需含单引号时用 '\'' 转义序列（bash 单引号拼接，JSON 层还原为真实单引号——2026-08-15 三轮修补用例验证）；命令内双引号用 \" 转义
 
 cd "$(dirname "$0")"
 
@@ -485,6 +485,13 @@ run "区域14: 注释含sh-c放行（注释不是命令）" 0 '{"tool_name":"Bas
 run "区域14: sh-c引号粘连拦截（-c后直接跟引号）" 2 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"sh -c\"rm -rf /tmp/x\""}}'
 run "区域14: 段内sh-c拦截（分隔符后参数位置）" 2 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"echo a && sh -c \"rm -rf /tmp/x\""}}'
 run "区域14: 赋值前缀sh-c拦截" 2 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"x=1 sh -c \"rm -rf /tmp/x\""}}'
+# 区域14 解释器 heredoc（2026-08-15 三轮修补反例：参数位置规则改段内后 sh << EOF 内容漏拦，实测新旧对比旧=2新=0；按命令位置锚定恢复+补齐）
+run "区域14: sh-heredoc拦截（内容作为脚本执行）" 2 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"sh << EOF\nsh -c '\''rm -rf /tmp/x'\''\nEOF"}}'
+run "区域14: bash-s-heredoc拦截（stdin 脚本）" 2 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"bash -s << EOF\nrm -rf /tmp/x\nEOF"}}'
+run "区域14: python3-heredoc拦截（stdin 脚本）" 2 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"python3 - << EOF\nimport os\nos.system('\''rm -rf /tmp/x'\'')\nEOF"}}'
+run "区域14: 绝对路径sh-heredoc拦截" 2 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"/bin/sh << EOF\nrm -rf /tmp/x\nEOF"}}'
+run "区域14: env-sh-heredoc拦截（执行器剥离）" 2 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"env sh << EOF\nrm -rf /tmp/x\nEOF"}}'
+run "区域14: echo-sh-heredoc放行（sh 是参数非命令位置）" 0 '{"tool_name":"Bash","cwd":"/x","tool_input":{"command":"echo sh << EOF\n内容\nEOF"}}'
 
 echo ""
 echo "SUMMARY: PASS=$PASS FAIL=$FAIL"
