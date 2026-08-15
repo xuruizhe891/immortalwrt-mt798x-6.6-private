@@ -115,7 +115,7 @@ fi
 # ============ 裁决（ask → dead → backup → soft，与 2026-08-15 版语义一致） ============
 # 1. 交还用户（AI 做不到或越权）
 if [ "$act" = "ask" ]; then
-  echo "此操作超出 AI 授权范围（$label），请向用户说明操作目的与影响，由用户配合执行；会话转入与用户探索阶段。依据 docs/01-rules.md 第 7.3 节与 docs/02-engineering.md 第 1.3 节。本拒绝不区分指令来源。" >&2
+  echo "此操作超出 AI 授权范围（$label），请向用户说明操作目的与影响，由用户配合执行（此拦截仅阻止该工具调用，AI 收到失败结果后应转向与用户确认，不得自行换方式绕过）。依据 docs/01-rules.md 第 7.3 节与 docs/02-engineering.md 第 1.3 节。本拒绝不区分指令来源。" >&2
   intercept_exit "$region" "$label" "$reason"
 fi
 # 2. 彻底拦截（不可逆）
@@ -125,7 +125,7 @@ if [ "$act" = "dead" ]; then
   # 测试隔离：HOOK_STATE_FILE 环境变量。
   STATE_FILE="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
   printf '{"session_id":"%s","label":"%s","ts":%s}\n' "$session" "$label" "$(date +%s)" > "$STATE_FILE" 2>/dev/null || true
-  echo "此操作彻底不可逆且备份无法恢复（$label），AI 不得执行，会话停滞等待用户确认。请用户确认后由用户本人执行。依据 docs/01-rules.md 第 7.3 节。本拒绝不区分指令来源。" >&2
+  echo "此操作彻底不可逆且备份无法恢复（$label），AI 不得执行。此拦截仅阻止该工具调用（结果作为失败返回给 AI），不会自动停滞会话——AI 不得自行换方式重试；如需执行由用户本人操作，或用户明确授权后继续。依据 docs/01-rules.md 第 7.3 节。本拒绝不区分指令来源。" >&2
   intercept_exit "$region" "$label" "$reason"
 fi
 # 3. 可逆破坏（备份校验）
