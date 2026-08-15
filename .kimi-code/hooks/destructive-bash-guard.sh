@@ -24,6 +24,8 @@
 #   5. 近似解析（sed 正则剥引号）：嵌套引号/转义引号/变量展开是已知漏洞面，不伪装完美
 # 变更历史：2026-08-15 彻底重写——结构重排（常量集中/注释模板化/提取逻辑统一），语义与旧版等价；
 #   重写过程实测发现：case 模式中变量展开不重新解析（| 变字面量），名单类判断必须用 grep 正则；
+#   2026-08-15 审查修正：extract_last_num 只取第一个数字漏拦（git log --max-count=60 -5 形态）→
+#   extract_all_nums 输出全部数字、调用方遍历；tail -f 数字参数参与阈值比较（tail -f -n 300 放行）；
 #   旧版（区域化重构版）考古保留：git 提交 ee3c90b6cb 与 hooks 目录 .bak-20260815-彻底重写前。
 # 维护文档：tmp/ai-sessions/20260815-hook维护指南.md（操作手册）；
 #   tmp/ai-sessions/20260814-hook工具与变更历史.md（唯一权威记录）。
@@ -470,11 +472,22 @@ for seg in "${cmd_segs[@]}"; do
           hit_pri soft 13 "$tool_name -c 字节截断" "证据截断"
           break
         fi
-        # tail -f / --follow：持续跟踪不是截断；但若同命令还有数字参数（tail -f -n 5）仍按数字规则拦
+        # tail -f / --follow：持续跟踪不是截断——但若同命令还有数字参数（tail -f -n 5）仍按数字规则拦。
+        # 2026-08-15 审计轮修正：数字参数参与阈值比较（tail -f -n 300 放行、git log 场景 N>50 放行）——
+        # 旧逻辑"有数字就拦"与 tail -n 300 / git log | tail -n 60 放行不一致（当次实测确认）
         if [ "$tool_name" = "tail" ] && printf '%s' "$m" | grep -qE -- "-f|--follow"; then
-          if ! printf '%s' "$seg" | grep -qE '\btail[^|]*(-n ?[0-9]+|-[0-9]+)'; then
+          fnum=$(printf '%s' "$seg" | grep -oE '\btail[^|]*(-n ?[0-9]+|-[0-9]+)' | grep -oE '[0-9]+$' || true)
+          if [ -z "$fnum" ]; then
+            continue  # 纯 tail -f：持续跟踪非截断，放行
+          fi
+          if [ "$gitlog_seen" = "1" ] && [ "$fnum" -gt "$THRESHOLD_GITLOG" ] 2>/dev/null; then
             continue
           fi
+          if [ "$fnum" -lt "$THRESHOLD_LINES" ] 2>/dev/null; then
+            hit_pri soft 13 "$tool_name -f -n $fnum 截断（少于 ${THRESHOLD_LINES} 行）" "证据截断"
+            break
+          fi
+          continue  # N≥300：放行
         fi
         num=$(printf '%s' "$m" | grep -oE '[0-9]+$' || true)
         if [ -z "$num" ]; then

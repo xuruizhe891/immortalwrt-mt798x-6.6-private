@@ -334,6 +334,8 @@ run "区域13: head --lines=5 长选项拦截（2026-08-15 无空格形态审计
 run "区域13: tail --lines=300 长选项放行（2026-08-15 无空格形态审计轮补）" 0 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"tail --lines=300 file"}}'
 run "区域13: tail --lines 300 空格分离放行（2026-08-15 无空格形态审计轮补）" 0 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"tail --lines 300 file"}}'
 run "区域13: tail -f -n 5 拦截（带数字参数，2026-08-15 穷尽审计补）" 2 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"tail -f -n 5 /var/log/syslog"}}'
+run "区域13: tail -f -n 300 放行（数字参与阈值比较，2026-08-15 审计轮修正）" 0 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"tail -f -n 300 /var/log/syslog"}}'
+run "区域13: git log | tail -f -n 60 放行（git log 场景阈值，2026-08-15 审计轮修正）" 0 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"git log --oneline | tail -f -n 60"}}'
 run "区域13: tail -f 放行（持续跟踪非截断）" 0 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"tail -f /var/log/syslog"}}'
 run "区域13: tail +N 跳读拦截" 2 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"tail -n +50 file"}}'
 run "区域13: 引号内 head 字样放行" 0 '{"tool_name":"Bash","cwd":"/home/rz/Openwrt Developer/0621V2-mt798x-6.6-mtwifi","tool_input":{"command":"grep -rn head /usr/share/doc"}}'
