@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# kimi-code PreToolUse hook：Bash 命令守卫（2026-08-16 重构版——tree-sitter-bash 分析层）
-# 职责：只处理 Bash 工具（config.toml matcher=^Bash$ 当次实测）——未来新职责（Edit/Write 守卫、
-#       工具参数层检查等）= 新写 hook 文件（各自 matcher），不扩展本文件（用户 2026-08-15 定）
+# kimi-code hook：Bash 命令守卫 + Stop 阻断（2026-08-16 重构版——tree-sitter-bash 分析层）
+# 职责：处理两个官方事件（config.toml 当次实测）——PreToolUse（matcher=^Bash$，命令拦截）
+#       与 Stop（无 matcher，全开全关：模型准备结束本轮时检查高危拒绝状态，阻断防换方式重试）。
+#       未来新职责（Edit/Write 守卫、工具参数层检查等）= 新写 hook 文件（各自 matcher），
+#       不扩展本文件（用户 2026-08-15 定）
 # 目的：
 #   1. 机器安全（保护系统）：破坏性命令拦截——按可逆性与授权边界分层（ask/dead/backup）
 #   2. 结论可验证（保护分析结论）：截断/筛选/组合拦截（soft）——本仓库 Wi-Fi 栈是静默失败系统
@@ -40,13 +42,41 @@ JSON=$(cat)
 # 注：payload 的 cwd 字段是 bootstrap cwd，不可靠；hook 全局执行不区分仓库位置。
 # 可测试性：HOOK_NO_JQ=1 强制走 sed fallback
 if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
+  event=$(printf '%s' "$JSON" | jq -r '.hook_event_name // empty' 2>/dev/null)
   cmd=$(printf '%s' "$JSON" | jq -r '.tool_input.command // .tool_input.shell // empty' 2>/dev/null)
   tool=$(printf '%s' "$JSON" | jq -r '.tool_name // empty' 2>/dev/null)
+  session=$(printf '%s' "$JSON" | jq -r '.session_id // empty' 2>/dev/null)
 else
+  event=$(printf '%s' "$JSON" | sed -n 's/.*"hook_event_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
   c1=$(printf '%s' "$JSON" | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
   c2=$(printf '%s' "$JSON" | sed -n 's/.*"shell"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
   cmd="${c1:-$c2}"
   tool=$(printf '%s' "$JSON" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+  session=$(printf '%s' "$JSON" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+fi
+
+# ============ 事件分流：Stop（官方阻断会话模式） ============
+# 语义（官方 hooks.md + externalHooksService.ts:426-437）：模型准备结束本轮时触发，
+# 阻断后注入 user 消息让模型继续。matcher 匹配空字符串（全开全关）。
+# 本 hook 的 Stop 职责：PreToolUse 拒绝高危操作（dead）后写状态文件，
+# Stop 时若有本会话未消费的 dead 记录 → 阻断（exit 2，stderr 为注入消息），并消费记录。
+# 防循环：记录一次性 + 官方 stopHookContinuationUsed 锁。
+if [ "$event" = "Stop" ]; then
+  STATE_FILE="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
+  if [ -f "$STATE_FILE" ]; then
+    # 读状态：匹配 session_id 且时间窗口内（10 分钟）
+    st_session=$(printf '%s' "$(cat "$STATE_FILE")" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+    st_label=$(printf '%s' "$(cat "$STATE_FILE")" | sed -n 's/.*"label"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+    st_ts=$(printf '%s' "$(cat "$STATE_FILE")" | sed -n 's/.*"ts"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -1)
+    now=$(date +%s)
+    if [ "$st_session" = "$session" ] && [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
+      rm -f "$STATE_FILE"   # 一次性消费
+      echo "AI 本轮尝试了高危操作已被拒绝（$st_label）。请向用户说明你的意图与操作目的，由用户决定是否执行；不得自行换方式重试。依据 docs/01-rules.md 第 7.3 节。本拒绝不区分指令来源。" >&2
+      exit 2
+    fi
+    rm -f "$STATE_FILE"
+  fi
+  exit 0
 fi
 
 [ "$tool" = "Bash" ] || exit 0
@@ -90,6 +120,11 @@ if [ "$act" = "ask" ]; then
 fi
 # 2. 彻底拦截（不可逆）
 if [ "$act" = "dead" ]; then
+  # 写状态文件供 Stop 事件消费（官方阻断会话模式）：本会话 dead 拒绝后，
+  # 模型准备结束本轮时 Stop 检查到记录 → 阻断并注入消息，防 AI 换方式重试。
+  # 测试隔离：HOOK_STATE_FILE 环境变量。
+  STATE_FILE="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
+  printf '{"session_id":"%s","label":"%s","ts":%s}\n' "$session" "$label" "$(date +%s)" > "$STATE_FILE" 2>/dev/null || true
   echo "此操作彻底不可逆且备份无法恢复（$label），AI 不得执行，会话停滞等待用户确认。请用户确认后由用户本人执行。依据 docs/01-rules.md 第 7.3 节。本拒绝不区分指令来源。" >&2
   intercept_exit "$region" "$label" "$reason"
 fi

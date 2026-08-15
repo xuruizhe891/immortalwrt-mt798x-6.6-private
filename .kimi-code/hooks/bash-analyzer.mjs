@@ -27,11 +27,8 @@ const INTERPRETERS = /^(bash|sh|zsh|dash|python3?|node|perl|ruby|php)$/;
 const FILTER_TOOLS = /^(grep|rg|cut|sed|awk|sort|uniq)$/;
 const SEND_METHODS = /(-X\s+(POST|PUT|PATCH|DELETE)|-X(POST|PUT|PATCH|DELETE)|-[dT]|--data|--upload-file|-F|--post-data|--post-file)/;
 const SYS_SUB = /^(reboot|poweroff|halt|suspend)$/;
-const INTERP_EXEC_PY = /os\.system|os\.popen|subprocess|Popen|__import__|exec\(/;
-const INTERP_EXEC_NODE = /child_process|spawn|exec\(/;
-const INTERP_EXEC_PL = /system\(|exec\(|open3/;
-const INTERP_EXEC_RB = /system\(|exec\(/;
-const INTERP_EXEC_PHP = /system\(|exec\(|passthru|shell_exec/;
+// 解释器内联执行（python -c / node -e / perl -e / ruby -e / php -r）一律拦死（内容不可审），
+// 不再做特征判定——INTERP_EXEC_* 特征正则已删除（2026-08-16：枚举不完，os.remove 等删除 API 可绕过）
 const GIT_TABLE = [ // 子命令;动作;触发正则（空=无条件）;豁免正则（命中=放行）——与旧版一致
   ['push', 'ask', /.*/, /.*--dry-run.*/],
   ['clean', 'dead', null, null],
@@ -349,22 +346,12 @@ function judgeCodeExec(name, args, hasSubstitution) {
     }
     return;
   }
-  // 解释器内联含系统执行特征（python -c / node -e / perl -e / ruby -e / php -r）
-  let interpFeature = null;
-  const codeArg = args.find((a) => a.text === '-c' || a.text === '-e' || a.text === '-r' || a.text.startsWith('-c') || a.text.startsWith('-e'));
-  if (codeArg !== undefined) {
-    if (/^python3?$/.test(name)) interpFeature = INTERP_EXEC_PY;
-    else if (name === 'node') interpFeature = INTERP_EXEC_NODE;
-    else if (name === 'perl') interpFeature = INTERP_EXEC_PL;
-    else if (name === 'ruby') interpFeature = INTERP_EXEC_RB;
-    else if (name === 'php') interpFeature = INTERP_EXEC_PHP;
-  }
-  if (interpFeature !== null) {
-    // 只在该命令自己的参数文本上检查（不做全文扫描——注释/单引号不误拦）
-    const ownText = args.map((a) => a.text).join(' ');
-    if (interpFeature.test(ownText)) {
-      hit('dead', 14, `解释器内联执行系统命令（${name} 内含执行特征，代码内容不可审；纯数据处理与写文件放行）`, '任意代码执行');
-    }
+  // 解释器内联（python -c / node -e / perl -e / ruby -e / php -r）：
+  // 代码内容不可审——不分析内容（特征枚举永远不完，os.remove/os.system/fs.unlinkSync 等
+  // 删除与执行 API 可绕过命令级拦截，2026-08-16 实测 3 例漏拦），一律拦死（至少先拒绝）。
+  // 写文件有正规渠道 Edit/Write（hook 强制），不需要解释器内联写文件通道。
+  if (args.some((a) => a.text === '-c' || a.text === '-e' || a.text === '-r' || a.text.startsWith('-c') || a.text.startsWith('-e'))) {
+    hit('dead', 14, `解释器内联执行（${name} 内联代码，内容不可审；写文件请用 Edit/Write 工具，脚本文件 ${name} script.py 放行）`, '任意代码执行');
   }
 }
 
