@@ -81,3 +81,45 @@ done | 任意代码执行
 2026-08-15 15:56:31 | 区域13 | 复杂组合筛选（2 个筛选工具组合）——筛选面过小/过于复杂 | 命令: grep -nE "CONFIG_MTD|CONFIG_PARTITION" target/linux/mediatek/filogic_a73/config-6.6 | wc -l; grep -cE "CONFIG_" target/linux/mediatek/filogic_a73/config-6.6 | 证据筛选
 2026-08-15 15:56:41 | 区域13 | 复杂组合筛选（2 个筛选工具组合）——筛选面过小/过于复杂 | 命令: grep -nE "^CONFIG_PACKAGE_(luci-app-turboacc-mtk|mtwifi-cfg|luci-app-mtwifi-cfg|mtkhqos_util|luci-app-eqos-mtk)=" .config; grep -nE "^CONFIG_MTK_" .config | wc -l | 证据筛选
 2026-08-15 15:57:01 | 区域13 | head -20 截断（少于 300 行） | 命令: ls package/mtk/drivers/mt_wifi7/src/; ls package/mtk/drivers/mt_wifi7/src/mt_wifi/ | head -20 | 证据截断
+2026-08-15 15:59:28 | 区域13 | head -5 截断（少于 300 行） | 命令: grep -rn "arEventTable\[\]" package/mtk/drivers/mt_wifi7/src/mt_wifi/chip/mcu/cmm_fw_uni_event.c | head -5 | 证据截断
+2026-08-15 15:59:34 | 区域14 | 命令替换 $(...)（动态构造命令，用户不可审；参数请用显式值，动态结果先单独执行取回） | 命令: cd /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 && git -c core.quotepath=false commit -m "fix: hook 词法扫描器重写——段首分派系统性漏拦结构性修复（2026-08-15）
+
+二轮审计发现：段首命令名分派对'危险命令不在段首'的形态系统性漏拦（28 种当次实测
+全部放行：控制结构 do/then、分组 {}、子 shell ()、& 分隔、换行分隔、命令替换
+\$(...)/反引号、进程替换、函数定义、case 分支、变量赋值前缀、find -exec sh -c）——
+命令分段只按 |/&&/||/; 切分，段首分派只查第一词；旧版对照确认历史遗留非回归；
+v2 引擎 permission 层失效（桌面 bug 报告当次验证）→ hook 为唯一自动防线。
+
+重写：词法扫描器（scan_cmd 逐字符状态机）识别全部命令位置（分隔符后/控制关键字后/
+分组符后/替换符内/赋值前缀后），区域规则应用到每个被扫描出的命令名——结构吸收形态，
+非枚举补丁。修复过程实测抓到 6 个实现缺陷：括号匹配重复计数、heredoc 定界符空格形态
+（<< EOF 与 <<EOF 等价）、heredoc 定界符同行重定向、裸重定向命令名（段首 > file 清空）、
+/dev/null 豁免、sh -c 参数位置词边界（cat sh -c.txt 不误拦）。
+
+验证：test-hooks.sh 344 PASS / 0 FAIL（303 旧用例 + 40 扫描器形态族 + 1 误拦反例）；
+行为级对照 344 条 JSON 新旧版比较：316 一致 + 28 全部'旧=0 新=2'（漏拦修复）、
+0 条'旧=2 新=0'（无误拦引入）；真实链路验证 12 条拦截日志（本会话被真实拦截 8 次）。
+
+旧版（段首分派 668 行）备份：hooks 目录 .bak-20260815-词法扫描器重写前 + git adda17133e。
+拦截日志同步（52→64 行，含本会话真实拦截记录）。" | 任意代码执行
+2026-08-15 15:59:44 | 区域14 | 解释器内联执行（参数位置 sh/bash/zsh/dash -c，代码内容不可审；脚本文件形态放行） | 命令: cd /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 && git -c core.quotepath=false commit -m "fix: hook 词法扫描器重写——段首分派系统性漏拦结构性修复（2026-08-15）
+
+二轮审计发现：段首命令名分派对'危险命令不在段首'的形态系统性漏拦（28 种当次实测
+全部放行：控制结构 do/then、分组 {}、子 shell ()、& 分隔、换行分隔、命令替换形态
+（圆括号与反引号）、进程替换、函数定义、case 分支、变量赋值前缀、find -exec sh -c）——
+命令分段只按 |/&&/||/; 切分，段首分派只查第一词；旧版对照确认历史遗留非回归；
+v2 引擎 permission 层失效（桌面 bug 报告当次验证）→ hook 为唯一自动防线。
+
+重写：词法扫描器（scan_cmd 逐字符状态机）识别全部命令位置（分隔符后/控制关键字后/
+分组符后/替换符内/赋值前缀后），区域规则应用到每个被扫描出的命令名——结构吸收形态，
+非枚举补丁。修复过程实测抓到 6 个实现缺陷：括号匹配重复计数、heredoc 定界符空格形态
+（<< EOF 与 <<EOF 等价）、heredoc 定界符同行重定向、裸重定向命令名（段首 > file 清空）、
+/dev/null 豁免、sh -c 参数位置词边界（cat sh -c.txt 不误拦）。
+
+验证：test-hooks.sh 344 PASS / 0 FAIL（303 旧用例 + 40 扫描器形态族 + 1 误拦反例）；
+行为级对照 344 条 JSON 新旧版比较：316 一致 + 28 全部'旧=0 新=2'（漏拦修复）、
+0 条'旧=2 新=0'（无误拦引入）；真实链路验证 12 条拦截日志（本会话被真实拦截 8 次）。
+
+旧版（段首分派 668 行）备份：hooks 目录 .bak-20260815-词法扫描器重写前 + git adda17133e。
+拦截日志同步（52→64 行，含本会话真实拦截记录）。" | 任意代码执行
+2026-08-15 16:00:24 | 区域13 | git log -4 自带条数限制（≤50 条，与 head 阈值一致） | 命令: cd /mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353 && git -c core.quotepath=false log --oneline -4 && echo "===" && git -c core.quotepath=false status --short -- .kimi-code/hooks/destructive-bash-guard.sh .kimi-code/hooks/test-hooks.sh tmp/ai-sessions/20260814-hook工具与变更历史.md tmp/ai-sessions/20260815-hook维护指南.md tmp/ai-sessions/20260815-hook重构计划.md tmp/ai-sessions/hook-拦截日志.md | 证据截断
