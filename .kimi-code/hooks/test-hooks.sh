@@ -1,19 +1,29 @@
 #!/usr/bin/env bash
 # hook 测试矩阵（2026-08-16 v4：判定层 action 断言 + 外壳协议断言双层）
-# 设计（v3 的 316 用例重写，依据 tmp/ai-sessions/20260816-hook重做方案-节点类型化.md）：
+# ==== 设计（v3 的 316 用例重写，依据 tmp/ai-sessions/20260816-hook重做方案-节点类型化.md） ====
 #   1. 判定层断言（主）：直接调 bash-analyzer.mjs，断言 JSON.action 精确等于期望级别
 #      （ask/dead/backup/soft/allow）——v3 只断言 exit 2 无法区分拦截级别，
-#      mv -f 误判 backup 而 non dead 也会 PASS；本版抓这种级别错误
+#      mv -f 误判 backup 而非 dead 也会 PASS；本版抓这种级别错误
 #   2. 外壳协议断言（辅）：01-bash-guard.sh 的 exit code + 拦截日志（防 fail-open：
 #      分析器崩溃也 exit 0，日志断言抓出来）
 #   3. 日志隔离：HOOK_LOG_FILE 指向临时文件，不污染真实拦截日志
 #   4. backup 场景隔离：假挂载点 → 必拦"未挂载"（测试可重复）
-# 诚实声明：
+# ==== 辅助函数实现 ====
+#   judge_check "命令|||期望action|||说明"：解析三字段 → 命令经 action_of 调分析器 → 断言 JSON.action
+#   run_danger/run_safe：走完整外壳（printf JSON | bash 01-bash-guard.sh），断言 exit code
+#      + 拦截日志行数变化（before/after 对比，防 fail-open 假阳性）
+#   run_proto：协议形态（坏 JSON/非 Bash 工具/空命令），断言 exit code
+#   check：Stop 段专用断言（exit code/状态文件内容/stderr 关键词）
+# ==== 环境隔离实现 ====
+#   HOOK_BACKUP_DIR/HOOK_MOUNT_POINT → /nonexistent（备份校验必拦"未挂载"，测试可重复）
+#   HOOK_LOG_FILE → mktemp 临时文件（不污染真实拦截日志）
+#   HOOK_STATE_FILE → mktemp 临时文件（Stop 状态隔离，协议用例不污染真实状态文件）
+# ==== 诚实声明 ====
 #   - backup 正向路径（挂载且备份新鲜时放行）无法在无特权测试环境验证，
 #     需要真实备份盘——测试只覆盖"未挂载/无备份/超窗口"三个拒绝分支
 #   - curl -o /tmp/f && sh /tmp/f 下载后执行：候选规则未裁决，当前放行，
 #     测试断言 allow 并登记待裁决（用户 2026-08-16）
-# 调用：bash test-hooks.sh（任意 cwd，脚本自行定位 HOOK）
+# 调用：bash test-hooks.sh（任意 cwd，脚本自行定位 HOOK）；HOOK_NO_JQ=1 走 sed fallback 全量复测
 
 set -u
 HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -534,10 +544,24 @@ else
 fi
 
 # ============ Stop 事件链路（三合一 2026-08-16：原 test-stop-event.sh 9 用例 + test-stop-all-types.sh 25 用例） ============
-# 语义：PreToolUse 拒绝（ask/dead/backup/soft）写状态文件（record_veto 追加写，多槽每行 JSON：
-#       session_id+action+label+cmd+ts）→ Stop 消费本会话全部记录（10 分钟窗口内逐条注入审计式
-#       消息：你正在使用 <cmd>/依据/为何不能/正确做法），异会话记录保留写回，一次性消费。
-# 环境：HOOK_STATE_FILE=$TEST_STATE（脚本顶部已隔离）；HOOK_LOG 由 run_* 协议用例共用。
+# ==== 被测链路 ====
+#   PreToolUse 拒绝（ask/dead/backup/soft）→ record_veto 追加写状态文件（多槽，每行一条 JSON：
+#   session_id+action+label+cmd+ts）→ Stop 事件消费本会话全部记录（10 分钟窗口内逐条注入审计式
+#   消息：你正在使用 <cmd>/依据/为何不能/正确做法）→ 异会话记录保留写回 → 一次性消费（exit 2 阻断本轮）。
+# ==== 用例组织（12 组，每组测一个语义点） ====
+#   1-3   链路基础：dead 写状态/同会话消费/无记录放行
+#   4     四种 action 写状态（soft/dead/ask/backup 各一条）
+#   5     Stop 按类型注入审计式消息（soft/dead/ask 各断言关键词）
+#   6     多槽：同会话两次拦截 → 两条记录 + 一次注入两条消息
+#   7     异会话保留：s8 的 Stop 不消费 s7 记录，s7 的 Stop 仍可注入
+#   8     状态一次性消费（消费后文件删除）
+#   9-12  缺陷修复回归：超窗口静默清理/损坏行清理/转义保留/空 session 不匹配
+# ==== 断言方式 ====
+#   check <描述> <实际> <期望>：实际值来自 hook exit code、状态文件内容、Stop stderr 关键词。
+#   用例 10 按环境分叉：jq 路径断言损坏行被清理；sed fallback（HOOK_NO_JQ=1）无法校验 JSON，
+#   损坏行被当异会话保留（能力边界，见手册）。
+# ==== 环境 ====
+#   HOOK_STATE_FILE=$TEST_STATE（脚本顶部已隔离）；HOOK_LOG 由 run_* 协议用例共用。
 veto_action() {  # 拦截后读状态文件 action 字段（每次调用前清状态文件，单条语义）
   local c="$1" s="$2"
   rm -f "$TEST_STATE"

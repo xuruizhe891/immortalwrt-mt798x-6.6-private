@@ -64,9 +64,15 @@ fi
 # 用官方 user 消息通道提高 AI 对拦截的重视权重（用户 2026-08-16 定：全部类型都走此通道）。
 # 防循环：记录一次性 + 官方 stopHookContinuationUsed 锁。
 
-# ============ Stop 注入消息模板（单一定义，jq/sed 双路径共用） ============
-# 2026-08-16 重构：旧版 jq/sed 双路径各复制 4 类审计式模板 + default（10 处消息头、8 组四段），
-# 改任何文案要改两处（修改发散）。现提取为单一函数，双路径只调用——改文案只改这里。
+# ==== Stop 注入消息模板（单一定义，jq/sed 双路径共用） ====
+# 职责：按 action 类型输出审计式四段警告到 stderr。改任何文案只改本函数。
+# 实现：case 按 action 分派（dead/ask/backup/soft/default），每类输出 4-5 行——
+#       第 1 行点名命令（<cmd> 与 label，供 AI 明确知道自己被拦的具体操作）；
+#       第 2 行依据（引 docs 对应条款）；第 3 行为何不能使用（危害/边界）；
+#       第 4 行为何要警告（hook 是 fail-open，这是唯一自动防线）；
+#       第 5 行正确做法（正当替代路径，如 gio trash / Edit/Write / 脚本文件执行）。
+# 输出到 stderr：PreToolUse 时是工具错误结果（AI 可忽略），Stop 时经官方 runner
+#       注入为 user 角色消息（AI 无法忽视）——双通道同一文案。
 emit_stop_warning() {  # emit_stop_warning <action> <cmd> <label>
   local act="$1" c="$2" l="$3"
   case "$act" in
@@ -105,9 +111,15 @@ emit_stop_warning() {  # emit_stop_warning <action> <cmd> <label>
   esac
 }
 
-# 状态文件字段提取（单一定义，jq/sed 双路径共用——2026-08-16 重构：消除双 while 循环重复）
-# 旧版 jq 路径与 sed 路径各写一个完整 while 循环（提取+三态+窗口判定），改逻辑要改两处；
-# 现只提取字段差异（jq vs sed），消费逻辑单写一遍。
+# ==== 状态文件字段提取（单一定义，jq/sed 双路径共用） ====
+# 职责：从一行状态记录 JSON 中提取指定字段值。消费逻辑（三态判定/窗口检查）只写一遍，
+#       字段提取的差异（jq vs sed）收敛在本函数内——改提取方式只改这里。
+# 实现：
+#   - jq 路径（默认）：jq -r --arg f '.[$f] // empty' ——按字段名取 JSON 值，缺失返回空；
+#     对非法 JSON 行（历史 %b 缺陷产物）jq 解析失败输出空 → 调用方按损坏记录清理。
+#   - sed 路径（HOOK_NO_JQ=1，无 jq 环境降级）：case 按字段名选对应正则提取。
+#     已知边界：sed 不校验 JSON 合法性，非法行仍能提取出 session_id 被当异会话保留
+#     （见手册 sed fallback 能力边界）；cmd 含双引号时 sed 提取在转义引号处截断。
 extract_field() {  # extract_field <field> <line> —— 输出字段值
   local f="$1" ln="$2"
   if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
@@ -131,12 +143,18 @@ if [ "$event" = "Stop" ]; then
     expired=0
     dirty=0
     kept=""
-    # 单循环消费（2026-08-16 重构：jq/sed 双路径统一为 extract_field 字段提取，循环只写一遍；
-    # 消除双 while 循环重复与 5 层嵌套）
-    # 三态判定：本会话+窗口内 → matched 注入；本会话+窗口外 → expired 静默清理；
-    # 异会话 → kept 保留写回；空 session / 解析失败 → dirty 清理（无法消费，避免永久残留；
-    # 历史遗留空 session 记录会被空 session 的 Stop 匹配并注入——跨会话污染路径；
-    # 历史 %b 缺陷产物非法 JSON 行同样清理）
+    # ==== Stop 状态文件消费（单循环） ====
+    # 实现：逐行读状态文件（多槽，每行一条 JSON：session_id/action/label/cmd/ts），
+    #       每行经 extract_field 提取字段后按三态判定归属。
+    # 判定顺序（分支互斥，每行只走一支）：
+    #   1) 本会话 + 窗口内（ts 距今 ≤600s）→ matched=1 + emit_stop_warning 注入审计式消息
+    #   2) 本会话 + 窗口外（ts 距今 >600s）→ expired=1，静默清理（不注入不 exit 2）
+    #   3) 异会话（session_id 非空且不等于本会话）→ kept 追加该行（保留写回，不破坏他人注入）
+    #   4) 空 session 或字段提取为空 → dirty=1，按损坏记录清理（无法归属任何会话；
+    #      历史遗留空 session 记录会被空 session 的 Stop 匹配注入，见 2026-08-16 跨会话污染修复）
+    # 写回语义：matched=1 → exit 2（阻断本轮）；expired/dirty → exit 0（仅清理残留）；
+    #           均无 → 文件原样保留。kept 用真实换行符拼接（$'\n'）+ printf '%s' 写回——
+    #           避免 %b 把 JSON 里的 \\ 解释成 \（非法转义，损坏记录永久无法消费）。
     while IFS= read -r line; do
       [ -z "$line" ] && continue
       st_session=$(extract_field session_id "$line")

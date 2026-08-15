@@ -502,7 +502,17 @@ function judgeBareRedirect(ctx) {
   }
 }
 
-// 管道远程执行（curl/wget 输出交给解释器）——pipeline 全序列，任一解释器即拦
+// ==== 管道远程执行（curl/wget 输出交给解释器） ====
+// 目的：网络下载工具（curl/wget）的输出若直接交给解释器（sh/bash/python 等）执行，
+//       等于执行未知远程代码——无条件 dead。
+// 实现：
+//   1. 遍历语法树全部 pipeline 节点；
+//   2. 对每个 pipeline 取命令名序列 plNames（含执行器剥离后的真实名）；
+//   3. 找 curl/wget 位置 i，向后扫 j（i 之后的每个命令）；
+//   4. 若 j 处是执行器包装（EXEC_WRAPPERS：timeout/command/env 等），从它的参数中
+//      取第一个非选项非数字参数作为候选命令名（timeout 5 sh → sh），继续向后；
+//   5. 候选名命中 INTERPRETERS（sh/bash/python 等）→ dead。
+// 三重循环是语义必需：外层 pipeline、中层 curl 定位、内层执行器剥离链。
 function judgePipelineExec(ctx) {
   const { root } = ctx;
   const pipelines = descendantsOfType(root, 'pipeline');
@@ -514,8 +524,10 @@ function judgePipelineExec(ctx) {
         for (let j = i + 1; j < plNames.length; j++) {
           let dst = plNames[j];
           let k = j;
-          // 执行器包装（timeout 5 sh 等）：语法树里 sh 是 timeout 的参数（非独立 command），
-          // 必须从执行器命令的参数中取候选命令名
+          // 执行器包装剥离：语法树里 sh 是 timeout 的参数（非独立 command），
+          // 必须从执行器命令的参数中取候选命令名；剥离一层后若仍是执行器则继续
+          // （timeout 5 env sh → env 的参数再取）。cand 过滤：非选项（- 开头）、
+          // 非数字（timeout 5 的 5）、非 number 节点。
           while (k < plNames.length && EXEC_WRAPPERS.test(dst)) {
             const wArgs = argsOf(plCmds[k]);
             const cand = wArgs.find((a) => !a.text.startsWith('-') && !/^\d+[smhd]?$/.test(a.text) && a.type !== 'number');
@@ -554,7 +566,17 @@ function judgeFilterCombo(ctx) {
   }
 }
 
-// 解释器从 heredoc 读取脚本（sh << EOF、<<EOF sh 前缀形态等）
+// ==== 解释器从 heredoc 读取脚本 ====
+// 目的：解释器从 heredoc 读取内容执行（sh << EOF / <<EOF sh），脚本内容作为代码
+//       执行、内容不可审——dead。cat << EOF（非解释器）放行。
+// 实现（双形态判定）：
+//   1. 遍历语法树全部 heredoc_redirect 节点；
+//   2. 向上找父 redirected_statement（含该 heredoc 的命令容器）；
+//   3. 形态一（后缀）：容器内有 command（如 sh << EOF）→ 取 command 名；
+//      若该命令是执行器包装（EXEC_WRAPPERS）→ 从参数取候选解释器名（timeout 5 sh 形态）；
+//   4. 形态二（前缀）：容器内无 command（如 <<EOF sh）→ heredoc_redirect 内
+//      第一个 word 是解释器（实测树结构：heredoc_redirect(<<, heredoc_start, word, ...)）；
+//   5. 候选名命中 INTERPRETERS → dead。
 function judgeHeredoc(ctx) {
   const { root } = ctx;
   const heredocs = descendantsOfType(root, 'heredoc_redirect');
@@ -566,7 +588,7 @@ function judgeHeredoc(ctx) {
     const stCmds = descendantsOfType(st, 'command');
     let hdName = '';
     if (stCmds.length > 0) {
-      // 标准形态：redirected_statement(command(sh), heredoc_redirect)
+      // 后缀形态：redirected_statement(command(sh), heredoc_redirect)
       hdName = commandNameOf(stCmds[0]);
       if (EXEC_WRAPPERS.test(hdName)) {
         const hdArgs = argsOf(stCmds[0]);
@@ -608,10 +630,15 @@ function judgeParamInterpreter(ctx) {
 }
 
 // ============ 主流程 ============
+// 四段顺序执行（顺序有语义）：
+//   解析 → 阶段一（命令替换全局） → 阶段二（逐命令分派） → 阶段三（跨命令判定） → finalDecision
 function analyze(cmdText) {
   const r = parse(cmdText, { timeoutMs: 200, maxNodes: 50000 });
   if (!r.ok) {
-    // 解析预算耗尽（aborted）：降级为正则兜底扫描关键危险模式，宁拦勿放
+    // ==== 解析降级（tree-sitter 预算耗尽/aborted）====
+    // 语法树不可用时无法走阶段一/二/三，改为正则兜底扫最高危模式（宁拦勿放）：
+    // rm（删除）/解释器 -c（内联执行）/$()（命令替换）/重启关机/git push（越权推送）。
+    // 与语法树路径互斥：r.ok 时走阶段一/二/三，此处只服务解析失败场景。
     if (/rm(\s|$)/.test(cmdText)) hit('dead', 6, '直接删除（rm，不可逆；删文件请用 gio trash 丢回收站）', '彻底不可逆');
     if (/(^|\s)(eval|bash|sh|zsh|dash)\s+(-c|--command)/.test(cmdText)) hit('dead', 14, '解释器内联执行（代码内容不可审）', '任意代码执行');
     if (/\$\(/.test(cmdText)) hit('dead', 14, '命令替换 $(...)（动态构造命令，用户不可审）', '任意代码执行');
@@ -627,14 +654,20 @@ function analyze(cmdText) {
   // 统一上下文（judge/stage 共用）
   const ctx = { name: '', base: '', args: [], redirs: [], cmdText, root, allCmds, hasSubstitution, gitlogSeen };
 
-  // 阶段一：命令替换全局（最早，任何命令含即拦）
+  // ==== 阶段一：命令替换全局 ====
+  // 最早执行：任何命令含 command_substitution 节点（$()/反引号/双引号内嵌/嵌套）即 dead。
+  // 在分派循环前拦截，保证 judgeCodeExec 无需重复检查（2026-08-16 删除该死代码）。
   judgeSubstitution(ctx);
 
-  // 阶段二：逐命令分派（含执行器剥离与 git log 场景标记）
+  // ==== 阶段二：逐命令分派 ====
+  // 对语法树每个 command 节点：取命令名 → 执行器剥离（EXEC_WRAPPERS 包装取真实命令）→
+  // basename 归一（/sbin/reboot → reboot）→ 查 COMMAND_RULES 分派表 → 逐个 judge(ctx)。
+  // 未登记命令默认 [judgeAux]（提权/远程/系统状态等辅助规则）。
   for (const cmd of allCmds) {
     let name = commandNameOf(cmd);
     let args = argsOf(cmd);
-    // 执行器剥离（command/exec/env/nice/timeout 等包装）——真实命令名取第一个非选项/非数字/非赋值参数
+    // 执行器剥离：command/exec/env/nice/timeout 等包装后跟真实命令（timeout 5 git status），
+    // 取第一个非选项（- 开头）/非数字（timeout 的 5）/非赋值（LANG=C）参数作为真实命令名。
     if (EXEC_WRAPPERS.test(name)) {
       const cand = args.find((a) => !a.text.startsWith('-') && !/^\d+[smhd]?$/.test(a.text) && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a.text) && a.type !== 'number');
       if (cand !== undefined) {
@@ -643,7 +676,7 @@ function analyze(cmdText) {
       }
     }
     const base = baseName(name);
-    // git log 场景标记（供 head/tail 用 50 阈值）
+    // git log 场景标记：供 head/tail 用 50 阈值（git log | head -60 放行，普通 head -60 拦）
     if (base === 'git' && gitSubcmd(args) === 'log') gitlogSeen = true;
 
     // 统一按 basename 判定（/sbin/reboot → reboot）——judge 全部用 ctx.name 与命令名单比较
@@ -657,7 +690,10 @@ function analyze(cmdText) {
     for (const j of judges) j(ctx);
   }
 
-  // 阶段三：跨命令判定（顺序 = 数组顺序，与旧版一致）
+  // ==== 阶段三：跨命令判定 ====
+  // 单命令内判定（阶段二）覆盖不到的组合形态，按顺序执行（顺序 = 数组顺序，与旧版一致）：
+  //   裸重定向（> file 清空）→ 管道远程执行（curl|sh）→ 组合筛选（grep|grep）→
+  //   heredoc 解释器（sh << EOF）→ 参数位置解释器（find -exec sh -c）。
   judgeBareRedirect(ctx);
   judgePipelineExec(ctx);
   judgeFilterCombo(ctx);
