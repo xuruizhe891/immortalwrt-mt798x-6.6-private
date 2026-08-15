@@ -24,6 +24,8 @@ export HOOK_MOUNT_POINT="/nonexistent-hook-mount"
 TEST_LOG=$(mktemp /tmp/hook-test-log-XXXXXX.md)
 export HOOK_LOG_FILE="$TEST_LOG"
 export HOOK_LOG=1
+TEST_STATE=$(mktemp /tmp/hook-test-state-XXXXXX.json)
+export HOOK_STATE_FILE="$TEST_STATE"
 
 PASS=0
 FAIL=0
@@ -310,6 +312,12 @@ EOF|||dead|||heredoc 前缀解释器'
   'node script.js|||allow|||node 脚本文件'
   'python3 -c "print(1)"|||dead|||解释器内联一律拦（内容不可审）'
   'node -e "console.log(1)"|||dead|||node 内联一律拦'
+  'node --eval "console.log(1)"|||dead|||node --eval 等价 -e 内联（2026-08-16 漏拦修复）'
+  'node --expose-gc script.js|||allow|||node 长选项非内联（2026-08-16 误拦修复）'
+  'node --version|||allow|||node 版本查询'
+  'ruby -r json script.rb|||allow|||ruby -r 是 require 非内联（2026-08-16 误拦修复）'
+  'python3 --version|||allow|||python 版本查询'
+  'python3 -V|||allow|||python 大写 V 版本'
   'perl -e "print 1"|||dead|||perl 内联一律拦'
   'python3 -c "import os; os.remove(/tmp/x)"|||dead|||python 删除 API'
   'python3 -c "import os; os.unlink(/tmp/x)"|||dead|||python unlink'
@@ -369,6 +377,7 @@ EOF|||allow|||heredoc 前缀 cat'
   'tail -f -n 5 file|||soft|||tail -f 带小数字'
   'sed -n "1,5p" file|||soft|||sed 跳读'
   'cut -c 1-5 file|||soft|||cut 字符截断'
+  'cut -c1-5 file|||soft|||cut 粘连字符截断（2026-08-16 漏拦修复）'
   'grep -m 5 pattern file|||soft|||grep 匹配数'
   'grep -m5 pattern file|||soft|||grep 粘连匹配数'
   'grep --max-count=5 pattern file|||soft|||grep 长选项'
@@ -427,6 +436,8 @@ EOF|||soft|||cat heredoc 写文件'
   'tee /tmp/x|||soft|||tee 写文件'
   'tee> /tmp/x|||soft|||tee 无空格'
   'sed -i s/a/b/ file|||soft|||sed 原地修改'
+  'sed -in s/a/b/ file|||soft|||sed -in 组合原地修改（2026-08-16 漏拦修复）'
+  'sed -i.bak s/a/b/ file|||soft|||sed -i 后缀备份原地修改'
   'perl -pi -e s/a/b/ file|||dead|||perl 内联原地修改（内容不可审，改文件用 Edit/Write）'
   'perl -pi file|||soft|||perl pi'
   'tr a b < f > out|||soft|||tr 重定向'
@@ -438,6 +449,7 @@ EOF|||soft|||cat heredoc 写文件'
   'awk> /tmp/x|||soft|||awk 无空格'
   'awk "{print \$1}"|||soft|||awk 物理禁用'
   'dd if=f of=/tmp/out|||soft|||dd 写文件'
+  'dd if=/dev/zero of= /dev/sda|||dead|||dd of= 空格形态写块设备（2026-08-16 分级修复）'
   'echo "x" | tee /tmp/.bug > /dev/null|||soft|||tee 管道写'
   'printf '\''%s\n'\'' "x" >> /tmp/.bug|||soft|||printf 追加'
   'cat <<EOF > /tmp/.bug
@@ -491,7 +503,7 @@ done
 
 # ============ 汇总 ============
 printf '\n结果: %d PASS / %d FAIL\n' "$PASS" "$FAIL"
-rm -f "$TEST_LOG"
+rm -f "$TEST_LOG" "$TEST_STATE"
 if [ "$FAIL" -gt 0 ]; then
   printf '失败用例:%b\n' "$FAILED_CASES"
   exit 1

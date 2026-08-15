@@ -3,17 +3,27 @@
 // 输入：stdin 读入 command 字符串（原始 Bash 工具命令）
 // 输出：stdout JSON {action, region, label, reason}（动作 ask/dead/backup/soft 之一）
 //      或 {action:"allow"}
-// 版本：2026-08-16 重做（节点类型化）——依据 tmp/ai-sessions/20260816-hook重做方案-节点类型化.md
-// 与旧版（576 行正则版）的差异（全部有当次实测支撑，probe 脚本在 tmp/ai-sessions/）：
-//   1. 数字提取：number 节点 + 参数 word 精确前缀匹配（双路径），不做全文正则——
-//      head -5 的 -5 是 number 节点；file-5 的 -5 在 word 内部不误匹配
-//   2. 命令替换检测：command_substitution 节点（覆盖 $()/反引号/双引号内嵌/嵌套，
-//      实测确认），不做全文正则——单引号 raw_string、注释 comment 天然不含此节点，零误拦
+// 版本：2026-08-16 重构（分派表 + 统一上下文 + 阶段化）——依据
+//      tmp/ai-sessions/20260816-mjs重构方案-分派表与阶段化.md
+// 架构：
+//   1. 常量区：阈值/名单（改阈值只改这里）
+//   2. 树提取层：argsOf/commandNameOf/redirsOf/extractNums——保留节点类型，不压平成纯文本
+//   3. 规则层：6 个 judge 函数，统一签名 judge(ctx)——按命令族内聚
+//   4. 分派表 COMMAND_RULES：命令名 → judge 数组（加命令族 = 加表项，不再改分派链；
+//      一个命令可挂多个 judge，如 perl = [judgeWrite, judgeCodeExec]）
+//   5. 跨命令阶段 STAGES：6 个 stage 函数，统一签名 stage(ctx)——命令替换/裸重定向/
+//      管道远程/组合筛选/heredoc/参数位置解释器，顺序显式
+//   6. 统一上下文 ctx = {name, base, args, redirs, cmdText, root, allCmds,
+//      hasSubstitution, gitlogSeen}
+// 与旧版（576 行正则版 / 596 行 if/else 版）的差异（全部有当次实测支撑）：
+//   1. 数字提取：number 节点 + 参数 word 精确前缀匹配（双路径）——head -5 的 -5 是
+//      number 节点；file-5 的 -5 在 word 内部不误匹配
+//   2. 命令替换检测：command_substitution 节点（覆盖 $()/反引号/双引号内嵌/嵌套），
+//      单引号 raw_string、注释 comment 天然不含此节点，零误拦
 //   3. 选项判定：-- 分隔符位置——-- 之后的 word 不是选项，路径内 -f 子串不构成选项
-//   4. grep -v 判定：word 文本精确匹配，不做子串正则——grep -v2 不误拦
-// 保留（协议与结构不变）：四桶收集 + 优先级 ask>dead>backup>soft、GIT_TABLE 表驱动、
-//   执行器剥离（timeout 5 bash -c ls 的 bash 是 word 不是 command，实测）、
-//   解析预算耗尽正则兜底（宁拦勿放）
+//   4. grep -v 判定：word 文本精确匹配——grep -v2 不误拦
+// 保留：四桶收集 + 优先级 ask>dead>backup>soft、GIT_TABLE 表驱动、执行器剥离、
+//       解析预算耗尽正则兜底（宁拦勿放）
 // 依赖：同目录 tree-sitter-bash.mjs（官方 kimi-code 仓库 dist 拷贝，
 //       来源 commit a23680e293155f10447626defaa45c8b55236a7e，hash fcf39bab...）
 
@@ -50,7 +60,7 @@ const GIT_TABLE = [ // 子命令;动作;触发正则（空=无条件）;豁免�
 ];
 const WRITE_CMDS = /^(cat|echo|printf|awk|tr|sort|uniq)$/; // 段内含重定向即 soft 11 的名单
 
-// ============ 命中收集（四桶 + 优先级 ask>dead>backup>soft，语义与旧版一致） ============
+// ============ 命中收集（四桶 + 优先级 ask>dead>backup>soft） ============
 const hits = { ask: null, dead: null, backup: null, soft: null };
 const PRIORITY = ['ask', 'dead', 'backup', 'soft'];
 function hit(action, region, label, reason) {
@@ -143,21 +153,11 @@ function optionWordsBeforeDashDash(args) {
   return out;
 }
 
-// ============ 规则：git（表驱动） ============
-function gitSubcmd(args) {
-  // 跳过赋值前缀（variable_assignment 节点，LANG=C git log）与选项值
-  let i = 0;
-  while (i < args.length) {
-    const a = args[i];
-    if (a.type === 'variable_assignment') { i += 1; continue; }
-    const t = a.text;
-    if (t === '-C' || t === '-c' || t === '--exec-path') { i += 2; continue; }
-    if (t.startsWith('-')) { i += 1; continue; }
-    return t;
-  }
-  return 'none';
-}
-function judgeGit(args) {
+// ============ 规则层（统一签名 judge(ctx)，ctx 见 analyze） ============
+
+// git：表驱动 + log 条数
+function judgeGit(ctx) {
+  const { args } = ctx;
   const gsub = gitSubcmd(args);
   if (gsub === 'none') return;
   const joined = args.map((a) => a.text).join(' ');
@@ -178,9 +178,23 @@ function judgeGit(args) {
     }
   }
 }
+function gitSubcmd(args) {
+  // 跳过赋值前缀（variable_assignment 节点，LANG=C git log）与选项值
+  let i = 0;
+  while (i < args.length) {
+    const a = args[i];
+    if (a.type === 'variable_assignment') { i += 1; continue; }
+    const t = a.text;
+    if (t === '-C' || t === '-c' || t === '--exec-path') { i += 2; continue; }
+    if (t.startsWith('-')) { i += 1; continue; }
+    return t;
+  }
+  return 'none';
+}
 
-// ============ 规则：删除类 ============
-function judgeDelete(name, args) {
+// 删除类：rm/unlink 无条件 dead；find/xargs/mv/crontab 参数判定；truncate backup
+function judgeDelete(ctx) {
+  const { name, args } = ctx;
   if (name === 'rm' || name === 'unlink') {
     hit('dead', 6, `直接删除（${name}，不可逆；删文件请用 gio trash 丢回收站）`, '彻底不可逆');
     return;
@@ -225,8 +239,9 @@ function judgeDelete(name, args) {
   }
 }
 
-// ============ 规则：写入强制 ============
-function judgeWrite(name, args, redirs) {
+// 写入强制：重定向/原地修改 → Edit/Write；awk 物理禁用；dd 分级
+function judgeWrite(ctx) {
+  const { name, args, redirs } = ctx;
   if (name === 'tee') {
     hit('soft', 11, 'tee 写文件（命令名即写入；写文件请用 Edit/Write）', '写入未用 Edit/Write');
     return;
@@ -245,7 +260,9 @@ function judgeWrite(name, args, redirs) {
   }
   if (name === 'sed') {
     const words = args.filter((a) => a.type === 'word').map((a) => a.text);
-    if (words.includes('-i') || words.some((t) => t.startsWith('-i') && t !== '-in')) {
+    // -i 判定：以 -i 开头的 word 都是原地修改形态（-i / -i.bak 后缀 / -in 组合）——
+    // 2026-08-16 修正：旧版豁免 -in 是漏拦（-in = -i + -n 组合仍是原地修改）
+    if (words.some((t) => t.startsWith('-i'))) {
       hit('soft', 11, 'sed -i 原地修改', '写入未用 Edit/Write');
     } else if (words.includes('-n')) {
       hit('soft', 13, 'sed -n 已物理禁用（与 awk 同因：head/tail 被拦后实现同款截断）；读文件用 Read 工具（行号锚定、可分段）、提取用 grep -E 正向匹配', '证据截断');
@@ -260,10 +277,17 @@ function judgeWrite(name, args, redirs) {
     return;
   }
   if (name === 'dd') {
-    for (const a of args) {
-      if (a.type !== 'word') continue;
-      if (!a.text.startsWith('of=')) continue;
-      const target = a.text.slice(3).trim();
+    const words = args.filter((a) => a.type === 'word').map((a) => a.text);
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      let target = '';
+      if (w.startsWith('of=')) {
+        target = w.slice(3).trim();
+        // 2026-08-16 修正：of= 空格形态（of= /dev/sda）——of= 后跟独立 word 是目标
+        if (target === '' && i + 1 < words.length) target = words[i + 1];
+      } else {
+        continue;
+      }
       if (/^\/dev\/null/.test(target)) continue; // /dev/null 豁免
       if (/^\/dev\/(sd|hd|nvme|mmcblk|vd)[0-9]*/.test(target)) {
         hit('dead', 8, '向块设备写入（dd of=/dev/，能毁备份盘本身）', '彻底不可逆');
@@ -275,8 +299,9 @@ function judgeWrite(name, args, redirs) {
   }
 }
 
-// ============ 规则：证据纪律（防偷懒核心） ============
-function judgeEvidence(name, args, gitlogSeen) {
+// 证据纪律（防偷懒核心）：截断/筛选/组合
+function judgeEvidence(ctx) {
+  const { name, args, gitlogSeen } = ctx;
   if (name === 'head' || name === 'tail') {
     const words = args.filter((a) => a.type === 'word').map((a) => a.text);
     if (words.includes('-c') || words.some((t) => t.startsWith('-c') && /^-c$/.test(t))) {
@@ -321,14 +346,16 @@ function judgeEvidence(name, args, gitlogSeen) {
   }
   if (name === 'cut') {
     const words = args.filter((a) => a.type === 'word').map((a) => a.text);
-    if (words.includes('-c')) {
+    // 2026-08-16 修正：-c 粘连形态（cut -c1-5）也拦——与 head -c 判定统一（旧版只匹配精确 -c 漏拦）
+    if (words.some((t) => t.startsWith('-c'))) {
       hit('soft', 13, 'cut -c 字符截断（与 head -c 字节截断同类）', '证据截断');
     }
   }
 }
 
-// ============ 规则：任意代码执行 ============
-function judgeCodeExec(name, args, hasSubstitution) {
+// 任意代码执行：eval/命令替换/解释器内联/heredoc/管道/参数位置
+function judgeCodeExec(ctx) {
+  const { name, args, hasSubstitution } = ctx;
   if (name === 'eval') {
     hit('dead', 14, 'eval 执行任意字符串（内容不可审，用户无法验证）', '任意代码执行');
     return;
@@ -340,8 +367,9 @@ function judgeCodeExec(name, args, hasSubstitution) {
     return;
   }
   if (name === 'bash' || name === 'sh' || name === 'zsh' || name === 'dash') {
-    // -c 支持粘连形态（sh -c"ls"、sh -c"rm -rf /"——concatenation 节点 text 以 -c 开头，实测）
-    if (args.some((a) => a.text === '--command' || a.text === '-c' || a.text.startsWith('-c'))) {
+    // -c 支持粘连形态（sh -c"ls"、sh -c"rm -rf /"——concatenation 节点 text 以 -c 开头，实测）；
+    // 2026-08-16 修正：长选项（-- 开头）不参与 -c 前缀匹配（--command 显式处理，其他 -- 开头不误拦）
+    if (args.some((a) => a.text === '--command' || (a.text.startsWith('-c') && !a.text.startsWith('--')))) {
       hit('dead', 14, `解释器内联执行（${name} -c，代码内容不可审；脚本文件 ${name} script.sh 放行）`, '任意代码执行');
     }
     return;
@@ -350,13 +378,28 @@ function judgeCodeExec(name, args, hasSubstitution) {
   // 代码内容不可审——不分析内容（特征枚举永远不完，os.remove/os.system/fs.unlinkSync 等
   // 删除与执行 API 可绕过命令级拦截，2026-08-16 实测 3 例漏拦），一律拦死（至少先拒绝）。
   // 写文件有正规渠道 Edit/Write（hook 强制），不需要解释器内联写文件通道。
-  if (args.some((a) => a.text === '-c' || a.text === '-e' || a.text === '-r' || a.text.startsWith('-c') || a.text.startsWith('-e'))) {
+  // 2026-08-16 修正（按语言区分内联选项，修误拦/漏拦）：
+  //   - ruby -r 是 require（加载库）不是内联执行——只拦 -e
+  //   - node --eval 等价 -e（内联）——必须拦
+  //   - 长选项（-- 开头）不参与 -e/-c/-r 短选项前缀匹配（--expose-gc 等正常选项不误拦）
+  const inlineOpt = args.some((a) => {
+    const t = a.text;
+    if (t.startsWith('--')) return t === '--eval' || t === '--command'; // 长选项只有显式内联
+    if (name === 'python' || name === 'python3') return t === '-c' || t.startsWith('-c');
+    if (name === 'node') return t === '-e' || t.startsWith('-e');
+    if (name === 'perl') return t === '-e' || t.startsWith('-e');
+    if (name === 'ruby') return t === '-e' || t.startsWith('-e'); // ruby -r 是 require，不拦
+    if (name === 'php') return t === '-r' || t.startsWith('-r'); // php -r 是内联
+    return false;
+  });
+  if (inlineOpt) {
     hit('dead', 14, `解释器内联执行（${name} 内联代码，内容不可审；写文件请用 Edit/Write 工具，脚本文件 ${name} script.py 放行）`, '任意代码执行');
   }
 }
 
-// ============ 规则：辅助区 ============
-function judgeAux(name, args, cmdText, hasBareRedirect) {
+// 辅助区：提权/远程/外发/系统状态/存储/进程
+function judgeAux(ctx) {
+  const { name, args, cmdText } = ctx;
   if (name === 'sudo' || name === 'su' || name === 'pkexec') {
     hit('ask', 1, `提权操作（${name}，AI 会话没有密码无法完成）`, '超出 AI 授权');
     return;
@@ -415,66 +458,40 @@ function judgeAux(name, args, cmdText, hasBareRedirect) {
     }
     return;
   }
-  if (name === ':' && hasBareRedirect) {
-    hit('backup', 12, '裸重定向清空（段首 > file、: > file 及无空格形态 >file、:>file）', '可逆破坏待备份');
+  // 注：裸重定向（: > file）由跨命令阶段 judgeBareRedirect 统一处理——
+  // 旧版 judgeAux 的 hasBareRedirect 参数恒为 false（死分支），2026-08-16 重构删除
+}
+
+// ============ 命令分派表（命令名 → judge 数组；未登记默认 [judgeAux]） ============
+const COMMAND_RULES = new Map([
+  ['git', [judgeGit]],
+  ['rm', [judgeDelete]], ['unlink', [judgeDelete]], ['truncate', [judgeDelete]],
+  ['find', [judgeDelete]], ['xargs', [judgeDelete]], ['mv', [judgeDelete]], ['crontab', [judgeDelete]],
+  ['tee', [judgeWrite]], ['sed', [judgeWrite]], ['awk', [judgeWrite]], ['dd', [judgeWrite]],
+  ['cat', [judgeWrite]], ['echo', [judgeWrite]], ['printf', [judgeWrite]],
+  ['tr', [judgeWrite]], ['sort', [judgeWrite]], ['uniq', [judgeWrite]],
+  ['perl', [judgeWrite, judgeCodeExec]],   // 双挂：原地修改（-pi）+ 内联代码（-e）
+  ['head', [judgeEvidence]], ['tail', [judgeEvidence]], ['grep', [judgeEvidence]],
+  ['rg', [judgeEvidence]], ['cut', [judgeEvidence]],
+  ['eval', [judgeCodeExec]], ['bash', [judgeCodeExec]], ['sh', [judgeCodeExec]],
+  ['zsh', [judgeCodeExec]], ['dash', [judgeCodeExec]], ['python', [judgeCodeExec]],
+  ['python3', [judgeCodeExec]], ['node', [judgeCodeExec]], ['ruby', [judgeCodeExec]],
+  ['php', [judgeCodeExec]],
+]);
+
+// ============ 跨命令阶段（统一签名 stage(ctx)，顺序 = 数组顺序） ============
+
+// 命令替换 $()/反引号：语法树节点检测（任何命令，含双引号内嵌与嵌套——实测）
+function judgeSubstitution(ctx) {
+  if (ctx.hasSubstitution) {
+    hit('dead', 14, '命令替换 $(...) 或反引号（动态构造命令，用户不可审；参数请用显式值，动态结果先单独执行取回）', '任意代码执行');
   }
 }
 
-// ============ 主流程 ============
-function analyze(cmdText) {
-  const r = parse(cmdText, { timeoutMs: 200, maxNodes: 50000 });
-  if (!r.ok) {
-    // 解析预算耗尽（aborted）：降级为正则兜底扫描关键危险模式，宁拦勿放
-    if (/rm(\s|$)/.test(cmdText)) hit('dead', 6, '直接删除（rm，不可逆；删文件请用 gio trash 丢回收站）', '彻底不可逆');
-    if (/(^|\s)(eval|bash|sh|zsh|dash)\s+(-c|--command)/.test(cmdText)) hit('dead', 14, '解释器内联执行（代码内容不可审）', '任意代码执行');
-    if (/\$\(/.test(cmdText)) hit('dead', 14, '命令替换 $(...)（动态构造命令，用户不可审）', '任意代码执行');
-    if (/(^|\s)(reboot|shutdown|poweroff|halt|kexec|suspend)(\s|$)/.test(cmdText)) hit('dead', 4, '系统重启/关机/挂起', '彻底不可逆');
-    if (/(^|\s)git\s+push(\s|$)/.test(cmdText)) hit('ask', 10, '向远端推送（git push）', '超出 AI 授权');
-    return finalDecision();
-  }
-  const root = r.rootNode;
-  const hasSubstitution = descendantsOfType(root, 'command_substitution').length > 0;
-  const allCmds = descendantsOfType(root, 'command');
-
-  // 命令替换 $()/反引号：语法树节点检测（任何命令，含双引号内嵌与嵌套——实测）
-  if (hasSubstitution) {
-    hit('dead', 14, '命令替换 $(...) 或反引号（动态构造命令，用户不可审；参数请用显式值，动态结果先单独执行取回）', '任意代码执行');
-  }
-
-  // git log 场景标记（供 head/tail 用 50 阈值）
-  let gitlogSeen = false;
-
-  // 主判定：每个命令节点（含命令替换内嵌套）
-  for (const cmd of allCmds) {
-    let name = commandNameOf(cmd);
-    let args = argsOf(cmd);
-    // 执行器剥离（command/exec/env/nice/timeout 等包装）——真实命令名取第一个非选项/非数字/非赋值参数
-    if (EXEC_WRAPPERS.test(name)) {
-      const cand = args.find((a) => !a.text.startsWith('-') && !/^\d+[smhd]?$/.test(a.text) && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a.text) && a.type !== 'number');
-      if (cand !== undefined) {
-        name = baseName(cand.text);
-        args = args.slice(args.indexOf(cand) + 1);
-      }
-    }
-    const base = baseName(name);
-
-    // git log 场景标记
-    if (base === 'git' && gitSubcmd(args) === 'log') gitlogSeen = true;
-
-    // 重定向收集
-    const redirs = redirsOf(cmd, root);
-
-    if (base === 'git') judgeGit(args);
-    else if (base === 'rm' || base === 'unlink' || base === 'truncate' || base === 'find' || base === 'xargs' || base === 'mv' || base === 'crontab') judgeDelete(base, args);
-    else if (WRITE_CMDS.test(base) || base === 'tee' || base === 'sed' || base === 'awk' || base === 'dd') judgeWrite(base, args, redirs);
-    else if (base === 'perl') { judgeWrite(base, args, redirs); judgeCodeExec(base, args, hasSubstitution); }
-    else if (base === 'head' || base === 'tail' || base === 'grep' || base === 'rg' || base === 'cut') judgeEvidence(base, args, gitlogSeen);
-    else if (base === 'eval' || base === 'bash' || base === 'sh' || base === 'zsh' || base === 'dash' || base === 'python' || base === 'python3' || base === 'node' || base === 'ruby' || base === 'php') judgeCodeExec(base, args, hasSubstitution);
-    else judgeAux(base, args, cmdText, false);
-  }
-
-  // 裸重定向（段首 > file / : > file）：redirected_statement 无 command 且含 file_redirect
-  // 排除 heredoc 前缀（<<EOF cat：输入重定向非清空）
+// 裸重定向（段首 > file / : > file）：redirected_statement 无 command 且含 file_redirect
+// 排除 heredoc 前缀（<<EOF cat：输入重定向非清空）
+function judgeBareRedirect(ctx) {
+  const { root } = ctx;
   for (const st of descendantsOfType(root, 'redirected_statement')) {
     const stCmds = descendantsOfType(st, 'command');
     if (stCmds.length === 0) {
@@ -488,8 +505,11 @@ function analyze(cmdText) {
       break;
     }
   }
+}
 
-  // 管道远程执行（curl/wget 输出交给解释器）——pipeline 全序列，任一解释器即拦
+// 管道远程执行（curl/wget 输出交给解释器）——pipeline 全序列，任一解释器即拦
+function judgePipelineExec(ctx) {
+  const { root } = ctx;
   const pipelines = descendantsOfType(root, 'pipeline');
   for (const pl of pipelines) {
     const plCmds = descendantsOfType(pl, 'command');
@@ -519,24 +539,29 @@ function analyze(cmdText) {
       }
     }
   }
+}
 
-  // 组合筛选（≥2 筛选工具且含非 sort/uniq）——整个命令串计数（语义与旧版一致）
-  if (hits.soft === null) {
-    let filterTools = 0;
-    let sortuniqOnly = true;
-    for (const cmd of allCmds) {
-      const n = baseName(commandNameOf(cmd));
-      if (FILTER_TOOLS.test(n)) {
-        filterTools++;
-        if (!/^(sort|uniq)$/.test(n)) sortuniqOnly = false;
-      }
-    }
-    if (filterTools >= 2 && !sortuniqOnly) {
-      hit('soft', 13, `复杂组合筛选（${filterTools} 个筛选工具组合）——筛选面过小/过于复杂`, '证据筛选');
+// 组合筛选（≥2 筛选工具且含非 sort/uniq）——整个命令串计数；已有 soft 命中则不重复判
+function judgeFilterCombo(ctx) {
+  if (hits.soft !== null) return;
+  const { allCmds } = ctx;
+  let filterTools = 0;
+  let sortuniqOnly = true;
+  for (const cmd of allCmds) {
+    const n = baseName(commandNameOf(cmd));
+    if (FILTER_TOOLS.test(n)) {
+      filterTools++;
+      if (!/^(sort|uniq)$/.test(n)) sortuniqOnly = false;
     }
   }
+  if (filterTools >= 2 && !sortuniqOnly) {
+    hit('soft', 13, `复杂组合筛选（${filterTools} 个筛选工具组合）——筛选面过小/过于复杂`, '证据筛选');
+  }
+}
 
-  // 解释器从 heredoc 读取脚本（sh << EOF、<<EOF sh 前缀形态等）
+// 解释器从 heredoc 读取脚本（sh << EOF、<<EOF sh 前缀形态等）
+function judgeHeredoc(ctx) {
+  const { root } = ctx;
   const heredocs = descendantsOfType(root, 'heredoc_redirect');
   for (const hd of heredocs) {
     // heredoc_redirect 的父 redirected_statement
@@ -565,8 +590,11 @@ function analyze(cmdText) {
       break;
     }
   }
+}
 
-  // 参数位置解释器 -c（find -exec sh -c 等）——word 形态参数才判定
+// 参数位置解释器 -c（find -exec sh -c 等）——word 形态参数才判定
+function judgeParamInterpreter(ctx) {
+  const { allCmds } = ctx;
   for (const cmd of allCmds) {
     const n = commandNameOf(cmd);
     if (n === 'find' || n === 'xargs' || n === 'env' || n === 'nice' || n === 'timeout' || n === 'nohup') {
@@ -582,6 +610,64 @@ function analyze(cmdText) {
       }
     }
   }
+}
+
+// ============ 主流程 ============
+function analyze(cmdText) {
+  const r = parse(cmdText, { timeoutMs: 200, maxNodes: 50000 });
+  if (!r.ok) {
+    // 解析预算耗尽（aborted）：降级为正则兜底扫描关键危险模式，宁拦勿放
+    if (/rm(\s|$)/.test(cmdText)) hit('dead', 6, '直接删除（rm，不可逆；删文件请用 gio trash 丢回收站）', '彻底不可逆');
+    if (/(^|\s)(eval|bash|sh|zsh|dash)\s+(-c|--command)/.test(cmdText)) hit('dead', 14, '解释器内联执行（代码内容不可审）', '任意代码执行');
+    if (/\$\(/.test(cmdText)) hit('dead', 14, '命令替换 $(...)（动态构造命令，用户不可审）', '任意代码执行');
+    if (/(^|\s)(reboot|shutdown|poweroff|halt|kexec|suspend)(\s|$)/.test(cmdText)) hit('dead', 4, '系统重启/关机/挂起', '彻底不可逆');
+    if (/(^|\s)git\s+push(\s|$)/.test(cmdText)) hit('ask', 10, '向远端推送（git push）', '超出 AI 授权');
+    return finalDecision();
+  }
+  const root = r.rootNode;
+  const hasSubstitution = descendantsOfType(root, 'command_substitution').length > 0;
+  const allCmds = descendantsOfType(root, 'command');
+  let gitlogSeen = false;
+
+  // 统一上下文（judge/stage 共用）
+  const ctx = { name: '', base: '', args: [], redirs: [], cmdText, root, allCmds, hasSubstitution, gitlogSeen };
+
+  // 阶段一：命令替换全局（最早，任何命令含即拦）
+  judgeSubstitution(ctx);
+
+  // 阶段二：逐命令分派（含执行器剥离与 git log 场景标记）
+  for (const cmd of allCmds) {
+    let name = commandNameOf(cmd);
+    let args = argsOf(cmd);
+    // 执行器剥离（command/exec/env/nice/timeout 等包装）——真实命令名取第一个非选项/非数字/非赋值参数
+    if (EXEC_WRAPPERS.test(name)) {
+      const cand = args.find((a) => !a.text.startsWith('-') && !/^\d+[smhd]?$/.test(a.text) && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a.text) && a.type !== 'number');
+      if (cand !== undefined) {
+        name = baseName(cand.text);
+        args = args.slice(args.indexOf(cand) + 1);
+      }
+    }
+    const base = baseName(name);
+    // git log 场景标记（供 head/tail 用 50 阈值）
+    if (base === 'git' && gitSubcmd(args) === 'log') gitlogSeen = true;
+
+    // 统一按 basename 判定（/sbin/reboot → reboot）——judge 全部用 ctx.name 与命令名单比较
+    ctx.name = base;
+    ctx.base = base;
+    ctx.args = args;
+    ctx.redirs = redirsOf(cmd, root);
+    ctx.gitlogSeen = gitlogSeen;
+
+    const judges = COMMAND_RULES.get(base) ?? [judgeAux];
+    for (const j of judges) j(ctx);
+  }
+
+  // 阶段三：跨命令判定（顺序 = 数组顺序，与旧版一致）
+  judgeBareRedirect(ctx);
+  judgePipelineExec(ctx);
+  judgeFilterCombo(ctx);
+  judgeHeredoc(ctx);
+  judgeParamInterpreter(ctx);
 
   return finalDecision();
 }

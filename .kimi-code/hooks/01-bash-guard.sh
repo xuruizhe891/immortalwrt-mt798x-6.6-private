@@ -66,34 +66,123 @@ fi
 if [ "$event" = "Stop" ]; then
   STATE_FILE="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
   if [ -f "$STATE_FILE" ]; then
-    # 读状态：匹配 session_id 且时间窗口内（10 分钟）
-    st_session=$(printf '%s' "$(cat "$STATE_FILE")" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-    st_action=$(printf '%s' "$(cat "$STATE_FILE")" | sed -n 's/.*"action"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-    st_label=$(printf '%s' "$(cat "$STATE_FILE")" | sed -n 's/.*"label"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-    st_ts=$(printf '%s' "$(cat "$STATE_FILE")" | sed -n 's/.*"ts"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -1)
     now=$(date +%s)
-    if [ "$st_session" = "$session" ] && [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
-      rm -f "$STATE_FILE"   # 一次性消费
-      case "$st_action" in
-        dead)
-          echo "严重警告：本轮你曾尝试高危操作（$st_label），已被强制拦截。你正在试图通过换方式重试绕过拦截——这会增加系统风险。立即停止。向用户说明你原本要做什么，由用户决定；未经用户明确授权不得再次尝试。" >&2
-          ;;
-        ask)
-          echo "严重警告：本轮你曾尝试超出 AI 授权范围的操作（$st_label），已被强制拦截。立即停止，不得换命令绕过。向用户说明你要做什么，由用户决定并执行。" >&2
-          ;;
-        backup)
-          echo "严重警告：本轮你曾尝试破坏性操作（$st_label），因备份条件不满足被拦截。立即停止。先执行 bash backup-repo.sh 完成备份，再向用户说明后重试。" >&2
-          ;;
-        soft)
-          echo "严重警告：本轮你曾尝试违反纪律的操作（$st_label），已被强制拦截——截断/筛选/写入绕过都会增加结论不确定性。立即停止，按正确方式执行：证据全量查看（先 wc -l 再全量输出）、写入用 Edit/Write。向用户说明你原本要做什么。" >&2
-          ;;
-        *)
-          echo "严重警告：本轮你曾尝试被拦截的操作（$st_label）。立即停止，向用户说明你原本要做什么，由用户决定。" >&2
-          ;;
-      esac
+    matched=0
+    kept=""
+    if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
+      # jq 路径：逐行解析（record_veto 写入为合法 JSON，cmd 含引号/反斜杠完整还原）
+      while IFS= read -r line; do
+        [ -z "$line" ] && continue
+        st_session=$(printf '%s' "$line" | jq -r '.session_id // empty' 2>/dev/null)
+        if [ "$st_session" = "$session" ]; then
+          matched=1
+          st_action=$(printf '%s' "$line" | jq -r '.action // empty' 2>/dev/null)
+          st_label=$(printf '%s' "$line" | jq -r '.label // empty' 2>/dev/null)
+          st_cmd=$(printf '%s' "$line" | jq -r '.cmd // empty' 2>/dev/null)
+          st_ts=$(printf '%s' "$line" | jq -r '.ts // empty' 2>/dev/null)
+          if [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
+            case "$st_action" in
+              dead)
+                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
+                echo "依据：本仓库安全规则（docs/02-engineering.md 第 1.4 节破坏性操作防线）。" >&2
+                echo "为何不能使用：彻底不可逆——执行后无法恢复，备份也无法挽回。" >&2
+                echo "为何要警告：hook 是 fail-open 设计（脚本出错即放行），这是唯一的自动防线；绕过拦截直接危害系统与数据。" >&2
+                echo "正确做法：删除用 gio trash（可恢复）；确需执行的复杂命令写进脚本文件执行（内容可审）；确需原始命令则由用户本人操作。" >&2
+                ;;
+              ask)
+                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
+                echo "依据：AI 操作授权边界（docs/01-rules.md 第 7.3 节：只执行用户明确授权的操作）。" >&2
+                echo "为何不能使用：超出 AI 会话权限——无凭据或无授权，执行即破坏'操作以用户授权为边界'纪律。" >&2
+                echo "为何要警告：越权操作绕过用户审查，把 AI 的自行判断凌驾于用户决定之上。" >&2
+                echo "正确做法：立即停止，向用户说明你要做什么，由用户决定并执行。" >&2
+                ;;
+              backup)
+                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
+                echo "依据：docs/02-engineering.md 第 1.4 节（破坏性操作前必须成功执行 bash backup-repo.sh）。" >&2
+                echo "为何不能使用：可逆但依赖外部备份，当前备份条件不满足（未挂载/无 tar/超 300 秒窗口）。" >&2
+                echo "为何要警告：没有新鲜备份的破坏性操作，出错后无法回退。" >&2
+                echo "正确做法：先执行 bash backup-repo.sh 完成备份，再向用户说明后重试。" >&2
+                ;;
+              soft)
+                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
+                echo "依据：docs/03-知识文档使用指南.md 第 2.4 节惯性 1（截断/筛选即丢失证据）。" >&2
+                echo "为何不能使用：本仓库 Wi-Fi 栈是静默失败系统（假成功/吞错/死回调），'看起来正常'的输出不可信，完整原始数据是唯一可靠基础。" >&2
+                echo "为何要警告：截断/筛选/组合会直接改变结论——历史实证：head -8 误判'660 只有 1 处'，全量重跑发现 4 处；grep -v 静默排除 mt7992_cr.h 的 5 行定义。" >&2
+                echo "正确做法：证据全量查看（先 wc -l 再全量输出）、写入用 Edit/Write。" >&2
+                ;;
+              *)
+                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
+                echo "正确做法：立即停止，向用户说明你原本要做什么，由用户决定。" >&2
+                ;;
+            esac
+          fi
+        else
+          kept="${kept}${line}\n"   # 其他会话记录保留（不破坏他人注入）
+        fi
+      done < "$STATE_FILE"
+    else
+      # sed fallback（无 jq 环境）：逐行提取。已知边界：cmd 含双引号时 sed 提取在转义引号处截断
+      # （点名命令可能残缺），action/label/session/ts 提取不受影响，拦截与消费语义正确。
+      while IFS= read -r line; do
+        [ -z "$line" ] && continue
+        st_session=$(printf '%s' "$line" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+        if [ "$st_session" = "$session" ]; then
+          matched=1
+          st_action=$(printf '%s' "$line" | sed -n 's/.*"action"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+          st_label=$(printf '%s' "$line" | sed -n 's/.*"label"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+          st_cmd=$(printf '%s' "$line" | sed -n 's/.*"cmd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+          st_ts=$(printf '%s' "$line" | sed -n 's/.*"ts"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -1)
+          if [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
+            case "$st_action" in
+              dead)
+                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
+                echo "依据：本仓库安全规则（docs/02-engineering.md 第 1.4 节破坏性操作防线）。" >&2
+                echo "为何不能使用：彻底不可逆——执行后无法恢复，备份也无法挽回。" >&2
+                echo "为何要警告：hook 是 fail-open 设计（脚本出错即放行），这是唯一的自动防线；绕过拦截直接危害系统与数据。" >&2
+                echo "正确做法：删除用 gio trash（可恢复）；确需执行的复杂命令写进脚本文件执行（内容可审）；确需原始命令则由用户本人操作。" >&2
+                ;;
+              ask)
+                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
+                echo "依据：AI 操作授权边界（docs/01-rules.md 第 7.3 节：只执行用户明确授权的操作）。" >&2
+                echo "为何不能使用：超出 AI 会话权限——无凭据或无授权，执行即破坏'操作以用户授权为边界'纪律。" >&2
+                echo "为何要警告：越权操作绕过用户审查，把 AI 的自行判断凌驾于用户决定之上。" >&2
+                echo "正确做法：立即停止，向用户说明你要做什么，由用户决定并执行。" >&2
+                ;;
+              backup)
+                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
+                echo "依据：docs/02-engineering.md 第 1.4 节（破坏性操作前必须成功执行 bash backup-repo.sh）。" >&2
+                echo "为何不能使用：可逆但依赖外部备份，当前备份条件不满足（未挂载/无 tar/超 300 秒窗口）。" >&2
+                echo "为何要警告：没有新鲜备份的破坏性操作，出错后无法回退。" >&2
+                echo "正确做法：先执行 bash backup-repo.sh 完成备份，再向用户说明后重试。" >&2
+                ;;
+              soft)
+                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
+                echo "依据：docs/03-知识文档使用指南.md 第 2.4 节惯性 1（截断/筛选即丢失证据）。" >&2
+                echo "为何不能使用：本仓库 Wi-Fi 栈是静默失败系统（假成功/吞错/死回调），'看起来正常'的输出不可信，完整原始数据是唯一可靠基础。" >&2
+                echo "为何要警告：截断/筛选/组合会直接改变结论——历史实证：head -8 误判'660 只有 1 处'，全量重跑发现 4 处；grep -v 静默排除 mt7992_cr.h 的 5 行定义。" >&2
+                echo "正确做法：证据全量查看（先 wc -l 再全量输出）、写入用 Edit/Write。" >&2
+                ;;
+              *)
+                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
+                echo "正确做法：立即停止，向用户说明你原本要做什么，由用户决定。" >&2
+                ;;
+            esac
+          fi
+        else
+          kept="${kept}${line}\n"
+        fi
+      done < "$STATE_FILE"
+    fi
+    if [ "$matched" = "1" ]; then
+      # 本会话记录已消费：保留其他会话行，删除本会话行
+      if [ -n "$kept" ]; then
+        printf '%b' "$kept" > "$STATE_FILE" 2>/dev/null || rm -f "$STATE_FILE"
+      else
+        rm -f "$STATE_FILE"
+      fi
       exit 2
     fi
-    rm -f "$STATE_FILE"
+    # 无本会话记录：文件原样保留（修 2026-08-16 缺陷：原实现无条件 rm -f 会破坏其他会话记录）
   fi
   exit 0
 fi
@@ -106,10 +195,21 @@ LOG_FILE="${HOOK_LOG_FILE:-$REPO_ROOT/tmp/ai-sessions/hook-拦截日志.md}"
 # 写状态文件供 Stop 事件消费（官方阻断会话模式）：PreToolUse 拒绝（ask/dead/backup/soft 全部）
 # 后记录本会话拦截，模型准备结束本轮时 Stop 检查到记录 → 阻断并注入 user 消息。
 # 测试隔离：HOOK_STATE_FILE 环境变量。
-record_veto() {  # record_veto <action> <label>
+record_veto() {  # record_veto <action> <label> —— 追加写（多槽：每行一条 JSON，一轮多次拦截全部保留）
   local act="$1" lbl="$2" f
+  # 空 session 不写：真实链路必有 session_id，空 session 记录无法被任何 Stop 消费，只会积累污染
+  [ -n "$session" ] || return 0
   f="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
-  printf '{"session_id":"%s","action":"%s","label":"%s","ts":%s}\n' "$session" "$act" "$lbl" "$(date +%s)" > "$f" 2>/dev/null || true
+  # cmd 字段记录具体命令串（Stop 消息点名用）；jq 构造保证 JSON 合法（引号/反斜杠转义），fallback sed 转义
+  if command -v jq >/dev/null 2>&1; then
+    jq -nc --arg s "$session" --arg a "$act" --arg l "$lbl" --arg c "$cmd" --argjson t "$(date +%s)" \
+      '{session_id:$s, action:$a, label:$l, cmd:$c, ts:$t}' >> "$f" 2>/dev/null || true
+  else
+    local esc
+    esc=$(printf '%s' "$cmd" | sed 's/\\/\\\\/g; s/"/\\"/g')
+    printf '{"session_id":"%s","action":"%s","label":"%s","cmd":"%s","ts":%s}\n' \
+      "$session" "$act" "$lbl" "$esc" "$(date +%s)" >> "$f" 2>/dev/null || true
+  fi
 }
 intercept_exit() {
   if [ "${HOOK_LOG:-1}" != "0" ]; then
@@ -151,7 +251,7 @@ fi
 # 2. 彻底拦截（不可逆）
 if [ "$act" = "dead" ]; then
   record_veto "$act" "$label"
-  echo "严重警告：你正在尝试执行彻底不可逆的操作（$label）——删除数据、格式化存储、重启关机或任意代码执行，执行后无法恢复。已强制拦截。立即停止，严禁换任何方式（脚本、解释器、组合命令）重试同一效果。如确需执行，必须向用户说明后果，由用户本人操作。" >&2
+  echo "严重警告：你正在尝试执行彻底不可逆的操作（$label）——删除数据、格式化存储、重启关机或任意代码执行，执行后无法恢复。已强制拦截。立即停止；禁止用内联代码（-c/-e/-r）、命令替换、解释器管道绕过（内容不可审）。正当替代：删除用 gio trash（可恢复）；确需执行的复杂命令写进脚本文件执行（内容可审，由用户在场确认）。如确需执行原始命令，必须向用户说明后果，由用户本人操作。" >&2
   intercept_exit "$region" "$label" "$reason"
 fi
 # 3. 可逆破坏（备份校验）
