@@ -158,3 +158,15 @@ bash-analyzer.mjs（node 分析器，约 350 行）
 - 外壳 67 行分析器异常静默（2>/dev/null + fail-open）——错误吞没审计项，改进（写拦截日志）待定
 - test-hooks-old-366.sh 临时文件在 hooks 目录（清理待用户授权）
 - 冒烟/调试脚本（tsb-verify.mjs/tsb-debug.mjs/test-analyzer-smoke.mjs）在 tmp/ai-sessions/（保留作线索）
+
+### 7.5 复杂嵌套形态补充（2026-08-16，用户灵魂自问后补做）
+- 教训：测试形态假设不能停留在简单形态（su -、rm -rf /、head -5 file）；hook 要防的是
+  "日常偷懒 + 专业写复杂命令的 AI"（嵌套选项/提权组合/多命令链）。自构造简单用例 = 简单自证，
+  违反审计"证据充分且适当"。
+- 实测 35 个复杂形态（tmp/ai-sessions/test-complex-forms.mjs）：34/35 通过——语法树核心
+  经受住复杂形态考验（提权组合 su -c/sudo -u/pkexec env、删除 rm --recursive/find -exec +/
+  xargs -I/花括号、git 多选项/GIT_DIR 前缀、解释器嵌套 subprocess/bash -c 复合、管道链
+  curl|sudo bash/wget|tee|bash、系统/存储/写入/证据纪律复杂形态）。
+- 唯一未覆盖：`curl -o /tmp/f && sh /tmp/f`（下载后执行）——候选新规则（curl/wget 下载文件
+  后同一命令串内 sh/bash 执行），与 curl|sh 同风险，待用户裁决后实现。
+- 33 个复杂形态已补入正式矩阵 test-hooks.sh K 组：236 PASS / 0 FAIL（2026-08-16 当次）。
