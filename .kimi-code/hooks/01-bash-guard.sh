@@ -53,7 +53,7 @@ fi
 
 # ============ 拦截日志与返回 ============
 REPO_ROOT=$(cd "$HOOK_DIR/../.." && pwd)
-LOG_FILE="$REPO_ROOT/tmp/ai-sessions/hook-拦截日志.md"
+LOG_FILE="${HOOK_LOG_FILE:-$REPO_ROOT/tmp/ai-sessions/hook-拦截日志.md}"
 intercept_exit() {
   if [ "${HOOK_LOG:-1}" != "0" ]; then
     printf '%s | 区域%s | %s | 命令: %s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$cmd" "$3" >> "$LOG_FILE" 2>/dev/null || true
