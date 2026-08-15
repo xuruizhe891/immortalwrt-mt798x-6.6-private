@@ -1,9 +1,9 @@
 # 20260816 hook 重构方案（tree-sitter-bash 分析层）
 
-## 1. 现状与问题（全部当次验证，2026-08-16）
+## 1. 现状与问题（重构前基线分析，2026-08-16）
 
-### 1.1 当前实现（已提交 24fef83216）
-- `.kimi-code/hooks/01-bash-guard.sh` 931 行，构成：
+### 1.1 重构前基线（提交 24fef83216，旧版 931 行）
+- `.kimi-code/hooks/01-bash-guard.sh` 931 行（重构前基线，2026-08-16 起新实现为 127 行外壳 + 549 行分析器）：
   - 词法扫描器 206 行（69-339）：逐字符状态机 + 递归扫描命令替换/反引号/进程替换
   - 工具函数 44 行（341-384）：strip_exec_seg/seg_word/extract_all_nums/git_subcmd
   - 核心区判定约 250 行（400-650）：git 表驱动/删除/写入强制/证据纪律/任意代码执行
@@ -87,19 +87,26 @@ bash-analyzer.mjs（node 分析器，约 350 行）
 | rsync --delete | judge_rsync（706-712） | 参数 --delete 且非 --dry-run → backup 12 |
 | 裸重定向 | judge_bare_gt（713-718） | 语法树：段首 redirect 且无 command（`> file`、`: > file`）→ backup 12 |
 
-### 3.1 行为契约不变（用户裁决，权威记录 3.3 节 14 条链）
+### 3.1 行为契约（用户裁决，权威记录 3.3 节 14 条链）
 - 阈值：head/tail 300（gitlog 场景 50，用户拍板）
 - rm 全形态/unlink 拦死；mv -f 拦死；crontab -r 拦死；git clean 拦死；push=ask
 - 命令替换无条件 dead（宁可多拦）；awk 物理全禁
 - 拦截日志机制保留；失败放行（fail-open）声明保留
 
-## 4. 测试矩阵设计（按目的×形态，替代历史堆积）
+### 3.2 行为变化登记（vs 重构前基线，2026-08-16 当次实测）
+| 变化 | 旧版 | 新版 | 理由 |
+|---|---|---|---|
+| `/dev/null` 豁免 | `echo hi > /dev/null` 也拦（段内含 >） | 放行 | /dev/null 非文件写入，写入强制语义不适用 |
+| 引号内 `>` | `echo "a > b"` 误拦（段内子串） | 放行 | 语法树 file_redirect 节点精确识别 |
+| 引号内字样 | `echo "sh -c"` 误拦（段内匹配） | 放行 | 语法树 string 节点不参与命令判定 |
+| 8 个回归修复 | 见 7.2 表 | — | 行为级对照暴露，全部当次实测确认 |
 
-- 矩阵轴：目的（机器安全/结论可验证）× 形态（危险/正当成对）
-- 每规则一组：危险形态（必须拦）+ 正当形态（必须放行）+ 边界形态
-- 断言方式：对 bash 外壳输入 JSON（工具形态调用），检查 exit code 与 stderr
-- 语法树级用例：node 分析器单测（直接 parse 断言裁决 JSON）
-- 全量：旧 366 用例迁移（按新矩阵重排，语义点不丢）——旧用例是"每轮修补的 bug"登记，作为回归基线保留
+## 4. 测试矩阵设计（实际执行：v3 数据驱动规则表，2026-08-16）
+
+- **v2 初版**（本节最初设计）：按"目的（机器安全/结论可验证）× 形态（危险/正当成对）"组织，断言 exit code + stderr 子串——执行中发现断言脆弱（文案一改就 FAIL）且 fail-open 假阳性无法检测
+- **v3 定版**（实际执行，`.kimi-code/hooks/test-hooks.sh`）：数据驱动规则表——每条规则一个 `danger/safe` 形态数组（删除/git/gitlog/系统/存储/进程/执行/授权/截断/筛选/写入 11 组），`run_table` 生成循环；断言用**独立拦截日志**（危险 = exit 2 + 日志新增；正当 = exit 0 + 日志无新增，防 fail-open 假阳性）；日志隔离 `HOOK_LOG_FILE` 环境变量（不污染真实拦截日志）；311 PASS / 0 FAIL（2026-08-16 当次）
+- 语法树级用例：`tmp/ai-sessions/test-analyzer-smoke.mjs`（56 用例，探索脚本）；正式分析器单测未整合（遗留登记）
+- 全量：旧 366 用例已作为行为对照基线跑过（365 PASS / 1 FAIL，唯一 FAIL 为旧测试机制假设过时）
 
 ## 5. 文档同步清单
 
@@ -113,19 +120,19 @@ bash-analyzer.mjs（node 分析器，约 350 行）
 
 1. ✅ 完整分析（本文件第 1 节，反例优先：tree-sitter-bash 实测 8 场景）
 2. ✅ 方案落盘（本文件）
-3. 读自己的计划对照（执行前）
+3. 读自己的计划对照（执行前）⚠️ 部分——当时只读前 30 行，完整重读 2026-08-16 晚补（发现 7 处过时已修正）
 4. 用户已特别授权重构（2026-08-16，"重构的必要授权我是允许的"）——免问
-5. 执行：
-   a. 拷贝 tree-sitter-bash dist → `.kimi-code/hooks/tree-sitter-bash.mjs`（记录来源 commit/hash）
-   b. 写 `bash-analyzer.mjs`（node 分析器 + 规则迁移）
-   c. 重写 `01-bash-guard.sh`（bash 外壳）
-   d. 重写测试矩阵 `test-hooks.sh` + 分析器单测
+5. 执行（已完成）：
+   a. ✅ 拷贝 tree-sitter-bash dist → `.kimi-code/hooks/tree-sitter-bash.mjs`（来源 commit a23680e29，hash fcf39bab，140200 字节）
+   b. ✅ 写 `bash-analyzer.mjs`（549 行，规则全迁移）
+   c. ✅ 重写 `01-bash-guard.sh`（127 行 bash 外壳，旧版 931 行减 87%）
+   d. ✅ 重写测试矩阵 `test-hooks.sh`（v3 数据驱动规则表，311 用例）
 6. 验证：
-   - 全量测试（新旧矩阵）
-   - 行为级对照：旧 931 行 vs 新实现逐区域语义对照（对照表）
-   - 真实链路：跑真实命令验证（含被拦的——观察 stderr 文本）
-   - 反例攻击：kill -KILL / dd /dev/null / git --exec-path / $(ls) 等
-   - 文档同步（第 5 节）
+   - ✅ 全量测试（v3 矩阵 311 PASS；冒烟 56 PASS；行为对照旧 366 用例 365 PASS）
+   - ✅ 行为级对照：旧 366 用例跑新实现（对照结果见 7.3，未另立对照表——366 用例本身即对照记录）
+   - ✅ 真实链路：rm/git push/head -5/git reset（备份校验）全链路验证
+   - ✅ 反例攻击：kill -KILL / dd /dev/null / git --exec-path / $(ls) 等（含于测试矩阵）
+   - ❌ 文档同步（第 5 节）：未做（遗留登记见 7.4）
 
 ## 7. 执行记录（2026-08-16 补——方案与执行脱节修正）
 
@@ -133,7 +140,7 @@ bash-analyzer.mjs（node 分析器，约 350 行）
 - a. 拷贝 tree-sitter-bash dist → `.kimi-code/hooks/tree-sitter-bash.mjs`（来源 commit a23680e29，hash fcf39bab，140200 字节）✓
 - b. 写 `bash-analyzer.mjs`（549 行，规则全迁移）✓
 - c. 重写 `01-bash-guard.sh`（127 行 bash 外壳，旧版 931 行减 87%）✓
-- d. 重写测试矩阵 `test-hooks.sh`（203 用例）+ 冒烟 `tmp/ai-sessions/test-analyzer-smoke.mjs`（56 用例）✓
+- d. 重写测试矩阵 `test-hooks.sh`（v2 初版 203 用例 → v3 定版 311 用例，数据驱动规则表）+ 冒烟 `tmp/ai-sessions/test-analyzer-smoke.mjs`（56 用例）✓
 
 ### 7.2 回归修复清单（行为级对照暴露，全部当次实测确认）
 | # | 缺陷 | 根因 | 修复 |
@@ -148,16 +155,17 @@ bash-analyzer.mjs（node 分析器，约 350 行）
 | 8 | `git --no-pager log \| head -60`/`git -C path log \| head -60` 误拦 | gitlogSeen 只查 `args[0] === 'log'` | 改用 gitSubcmd 判定 |
 
 ### 7.3 验证结果（2026-08-16 当次）
-- 新测试矩阵：203 PASS / 0 FAIL
-- 冒烟测试：56 PASS / 0 FAIL
+- 新测试矩阵：v2 初版 203 PASS → v3 定版 311 PASS / 0 FAIL（数据驱动规则表，独立日志断言）
+- 冒烟测试：56 PASS / 0 FAIL（`tmp/ai-sessions/test-analyzer-smoke.mjs`，探索脚本）
 - 行为级对照（旧 366 用例跑新实现）：365 PASS / 1 FAIL——唯一 FAIL 为旧测试"单文件复制到 /tmp"机制假设过时（新版三文件架构，副本缺分析器 fail-open），非行为缺陷；已在新矩阵补"cwd 无关"用例（绝对路径+任意 cwd）验证全局执行语义
 - 真实链路：rm/git push/head -5/git reset（备份校验）全链路验证 ✓
 
 ### 7.4 遗留登记（诚实，未做/待定）
 - 方案第 5 节文档同步：维护指南/权威记录/AGENTS.md 第 9 节/dosc 01 7.2 未做（待用户确认）
-- 外壳 67 行分析器异常静默（2>/dev/null + fail-open）——错误吞没审计项，改进（写拦截日志）待定
-- test-hooks-old-366.sh 临时文件在 hooks 目录（清理待用户授权）
-- 冒烟/调试脚本（tsb-verify.mjs/tsb-debug.mjs/test-analyzer-smoke.mjs）在 tmp/ai-sessions/（保留作线索）
+- 外壳分析器异常静默（2>/dev/null + fail-open）——错误吞没审计项，改进（写拦截日志）待定；注意外壳行号已漂移（HOOK_LOG_FILE 支持后），以当次 wc -l 为准
+- 正式分析器单测未整合（冒烟 56 用例为探索脚本，待整合进 test-hooks.sh 或独立 test-analyzer.mjs）
+- 调试脚本（tsb-verify.mjs/tsb-debug.mjs/test-complex-forms.mjs/test-analyzer-smoke.mjs）在 tmp/ai-sessions/（保留作线索）
+- 旧 366 用例对照基线已移入 `tmp/ai-sessions/20260816-test-hooks-旧版366用例-行为对照基线.sh`（2026-08-16 mv）
 
 ### 7.5 复杂嵌套形态补充（2026-08-16，用户灵魂自问后补做）
 - 教训：测试形态假设不能停留在简单形态（su -、rm -rf /、head -5 file）；hook 要防的是
@@ -169,4 +177,4 @@ bash-analyzer.mjs（node 分析器，约 350 行）
   curl|sudo bash/wget|tee|bash、系统/存储/写入/证据纪律复杂形态）。
 - 唯一未覆盖：`curl -o /tmp/f && sh /tmp/f`（下载后执行）——候选新规则（curl/wget 下载文件
   后同一命令串内 sh/bash 执行），与 curl|sh 同风险，待用户裁决后实现。
-- 33 个复杂形态已补入正式矩阵 test-hooks.sh K 组：236 PASS / 0 FAIL（2026-08-16 当次）。
+- 33 个复杂形态已补入正式矩阵 test-hooks.sh K 组（v2 当时 236 PASS）；后续 v3 重写为数据驱动规则表，复杂形态全部并入（311 PASS / 0 FAIL，2026-08-16 当次）。
