@@ -667,6 +667,8 @@ check '超窗口记录 Stop 不阻断 exit=0' "$code" '0'
 if [ -f "$TEST_STATE" ]; then check '超窗口记录被清理（文件删除）' 'no' 'yes'; else check '超窗口记录被清理（文件删除）' 'yes' 'yes'; fi
 
 # 10. 损坏 JSON 行（历史 %b 缺陷产物）：丢弃清理，合法异会话行保留（2026-08-16 缺陷修复）
+#     环境分叉：jq 路径可校验 JSON 合法性（非法行 → dirty 清理）；sed fallback 无法校验
+#     （sed 正则不解析 JSON，损坏行被当异会话保留）——已知能力边界，按环境断言
 printf '%s\n' '{"session_id":"s-other","action":"soft","label":"正常记录","cmd":"head -5 file","ts":1}' > "$TEST_STATE"
 printf '%s\n' '{"session_id":"s-other","action":"soft","label":"损坏记录","cmd":"grep -n \|if \[ -z \$X \]","ts":1}' >> "$TEST_STATE"
 printf '{"hook_event_name":"Stop","session_id":"s-diff"}' | bash "$HOOK" >/dev/null 2>&1
@@ -676,7 +678,12 @@ if [ -f "$TEST_STATE" ]; then
   n=$(grep -c '"label":"正常记录"' "$TEST_STATE")
   check '损坏行清理后合法行保留' "$n" '1'
   nbad=$(grep -c '"label":"损坏记录"' "$TEST_STATE")
-  check '损坏行被丢弃' "$nbad" '0'
+  if [ "${HOOK_NO_JQ:-0}" = "1" ]; then
+    # sed fallback 能力边界：无法校验 JSON 合法性，损坏行被当异会话保留（不注入不污染）
+    check '损坏行被丢弃（sed 边界：保留）' "$nbad" '1'
+  else
+    check '损坏行被丢弃' "$nbad" '0'
+  fi
 else
   check '损坏行清理后合法行保留' 'NOFILE' '1'
   check '损坏行被丢弃' 'NOFILE' '0'

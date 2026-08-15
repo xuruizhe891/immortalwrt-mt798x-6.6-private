@@ -105,6 +105,24 @@ emit_stop_warning() {  # emit_stop_warning <action> <cmd> <label>
   esac
 }
 
+# 状态文件字段提取（单一定义，jq/sed 双路径共用——2026-08-16 重构：消除双 while 循环重复）
+# 旧版 jq 路径与 sed 路径各写一个完整 while 循环（提取+三态+窗口判定），改逻辑要改两处；
+# 现只提取字段差异（jq vs sed），消费逻辑单写一遍。
+extract_field() {  # extract_field <field> <line> —— 输出字段值
+  local f="$1" ln="$2"
+  if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
+    printf '%s' "$ln" | jq -r --arg f "$f" '.[$f] // empty' 2>/dev/null
+  else
+    case "$f" in
+      session_id) printf '%s' "$ln" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      action)     printf '%s' "$ln" | sed -n 's/.*"action"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      label)      printf '%s' "$ln" | sed -n 's/.*"label"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      cmd)        printf '%s' "$ln" | sed -n 's/.*"cmd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      ts)         printf '%s' "$ln" | sed -n 's/.*"ts"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -1 ;;
+    esac
+  fi
+}
+
 if [ "$event" = "Stop" ]; then
   STATE_FILE="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
   if [ -f "$STATE_FILE" ]; then
@@ -113,58 +131,21 @@ if [ "$event" = "Stop" ]; then
     expired=0
     dirty=0
     kept=""
-    if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
-      # jq 路径：逐行解析（record_veto 写入为合法 JSON，cmd 含引号/反斜杠完整还原）
-      # 2026-08-16 缺陷修复：
-      #   a. matched 只在窗口内（≤600s）置位——超窗口本会话记录静默清理（expired），
-      #      不注入、不 exit 2（旧版 matched=1 在窗口检查外，空 stderr → 官方注入
-      #      "Blocked by Stop hook" 固定消息，wire 实证 23 条）
-      #   b. jq 解析失败行（历史 %b 缺陷产物，非法 JSON）丢弃清理，不保留写回
-      #   c. kept 用真实换行符拼接 + printf '%s' 写回——%b 会解释 \n 之外的其他转义，
-      #      把合法 JSON 的 \\ 破坏成 \（非法转义），损坏记录永久污染状态文件
-      while IFS= read -r line; do
-        [ -z "$line" ] && continue
-        if st_session=$(printf '%s' "$line" | jq -r '.session_id // empty' 2>/dev/null); then
-          # 三态判定（2026-08-16 修复）：
-          #   本会话 + 窗口内 → matched 注入；本会话 + 窗口外 → expired 静默清理
-          #   异会话 → kept 保留写回；空 session → dirty 清理（无法消费，避免永久残留；
-          #     历史遗留空 session 记录会被空 session 的 Stop 匹配并注入——跨会话污染路径）
-          #   jq 解析失败 → dirty 清理（历史 %b 缺陷产物，非法 JSON）
-          if [ -n "$st_session" ] && [ "$st_session" = "$session" ]; then
-            st_action=$(printf '%s' "$line" | jq -r '.action // empty' 2>/dev/null)
-            st_label=$(printf '%s' "$line" | jq -r '.label // empty' 2>/dev/null)
-            st_cmd=$(printf '%s' "$line" | jq -r '.cmd // empty' 2>/dev/null)
-            st_ts=$(printf '%s' "$line" | jq -r '.ts // empty' 2>/dev/null)
-            if [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
-              matched=1
-              emit_stop_warning "$st_action" "$st_cmd" "$st_label"
-            else
-              expired=1   # 窗口外本会话记录：静默清理（防过期残留），不注入不 exit 2
-            fi
-          elif [ -n "$st_session" ]; then
-            kept="${kept}${line}"$'\n'   # 异会话合法记录保留（真实换行符，%s 写回不破坏转义）
-          else
-            dirty=1   # 空 session 记录：无法消费，按损坏清理（避免永久残留）
-          fi
-        else
-          # jq 解析失败 = 损坏记录（历史 %b 缺陷产物）：丢弃清理——置 dirty 触发写回，
-          # 否则无本会话记录时文件原样保留，损坏行永久污染
-          dirty=1
-        fi
-      done < "$STATE_FILE"
-    else
-      # sed fallback（无 jq 环境）：逐行提取。已知边界：cmd 含双引号时 sed 提取在转义引号处截断
-      # （点名命令可能残缺），action/label/session/ts 提取不受影响，拦截与消费语义正确。
-      # 2026-08-16 缺陷修复：同 jq 路径——matched 只在窗口内置位（超窗口静默清理 expired），
-      # kept 用真实换行符拼接（%s 写回不破坏转义）。
-      while IFS= read -r line; do
-        [ -z "$line" ] && continue
-        st_session=$(printf '%s' "$line" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-        if [ -n "$st_session" ] && [ "$st_session" = "$session" ]; then
-          st_action=$(printf '%s' "$line" | sed -n 's/.*"action"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-          st_label=$(printf '%s' "$line" | sed -n 's/.*"label"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-          st_cmd=$(printf '%s' "$line" | sed -n 's/.*"cmd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-          st_ts=$(printf '%s' "$line" | sed -n 's/.*"ts"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -1)
+    # 单循环消费（2026-08-16 重构：jq/sed 双路径统一为 extract_field 字段提取，循环只写一遍；
+    # 消除双 while 循环重复与 5 层嵌套）
+    # 三态判定：本会话+窗口内 → matched 注入；本会话+窗口外 → expired 静默清理；
+    # 异会话 → kept 保留写回；空 session / 解析失败 → dirty 清理（无法消费，避免永久残留；
+    # 历史遗留空 session 记录会被空 session 的 Stop 匹配并注入——跨会话污染路径；
+    # 历史 %b 缺陷产物非法 JSON 行同样清理）
+    while IFS= read -r line; do
+      [ -z "$line" ] && continue
+      st_session=$(extract_field session_id "$line")
+      if [ -n "$st_session" ]; then
+        if [ "$st_session" = "$session" ]; then
+          st_action=$(extract_field action "$line")
+          st_label=$(extract_field label "$line")
+          st_cmd=$(extract_field cmd "$line")
+          st_ts=$(extract_field ts "$line")
           if [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
             matched=1
             emit_stop_warning "$st_action" "$st_cmd" "$st_label"
@@ -172,10 +153,12 @@ if [ "$event" = "Stop" ]; then
             expired=1   # 窗口外本会话记录：静默清理（防过期残留），不注入不 exit 2
           fi
         else
-          kept="${kept}${line}"$'\n'   # 异会话记录保留（真实换行符，%s 写回不破坏转义）
+          kept="${kept}${line}"$'\n'   # 异会话合法记录保留（真实换行符，%s 写回不破坏转义）
         fi
-      done < "$STATE_FILE"
-    fi
+      else
+        dirty=1   # 空 session / 解析失败：按损坏清理（无法消费，避免永久残留）
+      fi
+    done < "$STATE_FILE"
     if [ "$matched" = "1" ]; then
       # 本会话记录已消费：保留异会话行，删除本会话行（含超窗口与损坏行）
       if [ -n "$kept" ]; then
