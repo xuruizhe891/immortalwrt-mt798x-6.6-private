@@ -421,14 +421,22 @@ function analyze(cmdText) {
     if ((name === 'git' || base === 'git') && gitSubcmd(args) === 'log') gitlogSeen = true;
 
     // 重定向收集（该命令关联的 file_redirect 目标）
-    // 注意：cmd 的父节点可能正是 redirected_statement，descendantsOfType 不含自身，
-    // 必须全量遍历 redirected_statement 后按命令成员匹配（2026-08-16 冒烟测试修正）
+    // 两种形态（官方 parse.test.ts 206/259 行实测确认）：
+    //   后缀：cmd > out → redirected_statement(command, file_redirect)
+    //   前缀：> a cmd x → command(file_redirect, command_name)（file_redirect 在 command 内）
+    // 2026-08-16 官方测试对照修复：原实现只处理后缀形态，前缀重定向写入漏拦
     const redirs = [];
     for (const st of allRedirectedStatements(root)) {
       const stCmds = descendantsOfType(st, 'command');
       if (!stCmds.includes(cmd)) continue;
       for (const fd of descendantsOfType(st, 'file_redirect')) {
         const words = descendantsOfType(fd, 'word');
+        if (words.length > 0) redirs.push(words[words.length - 1].text);
+      }
+    }
+    for (const c of cmd.children) {
+      if (c.type === 'file_redirect') {
+        const words = descendantsOfType(c, 'word');
         if (words.length > 0) redirs.push(words[words.length - 1].text);
       }
     }
@@ -442,10 +450,13 @@ function analyze(cmdText) {
     else judgeAux(base, args, cmdText, false);
   }
 
-  // 裸重定向（段首 > file / : > file）：redirected_statement 无 command 或 command 为 :
+  // 裸重定向（段首 > file / : > file）：redirected_statement 无 command 且含 file_redirect
+  // 排除 heredoc 前缀（<<EOF cat：输入重定向非清空——2026-08-16 官方测试对照补）
   for (const st of allRedirectedStatements(root)) {
     const stCmds = descendantsOfType(st, 'command');
     if (stCmds.length === 0) {
+      // heredoc 前缀形态（<<EOF cat）：输入重定向非清空，跳过裸重定向判定
+      if (descendantsOfType(st, 'heredoc_redirect').length > 0) continue;
       hit('backup', 12, '裸重定向清空（段首 > file 及无空格形态 >file）', '可逆破坏待备份');
       break;
     }
@@ -504,20 +515,29 @@ function analyze(cmdText) {
     }
   }
 
-  // 解释器从 heredoc 读取脚本（sh << EOF、bash -s << EOF 等）
+  // 解释器从 heredoc 读取脚本（sh << EOF、<<EOF sh 前缀形态等）
   const heredocs = descendantsOfType(root, 'heredoc_redirect');
   for (const hd of heredocs) {
-    // heredoc_redirect 的父 redirected_statement 的 command 命令名
+    // heredoc_redirect 的父 redirected_statement
     let st = hd.parent;
     while (st !== null && st.type !== 'redirected_statement') st = st.parent;
     if (st === null) continue;
     const stCmds = descendantsOfType(st, 'command');
-    if (stCmds.length === 0) continue;
-    let hdName = commandNameOf(stCmds[0]);
-    if (EXEC_WRAPPERS.test(hdName)) {
-      const hdArgs = argsTextOf(stCmds[0]);
-      const cand = hdArgs.find((a) => !a.startsWith('-') && !/^\d+[smhd]?$/.test(a));
-      if (cand !== undefined) hdName = cand;
+    let hdName = '';
+    if (stCmds.length > 0) {
+      // 标准形态：redirected_statement(command(sh), heredoc_redirect)
+      hdName = commandNameOf(stCmds[0]);
+      if (EXEC_WRAPPERS.test(hdName)) {
+        const hdArgs = argsTextOf(stCmds[0]);
+        const cand = hdArgs.find((a) => !a.startsWith('-') && !/^\d+[smhd]?$/.test(a));
+        if (cand !== undefined) hdName = cand;
+      }
+    } else {
+      // 前缀形态（<<EOF sh）：heredoc_redirect 内第一个 word 是解释器
+      // （官方 parse 实测：redirected_statement(heredoc_redirect(<<, heredoc_start, word, ...))，
+      //  2026-08-16 官方测试对照补）
+      const hdWords = descendantsOfType(hd, 'word');
+      if (hdWords.length > 0) hdName = hdWords[0].text;
     }
     if (hdName.includes('/')) hdName = hdName.slice(hdName.lastIndexOf('/') + 1);
     if (INTERPRETERS.test(hdName)) {
