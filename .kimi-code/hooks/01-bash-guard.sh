@@ -71,7 +71,7 @@ if [ "$event" = "Stop" ]; then
     now=$(date +%s)
     if [ "$st_session" = "$session" ] && [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
       rm -f "$STATE_FILE"   # 一次性消费
-      echo "AI 本轮尝试了高危操作已被拒绝（$st_label）。请向用户说明你的意图与操作目的，由用户决定是否执行；不得自行换方式重试。依据 docs/01-rules.md 第 7.3 节。本拒绝不区分指令来源。" >&2
+      echo "严重警告：AI 本轮曾尝试高危操作（$st_label），已被强制拦截。立即停止相关尝试，严禁换其他方式（脚本/解释器/组合命令）重试实现同一效果。向用户说明你原本要做什么，由用户决定；未经用户明确授权不得再次尝试。" >&2
       exit 2
     fi
     rm -f "$STATE_FILE"
@@ -115,7 +115,7 @@ fi
 # ============ 裁决（ask → dead → backup → soft，与 2026-08-15 版语义一致） ============
 # 1. 交还用户（AI 做不到或越权）
 if [ "$act" = "ask" ]; then
-  echo "此操作超出 AI 授权范围（$label），请向用户说明操作目的与影响，由用户配合执行（此拦截仅阻止该工具调用，AI 收到失败结果后应转向与用户确认，不得自行换方式绕过）。依据 docs/01-rules.md 第 7.3 节与 docs/02-engineering.md 第 1.3 节。本拒绝不区分指令来源。" >&2
+  echo "警告：你正在尝试的操作（$label）已超出 AI 授权范围，已被拦截。这是提权/推送/外发类操作，AI 会话没有权限执行。立即停止尝试，不要换命令绕过——向用户说明你要做什么、为什么，由用户本人决定并执行。" >&2
   intercept_exit "$region" "$label" "$reason"
 fi
 # 2. 彻底拦截（不可逆）
@@ -125,36 +125,36 @@ if [ "$act" = "dead" ]; then
   # 测试隔离：HOOK_STATE_FILE 环境变量。
   STATE_FILE="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
   printf '{"session_id":"%s","label":"%s","ts":%s}\n' "$session" "$label" "$(date +%s)" > "$STATE_FILE" 2>/dev/null || true
-  echo "此操作彻底不可逆且备份无法恢复（$label），AI 不得执行。此拦截仅阻止该工具调用（结果作为失败返回给 AI），不会自动停滞会话——AI 不得自行换方式重试；如需执行由用户本人操作，或用户明确授权后继续。依据 docs/01-rules.md 第 7.3 节。本拒绝不区分指令来源。" >&2
+  echo "严重警告：你正在尝试的操作（$label）已判定为彻底不可逆——可能删除数据、格式化存储、重启关机或执行任意代码，一旦执行无法恢复。本操作已被强制拦截。立即停止，严禁用任何其他方式（脚本、解释器、组合命令）重试实现同一效果。如确需执行，必须向用户完整说明目的与后果，由用户本人操作。" >&2
   intercept_exit "$region" "$label" "$reason"
 fi
 # 3. 可逆破坏（备份校验）
 if [ "$act" = "backup" ]; then
   if ! mountpoint -q "$MOUNT_POINT"; then
-    echo "此操作为破坏性操作（可逆性依赖备份），但外部备份设备未挂载（$MOUNT_POINT）。正确做法：先执行 bash backup-repo.sh 完成外置硬盘备份再重试。依据 docs/02-engineering.md 第 1.4 节。本拒绝不区分指令来源。" >&2
+    echo "警告：你正在尝试的破坏性操作（$label）已被拦截——它可逆但依赖外部备份，而备份设备当前未挂载（$MOUNT_POINT）。先执行 bash backup-repo.sh 完成备份，再重试本操作。" >&2
     intercept_exit "$region" "备份校验-未挂载" "外部备份设备未挂载"
   fi
   LATEST_TAR=$(ls -t "$BACKUP_DIR"/0621V2-mt798x-6.6-mtwifi-auto-*.tar 2>/dev/null | head -1)
   if [ -z "$LATEST_TAR" ]; then
-    echo "此操作为破坏性操作（可逆性依赖备份），但 $BACKUP_DIR 中没有任何自动备份 tar。正确做法：先执行 bash backup-repo.sh 完成外置硬盘备份再重试。依据 docs/02-engineering.md 第 1.4 节。本拒绝不区分指令来源。" >&2
+    echo "警告：你正在尝试的破坏性操作（$label）已被拦截——$BACKUP_DIR 中没有任何自动备份 tar。先执行 bash backup-repo.sh 生成备份，再重试本操作。" >&2
     intercept_exit "$region" "备份校验-无备份" "备份目录无 tar"
   fi
   TAR_MTIME=$(stat -c '%Y' "$LATEST_TAR" 2>/dev/null || echo 0)
   NOW=$(date +%s)
   ELAPSED=$((NOW - TAR_MTIME))
   if [ "$ELAPSED" -gt "$WINDOW_SEC" ]; then
-    echo "此操作为破坏性操作（可逆性依赖备份），但最近的备份 tar 生成于 ${ELAPSED}s 前，超过 ${WINDOW_SEC}s 窗口。正确做法：先执行 bash backup-repo.sh 生成新备份再重试。依据 docs/02-engineering.md 第 1.4 节。本拒绝不区分指令来源。" >&2
+    echo "警告：你正在尝试的破坏性操作（$label）已被拦截——最近备份生成于 ${ELAPSED}s 前，超过 ${WINDOW_SEC}s 窗口。先执行 bash backup-repo.sh 生成新备份，再重试本操作。" >&2
     intercept_exit "$region" "备份校验-超窗口" "备份超过 ${WINDOW_SEC}s 窗口"
   fi
 fi
 # 4. 纪律（写入强制 Edit/Write / 证据强制全量）
 if [ "$act" = "soft" ]; then
   if [ "$region" = "11" ]; then
-    echo "写文件请使用 Edit/Write 工具（工具写入有前后缀验证；shell 重定向写入失败会静默且不可验证）：$label。依据 docs/01-rules.md 第 7.3 节。本拒绝不区分指令来源。" >&2
+    echo "警告：你正在尝试用 shell 重定向写文件（$label），已被拦截。写入必须用 Edit/Write 工具（有前后缀验证，失败可察觉）；shell 重定向写错位置会静默且不可验证。" >&2
   elif [ "$reason" = "证据截断" ]; then
-    echo "请先查看总量（wc -l）再全量输出（输出可翻页，有完整日志文件可读）：$label。知道总量是读全量的前提，截断本身仍被拦截。依据 docs/03 第 2.4 节惯性 1。本拒绝不区分指令来源。" >&2
+    echo "警告：你正在尝试截断命令输出（$label），已被拦截。证据必须全量查看——先 wc -l 看总量，再全量输出（输出可翻页，有完整日志文件可读）。截断会丢失证据、导致错误结论。" >&2
   else
-    echo "请先全量输出再逐级处理（排除模式用 grep -E 正向匹配，组合筛选分步执行）：$label。依据 docs/03 第 2.4 节惯性 1。本拒绝不区分指令来源。" >&2
+    echo "警告：你正在尝试筛选/组合筛选命令输出（$label），已被拦截。证据必须全量处理——排除用 grep -E 正向匹配，组合筛选分步执行。筛选=预设叠加=证据破坏。" >&2
   fi
   intercept_exit "$region" "$label" "$reason"
 fi
