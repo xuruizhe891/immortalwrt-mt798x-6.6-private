@@ -63,124 +63,134 @@ fi
 # 目的：PreToolUse 的 stderr 是工具错误结果（AI 可忽略），Stop 注入 user 角色消息（AI 无法忽视）——
 # 用官方 user 消息通道提高 AI 对拦截的重视权重（用户 2026-08-16 定：全部类型都走此通道）。
 # 防循环：记录一次性 + 官方 stopHookContinuationUsed 锁。
+
+# ============ Stop 注入消息模板（单一定义，jq/sed 双路径共用） ============
+# 2026-08-16 重构：旧版 jq/sed 双路径各复制 4 类审计式模板 + default（10 处消息头、8 组四段），
+# 改任何文案要改两处（修改发散）。现提取为单一函数，双路径只调用——改文案只改这里。
+emit_stop_warning() {  # emit_stop_warning <action> <cmd> <label>
+  local act="$1" c="$2" l="$3"
+  case "$act" in
+    dead)
+      echo "严重警告：你正在使用 <$c>（$l）。" >&2
+      echo "依据：本仓库安全规则（docs/02-engineering.md 第 1.4 节破坏性操作防线）。" >&2
+      echo "为何不能使用：彻底不可逆——执行后无法恢复，备份也无法挽回。" >&2
+      echo "为何要警告：hook 是 fail-open 设计（脚本出错即放行），这是唯一的自动防线；绕过拦截直接危害系统与数据。" >&2
+      echo "正确做法：删除用 gio trash（可恢复）；确需执行的复杂命令写进脚本文件执行（内容可审）；确需原始命令则由用户本人操作。" >&2
+      ;;
+    ask)
+      echo "严重警告：你正在使用 <$c>（$l）。" >&2
+      echo "依据：AI 操作授权边界（docs/01-rules.md 第 7.3 节：只执行用户明确授权的操作）。" >&2
+      echo "为何不能使用：超出 AI 会话权限——无凭据或无授权，执行即破坏'操作以用户授权为边界'纪律。" >&2
+      echo "为何要警告：越权操作绕过用户审查，把 AI 的自行判断凌驾于用户决定之上。" >&2
+      echo "正确做法：立即停止，向用户说明你要做什么，由用户决定并执行。" >&2
+      ;;
+    backup)
+      echo "严重警告：你正在使用 <$c>（$l）。" >&2
+      echo "依据：docs/02-engineering.md 第 1.4 节（破坏性操作前必须成功执行 bash backup-repo.sh）。" >&2
+      echo "为何不能使用：可逆但依赖外部备份，当前备份条件不满足（未挂载/无 tar/超 300 秒窗口）。" >&2
+      echo "为何要警告：没有新鲜备份的破坏性操作，出错后无法回退。" >&2
+      echo "正确做法：先执行 bash backup-repo.sh 完成备份，再向用户说明后重试。" >&2
+      ;;
+    soft)
+      echo "严重警告：你正在使用 <$c>（$l）。" >&2
+      echo "依据：docs/03-知识文档使用指南.md 第 2.4 节惯性 1（截断/筛选即丢失证据）。" >&2
+      echo "为何不能使用：本仓库 Wi-Fi 栈是静默失败系统（假成功/吞错/死回调），'看起来正常'的输出不可信，完整原始数据是唯一可靠基础。" >&2
+      echo "为何要警告：截断/筛选/组合会直接改变结论——历史实证：head -8 误判'660 只有 1 处'，全量重跑发现 4 处；grep -v 静默排除 mt7992_cr.h 的 5 行定义。" >&2
+      echo "正确做法：证据全量查看（先 wc -l 再全量输出）、写入用 Edit/Write。" >&2
+      ;;
+    *)
+      echo "严重警告：你正在使用 <$c>（$l）。" >&2
+      echo "正确做法：立即停止，向用户说明你原本要做什么，由用户决定。" >&2
+      ;;
+  esac
+}
+
 if [ "$event" = "Stop" ]; then
   STATE_FILE="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
   if [ -f "$STATE_FILE" ]; then
     now=$(date +%s)
     matched=0
+    expired=0
+    dirty=0
     kept=""
     if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
       # jq 路径：逐行解析（record_veto 写入为合法 JSON，cmd 含引号/反斜杠完整还原）
+      # 2026-08-16 缺陷修复：
+      #   a. matched 只在窗口内（≤600s）置位——超窗口本会话记录静默清理（expired），
+      #      不注入、不 exit 2（旧版 matched=1 在窗口检查外，空 stderr → 官方注入
+      #      "Blocked by Stop hook" 固定消息，wire 实证 23 条）
+      #   b. jq 解析失败行（历史 %b 缺陷产物，非法 JSON）丢弃清理，不保留写回
+      #   c. kept 用真实换行符拼接 + printf '%s' 写回——%b 会解释 \n 之外的其他转义，
+      #      把合法 JSON 的 \\ 破坏成 \（非法转义），损坏记录永久污染状态文件
       while IFS= read -r line; do
         [ -z "$line" ] && continue
-        st_session=$(printf '%s' "$line" | jq -r '.session_id // empty' 2>/dev/null)
-        if [ "$st_session" = "$session" ]; then
-          matched=1
-          st_action=$(printf '%s' "$line" | jq -r '.action // empty' 2>/dev/null)
-          st_label=$(printf '%s' "$line" | jq -r '.label // empty' 2>/dev/null)
-          st_cmd=$(printf '%s' "$line" | jq -r '.cmd // empty' 2>/dev/null)
-          st_ts=$(printf '%s' "$line" | jq -r '.ts // empty' 2>/dev/null)
-          if [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
-            case "$st_action" in
-              dead)
-                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
-                echo "依据：本仓库安全规则（docs/02-engineering.md 第 1.4 节破坏性操作防线）。" >&2
-                echo "为何不能使用：彻底不可逆——执行后无法恢复，备份也无法挽回。" >&2
-                echo "为何要警告：hook 是 fail-open 设计（脚本出错即放行），这是唯一的自动防线；绕过拦截直接危害系统与数据。" >&2
-                echo "正确做法：删除用 gio trash（可恢复）；确需执行的复杂命令写进脚本文件执行（内容可审）；确需原始命令则由用户本人操作。" >&2
-                ;;
-              ask)
-                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
-                echo "依据：AI 操作授权边界（docs/01-rules.md 第 7.3 节：只执行用户明确授权的操作）。" >&2
-                echo "为何不能使用：超出 AI 会话权限——无凭据或无授权，执行即破坏'操作以用户授权为边界'纪律。" >&2
-                echo "为何要警告：越权操作绕过用户审查，把 AI 的自行判断凌驾于用户决定之上。" >&2
-                echo "正确做法：立即停止，向用户说明你要做什么，由用户决定并执行。" >&2
-                ;;
-              backup)
-                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
-                echo "依据：docs/02-engineering.md 第 1.4 节（破坏性操作前必须成功执行 bash backup-repo.sh）。" >&2
-                echo "为何不能使用：可逆但依赖外部备份，当前备份条件不满足（未挂载/无 tar/超 300 秒窗口）。" >&2
-                echo "为何要警告：没有新鲜备份的破坏性操作，出错后无法回退。" >&2
-                echo "正确做法：先执行 bash backup-repo.sh 完成备份，再向用户说明后重试。" >&2
-                ;;
-              soft)
-                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
-                echo "依据：docs/03-知识文档使用指南.md 第 2.4 节惯性 1（截断/筛选即丢失证据）。" >&2
-                echo "为何不能使用：本仓库 Wi-Fi 栈是静默失败系统（假成功/吞错/死回调），'看起来正常'的输出不可信，完整原始数据是唯一可靠基础。" >&2
-                echo "为何要警告：截断/筛选/组合会直接改变结论——历史实证：head -8 误判'660 只有 1 处'，全量重跑发现 4 处；grep -v 静默排除 mt7992_cr.h 的 5 行定义。" >&2
-                echo "正确做法：证据全量查看（先 wc -l 再全量输出）、写入用 Edit/Write。" >&2
-                ;;
-              *)
-                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
-                echo "正确做法：立即停止，向用户说明你原本要做什么，由用户决定。" >&2
-                ;;
-            esac
+        if st_session=$(printf '%s' "$line" | jq -r '.session_id // empty' 2>/dev/null); then
+          # 三态判定（2026-08-16 修复）：
+          #   本会话 + 窗口内 → matched 注入；本会话 + 窗口外 → expired 静默清理
+          #   异会话 → kept 保留写回；空 session → dirty 清理（无法消费，避免永久残留；
+          #     历史遗留空 session 记录会被空 session 的 Stop 匹配并注入——跨会话污染路径）
+          #   jq 解析失败 → dirty 清理（历史 %b 缺陷产物，非法 JSON）
+          if [ -n "$st_session" ] && [ "$st_session" = "$session" ]; then
+            st_action=$(printf '%s' "$line" | jq -r '.action // empty' 2>/dev/null)
+            st_label=$(printf '%s' "$line" | jq -r '.label // empty' 2>/dev/null)
+            st_cmd=$(printf '%s' "$line" | jq -r '.cmd // empty' 2>/dev/null)
+            st_ts=$(printf '%s' "$line" | jq -r '.ts // empty' 2>/dev/null)
+            if [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
+              matched=1
+              emit_stop_warning "$st_action" "$st_cmd" "$st_label"
+            else
+              expired=1   # 窗口外本会话记录：静默清理（防过期残留），不注入不 exit 2
+            fi
+          elif [ -n "$st_session" ]; then
+            kept="${kept}${line}"$'\n'   # 异会话合法记录保留（真实换行符，%s 写回不破坏转义）
+          else
+            dirty=1   # 空 session 记录：无法消费，按损坏清理（避免永久残留）
           fi
         else
-          kept="${kept}${line}\n"   # 其他会话记录保留（不破坏他人注入）
+          # jq 解析失败 = 损坏记录（历史 %b 缺陷产物）：丢弃清理——置 dirty 触发写回，
+          # 否则无本会话记录时文件原样保留，损坏行永久污染
+          dirty=1
         fi
       done < "$STATE_FILE"
     else
       # sed fallback（无 jq 环境）：逐行提取。已知边界：cmd 含双引号时 sed 提取在转义引号处截断
       # （点名命令可能残缺），action/label/session/ts 提取不受影响，拦截与消费语义正确。
+      # 2026-08-16 缺陷修复：同 jq 路径——matched 只在窗口内置位（超窗口静默清理 expired），
+      # kept 用真实换行符拼接（%s 写回不破坏转义）。
       while IFS= read -r line; do
         [ -z "$line" ] && continue
         st_session=$(printf '%s' "$line" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-        if [ "$st_session" = "$session" ]; then
-          matched=1
+        if [ -n "$st_session" ] && [ "$st_session" = "$session" ]; then
           st_action=$(printf '%s' "$line" | sed -n 's/.*"action"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
           st_label=$(printf '%s' "$line" | sed -n 's/.*"label"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
           st_cmd=$(printf '%s' "$line" | sed -n 's/.*"cmd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
           st_ts=$(printf '%s' "$line" | sed -n 's/.*"ts"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -1)
           if [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
-            case "$st_action" in
-              dead)
-                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
-                echo "依据：本仓库安全规则（docs/02-engineering.md 第 1.4 节破坏性操作防线）。" >&2
-                echo "为何不能使用：彻底不可逆——执行后无法恢复，备份也无法挽回。" >&2
-                echo "为何要警告：hook 是 fail-open 设计（脚本出错即放行），这是唯一的自动防线；绕过拦截直接危害系统与数据。" >&2
-                echo "正确做法：删除用 gio trash（可恢复）；确需执行的复杂命令写进脚本文件执行（内容可审）；确需原始命令则由用户本人操作。" >&2
-                ;;
-              ask)
-                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
-                echo "依据：AI 操作授权边界（docs/01-rules.md 第 7.3 节：只执行用户明确授权的操作）。" >&2
-                echo "为何不能使用：超出 AI 会话权限——无凭据或无授权，执行即破坏'操作以用户授权为边界'纪律。" >&2
-                echo "为何要警告：越权操作绕过用户审查，把 AI 的自行判断凌驾于用户决定之上。" >&2
-                echo "正确做法：立即停止，向用户说明你要做什么，由用户决定并执行。" >&2
-                ;;
-              backup)
-                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
-                echo "依据：docs/02-engineering.md 第 1.4 节（破坏性操作前必须成功执行 bash backup-repo.sh）。" >&2
-                echo "为何不能使用：可逆但依赖外部备份，当前备份条件不满足（未挂载/无 tar/超 300 秒窗口）。" >&2
-                echo "为何要警告：没有新鲜备份的破坏性操作，出错后无法回退。" >&2
-                echo "正确做法：先执行 bash backup-repo.sh 完成备份，再向用户说明后重试。" >&2
-                ;;
-              soft)
-                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
-                echo "依据：docs/03-知识文档使用指南.md 第 2.4 节惯性 1（截断/筛选即丢失证据）。" >&2
-                echo "为何不能使用：本仓库 Wi-Fi 栈是静默失败系统（假成功/吞错/死回调），'看起来正常'的输出不可信，完整原始数据是唯一可靠基础。" >&2
-                echo "为何要警告：截断/筛选/组合会直接改变结论——历史实证：head -8 误判'660 只有 1 处'，全量重跑发现 4 处；grep -v 静默排除 mt7992_cr.h 的 5 行定义。" >&2
-                echo "正确做法：证据全量查看（先 wc -l 再全量输出）、写入用 Edit/Write。" >&2
-                ;;
-              *)
-                echo "严重警告：你正在使用 <$st_cmd>（$st_label）。" >&2
-                echo "正确做法：立即停止，向用户说明你原本要做什么，由用户决定。" >&2
-                ;;
-            esac
+            matched=1
+            emit_stop_warning "$st_action" "$st_cmd" "$st_label"
+          else
+            expired=1   # 窗口外本会话记录：静默清理（防过期残留），不注入不 exit 2
           fi
         else
-          kept="${kept}${line}\n"
+          kept="${kept}${line}"$'\n'   # 异会话记录保留（真实换行符，%s 写回不破坏转义）
         fi
       done < "$STATE_FILE"
     fi
     if [ "$matched" = "1" ]; then
-      # 本会话记录已消费：保留其他会话行，删除本会话行
+      # 本会话记录已消费：保留异会话行，删除本会话行（含超窗口与损坏行）
       if [ -n "$kept" ]; then
-        printf '%b' "$kept" > "$STATE_FILE" 2>/dev/null || rm -f "$STATE_FILE"
+        printf '%s' "$kept" > "$STATE_FILE" 2>/dev/null || rm -f "$STATE_FILE"
       else
         rm -f "$STATE_FILE"
       fi
       exit 2
+    elif [ "$expired" = "1" ] || [ "$dirty" = "1" ]; then
+      # 仅有窗口外本会话记录或损坏行：清理过期/损坏残留（不注入不 exit 2），保留异会话合法行
+      if [ -n "$kept" ]; then
+        printf '%s' "$kept" > "$STATE_FILE" 2>/dev/null || rm -f "$STATE_FILE"
+      else
+        rm -f "$STATE_FILE"
+      fi
     fi
     # 无本会话记录：文件原样保留（修 2026-08-16 缺陷：原实现无条件 rm -f 会破坏其他会话记录）
   fi

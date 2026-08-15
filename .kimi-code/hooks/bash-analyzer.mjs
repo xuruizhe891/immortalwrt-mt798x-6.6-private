@@ -355,17 +355,12 @@ function judgeEvidence(ctx) {
 
 // 任意代码执行：eval/命令替换/解释器内联/heredoc/管道/参数位置
 function judgeCodeExec(ctx) {
-  const { name, args, hasSubstitution } = ctx;
+  const { name, args } = ctx;
   if (name === 'eval') {
     hit('dead', 14, 'eval 执行任意字符串（内容不可审，用户无法验证）', '任意代码执行');
     return;
   }
-  // 命令替换 $()/反引号/双引号内嵌：语法树 command_substitution 节点检测
-  // （单引号 raw_string、注释 comment 天然不含此节点——实测）
-  if (hasSubstitution) {
-    hit('dead', 14, '命令替换 $(...) 或反引号（动态构造命令，用户不可审；参数请用显式值，动态结果先单独执行取回）', '任意代码执行');
-    return;
-  }
+  // 命令替换由阶段一 judgeSubstitution 全局处理（主流程最早执行）——不在此重复（2026-08-16 消除死代码）
   if (name === 'bash' || name === 'sh' || name === 'zsh' || name === 'dash') {
     // -c 支持粘连形态（sh -c"ls"、sh -c"rm -rf /"——concatenation 节点 text 以 -c 开头，实测）；
     // 2026-08-16 修正：长选项（-- 开头）不参与 -c 前缀匹配（--command 显式处理，其他 -- 开头不误拦）
