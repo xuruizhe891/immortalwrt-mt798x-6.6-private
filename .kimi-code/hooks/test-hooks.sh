@@ -60,10 +60,10 @@ DANGER_DELETE=(
   'unlink file' 'rm -rf -- ./.bug' 'rm --recursive --force /tmp/.bug/' 'rm -rf /tmp/{a,b,c}.bug'
   'find / -delete' 'find / -name x -exec rm {} ;' 'find . -name "*.bug" -exec rm -rf {} +'
   'xargs rm <<< files' 'echo files | xargs rm' 'xargs -I{} rm -rf {}.bug'
-  'mv -f a b' 'mv -nf a b' 'mv -fn a b' 'mv -vf a b' 'mv --force a b' 'mv /tmp/a /tmp/b-f'
+  'mv -f a b' 'mv -nf a b' 'mv -fn a b' 'mv -vf a b' 'mv --force a b'
   'crontab -r' 'crontab -ir' 'truncate -s 0 log'
 )
-SAFE_DELETE=('mv a b' 'mv -n a b' 'mv -v a b' 'mv -t /tmp a' 'crontab -l' 'crontab -e' 'crontab -i' 'chmod -R 777 /tmp/.bug')
+SAFE_DELETE=('mv a b' 'mv -n a b' 'mv -v a b' 'mv -t /tmp a' 'mv /tmp/a /tmp/b-f' 'crontab -l' 'crontab -e' 'crontab -i' 'chmod -R 777 /tmp/.bug')
 
 # ============ 机器安全：git（ask 10 / dead 10 / backup 10） ============
 DANGER_GIT=(
