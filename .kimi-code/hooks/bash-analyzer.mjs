@@ -31,7 +31,7 @@ import { parse, descendantsOfType } from './tree-sitter-bash.mjs';
 
 // ============ 常量 ============
 const THRESHOLD_LINES = 300;      // head/tail 截断行数阈值（N<300 拦）
-const THRESHOLD_GITLOG = 50;      // git log 条数阈值（N≤50 拦）
+const THRESHOLD_GITLOG = 50;      // git log 条数阈值（N<50 拦，50 本数放行）
 const EXEC_WRAPPERS = /^(command|exec|builtin|env|nohup|time|setsid|nice|timeout)$/;
 const INTERPRETERS = /^(bash|sh|zsh|dash|python3?|node|perl|ruby|php)$/;
 const FILTER_TOOLS = /^(grep|rg|cut|sed|awk|sort|uniq)$/;
@@ -173,8 +173,8 @@ function judgeGit(ctx) {
   }
   if (gsub === 'log') {
     const nums = extractNums(args);
-    if (nums.some((n) => n <= THRESHOLD_GITLOG)) {
-      hit('soft', 13, `git log 自带条数限制（≤${THRESHOLD_GITLOG} 条，与 head 阈值一致）`, '证据截断');
+    if (nums.some((n) => n < THRESHOLD_GITLOG)) {
+      hit('soft', 13, `git log 自带条数限制（少于 ${THRESHOLD_GITLOG} 条，与 head 阈值一致）`, '证据截断');
     }
   }
 }
@@ -313,7 +313,7 @@ function judgeEvidence(ctx) {
       // tail -f 持续跟踪非截断（带数字参数参与阈值）
       if (nums.length === 0) return;
       const fnum = nums[0];
-      if (gitlogSeen && fnum > THRESHOLD_GITLOG) return;
+      if (gitlogSeen && fnum >= THRESHOLD_GITLOG) return;
       if (fnum < THRESHOLD_LINES) {
         hit('soft', 13, `tail -f -n ${fnum} 截断（少于 ${THRESHOLD_LINES} 行）`, '证据截断');
       }
@@ -324,7 +324,7 @@ function judgeEvidence(ctx) {
       return;
     }
     for (const num of nums) {
-      if (gitlogSeen && num > THRESHOLD_GITLOG) continue;
+      if (gitlogSeen && num >= THRESHOLD_GITLOG) continue;
       if (num < THRESHOLD_LINES) {
         hit('soft', 13, `${name} -${num} 截断（少于 ${THRESHOLD_LINES} 行）`, '证据截断');
         return;

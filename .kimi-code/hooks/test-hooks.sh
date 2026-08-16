@@ -237,6 +237,15 @@ JUDGE_CASES=(
   'LANG=C git log | head -60|||allow|||赋值前缀管道'
   'git -C /path log | head -60|||allow|||目录参数管道'
   'git log | tail -f -n 60|||allow|||tail -f 大数字放行'
+  # 边界值（2026-08-16 界限修正：50 本数放行，少于 50 拦——原 <= 判断误拦 50）
+  'git log -49|||soft|||边界四十九条拦'
+  'git log -50|||allow|||边界五十条放行'
+  'git log -n 50|||allow|||n 形态五十条放行'
+  'git log --max-count=50|||allow|||等号五十条放行'
+  'git log | head -49|||soft|||管道四十九行拦'
+  'git log | head -50|||allow|||管道五十行放行'
+  'git log | tail -f -n 49|||soft|||tail -f 四十九拦'
+  'git log | tail -f -n 50|||allow|||tail -f 五十放行'
   # --- 系统（dead 4） ---
   # 覆盖：短选项/长选项（systemctl --force）/绝对路径（/sbin/reboot、/sbin/init）/引号；缺：粘连、管道、环境前缀、包装器
   'reboot|||dead|||重启'
