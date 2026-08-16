@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
+r"""
 wire.jsonl 验收工具（2026-08-10，合并四个旧统计脚本）
 单文件模式输出四段；多文件模式输出对比行。统计口径与四个旧脚本
 （20260810-wire统计.py / 20260810-wire行为分析.py /
@@ -17,9 +17,33 @@ wire.jsonl 验收工具（2026-08-10，合并四个旧统计脚本）
      末回合上下文占用 = 最后一条 usage.record 的输入侧合计
      （inputOther + inputCacheRead + inputCacheCreation）
 多文件模式（>=2 个 wire 参数）仅输出对比行，逐字同 wire对比.py。
-2026-08-11 口径修订（与旧脚本不再逐字一致的两处）：
+2026-08-11 口径修订（与旧脚本不再逐字一致的三处）：
   B 段分桶边界：150-200 桶含 200 行（旧版 200 被错标进 ">200 行"）；
-  D 段：补 Grep 工具直接调用的模式统计（旧版只数 Bash grep）。
+  D 段：补 Grep 工具直接调用的模式统计（旧版只数 Bash grep）；
+  成本段：排除 usageScope="session" 的整会话累计记录（与逐条 turn 级
+    记录重复累加会使 output/输入合计虚高——实测 agent-22 输出虚高 4825、
+    输入合计虚高 854311）；末回合上下文占用取最后一条非 session 记录。
+2026-08-11 健壮性修复（崩溃路径，改动不影响正常 wire 输入的输出）：
+  read_records 只收 dict 记录（喂提取 txt 等非 wire 输入时，txt 中恰好是
+  合法 JSON 的行会被解析成 str 混入统计，下游 obj.get("type") 抛
+  AttributeError——复现：20260811-agent22-extract.txt）；
+  A 段间隔分布与 E 段思考占比的分母加零保护（全非 JSON 输入时抛
+  ZeroDivisionError——复现：20260811-复现-全非JSON.txt）；
+  单文件模式解析到 0 条记录时 stderr 输出警告。
+2026-08-17 审计修复（完整重读 493 行后的缺陷清单处置，用户指令全修）：
+  段1 hook 拦截计数：8/16 拦截文案改版后旧检测词（拒绝执行 / hook+拦截）
+    整体失效——改为 isError=True 门控 + 文本含"拦截"/"拒绝"（新旧文案
+    全覆盖；isError 门控排除"读取 hook 脚本内容"类正常输出的误计）；
+  段2 A 命令间隔：缺 time 字段记录（t=0）的相邻对跳过，不再污染分布；
+  段2 B 阅读行数：未指定 n_lines 的 Read（默认全读）单独计数打印；
+  段2 B sed 正则：兼容单引号/双引号/无引号三种形态；
+  段2 D grep 模式数：命令位判定（排除 echo "grep" 类字样误纳）；
+    -E/egrep 扩展正则按模式串内裸 | 计数（旧版整条命令只数 \| 漏算）；
+  段3 与段4 的 TTFT/速度/step 采集合并为 collect_step_metrics（消除两处
+    独立实现同口径的漂移面）；
+  段3 流式时长分布：streams 为空时不再打印空桶行；
+  多文件模式：name 提取改为"路径末段是 wire.jsonl 则取父目录名"；
+    补 0 记录 stderr 警告（与单文件模式一致）。
 用法：
   python3 20260810-wire验收.py <wire.jsonl路径>          # 单文件四段
   python3 20260810-wire验收.py <wire.jsonl路径...>       # 多文件对比行
@@ -38,15 +62,47 @@ def pctile(sorted_list, p):
 
 
 def read_records(path):
-    """返回 [(文件行号, obj), ...]；解析失败的行跳过但保留行号占位
-    （与四个旧脚本的 enumerate(f, 1) 口径一致）。"""
+    """返回 [(文件行号, obj), ...]；解析失败或非 dict 类型（字符串/数字/数组）的行跳过
+    ——喂错输入（如把提取 txt 当 wire 喂入）时，txt 中恰好是合法 JSON 的行
+    （如以引号包围的续行）会被 json.loads 解析成 str，混入 recs 后下游
+    obj.get("type") 会抛 AttributeError；此处统一只收 dict 记录。
+    （与四个旧脚本的 enumerate(f, 1) 行号口径一致）。"""
     recs = []
     for i, line in enumerate(open(path, encoding="utf-8"), 1):
         try:
-            recs.append((i, json.loads(line)))
+            obj = json.loads(line)
+            if not isinstance(obj, dict):
+                continue
+            recs.append((i, obj))
         except Exception:
             continue
     return recs
+
+
+def collect_step_metrics(recs):
+    """step.end 事件采集（section3 与 cost_stats 共用口径，2026-08-17 合并，
+    消除两处独立实现同口径的漂移面）。
+    返回 (ttfts, speeds, steps)：ttfts 为 [(行号, 毫秒)]；speeds 为
+    [(行号, 输出token, 流式秒, token/秒)]；steps 为 step.end 总数。"""
+    ttfts = []
+    speeds = []
+    steps = 0
+    for i, obj in recs:
+        if obj.get("type") != "context.append_loop_event":
+            continue
+        ev = obj.get("event", {})
+        if ev.get("type") != "step.end":
+            continue
+        steps += 1
+        u = ev.get("usage", {})
+        out = u.get("output", 0)
+        ttft = ev.get("llmFirstTokenLatencyMs")
+        stream = ev.get("llmStreamDurationMs")
+        if ttft:
+            ttfts.append((i, ttft))
+        if out and stream and stream > 0:
+            speeds.append((i, out, stream / 1000.0, out / (stream / 1000.0)))
+    return ttfts, speeds, steps
 
 
 def section1_thinking(recs):
@@ -72,9 +128,15 @@ def section1_thinking(recs):
             continue
         if et == "tool.result" or ("result" in ev and "toolCallId" in ev):
             res = ev.get("result", "")
+            is_err = isinstance(res, dict) and res.get("isError") is True
+            if isinstance(res, dict):
+                res = res.get("output", "")
             if not isinstance(res, str):
                 res = json.dumps(res, ensure_ascii=False)
-            if "拒绝执行" in res or "hook" in res.lower() and "拦截" in res:
+            # 拦截识别（2026-08-17 重修）：isError=True 门控 + 文本含"拦截"/"拒绝"
+            # ——新文案（已拦截/已强制拦截）与旧文案（本拒绝不区分指令来源）全覆盖；
+            # isError 门控排除"读取 hook 脚本内容"类正常工具输出的误计
+            if is_err and ("拦截" in res or "拒绝" in res):
                 hook_blocks += 1
             continue
         part = ev.get("part", {})
@@ -154,7 +216,10 @@ def section2_behavior(recs):
     gaps = []
     read_gaps = []  # Read 命令后紧跟的间隔（阅读思考时间）
     for idx in range(1, len(cmd_events)):
-        gap = (cmd_events[idx][1] - cmd_events[idx - 1][1]) / 1000.0
+        t_prev, t_cur = cmd_events[idx - 1][1], cmd_events[idx][1]
+        if not t_prev or not t_cur:
+            continue  # 缺 time 字段（t=0）的相邻对不计，避免巨量伪间隔污染分布
+        gap = (t_cur - t_prev) / 1000.0
         gaps.append(gap)
         prev_i = cmd_events[idx - 1][0]
         prev_name = [e[3][0] for e in events if e[0] == prev_i and e[2] == "cmd"][0]
@@ -164,15 +229,17 @@ def section2_behavior(recs):
     print("===== A. 相邻命令间隔（秒） =====")
     print(f"命令数: {len(cmd_events)}  间隔数: {len(gaps)}")
     print(f"中位: {pctile(gaps_s, 0.5):.1f}s  P90: {pctile(gaps_s, 0.9):.1f}s  最大: {gaps_s[-1] if gaps_s else 0:.1f}s")
+    gaps_denom = len(gaps) or 1  # 间隔数 0（如喂错输入）时不除零
     for lo, hi, label in [(0, 2, "<2s(物理不可能思考)"), (2, 5, "2-5s"), (5, 15, "5-15s"), (15, 60, "15-60s"), (60, 10**9, ">=60s")]:
         n = sum(1 for g in gaps if lo <= g < hi)
-        print(f"  {label}: {n} 条 ({n / len(gaps) * 100:.1f}%)")
+        print(f"  {label}: {n} 条 ({n / gaps_denom * 100:.1f}%)")
     if read_gaps:
         rg_s = sorted(read_gaps)
         print(f"Read 后间隔（理解时间）: n={len(read_gaps)} 中位 {pctile(rg_s, 0.5):.1f}s  最小 {rg_s[0]:.1f}s  最大 {rg_s[-1]:.1f}s")
 
     # ===== B. 阅读行数分布 =====
     read_sizes = []
+    default_reads = []  # 未指定 n_lines 的 Read（默认全读，2026-08-17 补统计）
     sed_sizes = []
     for i, t, k, v in events:
         if k != "cmd":
@@ -182,12 +249,15 @@ def section2_behavior(recs):
             m = re.search(r'"n_lines":\s*(\d+)', args)
             if m:
                 read_sizes.append((i, int(m.group(1))))
+            else:
+                default_reads.append(i)
         if name == "Bash" and "sed -n" in args:
-            for m in re.finditer(r"sed -n '(\d+),(\d+)p'", args):
+            # 兼容 sed -n '1,5p' / "1,5p" / 1,5p 三种引号形态（2026-08-17 修订）
+            for m in re.finditer(r"sed -n\s+['\"]?(\d+),(\d+)p['\"]?", args):
                 sed_sizes.append((i, int(m.group(2)) - int(m.group(1)) + 1))
     print()
     print("===== B. 阅读行数分布 =====")
-    print(f"Read 带 n_lines: {len(read_sizes)} 次")
+    print(f"Read 带 n_lines: {len(read_sizes)} 次  未指定 n_lines（默认全读）: {len(default_reads)} 次")
     if read_sizes:
         for lo, hi, label in [(0, 50, "<50 行"), (50, 100, "50-99"), (100, 150, "100-149"), (150, 201, "150-200"), (201, 10**9, ">200 行")]:
             n = sum(1 for _, s in read_sizes if lo <= s < hi)
@@ -236,9 +306,19 @@ def section2_behavior(recs):
                 cmd = json.loads(args).get("command", "")
             except Exception:
                 cmd = args
-            if "grep" not in cmd:
+            # 只统计命令位上的 grep/egrep（排除 echo "grep" 类字样误纳；
+            # git grep / zgrep 不在口径内——2026-08-17 修订）
+            if not re.search(r'(^|[|;&]\s*|\bsudo\s+)e?grep\s', cmd):
                 continue
-            n_patterns = cmd.count("\\|") + 1
+            head = cmd.split("'")[0].split('"')[0]  # 模式串之前的部分（选项区）
+            if "egrep" in head or re.search(r'(^|\s)-[a-zA-Z]*E', head):
+                # 扩展正则：数模式串内未转义裸 |（避免把 shell 管道 | 数进去）
+                pm = re.search(r"'([^']*)'", cmd) or re.search(r'"([^"]*)"', cmd)
+                pat = pm.group(1) if pm else cmd
+                n_patterns = len(re.findall(r'(?<!\\)\|', pat)) + 1
+            else:
+                # 基本正则：\| 是或（\| 在 shell 里只出现于 grep 模式参数，整条命令计数安全）
+                n_patterns = cmd.count("\\|") + 1
             grep_pattern_counts.append((i, n_patterns))
         elif name == "Grep":
             # Grep 工具直接调用：pattern 为 ripgrep 正则，| 是或运算符（\| 为字面竖线）
@@ -283,14 +363,16 @@ def section2_behavior(recs):
             else:
                 prev_kind = "其他"
     total_think = sum(think_after.values())
+    think_denom = total_think or 1  # 无思考时不除零
     for k, v in sorted(think_after.items(), key=lambda x: -x[1]):
-        print(f"  {k} 后: {v} 条 ({v / total_think * 100:.1f}%)")
+        print(f"  {k} 后: {v} 条 ({v / think_denom * 100:.1f}%)")
 
 
 def section3_perf(recs):
-    """段3：性能指标（口径同 20260810-wire性能指标.py）。"""
-    ttfts = []
-    speeds = []       # (wire行, out_tok, stream_s, tok/s)
+    """段3：性能指标（口径同 20260810-wire性能指标.py；
+    TTFT/速度 2026-08-17 起与 cost_stats 共用 collect_step_metrics）。"""
+    ttft_pairs, speeds, _ = collect_step_metrics(recs)
+    ttfts = [v for _, v in ttft_pairs]
     streams = []      # (wire行, 流式时长s, out_tok)
     outs = []
     empty_think_context = []  # 空思考(wire行) 的相邻命令名
@@ -303,16 +385,11 @@ def section3_perf(recs):
         if et == "step.end":
             u = ev.get("usage", {})
             out = u.get("output", 0)
-            ttft = ev.get("llmFirstTokenLatencyMs")
             stream = ev.get("llmStreamDurationMs")
-            if ttft:
-                ttfts.append(ttft)
             if out:
                 outs.append(out)
             if stream and stream > 0:
                 streams.append((i, stream / 1000.0, out))
-            if out and stream and stream > 0:
-                speeds.append((i, out, stream / 1000.0, out / (stream / 1000.0)))
         part = ev.get("part", {})
         if part.get("type") == "think" and not part.get("think", ""):
             # 空思考：找同一 step 内相邻的命令名
@@ -348,9 +425,10 @@ def section3_perf(recs):
     print()
     print("===== 流式时长（秒，生成阶段耗时） =====")
     print(f"n={len(streams)}  中位 {pctile(st_s, 0.5):.1f}s  P90 {pctile(st_s, 0.9):.1f}s  最大 {st_s[-1] if st_s else 0:.1f}s")
-    for lo, hi, label in [(0, 2, "<2s"), (2, 5, "2-5s"), (5, 10, "5-10s"), (10, 20, "10-20s"), (20, 60, "20-60s"), (60, 10**9, ">=60s")]:
-        n = sum(1 for _, s, _ in streams if lo <= s < hi)
-        print(f"  {label}: {n} 条 ({n / len(streams) * 100:.1f}%)" if streams else "")
+    if streams:
+        for lo, hi, label in [(0, 2, "<2s"), (2, 5, "2-5s"), (5, 10, "5-10s"), (10, 20, "10-20s"), (20, 60, "20-60s"), (60, 10**9, ">=60s")]:
+            n = sum(1 for _, s, _ in streams if lo <= s < hi)
+            print(f"  {label}: {n} 条 ({n / len(streams) * 100:.1f}%)")
     # TTFT 与流式的占比（一步总时延 ≈ TTFT + 流式）
     if ttfts and streams:
         n_pair = min(len(ttfts), len(streams))
@@ -376,39 +454,31 @@ def section3_perf(recs):
 
 def cost_stats(recs):
     """成本与末回合上下文占用统计（口径同 20260810-wire对比.py，
-    另加末回合上下文占用 = 最后一条 usage.record 的输入侧合计）。"""
-    ttfts = []
-    speeds = []
+    另加末回合上下文占用 = 最后一条 usage.record 的输入侧合计）。
+    TTFT/速度/step 计数 2026-08-17 起与 section3 共用 collect_step_metrics。"""
+    ttft_pairs, speed_quads, steps = collect_step_metrics(recs)
+    ttfts = [v for _, v in ttft_pairs]
+    speeds = [s[3] for s in speed_quads]
     out_total = 0
     in_other = 0
     cache_read = 0
     cache_write = 0
-    steps = 0
-    last_turn_input = None  # 最后一条 usage.record 的输入侧合计
+    last_turn_input = None  # 最后一条非 session 级 usage.record 的输入侧合计
     for _, obj in recs:
-        t = obj.get("type")
-        if t == "usage.record":
-            u = obj.get("usage", {})
-            out_total += u.get("output", 0)
-            in_other += u.get("inputOther", 0)
-            cache_read += u.get("inputCacheRead", 0)
-            cache_write += u.get("inputCacheCreation", 0)
-            last_turn_input = (u.get("inputOther", 0) + u.get("inputCacheRead", 0)
-                               + u.get("inputCacheCreation", 0))
+        if obj.get("type") != "usage.record":
             continue
-        if t != "context.append_loop_event":
+        if obj.get("usageScope") == "session":
+            # session 级记录是整会话累计值，与逐条 turn 级记录内容重复；
+            # 混入累加会使 output/输入各分项虚高（2026-08-11 修复，
+            # 实测 agent-22：output 虚高 4825、输入合计虚高 854311）。
             continue
-        ev = obj.get("event", {})
-        if ev.get("type") == "step.end":
-            steps += 1
-            u = ev.get("usage", {})
-            out = u.get("output", 0)
-            ttft = ev.get("llmFirstTokenLatencyMs")
-            stream = ev.get("llmStreamDurationMs")
-            if ttft:
-                ttfts.append(ttft)
-            if out and stream and stream > 0:
-                speeds.append(out / (stream / 1000.0))
+        u = obj.get("usage", {})
+        out_total += u.get("output", 0)
+        in_other += u.get("inputOther", 0)
+        cache_read += u.get("inputCacheRead", 0)
+        cache_write += u.get("inputCacheCreation", 0)
+        last_turn_input = (u.get("inputOther", 0) + u.get("inputCacheRead", 0)
+                           + u.get("inputCacheCreation", 0))
     ttfts_s = sorted(ttfts)
     sp = sorted(speeds)
     total_in = in_other + cache_read + cache_write
@@ -442,6 +512,9 @@ def main():
     if len(paths) == 1:
         # 单文件：四段
         recs = read_records(paths[0])
+        if not recs:
+            print(f"警告: {paths[0]} 中未解析到任何 JSON 对象记录——本工具只接受原始 wire.jsonl（每行一个 JSON 对象），"
+                  f"不是 20260801-extract-wire.py 提取后的 txt。", file=sys.stderr)
         section1_thinking(recs)
         print()
         section2_behavior(recs)
@@ -458,8 +531,13 @@ def main():
     else:
         # 多文件：仅对比行（wire对比.py 原功能）
         for path in paths:
-            name = path.rstrip("/").split("/")[-2] if "agents/" in path else path
+            # name 提取：末段是 wire.jsonl 则取父目录名（2026-08-17 修订，不再假设 agents/ 目录深度）
+            parts = path.rstrip("/").split("/")
+            name = parts[-2] if parts[-1] == "wire.jsonl" else path
             recs = read_records(path)
+            if not recs:
+                print(f"警告: {path} 中未解析到任何 JSON 对象记录——本工具只接受原始 wire.jsonl（每行一个 JSON 对象），"
+                      f"不是 20260801-extract-wire.py 提取后的 txt。", file=sys.stderr)
             cmp_line(name, cost_stats(recs))
 
 
