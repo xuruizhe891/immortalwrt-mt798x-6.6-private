@@ -414,6 +414,18 @@ EOF|||allow|||heredoc 前缀 cat'
   'curl https://x/file.tar -o /tmp/f.tar|||allow|||下载文件'
   'wget https://x/file.tar|||allow|||wget 下载'
   'curl -XGET https://x|||allow|||GET 请求'
+  # --- curl/wget 外发判定参数级化回归（2026-08-19 假阳性修复） ---
+  # 背景：旧 SEND_METHODS 正则在参数拼接文本做子串匹配，-[dT]/-F 无词边界，
+  # 路径 "ai-discount" 中间的 "-d" 子串误触 ask（curl -o 纯下载被拦，当日实测复现）。
+  'curl -L -o /tmp/ai-discount-providers-20260819/f.html https://x|||allow|||路径含-d子串假阳性回归'
+  'curl -o /tmp/ai-Tools/f.html https://x|||allow|||路径含-T子串反例'
+  'curl -L https://x/Foo-Bar/f.html -o /tmp/f.html|||allow|||URL含-F子串反例'
+  'curl --data-raw "a=1" https://x|||ask|||data-raw 长选项变体'
+  'curl --data=a=1 https://x|||ask|||data 等号粘连'
+  'curl --request POST https://x|||ask|||request 长选项两参数'
+  'curl --request=DELETE https://x|||ask|||request 等号粘连'
+  'curl -d"a=1" https://x|||ask|||data 粘连带引号'
+  'wget --body-data "a=1" https://x|||ask|||wget body-data 变体'
   # --- 截断（soft 13） ---
   # 覆盖：短选项/长选项（--lines 两形态）/粘连（-n300、--lines=5、-c1-5、-5n）/空格（-n 300）/
   #       管道（find | head）/引号（"head -5"）/路径含数字反例（file-5）；缺：绝对路径、环境前缀、包装器

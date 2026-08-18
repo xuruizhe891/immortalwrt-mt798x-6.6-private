@@ -35,7 +35,17 @@ const THRESHOLD_GITLOG = 50;      // git log 条数阈值（N<50 拦，50 本数
 const EXEC_WRAPPERS = /^(command|exec|builtin|env|nohup|time|setsid|nice|timeout)$/;
 const INTERPRETERS = /^(bash|sh|zsh|dash|python3?|node|perl|ruby|php)$/;
 const FILTER_TOOLS = /^(grep|rg|cut|sed|awk|sort|uniq)$/;
-const SEND_METHODS = /(-X\s+(POST|PUT|PATCH|DELETE)|-X(POST|PUT|PATCH|DELETE)|-[dT]|--data|--upload-file|-F|--post-data|--post-file)/;
+// curl/wget 外发判定（参数级名单，2026-08-19 修假阳性）：旧版 SEND_METHODS 正则在
+// 参数拼接文本上子串匹配，-[dT]/-F 无词边界——路径 "ai-discount" 中的 "-d" 子串被误判为
+// 发送选项（curl -L -o /tmp/ai-discount-.../f.html 纯下载被误拦为 ask，当次实测复现）。
+// 现改为逐参数判定：精确选项 token / 短选项粘连（-dDATA）/ 长选项等号粘连（--data=x）/
+// -X 两参数与粘连两形态；参数级以 ^- 锚定，绝对路径（/ 开头）与拼接文本中间子串不再参与。
+const SEND_EXACT_TOKENS = new Set([
+  '-d', '-T', '-F',
+  '--data', '--data-raw', '--data-ascii', '--data-binary', '--data-urlencode',
+  '--upload-file', '--post-data', '--post-file', '--body-data', '--body-file',
+]);
+const SEND_METHOD_WORDS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const SYS_SUB = /^(reboot|poweroff|halt|suspend)$/;
 // 解释器内联执行（python -c / node -e / perl -e / ruby -e / php -r）一律拦死（内容不可审），
 // 不再做特征判定——INTERP_EXEC_* 特征正则已删除（2026-08-16：枚举不完，os.remove 等删除 API 可绕过）
@@ -404,7 +414,21 @@ function judgeAux(ctx) {
     return;
   }
   if (name === 'curl' || name === 'wget') {
-    if (SEND_METHODS.test(args.map((a) => a.text).join(' '))) {
+    // 参数级判定（不用拼接文本子串匹配，修 "-discount" 类路径假阳性）；
+    // 逐参数 text 判定覆盖 word 与 concatenation（-d"a=1" 粘连带引号形态）。
+    const pts = args.map((a) => a.text);
+    let sending = false;
+    for (let i = 0; i < pts.length; i++) {
+      const t = pts[i];
+      if (SEND_EXACT_TOKENS.has(t)) { sending = true; break; }                    // 精确选项 token
+      if (/^-[dTF]\S/.test(t)) { sending = true; break; }                          // 短选项粘连（-dDATA）
+      if (/^--(data|data-raw|data-ascii|data-binary|data-urlencode|upload-file|post-data|post-file|body-data|body-file)=/.test(t)) { sending = true; break; } // 长选项等号粘连
+      if (t === '-X' && SEND_METHOD_WORDS.has(pts[i + 1])) { sending = true; break; }        // -X POST 两参数
+      if (/^-X(POST|PUT|PATCH|DELETE)$/.test(t)) { sending = true; break; }                  // -XPOST 粘连
+      if (t === '--request' && SEND_METHOD_WORDS.has(pts[i + 1])) { sending = true; break; } // --request POST
+      if (/^--request=(POST|PUT|PATCH|DELETE)$/.test(t)) { sending = true; break; }          // --request=POST
+    }
+    if (sending) {
       hit('ask', 3, '向外部服务发送数据（curl/wget 上传或 POST/PUT）', '超出 AI 授权');
     }
     return;
