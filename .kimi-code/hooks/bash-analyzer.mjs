@@ -32,9 +32,9 @@ import { parse, descendantsOfType } from './tree-sitter-bash.mjs';
 // ============ 常量 ============
 const THRESHOLD_LINES = 300;      // head/tail 截断行数阈值（N<300 拦）
 const THRESHOLD_GITLOG = 50;      // git log 条数阈值（N<50 拦，50 本数放行）
-const EXEC_WRAPPERS = /^(command|exec|builtin|env|nohup|time|setsid|nice|timeout)$/;
-const INTERPRETERS = /^(bash|sh|zsh|dash|python3?|node|perl|ruby|php)$/;
-const FILTER_TOOLS = /^(grep|rg|cut|sed|awk|sort|uniq)$/;
+const EXEC_WRAPPERS = /^(command|exec|builtin|env|nohup|time|setsid|nice|timeout)$/; // 消费点：analyze主循环执行器剥离 + judgePipelineExec管道剥离 + judgeHeredoc后缀形态（3处复用，单一来源）
+const INTERPRETERS = /^(bash|sh|zsh|dash|python3?|node|perl|ruby|php)$/; // 消费点：judgeCodeExec内联 + judgePipelineExec管道 + judgeHeredoc + judgeParamInterpreter参数位置（4处复用，单一来源）
+const FILTER_TOOLS = /^(grep|rg|cut|sed|awk|sort|uniq)$/; // 消费点：judgeFilterCombo组合筛选计数 + sort/uniq豁免分支（1处，单一来源）
 // curl/wget 外发判定（参数级名单，2026-08-19 修假阳性）：旧版 SEND_METHODS 正则在
 // 参数拼接文本上子串匹配，-[dT]/-F 无词边界——路径 "ai-discount" 中的 "-d" 子串被误判为
 // 发送选项（curl -L -o /tmp/ai-discount-.../f.html 纯下载被误拦为 ask，当次实测复现）。
@@ -259,7 +259,7 @@ function judgeDelete(ctx) {
   }
 }
 
-// 写入强制：重定向/原地修改 → Edit/Write；awk 物理禁用；dd 分级
+// 写入强制：重定向/原地修改 → Edit/Write；awk 物理禁用；dd 分级（写入语义单一：有重定向/原地修改即 soft 11）
 function judgeWrite(ctx) {
   const { name, args, redirs } = ctx;
   if (name === 'tee') {
@@ -270,6 +270,7 @@ function judgeWrite(ctx) {
     hit('soft', 13, 'awk 已物理禁用（2026-08-10 用户指令：head/tail 被拦后用 awk 实现同款截断，禁止名单列不完，暂时物理拦截）。读文件用 Read 工具（输出可翻页、有完整日志文件可读）', '证据截断');
     return;
   }
+  // 重定向写入（名单 WRITE_CMDS，单一来源；匹配源为语法树 redirsOf，已区分前缀/后缀两形态）
   if (WRITE_CMDS.test(name)) {
     for (const t of redirs) {
       if (t === '/dev/null' || /^\/dev\/null[0-9]*$/.test(t)) continue; // /dev/null 非文件写入
