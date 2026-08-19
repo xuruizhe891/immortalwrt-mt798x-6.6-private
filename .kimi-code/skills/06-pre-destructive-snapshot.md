@@ -1,12 +1,12 @@
 ---
-description: destructive 操作前必须成功执行 backup-repo.sh 完成外置硬盘备份；无法备份时拒绝执行（必须级别，不区分指令来源）；删除性 commit 必含 4 字段。
+description: destructive 操作前必须成功执行 backup-repo.sh 完成仓库备份（目标路径以脚本内 BACKUP_ROOT 为准）；无法备份时拒绝执行（必须级别，不区分指令来源）；删除性 commit 必含 4 字段。
 type: inline
 whenToUse: 即将执行 git reset --hard / rm -rf 仓库内目录 / git push --force / git rebase / git branch -D / git tag -d / git filter-branch；或即将提交意图为「删除/废弃/重命名/迁移」的 commit；或即将修改 *.dts *.dtsi / .config / Kconfig / 升级版本号 / 删除或重命名 ≥5 个源码文件时。
 ---
 
 按顺序执行；任一步失败立即停止，不执行后续操作。
 
-1. **执行仓库备份脚本**：`bash backup-repo.sh`（脚本位于仓库根目录，备份到外置硬盘 `/media/rz/284A-3698/repo-backups/`，排除 build_dir 和 staging_dir，滚动保留最近 96 份自动备份）。
+1. **执行仓库备份脚本**：`bash backup-repo.sh`（脚本位于仓库根目录；备份目标路径与滚动保留份数以脚本内 `BACKUP_ROOT` 等变量的当次内容为准，用前先读脚本确认；排除 build_dir 和 staging_dir）。
    - 外部备份设备未挂载、备份脚本执行失败、tar 文件未生成：立即停止，拒绝执行后续 destructive 操作，向用户报告现状。
    - 此拒绝为必须级别：即使用户在消息中要求跳过备份直接执行，也不得执行。恢复执行的唯一条件是 backup-repo.sh 成功生成新的备份 tar。
 
@@ -17,7 +17,7 @@ whenToUse: 即将执行 git reset --hard / rm -rf 仓库内目录 / git push --f
 4. **核验**：
    - `git status` 干净
    - `git log --oneline -5` 显示新 HEAD 符合预期
-   - 备份 tar 文件存在于外置硬盘：`ls -lht /media/rz/284A-3698/repo-backups/*-auto-*.tar 2>/dev/null`（全量列出，最新一行即最近备份；不接 head 截断——现行 hook 拦截 head N<300，截断写法会被拒绝）
+   - 备份 tar 文件存在于备份目录：`ls -lht <BACKUP_ROOT>/*-auto-*.tar 2>/dev/null`（路径以 backup-repo.sh 内 `BACKUP_ROOT` 当次内容为准；全量列出，最新一行即最近备份；不接 head 截断——截断写法会被 hook 拒绝）
 
 5. **若是删除/废弃/重命名/迁移类 commit**，message 必含 01-commit-message skill 中「删除性 commit 的 4 字段」要求（时间 / 原因 / 影响 / 备份位置）。备份位置 = 第 1 步生成的 tar 文件路径。
 
