@@ -19,6 +19,6 @@ whenToUse: 用户消息含「拉上游」「同步 origin」「merge upstream」
    - 冲突全部解决后再 `git commit`
    - 每个冲突 hunk 由用户确认取舍，然后 AI 再 `git add`
 
-5. **合并完成后核验**：受保护文件清单的每一项对照 `git diff HEAD~1 -- <file>` 看是否被意外覆盖；有覆盖立刻汇报。
+5. **合并完成后核验**：先 `git merge-base HEAD origin/mt798x-mt799x-6.6-mtwifi` 取合并基点，再对受保护文件清单的每一项执行 `git diff <基点hash> -- <file>` 看是否被意外覆盖（基点口径覆盖合并引入的全部提交；`HEAD~1` 只在合并产生单笔提交时正确）；有覆盖立刻汇报。
 
 冲突中若遇到工具/AI 觉得"显然该这样选"的情况——那正是最容易出错的时候。应暂停，原样询问用户。
