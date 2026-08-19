@@ -1,7 +1,7 @@
 ---
 description: 任何 git commit 前核对 message 类型前缀、scope、可用描述。
 type: inline
-whenToUse: 即将执行 git commit / git commit -m / git commit --amend 时（任何场景）。
+whenToUse: 即将执行任何 git commit 时（含 -m、--amend 等全部形态）。
 ---
 
 按以下顺序核对 message（核对顺序与书写顺序一致：先定类型，再写标题，再写摘要，最后核对场景规则）：
@@ -13,13 +13,14 @@ whenToUse: 即将执行 git commit / git commit -m / git commit --amend 时（�
    - `hooks:` 钩子脚本与相关改动（`.kimi-code/hooks/`）
    - `dts:` 设备树改动（`.dts` / `.dtsi` 文件）
    - 阶段前缀 `vX.Y:`——X 是阶段主版本号，对应当前工作区 `tmp/vX.Y-work` 的名字；Y 是该阶段内的子批次序号。例：当前阶段为 v9.2（工作分支 `tmp/v9.2-work`），阶段性汇总提交写 `v9.2:`。不要照抄示例中的号码——以当前工作区目录名的号码为准。
+   - **scope（范围，可选）**：类型后括号内的领域标注，格式 `类型(范围): 主题`——scope 回答"这笔提交动的是仓库哪一块"。结构示例：`fix(hooks): curl/wget 外发判定改参数级` 中，`fix` 是类型，`(hooks)` 是 scope（改动落在 `.kimi-code/hooks/`），冒号后是主题。使用规则：改动集中于一个子域时标注主要域（如 `fix(hooks):`、`docs(ai-sessions):`）；跨域或全域性改动省略不写。scope 名取对应领域的目录名或既有惯例名（hooks、ai-sessions），不新造词。
 
 2. **标题与摘要分开写**：
    - 标题（提交信息第一行）：类型前缀 + 单句主题，说明做了什么，不超过约 50 个字符；不在标题中罗列细节清单。
    - 摘要（提交正文）：写具体内容——改了哪些文件或节、为什么改、影响面、验证方式；每条事实一行。用 `git commit -m "标题" -m "摘要"` 分两段写入。
    - 判断标准：标题让读者决定要不要细看；摘要让读者不看 diff 也知道改了什么、为什么改、凭什么这样改。
 
-3. **AI 会话归档**（`tmp/ai-sessions/CONTEXT-*.md`）写入 `tmp/ai-sessions/` 后，默认提交到 `tmp/vX.Y-work` 分支；用户明确要求不提交时才只保留在工作区。
+3. **AI 会话归档与过程记录**（`tmp/ai-sessions/` 下的 CONTEXT、日记、过程记录类内容）写入后，默认提交到 `tmp/vX.Y-work` 分支；用户明确要求不提交时才只保留在工作区。
 
 4. **代码变更**：commit message 引用相关文件路径或主题。
 
@@ -39,7 +40,6 @@ whenToUse: 即将执行 git commit / git commit -m / git commit --amend 时（�
 
 7. **分支约束**：
    - `main` = 主分支，只接收上游变更的拉取同步，不执行合并——本地改动不合入 `main`，不 merge `tmp/vX.Y-work` 进 `main`，保持 `main` 线性（单人仓库、单设备适配，无合入管理需要，详见 docs/01-rules.md 第 5.2 节）
-   - AI 过程记录、CONTEXT、日记类内容写入 `tmp/ai-sessions/`，默认提交到 `tmp/vX.Y-work` 分支
    - 破坏性操作前成功执行 `bash backup-repo.sh`（详见 docs/02-engineering.md 第 1.4 节）
    - 只从 origin 拉取，不向 origin 推送（详见 docs/02-engineering.md 第 1.3 节）
 
