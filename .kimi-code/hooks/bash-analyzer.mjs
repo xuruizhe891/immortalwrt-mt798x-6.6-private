@@ -6,15 +6,15 @@
 // 版本：2026-08-16 重构（分派表 + 统一上下文 + 阶段化）——依据
 //      tmp/ai-sessions/20260816-mjs重构方案-分派表与阶段化.md
 // 架构：
-//   1. 常量区：阈值/名单（改阈值只改这里）
-//   2. 树提取层：argsOf/commandNameOf/redirsOf/extractNums——保留节点类型，不压平成纯文本
-//   3. 规则层：6 个 judge 函数，统一签名 judge(ctx)——按命令族内聚
+//   1. 常量区：阈值/名单（改阈值只改这里；阈值语义单一来源 isBelowThreshold）
+//   2. 树提取层：argsOf/commandNameOf/redirsOf/extractNums/isBelowThreshold/optionWordsBeforeDashDash——保留节点类型
+//   3. 规则层：6 个 judge 函数，统一签名 judge(ctx)——按命令族内聚（阈值判定走 isBelowThreshold）
 //   4. 分派表 COMMAND_RULES：命令名 → judge 数组（加命令族 = 加表项，不再改分派链；
 //      一个命令可挂多个 judge，如 perl = [judgeWrite, judgeCodeExec]）
 //   5. 跨命令阶段 STAGES：6 个 stage 函数，统一签名 stage(ctx)——命令替换/裸重定向/
 //      管道远程/组合筛选/heredoc/参数位置解释器，顺序显式
 //   6. 统一上下文 ctx = {name, base, args, redirs, cmdText, root, allCmds,
-//      hasSubstitution, gitlogSeen}
+//      hasSubstitution, gitlogSeen}（匹配源协议见 analyze 阶段注释）
 // 与旧版（576 行正则版 / 596 行 if/else 版）的差异（全部有当次实测支撑）：
 //   1. 数字提取：number 节点 + 参数 word 精确前缀匹配（双路径）——head -5 的 -5 是
 //      number 节点；file-5 的 -5 在 word 内部不误匹配
@@ -130,7 +130,7 @@ function redirsOf(cmdNode, root) {
   return redirs;
 }
 
-// ============ 参数工具 ============
+// ============ 参数工具（单一来源：数字/选项提取只在此定义） ============
 // 数字提取（双路径）：
 //   路径 A：number 节点（head -5 → number<-5>、head -n 5 → number<5>）
 //   路径 B：word 精确前缀匹配（head -n300 → word<-n300>、grep -m5 → word<-m5>、
@@ -163,6 +163,17 @@ function optionWordsBeforeDashDash(args) {
   return out;
 }
 
+// 阈值判定（单一来源：300/50 语义只在此定义，三处复用不重写）
+// gitlogSeen=true 时 head/tail 用 50 阈值（git log | head 60 放行），否则用 300
+function isBelowThreshold(nums, gitlogSeen) {
+  if (nums.length === 0) return { truncated: true, threshold: gitlogSeen ? THRESHOLD_GITLOG : THRESHOLD_LINES };
+  for (const n of nums) {
+    if (gitlogSeen && n >= THRESHOLD_GITLOG) continue;
+    if (n < THRESHOLD_LINES) return { truncated: true, hit: n, threshold: gitlogSeen ? THRESHOLD_GITLOG : THRESHOLD_LINES };
+  }
+  return { truncated: false };
+}
+
 // ============ 规则层（统一签名 judge(ctx)，ctx 见 analyze） ============
 
 // git：表驱动 + log 条数
@@ -183,9 +194,8 @@ function judgeGit(ctx) {
   }
   if (gsub === 'log') {
     const nums = extractNums(args);
-    if (nums.some((n) => n < THRESHOLD_GITLOG)) {
-      hit('soft', 13, `git log 自带条数限制（少于 ${THRESHOLD_GITLOG} 条，与 head 阈值一致）`, '证据截断');
-    }
+    const r = isBelowThreshold(nums, true);
+    if (r.truncated && nums.length > 0) hit('soft', 13, `git log 自带条数限制（少于 ${r.threshold} 条，与 head 阈值一致）`, '证据截断');
   }
 }
 function gitSubcmd(args) {
@@ -309,7 +319,7 @@ function judgeWrite(ctx) {
   }
 }
 
-// 证据纪律（防偷懒核心）：截断/筛选/组合
+// 证据纪律（防偷懒核心）：截断/筛选/组合（阈值语义走 isBelowThreshold 单一来源）
 function judgeEvidence(ctx) {
   const { name, args, gitlogSeen } = ctx;
   if (name === 'head' || name === 'tail') {
@@ -322,24 +332,16 @@ function judgeEvidence(ctx) {
     if (name === 'tail' && words.includes('-f')) {
       // tail -f 持续跟踪非截断（带数字参数参与阈值）
       if (nums.length === 0) return;
-      const fnum = nums[0];
-      if (gitlogSeen && fnum >= THRESHOLD_GITLOG) return;
-      if (fnum < THRESHOLD_LINES) {
-        hit('soft', 13, `tail -f -n ${fnum} 截断（少于 ${THRESHOLD_LINES} 行）`, '证据截断');
-      }
+      const r = isBelowThreshold([nums[0]], gitlogSeen);
+      if (r.truncated) hit('soft', 13, `tail -f -n ${nums[0]} 截断（少于 ${r.threshold} 行）`, '证据截断');
       return;
     }
     if (nums.length === 0) {
       hit('soft', 13, `${name} 无数字参数截断或跳读形态（${name} +N 从第 N 行起跳读）`, '证据截断');
       return;
     }
-    for (const num of nums) {
-      if (gitlogSeen && num >= THRESHOLD_GITLOG) continue;
-      if (num < THRESHOLD_LINES) {
-        hit('soft', 13, `${name} -${num} 截断（少于 ${THRESHOLD_LINES} 行）`, '证据截断');
-        return;
-      }
-    }
+    const r = isBelowThreshold(nums, gitlogSeen);
+    if (r.truncated) hit('soft', 13, `${name} -${r.hit} 截断（少于 ${r.threshold} 行）`, '证据截断');
     return;
   }
   if (name === 'grep' || name === 'rg') {
@@ -349,9 +351,8 @@ function judgeEvidence(ctx) {
       hit('soft', 13, 'grep/rg -v 排除式筛选（静默丢证据；排除模式可能是正则，元字符会误匹配一族）', '证据筛选');
     }
     const nums = extractNums(args);
-    if (nums.some((n) => n < THRESHOLD_LINES)) {
-      hit('soft', 13, `grep/rg -m 匹配数截断（少于 ${THRESHOLD_LINES}）`, '证据筛选');
-    }
+    const r = isBelowThreshold(nums, false);
+    if (r.truncated && nums.length > 0) hit('soft', 13, `grep/rg -m 匹配数截断（少于 ${r.threshold}）`, '证据筛选');
     return;
   }
   if (name === 'cut') {
@@ -653,9 +654,9 @@ function judgeParamInterpreter(ctx) {
   }
 }
 
-// ============ 主流程 ============
+// ============ 主流程（匹配源协议：阶段一/二用语法树节点，阶段三用 root/allCmds，降级用 cmdText 原始串） ============
 // 四段顺序执行（顺序有语义）：
-//   解析 → 阶段一（命令替换全局） → 阶段二（逐命令分派） → 阶段三（跨命令判定） → finalDecision
+//   解析 → 阶段一（命令替换全局，hasSubstitution） → 阶段二（逐命令分派，name/base/args/redirs/gitlogSeen） → 阶段三（跨命令，root/allCmds） → finalDecision
 function analyze(cmdText) {
   const r = parse(cmdText, { timeoutMs: 200, maxNodes: 50000 });
   if (!r.ok) {

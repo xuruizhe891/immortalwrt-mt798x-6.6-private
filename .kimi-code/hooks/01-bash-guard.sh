@@ -71,8 +71,12 @@ fi
 #       第 2 行依据（引 docs 对应条款）；第 3 行为何不能使用（危害/边界）；
 #       第 4 行为何要警告（hook 是 fail-open，这是唯一自动防线）；
 #       第 5 行正确做法（正当替代路径，如 gio trash / Edit/Write / 脚本文件执行）。
-# 输出到 stderr：PreToolUse 时是工具错误结果（AI 可忽略），Stop 时经官方 runner
-#       注入为 user 角色消息（AI 无法忽视）——双通道同一文案。
+# 输出到 stderr：PreToolUse 时是工具错误结果（AI 可忽略），用内联简洁单行拦截消息；
+#       Stop 时经官方 runner 注入为 user 角色消息（AI 无法忽视），用本函数详细四段警告。
+#       两通道文案不同：拦截时简洁、最终警告时完整（2026-08-18 用户定）。
+# 注意：以下拦截记录中可能包含已被 undo 回滚的操作——undo 不改变 session_id，
+#       状态文件中已被回滚的操作的拦截记录仍匹配当前会话。请自行区分哪些记录
+#       对应当前会话状态中仍存在的操作（官方实现行为，脚本层无法 workaround）。
 emit_stop_warning() {  # emit_stop_warning <action> <cmd> <label>
   local act="$1" c="$2" l="$3"
   case "$act" in
