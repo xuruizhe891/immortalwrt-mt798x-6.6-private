@@ -34,6 +34,8 @@ set -u
 BACKUP_DIR="${HOOK_BACKUP_DIR:-/media/rz/284A-3698/repo-backups-0802}"
 MOUNT_POINT="${HOOK_MOUNT_POINT:-/media/rz/284A-3698}"
 WINDOW_SEC=300                          # 备份新鲜度窗口（秒）
+WINDOW_STATE_SEC=7200                   # 状态文件硬窗口 3600-7200 秒（用户 2026-08-18 定 2 小时，当前取 7200 上限；下限 3600 为可调预留）
+HOOK_STATE_DIR="${HOOK_STATE_DIR:-/tmp/hook拦截}"  # 系统层级一会话一文件目录（历史 CONTEXT-20260818-03 登记：一会话一文件，目录创建无问题，清理策略按 0814 第七章）
 HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
 ANALYZER="$HOOK_DIR/bash-analyzer.mjs"
 
@@ -140,25 +142,39 @@ extract_field() {  # extract_field <field> <line> —— 输出字段值
 }
 
 if [ "$event" = "Stop" ]; then
-  STATE_FILE="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
+  # ===== 系统层级一会话一文件（方案 B：HOOK_STATE_DIR + session_id 文件名 + 3600-7200 秒硬窗口） =====
+  # 历史 CONTEXT-20260818-03 登记：一会话一文件，子代理隔离，避免全会话共享文件的泄露；3600-7200 秒硬窗口覆盖 2 小时连续任务总体汇报。
+  # 文件命名：官方 payload 字段为 session_id，落盘按 "$HOOK_STATE_DIR/<session_id>.json" 一会话一文件；HOOK_STATE_FILE 仍兼容（测试隔离）但不再作为默认共享文件。
+  # 清理策略：Stop 消费本会话文件内记录后删除或清理过期残留，异会话文件不触碰；无并发写同一文件的交叉。
+  # 优先取测试隔离 HOOK_STATE_FILE；否则按 HOOK_STATE_DIR/<session_id>.json
+  if [ -n "${HOOK_STATE_FILE:-}" ]; then
+    STATE_FILE="$HOOK_STATE_FILE"
+    STATE_IS_PER_SESSION=0
+  else
+    # 优先取 session_id，无则回退到全局文件现状（兼容旧版 payload 缺 session_id 场景）
+    if [ -n "$session" ]; then
+      STATE_FILE="$HOOK_STATE_DIR/$session.json"
+    else
+      STATE_FILE="/tmp/kimi-hook-veto-state.json"
+    fi
+    STATE_IS_PER_SESSION=1
+  fi
   if [ -f "$STATE_FILE" ]; then
     now=$(date +%s)
     matched=0
     expired=0
     dirty=0
     kept=""
-    # ==== Stop 状态文件消费（单循环） ====
-    # 实现：逐行读状态文件（多槽，每行一条 JSON：session_id/action/label/cmd/ts），
-    #       每行经 extract_field 提取字段后按三态判定归属。
+    # ==== Stop 状态文件消费（单文件单会话版，兼容旧全会话共享文件的异会话保留语义） ====
+    # 实现：逐行读本会话文件（多槽，每行一条 JSON：session_id/action/label/cmd/ts），
+    #       每行经 extract_field 提取字段后按判定归属。
     # 判定顺序（分支互斥，每行只走一支）：
-    #   1) 本会话 + 窗口内（ts 距今 ≤600s）→ matched=1 + emit_stop_warning 注入审计式消息
-    #   2) 本会话 + 窗口外（ts 距今 >600s）→ expired=1，静默清理（不注入不 exit 2）
-    #   3) 异会话（session_id 非空且不等于本会话）→ kept 追加该行（保留写回，不破坏他人注入）
-    #   4) 空 session 或字段提取为空 → dirty=1，按损坏记录清理（无法归属任何会话；
-    #      历史遗留空 session 记录会被空 session 的 Stop 匹配注入，见 2026-08-16 跨会话污染修复）
-    # 写回语义：matched=1 → exit 2（阻断本轮）；expired/dirty → exit 0（仅清理残留）；
-    #           均无 → 文件原样保留。kept 用真实换行符拼接（$'\n'）+ printf '%s' 写回——
-    #           避免 %b 把 JSON 里的 \\ 解释成 \（非法转义，损坏记录永久无法消费）。
+    #   1) 本会话 + 窗口内（ts 距今 ≤WINDOW_STATE_SEC）→ matched=1 + emit_stop_warning 注入
+    #   2) 本会话 + 窗口外（ts 距今 >WINDOW_STATE_SEC）→ expired=1，静默清理（不注入不 exit 2），3600-7200 秒覆盖 2 小时任务
+    #   3) 异会话（仅旧共享文件形态出现，一会话一文件下不出现）→ kept 追加该行（保留写回，不破坏他人注入）
+    #   4) 空 session 或字段提取为空 → dirty=1，按损坏记录清理
+    # 写回语义：matched=1 → exit 2（阻断本轮）；expired/dirty → exit 0（仅清理残留）；均无 → 文件原样保留。
+    # 注意：以下拦截记录中可能包含已被 undo 回滚的操作——undo 不改变 session_id，状态文件中已被回滚的操作的拦截记录仍匹配当前会话。请自行区分。
     while IFS= read -r line; do
       [ -z "$line" ] && continue
       st_session=$(extract_field session_id "$line")
@@ -168,21 +184,21 @@ if [ "$event" = "Stop" ]; then
           st_label=$(extract_field label "$line")
           st_cmd=$(extract_field cmd "$line")
           st_ts=$(extract_field ts "$line")
-          if [ -n "$st_ts" ] && [ $((now - st_ts)) -le 600 ]; then
+          if [ -n "$st_ts" ] && [ $((now - st_ts)) -le $WINDOW_STATE_SEC ]; then
             matched=1
             emit_stop_warning "$st_action" "$st_cmd" "$st_label"
           else
-            expired=1   # 窗口外本会话记录：静默清理（防过期残留），不注入不 exit 2
+            expired=1   # 窗口外本会话记录：静默清理（3600-7200 秒硬窗口覆盖 2 小时任务）
           fi
         else
-          kept="${kept}${line}"$'\n'   # 异会话合法记录保留（真实换行符，%s 写回不破坏转义）
+          # 旧共享文件形态的异会话行（新一会话一文件下此分支不触发，保留以兼容未迁移的旧共享文件）
+          kept="${kept}${line}"$'\n'
         fi
       else
-        dirty=1   # 空 session / 解析失败：按损坏清理（无法消费，避免永久残留）
+        dirty=1
       fi
     done < "$STATE_FILE"
     if [ "$matched" = "1" ]; then
-      # 本会话记录已消费：保留异会话行，删除本会话行（含超窗口与损坏行）
       if [ -n "$kept" ]; then
         printf '%s' "$kept" > "$STATE_FILE" 2>/dev/null || rm -f "$STATE_FILE"
       else
@@ -190,14 +206,35 @@ if [ "$event" = "Stop" ]; then
       fi
       exit 2
     elif [ "$expired" = "1" ] || [ "$dirty" = "1" ]; then
-      # 仅有窗口外本会话记录或损坏行：清理过期/损坏残留（不注入不 exit 2），保留异会话合法行
       if [ -n "$kept" ]; then
         printf '%s' "$kept" > "$STATE_FILE" 2>/dev/null || rm -f "$STATE_FILE"
       else
         rm -f "$STATE_FILE"
       fi
     fi
-    # 无本会话记录：文件原样保留（修 2026-08-16 缺陷：原实现无条件 rm -f 会破坏其他会话记录）
+  fi
+  # 兼容旧共享文件的定期清理：若本会话为一会话一文件且旧共享文件仍存在，顺手清理其超窗口残留但不注入（避免旧文件无限增长）
+  LEGACY_FILE="/tmp/kimi-hook-veto-state.json"
+  if [ "$STATE_IS_PER_SESSION" = "1" ] && [ -f "$LEGACY_FILE" ] && [ "$LEGACY_FILE" != "$STATE_FILE" ]; then
+    # 轻量：仅检查是否有超窗口行需清理，不注入新警告，保留未过期行
+    tmp_kept=""
+    need_gc=0
+    while IFS= read -r line; do
+      [ -z "$line" ] && continue
+      st_ts=$(extract_field ts "$line")
+      if [ -n "$st_ts" ] && [ $((now - st_ts)) -gt $WINDOW_STATE_SEC ]; then
+        need_gc=1
+      else
+        tmp_kept="${tmp_kept}${line}"$'\n'
+      fi
+    done < "$LEGACY_FILE"
+    if [ "$need_gc" = "1" ]; then
+      if [ -n "$tmp_kept" ]; then
+        printf '%s' "$tmp_kept" > "$LEGACY_FILE" 2>/dev/null || rm -f "$LEGACY_FILE"
+      else
+        rm -f "$LEGACY_FILE"
+      fi
+    fi
   fi
   exit 0
 fi
@@ -209,12 +246,19 @@ REPO_ROOT=$(cd "$HOOK_DIR/../.." && pwd)
 LOG_FILE="${HOOK_LOG_FILE:-$REPO_ROOT/tmp/ai-sessions/hook-拦截日志.md}"
 # 写状态文件供 Stop 事件消费（官方阻断会话模式）：PreToolUse 拒绝（ask/dead/backup/soft 全部）
 # 后记录本会话拦截，模型准备结束本轮时 Stop 检查到记录 → 阻断并注入 user 消息。
-# 测试隔离：HOOK_STATE_FILE 环境变量。
+# 系统层级：一会话一文件（HOOK_STATE_DIR/<session_id>.json），会话隔离，避免共享文件泄露子代理上下文；3600-7200 秒硬窗口覆盖 2 小时任务。
+# 测试隔离：HOOK_STATE_FILE 环境变量（单文件测试时覆盖默认目录文件）。
 record_veto() {  # record_veto <action> <label> —— 追加写（多槽：每行一条 JSON，一轮多次拦截全部保留）
   local act="$1" lbl="$2" f
   # 空 session 不写：真实链路必有 session_id，空 session 记录无法被任何 Stop 消费，只会积累污染
   [ -n "$session" ] || return 0
-  f="${HOOK_STATE_FILE:-/tmp/kimi-hook-veto-state.json}"
+  if [ -n "${HOOK_STATE_FILE:-}" ]; then
+    f="$HOOK_STATE_FILE"
+  else
+    f="$HOOK_STATE_DIR/$session.json"
+    mkdir -p "$HOOK_STATE_DIR" 2>/dev/null || true
+  fi
+  # 原子追加：全会话共享文件的并发交叉在此已消除（一会话一文件天然隔离）；仍用 >> 追加，目录已保证存在
   # cmd 字段记录具体命令串（Stop 消息点名用）；jq 构造保证 JSON 合法（引号/反斜杠转义），fallback sed 转义
   if command -v jq >/dev/null 2>&1; then
     jq -nc --arg s "$session" --arg a "$act" --arg l "$lbl" --arg c "$cmd" --argjson t "$(date +%s)" \

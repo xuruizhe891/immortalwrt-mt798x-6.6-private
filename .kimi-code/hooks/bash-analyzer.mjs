@@ -325,7 +325,7 @@ function judgeEvidence(ctx) {
   const { name, args, gitlogSeen } = ctx;
   if (name === 'head' || name === 'tail') {
     const words = args.filter((a) => a.type === 'word').map((a) => a.text);
-    if (words.includes('-c') || words.some((t) => t.startsWith('-c') && /^-c$/.test(t))) {
+    if (words.some((t) => t.startsWith('-c'))) {
       hit('soft', 13, `${name} -c 字节截断`, '证据截断');
       return;
     }
@@ -669,16 +669,30 @@ function analyze(cmdText) {
     if (/(^|\s)(eval|bash|sh|zsh|dash)\s+(-c|--command)/.test(cmdText)) hit('dead', 14, '解释器内联执行（代码内容不可审）', '任意代码执行');
     if (/\$\(/.test(cmdText)) hit('dead', 14, '命令替换 $(...)（动态构造命令，用户不可审）', '任意代码执行');
     if (/(^|\s)(reboot|shutdown|poweroff|halt|kexec|suspend)(\s|$)/.test(cmdText)) hit('dead', 4, '系统重启/关机/挂起', '彻底不可逆');
+    if (/(^|\s)(mkfs|fdisk|parted|truncate)(\s|$)/.test(cmdText)) hit('dead', 6, '存储设备操作（mkfs/fdisk/parted/truncate，解析降级兜底）', '彻底不可逆');
+    if (/(^|\s)((kill|pkill|killall)(\s|$))/.test(cmdText)) hit('dead', 9, '进程终止（kill/pkill/killall，解析降级兜底）', '彻底不可逆');
     if (/(^|\s)git\s+push(\s|$)/.test(cmdText)) hit('ask', 10, '向远端推送（git push）', '超出 AI 授权');
     return finalDecision();
   }
   const root = r.rootNode;
   const hasSubstitution = descendantsOfType(root, 'command_substitution').length > 0;
   const allCmds = descendantsOfType(root, 'command');
-  let gitlogSeen = false;
+  const pipelines = descendantsOfType(root, 'pipeline');
+  const gitLogPipelineCmds = new Set();
+  for (const pl of pipelines) {
+    const plCmds = descendantsOfType(pl, 'command');
+    const hasGitLog = plCmds.some((c) => {
+      const n = baseName(commandNameOf(c));
+      if (n !== 'git') return false;
+      return gitSubcmd(argsOf(c)) === 'log';
+    });
+    if (hasGitLog) {
+      for (const c of plCmds) gitLogPipelineCmds.add(c);
+    }
+  }
 
   // 统一上下文（judge/stage 共用）
-  const ctx = { name: '', base: '', args: [], redirs: [], cmdText, root, allCmds, hasSubstitution, gitlogSeen };
+  const ctx = { name: '', base: '', args: [], redirs: [], cmdText, root, allCmds, hasSubstitution, gitlogSeen: false };
 
   // ==== 阶段一：命令替换全局 ====
   // 最早执行：任何命令含 command_substitution 节点（$()/反引号/双引号内嵌/嵌套）即 dead。
@@ -702,15 +716,15 @@ function analyze(cmdText) {
       }
     }
     const base = baseName(name);
-    // git log 场景标记：供 head/tail 用 50 阈值（git log | head -60 放行，普通 head -60 拦）
-    if (base === 'git' && gitSubcmd(args) === 'log') gitlogSeen = true;
+    // git log 场景标记：供 head/tail 用 50 阈值（仅同 pipeline 内 head/tail 有效，跨 pipeline 的 head -20 应回 300）
+    const pipelineGitlog = gitLogPipelineCmds.has(cmd);
 
     // 统一按 basename 判定（/sbin/reboot → reboot）——judge 全部用 ctx.name 与命令名单比较
     ctx.name = base;
     ctx.base = base;
     ctx.args = args;
     ctx.redirs = redirsOf(cmd, root);
-    ctx.gitlogSeen = gitlogSeen;
+    ctx.gitlogSeen = pipelineGitlog;
 
     const judges = COMMAND_RULES.get(base) ?? [judgeAux];
     for (const j of judges) j(ctx);
