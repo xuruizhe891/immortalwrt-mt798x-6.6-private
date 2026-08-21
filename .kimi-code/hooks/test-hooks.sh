@@ -555,13 +555,16 @@ EOF|||allow|||cat heredoc 无写'
   'python3 -c "open(\x27/tmp/x\x27,\x27w\x27).write(\x27hi\x27)"|||dead|||python 内联写文件一律拦（内联代码内容不可审；写文件用 Edit/Write）'
 )
 
-# ============ 解析降级同源校验（强制 aborted：ANALYZER_TIMEOUT_MS=1 注入） ============
-# 强制解析超时走 FALLBACK_TABLE 降级分支，逐表项断言 action 与语法树路径一致——
+# ============ 解析降级同源校验（强制 aborted：ANALYZER_MAX_NODES=1 注入） ============
+# 强制解析失败走 FALLBACK_TABLE 降级分支，逐表项断言 action 与语法树路径一致——
 # 降级表与主表的语义对齐由本段锁定；新增死形态需两表同步加表项与本段用例。
+# 注入方式：ANALYZER_MAX_NODES=1（节点预算 1，任何命令树必超，确定性降级）——
+# 不用 ANALYZER_TIMEOUT_MS=1：时间预算是否耗尽取决于系统忙闲（短命令 1ms 内可解析完成），
+# 强制降级有时间竞争，实测同一用例负载不同时结果摆动。
 fallback_check() {  # fallback_check "<命令>|||<期望action>|||<说明>"——强制降级环境调分析器
   local case_str="$1" cmd expect note rest got
   cmd="${case_str%%|||*}"; rest="${case_str#*|||}"; expect="${rest%%|||*}"; note="${rest#*|||}"
-  got=$(printf '%s' "$cmd" | ANALYZER_TIMEOUT_MS=1 node "$ANALYZER" 2>/dev/null | sed -n 's/.*"action":"\([^"]*\)".*/\1/p')
+  got=$(printf '%s' "$cmd" | ANALYZER_MAX_NODES=1 node "$ANALYZER" 2>/dev/null | sed -n 's/.*"action":"\([^"]*\)".*/\1/p')
   if [ "$got" = "$expect" ]; then
     PASS=$((PASS+1)); printf 'PASS | 降级 | %s | %s\n' "$cmd" "$note"
   else
