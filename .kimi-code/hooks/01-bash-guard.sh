@@ -20,11 +20,11 @@
 #   由语法树天然正确处理，消除手写状态机形态的修补循环。
 # 已知漏洞面（诚实声明，不伪装完美）：
 #   - fail-open：hook 异常/超时 = 放行（官方设计）——hook 自身 bug 就是安全漏洞，可靠性第一
-#   - 解析降级：tree-sitter 预算耗尽（aborted）时用正则兜底扫描关键危险模式，宁拦勿放
+#   - 解析降级：tree-sitter 预算耗尽（aborted）时用正则扫描关键危险模式（降级备用），宁拦勿放
 #   - 语义边界：find -exec / xargs 参数级检查按命令参数枚举，bash 语义内无法穷尽（宁拦勿放）
-#   - 复杂命令大多放行——原 permission 兜底层 v2 引擎下失效
+#   - 复杂命令大多放行——原 permission 备用层 v2 引擎下失效
 #     （官方源码实证：addRules 零调用方，[[permission.deny]] 规则不注入运行时），
-#     现兜底只剩用户在场
+#     现防线只剩用户在场
 # 协议：stdin = JSON（snake_case）：hook_event_name/session_id/cwd/tool_name/tool_input
 #   退出码：0 放行 / 2 阻止（stderr 全文写回上下文给 AI）
 # 维护：本文件注释即当前状态的完整描述；历史变更依据见 git log
@@ -87,8 +87,7 @@ session=$(payload_field session_id)
 #       Stop 时经官方 runner 注入为 user 角色消息（AI 无法忽视），用本函数详细四段警告。
 #       两通道文案不同：拦截时简洁、最终警告时完整。
 # 注意：以下拦截记录中可能包含已被 undo 回滚的操作——undo 不改变 session_id，
-#       状态文件中已被回滚的操作的拦截记录仍匹配当前会话。请自行区分哪些记录
-#       对应当前会话状态中仍存在的操作（官方实现行为，脚本层无法 workaround）。
+#       状态文件中已被回滚的操作的拦截记录仍匹配当前会话（详注见 Stop 消费段）。
 emit_stop_warning() {  # emit_stop_warning <action> <cmd> <label>
   local act="$1" c="$2" l="$3"
   case "$act" in
@@ -127,6 +126,29 @@ emit_stop_warning() {  # emit_stop_warning <action> <cmd> <label>
   esac
 }
 
+# ==== 状态文件路径决策（读写共用单一来源） ====
+# 优先测试隔离 HOOK_STATE_FILE；否则按 HOOK_STATE_DIR/<session_id>.json；
+# 空 session 回退旧共享文件（仅读侧可达——写侧 record_veto 对空 session 直接不写，
+# 回退路径面对的文件只会是历史残留、不会新增积累）。
+state_file_path() {
+  if [ -n "${HOOK_STATE_FILE:-}" ]; then
+    printf '%s' "$HOOK_STATE_FILE"
+  elif [ -n "$session" ]; then
+    printf '%s' "$HOOK_STATE_DIR/$session.json"
+  else
+    printf '%s' "/tmp/kimi-hook-veto-state.json"
+  fi
+}
+
+# 状态文件写回（kept 非空写回、空则删除；写失败降级为删除）——matched/expired 两分支共用
+writeback_state_file() {  # writeback_state_file <kept>；读全局 $STATE_FILE
+  if [ -n "$1" ]; then
+    printf '%s' "$1" > "$STATE_FILE" 2>/dev/null || rm -f "$STATE_FILE"
+  else
+    rm -f "$STATE_FILE"
+  fi
+}
+
 # ==== 状态文件字段提取（单一定义，jq/sed 双路径共用） ====
 # 内部 head -1 为字段首匹配提取，与用户侧证据截断不同义，需区分
 # 职责：从一行状态记录 JSON 中提取指定字段值。消费逻辑（三态判定/窗口检查）只写一遍，
@@ -157,17 +179,8 @@ if [ "$event" = "Stop" ]; then
   # 设计：一会话一文件，子代理隔离，避免全会话共享文件的泄露；3600-7200 秒硬窗口覆盖 2 小时连续任务总体汇报。
   # 文件命名：官方 payload 字段为 session_id，写入为 "$HOOK_STATE_DIR/<session_id>.json" 一会话一文件；HOOK_STATE_FILE 仍兼容（测试隔离）但不再作为默认共享文件。
   # 清理策略：Stop 消费本会话文件内记录后删除或清理过期残留，异会话文件不触碰；无并发写同一文件的交叉。
-  # 优先取测试隔离 HOOK_STATE_FILE；否则按 HOOK_STATE_DIR/<session_id>.json
-  if [ -n "${HOOK_STATE_FILE:-}" ]; then
-    STATE_FILE="$HOOK_STATE_FILE"
-  else
-    # 优先取 session_id，无则回退到全局文件现状（payload 缺 session_id 场景）
-    if [ -n "$session" ]; then
-      STATE_FILE="$HOOK_STATE_DIR/$session.json"
-    else
-      STATE_FILE="/tmp/kimi-hook-veto-state.json"
-    fi
-  fi
+  # 优先取测试隔离 HOOK_STATE_FILE；否则按 HOOK_STATE_DIR/<session_id>.json（决策单一来源 state_file_path）
+  STATE_FILE=$(state_file_path)
   if [ -f "$STATE_FILE" ]; then
     now=$(date +%s)
     matched=0
@@ -208,18 +221,10 @@ if [ "$event" = "Stop" ]; then
       fi
     done < "$STATE_FILE"
     if [ "$matched" = "1" ]; then
-      if [ -n "$kept" ]; then
-        printf '%s' "$kept" > "$STATE_FILE" 2>/dev/null || rm -f "$STATE_FILE"
-      else
-        rm -f "$STATE_FILE"
-      fi
+      writeback_state_file "$kept"
       exit 2
     elif [ "$expired" = "1" ] || [ "$dirty" = "1" ]; then
-      if [ -n "$kept" ]; then
-        printf '%s' "$kept" > "$STATE_FILE" 2>/dev/null || rm -f "$STATE_FILE"
-      else
-        rm -f "$STATE_FILE"
-      fi
+      writeback_state_file "$kept"
     fi
   fi
   # 旧共享文件不做兼容清理：一会话一文件接通后旧 /tmp/kimi-hook-veto-state.json 不再写入，每轮遍历属无效负荷
@@ -239,12 +244,9 @@ record_veto() {  # record_veto <action> <label> —— 追加写（多槽：每�
   local act="$1" lbl="$2" f
   # 空 session 不写：真实链路必有 session_id，空 session 记录无法被任何 Stop 消费，只会积累污染
   [ -n "$session" ] || return 0
-  if [ -n "${HOOK_STATE_FILE:-}" ]; then
-    f="$HOOK_STATE_FILE"
-  else
-    f="$HOOK_STATE_DIR/$session.json"
-    mkdir -p "$HOOK_STATE_DIR" 2>/dev/null || true
-  fi
+  f=$(state_file_path)
+  # 测试隔离（HOOK_STATE_FILE）形态不创建真实目录；仅目录形态保证存在
+  if [ -z "${HOOK_STATE_FILE:-}" ]; then mkdir -p "$HOOK_STATE_DIR" 2>/dev/null || true; fi
   # 原子追加：全会话共享文件的并发交叉在此已消除（一会话一文件天然隔离）；仍用 >> 追加，目录已保证存在
   # cmd 字段记录具体命令串（Stop 消息点名用）；jq 构造保证 JSON 合法（引号/反斜杠转义），fallback sed 转义
   if command -v jq >/dev/null 2>&1; then
@@ -270,7 +272,7 @@ intercept_exit() {
 
 # ============ 调分析器（node + tree-sitter-bash 语法树，判定层在 bash-analyzer.mjs） ============
 # 分析器输出：stdout JSON {action:"ask|dead|backup|soft", region, label, reason} 或 {action:"allow"}
-# fail-open 兜底：node 不可用 / 分析器异常 / 输出不可解析 → 放行（与官方 hook 设计一致）
+# fail-open 备用行为：node 不可用 / 分析器异常 / 输出不可解析 → 放行（与官方 hook 设计一致）
 ANALYSIS=$(printf '%s' "$cmd" | node "$ANALYZER" 2>/dev/null)
 if [ -z "$ANALYSIS" ]; then
   exit 0
