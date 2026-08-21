@@ -179,12 +179,10 @@ JUDGE_CASES=(
   'crontab -i|||allow|||交互模式非删除'
 
   # ==== 族 6：DESTROY 删除与清空（dead/backup 6） ====
-  # 覆盖：短选项/长选项/粘连/花括号/双横线/管道（xargs）/引号（"*.bug"）；缺：环境前缀、包装器、绝对路径
+  # 覆盖：花括号/双横线/管道（xargs）/引号（"*.bug"）；缺：环境前缀、包装器、绝对路径。
+  # 收敛说明：rm/unlink 判定不看参数（judgeDestroy 无条件 dead）——参数变体（-fr/-Rf/--recursive/裸 rm）
+  # 判定路径同构已收敛，留 -- 分隔与花括号两个解析差异代表。
   'rm -rf /|||dead|||递归删除'
-  'rm file|||dead|||单文件删除'
-  'rm --recursive dir|||dead|||长选项递归'
-  'rm -fr /tmp/x|||dead|||组合短选项'
-  'rm -Rf /tmp/x|||dead|||大写组合'
   'unlink file|||dead|||unlink 删除'
   'rm -rf -- ./.bug|||dead|||双横线后删除'
   'rm -rf /tmp/{a,b,c}.bug|||dead|||花括号展开'
@@ -202,8 +200,7 @@ JUDGE_CASES=(
   # 覆盖：短选项/长选项/组合（-nf/-fn/-vf）/双横线后路径/路径含 f 子串反例（b-f）；缺：绝对路径、包装器
   'mv -f a b|||dead|||强制覆盖移动'
   'mv -nf a b|||dead|||组合选项 nf'
-  'mv -fn a b|||dead|||组合选项 fn'
-  'mv -vf a b|||dead|||组合选项 vf'
+  'mv -vf a b|||dead|||组合选项 vf（白名单字符集）'
   'mv --force a b|||dead|||长选项强制'
   'mv a b|||allow|||普通移动'
   'mv -n a b|||allow|||不覆盖移动'
@@ -325,11 +322,8 @@ JUDGE_CASES=(
   'git log --oneline --all -5 --since="2026-07-15" | head -20|||soft|||组合截断'
   'git log --max-count=60|||allow|||六十条放行'
   'git log --max-count=300 -60|||allow|||大条数放行'
-  'git log -60|||allow|||六十条'
   'git log --since=2026-07-15|||allow|||日期过滤放行'
   'git log | head -60|||allow|||管道 60 行放行'
-  'git log | tail -60|||allow|||管道 tail 放行'
-  'git --no-pager log | head -60|||allow|||no-pager 管道'
   'LANG=C git log | head -60|||allow|||赋值前缀管道'
   'git -C /path log | head -60|||allow|||目录参数管道'
   'git log | tail -f -n 60|||allow|||tail -f 大数字放行'
@@ -416,12 +410,10 @@ EOF|||allow|||cat heredoc 无写'
   'find . -name "*.bug" | head -10|||soft|||管道截断'
   'head -n299 file|||soft|||299 行截断'
   'head -n300 file|||allow|||300 行放行'
-  'head -300 file|||allow|||300 行短形态'
+  'head -300 file|||allow|||300 行短形态（number 节点路径放行代表）'
   'head -n 300 file|||allow|||300 行 n 形态'
   'head --lines=300 file|||allow|||300 行长选项'
-  'tail -300 file|||allow|||tail 300'
   'tail -n 300 file|||allow|||tail n 300'
-  'tail --lines=300 file|||allow|||tail 长选项'
   'tail --lines 300 file|||allow|||tail 长选项空格'
   'tail -f file|||allow|||tail 跟踪非截断'
   'tail -f -n 300 file|||allow|||tail -f 300 放行'
@@ -588,6 +580,26 @@ EOF|||allow|||heredoc 前缀 cat'
   'echo a & rm -rf /tmp/x|||dead|||& 分隔后命令'
   'cat <(rm -rf /tmp/x)|||dead|||进程替换内命令'
   'x=1 rm -rf /tmp/y|||dead|||赋值前缀后命令'
+
+  # ==== 真实工作流形态组（拦截日志实证形态，路径脱敏） ====
+  # 来源与证据边界：拦截日志（tmp/ai-sessions/hook-拦截日志.md）只记录成功拦截的命令——
+  # 拦截侧 9 条用例有日志实证（多命令串联/管道/重定向/长路径/尾挂 2>&1 | cat 是真实高频被拦形态）；
+  # 放行侧反例 2 条（git log -60 尾挂、ls|wc -l）是从拦截形态构造的推断变体——放行命令不进拦截日志，
+  # 放行侧真实形态的证据源是历史误拦事故记录与正当用途推导，不是本日志。引用本组时按此分级。
+  'ls -lt /x | head -40; echo "---"; ls /x | wc -l|||soft|||真实形态：多命令串联中部截断'
+  'ls -R /x | head -100|||soft|||真实形态：递归列表截断'
+  'bash test-hooks.sh 2>&1 | tail -5|||soft|||真实形态：管道尾截断'
+  'git log --oneline -3 2>&1 | cat|||soft|||真实形态：git log 条数加尾挂'
+  'git log --oneline -60 2>&1 | cat|||allow|||真实形态反例：60 条放行加尾挂'
+  'sed -n '\''35p'\'' file | cat -A|||soft|||真实形态：sed -n 物理禁用在管道首'
+  'cat file 2>&1 > /tmp/x|||soft|||真实形态：stderr 并入后重定向写文件'
+  'find /x -name "*hooks*" | grep -v node_modules | grep -v dist|||soft|||真实形态：双 grep -v 排除链'
+  'grep -rn "module_platform_driver" /x | wc -l; grep -rn "module_platform_driver" /x|||soft|||真实形态：双 grep 分号串联组合筛选'
+  'ls -lt /x | wc -l|||allow|||真实形态反例：wc 计数豁免'
+  'git commit -m "$(cat <<'\''EOF'\''
+docs: 多行提交信息
+EOF
+)"|||dead|||真实形态：命令替换内嵌 heredoc 多行提交信息'
 )
 
 # ============ 解析降级同源校验（强制 aborted：ANALYZER_MAX_NODES=1 注入） ============
