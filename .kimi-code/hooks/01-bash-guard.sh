@@ -12,12 +12,12 @@
 # 架构：
 #   本文件 = bash 外壳（JSON 解析 / 调分析器 / 备份校验 / 裁决输出 / 拦截日志）
 #   bash-analyzer.mjs = node 分析器（tree-sitter-bash 语法树 + 全规则表驱动）——
-#   词法分析层从手写状态机（旧版 206 行）替换为官方语法解析器：
+#   词法分析层从手写状态机替换为官方语法解析器：
 #   官方 kimi-code 仓库 packages/tree-sitter-bash（README: built for agent-side
 #   command permission analysis；来源 commit a23680e293155f10447626defaa45c8b55236a7e，
 #   dist hash fcf39babb0c252c0e6751641874cb39375485e1827e3c379cfd8ce14083292cc），
 #   拷贝为同目录 tree-sitter-bash.mjs（MIT 许可）。引号/heredoc/命令替换/绝对路径
-#   由语法树天然正确处理，消除旧版状态机的修补循环（17 笔提交实证 6/21-8/15）。
+#   由语法树天然正确处理，消除手写状态机形态的修补循环。
 # 已知漏洞面（诚实声明，不伪装完美）：
 #   - fail-open：hook 异常/超时 = 放行（官方设计）——hook 自身 bug 就是安全漏洞，可靠性第一
 #   - 解析降级：tree-sitter 预算耗尽（aborted）时用正则兜底扫描关键危险模式，宁拦勿放
@@ -35,7 +35,7 @@ BACKUP_DIR="${HOOK_BACKUP_DIR:-/media/rz/284A-3698/repo-backups-0802}"
 MOUNT_POINT="${HOOK_MOUNT_POINT:-/media/rz/284A-3698}"
 WINDOW_SEC=300                          # 备份新鲜度窗口（秒）
 WINDOW_STATE_SEC=7200                   # 状态文件硬窗口 3600-7200 秒（用户定 2 小时，取 7200 上限；下限 3600 为可调预留）
-HOOK_STATE_DIR="${HOOK_STATE_DIR:-/tmp/hook拦截}"  # 系统层级一会话一文件目录（历史 CONTEXT-20260818-03 登记：一会话一文件，目录创建无问题，清理策略按 0814 第七章）
+HOOK_STATE_DIR="${HOOK_STATE_DIR:-/tmp/hook拦截}"  # 系统层级一会话一文件目录（按 session_id 分文件，会话隔离）
 HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
 ANALYZER="$HOOK_DIR/bash-analyzer.mjs"
 
@@ -68,7 +68,7 @@ tool=$(payload_field tool_name)
 session=$(payload_field session_id)
 
 # ============ 事件分流：Stop（官方阻断会话模式） ============
-# 语义（官方 hooks.md + externalHooksService.ts:426-437）：模型准备结束本轮时触发，
+# 语义（官方 hooks.md + externalHooksService.ts 的 Stop 处理段）：模型准备结束本轮时触发，
 # 阻断后注入 user 消息让模型继续。matcher 匹配空字符串（全开全关）。
 # 本 hook 的 Stop 职责：PreToolUse 拒绝操作（ask/dead/backup/soft 全部）后写状态文件，
 # Stop 时若有本会话未消费的记录 → 阻断（exit 2，stderr 为注入消息，按类型给警告），并消费记录。
@@ -133,10 +133,10 @@ emit_stop_warning() {  # emit_stop_warning <action> <cmd> <label>
 #       字段提取的差异（jq vs sed）收敛在本函数内——改提取方式只改这里。
 # 实现：
 #   - jq 路径（默认）：jq -r --arg f '.[$f] // empty' ——按字段名取 JSON 值，缺失返回空；
-#     对非法 JSON 行（历史 %b 缺陷产物）jq 解析失败输出空 → 调用方按损坏记录清理。
+#     对非法 JSON 行 jq 解析失败输出空 → 调用方按损坏记录清理。
 #   - sed 路径（HOOK_NO_JQ=1，无 jq 环境降级）：case 按字段名选对应正则提取。
-#     已知边界：sed 不校验 JSON 合法性，非法行仍能提取出 session_id 被当异会话保留
-#     （见手册 sed fallback 能力边界）；cmd 含双引号时 sed 提取在转义引号处截断。
+#     已知边界：sed 不校验 JSON 合法性，非法行仍能提取出 session_id 被当异会话保留；
+#     cmd 含双引号时 sed 提取在转义引号处截断。
 extract_field() {  # extract_field <field> <line> —— 输出字段值
   local f="$1" ln="$2"
   if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
@@ -154,14 +154,14 @@ extract_field() {  # extract_field <field> <line> —— 输出字段值
 
 if [ "$event" = "Stop" ]; then
   # ===== 系统层级一会话一文件（HOOK_STATE_DIR + session_id 文件名 + 3600-7200 秒硬窗口） =====
-  # 历史 CONTEXT-20260818-03 登记：一会话一文件，子代理隔离，避免全会话共享文件的泄露；3600-7200 秒硬窗口覆盖 2 小时连续任务总体汇报。
-  # 文件命名：官方 payload 字段为 session_id，落盘按 "$HOOK_STATE_DIR/<session_id>.json" 一会话一文件；HOOK_STATE_FILE 仍兼容（测试隔离）但不再作为默认共享文件。
+  # 设计：一会话一文件，子代理隔离，避免全会话共享文件的泄露；3600-7200 秒硬窗口覆盖 2 小时连续任务总体汇报。
+  # 文件命名：官方 payload 字段为 session_id，写入为 "$HOOK_STATE_DIR/<session_id>.json" 一会话一文件；HOOK_STATE_FILE 仍兼容（测试隔离）但不再作为默认共享文件。
   # 清理策略：Stop 消费本会话文件内记录后删除或清理过期残留，异会话文件不触碰；无并发写同一文件的交叉。
   # 优先取测试隔离 HOOK_STATE_FILE；否则按 HOOK_STATE_DIR/<session_id>.json
   if [ -n "${HOOK_STATE_FILE:-}" ]; then
     STATE_FILE="$HOOK_STATE_FILE"
   else
-    # 优先取 session_id，无则回退到全局文件现状（兼容旧版 payload 缺 session_id 场景）
+    # 优先取 session_id，无则回退到全局文件现状（payload 缺 session_id 场景）
     if [ -n "$session" ]; then
       STATE_FILE="$HOOK_STATE_DIR/$session.json"
     else
@@ -322,6 +322,7 @@ if [ "$act" = "backup" ]; then
     echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。它可逆但依赖外部备份，而备份设备当前未挂载（$MOUNT_POINT）。已拦截。先执行 bash backup-repo.sh 完成备份，再重试。" >&2
     intercept_exit "$region" "备份校验-未挂载" "外部备份设备未挂载"
   fi
+  # 取最新备份 tar：ls -t 首行即最新（内部首匹配提取，与用户侧证据截断不同义）
   LATEST_TAR=$(ls -t "$BACKUP_DIR"/0621V2-mt798x-6.6-mtwifi-auto-*.tar 2>/dev/null | head -1)
   if [ -z "$LATEST_TAR" ]; then
     record_veto "$act" "$label"

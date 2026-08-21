@@ -19,14 +19,14 @@
 //   7. 统一上下文 ctx = {name, base, args, redirs, cmdText, root, allCmds,
 //      hasSubstitution, gitlogSeen}（匹配源协议见 analyze 阶段注释）
 // region 编号语义见常量区 R 定义（跨进程协议字段：值不可变，编号混用处如实命名）
-// 与旧版（576 行正则版 / 596 行 if/else 版）的差异（全部有当次实测支撑）：
+// 核心设计（全部有当次实测支撑）：
 //   1. 数字提取：number 节点 + 参数 word 精确前缀匹配（双路径）——head -5 的 -5 是
 //      number 节点；file-5 的 -5 在 word 内部不误匹配
 //   2. 命令替换检测：command_substitution 节点（覆盖 $()/反引号/双引号内嵌/嵌套），
 //      单引号 raw_string、注释 comment 天然不含此节点，零误拦
 //   3. 选项判定：-- 分隔符位置——-- 之后的 word 不是选项，路径内 -f 子串不构成选项
 //   4. grep -v 判定：word 文本精确匹配——grep -v2 不误拦
-// 保留：四桶收集 + 优先级 ask>dead>backup>soft、GIT_TABLE 表驱动、执行器剥离、
+// 判定结构：四桶收集 + 优先级 ask>dead>backup>soft、表驱动、执行器剥离、
 //       解析预算耗尽正则兜底（宁拦勿放）
 // 依赖：同目录 tree-sitter-bash.mjs（官方 kimi-code 仓库 dist 拷贝，
 //       来源 commit a23680e293155f10447626defaa45c8b55236a7e，hash fcf39bab...）
@@ -48,7 +48,7 @@ const INLINE_OPT = new Map([ // 解释器→内联选项短前缀（单一来源
   ['python', '-c'], ['python3', '-c'], ['node', '-e'], ['perl', '-e'], ['ruby', '-e'], ['php', '-r'],
 ]); // 解释器内联执行（python -c / node -e / perl -e / ruby -e / php -r）一律拦死（内容不可审），
 // 不再做特征判定——特征枚举不完，os.remove 等删除 API 可绕过
-const GIT_TABLE = [ // 子命令;动作;触发正则（空=无条件）;豁免正则（命中=放行）——与旧版一致
+const GIT_TABLE = [ // 子命令;动作;触发正则（空=无条件）;豁免正则（命中=放行）
   ['push', 'ask', /.*/, /.*--dry-run.*/],
   ['clean', 'dead', null, null],
   ['reset', 'backup', /.*(--hard|--soft|--mixed|HEAD).*/, /.*--abort.*/],
@@ -481,7 +481,7 @@ function judgeCodeExec(ctx) {
   }
 }
 
-// 辅助区：提权/远程/外发/系统状态/存储/进程
+// 辅助区：提权/远程/系统状态/存储/进程
 function judgeAux(ctx) {
   const { name, args, cmdText } = ctx;
   if (name === 'sudo' || name === 'su' || name === 'pkexec') {
@@ -760,7 +760,7 @@ function analyze(cmdText) {
   }
 
   // ==== 阶段三：跨命令判定 ====
-  // 单命令内判定（阶段二）覆盖不到的组合形态，按顺序执行（顺序 = 数组顺序，与旧版一致）：
+  // 单命令内判定（阶段二）覆盖不到的组合形态，按顺序执行（顺序 = 数组顺序）：
   //   裸重定向（> file 清空）→ 管道远程执行（curl|sh）→ 组合筛选（grep|grep）→
   //   heredoc 解释器（sh << EOF）→ 参数位置解释器（find -exec sh -c）。
   judgeBareRedirect(ctx);
