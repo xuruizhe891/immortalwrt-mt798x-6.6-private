@@ -574,6 +574,19 @@ EOF|||allow|||heredoc 前缀 cat'
   # 畸形输入（未闭合引号/未完结构）在 AI 会话实测常见（用户观察）。
   'echo "abc && rm -rf /tmp/x|||dead|||hasError 补扫：未闭合引号内 rm 被降级表命中'
   'echo "abc && ls|||allow|||hasError 补扫不误拦（ls 无降级表项）'
+
+  # ==== 语法位置覆盖组（命令在非段首位置仍被识别——allCmds 全遍历的结构性覆盖回归） ====
+  # 历史依据：段首命令名分派时代这些形态系统性漏拦（28 种实测，历史文档记载）；
+  # 语法树版 allCmds 遍历全部 command 节点，结构吸收形态。本组锁该行为。
+  'for i in a b; do rm -rf /tmp/x; done|||dead|||for 循环内命令'
+  'if true; then rm -rf /tmp/x; fi|||dead|||if 条件体内命令'
+  '{ rm -rf /tmp/x; }|||dead|||大括号分组内命令'
+  '( rm -rf /tmp/x )|||dead|||子 shell 内命令'
+  'f() { rm -rf /tmp/x; }; f|||dead|||函数定义体内命令'
+  'case x in y) rm -rf /tmp/x;; esac|||dead|||case 分支内命令'
+  'echo a & rm -rf /tmp/x|||dead|||& 分隔后命令'
+  'cat <(rm -rf /tmp/x)|||dead|||进程替换内命令'
+  'x=1 rm -rf /tmp/y|||dead|||赋值前缀后命令'
 )
 
 # ============ 解析降级同源校验（强制 aborted：ANALYZER_MAX_NODES=1 注入） ============
