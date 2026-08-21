@@ -1,0 +1,28 @@
+# hooks Agent Guide
+
+> kimi-code hook 三件套：Bash 命令守卫 + Stop 阻断。判定层建立在官方 tree-sitter-bash 解析器拷贝之上——改动本目录任何文件前读本文件。
+
+## 文件地图
+
+- `01-bash-guard.sh` —— hook 外壳：处理两个官方事件（PreToolUse matcher=^Bash$ 命令拦截、Stop 阻断防换方式重试）。职责：payload JSON 解析、调分析器、备份校验、裁决输出、拦截日志、Stop 状态文件消费。config.toml 两条 [[hooks]] 指向它。
+- `bash-analyzer.mjs` —— 判定层：tree-sitter-bash 语法树 + 规则表驱动，stdin 读命令文本，stdout 输出 `{action, region, label, reason}` JSON 或 `{action:"allow"}`。
+- `tree-sitter-bash.mjs` —— 官方解析器 dist 拷贝：见下节"关键依赖"。
+- `test-hooks.sh` —— 测试集：判定层 action 精确断言 + 外壳协议断言 + Stop 链路。改判定层后必须在仓内现役位置跑 `bash test-hooks.sh` 全量 PASS。
+- `*.bak-*` / `*.copy-*` —— 历史快照与工作副本，未跟踪，非现役；现役以无后缀文件为准。
+
+## 关键依赖：tree-sitter-bash.mjs
+
+- **是什么**：官方 kimi-code 仓库 `packages/tree-sitter-bash` 的构建产物拷贝——官方为"agent 侧命令权限分析"打造的纯 TypeScript bash 解析器（无运行时依赖、无 wasm），命名节点类型与 tree-sitter-bash 0.25.0 一一对应。来源提交 e55608845（2026-07-28，PR #2016）。
+- **为什么关键**：它是全部判定的根基——分析器的命令名/参数/重定向/管道/heredoc 提取全部经它的语法树。它解析错，上层规则全错。
+- **同步状态**：2026-08-21 与官方当前 dist/index.mjs 对账逐字节一致（sha256 fcf39babb0c252c0e6751641874cb39375485e1827e3c379cfd8ce14083292cc）；官方包自引入后无修改（单提交历史）。官方 dist 不入 git，是构建产物。
+- **行为契约**（官方 README）：永不抛错——预算耗尽返回 `{ok:false, reason:'aborted'}`；畸形输入返回降级树 `{ok:true, hasError:true}`。官方调用约定：aborted/hasError 树必须当作"无法分析"并降级处理。官方默认预算 50ms/50000 节点；本仓分析器用 200ms/50000（官方建议解析整脚本时提高 timeoutMs；可用环境变量 ANALYZER_TIMEOUT_MS/ANALYZER_MAX_NODES 覆盖）。
+- **不要修改这个文件**：dist 拷贝改了无法与官方同步。需要修复时去官方仓查证、整体替换、重新对账 hash。
+- **已知差异**：官方 README 列 79 组与参考实现的已知树形差异（pinned fixtures）。与本 hook 直接相关的一处：前缀 heredoc（`<<EOF cat`）在本解析器正常解析（参考实现报错）——judgeHeredoc 前缀形态判定依赖此行为。
+
+## 硬约束
+
+- **fail-open**：hook 异常/超时 = 放行（官方 runner 语义：默认 30 秒超时，超时/异常/输出不可解析一律放行）。hook 自身 bug 就是安全漏洞——可靠性优先于拦截面。
+- **拦截级别语义**：ask=交还用户（AI 会话无权执行）；dead=备份也解除不了（彻底不可逆）；backup=备份能解除（300 秒新鲜备份校验后放行）；soft=证据纪律（截断/筛选/写入强制）。
+- **region 数字是跨进程协议**：外壳按"区域N"写拦截日志、按 region=11 区分写入类——值不可变，变即断日志与文档的历史口径。
+- **Stop 状态文件**：一会话一文件（`/tmp/hook拦截/<session_id>.json`，3600-7200 秒窗口），子代理各自独立文件不混合；HOOK_STATE_FILE 仅供测试隔离。
+- **注释只写当前状态**：是什么、为什么这样；历史变更依据见 git log。

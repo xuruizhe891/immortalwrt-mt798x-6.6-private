@@ -13,11 +13,11 @@
 #   本文件 = bash 外壳（JSON 解析 / 调分析器 / 备份校验 / 裁决输出 / 拦截日志）
 #   bash-analyzer.mjs = node 分析器（tree-sitter-bash 语法树 + 全规则表驱动）——
 #   词法分析层从手写状态机替换为官方语法解析器：
-#   官方 kimi-code 仓库 packages/tree-sitter-bash（README: built for agent-side
-#   command permission analysis；来源 commit a23680e293155f10447626defaa45c8b55236a7e，
-#   dist hash fcf39babb0c252c0e6751641874cb39375485e1827e3c379cfd8ce14083292cc），
-#   拷贝为同目录 tree-sitter-bash.mjs（MIT 许可）。引号/heredoc/命令替换/绝对路径
-#   由语法树天然正确处理，消除手写状态机形态的修补循环。
+#   官方 kimi-code 仓库 packages/tree-sitter-bash（built for agent-side command
+#   permission analysis；来源提交 e55608845（2026-07-28，PR #2016）；
+#   dist sha256 fcf39babb0c252c0e6751641874cb39375485e1827e3c379cfd8ce14083292cc），
+#   拷贝为同目录 tree-sitter-bash.mjs（MIT 许可；来源/同步状态/行为契约详见同目录 AGENTS.md）。
+#   引号/heredoc/命令替换/绝对路径由语法树天然正确处理。
 # 已知漏洞面（诚实声明，不伪装完美）：
 #   - fail-open：hook 异常/超时 = 放行（官方设计）——hook 自身 bug 就是安全漏洞，可靠性第一
 #   - 解析降级：tree-sitter 预算耗尽（aborted）时用正则扫描关键危险模式（降级备用），宁拦勿放

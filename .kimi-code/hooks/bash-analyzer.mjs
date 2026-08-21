@@ -352,7 +352,7 @@ const FALLBACK_DESTROY_RM = [
   [(t) => /rm(\s|$)/.test(t), () => hit('dead', R.DESTROY, '直接删除（rm，不可逆；删文件请用 gio trash 丢回收站）', '彻底不可逆')],
 ];
 const FALLBACK_DESTROY_TRUNCATE = [
-  [(t) => /(^|\s)truncate(\s|$)/.test(t), () => hit('dead', R.DESTROY, '清空文件（truncate，解析降级兜底严于主表 backup）', '彻底不可逆')],
+  [(t) => /(^|\s)truncate(\s|$)/.test(t), () => hit('dead', R.DESTROY, '清空文件（truncate，解析降级备用拦死——严于主表 backup：降级无备份校验能力）', '彻底不可逆')],
 ];
 
 // ============ 族 7：MV_FORCE mv 强制覆盖（region 7，dead） ============
@@ -414,7 +414,7 @@ function judgeDdStorage(ctx) {
   }
 }
 const FALLBACK_STORAGE = [
-  [(t) => /(^|\s)(mkfs(\.|\s|$)|fdisk(\s|$)|parted(\s|$))/.test(t), () => hit('dead', R.STORAGE, '存储设备操作（mkfs（含 mkfs.ext4 等点后缀）/fdisk/parted，解析降级兜底）', '彻底不可逆')],
+  [(t) => /(^|\s)(mkfs(\.|\s|$)|fdisk(\s|$)|parted(\s|$))/.test(t), () => hit('dead', R.STORAGE, '存储设备操作（mkfs（含 mkfs.ext4 等点后缀）/fdisk/parted，解析降级备用）', '彻底不可逆')],
 ];
 
 // ============ 族 9：KILL 进程终止（region 9，dead） ============
@@ -436,7 +436,7 @@ function judgeKill(ctx) {
   }
 }
 const FALLBACK_KILL = [
-  [(t) => /(^|\s)((kill|pkill|killall)(\s|$))/.test(t), () => hit('dead', R.KILL, '进程终止（kill/pkill/killall，解析降级兜底）', '彻底不可逆')],
+  [(t) => /(^|\s)((kill|pkill|killall)(\s|$))/.test(t), () => hit('dead', R.KILL, '进程终止（kill/pkill/killall，解析降级备用）', '彻底不可逆')],
 ];
 
 // ============ 族 10：GIT（region 10，push ask / clean dead / 其余 backup） ============
