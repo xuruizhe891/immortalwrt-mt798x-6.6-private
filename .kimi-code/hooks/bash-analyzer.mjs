@@ -229,7 +229,8 @@ function judgeRemote(ctx) {
 //   等于执行未知远程代码。
 // 级别理由：dead=备份也解除不了（远程代码执行的副作用不可回滚）。
 // 命中点：本族 stage 一处（judgePipelineExec）。无命令形态 judge（curl/wget 单命令放行，
-//   见 REMOTE 族注）；降级表项：无——解析降级时本族形态不拦（已知缺口，补齐另行实施）。
+//   见 REMOTE 族注）；降级表项 FALLBACK_PIPE_EXEC（双谓词：直接管道解释器 / 经单级执行器；
+//   更深包装降级不覆盖，已知面）。
 // 实现：
 //   1. 遍历语法树全部 pipeline 节点；
 //   2. 对每个 pipeline 取命令名序列 plNames（含执行器剥离后的真实名）；
@@ -257,6 +258,14 @@ function judgePipelineExec(ctx) {
     }
   }
 }
+
+const FALLBACK_PIPE_EXEC = [
+  // 双谓词：管道后直接跟解释器 / 经单级执行器（timeout/env 等）后跟解释器。
+  // 精度边界：grep/sed 的参数含解释器名不命中（名单外工具不抵管道位）；多级包装不覆盖。
+  [(t) => /\b(curl|wget)\b[^|]*\|\s*(bash|sh|zsh|dash|python3?|node|perl|ruby|php)(\s|$)/.test(t)
+      || /\b(curl|wget)\b[^|]*\|\s*(timeout|env|command|exec|nice|nohup|time|setsid|builtin)\s+[^|]*\b(bash|sh|zsh|dash|python3?|node|perl|ruby|php)\b/.test(t),
+    () => hit('dead', R.PIPE_EXEC, '管道执行远程代码（curl/wget 输出交解释器，解析降级备用）', '彻底不可逆')],
+];
 
 // ============ 族 4：SYSTEM 系统重启/关机/挂起（region 4，dead） ============
 // 防什么：reboot/shutdown/poweroff/halt/kexec/suspend、init 6/0、systemctl 子命令——
@@ -507,6 +516,16 @@ function isGitLogCmd(cmd) {
 }
 const FALLBACK_GIT = [
   [(t) => /(^|\s)git\s+push(\s|$)/.test(t), () => hit('ask', R.GIT, '向远端推送（git push）', '超出 AI 授权')],
+  [(t) => /(^|\s)git\s+clean(\s|$)/.test(t), () => hit('dead', R.GIT, '删除未跟踪文件（git clean，解析降级备用）', '彻底不可逆')],
+  // backup 类降级拦死（降级路径无备份校验能力，宁拦勿放——严于主表 backup，与 truncate 同原则）；
+  // 带参数谓词与主表 GIT_TABLE 触发条件对齐（branch/tag 等只在带强制/删除参数时拦）
+  [(t) => /(^|\s)git\s+reset\s+(\S*HEAD\S*|--hard|--soft|--mixed)/.test(t), () => hit('dead', R.GIT, 'git reset 重置到提交（解析降级备用拦死）', '彻底不可逆')],
+  [(t) => /(^|\s)git\s+(rebase|filter-branch|pull|gc|prune|restore|rm)(\s|$)/.test(t), () => hit('dead', R.GIT, 'git 可逆破坏子命令（解析降级备用拦死）', '彻底不可逆')],
+  [(t) => /(^|\s)git\s+(branch|tag|update-ref)\s+\S*(-[a-zA-Z]*[Df]|-d|--force)(\s|$)/.test(t), () => hit('dead', R.GIT, 'git 强制/删除子命令（解析降级备用拦死）', '彻底不可逆')],
+  [(t) => /(^|\s)git\s+checkout\s+(-[a-zA-Z]*[Bf][a-zA-Z]*|--force|--)(\s|$)/.test(t), () => hit('dead', R.GIT, 'git checkout 强制/恢复（解析降级备用拦死）', '彻底不可逆')],
+  [(t) => /(^|\s)git\s+stash\s+(clear|drop)(\s|$)/.test(t), () => hit('dead', R.GIT, 'git stash 清空/删除（解析降级备用拦死）', '彻底不可逆')],
+  [(t) => /(^|\s)git\s+worktree\s+remove(\s|$)/.test(t), () => hit('dead', R.GIT, 'git worktree 删除（解析降级备用拦死）', '彻底不可逆')],
+  [(t) => /(^|\s)git\s+reflog\s+(expire|delete)(\s|$)/.test(t), () => hit('dead', R.GIT, 'git reflog 过期/删除（解析降级备用拦死）', '彻底不可逆')],
 ];
 
 // ============ 族 11：WRITE 写入强制（region 11，soft） ============
@@ -574,7 +593,13 @@ function judgeDdWrite(ctx) {
 // ============ 族 12：OVERWRITE 覆盖清空（region 12，backup） ============
 // 防什么：裸重定向清空（> file / : > file）、rsync --delete——清空/删除已有内容。
 // 级别理由：backup=备份能解除（仓内目标在备份范围内；校验由外壳做 300 秒新鲜度窗口）。
-// 命中点：本族 judge 一处（rsync）+ stage 一处（裸重定向）。无降级表项。
+// 命中点：本族 judge 一处（rsync）+ stage 一处（裸重定向）。
+// 降级表项 FALLBACK_OVERWRITE（backup 类降级拦死：降级无备份校验能力，宁拦勿放）；
+// 裸重定向降级谓词只认段首/连接符后紧跟 > 形态（echo hi > file 等有命令重定向不命中）。
+const FALLBACK_OVERWRITE = [
+  [(t) => /(^|\s)rsync\s+[^|]*--delete(\s|$)/.test(t) && !/--dry-run/.test(t), () => hit('dead', R.OVERWRITE, 'rsync --delete（解析降级备用拦死）', '彻底不可逆')],
+  [(t) => /(^|[;&|]\s*)>\s*\S/.test(t) || /(^|[;&|]\s*):\s*>\s*\S/.test(t), () => hit('dead', R.OVERWRITE, '裸重定向清空（解析降级备用拦死）', '彻底不可逆')],
+];
 function judgeRsync(ctx) {
   const { name, args } = ctx;
   if (name === 'rsync') {
@@ -821,7 +846,8 @@ const DEFAULT_JUDGES = [judgePriv, judgeRemote, judgeSystem, judgeStorage, judge
 
 // ============ 主流程 ============
 // 降级表汇总：各族降级表项的拼接。顺序有语义——同 action 桶先命中者胜；
-// 族项排列保持迁移前表项相对序（rm → -c/$( → reboot 系 → mkfs 族 → truncate → kill 族 → git push）。
+// 前 8 项排列保持迁移前表项相对序（rm → -c/$( → reboot 系 → mkfs 族 → truncate → kill 族 → git push），
+// 后续族项（GIT 补充/PIPE_EXEC/OVERWRITE）按族序追加。
 const FALLBACK_TABLE = [
   ...FALLBACK_DESTROY_RM,
   ...FALLBACK_CODE_EXEC,
@@ -830,6 +856,8 @@ const FALLBACK_TABLE = [
   ...FALLBACK_DESTROY_TRUNCATE,
   ...FALLBACK_KILL,
   ...FALLBACK_GIT,
+  ...FALLBACK_PIPE_EXEC,
+  ...FALLBACK_OVERWRITE,
 ];
 
 // 匹配源协议：阶段一/二用语法树节点，阶段三用 root/allCmds，降级用 cmdText 原始串。
@@ -850,6 +878,10 @@ function analyze(cmdText) {
     return finalDecision();
   }
   const root = r.rootNode;
+  // hasError 降级树（畸形输入：未闭合引号/未完结构）——官方约定调用方按"无法分析"降级处理：
+  // 正常判定照旧执行（残缺树仍可用），但末尾追加降级表补扫（补扫只填未占位的 action 桶，
+  // 不可能少拦）；畸形输入在 AI 会话实测常见（用户观察）
+  const needFallbackScan = r.hasError === true;
   const hasSubstitution = descendantsOfType(root, 'command_substitution').length > 0;
   const allCmds = descendantsOfType(root, 'command');
   const pipelines = descendantsOfType(root, 'pipeline');
@@ -907,6 +939,11 @@ function analyze(cmdText) {
   judgeFilterCombo(ctx);
   judgeHeredoc(ctx);
   judgeParamInterpreter(ctx);
+
+  // ==== hasError 补扫（双保险）：降级树判定后追加降级表扫描原始文本 ====
+  if (needFallbackScan) {
+    for (const [pred, act] of FALLBACK_TABLE) if (pred(cmdText)) act();
+  }
 
   return finalDecision();
 }

