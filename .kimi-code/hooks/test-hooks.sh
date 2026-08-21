@@ -302,6 +302,11 @@ JUDGE_CASES=(
   'git ls-remote origin|||allow|||远程引用'
   'git push --dry-run|||allow|||推送演练'
   'timeout 5 git status|||allow|||执行器包装只读命令'
+  # 参数级判定修准回归：拼接全文子串匹配的假豁免/漏拦已修
+  'git push origin refs/--dry-run-backup|||ask|||ref 名含 --dry-run 子串不假豁免（参数级精确匹配）'
+  'git --git-dir /path push|||ask|||带值选项分离形态子命令识别（--git-dir DIR 后取 push）'
+  'git --git-dir=/path log -5|||soft|||带值选项等号粘连子命令识别'
+  'git checkout --force-with-lease main|||allow|||非法选项子串不触发（--force-with-lease 非 --force）'
   # git log 条数（命中 EVIDENCE region——判定在 GIT 族与 gitSubcmd 耦合）
   # 覆盖：短选项/长选项（=与空格两形态）/粘连/绝对路径（/usr/bin/git）/环境前缀（LANG=C）/目录参数（-C）/
   #       管道（| head -60）；缺：包装器

@@ -439,37 +439,40 @@ const FALLBACK_KILL = [
 // 命中点：本族 judge 一处（judgeGit 表驱动）+ git log 条数判定（命中 EVIDENCE region——
 //   与 gitSubcmd 耦合留本族，EVIDENCE 族注有指针）。
 // 降级表项 FALLBACK_GIT。gitlogSeen 生产函数 isGitLogCmd 在本族（主流程调用）。
-// 已知点（待行为变更批修准）：触发/豁免正则按 joinedTexts 拼接全文子串匹配——
-//   参数值含子串（如 ref 名含 --dry-run 字样）会假豁免；gitSubcmd 带值选项跳过表
-//   只列 -C/-c/--exec-path，--git-dir DIR 分离形态会把 DIR 误作子命令漏拦。
-const GIT_TABLE = [ // 子命令;动作;触发正则（空=无条件）;豁免正则（命中=放行）
-  ['push', 'ask', /.*/, /.*--dry-run.*/],
+// 判定模型：逐参数 word 精确/前缀匹配（不用拼接全文子串——参数值（ref 名、提交信息、
+//   文件名）含选项子串不参与判定，消除拼接子串的假豁免/假触发）。
+// gitSubcmd 带值全局选项跳过表：-C/-c/--exec-path/--git-dir/--work-tree/--namespace
+//   分离形态连值跳过；等号粘连形态（--git-dir=x）是单 word 走选项分支跳过。
+const hasGitWord = (words, ...ws) => ws.some((w) => words.includes(w));
+const hasGitWordPrefix = (words, p) => words.some((w) => w.startsWith(p));
+const GIT_TABLE = [ // 子命令;动作;触发谓词（null=无条件）;豁免谓词（命中=放行）
+  ['push', 'ask', null, (w) => hasGitWord(w, '--dry-run')],
   ['clean', 'dead', null, null],
-  ['reset', 'backup', /.*(--hard|--soft|--mixed|HEAD).*/, /.*--abort.*/],
-  ['rebase', 'backup', null, /.*--abort.*/],
-  ['branch', 'backup', /.*(-D\b|-f\b|--force).*/, null],
-  ['checkout', 'backup', /.*(-B\b|-f\b|--force| -- ).*/, null],
+  ['reset', 'backup', (w) => hasGitWord(w, '--hard', '--soft', '--mixed') || hasGitWordPrefix(w, 'HEAD'), (w) => hasGitWord(w, '--abort')],
+  ['rebase', 'backup', null, (w) => hasGitWord(w, '--abort')],
+  ['branch', 'backup', (w) => hasGitWord(w, '-D', '-f', '--force'), null],
+  ['checkout', 'backup', (w) => hasGitWord(w, '-B', '-f', '--force') || hasGitWord(w, '--'), null],
   ['restore', 'backup', null, null],
-  ['tag', 'backup', /.*-d .*/, null],
+  ['tag', 'backup', (w) => hasGitWord(w, '-d'), null],
   ['filter-branch', 'backup', null, null],
   ['rm', 'backup', null, null],
   ['pull', 'backup', null, null],
-  ['update-ref', 'backup', /.*-d .*/, null],
-  ['stash', 'backup', /.*(clear|drop).*/, null],
-  ['worktree', 'backup', /.*remove.*/, null],
+  ['update-ref', 'backup', (w) => hasGitWord(w, '-d'), null],
+  ['stash', 'backup', (w) => hasGitWord(w, 'clear', 'drop'), null],
+  ['worktree', 'backup', (w) => hasGitWord(w, 'remove'), null],
   ['gc', 'backup', null, null],
   ['prune', 'backup', null, null],
-  ['reflog', 'backup', /.*(expire|delete).*/, null],
+  ['reflog', 'backup', (w) => hasGitWord(w, 'expire', 'delete'), null],
 ];
 function judgeGit(ctx) {
   const { args } = ctx;
   const gsub = gitSubcmd(args);
   if (gsub === 'none') return;
-  const joined = joinedTexts(args);
+  const words = wordTexts(args);
   for (const [sub, act, trig, exempt] of GIT_TABLE) {
     if (sub !== gsub) continue;
-    if (trig === null || trig.test(joined)) {
-      if (exempt !== null && exempt.test(joined)) return;
+    if (trig === null || trig(words)) {
+      if (exempt !== null && exempt(words)) return;
       if (act === 'ask') hit('ask', R.GIT, '向远端推送（git push，仓库与上游为单向 pull-only 关系）', '超出 AI 授权');
       else if (act === 'dead') hit('dead', R.GIT, '删除未跟踪文件（git clean，不可逆；AI 删文件请用 gio trash）', '彻底不可逆');
       else hit('backup', R.GIT, `git ${gsub}（可逆破坏，备份后放行）`, '可逆破坏待备份');
@@ -483,13 +486,14 @@ function judgeGit(ctx) {
   }
 }
 function gitSubcmd(args) {
-  // 跳过赋值前缀（variable_assignment 节点，LANG=C git log）与选项值
+  // 跳过赋值前缀（variable_assignment 节点，LANG=C git log）与带值全局选项
+  // （分离形态连值一起跳过；等号粘连形态 --git-dir=x 是单 word 走选项分支跳过）
   let i = 0;
   while (i < args.length) {
     const a = args[i];
     if (a.type === 'variable_assignment') { i += 1; continue; }
     const t = a.text;
-    if (t === '-C' || t === '-c' || t === '--exec-path') { i += 2; continue; }
+    if (t === '-C' || t === '-c' || t === '--exec-path' || t === '--git-dir' || t === '--work-tree' || t === '--namespace') { i += 2; continue; }
     if (t.startsWith('-')) { i += 1; continue; }
     return t;
   }
