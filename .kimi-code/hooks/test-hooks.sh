@@ -168,6 +168,7 @@ JUDGE_CASES=(
   'systemctl restart network|||allow|||服务重启'
   'ls /sbin/reboot|||allow|||列出文件'
   'file /usr/bin/systemctl|||allow|||查看文件类型'
+  'init 1 && echo "init 6"|||allow|||复合命令参数值含 init 6 字样不误拦（args 判定只认本命令参数）'
 
   # ==== 族 5：CRONTAB_DEL 删除全部定时任务（dead 5） ====
   # 覆盖：短选项（-r/-ir）/放行形态（-l/-e/-i）；缺：长选项、组合、绝对路径

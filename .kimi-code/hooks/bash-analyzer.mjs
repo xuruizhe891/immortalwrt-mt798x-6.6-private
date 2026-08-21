@@ -78,12 +78,14 @@ function baseName(name) {
 }
 
 // 该命令关联的重定向目标（file_redirect 的最后一个 word 文本）
-function redirsOf(cmdNode, root) {
+// 形态一从命令节点上溯父 redirected_statement（parent 链，与 judgeHeredoc 同款上溯）——
+// 管道/命令替换内的命令上溯同样落到外层容器（与全局反查语义一致）
+function redirsOf(cmdNode) {
   const redirs = [];
   // 形态一：redirected_statement(command, file_redirect) 后缀
-  for (const st of descendantsOfType(root, 'redirected_statement')) {
-    const stCmds = descendantsOfType(st, 'command');
-    if (!stCmds.includes(cmdNode)) continue;
+  let st = cmdNode.parent;
+  while (st !== null && st.type !== 'redirected_statement') st = st.parent;
+  if (st !== null) {
     for (const fd of descendantsOfType(st, 'file_redirect')) {
       const words = descendantsOfType(fd, 'word');
       if (words.length > 0) redirs.push(words[words.length - 1].text);
@@ -183,17 +185,6 @@ function peelExecChain(name, args) {
   }
   return { name: curName, args: curArgs };
 }
-function unwrapExecFromPipeline(plNames, plCmds, idx) {
-  let dst = plNames[idx];
-  let k = idx;
-  while (k < plNames.length && EXEC_WRAPPERS.test(dst)) {
-    const wArgs = argsOf(plCmds[k]);
-    const peeled = peelExecChain(dst, wArgs);
-    if (peeled.name !== dst) { dst = peeled.name; break; }
-    k++; dst = plNames[k];
-  }
-  return dst;
-}
 function unwrapExecHeredocName(stCmds) {
   const hdName = commandNameOf(stCmds[0]);
   if (!EXEC_WRAPPERS.test(hdName)) return hdName;
@@ -236,12 +227,10 @@ function judgeRemote(ctx) {
 //   更深包装降级不覆盖，已知面）。
 // 实现：
 //   1. 遍历语法树全部 pipeline 节点；
-//   2. 对每个 pipeline 取命令名序列 plNames（含执行器剥离后的真实名）；
-//   3. 找 curl/wget 位置 i，向后扫 j（i 之后的每个命令）；
-//   4. 若 j 处是执行器包装（EXEC_WRAPPERS：timeout/command/env 等），从它的参数中
-//      取第一个非选项非数字参数作为候选命令名（timeout 5 sh → sh），继续向后；
-//   5. 候选名命中 INTERPRETERS（sh/bash/python 等）→ dead。
-// 三重循环是语义必需：外层 pipeline、中层 curl 定位、内层执行器剥离链。
+//   2. 对每个 pipeline 取命令名序列 plNames；
+//   3. 找 curl/wget 位置 i，向后逐位置扫 j——j 循环是唯一前进职责；
+//   4. j 处是执行器包装则剥一层链（peelExecChain 链式剥到底；剥不动保持原名不命中）；
+//   5. 命中 INTERPRETERS → dead。
 function judgePipelineExec(ctx) {
   const { root } = ctx;
   const pipelines = descendantsOfType(root, 'pipeline');
@@ -251,7 +240,8 @@ function judgePipelineExec(ctx) {
     for (let i = 0; i < plNames.length; i++) {
       if (plNames[i] === 'curl' || plNames[i] === 'wget') {
         for (let j = i + 1; j < plNames.length; j++) {
-          const dst = unwrapExecFromPipeline(plNames, plCmds, j);
+          let dst = plNames[j];
+          if (EXEC_WRAPPERS.test(dst)) dst = peelExecChain(dst, argsOf(plCmds[j])).name;
           if (INTERPRETERS.test(dst)) {
             hit('dead', R.PIPE_EXEC, '管道执行远程代码（网络下载工具 curl/wget 的输出直接交给解释器执行未知代码）', '彻底不可逆');
             break;
@@ -275,17 +265,20 @@ const FALLBACK_PIPE_EXEC = [
 //   影响整机运行态。
 // 级别理由：dead=备份也解除不了（运行态破坏备份无法恢复）。
 // 命中点：本族 judge 一处（judgeSystem）。无跨命令形态；降级表项 FALLBACK_SYSTEM。
-// 已知点：init 判定用 cmdText 全文正则（匹配源与本函数其他判定的 name/args 不一致，
-//   正则时代残留；阶段二已做 basename 归一，正则中 / 分支冗余）——原样保留，待机制审计。
 const SYS_SUB = /^(reboot|poweroff|halt|suspend)$/;
 function judgeSystem(ctx) {
-  const { name, args, cmdText } = ctx;
+  const { name, args } = ctx;
   if (name === 'reboot' || name === 'shutdown' || name === 'poweroff' || name === 'halt' || name === 'kexec' || name === 'suspend') {
     hit('dead', R.SYSTEM, `系统重启/关机/挂起（${name}）`, '彻底不可逆');
     return;
   }
-  if (name === 'init' && /(^|\s|\/)init\s+[06](\s|$)/.test(cmdText)) {
-    hit('dead', R.SYSTEM, '系统重启/关机（init 6/0）', '彻底不可逆');
+  // init 0/6 判定用本命令 args（不用 cmdText 全文——复合命令参数值含 "init 6" 字样不误拦）；
+  // 数字参数是 number 节点（非 word），判定两种类型都看
+  if (name === 'init') {
+    const has06 = args.some((a) => (a.type === 'word' || a.type === 'number') && (a.text === '0' || a.text === '6'));
+    if (has06) {
+      hit('dead', R.SYSTEM, '系统重启/关机（init 6/0）', '彻底不可逆');
+    }
     return;
   }
   if (name === 'systemctl') {
@@ -641,8 +634,6 @@ function judgeBareRedirect(ctx) {
 //   WRITE 族先判 -i）+ stage 一处（judgeFilterCombo 组合筛选）。
 // 指针：git log 条数判定在 GIT 族（与 gitSubcmd 耦合），命中本族 region。
 // 降级表项：无——降级路径只扫死形态（截断/筛选在解析降级时不拦，已知面）。
-// 显式耦合声明：judgeFilterCombo 首行读全局 hits.soft 做短路（已有 soft 命中则不重复判）——
-//   全文件唯一"读判定状态做控制流"的位置，stage 顺序与新增 soft 判定时注意。
 const FILTER_TOOLS = /^(grep|rg|cut|sed|awk|sort|uniq)$/; // 消费点：judgeFilterCombo 组合筛选计数（1处，单一来源；sort/uniq 豁免分支用内联正则）
 function judgeEvidence(ctx) {
   const { name, args, gitlogSeen } = ctx;
@@ -701,9 +692,9 @@ function judgeEvidence(ctx) {
     return;
   }
 }
-// 组合筛选（≥2 筛选工具且含非 sort/uniq）——整个命令串计数；已有 soft 命中则不重复判
+// 组合筛选（≥2 筛选工具且含非 sort/uniq）——整个命令串计数；
+// 与单工具截断同 soft 桶时由 hit「每桶只记第一个」占位，先命中者胜，无需前置短路
 function judgeFilterCombo(ctx) {
-  if (hits.soft !== null) return;
   const { allCmds } = ctx;
   let filterTools = 0;
   let sortuniqOnly = true;
@@ -926,7 +917,7 @@ function analyze(cmdText) {
     ctx.name = base;
     ctx.base = base;
     ctx.args = args;
-    ctx.redirs = redirsOf(cmd, root);
+    ctx.redirs = redirsOf(cmd);
     ctx.gitlogSeen = pipelineGitlog;
 
     const judges = COMMAND_RULES.get(base) ?? DEFAULT_JUDGES;
