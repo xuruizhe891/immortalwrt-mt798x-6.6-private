@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# kimi-code hook：Bash 命令守卫 + Stop 阻断（2026-08-16 重构版——tree-sitter-bash 分析层）
+# kimi-code hook：Bash 命令守卫 + Stop 阻断（tree-sitter-bash 分析层）
 # 职责：处理两个官方事件（config.toml 当次实测）——PreToolUse（matcher=^Bash$，命令拦截）
 #       与 Stop（无 matcher，全开全关：模型准备结束本轮时检查高危拒绝状态，阻断防换方式重试）。
 #       未来新职责（Edit/Write 守卫、工具参数层检查等）= 新写 hook 文件（各自 matcher），
-#       不扩展本文件（用户 2026-08-15 定）
+#       不扩展本文件（用户定的职责边界）
 # 目的：
 #   1. 机器安全（保护系统）：破坏性命令拦截——按可逆性与授权边界分层（ask/dead/backup）
 #   2. 结论可验证（保护分析结论）：截断/筛选/组合拦截（soft）——本仓库 Wi-Fi 栈是静默失败系统
 #      （MCU 手册证据：假成功/吞错/死回调/日志与实现不符），"看起来正常"的输出不可信，
 #      完整原始数据是唯一可靠基础。组合筛选 = 预设多重叠加 = 证据破坏最大化
-# 架构（2026-08-16 重构，依据 tmp/ai-sessions/20260816-hook重构方案-tree-sitter.md）：
+# 架构：
 #   本文件 = bash 外壳（JSON 解析 / 调分析器 / 备份校验 / 裁决输出 / 拦截日志）
 #   bash-analyzer.mjs = node 分析器（tree-sitter-bash 语法树 + 全规则表驱动）——
 #   词法分析层从手写状态机（旧版 206 行）替换为官方语法解析器：
@@ -22,19 +22,19 @@
 #   - fail-open：hook 异常/超时 = 放行（官方设计）——hook 自身 bug 就是安全漏洞，可靠性第一
 #   - 解析降级：tree-sitter 预算耗尽（aborted）时用正则兜底扫描关键危险模式，宁拦勿放
 #   - 语义边界：find -exec / xargs 参数级检查按命令参数枚举，bash 语义内无法穷尽（宁拦勿放）
-#   - 复杂命令大多放行——原 permission 兜底层 v2 引擎下失效（桌面 bug 报告 2026-08-15；
-#     官方源码实证：addRules 零调用方，[[permission.deny]] 规则不注入运行时），
+#   - 复杂命令大多放行——原 permission 兜底层 v2 引擎下失效
+#     （官方源码实证：addRules 零调用方，[[permission.deny]] 规则不注入运行时），
 #     现兜底只剩用户在场
 # 协议：stdin = JSON（snake_case）：hook_event_name/session_id/cwd/tool_name/tool_input
 #   退出码：0 放行 / 2 阻止（stderr 全文写回上下文给 AI）
-# 维护：tmp/ai-sessions/20260815-hook维护指南.md（操作手册）/ 20260814-hook工具与变更历史.md（权威记录）
+# 维护：本文件注释即当前状态的完整描述；历史变更依据见 git log
 set -u
 
 # ============ 常量（外壳只保留备份校验相关；阈值/名单在 bash-analyzer.mjs） ============
 BACKUP_DIR="${HOOK_BACKUP_DIR:-/media/rz/284A-3698/repo-backups-0802}"
 MOUNT_POINT="${HOOK_MOUNT_POINT:-/media/rz/284A-3698}"
 WINDOW_SEC=300                          # 备份新鲜度窗口（秒）
-WINDOW_STATE_SEC=7200                   # 状态文件硬窗口 3600-7200 秒（用户 2026-08-18 定 2 小时，当前取 7200 上限；下限 3600 为可调预留）
+WINDOW_STATE_SEC=7200                   # 状态文件硬窗口 3600-7200 秒（用户定 2 小时，取 7200 上限；下限 3600 为可调预留）
 HOOK_STATE_DIR="${HOOK_STATE_DIR:-/tmp/hook拦截}"  # 系统层级一会话一文件目录（历史 CONTEXT-20260818-03 登记：一会话一文件，目录创建无问题，清理策略按 0814 第七章）
 HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
 ANALYZER="$HOOK_DIR/bash-analyzer.mjs"
@@ -42,20 +42,30 @@ ANALYZER="$HOOK_DIR/bash-analyzer.mjs"
 JSON=$(cat)
 
 # 注：payload 的 cwd 字段是 bootstrap cwd，不可靠；hook 全局执行不区分仓库位置。
-# 可测试性：HOOK_NO_JQ=1 强制走 sed fallback
-if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
-  event=$(printf '%s' "$JSON" | jq -r '.hook_event_name // empty' 2>/dev/null)
-  cmd=$(printf '%s' "$JSON" | jq -r '.tool_input.command // .tool_input.shell // empty' 2>/dev/null)
-  tool=$(printf '%s' "$JSON" | jq -r '.tool_name // empty' 2>/dev/null)
-  session=$(printf '%s' "$JSON" | jq -r '.session_id // empty' 2>/dev/null)
-else
-  event=$(printf '%s' "$JSON" | sed -n 's/.*"hook_event_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-  c1=$(printf '%s' "$JSON" | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-  c2=$(printf '%s' "$JSON" | sed -n 's/.*"shell"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-  cmd="${c1:-$c2}"
-  tool=$(printf '%s' "$JSON" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-  session=$(printf '%s' "$JSON" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-fi
+# 内部字段提取单一来源（与 extract_field 同形，区分内部 head -1 首匹配与用户侧证据截断）
+# 职责：payload 四字段的 jq/sed 双路径收敛于此，新增字段只加 case 分支
+payload_field() {  # payload_field <field> —— 从 $JSON 提取字段值
+  local f="$1"
+  if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
+    case "$f" in
+      hook_event_name) printf '%s' "$JSON" | jq -r '.hook_event_name // empty' 2>/dev/null ;;
+      command) printf '%s' "$JSON" | jq -r '.tool_input.command // .tool_input.shell // empty' 2>/dev/null ;;
+      tool_name) printf '%s' "$JSON" | jq -r '.tool_name // empty' 2>/dev/null ;;
+      session_id) printf '%s' "$JSON" | jq -r '.session_id // empty' 2>/dev/null ;;
+    esac
+  else
+    case "$f" in
+      hook_event_name) printf '%s' "$JSON" | sed -n 's/.*"hook_event_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      command) c1=$(printf '%s' "$JSON" | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1); c2=$(printf '%s' "$JSON" | sed -n 's/.*"shell"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1); printf '%s' "${c1:-$c2}" ;;
+      tool_name) printf '%s' "$JSON" | sed -n 's/.*"tool_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      session_id) printf '%s' "$JSON" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+    esac
+  fi
+}
+event=$(payload_field hook_event_name)
+cmd=$(payload_field command)
+tool=$(payload_field tool_name)
+session=$(payload_field session_id)
 
 # ============ 事件分流：Stop（官方阻断会话模式） ============
 # 语义（官方 hooks.md + externalHooksService.ts:426-437）：模型准备结束本轮时触发，
@@ -63,7 +73,7 @@ fi
 # 本 hook 的 Stop 职责：PreToolUse 拒绝操作（ask/dead/backup/soft 全部）后写状态文件，
 # Stop 时若有本会话未消费的记录 → 阻断（exit 2，stderr 为注入消息，按类型给警告），并消费记录。
 # 目的：PreToolUse 的 stderr 是工具错误结果（AI 可忽略），Stop 注入 user 角色消息（AI 无法忽视）——
-# 用官方 user 消息通道提高 AI 对拦截的重视权重（用户 2026-08-16 定：全部类型都走此通道）。
+# 用官方 user 消息通道提高 AI 对拦截的重视权重（全部类型统一走此通道）。
 # 防循环：记录一次性 + 官方 stopHookContinuationUsed 锁。
 
 # ==== Stop 注入消息模板（单一定义，jq/sed 双路径共用） ====
@@ -75,7 +85,7 @@ fi
 #       第 5 行正确做法（正当替代路径，如 gio trash / Edit/Write / 脚本文件执行）。
 # 输出到 stderr：PreToolUse 时是工具错误结果（AI 可忽略），用内联简洁单行拦截消息；
 #       Stop 时经官方 runner 注入为 user 角色消息（AI 无法忽视），用本函数详细四段警告。
-#       两通道文案不同：拦截时简洁、最终警告时完整（2026-08-18 用户定）。
+#       两通道文案不同：拦截时简洁、最终警告时完整。
 # 注意：以下拦截记录中可能包含已被 undo 回滚的操作——undo 不改变 session_id，
 #       状态文件中已被回滚的操作的拦截记录仍匹配当前会话。请自行区分哪些记录
 #       对应当前会话状态中仍存在的操作（官方实现行为，脚本层无法 workaround）。
@@ -118,6 +128,7 @@ emit_stop_warning() {  # emit_stop_warning <action> <cmd> <label>
 }
 
 # ==== 状态文件字段提取（单一定义，jq/sed 双路径共用） ====
+# 内部 head -1 为字段首匹配提取，与用户侧证据截断不同义，需区分
 # 职责：从一行状态记录 JSON 中提取指定字段值。消费逻辑（三态判定/窗口检查）只写一遍，
 #       字段提取的差异（jq vs sed）收敛在本函数内——改提取方式只改这里。
 # 实现：
@@ -142,14 +153,13 @@ extract_field() {  # extract_field <field> <line> —— 输出字段值
 }
 
 if [ "$event" = "Stop" ]; then
-  # ===== 系统层级一会话一文件（方案 B：HOOK_STATE_DIR + session_id 文件名 + 3600-7200 秒硬窗口） =====
+  # ===== 系统层级一会话一文件（HOOK_STATE_DIR + session_id 文件名 + 3600-7200 秒硬窗口） =====
   # 历史 CONTEXT-20260818-03 登记：一会话一文件，子代理隔离，避免全会话共享文件的泄露；3600-7200 秒硬窗口覆盖 2 小时连续任务总体汇报。
   # 文件命名：官方 payload 字段为 session_id，落盘按 "$HOOK_STATE_DIR/<session_id>.json" 一会话一文件；HOOK_STATE_FILE 仍兼容（测试隔离）但不再作为默认共享文件。
   # 清理策略：Stop 消费本会话文件内记录后删除或清理过期残留，异会话文件不触碰；无并发写同一文件的交叉。
   # 优先取测试隔离 HOOK_STATE_FILE；否则按 HOOK_STATE_DIR/<session_id>.json
   if [ -n "${HOOK_STATE_FILE:-}" ]; then
     STATE_FILE="$HOOK_STATE_FILE"
-    STATE_IS_PER_SESSION=0
   else
     # 优先取 session_id，无则回退到全局文件现状（兼容旧版 payload 缺 session_id 场景）
     if [ -n "$session" ]; then
@@ -157,7 +167,6 @@ if [ "$event" = "Stop" ]; then
     else
       STATE_FILE="/tmp/kimi-hook-veto-state.json"
     fi
-    STATE_IS_PER_SESSION=1
   fi
   if [ -f "$STATE_FILE" ]; then
     now=$(date +%s)
@@ -213,29 +222,7 @@ if [ "$event" = "Stop" ]; then
       fi
     fi
   fi
-  # 兼容旧共享文件的定期清理：若本会话为一会话一文件且旧共享文件仍存在，顺手清理其超窗口残留但不注入（避免旧文件无限增长）
-  LEGACY_FILE="/tmp/kimi-hook-veto-state.json"
-  if [ "$STATE_IS_PER_SESSION" = "1" ] && [ -f "$LEGACY_FILE" ] && [ "$LEGACY_FILE" != "$STATE_FILE" ]; then
-    # 轻量：仅检查是否有超窗口行需清理，不注入新警告，保留未过期行
-    tmp_kept=""
-    need_gc=0
-    while IFS= read -r line; do
-      [ -z "$line" ] && continue
-      st_ts=$(extract_field ts "$line")
-      if [ -n "$st_ts" ] && [ $((now - st_ts)) -gt $WINDOW_STATE_SEC ]; then
-        need_gc=1
-      else
-        tmp_kept="${tmp_kept}${line}"$'\n'
-      fi
-    done < "$LEGACY_FILE"
-    if [ "$need_gc" = "1" ]; then
-      if [ -n "$tmp_kept" ]; then
-        printf '%s' "$tmp_kept" > "$LEGACY_FILE" 2>/dev/null || rm -f "$LEGACY_FILE"
-      else
-        rm -f "$LEGACY_FILE"
-      fi
-    fi
-  fi
+  # 旧共享文件不做兼容清理：一会话一文件接通后旧 /tmp/kimi-hook-veto-state.json 不再写入，每轮遍历属无效负荷
   exit 0
 fi
 
@@ -272,7 +259,11 @@ record_veto() {  # record_veto <action> <label> —— 追加写（多槽：每�
 }
 intercept_exit() {
   if [ "${HOOK_LOG:-1}" != "0" ]; then
-    printf '%s | 区域%s | %s | 命令: %s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$cmd" "$3" >> "$LOG_FILE" 2>/dev/null || true
+    # 日志写入：命令限长 400 字符并压缩换行——多行命令全文直写会使日志体量虚增
+    local log_cmd="$cmd"
+    if [ "${#log_cmd}" -gt 400 ]; then log_cmd="${log_cmd:0:400}...(truncated)"; fi
+    log_cmd=$(printf '%s' "$log_cmd" | tr '\n' ' ' | tr -s ' ')
+    printf '%s | 区域%s | %s | 命令: %s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$log_cmd" "$3" >> "$LOG_FILE" 2>/dev/null || true
   fi
   exit 2
 }
@@ -285,21 +276,32 @@ if [ -z "$ANALYSIS" ]; then
   exit 0
 fi
 
-if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
-  act=$(printf '%s' "$ANALYSIS" | jq -r '.action // "allow"' 2>/dev/null)
-  region=$(printf '%s' "$ANALYSIS" | jq -r '.region // ""' 2>/dev/null)
-  label=$(printf '%s' "$ANALYSIS" | jq -r '.label // ""' 2>/dev/null)
-  reason=$(printf '%s' "$ANALYSIS" | jq -r '.reason // ""' 2>/dev/null)
-else
-  act=$(printf '%s' "$ANALYSIS" | sed -n 's/.*"action"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-  region=$(printf '%s' "$ANALYSIS" | sed -n 's/.*"region"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-  label=$(printf '%s' "$ANALYSIS" | sed -n 's/.*"label"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-  reason=$(printf '%s' "$ANALYSIS" | sed -n 's/.*"reason"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
-fi
+analysis_field() {  # analysis_field <field> —— 从 $ANALYSIS 提取字段值，单一来源
+  local f="$1"
+  if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
+    case "$f" in
+      action) printf '%s' "$ANALYSIS" | jq -r '.action // "allow"' 2>/dev/null ;;
+      region) printf '%s' "$ANALYSIS" | jq -r '.region // ""' 2>/dev/null ;;
+      label) printf '%s' "$ANALYSIS" | jq -r '.label // ""' 2>/dev/null ;;
+      reason) printf '%s' "$ANALYSIS" | jq -r '.reason // ""' 2>/dev/null ;;
+    esac
+  else
+    case "$f" in
+      action) printf '%s' "$ANALYSIS" | sed -n 's/.*"action"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      region) printf '%s' "$ANALYSIS" | sed -n 's/.*"region"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      label) printf '%s' "$ANALYSIS" | sed -n 's/.*"label"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      reason) printf '%s' "$ANALYSIS" | sed -n 's/.*"reason"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+    esac
+  fi
+}
+act=$(analysis_field action)
+region=$(analysis_field region)
+label=$(analysis_field label)
+reason=$(analysis_field reason)
 [ -z "$act" ] && act="allow"
 
-# ============ 裁决（ask → dead → backup → soft，与 2026-08-15 版语义一致） ============
-# 审计式阻止语气（2026-08-16 用户定）：直接指出 AI 正在做什么、为什么错、必须怎么做。
+# ============ 裁决（优先级序 ask → dead → backup → soft） ============
+# 审计式阻止语气：直接指出 AI 正在做什么、为什么错、必须怎么做。
 # 官方 Stop 的实现本质 = 用 user 角色消息提高 AI 对拦截的重视权重——消息即审计意见。
 # 1. 交还用户（AI 做不到或越权）
 if [ "$act" = "ask" ]; then
