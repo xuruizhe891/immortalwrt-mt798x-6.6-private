@@ -21,11 +21,14 @@ const R = {
   PIPE_EXEC: 3,   // 管道执行远程代码（curl|sh 管道，dead）
   SYSTEM: 4,      // 系统重启/关机/挂起（dead）
   CRONTAB_DEL: 5, // crontab -r 删除全部定时任务（dead）
-  DESTROY: 6,     // 删除与清空（rm/find/xargs dead；truncate backup；降级 mkfs 族 dead）
+  DESTROY: 6,     // 删除与清空（rm/find/xargs，dead）
+  DESTROY_TRUNCATE: 6, // truncate 清空专用细分名（主表 backup/降级 dead——值同为 6，协议不变，细分名标语义对象）
   MV_FORCE: 7,    // mv -f 强制覆盖（dead）
   STORAGE: 8,     // 存储设备操作（mkfs/parted/fdisk/dd of=/dev/，dead）
   KILL: 9,        // 进程终止（kill -9/pkill/killall，dead）
-  GIT: 10,        // git（push ask / clean dead / 其余 backup）
+  GIT: 10,        // git 通用（表驱动 backup 主名与降级拦死项）
+  GIT_PUSH: 10,   // git push 专用细分名（ask——值同为 10，协议不变）
+  GIT_CLEAN: 10,  // git clean 专用细分名（dead——值同为 10，协议不变）
   WRITE: 11,      // 写入未用 Edit/Write（soft）
   OVERWRITE: 12,  // 裸重定向清空与 rsync --delete（backup）
   EVIDENCE: 13,   // 证据截断/筛选（soft）
@@ -324,7 +327,7 @@ function judgeDestroy(ctx) {
     return;
   }
   if (name === 'truncate') {
-    hit('backup', R.DESTROY, '清空文件（truncate，内容可备份恢复；清空日志等正当用途）', '可逆破坏待备份');
+    hit('backup', R.DESTROY_TRUNCATE, '清空文件（truncate，内容可备份恢复；清空日志等正当用途）', '可逆破坏待备份');
     return;
   }
   if (name === 'find') {
@@ -352,7 +355,7 @@ const FALLBACK_DESTROY_RM = [
   [(t) => /rm(\s|$)/.test(t), () => hit('dead', R.DESTROY, '直接删除（rm，不可逆；删文件请用 gio trash 丢回收站）', '彻底不可逆')],
 ];
 const FALLBACK_DESTROY_TRUNCATE = [
-  [(t) => /(^|\s)truncate(\s|$)/.test(t), () => hit('dead', R.DESTROY, '清空文件（truncate，解析降级备用拦死——严于主表 backup：降级无备份校验能力）', '彻底不可逆')],
+  [(t) => /(^|\s)truncate(\s|$)/.test(t), () => hit('dead', R.DESTROY_TRUNCATE, '清空文件（truncate，解析降级备用拦死——严于主表 backup：降级无备份校验能力）', '彻底不可逆')],
 ];
 
 // ============ 族 7：MV_FORCE mv 强制覆盖（region 7，dead） ============
@@ -482,8 +485,8 @@ function judgeGit(ctx) {
     if (sub !== gsub) continue;
     if (trig === null || trig(words)) {
       if (exempt !== null && exempt(words)) return;
-      if (act === 'ask') hit('ask', R.GIT, '向远端推送（git push，仓库与上游为单向 pull-only 关系）', '超出 AI 授权');
-      else if (act === 'dead') hit('dead', R.GIT, '删除未跟踪文件（git clean，不可逆；AI 删文件请用 gio trash）', '彻底不可逆');
+      if (act === 'ask') hit('ask', R.GIT_PUSH, '向远端推送（git push，仓库与上游为单向 pull-only 关系）', '超出 AI 授权');
+      else if (act === 'dead') hit('dead', R.GIT_CLEAN, '删除未跟踪文件（git clean，不可逆；AI 删文件请用 gio trash）', '彻底不可逆');
       else hit('backup', R.GIT, `git ${gsub}（可逆破坏，备份后放行）`, '可逆破坏待备份');
       return;
     }
@@ -515,8 +518,8 @@ function isGitLogCmd(cmd) {
   return gitSubcmd(argsOf(cmd)) === 'log';
 }
 const FALLBACK_GIT = [
-  [(t) => /(^|\s)git\s+push(\s|$)/.test(t), () => hit('ask', R.GIT, '向远端推送（git push）', '超出 AI 授权')],
-  [(t) => /(^|\s)git\s+clean(\s|$)/.test(t), () => hit('dead', R.GIT, '删除未跟踪文件（git clean，解析降级备用）', '彻底不可逆')],
+  [(t) => /(^|\s)git\s+push(\s|$)/.test(t), () => hit('ask', R.GIT_PUSH, '向远端推送（git push）', '超出 AI 授权')],
+  [(t) => /(^|\s)git\s+clean(\s|$)/.test(t), () => hit('dead', R.GIT_CLEAN, '删除未跟踪文件（git clean，解析降级备用）', '彻底不可逆')],
   // backup 类降级拦死（降级路径无备份校验能力，宁拦勿放——严于主表 backup，与 truncate 同原则）；
   // 带参数谓词与主表 GIT_TABLE 触发条件对齐（branch/tag 等只在带强制/删除参数时拦）
   [(t) => /(^|\s)git\s+reset\s+(\S*HEAD\S*|--hard|--soft|--mixed)/.test(t), () => hit('dead', R.GIT, 'git reset 重置到提交（解析降级备用拦死）', '彻底不可逆')],
