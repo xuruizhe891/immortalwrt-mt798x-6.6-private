@@ -22,7 +22,7 @@
 
 **深度分档声明**：
 - 本体登记档：package/ 根层直接文件（Makefile）全部登记；12 个第一层子目录各占一行并展开到第二层。
-- kernel 深入轮全量档（3.7 节）：package/kernel/ 的 34 个包逐包进入内部到叶子——包层文件与全部子目录、文件条目逐条登记（名称＋字节数＋mtime），按包分小段推进、各段带规模统计与计数核对；本档内无未登记的文件或子目录。
+- kernel 深入轮全量档（3.7 节）：package/kernel/ 的 34 个包逐包进入内部到叶子——包层文件与全部子目录、文件条目逐条登记（名称＋字节数＋mtime），按包分小段推进、各段带规模统计括注，lantiq 与 mac80211 两块及节末另设计数核对段；本档内无未登记的文件或子目录。
 - 第二层登记档（除 kernel 外）：各第一层目录下的包目录逐个占一行（带规模统计），直接文件全部登记；第三层起一律不进。
 - 未深入档（只占行）：`package/mtk/` 第二层 drivers、applications 各占一行，标"深入见后续分册"；`package/feeds/` 按当次实测构成如实登记。
 
@@ -30,23 +30,23 @@
 
 ## 2. package 总树节
 
-当次证据：`ls -l package | cat -n`（2026-08-23）。根层成员共 13 个：直接文件 1 个，子目录 12 个。
+当次证据：`ls -l package | cat -n`（2026-08-23）。根层成员共 13 个：直接文件 1 个，子目录 12 个。规模括注（2026-08-24 kernel 全查轮补充）：各第一层目录行尾"内含 N 子目录 M 文件"为 `find package/<目录> -mindepth 1 -type d | wc -l`／`find package/<目录> -type f | wc -l` 当次实测（2026-08-24），其中 9 项与第 3 节各分节计数核对段的既有合计逐项一致（boot、devel、emortal、firmware、kernel、libs、network、system、utils），base-files、feeds、mtk 三项为本轮新增实测；feeds 行另注链接总数引自第 5 章登记数量声明。
 
 ```
 package/
 ├── Makefile         文件 6188 字节 mtime 6月 28 23:01（OpenWrt 包层总入口 Makefile，名称按登记、内容未读）
-├── base-files/      第一层目录——展开到第二层，见第 3.1 节
-├── boot/            第一层目录——展开到第二层，见第 3.2 节
-├── devel/           第一层目录——展开到第二层，见第 3.3 节
-├── emortal/         第一层目录——展开到第二层，见第 3.4 节
-├── feeds/           第一层目录——feed 落点目录，按当次实测构成登记，见第 3.5 节
-├── firmware/        第一层目录——展开到第二层，见第 3.6 节
-├── kernel/          第一层目录——展开到第二层，见第 3.7 节
-├── libs/            第一层目录——展开到第二层，见第 3.8 节
-├── mtk/             第一层目录——第二层占行不进内部（drivers、applications 深入见后续分册），见第 3.9 节
-├── network/         第一层目录——展开到第二层，见第 3.10 节
-├── system/          第一层目录——展开到第二层，见第 3.11 节
-└── utils/           第一层目录——展开到第二层，见第 3.12 节
+├── base-files/      第一层目录——展开到第二层，见第 3.1 节（内含 25 子目录 96 文件）
+├── boot/            第一层目录——展开到第二层，见第 3.2 节（内含 99 子目录 488 文件）
+├── devel/           第一层目录——展开到第二层，见第 3.3 节（内含 19 子目录 24 文件）
+├── emortal/         第一层目录——展开到第二层，见第 3.4 节（内含 15 子目录 23 文件）
+├── feeds/           第一层目录——feed 落点目录，按当次实测构成登记，见第 3.5 节（内含 4 个符号链接落点目录共 2017 个链接；普通文件 0）
+├── firmware/        第一层目录——展开到第二层，见第 3.6 节（内含 34 子目录 51 文件）
+├── kernel/          第一层目录——展开到第二层，见第 3.7 节（内含 123 子目录 579 文件）
+├── libs/            第一层目录——展开到第二层，见第 3.8 节（内含 104 子目录 126 文件）
+├── mtk/             第一层目录——第二层占行不进内部（drivers、applications 深入见后续分册），见第 3.9 节（内含 1337 子目录 4228 文件）
+├── network/         第一层目录——展开到第二层，见第 3.10 节（内含 219 子目录 866 文件）
+├── system/          第一层目录——展开到第二层，见第 3.11 节（内含 60 子目录 83 文件）
+└── utils/           第一层目录——展开到第二层，见第 3.12 节（内含 132 子目录 212 文件）
 ```
 
 旁证：`ls -l package` 中各第一层目录的硬链接数（= 2 ＋ 直接子目录数）为——base-files 3、boot 43、devel 13、emortal 8、feeds 6、firmware 20、kernel 36、libs 48、mtk 4、network 6、system 23、utils 47；与第 3 节各分节的第二层实测子目录数逐项对照。
@@ -229,7 +229,7 @@ package/firmware/
 
 ### 3.7 kernel/（深入轮全量档）
 
-当次证据：`ls -la package/kernel | cat -n` 第一层一次＋逐包 `ls -la <各层目录> | cat -n` 进入内部到叶子（2026-08-24 kernel 深入轮，基准时刻见第 5 节）。第一层成员共 34 个，全部为包子目录、无直接文件；对账互证：`find package/kernel -mindepth 1 -type d | wc -l`＝123（含 34 个包自身）、`find package/kernel -type f | wc -l`＝579、符号链接 `find package/kernel -type l | wc -l`＝0、隐藏条目 `find package/kernel -name ".*"` 零命中（与第一层 ls -la 双路径互证）。内部登记按包分小段推进（第一层清单输出原样顺序），各小段内清单为 ls 输出原样顺序；小段标题括注口径：直接文件数指包根层的普通文件，子树目录节点数由 `find <包> -mindepth 1 -type d | wc -l` 实测（不含包自身），文件数由 `find <包> -type f | wc -l` 实测（含包层直接文件）。
+当次证据：`ls -la package/kernel | cat -n` 第一层一次＋逐包 `ls -la <各层目录> | cat -n` 进入内部到叶子（2026-08-24 kernel 深入轮，基准时刻见第 5 节）。第一层成员共 34 个，全部为包子目录、无直接文件；清单与计数互证：`find package/kernel -mindepth 1 -type d | wc -l`＝123（含 34 个包自身）、`find package/kernel -type f | wc -l`＝579、符号链接 `find package/kernel -type l | wc -l`＝0、隐藏条目 `find package/kernel -name ".*"` 零命中（与第一层 ls -la 双路径互证）。内部登记按包分小段推进（第一层清单输出原样顺序），各小段内清单为 ls 输出原样顺序；小段标题括注口径（2026-08-24 kernel 全查轮按实际执行订正）：直接文件数指包根层的普通文件；子树目录节点数由 `find <包> -mindepth 1 -type d | wc -l` 实测（不含包自身）；子树文件数为该包各展开清单的文件条目合计（不含包根层直接文件；各包 find 总数＝直接文件数＋子树文件数，见节末计数核对的 find 分项）。
 
 **ath10k-ct/**（直接文件 1＋子树 1 目录节点 11 文件）：
 
@@ -268,7 +268,7 @@ package/kernel/bcm63xx-cfe/
 └── Makefile                          文件 952 字节 mtime 6月 28 23:01
 ```
 
-**bpf-headers/**（直接文件 1＋子树 4 目录节点 4 文件）：
+**bpf-headers/**（直接文件 1＋子树 5 目录节点 4 文件）：
 
 ```
 package/kernel/bpf-headers/
@@ -506,7 +506,7 @@ package/kernel/lantiq/ltq-ifxos/patches/
 └── 100-compat.patch                                                文件 3002 字节 mtime 6月 28 23:01
 ```
 
-**lantiq/ltq-ptm/**（直接文件 1＋子树 2 目录节点 26 文件）：
+**lantiq/ltq-ptm/**（直接文件 1＋子树 2 目录节点 28 文件）：
 
 ```
 package/kernel/lantiq/ltq-ptm/
@@ -732,7 +732,7 @@ package/kernel/lantiq/ltq-vmmc/patches/
 └── 605-get-irqs-from-kernel-in-tree-vmmc-driver.patch              文件 3293 字节 mtime 6月 28 23:01
 ```
 
-**lantiq/vrx518_ep/**（直接文件 1＋子树 4 目录节点 15 文件）：
+**lantiq/vrx518_ep/**（直接文件 1＋子树 5 目录节点 15 文件）：
 
 ```
 package/kernel/lantiq/vrx518_ep/
@@ -875,7 +875,7 @@ package/kernel/linux/modules/
 └── wpan.mk                           文件 4312 字节 mtime 6月 28 23:01
 ```
 
-**mac80211/**（直接文件 7＋子树 8 目录节点 190 文件）：
+**mac80211/**（直接文件 7＋子树 15 目录节点 190 文件）：
 
 ```
 package/kernel/mac80211/
@@ -952,7 +952,7 @@ package/kernel/mac80211/patches/ath5k/
 
 ```
 package/kernel/mac80211/patches/ath9k/
-├── 350-ath9k_hw-reset-Ahb-WMAC-interface-on-AR91xx.patch           文件 602 字节 mtime 6月 28 23:01
+├── 350-ath9k_hw-reset-AHB-WMAC-interface-on-AR91xx.patch           文件 602 字节 mtime 6月 28 23:01
 ├── 351-ath9k_hw-issue-external-reset-for-QCA955x.patch             文件 3165 字节 mtime 6月 28 23:01
 ├── 354-ath9k-force-rx_clear-when-disabling-rx.patch                文件 1120 字节 mtime 6月 28 23:01
 ├── 356-Revert-ath9k-interpret-requested-txpower-in-EIRP-dom.patch  文件 1184 字节 mtime 6月 28 23:01
@@ -1508,11 +1508,11 @@ package/libs/
 
 ```
 package/mtk/
-├── applications/   未深入——MTK 应用层包集（深入见后续分册）
-└── drivers/        未深入——MTK 驱动层包集，本仓 Wi-Fi 私有驱动栈所在（深入见后续分册）
+├── applications/   未深入——MTK 应用层包集（深入见后续分册）（内含 936 子目录 1279 文件）
+└── drivers/        未深入——MTK 驱动层包集，本仓 Wi-Fi 私有驱动栈所在（深入见后续分册）（内含 399 子目录 2949 文件）
 ```
 
-计数核对：mtk 根层硬链接数 4＝2＋2 子目录，与实测一致。
+计数核对：mtk 根层硬链接数 4＝2＋2 子目录，与实测一致。规模括注（2026-08-24 kernel 全查轮补充）：两行数字为 `find package/mtk/<目录> -mindepth 1 -type d | wc -l`／`find package/mtk/<目录> -type f | wc -l` 当次实测；两分项相加 399＋936＝1335，加两目录自身 2 个＝1337，与 `find package/mtk -mindepth 1 -type d | wc -l`＝1337 一致；文件 2949＋1279＝4228，与 `find package/mtk -type f | wc -l`＝4228 一致。
 
 符号链接现象备注（只记现象不进内部）：mtk 子树内存在 2 个符号链接，均位于 applications 第三层以下的语言目录——`applications/luci-app-wrtbwmon/po/zh-cn -> zh_Hans` 与 `applications/5g-modem/luci-app-sms-tool/po/zh_Hans -> zh-cn`（指向文本从当次 `ls -l` 输出逐字复制；两者互以对方包的语言目录名为目标，是否悬空属内容层，本册不判断）。此现象不涉及本册任何已登记数字（mtk 按分档未深入）。
 
@@ -1663,4 +1663,20 @@ kernel 深入轮复核（2026-08-24 当次 find 重跑）：`find package/kernel
 **时点声明**：文中 mtime 为仓库文件系统在测绘时刻的属性快照（建造轮 2026-08-23、深入轮 2026-08-24 两个时点；kernel 子树全部条目 mtime 实测均为 `6月 28 23:01`），仅表明时点；此后 package/ 若有任何增删改，本档案即过时，引用前需重验。
 
 **遗留说明**：无未完成小节；本册浅层总图＋kernel 深入全量档范围内全部计划小节均已存档。其余第一层目录的内部深入归后续轮次。
+
+## kernel 全查轮修订登记
+
+**轮次与时点**：kernel 全查轮，2026 年 08 月 24 日开工（当次 `date` 实测 `2026年 08月 24日 星期一 22:31:18 CST`）。独立测绘先行（`tmp/ai-sessions/20260824-02-kernel独立测绘稿.md`：34 包三口径＋逐目录 ls 清单＋全树四口径，全程未读本册），后以独立实测对本册逐段比对。核对结论：三处计数核对段（lantiq、mac80211、全节）分项与合计全部复算一致；41 个小节标题括注中 37 个一致、4 处差异；清单逐条登记中 1 处文件名转录笔误；节首口径声明文字与实际执行不一致。以下为全部改动（位置以改动前行为准）：
+
+1. **3.7 节节首口径声明（原 232 行）**："对账互证"改为"清单与计数互证"；括注口径句"文件数由 `find <包> -type f | wc -l` 实测（含包层直接文件）"改为"子树文件数为该包各展开清单的文件条目合计（不含包根层直接文件；各包 find 总数＝直接文件数＋子树文件数，见节末计数核对的 find 分项）"。依据：41 个小节标题的实际用法无一例外为不含直接文件的口径（实证样本 ath10k-ct 括注 11 对 find 12、bpf-headers 括注 4 对 find 5 等）；按任务规则以实际执行为准修正声明文字。
+2. **bpf-headers 小节标题（原 271 行）**：括注"直接文件 1＋子树 **4** 目录节点 4 文件"改为"**5** 目录节点"。依据：`find package/kernel/bpf-headers -mindepth 1 -type d | wc -l` 当次输出 5（files、patches、src、src/include、src/include/generated）。
+3. **lantiq/ltq-ptm 小节标题（原 509 行）**：括注"直接文件 1＋子树 2 目录节点 **26** 文件"改为"**28** 文件"。依据：patches 2＋src 26＝28 个子树文件（两块清单条目数经工具序号核对）；旁证为本节 lantiq 计数核对段 find 分项 29＝1＋2＋28 正确无误，仅标题漏计 patches 的 2 个补丁。
+4. **lantiq/vrx518_ep 小节标题（原 735 行）**：括注"直接文件 1＋子树 **4** 目录节点 15 文件"改为"**5** 目录节点"。依据：find 实测 5（patches、src、src/include、src/include/net、src/test）；旁证为 lantiq 计数核对段"目录节点分项合计 23"仅在 ep 记 5 时成立。
+5. **mac80211 小节标题（原 878 行）**：括注"直接文件 7＋子树 **8** 目录节点 190 文件"改为"**15** 目录节点"。依据：find 实测 15（scripts＋patches＋其下 13 子目录）；本节 mac80211 计数核对段自记 15 且与 find 一致，同节内核对段与小节标题此前互相矛盾，现统一为 15。
+6. **ath9k 补丁块 350 号文件名（原 955 行）**：`350-ath9k_hw-reset-Ahb-WMAC-interface-on-AR91xx.patch` 改为 `350-ath9k_hw-reset-AHB-WMAC-interface-on-AR91xx.patch`（Ahb→AHB）。依据：磁盘实测（`ls package/kernel/mac80211/patches/ath9k | grep "^350"` 输出 AHB 全大写）；字节数 602 无误。
+7. **第 1 章深度分档声明 kernel 句（原 25 行）**："各段带规模统计与计数核对"改为"各段带规模统计括注，lantiq 与 mac80211 两块及节末另设计数核对段"。依据：实际执行中独立计数核对段仅上述三处，原句过度声称。
+8. **第 2 章总树节形态升级（原 33–50 行区域）**：13 个成员行中 12 个第一层目录行尾补规模括注"内含 N 子目录 M 文件"，feeds 行注明链接落点性质与链接总数；总树代码块前新增一段括注口径与数据来源说明。数据：boot 99/488、devel 19/24、emortal 15/23、firmware 34/51、kernel 123/579、libs 104/126、network 219/866、system 60/83、utils 132/212 九项为 2026-08-24 当次 find 实测且与各分节计数核对段既有合计逐项一致；base-files 25/96、feeds 4 目／0 普通文件、mtk 1337/4228 三项为本轮新增实测（档案原无全树合计）；feeds 链接总数 2017 引自第 5 章登记数量声明。升级目的：读者停在任一目录行即可获得该目录规模，不必跳转分节。
+9. **3.9 mtk 节两个占行（原 1510–1512 行区域）**：applications 与 drivers 两行行尾分别补"（内含 936 子目录 1279 文件）"与"（内含 399 子目录 2949 文件）"；计数核对段补两句分项相加说明（399＋936＋2 自身＝1337 与整树 find 一致、2949＋1279＝4228 与整树 find 一致）。依据：2026-08-24 当次 find 实测；属通读发现的同类导航问题（占行无规模）一并处置。
+
+**未改动项声明**：除上列九处外，本册其余内容零改动；三处计数核对段、41 个小节中的其余 37 个标题、全部清单条目（名称＋字节数＋mtime）、第 4 章构建文件分布表及其 kernel 复核句、第 5 章既有声明均与本轮独立实测一致或不在本轮被审范围，保持原样。
 
