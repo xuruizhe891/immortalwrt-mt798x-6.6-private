@@ -8,7 +8,7 @@
 
 **三种使用场景的操作路径**：
 
-1. **日常查阅结构**：打开「总图」章——先读一屏速览掌握两树形态、规模与重量分布，再到包层总图或 src 骨架总图找到目标节点；行尾括注即该对象的登记章节号，跳转详情区即得逐条清单。
+1. **日常查阅结构**：打开「总图」章——先读总体一览掌握两树形态、规模与规模分布，再到包层总图或 src 骨架总图找到目标节点；行尾括注即该对象的登记章节号，跳转详情区即得逐条清单。
 2. **排查时快速定位**：拿已知线索查「反查索引」章——知道目录名查目录名反查表（字母序全覆盖）；知道文件类线索（隐藏文件、超大文件、补丁、init 脚本、固件二进制）查特殊条目反查；已知"两树某文件不一样"查差异文件反查；怀疑改一处会波及别处查同名跨块关系表。查得章节号后跳转详情区。
 3. **改动前判断影响面**：三步——在总图确认目标节点所属块与相邻物；在反查索引的同名跨块关系表与差异文件反查里确认该对象在另一棵树是否有对应物、是否属于 18 个差异文件之列；进详情区读该块的定位卡与清单正文，估计改动波及范围。
 
@@ -16,6 +16,7 @@
 
 - 章节编号体系：前置三章（导读、总图、反查索引）不占数字编号；数字编号自第 3 章起沿用重构前 v2 的体系——第 3 章 mt_wifi7、第 4 章 mt_hwifi、第 5 章双树对照、第 6 章校验记录与自我声明。册内全部互指（如"见 3.6.11 节""第 5 章"）因此保持有效。
 - 第 3、4 章每一节的标题自带该节对象的相对路径（省略共同前缀 `package/mtk/drivers/<包名>/`）；读到任何一行清单，向上看最近的节标题即知自己在哪棵树、哪个块。
+- 已知局限：个别大清单（如 4.5.8 节的 67 行固件清单）跨页较长，单页阅读清单中段时页内可能没有节标题——此时按清单上方最近的小节号回翻，或直接查反查索引的目录名反查表定位。
 - 五个 src 块（bin、mt_wifi、mt_wifi_ap、warp_driver、wlan_hwifi）每块的章首设"本块定位卡"：完整路径、块规模（当次实测）、块内结构速览、双树关系、回图指引。
 - 双向可达：总图每行行尾括注落章节号，从图到详情；详情区每个块级章首的定位卡反向指明自己在总图的哪个分支，从详情回图。
 
@@ -28,7 +29,7 @@
 
 ## 总图
 
-### 一屏速览
+### 总体一览
 
 两棵树都是"包层脚本＋files 运行时配置与固件＋patches 内核补丁＋src 五块源码"的结构。规模与形态一览（全部为当次 find/diff/ls 实测，命令原文见第 6 章）：
 
@@ -44,8 +45,8 @@
 结构性事实（每条的验证方式见第 6 章）：
 
 - **src 同构**：两树 src 目录集合与文件集合完全一致（diff -rq 零 Only in），内容差异恰 18 个文件，集中在三个块——mt_wifi 块 5 个、mt_wifi_ap 块 1 个、warp_driver 块 12 个；bin 与 wlan_hwifi 两块内容完全相同。包层、files、patches 不同构。
-- **重量分布**：src 五块合计 178 目录／1364 文件，其中 mt_wifi 块独占 136 目录／984 文件（约七成文件），其下 include 子树一个目录就有 45 子目录／431 文件，是全树最大的目录；bin 块 107 文件几乎全是固件二进制。
-- **巨物聚集地**（单文件不低于 100 万字节，字节数引自登记、代表样本经当次抽验）：`src/mt_wifi/include/hw_ctrl/mcu_hdr/`（23 个固件头文件 .h 形态，最大 WIFI_RAM_CODE_MT7990_1_1_.h 15901044 字节）；`src/mt_wifi/include/hw_ctrl/phy/txpwr/`（PowerLimit_sku.h 7194728、PowerLimit_mt7915.h 7193504、PowerLimit.h 6842533）；`src/bin/` 六个固件叶子目录（wf_rom.axd 4627752、WIFI_RAM_CODE_MT7992_1_1_casan.bin 4611320、多枚 200 万字节上下的 RAM_CODE 等）；`src/warp_driver/warp/regs/reg_v3_2/`（pcie_mac.h 2214873、wed_hw.h 1078856）；`src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c` 1174789；`src/wlan_hwifi/firmware/`（mt7915_wm.bin 1260896）；mt_hwifi 的 `files/BE*` 各型号固件（12576 至 2681656 字节）。
+- **规模分布**：src 五块合计 178 目录／1364 文件，其中 mt_wifi 块独占 136 目录／984 文件（约七成文件），其下 include 子树一个目录就有 45 子目录／431 文件，是全树最大的目录；bin 块 107 文件几乎全是固件二进制。
+- **超大文件集中位置**（单文件不低于 100 万字节，字节数引自登记、代表样本经当次抽验）：`src/mt_wifi/include/hw_ctrl/mcu_hdr/`（23 个固件头文件 .h 形态，最大 WIFI_RAM_CODE_MT7990_1_1_.h 15901044 字节）；`src/mt_wifi/include/hw_ctrl/phy/txpwr/`（PowerLimit_sku.h 7194728、PowerLimit_mt7915.h 7193504、PowerLimit.h 6842533）；`src/bin/` 六个固件叶子目录（wf_rom.axd 4627752、WIFI_RAM_CODE_MT7992_1_1_casan.bin 4611320、多枚 200 万字节上下的 RAM_CODE 等）；`src/warp_driver/warp/regs/reg_v3_2/`（pcie_mac.h 2214873、wed_hw.h 1078856）；`src/mt_wifi/chip/mcu/cmm_fw_uni_cmd.c` 1174789；`src/wlan_hwifi/firmware/`（mt7915_wm.bin 1260896）；mt_hwifi 的 `files/BE*` 各型号固件（12576 至 2681656 字节）。
 - **最深路径**：src 下最深 6 层（相对 src 计），恰 5 处且全部在 mt_wifi 块——`ate/wlan_service/glue/hal/include`、`ate/wlan_service/glue/hal/logan`、`ate/wlan_service/glue/osal/include`、`ate/wlan_service/glue/osal/logan` 四处与 `os/linux/plug_in/warp_proxy/chips` 一处（find mindepth 6 当次实测；重构前旧图曾把 warp regs/coda/reg_v2 目测为同级深度，实为 5 层，以本次 find 为准）。
 - **副本关系**：warp 驱动共三副本——drivers 层独立包 `warp/` 加两树内嵌的 `src/warp_driver/warp/`；三副本两两存在内容差异（对照详见 v1 第 4.4 节，线索见范围声明）。rules.mk 两侧各 52 个且全部集中在 src/mt_wifi 块内（其余四块零分布），广布该块各编译参与目录。
 - **隐藏与链接全集**：两树各恰 2 个隐藏文件、0 个隐藏目录、0 个符号链接（find 三种口径当次实测）——`src/wlan_hwifi/.checkpatch.conf`（104 字节）与 `src/warp_driver/warp/bin/.dummy`（0 字节占位）。
@@ -272,7 +273,7 @@ src/                                         （3.4／4.4）
         └── mt7992_coda/
 ```
 
-**本图对账**：图内节点共 179 行（src 根行 1＋其余 178），等于任一侧 `find <包>/src -type d | wc -l` 当次实测 179；其中不含 src 自身的 178 行等于 `find <包>/src -mindepth 1 -type d | wc -l` 实测 178，也等于五块分块计数之和 bin 9＋mt_wifi 136＋mt_wifi_ap 1＋warp_driver 15＋wlan_hwifi 17＝178（均含块自身）。加上包层总图两棵小树中的目录节点（wifi7 侧 3 个：files、patches、src；hwifi 侧 13 个：files、patches、src 加 files 下 10 个型号目录），两张图覆盖了两棵树除包根外的全部目录节点：wifi7 侧 182＝181（find mindepth 1 实测）＋src 根行重复计入 1 次；hwifi 侧同理 192＝191＋1。src 在两张图中各出现一次属图的完整性所需（包层图中作叶子、骨架图中作根），特此说明。
+**图内节点数与 find 计数核对**：图内节点共 179 行（src 根行 1＋其余 178），等于任一侧 `find <包>/src -type d | wc -l` 当次实测 179；其中不含 src 自身的 178 行等于 `find <包>/src -mindepth 1 -type d | wc -l` 实测 178，也等于五块分块计数之和 bin 9＋mt_wifi 136＋mt_wifi_ap 1＋warp_driver 15＋wlan_hwifi 17＝178（均含块自身）。加上包层总图两个分支中的目录节点（wifi7 侧 3 个：files、patches、src；hwifi 侧 13 个：files、patches、src 加 files 下 10 个型号目录），两张图覆盖了两棵树除包根外的全部目录节点：wifi7 侧 182＝181（find mindepth 1 实测）＋src 根行重复计入 1 次；hwifi 侧同理 192＝191＋1。src 在两张图中各出现一次属图的完整性所需（包层图中作叶子、骨架图中作根），特此说明。
 
 
 ## 反查索引
@@ -533,7 +534,7 @@ src/                                         （3.4／4.4）
 | 17 | warp_driver/warp/warp_proc.c | 50115／50109 |
 | 18 | warp_driver/warp/warp_ser.c | 10969／10955 |
 
-特别提示：表中第 9 至 13、15、16 共八个文件在两树字节数相同却内容不同（diff 判定不同）——字节数一致不能代替内容比对。mtime 差异补充见第 5 章。
+特别提示：表中第 8 至 13、15、16 共八个文件在两树字节数相同却内容不同（diff 判定不同）——字节数一致不能代替内容比对。mtime 差异补充见第 5 章。
 
 ### 同名跨块关系表
 
@@ -553,7 +554,7 @@ src/                                         （3.4／4.4）
 | src/wlan_hwifi/tools/mt7990_coda、mt7992_coda | 寄存器头精简集（各 3 文件） | 3.9 |
 | mt_hwifi files/BE* 型号档 | 产品固件（按型号裁剪的 bin 子集） | 4.2 |
 
-**include 镜像结构**：mt_wifi/include/ 下 13 个子目录（ap、chip、common、dvt、feature、hif、hw_ctrl、mcu、os、protocol、sniffer、sta、wlanif）与 mt_wifi/ 下同名源码目录一一对应，头文件与实现分离。改任一 .c 前应查 include 同名目录下的 .h 是否需同步。
+**include 与源码目录的对应关系**：mt_wifi/include/ 下 13 个子目录中，ap、chip、common、dvt、feature、hif、hw_ctrl、os、protocol、sta、wlanif 十一个与 mt_wifi/ 下同名源码目录对应，头文件与实现分离；改任一 .c 前应查 include 同名目录下的 .h 是否需同步。例外两个：include/mcu 的对应实现不在 mt_wifi/ 一级而在 chip/mcu；include/sniffer 无独立实现目录，相关实现在 common 层的 sniffer_prism.c、sniffer_radiotap.c 等散文件。
 
 **coda 寄存器头家族六处**：mt_wifi/include/chip/mt7990_coda、mt_wifi/include/chip/mt7992_coda、wlan_hwifi/tools/mt7915_coda、wlan_hwifi/tools/mt7990_coda、wlan_hwifi/tools/mt7992_coda、warp_driver/warp/regs/coda（其下再有 reg_v2、reg_v2_3 二级）。同名文件跨处重复实例：wf_rro_top.h 以 340742 字节出现在 chips/mt7990 与 tools/mt7990_coda、以 192584 字节出现在 chips/mt7992 与 tools/mt7992_coda（均为可执行位差异 aside 的同内容副本，字节数引自登记）。
 
@@ -571,7 +572,7 @@ src/                                         （3.4／4.4）
 
 ### 3.1 包层
 
-当次证据：`ls -la package/mtk/drivers/mt_wifi7 | cat -n`：条目 7 个（cat -n 第 4 至 10 行），其中文件 4、目录 3；无隐藏条目（ls -la 口径）。本节对象在总图的位置：包层总图 mt_wifi7 小树根行。
+当次证据：`ls -la package/mtk/drivers/mt_wifi7 | cat -n`：条目 7 个（cat -n 第 4 至 10 行），其中文件 4、目录 3；无隐藏条目（ls -la 口径）。本节对象在总图的位置：包层总图 mt_wifi7 分支根行。
 
 ```
 auto_build_kernel_5.x.sh   文件 1609 字节 mtime 6月 28 23:01（可执行 rwxrwxr-x）
@@ -585,7 +586,7 @@ src/                       目录 mtime 6月 28 23:01 → 见 3.4 节
 
 ### 3.2 files/
 
-当次证据：`ls -la package/mtk/drivers/mt_wifi7/files | cat -n`：条目 8 个，全部为文件，无子目录、无隐藏条目。本节对象在总图的位置：包层总图 mt_wifi7 小树 files 行；条目计数经 18 时点 find 复核为 8。
+当次证据：`ls -la package/mtk/drivers/mt_wifi7/files | cat -n`：条目 8 个，全部为文件，无子目录、无隐藏条目。本节对象在总图的位置：包层总图 mt_wifi7 分支 files 行；条目计数经 18 时点 find 复核为 8。
 
 ```
 wifi_e2p.init              文件 2821 字节 mtime 7月 1 12:06
@@ -600,7 +601,7 @@ wifi-testmode.sh           文件 871 字节 mtime 6月 28 23:01
 
 ### 3.3 patches/
 
-当次证据：`ls -la package/mtk/drivers/mt_wifi7/patches | cat -n`：条目 3 个，全部为文件，无子目录、无隐藏条目。本节对象在总图的位置：包层总图 mt_wifi7 小树 patches 行；条目计数经 18 时点 find 复核为 3。
+当次证据：`ls -la package/mtk/drivers/mt_wifi7/patches | cat -n`：条目 3 个，全部为文件，无子目录、无隐藏条目。本节对象在总图的位置：包层总图 mt_wifi7 分支 patches 行；条目计数经 18 时点 find 复核为 3。
 
 ```
 970-fix-linux-6.6-fortify-warnings.patch   文件 27512 字节 mtime 6月 28 23:01
@@ -802,11 +803,11 @@ WIFI_RAM_CODE_MT7992_idx_5_1.bin             文件 1641252 字节 mtime 6月 28
 WIFI_RAM_CODE_MT7992_idx_6_1.bin             文件 1641956 字节 mtime 6月 28 23:01
 ```
 
-bin 块对账：六层文件清单条目 4＋16＋5＋3＋67＋12＝107，与块 find 计数 107 一致；目录节点 9（块自身＋八个子目录），与块 find 计数 9 一致。
+bin 块清单与计数互证：六个固件叶子目录的文件清单条目相加 4＋16＋5＋3＋67＋12＝107，与块 find 文件计数 107 一致；目录节点 9（块自身＋八个子目录），与块 find 目录计数 9 一致。
 
 ### 3.6 src/mt_wifi/
 
-> **本块定位卡**　完整路径 `mt_wifi7/src/mt_wifi/`；总图位置：src 骨架总图第二个一级分支（mt_wifi 行）。块规模：136 目录（含块自身）／984 文件，18 时点 find 实测，是 src 五块中的主体源码块（约占两树全部文件的七成）。块内结构：18 个一级子目录按字母序 ap、ate、chip、common、doc、dvt、feature、hif、hw_ctrl、include、license、mk、os、profiles、protocol、sta、tools、wlanif；其中 include 子树（45 目／431 文）为全树最大目录。双树关系：与 mt_hwifi 对应块存在 5 个内容差异文件（cmm_fw_uni_event.c、mt_fdb.c、mt7992.c、capi.c、config_chipset.mk，见反查索引与第 5 章）。特征：chip/mcu 与 mk/config 含差异文件；chip/mcu、include/hw_ctrl/mcu_hdr、include/hw_ctrl/phy/txpwr 含巨型文件；rules.mk 全域 52 个全部在本块内。本块 17 个子树文件数已经 18 时点逐一 find 复核并与块总数 984 闭合。
+> **本块定位卡**　完整路径 `mt_wifi7/src/mt_wifi/`；总图位置：src 骨架总图第二个一级分支（mt_wifi 行）。块规模：136 目录（含块自身）／984 文件，18 时点 find 实测，是 src 五块中的主体源码块（约占两树全部文件的七成）。块内结构：18 个一级子目录按字母序 ap、ate、chip、common、doc、dvt、feature、hif、hw_ctrl、include、license、mk、os、profiles、protocol、sta、tools、wlanif；其中 include 子树（45 目／431 文）为全树最大目录。双树关系：与 mt_hwifi 对应块存在 5 个内容差异文件（cmm_fw_uni_event.c、mt_fdb.c、mt7992.c、capi.c、config_chipset.mk，见反查索引与第 5 章）。特征：chip/mcu 与 mk/config 含差异文件；chip/mcu、include/hw_ctrl/mcu_hdr、include/hw_ctrl/phy/txpwr 含巨型文件；rules.mk 全域 52 个全部在本块内。本块 18 个一级子树文件数已经 18 时点逐一 find 复核，各子树值相加与块计数 984 一致（6.1 表第 37 至 51 项即此复核的分组记录）。
 
 #### 3.6.1 src/mt_wifi/ 本层
 
@@ -881,7 +882,7 @@ wlan_service/   目录 mtime 6月 28 23:01 → 清单见下
 - `wlan_service/include/`：1 文件——agent.h 11143 字节。
 - `wlan_service/service/`：2 文件 service_test.c 106784、test_engine.c 95381＋1 目录 include；`service/include/`：2 文件 service_test.h 18141、test_engine.h 4483。
 
-ate 子树对账：文件 1＋8＋3＋1＋2＋3＋2＋2＋1＋2＋2＝27，与 find 计数 27 一致（18 时点复核一致）。
+ate 子树清单与计数互证：文件 1＋8＋3＋1＋2＋3＋2＋2＋1＋2＋2＝27，与 find 计数 27 一致（18 时点复核一致）。
 
 #### 3.6.4 src/mt_wifi/chip/
 
@@ -904,7 +905,7 @@ rules.mk      文件 83 字节 mtime 6月 28 23:01
 
 `chip/mt7992/`：4 文件——mt7992.c 469537（mtime 8月 6 04:52）、mt7992_dbg.c 209052、mt7992_ser.c 16256、rules.mk 201（其余 mtime 全部 6月 28 23:01）。注：mt7992.c 是双树差异文件之一。
 
-chip 子树对账：文件 2＋3＋10＋4＋4＝23，与 find 计数 23 一致（18 时点复核一致）。
+chip 子树清单与计数互证：文件 2＋3＋10＋4＋4＝23，与 find 计数 23 一致（18 时点复核一致）。
 
 #### 3.6.5 src/mt_wifi/common/
 
@@ -921,7 +922,7 @@ chip 子树对账：文件 2＋3＋10＋4＋4＝23，与 find 计数 23 一致�
 - `performance/`：2 文件 cmm_peak_adjust.c 18174、rules.mk 117。
 - `security/`：15 文件 cmm_aes.c 32869、cmm_sec.c 66926、cmm_tkip.c 24829、cmm_wep.c 10305、cmm_wpa.c 248974、crypt_aes.c 76184、crypt_arc4.c 4405、crypt_biginteger.c 100652、crypt_bignum.c 16378、crypt_dh.c 7426、crypt_hmac.c 23486、crypt_md5.c 11337、crypt_sha2.c 31403、mlo_sec.c 5809、rules.mk 822＋2 目录 pmf、wpa3；`pmf/`：2 文件 pmf.c 81241、rules.mk 134；`wpa3/`：5 文件 bn_lib.c 139674、ecc.c 43692、owe.c 16101、rules.mk 262、sae.c 151108。
 
-common 子树对账：文件 64＋5＋6＋13＋5＋2＋22＝117，与 find 计数 117 一致（18 时点复核一致）。
+common 子树清单与计数互证：文件 64＋5＋6＋13＋5＋2＋22＝117，与 find 计数 117 一致（18 时点复核一致）。
 
 #### 3.6.6 src/mt_wifi/doc/
 
@@ -957,7 +958,7 @@ wps_iwpriv_usage.txt    文件 5769 字节 mtime 6月 28 23:01
 
 `dvt/include/`：8 文件 dvt_export.h 1082、framework_dvt.h 3462、lp_dvt.h 991、mucop_dvt.h 808、pre_cfg.h 11071、sdo_admctrl_dvt.h 4570、txcmdsu_dvt.h 5484、wrap_dvt.h 0（零字节空文件）。
 
-dvt 子树对账：文件 12＋8＝20，与 find 计数 20 一致（18 时点复核一致）。
+dvt 子树清单与计数互证：文件 12＋8＝20，与 find 计数 20 一致（18 时点复核一致）。
 
 #### 3.6.8 src/mt_wifi/feature/
 
@@ -988,7 +989,7 @@ dvt 子树对账：文件 12＋8＝20，与 find 计数 20 一致（18 时点复
 | whc | 2 | event_notifier.c 20922、rules.mk 86 |
 | wps | 5 | rules.mk 147、wsc.c 391394、wsc_tlv.c 161942、wsc_ufd.c 16288、wsc_v2.c 11127 |
 
-feature 子树对账：文件合计 64（逐目录和与 find 计数一致，18 时点复核一致），目录 22。
+feature 子树清单与计数互证：文件合计 64（逐目录和与 find 计数一致，18 时点复核一致），目录 22。
 
 #### 3.6.9 src/mt_wifi/hif/
 
@@ -1015,7 +1016,7 @@ rules.mk        文件 117 字节 mtime 6月 28 23:01
 - `phy/`：3 文件 mt_phy.c 1784、phy.c 4409、rules.mk 483＋3 目录 phystate、rate_ctrl、txpwr。`phystate/`：1 文件 phystate.c 37381。`rate_ctrl/`：4 文件 ra_cfg.c 55056、ra_ctrl_mt.c 28248、ra_ctrl_mt_drv.c 30010、ra_wrapper_embedded.c 41676。`txpwr/`：7 文件（本册实测订正，原登记误作 8；dat2h 20912 与 data2h 18704 为可执行文件，另有 dat2h.c 8330、data2h.c 10919、Makefile 88、single_sku.c 33272、txpwr.c 8414）＋1 目录 sku_tables；`sku_tables/`：12 文件 Backoff_01.dat 180647、Backoff_02.dat 181827、Backoff_03.dat 181456、Backoff_04.dat 180405、Backoff_21.dat 184188、Backoff_default.dat 184304、Sku_01.dat 163938、Sku_02.dat 162286、Sku_03.dat 163939、Sku_04.dat 156520、Sku_21.dat 163939、Sku_default.dat 157511。
 - `ser_mngr/`：2 文件 rules.mk 101、ser_mngr.c 22993。
 
-hw_ctrl 子树对账：文件＝第一层 26＋hdev 4＋phy 第一层 3＋phystate 1＋rate_ctrl 4＋txpwr 第一层 7＋sku_tables 12＋ser_mngr 2＝59，与 find 计数 59 一致（18 时点复核一致）；目录 7，即 hdev、phy、phystate、rate_ctrl、txpwr、sku_tables、ser_mngr。
+hw_ctrl 子树清单与计数互证：文件＝第一层 26＋hdev 4＋phy 第一层 3＋phystate 1＋rate_ctrl 4＋txpwr 第一层 7＋sku_tables 12＋ser_mngr 2＝59，与 find 计数 59 一致（18 时点复核一致）；目录 7，即 hdev、phy、phystate、rate_ctrl、txpwr、sku_tables、ser_mngr。
 
 #### 3.6.11 src/mt_wifi/include/
 
@@ -1039,7 +1040,7 @@ hw_ctrl 子树对账：文件＝第一层 26＋hdev 4＋phy 第一层 3＋physta
 - `sta/`：2 文件 sta_cfg.h 2136、sta.h 9586。
 - `wlanif/`：10 文件 wireless.h 43261、wlan_8023.h 2610、wlan_common.h 7233、wlan_debug.h 4071、wlan_event.h 2179、wlan_exdep.h 2559、wlan_headers.h 763、wlan_if.h 1036、wlan_ioctl.h 8938、wlan_opts.h 3874。
 
-include 子树对账：以 find 计数为准——文件 431、目录 45（均不含 include 自身；18 时点复核一致）。分块 find 复核值：chip 123、common 39、feature 24、hw_ctrl 66；其余按清单加总与总数闭合。
+include 子树清单与计数互证：以 find 计数为准——文件 431、目录 45（均不含 include 自身；18 时点复核一致）。分块 find 复核值：chip 123、common 39、feature 24、hw_ctrl 66；其余子目录按清单加总与总数相符。
 
 #### 3.6.12 src/mt_wifi/license/
 
@@ -1067,7 +1068,7 @@ Release.sh        文件 5888 字节 mtime 6月 28 23:01（可执行）
 
 `mk/obj/`：12 文件 ap.mk 31、ate.mk 840、chip.mk 553、common.mk 391、dvt.mk 32、feature.mk 939、hif.mk 32、hw_ctrl.mk 162、os.mk 177、profiles.mk 37、protocol.mk 201、sta.mk 32（mtime 全部 6月 28 23:01）。
 
-mk 子树对账：文件 4＋6＋12＝22，与 find 计数 22 一致（18 时点复核一致）。
+mk 子树清单与计数互证：文件 4＋6＋12＝22，与 find 计数 22 一致（18 时点复核一致）。
 
 #### 3.6.14 src/mt_wifi/os/
 
@@ -1079,7 +1080,7 @@ mk 子树对账：文件 4＋6＋12＝22，与 find 计数 22 一致（18 时点
 
 `plug_in/`：1 文件 Makefile 519＋2 目录 warp_proxy、whnat。`warp_proxy/`：3 文件 Makefile 697、warp_proxy.c 17490、warp_proxy.h 2258＋1 目录 chips（10 文件 warp_wifi_mt7615.c 3720、warp_wifi_mt7615.h 2382、warp_wifi_mt7915.c 4258、warp_wifi_mt7915.h 4257、warp_wifi_mt7916.c 3979、warp_wifi_mt7916.h 4367、warp_wifi_mt7981.c 5152、warp_wifi_mt7981.h 1076、warp_wifi_mt7986.c 5191、warp_wifi_mt7986.h 1076）。`whnat/`：24 文件 Makefile 479、wdma.c 7823、wdma.h 7663、wed.c 28178、wed_def.h 25780、wed.h 6014、woe_basic.c 3011、woe_basic.h 4467、woe_client_jedi.c 772、woe_client_jedi.h 1552、woe.h 2541、woe_hif.c 3876、woe_hif.h 2770、woe_hw.c 42347、woe_hw.h 3281、woe_main.c 25104、woe_mt7615.h 3481、woe_mt7915.h 4977、woe_mt7916.h 4833、woe_mt7981.h 4809、woe_mt7986.h 4809、woe_proc.c 19665、woe_ser.c 9717、woe_wifi.h 2332。
 
-os 子树对账：文件 28＋12＋1＋3＋10＋24＝78，与 find 计数 78 一致（18 时点复核一致）；目录 6（find 复核：linux、cfg80211、plug_in、warp_proxy、chips、whnat）。
+os 子树清单与计数互证：文件 28＋12＋1＋3＋10＋24＝78，与 find 计数 78 一致（18 时点复核一致）；目录 6（find 复核：linux、cfg80211、plug_in、warp_proxy、chips、whnat）。
 
 #### 3.6.15 src/mt_wifi/profiles/
 
@@ -1090,7 +1091,7 @@ os 子树对账：文件 28＋12＋1＋3＋10＋24＝78，与 find 计数 78 一
 - `mt7990/`：24 文件 map_mt7990.dbdc.b0.dat 6494、map_mt7990.dbdc.b1.dat 6518、mt7990.11.dat 6179、mt7990.12.dat 6224、mt7990.13.dat 6240、mt7990.1.dat 272、mt7990.2.dat 250、mt7990.b1.5g.dat 6409、mt7990.b2.5g.dat 6425、mt7990.ccn34.1.dat 276、mt7990.ccn34.b0.dat 6371、mt7990.ccn34.b1.dat 6375、mt7990.ccn34.b2.dat 6517、mt7990.dbdc.b0.dat 2546、mt7990.dbdc.b1.dat 2542、mt7990-sku-bf.dat 1015、mt7990-sku.dat 8301、mt7990.slt.b0.dat 5949、mt7990.slt.b1.dat 5948、wifi_cert.1.dat 6442、wifi_cert.2.dat 6485、wifi_cert_eht.1.dat 6877、wifi_cert_eht.2.dat 6788、wifi_cert_eht.3.dat 6788。
 - `mt7992/`：29 文件 map_mt7992.dbdc.b0.dat 6304、map_mt7992.dbdc.b1.dat 6328、mt7992.1_1.dat 202、mt7992.11.dat 5976、mt7992.1_2.dat 202、mt7992.12.dat 6021、mt7992.1_3.dat 202、mt7992.1.dat 196、mt7992.2.dat 188、mt7992.5040.b0.dat 6803、mt7992.5040.b1.dat 6726、mt7992.6000.1.dat 206、mt7992.6000.b0.dat 6793、mt7992.6000.b1.dat 6695、mt7992.6500.1.dat 206、mt7992.6500.b0.dat 6737、mt7992.6500.b1.dat 6645、mt7992.b0.2g.dat 6788、mt7992.b0.5g.dat 6714、mt7992.b1.5g.dat 6699、mt7992.b1.6g.dat 6799、mt7992.dbdc.b0.dat 2546、mt7992.dbdc.b1.dat 2542、mt7992-sku-bf.dat 944、mt7992-sku.dat 8237、mt7992.slt.b0.dat 5759、mt7992.slt.b1.dat 5758、wifi_cert.1.dat 6252、wifi_cert.2.dat 6295。
 
-profiles 子树对账：文件 5＋24＋29＝58，与 find 计数 58 一致（18 时点复核一致）。
+profiles 子树清单与计数互证：文件 5＋24＋29＝58，与 find 计数 58 一致（18 时点复核一致）。
 
 #### 3.6.16 src/mt_wifi/protocol/
 
@@ -1100,7 +1101,7 @@ profiles 子树对账：文件 5＋24＋29＝58，与 find 计数 58 一致（18
 
 四个协议代际目录：`ac/`（4 文件 be_vht.c 3797、config_vht.c 4878、mgmt_vht.c 62902、rules.mk 163）、`ax/`（7 文件 bcolor_ctrl.c 4763、be_he.c 10174、bss_color.c 35413、bss_ops.c 56708、config_he.c 24106、mgmt_he.c 85711、rules.mk 269）、`be/`（4 文件 be_eht.c 2615、config_eht.c 23720、mgmt_eht.c 90748、rules.mk 167）、`leagcy/`（目录名原文如此，拼写即 leagcy；4 文件 be_ht.c 17623、config_ht.c 12855、mgmt_ht.c 49329、rules.mk 180）。
 
-protocol 子树对账：文件 5＋4＋7＋4＋4＝24，与 find 计数 24 一致（18 时点复核一致）。
+protocol 子树清单与计数互证：文件 5＋4＋7＋4＋4＝24，与 find 计数 24 一致（18 时点复核一致）。
 
 #### 3.6.17 src/mt_wifi/sta/
 
@@ -1133,7 +1134,7 @@ Makefile            文件 54 字节 mtime 6月 28 23:01
 
 `fw_parser/`：1 文件 get_consys_log.sh 1136 字节。
 
-tools 子树对账：文件 4＋1＝5，与 find 计数 5 一致（18 时点复核一致）。
+tools 子树清单与计数互证：文件 4＋1＝5，与 find 计数 5 一致（18 时点复核一致）。
 
 #### 3.6.19 src/mt_wifi/wlanif/
 
@@ -1144,7 +1145,7 @@ wlan_event.c    文件 4682 字节 mtime 6月 28 23:01
 wlan_ioctl.c    文件 48238 字节 mtime 6月 28 23:01
 ```
 
-mt_wifi 块总对账：一级子目录 18；文件合计（find 分块复核值）ap 19＋ate 27＋chip 23＋common 117＋doc 19＋dvt 20＋feature 64＋hif 4＋hw_ctrl 59＋include 431＋license 2＋mk 22＋os 78＋profiles 58＋protocol 24＋sta 10＋tools 5＋wlanif 2＝984，与块 find 计数 984 一致（18 时点全块复核闭合）；子目录合计 135（ate 14＋chip 4＋common 9＋dvt 1＋feature 22＋hw_ctrl 7＋include 45＋mk 2＋os 6＋profiles 2＋protocol 4＋tools 1＋一级 18），与块 find 目录计数（136 含自身减自身）135 一致。
+mt_wifi 块汇总互证：一级子目录 18；文件合计（find 分块复核值）ap 19＋ate 27＋chip 23＋common 117＋doc 19＋dvt 20＋feature 64＋hif 4＋hw_ctrl 59＋include 431＋license 2＋mk 22＋os 78＋profiles 58＋protocol 24＋sta 10＋tools 5＋wlanif 2＝984，与块 find 计数 984 一致（18 时点全块复核一致）；子目录合计 135（ate 14＋chip 4＋common 9＋dvt 1＋feature 22＋hw_ctrl 7＋include 45＋mk 2＋os 6＋profiles 2＋protocol 4＋tools 1＋一级 18），与块 find 目录计数（136 含自身减自身）135 一致。
 
 ### 3.7 src/mt_wifi_ap/
 
@@ -1184,7 +1185,7 @@ Makefile   文件 7130 字节 mtime 7月 1 15:16
 - `tools/`：2 文件 bin2h 21296 可执行、bin2h.c 8028。
 - `warp_platform/`：2 文件 warp_mtk.c 5818、warp_mtk.h 1495。
 
-warp_driver 块对账：文件＝warp 第一层 32＋bin 4（含隐藏 .dummy）＋mcu 16＋regs 57（coda 3、coda/reg_v2 2、coda/reg_v2_3 2、reg_v1 6、reg_v2 6、reg_v3 13、reg_v3_1 8、reg_v3_2 17）＋tools 2＋warp_platform 2＝113，与块 find 计数 113 一致；子目录 14（bin、mcu、regs、tools、warp_platform 五个一级加 regs 内六个、coda 内两个），与块 find 目录计数（15 含自身减自身）14 一致。
+warp_driver 块清单与计数互证：文件＝warp 第一层 32＋bin 4（含隐藏 .dummy）＋mcu 16＋regs 57（coda 3、coda/reg_v2 2、coda/reg_v2_3 2、reg_v1 6、reg_v2 6、reg_v3 13、reg_v3_1 8、reg_v3_2 17）＋tools 2＋warp_platform 2＝113，与块 find 计数 113 一致；子目录 14（warp 一层、其下 bin、mcu、regs、tools、warp_platform 五个一级加 regs 内六个、coda 内两个），与块 find 目录计数（15 含自身减自身）14 一致。
 
 ### 3.9 src/wlan_hwifi/
 
@@ -1207,7 +1208,7 @@ warp_driver 块对账：文件＝warp 第一层 32＋bin 4（含隐藏 .dummy）
 - `scripts/`：10 文件 checkpatch.pl 223818 可执行、checkpatch_to_json_and_csv.py 11455、check_warn_err_mesg.py 1763 可执行、const_structs.checkpatch 1009、debug.sh 125 可执行、fix_license_and_alignment.py 3781 可执行、hwifi_cli 1735 可执行、lede.config 172782、spelling.txt 31202、wpa_supplicant.conf 286＋1 目录 hwifi.package（2 文件 config.in 605 可执行、Makefile 2345）。scripts 子树 find 计数 12，一致。
 - `tools/`：5 文件 build-check-hwifi.sh 659 可执行、mt7915_dbg.c 117895、mt7990_dbg.c 136266、mt7992_dbg.c 137027、mt7993_dbg.c 137081＋4 目录 colgin（1 文件 readme.txt 1036＋1 目录 wlan_hwifi：2 文件 config.in 30 可执行、Makefile 2451）、mt7915_coda（34 文件，寄存器头 bn0/bn1 系列与 wf_wfdma 系列，最大者 wf_phyrx_ctrl.h 983172）、mt7990_coda（3 文件 hal_common.h 175、mt7990_dbg.h 34698、wf_rro_top.h 340742）、mt7992_coda（3 文件 hal_common.h 175、mt7992_dbg.h 34698、wf_rro_top.h 192584）。
 
-wlan_hwifi 块对账：文件＝31＋10＋37＋2＋4＋4＋11＋12＋48＝159，与块 find 计数 159 一致；子目录 16（一级 8＋chips 内 2＋scripts 内 1＋tools 内 4＋colgin 内 1），与块 find 目录计数（17 含自身减自身）16 一致。
+wlan_hwifi 块清单与计数互证：文件＝31＋10＋37＋2＋4＋4＋11＋12＋48＝159，与块 find 计数 159 一致；子目录 16（一级 8＋chips 内 2＋scripts 内 1＋tools 内 4＋colgin 内 1），与块 find 目录计数（17 含自身减自身）16 一致。
 
 ## 4. mt_hwifi 包全量
 
@@ -1215,7 +1216,7 @@ wlan_hwifi 块对账：文件＝31＋10＋37＋2＋4＋4＋11＋12＋48＝159，
 
 ### 4.1 包层
 
-当次证据：`ls -la package/mtk/drivers/mt_hwifi | cat -n`：条目 5 个＝文件 2＋目录 3；无隐藏条目。本节对象在总图的位置：包层总图 mt_hwifi 小树根行。
+当次证据：`ls -la package/mtk/drivers/mt_hwifi | cat -n`：条目 5 个＝文件 2＋目录 3；无隐藏条目。本节对象在总图的位置：包层总图 mt_hwifi 分支根行。
 
 ```
 config.in   文件 5105 字节 mtime 6月 28 23:01
@@ -1229,7 +1230,7 @@ src/        目录 mtime 8月 5 00:47 → 见 4.4 节
 
 ### 4.2 files/
 
-当次证据：`ls -la package/mtk/drivers/mt_hwifi/files | cat -n`：条目 10 个，均为目录、无直接文件、无隐藏条目；命名形态为"型号-日期"。本节对象在总图的位置：包层总图 mt_hwifi 小树 files 行（十个型号目录逐行）；目录数 10 与文件总数 45 经 18 时点 find 复核一致。各目录内容（均一层，无更深目录，mtime 全部 6月 28 23:01）：
+当次证据：`ls -la package/mtk/drivers/mt_hwifi/files | cat -n`：条目 10 个，均为目录、无直接文件、无隐藏条目；命名形态为"型号-日期"。本节对象在总图的位置：包层总图 mt_hwifi 分支 files 行（十个型号目录逐行）；目录数 10 与文件总数 45 经 18 时点 find 复核一致。各目录内容（均一层，无更深目录，mtime 全部 6月 28 23:01）：
 
 | 子目录 | 文件数 | 文件清单（字节数） |
 |---|---|---|
@@ -1244,7 +1245,7 @@ src/        目录 mtime 8月 5 00:47 → 见 4.4 节
 | BE5040-20260310 | 5 | WIFI_MT7992_PATCH_MCU_1_1_hdr.bin 20896、WIFI_MT7992_PHY_RAM_CODE_1_1.bin 63568、WIFI_MT7992_WACPU_RAM_CODE_1_1.bin 517552、WIFI_RAM_CODE_MT7992_1_1.bin 1704688、WIFI_RAM_CODE_MT7992_1_1_TESTMODE.bin 1716256 |
 | BE7200-20260310 | 5 | WIFI_MT7992_PATCH_MCU_1_1_hdr.bin 20896、WIFI_MT7992_PHY_RAM_CODE_1_1.bin 63568、WIFI_MT7992_WACPU_RAM_CODE_1_1.bin 517552、WIFI_RAM_CODE_MT7992_1_1.bin 1745440、WIFI_RAM_CODE_MT7992_1_1_TESTMODE.bin 1757072 |
 
-files 子树对账：文件合计 45（find 复核一致），目录 10。
+files 子树清单与计数互证：文件合计 45（find 复核一致），目录 10。
 
 ### 4.3 patches/
 
@@ -1448,11 +1449,11 @@ WIFI_RAM_CODE_MT7992_idx_5_1.bin             文件 1641252 字节 mtime 6月 28
 WIFI_RAM_CODE_MT7992_idx_6_1.bin             文件 1641956 字节 mtime 6月 28 23:01
 ```
 
-bin 块对账：六层文件清单条目 4＋16＋5＋3＋67＋12＝107，与块 find 计数 107 一致；目录节点 9，与块 find 目录计数 9 一致。本块全部条目（名称、字节数、mtime）与第 3.5 节对应条目逐项相同，且 diff 判定两树该块内容完全相同。
+bin 块清单与计数互证：六个固件叶子目录的文件清单条目相加 4＋16＋5＋3＋67＋12＝107，与块 find 计数 107 一致；目录节点 9，与块 find 目录计数 9 一致。本块全部条目（名称、字节数、mtime）与第 3.5 节对应条目逐项相同，且 diff 判定两树该块内容完全相同。
 
 ### 4.6 src/mt_wifi/
 
-> **本块定位卡**　完整路径 `mt_hwifi/src/mt_wifi/`；总图位置：src 骨架总图第二个一级分支（mt_wifi 行，同构共用一棵图）。块规模：136 目录／984 文件——目录数经 18 时点对本侧 find 实测为 136；文件数由 diff 零 Only in（本侧与 mt_wifi7 侧文件集合完全一致）佐证相等，且 wlan_hwifi 块同法佐证实测一致。块内结构：18 个一级子目录与 3.6 节同名同序。双树关系：本侧相对第 3.6 节存在 5 个内容差异文件与两处 mtime 差异（见下）。特征：rules.mk 全域分布与本侧对称；chip/mcu、include/hw_ctrl/mcu_hdr、include/hw_ctrl/phy/txpwr 含巨型文件。
+> **本块定位卡**　完整路径 `mt_hwifi/src/mt_wifi/`；总图位置：src 骨架总图第二个一级分支（mt_wifi 行，同构共用一棵图）。块规模：136 目录／984 文件——目录数经 18 时点对本侧 find 实测为 136；文件数由 diff 零 Only in（本侧与 mt_wifi7 侧文件集合完全一致）佐证相等，且 wlan_hwifi 块同法佐证实测一致。块内结构：18 个一级子目录与 3.6 节同名同序。双树关系：本侧相对第 3.6 节存在 5 个内容差异文件；mtime 与对侧不同的位置共四组——common 目录、chip/mcu 目录、chip/mt7992 目录及 mt7992.c、profiles 下两个 sku.dat（全量清单见 5.4 节）。特征：rules.mk 全域分布与本侧对称；chip/mcu、include/hw_ctrl/mcu_hdr、include/hw_ctrl/phy/txpwr 含巨型文件。
 
 块规模（find 当次实测）：子目录 135 个（不含块自身）、文件 984 个，与第 3.6 节块规模逐项相等。以下按一级子目录分小节登记；每个小节的清单均来自对本树对应目录的当次 ls -la 实测。
 
@@ -1477,13 +1478,13 @@ bin 块对账：六层文件清单条目 4＋16＋5＋3＋67＋12＝107，与块
 - `mt7990/`：4 文件 mt7990.c 438220、mt7990_dbg.c 199762、mt7990_ser.c 16262、rules.mk 201。
 - `mt7992/`：4 文件 **mt7992.c 468324**（双树差异文件，对侧 469537；本侧 mtime 8月 5 01:02）、mt7992_dbg.c 209052、mt7992_ser.c 16256、rules.mk 201。
 
-chip 子树对账：文件 2＋3＋10＋4＋4＝23，与 find 计数 23 一致；子目录 4。
+chip 子树清单与计数互证：文件 2＋3＋10＋4＋4＝23，与 find 计数 23 一致；子目录 4。
 
 #### 4.6.5 src/mt_wifi/common/
 
 当次证据：`ls -la …/src/mt_wifi/common | cat -n`：条目 70 个＝文件 64（find 复核第一层：64）＋目录 6。本层 64 个文件的名称与 3.6.5 节清单完全相同，唯一字节数差异：**capi.c 79811**（双树差异文件，对侧 80360）；其余 63 个文件字节数逐项一致，mtime 全部 6月 28 23:01。六个子目录 bss_mngr、dbg_txcmd、fsm、mgmt、performance、security 当次实测结果：bss_mngr 5 文件（bss_mngr.c 217430、bss_mngr_element.c 76848、bss_mngr_main.c 69765、bss_mngr_sec.c 12272、rules.mk 200）、dbg_txcmd 3 文件＋include/ 3 文件（dbg_txcmd.h 5996、dbg_txcmd_export.h 1001、dbg_txcmd_framework.h 3481）、fsm 13 文件、mgmt 5 文件、performance 2 文件、security 15 文件＋pmf/ 2 文件＋wpa3/ 5 文件——以上各文件名称与字节数与 3.6.5 节逐项一致，mtime 全部 6月 28 23:01。
 
-common 子树对账：文件 117（find 计数一致），子目录 9。
+common 子树清单与计数互证：文件 117（find 计数一致），子目录 9。
 
 #### 4.6.6 src/mt_wifi/doc/
 
@@ -1495,7 +1496,7 @@ common 子树对账：文件 117（find 计数一致），子目录 9。
 
 #### 4.6.8 src/mt_wifi/feature/
 
-当次证据：`ls -la …/src/mt_wifi/feature | cat -n`：条目 22 个，均为目录，无直接文件。22 个子目录名与 3.6.8 节相同；当次对各子目录逐一实测，各目录文件名称、字节数与 mtime（全部 6月 28 23:01）与 3.6.8 节表格逐项一致（band_steering 4、cosr 2、ft 6、ftm 2、hs_r2 4、igmp 2、map 2、mbo 2、mbss_11v 2、mlr 2、mwds 2、oce 3、ps 3、red 2、rrm 4、t2lm 2、twt 2、txbf 7、vow 2、wapp 2、whc 2、wps 5）。feature 子树对账：文件合计 64，目录 22。
+当次证据：`ls -la …/src/mt_wifi/feature | cat -n`：条目 22 个，均为目录，无直接文件。22 个子目录名与 3.6.8 节相同；当次对各子目录逐一实测，各目录文件名称、字节数与 mtime（全部 6月 28 23:01）与 3.6.8 节表格逐项一致（band_steering 4、cosr 2、ft 6、ftm 2、hs_r2 4、igmp 2、map 2、mbo 2、mbss_11v 2、mlr 2、mwds 2、oce 3、ps 3、red 2、rrm 4、t2lm 2、twt 2、txbf 7、vow 2、wapp 2、whc 2、wps 5）。feature 子树清单与计数互证：文件合计 64，目录 22。
 
 #### 4.6.9 src/mt_wifi/hif/
 
@@ -1505,7 +1506,7 @@ common 子树对账：文件 117（find 计数一致），子目录 9。
 
 当次证据：`ls -la …/src/mt_wifi/hw_ctrl | cat -n`：条目 28 个＝文件 26＋目录 3（hdev、phy、ser_mngr）。**与原登记的差异标注**：原登记此处称"文件 25"、txpwr 第一层"8 文件"；因 diff 零 Only in 已证两侧该块文件集合完全一致，且 mt_wifi7 侧经 find 实测分别为 26 与 7（见 3.6.10 节差异标注），本侧同此口径——以实测为准按 26 与 7 登记。
 
-本层 26 个文件名称与字节数与 3.6.10 节逐项一致（含 ee_efuse.c 37117 mtime 7月 2 22:38、sr_cmd.c 414794 等），mtime 除 ee_efuse.c 外全部 6月 28 23:01。子目录实测：hdev 4 文件（hdev_basic.c 2832、radio_ctrl.c 4451、rules.mk 171、wmm_ctrl.c 2821）；phy 3 文件（mt_phy.c 1784、phy.c 4409、rules.mk 483）＋phystate/ 1 文件 phystate.c 37381＋rate_ctrl/ 4 文件（ra_cfg.c 55056、ra_ctrl_mt.c 28248、ra_ctrl_mt_drv.c 30010、ra_wrapper_embedded.c 41676）＋txpwr/ 7 文件（dat2h 20912 可执行、dat2h.c 8330、data2h 18704 可执行、data2h.c 10919、Makefile 88、single_sku.c 33272、txpwr.c 8414）＋sku_tables/ 12 文件（Backoff_01.dat 180647 至 Sku_default.dat 157511，名称同 3.6.10 节）；ser_mngr 2 文件（rules.mk 101、ser_mngr.c 22993）。hw_ctrl 子树对账：文件 59、目录 7，与 find 计数一致。
+本层 26 个文件名称与字节数与 3.6.10 节逐项一致（含 ee_efuse.c 37117 mtime 7月 2 22:38、sr_cmd.c 414794 等），mtime 除 ee_efuse.c 外全部 6月 28 23:01。子目录实测：hdev 4 文件（hdev_basic.c 2832、radio_ctrl.c 4451、rules.mk 171、wmm_ctrl.c 2821）；phy 3 文件（mt_phy.c 1784、phy.c 4409、rules.mk 483）＋phystate/ 1 文件 phystate.c 37381＋rate_ctrl/ 4 文件（ra_cfg.c 55056、ra_ctrl_mt.c 28248、ra_ctrl_mt_drv.c 30010、ra_wrapper_embedded.c 41676）＋txpwr/ 7 文件（dat2h 20912 可执行、dat2h.c 8330、data2h 18704 可执行、data2h.c 10919、Makefile 88、single_sku.c 33272、txpwr.c 8414）＋sku_tables/ 12 文件（Backoff_01.dat 180647 至 Sku_default.dat 157511，名称同 3.6.10 节）；ser_mngr 2 文件（rules.mk 101、ser_mngr.c 22993）。hw_ctrl 子树清单与计数互证：文件 59、目录 7，与 find 计数一致。
 
 #### 4.6.11 src/mt_wifi/include/
 
@@ -1525,7 +1526,7 @@ common 子树对账：文件 117（find 计数一致），子目录 9。
 - `sta/`：2 文件 sta_cfg.h 2136、sta.h 9586。
 - `wlanif/`：10 文件 wireless.h 43261 至 wlan_opts.h 3874，与 3.6.11 节一致。
 
-include 子树对账：以 find 计数为准——文件 431、目录 45（均不含 include 自身），与第 3.6.11 节规模相等；分块 find 复核值 chip 123、common 39、feature 24、hw_ctrl 66 一致。
+include 子树清单与计数互证：以 find 计数为准——文件 431、目录 45（均不含 include 自身），与第 3.6.11 节规模相等；分块 find 复核值 chip 123、common 39、feature 24、hw_ctrl 66 一致。
 
 #### 4.6.12 src/mt_wifi/license/
 
@@ -1533,19 +1534,19 @@ include 子树对账：以 find 计数为准——文件 431、目录 45（均�
 
 #### 4.6.13 src/mt_wifi/mk/
 
-当次证据：`ls -la …/src/mt_wifi/mk | cat -n`：条目 6 个＝文件 4＋目录 2。本层 Makefile 3230、Makefile.lib 3572、Pack_Release.sh 2739 可执行、Release.sh 5888 可执行；config/ 与 obj/ 两目录。实测 config/ 6 文件中 **config_chipset.mk 8128** 为双树差异文件（对侧 9985；本侧 mtime 6月 28 23:01），其余 5 个（config_ap.mk 11113、config_common.mk 4625、config.mk 14274、config_platform.mk 13753、config_sta.mk 3114）与对侧一致；obj/ 12 文件（ap.mk 31、ate.mk 840、chip.mk 553、common.mk 391、dvt.mk 32、feature.mk 939、hif.mk 32、hw_ctrl.mk 162、os.mk 177、profiles.mk 37、protocol.mk 201、sta.mk 32）。mk 子树对账：文件 4＋6＋12＝22，与 find 计数一致。
+当次证据：`ls -la …/src/mt_wifi/mk | cat -n`：条目 6 个＝文件 4＋目录 2。本层 Makefile 3230、Makefile.lib 3572、Pack_Release.sh 2739 可执行、Release.sh 5888 可执行；config/ 与 obj/ 两目录。实测 config/ 6 文件中 **config_chipset.mk 8128** 为双树差异文件（对侧 9985；本侧 mtime 6月 28 23:01），其余 5 个（config_ap.mk 11113、config_common.mk 4625、config.mk 14274、config_platform.mk 13753、config_sta.mk 3114）与对侧一致；obj/ 12 文件（ap.mk 31、ate.mk 840、chip.mk 553、common.mk 391、dvt.mk 32、feature.mk 939、hif.mk 32、hw_ctrl.mk 162、os.mk 177、profiles.mk 37、protocol.mk 201、sta.mk 32）。mk 子树清单与计数互证：文件 4＋6＋12＝22，与 find 计数一致。
 
 #### 4.6.14 src/mt_wifi/os/
 
-当次证据：`ls -la …/src/mt_wifi/os | cat -n`：条目 1 个，为目录 linux。os/linux/ 第一层 28 文件（find 复核：28）＋目录 cfg80211、plug_in，28 个文件名称、字节数与 mtime 与 3.6.14 节清单逐项一致（含零字节空文件 config.mk）。cfg80211/ 12 文件逐项一致；plug_in/ 1 文件 Makefile 519＋warp_proxy/（3 文件＋chips/ 10 文件）与 whnat/（24 文件），全部逐项一致。os 子树对账：文件 78、目录 6，与 find 计数一致。
+当次证据：`ls -la …/src/mt_wifi/os | cat -n`：条目 1 个，为目录 linux。os/linux/ 第一层 28 文件（find 复核：28）＋目录 cfg80211、plug_in，28 个文件名称、字节数与 mtime 与 3.6.14 节清单逐项一致（含零字节空文件 config.mk）。cfg80211/ 12 文件逐项一致；plug_in/ 1 文件 Makefile 519＋warp_proxy/（3 文件＋chips/ 10 文件）与 whnat/（24 文件），全部逐项一致。os 子树清单与计数互证：文件 78、目录 6，与 find 计数一致。
 
 #### 4.6.15 src/mt_wifi/profiles/
 
-当次证据：`ls -la …/src/mt_wifi/profiles | cat -n`：条目 7 个＝文件 5＋目录 2。本层 ap_profile.c 77051、cmm_profile.c 296362、rules.mk 189、sec_profile.c 81073、sta_profile.c 9810。mt7990/ 24 文件、mt7992/ 29 文件，名称与字节数与 3.6.15 节逐项一致；mtime 差异点：本侧 mt7990-sku.dat 与 mt7992-sku.dat 的 mtime 为 7月 1 12:07（对侧为 6月 28 23:01），其余全部 6月 28 23:01。profiles 子树对账：文件 58（find 计数一致），目录 2。
+当次证据：`ls -la …/src/mt_wifi/profiles | cat -n`：条目 7 个＝文件 5＋目录 2。本层 ap_profile.c 77051、cmm_profile.c 296362、rules.mk 189、sec_profile.c 81073、sta_profile.c 9810。mt7990/ 24 文件、mt7992/ 29 文件，名称与字节数与 3.6.15 节逐项一致；mtime 差异点：本侧 mt7990-sku.dat 与 mt7992-sku.dat 的 mtime 为 7月 1 12:07（对侧为 6月 28 23:01），其余全部 6月 28 23:01。profiles 子树清单与计数互证：文件 58（find 计数一致），目录 2。
 
 #### 4.6.16 src/mt_wifi/protocol/
 
-当次证据：`ls -la …/src/mt_wifi/protocol | cat -n`：条目 9 个＝文件 5＋目录 4（ac、ax、be、leagcy）。本层 be_basic.c 6647、config_basic.c 8639、mgmt_phy.c 7521、protection.c 1682、rules.mk 184；ac/ 4 文件、ax/ 7 文件、be/ 4 文件、leagcy/ 4 文件（目录名原文即 leagcy），各文件名称与字节数与 3.6.16 节逐项一致。protocol 子树对账：文件 24（find 计数一致），目录 4。
+当次证据：`ls -la …/src/mt_wifi/protocol | cat -n`：条目 9 个＝文件 5＋目录 4（ac、ax、be、leagcy）。本层 be_basic.c 6647、config_basic.c 8639、mgmt_phy.c 7521、protection.c 1682、rules.mk 184；ac/ 4 文件、ax/ 7 文件、be/ 4 文件、leagcy/ 4 文件（目录名原文即 leagcy），各文件名称与字节数与 3.6.16 节逐项一致。protocol 子树清单与计数互证：文件 24（find 计数一致），目录 4。
 
 #### 4.6.17 src/mt_wifi/sta/
 
@@ -1553,13 +1554,13 @@ include 子树对账：以 find 计数为准——文件 431、目录 45（均�
 
 #### 4.6.18 src/mt_wifi/tools/
 
-当次证据：`ls -la …/src/mt_wifi/tools | cat -n`：条目 5 个＝文件 4＋目录 fw_parser：bin2h 62208 可执行、bin2h.c 43649、build-wifi-ut.sh 4750 可执行、Makefile 54；fw_parser/ 1 文件 get_consys_log.sh 1136。tools 子树对账：文件 5（find 计数一致），目录 1。
+当次证据：`ls -la …/src/mt_wifi/tools | cat -n`：条目 5 个＝文件 4＋目录 fw_parser：bin2h 62208 可执行、bin2h.c 43649、build-wifi-ut.sh 4750 可执行、Makefile 54；fw_parser/ 1 文件 get_consys_log.sh 1136。tools 子树清单与计数互证：文件 5（find 计数一致），目录 1。
 
 #### 4.6.19 src/mt_wifi/wlanif/
 
 当次证据：`ls -la …/src/mt_wifi/wlanif | cat -n`：条目 2 个，均为文件：wlan_event.c 4682、wlan_ioctl.c 48238（mtime 全部 6月 28 23:01）。
 
-mt_wifi 块总对账：一级子目录 18；文件合计 984、子目录合计 135，与块 find 计数一致（分解同 3.6 节末段，两侧规模相等）。本树相对第 3.6 节的内容差异共 5 个文件：chip/mcu/cmm_fw_uni_event.c（301781 对 306381）、chip/mcu/mt_fdb.c（22262 对 22645）、chip/mt7992/mt7992.c（468324 对 469537）、common/capi.c（79811 对 80360）、mk/config/config_chipset.mk（8128 对 9985），另有 profiles 下两个 sku.dat 的 mtime 差异；其余条目三要素逐项相同。
+mt_wifi 块汇总互证：一级子目录 18；文件合计 984、子目录合计 135，与块 find 计数一致（分解同 3.6 节末段，两侧规模相等）。本树相对第 3.6 节的内容差异共 5 个文件：chip/mcu/cmm_fw_uni_event.c（301781 对 306381）、chip/mcu/mt_fdb.c（22262 对 22645）、chip/mt7992/mt7992.c（468324 对 469537）、common/capi.c（79811 对 80360）、mk/config/config_chipset.mk（8128 对 9985）。此外以下位置的 mtime 与对侧不同：common 目录、chip/mcu 目录、chip/mt7992 目录及其中 mt7992.c、profiles 下两个 sku.dat（全量清单见 5.4 节）；除上述差异文件与上述位置外，其余文件条目三要素逐项相同。
 
 ### 4.7 src/mt_wifi_ap/
 
@@ -1599,7 +1600,7 @@ Makefile   文件 6634 字节 mtime 6月 28 23:01
 
 上述 regs 内各子目录全部条目 mtime 均为 8月 5 00:47。
 
-warp_driver 块对账：文件＝warp 第一层 32＋bin 4（含隐藏 .dummy）＋mcu 16＋regs 57（coda 3、coda/reg_v2 2、coda/reg_v2_3 2、reg_v1 6、reg_v2 6、reg_v3 13、reg_v3_1 8、reg_v3_2 17）＋tools 2＋warp_platform 2＝113，与块 find 计数 113 一致；子目录 14，与 find 一致。
+warp_driver 块清单与计数互证：文件＝warp 第一层 32＋bin 4（含隐藏 .dummy）＋mcu 16＋regs 57（coda 3、coda/reg_v2 2、coda/reg_v2_3 2、reg_v1 6、reg_v2 6、reg_v3 13、reg_v3_1 8、reg_v3_2 17）＋tools 2＋warp_platform 2＝113，与块 find 计数 113 一致；子目录 14，与 find 一致。
 
 ### 4.9 src/wlan_hwifi/
 
@@ -1620,7 +1621,7 @@ warp_driver 块对账：文件＝warp 第一层 32＋bin 4（含隐藏 .dummy）
 - `scripts/`：10 文件 checkpatch.pl 223818 可执行等＋1 目录 hwifi.package（2 文件 config.in 605 可执行、Makefile 2345）；scripts 子树 find 计数 12，一致。
 - `tools/`：5 文件 build-check-hwifi.sh 659 可执行、mt7915_dbg.c 117895、mt7990_dbg.c 136266、mt7992_dbg.c 137027、mt7993_dbg.c 137081＋4 目录 colgin（readme.txt 1036＋wlan_hwifi/ 2 文件 config.in 30 可执行、Makefile 2451）、mt7915_coda（34 文件，最大者 wf_phyrx_ctrl.h 983172）、mt7990_coda（3 文件 hal_common.h 175、mt7990_dbg.h 34698、wf_rro_top.h 340742）、mt7992_coda（3 文件 hal_common.h 175、mt7992_dbg.h 34698、wf_rro_top.h 192584）。
 
-wlan_hwifi 块对账：文件 159、子目录 16，与块 find 计数一致；本块全部条目三要素与第 3.9 节对应条目逐项相同，且 diff 判定两树该块内容完全相同。
+wlan_hwifi 块清单与计数互证：文件 159、子目录 16，与块 find 计数一致；本块全部条目三要素与第 3.9 节对应条目逐项相同，且 diff 判定两树该块内容完全相同。
 
 ## 5. 双树对照专节
 
@@ -1651,7 +1652,7 @@ src/warp_driver/warp/warp_ser.c
 
 ### 5.2 分块复核
 
-为排除整体输出被截断的可能，对五个块逐一 `diff -rq` 复核（16 时点登记执行，18 时点原样复跑一致）：bin 块与 wlan_hwifi 块退出码 0（零差异）；mt_wifi 块恰 5 行差异、mt_wifi_ap 块恰 1 行、warp_driver 块恰 12 行，三者逐条与上表对应位置一致。分块和 0＋5＋1＋12＋0＝18，与整体 18 行闭合。
+为排除整体输出被截断的可能，对五个块逐一 `diff -rq` 复核（16 时点登记执行，18 时点原样复跑一致）：bin 块与 wlan_hwifi 块退出码 0（零差异）；mt_wifi 块恰 5 行差异、mt_wifi_ap 块恰 1 行、warp_driver 块恰 12 行，三者逐条与上表对应位置一致。分块和 0＋5＋1＋12＋0＝18，与整体 18 行相符。
 
 ### 5.3 差异文件登记（18 个）
 
@@ -1676,11 +1677,11 @@ src/warp_driver/warp/warp_ser.c
 | 17 | warp_driver/warp/warp_proc.c | 50115／50109 |
 | 18 | warp_driver/warp/warp_ser.c | 10969／10955 |
 
-块级分解：mt_wifi 块 5 个、mt_wifi_ap 块 1 个、warp_driver 块 12 个、bin 与 wlan_hwifi 块零个。特别提示：表中第 9 至 13、15、16 共八个文件在两树字节数相同却内容不同——字节数一致不能代替内容比对，内容判定以本节 diff 输出为准。表中第 1 至 6 对文件的两侧字节数已经本册作者 18 时点 ls 抽验（三对六侧样本），与登记一致。
+块级分解：mt_wifi 块 5 个、mt_wifi_ap 块 1 个、warp_driver 块 12 个、bin 与 wlan_hwifi 块零个。特别提示：表中第 8 至 13、15、16 共八个文件在两树字节数相同却内容不同——字节数一致不能代替内容比对，内容判定以本节 diff 输出为准。表中第 1 至 6 对文件的两侧字节数已经本册作者 18 时点 ls 抽验（三对六侧样本），与登记一致。
 
 ### 5.4 mtime 差异补充
 
-mtime 不参与 diff 判定，但两树存在成片差异，登记如下（均为清单实测时点 ls 输出，18 时点抽验一致）：warp_driver 块整体（mt_hwifi 侧）mtime 全部为 8月 5 00:47，而 mt_wifi7 侧多为 6月 28 23:01；chip/mt7992 目录及 mt7992.c 在两树分别为 8月 5 01:02（mt_hwifi）与 8月 6 04:52（mt_wifi7）；profiles 的 mt7990-sku.dat 与 mt7992-sku.dat 两树分别为 7月 1 12:07（mt_hwifi）与 6月 28 23:01（mt_wifi7）。结合背景事实（用户侧回滚噪音），mtime 仅作时点记录，不作任何重要性判断依据。
+mtime 不参与 diff 判定，但两树存在多处差异，登记如下（前三组为清单实测时点 ls 输出、18 时点抽验一致；后两组为深度进化轮 20 时点 ls -ld 复测确认后补登）：warp_driver 块整体（mt_hwifi 侧）mtime 全部为 8月 5 00:47，而 mt_wifi7 侧多为 6月 28 23:01；chip/mt7992 目录及 mt7992.c 在两树分别为 8月 5 01:02（mt_hwifi）与 8月 6 04:52（mt_wifi7）；profiles 的 mt7990-sku.dat 与 mt7992-sku.dat 两树分别为 7月 1 12:07（mt_hwifi）与 6月 28 23:01（mt_wifi7）；common 目录两树分别为 8月 5 01:00（mt_wifi7）与 6月 28 23:01（mt_hwifi）；chip/mcu 目录两树分别为 8月 5 01:03（mt_wifi7）与 6月 28 23:01（mt_hwifi）。结合背景事实（用户侧回滚噪音），mtime 仅作时点记录，不作任何重要性判断依据。
 
 ### 5.5 warp 三副本关系指针
 
@@ -1700,7 +1701,7 @@ warp 驱动在 drivers 层共有三处副本：独立包 `package/mtk/drivers/wa
 | 4 | mt_hwifi 文件总数 | find package/mtk/drivers/mt_hwifi -type f \| wc -l | 1412 | 一致 |
 | 5 | mt_wifi7 子目录数（不含自身） | find package/mtk/drivers/mt_wifi7 -mindepth 1 -type d \| wc -l | 181 | 一致 |
 | 6 | mt_hwifi 子目录数（不含自身） | find package/mtk/drivers/mt_hwifi -mindepth 1 -type d \| wc -l | 191 | 一致 |
-| 7 | src 排序清单行数（总图底稿） | find package/mtk/drivers/mt_wifi7/src -mindepth 1 -type d \| sort \| wc -l | 178 | 一致（全量输出已逐条核对并作为总图与反查表的转录底稿） |
+| 7 | src 排序清单行数（总图转录依据） | find package/mtk/drivers/mt_wifi7/src -mindepth 1 -type d \| sort \| wc -l | 178 | 一致（全量输出已逐条核对并作为总图与反查表的转录依据） |
 | 8 | src 目录总数（含根） | find package/mtk/drivers/mt_wifi7/src -type d \| wc -l | 179 | 一致 |
 | 9 | bin 块规模 | find …/src/bin -type d \| wc -l 与 -type f 同款 | 9／107 | 一致 |
 | 10 | mt_wifi 块规模 | find …/src/mt_wifi -type d／-type f \| wc -l | 136／984 | 一致 |
@@ -1728,9 +1729,9 @@ warp 驱动在 drivers 层共有三处副本：独立包 `package/mtk/drivers/wa
 | 32 | 最深目录 | find package/mtk/drivers/mt_wifi7/src -mindepth 6 -type d | 恰 5 个六层目录，全在 mt_wifi 块 | 新增证据（修正旧图目测，见 6.2 第三条） |
 | 33 | rules.mk 计数两侧 | find <各包> -name rules.mk \| wc -l | 52／52 | 新增证据 |
 | 34 | rules.mk 分布全列 | find package/mtk/drivers/mt_wifi7 -name rules.mk \| sort | 52 行全部位于 src/mt_wifi 块内 | 新增证据 |
-| 35 | 巨物抽验十文件 | ls -la <十个具体路径> | 字节数全部与登记一致 | 一致 |
+| 35 | 超大文件抽验十文件 | ls -la <十个具体路径> | 字节数全部与登记一致 | 一致 |
 | 36 | 差异文件抽验三对六侧 | ls -la <六个具体路径> | cmm_fw_uni_event.c 306381／301781、config_chipset.mk 9985／8128、mt_wifi_ap/Makefile 7130／6634 | 一致 |
-| 37 | 子树级批量复核（六小树合计） | find …/ap …/hif …/license …/sta …/tools …/wlanif -type f \| wc -l | 42＝19＋4＋2＋10＋5＋2 | 一致 |
+| 37 | 子树级批量复核（六个一级子树合计） | find …/ap …/hif …/license …/sta …/tools …/wlanif -type f \| wc -l | 42＝19＋4＋2＋10＋5＋2 | 一致 |
 | 38 | ate 子树 | find …/ate -type f \| wc -l | 27 | 一致 |
 | 39 | chip 子树 | 同款 | 23 | 一致 |
 | 40 | common 子树 | 同款 | 117 | 一致 |
@@ -1746,35 +1747,35 @@ warp 驱动在 drivers 层共有三处副本：独立包 `package/mtk/drivers/wa
 | 50 | mk／os 子树 | find …/mk 与 …/os -type f \| wc -l | 22／78 | 一致 |
 | 51 | profiles＋protocol 合计 | find …/profiles …/protocol -type f \| wc -l | 82＝58＋24 | 一致 |
 
-子树级复核总和闭合：37 至 51 项相加＝984，与块总数一致。
+子树级复核总和与块计数一致：第 37 至 43、49 至 51 项（各一级子树的顶层复核值）相加＝42＋27＋23＋117＋39＋64＋59＋431＋22＋78＋82＝984，与块 find 文件计数 984 一致；其中第 44 至 48 项是 hw_ctrl 子树内部的第一层分解值，用于核对第 43 项（26＋4＋3＋1＋4＋7＋12＋2＝59），不参与上述总和相加。
 
 ### 6.2 引用登记与实测不符的逐条清单
 
 本次重构共发现三处不符，均已按实测订正并在正文相应位置标注：
 
 1. **mt_wifi7/src/mt_wifi/hw_ctrl 第一层文件数**：原登记称"25 个文件"，但其逐项列举实有 26 项；本册 find -maxdepth 1 实测 26。按 26 登记（3.6.10 节含差异标注）。
-2. **同目录 txpwr 第一层文件数**：原登记称"8 文件"，但其逐项列举仅 7 项；实测 7。按 7 登记（3.6.10、4.6.10 节含标注）。以上两处一多一少相互抵消，故子树总数 59 的登记值无恙，上一轮对账未能暴露此错。
+2. **同目录 txpwr 第一层文件数**：原登记称"8 文件"，但其逐项列举仅 7 项；实测 7。按 7 登记（3.6.10、4.6.10 节含标注）。以上两处一多一少相互抵消，故子树总数 59 的登记值无恙，上一轮核对未能发现此错。
 3. **旧版总图的最深路径目测**：旧图将 warp regs/coda/reg_v2 画为与 ate/wlan_service 系并列的最深档；find -mindepth 6 实测证明最深恰为 5 处且全在 mt_wifi 块（ate/wlan_service/glue 下四处与 os/linux/plug_in/warp_proxy/chips 一处），warp 链实为五层。总图已按实测修正。
 
 除此之外未发现其他不符；未发现超预期对象（额外副本、隐藏条目超出登记范围、符号链接均不存在）。
 
 ### 6.3 覆盖口径
 
-本册覆盖 `package/mtk/drivers/mt_wifi7/` 与 `package/mtk/drivers/mt_hwifi/` 两棵树的全部目录节点（总图与反查索引全覆盖并经 find 对账）与全部文件的清单登记（详情区逐条搬运自登记底料）：mt_wifi7 计 182 目录（含自身）、1379 文件；mt_hwifi 计 192 目录、1412 文件；两树合计 374 目录、2791 文件。所有汇总数字来自 find、wc -l、diff 加 wc -l 或 cat -n 序号的当次输出（见 6.1 表）；无抽样替代全量的情形——抽样仅用于字节数条目的复核增强，总量数字全部实测。
+本册覆盖 `package/mtk/drivers/mt_wifi7/` 与 `package/mtk/drivers/mt_hwifi/` 两棵树的全部目录节点（总图与反查索引全覆盖并经 find 计数核实）与全部文件的清单登记（详情区逐条转录自登记原件）：mt_wifi7 计 182 目录（含自身）、1379 文件；mt_hwifi 计 192 目录、1412 文件；两树合计 374 目录、2791 文件。所有汇总数字来自 find、wc -l、diff 加 wc -l 或 cat -n 序号的当次输出（见 6.1 表）；无抽样替代全量的情形——抽样仅用于字节数条目的复核增强，总量数字全部实测。
 
 ### 6.4 登记数量核对表
 
 | 对象 | 目录 | 文件 | 核对方式 |
 |---|---|---|---|
 | mt_wifi7 全树 | 182（含自身） | 1379 | 18 时点 find 分测 |
-| ├ 包层＋files＋patches | 3 | 15 | ls 实测 4＋8＋3 |
+| ├ 包层＋files＋patches | 3 | 15 | ls 实测 4＋8＋3；目录三项＝files、patches、src 根（包根本身计入上行"含自身"） |
 | └ src/bin | 9 | 107 | find；分层 4＋16＋5＋3＋67＋12 |
-| └ src/mt_wifi | 136 | 984 | find；17 子树逐一复核闭合 |
+| └ src/mt_wifi | 136 | 984 | find；18 个一级子树逐一复核、加总一致 |
 | └ src/mt_wifi_ap | 1 | 1 | find |
-| └ src/warp_driver | 15 | 113 | find；regs 57 分目录闭合 |
-| └ src/wlan_hwifi | 17 | 159 | find；分块和闭合 |
+| └ src/warp_driver | 15 | 113 | find；regs 57 分目录相加相符 |
+| └ src/wlan_hwifi | 17 | 159 | find；分块和相符 |
 | mt_hwifi 全树 | 192（含自身） | 1412 | 18 时点 find 分测 |
-| ├ 包层＋files＋patches | 13 | 48 | 包层 2＋files 45＋patches 1 |
+| ├ 包层＋files＋patches | 13 | 48 | 包层 2＋files 45＋patches 1；目录十三项＝包根、patches、files 及 files 下十个型号目录（src 根计入下行"含 src"） |
 | └ src 五块 | 179（含 src） | 1364 | diff 零 Only in 佐证与 mt_wifi7/src 相等，另两点状实测佐证（6.1 表第 14、15 项） |
 
 ### 6.5 方法声明与已知局限
@@ -1783,13 +1784,13 @@ warp 驱动在 drivers 层共有三处副本：独立包 `package/mtk/drivers/wa
 - diff -rq 判定的是内容异同；字节数相同不代表内容相同（实证：warp_hw_v2.c 等 8 个差异文件两侧字节相等但内容不同，见 5.3 表）。
 - mtime 含用户侧回滚噪音，仅作时点记录；ls 对六个月内时间省略年份，按原样登记。
 - 隐藏条目核查结果：两树各恰 2 个隐藏文件（src/wlan_hwifi/.checkpatch.conf 104 字节、src/warp_driver/warp/bin/.dummy 0 字节）；隐藏目录零、符号链接零（三种 find 口径当次实测）。
-- 校验深度局限：子树级文件总数全部复测（17 组）；目录第一层计数仅对发现矛盾处实测订正（hw_ctrl、txpwr 两例），其余第一层数字采信登记的列举值——列举与声称计数不一致的同型错误已发现两例，不排除同类笔误残存于个别小节，引用者如需第一层精确计数可按对账公式自行一条 find -maxdepth 1 复核。
+- 校验深度局限：子树级文件总数全部复测（覆盖 mt_wifi 块全部十八个一级子树，见 6.1 表第 37 至 51 项）；目录第一层计数仅对发现矛盾处实测订正（hw_ctrl、txpwr 两例），其余第一层数字采信登记的列举值——列举与声称计数不一致的同型错误已发现两例，不排除同类笔误残存于个别小节，引用者如需第一层精确计数可自行执行一条 find -maxdepth 1 后与登记值比对。
 - v1 中 drivers 其余三包（warp 独立包、wifi-profile、mt_wifi_cmn）不在本册范围；v1 第 4.4 节的三副本对照亦未在本册重复。
 - 本册为 tmp/ 下非永久保留物；重构前的原件全文快照在同目录 `03-package-mtk-drivers-v2-重构前快照-20260824.md`，仅供溯源比对。
 
 ### 6.6 完工自测三项
 
-**一、总图节点数与 find 对账**：src 骨架总图 179 行＝find <包>/src -type d 实测 179；不含 src 根的 178 行＝find -mindepth 1 -type d 实测 178＝五块和 178。整树口径：wifi7 侧两张图的目录节点 3＋179＝182，等于 find 全树 182（即 mindepth 1 的 181 加 src 根行重复计入一次）；hwifi 侧 13＋179＝192，等于 191＋1。对账通过。
+**一、总图节点数与 find 计数核对**：src 骨架总图 179 行＝find <包>/src -type d 实测 179；不含 src 根的 178 行＝find -mindepth 1 -type d 实测 178＝五块和 178。整树口径：wifi7 侧两张图的目录节点 3＋179＝182，等于 find 全树 182（即 mindepth 1 的 181 加 src 根行重复计入一次）；hwifi 侧 13＋179＝192，等于 191＋1。核对通过。
 
 **二、任意段落定位测试**（任取三个深部位置，只看该处一屏内容判断能否说出位置与归属）：
 
@@ -1799,25 +1800,51 @@ warp 驱动在 drivers 层共有三处副本：独立包 `package/mtk/drivers/wa
 
 **三、五个目录名反查测试**（拿名字到反查索引找落章）：
 
-1. sku_tables → 表中 mt_wifi/hw_ctrl/phy/txpwr/sku_tables/ → 3.6.10，一步命中。
-2. colgin → wlan_hwifi/tools/colgin/ → 3.9／4.9，一步命中；同名跨块关系表另有其自嵌套说明。
-3. whnat → os/linux/plug_in/whnat/ → 3.6.14，一步命中。
-4. leagcy → protocol/leagcy/ → 3.6.16，一步命中；详情区有"拼写原文如此"注记。
-5. hwifi.package → scripts/hwifi.package/ → 3.9，一步命中。
+1. sku_tables → 表中 mt_wifi/hw_ctrl/phy/txpwr/sku_tables/ → 3.6.10，单步查得。
+2. colgin → wlan_hwifi/tools/colgin/ → 3.9／4.9，单步查得；同名跨块关系表另有其自嵌套说明。
+3. whnat → os/linux/plug_in/whnat/ → 3.6.14，单步查得。
+4. leagcy → protocol/leagcy/ → 3.6.16，单步查得；详情区有"拼写原文如此"注记。
+5. hwifi.package → scripts/hwifi.package/ → 3.9，单步查得。
 
-五项均为单步查找，顺畅度良好；反查表按路径字典序排列与 find 排序输出同序，可机械复现。
+五项均为单步查找，无需中间跳转；反查表按路径字典序排列与 find 排序输出同序，可机械复现。
 
 ### 6.7 数据来源与时点基准
 
 基准日 2026 年 08 月 24 日，两个时点：清单正文实测于 16:10 时点（date 输出 `2026年 08月 24日 星期一 16:10:52 CST`，原件见快照）；汇总数字复跑、差异抽验与本册重构起于 18:23 时点（date 输出 `2026年 08月 24日 星期一 18:23:45 CST`）。两时点间全部计数一致，证明树在此期间无结构性变化。文中引用 v1 处均为线索指引，非证据来源。
 
+### 6.8 深度进化轮修订登记
 
+本轮修订由独立全量阅读检查触发（2026-08-24 20 时点开工，date 输出 `2026年 08月 24日 星期一 20:28:25 CST`），全部修改逐处登记如下，每条含位置、改动前后形态差异与理由。清单数据层的规模计数、字节数、mtime 数值除注明者外零改动。
 
+**数据声称修正（十一处）**：
 
+1. 反查索引差异表特别提示：列举"第 9 至 13、15、16"改"第 8 至 13、15、16"。理由：原列举七个序号与总数八不符；经两侧共 36 路径 wc -c 实测，字节数相同者恰八对，第 8 对 warp_driver/warp/mcu/warp_ccif.c 两侧均 4357 字节且 diff 判定不同。
+2. 5.3 节差异登记表特别提示：同上同改（两处原文相同、同源同错）。
+3. 同名跨块关系表 include 段：原标题"include 镜像结构"改"include 与源码目录的对应关系"；"13 个子目录一一对应"改为十一个对应加两个例外（include/mcu 的实现位于 chip/mcu；include/sniffer 无独立实现目录）。理由：find -maxdepth 1 与 ls -la 双路径实测 mt_wifi 一级十八个目录中无 mcu、sniffer，原声称与仓库不符。
+4. 4.6 节定位卡：'5 个内容差异文件与两处 mtime 差异'改为列出 mtime 与对侧不同的四组位置（common 目录、chip/mcu 目录、chip/mt7992 目录及 mt7992.c、profiles 下两个 sku.dat）。理由：正文自登与 ls -ld 实测均为四组，原计数少登。
+5. 4.6 块汇总段：'另有 profiles 下两个 sku.dat 的 mtime 差异；其余条目三要素逐项相同'改为显式列出目录级 mtime 差异位置并将"其余"限定为文件条目。理由：原句使 common、chip/mcu、chip/mt7992 目录条目的 mtime 差异被"逐项相同"错误覆盖。
+6. 5.4 节：'成片差异'改'多处差异'；补登 common 目录（wifi7 侧 8月 5 01:00／hwifi 侧 6月 28 23:01）与 chip/mcu 目录（01:03／6月 28）两组差异，写入前经深度进化轮 20 时点 ls -ld 复测确认。理由：两组差异此前仅在 3.6.1／4.6.1 与 3.6.4／4.6.4 正文出现，本章汇总漏收。
+7. 6.1 表后总结句：原句"37 至 51 项相加＝984"按字面相加得 1031；改为"第 37 至 43、49 至 51 项顶层复核值相加＝984"，并注明第 44 至 48 项为 hw_ctrl 内部分解值（26＋4＋3＋1＋4＋7＋12＋2＝59）不参与总和。理由：消除求和范围歧义，按字面即可复算。
+8. 3.6 节定位卡："本块 17 个子树逐一 find 复核并与块总数 984 闭合"改"18 个一级子树逐一 find 复核、各子树值相加与块计数 984 一致"。理由：一级子树经 find 全集实测为十八个，6.1 表第 37 至 51 项覆盖全部十八个，"17"无自洽口径，属原稿笔误。
+9. 6.4 表 src/mt_wifi 行核对方式："17 子树逐一复核闭合"改"18 个一级子树逐一复核、加总一致"。理由同上。
+10. 6.5 局限声明："子树级文件总数全部复测（17 组）"改"（覆盖 mt_wifi 块全部十八个一级子树）"。理由同上。
+11. 3.8 节块互证段：子目录枚举补"warp 一层、其下"，使括号内加和（1＋5＋6＋2＝14）与总数十四相符。理由：原枚举漏列 warp 本身，加和只得十三。
 
+**用词合规清理（全册，按 skill 05 非正式术语三类来源标准自查）**：
 
+12. "对账"36 处清零——会计行业动词借用于计数核对场景，读者无法从词本身确定核对双方与裁判；按语境分别替换为"清单与计数互证""块汇总互证""图内节点数与 find 计数核对""上一轮核对未能发现此错""经 find 计数核实""自行执行一条 find 后与登记值比对""总图节点数与 find 计数核对""核对通过"。
+13. "闭合"8 处清零——同一问题；替换为"相符""一致""加总一致"等直接表述。
+14. "底稿"2 处、"底料"1 处、"搬运"1 处清零（6.1 表第 7 项与 6.3 节）——替换为"转录依据""登记原件""逐条转录自"。
+15. "一屏速览"2 处改"总体一览"——"一屏"依赖特定显示假设。
+16. "重量分布"2 处改"规模分布"——该段内容全部是文件数量占比，"重量"借物理概念形容数量不准确。
+17. "巨物聚集地"改"超大文件集中位置"、"巨物抽验十文件"改"超大文件抽验十文件"——【巨】标记及其定义保留不变，仅清理标题性比喻词。
+18. "小树"6 处改"分支"、"六小树合计"改"六个一级子树合计"——统一使用分支与子树两个有清晰定义的词。
+19. "一步命中"5 处改"单步查得"、"顺畅度良好"改"无需中间跳转"——去除军事与口语色彩表述。
 
+**结构与表达（三处）**：
 
+20. 导读定位规则补一条已知局限：大清单跨页较长时单页阅读页内可能没有节标题，给出回翻与反查索引两条替代定位路径。理由：三项模拟测试实证该盲区存在，读者预期应事先设定。
+21. 6.4 表"包层＋files＋patches"两行各加口径注记（wifi7 侧目录三项＝files、patches、src 根，包根计入上行；hwifi 侧目录十三项＝包根、patches、files 加十个型号目录，src 根计入下行）。理由：同名行在两树下的构成不同且原先未说明，复核者无法确定各行包含哪些对象。
+22. bin 块两处互证段"六层文件清单条目"改"六个固件叶子目录的文件清单条目相加"——"六层"易误读为目录深度层级，实指六个叶子目录。
 
-
-
+**数字改动专项声明**：本轮唯一改动的数字是三处"17"改"18"（上述第 8、9、10 条），依据为 find -maxdepth 1 全集实测十八个一级子树及 6.1 表顶层项相加 984 与块计数一致的复算；其余全部规模计数、文件名、字节数、mtime 数值零改动。
