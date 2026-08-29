@@ -5,8 +5,6 @@ whenToUse: 批量读取、全量统计、按清单核对、跨文件定位等规
 model_preference: secondary
 tools:
   - Read
-  - Grep
-  - Glob
   - Bash
   - FetchURL
 ---
