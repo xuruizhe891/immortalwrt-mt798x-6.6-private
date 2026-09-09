@@ -77,9 +77,9 @@
 你以为"返回 0 = 成功，出错会有报错"。实际：老代码 `NDIS_STATUS_FAILURE` 是**正 1**（`if (ret < 0)` 会漏掉）；有忘赋 ret 直接 goto err 返回初始值 0 的**假成功**（调用者看到"成功"实际什么都没发出去）；且错误大多静默——`arEventTable` 的事件 handler 错误处理形态学统一（长度不足→丢弃、default→打日志继续），未注册事件只打一行 "Unknown Unsolicit Event" 就丢弃，**全系统错误不传播、只有日志**。
 动作：先确认代码站在哪一层（NDIS 正错误码 / Linux 负错误码）再信返回值；出错时假设无人会报警，结论主动验证到产物层。
 
-**（4）验证工具随树变化——你以为的裁判不是通用的**
-你以为"编译树 .o.cmd 的 -D 是宏裁判"。实际：两棵树构建体系不同——mt_hwifi 树走标准 kbuild（有 .o.cmd），mt_wifi 树走自定义 mk 体系（**无 .o.cmd**，当次 find 实证），宏链验证用 mk/config 的 WFLAGS 传递 + 编译产物 .o 的 **nm 符号表**交叉；且宏状态判断会翻案——`CONFIG_ATE`/`CONFIG_WLAN_SERVICE` 曾判"未定义"，经 mt_wifi7/Makefile 的命令行注入实测"已定义"（nm 实证符号存在）。
-动作：先确认目标文件在哪棵树（mt_wifi7 / mt_hwifi / warp），选对裁判工具（.o.cmd 或 nm）；宏状态以产物符号为终审，不采信文档记录。
+**（4）验证工具是统一的 Kbuild 的 .o.cmd——别信旧结论里的"某棵树没有"**
+你以为"读源码里的 `#define`/`#ifdef` 就能判断宏是否定义，或者某棵树没有 `.o.cmd` 可用"。实际：所有活跃驱动树（mt_wifi7 / mt_hwifi / warp / mt_wifi_cmn）均使用 Kbuild，编译时在对应构建树目录生成 `.o.cmd`（savedcmd 格式，含完整编译命令与全部 `-D` 宏）——旧结论曾断言"mt_wifi 树无 .o.cmd"，与实测不符；源码里 grep 到宏不等于编译时定义了宏。
+动作：宏链验证以 `.o.cmd` 的 `-D` 为主裁判，编译产物 `.o` 的 nm 符号表作补强（确认符号确实编入模块）；先确认目标文件在哪棵树、选对构建树根目录（`build_dir/target-aarch64_generic+cortex-a73_musl/linux-mediatek_filogic_a73/<tree>/`）；旧结论（含本文件历史版本）一律当未重验的声明。
 
 **（5）固件契约是黑盒——host 侧防御不均匀，信谁都会错**
 你以为"固件按契约工作，host 代码有统一防御"。实际：固件是黑盒，唯一能推断契约的是 host 代码，而 host 侧防御标准不一致——相邻函数判空不一（`mcu.c` 的 `get_fw_info` 判 `!ops`，`set_fw_mode` 不判直接解引用）；事件载荷长度来自固件直接当拷贝长度/数组索引（`memcpy(resp->rx_data, rx_info->rx_data, rx_info->rx_len)` 无检查）；固件可控字段（`u1TxMode`/`ucTid`/`band_idx`）直接索引数组可越界。
