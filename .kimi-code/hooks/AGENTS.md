@@ -8,6 +8,7 @@
 - `bash-analyzer.mjs` —— 判定层：tree-sitter-bash 语法树 + 规则表驱动，stdin 读命令文本，stdout 输出 `{action, region, label, reason}` JSON 或 `{action:"allow"}`。
 - `tree-sitter-bash.mjs` —— 官方解析器 dist 拷贝：见下节"关键依赖"。
 - `test-hooks.sh` —— 测试集：判定层 action 精确断言 + 外壳协议断言 + Stop 链路。改判定层后必须在仓内现役位置跑 `bash test-hooks.sh` 全量 PASS。
+- `GUIDE.md` —— 完整手册：Hooks相关官方机制功能限制（官方文档+源码双证据）+ 三件套阅读/维护方法 + 已知边界与失败模式。本文件是浓缩进场规则，完整版在 GUIDE.md。
 - `*.bak-*` / `*.copy-*` —— 历史快照与工作副本，未跟踪，非现役；现役以无后缀文件为准。
 
 ## 关键依赖：tree-sitter-bash.mjs

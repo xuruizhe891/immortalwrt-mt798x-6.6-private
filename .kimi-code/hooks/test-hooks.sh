@@ -227,7 +227,8 @@ JUDGE_CASES=(
   'dd of=/dev/null|||allow|||写空设备'
 
   # ==== 族 9：KILL 进程终止（dead 9） ====
-  # 覆盖：短选项/长选项（--signal 三形态）/粘连（-s9）/空格（--signal 9）/引号（-f ".*\.bug"）/双横线（-- -123）；
+  # 覆盖：短选项/长选项（--signal 三形态）/粘连（-s9）/空格（--signal 9）/引号（-f ".*\.bug"）/双横线（-- -123）/
+  #       -n 信号编号形态（bash 内建三形态：-s 名/-n 编号/-直接）；
   #       缺：绝对路径、环境前缀、管道、包装器
   'kill -9 123|||dead|||强杀信号 9'
   'kill -KILL 123|||dead|||强杀 KILL'
@@ -238,12 +239,16 @@ JUDGE_CASES=(
   'kill -s KILL 123|||dead|||短选项 KILL'
   'kill -s 9 123|||dead|||短选项 9'
   'kill -s SIGKILL -- -123|||dead|||负 pid 强杀'
+  'kill -n 9 123|||dead|||n 接信号编号 9（bash 内建 -n 形态）'
+  'kill -s9 123|||dead|||s 粘连信号编号（-s9 粘连形态）'
   'pkill firefox|||dead|||pkill 批量'
   'pkill -9 -f ".*\.bug"|||dead|||pkill 带模式'
   'killall firefox|||dead|||killall 批量'
   'kill 123|||allow|||普通终止'
   'kill -TERM 123|||allow|||TERM 信号'
   'kill -- -1|||allow|||负 pid 组'
+  'kill -n 15 123|||allow|||n 接非致命编号放行'
+  'kill -s 0 123|||allow|||s 接信号 0 放行'
 
   # ==== 族 10：GIT（push ask / clean dead / 其余 backup 10；git log 条数命中 EVIDENCE 13） ====
   # 覆盖：短选项/长选项/环境前缀（GIT_DIR）/包装器（timeout 5 git，安全组）/双横线（-- file）；
@@ -379,13 +384,21 @@ EOF|||allow|||cat heredoc 无写'
   'dd of=/dev/nullfoo|||soft|||空设备非数字后缀不豁免（按写文件拦）'
 
   # ==== 族 12：OVERWRITE 覆盖清空（backup 12） ====
-  # 覆盖：裸重定向两形态（段首 > file / : > file）/rsync --delete 与 --dry-run 豁免；
+  # 覆盖：裸重定向两形态（段首 > file / : > file）/rsync 删除族（--delete 前缀族/--del 别名/
+  #       --remove-source-files）与 --dry-run/-n 豁免/参数级判定反例（路径含选项字样不假豁免/假触发）/
+  #       --delay-updates 词边界反例（--del 不误拦）；
   # 缺：>> 追加形态细分、路径变体
   '> /tmp/x|||backup|||裸重定向清空（无命令段首形态）'
   ': > /tmp/x|||backup|||裸重定向清空（冒号形态）'
   'rsync -a --delete src/ dst/|||backup|||rsync 删除同步'
   'rsync -a --delete --dry-run src/ dst/|||allow|||rsync 演练放行'
   'rsync -a src/ dst/|||allow|||rsync 普通同步'
+  'rsync -a --delete -n src/ dst/|||allow|||rsync 演练 -n 短形态放行（-n 即 --dry-run）'
+  'rsync -a --delete src/ /dst/--dry-run-old/|||backup|||路径含 --dry-run 字样不假豁免（参数级判定）'
+  'rsync -a src/ /dst/--delete-old/|||allow|||路径含 --delete 字样不假触发（参数级判定）'
+  'rsync -a --del src/ dst/|||backup|||rsync --del 删除别名（--delete-during 同义）'
+  'rsync -a --remove-source-files src/ dst/|||backup|||rsync 删源（发送端同步后删源文件）'
+  'rsync -a --delay-updates src/ dst/|||allow|||--delay-updates 非删除选项不误拦（--del 词边界）'
 
   # ==== 族 13：EVIDENCE 证据纪律（soft 13） ====
   # 覆盖：短选项/长选项（--lines 两形态）/粘连（-n300、--lines=5、-c1-5、-5n）/空格（-n 300）/
@@ -651,7 +664,10 @@ fallback_check 'git checkout main|||allow|||降级 git checkout 切换不误拦'
 fallback_check '> /tmp/x|||dead|||降级裸重定向拦死'
 fallback_check 'echo hi > /tmp/x|||allow|||降级有命令重定向不命中裸重定向项'
 fallback_check 'rsync -a --delete src/ dst/|||dead|||降级 rsync --delete 拦死'
+fallback_check 'rsync -a --del src/ dst/|||dead|||降级 rsync --del 拦死'
+fallback_check 'rsync -a --remove-source-files src/ dst/|||dead|||降级 rsync 删源拦死'
 fallback_check 'rsync -a --delete --dry-run src/ dst/|||allow|||降级 rsync 演练不误拦'
+fallback_check 'rsync -a --delete -n src/ dst/|||allow|||降级 rsync -n 演练不误拦（豁免词边界与主表对齐）'
 
 # ============ 外壳协议用例 ============
 run_danger 'rm -rf /tmp/.bug' '外壳链路拦截'

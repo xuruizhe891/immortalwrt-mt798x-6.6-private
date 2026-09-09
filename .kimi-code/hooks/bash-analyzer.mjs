@@ -417,11 +417,23 @@ const FALLBACK_STORAGE = [
 // 防什么：kill 信号 9/KILL、pkill/killall——强制终止进程，影响运行态。
 // 级别理由：dead=备份也解除不了（运行态破坏备份无法恢复）。
 // 命中点：本族 judge 一处。无跨命令形态；降级表项 FALLBACK_KILL。
+// 判定模型：逐参数 text 判定（不用拼接全文子串——与 GIT 族同原则，参数值不参与判定）。
+//   -9 是 number 节点（不在 wordTexts 输出），判定遍历全部参数；
+//   kill 信号三形态（bash 内建 help 实测）：-s 信号名 / -n 信号编号 / -信号说明符直接形态，
+//   另含 --signal 长选项与粘连/等号形态（-sKILL / -n9 / --signal=KILL）。
+const KILL_SIGS = ['9', 'KILL', 'SIGKILL'];
 function judgeKill(ctx) {
   const { name, args } = ctx;
   if (name === 'kill') {
-    const joined = joinedTexts(args);
-    if (/(-9\b|-KILL\b|-SIGKILL\b|-s[ =]\s*(9|KILL|SIGKILL)\b|--signal\s*[= ]\s*(9|KILL|SIGKILL)\b)/.test(joined)) {
+    let found = false;
+    for (let i = 0; i < args.length; i++) {
+      const t = args[i].text;
+      if (t === '-9' || t === '-KILL' || t === '-SIGKILL') { found = true; break; }
+      if ((t === '-s' || t === '-n' || t === '--signal') && i + 1 < args.length && KILL_SIGS.includes(args[i + 1].text)) { found = true; break; }
+      const m = t.match(/^(-s|-n|--signal)=?(.+)$/);
+      if (m && KILL_SIGS.includes(m[2])) { found = true; break; }
+    }
+    if (found) {
       hit('dead', R.KILL, '强制杀进程（kill 信号 9/KILL，影响运行态，备份无法恢复）', '彻底不可逆');
     }
     return;
@@ -587,21 +599,29 @@ function judgeDdWrite(ctx) {
 }
 
 // ============ 族 12：OVERWRITE 覆盖清空（region 12，backup） ============
-// 防什么：裸重定向清空（> file / : > file）、rsync --delete——清空/删除已有内容。
+// 防什么：裸重定向清空（> file / : > file）、rsync 删除族——清空/删除已有内容。
 // 级别理由：backup=备份能解除（仓内目标在备份范围内；校验由外壳做 300 秒新鲜度窗口）。
 // 命中点：本族 judge 一处（rsync）+ stage 一处（裸重定向）。
+// 判定模型：rsync 逐参数 word 判定（不用拼接全文子串——路径等参数值含选项字样不参与判定）。
+//   触发集合（rsync 3.2.7 --help 实测）：--delete 前缀族（--delete/--delete-before/--delete-during/
+//   --delete-after/--delete-delay/--delete-excluded/--delete-missing-args）+ --del（--delete-during
+//   的别名）+ --remove-source-files（发送端删源，"rsync 版移动"）；
+//   豁免=--dry-run 精确 + -n（即 --dry-run 短形态，含 -an 组合形态）；
+//   --force/--max-delete 是删除族的修饰（无独立删除动作），不在触发集合。
 // 降级表项 FALLBACK_OVERWRITE（backup 类降级拦死：降级无备份校验能力，宁拦勿放）；
 // 裸重定向降级谓词只认段首/连接符后紧跟 > 形态（echo hi > file 等有命令重定向不命中）。
 const FALLBACK_OVERWRITE = [
-  [(t) => /(^|\s)rsync\s+[^|]*--delete(\s|$)/.test(t) && !/--dry-run/.test(t), () => hit('dead', R.OVERWRITE, 'rsync --delete（解析降级备用拦死）', '彻底不可逆')],
+  [(t) => /(^|\s)rsync\s+[^|]*(--delete|--del(\s|$)|--remove-source-files)/.test(t) && !/(^|\s)--dry-run(\s|$)/.test(t) && !/(^|\s)-[a-zA-Z]*n[a-zA-Z]*(\s|$)/.test(t), () => hit('dead', R.OVERWRITE, 'rsync 删除族（解析降级备用拦死）', '彻底不可逆')],
   [(t) => /(^|[;&|]\s*)>\s*\S/.test(t) || /(^|[;&|]\s*):\s*>\s*\S/.test(t), () => hit('dead', R.OVERWRITE, '裸重定向清空（解析降级备用拦死）', '彻底不可逆')],
 ];
 function judgeRsync(ctx) {
   const { name, args } = ctx;
   if (name === 'rsync') {
-    const joined = joinedTexts(args);
-    if (!/--dry-run/.test(joined) && /--delete/.test(joined)) {
-      hit('backup', R.OVERWRITE, 'rsync --delete', '可逆破坏待备份');
+    const words = wordTexts(args);
+    const hasDelete = words.some((w) => w.startsWith('--delete') || w === '--del' || w === '--remove-source-files');
+    const hasDryRun = words.includes('--dry-run') || words.some((w) => /^-[a-zA-Z]*n[a-zA-Z]*$/.test(w));
+    if (hasDelete && !hasDryRun) {
+      hit('backup', R.OVERWRITE, 'rsync 删除同步（--delete 族/--del/--remove-source-files，逐参数判定）', '可逆破坏待备份');
     }
     return;
   }
