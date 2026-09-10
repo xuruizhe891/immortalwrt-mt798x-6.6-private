@@ -135,7 +135,7 @@
 | 02 | `docs/02-engineering.md` | 工程工作流 |
 | 03 | `docs/03-知识文档使用指南.md` | 仓库工作复核手册（先验证后阅读：阅读顺序/验证命令/方法论/产出标准） |
 | 04 | `docs/04-命令行排障手册.md` | 命令行排障手册 |
-| 0501-0530 | `docs/05-research/` | 深度知识文档 30 篇（MT7992 芯片/寄存器/交换/有线侧 HNAT/无线侧 WHNAT/内核补丁/wlan-hwifi/HwCtrl/Common/安全/AP/STA/Feature/OS 集成/卸载架构/WED/WOCPU/MCU/以太网/配置面/DTS/故障传播链/sr_cmd 空间复用/归档审计/iwpriv 手册/MCU 科普/编译宏参考/故障恢复路径/Ralink 根基与 MTK 演进/WEXT 内核 API 与 ioctl 路径） |
+| 0501-0531 | `docs/05-research/` | 深度知识文档 31 篇（MT7992 芯片/寄存器/交换/有线侧 HNAT/无线侧 WHNAT/内核补丁/wlan-hwifi/HwCtrl/Common/安全/AP/STA/Feature/OS 集成/卸载架构/WED/WOCPU/MCU/以太网/配置面/DTS/故障传播链/sr_cmd 空间复用/归档审计/iwpriv 手册/MCU 科普/编译宏参考/故障恢复路径/Ralink 根基与 MTK 演进/WEXT 内核 API 与 ioctl 路径/日志体系与日志点索引） |
 | 0601-0699 | `docs/06-device/` | 设备适配（ECR 权威清单/已知问题与决策/变更日志与历史归档【已废弃】） |
 | — | `docs/archive/research-v8.1/` | 已归档的 v8.1 阶段研究文档 |
 | — | `docs/archive/research-v9.2/` | 已归档的 v9.2 旧工程层文档与 tmp 研究文档 |
