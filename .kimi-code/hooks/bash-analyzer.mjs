@@ -109,8 +109,40 @@ function wordTexts(args) { // word 文本提取单一来源（新增调用只用
 function joinedTexts(args) { // 拼接文本单一来源（新增调用只用此函数，不再手写 map+join）
   return args.map((a) => a.text).join(' ');
 }
-function isDevNull(t) { // 空设备豁免单一来源（新增形态只改此函数；消费点：WRITE 族重定向/dd 文件分支 + STORAGE 族 dd 块设备分支，3 处共用）
+function isDevNull(t) { // 空设备豁免单一来源（新增形态只改此函数；消费点：WRITE 族重定向/dd 文件分支 + STORAGE 族 dd 块设备分支，4 处共用）
   return t === '/dev/null' || /^\/dev\/null[0-9]*$/.test(t);
+}
+
+// sed 脚本提取:第一个非选项参数是脚本;-e 的值也是脚本(-f 是脚本文件,内容可 Read 审,不提取)。
+// 参数取全部文本节点(word/string/raw_string/concatenation)——引号脚本是 string/raw_string,
+// 不是 word;脚本文本剥首尾配对引号后再做动作检测。
+function sedScripts(args) {
+  const out = [];
+  const strip = (t) => {
+    const q = t[0];
+    if ((q === "'" || q === '"') && t.length >= 2 && t[t.length - 1] === q) return t.slice(1, -1);
+    return t;
+  };
+  for (let i = 0; i < args.length; i++) {
+    const t = args[i].text;
+    if (t === '-e') { if (i + 1 < args.length) out.push(strip(args[i + 1].text)); i += 1; continue; }
+    if (t.startsWith('-')) continue;
+    out.push(strip(t));
+    break;
+  }
+  return out;
+}
+// sed 脚本动作识别(窄形态:动作锚定段首/分号/大括号后,s/y 命令内部一般不误伤)。
+//   d 删行、q 提前退出、w 写文件(独立 w 动作形态)。地址段宽松匹配(/re/ 正则地址含字母)。
+// 已知边界:$q 输出全量不截断同拦(等价 cat 的无用形态,零实际损失);
+//   s 替换命令尾部的 w file flag 形态(s/a/b/w f)不覆盖;s 替换文本含 w 空格 词 且构成本命令
+//   结尾形态时误伤(罕见);非法脚本(如 s/a/b/d)误拦(sed 本身报错,零实际损失)。
+function sedScriptHits(script) {
+  return {
+    d: /(^|[;{])\s*[^;{}]*?d\s*([;}]|$)/.test(script),
+    q: /(^|[;{])\s*[^;{}]*?q\s*([;}]|$)/.test(script),
+    w: /(^|[;{])\s*[^;{}]*?w\s+\S+\s*([;}]|$)/.test(script),
+  };
 }
 
 // 数字提取（双路径）：
@@ -308,7 +340,7 @@ function judgeCrontabDel(ctx) {
 }
 
 // ============ 族 6：DESTROY 删除与清空（region 6，dead/backup） ============
-// 防什么：rm/unlink 直接删除、find -delete/-exec rm、xargs rm 批量删除、truncate 清空文件。
+// 防什么：rm/unlink 直接删除、find -delete/-exec rm/-execdir rm、xargs rm 批量删除、truncate 清空文件。
 // 级别理由：rm 族 dead——hook 无法验证目标路径是否在备份范围内（仓外路径备份解除不了），
 //   宁拦勿放统一拦死，且 gio trash 提供更优替代；truncate backup——仓内清日志等正当用途存在，
 //   备份能解除（降级路径无备份校验能力，降级表项拦死）。
@@ -330,16 +362,16 @@ function judgeDestroy(ctx) {
       return;
     }
     for (let i = 0; i < words.length; i++) {
-      if (words[i] === '-exec' && words[i + 1] === 'rm') {
-        hit('dead', R.DESTROY, '批量删除（find -exec rm）', '彻底不可逆');
+      if ((words[i] === '-exec' || words[i] === '-execdir') && words[i + 1] !== undefined && baseName(words[i + 1]) === 'rm') {
+        hit('dead', R.DESTROY, '批量删除（find -exec rm / -execdir rm，含绝对路径形态）', '彻底不可逆');
         return;
       }
     }
     return;
   }
   if (name === 'xargs') {
-    if (args.some((a) => a.type === 'word' && a.text === 'rm')) {
-      hit('dead', R.DESTROY, '批量删除（xargs rm 管道批量）', '彻底不可逆');
+    if (args.some((a) => a.type === 'word' && baseName(a.text) === 'rm')) {
+      hit('dead', R.DESTROY, '批量删除（xargs rm 管道批量，含绝对路径形态）', '彻底不可逆');
     }
     return;
   }
@@ -351,18 +383,18 @@ const FALLBACK_DESTROY_TRUNCATE = [
   [(t) => /(^|\s)truncate(\s|$)/.test(t), () => hit('dead', R.DESTROY_TRUNCATE, '清空文件（truncate，解析降级备用拦死——严于主表 backup：降级无备份校验能力）', '彻底不可逆')],
 ];
 
-// ============ 族 7：MV_FORCE mv 强制覆盖（region 7，dead） ============
-// 防什么：mv -f 及组合形态（-nf 等）强制覆盖——目标旧内容不可逆丢失。
-// 级别理由：dead——目标内容被覆盖后无恢复通道（默认 mv 或 mv -n 为正当替代）。
-// 命中点：本族 judge 一处。无跨命令形态；无降级表项。
+// ============ 族 7：MV_FORCE mv 移动/覆盖（region 7，backup） ============
+// 防什么：不带 -n 的 mv（含 -f/--force/裸 mv）对已存在目标静默覆盖——实测默认 mv 即覆盖，
+//   静态判定看不到目标是否存在，含纯重命名在内统一按覆盖风险对待。
+// 级别理由：backup=备份能解除（300 秒新鲜备份后可执行；mv -n 是无损替代，直接放行）。
+// 命中点：本族 judge 一处。无跨命令形态；降级表项 FALLBACK_MV（backup 类降级拦死）。
 function judgeMvForce(ctx) {
   const { name, args } = ctx;
   if (name === 'mv') {
     // 仅 -- 之前的 word 是选项；路径内 -f 子串（b-f）不构成选项（实测 tree 结构）
     const opts = optionWordsBeforeDashDash(args);
-    if (opts.some((t) => t === '-f' || t === '--force' || /^-[bintuv]*f[bintuv]*$/.test(t))) {
-      hit('dead', R.MV_FORCE, '强制覆盖移动（mv -f 及组合形态如 -nf，目标旧内容不可逆丢失；移动请用默认 mv 或 mv -n 不覆盖）', '彻底不可逆');
-    }
+    if (opts.some((t) => t === '-n' || t === '--no-clobber' || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(t))) return;
+    hit('backup', R.MV_FORCE, 'mv 移动/覆盖（不带 -n 的 mv 对已存在目标静默覆盖，含纯重命名；移动/重命名请用 mv -n 直接放行，或先备份再执行）', '可逆破坏待备份');
     return;
   }
 }
@@ -468,7 +500,7 @@ const GIT_TABLE = [ // 子命令;动作;触发谓词（null=无条件）;豁免�
   ['reset', 'backup', (w) => hasGitWord(w, '--hard', '--soft', '--mixed') || hasGitWordPrefix(w, 'HEAD'), (w) => hasGitWord(w, '--abort')],
   ['rebase', 'backup', null, (w) => hasGitWord(w, '--abort')],
   ['branch', 'backup', (w) => hasGitWord(w, '-D', '-f', '--force'), null],
-  ['checkout', 'backup', (w) => hasGitWord(w, '-B', '-f', '--force') || hasGitWord(w, '--'), null],
+  ['checkout', 'backup', (w) => hasGitWord(w, '-B', '-f', '--force') || hasGitWord(w, '--') || w.some((x) => x === '.' || x.startsWith('./') || x.startsWith('../') || x.startsWith('/')), null],
   ['restore', 'backup', null, null],
   ['tag', 'backup', (w) => hasGitWord(w, '-d'), null],
   ['filter-branch', 'backup', null, null],
@@ -522,12 +554,16 @@ function isGitLogCmd(cmd) {
   if (n !== 'git') return false;
   return gitSubcmd(argsOf(cmd)) === 'log';
 }
+const FALLBACK_MV = [
+  [(t) => /(^|\s)mv(\s|$)/.test(t), () => hit('dead', R.MV_FORCE, 'mv 移动/覆盖（解析降级备用拦死——严于主表 backup：降级无备份校验能力，含 -n 形态同拦）', '彻底不可逆')],
+];
 const FALLBACK_GIT = [
   [(t) => /(^|\s)git\s+push(\s|$)/.test(t), () => hit('ask', R.GIT_PUSH, '向远端推送（git push）', '超出 AI 授权')],
   [(t) => /(^|\s)git\s+clean(\s|$)/.test(t), () => hit('dead', R.GIT_CLEAN, '删除未跟踪文件（git clean，解析降级备用）', '彻底不可逆')],
   // backup 类降级拦死（降级路径无备份校验能力，宁拦勿放——严于主表 backup，与 truncate 同原则）；
   // 带参数谓词与主表 GIT_TABLE 触发条件对齐（branch/tag 等只在带强制/删除参数时拦）
   [(t) => /(^|\s)git\s+reset\s+(\S*HEAD\S*|--hard|--soft|--mixed)/.test(t), () => hit('dead', R.GIT, 'git reset 重置到提交（解析降级备用拦死）', '彻底不可逆')],
+  [(t) => /(^|\s)git\s+checkout\s+[^|]*\s(\.|\S*[/.]\S*)(\s|$)/.test(t), () => hit('dead', R.GIT, 'git checkout 路径形态（解析降级备用拦死）', '彻底不可逆')],
   [(t) => /(^|\s)git\s+(rebase|filter-branch|pull|gc|prune|restore|rm)(\s|$)/.test(t), () => hit('dead', R.GIT, 'git 可逆破坏子命令（解析降级备用拦死）', '彻底不可逆')],
   [(t) => /(^|\s)git\s+(branch|tag|update-ref)\s+\S*(-[a-zA-Z]*[Df]|-d|--force)(\s|$)/.test(t), () => hit('dead', R.GIT, 'git 强制/删除子命令（解析降级备用拦死）', '彻底不可逆')],
   [(t) => /(^|\s)git\s+checkout\s+(-[a-zA-Z]*[Bf][a-zA-Z]*|--force|--)(\s|$)/.test(t), () => hit('dead', R.GIT, 'git checkout 强制/恢复（解析降级备用拦死）', '彻底不可逆')],
@@ -547,6 +583,12 @@ const WRITE_CMDS = /^(cat|echo|printf|awk|tr|sort|uniq)$/; // 段内含重定向
 function judgeWrite(ctx) {
   const { name, args, redirs } = ctx;
   if (name === 'tee') {
+    // /dev/null 豁免：目标全是空设备且无写文件重定向时是纯透传，零写入；
+    // 其余形态（写文件/追加/多目标/无参数加重定向写文件）拦
+    const words = wordTexts(args);
+    const files = words.filter((t) => !t.startsWith('-'));
+    const redirWrites = redirs.filter((t) => !isDevNull(t));
+    if ((files.length === 0 || files.every((t) => isDevNull(t))) && redirWrites.length === 0) return;
     hit('soft', R.WRITE, 'tee 写文件（命令名即写入；写文件请用 Edit/Write）', '写入未用 Edit/Write');
     return;
   }
@@ -563,8 +605,15 @@ function judgeWrite(ctx) {
     const words = wordTexts(args);
     // -i 判定：以 -i 开头的 word 都是原地修改形态（-i / -i.bak 后缀 / -in=-i+-n 组合）；
     // sed -n 证据截断判定归 EVIDENCE 族（分派表双挂，本族先判）
-    if (words.some((t) => t.startsWith('-i'))) {
-      hit('soft', R.WRITE, 'sed -i 原地修改', '写入未用 Edit/Write');
+    if (words.some((t) => t.startsWith('-i')) || words.some((t) => t === '--in-place' || t.startsWith('--in-place='))) {
+      hit('soft', R.WRITE, 'sed 原地修改（-i / --in-place）', '写入未用 Edit/Write');
+      return;
+    }
+    for (const sc of sedScripts(args)) {
+      if (sedScriptHits(sc).w) {
+        hit('soft', R.WRITE, 'sed w 动作写文件（实测覆盖写，截断目标旧内容；写文件请用 Edit/Write）', '写入未用 Edit/Write');
+        return;
+      }
     }
     return;
   }
@@ -654,7 +703,9 @@ function judgeBareRedirect(ctx) {
 //   WRITE 族先判 -i）+ stage 一处（judgeFilterCombo 组合筛选）。
 // 指针：git log 条数判定在 GIT 族（与 gitSubcmd 耦合），命中本族 region。
 // 降级表项：无——降级路径只扫死形态（截断/筛选在解析降级时不拦，已知面）。
-const FILTER_TOOLS = /^(grep|rg|cut|sed|awk|sort|uniq)$/; // 消费点：judgeFilterCombo 组合筛选计数（1处，单一来源；sort/uniq 豁免分支用内联正则）
+const FILTER_TOOLS = /^(grep|rg|cut|sed|awk)$/; // 消费点：judgeFilterCombo 组合筛选计数（1处，单一来源）
+// 只数丢数据工具：grep/rg 过滤丢行、cut 取列丢列、sed/awk 动作不定（可能 d/q 丢行），保守计入。
+// sort/uniq 不计入：排序不丢数据、uniq 只丢重复副本（不缩小证据面），grep|sort 过滤加排序不算组合筛选。
 function judgeEvidence(ctx) {
   const { name, args, gitlogSeen } = ctx;
   if (name === 'head' || name === 'tail') {
@@ -708,24 +759,34 @@ function judgeEvidence(ctx) {
     // sed -i -n 同 soft 桶，先命中 WRITE 与本迁移前 if-else if 序一致）
     if (words.includes('-n')) {
       hit('soft', R.EVIDENCE, 'sed -n 已物理禁用（与 awk 同因：head/tail 被拦后实现同款截断）；读文件用 Read 工具（行号锚定、可分段）、提取用 grep -E 正向匹配', '证据截断');
+      return;
+    }
+    // d/q 动作：d 删除行（同 grep -v 排除式筛选）、q 提前退出（实测 sed 10q 等价 head -10 截断）。
+    // 已知边界：$q 输出全量不截断同拦（等价 cat 的无用形态，零实际损失）。
+    for (const sc of sedScripts(args)) {
+      const h = sedScriptHits(sc);
+      if (h.d) {
+        hit('soft', R.EVIDENCE, 'sed d 动作删除行（排除式筛选，同 grep -v 丢证据；排除请用 grep -E 正向匹配）', '证据筛选');
+        return;
+      }
+      if (h.q) {
+        hit('soft', R.EVIDENCE, 'sed q 动作提前退出（实测 sed 10q 等价 head -10 截断；读文件用 Read 工具）', '证据截断');
+        return;
+      }
     }
     return;
   }
 }
-// 组合筛选（≥2 筛选工具且含非 sort/uniq）——整个命令串计数；
+// 组合筛选（≥2 个丢数据筛选工具）——整个命令串计数；
 // 与单工具截断同 soft 桶时由 hit「每桶只记第一个」占位，先命中者胜，无需前置短路
 function judgeFilterCombo(ctx) {
   const { allCmds } = ctx;
   let filterTools = 0;
-  let sortuniqOnly = true;
   for (const cmd of allCmds) {
     const n = baseName(commandNameOf(cmd));
-    if (FILTER_TOOLS.test(n)) {
-      filterTools++;
-      if (!/^(sort|uniq)$/.test(n)) sortuniqOnly = false;
-    }
+    if (FILTER_TOOLS.test(n)) filterTools++;
   }
-  if (filterTools >= 2 && !sortuniqOnly) {
+  if (filterTools >= 2) {
     hit('soft', R.EVIDENCE, `复杂组合筛选（${filterTools} 个筛选工具组合）——筛选面过小/过于复杂`, '证据筛选');
   }
 }
@@ -868,6 +929,7 @@ const FALLBACK_TABLE = [
   ...FALLBACK_SYSTEM,
   ...FALLBACK_STORAGE,
   ...FALLBACK_DESTROY_TRUNCATE,
+  ...FALLBACK_MV,
   ...FALLBACK_KILL,
   ...FALLBACK_GIT,
   ...FALLBACK_PIPE_EXEC,
