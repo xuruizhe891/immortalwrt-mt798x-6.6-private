@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # kimi-code hook：Bash 命令守卫 + Stop 阻断（tree-sitter-bash 分析层）
 # 职责：处理两个官方事件（config.toml 当次实测）——PreToolUse（matcher=^Bash$，命令拦截）
-#       与 Stop（无 matcher，全开全关：模型准备结束本轮时检查高危拒绝状态，阻断防换方式重试）。
+#       与 Stop（无 matcher，全开全关：模型准备结束本轮时检查高危拒绝状态，阻断防换方式重试。Stop 链路当前未启用:config.toml 只注册 PreToolUse(用户有意撤掉 Stop 注册——Stop 注入无法区分会话、会误达其他会话,且与拦截提示重复),该链路代码保留待恢复,详见 Stop 分支注释）。
 #       未来新职责（Edit/Write 守卫、工具参数层检查等）= 新写 hook 文件（各自 matcher），
 #       不扩展本文件（用户定的职责边界）
 # 目的：
@@ -10,7 +10,7 @@
 #      （MCU 手册证据：假成功/吞错/死回调/日志与实现不符），"看起来正常"的输出不可信，
 #      完整原始数据是唯一可靠基础。组合筛选 = 预设多重叠加 = 证据破坏最大化
 # 架构：
-#   本文件 = bash 外壳（JSON 解析 / 调分析器 / 备份校验 / 裁决输出 / 拦截日志）
+#   本文件 = bash 外壳（JSON 解析 / 调分析器 / 备份校验 / 裁决输出 / 拦截与放行日志）
 #   bash-analyzer.mjs = node 分析器（tree-sitter-bash 语法树 + 全规则表驱动）——
 #   词法分析层从手写状态机替换为官方语法解析器：
 #   官方 kimi-code 仓库 packages/tree-sitter-bash（built for agent-side command
@@ -31,11 +31,31 @@
 set -u
 
 # ============ 常量（外壳只保留备份校验相关；阈值/名单在 bash-analyzer.mjs） ============
-BACKUP_DIR="${HOOK_BACKUP_DIR:-/media/rz/284A-3698/repo-backups-0802}"
+# ---- 受保护工作区的备份映射(备份校验的唯一数据源) ----
+# 每行:备份目录|备份包名模式|工作区标识(放行留痕与日志用)。依据各仓备份脚本与备份目录实况:
+#   旧仓 backup-repo.sh / immortalwrt 仓 backup-repo.sh / kimi-code 仓 kimicode-backup-repo.sh。
+# 校验语义(用户确认):任一工作区有 WINDOW_SEC 内新鲜备份即放行,不区分破坏对象——简单优先
+#   (backup 级命令以 git 类为主;三仓备份不可能在窗口内都做完,按目标精确匹配会卡死工作流)。
+# 新鲜备份的判别:备份日志含 verify_tar=ok(备份脚本 tar -tf 完整性校验的结论行;备份日志与备份包
+#   按文件名时间戳配对,不看 out= 行)。无该结论行的备份一律不认,包括历史备份。
+# 想加新工作区:下表加一行,并把新仓的备份脚本按 kimi-code 版同构改造(含校验结论行)。
+# 已知边界:
+#   1) 破坏对象与新鲜备份错位时(备甲仓后破坏乙仓)会误放行,乙仓未提交工作无备份可救;
+#   2) 备份日志可被人为改写——本校验防疏忽不防恶意;
+#   3) 每新增受保护工作区,放行面随之变宽,加仓时重评本语义;
+#   4) 打包期间的并发写入由备份脚本 find -newer 记录(consistency= 结论行),不进本判别;
+#      真一致性需要文件系统快照,本机(ext4 直接分区 + exFAT 备份盘)无快照能力,靠备份时停手纪律。
+BACKUP_TARGETS="
+/media/rz/284A-3698/repo-backups-0802|0621V2-mt798x-6.6-mtwifi-auto-*.tar|0621V2旧仓
+/media/rz/284A-3698/repo-backups-1016|immortalwrt-mt798x-6.6-auto-*.tar|immortalwrt新克隆仓
+/media/rz/284A-3698/kimicode-repo-backups|kimicode-repo-auto-*.tar|kimi-code仓
+"
+# HOOK_BACKUP_DIR 设置时覆盖全部映射的备份目录(测试隔离:指向不存在目录使备份校验必拦)
+BACKUP_DIR_OVERRIDE="${HOOK_BACKUP_DIR:-}"
 MOUNT_POINT="${HOOK_MOUNT_POINT:-/media/rz/284A-3698}"
 WINDOW_SEC=300                          # 备份新鲜度窗口（秒）
 WINDOW_STATE_SEC=7200                   # 状态文件硬窗口 3600-7200 秒（用户定 2 小时，取 7200 上限；下限 3600 为可调预留）
-HOOK_STATE_DIR="${HOOK_STATE_DIR:-/tmp/hook拦截}"  # 系统层级一会话一文件目录（按 session_id 分文件，会话隔离）
+HOOK_STATE_DIR="${HOOK_STATE_DIR:-/home/rz/.kimi-code/hooklogs}"  # 系统层级一会话一文件目录（按 session_id 分文件，会话隔离）
 HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
 ANALYZER="$HOOK_DIR/bash-analyzer.mjs"
 
@@ -174,6 +194,10 @@ extract_field() {  # extract_field <field> <line> —— 输出字段值
   fi
 }
 
+# ---- Stop 链路(当前未启用:config.toml 只注册 PreToolUse,本分支不会执行) ----
+# 保留不删(用户确认):状态文件读写与消费逻辑维持原样,恢复启用只需在 config.toml 补
+# [[hooks]] event="Stop" 条目(无 matcher,官方全开全关语义)。已知历史问题:Stop 注入
+# 曾因无法区分会话而误达其他会话,且与拦截提示重复——恢复前先解决这两个问题。
 if [ "$event" = "Stop" ]; then
   # ===== 系统层级一会话一文件（HOOK_STATE_DIR + session_id 文件名 + 3600-7200 秒硬窗口） =====
   # 设计：一会话一文件，子代理隔离，避免全会话共享文件的泄露；3600-7200 秒硬窗口覆盖 2 小时连续任务总体汇报。
@@ -235,7 +259,10 @@ fi
 
 # ============ 拦截日志与返回 ============
 REPO_ROOT=$(cd "$HOOK_DIR/../.." && pwd)
-LOG_FILE="${HOOK_LOG_FILE:-$REPO_ROOT/tmp/ai-sessions/hook-拦截日志.md}"
+# 拦截与放行日志写脚本所在仓库 logs/ 目录(自动建立;hook 脚本迁移仓库后日志跟随,不依赖固定路径;
+# logs/ 不在 tmp 清理范围,文件名含请勿删除标识,防被当临时文件清理)。测试隔离用 HOOK_LOG_FILE。
+LOG_FILE="${HOOK_LOG_FILE:-$REPO_ROOT/logs/hook-拦截日志-请勿删除.md}"
+mkdir -p "$REPO_ROOT/logs" 2>/dev/null || true
 # 写状态文件供 Stop 事件消费（官方阻断会话模式）：PreToolUse 拒绝（ask/dead/backup/soft 全部）
 # 后记录本会话拦截，模型准备结束本轮时 Stop 检查到记录 → 阻断并注入 user 消息。
 # 系统层级：一会话一文件（HOOK_STATE_DIR/<session_id>.json），会话隔离，避免共享文件泄露子代理上下文；3600-7200 秒硬窗口覆盖 2 小时任务。
@@ -259,11 +286,23 @@ record_veto() {  # record_veto <action> <label> —— 追加写（多槽：每�
       "$session" "$act" "$lbl" "$esc" "$(date +%s)" >> "$f" 2>/dev/null || true
   fi
 }
+# 放行留痕:backup 校验通过时记录放行依据(哪个工作区的哪个备份包、生成于几秒前)。
+# fail-open:写失败不阻断放行。测试隔离用 HOOK_ALLOW_LOG_FILE。
+ALLOW_LOG="${HOOK_ALLOW_LOG_FILE:-$REPO_ROOT/logs/hook-放行日志-请勿删除.md}"
+record_allow() {  # record_allow <依据描述>
+  local desc="$1" log_cmd="$cmd"
+  if [ "${HOOK_LOG:-1}" != "0" ]; then
+    if [ "${#log_cmd}" -gt 400 ]; then log_cmd="${log_cmd:0:400}...(truncated)"; fi
+    log_cmd=$(printf '%s' "$log_cmd" | tr '\n' ' ' | tr -s ' ')
+    mkdir -p "$REPO_ROOT/logs" 2>/dev/null || true
+    printf '%s | 放行 | 依据: %s | 命令: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$desc" "$log_cmd" >> "$ALLOW_LOG" 2>/dev/null || true
+  fi
+}
 intercept_exit() {
   if [ "${HOOK_LOG:-1}" != "0" ]; then
-    # 日志写入：命令限长 400 字符并压缩换行——多行命令全文直写会使日志体量虚增
+    # 日志写入：命令限长 5000 字符并压缩换行——多行命令全文直写会使日志体量虚增
     local log_cmd="$cmd"
-    if [ "${#log_cmd}" -gt 400 ]; then log_cmd="${log_cmd:0:400}...(truncated)"; fi
+    if [ "${#log_cmd}" -gt 5000 ]; then log_cmd="${log_cmd:0:400}...(truncated)"; fi
     log_cmd=$(printf '%s' "$log_cmd" | tr '\n' ' ' | tr -s ' ')
     printf '%s | 区域%s | %s | 命令: %s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$log_cmd" "$3" >> "$LOG_FILE" 2>/dev/null || true
   fi
@@ -324,21 +363,45 @@ if [ "$act" = "backup" ]; then
     echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。它可逆但依赖外部备份，而备份设备当前未挂载（$MOUNT_POINT）。已拦截。先执行 bash backup-repo.sh 完成备份，再重试。" >&2
     intercept_exit "$region" "备份校验-未挂载" "外部备份设备未挂载"
   fi
-  # 取最新备份 tar：ls -t 首行即最新（内部首匹配提取，与用户侧证据截断不同义）
-  LATEST_TAR=$(ls -t "$BACKUP_DIR"/0621V2-mt798x-6.6-mtwifi-auto-*.tar 2>/dev/null | head -1)
-  if [ -z "$LATEST_TAR" ]; then
+  # 遍历全部工作区映射：取各备份目录最新包，以备份日志的 verify_tar=ok 结论判有效，再查新鲜窗口。
+  # 配对：备份包文件名的时间戳对同时间戳的备份日志（不看日志 out= 行，历史日志有命名错位）。
+  # 只看各目录最新一个包：最新一次备份失败时该工作区视为无有效备份（拦截并要求重跑），不回溯更旧的包。
+  ANY_TAR=0
+  FRESH_DESC=""
+  MIN_ELAPSED=""
+  while IFS='|' read -r bdir pat wname; do
+    [ -z "$bdir" ] && continue
+    dir="$bdir"
+    [ -n "$BACKUP_DIR_OVERRIDE" ] && dir="$BACKUP_DIR_OVERRIDE"
+    LATEST_TAR=$(ls -t "$dir"/$pat 2>/dev/null | head -1)
+    [ -z "$LATEST_TAR" ] && continue
+    ANY_TAR=1
+    TAR_MTIME=$(stat -c '%Y' "$LATEST_TAR" 2>/dev/null || echo 0)
+    NOW=$(date +%s)
+    ELAPSED=$((NOW - TAR_MTIME))
+    if [ -z "$MIN_ELAPSED" ] || [ "$ELAPSED" -lt "$MIN_ELAPSED" ]; then MIN_ELAPSED="$ELAPSED"; fi
+    base=$(basename "$LATEST_TAR")
+    stamp="${base##*-auto-}"
+    stamp="${stamp%.tar}"
+    LOGF=$(ls "$dir"/logs/*-"${stamp}".log 2>/dev/null | head -1)
+    [ -z "$LOGF" ] && continue
+    grep -q '^verify_tar=ok' "$LOGF" 2>/dev/null || continue
+    if [ "$ELAPSED" -le "$WINDOW_SEC" ]; then
+      FRESH_DESC="工作区:$wname 备份包:$base 生成于 ${ELAPSED}s 前（日志结论 verify_tar=ok）"
+      break
+    fi
+  done <<< "$BACKUP_TARGETS"
+  if [ -z "$FRESH_DESC" ]; then
     record_veto "$act" "$label"
-    echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。而 $BACKUP_DIR 中没有任何自动备份 tar。已拦截。先执行 bash backup-repo.sh 生成备份，再重试。" >&2
-    intercept_exit "$region" "备份校验-无备份" "备份目录无 tar"
+    if [ "$ANY_TAR" = "0" ]; then
+      echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。而全部工作区的备份目录中都没有自动备份 tar。已拦截。请先检查备份目录的最后生成时间二次确认，再执行对应仓库根目录的备份脚本生成备份，再重试。" >&2
+      intercept_exit "$region" "备份校验-无备份" "全部备份目录无 tar"
+    else
+      echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。任意工作区的最近备份生成于 ${MIN_ELAPSED}s 前，或其备份日志无 verify_tar=ok 有效结论，当前没有可用的新鲜备份。已拦截。请先检查备份目录的最后生成时间二次确认，再执行对应仓库根目录的备份脚本生成新备份，再重试。" >&2
+      intercept_exit "$region" "备份校验-超窗口" "备份超过 ${WINDOW_SEC}s 窗口或无有效结论"
+    fi
   fi
-  TAR_MTIME=$(stat -c '%Y' "$LATEST_TAR" 2>/dev/null || echo 0)
-  NOW=$(date +%s)
-  ELAPSED=$((NOW - TAR_MTIME))
-  if [ "$ELAPSED" -gt "$WINDOW_SEC" ]; then
-    record_veto "$act" "$label"
-    echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。而最近备份生成于 ${ELAPSED}s 前，超过 ${WINDOW_SEC}s 窗口。已拦截。先执行 bash backup-repo.sh 生成新备份，再重试。" >&2
-    intercept_exit "$region" "备份校验-超窗口" "备份超过 ${WINDOW_SEC}s 窗口"
-  fi
+  record_allow "$FRESH_DESC"
 fi
 # 4. 纪律（写入强制 Edit/Write / 证据强制全量）
 if [ "$act" = "soft" ]; then

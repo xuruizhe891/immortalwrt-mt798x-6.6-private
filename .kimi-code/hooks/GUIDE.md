@@ -111,7 +111,7 @@ bash-analyzer.mjs（判定层，972 行）── import ./tree-sitter-bash.mjs�
 test-hooks.sh（测试集，908 行，474 用例）——开发期行为契约
 ```
 
-- `01-bash-guard.sh`——外壳：payload JSON 解析、调分析器、备份校验（backup 级）、裁决输出、拦截日志（`tmp/ai-sessions/hook-拦截日志.md`）、Stop 状态文件读写。职责边界（用户定）：只管 Bash 命令守卫与 Stop 阻断；未来新职责（Edit/Write 守卫等）= 新写 hook 文件，不扩展本文件。
+- `01-bash-guard.sh`——外壳：payload JSON 解析、调分析器、备份校验（backup 级）、裁决输出、拦截日志（`logs/hook-拦截日志-请勿删除.md`）、Stop 状态文件读写。职责边界（用户定）：只管 Bash 命令守卫与 Stop 阻断；未来新职责（Edit/Write 守卫等）= 新写 hook 文件，不扩展本文件。
 - `bash-analyzer.mjs`——判定层：tree-sitter 语法树 + 危险族轴心规则。全部"这条命令拦不拦、拦成什么"的判断在这里。
 - `tree-sitter-bash.mjs`——官方解析器 dist 拷贝（1.7 节）。**供应商文件，不改**。
 - `test-hooks.sh`——测试集：判定层 action 精确断言 + 外壳协议断言 + Stop 链路。**改判定层后必须在仓内现役位置跑全量 PASS**。
@@ -231,7 +231,7 @@ test-hooks.sh（测试集，908 行，474 用例）——开发期行为契约
 1. `kimi doctor config`——schema 校验通过；
 2. 执行一条应被拦的命令（如 `git log --oneline -3`）——确认被拦；
 3. 执行一条应放行的命令（如 `git status`）——确认放行；
-4. 查 `tmp/ai-sessions/hook-拦截日志.md` 新增第 2 步的记录。
+4. 查 `logs/hook-拦截日志-请勿删除.md` 新增第 2 步的记录。
 
 缺一步都算未验证——"已生效"必须实测，不采信声明。
 
@@ -370,7 +370,7 @@ sudo 与拦死层的区别（设计理由）：sudo 是**权限问题**（操作
 | head/tail 阈值 300 | 用户按经验直接确定（仓库垃圾多，300 覆盖 60% 以上用途）；返回教"全量输出"，300 是防误伤线 |
 | git log 阈值 50 | 与 head 阈值统一（用户定"直接 50"）；50 本数放行（8/16 边界本意，8/17 c7893ddda3 修复误拦） |
 | awk 物理全禁 | 8/10 用户指令（head/tail 被拦后 AI 用 awk 实现同款截断，禁止名单列不完暂时全禁）；sed -n 同理 |
-| 拦截日志 | 8/15 用户问"实际被拦过几回"——hook 无状态无记录，日志机制自建（tmp/ai-sessions/hook-拦截日志.md） |
+| 拦截日志 | 8/15 用户问"实际被拦过几回"——hook 无状态无记录，日志机制自建（logs/hook-拦截日志-请勿删除.md） |
 | 纪律执行器移出 hook | skill 校验等纪律检查不是危险拦截器，职责错位（目的导向重构） |
 | curl/wget 外发不拦截 | 8/21 用户裁决：搜索/查询是高频正当需求，拦截确认成本高于风险收益；本环境为虚拟机无高价值个人数据，现实世界危险不在 hook 深化防护。边界：curl\|sh 管道执行远程代码仍拦死（PIPE_EXEC 族） |
 | git 判定参数级 | 8/21 裁决：--dry-run 是正当演练形态，修准匹配（参数级精确/前缀）而非放弃豁免——拼接子串的假豁免/假触发消除 |
@@ -465,6 +465,6 @@ hook 的组织轴心历经四代，每代更换的触发都是旧轴心的结构
 | 解析器包是否有更新 | `git log -- packages/tree-sitter-bash`——历史应仍只有 e55608845 一笔 |
 | 解析器行为契约/预算/差异 | `packages/tree-sitter-bash/README.md`（273 行） |
 | 本仓拷贝与官方对账 | `sha256sum .kimi-code/hooks/tree-sitter-bash.mjs` 对 `fcf39bab…`；官方 dist 是构建产物（不入 git），需官方仓本地构建后对账 |
-| 本仓拦截实况 | `tmp/ai-sessions/hook-拦截日志.md`（每次拦截追加一行：时间/区域/规则/命令/原因） |
+| 本仓拦截实况 | `logs/hook-拦截日志-请勿删除.md`（每次拦截追加一行：时间/区域/规则/命令/原因） |
 
 历史档案：hook 演化史与事故过程记录（非永久保留物，只作线索）在 `tmp/ai-sessions/hook文档中转-20260820/`（0814 变更历史 386 行 / 0815 维护指南 326 行等 31 份）；当前状态以本目录 `AGENTS.md`、本手册与代码注释为准。
