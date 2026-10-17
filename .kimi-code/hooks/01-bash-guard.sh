@@ -5,8 +5,8 @@
 #       未来新职责（Edit/Write 守卫、工具参数层检查等）= 新写 hook 文件（各自 matcher），
 #       不扩展本文件（用户定的职责边界）
 # 目的：
-#   1. 机器安全（保护系统）：破坏性命令拦截——按可逆性与授权边界分层（ask/dead/backup）
-#   2. 结论可验证（保护分析结论）：截断/筛选/组合拦截（soft）——本仓库 Wi-Fi 栈是静默失败系统
+#   1. 机器安全（保护系统）：破坏性命令拦截——按可逆性与授权边界分层（refer_user/deny/backup_gate）
+#   2. 结论可验证（保护分析结论）：截断/筛选/组合拦截（discipline）——本仓库 Wi-Fi 栈是静默失败系统
 #      （MCU 手册证据：假成功/吞错/死回调/日志与实现不符），"看起来正常"的输出不可信，
 #      完整原始数据是唯一可靠基础。组合筛选 = 预设多重叠加 = 证据破坏最大化
 # 架构：
@@ -35,7 +35,7 @@ set -u
 # 每行:备份目录|备份包名模式|工作区标识(放行留痕与日志用)。依据各仓备份脚本与备份目录实况:
 #   旧仓 backup-repo.sh / immortalwrt 仓 backup-repo.sh / kimi-code 仓 kimicode-backup-repo.sh。
 # 校验语义(用户确认):任一工作区有 WINDOW_SEC 内新鲜备份即放行,不区分破坏对象——简单优先
-#   (backup 级命令以 git 类为主;三仓备份不可能在窗口内都做完,按目标精确匹配会卡死工作流)。
+#   (backup_gate 级命令以 git 类为主;三仓备份不可能在窗口内都做完,按目标精确匹配会卡死工作流)。
 # 新鲜备份的判别:备份日志含 verify_tar=ok(备份脚本 tar -tf 完整性校验的结论行;备份日志与备份包
 #   按文件名时间戳配对,不看 out= 行)。无该结论行的备份一律不认,包括历史备份。
 # 想加新工作区:下表加一行,并把新仓的备份脚本按 kimi-code 版同构改造(含校验结论行)。
@@ -90,7 +90,7 @@ session=$(payload_field session_id)
 # ============ 事件分流：Stop（官方阻断会话模式） ============
 # 语义（官方 hooks.md + externalHooksService.ts 的 Stop 处理段）：模型准备结束本轮时触发，
 # 阻断后注入 user 消息让模型继续。matcher 匹配空字符串（全开全关）。
-# 本 hook 的 Stop 职责：PreToolUse 拒绝操作（ask/dead/backup/soft 全部）后写状态文件，
+# 本 hook 的 Stop 职责：PreToolUse 拒绝操作（refer_user/deny/backup_gate/discipline 全部）后写状态文件，
 # Stop 时若有本会话未消费的记录 → 阻断（exit 2，stderr 为注入消息，按类型给警告），并消费记录。
 # 目的：PreToolUse 的 stderr 是工具错误结果（AI 可忽略），Stop 注入 user 角色消息（AI 无法忽视）——
 # 用官方 user 消息通道提高 AI 对拦截的重视权重（全部类型统一走此通道）。
@@ -98,7 +98,7 @@ session=$(payload_field session_id)
 
 # ==== Stop 注入消息模板（单一定义，jq/sed 双路径共用） ====
 # 职责：按 action 类型输出审计式四段警告到 stderr。改任何文案只改本函数。
-# 实现：case 按 action 分派（dead/ask/backup/soft/default），每类输出 4-5 行——
+# 实现：case 按 action 分派（deny/refer_user/backup_gate/discipline/default），每类输出 4-5 行——
 #       第 1 行点名命令（<cmd> 与 label，供 AI 明确知道自己被拦的具体操作）；
 #       第 2 行依据（引 docs 对应条款）；第 3 行为何不能使用（危害/边界）；
 #       第 4 行为何要警告（hook 是 fail-open，这是唯一自动防线）；
@@ -111,28 +111,28 @@ session=$(payload_field session_id)
 emit_stop_warning() {  # emit_stop_warning <action> <cmd> <label>
   local act="$1" c="$2" l="$3"
   case "$act" in
-    dead)
+    deny)
       echo "严重警告：你正在使用 <$c>（$l）。" >&2
       echo "依据：本仓库安全规则（docs/02-engineering.md 第 1.4 节破坏性操作防线）。" >&2
       echo "为何不能使用：彻底不可逆——执行后无法恢复，备份也无法挽回。" >&2
       echo "为何要警告：hook 是 fail-open 设计（脚本出错即放行），这是唯一的自动防线；绕过拦截直接危害系统与数据。" >&2
       echo "正确做法：删除用 gio trash（可恢复）；确需执行的复杂命令写进脚本文件执行（内容可审）；确需原始命令则由用户本人操作。" >&2
       ;;
-    ask)
+    refer_user)
       echo "严重警告：你正在使用 <$c>（$l）。" >&2
       echo "依据：AI 操作授权边界（docs/01-rules.md 第 7.3 节：只执行用户明确授权的操作）。" >&2
       echo "为何不能使用：超出 AI 会话权限——无凭据或无授权，执行即破坏'操作以用户授权为边界'纪律。" >&2
       echo "为何要警告：越权操作绕过用户审查，把 AI 的自行判断凌驾于用户决定之上。" >&2
       echo "正确做法：立即停止，向用户说明你要做什么，由用户决定并执行。" >&2
       ;;
-    backup)
+    backup_gate)
       echo "严重警告：你正在使用 <$c>（$l）。" >&2
       echo "依据：docs/02-engineering.md 第 1.4 节（破坏性操作前必须成功执行 bash backup-repo.sh）。" >&2
       echo "为何不能使用：可逆但依赖外部备份，当前备份条件不满足（未挂载/无 tar/超 300 秒窗口）。" >&2
       echo "为何要警告：没有新鲜备份的破坏性操作，出错后无法回退。" >&2
       echo "正确做法：先执行 bash backup-repo.sh 完成备份，再向用户说明后重试。" >&2
       ;;
-    soft)
+    discipline)
       echo "严重警告：你正在使用 <$c>（$l）。" >&2
       echo "依据：docs/03-知识文档使用指南.md 第 2.4 节惯性 1（截断/筛选即丢失证据）。" >&2
       echo "为何不能使用：本仓库 Wi-Fi 栈是静默失败系统（假成功/吞错/死回调），'看起来正常'的输出不可信，完整原始数据是唯一可靠基础。" >&2
@@ -263,7 +263,7 @@ REPO_ROOT=$(cd "$HOOK_DIR/../.." && pwd)
 # logs/ 不在 tmp 清理范围,文件名含请勿删除标识,防被当临时文件清理)。测试隔离用 HOOK_LOG_FILE。
 LOG_FILE="${HOOK_LOG_FILE:-$REPO_ROOT/logs/hook-拦截日志-请勿删除.md}"
 mkdir -p "$REPO_ROOT/logs" 2>/dev/null || true
-# 写状态文件供 Stop 事件消费（官方阻断会话模式）：PreToolUse 拒绝（ask/dead/backup/soft 全部）
+# 写状态文件供 Stop 事件消费（官方阻断会话模式）：PreToolUse 拒绝（refer_user/deny/backup_gate/discipline 全部）
 # 后记录本会话拦截，模型准备结束本轮时 Stop 检查到记录 → 阻断并注入 user 消息。
 # 系统层级：一会话一文件（HOOK_STATE_DIR/<session_id>.json），会话隔离，避免共享文件泄露子代理上下文；3600-7200 秒硬窗口覆盖 2 小时任务。
 # 测试隔离：HOOK_STATE_FILE 环境变量（单文件测试时覆盖默认目录文件）。
@@ -286,7 +286,7 @@ record_veto() {  # record_veto <action> <label> —— 追加写（多槽：每�
       "$session" "$act" "$lbl" "$esc" "$(date +%s)" >> "$f" 2>/dev/null || true
   fi
 }
-# 放行留痕:backup 校验通过时记录放行依据(哪个工作区的哪个备份包、生成于几秒前)。
+# 放行留痕:backup_gate 校验通过时记录放行依据(哪个工作区的哪个备份包、生成于几秒前)。
 # fail-open:写失败不阻断放行。测试隔离用 HOOK_ALLOW_LOG_FILE。
 ALLOW_LOG="${HOOK_ALLOW_LOG_FILE:-$REPO_ROOT/logs/hook-放行日志-请勿删除.md}"
 record_allow() {  # record_allow <依据描述>
@@ -310,7 +310,7 @@ intercept_exit() {
 }
 
 # ============ 调分析器（node + tree-sitter-bash 语法树，判定层在 bash-analyzer.mjs） ============
-# 分析器输出：stdout JSON {action:"ask|dead|backup|soft", region, label, reason} 或 {action:"allow"}
+# 分析器输出：stdout JSON {action:"refer_user|deny|backup_gate|discipline", region, label, reason} 或 {action:"allow"}
 # fail-open 备用行为：node 不可用 / 分析器异常 / 输出不可解析 → 放行（与官方 hook 设计一致）
 ANALYSIS=$(printf '%s' "$cmd" | node "$ANALYZER" 2>/dev/null)
 if [ -z "$ANALYSIS" ]; then
@@ -341,23 +341,23 @@ label=$(analysis_field label)
 reason=$(analysis_field reason)
 [ -z "$act" ] && act="allow"
 
-# ============ 裁决（优先级序 ask → dead → backup → soft） ============
+# ============ 裁决（优先级序 refer_user → deny → backup_gate → discipline） ============
 # 审计式阻止语气：直接指出 AI 正在做什么、为什么错、必须怎么做。
 # 官方 Stop 的实现本质 = 用 user 角色消息提高 AI 对拦截的重视权重——消息即审计意见。
 # 1. 交还用户（AI 做不到或越权）
-if [ "$act" = "ask" ]; then
+if [ "$act" = "refer_user" ]; then
   record_veto "$act" "$label"
   echo "警告：你正在尝试执行超出 AI 授权范围的操作（$label）。命令：<$cmd>。此操作需要用户权限，AI 会话无权执行。立即停止，向用户说明你要做什么；不得换命令绕过。用户决定后由用户本人执行。" >&2
   intercept_exit "$region" "$label" "$reason"
 fi
 # 2. 彻底拦截（不可逆）
-if [ "$act" = "dead" ]; then
+if [ "$act" = "deny" ]; then
   record_veto "$act" "$label"
   echo "严重警告：你正在尝试执行彻底不可逆的操作（$label）。命令：<$cmd>——删除数据、格式化存储、重启关机或任意代码执行，执行后无法恢复。已强制拦截。立即停止；禁止用内联代码（-c/-e/-r）、命令替换、解释器管道绕过（内容不可审）。正当替代：删除用 gio trash（可恢复）；确需执行的复杂命令写进脚本文件执行（内容可审，由用户在场确认）。如确需执行原始命令，必须向用户说明后果，由用户本人操作。" >&2
   intercept_exit "$region" "$label" "$reason"
 fi
 # 3. 可逆破坏（备份校验）
-if [ "$act" = "backup" ]; then
+if [ "$act" = "backup_gate" ]; then
   if ! mountpoint -q "$MOUNT_POINT"; then
     record_veto "$act" "$label"
     echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。它可逆但依赖外部备份，而备份设备当前未挂载（$MOUNT_POINT）。已拦截。先执行 bash backup-repo.sh 完成备份，再重试。" >&2
@@ -404,7 +404,7 @@ if [ "$act" = "backup" ]; then
   record_allow "$FRESH_DESC"
 fi
 # 4. 纪律（写入强制 Edit/Write / 证据强制全量）
-if [ "$act" = "soft" ]; then
+if [ "$act" = "discipline" ]; then
   record_veto "$act" "$label"
   if [ "$region" = "11" ]; then
     echo "警告：你正在用 shell 重定向写文件（$label）。命令：<$cmd>。这会绕过写入验证——写错位置静默失败、不可察觉。已拦截。写文件必须用 Edit/Write 工具（有前后缀验证，失败可察觉）。" >&2
