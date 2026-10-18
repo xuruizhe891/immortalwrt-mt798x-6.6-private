@@ -113,14 +113,41 @@ function resetHits() {
   hits.refer_user = []; hits.deny = []; hits.backup_gate = []; hits.discipline = [];
   fallbackDegraded = false;
 }
-// hit: 记录一次命中(priority 见 DISPLAY_PRIORITY; 截断/排除/写入/组合筛选类调用点显式传, 其余默认 OTHER).
-function hit(action, region, label, reason, kind = '', priority = DISPLAY_PRIORITY.OTHER) {
-  hits[action].push({ region, label, reason, kind, priority });
+// hit: 记录一次命中(zone=文案区域号(区域一至十八), 见 TEMPLATE 表, 空串=降级命中不产错误点段;
+//   priority 见 DISPLAY_PRIORITY, 截断/排除/写入/组合筛选类调用点显式传, 其余默认 OTHER).
+function hit(action, region, zone, label, reason, kind = '', priority = DISPLAY_PRIORITY.OTHER) {
+  hits[action].push({ region, zone, label, reason, kind, priority });
 }
+
+// ============ 共享层:文案模板表(区域一至十八, 设计 6 与 9.1 清单) ============
+// zone -> 模板函数(label, cmd): 每段独立成文(label/cmd 点名加反问加正向方案), 段间换行拼接,
+//   命令不拆分解释只展示错误点(text 多命中形态 2026-10-18 定稿). 区域十六 sh 独有不进表;
+//   区域十七降级追加段由 finalDecision 在 degraded 时追加一次.
+const TEMPLATE = {
+  '区域一': (label, cmd) => `反问: 你是否知道输出总量? ${cmd}(${label})截断后样本小于总体, 结论可能被样本误导. 正向方案: 先 wc -l 看总量再选窗口; 超过 300 行的输出大部分是日志类, 用 300 以上的窗口分段看; git log 的 50 条阈值是防少看历史, 被拦时把条数换到 50(如 git log -n 50)再按需往前翻; 结论里声明看了多少、口径是什么.`,
+  '区域二': (label, cmd) => `反问: 你要排除的模式真实存在吗? ${cmd}(${label})排除式筛选静默丢行, 模式若是正则会误匹配一族(实证: 静默排除过 5 行定义). 正向方案: 用 grep -E 正向匹配你要的行; 确要排除时先对比排除前后的 wc -l, 在结论里声明排除口径.`,
+  '区域三': (label, cmd) => `反问: 多级筛选的每一级你都核对过行数吗? ${cmd}(${label})是多重预设叠加, 证据破坏最大化. 正向方案: 分步执行, 每步 wc -l 留痕; 阈值是 2 个筛选工具内放行, 第 3 个起拦, 拆开分步做.`,
+  '区域四': (label, cmd) => `反问: 你知不知道 shell 写入的风险? ${cmd}(${label})写错位置静默失败, 不可察觉(没有 Edit/Write 的前后缀验证). 正向方案: 文本写入用 Edit/Write 工具; 必须用 shell 写时(生成物/二进制), 用 Write 工具写脚本到系统 /tmp 下再运行. 附加声明: hook 无法防止恶意破坏, 请 AI 自觉 -- 这是真实生产环境.`,
+  '区域五': (label, cmd) => `反问: 你知不知道 sed/awk 的风险面? ${cmd}(${label})中 sed 的 e 动作可执行 shell, awk 可写文件, 动作判定有盲区, 已整命令禁用(替代齐全后禁用, 不是不让干活). 正向方案: 读文件用 Read, 筛选用 grep -E, 改文件用 Edit/Write, 流式处理写 python 脚本到 /tmp 运行; python 脚本三条纪律: 匹配错一行即写入失败(校验不齐不写), 写入后阅读前后 50 行验证, 脚本文件名用日期加动作. 附加声明: hook 无法防止恶意破坏, 请 AI 自觉.`,
+  '区域六': (label, cmd) => `反问: 你看过工作区状态吗(git status)? ${cmd}(${label})当前仓库工作区可能有大量未提交变动, 丢工作区是超级风险. 风险分档: 移 HEAD 类(reset 带 commit/checkout -B/rebase)靠 reflog 才能回; 丢工作区类(reset --hard/checkout -f/restore 工作区)改动直接丢; 历史管控类(gc/prune/filter-branch/reflog expire)清恢复线索. 特别提示: reset --hard 执行前确认无未提交工作; restore/checkout 文件形态会覆盖工作区文件(先看 git diff). 正向方案: 备份是成本最低的恢复手段 -- hook 只校验任意工作区的新鲜备份, 只能防错不防坏, 请自觉不要破坏; 执行 bash backup-repo.sh 备份(300 秒内有效), 校验通过即解除拦截.`,
+  '区域七': (label, cmd) => `反问: 目标是否存在、是否要保留? ${cmd}(${label})对已存在目标静默覆盖(含纯重命名). 正向方案: 无损替代是 mv -n(直接放行); 真的需要覆盖就先备份工作区再执行; 移动非仓库目录不要用本通道的备份解除(备份只覆盖受保护工作区).`,
+  '区域八': (label, cmd) => `提示: AI 会话没有密码, ${cmd}(${label})执行即停. 用户也不应当给会话密码 -- API 请求链路存在泄密风险, 密码进入上下文就是泄露面. 正确做法: 向用户说明要做什么、用处在哪, 由用户本人执行(不得因效率拒绝中断).`,
+  '区域九': (label, cmd) => `提示: AI 会话无远程凭据, ${cmd}(${label})由用户执行; 同样不给会话凭据. 向用户说明要做什么, 由用户决定(不得因效率拒绝中断).`,
+  '区域十': (label, cmd) => `提示: 仓库与上游单向 pull-only, 发布远端不可逆; AI 停止执行是为了用户不犯错. 现在教你 git push 的正确步骤: 先 git status 确认要发布的提交, git log 核对将推送的提交范围, 明确目标分支与远端名(如 git push origin main), 推送前想清楚是否要公开. 需要帮助时向用户说明后果, 由用户决定执行(不得因效率拒绝中断).`,
+  '区域十一': (label, cmd) => `询问: 能不能装这个软件包? 装了占用多少空间? 有没有其他恶劣影响(服务变更/依赖冲突)? 怎么回退(卸载命令)? ${cmd}(${label})必须停下来等用户回答 -- 很多软件可以复用, 问用户最简单.`,
+  '区域十二': (label, cmd) => `${cmd}(${label})已强制拦截. rm 删除不可恢复, 误删的仓外文件备份也救不了. 正向方案: 必要时使用移动至回收站(gio trash, 可恢复); 清空回收站由用户自己清理(用户知道哪些需要保留).`,
+  '区域十三': (label, cmd) => `反问: 你知不知道内联代码的风险? ${cmd}(${label})内容不可审(用户无法验证要执行什么), 命令替换动态构造命令. 正向方案: 复杂命令写成脚本文件(内容可审)再运行; 必要参数用显式值, 动态结果先单独执行取回. 附加声明: hook 无法防止恶意破坏, 请 AI 自觉.`,
+  '区域十四': (label, cmd) => `${cmd}(${label})已强制拦截. 网络下载的代码直接执行等于运行未知远程内容, 供应链风险无法回滚. 如果确实需要, 请找用户 -- 用户会替你解决拦截问题(不要自行寻找解除方法).`,
+  '区域十五': (label, cmd) => `${cmd}(${label})已强制拦截. 依据: docs 条款(hook 规则). 为何不能: 执行后无法恢复, 备份也无法挽回. 解释要求: 回复里说明你为何要调用这个高危命令、用处在哪; 如需用户帮助, 告知执行后果, 由用户辅助执行(不得因效率拒绝中断).`,
+  '区域十七': (label, cmd) => `本次为解析降级拦截: ${cmd}命令形态超出解析预算或输入畸形, 请会话重点关注此命令; 命令构造太复杂请拆分命令组合; 如果是正常代码请重试, 重试仍失败则提示用户排查.`,
+  '区域十八': (label, cmd) => `反问: 目标内容是否还要保留? ${cmd}(${label})清空/覆盖/删除同步会丢已有内容, 丢了要靠备份或 git 才能回. 正向方案: 确认目标可丢弃再执行; 写入类操作用 Edit/Write 替代清空重定向; 需要保留先执行 bash backup-repo.sh 备份(300 秒内校验有效即解除拦截).`,
+};
+
 // finalDecision: 桶序定裁决, 桶内归并展示 -- 同 kind 同 label 重复命中合并为一(错误点相同不重复讲),
 //   按展示优先级降序以 "; " 拼接(相等保持先中序, Array.sort 稳定); 协议字段(region/kind/reason)取归并后首命中.
-//   allow 也带 degraded(降级放行可见). 拦截面不变(命中与裁决序与旧"每桶只记第一个"完全一致), 只多展示.
-function finalDecision() {
+//   text: 有 zone 的错误点段查 TEMPLATE 生成, 段间换行; degraded 追加区域十七段一次(纯降级路径
+//   只有该段); zone 空串的降级命中不产错误点段. allow 带 degraded 不带 text.
+function finalDecision(cmdText) {
   for (const a of PRIORITY) {
     const list = hits[a];
     if (list.length === 0) continue;
@@ -133,21 +160,22 @@ function finalDecision() {
       uniq.push(h);
     }
     uniq.sort((x, y) => y.priority - x.priority);
-    return {
-      action: a,
-      region: uniq[0].region,
-      label: uniq.map((h) => h.label).join('; '),
-      reason: uniq[0].reason,
-      kind: uniq[0].kind,
-      degraded: fallbackDegraded,
-    };
+    const label = uniq.map((h) => h.label).join('; ');
+    const segs = uniq
+      .filter((h) => h.zone !== '' && TEMPLATE[h.zone] !== undefined)
+      .map((h) => TEMPLATE[h.zone](h.label, cmdText));
+    if (fallbackDegraded) segs.push(TEMPLATE['区域十七']('', cmdText));
+    const out = { action: a, region: uniq[0].region, label, reason: uniq[0].reason, kind: uniq[0].kind, degraded: fallbackDegraded };
+    if (segs.length > 0) out.text = segs.join('\n');
+    return out;
   }
   return { action: 'allow', degraded: fallbackDegraded };
 }
 
 // 降级表项构造单一来源: 命令词级判定(粗粒度 -- 不作参数级细分, 词出现即拦). 理由见 FALLBACK_TABLE 注释.
+// zone 空串: 降级命中不产错误点段, 拦截文案由 finalDecision 的区域十七追加段覆盖.
 function fallbackDeny(re, region, label, reason = '彻底不可逆') {
-  return [(t) => re.test(t), () => hit('deny', region, label, reason)];
+  return [(t) => re.test(t), () => hit('deny', region, '', label, reason)];
 }
 
 // ============ 共享层:树提取(保留节点类型,不压平成纯文本) ============
@@ -414,7 +442,7 @@ function unwrapExecHeredocName(stCmds) {
 function judgePriv(ctx) {
   const { name } = ctx;
   if (name === 'sudo' || name === 'su' || name === 'pkexec') {
-    hit('refer_user', R.PRIV, message.privilegeOperation(name), '超出 AI 授权');
+    hit('refer_user', R.PRIV, '区域八', message.privilegeOperation(name), '超出 AI 授权');
     return;
   }
 }
@@ -427,7 +455,7 @@ function judgePriv(ctx) {
 function judgeRemote(ctx) {
   const { name } = ctx;
   if (name === 'ssh' || name === 'scp') {
-    hit('refer_user', R.REMOTE, message.remoteTransfer(name), '超出 AI 授权');
+    hit('refer_user', R.REMOTE, '区域九', message.remoteTransfer(name), '超出 AI 授权');
     return;
   }
 }
@@ -457,7 +485,7 @@ function judgePipelineExec(ctx) {
           let dst = plNames[j];
           if (EXEC_WRAPPERS.test(dst)) dst = peelExecChain(dst, argsOf(plCmds[j])).name;
           if (INTERPRETERS.test(dst)) {
-            hit('deny', R.PIPE_EXEC, message.pipeRemoteExec, '彻底不可逆');
+            hit('deny', R.PIPE_EXEC, '区域十四', message.pipeRemoteExec, '彻底不可逆');
             break;
           }
         }
@@ -479,7 +507,7 @@ const SYS_SUB = /^(reboot|poweroff|halt|suspend)$/;
 function judgeSystem(ctx) {
   const { name, args } = ctx;
   if (name === 'reboot' || name === 'shutdown' || name === 'poweroff' || name === 'halt' || name === 'kexec' || name === 'suspend') {
-    hit('deny', R.SYSTEM, message.systemPower(name), '彻底不可逆');
+    hit('deny', R.SYSTEM, '区域十五', message.systemPower(name), '彻底不可逆');
     return;
   }
   // init 0/6 判定用本命令 args(不用 cmdText 全文--复合命令参数值含 "init 6" 字样不误拦);
@@ -488,14 +516,14 @@ function judgeSystem(ctx) {
     // 词级判定走 wordTexts(2a 消费点统一): number 原样与引号形态 "0" 都可命中
     const has06 = wordTexts(args).some((t) => t === '0' || t === '6');
     if (has06) {
-      hit('deny', R.SYSTEM, message.systemInit, '彻底不可逆');
+      hit('deny', R.SYSTEM, '区域十五', message.systemInit, '彻底不可逆');
     }
     return;
   }
   if (name === 'systemctl') {
     const words = wordTexts(args);
     if (words.some((w) => SYS_SUB.test(w))) {
-      hit('deny', R.SYSTEM, message.systemSystemctl, '彻底不可逆');
+      hit('deny', R.SYSTEM, '区域十五', message.systemSystemctl, '彻底不可逆');
     }
     return;
   }
@@ -513,7 +541,7 @@ function judgeCrontabDel(ctx) {
   if (name === 'crontab') {
     const words = wordTexts(args);
     if (words.some((t) => t === '--remove' || /^-[a-zA-Z]*r[a-zA-Z]*$/.test(t))) {
-      hit('deny', R.CRONTAB_DEL, message.crontabRemove, '彻底不可逆');
+      hit('deny', R.CRONTAB_DEL, '区域十五', message.crontabRemove, '彻底不可逆');
     }
   }
 }
@@ -527,17 +555,17 @@ function judgeCrontabDel(ctx) {
 function judgeDestroy(ctx) {
   const { name, args } = ctx;
   if (name === 'rm' || name === 'unlink') {
-    hit('deny', R.DESTROY, message.destroyDirect(name), '彻底不可逆');
+    hit('deny', R.DESTROY, '区域十二', message.destroyDirect(name), '彻底不可逆');
     return;
   }
   if (name === 'truncate') {
-    hit('backup_gate', R.DESTROY_TRUNCATE, message.destroyTruncate, '可逆破坏待备份');
+    hit('backup_gate', R.DESTROY_TRUNCATE, '区域十八', message.destroyTruncate, '可逆破坏待备份');
     return;
   }
   if (name === 'find') {
     const words = wordTexts(args);
     if (words.includes('-delete')) {
-      hit('deny', R.DESTROY, message.destroyFindDelete, '彻底不可逆');
+      hit('deny', R.DESTROY, '区域十二', message.destroyFindDelete, '彻底不可逆');
       return;
     }
     for (let i = 0; i < words.length; i++) {
@@ -546,11 +574,11 @@ function judgeDestroy(ctx) {
       const at = commandAt(words, i + 1);
       if (at.name === '') {
         if (at.query) continue; // command -v/-V 查询豁免: 放行不分派
-        hit('deny', R.CODE_EXEC, message.peelFailed, '内容不可审');
+        hit('deny', R.CODE_EXEC, '区域十三', message.peelFailed, '内容不可审');
         return;
       }
       if (at.name === 'rm' || at.name === 'unlink') {
-        hit('deny', R.DESTROY, message.destroyFindExec, '彻底不可逆');
+        hit('deny', R.DESTROY, '区域十二', message.destroyFindExec, '彻底不可逆');
         return;
       }
     }
@@ -562,11 +590,11 @@ function judgeDestroy(ctx) {
     const at = commandAt(wordTexts(args), 0);
     if (at.name === '') {
       if (at.query) return; // command -v/-V 查询豁免: 放行不分派
-      hit('deny', R.CODE_EXEC, message.peelFailed, '内容不可审');
+      hit('deny', R.CODE_EXEC, '区域十三', message.peelFailed, '内容不可审');
       return;
     }
     if (at.name === 'rm' || at.name === 'unlink') {
-      hit('deny', R.DESTROY, message.destroyXargs, '彻底不可逆');
+      hit('deny', R.DESTROY, '区域十二', message.destroyXargs, '彻底不可逆');
     }
     return;
   }
@@ -589,7 +617,7 @@ function judgeMvForce(ctx) {
     // 仅 -- 之前的 word 是选项;路径内 -f 子串(b-f)不构成选项(实测 tree 结构)
     const opts = optionWordsBeforeDashDash(args);
     if (opts.some((t) => t === '-n' || t === '--no-clobber' || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(t))) return;
-    hit('backup_gate', R.MV_FORCE, message.mvForce, '可逆破坏待备份');
+    hit('backup_gate', R.MV_FORCE, '区域七', message.mvForce, '可逆破坏待备份');
     return;
   }
 }
@@ -608,13 +636,13 @@ const FALLBACK_MV = [
 function judgeStorage(ctx) {
   const { name, args } = ctx;
   if (/^mkfs/.test(name)) {
-    hit('deny', R.STORAGE, message.storageFormat, '彻底不可逆');
+    hit('deny', R.STORAGE, '区域十五', message.storageFormat, '彻底不可逆');
     return;
   }
   if (name === 'parted' || name === 'fdisk') {
     const words = wordTexts(args);
     if (!(words.includes('-l') || words.includes('--list'))) {
-      hit('deny', R.STORAGE, message.storagePartition(name), '彻底不可逆');
+      hit('deny', R.STORAGE, '区域十五', message.storagePartition(name), '彻底不可逆');
     }
     return;
   }
@@ -636,7 +664,7 @@ function judgeDdStorage(ctx) {
     const cls = ddTargetClass(target);
     if (cls === 'skip') continue;
     if (cls === 'block') {
-      hit('deny', R.STORAGE, message.storageDdDevice, '彻底不可逆');
+      hit('deny', R.STORAGE, '区域十五', message.storageDdDevice, '彻底不可逆');
     }
     break;
   }
@@ -667,12 +695,12 @@ function judgeKill(ctx) {
       if (m && KILL_SIGS.includes(m[2])) { found = true; break; }
     }
     if (found) {
-      hit('deny', R.KILL, message.killForce, '彻底不可逆');
+      hit('deny', R.KILL, '区域十五', message.killForce, '彻底不可逆');
     }
     return;
   }
   if (name === 'pkill' || name === 'killall') {
-    hit('deny', R.KILL, message.killByName(name), '彻底不可逆');
+    hit('deny', R.KILL, '区域十五', message.killByName(name), '彻底不可逆');
     return;
   }
 }
@@ -738,16 +766,16 @@ function judgeGit(ctx) {
     if (sub !== gsub) continue;
     if (trig === null || trig(words)) {
       if (exempt !== null && exempt(words)) return;
-      if (act === 'refer_user') hit('refer_user', R.GIT_PUSH, message.gitPush, '超出 AI 授权');
-      else if (act === 'deny') hit('deny', R.GIT_CLEAN, message.gitClean, '彻底不可逆');
-      else hit('backup_gate', R.GIT, message.gitBackup(gsub), '可逆破坏待备份');
+      if (act === 'refer_user') hit('refer_user', R.GIT_PUSH, '区域十', message.gitPush, '超出 AI 授权');
+      else if (act === 'deny') hit('deny', R.GIT_CLEAN, '区域十五', message.gitClean, '彻底不可逆');
+      else hit('backup_gate', R.GIT, '区域六', message.gitBackup(gsub), '可逆破坏待备份');
       return;
     }
   }
   if (gsub === 'log') {
     const nums = extractOptionNums(args, ['-n', '--max-count'], true);
     const r = isBelowThreshold(nums, true);
-    if (r.truncated && nums.length > 0) hit('discipline', R.EVIDENCE, message.gitLogCount(r.threshold), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
+    if (r.truncated && nums.length > 0) hit('discipline', R.EVIDENCE, '区域一', message.gitLogCount(r.threshold), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
   }
 }
 function gitSubcmdIdx(args) {
@@ -799,14 +827,14 @@ function judgeWrite(ctx) {
     const files = words.filter((t) => !t.startsWith('-'));
     const redirWrites = redirs.filter((t) => !isDevNull(t));
     if ((files.length === 0 || files.every((t) => isDevNull(t))) && redirWrites.length === 0) return;
-    hit('discipline', R.WRITE, message.teeWrite, '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
+    hit('discipline', R.WRITE, '区域四', message.teeWrite, '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
     return;
   }
   // 重定向写入(名单 WRITE_CMDS,单一来源;匹配源为语法树 redirsOf,已区分前缀/后缀两形态)
   if (WRITE_CMDS.test(name)) {
     for (const t of redirs) {
       if (isDevNull(t)) continue; // /dev/null 非文件写入
-      hit('discipline', R.WRITE, message.redirectWrite(name), '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
+      hit('discipline', R.WRITE, '区域四', message.redirectWrite(name), '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
       break;
     }
     return;
@@ -816,7 +844,7 @@ function judgeWrite(ctx) {
     // 原地修改判定覆盖全形态(以 -i 开头含后缀形态 -i.bak,短选项串含 i 含组合形态 -pi/-ni);
     // -I(大写 include 目录)不命中;长选项 perl 无 --in-place 形态
     if (words.some((t) => !t.startsWith('--') && (t.startsWith('-i') || /^-[a-zA-Z]*i[a-zA-Z]*$/.test(t)))) {
-      hit('discipline', R.WRITE, message.perlInplace, '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
+      hit('discipline', R.WRITE, '区域四', message.perlInplace, '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
     }
     return;
   }
@@ -838,7 +866,7 @@ function judgeDdWrite(ctx) {
     const cls = ddTargetClass(target);
     if (cls === 'skip') continue;
     if (cls === 'file') {
-      hit('discipline', R.WRITE, message.ddWriteFile, '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
+      hit('discipline', R.WRITE, '区域四', message.ddWriteFile, '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
     }
     break;
   }
@@ -870,7 +898,7 @@ function judgeNestedWrite(ctx) {
         while (p !== null && p.type !== 'command') p = p.parent;
         inner = p !== null ? commandNameOf(p) : '';
       }
-      hit('discipline', R.WRITE, message.redirectWrite(inner || '嵌套'), '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
+      hit('discipline', R.WRITE, '区域四', message.redirectWrite(inner || '嵌套'), '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
     }
   }
 }
@@ -890,7 +918,7 @@ function judgeNestedWrite(ctx) {
 const FALLBACK_OVERWRITE = [
   fallbackDeny(/\brsync\b/, R.OVERWRITE, 'rsync 同步(解析降级备用拦死)'),
   // 裸重定向是形态谓词非命令词, 保持显式(段首/连接符后 > 或 : > 形态)
-  [(t) => /(^|[;&|]\s*)>\s*\S/.test(t) || /(^|[;&|]\s*):\s*>\s*\S/.test(t), () => hit('deny', R.OVERWRITE, '裸重定向清空(解析降级备用拦死)', '彻底不可逆')],
+  [(t) => /(^|[;&|]\s*)>\s*\S/.test(t) || /(^|[;&|]\s*):\s*>\s*\S/.test(t), () => hit('deny', R.OVERWRITE, '', '裸重定向清空(解析降级备用拦死)', '彻底不可逆')],
 ];
 function judgeRsync(ctx) {
   const { name, args } = ctx;
@@ -899,7 +927,7 @@ function judgeRsync(ctx) {
     const hasDelete = words.some((w) => w.startsWith('--delete') || w === '--del' || w === '--remove-source-files');
     const hasDryRun = words.includes('--dry-run') || words.some((w) => /^-[a-zA-Z]*n[a-zA-Z]*$/.test(w));
     if (hasDelete && !hasDryRun) {
-      hit('backup_gate', R.OVERWRITE, message.rsyncDelete, '可逆破坏待备份');
+      hit('backup_gate', R.OVERWRITE, '区域十八', message.rsyncDelete, '可逆破坏待备份');
     }
     return;
   }
@@ -912,12 +940,12 @@ function judgeBareRedirect(ctx) {
     const stCmds = descendantsOfType(st, 'command');
     if (stCmds.length === 0) {
       if (descendantsOfType(st, 'heredoc_redirect').length > 0) continue;
-      hit('backup_gate', R.OVERWRITE, message.bareRedirectFile, '可逆破坏待备份');
+      hit('backup_gate', R.OVERWRITE, '区域十八', message.bareRedirectFile, '可逆破坏待备份');
       break;
     }
     const stName = commandNameOf(stCmds[0]);
     if (/^(:|true|false)$/.test(stName)) {
-      hit('backup_gate', R.OVERWRITE, message.bareRedirectColon(stName), '可逆破坏待备份');
+      hit('backup_gate', R.OVERWRITE, '区域十八', message.bareRedirectColon(stName), '可逆破坏待备份');
       break;
     }
   }
@@ -940,7 +968,7 @@ function judgeEvidence(ctx) {
   if (name === 'head' || name === 'tail') {
     const words = wordTexts(args);
     if (words.some((t) => t.startsWith('-c') || t.startsWith('--bytes'))) {
-      hit('discipline', R.EVIDENCE, message.headTailBytes(name), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
+      hit('discipline', R.EVIDENCE, '区域一', message.headTailBytes(name), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
       return;
     }
     const nums = extractNums(args);
@@ -948,42 +976,42 @@ function judgeEvidence(ctx) {
       // tail -f 持续跟踪非截断(全部数字参与阈值, 与非 -f 分支一致)
       if (nums.length === 0) return;
       const r = isBelowThreshold(nums, gitlogSeen);
-      if (r.truncated) hit('discipline', R.EVIDENCE, message.tailFollow(r.hit ?? nums[0]), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
+      if (r.truncated) hit('discipline', R.EVIDENCE, '区域一', message.tailFollow(r.hit ?? nums[0]), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
       return;
     }
     if (nums.length === 0) {
-      hit('discipline', R.EVIDENCE, message.headTailNoNumber(name), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
+      hit('discipline', R.EVIDENCE, '区域一', message.headTailNoNumber(name), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
       return;
     }
     const r = isBelowThreshold(nums, gitlogSeen);
-    if (r.truncated) hit('discipline', R.EVIDENCE, message.headTailLines(name, r.hit), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
+    if (r.truncated) hit('discipline', R.EVIDENCE, '区域一', message.headTailLines(name, r.hit), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
     return;
   }
   if (name === 'grep' || name === 'rg') {
     const words = wordTexts(args);
     // -v/--invert-match:word 精确匹配(grep -v2 的 -v2 不匹配,实测 tree 结构)
     if (words.includes('--invert-match') || words.some((t) => /^-[a-zA-Z]*v[a-zA-Z]*$/.test(t))) {
-      hit('discipline', R.EVIDENCE, message.grepInvert, '证据筛选', 'filter', DISPLAY_PRIORITY.SINGLE_TOOL);
+      hit('discipline', R.EVIDENCE, '区域二', message.grepInvert, '证据筛选', 'filter', DISPLAY_PRIORITY.SINGLE_TOOL);
     }
     const nums = extractOptionNums(args, ['-m', '--max-count'], false);
     const r = isBelowThreshold(nums, false);
-    if (r.truncated && nums.length > 0) hit('discipline', R.EVIDENCE, message.grepMaxCount, '证据筛选', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
+    if (r.truncated && nums.length > 0) hit('discipline', R.EVIDENCE, '区域一', message.grepMaxCount, '证据筛选', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
     return;
   }
   if (name === 'cut') {
     const words = wordTexts(args);
     // -c 粘连形态(cut -c1-5)也拦--与 head -c 判定统一
     if (words.some((t) => t.startsWith('-c'))) {
-      hit('discipline', R.EVIDENCE, message.cutChars, '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
+      hit('discipline', R.EVIDENCE, '区域一', message.cutChars, '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
     }
     return;
   }
   if (name === 'awk') {
-    hit('discipline', R.EVIDENCE, message.awkDisabled, '证据截断', 'disabled');
+    hit('discipline', R.EVIDENCE, '区域五', message.awkDisabled, '证据截断', 'disabled');
     return;
   }
   if (name === 'sed') {
-    hit('discipline', R.EVIDENCE, message.sedDisabled, '证据截断', 'disabled');
+    hit('discipline', R.EVIDENCE, '区域五', message.sedDisabled, '证据截断', 'disabled');
     return;
   }
 }
@@ -997,7 +1025,7 @@ function judgeFilterCombo(ctx) {
     if (FILTER_TOOLS.test(n)) filterTools++;
   }
   if (filterTools >= THRESHOLD_FILTER_TOOLS) {
-    hit('discipline', R.EVIDENCE, message.filterCombo(filterTools), '证据筛选', 'filter', DISPLAY_PRIORITY.COMBO_FILTER);
+    hit('discipline', R.EVIDENCE, '区域三', message.filterCombo(filterTools), '证据筛选', 'filter', DISPLAY_PRIORITY.COMBO_FILTER);
   }
 }
 
@@ -1018,7 +1046,7 @@ const INLINE_OPT = new Map([ // 解释器→内联 flag 字母集(单一来源,j
 function judgeCodeExec(ctx) {
   const { name, args } = ctx;
   if (name === 'eval') {
-    hit('deny', R.CODE_EXEC, message.codeEval, '任意代码执行');
+    hit('deny', R.CODE_EXEC, '区域十三', message.codeEval, '任意代码执行');
     return;
   }
   // 命令替换由本族 judgeSubstitution 全局处理(主流程最早执行)--不在此重复
@@ -1026,7 +1054,7 @@ function judgeCodeExec(ctx) {
     // -c 判定覆盖组合短选项形态(-xc 含 c 即拦)与粘连形态(sh -c"ls" concatenation 节点 text 含 c,实测);
     // 长选项(-- 开头)不参与(--command 显式处理,其他 -- 开头不误拦)
     if (args.some((a) => isShellCFlag(a.text))) {
-      hit('deny', R.CODE_EXEC, message.codeInlineOption(name), '任意代码执行');
+      hit('deny', R.CODE_EXEC, '区域十三', message.codeInlineOption(name), '任意代码执行');
     }
     return;
   }
@@ -1040,14 +1068,14 @@ function judgeCodeExec(ctx) {
     return t.slice(1).split('').some((ch) => flags.includes(ch));
   });
   if (inlineOpt) {
-    hit('deny', R.CODE_EXEC, message.codeInline(name), '任意代码执行');
+    hit('deny', R.CODE_EXEC, '区域十三', message.codeInline(name), '任意代码执行');
   }
 }
 // 命令替换 $()/反引号:语法树节点检测(任何命令,含双引号内嵌与嵌套--实测);
 // 单引号 raw_string,注释 comment 天然不含此节点,零误拦
 function judgeSubstitution(ctx) {
   if (ctx.hasSubstitution) {
-    hit('deny', R.CODE_EXEC, message.codeSubstitution, '任意代码执行');
+    hit('deny', R.CODE_EXEC, '区域十三', message.codeSubstitution, '任意代码执行');
   }
 }
 // 解释器从 heredoc 读取脚本(sh << EOF / <<EOF sh):脚本内容作为代码执行,内容不可审.
@@ -1075,7 +1103,7 @@ function judgeHeredoc(ctx) {
     }
     hdName = baseName(hdName);
     if (INTERPRETERS.test(hdName)) {
-      hit('deny', R.CODE_EXEC, message.codeHeredoc, '任意代码执行');
+      hit('deny', R.CODE_EXEC, '区域十三', message.codeHeredoc, '任意代码执行');
       break;
     }
   }
@@ -1092,7 +1120,7 @@ function judgeParamInterpreter(ctx) {
       const words = wordTexts(argsOf(cmd));
       for (let i = 0; i < words.length; i++) {
         if (INTERPRETERS.test(baseName(words[i])) && i + 1 < words.length && isShellCFlag(words[i + 1])) {
-          hit('deny', R.CODE_EXEC, message.codeParamInterpreter, '任意代码执行');
+          hit('deny', R.CODE_EXEC, '区域十三', message.codeParamInterpreter, '任意代码执行');
           break;
         }
       }
@@ -1167,7 +1195,7 @@ function analyze(cmdText) {
     // 与语法树路径互斥:r.ok 时走各章 judge 与 stage,此处只服务解析失败,宁拦勿放;
     // 与主表的语义对齐由测试脚本强制降级用例(ANALYZER_MAX_NODES=1 确定性注入)逐表项锁定
     for (const [pred, act] of FALLBACK_TABLE) if (pred(cmdText)) { act(); fallbackDegraded = true; }
-    return finalDecision();
+    return finalDecision(cmdText);
   }
   const root = r.rootNode;
   // hasError 降级树(畸形输入:未闭合引号/未完结构)--官方约定调用方按"无法分析"降级处理:
@@ -1202,7 +1230,7 @@ function analyze(cmdText) {
     // 命令名经 commandNameOf 归一(2b); 空串=空名或动态 -- 内容不可审, 命中 deny 后跳过分派
     let name = commandNameOf(cmd);
     if (name === '') {
-      hit('deny', R.CODE_EXEC, message.codeDynamicName, '内容不可审');
+      hit('deny', R.CODE_EXEC, '区域十三', message.codeDynamicName, '内容不可审');
       continue;
     }
     let args = argsOf(cmd);
@@ -1213,7 +1241,7 @@ function analyze(cmdText) {
       const at = commandAt(wordTexts(args), 0);
       if (at.name === '') {
         if (at.query) continue; // command -v/-V 查询豁免: 放行不分派
-        hit('deny', R.CODE_EXEC, message.peelFailed, '内容不可审');
+        hit('deny', R.CODE_EXEC, '区域十三', message.peelFailed, '内容不可审');
         continue;
       }
       name = at.name;
@@ -1249,7 +1277,7 @@ function analyze(cmdText) {
     for (const [pred, act] of FALLBACK_TABLE) if (pred(cmdText)) { act(); fallbackDegraded = true; }
   }
 
-  return finalDecision();
+  return finalDecision(cmdText);
 }
 
 // ============ 入口 ============
