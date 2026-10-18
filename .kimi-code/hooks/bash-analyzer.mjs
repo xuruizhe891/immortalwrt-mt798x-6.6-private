@@ -316,17 +316,14 @@ function redirsOf(cmdNode) {
 //   不会命中(不可豁免, 宁拦勿放), 宽松触发不被动态阻断(动态不产生豁免效果).
 //   畸形树下引号未闭合时去引号会切错, 切错方向是匹配不中即保守(不豁免/不触发均偏拦或偏放的
 //   既有方向), hasError 补扫兜底. 新增调用只用此函数, 不再手写 filter+map.
-function wordTexts(args) {
-  const out = [];
-  for (const a of args) {
-    if (a.type === 'string' || a.type === 'raw_string') {
-      const t = a.text;
-      out.push(t.length >= 2 ? t.slice(1, -1) : t); // 去外层引号提内容
-      continue;
-    }
-    out.push(a.text); // word/number 与其余 named 节点原样
+function textOf(a) { // 单节点去引号文本(2a 底层单一来源): string/raw_string 去外层引号, word/number 与其余节点原样
+  if (a.type === 'string' || a.type === 'raw_string') {
+    return a.text.length >= 2 ? a.text.slice(1, -1) : a.text;
   }
-  return out;
+  return a.text;
+}
+function wordTexts(args) { // 参数文本数组(2a 消费点入口): 全部经 textOf, 新增调用只用此函数
+  return args.map(textOf);
 }
 function joinedTexts(args) { // 拼接文本单一来源(新增调用只用此函数,不再手写 map+join)
   return args.map((a) => a.text).join(' ');
@@ -377,7 +374,8 @@ function extractOptionNums(args, opts, allowShortNums) {
       if (!Number.isFinite(n)) continue;
       if (a.text.startsWith('-')) { if (allowShortNums) nums.push(Math.abs(n)); continue; }
       const prev = args[i - 1];
-      if (prev !== undefined && prev.type === 'word' && opts.includes(prev.text)) nums.push(Math.abs(n));
+      // 前驱选项名经 textOf 去引号(2a 消费点收口, 引号 "-m" 可命中; 类型限词与字符串节点)
+      if (prev !== undefined && (prev.type === 'word' || prev.type === 'string' || prev.type === 'raw_string') && opts.includes(textOf(prev))) nums.push(Math.abs(n));
       continue;
     }
     if (a.type !== 'word') continue;
