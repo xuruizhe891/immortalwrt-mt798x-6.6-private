@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # kimi-code hook：Bash 命令守卫 + Stop 阻断（tree-sitter-bash 分析层）
 # 职责:Bash 命令拦截(config.toml 当次实测只注册 PreToolUse,matcher=^Bash$)。
-#       Stop 注册已被用户有意撤掉(Stop 注入无法区分会话、会误达其他会话,且与拦截提示重复),
+#       Stop 注册已撤(Stop 注入无法区分会话、会误达其他会话,且与拦截提示重复),
 #       Stop 分支代码保留待恢复,详见 Stop 分支注释;两事件的处理代码同在本文件。
 #       未来新职责（Edit/Write 守卫、工具参数层检查等）= 新写 hook 文件（各自 matcher），
-#       不扩展本文件（用户定的职责边界）
+#       不扩展本文件（既定职责边界）
 # 目的：
 #   1. 机器安全（保护系统）：破坏性命令拦截——按可逆性与授权边界分层（refer_user/deny/backup_gate）
 #   2. 结论可验证（保护分析结论）：截断/筛选/组合拦截（discipline）——本仓库 Wi-Fi 栈是静默失败系统
@@ -21,7 +21,8 @@
 # 已知漏洞面（诚实声明，不伪装完美）：
 #   - fail-open：hook 异常/超时 = 放行（官方设计）——hook 自身 bug 就是安全漏洞，可靠性第一
 #   - 解析降级：tree-sitter 预算耗尽（aborted）时用正则扫描关键危险模式（降级备用），宁拦勿放
-#   - 语义边界：find -exec / xargs 参数级检查按命令参数枚举，bash 语义内无法穷尽（宁拦勿放）
+#   - 语义边界:find -exec / xargs 内层命令经 dispatchInner 全族判定(与顶层同判据);
+#     内层 sudo/doas 链内剥穿找真实命令, 提权本身不单独命中(提权语义待裁决)
 #   - 复杂命令大多放行——原 permission 备用层 v2 引擎下失效
 #     （官方源码实证：addRules 零调用方，[[permission.deny]] 规则不注入运行时），
 #     现防线只剩用户在场
@@ -36,7 +37,7 @@ set -u
 # ---- 受保护工作区的备份映射(备份校验的唯一数据源) ----
 # 每行:备份目录|备份包名模式|工作区标识(放行留痕与日志用)。依据各仓备份脚本与备份目录实况:
 #   旧仓 backup-repo.sh / immortalwrt 仓 backup-repo.sh / kimi-code 仓 kimicode-backup-repo.sh。
-# 校验语义(用户确认):任一工作区有 WINDOW_SEC 内新鲜备份即放行,不区分破坏对象——简单优先
+# 校验语义:任一工作区有 WINDOW_SEC 内新鲜备份即放行,不区分破坏对象——简单优先
 #   (backup_gate 级命令以 git 类为主;三仓备份不可能在窗口内都做完,按目标精确匹配会卡死工作流)。
 # 新鲜备份的判别:备份日志含 verify_tar=ok(备份脚本 tar -tf 完整性校验的结论行;备份日志与备份包
 #   按文件名时间戳配对,不看 out= 行)。无该结论行的备份一律不认,包括历史备份。
@@ -56,7 +57,7 @@ BACKUP_TARGETS="
 BACKUP_DIR_OVERRIDE="${HOOK_BACKUP_DIR:-}"
 MOUNT_POINT="${HOOK_MOUNT_POINT:-/media/rz/284A-3698}"
 WINDOW_SEC=300                          # 备份新鲜度窗口（秒）
-WINDOW_STATE_SEC=7200                   # 状态文件硬窗口 3600-7200 秒（用户定 2 小时，取 7200 上限；下限 3600 为可调预留）
+WINDOW_STATE_SEC=7200                   # 状态文件硬窗口 3600-7200 秒(取 7200 秒即 2 小时为上限;下限 3600 秒为可调预留)
 HOOK_STATE_DIR="${HOOK_STATE_DIR:-/home/rz/.kimi-code/hooklogs}"  # 系统层级一会话一文件目录（按 session_id 分文件，会话隔离）
 HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
 ANALYZER="$HOOK_DIR/bash-analyzer.mjs"
@@ -98,8 +99,7 @@ session=$(payload_field session_id)
 # 用官方 user 消息通道提高 AI 对拦截的重视权重（全部类型统一走此通道）。
 # 防循环：记录一次性 + 官方 stopHookContinuationUsed 锁。
 
-# Stop 注入文案 = 状态文件的 text 字段(判定层生成, 与 PreToolUse 通道同一套, 不搞两套); 
-# 旧的按 action 四段模板已删(文案上移判定层, 见消费段调用处)。
+# Stop 注入文案 = 状态文件的 text 字段(判定层生成, 与 PreToolUse 通道同一套, 不搞两套);
 
 # ==== 状态文件路径决策（读写共用单一来源） ====
 # 优先测试隔离 HOOK_STATE_FILE；否则按 HOOK_STATE_DIR/<session_id>.json；
@@ -155,7 +155,7 @@ extract_field() {  # extract_field <field> <line> —— 输出字段值
 }
 
 # ---- Stop 链路(当前未启用:config.toml 只注册 PreToolUse,本分支不会执行) ----
-# 保留不删(用户确认):状态文件读写与消费逻辑维持原样,恢复启用只需在 config.toml 补
+# 保留不删(未启用备用):状态文件读写与消费逻辑维持原样,恢复启用只需在 config.toml 补
 # [[hooks]] event="Stop" 条目(无 matcher,官方全开全关语义)。已知历史问题:Stop 注入
 # 曾因无法区分会话而误达其他会话,且与拦截提示重复——恢复前先解决这两个问题。
 if [ "$event" = "Stop" ]; then

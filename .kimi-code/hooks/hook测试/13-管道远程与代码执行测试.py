@@ -66,6 +66,11 @@ CASES = [
     # --- judgeHeredoc 数据工具与解释器区分 ---
     dict(desc='数据工具读heredoc放行', cmd='cat << EOF\nx\nEOF',
          fields={'action': 'allow'}, allow=True),
+    # --- perl 内联选项大小写两形态(-E 是 -e 的特性增强等价执行) ---
+    dict(desc='perl大写E内联执行拦', cmd='perl -E "say 1"',
+         fields={'action': 'deny', 'region': 14, 'label': '内联代码执行 perl'}),
+    dict(desc='perl语法检查放行', cmd='perl -c script.pl',
+         fields={'action': 'allow'}, allow=True),
 ]
 
 

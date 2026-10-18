@@ -52,6 +52,31 @@ CASES = [
          fields={'action': 'backup_gate', 'region': 7, 'label': 'mv 移动/覆盖 不带 -n'}),
     dict(desc='路径内f子串不构成选项不误豁免', cmd='mv b-f a',
          fields={'action': 'backup_gate', 'region': 7, 'label': 'mv 移动/覆盖 不带 -n'}),
+    # --- 命令位错位防线(timeout 带值选项与小数时长, xargs 带值选项的值不吞真实命令) ---
+    dict(desc='timeout带k与小数时长仍定位rm', cmd='timeout -k 2 3.5 rm -rf /tmp/x',
+         fields={'action': 'deny', 'region': 6, 'label': '直接删除 rm'}),
+    dict(desc='timeout包装echo放行', cmd='timeout 5 echo hi',
+         fields={'action': 'allow'}, allow=True),
+    dict(desc='xargs分隔符值不吞rm命令位', cmd='xargs -d x rm',
+         fields={'action': 'deny', 'region': 6, 'label': '批量删除 xargs rm/unlink'}),
+    dict(desc='xargs替换串值不吞rm命令位', cmd='xargs -I FOO rm FOO',
+         fields={'action': 'deny', 'region': 6, 'label': '批量删除 xargs rm/unlink'}),
+    dict(desc='xargs参数含rm字样不误拦', cmd='xargs -d x echo rm',
+         fields={'action': 'allow'}, allow=True),
+    # --- 动态命令位不可知一律驳回(find -exec 内层与 commandNameOf 动态同语义) ---
+    dict(desc='find内层动态命令名驳回', cmd='find . -exec $c {} +',
+         fields={'action': 'deny', 'region': 14, 'label': '命令位剥离失败 驳回'}),
+    dict(desc='find正常查询放行', cmd='find . -name x',
+         fields={'action': 'allow'}, allow=True),
+    # --- 内层命令位全族分派(与顶层同判据: 非删除危险命令同样拦) ---
+    dict(desc='find内层reboot系统命令拦', cmd='find . -exec reboot ;',
+         fields={'action': 'deny', 'region': 4, 'label': '系统重启/关机/挂起 reboot'}),
+    dict(desc='find内层mkfs格式化拦', cmd='find . -exec mkfs.ext4 /dev/sdb ;',
+         fields={'action': 'deny', 'region': 8, 'label': '格式化 mkfs'}),
+    dict(desc='find内层xargs删拦截穿两层', cmd='find . -exec xargs rm {} +',
+         fields={'action': 'deny', 'region': 6, 'label': '批量删除 xargs rm/unlink'}),
+    dict(desc='xargs内层xargs删拦截穿两层', cmd='xargs xargs rm',
+         fields={'action': 'deny', 'region': 6, 'label': '批量删除 xargs rm/unlink'}),
 ]
 
 

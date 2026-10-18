@@ -1,7 +1,7 @@
 # hook 三件套维护与阅读手册
 
 > 定位：本目录（`.kimi-code/hooks/`）的完整手册——官方机制的功能限制（官方文档+官方源码双重证据）与本仓三件套（`01-bash-guard.sh` 外壳 / `bash-analyzer.mjs` 判定层 / `test-hooks.sh` 测试集）的阅读与维护方法。浓缩进场规则在同目录 `AGENTS.md`（改动本目录任何文件前必读）；本手册是完整版。
-> 证据纪律：官方机制结论全部标注官方文件路径与行号（官方仓库 `/home/rz/Openwrt Developer/kimi-code`，查证时点 HEAD `491ebd050f`，2026-08-21 当次）；本仓结构结论标注本仓文件行号（2026-08-21 当次实测：sh 356 行 / mjs 972 行 / test 908 行）。行号会漂移——引用前当次 grep/Read 复核，不凭本手册的数字。
+> 证据纪律：官方机制结论全部标注官方文件路径与行号（官方仓库 `/home/rz/Openwrt Developer/kimi-code`，查证时点 HEAD `491ebd050f`，2026-08-21 当次）；本仓结构结论标注本仓文件行号（2026-10-19 当次实测：sh 420 行 / mjs 1429 行 / test-hooks.sh 937 行 / tree-sitter 4306 行 / 分区测试 17 文件 344 条(2026-10-19 当次 wc)）。行号会漂移——引用前当次 grep/Read 复核，不凭本手册的数字。
 > 知识来源：官方源码第一、官方文档第二、历史手册（`tmp/ai-sessions/hook文档中转-20260820/` 下 0814 变更历史与 0815 维护指南，非永久保留物）只作线索；本手册吸收其有效知识并全部经当次复核。
 > 节导览：1 官方机制与功能限制 / 2 三件套结构 / 3 阅读路径 / 4 维护规程（含修补方法论） / 5 已知边界与失败模式（事故完整记录） / 6 设计决策与用户裁决链 / 7 变更历史脉络 / 8 证据出处与查证命令。
 
@@ -38,7 +38,7 @@
 
 ### 1.3 事件清单与可阻断事件
 
-事件枚举 21 种（`internal/types.ts:3-24`）：PreToolUse、PostToolUse、PostToolUseFailure、PermissionRequest、PermissionResult、UserPromptSubmit、UserPromptQueued、TurnStarted、Stop、StopFailure、Interrupt、SessionStart、SessionEnd、SessionHeartbeat、SubagentStart、SubagentStop、TaskStarted、PreCompact、PostCompact、Notification。
+事件枚举 20 种(当次实测 types.ts HOOK_EVENT_TYPES, 2026-10-18)（`internal/types.ts:3-24`）：PreToolUse、PostToolUse、PostToolUseFailure、PermissionRequest、PermissionResult、UserPromptSubmit、UserPromptQueued、TurnStarted、Stop、StopFailure、Interrupt、SessionStart、SessionEnd、SessionHeartbeat、SubagentStart、SubagentStop、TaskStarted、PreCompact、PostCompact、Notification。
 
 **可阻断的只有三个**（返回值影响主流程；其余全是 fireAndForget 观察型——`agentExternalHooksService.ts:118-132` 的 fireAndForget 包装）：
 
@@ -48,7 +48,7 @@
 | `UserPromptSubmit` | 用户提交的文本 | 阻断后本轮不调模型 | :192-201、:341-393 |
 | `Stop` | 空字符串 | 模型准备结束本轮时触发；阻断后 reason 作为 **role:user 消息注入**上下文并排队续跑 | :235-266 |
 
-其余 18 种事件的返回被完全忽略（官方文档 hooks.md:95-97 与源码一致）。本仓用到两个：PreToolUse（命令拦截）与 Stop（阻断防"换方式重试"）。
+其余 17 种事件的返回被完全忽略（官方文档 hooks.md:95-97 与源码一致）。本仓用到两个：PreToolUse（命令拦截）与 Stop（阻断防"换方式重试"）。
 
 matcher 是 JavaScript 正则，匹配目标因事件而异（见上表）；**非法正则静默永不匹配**（无报错）。同事件多条规则并行运行、任一阻断即阻断；command 完全相同的规则只运行一次（官方文档 53 行）。
 
@@ -58,7 +58,7 @@ matcher 是 JavaScript 正则，匹配目标因事件而异（见上表）；**�
 
 `[[hooks]]` 每条只允许四个字段：`event`（必填，事件枚举之一）/ `matcher`（可选，正则）/ `command`（必填，非空字符串）/ `timeout`（可选，整数 1-600）——schema 是 `.strict()`（:10-17）。**多写任何字段或 timeout 超上限，整个 hooks 段校验失败被静默丢弃，hook 完全失效**——历史事故实证：timeout 写 6000 导致 hook 失效而 258 个模拟用例全绿（模拟测试验证不了 config 加载层）。
 
-本仓当前接线（`/home/rz/.kimi-code/config.toml` 当次实测，514-523 行）：两条 `[[hooks]]`——`PreToolUse` matcher `^Bash$` timeout 599 + `Stop` 无 matcher timeout 599，command 均指向本仓 `01-bash-guard.sh`。`[[hooks]]` 变更需重启 CLI 生效（仓内 AGENTS.md 登记口径，本轮未复验）；改完必须走真实链路验证（4.6 节）。
+本仓当前接线（`/home/rz/.kimi-code/config.toml` 当次实测，530-534 行）：一条 `[[hooks]]`(2026-10-18 当次实测)——`PreToolUse` matcher `^Bash$` timeout 599;Stop 注册已撤(sh 头注同口径)，command 指向本仓 `01-bash-guard.sh`。`[[hooks]]` 变更需重启 CLI 生效（仓内 AGENTS.md 登记口径，本轮未复验）；改完必须走真实链路验证（4.6 节）。
 
 ### 1.5 Stop 事件的注入机制（本仓第二通道的原理）
 
@@ -79,7 +79,7 @@ matcher 是 JavaScript 正则，匹配目标因事件而异（见上表）；**�
 
 证据：官方包 `packages/tree-sitter-bash/`（README 273 行当次全读；包全部 git 历史仅一笔 `e55608845`，2026-07-28，PR #2016——本仓拷贝无更新缺口）。
 
-- **是什么**：纯 TypeScript bash 解析器（无运行时依赖、无 wasm），命名节点类型与 tree-sitter-bash 0.25.0 一一对应，官方为"agent 侧命令权限分析"打造（README:5）。本仓拷贝其构建产物 dist 为 `tree-sitter-bash.mjs`（4112 行；sha256 `fcf39babb0c252c0e6751641874cb39375485e1827e3c379cfd8ce14083292cc`，2026-08-21 与官方 dist/index.mjs 逐字节对账一致）。
+- **是什么**：纯 TypeScript bash 解析器（无运行时依赖、无 wasm），命名节点类型与 tree-sitter-bash 0.25.0 一一对应，官方为"agent 侧命令权限分析"打造（README:5）。本仓拷贝其构建产物 dist 为 `tree-sitter-bash.mjs`（4306 行；sha256 `7448adb3a712368911f24bd00ab062e818b1de733571fa905cb7235920631221`，2026-10-18 与官方 dist/index.mjs 逐字节对账一致）。
 - **行为契约**（README:9-11、:62-74）：**永不抛错**——预算耗尽返回 `{ok:false, reason:'aborted'}`；畸形输入（未闭合引号/未完结构）返回降级树 `{ok:true, hasError:true}`（部分节点保留，无法恢复的包进 ERROR 节点）；内部异常最后防线降级为单 ERROR 子节点树。官方根 AGENTS.md 明确要求：**调用方必须把 aborted/hasError 树当作"无法分析"并降级处理**——本仓落实为：aborted 走降级表（宁拦勿放）、hasError 正常判定后追加降级表补扫（2.3 节）。
 - **预算语义**（README:51-60）：预算限制总工作量而非输入大小——数百 KB 字符串/heredoc 正常解析（节点少）；触发中止需病态节点数输入（MB 级 case 语句、数万算术表达式）。默认预算 50ms/50000 节点；本仓用 **200ms/50000**（官方性能节：100KB 现实脚本 20-60ms、与 50ms 同量级，官方建议解析整脚本时提高 timeoutMs；本仓单行命令场景 200ms 余量充足）。可用环境变量 `ANALYZER_TIMEOUT_MS`/`ANALYZER_MAX_NODES` 覆盖（测试强制降级用）。
 - **深度上限**（README:41-49）：`MAX_SUBSTITUTION_DEPTH=150`（命令替换嵌套）/ `MAX_PARSE_DEPTH=500` / `MAX_SCAN_DEPTH=1024`——病态嵌套局部降级（ERROR 节点）而不是栈溢出。
@@ -87,80 +87,133 @@ matcher 是 JavaScript 正则，匹配目标因事件而异（见上表）；**�
 - **已知差异**（README:76-253，与参考实现 79 组 pinned 差异）：与本仓判定直接相关的一处——**前缀 heredoc（`<<EOF cat`）在本解析器正常解析、参考实现报错**——judgeHeredoc 的前缀形态判定正依赖此行为。差异面存在性登记，不逐项核对。
 - **不要修改这个文件**：dist 拷贝改了无法与官方同步；需要修复时去官方仓查证、整体替换、重新对账 hash。
 
+#### 1.7.1 源码文件地图与节点 API(2026-10-19 当次实测官方仓)
+
+上文 bullet 是 README 面的结论;本小节是源码面事实, 文件行数为当次 wc, 行号漂移复核命令见第 8 节。
+
+文件地图(全部位于 `packages/tree-sitter-bash/src/`):
+
+| 文件 | 行数 | 职责 |
+|---|---|---|
+| index.ts | 4 | 导出聚合 -- node/budget/parse/grammar 四模块 |
+| parse.ts | 46 | parse 入口, ParseResult 判别联合, 退出契约三条(见上文行为契约 bullet) |
+| node.ts | 121 | SyntaxNode 接口, SyntaxNodeBuilder, descendantsOfType |
+| budget.ts | 69 | ParseBudget/Aborted, tick 每节点计数加时限检查, progress 只查时限(长扫描循环用) |
+| grammar.ts | 134 | 静态语法表 -- FILE_REDIRECT_OPERATORS 11 个(grammar.ts:17, 含 0.25.0 解析不了但真实 bash 的 <>)、SPECIAL_VARIABLES 9 个(grammar.ts:7)、声明/unset 关键字、保留字、表达式优先级与操作符表 |
+| parser.ts | 3787 | 递归下降核心 -- 一语法规则一方法(parseList/parsePipeline/parseCommand...), 节点范围与子布局对齐 tree-sitter-bash 0.25.0 |
+| lexer.ts | 839 | 词法与平衡扫描(MAX_SCAN_DEPTH=1024, lexer.ts:99) |
+
+dist 打包只含 `dist/index.mjs`(package.json 的 files 仅 `["dist"]`) -- 权限判定文件(bashGuard/dangerous-command-ask)天然不在解析器包内, 拷贝 dist 作同步对象是保守行为。
+
+节点 API 要点(node.ts 1-121):
+
+- SyntaxNode 字段:type/text/startIndex/endIndex/isNamed/parent/children/namedChildren。
+- 与 tree-sitter 的刻意偏差:偏移是 UTF-16 码元(非 UTF-8 字节);text 创建时预计算, 恒等于 source.slice(startIndex, endIndex)。
+- children 含匿名节点(标点/关键字), namedChildren 只命名节点;descendantsOfType 只遍历命名后代(不含 root 自身), 显式栈防深树爆栈(node.ts 104-121)。
+- 判定层依赖的节点类型字符串 12 个(command/command_name/word/number/file_redirect/heredoc_redirect/command_substitution/process_substitution/variable_assignment/simple_expansion/redirected_statement/pipeline)与 tree-sitter-bash 0.25.0 命名一一对应(node.ts 1-4);判定层经 dist 拷贝 import { parse, descendantsOfType } 消费这棵树。
+- 深度守卫(上限值 2026-10-19 当次 grep 实测):词级替换 MAX_SUBSTITUTION_DEPTH=150(parser.ts:79);复合命令 scopeDepth、${} 嵌套 literalDepth、表达式括号 exprDepth 三者共用 MAX_PARSE_DEPTH=500(parser.ts:67);超限是局部降级(ERROR 节点或复合关键字回落普通命令), 不爆栈不整体放弃。实测参照(2026-10-18): 4 层命令替换嵌套正常解析, 8 层触发降级 -- degraded:true 正是深度机制与 hasError 补扫的组合。
+
+#### 1.7.2 树形构造细节十三条(2026-10-19 当次实测官方仓, 均影响判定层)
+
+判定层的提取与归属逻辑按这些树形行为适配;读 redirsOf/argsOf/wordTexts/judgeHeredoc 等函数注释里的"实测树形"类声明时, 回本节对照。
+
+1. heredoc_redirect 吞入行剩余(parser.ts 1805 swallowAfterHeredoc):行上的参数/重定向/管道尾/&& || 尾/;/& 后续语句全部嵌入 heredoc_redirect 节点(参考语法同此, 为树无重叠)。`cat <<E; echo x` 的 echo x 也在该节点内 -- 判定层取本命令直接子重定向与 label 归属须按嵌套关系处理, redirsOf 只取父恰为 redirected_statement 的直接子、不跨层上溯即为此;judgeHeredoc 后缀形态与 judgeBareRedirect 的 heredoc 排除同样依赖此节点结构。
+2. 一行一个 heredoc(parser.ts 1789 parseBrokenHeredoc):同行第二个 << 降级 ERROR 不排队 body, 后继行按普通命令解析。
+3. file_redirect 目标贪心(parser.ts 1694 parseFileRedirect):命令名之后的重定向贪吃目标词(`cmd > out arg` 的 arg 归重定向不是参数), 前缀位置恰吃一个(`> a cmd x` 的 cmd 仍是命令名) -- redirsOf 目标取第一个词即按此。
+4. command 子布局(parser.ts 1438 parseCommand):[前缀(variable_assignment/前缀重定向), command_name(一个 literal 子), 参数词, 内联 herestring, 尾随 subshell];trailing 重定向由 redirected_statement 包裹;`foo (ls)` 的 subshell 是 command 子 -- 参数提取须排除非词子节点(argsOf 的跳过清单据此)。
+5. 词的多片形态(parser.ts 1948 parseLiteralPieces):多片包 concatenation, 单片直返;`$"..."` 起始是 translated_string;纯数字片是 number。concatenation 不是 word, 词提取遇到按动态处理(官方 literalText 对它返回 undefined 丢弃) -- 本仓 wordTexts 按同语义四形态收口(word/number/raw_string/string 提文本, 其余节点按原样整词不拆静态片段)。
+6. $(< file) 特殊形态(parser.ts 2654 parseCommandSubstitution):内层为纯 file_redirect/herestring 的 redirected_statement 时拆壳, file_redirect 直挂 command_substitution -- judgeNestedWrite 须识别无 redirected_statement 包装的直挂形态。
+7. 无名前缀组装(parser.ts 1533 assembleNamelessPrefix):纯赋值是 variable_assignments(多)/variable_assignment(单), 赋值与重定向混合是 redirected_statement, 均无 command 节点 -- variable_assignment 会进 args(gitSubcmdIdx 特意跳过), `> out` 纯形态走 judgeBareRedirect。
+8. 扫描层六类干扰防护(lexer.ts 271 scanBalancedStatements 定义, 注释 242-270):case 模式收尾的 ) 不计数(词法近似语句位置, `echo case` 不混淆), heredoc body 整体跳过, (( 算术整体跳过(防左移 << 误判 heredoc), 注释行跳过(透过续行回溯判断前导), ${}/$[] 平衡跳过, [ ]/[[ ]] 平衡跳过 -- heredoc 树形正确性的基础, 官方 2026-10-15 构建的扫描层修复即这六类。
+9. 深度超限三形态:词级替换超 MAX_SUBSTITUTION_DEPTH 返回 ERROR 加 hasError(parser.ts 302 parseScopedStatements);复合关键字超 MAX_PARSE_DEPTH 回落普通命令(parser.ts 545 parseCompoundGuarded);subshell 超深按 token 跳到匹配右括号, 词内括号不干扰计数(parser.ts 593 parseSubshell)。
+10. case_item 内 esac 不作参数(parser.ts 1481-1482, caseItemDepth 计数):解析器已知近似, case 内命令以 esac 为参数时在此截断。
+11. 前缀赋值禁用保留字解读(parser.ts 494-497 注释, parseStatementCore 498):`x=1 if ...` 的 if 是普通词 -- 影响 VAR= 剥离与关键字判定的交互面。
+12. heredoc_body 内容(parser.ts 3694 parseHeredocContent):quoted delimiter 的 body 不解析内容(completeHeredocs 的 1887 行分支);body 内 $' 非 ANSI-C;每个裸块(含开头)成 heredoc_content 节点。
+13. materialize(parser.ts 3759):Frame 树两遍转 SyntaxNodeBuilder(先建节点后挂子), 显式栈防深树, 不再计预算。
+
+#### 1.7.3 官方权限判定文件参照(名单对照源, 2026-10-19 当次实测)
+
+改本仓名单(EXEC_WRAPPERS/INTERPRETERS/带值选项双表等)时对照这两个官方文件;两文件同名名单自身漂移(下表照实登记), 对照整理而不照搬。
+
+- bashGuard.ts(523 行, packages/agent-core-v2/src/features/tower/):Tower 保护区 veto 专用, 解析失败即 veto(与本仓降级宁拦勿放同向)。名单(当次逐项实测):PRIVILEGE_WRAPPERS=sudo/doas;PRIVILEGE_VALUE_OPTIONS 18 项(9 对短长选项, 与本仓 PRIV_VALUE_OPTS 逐项一致);LAUNCH_WRAPPERS 7 词 env/command/exec/nohup/builtin/nice/time;WRAPPER_VALUE_OPTIONS 13 项(与本仓 WRAP_VALUE_OPTS 逐项一致);NESTED_SHELLS=sh/bash/dash/zsh/ksh/ash(-c 载荷递归解析)。动态操作数 DYNAMIC_OPERAND=/[$`*?[\]{}]/(374 行);normalizeCommandName=basename 加小写加去 .exe(本仓 commandNameOf 归一出处)。
+- dangerous-command-ask.ts(377 行, packages/agent-core-v2/src/agent/permissionPolicy/policies/):ask=UI 权限请求(本仓四档改名的对照根源);解析失败降 unanalyzable(yolo 模式放行, 非 yolo 询问);嵌套 shell 深度 MAX_NESTED_SHELL_DEPTH=4(17 行)。与 bashGuard 的同名名单漂移(当次实测):LAUNCH_WRAPPERS 6 词无 time;WRAPPER_VALUE_OPTIONS 9 项;动态操作数 UNSAFE_OPERAND=/[$`*?[\]~]/(19 行, 含 ~ 不含 {})。危险名单:SIMPLE_DANGEROUS_COMMANDS 11 词(27-39 行: shutdown/halt/poweroff/reboot/bcdedit/diskpart/format/restart-computer/stop-computer/mkfs/wipefs)加 mkfs. 前缀变体(257 行);init|telinit 并判、参数含 0 或 6 拦(260-265 行);systemctl 危险子命令 4 词 poweroff/reboot/halt/kexec(87-92 行)加 SYSTEMCTL_VALUE_OPTIONS=-H/--host/-M/--machine(94 行);dd 仅拦 of= 指向非白名单设备 -- DD_SAFE_DEVICE_TARGETS 8 项(96-105 行, of= 指向普通文件不拦);rm 操作数全在 /tmp 与 /temp 且无 .. 时豁免(RM_SAFE_TEMP_ROOTS 两根, 107 行);command -v/-V 查询豁免(214-220 行, 本仓 isCommandQuery 出处; 仅此文件有, bashGuard 无 -- 官方两文件名单漂移第三处)。
+- 与本仓的有意差异(不照搬的理由):busybox 官方剥 applet 递归(250-255 行), 本仓词级直拦(不解析, 宁拦勿放);嵌套 shell 与 eval 官方递归解析载荷内容, 本仓内联代码一刀切(内容不可审一律拦);动态操作数官方按 dropped 放行 git 路径, 本仓剥离失败驳回;dd 豁免集合官方是安全白名单语义(DD_SAFE), 本仓 isDevNull 是零信息输出设备语义 -- 双向差异已登记于 isDevNull 注释。
+
 ---
 
 ## 2. 本仓三件套的结构
 
-> 本节回答"我们的代码长什么样"。行号为 2026-08-21 当次实测（sh 356 / mjs 972 / test 908 行），漂移后以当次 grep 为准。
+> 本节回答"我们的代码长什么样"。行号为 2026-10-19 当次实测（sh 420 / mjs 1429 / test-hooks.sh 937 / tree-sitter 4306 行, 分区测试 344 条(2026-10-19 当次 wc)），漂移后以当次 grep 为准。
 
 ### 2.1 文件地图与数据流
 
 ```
-config.toml [[hooks]]（PreToolUse ^Bash$ / Stop）
-        │  stdin JSON
-        ▼
-01-bash-guard.sh（外壳，356 行）
-        │  PreToolUse 时：printf '%s' "$cmd" | node bash-analyzer.mjs
-        ▼
-bash-analyzer.mjs（判定层，972 行）── import ./tree-sitter-bash.mjs（官方解析器 dist 拷贝，4112 行，不改）
-        │  stdout JSON {action, region, label, reason} 或 {action:"allow"}
-        ▼
-01-bash-guard.sh 裁决：ask/dead/backup(外壳做备份校验)/soft → exit 2 + stderr 文案 + 拦截日志 + 写状态文件
-        │  Stop 事件时：读状态文件 → 有本会话未消费记录 → exit 2 + 四段警告（注入 user 消息）
-        ▼
-test-hooks.sh（测试集，908 行，474 用例）——开发期行为契约
+config.toml [[hooks]](PreToolUse matcher ^Bash$, 当次实测一条, timeout 599)
+        |  stdin JSON
+        v
+01-bash-guard.sh(外壳,420 行)
+        |  PreToolUse 时: printf ... cmd ... | node bash-analyzer.mjs
+        v
+bash-analyzer.mjs(判定层,1429 行) -- import ./tree-sitter-bash.mjs(官方解析器 dist 拷贝,4306 行,不改)
+        |  stdout JSON {action, region, label, reason, kind, degraded, text} 或 {action:"allow", degraded}
+        v
+01-bash-guard.sh 裁决(case 字面量分派 refer_user/deny/backup_gate/discipline;backup_gate 由外壳做备份校验)
+        拦截 = exit 2 + stderr 输出判定层 text + 拦截日志 + 写状态文件;放行 = exit 0
+        |  Stop 事件(当前未注册, 代码保留): 读状态文件有本会话未消费记录 -> exit 2 + text 注入
+        v
+hook测试/ 分区测试(17 文件 344 条, 代码区一文件) + test-hooks.sh(旧测试集, 最后处理)
 ```
 
-- `01-bash-guard.sh`——外壳：payload JSON 解析、调分析器、备份校验（backup 级）、裁决输出、拦截日志（`logs/hook-拦截日志-请勿删除.md`）、Stop 状态文件读写。职责边界（用户定）：只管 Bash 命令守卫与 Stop 阻断；未来新职责（Edit/Write 守卫等）= 新写 hook 文件，不扩展本文件。
-- `bash-analyzer.mjs`——判定层：tree-sitter 语法树 + 危险族轴心规则。全部"这条命令拦不拦、拦成什么"的判断在这里。
-- `tree-sitter-bash.mjs`——官方解析器 dist 拷贝（1.7 节）。**供应商文件，不改**。
-- `test-hooks.sh`——测试集：判定层 action 精确断言 + 外壳协议断言 + Stop 链路。**改判定层后必须在仓内现役位置跑全量 PASS**。
-- `AGENTS.md`——浓缩进场规则（自动注入）；本手册是完整版。
-- `*.bak-*` / `*.copy-*`——历史快照与工作副本，未跟踪，非现役；现役以无后缀文件为准。
+- `01-bash-guard.sh` -- 外壳:payload JSON 解析、调分析器、备份校验(backup_gate 级)、裁决输出、拦截与放行日志(`logs/hook-拦截日志-请勿删除.md`)、Stop 状态文件读写。职责边界:只管 Bash 命令守卫与 Stop 阻断;未来新职责(Edit/Write 守卫等)= 新写 hook 文件,不扩展本文件。
+- `bash-analyzer.mjs` -- 判定层:tree-sitter 语法树 + 危险族轴心规则。全部"这条命令拦不拦、拦成什么"的判断在这里,含 text 教学文案生成(TPL 模板表)。
+- `tree-sitter-bash.mjs` -- 官方解析器 dist 拷贝(1.7 节)。**供应商文件,不改**。
+- `hook测试/` -- 分区测试(现役主力验收):按代码区一文件,危险与正当成对,断言 returncode 与 stdout JSON。
+- `test-hooks.sh` -- 旧测试集:依赖重构前代码,按用户裁决全部改造完成后最后处理。
+- `AGENTS.md` -- 浓缩进场规则(自动注入);本手册是完整版。
+- `*.bak-*` / `*.copy-*` -- 历史快照与工作副本,未跟踪,非现役;现役以无后缀文件为准。
 
-### 2.2 `01-bash-guard.sh` 外壳分段导读（356 行）
+### 2.2 `01-bash-guard.sh` 外壳分段导读(420 行, 2026-10-19 当次)
 
-| 段 | 行号（当次） | 干什么 |
+| 段 | 行号(当次) | 干什么 |
 |---|---|---|
-| 头注 | 1-30 | 职责/目的/架构/已知漏洞面/协议——注释即当前状态完整描述 |
-| 常量 | 33-40 | 备份路径、窗口（WINDOW_SEC=300 备份新鲜度；WINDOW_STATE_SEC=7200 状态文件硬窗口）、HOOK_STATE_DIR（/tmp/hook拦截，一会话一文件）、分析器路径 |
-| payload_field | 47-64 | stdin JSON 四字段提取，jq/sed 双路径单一来源（新增字段只加 case 分支） |
-| emit_stop_warning | 91-127 | Stop 注入消息模板：按 action 分派输出四段警告（点名命令/依据/为何不能/正确做法）。改 Stop 文案只改这里 |
-| state_file_path / writeback_state_file / extract_field | 133-175 | 状态文件路径决策（读写共用）、写回（matched/expired 共用）、记录字段提取（jq/sed 双路径） |
-| Stop 消费循环 | 177-232 | 逐行读本会话状态文件：本会话+窗口内→注入警告并 exit 2；窗口外→静默清理；异会话→保留写回；损坏行→清理 |
-| PreToolUse 主链 | 234-355 | 234 行非 Bash 工具放行 → 276 行调分析器（空输出放行=fail-open 备用）→ analysis_field 提取 → 裁决四分支：ask(309)/dead(315)/backup(321，外壳做挂载+有 tar+300 秒窗口三段校验)/soft(344) → intercept_exit 写日志+exit 2 |
-| record_veto / intercept_exit | 243-271 | 拦截记录写状态文件（供 Stop 消费；空 session 不写）；拦截日志（命令限长 400 字符压换行） |
+| 头注 | 1-32 | 职责/目的/架构/已知漏洞面/临时停用/协议;Stop 注册已撤口径(config 当次一条) |
+| 常量 | 35-62 | 备份映射三仓/窗口(300 备份, 7200 状态)/HOOK_STATE_DIR(默认 ~/.kimi-code/hooklogs)/分析器路径 |
+| payload_field | 64-90 | stdin JSON 四字段提取,jq/sed 双路径单一来源(新增字段只加 case 分支) |
+| 状态文件路径与提取 | 103-154 | state_file_path 决策、writeback 写回、extract_field 字段提取(jq/sed 双路径, text 贪婪取末字段依赖其 JSON 末位) |
+| Stop 消费(未启用) | 156-221 | 逐行消费四分支:本会话窗口内注入 text 并 exit 2 / 窗口外静默清理 / 异会话保留 / 损坏行清理 |
+| PreToolUse 主链 | 223-347 | 非 Bash 放行 -> 调分析器(空输出放行 fail-open)-> analysis_field 七字段提取(jq/sed 双路径) |
+| 裁决 case | 349-418 | 四档字面量分派:拦截档输出判定层 text;backup_gate 三态校验(未挂载/无备份/超窗口);`*)` 兜底 fail-open |
+| 留痕函数 | 235-303 | record_veto(状态文件七字段)/record_allow 放行依据/region_desc 区域 1-15 文字/intercept_exit 拦截日志 |
 
-外壳设计要点：全部字段提取走双路径（jq 优先、sed 备用——无 jq 环境降级）；backup 级的"备份校验"只在外壳做（判定层无文件系统能力），所以**降级表对 backup 类命令拦死**（降级时无校验能力，宁拦勿放）。
+外壳设计要点:全部字段提取走双路径(jq 优先、sed 备用);backup_gate 的备份校验只在外壳做(判定层无文件系统能力),所以降级表对 backup 类命令拦死(降级时无校验能力, 宁拦勿放);PreToolUse 与 Stop 消费的文案同源(判定层 text 字段, 单一文案两通道)。
 
-### 2.3 `bash-analyzer.mjs` 判定层导读（972 行，危险族轴心）
+### 2.3 `bash-analyzer.mjs` 判定层导读(1429 行, 危险族轴心, 2026-10-18 当次)
 
-组织结构一句话：**14 个危险族各一章（按 region 协议数字 1-14 排序），每族集中该族全部判定——命令形态 judge + 跨命令形态 stage + 解析降级表项 FALLBACK_族名；共享机制在文件前部的共享层。**
+组织结构一句话:**共享层集中全部可复用机制(TPL 文案表/FORMS 形态表/R 协议号/命中收集/树提取/参数工具/命令位定位/git 子命令提取/阈值/降级表区域), 15 个危险族各一章(按 region 协议数字 1-15 序)各集中该族判定(judge 加非分派 stage 加降级表指针), 主流程三阶段编排;文案生成在判定层(TPL), 外壳只执行 text。**
 
-| 区 | 行号（当次） | 内容 |
-|---|---|---|
-| 头注 | 1-13 | 组织结构说明、拦截级别语义、region 协议声明 |
-| 共享层 | 17-194 | R 常量（region 协议值，含细分名）/ 命中收集四桶（hits + PRIORITY ask>dead>backup>soft + hit 每桶只记第一个 + finalDecision）/ 树提取（argsOf/commandNameOf/baseName/redirsOf）/ 参数工具（wordTexts/joinedTexts/isDevNull/extractNums/optionWordsBeforeDashDash/isBelowThreshold 阈值单一来源 300/50）/ 执行器剥离族（EXEC_WRAPPERS/INTERPRETERS/isExecCandidate/findExecCandidateIndex/peelExecChain/unwrapExecHeredocName） |
-| 14 个族章 | 196-832 | 每族统一格式：族注（防什么/级别理由/命中点清单/降级表项）+ 判定函数 + FALLBACK_族名 常量 |
-| 分派表 | 834-862 | COMMAND_RULES（命令名→judge 数组，支持双挂：sed=-i 写入+-n 证据、dd=块设备+文件、perl=-pi+-e）+ DEFAULT_JUDGES（未登记命令走 PRIV/REMOTE/SYSTEM/STORAGE/KILL/OVERWRITE 六族） |
-| 主流程 | 863-963 | FALLBACK_TABLE 汇总（各族降级项拼接，顺序有语义：同 action 桶先命中者胜）+ analyze 四段：解析 → 阶段一（命令替换全局）→ 阶段二（逐命令分派）→ 阶段三（跨命令判定）→ hasError 补扫 → finalDecision |
-| 入口 | 965-972 | stdin 读入、analyze、stdout JSON |
+| 区 | 内容 |
+|---|---|
+| 头注 | 输出协议七字段与跨文件同步要求/数据流/共享层表清单/15 族口径/拦截级别语义 |
+| 共享层 | TPL 17 模板(文案唯一出处)/R 协议号 1-15(含细分名)/hits 四桶与裁决序/FORMS 50 形态(命中元数据单点定义)/hit 与 finalDecision(桶内归并加展示优先级加 text 生成)/降级表区域(10 组表项 + fallbackDeny 构造)/树提取(argsOf/commandNameOf/redirsOf)/参数工具(textOf/wordTexts/数字提取双函数(extractNums/extractOptionNums)/isBelowThreshold 阈值 300 与 50)/git 子命令提取(gitSubcmdIdx/gitSubcmd/isGitLogCmd)/命令位定位(commandAt 名单法) |
+| 15 个族章 | 每族统一格式:族注(防什么/级别理由/命中点/降级指针)+ 判定函数; dd 与 perl 与 git 双挂分派 |
+| 分派表 | COMMAND_RULES(命令名到 judge 数组, 双挂形态按数组序执行)+ DEFAULT_JUDGES(未登记命令走 PRIV/REMOTE/SYSTEM/STORAGE/KILL/OVERWRITE 六族) |
+| 主流程 | 解析(aborted 走降级分支置 degraded)-> 阶段一命令替换全局 -> 阶段二逐命令分派(空名动态 deny/查询豁免/执行器剥链) -> 阶段三跨命令六 stage -> hasError 补扫(置 degraded) -> finalDecision |
+| 入口 | stdin 读入、analyze、stdout JSON |
 
-读代码的三个入口：
+读代码的三个入口:
 
-1. **region 数字是跨进程协议**：外壳按"区域N"写拦截日志、按 region=11 区分写入类——值不可变；代码内用 R 常量名（DESTROY_TRUNCATE/GIT_PUSH/GIT_CLEAN 等细分名值同协议数字，注释如实声明）。
-2. **命中收集语义**：`hit()` 每桶只记第一个命中——同族内多个判定命中同一 action 时先命中者胜（label 取先命中的）；`finalDecision()` 按 ask>dead>backup>soft 优先级出最终裁决。judge 之间因此有顺序语义（分派表数组顺序=同桶先命中序）。
-3. **双路径设计**：正常路径（语法树判定）+ 降级路径（aborted 时 FALLBACK_TABLE 正则扫原始串，宁拦勿放）+ hasError 补扫（畸形树判定后追加降级表扫描，只填空桶）。降级与主表的语义对齐由测试脚本强制降级用例（ANALYZER_MAX_NODES=1 确定性注入）逐表项锁定。
+1. **region 数字是跨进程协议**:外壳按"区域N"写拦截日志、按 region=11 区分写入类--值不可变;代码内用 R 常量名(DESTROY_TRUNCATE/GIT_PUSH/GIT_CLEAN 等细分名值同协议数字, 注释如实声明)。
+2. **命中收集语义**:hit(FORMS.形态, label 实参) 只写形态名, action/region/kind/priority/reason/模板全部取自 FORMS 表;finalDecision 桶序定裁决(refer_user>deny>backup_gate>discipline), 桶内按展示优先级归并--同 kind 同 label 重复合并, 多命中以 "; " 拼接, 协议字段取归并后首命中。
+3. **双路径设计**:正常路径(语法树判定)+ 降级路径(aborted 时 FALLBACK_TABLE 扫原始串, 宁拦勿放)+ hasError 补扫(畸形树判定后追加降级表扫描); degraded 在进入任一降级路径时即置位(裁决 A, allow 也带)。降级与主表的语义对齐由强制降级用例(ANALYZER_MAX_NODES=1)逐表项锁定。
 
-### 2.4 `test-hooks.sh` 测试集导读（908 行，474 用例）
+### 2.4 测试体系(2026-10-18 当次)
 
-- 判定层用例（JUDGE_CASES 表驱动）：按 14 危险族分组（与 mjs 族章同序），每条断言"命令 → 精确 action 级别"（不是只断言拦/不拦——历史教训：只断言 exit 2 时 mv -f 误判 backup 也会 PASS）。每组头注释只写已覆盖维度与已知盲区（纪律：**不得自报"全维度覆盖"**——维度清单外的形态永远存在）。
-- 强制降级同源校验段：ANALYZER_MAX_NODES=1 强制走降级分支，逐表项断言与语法树路径同 action。
-- 外壳协议用例：exit code + 拦截日志行数 before/after 双断言（防分析器崩溃 fail-open 假通过）。
-- Stop 链路用例 12 组：状态文件写入/消费/多槽/异会话/超窗口/损坏行/转义保留/空 session。
-- 跑法：`cd .kimi-code/hooks && bash test-hooks.sh`，汇总行"结果: N PASS / 0 FAIL"，非零 exit 即有失败。
+- **分区测试 `hook测试/`(现役主力验收)**:17 个文件按代码区一文件(mjs 十四区 + sh 三区, 当次实跑合计 344 条)。纪律:每用例断言 returncode=0 且 stdout 可解析为含 action 的 JSON(防分析器崩溃 fail-open 假通过);危险与正当成对;降级用例逐 FALLBACK_TABLE 表项配形。跑法:`cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done`。
+- **行为对照**:改前基线逐条对照(83 条行为对照加 16 条降级对照, 覆盖四桶与降级全表项;对照脚本断言 returncode 与 JSON 可解析, 白名单登记有意变化)。
+- **`test-hooks.sh`(937 行, 旧测试集)**:依赖重构前代码, 按用户裁决在全部改造完成后最后处理(用例失效检查、修正、全量跑);当前不作为验收依据。
+- **真实链路四步**(签字环节):见 4.6 节, 改动 config.toml 或 hook 文件后不可省。
 
-### 2.5 `tree-sitter-bash.mjs`（4112 行）——供应商文件
+### 2.5 `tree-sitter-bash.mjs`（4306 行）——供应商文件
 
 不改、不读内容（除非追查解析行为本身）。身份核验：`sha256sum` 应对上 1.7 节的值；与官方同步状态的复核命令见第 8 节。
 
@@ -170,22 +223,22 @@ test-hooks.sh（测试集，908 行，474 用例）——开发期行为契约
 
 ### 3.1 追一条命令的完整判定链
 
-以 `git push origin main` 为例：
+以 `git push origin main` 为例:
 
-1. config.toml 的 PreToolUse 条目（matcher `^Bash$` 命中）→ 外壳启动。
-2. 外壳 `payload_field command` 提取命令串（sh:66）→ `node bash-analyzer.mjs`（sh:276）。
-3. mjs 主流程 `analyze`：解析成语法树 → 阶段二逐命令分派：`baseName` 得 `git` → 查 COMMAND_RULES → `judgeGit`（mjs:484）→ `gitSubcmd` 识别子命令 `push` → 查 GIT_TABLE（mjs:465-483）→ push 行动作 ask、无 `--dry-run` 豁免 → `hit('ask', R.GIT_PUSH, ...)`。
-4. `finalDecision` 出 ask → 外壳裁决分支 ask（sh:309）→ record_veto 写状态文件 + stderr 警告 + intercept_exit 写拦截日志 + exit 2。
-5. CLI 收到 exit 2 → 工具不执行，stderr 写回 AI 上下文。
-6. 模型想结束本轮时触发 Stop → 外壳读状态文件命中本会话记录 → emit_stop_warning 四段警告 exit 2 → CLI 注入 user 消息。
+1. config.toml 的 PreToolUse 条目(matcher `^Bash$` 命中)→ 外壳启动。
+2. 外壳 `payload_field command` 提取命令串 → `node bash-analyzer.mjs`。
+3. mjs 主流程 `analyze`:解析成语法树 → 阶段二逐命令分派:commandNameOf 得 `git` → 查 COMMAND_RULES → `judgeGit` → gitSubcmd 识别子命令 `push` → 查 GIT_TABLE → push 行 refer_user、无 `--dry-run` 豁免 → `hit(FORMS.gitPush)`(形态携带 region/kind/reason/模板)。
+4. `finalDecision` 出 refer_user, 用形态携带的模板生成 text → 外壳裁决 case refer_user → record_veto 写状态文件(含 text)+ stderr 输出 text + intercept_exit 写拦截日志 + exit 2。
+5. CLI 收到 exit 2 → 工具不执行,stderr(text 全文)写回 AI 上下文。
+6. 模型想结束本轮时触发 Stop(当前未注册, 恢复注册后生效)→ 外壳读状态文件命中本会话记录 → exit 2 并输出记录中的 text → CLI 注入 user 消息。
 
 ### 3.2 追一族危险的全部判定
 
-只看一族章。例：STORAGE 族（mjs:370-414）——族注写清防什么（mkfs/parted/fdisk/dd of=/dev/）、级别理由（dead=毁备份的载体）、命中点（judgeStorage 名单 + judgeDdStorage 的 dd 分支 + 降级表 FALLBACK_STORAGE）、分派表挂法（`dd` 双挂 STORAGE+WRITE）。一族三件套（judge/stage/fallback）在同一章内，不用全文跳。
+只看一族章。例：STORAGE 族（mjs:790-828）——族注写清防什么（mkfs/parted/fdisk/dd of=/dev/）、级别理由（deny=毁备份的载体）、命中点（judgeStorage 名单 + judgeDdStorage 的 dd 分支 + 降级表 FALLBACK_STORAGE）、分派表挂法（`dd` 双挂 STORAGE+WRITE）。一族三件套（judge/stage/fallback）在同一章内，不用全文跳。
 
 ### 3.3 追一个判定在降级路径的行为
 
-降级表项在族章内（FALLBACK_族名）；主流程汇总拼接（mjs:865-875）——前 8 项保持历史相对序（顺序语义：同桶先命中者胜），后续族项按族序追加。判定降级行为时对照主表谓词读（注释要求带参数谓词与主表触发条件对齐，如 FALLBACK_GIT 的 branch/tag 项只在带强制/删除参数时拦）。
+降级表项集中在共享层降级表区域(FALLBACK_族名, 族章留指针);主流程经 FALLBACK_TABLE 拼接(mjs:272-283)——拼接序保持迁移前相对序, 先命中者胜。判定降级行为时按命令词级语义读(降级粗粒度: 词出现即拦, 不做参数级细分, 与主表精确谓词的差异是有意取舍)。
 
 ---
 
@@ -195,23 +248,23 @@ test-hooks.sh（测试集，908 行，474 用例）——开发期行为契约
 
 ### 4.1 加一条拦截规则
 
-1. **定位族**：新形态属于哪个危险族 → 该族章内加判定（命令形态加 judge、跨命令形态加 stage、降级形态加 FALLBACK_族名表项）。新危险族：region 编号追加不插入（协议稳定），新写族章。
-2. **写判定**：命中调用 `hit(action, R.族名, label, reason)`——label 是给 AI/用户看的完整句子（含正确做法提示），reason 是短分类。
-3. **写测试**：test-hooks.sh 对应族组加用例——**危险与正当成对写**（每个拦截形态配放行反例）；"用例全过"只证明已覆盖形态正确，不证明未覆盖形态正确——发现漏拦/误拦先写反例实测再改。
-4. **跑全量**：`bash test-hooks.sh` 全 PASS 才算完成。
+1. **定位族**：新形态属于哪个危险族 → 该族章内加判定（命令形态加 judge、非分派形态加 stage、降级形态加共享层降级表区域的 FALLBACK_族名表项）。新危险族：region 编号追加不插入（协议稳定），新写族章。
+2. **写判定**：命中调用 `hit(FORMS.形态名, label 实参)`;action/region/kind/priority/reason/模板在 FORMS 表对应形态行单点定义, 新形态先在 FORMS 登记再调用——label 是给 AI/用户看的完整句子（含正确做法提示），reason 是短分类。
+3. **写测试**：hook测试/ 对应区文件加用例(所在区无文件时按 序号-区域名-测试.py 新建)——**危险与正当成对写**（每个拦截形态配放行反例）；"用例全过"只证明已覆盖形态正确，不证明未覆盖形态正确——发现漏拦/误拦先写反例实测再改。
+4. **跑全量**：`cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done` 全 PASS 才算完成。
 5. **验证真实链路**：4.6 节四步。
 
 ### 4.2 改阈值/窗口/名单
 
-- mjs 侧：`THRESHOLD_LINES`（300，head/tail）/ `THRESHOLD_GITLOG`（50，git log）在共享层 isBelowThreshold 上方单一来源；名单（EXEC_WRAPPERS/INTERPRETERS/FILTER_TOOLS/WRITE_CMDS/INLINE_OPT/GIT_TABLE）各有消费点注释——改名单前先 grep 名单名确认全部消费点。
-- sh 侧：`WINDOW_SEC`（300 备份窗口）/ `WINDOW_STATE_SEC`（7200 状态窗口）/ 路径常量在 sh:33-40。
+- mjs 侧：`THRESHOLD_LINES`（300，head/tail）/ `THRESHOLD_GITLOG`（50，git log）在共享层 isBelowThreshold 上方单一来源；名单（EXEC_WRAPPERS/INTERPRETERS/FILTER_TOOLS/WRITE_CMDS/INLINE_OPT/GIT_TABLE/STORAGE_FORMAT/STORAGE_PARTITION/PRIV_VALUE_OPTS/WRAP_VALUE_OPTS）各有消费点注释——改名单前先 grep 名单名确认全部消费点。
+- sh 侧：`WINDOW_SEC`（300 备份窗口）/ `WINDOW_STATE_SEC`（7200 状态窗口）/ 路径常量在 sh:35-62。
 - 阈值有边界用例（49/50、299/300），改后跑全量。
 
 ### 4.3 改拦截文案
 
-- PreToolUse 即时文案：外壳裁决四分支的 echo（sh:309-353）。
-- Stop 注入文案：`emit_stop_warning` 单一定义（sh:91-127）。
-- 两通道文案不同是设计（拦截时简洁、最终警告完整），同步修改时两边都看。
+- 文案唯一出处:mjs 的 TPL 模板表(共享层文件头)。PreToolUse 与 Stop 两通道共用判定层 text 字段——外壳只输出 text, 不自带拦截文案。
+- 改文案 = 改 TPL 对应模板函数;降级警告段 = TPL.degradeWarn(degraded 时由 finalDecision 追加一次);备份校验三态文案在 sh 裁决 case(区域十六, 校验结果是 sh 独有信息)。
+- 形态与模板的绑定看 FORMS 表的 tpl 字段(查某形态用哪个文案, grep FORMS 表一处可得)。
 
 ### 4.4 重构还是修补（先问四问，记录再动手）
 
@@ -251,14 +304,16 @@ test-hooks.sh（测试集，908 行，474 用例）——开发期行为契约
 
 ### 5.1 当前已知边界（当次有效）
 
-- **fail-open**：hook 自身异常/超时/分析器输出不可解析 = 放行（官方设计 + 外壳 sh:275-278 备用放行）。hook 自身 bug 就是安全漏洞——可靠性优先于拦截面。
-- **解析降级面**：aborted 时降级表只扫登记过的形态（18 项），未登记形态（如证据截断类）降级时不拦——已知面；正常 AI 命令触发降级的概率极低（官方实测离预算约 4 个数量级）。
+- **fail-open**：hook 自身异常/超时/分析器输出不可解析 = 放行（官方设计 + 外壳 sh:313-315 备用放行）。hook 自身 bug 就是安全漏洞——可靠性优先于拦截面。
+- **解析降级面**：aborted 时降级表只扫登记过的形态（10 组表项），未登记形态（如证据截断类）降级时不拦——已知面；正常 AI 命令触发降级的概率极低（官方实测离预算约 4 个数量级）。
 - **多级包装降级不覆盖**：FALLBACK_PIPE_EXEC 只认直接管道解释器与经单级执行器两形态（注释如实登记）。
 - **rsync 判定面（当前完整状态）**：触发集合 = --delete 前缀族 + --del 别名 + --remove-source-files（发送端删源）；豁免 = --dry-run/-n；`--force`/`--max-delete` 是删除族修饰（无独立删除动作）不在触发集合；主表逐参数判定、降级表谓词词边界化——路径等参数值含选项字样不参与判定（拼接子串匹配已于 8/21 全部消除：git 族 48575793cc、kill/rsync 族同日）。
 - **形态枚举不完**：`curl -XHEAD` 等罕见粘连、`sh -crm` 无引号粘连（与文件名形态无法区分）等——登记不覆盖。
 - **permission 备用层失效**：v2 引擎下 `[[permission.rules]]` 不生效（1.6 节）——复杂命令的备用层只剩用户在场。
-- **Stop 状态文件**：已结束会话的未消费记录残留至 /tmp 重启自清（零消费风险）；undo 不改变 session_id——已回滚操作的拦截记录仍匹配当前会话（Stop 消费段注释如实声明）。
+- **Stop 状态文件**：已结束会话的未消费记录在 hooklogs 目录残留至 Stop 窗口外静默清理（零消费风险）；undo 不改变 session_id——已回滚操作的拦截记录仍匹配当前会话（Stop 消费段注释如实声明）。
 - **sed 降级路径提取边界**：无 jq 环境下 sed 不校验 JSON 合法性、cmd 含双引号时提取截断（extract_field 注释登记）。
+- **2026-10-19 内层 sudo 提权裁决(已实施)**:第一性原理 -- refer_user 判据是授权(谁有权执行), sudo 恒触发授权轴;风险事实并存时逐事实命中、归并取桶序(跨桶取首桶);sudo/doas 是包装+授权越界, 与纯包装(env/nice)不同类. 裁决:补命中 -- find/xargs 命令位链上的 sudo/doas hit privilege, find -exec sudo rm 归 refer_user 与顶层同档(一致性原则);非包装命令参数内的 sudo 不误伤. 实测 387 条测试全过.
+- **2026-10-19 bug 评估裁决执行记录**:1) perl -pie 归 WRITE 档(SUFFIX_START 后缀语义); 2) 裸 >> 与 : >> 不判清空(isClearRedirect 只认 > 系); 3) merge --abort/bisect reset/rebase --abort 统一 backup_gate 不设豁免(用户裁决:只要移动 HEAD/工作区都去备份, rebase --abort 豁免已去除); 4) parted print 查询豁免; 5) find -name 文件名参数误拦消除(judgeParamInterpreter 删除, 并入 dispatchInner); 6) command --version 查询豁免; 7) cut -f 拦截(裁决反转既有放行断言, 测试已更新); 8) find/xargs 内层全族判定(dispatchInner, 与顶层同判据). 上述 8 项已实施并 383 条测试全过.
 
 ### 5.2 失败模式记录（历史事故完整记录，每条都是真实事故；素材源：0814 变更历史第四节与 0815 维护指南第十节，本节为当次复核后的完整固化）
 
@@ -344,9 +399,9 @@ test-hooks.sh（测试集，908 行，474 用例）——开发期行为契约
 
 ### 6.1 拦截级别的语义与演化
 
-现行四动作（mjs 头注 8-9 行）：**ask=交还用户**（AI 会话无权执行）；**dead=备份也解除不了**（彻底不可逆）；**backup=备份能解除**（外壳做 300 秒新鲜备份校验后放行）；**soft=证据纪律**（截断/筛选/写入强制）。
+现行四动作（2026-10-18 起用新名, mjs 文件头协议注释;旧名 ask/dead/backup/soft 已废弃）：**refer_user=交还用户**（AI 会话无权执行）；**deny=备份也解除不了**（彻底不可逆）；**backup_gate=备份能解除**（外壳做 300 秒新鲜备份校验后放行）；**discipline=证据纪律**（截断/筛选/写入强制）。
 
-分层依据的定稿语义（8/14 用户定稿）：按**可逆性与授权边界**分层，不按命令类型。两个维度的正交关系（8/21 推导定型）：**ask/dead 的区分是"谁有权执行"，dead/backup 的区分才是"备份能否解除"**——git push 是 ask 不是 dead：发布远端不可逆、远端不受本机备份控制（备份解除不了），但语义是"交还用户"（仓库与上游单向 pull-only，发布由用户决定；用户原意：仓库被当作数据库实体，整库历史发布到远端不可逆且远端不可控，与 curl 单文件外发不同级不同族）。
+分层依据的定稿语义（8/14 用户定稿）：按**可逆性与授权边界**分层，不按命令类型。两个维度的正交关系（8/21 推导定型）：**refer_user/deny 的区分是"谁有权执行"，deny/backup_gate 的区分才是"备份能否解除"**——git push 是 refer_user 不是 deny：发布远端不可逆、远端不受本机备份控制（备份解除不了），但语义是"交还用户"（仓库与上游单向 pull-only，发布由用户决定；用户原意：仓库被当作数据库实体，整库历史发布到远端不可逆且远端不可控，与 curl 单文件外发不同级不同族）。
 
 用户修正实例（8/14 当日两次）：gc/prune/reflog 从拦死层移备份层（备份 tar 含 .git 可恢复）；rm 递归从备份层升拦死层（批量删除误操作成本最高，防手滑）。
 
@@ -359,7 +414,7 @@ sudo 与拦死层的区别（设计理由）：sudo 是**权限问题**（操作
 | rm 全形态拦死 | 直接删除不可逆、不区分位置；删文件请用 gio trash 丢回收站 |
 | unlink 拦死 | 与 rm 单文件同语义（POSIX unlink=删除单个文件） |
 | truncate 备份后放行 | 清空内容非删除文件，有正当用途（清空日志）、无 gio trash 替代；降级路径拦死（无校验能力） |
-| mv -f/--force 拦死 | 目标旧内容不可逆丢失；默认 mv/mv -n 放行（mv 兼有正当用途，只拦强制覆盖） |
+| mv 不带 -n 拦(backup_gate) | 实测默认 mv 即覆盖(含纯重命名), 静态判定看不到目标是否存在;mv -n/--no-clobber 无损替代直接放行(2026-10-18 现役口径, 取代本表旧记录"只拦强制覆盖") |
 | crontab -r 拦死 | 删全部定时任务（含 6 小时自动备份任务）——crontab 配置不在仓库备份范围内，备份解除不了；无商量空间 |
 | sudo/su/pkexec 拦截语义 | 提示 AI 停下来向用户说明（AI 会话没密码提不了权），不是防提权 |
 | ssh/scp 拦截语义 | AI 无远程凭据，提示停下交用户 |
@@ -379,6 +434,15 @@ sudo 与拦死层的区别（设计理由）：sudo 是**权限问题**（操作
 | backup 路径归属盲区登记不动 | 8/21 裁决：与 rm 一律拦截不做路径区分同一原则——不增加复杂性；仓外路径走 backup 通道的盲区登记为已知缺口 |
 | 重构只在结构失效时 | 用户原则："我要求不合理就重构"——需求与结构不匹配时才重构；需求合理但实现有缺陷时修补；补丁堆到极限才重构 |
 | rsync 删除族覆盖 | 8/21 裁决：--del（--delete-during 别名）与 --remove-source-files 纳入拦截面（backup 级）；--force/--max-delete 为修饰族不单独拦；改动一次性修好，不叠补丁 |
+| 四档改名 | 2026-10-18:refer_user/deny/backup_gate/discipline 取代 ask/dead/backup/soft, 与官方权限词解耦 |
+| degraded 置位语义 | 2026-10-18 裁决 A:进入降级路径(aborted 分支或 hasError 补扫)即置位, 不以表项命中为条件 |
+| 命中形态表重组 | 2026-10-18:hit(FORMS.形态, label) 两参, 元数据 FORMS 单点;文案序号出代码, TPL 语义名单点 |
+| git log 条数判定归 EVIDENCE 族 | 2026-10-18 方案二:git 子命令提取下沉共享层, 判定移 judgeEvidence 的 git 分支, 提取与判定分离 |
+| git log 管道 grep -m 同阈值 | 2026-10-18 方案二:与 head/tail 同上下文同取值(gitlogSeen 参与分档), 消同函数两取值不一致 |
+| wipefs 词级直拦 | 2026-10-18:存储签名擦除入主表加降级表, 查询形态同拦(不解析参数, 与词级直拦同一取舍) |
+| apt 拦截定位 | 2026-10-18:单独给 AI 提示的独立设计, 与权限无关;apt-get 不纳入 |
+| head/tail 查询词豁免 | 2026-10-18:--help/--version 是工具查询不构成截断, 放行 |
+| 参数位置解释器全词扫 | 2026-10-18:解释器词之后全扫 isShellCFlag, 与主流程 judgeCodeExec 同语义(隔一个选项不豁免) |
 
 ### 6.3 hook 目的的认识论（为什么连截断/筛选都要拦）
 
@@ -387,7 +451,7 @@ sudo 与拦死层的区别（设计理由）：sudo 是**权限问题**（操作
 由此 hook 的拦截是三层反预设机制：
 
 1. **机器安全**（破坏性拦截）——反"操作可以随便做"的预设；
-2. **结论可验证**（截断/筛选/组合拦截，soft）——反"我知道什么重要"的预设：多级过滤基于"我知道什么重要"的假设，而系统不告诉你什么重要（重要性被静默失效抹平）——**组合筛选（一次筛多个）= 预设的多重叠加 = 证据破坏最大化 = 用户强调最该屏蔽的形态**；
+2. **结论可验证**（截断/筛选/组合拦截，discipline）——反"我知道什么重要"的预设：多级过滤基于"我知道什么重要"的假设，而系统不告诉你什么重要（重要性被静默失效抹平）——**组合筛选（一次筛多个）= 预设的多重叠加 = 证据破坏最大化 = 用户强调最该屏蔽的形态**；
 3. **hook 自身治理**（名单单一来源/匹配源原则/测试矩阵/行为对照/每轮验证）——反"规则够了"的预设。
 
 拦截优先级排序（8/21 用户定的权威排序）：最核心防 AI 走近路导致返工（截断/筛选/写入强制等证据纪律面）；其次拦截高危（删除文件、无备份 git 操作、日常看似不高危但实际高危的）；重启/关机类最危险但日常极少用，属长尾风险预防；curl 类按效率权衡放松。
@@ -399,7 +463,7 @@ hook 的组织轴心历经四代，每代更换的触发都是旧轴心的结构
 1. **枚举期**（6/21 出生版-8/14）：规则按发现顺序堆叠——补丁堆。
 2. **五层架构**（8/14 定稿）：按可逆性与授权边界分五层——解决"级别凭什么"的问题。
 3. **区域化**（8/15）：区域=命令族平行容器（编号仅组织用途，不区分重要性——重要性是主观判断会漂移，可逆性是客观标准）；新增命令族=追加新区域不插入；裁决动作分层与区域顺序解耦。解决"规则在哪"的问题。
-4. **危险族轴心**（8/21，现行）：14 危险族各一章，族内集中命令形态+跨命令形态+降级表项——解决"一族危险的全部判定无法枚举"的问题（judgeAux 六族混装、judgeDelete/judgeWrite 三族混装的结构失效）。
+4. **危险族轴心**（8/21，现行）：15 危险族各一章(8/21 定稿时 14 族, 2026-10-18 补 APT 族成 15)，族内集中命令形态与非分派判定(降级表项集中共享层, 族章留指针)——解决"一族危险的全部判定无法枚举"的问题（judgeAux 六族混装、judgeDelete/judgeWrite 三族混装的结构失效）。
 
 辅助决策（同期）：git 子命令提取（git -C 形态曾致 12 条规则整体失效）；全局执行无仓库门控（cwd 是 bootstrap cwd 不可靠，8/7 事故）；dry-run/abort 全局例外删除改分支级（全局例外曾致 rm -rf x --dry-run 绕过漏洞）。
 
@@ -411,7 +475,7 @@ hook 的组织轴心历经四代，每代更换的触发都是旧轴心的结构
 
 ### 7.1 演化主线（行数与结构口径）
 
-行数主线：79（出生版）→ 260 → 299 → 572 → 647（彻底重写）→ 1023（词法扫描器）→ 1054 → 951（孤儿版）→ 931（精简重构）→ 307+737（sh+mjs 分离，tree-sitter 迁移）→ 351/353+753/785（收敛轮）→ 356+952+892（族轴心，8/21 日间）→ 356+972+908（族轴心+kill/rsync 参数级与删除族补齐，2026-08-21 当次实测）。
+行数主线：79（出生版）→ 260 → 299 → 572 → 647（彻底重写）→ 1023（词法扫描器）→ 1054 → 951（孤儿版）→ 931（精简重构）→ 307+737（sh+mjs 分离，tree-sitter 迁移）→ 351/353+753/785（收敛轮）→ 356+952+892（族轴心，8/21 日间）→ 356+972+908（族轴心+kill/rsync 参数级与删除族补齐，2026-08-21 当次实测） -> 420+1429+937(2026-10-19 注释整治后, 当次 wc)。
 
 结构主线：规则组织从"枚举"→"分类"→"可逆性分层"→"区域容器"→"常量集中"→"命令位置提取（词法扫描器）"→"语法树（官方解析器）"→"危险族轴心"。
 
@@ -458,13 +522,15 @@ hook 的组织轴心历经四代，每代更换的触发都是旧轴心的结构
 |---|---|
 | hook 协议（退出码/超时/fail-open） | `packages/agent-core-v2/src/features/externalHooks/internal/runHook.ts`（241 行） |
 | config schema（四字段/timeout 上限） | 同目录 `configSection.ts`（36 行） |
-| 事件枚举 | 同目录 `internal/types.ts`（HOOK_EVENT_TYPES，21 种） |
+| 事件枚举 | 同目录 `internal/types.ts`（HOOK_EVENT_TYPES，20 种） |
 | 可阻断事件与 Stop 注入 | 同目录 `agent/agentExternalHooksService.ts`（476 行） |
 | permission 层是否仍失效 | `grep -rn "addRules" --include="*.ts" packages/ apps/`——生产调用方应为零 |
 | 官方 hooks 文档 | `docs/zh/customization/hooks.md`（163 行）；线上 https://moonshotai.github.io/kimi-code/zh/customization/hooks.html |
 | 解析器包是否有更新 | `git log -- packages/tree-sitter-bash`——历史应仍只有 e55608845 一笔 |
 | 解析器行为契约/预算/差异 | `packages/tree-sitter-bash/README.md`（273 行） |
-| 本仓拷贝与官方对账 | `sha256sum .kimi-code/hooks/tree-sitter-bash.mjs` 对 `fcf39bab…`；官方 dist 是构建产物（不入 git），需官方仓本地构建后对账 |
+| 本仓拷贝与官方对账 | `sha256sum .kimi-code/hooks/tree-sitter-bash.mjs` 对 `7448adb3…`；官方 dist 是构建产物（不入 git），需官方仓本地构建后对账 |
 | 本仓拦截实况 | `logs/hook-拦截日志-请勿删除.md`（每次拦截追加一行：时间/区域/规则/命令/原因） |
+| tree-sitter 源码面(文件行数/深度常量) | `wc -l packages/tree-sitter-bash/src/*.ts`;深度常量 `grep -rn "MAX_.*DEPTH" packages/tree-sitter-bash/src/` |
+| 官方权限判定文件(名单对照源) | `packages/agent-core-v2/src/features/tower/bashGuard.ts` 加 `packages/agent-core-v2/src/agent/permissionPolicy/policies/dangerous-command-ask.ts` |
 
 历史档案：hook 演化史与事故过程记录（非永久保留物，只作线索）在 `tmp/ai-sessions/hook文档中转-20260820/`（0814 变更历史 386 行 / 0815 维护指南 326 行等 31 份）；当前状态以本目录 `AGENTS.md`、本手册与代码注释为准。

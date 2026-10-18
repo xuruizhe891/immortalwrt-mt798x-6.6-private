@@ -57,6 +57,16 @@ CASES = [
          fields={'action': 'allow'}, allow=True),
     dict(desc='crontab编辑放行', cmd='crontab -e',
          fields={'action': 'allow'}, allow=True),
+    # --- systemctl 关机 target 形态(与子命令词同语义, 词级判定) ---
+    dict(desc='systemctl isolate reboot.target命中', cmd='systemctl isolate reboot.target',
+         fields={'action': 'deny', 'region': 4, 'label': '系统重启/关机/挂起 systemctl 子命令'}),
+    dict(desc='systemctl isolate poweroff.target命中', cmd='systemctl isolate poweroff.target',
+         fields={'action': 'deny', 'region': 4, 'label': '系统重启/关机/挂起 systemctl 子命令'}),
+    dict(desc='systemctl普通target放行', cmd='systemctl start foo.target',
+         fields={'action': 'allow'}, allow=True),
+    # --- crontab 空内容安装(装空 crontab 等价删除全部定时任务) ---
+    dict(desc='crontab空内容安装命中', cmd='crontab /dev/null',
+         fields={'action': 'deny', 'region': 5, 'label': '删除全部定时任务 crontab 空内容安装'}),
 ]
 
 

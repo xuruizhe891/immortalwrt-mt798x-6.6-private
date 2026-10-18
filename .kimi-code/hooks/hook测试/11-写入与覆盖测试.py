@@ -71,6 +71,29 @@ CASES = [
          fields={'action': 'allow'}, allow=True),
     dict(desc='rsync普通同步放行', cmd='rsync -r a/ b/',
          fields={'action': 'allow'}, allow=True),
+    # --- 重定向目标动态节点(变量/拼接)同样计入写入(目标提取不限词类型) ---
+    dict(desc='重定向到变量目标命中写入', cmd='echo x > $out',
+         fields={'action': 'discipline', 'region': 11, 'label': 'echo 重定向写入'}),
+    dict(desc='重定向到拼接目标命中写入', cmd='echo x > pre_$y',
+         fields={'action': 'discipline', 'region': 11, 'label': 'echo 重定向写入'}),
+    dict(desc='嵌套内写到变量目标归属内层', cmd='cat <(sort > $out)',
+         fields={'action': 'discipline', 'region': 11, 'label': 'sort 重定向写入'}),
+    dict(desc='重定向到空设备放行', cmd='echo x > /dev/null',
+         fields={'action': 'allow'}, allow=True),
+    # --- dd 多 of= 后置普通文件目标归写入族(与 09 区块设备方向成对) ---
+    dict(desc='dd后置普通文件目标归写入', cmd='dd of=/dev/sda of=/tmp/f',
+         fields={'action': 'discipline', 'region': 11, 'label': 'dd of= 写文件'}),
+    # --- perl -i 后缀语义(-pie 是原地修改不是内联执行) ---
+    dict(desc='perl原地后缀e归写入档', cmd="perl -pie 's/a/b/' f",
+         fields={'action': 'discipline', 'region': 11, 'kind': 'write',
+                 'label': 'perl 原地修改 -i'}),
+    # --- 裸追加不清空(清空语义只认 > 系操作符) ---
+    dict(desc='裸追加重定向放行', cmd='>> /tmp/f',
+         fields={'action': 'allow'}, allow=True),
+    dict(desc='冒号追加重定向放行', cmd=': >> /tmp/f',
+         fields={'action': 'allow'}, allow=True),
+    dict(desc='裸清空重定向仍拦', cmd='> /tmp/f',
+         fields={'action': 'backup_gate', 'region': 12, 'label': '裸重定向清空 > file'}),
 ]
 
 

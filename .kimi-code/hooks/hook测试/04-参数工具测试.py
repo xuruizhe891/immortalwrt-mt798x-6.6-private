@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# 区域测试 04:参数工具(判定层 textOf / wordTexts / isDevNull / ddTargetClass / firstDdTarget
+# 区域测试 04:参数工具(判定层 textOf / wordTexts / isDevNull / ddTargetClass / lastDdTarget
 #   / extractNums / extractOptionNums / optionWordsBeforeDashDash / isBelowThreshold)
 # 断言依据: bash-analyzer.mjs 参数工具区域当次重读代码(阈值与名单当行值).
 # 纪律: 无风险测试(只喂分析器 stdin); 断言 returncode=0 且 stdout 可解析.
@@ -17,14 +17,14 @@ CASES = [
          fields={'action': 'allow'}, allow=True),
     dict(desc='tee到devfd数字属空设备豁免', cmd='echo hi | tee /dev/fd/1',
          fields={'action': 'allow'}, allow=True),
-    # --- firstDdTarget(收口函数): 分类互斥与跳过继续 ---
+    # --- lastDdTarget(收口函数): 分类互斥与取最后 of= 项(dd 重复赋值最后一项生效) ---
     dict(desc='dd块设备目标归存储拦截', cmd='dd if=/dev/zero of=/dev/sda1',
          fields={'action': 'deny', 'region': 8, 'label': '向块设备写入 dd of=/dev/'}),
     dict(desc='dd普通文件目标归写入纪律', cmd='dd if=/dev/zero of=/tmp/f',
          fields={'action': 'discipline', 'region': 11, 'label': 'dd of= 写文件', 'kind': 'write'}),
     dict(desc='dd的of空格形态取后一词为目标', cmd='dd of= /tmp/f',
          fields={'action': 'discipline', 'region': 11, 'label': 'dd of= 写文件'}),
-    dict(desc='dd首目标豁免时继续找次目标', cmd='dd of=/dev/null of=/tmp/f',
+    dict(desc='dd后置普通文件目标生效', cmd='dd of=/dev/null of=/tmp/f',
          fields={'action': 'discipline', 'region': 11, 'label': 'dd of= 写文件'}),
     dict(desc='dd无of目标放行', cmd='dd if=/dev/zero',
          fields={'action': 'allow'}, allow=True),

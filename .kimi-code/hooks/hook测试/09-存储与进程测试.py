@@ -17,6 +17,12 @@ CASES = [
          fields={'action': 'deny', 'region': 8, 'label': '格式化 mkfs'}),
     dict(desc='mkdosfs同族格式化命中', cmd='mkdosfs /dev/sda2',
          fields={'action': 'deny', 'region': 8, 'label': '格式化 mkfs'}),
+    dict(desc='wipefs擦签名词级命中', cmd='wipefs /dev/sda2',
+         fields={'action': 'deny', 'region': 8, 'label': '擦除存储签名 wipefs'}),
+    dict(desc='wipefs查询形态同拦词级直拦', cmd='wipefs -l /dev/sda2',
+         fields={'action': 'deny', 'region': 8, 'label': '擦除存储签名 wipefs'}),
+    dict(desc='存储组非名单命令放行', cmd='lsblk',
+         fields={'action': 'allow'}, allow=True),
     # --- judgeStorage 分区组(含 fdisk 变体与查询豁免) ---
     dict(desc='parted分区操作命中', cmd='parted /dev/sda mkpart',
          fields={'action': 'deny', 'region': 8, 'label': '分区操作 parted'}),
@@ -59,6 +65,18 @@ CASES = [
          fields={'action': 'deny', 'region': 9, 'label': '强制杀进程 pkill'}),
     dict(desc='killall按名杀进程命中', cmd='killall node',
          fields={'action': 'deny', 'region': 9, 'label': '强制杀进程 killall'}),
+    dict(desc='killall5按名杀进程命中', cmd='killall5 -9',
+         fields={'action': 'deny', 'region': 9, 'label': '强制杀进程 killall5'}),
+    # --- dd 多 of= 取最后一个生效(GNU dd 语义: 毁盘目标在后不能漏, 空设备在后不能误拦) ---
+    dict(desc='dd后置块设备目标命中', cmd='dd of=/tmp/f of=/dev/sda',
+         fields={'action': 'deny', 'region': 8, 'label': '向块设备写入 dd of=/dev/'}),
+    dict(desc='dd后置空设备目标放行', cmd='dd of=/dev/sda of=/dev/null',
+         fields={'action': 'allow'}, allow=True),
+    # --- parted print 只读查询豁免(与 fdisk -l 对称) ---
+    dict(desc='parted print只读查询放行', cmd='parted /dev/sda print',
+         fields={'action': 'allow'}, allow=True),
+    dict(desc='parted写操作仍拦', cmd='parted /dev/sda mklabel gpt',
+         fields={'action': 'deny', 'region': 8, 'label': '分区操作 parted'}),
 ]
 
 

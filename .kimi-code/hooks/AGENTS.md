@@ -4,10 +4,11 @@
 
 ## 文件地图
 
-- `01-bash-guard.sh` —— hook 外壳：处理两个官方事件（PreToolUse matcher=^Bash$ 命令拦截、Stop 阻断防换方式重试）。职责：payload JSON 解析、调分析器、备份校验、裁决输出、拦截日志、Stop 状态文件消费。config.toml 两条 [[hooks]] 指向它。
-- `bash-analyzer.mjs` —— 判定层：tree-sitter-bash 语法树 + 规则表驱动，stdin 读命令文本，stdout 输出 `{action, region, label, reason}` JSON 或 `{action:"allow"}`。
+- `01-bash-guard.sh` —— hook 外壳:处理两个官方事件的代码(PreToolUse 命令拦截现役, Stop 阻断代码保留待恢复, 注册与否以 config.toml 当次实测为准)。职责:payload JSON 解析、调分析器、备份校验、裁决输出、拦截日志、Stop 状态文件消费。config.toml 当次实测只注册一条 [[hooks]](PreToolUse matcher=^Bash$)指向它。
+- `bash-analyzer.mjs` —— 判定层:tree-sitter-bash 语法树 + 规则表驱动,stdin 读命令文本,stdout 输出 {action, region, label, reason, kind, degraded, text} JSON(text 教学文案仅拦截时带且恒为末位字段, sh 的 sed 提取依赖此序)或 {action:"allow", degraded};字段语义与跨文件同步要求以文件头协议注释为准。
 - `tree-sitter-bash.mjs` —— 官方解析器 dist 拷贝：见下节"关键依赖"。
-- `test-hooks.sh` —— 测试集：判定层 action 精确断言 + 外壳协议断言 + Stop 链路。改判定层后必须在仓内现役位置跑 `bash test-hooks.sh` 全量 PASS。
+- `hook测试/` —— 分区测试(现役主力验收):按代码区一文件, 17 个文件覆盖判定层十四区与外壳三区(当次实跑合计 344 条), 每用例断言 returncode=0 且 stdout 可解析为含 action 的 JSON。跑法: cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done。改判定层后跑全量分区测试 PASS 才算完成。
+- `test-hooks.sh` —— 旧测试集:依赖重构前的代码, 按用户裁决在全部改造完成后最后处理(用例失效检查、修正、全量跑);当前不作为验收依据。
 - `GUIDE.md` —— 完整手册：Hooks相关官方机制功能限制（官方文档+源码双证据）+ 三件套阅读/维护方法 + 已知边界与失败模式。本文件是浓缩进场规则，完整版在 GUIDE.md。
 - `*.bak-*` / `*.copy-*` —— 历史快照与工作副本，未跟踪，非现役；现役以无后缀文件为准。
 
@@ -24,8 +25,8 @@
 
 - **fail-open**：hook 异常/超时 = 放行（官方 runner 语义：默认 30 秒超时，超时/异常/输出不可解析一律放行）。hook 自身 bug 就是安全漏洞——可靠性优先于拦截面。
 - **拦截级别语义**：refer_user=交还用户（AI 会话无权执行）；deny=备份也解除不了（彻底不可逆）；backup_gate=备份能解除（300 秒新鲜备份校验后放行）；discipline=证据纪律（截断/筛选/写入强制）。
-- **region 数字是跨进程协议**：外壳按"区域N"写拦截日志、按 region=11 区分写入类——值不可变，变即断日志与文档的历史口径。
-- **Stop 状态文件**：一会话一文件（`/tmp/hook拦截/<session_id>.json`，3600-7200 秒窗口），子代理各自独立文件不混合；HOOK_STATE_FILE 仅供测试隔离。
+- **region 数字是跨进程协议**：外壳按"区域N"写拦截日志、按 region=11 区分写入类——值不可变，变即断日志与文档的历史口径;新增 region 值时须同步在 sh 的 region_desc 函数追加文字映射(双表并行无机械保障, 漏加时留痕行显示 "区域N=未映射" 让缺陷显形)。
+- **Stop 状态文件**:一会话一文件($HOOK_STATE_DIR/<session_id>.json, 默认 ~/.kimi-code/hooklogs/, 3600-7200 秒窗口),子代理各自独立文件不混合;HOOK_STATE_FILE 仅供测试隔离。
 - **注释只写当前状态**：是什么、为什么这样；历史变更依据见 git log。
 
 ## 写入与标点规范(2026-10-16 用户确认)
@@ -41,7 +42,7 @@
 
 ## 改动后的真实链路验证（签字环节，不可省略）
 
-模拟测试（bash test-hooks.sh）只验证脚本逻辑，不验证 kimi-code 真实运行环境。改动 config.toml 或 hook 文件后必须在真实会话验证：
+模拟测试(hook测试/ 分区测试)只验证脚本逻辑,不验证 kimi-code 真实运行环境。改动 config.toml 或 hook 文件后必须在真实会话验证:
 1. `kimi doctor config` —— schema 校验通过；
 2. 执行一条应被拦的命令（如 `git log --oneline -3`）——确认被拦；
 3. 执行一条应放行的命令（如 `git status`）——确认放行；
