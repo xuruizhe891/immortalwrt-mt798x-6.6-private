@@ -1,9 +1,17 @@
 #!/usr/bin/env node
 // bash 命令分析器(tree-sitter-bash 语法树 + 危险族轴心规则)--01-bash-guard.sh 的判定层
 // 输入:stdin 读入 command 字符串(原始 Bash 工具命令)
-// 输出:stdout JSON {action, region, label, reason, kind, degraded, text}(action 为 refer_user/deny/backup_gate/discipline 之一;
-//   text 为教学文案, 拦截时带, allow 只带 degraded)或 {action:"allow"}
-// 组织结构:危险族轴心--14 个危险族各一章(按 region 数字序),每族集中该族全部判定:
+// 输出:stdout JSON 协议(字段序固定, text 必须保持末位 -- sh 的 sed 提取依赖 text 贪婪取行尾
+//   最后一个引号, 改字段序必须同步 sh 提取正则): {action, region, label, reason, kind, degraded,
+//   text} 或 {action:"allow", degraded}.
+//   action 档位 refer_user/deny/backup_gate/discipline(语义见下方拦截级别语义); region 协议号
+//   (见 R 表); label 命中拼接; reason 短分类; text 教学
+//   文案(拦截时带, 降级警告段已含于内); kind 形态标识 -- 取值四值之一: write(写入)/truncate
+//   (截断)/filter(筛选)/disabled(整命令禁用), 空串表示非纪律类命中, 区间用法见 FORMS 组注释;
+//   degraded 解析降级标志(allow 也带) -- 进入降级路径(解析失败或畸形树补扫)即置位, 以表项命中为条件时放行会谎报正常解析.
+//   跨文件同步(无法自动同步, 靠互指注释): 改本协议的字段或字段序, 必须同步
+//   01-bash-guard.sh 的 analysis_field 分支(jq/sed 双路径)与 sh 侧"分析器输出"协议注释.
+// 组织结构:危险族轴心--15 个危险族各一章(按 region 数字序),每族集中该族全部判定:
 //   命令形态(judge 函数)+ 跨命令形态(stage 函数); 解析降级表项集中于共享层降级表区域, 族章留指针.
 //   主表判定只看一族章.
 // 数据流:族章 judge 命中 -> hit(FORMS.形态名, label 实参) -> hits 四桶 -> finalDecision 归并
@@ -87,7 +95,7 @@ const PRIORITY = ['refer_user', 'deny', 'backup_gate', 'discipline'];
 // 形态展示优先级(数字仅排序用, 按优先级降序展示即数字大的先展示, 无其他语义): 3 组合筛选 > 2 单工具截断/排除 > 1 写入 > 0 其余.
 // 消费点: hit 的 priority 参数(不传默认 OTHER), finalDecision 桶内降序排序.
 const DISPLAY_PRIORITY = { COMBO_FILTER: 3, SINGLE_TOOL: 2, WRITE: 1, OTHER: 0 };
-let fallbackDegraded = false; // 降级扫描命中标志(输出协议字段 degraded 的来源; 解析降级/畸形树补扫置位)
+let fallbackDegraded = false; // 输出协议字段 degraded 的来源: 进入降级路径(解析降级分支或 hasError 补扫触发)即置位, 与表项是否命中无关
 function resetHits() {
   hits.refer_user = []; hits.deny = []; hits.backup_gate = []; hits.discipline = [];
   fallbackDegraded = false;
@@ -160,8 +168,8 @@ const FORMS = {
   awkDisabled: { ...G_DISABLED, region: R.EVIDENCE, tpl: TPL.disabledTool, label: 'awk 整命令禁用' },
   sedDisabled: { ...G_DISABLED, region: R.EVIDENCE, tpl: TPL.disabledTool, label: 'sed 整命令禁用' },
   filterCombo: { ...G_COMBO, region: R.EVIDENCE, tpl: TPL.comboFilter, label: (n) => `组合筛选 ${n} 个工具` },
-  systemToolbox: { ...G_DENY_HARD, region: R.CODE_EXEC, tpl: TPL.denyExplain, label: '系统工具箱 busybox 词级禁用' },
   // 代码执行与命令位驳回(deny)
+  systemToolbox: { ...G_DENY_HARD, region: R.CODE_EXEC, tpl: TPL.denyExplain, label: '系统工具箱 busybox 词级禁用' },
   codeEval: { ...G_DENY_INLINE, region: R.CODE_EXEC, tpl: TPL.inlineCodeWarn, label: '内联代码执行 eval' },
   codeInlineOption: { ...G_DENY_INLINE, region: R.CODE_EXEC, tpl: TPL.inlineCodeWarn, label: (name) => `内联代码执行 ${name} -c` },
   codeInline: { ...G_DENY_INLINE, region: R.CODE_EXEC, tpl: TPL.inlineCodeWarn, label: (name) => `内联代码执行 ${name}` },
@@ -208,8 +216,11 @@ function finalDecision(cmdText) {
 
 // 降级表项构造单一来源: 命令词级判定(粗粒度 -- 不作参数级细分, 词出现即拦). 理由见 FALLBACK_TABLE 注释.
 // 无模板: 降级命中不产错误点段, 拦截文案由 finalDecision 的降级警告追加段覆盖; 独立 push 不走 hit/形态表.
-function fallbackDeny(re, region, label, reason = '彻底不可逆') {
-  return [(t) => re.test(t), () => { hits.deny.push({ region, label, reason, kind: '', priority: DISPLAY_PRIORITY.OTHER, tpl: undefined }); }];
+// 第一参为 RegExp(词表正则)或谓词函数(形态谓词如裸重定向), 两者共用同一 push 构造 -- 降级命中
+//   绝不调用 hit(hit 只接受形态对象, 传字符串会 hits[undefined] 崩溃, 经 fail-open 变成漏拦; 实测教训).
+function fallbackDeny(pred, region, label, reason = '彻底不可逆') {
+  const test = pred instanceof RegExp ? (t) => pred.test(t) : pred;
+  return [test, () => { hits.deny.push({ region, label, reason, kind: '', priority: DISPLAY_PRIORITY.OTHER, tpl: undefined }); }];
 }
 
 // ============ 共享层:降级表区域(表项定义 + 拼接序 + 设计理由) ============
@@ -248,8 +259,9 @@ const FALLBACK_PIPE_EXEC = [
 ];
 const FALLBACK_OVERWRITE = [
   fallbackDeny(/\brsync\b/, R.OVERWRITE, 'rsync 同步(解析降级备用)'),
-  // 裸重定向是形态谓词非命令词, 保持显式(段首/连接符后 > 或 : > 形态)
-  [(t) => /(^|[;&|]\s*)>\s*\S/.test(t) || /(^|[;&|]\s*):\s*>\s*\S/.test(t), () => hit('deny', R.OVERWRITE, '', '裸重定向清空(解析降级备用)', '彻底不可逆')],
+  // 裸重定向是形态谓词非命令词, 走谓词形态经同一 push 构造(段首/连接符后 > 或 : > 形态);
+  // 不走 hit -- hit 是形态表通道, 降级命中无模板无形态
+  fallbackDeny((t) => /(^|[;&|]\s*)>\s*\S/.test(t) || /(^|[;&|]\s*):\s*>\s*\S/.test(t), R.OVERWRITE, '裸重定向清空(解析降级备用)'),
 ];
 // 降级设计理由(为什么可以按命令词级粗粒度判定): 1) 能防的降级只有解析降级(aborted/hasError) --
 //   此时 hook 仍在判定, 只是语法树不可用, 拿命令词表兜底; fail-open(分析器崩溃/输出空)直接放行,
@@ -366,6 +378,22 @@ function ddTargetClass(t) {
   if (isDevNull(t)) return 'skip';
   if (t.startsWith('/dev/')) return 'block';
   return 'file';
+}
+
+// dd of= 目标提取单一来源: 逐词找 of= 项(空格形态 of= /dev/sda 与粘连形态 of=/dev/sda 都收),
+//   跳过空输出设备豁免项继续找, 返回首个非豁免目标与分类; 无命中返回 null --
+//   STORAGE 与 WRITE 两族的 dd 分支共用(按分类互斥命中, 消两处同构循环).
+function firstDdTarget(words) {
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (!w.startsWith('of=')) continue;
+    let target = w.slice(3).trim();
+    if (target === '' && i + 1 < words.length) target = words[i + 1]; // of= 后跟独立词是目标
+    const cls = ddTargetClass(target);
+    if (cls === 'skip') continue;
+    return { cls, target };
+  }
+  return null;
 }
 
 // 数字提取(双路径):
@@ -557,13 +585,6 @@ function judgeRemote(ctx) {
     return;
   }
 }
-// 安装软件询问(region 15 协议值只增不改): apt 出现即转用户不解析子命令 --
-//   安装占空间/改服务/依赖冲突需用户裁决; 仅 apt 进名单, pip/npm 等放行(虚拟机可复用).
-function judgeApt(ctx) {
-  if (ctx.name === 'apt') {
-    hit(FORMS.aptInstall);
-  }
-}
 
 // ============ 族 3:PIPE_EXEC 管道执行远程代码(region 3,deny) ============
 // 防什么:网络下载工具(curl/wget)的输出直接交给解释器(sh/bash/python 等)执行--
@@ -744,23 +765,9 @@ function judgeStorage(ctx) {
 function judgeDdStorage(ctx) {
   const { name, args } = ctx;
   if (name !== 'dd') return;
-  const words = wordTexts(args);
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i];
-    let target = '';
-    if (w.startsWith('of=')) {
-      target = w.slice(3).trim();
-      // of= 空格形态(of= /dev/sda):of= 后跟独立 word 是目标
-      if (target === '' && i + 1 < words.length) target = words[i + 1];
-    } else {
-      continue;
-    }
-    const cls = ddTargetClass(target);
-    if (cls === 'skip') continue;
-    if (cls === 'block') {
-      hit(FORMS.storageDdDevice);
-    }
-    break;
+  const t = firstDdTarget(wordTexts(args));
+  if (t !== null && t.cls === 'block') {
+    hit(FORMS.storageDdDevice);
   }
 }
 // 降级表项见共享层降级表区域(本族表项 FALLBACK_STORAGE 在彼处登记)
@@ -946,23 +953,9 @@ function judgeWrite(ctx) {
 function judgeDdWrite(ctx) {
   const { name, args } = ctx;
   if (name !== 'dd') return;
-  const words = wordTexts(args);
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i];
-    let target = '';
-    if (w.startsWith('of=')) {
-      target = w.slice(3).trim();
-      // of= 空格形态(of= /tmp/x):of= 后跟独立 word 是目标
-      if (target === '' && i + 1 < words.length) target = words[i + 1];
-    } else {
-      continue;
-    }
-    const cls = ddTargetClass(target);
-    if (cls === 'skip') continue;
-    if (cls === 'file') {
-      hit(FORMS.ddWriteFile);
-    }
-    break;
+  const t = firstDdTarget(wordTexts(args));
+  if (t !== null && t.cls === 'file') {
+    hit(FORMS.ddWriteFile);
   }
 }
 // judgeNestedWrite: process_substitution/command_substitution 容器内的 file_redirect
@@ -1232,6 +1225,18 @@ function judgeParamInterpreter(ctx) {
 }
 // 降级表项见共享层降级表区域(本族表项 FALLBACK_CODE_EXEC 在彼处登记)
 
+// ============ 族 15:APT 安装软件询问(region 15,refer_user) ============
+// 防什么:apt 安装软件--占空间/改服务/依赖冲突/回退方式需用户裁决, 出现即转用户.
+// 级别理由:refer_user=交还用户(环境可复用+可回退, 问用户最简单).
+// 命中点:本族 judge 一处.无跨命令形态;无降级表项.
+// 判定:不解析子命令(install/remove 等一律转用户); 仅 apt 进名单, pip/npm 等放行(虚拟机可复用).
+//   region 15 协议值只增不改(既有 1-14 不动).
+function judgeApt(ctx) {
+  if (ctx.name === 'apt') {
+    hit(FORMS.aptInstall);
+  }
+}
+
 // ============ 命令分派表(命令名 → judge 数组;judge 按危险族组织) ============
 // 一个命令可挂多个 judge(双挂形态:perl=-pi 原地修改+内联代码;
 //   dd=按 of= 目标互斥命中 STORAGE 或 WRITE);数组内顺序=同 action 桶先命中序.
@@ -1275,10 +1280,13 @@ function analyze(cmdText) {
   const r = parse(cmdText, { timeoutMs: Number(process.env.ANALYZER_TIMEOUT_MS) || ANALYZER_TIMEOUT_MS_DEFAULT, maxNodes: Number(process.env.ANALYZER_MAX_NODES) || ANALYZER_MAX_NODES_DEFAULT });
   if (!r.ok) {
     // ==== 解析降级(tree-sitter 预算耗尽/aborted)====
+    // degraded 置位语义: 进入降级路径即置位(本分支与下方 hasError 补扫两处), allow 也如实带出 --
+    //   字段报告"本次判定经过无法分析路径", 不以表项是否命中为条件(命中条件曾使放行谎报正常解析);
     // 各族降级表项汇总于 FALLBACK_TABLE--新增降级形态只加所属族章的表项;
     // 与语法树路径互斥:r.ok 时走各章 judge 与 stage,此处只服务解析失败,宁拦勿放;
     // 与主表的语义对齐由测试脚本强制降级用例(ANALYZER_MAX_NODES=1 确定性注入)逐表项锁定
-    for (const [pred, act] of FALLBACK_TABLE) if (pred(cmdText)) { act(); fallbackDegraded = true; }
+    fallbackDegraded = true;
+    for (const [pred, act] of FALLBACK_TABLE) if (pred(cmdText)) act();
     return finalDecision(cmdText);
   }
   const root = r.rootNode;
@@ -1357,8 +1365,10 @@ function analyze(cmdText) {
   judgeNestedWrite(ctx); // 嵌套内写入(WRITE 族跨命令形态)
 
   // ==== hasError 补扫(双保险):降级树判定后追加降级表扫描原始文本 ====
+  // degraded 置位语义与解析降级分支一致: 补扫触发即置位(畸形树下的判定与放行都如实带 degraded)
   if (needFallbackScan) {
-    for (const [pred, act] of FALLBACK_TABLE) if (pred(cmdText)) { act(); fallbackDegraded = true; }
+    fallbackDegraded = true;
+    for (const [pred, act] of FALLBACK_TABLE) if (pred(cmdText)) act();
   }
 
   return finalDecision(cmdText);
