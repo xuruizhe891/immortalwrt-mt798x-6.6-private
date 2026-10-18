@@ -49,6 +49,8 @@ const message = {
   codeParamInterpreter: '内联代码执行 参数位置解释器 -c',
   codeDynamicName: '内联代码执行 动态命令名',
   peelFailed: '命令位剥离失败 驳回',
+  aptInstall: '安装软件 apt 询问',
+  systemToolbox: '系统工具箱 busybox 词级禁用',
   // backup_gate(可逆破坏待备份)
   gitBackup: (gsub) => `git ${gsub} 可逆破坏`,
   rsyncDelete: 'rsync 删除同步 --delete 族',
@@ -99,6 +101,7 @@ const R = {
   OVERWRITE: 12,  // 裸重定向清空与 rsync --delete(backup_gate)
   EVIDENCE: 13,   // 证据截断/筛选(discipline)
   CODE_EXEC: 14,  // 任意代码执行(deny)
+  APT: 15,       // apt 安装询问(refer_user, 细节 5 新增协议值 -- 只增不改, 既有 1-14 不动)
 };
 
 // ============ 共享层:命中收集(四桶 + 裁决序 refer_user>deny>backup_gate>discipline) ============
@@ -414,7 +417,7 @@ const EXEC_WRAPPERS = /^(command|exec|builtin|env|nohup|time|setsid|nice|timeout
 const CHAIN_PRIV = /^(sudo|doas)$/;
 // INTERPRETERS 消费点: PIPE_EXEC 族管道判定 + CODE_EXEC 族 heredoc/参数位置(3 处复用, 单一来源;
 //   CODE_EXEC 族命令级内联经 INLINE_OPT 表驱动, 新增解释器只加表项)
-const INTERPRETERS = /^(bash|sh|zsh|dash|python3?|node|perl|ruby|php)$/;
+const INTERPRETERS = /^(bash|sh|zsh|dash|ksh|ash|python3?|node|perl|ruby|php)$/; // 细节 5 补 ksh/ash
 
 // 带值选项双表(对照官方 bashGuard.ts 416-463 行, 2026-10-18 阅读): 分离形态跳 2, 等号粘连跳 1.
 //   提权表 -- sudo/doas 链内专用(-h 是 host 带值); 包装表 -- env/nice/time 等与初始
@@ -500,7 +503,7 @@ function unwrapExecHeredocName(stCmds) {
 // 命中点:本族 judge 一处.无跨命令形态;无降级表项.
 function judgePriv(ctx) {
   const { name } = ctx;
-  if (name === 'sudo' || name === 'su' || name === 'pkexec') {
+  if (name === 'sudo' || name === 'su' || name === 'pkexec' || name === 'doas') {
     hit('refer_user', R.PRIV, '区域八', message.privilegeOperation(name), '超出 AI 授权');
     return;
   }
@@ -516,6 +519,13 @@ function judgeRemote(ctx) {
   if (name === 'ssh' || name === 'scp') {
     hit('refer_user', R.REMOTE, '区域九', message.remoteTransfer(name), '超出 AI 授权');
     return;
+  }
+}
+// 安装软件询问(细节 5, region 15 新增协议值只增不改): apt 出现即转用户不解析子命令 --
+//   安装占空间/改服务/依赖冲突需用户裁决; 仅 apt 进名单, pip/npm 等放行(虚拟机可复用).
+function judgeApt(ctx) {
+  if (ctx.name === 'apt') {
+    hit('refer_user', R.APT, '区域十一', message.aptInstall, '超出 AI 授权');
   }
 }
 
@@ -560,7 +570,7 @@ function judgePipelineExec(ctx) {
 //   影响整机运行态.
 // 级别理由:deny=备份也解除不了(运行态破坏备份无法恢复).
 // 命中点:本族 judge 一处(judgeSystem).无跨命令形态;降级表项 FALLBACK_SYSTEM.
-const SYS_SUB = /^(reboot|poweroff|halt|suspend)$/;
+const SYS_SUB = /^(reboot|poweroff|halt|suspend|kexec)$/; // systemctl 子命令名单(细节 5 补 kexec -- 原缺, 实测漏)
 function judgeSystem(ctx) {
   const { name, args } = ctx;
   if (name === 'reboot' || name === 'shutdown' || name === 'poweroff' || name === 'halt' || name === 'kexec' || name === 'suspend') {
@@ -569,8 +579,9 @@ function judgeSystem(ctx) {
   }
   // init 0/6 判定用本命令 args(不用 cmdText 全文--复合命令参数值含 "init 6" 字样不误拦);
   // 数字参数是 number 节点(非 word),判定两种类型都看
-  if (name === 'init') {
-    // 词级判定走 wordTexts(2a 消费点统一): number 原样与引号形态 "0" 都可命中
+  if (name === 'init' || name === 'telinit') {
+    // 词级判定走 wordTexts(2a 消费点统一): number 原样与引号形态 "0" 都可命中;
+    // telinit 是 init 符号链接同语义(细节 5 并入, 共用参数含 0 或 6 才拦)
     const has06 = wordTexts(args).some((t) => t === '0' || t === '6');
     if (has06) {
       hit('deny', R.SYSTEM, '区域十五', message.systemInit, '彻底不可逆');
@@ -1080,6 +1091,16 @@ const INLINE_OPT = new Map([ // 解释器→内联 flag 字母集(单一来源,j
 ]);
 function judgeCodeExec(ctx) {
   const { name, args } = ctx;
+  // 词级直接拦(细节 5): ksh/ash 不常用解释器与 busybox 工具箱出现即拦, 不解析参数 --
+  //   busybox 含 rm/mkfs 等毁坏能力, 不剥 applet 简单化; 档位 deny, 文案分区见 zone.
+  if (name === 'ksh' || name === 'ash') {
+    hit('deny', R.CODE_EXEC, '区域十三', message.codeInline(name), '任意代码执行');
+    return;
+  }
+  if (name === 'busybox') {
+    hit('deny', R.CODE_EXEC, '区域十五', message.systemToolbox, '彻底不可逆');
+    return;
+  }
   if (name === 'eval') {
     hit('deny', R.CODE_EXEC, '区域十三', message.codeEval, '任意代码执行');
     return;
@@ -1185,7 +1206,9 @@ const COMMAND_RULES = new Map([
   ['eval', [judgeCodeExec]], ['bash', [judgeCodeExec]], ['sh', [judgeCodeExec]],
   ['zsh', [judgeCodeExec]], ['dash', [judgeCodeExec]], ['python', [judgeCodeExec]],
   ['python3', [judgeCodeExec]], ['node', [judgeCodeExec]], ['ruby', [judgeCodeExec]],
-  ['php', [judgeCodeExec]],                                                      // CODE_EXEC 族
+  ['php', [judgeCodeExec]], ['ksh', [judgeCodeExec]], ['ash', [judgeCodeExec]],
+  ['busybox', [judgeCodeExec]],                                        // CODE_EXEC 族(词级直接拦, 细节 5)
+  ['apt', [judgeApt]],                                                 // 安装询问(细节 5, region 15)
 ]);
 // 未登记命令默认分派:PRIV/REMOTE/SYSTEM/STORAGE/KILL/OVERWRITE 六族 judge.
 // 数组顺序=六族判定序;各族按 name 互斥判定(命中其一后其余不命中).
