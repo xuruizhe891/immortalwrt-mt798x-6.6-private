@@ -134,6 +134,8 @@ writeback_state_file() {  # writeback_state_file <kept>；读全局 $STATE_FILE
 #   - sed 路径（HOOK_NO_JQ=1，无 jq 环境降级）：case 按字段名选对应正则提取。
 #     已知边界：sed 不校验 JSON 合法性，非法行仍能提取出 session_id 被当异会话保留；
 #     cmd 含双引号时 sed 提取在转义引号处截断。
+#     text 提取贪婪取行尾最后引号
+#     -- 依赖 record_veto 写入时 text 保持 JSON 末位(改字段序须同步改本分支正则)
 extract_field() {  # extract_field <field> <line> —— 输出字段值
   local f="$1" ln="$2"
   if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
@@ -266,6 +268,8 @@ record_allow() {  # record_allow <依据描述>
   fi
 }
 # 区域文字解释(留痕行末尾给人看; 协议数字仍是主键, 与判定层 R 表语义对齐)
+# 维护指引: mjs 的 R 表新增 region 协议值时, 必须同步在本函数追加对应文字行 --
+#   两表并行无机械保障, 漏加的表现是留痕行显示"区域N=未映射"(region_desc 让缺陷显形)
 region_desc() {
   case "$1" in
     1) printf '提权' ;;
@@ -301,14 +305,17 @@ intercept_exit() {
 
 # ============ 调分析器（node + tree-sitter-bash 语法树，判定层在 bash-analyzer.mjs） ============
 # 分析器输出:stdout JSON {action:"refer_user|deny|backup_gate|discipline", region, label, reason, kind, degraded, text} 或 {action:"allow", degraded}
-#   (text 为教学文案只在拦截时带; 字段定义与 mjs 文件头一致, 协议描述两处同步维护)
+#   (text 为教学文案只在拦截时带; 字段语义与 kind 取值域以 bash-analyzer.mjs 文件头协议注释为准)
+#   跨文件同步(无法自动同步, 互指注释): 改 mjs 输出字段或字段序, 必须同步本文件 analysis_field
+#   的 jq/sed 分支与本注释、以及 mjs 文件头协议注释; text 必须保持 JSON 末位 -- 本文件 sed
+#   提取 text 贪婪取行尾最后引号依赖该顺序(改字段序时同步改提取正则)
 # fail-open 备用行为：node 不可用 / 分析器异常 / 输出不可解析 → 放行（与官方 hook 设计一致）
 ANALYSIS=$(printf '%s' "$cmd" | node "$ANALYZER" 2>/dev/null)
 if [ -z "$ANALYSIS" ]; then
   exit 0
 fi
 
-analysis_field() {  # analysis_field <field> -- 从 $ANALYSIS 提取字段值, 单一来源(协议字段全含)
+analysis_field() {  # analysis_field <field> -- 从 $ANALYSIS 提取字段值, 单一来源(协议字段全含, 能力面覆盖七个字段; 主流程当前只取 action/region/label/reason/kind/text, degraded 分支保留供消费方使用)
   local f="$1"
   if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
     case "$f" in
@@ -404,6 +411,10 @@ case "$act" in
     record_veto "$act" "$label"
     printf '%s\n' "$text" >&2
     intercept_exit "$region" "$label" "$reason"
+    ;;
+  *)
+    # 未知 action(协议外新档值或提取异常)与 allow 同走下方 exit 0 放行 -- fail-open 方向,
+    #   与官方 hook 异常放行一致; mjs 新增档值时必须在此登记分支, 否则新档值静默放行
     ;;
 esac
 
