@@ -187,25 +187,26 @@ function baseName(name) {
   return slash >= 0 ? name.slice(slash + 1) : name;
 }
 
-// 该命令关联的重定向目标(file_redirect 的最后一个 word 文本)
-// 形态一从命令节点上溯父 redirected_statement(parent 链,与 judgeHeredoc 同款上溯)--
-// 管道/命令替换内的命令上溯同样落到外层容器(与全局反查语义一致)
+// redirsOf(设计 2d): 本命令关联的重定向目标(file_redirect 第一个 word 的文本).
+// 形态一: 父恰为 redirected_statement 时取其直接子 file_redirect, 不递归后代也不跨层上溯 --
+//   实测四种 parent 链(2026-10-18): 管道与布尔的重定向都在命令级直接父; 嵌套容器
+//   (process_substitution 等)是边界, sort 无自己重定向时父是 process_substitution, 跨层上溯
+//   会错拿外层 tee 的重定向(6.2 label 错位根源). heredoc 吞入的重定向不在此列(树形细节 1).
+// 形态二: command 内前缀重定向(> a cmd x)取直接子.
+// 目标取第一个 word: 贪心形态 cmd > out arg 的 arg 是吞入后续词不是目标(树形细节 3, 实测
+//   file_redirect 子为 word 列表无 destination 包装).
 function redirsOf(cmdNode) {
   const redirs = [];
-  // 形态一:redirected_statement(command, file_redirect) 后缀
-  let st = cmdNode.parent;
-  while (st !== null && st.type !== 'redirected_statement') st = st.parent;
-  if (st !== null) {
-    for (const fd of descendantsOfType(st, 'file_redirect')) {
-      const words = descendantsOfType(fd, 'word');
-      if (words.length > 0) redirs.push(words[words.length - 1].text);
-    }
+  const take = (fd) => {
+    const w = fd.namedChildren.find((c) => c.type === 'word');
+    if (w !== undefined) redirs.push(w.text);
+  };
+  const st = cmdNode.parent;
+  if (st !== null && st.type === 'redirected_statement') {
+    for (const c of st.children) if (c.type === 'file_redirect') take(c);
   }
-  // 形态二:command 内前缀重定向(> a cmd x)
   for (const c of cmdNode.children) {
-    if (c.type !== 'file_redirect') continue;
-    const words = descendantsOfType(c, 'word');
-    if (words.length > 0) redirs.push(words[words.length - 1].text);
+    if (c.type === 'file_redirect') take(c);
   }
   return redirs;
 }
@@ -840,6 +841,37 @@ function judgeDdWrite(ctx) {
     break;
   }
 }
+// judgeNestedWrite(设计 2d, 细节 7.8 三形态): process_substitution/command_substitution 容器内
+//   的 file_redirect 目标非豁免即写入 -- label 归属内层命令(6.2 实测应报 sort 写入而非 tee),
+//   外层重定向掩护的内层写入显式拦(6.3); 6.1 名单外命令的显式重定向不在本判(维持放行,
+//   WRITE_CMDS 名单判定, 特殊原因见细节 7.8). 挂阶段三(容器是跨命令结构).
+function judgeNestedWrite(ctx) {
+  const { root } = ctx;
+  const boxes = [
+    ...descendantsOfType(root, 'process_substitution'),
+    ...descendantsOfType(root, 'command_substitution'),
+  ];
+  for (const box of boxes) {
+    for (const fd of descendantsOfType(box, 'file_redirect')) {
+      const w = fd.namedChildren.find((c) => c.type === 'word');
+      if (w === undefined || isDevNull(w.text)) continue;
+      // label 归属: file_redirect 是 redirected_statement 的兄弟而非子(实测树形 2026-10-18),
+      //   先在父 redirected_statement 的 command 子里找内层命令; 找不到再沿父链向上兜底
+      let inner = '';
+      const rp = fd.parent;
+      if (rp !== null && rp.type === 'redirected_statement') {
+        const ic = rp.children.find((c) => c.type === 'command');
+        if (ic !== undefined) inner = commandNameOf(ic);
+      }
+      if (inner === '') {
+        let p = rp;
+        while (p !== null && p.type !== 'command') p = p.parent;
+        inner = p !== null ? commandNameOf(p) : '';
+      }
+      hit('discipline', R.WRITE, message.redirectWrite(inner || '嵌套'), '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
+    }
+  }
+}
 
 // ============ 族 12:OVERWRITE 覆盖清空(region 12,backup_gate) ============
 // 防什么:裸重定向清空(> file / : > file),rsync 删除族--清空/删除已有内容.
@@ -1208,6 +1240,7 @@ function analyze(cmdText) {
   judgeFilterCombo(ctx);
   judgeHeredoc(ctx);
   judgeParamInterpreter(ctx);
+  judgeNestedWrite(ctx); // 嵌套内写入(WRITE 族跨命令形态, 设计 2d)
 
   // ==== hasError 补扫(双保险):降级树判定后追加降级表扫描原始文本 ====
   if (needFallbackScan) {

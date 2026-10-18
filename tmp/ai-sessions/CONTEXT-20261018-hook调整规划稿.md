@@ -146,6 +146,7 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 - 为何这么做: 根因 C. 过收集歪打正着(嵌套内写入靠外层误归属才拦住)不可持续, 贪心目标取错, label 归属错位.
 - 这样执行: "本命令的直接子重定向" = command 直接子 加 redirected_statement 直接子, 不递归后代; 目标取 file_redirect 的第一个 destination(树形细节 3: 贪心吞入的后续词不是目标); heredoc 吞入的重定向不归外层命令(树形细节 1); 新增嵌套内写入判定 -- process_substitution/command_substitution 子树内的非豁免 file_redirect 按写入拦, label 指向内层命令, 6.1/6.2/6.3 三形态由显式判据同时满足(三形态裁决见细节 7).
 - 这样妥协: 6.1 显式写入放行是用户裁决的拦截松(名单外命令的重定向属转存/生成, 特殊原因见细节 7); heredoc 吞行的复杂形态(管道尾/后续语句嵌入)只按"不归属外层"处理, 不做更细语义切分 -- 30 秒可读优先.
+- 实现定稿(2026-10-18 树结构取证后定): file_redirect 子是直接 word 列表无 destination 包装节点(贪心形态 cmd > out arg 两词并列), 目标取第一个 word; 后缀形态只取父恰为 redirected_statement 时的直接子, 取消跨层上溯(实测四种 parent 链: 管道与布尔的重定向都在命令级直接父, 跨层上溯正是嵌套错位根源 -- sort 无自己重定向时父是 process_substitution, 旧 while 会穿到外层 tee 的重定向); 前缀形态取 command 直接子; 新增 judgeNestedWrite 挂阶段三(process_substitution 与 command_substitution 容器内 file_redirect 非豁免即命中, label 取 file_redirect 最近 command 的归一名).
 
 #### 3. 命中收集层(hits/finalDecision)
 
