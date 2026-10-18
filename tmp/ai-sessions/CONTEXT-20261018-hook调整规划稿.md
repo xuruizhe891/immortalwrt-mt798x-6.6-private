@@ -127,7 +127,7 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 - 为何这么做: 根因 A. 节点类型语义渗进判定, 每个判定各自处理或漏处理.
 - 这样执行: 语义对齐官方 literalText(判定文件参照节): word/number/raw_string/string(纯 string_content)提文本; concatenation/expansion/simple_expansion/command_substitution/ansi_c_string 等一律"动态"标记不提取; 全部消费点(选项判定/操作数清单/gitSubcmd 词表/重定向目标/命令名)改吃它的产物.
 - 这样妥协: 动态不深挖 -- concatenation 里的静态片段不提取, 整词按动态(提取目的是判定安全, 宁粗勿错); 动态参数的保守方向: 豁免类判定遇动态视为不可豁免(宁拦勿放), 触发类判定遇动态保留触发.
-- 实现变体(2026-10-18 执行时定, 简单第一位): 落地为 wordTexts 收宽而非 literalOf 新函数 -- string/raw_string 去外层引号提内容, word/number 与其余 named 节点(含 concatenation/动态替换)按原样 text 整词给出, 不拆静态片段; "动态标记"以原样文本的匹配性质实现(精确豁免不命中即不可豁免, 宽松触发不被阻断), 消费点 API 维持文本数组零改名. 数字提取双函数(extractNums/extractOptionNums)独立于词表(区分 number 节点与粘连 word), 引号包裹数字参数判定不到维持现状登记已知面: head/grep 类无数字即拦方向保守, git log -n "5" 放行为漏(罕见形态). 消费点补收: judgeSystem 的 init 0/6 判定从自行按 type 判 word/number 改走 wordTexts 词表(引号形态 "0" 可命中).
+- 实现变体(2026-10-18 执行时定, 简单第一位): 落地为 wordTexts 收宽而非 literalOf 新函数 -- string/raw_string 去外层引号提内容, word/number 与其余 named 节点(含 concatenation/动态替换)按原样 text 整词给出, 不拆静态片段; "动态标记"以原样文本的匹配性质实现(精确豁免不命中即不可豁免, 宽松触发不被阻断), 消费点 API 维持文本数组零改名. 数字提取双函数(extractNums/extractOptionNums)独立于词表(区分 number 节点与粘连 word), 引号包裹数字参数判定不到维持现状登记已知面: head/grep 类无数字即拦方向保守, git log -n "5" 放行为漏(罕见形态). 消费点补收: judgeSystem 的 init 0/6 判定从自行按 type 判 word/number 改走 wordTexts 词表(引号形态 "0" 可命中); 消费点补收二(2026-10-18 分段审查发现步骤 2a 执行残留, 引号形态实测漏拦): judgeCodeExec 的 isShellCFlag 输入与 INLINE_OPT 表分支从 a.text 改走 wordTexts(sh "-c" ls 与 python3 "-c" print(1) 曾放行), judgeGit 的 gsub 与 gitSubcmd 的子命令词改走 wordTexts(git "push" origin main 曾放行).
 
 **2b 命令名判定(nameOf: 命令名到归一文本或动态)**
 
@@ -146,7 +146,7 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 - 为何这么做: 根因 C. 过收集歪打正着(嵌套内写入靠外层误归属才拦住)不可持续, 贪心目标取错, label 归属错位.
 - 这样执行: "本命令的直接子重定向" = command 直接子 加 redirected_statement 直接子, 不递归后代; 目标取 file_redirect 的第一个 destination(树形细节 3: 贪心吞入的后续词不是目标); heredoc 吞入的重定向不归外层命令(树形细节 1); 新增嵌套内写入判定 -- process_substitution/command_substitution 子树内的非豁免 file_redirect 按写入拦, label 指向内层命令, 6.1/6.2/6.3 三形态由显式判据同时满足(三形态裁决见细节 7).
 - 这样妥协: 6.1 显式写入放行是用户裁决的拦截松(名单外命令的重定向属转存/生成, 特殊原因见细节 7); heredoc 吞行的复杂形态(管道尾/后续语句嵌入)只按"不归属外层"处理, 不做更细语义切分 -- 30 秒可读优先.
-- 实现定稿(2026-10-18 树结构取证后定): file_redirect 子是直接 word 列表无 destination 包装节点(贪心形态 cmd > out arg 两词并列), 目标取第一个 word; 后缀形态只取父恰为 redirected_statement 时的直接子, 取消跨层上溯(实测四种 parent 链: 管道与布尔的重定向都在命令级直接父, 跨层上溯正是嵌套错位根源 -- sort 无自己重定向时父是 process_substitution, 旧 while 会穿到外层 tee 的重定向); 前缀形态取 command 直接子; 新增 judgeNestedWrite 挂阶段三(process_substitution 与 command_substitution 容器内 file_redirect 非豁免即命中, label 取 file_redirect 最近 command 的归一名).
+- 实现定稿(2026-10-18 树结构取证后定): file_redirect 子是直接 word 列表无 destination 包装节点(贪心形态 cmd > out arg 两词并列), 目标取第一个 word; 后缀形态只取父恰为 redirected_statement 时的直接子, 取消跨层上溯(实测四种 parent 链: 管道与布尔的重定向都在命令级直接父, 跨层上溯正是嵌套错位根源 -- sort 无自己重定向时父是 process_substitution, 旧 while 会穿到外层 tee 的重定向); 前缀形态取 command 直接子; 新增 judgeNestedWrite 挂阶段三(process_substitution 与 command_substitution 容器内 file_redirect 非豁免即命中, label 取 file_redirect 最近 command 的归一名); 方向区分(2026-10-18 分段审查发现误拦后补): 重定向按操作符方向判定, 只有写方向(>, >>, >|)是写入, 读方向(<, <>)不算 -- redirsOf 只收写方向目标, judgeNestedWrite 与 judgeBareRedirect 无 command 分支同判(实测 cat < /tmp/in.txt 被判"重定向写入"误拦, 裸 < /tmp/x 被判"裸重定向清空"误拦, 输入重定向是读不是清空; heredoc_redirect 是独立节点类型本就排除).
 
 #### 3. 命中收集层(hits/finalDecision)
 
@@ -203,6 +203,15 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 11. 文档批(GUIDE/AGENTS/注释说明书化) -- 细节 8
 
 历史决策的顺带处理不变: 数字提取双函数注释一致性核对,三提取函数缺陷写 GUIDE,纪律层口径声明承接归属,sh 头注矛盾/Stop 注释偏差等, 按原裁决并入对应步骤, 不单独开步.
+
+### 分段审查修正(2026-10-18 插入步骤 9 之前)
+
+> 触发: 用户要求分段全文阅读 mjs(每段 50-100 行), 以本稿头部要求(注释即说明书/抽象标准/拦截原因与目的)为判据找设计不合格与 bug 残留; 先分析回写本稿, 再修 mjs.
+
+- 发现一(重定向方向误拦, bug): redirsOf/judgeNestedWrite/judgeBareRedirect 无 command 分支都不读操作符方向, 输入重定向被当写入或清空 -- 实测改前: cat < /tmp/in.txt 判 discipline "重定向写入", tee /dev/null < /tmp/in.txt 判 discipline "tee 写文件", 裸 < /tmp/x 判 backup_gate "裸重定向清空", cat <(sort < /tmp/y) > /dev/null 判 discipline "sort 重定向写入". 处置: 三处补写方向判定(设计 2d 实现定稿追加).
+- 发现二(引号词漏拦, 步骤 2a 执行残留): judgeCodeExec 的 isShellCFlag 输入与 INLINE_OPT 分支直接用 a.text, judgeGit 的 gsub 与 gitSubcmd 直接取 text -- 实测改前: sh "-c" ls 放行, python3 "-c" print(1) 放行, git "push" origin main 放行(不带引号三者均拦). 处置: 消费点补收二(设计 2a 实现变体追加).
+- 发现三(注释与实现失配, 注释即说明书违规, 不改行为只改注释): 文件头"每族集中...解析降级表项(fallback 常量)"句(步骤 6 后表项已集中共享层, 族章只剩指针); message 表头注"替代指引由 sh 模板层按 action 与 kind 分派"(设计 3 执行细化行 163 点名归步骤 5, 步骤 5 执行漏改 -- 文案已由判定层 TEMPLATE 表按 zone 生成); judgePipelineExec 步骤 4 注释"剥不动保持原名不命中"(实现是 peelExecChain 返回空串不命中); judgeFilterCombo 头注"≥2 个丢数据筛选工具"(实现阈值 3, 细节 7.11 已改未同步); 主流程 base 注释"含 peelExecChain 内部"(主流程实际用 commandAt, peelExecChain 只服务管道与 heredoc); message 表 aptInstall 落在 deny 注释分区(实际 judgeApt 传 refer_user, 步骤 7 插入错位); R 常量 APT 行缩进.
+- 未改并登记(不复杂第一位): judgeNestedWrite 的嵌套 box 重复扫描同一 file_redirect(去重 key=kind/label 在 finalDecision 合并, 无行为影响); commandNameOf 取 names[0] 依赖文档序(外层命令名先于嵌套替换词, 当前正确).
 
 ## 执行与提交策略(2026-10-18 用户裁决)
 

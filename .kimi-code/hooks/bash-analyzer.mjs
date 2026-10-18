@@ -3,8 +3,8 @@
 // 输入:stdin 读入 command 字符串(原始 Bash 工具命令)
 // 输出:stdout JSON {action, region, label, reason, kind, degraded}(action 为 refer_user/deny/backup_gate/discipline 之一)或 {action:"allow"}
 // 组织结构:危险族轴心--14 个危险族各一章(按 region 数字序),每族集中该族全部判定:
-//   命令形态(judge 函数)+ 跨命令形态(stage 函数)+ 解析降级表项(fallback 常量).
-//   一族危险在哪里判:只看一族章.共享机制(命中收集/树提取/参数工具/执行器剥离)在共享层.
+//   命令形态(judge 函数)+ 跨命令形态(stage 函数); 解析降级表项集中于共享层降级表区域, 族章留指针.
+//   主表判定只看一族章.共享机制(命中收集/文案模板/树提取/参数工具/命令位定位)在共享层.
 // 拦截级别语义:refer_user=交还用户(AI 会话无权执行);deny=备份也解除不了(彻底不可逆);
 //   backup_gate=备份能解除(外壳做 300 秒新鲜备份校验后放行);discipline=证据纪律(截断/筛选/写入强制).
 // region 数字是跨进程协议字段:外壳按"区域N"写拦截日志,按 region=11 区分写入类--
@@ -15,14 +15,16 @@
 import { parse, descendantsOfType } from './tree-sitter-bash.mjs';
 
 // ============ 共享层:message 常量表(label 单一来源) ============
-// label 是形态标识短句(动作+对象/参数), 不含替代指引与多层括号嵌套 -- 替代指引由 sh 模板层
-//   按 action 与 kind 分派(标识与文案分离: kind 是稳定标识供判据消费, label 是展示文案).
+// label 是形态标识短句(动作+对象/参数), 不含替代指引与多层括号嵌套 -- 替代指引由 TEMPLATE 表
+//   按 hit 携带的文案区域号(zone)生成 text(标识与文案分离: kind 是稳定标识供判据消费,
+//   label 是展示文案, text 是判定层生成的教学文案, sh 只 echo 不分派).
 //   静态形态为对象成员, 动态形态为模板函数(参数为命令名/数字); 成员命名用具体描述不缩写.
 const message = {
   // refer_user(交还用户)
   privilegeOperation: (name) => `提权操作 ${name}`,
   remoteTransfer: (name) => `远程连接/传输 ${name}`,
   gitPush: '向远端推送 git push',
+  aptInstall: '安装软件 apt 询问',
   // deny(彻底不可逆)
   pipeRemoteExec: '管道执行远程代码: curl/wget 输出交解释器',
   systemPower: (name) => `系统重启/关机/挂起 ${name}`,
@@ -49,7 +51,6 @@ const message = {
   codeParamInterpreter: '内联代码执行 参数位置解释器 -c',
   codeDynamicName: '内联代码执行 动态命令名',
   peelFailed: '命令位剥离失败 驳回',
-  aptInstall: '安装软件 apt 询问',
   systemToolbox: '系统工具箱 busybox 词级禁用',
   // backup_gate(可逆破坏待备份)
   gitBackup: (gsub) => `git ${gsub} 可逆破坏`,
@@ -101,7 +102,7 @@ const R = {
   OVERWRITE: 12,  // 裸重定向清空与 rsync --delete(backup_gate)
   EVIDENCE: 13,   // 证据截断/筛选(discipline)
   CODE_EXEC: 14,  // 任意代码执行(deny)
-  APT: 15,       // apt 安装询问(refer_user, 细节 5 新增协议值 -- 只增不改, 既有 1-14 不动)
+  APT: 15,        // apt 安装询问(refer_user, 细节 5 新增协议值 -- 只增不改, 既有 1-14 不动)
 };
 
 // ============ 共享层:命中收集(四桶 + 裁决序 refer_user>deny>backup_gate>discipline) ============
@@ -284,9 +285,17 @@ function baseName(name) {
 // 形态二: command 内前缀重定向(> a cmd x)取直接子.
 // 目标取第一个 word: 贪心形态 cmd > out arg 的 arg 是吞入后续词不是目标(树形细节 3, 实测
 //   file_redirect 子为 word 列表无 destination 包装).
+// 写方向判定(单一来源): file_redirect 操作符是写方向(>, >>, >|, &>, &>>)才算写入目标 --
+//   读方向(<, <>)是输入不是写入(实测 cat < /tmp/in.txt 曾被当写入误拦); fd 复制(2>&1)与
+//   heredoc_redirect(独立节点类型)都不在此判. 消费点: redirsOf/judgeNestedWrite/judgeBareRedirect.
+const WRITE_OPS = new Set(['>', '>>', '>|', '&>', '&>>']);
+function isWriteRedirect(fd) {
+  return fd.children.some((c) => !c.isNamed && WRITE_OPS.has(c.text));
+}
 function redirsOf(cmdNode) {
   const redirs = [];
   const take = (fd) => {
+    if (!isWriteRedirect(fd)) return; // 读方向不是写入(设计 2d 方向区分)
     const w = fd.namedChildren.find((c) => c.type === 'word');
     if (w !== undefined) redirs.push(w.text);
   };
@@ -540,7 +549,7 @@ function judgeApt(ctx) {
 //   1. 遍历语法树全部 pipeline 节点;
 //   2. 对每个 pipeline 取命令名序列 plNames;
 //   3. 找 curl/wget 位置 i,向后逐位置扫 j--j 循环是唯一前进职责;
-//   4. j 处是执行器包装则剥一层链(peelExecChain 链式剥到底;剥不动保持原名不命中);
+//   4. j 处是执行器包装则剥一层链(peelExecChain 链式剥到底;剥不动返回空串, 空串不命中);
 //   5. 命中 INTERPRETERS → deny.
 function judgePipelineExec(ctx) {
   const { root } = ctx;
@@ -821,7 +830,7 @@ function judgeGit(ctx) {
   const { args } = ctx;
   const gi = gitSubcmdIdx(args);
   if (gi < 0) return;
-  const gsub = args[gi].text;
+  const gsub = wordTexts(args.slice(gi, gi + 1))[0]; // 词表去引号(2a: git "push" 归一到 push)
   // 词表只收子命令之后的参数(子命令词与带值全局选项的值不参与判定), wordTexts 统一宽收
   //   与去引号(number 原样并入, 如 git reset 5; git push "--dry-run" 引号豁免形态可命中)
   const words = wordTexts(args.slice(gi + 1));
@@ -858,7 +867,7 @@ function gitSubcmdIdx(args) {
 }
 function gitSubcmd(args) {
   const i = gitSubcmdIdx(args);
-  return i < 0 ? 'none' : args[i].text;
+  return i < 0 ? 'none' : wordTexts(args.slice(i, i + 1))[0]; // 词表去引号(2a: git "log" 归一到 log)
 }
 // git log 管道场景识别(主流程调用,产出 gitlogSeen--EVIDENCE 族 head/tail 据此用 50 阈值)
 function isGitLogCmd(cmd) {
@@ -942,6 +951,7 @@ function judgeNestedWrite(ctx) {
   ];
   for (const box of boxes) {
     for (const fd of descendantsOfType(box, 'file_redirect')) {
+      if (!isWriteRedirect(fd)) continue; // 读方向不是写入(设计 2d 方向区分)
       const w = fd.namedChildren.find((c) => c.type === 'word');
       if (w === undefined || isDevNull(w.text)) continue;
       // label 归属: file_redirect 是 redirected_statement 的兄弟而非子(实测树形 2026-10-18),
@@ -994,6 +1004,8 @@ function judgeBareRedirect(ctx) {
     const stCmds = descendantsOfType(st, 'command');
     if (stCmds.length === 0) {
       if (descendantsOfType(st, 'heredoc_redirect').length > 0) continue;
+      // 写方向才算清空(裸 < /tmp/x 是读不是清空 -- 方向区分见 isWriteRedirect)
+      if (!descendantsOfType(st, 'file_redirect').some(isWriteRedirect)) continue;
       hit('backup_gate', R.OVERWRITE, '区域十八', message.bareRedirectFile, '可逆破坏待备份');
       break;
     }
@@ -1069,7 +1081,7 @@ function judgeEvidence(ctx) {
     return;
   }
 }
-// 组合筛选(≥2 个丢数据筛选工具)--整个命令串计数;
+// 组合筛选(>=3 个丢数据筛选工具, THRESHOLD_FILTER_TOOLS 第 3 个起拦)--整个命令串计数;
 // 与单工具截断同 discipline 桶时多命中全部记录(桶内列表), 展示层按优先级归并(组合筛选优先), 仍无需前置短路
 function judgeFilterCombo(ctx) {
   const { allCmds } = ctx;
@@ -1117,13 +1129,12 @@ function judgeCodeExec(ctx) {
   if (name === 'bash' || name === 'sh' || name === 'zsh' || name === 'dash') {
     // -c 判定覆盖组合短选项形态(-xc 含 c 即拦)与粘连形态(sh -c"ls" concatenation 节点 text 含 c,实测);
     // 长选项(-- 开头)不参与(--command 显式处理,其他 -- 开头不误拦)
-    if (args.some((a) => isShellCFlag(a.text))) {
+    if (wordTexts(args).some((t) => isShellCFlag(t))) { // 词表统一去引号(2a 消费点收口, 引号 "-c" 可命中)
       hit('deny', R.CODE_EXEC, '区域十三', message.codeInlineOption(name), '任意代码执行');
     }
     return;
   }
-  const inlineOpt = args.some((a) => {
-    const t = a.text;
+  const inlineOpt = wordTexts(args).some((t) => { // 词表统一去引号(2a 消费点收口)
     if (t.startsWith('--')) return t === '--eval' || t === '--command' || t === '--print' || /^--(eval|command|print)=/.test(t);
     const flags = INLINE_OPT.get(name);
     if (flags === undefined) return false;
@@ -1292,7 +1303,7 @@ function analyze(cmdText) {
       name = at.name;
       args = args.slice(at.idx + 1);
     }
-    const base = name; // name 已在上方 baseName 归一(含 peelExecChain 内部), 不再重复归一
+    const base = name; // name 已在上方经 commandNameOf 与 commandAt 归一(basename 并入其中), 不再重复归一
     // git log 场景标记:供 head/tail 用 50 阈值(仅同 pipeline 内 head/tail 有效,跨 pipeline 的 head -20 应回 300)
     const pipelineGitlog = gitLogPipelineCmds.has(cmd);
 
