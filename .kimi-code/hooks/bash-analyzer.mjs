@@ -528,7 +528,7 @@ function commandAt(words, start) {
   while (i < words.length) {
     const w = words[i];
     if (w === '--') { i += 1; continue; }
-    if (w === '-' || w === '{}') { i += 1; continue; }
+    if (w === '-' || w === '{}' || w === '+' || w === ';') { i += 1; continue; } // 占位与 find -exec 终结符({} + 与 {} ;)不是命令词
     if (w.startsWith('-')) { // 选项: 等号粘连含值跳 1; 分离带值按当前包装名单跳 2
       const table = CHAIN_PRIV.test(wrap) ? PRIV_VALUE_OPTS : WRAP_VALUE_OPTS;
       if (!w.includes('=') && table.has(w)) i += 2;
@@ -753,19 +753,23 @@ function judgeMvForce(ctx) {
 // 降级表项见共享层降级表区域(本族表项 FALLBACK_MV 在彼处登记)
 
 // ============ 族 8:STORAGE 存储设备操作(region 8,deny) ============
-// 防什么:mkfs 格式化,parted/fdisk 分区操作,dd of=/dev/ 块设备写--直接毁存储设备,
-//   能毁备份盘本身.
+// 防什么:mkfs 系格式化(mkfs 前缀变体加 mkdosfs/mke2fs/mkswap),分区操作(parted/fdisk/sfdisk/
+//   cfdisk),dd of=/dev/ 块设备写--直接毁存储设备, 能毁备份盘本身.
 // 级别理由:deny=备份也解除不了(毁的是备份的载体).
 // 命中点:本族 judge 两处(judgeStorage 名单形态 + judgeDdStorage 的 dd 块设备分支--
 //   dd 按 of= 目标落两族:块设备归本族,普通文件归 WRITE 族,分派表双挂).
 // 无跨命令形态;降级表项 FALLBACK_STORAGE.
+// 主表词表与降级表词表同族对齐(两表覆盖同一组存储危险词; 降级词表宽于主表曾使 mke2fs/mkswap/
+//   sfdisk 等在正常路径放行 -- 核对格式化变体覆盖时发现, 按同族同功能补入).
+const STORAGE_FORMAT = /^(mkdosfs|mke2fs|mkswap)$/;
+const STORAGE_PARTITION = /^(sfdisk|cfdisk)$/;
 function judgeStorage(ctx) {
   const { name, args } = ctx;
-  if (/^mkfs/.test(name)) {
+  if (/^mkfs/.test(name) || STORAGE_FORMAT.test(name)) {
     hit(FORMS.storageFormat);
     return;
   }
-  if (name === 'parted' || name === 'fdisk') {
+  if (name === 'parted' || name === 'fdisk' || STORAGE_PARTITION.test(name)) {
     const words = wordTexts(args);
     if (!(words.includes('-l') || words.includes('--list'))) {
       hit(FORMS.storagePartition, name);
