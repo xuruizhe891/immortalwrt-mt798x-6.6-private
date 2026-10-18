@@ -282,6 +282,18 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 5. 已知面登记:xargs 其余带值选项(-a/-E 等)的值若恰为 rm/unlink 会被当命令位(误拦方向, 罕见形态).
 6. 剥离失败放弃判断(2026-10-18 用户要求,降级逻辑驱动):命令位剥离不出来时(剥不动/动态参数/带值选项值不可靠)放弃判断,一律驳回 -- 不猜命令位,宁拦勿放,与解析降级同哲学.现状剥不动是保持原名不命中(漏),改为驳回.
 
+实现定稿(2026-10-18 执行时定, 依据官方 bashGuard.ts 416-485 行当次阅读):
+
+- commandAt(words, start) 返回 {name, idx}: 循环跳过选项(等号粘连含值跳 1, 分离带值按当前包装名单跳 2), -- 终止符, VAR= 前缀, 时长词, - 与 {} 占位; 遇包装词(执行器名单加 sudo/doas)跳过并记录当前包装; 首个非包装词即真实命令词(basename 归一); 剥完无命令返回 name 空串(idx 为 -1), 调用方按第 6 点驳回.
+- 带值选项双表按当前包装切换(官方两名单语义): sudo/doas 用提权表(官方 PRIVILEGE_VALUE_OPTIONS 16 项, 含 -h/--host 带值), 其余与初始用包装表(官方 WRAPPER_VALUE_OPTIONS 14 项, env -h 是 help 无值不跳) -- 合并单表会把 env -h 的下一词当值跳过(过拦方向), 分表忠实官方.
+- 顶层包装判定边界: 主流程只对执行器名单(不含量 sudo/doas)走剥链, 顶层 sudo/doas 不剥保持 judgePriv 的 refer_user 语义; 链中与 find/xargs 命令位处 sudo/doas 视为包装跳过(找真实命令, 如 find -exec sudo rm 剥到 rm 按删除拦).
+- peelExecChain 保留为薄外壳(内部改调 commandAt 并切片返回); 管道与 heredoc 两个消费点剥不动时得到空串不命中(它们只找解释器, 不做命令位裁决); 驳回只发生在命令位裁决三处(主流程 find -exec xargs).
+- 驳回命中形态: deny 档, region 14(CODE_EXEC 族内容不可审语义), label "命令位剥离失败 驳回".
+- 已知面追加: 包装词单独执行(env 打印环境, time 无命令)被驳回拦死 -- 第 6 点用户裁决覆盖, AI 会话正当性低; xargs -a 等带值选项维持第 5 点登记.
+- isShellCFlag(t): --command 与 --command= 粘连命中, 非 -- 开头的短选项串含 c 命中 -- judgeCodeExec 现行内联条件等价改调, judgeParamInterpreter 的精确 -c 比较改调(消 -xc 组合形态漏, 销号缺口 11).
+- crontab 长选项: 词级判定加精确项 --remove(短选项正则维持).
+- isExecCandidate 与 findExecCandidateIndex 删除, 被 commandAt 替代(销号缺口 1).
+
 拦截原因与目的:执行器剥离的目的是"看穿包装找真实命令"(timeout 5 env rm 的真实命令是 rm), 不看穿就漏拦;名单法比启发式精确的原因是选项语义因命令而异, 启发式猜不对带值选项.
 
 ## 细节 5: 名单补齐与直接拦截(不常用命令)

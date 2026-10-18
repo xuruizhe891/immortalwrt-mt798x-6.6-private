@@ -48,6 +48,7 @@ const message = {
   codeHeredoc: '内联代码执行 解释器 heredoc 读脚本',
   codeParamInterpreter: '内联代码执行 参数位置解释器 -c',
   codeDynamicName: '内联代码执行 动态命令名',
+  peelFailed: '命令位剥离失败 驳回',
   // backup_gate(可逆破坏待备份)
   gitBackup: (gsub) => `git ${gsub} 可逆破坏`,
   rsyncDelete: 'rsync 删除同步 --delete 族',
@@ -314,32 +315,86 @@ function isBelowThreshold(nums, gitlogSeen) {
   return { truncated: false };
 }
 
-// ============ 共享层:执行器剥离(timeout 5 env sh → 逐级剥至 sh) ============
-// EXEC_WRAPPERS 消费点:analyze 主循环分派前剥离 + PIPE_EXEC 族管道剥离 +
-//   CODE_EXEC 族 heredoc 后缀形态 + peelExecChain 循环内(4 处复用,单一来源)
+// ============ 共享层:命令位定位(设计 2c 名单法, 30 秒可读: 名单加循环无启发式) ============
+// EXEC_WRAPPERS 消费点: 主循环分派前剥离 + PIPE_EXEC 族管道剥离 + CODE_EXEC 族 heredoc 后缀
+//   + peelExecChain 内部(4 处复用, 单一来源); 顶层 sudo/doas 不在本名单(保持 judgePriv 语义).
 const EXEC_WRAPPERS = /^(command|exec|builtin|env|nohup|time|setsid|nice|timeout)$/;
-// INTERPRETERS 消费点:PIPE_EXEC 族管道判定 + CODE_EXEC 族 heredoc/参数位置(3 处复用,单一来源;
-//   CODE_EXEC 族命令级内联经 INLINE_OPT 表驱动,新增解释器只加表项)
+// 链内额外包装: sudo/doas 在链中与 find/xargs 命令位处视为包装跳过(找真实命令),
+//   顶层仍由 judgePriv 判 refer_user(主流程只对 EXEC_WRAPPERS 走剥链).
+const CHAIN_PRIV = /^(sudo|doas)$/;
+// INTERPRETERS 消费点: PIPE_EXEC 族管道判定 + CODE_EXEC 族 heredoc/参数位置(3 处复用, 单一来源;
+//   CODE_EXEC 族命令级内联经 INLINE_OPT 表驱动, 新增解释器只加表项)
 const INTERPRETERS = /^(bash|sh|zsh|dash|python3?|node|perl|ruby|php)$/;
 
-function isExecCandidate(a) {
-  if (a.type === 'variable_assignment' || a.type === 'number') return false;
-  return !a.text.startsWith('-') && !/^\d+[smhd]?$/.test(a.text) && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a.text);
-}
-function findExecCandidateIndex(args) {
-  for (let i = 0; i < args.length; i++) if (isExecCandidate(args[i])) return i;
-  return -1;
-}
-function peelExecChain(name, args) {
-  let curName = name;
-  let curArgs = args;
-  while (EXEC_WRAPPERS.test(curName)) {
-    const idx = findExecCandidateIndex(curArgs);
-    if (idx < 0) break;
-    curName = baseName(curArgs[idx].text);
-    curArgs = curArgs.slice(idx + 1);
+// 带值选项双表(对照官方 bashGuard.ts 416-463 行, 2026-10-18 阅读): 分离形态跳 2, 等号粘连跳 1.
+//   提权表 -- sudo/doas 链内专用(-h 是 host 带值); 包装表 -- env/nice/time 等与初始
+//   (env -h 是 help 无值不跳, 合并单表会把 env -h 下一词当值吃掉). 消费点: commandAt 查表.
+const PRIV_VALUE_OPTS = new Set([
+  '-u', '--user', '-g', '--group', '-h', '--host', '-p', '--prompt',
+  '-C', '--close-from', '-T', '--command-timeout', '-U', '--other-user',
+  '-r', '--role', '-t', '--type',
+]);
+const WRAP_VALUE_OPTS = new Set([
+  '-u', '--unset', '-C', '--chdir', '-S', '--split-string',
+  '-a', '-n', '--adjustment', '-o', '--output', '-f', '--format',
+]);
+const VAR_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/; // VAR= 前缀赋值(env LANG=C rm, 官方 481 行同)
+const DURATION_RE = /^\d+[smhd]?$/; // 时长词(timeout 5 的 5 与 5s 形态)
+// isCommandQuery: command -v/-V 查询判定(设计 2c, 原 7.2; 官方 dangerous-command-ask 214-221 行同语义) --
+//   命令名之前的短选项含 v/V 即查询, 消费点: 主流程顶层(命令名是 command 本身)与 commandAt 链中.
+function isCommandQuery(words) {
+  for (const s of words) {
+    if (s === '--') break;
+    if (s === '-') continue;
+    if (!s.startsWith('-')) break;
+    if (!s.startsWith('--') && /[vV]/.test(s)) return true;
   }
-  return { name: curName, args: curArgs };
+  return false;
+}
+// commandAt: 词序列起扫, 跳过选项/带值值/VAR=/时长词/占位符/包装词, 返回首个真实命令词
+//   (basename 归一)。{name, idx}: idx 是词下标(调用方按 idx+1 切参数); 剥完无命令返回
+//   name 空串加 idx -1 -- 命令位裁决三处按细节 4 第 6 点驳回, 管道/heredoc 两处不驳回.
+function commandAt(words, start) {
+  let i = start;
+  let wrap = ''; // 当前链上最近包装词, 决定带值选项查哪张表(初始为包装表)
+  while (i < words.length) {
+    const w = words[i];
+    if (w === '--') { i += 1; continue; }
+    if (w === '-' || w === '{}') { i += 1; continue; }
+    if (w.startsWith('-')) { // 选项: 等号粘连含值跳 1; 分离带值按当前包装名单跳 2
+      const table = CHAIN_PRIV.test(wrap) ? PRIV_VALUE_OPTS : WRAP_VALUE_OPTS;
+      if (!w.includes('=') && table.has(w)) i += 2;
+      else i += 1;
+      continue;
+    }
+    if (VAR_ASSIGN_RE.test(w)) { i += 1; continue; }
+    if (DURATION_RE.test(w)) { i += 1; continue; }
+    const bn = baseName(w).toLowerCase();
+    if (EXEC_WRAPPERS.test(bn) || CHAIN_PRIV.test(bn)) {
+      if (bn === 'command' && isCommandQuery(words.slice(i + 1))) {
+        return { name: '', idx: i, query: true }; // 链中 command -v 查询
+      }
+      wrap = bn;
+      i += 1;
+      continue;
+    }
+    return { name: bn, idx: i };
+  }
+  return { name: '', idx: -1 };
+}
+// peelExecChain 薄外壳(管道与 heredoc 两消费点): 剥不动返回空串 name, 消费点对空串不命中.
+function peelExecChain(name, args) {
+  const words = wordTexts(args);
+  const at = commandAt(words, 0);
+  if (at.name === '') return { name: '', args };
+  return { name: at.name, args: args.slice(at.idx + 1) };
+}
+// isShellCFlag: shell -c 判据单一来源(细节 4, 消 judgeCodeExec 与 judgeParamInterpreter 两处重复):
+//   --command 与 --command= 粘连命中; 非 -- 开头的短选项串含 c 命中(-c/-xc 组合形态).
+function isShellCFlag(t) {
+  if (t === '--command' || t.startsWith('--command=')) return true;
+  if (t.startsWith('--')) return false;
+  return t.startsWith('-') && t.slice(1).includes('c');
 }
 function unwrapExecHeredocName(stCmds) {
   const hdName = commandNameOf(stCmds[0]);
@@ -454,7 +509,7 @@ function judgeCrontabDel(ctx) {
   const { name, args } = ctx;
   if (name === 'crontab') {
     const words = wordTexts(args);
-    if (words.some((t) => /^-[a-zA-Z]*r[a-zA-Z]*$/.test(t))) {
+    if (words.some((t) => t === '--remove' || /^-[a-zA-Z]*r[a-zA-Z]*$/.test(t))) {
       hit('deny', R.CRONTAB_DEL, message.crontabRemove, '彻底不可逆');
     }
   }
@@ -484,11 +539,14 @@ function judgeDestroy(ctx) {
     }
     for (let i = 0; i < words.length; i++) {
       if (words[i] !== '-exec' && words[i] !== '-execdir') continue;
-      // 命令位在 -exec 后第一词; 经执行器包装(command/env 等)则再取下一词
-      let j = i + 1;
-      if (j < words.length && EXEC_WRAPPERS.test(baseName(words[j]))) j += 1;
-      const util = j < words.length ? baseName(words[j]) : '';
-      if (util === 'rm' || util === 'unlink') {
+      // 命令位在 -exec 后(commandAt 名单法剥穿包装, 2c 单一来源); 剥不动驳回(细节 4 第 6 点)
+      const at = commandAt(words, i + 1);
+      if (at.name === '') {
+        if (at.query) continue; // command -v/-V 查询豁免: 放行不分派
+        hit('deny', R.CODE_EXEC, message.peelFailed, '内容不可审');
+        return;
+      }
+      if (at.name === 'rm' || at.name === 'unlink') {
         hit('deny', R.DESTROY, message.destroyFindExec, '彻底不可逆');
         return;
       }
@@ -496,9 +554,15 @@ function judgeDestroy(ctx) {
     return;
   }
   if (name === 'xargs') {
-    // 只判命令位(xargs 后第一个非选项且非替换串的词): 后续参数是给该命令的, 参数含 rm 字样不拦
-    const cmdWord = wordTexts(args).find((t) => !t.startsWith('-') && t !== '{}');
-    if (cmdWord !== undefined && (baseName(cmdWord) === 'rm' || baseName(cmdWord) === 'unlink')) {
+    // 命令位经 commandAt 名单法定位(2c 单一来源): 后续参数是给该命令的, 参数含 rm 字样不拦;
+    // 剥不动驳回(细节 4 第 6 点)
+    const at = commandAt(wordTexts(args), 0);
+    if (at.name === '') {
+      if (at.query) return; // command -v/-V 查询豁免: 放行不分派
+      hit('deny', R.CODE_EXEC, message.peelFailed, '内容不可审');
+      return;
+    }
+    if (at.name === 'rm' || at.name === 'unlink') {
       hit('deny', R.DESTROY, message.destroyXargs, '彻底不可逆');
     }
     return;
@@ -927,7 +991,7 @@ function judgeCodeExec(ctx) {
   if (name === 'bash' || name === 'sh' || name === 'zsh' || name === 'dash') {
     // -c 判定覆盖组合短选项形态(-xc 含 c 即拦)与粘连形态(sh -c"ls" concatenation 节点 text 含 c,实测);
     // 长选项(-- 开头)不参与(--command 显式处理,其他 -- 开头不误拦)
-    if (args.some((a) => a.text === '--command' || a.text.startsWith('--command=') || (!a.text.startsWith('--') && a.text.startsWith('-') && a.text.slice(1).includes('c')))) {
+    if (args.some((a) => isShellCFlag(a.text))) {
       hit('deny', R.CODE_EXEC, message.codeInlineOption(name), '任意代码执行');
     }
     return;
@@ -993,7 +1057,7 @@ function judgeParamInterpreter(ctx) {
     if (n === 'find' || n === 'xargs' || n === 'env' || n === 'nice' || n === 'timeout' || n === 'nohup') {
       const words = wordTexts(argsOf(cmd));
       for (let i = 0; i < words.length; i++) {
-        if (INTERPRETERS.test(baseName(words[i])) && (words[i + 1] === '-c' || words[i + 1] === '--command')) {
+        if (INTERPRETERS.test(baseName(words[i])) && i + 1 < words.length && isShellCFlag(words[i + 1])) {
           hit('deny', R.CODE_EXEC, message.codeParamInterpreter, '任意代码执行');
           break;
         }
@@ -1108,11 +1172,18 @@ function analyze(cmdText) {
       continue;
     }
     let args = argsOf(cmd);
-    // 执行器剥离:链式包装(timeout 5 env sh → 逐级剥至 sh,单一来源 peelExecChain)
+    // command -v/-V 查询豁免(顶层): 查询不是执行, 放行不分派(链中形态由 commandAt 同判定)
+    if (name === 'command' && isCommandQuery(wordTexts(args))) continue;
+    // 执行器剥离: 链式包装经 commandAt 名单法一次剥穿(2c); 剥不动驳回(细节 4 第 6 点)
     if (EXEC_WRAPPERS.test(name)) {
-      const peeled = peelExecChain(name, args);
-      name = peeled.name;
-      args = peeled.args;
+      const at = commandAt(wordTexts(args), 0);
+      if (at.name === '') {
+        if (at.query) continue; // command -v/-V 查询豁免: 放行不分派
+        hit('deny', R.CODE_EXEC, message.peelFailed, '内容不可审');
+        continue;
+      }
+      name = at.name;
+      args = args.slice(at.idx + 1);
     }
     const base = name; // name 已在上方 baseName 归一(含 peelExecChain 内部), 不再重复归一
     // git log 场景标记:供 head/tail 用 50 阈值(仅同 pipeline 内 head/tail 有效,跨 pipeline 的 head -20 应回 300)
