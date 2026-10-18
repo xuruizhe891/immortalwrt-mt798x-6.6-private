@@ -62,8 +62,8 @@
 
 判定文件参照(2026-10-18 扩展阅读补充, 细节 4/5 名单对照源, 两文件全文已读):
 
-- bashGuard.ts(523 行, packages/agent-core-v2/src/features/tower/): Tower 保护区 veto 专用, 解析失败即 veto(与我们降级宁拦勿放同向). 名单: PRIVILEGE_WRAPPERS=sudo/doas 加 PRIVILEGE_VALUE_OPTIONS 15 项; LAUNCH_WRAPPERS=env/command/exec/nohup/builtin/nice/time 加 WRAPPER_VALUE_OPTIONS 13 项; NESTED_SHELLS=sh/bash/dash/zsh/ksh/ash(-c 载荷递归解析, 深度 4). busybox 剥 applet 递归(我们裁决不剥, 词级直拦, 有意差异); normalizeCommandName=basename 加小写加去 .exe(2b 归一出处); 动态操作数 DYNAMIC_OPERAND 含 $`*?[\]{}, git 路径 dropped 直接放行(与我们"剥离失败驳回"相反, 有意差异).
-- dangerous-command-ask.ts(377 行, packages/agent-core-v2/src/agent/permissionPolicy/policies/): ask=UI 权限请求(四档改名根源); 解析失败降 unanalyzable, yolo 放行非 yolo 询问. 与 bashGuard 同名名单漂移: LAUNCH_WRAPPERS 无 time; WRAPPER_VALUE_OPTIONS 8 项; 动态操作数 UNSAFE_OPERAND 含 ~ 不含 {}. SIMPLE_DANGEROUS_COMMANDS 11 词(shutdown/halt/poweroff/reboot/bcdedit/diskpart/format/restart-computer/stop-computer/mkfs/wipefs)加 mkfs. 前缀变体(细节 5 须核对 mkfs 变体覆盖); init|telinit 并判, 参数含 0 或 6 拦(细节 5 telinit 方案出处); systemctl 危险子命令 poweroff/reboot/halt/kexec 加 SYSTEMCTL_VALUE_OPTIONS=-H/--host/-M/--machine(细节 5 除 kexec 外三个须核对现状 SYS_SUB); dd 仅拦 of= 指向非白名单 /dev 设备(DD_SAFE 8 项: /dev/null/zero/full/random/urandom/stdin/stdout/stderr, of= 指向普通文件不拦); rm 仅拦 -rf 组合, 操作数全在 /tmp 与 /temp 且无 .. 时豁免(RM_SAFE_TEMP_ROOTS 是两根, 此前记 /tmp 一处, 现更正); command -v/-V 豁免仅此文件有(2c 豁免规则出处, 双文件漂移第三处).
+- bashGuard.ts(523 行, packages/agent-core-v2/src/features/tower/): Tower 保护区 veto 专用, 解析失败即 veto(与我们降级宁拦勿放同向). 名单: PRIVILEGE_WRAPPERS=sudo/doas 加 PRIVILEGE_VALUE_OPTIONS 18 项(2026-10-19 实测订正, 原记 15); LAUNCH_WRAPPERS=env/command/exec/nohup/builtin/nice/time 加 WRAPPER_VALUE_OPTIONS 13 项; NESTED_SHELLS=sh/bash/dash/zsh/ksh/ash(-c 载荷递归解析, 深度 4). busybox 剥 applet 递归(我们裁决不剥, 词级直拦, 有意差异); normalizeCommandName=basename 加小写加去 .exe(2b 归一出处); 动态操作数 DYNAMIC_OPERAND 含 $`*?[\]{}, git 路径 dropped 直接放行(与我们"剥离失败驳回"相反, 有意差异).
+- dangerous-command-ask.ts(377 行, packages/agent-core-v2/src/agent/permissionPolicy/policies/): ask=UI 权限请求(四档改名根源); 解析失败降 unanalyzable, yolo 放行非 yolo 询问. 与 bashGuard 同名名单漂移: LAUNCH_WRAPPERS 无 time; WRAPPER_VALUE_OPTIONS 9 项(2026-10-19 实测订正, 原记 8); 动态操作数 UNSAFE_OPERAND 含 ~ 不含 {}. SIMPLE_DANGEROUS_COMMANDS 11 词(shutdown/halt/poweroff/reboot/bcdedit/diskpart/format/restart-computer/stop-computer/mkfs/wipefs)加 mkfs. 前缀变体(细节 5 须核对 mkfs 变体覆盖); init|telinit 并判, 参数含 0 或 6 拦(细节 5 telinit 方案出处); systemctl 危险子命令 poweroff/reboot/halt/kexec 加 SYSTEMCTL_VALUE_OPTIONS=-H/--host/-M/--machine(细节 5 除 kexec 外三个须核对现状 SYS_SUB); dd 仅拦 of= 指向非白名单 /dev 设备(DD_SAFE 8 项: /dev/null/zero/full/random/urandom/stdin/stdout/stderr, of= 指向普通文件不拦); rm 仅拦 -rf 组合, 操作数全在 /tmp 与 /temp 且无 .. 时豁免(RM_SAFE_TEMP_ROOTS 是两根, 此前记 /tmp 一处, 现更正); command -v/-V 豁免仅此文件有(2c 豁免规则出处, 双文件漂移第三处).
 
 mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后补, 行号为副本 -- 重构定位用, 免重读源码):
 
@@ -230,6 +230,7 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 5. 发现九完成: -i 豁免收窄为裸 -i 加点后缀; 实测五条 -- python -ic 从放行改 deny(漏拦修正), perl -ie 从 discipline 升 deny, perl -i.bak -pe 与 perl -pi 与 python -c 保持 deny, 方向全部为加严零放松.
 6. 验证: 行为对照改前 60fe3e8c0a 版 83 条(覆盖四桶/放行反例/引号与动态/降级组)两轮全过逐字一致; 机械验收 -- grep message./zone/TEMPLATE 归零, 中文数字区域序号归零, .text 白名单 12 处代码访问全在共享层与输出协议(族章仅行尾注释提及); bash -n 通过; 生产与副本 sha256 对账一致(mjs ad4b6e34, sh c9d7de11).
 7. 过程记录: 对照脚本首跑 83 条全 FAIL 的根因是改前版放 /tmp 缺 tree-sitter-bash.mjs 依赖(import 即崩), 补符号链接后全过 -- 对照脚本的依赖完整性先于对照本身; 断言计数 54 与清单 53 的差一是文件头数据流示例行的示例串, 断言漏算注释所致, 修正为 54.
+8. 形态数现势订正(2026-10-19): 步骤 10 执行时点记 49 已过时, wipefs 裁决新增 storageWipe 后当次 grep -c "region: R." 实测为 50.
 
 历史决策的顺带处理不变: 数字提取双函数注释一致性核对,三提取函数缺陷写 GUIDE,纪律层口径声明承接归属,sh 头注矛盾/Stop 注释偏差等, 按原裁决并入对应步骤, 不单独开步.
 
@@ -290,6 +291,104 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 - 发现十七(extractOptionNums 注释收数范围声明与实现不符, 不改行为只改注释): 433 行注释把"上下文行数(-A/-B/-C)"列进收数范围, 但实现 opts 由消费点传入且从不含 -A/-B/-C(grep 只传 -m/--max-count, git log 只传 -n/--max-count) -- 且上下文是扩展不是截断, 实现不收才是对的, 注释措辞错(声明与实现差异, 阅读方向指引点名的形态). 处置: 注释改为"收哪些由消费点 opts 决定, 上下文/偏移/搜索串数字一律不参与"; 区域 04 测试以 `grep -A 5 foo f` 放行锁定实现语义.
 - 发现十八(commandAt 占位跳过清单缺 find -exec 终结符, 漏拦加一致性破坏, 已修): 区域 08 构造用例实测 `find . -exec env {} +` 放行 -- commandAt 剥掉 env、跳过 {} 后把终结符 `+` 当命令词返回, `+` 不在删除名单故不命中; 与主流程 `env` 单独执行的"剥不动驳回"(区域 05 锁定)矛盾 -- 同语义(包装词后无真实命令)两种形态两个结论, 违反一致性原则. 根因: commandAt 占位跳过清单只有 `-` 与 `{}`, 细节 4 实现定稿未列 find -exec 的两种终结符(`{} +` 与 `{} ;`). 修复: 占位清单补 `+` 与 `;`(命令位起扫区不可能有合法命令叫 + 或 ;), 剥完无命令返回空串走既有驳回路径. 验证: `find . -exec env {} +` 与 `env +` 两形态改后 deny 驳回, `find . -exec rm {} +` 与 `env rm -rf /tmp/x` 两正常形态不变, 83 条与 16 条对照零新差异(该形态不在对照集), 区域 08 测试 20 条全过.
 - 发现十九(STORAGE 主表词表窄于降级表, 正常路径漏拦, 已修): 快验 `mkswap /dev/sda2` 与 `mke2fs /dev/sda2` 放行 -- 降级表 FALLBACK_STORAGE 词表含 mkdosfs/mke2fs/mkswap/sfdisk/cfdisk, 主表 judgeStorage 只认 mkfs 前缀加 parted/fdisk, 同族危险词在正常解析路径全部漏拦(降级路径反而拦, 方向倒挂); 规划稿判定文件参照节自挂"细节 5 须核对 mkfs 变体覆盖"即此核对项. 修复: 主表补 STORAGE_FORMAT(mkdosfs/mke2fs/mkswap 归格式化组)与 STORAGE_PARTITION(sfdisk/cfdisk 归分区组, -l/--list 查询豁免同适用), 与降级表同族对齐, 组注释写明两表词表关系. wipefs(官方 11 词之一)与 apt-get 不在本轮 -- 属扩名单决策变更, 登记待用户裁决. 验证: 四变体改后 deny、sfdisk -l 与 parted --list 豁免保持、mkfs.ext4 与 fdisk -l 既有形态不回归, 区域 09 测试 24 条全过, 83 与 16 对照零新差异(变体不在对照集).
+
+### 第三轮代码审查发现(发现二十至二十五, 2026-10-18; 分段带思考重读 mjs 1399 行七段加 sh 421 行三段, 判据为本稿头部写作纪律/抽象标准/设计总纲, 全部当次实测取证)
+
+- 发现二十(judgeParamInterpreter 紧邻判定漏拦, 漏拦方向, 已实测, 已修): 实测 `find . -exec python3 -O -c "print(1)" +` 放行、`xargs python3 -O -c` 放行, 而对照 `find . -exec python3 -c "print(1)" +` deny、主流程 `nice python3 -O -c` deny、`python3 -O -c` deny、`sh x.sh -c` deny. 根因: judgeParamInterpreter 只检查解释器词紧邻下一词的 isShellCFlag(隔一个无害选项 -O 即失效), 主流程 judgeCodeExec 对同语义是全词扫描(wordTexts.some) -- 同族内联 -c 判定两种判定法并存, 与发现十八(同语义两形态两结论)同型. 主流程对 `sh script.sh -c` 的全词扫是既有先例(区域 13 锁定), 参数位置分支与之对齐无新增误伤面(紧邻形态误伤面与全扫相同, 全扫只多覆盖隔选项形态). 修复(本轮已执行): 解释器词位置向后全扫 isShellCFlag(words.slice(i+1).some), 命中即 break, 头注补判定范围说明; 修复后两形态实测 deny, `find . -name "*.py"` 放行不回归, `find . -exec env sh -c` 与 `find . -exec python3 -c` 既有 deny 不回归; 区域 05 追加三条锁定用例(两隔选项 deny 加 xargs 非解释器放行)至 23 条全过, 17 区 346 条全过, 83 与 16 对照零新差异. 处置归属: 漏拦修复类(用户裁决自行执行), 修码前本稿回写完成.
+- 发现二十一(gitlogSeen 不查上游条数限制, 漏拦方向, 已实测, 方案待用户裁决): 实测 `git log --oneline | head -60` 放行(源是全量历史, head -60 截断未拦)、`git log -n 500 | head -60` 放行(源 500 截断到 60 未拦)、`git log -n 50 | head -60` 放行(正确, 源 50 不截断). 根因: isGitLogCmd 只查 gitSubcmd 是 log, 不查 -n/--max-count 条数限制; gitlogSeen=true 即 head/tail 按 50 阈值, 隐含假设"上游已限 50 行"不成立. 同根因另一面: grep -m 分支硬编码 false -- `git log -n 50 | grep -m 60` 拦(源 50 不截断, 过拦), `git log | grep -m 60` 拦(源全量, 碰巧正确) -- 硬 false 是保守选择, 方向对但与 head/tail 不对称. 修复候选: (a) isGitLogCmd 解析上游条数限制, gitlogSeen 记限制值, head/tail 阈值与上游限制联动(改动大, 语义最准); (b) gitlogSeen 仅当上游 git log 带不大于 50 的条数限制才置 true(最小改动, 消漏拦; `git log -n 40 | head -60` 放行正确, `git log -n 500 | head -60` 回 300 阈值拦 60 正确); (c) 登记已知面不改(接受漏拦). 属判定语义重定义, 按决策边界问用户选方案.
+- 发现二十二(head/tail 的 --help 查询形态过拦, 已实测, 处置待用户裁决): 实测 `head --help` 与 `tail --help` 均命中 headTailNoNumber 判 discipline 拦(无数字参数默认按截断处理, 对查询词误伤); 对照 `grep --help` 放行(grep 分支无无数字形态). 根因: head/tail 无数字时默认截断判定(--help 是查询不是截断), 既有裁决未覆盖查询词. 修复候选: (a) 豁免 --help/--version 精确词(放宽拦截面, 需用户批准); (b) 登记已知面不改(discipline 档, 影响轻, 查询可换 Read 工具). 过拦修复属放宽拦截面, 不在"漏拦自行执行"授权内, 问用户.
+- 发现二十三(isDevNull 与官方 DD_SAFE 对照差异未登记, 文档层): isDevNull 集合(null/stdout/stderr/tty/fd)与规划稿判定文件参照节记录的官方 DD_SAFE 8 项(null/zero/full/random/urandom/stdin/stdout/stderr)双向差异 -- 我们拦 zero/full/random/urandom/stdin(官方不拦), 放 tty/fd(官方拦). isDevNull 的语义是"零信息输出设备豁免"(写入不产生有效证据), 与官方"安全设备白名单"语义不同, 差异有语义自洽性但注释与本稿均未登记. 处置: mjs isDevNull 注释与本稿补差异说明(文档层自行执行); 行为不动, 改行为(对齐任一方向)属拦截面调整问用户.
+- 发现二十四(judgeCodeExec 的 --command 分支疑似不可达, 死分支, 处置待定): mjs judgeCodeExec 的长选项分支含 `t === '--command' || /^--(command)=/` -- bash/sh/zsh/dash 在前一分支已用 isShellCFlag(其中 --command 已独立判定)处理并 return, 非 shell 解释器(python/node/ruby/php/perl)无 --command 选项, 该分支语义消费者不存在, 属零消费预留残留(与已删 joinedTexts 同型). 删除的微行为变化: `python3 --command x` 从 deny 改 allow(命令自身报 unknown option 失败). 处置: 登记; 删或留按抽象标准由用户裁决(收益是死代码清理, 风险是删错不可达判断).
+- 发现二十五(record_veto 的 sed 路径压 text 换行, 双路径降级差异, 轻微, 登记): 无 jq 环境写状态文件时 `tr '\n' ' '` 把 text 真实换行压成空格, jq 路径经 --arg 保留换行编码 -- 多段文案(段间换行)在降级路径 Stop 注入时压平为单行. 降级路径格式劣化, fail-open 方向可接受, 但双路径差异未登记. 处置: 登记已知面; 行为不动(改法是 sed 路径保留换行的 JSON 转义, 收益低).
+- sh 侧其余核对: 发现十五五点(协议互指/degraded 能力面/`*)` 兜底/region_desc 维护指引/text 末字段契约)全部落地确认; record_allow 的 region 参数链路正确(backup_gate 拦截时 region 已从分析器输出提取, 放行留痕可用); hooks/AGENTS.md 行 8 输出协议字段与行 28 状态文件路径过时再获实测证据(sh:60 实际 HOOK_STATE_DIR 为 ~/.kimi-code/hooklogs), 归文档批.
+- 发现二十一撤回(2026-10-18 同日复核, 用户提问 `git log | head -60` 触发): 原定性"不查上游条数限制=漏拦"错误. 第一性原理复核: git log 是时间倒序有序输出, head 取有序头部, 上游加不加 -n 不改变 head 前 N 行内容(`git log -n 500 | head -60` 与 `git log | head -60` 逐行相同) -- "源全量截断"的说法混淆了"上游行数"与"head 实际取到的行"; 且区域一文案已裁决 git log 场景 50 条窗口(看最新提交是精确查询不是抽样, 再往前翻换 -n 50), 测试"gitlogSeen 50 阈值两向"锁定的放行正是设计意图. 三个实测(裸 git log 接 head 60 / -n 500 接 head 60 / -n 50 接 head 60)全部 allow 均为正确行为, 不修. 残留的真问题收敛为一条: judgeEvidence 内 grep -m 分支硬编码 false 与 head/tail 分支用 ctx.gitlogSeen 同函数两取值, 注释未写理由 -- 归发现二十一残项, 处置见设计评估.
+- 用户裁决合入(2026-10-18 第三轮指令, 生效约束):
+  1. 发现二十四(--command 死分支)明确同意处理(删除).
+  2. 发现二十二(head/tail --help 过拦)放过不修(用户: 可以放过, 也没啥用).
+  3. apt-get 不纳入安装询问名单(用户理由: AI 会话没有 su 能力, 装不了). 遗留矛盾已向用户提出: apt 同样没有 su 能力却在名单(细节 5 当时理由是占用空间/依赖冲突/回退), apt 保留或撤销待用户明确.
+  4. wipefs 已向用户说明用途(util-linux 擦除磁盘/分区签名, 毁存储元数据, 与 mkfs 同族), 是否纳入待用户定.
+  5. 工作重心指令: 不着急修 bug, 先读 GUIDE 并做整体设计评估(优雅性/抽象合理性/工程合理性/可维护性/可读可理解性, 平衡理解与复杂度); 先广义设计问题后漏拦问题; 判定分支/判定区域不得跨区域散落(用户原话大意, 作为设计判据登记); 评估不过度防御也不过度不防御, 从软件工程第一性原理出发.
+- 方案二执行记录(2026-10-18 用户裁决"归位+统一取值", 已完成):
+  1. 归位: gitSubcmdIdx/gitSubcmd/isGitLogCmd 三函数从族 10 GIT 章移入共享层(阈值区与命令位定位区之间开"git 子命令提取"小区), 头注写明提取与判定分离的边界; GIT 章头注改"git log 条数判定归 EVIDENCE 族", EVIDENCE 章头注改"本族集中全部截断/筛选判定不跨族", 文件头共享层清单补三函数.
+  2. 判定移动: judgeGit 的 log 条数分支删除, judgeEvidence 链首加 git 分支(gitSubcmd 识别 log, extractOptionNums 收 -n/--max-count, 恒按 git log 阈值分档); COMMAND_RULES 的 git 从 [judgeGit] 双挂为 [judgeGit, judgeEvidence](与 perl/dd 双挂同构).
+  3. 统一取值: judgeEvidence 的 grep 分支 isBelowThreshold 第二参从硬编码 false 改 ctx.gitlogSeen(与 head/tail 同上下文同取值), 注释写明统一前后; 行为变化实测 -- `git log --oneline | grep -m 60 foo` 从拦改放(与 head -60 一致), `git log | grep -m 30` 拦(30<50), 无管道 `grep -m 60` 拦不变.
+  4. 验证: node --check; 八形态实测(git log -n 10 拦/-n 60 放/管道 grep 两向/管道 head 放/git push refer_user/git reset backup_gate 不回归); 17 区全过(当次实跑合计 344 条, 区域 12 增 2 条统一取值锁定用例至 23 条); 83 与 16 对照零差异(管道 grep -m 形态不在旧对照集, 由区域 12 覆盖); 副本 sha256 对账一致 d7ef6c89.
+  5. 过程插曲: 一次验证命令因含 `tail -c 400` 被生产 hook 当场拦截(discipline 字节截断) -- 真实链路生效的附带证据, 改全量输出写法未绕过.
+- 文档批执行记录(2026-10-18 用户指令"修正 guide 和 agent.md, 部分素材从设计稿做借鉴", 已完成):
+  1. 当次事实先行: wc 实测 sh 421 / mjs 1429 / test-hooks.sh 937 / tree-sitter 4306 行; 分区测试加总脚本实测 17 文件 344 条(纠正手算 354 的错误, AGENTS 与本稿同步改); config.toml 实测单条 [[hooks]](PreToolUse ^Bash$ timeout 599, 530-534 行); 官方 types.ts 当次实测 20 个事件枚举(GUIDE 原写 21 种是计数错).
+  2. hooks/AGENTS.md 五处(python 行号加子串断言, 一次 Edit 批因全角标点三处失配改走脚本): 行 7 sh 职责与 hooks 条数改现役口径; 行 8 输出协议补七字段与 text 末位契约; 行 10-11 拆为 hook测试 分区测试(现役主力, 跑法与 344 条)与 test-hooks.sh(旧集最后处理); 状态文件路径 /tmp/hook拦截 改 ~/.kimi-code/hooklogs; 真实链路段模拟测试提法改分区测试.
+  3. GUIDE.md 单行硬事实 16 片段(锚行加片段替换脚本, 断言拦下一次 anchor 抢占后修正): 头部行数、事件 20 种与忽略 17 种、1.4 config 行号与单条 hooks 与 Stop 撤注、1.7 与 8 节 hash 7448adb3、2 节导言行数、2.5 行数、5.1 降级 10 组表项与状态路径、8 节事件数与 hash; 另两处行文修(行 4 第二处日期改 10-18、行 61 timeout 括号注释改分号分句).
+  4. GUIDE 2 节五段重写(素材借鉴本稿设计总纲与文件头): 2.1 数据流图与文件条目(七字段协议/四档新名/344 条测试体系/单条 hooks); 2.2 sh 分段表按 421 行当次结构(八段, 含 Stop 未启用与 text 同源); 2.3 mjs 导读(共享层清单加 TPL/FORMS/git 子命令提取, 15 族, 三入口改 hit 两参与归并语义与裁决 A); 2.4 测试体系(分区测试主力/对照两套/旧集最后处理/真实链路).
+  5. GUIDE 指引与裁决批: 3.1 追链例子改现役协议(hit(FORMS.gitPush)/refer_user case/text 两通道/Stop 未注册标注); 4.1 加规则三步改 FORMS 登记与 hook测试 跑法; 4.2 名单清单补 STORAGE/带值双表与 sh 行号 35-62; 4.3 改文案整段改 TPL 唯一出处; 6.1 四档名全改新名并标旧名废弃与 refer_user/deny 维度对; 6.2 mv 裁决行改现役口径(不带 -n 拦, 取代旧记录)并补 2026-10-18 九条裁决行(四档改名/degraded A/形态表/方案二两行/wipefs/apt 定位/head--help 豁免/参数位置全词扫); 6.4 现行族数 14 改 15; 7.1 行数主线补 421+1429+937 尾注(尾注顺序经三轮脚本修正: heredoc 被拦一次换文件、全角括号 find 失败改字符位移).
+  6. 残留扫描: emit_stop_warning/旧 hit 签名/每桶只记第一个/972 行/908 行/474 用例//tmp/hook拦截/四段警告/旧行号引用全部零命中; 旧档名两处命中均为有意的废弃标注; 族数残留仅事故 12 历史记录(保留当时事实正确).
+  7. 过程教训: 本轮三次违反自身纪律被生产 hook 拦截(tail -c 字节截断/awk 加多工具组合/heredoc 内联 python) -- 全部改写法未绕过; GUIDE 全角标点导致 Edit 与脚本片段断言多次失配, 片段避标点加纯 ASCII 锚是稳定路径.
+  8. 结果: GUIDE 480 行, AGENTS 61 行; 分区测试与对照在文档批前全过(文档批只动 md, 代码零改动).
+- 用户裁决合入(2026-10-18 第三轮指令补充, 前一条裁决的三处澄清):
+  1. apt 保留拦截名单, 定位明确为"单独给 AI 提示"的独立设计 -- 拦截目的不是权限(AI 无 su 能力装不了), 是给 AI 一个停下转用户的提示; 与 apt-get 的差别由此解释: apt 不加, 两者不按同一权限逻辑裁决, 矛盾解除.
+  2. wipefs 纳入拦截(执行): 主表词级直拦加降级表词表, 按细节 5 哲学不解析参数(wipefs -l 查询形态同拦, 与 busybox 词级直拦同一取舍).
+  3. head/tail 的 --help 查询形态放弃拦截(执行): 加查询词豁免, 上一轮"放过"确认为"修复使不拦".
+
+## 可维护性评估与处置记录(2026-10-19, 问题 1-6 按评估推荐执行)
+
+> 任务: 用户指令评估代码可维护性/可读性/抽象度(不过度不缺失)/注释自足性(不看其他文件能否读懂)/函数缩写注释/注释与代码一致性. 判据为本稿头部写作纪律与 hooks/AGENTS 规则; 材料 mjs 1429 行、sh 421 行、本稿 614 行、AGENTS 61 行全部分段读完, 结论均附当次实测.
+
+- 问题 1(isBelowThreshold 头注归属过时, 已修): 474 行原写"GIT 族与 EVIDENCE 族共 4 处", 方案二归位后 grep 实测 4 处调用(1085/1102/1110/1123)全在 judgeEvidence 内 -- 改为"EVIDENCE 族 4 处".
+- 问题 2(isDevNull 计数口径, 已修): 385 行原写"4 处共用"与 grep 逐行 5 处调用(394/954/955/962/1001)有落差 -- 补口径: 按代码区域 4 处(tee 分支/名单重定向/嵌套重定向/ddTargetClass), tee 分支内两用法故 grep 逐行是 5 个调用点.
+- 问题 3(stage 术语定义与用法漂移, 已修, 采用方案 A 改头注): 代码无 stage 命名函数(跨命令函数全叫 judgeXxx), 头注原定义"跨命令形态(stage 函数)"与 1162 行把 judgeSubstitution(阶段一命令替换)归 stage 矛盾 -- 头注 15 行改"分派判定(judge 函数, 经 COMMAND_RULES 分派)+ 非分派判定(stage 函数, 阶段一与阶段三直调)", 17 行数据流同步"judge/stage 命中", 其余 8 处既有用法在新定义下自洽不改.
+- 问题 4(本稿发现十五第 5 点登记未落实, 已补): AGENTS 双路径核对(全文 Read 加 grep region 仅命中行 8 与行 28)无"新增 region 同步 region_desc"指引 -- AGENTS 行 28 句尾追加该指引, 含漏加时"区域N=未映射"显形说明.
+- 问题 5(历史句 9 处与 AGENTS"注释只写当前状态"的张力, 已分类处置): 清理纯变更痕迹 5 处 -- mjs 676(原缺实测漏, 改为关机/重启类子命令名单语义)、946(原死条目已删, 删尾句)、1122(曾硬编码 false 统一于本轮, 删尾句)、1199(曾列不可达分支, 删尾句), sh 101-102(旧四段模板已删, 删 101 行尾注后整行 102 删除, sh 421 行变 420 行); 保留实证论据 4 处 -- mjs 346(读方向误拦实证)、797(两表词表对齐由来)、1254(参数位置全词扫实证)、1329(degraded 置位语义论据), 它们支撑"为什么"不属变更记录.
+- 问题 6(本稿形态数 49 过时, 已订正): 步骤 10 执行状态补第 8 条 -- grep -c "region: R." 当次实测 50(storageWipe 加入后的现势值).
+- 评估通过项(全量读后的正面结论): 输出协议七字段与 text 末位契约双处互指存在(mjs 头 12-13 行加 sh 309-311 行); 15 族章三段式头注(防什么/级别理由/命中点)统一; TPL/R/FORMS/G_ 缩写首现定义; FALLBACK 设计理由与 GIT 三档恢复知识成本判据自足; 无死代码(joinedTexts/peelExecChain 死形参/--command 死分支均已清); firstDdTarget/isShellCFlag/commandAt/FORMS 的收口全部对应现存重复, 无过度抽象; region_desc 平行双表与 sh 三提取函数 sed 手写属有声明的已知边界, 不为它引入框架.
+- 验证(2026-10-19): node --check 与 bash -n 通过; 17 区 344 条分区测试全 PASS(零行为变化); 生产与副本 sha256 三文件两处一致(mjs 69d72e55、sh f357b6cc、AGENTS 243fc371); 全部改动段写后读核对. 本轮零 git 操作(禁令有效), GUIDE 未改动(不在问题 1-6 范围).
+
+## 注释规范整治记录(2026-10-19 第二批, 用户指令: 修四段表述加清过程性时点文字加补引用)
+
+> 用户指令要点: 1319 四段表述按评估意见修; 代码注释里"什么时候裁决"这类过程性时点文字不需要, 注释要符合现在的代码、起指引作用不误导; 注释头与对应代码、跨函数引用写出来记得补, 不确定就查设计稿.
+
+- 修四段表述(mjs 1318): 原"四段顺序执行(顺序有语义):"下挂五项箭头串有歧义 -- 改"顺序执行(顺序有语义): 解析与阶段一/二/三共四段, finalDecision 为四段之后的出口裁决:", 箭头串不动.
+- 过程性时点文字清理(mjs 5 处): 222 删"; 实测教训"(崩溃机理句保留); 624 删"(用户裁决:"标签, 放行理由句保留; 880 删"(用户裁决)"; 910 "新增行(补漏拦," 改"以下各行一律 backup_gate:"(表行无新旧); 1340 删"(用户观察)"(实测常见事实保留); 1204 删"(漏拦方向修正)"尾注.
+- 过程性时点文字清理(sh 5 处): 4 "已被用户有意撤掉"改"已撤"; 7 "(用户定的职责边界)"改"(既定职责边界)"; 39 删"(用户确认)"标签; 59 "(用户定 2 小时,...)"改"(取 7200 秒即 2 小时为上限;下限 3600 秒为可调预留)"; 157 "(用户确认)"改"(未启用备用)".
+- 四档改名误伤修复(mjs 884, 本轮新发现): GIT_TABLE reset 注释写"裸/--discipline/--mixed", git 无 --discipline 选项 -- 对照设计稿细节 6 原文是 --soft, 属四档改名(soft 改 discipline)机械替换波及 git 选项文本; grep 全文 "soft" 零命中确认唯一误伤, 改回 --soft. 教训: 协议值改名的机械替换须排除非协议上下文(命令选项同形文本).
+- 引用修正与补齐(mjs 2 处): 523 EXEC_WRAPPERS 第 4 消费点原写"peelExecChain 内部", grep EXEC_WRAPPERS.test 实测 4 处为 576(commandAt)/604(unwrapExecHeredocName)/658(管道)/1377(主循环) -- 改"commandAt 链内判定", 数量与实测对上; INTERPRETERS 3 处注释 grep 实测准确不动. 头注共享层清单 25 行"数字提取"补函数名 extractNums/extractOptionNums.
+- 保留清单(业务语义与时点无关, 有意不动): "裁决序/交还用户/由用户决定"全部术语与四档语义; sh 28 临时停用的操作主体与验证状态标注; sh 93/181/232 "本轮"指对话轮; sh 158-159 恢复启用前的已知障碍清单; 日期取证戳(树结构取证/官方行号阅读日期, 是证据溯源不是裁决时点); mjs 346/797/1254/1329 四处"曾"论据句(上批已裁决保留); mjs 1274 "回退方式需用户裁决"是业务语义(装不装由用户决定).
+- 验证(2026-10-19): node --check 与 bash -n 通过; 17 区 344 条分区测试全 PASS(零行为变化, 全部改动为注释行); 生产与副本 sha256 两文件两处一致(mjs ee531366, sh 7e5622b2); 12 项新短语 grep 全部命中, 过程性词(实测教训/漏拦方向修正/用户裁决标签/用户确认/用户定/用户观察/新增行补漏拦)除业务语义 1274 外零残留.
+- 过程教训: sh 两处 Edit 失配(全半角括号不可见)按纪律改 python 行号加无标点子串断言; 脚本首版两处错 -- 删行后行号前移未重核(行号经当次 grep 订正), "用户确认"字符数算 5 实为 4(断言在写盘前拦下, 文件未损).
+
+## GUIDE 适配批记录(2026-10-19, 用户指令: 读规划稿后分段读并处理 GUIDE 以适配新代码)
+
+> 方法: 先分段重读本稿 641 行, 再分段读 GUIDE 480 行(每段带对照清单), 对照新代码与本会话两批注释整治的现势逐处修; GUIDE 行号引用全部当次 grep/wc 实测, 不沿用文档批旧值.
+
+- 行数与日期 5 处: 头部证据纪律行(行 4)、第 2 节导言行(行 94)、数据流图(行 102)、2.2 标题(行 123)、行数主线尾项(行 424) -- sh 421 全部改 420(问题 5 删 sh 一行注释所致), 日期改 2026-10-19, wc 当次实测 sh 420 / mjs 1429 / test-hooks.sh 937 / tree-sitter 4306.
+- 2.2 段表行号前移 1(5 行): 删行发生在 sh 102, 段表 104 起全部前移 -- 状态文件 104-155 改 103-154, Stop 消费 157-222 改 156-221, 主链 224-348 改 223-347, 裁决 350-419 改 349-418, 留痕 236-304 改 235-303(边界行号当次 grep: 103 状态文件路径决策/156 Stop 链路/349 裁决段/418 esac/303 intercept_exit 尾); 行 133 描述同步 echo 改输出(现代码是 printf).
+- stage 术语对齐 3 处: 行 140 组织结构句、行 199 加规则指引、行 412 现行结构描述 -- "跨命令形态 stage" 改头注新定义"非分派判定"(judge 加非分派 stage).
+- 降级表现状 2 处: 行 189 整段重写 -- 原写"降级表项在族章内(mjs:865-875), FALLBACK_GIT 的 branch/tag 项按参数拦"与现代码双重不符(表已集中共享层 FALLBACK_TABLE 272-283; FALLBACK_GIT 是 \bgit\b 词级一把抓无子命令细分), 改为集中共享层加词级粗粒度语义; 行 199 降级表项定位补"共享层降级表区域".
+- 3.2 追族例修正(行 185): STORAGE 族行号 mjs:370-414 是旧 1100 行基线 -- 改当次实测 790-828(族 9 起始 830 前一行); 级别理由 dead 改 deny(旧档名残留).
+- 共享层清单补全(行 145): FORMS 49 形态改 50(storageWipe 后当次 grep -c 实测); "数字提取双函数"补函数名 extractNums/extractOptionNums.
+- 行号与措辞 4 处: 行 255 fail-open 引用 sh:275-278 改当次 313-315(ANALYSIS 空输出放行); 行 115 删"(用户定)"过程标签(与 sh 改后措辞一致); 行 213 "外壳只 echo text" 改"只输出 text"(现代码 printf); 行 400 现役描述 soft 改 discipline(6.1 已声明旧名废弃, 此处漏改).
+- 有意不改: 行 269/302 的 echo 是事故叙述中的命令示例; 行 378 历史裁决表内 dead 是 8/21 时点旧档名(6.1 已声明废弃标注, 历史记录保留); 行 148 "阶段三跨命令六 stage" 与新定义兼容(阶段三六个确为 stage); 事故记录 5.2 内 "族内集中降级表项"(行 329)是事故 12 修复时点的历史事实, 保留; 官方行号与 git hash 类外部引用不动.
+- 验证(2026-10-19): 残留扫描(sh 421/421+1429/370-414/865-875/FORMS 49/dead=毁/sh:275-278/跨命令形态加 stage/soft/段表五组旧行号)全部零命中; python 脚本 18 处断言全过并输出逐行复核; GUIDE 与副本 sha256 两处一致 903e3d0c; 本批只动 md, 代码零改动(344 条本批无需重跑, 上批已过).
+- 过程: 行 4 与 94 两处 Edit 失配(中文冒号全半角), 按既定路径改 python 行号加无标点子串断言批量脚本一次执行 18 处, 断言拦下任何行号或子串不符.
+
+## 官方知识点转移批记录(2026-10-19, 用户指令: 重读本稿官方知识点节并转移到 GUIDE, 不确定处查官方仓)
+
+> 转移范围: 文件地图/节点 API/预算与深度守卫/树形构造细节十三条/官方权限判定文件参照 -- 全部为官方源码客观事实, 写入 GUIDE 1.7.1-1.7.3 三个子节(480 行增至 533 行); 不转移"mjs 消费点映射"(行号是 1100 行旧副本基线, 描述是重构前问题状态, 用途已完成)与"副本现状缺口清单"(历史执行清单已全部销号).
+
+- 官方仓当次核实(全部只读, /home/rz/Openwrt Developer/kimi-code): wc 实测 src 七文件 4/46/121/69/134/3787/839 与本稿逐项一致; 深度常量 MAX_PARSE_DEPTH=500(parser.ts:67)/MAX_SUBSTITUTION_DEPTH=150(parser.ts:79)/MAX_SCAN_DEPTH=1024(lexer.ts:99) 与本稿一致; grammar FILE_REDIRECT_OPERATORS 11 个(grammar.ts:17)加 SPECIAL_VARIABLES 9 个(grammar.ts:7) 与本稿一致; package.json files 仅 ["dist"] 确认; 两判定文件 523/377 行与本稿一致; MAX_NESTED_SHELL_DEPTH=4(dangerous:17) 与本稿"深度 4"一致.
+- 树形细节十三条行号全部当次 grep 重核实: 八处精确命中(1805/1789/1948/302/545/1481-1482/1887/494-497), 六处定义行与本稿记数差 2-7 行(本稿记数疑为含注释区间起点) -- GUIDE 一律采用实测定义行: parseFileRedirect 1694(本稿 1689)、parseCommand 1438(本稿 1430)、parseCommandSubstitution 2654(本稿 2661)、assembleNamelessPrefix 1533(本稿 1531)、parseSubshell 593(本稿 595)、parseHeredocContent 3694(本稿 3690)、materialize 3759(本稿 3753); scanBalancedStatements 定义 lexer:271 加注释区 242-270.
+- 名单项数矛盾裁决(本稿两处记数冲突, 当次逐行实测): 判定文件参照节记"15 项/13 项"与细节 4 记"16 项/14 项"都不对 -- 实测 bashGuard PRIVILEGE_VALUE_OPTIONS 18 项(419-436 行九对)、WRAPPER_VALUE_OPTIONS 13 项(450-462 行)、LAUNCH_WRAPPERS 7 词含 time; dangerous PRIVILEGE_VALUE_OPTIONS 18 项、WRAPPER_VALUE_OPTIONS 9 项(76-84 行)、LAUNCH_WRAPPERS 6 词无 time; 本仓 PRIV_VALUE_OPTS 18 项与 WRAP_VALUE_OPTS 13 项恰与 bashGuard 逐项一致(当次对照). 本稿三处记数已订正加勘误标注(65/66/478 行); GUIDE 1.7.3 写实测值.
+- dangerous 其余名单当次核实: SIMPLE_DANGEROUS_COMMANDS 11 词(27-39 行)加 mkfs. 前缀(257 行); init|telinit 含 0 或 6(260-265); systemctl 危险子命令 4 词(87-92)加值选项 4 项(94); DD_SAFE 8 项(96-105); RM_SAFE_TEMP_ROOTS 两根 /tmp 加 /temp(107); command -v/-V 豁免(214-220); NESTED_SHELLS 载荷紧邻 -c 判定(232-237); busybox 剥 applet(250-255); UNSAFE_OPERAND 19 行含 ~ 不含 {}; DYNAMIC_OPERAND bashGuard 374 行.
+- GUIDE 写入(三子节): 1.7.1 源码文件地图与节点 API(表格加节点 API 要点加深度守卫行号); 1.7.2 树形构造细节十三条(每条带实测行号加对判定层的影响, 影响描述去本稿编号, 改函数名指向现势); 1.7.3 官方权限判定文件参照(两文件名单实测值加与本仓的有意差异四项); 另第 8 节查证命令表补两行(tree-sitter 源码面 wc 加 grep, 两判定文件路径), 兑现 1.7.1 的"复核命令见第 8 节"引用.
+- 验证(2026-10-19): 插入区域写后读逐行核对(86-141 行衔接正确); 第 8 节两行经锚行断言插入; 规划稿四处订正经计数断言; GUIDE 与副本 sha256 两处一致 bf4b8e55; 本批只动 md 与规划稿, 代码零改动.
+- 过程: 首版订正脚本按 641 行版本行号写 463, 被断言拦下(实际 478, 回写块致行号漂移), 规划稿未损; grep 重新定位后重跑通过 -- 行号随回写漂移, 动手前先 grep 是必要步骤.
+
+### 转移完整性验收(2026-10-19 重读补遗, 按"规划稿最终删除"前提做逐条去向核对)
+
+> 触发: 用户指令"写完请你重读, 如果规划稿最后删除呢" -- 验收标准从"搬过去"升级为"本稿官方知识点节(9-96 行)删除后 GUIDE 零知识缺口". 重读方式: 先 grep 证实 mjs 与 sh 注释零指向本稿的死引用(官方实现知识点/本稿/设计 N/细节 N 全部零命中, 代码层不依赖本稿), 再完整重读 GUIDE 1.7.1-1.7.3 全文逐条对照.
+
+- 逐条去向清单(本稿 9-96 行每条的落点): 行 11 用途说明 -> 1.7.2 导语; 文件地图 8 条 -> 1.7.1 表加 dist 段; 契约三条 -> 1.7 原行为契约 bullet(1.7.1 表格指回, 不重复); 节点 API -> 1.7.1 四 bullet; 预算机制 -> 1.7.1 budget 行加 1.7 原 bullet; 深度守卫 -> 1.7.1 深度守卫 bullet; import 与节点类型清单 -> 1.7.1 节点类型 bullet 加 2.1 数据流图; 指针说明(行 44) -> 不适用(死引用零命中已证); 同步原则 -> 1.7 不要修改 bullet 加 AGENTS 同步状态; 树形 13 条 -> 1.7.2 条 1-13(行号全部当次实测订正); 判定文件参照两文件 -> 1.7.3 三条(数字实测订正); 消费点映射 7 条 -> 内核分散进 1.7.2 各条影响句(条 1 覆盖 redirsOf 加 judgeHeredoc 加 judgeBareRedirect, 条 3 redirsOf, 条 4 argsOf, 条 5 wordTexts 四形态收口, 条 6 judgeNestedWrite, 条 7 gitSubcmdIdx 加 judgeBareRedirect, 条 11 VAR= 跳过), 不整段转移(行号是 1100 行旧副本基线且描述重构前状态); 缺口清单 16 条 -> 不转移(已全部销号的历史执行清单, 修复产物是现役代码与测试, 教训在 GUIDE 5.2 事故记录).
+- 重读发现五处遗漏, 已全部补齐: A 节点类型字符串 12 个清单加 node.ts 1-4 与 0.25.0 对应与 import 出处(1.7.1 节点类型 bullet); B 深度机制实测边界 4 层正常加 8 层降级(degraded 为深度机制与 hasError 补扫组合, 1.7.1 深度守卫尾); C command -v 豁免是官方两文件名单漂移第三处(仅 dangerous 有, bashGuard 无, 1.7.3 dangerous 条尾); D 树形条 1 影响句补 judgeHeredoc 后缀形态加 judgeBareRedirect heredoc 排除; E 树形条 5 影响句补本仓 wordTexts 四形态收口决策(word/number/raw_string/string 提文本, 其余整词).
+- 验证(2026-10-19): 补遗后 1.7.1-1.7.3 全文重读(90-140 行逐行); GUIDE 534 行; 与副本 sha256 两处一致 3c4d9b91; 死引用 grep 零命中; 本批代码零改动.
+- 结论: 按"规划稿删除"前提, 官方知识点节的有效知识(文件地图/契约/API/预算/深度/树形 13 条/判定文件参照/消费点映射内核)已全部在 GUIDE 自足承载; 删除本稿不产生官方知识缺口. 本稿其余部分(设计总纲/发现一至二十五/裁决过程)是历史过程记录, 是否另行归档由用户决定, 不在本批转移范围.
 
 ## 区域测试执行状态(2026-10-18, hook测试/ 目录按代码区一文件)
 
@@ -397,7 +496,7 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 实现定稿(2026-10-18 执行时定, 依据官方 bashGuard.ts 416-485 行当次阅读):
 
 - commandAt(words, start) 返回 {name, idx}: 循环跳过选项(等号粘连含值跳 1, 分离带值按当前包装名单跳 2), -- 终止符, VAR= 前缀, 时长词, - 与 {} 占位; 遇包装词(执行器名单加 sudo/doas)跳过并记录当前包装; 首个非包装词即真实命令词(basename 归一); 剥完无命令返回 name 空串(idx 为 -1), 调用方按第 6 点驳回.
-- 带值选项双表按当前包装切换(官方两名单语义): sudo/doas 用提权表(官方 PRIVILEGE_VALUE_OPTIONS 16 项, 含 -h/--host 带值), 其余与初始用包装表(官方 WRAPPER_VALUE_OPTIONS 14 项, env -h 是 help 无值不跳) -- 合并单表会把 env -h 的下一词当值跳过(过拦方向), 分表忠实官方.
+- 带值选项双表按当前包装切换(官方两名单语义): sudo/doas 用提权表(官方 PRIVILEGE_VALUE_OPTIONS 18 项(2026-10-19 实测订正, 原记 16), 含 -h/--host 带值), 其余与初始用包装表(官方 WRAPPER_VALUE_OPTIONS 13 项(2026-10-19 实测订正, 原记 14), env -h 是 help 无值不跳) -- 合并单表会把 env -h 的下一词当值跳过(过拦方向), 分表忠实官方.
 - 顶层包装判定边界: 主流程只对执行器名单(不含量 sudo/doas)走剥链, 顶层 sudo/doas 不剥保持 judgePriv 的 refer_user 语义; 链中与 find/xargs 命令位处 sudo/doas 视为包装跳过(找真实命令, 如 find -exec sudo rm 剥到 rm 按删除拦).
 - peelExecChain 保留为薄外壳(内部改调 commandAt 并切片返回); 管道与 heredoc 两个消费点剥不动时得到空串不命中(它们只找解释器, 不做命令位裁决); 驳回只发生在命令位裁决三处(主流程 find -exec xargs).
 - 驳回命中形态: deny 档, region 14(CODE_EXEC 族内容不可审语义), label "命令位剥离失败 驳回".
@@ -576,3 +675,73 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 已裁决:按命中收集层的展示优先级归并框架修(见设计 3), 四条执行约束获批准(不改拦截面/与细节 7 的阈值裁决同批测/action 逐条不变的实测对照/hit 注释同步).多命中展示用 "; " 拼接(协议字段不变, Stop 与 PreToolUse 统一).
 
 已确认归档(原 9.1/9.3):组合筛选阈值与 &&/|| 联用见细节 7;标识符定稿 refer_user/deny/backup_gate/discipline 见细节 2;动态命令名拦见设计 2b;嵌套过深放弃判断见设计 5.
+
+## 代码 bug 评估与修复记录(2026-10-19 第二轮, 评估视角: 判定逻辑缺陷)
+
+任务:以代码评估分析 bug 的角度重读 bash-analyzer.mjs(1429 行)与 01-bash-guard.sh(420 行), 看完再对照 GUIDE 与本稿。方法:无风险模拟(命令文本喂分析器看判定 JSON, 不执行被测命令), 27 加 10 条用例当次实测, 基线对照组三条验证分析器工作正常后才采信结果。
+
+### 已修复漏拦(实测确认后按约束"漏拦修复自行执行"处理)
+
+1. dd 多 of= 取值语义相反(毁盘级):firstDdTarget 取首个非豁免目标, 而 GNU dd 对 of= 重复赋值只有最后一项生效 -- 实测 dd of=/tmp/f of=/dev/sda 只判写文件(实际毁盘)、dd of=/dev/sda of=/dev/null 误拦 deny(实际写空设备)。发现十的收口把"取首个"固化为单一来源, 设计时未对照 dd 真实语义。修复:firstDdTarget 改名 lastDdTarget 取最后一个 of= 项, 两个消费点同步; 04 区描述同步, 09/11 区补双向用例。
+2. 重定向目标动态/数字节点丢失:目标提取只认 word/string/raw_string, 目标是 simple_expansion(> $out)/concatenation(> pre_$y)/number(> 5)时直接丢弃 -- 实测 echo x > $out 全放行。树形取证(2026-10-19)确认 fd 是独立节点类型 file_descriptor 非 number, 目标类型不限。修复:抽 targetOf 单一来源(第一个非 file_descriptor 命名子), redirsOf/judgeNestedWrite 两处消费; cat <(sort > $out) 现正确归属内层 sort。
+3. 命令位定位错位(timeout 小数时长):DURATION_RE 不吃 3.5(timeout 支持小数秒), timeout -k 2 3.5 rm 的 3.5 当命令名, rm 被跳过 -- 实测 allow。修复:DURATION_RE 加小数形态, WRAP_VALUE_OPTS 补 timeout 的 -k/--kill-after。
+4. 命令位定位错位(xargs 带值选项):WRAP_VALUE_OPTS 无 xargs 专有带值选项, xargs -d x rm 与 xargs -I FOO rm FOO 的字母值被当命令位 -- 实测 allow。设计 4 第 5 点只登记了"值恰为 rm/unlink 误拦方向"的已知面, 漏了反向漏拦。修复:WRAP_VALUE_OPTS 补 -d/-E/-e/-I/-L/-P/-s, 注释说明超出官方对照范围的原因。
+5. 动态词在命令位/子命令位不保守:commandAt 对含替换词返回非空名字(与 commandNameOf 动态返回空串的语义不一致), find -exec $c {} + 不驳回; git $op 的子命令动态 GIT_TABLE 不命中直接放行(可为 push/clean)。修复:commandAt 遇含 $ 或反引号的词返回空名走驳回, judgeGit 对动态子命令命中 codeDynamicName。
+6. git branch 改名移引用漏:branch 谓词只查 [Df] 与 --force, -m/-M/--move(改名移引用)不命中 -- 实测 allow。修复:谓词加 --move 与 [fmM]。
+7. killall5 不在进程终止名单 -- 实测 allow。修复:judgeKill 名单补 killall5。
+8. crontab 空内容安装漏:crontab /dev/null 装空 crontab 等价删除全部定时任务, 原只拦 -r 形态 -- 实测 allow。修复:isDevNull 词命中独立形态 crontabInstallEmpty(label 分开, 不动 crontabRemove 既有 label 与断言)。
+9. systemctl 关机 target 漏:SYS_SUB 严格匹配, systemctl isolate reboot.target 与 poweroff.target 不命中 -- 实测 allow。修复:正则加 (.target)? 后缀(词级语义与现有一致扩展)。
+10. perl -E 漏:INLINE_OPT 的 perl 只有 'e', -E 是 -e 的特性增强等价执行(区分大小写漏) -- 实测 allow。修复:flags 改 'eE'。
+11. 撤销项:cut -f 曾按"取列丢列"注释加拦截, 测试揭示"cut 列选择高频正当放行"是既有裁决(断言 allow), 注释那句是组合筛选计数语义 -- 撤销修改, 列为待裁决问题。
+
+### 待裁决面(过拦修复与设计取舍须用户批准, 已登记 GUIDE 5.1)
+
+1. perl -pie(原地后缀 e)被 -i 后缀字母判为内联 flag 拦 deny 级(实际原地修改应 WRITE 档);
+2. 裸 >> 追加与 : >> 被判"裸重定向清空"(追加不清空, 文案也不准; judgeBareRedirect 与降级谓词都不分 > 与 >>);
+3. git merge --abort 与 bisect reset(安全恢复操作)无豁免(rebase --abort 有, 不对称);
+4. parted print 只读查询无豁免(fdisk -l 有, 不对称);
+5. judgeParamInterpreter 全词扫把 find -name python3 文件名参数当解释器词(发现二十修复引入);
+6. command --version 查询不被 isCommandQuery 认, 剥不动驳回 deny;
+7. cut -f 与 FILTER_TOOLS"取列丢列"注释的设计张力(-f 是否同 -c 拦);
+8. find/xargs 内层非删除危险命令不判(find -exec reboot/mkfs/xargs rm 等, 实测 allow) -- 判定架构只对内层查删除族, 全族判定是架构扩展。
+
+### 验证与同步
+
+- 修复后 344 条全过; 新增 26 条锁定用例(07 加 4/08 加 7/09 加 3/10 加 5/11 加 5/13 加 2, 危险与正当成对), 370 条全过(当次实测)。
+- 04 区描述同步 lastDdTarget 新语义; sh 头注"find/xargs 宁拦勿放"改漏拦方向如实表述; GUIDE 5.1 补登记两条。
+- 副本同步与 sha256 对账在收尾执行。
+
+### 本轮暴露的教训
+
+1. 改判定方向前必须核对既有裁决(cut -f 的 allow 断言就是裁决固化) -- 注释语境(组合计数)与单工具判定语义不同, 单凭注释推断方向会改错;
+2. "收口/单一来源"不等于语义正确(dd 收口把错误的"取首个"固化, 设计时未对照真实语义) -- 收口前先验证语义本身;
+3. 修复引入的测试失败要逐条鉴别是断言过时(label 变更)还是方向冲突(判定变更), 处置不同。
+
+## 待裁决面处置记录(2026-10-19 第二轮续, 用户逐项裁决后执行)
+
+用户对八项待裁决面的裁决与执行结果:
+
+1. perl -pie 归 WRITE 档(按建议):新增 SUFFIX_START 表(perl 的 i 是原地后缀起始, 之后字母不判内联 flag), -pie 判定为原地修改 discipline, -pe/-e/-E 仍拦内联. 11 区补锁定用例.
+2. 裸 >> 判清空(批准处理):新增 isClearRedirect(清空操作符只认 >/>|/&>, 追加 >>/&>> 不算清空), judgeBareRedirect 两分支(无 command 与冒号/true/false)统一消费, 降级谓词加负向前瞻 (?!>). 执行中发现冒号分支漏改(: >> 仍拦), 补判定后五形态实测正确(> 与 : > 拦, >>/true >>/: >> 放). 11 区补 3 用例.
+3. merge --abort 与 bisect reset(解释后按原则统一):两者都是恢复类操作且确实移动分支指针/工作区(merge --abort 是 reset --merge 语义回退, bisect reset 切回起点恢复工作区), 按用户裁决"只要移动 HEAD/工作区都去备份"维持 backup_gate; 同理 rebase --abort 也移分支指针回退, 其豁免去除 -- 三者统一不设豁免, 消除不对称. GIT_TABLE 注释写明判据, 10 区补 merge --abort/bisect reset 用例并更新 rebase --abort 断言.
+4. parted print 查询豁免(按推荐):豁免条件加 print 词(与 fdisk -l 对称). 09 区补 print 放行与 mklabel 拦截成对用例.
+5. find -name python3 误拦(按推荐):根治于 judgeParamInterpreter 删除(见第 8 项), 文件名参数不再被当解释器词. 08 区保留 find 查询放行用例.
+6. command --version(改造不复杂就修):isCommandQuery 加 --version/--help 长选项信息查询豁免. 05 区补用例.
+7. cut -f 拦截(裁决):恢复 cutFields 形态与判定, 12 区断言反转(原"高频正当放行"用例改拦截断言, 组合筛选归并 label 断言更新).
+8. find/xargs 内层全族判定(出方案处理, 先想设计框架与复杂度):树形取证确认内层命令只是 word 参数非 command 节点(主流程遍历覆盖不到); 四问评估(系统性缺陷/结构层根因/收敛建议/一致性原则裁决支持); 复杂度评估结论 -- mjs 主体合理复杂, 唯一不合理处是 judgeParamInterpreter 的全词扫(用过宽判定弥补结构缺口). 方案:抽 dispatchInner(内层命令走 COMMAND_RULES/DEFAULT_JUDGES 全族分派, 与顶层同判据), find/xargs 分支的 rm/unlink 特判保留专属形态, 其余命令 dispatchInner; 删除 judgeParamInterpreter 及 codeParamInterpreter 形态(内层解释器 -c 由 judgeCodeExec 经分派自然覆盖); 净行数约持平, 结构收敛. 实测:find -exec reboot/mkfs/xargs rm 全拦, find -name python3 误拦消除, 05 区 4 条断言更新为经 judgeCodeExec 的 label, 08 区补 4 内层用例.
+
+遗留待裁决(新增):内层 sudo/doas 提权语义 -- 链内剥穿只找真实命令判危险(既有裁决, 规划稿 500 行), 提权本身不单独命中 refer_user(顶层 sudo rm 是 refer_user 而 find -exec sudo rm 是 deny, 不一致); 是否补命中待用户定.
+
+验证:383 条测试全过(370 加 13: 05 +1/08 +4/09 +2/10 +2/11 +4), 当次实测; sh 头注与 GUIDE 5.1 同步为裁决后状态.
+
+## 内层 sudo 提权语义裁决记录(2026-10-19 第二轮续二, 用户要求第一性原理解释后定案)
+
+问题:链内剥穿(既有裁决:找真实命令判危险)使 find -exec sudo rm 归 deny(删除)而顶层 sudo rm 归 refer_user(提权), 同风险构成两种形态两个裁决.
+
+第一性原理解释(定案依据):1) 判据正交 -- refer_user 的判据是授权(谁有权执行), deny/backup_gate 的判据是可逆性, sudo 恒触发授权轴(改变执行身份, 与后续动作无关);2) 风险事实并存 -- find -exec sudo rm 同含提权与删除两事实, 应逐事实命中、归并取桶序(refer_user 优先), 现状漏登记提权事实;3) 分类错误 -- sudo/doas 是包装+授权越界, 与纯包装(env/nice/timeout)不同类, 剥穿跳过可以但恒定的授权事实不能随之丢弃;4) 一致性检验 -- 两形态风险构成相同裁决应相同, 若"不补"正确则顶层判 refer_user 就错, 而顶层 refer_user 是 8/14 定稿不可动, 故错在内层.
+
+裁决与实施:补命中 -- judgeDestroy 的 find/xargs 分支在命令位起扫段扫 CHAIN_PRIV, 命中即 hit(FORMS.privilege);链终剥不动时扫到词尾(与顶层 sudo 单独同档);非包装命令参数内的 sudo 不误伤(foo sudo rm 放行). 实测:find -exec sudo rm / xargs sudo rm / find -exec env sudo rm / find -exec sudo 四形态全部 refer_user region=1 '提权操作 sudo', 与顶层同档;foo sudo rm 保持 allow.
+
+一处认识修正(如实登记):预期"归并文案两段(提权+删除)都在"不成立 -- finalDecision 跨桶不归并(取第一个非空桶即 return), 实际文案只有提权段, 与顶层 sudo rm 完全同形态;一致性达成, 但"文案更全"的说法作废.
+
+测试:05 区"链中提权剥穿"用例断言更新(refer_user), 补 4 条锁定用例(xargs 链/多级包装链/链终剥不动/参数内不误伤), 387 条全过.
