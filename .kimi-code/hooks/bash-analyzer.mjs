@@ -99,22 +99,48 @@ const R = {
   CODE_EXEC: 14,  // 任意代码执行（deny）
 };
 
-// ============ 共享层：命中收集（四桶 + 优先级 refer_user>deny>backup_gate>discipline） ============
-const hits = { refer_user: null, deny: null, backup_gate: null, discipline: null };
+// ============ 共享层:命中收集(四桶 + 裁决序 refer_user>deny>backup_gate>discipline) ============
+// 桶内是命中列表(多命中全部保留, 展示层归并), 裁决取桶序第一个非空桶 -- 拦截面不变, 只改展示(设计 3).
+const hits = { refer_user: [], deny: [], backup_gate: [], discipline: [] };
 const PRIORITY = ['refer_user', 'deny', 'backup_gate', 'discipline'];
+// 形态展示优先级(数字仅排序用, 按优先级降序展示即数字大的先展示, 无其他语义): 3 组合筛选 > 2 单工具截断/排除 > 1 写入 > 0 其余.
+// 消费点: hit 的 priority 参数(不传默认 OTHER), finalDecision 桶内降序排序(设计 3: 按展示优先级降序拼接).
+const DISPLAY_PRIORITY = { COMBO_FILTER: 3, SINGLE_TOOL: 2, WRITE: 1, OTHER: 0 };
 let fallbackDegraded = false; // 降级扫描命中标志(输出协议字段 degraded 的来源; 解析降级/畸形树补扫置位)
 function resetHits() {
-  hits.refer_user = null; hits.deny = null; hits.backup_gate = null; hits.discipline = null;
+  hits.refer_user = []; hits.deny = []; hits.backup_gate = []; hits.discipline = [];
   fallbackDegraded = false;
 }
-function hit(action, region, label, reason, kind = '') {
-  if (hits[action] === null) hits[action] = { region, label, reason, kind };
+// hit: 记录一次命中(priority 见 DISPLAY_PRIORITY; 截断/排除/写入/组合筛选类调用点显式传, 其余默认 OTHER).
+function hit(action, region, label, reason, kind = '', priority = DISPLAY_PRIORITY.OTHER) {
+  hits[action].push({ region, label, reason, kind, priority });
 }
+// finalDecision: 桶序定裁决, 桶内归并展示 -- 同 kind 同 label 重复命中合并为一(错误点相同不重复讲),
+//   按展示优先级降序以 "; " 拼接(相等保持先中序, Array.sort 稳定); 协议字段(region/kind/reason)取归并后首命中.
+//   allow 也带 degraded(降级放行可见). 拦截面不变(命中与裁决序与旧"每桶只记第一个"完全一致), 只多展示.
 function finalDecision() {
   for (const a of PRIORITY) {
-    if (hits[a] !== null) return { action: a, ...hits[a], degraded: fallbackDegraded };
+    const list = hits[a];
+    if (list.length === 0) continue;
+    const seen = new Set();
+    const uniq = [];
+    for (const h of list) {
+      const key = h.kind + '/' + h.label;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      uniq.push(h);
+    }
+    uniq.sort((x, y) => y.priority - x.priority);
+    return {
+      action: a,
+      region: uniq[0].region,
+      label: uniq.map((h) => h.label).join('; '),
+      reason: uniq[0].reason,
+      kind: uniq[0].kind,
+      degraded: fallbackDegraded,
+    };
   }
-  return { action: 'allow' };
+  return { action: 'allow', degraded: fallbackDegraded };
 }
 
 // 降级表项构造单一来源: 命令词级判定(粗粒度 -- 不作参数级细分, 词出现即拦). 理由见 FALLBACK_TABLE 注释.
@@ -629,7 +655,7 @@ function judgeGit(ctx) {
   if (gsub === 'log') {
     const nums = extractOptionNums(args, ['-n', '--max-count'], true);
     const r = isBelowThreshold(nums, true);
-    if (r.truncated && nums.length > 0) hit('discipline', R.EVIDENCE, message.gitLogCount(r.threshold), '证据截断', 'truncate');
+    if (r.truncated && nums.length > 0) hit('discipline', R.EVIDENCE, message.gitLogCount(r.threshold), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
   }
 }
 function gitSubcmdIdx(args) {
@@ -681,14 +707,14 @@ function judgeWrite(ctx) {
     const files = words.filter((t) => !t.startsWith('-'));
     const redirWrites = redirs.filter((t) => !isDevNull(t));
     if ((files.length === 0 || files.every((t) => isDevNull(t))) && redirWrites.length === 0) return;
-    hit('discipline', R.WRITE, message.teeWrite, '写入未用 Edit/Write', 'write');
+    hit('discipline', R.WRITE, message.teeWrite, '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
     return;
   }
   // 重定向写入（名单 WRITE_CMDS，单一来源；匹配源为语法树 redirsOf，已区分前缀/后缀两形态）
   if (WRITE_CMDS.test(name)) {
     for (const t of redirs) {
       if (isDevNull(t)) continue; // /dev/null 非文件写入
-      hit('discipline', R.WRITE, message.redirectWrite(name), '写入未用 Edit/Write', 'write');
+      hit('discipline', R.WRITE, message.redirectWrite(name), '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
       break;
     }
     return;
@@ -698,7 +724,7 @@ function judgeWrite(ctx) {
     // 原地修改判定覆盖全形态(以 -i 开头含后缀形态 -i.bak,短选项串含 i 含组合形态 -pi/-ni);
     // -I(大写 include 目录)不命中;长选项 perl 无 --in-place 形态
     if (words.some((t) => !t.startsWith('--') && (t.startsWith('-i') || /^-[a-zA-Z]*i[a-zA-Z]*$/.test(t)))) {
-      hit('discipline', R.WRITE, message.perlInplace, '写入未用 Edit/Write', 'write');
+      hit('discipline', R.WRITE, message.perlInplace, '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
     }
     return;
   }
@@ -720,7 +746,7 @@ function judgeDdWrite(ctx) {
     const cls = ddTargetClass(target);
     if (cls === 'skip') continue;
     if (cls === 'file') {
-      hit('discipline', R.WRITE, message.ddWriteFile, '写入未用 Edit/Write', 'write');
+      hit('discipline', R.WRITE, message.ddWriteFile, '写入未用 Edit/Write', 'write', DISPLAY_PRIORITY.WRITE);
     }
     break;
   }
@@ -791,7 +817,7 @@ function judgeEvidence(ctx) {
   if (name === 'head' || name === 'tail') {
     const words = wordTexts(args);
     if (words.some((t) => t.startsWith('-c') || t.startsWith('--bytes'))) {
-      hit('discipline', R.EVIDENCE, message.headTailBytes(name), '证据截断', 'truncate');
+      hit('discipline', R.EVIDENCE, message.headTailBytes(name), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
       return;
     }
     const nums = extractNums(args);
@@ -799,33 +825,33 @@ function judgeEvidence(ctx) {
       // tail -f 持续跟踪非截断(全部数字参与阈值, 与非 -f 分支一致)
       if (nums.length === 0) return;
       const r = isBelowThreshold(nums, gitlogSeen);
-      if (r.truncated) hit('discipline', R.EVIDENCE, message.tailFollow(r.hit ?? nums[0]), '证据截断', 'truncate');
+      if (r.truncated) hit('discipline', R.EVIDENCE, message.tailFollow(r.hit ?? nums[0]), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
       return;
     }
     if (nums.length === 0) {
-      hit('discipline', R.EVIDENCE, message.headTailNoNumber(name), '证据截断', 'truncate');
+      hit('discipline', R.EVIDENCE, message.headTailNoNumber(name), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
       return;
     }
     const r = isBelowThreshold(nums, gitlogSeen);
-    if (r.truncated) hit('discipline', R.EVIDENCE, message.headTailLines(name, r.hit), '证据截断', 'truncate');
+    if (r.truncated) hit('discipline', R.EVIDENCE, message.headTailLines(name, r.hit), '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
     return;
   }
   if (name === 'grep' || name === 'rg') {
     const words = wordTexts(args);
     // -v/--invert-match：word 精确匹配（grep -v2 的 -v2 不匹配，实测 tree 结构）
     if (words.includes('--invert-match') || words.some((t) => /^-[a-zA-Z]*v[a-zA-Z]*$/.test(t))) {
-      hit('discipline', R.EVIDENCE, message.grepInvert, '证据筛选', 'filter');
+      hit('discipline', R.EVIDENCE, message.grepInvert, '证据筛选', 'filter', DISPLAY_PRIORITY.SINGLE_TOOL);
     }
     const nums = extractOptionNums(args, ['-m', '--max-count'], false);
     const r = isBelowThreshold(nums, false);
-    if (r.truncated && nums.length > 0) hit('discipline', R.EVIDENCE, message.grepMaxCount, '证据筛选', 'truncate');
+    if (r.truncated && nums.length > 0) hit('discipline', R.EVIDENCE, message.grepMaxCount, '证据筛选', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
     return;
   }
   if (name === 'cut') {
     const words = wordTexts(args);
     // -c 粘连形态（cut -c1-5）也拦——与 head -c 判定统一
     if (words.some((t) => t.startsWith('-c'))) {
-      hit('discipline', R.EVIDENCE, message.cutChars, '证据截断', 'truncate');
+      hit('discipline', R.EVIDENCE, message.cutChars, '证据截断', 'truncate', DISPLAY_PRIORITY.SINGLE_TOOL);
     }
     return;
   }
@@ -839,7 +865,7 @@ function judgeEvidence(ctx) {
   }
 }
 // 组合筛选（≥2 个丢数据筛选工具）——整个命令串计数；
-// 与单工具截断同 discipline 桶时由 hit「每桶只记第一个」占位，先命中者胜，无需前置短路
+// 与单工具截断同 discipline 桶时多命中全部记录(桶内列表), 展示层按优先级归并(组合筛选优先), 仍无需前置短路
 function judgeFilterCombo(ctx) {
   const { allCmds } = ctx;
   let filterTools = 0;
@@ -848,7 +874,7 @@ function judgeFilterCombo(ctx) {
     if (FILTER_TOOLS.test(n)) filterTools++;
   }
   if (filterTools >= THRESHOLD_FILTER_TOOLS) {
-    hit('discipline', R.EVIDENCE, message.filterCombo(filterTools), '证据筛选', 'filter');
+    hit('discipline', R.EVIDENCE, message.filterCombo(filterTools), '证据筛选', 'filter', DISPLAY_PRIORITY.COMBO_FILTER);
   }
 }
 
