@@ -308,7 +308,18 @@ function commandNameOf(cmdNode) {
   const c = kids[0];
   let n = '';
   if (c.type === 'word' || c.type === 'number') n = c.text;
-  else if (c.type === 'string' || c.type === 'raw_string') n = c.text.length >= 2 ? c.text.slice(1, -1) : c.text;
+  else if (c.type === 'raw_string') n = c.text.length >= 2 ? c.text.slice(1, -1) : c.text;
+  else if (c.type === 'string') {
+    // 纯字面才提取, 含替换即动态返回空串(对齐官方 literalText 的 string 分支: string_content
+    //   累加, 遇任何命名子如 expansion 立即按动态处理) -- "$cmd" 直接 slice 会把替换文本当字面
+    //   命令名走默认分派放行(实测漏拦), 双引号内无替换才可判定.
+    let v = '';
+    for (const k of c.children) {
+      if (k.type === 'string_content') v += k.text;
+      else if (k.isNamed) return '';
+    }
+    n = v;
+  }
   else return ''; // 拼接/替换等动态形态
   n = baseName(n).toLowerCase();
   if (n.endsWith('.exe')) n = n.slice(0, -4);
@@ -418,9 +429,9 @@ function extractNums(args) {
 }
 
 // 选项判定:-- 之前的 word 且以 - 开头(- 与 -- 本身除外)是选项
-// 按语义选项收数(单一来源:grep/rg 的 -m 与 git log 的 -n/--max-count 共用):
-//   只收"截断语义选项"的值--上下文行数(-A/-B/-C),跳过偏移(--skip),搜索串数字(-S 5)等
-//   非截断选项的数字不参与判定;number 简写(-5,git log)由 allowShortNums 控制.
+// 按语义选项收数(单一来源: 收哪些选项由消费点 opts 传入, 当前为 grep/rg 的 -m/--max-count
+//   与 git log 的 -n/--max-count 两种; 上下文行数(-A/-B/-C)是扩展不是截断、偏移(--skip)与
+//   搜索串数字等一律不参与 -- 不收的选项数字不进判定; number 简写(-5,git log)由 allowShortNums 控制.
 //   粘连形态(-m5/--max-count=5)按 opts 生成模式匹配;分离形态(--max-count 5)取前驱选项值.
 function extractOptionNums(args, opts, allowShortNums) {
   const nums = [];
