@@ -53,7 +53,7 @@ const message = {
   gitBackup: (gsub) => `git ${gsub} 可逆破坏`,
   rsyncDelete: 'rsync 删除同步 --delete 族',
   bareRedirectFile: '裸重定向清空 > file',
-  bareRedirectColon: '裸重定向清空 : > file',
+  bareRedirectColon: (name) => `裸重定向清空 ${name} > file`,
   // discipline(证据纪律/写入强制; kind 传值见各 hit 调用)
   gitLogCount: (n) => `git log 条数限制 少于 ${n} 条`,
   teeWrite: 'tee 写文件',
@@ -151,7 +151,9 @@ function fallbackDeny(re, region, label, reason = '彻底不可逆') {
 }
 
 // ============ 共享层:树提取(保留节点类型,不压平成纯文本) ============
-// 参数节点类型:word / number / string / raw_string / concatenation / expansion / variable_assignment
+// argsOf: 收集 command 的全部 named 子节点(保留类型与文本), 排除制 -- 跳过 command_name
+//   (名字经 commandNameOf)、file_redirect/heredoc_redirect(重定向经 redirsOf 归属)与匿名标点;
+//   其余(word/number/string/raw_string/concatenation/expansion/variable_assignment 等)全收.
 function argsOf(cmdNode) {
   const out = [];
   for (const c of cmdNode.children) {
@@ -305,7 +307,7 @@ function optionWordsBeforeDashDash(args) {
 // 阈值判定(单一来源:300/50 语义只在此定义,GIT 族与 EVIDENCE 族共 4 处复用不重写)
 const THRESHOLD_LINES = 300;      // head/tail 截断行数阈值(N<300 拦)
 const THRESHOLD_GITLOG = 50;      // git log 条数阈值(N<50 拦,50 本数放行)
-const THRESHOLD_FILTER_TOOLS = 2; // 组合筛选工具数阈值(达到即拦, 消费点: judgeFilterCombo)
+const THRESHOLD_FILTER_TOOLS = 3; // 组合筛选工具数阈值(细节 7.11: 2 个放行, 第 3 个起拦; 消费点: judgeFilterCombo)
 // gitlogSeen=true 时 head/tail 用 50 阈值(git log | head 60 放行),否则用 300
 function isBelowThreshold(nums, gitlogSeen) {
   if (nums.length === 0) return { truncated: true, threshold: gitlogSeen ? THRESHOLD_GITLOG : THRESHOLD_LINES };
@@ -787,7 +789,7 @@ const FALLBACK_GIT = [
 // 命中点:本族 judge 两处(judgeWrite 名单形态 + judgeDdWrite 的 dd 文件分支--
 //   dd 按 of= 目标落两族:普通文件归本族,块设备归 STORAGE 族,分派表双挂).
 // 无跨命令形态;无降级表项.
-const WRITE_CMDS = /^(cat|echo|printf|awk|tr|sort|uniq)$/; // 段内含重定向即 discipline 11 的名单(消费点:本族重定向写入,1处,单一来源)
+const WRITE_CMDS = /^(cat|echo|printf|tr|sort|uniq)$/; // 段内含重定向即 discipline 11 的名单(消费点: 本族重定向写入 1 处, 单一来源; awk 不在列 -- 分派表挂 judgeEvidence 整命令禁用, 原死条目已删)
 function judgeWrite(ctx) {
   const { name, args, redirs } = ctx;
   if (name === 'tee') {
@@ -915,7 +917,7 @@ function judgeBareRedirect(ctx) {
     }
     const stName = commandNameOf(stCmds[0]);
     if (/^(:|true|false)$/.test(stName)) {
-      hit('backup_gate', R.OVERWRITE, message.bareRedirectColon, '可逆破坏待备份');
+      hit('backup_gate', R.OVERWRITE, message.bareRedirectColon(stName), '可逆破坏待备份');
       break;
     }
   }
