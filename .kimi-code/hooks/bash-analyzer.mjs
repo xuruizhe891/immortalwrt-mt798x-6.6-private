@@ -198,9 +198,22 @@ function redirsOf(cmdNode) {
 }
 
 // ============ 共享层：参数工具（文本/数字/选项提取单一来源） ============
-function wordTexts(args) { // word 文本提取单一来源（新增调用只用此函数，不再手写 filter+map）
+// 参数文本提取单一来源(设计 2a 字面量提取): 静态词类(word/number)与去引号的 string/raw_string
+//   收文本, 修根因 A 的引号参数漏收(crontab "-r" / kill "-9" 实测漏拦); 其余 named 节点
+//   (concatenation/动态替换等)按原样 text 整词给出, 不拆静态片段 -- 原样文本做精确豁免匹配
+//   不会命中(不可豁免, 宁拦勿放), 宽松触发不被动态阻断(动态不产生豁免效果).
+//   畸形树下引号未闭合时去引号会切错, 切错方向是匹配不中即保守(不豁免/不触发均偏拦或偏放的
+//   既有方向), hasError 补扫兜底. 新增调用只用此函数, 不再手写 filter+map.
+function wordTexts(args) {
   const out = [];
-  for (const a of args) if (a.type === 'word') out.push(a.text);
+  for (const a of args) {
+    if (a.type === 'string' || a.type === 'raw_string') {
+      const t = a.text;
+      out.push(t.length >= 2 ? t.slice(1, -1) : t); // 去外层引号提内容
+      continue;
+    }
+    out.push(a.text); // word/number 与其余 named 节点原样
+  }
   return out;
 }
 function joinedTexts(args) { // 拼接文本单一来源（新增调用只用此函数，不再手写 map+join）
@@ -265,12 +278,12 @@ function extractOptionNums(args, opts, allowShortNums) {
   return nums;
 }
 
+// 选项词收集(!-- 之前的以 - 开头的词): 文本经 wordTexts 统一去引号, 引号选项 "-n" 可命中
 function optionWordsBeforeDashDash(args) {
   const out = [];
-  for (const a of args) {
-    if (a.type !== 'word') continue;
-    if (a.text === '--') break;
-    if (a.text.startsWith('-') && a.text !== '-') out.push(a.text);
+  for (const t of wordTexts(args)) {
+    if (t === '--') break;
+    if (t.startsWith('-') && t !== '-') out.push(t);
   }
   return out;
 }
@@ -557,18 +570,19 @@ const FALLBACK_STORAGE = [
 // 级别理由：deny=备份也解除不了（运行态破坏备份无法恢复）。
 // 命中点：本族 judge 一处。无跨命令形态；降级表项 FALLBACK_KILL。
 // 判定模型：逐参数 text 判定（不用拼接全文子串——与 GIT 族同原则，参数值不参与判定）。
-//   -9 是 number 节点（不在 wordTexts 输出），判定遍历全部参数；
+//   -9 是 number 节点, wordTexts 收 number 原样文本与去引号引号形态, 判定遍历词表;
 //   kill 信号三形态（bash 内建 help 实测）：-s 信号名 / -n 信号编号 / -信号说明符直接形态，
 //   另含 --signal 长选项与粘连/等号形态（-sKILL / -n9 / --signal=KILL）。
 const KILL_SIGS = ['9', 'KILL', 'SIGKILL'];
 function judgeKill(ctx) {
   const { name, args } = ctx;
   if (name === 'kill') {
+    const words = wordTexts(args); // 含 number 原样与去引号文本(kill "-9" 引号形态命中)
     let found = false;
-    for (let i = 0; i < args.length; i++) {
-      const t = args[i].text;
+    for (let i = 0; i < words.length; i++) {
+      const t = words[i];
       if (t === '-9' || t === '-KILL' || t === '-SIGKILL') { found = true; break; }
-      if ((t === '-s' || t === '-n' || t === '--signal') && i + 1 < args.length && KILL_SIGS.includes(args[i + 1].text)) { found = true; break; }
+      if ((t === '-s' || t === '-n' || t === '--signal') && i + 1 < words.length && KILL_SIGS.includes(words[i + 1])) { found = true; break; }
       const m = t.match(/^(-s|-n|--signal)=?(.+)$/);
       if (m && KILL_SIGS.includes(m[2])) { found = true; break; }
     }
@@ -637,11 +651,9 @@ function judgeGit(ctx) {
   const gi = gitSubcmdIdx(args);
   if (gi < 0) return;
   const gsub = args[gi].text;
-  // 词表只收子命令之后的参数(子命令词与带值全局选项的值不参与判定), number 并入(如 git reset 5)
-  const words = [];
-  for (const a of args.slice(gi + 1)) {
-    if (a.type === 'number' || a.type === 'word') words.push(a.text);
-  }
+  // 词表只收子命令之后的参数(子命令词与带值全局选项的值不参与判定), wordTexts 统一宽收
+  //   与去引号(number 原样并入, 如 git reset 5; git push "--dry-run" 引号豁免形态可命中)
+  const words = wordTexts(args.slice(gi + 1));
   for (const [sub, act, trig, exempt] of GIT_TABLE) {
     if (sub !== gsub) continue;
     if (trig === null || trig(words)) {

@@ -127,6 +127,7 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 - 为何这么做: 根因 A. 节点类型语义渗进判定, 每个判定各自处理或漏处理.
 - 这样执行: 语义对齐官方 literalText(判定文件参照节): word/number/raw_string/string(纯 string_content)提文本; concatenation/expansion/simple_expansion/command_substitution/ansi_c_string 等一律"动态"标记不提取; 全部消费点(选项判定/操作数清单/gitSubcmd 词表/重定向目标/命令名)改吃它的产物.
 - 这样妥协: 动态不深挖 -- concatenation 里的静态片段不提取, 整词按动态(提取目的是判定安全, 宁粗勿错); 动态参数的保守方向: 豁免类判定遇动态视为不可豁免(宁拦勿放), 触发类判定遇动态保留触发.
+- 实现变体(2026-10-18 执行时定, 简单第一位): 落地为 wordTexts 收宽而非 literalOf 新函数 -- string/raw_string 去外层引号提内容, word/number 与其余 named 节点(含 concatenation/动态替换)按原样 text 整词给出, 不拆静态片段; "动态标记"以原样文本的匹配性质实现(精确豁免不命中即不可豁免, 宽松触发不被阻断), 消费点 API 维持文本数组零改名. 数字提取双函数(extractNums/extractOptionNums)独立于词表(区分 number 节点与粘连 word), 引号包裹数字参数判定不到维持现状登记已知面: head/grep 类无数字即拦方向保守, git log -n "5" 放行为漏(罕见形态).
 
 **2b 命令名判定(nameOf: 命令名到归一文本或动态)**
 
