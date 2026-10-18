@@ -300,7 +300,8 @@ intercept_exit() {
 }
 
 # ============ 调分析器（node + tree-sitter-bash 语法树，判定层在 bash-analyzer.mjs） ============
-# 分析器输出：stdout JSON {action:"refer_user|deny|backup_gate|discipline", region, label, reason} 或 {action:"allow"}
+# 分析器输出:stdout JSON {action:"refer_user|deny|backup_gate|discipline", region, label, reason, kind, degraded, text} 或 {action:"allow", degraded}
+#   (text 为教学文案只在拦截时带; 字段定义与 mjs 文件头一致, 协议描述两处同步维护)
 # fail-open 备用行为：node 不可用 / 分析器异常 / 输出不可解析 → 放行（与官方 hook 设计一致）
 ANALYSIS=$(printf '%s' "$cmd" | node "$ANALYZER" 2>/dev/null)
 if [ -z "$ANALYSIS" ]; then
