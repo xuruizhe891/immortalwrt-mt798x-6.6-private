@@ -3,8 +3,8 @@
 > 定位:本轮调整的执行规划, 也是未来 GUIDE 的指引底稿 -- 设计总纲与分层设计节写明每层"为何这么做/这样执行/这样妥协", 是理解当时设计与取舍的唯一出处.替代 CONTEXT-20261017-01-hook调整计划.md 的计划部分;历史裁决过程保留在该文件,本稿吸收其有效决策.
 > 格式:每项 = 目的 / 现在问题 / 历史问题 / 计划重构逻辑 / 拦截原因与目的(第 12 条要求:分析拦截的原因和目的,拦截松的写明特殊原因).
 > 范围:已确认项全量(2026-10-18 收口).文案模板当前最优解见 9.1 区域一至区域十八(非终局, 可演进);注入逻辑见设计 3/6(判定层生成 text 字段, sh 只执行).
-> 写作纪律:注释即说明书 -- mjs 函数必有解释,跨文件或外联重要函数解释清楚,修代码顺便修注释,能简化就简化;新写入标点半角,英文词首现给中文定义.
-> 抽象标准:原来的抽象(函数化)不符合的,优先直接重构,不迁就旧结构.
+> 写作纪律:注释即说明书 -- mjs 函数必有解释,跨文件或外联重要函数解释清楚,修代码顺便修注释,能简化就简化;注释自足 -- 注释写当前状态的"是什么/为什么",不引用本稿内部编号(设计 N/细节 N/历史裁决号),编号引用造成注释与本稿双重维护(本稿演化后注释成死引用),理念唯一出处是本稿设计总纲,注释与本稿各自独立成立;新写入标点半角,英文词首现给中文定义.
+> 抽象标准:原来的抽象(函数化)不符合的,优先直接重构,不迁就旧结构;只为现存重复收口,不为未来预留 -- 零消费的预留抽象删除(如 joinedTexts 曾定义无调用).
 
 ## 官方实现知识点(kimi-code packages/tree-sitter-bash, 2026-10-18 重读加固)
 
@@ -122,10 +122,16 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 
 职责: 节点语义到判定语义的唯一转换层 -- 四个单一来源抽象, 所有 judge 不再直接消费节点类型. 为何这么做: 根因 A/B/C 都在这里收口; 判定逻辑被迫处理词法细节是全部连串症状的共同结构. 这样执行: 四个抽象一次建齐, 消费点全部改走新接口(词提取/命令名/命令位/重定向归属), 旧行为逐条实测对照. 这样妥协: 见各抽象.
 
+语义层契约(2026-10-18 漏点连发后架构评估定, 替代"消费点全走新接口"的人眼清单验收 -- 清单本身不全导致步骤 2a 自我验收失真):
+
+1. 产出完整性: 提取函数的产出必须含消费判定所需的全部语义, 消费点拿到产物后不需要再碰节点 -- redirsOf 曾把重定向压扁为目标字符串(丢方向、丢 string 目标), 消费点无从判定读写, 方向误拦与 string 误放同根.
+2. 边界规则: 判定文本一律经语义层入口 -- textOf(单节点去引号)/wordTexts(词表)/commandNameOf(命令名归一)/redirsOf(写方向重定向目标), 族章 judge 与 stage 禁止直接读取节点 .text 做判定; 树形结构遍历(.type/.parent/children 判容器与归属)是跨命令 stage 与提取函数的职责, 不受此限(否则结构判定无从做); 语义层内部转换点是全文件唯一读 .text 的位置, 这也是机械验收的白名单划分依据.
+3. 机械验收: grep '\.text' 全文件白名单核对 -- 族章区零出现, 共享层转换点逐行列白名单; 此项进执行序集中实测轮, 不靠人眼清单自证完成.
+
 **2a 字面量提取(literalOf: 节点到文本或动态标记)**
 
 - 为何这么做: 根因 A. 节点类型语义渗进判定, 每个判定各自处理或漏处理.
-- 这样执行: 语义对齐官方 literalText(判定文件参照节): word/number/raw_string/string(纯 string_content)提文本; concatenation/expansion/simple_expansion/command_substitution/ansi_c_string 等一律"动态"标记不提取; 全部消费点(选项判定/操作数清单/gitSubcmd 词表/重定向目标/命令名)改吃它的产物.
+- 这样执行: 语义对齐官方 literalText(判定文件参照节): word/number/raw_string/string(纯 string_content)提文本; concatenation/expansion/simple_expansion/command_substitution/ansi_c_string 等一律"动态"标记不提取; 全部消费点(选项判定/操作数清单/gitSubcmd 词表/重定向目标/命令名)改吃它的产物; API 双入口 -- textOf 单节点去引号(判定条件逐节点的消费点用, isShellCFlag/前驱选项名/子命令词这类), wordTexts 数组词表(遍历判定的消费点用), 两入口共用同一去引号实现.
 - 这样妥协: 动态不深挖 -- concatenation 里的静态片段不提取, 整词按动态(提取目的是判定安全, 宁粗勿错); 动态参数的保守方向: 豁免类判定遇动态视为不可豁免(宁拦勿放), 触发类判定遇动态保留触发.
 - 实现变体(2026-10-18 执行时定, 简单第一位): 落地为 wordTexts 收宽而非 literalOf 新函数 -- string/raw_string 去外层引号提内容, word/number 与其余 named 节点(含 concatenation/动态替换)按原样 text 整词给出, 不拆静态片段; "动态标记"以原样文本的匹配性质实现(精确豁免不命中即不可豁免, 宽松触发不被阻断), 消费点 API 维持文本数组零改名. 数字提取双函数(extractNums/extractOptionNums)独立于词表(区分 number 节点与粘连 word), 引号包裹数字参数判定不到维持现状登记已知面: head/grep 类无数字即拦方向保守, git log -n "5" 放行为漏(罕见形态). 消费点补收: judgeSystem 的 init 0/6 判定从自行按 type 判 word/number 改走 wordTexts 词表(引号形态 "0" 可命中); 消费点补收二(2026-10-18 分段审查发现步骤 2a 执行残留, 引号形态实测漏拦): judgeCodeExec 的 isShellCFlag 输入与 INLINE_OPT 表分支从 a.text 改走 wordTexts(sh "-c" ls 与 python3 "-c" print(1) 曾放行), judgeGit 的 gsub 与 gitSubcmd 的子命令词改走 wordTexts(git "push" origin main 曾放行); 消费点补收三(2026-10-18 审查实测发现): extractOptionNums 的前驱选项名匹配从 prev.text 改走 textOf 去引号(grep "-m" 5 f 曾漏拦 -- 选项词匹配属本层选项判定收口, 既有例外裁决只限数字提取), textOf 从 wordTexts 拆出作单节点去引号底层, wordTexts 改为 map 复用. 已知面维持登记并补全变体: 引号包裹的数字(grep -m "5")与引号包裹的粘连选项(grep "-m5")仍判定不到 -- 数字提取双函数独立于词表是既定裁决, 不为此改节点类型判定.
 
@@ -146,7 +152,7 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 - 为何这么做: 根因 C. 过收集歪打正着(嵌套内写入靠外层误归属才拦住)不可持续, 贪心目标取错, label 归属错位.
 - 这样执行: "本命令的直接子重定向" = command 直接子 加 redirected_statement 直接子, 不递归后代; 目标取 file_redirect 的第一个 destination(树形细节 3: 贪心吞入的后续词不是目标); heredoc 吞入的重定向不归外层命令(树形细节 1); 新增嵌套内写入判定 -- process_substitution/command_substitution 子树内的非豁免 file_redirect 按写入拦, label 指向内层命令, 6.1/6.2/6.3 三形态由显式判据同时满足(三形态裁决见细节 7).
 - 这样妥协: 6.1 显式写入放行是用户裁决的拦截松(名单外命令的重定向属转存/生成, 特殊原因见细节 7); heredoc 吞行的复杂形态(管道尾/后续语句嵌入)只按"不归属外层"处理, 不做更细语义切分 -- 30 秒可读优先.
-- 实现定稿(2026-10-18 树结构取证后定): file_redirect 子是直接 word 列表无 destination 包装节点(贪心形态 cmd > out arg 两词并列), 目标取第一个 word; 后缀形态只取父恰为 redirected_statement 时的直接子, 取消跨层上溯(实测四种 parent 链: 管道与布尔的重定向都在命令级直接父, 跨层上溯正是嵌套错位根源 -- sort 无自己重定向时父是 process_substitution, 旧 while 会穿到外层 tee 的重定向); 前缀形态取 command 直接子; 新增 judgeNestedWrite 挂阶段三(process_substitution 与 command_substitution 容器内 file_redirect 非豁免即命中, label 取 file_redirect 最近 command 的归一名); 方向区分(2026-10-18 分段审查发现误拦后补): 重定向按操作符方向判定, 只有写方向(>, >>, >|)是写入, 读方向(<, <>)不算 -- redirsOf 只收写方向目标, judgeNestedWrite 与 judgeBareRedirect 无 command 分支同判(实测 cat < /tmp/in.txt 被判"重定向写入"误拦, 裸 < /tmp/x 被判"裸重定向清空"误拦, 输入重定向是读不是清空; heredoc_redirect 是独立节点类型本就排除).
+- 实现定稿(2026-10-18 树结构取证后定): file_redirect 子是直接 word 列表无 destination 包装节点(贪心形态 cmd > out arg 两词并列), 目标取第一个 word; 后缀形态只取父恰为 redirected_statement 时的直接子, 取消跨层上溯(实测四种 parent 链: 管道与布尔的重定向都在命令级直接父, 跨层上溯正是嵌套错位根源 -- sort 无自己重定向时父是 process_substitution, 旧 while 会穿到外层 tee 的重定向); 前缀形态取 command 直接子; 新增 judgeNestedWrite 挂阶段三(process_substitution 与 command_substitution 容器内 file_redirect 非豁免即命中, label 取 file_redirect 最近 command 的归一名); 方向区分(2026-10-18 分段审查发现误拦后补): 重定向按操作符方向判定, 只有写方向(>, >>, >|)是写入, 读方向(<, <>)不算 -- redirsOf 只收写方向目标, judgeNestedWrite 与 judgeBareRedirect 无 command 分支同判(实测 cat < /tmp/in.txt 被判"重定向写入"误拦, 裸 < /tmp/x 被判"裸重定向清空"误拦, 输入重定向是读不是清空; heredoc_redirect 是独立节点类型本就排除); 目标类型补全(2026-10-18 审查发现): 目标词不只 word, string/raw_string 目标(> "out file")也收并经 textOf 去引号 -- redirsOf 与 judgeNestedWrite 曾只认 word 类型跳过 string 目标, echo hi > "out file" 曾误放.
 
 #### 3. 命中收集层(hits/finalDecision)
 
@@ -184,7 +190,7 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 
 #### 9. 测试层
 
-职责: 验证. 为何这么做: test-hooks.sh 自身缺陷待查, 模拟测试验证不了 config 加载层(历史事故实证). 这样执行: 无风险测试(printf 喂分析器, jq -nc 喂 sh, 不跑 test-hooks.sh); 危险与正当成对; 改前后实测对照基线(输出逐条对照, 零意外变化); 真实链路四步验证(kimi doctor config/应拦/应放/查日志)不可省. 这样妥协: 对照基线全量不抽查; 测试运行时间与降级时间记录进 AGENTS.md.
+职责: 验证. 为何这么做: test-hooks.sh 自身缺陷待查, 模拟测试验证不了 config 加载层(历史事故实证). 这样执行: 无风险测试(printf 喂分析器, jq -nc 喂 sh, 不跑 test-hooks.sh); 危险与正当成对; 改前后实测对照基线(输出逐条对照, 零意外变化); 静态验收 -- grep '\.text' 白名单核对语义层边界(契约见设计 2, 族章区零出现), 与实测对照同属集中实测轮必过项; 真实链路四步验证(kimi doctor config/应拦/应放/查日志)不可省. 这样妥协: 对照基线全量不抽查; 测试运行时间与降级时间记录进 AGENTS.md.
 
 ## 0. 执行顺序总览(地基序 -- 根因抽象先行, 消费点归位随后)
 
@@ -212,6 +218,9 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 - 发现二(引号词漏拦, 步骤 2a 执行残留): judgeCodeExec 的 isShellCFlag 输入与 INLINE_OPT 分支直接用 a.text, judgeGit 的 gsub 与 gitSubcmd 直接取 text -- 实测改前: sh "-c" ls 放行, python3 "-c" print(1) 放行, git "push" origin main 放行(不带引号三者均拦). 处置: 消费点补收二(设计 2a 实现变体追加).
 - 发现三(注释与实现失配, 注释即说明书违规, 不改行为只改注释): 文件头"每族集中...解析降级表项(fallback 常量)"句(步骤 6 后表项已集中共享层, 族章只剩指针); message 表头注"替代指引由 sh 模板层按 action 与 kind 分派"(设计 3 执行细化行 163 点名归步骤 5, 步骤 5 执行漏改 -- 文案已由判定层 TEMPLATE 表按 zone 生成); judgePipelineExec 步骤 4 注释"剥不动保持原名不命中"(实现是 peelExecChain 返回空串不命中); judgeFilterCombo 头注"≥2 个丢数据筛选工具"(实现阈值 3, 细节 7.11 已改未同步); 主流程 base 注释"含 peelExecChain 内部"(主流程实际用 commandAt, peelExecChain 只服务管道与 heredoc); message 表 aptInstall 落在 deny 注释分区(实际 judgeApt 传 refer_user, 步骤 7 插入错位); R 常量 APT 行缩进.
 - 未改并登记(不复杂第一位): judgeNestedWrite 的嵌套 box 重复扫描同一 file_redirect(去重 key=kind/label 在 finalDecision 合并, 无行为影响); commandNameOf 取 names[0] 依赖文档序(外层命令名先于嵌套替换词, 当前正确).
+- 发现四(语义层契约缺失, 架构评估后定, 对应用户第 3 条"评估架构是否合理"): 引号与方向连发漏点暴露三重失效叠加 -- 消费点清单不全(人眼验收失真)、a.text 手写无强制(收口靠纪律)、提取产出不完整(API 信息压扁). 延伸实测新漏点: git "-C" /tmp push 放行(gitSubcmdIdx 带值全局选项匹配未去引号, "-C" 被当子命令), echo hi > "out file" 放行(redirsOf 与 judgeNestedWrite 目标只认 word 类型跳过 string 目标). 处置: 设计 2 增语义层契约三要素(产出完整性/边界规则/机械验收), 2a 补 API 双入口, 2d 补目标类型.
+- 发现五(死代码, 抽象标准违背): joinedTexts 定义后零消费调用(grep 全文仅定义行一处) -- 为未来预留的抽象违反"只为现存重复收口"标准. 处置: 删除, 头部抽象标准补该条款.
+- 发现六(注释引用本稿编号, 双重维护): mjs 注释约 44 行引用本稿内部编号(设计 N/细节 N/原 7.x/16.7/树形细节 N) -- 本稿演化后注释成死引用, 理念出处被摊到两处. 处置: 注释全部改自足表述(是什么/为什么, 零编号引用), 头部写作纪律补"注释自足"条款, 理念唯一出处=本稿设计总纲(用户第 2 条).
 
 ## 执行与提交策略(2026-10-18 用户裁决)
 
