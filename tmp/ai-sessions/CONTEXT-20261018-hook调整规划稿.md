@@ -390,6 +390,16 @@ mjs 消费点映射(2026-10-18 副本 bash-analyzer.mjs 1100 行全文复核后�
 - md 双日志(16.2 定稿): 拦截/放行两份单文件, 命令不截断(16.1/16.2 裁决"命令完整不截断, 跨行无所谓", 删除 record_allow/intercept_exit 的 400/5000 截断逻辑 sh:295/305, 只压换行), ts 原始时间戳, 会话尾缀 8 位, 区域文字解释放末尾; 日志行不含 text(见设计 6 日志层适配).
 - record_veto(sh:270-288)状态文件加 kind/text 字段(text 供 Stop 输出); 头注修正(两个官方事件矛盾 sh:3-4, Stop 消费 dirty/expired 注释偏差 sh:221 与 sh:250, 临时停用说明).
 
+执行状态(2026-10-18, 已完成):
+
+1. 头注三块: 事件表述改为"只注册 PreToolUse, Stop 注册已撤代码保留"(消两事件矛盾); 删过时 dist sha256 具体值改指 AGENTS.md(消双处维护); 加临时停用说明(注释 config.toml [[hooks]] 段加重启 CLI, 登记口径未复验)。
+2. emit_stop_warning 函数(49 行)删除: Stop 消费改为直接输出状态文件 text 字段(设计 7 单一文案两通道), 旧格式记录无 text 时按 label 降级一行; Stop 消费注释同步(注入方式/窗口外含 ts 缺失/dirty 只判空 session)。
+3. extract_field 与 analysis_field 双路径各加 text/kind/degraded 分支(jq 通用加 case; sed 按字段形态: 字符串带引号、degraded 取 true|false、text 贪婪取到行尾最后引号 -- text 是 JSON 末字段)。
+4. 留痕格式按 16.2 定稿: 拦截行 = 时间 | action | label | 命令(不截断只压换行) | reason | kind= | ts=原始时间戳 会话=尾缀8位 | 区域N=文字解释; 放行行同构(action=allow-backup 加依据描述); record_allow 400 截断与 intercept_exit 5000/400 截断 bug 一并删除; 新增 region_desc 区域文字映射 1-15(含 region 15 安装软件询问)。
+5. 裁决段 case 字面量分派: refer_user/deny/discipline 三档 echo sh 自写长文案改 printf 判定层 text; discipline 的 region=11 与 reason 字面量三分支删除(随文案上移消失); backup_gate 三态(未挂载/无备份/超窗口)原文保留仅缩进平移(区域十六 sh 独有)。
+6. 执行中发现并修既有 bug: analysis_field 的 sed region 提取正则要求引号包值, 而 mjs 输出 region 是数字("region":5 无引号), NO_JQ 双路径下 region 恒空致日志"区域=未映射"(region_desc 让缺陷显形); 改数字兼容正则后实测 区域5=crontab删除全部定时任务 正确。
+7. 无风险实测 8 组全过: deny 链路(exit 2 加 stderr=text 加日志新格式加状态文件 kind/text)、discipline 三形态 text、backup_gate 两态、allow、NO_JQ 双路径、Stop 注入 text(exit 2)、长命令 7135 字节无 truncated、放行日志新格式(造 verify_tar=ok 新鲜备份); 测试过程两次被生产 hook 当场拦截(命令替换与 tail -1), 是真实链路生效的附带证据; bash -n 每步通过; 生产与副本 sha256 一致 b2fc3215。
+
 ## 9. 文案模板与展示裁决
 
 ### 9.1 拦截模板语句(2026-10-18 逐条判定, 顺序编号区域命名; 当前最优解非终局, 文案内容可演进)

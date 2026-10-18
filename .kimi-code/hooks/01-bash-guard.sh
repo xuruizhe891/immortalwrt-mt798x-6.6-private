@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # kimi-code hook：Bash 命令守卫 + Stop 阻断（tree-sitter-bash 分析层）
-# 职责：处理两个官方事件（config.toml 当次实测）——PreToolUse（matcher=^Bash$，命令拦截）
-#       与 Stop（无 matcher，全开全关：模型准备结束本轮时检查高危拒绝状态，阻断防换方式重试。Stop 链路当前未启用:config.toml 只注册 PreToolUse(用户有意撤掉 Stop 注册——Stop 注入无法区分会话、会误达其他会话,且与拦截提示重复),该链路代码保留待恢复,详见 Stop 分支注释）。
+# 职责:Bash 命令拦截(config.toml 当次实测只注册 PreToolUse,matcher=^Bash$)。
+#       Stop 注册已被用户有意撤掉(Stop 注入无法区分会话、会误达其他会话,且与拦截提示重复),
+#       Stop 分支代码保留待恢复,详见 Stop 分支注释;两事件的处理代码同在本文件。
 #       未来新职责（Edit/Write 守卫、工具参数层检查等）= 新写 hook 文件（各自 matcher），
 #       不扩展本文件（用户定的职责边界）
 # 目的：
@@ -14,9 +15,8 @@
 #   bash-analyzer.mjs = node 分析器（tree-sitter-bash 语法树 + 全规则表驱动）——
 #   词法分析层从手写状态机替换为官方语法解析器：
 #   官方 kimi-code 仓库 packages/tree-sitter-bash（built for agent-side command
-#   permission analysis；来源提交 e55608845（2026-07-28，PR #2016）；
-#   dist sha256 fcf39babb0c252c0e6751641874cb39375485e1827e3c379cfd8ce14083292cc），
-#   拷贝为同目录 tree-sitter-bash.mjs（MIT 许可；来源/同步状态/行为契约详见同目录 AGENTS.md）。
+#   permission analysis;来源提交 e55608845(2026-07-28,PR #2016)。
+#   拷贝为同目录 tree-sitter-bash.mjs(MIT 许可;hash/来源/同步状态/行为契约详见同目录 AGENTS.md)。
 #   引号/heredoc/命令替换/绝对路径由语法树天然正确处理。
 # 已知漏洞面（诚实声明，不伪装完美）：
 #   - fail-open：hook 异常/超时 = 放行（官方设计）——hook 自身 bug 就是安全漏洞，可靠性第一
@@ -25,6 +25,8 @@
 #   - 复杂命令大多放行——原 permission 备用层 v2 引擎下失效
 #     （官方源码实证：addRules 零调用方，[[permission.deny]] 规则不注入运行时），
 #     现防线只剩用户在场
+# 临时停用(用户本人操作, 登记口径未当次复验): 注释 config.toml 的 [[hooks]] 段后重启 kimi-code CLI
+#   即停止拦截, 恢复注释并重启即恢复; 停用期间无自动防线, 操作风险自负。
 # 协议：stdin = JSON（snake_case）：hook_event_name/session_id/cwd/tool_name/tool_input
 #   退出码：0 放行 / 2 阻止（stderr 全文写回上下文给 AI）
 # 维护：本文件注释即当前状态的完整描述；历史变更依据见 git log
@@ -96,55 +98,8 @@ session=$(payload_field session_id)
 # 用官方 user 消息通道提高 AI 对拦截的重视权重（全部类型统一走此通道）。
 # 防循环：记录一次性 + 官方 stopHookContinuationUsed 锁。
 
-# ==== Stop 注入消息模板（单一定义，jq/sed 双路径共用） ====
-# 职责：按 action 类型输出审计式四段警告到 stderr。改任何文案只改本函数。
-# 实现：case 按 action 分派（deny/refer_user/backup_gate/discipline/default），每类输出 4-5 行——
-#       第 1 行点名命令（<cmd> 与 label，供 AI 明确知道自己被拦的具体操作）；
-#       第 2 行依据（引 docs 对应条款）；第 3 行为何不能使用（危害/边界）；
-#       第 4 行为何要警告（hook 是 fail-open，这是唯一自动防线）；
-#       第 5 行正确做法（正当替代路径，如 gio trash / Edit/Write / 脚本文件执行）。
-# 输出到 stderr：PreToolUse 时是工具错误结果（AI 可忽略），用内联简洁单行拦截消息；
-#       Stop 时经官方 runner 注入为 user 角色消息（AI 无法忽视），用本函数详细四段警告。
-#       两通道文案不同：拦截时简洁、最终警告时完整。
-# 注意：以下拦截记录中可能包含已被 undo 回滚的操作——undo 不改变 session_id，
-#       状态文件中已被回滚的操作的拦截记录仍匹配当前会话（详注见 Stop 消费段）。
-emit_stop_warning() {  # emit_stop_warning <action> <cmd> <label>
-  local act="$1" c="$2" l="$3"
-  case "$act" in
-    deny)
-      echo "严重警告：你正在使用 <$c>（$l）。" >&2
-      echo "依据：本仓库安全规则（docs/02-engineering.md 第 1.4 节破坏性操作防线）。" >&2
-      echo "为何不能使用：彻底不可逆——执行后无法恢复，备份也无法挽回。" >&2
-      echo "为何要警告：hook 是 fail-open 设计（脚本出错即放行），这是唯一的自动防线；绕过拦截直接危害系统与数据。" >&2
-      echo "正确做法：删除用 gio trash（可恢复）；确需执行的复杂命令写进脚本文件执行（内容可审）；确需原始命令则由用户本人操作。" >&2
-      ;;
-    refer_user)
-      echo "严重警告：你正在使用 <$c>（$l）。" >&2
-      echo "依据：AI 操作授权边界（docs/01-rules.md 第 7.3 节：只执行用户明确授权的操作）。" >&2
-      echo "为何不能使用：超出 AI 会话权限——无凭据或无授权，执行即破坏'操作以用户授权为边界'纪律。" >&2
-      echo "为何要警告：越权操作绕过用户审查，把 AI 的自行判断凌驾于用户决定之上。" >&2
-      echo "正确做法：立即停止，向用户说明你要做什么，由用户决定并执行。" >&2
-      ;;
-    backup_gate)
-      echo "严重警告：你正在使用 <$c>（$l）。" >&2
-      echo "依据：docs/02-engineering.md 第 1.4 节（破坏性操作前必须成功执行 bash backup-repo.sh）。" >&2
-      echo "为何不能使用：可逆但依赖外部备份，当前备份条件不满足（未挂载/无 tar/超 300 秒窗口）。" >&2
-      echo "为何要警告：没有新鲜备份的破坏性操作，出错后无法回退。" >&2
-      echo "正确做法：先执行 bash backup-repo.sh 完成备份，再向用户说明后重试。" >&2
-      ;;
-    discipline)
-      echo "严重警告：你正在使用 <$c>（$l）。" >&2
-      echo "依据：docs/03-知识文档使用指南.md 第 2.4 节惯性 1（截断/筛选即丢失证据）。" >&2
-      echo "为何不能使用：本仓库 Wi-Fi 栈是静默失败系统（假成功/吞错/死回调），'看起来正常'的输出不可信，完整原始数据是唯一可靠基础。" >&2
-      echo "为何要警告：截断/筛选/组合会直接改变结论——历史实证：head -8 误判'660 只有 1 处'，全量重跑发现 4 处；grep -v 静默排除 mt7992_cr.h 的 5 行定义。" >&2
-      echo "正确做法：证据全量查看（先 wc -l 再全量输出）、写入用 Edit/Write。" >&2
-      ;;
-    *)
-      echo "严重警告：你正在使用 <$c>（$l）。" >&2
-      echo "正确做法：立即停止，向用户说明你原本要做什么，由用户决定。" >&2
-      ;;
-  esac
-}
+# Stop 注入文案 = 状态文件的 text 字段(判定层生成, 与 PreToolUse 通道同一套, 不搞两套); 
+# 旧的按 action 四段模板已删(文案上移判定层, 见消费段调用处)。
 
 # ==== 状态文件路径决策（读写共用单一来源） ====
 # 优先测试隔离 HOOK_STATE_FILE；否则按 HOOK_STATE_DIR/<session_id>.json；
@@ -190,6 +145,9 @@ extract_field() {  # extract_field <field> <line> —— 输出字段值
       label)      printf '%s' "$ln" | sed -n 's/.*"label"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
       cmd)        printf '%s' "$ln" | sed -n 's/.*"cmd"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
       ts)         printf '%s' "$ln" | sed -n 's/.*"ts"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -1 ;;
+      kind)       printf '%s' "$ln" | sed -n 's/.*"kind"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      degraded)   printf '%s' "$ln" | sed -n 's/.*"degraded"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p' | head -1 ;;
+      text)       printf '%s' "$ln" | sed -n 's/.*"text"[[:space:]]*:[[:space:]]*"\(.*\)".*/\1/p' | head -1 ;;
     esac
   fi
 }
@@ -212,13 +170,13 @@ if [ "$event" = "Stop" ]; then
     dirty=0
     kept=""
     # ==== Stop 状态文件消费（单文件单会话版，兼容旧全会话共享文件的异会话保留语义） ====
-    # 实现：逐行读本会话文件（多槽，每行一条 JSON：session_id/action/label/cmd/ts），
+    # 实现: 逐行读本会话文件(多槽, 每行一条 JSON: session_id/action/label/cmd/ts/kind/text),
     #       每行经 extract_field 提取字段后按判定归属。
     # 判定顺序（分支互斥，每行只走一支）：
-    #   1) 本会话 + 窗口内（ts 距今 ≤WINDOW_STATE_SEC）→ matched=1 + emit_stop_warning 注入
-    #   2) 本会话 + 窗口外（ts 距今 >WINDOW_STATE_SEC）→ expired=1，静默清理（不注入不 exit 2），3600-7200 秒覆盖 2 小时任务
+    #   1) 本会话 + 窗口内(ts 距今 <= WINDOW_STATE_SEC) -> matched=1 + 输出 text 注入
+    #   2) 本会话 + 窗口外或 ts 缺失 -> expired=1, 静默清理(不注入不 exit 2), 3600-7200 秒覆盖 2 小时任务
     #   3) 异会话（仅旧共享文件形态出现，一会话一文件下不出现）→ kept 追加该行（保留写回，不破坏他人注入）
-    #   4) 空 session 或字段提取为空 → dirty=1，按损坏记录清理
+    #   4) 空 session -> dirty=1, 按损坏记录清理
     # 写回语义：matched=1 → exit 2（阻断本轮）；expired/dirty → exit 0（仅清理残留）；均无 → 文件原样保留。
     # 注意：以下拦截记录中可能包含已被 undo 回滚的操作——undo 不改变 session_id，状态文件中已被回滚的操作的拦截记录仍匹配当前会话。请自行区分。
     while IFS= read -r line; do
@@ -230,11 +188,17 @@ if [ "$event" = "Stop" ]; then
           st_label=$(extract_field label "$line")
           st_cmd=$(extract_field cmd "$line")
           st_ts=$(extract_field ts "$line")
+          st_text=$(extract_field text "$line")
           if [ -n "$st_ts" ] && [ $((now - st_ts)) -le $WINDOW_STATE_SEC ]; then
             matched=1
-            emit_stop_warning "$st_action" "$st_cmd" "$st_label"
+            # 注入文案 = 判定层 text(与 PreToolUse 同一套); 旧格式记录无 text 时按 label 降级一行
+            if [ -n "$st_text" ]; then
+              printf '%s\n' "$st_text" >&2
+            else
+              echo "警告:拦截[$st_action] <$st_cmd>($st_label)。文案字段缺失(旧格式记录),详见拦截日志。" >&2
+            fi
           else
-            expired=1   # 窗口外本会话记录：静默清理（3600-7200 秒硬窗口覆盖 2 小时任务）
+            expired=1   # 窗口外或 ts 缺失:静默清理(3600-7200 秒硬窗口覆盖 2 小时任务)
           fi
         else
           # 旧共享文件形态的异会话行（新一会话一文件下此分支不触发，保留以兼容未迁移的旧共享文件）
@@ -267,23 +231,25 @@ mkdir -p "$REPO_ROOT/logs" 2>/dev/null || true
 # 后记录本会话拦截，模型准备结束本轮时 Stop 检查到记录 → 阻断并注入 user 消息。
 # 系统层级：一会话一文件（HOOK_STATE_DIR/<session_id>.json），会话隔离，避免共享文件泄露子代理上下文；3600-7200 秒硬窗口覆盖 2 小时任务。
 # 测试隔离：HOOK_STATE_FILE 环境变量（单文件测试时覆盖默认目录文件）。
-record_veto() {  # record_veto <action> <label> —— 追加写（多槽：每行一条 JSON，一轮多次拦截全部保留）
+record_veto() {  # record_veto <action> <label> -- 追加写(多槽: 每行一条 JSON, 一轮多次拦截全部保留)
   local act="$1" lbl="$2" f
-  # 空 session 不写：真实链路必有 session_id，空 session 记录无法被任何 Stop 消费，只会积累污染
+  # 空 session 不写: 真实链路必有 session_id, 空 session 记录无法被任何 Stop 消费, 只会积累污染
   [ -n "$session" ] || return 0
   f=$(state_file_path)
-  # 测试隔离（HOOK_STATE_FILE）形态不创建真实目录；仅目录形态保证存在
+  # 测试隔离(HOOK_STATE_FILE)形态不创建真实目录; 仅目录形态保证存在
   if [ -z "${HOOK_STATE_FILE:-}" ]; then mkdir -p "$HOOK_STATE_DIR" 2>/dev/null || true; fi
-  # 原子追加：全会话共享文件的并发交叉在此已消除（一会话一文件天然隔离）；仍用 >> 追加，目录已保证存在
-  # cmd 字段记录具体命令串（Stop 消息点名用）；jq 构造保证 JSON 合法（引号/反斜杠转义），fallback sed 转义
+  # 原子追加: 一会话一文件天然隔离, 仍用 >> 追加, 目录已保证存在
+  # 字段: cmd 点名命令, text 判定层文案(Stop 注入直接输出), kind 形态标识; jq 构造保证 JSON 合法
   if command -v jq >/dev/null 2>&1; then
-    jq -nc --arg s "$session" --arg a "$act" --arg l "$lbl" --arg c "$cmd" --argjson t "$(date +%s)" \
-      '{session_id:$s, action:$a, label:$l, cmd:$c, ts:$t}' >> "$f" 2>/dev/null || true
+    jq -nc --arg s "$session" --arg a "$act" --arg l "$lbl" --arg c "$cmd" --arg k "$kind" \
+      --arg t "$text" --argjson tstamp "$(date +%s)" \
+      '{session_id:$s, action:$a, label:$l, cmd:$c, ts:$tstamp, kind:$k, text:$t}' >> "$f" 2>/dev/null || true
   else
-    local esc
+    local esc esc_t
     esc=$(printf '%s' "$cmd" | sed 's/\\/\\\\/g; s/"/\\"/g')
-    printf '{"session_id":"%s","action":"%s","label":"%s","cmd":"%s","ts":%s}\n' \
-      "$session" "$act" "$lbl" "$esc" "$(date +%s)" >> "$f" 2>/dev/null || true
+    esc_t=$(printf '%s' "$text" | tr '\n' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g')
+    printf '{"session_id":"%s","action":"%s","label":"%s","cmd":"%s","ts":%s,"kind":"%s","text":"%s"}\n' \
+      "$session" "$act" "$lbl" "$esc" "$(date +%s)" "$kind" "$esc_t" >> "$f" 2>/dev/null || true
   fi
 }
 # 放行留痕:backup_gate 校验通过时记录放行依据(哪个工作区的哪个备份包、生成于几秒前)。
@@ -292,19 +258,43 @@ ALLOW_LOG="${HOOK_ALLOW_LOG_FILE:-$REPO_ROOT/logs/hook-放行日志-请勿删除
 record_allow() {  # record_allow <依据描述>
   local desc="$1" log_cmd="$cmd"
   if [ "${HOOK_LOG:-1}" != "0" ]; then
-    if [ "${#log_cmd}" -gt 400 ]; then log_cmd="${log_cmd:0:400}...(truncated)"; fi
     log_cmd=$(printf '%s' "$log_cmd" | tr '\n' ' ' | tr -s ' ')
     mkdir -p "$REPO_ROOT/logs" 2>/dev/null || true
-    printf '%s | 放行 | 依据: %s | 命令: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$desc" "$log_cmd" >> "$ALLOW_LOG" 2>/dev/null || true
+    printf '%s | allow-backup | 依据: %s | 命令: %s | ts=%s 会话=%s | 区域%s=%s\n' \
+      "$(date '+%Y-%m-%d %H:%M:%S')" "$desc" "$log_cmd" "$(date +%s)" "${session:0:8}" \
+      "$region" "$(region_desc "$region")" >> "$ALLOW_LOG" 2>/dev/null || true
   fi
 }
+# 区域文字解释(留痕行末尾给人看; 协议数字仍是主键, 与判定层 R 表语义对齐)
+region_desc() {
+  case "$1" in
+    1) printf '提权' ;;
+    2) printf '远程连接传输' ;;
+    3) printf '管道执行远程代码' ;;
+    4) printf '系统重启关机挂起' ;;
+    5) printf 'crontab删除全部定时任务' ;;
+    6) printf '删除与清空' ;;
+    7) printf 'mv移动覆盖' ;;
+    8) printf '存储设备操作' ;;
+    9) printf '进程终止' ;;
+    10) printf 'git' ;;
+    11) printf '写入强制' ;;
+    12) printf '覆盖清空' ;;
+    13) printf '证据截断筛选' ;;
+    14) printf '任意代码执行' ;;
+    15) printf '安装软件询问' ;;
+    *) printf '未映射' ;;
+  esac
+}
+
 intercept_exit() {
   if [ "${HOOK_LOG:-1}" != "0" ]; then
-    # 日志写入：命令限长 5000 字符并压缩换行——多行命令全文直写会使日志体量虚增
+    # 留痕格式: 命令完整不截断只压换行; 带 kind/ts/会话尾缀, 区域文字解释放行末尾
     local log_cmd="$cmd"
-    if [ "${#log_cmd}" -gt 5000 ]; then log_cmd="${log_cmd:0:400}...(truncated)"; fi
     log_cmd=$(printf '%s' "$log_cmd" | tr '\n' ' ' | tr -s ' ')
-    printf '%s | 区域%s | %s | 命令: %s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$log_cmd" "$3" >> "$LOG_FILE" 2>/dev/null || true
+    printf '%s | %s | %s | 命令: %s | %s | kind=%s | ts=%s 会话=%s | 区域%s=%s\n' \
+      "$(date '+%Y-%m-%d %H:%M:%S')" "$act" "$2" "$log_cmd" "$3" "$kind" \
+      "$(date +%s)" "${session:0:8}" "$1" "$(region_desc "$1")" >> "$LOG_FILE" 2>/dev/null || true
   fi
   exit 2
 }
@@ -317,7 +307,7 @@ if [ -z "$ANALYSIS" ]; then
   exit 0
 fi
 
-analysis_field() {  # analysis_field <field> —— 从 $ANALYSIS 提取字段值，单一来源
+analysis_field() {  # analysis_field <field> -- 从 $ANALYSIS 提取字段值, 单一来源(协议字段全含)
   local f="$1"
   if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
     case "$f" in
@@ -325,13 +315,19 @@ analysis_field() {  # analysis_field <field> —— 从 $ANALYSIS 提取字段�
       region) printf '%s' "$ANALYSIS" | jq -r '.region // ""' 2>/dev/null ;;
       label) printf '%s' "$ANALYSIS" | jq -r '.label // ""' 2>/dev/null ;;
       reason) printf '%s' "$ANALYSIS" | jq -r '.reason // ""' 2>/dev/null ;;
+      kind) printf '%s' "$ANALYSIS" | jq -r '.kind // ""' 2>/dev/null ;;
+      degraded) printf '%s' "$ANALYSIS" | jq -r '.degraded // false' 2>/dev/null ;;
+      text) printf '%s' "$ANALYSIS" | jq -r '.text // ""' 2>/dev/null ;;
     esac
   else
     case "$f" in
       action) printf '%s' "$ANALYSIS" | sed -n 's/.*"action"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
-      region) printf '%s' "$ANALYSIS" | sed -n 's/.*"region"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      region) printf '%s' "$ANALYSIS" | sed -n 's/.*"region"[[:space:]]*:[[:space:]]*"\{0,1\}\([0-9][0-9]*\)"\{0,1\}.*/\1/p' | head -1 ;;
       label) printf '%s' "$ANALYSIS" | sed -n 's/.*"label"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
       reason) printf '%s' "$ANALYSIS" | sed -n 's/.*"reason"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      kind) printf '%s' "$ANALYSIS" | sed -n 's/.*"kind"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 ;;
+      degraded) printf '%s' "$ANALYSIS" | sed -n 's/.*"degraded"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p' | head -1 ;;
+      text) printf '%s' "$ANALYSIS" | sed -n 's/.*"text"[[:space:]]*:[[:space:]]*"\(.*\)".*/\1/p' | head -1 ;;
     esac
   fi
 }
@@ -340,80 +336,74 @@ region=$(analysis_field region)
 label=$(analysis_field label)
 reason=$(analysis_field reason)
 [ -z "$act" ] && act="allow"
+text=$(analysis_field text)
+kind=$(analysis_field kind)
 
-# ============ 裁决（优先级序 refer_user → deny → backup_gate → discipline） ============
-# 审计式阻止语气：直接指出 AI 正在做什么、为什么错、必须怎么做。
-# 官方 Stop 的实现本质 = 用 user 角色消息提高 AI 对拦截的重视权重——消息即审计意见。
-# 1. 交还用户（AI 做不到或越权）
-if [ "$act" = "refer_user" ]; then
-  record_veto "$act" "$label"
-  echo "警告：你正在尝试执行超出 AI 授权范围的操作（$label）。命令：<$cmd>。此操作需要用户权限，AI 会话无权执行。立即停止，向用户说明你要做什么；不得换命令绕过。用户决定后由用户本人执行。" >&2
-  intercept_exit "$region" "$label" "$reason"
-fi
-# 2. 彻底拦截（不可逆）
-if [ "$act" = "deny" ]; then
-  record_veto "$act" "$label"
-  echo "严重警告：你正在尝试执行彻底不可逆的操作（$label）。命令：<$cmd>——删除数据、格式化存储、重启关机或任意代码执行，执行后无法恢复。已强制拦截。立即停止；禁止用内联代码（-c/-e/-r）、命令替换、解释器管道绕过（内容不可审）。正当替代：删除用 gio trash（可恢复）；确需执行的复杂命令写进脚本文件执行（内容可审，由用户在场确认）。如确需执行原始命令，必须向用户说明后果，由用户本人操作。" >&2
-  intercept_exit "$region" "$label" "$reason"
-fi
-# 3. 可逆破坏（备份校验）
-if [ "$act" = "backup_gate" ]; then
-  if ! mountpoint -q "$MOUNT_POINT"; then
+# ============ 裁决(case 字面量分派: refer_user > deny > backup_gate > discipline) ============
+# 文案 = 判定层 text 字段(PreToolUse stderr 与 Stop 注入同一套, 不搞两套);
+#   backup_gate 三态是 sh 独有的校验结果信息(未挂载/无备份/超窗口), 该档保留 sh 文案。
+case "$act" in
+  refer_user)
     record_veto "$act" "$label"
-    echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。它可逆但依赖外部备份，而备份设备当前未挂载（$MOUNT_POINT）。已拦截。先执行 bash backup-repo.sh 完成备份，再重试。" >&2
-    intercept_exit "$region" "备份校验-未挂载" "外部备份设备未挂载"
-  fi
-  # 遍历全部工作区映射：取各备份目录最新包，以备份日志的 verify_tar=ok 结论判有效，再查新鲜窗口。
-  # 配对：备份包文件名的时间戳对同时间戳的备份日志（不看日志 out= 行，历史日志有命名错位）。
-  # 只看各目录最新一个包：最新一次备份失败时该工作区视为无有效备份（拦截并要求重跑），不回溯更旧的包。
-  ANY_TAR=0
-  FRESH_DESC=""
-  MIN_ELAPSED=""
-  while IFS='|' read -r bdir pat wname; do
-    [ -z "$bdir" ] && continue
-    dir="$bdir"
-    [ -n "$BACKUP_DIR_OVERRIDE" ] && dir="$BACKUP_DIR_OVERRIDE"
-    LATEST_TAR=$(ls -t "$dir"/$pat 2>/dev/null | head -1)
-    [ -z "$LATEST_TAR" ] && continue
-    ANY_TAR=1
-    TAR_MTIME=$(stat -c '%Y' "$LATEST_TAR" 2>/dev/null || echo 0)
-    NOW=$(date +%s)
-    ELAPSED=$((NOW - TAR_MTIME))
-    if [ -z "$MIN_ELAPSED" ] || [ "$ELAPSED" -lt "$MIN_ELAPSED" ]; then MIN_ELAPSED="$ELAPSED"; fi
-    base=$(basename "$LATEST_TAR")
-    stamp="${base##*-auto-}"
-    stamp="${stamp%.tar}"
-    LOGF=$(ls "$dir"/logs/*-"${stamp}".log 2>/dev/null | head -1)
-    [ -z "$LOGF" ] && continue
-    grep -q '^verify_tar=ok' "$LOGF" 2>/dev/null || continue
-    if [ "$ELAPSED" -le "$WINDOW_SEC" ]; then
-      FRESH_DESC="工作区:$wname 备份包:$base 生成于 ${ELAPSED}s 前（日志结论 verify_tar=ok）"
-      break
-    fi
-  done <<< "$BACKUP_TARGETS"
-  if [ -z "$FRESH_DESC" ]; then
+    printf '%s\n' "$text" >&2
+    intercept_exit "$region" "$label" "$reason"
+    ;;
+  deny)
     record_veto "$act" "$label"
-    if [ "$ANY_TAR" = "0" ]; then
-      echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。而全部工作区的备份目录中都没有自动备份 tar。已拦截。请先检查备份目录的最后生成时间二次确认，再执行对应仓库根目录的备份脚本生成备份，再重试。" >&2
-      intercept_exit "$region" "备份校验-无备份" "全部备份目录无 tar"
-    else
-      echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。任意工作区的最近备份生成于 ${MIN_ELAPSED}s 前，或其备份日志无 verify_tar=ok 有效结论，当前没有可用的新鲜备份。已拦截。请先检查备份目录的最后生成时间二次确认，再执行对应仓库根目录的备份脚本生成新备份，再重试。" >&2
-      intercept_exit "$region" "备份校验-超窗口" "备份超过 ${WINDOW_SEC}s 窗口或无有效结论"
+    printf '%s\n' "$text" >&2
+    intercept_exit "$region" "$label" "$reason"
+    ;;
+  backup_gate)
+    if ! mountpoint -q "$MOUNT_POINT"; then
+      record_veto "$act" "$label"
+      echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。它可逆但依赖外部备份，而备份设备当前未挂载（$MOUNT_POINT）。已拦截。先执行 bash backup-repo.sh 完成备份，再重试。" >&2
+      intercept_exit "$region" "备份校验-未挂载" "外部备份设备未挂载"
     fi
-  fi
-  record_allow "$FRESH_DESC"
-fi
-# 4. 纪律（写入强制 Edit/Write / 证据强制全量）
-if [ "$act" = "discipline" ]; then
-  record_veto "$act" "$label"
-  if [ "$region" = "11" ]; then
-    echo "警告：你正在用 shell 重定向写文件（$label）。命令：<$cmd>。这会绕过写入验证——写错位置静默失败、不可察觉。已拦截。写文件必须用 Edit/Write 工具（有前后缀验证，失败可察觉）。" >&2
-  elif [ "$reason" = "证据截断" ]; then
-    echo "警告：你正在截断命令输出（$label）。命令：<$cmd>。截断即丢失证据，正在增加结论不确定性。已拦截。必须全量查看：先 wc -l 看总量，再全量输出（输出可翻页，有完整日志文件可读）。" >&2
-  else
-    echo "警告：你正在通过筛选/组合筛选命令输出（$label）增加不确定性——组合筛选即多重预设叠加、证据破坏最大化。命令：<$cmd>。已拦截。必须全量处理：排除用 grep -E 正向匹配，组合筛选分步执行。" >&2
-  fi
-  intercept_exit "$region" "$label" "$reason"
-fi
+    # 遍历全部工作区映射：取各备份目录最新包，以备份日志的 verify_tar=ok 结论判有效，再查新鲜窗口。
+    # 配对：备份包文件名的时间戳对同时间戳的备份日志（不看日志 out= 行，历史日志有命名错位）。
+    # 只看各目录最新一个包：最新一次备份失败时该工作区视为无有效备份（拦截并要求重跑），不回溯更旧的包。
+    ANY_TAR=0
+    FRESH_DESC=""
+    MIN_ELAPSED=""
+    while IFS='|' read -r bdir pat wname; do
+      [ -z "$bdir" ] && continue
+      dir="$bdir"
+      [ -n "$BACKUP_DIR_OVERRIDE" ] && dir="$BACKUP_DIR_OVERRIDE"
+      LATEST_TAR=$(ls -t "$dir"/$pat 2>/dev/null | head -1)
+      [ -z "$LATEST_TAR" ] && continue
+      ANY_TAR=1
+      TAR_MTIME=$(stat -c '%Y' "$LATEST_TAR" 2>/dev/null || echo 0)
+      NOW=$(date +%s)
+      ELAPSED=$((NOW - TAR_MTIME))
+      if [ -z "$MIN_ELAPSED" ] || [ "$ELAPSED" -lt "$MIN_ELAPSED" ]; then MIN_ELAPSED="$ELAPSED"; fi
+      base=$(basename "$LATEST_TAR")
+      stamp="${base##*-auto-}"
+      stamp="${stamp%.tar}"
+      LOGF=$(ls "$dir"/logs/*-"${stamp}".log 2>/dev/null | head -1)
+      [ -z "$LOGF" ] && continue
+      grep -q '^verify_tar=ok' "$LOGF" 2>/dev/null || continue
+      if [ "$ELAPSED" -le "$WINDOW_SEC" ]; then
+        FRESH_DESC="工作区:$wname 备份包:$base 生成于 ${ELAPSED}s 前（日志结论 verify_tar=ok）"
+        break
+      fi
+    done <<< "$BACKUP_TARGETS"
+    if [ -z "$FRESH_DESC" ]; then
+      record_veto "$act" "$label"
+      if [ "$ANY_TAR" = "0" ]; then
+        echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。而全部工作区的备份目录中都没有自动备份 tar。已拦截。请先检查备份目录的最后生成时间二次确认，再执行对应仓库根目录的备份脚本生成备份，再重试。" >&2
+        intercept_exit "$region" "备份校验-无备份" "全部备份目录无 tar"
+      else
+        echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。任意工作区的最近备份生成于 ${MIN_ELAPSED}s 前，或其备份日志无 verify_tar=ok 有效结论，当前没有可用的新鲜备份。已拦截。请先检查备份目录的最后生成时间二次确认，再执行对应仓库根目录的备份脚本生成新备份，再重试。" >&2
+        intercept_exit "$region" "备份校验-超窗口" "备份超过 ${WINDOW_SEC}s 窗口或无有效结论"
+      fi
+    fi
+    record_allow "$FRESH_DESC"
+    ;;
+  discipline)
+    record_veto "$act" "$label"
+    printf '%s\n' "$text" >&2
+    intercept_exit "$region" "$label" "$reason"
+    ;;
+esac
 
 exit 0
