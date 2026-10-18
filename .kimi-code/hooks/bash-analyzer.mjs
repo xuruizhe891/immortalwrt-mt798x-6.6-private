@@ -178,6 +178,62 @@ function fallbackDeny(re, region, label, reason = '彻底不可逆') {
   return [(t) => re.test(t), () => hit('deny', region, '', label, reason)];
 }
 
+// ============ 共享层:降级表区域(细节 3 集中: 表项定义 + 拼接序 + 设计理由) ============
+// 降级触发按官方契约(aborted/hasError, 见同目录 AGENTS.md), 处置由本表定义; label 统一
+//   "(解析降级备用)"后缀(16.7 裁决对齐); 命令词级判定粗粒度不作参数级细分, 与解析降级同哲学
+//   (含主流程/find -exec/xargs 的剥离失败驳回, 原 7.12 归位本层 -- 驳回是命令位不可知, 同为放弃判断).
+// 族章原表项位置留一行指针注释; 新增降级形态在此登记表项(拼接序即优先序, 先命中者胜).
+// 拼接序(逐字保持迁移前相对序): DESTROY_RM -> CODE_EXEC -> SYSTEM -> STORAGE ->
+//   DESTROY_TRUNCATE -> MV -> KILL -> GIT -> PIPE_EXEC -> OVERWRITE.
+const FALLBACK_DESTROY_RM = [
+  fallbackDeny(/\brm\b/, R.DESTROY, '直接删除(解析降级备用)'),
+];
+const FALLBACK_CODE_EXEC = [
+  fallbackDeny(/\b(eval|bash|sh|zsh|dash|python3?|node|perl|ruby|php)\b|\$\(|`/, R.CODE_EXEC, '解释器/命令替换(解析降级备用)', '任意代码执行'),
+];
+const FALLBACK_SYSTEM = [
+  fallbackDeny(/\b(reboot|shutdown|poweroff|halt|kexec|suspend)\b/, R.SYSTEM, '系统重启/关机/挂起(解析降级备用)'),
+];
+const FALLBACK_STORAGE = [
+  fallbackDeny(/\b(mkfs|mkdosfs|mke2fs|mkswap|fdisk|sfdisk|cfdisk|parted)\b/, R.STORAGE, '存储设备操作(解析降级备用)'),
+];
+const FALLBACK_DESTROY_TRUNCATE = [
+  fallbackDeny(/\btruncate\b/, R.DESTROY_TRUNCATE, '清空文件(解析降级备用)'),
+];
+const FALLBACK_MV = [
+  fallbackDeny(/\bmv\b/, R.MV_FORCE, 'mv 移动/覆盖(解析降级备用, 含 -n 形态同拦)'),
+];
+const FALLBACK_KILL = [
+  fallbackDeny(/\b(kill|pkill|killall)\b/, R.KILL, '进程终止(解析降级备用)'),
+];
+const FALLBACK_GIT = [
+  fallbackDeny(/\bgit\b/, R.GIT, 'git 命令(解析降级备用)'),
+];
+const FALLBACK_PIPE_EXEC = [
+  fallbackDeny(/\b(curl|wget)\b/, R.PIPE_EXEC, '网络下载工具(解析降级备用)'),
+];
+const FALLBACK_OVERWRITE = [
+  fallbackDeny(/\brsync\b/, R.OVERWRITE, 'rsync 同步(解析降级备用)'),
+  // 裸重定向是形态谓词非命令词, 保持显式(段首/连接符后 > 或 : > 形态)
+  [(t) => /(^|[;&|]\s*)>\s*\S/.test(t) || /(^|[;&|]\s*):\s*>\s*\S/.test(t), () => hit('deny', R.OVERWRITE, '', '裸重定向清空(解析降级备用)', '彻底不可逆')],
+];
+// 降级设计理由(为什么可以按命令词级粗粒度判定): 1) 能防的降级只有解析降级(aborted/hasError) --
+//   此时 hook 仍在判定, 只是语法树不可用, 拿命令词表兜底; fail-open(分析器崩溃/输出空)直接放行,
+//   防不了也不为它设计. 2) 解析降级是单次失败不是永久失败 -- 拦错只影响本条命令, 下一条命令
+//   回到精细判定, 粗粒度误伤的代价被单次性封顶. 所以降级表只做命令词出现即拦, 不作参数级细分.
+const FALLBACK_TABLE = [
+  ...FALLBACK_DESTROY_RM,
+  ...FALLBACK_CODE_EXEC,
+  ...FALLBACK_SYSTEM,
+  ...FALLBACK_STORAGE,
+  ...FALLBACK_DESTROY_TRUNCATE,
+  ...FALLBACK_MV,
+  ...FALLBACK_KILL,
+  ...FALLBACK_GIT,
+  ...FALLBACK_PIPE_EXEC,
+  ...FALLBACK_OVERWRITE,
+];
+
 // ============ 共享层:树提取(保留节点类型,不压平成纯文本) ============
 // argsOf: 收集 command 的全部 named 子节点(保留类型与文本), 排除制 -- 跳过 command_name
 //   (名字经 commandNameOf)、file_redirect/heredoc_redirect(重定向经 redirsOf 归属)与匿名标点;
@@ -336,6 +392,9 @@ function optionWordsBeforeDashDash(args) {
 const THRESHOLD_LINES = 300;      // head/tail 截断行数阈值(N<300 拦)
 const THRESHOLD_GITLOG = 50;      // git log 条数阈值(N<50 拦,50 本数放行)
 const THRESHOLD_FILTER_TOOLS = 3; // 组合筛选工具数阈值(细节 7.11: 2 个放行, 第 3 个起拦; 消费点: judgeFilterCombo)
+const ANALYZER_TIMEOUT_MS_DEFAULT = 200;  // 解析时间预算毫秒(细节 7.5 提头; 环境变量 ANALYZER_TIMEOUT_MS 可覆盖, 供测试降级注入)
+const ANALYZER_MAX_NODES_DEFAULT = 50000; // 解析节点预算(细节 7.5 提头; ANALYZER_MAX_NODES 覆盖)
+const GIT_CHECKOUT_MULTI_ARG_MIN = 2;     // checkout 谓词: 非选项参数达此数即文件恢复形态归 backup_gate(细节 7.5 提头, 消费点: GIT_TABLE)
 // gitlogSeen=true 时 head/tail 用 50 阈值(git log | head 60 放行),否则用 300
 function isBelowThreshold(nums, gitlogSeen) {
   if (nums.length === 0) return { truncated: true, threshold: gitlogSeen ? THRESHOLD_GITLOG : THRESHOLD_LINES };
@@ -494,9 +553,7 @@ function judgePipelineExec(ctx) {
   }
 }
 
-const FALLBACK_PIPE_EXEC = [
-  fallbackDeny(/\b(curl|wget)\b/, R.PIPE_EXEC, '网络下载工具(解析降级备用拦死)'),
-];
+// 降级表项见共享层降级表区域(细节 3 集中, 本族表项 FALLBACK_PIPE_EXEC 在彼处登记)
 
 // ============ 族 4:SYSTEM 系统重启/关机/挂起(region 4,deny) ============
 // 防什么:reboot/shutdown/poweroff/halt/kexec/suspend,init 6/0,systemctl 子命令--
@@ -528,9 +585,7 @@ function judgeSystem(ctx) {
     return;
   }
 }
-const FALLBACK_SYSTEM = [
-  fallbackDeny(/\b(reboot|shutdown|poweroff|halt|kexec|suspend)\b/, R.SYSTEM, '系统重启/关机/挂起(解析降级备用)'),
-];
+// 降级表项见共享层降级表区域(细节 3 集中, 本族表项 FALLBACK_SYSTEM 在彼处登记)
 
 // ============ 族 5:CRONTAB_DEL 删除全部定时任务(region 5,deny) ============
 // 防什么:crontab -r/-ir--删除全部定时任务(含仓库每 6 小时自动备份任务).
@@ -599,12 +654,7 @@ function judgeDestroy(ctx) {
     return;
   }
 }
-const FALLBACK_DESTROY_RM = [
-  fallbackDeny(/\brm\b/, R.DESTROY, '直接删除(解析降级备用)'),
-];
-const FALLBACK_DESTROY_TRUNCATE = [
-  fallbackDeny(/\btruncate\b/, R.DESTROY_TRUNCATE, '清空文件(解析降级备用拦死)'),
-];
+// 降级表项见共享层降级表区域(细节 3 集中, 本族表项 FALLBACK_DESTROY_RM/TRUNCATE 在彼处登记)
 
 // ============ 族 7:MV_FORCE mv 移动/覆盖(region 7,backup_gate) ============
 // 防什么:不带 -n 的 mv(含 -f/--force/裸 mv)对已存在目标静默覆盖--实测默认 mv 即覆盖,
@@ -622,9 +672,7 @@ function judgeMvForce(ctx) {
   }
 }
 
-const FALLBACK_MV = [
-  fallbackDeny(/\bmv\b/, R.MV_FORCE, 'mv 移动/覆盖(解析降级备用拦死, 含 -n 形态同拦)'),
-];
+// 降级表项见共享层降级表区域(细节 3 集中, 本族表项 FALLBACK_MV 在彼处登记)
 
 // ============ 族 8:STORAGE 存储设备操作(region 8,deny) ============
 // 防什么:mkfs 格式化,parted/fdisk 分区操作,dd of=/dev/ 块设备写--直接毁存储设备,
@@ -669,9 +717,7 @@ function judgeDdStorage(ctx) {
     break;
   }
 }
-const FALLBACK_STORAGE = [
-  fallbackDeny(/\b(mkfs|mkdosfs|mke2fs|mkswap|fdisk|sfdisk|cfdisk|parted)\b/, R.STORAGE, '存储设备操作(解析降级备用)'),
-];
+// 降级表项见共享层降级表区域(细节 3 集中, 本族表项 FALLBACK_STORAGE 在彼处登记)
 
 // ============ 族 9:KILL 进程终止(region 9,deny) ============
 // 防什么:kill 信号 9/KILL,pkill/killall--强制终止进程,影响运行态.
@@ -704,9 +750,7 @@ function judgeKill(ctx) {
     return;
   }
 }
-const FALLBACK_KILL = [
-  fallbackDeny(/\b(kill|pkill|killall)\b/, R.KILL, '进程终止(解析降级备用)'),
-];
+// 降级表项见共享层降级表区域(细节 3 集中, 本族表项 FALLBACK_KILL 在彼处登记)
 
 // ============ 族 10:GIT(region 10,push refer_user / clean deny / 其余 backup_gate) ============
 // 防什么:git push(发布远端不可逆,仓库实体边界),git clean(删未跟踪文件),
@@ -738,7 +782,7 @@ const GIT_TABLE = [ // 子命令; 动作; 触发谓词(null=无条件); 豁免�
   // checkout: 切/建/游离(单参数纯词, 分支指针不动)放行; 强制(-B 移指针/-f 丢改动)与
   //   文件恢复形态(-- / 点 / 含斜杠路径 / 两个及以上非选项参数)丢工作区, backup_gate.
   //   已知面: 单参数裸文件名(git checkout README.md)与分支名静态不可分(git 自身也靠 -- 区分), 放行.
-  ['checkout', 'backup_gate', (w) => hasGitWord(w, '-B', '-f', '--force', '--') || w.some((x) => !x.startsWith('-') && (x === '.' || x.includes('/'))) || w.filter((x) => x !== '--' && !x.startsWith('-')).length >= 2, null],
+  ['checkout', 'backup_gate', (w) => hasGitWord(w, '-B', '-f', '--force', '--') || w.some((x) => !x.startsWith('-') && (x === '.' || x.includes('/'))) || w.filter((x) => x !== '--' && !x.startsWith('-')).length >= GIT_CHECKOUT_MULTI_ARG_MIN, null],
   // restore: --staged(且不带 --worktree)只动索引, 重新 add 即可放行; 工作区恢复丢改动, backup_gate.
   ['restore', 'backup_gate', (w) => !(w.includes('--staged') && !w.includes('--worktree')), null],
   // tag: -d/-f/--force(含粘连)删/移 tag 指针(git reflog 不追踪 tag, 丢了真丢).
@@ -803,12 +847,8 @@ function isGitLogCmd(cmd) {
   if (n !== 'git') return false;
   return gitSubcmd(argsOf(cmd)) === 'log';
 }
-// FALLBACK_MV 定义已移至族 7 章 (与 judgeMvForce 同章); FALLBACK_TABLE 拼接序保持
-// 迁移前相对序, 不随定义位置变动 (见主流程 FALLBACK_TABLE 注释).
 // 降级按命令词级判定(粗粒度): git 词出现即拦, 不区分子命令与参数的风险差异(用户 2026-10-18 裁决).
-const FALLBACK_GIT = [
-  fallbackDeny(/\bgit\b/, R.GIT, 'git 命令(解析降级备用拦死)'),
-];
+// 降级表项见共享层降级表区域(细节 3 集中, 本族表项 FALLBACK_GIT 在彼处登记)
 
 // ============ 族 11:WRITE 写入强制(region 11,discipline) ============
 // 防什么:tee 写文件,重定向写入,perl 原地修改,dd of= 写普通文件--
@@ -913,13 +953,8 @@ function judgeNestedWrite(ctx) {
 //   的别名)+ --remove-source-files(发送端删源,"rsync 版移动");
 //   豁免=--dry-run 精确 + -n(即 --dry-run 短形态,含 -an 组合形态);
 //   --force/--max-delete 是删除族的修饰(无独立删除动作),不在触发集合.
-// 降级表项 FALLBACK_OVERWRITE(backup_gate 类降级拦死:降级无备份校验能力,宁拦勿放);
+// 降级表项见共享层降级表区域(细节 3 集中, 本族表项 FALLBACK_OVERWRITE 在彼处登记);
 // 裸重定向降级谓词只认段首/连接符后紧跟 > 形态(echo hi > file 等有命令重定向不命中).
-const FALLBACK_OVERWRITE = [
-  fallbackDeny(/\brsync\b/, R.OVERWRITE, 'rsync 同步(解析降级备用拦死)'),
-  // 裸重定向是形态谓词非命令词, 保持显式(段首/连接符后 > 或 : > 形态)
-  [(t) => /(^|[;&|]\s*)>\s*\S/.test(t) || /(^|[;&|]\s*):\s*>\s*\S/.test(t), () => hit('deny', R.OVERWRITE, '', '裸重定向清空(解析降级备用拦死)', '彻底不可逆')],
-];
 function judgeRsync(ctx) {
   const { name, args } = ctx;
   if (name === 'rsync') {
@@ -1127,9 +1162,7 @@ function judgeParamInterpreter(ctx) {
     }
   }
 }
-const FALLBACK_CODE_EXEC = [
-  fallbackDeny(/\b(eval|bash|sh|zsh|dash|python3?|node|perl|ruby|php)\b|\$\(|`/, R.CODE_EXEC, '解释器/命令替换(解析降级备用拦死)', '任意代码执行'),
-];
+// 降级表项见共享层降级表区域(细节 3 集中, 本族表项 FALLBACK_CODE_EXEC 在彼处登记)
 
 // ============ 命令分派表(命令名 → judge 数组;judge 按危险族组织) ============
 // 一个命令可挂多个 judge(双挂形态:perl=-pi 原地修改+内联代码;
@@ -1159,26 +1192,7 @@ const COMMAND_RULES = new Map([
 const DEFAULT_JUDGES = [judgePriv, judgeRemote, judgeSystem, judgeStorage, judgeKill, judgeRsync];
 
 // ============ 主流程 ============
-// 降级表汇总:各族降级表项的拼接.顺序有语义--同 action 桶先命中者胜;
-// 前 8 项保持迁移前表项相对序: DESTROY_RM -> CODE_EXEC -> SYSTEM -> STORAGE ->
-// DESTROY_TRUNCATE -> MV -> KILL -> GIT; 后续族项 (PIPE_EXEC/OVERWRITE) 按族序追加.
-// FALLBACK_MV 的定义在族 7 章, 此处拼接位置不变 (顺序语义独立于定义位置).
-// 降级设计理由(为什么可以按命令词级粗粒度判定): 1) 能防的降级只有解析降级(aborted/hasError) --
-//   此时 hook 仍在判定, 只是语法树不可用, 拿命令词表兜底; fail-open(分析器崩溃/输出空)直接放行,
-//   防不了也不为它设计. 2) 解析降级是单次失败不是永久失败 -- 拦错只影响本条命令, 下一条命令
-//   回到精细判定, 粗粒度误伤的代价被单次性封顶. 所以降级表只做命令词出现即拦, 不作参数级细分.
-const FALLBACK_TABLE = [
-  ...FALLBACK_DESTROY_RM,
-  ...FALLBACK_CODE_EXEC,
-  ...FALLBACK_SYSTEM,
-  ...FALLBACK_STORAGE,
-  ...FALLBACK_DESTROY_TRUNCATE,
-  ...FALLBACK_MV,
-  ...FALLBACK_KILL,
-  ...FALLBACK_GIT,
-  ...FALLBACK_PIPE_EXEC,
-  ...FALLBACK_OVERWRITE,
-];
+// 降级表区域(表项定义/拼接序/设计理由)已集中于共享层(细节 3), 此处直接消费 FALLBACK_TABLE.
 
 // 匹配源协议:阶段一/二用语法树节点,阶段三用 root/allCmds,降级用 cmdText 原始串.
 // 四段顺序执行(顺序有语义):
@@ -1188,7 +1202,7 @@ function analyze(cmdText) {
   // 预算默认值 200ms/50000 节点;环境变量口子仅供测试强制降级用例注入(ANALYZER_MAX_NODES=1
   // 确定性强制降级走降级分支--时间预算有竞争不用 TIMEOUT 注入,见测试脚本降级段注释);
   // 降级方向是宁拦勿放,注入只可能多拦不可能少拦,无绕过风险
-  const r = parse(cmdText, { timeoutMs: Number(process.env.ANALYZER_TIMEOUT_MS) || 200, maxNodes: Number(process.env.ANALYZER_MAX_NODES) || 50000 });
+  const r = parse(cmdText, { timeoutMs: Number(process.env.ANALYZER_TIMEOUT_MS) || ANALYZER_TIMEOUT_MS_DEFAULT, maxNodes: Number(process.env.ANALYZER_MAX_NODES) || ANALYZER_MAX_NODES_DEFAULT });
   if (!r.ok) {
     // ==== 解析降级(tree-sitter 预算耗尽/aborted)====
     // 各族降级表项汇总于 FALLBACK_TABLE--新增降级形态只加所属族章的表项;
