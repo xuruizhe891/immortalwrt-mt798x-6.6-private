@@ -803,11 +803,19 @@ const GIT_TABLE = [ // 子命令; 动作; 触发谓词(null=无条件); 豁免�
   ['pull', 'backup_gate', null, null],
   // update-ref: 写/删引用即移指针, 无条件 backup_gate(不做 -d 细分).
   ['update-ref', 'backup_gate', null, null],
-  ['stash', 'backup_gate', (w) => hasGitWord(w, 'clear', 'drop'), null],
+  // stash 逐个风险(细节 6 用户裁决): pop 删栈记录(冲突时要 reflog 才能回), drop/clear 丢栈内
+  //   工作变动 -- 归 backup_gate; push/apply/list/show 不在谓词内放行(push 进栈不丢, apply 可重试).
+  ['stash', 'backup_gate', (w) => hasGitWord(w, 'clear', 'drop', 'pop'), null],
   ['worktree', 'backup_gate', (w) => hasGitWord(w, 'remove'), null],
   ['gc', 'backup_gate', null, null],
   ['prune', 'backup_gate', null, null],
   ['reflog', 'backup_gate', (w) => hasGitWord(w, 'expire', 'delete'), null],
+  // 细节 6 新增行(补漏拦, 一律 backup_gate): merge 冲突时工作区变乱; switch -f 丢工作区
+  //   (切/建分支放行, 只拦强制形态); commit --amend 改写最近提交; bisect 切 HEAD 调试.
+  ['merge', 'backup_gate', null, null],
+  ['switch', 'backup_gate', (w) => hasGitWord(w, '-f', '--discard-changes') || w.some((x) => /^-[a-zA-Z]*f[a-zA-Z]*$/.test(x)), null],
+  ['commit', 'backup_gate', (w) => hasGitWord(w, '--amend'), null],
+  ['bisect', 'backup_gate', null, null],
 ];
 function judgeGit(ctx) {
   const { args } = ctx;
