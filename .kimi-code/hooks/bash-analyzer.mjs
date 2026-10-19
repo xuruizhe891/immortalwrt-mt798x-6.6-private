@@ -26,7 +26,7 @@
 //     git 子命令提取(gitSubcmdIdx/gitSubcmd/isGitLogCmd, GIT 与 EVIDENCE 两族共用).
 // 拦截级别语义:refer_user=交还用户(AI 会话无权执行);deny=备份也解除不了(彻底不可逆);
 //   backup_gate=备份能解除(外壳做 300 秒新鲜备份校验后放行);discipline=证据纪律(截断/筛选/写入强制).
-// region 数字是跨进程协议字段:外壳按"区域N"写拦截日志,按 region=11 区分写入类--
+// region 数字是跨进程协议字段: 外壳按 "区域N" 写拦截日志 --
 //   值不可变,变即断拦截日志与文档的历史口径;编号混用处如实命名(见 R 定义注释).
 // 依赖:同目录 tree-sitter-bash.mjs(官方解析器 dist 拷贝--来源/同步状态/行为契约见同目录 AGENTS.md).
 // 解析行为(官方契约):永不抛错;预算耗尽返回 {ok:false} 走各族降级表项(宁拦勿放).
@@ -539,7 +539,8 @@ function isGitLogCmd(cmd) {
 //   + commandAt 链内判定(4 处复用, 单一来源); 顶层 sudo/doas 不在本名单(保持 judgePriv 语义).
 const EXEC_WRAPPERS = /^(command|exec|builtin|env|nohup|time|setsid|nice|timeout)$/;
 // 链内额外包装: sudo/doas 在链中与 find/xargs 命令位处视为包装跳过(找真实命令),
-//   顶层仍由 judgePriv 判 refer_user(主流程只对 EXEC_WRAPPERS 走剥链).
+//   命令位链上的 sudo/doas 同时 hit privilege(见 find/xargs 分支的链上提权扫描, 与顶层
+//   judgePriv 同语义); 主流程只对 EXEC_WRAPPERS 走剥链.
 const CHAIN_PRIV = /^(sudo|doas)$/;
 // INTERPRETERS 消费点: PIPE_EXEC 族管道判定 + CODE_EXEC 族 heredoc(2 处复用, 单一来源;
 //   CODE_EXEC 族命令级内联经 INLINE_OPT 表驱动, find/xargs 内层经 dispatchInner 走分派表,

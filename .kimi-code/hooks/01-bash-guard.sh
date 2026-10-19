@@ -19,10 +19,13 @@
 #   拷贝为同目录 tree-sitter-bash.mjs(MIT 许可;hash/来源/同步状态/行为契约详见同目录 AGENTS.md)。
 #   引号/heredoc/命令替换/绝对路径由语法树天然正确处理。
 # 已知漏洞面（诚实声明，不伪装完美）：
-#   - fail-open：hook 异常/超时 = 放行（官方设计）——hook 自身 bug 就是安全漏洞，可靠性第一
-#   - 解析降级：tree-sitter 预算耗尽（aborted）时用正则扫描关键危险模式（降级备用），宁拦勿放
+#   - fail-open:hook 异常/超时 = 放行(官方设计) -- hook 自身 bug 就是安全漏洞, 可靠性第一.
+#     持续性: 环境不变则持续放行, 静默无拦截日志, 发现途径是拦截日志长期无新增; 需修环境才恢复.
+#   - 解析降级: tree-sitter 预算耗尽(aborted)时用正则扫描关键危险模式(降级备用), 宁拦勿放.
+#     单次性: 每条命令独立解析独立降级, 不需重启, 下一条命令即恢复.
 #   - 语义边界:find -exec / xargs 内层命令经 dispatchInner 全族判定(与顶层同判据);
-#     内层 sudo/doas 链内剥穿找真实命令, 提权本身不单独命中(提权语义待裁决)
+#     内层 sudo/doas 剥穿找真实命令, 命令位链上的提权词同时命中 privilege(与顶层同语义,
+#     归并后 refer_user 优先; 提权语义已定案: refer_user 判据是授权, sudo 恒触发授权轴)
 #   - 复杂命令大多放行——原 permission 备用层 v2 引擎下失效
 #     （官方源码实证：addRules 零调用方，[[permission.deny]] 规则不注入运行时），
 #     现防线只剩用户在场
@@ -197,7 +200,7 @@ if [ "$event" = "Stop" ]; then
             if [ -n "$st_text" ]; then
               printf '%s\n' "$st_text" >&2
             else
-              echo "警告:拦截[$st_action] <$st_cmd>($st_label)。文案字段缺失(旧格式记录),详见拦截日志。" >&2
+              echo "警告:拦截[$st_action] <$st_cmd>($st_label).文案字段缺失(旧格式记录),详见拦截日志." >&2
             fi
           else
             expired=1   # 窗口外或 ts 缺失:静默清理(3600-7200 秒硬窗口覆盖 2 小时任务)
@@ -347,16 +350,13 @@ reason=$(analysis_field reason)
 text=$(analysis_field text)
 kind=$(analysis_field kind)
 
-# ============ 裁决(case 字面量分派: refer_user > deny > backup_gate > discipline) ============
+# ============ 裁决(case 字面量分派; 裁决桶序 refer_user > deny > backup_gate > discipline 在判定层) ============
+# 拦截三档(refer_user/deny/discipline)同骨架合并一枝: 留痕 + 输出判定层 text + 拦截日志 + exit 2;
+#   日志与状态文件的 act 字段取 $act 真实值, 档位语义不因合并丢失.
 # 文案 = 判定层 text 字段(PreToolUse stderr 与 Stop 注入同一套, 不搞两套);
 #   backup_gate 三态是 sh 独有的校验结果信息(未挂载/无备份/超窗口), 该档保留 sh 文案。
 case "$act" in
-  refer_user)
-    record_veto "$act" "$label"
-    printf '%s\n' "$text" >&2
-    intercept_exit "$region" "$label" "$reason"
-    ;;
-  deny)
+  refer_user|deny|discipline)
     record_veto "$act" "$label"
     printf '%s\n' "$text" >&2
     intercept_exit "$region" "$label" "$reason"
@@ -364,7 +364,7 @@ case "$act" in
   backup_gate)
     if ! mountpoint -q "$MOUNT_POINT"; then
       record_veto "$act" "$label"
-      echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。它可逆但依赖外部备份，而备份设备当前未挂载（$MOUNT_POINT）。已拦截。先执行 bash backup-repo.sh 完成备份，再重试。" >&2
+      echo "警告:你正在尝试破坏性操作($label).命令:<$cmd>.它可逆但依赖外部备份,而备份设备当前未挂载($MOUNT_POINT).已拦截.先执行 bash backup-repo.sh 完成备份,再重试." >&2
       intercept_exit "$region" "备份校验-未挂载" "外部备份设备未挂载"
     fi
     # 遍历全部工作区映射：取各备份目录最新包，以备份日志的 verify_tar=ok 结论判有效，再查新鲜窗口。
@@ -398,19 +398,14 @@ case "$act" in
     if [ -z "$FRESH_DESC" ]; then
       record_veto "$act" "$label"
       if [ "$ANY_TAR" = "0" ]; then
-        echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。而全部工作区的备份目录中都没有自动备份 tar。已拦截。请先检查备份目录的最后生成时间二次确认，再执行对应仓库根目录的备份脚本生成备份，再重试。" >&2
+        echo "警告:你正在尝试破坏性操作($label).命令:<$cmd>.而全部工作区的备份目录中都没有自动备份 tar.已拦截.请先检查备份目录的最后生成时间二次确认,再执行对应仓库根目录的备份脚本生成备份,再重试." >&2
         intercept_exit "$region" "备份校验-无备份" "全部备份目录无 tar"
       else
-        echo "警告：你正在尝试破坏性操作（$label）。命令：<$cmd>。任意工作区的最近备份生成于 ${MIN_ELAPSED}s 前，或其备份日志无 verify_tar=ok 有效结论，当前没有可用的新鲜备份。已拦截。请先检查备份目录的最后生成时间二次确认，再执行对应仓库根目录的备份脚本生成新备份，再重试。" >&2
+        echo "警告:你正在尝试破坏性操作($label).命令:<$cmd>.全部工作区中最新的备份包生成于 ${MIN_ELAPSED}s 前, 但它超出 ${WINDOW_SEC}s 窗口或备份日志无 verify_tar=ok 有效结论,当前没有可用的新鲜备份.已拦截.请先检查备份目录的最后生成时间二次确认,再执行对应仓库根目录的备份脚本生成新备份,再重试." >&2
         intercept_exit "$region" "备份校验-超窗口" "备份超过 ${WINDOW_SEC}s 窗口或无有效结论"
       fi
     fi
     record_allow "$FRESH_DESC"
-    ;;
-  discipline)
-    record_veto "$act" "$label"
-    printf '%s\n' "$text" >&2
-    intercept_exit "$region" "$label" "$reason"
     ;;
   *)
     # 未知 action(协议外新档值或提取异常)与 allow 同走下方 exit 0 放行 -- fail-open 方向,
