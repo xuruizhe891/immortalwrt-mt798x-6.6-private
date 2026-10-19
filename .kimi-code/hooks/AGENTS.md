@@ -1,20 +1,21 @@
 # hooks Agent Guide
 
-> kimi-code hook 三件套:Bash 命令守卫 + Stop 阻断.判定层建立在官方 tree-sitter-bash 解析器拷贝之上 -- 改动本目录任何文件前读本文件.
+> kimi-code hook 文件组:Bash 命令守卫(PreToolUse)加故障提示层(UserPromptSubmit), Stop 阻断代码保留未注册.判定层建立在官方 tree-sitter-bash 解析器拷贝之上 -- 改动本目录任何文件前读本文件.
 
 ## 文件地图
 
-- `01-bash-guard.sh`  --  hook 外壳:处理两个官方事件的代码(PreToolUse 命令拦截现役, Stop 阻断代码保留待恢复, 注册与否以 config.toml 当次实测为准).职责:payload JSON 解析,调分析器,备份校验,裁决输出,拦截日志,Stop 状态文件消费.config.toml 当次实测只注册一条 [[hooks]](PreToolUse matcher=^Bash$)指向它.
+- `01-bash-guard.sh`  --  hook 外壳:处理两个官方事件的代码(PreToolUse 命令拦截现役, Stop 阻断代码保留待恢复, 注册与否以 config.toml 当次实测为准).职责:payload JSON 解析,调分析器(含判定层故障检测与 HOOK_CRASH_MODE 两态处置),备份校验,裁决输出,拦截日志与判定层故障留痕,Stop 状态文件消费.config.toml 当次实测两条 [[hooks]] 之 PreToolUse(matcher=^Bash$)指向它.
 - `bash-analyzer.mjs`  --  判定层:tree-sitter-bash 语法树 + 规则表驱动,stdin 读命令文本,stdout 输出 {action, region, label, reason, kind, degraded, text} JSON(text 教学文案仅拦截时带且恒为末位字段, sh 的 sed 提取依赖此序)或 {action:"allow", degraded};字段语义与跨文件同步要求以文件头协议注释为准.
+- `crash-notice.sh`  --  故障提示层:UserPromptSubmit 事件, 消费故障日志(logs/hook-故障日志-请勿删除.md)中未通知记录输出提示文本, 写已通知时间戳防重复;与外壳经故障日志衔接, 互不调用.config.toml 两条 [[hooks]] 之 UserPromptSubmit 指向它;注册前必须确认执行权限(无 x 权限时 fail-open 静默失效).
 - `tree-sitter-bash.mjs`  --  官方解析器 dist 拷贝:见下节"关键依赖".
-- `hook测试/`  --  分区测试(现役主力验收):按代码区一文件, 17 个文件覆盖判定层十四区与外壳三区(当次实跑合计 387 条, 条数以当次实跑为准), 每用例断言 returncode=0 且 stdout 可解析为含 action 的 JSON.跑法: cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done.改判定层后跑全量分区测试 PASS 才算完成.
-- `test-hooks.sh`  --  旧测试集:依赖重构前的代码, 按用户裁决在全部改造完成后最后处理(用例失效检查,修正,全量跑);当前不作为验收依据.
-- `GUIDE.md`  --  完整手册:Hooks相关官方机制功能限制(官方文档+源码双证据)+ 三件套阅读/维护方法 + 已知边界与失败模式.本文件是浓缩进场规则,完整版在 GUIDE.md.
+- `hook测试/`  --  分区测试(现役主力验收):按代码区一文件, 18 个文件覆盖判定层十四区与外壳四区(当次实跑合计 411 条, 条数以当次实跑为准, 套件运行耗时约 11 秒(2026-10-19 当次 18 区 411 条实测)), 每用例断言 returncode=0 且 stdout 可解析为含 action 的 JSON.跑法: cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done.改判定层后跑全量分区测试 PASS 才算完成.
+- `test-stop-all-types.sh` / `test-stop-event.sh`  --  Stop 链路测试参考(保留, 未接入现役验收;Stop 注册恢复时作为测试起点).
+- `GUIDE.md`  --  完整手册:Hooks相关官方机制功能限制(官方文档+源码双证据)+ hook 文件组阅读/维护方法 + 已知边界与失败模式.本文件是浓缩进场规则,完整版在 GUIDE.md.
 - `*.bak-*` / `*.copy-*`  --  历史快照与工作副本,未跟踪,非现役;现役以无后缀文件为准.
 
 ## 关键依赖:tree-sitter-bash.mjs
 
-- **是什么**:官方 kimi-code 仓库 `packages/tree-sitter-bash` 的构建产物拷贝 -- 官方为"agent 侧命令权限分析"打造的纯 TypeScript bash 解析器(无运行时依赖,无 wasm),命名节点类型与 tree-sitter-bash 0.25.0 一一对应.来源提交 e55608845(2026-07-28,PR #2016).
+- **是什么**:官方 kimi-code 仓库 `packages/tree-sitter-bash` 的构建产物拷贝 -- 官方为"agent 侧命令权限分析"打造的纯 TypeScript bash 解析器(无运行时依赖,无 wasm),命名节点类型与 tree-sitter-bash 0.25.0 一一对应.来源提交 e55608845(2026-07-28,PR #2016)与 ca5cc7621(2026-09-03, 扫描层修复).
 - **为什么关键**:它是全部判定的根基 -- 分析器的命令名/参数/重定向/管道/heredoc 提取全部经它的语法树.它解析错,上层规则全错.
 - **同步状态**: 2026-10-18 与官方当前 dist/index.mjs 对账逐字节一致(sha256 7448adb3a712368911f24bd00ab062e818b1de733571fa905cb7235920631221); 官方 2026-10-15 构建含扫描层修复(heredoc 正文/注释/算术区域不再干扰括号平衡扫描), 替换前后 24 条形态判定输出零变化(2026-10-18 对照). 官方 dist 不入 git, 是构建产物.
 - **行为契约**(官方 README):永不抛错 -- 预算耗尽返回 `{ok:false, reason:'aborted'}`;畸形输入返回降级树 `{ok:true, hasError:true}`.官方调用约定:aborted/hasError 树必须当作"无法分析"并降级处理.官方默认预算 50ms/50000 节点;本仓分析器用 200ms/50000(官方建议解析整脚本时提高 timeoutMs;可用环境变量 ANALYZER_TIMEOUT_MS/ANALYZER_MAX_NODES 覆盖).
@@ -55,6 +56,7 @@
 - 测试用例危险与正当成对写(每个拦截形态配放行反例) -- "用例全过"只证明已覆盖形态正确,不证明未覆盖形态正确;发现漏拦/误拦先写反例实测再改.
 - 行为对照类验证必须校验提取完整性(截断的用例静默计入"一致"会让对照结论失真).
 - 重构还是修补的判断(四问):缺陷是单点还是系统性?根因在规则层还是结构层?修补是收敛还是发散?有没有既有裁决支持?四问回答完先写进工作底稿再动手.
+- 链路执行耗时是安全指标(超时=放行=防线失效, 本仓目的不是 fail-open 放行而是拦截): 改动判定层/外壳后实测单次链路执行耗时(mjs 单独/强制降级 ANALYZER_MAX_NODES=1/hasError 补扫/sh 端到端), 对照线 config timeout 599 秒与官方默认 30 秒. 基线(2026-10-19 当次每形态 3 次): mjs 单独 26-38 毫秒(大头是 node 冷启动约 25 毫秒, 解析与判定在毫秒级), 降级表全表扫与 hasError 补扫同量级(25-26 毫秒, 无额外开销), sh 端到端放行 54 毫秒/拦截 62 毫秒(含日志写入). 耗时异常升高即环境故障信号, 按 fail-open 面排查.
 
 ## 历史档案
 

@@ -1,9 +1,9 @@
-# hook 三件套维护与阅读手册
+# hook 文件组维护与阅读手册
 
-> 定位:本目录(`.kimi-code/hooks/`)的完整手册 -- 官方机制的功能限制(官方文档+官方源码双重证据)与本仓三件套(`01-bash-guard.sh` 外壳 / `bash-analyzer.mjs` 判定层 / `test-hooks.sh` 旧测试集 -- 现役测试为 hook测试/ 分区测试, 见 2.1)的阅读与维护方法.浓缩进场规则在同目录 `AGENTS.md`(改动本目录任何文件前必读);本手册是完整版.
-> 证据纪律:官方机制结论全部标注官方文件路径与行号(官方仓库 `/home/rz/Openwrt Developer/kimi-code`,查证时点 HEAD `491ebd050f`,2026-08-21 当次;tree-sitter 源码面与官方判定文件为 2026-10-19 当次);本仓结构结论标注本仓文件行号(2026-10-19 当次实测:sh 416 行 / mjs 1486 行 / test-hooks.sh 937 行 / tree-sitter 4306 行 / 分区测试 17 文件 387 条(当次 wc 与实跑)).行号会漂移 -- 引用前当次 grep/Read 复核,不凭本手册的数字.
+> 定位:本目录(`.kimi-code/hooks/`)的完整手册 -- 官方机制的功能限制(官方文档+官方源码双重证据)与本仓 hook 文件组(`01-bash-guard.sh` 外壳 / `bash-analyzer.mjs` 判定层 / `crash-notice.sh` 故障提示层 -- 现役测试为 hook测试/ 分区测试, 见 2.1)的阅读与维护方法.浓缩进场规则在同目录 `AGENTS.md`(改动本目录任何文件前必读);本手册是完整版.
+> 证据纪律:官方机制结论全部标注官方文件路径与行号(官方仓库 `/home/rz/Openwrt Developer/kimi-code`,查证时点 HEAD `5eb8acd22`,2026-10-19 当次;tree-sitter 源码面与官方判定文件为 2026-10-19 当次);本仓结构结论标注本仓文件行号(2026-10-19 崩溃提示机制实施后当次实测:sh 454 行 / mjs 1497 行 / crash-notice.sh 56 行 / tree-sitter 4306 行 / 分区测试 18 文件 411 条(当次 wc 与实跑)).行号会漂移 -- 引用前当次 grep/Read 复核,不凭本手册的数字.
 > 知识来源:官方源码第一,官方文档第二,历史手册(`tmp/ai-sessions/hook文档中转-20260820/` 下 0814 变更历史与 0815 维护指南,非永久保留物)只作线索;本手册吸收其有效知识并全部经当次复核.
-> 节导览:1 官方机制与功能限制 / 2 三件套结构 / 3 阅读路径 / 4 维护规程(含修补方法论) / 5 已知边界与失败模式(事故完整记录) / 6 设计决策与用户裁决链 / 7 变更历史脉络 / 8 证据出处与查证命令.
+> 节导览:1 官方机制与功能限制 / 2 hook 文件组结构 / 3 阅读路径 / 4 维护规程(含修补方法论) / 5 已知边界与失败模式(事故完整记录) / 6 设计决策与用户裁决链 / 7 变更历史脉络 / 8 证据出处与查证命令.
 
 ---
 
@@ -15,26 +15,28 @@
 
 官方定义(`docs/zh/customization/hooks.md` 第 3 行):hook 是自动触发机制 -- 预先告诉 CLI"每当发生 X,运行这个脚本",脚本在本机执行.触发时 CLI 把事件详情打包成 JSON 经 **stdin** 传给脚本;脚本的意图由**退出码**与 **stdout** 决定.
 
-输入 JSON 的字段是 snake_case:`hook_event_name` / `session_id` / `session_title` / `client_type` / `cwd` / `tool_name` / `tool_input`(命令串在 `tool_input.command`;官方文档 61-71 行;PreToolUse 的 inputData 组装见 `packages/agent-core-v2/src/features/externalHooks/agent/agentExternalHooksService.ts:307-322` -- `toolName`/`toolInput`/`toolCallId` 加 `sessionTitle`).
+输入 JSON 的字段是 snake_case:`hook_event_name` / `session_id` / `session_title` / `client_type` / `cwd` / `tool_name` / `tool_input`(命令串在 `tool_input.command`;官方文档 61-71 行;PreToolUse 的 inputData 组装见 `packages/agent-core-v2/src/features/externalHooks/agent/agentExternalHooksService.ts:301-316` -- `toolName`/`toolInput`/`toolCallId` 加 `sessionTitle`).
 
 ### 1.2 返回值协议与 fail-open 的完整边界
 
-证据:`packages/agent-core-v2/src/features/externalHooks/internal/runHook.ts`(241 行,当次全读).
+证据:`packages/agent-core-v2/src/features/externalHooks/internal/runHook.ts`(243 行,当次全读).
 
 | 脚本结局 | CLI 判定 | 证据 |
 |---|---|---|
-| 退出码 0 | 放行(stdout 可附加说明) | runHook.ts:153-172 |
+| 退出码 0 | 放行(输出的消费见表下注) | runHook.ts:153-172 |
 | 退出码 2 | **阻断**,reason = `stderr.trim()` 全文 | runHook.ts:141-150 |
 | 退出码 0 + stdout 是 JSON 且 `hookSpecificOutput.permissionDecision === "deny"` | **阻断**,reason 取 `permissionDecisionReason` | runHook.ts:153-164,:191-201 |
 | 其他非零退出码 | 放行 | resultFromExitCode 落到 allowResult(:166-172) |
-| 超时 | 放行(先发 SIGTERM,100ms 后 SIGKILL) | :115-118,:227-233 |
+| 超时 | 放行(先发 SIGTERM,100ms 后 SIGKILL) | :115-118,:229-235 |
 | spawn 失败(脚本不存在等) | 放行 | :71-72 |
 | abort 信号 | 放行 | :120-123 |
 | stdout JSON 解析失败 | 放行(structuredOutput 返回 undefined) | :175-206 |
 
+**放行输出的消费边界(2026-10-19 当次查证)**:官方文档"退出码 0 时 stdout 可附加到上下文"(hooks.md:86)是泛化表述, 只有 UserPromptSubmit 路径实现(renderUserPromptHookResult 取 message 或 stdout 纯文本, userPrompt.ts:22-39, 64-73, 再经 HookResult 事件进 TUI 转录条目);PreToolUse 与 Stop 路径的放行输出(message/stdout/stderr)在 service 层被丢弃(runPreToolUse 只取 block?.reason, agentExternalHooksService.ts:301-316) -- 即 PreToolUse 放行时脚本无法让任何输出出现在会话, 这是崩溃提示机制两态设计的根据(当下可见只能靠 exit 2 阻断).
+
 **fail-open 是官方设计**:hook 异常,超时,崩溃,输出不可解析全部等于放行.官方文档警告(hooks.md:22-24):"正因为 fail-open,Hooks 适合做提醒和轻量拦截,但**不应作为唯一的安全防线**." -- 本仓拿 hook 当主要自动防线(原因见 1.6),用法比官方定位硬,所以**本仓 hook 的可靠性要求最高:自身 bug 就是安全漏洞,任何改动必须实测真的拦**.
 
-超时预算:默认 30 秒(runHook.ts:30,:136-138),config 可配 1-600 秒(见 1.4).本仓 hook 的总时延(bash 外壳 + node 冷启动 + 解析)远低于 30 秒,无超时风险.
+超时预算:默认 30 秒(runHook.ts:30,:136-138),config 可配 1-600 秒(见 1.4).本仓 hook 的总时延实测(2026-10-19, 每形态 3 次): sh 端到端放行 54 毫秒/拦截 62 毫秒, mjs 单独 26-38 毫秒(node 冷启动约 25 毫秒为主), 降级路径与 hasError 补扫 25-26 毫秒同量级 -- 距 30 秒约 480 倍余量, 无超时风险. 执行耗时是安全指标(超时=fail-open 放行=防线失效, 本仓目的不是放行而是拦截), 改动后复测要求见 2.4.
 
 ### 1.3 事件清单与可阻断事件
 
@@ -45,10 +47,10 @@
 | 事件 | matcher 匹配什么 | 阻断语义 | 证据 |
 |---|---|---|---|
 | `PreToolUse` | 工具名 | 工具调用前 veto,工具不执行 | agentExternalHooksService.ts:160-168 |
-| `UserPromptSubmit` | 用户提交的文本 | 阻断后本轮不调模型 | :192-201,:341-393 |
-| `Stop` | 空字符串 | 模型准备结束本轮时触发;阻断后 reason 作为 **role:user 消息注入**上下文并排队续跑 | :235-266 |
+| `UserPromptSubmit` | 用户提交的文本 | 阻断后本轮不调模型 | :192-201,:335-384 |
+| `Stop` | 空字符串 | 模型准备结束本轮时触发;阻断后 reason 作为 **role:user 消息注入**上下文并排队续跑 | :235-260 |
 
-其余 17 种事件的返回被完全忽略(官方文档 hooks.md:95-97 与源码一致).本仓用到两个:PreToolUse(命令拦截)与 Stop(阻断防"换方式重试").
+其余 17 种事件的返回被完全忽略(官方文档 hooks.md:95-97 与源码一致).本仓用到三个:PreToolUse(命令拦截)、UserPromptSubmit(判定层故障的延迟提示, crash-notice.sh 消费故障日志)、Stop(阻断防"换方式重试", 代码保留未注册).
 
 matcher 是 JavaScript 正则,匹配目标因事件而异(见上表);**非法正则静默永不匹配**(无报错).同事件多条规则并行运行,任一阻断即阻断;command 完全相同的规则只运行一次(官方文档 53 行).
 
@@ -58,15 +60,15 @@ matcher 是 JavaScript 正则,匹配目标因事件而异(见上表);**非法正
 
 `[[hooks]]` 每条只允许四个字段:`event`(必填,事件枚举之一)/ `matcher`(可选,正则)/ `command`(必填,非空字符串)/ `timeout`(可选,整数 1-600) -- schema 是 `.strict()`(:10-17).**多写任何字段或 timeout 超上限,整个 hooks 段校验失败被静默丢弃,hook 完全失效** -- 历史事故实证:timeout 写 6000 导致 hook 失效而 258 个模拟用例全绿(模拟测试验证不了 config 加载层).
 
-本仓当前接线(`/home/rz/.kimi-code/config.toml` 当次实测,530-534 行):一条 `[[hooks]]`(2026-10-18 当次实测) -- `PreToolUse` matcher `^Bash$` timeout 599;Stop 注册已撤(sh 头注同口径),command 指向本仓 `01-bash-guard.sh`.`[[hooks]]` 变更需重启 CLI 生效(仓内 AGENTS.md 登记口径,本轮未复验);改完必须走真实链路验证(4.6 节).
+本仓当前接线(`/home/rz/.kimi-code/config.toml` 当次实测,530-539 行, 2026-10-19):两条 `[[hooks]]` -- `PreToolUse` matcher `^Bash$` timeout 599 command 指向 `01-bash-guard.sh`;`UserPromptSubmit` 无 matcher(匹配全部用户消息) timeout 5 command 指向 `crash-notice.sh`.Stop 注册已撤(sh 头注同口径).`[[hooks]]` 变更需重启 CLI 生效(2026-10-19 实测:注册 UserPromptSubmit 后重启才触发);改完必须走真实链路验证(4.6 节). 新 hook 文件注册前必须确认执行权限 -- config 的 command 以完整路径直接执行, 无 x 权限时 shell 报 Permission denied(退出 126)走 fail-open 静默失效(2026-10-19 实测教训, 模拟测试以 bash 前缀调用不依赖 x 权限覆盖不到).
 
 ### 1.5 Stop 事件的注入机制(本仓第二通道的原理)
 
-证据:agentExternalHooksService.ts:235-266(registerLoopHooks)与 :418-429(runStop).
+证据:agentExternalHooksService.ts:235-260(registerLoopHooks)与 :409-420(runStop).
 
-- 触发时机:每个 step 结束后(onDidFinishStep),若本轮无工具调用,无待决请求,才跑 Stop hook -- 即"模型准备结束本轮"那一刻.
-- 阻断效果:hook 返回 reason 后,CLI 做三件事 -- 置位 `stopHookContinuationUsed`(:248),把 reason **全文**作为 `role: 'user'` 消息 append 进上下文(origin `system_trigger/stop_hook`,:249-254,**无长度截断**),入队续跑请求让模型继续(:255-261).
-- 防循环:`stopHookContinuationUsed` 置位期间 runStop 直接返回(:420),回合结束时复位(:395-403).本仓状态文件记录另有一次性消费设计(2.2 节) -- 双重防护.
+- 触发时机:每个 step 结束后(onDidFinishStep),若本轮 finishReason 非 tool_calls 非 filtered,无待决请求,才跑 Stop hook -- 即"模型准备结束本轮"那一刻.
+- 阻断效果:hook 返回 reason 后,CLI 做三件事 -- 置位 `stopHookContinuationUsed`(:248),把 reason **全文**作为 `role: 'user'` 消息 append 进上下文(origin `system_trigger/stop_hook`,:249-254,**无长度截断**),入队续跑请求让模型继续(:255-256).
+- 防循环:`stopHookContinuationUsed` 置位期间 runStop 直接返回(:411),回合结束时复位(:386-394).本仓状态文件记录另有一次性消费设计(2.2 节) -- 双重防护.
 - PreToolUse 与 Stop 的文案通道差异:PreToolUse 的 stderr 是工具错误结果(模型可忽略),Stop 注入的是 user 角色消息(模型无法忽视) -- 本仓利用这个差异做"拦截时简洁,最终警告完整"双文案.
 
 ### 1.6 permission 层在 v2 引擎下失效(本仓的关键前提)
@@ -77,7 +79,7 @@ matcher 是 JavaScript 正则,匹配目标因事件而异(见上表);**非法正
 
 ### 1.7 tree-sitter-bash 解析器依赖(判定层的全部根基)
 
-证据:官方包 `packages/tree-sitter-bash/`(README 273 行当次全读;包全部 git 历史仅一笔 `e55608845`,2026-07-28,PR #2016 -- 本仓拷贝无更新缺口).
+证据:官方包 `packages/tree-sitter-bash/`(README 273 行当次全读;包 git 历史两笔(2026-10-19 当次实测): `e55608845`(2026-07-28, PR #2016)与 `ca5cc7621`(2026-09-03, 扫描层修复, 本仓拷贝已含) -- 本仓拷贝与官方 dist 对账一致无更新缺口).
 
 - **是什么**:纯 TypeScript bash 解析器(无运行时依赖,无 wasm),命名节点类型与 tree-sitter-bash 0.25.0 一一对应,官方为"agent 侧命令权限分析"打造(README:5).本仓拷贝其构建产物 dist 为 `tree-sitter-bash.mjs`(4306 行;sha256 `7448adb3a712368911f24bd00ab062e818b1de733571fa905cb7235920631221`,2026-10-18 与官方 dist/index.mjs 逐字节对账一致).
 - **行为契约**(README:9-11,:62-74):**永不抛错** -- 预算耗尽返回 `{ok:false, reason:'aborted'}`;畸形输入(未闭合引号/未完结构)返回降级树 `{ok:true, hasError:true}`(部分节点保留,无法恢复的包进 ERROR 节点);内部异常最后防线降级为单 ERROR 子节点树.官方根 AGENTS.md 明确要求:**调用方必须把 aborted/hasError 树当作"无法分析"并降级处理** -- 本仓落实为:aborted 走降级表(宁拦勿放),hasError 正常判定后追加降级表补扫(2.3 节).
@@ -141,62 +143,66 @@ dist 打包只含 `dist/index.mjs`(package.json 的 files 仅 `["dist"]`) -- 权
 
 ---
 
-## 2. 本仓三件套的结构
+## 2. 本仓 hook 文件组的结构
 
-> 本节回答"我们的代码长什么样".行号为 2026-10-19 当次实测(sh 416 / mjs 1486 / test-hooks.sh 937 / tree-sitter 4306 行, 分区测试 387 条(2026-10-19 当次 wc)),漂移后以当次 grep 为准.
+> 本节回答"我们的代码长什么样".行号为 2026-10-19 崩溃提示机制实施后当次实测(sh 454 / mjs 1497 / crash-notice.sh 56 / tree-sitter 4306 行, 分区测试 411 条(2026-10-19 当次 wc)),漂移后以当次 grep 为准.
 
 ### 2.1 文件地图与数据流
 
 ```
-config.toml [[hooks]](PreToolUse matcher ^Bash$, 当次实测一条, timeout 599)
-        |  stdin JSON
+config.toml [[hooks]] 两条(PreToolUse matcher ^Bash$ timeout 599 / UserPromptSubmit timeout 5 指向 crash-notice.sh)
+        |  PreToolUse: stdin JSON
         v
-01-bash-guard.sh(外壳,416 行)
-        |  PreToolUse 时: printf ... cmd ... | node bash-analyzer.mjs
+01-bash-guard.sh(外壳,454 行)
+        |  printf ... cmd ... | node bash-analyzer.mjs(捕获退出码与 stderr; 空输出=判定层故障, 按 HOOK_CRASH_MODE 两态处置并写故障日志)
         v
-bash-analyzer.mjs(判定层,1486 行) -- import ./tree-sitter-bash.mjs(官方解析器 dist 拷贝,4306 行,不改)
+bash-analyzer.mjs(判定层,1497 行) -- import ./tree-sitter-bash.mjs(官方解析器 dist 拷贝,4306 行,不改)
         |  stdout JSON {action, region, label, reason, kind, degraded, text} 或 {action:"allow", degraded}
         v
 01-bash-guard.sh 裁决(case 字面量分派 refer_user/deny/backup_gate/discipline;backup_gate 由外壳做备份校验)
         拦截 = exit 2 + stderr 输出判定层 text + 拦截日志 + 写状态文件;放行 = exit 0
         |  Stop 事件(当前未注册, 代码保留): 读状态文件有本会话未消费记录 -> exit 2 + text 注入
         v
-hook测试/ 分区测试(17 文件 387 条, 代码区一文件) + test-hooks.sh(旧测试集, 最后处理)
+hook测试/ 分区测试(18 文件 411 条, 代码区一文件; 旧测试集 test-hooks.sh 已清理, 现役验收唯一依据)
+
+UserPromptSubmit 通道(延迟提示): crash-notice.sh(提示层,56 行) 读故障日志未通知记录 -> stdout 提示文本(官方经 hookParts 进上下文并 dispatch HookResult 事件) -> 写已通知时间戳防重复;显示形态分客户端(TUI 独立条目 / web 为 <hook_result> 原文标签, 见 5.1)
 ```
 
-- `01-bash-guard.sh` -- 外壳:payload JSON 解析,调分析器,备份校验(backup_gate 级),裁决输出,拦截与放行日志(`logs/hook-拦截日志-请勿删除.md`),Stop 状态文件读写.职责边界:只管 Bash 命令守卫与 Stop 阻断;未来新职责(Edit/Write 守卫等)= 新写 hook 文件,不扩展本文件.
+- `01-bash-guard.sh` -- 外壳:payload JSON 解析,调分析器(含判定层故障检测与 HOOK_CRASH_MODE 两态处置),备份校验(backup_gate 级),裁决输出,拦截与放行日志(`logs/hook-拦截日志-请勿删除.md`),判定层故障留痕(`logs/hook-故障日志-请勿删除.md`),Stop 状态文件读写.职责边界:只管 Bash 命令守卫与 Stop 阻断;未来新职责(Edit/Write 守卫等)= 新写 hook 文件,不扩展本文件.
 - `bash-analyzer.mjs` -- 判定层:tree-sitter 语法树 + 危险族轴心规则.全部"这条命令拦不拦,拦成什么"的判断在这里,含 text 教学文案生成(TPL 模板表).
+- `crash-notice.sh` -- 故障提示层(UserPromptSubmit 事件):消费故障日志中未通知记录输出提示文本, 写已通知时间戳防重复;与外壳经故障日志文件衔接, 互不调用. 注册约束见 1.4, 显示形态与边界见 5.1.
 - `tree-sitter-bash.mjs` -- 官方解析器 dist 拷贝(1.7 节).**供应商文件,不改**.
 - `hook测试/` -- 分区测试(现役主力验收):按代码区一文件,危险与正当成对,断言 returncode 与 stdout JSON.
-- `test-hooks.sh` -- 旧测试集:依赖重构前代码,按用户裁决全部改造完成后最后处理.
+- `test-stop-all-types.sh` / `test-stop-event.sh` -- Stop 链路测试参考(保留, 未接入现役验收;Stop 注册恢复时作为测试起点).
 - `AGENTS.md` -- 浓缩进场规则(自动注入);本手册是完整版.
 - `*.bak-*` / `*.copy-*` -- 历史快照与工作副本,未跟踪,非现役;现役以无后缀文件为准.
 
-### 2.2 `01-bash-guard.sh` 外壳分段导读(416 行, 2026-10-19 当次)
+### 2.2 `01-bash-guard.sh` 外壳分段导读(454 行, 2026-10-19 崩溃提示机制实施后当次)
 
 | 段 | 行号(当次) | 干什么 |
 |---|---|---|
-| 头注 | 1-36 | 职责/目的/架构/已知漏洞面(含降级两层恢复方式)/临时停用/协议;Stop 注册已撤口径(config 当次一条) |
-| 常量 | 39-66 | 备份映射三仓/窗口(300 备份, 7200 状态)/HOOK_STATE_DIR(默认 ~/.kimi-code/hooklogs)/分析器路径 |
-| payload_field | 68-94 | stdin JSON 四字段提取,jq/sed 双路径单一来源(新增字段只加 case 分支) |
-| 状态文件路径与提取 | 106-158 | state_file_path 决策,writeback 写回,extract_field 字段提取(jq/sed 双路径, text 贪婪取末字段依赖其 JSON 末位) |
-| Stop 消费(未启用) | 160-225 | 逐行消费四分支:本会话窗口内注入 text 并 exit 2 / 窗口外静默清理 / 异会话保留 / 损坏行清理 |
-| PreToolUse 主链 | 227-354 | 非 Bash 放行 -> 调分析器(空输出放行 fail-open)-> analysis_field 七字段提取(jq/sed 双路径) |
-| 裁决 case | 358-416 | 拦截三档(refer_user/deny/discipline)同骨架合并一枝, 输出判定层 text;backup_gate 三态校验(未挂载/无备份/超窗口);`*)` 兜底 fail-open |
-| 留痕函数 | 239-304 | record_veto(状态文件七字段)/record_allow 放行依据/region_desc 区域 1-15 文字/intercept_exit 拦截日志 |
+| 头注 | 1-38 | 职责/目的/架构/已知漏洞面(含降级两层恢复方式与 fail-open 分层)/临时停用/协议;Stop 注册已撤口径 |
+| 常量 | 41-69 | 备份映射三仓/窗口(300 备份, 7200 状态)/HOOK_STATE_DIR(默认 ~/.kimi-code/hooklogs)/分析器路径(HOOK_ANALYZER 测试覆盖口) |
+| payload 读入与会话短标识 | 71-101 | JSON=$(cat) 加 payload_field 四字段提取(jq/sed 双路径单一来源, 新增字段只加 case 分支)加 SESSION_SHORT(去 session_ 前缀取 UUID 头 8 位, 留痕定位用) |
+| 状态文件路径与提取 | 103-165 | state_file_path 决策(118),writeback 写回,extract_field 字段提取(jq/sed 双路径, text 贪婪取末字段依赖其 JSON 末位) |
+| Stop 消费(未启用) | 167-232 | 逐行消费四分支:本会话窗口内注入 text 并 exit 2 / 窗口外静默清理 / 异会话保留 / 损坏行清理 |
+| 拦截日志与留痕函数 | 236-334 | record_veto 状态文件七字段(246)/record_allow backup 放行依据(270)/crash_record 判定层故障留痕(283, 摘要含形态描述)/fault_handle 故障统一处置(292, 留痕加 HOOK_CRASH_MODE 两态)/region_desc 区域 1-15 文字(303)/intercept_exit 拦截日志(324, 会话短标识) |
+| 调分析器与崩溃检测 | 336-354 | ANALYSIS 调用捕获 node 退出码与 stderr 摘要(345-346);空输出=判定层故障 -> fault_handle(未产生判定输出形态) |
+| analysis_field 七字段提取 | 356-389 | jq/sed 双路径;act 提取空(输出不可解析, 非 JSON 垃圾) -> fault_handle(输出不可解析形态, 不再静默回退 allow) |
+| 裁决 case | 391-454 | 拦截三档(refer_user/deny/discipline)同骨架合并一枝, 输出判定层 text;backup_gate 三态校验(未挂载/无备份/超窗口);`*)` 兜底 fail-open;exit 0(454) |
 
-外壳设计要点:全部字段提取走双路径(jq 优先,sed 备用);backup_gate 的备份校验只在外壳做(判定层无文件系统能力),所以降级表对 backup 类命令拦死(降级时无校验能力, 宁拦勿放);PreToolUse 与 Stop 消费的文案同源(判定层 text 字段, 单一文案两通道).
+外壳设计要点:全部字段提取走双路径(jq 优先,sed 备用);backup_gate 的备份校验只在外壳做(判定层无文件系统能力),所以降级表对 backup 类命令拦死(降级时无校验能力, 宁拦勿放);PreToolUse 与 Stop 消费的文案同源(判定层 text 字段, 单一文案两通道). 外壳自带文案仅两处且都是 sh 独有信息:backup_gate 三态(校验结果)与判定层故障提示(分析器死活状态, 崩溃检测段) -- "文案生成在判定层"的例外, 理由见 4.3.
 
 维护注意 (三提取函数同构, 维护时逐处核对): payload_field/extract_field/analysis_field 各自是其数据源 (payload/状态行/分析器输出) 的字段定义单一来源, 同构的是 jq/sed 双路径分派骨架; bash 间接层的失败模式比重复更隐蔽 (见事故 8), 骨架维持三份不归一. 加字段时三个函数各加一个 case 分支 (jq 路径与 sed 路径都要), 漏一处即该数据源缺字段; 改提取方式只改对应函数.
 
-### 2.3 `bash-analyzer.mjs` 判定层导读(1486 行, 危险族轴心, 2026-10-19 当次)
+### 2.3 `bash-analyzer.mjs` 判定层导读(1497 行, 危险族轴心, 2026-10-19 当次)
 
 组织结构一句话:**共享层集中全部可复用机制(TPL 文案表/FORMS 形态表/R 协议号/命中收集/树提取/参数工具/命令位定位/git 子命令提取/阈值/降级表区域), 15 个危险族各一章(按 region 协议数字 1-15 序)各集中该族判定(judge 加非分派 stage 加降级表指针), 主流程三阶段编排;文案生成在判定层(TPL), 外壳只执行 text.**
 
 | 区 | 内容 |
 |---|---|
 | 头注 | 输出协议七字段与跨文件同步要求/数据流/共享层表清单/15 族口径/拦截级别语义 |
-| 共享层 | TPL 17 模板(文案唯一出处)/R 协议号 1-15(含细分名)/hits 四桶与裁决序/FORMS 51 形态(命中元数据单点定义)/hit 与 finalDecision(桶内归并加展示优先级加 text 生成)/降级表区域(10 组表项 + fallbackDeny 构造)/树提取(argsOf/commandNameOf/redirsOf)/参数工具(textOf/wordTexts/数字提取双函数(extractNums/extractOptionNums)/isBelowThreshold 阈值 300 与 50)/git 子命令提取(gitSubcmdIdx/gitSubcmd/isGitLogCmd)/命令位定位(commandAt 名单法) |
+| 共享层 | TPL 17 模板(文案唯一出处)/R 协议号 1-15(含细分名)/hits 四桶与裁决序(桶内条目字段清单在 hit 注释)/FORMS 51 形态(命中元数据单点定义)/hit 与 finalDecision(桶内归并加展示优先级加 text 生成)/降级表区域(10 组表项 + fallbackDeny 构造)/树提取(argsOf/commandNameOf/redirsOf)/参数工具(textOf/wordTexts/数字提取双函数(extractNums/extractOptionNums)/isBelowThreshold 阈值 300 与 50)/git 子命令提取(gitSubcmdIdx/gitSubcmd/isGitLogCmd)/命令位定位(commandAt 名单法) |
 | 15 个族章 | 每族统一格式:族注(防什么/级别理由/命中点/降级指针)+ 判定函数; dd 与 perl 与 git 双挂分派 |
 | 分派表 | COMMAND_RULES(命令名到 judge 数组, 双挂形态按数组序执行)+ DEFAULT_JUDGES(未登记命令走 PRIV/REMOTE/SYSTEM/STORAGE/KILL/OVERWRITE 六族) |
 | 主流程 | 解析(aborted 走降级分支置 degraded)-> 阶段一命令替换全局 -> 阶段二逐命令分派(空名动态 deny/查询豁免/执行器剥链) -> 阶段三跨命令六 stage -> hasError 补扫(置 degraded) -> finalDecision |
@@ -208,12 +214,12 @@ hook测试/ 分区测试(17 文件 387 条, 代码区一文件) + test-hooks.sh(
 2. **命中收集语义**:hit(FORMS.形态, label 实参) 只写形态名, action/region/kind/priority/reason/模板全部取自 FORMS 表;finalDecision 桶序定裁决(refer_user>deny>backup_gate>discipline), 桶内按展示优先级归并--同 kind 同 label 重复合并, 多命中以 "; " 拼接, 协议字段取归并后首命中.
 3. **双路径设计**:正常路径(语法树判定)+ 降级路径(aborted 时 FALLBACK_TABLE 扫原始串, 宁拦勿放)+ hasError 补扫(畸形树判定后追加降级表扫描); degraded 在进入任一降级路径时即置位(裁决 A, allow 也带).降级与主表的语义对齐由强制降级用例(ANALYZER_MAX_NODES=1)逐表项锁定.
 
-### 2.4 测试体系(2026-10-18 当次)
+### 2.4 测试体系(2026-10-19 当次)
 
-- **分区测试 `hook测试/`(现役主力验收)**:17 个文件按代码区一文件(mjs 十四区 + sh 三区, 当次实跑合计 387 条).纪律:每用例断言 returncode=0 且 stdout 可解析为含 action 的 JSON(防分析器崩溃 fail-open 假通过);危险与正当成对;降级用例逐 FALLBACK_TABLE 表项配形.跑法:`cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done`.
+- **分区测试 `hook测试/`(现役主力验收)**:18 个文件按代码区一文件(mjs 十四区 + sh 四区含判定层故障处置, 当次实跑合计 411 条).纪律:每用例断言 returncode=0 且 stdout 可解析为含 action 的 JSON(防分析器崩溃 fail-open 假通过);危险与正当成对;降级用例逐 FALLBACK_TABLE 表项配形.跑法:`cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done`.
 - **行为对照**:改前基线逐条对照(83 条行为对照加 16 条降级对照, 覆盖四桶与降级全表项;对照脚本断言 returncode 与 JSON 可解析, 白名单登记有意变化).
-- **`test-hooks.sh`(937 行, 旧测试集)**:依赖重构前代码, 按用户裁决在全部改造完成后最后处理(用例失效检查,修正,全量跑);当前不作为验收依据.
 - **真实链路四步**(签字环节):见 4.6 节, 改动 config.toml 或 hook 文件后不可省.
+- **链路执行耗时(性能测试)**: 超时对官方是 fail-open 放行, 对本仓是防线失效 -- 执行耗时是安全指标. 改动判定层/外壳后实测单次链路耗时(mjs 单独/强制降级 ANALYZER_MAX_NODES=1/hasError 补扫/sh 端到端), 对照 config timeout 599 秒与官方 30 秒; 基线与测法见 AGENTS 定位与测试方法论节.
 
 ### 2.5 `tree-sitter-bash.mjs`(4306 行) -- 供应商文件
 
@@ -231,7 +237,7 @@ hook测试/ 分区测试(17 文件 387 条, 代码区一文件) + test-hooks.sh(
 2. 外壳 `payload_field command` 提取命令串 → `node bash-analyzer.mjs`.
 3. mjs 主流程 `analyze`:解析成语法树 → 阶段二逐命令分派:commandNameOf 得 `git` → 查 COMMAND_RULES → `judgeGit` → gitSubcmd 识别子命令 `push` → 查 GIT_TABLE → push 行 refer_user,无 `--dry-run` 豁免 → `hit(FORMS.gitPush)`(形态携带 region/kind/reason/模板).
 4. `finalDecision` 出 refer_user, 用形态携带的模板生成 text → 外壳裁决 case refer_user → record_veto 写状态文件(含 text)+ stderr 输出 text + intercept_exit 写拦截日志 + exit 2.
-5. CLI 收到 exit 2 → 工具不执行,stderr(text 全文)写回 AI 上下文.
+5. CLI 收到 exit 2 → 工具不执行,stderr(text 全文)作为阻断原因变工具错误结果进 AI 上下文(denyToolExecution 形态).
 6. 模型想结束本轮时触发 Stop(当前未注册, 恢复注册后生效)→ 外壳读状态文件命中本会话记录 → exit 2 并输出记录中的 text → CLI 注入 user 消息.
 
 ### 3.2 追一族危险的全部判定
@@ -242,6 +248,12 @@ hook测试/ 分区测试(17 文件 387 条, 代码区一文件) + test-hooks.sh(
 
 降级表项集中在共享层降级表区域(FALLBACK_族名, 族章留指针);主流程经 FALLBACK_TABLE 拼接(mjs:273 起) -- 拼接序保持迁移前相对序, 先命中者胜.判定降级行为时按命令词级语义读(降级粗粒度: 词出现即拦, 不做参数级细分, 与主表精确谓词的差异是有意取舍).
 
+### 3.4 追一个形态的全部元数据(FORMS 反查)
+
+命中形态的元数据(action/region/kind/priority/reason/tpl/label 模板)单点定义在 FORMS 表 -- 查"某形态拦成什么、用哪段文案"直接 grep FORMS 表一处可得, 不必读判定函数.
+桶内条目字段(region/label/reason/kind/priority/tpl)清单在 hit 函数注释;主流程 ctx 的八个字段清单在 analyze 构造处 -- 读 judge/stage 时先看这两处集中清单, 不逐函数拼凑.
+组展开语义: 形态行 {...G_组, 字段:值} 继承组默认, 行内同名字段即覆盖 -- 改元数据时先看清继承与覆盖, 覆盖字段想清语义再写.
+
 ---
 
 ## 4. 怎么维护(改动规程)
@@ -251,21 +263,22 @@ hook测试/ 分区测试(17 文件 387 条, 代码区一文件) + test-hooks.sh(
 ### 4.1 加一条拦截规则
 
 1. **定位族**:新形态属于哪个危险族 → 该族章内加判定(命令形态加 judge,非分派形态加 stage,降级形态加共享层降级表区域的 FALLBACK_族名表项).新危险族:region 编号追加不插入(协议稳定),新写族章.
-2. **写判定**:命中调用 `hit(FORMS.形态名, label 实参)`;action/region/kind/priority/reason/模板在 FORMS 表对应形态行单点定义, 新形态先在 FORMS 登记再调用 -- label 是给 AI/用户看的完整句子(含正确做法提示),reason 是短分类.
+2. **写判定**:命中调用 `hit(FORMS.形态名, label 实参)`;action/region/kind/priority/reason/模板在 FORMS 表对应形态行单点定义, 新形态先在 FORMS 登记再调用 -- label 是给 AI/用户看的完整句子(含正确做法提示),reason 是短分类;组展开({...G_组, 字段:值})中行内字段覆盖组默认值, reason/kind 与组不同时显式写并想清语义(grepMaxCount 的 reason 覆盖曾与 kind 打架, 2026-10-19 统一随组).
 3. **写测试**:hook测试/ 对应区文件加用例(所在区无文件时按 序号-区域名-测试.py 新建) -- **危险与正当成对写**(每个拦截形态配放行反例);"用例全过"只证明已覆盖形态正确,不证明未覆盖形态正确 -- 发现漏拦/误拦先写反例实测再改.
 4. **跑全量**:`cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done` 全 PASS 才算完成.
 5. **验证真实链路**:4.6 节四步.
 
 ### 4.2 改阈值/窗口/名单
 
-- mjs 侧:`THRESHOLD_LINES`(300,head/tail)/ `THRESHOLD_GITLOG`(50,git log)在共享层 isBelowThreshold 上方单一来源;名单(EXEC_WRAPPERS/INTERPRETERS/FILTER_TOOLS/WRITE_CMDS/INLINE_OPT/GIT_TABLE/STORAGE_FORMAT/STORAGE_PARTITION/PRIV_VALUE_OPTS/WRAP_VALUE_OPTS)各有消费点注释 -- 改名单前先 grep 名单名确认全部消费点.
+- mjs 侧:`THRESHOLD_LINES`(300,head/tail)/ `THRESHOLD_GITLOG`(50,git log)在共享层 isBelowThreshold 上方单一来源;名单(EXEC_WRAPPERS/INTERPRETERS/FILTER_TOOLS/WRITE_CMDS/INLINE_OPT/GIT_TABLE/STORAGE_FORMAT/STORAGE_PARTITION/PRIV_VALUE_OPTS/WRAP_VALUE_OPTS/CHAIN_PRIV/SUFFIX_START/KILL_SIGS/SYS_SUB)各有消费点注释 -- 改名单前先 grep 名单名确认全部消费点.
 - sh 侧:`WINDOW_SEC`(300 备份窗口)/ `WINDOW_STATE_SEC`(7200 状态窗口)/ 路径常量在 sh:39-66.
 - 阈值有边界用例(49/50,299/300),改后跑全量.
 
 ### 4.3 改拦截文案
 
-- 文案唯一出处:mjs 的 TPL 模板表(共享层文件头).PreToolUse 与 Stop 两通道共用判定层 text 字段 -- 外壳只输出 text, 不自带拦截文案.
-- 改文案 = 改 TPL 对应模板函数;降级警告段 = TPL.degradeWarn(degraded 时由 finalDecision 追加一次);备份校验三态文案在 sh 裁决 case(区域十六, 校验结果是 sh 独有信息).
+- 文案主出处:mjs 的 TPL 模板表(共享层文件头).PreToolUse 与 Stop 两通道共用判定层 text 字段 -- 外壳只输出 text.
+- 例外两处(都是 sh 独有信息, 判定层拿不到):备份校验三态文案在 sh 裁决 case(校验结果);判定层故障提示文案在 sh 崩溃检测段(分析器死活状态 -- 判定层已死无法生成文案). 故障提示文案的处置句只写"停止动作向用户反馈", 不写停用/绕过防线的操作步骤(2026-10-19 用户裁决: 文案读者是 AI, 写停用方法等于把绕过防线的步骤教给被约束方).
+- 改文案 = 改 TPL 对应模板函数;降级警告段 = TPL.degradeWarn(degraded 时由 finalDecision 追加一次);例外两处改 sh 对应段.
 - 形态与模板的绑定看 FORMS 表的 tpl 字段(查某形态用哪个文案, grep FORMS 表一处可得).
 
 ### 4.4 重构还是修补(先问四问,记录再动手)
@@ -275,6 +288,8 @@ hook测试/ 分区测试(17 文件 387 条, 代码区一文件) + test-hooks.sh(
 ### 4.5 改动时的硬纪律
 
 - **fail-open 面必须显式登记**:任何"分析器出错/输出空"的路径都是放行 -- 改动引入新异常面时在头注已知漏洞面登记.
+- **语法检查(改动 .sh/.mjs 后必做, 不等测试)**:shell 脚本跑 `bash -n`, 判定层/提示层 mjs 跑 `node --check` -- 纯语法校验秒级完成, 编辑落盘后立即执行;语法错误的 sh 在真实链路里以退出码 2 被官方当主动阻断(表现是 bash 语法错误文案), 不是 fail-open, 勿把两者混淆.
+- **链路耗时检查(改动判定层/外壳后必做, 时间检查设计)**:实测单次链路执行耗时, 每形态 3 次取值域, subprocess 全程墙钟口径 -- 形态组:mjs 单独 / 强制降级(ANALYZER_MAX_NODES=1)/ hasError 补扫 / sh 端到端放行与拦截;对照线为基线(AGENTS 定位与测试方法论节)与 config timeout 599 秒. 耗时异常升高即环境故障信号(超时 = fail-open 放行 = 防线失效), 按 fail-open 面排查.
 - **零行为变更的验证标准**:重构类改动以"全量测试 PASS + 探针组输出逐字一致"为裁判,不以肉眼为裁判.
 - **行为对照类验证必须校验提取完整性**(截断的用例静默计入"一致"会让对照结论失真 -- 8/15 实证).
 - **region 数字不改**:协议值变即断拦截日志与文档历史口径;需要更细粒度时用细分名(值不变).
@@ -289,6 +304,8 @@ hook测试/ 分区测试(17 文件 387 条, 代码区一文件) + test-hooks.sh(
 4. 查 `logs/hook-拦截日志-请勿删除.md` 新增第 2 步的记录.
 
 缺一步都算未验证 -- "已生效"必须实测,不采信声明.
+
+新增 hook 文件时的附加验证:以 config 的 command 形态(完整路径直接执行)跑通一次 -- 模拟测试用 bash 前缀调用不依赖执行权限, 覆盖不到"无 x 权限时 fail-open 静默失效"(2026-10-19 实测教训, 见 1.4).
 
 ### 4.7 修补方法论(补丁质量的三个判据)
 
@@ -306,7 +323,8 @@ hook测试/ 分区测试(17 文件 387 条, 代码区一文件) + test-hooks.sh(
 
 ### 5.1 当前已知边界(当次有效)
 
-- **fail-open (持续性)**: hook 自身异常/超时/分析器输出不可解析 = 放行 (官方设计 + 外壳 ANALYSIS 空输出备用放行, sh:316-318). hook 自身 bug 就是安全漏洞 -- 可靠性优先于拦截面. 持续性: 环境不变则持续放行, 静默无拦截日志, 发现途径是拦截日志长期无新增; 需修环境 (node 装回/修分析器) 才能恢复.
+- **fail-open 面(2026-10-19 崩溃提示机制实施后重写)**: 分层表述 -- 1) 分析器故障(空输出: node 异常退出/node 不存在)已不再静默放行: 外壳崩溃检测捕获(sh:334-350), crash_record 留痕故障日志, HOOK_CRASH_MODE 两态处置 -- block(默认)输出故障提示文案 exit 2(当下可见, 命令不执行)/ pass 放行留痕由 crash-notice.sh 延迟提示. 2) 仍 fail-open 无痕的面: sh 层崩溃(退出码非 0 非 2)整脚本死亡, 崩溃检测/留痕/提示全部失效(2026-10-19 实测: exit 1 注入时 mv -f 真执行且无任何痕, 自救覆盖不了 -- 死者不能自救, 发现途径仅剩拦截日志长期无新增的弱信号); hook 整体超时(config 599 秒)被 CLI 杀进程同样无痕; 非 JSON 垃圾输出(输出不可解析)已纳入故障处置(sh:384, 与空输出同走 fault_handle 留痕加两态, 2026-10-19 实施). 3) sh 语法错(退出码 2)反为阻断(官方按主动阻断处理, 命令不执行, 显示 bash 语法错误). hook 自身 bug 就是安全漏洞 -- 可靠性优先于拦截面.
+- **故障提示的显示形态分客户端(2026-10-19 实测)**: crash-notice.sh 的提示经 UserPromptSubmit 进上下文, 两处同源显示 -- hookParts 的 `<hook_result>` 原文标签(消息流)与 HookResult 事件条目. TUI 两处都显示(事件条目格式化为 `● UserPromptSubmit hook` 加正文, session-event-handler.ts:605-628); web(vis/web MessageBubble.tsx)无 hook_result 标签解析也不消费 hook.result 事件, 只显示原文标签(内容可读, 外观为内部包装). web 端独立条目渲染需改官方代码(只读), 方向不可行.
 - **解析降级面 (单次性)**: aborted 时降级表只扫登记过的形态 (10 组表项), 未登记形态 (如证据截断类) 降级时不拦 -- 已知面; 正常 AI 命令触发降级的概率极低 (官方实测离预算约 4 个数量级). 单次性: 每条命令独立解析独立降级, 不需重启, 下一条命令即恢复. 两层降级的恢复方式不同, 文档与文案分开写, 不混为一谈.
 - **多级包装降级不覆盖**:FALLBACK_PIPE_EXEC 只认直接管道解释器与经单级执行器两形态(注释如实登记).
 - **rsync 判定面(当前完整状态)**:触发集合 = --delete 前缀族 + --del 别名 + --remove-source-files(发送端删源);豁免 = --dry-run/-n;`--force`/`--max-delete` 是删除族修饰(无独立删除动作)不在触发集合;主表逐参数判定,降级表谓词词边界化 -- 路径等参数值含选项字样不参与判定(拼接子串匹配已于 8/21 全部消除:git 族 48575793cc,kill/rsync 族同日).
@@ -448,6 +466,15 @@ sudo 与拦死层的区别(设计理由):sudo 是**权限问题**(操作本身�
 | sh 裁决 case 合并 | 2026-10-19: refer_user/deny/discipline 三档同骨架合并一枝(零行为变更, 日志 act 取真实值), 三分支逐字重复按可维护性简化, 注释与本手册同步 |
 | 拦截面遗留项放弃处理 | 2026-10-19: 名单补齐(telinit/kexec 等), grep -c/-l/-o 扩拦, dd 豁免面对齐官方, .exe 归一四项经用户裁决放弃处理, 拦截面维持现状 |
 
+| grepMaxCount reason 统一 | 2026-10-19: reason 归证据截断(原组内覆盖证据筛选与 kind=truncate 打架), 随 G_TRUNC 组继承, 01/04 区断言同步 |
+| 日志会话短标识 | 2026-10-19: 留痕会话字段取去 session_ 前缀的 UUID 头 8 位(原取前 8 位恒得字面量 session_ 无定位价值, 实测 f3f9a67c 形态) |
+| 证据口径声明承接 | 2026-10-19: grep -c/-l/-o 全量摘要口径与截断样本声明写入仓库层 AGENTS.md 4.3 节(纪律层承接, hook 不拦此类) |
+
+| 测试时间语义澄清 | 2026-10-19: 测试时间指链路单次执行耗时(性能测试性质, 防超时 fail-open 失防线), 非测试套件运行时间; 两者分别登记, 链路耗时基线进 AGENTS 方法论节 |
+| 崩溃提示机制两态 | 2026-10-19: 判定层故障(空输出)按 HOOK_CRASH_MODE 处置 -- block(默认, 故障即拦截, 当下可见)/pass(放行留痕, 延迟提示); 默认值用户确认 block, 环境变量只作测试切换口生产不设 |
+| 故障文案不写停用步骤 | 2026-10-19: 崩溃提示文案处置句只含"停止动作向用户反馈, 后续处理由用户决定", 不写注释 config/重启等停用方法 -- 文案读者是 AI, 写停用方法等于把绕过防线的步骤教给被约束方 |
+| 故障延迟提示通道 | 2026-10-19: crash-notice.sh(UserPromptSubmit)消费故障日志, 用户下次发消息时提示; 显示形态 TUI 独立条目/web 原文标签(客户端差异见 5.1), web 端格式化方向不可行(官方代码只读); sh 层崩溃(非 0 非 2 退出)无痕放行为自救边界, 登记不设防 |
+
 ### 6.3 hook 目的的认识论(为什么连截断/筛选都要拦)
 
 本仓库 Wi-Fi 栈(mt_hwifi/mcu/)是 MTK 闭源驱动的**静默失败系统**(MCU 手册证据链,docs/03 已固化):假成功(命令未发出但返回 0),错误吞没(内部错误统一转 -EPERM,事件分派失败无感知),死回调(挂接存在但从未被调用),日志与实现不符(写 1024 实际分配 2048).**在这个系统上,"看起来正常"的输出都不可信 -- 完整原始数据+交叉验证是唯一可靠的基础.**
@@ -479,7 +506,7 @@ hook 的组织轴心历经四代,每代更换的触发都是旧轴心的结构�
 
 ### 7.1 演化主线(行数与结构口径)
 
-行数主线:79(出生版)→ 260 → 299 → 572 → 647(彻底重写)→ 1023(词法扫描器)→ 1054 → 951(孤儿版)→ 931(精简重构)→ 307+737(sh+mjs 分离,tree-sitter 迁移)→ 351/353+753/785(收敛轮)→ 356+952+892(族轴心,8/21 日间)→ 356+972+908(族轴心+kill/rsync 参数级与删除族补齐,2026-08-21 当次实测) -> 420+1429+937(2026-10-19 注释整治后) -> 424+1486+937(2026-10-19 外壳文案与注释同步后). -> 416+1486+937(2026-10-19 case 合并与文案半角化后, 当次 wc).
+行数主线:79(出生版)→ 260 → 299 → 572 → 647(彻底重写)→ 1023(词法扫描器)→ 1054 → 951(孤儿版)→ 931(精简重构)→ 307+737(sh+mjs 分离,tree-sitter 迁移)→ 351/353+753/785(收敛轮)→ 356+952+892(族轴心,8/21 日间)→ 356+972+908(族轴心+kill/rsync 参数级与删除族补齐,2026-08-21 当次实测) -> 420+1429+937(2026-10-19 注释整治后) -> 424+1486+937(2026-10-19 外壳文案与注释同步后). -> 416+1486+937(2026-10-19 case 合并与文案半角化后, 当次 wc) -> 420+1497+937(2026-10-19 会话短标识与集中清单后, 当次 wc). -> 446+1497+937 加 crash-notice.sh 56(2026-10-19 崩溃提示机制后, 当次 wc). -> 454+1497+937 加 56(2026-10-19 非 JSON 纳入故障处置加 fault_handle 统一后, 当次 wc).
 
 结构主线:规则组织从"枚举"→"分类"→"可逆性分层"→"区域容器"→"常量集中"→"命令位置提取(词法扫描器)"→"语法树(官方解析器)"→"危险族轴心".
 
@@ -520,20 +547,21 @@ hook 的组织轴心历经四代,每代更换的触发都是旧轴心的结构�
 
 ## 8. 证据出处与查证命令(复核入口)
 
-官方仓库:`/home/rz/Openwrt Developer/kimi-code`(查证时点 HEAD `491ebd050f`,2026-08-21;官方仓会演进,行号以当次复核为准).
+官方仓库:`/home/rz/Openwrt Developer/kimi-code`(查证时点 HEAD `5eb8acd22`,2026-10-19;官方仓会演进,行号以当次复核为准).
 
 | 查证什么 | 命令/位置 |
 |---|---|
-| hook 协议(退出码/超时/fail-open) | `packages/agent-core-v2/src/features/externalHooks/internal/runHook.ts`(241 行) |
+| hook 协议(退出码/超时/fail-open) | `packages/agent-core-v2/src/features/externalHooks/internal/runHook.ts`(243 行) |
 | config schema(四字段/timeout 上限) | 同目录 `configSection.ts`(36 行) |
 | 事件枚举 | 同目录 `internal/types.ts`(HOOK_EVENT_TYPES,20 种) |
-| 可阻断事件与 Stop 注入 | 同目录 `agent/agentExternalHooksService.ts`(476 行) |
+| 可阻断事件与 Stop 注入 | 同目录 `agent/agentExternalHooksService.ts`(467 行) |
 | permission 层是否仍失效 | `grep -rn "addRules" --include="*.ts" packages/ apps/` -- 生产调用方应为零 |
 | 官方 hooks 文档 | `docs/zh/customization/hooks.md`(163 行);线上 https://moonshotai.github.io/kimi-code/zh/customization/hooks.html |
-| 解析器包是否有更新 | `git log -- packages/tree-sitter-bash` -- 历史应仍只有 e55608845 一笔 |
+| 解析器包是否有更新 | `git log -- packages/tree-sitter-bash` -- 历史应为 e55608845 与 ca5cc7621 两笔 |
 | 解析器行为契约/预算/差异 | `packages/tree-sitter-bash/README.md`(273 行) |
 | 本仓拷贝与官方对账 | `sha256sum .kimi-code/hooks/tree-sitter-bash.mjs` 对 `7448adb3...`;官方 dist 是构建产物(不入 git),需官方仓本地构建后对账 |
 | 本仓拦截实况 | `logs/hook-拦截日志-请勿删除.md`(每次拦截追加一行:时间/区域/规则/命令/原因) |
+| 本仓判定层故障实况 | `logs/hook-故障日志-请勿删除.md`(每次故障一行:时间/exit/stderr 摘要/命令/会话/处置;未通知消费与提示在 crash-notice.sh) |
 | tree-sitter 源码面(文件行数/深度常量) | `wc -l packages/tree-sitter-bash/src/*.ts`;深度常量 `grep -rn "MAX_.*DEPTH" packages/tree-sitter-bash/src/` |
 | 官方权限判定文件(名单对照源) | `packages/agent-core-v2/src/features/tower/bashGuard.ts` 加 `packages/agent-core-v2/src/agent/permissionPolicy/policies/dangerous-command-ask.ts` |
 
