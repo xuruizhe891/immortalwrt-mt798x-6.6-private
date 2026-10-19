@@ -49,7 +49,7 @@ CASES = [
     # --- extractOptionNums: 粘连/等号/前驱/引号前驱/非截断选项不收 ---
     dict(desc='grep -m粘连形态命中截断', cmd='grep -m5 foo f',
          fields={'action': 'discipline', 'region': 13,
-                 'label': 'grep/rg -m 匹配数截断', 'reason': '证据筛选'}),
+                 'label': 'grep/rg -m 匹配数截断', 'reason': '证据截断'}),
     dict(desc='grep --max-count等号形态命中截断', cmd='grep --max-count=5 foo f',
          fields={'action': 'discipline', 'region': 13, 'label': 'grep/rg -m 匹配数截断'}),
     dict(desc='引号前驱选项去引号后取值命中', cmd='grep "-m" 5 foo f',

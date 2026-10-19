@@ -166,7 +166,7 @@ const FORMS = {
   headTailNoNumber: { ...G_TRUNC, region: R.EVIDENCE, tpl: TPL.evidenceTruncate, label: (name) => `${name} 无数字参数` },
   headTailLines: { ...G_TRUNC, region: R.EVIDENCE, tpl: TPL.evidenceTruncate, label: (name, n) => `${name} -${n} 截断` },
   grepInvert: { ...G_FILTER, region: R.EVIDENCE, tpl: TPL.evidenceFilter, label: 'grep/rg -v 排除式筛选' },
-  grepMaxCount: { ...G_TRUNC, region: R.EVIDENCE, tpl: TPL.evidenceTruncate, reason: '证据筛选', label: 'grep/rg -m 匹配数截断' },
+  grepMaxCount: { ...G_TRUNC, region: R.EVIDENCE, tpl: TPL.evidenceTruncate, label: 'grep/rg -m 匹配数截断' },
   cutChars: { ...G_TRUNC, region: R.EVIDENCE, tpl: TPL.evidenceTruncate, label: (name) => `${name} -c 字符截断` },
   cutFields: { ...G_TRUNC, region: R.EVIDENCE, tpl: TPL.evidenceTruncate, label: (name) => `${name} -f 字段截断` },
   awkDisabled: { ...G_DISABLED, region: R.EVIDENCE, tpl: TPL.disabledTool, label: 'awk 整命令禁用' },
@@ -184,6 +184,9 @@ const FORMS = {
 };
 // hit: 记录一次命中 -- 形态定全部元数据, labelArgs 只喂 label 模板(空参形态直接用固定串);
 //   降级表项不走本函数(fallbackDeny 独立 push, 无模板不产文案段).
+// 桶内条目字段(一次命中的记录形态, hit 写入/finalDecision 消费): region 协议号 / label 形态标识
+//   短句(归并拼接展示用) / reason 短分类 / kind 形态标识四值之一(空串为非纪律类命中) /
+//   priority 桶内展示序(数值仅排序) / tpl 文案模板(finalDecision 按它生成 text 段).
 function hit(form, ...labelArgs) {
   const label = typeof form.label === 'function' ? form.label(...labelArgs) : form.label;
   hits[form.action].push({ region: form.region, label, reason: form.reason, kind: form.kind, priority: form.priority, tpl: form.tpl });
@@ -665,6 +668,8 @@ function judgeRemote(ctx) {
 // 命中点:本族 stage 一处(judgePipelineExec).无命令形态 judge(curl/wget 单命令放行,
 //   见 REMOTE 族注);降级表项 FALLBACK_PIPE_EXEC(命令词级判定, 粗粒度 -- 下载工具词出现即拦);
 //   降级不覆盖项为已知面, 理由见 FALLBACK_TABLE 注释.
+// 已知面: plCmds 取 pipeline 全部 command 后代(含命令替换内 command), 管道位置序列轻度
+//   过收集 -- 只增不漏(误拦方向), 登记不改.
 // 实现:
 //   1. 遍历语法树全部 pipeline 节点;
 //   2. 对每个 pipeline 取命令名序列 plNames;
@@ -986,7 +991,7 @@ function judgeGit(ctx) {
       return;
     }
   }
-  }
+}
 // 降级按命令词级判定(粗粒度): git 词出现即拦, 不区分子命令与参数的风险差异(用户 2026-10-18 裁决).
 // 降级表项见共享层降级表区域(本族表项 FALLBACK_GIT 在彼处登记)
 
@@ -1362,7 +1367,9 @@ const DEFAULT_JUDGES = [judgePriv, judgeRemote, judgeSystem, judgeStorage, judge
 //   COMMAND_RULES/DEFAULT_JUDGES 全族判定, 与顶层同判据(一致性原则 -- 顶层 reboot 拦而
 //   find -exec reboot 放行的缺口由此消除), 不维护内层专属危险名单; ctx.redirs 恒空(内层无独立
 //   重定向上下文, 重定向归属由 redirsOf/judgeNestedWrite 按树形处理); 递归安全(find -exec find
-//   形态) -- 命令位切片严格变短; sudo/doas 链内剥穿语义不变(找真实命令判危险, 提权命中与否待裁决).
+//   形态) -- 命令位切片严格变短; sudo/doas 链内剥穿找真实命令判危险, 命令位链上的提权词同时
+//   命中 privilege(与顶层 judgePriv 同语义, 归并后 refer_user 优先; 已定案: refer_user 判据
+//   是授权, sudo 恒触发授权轴).
 function dispatchInner(name, args) {
   const ctx = { name, args, redirs: [], cmdText: '', root: null, allCmds: [], hasSubstitution: false, gitlogSeen: false };
   const judges = COMMAND_RULES.get(name) ?? DEFAULT_JUDGES;
@@ -1409,7 +1416,11 @@ function analyze(cmdText) {
     }
   }
 
-  // 统一上下文(judge/stage 共用)
+  // 统一上下文(judge/stage 共用) -- 字段清单(dispatchInner 构造的内层 ctx 同形, redirs 恒空):
+  //   name 命令名(经 commandNameOf/commandAt 归一) / args 参数节点数组(argsOf 产物) /
+  //   redirs 写方向重定向目标数组(redirsOf 产物, textOf 去引号) / cmdText 原始命令串(文案模板用) /
+  //   root 语法树根(阶段三跨命令 stage 遍历用) / allCmds 全部 command 节点(组合筛选用) /
+  //   hasSubstitution 是否含命令替换节点(阶段一) / gitlogSeen 同管道 git log 场景标记(EVIDENCE 阈值分档用).
   const ctx = { name: '', args: [], redirs: [], cmdText, root, allCmds, hasSubstitution, gitlogSeen: false };
 
   // ==== 阶段一:命令替换全局 ====
@@ -1459,7 +1470,7 @@ function analyze(cmdText) {
   // ==== 阶段三:跨命令判定 ====
   // 单命令内判定(阶段二)覆盖不到的组合形态,按顺序执行(顺序 = 数组顺序):
   //   裸重定向(OVERWRITE 族)→ 管道远程执行(PIPE_EXEC 族)→ 组合筛选(EVIDENCE 族)→
-  //   heredoc 解释器(CODE_EXEC 族).
+  //   heredoc 解释器(CODE_EXEC 族)→ 嵌套内写入(WRITE 族).
   judgeBareRedirect(ctx);
   judgePipelineExec(ctx);
   judgeFilterCombo(ctx);

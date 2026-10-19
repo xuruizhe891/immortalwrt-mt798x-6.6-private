@@ -15,12 +15,14 @@
 #   bash-analyzer.mjs = node 分析器（tree-sitter-bash 语法树 + 全规则表驱动）——
 #   词法分析层从手写状态机替换为官方语法解析器：
 #   官方 kimi-code 仓库 packages/tree-sitter-bash（built for agent-side command
-#   permission analysis;来源提交 e55608845(2026-07-28,PR #2016)。
+#   permission analysis; 来源提交 e55608845(2026-07-28, PR #2016)与 ca5cc7621(2026-09-03, 扫描层修复).
 #   拷贝为同目录 tree-sitter-bash.mjs(MIT 许可;hash/来源/同步状态/行为契约详见同目录 AGENTS.md)。
 #   引号/heredoc/命令替换/绝对路径由语法树天然正确处理。
 # 已知漏洞面（诚实声明，不伪装完美）：
-#   - fail-open:hook 异常/超时 = 放行(官方设计) -- hook 自身 bug 就是安全漏洞, 可靠性第一.
-#     持续性: 环境不变则持续放行, 静默无拦截日志, 发现途径是拦截日志长期无新增; 需修环境才恢复.
+#   - fail-open:hook 超时/自身死亡 = 放行且无痕(官方设计) -- hook 自身 bug 就是安全漏洞, 可靠性第一.
+#     判定层故障(node 异常/无 node/输出不可解析)已非静默: 崩溃检测留痕故障日志并按 HOOK_CRASH_MODE
+#     两态处置(block 默认拦截当下可见 / pass 放行留痕由 crash-notice.sh 延迟提示).
+#     仍无痕的面: sh 层崩溃(退出码非 0 非 2)与 hook 超时 -- 自救覆盖不了, 发现途径是拦截日志长期无新增.
 #   - 解析降级: tree-sitter 预算耗尽(aborted)时用正则扫描关键危险模式(降级备用), 宁拦勿放.
 #     单次性: 每条命令独立解析独立降级, 不需重启, 下一条命令即恢复.
 #   - 语义边界:find -exec / xargs 内层命令经 dispatchInner 全族判定(与顶层同判据);
@@ -63,7 +65,8 @@ WINDOW_SEC=300                          # 备份新鲜度窗口（秒）
 WINDOW_STATE_SEC=7200                   # 状态文件硬窗口 3600-7200 秒(取 7200 秒即 2 小时为上限;下限 3600 秒为可调预留)
 HOOK_STATE_DIR="${HOOK_STATE_DIR:-/home/rz/.kimi-code/hooklogs}"  # 系统层级一会话一文件目录（按 session_id 分文件，会话隔离）
 HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
-ANALYZER="$HOOK_DIR/bash-analyzer.mjs"
+# HOOK_ANALYZER 测试隔离口(与 HOOK_LOG_FILE 同族):指向替代分析器脚本以注入故障形态, 生产不设
+ANALYZER="${HOOK_ANALYZER:-$HOOK_DIR/bash-analyzer.mjs}"
 
 JSON=$(cat)
 
@@ -92,6 +95,10 @@ event=$(payload_field hook_event_name)
 cmd=$(payload_field command)
 tool=$(payload_field tool_name)
 session=$(payload_field session_id)
+# 会话短标识(留痕定位用): session_id 形如 session_<uuid>, 去 session_ 前缀取 UUID 头 8 位
+#   (直接取前 8 位会恒得字面量 session_ 无定位价值); 无前缀格式原样取 8 位
+SESSION_SHORT="${session#session_}"
+SESSION_SHORT="${SESSION_SHORT:0:8}"
 
 # ============ 事件分流：Stop（官方阻断会话模式） ============
 # 语义（官方 hooks.md + externalHooksService.ts 的 Stop 处理段）：模型准备结束本轮时触发，
@@ -266,9 +273,29 @@ record_allow() {  # record_allow <依据描述>
     log_cmd=$(printf '%s' "$log_cmd" | tr '\n' ' ' | tr -s ' ')
     mkdir -p "$REPO_ROOT/logs" 2>/dev/null || true
     printf '%s | allow-backup | 依据: %s | 命令: %s | ts=%s 会话=%s | 区域%s=%s\n' \
-      "$(date '+%Y-%m-%d %H:%M:%S')" "$desc" "$log_cmd" "$(date +%s)" "${session:0:8}" \
+      "$(date '+%Y-%m-%d %H:%M:%S')" "$desc" "$log_cmd" "$(date +%s)" "${SESSION_SHORT}" \
       "$region" "$(region_desc "$region")" >> "$ALLOW_LOG" 2>/dev/null || true
   fi
+}
+# 判定层故障留痕: node 异常退出/无 node/空输出等 sh 仍活着的故障形态(判定层已死无法自救, 处置在外壳层).
+# 独立故障日志, 不混入拦截日志(其语义是拦截留痕)与放行日志(其语义是 backup_gate 依据). 测试隔离用 HOOK_FAULT_LOG_FILE.
+FAULT_LOG="${HOOK_FAULT_LOG_FILE:-$REPO_ROOT/logs/hook-故障日志-请勿删除.md}"
+crash_record() {  # crash_record <node退出码> <故障摘要> -- 追加一行; 写失败不阻断后续处置
+  local log_cmd="$cmd"
+  log_cmd=$(printf '%s' "$log_cmd" | tr '\n' ' ' | tr -s ' ')
+  mkdir -p "$REPO_ROOT/logs" 2>/dev/null || true
+  printf '%s | 判定层故障 | exit=%s | 故障摘要: %s | 命令: %s | ts=%s 会话=%s | 处置=%s\n' \
+    "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$log_cmd" "$(date +%s)" "${SESSION_SHORT}" \
+    "${HOOK_CRASH_MODE:-block}" >> "$FAULT_LOG" 2>/dev/null || true
+}
+# 判定层故障统一处置(空输出与输出不可解析两形态共用): 留痕 + HOOK_CRASH_MODE 两态(block 拦截/pass 放行)
+fault_handle() {  # fault_handle <形态描述> <故障摘要>
+  crash_record "$node_rc" "$1; $2"
+  if [ "${HOOK_CRASH_MODE:-block}" = "block" ]; then
+    printf '%s\n' "判定层故障: $1(node 退出码 ${node_rc}), 命令已拦截. 影响: 本条命令未经安全判定, 故障期间 Bash 工具命令均被拦截. 处置: 停止其他动作, 直接向用户反馈判定层崩溃与上述影响, 后续处理由用户决定. 留痕: logs/hook-故障日志-请勿删除.md" >&2
+    exit 2
+  fi
+  exit 0
 }
 # 区域文字解释(留痕行末尾给人看; 协议数字仍是主键, 与判定层 R 表语义对齐)
 # 维护指引: mjs 的 R 表新增 region 协议值时, 必须同步在本函数追加对应文字行 --
@@ -296,12 +323,12 @@ region_desc() {
 
 intercept_exit() {
   if [ "${HOOK_LOG:-1}" != "0" ]; then
-    # 留痕格式: 命令完整不截断只压换行; 带 kind/ts/会话尾缀, 区域文字解释放行末尾
+    # 留痕格式: 命令完整不截断只压换行; 带 kind/ts/会话短标识(去 session_ 前缀的 UUID 头 8 位), 区域文字解释放行末尾
     local log_cmd="$cmd"
     log_cmd=$(printf '%s' "$log_cmd" | tr '\n' ' ' | tr -s ' ')
     printf '%s | %s | %s | 命令: %s | %s | kind=%s | ts=%s 会话=%s | 区域%s=%s\n' \
       "$(date '+%Y-%m-%d %H:%M:%S')" "$act" "$2" "$log_cmd" "$3" "$kind" \
-      "$(date +%s)" "${session:0:8}" "$1" "$(region_desc "$1")" >> "$LOG_FILE" 2>/dev/null || true
+      "$(date +%s)" "${SESSION_SHORT}" "$1" "$(region_desc "$1")" >> "$LOG_FILE" 2>/dev/null || true
   fi
   exit 2
 }
@@ -313,9 +340,17 @@ intercept_exit() {
 #   的 jq/sed 分支与本注释、以及 mjs 文件头协议注释; text 必须保持 JSON 末位 -- 本文件 sed
 #   提取 text 贪婪取行尾最后引号依赖该顺序(改字段序时同步改提取正则)
 # fail-open 备用行为：node 不可用 / 分析器异常 / 输出不可解析 → 放行（与官方 hook 设计一致）
-ANALYSIS=$(printf '%s' "$cmd" | node "$ANALYZER" 2>/dev/null)
+# 崩溃检测: 捕获 node 退出码与 stderr 摘要(旧版 2>/dev/null 丢弃 stderr 且不取退出码, 崩溃三信息源全丢).
+# 空输出即判定层未产生协议输出(node 异常退出/node 不存在/异常空输出), 按故障处置并留痕.
+err_tmp=$(mktemp)
+ANALYSIS=$(printf '%s' "$cmd" | node "$ANALYZER" 2>"$err_tmp")
+node_rc=$?
+node_err=$(tr '\n' ' ' < "$err_tmp")
+node_err="${node_err:0:200}"
+rm -f "$err_tmp"
 if [ -z "$ANALYSIS" ]; then
-  exit 0
+  # HOOK_CRASH_MODE: block=故障即拦截(默认, 防线失效宁拦勿放); pass=故障放行留痕(提示由 crash-notice.sh 延迟补).
+  fault_handle "bash-analyzer.mjs 未产生判定输出" "$node_err"
 fi
 
 analysis_field() {  # analysis_field <field> -- 从 $ANALYSIS 提取字段值, 单一来源(协议字段全含, 能力面覆盖七个字段; 主流程当前只取 action/region/label/reason/kind/text, degraded 分支保留供消费方使用)
@@ -346,7 +381,10 @@ act=$(analysis_field action)
 region=$(analysis_field region)
 label=$(analysis_field label)
 reason=$(analysis_field reason)
-[ -z "$act" ] && act="allow"
+if [ -z "$act" ]; then
+  # 输出非空但 action 不可提取(非 JSON 垃圾/截断输出) -- 判定层输出不可解析, 与空输出同族按故障处置
+  fault_handle "bash-analyzer.mjs 输出不可解析" "输出摘要: ${ANALYSIS:0:120}"
+fi
 text=$(analysis_field text)
 kind=$(analysis_field kind)
 

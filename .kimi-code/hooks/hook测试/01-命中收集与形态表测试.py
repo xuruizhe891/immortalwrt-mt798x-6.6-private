@@ -41,10 +41,10 @@ CASES = [
     dict(desc='kind取值disabled', cmd='sed -n 1p f', fields={
         'action': 'discipline', 'region': 13, 'kind': 'disabled', 'label': 'sed 整命令禁用',
         'reason': '证据截断'}, text_in=['sed/awk 的风险面']),
-    # --- 组展开覆盖差异(G_TRUNC 上覆盖 reason) ---
-    dict(desc='grepMaxCount组内覆盖reason为证据筛选', cmd='grep -m 5 foo f', fields={
+    # --- 组展开继承(G_TRUNC 组 reason 随组为证据截断) ---
+    dict(desc='grepMaxCount命中截断reason随组归证据截断', cmd='grep -m 5 foo f', fields={
         'action': 'discipline', 'region': 13, 'kind': 'truncate',
-        'label': 'grep/rg -m 匹配数截断', 'reason': '证据筛选'}),
+        'label': 'grep/rg -m 匹配数截断', 'reason': '证据截断'}),
     # --- 多命中拼接与归并(kind/region/reason 取归并后首命中: 同优先级保持先中序, 高优先级排前) ---
     dict(desc='同桶两条命中以分号拼接且首命中为先中者', cmd='grep -v foo f | head -5', fields={
         'action': 'discipline', 'kind': 'filter'},
