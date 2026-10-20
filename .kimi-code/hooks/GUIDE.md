@@ -1,7 +1,7 @@
 # hook 文件组维护与阅读手册
 
 > 定位:本目录(`.kimi-code/hooks/`)的完整手册 -- 官方机制的功能限制(官方文档+官方源码双重证据)与本仓 hook 文件组(`01-bash-guard.sh` 外壳 / `bash-analyzer.mjs` 判定层 / `crash-notice.sh` 故障提示层 -- 现役测试为 hook测试/ 分区测试, 见 2.1)的阅读与维护方法.浓缩进场规则在同目录 `AGENTS.md`(改动本目录任何文件前必读);本手册是完整版.
-> 证据纪律:官方机制结论全部标注官方文件路径与行号(官方仓库 `/home/rz/Openwrt Developer/kimi-code`,查证时点 HEAD `5eb8acd22`,2026-10-19 当次;tree-sitter 源码面与官方判定文件为 2026-10-19 当次);本仓结构结论标注本仓文件行号(2026-10-19 崩溃提示机制实施后当次实测:sh 454 行 / mjs 1497 行 / crash-notice.sh 56 行 / tree-sitter 4306 行 / 分区测试 18 文件 411 条(当次 wc 与实跑)).行号会漂移 -- 引用前当次 grep/Read 复核,不凭本手册的数字.
+> 证据纪律:官方机制结论全部标注官方文件路径与行号(官方仓库 `/home/rz/Openwrt Developer/kimi-code`,查证时点 HEAD `5eb8acd22`,2026-10-19 当次;tree-sitter 源码面与官方判定文件为 2026-10-19 当次);本仓结构结论标注本仓文件行号(2026-10-21 当次实测:sh 458 行 / mjs 1526 行 / crash-notice.sh 56 行 / tree-sitter 4306 行 / 分区测试 18 文件 426 条(当次 wc 与实跑)).行号会漂移 -- 引用前当次 grep/Read 复核,不凭本手册的数字.
 > 知识来源:官方源码第一,官方文档第二,历史手册(`tmp/ai-sessions/hook文档中转-20260820/` 下 0814 变更历史与 0815 维护指南,非永久保留物)只作线索;本手册吸收其有效知识并全部经当次复核.
 > 节导览:1 官方机制与功能限制 / 2 hook 文件组结构 / 3 阅读路径 / 4 维护规程(含修补方法论) / 5 已知边界与失败模式(事故完整记录) / 6 设计决策与用户裁决链 / 7 变更历史脉络 / 8 证据出处与查证命令.
 
@@ -145,7 +145,7 @@ dist 打包只含 `dist/index.mjs`(package.json 的 files 仅 `["dist"]`) -- 权
 
 ## 2. 本仓 hook 文件组的结构
 
-> 本节回答"我们的代码长什么样".行号为 2026-10-19 崩溃提示机制实施后当次实测(sh 454 / mjs 1497 / crash-notice.sh 56 / tree-sitter 4306 行, 分区测试 411 条(2026-10-19 当次 wc)),漂移后以当次 grep 为准.
+> 本节回答"我们的代码长什么样".行号为 2026-10-21 当次实测(sh 458 / mjs 1526 / crash-notice.sh 56 / tree-sitter 4306 行, 分区测试 426 条(2026-10-21 当次 wc)),漂移后以当次 grep 为准.
 
 ### 2.1 文件地图与数据流
 
@@ -153,17 +153,17 @@ dist 打包只含 `dist/index.mjs`(package.json 的 files 仅 `["dist"]`) -- 权
 config.toml [[hooks]] 两条(PreToolUse matcher ^Bash$ timeout 599 / UserPromptSubmit timeout 5 指向 crash-notice.sh)
         |  PreToolUse: stdin JSON
         v
-01-bash-guard.sh(外壳,454 行)
+01-bash-guard.sh(外壳,458 行)
         |  printf ... cmd ... | node bash-analyzer.mjs(捕获退出码与 stderr; 空输出=判定层故障, 按 HOOK_CRASH_MODE 两态处置并写故障日志)
         v
-bash-analyzer.mjs(判定层,1497 行) -- import ./tree-sitter-bash.mjs(官方解析器 dist 拷贝,4306 行,不改)
+bash-analyzer.mjs(判定层,1526 行) -- import ./tree-sitter-bash.mjs(官方解析器 dist 拷贝,4306 行,不改)
         |  stdout JSON {action, region, label, reason, kind, degraded, text} 或 {action:"allow", degraded}
         v
 01-bash-guard.sh 裁决(case 字面量分派 refer_user/deny/backup_gate/discipline;backup_gate 由外壳做备份校验)
         拦截 = exit 2 + stderr 输出判定层 text + 拦截日志 + 写状态文件;放行 = exit 0
         |  Stop 事件(当前未注册, 代码保留): 读状态文件有本会话未消费记录 -> exit 2 + text 注入
         v
-hook测试/ 分区测试(18 文件 411 条, 代码区一文件; 旧测试集 test-hooks.sh 已清理, 现役验收唯一依据)
+hook测试/ 分区测试(18 文件 426 条, 代码区一文件; 旧测试集 test-hooks.sh 已清理, 现役验收唯一依据)
 
 UserPromptSubmit 通道(延迟提示): crash-notice.sh(提示层,56 行) 读故障日志未通知记录 -> stdout 提示文本(官方经 hookParts 进上下文并 dispatch HookResult 事件) -> 写已通知时间戳防重复;显示形态分客户端(TUI 独立条目 / web 为 <hook_result> 原文标签, 见 5.1)
 ```
@@ -177,7 +177,7 @@ UserPromptSubmit 通道(延迟提示): crash-notice.sh(提示层,56 行) 读故�
 - `AGENTS.md` -- 浓缩进场规则(自动注入);本手册是完整版.
 - `*.bak-*` / `*.copy-*` -- 历史快照与工作副本,未跟踪,非现役;现役以无后缀文件为准.
 
-### 2.2 `01-bash-guard.sh` 外壳分段导读(454 行, 2026-10-19 崩溃提示机制实施后当次)
+### 2.2 `01-bash-guard.sh` 外壳分段导读(458 行, 2026-10-21 当次)
 
 | 段 | 行号(当次) | 干什么 |
 |---|---|---|
@@ -186,23 +186,23 @@ UserPromptSubmit 通道(延迟提示): crash-notice.sh(提示层,56 行) 读故�
 | payload 读入与会话短标识 | 71-101 | JSON=$(cat) 加 payload_field 四字段提取(jq/sed 双路径单一来源, 新增字段只加 case 分支)加 SESSION_SHORT(去 session_ 前缀取 UUID 头 8 位, 留痕定位用) |
 | 状态文件路径与提取 | 103-165 | state_file_path 决策(118),writeback 写回,extract_field 字段提取(jq/sed 双路径, text 贪婪取末字段依赖其 JSON 末位) |
 | Stop 消费(未启用) | 167-232 | 逐行消费四分支:本会话窗口内注入 text 并 exit 2 / 窗口外静默清理 / 异会话保留 / 损坏行清理 |
-| 拦截日志与留痕函数 | 236-334 | record_veto 状态文件七字段(246)/record_allow backup 放行依据(270)/crash_record 判定层故障留痕(283, 摘要含形态描述)/fault_handle 故障统一处置(292, 留痕加 HOOK_CRASH_MODE 两态)/region_desc 区域 1-15 文字(303)/intercept_exit 拦截日志(324, 会话短标识) |
-| 调分析器与崩溃检测 | 336-354 | ANALYSIS 调用捕获 node 退出码与 stderr 摘要(345-346);空输出=判定层故障 -> fault_handle(未产生判定输出形态) |
-| analysis_field 七字段提取 | 356-389 | jq/sed 双路径;act 提取空(输出不可解析, 非 JSON 垃圾) -> fault_handle(输出不可解析形态, 不再静默回退 allow) |
-| 裁决 case | 391-454 | 拦截三档(refer_user/deny/discipline)同骨架合并一枝, 输出判定层 text;backup_gate 三态校验(未挂载/无备份/超窗口);`*)` 兜底 fail-open;exit 0(454) |
+| 拦截日志与留痕函数 | 236-338 | record_veto 状态文件七字段(250)/record_allow backup 放行依据(274)/crash_record 判定层故障留痕(287, 摘要含形态描述)/fault_handle 故障统一处置(296, 留痕加 HOOK_CRASH_MODE 两态)/region_desc 区域 1-15 文字(307)/intercept_exit 拦截日志(328, 会话短标识) |
+| 调分析器与崩溃检测 | 340-358 | ANALYSIS 调用捕获 node 退出码与 stderr 摘要(349-350);空输出=判定层故障 -> fault_handle(未产生判定输出形态) |
+| analysis_field 七字段提取 | 360-393 | jq/sed 双路径;act 提取空(输出不可解析, 非 JSON 垃圾) -> fault_handle(输出不可解析形态, 不再静默回退 allow) |
+| 裁决 case | 395-458 | 拦截三档(refer_user/deny/discipline)同骨架合并一枝, 输出判定层 text;backup_gate 三态校验(未挂载/无备份/超窗口);`*)` 兜底 fail-open;exit 0(458) |
 
 外壳设计要点:全部字段提取走双路径(jq 优先,sed 备用);backup_gate 的备份校验只在外壳做(判定层无文件系统能力),所以降级表对 backup 类命令拦死(降级时无校验能力, 宁拦勿放);PreToolUse 与 Stop 消费的文案同源(判定层 text 字段, 单一文案两通道). 外壳自带文案仅两处且都是 sh 独有信息:backup_gate 三态(校验结果)与判定层故障提示(分析器死活状态, 崩溃检测段) -- "文案生成在判定层"的例外, 理由见 4.3.
 
 维护注意 (三提取函数同构, 维护时逐处核对): payload_field/extract_field/analysis_field 各自是其数据源 (payload/状态行/分析器输出) 的字段定义单一来源, 同构的是 jq/sed 双路径分派骨架; bash 间接层的失败模式比重复更隐蔽 (见事故 8), 骨架维持三份不归一. 加字段时三个函数各加一个 case 分支 (jq 路径与 sed 路径都要), 漏一处即该数据源缺字段; 改提取方式只改对应函数.
 
-### 2.3 `bash-analyzer.mjs` 判定层导读(1497 行, 危险族轴心, 2026-10-19 当次)
+### 2.3 `bash-analyzer.mjs` 判定层导读(1526 行, 危险族轴心, 2026-10-21 当次)
 
 组织结构一句话:**共享层集中全部可复用机制(TPL 文案表/FORMS 形态表/R 协议号/命中收集/树提取/参数工具/命令位定位/git 子命令提取/阈值/降级表区域), 15 个危险族各一章(按 region 协议数字 1-15 序)各集中该族判定(judge 加非分派 stage 加降级表指针), 主流程三阶段编排;文案生成在判定层(TPL), 外壳只执行 text.**
 
 | 区 | 内容 |
 |---|---|
 | 头注 | 输出协议七字段与跨文件同步要求/数据流/共享层表清单/15 族口径/拦截级别语义 |
-| 共享层 | TPL 17 模板(文案唯一出处)/R 协议号 1-15(含细分名)/hits 四桶与裁决序(桶内条目字段清单在 hit 注释)/FORMS 51 形态(命中元数据单点定义)/hit 与 finalDecision(桶内归并加展示优先级加 text 生成)/降级表区域(10 组表项 + fallbackDeny 构造)/树提取(argsOf/commandNameOf/redirsOf)/参数工具(textOf/wordTexts/数字提取双函数(extractNums/extractOptionNums)/isBelowThreshold 阈值 300 与 50)/git 子命令提取(gitSubcmdIdx/gitSubcmd/isGitLogCmd)/命令位定位(commandAt 名单法) |
+| 共享层 | TPL 17 模板(文案唯一出处)/R 协议号 1-15(含细分名)/hits 四桶与裁决序(桶内条目字段清单在 hit 注释)/FORMS 51 形态(命中元数据单点定义)/hit 与 finalDecision(桶内归并加展示优先级加 text 生成)/降级表区域(11 组表项 + fallbackDeny 构造)/树提取(argsOf/commandNameOf/redirsOf)/参数工具(textOf/wordTexts/数字提取双函数(extractNums/extractOptionNums)/isBelowThreshold 阈值 300 与 50)/git 子命令提取(gitSubcmdIdx/gitSubcmd/isGitLogCmd)/命令位定位(commandAt 名单法)/查询豁免(isHelpQuery/isCommandQuery)/删除族词表(DESTROY_CMDS/FIND_EXEC_ACTIONS, 族 6 判定与降级词表与对齐测试共用) |
 | 15 个族章 | 每族统一格式:族注(防什么/级别理由/命中点/降级指针)+ 判定函数; dd 与 perl 与 git 双挂分派 |
 | 分派表 | COMMAND_RULES(命令名到 judge 数组, 双挂形态按数组序执行)+ DEFAULT_JUDGES(未登记命令走 PRIV/REMOTE/SYSTEM/STORAGE/KILL/OVERWRITE 六族) |
 | 主流程 | 解析(aborted 走降级分支置 degraded)-> 阶段一命令替换全局 -> 阶段二逐命令分派(空名动态 deny/查询豁免/执行器剥链) -> 阶段三跨命令六 stage -> hasError 补扫(置 degraded) -> finalDecision |
@@ -211,12 +211,12 @@ UserPromptSubmit 通道(延迟提示): crash-notice.sh(提示层,56 行) 读故�
 读代码的三个入口:
 
 1. **region 数字是跨进程协议**:外壳按"区域N"写拦截日志,值不可变;代码内用 R 常量名(DESTROY_TRUNCATE/GIT_PUSH/GIT_CLEAN 等细分名值同协议数字, 注释如实声明).
-2. **命中收集语义**:hit(FORMS.形态, label 实参) 只写形态名, action/region/kind/priority/reason/模板全部取自 FORMS 表;finalDecision 桶序定裁决(refer_user>deny>backup_gate>discipline), 桶内按展示优先级归并--同 kind 同 label 重复合并, 多命中以 "; " 拼接, 协议字段取归并后首命中.
+2. **命中收集语义**:hit(FORMS.形态, label 实参) 只写形态名, action/region/kind/priority/reason/模板全部取自 FORMS 表;finalDecision 桶序定裁决(refer_user>deny>backup_gate>discipline), 桶内按展示优先级归并--同 kind 同 label 重复合并, 多命中以 "; " 拼接, 协议字段取归并排序后的第一条.
 3. **双路径设计**:正常路径(语法树判定)+ 降级路径(aborted 时 FALLBACK_TABLE 扫原始串, 宁拦勿放)+ hasError 补扫(畸形树判定后追加降级表扫描); degraded 在进入任一降级路径时即置位(裁决 A, allow 也带).降级与主表的语义对齐由强制降级用例(ANALYZER_MAX_NODES=1)逐表项锁定.
 
-### 2.4 测试体系(2026-10-19 当次)
+### 2.4 测试体系(2026-10-21 当次)
 
-- **分区测试 `hook测试/`(现役主力验收)**:18 个文件按代码区一文件(mjs 十四区 + sh 四区含判定层故障处置, 当次实跑合计 411 条).纪律:每用例断言 returncode=0 且 stdout 可解析为含 action 的 JSON(防分析器崩溃 fail-open 假通过);危险与正当成对;降级用例逐 FALLBACK_TABLE 表项配形.跑法:`cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done`.
+- **分区测试 `hook测试/`(现役主力验收)**:18 个文件按代码区一文件(mjs 十四区 + sh 四区含判定层故障处置, 当次实跑合计 426 条).纪律:每用例断言 returncode=0 且 stdout 可解析为含 action 的 JSON(防分析器崩溃 fail-open 假通过);危险与正当成对;降级用例逐 FALLBACK_TABLE 表项配形.跑法:`cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done`.
 - **行为对照**:改前基线逐条对照(83 条行为对照加 16 条降级对照, 覆盖四桶与降级全表项;对照脚本断言 returncode 与 JSON 可解析, 白名单登记有意变化).
 - **真实链路四步**(签字环节):见 4.6 节, 改动 config.toml 或 hook 文件后不可省.
 - **链路执行耗时(性能测试)**: 超时对官方是 fail-open 放行, 对本仓是防线失效 -- 执行耗时是安全指标. 改动判定层/外壳后实测单次链路耗时(mjs 单独/强制降级 ANALYZER_MAX_NODES=1/hasError 补扫/sh 端到端), 对照 config timeout 599 秒与官方 30 秒; 基线与测法见 AGENTS 定位与测试方法论节.
@@ -242,16 +242,16 @@ UserPromptSubmit 通道(延迟提示): crash-notice.sh(提示层,56 行) 读故�
 
 ### 3.2 追一族危险的全部判定
 
-只看一族章.例:STORAGE 族(mjs:839 起) -- 族注写清防什么(mkfs/parted/fdisk/dd of=/dev/),级别理由(deny=毁备份的载体),命中点(judgeStorage 名单 + judgeDdStorage 的 dd 分支 + 降级表 FALLBACK_STORAGE),分派表挂法(`dd` 双挂 STORAGE+WRITE).一族三件套(judge/stage/fallback)在同一章内,不用全文跳.
+只看一族章.例:STORAGE 族(mjs 族 8 章) -- 族注写清防什么(mkfs/parted/fdisk/dd of=/dev/),级别理由(deny=毁备份的载体),命中点(judgeStorage 名单 + judgeDdStorage 的 dd 分支 + 降级表 FALLBACK_STORAGE),分派表挂法(`dd` 双挂 STORAGE+WRITE).一族三件套(judge/stage/fallback)在同一章内,不用全文跳.
 
 ### 3.3 追一个判定在降级路径的行为
 
-降级表项集中在共享层降级表区域(FALLBACK_族名, 族章留指针);主流程经 FALLBACK_TABLE 拼接(mjs:273 起) -- 拼接序保持迁移前相对序, 先命中者胜.判定降级行为时按命令词级语义读(降级粗粒度: 词出现即拦, 不做参数级细分, 与主表精确谓词的差异是有意取舍).
+降级表项集中在共享层降级表区域(FALLBACK_族名, 族章留指针);主流程经 FALLBACK_TABLE 拼接 -- 拼接序即表项检查顺序, 先命中者胜.判定降级行为时按单词级语义读(单词出现即拦, 不检查参数与语义, 与主表精细判定的差异是有意取舍).
 
 ### 3.4 追一个形态的全部元数据(FORMS 反查)
 
 命中形态的元数据(action/region/kind/priority/reason/tpl/label 模板)单点定义在 FORMS 表 -- 查"某形态拦成什么、用哪段文案"直接 grep FORMS 表一处可得, 不必读判定函数.
-桶内条目字段(region/label/reason/kind/priority/tpl)清单在 hit 函数注释;主流程 ctx 的八个字段清单在 analyze 构造处 -- 读 judge/stage 时先看这两处集中清单, 不逐函数拼凑.
+桶内条目字段(region/label/reason/kind/priority/tpl)清单在 hit 函数注释;主流程 ctx 的八个字段清单在 analyze 构造处(dispatchInner 的内层 ctx 是裁剪形态, 无 cmdText/root/allCmds) -- 读 judge/stage 时先看这两处集中清单, 不逐函数拼凑.
 组展开语义: 形态行 {...G_组, 字段:值} 继承组默认, 行内同名字段即覆盖 -- 改元数据时先看清继承与覆盖, 覆盖字段想清语义再写.
 
 ---
@@ -270,7 +270,7 @@ UserPromptSubmit 通道(延迟提示): crash-notice.sh(提示层,56 行) 读故�
 
 ### 4.2 改阈值/窗口/名单
 
-- mjs 侧:`THRESHOLD_LINES`(300,head/tail)/ `THRESHOLD_GITLOG`(50,git log)在共享层 isBelowThreshold 上方单一来源;名单(EXEC_WRAPPERS/INTERPRETERS/FILTER_TOOLS/WRITE_CMDS/INLINE_OPT/GIT_TABLE/STORAGE_FORMAT/STORAGE_PARTITION/PRIV_VALUE_OPTS/WRAP_VALUE_OPTS/CHAIN_PRIV/SUFFIX_START/KILL_SIGS/SYS_SUB)各有消费点注释 -- 改名单前先 grep 名单名确认全部消费点.
+- mjs 侧:`THRESHOLD_LINES`(300,head/tail)/ `THRESHOLD_GITLOG`(50,git log)在共享层 isBelowThreshold 上方单一来源;名单(EXEC_WRAPPERS/INTERPRETERS/FILTER_TOOLS/WRITE_CMDS/INLINE_OPT/GIT_TABLE/STORAGE_FORMAT/STORAGE_PARTITION/PRIV_VALUE_OPTS/WRAP_VALUE_OPTS/CHAIN_PRIV/SUFFIX_START/KILL_SIGS/SYS_SUB/DESTROY_CMDS/FIND_EXEC_ACTIONS)各有消费点注释 -- 改名单前先 grep 名单名确认全部消费点.
 - sh 侧:`WINDOW_SEC`(300 备份窗口)/ `WINDOW_STATE_SEC`(7200 状态窗口)/ 路径常量在 sh:39-66.
 - 阈值有边界用例(49/50,299/300),改后跑全量.
 
@@ -323,9 +323,9 @@ UserPromptSubmit 通道(延迟提示): crash-notice.sh(提示层,56 行) 读故�
 
 ### 5.1 当前已知边界(当次有效)
 
-- **fail-open 面(2026-10-19 崩溃提示机制实施后重写)**: 分层表述 -- 1) 分析器故障(空输出: node 异常退出/node 不存在)已不再静默放行: 外壳崩溃检测捕获(sh:334-350), crash_record 留痕故障日志, HOOK_CRASH_MODE 两态处置 -- block(默认)输出故障提示文案 exit 2(当下可见, 命令不执行)/ pass 放行留痕由 crash-notice.sh 延迟提示. 2) 仍 fail-open 无痕的面: sh 层崩溃(退出码非 0 非 2)整脚本死亡, 崩溃检测/留痕/提示全部失效(2026-10-19 实测: exit 1 注入时 mv -f 真执行且无任何痕, 自救覆盖不了 -- 死者不能自救, 发现途径仅剩拦截日志长期无新增的弱信号); hook 整体超时(config 599 秒)被 CLI 杀进程同样无痕; 非 JSON 垃圾输出(输出不可解析)已纳入故障处置(sh:384, 与空输出同走 fault_handle 留痕加两态, 2026-10-19 实施). 3) sh 语法错(退出码 2)反为阻断(官方按主动阻断处理, 命令不执行, 显示 bash 语法错误). hook 自身 bug 就是安全漏洞 -- 可靠性优先于拦截面.
+- **fail-open 面(2026-10-19 崩溃提示机制实施后重写)**: 分层表述 -- 1) 分析器故障(空输出: node 异常退出/node 不存在)已不再静默放行: 外壳崩溃检测捕获(sh 调分析器与崩溃检测段), crash_record 留痕故障日志, HOOK_CRASH_MODE 两态处置 -- block(默认)输出故障提示文案 exit 2(当下可见, 命令不执行)/ pass 放行留痕由 crash-notice.sh 延迟提示. 2) 仍 fail-open 无痕的面: sh 层崩溃(退出码非 0 非 2)整脚本死亡, 崩溃检测/留痕/提示全部失效(2026-10-19 实测: exit 1 注入时 mv -f 真执行且无任何痕, 自救覆盖不了 -- 死者不能自救, 发现途径仅剩拦截日志长期无新增的弱信号); hook 整体超时(config 599 秒)被 CLI 杀进程同样无痕; 非 JSON 垃圾输出(输出不可解析)已纳入故障处置(sh analysis_field 后 act 提取空分支, 与空输出同走 fault_handle 留痕加两态, 2026-10-19 实施). 3) sh 语法错(退出码 2)反为阻断(官方按主动阻断处理, 命令不执行, 显示 bash 语法错误). hook 自身 bug 就是安全漏洞 -- 可靠性优先于拦截面.
 - **故障提示的显示形态分客户端(2026-10-19 实测)**: crash-notice.sh 的提示经 UserPromptSubmit 进上下文, 两处同源显示 -- hookParts 的 `<hook_result>` 原文标签(消息流)与 HookResult 事件条目. TUI 两处都显示(事件条目格式化为 `● UserPromptSubmit hook` 加正文, session-event-handler.ts:605-628); web(vis/web MessageBubble.tsx)无 hook_result 标签解析也不消费 hook.result 事件, 只显示原文标签(内容可读, 外观为内部包装). web 端独立条目渲染需改官方代码(只读), 方向不可行.
-- **解析降级面 (单次性)**: aborted 时降级表只扫登记过的形态 (10 组表项), 未登记形态 (如证据截断类) 降级时不拦 -- 已知面; 正常 AI 命令触发降级的概率极低 (官方实测离预算约 4 个数量级). 单次性: 每条命令独立解析独立降级, 不需重启, 下一条命令即恢复. 两层降级的恢复方式不同, 文档与文案分开写, 不混为一谈.
+- **解析降级面 (单次性)**: aborted 时降级表只扫登记过的形态 (11 组表项), 未登记形态 (如证据截断类) 降级时不拦 -- 已知面; 正常 AI 命令触发降级的概率极低 (官方实测离预算约 4 个数量级). 单次性: 每条命令独立解析独立降级, 不需重启, 下一条命令即恢复. 两层降级的恢复方式不同, 文档与文案分开写, 不混为一谈.
 - **多级包装降级不覆盖**:FALLBACK_PIPE_EXEC 只认直接管道解释器与经单级执行器两形态(注释如实登记).
 - **rsync 判定面(当前完整状态)**:触发集合 = --delete 前缀族 + --del 别名 + --remove-source-files(发送端删源);豁免 = --dry-run/-n;`--force`/`--max-delete` 是删除族修饰(无独立删除动作)不在触发集合;主表逐参数判定,降级表谓词词边界化 -- 路径等参数值含选项字样不参与判定(拼接子串匹配已于 8/21 全部消除:git 族 48575793cc,kill/rsync 族同日).
 - **形态枚举不完**:`curl -XHEAD` 等罕见粘连,`sh -crm` 无引号粘连(与文件名形态无法区分)等 -- 登记不覆盖.
@@ -465,15 +465,17 @@ sudo 与拦死层的区别(设计理由):sudo 是**权限问题**(操作本身�
 | 参数位置解释器全词扫 | 2026-10-18:解释器词之后全扫 isShellCFlag, 与主流程 judgeCodeExec 同语义(隔一个选项不豁免) |
 | sh 裁决 case 合并 | 2026-10-19: refer_user/deny/discipline 三档同骨架合并一枝(零行为变更, 日志 act 取真实值), 三分支逐字重复按可维护性简化, 注释与本手册同步 |
 | 拦截面遗留项放弃处理 | 2026-10-19: 名单补齐(telinit/kexec 等), grep -c/-l/-o 扩拦, dd 豁免面对齐官方, .exe 归一四项经用户裁决放弃处理, 拦截面维持现状 |
-
 | grepMaxCount reason 统一 | 2026-10-19: reason 归证据截断(原组内覆盖证据筛选与 kind=truncate 打架), 随 G_TRUNC 组继承, 01/04 区断言同步 |
 | 日志会话短标识 | 2026-10-19: 留痕会话字段取去 session_ 前缀的 UUID 头 8 位(原取前 8 位恒得字面量 session_ 无定位价值, 实测 f3f9a67c 形态) |
 | 证据口径声明承接 | 2026-10-19: grep -c/-l/-o 全量摘要口径与截断样本声明写入仓库层 AGENTS.md 4.3 节(纪律层承接, hook 不拦此类) |
-
 | 测试时间语义澄清 | 2026-10-19: 测试时间指链路单次执行耗时(性能测试性质, 防超时 fail-open 失防线), 非测试套件运行时间; 两者分别登记, 链路耗时基线进 AGENTS 方法论节 |
 | 崩溃提示机制两态 | 2026-10-19: 判定层故障(空输出)按 HOOK_CRASH_MODE 处置 -- block(默认, 故障即拦截, 当下可见)/pass(放行留痕, 延迟提示); 默认值用户确认 block, 环境变量只作测试切换口生产不设 |
 | 故障文案不写停用步骤 | 2026-10-19: 崩溃提示文案处置句只含"停止动作向用户反馈, 后续处理由用户决定", 不写注释 config/重启等停用方法 -- 文案读者是 AI, 写停用方法等于把绕过防线的步骤教给被约束方 |
 | 故障延迟提示通道 | 2026-10-19: crash-notice.sh(UserPromptSubmit)消费故障日志, 用户下次发消息时提示; 显示形态 TUI 独立条目/web 原文标签(客户端差异见 5.1), web 端格式化方向不可行(官方代码只读); sh 层崩溃(非 0 非 2 退出)无痕放行为自救边界, 登记不设防 |
+| find 执行类动作含 -ok/-okdir | 2026-10-21: 与 -exec 同语义(对每个结果执行内层命令), 内层删除同拦; label 参数化为实际内层命令 |
+| 查询豁免统一 | 2026-10-21: --help/--version 无副作用, rm/unlink/truncate/find/xargs 与 head/tail 同口径豁免(isHelpQuery 单一来源) |
+| xargs 无命令位默认命令 | 2026-10-21: xargs 无命令词时默认执行 echo(无危险)放行, 与动态命令位驳回区分; find 的动作后无命令词仍是驳回(命令不可知) |
+| 降级删除族单词覆盖对齐 | 2026-10-21: FALLBACK_DESTROY_RM 扩 unlink, 新增 FALLBACK_DESTROY_FIND_DELETE(-delete); 02 区对齐清单机械核对主表形态与降级覆盖 |
 
 ### 6.3 hook 目的的认识论(为什么连截断/筛选都要拦)
 
@@ -506,7 +508,7 @@ hook 的组织轴心历经四代,每代更换的触发都是旧轴心的结构�
 
 ### 7.1 演化主线(行数与结构口径)
 
-行数主线:79(出生版)→ 260 → 299 → 572 → 647(彻底重写)→ 1023(词法扫描器)→ 1054 → 951(孤儿版)→ 931(精简重构)→ 307+737(sh+mjs 分离,tree-sitter 迁移)→ 351/353+753/785(收敛轮)→ 356+952+892(族轴心,8/21 日间)→ 356+972+908(族轴心+kill/rsync 参数级与删除族补齐,2026-08-21 当次实测) -> 420+1429+937(2026-10-19 注释整治后) -> 424+1486+937(2026-10-19 外壳文案与注释同步后). -> 416+1486+937(2026-10-19 case 合并与文案半角化后, 当次 wc) -> 420+1497+937(2026-10-19 会话短标识与集中清单后, 当次 wc). -> 446+1497+937 加 crash-notice.sh 56(2026-10-19 崩溃提示机制后, 当次 wc). -> 454+1497+937 加 56(2026-10-19 非 JSON 纳入故障处置加 fault_handle 统一后, 当次 wc).
+行数主线:79(出生版)→ 260 → 299 → 572 → 647(彻底重写)→ 1023(词法扫描器)→ 1054 → 951(孤儿版)→ 931(精简重构)→ 307+737(sh+mjs 分离,tree-sitter 迁移)→ 351/353+753/785(收敛轮)→ 356+952+892(族轴心,8/21 日间)→ 356+972+908(族轴心+kill/rsync 参数级与删除族补齐,2026-08-21 当次实测) -> 420+1429+937(2026-10-19 注释整治后) -> 424+1486+937(2026-10-19 外壳文案与注释同步后). -> 416+1486+937(2026-10-19 case 合并与文案半角化后, 当次 wc) -> 420+1497+937(2026-10-19 会话短标识与集中清单后, 当次 wc). -> 446+1497+937 加 crash-notice.sh 56(2026-10-19 崩溃提示机制后, 当次 wc). -> 454+1497+937 加 56(2026-10-19 非 JSON 纳入故障处置加 fault_handle 统一后, 当次 wc). -> 458+1526 加 56(2026-10-21 删除族覆盖缺口修复与注释治理后, sh 与 mjs 当次 wc).
 
 结构主线:规则组织从"枚举"→"分类"→"可逆性分层"→"区域容器"→"常量集中"→"命令位置提取(词法扫描器)"→"语法树(官方解析器)"→"危险族轴心".
 

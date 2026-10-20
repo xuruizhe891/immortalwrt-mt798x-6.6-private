@@ -8,7 +8,7 @@
 - `bash-analyzer.mjs`  --  判定层:tree-sitter-bash 语法树 + 规则表驱动,stdin 读命令文本,stdout 输出 {action, region, label, reason, kind, degraded, text} JSON(text 教学文案仅拦截时带且恒为末位字段, sh 的 sed 提取依赖此序)或 {action:"allow", degraded};字段语义与跨文件同步要求以文件头协议注释为准.
 - `crash-notice.sh`  --  故障提示层:UserPromptSubmit 事件, 消费故障日志(logs/hook-故障日志-请勿删除.md)中未通知记录输出提示文本, 写已通知时间戳防重复;与外壳经故障日志衔接, 互不调用.config.toml 两条 [[hooks]] 之 UserPromptSubmit 指向它;注册前必须确认执行权限(无 x 权限时 fail-open 静默失效).
 - `tree-sitter-bash.mjs`  --  官方解析器 dist 拷贝:见下节"关键依赖".
-- `hook测试/`  --  分区测试(现役主力验收):按代码区一文件, 18 个文件覆盖判定层十四区与外壳四区(当次实跑合计 411 条, 条数以当次实跑为准, 套件运行耗时约 11 秒(2026-10-19 当次 18 区 411 条实测)), 每用例断言 returncode=0 且 stdout 可解析为含 action 的 JSON.跑法: cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done.改判定层后跑全量分区测试 PASS 才算完成.
+- `hook测试/`  --  分区测试(现役主力验收):按代码区一文件, 18 个文件覆盖判定层十四区与外壳四区(当次实跑合计 426 条, 条数以当次实跑为准, 套件运行耗时约 12 秒(2026-10-21 当次 18 区 426 条实测)), 每用例断言 returncode=0 且 stdout 可解析为含 action 的 JSON.跑法: cd .kimi-code/hooks/hook测试 && for f in *测试.py; do python3 "$f"; done.改判定层后跑全量分区测试 PASS 才算完成.
 - `test-stop-all-types.sh` / `test-stop-event.sh`  --  Stop 链路测试参考(保留, 未接入现役验收;Stop 注册恢复时作为测试起点).
 - `GUIDE.md`  --  完整手册:Hooks相关官方机制功能限制(官方文档+源码双证据)+ hook 文件组阅读/维护方法 + 已知边界与失败模式.本文件是浓缩进场规则,完整版在 GUIDE.md.
 - `*.bak-*` / `*.copy-*`  --  历史快照与工作副本,未跟踪,非现役;现役以无后缀文件为准.
