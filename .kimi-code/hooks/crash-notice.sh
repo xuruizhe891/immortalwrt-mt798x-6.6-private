@@ -46,6 +46,8 @@ if [ "$new_count" -eq 0 ]; then
   exit 0
 fi
 
+# 下面三行字段提取依赖 01-bash-guard.sh 的 crash_record 写入行格式
+#   (时间 | 判定层故障 | exit= | 故障摘要: | 命令: | ts= | 处置=), 改写入格式须同步本处正则.
 latest_time=$(printf '%s' "$latest_line" | sed -n 's/^\([^|]*\).*/\1/p')
 latest_cmd=$(printf '%s' "$latest_line" | sed -n 's/.*| 命令: \(.*\) | ts=.*/\1/p')
 latest_mode=$(printf '%s' "$latest_line" | sed -n 's/.*| 处置=\([^|]*\).*/\1/p')

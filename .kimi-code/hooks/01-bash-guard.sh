@@ -13,7 +13,7 @@
 # 架构：
 #   本文件 = bash 外壳（JSON 解析 / 调分析器 / 备份校验 / 裁决输出 / 拦截与放行日志）
 #   bash-analyzer.mjs = node 分析器（tree-sitter-bash 语法树 + 全规则表驱动）——
-#   词法分析层从手写状态机替换为官方语法解析器：
+#   词法分析层用官方语法解析器(tree-sitter-bash):
 #   官方 kimi-code 仓库 packages/tree-sitter-bash（built for agent-side command
 #   permission analysis; 来源提交 e55608845(2026-07-28, PR #2016)与 ca5cc7621(2026-09-03, 扫描层修复).
 #   拷贝为同目录 tree-sitter-bash.mjs(MIT 许可;hash/来源/同步状态/行为契约详见同目录 AGENTS.md)。
@@ -25,13 +25,13 @@
 #     仍无痕的面: sh 层崩溃(退出码非 0 非 2)与 hook 超时 -- 自救覆盖不了, 发现途径是拦截日志长期无新增.
 #   - 解析降级: tree-sitter 预算耗尽(aborted)时用正则扫描关键危险模式(降级备用), 宁拦勿放.
 #     单次性: 每条命令独立解析独立降级, 不需重启, 下一条命令即恢复.
-#   - 语义边界:find -exec / xargs 内层命令经 dispatchInner 全族判定(与顶层同判据);
+#   - 语义边界:find -exec / xargs 内层命令经 dispatchDestroyInner 全族判定(与顶层同判据);
 #     内层 sudo/doas 剥穿找真实命令, 命令位链上的提权词同时命中 privilege(与顶层同语义,
-#     归并后 refer_user 优先; 提权语义已定案: refer_user 判据是授权, sudo 恒触发授权轴)
+#     归并后 refer_user 优先; 裁决依据: refer_user 判据是授权, sudo 恒触发授权轴)
 #   - 复杂命令大多放行——原 permission 备用层 v2 引擎下失效
 #     （官方源码实证：addRules 零调用方，[[permission.deny]] 规则不注入运行时），
 #     现防线只剩用户在场
-# 临时停用(用户本人操作, 登记口径未当次复验): 注释 config.toml 的 [[hooks]] 段后重启 kimi-code CLI
+# 临时停用(用户本人操作, 本段未当次实测): 注释 config.toml 的 [[hooks]] 段后重启 kimi-code CLI
 #   即停止拦截, 恢复注释并重启即恢复; 停用期间无自动防线, 操作风险自负。
 # 协议：stdin = JSON（snake_case）：hook_event_name/session_id/cwd/tool_name/tool_input
 #   退出码：0 放行 / 2 阻止（stderr 全文写回上下文给 AI）
@@ -62,7 +62,7 @@ BACKUP_TARGETS="
 BACKUP_DIR_OVERRIDE="${HOOK_BACKUP_DIR:-}"
 MOUNT_POINT="${HOOK_MOUNT_POINT:-/media/rz/284A-3698}"
 WINDOW_SEC=300                          # 备份新鲜度窗口（秒）
-WINDOW_STATE_SEC=7200                   # 状态文件硬窗口 3600-7200 秒(取 7200 秒即 2 小时为上限;下限 3600 秒为可调预留)
+WINDOW_STATE_SEC=7200                   # 状态文件消费窗口(秒), 允许范围 3600-7200, 当前取 2 小时
 HOOK_STATE_DIR="${HOOK_STATE_DIR:-/home/rz/.kimi-code/hooklogs}"  # 系统层级一会话一文件目录（按 session_id 分文件，会话隔离）
 HOOK_DIR=$(cd "$(dirname "$0")" && pwd)
 # HOOK_ANALYZER 测试隔离口(与 HOOK_LOG_FILE 同族):指向替代分析器脚本以注入故障形态, 生产不设
@@ -71,8 +71,8 @@ ANALYZER="${HOOK_ANALYZER:-$HOOK_DIR/bash-analyzer.mjs}"
 JSON=$(cat)
 
 # 注：payload 的 cwd 字段是 bootstrap cwd，不可靠；hook 全局执行不区分仓库位置。
-# 内部字段提取单一来源（与 extract_field 同形，区分内部 head -1 首匹配与用户侧证据截断）
-# 职责：payload 四字段的 jq/sed 双路径收敛于此，新增字段只加 case 分支
+# payload 字段提取单一来源(与 extract_field 同构; 内部提取用 head -1 取首匹配, 不属证据截断纪律的对象)
+# 职责: payload 四字段的 jq/sed 双路径收敛于此, 新增字段只加 case 分支
 payload_field() {  # payload_field <field> —— 从 $JSON 提取字段值
   local f="$1"
   if command -v jq >/dev/null 2>&1 && [ "${HOOK_NO_JQ:-0}" != "1" ]; then
@@ -135,7 +135,7 @@ writeback_state_file() {  # writeback_state_file <kept>；读全局 $STATE_FILE
 }
 
 # ==== 状态文件字段提取（单一定义，jq/sed 双路径共用） ====
-# 内部 head -1 为字段首匹配提取，与用户侧证据截断不同义，需区分
+# 内部提取用 head -1 取字段首匹配(状态行内字段唯一), 与用户侧证据截断纪律无关
 # 职责：从一行状态记录 JSON 中提取指定字段值。消费逻辑（三态判定/窗口检查）只写一遍，
 #       字段提取的差异（jq vs sed）收敛在本函数内——改提取方式只改这里。
 # 实现：
@@ -250,7 +250,7 @@ record_veto() {  # record_veto <action> <label> -- 追加写(多槽: 每行一�
   f=$(state_file_path)
   # 测试隔离(HOOK_STATE_FILE)形态不创建真实目录; 仅目录形态保证存在
   if [ -z "${HOOK_STATE_FILE:-}" ]; then mkdir -p "$HOOK_STATE_DIR" 2>/dev/null || true; fi
-  # 原子追加: 一会话一文件天然隔离, 仍用 >> 追加, 目录已保证存在
+  # 追加写: 一会话一文件无并发交叉, >> 追加即可; 目录已保证存在
   # 字段: cmd 点名命令, text 判定层文案(Stop 注入直接输出), kind 形态标识; jq 构造保证 JSON 合法
   if command -v jq >/dev/null 2>&1; then
     jq -nc --arg s "$session" --arg a "$act" --arg l "$lbl" --arg c "$cmd" --arg k "$kind" \
@@ -264,13 +264,17 @@ record_veto() {  # record_veto <action> <label> -- 追加写(多槽: 每行一�
       "$session" "$act" "$lbl" "$esc" "$(date +%s)" "$kind" "$esc_t" >> "$f" 2>/dev/null || true
   fi
 }
+# 日志行的命令字段单行化(压换行, 连续空白并一格; 消费点: record_allow/crash_record/intercept_exit)
+log_cmd_single_line() {
+  printf '%s' "$cmd" | tr '\n' ' ' | tr -s ' '
+}
 # 放行留痕:backup_gate 校验通过时记录放行依据(哪个工作区的哪个备份包、生成于几秒前)。
 # fail-open:写失败不阻断放行。测试隔离用 HOOK_ALLOW_LOG_FILE。
 ALLOW_LOG="${HOOK_ALLOW_LOG_FILE:-$REPO_ROOT/logs/hook-放行日志-请勿删除.md}"
 record_allow() {  # record_allow <依据描述>
-  local desc="$1" log_cmd="$cmd"
+  local desc="$1" log_cmd
   if [ "${HOOK_LOG:-1}" != "0" ]; then
-    log_cmd=$(printf '%s' "$log_cmd" | tr '\n' ' ' | tr -s ' ')
+    log_cmd=$(log_cmd_single_line)
     mkdir -p "$REPO_ROOT/logs" 2>/dev/null || true
     printf '%s | allow-backup | 依据: %s | 命令: %s | ts=%s 会话=%s | 区域%s=%s\n' \
       "$(date '+%Y-%m-%d %H:%M:%S')" "$desc" "$log_cmd" "$(date +%s)" "${SESSION_SHORT}" \
@@ -281,8 +285,8 @@ record_allow() {  # record_allow <依据描述>
 # 独立故障日志, 不混入拦截日志(其语义是拦截留痕)与放行日志(其语义是 backup_gate 依据). 测试隔离用 HOOK_FAULT_LOG_FILE.
 FAULT_LOG="${HOOK_FAULT_LOG_FILE:-$REPO_ROOT/logs/hook-故障日志-请勿删除.md}"
 crash_record() {  # crash_record <node退出码> <故障摘要> -- 追加一行; 写失败不阻断后续处置
-  local log_cmd="$cmd"
-  log_cmd=$(printf '%s' "$log_cmd" | tr '\n' ' ' | tr -s ' ')
+  local log_cmd
+  log_cmd=$(log_cmd_single_line)
   mkdir -p "$REPO_ROOT/logs" 2>/dev/null || true
   printf '%s | 判定层故障 | exit=%s | 故障摘要: %s | 命令: %s | ts=%s 会话=%s | 处置=%s\n' \
     "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "$log_cmd" "$(date +%s)" "${SESSION_SHORT}" \
@@ -324,8 +328,8 @@ region_desc() {
 intercept_exit() {
   if [ "${HOOK_LOG:-1}" != "0" ]; then
     # 留痕格式: 命令完整不截断只压换行; 带 kind/ts/会话短标识(去 session_ 前缀的 UUID 头 8 位), 区域文字解释放行末尾
-    local log_cmd="$cmd"
-    log_cmd=$(printf '%s' "$log_cmd" | tr '\n' ' ' | tr -s ' ')
+    local log_cmd
+    log_cmd=$(log_cmd_single_line)
     printf '%s | %s | %s | 命令: %s | %s | kind=%s | ts=%s 会话=%s | 区域%s=%s\n' \
       "$(date '+%Y-%m-%d %H:%M:%S')" "$act" "$2" "$log_cmd" "$3" "$kind" \
       "$(date +%s)" "${SESSION_SHORT}" "$1" "$(region_desc "$1")" >> "$LOG_FILE" 2>/dev/null || true
@@ -340,7 +344,7 @@ intercept_exit() {
 #   的 jq/sed 分支与本注释、以及 mjs 文件头协议注释; text 必须保持 JSON 末位 -- 本文件 sed
 #   提取 text 贪婪取行尾最后引号依赖该顺序(改字段序时同步改提取正则)
 # fail-open 备用行为：node 不可用 / 分析器异常 / 输出不可解析 → 放行（与官方 hook 设计一致）
-# 崩溃检测: 捕获 node 退出码与 stderr 摘要(旧版 2>/dev/null 丢弃 stderr 且不取退出码, 崩溃三信息源全丢).
+# 崩溃检测: 捕获 node 退出码与 stderr 摘要供故障定位(三信息源: 退出码/stderr/输出内容).
 # 空输出即判定层未产生协议输出(node 异常退出/node 不存在/异常空输出), 按故障处置并留痕.
 err_tmp=$(mktemp)
 ANALYSIS=$(printf '%s' "$cmd" | node "$ANALYZER" 2>"$err_tmp")
@@ -406,7 +410,7 @@ case "$act" in
       intercept_exit "$region" "备份校验-未挂载" "外部备份设备未挂载"
     fi
     # 遍历全部工作区映射：取各备份目录最新包，以备份日志的 verify_tar=ok 结论判有效，再查新鲜窗口。
-    # 配对：备份包文件名的时间戳对同时间戳的备份日志（不看日志 out= 行，历史日志有命名错位）。
+    # 配对:备份包文件名的时间戳对同时间戳的备份日志(不看日志 out= 行 -- 历史日志的 out= 行与包名时间戳不一致)。
     # 只看各目录最新一个包：最新一次备份失败时该工作区视为无有效备份（拦截并要求重跑），不回溯更旧的包。
     ANY_TAR=0
     FRESH_DESC=""
