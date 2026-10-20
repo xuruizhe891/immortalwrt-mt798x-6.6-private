@@ -8,10 +8,12 @@ import subprocess, json, sys, os
 HOOK_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MJS = os.path.join(HOOK_DIR, 'bash-analyzer.mjs')
 
-# 十组表项(拼接序: DESTROY_RM -> CODE_EXEC -> SYSTEM -> STORAGE -> DESTROY_TRUNCATE
-#            -> MV -> KILL -> GIT -> PIPE_EXEC -> OVERWRITE)逐组配形
+# 十一组表项(拼接序: DESTROY_RM -> DESTROY_FIND_DELETE -> CODE_EXEC -> SYSTEM -> STORAGE
+#            -> DESTROY_TRUNCATE -> MV -> KILL -> GIT -> PIPE_EXEC -> OVERWRITE)逐组配形
 TABLE_CASES = [
     dict(cmd='rm -rf /tmp/x', region=6, label='直接删除(解析降级备用)', reason='彻底不可逆'),
+    dict(cmd='unlink /tmp/f', region=6, label='直接删除(解析降级备用)', reason='彻底不可逆'),
+    dict(cmd='find . -delete', region=6, label='批量删除 find -delete(解析降级备用)', reason='彻底不可逆'),
     dict(cmd='eval print 1', region=14, label='解释器/命令替换(解析降级备用)', reason='任意代码执行'),
     dict(cmd='reboot', region=4, label='系统重启/关机/挂起(解析降级备用)', reason='彻底不可逆'),
     dict(cmd='mkfs.ext4 /dev/sda', region=8, label='存储设备操作(解析降级备用)', reason='彻底不可逆'),
@@ -36,12 +38,18 @@ def add(desc, cmd, fields, degraded=True, keys=None, text_in=None, text_lines=No
                       allow=allow))
 
 
-# --- 十组表项精确断言(含 kind 空串与降级段单段) ---
+# --- 表项精确断言(含 kind 空串与降级段单段) ---
 for t in TABLE_CASES:
     add('表项 ' + t['label'], t['cmd'],
         {'action': 'deny', 'region': t['region'], 'label': t['label'],
          'reason': t['reason'], 'kind': '', 'degraded': True},
         text_in=['本次为解析降级拦截', t['cmd']], text_lines=1)
+
+# --- 删除族对齐清单(主表拦的删除形态, 降级下单词命中同样拦; 清单漏项即主表与降级表失同步) ---
+for cmd in ['rm -rf /tmp/x', 'unlink /tmp/f', 'find . -delete',
+            'find . -exec rm {} +', 'find . -ok rm {} \\;', 'xargs rm']:
+    add('删除族对齐 ' + cmd, cmd,
+        {'action': 'deny', 'region': 6, 'degraded': True}, text_lines=1)
 
 # --- 谓词形态三形 ---
 for cmd in PREDICATE_CASES:

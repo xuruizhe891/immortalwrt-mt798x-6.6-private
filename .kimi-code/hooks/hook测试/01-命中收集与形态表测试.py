@@ -22,7 +22,7 @@ CASES = [
     # --- 四档与 region 对照(FORMS 定义) ---
     dict(desc='deny档rm与destroyWarn文案', cmd='rm -rf /tmp/x', fields={
         'action': 'deny', 'region': 6, 'label': '直接删除 rm', 'reason': '彻底不可逆', 'kind': ''},
-        text_in=['rm 删除不可恢复', 'rm -rf /tmp/x(直接删除 rm)']),
+        text_in=['删除不可恢复', 'rm -rf /tmp/x(直接删除 rm)']),
     dict(desc='backup_gate档git与gitBackup文案', cmd='git reset --hard HEAD', fields={
         'action': 'backup_gate', 'region': 10, 'label': 'git reset 可逆破坏',
         'reason': '可逆破坏待备份', 'kind': ''},

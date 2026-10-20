@@ -62,7 +62,7 @@ else:
     for k in ('session_id', 'action', 'label', 'cmd', 'ts', 'kind', 'text'):
         if k not in row:
             fails.append((tag, 'field %s' % k, 'row=%r' % row))
-    if row.get('action') != 'deny' or row.get('text', '').find('rm 删除不可恢复') < 0:
+    if row.get('action') != 'deny' or row.get('text', '').find('删除不可恢复') < 0:
         fails.append((tag, 'deny with text', 'row=%r' % row))
 
 # --- 2. Stop 消费注入并清空状态文件 ---
@@ -73,7 +73,7 @@ tag = 'Stop消费注入text并清空'
 if rc != 2:
     fails.append((tag, 'exit=2', 'exit=%d out=%r' % (rc, out)))
 else:
-    if 'rm 删除不可恢复' not in out:
+    if '删除不可恢复' not in out:
         fails.append((tag, 'stderr has text', 'out=%r' % out))
     if state_after is not None and state_after.strip():
         fails.append((tag, 'state cleared', 'state=%r' % state_after))

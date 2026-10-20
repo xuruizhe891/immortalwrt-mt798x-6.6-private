@@ -60,7 +60,7 @@ CASES = [
          exit=2, stderr_in=['shell 写入的风险'],
          log_in=['kind=write', '区域11=写入强制', 'tee 写文件']),
     dict(desc='deny档删除与区域6', cmd='rm -rf /tmp/x',
-         exit=2, stderr_in=['rm 删除不可恢复'],
+         exit=2, stderr_in=['删除不可恢复'],
          log_in=['deny', '区域6=删除与清空', '直接删除 rm']),
     # --- backup_gate 三态(挂载检查失败态) ---
     dict(desc='备份校验未挂载态文案', cmd='git reset --hard HEAD',
@@ -81,7 +81,7 @@ CASES = [
          exit=0, allow_log_in=['allow-backup', 'verify_tar=ok', '区域10=git']),
     # --- 空 session 不写状态文件但拦截照常 ---
     dict(desc='空session拦截但不写状态文件', cmd='rm -rf /tmp/x', session='',
-         exit=2, stderr_in=['rm 删除不可恢复'], state_absent=True),
+         exit=2, stderr_in=['删除不可恢复'], state_absent=True),
 ]
 
 fails = []

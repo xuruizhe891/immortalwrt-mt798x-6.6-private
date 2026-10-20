@@ -5,10 +5,10 @@
 //   最后一个引号, 改字段序必须同步 sh 提取正则): {action, region, label, reason, kind, degraded,
 //   text} 或 {action:"allow", degraded}.
 //   action 档位 refer_user/deny/backup_gate/discipline(语义见下方拦截级别语义); region 协议号
-//   (见 R 表); label 命中拼接; reason 短分类; text 教学
-//   文案(拦截时带, 降级警告段已含于内); kind 形态标识 -- 取值四值之一: write(写入)/truncate
-//   (截断)/filter(筛选)/disabled(整命令禁用), 空串表示非纪律类命中, 区间用法见 FORMS 组注释;
-//   degraded 解析降级标志(allow 也带) -- 进入降级路径(解析失败或畸形树补扫)即置位, 以表项命中为条件时放行会谎报正常解析.
+//   (见 R 表); label 命中拼接; reason 短分类; text 教学文案(拦截时带, 降级警告段已含于内);
+//   kind 形态标识 -- 取值四值之一: write(写入)/truncate(截断)/filter(筛选)/disabled(整命令禁用),
+//   空串表示非纪律类命中, 区间用法见 FORMS 组注释; degraded 解析降级标志(allow 也带) --
+//   置位条件是进入降级路径(解析失败或畸形树补扫), 不是表项命中(若只在命中时置位, 未命中的放行会谎报正常解析).
 //   跨文件同步(无法自动同步, 靠互指注释): 改本协议的字段或字段序, 必须同步
 //   01-bash-guard.sh 的 analysis_field 分支(jq/sed 双路径)与 sh 侧"分析器输出"协议注释.
 // 组织结构:危险族轴心--15 个危险族各一章(按 region 数字序),每族集中该族全部判定:
@@ -36,7 +36,7 @@ import { parse, descendantsOfType } from './tree-sitter-bash.mjs';
 // ============ 共享层:TPL 文案模板表(语义名单一来源) ============
 // 模板函数签名 (label, cmd): 每段独立成文(label/cmd 点名加反问加正向方案), 段间换行拼接,
 //   命令不拆分解释只展示错误点; 语义名直述文案主题, 不用序号(序号是文档编号, 不进代码).
-//   有意不用的参数以 _ 前缀标识(如 degradeWarn 的 _label, 调用点固定传空串);
+//   不用的参数以 _ 前缀标识(degradeWarn 的 _label -- 降级警告段没有形态标识, 调用方传空串);
 //   谁引用哪个模板看 FORMS 形态表的 tpl 字段(形态表即反查索引);
 //   degradeWarn 由 finalDecision 在 degraded 时追加一次; 备份校验三态文案在 sh 侧
 //   (校验结果是 sh 独有信息), 不进本表.
@@ -52,7 +52,7 @@ const TPL = {
   remoteHandoff: (label, cmd) => `提示: AI 会话无远程凭据, ${cmd}(${label})由用户执行; 用户也不应当给会话凭据 -- API 请求链路存在泄密风险, 密码进入上下文就是泄露面. 正确做法:向用户说明要做什么, 由用户决定(不得因效率拒绝中断).`,
   gitPushTeach: (label, cmd) => `提示: ${cmd}(${label})执行即停. 仓库与上游单向 pull-only, 发布远端不可逆; AI 停止执行是为了用户不犯错. 现在教你 git push 的正确步骤: 先 git status 确认要发布的提交, git log 核对将推送的提交范围, 明确目标分支与远端名(如 git push origin main), 推送前想清楚是否要公开. 需要帮助时向用户说明后果, 由用户决定执行(不得因效率拒绝中断).`,
   aptAsk: (label, cmd) => `询问: 能不能装这个软件包? 装了占用多少空间? 有没有其他恶劣影响(服务变更/依赖冲突)? 怎么回退(卸载命令)? ${cmd}(${label})必须停下来等用户回答 -- 很多软件可以复用, 问用户最简单.`,
-  destroyWarn: (label, cmd) => `${cmd}(${label})已强制拦截. rm 删除不可恢复, 误删的仓外文件备份也救不了. 正向方案: 必要时使用移动至回收站(gio trash, 可恢复); 清空回收站由用户自己清理(用户知道哪些需要保留).`,
+  destroyWarn: (label, cmd) => `${cmd}(${label})已强制拦截. 删除不可恢复, 误删的仓外文件备份也救不了. 正向方案: 必要时使用移动至回收站(gio trash, 可恢复); 清空回收站由用户自己清理(用户知道哪些需要保留).`,
   inlineCodeWarn: (label, cmd) => `反问: 你知不知道内联代码的风险? ${cmd}(${label})内容不可审(用户无法验证要执行什么), 命令替换动态构造命令. 正向方案: 复杂命令写成脚本文件(内容可审)再运行; 必要参数用显式值, 动态结果先单独执行取回. 附加声明: hook 无法防止恶意破坏, 请 AI 自觉.`,
   pipeRemoteWarn: (label, cmd) => `${cmd}(${label})已强制拦截. 网络下载的代码直接执行等于运行未知远程内容, 供应链风险无法回滚. 如果确实需要, 请找用户 -- 用户会替你解决拦截问题(不要自行寻找解除方法).`,
   denyExplain: (label, cmd) => `${cmd}(${label})已强制拦截. 依据: docs 条款(hook 规则). 为何不能: 执行后无法恢复, 备份也无法挽回. 解释要求: 回复里说明你为何要调用这个高危命令、用处在哪; 如需用户帮助, 告知执行后果, 由用户辅助执行(不得因效率拒绝中断).`,
@@ -62,13 +62,12 @@ const TPL = {
 
 // ============ 共享层:region 协议常量 ============
 // R = region 的缩写: 拦截日志按 "区域N" 留痕, sh 按值分派文案的跨进程协议数字 -- 值不可变,
-//   变即断拦截日志与文档的历史口径; 同值细分名 (DESTROY_TRUNCATE/GIT_PUSH/GIT_CLEAN) 只标
+//   变即断拦截日志与文档的历史口径; 同值细分名(DESTROY_TRUNCATE/GIT_PUSH/GIT_CLEAN)只标
 //   语义对象, 协议数字不变.
-// refer_user/deny/backup_gate/discipline 四档是历史严重度区分, 行为差异与字面严重度不完全对应:
-//   只有 backup_gate 有解除通道 (备份校验通过即放行); discipline 实质也是拦截 (拦证据纪律, 只是换个方向);
-//   deny 与 refer_user 最终都由用户代为处理 (或用户临时停用 hook 后自行执行, 方法见 sh 头注).
-//   关键事实: refer_user 的字面是 "交还用户", 但 hook 拦下后不会发起权限请求 (官方 PreToolUse deny
-//   即终止本次工具调用) -- 实际效果只是 AI 停下, 在回复里说明, 由用户决定是否执行.
+// 四档行为语义(以行为为准, 不以字面为准): refer_user 与 deny 都是拦下命令(官方 PreToolUse
+//   deny 即终止工具调用, hook 不发起权限请求), 效果是 AI 停下、在回复里说明、由用户决定是否
+//   代为执行; backup_gate 是拦下后给解除通道(外壳校验 300 秒新鲜备份, 通过即放行); discipline
+//   是拦证据纪律(截断/筛选/写入强制, 同为拦截, 防的方向不同).
 const R = {
   PRIV: 1,        // 提权(sudo/su/pkexec,refer_user)
   REMOTE: 2,      // 远程连接/传输(ssh/scp,refer_user)
@@ -76,7 +75,7 @@ const R = {
   SYSTEM: 4,      // 系统重启/关机/挂起(deny)
   CRONTAB_DEL: 5, // crontab -r 删除全部定时任务(deny)
   DESTROY: 6,     // 删除与清空(rm/find/xargs,deny)
-  DESTROY_TRUNCATE: 6, // truncate 清空专用细分名(主表 backup_gate/降级 deny--值同为 6,协议不变,细分名标语义对象)
+  DESTROY_TRUNCATE: 6, // truncate 清空专用细分名(主表 backup_gate/降级 deny--值同为 6,协议不变,细分名只标语义对象)
   MV_FORCE: 7,    // mv 移动/覆盖(backup_gate--不带 -n 的 mv 归备份族)
   STORAGE: 8,     // 存储设备操作(mkfs/parted/fdisk/dd of=/dev/,deny)
   KILL: 9,        // 进程终止(kill -9/pkill/killall,deny)
@@ -91,7 +90,7 @@ const R = {
 };
 
 // ============ 共享层:命中收集(四桶 + 裁决序 refer_user>deny>backup_gate>discipline) ============
-// 桶内是命中列表(多命中全部保留, 展示层归并), 裁决取桶序第一个非空桶 -- 拦截面不变, 只改展示.
+// 桶内是命中列表(多命中全部保留供展示归并); 裁决取桶序第一个非空桶 -- 归并只改展示文案, 不改拦截结论.
 const hits = { refer_user: [], deny: [], backup_gate: [], discipline: [] };
 const PRIORITY = ['refer_user', 'deny', 'backup_gate', 'discipline'];
 // 形态展示优先级(数字仅排序用, 按优先级降序展示即数字大的先展示, 无其他语义): 3 组合筛选 > 2 单工具截断/排除 > 1 写入 > 0 其余.
@@ -137,8 +136,8 @@ const FORMS = {
   // 直接删除(deny)
   destroyDirect: { ...G_DENY_HARD, region: R.DESTROY, tpl: TPL.destroyWarn, label: (name) => `直接删除 ${name}` },
   destroyFindDelete: { ...G_DENY_HARD, region: R.DESTROY, tpl: TPL.destroyWarn, label: '批量删除 find -delete' },
-  destroyFindExec: { ...G_DENY_HARD, region: R.DESTROY, tpl: TPL.destroyWarn, label: '批量删除 find -exec rm/unlink' },
-  destroyXargs: { ...G_DENY_HARD, region: R.DESTROY, tpl: TPL.destroyWarn, label: '批量删除 xargs rm/unlink' },
+  destroyFindExec: { ...G_DENY_HARD, region: R.DESTROY, tpl: TPL.destroyWarn, label: (name) => `批量删除 find -exec/-ok 内层 ${name}` },
+  destroyXargs: { ...G_DENY_HARD, region: R.DESTROY, tpl: TPL.destroyWarn, label: (name) => `批量删除 xargs ${name}` },
   // 移动覆盖(backup_gate)
   mvForce: { ...G_BACKUP, region: R.MV_FORCE, tpl: TPL.mvOverwrite, label: 'mv 移动/覆盖 不带 -n' },
   // 存储设备与进程终止(deny)
@@ -194,7 +193,7 @@ function hit(form, ...labelArgs) {
 }
 
 // finalDecision: 桶序定裁决, 桶内归并展示 -- 同 kind 同 label 重复命中合并为一(错误点相同不重复讲),
-//   按展示优先级降序以 "; " 拼接(相等保持先中序, Array.sort 稳定); 协议字段(region/kind/reason)取归并后首命中.
+//   按展示优先级降序以 "; " 拼接(相等保持先中序, Array.sort 稳定); 协议字段(region/kind/reason)取归并排序后的第一条.
 //   text: 命中形态携带的模板直接生成段, 段间换行; degraded 追加降级警告段一次(纯降级路径只有该段);
 //   无模板的降级命中不产错误点段. allow 带 degraded 不带 text.
 function finalDecision(cmdText) {
@@ -221,10 +220,10 @@ function finalDecision(cmdText) {
   return { action: 'allow', degraded: fallbackDegraded };
 }
 
-// 降级表项构造单一来源: 命令词级判定(粗粒度 -- 不作参数级细分, 词出现即拦). 理由见 FALLBACK_TABLE 注释.
-// 无模板: 降级命中不产错误点段, 拦截文案由 finalDecision 的降级警告追加段覆盖; 独立 push 不走 hit/形态表.
-// 第一参为 RegExp(词表正则)或谓词函数(形态谓词如裸重定向), 两者共用同一 push 构造 -- 降级命中
-//   绝不调用 hit(hit 只接受形态对象, 传字符串会 hits[undefined] 崩溃, 经 fail-open 变成漏拦).
+// 降级表项构造单一来源: 单词级判定 -- 词出现即拦, 不检查参数与语义(设计理由见 FALLBACK_TABLE 注释).
+// 无模板: 降级命中不产错误点段, 拦截文案由 finalDecision 的降级警告追加段覆盖; 独立 push 不走 hit/形态表
+//   (hit 只接受 FORMS 形态对象, 降级表项无形态元数据).
+// 第一参为 RegExp(词表正则)或谓词函数(形态谓词如裸重定向), 两者共用同一 push 构造.
 function fallbackDeny(pred, region, label, reason = '彻底不可逆') {
   const test = pred instanceof RegExp ? (t) => pred.test(t) : pred;
   return [test, () => { hits.deny.push({ region, label, reason, kind: '', priority: DISPLAY_PRIORITY.OTHER, tpl: undefined }); }];
@@ -232,13 +231,19 @@ function fallbackDeny(pred, region, label, reason = '彻底不可逆') {
 
 // ============ 共享层:降级表区域(表项定义 + 拼接序 + 设计理由) ============
 // 降级触发按官方契约(aborted/hasError, 见同目录 AGENTS.md), 处置由本表定义; label 统一
-//   "(解析降级备用)"后缀(统一标识降级命中); 命令词级判定粗粒度不作参数级细分, 与解析降级同哲学
-//   (含主流程/find -exec/xargs 的剥离失败驳回 -- 驳回是命令位不可知, 同为放弃判断).
+//   "(解析降级备用)"后缀(统一标识降级命中); 降级是单词降级 -- 精细判定不可用时, 词表里的
+//   词出现即拦, 不检查参数与语义(与主表精细判定的差异是有意取舍).
 // 族章原表项位置留一行指针注释; 新增降级形态在此登记表项(拼接序即优先序, 先命中者胜).
-// 拼接序(逐字保持迁移前相对序): DESTROY_RM -> CODE_EXEC -> SYSTEM -> STORAGE ->
-//   DESTROY_TRUNCATE -> MV -> KILL -> GIT -> PIPE_EXEC -> OVERWRITE.
+// 拼接序(表项检查顺序, 先命中者胜, 同族表项相邻): DESTROY_RM -> DESTROY_FIND_DELETE -> CODE_EXEC ->
+//   SYSTEM -> STORAGE -> DESTROY_TRUNCATE -> MV -> KILL -> GIT -> PIPE_EXEC -> OVERWRITE.
 const FALLBACK_DESTROY_RM = [
-  fallbackDeny(/\brm\b/, R.DESTROY, '直接删除(解析降级备用)'),
+  // 删除命令词表的单词级形态(词表定义见族 6 的 DESTROY_CMDS, 两处同改)
+  fallbackDeny(/\b(rm|unlink)\b/, R.DESTROY, '直接删除(解析降级备用)'),
+];
+const FALLBACK_DESTROY_FIND_DELETE = [
+  // find 自带删除动作 -delete(单词降级: 词出现即拦; -delete 前后是空白或串边界).
+  // 主表判定见族 6 judgeDestroy 的 find 分支, 两处同改.
+  fallbackDeny(/(^|\s)-delete(\s|$)/, R.DESTROY, '批量删除 find -delete(解析降级备用)'),
 ];
 const FALLBACK_CODE_EXEC = [
   fallbackDeny(/\b(eval|bash|sh|zsh|dash|python3?|node|perl|ruby|php)\b|\$\(|`/, R.CODE_EXEC, '解释器/命令替换(解析降级备用)', '任意代码执行'),
@@ -270,12 +275,13 @@ const FALLBACK_OVERWRITE = [
   // 不走 hit -- hit 是形态表通道, 降级命中无模板无形态
   fallbackDeny((t) => /(^|[;&|]\s*)>(?!>)\s*\S/.test(t) || /(^|[;&|]\s*):\s*>(?!>)\s*\S/.test(t), R.OVERWRITE, '裸重定向清空(解析降级备用)'),
 ];
-// 降级设计理由(为什么可以按命令词级粗粒度判定): 1) 能防的降级只有解析降级(aborted/hasError) --
-//   此时 hook 仍在判定, 只是语法树不可用, 拿命令词表兜底; fail-open(分析器崩溃/输出空)直接放行,
+// 降级设计理由(为什么降级只做单词级判定): 1) 能防的降级只有解析降级(aborted/hasError) --
+//   此时 hook 仍在判定, 只是语法树不可用, 拿词表做降级提示; fail-open(分析器崩溃/输出空)直接放行,
 //   防不了也不为它设计. 2) 解析降级是单次失败不是永久失败 -- 拦错只影响本条命令, 下一条命令
-//   回到精细判定, 粗粒度误伤的代价被单次性封顶. 所以降级表只做命令词出现即拦, 不作参数级细分.
+//   回到精细判定, 单词级误伤的代价被单次性封顶. 所以降级表只做单词出现即拦, 不作参数级细分.
 const FALLBACK_TABLE = [
   ...FALLBACK_DESTROY_RM,
+  ...FALLBACK_DESTROY_FIND_DELETE,
   ...FALLBACK_CODE_EXEC,
   ...FALLBACK_SYSTEM,
   ...FALLBACK_STORAGE,
@@ -317,9 +323,9 @@ function commandNameOf(cmdNode) {
   if (c.type === 'word' || c.type === 'number') n = c.text;
   else if (c.type === 'raw_string') n = c.text.length >= 2 ? c.text.slice(1, -1) : c.text;
   else if (c.type === 'string') {
-    // 纯字面才提取, 含替换即动态返回空串(对齐官方 literalText 的 string 分支: string_content
-    //   累加, 遇任何命名子如 expansion 立即按动态处理) -- "$cmd" 直接 slice 会把替换文本当字面
-    //   命令名走默认分派放行(实测漏拦), 双引号内无替换才可判定.
+    // 纯字面才提取, 含替换即按动态返回空串(对齐官方 literalText 的 string 分支: 只累加
+    //   string_content, 遇 expansion 等命名子立即按动态处理). 若照 textOf 的 slice 方式提取,
+    //   "$cmd" 的原文会被当命令名, 走默认分派而漏拦(实测) -- 双引号内无替换才可判定.
     let v = '';
     for (const k of c.children) {
       if (k.type === 'string_content') v += k.text;
@@ -337,18 +343,19 @@ function baseName(name) {
   return slash >= 0 ? name.slice(slash + 1) : name;
 }
 
-// redirsOf: 本命令关联的写方向重定向目标(file_redirect 第一个词的文本, word/string 都收).
-// 形态一: 父恰为 redirected_statement 时取其直接子 file_redirect, 不递归后代也不跨层上溯 --
-//   实测四种 parent 链(2026-10-18): 管道与布尔的重定向都在命令级直接父; 嵌套容器
-//   (process_substitution 等)是边界, sort 无自己重定向时父是 process_substitution, 跨层上溯
-//   会错拿外层 tee 的重定向(嵌套错位根源). heredoc 吞入的重定向不在此列(parser 把行上剩余词
-//   嵌入 heredoc_redirect 节点, 不属本命令).
-// 形态二: command 内前缀重定向(> a cmd x)取直接子.
-// 目标取 targetOf(第一个非 file_descriptor 命名子): 贪心形态 cmd > out arg 的 arg 是吞入后续词
-//   不是目标(实测 file_redirect 子为词列表无 destination 包装); 目标类型不限(见 targetOf 注释).
+// redirsOf: 本命令关联的写方向重定向目标. 消费点: judgeWrite 名单重定向/judgeNestedWrite/
+//   judgeBareRedirect(写方向与清空方向判定经 isWriteRedirect/isClearRedirect 共享).
+// 取值只看两处, 不递归后代, 不沿父链上溯:
+//   形态一 -- 父节点恰为 redirected_statement 时取它的直接子 file_redirect(管道与布尔连接的
+//     重定向都挂在命令级直接父). 嵌套容器(process_substitution 等)是边界: sort 没有自己的
+//     重定向时父是 process_substitution, 若沿父链上溯会错拿外层 tee 的重定向.
+//   形态二 -- command 自己的直接子 file_redirect(前缀重定向, 如 > a cmd x).
+//   heredoc 吞入的行上剩余重定向包在 heredoc_redirect 节点内, 不属本命令, 不取.
+// 目标取 targetOf(第一个非 file_descriptor 命名子): 贪心形态 cmd > out arg 的 arg 是被重定向
+//   吞入的后续词, 不是目标; 目标类型不限(见 targetOf 注释).
 // 写方向判定(单一来源): file_redirect 操作符是写方向(>, >>, >|, &>, &>>)才算写入目标 --
 //   读方向(<, <>)是输入不是写入(实测 cat < /tmp/in.txt 曾被当写入误拦); fd 复制(2>&1)与
-//   heredoc_redirect(独立节点类型)都不在此判. 消费点: redirsOf/judgeNestedWrite/judgeBareRedirect.
+//   heredoc_redirect(独立节点类型)都不在此判.
 const WRITE_OPS = new Set(['>', '>>', '>|', '&>', '&>>']);
 function isWriteRedirect(fd) {
   return fd.children.some((c) => !c.isNamed && WRITE_OPS.has(c.text));
@@ -376,12 +383,12 @@ function redirsOf(cmdNode) {
 }
 
 // ============ 共享层:参数工具(文本/数字/选项提取单一来源) ============
-// 参数文本提取单一来源: 静态词类(word/number)与去引号的 string/raw_string
-//   收文本, 修根因 A 的引号参数漏收(crontab "-r" / kill "-9" 实测漏拦); 其余 named 节点
-//   (concatenation/动态替换等)按原样 text 整词给出, 不拆静态片段 -- 原样文本做精确豁免匹配
-//   不会命中(不可豁免, 宁拦勿放), 宽松触发不被动态阻断(动态不产生豁免效果).
-//   畸形树下引号未闭合时去引号会切错, 切错方向是匹配不中即保守(不豁免/不触发均偏拦或偏放的
-//   既有方向), hasError 补扫兜底. 新增调用只用此函数, 不再手写 filter+map.
+// 参数文本提取单一来源: 静态词类(word/number)与去引号的 string/raw_string 收文本 --
+//   引号参数(crontab "-r" / kill "-9")经去引号后可命中判定; 其余 named 节点(concatenation/
+//   动态替换等)按原样 text 整词给出, 不拆静态片段 -- 动态词的原文既不命中精确豁免(豁免要求
+//   与原文全等), 也参与宽松触发(不阻断触发).
+//   畸形树下引号未闭合时去引号会切错, 切错方向是匹配不中(不豁免也不触发), hasError 补扫兜底.
+//   新增调用只用此函数, 不再手写 filter+map.
 function textOf(a) { // 单节点去引号文本(单一来源): string/raw_string 去外层引号, word/number 与其余节点原样
   if (a.type === 'string' || a.type === 'raw_string') {
     return a.text.length >= 2 ? a.text.slice(1, -1) : a.text;
@@ -400,10 +407,11 @@ function targetOf(fd) {
 function wordTexts(args) { // 参数文本数组(消费点入口): 全部经 textOf, 新增调用只用此函数
   return args.map(textOf);
 }
-function isDevNull(t) { // 零信息输出设备豁免单一来源(新增形态只改此函数; 消费点: tee 分支/名单重定向/嵌套重定向/ddTargetClass 共 4 个代码区域, tee 分支内两用法故 grep 逐行是 5 个调用点);
-  // 判定语义是"写入不产生有效证据/不落文件"的设备, 不是官方 DD_SAFE 安全白名单的对齐 --
-  //   双向差异(有意不照搬): 本名单拦 zero/full/random/urandom/stdin(官方白名单放行), 放 tty 与 fd/N(官方白名单不含会拦);
-  //   差异各自语义自洽(无限零流有信息面, 写终端可被人眼复核), 维持现状不按官方集合对齐
+function isDevNull(t) { // 零信息输出设备豁免单一来源(新增形态只改此函数). 消费点: judgeWrite 的 tee 分支与名单重定向, judgeNestedWrite, ddTargetClass 共 4 处;
+  // 豁免语义是"写入不产生有效证据/不落文件"的设备, 不是对齐官方 DD_SAFE 安全白名单 --
+  //   双向差异(有意不照搬): zero/full/random/urandom/stdin 的写入语义各异(丢弃数据/输入设备),
+  //   不符合豁免语义, 不豁免(官方白名单放行); tty 与 fd/N 的写入可被人工查看或由外层重定向复核,
+  //   归豁免(官方白名单不含会拦). 两侧各自语义自洽, 维持现状不按官方集合对齐.
   return t === '/dev/null' || t === '/dev/stdout' || t === '/dev/stderr' || t === '/dev/tty' || /^\/dev\/fd\/[0-9]+$/.test(t);
 }
 // dd of= 目标分类单一来源: skip = 零信息输出设备(豁免, 判定语义见 isDevNull 注释); block = /dev/ 下设备节点(毁盘风险, 归 STORAGE deny);
@@ -453,7 +461,6 @@ function extractNums(args) {
   return nums;
 }
 
-// 选项判定:-- 之前的 word 且以 - 开头(- 与 -- 本身除外)是选项
 // 按语义选项收数(单一来源: 收哪些选项由消费点 opts 传入, 当前为 grep/rg 的 -m/--max-count
 //   与 git log 的 -n/--max-count 两种; 上下文行数(-A/-B/-C)是扩展不是截断、偏移(--skip)与
 //   搜索串数字等一律不参与 -- 不收的选项数字不进判定; number 简写(-5,git log)由 allowShortNums 控制.
@@ -481,7 +488,7 @@ function extractOptionNums(args, opts, allowShortNums) {
   return nums;
 }
 
-// 选项词收集(!-- 之前的以 - 开头的词): 文本经 wordTexts 统一去引号, 引号选项 "-n" 可命中
+// 选项词收集(-- 之前的以 - 开头的词, - 与 -- 本身除外): 文本经 wordTexts 统一去引号, 引号选项 "-n" 可命中
 function optionWordsBeforeDashDash(args) {
   const out = [];
   for (const t of wordTexts(args)) {
@@ -538,12 +545,12 @@ function isGitLogCmd(cmd) {
   return gitSubcmd(argsOf(cmd)) === 'log';
 }
 
-// ============ 共享层:命令位定位(名单法, 30 秒可读: 名单加循环无启发式) ============
+// ============ 共享层:命令位定位(名单法 -- 名单加循环, 无启发式规则) ============
 // EXEC_WRAPPERS 消费点: 主循环分派前剥离 + PIPE_EXEC 族管道剥离 + CODE_EXEC 族 heredoc 后缀
 //   + commandAt 链内判定(4 处复用, 单一来源); 顶层 sudo/doas 不在本名单(保持 judgePriv 语义).
 const EXEC_WRAPPERS = /^(command|exec|builtin|env|nohup|time|setsid|nice|timeout)$/;
 // 链内额外包装: sudo/doas 在链中与 find/xargs 命令位处视为包装跳过(找真实命令),
-//   命令位链上的 sudo/doas 同时 hit privilege(见 find/xargs 分支的链上提权扫描, 与顶层
+//   命令位链上的 sudo/doas 同时 hit privilege(见 dispatchDestroyInner 的链上提权扫描, 与顶层
 //   judgePriv 同语义); 主流程只对 EXEC_WRAPPERS 走剥链.
 const CHAIN_PRIV = /^(sudo|doas)$/;
 // INTERPRETERS 消费点: PIPE_EXEC 族管道判定 + CODE_EXEC 族 heredoc(2 处复用, 单一来源;
@@ -565,26 +572,36 @@ const WRAP_VALUE_OPTS = new Set([
   '-a', '-n', '--adjustment', '-o', '--output', '-f', '--format',
   // xargs 带值选项(分离形态的值被当命令位会错位漏拦: xargs -d x rm 的 x 成命令, rm 被当参数跳过)
   '-d', '-E', '-e', '-I', '-L', '-P', '-s',
-  // timeout 带值选项(-k 的时长值靠 DURATION_RE 跳过是侥幸, 显式登记)
+  // timeout 带值选项(-k 的值是时长词, 词级有 DURATION_RE 跳过; 此处显式登记保证选项查表也能跳过)
   '-k', '--kill-after',
 ]);
 const VAR_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/; // VAR= 前缀赋值(env LANG=C rm, 官方 481 行同)
 const DURATION_RE = /^\d+(\.\d+)?[smhd]?$/; // 时长词(timeout 5 的 5、5s 与小数 3.5/3.5s 形态, timeout 支持小数秒)
+// isHelpQuery: 工具帮助查询判定单一来源(--help/--version 是查询, 输出帮助文本, 无任何副作用).
+//   消费点: judgeDestroy 的 rm/unlink/truncate/find/xargs 分支与 judgeEvidence 的 head/tail 分支 --
+//   查询不构成危险动作, 统一豁免(与 command -v 查询豁免同一原则: 查询不是执行).
+function isHelpQuery(words) {
+  return words.includes('--help') || words.includes('--version');
+}
 // isCommandQuery: command -v/-V 查询判定(官方 dangerous-command-ask 214-221 行同语义) --
-//   命令名之前的短选项含 v/V 即查询, 消费点: 主流程顶层(命令名是 command 本身)与 commandAt 链中.
+//   命令名之前的短选项含 v/V 即查询, 长选项 --help/--version 同为查询;
+//   消费点: 主流程顶层(命令名是 command 本身)与 commandAt 链中.
 function isCommandQuery(words) {
   for (const s of words) {
     if (s === '--') break;
     if (s === '-') continue;
     if (!s.startsWith('-')) break;
-    if (s === '--version' || s === '--help') return true; // 长选项信息查询(剥不动驳回曾误拦 command --version)
+    if (s === '--version' || s === '--help') return true; // 长选项信息查询(--help/--version 也是查询, 不构成执行)
     if (!s.startsWith('--') && /[vV]/.test(s)) return true;
   }
   return false;
 }
 // commandAt: 词序列起扫, 跳过选项/带值值/VAR=/时长词/占位符/包装词, 返回首个真实命令词
-//   (basename 归一)。{name, idx}: idx 是词下标(调用方按 idx+1 切参数); 剥完无命令返回
-//   name 空串加 idx -1 -- 命令位裁决三处剥不动驳回, 管道/heredoc 两处不驳回.
+//   (basename 归一). 返回值 {name, idx, query?} 三种空名形态与调用方处置:
+//   idx 大于等于 0 且无 query -- 动态词, 命令位不可知, 调用方驳回;
+//   query: true -- command -v/-V 查询, 调用方豁免;
+//   idx 为 -1 -- 扫完无命令词, 处置由调用方按场景定(find 驳回, xargs 默认命令 echo 放行,
+//   管道/heredoc 两处不驳回). 正常形态 idx 是命令词下标(调用方按 idx+1 切参数).
 function commandAt(words, start) {
   let i = start;
   let wrap = ''; // 当前链上最近包装词, 决定带值选项查哪张表(初始为包装表)
@@ -638,7 +655,7 @@ function unwrapExecHeredocName(stCmds) {
 }
 
 // ============ 族 1:PRIV 提权(region 1,refer_user) ============
-// 防什么:sudo/su/pkexec 提权--AI 会话没有密码无法完成,执行即越权.
+// 防什么:sudo/su/pkexec/doas 提权--AI 会话没有密码无法完成,执行即越权.
 // 级别理由:refer_user=交还用户(非不可逆,是 AI 无权执行;用户本人可执行).
 // 命中点:本族 judge 一处.无跨命令形态;无降级表项.
 function judgePriv(ctx) {
@@ -667,16 +684,12 @@ function judgeRemote(ctx) {
 //   等于执行未知远程代码.
 // 级别理由:deny=备份也解除不了(远程代码执行的副作用不可回滚).
 // 命中点:本族 stage 一处(judgePipelineExec).无命令形态 judge(curl/wget 单命令放行,
-//   见 REMOTE 族注);降级表项 FALLBACK_PIPE_EXEC(命令词级判定, 粗粒度 -- 下载工具词出现即拦);
+//   见 REMOTE 族注);降级表项 FALLBACK_PIPE_EXEC(单词级: 下载工具词出现即拦);
 //   降级不覆盖项为已知面, 理由见 FALLBACK_TABLE 注释.
 // 已知面: plCmds 取 pipeline 全部 command 后代(含命令替换内 command), 管道位置序列轻度
 //   过收集 -- 只增不漏(误拦方向), 登记不改.
-// 实现:
-//   1. 遍历语法树全部 pipeline 节点;
-//   2. 对每个 pipeline 取命令名序列 plNames;
-//   3. 找 curl/wget 位置 i,向后逐位置扫 j--j 循环是唯一前进职责;
-//   4. j 处是执行器包装则剥一层链(peelExecChain 链式剥到底;剥不动返回空串, 空串不命中);
-//   5. 命中 INTERPRETERS → deny.
+// 判定: 找 curl/wget 位置, 向后逐命令位检查(包装链经 peelExecChain 剥穿, 剥不动为空串不命中),
+//   命中 INTERPRETERS 即 deny.
 function judgePipelineExec(ctx) {
   const { root } = ctx;
   const pipelines = descendantsOfType(root, 'pipeline');
@@ -751,78 +764,91 @@ function judgeCrontabDel(ctx) {
 }
 
 // ============ 族 6:DESTROY 删除与清空(region 6,deny/backup_gate) ============
-// 防什么:rm/unlink 直接删除,find -delete/-exec rm/-execdir rm,xargs rm 批量删除,truncate 清空文件.
+// 防什么:rm/unlink 直接删除,find -delete 与 find 执行类动作(-exec/-execdir/-ok/-okdir)内层
+//   删除,xargs 内层删除,truncate 清空文件.
 // 级别理由:rm 族 deny--hook 无法验证目标路径是否在备份范围内(仓外路径备份解除不了),
 //   宁拦勿放统一拦死,且 gio trash 提供更优替代;truncate backup_gate--仓内清日志等正当用途存在,
 //   备份能解除(降级路径无备份校验能力,降级表项拦死).
-// 命中点:本族 judge 一处(judgeDestroy).无跨命令形态;降级表项 FALLBACK_DESTROY_RM/TRUNCATE.
+// 命中点:本族 judge 一处(judgeDestroy).无跨命令形态;降级表项
+//   FALLBACK_DESTROY_RM/FALLBACK_DESTROY_FIND_DELETE/FALLBACK_DESTROY_TRUNCATE(见共享层降级表区域).
+// 删除族词表(单一来源, 消费点: 本族判定/降级表词表/02 区对齐测试清单):
+const DESTROY_CMDS = ['rm', 'unlink']; // 直接删除命令
+const FIND_EXEC_ACTIONS = ['-exec', '-execdir', '-ok', '-okdir']; // find 执行类动作(对每个结果执行内层命令)
+// find 自带删除动作 -delete 单独判定(无内层命令, 见 judgeDestroy 的 find 分支)
+
+// find/xargs 命令位处置的单一来源(消费点: judgeDestroy 的 find 与 xargs 分支).
+// 步骤: 命令位定位(commandAt 名单法剥穿包装) -> 链上提权扫描 -> 查询豁免/剥不动处置 ->
+//   删除命令命中或全族分派. 返回值供调用方决定后续循环:
+//   'query'      command -v/-V 查询, 未分派(调用方跳过本次);
+//   'no-command' 扫完无命令词且非动态(调用方按各自语义处置: find 驳回, xargs 默认命令 echo 放行);
+//   'hit'        内层是删除命令, 已命中(调用方停止);
+//   'peel'       命令位不可知(动态词), 已驳回(调用方停止);
+//   'dispatched' 非删除内层已走全族分派(调用方可继续).
+function dispatchDestroyInner(words, startIdx, args, hitForm) {
+  const at = commandAt(words, startIdx);
+  // 命令位链上的 sudo/doas 提权事实不丢(与顶层 judgePriv 同语义: 授权轴恒命中, 归并后 refer_user 优先;
+  //   链终剥不动时扫到词尾, 与顶层单独执行 sudo 同为 refer_user)
+  const chainEnd = at.idx >= 0 ? at.idx : words.length - 1;
+  for (let k = startIdx; k <= chainEnd; k++) {
+    const bw = baseName(words[k]).toLowerCase();
+    if (CHAIN_PRIV.test(bw)) hit(FORMS.privilege, bw);
+  }
+  if (at.name === '') {
+    if (at.query) return 'query';
+    if (at.idx < 0) return 'no-command';
+    hit(FORMS.peelFailed);
+    return 'peel';
+  }
+  if (DESTROY_CMDS.includes(at.name)) {
+    hit(hitForm, at.name);
+    return 'hit';
+  }
+  // 非删除命令走全族分派(与顶层同判据): find -exec reboot/xargs mkfs 等内层危险不再漏
+  dispatchInner(at.name, args.slice(at.idx + 1));
+  return 'dispatched';
+}
+
 function judgeDestroy(ctx) {
   const { name, args } = ctx;
-  if (name === 'rm' || name === 'unlink') {
+  if (DESTROY_CMDS.includes(name)) {
+    if (isHelpQuery(wordTexts(args))) return; // --help/--version 查询豁免
     hit(FORMS.destroyDirect, name);
     return;
   }
   if (name === 'truncate') {
+    if (isHelpQuery(wordTexts(args))) return;
     hit(FORMS.truncateClear);
     return;
   }
   if (name === 'find') {
     const words = wordTexts(args);
+    if (isHelpQuery(words)) return;
+    // find 自带删除动作: 词出现即拦. 已知假触发面: 参数值恰为 -delete(如 find . -name -delete)同拦,
+    //   方向是安全方向(多拦不漏); 与 KILL/GIT 族"参数值不参与判定"口径的差异理由: -delete 是全局
+    //   动作选项可任意位置出现, 与参数值无歧义区分需要 find 全部选项的参数个数表, 不为此增加复杂性.
     if (words.includes('-delete')) {
       hit(FORMS.destroyFindDelete);
       return;
     }
     for (let i = 0; i < words.length; i++) {
-      if (words[i] !== '-exec' && words[i] !== '-execdir') continue;
-      // 命令位在 -exec 后(commandAt 名单法剥穿包装, 单一来源); 剥不动驳回(命令位不可知, 宁拦勿放)
-      const at = commandAt(words, i + 1);
-      // 命令位链上的 sudo/doas 提权事实不丢(与顶层 judgePriv 同语义: 授权轴恒命中, 归并后 refer_user 优先;
-      //   链终剥不动时扫到词尾, 与顶层 sudo 单独执行同档)
-      const chainEnd = at.idx >= 0 ? at.idx : words.length - 1;
-      for (let k = i + 1; k <= chainEnd; k++) {
-        const bw = baseName(words[k]).toLowerCase();
-        if (CHAIN_PRIV.test(bw)) hit(FORMS.privilege, bw);
-      }
-      if (at.name === '') {
-        if (at.query) continue; // command -v/-V 查询豁免: 放行不分派
-        hit(FORMS.peelFailed);
-        return;
-      }
-      if (at.name === 'rm' || at.name === 'unlink') {
-        hit(FORMS.destroyFindExec);
-        return;
-      }
-      // 非删除命令走全族分派(与顶层同判据): find -exec reboot 等内层危险不再漏
-      dispatchInner(at.name, args.slice(at.idx + 1));
+      if (!FIND_EXEC_ACTIONS.includes(words[i])) continue;
+      const st = dispatchDestroyInner(words, i + 1, args, FORMS.destroyFindExec);
+      if (st === 'query' || st === 'dispatched') continue;
+      if (st === 'no-command') { hit(FORMS.peelFailed); return; } // find 动作后无命令词 = 命令不可知, 驳回(与 xargs 默认 echo 语义不同)
+      return;
     }
     return;
   }
   if (name === 'xargs') {
-    // 命令位经 commandAt 名单法定位(单一来源): 后续参数是给该命令的, 参数含 rm 字样不拦;
-    // 剥不动驳回(命令位不可知, 宁拦勿放)
     const words = wordTexts(args);
-    const at = commandAt(words, 0);
-    // 命令位链上的 sudo/doas 提权事实不丢(与顶层 judgePriv 同语义, 归并后 refer_user 优先)
-    const chainEnd = at.idx >= 0 ? at.idx : words.length - 1;
-    for (let k = 0; k <= chainEnd; k++) {
-      const bw = baseName(words[k]).toLowerCase();
-      if (CHAIN_PRIV.test(bw)) hit(FORMS.privilege, bw);
-    }
-    if (at.name === '') {
-      if (at.query) return; // command -v/-V 查询豁免: 放行不分派
-      hit(FORMS.peelFailed);
-      return;
-    }
-    if (at.name === 'rm' || at.name === 'unlink') {
-      hit(FORMS.destroyXargs);
-      return;
-    }
-    // 非删除命令走全族分派(与顶层同判据): xargs reboot 等内层危险不再漏
-    dispatchInner(at.name, args.slice(at.idx + 1));
+    if (isHelpQuery(words)) return;
+    // 命令位处置见 dispatchDestroyInner(单一来源); 参数含 rm 字样不拦(参数是给内层命令的).
+    const st = dispatchDestroyInner(words, 0, args, FORMS.destroyXargs);
+    if (st === 'no-command') return; // xargs 无命令词时默认执行 echo(无危险), 与动态命令位驳回区分
     return;
   }
 }
-// 降级表项见共享层降级表区域(本族表项 FALLBACK_DESTROY_RM/TRUNCATE 在彼处登记)
+// 降级表项见共享层降级表区域(本族表项 FALLBACK_DESTROY_RM/FIND_DELETE/TRUNCATE 在彼处登记)
 
 // ============ 族 7:MV_FORCE mv 移动/覆盖(region 7,backup_gate) ============
 // 防什么:不带 -n 的 mv(含 -f/--force/裸 mv)对已存在目标静默覆盖--实测默认 mv 即覆盖,
@@ -849,8 +875,8 @@ function judgeMvForce(ctx) {
 // 命中点:本族 judge 两处(judgeStorage 名单形态 + judgeDdStorage 的 dd 块设备分支--
 //   dd 按 of= 目标落两族:块设备归本族,普通文件归 WRITE 族,分派表双挂).
 // 无跨命令形态;降级表项 FALLBACK_STORAGE.
-// 主表词表与降级表词表同族对齐(两表覆盖同一组存储危险词; 降级词表宽于主表曾使 mke2fs/mkswap/
-//   sfdisk 等在正常路径放行 -- 核对格式化变体覆盖时发现, 按同族同功能补入).
+// 主表词表与降级表词表同族对齐: 两表覆盖同一组存储危险词, 新增存储命令时两表同加
+//   (两表不同步会使正常路径放行或降级路径漏拦).
 const STORAGE_FORMAT = /^(mkdosfs|mke2fs|mkswap)$/;
 const STORAGE_PARTITION = /^(sfdisk|cfdisk)$/;
 function judgeStorage(ctx) {
@@ -860,13 +886,13 @@ function judgeStorage(ctx) {
     return;
   }
   if (name === 'wipefs') {
-    // 词级直拦不解析参数(wipefs -l 查询同拦) -- 不常用命令出现即拦, 与词级直拦同一取舍
+    // 词级直拦不解析参数(wipefs -l 查询同拦) -- 不常用命令, 出现即拦的取舍
     hit(FORMS.storageWipe);
     return;
   }
   if (name === 'parted' || name === 'fdisk' || STORAGE_PARTITION.test(name)) {
     const words = wordTexts(args);
-    // 查询豁免: -l/--list 列表, print 子命令只读(与 fdisk -l 对称, parted print 不豁免曾误拦只读查询)
+    // 查询豁免: -l/--list 列表与 print 子命令都是只读查询(与 fdisk -l 对称, 不构成分区变更)
     if (!(words.includes('-l') || words.includes('--list') || words.includes('print'))) {
       hit(FORMS.storagePartition, name);
     }
@@ -977,7 +1003,7 @@ function judgeGit(ctx) {
   const { args } = ctx;
   const gi = gitSubcmdIdx(args);
   if (gi < 0) return;
-  const gsub = wordTexts(args.slice(gi, gi + 1))[0]; // 词表去引号(2a: git "push" 归一到 push)
+  const gsub = wordTexts(args.slice(gi, gi + 1))[0]; // 词表去引号(引号 "push" 归一到 push)
   if (/[$`]/.test(gsub)) { hit(FORMS.codeDynamicName); return; } // 子命令动态不可知(可为 push/clean) -- 按动态名拦
   // 词表只收子命令之后的参数(子命令词与带值全局选项的值不参与判定), wordTexts 统一宽收
   //   与去引号(number 原样并入, 如 git reset 5; git push "--dry-run" 引号豁免形态可命中)
@@ -993,7 +1019,7 @@ function judgeGit(ctx) {
     }
   }
 }
-// 降级按命令词级判定(粗粒度): git 词出现即拦, 不区分子命令与参数的风险差异(用户 2026-10-18 裁决).
+// 降级按单词级判定: git 词出现即拦, 不区分子命令与参数的风险差异(用户 2026-10-18 裁决).
 // 降级表项见共享层降级表区域(本族表项 FALLBACK_GIT 在彼处登记)
 
 // ============ 族 11:WRITE 写入强制(region 11,discipline) ============
@@ -1101,8 +1127,8 @@ function judgeRsync(ctx) {
     return;
   }
 }
-// 裸重定向(段首 > file / : > file):redirected_statement 无 command 且含 file_redirect
-// 排除 heredoc 前缀(<<EOF cat:输入重定向非清空)
+// 裸重定向(段首 > file / : > file):redirected_statement 无 command, 或 command 是 :/true/false,
+//   且含清空方向 file_redirect; 排除 heredoc 前缀(<<EOF cat 是输入重定向非清空)
 function judgeBareRedirect(ctx) {
   const { root } = ctx;
   for (const st of descendantsOfType(root, 'redirected_statement')) {
@@ -1133,7 +1159,7 @@ function judgeBareRedirect(ctx) {
 //   另 stage 一处(judgeFilterCombo 组合筛选).
 // git log 条数判定在本族 judgeEvidence 的 git 分支(子命令识别经共享层 gitSubcmd 提取工具,
 //   提取与判定分离 -- 本族集中全部截断/筛选判定, 不跨族).
-// 降级表项:无--降级路径只扫死形态(截断/筛选在解析降级时不拦,已知面).
+// 降级表项:无 -- 降级是单词降级, 截断/筛选没有对应的危险单词可扫, 解析降级时不拦(已知面).
 const FILTER_TOOLS = /^(grep|rg|cut|sed|awk)$/; // 消费点:judgeFilterCombo 组合筛选计数(1处,单一来源)
 // 只数丢数据工具:grep/rg 过滤丢行,cut 取列丢列;sed/awk 已整命令禁用,计入仅保持组合语义完整.
 // sort/uniq 不计入:排序不丢数据,uniq 只丢重复副本(不缩小证据面),grep|sort 过滤加排序不算组合筛选.
@@ -1152,7 +1178,7 @@ function judgeEvidence(ctx) {
   if (name === 'head' || name === 'tail') {
     const words = wordTexts(args);
     // --help/--version 是工具查询(gnu 工具中优先于其他选项, 输出帮助文本), 不构成截断 -- 查询词豁免
-    if (words.includes('--help') || words.includes('--version')) return;
+    if (isHelpQuery(words)) return;
     if (words.some((t) => t.startsWith('-c') || t.startsWith('--bytes'))) {
       hit(FORMS.headTailBytes, name);
       return;
@@ -1208,7 +1234,7 @@ function judgeEvidence(ctx) {
   }
 }
 // 组合筛选(>=3 个丢数据筛选工具, THRESHOLD_FILTER_TOOLS 第 3 个起拦)--整个命令串计数;
-// 与单工具截断同 discipline 桶时多命中全部记录(桶内列表), 展示层按优先级归并(组合筛选优先), 仍无需前置短路
+// 与单工具截断同 discipline 桶时多命中全部记录(桶内列表), 展示层按优先级归并(组合筛选优先).
 function judgeFilterCombo(ctx) {
   const { allCmds } = ctx;
   let filterTools = 0;
@@ -1242,7 +1268,7 @@ const SUFFIX_START = new Map([ // 解释器→原地后缀起始字母(perl 的 
 function judgeCodeExec(ctx) {
   const { name, args } = ctx;
   // 词级直接拦: ksh/ash 不常用解释器与 busybox 工具箱出现即拦, 不解析参数 --
-  //   busybox 含 rm/mkfs 等毁坏能力, 不剥 applet 简单化; 档位与文案由命中形态决定(见下方调用).
+  //   busybox 含 rm/mkfs 等毁坏能力, 不剥 applet, 简单词级直拦; 档位与文案由命中形态决定(见下方调用).
   if (name === 'ksh' || name === 'ash') {
     hit(FORMS.codeInline, name);
     return;
@@ -1319,8 +1345,8 @@ function judgeHeredoc(ctx) {
     }
   }
 }
-// 参数位置解释器判定已并入 dispatchInner 内层全族分派(find/xargs 命令位经 COMMAND_RULES 走
-//   judgeCodeExec, 与顶层同判据; 原全词扫把文件名参数当解释器词的误拦面随之消除).
+// find/xargs 命令位的解释器判定经 dispatchInner 内层全族分派(与顶层同判据走 judgeCodeExec);
+//   参数词不参与判定, 文件名含解释器字样不误拦.
 // 降级表项见共享层降级表区域(本族表项 FALLBACK_CODE_EXEC 在彼处登记)
 
 // ============ 族 15:APT 安装软件询问(region 15,refer_user) ============
@@ -1364,15 +1390,17 @@ const COMMAND_RULES = new Map([
 // 数组顺序=六族判定序;各族按 name 互斥判定(命中其一后其余不命中).
 const DEFAULT_JUDGES = [judgePriv, judgeRemote, judgeSystem, judgeStorage, judgeKill, judgeRsync];
 
-// 内层命令位分派(单一来源, 消费点: judgeDestroy 的 find -exec 与 xargs 命令位): 内层命令走
+// 内层命令位分派(单一来源, 消费点: dispatchDestroyInner 的 find/xargs 命令位): 内层命令走
 //   COMMAND_RULES/DEFAULT_JUDGES 全族判定, 与顶层同判据(一致性原则 -- 顶层 reboot 拦而
-//   find -exec reboot 放行的缺口由此消除), 不维护内层专属危险名单; ctx.redirs 恒空(内层无独立
-//   重定向上下文, 重定向归属由 redirsOf/judgeNestedWrite 按树形处理); 递归安全(find -exec find
+//   find -exec reboot 放行的缺口由此消除), 不维护内层专属危险名单; ctx 是外层 ctx 的裁剪形态 --
+//   redirs 恒空(内层无独立重定向上下文, 重定向归属由 redirsOf/judgeNestedWrite 按树形处理),
+//   无 cmdText/root/allCmds 等树上下文(文案生成在 finalDecision 用外层 cmdText, judge 不消费
+//   ctx.cmdText; 内层 judge 需要原始命令串时由调用方显式传参, 不走 ctx); 递归安全(find -exec find
 //   形态) -- 命令位切片严格变短; sudo/doas 链内剥穿找真实命令判危险, 命令位链上的提权词同时
-//   命中 privilege(与顶层 judgePriv 同语义, 归并后 refer_user 优先; 已定案: refer_user 判据
+//   命中 privilege(与顶层 judgePriv 同语义, 归并后 refer_user 优先; 裁决依据: refer_user 判据
 //   是授权, sudo 恒触发授权轴).
 function dispatchInner(name, args) {
-  const ctx = { name, args, redirs: [], cmdText: '', root: null, allCmds: [], hasSubstitution: false, gitlogSeen: false };
+  const ctx = { name, args, redirs: [], root: null, allCmds: [], hasSubstitution: false, gitlogSeen: false };
   const judges = COMMAND_RULES.get(name) ?? DEFAULT_JUDGES;
   for (const j of judges) j(ctx);
 }
@@ -1392,7 +1420,8 @@ function analyze(cmdText) {
   if (!r.ok) {
     // ==== 解析降级(tree-sitter 预算耗尽/aborted)====
     // degraded 置位语义: 进入降级路径即置位(本分支与下方 hasError 补扫两处), allow 也如实带出 --
-    //   字段报告"本次判定经过无法分析路径", 不以表项是否命中为条件(命中条件曾使放行谎报正常解析);
+    //   字段报告"本次判定经过无法分析路径", 不以表项是否命中为条件(若以命中为条件, 未命中时
+    //   放行会谎报正常解析);
     // 各族降级表项汇总于 FALLBACK_TABLE--新增降级形态只加所属族章的表项;
     // 与语法树路径互斥:r.ok 时走各章 judge 与 stage,此处只服务解析失败,宁拦勿放;
     // 与主表的语义对齐由测试脚本强制降级用例(ANALYZER_MAX_NODES=1 确定性注入)逐表项锁定
@@ -1417,11 +1446,13 @@ function analyze(cmdText) {
     }
   }
 
-  // 统一上下文(judge/stage 共用) -- 字段清单(dispatchInner 构造的内层 ctx 同形, redirs 恒空):
+  // 统一上下文(judge/stage 共用) -- 字段清单(dispatchInner 构造的内层 ctx 是本清单的裁剪形态,
+  //   无 cmdText/root/allCmds, 见 dispatchInner 注释):
   //   name 命令名(经 commandNameOf/commandAt 归一) / args 参数节点数组(argsOf 产物) /
-  //   redirs 写方向重定向目标数组(redirsOf 产物, textOf 去引号) / cmdText 原始命令串(文案模板用) /
-  //   root 语法树根(阶段三跨命令 stage 遍历用) / allCmds 全部 command 节点(组合筛选用) /
-  //   hasSubstitution 是否含命令替换节点(阶段一) / gitlogSeen 同管道 git log 场景标记(EVIDENCE 阈值分档用).
+  //   redirs 写方向重定向目标数组(redirsOf 产物, textOf 去引号) / cmdText 原始命令串(文案生成在
+  //   finalDecision 用它, judge 不消费) / root 语法树根(阶段三跨命令 stage 遍历用) /
+  //   allCmds 全部 command 节点(组合筛选用) / hasSubstitution 是否含命令替换节点(阶段一) /
+  //   gitlogSeen 同管道 git log 场景标记(EVIDENCE 阈值分档用).
   const ctx = { name: '', args: [], redirs: [], cmdText, root, allCmds, hasSubstitution, gitlogSeen: false };
 
   // ==== 阶段一:命令替换全局 ====
@@ -1478,7 +1509,7 @@ function analyze(cmdText) {
   judgeHeredoc(ctx);
   judgeNestedWrite(ctx); // 嵌套内写入(WRITE 族跨命令形态)
 
-  // ==== hasError 补扫(双保险):降级树判定后追加降级表扫描原始文本 ====
+  // ==== hasError 补扫:降级树判定后追加降级表扫描原始文本 ====
   // degraded 置位语义与解析降级分支一致: 补扫触发即置位(畸形树下的判定与放行都如实带 degraded)
   if (needFallbackScan) {
     fallbackDegraded = true;
