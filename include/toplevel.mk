@@ -4,6 +4,10 @@
 
 PREP_MK= OPENWRT_BUILD= QUIET=0
 
+# 构建临时目录:默认 tmp/,命令行可覆盖(make TMP_DIR=tmp/build-xxx 隔离构建临时文件)。
+# 2d6bac8bf0 把 14 处硬编码 tmp/ 改为 $(TMP_DIR) 时漏了默认值,变量为空时 prepare-tmpinfo 会 mkdir /info(CI 实测)。
+TMP_DIR?=tmp
+
 export IS_TTY=$(if $(MAKE_TERMOUT),1,0)
 
 include $(TOPDIR)/include/verbose.mk
