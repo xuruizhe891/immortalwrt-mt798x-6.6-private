@@ -17,6 +17,7 @@
 struct dentry *mtk_crypto_debugfs_root;
 int mac_filter_enable;
 
+#if defined(CONFIG_CRYPTO_OFFLOAD_INLINE)
 static int mtk_crypto_debugfs_read(struct seq_file *s, void *private)
 {
 	struct xfrm_params_list *xfrm_params_list;
@@ -113,6 +114,7 @@ static const struct file_operations mtk_crypto_offload_dev_fops = {
 	.write = mtk_crypto_offload_dev_write,
 	.release = single_release,
 };
+#endif /* CONFIG_CRYPTO_OFFLOAD_INLINE */
 
 static int mtk_crypto_mac_filter_read(struct seq_file *m, void *private)
 {
@@ -160,11 +162,13 @@ int mtk_crypto_debugfs_init(void)
 {
 	mtk_crypto_debugfs_root = debugfs_create_dir("mtk_crypto", NULL);
 
+#if defined(CONFIG_CRYPTO_OFFLOAD_INLINE)
 	debugfs_create_file("xfrm_params", 0644, mtk_crypto_debugfs_root, NULL,
 			    &mtk_crypto_debugfs_fops);
 
 	debugfs_create_file("offload_dev", 0644, mtk_crypto_debugfs_root, NULL,
 				&mtk_crypto_offload_dev_fops);
+#endif /* CONFIG_CRYPTO_OFFLOAD_INLINE */
 
 	debugfs_create_file("mac_filter_enable", 0644, mtk_crypto_debugfs_root, NULL,
 			    &mtk_crypto_mac_filter_enable_fops);

@@ -21,7 +21,7 @@ static unsigned int
 mtk_crypto_nf_pre_routing(void *priv, struct sk_buff *skb,
 			  const struct nf_hook_state *state)
 {
-#if IS_ENABLED(CONFIG_NET_MEDIATEK_HNAT)
+#if IS_ENABLED(CONFIG_NET_MEDIATEK_HNAT) && defined(CONFIG_CRYPTO_OFFLOAD_INLINE)
 	struct xfrm_params_list *xfrm_params_list;
 	struct mtk_xfrm_params *xfrm_params;
 

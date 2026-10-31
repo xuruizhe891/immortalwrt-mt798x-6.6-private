@@ -229,7 +229,7 @@ static inline u32 crypto_eip_read(u32 reg)
 	return readl(mcrypto.crypto_base + reg);
 }
 
-#if IS_ENABLED(CONFIG_NET_MEDIATEK_HNAT)
+#if IS_ENABLED(CONFIG_NET_MEDIATEK_HNAT) && defined(CONFIG_CRYPTO_OFFLOAD_INLINE)
 static bool mtk_crypto_eip_offloadable(struct sk_buff *skb)
 {
 	/* TODO: check is esp */
@@ -281,6 +281,7 @@ u32 mtk_crypto_ppe_get_num(struct net_device *dev)
 		return PSE_PORT_PPE0;
 }
 
+#if defined(CONFIG_CRYPTO_OFFLOAD_INLINE)
 static const struct xfrmdev_ops mtk_xfrmdev_ops = {
 	.xdo_dev_state_add = mtk_xfrm_offload_state_add,
 	.xdo_dev_state_delete = mtk_xfrm_offload_state_delete,
@@ -352,6 +353,7 @@ static void mtk_crypto_xfrm_offload_init(struct mtk_eth *eth)
 #endif // HNAT
 	mtk_crypto_set_dec_secpath = mtk_crypto_decrypt_sec_path_setup;
 }
+#endif /* CONFIG_CRYPTO_OFFLOAD_INLINE */
 
 static int __init mtk_crypto_eth_dts_init(struct platform_device *pdev)
 {
