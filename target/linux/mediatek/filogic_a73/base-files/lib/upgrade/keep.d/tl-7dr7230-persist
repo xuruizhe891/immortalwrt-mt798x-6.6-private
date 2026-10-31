@@ -1,0 +1,6 @@
+# TL-7DR7230 v2: files to preserve during sysupgrade
+# ECR-v10.0-018
+/etc/wireless/mediatek/
+/etc/wireless/l1profile.dat
+/etc/dropbear/
+/root/
