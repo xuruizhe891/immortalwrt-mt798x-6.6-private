@@ -1010,7 +1010,7 @@ return view.extend({
 					o.wifiNetwork = radioNet;
 
 					o = ss.taboption('advanced', form.ListValue, 'cell_density', _('Coverage cell density'), _('Configures data rates based on the coverage cell density. Normal configures basic rates to 6, 12, 24 Mbps if legacy 802.11b rates are not used else to 5.5, 11 Mbps. High configures basic rates to 12, 24 Mbps if legacy 802.11b rates are not used else to the 11 Mbps rate. Very High configures 24 Mbps as the basic rate. Supported rates lower than the minimum basic rate are not offered.'));
-					o.value('0', _('Disabled'));
+					o.value('0', _('关闭'));
 					o.value('1', _('Normal'));
 					o.value('2', _('High'));
 					o.value('3', _('Very High'));
@@ -1051,7 +1051,7 @@ return view.extend({
 						o.default = o.disabled;
 						o.rmempty = false;
 
-						o = ss.taboption('advanced', form.Flag, 'mu_beamformer', _('MU-MIMO'));
+						o = ss.taboption('advanced', form.Flag, 'mu_beamformer', _('MU-MIMO波束成形（MU-MIMO Beamformer）'));
 						add_dep_he_feature(o);
 						add_dep_vht_feature(o);
 						add_dep_be_feature(o);
@@ -1068,11 +1068,12 @@ return view.extend({
 
 					var is_dbdc_main = uci.get('wireless', radioNet.getWifiDeviceName(), 'dbdc_main') == '1';
 
+					/* ECR-v10.0-015 */
+					o = ss.taboption('advanced', form.Flag, 'whnat', _('Wireless HWNAT'));
+					o.default = o.enabled;
+
 					if (is_dbdc_main)
 					{
-						o = ss.taboption('advanced', form.Flag, 'whnat', _('Wireless HWNAT'));
-						o.default = o.enabled;
-	
 						o = ss.taboption('advanced', form.Value, 'beacon_int', _('Beacon Interval'));
 						o.optional = true;
 						o.datatype = 'range(20,999)';
@@ -1082,6 +1083,34 @@ return view.extend({
 					o = ss.taboption('advanced', form.Value, 'txpower', _('Maximum transmit power'));
 					o.datatype = 'range(1,100)';
 					o.placeholder = 100;
+
+					o = ss.taboption('advanced', form.Value, 'he_bss_color',
+						_('BSS Color'),
+						_('BSS Color (1..63). Empty or 0 lets driver auto-select (255). Field name matches stock firmware and netifd config_add_int.'));
+					o.datatype = 'or("",range(0,63))';
+					o.rmempty = true;
+						o = ss.taboption('advanced', form.ListValue, 'gi', _('保护间隔（Guard Interval）'));
+						o:value('0', _('Long (800ns)'));
+						o:value('1', _('Short (400ns) - higher throughput'));
+						o.default = '1';
+
+						o = ss.taboption('advanced', form.Flag, 'ldpc', _('LDPC编码（LDPC coding）'));
+						o.default = o.enabled;
+
+						o = ss.taboption('advanced', form.Flag, 'stbc', _('空时块编码（STBC）'));
+						o.default = o.enabled;
+
+						o = ss.taboption('advanced', form.Flag, 'igmp', _('IGMP侦听（IGMP Snooping）'));
+						o.default = o.disabled;
+
+						o = ss.taboption('advanced', form.Flag, 'sr_enable', _('空间复用（Spatial Reuse）'), _('检测到邻居AP同信道传输时降低本机发射功率，允许同时传输而非等待信道空闲，提升密集部署环境的频谱利用率（802.11ax/be）。'));
+						o.default = o.enabled;
+
+						o = ss.taboption('advanced', form.ListValue, 'legacy_rates', _('最低支持速率（Minimum supported rate）'), _('排除低于所选协议的基础速率，仅允许所选协议及以上速率。2.4G 选 n 可排除 802.11b 的低速 CCK 速率（1/2/5.5/11Mbps），选 ac 进一步提高门槛。'));
+						o:value('all', _('无限制（All rates）'));
+						o:value('n', _('最低 802.11n（802.11n minimum）'));
+						o:value('ac', _('最低 802.11ac（802.11ac minimum）'));
+						o.default = 'all';
 				}
 
 				o = s.option(form.SectionValue, '_device', form.NamedSection, radioNet.getName(), 'wifi-iface', _('Interface Configuration'));
@@ -1264,6 +1293,8 @@ return view.extend({
 					o = ss.taboption('advanced', form.Flag, 'multicast_to_unicast', _('Multi To Unicast'), _('ARP, IPv4 and IPv6 (even 802.1Q) with multicast destination MACs are unicast to the STA MAC address. Note: This is not Directed Multicast Service (DMS) in 802.11v. Note: might break receiver STA multicast expectations.'));
 					o.rmempty = true;
 
+
+
 					o = ss.taboption('advanced', form.Flag, 'isolate', _('Isolate Clients'), _('Prevents client-to-client communication'));
 					o.depends('mode', 'ap');
 					o.depends('mode', 'ap-wds');
@@ -1416,6 +1447,14 @@ return view.extend({
 					o.depends('mode', 'ap');
 					o.default = o.enabled;
 
+					o = ss.taboption('advanced', form.ListValue, 'pmf', _('管理帧保护（PMF）'));
+					o:value('', _('自动（跟随加密模式）'));
+					o:value('0', _('关闭'));
+					o:value('1', _('可选（声明支持但不强制）'));
+					o:value('2', _('强制（拒绝不支持PMF的设备）'));
+					o.default = '';
+					o.depends('mode', 'ap');
+
 					o = ss.taboption('advanced', form.Flag, 'uapsd', _('U-APSD'));
 					o.depends('mode', 'ap');
 					o.default = o.enabled;
@@ -1446,7 +1485,7 @@ return view.extend({
 					if (value == 'wpa' || value == 'wpa2' || value == 'wpa3' || value == 'wpa3-mixed')
 						uci.unset('wireless', section_id, 'key');
 
-					if (co.isActive(section_id) && e && (c == 'tkip' || c == 'ccmp' || c == 'tkip+ccmp'))
+					if (co.isActive(section_id) && e && (c == 'tkip' || c == 'ccmp' || c == 'ccmp256' || c == 'tkip+ccmp' || c == 'gcmp256'))
 						e += '+' + c;
 
 					uci.set('wireless', section_id, 'encryption', e);
@@ -1461,14 +1500,22 @@ return view.extend({
 				o.depends('encryption', 'psk2');
 				o.depends('encryption', 'wpa-mixed');
 				o.depends('encryption', 'psk-mixed');
+				o.depends('encryption', 'sae-mixed');
+				o.depends('encryption', 'owe');
 				if (hwtype != 'mtwifi') {
 					o.depends('encryption', 'psk');
 				}
 				o.value('auto', _('auto'));
 				o.value('ccmp', _('Force CCMP (AES)'));
 				o.value('gcmp256', _('Force GCMP-256 (AES)'));
-				o.value('tkip', _('Force TKIP'));
-				o.value('tkip+ccmp', _('Force TKIP and CCMP (AES)'));
+				o.value('ccmp256', _('Force CCMP-256 (AES)'));
+				// mtwifi (MT7992/MT7988) 闭源驱动对 TKIP 系列加密支持不稳定，仅在非 mtwifi 驱动分支保留 TKIP 选项。
+				// mtwifi (MT7992/MT7988) closed-source driver does not reliably support TKIP-based ciphers,
+				// so keep TKIP options only for non-mtwifi drivers.
+				if (hwtype != 'mtwifi') {
+					o.value('tkip', _('Force TKIP'));
+					o.value('tkip+ccmp', _('Force TKIP and CCMP (AES)'));
+				}
 				o.write = ss.children.filter(function(o) { return o.option == 'encryption' })[0].write;
 
 				o.cfgvalue = function(section_id) {
@@ -1625,6 +1672,7 @@ return view.extend({
 						crypto_modes.push(['psk', 'WPA-PSK', 12]);
 						if (ifmode == 'ap') {
 							crypto_modes.push(['psk-mixed', 'WPA-PSK/WPA2-PSK Mixed Mode', 22]);
+							crypto_modes.push(['sae-mixed', 'WPA2-PSK/WPA3-SAE Mixed Mode', 30]);
 						}
 					}
 				}
@@ -1640,53 +1688,6 @@ return view.extend({
 
 					encr.value(crypto_modes[i][0], '%s (%s)'.format(crypto_modes[i][1], security_level));
 				}
-
-
-				o = ss.taboption('encryption', form.Value, 'auth_server', _('Radius-Authentication-Server'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'host(0)';
-
-				o = ss.taboption('encryption', form.Value, 'auth_port', _('Radius-Authentication-Port'), _('Default %d').format(1812));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'port';
-
-				o = ss.taboption('encryption', form.Value, 'auth_secret', _('Radius-Authentication-Secret'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.password = true;
-
-				o = ss.taboption('encryption', form.Value, 'acct_server', _('Radius-Accounting-Server'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'host(0)';
-
-				o = ss.taboption('encryption', form.Value, 'acct_port', _('Radius-Accounting-Port'), _('Default %d').format(1813));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'port';
-
-				o = ss.taboption('encryption', form.Value, 'acct_secret', _('Radius-Accounting-Secret'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.password = true;
-
-				o = ss.taboption('encryption', form.Value, 'dae_client', _('DAE-Client'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'host(0)';
-
-				o = ss.taboption('encryption', form.Value, 'dae_port', _('DAE-Port'), _('Default %d').format(3799));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'port';
-
-				o = ss.taboption('encryption', form.Value, 'dae_secret', _('DAE-Secret'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.password = true;
-
 
 				o = ss.taboption('encryption', form.Value, '_wpa_key', _('Key'));
 				o.depends('encryption', 'psk');
@@ -1996,7 +1997,7 @@ return view.extend({
 					if (hwtype == 'mac80211') {
 						// ieee802.11w options
 						o = ss.taboption('encryption', form.ListValue, 'ieee80211w', _('802.11w Management Frame Protection'), _("Note: Some wireless drivers do not fully support 802.11w. E.g. mwlwifi may have problems"));
-						o.value('0', _('Disabled'));
+						o.value('0', _('关闭'));
 						o.value('1', _('Optional'));
 						o.value('2', _('Required'));
 						add_dependency_permutations(o, { mode: ['ap', 'ap-wds', 'sta', 'sta-wds'], encryption: ['owe', 'psk2', 'psk-mixed', 'sae', 'sae-mixed', 'wpa2', 'wpa3', 'wpa3-mixed'] });

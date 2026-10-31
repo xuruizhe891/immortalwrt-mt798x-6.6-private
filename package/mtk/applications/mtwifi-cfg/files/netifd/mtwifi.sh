@@ -2,6 +2,7 @@
 #
 # Copyright (c) 2023, hanwckf <hanwckf@vip.qq.com>
 #
+# ECR-v10.0-015
 
 . /lib/netifd/netifd-wireless.sh
 
@@ -14,15 +15,15 @@ MTWIFI_MAX_APCLI_IDX=0
 MTWIFI_CFG_IFNAME_KEY="mtwifi_ifname"
 
 drv_mtwifi_init_device_config() {
-	config_add_int txpower beacon_int
-	config_add_boolean mu_beamformer dbdc_main whnat
-	config_add_string country twt
+	config_add_int txpower beacon_int he_bss_color gi
+	config_add_boolean mu_beamformer dbdc_main whnat ldpc stbc igmp sr_enable
+	config_add_string country twt legacy_rates
 }
 
 drv_mtwifi_init_iface_config() {
 	config_add_string 'ssid:string' macfilter bssid kicklow assocthres 'macaddr:macaddr'
 	config_add_boolean mlo wmm hidden isolate ieee80211k bss_transition
-	config_add_int wpa_group_rekey frag rts dtim_period
+	config_add_int wpa_group_rekey frag rts dtim_period pmf
 	config_add_array 'maclist:list(macaddr)'
 	config_add_boolean mumimo_dl mumimo_ul ofdma_dl ofdma_ul amsdu autoba uapsd
 }
