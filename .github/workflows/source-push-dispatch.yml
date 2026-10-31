@@ -1,4 +1,7 @@
 # 私有源码仓库侧的触发转发:push 后向公开编译仓库发 repository_dispatch。
+# 状态(2026-10-31,用户裁决):文件已备好,push 自动触发暂不启用——迭代期每次 push 都会
+# 触发全量编译(数小时),要不停中止,浪费;编译链路测试成功后用手动触发验证转发链路一次,
+# 验证后 push 触发保持注释状态,需要全自动时再取消注释。
 # 部署位置:私有源码仓库 .github/workflows/source-push-dispatch.yml(v9.2-last 分支)。
 # 依赖 secret:BUILD_REPO_DISPATCH_TOKEN(classic PAT,scope repo+workflow,与 Openwrt-action
 # 的 SOURCE_REPO_TOKEN 为同一 token 值,配置在私有源码仓库的 repository secrets;
@@ -8,10 +11,13 @@
 # (gh workflow run -f version=v9.2.18 -f ref=v9.2-last)。
 name: Trigger build repository
 
+# push 自动触发暂不启用。启用时恢复下面四行并把 workflow_dispatch 行注释掉:
+# on:
+#   push:
+#     branches:
+#       - v9.2-last
 on:
-  push:
-    branches:
-      - v9.2-last
+  workflow_dispatch:
 
 jobs:
   dispatch:
