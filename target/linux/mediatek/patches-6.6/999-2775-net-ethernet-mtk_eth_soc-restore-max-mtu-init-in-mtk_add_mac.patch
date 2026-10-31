@@ -24,8 +24,8 @@ MTK_MAX_RX_LENGTH_9K - MTK_RX_ETH_HLEN when applicable. rx_buf_len is
 adjusted dynamically by mtk_change_mtu(), so the probe-time value is safe.
 
 ---
- drivers/net/ethernet/mediatek/mtk_eth_soc.c | 2 ++
- 1 file changed, 2 insertions(+)
+ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 1 +
+ 1 file changed, 1 insertion(+)
 
 diff --git a/drivers/net/ethernet/mediatek/mtk_eth_soc.c b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
