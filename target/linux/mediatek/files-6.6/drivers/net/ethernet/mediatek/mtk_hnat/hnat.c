@@ -53,6 +53,9 @@ EXPORT_SYMBOL(ppe_dev_unregister_hook);
 int (*hnat_set_wdma_pse_port_state)(u32 wdma_idx, bool up) = NULL;
 EXPORT_SYMBOL(hnat_set_wdma_pse_port_state);
 
+bool (*mtk_crypto_offloadable)(struct sk_buff *skb) = NULL;	/* ECR-v10.0-022 crypto-eip offloadable 判断钩子 */
+EXPORT_SYMBOL(mtk_crypto_offloadable);
+
 static void hnat_sma_build_entry(struct timer_list *t)
 {
 	int i;

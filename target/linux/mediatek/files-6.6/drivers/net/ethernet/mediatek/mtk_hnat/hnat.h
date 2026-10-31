@@ -1313,6 +1313,7 @@ extern int qos_ul_toggle;
 extern int hook_toggle;
 extern int mape_toggle;
 extern int qos_toggle;
+extern bool (*mtk_crypto_offloadable)(struct sk_buff *skb);	/* ECR-v10.0-022 crypto-eip offloadable 判断钩子 */
 
 int ext_if_add(struct extdev_entry *ext_entry);
 int ext_if_del(struct extdev_entry *ext_entry);
