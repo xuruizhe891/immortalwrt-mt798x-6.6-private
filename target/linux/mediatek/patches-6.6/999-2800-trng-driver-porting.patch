@@ -126,16 +126,14 @@
  
  	ret = devm_hwrng_register(&pdev->dev, &priv->rng);
  	if (ret) {
-@@ -189,13 +189,6 @@ static int mtk_rng_probe(struct platform
+@@ -139,11 +189,6 @@ static int mtk_rng_probe(struct platform
  		return ret;
  	}
  
 -	dev_set_drvdata(&pdev->dev, priv);
 -	pm_runtime_set_autosuspend_delay(&pdev->dev, RNG_AUTOSUSPEND_TIMEOUT);
 -	pm_runtime_use_autosuspend(&pdev->dev);
--	ret = devm_pm_runtime_enable(&pdev->dev);
--	if (ret)
--		return ret;
+-	devm_pm_runtime_enable(&pdev->dev);
 -
  	dev_info(&pdev->dev, "registered RNG driver\n");
  
