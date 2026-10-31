@@ -4,6 +4,10 @@
 
 PREP_MK= OPENWRT_BUILD= QUIET=0
 
+# 构建临时目录:默认 tmp/,命令行可覆盖(make TMP_DIR=xxx 隔离构建临时文件)。
+# ECR-v10.0-020: $(TMP_DIR) 改造(2d6bac8bf0)漏默认值,变量为空时 prepare-tmpinfo 会 mkdir /info(CI 轮 5 实测)。
+TMP_DIR?=tmp
+
 export IS_TTY=$(if $(MAKE_TERMOUT),1,0)
 
 include $(TOPDIR)/include/verbose.mk
