@@ -6,6 +6,7 @@
 #         Ren-Ting Wang <ren-ting.wang@mediatek.com>
 
 # Configure for crypto firmware makefile
+# ECR-v10.0-023 lookaside 解耦:固件包依赖由 inline 开关放宽为 kmod-crypto-eip
 EIP_PKGS+= \
 	crypto-eip-inline-fw
 
@@ -13,7 +14,7 @@ define Package/crypto-eip-inline-fw
   TITLE:=Mediatek EIP Firmware
   SECTION:=firmware
   CATEGORY:=Firmware
-  DEPENDS:=@CRYPTO_OFFLOAD_INLINE
+  DEPENDS:=kmod-crypto-eip
 endef
 
 define Package/crypto-eip-inline-fw/description

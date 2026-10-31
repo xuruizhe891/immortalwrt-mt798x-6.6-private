@@ -6,6 +6,7 @@
 #         Ren-Ting Wang <ren-ting.wang@mediatek.com>
 
 # Configure for crypto-eip top makefile
+# ECR-v10.0-023 lookaside 解耦:MTK_CRYPTO_EIP_INLINE 与 LOOKASIDE 传递随 kmod-crypto-eip 生效
 EIP_KERNEL_PKGS+= \
 	crypto-eip \
 	crypto-eip-inline \
@@ -79,14 +80,12 @@ define KernelPackage/crypto-eip-inline
   TITLE:= EIP-197 Crypto Engine Inline Driver
   KCONFIG:=
   DEPENDS:= \
-	@CRYPTO_OFFLOAD_INLINE \
 	kmod-crypto-eip \
 	kmod-crypto-eip-ddk \
 	kmod-crypto-eip-ddk-ksupport \
 	kmod-crypto-eip-ddk-ctrl \
 	kmod-crypto-eip-ddk-ctrl-app \
-	kmod-crypto-eip-ddk-engine \
-	+kmod-pce
+	kmod-crypto-eip-ddk-engine
   FILES:=$(PKG_BUILD_DIR)/crypto-eip-inline.ko
   $(call AddDepends/crypto)
 endef
