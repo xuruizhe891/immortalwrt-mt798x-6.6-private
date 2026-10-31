@@ -24,11 +24,13 @@ EXTRA_KCONFIG+= \
 	CONFIG_CRYPTO_XFRM_OFFLOAD_MTK_PCE=$(CONFIG_CRYPTO_XFRM_OFFLOAD_MTK_PCE) \
 	CONFIG_MTK_TOPS_CAPWAP_DTLS=$(CONFIG_MTK_TOPS_CAPWAP_DTLS) \
 	CONFIG_CRYPTO_OFFLOAD_INLINE_FLOWBLOCK=$(CONFIG_CRYPTO_OFFLOAD_INLINE_FLOWBLOCK)
+endif
 
+# include 路径与模式开关解耦(ECR-v10.0-024):init.c/debugfs.c/crypto_hook.c 无条件
+# include mtk_eth_soc.h 与 pce 头,lookaside 形态(CRYPTO_OFFLOAD_INLINE=n)同样需要
 EXTRA_CFLAGS+= \
 	-I$(LINUX_DIR)/drivers/net/ethernet/mediatek/ \
 	-I$(KERNEL_BUILD_DIR)/pce/inc/
-endif
 
 ifeq ($(CONFIG_MTK_TOPS_CAPWAP_DTLS),y)
 EXTRA_CFLAGS += \

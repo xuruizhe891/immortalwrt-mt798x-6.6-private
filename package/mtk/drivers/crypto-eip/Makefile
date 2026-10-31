@@ -31,6 +31,8 @@ define Build/Prepare
 	mkdir -p $(PKG_BUILD_DIR)/firmware
 	$(CP) -r `find ./firmware -maxdepth 1 | grep -v ".git"` $(PKG_BUILD_DIR)/firmware/
 	$(CP) -r `find ./src -maxdepth 1 | grep -v ".git"` $(PKG_BUILD_DIR)/
+	mkdir -p $(KERNEL_BUILD_DIR)/pce/inc
+	$(CP) -r $(TOPDIR)/package/mtk/drivers/pce/src/inc/* $(KERNEL_BUILD_DIR)/pce/inc/
 endef
 
 define Build/Compile
