@@ -1,0 +1,26 @@
+# 私有源码仓库侧的触发转发:push 后向公开编译仓库发 repository_dispatch。
+# 部署位置:私有源码仓库 .github/workflows/source-push-dispatch.yml(v9.2-last 分支)。
+# 依赖 secret:BUILD_REPO_DISPATCH_TOKEN(classic PAT,scope repo+workflow,与 Openwrt-action
+# 的 SOURCE_REPO_TOKEN 为同一 token 值,配置在私有源码仓库的 repository secrets;
+# token 轮换时两处 secret 同步换新,轮换教程见 tmp/gh-secret-token-轮换操作指引.md)。
+# 编译仓库:xuruizhe891/Openwrt-action(其 openwrt-builder.yml 声明 repository_dispatch 触发)。
+# version 留空时接收端回退源码 git 短提交号;打 v9.2.18 对照版本用编译仓库的手动触发
+# (gh workflow run -f version=v9.2.18 -f ref=v9.2-last)。
+name: Trigger build repository
+
+on:
+  push:
+    branches:
+      - v9.2-last
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send repository dispatch to build repository
+        env:
+          GH_TOKEN: ${{ secrets.BUILD_REPO_DISPATCH_TOKEN }}
+        run: |
+          gh api repos/xuruizhe891/Openwrt-action/dispatches -X POST --input - <<EOF
+          {"event_type":"source-push","client_payload":{"ref":"${GITHUB_REF_NAME}","version":""}}
+          EOF
