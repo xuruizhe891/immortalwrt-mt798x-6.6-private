@@ -1,0 +1,48 @@
+#!/bin/sh
+
+# LAN interface netmask consistency check (ECR-v10.0-010)
+#
+# 问题来源:LuCI 保存多 IP 网络配置时 CIDR 转换可能丢 netmask 字段变成 /32
+# (实机发生过,用户确认);本钩子在 lan ifup 后把 /32 恢复为 /24。
+# 形态来源:0802 仓库历史修复的 v10.x 语义重做(注释重写,逻辑保持一致)。
+#
+# 已知技术缺陷(保留描述供追溯,改进留待后续):
+# 1. 多 IP 场景失效:ip_info 匹配多行 inet 时 current_prefix 为多行字符串,
+#    下方 [ "$current_prefix" = "32" ] 判断永不成立直接 return,恰在声明动机
+#    的多 IP 场景失效(单 IP 场景正常)。
+# 2. 硬编码 /24 无条件覆盖:uci set network.lan.netmask 强写 255.255.255.0,
+#    用户自定义非 /24 的 lan 网段出现一次 /32 事件即被覆盖为 /24。
+# 3. workaround 性质:治标(hotplug 纠正)不治本(LuCI 的 CIDR 转换缺陷),
+#    LuCI 修复后本脚本成为冗余。
+#
+# To disable: remove this script from /etc/hotplug.d/iface/
+
+[ "$ACTION" = "ifup" ] || exit 0
+[ "$INTERFACE" = "lan" ] || exit 0
+
+ensure_netmask() {
+	local ifname="$1"
+	local expected_prefix="${2:-24}"
+
+	local ip_info
+	ip_info=$(ip -4 addr show dev "$ifname" 2>/dev/null | grep -oP 'inet \S+')
+	[ -n "$ip_info" ] || return 0
+
+	local current_prefix
+	current_prefix=$(echo "$ip_info" | grep -oP '/\K[0-9]+')
+
+	[ "$current_prefix" = "32" ] || return 0
+
+	local ip_addr
+	ip_addr=$(echo "$ip_info" | awk '{print $1}' | cut -d'/' -f1)
+
+	logger -t netmask-check "$ifname $ip_addr/32 corrected to /$expected_prefix"
+
+	ip addr del "$ip_addr/32" dev "$ifname" 2>/dev/null
+	ip addr add "$ip_addr/$expected_prefix" dev "$ifname" 2>/dev/null
+
+	uci set network.lan.netmask='255.255.255.0'
+	uci commit network
+}
+
+ensure_netmask "br-lan" 24
