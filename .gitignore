@@ -10,11 +10,6 @@
 /build_dir
 /staging_dir
 /tmp/*
-!/tmp/ai-sessions/
-!/tmp/process-logs/
-!/tmp/snapshots/
-!/tmp/bugs/
-!/tmp/v9.2-knowledge-base/
 /logs
 /feeds
 /feeds.conf
@@ -40,7 +35,4 @@ git-src
 .cproject
 .ccache
 .vscode*
-
 !/dl/datconf*
-!/dl/mt79*
-!/dl/warp*
