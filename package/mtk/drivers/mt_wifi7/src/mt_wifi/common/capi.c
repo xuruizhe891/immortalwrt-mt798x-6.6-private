@@ -349,6 +349,12 @@ VOID dev_send_frame_qos_null(
 	if (NState != NDIS_STATUS_SUCCESS)
 		return;
 
+	/* ECR-v10.0-012 */
+	if (!IS_WCID_VALID(pAd, prQosInfo->u4wcid)) {
+		MlmeFreeMemory(pFrame);
+		return;
+	}
+
 	MgtMacHeaderInit(pAd, pNullFr, SUBTYPE_DATA_NULL, 0, pEntry->Addr,
 					 wdev->if_addr, wdev->bssid);
 
