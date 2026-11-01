@@ -1678,6 +1678,12 @@
 			interrupt-names = "global", "ring0", "ring1", "ring2", "ring3";
 			status = "okay";
 			eth = <&eth>;
+			hnat = <&hnat>;
+		};
+
+		pce: pce@15100000 {
+			compatible = "mediatek,pce";
+			fe_mem = <&eth>;
 		};
 	};
 
