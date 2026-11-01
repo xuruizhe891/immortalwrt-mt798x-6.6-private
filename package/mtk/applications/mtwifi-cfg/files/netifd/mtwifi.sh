@@ -112,7 +112,12 @@ drv_mtwifi_setup() {
 	APCLI_IDX=0
 	for_each_interface sta mtwifi_vif_sta_set_data
 
-	json_dump | /sbin/mtwifi_cfg setup
+	# ECR-v10.0-038
+	if ! json_dump | /sbin/mtwifi_cfg setup; then
+		wireless_setup_failed "MTWIFI_CFG_SETUP_FAILED"
+		lock -u "$LOCK_FILE"
+		return 1
+	fi
 
 	for_each_interface ap mtwifi_vif_ap_config
 	for_each_interface sta mtwifi_vif_sta_config
