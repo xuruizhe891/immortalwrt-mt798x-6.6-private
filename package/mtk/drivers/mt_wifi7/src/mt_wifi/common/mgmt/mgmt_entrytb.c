@@ -1083,6 +1083,7 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 		tr_entry->PsDeQWaitCnt = 0;
 		pEntry->SecConfig.pmkid = NULL;
 		pEntry->SecConfig.pmk_cache = NULL;
+		pEntry->SecConfig.auth_algo = 0; /* ECR-v10.0-035 */
 #ifdef RACTRL_FW_OFFLOAD_SUPPORT
 		pEntry->bTxPktChk = FALSE;
 		pEntry->TotalTxSuccessCnt = 0;
