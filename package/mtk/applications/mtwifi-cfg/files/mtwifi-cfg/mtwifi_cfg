@@ -779,7 +779,15 @@ function mtwifi_cfg_setup(argv)
             -- explicit PMF override from UCI (overrides authmode defaults)
             if v.config.pmf and v.config.pmf ~= "" then
                 local pmf_val = tonumber(v.config.pmf)
-                if pmf_val == 0 then
+                if authmode == "WPA2PSKWPA3PSK" then
+                    -- WPA2/WPA3 过渡混合模式按 802.11-2020 规范必须为 PMF Capable (MFPC=1, MFPR=0), 严禁设为 Required=1 破坏 WPA2 兼容性 (ECR-v10.0-036)
+                    set_dat(dats, apidx, "PMFMFPC", 1)
+                    set_dat(dats, apidx, "PMFMFPR", 0)
+                elseif authmode == "OWE" or authmode == "WPA3PSK" then
+                    -- 纯 WPA3/OWE 规范强制 PMF Required (MFPC=1, MFPR=1)
+                    set_dat(dats, apidx, "PMFMFPC", 1)
+                    set_dat(dats, apidx, "PMFMFPR", 1)
+                elseif pmf_val == 0 then
                     set_dat(dats, apidx, "PMFMFPC", 0)
                     set_dat(dats, apidx, "PMFMFPR", 0)
                 elseif pmf_val == 1 then

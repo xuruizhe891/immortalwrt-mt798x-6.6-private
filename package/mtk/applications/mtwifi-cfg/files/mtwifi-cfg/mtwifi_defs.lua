@@ -145,6 +145,7 @@ mtwifi_defs.enc2dat = {
     ["psk-mixed+ccmp256"] = {"WPAPSKWPA2PSK", "CCMP256"},
     ["psk-mixed"] = {"WPAPSKWPA2PSK", "AES"},
     ["owe"] = {"OWE", "AES"},
+    ["owe+ccmp"] = {"OWE", "AES"}, -- ECR-v10.0-036
     ["owe+gcmp256"] = {"OWE", "GCMP256"},
     ["owe+ccmp256"] = {"OWE", "CCMP256"},
 }

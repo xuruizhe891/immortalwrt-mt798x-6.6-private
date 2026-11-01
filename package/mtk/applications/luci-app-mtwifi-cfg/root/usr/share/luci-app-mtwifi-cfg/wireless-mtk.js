@@ -1448,11 +1448,12 @@ return view.extend({
 					o.default = o.enabled;
 
 					o = ss.taboption('advanced', form.ListValue, 'pmf', _('管理帧保护（PMF）'));
-					o:value('', _('自动（跟随加密模式）'));
-					o:value('0', _('关闭'));
-					o:value('1', _('可选（声明支持但不强制）'));
-					o:value('2', _('强制（拒绝不支持PMF的设备）'));
+					o.value('', _('自动（跟随加密模式）'));
+					o.value('0', _('关闭'));
+					o.value('1', _('可选（声明支持但不强制）'));
+					o.value('2', _('强制（拒绝不支持PMF的设备）'));
 					o.default = '';
+					o.description = _('802.11w管理帧保护。WPA3-SAE与OWE强制启用；WPA2/WPA3混合模式固定为可选（保障WPA2兼容性）；纯WPA2-PSK可自由配置。'); // ECR-v10.0-036
 					o.depends('mode', 'ap');
 
 					o = ss.taboption('advanced', form.Flag, 'uapsd', _('U-APSD'));
