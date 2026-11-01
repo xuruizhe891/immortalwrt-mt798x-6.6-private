@@ -1621,10 +1621,10 @@ VOID  PMF_FillMMIE(
 	   Bits 12 - 15 are reserved and set to 0 on transmission and ignored on reception.
 	   The IGTK Key ID is either 4 or 5. The remaining Key IDs are reserved. */
 	pMMIE->KeyID[0] = pPmfCfg->IGTK_KeyIdx;
-	os_move_mem(pMMIE->IPN, &pPmfCfg->IPN[idx][0], LEN_WPA_TSC);
 	/* The transmitter shall insert a monotonically increasing non-neg-
 	   ative integer into the MMIE IPN field. */
-	INC_TX_TSC(pPmfCfg->IPN[idx], LEN_WPA_TSC);
+	INC_TX_TSC(pPmfCfg->IPN[idx], LEN_WPA_TSC); /* ECR-v10.0-037 */
+	os_move_mem(pMMIE->IPN, &pPmfCfg->IPN[idx][0], LEN_WPA_TSC);
 	/* BIP doesn't need encrypt frame */
 	pHdr->FC.Wep = 0;
 	return;
