@@ -49,7 +49,7 @@ endef
 define Package/procd
   $(call Package/procd/Default)
   VARIANT:=default
-  CONFLICTS:=procd-selinux
+  CONFLICTS:=procd-selinux # ECR-v10.0-032
 endef
 
 define Package/procd-selinux

@@ -147,7 +147,7 @@ struct cdrt_entry *mtk_pce_cdrt_entry_find(u32 cdrt_idx)
 		cdrt = &cdrt_hw.enc_tbl[idx];
 	}
 
-unlock:
+unlock: /* ECR-v10.0-029 */
 	spin_unlock_irqrestore(&cdrt_hw.lock, flag);
 
 	return cdrt;

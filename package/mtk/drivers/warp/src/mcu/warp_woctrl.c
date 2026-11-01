@@ -246,7 +246,7 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 
 	warp_dbg(WARP_DBG_OFF, "%s(): wait for wocpu assert\n", __func__);
 
-	/* poll with timeout to avoid endless wait when status never sets */
+	/* poll with timeout to avoid endless wait when status never sets (ECR-v10.0-030) */
 	{
 		int retry = 0;
 
@@ -280,7 +280,7 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 
 	ret = WARP_OK_STATUS;
 
-out:
+out: /* ECR-v10.0-030 */
 	of_node_put(node);
 	return ret;
 }
