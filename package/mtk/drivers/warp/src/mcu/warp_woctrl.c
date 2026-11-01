@@ -19,6 +19,7 @@
 #include "warp_woif.h"
 #include <linux/device.h>
 #include <linux/reset.h>
+#include <linux/delay.h>
 
 #define WOCPU_DLM_DEV_NODE "mediatek,wocpu_dlm"
 
@@ -232,20 +233,37 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 	if (IS_ERR(rst_warp)) {
 		warp_dbg(WARP_DBG_OFF, "%s(): can't get reset control, rst_warp=%ld\n",
 			__func__, PTR_ERR(rst_warp));
-		return WARP_FAIL_STATUS;
+		ret = WARP_FAIL_STATUS;
+		goto out;
 	}
 
 	ret = reset_control_assert(rst_warp);
 	if (ret) {
 		warp_dbg(WARP_DBG_OFF, "%s(): unable to assert, ret:%d\n", __func__, ret);
-		return WARP_FAIL_STATUS;
+		ret = WARP_FAIL_STATUS;
+		goto out;
 	}
 
 	warp_dbg(WARP_DBG_OFF, "%s(): wait for wocpu assert\n", __func__);
 
-	do {
-		ret = reset_control_status(rst_warp);
-	} while (ret <= 0);
+	/* poll with timeout to avoid endless wait when status never sets */
+	{
+		int retry = 0;
+
+		do {
+			ret = reset_control_status(rst_warp);
+			if (ret > 0)
+				break;
+			udelay(100);
+		} while (++retry < 10000);
+	}
+
+	if (ret <= 0) {
+		warp_dbg(WARP_DBG_OFF, "%s(): wait wocpu assert timeout, ret:%d\n",
+			__func__, ret);
+		ret = WARP_FAIL_STATUS;
+		goto out;
+	}
 
 	warp_dbg(WARP_DBG_OFF, "%s(): wocpu is assert\n", __func__);
 
@@ -253,13 +271,18 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 
 	if (ret) {
 		warp_dbg(WARP_DBG_OFF, "%s(): unable to deassert, ret:%d\n", __func__, ret);
-		return WARP_FAIL_STATUS;
+		ret = WARP_FAIL_STATUS;
+		goto out;
 	}
 
 	/* clear fwdl parameter */
 	warp_fwdl_clear(warp);
 
-	return WARP_OK_STATUS;
+	ret = WARP_OK_STATUS;
+
+out:
+	of_node_put(node);
+	return ret;
 }
 
 static int warp_woctrl_enter_disable_state(struct warp_entry *warp)
