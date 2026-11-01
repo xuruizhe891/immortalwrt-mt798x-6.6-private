@@ -63,7 +63,7 @@ define KernelPackage/crypto-eip-ddk-ksupport
   TITLE:= MTK EIP DDK Kernel Support
   FILES+=$(PKG_BUILD_DIR)/ddk/build/ksupport/crypto-eip-ddk-ksupport.ko
   DEPENDS:= \
-	@CRYPTO_OFFLOAD_INLINE \
+	@CRYPTO_OFFLOAD_INLINE||CRYPTO_MTK_DDK_LOOKASIDE \
 	kmod-crypto-eip
 endef
 
@@ -77,7 +77,7 @@ define KernelPackage/crypto-eip-ddk-ctrl
   TITLE:= MTK EIP DDK Global Control Driver
   FILES+=$(PKG_BUILD_DIR)/ddk/build/ctrl/crypto-eip-ddk-ctrl.ko
   DEPENDS:= \
-	@CRYPTO_OFFLOAD_INLINE \
+	@CRYPTO_OFFLOAD_INLINE||CRYPTO_MTK_DDK_LOOKASIDE \
 	kmod-crypto-eip-ddk-ksupport
 endef
 
@@ -91,7 +91,7 @@ define KernelPackage/crypto-eip-ddk-ctrl-app
   TITLE:= MTK EIP DDK Global Control App
   FILES+=$(PKG_BUILD_DIR)/ddk/build/app/crypto-eip-ddk-ctrl-app.ko
   DEPENDS:= \
-	@CRYPTO_OFFLOAD_INLINE \
+	@CRYPTO_OFFLOAD_INLINE||CRYPTO_MTK_DDK_LOOKASIDE \
 	kmod-crypto-eip-ddk-ctrl
 endef
 
@@ -105,7 +105,7 @@ define KernelPackage/crypto-eip-ddk-engine
   TITLE:= MTK EIP DDK engine
   FILES+=$(PKG_BUILD_DIR)/ddk/build/engine/crypto-eip-ddk-engine.ko
   DEPENDS:= \
-	@CRYPTO_OFFLOAD_INLINE \
+	@CRYPTO_OFFLOAD_INLINE||CRYPTO_MTK_DDK_LOOKASIDE \
 	kmod-crypto-eip-ddk-ctrl-app
 endef
 
