@@ -105,7 +105,7 @@ static inline void mtk_pce_fe_mem_start(enum fe_mem_cmd cmd)
 		   FIELD_PREP(GLO_MEM_CTRL_CMD_MASK, cmd));
 }
 
-static inline int mtk_pce_fe_mem_wait_transfer_done(void)
+static inline int mtk_pce_fe_mem_wait_transfer_done(void) /* ECR-v10.0-040 */
 {
 	int retry = 10000;
 
@@ -134,7 +134,7 @@ static int mtk_pce_fe_mem_write(enum fe_mem_type type, u32 *raw_data, u32 idx)
 
 	mtk_pce_fe_mem_start(FE_MEM_CMD_WRITE);
 
-	ret = mtk_pce_fe_mem_wait_transfer_done();
+	ret = mtk_pce_fe_mem_wait_transfer_done(); /* ECR-v10.0-040 */
 	if (ret)
 		PCE_ERR("%s: fe mem write timeout on idx %u!\n", __func__, idx);
 
@@ -155,7 +155,7 @@ static int mtk_pce_fe_mem_read(enum fe_mem_type type, u32 *raw_data, u32 idx)
 
 	mtk_pce_fe_mem_start(FE_MEM_CMD_READ);
 
-	ret = mtk_pce_fe_mem_wait_transfer_done();
+	ret = mtk_pce_fe_mem_wait_transfer_done(); /* ECR-v10.0-040 */
 	if (ret) {
 		PCE_ERR("%s: fe mem read timeout on idx %u!\n", __func__, idx);
 	} else {
