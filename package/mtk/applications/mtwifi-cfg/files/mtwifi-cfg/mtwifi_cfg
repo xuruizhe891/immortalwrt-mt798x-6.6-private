@@ -410,14 +410,17 @@ function mtwifi_cfg_setup(argv)
     local devname = cfg.device
     local dev = l1dat.devname_ridx[devname]
 
-    if not dev then return end
+    if not dev then
+        nixio.syslog("err", "mtwifi-cfg: device " .. tostring(devname) .. " not found!")
+        os.exit(1)
+    end
 
     local profile = dev.profile_path
 
     local dats = load_profile(profile)
     if not dats then
         nixio.syslog("err", "mtwifi-cfg: profile ".. profile .. "open failed")
-        return
+        os.exit(1)
     end
     local dats_orig = load_profile(profile)
 
@@ -425,11 +428,11 @@ function mtwifi_cfg_setup(argv)
 
     if vif_num == 0 then
         nixio.syslog("err", "mtwifi-cfg: not valid vif found!")
-        return
+        os.exit(1)
     end
     if bssid_num > defs.max_mbssid then
         nixio.syslog("err", "mtwifi-cfg: too many vifs!")
-        return
+        os.exit(1)
     end
     if apcli_num > 1 then
         nixio.syslog("err", "mtwifi-cfg: only support one apcli vif!")
@@ -444,7 +447,7 @@ function mtwifi_cfg_setup(argv)
     -- setup wireless mode
     if type(cfg.config.htmode) ~= type("") then
         nixio.syslog("err", "mtwifi-cfg: invalid htmode!")
-        return
+        os.exit(1)
     end
 
     local WirelessMode
@@ -817,7 +820,7 @@ function mtwifi_cfg_setup(argv)
         if cfg_diff[v] ~= nil then
             if utils.exists("/sys/module/mt_wifi") == false then
                 nixio.syslog("err", "mtwifi-cfg: mtwifi module is build-in, please reboot the device!")
-                return
+                os.exit(1)
             end
             reinstall_wifidrv = true
         end
@@ -937,14 +940,18 @@ local action = {
 
     ["setup"] = function()
         local argv = io.read()
-        if #argv > 0 then
+        if argv and #argv > 0 then
             mtwifi_cfg_setup(argv)
+        else
+            nixio.syslog("err", "mtwifi-cfg: empty input for setup!")
+            os.exit(1)
         end
     end
 }
 
 if #arg == 0 or not action[arg[1]] then
     show_usage()
+    os.exit(1)
 elseif #arg == 1 then
     action[arg[1]]()
 elseif #arg == 2 then
