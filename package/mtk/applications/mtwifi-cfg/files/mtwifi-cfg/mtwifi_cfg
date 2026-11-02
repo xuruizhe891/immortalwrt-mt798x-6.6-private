@@ -412,7 +412,7 @@ function mtwifi_cfg_setup(argv)
 
     if not dev then
         nixio.syslog("err", "mtwifi-cfg: device " .. tostring(devname) .. " not found!")
-        os.exit(1)
+        os.exit(1) -- ECR-v10.0-039
     end
 
     local profile = dev.profile_path
@@ -420,7 +420,7 @@ function mtwifi_cfg_setup(argv)
     local dats = load_profile(profile)
     if not dats then
         nixio.syslog("err", "mtwifi-cfg: profile ".. profile .. "open failed")
-        os.exit(1)
+        os.exit(1) -- ECR-v10.0-039
     end
     local dats_orig = load_profile(profile)
 
@@ -428,11 +428,11 @@ function mtwifi_cfg_setup(argv)
 
     if vif_num == 0 then
         nixio.syslog("err", "mtwifi-cfg: not valid vif found!")
-        os.exit(1)
+        os.exit(1) -- ECR-v10.0-039
     end
     if bssid_num > defs.max_mbssid then
         nixio.syslog("err", "mtwifi-cfg: too many vifs!")
-        os.exit(1)
+        os.exit(1) -- ECR-v10.0-039
     end
     if apcli_num > 1 then
         nixio.syslog("err", "mtwifi-cfg: only support one apcli vif!")
@@ -447,7 +447,7 @@ function mtwifi_cfg_setup(argv)
     -- setup wireless mode
     if type(cfg.config.htmode) ~= type("") then
         nixio.syslog("err", "mtwifi-cfg: invalid htmode!")
-        os.exit(1)
+        os.exit(1) -- ECR-v10.0-039
     end
 
     local WirelessMode
@@ -820,7 +820,7 @@ function mtwifi_cfg_setup(argv)
         if cfg_diff[v] ~= nil then
             if utils.exists("/sys/module/mt_wifi") == false then
                 nixio.syslog("err", "mtwifi-cfg: mtwifi module is build-in, please reboot the device!")
-                os.exit(1)
+                os.exit(1) -- ECR-v10.0-039
             end
             reinstall_wifidrv = true
         end
@@ -944,14 +944,14 @@ local action = {
             mtwifi_cfg_setup(argv)
         else
             nixio.syslog("err", "mtwifi-cfg: empty input for setup!")
-            os.exit(1)
+            os.exit(1) -- ECR-v10.0-039
         end
     end
 }
 
 if #arg == 0 or not action[arg[1]] then
     show_usage()
-    os.exit(1)
+    os.exit(1) -- ECR-v10.0-039
 elseif #arg == 1 then
     action[arg[1]]()
 elseif #arg == 2 then
