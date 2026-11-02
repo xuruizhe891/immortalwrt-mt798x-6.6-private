@@ -105,16 +105,24 @@ static inline void mtk_pce_fe_mem_start(enum fe_mem_cmd cmd)
 		   FIELD_PREP(GLO_MEM_CTRL_CMD_MASK, cmd));
 }
 
-static inline void mtk_pce_fe_mem_wait_transfer_done(void)
+static inline int mtk_pce_fe_mem_wait_transfer_done(void)
 {
-	while (FIELD_GET(GLO_MEM_CTRL_CMD_MASK, mtk_pce_netsys_read(GLO_MEM_CTRL)))
+	int retry = 10000;
+
+	while (FIELD_GET(GLO_MEM_CTRL_CMD_MASK, mtk_pce_netsys_read(GLO_MEM_CTRL))) {
+		if (--retry == 0)
+			return -ETIMEDOUT;
 		udelay(10);
+	}
+
+	return 0;
 }
 
 static int mtk_pce_fe_mem_write(enum fe_mem_type type, u32 *raw_data, u32 idx)
 {
 	unsigned long flag;
 	u32 i = 0;
+	int ret = 0;
 
 	spin_lock_irqsave(&netsys.lock, flag);
 
@@ -126,17 +134,20 @@ static int mtk_pce_fe_mem_write(enum fe_mem_type type, u32 *raw_data, u32 idx)
 
 	mtk_pce_fe_mem_start(FE_MEM_CMD_WRITE);
 
-	mtk_pce_fe_mem_wait_transfer_done();
+	ret = mtk_pce_fe_mem_wait_transfer_done();
+	if (ret)
+		PCE_ERR("%s: fe mem write timeout on idx %u!\n", __func__, idx);
 
 	spin_unlock_irqrestore(&netsys.lock, flag);
 
-	return 0;
+	return ret;
 }
 
 static int mtk_pce_fe_mem_read(enum fe_mem_type type, u32 *raw_data, u32 idx)
 {
 	unsigned long flag;
 	u32 i = 0;
+	int ret = 0;
 
 	spin_lock_irqsave(&netsys.lock, flag);
 
@@ -144,15 +155,18 @@ static int mtk_pce_fe_mem_read(enum fe_mem_type type, u32 *raw_data, u32 idx)
 
 	mtk_pce_fe_mem_start(FE_MEM_CMD_READ);
 
-	mtk_pce_fe_mem_wait_transfer_done();
-
-	/* read data out */
-	for (i = 0; i < FE_MEM_DATA_WLEN; i++)
-		raw_data[i] = mtk_pce_netsys_read(GLO_MEM_DATA_IDX(i));
+	ret = mtk_pce_fe_mem_wait_transfer_done();
+	if (ret) {
+		PCE_ERR("%s: fe mem read timeout on idx %u!\n", __func__, idx);
+	} else {
+		/* read data out */
+		for (i = 0; i < FE_MEM_DATA_WLEN; i++)
+			raw_data[i] = mtk_pce_netsys_read(GLO_MEM_DATA_IDX(i));
+	}
 
 	spin_unlock_irqrestore(&netsys.lock, flag);
 
-	return 0;
+	return ret;
 }
 
 int mtk_pce_fe_mem_msg_send(struct fe_mem_msg *msg)
