@@ -281,6 +281,7 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 	ret = WARP_OK_STATUS;
 
 out: /* ECR-v10.0-030 */
+	reset_control_put(rst_warp);
 	of_node_put(node);
 	return ret;
 }
