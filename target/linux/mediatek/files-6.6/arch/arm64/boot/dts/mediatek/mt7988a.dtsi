@@ -1716,7 +1716,7 @@
 		};
 
 		/* ECR-v10.0-028 */
-		pce: pce@15100000 {
+		pce: pce {
 			compatible = "mediatek,pce";
 			fe_mem = <&eth>;
 		};
