@@ -753,7 +753,8 @@ static USHORT APBuildAssociation
 #endif
 
 					if ((StatusCode == MLME_SUCCESS)
-						&& IS_AKM_WPA3PSK(pEntry->SecConfig.AKMMap)
+						&& (IS_AKM_SAE(pEntry->SecConfig.AKMMap)
+						&& (pEntry->SecConfig.auth_algo == AUTH_MODE_OPEN)) /* ECR-v10.0-035 */
 						&& (is_rsne_pmkid_cache_match(ie_list->RSN_IE,
 							   ie_list->RSNIE_Len,
 							   PD_GET_PMKID_PTR(pAd->physical_dev),
@@ -3792,7 +3793,9 @@ assoc_post:
 #endif
 
 
-				if (is_rsne_pmkid_cache_match(ie_list->RSN_IE,
+				/* ECR-v10-042: 防 SAE 客户端重连带历史 PMKID 命中缓存覆盖新 PMK, 仅 Open 认证才读缓存 */
+				if ((pEntry->SecConfig.auth_algo == AUTH_MODE_OPEN) &&
+				    is_rsne_pmkid_cache_match(ie_list->RSN_IE,
 							      ie_list->RSNIE_Len,
 							      PD_GET_PMKID_PTR(pAd->physical_dev),
 							      own_mac,

@@ -1342,6 +1342,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 					pEntry->Sst = SST_AUTH;
 				pEntry->SecConfig.sae_conn_type = sae_conn_type;
 				pEntry->SecConfig.sae_cap.gen_pwe_method = pMbss->wdev.SecConfig.sae_cap.gen_pwe_method;
+				pEntry->SecConfig.auth_algo = pAuth_info->auth_alg; /* ECR-v10.0-035 */
 				if (sae_get_pmk_cache(sae_cfg, own_mac,
 							peer_mac, is_mlo_connect, pmkid, NULL)) {
 					RTMPAddPMKIDCache(PD_GET_PMKID_PTR(pAd->physical_dev),
@@ -1437,6 +1438,8 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #endif /* DOT11W_PMF_SUPPORT */
 				{
 					pEntry->AuthState = AS_AUTH_OPEN;
+					/* ECR-v10-042: OPEN 认证成功记录算法模式, 对齐官方 */
+					pEntry->SecConfig.auth_algo = pAuth_info->auth_alg;
 					/*According to specific, if it already in SST_ASSOC, it can not go back */
 					if (pEntry->Sst != SST_ASSOC)
 						pEntry->Sst = SST_AUTH;
