@@ -341,13 +341,17 @@ VOID dev_send_frame_qos_null(
 	UCHAR *pucQos, *pucHtc;
 	UINT16 u2FramLen;
 
+	/* ECR-v10.0-012 */
+	if (!IS_WCID_VALID(pAd, prQosInfo->u4wcid))
+		return;
+
 	NState = MlmeAllocateMemory(pAd, (UCHAR **)&pFrame);
+	if (NState != NDIS_STATUS_SUCCESS)
+		return;
+
 	pNullFr = (PHEADER_802_11) pFrame;
 	pEntry = entry_get(pAd, prQosInfo->u4wcid);
 	u2FramLen = sizeof(HEADER_802_11);
-
-	if (NState != NDIS_STATUS_SUCCESS)
-		return;
 
 	MgtMacHeaderInit(pAd, pNullFr, SUBTYPE_DATA_NULL, 0, pEntry->Addr,
 					 wdev->if_addr, wdev->bssid);

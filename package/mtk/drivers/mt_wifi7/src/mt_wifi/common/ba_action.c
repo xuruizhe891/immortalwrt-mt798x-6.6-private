@@ -204,6 +204,10 @@ VOID reclaim_ba_rec_session_by_seid(RTMP_ADAPTER *pAd, UINT_16 Seid, UINT_8 Tid)
 	struct BA_INFO *ba_info;
 	int index = 1;
 
+	/* ECR-v10-024: 防固件可控 Tid 越界索引 RecWcidArray(NUM_OF_TID) */
+	if (Tid >= NUM_OF_TID)
+		return;
+
 	if (Seid == 0)
 		return;
 

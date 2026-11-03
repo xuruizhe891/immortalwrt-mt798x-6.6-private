@@ -293,11 +293,14 @@ int intern_debug_probe_cmd_call(RTMP_ADAPTER *pAd, uint32_t cmd_id, char *_arg0_
 	arg1_str = _arg1_str;
 	
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3,10,14))
+	/* ECR-v10.0-012 */
 	if (arg0_str)
-		kstrtoul(arg0_str, 16, (unsigned long *)&arg0);
+		if (kstrtoul(arg0_str, 16, (unsigned long *)&arg0) != 0)
+			return 0;
 
 	if (arg1_str)
-		kstrtoul(arg1_str, 16, (unsigned long *)&arg1);
+		if (kstrtoul(arg1_str, 16, (unsigned long *)&arg1) != 0)
+			return 0;
 #else
 	if (arg0_str)
 		strict_strtoul(arg0_str, 16, (unsigned long *)&arg0);

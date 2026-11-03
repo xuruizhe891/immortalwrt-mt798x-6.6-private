@@ -100,6 +100,8 @@ ccflags-y += -Wno-error=enum-int-mismatch
 ccflags-y += -Wno-error=cast-function-type
 ccflags-y += -Wno-error=implicit-fallthrough
 ccflags-y += -Wno-error=discarded-qualifiers
+# ECR-v10.0-012
+ccflags-y += -Wno-error=unused-result
 
 ifeq ($(CONFIG_CFG80211_SUPPORT),y)
     GLOBAL_INCLUDES_NL80211 = include/uapi/linux/mtk_nl80211_inc
