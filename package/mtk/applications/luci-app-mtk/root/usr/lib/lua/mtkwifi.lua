@@ -1,5 +1,6 @@
 #!/usr/bin/env lua
 
+-- ECR-v10.0-017
 --[[
  * A lua library to manipulate mtk's wifi driver. used in luci-app-mtk.
  *
@@ -1692,56 +1693,6 @@ function mtkwifi.restart_8021x(devname, devices)
         mtkwifi.__fork_exec("rtinicapd -i "..main_ifname.." -p "..prefix)
     elseif prefix == "rax" or prefix == "ray" or prefix == "raz" then
         mtkwifi.__fork_exec("rt2860apd_x -i "..main_ifname.." -p "..prefix)
-    end
-end
-
-function mtkwifi.dat2uci(datfile, ucifile)
-    local shuci = require("shuci")
-    local cfgs = mtkwifi.load_profile(datfile)
-
-    local uci = {}
-
-    uci["wifi-device"]={}
-    uci["wifi-device"][".name"] = device
-    uci["wifi-device"]["type"] = device
-    uci["wifi-device"]["vendor"] = "ralink"
-    uci["wifi-device"]["iface"] = {}
-
-    local i = 1 -- index of wifi-iface
-
-    uci["iface"] = {}
-    while i <= tonumber(cfgs.BssidNum) do
-        uci["iface"][i] = {}
-        local iface = uci["iface"][i]
-        iface["ssid"] = cfgs["SSID"..(i)]
-        iface["mode"] = "ap"
-        iface["network"] = "lan"
-        iface["ifname"] = "ra0"
-        iface[".name"] = device.."."..iface["ifname"]
-
-        i=i+1
-    end
-
-    shuci.encode(uci, ucifile)
-end
-
-function mtkwifi.uci2dat(ucifile, devname, datfile)
-    local shuci = require("shuci")
-    local uci = shuci.decode(ucifile)
-    local cfgs = mtkwifi.load_profile(datfile) or {}
-
-    if not ucifile or not devname then return end
-
-    for _,dev in ipairs(uci["wifi-device"][devname]) do
-        for k,v in pairs(dev) do
-            if string.byte(k) ~= string.byte(".")
-            and string.byte(k) ~= string.byte("_") then
-                cfgs.k = v
-            end
-        end
-    end
-    if datfile then
-        save_profile(cfgs, datfile)
     end
 end
 
