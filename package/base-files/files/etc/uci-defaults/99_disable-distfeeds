@@ -1,0 +1,30 @@
+#!/bin/sh
+# ECR-v10.0-005
+# TL-7DR7230 v2 closed-source firmware uses its own SDK; mixing kernel modules from
+# ImmortalWrt release feeds causes ABI breakage. User-space packages from the
+# pinned 24.10.6 release are enabled, but kmod feeds are intentionally omitted.
+
+cat > /etc/opkg/distfeeds.conf <<'EOF'
+# TL-7DR7230 v2 closed-source firmware package feeds
+#
+# User-space feeds are pinned to the fixed ImmortalWrt 24.10.6 release (not the
+# rolling 24.10-SNAPSHOT). The image is built from the matching 24.10.6 feed
+# commits (see feeds.conf.default), so installed packages already equal the feed
+# and opkg shows no pending upgrades. The pinned release also stops the feed from
+# drifting ahead of the firmware, which was the cause of constant upgrade prompts.
+#
+# WARNING: the kernel-tied feeds are intentionally EXCLUDED. Two kinds:
+#   - the "kmods" feed (kernel modules), and
+#   - the "core" / target feed (releases/24.10.6/targets/.../packages), which
+#     also ships kernel-tied packages.
+# This firmware runs a custom kernel, so both would fail the version/ABI check.
+# Only the five user-space feeds below are kept. Do NOT add kmod or core feeds.
+
+src/gz immortalwrt_base https://downloads.immortalwrt.org/releases/24.10.6/packages/aarch64_cortex-a53/base
+src/gz immortalwrt_luci https://downloads.immortalwrt.org/releases/24.10.6/packages/aarch64_cortex-a53/luci
+src/gz immortalwrt_packages https://downloads.immortalwrt.org/releases/24.10.6/packages/aarch64_cortex-a53/packages
+src/gz immortalwrt_routing https://downloads.immortalwrt.org/releases/24.10.6/packages/aarch64_cortex-a53/routing
+src/gz immortalwrt_telephony https://downloads.immortalwrt.org/releases/24.10.6/packages/aarch64_cortex-a53/telephony
+EOF
+
+exit 0

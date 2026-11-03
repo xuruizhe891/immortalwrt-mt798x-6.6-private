@@ -7,9 +7,10 @@ CHECK:=1
 DUMP:=1
 endif
 
+# ECR-v10.0-004
 ifneq ($(SOURCE_DATE_EPOCH),)
   ifndef DUMP
-    KBUILD_BUILD_TIMESTAMP:=$(shell perl -e 'print scalar gmtime($(SOURCE_DATE_EPOCH))')
+    KBUILD_BUILD_TIMESTAMP:=$(shell perl -e 'print scalar localtime($(SOURCE_DATE_EPOCH))')
   endif
 endif
 
@@ -49,7 +50,7 @@ else
   LINUX_VERMAGIC:=$(strip $(shell cat $(LINUX_DIR)/.vermagic 2>/dev/null))
   LINUX_VERMAGIC:=$(if $(LINUX_VERMAGIC),$(LINUX_VERMAGIC),unknown)
 
-  LINUX_UNAME_VERSION:=$(KERNEL_BASE)
+  LINUX_UNAME_VERSION:=$(KERNEL_BASE)$(if $(call qstrip,$(CONFIG_VERSION_NUMBER)),-$(call qstrip,$(CONFIG_VERSION_NUMBER)))
   ifneq ($(findstring -rc,$(LINUX_VERSION)),)
     LINUX_UNAME_VERSION:=$(LINUX_UNAME_VERSION)-$(strip $(lastword $(subst -, ,$(LINUX_VERSION))))
   endif
@@ -130,7 +131,7 @@ KERNEL_NOSTDINC_FLAGS = \
 
 ifeq ($(call qstrip,$(CONFIG_EXTERNAL_KERNEL_TREE))$(call qstrip,$(CONFIG_KERNEL_GIT_CLONE_URI)),)
   KERNEL_MAKE_FLAGS += \
-	KERNELRELEASE=$(LINUX_VERSION)
+	KERNELRELEASE=$(LINUX_VERSION)$(if $(call qstrip,$(CONFIG_VERSION_NUMBER)),-$(call qstrip,$(CONFIG_VERSION_NUMBER)))
 endif
 
 ifneq ($(HOST_OS),Linux)
