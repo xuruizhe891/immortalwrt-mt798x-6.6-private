@@ -2,6 +2,7 @@
 
 local mtwifi_utils = {}
 
+local nixio = require "nixio"
 local mtwifi_logfile = "/tmp/mtwifi.log"
 
 function mtwifi_utils.esc(x)
@@ -82,9 +83,62 @@ function mtwifi_utils.token_get(str, n, v)
     return tmp[tonumber(n)] or v
 end
 
+    -- ECR-v10.0-015
+function mtwifi_utils.wait_for_condition(check_fn, timeout, interval)
+    timeout = timeout or 10
+    interval = interval or 0.2
+    local elapsed = 0
+    while true do
+        if check_fn() then
+            return true
+        end
+        if elapsed >= timeout then
+            return false
+        end
+        mtwifi_utils.sleep(interval)
+        elapsed = elapsed + interval
+    end
+end
+
+function mtwifi_utils.wait_for_module_loaded(module, timeout, interval)
+    return mtwifi_utils.wait_for_condition(function()
+        return mtwifi_utils.exists("/sys/module/" .. module)
+    end, timeout, interval)
+end
+
+function mtwifi_utils.wait_for_module_unloaded(module, timeout, interval)
+    return mtwifi_utils.wait_for_condition(function()
+        return not mtwifi_utils.exists("/sys/module/" .. module)
+    end, timeout, interval)
+end
+
+function mtwifi_utils.wait_for_iface(ifname, timeout, interval)
+    return mtwifi_utils.wait_for_condition(function()
+        return mtwifi_utils.exists("/sys/class/net/" .. ifname)
+    end, timeout, interval)
+end
+
+function mtwifi_utils.wait_for_iface_state(ifname, up, timeout, interval)
+    if not ifname or #ifname == 0 then
+        return false
+    end
+    local flags_path = "/sys/class/net/" .. ifname .. "/flags"
+    return mtwifi_utils.wait_for_condition(function()
+        local fp = io.open(flags_path, "r")
+        local flags = 0
+        if fp then
+            flags = tonumber(fp:read("*l")) or 0
+            fp:close()
+        end
+        local is_up = flags % 2 == 1
+        if up then return is_up else return not is_up end
+    end, timeout, interval)
+end
+
 function mtwifi_utils.sleep(s)
-    local ntime = os.clock() + s
-    repeat until os.clock() > ntime
+    local sec = math.floor(s)
+    local nsec = math.floor((s - sec) * 1e9)
+    nixio.nanosleep(sec, nsec)
 end
 
 function mtwifi_utils.log2file(str)
