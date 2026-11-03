@@ -95,6 +95,12 @@ warp_wo_reset(u8 wed_idx)
 		break;
 	default:
 		warp_dbg(WARP_DBG_ERR, "%s(): wrong wed_idx=%d!\n", __func__, wed_idx);
+		return;
+	}
+
+	if (!addr) {
+		warp_dbg(WARP_DBG_ERR, "%s(): ioremap failed, wed_idx=%d!\n", __func__, wed_idx);
+		return;
 	}
 
 	value = readl((void *)addr);
