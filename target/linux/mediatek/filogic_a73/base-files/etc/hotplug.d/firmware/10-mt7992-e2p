@@ -1,0 +1,66 @@
+# ECR-v10.0-014
+
+exec >> /tmp/mt7992-e2p-hotplug.log 2>&1
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] FIRMWARE=$FIRMWARE ACTION=$ACTION DEVPATH=$DEVPATH"
+
+[ "$FIRMWARE" = "e2p" ] || {
+	echo "not e2p, exit"
+	exit 0
+}
+
+[ -e "/lib/firmware/e2p" ] && {
+	echo "/lib/firmware/e2p already exists"
+	exit 0
+}
+
+[ -f "/etc/wireless/l1profile.dat" ] || {
+	echo "l1profile.dat missing, use default size"
+}
+
+. /lib/functions.sh
+. /lib/functions/system.sh
+
+case "$(board_name)" in
+tplink,tl-7dr7230-v1|tplink,tl-7dr7230-v2)
+	;;
+*)
+	echo "board $(board_name) not supported"
+	exit 0
+	;;
+esac
+
+FW="/lib/firmware/e2p"
+
+# Extract EEPROM from factory partition.
+# l1profile uses offset=0x0 size=0x15c800 for TL-7DR7230 v2.
+mtd=$(find_mtd_part factory)
+mtd=$(echo "$mtd" | sed -e 's/mtdblock/mtd/')
+[ -n "$mtd" ] || {
+	echo "factory mtd not found"
+	exit 0
+}
+
+echo "extracting e2p from $mtd"
+mkdir -p /lib/firmware
+# Do NOT use 'local' at top level in ash/dash hotplug scripts.
+final_size=1427456
+if head -c "$final_size" "$mtd" > "$FW" 2>/dev/null && [ -s "$FW" ]; then
+	echo "extracted e2p using head -c"
+else
+	echo "head -c failed, trying dd+head fallback"
+	blk=4096
+	cnt=$(( (final_size + blk - 1) / blk ))
+	dd if="$mtd" bs=$blk count=$cnt 2>/dev/null | head -c "$final_size" > "$FW" 2>/dev/null
+fi
+
+actual_size=$(wc -c < "$FW" 2>/dev/null)
+if [ ! -f "$FW" ] || [ "$actual_size" != "$final_size" ]; then
+	echo "e2p extraction failed or size mismatch (got $actual_size, want $final_size)"
+	rm -f "$FW"
+	exit 0
+fi
+ls -l "$FW"
+
+# v9 撤销：已移除 MAC 写入块。本设备真实 MAC 由 LuCI 运行时写入 /etc/config，
+# 不依赖本脚本；原 printf|dd 写入的是 ASCII 文本而非 MAC 二进制，属无效死代码。
+# 保留上方 head -c 提取，驱动仍需 /lib/firmware/e2p。

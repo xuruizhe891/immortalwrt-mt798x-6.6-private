@@ -1,0 +1,104 @@
+# ECR-v10.0-014
+
+LOG_FILE="/tmp/preinit-wifi-e2p.log"
+
+_log() {
+	echo "preinit: wifi_e2p: $*" >> "$LOG_FILE" 2>&1
+	echo "preinit: wifi_e2p: $*"
+}
+
+preinit_wifi_e2p() {
+	. /lib/functions.sh
+	. /lib/functions/system.sh
+
+	_log "starting"
+
+	local board=$(board_name)
+	_log "board=$board"
+	case "$board" in
+	tplink,tl-7dr7230-v2|tplink,tl-7dr7230-v1)
+		;;
+	*)
+		_log "unsupported board, abort"
+		return
+		;;
+	esac
+
+	# Parse EEPROM config from l1profile, with safe defaults for TL-7DR7230 v2
+	local l1file="/etc/wireless/l1profile.dat"
+	local EEPROM_name="e2p"
+	local EEPROM_offset="0x0"
+	local EEPROM_size="0x15c800"
+
+	if [ -f "$l1file" ]; then
+		local line=$(grep "INDEX0_EEPROM" "$l1file")
+		if [ -n "$line" ]; then
+			local parsed_name parsed_offset parsed_size
+			parsed_name=$(grep "INDEX0_EEPROM_name=" "$l1file" | sed 's/.*=//; s/"//g')
+			parsed_offset=$(grep "INDEX0_EEPROM_offset=" "$l1file" | sed 's/.*=//; s/"//g')
+			parsed_size=$(grep "INDEX0_EEPROM_size=" "$l1file" | sed 's/.*=//; s/"//g')
+			[ -n "$parsed_name" ] && EEPROM_name="$parsed_name"
+			[ -n "$parsed_offset" ] && EEPROM_offset="$parsed_offset"
+			[ -n "$parsed_size" ] && EEPROM_size="$parsed_size"
+		else
+			_log "no INDEX0_EEPROM in l1profile, using defaults"
+		fi
+	else
+		_log "$l1file missing, using defaults"
+	fi
+
+	local FW="/lib/firmware/$EEPROM_name"
+	[ -e "$FW" ] && {
+		_log "$FW already exists, skip"
+		return
+	}
+
+	local mtd=$(find_mtd_part factory)
+	mtd=$(echo "$mtd" | sed -e 's/mtdblock/mtd/')
+	local mmc=$(blkid -t PARTLABEL=factory -o device)
+	local input_dev
+
+	if [ -n "$mtd" ]; then
+		input_dev=$mtd
+		_log "using mtd input $input_dev"
+	elif [ -n "$mmc" ]; then
+		input_dev=$mmc
+		_log "using mmc input $input_dev"
+	else
+		_log "no factory input device found, abort"
+		return
+	fi
+
+	local offset_dec=$(printf "%d" $EEPROM_offset)
+	local size_dec=$(printf "%d" $EEPROM_size)
+	local final_size=$((offset_dec + size_dec))
+
+	_log "extracting e2p (size=$final_size) from $input_dev"
+	mkdir -p /lib/firmware
+	# Use head -c to guarantee exact file size.  Old busybox dd with huge bs=
+	# failed on mtd character devices; dd bs=4096 rounds up and leaves extra
+	# bytes, which can make the driver reject the firmware due to size mismatch.
+	if head -c "$final_size" "$input_dev" > "$FW.tmp" 2>/dev/null && [ -s "$FW.tmp" ]; then
+		mv "$FW.tmp" "$FW"
+		_log "extracted e2p using head -c"
+	else
+		_log "head -c failed, trying dd+head fallback"
+		local blk=4096
+		local cnt=$(( (final_size + blk - 1) / blk ))
+		dd if="$input_dev" bs=$blk count=$cnt 2>/dev/null | head -c "$final_size" > "$FW" 2>/dev/null
+	fi
+	rm -f "$FW.tmp"
+
+	# v9 撤销：已移除 MAC 写入块。本设备真实 MAC 由 LuCI 运行时写入 /etc/config，
+	# 不依赖本脚本；原 printf|dd 写入的是 ASCII 文本而非 MAC 二进制，属无效死代码。
+	# 保留上方 head -c 提取，驱动仍需 /lib/firmware/e2p。
+
+	if [ -f "$FW" ]; then
+		local actual_size=$(wc -c < "$FW" 2>/dev/null || echo 0)
+		_log "$FW ready (size=$actual_size, expected=$final_size)"
+	else
+		_log "$FW missing after extraction"
+	fi
+}
+
+boot_hook_add preinit_main preinit_wifi_e2p
