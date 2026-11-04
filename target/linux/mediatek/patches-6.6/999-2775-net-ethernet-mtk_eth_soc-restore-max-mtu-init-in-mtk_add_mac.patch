@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: rz <xuruizhe891@outlook.com>
+Date: Tue, 4 Aug 2026 00:00:00 +0800
+Subject: [PATCH] net: ethernet: mtk_eth_soc: restore max_mtu init in mtk_add_mac
+
+# ECR 变更索引:
+# - ECR-v10-016: 恢复 mtk_add_mac 的 max_mtu probe 期初始化消除 DSA MTU -34/-22
+
+999-2726 (add 9k jumbo frame support) moved netdev->max_mtu initialization
+from mtk_add_mac() (probe time) to mtk_open() (interface open time).
+
+During DSA probe on MT7988 (TL-7DR7230 v2):
+- dsa_slave_change_mtu() (net/dsa/slave.c) performs an MTU budget check
+  (new_master_mtu = 1500 + 4-byte MTK tag > mtu_limit =
+  min(master->max_mtu, ...)), which fails with -ERANGE when eth0->max_mtu
+  is still 0 -> "nonfatal error -34 setting MTU to 1500 on port 0/1/2/3".
+- dsa_master_setup() calls dev_set_mtu(eth0, 1504), rejected by
+  dev_validate_mtu() with -EINVAL "mtu greater than device maximum"
+  -> "error -22 setting MTU to 1504 to include DSA overhead".
+
+Restore the initialization in mtk_add_mac() with the same value as the
+non-9K branch of mtk_open(): MTK_MAX_RX_LENGTH_2K - MTK_RX_ETH_HLEN
+(= 2022). The 9K branch in mtk_open() still overrides it to
+MTK_MAX_RX_LENGTH_9K - MTK_RX_ETH_HLEN when applicable. rx_buf_len is
+adjusted dynamically by mtk_change_mtu(), so the probe-time value is safe.
+
+---
+ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/net/ethernet/mediatek/mtk_eth_soc.c b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+@@ -6449,5 +6449,6 @@ static int mtk_add_mac(struct mtk_eth *eth, struct device_node *np)
+ 	eth->netdev[id]->irq = eth->irq_fe[0];
+ 	eth->netdev[id]->dev.of_node = np;
++	eth->netdev[id]->max_mtu = MTK_MAX_RX_LENGTH_2K - MTK_RX_ETH_HLEN;
+ 
+ 	if (MTK_HAS_CAPS(eth->soc->caps, MTK_QDMA)) {
+ 		mac->device_notifier.notifier_call = mtk_device_event;
