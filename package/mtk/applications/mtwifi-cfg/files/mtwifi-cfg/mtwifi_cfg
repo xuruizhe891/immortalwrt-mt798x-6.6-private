@@ -15,6 +15,11 @@
  * GNU General Public License for more details.
 ]]
 
+--[[
+ * ECR 变更索引:
+ * - ECR-v10-033: 业务失败分支全部改为 os.exit(1), 消除历史裸 return 假成功
+]]
+
 local cjson = require "cjson"
 local inspect = require "inspect"
 local nixio = require "nixio"
@@ -72,6 +77,20 @@ function diff_cfg(cfg1, cfg2)
     end
 
     return diff
+end
+
+    -- ECR-v10.0-015
+function is_dbdc_dev(dev)
+    if not dev then
+        return false
+    end
+    local cnt = 0
+    for _, d in pairs(l1dat.devname_ridx) do
+        if d.INDEX == dev.INDEX and d.mainidx == dev.mainidx then
+            cnt = cnt + 1
+        end
+    end
+    return cnt > 1
 end
 
 function vif_status(ifname)
@@ -218,12 +237,17 @@ function mtwifi_up(devname, cfg, restore_vifs, is_dbdc)
 
     if is_dbdc then
         local dbdc_main_dev = dev.INDEX .. "_1_1"
-        local dbdc_main_ifname = l1dat.devname_ridx[dbdc_main_dev].main_ifname
+        local dbdc_main = l1dat.devname_ridx[dbdc_main_dev]
+        if not dbdc_main then
+            nixio.syslog("err", "mtwifi-cfg: dbdc main dev " .. dbdc_main_dev .. " not found")
+            os.exit(1)
+        end
+        local dbdc_main_ifname = dbdc_main.main_ifname
 
         if not is_dbdc_inited(dbdc_main_ifname) then
             nixio.syslog("info", "mtwifi-cfg: dbdc card init...")
             ifup(dbdc_main_ifname)
-            utils.sleep(1)
+            utils.wait_for_iface_state(dbdc_main_ifname, true, 3, 0.2)
             ifdown(dbdc_main_ifname)
         end
 
@@ -288,7 +312,11 @@ function mtwifi_reinstall()
     --os.execute("rmmod mt7915_mt_wifi")
     os.execute("rmmod mt_wifi")
 
-    utils.sleep(2)
+    if not utils.wait_for_module_unloaded("mt_wifi", 10, 0.2) then
+        nixio.syslog("warning", "mtwifi-cfg: mt_wifi module still loaded after rmmod")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mt_wifi module unloaded OK")
+    end
 
     nixio.syslog("info", "mtwifi-cfg: reload mtwifi module...")
 
@@ -299,7 +327,22 @@ function mtwifi_reinstall()
     --os.execute("modprobe mtfwd")
     --os.execute("modprobe mt_whnat")
 
-    utils.sleep(1)
+    if not utils.wait_for_module_loaded("mt_wifi", 10, 0.2) then
+        nixio.syslog("warning", "mtwifi-cfg: mt_wifi module not loaded after modprobe")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mt_wifi module loaded OK")
+    end
+
+    if not utils.wait_for_module_loaded("mtk_warp", 10, 0.2) then
+        nixio.syslog("warning", "mtwifi-cfg: mtk_warp module not loaded after modprobe")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mtk_warp module loaded OK")
+    end
+    if not utils.wait_for_module_loaded("mtk_warp_proxy", 10, 0.2) then
+        nixio.syslog("warning", "mtwifi-cfg: mtk_warp_proxy module not loaded after modprobe")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mtk_warp_proxy module loaded OK")
+    end
 end
 
 function __exec_iwpriv_cmd(ifname, key, val)
@@ -372,14 +415,17 @@ function mtwifi_cfg_setup(argv)
     local devname = cfg.device
     local dev = l1dat.devname_ridx[devname]
 
-    if not dev then return end
+    if not dev then
+        nixio.syslog("err", "mtwifi-cfg: device " .. tostring(devname) .. " not found!")
+        os.exit(1) -- ECR-v10.0-039
+    end
 
     local profile = dev.profile_path
 
     local dats = load_profile(profile)
     if not dats then
         nixio.syslog("err", "mtwifi-cfg: profile ".. profile .. "open failed")
-        return
+        os.exit(1) -- ECR-v10.0-039
     end
     local dats_orig = load_profile(profile)
 
@@ -387,23 +433,26 @@ function mtwifi_cfg_setup(argv)
 
     if vif_num == 0 then
         nixio.syslog("err", "mtwifi-cfg: not valid vif found!")
-        return
+        os.exit(1) -- ECR-v10.0-039
     end
     if bssid_num > defs.max_mbssid then
         nixio.syslog("err", "mtwifi-cfg: too many vifs!")
-        return
+        os.exit(1) -- ECR-v10.0-039
     end
     if apcli_num > 1 then
         nixio.syslog("err", "mtwifi-cfg: only support one apcli vif!")
     end
 
-        dats.BssidNum = 4
-    
+    if bssid_num > 0 then
+        dats.BssidNum = bssid_num
+    else
+        dats.BssidNum = 1
+    end
 
     -- setup wireless mode
     if type(cfg.config.htmode) ~= type("") then
         nixio.syslog("err", "mtwifi-cfg: invalid htmode!")
-        return
+        os.exit(1) -- ECR-v10.0-039
     end
 
     local WirelessMode
@@ -433,14 +482,14 @@ function mtwifi_cfg_setup(argv)
 
     if not WirelessMode then
         nixio.syslog("err", "mtwifi-cfg: invalid wireless mode!")
-        return
+        os.exit(1)
     end
 
     -- setup bandwidth
     local bw = string.match(cfg.config.htmode, "%d+")
     if not bw then
         nixio.syslog("err", "mtwifi-cfg: invalid bandwidth!")
-        return
+        os.exit(1)
     end
 
     -- default bw is 20MHz
@@ -485,8 +534,18 @@ function mtwifi_cfg_setup(argv)
             dats.ApCliBssid = v.config.bssid or ""
             dats.MACRepeaterEn = (v.config.bssid and v.config.bssid ~= "") and 1 or 0
             dats.ApcliMacAddress = v.config.macaddr or (dats.MacAddress_Default or "")
-            dats.ApCliAuthMode = defs.enc2dat[v.config.encryption][1]
-            dats.ApCliEncrypType = defs.enc2dat[v.config.encryption][2]
+            -- 空值保护：用户在 LuCI 选了 enc2dat 表未覆盖的 encryption+cipher 组合
+            -- (例如 sae+tkip，WPA3 规范不允许 TKIP) 时，回退到 OPEN 并写日志告警，
+            -- 避免 Lua 在 defs.enc2dat[...][1] 处 nil index 崩溃，导致整张 dat 写不下去。
+            -- 与 AP 路径 (700+ 行) 同等保护。
+            local apcli_enc_map = defs.enc2dat[v.config.encryption]
+            if not apcli_enc_map then
+                utils.log2file("mtwifi-cfg: apcli unknown encryption '" ..
+                    tostring(v.config.encryption) .. "', fallback to OPEN")
+                apcli_enc_map = defs.enc2dat["none"]
+            end
+            dats.ApCliAuthMode = apcli_enc_map[1]
+            dats.ApCliEncrypType = apcli_enc_map[2]
             dats.ApCliWPAPSK = v.config.key or ""
 
             if dats.ApCliAuthMode == "OWE" or dats.ApCliAuthMode == "WPA3PSK" then
@@ -541,10 +600,26 @@ function mtwifi_cfg_setup(argv)
         dats.ITxBfEn = 0
     end
 
-    if (is_ax_mode(cfg) or is_be_mode(cfg)) and cfg.config.twt then
-        dats.TWTSupport = cfg.config.twt
+    if (is_ax_mode(cfg) or is_be_mode(cfg)) then
+        if cfg.config.twt then
+            dats.TWTSupport = cfg.config.twt
+        end
+        if cfg.config.sr_enable ~= nil then
+            dats.SREnable = cfg.config.sr_enable
+        end
     else
         dats.TWTSupport = 0
+        dats.SREnable = 0
+    end
+
+    -- 基础服务集颜色 (BSS Color)，仅在 UCI 显式给出 1..63 时覆盖 dat。
+    -- UCI he_bss_color 取值 1..63：写入 dat 的 BSSColorValue。
+    -- 留空 / 0 / 非数字：不覆盖 dat，dat 模板默认 255（驱动 auto），
+    -- 驱动会在 1..63 之间自选；与闭源 5.2/5.3 默认行为一致。
+    -- 字段名与实机闭源固件、netifd mtwifi.sh 的 config_add_int 保持一致。
+    local bsscolor = tonumber(cfg.config.he_bss_color)
+    if bsscolor and bsscolor >= 1 and bsscolor <= 63 then
+        dats.BSSColorValue = bsscolor
     end
 
     -- reset vif cfgs to default
@@ -552,6 +627,33 @@ function mtwifi_cfg_setup(argv)
         dats[k] = ""
         for i = 1, bssid_num do
             dats[k] = utils.token_set(dats[k], i, v)
+        end
+    end
+
+    -- device-level PHY overrides (set after vif_cfgs reset to override defaults)
+    if cfg.config.gi ~= nil then
+        dats.HT_GI = tostring(cfg.config.gi)
+    end
+    if cfg.config.ldpc ~= nil then
+        local v = tostring(cfg.config.ldpc)
+        dats.HT_LDPC = v
+        dats.VHT_LDPC = v
+    end
+    if cfg.config.stbc ~= nil then
+        local v = tostring(cfg.config.stbc)
+        dats.HT_STBC = v
+        dats.VHT_STBC = v
+    end
+    if cfg.config.igmp ~= nil then
+        dats.IgmpSnEnable = tostring(cfg.config.igmp)
+    end
+	if cfg.config.legacy_rates ~= nil then
+        if cfg.config.legacy_rates == "ac" then
+            dats.BasicRate = 48
+        elseif cfg.config.legacy_rates == "n" then
+            dats.BasicRate = 16
+        else
+            dats.BasicRate = 15
         end
     end
 
@@ -595,7 +697,7 @@ function mtwifi_cfg_setup(argv)
         if v.config.mode == "ap" then
             set_idx_dat(dats, apidx, "SSID", v.config.ssid)
             set_idx_dat(dats, apidx, "WPAPSK", v.config.key or "")
-            set_dat(dats, apidx, "NoForwarding", 0)
+            set_dat(dats, apidx, "NoForwarding", v.config.isolate and 1 or 0)
             set_dat(dats, apidx, "HideSSID", v.config.hidden)
             set_dat(dats, apidx, "MldGroup", v.config.mlo)
             if not v.config.mlo then
@@ -659,9 +761,18 @@ function mtwifi_cfg_setup(argv)
                 set_idx_dat(dats, apidx-1, "AccessControlList", maclist)
             end
 
-            local authmode = defs.enc2dat[v.config.encryption][1]
+            -- 空值保护 (nil-guard)：用户在 LuCI 选了未覆盖的 encryption+cipher 组合
+            -- (例如 sae+tkip，WPA3 规范不允许 TKIP) 时，回退到 OPEN 并写日志告警，
+            -- 避免 Lua 在 defs.enc2dat[...][1] 处 nil index 崩溃，导致整张 dat 写不下去。
+            local enc_map = defs.enc2dat[v.config.encryption]
+            if not enc_map then
+                utils.log2file("mtwifi-cfg: unknown encryption '" ..
+                    tostring(v.config.encryption) .. "', fallback to OPEN")
+                enc_map = defs.enc2dat["none"]
+            end
+            local authmode = enc_map[1]
             set_dat(dats, apidx, "AuthMode", authmode)
-            set_dat(dats, apidx, "EncrypType", defs.enc2dat[v.config.encryption][2])
+            set_dat(dats, apidx, "EncrypType", enc_map[2])
 
             if authmode == "OWE" or authmode == "WPA3PSK" then
                 set_dat(dats, apidx, "PMFMFPC", 1)
@@ -671,6 +782,29 @@ function mtwifi_cfg_setup(argv)
                 set_dat(dats, apidx, "PMFMFPC", 1)
                 set_dat(dats, apidx, "PMFMFPR", 0)
                 set_dat(dats, apidx, "PMFSHA256", 0)
+            end
+
+            -- explicit PMF override from UCI (overrides authmode defaults)
+            if v.config.pmf and v.config.pmf ~= "" then
+                local pmf_val = tonumber(v.config.pmf)
+                if authmode == "WPA2PSKWPA3PSK" then
+                    -- WPA2/WPA3 过渡混合模式按 802.11-2020 规范必须为 PMF Capable (MFPC=1, MFPR=0), 严禁设为 Required=1 破坏 WPA2 兼容性 (ECR-v10.0-036)
+                    set_dat(dats, apidx, "PMFMFPC", 1)
+                    set_dat(dats, apidx, "PMFMFPR", 0)
+                elseif authmode == "OWE" or authmode == "WPA3PSK" then
+                    -- 纯 WPA3/OWE 规范强制 PMF Required (MFPC=1, MFPR=1)
+                    set_dat(dats, apidx, "PMFMFPC", 1)
+                    set_dat(dats, apidx, "PMFMFPR", 1)
+                elseif pmf_val == 0 then
+                    set_dat(dats, apidx, "PMFMFPC", 0)
+                    set_dat(dats, apidx, "PMFMFPR", 0)
+                elseif pmf_val == 1 then
+                    set_dat(dats, apidx, "PMFMFPC", 1)
+                    set_dat(dats, apidx, "PMFMFPR", 0)
+                elseif pmf_val == 2 then
+                    set_dat(dats, apidx, "PMFMFPC", 1)
+                    set_dat(dats, apidx, "PMFMFPR", 1)
+                end
             end
 
             if not (authmode == "OPEN" or authmode == "OWE") then
@@ -691,13 +825,13 @@ function mtwifi_cfg_setup(argv)
         if cfg_diff[v] ~= nil then
             if utils.exists("/sys/module/mt_wifi") == false then
                 nixio.syslog("err", "mtwifi-cfg: mtwifi module is build-in, please reboot the device!")
-                return
+                os.exit(1) -- ECR-v10.0-039
             end
             reinstall_wifidrv = true
         end
     end
 
-    if string.find(profile, "dbdc") then
+    if is_dbdc_dev(dev) then
         if reinstall_wifidrv then
             for k, _ in pairs(l1dat.devname_ridx) do
                 mtwifi_down(k)
@@ -709,14 +843,28 @@ function mtwifi_cfg_setup(argv)
                 if k == devname then
                     mtwifi_up(k, cfg, nil, true)
                 else
-                    os.execute("/sbin/wifi up " .. k) -- TODO: may cause deadlock
+                    nixio.syslog("info", "mtwifi-cfg: defer wifi up for " .. k)
+                    os.execute("rm -f /tmp/mtwifi-defer-" .. k .. ".log /tmp/mtwifi-defer-" .. k .. ".failed")
+                    os.execute("( timeout 30 lock -w /tmp/mtwifi.lock && /sbin/wifi up " .. k .. " && rm -f /tmp/mtwifi-defer-" .. k .. ".failed ) >/tmp/mtwifi-defer-" .. k .. ".log 2>&1 || touch /tmp/mtwifi-defer-" .. k .. ".failed &")
                 end
             end
         else
             local restore_vifs = {}
             local restart_other_dbdc_dev = false
+            -- cfg_diff is non-empty but no driver reinstall needed.
+            -- Only cascade to sibling devices when chip-level shared keys
+            -- (BeaconPeriod, WHNAT) change. Band-specific changes (SSID, key,
+            -- channel, etc.) do not require restarting the sibling band.
+            -- set_chip_cfg() already syncs chip_cfgs to sibling dats on disk,
+            -- so the sibling picks up new values on its own next restart.
+            -- WHNAT is also in reinstall_cfgs (triggers driver reload instead).
             if next(cfg_diff) ~= nil then
-                restart_other_dbdc_dev = true
+                for _, chip_cfg in pairs(defs.chip_cfgs) do
+                    if cfg_diff[chip_cfg[1]] ~= nil then
+                        restart_other_dbdc_dev = true
+                        break
+                    end
+                end
             end
 
             if restart_other_dbdc_dev then
@@ -738,8 +886,24 @@ function mtwifi_cfg_setup(argv)
                     end
                 end
             else
-                mtwifi_down(devname)
-                mtwifi_up(devname, cfg, nil, true)
+                -- cfg_diff is empty and no driver reinstall needed.
+                -- If the device is already up, skip the down/up cycle to avoid
+                -- kicking all clients (2.4G jitter). Otherwise, restore from
+                -- a failed or stopped state.
+                local dev_already_up = false
+                for _,vif in ipairs(string.split(utils.read_pipe("ls /sys/class/net"), "\n")) do
+                    if vif_status(vif) == "up" and vif_in_dev(vif, dev) then
+                        dev_already_up = true
+                        break
+                    end
+                end
+                if dev_already_up then
+                    nixio.syslog("info", "mtwifi-cfg: device already up, skip restart for "..devname)
+                else
+                    nixio.syslog("info", "mtwifi-cfg: device not up, restarting "..devname)
+                    mtwifi_down(devname)
+                    mtwifi_up(devname, cfg, nil, true)
+                end
             end
         end
     else
@@ -765,20 +929,35 @@ function mtwifi_cfg_down(devname)
     end
 end
 
+function show_usage()
+    print("Usage: mtwifi_cfg setup <json> | down <devname> | help")
+    print("  setup <json>  Apply wireless configuration from JSON on stdin")
+    print("  down <devname> Bring down wireless device (e.g. MT7992_1_1)")
+    print("  help           Show this usage")
+end
+
 local action = {
+    ["help"] = show_usage,
+
     ["down"] = function(devname)
         mtwifi_cfg_down(devname)
     end,
 
     ["setup"] = function()
         local argv = io.read()
-        if #argv > 0 then
+        if argv and #argv > 0 then
             mtwifi_cfg_setup(argv)
+        else
+            nixio.syslog("err", "mtwifi-cfg: empty input for setup!")
+            os.exit(1) -- ECR-v10.0-039
         end
     end
 }
 
-if #arg == 1 then
+if #arg == 0 or not action[arg[1]] then
+    show_usage()
+    os.exit(1) -- ECR-v10.0-039
+elseif #arg == 1 then
     action[arg[1]]()
 elseif #arg == 2 then
     action[arg[1]](arg[2])
