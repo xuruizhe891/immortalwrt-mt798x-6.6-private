@@ -10,6 +10,10 @@
  * disclosure of MediaTek Software, and information contained herein, in whole
  * or in part, shall be strictly prohibited.
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v10-042: WPA2/WPA3 混合模式 PMKID 关联拦截收窄为仅 OPEN 模式且 site 3 补齐守卫防 PMK 覆盖
+ */
 /****************************************************************************
  ****************************************************************************
 
@@ -753,7 +757,9 @@ static USHORT APBuildAssociation
 #endif
 
 					if ((StatusCode == MLME_SUCCESS)
-						&& IS_AKM_WPA3PSK(pEntry->SecConfig.AKMMap)
+						&& (IS_AKM_SAE(pEntry->SecConfig.AKMMap)
+						/* ECR-v10-042: 仅在 OPEN 认证企图通过旧 PMKID 快捷续接时拦截, SAE 认证放行 */
+						&& (pEntry->SecConfig.auth_algo == AUTH_MODE_OPEN))
 						&& (is_rsne_pmkid_cache_match(ie_list->RSN_IE,
 							   ie_list->RSNIE_Len,
 							   PD_GET_PMKID_PTR(pAd->physical_dev),
@@ -3792,7 +3798,9 @@ assoc_post:
 #endif
 
 
-				if (is_rsne_pmkid_cache_match(ie_list->RSN_IE,
+				/* ECR-v10-042: 防 SAE 客户端重连带历史 PMKID 命中缓存覆盖新 PMK, 仅 Open 认证才读缓存 */
+				if ((pEntry->SecConfig.auth_algo == AUTH_MODE_OPEN) &&
+				    is_rsne_pmkid_cache_match(ie_list->RSN_IE,
 							      ie_list->RSNIE_Len,
 							      PD_GET_PMKID_PTR(pAd->physical_dev),
 							      own_mac,

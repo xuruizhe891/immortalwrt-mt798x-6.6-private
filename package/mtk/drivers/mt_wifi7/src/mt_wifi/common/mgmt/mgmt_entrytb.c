@@ -11,6 +11,10 @@
  * or in part, shall be strictly prohibited.
 */
 /*
+ * ECR 变更索引:
+ * - ECR-v10-043: MacTableInsertEntry 条目分配处初始化 auth_algo = 0
+ */
+/*
  ***************************************************************************
  ***************************************************************************
 
@@ -1083,6 +1087,8 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 		tr_entry->PsDeQWaitCnt = 0;
 		pEntry->SecConfig.pmkid = NULL;
 		pEntry->SecConfig.pmk_cache = NULL;
+		/* ECR-v10-043: 初始化 auth_algo 初值为 0 (AUTH_MODE_OPEN) */
+		pEntry->SecConfig.auth_algo = 0;
 #ifdef RACTRL_FW_OFFLOAD_SUPPORT
 		pEntry->bTxPktChk = FALSE;
 		pEntry->TotalTxSuccessCnt = 0;

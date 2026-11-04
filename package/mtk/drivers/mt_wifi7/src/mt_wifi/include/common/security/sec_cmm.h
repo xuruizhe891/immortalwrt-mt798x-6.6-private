@@ -1,6 +1,11 @@
 #ifndef SEC_CMM_H
 #define SEC_CMM_H
 
+/*
+ * ECR 变更索引:
+ * - ECR-v10-043: struct _SECURITY_CONFIG 引入 auth_algo 字段记录认证模式
+ */
+
 #include "rtmp_type.h"
 #include "eht.h"
 #include "security/dot11i_wpa.h"
@@ -521,6 +526,8 @@ typedef struct _SECURITY_CONFIG {
 	UCHAR RSNE_EID[SEC_RSNIE_NUM][1];
 	UCHAR RSNE_Len[SEC_RSNIE_NUM];
 	UCHAR RSNE_Content[SEC_RSNIE_NUM][MAX_LEN_OF_RSNIE];
+	/* ECR-v10-043: 记录当前会话的认证算法模式 (OPEN/SAE) */
+	UCHAR auth_algo;
 #ifndef RT_CFG80211_SUPPORT
 	UCHAR BCN_RSNE_Len[SEC_RSNIE_NUM];
 	UCHAR BCN_RSNE_Content[SEC_RSNIE_NUM][MAX_LEN_OF_RSNIE];

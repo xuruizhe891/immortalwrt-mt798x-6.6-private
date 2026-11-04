@@ -11,6 +11,10 @@
  * or in part, shall be strictly prohibited.
 */
 /*
+ * ECR 变更索引:
+ * - ECR-v10-043: RT_CFG80211_SUPPORT 块内认证处理记录 auth_algo (供 hostapd 构建生效)
+ */
+/*
  ***************************************************************************
  ***************************************************************************
 
@@ -568,6 +572,7 @@ SendAuth:
 			COPY_MAC_ADDR(auth_info->addr2, mgmt->da);
 			COPY_MAC_ADDR(auth_info->addr1, wdev->if_addr);
 			auth_info->auth_alg = mgmt->u.auth.auth_alg;
+			pEntry->SecConfig.auth_algo = mgmt->u.auth.auth_alg; /* ECR-v10.0-035 */
 			auth_info->auth_seq = mgmt->u.auth.auth_transaction;
 			auth_info->auth_status = mgmt->u.auth.status_code;
 
@@ -638,6 +643,7 @@ SendAuth:
 				NdisMoveMemory(&pEntry->MdIeInfo, &pFtInfo->MdIeInfo, sizeof(FT_MDIE_INFO));
 
 				pEntry->AuthState = AS_AUTH_OPEN;
+				pEntry->SecConfig.auth_algo = mgmt->u.auth.auth_alg; /* ECR-v10.0-035 */
 				/*According to specific, */
 				/* if it already in SST_ASSOC, it can not go back */
 				if (pEntry->Sst != SST_ASSOC)
@@ -710,6 +716,7 @@ SendAuth:
 		if (pEntry) {
 			if (mgmt->u.auth.status_code == MLME_SUCCESS) {
 				pEntry->AuthState = AS_AUTH_OPEN;
+				pEntry->SecConfig.auth_algo = mgmt->u.auth.auth_alg; /* ECR-v10.0-035 */
 				/*According to specific, */
 				/* if it already in SST_ASSOC, it can not go back */
 
@@ -745,6 +752,7 @@ SendAuth:
 #endif /* DOT11W_PMF_SUPPORT */
 			{
 				pEntry->AuthState = AS_AUTH_OPEN;
+				pEntry->SecConfig.auth_algo = mgmt->u.auth.auth_alg; /* ECR-v10.0-035 */
 				/*According to specific, if it already in SST_ASSOC, */
 				/* it can not go back */
 				if (pEntry->Sst != SST_ASSOC)

@@ -11,6 +11,10 @@
  * or in part, shall be strictly prohibited.
 */
 /*
+ * ECR 变更索引:
+ * - ECR-v10-044: BIP MMIE 保护序列号调换为先递增发送计数器后拷贝 IPN (软硬件双分支)
+ */
+/*
  ***************************************************************************
  ***************************************************************************/
 
@@ -1349,10 +1353,11 @@ INT PMF_EncapBIPAction(
 	   Bits 12 - 15 are reserved and set to 0 on transmission and ignored on reception.
 	   The IGTK Key ID is either 4 or 5. The remaining Key IDs are reserved. */
 	pMMIE->KeyID[0] = pPmfCfg->IGTK_KeyIdx;
-	NdisMoveMemory(pMMIE->IPN, &pPmfCfg->IPN[idx][0], LEN_WPA_TSC);
 	/* The transmitter shall insert a monotonically increasing non-neg-
 	   ative integer into the MMIE IPN field. */
+	/* ECR-v10-044: 先递增发送计数器后拷贝 IPN, 单调递增严格符合 802.11w (软件分支) */
 	INC_TX_TSC(pPmfCfg->IPN[idx], LEN_WPA_TSC);
+	NdisMoveMemory(pMMIE->IPN, &pPmfCfg->IPN[idx][0], LEN_WPA_TSC);
 	/* Compute AAD  */
 #ifdef CFG_BIG_ENDIAN
 
@@ -1621,10 +1626,11 @@ VOID  PMF_FillMMIE(
 	   Bits 12 - 15 are reserved and set to 0 on transmission and ignored on reception.
 	   The IGTK Key ID is either 4 or 5. The remaining Key IDs are reserved. */
 	pMMIE->KeyID[0] = pPmfCfg->IGTK_KeyIdx;
-	os_move_mem(pMMIE->IPN, &pPmfCfg->IPN[idx][0], LEN_WPA_TSC);
 	/* The transmitter shall insert a monotonically increasing non-neg-
 	   ative integer into the MMIE IPN field. */
+	/* ECR-v10-044: 先递增发送计数器后拷贝 IPN, 单调递增严格符合 802.11w (硬件分支) */
 	INC_TX_TSC(pPmfCfg->IPN[idx], LEN_WPA_TSC);
+	os_move_mem(pMMIE->IPN, &pPmfCfg->IPN[idx][0], LEN_WPA_TSC);
 	/* BIP doesn't need encrypt frame */
 	pHdr->FC.Wep = 0;
 	return;
