@@ -14,11 +14,17 @@
 	warp_woctrl.c
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v10-040: WOCPU 复位路径成对释放 reset 与 node 并加 1 秒超时防挂死
+ */
+
 #include "warp.h"
 #include "warp_hw.h"
 #include "warp_woif.h"
 #include <linux/device.h>
 #include <linux/reset.h>
+#include <linux/delay.h>
 
 #define WOCPU_DLM_DEV_NODE "mediatek,wocpu_dlm"
 
@@ -232,20 +238,37 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 	if (IS_ERR(rst_warp)) {
 		warp_dbg(WARP_DBG_OFF, "%s(): can't get reset control, rst_warp=%ld\n",
 			__func__, PTR_ERR(rst_warp));
-		return WARP_FAIL_STATUS;
+		ret = WARP_FAIL_STATUS;
+		goto out;
 	}
 
 	ret = reset_control_assert(rst_warp);
 	if (ret) {
 		warp_dbg(WARP_DBG_OFF, "%s(): unable to assert, ret:%d\n", __func__, ret);
-		return WARP_FAIL_STATUS;
+		ret = WARP_FAIL_STATUS;
+		goto out;
 	}
 
 	warp_dbg(WARP_DBG_OFF, "%s(): wait for wocpu assert\n", __func__);
 
-	do {
-		ret = reset_control_status(rst_warp);
-	} while (ret <= 0);
+	/* ECR-v10-040: 增加 1 秒超时轮询, 避免硬件状态未就绪时 do-while 死循环 */
+	{
+		int retry = 0;
+
+		do {
+			ret = reset_control_status(rst_warp);
+			if (ret > 0)
+				break;
+			udelay(100);
+		} while (++retry < 10000);
+	}
+
+	if (ret <= 0) {
+		warp_dbg(WARP_DBG_OFF, "%s(): wait wocpu assert timeout, ret:%d\n",
+			__func__, ret);
+		ret = WARP_FAIL_STATUS;
+		goto out;
+	}
 
 	warp_dbg(WARP_DBG_OFF, "%s(): wocpu is assert\n", __func__);
 
@@ -253,13 +276,19 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 
 	if (ret) {
 		warp_dbg(WARP_DBG_OFF, "%s(): unable to deassert, ret:%d\n", __func__, ret);
-		return WARP_FAIL_STATUS;
+		ret = WARP_FAIL_STATUS;
+		goto out;
 	}
 
 	/* clear fwdl parameter */
 	warp_fwdl_clear(warp);
 
-	return WARP_OK_STATUS;
+	ret = WARP_OK_STATUS;
+
+out: /* ECR-v10-040: 统一出口成对释放 reset_control_put 与 of_node_put */
+	reset_control_put(rst_warp);
+	of_node_put(node);
+	return ret;
 }
 
 static int warp_woctrl_enter_disable_state(struct warp_entry *warp)
