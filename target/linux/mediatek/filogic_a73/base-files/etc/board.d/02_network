@@ -1,4 +1,7 @@
 
+# ECR 变更索引:
+# - ECR-v10-019: TL-7DR7230 板级网络接口划分
+
 . /lib/functions.sh
 . /lib/functions/uci-defaults.sh
 . /lib/functions/system.sh
@@ -136,6 +139,11 @@ mediatek_setup_interfaces()
 		;;
 	tplink,tl-7dr7230-rev1.0-sp2)
 		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3" eth2
+		;;
+	# ECR-v10-019: TL-7DR7230 板级 4 个 LAN 口与 1 个 WAN 口划分
+	tplink,tl-7dr7230-v1|\
+	tplink,tl-7dr7230-v2)
+		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
 		;;
 	bananapi,bpi-r4|\
 	bananapi,bpi-r4-poe)

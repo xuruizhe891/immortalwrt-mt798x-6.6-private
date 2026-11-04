@@ -1,3 +1,5 @@
+# ECR 变更索引:
+# - ECR-v10-020: sysupgrade FIT 格式升级平台分支支持
 REQUIRE_IMAGE_METADATA=1
 RAMFS_COPY_BIN='fitblk blkid dmsetup'
 
@@ -106,6 +108,9 @@ platform_do_upgrade() {
 	netcore,n60|\
 	qihoo,360t7|\
 	routerich,ax3000-ubootmod|\
+	tplink,tl-7dr7230-v1|\
+	tplink,tl-7dr7230-v2|\
+	tplink,tl-7dr7250-v1|\
 	tplink,tl-xdr4288|\
 	tplink,tl-xdr6086|\
 	tplink,tl-xdr6088|\
