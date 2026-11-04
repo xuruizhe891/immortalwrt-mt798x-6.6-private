@@ -1,0 +1,34 @@
+From: MediaTek Inc.
+Subject: [PATCH] pci: pcie-mediatek-gen3: add shutdown hook for PCIe controller
+
+# ECR 变更索引:
+# - ECR-v10-039: 9992 拆出 pcie shutdown 补丁继续生效
+---
+--- a/drivers/pci/controller/pcie-mediatek-gen3.c
++++ b/drivers/pci/controller/pcie-mediatek-gen3.c
+@@ -1219,6 +1219,17 @@ err_setup:
+ 	return err;
+ }
+ 
++static void mtk_pcie_shutdown(struct platform_device *pdev)
++{
++	struct mtk_gen3_pcie *pcie = platform_get_drvdata(pdev);
++	u32 val;
++
++	val = readl_relaxed(pcie->base + PCIE_RST_CTRL_REG);
++	val |= PCIE_PE_RSTB;           
++	writel_relaxed(val, pcie->base + PCIE_RST_CTRL_REG);
++
++	mdelay(100);
++}
+ static int mtk_pcie_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -1466,6 +1477,7 @@ MODULE_DEVICE_TABLE(of, mtk_pcie_of_matc
+ 
+ static struct platform_driver mtk_pcie_driver = {
+ 	.probe = mtk_pcie_probe,
++	.shutdown = mtk_pcie_shutdown,
+ 	.remove_new = mtk_pcie_remove,
+ 	.driver = {
+ 		.name = "mtk-pcie-gen3",
