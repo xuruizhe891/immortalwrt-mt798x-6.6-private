@@ -9,6 +9,12 @@
  *
  *   Copyright (C) 2014-2016 Zhiqiang Yang <zhiqiang.yang@mediatek.com>
  */
+
+/*
+ * ECR 变更索引:
+ * - ECR-v10-010: HNAT 组播 index>=16 寄存器写值与混合成员 mc_port 位或修复
+ */
+
 #include <net/sock.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
@@ -60,6 +66,7 @@ static void get_mac_from_mdb_entry(struct br_mdb_entry *entry,
 		     __func__, *mac_hi, *mac_lo);
 }
 
+/* ECR-v10-010: 修复 index>=16 组播写错低位寄存器与混合成员位或丢位缺陷 */
 /*set_hnat_mtbl - set ppe multicast register*/
 static int set_hnat_mtbl(struct ppe_mcast_group *group, u32 ppe_id, int index)
 {
@@ -95,7 +102,7 @@ static int set_hnat_mtbl(struct ppe_mcast_group *group, u32 ppe_id, int index)
 		reg = hnat_priv->fe_base + PPE_MCAST_H_10 + ((index) * 8);
 		writel(mcast_h.u.value, reg);
 		reg = hnat_priv->fe_base + PPE_MCAST_L_10 + ((index) * 8);
-		writel(mcast_h.u.value, reg);
+		writel(mcast_l.addr, reg);
 	}
 
 	return 0;
@@ -155,10 +162,11 @@ static int hnat_mcast_table_update(int type, struct br_mdb_entry *entry)
 	trace_printk("%s:devname=%s,eif=%d,oif=%d\n", __func__,
 		     dev->name, group->eif, group->oif);
 	if (group->valid) {
-		if (group->oif && group->eif)
+		if (group->oif && group->eif) {
+			/* ECR-v10-010: 改逻辑或为按位或, 防丢 GDMA1 硬件转发位 */
 			/*eth&wifi both in group,forward to cpu&GDMA1*/
-			group->mc_port = (MCAST_TO_PDMA || MCAST_TO_GDMA1);
-		else if (group->oif)
+			group->mc_port = (MCAST_TO_PDMA | MCAST_TO_GDMA1);
+		} else if (group->oif)
 			/*only wifi in group,forward to cpu only*/
 			group->mc_port = MCAST_TO_PDMA;
 		else
