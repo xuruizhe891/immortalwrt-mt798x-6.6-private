@@ -307,6 +307,7 @@ generate_switch() {
 	json_select ..
 }
 
+# ECR-v10-013: 增大系统日志缓冲区 log_size 至 24000, 保证崩溃日志完整留存
 generate_static_system() {
 	uci -q batch <<-EOF
 		delete system.@system[0]
@@ -314,7 +315,7 @@ generate_static_system() {
 		set system.@system[-1].hostname='ImmortalWrt'
 		set system.@system[-1].timezone='UTC'
 		set system.@system[-1].ttylogin='0'
-		set system.@system[-1].log_size='128'
+		set system.@system[-1].log_size='24000'
 		set system.@system[-1].urandom_seed='0'
 
 		delete system.ntp
