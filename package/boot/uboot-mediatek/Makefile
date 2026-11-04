@@ -918,6 +918,19 @@ define U-Boot/mt7988_tplink_tl-7dr7230-rev1.0-sp2
   DEPENDS:=+trusted-firmware-a-mt7988-spim-nand-ddr4
 endef
 
+# ECR-v10-007: 新增 7230 v2 U-Boot 构建配方 (DDR3 + spim-nand)
+define U-Boot/mt7988_tplink_tl-7dr7230-v2
+  NAME:=TP-Link TL-7DR7230 v2
+  BUILD_SUBTARGET:=filogic_a73
+  BUILD_DEVICES:=tplink_tl-7dr7230-v2
+  UBOOT_CONFIG:=mt7988d_tplink_tl-7dr7230-v2
+  UBOOT_IMAGE:=u-boot.fip
+  BL2_BOOTDEV:=spim-nand
+  BL2_SOC:=mt7988
+  BL2_DDRTYPE:=ddr3
+  DEPENDS:=+trusted-firmware-a-mt7988-spim-nand-ddr3
+endef
+
 define U-Boot/mt7988_rfb-spim-nand
   NAME:=MT7988 Reference Board
   BUILD_SUBTARGET:=filogic_a73
