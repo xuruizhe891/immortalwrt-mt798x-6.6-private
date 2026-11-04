@@ -11,6 +11,10 @@
  * or in part, shall be strictly prohibited.
 */
 /*
+ * ECR 变更索引:
+ * - ECR-v10-025: reclaim_ba_rec_session_by_seid 入口补齐 Tid 范围校验防数组越界
+ */
+/*
  ***************************************************************************
  ***************************************************************************
 
@@ -203,6 +207,10 @@ VOID reclaim_ba_rec_session_by_seid(RTMP_ADAPTER *pAd, UINT_16 Seid, UINT_8 Tid)
 	MAC_TABLE_ENTRY *pEntry;
 	struct BA_INFO *ba_info;
 	int index = 1;
+
+	/* ECR-v10-025: 防固件可控 Tid 越界索引 RecWcidArray(NUM_OF_TID) */
+	if (Tid >= NUM_OF_TID)
+		return;
 
 	if (Seid == 0)
 		return;

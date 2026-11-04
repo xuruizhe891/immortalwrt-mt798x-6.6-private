@@ -1,3 +1,7 @@
+/*
+ * ECR 变更索引:
+ * - ECR-v10-026: dev_send_frame_qos_null 将 IS_WCID_VALID 前置至内存分配前
+ */
 #include "rt_config.h"
 
 #define HTC_ENABLE_HE_OM_IE BIT(0)
@@ -341,13 +345,17 @@ VOID dev_send_frame_qos_null(
 	UCHAR *pucQos, *pucHtc;
 	UINT16 u2FramLen;
 
+	/* ECR-v10-026: IS_WCID_VALID 前置到内存分配与 entry_get 之前, 防越界野指针崩溃 */
+	if (!IS_WCID_VALID(pAd, prQosInfo->u4wcid))
+		return;
+
 	NState = MlmeAllocateMemory(pAd, (UCHAR **)&pFrame);
+	if (NState != NDIS_STATUS_SUCCESS)
+		return;
+
 	pNullFr = (PHEADER_802_11) pFrame;
 	pEntry = entry_get(pAd, prQosInfo->u4wcid);
 	u2FramLen = sizeof(HEADER_802_11);
-
-	if (NState != NDIS_STATUS_SUCCESS)
-		return;
 
 	MgtMacHeaderInit(pAd, pNullFr, SUBTYPE_DATA_NULL, 0, pEntry->Addr,
 					 wdev->if_addr, wdev->bssid);
