@@ -36,3 +36,4 @@ git-src
 .ccache
 .vscode*
 !/dl/datconf*
+/backup-repo.sh
