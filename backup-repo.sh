@@ -8,9 +8,9 @@
 #       consistency=clean 或 consistency=changed:N —— 打包期间有没有新写入(有则清单随之列出);
 #       verify_tar=ok 或 verify_tar=fail —— tar -tf 全量读回,归档结构是否完整。
 # 想改什么动哪几行:
-#   - 想不排除构建缓存(备份变大变慢;固件仓排除后约 3G,不排除会大得多):删 tar 块的两行
-#     --exclude,并同步删 find 块的 -not -path 两行(检测排除必须与打包排除对齐,否则编译
-#     期间 build_dir 的写入会让一致性检测全是噪音);
+#   - 想不排除构建缓存或构建产物(备份变大变慢;当前三条排除生效,不排除会大得多):删 tar 块
+#     对应的 --exclude 行,并同步删 find 块对应的 -not -path 行(检测排除必须与打包排除对齐,
+#     否则编译期间 build_dir 的写入会让一致性检测全是噪音);
 #   - 想改保留份数:改 KEEP_COUNT(只作用于自动备份;手动命名与 *_fail.tar 永不自动删除);
 #   - 想改备份盘:改 BACKUP_ROOT 与 MOUNT_POINT;
 #   - hook 侧的备份校验映射在 .kimi-code/hooks/01-bash-guard.sh 的 BACKUP_TARGETS(本仓对应
@@ -75,9 +75,11 @@ mkdir -p "${BACKUP_ROOT}" "${LOG_DIR}"
   WRITE_MARK=$(mktemp)
   touch "${WRITE_MARK}"
 
+  # tmp/固件及编译日志:固件产物与编译日志(可再生,2026-11-07 du 实测约 14G),不进备份
   tar \
     --exclude="${REPO_NAME}/build_dir" \
     --exclude="${REPO_NAME}/staging_dir" \
+    --exclude="${REPO_NAME}/tmp/固件及编译日志" \
     -cf "${OUT}" \
     -C "${REPO_PARENT}" "${REPO_NAME}"
 
@@ -88,11 +90,12 @@ mkdir -p "${BACKUP_ROOT}" "${LOG_DIR}"
   # 已知噪音:git 只读命令可能刷新 .git/index 的时间戳——清单出现 .git/index 多为无害,
   #   .git/objects 出现才需警惕(缺对象类问题的成因面)。删除操作本检测列不出,tar 自带的
   #   "file changed as we read it" 警告补充该面。
-  # 与 kimi-code 版的形态差异说明:本仓打包排除 build_dir/staging_dir(构建缓存,不进备份包,
-  #   打包期间它们被写不影响备份一致性),所以检测同步排除;kimi-code 仓是全仓打包
+  # 与 kimi-code 版的形态差异说明:本仓打包排除 build_dir/staging_dir/tmp/固件及编译日志
+  #   (构建缓存与构建产物,不进备份包,打包期间它们被写不影响备份一致性),所以检测同步排除;
+  #   kimi-code 仓是全仓打包
   #   (2026-08-25 用户裁决,含 node_modules 与 .git),检测不排任何目录。
   #   判据:打包排除什么,检测就排除什么;tar 全包,find 就全扫。
-  CHANGED_LIST=$(find "${REPO_PATH}" -not -path "${REPO_PATH}/build_dir*" -not -path "${REPO_PATH}/staging_dir*" -newer "${WRITE_MARK}" -print 2>/dev/null || true)
+  CHANGED_LIST=$(find "${REPO_PATH}" -not -path "${REPO_PATH}/build_dir*" -not -path "${REPO_PATH}/staging_dir*" -not -path "${REPO_PATH}/tmp/固件及编译日志*" -newer "${WRITE_MARK}" -print 2>/dev/null || true)
   rm -f "${WRITE_MARK}"
   if [ -z "${CHANGED_LIST}" ]; then
     echo "consistency=clean"
