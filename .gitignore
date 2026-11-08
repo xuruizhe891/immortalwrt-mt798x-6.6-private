@@ -35,3 +35,8 @@ git-src
 .cproject
 .ccache
 .vscode*
+# 本地代码索引产物（编译数据库、ctags 索引、clangd 配置），不进版本库
+/compile_commands.json
+*.tags
+.clangd
+.clangd/**
