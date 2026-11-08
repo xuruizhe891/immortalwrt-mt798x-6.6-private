@@ -4,7 +4,11 @@ ifeq ($(CONFIG_WARP_DBG_SUPPORT), y)
 ccflags-y += -DCONFIG_WARP_DBG_SUPPORT
 endif
 
+# ECR-v10-045: 改为严格跟随 .config 的 CONFIG_MTK_MEMORY_SHRINK 开关。
+# 原写法无条件定义 MEMORY_SHRINK, 使 .config 里该开关的关闭状态不生效。
+ifeq ($(CONFIG_MTK_MEMORY_SHRINK), y)
 ccflags-y += -DMEMORY_SHRINK
+endif
 
 ifeq ($(CONFIG_WARP_MEMORY_LEAK_DBG), y)
 ccflags-y += -DMEM_LEAK_DBG
