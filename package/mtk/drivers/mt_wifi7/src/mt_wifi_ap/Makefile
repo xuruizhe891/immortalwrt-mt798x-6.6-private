@@ -96,6 +96,8 @@ include $(TOP_DIR)/mk/obj/dvt.mk
 include $(TOP_DIR)/mk/obj/profiles.mk
 
 ccflags-y += $(WFLAGS)
+# ECR-v10.0-012
+ccflags-y += -Wno-error=unused-result
 ifeq ($(CONFIG_CFG80211_SUPPORT),y)
     GLOBAL_INCLUDES_NL80211 = include/uapi/linux/mtk_nl80211_inc
     ccflags-y += -I$(GLOBAL_INCLUDES_NL80211)
