@@ -909,7 +909,7 @@ static int rro_ind_cmd_process_buffer_page(struct pci_trans *trans,
 	struct hw_rro_dbg *rro_dbg = &rro_cfg->rro_dbg;
 	u32 token_id;
 	/* check rx_blk_base */
-	dma_addr_t pa;
+	dma_addr_t pa = 0;
 	dma_addr_t pa2;
 #endif
 
@@ -1000,6 +1000,15 @@ static int rro_ind_cmd_process_buffer_page(struct pci_trans *trans,
 				pa2 = rxd->rx_blk_base_h;
 				pa2 <<= 32;
 				pa2 |= rxd->rx_blk_base_l;
+
+				if (!pa || !pa2) {
+					mtk_dbg(MTK_RRO_ERR,
+						"%s(): token id = %u, pa is %s, pa2 is %s\n",
+						__func__, rxd->rx_token_id,
+						pa ? "not null" : "null",
+						pa2 ? "not null" : "null");
+					goto update_ack_sn;
+				}
 
 				if (pa != pa2) {
 					mtk_dbg(MTK_RRO_ERR,

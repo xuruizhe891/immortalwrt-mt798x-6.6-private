@@ -89,6 +89,10 @@ mtk_ge_add_sta(struct mtk_hw_dev *dev, struct mtk_hw_bss *hw_bss,
 	if (ret)
 		goto err;
 
+	ret = mtk_hw_set_override_ctrl(dev, hw_sta);
+	if (ret)
+		goto err;
+
 	return 0;
 err:
 	dev_err(dev->dev, "%s(): hw_bss=%p, hw_sta=%p\n",
@@ -256,6 +260,7 @@ mtk_ge_start(struct mtk_hw_dev *dev)
 	}
 
 	return ret;
+
 err_init_after_fwdl:
 	mtk_mcu_stop_device(dev);
 err_mcu_start:
@@ -295,13 +300,6 @@ static int
 mtk_ge_mcu_tx(struct mtk_hw_dev *dev, struct mtk_mcu_txblk *mcu_txblk)
 {
 	return mtk_mcu_tx(dev, mcu_txblk);
-}
-
-static void
-mtk_ge_mcu_get_fw_info(struct mtk_hw_dev *dev, int mcu_type, char *fw_ver, char *build_date,
-			char *fw_ver_long)
-{
-	mtk_mcu_get_fw_info(dev, mcu_type, fw_ver, build_date, fw_ver_long);
 }
 
 static void
@@ -371,6 +369,19 @@ mtk_ge_get_mld_id(struct mtk_hw_sta *hw_sta, u32 *pri_id, u32 *sec_id)
 	return mtk_wsys_mld_sta_entry_mld_id_get(hw_sta, pri_id, sec_id);
 }
 
+static int
+mtk_ge_set_sta_patch_condition(struct mtk_hw_dev *dev, struct mtk_hw_sta *hw_sta)
+{
+	return mtk_hw_set_override_ctrl(dev, hw_sta);
+}
+
+static int
+mtk_ge_get_sta_override(struct mtk_hw_dev *dev, struct mtk_hw_sta *hw_sta,
+	struct sdo_override_specific *sta_override)
+{
+	return mtk_hw_get_sta_override(dev, hw_sta, sta_override);
+}
+
 static const struct mtk_mac_ops mac_ops = {
 	.start = mtk_ge_start,
 	.stop = mtk_ge_stop,
@@ -400,11 +411,14 @@ static const struct mtk_mac_ops mac_ops = {
 	.get_idrm_low = mtk_ge_get_idrm_low,
 	.update_idrm = mtk_ge_update_idrm,
 	.get_hw_bss = mtk_ge_get_hw_bss,		/* connac */
-	.get_fw_info = mtk_ge_mcu_get_fw_info,
+	.get_info = mtk_ge_get_info,			/* connac */
+	.set_info = mtk_ge_set_info,			/* connac */
 	.set_fw_mode = mtk_ge_mcu_set_fw_mode,
 	.get_free_sta_pool_num = mtk_ge_get_free_sta_pool_num,
 	.change_setup_link_sta = mtk_ge_change_setup_link_sta,
 	.get_mld_id = mtk_ge_get_mld_id,
+	.set_sta_patch_condition = mtk_ge_set_sta_patch_condition,
+	.get_sta_override = mtk_ge_get_sta_override,
 };
 
 int

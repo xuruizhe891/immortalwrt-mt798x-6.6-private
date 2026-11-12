@@ -830,19 +830,20 @@ mt7990_l1_remap_read(struct pci_trans *trans, u32 offset)
 	return tmp_val;
 }
 
-static void
-mt7990_l1_remap_write(struct pci_trans *trans, u32 offset, u32 value)
-{
-	u32 bk_val, tmp_val;
-
-	bk_val = bus_read(to_bus_trans(trans), L1_REMAP_ADDR);
-	tmp_val = bk_val & ~L1_REMAP_MASK;
-	tmp_val |= GET_L1_REMAP_BASE(offset) << L1_REMAP_SHFT;
-	bus_write(to_bus_trans(trans), L1_REMAP_ADDR, tmp_val);
-	tmp_val = GET_L1_REMAP_OFFSET(offset);
-	bus_write(to_bus_trans(trans), L1_REMAP_BASE_ADDR + tmp_val, value);
-	bus_write(to_bus_trans(trans), L1_REMAP_ADDR, bk_val);
-}
+/* static void
+ * mt7990_l1_remap_write(struct pci_trans *trans, u32 offset, u32 value)
+ * {
+ *	u32 bk_val, tmp_val;
+ *
+ *	bk_val = bus_read(to_bus_trans(trans), L1_REMAP_ADDR);
+ *	tmp_val = bk_val & ~L1_REMAP_MASK;
+ *	tmp_val |= GET_L1_REMAP_BASE(offset) << L1_REMAP_SHFT;
+ *	bus_write(to_bus_trans(trans), L1_REMAP_ADDR, tmp_val);
+ *	tmp_val = GET_L1_REMAP_OFFSET(offset);
+ *	bus_write(to_bus_trans(trans), L1_REMAP_BASE_ADDR + tmp_val, value);
+ *	bus_write(to_bus_trans(trans), L1_REMAP_ADDR, bk_val);
+ * }
+ */
 
 static u32
 mt7990_l2_remap_read(struct pci_trans *trans, u32 offset)
@@ -874,7 +875,8 @@ mt7990_hw_caps_init(struct mtk_hw_dev *dev)
 		dev->limit |= BIT(LIMIT_SET_ADDBA_TID);
 	}
 
-	dev->limit |= BIT(LIMIT_SET_BMC_WCID) | BIT(LIMIT_SET_OUTSTANDING);
+	dev->limit |= BIT(LIMIT_SET_BMC_WCID) | BIT(LIMIT_SET_OUTSTANDING)
+			| BIT(LIMIT_NO_DROP_OLD_PKT);
 
 #define CBTOP_GPIO_ADDR			0x700056F0
 #define CBTOP_GPIO_ADDR_GPIO1_MASK	BIT(16)
@@ -1114,26 +1116,6 @@ mt7990_get_pc_value(struct mtk_hw_dev *dev, u32 *value)
 }
 
 static int
-mt7990_hw_chip_reset(struct mtk_hw_dev *dev)
-{
-	u32 val;
-	struct pci_trans *trans = to_pci_trans(dev->bus_trans);
-	u32 chip_id = MT7990_CHIP_ID;
-
-#define ADDR_GPIO_RESET_MODE 0x7000532c
-#define VAL_GPIO_RESET_MODE 0x90000000
-
-	/* set reset-gpio to reset mode */
-	val = mt7990_l1_remap_read(trans, ADDR_GPIO_RESET_MODE);
-	mt7990_l1_remap_write(trans, ADDR_GPIO_RESET_MODE, VAL_GPIO_RESET_MODE);
-	/* call chip_reset func */
-	if (mtk_interface_chip_reset(dev, chip_id))
-		mt7990_l1_remap_write(trans, ADDR_GPIO_RESET_MODE, val); /* failure, roll-back*/
-
-	return 0;
-}
-
-static int
 mt7990_hw_reset(struct mtk_hw_dev *dev)
 {
 	struct pci_trans *trans = to_pci_trans(dev->bus_trans);
@@ -1159,7 +1141,6 @@ static struct mtk_chip_ctrl_ops mt7990_chip_ops = {
 	.mac_mib_update = NULL,
 	.hw_init = mt7990_hw_init,
 	.hw_reset = mt7990_hw_reset,
-	.hw_chip_reset = mt7990_hw_chip_reset,
 	.get_pc_value = mt7990_get_pc_value,
 };
 

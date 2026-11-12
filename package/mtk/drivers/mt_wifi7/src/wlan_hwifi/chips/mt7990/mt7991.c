@@ -155,7 +155,7 @@ _mt7991_pdma_config(struct pci_trans *pci_hw)
 	    (pci_hw->pci_gen == PCIE_GEN3 && pci_hw->pci_lane < 2)) {
 		bus_set_field(trans, WF_WFDMA_HOST_DMA0_PCIE1_WPDMA_GLO_CFG_EXT0_ADDR,
 			WF_WFDMA_HOST_DMA0_PCIE1_WPDMA_GLO_CFG_EXT0_CSR_AXI_AW_OUTSTANDING_NUM_MASK,
-			0x3);
+			0x2);
 	}
 }
 
@@ -251,7 +251,7 @@ _mt7991_pdma_outstanding_config(struct pci_trans *pci_hw)
 	    (pci_hw->pci_gen == PCIE_GEN3 && pci_hw->pci_lane < 2)) {
 		bus_set_field(trans, WF_WFDMA_EXT_WRAP_CSR_WFDMA_AXI0_R2A_CTRL_2_ADDR,
 			WF_WFDMA_EXT_WRAP_CSR_WFDMA_AXI0_R2A_CTRL_2_WR_OUTSTAND_NUM_MASK,
-			0x3);
+			0x2);
 	}
 }
 

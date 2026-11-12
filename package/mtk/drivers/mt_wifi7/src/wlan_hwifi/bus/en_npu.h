@@ -36,7 +36,10 @@ extern struct sk_buff *(*fromHostadptPktHandle_hook)(unsigned int ringIdx,
 	unsigned char *preschedule, unsigned int *vnd_spec);
 extern void (*hostdapt_enable_int_hook)(unsigned int ringIdx);
 extern void (*hostdapt_disable_int_hook)(unsigned int ringIdx);
-
+#ifdef CONFIG_MULDF_HELPER
+extern int npu_get_ring_status(void *hw, u32 host_stat[], u8 host_stat_num,
+	u32 tdma_stat[], u8 tdma_stat_num);
+#endif
 /** struct npu_trans - NPU virtual bus structure
  *
  * This struct is used for NPU bus tunneling

@@ -46,7 +46,7 @@
 
 判错: 只把 `src/` 复制过去, 不带这个宏.
 
-3.3 `config.mk` 是纯文本 Kbuild 变量赋值, 不是 Kconfig. 它的每一行是 `CONFIG_XXX=y` 或 `CONFIG_XXX=m`, 由 `Makefile` 第 8 行 `include $(SRC_DIR)/config.mk` 读入. 优先级规则: 命令行传入的同名变量覆盖 `config.mk` 里的赋值. 因此"`config.mk` 写了 `n`, 但上层命令行写了 `y`, 实际生效的是 `y`". 判断某宏最终值, 只看 `.o.cmd` 与 `autoconf.h`, 不看 `config.mk` 的文本.
+3.3 `config.mk` 是纯文本 Kbuild 变量赋值, 不是 Kconfig. 它的每一行是 `CONFIG_XXX=y` 或 `CONFIG_XXX=m`, 由 `Makefile` 里的 `include $(SRC_DIR)/config.mk` 读入(行号随文件变化, 用 `grep -n` 现取). 优先级规则: 命令行传入的同名变量覆盖 `config.mk` 里的赋值. 因此"`config.mk` 写了 `n`, 但上层命令行写了 `y`, 实际生效的是 `y`". 判断某宏最终值, 只看 `.o.cmd` 与 `autoconf.h`, 不看 `config.mk` 的文本.
 
 判错: 只改 `config.mk` 就期待生效(会被命令行覆盖); 只改上层 Makefile 就期待生效(会被 `config.mk` 覆盖, 若上层没有传该变量).
 
@@ -72,7 +72,7 @@
 
 ## 5. 待验证登记
 
-5.1 本目录被并入 `mt_wifi7` 包之后的实际编译形态. 目标: 上层包的 `Build/Compile` 里顺序执行两条 `M=`, 第二条指向本目录, 且在命令行显式带上 `../mt_wifi_ap` 的 `Module.symvers` 字面路径. 迁移后必须验证: 本目录产出的 ko 逐个用 `modinfo` 核对 vermagic; 每个 ko 的未定义符号全部能在内核 `Module.symvers` 或其他包的 `symvers/*.symvers` 里找到.
+5.1 本目录被并入 `mt_wifi7` 包之后的实际编译形态. 接线已落地并提交(`06369ad1f6`): 上层包的 `Build/Compile` 顺序执行两条 `M=`, 第二条指向本目录, 且在命令行显式带上 `../mt_wifi_ap` 的 `Module.symvers` 字面路径. 编译验证进行中(run 42521777391, 分支 v10.8), 结果未出. 验证内容: 本目录产出的 ko 逐个用 `modinfo` 核对 vermagic; 每个 ko 的未定义符号全部能在内核 `Module.symvers` 或其他包的 `symvers/*.symvers` 里找到; modpost 段无 `undefined!` 与 `GPL-incompatible`.
 
 5.2 本目录 `Makefile` 里两条死路径 `KBUILD_EXTRA_SYMBOLS` 的处置. 现状: 保留, 不影响编译. 三个候选: 保留并加注释说明是死路径; 改成正确路径(但正确路径由上层命令行已覆盖, 改成本目录的写法可能与命令行冲突); 删掉两条. 未决定, 需要上层接线定型后再判断.
 

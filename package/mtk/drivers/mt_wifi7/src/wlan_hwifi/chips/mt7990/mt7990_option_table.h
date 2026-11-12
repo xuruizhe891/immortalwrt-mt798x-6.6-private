@@ -355,15 +355,14 @@ struct mtk_chip_option_table mt7990_chip_opt_tbl[] = {
 		},
 	},
 	[8] = {
-		.option_info = "Griffin NPU (2PCIE 2+5/6 with 1WED)",
+		.option_info = "Griffin NPU (1PCIE 2+5+6)",
 		.chip_desc = {
-			.rx_path_type = 2,
+			.rx_path_type = 0,
 			.rro_bypass_type = ALL_NOT_BYPASS,
 			.txfreedone_path = TXFREEDONE_FROM_MAC,
 			.force_rro_disable = false,
 			.rro_disable_rro_bypass_type = ALL_BYPASS,
 			.rro_disable_txfreedone_path = TXFREEDONE_FROM_WA,
-			.max_ba_wsize_scene_mlo = 512,
 		},
 		.bus_desc_master = {
 			.tx_ring_num = 2,
@@ -375,6 +374,9 @@ struct mtk_chip_option_table mt7990_chip_opt_tbl[] = {
 				.band_idx_bmp = BIT(BAND2),
 			},
 			},
+			.ext_tx_tk_nums_master = 16384,
+			.ext_tx_buf_nums_master = 17408,
+			.ext_rx_tk_nums_master = 24576,
 		},
 	},
 };

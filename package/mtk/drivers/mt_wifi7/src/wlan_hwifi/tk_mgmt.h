@@ -95,7 +95,6 @@ struct mtk_tk_dbg {
 	u32 release_err_cnt;
 	u32 free_tkid_err_cnt;
 	u32 free_tkid_oor_cnt;
-	u32 tk_entry_pkt_null;
 };
 
 struct mtk_rx_tk_dbg {
@@ -239,12 +238,6 @@ static inline void
 dbg_tk_free_tkid_oor_inc(struct mtk_tk_mgmt *tk)
 {
 	tk->tk_dbg.free_tkid_oor_cnt++;
-}
-
-static inline void
-dbg_tk_entry_pkt_null_err_inc(struct mtk_tk_mgmt *tk)
-{
-	tk->tk_dbg.tk_entry_pkt_null++;
 }
 
 static inline void

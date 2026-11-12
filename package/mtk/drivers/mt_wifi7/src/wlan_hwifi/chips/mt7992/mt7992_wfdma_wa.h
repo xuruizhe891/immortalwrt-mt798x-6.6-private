@@ -51,7 +51,6 @@
 #ifdef CONFIG_HWIFI_MEM_SHRINK
 #define MT7992_Q_RX_EVENT_WM_SIZE			256
 #define MT7992_Q_RX_EVENT_WA_SIZE			512
-#define MT7992_Q_RX_EVENT_TX_FREE_DONE_SRC0_SIZE	512
 #ifdef CONFIG_HWIFI_HIF_WED
 #define MT7992_Q_RX_EVENT_TX_FREE_DONE_SRC1_SIZE	512
 #else
@@ -60,25 +59,21 @@
 #define MT7992_Q_RX_DATA_R4_SIZE			256
 #define MT7992_Q_RX_DATA_R5_SIZE			512
 #define MT7992_Q_RX_DATA_RRO_R8_SIZE			512
-#define MT7992_Q_RX_DATA_RRO_R9_SIZE			1536
-#define MT7992_Q_RX_DATA_MSDU_PG_SIZE			1536
-#define MT7992_Q_RX_IND_SIZE				1536
-#define MT7992_Q_RX_RXDMAD_C_SIZE			1536
-#define MT7992_Q_RX_DATA_WED_SIZE			1536
 #else
 #define MT7992_Q_RX_EVENT_WM_SIZE			512
 #define MT7992_Q_RX_EVENT_WA_SIZE			1024
-#define MT7992_Q_RX_EVENT_TX_FREE_DONE_SRC0_SIZE	512
 #define MT7992_Q_RX_EVENT_TX_FREE_DONE_SRC1_SIZE	512
 #define MT7992_Q_RX_DATA_R4_SIZE			1536
 #define MT7992_Q_RX_DATA_R5_SIZE			1536
 #define MT7992_Q_RX_DATA_RRO_R8_SIZE			1536
+#endif
+
+#define MT7992_Q_RX_EVENT_TX_FREE_DONE_SRC0_SIZE	512
 #define MT7992_Q_RX_DATA_RRO_R9_SIZE			1536
 #define MT7992_Q_RX_DATA_MSDU_PG_SIZE			1536
+#define MT7992_Q_RX_DATA_WED_SIZE			1536
 #define MT7992_Q_RX_IND_SIZE				1536
 #define MT7992_Q_RX_RXDMAD_C_SIZE			1536
-#define MT7992_Q_RX_DATA_WED_SIZE			1536
-#endif
 
 enum mt7992_wed_irq_mask {
 	/* 1-PCIe */
@@ -665,7 +660,6 @@ const struct pci_rx_queue_desc rxq_wed_layout[] = {
 			.hw_desc_base = WF_WFDMA_HOST_DMA0_WPDMA_RX_RING4_CTRL0_ADDR,
 			.hw_int_mask = WF_WFDMA_EXT_WRAP_CSR_WED_HOST_INT_STA_host_dma_rx_done_int_sts_4_MASK,
 			.hw_didx_mask = WF_WFDMA_HOST_DMA0_WPDMA_RX_RING4_CTRL3_DMA_IDX_MASK,
-			.hw_attr_ena_mask = WF_WFDMA_HOST_DMA0_WPDMA_RX_RING4_CTRL1_ATTR_MASK,
 			.q_size = MT7992_Q_RX_DATA_R4_SIZE,
 			.q_attr = Q_RX_DATA,
 			.desc_size = RXD_SIZE,
@@ -679,7 +673,6 @@ const struct pci_rx_queue_desc rxq_wed_layout[] = {
 			.hw_desc_base = WF_WFDMA_HOST_DMA0_WPDMA_RX_RING5_CTRL0_ADDR,
 			.hw_int_mask = WF_WFDMA_EXT_WRAP_CSR_WED_HOST_INT_STA_host_dma_rx_done_int_sts_5_MASK,
 			.hw_didx_mask = WF_WFDMA_HOST_DMA0_WPDMA_RX_RING5_CTRL3_DMA_IDX_MASK,
-			.hw_attr_ena_mask = WF_WFDMA_HOST_DMA0_WPDMA_RX_RING5_CTRL1_ATTR_MASK,
 			.q_size = MT7992_Q_RX_DATA_R5_SIZE,
 			.q_attr = Q_RX_DATA,
 			.desc_size = RXD_SIZE,
@@ -688,7 +681,7 @@ const struct pci_rx_queue_desc rxq_wed_layout[] = {
 		},
 		.mp_attr = {
 			.ring_no = RX_RING5,
-			.handled_by = SHRINK_NODE,
+			.handled_by = DISABLE_NODE,
 		},
 		.rx_buf_size = RX_BUF_SIZE_DATA,
 	},

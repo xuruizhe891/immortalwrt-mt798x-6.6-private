@@ -1682,12 +1682,12 @@ static int __init mtk_chip_mt7992_init(void)
 		drv->bus_cfg.profile = &mt7992_pci_wed_profile;
 		mt7992_rebb_hw_res.tx_token.start = 8192;
 		mt7992_rebb_hw_res.tx_token.end =
-			token_end(mt7992_rebb_hw_res.tx_token.start, (1024 * 2));
+			token_end(mt7992_rebb_hw_res.tx_token.start, (4096 * 2));
 		mt7992_rebb_hw_res.rro_free_pool_tk_nums = 0;
 		mt7992_rebb_hw_res.ext_tx_tk_nums_master = 8192;
 		mt7992_rebb_hw_res.ext_tx_tk_nums_slave = 0;
-		mt7992_rebb_hw_radio_cap[0].max_tx_tk_nums = 1024;
-		mt7992_rebb_hw_radio_cap[1].max_tx_tk_nums = 1024;
+		mt7992_rebb_hw_radio_cap[0].max_tx_tk_nums = 4096 + MT7992_SW_TX_BMC_TOKEN_NUM;
+		mt7992_rebb_hw_radio_cap[1].max_tx_tk_nums = 4096 + MT7992_SW_TX_BMC_TOKEN_NUM;
 	} else {
 		mt7992_rebb_hw_res.tx_token.start = 17408;
 		mt7992_rebb_hw_res.tx_token.end =
@@ -1699,8 +1699,8 @@ static int __init mtk_chip_mt7992_init(void)
 		mt7992_rebb_hw_res.ext_rx_tk_nums_slave = 8192;
 		mt7992_rebb_hw_res.ext_tx_buf_nums_master = 32768; /* TXBM buffer num */
 		mt7992_rebb_hw_res.ext_tx_buf_nums_slave = 32768;
-		mt7992_rebb_hw_radio_cap[0].max_tx_tk_nums = 4096;
-		mt7992_rebb_hw_radio_cap[1].max_tx_tk_nums = 4096;
+		mt7992_rebb_hw_radio_cap[0].max_tx_tk_nums = 4096 + MT7992_SW_TX_BMC_TOKEN_NUM;
+		mt7992_rebb_hw_radio_cap[1].max_tx_tk_nums = 4096 + MT7992_SW_TX_BMC_TOKEN_NUM;
 	}
 
 	mt7992_rebb_hw_res.rx_token.end += mt7992_rebb_hw_res.ext_rx_tk_nums_master +

@@ -111,11 +111,11 @@ int connac_if_md_coex_tx_event(struct notifier_block *nb,
 int connac_if_md_coex_register_notifier(struct mtk_hw_dev *hw_dev)
 {
 	hw_dev->notifier.notifier_call = connac_if_md_coex_tx_event;
-	return register_wifi_md_coex_notifier(&hw_dev->notifier);
+	return register_wifi_md_coex_notifier(&hw_dev->notifier, HWIFI_NOTIFIER);
 }
 
 void connac_if_md_coex_unregister_notifier(struct mtk_hw_dev *hw_dev)
 {
-	unregister_wifi_md_coex_notifier(&hw_dev->notifier);
+	unregister_wifi_md_coex_notifier(&hw_dev->notifier, HWIFI_NOTIFIER);
 	hw_dev->notifier.notifier_call = NULL;
 }

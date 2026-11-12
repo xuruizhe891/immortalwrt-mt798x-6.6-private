@@ -75,16 +75,11 @@ ifeq ($(CONFIG_ARCH_DMA_ADDR_T_64BIT), y)
 	ccflags-y += -DCONFIG_HWIFI_64BIT_SUPPORT
 endif
 
-ifeq ($(CONFIG_HWIFI_FW_HDR_SUPPORT), y)
-	ccflags-y += -DCONFIG_HWIFI_FW_HDR_SUPPORT
+ifeq ($(CONFIG_HWIFI_ARCH_NEW_FWDL), y)
+	ccflags-y += -DCONFIG_HWIFI_ARCH_NEW_FWDL
 endif
 
-#ccflags-y += -DCONFIG_HWIFI_FW_HDR_SUPPORT
-ccflags-y += -Wno-error=enum-conversion
-ccflags-y += -Wno-error=attribute-warning
-ccflags-y += -Wno-error=enum-int-mismatch
-ccflags-y += -Wno-error=cast-function-type
-ccflags-y += -Wno-error=implicit-fallthrough
+ccflags-y += -DCONFIG_HWIFI_FW_HDR_SUPPORT
 
 obj-$(CONFIG_HWIFI) += mtk_hwifi.o
 mtk_hwifi-y := main.o bus.o mac_if.o chips.o utility.o
@@ -103,6 +98,9 @@ mtk_hwifi-y += mcu/mcu_wo.o
 mtk_hwifi-y += mcu/mcu_dsp.o
 mtk_hwifi-y += mcu/mcu_ops.o
 mtk_hwifi-y += debug.o
+
+#muldf hepler
+mtk_hwifi-$(CONFIG_MULDF_HELPER) += hwifi_muldf.o
 
 #hif
 obj-$(CONFIG_HWIFI_HIF_PCI) += mtk_pci.o
@@ -163,6 +161,13 @@ mt7993-y := chips/mt7993/mt7993.o
 obj-$(CONFIG_HWIFI_CHIP_MT799B) += mt799b.o
 mt799b-y := chips/mt7993/mt799b.o
 
+obj-$(CONFIG_HWIFI_CHIP_BLACKHAWK_A0) += blackhawk_a0.o
+blackhawk_a0-y := chips/blackhawk_a0/blackhawk_a0.o
+blackhawk_a0-y += chips/blackhawk_a0/blackhawk_a0_pcie0.o
+
+obj-$(CONFIG_HWIFI_CHIP_BLACKHAWK_A0_PCIE1) += blackhawk_a0_pcie1.o
+blackhawk_a0_pcie1-y := chips/blackhawk_a0/blackhawk_a0_pcie1.o
+
 #tools
 obj-$(CONFIG_HWIFI_CHIP_MT7915_DBG) += mt7915_dbg.o
 mt7915_dbg-y := tools/mt7915_dbg.o
@@ -176,5 +181,5 @@ mt7992_dbg-y := tools/mt7992_dbg.o
 obj-$(CONFIG_HWIFI_CHIP_MT7993_DBG) += mt7993_dbg.o
 mt7993_dbg-y := tools/mt7993_dbg.o
 
-#fpga mode
-ccflags-y += -DCONFIG_HWIFI_CHIP_MT7993_FPGA
+obj-$(CONFIG_HWIFI_CHIP_BLACKHAWK_A0_DBG) += blackhawk_a0_dbg.o
+blackhawk_a0_dbg-y := tools/blackhawk_a0_dbg.o
