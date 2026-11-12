@@ -44,11 +44,11 @@ WFLAGS += -I$(TOP_DIR)/include/common -I$(TOP_DIR)/include/hw_ctrl -I$(TOP_DIR)/
 WFLAGS += -I$(TOP_DIR)/include/sta -I$(TOP_DIR)/include/dvt -I$(TOP_DIR)/include/feature
 WFLAGS += -I$(TOP_DIR)/include/protocol -I$(TOP_DIR)/include/os -I$(TOP_DIR)/dvt/include
 WFLAGS += -I$(TOP_DIR)/include/feature/cosr
-ifeq ($(CONFIG_NATIVE_CFG),y)
+# osal 头路径: 本布局下 osal 与 mt_wifi 同级(mt_wifi7/src/wifi_osal), 因此
+# TOP_DIR/../wifi_osal/inc 恒成立. 250613 原始写的双分支是给"osal 包与 mt7993 包并列"
+# 那种 tarball 布局用的(../../mt_wifi_osal/inc), 在本布局下解析不到, 所以改成单条无条件路径.
+# 这条是合入接线改动(ECR-v10-047), 本文件与源侧差异只此一处.
 WFLAGS += -I$(TOP_DIR)/../wifi_osal/inc
-else
-WFLAGS += -I$(TOP_DIR)/../../mt_wifi_osal/inc
-endif
 WFLAGS += -Wall -Wstrict-prototypes -Wno-trigraphs -Wno-date-time
 WFLAGS += -DENHANCED_STAT_DISPLAY
 WFLAGS += -DRTMP_EFUSE_SUPPORT -DWMM_SUPPORT

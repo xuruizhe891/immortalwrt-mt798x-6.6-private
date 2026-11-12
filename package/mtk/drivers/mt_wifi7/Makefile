@@ -329,9 +329,9 @@ MTK_HWIFI_PKG_KCONFIG := \
 	CCN67_SPLIT_MAC_SUPPORT
 
 # 收集钩子 (include/kernel.mk 的 collect_module_symvers) 按本变量遍历子目录.
-# 默认值是 ".", 只读包根; 本包有两个 M= 子目录, 必须显式列全, 否则
-# 两个入口产出的 Module.symvers 都不会进入全局符号目录.
-PKG_EXTMOD_SUBDIRS := mt_wifi_ap wlan_hwifi
+# 默认值是 ".", 只读包根; 本包有三个 M= 子目录(mt_wifi_ap、wlan_hwifi、wifi_osal), 必须显式列全,
+# 否则各入口产出的 Module.symvers 都不会进入全局符号目录.
+PKG_EXTMOD_SUBDIRS := mt_wifi_ap wlan_hwifi wifi_osal
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -343,7 +343,7 @@ BACKPORT_VERSION:=$(lastword $(subst /, , $(shell find $(KERNEL_BUILD_DIR) -type
 define KernelPackage/mt_wifi7
   CATEGORY:=MTK Properties
   TITLE:=MTK wifi7 AP driver
-  DEPENDS:=blkid +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_wifi_cmn
+  DEPENDS:=blkid +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_wifi_cmn +kmod-mt_osal
 ifeq ($(CONFIG_MTK_CONNINFRA_APSOC),y)
   DEPENDS+=+kmod-conninfra
 endif
@@ -429,6 +429,14 @@ KCFLAGS += $(if $(CONFIG_MTK_WIFI7_OSAL_SUPPORT), -DMT_WIFI_COMMON_SUPPORT -DMT_
 #   保留的理由是不改变既有产物形态(包根有 Module.symvers 是可观测事实),
 #   删除它的收益为零, 而删掉后若有未知路径在包根找该文件就会出问题.
 # ==============================================================================
+
+define KernelPackage/mt_osal
+	CATEGORY:=MTK Properties
+	TITLE:=MediaTek WiFi OS Abstraction Layer driver
+	FILES:=$(PKG_BUILD_DIR)/wifi_osal/mt_wifi_osal.ko
+	AUTOLOAD:=$(call AutoLoad,59,mt_wifi_osal)
+	SUBMENU:=Drivers
+endef
 
 define KernelPackage/mt_hwifi
 	CATEGORY:=MTK Properties
@@ -910,25 +918,36 @@ endif
 endif
 endef
 
-# 一个 Build/Compile 顺序执行两条 Kbuild M=, 顺序固定: 先 mt_wifi_ap, 后 wlan_hwifi.
+# 一个 Build/Compile 顺序执行三条 Kbuild M=, 顺序固定: 先 wifi_osal, 再 mt_wifi_ap, 最后 wlan_hwifi.
 #
-# 第二条的 KBUILD_EXTRA_SYMBOLS 必须显式带 mt_wifi_ap 的 Module.symvers 字面路径:
-#   (1) wlan_hwifi 侧模块引用 mt_wifi_ap 导出的符号, 反向为零, 依赖方向单向;
+# 为什么要三条: 覆盖后 mt_wifi 树对 osal 符号有 160 个引用(Linux 分支口径), 这些符号在 mt_wifi 树内
+# 既无函数体也无 static inline 实现, 只能由 wifi_osal 提供; wlan_hwifi 同理。
+#
+# 第一条(wifi_osal)与第三条(wlan_hwifi)的 KBUILD_EXTRA_SYMBOLS 必须显式带前序 M= 目录的
+# Module.symvers 字面路径:
+#   (1) 依赖方向单向: osal 不引用 mt_wifi/wlan_hwifi 的符号, mt_wifi 与 wlan_hwifi 引用 osal 的;
 #   (2) recipe 整段一次性展开, $(wildcard) 看不到同一 recipe 前一行刚产出的文件,
-#       因此该路径必须是字面值, 不能包 $(wildcard);
+#       因此这些路径必须是字面值, 不能包 $(wildcard);
 #   (3) 前半段 $(wildcard $(PKG_SYMVERS_DIR)/*.symvers) 必须保留, 那是
 #       KERNEL_MAKE_FLAGS 注入的全局符号目录, 覆盖掉会丢掉其余包的 symvers;
 #   (4) 命令行变量覆盖 M= 目录内 Makefile 的同名 +=, 这里是完整清单而非追加.
 #
-# 第二条 M= 不传 NOSTDINC_FLAGS: 与 ../mt_hwifi/Makefile 原来的写法一致.
-#   NOSTDINC_FLAGS 是 cfg80211 backport 的头文件与 -nostdinc 开关, wlan_hwifi 侧
+# 第二、三条 M= 不传 NOSTDINC_FLAGS: 与 ../mt_hwifi/Makefile 原来的写法一致.
+#   NOSTDINC_FLAGS 是 cfg80211 backport 的头文件与 -nostdinc 开关, 这两条入口
 #   不使用 backport. 当前 cfg80211 未启用时传了也是空; 一旦启用, 传入的
-#   -nostdinc 与 -include backport/backport.h 会给 wlan_hwifi 引入不必要的编译前提.
+#   -nostdinc 与 -include backport/backport.h 会给它们引入不必要的编译前提.
 define Build/Compile
 	$(Build/Compile/mt7990)
 	$(Build/Compile/mt7992)
 	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
 		$(KERNEL_MAKE_FLAGS) \
+		M="$(PKG_BUILD_DIR)/wifi_osal" \
+		LINUX_DIR="$(KERNEL_BUILD_DIR)" \
+	 	KCFLAGS="$(KCFLAGS)" \
+		modules
+	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
+		$(KERNEL_MAKE_FLAGS) \
+		KBUILD_EXTRA_SYMBOLS="$(wildcard $(PKG_SYMVERS_DIR)/*.symvers) $(PKG_BUILD_DIR)/wifi_osal/Module.symvers" \
 		M="$(PKG_BUILD_DIR)/mt_wifi_ap" \
 		LINUX_DIR="$(KERNEL_BUILD_DIR)" \
 		$(foreach c, $(PKG_KCONFIG),$(if $(CONFIG_MTK_WIFI7_$c),CONFIG_$(c)=$(CONFIG_MTK_WIFI7_$(c)))) \
@@ -937,7 +956,7 @@ define Build/Compile
 		modules
 	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
 		$(KERNEL_MAKE_FLAGS) \
-		KBUILD_EXTRA_SYMBOLS="$(wildcard $(PKG_SYMVERS_DIR)/*.symvers) $(PKG_BUILD_DIR)/mt_wifi_ap/Module.symvers" \
+		KBUILD_EXTRA_SYMBOLS="$(wildcard $(PKG_SYMVERS_DIR)/*.symvers) $(PKG_BUILD_DIR)/wifi_osal/Module.symvers $(PKG_BUILD_DIR)/mt_wifi_ap/Module.symvers" \
 		M="$(PKG_BUILD_DIR)/wlan_hwifi" \
 		LINUX_DIR="$(KERNEL_BUILD_DIR)" \
 		$(MTK_HWIFI_C_FLAGS) \
@@ -1279,6 +1298,7 @@ endef
 
 $(eval $(call KernelPackage,mt_wifi7))
 
+$(eval $(call KernelPackage,mt_osal))
 $(eval $(call KernelPackage,mt_hwifi))
 $(eval $(call KernelPackage,mtk_pci))
 $(eval $(call KernelPackage,mtk_wed))
