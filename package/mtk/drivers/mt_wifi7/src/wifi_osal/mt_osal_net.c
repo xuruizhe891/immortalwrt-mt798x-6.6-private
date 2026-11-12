@@ -701,7 +701,6 @@ int mt_init_dummy_netdev(struct net_device *dev)
 {
 	return init_dummy_netdev(dev);
 }
-EXPORT_SYMBOL(mt_init_dummy_netdev);
 
 DECLARE_SUB_MODULE_INIT(mt_osal_net_init)
 {

@@ -31,7 +31,6 @@ unsigned long mt_kallsyms_lookup_name(const char *name)
 	return 0; /* kernel version > 5.7, don't support this API*/
 #endif
 }
-EXPORT_SYMBOL(mt_kallsyms_lookup_name);
 
 
 struct kobject *mt_create_kobj(void)
@@ -210,7 +209,6 @@ void mt_get_online_cpus(void)
 	cpus_read_lock();
 #endif
 }
-EXPORT_SYMBOL(mt_get_online_cpus);
 
 void mt_put_online_cpus(void)
 {
@@ -220,7 +218,6 @@ void mt_put_online_cpus(void)
 	cpus_read_unlock();
 #endif
 }
-EXPORT_SYMBOL(mt_put_online_cpus);
 
 u8 is_support_smp_async_call(void)
 {

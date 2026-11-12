@@ -47,14 +47,12 @@ free_aead:
 	crypto_free_aead(tfm);
 	return ERR_PTR(err);
 }
-EXPORT_SYMBOL(mt_aead_key_setup_encrypt);
 
 /* deprecated */
 void mt_aead_key_free(struct crypto_aead *tfm)
 {
 	crypto_free_aead(tfm);
 }
-EXPORT_SYMBOL(mt_aead_key_free);
 
 /* deprecated */
 int mt_aead_encrypt(struct crypto_aead *tfm, u8 *b_0, u8 *aad, size_t aad_len, u8 *data, size_t data_len, u8 *mic)
@@ -87,7 +85,6 @@ int mt_aead_encrypt(struct crypto_aead *tfm, u8 *b_0, u8 *aad, size_t aad_len, u
 
 	return ret;
 }
-EXPORT_SYMBOL(mt_aead_encrypt);
 
 /* deprecated */
 int mt_aead_decrypt(struct crypto_aead *tfm, u8 *b_0, u8 *aad, size_t aad_len, u8 *data, size_t data_len, u8 *mic)
@@ -124,14 +121,12 @@ int mt_aead_decrypt(struct crypto_aead *tfm, u8 *b_0, u8 *aad, size_t aad_len, u
 
 	return err;
 }
-EXPORT_SYMBOL(mt_aead_decrypt);
 
 /* deprecated */
 size_t mt_crypto_aead_authsize(struct crypto_aead *tfm)
 {
 	return crypto_aead_authsize(tfm);
 }
-EXPORT_SYMBOL(mt_crypto_aead_authsize);
 
 
 

@@ -26,25 +26,21 @@ void mt_rcu_read_lock(void)
 {
 	rcu_read_lock();
 }
-EXPORT_SYMBOL(mt_rcu_read_lock);
 
 void mt_rcu_read_unlock(void)
 {
 	rcu_read_unlock();
 }
-EXPORT_SYMBOL(mt_rcu_read_unlock);
 
 void mt_call_rcu(struct rcu_head *head, rcu_callback_t func)
 {
 	call_rcu(head, func);
 }
-EXPORT_SYMBOL(mt_call_rcu);
 
 void mt_synchronize_rcu(void)
 {
 	synchronize_rcu();
 }
-EXPORT_SYMBOL(mt_synchronize_rcu);
 
 struct mt_os_lockless_ctx {
 	char *name;
