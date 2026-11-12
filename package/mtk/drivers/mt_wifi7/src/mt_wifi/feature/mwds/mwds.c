@@ -44,8 +44,8 @@ VOID mlo_mwds_ap_sync(
 		return;
 	}
 	if (pEntry && pEntry->mlo.mlo_en) {
-		mt_rcu_read_lock();
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mt_os_lockless_enter(os_lockless_ctx_get());
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (mld_entry) {
 			do {
 				entry_ptr = mld_entry->link_entry[i++];
@@ -56,10 +56,10 @@ VOID mlo_mwds_ap_sync(
 		} else {
 			MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_WDS, DBG_LVL_ERROR,
 				"mld_entry=NULL\n");
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			return;
 		}
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 	}
 }
 
@@ -129,8 +129,8 @@ VOID MWDSAPPeerEnable(
 			if (!pEntry->mlo.is_setup_link_entry)
 				return;
 
-			mt_rcu_read_lock();
-			mld_entry = rcu_dereference(pEntry->mld_entry);
+			mt_os_lockless_enter(os_lockless_ctx_get());
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (mld_entry) {
 				do {
 					entry_ptr = mld_entry->link_entry[i++];
@@ -143,12 +143,12 @@ VOID MWDSAPPeerEnable(
 					Ret = a4_ap_peer_enable(ad, entry_ptr, A4_TYPE_MWDS);
 					if (Ret == FALSE) {
 						MWDSAPPeerDisable(ad, entry_ptr);
-						mt_rcu_read_unlock();
+						mt_os_lockless_exit(os_lockless_ctx_get());
 						return;
 					}
 				} while (i < MLD_LINK_MAX);
 			}
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 		} else
 #endif
 		{

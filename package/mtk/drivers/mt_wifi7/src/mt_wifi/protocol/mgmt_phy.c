@@ -175,7 +175,11 @@ int build_txpwr_envelope_eirp_psd(
 #endif /* DOT11_EHT_BE */
 
 #ifdef CONFIG_6G_AFC_SUPPORT
-	afc_update_txpwr_envelope_params(wdev, &(tpe_ie->max_tx_pwr[0]), u1NValue, u1TxPwrInterpretation);
+	if (u1TxpwrCategory == TX_PWR_CATEGORY_SUBORDINATE_DEV) {
+		for (len = 0; len <= u1NValue; len++)
+			tpe_ie->max_tx_pwr[len] = (UINT8) AFC_TXPWR_ENV_MAX_PSD_SUBORDINATE;
+	} else
+		afc_update_txpwr_envelope_params(wdev, &(tpe_ie->max_tx_pwr[0]), u1NValue, u1TxPwrInterpretation);
 	if (bw_diff > 0) {
 		for (len = u1NValue+2; len <= u1NValue+u1KValue+1; len++)
 			tpe_ie->max_tx_pwr[len] = tpe_ie->max_tx_pwr[0];
@@ -193,16 +197,14 @@ int build_txpwr_envelope(
 	struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, struct _tx_pwr_env_ie *tpe_ie)
 {
 	UINT8 u1TxPwrInterpretation, u1TxpwrCategory;
-	UCHAR ucBand = wlan_config_get_ch_band(wdev);
 
-	if (ucBand != CMD_CH_BAND_6G) {
+	if (bss_mngr_query_wdev_by_band(BAND_6G) == NULL) {
 		u1TxpwrCategory = TX_PWR_CATEGORY_DEFAULT;
 		u1TxPwrInterpretation = TX_PWR_INTERPRET_REG_CLIENT_EIRP;
 	} else {
 		u1TxpwrCategory = TX_PWR_CATEGORY_DEFAULT;
 		u1TxPwrInterpretation = TX_PWR_INTERPRET_REG_CLIENT_EIRP_PSD;
 	}
-
 	if ((u1TxPwrInterpretation == TX_PWR_INTERPRET_EIRP)
 		|| (u1TxPwrInterpretation == TX_PWR_INTERPRET_REG_CLIENT_EIRP))
 		return build_txpwr_envelope_eirp(ad, wdev, tpe_ie);

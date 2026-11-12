@@ -36,6 +36,7 @@ uint8_t *eht_build_multi_link_ie(
 	uint16_t mld_sta_idx)
 {
 	uint8_t *pos = f_buf;
+	uint8_t repted_link = 0;
 
 	if (wdev->wdev_type == WDEV_TYPE_STA) {
 		switch (ml_type) {
@@ -56,9 +57,6 @@ uint8_t *eht_build_multi_link_ie(
 		}
 	} else {
 		struct query_mld_info mld_query = {0};
-                if (wdev->ap_mlo_disable) {
-                       return pos; 
-                }
 
 		mld_query.query_type = ml_type;
 		mld_query.ie.mld_sta_idx = mld_sta_idx;
@@ -68,12 +66,50 @@ uint8_t *eht_build_multi_link_ie(
 
 		pos += bss_mngr_query_mld_info(wdev, &mld_query);
 		if (ml_type == BMGR_QUERY_ML_IE_BCN) {
-			wdev->bcn_buf.csa.csa_ie_offset_in_ml = mld_query.ie.csa_ie.csa_offset_in_ml_ie;
-			wdev->bcn_buf.csa.csa_bss_idx = mld_query.ie.csa_ie.csa_bss_idx;
+			for (repted_link = 0; repted_link < BSS_MNGR_MAX_BAND_NUM; repted_link++) {
+				if (repted_link < ARRAY_SIZE(mld_query.ie.csa_ie.csa_offset_in_ml_ie)) {
+					wdev->bcn_buf.csa.csa_ie_offset_in_ml[repted_link] = mld_query.ie.csa_ie.csa_offset_in_ml_ie[repted_link];
+					wdev->bcn_buf.csa.csa_bss_idx[repted_link] = mld_query.ie.csa_ie.csa_bss_idx[repted_link];
+				}
+			}
 		}
 	}
 
 	return pos;
+}
+
+BOOLEAN eht_need_multi_link_ie(struct wifi_dev *wdev)
+{
+	struct query_mld_ap_basic bss_mld_info_basic = {0};
+	struct _RTMP_ADAPTER *pAd = NULL;
+
+	if (!wdev) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_WARN,
+				"wdev is NULL\n");
+		return TRUE;
+	}
+	pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+
+	if (!pAd) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_WARN,
+				"pAd is NULL\n");
+		return TRUE;
+	}
+
+	bss_mngr_query_mld_ap_basic(wdev, &bss_mld_info_basic);
+
+	if (pAd->CommonCfg.wifi_cert)
+		return TRUE;
+
+	if (!pAd->CommonCfg.DisableSingleMLIE)
+		return TRUE;
+
+	if (pAd->CommonCfg.DisableSingleMLIE && bss_mld_info_basic.link_cnt > 1)
+		return TRUE;
+
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_INFO,
+				"Disable ML IE in Single BSS MLD!\n");
+	return FALSE;
 }
 
 void eht_parse_multi_link_ie(
@@ -151,8 +187,12 @@ static uint8_t *eht_build_multi_link_traffic_ie(
 	struct wifi_dev *wdev, uint8_t *f_buf_hdr, uint8_t *local_fbuf)
 {
 	uint8_t *pos = local_fbuf;
+	u16 f_len = 0;
 
-	pos += bss_mngr_query_multi_link_traffic_ie(wdev, f_buf_hdr, pos);
+	wdev->bcn_buf.mlt_ie_offset = local_fbuf - f_buf_hdr;
+	f_len = bss_mngr_query_multi_link_traffic_ie(wdev, pos);
+	wdev->bcn_buf.mlt_ie_offset = (f_len == 0) ? 0 : local_fbuf - f_buf_hdr;
+	pos += f_len;
 
 	return pos;
 }
@@ -166,6 +206,69 @@ static uint8_t *eht_build_at2lm_ie(
 
 	return pos;
 }
+
+uint8_t *eht_build_mlo_link_info_ie(uint8_t *f_buf, uint16_t link_id_bmap)
+{
+	struct _EID_STRUCT *eid = (struct _EID_STRUCT *)f_buf;
+	uint8_t *pos = f_buf;
+	int16_t ie_len;
+
+	if (eid) {
+		eid->Eid = IE_WLAN_EXTENSION;
+		eid->Octet[0] = EID_EXT_EHT_MLO_LINK_INFO;
+		pos += sizeof(struct _EID_STRUCT);
+
+		link_id_bmap = cpu_to_le16(link_id_bmap);
+		NdisMoveMemory(pos, (u8 *)&link_id_bmap, sizeof(link_id_bmap));
+		pos += sizeof(link_id_bmap);
+
+
+		/* eid_length */
+		ie_len = pos - f_buf;
+		if (ie_len != 0)
+			eid->Len = (ie_len - 2);
+	} else {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_ERROR,
+			"input null: f_buf(%p)\n", f_buf);
+	}
+
+	return pos;
+}
+
+int eht_parse_mlo_link_info_ie(
+	IN uint8_t *mlo_link_info_ie, OUT uint16_t *link_id_bmap)
+{
+	struct _EID_STRUCT *eid = (struct _EID_STRUCT *)mlo_link_info_ie;
+	u8 *pos = mlo_link_info_ie, *ie_end = NULL;
+	u16 ie_len = 0, bmap = 0;
+
+	if (eid->Eid == IE_WLAN_EXTENSION) {
+		ie_len = eid->Len;
+		ie_end = mlo_link_info_ie + 2 + ie_len;
+
+		if (ie_len && (eid->Octet[0] == EID_EXT_EHT_MLO_LINK_INFO)) {
+			if (pos + sizeof(struct _EID_STRUCT) > ie_end) {
+				MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_ERROR,
+					"mlo_link_info_ie is abnormal\n");
+				return -1;
+			}
+			pos += sizeof(struct _EID_STRUCT);
+
+			NdisMoveMemory(&bmap, (u8 *)pos, sizeof(bmap));
+			bmap = cpu_to_le16(bmap);
+			pos += sizeof(bmap);
+
+			*link_id_bmap = bmap;
+		}
+	} else {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_ERROR,
+			"incorrect eid(%d)\n", eid->Eid);
+		return -1;
+	}
+
+	return 0;
+}
+
 
 static UINT8 *eht_build_mac_cap(
 	struct wifi_dev *wdev, UINT8 *f_buf)
@@ -186,8 +289,11 @@ static UINT8 *eht_build_mac_cap(
 		SET_DOT11BE_MAC_CAP_RESTRICTED_TWT(cap, 1)
 	if (wlan_config_get_scs_traffic(wdev))
 		SET_DOT11BE_MAC_CAP_SCS_TRAFFIC(cap, 1)
+	if (wlan_config_get_nsep_unsolicited_epcs_rsp(wdev))
+		SET_DOT11BE_MAC_CAP_NSEP_UNSOLICITED_EPCS_RSP(cap, 1)
 
 	SET_DOT11BE_MAC_CAP_MAX_MPDU_LEN(cap, chip_cap->ppdu.max_mpdu_len)
+	SET_DOT11BE_MAC_CAP_AMPDU_LEN_EXP(cap, 1);
 
 	eht_mac_cap.mac_capinfo = cpu2le16(cap);
 	NdisMoveMemory(f_buf,
@@ -203,12 +309,14 @@ static UINT8 *eht_build_phy_cap(
 	struct eht_phy_capinfo eht_phy_cap = {0};
 	UINT32 phy_cap_1 = 0;
 	UINT32 phy_cap_2 = 0;
+	UINT8  phy_cap_3 = 0;
 	UINT8 *pos = f_buf;
 	enum PHY_CAP phy_caps;
 	UINT8 eht_bw = wlan_config_get_eht_bw(wdev);
 	UINT8 eht_mcs15_mru = EHT_MCS15_MRU_106_or_52_w_26_tone;
 	BOOLEAN has_mu_feature = FALSE;
 	UINT8 eht_cmm_nominal_pad = wlan_config_get_eht_cmm_nominal_pad(wdev);
+	UINT8 extra_ltf = wlan_config_get_extra_eht_ltf(wdev);
 
 	phy_caps = wlan_config_get_phy_caps(wdev);
 
@@ -325,7 +433,15 @@ static UINT8 *eht_build_phy_cap(
 
 		SET_DOT11BE_PHY_CAP_MAX_NC(phy_cap_2, eht_bf_struct.bfee_max_nc);
 
-		if (wlan_config_get_extra_eht_ltf_disable(wdev) == FALSE)
+		if (extra_ltf) { /* Set by command */
+			eht_bf_struct.max_eht_ltf_num = EXTRA_EHT_LTF;
+			if (extra_ltf >= 7) {
+				eht_bf_struct.max_eht_ltf_num |= MAX_EHT_LTF_NUM_8 << 1;
+				eht_bf_struct.max_eht_ltf_num |= MAX_EHT_LTF_NUM_8 << 3;
+			}
+			SET_DOT11BE_PHY_CAP_MAX_EHT_LTF_NUM(
+				phy_cap_2, eht_bf_struct.max_eht_ltf_num);
+		} else if (wlan_config_get_extra_eht_ltf_disable(wdev) == FALSE)
 			SET_DOT11BE_PHY_CAP_MAX_EHT_LTF_NUM(phy_cap_2, eht_bf_struct.max_eht_ltf_num);
 	}
 
@@ -337,8 +453,11 @@ static UINT8 *eht_build_phy_cap(
 	if (wlan_config_get_mcs15_in_mru_disable(wdev) == FALSE)
 		SET_DOT11BE_PHY_CAP_MCS_15(phy_cap_2, eht_mcs15_mru);
 
+	phy_cap_3 |= DOT11BE_PHY_CAP_20M_ONLY_LIMITED_CAP_SUPPORT;
+
 	eht_phy_cap.phy_capinfo_1 = cpu_to_le32(phy_cap_1);
 	eht_phy_cap.phy_capinfo_2 = cpu_to_le32(phy_cap_2);
+	eht_phy_cap.phy_capinfo_3 = phy_cap_3;
 	NdisMoveMemory(f_buf,
 		(UINT8 *)&eht_phy_cap, sizeof(eht_phy_cap));
 	pos += sizeof(eht_phy_cap);
@@ -774,12 +893,16 @@ int eht_get_caps_ie(
 			/* cmm_ies->eht_support_mcs_nss.eht_txrx_mcs_nss[0] */
 			/* if (mcs_nss_ie_len == EHT_NSS_MCS_20M_ONLY). */
 			/* We can not know the peer max bw at this stage. */
-			if (mcs_nss_ie_len >= sizeof(struct eht_txrx_mcs_nss))
+			if (mcs_nss_ie_len >= sizeof(struct eht_txrx_mcs_nss)) {
 				NdisMoveMemory(&cmm_ies->eht_support_mcs_nss.eht_txrx_mcs_nss[0], ie_ptr, sizeof(struct eht_txrx_mcs_nss));
-			if (mcs_nss_ie_len == EHT_NSS_MCS_20M_ONLY)
+				ie_ptr += sizeof(struct eht_txrx_mcs_nss);
+				mcs_nss_ie_len -= sizeof(struct eht_txrx_mcs_nss);
+			}
+			if (mcs_nss_ie_len == EHT_NSS_MCS_20M_ONLY) {
 				NdisMoveMemory(&cmm_ies->eht_support_mcs_nss.eht_txrx_mcs_nss_20_only, ie_ptr, sizeof(struct eht_txrx_mcs_nss_20));
-			ie_ptr += sizeof(struct eht_txrx_mcs_nss);
-			mcs_nss_ie_len -= sizeof(struct eht_txrx_mcs_nss);
+				ie_ptr += sizeof(struct eht_txrx_mcs_nss_20);
+				mcs_nss_ie_len -= sizeof(struct eht_txrx_mcs_nss_20);
+			}
 
 			if (ch_width >= HE_BW_160 && mcs_nss_ie_len >= sizeof(struct eht_txrx_mcs_nss)) {
 				NdisMoveMemory(&cmm_ies->eht_support_mcs_nss.eht_txrx_mcs_nss[1], ie_ptr, sizeof(struct eht_txrx_mcs_nss));
@@ -880,6 +1003,9 @@ static void eht_show_mac_caps(
 		, "\tnsep_priority_access = %d\n"
 		, wlan_config_get_nsep_priority_access(wdev));
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_INFO
+		, "\tnsep_unsolicited_epcs_response = %d\n"
+		, wlan_config_get_nsep_unsolicited_epcs_rsp(wdev));
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_INFO
 		, "\tom_ctrl = %d\n"
 		, wlan_config_get_eht_om_ctrl(wdev));
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_INFO
@@ -898,6 +1024,9 @@ static void eht_show_mac_caps(
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_INFO
 		, "\tnsep_priority_access = %d\n"
 		, peer->eht_cfg.nsep_priority_access_enable);
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_INFO
+		, "\tnsep_unsolicited_epcs_response = %d\n"
+		, peer->eht_cfg.nsep_unsolicited_epcs_response);
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_INFO
 		, "\tom_ctrl = %d\n"
 		, peer->eht_cfg.eht_om_ctrl_enable);
@@ -1077,24 +1206,24 @@ UINT32 eht_add_beacon_ies(
 	UINT8 *local_fbuf = f_buf + f_len;
 	UINT32 offset = 0;
 
-	/* Basic variant Multi-Link element */
-	local_fbuf = eht_build_multi_link_ie(
-			wdev, local_fbuf, NULL, NULL, BMGR_QUERY_ML_IE_BCN, BMGR_MAX_MLD_STA_CNT);
-	/* Reconfiguration variant Multi-Link element */
-	local_fbuf = eht_build_reconfig_multi_link_ie(
-		wdev, local_fbuf, (UINT16)(local_fbuf - f_buf), BMGR_QUERY_ML_IE_BCN);
+	if (eht_need_multi_link_ie(wdev)) {
+		/* Basic variant Multi-Link element */
+		local_fbuf = eht_build_multi_link_ie(
+				wdev, local_fbuf, NULL, NULL, BMGR_QUERY_ML_IE_BCN, BMGR_MAX_MLD_STA_CNT);
+		/* Reconfiguration variant Multi-Link element */
+		local_fbuf = eht_build_reconfig_multi_link_ie(
+			wdev, local_fbuf, (UINT16)(local_fbuf - f_buf), BMGR_QUERY_ML_IE_BCN);
+	}
 	/* EHT Cap. */
 	local_fbuf = eht_build_cap_ie(wdev, local_fbuf);
 	/* EHT Op. */
 	local_fbuf = eht_build_op_ie(wdev, local_fbuf);
-
-	/* Multi link traffic */
-	local_fbuf = eht_build_multi_link_traffic_ie(wdev, f_buf/*bcn hdr*/, local_fbuf/*bcn last*/);
-
-	/* TODO, AT2LM: at2lm offset is the same as MLTI IE offset */
-	/* EHT AT2LM */
-	local_fbuf = eht_build_at2lm_ie(wdev, f_buf, local_fbuf, AT2LM_BCN);
-
+	if (eht_need_multi_link_ie(wdev)) {
+		/* Multi link traffic */
+		local_fbuf = eht_build_multi_link_traffic_ie(wdev, f_buf/*bcn hdr*/, local_fbuf/*bcn last*/);
+		/* EHT AT2LM */
+		local_fbuf = eht_build_at2lm_ie(wdev, f_buf, local_fbuf, AT2LM_BCN);
+	}
 	offset = (UINT32)(local_fbuf - f_buf - f_len);
 
 	return offset;
@@ -1131,8 +1260,8 @@ UINT32 eht_add_probe_rsp_ies(
 	/* EHT Op. */
 	local_fbuf = eht_build_op_ie(wdev, local_fbuf);
 	/* EHT AT2LM */
-	local_fbuf = eht_build_at2lm_ie(wdev, f_buf, local_fbuf, AT2LM_PROBE_RSP);
-
+	if (eht_need_multi_link_ie(wdev))
+		local_fbuf = eht_build_at2lm_ie(wdev, f_buf, local_fbuf, AT2LM_PROBE_RSP);
 
 	offset = (UINT32)(local_fbuf - f_buf - f_len);
 
@@ -1423,11 +1552,12 @@ static BOOLEAN eht_ap_mlo_is_valid_sta_profile_ie(UINT8 id, UINT8 id_ext)
 	case IE_RNR:
 	case IE_MULTIPLE_BSSID:
 	case IE_MULTIPLE_BSSID_IDX:
+	case IE_FILS_INDICATION:
 #ifdef DOT11R_FT_SUPPORT
 	case IE_FT_MDIE:
 	case IE_FT_FTIE:
 #endif /* DOT11R_FT_SUPPORT */
-	/* temporarily skip the vendor IE */
+	/* list of IEs that appear multiple times: vendor IE */
 	case IE_VENDOR_SPECIFIC:
 		valid = FALSE;
 		break;
@@ -1493,6 +1623,8 @@ NDIS_STATUS eht_mlo_sta_profile_inheritance_rule(
 	struct _EID_STRUCT *repting_eid = NULL;
 	struct _EID_STRUCT *repted_eid = NULL;
 
+	UINT16 num_repted_vendor_ie = 0, num_repting_vendor_ie = 0;
+
 	UINT8 non_inherit_ie_list[100] = {0}, non_inherit_ie_ext_list[100] = {0};
 	UINT8 non_inherit_ie_list_len = 0, non_inherit_ie_ext_list_len = 0;
 	ULONG tmp_len = 0;
@@ -1516,10 +1648,14 @@ NDIS_STATUS eht_mlo_sta_profile_inheritance_rule(
 				current_id >= 256 ? "ID_EXT" : "ID", current_id % 256);
 
 			repted_bitset[get_pos(current_id)] |= get_bit(current_id);
-		} else
+		} else {
+			if (repted_eid->Eid == IE_VENDOR_SPECIFIC)
+				num_repted_vendor_ie++;
+
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_CONN, DBG_LVL_DEBUG,
 				"found ID[%d]_LEN[%d] (if ID=255, ID_EXT[%d]) in non-setup link rsp, skip!\n",
 				repted_eid->Eid, repted_eid->Len, *extension_id);
+		}
 
 		repted_eid = (PEID_STRUCT)((u8 *)repted_eid + 2 + repted_eid->Len);
 	}
@@ -1610,10 +1746,14 @@ NDIS_STATUS eht_mlo_sta_profile_inheritance_rule(
 				/* jump to next available MEM_NODE */
 				CUR_NODE += 1;
 			}
-		} else
+		} else {
+			if (repting_eid->Eid == IE_VENDOR_SPECIFIC)
+				num_repting_vendor_ie++;
+
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_CONN, DBG_LVL_DEBUG,
 				"found ID[%d]_LEN[%d] (if ID=255, ID_EXT[%d]) in non-setup link rsp, skip!\n",
 				repting_eid->Eid, repting_eid->Len, *extension_id);
+		}
 
 		repting_eid = (PEID_STRUCT)((u8 *)repting_eid + 2 + repting_eid->Len);
 	}
@@ -1676,15 +1816,36 @@ NDIS_STATUS eht_mlo_sta_profile_inheritance_rule(
 					"found link-specific IE %s[%d]!\n",
 					current_id >= 256 ? "ID_EXT" : "ID", current_id % 256);
 			}
-		} else
+		} else {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_CONN, DBG_LVL_DEBUG,
 				"found ID[%d]_LEN[%d] (if ID=255, ID_EXT[%d]) in non-setup link rsp, skip!\n",
 				repted_eid->Eid, repted_eid->Len, *extension_id);
+		}
 
 		repted_eid = (PEID_STRUCT)((u8 *)repted_eid + 2 + repted_eid->Len);
 	}
 
-	/* Step 4. append non-inheritance element */
+	/* Step 4. handle IEs that appear multiple times */
+	if (num_repted_vendor_ie) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_CONN, DBG_LVL_DEBUG,
+			"Step 4. Append %d Vendor IEs to profile\n", num_repted_vendor_ie);
+
+		repted_eid = (struct _EID_STRUCT *)repted_frame_ie->buf;
+		while ((UINT8 *)repted_eid < (repted_frame_ie->buf + repted_frame_ie->buf_len)) {
+			extension_id = (UINT8 *)repted_eid + 2;
+
+			/* Vendor IE */
+			if (repted_eid->Eid == IE_VENDOR_SPECIFIC) {
+				/* non-inheriteance case => move IE to STA Profile */
+				NdisMoveMemory(result->buf + result->buf_len, repted_eid, repted_eid->Len + 2);
+				result->buf_len += repted_eid->Len + 2;
+			}
+
+			repted_eid = (PEID_STRUCT)((u8 *)repted_eid + 2 + repted_eid->Len);
+		}
+	}
+
+	/* Step 5. append non-inheritance element */
 	if (non_inherit_ie_list_len || non_inherit_ie_ext_list_len) {
 		/* bubble sort for IDs */
 		for (i = 0; i < non_inherit_ie_list_len - 1; i++) {
@@ -1951,6 +2112,9 @@ int eht_get_ies(
 						"failed to get ETH OP IE\n");
 			return -1;
 		}
+		break;
+	case EID_EXT_EHT_TID2LNK_MAP:
+		SET_EHT_ML_T2LM_EXIST(cmm_ies->ie_exists);
 		break;
 	case IE_EXTENSION_ID_NON_INHERITANCE:
 		cmm_ies->no_inherit_ie = ie_head;
@@ -2541,7 +2705,12 @@ UCHAR eht_cent_ch_freq(struct wifi_dev *wdev, UCHAR prim_ch, UCHAR eht_bw, UCHAR
 		while (ch_320M && idx < ch_layout_size[3] &&
 				ch_320M[idx].ch_up_bnd != 0) {
 			if (prim_ch >= ch_320M[idx].ch_low_bnd &&
-				prim_ch <= ch_320M[idx].ch_up_bnd) {
+				prim_ch <= ch_320M[idx].ch_up_bnd
+#ifdef CONFIG_6G_AFC_SUPPORT
+				&& afc_check_valid_channel_320BW((struct _RTMP_ADAPTER *)wdev->sys_handle,
+					ch_320M[idx].ch_low_bnd, ch_320M[idx].ch_up_bnd)
+#endif
+			) {
 				/* if ext_ch == below:
 				 * central ch < primary channel
 				 * if ext_ch == above:
@@ -2553,7 +2722,6 @@ UCHAR eht_cent_ch_freq(struct wifi_dev *wdev, UCHAR prim_ch, UCHAR eht_bw, UCHAR
 				else
 					return ch_320M[idx + 1].cent_freq_idx;
 			}
-
 			idx++;
 		}
 	}
@@ -2674,4 +2842,54 @@ VOID eht_mode_adjust(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *peer,
 err:
 	return;
 }
+
+VOID bssinfo_eht_feature_decision(struct wifi_dev *wdev, UINT64 *feature)
+{
+	UINT64 features = 0;
+
+	if (wdev && WMODE_CAP_BE(wdev->PhyMode))
+		features |= BSS_INFO_EXTRA_LTF_FEATURE;
+	else
+		return;
+
+	if (feature)
+		*feature |= features;
+	else
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_ERROR,
+			"feature is NULL\n");
+}
+
+VOID fill_bssinfo_eht(struct wifi_dev *wdev, struct _BSS_INFO_ARGUMENT_T *bssinfo)
+{
+	if (!wdev || !bssinfo) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_ERROR,
+			"error: wdev(=%p), bssinfo(=%p)\n", wdev, bssinfo);
+		return;
+	}
+	bssinfo->extra_ltf = 0;
+#ifdef TXBF_SUPPORT
+	if (wlan_config_get_extra_eht_ltf_disable(wdev) == FALSE) {
+		struct eht_bf_info eht_bf_struct;
+
+		NdisZeroMemory(&eht_bf_struct, sizeof(struct eht_bf_info));
+		mt_wrap_get_eht_bf_cap(wdev, &eht_bf_struct);
+		if ((eht_bf_struct.bf_cap & EHT_SU_BFER)
+			|| (eht_bf_struct.bf_cap & EHT_MU_BFER)) {
+			if (eht_bf_struct.bf_cap & EHT_SU_BFER) {
+				if (eht_bf_struct.snd_dim_le_eq_bw80 >= 7)
+					bssinfo->extra_ltf = 8;
+				else if (eht_bf_struct.snd_dim_le_eq_bw80 >= 3)
+					bssinfo->extra_ltf = 4;
+			}
+			if (eht_bf_struct.bf_cap & EHT_MU_BFER) {
+				if (eht_bf_struct.snd_dim_le_eq_bw80 >= 7)
+					bssinfo->extra_ltf = 8;
+				else if (eht_bf_struct.snd_dim_le_eq_bw80 >= 3)
+					bssinfo->extra_ltf = 4;
+			}
+		}
+	}
+#endif /* TXBF_SUPPORT */
+}
+
 #endif /* DOT11_EHT_BE */

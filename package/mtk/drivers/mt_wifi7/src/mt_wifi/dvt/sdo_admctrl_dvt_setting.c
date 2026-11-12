@@ -338,6 +338,7 @@ int adm_dvt_test_deinit(void)
 		adm_sta = &adm_dvt_var.adm_sta[i];
 		if (adm_sta->skb)
 			kfree_skb(adm_sta->skb);
+		ad->vow_sta_cfg[i].paused = 0;
 		adm_dvt_destroy_starec(i, 0);
 	}
 

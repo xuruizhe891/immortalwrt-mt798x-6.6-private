@@ -240,6 +240,11 @@ static VOID ApCliAssocPostProc(
 	IN MAC_TABLE_ENTRY *pEntry)
 {
 	PSTA_ADMIN_CONFIG pApCliEntry = GetStaCfgByWdev(pAd, pEntry->wdev);
+#ifdef HT_RESTRICT_MCS
+	UCHAR nss, mcs;
+	UCHAR nss_support, mcs_support;
+	UCHAR k, j;
+#endif /*HT_RESTRICT_MCS*/
 	UINT_8 OmacIdx;
 	struct common_ies *cmm_ies = &ie_list->cmm_ies;
 	struct legacy_rate *rate = &cmm_ies->rate;
@@ -270,8 +275,45 @@ static VOID ApCliAssocPostProc(
 
 #ifdef DOT11_N_SUPPORT
 
-	if (has_ht_cap && WMODE_CAP_N(pApCliEntry->wdev.PhyMode))
+	if (has_ht_cap && WMODE_CAP_N(pApCliEntry->wdev.PhyMode)) {
+
+#ifdef HT_RESTRICT_MCS
+		pAd->CommonCfg.APMCS = 0;
+		pAd->CommonCfg.APNSS = 0;
+		nss_support = 0;
+		mcs_support = 0;
+		nss = 0;
+		mcs = 0;
+
+		for (k = 0; k < 4; k++) {
+			if (cmm_ies->ht_cap.MCSSet[k] != 0) {
+				nss_support++;
+				nss = k + 1;
+				if (nss_support > 1)
+					break;
+				mcs_support = 0;
+
+				for (j = 0; j < 8; j++) {
+					if (cmm_ies->ht_cap.MCSSet[k] & (1 << j)) {
+						mcs_support++;
+						mcs = ((k * 8) + (j));
+					}
+					if (mcs_support > 1)
+						break;
+				}
+				if (mcs_support > 1)
+					break;
+			}
+		}
+
+		if (nss_support == 1 && mcs_support == 1) {
+			pAd->CommonCfg.APMCS = mcs;
+			pAd->CommonCfg.APNSS = nss;
+		}
+#endif /*HT_RESTRICT_MCS*/
+
 		RTMPCheckHt(pAd, pEntry->wcid, &cmm_ies->ht_cap, &cmm_ies->ht_op);
+	}
 
 #endif /* DOT11_N_SUPPORT */
 	OmacIdx  = HcGetOmacIdx(pAd, &pApCliEntry->wdev);
@@ -562,6 +604,12 @@ static void sta_cert_security_handle(
 {
 	PSTA_ADMIN_CONFIG pStaCfg = GetStaCfgByWdev(mac_ad, wdev);
 	MAC_TABLE_ENTRY *pAPEntry = GetAssociatedAPByWdev(mac_ad, wdev);
+
+	if (!pStaCfg || !pAPEntry) {
+		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO,
+			"Invalid input\n");
+		return;
+	}
 
 	/* RSN start */
 	if (mac_ad->CommonCfg.wifi_cert) {
@@ -910,7 +958,7 @@ static void sta_cert_security_handle(
 			}
 
 			{
-				CHAR rsne_idx = 0;
+				UCHAR rsne_idx = 0;
 
 				for (rsne_idx = 0; rsne_idx < SEC_RSNIE_NUM; rsne_idx++) {
 					if (pStaCfg->wdev.SecConfig.RSNE_Type[rsne_idx] == SEC_RSNIE_NONE)
@@ -950,7 +998,7 @@ static void sta_security_handle(
 	PSTA_ADMIN_CONFIG pStaCfg = GetStaCfgByWdev(mac_ad, wdev);
 	MAC_TABLE_ENTRY *pAPEntry = GetAssociatedAPByWdev(mac_ad, wdev);
 	ULONG TempLen = 0;
-	CHAR rsne_idx = 0;
+	UCHAR rsne_idx = 0;
 	struct _SECURITY_CONFIG *pSecConfig;
 	UINT32 AKMMap;
 	UINT32 PairwiseCipher;
@@ -1445,7 +1493,9 @@ static VOID sta_mlme_assoc_req_action(
 			}
 #endif
 			pAPEntry->SecConfig.rsnxe_len = pStaCfg->MlmeAux.rsnxe_len;
+#ifndef APCLI_CFG80211_SUPPORT
 			NdisMoveMemory(pAPEntry->SecConfig.rsnxe_content, pStaCfg->MlmeAux.rsnxe_content, pStaCfg->MlmeAux.rsnxe_len);
+#endif
 			rept->pMacEntry = pAPEntry;
 			pAPEntry->pReptCli = rept;
 		}
@@ -1476,6 +1526,14 @@ static VOID sta_mlme_assoc_req_action(
 			cntl_auth_assoc_conf(wdev, CNTL_MLME_ASSOC_CONF, Status);
 			return;
 		}
+
+#ifdef LEGACY_RATES
+		if (pAd->CommonCfg.SupRateLen >= 1) {
+			rate->sup_rate_len = pAd->CommonCfg.SupRateLen;
+			rate->ext_rate_len = 0;
+			NdisMoveMemory(rate->sup_rate, pAd->CommonCfg.Rate, pAd->CommonCfg.SupRateLen);
+		}
+#endif /*LEGACY_RATES*/
 
 		/* Add by James 03/06/27 */
 		pStaCfg->AssocInfo.Length =
@@ -1622,6 +1680,7 @@ static VOID sta_mlme_assoc_req_action(
 			ULONG eht_ies_start = FrameLen;
 
 			if (HAS_EHT_MLD_EXIST(pStaCfg->MlmeAux.ie_exists)
+				&& pAPEntry && pAPEntry->mlo.mlo_en
 #ifdef APCLI_CFG80211_SUPPORT
 				&& !(pStaCfg->wpa_supplicant_info.WpaSupplicantUP & WPA_SUPPLICANT_ENABLE_WPS)
 #endif
@@ -1643,9 +1702,9 @@ static VOID sta_mlme_assoc_req_action(
 
 		ie_info.frame_buf = (UCHAR *)(pOutBuffer + FrameLen);
 		FrameLen += build_extended_cap_ie(pAd, &ie_info);
+		/*Include op_class IE in assoc req without any condition*/
+		FrameLen += build_supp_op_class_ie(pAd, wdev, pOutBuffer + FrameLen);
 #ifdef MBO_SUPPORT
-		if (IS_MBO_ENABLE(wdev) || (WMODE_CAP_6G(wdev->PhyMode)))
-			FrameLen += build_supp_op_class_ie(pAd, wdev, pOutBuffer + FrameLen);
 #ifdef CONFIG_MAP_SUPPORT
 		if (IS_MAP_ENABLE(pAd) && (pAd->MAPMode == MAP_CERT_MODE)) {
 			if (IS_MBO_ENABLE(wdev)
@@ -1711,8 +1770,17 @@ static VOID sta_mlme_assoc_req_action(
 		FrameLen += build_wsc_ie(pAd, &ie_info);
 #endif /* WSC_INCLUDED */
 #ifdef CONFIG_MAP_SUPPORT
-		if (IS_MAP_ENABLE(pAd))
+		if (IS_MAP_ENABLE(pAd)) {
+			ULONG begin_len = FrameLen;
 			MAP_InsertMapCapIE(pAd, wdev, pOutBuffer+FrameLen, &FrameLen);
+			NdisMoveMemory(pStaCfg->ReqVarIEs + VarIesOffset,
+				pOutBuffer + begin_len, FrameLen - begin_len);
+			hex_dump_with_lvl("MAP IES: ", pStaCfg->ReqVarIEs + VarIesOffset, FrameLen - begin_len, DBG_LVL_DEBUG);
+			VarIesOffset += FrameLen - begin_len;
+			/* Set Variable IEs Length */
+			pStaCfg->ReqVarIELen = VarIesOffset;
+
+		}
 #endif /* CONFIG_MAP_SUPPORT */
 
 #ifdef IGMP_TVM_SUPPORT
@@ -1742,6 +1810,9 @@ static VOID sta_mlme_assoc_req_action(
 			ie_info.frame_buf = (UCHAR *)(pOutBuffer + FrameLen);
 		}
 #endif /*CONFIG_OWE_SUPPORT*/
+		NdisZeroMemory(pStaCfg->Assoc_req_ies, MAX_VIE_LEN);
+		NdisMoveMemory(pStaCfg->Assoc_req_ies, pOutBuffer + sizeof(HEADER_802_11) + 4, MAX_VIE_LEN);
+		pStaCfg->Assoc_req_Len = MAX_VIE_LEN;
 
 		MiniportMMRequest(pAd, 0, pOutBuffer, FrameLen, NULL);
 		MlmeFreeMemory(pOutBuffer);
@@ -1800,6 +1871,9 @@ static VOID sta_mlme_reassoc_req_action(
 	ASSERT(pStaCfg);
 
 	if (!pStaCfg)
+		return;
+
+	if (!pAPEntry)
 		return;
 
 	assoc_fsm_state_transition(wdev, ASSOC_IDLE);
@@ -1875,7 +1949,6 @@ static VOID sta_mlme_reassoc_req_action(
 					rate->ext_rate, rate->ext_rate_len, pOutBuffer + FrameLen);
 		{
 			/* Insert RSNIE */
-			MAC_TABLE_ENTRY *pAPEntry = GetAssociatedAPByWdev(pAd, Elem->wdev);
 			ULONG TempLen = 0;
 			struct _SECURITY_CONFIG *pSecConfig = &pAPEntry->SecConfig;
 			UINT32 AKMMap = pSecConfig->AKMMap;

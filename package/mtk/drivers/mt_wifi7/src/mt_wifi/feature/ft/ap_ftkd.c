@@ -164,10 +164,12 @@ VOID TYPE_FUNC FT_KDP_Init(
 	initList(&(FT_KDP_CB->EventList));
 #endif /* FT_KDP_FUNC_SOCK_COMM */
 #ifdef FT_KDP_FUNC_R0KH_IP_RECORD
+	OS_SEM_LOCK(&(pAd->ApCfg.FtTab.FT_KdpLock));
 	/* init R0KH information record */
 	FT_KDP_CB->R0KH_InfoHead = NULL;
 	FT_KDP_CB->R0KH_InfoTail = NULL;
 	FT_KDP_CB->R0KH_Size = 0;
+	OS_SEM_UNLOCK(&(pAd->ApCfg.FtTab.FT_KdpLock));
 #endif /* FT_KDP_FUNC_R0KH_IP_RECORD */
 #ifdef FT_KDP_FUNC_INFO_BROADCAST
 	RTMPInitTimer(pAd, &FT_KDP_CB->TimerReport,
@@ -517,7 +519,7 @@ VOID TYPE_FUNC FT_KDP_EventInform(
 		END_OBJ *pEndEth;
 #endif /* FT_OS_VXWORKS */
 		/* allocate a rx packet */
-		pPktComm = RtmpOSNetPktAlloc(pAd, sizeof(RT_SIGNAL_STRUC)+LENGTH_802_3);
+		pPktComm = mt_os_net_pkt_alloc(pAd, sizeof(RT_SIGNAL_STRUC)+LENGTH_802_3);
 
 		if (pPktComm != NULL) {
 			/* make up 802.3 header */
@@ -615,6 +617,7 @@ VOID TYPE_FUNC FT_KDP_EventGet(
 #endif /* FT_KDP_EMPTY */
 }
 
+#ifndef MEMORY_SLIM
 
 /*
 ========================================================================
@@ -1021,6 +1024,7 @@ VOID TYPE_FUNC FT_KDP_CryptKeySet(
 #endif /* FT_KDP_EMPTY */
 }
 
+#endif /* MEMORY_SLIM */
 
 /*
 ========================================================================
@@ -1473,6 +1477,7 @@ VOID TYPE_FUNC FT_KDP_InfoBroadcast(
 }
 
 
+#ifndef MEMORY_SLIM
 #ifdef FT_KDP_FUNC_INFO_BROADCAST
 /*
 ========================================================================
@@ -1652,6 +1657,7 @@ VOID TYPE_FUNC FT_RRB_ActionHandle(
 	FT_RrbHandler(pAd, ApIdx, pInfo, InfoLen);
 #endif /* FT_KDP_EMPTY */
 }
+#endif /* MEMORY_SLIM */
 
 #endif /* DOT11R_FT_SUPPORT */
 

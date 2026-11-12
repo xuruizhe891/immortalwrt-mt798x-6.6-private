@@ -533,39 +533,40 @@ typedef struct _EVENT_MURU_GLO {
 	MURU_GLO_INFO rCn4GidLookupTable;
 } EVENT_MURU_GLO, *P_EVENT_MURU_GLO;
 
+
 typedef struct _MURU_TXCMD_DL_TX_STATS {
-    UINT_32 u4TxCmdTxModeCckCnt;
-    UINT_32 u4TxCmdTxModeOfdmCnt;
-    UINT_32 u4TxCmdTxModeHtMmCnt;
-    UINT_32 u4TxCmdTxModeHtGfCnt;
-    UINT_32 u4TxCmdTxModeVhtSuCnt;
-    UINT_32 u4TxCmdTxModeVht2MuCnt;
-    UINT_32 u4TxCmdTxModeVht3MuCnt;
-    UINT_32 u4TxCmdTxModeVht4MuCnt;
-    UINT_32 u4TxCmdTxModeHeSuCnt;
-    UINT_32 u4TxCmdTxModeHeExtSuCnt;
-    UINT_32 u4TxCmdTxModeHeMu2RuCnt;
-    UINT_32 u4TxCmdTxModeHeMu2MuCnt;
-    UINT_32 u4TxCmdTxModeHeMu3RuCnt;
-    UINT_32 u4TxCmdTxModeHeMu3MuCnt;
-    UINT_32 u4TxCmdTxModeHeMu4RuCnt;
-    UINT_32 u4TxCmdTxModeHeMu4MuCnt;
-    UINT_32 u4TxCmdTxModeHeMu5to8RuCnt;
-    UINT_32 u4TxCmdTxModeHeMu9to16RuCnt;
-    UINT_32 u4TxCmdTxModeHeMuGtr16RuCnt;
+	UINT_32 u4TxCmdTxModeCckCnt;
+	UINT_32 u4TxCmdTxModeOfdmCnt;
+	UINT_32 u4TxCmdTxModeHtMmCnt;
+	UINT_32 u4TxCmdTxModeHtGfCnt;
+	UINT_32 u4TxCmdTxModeVhtSuCnt;
+	UINT_32 u4TxCmdTxModeVht2MuCnt;
+	UINT_32 u4TxCmdTxModeVht3MuCnt;
+	UINT_32 u4TxCmdTxModeVht4MuCnt;
+	UINT_32 u4TxCmdTxModeHeSuCnt;
+	UINT_32 u4TxCmdTxModeHeExtSuCnt;
+	UINT_32 u4TxCmdTxModeHeMu2RuCnt;
+	UINT_32 u4TxCmdTxModeHeMu2MuCnt;
+	UINT_32 u4TxCmdTxModeHeMu3RuCnt;
+	UINT_32 u4TxCmdTxModeHeMu3MuCnt;
+	UINT_32 u4TxCmdTxModeHeMu4RuCnt;
+	UINT_32 u4TxCmdTxModeHeMu4MuCnt;
+	UINT_32 u4TxCmdTxModeHeMu5to8RuCnt;
+	UINT_32 u4TxCmdTxModeHeMu9to16RuCnt;
+	UINT_32 u4TxCmdTxModeHeMuGtr16RuCnt;
 } MURU_TXCMD_DL_TX_STATS, *P_MURU_TXCMD_DL_TX_STATS;
 
 typedef struct _MURU_TXCMD_UL_TX_TRIG_STATS {
-    UINT_32 u4TxCmdTxModeHeTrigSuCnt;
-    UINT_32 u4TxCmdTxModeHeTrig2RuCnt;
-    UINT_32 u4TxCmdTxModeHeTrig3RuCnt;
-    UINT_32 u4TxCmdTxModeHeTrig4RuCnt;
-    UINT_32 u4TxCmdTxModeHeTrig5to8RuCnt;
-    UINT_32 u4TxCmdTxModeHeTrig9to16RuCnt;
-    UINT_32 u4TxCmdTxModeHeTrigGtr16RuCnt;
-    UINT_32 u4TxCmdTxModeHeTrig2MuCnt;
-    UINT_32 u4TxCmdTxModeHeTrig3MuCnt;
-    UINT_32 u4TxCmdTxModeHeTrig4MuCnt;
+	UINT_32 u4TxCmdTxModeHeTrigSuCnt;
+	UINT_32 u4TxCmdTxModeHeTrig2RuCnt;
+	UINT_32 u4TxCmdTxModeHeTrig3RuCnt;
+	UINT_32 u4TxCmdTxModeHeTrig4RuCnt;
+	UINT_32 u4TxCmdTxModeHeTrig5to8RuCnt;
+	UINT_32 u4TxCmdTxModeHeTrig9to16RuCnt;
+	UINT_32 u4TxCmdTxModeHeTrigGtr16RuCnt;
+	UINT_32 u4TxCmdTxModeHeTrig2MuCnt;
+	UINT_32 u4TxCmdTxModeHeTrig3MuCnt;
+	UINT_32 u4TxCmdTxModeHeTrig4MuCnt;
 } MURU_TXCMD_UL_TX_TRIG_STATS, *P_MURU_TXCMD_UL_TX_TRIG_STATS;
 
 typedef struct _EVENT_MURU_TXCMD_TX_STATS {
@@ -573,6 +574,40 @@ typedef struct _EVENT_MURU_TXCMD_TX_STATS {
     MURU_TXCMD_DL_TX_STATS EventTxDlStats;
     MURU_TXCMD_UL_TX_TRIG_STATS EventTxTrigUlStats;
 } EVENT_MURU_TXCMD_TX_STATS, *P_EVENT_MURU_TXCMD_TX_STATS;
+
+struct MURU_TXCMD_DL_TX_EHT_STATS {
+	UINT_32 u4TxCmdTxModeEhtSuCnt;
+	UINT_32 u4TxCmdTxModeEhtMu2RuCnt;
+	UINT_32 u4TxCmdTxModeEhtMu2MuCnt;
+	UINT_32 u4TxCmdTxModeEhtMu3RuCnt;
+	UINT_32 u4TxCmdTxModeEhtMu3MuCnt;
+	UINT_32 u4TxCmdTxModeEhtMu4RuCnt;
+	UINT_32 u4TxCmdTxModeEhtMu4MuCnt;
+	UINT_32 u4TxCmdTxModeEhtMu5to8RuCnt;
+	UINT_32 u4TxCmdTxModeEhtMu9to16RuCnt;
+	UINT_32 u4TxCmdTxModeEhtMuGtr16RuCnt;
+};
+
+struct MURU_TXCMD_UL_TX_TRIG_EHT_STATS {
+	UINT_32 u4TxCmdTxModeEhtTrigSuCnt;
+	UINT_32 u4TxCmdTxModeEhtTrig2RuCnt;
+	UINT_32 u4TxCmdTxModeEhtTrig3RuCnt;
+	UINT_32 u4TxCmdTxModeEhtTrig4RuCnt;
+	UINT_32 u4TxCmdTxModeEhtTrig5to8RuCnt;
+	UINT_32 u4TxCmdTxModeEhtTrig9to16RuCnt;
+	UINT_32 u4TxCmdTxModeEhtTrigGtr16RuCnt;
+	UINT_32 u4TxCmdTxModeEhtTrig2MuCnt;
+	UINT_32 u4TxCmdTxModeEhtTrig3MuCnt;
+	UINT_32 u4TxCmdTxModeEhtTrig4MuCnt;
+};
+
+struct EVENT_MURU_TXCMD_STATS {
+	UINT_32     u4EventId;
+	struct _MURU_TXCMD_DL_TX_STATS EventTxDlStats;
+	struct MURU_TXCMD_DL_TX_EHT_STATS EventTxEhtDlStats;
+	struct _MURU_TXCMD_UL_TX_TRIG_STATS EventTxTrigUlStats;
+	struct MURU_TXCMD_UL_TX_TRIG_EHT_STATS EventTxEhtTrigUlStats;
+};
 
 typedef struct _EVENT_GET_MURU_GLO_ADDR {
 	UINT_32 u4EventId;
@@ -1224,6 +1259,7 @@ INT mtk_cfg80211_Set_MuMimo_Ul_Enable(RTMP_ADAPTER *pAd, UINT_8 enable);
 INT set_muru_debug_flow_info(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_muru_mdvt_flow_info(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_muru_mdvt_param_info(PCHAR pch, RTMP_STRING *arg, UINT_16 *pu2Item, UINT_32 u4Val[], UINT_8 u1ValSize);
+INT set_muru_low_pwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT MtCmdSetMuruCfgDlUlVal(RTMP_ADAPTER *pAd, UINT_8 u1BandBssSelect, UINT_8 u1Index, UINT_8 DlUlUpdList, UINT_8 DlUlVal);
 INT SetMuruTxopOnOff(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT SetMuruUlOnOff(RTMP_ADAPTER *pAd, RTMP_STRING *arg);

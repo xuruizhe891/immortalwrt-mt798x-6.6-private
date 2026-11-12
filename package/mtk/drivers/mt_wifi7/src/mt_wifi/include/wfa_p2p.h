@@ -163,10 +163,8 @@ typedef	struct	_P2P_NOA_DESC	{
 
 #define SET_GO_NEGO_CONFIRM_TX_PID(__pAd, __OUI, __Pid) \
 	{\
-		if (IS_HIF_TYPE(__pAd, HIF_MT)) { \
-			if (NdisEqualMemory(__OUI, P2POUIBYTE, 4)) \
-				__Pid = (UCHAR)PID_P2P_ACTION; \
-		} \
+		if (NdisEqualMemory(__OUI, P2POUIBYTE, 4)) \
+			__Pid = (UCHAR)PID_P2P_ACTION; \
 	}
 #endif /* RT_CFG80211_SUPPORT */
 

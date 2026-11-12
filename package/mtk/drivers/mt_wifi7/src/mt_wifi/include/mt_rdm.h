@@ -56,6 +56,9 @@ typedef enum {
 	RDD_RESUME_BF,
 	RDD_IRQ_OFF,
 	DISABLE_ZW_TM,
+#ifdef MT_DFS2_SUPPORT
+	RDD_APPLY_PP_BITMAP = 70,
+#endif /* MT_DFS2_SUPPORT */
 	Dfs_CTRL_NUM,
 } DFS_CTRL_TYPE;
 
@@ -77,6 +80,7 @@ typedef enum _ENUM_RDD_REGION_D
 	ENUM_RDM_CHN,
 	ENUM_RDM_KR,
 	ENUM_RDM_BAND4,
+	ENUM_RDM_SRRC,
 	ENUM_RDM_REGION_NUM
 } ENUM_RDD_REGION_D, *P_ENUM_RDD_REGION_D;
 
@@ -216,7 +220,7 @@ enum _CAC_OP {
 
 /* Radar type */
 /* FCC1(JP-1)-FCC6, ETSI1-6, ETSI5-6 (3 PRI),  JP-2, KR-3, reserved type*2 */
-#define RDD_RT_NUM 23
+#define RDD_RT_NUM ENUM_RDM_RADARTYPE_NUM
 #define RAMP_TIME 0x4000000
 
 /* DFS zero wait */
@@ -547,6 +551,49 @@ typedef enum _ENUM_DFS_INB_CH_SWITCH_STAT_T {
 	DFS_INB_DFS_RADAR_OUTB_CAC_DONE_QUICK
 } ENUM_DFS_INB_CH_SWITCH_STAT_T, *P_ENUM_DFS_INB_CH_SWITCH_STAT_T;
 
+const char *dfs_inb_ch_switch_stat_txt(ENUM_DFS_INB_CH_SWITCH_STAT_T ch_stat);
+const char *dfs_outb_ch_switch_stat_txt(UCHAR ch_stat);
+const char *dfs_chan_mode_txt(int mode);
+
+
+#define UPDATE_INB_CH_STAT(__ptr_ch_stat, __new_ch_stat) do {\
+	ENUM_DFS_INB_CH_SWITCH_STAT_T __old_ch_stat = *__ptr_ch_stat;\
+	*__ptr_ch_stat = __new_ch_stat;\
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,\
+		"ch_stat: %s(%d) -> %s(%d) (caller:%pS)\n",\
+		dfs_inb_ch_switch_stat_txt(__old_ch_stat), __old_ch_stat,\
+		dfs_inb_ch_switch_stat_txt(__new_ch_stat), __new_ch_stat, OS_TRACE);\
+} while (0)
+
+#define UPDATE_OUTB_CH_STAT(__ptr_ch_stat, __new_ch_stat) do { \
+	UCHAR __old_ch_stat = *__ptr_ch_stat; \
+	*__ptr_ch_stat = __new_ch_stat; \
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE, \
+		"outb_ch_stat: %s(%d) -> %s(%d) (caller:%pS)\n", \
+		dfs_outb_ch_switch_stat_txt(__old_ch_stat), __old_ch_stat, \
+		dfs_outb_ch_switch_stat_txt(__new_ch_stat), __new_ch_stat, OS_TRACE); \
+} while (0)
+
+
+#define UPDATE_CH_MODE(__ptr_ch_mode, __new_ch_mode) do { \
+	UCHAR __old_ch_mode = *__ptr_ch_mode; \
+	*__ptr_ch_mode = __new_ch_mode; \
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE, \
+		"ch_mode: %s(%d) -> %s(%d) (caller:%pS)\n", \
+		dfs_chan_mode_txt(__old_ch_mode), __old_ch_mode, \
+		dfs_chan_mode_txt(__new_ch_mode), __new_ch_mode, OS_TRACE); \
+} while (0)
+
+enum ENUM_CAC_REQUIRED_T {
+	CAC_REQUIRED_CAC = 0, /* Do CAC by default, but some time can be skipped by driver*/
+	CAC_REQUIRED_FORCE_CAC, /* Force perform CAC. */
+	CAC_REQUIRED_FORCE_SKIP, /* Force skip the CAC. */
+};
+
+#define IS_CAC_REQUIRED(_ptr) \
+	((_ptr)->cac_required == CAC_REQUIRED_CAC || \
+	 (_ptr)->cac_required == CAC_REQUIRED_FORCE_CAC)
+
 typedef struct _DFS_PULSE_THRESHOLD_PARAM {
 	UINT32 pls_width_max;		/* unit us */
 	INT32 pls_pwr_max;			/* unit dbm */
@@ -579,9 +626,7 @@ typedef struct _DFS_PARAM {
 	BOOLEAN DfsChBand[HW_RDD_NUM];
 	BOOLEAN RadarDetected[HW_RDD_NUM];
 	BOOLEAN RadarDetectState[RDD_BAND_NUM];
-#ifdef ZERO_PKT_LOSS_SUPPORT
-	BOOLEAN ZeroLossRadarDetect;
-#endif
+	BOOLEAN CSARadarDetect;
 	UCHAR NeedSetNewChList;
 	BOOLEAN bNoAvailableCh;
 	BOOLEAN DisableDfsCal;
@@ -693,7 +738,42 @@ typedef struct _DFS_PARAM {
 #ifdef FTM_SUPPORT
 	BOOLEAN ignore_dfs;
 #endif /* FTM_SUPPORT */
+	BOOLEAN bDfs128BitsHWPBEnable;
+
+#ifdef MT_DFS2_SUPPORT
+	BOOLEAN bDfsPpEnable;
+	BOOLEAN bPpBitmapValid;
+	UINT16 PpBitmap;
+	UINT16 EmulateRadarPpBitmap;
+	BOOLEAN bApplyingPpCsa;
+#endif /* MT_DFS2_SUPPORT */
 } DFS_PARAM, *PDFS_PARAM;
+
+#ifdef MT_DFS2_SUPPORT
+enum _ENUM_DFS_PP_STATUS {
+	DFS_PP_UNAVAILABLE_PP_BITMAP = 0,	/* Channel switch flow */
+	DFS_PP_AVAILABLE_PP_BITMAP,	/* Without channel switch, Record PpBitmap */
+	DFS_PP_UNCHEKCK_DEDICATED_PP_BITMAP, /* Outband radar PpBitmap to be judged by the DRV */
+};
+
+struct NUM_CH_EACH_BW {
+	UINT8 bw20;
+	UINT8 bw40;
+	UINT8 bw80;
+	UINT8 bw160;
+};
+#endif /* MT_DFS2_SUPPORT */
+
+struct SUB20_DATA_ACCUMU {
+	UINT8 bit0;
+	UINT8 bit1;
+	UINT8 bit2;
+	UINT8 bit3;
+	UINT8 bit4;
+	UINT8 bit5;
+	UINT8 bit6;
+	UINT8 bit7;
+};
 
 /*******************************************************************************
 *                    E X T E R N A L   R E F E R E N C E S
@@ -775,6 +855,16 @@ INT Set_RDDReport_Proc(
 	RTMP_ADAPTER *pAd,
 	RTMP_STRING *arg);
 
+#if defined(MT_DFS_SUPPORT) && defined(BACKGROUND_SCAN_SUPPORT)
+#if (DFS_ZEROWAIT_DEFAULT_FLOW == 1)
+UCHAR zw_dfs_adjust(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	UCHAR TargetCh,
+	UCHAR TargetBw);
+#endif
+#endif
+
 /**
 * Trigger_RDD_Event - Trigger RDD related event.
 * @pAd: pointer of the RTMP_ADAPTER
@@ -843,6 +933,14 @@ INT show_dfs_ch_info_proc(
 	IN PRTMP_ADAPTER pAd,
 	IN RTMP_STRING * arg);
 
+INT show_dfs_params_proc(
+	IN PRTMP_ADAPTER pAd,
+	IN RTMP_STRING * arg);
+
+INT show_dfs_ch_grp_proc(
+	IN PRTMP_ADAPTER pAd,
+	IN RTMP_STRING * arg);
+
 INT Set_DfsNOP_Proc(
 	IN PRTMP_ADAPTER pAd,
 	IN RTMP_STRING *arg);
@@ -868,6 +966,9 @@ INT Set_DfsTargetCh_Proc(
 		RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
 
+INT Set_DfsOff_Proc(
+	RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+
 VOID DfsSetCalibration(
 	IN PRTMP_ADAPTER pAd, UINT_32 DisableDfsCal);
 
@@ -883,7 +984,7 @@ BOOLEAN DfsZwBypassCac(
 VOID Set_Zwdfs_Proc(RTMP_ADAPTER *ad, struct wifi_dev *wdev);
 
 BOOLEAN DfsSetZeroWaitInitMbssCh(
-	PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR Ch);
+	PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR Ch, UCHAR Bw);
 
 BOOLEAN DfsRadarChannelCheck(
 	PRTMP_ADAPTER pAd,
@@ -931,6 +1032,25 @@ NTSTATUS DfsAPRestart(
 
 NTSTATUS DfsSwitchChAfterRadarDetected(
 	PRTMP_ADAPTER pAd, PCmdQElmt CMDQelmt);
+
+#ifdef MT_DFS2_SUPPORT
+NTSTATUS DfsApplyPpCsa(
+	PRTMP_ADAPTER pAd, PCmdQElmt CMDQelmt);
+
+VOID DfsUpdateAvailableBwCount(
+	PRTMP_ADAPTER pAd, struct NUM_CH_EACH_BW *PerBwAvailableChCount);
+
+BOOLEAN isValidDfsPpBitmap(
+	IN UINT_8 target_ch,
+	IN UINT_8 target_bw,
+	IN UINT_16 PpBitmap,
+	IN BOOLEAN IgnorePrimCh);
+
+UINT_16 DfsGetPpBitmapByChannelBw(
+	IN PRTMP_ADAPTER pAd,
+	IN UCHAR Channel,
+	IN UCHAR Bw);
+#endif /* MT_DFS2_SUPPORT */
 
 VOID DfsCacNormalStart(
 	PRTMP_ADAPTER pAd,
@@ -1029,6 +1149,11 @@ INT mtk_nl80211_easymesh_set_nop_state_by_bw(
 
 BOOLEAN DfsRddReportHandle(/*handle the event of EXT_EVENT_ID_RDD_REPORT*/
 	IN PRTMP_ADAPTER pAd, PDFS_PARAM pDfsParam, UCHAR rddidx, UCHAR bandIdx);
+
+BOOLEAN dfs_cac_check_by_bw(
+	struct _RTMP_ADAPTER *pAd,
+	UCHAR CacChannel,
+	UCHAR BW);
 
 BOOLEAN dfs_cac_op(
 	struct _RTMP_ADAPTER *pAd,
@@ -1129,19 +1254,21 @@ UCHAR DfsGetCentCh(IN PRTMP_ADAPTER pAd, IN UCHAR Channel, IN UCHAR bw, IN struc
 VOID DfsDedicatedExamineSetNewCh(
 	IN struct _RTMP_ADAPTER *pAd,
 	IN struct wifi_dev *wdev,
-	IN UCHAR Channel);
+	IN UCHAR Channel,
+	IN UCHAR bw);
 
 VOID DfsDedicatedSetNewChStat(
 	IN struct _RTMP_ADAPTER *pAd,
 	IN struct wifi_dev *wdev,
-	IN UCHAR Channel);
+	IN UCHAR Channel,
+	IN UCHAR bw);
 
 INT mtRddControl(
 	IN struct _RTMP_ADAPTER *pAd,
 	IN UCHAR ucRddCtrl,
 	IN UCHAR ucRddIdex,
 	IN UCHAR ucRddInSel,
-	IN UCHAR ucSetVal);
+	IN UINT8 u1SetVal);
 
 VOID get_dfs_range(
 	PRTMP_ADAPTER pAd,
@@ -1252,6 +1379,15 @@ VOID uni_dfs_dump_radar_sw_pls_info(IN PRTMP_ADAPTER pAd, IN P_UNI_EVENT_RDD_SEN
 
 VOID uni_dfs_update_radar_info(IN P_UNI_EVENT_RDD_SEND_PULSE_T TlvData);
 #endif /* WIFI_UNIFIED_COMMAND */
+
+void dfs_set_dedicated_zero_wait(
+	struct _RTMP_ADAPTER *mac_ad, unsigned char DfsDedicatedZeroWait);
+void dfs_set_zero_wait_band_idx(
+	struct _RTMP_ADAPTER *mac_ad, unsigned char value);
+int dfs_set_target_ch(
+	struct _RTMP_ADAPTER *mac_ad, char *arg);
+void dfs_set_ocac_enable(
+	struct _RTMP_ADAPTER *mac_ad, unsigned char value);
 
 #endif /*MT_DFS_SUPPORT*/
 #endif /*_MT_RDM_H_ */

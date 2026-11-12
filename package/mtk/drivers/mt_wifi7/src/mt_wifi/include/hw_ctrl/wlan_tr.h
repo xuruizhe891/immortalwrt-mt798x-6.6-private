@@ -17,7 +17,7 @@
 
 #ifndef __WLAN_TR_H__
 #define __WLAN_TR_H__
-#include <linux/cache.h>
+
 struct wifi_dev;
 struct _MAC_TABLE_ENTRY;
 struct _STA_TR_ENTRY;
@@ -25,6 +25,13 @@ struct _STA_ADMIN_CONFIG;
 struct _BSS_STRUCT;
 struct phy_params;
 struct _CIPHER_KEY;
+
+/* value domain of 802.11 header FC.Tyte, which is b3..b2 of the 1st-byte of MAC header */
+#define FC_TYPE_MGMT	0
+#define FC_TYPE_CNTL	1
+#define FC_TYPE_DATA	2
+#define FC_TYPE_RSVED	3
+
 
 #define SUBTYPE_PROBE_RSP 5
 #define SUBTYPE_BEACON 8
@@ -204,6 +211,11 @@ enum TX_BLK_FLAGS2 {
 	fTX_SW_PATH = (1 << 2),
 	fTX_bPerPkt = (1 << 3),
 	fTX_bPsmBySw = (1 << 4),
+	fTX_bVlanGtk = (1 << 5),
+	fTX_bArp = (1 << 6),
+	fTX_bRTS_DIS = (1 << 7),
+	fTX_bEAPOL_Frag = (1 << 8),
+	fTX_bApplyQidx = (1 << 9)
 };
 
 struct _TX_BLK {
@@ -253,18 +265,17 @@ struct _TX_BLK {
 	/* Fragment packet */
 	u8 TotalFragNum;
 	u8 FragIdx;
-#ifdef PER_PKT_CTRL_FOR_CTMR
-	u8 ApplyTid;
-	u8 Tid;
 	u8 ApplyRetryLimit;
 	u8 RemainingTxCount;
 	u8 RemainingTxTime;
+#ifdef PER_PKT_CTRL_FOR_CTMR
+	u8 ApplyTid;
+	u8 Tid;
 	u8 ApplyFixRate;
 	u8 FrIdx;
 	u8 bw;
 	u8 ApplyBaPowerTxs;
 	u8 BaDisable;
-
 	union _TRANSMIT_SETTING_HE TransmitHeByHost;
 #endif
 	/* 802.11 packet */
@@ -369,7 +380,6 @@ enum RX_BLK_ERR_FLAGS {
 struct rx_signal_info {
 	u8 raw_rssi[MAX_RSSI_LEN];
 	u8 raw_snr[MAX_RSSI_LEN];
-	s8 freq_offset;
 };
 
 #ifdef CFG_BIG_ENDIAN
@@ -473,6 +483,7 @@ struct _RX_BLK {
 	u8 bss_idx;
 	u8 TID;
 	u32 TimeStamp;
+	u32 PhyDlyOfst;
 	struct rx_signal_info rx_signal;
 	s8 ldpc_ex_sym;
 	union _HTTRANSMIT_SETTING rx_rate;
@@ -495,6 +506,7 @@ struct _RX_BLK {
 	u16 raw_channel;
 	u8 sniffermode;
 	struct IEEE80211_RADIOTAP_INFO radiotap_info;
+	u8 isIgmporMld;
 };
 
 struct mtk_tx_status {
@@ -503,8 +515,14 @@ struct mtk_tx_status {
 	u8 qid;
 	u32 stat;
 	u32 cnt;
-	u32 air_latency;
-	u32 mac_latency;
+	union {
+		u32 air_latency;
+		u32 mpdu_sn;
+	};
+	union {
+		u32 mac_latency;
+		u32 drop_reason;
+	};
 };
 
 #ifdef ZERO_PKT_LOSS_SUPPORT

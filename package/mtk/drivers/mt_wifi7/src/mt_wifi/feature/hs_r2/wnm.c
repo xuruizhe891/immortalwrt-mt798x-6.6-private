@@ -279,13 +279,18 @@ void wext_send_proxy_arp_event(PNET_DEV net_dev,
 		memcpy(arp_entry->target_mac_addr, target_mac_addr, 6);
 
 		if (ip_type == IPV4) {
-			memcpy(arp_entry->ip_addr, source_ip_addr, 4);
-			memcpy(arp_entry->ip_addr + 4, target_ip_addr, 4);
+			memcpy((char *)arp_entry + offsetof(struct proxy_arp_entry, ip_addr),
+				source_ip_addr, 4);
+			memcpy((char *)arp_entry + offsetof(struct proxy_arp_entry, ip_addr) + 4,
+				target_ip_addr, 4);
 		} else if (ip_type == IPV6) {
-			memcpy(arp_entry->ip_addr, source_ip_addr, 16);
-			memcpy(arp_entry->ip_addr + 16, target_ip_addr, 16);
+			memcpy((char *)arp_entry + offsetof(struct proxy_arp_entry, ip_addr),
+				source_ip_addr, 16);
+			memcpy((char *)arp_entry + offsetof(struct proxy_arp_entry, ip_addr) + 16,
+				target_ip_addr, 16);
 		} else
-			printk("error not such ip type packet\n");
+			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
+					"error not such ip type packet\n");
 
 		RtmpOSWrielessEventSend(net_dev, RT_WLAN_EVENT_CUSTOM,
 								OID_802_11_WNM_PROXY_ARP, NULL, (PUCHAR)buf, buflen);
@@ -367,7 +372,8 @@ BOOLEAN IsGratuitousARP(IN RTMP_ADAPTER * pAd,
 			OS_SEM_UNLOCK(&pWNMCtrl->ProxyARPListLock);
 
 			if (IsDrop == TRUE) {
-				printk("Drop pkt, ip not qeual mac\n");
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
+						"Drop pkt, ip not qeual mac\n");
 				return TRUE;
 			}
 		}
@@ -1094,6 +1100,7 @@ BOOLEAN GetIPv4ProxyARPTable(IN PRTMP_ADAPTER pAd,
 	DlListForEach(ProxyARPEntry, &pWNMCtrl->IPv4ProxyARPList, PROXY_ARP_IPV4_ENTRY, List) {
 		NdisMoveMemory(ProxyARPUnit->TargetMACAddr, ProxyARPEntry->TargetMACAddr, MAC_ADDR_LEN);
 		NdisMoveMemory(ProxyARPUnit->TargetIPAddr, ProxyARPEntry->TargetIPAddr, 4);
+		MTWF_PRINT("%d.%d.%d.%d    "MACSTR"\n", PRINT_IPV4(ProxyARPUnit->TargetIPAddr), MAC2STR(ProxyARPUnit->TargetMACAddr));
 		ProxyARPUnit++;
 	}
 	OS_SEM_UNLOCK(&pWNMCtrl->ProxyARPListLock);
@@ -1113,6 +1120,7 @@ BOOLEAN GetIPv6ProxyARPTable(IN PRTMP_ADAPTER pAd,
 		NdisMoveMemory(ProxyARPUnit->TargetMACAddr, ProxyARPEntry->TargetMACAddr, MAC_ADDR_LEN);
 		ProxyARPUnit->TargetIPType = ProxyARPEntry->TargetIPType;
 		NdisMoveMemory(ProxyARPUnit->TargetIPAddr, ProxyARPEntry->TargetIPAddr, 16);
+		MTWF_PRINT(""IPV6STR"	"MACSTR"\n", PRINT_IPV6(ProxyARPUnit->TargetIPAddr), MAC2STR(ProxyARPUnit->TargetMACAddr));
 		ProxyARPUnit++;
 	}
 	OS_SEM_UNLOCK(&pWNMCtrl->ProxyARPIPv6ListLock);
@@ -1159,7 +1167,7 @@ UINT32 AddIPv4ProxyARPEntry(IN PRTMP_ADAPTER pAd,
 	NdisMoveMemory(ProxyARPEntry->TargetIPAddr, pTargetIPAddr, 4);
 
 	for (i = 0; i < 4; i++)
-		printk("pTargetIPv4Addr[%i] = %d\n", i, pTargetIPAddr[i]);
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO, "pTargetIPv4Addr[%i] = %d\n", i, pTargetIPAddr[i]);
 
 	/* Add ProxyARP Entry to list */
 	if (find_list == 0) {
@@ -1180,7 +1188,12 @@ VOID RemoveIPv4ProxyARPEntry(IN PRTMP_ADAPTER pAd,
 {
 	PWNM_CTRL pWNMCtrl = &pMbss->WNMCtrl;
 	PROXY_ARP_IPV4_ENTRY *ProxyARPEntry, *ProxyARPEntryTmp;
+	MAC_TABLE_ENTRY  *pEntry = NULL;
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO, "\n");
+
+	pEntry = MacTableLookup(pAd, pTargetMACAddr);
+	if (pEntry && IS_ENTRY_MLO(pEntry))
+		pTargetMACAddr = pEntry->mlo.mld_addr;
 	if (!is_atomic)
 		OS_SEM_LOCK(&pWNMCtrl->ProxyARPListLock);
 	DlListForEachSafe(ProxyARPEntry, ProxyARPEntryTmp, &pWNMCtrl->IPv4ProxyARPList, PROXY_ARP_IPV4_ENTRY, List) {
@@ -1211,6 +1224,7 @@ UINT32 AddIPv6ProxyARPEntry(IN PRTMP_ADAPTER pAd,
 	BOOLEAN IsDAD = FALSE;
 	PNET_DEV NetDev = pMbss->wdev.if_dev;
 	UCHAR link_local[] = {0xfe, 0x80};
+	MAC_TABLE_ENTRY  *pEntry = NULL;
 
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO, "\n");
 
@@ -1219,7 +1233,8 @@ UINT32 AddIPv6ProxyARPEntry(IN PRTMP_ADAPTER pAd,
 	DlListForEach(ProxyARPEntry, &pWNMCtrl->IPv6ProxyARPList, PROXY_ARP_IPV6_ENTRY, List) {
 		if (MAC_ADDR_EQUAL(ProxyARPEntry->TargetMACAddr, pTargetMACAddr) &&
 			IPV6_ADDR_EQUAL(ProxyARPEntry->TargetIPAddr, pTargetIPAddr)) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR, " the Mac address and IPv6 Address exactly same as the one in List already!\n");
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
+					"the Mac address and IPv6 Address exactly same as the one in List already!\n");
 			if (!is_atomic)
 				OS_SEM_UNLOCK(&pWNMCtrl->ProxyARPIPv6ListLock);
 			return FALSE;
@@ -1227,7 +1242,8 @@ UINT32 AddIPv6ProxyARPEntry(IN PRTMP_ADAPTER pAd,
 
 		if ((MAC_ADDR_EQUAL(ProxyARPEntry->TargetMACAddr, pTargetMACAddr) == FALSE) &&
 			IPV6_ADDR_EQUAL(ProxyARPEntry->TargetIPAddr, pTargetIPAddr)) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR, " different Mac address use IPv6 address which already in List!\n");
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
+					"different Mac address use IPv6 address which already in List!\n");
 			if (!is_atomic)
 				OS_SEM_UNLOCK(&pWNMCtrl->ProxyARPIPv6ListLock);
 			IsDAD = TRUE;
@@ -1255,6 +1271,13 @@ UINT32 AddIPv6ProxyARPEntry(IN PRTMP_ADAPTER pAd,
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR, "Not available memory\n");
 		return FALSE;
 	}
+	pEntry = MacTableLookup(pAd, pTargetMACAddr);
+	if (pEntry && IS_ENTRY_MLO(pEntry)) {
+		pTargetMACAddr = pEntry->mlo.mld_addr;
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
+					"Proxy ARP MAC: entry->mlo.mld_addr=" MACSTR " entry->Addr=" MACSTR "\n",
+					MAC2STR(pEntry->mlo.mld_addr), MAC2STR(pEntry->Addr));
+	}
 
 	NdisMoveMemory(ProxyARPEntry->TargetMACAddr, pTargetMACAddr, 6);
 
@@ -1266,10 +1289,10 @@ UINT32 AddIPv6ProxyARPEntry(IN PRTMP_ADAPTER pAd,
 	NdisMoveMemory(ProxyARPEntry->TargetIPAddr, pTargetIPAddr, 16);
 
 	for (i = 0; i < 6; i++)
-		printk("pTargetMACAddr[%i] = %x\n", i, pTargetMACAddr[i]);
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO, "pTargetMACAddr[%i] = %x\n", i, pTargetMACAddr[i]);
 
 	for (i = 0; i < 16; i++)
-		printk("pTargetIPv6Addr[%i] = %x\n", i, pTargetIPAddr[i]);
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO, "pTargetIPv6Addr[%i] = %x\n", i, pTargetIPAddr[i]);
 
 	/* Add ProxyARP Entry to list */
 	if (!is_atomic)
@@ -1286,7 +1309,13 @@ VOID RemoveIPv6ProxyARPEntry(IN PRTMP_ADAPTER pAd,
 {
 	PWNM_CTRL pWNMCtrl = &pMbss->WNMCtrl;
 	PROXY_ARP_IPV6_ENTRY *ProxyARPEntry, *ProxyARPEntryTmp;
+	MAC_TABLE_ENTRY  *pEntry = NULL;
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO, "\n");
+
+	pEntry = MacTableLookup(pAd, pTargetMACAddr);
+	if (pEntry && IS_ENTRY_MLO(pEntry))
+		pTargetMACAddr = pEntry->mlo.mld_addr;
+
 	OS_SEM_LOCK(&pWNMCtrl->ProxyARPIPv6ListLock);
 	DlListForEachSafe(ProxyARPEntry, ProxyARPEntryTmp, &pWNMCtrl->IPv6ProxyARPList, PROXY_ARP_IPV6_ENTRY, List) {
 		if (!ProxyARPEntry)
@@ -1320,8 +1349,8 @@ BOOLEAN IPv4ProxyARP(IN PRTMP_ADAPTER pAd,
 	UCHAR ZERO_IP_ADDR[4] = {0x00, 0x00, 0x00, 0x00};
 
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
-		"wdev_idx %d TargetIP %d:%d:%d:%d\n", pMbss->wdev.wdev_idx,
-		TargetIPAddr[0], TargetIPAddr[1], TargetIPAddr[2], TargetIPAddr[3]);
+		"wdev_idx %d TargetIP %d:%d:%d:%d target MAC "MACSTR"\n", pMbss->wdev.wdev_idx,
+		TargetIPAddr[0], TargetIPAddr[1], TargetIPAddr[2], TargetIPAddr[3], MAC2STR(TargetMACAddr));
 	if (!is_atomic)
 		OS_SEM_LOCK(&pWNMCtrl->ProxyARPListLock);
 	DlListForEach(ProxyARPEntry, &pWNMCtrl->IPv4ProxyARPList, PROXY_ARP_IPV4_ENTRY, List) {
@@ -1337,9 +1366,8 @@ BOOLEAN IPv4ProxyARP(IN PRTMP_ADAPTER pAd,
 				/* Mac address is not equal to the one which already  in List. */
 				/* it's a DAD arp. */
 				IsDAD = TRUE;
-				MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
+				MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
 					"Found DAD!!!!\n");
-				printk("found dad...\n");
 			}
 
 			break;
@@ -1474,7 +1502,9 @@ VOID WNMIPv4ProxyARPCheck(
 	struct wifi_dev *wdev;
 	UCHAR wdev_idx = RTMP_GET_PACKET_WDEV(pPacket);
 	BSS_STRUCT *pMbss;
-	MAC_TABLE_ENTRY  *pEntry;
+	MAC_TABLE_ENTRY  *pEntry = NULL;
+	struct mld_entry_t *mld_entry = NULL;
+
 	ASSERT(wdev_idx < WDEV_NUM_MAX);
 
 	if (wdev_idx >= WDEV_NUM_MAX) {
@@ -1494,16 +1524,34 @@ VOID WNMIPv4ProxyARPCheck(
 		UCHAR *pTargetIPAddr = pSrcBuf + 24;
 		/* Client hardware address */
 		UCHAR *pTargetMACAddr = pSrcBuf + 36;
-		pEntry = MacTableLookup(pAd, pTargetMACAddr);
-		if ((pMbss->WNMCtrl.ProxyARPEnable) && (pEntry)) {
-			printk("entry func_tb_idx=%d,%d,%d\n", pEntry->func_tb_idx, wdev_idx, pMbss->WNMCtrl.ProxyARPEnable);
 
-			if ((pEntry->func_tb_idx == wdev_idx) && pMbss->WNMCtrl.ProxyARPEnable) {
-				/* Proxy MAC address/IP mapping */
-				AddIPv4ProxyARPEntry(pAd, pMbss, pTargetMACAddr, pTargetIPAddr, is_atomic);
+		pEntry = MacTableLookup(pAd, pTargetMACAddr);
+		if (pEntry) {
+			if (IS_ENTRY_MLO(pEntry)) {
+				pTargetMACAddr = pEntry->mlo.mld_addr;
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
+						"Proxy ARP MAC: entry->mlo.mld_addr=" MACSTR
+						" entry->Addr=" MACSTR "\n",
+						MAC2STR(pEntry->mlo.mld_addr), MAC2STR(pEntry->Addr));
 			}
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
+					"entry func_tb_idx=%d,%d,%d,%d\n", pEntry->func_tb_idx,
+					wdev_idx, pMbss->WNMCtrl.ProxyARPEnable, wdev->func_idx);
+		} else {
+			mld_entry = get_mld_entry_by_mac(pTargetMACAddr);
+			if (mld_entry)
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
+						"MLD func_tb_idx=%d,%d,%d,%d\n", mld_entry->mld_sta_idx,
+						wdev_idx, pMbss->WNMCtrl.ProxyARPEnable, wdev->func_idx);
+		}
+		if (((pEntry && pEntry->func_tb_idx == wdev->func_idx) || (mld_entry)) &&
+			pMbss->WNMCtrl.ProxyARPEnable) {
+			/* Proxy MAC address/IP mapping */
+			AddIPv4ProxyARPEntry(pAd, pMbss, pTargetMACAddr, pTargetIPAddr, is_atomic);
 		}
 	}
+
+	return;
 }
 
 
@@ -1545,7 +1593,7 @@ VOID WNMIPv6ProxyARPCheck(
 			if (ProtoType_temp > (1500 - IPV6_HDR_LEN))
 				return;
 			PayloadLen = (INT16)ProtoType_temp;
-			printk("WNMIPv6ProxyARPCheck: offset=%d\n", Offset);
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO, "%s: offset=%d\n", __func__, Offset);
 			/* IPv6 options */
 			Pos += 52 + Offset;
 			PayloadLen -= (16 + Offset);
@@ -1640,9 +1688,8 @@ static void receive_event_report(IN PRTMP_ADAPTER pAd, IN MLME_QUEUE_ELEM * Elem
 	if (os_need == TRUE) {
 		UINT32 freq = 0;
 
-		MAP_CHANNEL_ID_TO_KHZ(pAd->LatchRfRegs.Channel, freq);
-		freq /= 1000;
-		CFG80211OS_RxMgmt(Elem->wdev->if_dev, freq, Elem->Msg, Elem->MsgLen);
+		freq = channel_to_frequency(pAd->BandSel, pAd->LatchRfRegs.Channel);
+		CFG80211OS_RxMgmt(Elem->wdev->if_dev, freq, Elem->Msg, Elem->MsgLen, 0);
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
 			"Pass wnm action frame to os\n");
 	}
@@ -1688,10 +1735,9 @@ static VOID ReceiveBTMQuery(IN PRTMP_ADAPTER pAd,
 	}
 
 #ifdef RT_CFG80211_SUPPORT
-	MAP_CHANNEL_ID_TO_KHZ(pAd->LatchRfRegs.Channel, freq);
-	freq /= 1000;
+	freq = channel_to_frequency(pAd->BandSel, pAd->LatchRfRegs.Channel);
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_DEBUG, "CFG80211OS_RxMgmt!\n");
-	CFG80211OS_RxMgmt(pAd->net_dev, freq, Elem->Msg, Elem->MsgLen);
+	CFG80211OS_RxMgmt(pAd->net_dev, freq, Elem->Msg, Elem->MsgLen, 0);
 #else /* RT_CFG80211_SUPPORT */
 	NetDev = pAd->ApCfg.MBSSID[APIndex].wdev.if_dev;
 
@@ -1737,6 +1783,64 @@ static VOID ReceiveBTMQuery(IN PRTMP_ADAPTER pAd,
 #endif /* RT_CFG80211_SUPPORT */
 }
 
+VOID BTM_Free_Peer_Entry(PVOID mem)
+{
+	RALINK_TIMER_STRUCT *pTimer_req = NULL, *pTimer_rsp = NULL, *pTimer_APrsp = NULL;
+	BOOLEAN Cancelled = FALSE;
+	BTM_PEER_ENTRY *BtmPeerEntry = NULL;
+
+	BtmPeerEntry = (BTM_PEER_ENTRY *)mem;
+	pTimer_req = &BtmPeerEntry->WaitPeerBTMReqTimer;
+	pTimer_rsp = &BtmPeerEntry->WaitPeerBTMRspTimer;
+#ifdef CONFIG_STA_SUPPORT
+	pTimer_APrsp = &BtmPeerEntry->WaitAPBTMRspTimer;
+#endif /* CONFIG_AP_SUPPORT */
+
+	if (pTimer_req->Valid) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BTM, DBG_LVL_ERROR,
+			"WaitPeerBTMReqTimer isn't release!!, Caller = %pS\n",
+				 pTimer_req->pCaller);
+
+		/* Cancel Wait peer wnm request frame */
+		RTMPCancelTimer(&BtmPeerEntry->WaitPeerBTMReqTimer, &Cancelled);
+		RTMPReleaseTimer(&BtmPeerEntry->WaitPeerBTMReqTimer, &Cancelled);
+		if (Cancelled == FALSE)
+			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BTM, DBG_LVL_ERROR,
+				"WaitPeerBTMReqTimer release Fail\n");
+		else
+			Cancelled = FALSE;
+	}
+
+	if (pTimer_rsp->Valid) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BTM, DBG_LVL_ERROR,
+			"WaitPeerBTMRspTimer isn't release!!, Caller = %pS\n",
+			pTimer_rsp->pCaller);
+
+		/* Cancel Wait peer wnm response frame */
+		RTMPCancelTimer(&BtmPeerEntry->WaitPeerBTMRspTimer, &Cancelled);
+		RTMPReleaseTimer(&BtmPeerEntry->WaitPeerBTMRspTimer, &Cancelled);
+		if (Cancelled == FALSE)
+			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BTM, DBG_LVL_ERROR,
+				" WaitPeerBTMRspTimer release Fail\n");
+	}
+#ifdef CONFIG_STA_SUPPORT
+	if (pTimer_APrsp->Valid) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BTM, DBG_LVL_ERROR,
+				"WaitAPBTMRspTimer isn't release!!, Caller = %pS\n",
+				pTimer_APrsp->pCaller);
+
+		/* Cancel Wait peer wnm response frame */
+		RTMPCancelTimer(&BtmPeerEntry->WaitAPBTMRspTimer, &Cancelled);
+		RTMPReleaseTimer(&BtmPeerEntry->WaitAPBTMRspTimer, &Cancelled);
+		if (Cancelled == FALSE)
+			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BTM, DBG_LVL_ERROR,
+				"WaitAPBTMRspTimer release Fail\n");
+	}
+#endif /* CONFIG_AP_SUPPORT */
+
+	os_free_mem(BtmPeerEntry);
+}
+
 static VOID ReceiveBTMRsp(IN PRTMP_ADAPTER pAd, IN MLME_QUEUE_ELEM * Elem)
 {
 	WNM_FRAME *WNMFrame = (WNM_FRAME *)Elem->Msg;
@@ -1775,11 +1879,10 @@ static VOID ReceiveBTMRsp(IN PRTMP_ADAPTER pAd, IN MLME_QUEUE_ELEM * Elem)
 	}
 
 #ifdef RT_CFG80211_SUPPORT
-	MAP_CHANNEL_ID_TO_KHZ(pAd->LatchRfRegs.Channel, freq);
-	freq /= 1000;
+	freq = channel_to_frequency(pAd->BandSel, pAd->LatchRfRegs.Channel);
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
 		"CFG80211OS_RxMgmt!\n");
-	CFG80211OS_RxMgmt(pAd->net_dev, freq, Elem->Msg, Elem->MsgLen);
+	CFG80211OS_RxMgmt(pAd->net_dev, freq, Elem->Msg, Elem->MsgLen, 0);
 #else /* RT_CFG80211_SUPPORT */
 
 	RTMP_SEM_EVENT_WAIT(&pWNMCtrl->BTMPeerListLock, Ret);
@@ -1889,7 +1992,6 @@ static VOID SendBTMQueryIndication(
 	BTM_EVENT_DATA *Event = (BTM_EVENT_DATA *)Elem->Msg;
 	PNET_DEV NetDev = pAd->ApCfg.MBSSID[Event->ControlIndex].wdev.if_dev;
 
-	printk("%s\n", __func__);
 	/* Send BTM query indication to daemon */
 	SendBTMQueryEvent(NetDev,
 						Event->PeerMACAddr,
@@ -2077,11 +2179,6 @@ static VOID SendBTMReq(
 				   Event->u.BTM_REQ_DATA.BTMReqLen);
 	FrameLen += Event->u.BTM_REQ_DATA.BTMReqLen;
 	BTMSetPeerCurrentState(pAd, Elem, WAIT_PEER_BTM_RSP);
-#ifdef CCN67_BS_SUPPORT
-	pAd->ApCfg.btm_stat.btm_request_sent++;
-	if (pAd->ApCfg.btm_stat.btm_request_sent == 9999)
-		pAd->ApCfg.btm_stat.btm_request_sent = 0;
-#endif
 	MiniportMMRequest(pAd, (MGMT_USE_QUEUE_FLAG | QID_AC_BE), Buf, FrameLen, NULL);
 
 	RTMPCancelTimer(&BTMPeerEntry->WaitPeerBTMReqTimer, &Cancelled);
@@ -2097,8 +2194,8 @@ static VOID SendBTMReq(
 			if ((*(BTMData) & 0x1C) != 0) {
 				pEntry->BTMDisassocCount = (((*(BTMData + 2) << 8) | (*(BTMData + 1))) *
 					pAd->CommonCfg.BeaconPeriod) / 1000;
-				printk("bss discount sec=%d\n", pEntry->BTMDisassocCount);
-
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_RRM, DBG_LVL_DEBUG,
+					"bss discount sec=%d\n", pEntry->BTMDisassocCount);
 				if (pEntry->BTMDisassocCount < 1)
 					pEntry->BTMDisassocCount = 1;
 			}
@@ -2361,20 +2458,6 @@ static VOID SendBTMConfirm(IN PRTMP_ADAPTER pAd, IN MLME_QUEUE_ELEM * Elem)
 	INT32 Ret;
 
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO, "\n");
-#ifdef CCN67_BS_SUPPORT
-	if (Event->u.PEER_BTM_RSP_DATA.BTMRspLen > 0) {
-		UINT8 status = Event->u.PEER_BTM_RSP_DATA.BTMRsp[0];
-
-		if (status <= 8)
-			pAd->ApCfg.btm_stat.btm_response[status]++;
-		else {
-			status = 9;
-			pAd->ApCfg.btm_stat.btm_response[status]++;
-		}
-		if (pAd->ApCfg.btm_stat.btm_response[status] >= 9999)
-			pAd->ApCfg.btm_stat.btm_response[status] = 0;
-	}
-#endif
 	/* Send BTM confirm to daemon */
 	SendBTMConfirmEvent(NetDev, Event->PeerMACAddr, Event->u.PEER_BTM_RSP_DATA.BTMRsp,
 		Event->u.PEER_BTM_RSP_DATA.BTMRspLen, RA_WEXT);
@@ -2730,6 +2813,7 @@ int send_btm_req_param(
 
 }
 
+#ifndef MEMORY_SLIM
 NDIS_STATUS wnm_handle_command(IN PRTMP_ADAPTER pAd, IN struct wnm_command *pCmd_data)
 {
 
@@ -2800,6 +2884,7 @@ NDIS_STATUS wnm_handle_command(IN PRTMP_ADAPTER pAd, IN struct wnm_command *pCmd
 	}
 	return status;
 }
+#endif /* MEMORY_SLIM */
 #endif /* CONFIG_AP_SUPPORT */
 #endif
 
@@ -2995,11 +3080,13 @@ void build_btm_rsp(IN PRTMP_ADAPTER pAd,
 	btm_rsp_len += 1;
 
 	if (target_bssid) {
-		COPY_MAC_ADDR(frame->u.btm_rsp.variable, target_bssid);
+		COPY_MAC_ADDR((char *)frame + offsetof(struct btm_payload, u.btm_rsp.variable),
+			target_bssid);
 		pos += MAC_ADDR_LEN;
 		btm_rsp_len += MAC_ADDR_LEN;
 	} else {
-		COPY_MAC_ADDR(frame->u.btm_rsp.variable, "\0\0\0\0\0\0");
+		COPY_MAC_ADDR((char *)frame + offsetof(struct btm_payload, u.btm_rsp.variable),
+			"\0\0\0\0\0\0");
 		pos += MAC_ADDR_LEN;
 		btm_rsp_len += MAC_ADDR_LEN;
 	}
@@ -3312,11 +3399,15 @@ void PeerWNMAction(IN PRTMP_ADAPTER pAd,
 VOID WNMCtrlInit(IN PRTMP_ADAPTER pAd)
 {
 	PWNM_CTRL pWNMCtrl;
+	BOOLEAN WNMBTMEnable = TRUE;
 	UCHAR Index;
 #ifdef CONFIG_AP_SUPPORT
 	for (Index = 0; Index < MAX_MBSSID_NUM(pAd); Index++) {
 		pWNMCtrl = &pAd->ApCfg.MBSSID[Index].WNMCtrl;
-		BOOLEAN WNMBTMEnable = pWNMCtrl->WNMBTMEnable;
+#ifndef CONFIG_HOTSPOT_R2
+		if(pWNMCtrl->WNMBTMEnable)
+			WNMBTMEnable = pWNMCtrl->WNMBTMEnable;
+#endif
 		NdisZeroMemory(pWNMCtrl, sizeof(*pWNMCtrl));
 		RTMP_SEM_EVENT_INIT(&pWNMCtrl->BTMPeerListLock, &pAd->RscSemMemList);
 		NdisAllocateSpinLock(pAd, &pWNMCtrl->ProxyARPListLock);
@@ -3336,7 +3427,6 @@ VOID WNMCtrlInit(IN PRTMP_ADAPTER pAd)
 #ifdef CONFIG_STA_SUPPORT
 	for (Index = 0; Index < MAX_MULTI_STA; Index++) {
 		pWNMCtrl = &pAd->StaCfg[Index].WNMCtrl;
-		BOOLEAN WNMBTMEnable = pWNMCtrl->WNMBTMEnable;
 		NdisZeroMemory(pWNMCtrl, sizeof(*pWNMCtrl));
 		RTMP_SEM_EVENT_INIT(&pWNMCtrl->BTMPeerListLock, &pAd->RscSemMemList);
 		DlListInit(&pWNMCtrl->BTMPeerList);
@@ -3801,7 +3891,6 @@ VOID WaitPeerWNMNotifyRspTimeout(
 	PWNM_CTRL pWNMCtrl;
 	INT32 Ret;
 	BOOLEAN Cancelled;
-	printk("%s\n", __func__);
 
 	if (!WNMNotifyPeerEntry)
 		return;
@@ -3960,7 +4049,7 @@ VOID ReceiveWNMNotifyRsp(IN PRTMP_ADAPTER pAd,
 	UINT32 Len = 0;
 	INT32 Ret;
 	BOOLEAN IsFound = FALSE, Cancelled;
-	printk("%s\n", __func__);
+	/*printk("%s\n", __func__);*/
 
 	for (APIndex = 0; APIndex < MAX_MBSSID_NUM(pAd); APIndex++) {
 		if (MAC_ADDR_EQUAL(WNMFrame->Hdr.Addr3, pAd->ApCfg.MBSSID[APIndex].wdev.bssid)) {
@@ -3986,6 +4075,7 @@ VOID ReceiveWNMNotifyRsp(IN PRTMP_ADAPTER pAd,
 
 	if (!IsFound) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR, "Not found peer entry in list\n");
+		/*
 		{
 			unsigned char *tmp1 = (unsigned char *)WNMFrame->Hdr.Addr2;
 			unsigned char *tmp2;
@@ -3994,8 +4084,8 @@ VOID ReceiveWNMNotifyRsp(IN PRTMP_ADAPTER pAd,
 				tmp2 = (unsigned char *)WNMNotifyPeerEntry->PeerMACAddr;
 				printk("list=> "MACSTR"\n", MAC2STR(tmp2));
 			}
-			printk("\n");
 		}
+		*/
 		return;
 	}
 
@@ -4076,7 +4166,7 @@ static VOID SendWNMNotifyReq(
 	FrameLen += 1;
 
 	if (Event->EventType == 0) { /* remediation */
-		printk("remediation\n");
+		/*printk("remediation\n");*/
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[0] = 0xdd;
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[1] = 5 + Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReqLen;
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[2] = 0x50;
@@ -4089,7 +4179,7 @@ static VOID SendWNMNotifyReq(
 					   Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReqLen);
 		FrameLen += Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReqLen;
 	} else if (Event->EventType == 2) { /* remediation+service method */
-		printk("remediation with method\n");
+		/*printk("remediation with method\n");*/
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[0] = 0xdd;
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[1] = 5 + Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReqLen;
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[2] = 0x50;
@@ -4103,17 +4193,18 @@ static VOID SendWNMNotifyReq(
 		FrameLen += Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReqLen;
 	} else if (Event->EventType == 1) { /* deauth imminent notice */
 		MAC_TABLE_ENTRY  *pEntry;
-		printk("deauth imminent: %d\n", Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReqLen);
+		/*printk("deauth imminent: %d\n", Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReqLen);*/
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[0] = 0xdd;
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[1] = 5 + Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReqLen;
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[2] = 0x50;
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[3] = 0x6f;
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[4] = 0x9a;
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[5] = 0x01;
-		if ((VarLen+1) >= 3)
-			NdisMoveMemory(&WNMFrame->u.WNM_NOTIFY_REQ.Variable[6], Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReq,
-						   3);
-		else
+		if ((VarLen+1) >= 3) {
+			WNMFrame->u.WNM_NOTIFY_REQ.Variable[6] = Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReq[0];
+			WNMFrame->u.WNM_NOTIFY_REQ.Variable[7] = Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReq[1];
+			WNMFrame->u.WNM_NOTIFY_REQ.Variable[8] = Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReq[2];
+		} else
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
 				"Not have enough buffer size for WNMFrame->u.WNM_NOTIFY_REQ.Variable!\n");
 		WNMFrame->u.WNM_NOTIFY_REQ.Variable[9] = Event->u.WNM_NOTIFY_REQ_DATA.WNMNotifyReqLen - 3;
@@ -4145,7 +4236,7 @@ static VOID SendWNMNotifyReq(
 	}
 #endif
 	 else {
-		printk("no match event type:%d\n", Event->EventType);
+		/*printk("no match event type:%d\n", Event->EventType);*/
 		os_free_mem(Buf);
 		Buf = NULL;
 	}
@@ -4167,8 +4258,8 @@ VOID SendWNMNotifyConfirm(
 	PWNM_CTRL pWNMCtrl = &pAd->ApCfg.MBSSID[Event->ControlIndex].WNMCtrl;
 	INT32 Ret;
 	BOOLEAN Cancelled;
-	printk("%s\n", __func__);
-	printk("Receive WNM Notify Response Status:%d\n", Event->u.WNM_NOTIFY_RSP_DATA.WNMNotifyRsp[0]);
+	/*printk("Receive WNM Notify Response Status:%d\n",
+		Event->u.WNM_NOTIFY_RSP_DATA.WNMNotifyRsp[0]);*/
 	/* Delete BTM peer entry */
 	RTMP_SEM_EVENT_WAIT(&pWNMCtrl->WNMNotifyPeerListLock, Ret);
 	DlListForEachSafe(WNMNotifyPeerEntry, WNMNotifyPeerEntryTmp, &pWNMCtrl->WNMNotifyPeerList, WNM_NOTIFY_PEER_ENTRY, List) {

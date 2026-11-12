@@ -116,12 +116,13 @@ typedef enum _ENUM_LOC_MEAS_BW_T {
 
 /* LOC Measurement Preamble */
 typedef enum _ENUM_LOC_PREAMBLE {
-	LOC_PREAMBLE_INVALID = 0x0,
+	LOC_PREAMBLE_NO_PREFER = 0x0,
 	LOC_PREAMBLE_LEGACY  = 0x1,
 	LOC_PREAMBLE_HT      = 0x2,
 	LOC_PREAMBLE_VHT     = 0x4,
 	LOC_PREAMBLE_HE      = 0x8,
 	LOC_PREAMBLE_EHT     = 0x10,
+	LOC_PREAMBLE_INVALID = 0x20, // driver only
 } ENUM_LOC_PREAMBLE;
 
 /* LOC Support Protocol Type */
@@ -203,8 +204,10 @@ typedef struct _CMD_GET_LOC_CAP_T {
 	// if initiator supports LCR request. Applies to 2-sided LOC
 	UINT_8 u4LcrSupport;
 	// bit mask indicates what preamble
+	// 0: invalid (reserved), 1:legacy, 2:HT 3:VHT 4:HE 5:EHT
 	UINT_16 u4PreambleSupport;
 	// bit mask indicates what BW
+	// 0:5MHz, 1:10Mhz, 2:20Mhz, 3:40Mhz, 4:80Mhz, 5:160Mhz, 6:320Mhz
 	UINT_16 u4BwSupport;
 	UINT_16 u4AzBwSupport;
 	UINT_32 u4MinDeltaTimePerPacket;
@@ -212,6 +215,8 @@ typedef struct _CMD_GET_LOC_CAP_T {
 } CMD_GET_LOC_CAP_T, *P_CMD_GET_LOC_CAP_T;
 
 typedef struct     _LOC_CONFIG_T {
+	UINT_16 u2Wcid;                   /* WTBL index */
+	UINT_16 u2BurstBringForwardTime;  /* driver channel switch time estimation, unit: ms */
 	UINT_8 aucAddr[MAC_ADDR_LEN];     /* peer device mac address */
 	UINT_8 eType;                     /* enum ENUM_LOC_TYPE */
 	WIFI_CHANNEL_INFO_T rChannel;
@@ -234,6 +239,11 @@ typedef struct     _LOC_CONFIG_T {
 	UINT_8 ucASAP;
 	UINT_8 ucFtmMinDeltaTime;        // mc: UNIT:100us
 	UINT_8 ucReserved;               // 4 byte align
+	// bias compensate
+	UINT_32 u4BiasPsValueBW20;
+	UINT_32 u4BiasPsValueBW40;
+	UINT_32 u4BiasPsValueBW80;
+	UINT_32 u4BiasPsValueBW160;
 } LOC_CONFIG_T, *P_LOC_CONFIG_T;
 
 typedef struct _PASN_T {

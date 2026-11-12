@@ -362,7 +362,7 @@ INT build_owe_dh_ie(struct _RTMP_ADAPTER *ad,
 	INT extend_length = 0;
 	UCHAR ie = IE_WLAN_EXTENSION;
 	UCHAR ie_len = 0;
-	UCHAR ext_ie = IE_EXTENSION_ID_ECDH;
+	UCHAR ext_ie = EID_EXT_ECDH;
 	UINT16 g = group;
 	UINT pub_buf_length = 0;
 

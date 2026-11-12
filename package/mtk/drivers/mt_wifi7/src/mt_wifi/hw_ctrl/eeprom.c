@@ -191,37 +191,282 @@ INT rtmp_read_txpwr_from_eeprom(RTMP_ADAPTER *pAd)
 	Read BAND_SELECT_BAND from EEPROM
 */
 
-INT rtmp_read_bandinfo_from_eeprom(RTMP_ADAPTER *pAd)
+INT show_bandinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	UCHAR band_idx = hc_get_hw_band_idx(pAd);
-	USHORT value = 0, bandinfo = 0;
+	UINT16 BandSel = 0;
 
-	RT28xx_EEPROM_READ16(pAd, EEPROM_BAND_SELECT_BAND, value);
+	RTMP_GET_BAND_SELECT(pAd, &BandSel);
 
-	switch (band_idx) {
-	case BAND0:
-		bandinfo = (value & BAND_SELECT_BAND0_MASK) >> BAND_SELECT_BAND0_OFFSET;
-		break;
-	case BAND1:
-		bandinfo = (value & BAND_SELECT_BAND1_MASK) >> BAND_SELECT_BAND1_OFFSET;
-		break;
-	case BAND2:
-		bandinfo = (value & BAND_SELECT_BAND2_MASK) >> BAND_SELECT_BAND2_OFFSET;
-		break;
-	default:
-		break;
-	}
-
-	pAd->CommonCfg.BandSelBand = (UCHAR) bandinfo;
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "BAND_SELECT_BAND = %x\n", bandinfo);
-
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "BAND_SELECT_BAND = %x\n", BandSel);
 	return TRUE;
 }
 
-INT show_bandinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+VOID rtmp_read_eeprom_for_cal(
+	struct _RTMP_ADAPTER *mac_ad)
 {
-	rtmp_read_bandinfo_from_eeprom(pAd);
-	return TRUE;
+#ifdef PRE_CAL_TRX_SET2_SUPPORT
+	UINT16 PreCalSize;
+#endif /* PRE_CAL_TRX_SET2_SUPPORT */
+	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(mac_ad->hdev_ctrl);
+#if defined(PRE_CAL_TRX_SET2_SUPPORT) || \
+	defined(PRE_CAL_MT7915_SUPPORT) || defined(PRE_CAL_MT7986_SUPPORT) || \
+	defined(PRE_CAL_MT7981_SUPPORT) || defined(PRE_CAL_MT7916_SUPPORT) || \
+	defined(PRE_CAL_MT7990_SUPPORT) || defined(PRE_CAL_MT7992_SUPPORT) || \
+	defined(PRE_CAL_MT7993_SUPPORT) || defined(PRE_CAL_BLACKHAWK_SUPPORT)
+	UINT16 DoPreCal = 0;
+	UINT32 setPreCalTotal = 0;
+	USHORT setPreCalIdx = 0;
+	UINT32 sendLength = 0;
+#endif
+	struct physical_device *ph_dev = mac_ad->physical_dev;
+
+	MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "-->\n");
+
+	if (ops->eeinit) {
+#ifdef CAL_FREE_IC_SUPPORT
+		BOOLEAN bCalFree = FALSE;
+#endif
+		/* If we are run in Multicard mode */
+		ops->eeinit(mac_ad);
+#ifdef CAL_FREE_IC_SUPPORT
+		RTMP_CAL_FREE_IC_CHECK(mac_ad, bCalFree);
+		if (bCalFree) {
+			MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "Cal Free IC!!\n");
+			RTMP_CAL_FREE_DATA_GET(mac_ad);
+		} else {
+			MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+				"Non Cal Free IC!!\n");
+		}
+#endif	/* CAL_FREE_IC_SUPPORT */
+	}
+#ifdef PRE_CAL_MT7990_SUPPORT
+		if (IS_MT7990(mac_ad)) {
+			struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(mac_ad->hdev_ctrl);
+			UINT32 reg_val = 0;
+			UINT32 reg_val_is_2adie = 0;
+			UINT32 reg_val_2adie_triband = 0;
+
+			/* Check DoPreCal bits */
+			RTMP_IO_READ32(mac_ad->hdev_ctrl,
+				MT7990_CBTOP_GPIO_ADIE_COMBATION_STRAP_ADDR, &reg_val);
+
+			reg_val_is_2adie = (reg_val
+						& MT7990_CBTOP_GPIO_ADIE_COMBATION_STRAP_MASK) >>
+						MT7990_CBTOP_GPIO_ADIE_COMBATION_STRAP_SHIF;
+
+			reg_val_2adie_triband = (reg_val
+						& MT7990_CBTOP_GPIO_2ADIE_TRIBAND_STRAP_MASK) >>
+						MT7990_CBTOP_GPIO_2ADIE_TRIBAND_STRAP_SHIF;
+
+			if ((reg_val_is_2adie == MT7990_2ADIE_75_77)
+				|| (reg_val_is_2adie == MT7990_2ADIE_76_77)) {
+				if (reg_val_2adie_triband == MT7990_2ADIE_3BAND) {
+					cap->prek_ee_info.pre_cal_total_size =
+						cap->prek_ee_info.pre_cal_total_size_2adie;
+					MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
+						"2Die modify group cal size\n");
+				}
+			}
+			RT28xx_EEPROM_READ16(mac_ad, PRECAL_INDICATION_BYTE, DoPreCal);
+			MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+				"\x1b[34m EEPROM 0x%2x %x\x1b[m\n",
+				PRECAL_INDICATION_BYTE, DoPreCal);
+			if (ph_dev->E2pAccessMode == E2P_FLASH_MODE ||
+				ph_dev->E2pAccessMode == E2P_BIN_MODE) {
+				if (DoPreCal & (1 << GROUP_PRECAL_INDN_BIT)) {
+					MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+					"Group Pre-Cal finished, load Group Pre-Cal data\n");
+					setPreCalTotal = cap->prek_ee_info.pre_cal_total_size;
+					while (setPreCalTotal > 0) {
+						sendLength =
+							(setPreCalTotal >= PRE_CAL_SET_MAX_LENGTH) ?
+							PRE_CAL_SET_MAX_LENGTH : setPreCalTotal;
+						MtCmdSetGroupPreCal_7990(
+							mac_ad, setPreCalIdx, sendLength);
+						MTWF_DBG(mac_ad,
+							DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+							"idx=%d,sendLength=%d,remainedLength=%d\n",
+							setPreCalIdx, sendLength, setPreCalTotal);
+						setPreCalIdx++;
+						setPreCalTotal -= sendLength;
+					}
+				}
+				if (DoPreCal & (1 << DPD5G_PRECAL_INDN_BIT)) {
+					MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+						"DPD 5G Pre-Cal finished!\n");
+				}
+				if (DoPreCal & (1 << DPD6G_PRECAL_INDN_BIT)) {
+					MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+						"DPD 6G Pre-Cal finished!\n");
+				}
+				if (DoPreCal & (1 << DPD2G_PRECAL_INDN_BIT)) {
+					MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+						"DPD 2G Pre-Cal finished!\n");
+				}
+			}
+		}
+#endif /* PRE_CAL_MT7990_SUPPORT */
+
+#ifdef PRE_CAL_MT7992_SUPPORT
+		if (IS_MT7992(mac_ad)) {
+			struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(mac_ad->hdev_ctrl);
+
+			/* Check DoPreCal bits */
+			RT28xx_EEPROM_READ16(mac_ad, PRECAL_INDICATION_BYTE, DoPreCal);
+			MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+				"\x1b[34m EEPROM 0x%2x %x\x1b[m\n",
+				PRECAL_INDICATION_BYTE, DoPreCal);
+			if (ph_dev->E2pAccessMode == E2P_FLASH_MODE ||
+				ph_dev->E2pAccessMode == E2P_BIN_MODE) {
+				if (DoPreCal & (1 << GROUP_PRECAL_INDN_BIT)) {
+					MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+					"Group Pre-Cal finished, load Group Pre-Cal data\n");
+					setPreCalTotal = cap->prek_ee_info.pre_cal_total_size;
+					while (setPreCalTotal > 0) {
+						sendLength =
+							(setPreCalTotal >= PRE_CAL_SET_MAX_LENGTH) ?
+							PRE_CAL_SET_MAX_LENGTH : setPreCalTotal;
+						MtCmdSetGroupPreCal_7992(
+							mac_ad, setPreCalIdx, sendLength);
+						MTWF_DBG(mac_ad,
+							DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+							"idx=%d,sendLength=%d,remainedLength=%d\n",
+							setPreCalIdx, sendLength, setPreCalTotal);
+						setPreCalIdx++;
+						setPreCalTotal -= sendLength;
+					}
+				}
+				if (DoPreCal & (1 << DPD5G_PRECAL_INDN_BIT)) {
+					MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+						"DPD 5G Pre-Cal finished!\n");
+				}
+				if (DoPreCal & (1 << DPD2G_PRECAL_INDN_BIT)) {
+					MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+						"DPD 2G Pre-Cal finished!\n");
+				}
+			}
+		}
+#endif /* PRE_CAL_MT7992_SUPPORT */
+
+#ifdef PRE_CAL_MT7993_SUPPORT
+		if (IS_MT7993(mac_ad)) {
+			struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(mac_ad->hdev_ctrl);
+
+			/* Check DoPreCal bits */
+			RT28xx_EEPROM_READ16(mac_ad, PRECAL_INDICATION_BYTE, DoPreCal);
+			MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+				"\x1b[34m EEPROM 0x%2x %x\x1b[m\n",
+				PRECAL_INDICATION_BYTE, DoPreCal);
+			if (ph_dev->E2pAccessMode == E2P_FLASH_MODE ||
+				ph_dev->E2pAccessMode == E2P_BIN_MODE) {
+				if (DoPreCal & (1 << GROUP_PRECAL_INDN_BIT)) {
+					MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+					"Group Pre-Cal finished, load Group Pre-Cal data\n");
+					setPreCalTotal = cap->prek_ee_info.pre_cal_total_size;
+					while (setPreCalTotal > 0) {
+						sendLength =
+							(setPreCalTotal >= PRE_CAL_SET_MAX_LENGTH) ?
+							PRE_CAL_SET_MAX_LENGTH : setPreCalTotal;
+						MtCmdSetGroupPreCal(
+							mac_ad, setPreCalIdx, sendLength);
+						MTWF_DBG(mac_ad,
+							DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+							"idx=%d,sendLength=%d,remainedLength=%d\n",
+							setPreCalIdx, sendLength, setPreCalTotal);
+						setPreCalIdx++;
+						setPreCalTotal -= sendLength;
+					}
+				}
+				if (DoPreCal & (1 << DPD5G_PRECAL_INDN_BIT)) {
+					MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+						"DPD 5G Pre-Cal finished!\n");
+				}
+				if (DoPreCal & (1 << DPD2G_PRECAL_INDN_BIT)) {
+					MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+						"DPD 2G Pre-Cal finished!\n");
+				}
+			}
+		}
+#endif /* PRE_CAL_MT7993_SUPPORT */
+
+
+#ifdef PRE_CAL_TRX_SET2_SUPPORT
+
+	PreCalSize = PRE_CAL_SIZE_ONE_CARD;
+
+	/* Check DoPreCal bits */
+	RT28xx_EEPROM_READ16(mac_ad, 0x52, DoPreCal);
+
+	MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+			 "\x1b[34m EEPROM 0x52 %x\x1b[m\n", DoPreCal);
+
+	/* Pre Cal only supports Bin or Flash Mode */
+	if (PD_GET_E2P_ACCESS_MODE(mac_ad->physical_dev) == E2P_FLASH_MODE
+		|| PD_GET_E2P_ACCESS_MODE(mac_ad->physical_dev) == E2P_BIN_MODE) {
+	/* Restore when RLM cache is empty */
+		if (!rlmCalCacheDone(mac_ad->rlmCalCache) && (DoPreCal & (1 << 2))) {
+			INT32 ret = 0;
+			INT32 ret_cal_data = NDIS_STATUS_SUCCESS;
+			ret = os_alloc_mem(mac_ad,
+				&mac_ad->PreCalReStoreBuffer, PreCalSize);/* Allocate 16K buffer*/
+
+			if (ret != NDIS_STATUS_SUCCESS) {
+				MTWF_DBG(mac_ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
+				"\x1b[42m Not enough memory for pre-cal restored buffer!!\x1b[m\n");
+			} else {
+				/* Read pre-cal data from flash and store to pre-cal buffer*/
+#ifdef RTMP_FLASH_SUPPORT
+				if (PD_GET_E2P_ACCESS_MODE(mac_ad->physical_dev) == E2P_FLASH_MODE)
+					RtmpFlashRead(mac_ad->hdev_ctrl,
+						mac_ad->PreCalReStoreBuffer,
+						get_dev_eeprom_offset(ph_dev) + PRECALPART_OFFSET,
+						PreCalSize);
+#endif /* RTMP_FLASH_SUPPORT */
+				if (PD_GET_E2P_ACCESS_MODE(mac_ad->physical_dev) == E2P_BIN_MODE) {
+					ret_cal_data = rtmp_cal_load_from_bin(
+						mac_ad, mac_ad->PreCalReStoreBuffer,
+						get_dev_eeprom_offset(ph_dev) + PRECALPART_OFFSET,
+						PreCalSize);
+
+					if (ret_cal_data != NDIS_STATUS_SUCCESS) {
+						/* Erase DoPreCal bit */
+						DoPreCal &= ~(1 << 2);
+						RT28xx_EEPROM_WRITE16(mac_ad, 0x52, DoPreCal);
+						MTWF_DBG(mac_ad,
+							DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
+							"Reset EEPROM 0x52[2] bit");
+						MTWF_DBG(mac_ad,
+							DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
+							", Let FW do On-line Calibration\n");
+					}
+				}
+
+				if (ret_cal_data == NDIS_STATUS_SUCCESS)
+					ret = MtCmdPreCalReStoreProc(mac_ad,
+						(INT32 *)mac_ad->PreCalReStoreBuffer);
+			}
+		}
+	} else {
+		/* Force Erase DoPreCal bit for any mode other than Bin & Flash*/
+		DoPreCal &= ~(1 << 2);
+		RT28xx_EEPROM_WRITE16(mac_ad, 0x52, DoPreCal);
+	}
+#endif /* PRE_CAL_TRX_SET2_SUPPORT */
+
+#ifdef MT_DFS_SUPPORT
+	/*	Dynamically enable or disable DFS calibration in firmware.
+		Must be performed before power on calibration*/
+	DfsSetCalibration(mac_ad, mac_ad->CommonCfg.DfsParameter.DisableDfsCal);
+#endif
+#ifdef MT_MAC
+	/*Send EEprom parameter to FW*/
+#ifdef CONFIG_ATE
+	if (!ATE_ON(mac_ad))
+#endif
+	{
+		MtCmdEfusBufferModeSet(mac_ad, PD_GET_EEPROM_TYPE(ph_dev));
+	}
+#endif /* MT_MAC */
 }
 
 /*
@@ -243,291 +488,32 @@ INT show_bandinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	========================================================================
 */
 INT NICReadEEPROMParameters(
-	RTMP_ADAPTER *pAd, RTMP_STRING *mac_addr, BOOLEAN is_cal)
+	RTMP_ADAPTER *pAd, RTMP_STRING *mac_addr)
 {
 	EEPROM_VERSION_STRUC Version = {0};
 	EEPROM_ANTENNA_STRUC Antenna;
-	UINT16 BandSel = 0;
 #ifdef MAC_ADDR_ADJACENT_CHK
 	u8 MaxBands = PD_GET_BAND_NUM(pAd->physical_dev);
 #endif /* MAC_ADDR_ADJACENT_CHK */
-
 	USHORT  Addr01 = 0, Addr23 = 0, Addr45 = 0;
-#ifdef PRE_CAL_TRX_SET2_SUPPORT
-	UINT16 PreCalSize;
-#endif /* PRE_CAL_TRX_SET2_SUPPORT */
-#if defined(PRE_CAL_TRX_SET2_SUPPORT) || defined(PRE_CAL_MT7915_SUPPORT) || \
-	defined(PRE_CAL_MT7986_SUPPORT) || defined(PRE_CAL_MT7981_SUPPORT) || \
-	defined(PRE_CAL_MT7916_SUPPORT) || defined(PRE_CAL_MT7990_SUPPORT) || \
-	defined(PRE_CAL_MT7992_SUPPORT) || defined(PRE_CAL_MT7993_SUPPORT)
-	UINT16 DoPreCal = 0;
-#endif /* PRE_CAL_TRX_SET2_SUPPORT */
-	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
-
-#if defined(PRE_CAL_TRX_SET2_SUPPORT) || \
-	defined(PRE_CAL_MT7915_SUPPORT) || defined(PRE_CAL_MT7986_SUPPORT) || \
-	defined(PRE_CAL_MT7981_SUPPORT) || defined(PRE_CAL_MT7916_SUPPORT) || \
-	defined(PRE_CAL_MT7990_SUPPORT) || defined(PRE_CAL_MT7992_SUPPORT) || \
-	defined(PRE_CAL_MT7993_SUPPORT)
-	UINT32 setPreCalTotal = 0;
-	USHORT setPreCalIdx = 0;
-	UINT32 sendLength = 0;
-#endif
 	struct physical_device *ph_dev = pAd->physical_dev;
+	UINT16 BandSel = 0;
+	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
 
 	os_zero_mem(&Antenna, sizeof(EEPROM_ANTENNA_STRUC));
 
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "-->\n");
-
-	if (ops->eeinit) {
-#if defined(WCX_SUPPORT)
-		/* do nothing */
-#else
-#ifdef CAL_FREE_IC_SUPPORT
-		BOOLEAN bCalFree = FALSE;
-#endif
-		/* If we are run in Multicard mode */
-		ops->eeinit(pAd);
-		RTMP_GET_BAND_SELECT(pAd, &BandSel);
-#ifdef CAL_FREE_IC_SUPPORT
-		RTMP_CAL_FREE_IC_CHECK(pAd, bCalFree);
-		if (bCalFree) {
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "Cal Free IC!!\n");
-			RTMP_CAL_FREE_DATA_GET(pAd);
-		} else {
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-				"Non Cal Free IC!!\n");
-		}
-#endif	/* CAL_FREE_IC_SUPPORT */
-#endif /*WCX_SUPPORT */
-
-		/* Merge RF parameters in Effuse to E2p buffer */
-		if (ops->merge_RF_lock_parameter != NULL)
-			ops->merge_RF_lock_parameter(pAd);
-
-		/* Replace Country code and Country Region in Profile by Effuse content */
-		if (ops->Config_Effuse_Country != NULL)
-			ops->Config_Effuse_Country(pAd);
-
-	}
-#ifdef PRE_CAL_MT7990_SUPPORT
-		if (IS_MT7990(pAd)) {
-			struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-			struct physical_device *ph_dev = pAd->physical_dev;
-			UINT32 reg_val = 0;
-			UINT32 reg_val_is_2adie = 0;
-			UINT32 reg_val_2adie_triband = 0;
-			/* Check DoPreCal bits */
-			RTMP_IO_READ32(pAd->hdev_ctrl, MT7990_CBTOP_GPIO_ADIE_COMBATION_STRAP_ADDR, &reg_val);
-
-			reg_val_is_2adie = (reg_val & MT7990_CBTOP_GPIO_ADIE_COMBATION_STRAP_MASK) >>
-			MT7990_CBTOP_GPIO_ADIE_COMBATION_STRAP_SHIF;
-
-			reg_val_2adie_triband = (reg_val & MT7990_CBTOP_GPIO_2ADIE_TRIBAND_STRAP_MASK) >>
-			MT7990_CBTOP_GPIO_2ADIE_TRIBAND_STRAP_SHIF;
-
-			if ((reg_val_is_2adie == MT7990_2ADIE_75_77) || (reg_val_is_2adie == MT7990_2ADIE_76_77)) {
-				if (reg_val_2adie_triband == MT7990_2ADIE_3BAND) {
-					cap->prek_ee_info.pre_cal_total_size = cap->prek_ee_info.pre_cal_total_size_2adie;
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
-						"2Die modify group cal size\n");
-				}
-			}
-			RT28xx_EEPROM_READ16(pAd, PRECAL_INDICATION_BYTE, DoPreCal);
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-				"\x1b[34m EEPROM 0x%2x %x\x1b[m\n", PRECAL_INDICATION_BYTE, DoPreCal);
-			if (ph_dev->E2pAccessMode == E2P_FLASH_MODE ||
-				ph_dev->E2pAccessMode == E2P_BIN_MODE) {
-				if (DoPreCal & (1 << GROUP_PRECAL_INDN_BIT)) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-						"Group Pre-Cal finished, load Group Pre-Cal data\n");
-					setPreCalTotal = cap->prek_ee_info.pre_cal_total_size;
-					while (setPreCalTotal > 0) {
-						sendLength = (setPreCalTotal >= PRE_CAL_SET_MAX_LENGTH) ?
-									PRE_CAL_SET_MAX_LENGTH : setPreCalTotal;
-						MtCmdSetGroupPreCal_7990(pAd, setPreCalIdx, sendLength);
-						MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-							"idx=%d, sendLength=%d, remainedLength=%d\n",
-							setPreCalIdx, sendLength, setPreCalTotal);
-						setPreCalIdx++;
-						setPreCalTotal -= sendLength;
-					}
-				}
-				if (DoPreCal & (1 << DPD5G_PRECAL_INDN_BIT)) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-						"DPD 5G Pre-Cal finished!\n");
-				}
-				if (DoPreCal & (1 << DPD6G_PRECAL_INDN_BIT)) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-						"DPD 6G Pre-Cal finished!\n");
-				}
-				if (DoPreCal & (1 << DPD2G_PRECAL_INDN_BIT)) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-						"DPD 2G Pre-Cal finished!\n");
-				}
-			}
-		}
-#endif /* PRE_CAL_MT7990_SUPPORT */
-
-#ifdef PRE_CAL_MT7992_SUPPORT
-		if (IS_MT7992(pAd)) {
-			struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-			struct physical_device *ph_dev = pAd->physical_dev;
-			/* Check DoPreCal bits */
-			RT28xx_EEPROM_READ16(pAd, PRECAL_INDICATION_BYTE, DoPreCal);
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-				"\x1b[34m EEPROM 0x%2x %x\x1b[m\n", PRECAL_INDICATION_BYTE, DoPreCal);
-			if (ph_dev->E2pAccessMode == E2P_FLASH_MODE ||
-				ph_dev->E2pAccessMode == E2P_BIN_MODE) {
-				if (DoPreCal & (1 << GROUP_PRECAL_INDN_BIT)) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-						"Group Pre-Cal finished, load Group Pre-Cal data\n");
-					setPreCalTotal = cap->prek_ee_info.pre_cal_total_size;
-					while (setPreCalTotal > 0) {
-						sendLength = (setPreCalTotal >= PRE_CAL_SET_MAX_LENGTH) ?
-									PRE_CAL_SET_MAX_LENGTH : setPreCalTotal;
-						MtCmdSetGroupPreCal_7992(pAd, setPreCalIdx, sendLength);
-						MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-							"idx=%d, sendLength=%d, remainedLength=%d\n",
-							setPreCalIdx, sendLength, setPreCalTotal);
-						setPreCalIdx++;
-						setPreCalTotal -= sendLength;
-					}
-				}
-				if (DoPreCal & (1 << DPD5G_PRECAL_INDN_BIT)) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-						"DPD 5G Pre-Cal finished!\n");
-				}
-				if (DoPreCal & (1 << DPD2G_PRECAL_INDN_BIT)) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-						"DPD 2G Pre-Cal finished!\n");
-				}
-			}
-		}
-#endif /* PRE_CAL_MT7992_SUPPORT */
-
-#ifdef PRE_CAL_MT7993_SUPPORT
-		if (IS_MT7993(pAd)) {
-			struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-			struct physical_device *ph_dev = pAd->physical_dev;
-			/* Check DoPreCal bits */
-			RT28xx_EEPROM_READ16(pAd, PRECAL_INDICATION_BYTE, DoPreCal);
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-				"\x1b[34m EEPROM 0x%2x %x\x1b[m\n", PRECAL_INDICATION_BYTE, DoPreCal);
-			if (ph_dev->E2pAccessMode == E2P_FLASH_MODE ||
-				ph_dev->E2pAccessMode == E2P_BIN_MODE) {
-				if (DoPreCal & (1 << GROUP_PRECAL_INDN_BIT)) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-						"Group Pre-Cal finished, load Group Pre-Cal data\n");
-					setPreCalTotal = cap->prek_ee_info.pre_cal_total_size;
-					while (setPreCalTotal > 0) {
-						sendLength = (setPreCalTotal >= PRE_CAL_SET_MAX_LENGTH) ?
-									PRE_CAL_SET_MAX_LENGTH : setPreCalTotal;
-						MtCmdSetGroupPreCal_7993(pAd, setPreCalIdx, sendLength);
-						MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-							"idx=%d, sendLength=%d, remainedLength=%d\n",
-							setPreCalIdx, sendLength, setPreCalTotal);
-						setPreCalIdx++;
-						setPreCalTotal -= sendLength;
-					}
-				}
-				if (DoPreCal & (1 << DPD5G_PRECAL_INDN_BIT)) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-						"DPD 5G Pre-Cal finished!\n");
-				}
-				if (DoPreCal & (1 << DPD2G_PRECAL_INDN_BIT)) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-						"DPD 2G Pre-Cal finished!\n");
-				}
-			}
-		}
-#endif /* PRE_CAL_MT7993_SUPPORT */
-
-
-#ifdef PRE_CAL_TRX_SET2_SUPPORT
-
-	PreCalSize = PRE_CAL_SIZE_ONE_CARD;
-
-	/* Check DoPreCal bits */
-	RT28xx_EEPROM_READ16(pAd, 0x52, DoPreCal);
-
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-			 "\x1b[34m EEPROM 0x52 %x\x1b[m\n", DoPreCal);
-
-	/* Pre Cal only supports Bin or Flash Mode */
-	if (PD_GET_E2P_ACCESS_MODE(pAd->physical_dev) == E2P_FLASH_MODE
-		|| PD_GET_E2P_ACCESS_MODE(pAd->physical_dev) == E2P_BIN_MODE) {
-	/* Restore when RLM cache is empty */
-		if (!rlmCalCacheDone(pAd->rlmCalCache) && (DoPreCal & (1 << 2))) {
-			INT32 ret = 0;
-			INT32 ret_cal_data = NDIS_STATUS_SUCCESS;
-			ret = os_alloc_mem(pAd, &pAd->PreCalReStoreBuffer, PreCalSize);/* Allocate 16K buffer*/
-
-			if (ret != NDIS_STATUS_SUCCESS) {
-				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
-						 "\x1b[42m Not enough memory for pre-cal restored buffer!!\x1b[m\n");
-			} else {
-				/* Read pre-cal data from flash and store to pre-cal buffer*/
-#ifdef RTMP_FLASH_SUPPORT
-				if (PD_GET_E2P_ACCESS_MODE(pAd->physical_dev) == E2P_FLASH_MODE)
-					RtmpFlashRead(pAd->hdev_ctrl, pAd->PreCalReStoreBuffer,
-							get_dev_eeprom_offset(pAd) + PRECALPART_OFFSET, PreCalSize);
-#endif /* RTMP_FLASH_SUPPORT */
-				if (PD_GET_E2P_ACCESS_MODE(pAd->physical_dev) == E2P_BIN_MODE) {
-					ret_cal_data = rtmp_cal_load_from_bin(pAd, pAd->PreCalReStoreBuffer,
-							get_dev_eeprom_offset(pAd) + PRECALPART_OFFSET, PreCalSize);
-
-					if (ret_cal_data != NDIS_STATUS_SUCCESS) {
-						/* Erase DoPreCal bit */
-						DoPreCal &= ~(1 << 2);
-						RT28xx_EEPROM_WRITE16(pAd, 0x52, DoPreCal);
-
-						MTWF_DBG(pAd,
-						DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
-						"Reset EEPROM 0x52[2] bit, Let FW do On-line Calibration\n");
-					}
-				}
-
-				if (ret_cal_data == NDIS_STATUS_SUCCESS)
-					ret = MtCmdPreCalReStoreProc(pAd, (INT32 *)pAd->PreCalReStoreBuffer);
-			}
-		}
-	} else {
-		/* Force Erase DoPreCal bit for any mode other than Bin & Flash*/
-		DoPreCal &= ~(1 << 2);
-		RT28xx_EEPROM_WRITE16(pAd, 0x52, DoPreCal);
-	}
-#endif /* PRE_CAL_TRX_SET2_SUPPORT */
-
-#ifdef MT_DFS_SUPPORT	/*Dynamically enable or disable DFS calibration in firmware. Must be performed before power on calibration*/
-	DfsSetCalibration(pAd, pAd->CommonCfg.DfsParameter.DisableDfsCal);
-#endif
-#ifdef MT_MAC
-	/*Send EEprom parameter to FW*/
-#ifdef CONFIG_ATE
-
-	if (!ATE_ON(pAd))
-#endif
-	{
-#ifdef	CONNAC_EFUSE_FORMAT_SUPPORT
-		rtmp_eeprom_info_extract(pAd);
-#endif /*#ifdef	CONNAC_EFUSE_FORMAT_SUPPORT*/
-
-		/*configure PA/LNA setting by efuse*/
-		chip_pa_lna_set(pAd, ph_dev->EEPROMImage);
-		/*configure TSSI sestting by efuse*/
-		chip_tssi_set(pAd, ph_dev->EEPROMImage);
-		if (is_cal)
-			MtCmdEfusBufferModeSet(pAd, PD_GET_EEPROM_TYPE(pAd->physical_dev));
-		else
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_NOTICE,
-				"mac efuse ready done, ignore efuse set to fw.\n");
-	}
-
-#endif /* MT_MAC */
 	/* Read MAC setting from EEPROM and record as permanent MAC address */
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
 		"Initialize MAC Address from E2PROM\n");
+
+	RTMP_GET_BAND_SELECT(pAd, &BandSel);
+
+	/* Replace Country code and Country Region in Profile by Effuse content */
+	if (ops && ops->Config_Effuse_Country)
+		ops->Config_Effuse_Country(pAd);
+	else
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_NOTICE,
+			"No Config_Effuse_Country hook api, check.\n");
 
 	if (hc_get_hw_band_idx(pAd) == BAND0) {
 		RT28xx_EEPROM_READ16(pAd, EEPROM_BAND0_MAC0, Addr01);
@@ -664,7 +650,6 @@ INT NICReadEEPROMParameters(
 	rtmp_read_led_setting_from_eeprom(pAd);
 #endif /* LED_CONTROL_SUPPORT */
 	rtmp_read_txpwr_from_eeprom(pAd);
-	rtmp_read_bandinfo_from_eeprom(pAd);
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
 		"pAd->Antenna.field.BoardType = %d\n",
 		pAd->Antenna.field.BoardType);
@@ -673,15 +658,6 @@ INT NICReadEEPROMParameters(
 }
 
 #ifdef	CONNAC_EFUSE_FORMAT_SUPPORT
-void rtmp_eeprom_info_extract(RTMP_ADAPTER *pAd)
-{
-	struct _RTMP_CHIP_OP *chip_ops = hc_get_chip_ops(pAd->hdev_ctrl);
-	struct physical_device *ph_dev = pAd->physical_dev;
-
-	if (chip_ops->eeprom_extract) {
-		chip_ops->eeprom_extract(pAd, (VOID *)ph_dev->EEPROMImage);
-	}
-}
 
 NDIS_STATUS rtmp_eeprom_Sys_update(
 	RTMP_ADAPTER * pAd,
@@ -1022,21 +998,16 @@ INT32 show_UpdateEfuse_Example(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 static NDIS_STATUS rtmp_ee_bin_init(PRTMP_ADAPTER pAd)
 {
-#if defined(PRE_CAL_MT7915_SUPPORT) || defined(PRE_CAL_MT7986_SUPPORT) || \
-		defined(PRE_CAL_MT7916_SUPPORT) || defined(PRE_CAL_MT7981_SUPPORT) || \
-		defined(PRE_CAL_BELLWETHER_SUPPORT) || defined(PRE_CAL_MT7990_SUPPORT) || \
-		defined(PRE_CAL_MT7992_SUPPORT) || defined(PRE_CAL_MT7993_SUPPORT)
 	struct physical_device *ph_dev = pAd->physical_dev;
 
 	if (ph_dev->EEPROMImage == NULL) {
-		os_alloc_mem(pAd, &ph_dev->EEPROMImage, get_dev_eeprom_size(pAd));
+		os_alloc_mem(pAd, &ph_dev->EEPROMImage, get_dev_eeprom_size(ph_dev));
 		if (ph_dev->EEPROMImage == NULL) {
 			MTWF_DBG(pAd, DBG_CAT_FW, CATHW_EEPROM, DBG_LVL_ERROR,
 				"Allocate memory for ph_dev->EEPROMImage failed!\n");
 			return NDIS_STATUS_FAILURE;
 		}
 	}
-#endif
 
 	rtmp_ee_load_from_bin(pAd);
 #ifdef PRE_CAL_TRX_SET1_SUPPORT
@@ -1086,48 +1057,15 @@ static NDIS_STATUS rtmp_ee_bin_init(PRTMP_ADAPTER pAd)
 					"bDPDReloaded = false.\n");
 	}
 #endif /* PRE_CAL_TRX_SET1_SUPPORT */
-#if defined(PRE_CAL_MT7915_SUPPORT) || defined(PRE_CAL_MT7986_SUPPORT) || \
-	defined(PRE_CAL_MT7916_SUPPORT) || defined(PRE_CAL_MT7981_SUPPORT) || \
-	defined(PRE_CAL_BELLWETHER_SUPPORT) || defined(PRE_CAL_MT7990_SUPPORT) || \
-	defined(PRE_CAL_MT7992_SUPPORT) || defined(PRE_CAL_MT7993_SUPPORT)
-	{
-	if (IS_MT7990(pAd) ||
-		IS_MT7992(pAd) ||
-		IS_MT7993(pAd)) {
-		struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-		USHORT prek_ee_offset = cap->EEPROM_DEFAULT_BIN_SIZE + cap->prek_ee_info.info_size;
-		UINT32 dpdk_ee_offset = prek_ee_offset + cap->prek_ee_info.pre_cal_total_size;
-		struct physical_device *ph_dev = pAd->physical_dev;
 
-		pAd->PreCalImageInfo = ph_dev->EEPROMImage + cap->EEPROM_DEFAULT_BIN_SIZE;
-		pAd->PreCalImage     = ph_dev->EEPROMImage + prek_ee_offset;
-		pAd->TxDPDImage      = ph_dev->EEPROMImage + dpdk_ee_offset;
-		MTWF_DBG(pAd, DBG_CAT_FW, CATHW_EEPROM, DBG_LVL_INFO,
-			"\x1b[42m[EEPROMImage - PreCalImageInfo - PreCalImage - TxDPDImage]\x1b[m\n"
-			"\x1b[42m[0x%p - 0x%p - 0x%p - 0x%p]\x1b[m\n",
-			ph_dev->EEPROMImage, pAd->PreCalImageInfo,
-			pAd->PreCalImage, pAd->TxDPDImage);
-		}
-	}
-#endif
-
-	{
-		struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-		struct physical_device *ph_dev = pAd->physical_dev;
-		USHORT rxgaincal_offset = cap->rxgaincal_ofst;
-
-		pAd->RXGainCal = ph_dev->EEPROMImage + rxgaincal_offset;
-		MTWF_DBG(pAd, DBG_CAT_FW, CATHW_EEPROM, DBG_LVL_INFO,
-				"\x1b[42m[EEPROMImage - RXGainCal]\x1b[m\n"
-				 "\x1b[42m[0x%p - 0x%p]\x1b[m\n",
-				  ph_dev->EEPROMImage, pAd->RXGainCal);
-	}
+	if (ph_dev->chip_op->prek_preinit)
+		ph_dev->chip_op->prek_preinit(pAd);
 
 	return NDIS_STATUS_SUCCESS;
 }
 
-extern UINT32 get_dev_eeprom_size(VOID *ad);
-extern UINT32 get_dev_eeprom_offset(VOID *ad);
+extern UINT32 get_dev_eeprom_size(VOID *pvPhDev);
+extern UINT32 get_dev_eeprom_offset(VOID *pvPhDev);
 
 static NDIS_STATUS rtmp_ee_fr_host(
 	struct _RTMP_ADAPTER *ad,
@@ -1205,131 +1143,6 @@ static NDIS_STATUS rtmp_ee_fr_mcu(
 	return ret;
 }
 #endif /* RTMP_EFUSE_SUPPORT */
-
-INT RtmpChipOpsEepromHook(RTMP_ADAPTER *pAd, INT forceMode)
-{
-	RTMP_CHIP_OP *pChipOps = hc_get_chip_ops(pAd->hdev_ctrl);
-	UCHAR e2p_type;
-	UCHAR e2p_default = 0;
-	EEPROM_CONTROL *pE2pCtrl = NULL;
-	RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-	struct physical_device *ph_dev = pAd->physical_dev;
-
-	if (RTMP_TEST_FLAG(pAd, fRTMP_ADAPTER_NIC_NOT_EXIST))
-		return -1;
-
-	pE2pCtrl = PD_GET_E2P_CTRL_PTR(ph_dev);
-#ifdef RTMP_EFUSE_SUPPORT
-	efuse_probe(pAd);
-#endif /* RTMP_EFUSE_SUPPORT */
-
-	if (forceMode != E2P_NONE && forceMode < NUM_OF_E2P_MODE) {
-		e2p_type = forceMode;
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-			"forceMode: %d\n", e2p_type);
-	} else {
-		e2p_type = PD_GET_E2P_ACCESS_MODE(ph_dev);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-			"e2p_type=%d\n", e2p_type);
-
-		/* If e2p_type is out of range, get the default mode */
-		e2p_type =
-			((e2p_type != 0) && (e2p_type < NUM_OF_E2P_MODE)) ? e2p_type : e2p_default;
-
-#ifdef RTMP_EFUSE_SUPPORT
-		if (e2p_type != E2P_EFUSE_MODE)
-			PD_SET_USE_EFUSE(ph_dev, FALSE);
-#endif /* RTMP_EFUSE_SUPPORT */
-
-	}
-
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-		"E2P type(%d), E2pAccessMode = %d, E2P default = %d\n",
-		e2p_type, PD_GET_E2P_ACCESS_MODE(ph_dev), e2p_default);
-	PD_SET_EEPROM_TYPE(ph_dev, (e2p_type == E2P_EFUSE_MODE ||
-		e2p_type == E2P_EEPROM_MODE) ? EEPROM_EFUSE : EEPROM_FLASH);
-	pE2pCtrl->e2pCurMode = e2p_type;
-
-	if (ph_dev->EEPROMImage == NULL) {
-		os_alloc_mem(pAd, &ph_dev->EEPROMImage,
-				(get_dev_eeprom_size(pAd) > cap->EFUSE_BUFFER_CONTENT_SIZE) ?
-				 get_dev_eeprom_size(pAd) : cap->EFUSE_BUFFER_CONTENT_SIZE);
-		if (ph_dev->EEPROMImage == NULL) {
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
-				"Allocate memory for ph_dev->EEPROMImage failed, please check!\n");
-		}
-	}
-
-	switch (e2p_type) {
-	case E2P_EEPROM_MODE: {
-		pChipOps->eeinit = rtmp_ee_i2c_eeprom_init;
-		pChipOps->eeread = rtmp_ee_i2c_eeprom_read16;
-		pChipOps->eewrite = rtmp_ee_i2c_eeprom_write16;
-		pChipOps->ee_gen_cmd = rtmp_ee_fr_mcu;
-
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "NVM is I2C_EEPROM mode\n");
-		break;
-	}
-
-	case E2P_BIN_MODE: {
-		pChipOps->eeinit = rtmp_ee_bin_init;
-		pChipOps->eeread = rtmp_ee_bin_read16;
-		pChipOps->eewrite = rtmp_ee_bin_write16;
-		pChipOps->eeread_range = rtmp_ee_bin_read_with_range;
-		pChipOps->eewrite_range = rtmp_ee_bin_write_with_range;
-		pChipOps->ee_gen_cmd = rtmp_ee_fr_host;
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "NVM is BIN mode\n");
-		break;
-	}
-
-#ifdef RTMP_FLASH_SUPPORT
-
-	case E2P_FLASH_MODE: {
-		pChipOps->eeinit = rtmp_nv_init;
-		pChipOps->eeread = rtmp_ee_flash_read;
-		pChipOps->eewrite = rtmp_ee_flash_write;
-		pChipOps->eeread_range = rtmp_ee_flash_read_with_range;
-		pChipOps->eewrite_range = rtmp_ee_flash_write_with_range;
-		pChipOps->ee_gen_cmd = rtmp_ee_fr_host;
-
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-			"NVM is FLASH mode. dev_idx [%d] FLASH OFFSET [0x%X]\n",
-			pAd->dev_idx, get_dev_eeprom_offset(pAd));
-		break;
-	}
-
-#endif /* RTMP_FLASH_SUPPORT */
-#ifdef RTMP_EFUSE_SUPPORT
-	case E2P_EFUSE_MODE:
-		if (PD_GET_USE_EFUSE(ph_dev)) {
-			pChipOps->eeinit = eFuse_init;
-			pChipOps->eeread = rtmp_ee_efuse_read16;
-			pChipOps->eewrite = rtmp_ee_efuse_write16;
-			pChipOps->ee_gen_cmd = rtmp_ee_fr_mcu;
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-				"NVM is EFUSE mode\n");
-		} else
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
-				"hook efuse mode failed\n");
-		break;
-
-#endif /* RTMP_EFUSE_SUPPORT */
-
-	default:
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
-			"Do not support E2P type(%d), change to BIN mode\n",
-			e2p_type);
-		pChipOps->eeinit = rtmp_ee_bin_init;
-		pChipOps->eeread = rtmp_ee_bin_read16;
-		pChipOps->eewrite = rtmp_ee_bin_write16;
-		pChipOps->ee_gen_cmd = rtmp_ee_fr_host;
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "NVM is BIN mode\n");
-		break;
-	}
-
-	return 0;
-}
-
 
 BOOLEAN rtmp_get_default_bin_file_by_chip(
 	IN PRTMP_ADAPTER pAd,
@@ -1423,8 +1236,8 @@ INT rtmp_ee_load_from_bin(
 {
 	CHAR src[100] = {'\0'};
 	INT ret_val;
-	RTMP_OS_FD srcf;
-	RTMP_OS_FS_INFO osFSInfo;
+	MT_OS_FD srcf;
+	MT_OS_FS_INFO osFSInfo;
 	EEPROM_CONTROL *pE2pCtrl = PD_GET_E2P_CTRL_PTR(pAd->physical_dev);
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
@@ -1445,19 +1258,19 @@ lib_firmware:
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "FileName=%s\n", src);
 	}
 
-	RtmpOSFSInfoChange(&osFSInfo, TRUE);
+	os_fs_info_change(&osFSInfo, TRUE);
 
 	if (strlen(src)) {
 		struct _RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
-		srcf = RtmpOSFileOpen(src, O_RDONLY, 0);
+		srcf = os_file_open(src, O_RDONLY, 0);
 		if (IS_FILE_OPEN_ERR(srcf)) {
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
 					 "Error opening %s\n", src);
 #ifdef CONFIG_CPE_SUPPORT
 			if (fgBinMode) {
 				fgBinMode = FALSE;
-				RtmpOSFSInfoChange(&osFSInfo, FALSE);
+				os_fs_info_change(&osFSInfo, FALSE);
 				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 				"\n\n\n\n\n\n");
 				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
@@ -1492,12 +1305,12 @@ lib_firmware:
 			goto error;
 		} else {
 			NdisZeroMemory(ph_dev->EEPROMImage,
-					((get_dev_eeprom_size(pAd) > chip_cap->EEPROM_DEFAULT_BIN_SIZE) ?
-					   get_dev_eeprom_size(pAd) : chip_cap->EEPROM_DEFAULT_BIN_SIZE));
-			RtmpOSFileSeek(srcf, get_dev_eeprom_offset(pAd));
-			ret_val = RtmpOSFileRead(srcf, (RTMP_STRING *)ph_dev->EEPROMImage,
-						 ((get_dev_eeprom_size(pAd) > chip_cap->EEPROM_DEFAULT_BIN_SIZE) ?
-						   get_dev_eeprom_size(pAd) : chip_cap->EEPROM_DEFAULT_BIN_SIZE));
+				((get_dev_eeprom_size(ph_dev) > chip_cap->EEPROM_DEFAULT_BIN_SIZE) ?
+				get_dev_eeprom_size(ph_dev) : chip_cap->EEPROM_DEFAULT_BIN_SIZE));
+			os_file_seek(srcf, get_dev_eeprom_offset(ph_dev));
+			ret_val = os_file_read(srcf, (RTMP_STRING *)ph_dev->EEPROMImage,
+				((get_dev_eeprom_size(ph_dev) > chip_cap->EEPROM_DEFAULT_BIN_SIZE) ?
+				get_dev_eeprom_size(ph_dev) : chip_cap->EEPROM_DEFAULT_BIN_SIZE));
 
 			if (ret_val > 0) {
 				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
@@ -1515,7 +1328,7 @@ lib_firmware:
 		goto error;
 	}
 
-	ret_val = RtmpOSFileClose(srcf);
+	ret_val = os_file_close(srcf);
 
 	if (ret_val)
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
@@ -1526,7 +1339,7 @@ lib_firmware:
 	if (os_snprintf_error(sizeof(pE2pCtrl->BinSource), ret))
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 				"snprintf error!\n");
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_fs_info_change(&osFSInfo, FALSE);
 	return TRUE;
 error:
 	if (cap->EEPROM_DEFAULT_BIN != NULL) {
@@ -1541,7 +1354,7 @@ error:
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 					"snprintf error!\n");
 	}
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_fs_info_change(&osFSInfo, FALSE);
 
 	return FALSE;
 }
@@ -1555,8 +1368,8 @@ NDIS_STATUS rtmp_cal_load_from_bin(
 {
 	RTMP_STRING src[100] = {"\0"};
 	INT ret_val;
-	RTMP_OS_FD srcf;
-	RTMP_OS_FS_INFO osFSInfo;
+	MT_OS_FD srcf;
+	MT_OS_FS_INFO osFSInfo;
 	RTMP_CHIP_OP *chip_ops = hc_get_chip_ops(pAd->hdev_ctrl);
 
 	if (chip_ops->get_prek_image_file)
@@ -1568,21 +1381,21 @@ NDIS_STATUS rtmp_cal_load_from_bin(
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "FileName=%s\n", src);
-	RtmpOSFSInfoChange(&osFSInfo, TRUE);
+	os_fs_info_change(&osFSInfo, TRUE);
 
 	if (strlen(src)) {
-		srcf = RtmpOSFileOpen(src, O_RDONLY, 0);
+		srcf = os_file_open(src, O_RDONLY, 0);
 
 		if (IS_FILE_OPEN_ERR(srcf)) {
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
 				 "Error opening %s\n", src);
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 			"\e[0;31m Run RXDCOC/TXDPD/PRECAL cmds to generate caldata files\e[m\n");
-			RtmpOSFSInfoChange(&osFSInfo, FALSE);
+			os_fs_info_change(&osFSInfo, FALSE);
 			return NDIS_STATUS_FAILURE;
 		} else {
-			RtmpOSFileSeek(srcf, offset);
-			ret_val = RtmpOSFileRead(srcf, (RTMP_STRING *)buf, len);
+			os_file_seek(srcf, offset);
+			ret_val = os_file_read(srcf, (RTMP_STRING *)buf, len);
 
 			if (ret_val > 0) {
 				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
@@ -1598,17 +1411,17 @@ NDIS_STATUS rtmp_cal_load_from_bin(
 			"Error src or srcf is null\n");
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 			"FAIL!!! Load Cal Data from file.\n");
-		RtmpOSFSInfoChange(&osFSInfo, FALSE);
+		os_fs_info_change(&osFSInfo, FALSE);
 		return NDIS_STATUS_FAILURE;
 	}
 
-	ret_val = RtmpOSFileClose(srcf);
+	ret_val = os_file_close(srcf);
 
 	if (ret_val)
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 			"Error %d closing %s\n", -ret_val, src);
 
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_fs_info_change(&osFSInfo, FALSE);
 	return NDIS_STATUS_SUCCESS;
 }
 
@@ -1621,8 +1434,8 @@ NDIS_STATUS rtmp_cal_write_to_bin(
 {
 	CHAR *src = NULL;
 	INT ret_val;
-	RTMP_OS_FD srcf;
-	RTMP_OS_FS_INFO osFSInfo;
+	MT_OS_FD srcf;
+	MT_OS_FS_INFO osFSInfo;
 	RTMP_CHIP_OP *chip_ops = hc_get_chip_ops(pAd->hdev_ctrl);
 
 	if (chip_ops->get_prek_image_file)
@@ -1634,34 +1447,34 @@ NDIS_STATUS rtmp_cal_write_to_bin(
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "FileName=%s\n", src);
-	RtmpOSFSInfoChange(&osFSInfo, TRUE);
+	os_fs_info_change(&osFSInfo, TRUE);
 
 	if (strlen(src)) {
-		srcf = RtmpOSFileOpen(src, O_WRONLY | O_CREAT, 0);
+		srcf = os_file_open(src, O_WRONLY | O_CREAT, 0);
 
 		if (IS_FILE_OPEN_ERR(srcf)) {
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 				"Error opening %s\n", src);
-			RtmpOSFSInfoChange(&osFSInfo, FALSE);
+			os_fs_info_change(&osFSInfo, FALSE);
 			return NDIS_STATUS_FAILURE;
 		} else {
-			RtmpOSFileSeek(srcf, offset);
-			RtmpOSFileWrite(srcf, (RTMP_STRING *)buf, len);
+			os_file_seek(srcf, offset);
+			os_file_write(srcf, (RTMP_STRING *)buf, len);
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 			"Error src or srcf is null\n");
-		RtmpOSFSInfoChange(&osFSInfo, FALSE);
+		os_fs_info_change(&osFSInfo, FALSE);
 		return NDIS_STATUS_FAILURE;
 	}
 
-	ret_val = RtmpOSFileClose(srcf);
+	ret_val = os_file_close(srcf);
 
 	if (ret_val)
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 			"Error %d closing %s\n", -ret_val, src);
 
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_fs_info_change(&osFSInfo, FALSE);
 	return NDIS_STATUS_SUCCESS;
 }
 #endif	/* PRE_CAL_TRX_SET1_SUPPORT */
@@ -1671,8 +1484,8 @@ INT rtmp_ee_write_to_bin(
 {
 	CHAR src[100] = {'\0'};
 	INT ret_val;
-	RTMP_OS_FD srcf;
-	RTMP_OS_FS_INFO osFSInfo;
+	MT_OS_FD srcf;
+	MT_OS_FS_INFO osFSInfo;
 	struct physical_device *ph_dev = pAd->physical_dev;
 #ifdef RT_SOC_SUPPORT
 #ifdef MULTIPLE_CARD_SUPPORT
@@ -1716,37 +1529,44 @@ INT rtmp_ee_write_to_bin(
 		}
 	}
 
-	RtmpOSFSInfoChange(&osFSInfo, TRUE);
+	os_fs_info_change(&osFSInfo, TRUE);
 
 	if (strlen(src)) {
 		struct _RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
-		srcf = RtmpOSFileOpen(src, O_WRONLY | O_CREAT, 0);
+		srcf = os_file_open(src, O_WRONLY | O_CREAT, 0);
 		if (IS_FILE_OPEN_ERR(srcf)) {
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 				"Error opening %s\n", src);
-			RtmpOSFSInfoChange(&osFSInfo, FALSE);
+			os_fs_info_change(&osFSInfo, FALSE);
 			return FALSE;
 		} else {
-			RtmpOSFileSeek(srcf, get_dev_eeprom_offset(pAd));
-			RtmpOSFileWrite(srcf, (RTMP_STRING *)ph_dev->EEPROMImage,
-					(get_dev_eeprom_size(pAd) > chip_cap->EEPROM_DEFAULT_BIN_SIZE) ?
-						get_dev_eeprom_size(pAd) : chip_cap->EEPROM_DEFAULT_BIN_SIZE);
+			os_file_seek(srcf, get_dev_eeprom_offset(ph_dev));
+			os_file_write(srcf, (RTMP_STRING *)ph_dev->EEPROMImage,
+				((get_dev_eeprom_size(ph_dev) > chip_cap->EEPROM_DEFAULT_BIN_SIZE)
+#if defined(PRE_CAL_TRX_SET2_SUPPORT) || defined(PRE_CAL_MT7915_SUPPORT) || \
+	defined(PRE_CAL_MT7986_SUPPORT) || defined(PRE_CAL_MT7981_SUPPORT) || \
+	defined(PRE_CAL_MT7916_SUPPORT) || defined(PRE_CAL_MT7990_SUPPORT) || \
+	defined(PRE_CAL_MT7992_SUPPORT) || defined(PRE_CAL_MT7993_SUPPORT) || \
+	defined(PRE_CAL_BLACKHAWK_SUPPORT)
+					&& (ph_dev->EEPROMImage[PRECAL_INDICATION_BYTE])
+#endif
+				) ? get_dev_eeprom_size(ph_dev):chip_cap->EEPROM_DEFAULT_BIN_SIZE);
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 			"Error src or srcf is null\n");
-		RtmpOSFSInfoChange(&osFSInfo, FALSE);
+		os_fs_info_change(&osFSInfo, FALSE);
 		return FALSE;
 	}
 
-	ret_val = RtmpOSFileClose(srcf);
+	ret_val = os_file_close(srcf);
 
 	if (ret_val)
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 			"Error %d closing %s\n", -ret_val, src);
 
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_fs_info_change(&osFSInfo, FALSE);
 	return TRUE;
 }
 
@@ -1777,7 +1597,7 @@ INT Set_LoadEepromBufferFromBin_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		}
 
 		/* Change to BIN eeprom buffer mode */
-		RtmpChipOpsEepromHook(pAd, E2P_BIN_MODE);
+		RtmpChipOpsEepromHook(pAd->physical_dev, E2P_BIN_MODE);
 		return TRUE;
 	}
 }
@@ -1794,10 +1614,8 @@ INT Set_EepromBufferWriteBack_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #ifdef RTMP_EFUSE_SUPPORT
 
 	case E2P_EFUSE_MODE:
-#if 0
 		MTWF_PRINT("Write EEPROM buffer back to eFuse\n");
 		rtmp_ee_write_to_efuse(pAd);
-#endif
 		break;
 #endif /* RTMP_EFUSE_SUPPORT */
 #ifdef RTMP_FLASH_SUPPORT
@@ -1921,4 +1739,129 @@ INT Set_CheckCalFree_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 }
 
 #endif
+
+
+
+/*******************************************************************************
+ *                         PER CARD INIT
+ *******************************************************************************
+ */
+
+INT RtmpChipOpsEepromHook(
+	struct physical_device *ph_dev, INT forceMode)
+{
+	UCHAR e2p_type;
+	UCHAR e2p_default = 0;
+	EEPROM_CONTROL *pE2pCtrl = NULL;
+	RTMP_CHIP_CAP *cap = &ph_dev->chip_cap;
+	RTMP_CHIP_OP *pChipOps = ph_dev->chip_op;
+
+	pE2pCtrl = PD_GET_E2P_CTRL_PTR(ph_dev);
+
+	if (forceMode != E2P_NONE && forceMode < NUM_OF_E2P_MODE) {
+		e2p_type = forceMode;
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+			"forceMode: %d\n", e2p_type);
+	} else {
+		e2p_type = PD_GET_E2P_ACCESS_MODE(ph_dev);
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+			"e2p_type=%d\n", e2p_type);
+
+		/* If e2p_type is out of range, get the default mode */
+		e2p_type =
+			((e2p_type != 0) && (e2p_type < NUM_OF_E2P_MODE)) ? e2p_type : e2p_default;
+
+#ifdef RTMP_EFUSE_SUPPORT
+		if (e2p_type != E2P_EFUSE_MODE)
+			PD_SET_USE_EFUSE(ph_dev, FALSE);
+#endif /* RTMP_EFUSE_SUPPORT */
+
+	}
+
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+		"E2P type(%d), E2pAccessMode = %d, E2P default = %d\n",
+		e2p_type, PD_GET_E2P_ACCESS_MODE(ph_dev), e2p_default);
+	PD_SET_EEPROM_TYPE(ph_dev, (e2p_type == E2P_EFUSE_MODE ||
+		e2p_type == E2P_EEPROM_MODE) ? EEPROM_EFUSE : EEPROM_FLASH);
+	pE2pCtrl->e2pCurMode = e2p_type;
+
+	if (ph_dev->EEPROMImage == NULL) {
+		os_alloc_mem(NULL, &ph_dev->EEPROMImage,
+				(get_dev_eeprom_size(ph_dev) > cap->EFUSE_BUFFER_CONTENT_SIZE) ?
+				 get_dev_eeprom_size(ph_dev) : cap->EFUSE_BUFFER_CONTENT_SIZE);
+		if (ph_dev->EEPROMImage == NULL) {
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
+				"Allocate memory for ph_dev->EEPROMImage failed, please check!\n");
+		}
+	}
+
+	switch (e2p_type) {
+	case E2P_EEPROM_MODE: {
+		pChipOps->eeinit = rtmp_ee_i2c_eeprom_init;
+		pChipOps->eeread = rtmp_ee_i2c_eeprom_read16;
+		pChipOps->eewrite = rtmp_ee_i2c_eeprom_write16;
+		pChipOps->ee_gen_cmd = rtmp_ee_fr_mcu;
+
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "NVM is I2C_EEPROM mode\n");
+		break;
+	}
+
+	case E2P_BIN_MODE: {
+		pChipOps->eeinit = rtmp_ee_bin_init;
+		pChipOps->eeread = rtmp_ee_bin_read16;
+		pChipOps->eewrite = rtmp_ee_bin_write16;
+		pChipOps->eeread_range = rtmp_ee_bin_read_with_range;
+		pChipOps->eewrite_range = rtmp_ee_bin_write_with_range;
+		pChipOps->ee_gen_cmd = rtmp_ee_fr_host;
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "NVM is BIN mode\n");
+		break;
+	}
+
+#ifdef RTMP_FLASH_SUPPORT
+
+	case E2P_FLASH_MODE: {
+		pChipOps->eeinit = rtmp_nv_init;
+		pChipOps->eeread = rtmp_ee_flash_read;
+		pChipOps->eewrite = rtmp_ee_flash_write;
+		pChipOps->eeread_range = rtmp_ee_flash_read_with_range;
+		pChipOps->eewrite_range = rtmp_ee_flash_write_with_range;
+		pChipOps->ee_gen_cmd = rtmp_ee_fr_host;
+
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+			"NVM is FLASH mode. dev_idx [%d] FLASH OFFSET [0x%X]\n",
+			ph_dev->device_idx, get_dev_eeprom_offset(ph_dev));
+		break;
+	}
+
+#endif /* RTMP_FLASH_SUPPORT */
+#ifdef RTMP_EFUSE_SUPPORT
+	case E2P_EFUSE_MODE:
+		if (PD_GET_USE_EFUSE(ph_dev)) {
+			pChipOps->eeinit = eFuse_init;
+			pChipOps->eeread = rtmp_ee_efuse_read16;
+			pChipOps->eewrite = rtmp_ee_efuse_write16;
+			pChipOps->ee_gen_cmd = rtmp_ee_fr_mcu;
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+				"NVM is EFUSE mode\n");
+		} else
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
+				"hook efuse mode failed\n");
+		break;
+
+#endif /* RTMP_EFUSE_SUPPORT */
+
+	default:
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
+			"Do not support E2P type(%d), change to BIN mode\n",
+			e2p_type);
+		pChipOps->eeinit = rtmp_ee_bin_init;
+		pChipOps->eeread = rtmp_ee_bin_read16;
+		pChipOps->eewrite = rtmp_ee_bin_write16;
+		pChipOps->ee_gen_cmd = rtmp_ee_fr_host;
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "NVM is BIN mode\n");
+		break;
+	}
+
+	return 0;
+}
 

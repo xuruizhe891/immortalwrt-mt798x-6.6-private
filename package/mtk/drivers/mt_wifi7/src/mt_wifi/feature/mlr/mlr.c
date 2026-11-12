@@ -124,4 +124,30 @@ INT set_mlr_force_state(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	}
 	return TRUE;
 }
+
+VOID mlr_init(RTMP_ADAPTER *pAd)
+{
+	struct _RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(pAd->hdev_ctrl);
+
+
+	if (IS_PHY_CAPS(chip_cap->phy_caps, fPHY_CAP_MLR_TX)) {
+		/* MLR V2 support tx */
+		pAd->CommonCfg.MLRVersion = MLR_MODE_MLR_V2;
+		pAd->CommonCfg.bMLREnable = 1;
+	} else {
+		/* MLR V1: support 5G only*/
+		if (pAd->BandSel == BAND_SELECT_BAND_5G
+			|| pAd->BandSel == BAND_SELECT_BAND_5G_LOW
+			|| pAd->BandSel == BAND_SELECT_BAND_5G_HIGH)
+			pAd->CommonCfg.bMLREnable = 1;
+		else
+			pAd->CommonCfg.bMLREnable = 0;
+
+		pAd->CommonCfg.MLRVersion = MLR_MODE_MLR_V1;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_MLR, CATMLR_CFG, DBG_LVL_NOTICE,
+		"Enable: %d, Ver: 0x%x\n",
+		pAd->CommonCfg.bMLREnable, pAd->CommonCfg.MLRVersion);
+}
 #endif /* MLR_SUPPORT */

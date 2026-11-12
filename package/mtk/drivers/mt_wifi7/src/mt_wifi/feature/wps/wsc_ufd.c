@@ -323,8 +323,8 @@ BOOLEAN	WscReadProfileFromUfdFile(
 	IN RTMP_STRING *pUfdFileName)
 {
 	PWSC_CREDENTIAL pCredential = &pAd->ApCfg.MBSSID[ApIdx].wdev.WscControl.WscProfile.Profile[0];
-	RTMP_OS_FS_INFO osFSInfo;
-	RTMP_OS_FD file_r;
+	MT_OS_FS_INFO osFSInfo;
+	MT_OS_FD file_r;
 	ssize_t rv, fileLen = 0;
 	RTMP_STRING *pXmlData = NULL;
 	RTMP_STRING *ptmpXmlData = NULL;
@@ -337,42 +337,42 @@ BOOLEAN	WscReadProfileFromUfdFile(
 		return FALSE;
 	}
 
-	RtmpOSFSInfoChange(&osFSInfo, TRUE);
+	os_fs_info_change(&osFSInfo, TRUE);
 
-	file_r = RtmpOSFileOpen(pUfdFileName, O_RDONLY, 0);
+	file_r = os_file_open(pUfdFileName, O_RDONLY, 0);
 	if (IS_FILE_OPEN_ERR(file_r)) {
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
 			"--> %s: Error opening file %s\n",
 			__func__, pUfdFileName);
-		RtmpOSFSInfoChange(&osFSInfo, FALSE);
+		os_fs_info_change(&osFSInfo, FALSE);
 		return FALSE;
 	}
 
-	while ((rv = RtmpOSFileRead(file_r, tempStr, 64)) > 0)
+	while ((rv = os_file_read(file_r, tempStr, 64)) > 0)
 		fileLen += rv;
 
 	os_alloc_mem(pAd, (UCHAR **)&pXmlData, fileLen+1);
 	if (pXmlData == NULL) {
-		RtmpOSFileClose(file_r);
-		RtmpOSFSInfoChange(&osFSInfo, FALSE);
+		os_file_close(file_r);
+		os_fs_info_change(&osFSInfo, FALSE);
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
 			"pXmlData mem alloc fail. (fileLen = %d)\n",
 			(int)fileLen);
 		return FALSE;
 	}
 	RTMPZeroMemory(pXmlData, fileLen+1);
-	RtmpOSFileSeek(file_r, 0);
-	rv = RtmpOSFileRead(file_r, (RTMP_STRING *)pXmlData, fileLen);
-	RtmpOSFileClose(file_r);
+	os_file_seek(file_r, 0);
+	rv = os_file_read(file_r, (RTMP_STRING *)pXmlData, fileLen);
+	os_file_close(file_r);
 	if (rv != fileLen) {
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
-			"RtmpOSFileRead fail, fileLen = %d\n",
+			"os_file_read fail, fileLen = %d\n",
 			(int)fileLen);
-		RtmpOSFSInfoChange(&osFSInfo, FALSE);
+		os_fs_info_change(&osFSInfo, FALSE);
 		goto ReadErr;
 	}
 
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_fs_info_change(&osFSInfo, FALSE);
 
 	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
 		"WscReadProfileFromUfdFile\n");
@@ -461,8 +461,8 @@ BOOLEAN	WscWriteProfileToUfdFile(
 {
 	PWSC_CTRL pWscControl = &pAd->ApCfg.MBSSID[ApIdx].wdev.WscControl;
 	PWSC_CREDENTIAL pCredential = &pWscControl->WscProfile.Profile[0];
-	RTMP_OS_FS_INFO osFSInfo;
-	RTMP_OS_FD file_w;
+	MT_OS_FS_INFO osFSInfo;
+	MT_OS_FD file_w;
 	RTMP_STRING *offset, *pXmlTemplate = (RTMP_STRING *)XML_TEMPLATE;
 	BOOLEAN	bFound = FALSE, bRtn = TRUE;
 	UCHAR Guid[UUID_LEN_HEX];
@@ -474,14 +474,14 @@ BOOLEAN	WscWriteProfileToUfdFile(
 		return FALSE;
 	}
 
-	RtmpOSFSInfoChange(&osFSInfo, TRUE);
+	os_fs_info_change(&osFSInfo, TRUE);
 
-	file_w = RtmpOSFileOpen(pUfdFileName, O_WRONLY|O_TRUNC|O_CREAT, 0);
+	file_w = os_file_open(pUfdFileName, O_WRONLY|O_TRUNC|O_CREAT, 0);
 	if (IS_FILE_OPEN_ERR(file_w)) {
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
 			"--> %s: Error opening file %s\n",
 			__func__, pUfdFileName);
-		RtmpOSFSInfoChange(&osFSInfo, FALSE);
+		os_fs_info_change(&osFSInfo, FALSE);
 		return FALSE;
 	}
 
@@ -491,31 +491,31 @@ BOOLEAN	WscWriteProfileToUfdFile(
 
 	offset = rtstrstr(pXmlTemplate, (RTMP_STRING *)XML_GUID_MARK);
 	if (offset != NULL) {
-		RtmpOSFileWrite(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
-		RtmpOSFileWrite(file_w, (RTMP_STRING *)&Guid_Str[0], (int)UUID_LEN_STR);
+		os_file_write(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
+		os_file_write(file_w, (RTMP_STRING *)&Guid_Str[0], (int)UUID_LEN_STR);
 		pXmlTemplate = offset + strlen(XML_GUID_MARK);
 	}
 
 	offset = rtstrstr(pXmlTemplate, (RTMP_STRING *)XML_AP_GUID_MARK);
 	if (offset != NULL) {
-		RtmpOSFileWrite(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
-		RtmpOSFileWrite(file_w, (RTMP_STRING *)&pWscControl->Wsc_Uuid_Str[0], (int)UUID_LEN_STR);
+		os_file_write(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
+		os_file_write(file_w, (RTMP_STRING *)&pWscControl->Wsc_Uuid_Str[0], (int)UUID_LEN_STR);
 		pXmlTemplate = offset + strlen(XML_AP_GUID_MARK);
 	}
 
 	offset = rtstrstr(pXmlTemplate, (RTMP_STRING *)XML_SSID_MARK);
 	if (offset != NULL) {
-		RtmpOSFileWrite(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
-		RtmpOSFileWrite(file_w, (RTMP_STRING *)&pCredential->SSID.Ssid[0], (int)pCredential->SSID.SsidLength);
+		os_file_write(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
+		os_file_write(file_w, (RTMP_STRING *)&pCredential->SSID.Ssid[0], (int)pCredential->SSID.SsidLength);
 		pXmlTemplate = offset + strlen(XML_SSID_MARK);
 	}
 
 	offset = rtstrstr(pXmlTemplate, (RTMP_STRING *)XML_AUTH_MARK);
 	if (offset != NULL) {
-		RtmpOSFileWrite(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
+		os_file_write(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
 		for (PWSC_UFD_AUTH_TYPE = WSC_UFD_AUTH_TYPE; PWSC_UFD_AUTH_TYPE->auth_str; PWSC_UFD_AUTH_TYPE++) {
 			if (PWSC_UFD_AUTH_TYPE->auth_type == pCredential->AuthType) {
-				RtmpOSFileWrite(file_w,
+				os_file_write(file_w,
 				(RTMP_STRING *)PWSC_UFD_AUTH_TYPE->auth_str,
 				(int)strlen(PWSC_UFD_AUTH_TYPE->auth_str));
 				bFound = TRUE;
@@ -534,10 +534,10 @@ BOOLEAN	WscWriteProfileToUfdFile(
 	offset = rtstrstr(pXmlTemplate, (RTMP_STRING *)XML_ENCR_MARK);
 	if (offset != NULL) {
 		bFound = FALSE;
-		RtmpOSFileWrite(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
+		os_file_write(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
 		for (PWSC_UFD_ENCR_TYPE = WSC_UFD_ENCR_TYPE; PWSC_UFD_ENCR_TYPE->encr_str; PWSC_UFD_ENCR_TYPE++) {
 			if (PWSC_UFD_ENCR_TYPE->encr_type == pCredential->EncrType) {
-				RtmpOSFileWrite(file_w,
+				os_file_write(file_w,
 				(RTMP_STRING *)PWSC_UFD_ENCR_TYPE->encr_str,
 				(int)strlen(PWSC_UFD_ENCR_TYPE->encr_str));
 				bFound = TRUE;
@@ -556,22 +556,22 @@ BOOLEAN	WscWriteProfileToUfdFile(
 	offset = rtstrstr(pXmlTemplate, (RTMP_STRING *)XML_KEY_MARK);
 	if (offset != NULL) {
 		if (pCredential->EncrType != WSC_ENCRTYPE_NONE) {
-			RtmpOSFileWrite(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
-			RtmpOSFileWrite(file_w,
+			os_file_write(file_w, (RTMP_STRING *)pXmlTemplate, (int)(offset - pXmlTemplate));
+			os_file_write(file_w,
 					(RTMP_STRING *)pCredential->Key,
 					(int)pCredential->KeyLength);
 			pXmlTemplate = offset + strlen(XML_KEY_MARK);
 		} else {
-			RtmpOSFileWrite(file_w, (RTMP_STRING *)XML_ENCR_END, (int)strlen(XML_ENCR_END));
-			RtmpOSFileWrite(file_w, (RTMP_STRING *)"\n", (int)1);
+			os_file_write(file_w, (RTMP_STRING *)XML_ENCR_END, (int)strlen(XML_ENCR_END));
+			os_file_write(file_w, (RTMP_STRING *)"\n", (int)1);
 			pXmlTemplate = offset + strlen(XML_KEY_MARK) + strlen(XML_KEY_END) + 1; /* 1: '\n' */
 		}
 	}
-	RtmpOSFileWrite(file_w, (RTMP_STRING *)pXmlTemplate, (int)strlen(pXmlTemplate));
+	os_file_write(file_w, (RTMP_STRING *)pXmlTemplate, (int)strlen(pXmlTemplate));
 
 out:
-	RtmpOSFileClose(file_w);
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_file_close(file_w);
+	os_fs_info_change(&osFSInfo, FALSE);
 
 	return bRtn;
 }

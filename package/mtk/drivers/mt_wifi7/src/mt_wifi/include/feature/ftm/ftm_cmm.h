@@ -34,7 +34,7 @@
 #define MASK_PID_FTM				(NUMBER_PID_FTM - 1)	/* 0x1F: 5 bits */
 #define FTMPID_NOT_WAITING			0
 
-#define MAX_FTM_TBL_EXPONENT		4
+#define MAX_FTM_TBL_EXPONENT		2
 #define MAX_FTM_TBL_SIZE			(1 << MAX_FTM_TBL_EXPONENT)	/* 16 = 2^4 */
 #define FTM_TBL_HASH_INDEX(Addr)	(MAC_ADDR_HASH(Addr) & (MAX_FTM_TBL_SIZE - 1))
 
@@ -287,6 +287,9 @@ typedef struct _TMR_NODE {
 } TMR_NODE, *PTMR_NODE;
 
 struct _FTM_PEER_INFO {
+	struct wifi_dev *wdev;
+	struct _RTMP_ADAPTER *pAd;
+
 	/* FTM Parameters */
 	UINT8 num_burst_exponent:4;
 	UINT8 burst_duration:4;
@@ -300,6 +303,7 @@ struct _FTM_PEER_INFO {
 	UINT8 bandwidth;
 	UINT16 burst_period;
 	UINT8 Responder[MAC_ADDR_LEN];
+	UINT16 non_asap_delay_time;
 
 	UINT8 status;
 	INT distanceMM;
@@ -310,10 +314,14 @@ struct _FTM_PEER_INFO {
 
 	BOOLEAN create_STAREC;
 	UINT8 trigger_mc_req;
+
+	RALINK_TIMER_STRUCT BurstTimeoutTimer;
 };
 
 typedef struct _FTM_PEER_ENTRY {
+	UINT16 u2Wcid;
 	PVOID pAd;	/* for timer callback */
+	struct wifi_dev *wdev;
 
 	/* FTM initiator info maintain */
 	UINT8 State;
@@ -330,6 +338,12 @@ typedef struct _FTM_PEER_ENTRY {
 	UINT8 CivicToken;
 	UINT8 BurstCntDown;
 	UINT8 FtmCntDown;
+	RALINK_TIMER_STRUCT BurstCountDownTimer;
+	RALINK_TIMER_STRUCT NAsapStartTimer;
+	ULONG NAsapTimerFlag;
+	ktime_t NAsapStartTime;
+	UINT8 isBookedPTsf;
+	UINT32 ptsf_record;
 
 	/* For Software Retry */
 	UINT8 FollowUpToken;
@@ -385,8 +399,6 @@ typedef struct _FTM_CTRL {
 	UINT8 trigger_scan;
 
 	struct _CMD_GET_LOC_CAP_T loc_cap;
-
-	UINT8 ista_work_cand;
 	struct ftm_toae_cfg toae_cfg;
 
 	UINT8 DialogToken;
@@ -415,7 +427,6 @@ typedef struct _FTM_CTRL {
 	UINT8 LastAssignedRSTA;
 	UINT8 LastAssignedISTA;
 	struct _FTM_PEER_INFO rSTA_pinfo[MAX_FTM_TBL_SIZE];
-	struct _FTM_PEER_INFO iSTA_pinfo[MAX_FTM_TBL_SIZE];
 
 	/* FTM initiator peers */
 	FTM_PEER_ENTRY FtmPeer[MAX_FTM_TBL_SIZE];
@@ -618,6 +629,57 @@ enum FTM_ISTA_STATUS {
 	FTMISTA_FIRST_BURST,
 	FTMISTA_IN_BURST,
 	FTMISTA_WAIT_SWITCH_BACK,
+};
+
+#if defined(MT7990)
+#define FTM_BIAS_OFFSET 0xF1000
+#elif defined(MT7992)
+#define FTM_BIAS_OFFSET 0x15C000
+#elif defined(MT7993)
+#define FTM_BIAS_OFFSET 0x14A000
+#else
+#define FTM_BIAS_OFFSET 0x15C000
+#endif
+
+#define FTM_BIAS_5G_GROUP1 0
+#define FTM_BIAS_5G_GROUP2 1
+#define FTM_BIAS_5G_GROUP3 2
+
+struct loc_cal_info {
+	UINT_8 Version;
+	UINT_8 Scale;
+	UINT_8 WF0_Enable: 1;
+	UINT_8 WF1_Enable: 1;
+	UINT_8 WF2_Enable: 1;
+	UINT_8 WF3_Enable: 1;
+	UINT_8 WFx_reserved: 4;
+	UINT_8 Reserved[5];
+};
+
+struct loc_bias_table_2G {
+	UINT_32 CBW20_DBW20;
+	UINT_32 CBW40_DBW20;
+	UINT_32 CBW40_DBW40;
+};
+
+struct loc_bias_table_56G {
+	UINT_32 CBW20_DBW20;
+	UINT_32 CBW40_DBW20;
+	UINT_32 CBW40_DBW40;
+	UINT_32 CBW80_DBW20;
+	UINT_32 CBW80_DBW40;
+	UINT_32 CBW80_DBW80;
+	UINT_32 CBW160_DBW20;
+	UINT_32 CBW160_DBW40;
+	UINT_32 CBW160_DBW80;
+	UINT_32 CBW160_DBW160;
+};
+
+struct loc_bias_table {
+	struct loc_cal_info ftm_cal_info;
+	struct loc_bias_table_2G ftm_bias_2G[14];
+	struct loc_bias_table_56G ftm_bias_5G[3]; // low, medium, high
+	struct loc_bias_table_56G ftm_bias_6G;
 };
 
 #endif /* __FTM_CMM_H__ */

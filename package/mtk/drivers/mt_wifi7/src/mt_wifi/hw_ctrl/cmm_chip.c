@@ -31,12 +31,12 @@ VOID chip_tx_bf_init(struct _RTMP_ADAPTER *ad, struct _MAC_TABLE_ENTRY *pEntry, 
 }
 #endif /*TXBF_SUPPORT*/
 
-UINT32 chip_get_sku_tbl_idx(RTMP_ADAPTER *ad, UINT8 *sku_tbl_idx)
+UINT32 chip_get_sku_tbl_idx(RTMP_ADAPTER *ad, UINT8 *sku_tbl_idx, UINT8 *psu_sku_tbl_idx)
 {
 	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(ad->hdev_ctrl);
 
 	if (ops->get_sku_tbl_idx)
-		return ops->get_sku_tbl_idx(ad, sku_tbl_idx);
+		return ops->get_sku_tbl_idx(ad, sku_tbl_idx, psu_sku_tbl_idx);
 	return FALSE;
 }
 
@@ -52,6 +52,7 @@ BOOLEAN chip_check_rf_lock_down(RTMP_ADAPTER *ad)
 INT32 chip_cmd_tx(struct _RTMP_ADAPTER *ad, struct cmd_msg *msg)
 {
 	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(ad->hdev_ctrl);
+
 
 	if (ops->MtCmdTx)
 		return ops->MtCmdTx(ad, msg);
@@ -82,7 +83,7 @@ VOID chip_fw_init(struct _RTMP_ADAPTER *ad)
 {
 	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(ad->hdev_ctrl);
 
-	if (ops->FwInit && (IS_HIF_TYPE(ad, HIF_MT)))
+	if (ops->FwInit)
 		ops->FwInit(ad);
 }
 
@@ -613,25 +614,6 @@ INT32 AsicHeraStbcPriorityCtrl(
 	return FALSE;
 }
 
-INT32 chip_tssi_set(struct _RTMP_ADAPTER *ad, char *efuse)
-{
-	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(ad->hdev_ctrl);
-
-	if (ops->tssi_set)
-		return ops->tssi_set(ad, efuse);
-	return 0;
-}
-
-INT32 chip_pa_lna_set(struct _RTMP_ADAPTER *ad, char *efuse)
-{
-	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(ad->hdev_ctrl);
-
-	if (ops->pa_lna_set)
-		return ops->pa_lna_set(ad, efuse);
-
-	return 0;
-}
-
 UINT16 chip_get_tid_sn(RTMP_ADAPTER *pAd, UINT16 wcid, UCHAR tid)
 {
 	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
@@ -776,6 +758,15 @@ INT chip_init_hw_ring_setting(struct _RTMP_ADAPTER *ad)
 
 	if (chip_ops->init_hw_ring_setting)
 		return chip_ops->init_hw_ring_setting(ad);
+	return NDIS_STATUS_SUCCESS;
+}
+
+INT chip_init_sdo_override(struct _RTMP_ADAPTER *ad)
+{
+	struct _RTMP_CHIP_OP *chip_ops = hc_get_chip_ops(ad->hdev_ctrl);
+
+	if (chip_ops->init_sdo_override)
+		return chip_ops->init_sdo_override(ad);
 	return NDIS_STATUS_SUCCESS;
 }
 

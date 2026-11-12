@@ -17,6 +17,7 @@
 #include "hdev/hdev.h"
 #include "dot11_base.h"
 #include "hw_ctrl/rro_cmm.h"
+#include "physical_device_api.h"
 
 #ifdef CFG_MTK_SUPPORT_ANDROID_WMT
 #include <connectivity_build_in_adapter.h>
@@ -105,12 +106,36 @@ err:
 	return -ENOMEM;
 }
 
+static int hwifi_set_patch_condition(struct _RTMP_ADAPTER *ad, BOOLEAN is_A4, uint16_t mld_sta_idx)
+{
+	struct _STA_TR_ENTRY *sta = tr_entry_get(ad, mld_sta_idx);
+	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(ad);
+	struct mtk_mac_hw *hw = &mac_dev->hw;
+	struct mtk_mac_sta *mac_sta = NULL;
+	int ret;
+
+	mt_os_lockless_enter(os_lockless_ctx_get());
+
+	mac_sta = mt_os_lockless_access_pointer(os_lockless_ctx_get(), sta->mac_sta);
+	if (!mac_sta)
+		return -EINVAL;
+
+	if (is_A4)
+		mac_sta->patch_condition_map |= MAC_STA_CONDITION_A4_ENTRY;
+
+	ret = mac_dev->ops->set_sta_patch_condition(hw, mac_sta);
+
+	mt_os_lockless_exit(os_lockless_ctx_get());
+
+	return ret;
+}
 
 static u16
 hwifi_add_sta(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev,
 	BOOLEAN is_A4, BOOLEAN is_apcli, uint16_t mld_sta_idx)
 {
-	int ret, i;
+	int ret;
+	u8 i = 0;
 	struct _STA_TR_ENTRY *sta;
 	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(ad);
 	struct mtk_mac_hw *hw = &mac_dev->hw;
@@ -146,7 +171,7 @@ hwifi_add_sta(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev,
 		*/
 		if (mac_sta && is_add_sw_dummy_path) {
 			/* reuse the dummy mac_sta for other tr_entry as pure s/w sta */
-			ret = os_idr_register(&(ph_dev->sw_uwtbl_mgmt), &sw_wcid, mac_sta);
+			ret = mt_os_dynamic_idr_alloc(&(ph_dev->sw_uwtbl_mgmt), &sw_wcid, mac_sta, false);
 
 			if (ret) {
 				/* S/W FULL */
@@ -191,7 +216,13 @@ hwifi_add_sta(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev,
 	/*TODO: MLD STA may request multi-link, same mld_sta_idx will query same hw reource*/
 	mac_sta->sta_type = (mld_sta_idx == MLD_STA_NONE ? MAC_STA_TYPE_NORMAL : MAC_STA_TYPE_MLD);
 	mac_sta->mld_sta_idx = mld_sta_idx;
+	if (is_A4)
+		mac_sta->patch_condition_map |= MAC_STA_CONDITION_A4_ENTRY;
 
+#ifdef IGMP_SNOOPING_NON_OFFLOAD
+	if (!is_apcli && !is_A4)
+		mac_sta->patch_condition_map |= MAC_STA_CONDITION_IGMP_NONOFFLOAD;
+#endif
 	ret = mac_dev->ops->add_sta(hw, mac_bss, mac_sta);
 
 	if (ret)
@@ -206,7 +237,7 @@ hwifi_add_sta(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev,
 	if (hc_is_sw_sta_enable(ad)) {
 		if (is_add_sw_dummy_path) {
 			/* update the dummy mac_sta s/w sta */
-			ret = os_idr_register(&(ph_dev->sw_uwtbl_mgmt), &sw_wcid, mac_sta);
+			ret = mt_os_dynamic_idr_alloc(&(ph_dev->sw_uwtbl_mgmt), &sw_wcid, mac_sta, false);
 
 			if (ret) {
 				/* S/W FULL */
@@ -270,10 +301,14 @@ err:
 }
 
 static void
-hwifi_free_sta(struct rcu_head *head)
+hwifi_free_sta(void *_data)
 {
-	struct mtk_mac_sta *mac_sta = container_of(head, struct mtk_mac_sta, rcu);
-	int i;
+	struct mt_os_lockless_data *data;
+	struct mtk_mac_sta *mac_sta;
+	u8 i = 0;
+
+	data = mt_os_lockless_data_get(_data);
+	mac_sta = container_of(data, struct mtk_mac_sta, lockless_data);
 
 	for (i = 0 ; i < TXQ_NUM; i++)
 		kfree(mac_sta->txq[i]);
@@ -303,7 +338,7 @@ hwifi_remove_sta(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, u16 sta_idx)
 	if (hc_is_sw_sta_enable(ad)) {
 		if (hc_is_sw_wcid(ad, sta_idx)
 			&& (atomic_read(&mac_sta->sw_dummy_sta_ref_cnt) > 0)) {
-			os_idr_unregister(&ph_dev->sw_uwtbl_mgmt, sta_idx);
+			mt_os_dynamic_idr_free(&ph_dev->sw_uwtbl_mgmt, sta_idx);
 			atomic_dec(&mac_sta->sw_dummy_sta_ref_cnt);
 
 			if (atomic_read(&mac_sta->sw_dummy_sta_ref_cnt) == 0) {
@@ -321,13 +356,13 @@ hwifi_remove_sta(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, u16 sta_idx)
 	}
 #endif /* SW_CONNECT_SUPPORT */
 
-	rcu_assign_pointer(sta->mac_sta, NULL);
+	mt_os_lockless_update_pointer(os_lockless_ctx_get(), sta->mac_sta, NULL);
 
 	ret = mac_dev->ops->remove_sta(hw, mac_bss, mac_sta);
 	if (ret)
 		goto err;
 
-	mt_call_rcu(&mac_sta->rcu, hwifi_free_sta);
+	mt_os_lockless_call(os_lockless_ctx_get(), hwifi_free_sta, &mac_sta->lockless_data);
 	return 0;
 err:
 	MTWF_DBG(ad, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_ERROR, "remove sta(%u) fail!!\n", sta_idx);
@@ -350,6 +385,21 @@ static void hwifi_init_radio(struct _RTMP_ADAPTER *ad)
 	OS_SEM_UNLOCK(&mac_phy->lock);
 }
 
+#ifdef NEW_FWDL_SUPPORT
+static int
+hwifi_fwdl(struct _RTMP_ADAPTER *ad, BOOLEAN remove)
+{
+	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(ad);
+	struct physical_device *ph_dev = (struct physical_device *)ad->physical_dev;
+
+	if (remove == TRUE)
+		return mac_dev->ops->stop(&mac_dev->hw, 0);
+	mac_dev->ops->set_fw_mode(&mac_dev->hw, WM_CPU, ph_dev->TestModeEn);
+	PD_SET_STOP_OPT(ph_dev, BIT(HWIFI_SKIP_STOP_START));
+	return mac_dev->ops->start(&mac_dev->hw);
+}
+#endif
+
 static int
 hwifi_start(struct _RTMP_ADAPTER *ad)
 {
@@ -365,15 +415,15 @@ hwifi_start(struct _RTMP_ADAPTER *ad)
 #endif /* DOT11V_MBSSID_SUPPORT */
 
 #ifdef FW_LOG_DUMP
-	PFW_LOG_CTRL FwLogCtrl = &(ad->physical_dev->fw_log_ctrl);
+	PFW_LOG_CTRL FwLogCtrl = &(ph_dev->fw_log_ctrl);
 	RTMP_STRING *fw_log_arg = FwLogCtrl->fw_log_arg;
+	RTMP_STRING fw_log_arg_tmp[10] = {0};
 #endif /* FW_LOG_DUMP */
 
 	MTWF_DBG(ad, DBG_CAT_INTF, CATINTF_UP, DBG_LVL_NOTICE, "\n");
 
 	if (hwifi_get_inf_num(ad) == 0)
 		HwCmdThreadInit(ad->physical_dev);
-
 
 	mac_dev->ops->set_fw_mode(&mac_dev->hw, WM_CPU, ph_dev->TestModeEn);
 
@@ -384,20 +434,10 @@ hwifi_start(struct _RTMP_ADAPTER *ad)
 
 #ifdef FW_LOG_DUMP
 	if (strlen(fw_log_arg)) {
-		set_fw_log(ad, fw_log_arg);
-		/* clear parameter */
-		memset(fw_log_arg, 0, strlen(fw_log_arg));
+		strlcpy(fw_log_arg_tmp, fw_log_arg, strlen(fw_log_arg) + 1);
+		set_fw_log(ad, fw_log_arg_tmp);
 	}
 #endif /* FW_LOG_DUMP */
-
-#ifdef DOT11V_MBSSID_SUPPORT
-#ifdef APCLI_CFG80211_SUPPORT
-	if (PD_GET_11V_BCN_DUP(ad->physical_dev))
-		bWMDupBcn = FALSE; /* off wm 11v mbss bcn dup */
-
-	MtUniCmdFwMbssBcnDup(ad, bWMDupBcn);
-#endif /* APCLI_CFG80211_SUPPORT */
-#endif /* DOT11V_MBSSID_SUPPORT */
 
 #ifndef CONFIG_CSO_SUPPORT
 	MtUniCmdFwBasicConfig(ad);
@@ -425,7 +465,9 @@ hwifi_start(struct _RTMP_ADAPTER *ad)
 	MTWF_DBG(ad, DBG_CAT_INIT, CATINTF_UP, DBG_LVL_NOTICE, "MAC Init Done!\n");
 
 	/*efuse system initial*/
-	ret = WfEPROMSysInit(ad, !is_efuse_ready(ad), true);
+	if (!is_efuse_ready(ad))
+		rtmp_read_eeprom_for_cal(ad);
+	ret = WfEPROMSysInit(ad, true);
 	if (ret)
 		goto err;
 
@@ -438,6 +480,7 @@ hwifi_start(struct _RTMP_ADAPTER *ad)
 	/* Load BF Backoff table to Host Driver */
 	RTMPSetBackOffParam(ad);
 #endif /* defined(MT_MAC) && defined(TXBF_SUPPORT) */
+	RTMPSetLgOfdmDupParam(ad);
 #endif /* SINGLE_SKU_V2 */
 	MTWF_DBG(ad, DBG_CAT_INIT, CATINTF_UP, DBG_LVL_NOTICE, "EEPROM Init Done!\n");
 
@@ -451,6 +494,19 @@ hwifi_start(struct _RTMP_ADAPTER *ad)
 			if (ret)
 				goto err;
 		}
+
+#ifdef LP_SUPPORT
+		lp_cfg_nic(ad);
+#endif /* LP_SUPPORT */
+
+#ifdef DOT11V_MBSSID_SUPPORT
+#ifdef APCLI_CFG80211_SUPPORT
+		if (PD_GET_11V_BCN_DUP(ad->physical_dev))
+			bWMDupBcn = FALSE; /* off wm 11v mbss bcn dup */
+
+		MtUniCmdFwMbssBcnDup(ad, bWMDupBcn);
+#endif /* APCLI_CFG80211_SUPPORT */
+#endif /* DOT11V_MBSSID_SUPPORT */
 
 #ifdef DOT11_EHT_BE
 		if (PD_GET_MLO_CONFIG_OP_SET(ad->physical_dev)) {
@@ -468,7 +524,17 @@ hwifi_start(struct _RTMP_ADAPTER *ad)
 	}
 
 	NdisZeroMemory(&ad->FragFrame, sizeof(FRAGMENT_FRAME));
-	ad->FragFrame.pFragPacket = RTMP_AllocateFragPacketBuffer(ad, RX_BUFFER_NORMSIZE);
+	ad->FragFrame.pFragPacket = mt_os_alloc_frag_pkt_buf(ad, RX_BUFFER_NORMSIZE);
+
+
+#if defined(TX_CROSS_CPU_QUEUE_PROCESS) && defined(LINUX)
+	ad->csd = mt_os_csd_alloc();
+#endif
+
+#ifdef LP_SUPPORT
+	lp_cfg_band(ad);
+#endif /* LP_SUPPORT */
+
 	return 0;
 err:
 	return ret;
@@ -479,14 +545,25 @@ hwifi_stop(struct _RTMP_ADAPTER *ad)
 {
 	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(ad);
 	int ret;
+	u8 stop_opt = PD_GET_STOP_OPT(ad->physical_dev);
 
-	ret = mac_dev->ops->stop(&mac_dev->hw);
+	MTWF_DBG(ad, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
+		"stop_opt = 0x%x\n", stop_opt);
+	ret = mac_dev->ops->stop(&mac_dev->hw, stop_opt);
+
 	if (ad->FragFrame.pFragPacket) {
 		RELEASE_NDIS_PACKET(ad, ad->FragFrame.pFragPacket, NDIS_STATUS_SUCCESS);
 		ad->FragFrame.pFragPacket = NULL;
 	}
 	if (ret)
 		goto err;
+
+#if defined(TX_CROSS_CPU_QUEUE_PROCESS) && defined(LINUX)
+	if (ad->csd) {
+		mt_os_csd_free(ad->csd);
+		ad->csd = NULL;
+	}
+#endif
 
 	ret = WfEPROMSysExit(ad);
 	if (ret)
@@ -500,16 +577,29 @@ static int hwifi_update_wdev(struct wifi_dev *wdev)
 {
 	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *) wdev->sys_handle;
 	struct mtk_mac_bss *mac_bss = (struct mtk_mac_bss *)wdev->pHObj;
+	struct Ch_Op_Info *ch_op_info = NULL;
 
-	MTWF_DBG(ad, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_WARN, "(caller:%pS), wdev(%d).\n",
+	MTWF_DBG(ad, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE, "(caller:%pS), wdev(%d).\n",
 			 OS_TRACE, wdev->wdev_idx);
+
+	if (ad->hdev_ctrl == NULL) {
+		MTWF_DBG(ad, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_WARN,
+			"hdev_ctrl is NULL!!\n");
+		return -ENOMEM;
+	}
+	ch_op_info = hc_get_ch_op_info(ad->hdev_ctrl);
+	if (ch_op_info == NULL) {
+		MTWF_DBG(ad, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_WARN,
+				 "ch_op_info is NULL\n");
+		return -ENOMEM;
+	}
 
 	if (mac_bss) {
 		wdev->OmacIdx = mac_bss->omac_idx;
 		wdev->WmmIdx = mac_bss->wmm_idx;
 		wdev->bss_info_argument.ucBssIndex = mac_bss->bss_idx;
 	} else
-		MTWF_DBG(ad, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
+		MTWF_DBG(ad, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_WARN,
 			"mac_bss is NULL, wdev up_down_state is %d\n", wdev->if_up_down_state);
 #ifdef GREENAP_SUPPORT
 	greenap_suspend(ad, GREENAP_REASON_ACQUIRE_RADIO_FOR_WDEV);
@@ -525,14 +615,21 @@ static int hwifi_update_wdev(struct wifi_dev *wdev)
 #endif
 	UpdateDot11hForWdev(ad, wdev, TRUE);
 
+	/*record target ch/bw*/
+	if (ch_op_info->target_ch == 0) {
+		ch_op_info->target_ch = wdev->channel;
+		ch_op_info->target_bw = wlan_get_target_bw(wdev, ch_op_info->target_ch, wlan_config_get_bw(wdev));
+		MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"target ch = %d, target bw = %d\n", ch_op_info->target_ch, ch_op_info->target_bw);
+	} else {
+		MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"already have target ch = %d, target bw = %d\n", ch_op_info->target_ch, ch_op_info->target_bw);
+	}
+
 	Set_Zwdfs_Proc(ad, wdev);
 
 	/*re-init operation*/
 	wlan_operate_init(wdev);
-
-#ifdef GREENAP_SUPPORT
-	greenap_resume(ad, GREENAP_REASON_ACQUIRE_RADIO_FOR_WDEV);
-#endif /* GREENAP_SUPPORT */
 
 	return NDIS_STATUS_SUCCESS;
 }
@@ -622,6 +719,17 @@ err_alloc_bss:
 	return -ENOMEM;
 }
 
+static void
+hwifi_free_mac_bss(void *data)
+{
+	struct mtk_mac_bss *mac_bss = (struct mtk_mac_bss *)data;
+
+	if (!mac_bss)
+		return;
+
+	kfree(mac_bss);
+}
+
 static int
 hwifi_remove_interface(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 {
@@ -630,14 +738,30 @@ hwifi_remove_interface(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 	struct mtk_mac_bss *mac_bss = (struct mtk_mac_bss *) wdev->pHObj;
 	int ret;
 
-	rcu_assign_pointer(wdev->pHObj, NULL);
+	mt_os_lockless_update_pointer(os_lockless_ctx_get(), wdev->pHObj, NULL);
 	ret = mac_dev->ops->remove_interface(hw, mac_bss);
 	if (ret)
 		return ret;
 
-	mt_synchronize_rcu();
-	kfree(mac_bss);
+	mt_os_lockless_barrier_update(os_lockless_ctx_get(), hwifi_free_mac_bss, mac_bss);
 	return 0;
+}
+
+static void
+hwifi_free_bmc_sta(void *data)
+{
+	int i;
+	struct mtk_mac_sta *bmc_sta = (struct mtk_mac_sta *)data;
+
+	if (!bmc_sta)
+		return;
+
+	for (i = 0; i < TXQ_NUM; i++) {
+		if (!bmc_sta->txq[i])
+			continue;
+		kfree(bmc_sta->txq[i]);
+	}
+	kfree(bmc_sta);
 }
 
 static int
@@ -687,12 +811,19 @@ hwifi_add_bmc_sta(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, BOOLEAN isVla
 #endif
 	wdev->tr_tb_idx2 = if_type_sta ? bmc_sta->link_wcid2 : WCID_INVALID;
 
+#ifdef CONFIG_VLAN_GTK_SUPPORT
+	if (isVlan)
+		sw_wcid = bmc_sta->link_wcid;
+	else
+		sw_wcid = wdev->tr_tb_idx;
+#else
 	sw_wcid = wdev->tr_tb_idx;
+#endif
 
 #ifdef SW_CONNECT_SUPPORT
 	/* shift the bc tr_entry idx */
 	if (hc_is_sw_sta_enable(ad)) {
-		ret = os_idr_register(&(ph_dev->sw_group_mgmt), &(bmc_sta->sw_wcid), bmc_sta);
+		ret = mt_os_dynamic_idr_alloc(&(ph_dev->sw_group_mgmt), &(bmc_sta->sw_wcid), bmc_sta, false);
 
 		if (ret) {
 			/* S/W FULL */
@@ -729,7 +860,7 @@ hwifi_add_bmc_sta(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, BOOLEAN isVla
 err_invalid_idx:
 #ifdef SW_CONNECT_SUPPORT
 	if (hc_is_sw_sta_enable(ad) && sw_wcid)
-		os_idr_unregister(&(ph_dev->sw_group_mgmt), sw_wcid);
+		mt_os_dynamic_idr_free(&(ph_dev->sw_group_mgmt), &(bmc_sta->sw_wcid));
 #endif /* SW_CONNECT_SUPPORT */
 #ifdef CONFIG_VLAN_GTK_SUPPORT
 	if (!isVlan)
@@ -743,10 +874,7 @@ err_add_sta:
 	MTWF_DBG(ad, DBG_CAT_INIT, CATINIT_INTF, DBG_LVL_ERROR,
 		"create bmc_sta succeed but func failed!\n");
 err_init_txq:
-	for (i -= 1; i >= 0; i--)
-		kfree(bmc_sta->txq[i]);
-
-	kfree(bmc_sta);
+	hwifi_free_bmc_sta(bmc_sta);
 err_alloc_sta:
 	return -ENOMEM;
 }
@@ -755,26 +883,37 @@ static int
 hwifi_remove_bmc_sta(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev,
 	u16 sta_idx)
 {
-	int ret, i;
+	int ret;
 	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(ad);
 	struct mtk_mac_hw *hw = &mac_dev->hw;
 	struct mtk_mac_bss *mac_bss = (struct mtk_mac_bss *) wdev->pHObj;
-	struct _STA_TR_ENTRY *entry = tr_entry_get(ad, sta_idx);
-	struct mtk_mac_sta *bmc_sta = entry->mac_sta;
+	struct _STA_TR_ENTRY *entry = NULL;
+	struct mtk_mac_sta *bmc_sta = NULL;
+
+	if (sta_idx >= MAX_LEN_OF_MAC_TABLE)
+		goto err;
+
+	entry = tr_entry_get(ad, sta_idx);
+	if (entry == NULL)
+		goto err;
+
+	bmc_sta = entry->mac_sta;
+	if (bmc_sta == NULL)
+		goto err;
+
 #ifdef SW_CONNECT_SUPPORT
 	struct physical_device *ph_dev = ad->physical_dev;
 
 	if (hc_is_sw_sta_enable(ad) && ph_dev && bmc_sta->sw_wcid) {
-		os_idr_unregister(&(ph_dev->sw_group_mgmt), bmc_sta->sw_wcid);
+		mt_os_dynamic_idr_free(&(ph_dev->sw_group_mgmt), &(bmc_sta->sw_wcid));
 
 		MTWF_DBG(ad, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_INFO,
 			"(caller:%pS), wdev(%d). sta_idx=%u, sw_wcid=%d, bmc_sta->link_wcid=%u\n",
 			 OS_TRACE, wdev->wdev_idx, sta_idx, bmc_sta->sw_wcid, bmc_sta->link_wcid);
 	}
 #endif /* SW_CONNECT_SUPPORT */
-
-	rcu_assign_pointer(entry->mac_sta, NULL);
-	rcu_assign_pointer(mac_bss->bmc_sta, NULL);
+	mt_os_lockless_update_pointer(os_lockless_ctx_get(), entry->mac_sta, NULL);
+	mt_os_lockless_update_pointer(os_lockless_ctx_get(), mac_bss->bmc_sta, NULL);
 #ifdef CONFIG_VLAN_GTK_SUPPORT
 	if (wdev->tr_tb_idx == sta_idx)
 		wdev->tr_tb_idx = WCID_INVALID;
@@ -787,12 +926,8 @@ hwifi_remove_bmc_sta(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev,
 	if (ret)
 		goto err;
 
-	mt_synchronize_rcu();
+	mt_os_lockless_barrier_update(os_lockless_ctx_get(), hwifi_free_bmc_sta, bmc_sta);
 
-	for (i = 0; i < TXQ_NUM; i++)
-		kfree(bmc_sta->txq[i]);
-
-	kfree(bmc_sta);
 	return 0;
 err:
 	MTWF_DBG(ad, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_ERROR, "remove sta(%u) fail!!\n", sta_idx);
@@ -905,10 +1040,10 @@ hwifi_radio_info(struct wifi_dev *wdev, struct freq_oper *oper)
 	if (wdev == NULL || oper == NULL)
 		return -1;
 
-	mt_rcu_read_lock();
-	mac_bss = rcu_dereference(wdev->pHObj);
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	mac_bss = mt_os_lockless_access_pointer(os_lockless_ctx_get(), wdev->pHObj);
 	if (mac_bss != NULL) {
-		mac_phy = rcu_dereference(mac_bss->mac_phy);
+		mac_phy = mt_os_lockless_access_pointer(os_lockless_ctx_get(), mac_bss->mac_phy);
 		if (mac_phy != NULL) {
 			OS_SEM_LOCK(&mac_phy->lock);
 			oper->bw = mac_phy->bw;
@@ -921,7 +1056,7 @@ hwifi_radio_info(struct wifi_dev *wdev, struct freq_oper *oper)
 			OS_SEM_UNLOCK(&mac_phy->lock);
 		}
 	}
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	return 0;
 }
 
@@ -1171,6 +1306,8 @@ hwifi_set_chan(struct wifi_dev *wdev, struct radio_res *res)
 	mac_phy->bw = oper->bw;
 	mac_phy->ext_cha = oper->ext_cha;
 	mac_phy->reason = res->reason;
+	mac_phy->prim_freq = oper->prim_freq;
+	mac_phy->cen_freq = oper->center_freq1;
 	ret = mac_dev->ops->config_phy(&mac_dev->hw, mac_phy);
 	if (ret)
 		goto err;
@@ -1232,6 +1369,23 @@ hwifi_set_wed_rmvl_per_sta(struct _RTMP_ADAPTER *ad, u16 wcid, u8 remove_vlan)
 		remove_vlan, WED_PAO_HDRT_SET_TO_DEFAULT);
 }
 
+static int
+hwifi_get_tx_sw_token_nums_all_band(struct _RTMP_ADAPTER *ad, u16 *max_tk, u8 array_size)
+{
+	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(ad);
+	struct mtk_mac_hw *hw = &mac_dev->hw;
+
+	return mac_dev->ops->get_tx_sw_token_nums_all_band(hw, max_tk, array_size);
+}
+
+static void
+hwifi_get_tx_sw_used_token_by_band(struct _RTMP_ADAPTER *ad, u16 *used_tk)
+{
+	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(ad);
+	struct mtk_mac_hw *hw = &mac_dev->hw;
+
+	mac_dev->ops->get_tx_sw_used_token_by_band(hw, used_tk);
+}
 
 static int
 hwifi_set_pn_check(struct _RTMP_ADAPTER *ad, u16 wcid, u16 se_id, u8 enable)
@@ -1240,6 +1394,15 @@ hwifi_set_pn_check(struct _RTMP_ADAPTER *ad, u16 wcid, u16 se_id, u8 enable)
 	struct mtk_mac_hw *hw = &mac_dev->hw;
 
 	return mac_dev->ops->set_pn_check(hw, wcid, se_id, enable);
+}
+
+static int
+hwifi_set_particular_to_host(struct _RTMP_ADAPTER *ad, bool enable)
+{
+	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(ad);
+	struct mtk_mac_hw *hw = &mac_dev->hw;
+
+	return mac_dev->ops->set_particular_to_host(hw, enable);
 }
 
 static int
@@ -1324,7 +1487,7 @@ hwifi_mcu_tx(struct _RTMP_ADAPTER *ad, struct cmd_msg *msg)
 
 	ret = mcu_dest_trans(attr->mcu_dest, &mcu_msg.dest);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
+	MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_INFO,
 		"(ret=%d):cmd=0x%x,ext_cmd=0x%x"
 		",is_wait=%d,ack=%d,dest=%d,act=%d,frag=%d/%d,uni=%d\n",
 		ret, mcu_msg.cmd, mcu_msg.ext_cmd, mcu_msg.is_wait,
@@ -1336,19 +1499,22 @@ hwifi_mcu_tx(struct _RTMP_ADAPTER *ad, struct cmd_msg *msg)
 
 	WLAN_HOOK_CALL(WLAN_HOOK_TX_CMD_TO_HWIFI, ad, &mcu_msg);
 
+
 	ret = mac_dev->ops->mcu_tx(&mac_dev->hw, &mcu_msg);
 
 	if (ret) {
 #ifdef WF_RESET_SUPPORT
 		AndesStatusCheck(ad, ret);
 #endif
-		if (ret == -ETIMEDOUT && attr->rsp.to_handler)
+		if (ret == -ETIMEDOUT && attr->rsp.to_handler) {
 			attr->rsp.to_handler(msg);
+		}
 		goto err;
 	}
 
-	if (attr->rsp.handler && mcu_msg.rx_data)
+	if (attr->rsp.handler && mcu_msg.rx_data) {
 		attr->rsp.handler(msg, mcu_msg.rx_data, mcu_msg.rx_len);
+	}
 
 	if (buf)
 		os_free_mem(buf);
@@ -1404,8 +1570,8 @@ hwifi_get_radio_state(struct wifi_dev *wdev)
 	PHY_STATUS ret = PHY_IDLE;
 	struct mtk_mac_bss *bss = NULL;
 
-	mt_rcu_read_lock();
-	bss = rcu_dereference(wdev->pHObj);
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	bss = mt_os_lockless_access_pointer(os_lockless_ctx_get(), wdev->pHObj);
 	if (bss == NULL) {
 		ret = PHY_RADIOOFF;
 	} else {
@@ -1414,7 +1580,7 @@ hwifi_get_radio_state(struct wifi_dev *wdev)
 		else
 			ret = PHY_RADIOOFF;
 	}
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	return ret;
 }
 
@@ -1463,12 +1629,12 @@ hwifi_get_bssidx(struct wifi_dev *wdev)
 	struct mtk_mac_bss *bss = NULL;
 	u32 bss_idx = 0;
 
-	mt_rcu_read_lock();
-	bss = rcu_dereference(wdev->pHObj);
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	bss = mt_os_lockless_access_pointer(os_lockless_ctx_get(), wdev->pHObj);
 	if (bss != NULL)
 		bss_idx = bss->bss_idx;
 
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	return bss_idx;
 }
@@ -1502,12 +1668,12 @@ hwifi_get_wmmidx(struct wifi_dev *wdev)
 	struct mtk_mac_bss *bss = NULL;
 	u8 wmm_idx = 0;
 
-	mt_rcu_read_lock();
-	bss = rcu_dereference(wdev->pHObj);
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	bss = mt_os_lockless_access_pointer(os_lockless_ctx_get(), wdev->pHObj);
 	if (bss != NULL)
 		wmm_idx =  bss->wmm_idx;
 
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	return wmm_idx;
 }
@@ -1518,12 +1684,12 @@ hwifi_get_omac(struct wifi_dev *wdev)
 	struct mtk_mac_bss *bss = NULL;
 	u32 omac_idx = 0;
 
-	mt_rcu_read_lock();
-	bss = rcu_dereference(wdev->pHObj);
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	bss = mt_os_lockless_access_pointer(os_lockless_ctx_get(), wdev->pHObj);
 	if (bss != NULL)
 		omac_idx =  bss->omac_idx;
 
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	return omac_idx;
 }
@@ -1533,17 +1699,17 @@ hwifi_get_bss_mld(struct wifi_dev *wdev, struct bss_mld *mld)
 {
 	struct mtk_mac_bss *bss = NULL;
 
-	mt_rcu_read_lock();
-	bss = rcu_dereference(wdev->pHObj);
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	bss = mt_os_lockless_access_pointer(os_lockless_ctx_get(), wdev->pHObj);
 	if (bss != NULL) {
 		mld->mld_addr_idx = bss->mld_addr_idx;
 		mld->mld_group_addr_idx = bss->mld_group_addr_idx;
 		mld->mld_remap_idx = bss->mld_remap_idx;
 	} else {
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return -EPERM;
 	}
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	return 0;
 }
@@ -1578,6 +1744,34 @@ err:
 	return ret;
 }
 
+static int
+hwifi_get_sta_override_info(struct _RTMP_ADAPTER *ad, u16 wcid, struct mtk_mac_sdo_sta_override *sta_override)
+{
+	int ret = 0;
+	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(ad);
+	struct mtk_mac_hw *hw = &mac_dev->hw;
+	struct _STA_TR_ENTRY *sta_tr_entry = tr_entry_get(ad, wcid);
+	struct mtk_mac_sta *mac_sta = sta_tr_entry->mac_sta;
+
+	if (hw->override_info.enable == 0)
+		return ret;
+
+	if (!mac_sta) {
+		ret = -EINVAL;
+		goto err;
+	}
+
+	if (mac_dev->ops->get_sta_override)
+		ret = mac_dev->ops->get_sta_override(hw, mac_sta, sta_override);
+	else
+		ret = -EPERM;
+
+	return ret;
+err:
+	return ret;
+}
+
+
 static u8
 hwifi_get_hw_band_idx(struct _RTMP_ADAPTER *ad)
 {
@@ -1605,6 +1799,7 @@ hwifi_get_tx_token_num(struct _RTMP_ADAPTER *ad, u16 tx_token_num[], u8 max_src_
 		mac_dev->ops->get_tx_token_num(hw, tx_token_num, max_src_num);
 }
 
+
 void
 hwifi_get_rro_sp_page_num(struct _RTMP_ADAPTER *ad, u32 *page_num)
 {
@@ -1619,9 +1814,120 @@ void
 hwifi_get_fw_info(struct _RTMP_ADAPTER *pAd, int mcu_type, char *fw_ver, char *build_date, char *fw_ver_long)
 {
 	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(pAd);
+	struct mtk_mac_mcu_info info = {};
 
-	if (mac_dev->ops->get_fw_info)
-		mac_dev->ops->get_fw_info(&mac_dev->hw, mcu_type, fw_ver, build_date, fw_ver_long);
+	if (!fw_ver || !build_date || !fw_ver_long) {
+		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_ERROR,
+			"fw_ver is %s, build_date is %s, fw_ver_long is %s",
+			fw_ver ? "not null" : "NULL",
+			build_date ? "not null" : "NULL",
+			fw_ver_long ? "not null" : "NULL");
+		return;
+	}
+
+	info.type = MAC_MCU_INFO_FW;
+	info.fw_info.mcu_type = mcu_type;
+	info.fw_info.fw_ver = fw_ver;
+	info.fw_info.build_date = build_date;
+	info.fw_info.fw_ver_long = fw_ver_long;
+
+	if (mac_dev->ops->get_info)
+		mac_dev->ops->get_info(&mac_dev->hw, MAC_INFO_MCU, &info);
+}
+
+BOOLEAN
+hwifi_get_wdma_related_tx_bus_info(u32 wdma_idx)
+{
+	struct _RTMP_ADAPTER *pAd_list[MAX_HW_DEV_NUM] = {NULL};
+	struct _RTMP_ADAPTER *pAd;
+	struct mtk_mac_dev *mac_dev;
+	struct mtk_mac_bus_info info = {};
+	u32 i = 0, dev_num = 0;
+	BOOLEAN isBusy = FALSE;
+	int ret = 0;
+
+	info.type = MAC_BUS_INFO_TX_DATA_NUM;
+	dev_num = physical_device_get_hw_dev_first_up_pad_list(pAd_list);
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_DEBUG,
+			 "dev_num = %d\n", dev_num);
+
+	/* Iterate through the physical device list */
+	for (i = 0; i < dev_num; i++) {
+		pAd = pAd_list[i];
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_DEBUG,
+				 "mac adapter: %p\n", pAd);
+		mac_dev =  pad_to_mac_dev(pAd);
+		if (mac_dev->ops->get_info)
+			ret = mac_dev->ops->get_info(&mac_dev->hw, MAC_INFO_BUS, &info);
+
+		/* get info return err */
+		if (ret)
+			continue;
+
+		if (info.ring_info.ring_num > 0)
+			break;
+	}
+
+	if (info.ring_info.ring_num == 0) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_ERROR,
+			 "Can't get wdma ring info\n");
+		return FALSE;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_DEBUG,
+			 "Total ring num=%d\n", info.ring_info.ring_num);
+
+	if (info.ring_info.ring_num) {
+		os_alloc_mem(NULL,
+					(UCHAR **)&info.ring_info.ring,
+					 info.ring_info.ring_num * sizeof(struct mtk_mac_ring));
+
+		if (info.ring_info.ring == NULL) {
+			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_ERROR,
+				"ring_info alloc failed!\n");
+				return FALSE;
+		}
+		os_zero_mem(info.ring_info.ring,
+					info.ring_info.ring_num * sizeof(struct mtk_mac_ring));
+
+		/* Get ring info by wdma index */
+		info.type = MAC_BUS_INFO_TX_DATA_BY_WDMA_IDX;
+		info.wdma_idx = wdma_idx;
+		ret = mac_dev->ops->get_info(&mac_dev->hw, MAC_INFO_BUS, &info);
+
+		if (ret) {
+			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_DEBUG,
+				 "<< wdma_idx:%d not found in this NIC, ret=%d >>\n", wdma_idx, ret);
+			goto err;
+		}
+
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_DEBUG,
+				 "<< wdma_idx:%d - ring num:%d >>\n",
+				 wdma_idx, info.ring_info.ring_num);
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_DEBUG,
+					"%10s %10s %10s %10s %10s %10s\n",
+					"Base", "MaxCnt", "MagicCnt", "CIdx", "Didx", "QCnt");
+		for (i = 0; i < info.ring_info.ring_num; i++) {
+			struct mtk_mac_ring *ring = info.ring_info.ring + i;
+
+			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_DEBUG,
+					"%10llx %10x %10x %10x %10x %10x\n",
+					ring->base,
+					ring->max_cnt,
+					ring->magic_cnt,
+					ring->cidx,
+					ring->didx,
+					ring->q_cnt);
+			if (ring->q_cnt == ring->max_cnt && ring->q_cnt != 0)
+				isBusy = TRUE;
+		}
+
+	}
+err:
+	if (info.ring_info.ring)
+		os_free_mem(info.ring_info.ring);
+
+	return isBusy;
 }
 
 struct _RTMP_CHIP_CAP *
@@ -1726,6 +2032,9 @@ hwifi_change_setup_link_sta(struct _RTMP_ADAPTER *ad, uint16_t wcid)
 }
 
 static struct mtk_hdev_ops hwifi_ops = {
+#ifdef NEW_FWDL_SUPPORT
+	.fwdl = hwifi_fwdl,
+#endif
 	.start = hwifi_start,
 	.stop = hwifi_stop,
 	.add_interface = hwifi_add_interface,
@@ -1756,12 +2065,17 @@ static struct mtk_hdev_ops hwifi_ops = {
 	.get_omac = hwifi_get_omac,
 	.get_bss_mld = hwifi_get_bss_mld,
 	.get_peer_mld = hwifi_get_peer_mld,
+	.get_sta_override_info = hwifi_get_sta_override_info,
 	.get_hw_band_idx = hwifi_get_hw_band_idx,
 	.update_wdev = hwifi_update_wdev,
 	.init_rro_addr_elem_by_seid = hwifi_init_rro_addr_elem_by_seid,
 	.set_wed_rmvl_per_sta = hwifi_set_wed_rmvl_per_sta,
 	.set_wed_pn_check = hwifi_set_pn_check,
+	.set_particular_to_host = hwifi_set_particular_to_host,
 	.change_setup_link_sta = hwifi_change_setup_link_sta,
+	.set_patch_condition = hwifi_set_patch_condition,
+	.get_tx_sw_token_nums_all_band = hwifi_get_tx_sw_token_nums_all_band,
+	.get_tx_sw_used_token_by_band = hwifi_get_tx_sw_used_token_by_band,
 };
 
 static VOID hwifi_io_read32(void *hdev_ctrl, UINT32 reg, UINT32 *val)
@@ -1882,8 +2196,8 @@ hwifi_tx_mgmt(struct _RTMP_ADAPTER *ad, UCHAR *tmac_info,
 	if (!entry || !entry->mac_sta)
 		entry = tr_entry_get(ad, wdev->tr_tb_idx);
 
-	mt_rcu_read_lock();
-	sta = entry->mac_sta;
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	sta = mt_os_lockless_access_pointer(os_lockless_ctx_get(), entry->mac_sta);
 	if (!sta)
 		goto err;
 
@@ -1893,7 +2207,7 @@ hwifi_tx_mgmt(struct _RTMP_ADAPTER *ad, UCHAR *tmac_info,
 
 	skb_pull(skb, cap->tx_hw_hdr_len);
 
-	/*should apply rcu lock*/
+	/*should apply lockless lock*/
 	tx_blk->wifi_hdr_len = info->hdr_len;
 	tx_blk->dot11_type = info->Type;
 	tx_blk->dot11_subtype = info->SubType;
@@ -1912,6 +2226,7 @@ hwifi_tx_mgmt(struct _RTMP_ADAPTER *ad, UCHAR *tmac_info,
 		TX_BLK_SET_FLAG(tx_blk, fTX_bAddBA);
 	if (info->txpwr_offset)
 		tx_blk->txpwr_offset = info->txpwr_offset;
+
 
 	/*
 	 * info->prot is assigned in PMF_PerformTxFrameAction()
@@ -1941,10 +2256,10 @@ hwifi_tx_mgmt(struct _RTMP_ADAPTER *ad, UCHAR *tmac_info,
 
 	ret = mac_dev->ops->tx_queue(&mac_dev->hw, txq, tx_blk);
 
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	return ret;
 err:
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	MTWF_DBG(ad, DBG_CAT_TX, CATTX_MGMT, DBG_LVL_ERROR,
 		"tx fail!\n");
 	return -EINVAL;
@@ -1964,10 +2279,9 @@ hwifi_tx_data(struct _RTMP_ADAPTER *ad, struct _TX_BLK *tx_blk)
 	if (!wdev || !entry)
 		goto err;
 
-	mt_rcu_read_lock();
-	bss = wdev->pHObj;
-	sta = entry->mac_sta;
-
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	bss = mt_os_lockless_access_pointer(os_lockless_ctx_get(), wdev->pHObj);
+	sta = mt_os_lockless_access_pointer(os_lockless_ctx_get(), entry->mac_sta);
 	if (!sta || !bss)
 		goto err;
 
@@ -1979,13 +2293,14 @@ hwifi_tx_data(struct _RTMP_ADAPTER *ad, struct _TX_BLK *tx_blk)
 	if (!txq)
 		goto err;
 
+
 	WLAN_HOOK_CALL(WLAN_HOOK_TX_DRIVER_TO_HWIFI, ad, tx_blk);
 
 	ret = mac_dev->ops->tx_queue(&mac_dev->hw, txq, tx_blk);
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	return ret;
 err:
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	MTWF_DBG(ad, DBG_CAT_TX, CATTX_DATA, DBG_LVL_ERROR, "tx fail!\n");
 	return -EINVAL;
 }
@@ -2042,6 +2357,26 @@ hwifi_init_hw_ring_setting(struct _RTMP_ADAPTER *ad)
 }
 
 int
+hwifi_init_sdo_override(struct _RTMP_ADAPTER *ad)
+{
+	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(ad);
+	struct mtk_mac_hw *hw = &mac_dev->hw;
+	int ret = NDIS_STATUS_SUCCESS;
+
+	MTWF_PRINT("%s(%d): hw->override_info->enable %d\n",
+		__func__, __LINE__, hw->override_info.enable);
+
+	/* Only need to do once */
+	if (hwifi_get_inf_num(ad) != 0)
+		return ret;
+
+	if (hw->override_info.enable)
+		ret = UniCmdSetSdoOverride(ad, &hw->override_info);
+
+	return ret;
+}
+
+int
 hwifi_ser_handler(struct _RTMP_ADAPTER *pAd, u32 action, u32 status)
 {
 	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(pAd);
@@ -2090,12 +2425,62 @@ mtk_mac_ba_offload_trig_event(struct mtk_mac_hw *hw, u16 wcid, u8 tid)
 	struct mtk_mac_dev *mac_dev = hw_to_mac_dev(hw);
 	struct _RTMP_ADAPTER *ad = mac_dev->ad;
 
+#ifdef DOT11_EHT_BE
+#ifdef WIFI_TWT_SUPPORT
+	if (ad->CommonCfg.wifi_cert &&
+		VALID_UCAST_ENTRY_WCID(ad, wcid)) {
+		MAC_TABLE_ENTRY *pEntry = entry_get(ad, wcid);
+
+		/* RTWT Cert. case for pre-establish TID */
+		if (IS_VALID_ENTRY(pEntry) &&
+			pEntry->wdev &&
+			wlan_config_get_eht_restricted_twt(pEntry->wdev))
+			ba_ori_session_start(ad, wcid, 4);
+	}
+#endif /* WIFI_TWT_SUPPORT */
+#endif /* DOT11_EHT_BE */
+
 	ba_ori_session_start(ad, wcid, tid);
 	return 0;
 }
 
+#ifdef NEW_FWDL_SUPPORT
+#ifndef SEL_DUAL_BAND_SUPPORT
+static int
+mtk_mac_auto_fwdl(struct mtk_mac_hw *hw)
+{
+	static int probe_count;
+	struct mtk_mac_dev *mac_dev = hw_to_mac_dev(hw);
+	struct _RTMP_ADAPTER *mac_ad = mac_dev->ad;
+	u8 opt_type = hw->cap_info.opt_type;
+	struct _RTMP_CHIP_OP *chip_op = PD_GET_CHIP_OP_PTR(mac_ad->physical_dev);
+
+	if (!chip_op) {
+		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_ERROR,
+			"No chip_op!!\n");
+		return 0;
+	}
+
+	probe_count++;
+	if (chip_op->ready_for_fwdl
+		&& chip_op->ready_for_fwdl(opt_type, probe_count)) {
+		hwifi_fwdl(mac_ad, FALSE);
+		rtmp_read_eeprom_for_cal(mac_ad);
+	}
+	return 0;
+}
+#endif
+#endif
+
 static struct mtk_mac_sw_ops sw_ops = {
 	.ba_trig_event = mtk_mac_ba_offload_trig_event,
+#ifdef NEW_FWDL_SUPPORT
+#ifndef SEL_DUAL_BAND_SUPPORT
+	.auto_fwdl = mtk_mac_auto_fwdl,
+#else
+	.auto_fwdl = NULL,
+#endif
+#endif
 };
 
 struct mtk_mac_hw *
@@ -2133,12 +2518,27 @@ mtk_mac_alloc_hw(size_t size, struct mtk_mac_hw_ops *hw_ops)
 	return hw;
 err:
 	if (ad)
-		RTMPFreeAdapter(ad);
+		os_free_mac_ad(ad);
 	if (handle)
 		os_free_mem(handle);
 	return NULL;
 }
 EXPORT_SYMBOL(mtk_mac_alloc_hw);
+
+static void
+mtk_mac_free_ad(void *data)
+{
+	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)data;
+	struct physical_device *ph_dev;
+
+	if (!ad)
+		return;
+
+	ph_dev = ad->physical_dev;
+	RtmpRaDevCtrlExit(ad);
+	if (ph_dev)
+		physical_device_remove_main_device(ph_dev);
+}
 
 void
 mtk_mac_free_hw(struct mtk_mac_hw *hw)
@@ -2146,7 +2546,6 @@ mtk_mac_free_hw(struct mtk_mac_hw *hw)
 	struct mtk_mac_dev *mac_dev = hw_to_mac_dev(hw);
 	struct _RTMP_ADAPTER *ad = mac_dev->ad;
 	struct os_cookie *cookie;
-	struct physical_device *ph_dev;
 
 	if (!ad) {
 		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_ERROR,
@@ -2154,13 +2553,10 @@ mtk_mac_free_hw(struct mtk_mac_hw *hw)
 		return;
 	}
 	cookie = ad->OS_Cookie;
-	ph_dev = ad->physical_dev;
-	rcu_assign_pointer(cookie->mac_dev, NULL);
-	rcu_assign_pointer(mac_dev->ad, NULL);
-	rcu_assign_pointer(mac_dev->ops, NULL);
-	mt_synchronize_rcu();
-	RtmpRaDevCtrlExit(ad);
-	physical_device_remove_main_device(ph_dev);
+	mt_os_lockless_update_pointer(os_lockless_ctx_get(), cookie->mac_dev, NULL);
+	mt_os_lockless_update_pointer(os_lockless_ctx_get(), mac_dev->ad, NULL);
+	mt_os_lockless_update_pointer(os_lockless_ctx_get(), mac_dev->ops, NULL);
+	mt_os_lockless_barrier_update(os_lockless_ctx_get(), mtk_mac_free_ad, ad);
 }
 EXPORT_SYMBOL(mtk_mac_free_hw);
 
@@ -2241,6 +2637,26 @@ mtk_mac_rx_ics(struct mtk_mac_hw *hw, struct sk_buff *skb)
 }
 EXPORT_SYMBOL(mtk_mac_rx_ics);
 
+
+int
+mtk_mac_tx_free(struct mtk_mac_hw *hw, struct sk_buff *skb)
+{
+#ifdef FW_LOG_DUMP
+	struct mtk_mac_dev *mac_dev = hw_to_mac_dev(hw);
+	struct _RTMP_ADAPTER *ad = mac_dev->ad;
+
+	ad = physical_device_get_first_up_mac_adapter(ad->physical_dev);
+	if (ad == NULL)
+		ad = mac_dev->ad;
+
+	if (ad->physical_dev->txfree_ctrl)
+		dbg_log_wrapper(ad, DBG_LOG_PKT_TYPE_TX_FREE, (uint8_t *)skb->data, skb->len);
+#endif /* FW_LOG_DUMP */
+
+	return 0;
+}
+EXPORT_SYMBOL(mtk_mac_tx_free);
+
 int
 mtk_mac_rx_unsolicited_event(
 	struct mtk_mac_hw *hw,
@@ -2255,6 +2671,7 @@ mtk_mac_rx_unsolicited_event(
 	event_rxd = (EVENT_RXD *)rxd;
 
 	WLAN_HOOK_CALL(WLAN_HOOK_RX_EVENT_FROM_HWIFI, ad, skb);
+
 
 	UnsolicitedEventHandler(ad,
 		GET_EVENT_FW_RXD_EID(event_rxd),
@@ -2301,6 +2718,7 @@ mtk_mac_tx_status(struct mtk_mac_hw *hw, struct mtk_tx_status *tx_status)
 #if defined(EAP_STATS_SUPPORT) || defined(CFG_RED_SUPPORT) || defined(DABS_QOS)
 	if (VALID_UCAST_ENTRY_WCID(ad, tx_status->wcid)) {
 #ifdef EAP_STATS_SUPPORT
+		NdisAcquireSpinLock(ad->MacTabLock);
 		pEntry = entry_get(ad, tx_status->wcid);
 
 		CalStaTxLatency(pEntry, tx_status->mac_latency,
@@ -2310,6 +2728,7 @@ mtk_mac_tx_status(struct mtk_mac_hw *hw, struct mtk_tx_status *tx_status)
 			pEntry->txm.fail_cnt++;
 		}
 		pEntry->txm.total_cnt++;
+		NdisReleaseSpinLock(ad->MacTabLock);
 
 		NdisGetSystemUpTime(&now_time);
 		if (RTMP_TIME_AFTER(now_time, pEntry->txm.last_calc_time + 300 / (1000 / OS_HZ))) {
@@ -2331,7 +2750,7 @@ mtk_mac_tx_status(struct mtk_mac_hw *hw, struct mtk_tx_status *tx_status)
 #endif
 #ifdef CFG_RED_SUPPORT
 		acm_tx_cnt_update(ad, tx_status->qid, tx_status->wcid, 1,
-				tx_status->stat);
+				tx_status->stat, tx_status->mac_latency);
 #endif
 #ifdef DABS_QOS
 		dabs_latency_update(ad, tx_status->qid, tx_status->wcid, tx_status->mac_latency,
@@ -2392,158 +2811,6 @@ void mtk_mac_dequeue_by_token(struct mtk_mac_hw *hw, UCHAR idx)
 	OS_SPIN_UNLOCK_BH(PD_GET_QM_FP_SWQ_LOCK(ad->physical_dev, idx));
 }
 EXPORT_SYMBOL(mtk_mac_dequeue_by_token);
-
-static mtk_pcie_soft_off_t mtk_pcie_soft_off;
-static mtk_pcie_soft_on_t mtk_pcie_soft_on;
-static mtk_trigger_whole_chip_reset_t mtk_trigger_whole_chip_reset;
-static mtk_lookup_symbol_t mtk_lookup_symbol;
-
-static int save_state(struct pci_dev *pdev, void *arg)
-{
-	MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_INFO,
-		"save state for pdev[%p]\n", pdev);
-	return pci_save_state(pdev);
-}
-
-static int restore_state(struct pci_dev *pdev, void *arg)
-{
-	MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_INFO,
-		"restore state for pdev[%p]\n", pdev);
-	pci_restore_state(pdev);
-	return 0;
-}
-
-static bool process_pci_bus(struct pci_bus *bus, int op)
-{
-	int ret = 0;
-
-	if (op == PCI_SAVE_STATE) {
-		mt_pci_walk_bus(bus, save_state, NULL);
-		ret = mtk_pcie_soft_off(bus);
-		if (ret) {
-			/* failure, roll-back */
-			MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
-				"call external func: mtk_pcie_soft_off fail, ret = %d\n", ret);
-			mt_pci_walk_bus(bus, restore_state, NULL);
-			return FALSE;
-		}
-	} else if (op == PCI_RESTORE_STATE) {
-		ret = mtk_pcie_soft_on(bus);
-		if (ret) {
-			MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
-				"call external func: mtk_pcie_soft_on fail, ret = %d\n", ret);
-			mt_pci_walk_bus(bus, restore_state, NULL);
-			return FALSE;
-		}
-		mt_pci_walk_bus(bus, restore_state, NULL);
-	} else {
-		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
-			"pci_state op[%d] error\n", op);
-		return FALSE;
-	}
-	return TRUE;
-}
-
-static bool handle_pci_state(int op)
-{
-	int index;
-	struct pci_bus *bus;
-
-	for (index = 0; index < MAX_PCI_NUM; index++) {
-		bus = pci_find_bus(index, 0);
-		if (bus) {
-			if (!process_pci_bus(bus, op)) {
-				MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
-					"process_pci_bus fail\n");
-				return FALSE;
-			}
-		}
-	}
-	return TRUE;
-}
-
-static void *lookup_and_log(const char *name)
-{
-	void *func = (void *)mtk_lookup_symbol(name);
-
-	if (func)
-		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_INFO,
-			"find %s function\n", name);
-	else
-		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
-			"failed to find %s function\n", name);
-	return func;
-}
-
-static bool find_chip_reset_symbol(void)
-{
-	mtk_pcie_soft_off =
-		(mtk_pcie_soft_off_t)lookup_and_log("mtk_pcie_soft_off");
-	mtk_pcie_soft_on =
-		(mtk_pcie_soft_on_t)lookup_and_log("mtk_pcie_soft_on");
-	mtk_trigger_whole_chip_reset =
-		(mtk_trigger_whole_chip_reset_t)lookup_and_log("mtk_trigger_whole_chip_reset");
-
-	return mtk_pcie_soft_off && mtk_pcie_soft_on && mtk_trigger_whole_chip_reset;
-}
-
-static bool find_kernel_lookup_symbol(void)
-{
-#if (KERNEL_VERSION(5, 7, 0) <= LINUX_VERSION_CODE)
-	mtk_lookup_symbol = NULL;
-#else
-	mtk_lookup_symbol = mt_kallsyms_lookup_name;
-#endif
-	if (mtk_lookup_symbol) {
-		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_INFO,
-				 "find mtk_lookup_symbol function\n");
-		return TRUE;
-	}
-	return FALSE;
-}
-
-int mtk_mac_chip_reset(unsigned int chip_id)
-{
-	/* 0. find kernel api: kallsyms_lookup_name */
-	if (!find_kernel_lookup_symbol()) {
-		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
-			"get kernel lookup symbol fail\n");
-		return -1;
-	}
-
-	/* 1. find chip reset symbol */
-	if (!find_chip_reset_symbol()) {
-		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
-			"get chip reset symbol fail\n");
-		return -1;
-	}
-
-	/* 2. save pcie config space and trigger pcie link to L2 */
-	if (!handle_pci_state(PCI_SAVE_STATE)) {
-		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
-			"handle_pci_state(PCI_SAVE_STATE) fail\n");
-		return -1;
-	}
-
-	/* 3. trigger whole chip reset */
-	if (!mtk_trigger_whole_chip_reset(chip_id)) {
-		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
-			"call external func: mtk_trigger_whole_chip_reset fail and restore pci state\n");
-		handle_pci_state(PCI_RESTORE_STATE);
-		return -1;
-	}
-
-	/* 4. pcie re-linkup and restore pcie config space */
-	if (!handle_pci_state(PCI_RESTORE_STATE)) {
-		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_NOTICE,
-			"handle_pci_state(PCI_RESTORE_STATE) fail\n");
-		return -1;
-	}
-
-	return 0;
-}
-EXPORT_SYMBOL(mtk_mac_chip_reset);
-
 struct net_device *g_netdev;
 
 #ifdef CFG_MTK_SUPPORT_ANDROID_WMT
@@ -2613,6 +2880,7 @@ mtk_mac_rx_uni_unsolicited_event(
 #ifdef WIFI_UNIFIED_COMMAND
 	WLAN_HOOK_CALL(WLAN_HOOK_RX_EVENT_FROM_HWIFI, NULL, skb);
 
+
 	AndesMTRxProcessUniEvent(physical_dev, skb);
 #endif /* WIFI_UNIFIED_COMMAND */
 
@@ -2624,7 +2892,7 @@ int
 mtk_mac_hw_register(void *hw_dev, struct mtk_mac_hw *hw)
 {
 	struct mtk_mac_dev *mac_dev = hw_to_mac_dev(hw);
-	struct _RTMP_OS_NETDEV_OP_HOOK_ net_dev_ops;
+	struct mt_os_net_dev_op_hook net_dev_ops;
 	struct _RTMP_ADAPTER *ad = mac_dev->ad;
 	struct net_device *net_dev = NULL;
 	int ret = -ENOMEM;
@@ -2657,18 +2925,18 @@ mtk_mac_hw_register(void *hw_dev, struct mtk_mac_hw *hw)
 	RtmpRaDevCtrlInit(ad, RTMP_DEV_INF_HWIFI);
 	mtk_mac_set_cap(ad, hw);
 	/*init main device*/
-	net_dev = RtmpPhyNetDevInit(ad, &net_dev_ops);
+	net_dev = os_net_dev_init(ad, &net_dev_ops);
 
 	if (!net_dev)
 		goto err;
 
 	/*for avoid linux network manager rename device name ingnore set netdev parent in here*/
 	/*SET_NETDEV_DEV(net_dev, hw->pdev);*/
-	ret = RtmpOSNetDevAttach(ad->OpMode, net_dev, &net_dev_ops);
+	ret = os_net_dev_attach(ad, net_dev, &net_dev_ops);
 
 	if (ret) {
 		MTWF_DBG(ad, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_ERROR,
-			"failed to call RtmpOSNetDevAttach(), rv=%d!\n", ret);
+			"failed to call os_net_dev_attach(), rv=%d!\n", ret);
 		goto err;
 	}
 

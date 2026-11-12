@@ -8,7 +8,9 @@
 #ifdef LINUX
 #include <linux/spinlock_types.h>
 #endif /* LINUX */
+#include "os/mt_linux.h"
 #include "ser_cmm.h"
+#include "os/hwifi_info.h"
 #include "physical_device.h"
 #include "wlan_tr.h"
 
@@ -42,6 +44,10 @@ enum mtk_hw_flags {
 	MAC_MAX_BA_WSIZE_SCENE_MLO,
 };
 
+enum mtk_stop_opt {
+	HWIFI_SKIP_STOP_START,
+};
+
 /**
  * struct mtk_mac_cap_info - MAC capabiliy information
  *
@@ -59,13 +65,54 @@ enum mtk_hw_flags {
 struct mtk_mac_cap_info {
 	u32 sw_max_amsdu_num;
 	u32 sw_max_amsdu_len;
-	u16 max_ba_wsize_scene_mlo;
 	/* For WM/WA info */
 	u32 hif_txd_ver_sdo;
+	u16 max_ba_wsize_scene_mlo;
 	u8 rx_path_type;
 	u8 rro_bypass_type;
 	u8 mld_dest_type;
 	u8 txfreedone_path;
+	u8 opt_type;
+};
+
+#define SDO_GLOBAL_OVERRIDE_MAX_DW 8
+#define SDO_PERCR_OVERRIDE_MAX_ENTRY 6
+#define SDO_PERSTA_OVERRIDE_MAX_ENTRY 5
+
+struct mtk_mac_sdo_override_entry {
+	u8 bytes_idx;
+	u8 mask;
+	u8 value;
+	u8 ctrl_idx;
+	u8 apply_all;
+	u8 value_from_hif_txd;
+	u32 condition_map;
+};
+
+struct mtk_mac_sdo_override {
+	u8 enable;
+	u8 per_cr_override_entry_cnt;
+	u8 per_sta_override_entry_cnt;
+	u8 ctrl0_value_from_hif_txd;
+	u8 ctrl1_value_from_hif_txd;
+	u32 global_mac_txd_mask[SDO_GLOBAL_OVERRIDE_MAX_DW];
+	struct mtk_mac_sdo_override_entry per_cr_override[SDO_PERCR_OVERRIDE_MAX_ENTRY];
+	struct mtk_mac_sdo_override_entry per_sta_override[SDO_PERSTA_OVERRIDE_MAX_ENTRY];
+};
+
+struct mtk_mac_sdo_sta_override {
+	u8 per_sta_override_entry_cnt;
+	u8 ctrl0_value_from_hif_txd;
+	u8 ctrl1_value_from_hif_txd;
+	u8 ctrl0;
+	u8 ctrl1;
+	struct mtk_mac_sdo_override_entry per_sta_override[SDO_PERSTA_OVERRIDE_MAX_ENTRY];
+};
+
+enum {
+	MAC_STA_CONDITION_APPLY_ALL = (1 << 0),
+	MAC_STA_CONDITION_A4_ENTRY = (1 << 1),
+	MAC_STA_CONDITION_IGMP_NONOFFLOAD = (1 << 2),
 };
 
 /**
@@ -90,10 +137,11 @@ struct mtk_mac_cap_info {
  * @cap_info: hardware capability information
  * @priv: pointer to private area that was allocated for driver use
  *      along with this structure.
+ * @override_info: sdo override information
  */
 struct mtk_mac_hw {
 	struct mtk_mac_sw_ops *sw_ops;
-	struct device *pdev;
+	void *pdev;
 	u8 band_idx;
 	u32 chip_id;
 	u32 hw_id;
@@ -104,6 +152,7 @@ struct mtk_mac_hw {
 	unsigned long flags;
 	struct mtk_mac_cap_info cap_info;
 	void *priv;
+	struct mtk_mac_sdo_override override_info;
 };
 
 /**
@@ -117,6 +166,7 @@ struct mtk_mac_hw {
 
 struct mtk_mac_sw_ops {
 	int (*ba_trig_event)(struct mtk_mac_hw *hw, u16 wcid, u8 tid);
+	int (*auto_fwdl)(struct mtk_mac_hw *hw);
 };
 
 /**
@@ -206,8 +256,9 @@ enum mtk_mac_sta_type {
  * @is_dummy_role: Indicate if dummy mac_sta
  * @sw_wcid: Indicate dummy mac_sta's temporary sw_wcid for tr_entry[] usage
  * @sw_dummy_sta_ref_cnt: Indicate mac_sta's ref cnt
- * @rcu: RCU usage for call_rcu
+ * @lockless_ctx: lockless context
  * @txq: Pointer to an array of txq per tid belong to this station.
+ * @patch_condition: Set Sta patch condition for sdo override function
  * @drv_priv: Pointer to hardware area for this station.
  */
 struct mtk_mac_sta {
@@ -220,8 +271,9 @@ struct mtk_mac_sta {
 	bool is_dummy_role;
 	u32 sw_wcid;
 	atomic_t sw_dummy_sta_ref_cnt;
-	struct rcu_head rcu;
+	struct mt_os_lockless_data lockless_data;
 	struct mtk_mac_txq *txq[TXQ_NUM];
+	u32 patch_condition_map;
 	u8 drv_priv[0] __aligned(sizeof(void *));
 };
 
@@ -243,6 +295,8 @@ struct mtk_mac_phy {
 	u8 chan;
 	u8 chan2;
 	u8 cen_chan;
+	u32 prim_freq;
+	u32 cen_freq;
 	u8 bw;
 	u8 ext_cha;
 	u8 state;
@@ -494,7 +548,7 @@ struct mtk_mac_hw_ops {
 	int (*add_sta)(struct mtk_mac_hw *hw, struct mtk_mac_bss *bss, struct mtk_mac_sta *sta);
 	int (*remove_sta)(struct mtk_mac_hw *hw, struct mtk_mac_bss *bss, struct mtk_mac_sta *sta);
 	int (*start)(struct mtk_mac_hw *hw);
-	int (*stop)(struct mtk_mac_hw *hw);
+	int (*stop)(struct mtk_mac_hw *hw, u8 stop_opt);
 	int (*mcu_tx)(struct mtk_mac_hw *hw, struct mtk_mac_mcu_msg *mcu_msg);
 	int (*tx_check_resource)(struct mtk_mac_hw *hw, struct mtk_mac_txq *txq,
 			enum TX_RESOURCE_TYPE tx_frame_type);
@@ -512,9 +566,12 @@ struct mtk_mac_hw_ops {
 	int (*set_max_uwtbl_sta_num)(struct mtk_mac_hw *hw, u16 max_sta_num, u16 max_group_num);
 	u16 (*get_inf_num)(struct mtk_mac_hw *hw);
 	struct mtk_mac_hw *(*get_mac_hw)(struct mtk_mac_hw *hw, u8 bss_idx);
-	void (*get_fw_info)(struct mtk_mac_hw *hw, int mcu_type, char *fw_ver, char *build_date, char *fw_ver_long);
+	int (*get_info)(struct mtk_mac_hw *hw, enum mtk_mac_info info_type, void *info);
+	int (*set_info)(struct mtk_mac_hw *hw, enum mtk_mac_info info_type, void *info);
 	void (*set_fw_mode)(struct mtk_mac_hw *hw, int mcu_type, unsigned char fw_mode);
 	int (*get_mld_id)(struct mtk_mac_hw *hw, struct mtk_mac_sta *sta);
+	int (*set_sta_patch_condition)(struct mtk_mac_hw *hw, struct mtk_mac_sta *sta);
+	int (*get_sta_override)(struct mtk_mac_hw *hw, struct mtk_mac_sta *sta, struct mtk_mac_sdo_sta_override *sta_override);
 	bool (*init_rro_addr_elem_by_seid)(struct mtk_mac_hw *hw, u16 seid);
 	int (*set_pao_sta_info)(struct mtk_mac_hw *hw, u16 wcid, u8 max_amsdu_nums,
 				u32 max_amsdu_len, int remove_vlan, int hdrt_mode);
@@ -524,6 +581,12 @@ struct mtk_mac_hw_ops {
 	u32 (*get_free_sta_pool_num)(struct mtk_mac_hw *hw);
 	void (*get_wtbl_idrm_range_num)(struct mtk_mac_hw *hw, u16 *low, u16 *high, u8 wtbl_type);
 	int (*change_setup_link_sta)(struct mtk_mac_hw *hw, struct mtk_mac_sta *sta);
+#ifdef CONFIG_MULDF_HELPER
+	int (*get_offload_status)(struct mtk_mac_hw *hw, u32 host_stat[], u8 host_stat_num,
+		u32 eth_stat[], u8 eth_stat_num);
+#endif /* CONFIG_MULDF_HELPER */
+	int (*get_tx_sw_token_nums_all_band)(struct mtk_mac_hw *hw, u16 *max_tk, u8 array_size);
+	void (*get_tx_sw_used_token_by_band)(struct mtk_mac_hw *hw, u16 *used_tk);
 	int (*get_rro_sp_page_num)(struct mtk_mac_hw *hw, u32 *page_num);
 };
 
@@ -628,9 +691,11 @@ int
 mtk_mac_rx_ics(struct mtk_mac_hw *hw, struct sk_buff *skb);
 
 int
+mtk_mac_tx_free(struct mtk_mac_hw *hw, struct sk_buff *skb);
+
+int
 mtk_mac_tx_status(struct mtk_mac_hw *hw, struct mtk_tx_status *tx_status);
 void mtk_mac_dequeue_by_token(struct mtk_mac_hw *hw, u8 idx);
-int mtk_mac_chip_reset(u32 chip_id);
 
 int
 mtk_mac_txs_handler(void *hw_dev, struct txs_info_t txs_info);

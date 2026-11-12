@@ -44,6 +44,7 @@ INT set_mlr_ctl(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_mlr_ver(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_mlr_force_state(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 UINT8 mlr_determine_version(RTMP_ADAPTER *pAd, struct _vendor_ie_cap *vendor_ie, UINT8 *state);
+VOID mlr_init(RTMP_ADAPTER *pAd);
 
 enum ENUM_MLR_STATE_T {
 	MLR_STATE_IDLE  = 0,       /* MLR not start */

@@ -524,8 +524,7 @@ static VOID WextMboSendNeighborReportToDaemonEvent(
 		event->event_id = WAPP_CONFIG_NR_EVENT;
 		event->ifindex = RtmpOsGetNetIfIndex(net_dev);
 		NdisCopyMemory(&event->data, NeighborRepList, report_buf_len);
-		ret = nl80211_send_wapp_qry_rsp(pAd->pCfg80211_CB->pCfg80211_Wdev->wiphy,
-				pAd->pCfg80211_CB->pCfg80211_Wdev, event);
+		ret = nl80211_send_wapp_qry_rsp(pAd, event);
 		if (ret != 0) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MBO, DBG_LVL_ERROR,
 					"Err: event send fail!\n");

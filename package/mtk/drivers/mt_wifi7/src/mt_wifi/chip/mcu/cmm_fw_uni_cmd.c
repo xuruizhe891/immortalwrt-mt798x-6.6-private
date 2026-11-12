@@ -19,6 +19,7 @@
 #include "hdev/hdev.h"
 #include "bss_mngr.h"
 #include "epcs_cmm.h"
+#include "red/red.h"
 
 BOOLEAN UniCmdCheckInitReady(struct _RTMP_ADAPTER *pAd)
 {
@@ -355,11 +356,14 @@ static INT32 UniCmdBssInfoRate(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *b
 	}
 #endif
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_NOTICE,
-		"Bssid:("MACSTR"),BcRate=%d,McRate=%d,ucPreamMode=%d,BcFRateIdx=%d,McFRateIdx=%d\n",
-		MAC2STR(bss_info->Bssid), pBssInfoRate->u2BcRate, pBssInfoRate->u2McRate,
-		pBssInfoRate->ucPreambleMode, pBssInfoRate->ucBcFixedRateIdx, pBssInfoRate->ucMcFixedRateIdx);
+		"Bssid:("MACSTR"), BssIdx = %d, BcRate = %d, McRate = %d, ucPreamMode = %d\n",
+		MAC2STR(bss_info->Bssid), bss_info->ucBssIndex, pBssInfoRate->u2BcRate, pBssInfoRate->u2McRate,
+		pBssInfoRate->ucPreambleMode);
+
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_NOTICE,
-		"ucMloCPFixedRateIdx=%d\n", pBssInfoRate->ucMloCPFixedRateIdx);
+		"BcFRateIdx = %d, McFRateIdx = %d, ucMloCPFixedRateIdx = %d, ucHighPriFalg = %d\n",
+		pBssInfoRate->ucBcFixedRateIdx, pBssInfoRate->ucMcFixedRateIdx, pBssInfoRate->ucMloCPFixedRateIdx,
+		pBssInfoRate->ucHighPriFalg);
 
 	return Ret;
 }
@@ -427,6 +431,34 @@ static INT32 UniCmdBssInfoTxCmd(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *
 	return Ret;
 }
 
+/* OM Ctrl enable disable  */
+static INT32 UniCmdBssInfoOMCtrl(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *bss_info, VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_BSSINFO_OMCTRL_T *pOMCtrl = (struct UNI_CMD_BSSINFO_OMCTRL_T *)pHandle;
+	struct wifi_dev *wdev = (struct wifi_dev *)bss_info->priv;
+
+	if (!wdev) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_ERROR,
+			"wdev is NULL\n");
+		return NDIS_STATUS_FAILURE;
+	}
+
+	pOMCtrl->u2Tag = UNI_CMD_BSSINFO_OMCTRL;
+	pOMCtrl->u2Length = sizeof(struct UNI_CMD_BSSINFO_OMCTRL_T);
+
+	if (wlan_config_get_eht_om_ctrl(wdev))
+		pOMCtrl->fgOMCtrl = TRUE;
+	else
+		pOMCtrl->fgOMCtrl = FALSE;
+
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_INFO,
+		"Updated OMCtrl BSS(%d), fgOMCtrl=%d\n", bss_info->ucBssIndex,	pOMCtrl->fgOMCtrl);
+
+	return Ret;
+}
+
+
 static INT32 UniCmdBssInfoBasicWrapAll(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *bss_info, UINT32 *offset, VOID *pHandle)
 {
 	INT32 Ret = NDIS_STATUS_SUCCESS;
@@ -458,6 +490,12 @@ static INT32 UniCmdBssInfoBasicWrapAll(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUM
 		*offset += sizeof(UNI_CMD_BSSINFO_TXCMD_T);
 	}
 
+	Ret = UniCmdBssInfoOMCtrl(pAd, bss_info, pTempBuf);
+	if (Ret == NDIS_STATUS_SUCCESS) {
+		pTempBuf += sizeof(struct UNI_CMD_BSSINFO_OMCTRL_T);
+		*offset += sizeof(struct UNI_CMD_BSSINFO_OMCTRL_T);
+	}
+
 	return (*offset > 0) ? NDIS_STATUS_SUCCESS : NDIS_STATUS_FAILURE;
 }
 
@@ -466,9 +504,8 @@ static INT32 UniCmdBssInfoRA(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *bss
 {
 	INT32 Ret = NDIS_STATUS_SUCCESS;
 	P_UNI_CMD_BSSINFO_RA_T pBssInfoRA = (P_UNI_CMD_BSSINFO_RA_T)pHandle;
-#ifdef DOT11_EHT_BE
 	struct wifi_dev *wdev = (struct wifi_dev *)bss_info->priv;
-#endif /* DOT11_EHT_BE */
+	UINT16 phymode = (bss_info->ucPhyModeExt << 8) | bss_info->ucPhyMode;
 
 	/* Fill TLV format */
 	pBssInfoRA->u2Tag = UNI_CMD_BSSINFO_RA;
@@ -487,10 +524,16 @@ static INT32 UniCmdBssInfoRA(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *bss
 	pBssInfoRA->ucAntennaIndex = bss_info->ra_cfg.ucAntennaIndex;
 	pBssInfoRA->u2MaxPhyRate =  cpu2le16(bss_info->ra_cfg.u2MaxPhyRate);
 	pBssInfoRA->ucForceTxStream =  bss_info->ra_cfg.ucForceTxStream;
+	if (wdev) {
+#ifdef DOT11_HE_AX
+		pBssInfoRA->ucMaxMcs = wlan_config_get_he_max_mcs(wdev);
+#endif /* DOT11_HE_AX */
 #ifdef DOT11_EHT_BE
-	if (wdev)
+	if (WMODE_CAP_BE(phymode))
 		pBssInfoRA->ucMaxMcs = wlan_config_get_eht_max_mcs(wdev);
 #endif /* DOT11_EHT_BE */
+	}
+
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_INFO,
 		"%d %d %d %d %d %d %d %d %d\n",
 		pBssInfoRA->fgShortPreamble, pBssInfoRA->fgTestbedForceShortGI,
@@ -704,7 +747,7 @@ static INT32 UniCmdBssInfoBcnContent(
 	pBssInfoBcnContent->u2Length = sizeof(UNI_CMD_BSSINFO_BCN_CONTENT_T);
 	if (bcn_buf == NULL)
 		return NDIS_STATUS_FAILURE;
-	if ((bcn_buf->bBcnSntReq == TRUE) && (bcn_buf->BeaconPkt) && !(bcn_buf->stop_tx & STOP_BCN_TX_NO_BCN))
+	if ((bss_info->bBcnSntReq == TRUE) && (bcn_buf->BeaconPkt) && !(bcn_buf->stop_tx & STOP_BCN_TX_NO_BCN))
 		pBssInfoBcnContent->u2Length += (cap->tx_hw_hdr_len + bcn_buf->FrameLen);
 
 	/* u2Length  need to 4-byte alignment with WM's sanity */
@@ -716,7 +759,7 @@ static INT32 UniCmdBssInfoBcnContent(
 	pBssInfoBcnContent->u2Length = cpu2le16(pBssInfoBcnContent->u2Length);
 #endif /* CFG_BIG_ENDIAN */
 
-	if ((bcn_buf->bBcnSntReq == TRUE) && (bcn_buf->BeaconPkt) && !(bcn_buf->stop_tx & STOP_BCN_TX_NO_BCN)) {
+	if ((bss_info->bBcnSntReq == TRUE) && (bcn_buf->BeaconPkt) && !(bcn_buf->stop_tx & STOP_BCN_TX_NO_BCN)) {
 		pBssInfoBcnContent->ucAction = BCN_ACTION_ENABLE;
 		pBssInfoBcnContent->u2TimIeOffset = cpu2le16(bcn_buf->tim_ie_offset);
 		pBssInfoBcnContent->u2CsaIeOffset = cpu2le16(bcn_buf->CsaIELocationInBeacon);
@@ -733,7 +776,7 @@ static INT32 UniCmdBssInfoBcnContent(
 		pBssInfoBcnContent->u2BccIeOffset = cpu2le16(pBssInfoBcnContent->u2BccIeOffset);
 		pBssInfoBcnContent->u2PktLength = cpu2le16(pBssInfoBcnContent->u2PktLength);
 
-		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_INFO,
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
 			"BSS(%d), BcnLength = %d, IE offset(TIM/CSA/BCC) = %d/%d/%d\n",
 			bss_info->ucBssIndex,
 			le2cpu16(pBssInfoBcnContent->u2PktLength),
@@ -763,14 +806,7 @@ static INT32 UniCmdBssInfoBcnCSA(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T 
 		return NDIS_STATUS_FAILURE;
 	}
 
-	if (BCN_REASON_EQUAL(bss_info->bUpdateReason, BCN_UPDATE_CSA)
-#ifdef DOT11_EHT_BE
-		|| (IS_BCN_CRIT_UPD(bss_info->bUpdateReason)
-			&& wdev->csa_count != 0)
-		|| wlan_config_get_eht_csa_dscb_enable(wdev)
-#endif
-		) {
-
+	if (BCN_REASON_EQUAL(bss_info->bUpdateReason, BCN_UPDATE_CSA)) {
 		/* Fill TLV format */
 		pBssInfoBcnCSA->u2Tag = UNI_CMD_BSSINFO_BCN_CSA;
 		pBssInfoBcnCSA->u2Length = sizeof(UNI_CMD_BSSINFO_BCN_CSA_T);
@@ -804,6 +840,8 @@ static INT32 UniCmdBssInfoBcnMloCSA(struct _RTMP_ADAPTER *pAd,
 	BSS_INFO_ARGUMENT_T *bss_info, VOID *pHandle)
 {
 	INT32 Ret = NDIS_STATUS_SUCCESS;
+	UINT8	i = 0;
+	UINT32	CSAflag = 0;
 	P_UNI_CMD_BSSINFO_BCN_MLO_CSA_T pBssInfoMloCSA =
 		(P_UNI_CMD_BSSINFO_BCN_MLO_CSA_T)pHandle;
 	struct wifi_dev *wdev = (struct wifi_dev *)bss_info->priv;
@@ -814,26 +852,30 @@ static INT32 UniCmdBssInfoBcnMloCSA(struct _RTMP_ADAPTER *pAd,
 		return NDIS_STATUS_FAILURE;
 	}
 
-	if (IS_BCN_CRIT_UPD(bss_info->bUpdateReason)
-			&& (wdev->bcn_buf.csa.ml_csa_ie_offset != 0)) {
+	for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
 
-		/* Fill TLV format */
-		pBssInfoMloCSA->u2Tag = UNI_CMD_BSSINFO_BCN_MLO_CSA;
-		pBssInfoMloCSA->u2Length = sizeof(UNI_CMD_BSSINFO_BCN_MLO_CSA_T);
+		if (i < ARRAY_SIZE(wdev->bcn_buf.csa.ml_csa_ie_offset) && wdev->bcn_buf.csa.ml_csa_ie_offset[i] != 0) {
+			/* Fill TLV format */
+			pBssInfoMloCSA->u2Tag = UNI_CMD_BSSINFO_BCN_MLO_CSA;
+			pBssInfoMloCSA->u2Length = sizeof(UNI_CMD_BSSINFO_BCN_MLO_CSA_T);
 #ifdef CFG_BIG_ENDIAN
-		pBssInfoMloCSA->u2Tag = cpu2le16(pBssInfoMloCSA->u2Tag);
-		pBssInfoMloCSA->u2Length = cpu2le16(pBssInfoMloCSA->u2Length);
+			pBssInfoMloCSA->u2Tag = cpu2le16(pBssInfoMloCSA->u2Tag);
+			pBssInfoMloCSA->u2Length = cpu2le16(pBssInfoMloCSA->u2Length);
 #endif /* CFG_BIG_ENDIAN */
-		pBssInfoMloCSA->ucMloCsaBssIdx = wdev->bcn_buf.csa.csa_bss_idx;
-		pBssInfoMloCSA->u2MloCsaIeOffset = wdev->bcn_buf.csa.ml_csa_ie_offset;
+			pBssInfoMloCSA->ucMloCsaBssIdx[i] = wdev->bcn_buf.csa.csa_bss_idx[i];
+			pBssInfoMloCSA->u2MloCsaIeOffset[i] = wdev->bcn_buf.csa.ml_csa_ie_offset[i];
 
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
-			"BSS(%d),Reason(%d),CsaCount(%d),ml_csa_ie_offset(%d),ml_bss_idx(%d)\n",
-			bss_info->ucBssIndex, bss_info->bUpdateReason, wdev->csa_count,
-			wdev->bcn_buf.csa.ml_csa_ie_offset, wdev->bcn_buf.csa.csa_bss_idx);
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+				"BSS(%d),Reason(%d),CsaCount(%d),ml_csa_ie_offset(%d),ml_bss_idx(%d)\n",
+				bss_info->ucBssIndex, bss_info->bUpdateReason, wdev->csa_count,
+				wdev->bcn_buf.csa.ml_csa_ie_offset[i], wdev->bcn_buf.csa.csa_bss_idx[i]);
+			CSAflag = 1;
+		}
+	}
 
+	if (CSAflag == 1)
 		return Ret;
-	} else
+	else
 		return NDIS_STATUS_FAILURE;
 
 }
@@ -976,7 +1018,7 @@ static INT32 UniCmdBssInfoBcnMLT(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T 
 	pBssInfoBcnMLT->u2Length = cpu2le16(pBssInfoBcnMLT->u2Length);
 #endif /* CFG_BIG_ENDIAN */
 
-	/* legacy or 11v MBSS T*/
+	/* standalone or 11v MBSS T*/
 	pBssInfoBcnMLT->u2MltIeOffset = wdev->bcn_buf.mlt_ie_offset;
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_INFO,
 		"wdev(%s), IE Offset = %d\n",
@@ -985,22 +1027,27 @@ static INT32 UniCmdBssInfoBcnMLT(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T 
 	/* 11v MBSS NT */
 	if (IS_BSSID_11V_ENABLED(pAd)) {
 		for (IdBss = MAIN_MBSSID; IdBss < pAd->ApCfg.BssidNum; IdBss++) {
+			u8 dot11v_mbssid_idx = 0;
+
 			pMbss = &pAd->ApCfg.MBSSID[IdBss];
 			if (pMbss->mbss_11v.mbss_11v_t_bss_idx != t_bss_idx)
 				continue;
-			MTWF_DBG(pAd, DBG_CAT_FW, CATAP_11V_MBSS, DBG_LVL_INFO,
-				"BSS(%d), wdev(%s), IE Offset=%d, mbss_idx=%d\n",
-				IdBss,
-				pMbss->wdev.if_dev->name,
-				pMbss->wdev.bcn_buf.mlt_ie_offset,
-				pMbss->mbss_idx);
-
-			pBssInfoBcnMLT->u2MbssidMltIeOffset[IdBss] =
-				cpu2le16(pMbss->wdev.bcn_buf.mlt_ie_offset);
 
 			/* build global 11v mbssid bitmap */
-			if (pAd->ApCfg.dot11v_mbssid_bitmap & (1 << pMbss->mbss_idx))
-				pBssInfoBcnMLT->u4Dot11vMbssidBitmap |= (1 << IdBss);
+			if (pAd->ApCfg.dot11v_mbssid_bitmap & BIT(pMbss->mbss_idx) &&
+				pMbss->mbss_idx >= t_bss_idx) {
+				dot11v_mbssid_idx = pMbss->mbss_idx - t_bss_idx;
+				pBssInfoBcnMLT->u4Dot11vMbssidBitmap |= BIT(dot11v_mbssid_idx);
+				pBssInfoBcnMLT->u2MbssidMltIeOffset[dot11v_mbssid_idx] =
+					cpu2le16(pMbss->wdev.bcn_buf.mlt_ie_offset);
+			}
+
+			MTWF_DBG(pAd, DBG_CAT_FW, CATAP_11V_MBSS, DBG_LVL_INFO,
+				"BSS(%d), wdev(%s), IE Offset=%d, dot11v_mbssid_idx=%d\n",
+				IdBss,
+				pMbss->wdev.if_dev->name,
+				pBssInfoBcnMLT->u2MbssidMltIeOffset[dot11v_mbssid_idx],
+				dot11v_mbssid_idx);
 		}
 		pBssInfoBcnMLT->u4Dot11vMbssidBitmap = cpu2le32(pBssInfoBcnMLT->u4Dot11vMbssidBitmap);
 	}
@@ -1098,10 +1145,13 @@ static INT32 UniCmdBssInfoBcnCritUpd(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMEN
 	pBssInfoBcnCritUpd->u4UpdatedBSSBitmap = cpu2le32(wdev->bcn_buf.cu_info.crit_upd_bitmap);
 	pBssInfoBcnCritUpd->u4BypassSeqHandleBmap =
 		cpu2le32(wdev->bcn_buf.cu_info.bypass_bcn_seq_bmap);
+	if (wlan_config_get_crit_upd_mode(wdev) == CRIT_UPD_MODE_FLAG_FW_CMD_WITH_EVENT)
+		pBssInfoBcnCritUpd->fgNeedCritUpdEndEvent = wlan_config_get_crit_upd_mode(wdev);
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_INFO,
-		"Updated BSS Bitmap=%d, Bypass=0x%x\n",
+		"Updated BSS Bitmap=%d, Bypass=0x%x, NeedEvent=%d\n",
 		pBssInfoBcnCritUpd->u4UpdatedBSSBitmap,
-		pBssInfoBcnCritUpd->u4BypassSeqHandleBmap);
+		pBssInfoBcnCritUpd->u4BypassSeqHandleBmap,
+		pBssInfoBcnCritUpd->fgNeedCritUpdEndEvent);
 
 	/* reset bitmap */
 	wdev->bcn_buf.cu_info.crit_upd_bitmap = 0;
@@ -1219,7 +1269,61 @@ static INT32 UniCmdBssInfoBcnAt2lm(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_
 
 	return Ret;
 }
+
+static INT32 UniCmdBssInfoExtraLtf(
+	struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *bss_info, VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_BSSINFO_EXTRA_LTF_T *pExtraLtf;
+
+	pExtraLtf = (struct UNI_CMD_BSSINFO_EXTRA_LTF_T *)pHandle;
+	/* Fill TLV format */
+	pExtraLtf->u2Tag = UNI_CMD_BSSINFO_EXTRA_LTF;
+	pExtraLtf->u2Length = sizeof(struct UNI_CMD_BSSINFO_EXTRA_LTF_T);
+#ifdef CFG_BIG_ENDIAN
+	pExtraLtf->u2Tag = cpu2le16(pExtraLtf->u2Tag);
+	pExtraLtf->u2Length = cpu2le16(pExtraLtf->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pExtraLtf->fgEnable = (bss_info->extra_ltf == 0) ? FALSE : TRUE;
+	pExtraLtf->ucMaxExtraLTF = bss_info->extra_ltf;
+
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_NOTICE,
+		"fgEnable(%d),ucMaxExtraLTF(%d)\n",
+		pExtraLtf->fgEnable, pExtraLtf->ucMaxExtraLTF);
+
+	return Ret;
+}
 #endif /* DOT11_EHT_BE */
+#ifdef ZERO_HANDOFF_ROAMING
+static INT32 UniCmdBssInfoBcnTimUpdate(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *bss_info, VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_BSSINFO_BCN_TIM_UPDATE_T *pBssInfoBcnTim = (struct UNI_CMD_BSSINFO_BCN_TIM_UPDATE_T *)pHandle;
+	struct wifi_dev *wdev = (struct wifi_dev *)bss_info->priv;
+
+	if (!wdev) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "wdev is NULL\n");
+		return NDIS_STATUS_FAILURE;
+	}
+
+	/* Fill TLV format */
+	pBssInfoBcnTim->u2Tag = UNI_CMD_BSSINFO_BCN_TIM_UPDATE;
+	pBssInfoBcnTim->u2Length = sizeof(struct UNI_CMD_BSSINFO_BCN_TIM_UPDATE_T);
+#ifdef CFG_BIG_ENDIAN
+	pBssInfoBcnTim->u2Tag = cpu2le16(pBssInfoBcnTim->u2Tag);
+	pBssInfoBcnTim->u2Length = cpu2le16(pBssInfoBcnTim->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	if (wdev->is_vbss)
+		pBssInfoBcnTim->fgIgnoreTimUpdate = TRUE;
+	else
+		pBssInfoBcnTim->fgIgnoreTimUpdate = FALSE;
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+		"Update TIM Flag cmd to FW, u2Tag=%d, u2Length=%d, (%s)fgIgnoreTimUpdate=%d\n",
+		pBssInfoBcnTim->u2Tag, pBssInfoBcnTim->u2Length, RtmpOsGetNetDevName(wdev->if_dev), pBssInfoBcnTim->fgIgnoreTimUpdate);
+	return Ret;
+
+}
+#endif
 
 static INT32 UniCmdBssInfoBcnOffloadWrapAll(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *bss_info, UINT32 *offset, VOID *pHandle)
 {
@@ -1260,6 +1364,13 @@ static INT32 UniCmdBssInfoBcnOffloadWrapAll(struct _RTMP_ADAPTER *pAd, BSS_INFO_
 		*offset += sizeof(UNI_CMD_BSSINFO_BCN_MBSSID_T);
 	}
 #endif /* DOT11V_MBSSID_SUPPORT */
+#ifdef ZERO_HANDOFF_ROAMING
+	Ret = UniCmdBssInfoBcnTimUpdate(pAd, bss_info, pTempBuf);
+	if (Ret == NDIS_STATUS_SUCCESS) {
+		pTempBuf += sizeof(struct UNI_CMD_BSSINFO_BCN_TIM_UPDATE_T);
+		*offset += sizeof(struct UNI_CMD_BSSINFO_BCN_TIM_UPDATE_T);
+	}
+#endif
 
 #ifdef DOT11_EHT_BE
 	Ret = UniCmdBssInfoBcnMLT(pAd, bss_info, pTempBuf);
@@ -1347,7 +1458,9 @@ static INT32 UniCmdBssInfoBcnProt(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T
 		pBssInfoBcnProt->ucBcnProtEnabled = BCN_PROT_EN_SW_MODE;
 #endif
 	if (bcn_prot_cfg->show_bcn_prot_info)
-		pBssInfoBcnProt->ucBcnProtEnabled = BCN_PROT_EN_SHOW_INFO;
+		pBssInfoBcnProt->ucBcnProtEnabled = BCN_PROT_EN_DBG_MODE;
+	else if (bcn_prot_cfg->update_bipn)
+		pBssInfoBcnProt->ucBcnProtEnabled = BCN_PROT_EN_UPDATE_BIPN;
 	pBssInfoBcnProt->ucBcnProtKeyId = bcn_prot_cfg->bigtk_key_idx;
 	if (IS_CIPHER_BIP_CMAC128(bcn_prot_cfg->bigtk_cipher))
 		pBssInfoBcnProt->ucBcnProtCipherId = SEC_CIPHER_ID_BCN_PROT_CMAC_128;
@@ -1364,8 +1477,12 @@ static INT32 UniCmdBssInfoBcnProt(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T
 		pBssInfoBcnProt->ucBcnProtCipherId = SEC_CIPHER_ID_BCN_PROT_CMAC_128;
 	}
 	if (bcn_prot_cfg->bcn_prot_en) {
-		pn_type_mask = TSC_TYPE_BIGTK_PN_MASK;
-		AsicGetTxTsc(pAd, wdev, pn_type_mask, tx_tsc);
+		if (pBssInfoBcnProt->ucBcnProtEnabled == BCN_PROT_EN_UPDATE_BIPN)
+			os_move_mem(&tx_tsc, &bcn_prot_cfg->bipn[table_idx][0], LEN_WPA_TSC);
+		else {
+			pn_type_mask = TSC_TYPE_BIGTK_PN_MASK;
+			AsicGetTxTsc(pAd, wdev, pn_type_mask, tx_tsc);
+		}
 	}
 
 	tx_tsc[0]++;
@@ -1388,7 +1505,7 @@ static INT32 UniCmdBssInfoMld(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *bs
 	struct wifi_dev *wdev = NULL;
 	struct bss_mld mld = {0};
 	UCHAR mld_addr[MAC_ADDR_LEN] = {0};
-	UINT8 mld_group_idx = 0;
+	UINT8 mld_group_idx = 0, link_id = MLD_LINK_ID_RSVD;
 	P_UNI_CMD_BSSINFO_MLD_T cmd = (P_UNI_CMD_BSSINFO_MLD_T)pHandle;
 
 	wdev = (struct wifi_dev *)bss_info->priv;
@@ -1397,6 +1514,7 @@ static INT32 UniCmdBssInfoMld(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *bs
 
 #ifdef DOT11_EHT_BE
 	mld_group_idx = bss_info->mld_info.mld_group_idx;
+	link_id = bss_info->mld_info.link_id;
 	wlan_operate_get_mld_addr(wdev, mld_addr);
 #else
 	mld_group_idx = MLD_GROUP_NONE;
@@ -1412,20 +1530,21 @@ static INT32 UniCmdBssInfoMld(struct _RTMP_ADAPTER *pAd, BSS_INFO_ARGUMENT_T *bs
 		cmd->ucGroupMldId = 0xff;
 		cmd->ucOwnMldId = mld.mld_addr_idx;
 		cmd->ucOmRemapIdx = OM_REMAP_IDX_NONE;
+		cmd->ucLinkId = link_id;
 		NdisMoveMemory(cmd->aucOwnMldAddr, mld_addr, MAC_ADDR_LEN);
 	} else {
 		cmd->ucGroupMldId = mld.mld_group_addr_idx;
 		cmd->ucOwnMldId = mld.mld_addr_idx;
 		cmd->ucOmRemapIdx = mld.mld_remap_idx;
+		cmd->ucLinkId = link_id;
 		NdisMoveMemory(cmd->aucOwnMldAddr, mld_addr, MAC_ADDR_LEN);
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_NOTICE,
-		"if_addr(%pM),mld_group_idx=%d,T=%d,L=%d,GrpMldId=%d,MldIdx=%d,RemaIdx=%d,MldAddr=%pM\n",
+		"if_addr(%pM),mld_group_idx=%d,LkId=%d,GrpMldId=%d,MldIdx=%d,RemaIdx=%d,MldAddr=%pM\n",
 		wdev->if_addr,
 		mld_group_idx,
-		cmd->u2Tag,
-		cmd->u2Length,
+		cmd->ucLinkId,
 		cmd->ucGroupMldId,
 		cmd->ucOwnMldId,
 		cmd->ucOmRemapIdx,
@@ -1441,7 +1560,8 @@ static UNI_CMD_TAG_HANDLE_T UniCmdBssInfoTab[] = {
 		.u4StructSize = (sizeof(UNI_CMD_BSSINFO_BASIC_T) +
 						 sizeof(UNI_CMD_BSSINFO_RATE_T) +
 						 sizeof(UNI_CMD_BSSINFO_SEC_T) +
-						 sizeof(UNI_CMD_BSSINFO_TXCMD_T)),
+						 sizeof(UNI_CMD_BSSINFO_TXCMD_T) +
+						 sizeof(struct UNI_CMD_BSSINFO_OMCTRL_T)),
 		.pfHandler = UniCmdBssInfoBasicWrapAll
 	},
 #ifdef RACTRL_FW_OFFLOAD_SUPPORT
@@ -1503,6 +1623,9 @@ static UNI_CMD_TAG_HANDLE_T UniCmdBssInfoTab[] = {
 						 + sizeof(struct UNI_CMD_BSSINFO_BCN_BTWT_T)
 #endif /* WIFI_TWT_SUPPORT */
 #endif /* DOT11_HE_AX */
+#ifdef ZERO_HANDOFF_ROAMING
+						 + sizeof(struct UNI_CMD_BSSINFO_BCN_TIM_UPDATE_T)
+#endif
 						 ),
 		.pfHandler = UniCmdBssInfoBcnOffloadWrapAll
 	},
@@ -1525,6 +1648,11 @@ static UNI_CMD_TAG_HANDLE_T UniCmdBssInfoTab[] = {
 		.u8CmdFeature = BSS_INFO_MLD_FEATURE,
 		.u4StructSize = sizeof(UNI_CMD_BSSINFO_MLD_T),
 		.pfHandler = UniCmdBssInfoMld
+	},
+	{
+		.u8CmdFeature = BSS_INFO_EXTRA_LTF_FEATURE,
+		.u4StructSize = sizeof(struct UNI_CMD_BSSINFO_EXTRA_LTF_T),
+		.pfHandler = UniCmdBssInfoExtraLtf
 	},
 };
 
@@ -1721,6 +1849,16 @@ INT32 UniCmdBssInfoUpdate(
 		case BSS_INFO_MLD_FEATURE:
 			if (UniCmdBssInfoTab[i].pfHandler != NULL) {
 				Ret = ((PFN_BSSINFO_MLD_HANDLE)(UniCmdBssInfoTab[i].pfHandler))(pAd, bss_info, pNextHeadBuf);
+				if (Ret == NDIS_STATUS_SUCCESS) {
+					pNextHeadBuf += UniCmdBssInfoTab[i].u4StructSize;
+					u2TLVNumber++;
+				}
+			}
+			break;
+
+		case BSS_INFO_EXTRA_LTF_FEATURE:
+			if (UniCmdBssInfoTab[i].pfHandler != NULL) {
+				Ret = ((PFN_BSSINFO_EXTRA_LTF_HANDLE)(UniCmdBssInfoTab[i].pfHandler))(pAd, bss_info, pNextHeadBuf);
 				if (Ret == NDIS_STATUS_SUCCESS) {
 					pNextHeadBuf += UniCmdBssInfoTab[i].u4StructSize;
 					u2TLVNumber++;
@@ -2124,7 +2262,7 @@ INT MtUniCmdMldLinkOp(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 	UINT32 u4ComCmdSize, u4CmdNeedMaxBufSize;
 	struct bss_mld mld = {0};
 	UCHAR mld_addr[MAC_ADDR_LEN] = {0};
-	UINT8 mld_group_idx;
+	UINT8 mld_group_idx, link_id = MLD_LINK_ID_RSVD;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_ERROR,
@@ -2158,6 +2296,7 @@ INT MtUniCmdMldLinkOp(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 
 #ifdef DOT11_EHT_BE
 	mld_group_idx = wdev->bss_info_argument.mld_info.mld_group_idx;
+	link_id = wdev->bss_info_argument.mld_info.link_id;
 	wlan_operate_get_mld_addr(wdev, mld_addr);
 #else
 	mld_group_idx = MLD_GROUP_NONE;
@@ -2174,21 +2313,22 @@ INT MtUniCmdMldLinkOp(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 		cmd->ucGroupMldId = 0xff;
 		cmd->ucOwnMldId = mld.mld_addr_idx;
 		cmd->ucOmRemapIdx = OM_REMAP_IDX_NONE;
+		cmd->ucLinkId = link_id;
 		NdisMoveMemory(cmd->aucOwnMldAddr, mld_addr, MAC_ADDR_LEN);
 	} else {
 		cmd->ucLinkOperation = EHT_MLD_OP_ADD_LINK;
 		cmd->ucGroupMldId = mld.mld_group_addr_idx;
 		cmd->ucOwnMldId = mld.mld_addr_idx;
 		cmd->ucOmRemapIdx = mld.mld_remap_idx;
+		cmd->ucLinkId = link_id;
 		NdisMoveMemory(cmd->aucOwnMldAddr, mld_addr, MAC_ADDR_LEN);
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_NOTICE,
-		"if_addr(%pM),mld_grp_id=%d,T=%d,L=%d,GrpMldId=%d,MldId=%d,RemaId=%d,MldAddr=%pM,Op=%d\n",
+		"if_addr(%pM),mld_grp_id=%d,LkId=%d,GrpMldId=%d,MldId=%d,RemaId=%d,MldAddr=%pM,Op=%d\n",
 		wdev->if_addr,
 		mld_group_idx,
-		cmd->u2Tag,
-		cmd->u2Length,
+		cmd->ucLinkId,
 		cmd->ucGroupMldId,
 		cmd->ucOwnMldId,
 		cmd->ucOmRemapIdx,
@@ -2306,7 +2446,7 @@ INT32 UniCmdMldAt2lmReq(
 
 	for (i = 0; i < MLD_LINK_MAX; i++) {
 		if (UniCmdMldAt2lm.u2DisLinkidBitmap & BIT(i)) {
-			UniCmdMldAt2lm.uDisLinkidBssInfoIdx[i] = req->uDisLinkidBssInfoIdx[i];
+			UniCmdMldAt2lm.ucDisLinkidBssInfoIdx[i] = req->uDisLinkidBssInfoIdx[i];
 			MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
 				"dis_link_id_bss_info_idx[%d]=%d\n",
 				i, req->uDisLinkidBssInfoIdx[i]);
@@ -2328,7 +2468,7 @@ error:
  *
  * @param *reconfig_info reconfig_set_tmr_t
  */
-INT UniCmdMldReconfigTmr(struct _RTMP_ADAPTER *pAd, struct RECONFIG_SET_TMR_CTRL_T *reconfig_ctrl)
+INT32 UniCmdMldReconfigTmr(struct _RTMP_ADAPTER *pAd, struct RECONFIG_SET_TMR_CTRL_T *reconfig_ctrl)
 {
 	struct cmd_msg *msg;
 	struct UNI_CMD_MLD_T UniCmdMld = {0};
@@ -2552,7 +2692,7 @@ INT32 UniCmdPeerMldNt2lmReq(
 	/* Step 3: Fill and append common parameters here */
 	UniCmdPeerMld.ucCmdVer = 0;
 	COPY_MAC_ADDR(UniCmdPeerMld.aucMldAddr, req->aucPeerMldaddr);
-	UniCmdPeerMld.ucMldIdx = req->ucMldIdx;
+	UniCmdPeerMld.u2FwMldIdx = req->ucMldIdx;
 	AndesAppendCmdMsg(msg, (char *)&UniCmdPeerMld, u4ComCmdSize);
 
 	/* Step 4: Fill TLV parameters here */
@@ -2586,6 +2726,208 @@ INT32 UniCmdPeerMldNt2lmReq(
 	return ret;
 error:
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_DEBUG,
+		"%s:(ret = %d)\n", __func__, ret);
+	return ret;
+}
+
+/**
+ * @PEER_MLD cmd: Set Peer MLD (HW) Info to FW (Tag 0x01)
+ *
+ * @param *ctrl CMD_PEER_MLD_INFO_CTRL_T
+ */
+INT32 UniCmdPeerMldInfoSet(
+	struct _RTMP_ADAPTER *pAd,
+	struct CMD_PEER_MLD_INFO_CTRL_T *ctrl
+)
+{
+	struct cmd_msg *msg;
+	struct _CMD_ATTRIBUTE attr = {0};
+	INT32 ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_PEER_MLD_T *UniCmdPeerMld;
+	struct UNI_CMD_PEER_MLD_INFO_T *UniCmdPeerMldInfo;
+	struct UNI_CMD_PEER_MLD_INFO_LINK_T *PeerLinkInfo;
+	struct UNI_CMD_PEER_MLD_HW_T *PeerMldHw;
+	struct UNI_CMD_PEER_MLD_LINK_HW_T *PeerLinkHw;
+	struct peer_mld peer_mld_hw_info = {0};
+	struct mld_entry_t *mld_entry = NULL;
+	UINT32 u4ComCmdSize, u4CmdNeedMaxBufSize;
+	PUCHAR pTempBuf = NULL, pBufHead = NULL;
+	UINT8 i, LinkInfoCnt;
+
+	if (UniCmdCheckInitReady(pAd) == FALSE) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_ERROR,
+			"System isn't ready for in-band command now!!!\n");
+		ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	mld_entry = get_mld_entry_by_mac(ctrl->aucPeerMldAddr);
+	if (!mld_entry) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_ERROR,
+			"(ERROR):mld_entry=NULL\n");
+		mt_os_lockless_exit(os_lockless_ctx_get());
+		ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
+	if (MAC_ADDR_EQUAL(mld_entry->addr, ZERO_MAC_ADDR)) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_ERROR,
+			"(ERROR):peer_mld_addr=zero\n");
+		mt_os_lockless_exit(os_lockless_ctx_get());
+		ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
+	if (mld_entry->link_num == 0 ||
+		mld_entry->link_num > MLD_LINK_MAX) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_ERROR,
+			"(ERROR):link_num=%d\n", mld_entry->link_num);
+		mt_os_lockless_exit(os_lockless_ctx_get());
+		ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
+	ret = hc_get_peer_mld(pAd, mld_entry->setup_link_wcid, &peer_mld_hw_info);
+	if (ret) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_ERROR,
+			"(ERROR):ret=%d\n", ret);
+		mt_os_lockless_exit(os_lockless_ctx_get());
+		ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
+	/* Link Info Count in CONNAC3
+	 * non-LR capable: connected links
+	 * LR capable: connected links + reserved links
+	 */
+	LinkInfoCnt = mld_entry->link_num;
+
+	/* Step 1: Count maximum buffer size from per TLV */
+	u4ComCmdSize = sizeof(struct UNI_CMD_PEER_MLD_T);
+	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_PEER_MLD_INFO_T)
+		+ sizeof(struct UNI_CMD_PEER_MLD_INFO_LINK_T) * LinkInfoCnt;
+
+	/* Step 2: Allocate memory space to build contents for in-band command */
+	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
+	if (!pTempBuf) {
+		ret = NDIS_STATUS_RESOURCES;
+		mt_os_lockless_exit(os_lockless_ctx_get());
+		goto error;
+	}
+	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
+	pBufHead = pTempBuf;
+
+	/* Step 3: Fill and append common parameters here */
+	UniCmdPeerMld = (struct UNI_CMD_PEER_MLD_T *)pTempBuf;
+	UniCmdPeerMld->ucCmdVer = 0;
+	COPY_MAC_ADDR(UniCmdPeerMld->aucMldAddr, ctrl->aucPeerMldAddr);
+	/* TBD: Before PEER_MLD_CREATE is developed, temporarily set to Primary MLD ID */
+	UniCmdPeerMld->u2FwMldIdx = peer_mld_hw_info.mld_primary_idx;
+	UniCmdPeerMld->u2Flag = 0;
+	pTempBuf += u4ComCmdSize;
+
+	/* Step 4: Fill TLV parameters here */
+	UniCmdPeerMldInfo = (struct UNI_CMD_PEER_MLD_INFO_T *)pTempBuf;
+
+	UniCmdPeerMldInfo->u2Tag = UNI_CMD_PEER_MLD_INFO;
+	UniCmdPeerMldInfo->u2Length = (u4CmdNeedMaxBufSize - u4ComCmdSize);
+#ifdef CFG_BIG_ENDIAN
+	UniCmdPeerMldInfo->u2Tag = cpu2le16(UniCmdPeerMldInfo->u2Tag);
+	UniCmdPeerMldInfo->u2Length = cpu2le16(UniCmdPeerMldInfo->u2Length);
+#endif
+
+	UniCmdPeerMldInfo->ucHwVer = 0;
+
+	/* MLD Part */
+	/* DO: shall query full set hw resource and set */
+	UniCmdPeerMldInfo->ucLinkInfoCnt = LinkInfoCnt;
+
+	/* DO: shall maintain full set hw rsc in internal struct and refer it to fill cmd */
+	PeerMldHw = &UniCmdPeerMldInfo->PeerMldHw;
+	PeerMldHw->u2PrimaryMldId = peer_mld_hw_info.mld_primary_idx;
+	PeerMldHw->u2SecondaryMldId = peer_mld_hw_info.mld_secondary_idx;
+	PeerMldHw->u2SetupWlanIdx = mld_entry->setup_link_wcid;
+
+	/* Links Part */
+	PeerLinkInfo = UniCmdPeerMldInfo->aLinkInfo;
+	for (i = 0; i < MLD_LINK_MAX; i++) {
+		struct _MAC_TABLE_ENTRY *link_entry = mld_entry->link_entry[i];
+
+		if (link_entry) {
+			PeerLinkInfo->u2FwLinkIdx = link_entry->wcid;
+			PeerLinkInfo->ucDot11beLinkId = link_entry->mlo.link_info.link_id;
+
+			PeerLinkHw = &PeerLinkInfo->PeerLinkHw;
+			PeerLinkHw->u2LinkWlanIdx = link_entry->wcid;
+			PeerLinkHw->ucBandIdx = HcGetBandByWdev(link_entry->wdev);
+
+			PeerLinkInfo++;
+		}
+	}
+
+	/* DO: will based on query from hwifi for both connected/reserved links (full set)
+	for (i = 0; i < LinkInfoCnt; i++) {
+
+		PeerLinkInfo->ucDot11beLinkId = pEntry->mlo.link_id;
+		PeerLinkInfo->ucFwLinkIdx = hw_query->lwtbl_idx;
+		PeerLinkHw = &PeerLinkInfo->PeerLinkHw;
+		PeerLinkHw->ucHwVer = 0;
+		PeerLinkHw->HwInfo.ucLwtblIdx = hw_query->lwtbl_idx;
+		PeerLinkHw->HwInfo.ucBandIdx = hw_query->band_idx;
+
+		PeerLinkInfo++;
+	}
+	*/
+
+	mt_os_lockless_exit(os_lockless_ctx_get());
+
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_NOTICE,
+		"Peer=%pM,FwMldIdx=%d,HwVer=%d,LinkCnt=%d,Primary=%d,Secondary=%d,SetupWlanIdx=%d\n",
+		UniCmdPeerMld->aucMldAddr,
+		UniCmdPeerMld->u2FwMldIdx,
+		UniCmdPeerMldInfo->ucHwVer,
+		UniCmdPeerMldInfo->ucLinkInfoCnt,
+		UniCmdPeerMldInfo->PeerMldHw.u2PrimaryMldId,
+		UniCmdPeerMldInfo->PeerMldHw.u2SecondaryMldId,
+		UniCmdPeerMldInfo->PeerMldHw.u2SetupWlanIdx);
+
+	PeerLinkInfo = UniCmdPeerMldInfo->aLinkInfo;
+	for (i = 0; i < LinkInfoCnt; i++) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_INFO,
+			"FwLinkIdx=%d,11beLkId=%d,LinkWlanIdx=%d,Bn=%d\n",
+			PeerLinkInfo->u2FwLinkIdx,
+			PeerLinkInfo->ucDot11beLinkId,
+			PeerLinkInfo->PeerLinkHw.u2LinkWlanIdx,
+			PeerLinkInfo->PeerLinkHw.ucBandIdx);
+		PeerLinkInfo++;
+	}
+
+	/* Step 5: form in-band command */
+	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
+	if (!msg) {
+		ret = NDIS_STATUS_RESOURCES;
+		goto error;
+	}
+
+	SET_CMD_ATTR_MCU_DEST(attr, HOST2CR4N9);
+	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_PEER_MLD);
+	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
+	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
+	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
+	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
+	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
+	AndesInitCmdMsg(msg, attr);
+	msg->seq = AndesGetCmdMsgSeq(pAd);
+
+	AndesAppendCmdMsg(msg, (char *)pBufHead, u4CmdNeedMaxBufSize);
+
+	ret = chip_cmd_tx(pAd, msg);
+error:
+	if (pBufHead)
+		os_free_mem(pBufHead);
+
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_MLD, DBG_LVL_DEBUG,
 		"%s:(ret = %d)\n", __func__, ret);
 	return ret;
 }
@@ -2779,6 +3121,16 @@ static INT32 UniCmdStaRecBasicBmc(
 }
 
 #ifdef DOT11_EHT_BE
+#define RCPI_REASSIGN(_TMP_VAL, _DST, _SRC) { \
+	_TMP_VAL = _SRC + (_SRC/5); \
+	_SRC = (_TMP_VAL < 255) ? _TMP_VAL:255; \
+	_DST = ~_SRC; \
+	if (_DST == 255) \
+		_DST = 0; \
+	else \
+		_DST += 1; \
+}
+
 static void MloRcpiCalculate(
 	struct _RTMP_ADAPTER *ad,
 	struct _MAC_TABLE_ENTRY *entry)
@@ -2812,18 +3164,18 @@ static void MloRcpiCalculate(
 		else {
 			MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_DEBUG,
 				"NonSetup link - RcpiCalculate!\n");
-			mt_rcu_read_lock();
+			mt_os_lockless_enter(os_lockless_ctx_get());
 			mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 			if (!mld_entry) {
 				MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
 					"mld_entry = NULL\n");
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				return;
 			}
 			MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_DEBUG,
 				"mld_entry=%p!\n", mld_entry);
 			setup_entry = mld_entry_link_select(mld_entry);
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			if (setup_entry) {
 				setup_wdev = setup_entry->wdev;
 				if (!setup_wdev) {
@@ -2849,24 +3201,16 @@ static void MloRcpiCalculate(
 					MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_DEBUG,
 						"Setup link: 2G, entry link is 5G or 6G\n");
 					rcpi_tmp = ~setup_entry->rcpi0+1;
-					value = rcpi_tmp + (rcpi_tmp/5);
-					rcpi_tmp = (value <= 255) ? value:255;
-					entry->rcpi0 = ~rcpi_tmp+1;
+					RCPI_REASSIGN(value, entry->rcpi0, rcpi_tmp);
 
 					rcpi_tmp = ~setup_entry->rcpi1+1;
-					value = rcpi_tmp + (rcpi_tmp/5);
-					rcpi_tmp = (value <= 255) ? value:255;
-					entry->rcpi1 = ~rcpi_tmp+1;
+					RCPI_REASSIGN(value, entry->rcpi1, rcpi_tmp);
 
 					rcpi_tmp = ~setup_entry->rcpi2+1;
-					value = rcpi_tmp + (rcpi_tmp/5);
-					rcpi_tmp = (value <= 255) ? value:255;
-					entry->rcpi2 = ~rcpi_tmp+1;
+					RCPI_REASSIGN(value, entry->rcpi2, rcpi_tmp);
 
 					rcpi_tmp = ~setup_entry->rcpi3+1;
-					value = rcpi_tmp + (rcpi_tmp/5);
-					rcpi_tmp = (value <= 255) ? value:255;
-					entry->rcpi3 = ~rcpi_tmp+1;
+					RCPI_REASSIGN(value, entry->rcpi3, rcpi_tmp);
 				} else {
 					MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_DEBUG,
 						"Setup link: 5G or 6G\n");
@@ -2874,24 +3218,16 @@ static void MloRcpiCalculate(
 						MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_DEBUG,
 							"Entry link: 2G\n");
 						rcpi_tmp = ~setup_entry->rcpi0+1;
-						value = rcpi_tmp - (rcpi_tmp/5);
-						rcpi_tmp = (value <= 255) ? value:255;
-						entry->rcpi0 = ~rcpi_tmp+1;
+						RCPI_REASSIGN(value, entry->rcpi0, rcpi_tmp);
 
 						rcpi_tmp = ~setup_entry->rcpi1+1;
-						value = rcpi_tmp - (rcpi_tmp/5);
-						rcpi_tmp = (value <= 255) ? value:255;
-						entry->rcpi1 = ~rcpi_tmp+1;
+						RCPI_REASSIGN(value, entry->rcpi1, rcpi_tmp);
 
 						rcpi_tmp = ~setup_entry->rcpi2+1;
-						value = rcpi_tmp - (rcpi_tmp/5);
-						rcpi_tmp = (value <= 255) ? value:255;
-						entry->rcpi2 = ~rcpi_tmp+1;
+						RCPI_REASSIGN(value, entry->rcpi2, rcpi_tmp);
 
 						rcpi_tmp = ~setup_entry->rcpi3+1;
-						value = rcpi_tmp - (rcpi_tmp/5);
-						rcpi_tmp = (value <= 255) ? value:255;
-						entry->rcpi3 = ~rcpi_tmp+1;
+						RCPI_REASSIGN(value, entry->rcpi3, rcpi_tmp);
 					} else {
 						MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_DEBUG,
 							"Entry link: 5G or 6G\n");
@@ -3283,6 +3619,7 @@ static INT32 UniCmdStaRecHwAmsdu(
 		pCmdStaRecAmsdu->ucMaxMpduSize = pEntry->AMsduSize;
 		pCmdStaRecAmsdu->ucMaxAmsduNum = cap->hw_max_amsdu_nums;
 		pCmdStaRecAmsdu->ucAmsduEnable = TRUE;
+		pCmdStaRecAmsdu->ucAutoBaDis = (wlan_config_get_ba_enable(pEntry->wdev) ? FALSE : TRUE);
 #ifdef CFG_BIG_ENDIAN
 		pCmdStaRecAmsdu->u2Tag = cpu2le16(pCmdStaRecAmsdu->u2Tag);
 		pCmdStaRecAmsdu->u2Length = cpu2le16(pCmdStaRecAmsdu->u2Length);
@@ -3290,9 +3627,9 @@ static INT32 UniCmdStaRecHwAmsdu(
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_INFO,
 			"=> UNI_CMD_STAREC_HW_AMSDU (STA_REC_HW_AMSDU_FEATURE)\n");
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_INFO,
-			"ucMaxAmsduNum=0x%x,ucMaxMpduSize=0x%x,ucAmsduEnable=0x%x,\n",
+			"ucMaxAmsduNum=0x%x,ucMaxMpduSize=0x%x,ucAmsduEnable=0x%x,ucAutoBaDis=0x%x\n",
 			pCmdStaRecAmsdu->ucMaxAmsduNum, pCmdStaRecAmsdu->ucMaxMpduSize,
-			pCmdStaRecAmsdu->ucAmsduEnable);
+			pCmdStaRecAmsdu->ucAmsduEnable, pCmdStaRecAmsdu->ucAutoBaDis);
 
 		return NDIS_STATUS_SUCCESS;
 	}
@@ -3590,10 +3927,14 @@ static INT32 UniCmdStaRecUpdate6GCap(
 {
 	P_CMD_STAREC_HE_6G_CAP_T pCmdStaRecHE6GCap = (P_CMD_STAREC_HE_6G_CAP_T) pHandle;
 	MAC_TABLE_ENTRY *pEntry = pStaRecCfg->pEntry;
+	struct _RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(pAd->hdev_ctrl);
+
 	pCmdStaRecHE6GCap->u2Tag = UNI_CMD_STAREC_HE_6G_CAP;
 	pCmdStaRecHE6GCap->u2Length = sizeof(CMD_STAREC_HE_6G_CAP_T);
 	if (pEntry)
 		pCmdStaRecHE6GCap->u2He6gBandCapInfo = pEntry->cap.he_6g_cap.caps_info;
+	if (chip_cap->ppdu.he6g_smps == SMPS_DISABLE)
+		pCmdStaRecHE6GCap->u2He6gBandCapInfo |= DOT11AX_6G_SET_SMPS(chip_cap->ppdu.he6g_smps);
 #ifdef CFG_BIG_ENDIAN
 	pCmdStaRecHE6GCap->u2Tag     		 = cpu2le16(pCmdStaRecHE6GCap->u2Tag);
 	pCmdStaRecHE6GCap->u2Length     	 = cpu2le16(pCmdStaRecHE6GCap->u2Length);
@@ -3683,6 +4024,20 @@ static INT32 UniCmdStaRecHeBasic(
 			os_move_mem(&he_basic->aucHeMacCapInfo[0], &pEntry->aucHeMacCapInfo[0],
 				sizeof(he_basic->aucHeMacCapInfo));
 
+#ifdef DOT11_VHT_AC
+		/*2G band: if VHT AF > 3 && HE AF == 0, set HE AF=3 :
+		HE AF:aucHeMacCapInfo[3][3:4]*/
+		if (pEntry && (pEntry->vht_ie_flag == TRUE) &&
+				HcGetBandByWdev(pEntry->wdev) == BAND0) {
+			if ((pEntry->vht_cap_ie.vht_cap.max_ampdu_exp >= 3) &&
+				!(he_basic->aucHeMacCapInfo[3] & HE_MAX_AMPDU_LEN_EXP_MASK)) {
+				he_basic->aucHeMacCapInfo[3] =
+					(he_basic->aucHeMacCapInfo[3] | HE_MAX_AMPDU_LEN_EXP_MASK);
+				MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_NOTICE,
+					"%s: set HE ampdu length for special sta\n", __func__);
+			}
+		}
+#endif
 		/*phy info*/
 		if (pEntry)
 			os_move_mem(&he_basic->aucHePhyCapInfo[0], &pEntry->aucHePhyCapInfo[0],
@@ -4029,6 +4384,13 @@ INT32 UniCmdStaRecForceMlrState(
 	} else {
 		CmdStaRecUpdate.ucBssInfoIdx = 0;
 	}
+
+	if (!IS_VALID_ENTRY(pMacEntry)) {
+		MTWF_DBG(pAd, DBG_CAT_MLR, CATMLR_CFG, DBG_LVL_ERROR,
+				"pMacEntry is invalid!!!\n");
+		return NDIS_STATUS_FAILURE;
+	}
+
 	WCID_SET_H_L(CmdStaRecUpdate.ucWlanIdxHnVer, CmdStaRecUpdate.ucWlanIdxL, Wcid);
 	CmdStaRecUpdate.ucMuarIdx = 0; /* useless for this cmd */
 	CmdStaRecUpdate.u2TotalElementNum = cpu2le16(1);
@@ -4078,6 +4440,41 @@ static INT32 UniCmdStaRecA4Info(
 	return NDIS_STATUS_SUCCESS;
 }
 
+static INT32 UniCmdStaRecSdoOverride(
+	struct _RTMP_ADAPTER *pAd,
+	STA_REC_CFG_T *pStaRecCfg,
+	UNI_CMD_TAG_HANDLE_T *pTagHandle,
+	VOID *pHandle)
+{
+	struct UNI_CMD_STAREC_SDO_OVERRIDE_T *sdo_override =
+			(struct UNI_CMD_STAREC_SDO_OVERRIDE_T *) pHandle;
+	struct mtk_mac_sdo_sta_override *sta_override = &pStaRecCfg->sta_override;
+	UINT8 i;
+
+	sdo_override->u2Tag = STA_REC_SDO_OVERRIDE;
+	sdo_override->u2Length = sizeof(struct UNI_CMD_STAREC_SDO_OVERRIDE_T);
+	sdo_override->u2ApplyCtrl0 = sta_override->ctrl0;
+	sdo_override->u2ApplyCtrl1 = sta_override->ctrl1;
+	sdo_override->ucCtrl0Value = sta_override->ctrl0_value_from_hif_txd;
+	sdo_override->ucCtrl1Value = sta_override->ctrl1_value_from_hif_txd;
+	sdo_override->ucSettingEntryCnt = sta_override->per_sta_override_entry_cnt;
+	sdo_override->ucOperation = 0;
+
+	for (i = 0; i < sta_override->per_sta_override_entry_cnt; i++) {
+		sdo_override->rPerStaSetting[i].ucApplyIdx = sta_override->per_sta_override[i].bytes_idx;
+		sdo_override->rPerStaSetting[i].ucApplyCtrlIdx = sta_override->per_sta_override[i].ctrl_idx;
+		sdo_override->rPerStaSetting[i].ucMask = sta_override->per_sta_override[i].mask;
+		sdo_override->rPerStaSetting[i].ucValue = sta_override->per_sta_override[i].value;
+	}
+
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_NOTICE,
+		"=> UNI_CMD_STA_REC_SDO_OVERRIDE, tag=%d, entry cnt = %d, ctrl0/1 = %d/%d, ctrl0/1value = %d/%d\n",
+		sdo_override->u2Tag, sdo_override->ucSettingEntryCnt, sdo_override->u2ApplyCtrl0,
+		sdo_override->u2ApplyCtrl1, sdo_override->ucCtrl0Value, sdo_override->ucCtrl1Value);
+
+	return NDIS_STATUS_SUCCESS;
+}
+
 static INT32 UniCmdStaRecRCA1(
 	struct _RTMP_ADAPTER *pAd,
 	STA_REC_CFG_T *pStaRecCfg,
@@ -4110,21 +4507,21 @@ static NDIS_STATUS link2band(struct _MAC_TABLE_ENTRY *pEntry, UINT8 link_id, UIN
 	struct _MAC_TABLE_ENTRY *peer_entry = NULL;
 	struct mld_entry_t *mld_entry = NULL;
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (!pEntry || !pEntry->mlo.mlo_en || link_id >= MLD_LINK_MAX) {
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return NDIS_STATUS_INVALID_DATA;
 	}
 
 	mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
 	if (!mld_entry) {
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return NDIS_STATUS_INVALID_DATA;
 	}
 
 	peer_entry = (struct _MAC_TABLE_ENTRY *)mld_entry->link_entry[link_id];
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	if (!peer_entry || !peer_entry->mlo.mlo_en || !peer_entry->wdev)
 		return NDIS_STATUS_INVALID_DATA;
 
@@ -4167,19 +4564,19 @@ INT32 UniCmdStaRecMldSetup(
 		return ret;
 	}
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 	if (!mld_entry) {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_ERROR,
 			"(ERROR):mld_entry=NULL\n");
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return ret;
 	}
 
 	if (MAC_ADDR_EQUAL(mld_entry->addr, ZERO_MAC_ADDR)) {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_ERROR,
 			"(ERROR):peer_mld_addr=zero\n");
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return ret;
 	}
 
@@ -4187,7 +4584,7 @@ INT32 UniCmdStaRecMldSetup(
 		mld_entry->link_num > MLD_LINK_MAX) {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_ERROR,
 			"(ERROR):link_num=%d\n", mld_entry->link_num);
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return ret;
 	}
 
@@ -4195,7 +4592,8 @@ INT32 UniCmdStaRecMldSetup(
 	if (ret) {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_ERROR,
 			"(ERROR):ret=%d\n", ret);
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
+		ret = NDIS_STATUS_FAILURE;
 		return ret;
 	}
 
@@ -4228,7 +4626,7 @@ INT32 UniCmdStaRecMldSetup(
 			link_info++;
 		}
 	}
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	if (entry->vendor_ie.mtk_mlo_enable & MEDIATEK_TLV1_TYPE4_MLO_V1) {
 		pCmdStaRecMldSetup->ucExtraInfo |= STAREC_MLD_SETUP_EXTRAINFO_MTK_MLO;
@@ -4281,12 +4679,12 @@ INT32 UniCmdStaRecEhtMld(
 		return ret;
 	}
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 	if (!mld_entry) {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MLD, DBG_LVL_ERROR,
 			"(ERROR):mlo_info=NULL\n");
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return ret;
 	}
 
@@ -4328,7 +4726,7 @@ INT32 UniCmdStaRecEhtMld(
 				pCmdStaRecEhtMld->afgStrCapBitmap[hw_band_idx] &= ~(BIT(peer_hw_band_idx));
 		}
 	}
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	/* TODO: DBG_LVL_ERROR --> DBG_LVL_INFO when stable */
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_EHT, DBG_LVL_INFO,
 		"T=%d,L=%d,nsep=%d,str[0x%x,0x%x,0x%x],eml cap[0x%x]\n",
@@ -4509,9 +4907,12 @@ static INT32 UniCmdStaRecUpdateTxProc(
 		rx_policy_is_set = TRUE;
 	}
 #endif
-
 #ifdef WHNAT_SUPPORT
 	if (pEntry && PD_GET_WHNAT_ENABLE(pAd->physical_dev)) {
+#ifdef DYNAMIC_VLAN_SUPPORT
+		if (pEntry->vlan_id)
+			CmdStaRecTxProc->u4TxProcFlag = UNI_RVLAN;
+#endif
 		/* Update RMVL info to WED */
 		if (CmdStaRecTxProc->u4TxProcFlag & UNI_RVLAN)
 			hc_set_wed_rmvl_per_sta(pAd, pEntry->wcid, TRUE);
@@ -4519,7 +4920,10 @@ static INT32 UniCmdStaRecUpdateTxProc(
 			hc_set_wed_rmvl_per_sta(pAd, pEntry->wcid, FALSE);
 	}
 #endif
-
+#ifdef VLAN_SUPPORT
+	if (CmdStaRecTxProc->u4TxProcFlag == 0)
+		CmdStaRecTxProc->u4TxProcFlag = BIT(8);
+#endif
 #ifdef CONFIG_CSO_SUPPORT
 
 	if (pChipCap->asic_caps & fASIC_CAP_CSO) {
@@ -4753,6 +5157,13 @@ static UNI_CMD_TAG_HANDLE_T UniCmdStaRecTab[] = {
 		.pfHandler = UniCmdStaRecMlrInfo
 	},
 #endif /* MLR_SUPPORT */
+	{
+		.u8CmdFeature = STA_REC_SDO_OVERRIDE_FEATURE,
+		.u4StructSize = sizeof(struct UNI_CMD_STAREC_SDO_OVERRIDE_T),
+		.u4DyncBufSize = 0,
+		.u2TLVNumber = 1,
+		.pfHandler = UniCmdStaRecSdoOverride
+	},
 };
 
 UINT32 UniCmdStaRecExtraAllocDynSizeCheck(
@@ -4781,7 +5192,7 @@ UINT32 UniCmdStaRecExtraAllocDynSizeCheck(
 
 				entry = pStaRecCfg->pEntry;
 				if (entry != NULL) {
-					mt_rcu_read_lock();
+					mt_os_lockless_enter(os_lockless_ctx_get());
 					mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 					if (mld_entry) {
 						if ((entry->mlo.mlo_en == 1) &&
@@ -4794,7 +5205,7 @@ UINT32 UniCmdStaRecExtraAllocDynSizeCheck(
 							UniCmdStaRecTab[i].u4DyncBufSize = cmd_len;
 						}
 					}
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 				}
 			}
 #endif /* DOT11_EHT_BE */
@@ -5073,7 +5484,7 @@ UniCmdStaRecUpdate_restart:
 					MTWF_DBG(NULL, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_DEBUG,
 						"The hanlder of tag (0x%llx) return success!\n", UniCmdStaRecTab[i].u8CmdFeature);
 				} else
-					MTWF_DBG(NULL, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_ERROR,
+					MTWF_DBG(NULL, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_WARN,
 						"The hanlder of tag (0x%llx) return fail!\n", UniCmdStaRecTab[i].u8CmdFeature);
 			} else {
 				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_ERROR,
@@ -5217,8 +5628,11 @@ INT32 UniCmdStaRecBaUpdate(
 	CMD_STAREC_BA_T CmdStaRecBa;
 	struct _CMD_ATTRIBUTE attr = {0};
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+	struct ba_control *ba_ctl = PD_GET_BA_CTRL_PTR(pAd->physical_dev);
+	struct BA_REC_ENTRY *ba_entry = NULL;
 	MAC_TABLE_ENTRY *mac_entry;
 	UINT32 PairwiseCipher;
+	UINT16 DisPNChk = 0;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
@@ -5234,6 +5648,27 @@ INT32 UniCmdStaRecBaUpdate(
 	/* Step 1: Count maximum buffer size from per TLV */
 	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(CmdStaRecBa);
 
+	mac_entry = entry_get(pAd, StaRecBaCfg.WlanIdx);
+	if (StaRecBaCfg.BaEnable && (StaRecBaCfg.baDirection == BA_SESSION_RECP)) {
+#ifdef DOT11_EHT_BE
+		if (IS_ENTRY_MLO(mac_entry)) {
+			struct mld_entry_t *mld_entry;
+
+			mt_os_lockless_enter(os_lockless_ctx_get());
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), mac_entry->mld_entry);
+			if (!mld_entry) {
+				mt_os_lockless_exit(os_lockless_ctx_get());
+				goto error;
+			}
+			ba_entry = &ba_ctl->BARecEntry[mld_entry->ba_info.RecWcidArray[StaRecBaCfg.tid]];
+			mt_os_lockless_exit(os_lockless_ctx_get());
+		} else
+#endif /* DOT11_EHT_BE */
+		{
+			ba_entry = &ba_ctl->BARecEntry[mac_entry->ba_info.RecWcidArray[StaRecBaCfg.tid]];
+		}
+	}
+
 	/* Step 2: Allocate memory space */
 	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
 	if (!msg) {
@@ -5243,10 +5678,10 @@ INT32 UniCmdStaRecBaUpdate(
 	SET_CMD_ATTR_MCU_DEST(attr, HOST2CR4N9);
 	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_STAREC_INFO);
 	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
+	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, ba_entry);
 	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
 	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
+	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdBAResultRsp);
 	AndesInitCmdMsg(msg, attr);
 	msg->seq = AndesGetCmdMsgSeq(pAd);
 
@@ -5275,12 +5710,22 @@ INT32 UniCmdStaRecBaUpdate(
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_INFO,
 		"=> UNI_CMD_STAREC_BA\n");
 
-	mac_entry = entry_get(pAd, StaRecBaCfg.WlanIdx);
 	PairwiseCipher = mac_entry->SecConfig.PairwiseCipher;
+
+	DisPNChk = mac_entry->DisPNChk;
+#ifdef DOT11_EHT_BE
+	if (IS_ENTRY_MLO(mac_entry)) {
+		struct mld_entry_ext_t *mld_entry_ext = NULL;
+
+		if (!mld_entry_ext_get(mac_entry, &mld_entry_ext))
+			DisPNChk = mld_entry_ext->mac_entry.DisPNChk;
+	}
+#endif /* DOT11_EHT_BE */
+
 	if (IS_CIPHER_CCMP128(PairwiseCipher) || IS_CIPHER_CCMP256(PairwiseCipher) ||
 		IS_CIPHER_GCMP128(PairwiseCipher) || IS_CIPHER_GCMP256(PairwiseCipher) ||
 		IS_CIPHER_TKIP(PairwiseCipher)) {
-		CmdStaRecBa.ucBaPnChkEn = !(mac_entry->DISABLE_PN_CHK & BIT(StaRecBaCfg.tid));
+		CmdStaRecBa.ucBaPnChkEn = !(DisPNChk & BIT(StaRecBaCfg.tid));
 	}
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_INFO,
 			 "BaInfo:\n");
@@ -5548,16 +5993,19 @@ INT32 UniCmdSetRecSecPnInfo(RTMP_ADAPTER *pAd, UINT16 u2WlanIdx, UINT8 ucOperati
 	if (!IS_WCID_VALID(pAd, u2WlanIdx))
 		return NDIS_STATUS_INVALID_DATA;
 
-	if (VALID_UCAST_ENTRY_WCID(pAd, u2WlanIdx))
-		pMacEntry = entry_get(pAd, u2WlanIdx);
-	else
-		pMacEntry = entry_get(pAd, MCAST_WCID_TO_REMOVE);
-	if (!IS_VALID_ENTRY(pMacEntry))
+	pMacEntry = entry_get(pAd, u2WlanIdx);
+	if (!pMacEntry) {
+		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_ERROR,
+			"entry is null!\n");
 		return NDIS_STATUS_FAILURE;
+	}
 
 	wdev = pMacEntry->wdev;
-	if (wdev == NULL)
+	if (!wdev) {
+		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_ERROR,
+			"wdev is null!\n");
 		return NDIS_STATUS_FAILURE;
+	}
 
 
 	/* Step 1: Count maximum buffer size from per TLV */
@@ -5586,7 +6034,12 @@ INT32 UniCmdSetRecSecPnInfo(RTMP_ADAPTER *pAd, UINT16 u2WlanIdx, UINT8 ucOperati
 	for (i = 0; i < tsc_cnt; i++) {
 		pParam = (P_CMD_WTBL_PN_T)pParamBuffer;
 		pCmdStaRecPnInfo = (P_UNI_CMD_STAREC_SEC_PN_INFO_T)pNextHeadBuf;
-		pCmdStaRecPnInfo->u2Tag = cpu2le16(UNI_CMD_STAREC_SEC_PN_INFO);
+		if (ucOperation == QUERY_WTBL)
+			pCmdStaRecPnInfo->u2Tag = cpu2le16(UNI_CMD_STAREC_SEC_PN_INFO);
+		else if (ucOperation == SET_WTBL)
+			pCmdStaRecPnInfo->u2Tag = cpu2le16(UNI_CMD_STAREC_SEC_SET_PN_INFO);
+		else
+			break;
 		pCmdStaRecPnInfo->u2Length = cpu2le16(sizeof(UNI_CMD_STAREC_SEC_PN_INFO_T));
 		pCmdStaRecPnInfo->ucTscType = pParam->ucTscType;
 		memcpy(&(pCmdStaRecPnInfo->aucPn), &(pParam->aucPn), sizeof(pParam->aucPn));
@@ -5693,7 +6146,89 @@ error:
 			"(Ret = %d)\n", Ret);
 	return Ret;
 }
+INT32 UniCmdSetRecSetAckEn(struct _RTMP_ADAPTER *pAd,
+	STA_REC_CFG_T *pStaRecCfg, BOOL AckEn)
+{
+	struct cmd_msg *msg = NULL;
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	UINT32 u4CmdNeedMaxBufSize = 0;
+	UINT32 u4ComCmdSize = 0;
+	struct UNI_CMD_STAREC_INFO_T CmdStaRecUpdate;
+	struct UNI_CMD_STAREC_ACK_EN CmdStaRecAckEn;
+	struct _CMD_ATTRIBUTE attr = {0};
+	struct _MAC_TABLE_ENTRY *entry = NULL;
 
+	if (UniCmdCheckInitReady(pAd) == FALSE) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_ERROR,
+				"System isn't ready for in-band command now!!!\n");
+		Ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
+	entry = pStaRecCfg->pEntry;
+	if (!entry) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_ERROR,
+			"(ERROR):entry=NULL\n");
+		Ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
+	u4ComCmdSize = sizeof(CmdStaRecUpdate);
+	os_zero_mem(&CmdStaRecUpdate, u4ComCmdSize);
+	os_zero_mem(&CmdStaRecAckEn, sizeof(CmdStaRecAckEn));
+
+	/* Step 1: Count maximum buffer size from per TLV */
+	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(CmdStaRecAckEn);
+
+	/* Step 2: Allocate memory space */
+	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
+	if (!msg) {
+		Ret = NDIS_STATUS_RESOURCES;
+		goto error;
+	}
+	SET_CMD_ATTR_MCU_DEST(attr, HOST2CR4N9);
+	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_STAREC_INFO);
+	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
+	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
+	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_QUERY_AND_WAIT_RETRY_RSP);
+	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
+	SET_CMD_ATTR_RSP_HANDLER(attr, UniEventStaRecEvent);
+
+
+	AndesInitCmdMsg(msg, attr);
+	msg->seq = AndesGetCmdMsgSeq(pAd);
+
+	/* Step 3: Fill and append common parameters here */
+	CmdStaRecUpdate.ucBssInfoIdx = pStaRecCfg->ucBssIndex;
+	WCID_SET_H_L(CmdStaRecUpdate.ucWlanIdxHnVer,
+	CmdStaRecUpdate.ucWlanIdxL, pStaRecCfg->u2WlanIdx);
+	CmdStaRecUpdate.ucMuarIdx = pStaRecCfg->MuarIdx;
+	CmdStaRecUpdate.u2TotalElementNum = cpu2le16(1);
+	CmdStaRecUpdate.ucAppendCmdTLV = TRUE;
+	AndesAppendCmdMsg(msg, (char *)&CmdStaRecUpdate, u4ComCmdSize);
+
+	/* Step 4: Filled in parameters of UNI_CMD_STAREC_EML_OP_T */
+	CmdStaRecAckEn.u2Tag = UNI_CMD_STAREC_SET_ACKEN;
+	CmdStaRecAckEn.u2Length = (u4CmdNeedMaxBufSize - u4ComCmdSize);
+	CmdStaRecAckEn.fgAckEn = AckEn;
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_DEBUG,
+		"=> ack=%d\n", AckEn);
+
+	/*
+	 * ucEmlsrBitmap: bit position is hardware band index, not the link_id used in driver.
+	 * Therefore, need to convert bitmap to correct bitmap following hw band index rule.
+	 */
+
+	AndesAppendCmdMsg(msg, (char *)&CmdStaRecAckEn, (u4CmdNeedMaxBufSize - u4ComCmdSize));
+
+	/* Send out CMD */
+	Ret = AndesSendCmdMsg(pAd, msg);
+error:
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_DEBUG,
+			"(Ret = %d)\n", Ret);
+	return Ret;
+
+}
 #ifdef DOT11_EHT_BE
 /* Send unified command of "UNI_CMD_STAREC_EML_OP_T" */
 INT32 UniCmdStaRecEmlOp(
@@ -6176,6 +6711,9 @@ static INT32 UniCmdEDCAAcSet(
 	P_TX_AC_PARAM_T pAcParam = NULL;
 	P_UNI_CMD_EDCA_AC_PARM_T pEDCAAc = (P_UNI_CMD_EDCA_AC_PARM_T)pHandle;
 
+	MTWF_DBG(pAd, DBG_CAT_FW, CATHW_MAC, DBG_LVL_INFO,
+		"u2Tag = 0x%x, ucTotalNum = %hhd\n", UNI_CMD_EDCA_AC_PARM, pEdcaParam->ucTotalNum);
+
 	for (i = 0; i < pEdcaParam->ucTotalNum; i++) {
 		pAcParam = &pEdcaParam->rAcParam[i];
 		/* Fill TLV format */
@@ -6213,12 +6751,82 @@ static INT32 UniCmdEDCAAcSet(
 	return Ret;
 }
 
+static INT32 UniCmdEDCATxcmdEdcaTblSet(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	MT_EDCA_CTRL_T *pEdcaParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	P_TX_AC_PARAM_T pAcParam = NULL;
+	P_UNI_CMD_EDCA_TXCMD_EDCA_TBL_T pEDCATxcmdEdcaTbl = (P_UNI_CMD_EDCA_TXCMD_EDCA_TBL_T)pHandle;
+
+	pAcParam = &pEdcaParam->rAcParam[0];
+	/* Fill TLV format */
+	pEDCATxcmdEdcaTbl->u2Tag = UNI_CMD_EDCA_TXCMD_EDCA_TBL;
+	pEDCATxcmdEdcaTbl->u2Length = sizeof(UNI_CMD_EDCA_SU_DL_TXCMD_T);
+#ifdef CFG_BIG_ENDIAN
+	pEDCATxcmdEdcaTbl->u2Tag = cpu2le16(pEDCATxcmdEdcaTbl->u2Tag);
+	pEDCATxcmdEdcaTbl->u2Length = cpu2le16(pEDCATxcmdEdcaTbl->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pEDCATxcmdEdcaTbl->ucEdcaTblIdx = pEdcaParam->ucEdcaTblIdx;
+	pEDCATxcmdEdcaTbl->ucCWmin = pAcParam->ucWinMin;
+	pEDCATxcmdEdcaTbl->ucCWmax = (UINT8)pAcParam->u2WinMax;
+	pEDCATxcmdEdcaTbl->ucAifs = pAcParam->ucAifs;
+
+	MTWF_DBG(pAd, DBG_CAT_FW, CATHW_MAC, DBG_LVL_NOTICE,
+		"u2Tag = 0x%x, u2Length = %hd, ucEdcaTblIdx = %hhd, cwmin/cwmax/aifs = %hhd/%hhd/%hhd\n",
+		pEDCATxcmdEdcaTbl->u2Tag, pEDCATxcmdEdcaTbl->u2Length, pEDCATxcmdEdcaTbl->ucEdcaTblIdx,
+		pEDCATxcmdEdcaTbl->ucCWmin, pEDCATxcmdEdcaTbl->ucCWmax, pEDCATxcmdEdcaTbl->ucAifs);
+
+	return Ret;
+}
+
+static INT32 UniCmdEDCASuDlTxcmdSet(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	MT_EDCA_CTRL_T *pEdcaParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	P_UNI_CMD_EDCA_SU_DL_TXCMD_T pEDCASuDlTxcmd = (P_UNI_CMD_EDCA_SU_DL_TXCMD_T)pHandle;
+
+	/* Fill TLV format */
+	pEDCASuDlTxcmd->u2Tag = UNI_CMD_EDCA_SU_DL_TXCMD;
+	pEDCASuDlTxcmd->u2Length = sizeof(UNI_CMD_EDCA_SU_DL_TXCMD_T);
+#ifdef CFG_BIG_ENDIAN
+	pEDCASuDlTxcmd->u2Tag = cpu2le16(pEDCASuDlTxcmd->u2Tag);
+	pEDCASuDlTxcmd->u2Length = cpu2le16(pEDCASuDlTxcmd->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pEDCASuDlTxcmd->u2WlanIdx = pEdcaParam->u2WlanIdx;
+	pEDCASuDlTxcmd->ucAc = pEdcaParam->ucAc;
+	pEDCASuDlTxcmd->ucEdcaTblIdx = pEdcaParam->ucEdcaTblIdx;
+
+	MTWF_DBG(pAd, DBG_CAT_FW, CATHW_MAC, DBG_LVL_NOTICE,
+		"u2Tag = 0x%x, u2Length = %hd, u2WlanIdx = %hd, ucAc = %hhd, ucEdcaTblIdx = %hhd\n",
+		pEDCASuDlTxcmd->u2Tag, pEDCASuDlTxcmd->u2Length, pEDCASuDlTxcmd->u2WlanIdx,
+		pEDCASuDlTxcmd->ucAc, pEDCASuDlTxcmd->ucEdcaTblIdx);
+
+	return Ret;
+}
+
 static UNI_CMD_TAG_HANDLE_T UniCmdEDCATab[UNI_CMD_EDCA_MAX_NUM] = {
 	{
-		.u8CmdFeature = UNI_CMD_EDCA_AC_PARM,
+		.u8CmdFeature = 1 << UNI_CMD_EDCA_AC_PARM,
 		.u4StructSize = sizeof(UNI_CMD_EDCA_AC_PARM_T),
 		.pfHandler = UniCmdEDCAAcSet
 	},
+	{
+		.u8CmdFeature = 1 << UNI_CMD_EDCA_TXCMD_EDCA_TBL,
+		.u4StructSize = sizeof(UNI_CMD_EDCA_TXCMD_EDCA_TBL_T),
+		.pfHandler = UniCmdEDCATxcmdEdcaTblSet
+	},
+	{
+		.u8CmdFeature = 1 << UNI_CMD_EDCA_SU_DL_TXCMD,
+		.u4StructSize = sizeof(UNI_CMD_EDCA_SU_DL_TXCMD_T),
+		.pfHandler = UniCmdEDCASuDlTxcmdSet
+	},
+
 };
 
 INT32 MtUniCmdEdcaParameterSet(
@@ -6239,6 +6847,7 @@ INT32 MtUniCmdEdcaParameterSet(
 	UINT32					u4ComCmdSize = 0;
 	P_UNI_CMD_EDCA_T		pCmdEDCAUpdate = NULL;
 	RTMP_CHIP_CAP			*cap = hc_get_chip_cap(pAd->hdev_ctrl);
+	UINT32 EdcaTabSize = ARRAY_SIZE(UniCmdEDCATab);
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
@@ -6250,8 +6859,8 @@ INT32 MtUniCmdEdcaParameterSet(
 	/* Step 1: Count maximum buffer size from per TLV */
 	u4ComCmdSize = sizeof(UNI_CMD_EDCA_T);
 	u4CmdNeedMaxBufSize += u4ComCmdSize;
-	for (i = 0; i < UNI_CMD_EDCA_MAX_NUM; i++) {
-		if (i == UNI_CMD_EDCA_AC_PARM)
+	for (i = 0; i < EdcaTabSize; i++) {
+		if (pEdcaParam->u8EnableFeature & UniCmdEDCATab[i].u8CmdFeature)
 			u4CmdNeedMaxBufSize +=
 				(UniCmdEDCATab[i].u4StructSize * pEdcaParam->ucTotalNum);
 	}
@@ -6271,28 +6880,20 @@ INT32 MtUniCmdEdcaParameterSet(
 	pNextHeadBuf += u4ComCmdSize;
 
 	/* Step 4: Traverse all support features */
-	for (i = 0; i < UNI_CMD_EDCA_MAX_NUM; i++) {
-		switch (i) {
-		case UNI_CMD_EDCA_AC_PARM:
+	for (i = 0; i < EdcaTabSize; i++) {
+		if (pEdcaParam->u8EnableFeature & UniCmdEDCATab[i].u8CmdFeature) {
 			if (UniCmdEDCATab[i].pfHandler != NULL) {
 				Ret = ((PFN_EDCA_AC_HANDLE)(UniCmdEDCATab[i].pfHandler))(pAd, wdev, pEdcaParam, pNextHeadBuf);
 				if (Ret == NDIS_STATUS_SUCCESS) {
 					pNextHeadBuf += (UniCmdEDCATab[i].u4StructSize * pEdcaParam->ucTotalNum);
 					u2TLVNumber++;
-				}
-			}
-			break;
-
-		default:
-			Ret = NDIS_STATUS_SUCCESS;
-			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_INFO,
-				"The hanlder of tag (0x%llx) not support!\n", UniCmdEDCATab[i].u8CmdFeature);
-			break;
+				} else
+					MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
+						"The hanlder of tag (0x%llx) return fail!\n", UniCmdEDCATab[i].u8CmdFeature);
+			} else
+				MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_INFO,
+					"The hanlder of tag (0x%llx) not support!\n", UniCmdEDCATab[i].u8CmdFeature);
 		}
-
-		if (Ret != NDIS_STATUS_SUCCESS)
-			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_DEBUG,
-					"The hanlder of tag (0x%llx) return fail!\n", UniCmdEDCATab[i].u8CmdFeature);
 	}
 
 	/* Step 5: Calculate real buffer size */
@@ -6554,7 +7155,7 @@ INT32 UniCmdChannelSwitch(RTMP_ADAPTER *pAd, MT_SWITCH_CHANNEL_CFG SwChCfg)
 		else if (IS_CH_BETWEEN(SwChCfg.ControlChannel, 100, 128))
 			pCmdChanSwitchTlv->rChanSwitchInfo.ucCentralCh = 114;
 
-		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, ucDebugLevel,
 			"[RDM]SW ZW-DFS available, change ucCentralCh=%d, ucBW=%d\n",
 			pCmdChanSwitchTlv->rChanSwitchInfo.ucCentralCh, pCmdChanSwitchTlv->rChanSwitchInfo.ucBW);
 	}
@@ -7185,6 +7786,33 @@ static INT32 UniCmdBandCfgStaPauseDump(
 	return Ret;
 }
 
+static INT32 UniCmdBandCfgApSnifferMode(
+	struct _RTMP_ADAPTER *pAd,
+	struct UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE_T *pParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE_T *pBandCfgApSnifferMode =
+					(struct UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE_T *)pHandle;
+
+	pBandCfgApSnifferMode->u2Tag = UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE;
+	pBandCfgApSnifferMode->u2Length = sizeof(struct UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE_T);
+#ifdef CFG_BIG_ENDIAN
+	pBandCfgApSnifferMode->u2Tag = cpu2le16(pBandCfgApSnifferMode->u2Tag);
+	pBandCfgApSnifferMode->u2Length = cpu2le16(pBandCfgApSnifferMode->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pBandCfgApSnifferMode->ucNoRxDropEnable = pParam->ucNoRxDropEnable;
+	pBandCfgApSnifferMode->ucRxRxvEnable = pParam->ucRxRxvEnable;
+	pBandCfgApSnifferMode->ucDeAmsduEnable = pParam->ucDeAmsduEnable;
+
+	MTWF_DBG(pAd, DBG_CAT_CCN67, CATCCN67_CFG, DBG_LVL_NOTICE,
+		"ucNoRxDropEnable = %d, ucRxRxvEnable = %d, ucDeAmsduEnable = %d\n",
+		pBandCfgApSnifferMode->ucNoRxDropEnable, pBandCfgApSnifferMode->ucRxRxvEnable,
+		pBandCfgApSnifferMode->ucDeAmsduEnable);
+
+	return Ret;
+}
+
 static UNI_CMD_TAG_HANDLE_T UniCmdBandCfgTab[UNI_CMD_BAND_CONFIG_MAX_NUM] = {
 	{
 		.u8CmdFeature = UNI_CMD_BAND_CONFIG_RADIO_ONOFF,
@@ -7275,6 +7903,16 @@ static UNI_CMD_TAG_HANDLE_T UniCmdBandCfgTab[UNI_CMD_BAND_CONFIG_MAX_NUM] = {
 		.u8CmdFeature = UNI_CMD_BAND_CONFIG_DUMP_STA_PAUSE,
 		.u4StructSize = sizeof(struct UNI_CMD_BAND_CONFIG_DUMP_STA_PAUSE_T),
 		.pfHandler = UniCmdBandCfgStaPauseDump
+	},
+	{
+		.u8CmdFeature = UNI_CMD_BAND_CONFIG_RESERVED_1,
+		.u4StructSize = 0,
+		.pfHandler = NULL
+	},
+	{
+		.u8CmdFeature = UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE,
+		.u4StructSize = sizeof(struct UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE_T),
+		.pfHandler = UniCmdBandCfgApSnifferMode
 	},
 };
 
@@ -7494,6 +8132,16 @@ INT32 UniCmdBandConfig(struct _RTMP_ADAPTER *pAd, P_UNI_CMD_BAND_CFG_PARAM_T pPa
 			case UNI_CMD_BAND_CONFIG_DUMP_STA_PAUSE:
 				if (UniCmdBandCfgTab[i].pfHandler != NULL) {
 					Ret = ((PFN_BAND_CFG_DUMP_STA_PAUSE_HANDLE)(UniCmdBandCfgTab[i].pfHandler))(pAd, &pParamCtrl->BandCfgStaPauseDump, pNextHeadBuf);
+					if (Ret == NDIS_STATUS_SUCCESS) {
+						pNextHeadBuf += UniCmdBandCfgTab[i].u4StructSize;
+						u2TLVNumber++;
+					}
+				}
+				break;
+
+			case UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE:
+				if (UniCmdBandCfgTab[i].pfHandler != NULL) {
+					Ret = ((PFN_BAND_CFG_AP_SNIFFER_MODE_HANDLE)(UniCmdBandCfgTab[i].pfHandler))(pAd, &pParamCtrl->BandCfgApSnifferMode, pNextHeadBuf);
 					if (Ret == NDIS_STATUS_SUCCESS) {
 						pNextHeadBuf += UniCmdBandCfgTab[i].u4StructSize;
 						u2TLVNumber++;
@@ -7968,6 +8616,30 @@ INT32 UniCmdGetStaPause(struct _RTMP_ADAPTER *pAd, UINT8 u1BandIdx)
 	return status;
 }
 
+INT32 UniCmdSetApSnifferMode(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	UINT8 ucNoRxDropEnable,
+	UINT8 ucRxRxvEnable,
+	UINT8 ucDeAmsduEnable)
+{
+	INT32 ret;
+	UNI_CMD_BAND_CFG_PARAM_T BandCfgParam;
+
+	os_zero_mem(&BandCfgParam, sizeof(BandCfgParam));
+	BandCfgParam.ucDbdcIdx = HcGetBandByWdev(wdev);
+	BandCfgParam.BandCfgApSnifferMode.ucNoRxDropEnable = ucNoRxDropEnable;
+	BandCfgParam.BandCfgApSnifferMode.ucRxRxvEnable = ucRxRxvEnable;
+	BandCfgParam.BandCfgApSnifferMode.ucDeAmsduEnable = ucDeAmsduEnable;
+	BandCfgParam.BandCfgTagValid[UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE] = TRUE;
+
+	ret = UniCmdBandConfig(pAd, &BandCfgParam);
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
+			"(Ret = %d)\n", ret);
+
+	return ret;
+}
+
 static INT32 UniCmdFwLogCtrl(
 	struct _RTMP_ADAPTER *pAd,
 	struct UNI_CMD_FW_LOG_CTRL_BASIC_T *pParam,
@@ -8162,6 +8834,56 @@ static INT32 UniCmdFwDup11vMbssBcn(
 	return Ret;
 }
 
+static INT32 UniCmdFwFlushPsPle(
+	struct _RTMP_ADAPTER *pAd,
+	struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T *pParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T *pFwFlushPle =
+		(struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T *)pHandle;
+
+	pFwFlushPle->u2Tag = UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE;
+	pFwFlushPle->u2Length = sizeof(struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T);
+	pFwFlushPle->u2PktThres = pParam->u2PktThres;
+	pFwFlushPle->ucBandMap = pParam->ucBandMap;
+#ifdef CFG_BIG_ENDIAN
+	pFwFlushPle->u2Tag = cpu2le16(pFwFlushPle->u2Tag);
+	pFwFlushPle->u2Length = cpu2le16(pFwFlushPle->u2Length);
+	pFwFlushPle->u2PktThres = cpu2le32(pFwFlushPle->u2PktThres);
+	pFwFlushPle->ucBandMap = cpu2le32(pFwFlushPle->ucBandMap);
+#endif /* CFG_BIG_ENDIAN */
+	MTWF_DBG(pAd, DBG_CAT_PS, CATPS_CFG, DBG_LVL_NOTICE,
+			"%s pFwFlushPle->u2Tag:%d pFwFlushPle->u2PktThres:%d pFwFlushPle->ucBandMap:%d\n",
+			__func__, pFwFlushPle->u2Tag, pFwFlushPle->u2PktThres, pFwFlushPle->ucBandMap);
+	return Ret;
+}
+
+static INT32 UniCmdFwFlushPsPleNum(
+	struct _RTMP_ADAPTER *pAd,
+	struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T *pParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T *pFwFlushPleNum =
+		(struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T *)pHandle;
+
+	pFwFlushPleNum->u2Tag = UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_NUM;
+	pFwFlushPleNum->u2Length = sizeof(struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T);
+	pFwFlushPleNum->u2PktThres = pParam->u2PktThres;
+	pFwFlushPleNum->ucBandMap = pParam->ucBandMap;
+#ifdef CFG_BIG_ENDIAN
+	pFwFlushPleNum->u2Tag = cpu2le16(pFwFlushPleNum->u2Tag);
+	pFwFlushPleNum->u2Length = cpu2le16(pFwFlushPleNum->u2Length);
+	pFwFlushPleNum->u2PktThres = cpu2le32(pFwFlushPleNum->u2PktThres);
+	pFwFlushPleNum->ucBandMap = cpu2le32(pFwFlushPleNum->ucBandMap);
+#endif /* CFG_BIG_ENDIAN */
+	MTWF_DBG(pAd, DBG_CAT_PS, CATPS_CFG, DBG_LVL_NOTICE,
+			"%s pFwFlushPle->u2Tag:%d pFwFlushPle->u2FlushNum:%d pFwFlushPle->ucBandMap:%d\n",
+			__func__, pFwFlushPleNum->u2Tag, pFwFlushPleNum->u2PktThres, pFwFlushPleNum->ucBandMap);
+	return Ret;
+}
+
 static UNI_CMD_TAG_HANDLE_T UniCmdWsysCfgTab[UNI_CMD_WSYS_CONFIG_MAX_NUM] = {
 	{
 		.u8CmdFeature = UNI_CMD_WSYS_CONFIG_FW_LOG_CTRL,
@@ -8204,14 +8926,19 @@ static UNI_CMD_TAG_HANDLE_T UniCmdWsysCfgTab[UNI_CMD_WSYS_CONFIG_MAX_NUM] = {
 		.pfHandler = UniCmdFwTimeSync
 	},
 	{
-		.u8CmdFeature = UNI_CMD_WSYS_CONFIG_FW_PLUSH_PS_PLE,
-		.u4StructSize = 0, /* TODO  */
-		.pfHandler = NULL
+		.u8CmdFeature = UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE,
+		.u4StructSize = sizeof(struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T),
+		.pfHandler = UniCmdFwFlushPsPle
 	},
 	{
 		.u8CmdFeature = UNI_CMD_WSYS_CONFIG_FW_DUP_MBSS_BCN,
 		.u4StructSize = sizeof(struct UNI_CMD_FW_DUP_MBSS_BCN_T),
 		.pfHandler = UniCmdFwDup11vMbssBcn
+	},
+	{
+		.u8CmdFeature = UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_NUM,
+		.u4StructSize = sizeof(struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T),
+		.pfHandler = UniCmdFwFlushPsPleNum
 	},
 };
 
@@ -8347,6 +9074,26 @@ INT32 UniCmdWsysConfig(struct _RTMP_ADAPTER *pAd, struct UNI_CMD_WSYS_CFG_PARAM_
 			case UNI_CMD_WSYS_CONFIG_FW_DUP_MBSS_BCN:
 				if (UniCmdWsysCfgTab[i].pfHandler != NULL) {
 					Ret = ((PFN_WSYS_CONFIG_FW_DUP_MBSS_BCN_T)(UniCmdWsysCfgTab[i].pfHandler))(pAd, &pParamCtrl->WsysCfgFw11vBcnCrtl, pNextHeadBuf);
+					if (Ret == NDIS_STATUS_SUCCESS) {
+						pNextHeadBuf += UniCmdWsysCfgTab[i].u4StructSize;
+						u2TLVNumber++;
+					}
+				}
+				break;
+
+			case UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE:
+				if (UniCmdWsysCfgTab[i].pfHandler != NULL) {
+					Ret = ((PFN_WSYS_CONFIG_FW_FLUSH_PS_PLE_HANDLE)(UniCmdWsysCfgTab[i].pfHandler))(pAd, &pParamCtrl->WsysCfgFwFlushPsPle, pNextHeadBuf);
+					if (Ret == NDIS_STATUS_SUCCESS) {
+						pNextHeadBuf += UniCmdWsysCfgTab[i].u4StructSize;
+						u2TLVNumber++;
+					}
+				}
+				break;
+
+			case UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_NUM:
+				if (UniCmdWsysCfgTab[i].pfHandler != NULL) {
+					Ret = ((PFN_WSYS_CONFIG_FW_FLUSH_PS_PLE_HANDLE)(UniCmdWsysCfgTab[i].pfHandler))(pAd, &pParamCtrl->WsysCfgFwFlushPsPleNum, pNextHeadBuf);
 					if (Ret == NDIS_STATUS_SUCCESS) {
 						pNextHeadBuf += UniCmdWsysCfgTab[i].u4StructSize;
 						u2TLVNumber++;
@@ -9182,6 +9929,7 @@ error:
 INT32 MtUniCmdFwLog2Host(struct _RTMP_ADAPTER *pAd, UINT8 McuDest, UINT32 FWLog2HostCtrl)
 {
 	INT32 Ret = NDIS_STATUS_SUCCESS;
+	UINT8 new_mcu_dest = McuDest;
 	char *Dest[] = {
 		"HOST2N9(WM)",
 		"CR42N9",
@@ -9191,17 +9939,21 @@ INT32 MtUniCmdFwLog2Host(struct _RTMP_ADAPTER *pAd, UINT8 McuDest, UINT32 FWLog2
 	};
 	struct UNI_CMD_WSYS_CFG_PARAM_T WsysCfgParam;
 
-	MTWF_PRINT("%s: McuDest(%d): %s\n", __func__, McuDest, Dest[McuDest]);
+	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY) && new_mcu_dest == HOST2CR4) {
+		new_mcu_dest = HOST2N9;
+		MTWF_PRINT("%s: McuDest Redirect(%d->%d): %s\n", __func__, McuDest, new_mcu_dest, Dest[new_mcu_dest]);
+	} else
+		MTWF_PRINT("%s: McuDest(%d): %s\n", __func__, new_mcu_dest, Dest[new_mcu_dest]);
 
 	os_zero_mem(&WsysCfgParam, sizeof(WsysCfgParam));
-	WsysCfgParam.McuDest = McuDest;
+	WsysCfgParam.McuDest = new_mcu_dest;
 	WsysCfgParam.WsysFwLogCtrlBasic.ucFwLog2HostCtrl = (UINT8)FWLog2HostCtrl;
 	WsysCfgParam.WsysFwLogCtrlBasic.ucFwLog2HostInterval = 0;
 	WsysCfgParam.WsysCfgTagValid[UNI_CMD_WSYS_CONFIG_FW_LOG_CTRL] = TRUE;
 
 	Ret = UniCmdWsysConfig(pAd, &WsysCfgParam);
 
-	MTWF_PRINT("%s: %s (ret = %d)\n", __func__, Dest[McuDest], Ret);
+	MTWF_PRINT("%s: %s (ret = %d)\n", __func__, Dest[new_mcu_dest], Ret);
 
 	return Ret;
 }
@@ -9276,6 +10028,172 @@ INT32 MtUniCmdFwMbssBcnDup(struct _RTMP_ADAPTER *pAd, BOOLEAN bWMDup)
 	return Ret;
 }
 
+INT32 MTUniCmdFlushPsStaPle(struct _RTMP_ADAPTER *pAd, UINT16 u2PktThres, UINT8 ucBandMap)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_WSYS_CFG_PARAM_T WsysCfgParam = {0};
+
+	os_zero_mem(&WsysCfgParam, sizeof(WsysCfgParam));
+	WsysCfgParam.WsysCfgFwFlushPsPle.u2PktThres = u2PktThres;
+	WsysCfgParam.WsysCfgFwFlushPsPle.ucBandMap = ucBandMap;
+	WsysCfgParam.WsysCfgTagValid[UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE] = TRUE;
+	Ret = UniCmdWsysConfig(pAd, &WsysCfgParam);
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
+			 "%s:(Ret = %d)\n", __func__, Ret);
+
+	return Ret;
+}
+
+INT32 MTUniCmdFlushPsStaPleNum(struct _RTMP_ADAPTER *pAd, UINT16 u2FlushPktNum, UINT8 ucBandMap)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_WSYS_CFG_PARAM_T WsysCfgParam = {0};
+
+	WsysCfgParam.WsysCfgFwFlushPsPleNum.u2PktThres = u2FlushPktNum;
+	WsysCfgParam.WsysCfgFwFlushPsPleNum.ucBandMap = ucBandMap;
+	WsysCfgParam.WsysCfgTagValid[UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_NUM] = TRUE;
+	Ret = UniCmdWsysConfig(pAd, &WsysCfgParam);
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
+			 "%s:(Ret = %d)\n", __func__, Ret);
+
+	return Ret;
+}
+
+INT32 UniCmdGetStaInPsCnt(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 ucBnadIdx,
+	UINT16 *pu2PsStaCnt)
+{
+	struct cmd_msg *msg;
+	struct _CMD_ATTRIBUTE attr = {0};
+	UNI_CMD_BAND_CONFIG_T UniCmdBandCfg;
+	struct UNI_CMD_BAND_CONFIG_STA_IN_PS_CNT_T	UniCmdStaPsCnt;
+	UINT32 u4ComCmdSize = 0;
+	UINT32 u4CmdNeedMaxBufSize = 0;
+	INT32 ret = NDIS_STATUS_SUCCESS;
+
+	if (UniCmdCheckInitReady(pAd) == FALSE) {
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+				"System isn't ready for in-band command now!!!\n");
+		ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_INFO,
+					"dispath CMD start\n");
+	u4ComCmdSize = sizeof(UniCmdBandCfg);
+	os_zero_mem(&UniCmdBandCfg, u4ComCmdSize);
+	os_zero_mem(&UniCmdStaPsCnt, sizeof(UniCmdStaPsCnt));
+
+	/* Step 1: Count maximum buffer size from per TLV */
+	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(UniCmdStaPsCnt);
+
+	/* Step 2: Allocate memory space */
+	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
+	if (!msg) {
+		ret = NDIS_STATUS_RESOURCES;
+		goto error;
+	}
+
+	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
+	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_BAND_CONFIG);
+	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
+	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, pu2PsStaCnt);
+	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_QUERY_AND_WAIT_RETRY_RSP);
+	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
+	SET_CMD_ATTR_RSP_HANDLER(attr, UniEventBandConfigHandler);
+	AndesInitCmdMsg(msg, attr);
+	msg->seq = AndesGetCmdMsgSeq(pAd);
+
+	/* Step 3: Fill and append common parameters here */
+	UniCmdBandCfg.ucDbdcIdx = ucBnadIdx;
+	AndesAppendCmdMsg(msg, (char *)&UniCmdBandCfg, (u4ComCmdSize));
+
+	/* Step 4: Fill and append TLV parameters here */
+	UniCmdStaPsCnt.u2Tag = UNI_CMD_BAND_CONFIG_STA_IN_PS_CNT;
+	UniCmdStaPsCnt.u2Length = (u4CmdNeedMaxBufSize - u4ComCmdSize);
+#ifdef CFG_BIG_ENDIAN
+	UniCmdStaPsCnt.u2Tag	= cpu2le16(UniCmdStaPsCnt.u2Tag);
+	UniCmdStaPsCnt.u2Length = cpu2le16(UniCmdStaPsCnt.u2Length);
+#endif /* CFG_BIG_ENDIAN */
+
+	AndesAppendCmdMsg(msg, (char *)&UniCmdStaPsCnt, (u4CmdNeedMaxBufSize - u4ComCmdSize));
+
+	/* Step 5: Send out cmd */
+	ret = chip_cmd_tx(pAd, msg);
+
+error:
+	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_DEBUG,
+				"(ret = %d)\n", ret);
+	return ret;
+}
+INT32 UniCmdZcrAckCtlEn(
+	struct _RTMP_ADAPTER *pAd,
+	BOOLEAN fgAckCtrlEn)
+{
+	struct cmd_msg *msg;
+	struct _CMD_ATTRIBUTE attr = {0};
+	UNI_CMD_BAND_CONFIG_T UniCmdBandCfg;
+	struct UNI_CMD_BAND_CONFIG_ZCR_ACK_CTRL_EN_T	UniCmdZcrAckCtlEn;
+	UINT32 u4ComCmdSize = 0;
+	UINT32 u4CmdNeedMaxBufSize = 0;
+	INT32 ret = NDIS_STATUS_SUCCESS;
+
+	if (UniCmdCheckInitReady(pAd) == FALSE) {
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+				"System isn't ready for in-band command now!!!\n");
+		ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_INFO,
+					"dispath CMD start\n");
+	u4ComCmdSize = sizeof(UniCmdBandCfg);
+	os_zero_mem(&UniCmdBandCfg, u4ComCmdSize);
+	os_zero_mem(&UniCmdZcrAckCtlEn, sizeof(UniCmdZcrAckCtlEn));
+
+	/* Step 1: Count maximum buffer size from per TLV */
+	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(UniCmdZcrAckCtlEn);
+
+	/* Step 2: Allocate memory space */
+	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
+	if (!msg) {
+		ret = NDIS_STATUS_RESOURCES;
+		goto error;
+	}
+
+	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
+	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_BAND_CONFIG);
+	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
+	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
+	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_QUERY_AND_WAIT_RETRY_RSP);
+	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
+	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
+	AndesInitCmdMsg(msg, attr);
+	msg->seq = AndesGetCmdMsgSeq(pAd);
+
+	/* Step 3: Fill and append common parameters here */
+	UniCmdBandCfg.ucDbdcIdx = hc_get_hw_band_idx(pAd);
+	AndesAppendCmdMsg(msg, (char *)&UniCmdBandCfg, (u4ComCmdSize));
+
+	/* Step 4: Fill and append TLV parameters here */
+	UniCmdZcrAckCtlEn.u2Tag = UNI_CMD_BAND_CONFIG_ZCR_ACK_CTRL_EN;
+	UniCmdZcrAckCtlEn.u2Length = (u4CmdNeedMaxBufSize - u4ComCmdSize);
+#ifdef CFG_BIG_ENDIAN
+	UniCmdZcrAckCtlEn.u2Tag	= cpu2le16(UniCmdZcrAckCtlEn.u2Tag);
+	UniCmdZcrAckCtlEn.u2Length = cpu2le16(UniCmdZcrAckCtlEn.u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	UniCmdZcrAckCtlEn.fgAckCtrlEn = fgAckCtrlEn;
+	AndesAppendCmdMsg(msg, (char *)&UniCmdZcrAckCtlEn, (u4CmdNeedMaxBufSize - u4ComCmdSize));
+
+	/* Step 5: Send out cmd */
+	ret = chip_cmd_tx(pAd, msg);
+
+error:
+	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_DEBUG,
+				"(ret = %d)\n", ret);
+	return ret;
+}
 
 #ifdef AIR_MONITOR
 INT32 MtUniCmdSmeshConfigSet(struct _RTMP_ADAPTER *pAd, UCHAR *pdata, P_UNI_CMD_SMESH_PARAM_T prSmeshResult)
@@ -10488,9 +11406,10 @@ INT32 UniCmdCalculateECC(struct _RTMP_ADAPTER *pAd, UINT32 oper, UINT32 group, U
 {
 	struct cmd_msg *msg;
 	struct _CMD_ATTRIBUTE attr = {0};
-	UNI_CMD_ECC_OP_T	 UniCmdEccOp;
-	UNI_CMD_ECC_OP_CAL_T UniCmdEccOpCal;
+	UNI_CMD_ECC_OP_T         UniCmdEccOp;
+	P_UNI_CMD_ECC_OP_CAL_T pEccOpCalPtr = NULL;
 	UINT32 u4ComCmdSize = 0;
+	UINT32 UniCmdEccOpCalSize = 0;
 	UINT32 u4CmdNeedMaxBufSize = 0;
 	INT32 size = 0, i, element_len = 0, cal_mode = ECC_CAL_DG_MODE;
 	INT32 ret = NDIS_STATUS_SUCCESS;
@@ -10503,13 +11422,22 @@ INT32 UniCmdCalculateECC(struct _RTMP_ADAPTER *pAd, UINT32 oper, UINT32 group, U
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
 	}
+	UniCmdEccOpCalSize = sizeof(*pEccOpCalPtr) + 64;
+	os_alloc_mem(NULL, (UCHAR **)&pEccOpCalPtr, UniCmdEccOpCalSize);
+
+	if (pEccOpCalPtr == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_ECC, DBG_LVL_ERROR,
+			"Allocate memory fail!!!\n");
+		ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+	os_zero_mem(pEccOpCalPtr, UniCmdEccOpCalSize);
 
 	u4ComCmdSize = sizeof(UniCmdEccOp);
 	os_zero_mem(&UniCmdEccOp, u4ComCmdSize);
-	os_zero_mem(&UniCmdEccOpCal, sizeof(UniCmdEccOpCal));
 
 	/* Step 1: Count maximum buffer size from per TLV */
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(UniCmdEccOpCal);
+	u4CmdNeedMaxBufSize = u4ComCmdSize + UniCmdEccOpCalSize;
 
 	MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_ECC, DBG_LVL_INFO,
 		"oper = %d, group = %d\n", oper, group);
@@ -10565,35 +11493,39 @@ INT32 UniCmdCalculateECC(struct _RTMP_ADAPTER *pAd, UINT32 oper, UINT32 group, U
 	AndesAppendCmdMsg(msg, (char *)&UniCmdEccOp, (u4ComCmdSize));
 
 	/* Step 4: Fill and append TLV parameters here */
-	UniCmdEccOpCal.u2Tag = UNI_CMD_ECC_OP_CAL_GROUP_POINT;
-	UniCmdEccOpCal.u2Length = (u4CmdNeedMaxBufSize - u4ComCmdSize);
-	UniCmdEccOpCal.ucGroupID = group;
-	UniCmdEccOpCal.ucDataLength = size;
-	UniCmdEccOpCal.ucDataType = cal_mode;
-	UniCmdEccOpCal.ucEccCmdId = ecc_cmd_id;
+	pEccOpCalPtr->u2Tag = UNI_CMD_ECC_OP_CAL_GROUP_POINT;
+	pEccOpCalPtr->u2Length = (u4CmdNeedMaxBufSize - u4ComCmdSize);
+	pEccOpCalPtr->ucGroupID = group;
+	pEccOpCalPtr->ucDataLength = size;
+	pEccOpCalPtr->ucDataType = cal_mode;
+	pEccOpCalPtr->ucEccCmdId = ecc_cmd_id;
 	ecc_cmd_id++;
-	NdisMoveMemory(&(UniCmdEccOpCal.aucBuffer[offset]), scalar, element_len);
+	NdisMoveMemory((pEccOpCalPtr->aucBuffer), scalar, element_len);
 	offset += element_len;
 
 	if (cal_mode == ECC_CAL_DQ_MODE) {
-		NdisMoveMemory(&(UniCmdEccOpCal.aucBuffer[offset]), point_x, element_len);
+		NdisMoveMemory((pEccOpCalPtr->aucBuffer + offset), point_x, element_len);
 		offset += element_len;
-		NdisMoveMemory(&(UniCmdEccOpCal.aucBuffer[offset]), point_y, element_len);
+		NdisMoveMemory((pEccOpCalPtr->aucBuffer + offset), point_y, element_len);
 		offset += element_len;
 	}
 
 #ifdef CFG_BIG_ENDIAN
-	UniCmdEccOpCal.u2Tag 	= cpu2le16(UniCmdEccOpCal.u2Tag);
-	UniCmdEccOpCal.u2Length = cpu2le16(UniCmdEccOpCal.u2Length);
+	pEccOpCalPtr->u2Tag = cpu2le16(pEccOpCalPtr->u2Tag);
+	pEccOpCalPtr->u2Length = cpu2le16(pEccOpCalPtr->u2Length);
 #endif
-	AndesAppendCmdMsg(msg, (char *)&UniCmdEccOpCal, sizeof(UniCmdEccOpCal));
-	AndesAppendCmdMsg(msg, (char *)&UniCmdEccOpCal.aucBuffer[0], offset);
+	AndesAppendCmdMsg(msg, (char *) pEccOpCalPtr, UniCmdEccOpCalSize);
+	AndesAppendCmdMsg(msg, (char *) pEccOpCalPtr->aucBuffer, offset);
 
 	/* Step 5: Send out cmd */
 	ret = chip_cmd_tx(pAd, msg);
 error:
 	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_ECC, DBG_LVL_DEBUG,
 			"(ret = %d)\n", ret);
+
+	/* Free Alloted Memory */
+	if (pEccOpCalPtr)
+		os_free_mem(pEccOpCalPtr);
 	return ret;
 }
 
@@ -10603,7 +11535,7 @@ INT32 UniCmdRddCtrl(
 	UCHAR ucDfsCtrl,
 	UCHAR ucRddIdex,
 	UCHAR ucRddRxSel,
-	UCHAR ucSetVal)
+	UINT8 u1SetVal)
 {
 	struct cmd_msg *msg;
 	struct _CMD_ATTRIBUTE attr = {0};
@@ -10649,7 +11581,15 @@ INT32 UniCmdRddCtrl(
 	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_RDD_ON_OFF_CTRL);
 	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, timeOut);
 	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
+#ifdef CONFIG_RCSA_SUPPORT
+	if ((pAd->CommonCfg.DfsParameter.bRCSAEn == TRUE)
+		&& (ucDfsCtrl == RDD_DETECT_INFO || ucDfsCtrl == RDD_ALTX_CTRL))
+		SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET);
+	else
+		SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_RETRY);
+#else
 	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_RETRY);
+#endif
 	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
 	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
 	AndesInitCmdMsg(msg, attr);
@@ -10669,8 +11609,26 @@ INT32 UniCmdRddCtrl(
 	UniCmdRDDOnOffCtrl.u1DfsCtrl = ucDfsCtrl;
 	UniCmdRDDOnOffCtrl.u1RddIdx = ucRddIdex;
 	UniCmdRDDOnOffCtrl.u1RddRxSel = ucRddRxSel;
-	UniCmdRDDOnOffCtrl.u1SetVal = ucSetVal;
+	UniCmdRDDOnOffCtrl.u1SetVal = u1SetVal;
 	UniCmdRDDOnOffCtrl.u1DisTm = pDfsParam->ucDisTm;
+
+#ifdef MT_DFS2_SUPPORT
+	if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+		if (ucDfsCtrl == RDD_START) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+				"[%s]ucDfsCtrl=RDD_START, RddIdx=%d, Enable DFS PP to FW\n", __func__, ucRddIdex);
+			UniCmdRDDOnOffCtrl.u1DfsPpEnable = TRUE;
+		} else if (ucDfsCtrl == RDD_APPLY_PP_BITMAP) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+				"[%s]ucDfsCtrl=%d, RddIdx=%d, PpBitmap: 0x%x\n", __func__, ucDfsCtrl, ucRddIdex, pDfsParam->PpBitmap);
+			UniCmdRDDOnOffCtrl.u2PpBitmap = pDfsParam->PpBitmap;
+		} else if (ucDfsCtrl == RDD_RADAR_EMULATE) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+				"[%s]ucDfsCtrl=%d, RddIdx=%d, EmulateRadarPpBitmap: 0x%x\n", __func__, ucDfsCtrl, ucRddIdex, pDfsParam->EmulateRadarPpBitmap);
+			UniCmdRDDOnOffCtrl.u2PpBitmap = pDfsParam->EmulateRadarPpBitmap;
+		}
+	}
+#endif /* MT_DFS2_SUPPORT */
 
 	AndesAppendCmdMsg(msg, (char *)&UniCmdRDDOnOffCtrl, (u4CmdNeedMaxBufSize - u4ComCmdSize));
 
@@ -11072,6 +12030,7 @@ INT32 UniCmdSetRadarThresParam(
 	UINT32 u4ComCmdSize = 0;
 	UINT32 u4CmdNeedMaxBufSize = 0;
 	INT32 ret = NDIS_STATUS_SUCCESS;
+	size_t size_to_copy = sizeof(*p_radar_threshold);
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
@@ -11080,12 +12039,20 @@ INT32 UniCmdSetRadarThresParam(
 		goto error;
 	}
 
+	if (size_to_copy > (sizeof(struct RDM_RDR_THRES_UPDATE_T) - offsetof(struct RDM_RDR_THRES_UPDATE_T, tag))) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+				"exceed target size!!!\n");
+		ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 				"dispath CMD start\n");
 
 	u4ComCmdSize = sizeof(UniCmdRDD);
-	os_zero_mem(&cmd_radar_thres_update, sizeof(struct RDM_RDR_THRES_UPDATE_T));
-	NdisCopyMemory(&cmd_radar_thres_update.tag, p_radar_threshold, sizeof(CMD_RDM_RADAR_THRESHOLD_UPDATE_T));
+	os_zero_mem(&cmd_radar_thres_update, sizeof(cmd_radar_thres_update));
+	NdisCopyMemory((UINT8 *)&cmd_radar_thres_update + offsetof(struct RDM_RDR_THRES_UPDATE_T, tag),
+		p_radar_threshold, size_to_copy);
 	cmd_radar_thres_update.tag = ENUM_RDM_RADAR_THRESHOLD_UPDATE;
 #ifdef CFG_BIG_ENDIAN
 	cmd_radar_thres_update.tag
@@ -11158,6 +12125,7 @@ INT32 UniCmdSetPlsThresParam(
 	UINT32 u4ComCmdSize = 0;
 	UINT32 u4CmdNeedMaxBufSize = 0;
 	INT32 ret = NDIS_STATUS_SUCCESS;
+	size_t size_to_copy = sizeof(*p_pls_threshold);
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
@@ -11166,12 +12134,20 @@ INT32 UniCmdSetPlsThresParam(
 		goto error;
 	}
 
+	if (size_to_copy > (sizeof(struct UNI_RDM_PLS_THRES_UPDATE_T) - offsetof(struct UNI_RDM_PLS_THRES_UPDATE_T, tag))) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+				"exceed target size!!!\n");
+		ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
 	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_INFO,
 				"dispath CMD start\n");
 
 	u4ComCmdSize = sizeof(UniCmdRDD);
-	os_zero_mem(&cmd_set_pls_thres_update.tag, sizeof(struct UNI_RDM_PLS_THRES_UPDATE_T));
-	NdisCopyMemory(&cmd_set_pls_thres_update, p_pls_threshold, sizeof(struct _RDM_PULSE_THRESHOLD_UPDATE_T));
+	os_zero_mem(&cmd_set_pls_thres_update, sizeof(cmd_set_pls_thres_update));
+	NdisCopyMemory((UINT8 *)&cmd_set_pls_thres_update + offsetof(struct UNI_RDM_PLS_THRES_UPDATE_T, tag),
+		p_pls_threshold, size_to_copy);
 	cmd_set_pls_thres_update.tag = ENUM_RDM_PULSE_THRESHOLD_UPDATE;
 #ifdef CFG_BIG_ENDIAN
 	cmd_set_pls_thres_update.tag
@@ -11632,6 +12608,7 @@ error:
 	return ret;
 
 }
+#endif /* ZERO_PKT_LOSS_SUPPORT */
 
 INT32 UniCmdWcidSkipTx(
 	IN struct _RTMP_ADAPTER *pAd,
@@ -11711,7 +12688,6 @@ error:
 	return ret;
 
 }
-#endif /* ZERO_PKT_LOSS_SUPPORT */
 
 INT32 UniCmdGetTsfTime(
 	struct _RTMP_ADAPTER *pAd,
@@ -12605,7 +13581,7 @@ INT32 UniCmdMib(struct _RTMP_ADAPTER *pAd, UCHAR ChIdx, RTMP_MIB_PAIR *RegPair, 
 	RTMP_CHIP_CAP			*cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_ERROR,
 				"System isn't ready for in-band command now!!!\n");
 		Ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -12617,7 +13593,7 @@ INT32 UniCmdMib(struct _RTMP_ADAPTER *pAd, UCHAR ChIdx, RTMP_MIB_PAIR *RegPair, 
 	u4CmdNeedMaxBufSize += (sizeof(UNI_CMD_MIB_DATA_T) * Num);
 
 	if ((Num >= UNI_CMD_MIB_MAX_PAIR) || (Num == 0)) {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_ERROR,
 				"!!!ERROR!!! Num=%u\n", Num);
 		ASSERT(0);
 	}
@@ -12635,7 +13611,7 @@ INT32 UniCmdMib(struct _RTMP_ADAPTER *pAd, UCHAR ChIdx, RTMP_MIB_PAIR *RegPair, 
 	pUniCmdMib = (P_UNI_CMD_MIB_T)pNextHeadBuf;
 	pUniCmdMib->ucBand = ChIdx;
 	pNextHeadBuf += u4ComCmdSize;
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO, "ucBand=%d\n", pUniCmdMib->ucBand);
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_INFO, "ucBand=%d\n", pUniCmdMib->ucBand);
 
 	/* Step 4: Traverse all regs */
 	for (Index = 0; Index < Num; Index++) {
@@ -12647,15 +13623,16 @@ INT32 UniCmdMib(struct _RTMP_ADAPTER *pAd, UCHAR ChIdx, RTMP_MIB_PAIR *RegPair, 
 		pUniCmdMibData->u2Length = cpu2le16(pUniCmdMibData->u2Length);
 #endif /* CFG_BIG_ENDIAN */
 		pUniCmdMibData->u4Counter = cpu2le32(RegPair[Index].Counter);
-		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO, "Tag=%d, Length=%d, Counter=%d\n",
-				pUniCmdMibData->u2Tag, pUniCmdMibData->u2Length, pUniCmdMibData->u4Counter);
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_INFO,
+			"Tag=%d, Length=%d, Counter=%d\n",
+			pUniCmdMibData->u2Tag, pUniCmdMibData->u2Length, pUniCmdMibData->u4Counter);
 		u2TLVNumber++;
 		pNextHeadBuf += sizeof(UNI_CMD_MIB_DATA_T);
 	}
 	/* Step 5: Calculate real buffer size */
 	u4RealUseBufSize = (pNextHeadBuf - pTempBuf);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_INFO,
 			"TLV Num = %d, CmdNeedMaxBufSize = %d, u4RealUseBufSize = %d\n",
 			u2TLVNumber, u4CmdNeedMaxBufSize, u4RealUseBufSize);
 
@@ -12744,7 +13721,7 @@ error:
 	if (pTempBuf)
 		os_free_mem(pTempBuf);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_DEBUG,
 			"(Ret = %d)\n", Ret);
 	return Ret;
 }
@@ -14516,6 +15493,7 @@ static INT32 UniCmdSetFixedRate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg, VOID
 	struct wifi_dev *wdev = NULL;
 #endif
 #endif
+	size_t offset = offsetof(struct _UNI_CMD_RA_SET_FIXED_RATE_T, aucBuffer);
 
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
@@ -14668,7 +15646,7 @@ static INT32 UniCmdSetFixedRate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg, VOID
 		} while (0);
 	}
 
-	memcpy(&(prRaSetFixedRate->aucBuffer[0]), &RaFixedRateV1, sizeof(struct _UNI_CMD_RA_SET_FIXED_RATE_V1));
+	memcpy((char *)prRaSetFixedRate + offset, &RaFixedRateV1, sizeof(RaFixedRateV1));
 
 	if (fgStatus == FALSE)
 		Ret = NDIS_STATUS_FAILURE;
@@ -14690,6 +15668,7 @@ static INT32 UniCmdSetFixedRateUl(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg, VO
 	UINT32 u4Mcs = 0, u4Nss = 0, u4Ecc = 0;
 	MAC_TABLE_ENTRY *pEntry = NULL;
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+	size_t offset = offsetof(struct _UNI_CMD_RA_SET_FIXED_RATE_UL_TRIG_T, aucBuffer);
 
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
@@ -14740,7 +15719,7 @@ static INT32 UniCmdSetFixedRateUl(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg, VO
 #ifdef CFG_BIG_ENDIAN
 			RaFixedRateUlV1.u2WlanIdx = cpu2le16(RaFixedRateUlV1.u2WlanIdx);
 #endif
-			memcpy(&(prRaSetFixedRateUl->aucBuffer[0]), &RaFixedRateUlV1, sizeof(struct _UNI_CMD_RA_SET_FIXED_RATE_UL_TRIG_V1));
+			memcpy((char *)prRaSetFixedRateUl + offset, &RaFixedRateUlV1, sizeof(RaFixedRateUlV1));
 
 			RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
 		} while (0);
@@ -14814,6 +15793,73 @@ static INT32 UniCmdSetAutoRate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg, VOID 
 
 	return Ret;
 }
+
+INT32 UniCmdGetFixedRatePerAcInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	UINT32 u4CmdNeedMaxBufSize = 0;
+	UINT32 u4ComCmdSize = 0;
+	UINT8 *pTempBuf = NULL;
+	UINT8 *pNextHeadBuf = NULL;
+	struct cmd_msg *msg;
+	struct _CMD_ATTRIBUTE attr = {0};
+	struct _UNI_CMD_RA_GET_FIXED_RATE_PER_AC_T *prRaFixedRatePerAcInfo;
+
+	/* Step 1: Count maximum buffer size from per TLV */
+	u4ComCmdSize = sizeof(struct UNI_CMD_RA);
+	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct _UNI_CMD_RA_GET_FIXED_RATE_PER_AC_T);
+
+	/* Step 2: Allocate tempotary memory space for use later */
+	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
+	if (!pTempBuf) {
+		Ret = NDIS_STATUS_RESOURCES;
+		goto error;
+	}
+	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
+	pNextHeadBuf = pTempBuf;
+	pNextHeadBuf += u4ComCmdSize;
+
+	/* Step 3: Filled in parameters */
+
+	prRaFixedRatePerAcInfo = (struct _UNI_CMD_RA_GET_FIXED_RATE_PER_AC_T *)pNextHeadBuf;
+	/* Fill TLV format */
+	prRaFixedRatePerAcInfo->u2Tag = cpu2le16(UNI_CMD_RA_GET_FIXED_RATE_PER_AC);
+	prRaFixedRatePerAcInfo->u2Length = cpu2le16(sizeof(struct _UNI_CMD_RA_GET_FIXED_RATE_PER_AC_T));
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+		"Query Per AC Fixed Rate Entry List!\n");
+
+	/* Step 4: Send data packet*/
+	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
+	if (!msg) {
+		Ret = NDIS_STATUS_RESOURCES;
+		goto error;
+	}
+
+	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
+	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_RA);
+	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
+	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
+	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_RETRY);
+	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
+	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
+
+	AndesInitCmdMsg(msg, attr);
+	msg->seq = AndesGetCmdMsgSeq(pAd);
+
+	/* Append this feature */
+	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
+
+	Ret = chip_cmd_tx(pAd, msg);
+
+error:
+	if (pTempBuf)
+		os_free_mem(pTempBuf);
+
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+			"ret = %d)\n", Ret);
+	return Ret;
+}
+
 
 static UNI_CMD_TAG_HANDLE_T UniCmdRATab[UNI_CMD_RA_MAX_NUM] = {
 	{
@@ -15066,6 +16112,18 @@ INT32 UniCmdRAAutoRateProc(struct _RTMP_ADAPTER *pAd, IN RTMP_STRING * arg)
 	return Ret;
 }
 
+INT32 UniCmdRAGetFixedRatePerAcProc(struct _RTMP_ADAPTER *pAd, IN RTMP_STRING * arg)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+
+	Ret = UniCmdGetFixedRatePerAcInfo(pAd, arg);
+
+	if (Ret == NDIS_STATUS_SUCCESS)
+		return TRUE;
+	else
+		return FALSE;
+}
+
 INT32 UniCmdWifiSpectrumStart(
 	struct _RTMP_ADAPTER *pAd,
 	UINT8  *pData
@@ -15112,10 +16170,12 @@ INT32 UniCmdWifiSpectrumStart(
 	prSpectrumCtrl->u4CaptureLen = cpu2le32(prRBISTInfo->u4CaptureLen);
 	prSpectrumCtrl->u4CapStopCycle = cpu2le32(prRBISTInfo->u4CapStopCycle);
 	prSpectrumCtrl->u4BW = cpu2le32(prRBISTInfo->u4BW);
-	prSpectrumCtrl->u4MACTriggerEvent = cpu2le32(prRBISTInfo->u4MACTriggerEvent);
+	prSpectrumCtrl->u4WifiPath = cpu2le32(prRBISTInfo->u4WifiPath);
 	prSpectrumCtrl->u4SourceAddressLSB = cpu2le32(prRBISTInfo->u4SourceAddressLSB);
 	prSpectrumCtrl->u4SourceAddressMSB = cpu2le32(prRBISTInfo->u4SourceAddressMSB);
 	prSpectrumCtrl->u4BandIdx = cpu2le32(prRBISTInfo->u4BandIdx);
+	prSpectrumCtrl->u4PhyIdx = cpu2le32(prRBISTInfo->u4PhyIdx);
+	prSpectrumCtrl->u4FixRxGain = cpu2le32(prRBISTInfo->u4FixRxGain);
 	prSpectrumCtrl->u4EnBitWidth = cpu2le32(CAP_96_BIT);
 	prSpectrumCtrl->u4Architech = cpu2le32(CAP_ON_CHIP);
 
@@ -15125,10 +16185,13 @@ INT32 UniCmdWifiSpectrumStart(
 			" prSpectrumCtrl->u4CaptureLen = 0x%08x\n prSpectrumCtrl->u4CapStopCycle = 0x%08x\n"
 			" prSpectrumCtrl->ucBW = 0x%08x\n prSpectrumCtrl->u4MACTriggerEvent = 0x%08x\n"
 			" prSpectrumCtrl->u4SourceAddressLSB = 0x%08x\n prSpectrumCtrl->u4SourceAddressMSB = 0x%08x\n"
-			" prSpectrumCtrl->u4BandIdx = 0x%08x\n", prSpectrumCtrl->fgTrigger, prSpectrumCtrl->fgRingCapEn,
+			" prSpectrumCtrl->u4BandIdx = 0x%08x\n prSpectrumCtrl->u4PhyIdx = 0x%08x\n"
+			" prSpectrumCtrl->u4FixRxGain = 0x%08x\n",
+			prSpectrumCtrl->fgTrigger, prSpectrumCtrl->fgRingCapEn,
 			prSpectrumCtrl->u4TriggerEvent, prSpectrumCtrl->u4CaptureNode, prSpectrumCtrl->u4CaptureLen,
-			prSpectrumCtrl->u4CapStopCycle, prSpectrumCtrl->u4BW, prSpectrumCtrl->u4MACTriggerEvent,
-			prSpectrumCtrl->u4SourceAddressLSB, prSpectrumCtrl->u4SourceAddressMSB, prSpectrumCtrl->u4BandIdx);
+			prSpectrumCtrl->u4CapStopCycle, prSpectrumCtrl->u4BW, prSpectrumCtrl->u4WifiPath,
+			prSpectrumCtrl->u4SourceAddressLSB, prSpectrumCtrl->u4SourceAddressMSB, prSpectrumCtrl->u4BandIdx,
+			prSpectrumCtrl->u4PhyIdx, prSpectrumCtrl->u4FixRxGain);
 
 	/* Step 4: Send data packet*/
 	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
@@ -15582,7 +16645,6 @@ static INT32 UniCmdIdc(struct _RTMP_ADAPTER *pAd, char *buf, UINT16 bufLen,
 		SET_CMD_ATTR_RSP_HANDLER(attr, UniEventIDCRsp);
 		break;
 
-	case UNI_CMD_IDC_SET_PWR_BACKOFF:
 	case UNI_CMD_IDC_UPDATE_STATE:
 		SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_RETRY);
 		SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
@@ -15663,29 +16725,6 @@ INT32 UniCmdUpdateIdcState(struct _RTMP_ADAPTER *pAd)
 
 	return UniCmdIdc(pAd, (char *)&prbuffer, u2Length, u2Tag);
 }
-
-INT32 UniCmdSetIdcPwrBackoff(struct _RTMP_ADAPTER *pAd, UINT16 maxTxPwrLimit)
-{
-	UINT16 u2Tag = UNI_CMD_IDC_SET_PWR_BACKOFF;
-	UINT16 u2Length = sizeof(struct _UNI_CMD_IDC_SET_PWR_BACKOFF_T);
-	struct _UNI_CMD_IDC_SET_PWR_BACKOFF_T prbuffer;
-
-	prbuffer.u2Tag = u2Tag;
-	prbuffer.u2Length = u2Length;
-	prbuffer.u2MaxTxPwrLimit = maxTxPwrLimit;
-	prbuffer.ucBandIdx = hc_get_hw_band_idx(pAd);
-	prbuffer.ucReserved = 0;
-#ifdef CFG_BIG_ENDIAN
-	prbuffer.u2Tag = cpu2le16(prbuffer->u2Tag);
-	prbuffer.u2Length = cpu2le16(prbuffer->u2Length);
-	prbuffer.u2MaxTxPwrLimit = cpu2le16(prbuffer.u2MaxTxPwrLimit);
-	prbuffer.ucBandIdx = cpu2le16(prbuffer.ucBandIdx);
-	prbuffer.ucReserved = cpu2le16(prbuffer.ucReserved);
-#endif /* CFG_BIG_ENDIAN */
-
-	return UniCmdIdc(pAd, (char *)&prbuffer, u2Length, u2Tag);
-}
-
 #endif
 
 #define RUALLOC_BW20 122
@@ -19542,6 +20581,76 @@ static INT32 UniCmdMuruSetBfInACQ(
 	return Ret;
 }
 
+static INT32 UniCmdMuruSetLowPwr(
+	struct _RTMP_ADAPTER *pAd,
+	RTMP_STRING *arg,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_MURU_SET_LOW_PWR_T *pCmdMuruSetLowPwr = (struct UNI_CMD_MURU_SET_LOW_PWR_T *)pHandle;
+	PCHAR pch = NULL;
+
+	pch = strsep(&arg, "-");
+
+	if (pch != NULL)
+		pCmdMuruSetLowPwr->u4BandIdx = os_str_tol(pch, 0, 10);
+	else {
+		Ret = 0;
+		MTWF_PRINT("invalid format, muruLowPwr=[BandIdx]-[CmdId]-[CmdValue]\n");
+		goto error;
+	}
+
+	pch = strsep(&arg, "-");
+
+	if (pch != NULL)
+		pCmdMuruSetLowPwr->u4CmdId = os_str_tol(pch, 0, 10);
+	else {
+		Ret = 0;
+		MTWF_PRINT("invalid format, muruLowPwr=[BandIdx]-[CmdId]-[CmdValue]\n");
+		goto error;
+	}
+
+	pch = strsep(&arg, "-");
+
+	if (pch != NULL)
+		pCmdMuruSetLowPwr->u4CmdValue = os_str_tol(pch, 0, 10);
+	else {
+		Ret = 0;
+		MTWF_PRINT("invalid format, muruLowPwr=[BandIdx]-[CmdId]-[CmdValue]\n");
+		goto error;
+	}
+	MTWF_PRINT("%s: BandIdx=%u CmdId=%u value=%u\n", __func__,
+		pCmdMuruSetLowPwr->u4BandIdx, pCmdMuruSetLowPwr->u4CmdId, pCmdMuruSetLowPwr->u4CmdValue);
+
+#ifdef LP_SUPPORT
+	/* record the setting for driver show */
+	if (pCmdMuruSetLowPwr->u4BandIdx == hc_get_hw_band_idx(pAd))
+		pAd->bPST = (pCmdMuruSetLowPwr->u4CmdValue ?  TRUE : FALSE);
+
+	/* magic number for all bands */
+	if (pCmdMuruSetLowPwr->u4BandIdx == 255) {
+		UINT8 band_idx;
+		struct _RTMP_ADAPTER *mac_ad = NULL;
+
+		for (band_idx = 0; band_idx < CFG_WIFI_RAM_BAND_NUM; band_idx++) {
+			mac_ad = physical_device_get_mac_adapter_by_band(
+				pAd->physical_dev, band_idx);
+			if (mac_ad)
+				mac_ad->bPST = (pCmdMuruSetLowPwr->u4CmdValue ?  TRUE : FALSE);
+		}
+	}
+#endif /* LP_SUPPORT */
+
+	pCmdMuruSetLowPwr->u2Tag = UNI_CMD_MURU_SET_LOW_PWR;
+	pCmdMuruSetLowPwr->u2Length = sizeof(*pCmdMuruSetLowPwr);
+
+error:
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_DEBUG,
+		"(Ret = %d)\n", Ret);
+	return Ret;
+}
+
+
 static UNI_CMD_TAG_HANDLE_T UniCmdSetMuruTab[] = {
 	{
 		.u8CmdFeature = UNI_CMD_MURU_BSRP_CTRL,
@@ -19727,6 +20836,11 @@ static UNI_CMD_TAG_HANDLE_T UniCmdSetMuruTab[] = {
 		.u8CmdFeature = UNI_CMD_MURU_SET_BF_IN_AC01,
 		.u4StructSize = sizeof(struct UNI_CMD_MURU_SET_BF_IN_AC01_T),
 		.pfHandler = UniCmdMuruSetBfInACQ
+	},
+	{
+		.u8CmdFeature = UNI_CMD_MURU_SET_LOW_PWR,
+		.u4StructSize = sizeof(struct UNI_CMD_MURU_SET_LOW_PWR_T),
+		.pfHandler = UniCmdMuruSetLowPwr
 	},
 };
 
@@ -23512,7 +24626,7 @@ INT32 UniCmdTxPowerSKUCtrl(
 	P_CMD_POWER_SKU_CTRL_T prPowerSKUCtrl;
 	struct UNI_CMD_TXPOWER_TLV *prtlvbuffer;
 
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 		"BandIdx %d, tx_pwr_sku_en: %d\n", u1BandIdx, tx_pwr_sku_en);
 
 	/* Step 1: Count maximum buffer size from per TLV */
@@ -23588,7 +24702,7 @@ INT32 UniCmdTxPowerPercentCtrl(
 	P_CMD_POWER_PERCENTAGE_CTRL_T prPowerPercentCtrl;
 	struct UNI_CMD_TXPOWER_TLV *prtlvbuffer;
 
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 		"BandIdx %d, fgTxPowerPercentEn: %d\n", u1BandIdx, fgTxPowerPercentEn);
 
 	/* Step 1: Count maximum buffer size from per TLV */
@@ -23664,7 +24778,7 @@ INT32 UniCmdTxPowerDropCtrl(
 	P_CMD_POWER_PERCENTAGE_DROP_CTRL_T prPowerDropCtrl;
 	struct UNI_CMD_TXPOWER_TLV *prtlvbuffer;
 
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 		"BandIdx %d, cPowerDropLevel: %d\n", u1BandIdx, cPowerDropLevel);
 
 	/* Step 1: Count maximum buffer size from per TLV */
@@ -23740,7 +24854,7 @@ INT32 UniCmdTxBfBackoffCtrl(
 	P_CMD_POWER_BF_BACKOFF_CTRL_T prTxBFBackoffCtrl;
 	struct UNI_CMD_TXPOWER_TLV *prtlvbuffer;
 
-	MTWF_DBG(NULL, DBG_CAT_BF, CATBF_CFG, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_BF, CATBF_CFG, DBG_LVL_NOTICE,
 		"BandIdx %d, fgTxBFBackoffEn: %d\n", u1BandIdx, fgTxBFBackoffEn);
 
 	/* Step 1: Count maximum buffer size from per TLV */
@@ -23811,12 +24925,20 @@ INT32 UniCmdPwrLimitTblUpdate(
 	UINT32 u4ComCmdSize = 0;
 	UINT8  *pTempBuf = NULL;
 	UINT8  *pNextHeadBuf = NULL;
+	size_t offset = offsetof(struct UNI_CMD_TXPOWER_TLV, aucBuffer);
+	size_t size_to_move = sizeof(*prBuffer);
 
 	struct UNI_CMD_TXPOWER_TLV *prtlvbuffer;
 
 	/* Step 1: Count maximum buffer size from per TLV */
 	u4ComCmdSize = sizeof(struct UNI_CMD_TXPOWER_CONFIG);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_TXPOWER_TLV) + sizeof(CMD_POWER_LIMIT_TABLE_CTRL_T);
+	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_TXPOWER_TLV) + sizeof(*prBuffer);
+	if (offset + size_to_move > u4CmdNeedMaxBufSize) {
+		Ret = NDIS_STATUS_RESOURCES;
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			"exceed target size!\n");
+		goto error;
+	}
 
 	/* Step 2: Allocate tempotary memory space for use later */
 	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
@@ -23833,7 +24955,7 @@ INT32 UniCmdPwrLimitTblUpdate(
 	prtlvbuffer = (struct UNI_CMD_TXPOWER_TLV *) pNextHeadBuf;
 	prtlvbuffer->u2Tag = cpu2le16(UNI_CMD_TXPOWER_POWER_LIMIT_TABLE_CTRL);
 	prtlvbuffer->u2Length = cpu2le16(sizeof(struct UNI_CMD_TXPOWER_TLV) + sizeof(CMD_POWER_LIMIT_TABLE_CTRL_T));
-	os_move_mem(prtlvbuffer->aucBuffer, prBuffer, sizeof(CMD_POWER_LIMIT_TABLE_CTRL_T));
+	os_move_mem((char *)prtlvbuffer + offset, prBuffer, sizeof(*prBuffer));
 
 	/* Step 4: Send data packet*/
 	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
@@ -23957,7 +25079,7 @@ INT32 UniCmdTxPwrShowInfo(
 	P_CMD_TX_POWER_SHOW_INFO_T prTxPowerShowInfoCtrl;
 	struct UNI_CMD_TXPOWER_TLV *prtlvbuffer;
 
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 		"u1BandIdx %d, ucTxPowerInfoCatg = %u\n", u1BandIdx, ucTxPowerInfoCatg);
 
 	/* Step 1: Count maximum buffer size from per TLV */
@@ -25623,78 +26745,241 @@ error:
 }
 
 #ifdef SWACI_MECHANISM
-INT32 UniCmdSetSwlnaTestMode(
+static INT32 UniCmdSwAciScenarioHook(
 	struct _RTMP_ADAPTER *pAd,
-	UINT32 u4TestMode
-)
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+	VOID *pHandle)
 {
-	struct cmd_msg *msg;
 	INT32 Ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *pTempBuf = NULL;
-	UINT8 *pNextHeadBuf = NULL;
+	struct UNI_CMD_SWACI_SCENARIO_T *pSwaciCtrl = (struct UNI_CMD_SWACI_SCENARIO_T *)pHandle;
 
-	struct UNI_CMD_SWACI_SET_TESTMODE *prSwaciCtrl;
+	pSwaciCtrl->u2Tag = UNI_CMD_SWACI_SCENARIO;
+	pSwaciCtrl->u2Length = sizeof(struct UNI_CMD_SWACI_SCENARIO_T);
+#ifdef CFG_BIG_ENDIAN
+	pSwaciCtrl->u2Tag = cpu2le16(pSwaciCtrl->u2Tag);
+	pSwaciCtrl->u2Length = cpu2le16(pSwaciCtrl->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pSwaciCtrl->u1InterfScenario = pParam->swaci.scen.u1InterfScenario;
+	pSwaciCtrl->u1LimitRfTtGain = pParam->swaci.scen.u1LimitRfTtGain;
+	pSwaciCtrl->u1LimitRfTtGainAddRfdgc = pParam->swaci.scen.u1LimitRfTtGainAddRfdgc;
+	pSwaciCtrl->iBw20EdccaTh = pParam->swaci.scen.iBw20EdccaTh;
 
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_SWACI_CTRL_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_SWACI_SET_TESTMODE);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
-	if (!pTempBuf) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
-	pNextHeadBuf = pTempBuf;
-	pNextHeadBuf += u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_SWACI_TIMER_ENABLE*/
-	prSwaciCtrl = (struct UNI_CMD_SWACI_SET_TESTMODE *) pNextHeadBuf;
-	prSwaciCtrl->u2Tag = cpu2le16(UNI_CMD_SWACI_TESTMODE);
-	prSwaciCtrl->u2Length = cpu2le16(sizeof(struct UNI_CMD_SWACI_SET_TESTMODE));
-	prSwaciCtrl->u4TestMode = cpu2le32(u4TestMode);
-
-	/* Step 4: Send data packet*/
-	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_SWACI_CTRL);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(pAd);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
-	Ret = chip_cmd_tx(pAd, msg);
-
-error:
-	if (pTempBuf)
-		os_free_mem(pTempBuf);
-
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			 "(ret = %d)\n", Ret);
 	return Ret;
-
 }
 
-INT32 UniCmdSwlnaTimerCtrl(
+static INT32 UniCmdSwAciDutyHook(
 	struct _RTMP_ADAPTER *pAd,
-	UINT8 u1BandIdx,
-	UINT8 u1Enable
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_SWACI_DUTY_TH_T *pSwaciCtrl = (struct UNI_CMD_SWACI_DUTY_TH_T *)pHandle;
+
+	pSwaciCtrl->u2Tag = UNI_CMD_SWACI_DUTY_TH;
+	pSwaciCtrl->u2Length = sizeof(struct UNI_CMD_SWACI_DUTY_TH_T);
+#ifdef CFG_BIG_ENDIAN
+	pSwaciCtrl->u2Tag = cpu2le16(pSwaciCtrl->u2Tag);
+	pSwaciCtrl->u2Length = cpu2le16(pSwaciCtrl->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pSwaciCtrl->u1DutyAciTh = pParam->swaci.duty_th.u1DutyAciTh;
+	pSwaciCtrl->u1DutyAaciTh = pParam->swaci.duty_th.u1DutyAaciTh;
+
+	return Ret;
+}
+
+static INT32 UniCmdSwAciCondDHook(
+	struct _RTMP_ADAPTER *pAd,
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_SWACI_COND_D_TH_T *pSwaciCtrl = (struct UNI_CMD_SWACI_COND_D_TH_T *)pHandle;
+
+	pSwaciCtrl->u2Tag = UNI_CMD_SWACI_COND_D_TH;
+	pSwaciCtrl->u2Length = sizeof(struct UNI_CMD_SWACI_COND_D_TH_T);
+#ifdef CFG_BIG_ENDIAN
+	pSwaciCtrl->u2Tag = cpu2le16(pSwaciCtrl->u2Tag);
+	pSwaciCtrl->u2Length = cpu2le16(pSwaciCtrl->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pSwaciCtrl->u1AdcRcpiDiffTh = pParam->swaci.d_th.u1AdcRcpiDiffTh;
+	pSwaciCtrl->u1AdcValidTh = pParam->swaci.d_th.u1AdcValidTh;
+
+	return Ret;
+}
+
+static INT32 UniCmdSwAciCondEHook(
+	struct _RTMP_ADAPTER *pAd,
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_SWACI_COND_E_TH_T *pSwaciCtrl = (struct UNI_CMD_SWACI_COND_E_TH_T *)pHandle;
+
+	pSwaciCtrl->u2Tag = UNI_CMD_SWACI_COND_E_TH;
+	pSwaciCtrl->u2Length = sizeof(struct UNI_CMD_SWACI_COND_E_TH_T);
+#ifdef CFG_BIG_ENDIAN
+	pSwaciCtrl->u2Tag = cpu2le16(pSwaciCtrl->u2Tag);
+	pSwaciCtrl->u2Length = cpu2le16(pSwaciCtrl->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pSwaciCtrl->u1IbRcpiDiffAciTh = pParam->swaci.e_th.u1IbRcpiDiffAciTh;
+
+	return Ret;
+}
+
+static INT32 UniCmdSwAciCondFHook(
+	struct _RTMP_ADAPTER *pAd,
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_SWACI_COND_F_TH_T *pSwaciCtrl = (struct UNI_CMD_SWACI_COND_F_TH_T *)pHandle;
+
+	pSwaciCtrl->u2Tag = UNI_CMD_SWACI_COND_F_TH;
+	pSwaciCtrl->u2Length = sizeof(struct UNI_CMD_SWACI_COND_F_TH_T);
+#ifdef CFG_BIG_ENDIAN
+	pSwaciCtrl->u2Tag = cpu2le16(pSwaciCtrl->u2Tag);
+	pSwaciCtrl->u2Length = cpu2le16(pSwaciCtrl->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pSwaciCtrl->u1AdcIbDiffTh = pParam->swaci.f_th.u1AdcIbDiffTh;
+	pSwaciCtrl->u1IbRcpiDiffAaciTh = pParam->swaci.f_th.u1IbRcpiDiffAaciTh;
+
+	return Ret;
+}
+
+static INT32 UniCmdSwAciCondGHook(
+	struct _RTMP_ADAPTER *pAd,
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_SWACI_COND_G_TH_T *pSwaciCtrl = (struct UNI_CMD_SWACI_COND_G_TH_T *)pHandle;
+
+	pSwaciCtrl->u2Tag = UNI_CMD_SWACI_COND_G_TH;
+	pSwaciCtrl->u2Length = sizeof(struct UNI_CMD_SWACI_COND_G_TH_T);
+#ifdef CFG_BIG_ENDIAN
+	pSwaciCtrl->u2Tag = cpu2le16(pSwaciCtrl->u2Tag);
+	pSwaciCtrl->u2Length = cpu2le16(pSwaciCtrl->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pSwaciCtrl->u1InstIbRcpiDiffTh = pParam->swaci.g_th.u1InstIbRcpiDiffTh;
+
+	return Ret;
+}
+
+static INT32 UniCmdSwAciEnableHook(
+	struct _RTMP_ADAPTER *pAd,
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_SWACI_ENABLE_T *pSwaciCtrl = (struct UNI_CMD_SWACI_ENABLE_T *)pHandle;
+
+	pSwaciCtrl->u2Tag = UNI_CMD_SWACI_ENABLE;
+	pSwaciCtrl->u2Length = sizeof(struct UNI_CMD_SWACI_ENABLE_T);
+#ifdef CFG_BIG_ENDIAN
+	pSwaciCtrl->u2Tag = cpu2le16(pSwaciCtrl->u2Tag);
+	pSwaciCtrl->u2Length = cpu2le16(pSwaciCtrl->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pSwaciCtrl->fgEnable = pParam->swaci.en.fgEnable;
+
+	return Ret;
+}
+
+static INT32 UniCmdSwAciInterfCntHook(
+	struct _RTMP_ADAPTER *pAd,
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_SWACI_INTERF_CNT_TH_T *pSwaciCtrl = (struct UNI_CMD_SWACI_INTERF_CNT_TH_T *)pHandle;
+
+	pSwaciCtrl->u2Tag = UNI_CMD_SWACI_INTERF_CNT_TH;
+	pSwaciCtrl->u2Length = sizeof(struct UNI_CMD_SWACI_INTERF_CNT_TH_T);
+#ifdef CFG_BIG_ENDIAN
+	pSwaciCtrl->u2Tag = cpu2le16(pSwaciCtrl->u2Tag);
+	pSwaciCtrl->u2Length = cpu2le16(pSwaciCtrl->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pSwaciCtrl->u1AciHitCntTh = pParam->swaci.if_cnt.u1AciHitCntTh;
+	pSwaciCtrl->u1AciHitLCntTh = pParam->swaci.if_cnt.u1AciHitLCntTh;
+	pSwaciCtrl->u1AaciHitCntTh = pParam->swaci.if_cnt.u1AaciHitCntTh;
+
+	return Ret;
+}
+
+static INT32 UniCmdSwAciValidRcpiHook(
+	struct _RTMP_ADAPTER *pAd,
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct UNI_CMD_SWACI_VALID_RCPI_TH_T *pSwaciCtrl = (struct UNI_CMD_SWACI_VALID_RCPI_TH_T *)pHandle;
+
+	pSwaciCtrl->u2Tag = UNI_CMD_SWACI_VALID_RCPI_TH;
+	pSwaciCtrl->u2Length = sizeof(struct UNI_CMD_SWACI_VALID_RCPI_TH_T);
+#ifdef CFG_BIG_ENDIAN
+	pSwaciCtrl->u2Tag = cpu2le16(pSwaciCtrl->u2Tag);
+	pSwaciCtrl->u2Length = cpu2le16(pSwaciCtrl->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	pSwaciCtrl->i4Bw20RcpiValidTh = pParam->swaci.v_rcpi_th.i4Bw20RcpiValidTh;
+	pSwaciCtrl->i4Bw40RcpiValidTh = pParam->swaci.v_rcpi_th.i4Bw40RcpiValidTh;
+	pSwaciCtrl->i4Bw80RcpiValidTh = pParam->swaci.v_rcpi_th.i4Bw80RcpiValidTh;
+	pSwaciCtrl->i4Bw160RcpiValidTh = pParam->swaci.v_rcpi_th.i4Bw160RcpiValidTh;
+
+	return Ret;
+}
+
+
+static UNI_CMD_TAG_HANDLE_T UniCmdSwAciTab[UNI_CMD_SWACI_TAG_MAX_NUM] = {
+	{
+		.u8CmdFeature = UNI_CMD_SWACI_SCENARIO,
+		.u4StructSize = sizeof(struct UNI_CMD_SWACI_SCENARIO_T),
+		.pfHandler = UniCmdSwAciScenarioHook
+	},
+	{
+		.u8CmdFeature = UNI_CMD_SWACI_DUTY_TH,
+		.u4StructSize = sizeof(struct UNI_CMD_SWACI_DUTY_TH_T),
+		.pfHandler = UniCmdSwAciDutyHook
+	},
+	{
+		.u8CmdFeature = UNI_CMD_SWACI_COND_D_TH,
+		.u4StructSize = sizeof(struct UNI_CMD_SWACI_COND_D_TH_T),
+		.pfHandler = UniCmdSwAciCondDHook
+	},
+	{
+		.u8CmdFeature = UNI_CMD_SWACI_COND_E_TH,
+		.u4StructSize = sizeof(struct UNI_CMD_SWACI_COND_E_TH_T),
+		.pfHandler = UniCmdSwAciCondEHook
+	},
+	{
+		.u8CmdFeature = UNI_CMD_SWACI_COND_F_TH,
+		.u4StructSize = sizeof(struct UNI_CMD_SWACI_COND_F_TH_T),
+		.pfHandler = UniCmdSwAciCondFHook
+	},
+	{
+		.u8CmdFeature = UNI_CMD_SWACI_COND_G_TH,
+		.u4StructSize = sizeof(struct UNI_CMD_SWACI_COND_G_TH_T),
+		.pfHandler = UniCmdSwAciCondGHook
+	},
+	{
+		.u8CmdFeature = UNI_CMD_SWACI_ENABLE,
+		.u4StructSize = sizeof(struct UNI_CMD_SWACI_ENABLE_T),
+		.pfHandler = UniCmdSwAciEnableHook
+	},
+	{
+		.u8CmdFeature = UNI_CMD_SWACI_INTERF_CNT_TH,
+		.u4StructSize = sizeof(struct UNI_CMD_SWACI_INTERF_CNT_TH_T),
+		.pfHandler = UniCmdSwAciInterfCntHook
+	},
+	{
+		.u8CmdFeature = UNI_CMD_SWACI_VALID_RCPI_TH,
+		.u4StructSize = sizeof(struct UNI_CMD_SWACI_VALID_RCPI_TH_T),
+		.pfHandler = UniCmdSwAciValidRcpiHook
+	},
+};
+
+INT32 UniCmdSwAciLnaCtrl(
+	struct _RTMP_ADAPTER *pAd,
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+	UINT8 SwAciFeature
 )
 {
 	struct cmd_msg *msg;
@@ -25705,11 +26990,18 @@ INT32 UniCmdSwlnaTimerCtrl(
 	UINT8 *pTempBuf = NULL;
 	UINT8 *pNextHeadBuf = NULL;
 
-	struct UNI_CMD_SWACI_TIMER_ENABLE *prSwaciCtrl;
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *prSwaciCtrl;
 
 	/* Step 1: Count maximum buffer size from per TLV */
 	u4ComCmdSize = sizeof(struct UNI_CMD_SWACI_CTRL_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_SWACI_TIMER_ENABLE);
+
+	if (SwAciFeature >= UNI_CMD_SWACI_TAG_MAX_NUM) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			 "(ret = %d)\n", Ret);
+		return NDIS_STATUS_FAILURE;
+	}
+
+	u4CmdNeedMaxBufSize += u4ComCmdSize + UniCmdSwAciTab[SwAciFeature].u4StructSize;
 
 	/* Step 2: Allocate tempotary memory space for use later */
 	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
@@ -25722,12 +27014,15 @@ INT32 UniCmdSwlnaTimerCtrl(
 	pNextHeadBuf = pTempBuf;
 	pNextHeadBuf += u4ComCmdSize;
 
-	/* Step 3: Filled in parameters of UNI_CMD_SWACI_TIMER_ENABLE*/
-	prSwaciCtrl = (struct UNI_CMD_SWACI_TIMER_ENABLE *) pNextHeadBuf;
-	prSwaciCtrl->u2Tag = cpu2le16(UNI_CMD_SWACI_TIMER_CONTROL);
-	prSwaciCtrl->u2Length = cpu2le16(sizeof(struct UNI_CMD_SWACI_TIMER_ENABLE));
-	prSwaciCtrl->u1DbdcIdx = u1BandIdx;
-	prSwaciCtrl->fgEnable = u1Enable;
+	/* Step 3: Filled in parameters of UNI_CMD_SWACI_ENABLE*/
+	prSwaciCtrl = (struct _UNI_CMD_SWACI_LNA_CTRL_T *) pNextHeadBuf;
+
+	if (UniCmdSwAciTab[SwAciFeature].pfHandler != NULL) {
+		Ret = ((PFN_SWACI_LNA_CTRL_HANDLE)(UniCmdSwAciTab[SwAciFeature].pfHandler))(pAd,
+			(struct _UNI_CMD_SWACI_LNA_CTRL_T *)pParam, prSwaciCtrl);
+		if (Ret == NDIS_STATUS_FAILURE)
+			goto error;
+	}
 
 	/* Step 4: Send data packet*/
 	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
@@ -25796,457 +27091,6 @@ INT32 UniCmdSwlnaEnable(
 	prSwaciCtrl->u2Tag = cpu2le16(UNI_CMD_SWACI_ENABLE);
 	prSwaciCtrl->u2Length = cpu2le16(sizeof(struct UNI_CMD_SWACI_ENABLE_T));
 	prSwaciCtrl->fgEnable = u1Enable;
-
-	/* Step 4: Send data packet*/
-	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_SWACI_CTRL);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(pAd);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
-	Ret = chip_cmd_tx(pAd, msg);
-
-error:
-	if (pTempBuf)
-		os_free_mem(pTempBuf);
-
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			 "(ret = %d)\n", Ret);
-	return Ret;
-
-}
-
-INT32 UniCmdSetSwlnaThresh(
-	struct _RTMP_ADAPTER *pAd,
-	UINT32 u4Threshold
-)
-{
-	struct cmd_msg *msg;
-	INT32 Ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *pTempBuf = NULL;
-	UINT8 *pNextHeadBuf = NULL;
-
-	struct UNI_CMD_SWACI_SET_THRESH *prSwaciCtrl;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_SWACI_CTRL_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_SWACI_SET_THRESH);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
-	if (!pTempBuf) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
-	pNextHeadBuf = pTempBuf;
-	pNextHeadBuf += u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_SWACI_SET_THRESH*/
-	prSwaciCtrl = (struct UNI_CMD_SWACI_SET_THRESH *) pNextHeadBuf;
-	prSwaciCtrl->u2Tag = cpu2le16(UNI_CMD_SWACI_SET_THRESH_PARAMS);
-	prSwaciCtrl->u2Length = cpu2le16(sizeof(struct UNI_CMD_SWACI_SET_THRESH));
-	prSwaciCtrl->u4Threshold = cpu2le32(u4Threshold);
-
-	/* Step 4: Send data packet*/
-	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_SWACI_CTRL);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(pAd);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
-	Ret = chip_cmd_tx(pAd, msg);
-
-error:
-	if (pTempBuf)
-		os_free_mem(pTempBuf);
-
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			 "(ret = %d)\n", Ret);
-	return Ret;
-
-}
-
-INT32 UniCmdSetSwlnaCondition(
-	struct _RTMP_ADAPTER *pAd,
-	UINT8 u1Swcr0,
-	UINT8 u1Swcr1,
-	UINT8 u1Swcr2,
-	INT8 i1Swcr4
-)
-{
-	struct cmd_msg *msg;
-	INT32 Ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *pTempBuf = NULL;
-	UINT8 *pNextHeadBuf = NULL;
-
-	struct UNI_CMD_SWCR_PARAMS *prSwaciCtrl;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_SWACI_CTRL_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_SWCR_PARAMS);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
-	if (!pTempBuf) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
-	pNextHeadBuf = pTempBuf;
-	pNextHeadBuf += u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_SWCR_PARAMS*/
-	prSwaciCtrl = (struct UNI_CMD_SWCR_PARAMS *) pNextHeadBuf;
-	prSwaciCtrl->u2Tag = cpu2le16(UNI_CMD_SWACI_CONDITION_PARAM);
-	prSwaciCtrl->u2Length = cpu2le16(sizeof(struct UNI_CMD_SWCR_PARAMS));
-	prSwaciCtrl->u1SWCR0 = u1Swcr0;
-	prSwaciCtrl->u1SWCR1 = u1Swcr1;
-	prSwaciCtrl->u1SWCR2 = u1Swcr2;
-	prSwaciCtrl->i1SWCR4 = i1Swcr4;
-
-	/* Step 4: Send data packet*/
-	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_SWACI_CTRL);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(pAd);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
-	Ret = chip_cmd_tx(pAd, msg);
-
-error:
-	if (pTempBuf)
-		os_free_mem(pTempBuf);
-
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			 "(ret = %d)\n", Ret);
-	return Ret;
-
-}
-
-INT32 UniCmdSetSwlnaDenseParam(
-	struct _RTMP_ADAPTER *pAd,
-	INT8 i1MaxRcpi,
-	INT8 i1MinSubRssi,
-	UINT8 u1ReadCount,
-	UINT8 u1MinDenseCount,
-	UINT8 u1MaxDenseCount,
-	UINT8 u1DenseCRValue
-)
-{
-	struct cmd_msg *msg;
-	INT32 Ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *pTempBuf = NULL;
-	UINT8 *pNextHeadBuf = NULL;
-
-	struct UNI_CMD_SWACI_DENSE_LNA_PARAM *prSwaciCtrl;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_SWACI_CTRL_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_SWACI_DENSE_LNA_PARAM);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
-	if (!pTempBuf) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
-	pNextHeadBuf = pTempBuf;
-	pNextHeadBuf += u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_SWACI_SET_DENSE_PARAMS*/
-	prSwaciCtrl = (struct UNI_CMD_SWACI_DENSE_LNA_PARAM *) pNextHeadBuf;
-	prSwaciCtrl->u2Tag = cpu2le16(UNI_CMD_SWACI_SET_DENSE_PARAMS);
-	prSwaciCtrl->u2Length = cpu2le16(sizeof(struct UNI_CMD_SWACI_DENSE_LNA_PARAM));
-	prSwaciCtrl->i1MinSubRssi = i1MinSubRssi;
-	prSwaciCtrl->i1MaxRcpi = i1MaxRcpi;
-	prSwaciCtrl->u1ReadCount = u1ReadCount;
-	prSwaciCtrl->u1MinDenseCount = u1MinDenseCount;
-	prSwaciCtrl->u1MaxDenseCount = u1MaxDenseCount;
-	prSwaciCtrl->u1DenseCRValue = u1DenseCRValue;
-
-	/* Step 4: Send data packet*/
-	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_SWACI_CTRL);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(pAd);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
-	Ret = chip_cmd_tx(pAd, msg);
-
-error:
-	if (pTempBuf)
-		os_free_mem(pTempBuf);
-
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			 "(ret = %d)\n", Ret);
-	return Ret;
-
-}
-
-INT32 UniCmdSetSwlnaTable(
-	struct _RTMP_ADAPTER *pAd,
-	UINT8 u1PhyBw,
-	INT8 i4LnaIdx0,
-	INT8 i4LnaIdx1,
-	INT8 i4LnaIdx2,
-	INT8 i4LnaIdx3,
-	INT8 i4LnaIdx4
-)
-{
-	struct cmd_msg *msg;
-	INT32 Ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *pTempBuf = NULL;
-	UINT8 *pNextHeadBuf = NULL;
-
-	struct UNI_CMD_SWACI_TABLE_PARAMS *prSwaciCtrl;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_SWACI_CTRL_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_SWACI_TABLE_PARAMS);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
-	if (!pTempBuf) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
-	pNextHeadBuf = pTempBuf;
-	pNextHeadBuf += u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_SWACI_LNA_TABLE_PARAM*/
-	prSwaciCtrl = (struct UNI_CMD_SWACI_TABLE_PARAMS *) pNextHeadBuf;
-	prSwaciCtrl->u2Tag = cpu2le16(UNI_CMD_SWACI_LNA_TABLE_PARAM);
-	prSwaciCtrl->u2Length = cpu2le16(sizeof(struct UNI_CMD_SWACI_TABLE_PARAMS));
-	prSwaciCtrl->u1PhyBw = u1PhyBw;
-	prSwaciCtrl->i1LnaParam[0] = i4LnaIdx0;
-	prSwaciCtrl->i1LnaParam[1] = i4LnaIdx1;
-	prSwaciCtrl->i1LnaParam[2] = i4LnaIdx2;
-	prSwaciCtrl->i1LnaParam[3] = i4LnaIdx3;
-	prSwaciCtrl->i1LnaParam[4] = i4LnaIdx4;
-
-	/* Step 4: Send data packet*/
-	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_SWACI_CTRL);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(pAd);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
-	Ret = chip_cmd_tx(pAd, msg);
-
-error:
-	if (pTempBuf)
-		os_free_mem(pTempBuf);
-
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			 "(ret = %d)\n", Ret);
-	return Ret;
-
-}
-
-INT32 UniCmdSetSwaciGain(
-	struct _RTMP_ADAPTER *pAd,
-	UINT8 *pData
-)
-{
-	struct cmd_msg *msg;
-	INT32 Ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *pTempBuf = NULL;
-	UINT8 *pNextHeadBuf = NULL;
-
-	struct UNI_CMD_SWACI_GAIN_ADJUST_PARAMS *prSwaciCtrl;
-	struct _EXT_CMD_LNA_GAIN_ADJUST_PARAMS *prGainAdjustParam = (struct _EXT_CMD_LNA_GAIN_ADJUST_PARAMS *)pData;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_SWACI_CTRL_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_SWACI_GAIN_ADJUST_PARAMS);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
-	if (!pTempBuf) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
-	pNextHeadBuf = pTempBuf;
-	pNextHeadBuf += u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_SWACI_GAIN_ADJUST*/
-	prSwaciCtrl = (struct UNI_CMD_SWACI_GAIN_ADJUST_PARAMS *) pNextHeadBuf;
-	prSwaciCtrl->u2Tag = cpu2le16(UNI_CMD_SWACI_GAIN_ADJUST);
-	prSwaciCtrl->u2Length = cpu2le16(sizeof(struct UNI_CMD_SWACI_GAIN_ADJUST_PARAMS));
-	prSwaciCtrl->i1AdcSetPointAci = prGainAdjustParam->i1AdcSetPointAci;
-	prSwaciCtrl->i1AdcSetPointAAciBw20 = prGainAdjustParam->i1AdcSetPointAAciBw20;
-	prSwaciCtrl->i1AdcSetPointAAciBw40 = prGainAdjustParam->i1AdcSetPointAAciBw40;
-	prSwaciCtrl->i1AdcSetPointAAciBw80 = prGainAdjustParam->i1AdcSetPointAAciBw80;
-	prSwaciCtrl->i1AdcSetPointWanted = prGainAdjustParam->i1AdcSetPointWanted;
-	prSwaciCtrl->i1MaxRfGain = prGainAdjustParam->i1MaxRfGain;
-	prSwaciCtrl->i1RfdgcSetPointAci = prGainAdjustParam->i1RfdgcSetPointAci;
-	prSwaciCtrl->i1RfdgcSetPointWanted = prGainAdjustParam->i1RfdgcSetPointWanted;
-	prSwaciCtrl->i1MaxTotalGain = prGainAdjustParam->i1MaxTotalGain;
-	prSwaciCtrl->i1FarGainBoundLong = prGainAdjustParam->i1FarGainBoundLong;
-	prSwaciCtrl->i1FarGainBoundShort = prGainAdjustParam->i1FarGainBoundShort;
-	prSwaciCtrl->i1AdcSetPoint = prGainAdjustParam->i1AdcSetPoint;
-
-	/* Step 4: Send data packet*/
-	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_SWACI_CTRL);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(pAd);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
-	Ret = chip_cmd_tx(pAd, msg);
-
-error:
-	if (pTempBuf)
-		os_free_mem(pTempBuf);
-
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			 "(ret = %d)\n", Ret);
-	return Ret;
-
-}
-
-INT32 UniCmdSetTestModeRcpi(
-	struct _RTMP_ADAPTER *pAd,
-	UINT8 *pData
-)
-{
-	struct cmd_msg *msg;
-	INT32 Ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *pTempBuf = NULL;
-	UINT8 *pNextHeadBuf = NULL;
-	UINT8 i, j;
-
-	struct UNI_CMD_SWACI_SET_RCPI_TEST *prSwaciCtrl;
-	struct _EXT_CMD_SET_RCPI_TEST *prRcpiTest = (struct _EXT_CMD_SET_RCPI_TEST *)pData;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_SWACI_CTRL_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_SWACI_SET_RCPI_TEST);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
-	if (!pTempBuf) {
-		Ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
-	pNextHeadBuf = pTempBuf;
-	pNextHeadBuf += u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_SWACI_GAIN_ADJUST*/
-	prSwaciCtrl = (struct UNI_CMD_SWACI_SET_RCPI_TEST *) pNextHeadBuf;
-	prSwaciCtrl->u2Tag = cpu2le16(UNI_CMD_SWACI_SET_RCPI);
-	prSwaciCtrl->u2Length = cpu2le16(sizeof(struct UNI_CMD_SWACI_SET_RCPI_TEST));
-
-	for (i = 0; i < 2; i++)
-		for (j = 0; j < 4; j++)
-			prSwaciCtrl->au2Rcpi[i][j] = prRcpiTest->au2Rcpi[i][j];
 
 	/* Step 4: Send data packet*/
 	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
@@ -29477,7 +30321,12 @@ INT32 uni_cmd_vow_set_sta(PRTMP_ADAPTER pad, UINT16 sta_id, UINT32 subcmd)
 		Setting |= (pad->vow_sta_cfg[sta_id].dwrr_quantum[WMM_AC_BE] << pad->vow_gen.VOW_STA_WMM_AC1_OFFSET);
 		Setting |= (pad->vow_sta_cfg[sta_id].dwrr_quantum[WMM_AC_VI] << pad->vow_gen.VOW_STA_WMM_AC2_OFFSET);
 		Setting |= (pad->vow_sta_cfg[sta_id].dwrr_quantum[WMM_AC_VO] << pad->vow_gen.VOW_STA_WMM_AC3_OFFSET);
-		pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue = Setting;
+
+		if (pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG)
+			Setting |= ((pad->vow_sta_cfg[sta_id].bw_group + pad->vow_gen.VOW_BWC_GROUP_MIN) << pad->vow_gen.VOW_STA_BWC_GROUP_OFFSET);
+
+		pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue = cpu2le32(Setting);
+
 		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
 				"(SubCmd %x, Value = 0x%x)\n", subcmd, Setting);
 		break;
@@ -29490,17 +30339,21 @@ INT32 uni_cmd_vow_set_sta(PRTMP_ADAPTER pad, UINT16 sta_id, UINT32 subcmd)
 		Setting |= (pad->vow_sta_cfg[sta_id].dwrr_quantum[WMM_AC_VI] << pad->vow_gen.VOW_STA_WMM_AC2_OFFSET);
 		Setting |= (pad->vow_sta_cfg[sta_id].dwrr_quantum[WMM_AC_VO] << pad->vow_gen.VOW_STA_WMM_AC3_OFFSET);
 		if (pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG)
-			Setting |= ((pad->vow_sta_cfg[sta_id].group + pad->vow_gen.VOW_BWC_GROUP_MIN) << pad->vow_gen.VOW_STA_BWC_GROUP_OFFSET);
+			Setting |= ((pad->vow_sta_cfg[sta_id].bw_group + pad->vow_gen.VOW_BWC_GROUP_MIN) << pad->vow_gen.VOW_STA_BWC_GROUP_OFFSET);
 		pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue = cpu2le32(Setting);
 		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
 				"(SubCmd %x, Value = 0x%x)\n", subcmd, Setting);
 		break;
 	case ENUM_VOW_DRR_CTRL_FIELD_STA_BSS_GROUP:
 		pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue = pad->vow_sta_cfg[sta_id].group;
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
+			"(SubCmd %x, Value = 0x%x)\n", subcmd, pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue);
 		break;
 
 	case ENUM_VOW_DRR_CTRL_FIELD_STA_BWC_GROUP:
-		pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue = pad->vow_sta_cfg[sta_id].group + pad->vow_gen.VOW_BWC_GROUP_MIN;
+		pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue = pad->vow_sta_cfg[sta_id].bw_group + pad->vow_gen.VOW_BWC_GROUP_MIN;
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
+				"(SubCmd %x, Value = 0x%x)\n", subcmd, pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue);
 		break;
 
 	case ENUM_VOW_DRR_CTRL_FIELD_STA_WMM_ID:
@@ -29534,7 +30387,12 @@ INT32 uni_cmd_vow_set_sta(PRTMP_ADAPTER pad, UINT16 sta_id, UINT32 subcmd)
 	case ENUM_VOW_DRR_CTRL_FIELD_AIRTIME_QUANTUM_L5:
 	case ENUM_VOW_DRR_CTRL_FIELD_AIRTIME_QUANTUM_L6:
 	case ENUM_VOW_DRR_CTRL_FIELD_AIRTIME_QUANTUM_L7:
+
 		pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue = pad->vow_cfg.vow_sta_dwrr_quantum[subcmd - ENUM_VOW_DRR_CTRL_FIELD_AIRTIME_QUANTUM_L0];
+
+		if ((pad->vow_gen.VOW_GEN >= VOW_GEN_BESRA) && (pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue > 0))
+			pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue--;
+
 		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
 			"(SubCmd %x, Value = 0x%x)\n",
 			subcmd, pad->vow_cfg.vow_sta_dwrr_quantum[subcmd - ENUM_VOW_DRR_CTRL_FIELD_AIRTIME_QUANTUM_L0]);
@@ -29547,7 +30405,13 @@ INT32 uni_cmd_vow_set_sta(PRTMP_ADAPTER pad, UINT16 sta_id, UINT32 subcmd)
 		for (i = 0; i < VOW_MAX_STA_DWRR_NUM; i++) {
 			MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
 				"(vow_sta_dwrr_quantum[%d] = 0x%x)\n", i, pad->vow_cfg.vow_sta_dwrr_quantum[i]);
+
 			pVowDrrCtrl->rAirTimeCtrlValue.rAirTimeQuantumAllField.aucAirTimeQuantum[i] = pad->vow_cfg.vow_sta_dwrr_quantum[i];
+
+			if ((pad->vow_gen.VOW_GEN >= VOW_GEN_BESRA) &&
+				(pVowDrrCtrl->rAirTimeCtrlValue.rAirTimeQuantumAllField.aucAirTimeQuantum[i] > 0))
+				pVowDrrCtrl->rAirTimeCtrlValue.rAirTimeQuantumAllField.aucAirTimeQuantum[i]--;
+
 		}
 
 		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
@@ -29557,7 +30421,7 @@ INT32 uni_cmd_vow_set_sta(PRTMP_ADAPTER pad, UINT16 sta_id, UINT32 subcmd)
 
 	case ENUM_VOW_DRR_CTRL_FIELD_STA_PAUSE_SETTING: {
 		pVowDrrCtrl->rAirTimeCtrlValue.u4ComValue = pad->vow_sta_cfg[sta_id].paused;
-		MTWF_DBG(NULL, DBG_CAT_AP, CATTX_VOW, DBG_LVL_INFO,
+		MTWF_DBG(pad, DBG_CAT_AP, CATTX_VOW, DBG_LVL_INFO,
 			"(SubCmd %x, Value = 0x%x)\n",
 			subcmd, pad->vow_sta_cfg[sta_id].paused);
 	}
@@ -30421,6 +31285,7 @@ INT uni_cmd_vow_set_at_estimator_group(PRTMP_ADAPTER pad, UINT32 subcmd, UINT8 g
 	switch (subcmd) {
 	case ENUM_AT_PROC_EST_GROUP_RATIO_CTRL:
 		VOWParam.VOWTagValid[UNI_CMD_VOW_AT_PROC_EST_GROUP_RATIO] = TRUE;
+		pVowATProcEstGroupRatio->u1BandIdx = hc_get_hw_band_idx(pad);
 		pVowATProcEstGroupRatio->u4GroupRatioBitMask |= (1UL << group_id);
 		pVowATProcEstGroupRatio->u2GroupMaxRatioValue[group_id] = pad->vow_bss_cfg[group_id].max_airtime_ratio;
 		pVowATProcEstGroupRatio->u2GroupMinRatioValue[group_id] = pad->vow_bss_cfg[group_id].min_airtime_ratio;
@@ -31258,12 +32123,6 @@ VOID UniCmdExtEventRedTxReportHandler(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Len
 			if ((prTxRpt->u4TCPCnt > th) || (prTxRpt->u4TCPAckCnt > th))
 				mac_ad->txop_ctl.multi_tcp_nums++;
 
-#ifdef VOW_SUPPORT
-			if (pAd->vow_cfg.mcli_schedule_en) {
-				pEntry->mcliTcpCnt += prTxRpt->u4TCPCnt;
-				pEntry->mcliTcpAckCnt += prTxRpt->u4TCPAckCnt;
-			}
-#endif
 		}
 		prTxRpt++;
 	}
@@ -32044,11 +32903,35 @@ INT32 UniCmdTestmodeRFCtrl(struct _RTMP_ADAPTER *pAd, struct _UNI_CMD_TEST_CTRL_
 	return Ret;
 }
 
+
+INT32 UniCmdTestmodeListMode(struct _RTMP_ADAPTER *pAd, struct _UNI_CMD_TEST_CTRL_T *p_ListmodeInfo, VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct _UNI_CMD_TESTMODE_LISTMODE_T *pDLismode = (struct _UNI_CMD_TESTMODE_LISTMODE_T *)pHandle;
+	struct _UNI_CMD_TESTMODE_LISTMODE_T *pSListmode = (struct _UNI_CMD_TESTMODE_LISTMODE_T *)p_ListmodeInfo;
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"%s(%d)\n", __func__, __LINE__);
+
+	/* Fill TLV format */
+	pDLismode->u2Tag = UNI_CMD_RF_TEST_LISTMODE;
+	pDLismode->u2Length = sizeof(struct _UNI_CMD_TESTMODE_LISTMODE_T);
+	memcpy(pDLismode->aucListModeData, pSListmode->aucListModeData, sizeof(pDLismode->aucListModeData));
+
+	return Ret;
+}
+
+
 static UNI_CMD_TAG_HANDLE_T UniCmdTestCtrlTab[UNI_CMD_RF_TEST_NUM] = {
 	{
 		.u8CmdFeature = UNI_CMD_RF_TEST_CTRL_FEATURE,
 		.u4StructSize = sizeof(struct _UNI_CMD_TEST_CTRL_T),
 		.pfHandler = UniCmdTestmodeRFCtrl
+	},
+	{
+		.u8CmdFeature = UNI_CMD_RF_TEST_LISTMODE_FEATURE,
+		.u4StructSize = sizeof(struct _UNI_CMD_TESTMODE_LISTMODE_T),
+		.pfHandler = UniCmdTestmodeListMode
 	},
 };
 
@@ -32106,6 +32989,7 @@ INT32 UniCmdTestmodeCtrl(struct _RTMP_ADAPTER *pAd,
 		case UNI_CMD_RF_TEST_CTRL_FEATURE:
 			if (UniCmdTestCtrlTab[i].pfHandler != NULL) {
 				Ret = ((PFN_TESTMODE_RF_CTRL_HANDLE)(UniCmdTestCtrlTab[i].pfHandler))(pAd, prTestmodeCtrl, pNextHeadBuf);
+
 				if (Ret == NDIS_STATUS_SUCCESS) {
 					pNextHeadBuf += UniCmdTestCtrlTab[i].u4StructSize;
 					ucTLVNumber++;
@@ -32116,6 +33000,16 @@ INT32 UniCmdTestmodeCtrl(struct _RTMP_ADAPTER *pAd,
 						u4MidAttrCtrlFlag = INIT_LEN_VAR_UNI_CMD_SET_AND_RETRY;
 						u4LastAttrCtrlFlag = INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP;
 					}
+				}
+			}
+			break;
+		case UNI_CMD_RF_TEST_LISTMODE_FEATURE:
+			if (UniCmdTestCtrlTab[i].pfHandler != NULL) {
+				Ret = ((PFN_TESTMODE_RF_CTRL_HANDLE)(UniCmdTestCtrlTab[i].pfHandler))(pAd, prTestmodeCtrl, pNextHeadBuf);
+
+				if (Ret == NDIS_STATUS_SUCCESS) {
+					pNextHeadBuf += UniCmdTestCtrlTab[i].u4StructSize;
+					ucTLVNumber++;
 				}
 			}
 			break;
@@ -32191,29 +33085,40 @@ INT32 UniCmdTestmodeCtrl(struct _RTMP_ADAPTER *pAd,
 
 			SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
 			SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_TESTMODE_CTRL);
-			if (prTestmodeCtrl->ucAction == ACTION_GET_ENGINE) {
-				SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-				SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr,  pucTestmodeCtrlRsp->pcRspData);
+
+			if (u8TestCtrlFeature & UNI_CMD_RF_TEST_LISTMODE_FEATURE) {
+				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+					"%s(%d)\n", __func__, __LINE__);
+
+				SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr,	pucTestmodeCtrlRsp->pcRspData);
 				SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_QUERY_AND_WAIT_RETRY_RSP);
 				SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, pucTestmodeCtrlRsp->u2RspSize);
-				SET_CMD_ATTR_RSP_HANDLER(attr, UniEventTestEngineHandleEvent);
-			} else if (prTestmodeCtrl->ucAction == ACTION_SET_ENGINE) {
-				SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-				SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, pucTestmodeCtrlRsp->pcRspData);
-				SET_CMD_ATTR_CTRL_FLAGS(attr, u4MidAttrCtrlFlag);
-				SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
-				SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
+				SET_CMD_ATTR_RSP_HANDLER(attr, UniEventListModelHandleEvent);
 			} else {
-				SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 30000);
-				SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, pucTestmodeCtrlRsp->pcRspData);
-				if (!bNeedFrag || bLastFrag) {
-					SET_CMD_ATTR_CTRL_FLAGS(attr, u4LastAttrCtrlFlag);
+				if (prTestmodeCtrl->ucAction == ACTION_GET_ENGINE) {
+					SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
+					SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr,  pucTestmodeCtrlRsp->pcRspData);
+					SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_QUERY_AND_WAIT_RETRY_RSP);
 					SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, pucTestmodeCtrlRsp->u2RspSize);
-					SET_CMD_ATTR_RSP_HANDLER(attr, UniEventTestCtrlHandleEvent);
-				} else {
+					SET_CMD_ATTR_RSP_HANDLER(attr, UniEventTestEngineHandleEvent);
+				} else if (prTestmodeCtrl->ucAction == ACTION_SET_ENGINE) {
+					SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
+					SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, pucTestmodeCtrlRsp->pcRspData);
 					SET_CMD_ATTR_CTRL_FLAGS(attr, u4MidAttrCtrlFlag);
 					SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
 					SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
+				} else {
+					SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 30000);
+					SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, pucTestmodeCtrlRsp->pcRspData);
+					if (!bNeedFrag || bLastFrag) {
+						SET_CMD_ATTR_CTRL_FLAGS(attr, u4LastAttrCtrlFlag);
+						SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, pucTestmodeCtrlRsp->u2RspSize);
+						SET_CMD_ATTR_RSP_HANDLER(attr, UniEventTestCtrlHandleEvent);
+					} else {
+						SET_CMD_ATTR_CTRL_FLAGS(attr, u4MidAttrCtrlFlag);
+						SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
+						SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
+					}
 				}
 			}
 
@@ -32552,11 +33457,9 @@ error:
 	return ret;
 }
 
-#if defined(PRE_CAL_MT7915_SUPPORT) || \
-	defined(PRE_CAL_MT7986_SUPPORT) || defined(PRE_CAL_MT7916_SUPPORT) || \
-	defined(PRE_CAL_MT7981_SUPPORT) || defined(PRE_CAL_BELLWETHER_SUPPORT) || \
-	defined(PRE_CAL_MT7990_SUPPORT) || defined(PRE_CAL_MT7992_SUPPORT) || \
-	defined(PRE_CAL_MT7993_SUPPORT)
+#if defined(PRE_CAL_TRX_SET2_SUPPORT) || defined(PRE_CAL_MT7990_SUPPORT) || \
+	defined(PRE_CAL_MT7992_SUPPORT) || defined(PRE_CAL_MT7993_SUPPORT) || \
+	defined(PRE_CAL_BLACKHAWK_SUPPORT)
 INT32 UniCmdSetPreCalSetResult(
 	RTMP_ADAPTER * pAd,
 	UINT16 idx,
@@ -32575,6 +33478,7 @@ INT32 UniCmdSetPreCalSetResult(
 	UINT8 *pNextHeadBuf = NULL;
 	struct _UNI_CALRES_CMD_HANDLE_TAG_T *prUniParams;
 	struct _RTMP_CHIP_CAP *cap = NULL;
+	struct physical_device *ph_dev = pAd->physical_dev;
 
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
@@ -32606,11 +33510,12 @@ INT32 UniCmdSetPreCalSetResult(
 	prUniParams->u4CalResLen = cpu2le32(prUniParams->u4CalResLen);
 	prUniParams->u4CalId = cpu2le32(prUniParams->u4CalId);
 #endif /* CFG_BIG_ENDIAN */
+	prUniParams->u1BandIdx = hc_get_hw_band_idx(pAd);
 
 	if (u4CalId == CAL_ID_GROUP_PRE_CAL)
-		os_move_mem(prUniParams->au4CalRes, pAd->PreCalImage + (idx * PRE_CAL_SET_MAX_LENGTH), length);
+		os_move_mem(prUniParams->au4CalRes, ph_dev->PreCalImage + (idx * PRE_CAL_SET_MAX_LENGTH), length);
 	else /* CAL_ID_TX_DPD_FLATNESS_PRE_CAL */
-		os_move_mem(prUniParams->au4CalRes, pAd->TxDPDImage +  eeprom_ofst + (idx * PRE_CAL_SET_MAX_LENGTH), length);
+		os_move_mem(prUniParams->au4CalRes, ph_dev->TxDPDImage +  eeprom_ofst + (idx * PRE_CAL_SET_MAX_LENGTH), length);
 
 	if (u4CalId == TX_DPD_FLATNESS_CAL) {
 		u4SendIdx = idx % ((cap->prek_ee_info.per_legaycy_ch_cal_size + cap->prek_ee_info.per_ch_cal_OTFG0_size) / PRE_CAL_SET_MAX_LENGTH);
@@ -32657,13 +33562,7 @@ error:
 			"(ret = %d)\n", Ret);
 	return Ret;
 }
-#endif
-/* defined(PRE_CAL_MT7915_SUPPORT) ||
-*  defined(PRE_CAL_MT7986_SUPPORT) || defined(PRE_CAL_MT7916_SUPPORT) ||
-*  defined(PRE_CAL_MT7981_SUPPORT) || defined(PRE_CAL_BELLWETHER_SUPPORT) ||
-*  defined(PRE_CAL_MT7990_SUPPORT) || defined(PRE_CAL_MT7992_SUPPORT) ||
-*  defined(PRE_CAL_MT7993_SUPPORT)
-*/
+#endif /* defined(PRE_CAL_TRX_SET2_SUPPORT) */
 
 #ifdef PRE_CFG_SUPPORT
 INT32 UniCmdPreCfgSetCmdByRaw(
@@ -34537,421 +35436,6 @@ error:
 	return Ret;
 }
 
-INT32 uni_cmd_rro_rx_path(
-	struct _RTMP_ADAPTER *ad,
-	UINT8 rx_path_type)
-{
-	struct cmd_msg *msg;
-	INT32 ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *tmp_buf = NULL;
-	UINT8 *head = NULL;
-	struct UNI_CMD_RRO_SET_PLATFORM_TYPE_T *ring_type;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_RRO_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_RRO_SET_PLATFORM_TYPE_T);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(ad, (UCHAR **)&tmp_buf, u4CmdNeedMaxBufSize);
-	if (!tmp_buf) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-	os_zero_mem(tmp_buf, u4CmdNeedMaxBufSize);
-
-	head = tmp_buf + u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_RRO_SET_PLATFORM_TYPE_T */
-	ring_type = (struct UNI_CMD_RRO_SET_PLATFORM_TYPE_T *) head;
-	ring_type->u2Tag = UNI_CMD_RRO_SET_PLATFORM_TYPE;
-	ring_type->u2Length = sizeof(struct UNI_CMD_RRO_SET_PLATFORM_TYPE_T);
-	ring_type->ucType = rx_path_type;
-
-#ifdef CFG_BIG_ENDIAN
-	ring_type->u2Tag = cpu2le16(ring_type->u2Tag);
-	ring_type->u2Length = cpu2le16(ring_type->u2Length);
-#endif /* CFG_BIG_ENDIAN */
-
-	/* Step 4: Send data packet */
-	msg = AndesAllocUniCmdMsg(ad, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_RRO);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(ad);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)tmp_buf, u4CmdNeedMaxBufSize);
-
-	ret = chip_cmd_tx(ad, msg);
-
-error:
-	if (tmp_buf)
-		os_free_mem(tmp_buf);
-
-	MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			"(ret = %d)\n", ret);
-	return ret;
-}
-
-INT32 uni_cmd_release_rro_setbl(
-	struct _RTMP_ADAPTER *ad,
-	UINT16 seid)
-{
-	struct cmd_msg *msg;
-	INT32 ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *tmp_buf = NULL;
-	UINT8 *head = NULL;
-	struct UNI_CMD_RRO_DEL_SESSION_T *reinit_session;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_RRO_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_RRO_DEL_SESSION_T);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(ad, (UCHAR **)&tmp_buf, u4CmdNeedMaxBufSize);
-	if (!tmp_buf) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-	os_zero_mem(tmp_buf, u4CmdNeedMaxBufSize);
-	head = tmp_buf + u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_RRO_SET_BYPASS_MODE_T */
-	reinit_session = (struct UNI_CMD_RRO_DEL_SESSION_T *)head;
-	reinit_session->u2Tag = UNI_CMD_RRO_DEL_SESSION;
-	reinit_session->u2Length = sizeof(struct UNI_CMD_RRO_DEL_SESSION_T);
-	reinit_session->u2Seid = seid;
-
-#ifdef CFG_BIG_ENDIAN
-	reinit_session->u2Tag = cpu2le16(reinit_session->u2Tag);
-	reinit_session->u2Length = cpu2le16(reinit_session->u2Length);
-#endif /* CFG_BIG_ENDIAN */
-
-	/* Step 4: Send data packet */
-	msg = AndesAllocUniCmdMsg(ad, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_RRO);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(ad);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)tmp_buf, u4CmdNeedMaxBufSize);
-
-	ret = chip_cmd_tx(ad, msg);
-
-error:
-	if (tmp_buf)
-		os_free_mem(tmp_buf);
-
-	MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			"(ret = %d)\n", ret);
-	return ret;
-}
-
-
-
-INT32 uni_cmd_rro_bypass_mode(
-	struct _RTMP_ADAPTER *ad,
-	UINT8 rro_bypass_type)
-{
-	struct cmd_msg *msg;
-	INT32 ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *tmp_buf = NULL;
-	UINT8 *head = NULL;
-	struct UNI_CMD_RRO_SET_BYPASS_MODE_T *rro_bypass_mode;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_RRO_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_RRO_SET_BYPASS_MODE_T);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(ad, (UCHAR **)&tmp_buf, u4CmdNeedMaxBufSize);
-	if (!tmp_buf) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-	os_zero_mem(tmp_buf, u4CmdNeedMaxBufSize);
-	head = tmp_buf + u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_RRO_SET_BYPASS_MODE_T */
-	rro_bypass_mode = (struct UNI_CMD_RRO_SET_BYPASS_MODE_T *)head;
-	rro_bypass_mode->u2Tag = UNI_CMD_RRO_SET_BYPASS_MODE;
-	rro_bypass_mode->u2Length = sizeof(struct UNI_CMD_RRO_SET_BYPASS_MODE_T);
-	rro_bypass_mode->u1RroBypassType = rro_bypass_type;
-
-#ifdef CFG_BIG_ENDIAN
-	rro_bypass_mode->u2Tag = cpu2le16(rro_bypass_mode->u2Tag);
-	rro_bypass_mode->u2Length = cpu2le16(rro_bypass_mode->u2Length);
-#endif /* CFG_BIG_ENDIAN */
-
-	/* Step 4: Send data packet */
-	msg = AndesAllocUniCmdMsg(ad, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_RRO);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(ad);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)tmp_buf, u4CmdNeedMaxBufSize);
-
-	ret = chip_cmd_tx(ad, msg);
-
-error:
-	if (tmp_buf)
-		os_free_mem(tmp_buf);
-
-	MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			"(ret = %d)\n", ret);
-	return ret;
-}
-
-INT32 uni_cmd_rro_tx_free_done_path(
-	struct _RTMP_ADAPTER *ad,
-	UINT8 tx_free_done_path)
-{
-	struct cmd_msg *msg;
-	INT32 ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *tmp_buf = NULL;
-	UINT8 *head = NULL;
-	struct UNI_CMD_RRO_SET_TX_FREEDONE_PATH_T *tx_free_done_path_cmd;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_RRO_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_RRO_SET_TX_FREEDONE_PATH_T);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(ad, (UCHAR **)&tmp_buf, u4CmdNeedMaxBufSize);
-	if (!tmp_buf) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-	os_zero_mem(tmp_buf, u4CmdNeedMaxBufSize);
-	head = tmp_buf + u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_RRO_SET_BYPASS_MODE_T */
-	tx_free_done_path_cmd = (struct UNI_CMD_RRO_SET_TX_FREEDONE_PATH_T *)head;
-	tx_free_done_path_cmd->u2Tag = UNI_CMD_RRO_SET_TX_FREEDONE_PATH;
-	tx_free_done_path_cmd->u2Length = sizeof(struct UNI_CMD_RRO_SET_TX_FREEDONE_PATH_T);
-	tx_free_done_path_cmd->ucPath = tx_free_done_path;
-
-#ifdef CFG_BIG_ENDIAN
-	tx_free_done_path_cmd->u2Tag = cpu2le16(tx_free_done_path_cmd->u2Tag);
-	tx_free_done_path_cmd->u2Length = cpu2le16(tx_free_done_path_cmd->u2Length);
-#endif /* CFG_BIG_ENDIAN */
-
-	/* Step 4: Send data packet */
-	msg = AndesAllocUniCmdMsg(ad, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_RRO);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(ad);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)tmp_buf, u4CmdNeedMaxBufSize);
-
-	ret = chip_cmd_tx(ad, msg);
-
-error:
-	if (tmp_buf)
-		os_free_mem(tmp_buf);
-
-	MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			"(ret = %d)\n", ret);
-	return ret;
-}
-
-INT32 uni_cmd_rro_flush_timeout(
-	struct _RTMP_ADAPTER *ad,
-	UINT16 u2StepOneTimeout,
-	UINT16 u2FlushAllTimeout)
-{
-	struct cmd_msg *msg;
-	INT32 ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *tmp_buf = NULL;
-	UINT8 *head = NULL;
-	struct UNI_CMD_RRO_SET_FLUSH_TIMEOUT_T *rro_flush_timeout;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_RRO_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_RRO_SET_FLUSH_TIMEOUT_T);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(ad, (UCHAR **)&tmp_buf, u4CmdNeedMaxBufSize);
-	if (!tmp_buf) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-	os_zero_mem(tmp_buf, u4CmdNeedMaxBufSize);
-	head = tmp_buf + u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_RRO_SET_BYPASS_MODE_T */
-	rro_flush_timeout = (struct UNI_CMD_RRO_SET_FLUSH_TIMEOUT_T *)head;
-	rro_flush_timeout->u2Tag = UNI_CMD_RRO_SET_FLUSH_TIMEOUT;
-	rro_flush_timeout->u2Tag = cpu2le16(rro_flush_timeout->u2Tag);
-	rro_flush_timeout->u2Length = sizeof(struct UNI_CMD_RRO_SET_FLUSH_TIMEOUT_T);
-	rro_flush_timeout->u2Length = cpu2le16(rro_flush_timeout->u2Length);
-	rro_flush_timeout->u2StepOneTimeout = cpu2le16(u2StepOneTimeout);
-	rro_flush_timeout->u2FlushAllTimeout = cpu2le16(u2FlushAllTimeout);
-
-	/* Step 4: Send data packet */
-	msg = AndesAllocUniCmdMsg(ad, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_RRO);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(ad);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)tmp_buf, u4CmdNeedMaxBufSize);
-
-	ret = chip_cmd_tx(ad, msg);
-
-error:
-	if (tmp_buf)
-		os_free_mem(tmp_buf);
-
-	MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			"(ret = %d)\n", ret);
-	return ret;
-}
-
-INT32 uni_cmd_rro_rss_map(
-	struct _RTMP_ADAPTER *ad,
-	UINT32 rss_map0,
-	UINT32 rss_map1)
-{
-	struct cmd_msg *msg;
-	INT32 ret = NDIS_STATUS_SUCCESS;
-	struct _CMD_ATTRIBUTE attr = {0};
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	UINT32 u4ComCmdSize = 0;
-	UINT8 *tmp_buf = NULL;
-	UINT8 *head = NULL;
-	struct UNI_CMD_RRO_SET_RSS_MAP_T *rro_rss_map;
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	u4ComCmdSize = sizeof(struct UNI_CMD_RRO_T);
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_RRO_SET_RSS_MAP_T);
-
-	/* Step 2: Allocate tempotary memory space for use later */
-	os_alloc_mem(ad, (UCHAR **)&tmp_buf, u4CmdNeedMaxBufSize);
-	if (!tmp_buf) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-	os_zero_mem(tmp_buf, u4CmdNeedMaxBufSize);
-	head = tmp_buf + u4ComCmdSize;
-
-	/* Step 3: Filled in parameters of UNI_CMD_RRO_SET_BYPASS_MODE_T */
-	rro_rss_map = (struct UNI_CMD_RRO_SET_RSS_MAP_T *)head;
-	rro_rss_map->u2Tag = UNI_CMD_RRO_SET_RSS_MAP;
-	rro_rss_map->u2Tag = cpu2le16(rro_rss_map->u2Tag);
-	rro_rss_map->u2Length = sizeof(struct UNI_CMD_RRO_SET_RSS_MAP_T);
-	rro_rss_map->u2Length = cpu2le16(rro_rss_map->u2Length);
-	rro_rss_map->rss_map0 = rss_map0;
-	rro_rss_map->rss_map1 = rss_map1;
-
-	/* Step 4: Send data packet */
-	msg = AndesAllocUniCmdMsg(ad, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_RRO);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
-
-	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(ad);
-
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)tmp_buf, u4CmdNeedMaxBufSize);
-
-	ret = chip_cmd_tx(ad, msg);
-
-error:
-	if (tmp_buf)
-		os_free_mem(tmp_buf);
-
-	MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			"(ret = %d)\n", ret);
-	return ret;
-}
-
 INT32 uni_cmd_set_nic_cap_query(
 	struct _RTMP_ADAPTER *ad)
 {
@@ -35478,11 +35962,58 @@ static INT32 UniCmdRASandBoxCtrl(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg, VOI
 		return Ret;
 }
 
+static INT32 UniCmdRASandBoxOption(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg, VOID *pHandle)
+{
+	UINT8 fgStatus = TRUE;
+	struct UNI_CMD_SANDBOX_OPTION *prSandBoxOpt = (struct UNI_CMD_SANDBOX_OPTION *)pHandle;
+	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+	UINT32 i4Recv = 0, ret;
+	INT32 Ret = NDIS_STATUS_SUCCESS, u4OptionType = 0, u4Value = 0;
+
+	cap = hc_get_chip_cap(pAd->hdev_ctrl);
+
+	/* Fill TLV format */
+	prSandBoxOpt->u2Tag = cpu2le16(UNI_CMD_SANDBOX_OPT);
+	prSandBoxOpt->u2Length = cpu2le16(sizeof(struct UNI_CMD_SANDBOX_OPTION));
+	if (arg) {
+		do {
+			i4Recv = sscanf(arg, "%u:%u",
+					&(u4OptionType), &(u4Value));
+
+			MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
+				"u4OptionType %u, u4Value %u\n", u4OptionType, u4Value);
+
+			if (i4Recv != 2) {
+				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+						"Format Error!\n");
+				fgStatus = FALSE;
+				break;
+			}
+
+			RTMP_SEM_EVENT_WAIT(&pAd->AutoRateLock, ret);
+			prSandBoxOpt->u4OptionType = u4OptionType;
+			prSandBoxOpt->u4Value = u4Value;
+			RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+		} while (0);
+	}
+
+	if (fgStatus == FALSE)
+		Ret = NDIS_STATUS_FAILURE;
+
+	return Ret;
+
+}
+
 static UNI_CMD_TAG_HANDLE_T UniCmdSandBoxTab[UNI_CMD_SANDBOX_CMD_MAX_NUM] = {
 	{
 		.u8CmdFeature = UNI_CMD_RA_SANDBOX_CTRL,
 		.u4StructSize = sizeof(struct UNI_CMD_RA_SANDBOX),
 		.pfHandler = UniCmdRASandBoxCtrl
+	},
+	{
+		.u8CmdFeature = UNI_CMD_SANDBOX_OPT,
+		.u4StructSize = sizeof(struct UNI_CMD_SANDBOX_OPTION),
+		.pfHandler = UniCmdRASandBoxOption
 	},
 };
 
@@ -35546,7 +36077,7 @@ INT32 UniCmdSandBoxCtrl(struct _RTMP_ADAPTER *pAd, IN RTMP_STRING * arg, UINT32 
 	/* Step 5: Calculate real buffer size */
 	u4RealUseBufSize = (pNextHeadBuf - pTempBuf);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
 		"TLV Num = %d, CmdNeedMaxBufSize = %d, u4RealUseBufSize = %d\n",
 		ucTLVNumber, u4CmdNeedMaxBufSize, u4RealUseBufSize);
 
@@ -35644,6 +36175,17 @@ INT32 UniCmdRASandBoxCtrlProc(struct _RTMP_ADAPTER *pAd, IN RTMP_STRING * arg)
 	return Ret;
 }
 
+INT32 UniCmdRASandBoxOptionProc(struct _RTMP_ADAPTER *pAd, IN RTMP_STRING * arg)
+{
+	INT32 Ret = NDIS_STATUS_FAILURE;
+	UINT32 u4CmdFeature = UNI_CMD_SANDBOX_OPT;
+
+	if (arg != NULL)
+		Ret = UniCmdSandBoxCtrl(pAd, arg, u4CmdFeature);
+
+	return Ret;
+}
+
 #ifdef FTM_SUPPORT
 static INT32 UniCmdLocGetCapable(
 	struct _RTMP_ADAPTER *pAd,
@@ -35651,6 +36193,7 @@ static INT32 UniCmdLocGetCapable(
 {
 	INT32 Ret = NDIS_STATUS_SUCCESS;
 	P_UNI_CMD_LOC_TAG_GET_CAPA_T pFTMGetCap = (P_UNI_CMD_LOC_TAG_GET_CAPA_T)pHandle;
+	UINT8 band_idx;
 
 	pFTMGetCap->u2Tag = UNI_CMD_LOC_TAG_GET_CAPA;
 	pFTMGetCap->u2Length = sizeof(UNI_CMD_LOC_TAG_GET_CAPA_T);
@@ -35658,6 +36201,9 @@ static INT32 UniCmdLocGetCapable(
 	pFTMGetCap->u2Tag = cpu2le16(pFTMGetCap->u2Tag);
 	pFTMGetCap->u2Length = cpu2le16(pFTMGetCap->u2Length);
 #endif /* CFG_BIG_ENDIAN */
+
+	band_idx = hc_get_hw_band_idx(pAd);
+	pFTMGetCap->ucBandIdx = band_idx;
 
 	return Ret;
 }
@@ -35734,17 +36280,17 @@ static INT LocGetChannelWidth(
 
 static INT32 UniCmdLocRangeReqMC(
 	struct _RTMP_ADAPTER *pAd,
-	UINT_8  ucSeqNum,
+	struct wifi_dev *wdev,
 	UINT_8  fgEnable,
 	UINT_8  ucConfigNum,
-	VOID *pHandle)
+	VOID * pHandle,
+	UCHAR * pOriChannel)
 {
 	INT32 Ret = NDIS_STATUS_SUCCESS;
 	struct _UNI_CMD_LOC_TAG_RANGE_REQ_MC_T *pFTMRangeReq = (struct _UNI_CMD_LOC_TAG_RANGE_REQ_MC_T *)pHandle;
 
 	struct _WIFI_CHANNEL_INFO_T wChannel;
 
-	struct wifi_dev *wdev;
 	UINT8 ind = 0, num = 0;
 	UINT8 *pAddr;
 	struct _FTM_PEER_INFO *pPeerInfo;
@@ -35752,12 +36298,20 @@ static INT32 UniCmdLocRangeReqMC(
 	struct _BSS_INFO_ARGUMENT_T *bssinfo;
 	struct freq_oper *chan_oper;
 	UINT8 band_idx;
+	UINT8 channel_group;
+	MAC_TABLE_ENTRY *pMacEntry;
+	BSS_TABLE *scan_tab;
+	ULONG bss_idx;
+	UINT16 ptsf;
+	UINT64 bcn_time_delay;
 
 	band_idx = hc_get_hw_band_idx(pAd);
-	wdev = uni_cmd_wdev_band_by_ad(pAd);
-	if (!wdev)
-		return -EINVAL;
-	pPeerInfoArray = &wdev->FtmCtrl.iSTA_pinfo;
+
+	if (wdev == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"wdev is NULL\n");
+		return NDIS_STATUS_FAILURE;
+	}
 
 	num = wdev->FtmCtrl.LastAssignedISTA;
 
@@ -35771,15 +36325,46 @@ static INT32 UniCmdLocRangeReqMC(
 	pFTMRangeReq->u2Length = cpu2le16(pFTMRangeReq->u2Length);
 #endif /* CFG_BIG_ENDIAN */
 
-	pFTMRangeReq->ucSeqNum = ucSeqNum;
+	pFTMRangeReq->ucSeqNum = 0;
 	pFTMRangeReq->fgEnable = fgEnable;
 	pFTMRangeReq->ucConfigNum = ucConfigNum;
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 				"fgEnable = %hhu\n", fgEnable);
 
+	scan_tab = get_scan_tab_by_wdev(pAd, wdev);
+	if (scan_tab == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+					"scan_tab is null(%p).\n", scan_tab);
+		return NDIS_STATUS_FAILURE;
+	}
+
+	OS_SEM_LOCK(&pAd->ftm_lock);
+	pPeerInfoArray = &pAd->ftm_peer;
 	for (ind = 0; ind < ucConfigNum; ind++) {
 		pPeerInfo = (struct _FTM_PEER_INFO *)pPeerInfoArray + (UINT8)(ind+num);
+		pPeerInfo->wdev = wdev;
 		pAddr = pPeerInfo->Responder;
+		*pOriChannel = pPeerInfo->ori_channel;
+
+		pMacEntry = MacTableLookup(pAd, pAddr);
+		if (pMacEntry == NULL || !IS_VALID_ENTRY(pMacEntry)) {
+			OS_SEM_UNLOCK(&pAd->ftm_lock);
+			return NDIS_STATUS_FAILURE;
+		}
+		pFTMRangeReq->arLocConfigs[ind].u2Wcid = pMacEntry->wcid;
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
+					"pMacEntry->wcid=%hu\n", pMacEntry->wcid);
+		pFTMRangeReq->arLocConfigs[ind].u2BurstBringForwardTime += 0;
+		if (pPeerInfo->ori_channel != pPeerInfo->target_channel) {
+			pFTMRangeReq->arLocConfigs[ind].u2BurstBringForwardTime += 50;
+			// 700ms > 250*2 (switch channel) + 128 (burst duration)
+			if (pPeerInfo->num_burst_exponent != 0 && pPeerInfo->non_asap_delay_time < 7) {
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+						"modify burst_period to 7 *100ms\n");
+				pPeerInfo->burst_period = 7;
+			}
+		}
+
 		NdisCopyMemory(pFTMRangeReq->arLocConfigs[ind].aucAddr, pAddr, MAC_ADDR_LEN);
 		pFTMRangeReq->arLocConfigs[ind].eType = LOC_TYPE_2_SIDED_11MC;
 		wChannel.width = 0;
@@ -35789,7 +36374,35 @@ static INT32 UniCmdLocRangeReqMC(
 		NdisCopyMemory(&pFTMRangeReq->arLocConfigs[ind].rChannel, &wChannel, sizeof(struct _WIFI_CHANNEL_INFO_T));
 		pFTMRangeReq->arLocConfigs[ind].u2BurstPeriod = pPeerInfo->burst_period;
 		pFTMRangeReq->arLocConfigs[ind].u2BurstExponent = pPeerInfo->num_burst_exponent;
-		pFTMRangeReq->arLocConfigs[ind].u2PreferencePartialTsfTimer = pPeerInfo->partial_tsf;
+
+		if (pPeerInfo->asap == 1)
+			pFTMRangeReq->arLocConfigs[ind].u2PreferencePartialTsfTimer = 0;
+		else {
+			bss_idx = BssSsidTableSearchByBSSID(scan_tab, pAddr);
+			if (bss_idx < MAX_LEN_OF_BSS_TABLE) {
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+						"\nParent TSF %hhx %hhx %hhx %hhx",
+						scan_tab->BssEntry[bss_idx].PTSF[0], scan_tab->BssEntry[bss_idx].PTSF[1],
+						scan_tab->BssEntry[bss_idx].PTSF[2], scan_tab->BssEntry[bss_idx].PTSF[3]);
+				ptsf = ((scan_tab->BssEntry[bss_idx].PTSF[3] & 0b11) << 14)
+						+ (scan_tab->BssEntry[bss_idx].PTSF[2] << 6) + (scan_tab->BssEntry[bss_idx].PTSF[1] >> 2);
+				bcn_time_delay = ktime_to_ns(ktime_sub(mt_ktime_get(), scan_tab->BssEntry[bss_idx].bcn_time_start));
+				bcn_time_delay = (UINT64)((bcn_time_delay >> 10) / 1000);
+				pFTMRangeReq->arLocConfigs[ind].u2PreferencePartialTsfTimer = ptsf + pPeerInfo->non_asap_delay_time + bcn_time_delay;
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"ptsf = %u non_asap_delay_time=%u bcn_time_delay=%lu\n", ptsf, pPeerInfo->non_asap_delay_time, bcn_time_delay);
+			} else {
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
+					"bss_idx = %lu, !< MAX_LEN_OF_BSS_TABLE\n", bss_idx);
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
+					"if iSTA trigger nasap, rSTA should be AP\n");
+				OS_SEM_UNLOCK(&pAd->ftm_lock);
+				return NDIS_STATUS_FAILURE;
+			}
+		}
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"u2PreferencePartialTsfTimer = %u\n", pFTMRangeReq->arLocConfigs[ind].u2PreferencePartialTsfTimer);
+
 		pFTMRangeReq->arLocConfigs[ind].ucNumFramesPerBurst = pPeerInfo->ftms_per_burst;
 		pFTMRangeReq->arLocConfigs[ind].ucLciRequest = 0;
 		pFTMRangeReq->arLocConfigs[ind].ucLcrRequest = 0;
@@ -35804,12 +36417,62 @@ static INT32 UniCmdLocRangeReqMC(
 		pFTMRangeReq->arLocConfigs[ind].ucBssIndex = bssinfo->ucBssIndex;
 		pFTMRangeReq->arLocConfigs[ind].ucASAP = pPeerInfo->asap;
 		pFTMRangeReq->arLocConfigs[ind].ucFtmMinDeltaTime = pPeerInfo->min_delta_ftm;
+		pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW20 = 0;
+		pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW40 = 0;
+		pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW80 = 0;
+		pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW160 = 0;
 
+		if (band_idx == BAND0) {
+			if (pFTMRangeReq->arLocConfigs[ind].ucPrimaryChannel >= 1 && pFTMRangeReq->arLocConfigs[ind].ucPrimaryChannel <= 14) {
+				if (pFTMRangeReq->arLocConfigs[ind].eBw == LOC_MEAS_BW_20) {
+					pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_2G[pFTMRangeReq->arLocConfigs[ind].ucPrimaryChannel-1].CBW20_DBW20;
+				} else if (pFTMRangeReq->arLocConfigs[ind].eBw == LOC_MEAS_BW_40) {
+					pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_2G[pFTMRangeReq->arLocConfigs[ind].ucPrimaryChannel-1].CBW40_DBW20;
+					pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW40 = pAd->ftm_bias_tbl.ftm_bias_2G[pFTMRangeReq->arLocConfigs[ind].ucPrimaryChannel-1].CBW40_DBW40;
+				}
+			}
+		} else if (band_idx == BAND1) {
+			if (pFTMRangeReq->arLocConfigs[ind].ucPrimaryChannel >= 36 && pFTMRangeReq->arLocConfigs[ind].ucPrimaryChannel < 100)
+				channel_group = FTM_BIAS_5G_GROUP1;
+			else if (pFTMRangeReq->arLocConfigs[ind].ucPrimaryChannel >= 100 && pFTMRangeReq->arLocConfigs[ind].ucPrimaryChannel < 149)
+				channel_group = FTM_BIAS_5G_GROUP2;
+			else
+				channel_group = FTM_BIAS_5G_GROUP3;
+
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"channel_group = %u\n", channel_group);
+
+			if (pFTMRangeReq->arLocConfigs[ind].eBw == LOC_MEAS_BW_20)
+				pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW20_DBW20;
+			else if (pFTMRangeReq->arLocConfigs[ind].eBw == LOC_MEAS_BW_40) {
+				pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW40_DBW20;
+				pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW40 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW40_DBW40;
+			} else if (pFTMRangeReq->arLocConfigs[ind].eBw == LOC_MEAS_BW_80) {
+				pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW80_DBW20;
+				pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW40 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW80_DBW40;
+				pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW80 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW80_DBW80;
+			} else if (pFTMRangeReq->arLocConfigs[ind].eBw == LOC_MEAS_BW_160) {
+				pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW160_DBW20;
+				pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW40 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW160_DBW40;
+				pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW80 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW160_DBW80;
+				pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW160 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW160_DBW160;
+			}
+		}
+
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"u4BiasPsValueBW20/40/80/160 = %u/%u/%u/%u\n",
+				pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW20, pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW40
+				, pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW80, pFTMRangeReq->arLocConfigs[ind].u4BiasPsValueBW160);
+		RTMPSetTimer(&pPeerInfo->BurstTimeoutTimer, 500);
+	}
+	OS_SEM_UNLOCK(&pAd->ftm_lock);
+
+	for (ind = 0; ind < ucConfigNum; ind++) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 				"ePreamble = %hhu, eBw = %hhu\n",
 				pFTMRangeReq->arLocConfigs[ind].ePreamble, pFTMRangeReq->arLocConfigs[ind].eBw);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
-				"ucBssIndex = %d\n", bssinfo->ucBssIndex);
+				"ucBssIndex = %d\n", pFTMRangeReq->arLocConfigs[ind].ucBssIndex);
 	}
 
 	return Ret;
@@ -35834,10 +36497,10 @@ static INT32 UniCmdLocRangeReqResp(
 	UINT8 ind = 0;
 	UINT8 *pAddr;
 	struct _FTM_PEER_INFO *pPeerInfo;
-	void *pPeerInfoArray;
 	struct _BSS_INFO_ARGUMENT_T *bssinfo;
 	struct freq_oper *chan_oper;
 	UINT8 band_idx;
+	UINT8 channel_group;
 
 	band_idx = hc_get_hw_band_idx(pAd);
 
@@ -35845,9 +36508,12 @@ static INT32 UniCmdLocRangeReqResp(
 	NdisZeroMemory(&locInfoLCI, sizeof(struct _LOC_INFORMATION_LCI_T));
 	NdisZeroMemory(&locInfoLCR, sizeof(struct _LOC_INFORMATION_LCR_T));
 
-	if (!wdev)
-		return -EINVAL;
-	pPeerInfoArray = &wdev->FtmCtrl.rSTA_pinfo;
+
+	if (wdev == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"wdev is NULL\n");
+		return NDIS_STATUS_FAILURE;
+	}
 
 	bssinfo = &wdev->bss_info_argument;
 	chan_oper = &bssinfo->chan_oper;
@@ -35865,7 +36531,12 @@ static INT32 UniCmdLocRangeReqResp(
 				"pLocRangeResp->fgEnable = %hhu\n", pLocRangeResp->fgEnable);
 
 	pLocRangeResp->ucConfigNum = ucConfigNum;
+
+	OS_SEM_LOCK(&pAd->ftm_lock);
 	for (ind = 0; ind < ucConfigNum; ind++) {
+		locConfig.u2Wcid = pEntry->u2Wcid;
+		locConfig.u2BurstBringForwardTime = 0;
+
 		pPeerInfo = (struct _FTM_PEER_INFO *)&pEntry->VerdictPeerInfo;
 		pAddr = pEntry->Addr;
 		NdisCopyMemory(locConfig.aucAddr, pAddr, MAC_ADDR_LEN);
@@ -35891,21 +36562,87 @@ static INT32 UniCmdLocRangeReqResp(
 		locConfig.ucChannelWidth = LocGetChannelWidth(wdev, pPeerInfo->preamble);
 		locConfig.ucBssIndex = bssinfo->ucBssIndex;
 		locConfig.ucASAP = pPeerInfo->asap;
+		if (locConfig.ucASAP == 1 && FtmReqCheckAnyinBurts(pAd, wdev, pEntry->Addr)) {
+			pLocRangeResp->fgEnable = 3;
+			pLocRangeResp->ucDelaySec = 31;
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"fgEnable = 3, ucDelaySec = 31\n");
+		}
+
 		locConfig.ucFtmMinDeltaTime = pPeerInfo->min_delta_ftm;
+		locConfig.u4BiasPsValueBW20 = 0;
+		locConfig.u4BiasPsValueBW40 = 0;
+		locConfig.u4BiasPsValueBW80 = 0;
+		locConfig.u4BiasPsValueBW160 = 0;
+
+		if (band_idx == BAND0) {
+			if (locConfig.ucPrimaryChannel >= 1 && locConfig.ucPrimaryChannel <= 14) {
+				if (locConfig.eBw == LOC_MEAS_BW_20) {
+					locConfig.u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_2G[locConfig.ucPrimaryChannel-1].CBW20_DBW20;
+				} else if (locConfig.eBw == LOC_MEAS_BW_40) {
+					locConfig.u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_2G[locConfig.ucPrimaryChannel-1].CBW40_DBW20;
+					locConfig.u4BiasPsValueBW40 = pAd->ftm_bias_tbl.ftm_bias_2G[locConfig.ucPrimaryChannel-1].CBW40_DBW40;
+				}
+			}
+		} else if (band_idx == BAND1) {
+			if (locConfig.ucPrimaryChannel >= 36 && locConfig.ucPrimaryChannel < 100)
+				channel_group = FTM_BIAS_5G_GROUP1;
+			else if (locConfig.ucPrimaryChannel >= 100 && locConfig.ucPrimaryChannel < 149)
+				channel_group = FTM_BIAS_5G_GROUP2;
+			else
+				channel_group = FTM_BIAS_5G_GROUP3;
+
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"channel_group = %u\n", channel_group);
+
+			if (locConfig.eBw == LOC_MEAS_BW_20)
+				locConfig.u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW20_DBW20;
+			else if (locConfig.eBw == LOC_MEAS_BW_40) {
+				locConfig.u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW40_DBW20;
+				locConfig.u4BiasPsValueBW40 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW40_DBW40;
+			} else if (locConfig.eBw == LOC_MEAS_BW_80) {
+				locConfig.u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW80_DBW20;
+				locConfig.u4BiasPsValueBW40 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW80_DBW40;
+				locConfig.u4BiasPsValueBW80 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW80_DBW80;
+			} else if (locConfig.eBw == LOC_MEAS_BW_160) {
+				locConfig.u4BiasPsValueBW20 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW160_DBW20;
+				locConfig.u4BiasPsValueBW40 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW160_DBW40;
+				locConfig.u4BiasPsValueBW80 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW160_DBW80;
+				locConfig.u4BiasPsValueBW160 = pAd->ftm_bias_tbl.ftm_bias_5G[channel_group].CBW160_DBW160;
+			}
+		}
+
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"locConfig.ucPrimaryChannel = %u\n", locConfig.ucPrimaryChannel);
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"u4BiasPsValueBW20/40/80/160 = %u/%u/%u/%u\n", locConfig.u4BiasPsValueBW20, locConfig.u4BiasPsValueBW40,
+				locConfig.u4BiasPsValueBW80, locConfig.u4BiasPsValueBW160);
+
+		NdisCopyMemory(&pLocRangeResp->arLocRspConfigs[ind].rLOCConfig, &locConfig, sizeof(struct _LOC_CONFIG_T));
+		NdisCopyMemory(&pLocRangeResp->arLocRspConfigs[ind].rLocLciInfo, &locInfoLCI, sizeof(struct _LOC_INFORMATION_LCI_T));
+		NdisCopyMemory(&pLocRangeResp->arLocRspConfigs[ind].rLocLcrInfo, &locInfoLCR, sizeof(struct _LOC_INFORMATION_LCR_T));
+
+		RTMPSetTimer(&pEntry->BurstCountDownTimer, 200);
+	}
+	OS_SEM_UNLOCK(&pAd->ftm_lock);
+
+	for (ind = 0; ind < ucConfigNum; ind++) {
+		NdisCopyMemory(&locConfig, &pLocRangeResp->arLocRspConfigs[ind].rLOCConfig, sizeof(struct _LOC_CONFIG_T));
 
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 			"target=%02x:%02x:%02x:%02x:%02x:%02x\n",
-			pAddr[0], pAddr[1], pAddr[2], pAddr[3], pAddr[4], pAddr[5]);
+			locConfig.aucAddr[0], locConfig.aucAddr[1], locConfig.aucAddr[2],
+			locConfig.aucAddr[3], locConfig.aucAddr[4], locConfig.aucAddr[5]);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 				"u2BurstPeriod = %d\n", locConfig.u2BurstPeriod);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
-				"u2NumBurst = %d\n", pPeerInfo->num_burst_exponent);
+				"u2NumBurst = %d\n", locConfig.u2BurstExponent);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 				"ucNumFramesPerBurst = %d\n", locConfig.ucNumFramesPerBurst);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
-				"partial_tsf = %hhu\n", pPeerInfo->partial_tsf);
+				"partial_tsf = %hhu\n", locConfig.u2PreferencePartialTsfTimer);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
-				"burst_duration = %d\n", pPeerInfo->burst_duration);
+				"burst_duration = %d\n", locConfig.ucBurstDuration);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 				"ePreamble = %d\n", locConfig.ePreamble);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
@@ -35918,10 +36655,6 @@ static INT32 UniCmdLocRangeReqResp(
 				"ucASAP = %d\n", locConfig.ucASAP);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 				"ucFtmMinDeltaTime = %d\n", locConfig.ucFtmMinDeltaTime);
-
-		NdisCopyMemory(&pLocRangeResp->arLocRspConfigs[ind].rLOCConfig, &locConfig, sizeof(struct _LOC_CONFIG_T));
-		NdisCopyMemory(&pLocRangeResp->arLocRspConfigs[ind].rLocLciInfo, &locInfoLCI, sizeof(struct _LOC_INFORMATION_LCI_T));
-		NdisCopyMemory(&pLocRangeResp->arLocRspConfigs[ind].rLocLcrInfo, &locInfoLCR, sizeof(struct _LOC_INFORMATION_LCR_T));
 	}
 
 	return Ret;
@@ -35961,8 +36694,12 @@ static INT32 UniCmdLocDebug(
 	void *pPeerInfoArray;
 	struct _FTM_PEER_INFO *pPeerInfo;
 
-	if (!wdev)
-		return -EINVAL;
+
+	if (wdev == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"wdev is NULL\n");
+		return NDIS_STATUS_FAILURE;
+	}
 
 	pPeerInfoArray = &wdev->FtmCtrl.rSTA_pinfo;
 	pPeerInfo = (struct _FTM_PEER_INFO *)pPeerInfoArray;
@@ -35994,15 +36731,14 @@ static INT32 UniCmdLocRangeReqMCBurst(
 	UINT8 peerNum = 0;
 	struct _BSS_INFO_ARGUMENT_T *bssinfo;
 	UINT8 *pAddr;
+	MAC_TABLE_ENTRY *pMacEntry;
 
-	if (!wdev)
-		return -EINVAL;
 
-	pPeerInfoArray = &wdev->FtmCtrl.iSTA_pinfo;
-	peerNum = wdev->FtmCtrl.LastAssignedISTA;
-	pPeerInfo = (struct _FTM_PEER_INFO *)pPeerInfoArray + peerNum;
-
-	bssinfo = &wdev->bss_info_argument;
+	if (wdev == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"wdev is NULL\n");
+		return NDIS_STATUS_FAILURE;
+	}
 
 	pLocMCBurst->u2Tag = UNI_CMD_LOC_TAG_RANGE_REQ_MC_BURST;
 	pLocMCBurst->u2Length = sizeof(struct _UNI_CMD_LOC_TAG_RANGE_REQ_MC_BURST_T);
@@ -36011,11 +36747,26 @@ static INT32 UniCmdLocRangeReqMCBurst(
 	pLocMCBurst->u2Length = cpu2le16(pLocMCBurst->u2Length);
 #endif /* CFG_BIG_ENDIAN */
 
-
+	OS_SEM_LOCK(&pAd->ftm_lock);
+	pPeerInfoArray = &pAd->ftm_peer;
+	peerNum = wdev->FtmCtrl.LastAssignedISTA;
+	pPeerInfo = (struct _FTM_PEER_INFO *)pPeerInfoArray + peerNum;
 	pAddr = pPeerInfo->Responder;
 	NdisCopyMemory(pLocMCBurst->aucAddr, pAddr, MAC_ADDR_LEN);
 
+	pMacEntry = MacTableLookup(pAd, pAddr);
+	if (pMacEntry == NULL || !IS_VALID_ENTRY(pMacEntry)) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+			"!IS_VALID_ENTRY(pMacEntry)\n");
+		OS_SEM_UNLOCK(&pAd->ftm_lock);
+		return NDIS_STATUS_FAILURE;
+	}
+	pLocMCBurst->u2Wcid = pMacEntry->wcid;
+	OS_SEM_UNLOCK(&pAd->ftm_lock);
+
 	pLocMCBurst->eType = LOC_TYPE_2_SIDED_11MC;
+
+	bssinfo = &wdev->bss_info_argument;
 	pLocMCBurst->ucBssIndex = bssinfo->ucBssIndex;
 	wChannel.width = 0;
 	wChannel.i4center_freq = 0;
@@ -36026,22 +36777,26 @@ static INT32 UniCmdLocRangeReqMCBurst(
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 			"ucBssIndex = %d\n", bssinfo->ucBssIndex);
 
+	RTMPSetTimer(&pPeerInfo->BurstTimeoutTimer, 500);
+
 	return Ret;
 }
 
 static INT32 UniCmdLocTOAECal(
 	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
 	VOID *pHandle)
 {
 	INT32 Ret = NDIS_STATUS_SUCCESS;
 	struct _UNI_CMD_LOC_TAG_TOAE_CAL_CFG_T *pTOAECalCfg = (struct _UNI_CMD_LOC_TAG_TOAE_CAL_CFG_T *)pHandle;
-
-	struct wifi_dev *wdev;
 	struct ftm_toae_cfg toae_cfg;
 
-	wdev = uni_cmd_wdev_band_by_ad(pAd);
-	if (!wdev)
-		return -EINVAL;
+
+	if (wdev == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"wdev is NULL\n");
+		return NDIS_STATUS_FAILURE;
+	}
 
 	toae_cfg = wdev->FtmCtrl.toae_cfg;
 
@@ -36057,6 +36812,26 @@ static INT32 UniCmdLocTOAECal(
 	pTOAECalCfg->u1SpeIdxFtm = toae_cfg.u1SpeIdxFtm;
 	pTOAECalCfg->u1SpeIdxFtmAck = toae_cfg.u1SpeIdxFtmAck;
 	pTOAECalCfg->u2ChainSel = toae_cfg.u2ChainSel;
+
+	return Ret;
+}
+
+static INT32 UniCmdLocFTMRTimeout(
+	struct _RTMP_ADAPTER *pAd,
+	UINT32 timeout,
+	VOID *pHandle)
+{
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct _UNI_CMD_LOC_TAG_FTMR_TIMEOUT_T *pFTMTimeout = (struct _UNI_CMD_LOC_TAG_FTMR_TIMEOUT_T *)pHandle;
+
+	pFTMTimeout->u2Tag = UNI_CMD_LOC_TAG_FTMR_TIMEOUT;
+	pFTMTimeout->u2Length = sizeof(struct _UNI_CMD_LOC_TAG_FTMR_TIMEOUT_T);
+#ifdef CFG_BIG_ENDIAN
+	pFTMTimeout->u2Tag = cpu2le16(pFTMTimeout->u2Tag);
+	pFTMTimeout->u2Length = cpu2le16(pFTMTimeout->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+
+	pFTMTimeout->u4FTMRTimeout = timeout;
 
 	return Ret;
 }
@@ -36097,6 +36872,11 @@ static UNI_CMD_TAG_HANDLE_T UniCmdLocTab[UNI_CMD_LOC_TAG_NUM] = {
 		.u4StructSize = sizeof(struct _UNI_CMD_LOC_TAG_TOAE_CAL_CFG_T),
 		.pfHandler = UniCmdLocTOAECal
 	},
+	{
+		.u8CmdFeature = UNI_CMD_LOC_TAG_FTMR_TIMEOUT,
+		.u4StructSize = sizeof(struct _UNI_CMD_LOC_TAG_FTMR_TIMEOUT_T),
+		.pfHandler = UniCmdLocFTMRTimeout
+	}
 };
 
 INT32 UniCmdFTM(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 u4Action, UINT32 u4SetValue, UINT8 ucDbdcIdx, PFTM_PEER_ENTRY pEntry)
@@ -36117,6 +36897,16 @@ INT32 UniCmdFTM(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 u4Actio
 	P_UNI_CMD_ID_LOCATION_T		pCmdLoc = NULL;
 	RTMP_CHIP_CAP				*cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	BOOLEAN						bQueryOnly = FALSE;
+	MAC_TABLE_ENTRY				*pMacEntry;
+	UINT16						u2Wcid;
+	UCHAR						OriChannel = 0;
+
+
+	if (wdev == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"wdev is NULL\n");
+		return NDIS_STATUS_FAILURE;
+	}
 
 	ftm_set_last_wdev(wdev);
 
@@ -36148,9 +36938,16 @@ INT32 UniCmdFTM(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 u4Actio
 	}
 	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
 	pNextHeadBuf = pTempBuf;
+	if (pNextHeadBuf == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+				"pNextHeadBuf is NULL\n");
+		Ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
 
 	/* Step 3: Fill common parameters here */
 	pCmdLoc = (P_UNI_CMD_ID_LOCATION_T)pNextHeadBuf;
+
 	/* Nothing to do */
 	pNextHeadBuf += u4ComCmdSize;
 
@@ -36172,7 +36969,7 @@ INT32 UniCmdFTM(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 u4Actio
 				if (UniCmdLocTab[i].pfHandler != NULL) {
 					BOOLEAN fgEnable = u4SetValue;
 
-					Ret = ((PFN_LOC_TAG_RANGE_REQ_MC_HANDLE)(UniCmdLocTab[i].pfHandler))(pAd, 0, fgEnable, 1, pNextHeadBuf);
+					Ret = ((PFN_LOC_TAG_RANGE_REQ_MC_HANDLE)(UniCmdLocTab[i].pfHandler))(pAd, wdev, fgEnable, 1, pNextHeadBuf, &OriChannel);
 					if (Ret == NDIS_STATUS_SUCCESS) {
 						pNextHeadBuf += UniCmdLocTab[i].u4StructSize;
 						u2TLVNumber++;
@@ -36184,6 +36981,25 @@ INT32 UniCmdFTM(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 u4Actio
 				if (UniCmdLocTab[i].pfHandler != NULL) {
 					BOOLEAN fgEnable = u4SetValue;
 
+					// get wcid
+					if (pEntry == NULL) {
+						MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+							"pEntry == NULL\n");
+						Ret = NDIS_STATUS_FAILURE;
+						goto error;
+					}
+
+					pMacEntry = MacTableLookup(pAd, pEntry->Addr);
+					if (pMacEntry == NULL || !IS_VALID_ENTRY(pMacEntry)) {
+						Ret = NDIS_STATUS_FAILURE;
+						goto error;
+					}
+
+					u2Wcid = pMacEntry->wcid;
+					MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+							"u2Wcid = %hu\n", u2Wcid);
+
+					pEntry->u2Wcid = u2Wcid;
 					Ret = ((PFN_LOC_TAG_RANGE_REQ_RSP_HANDLE)(UniCmdLocTab[u8CmdFeature].pfHandler))(pAd, wdev, fgEnable, 1, pNextHeadBuf, pEntry);
 					if (Ret == NDIS_STATUS_SUCCESS) {
 						pNextHeadBuf += UniCmdLocTab[u8CmdFeature].u4StructSize;
@@ -36216,7 +37032,7 @@ INT32 UniCmdFTM(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 u4Actio
 
 			case UNI_CMD_LOC_TAG_RANGE_REQ_MC_BURST:
 				if (UniCmdLocTab[i].pfHandler != NULL) {
-					Ret = ((PFN_LOC_TAG_DEDUG_HANDLE)(UniCmdLocTab[i].pfHandler))(pAd, wdev, pNextHeadBuf);
+					Ret = ((PFN_LOC_TAG_RANGE_REQ_MC_BURST_HANDLE)(UniCmdLocTab[i].pfHandler))(pAd, wdev, pNextHeadBuf);
 					if (Ret == NDIS_STATUS_SUCCESS) {
 						pNextHeadBuf += UniCmdLocTab[i].u4StructSize;
 						u2TLVNumber++;
@@ -36226,7 +37042,19 @@ INT32 UniCmdFTM(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 u4Actio
 
 			case UNI_CMD_LOC_TAG_TOAE_CAL_CFG:
 				if (UniCmdLocTab[i].pfHandler != NULL) {
-					Ret = ((PFN_LOC_TAG_TOAE_CAL_CFG_HANDLE)(UniCmdLocTab[i].pfHandler))(pAd, pNextHeadBuf);
+					Ret = ((PFN_LOC_TAG_TOAE_CAL_CFG_HANDLE)(UniCmdLocTab[i].pfHandler))(pAd, wdev, pNextHeadBuf);
+					if (Ret == NDIS_STATUS_SUCCESS) {
+						pNextHeadBuf += UniCmdLocTab[i].u4StructSize;
+						u2TLVNumber++;
+					}
+				}
+				break;
+
+			case UNI_CMD_LOC_TAG_FTMR_TIMEOUT:
+				if (UniCmdLocTab[i].pfHandler != NULL) {
+					UINT32 timeout = u4SetValue;
+
+					Ret = ((PFN_LOC_TAG_FTMR_TIMEOUT_HANDLE)(UniCmdLocTab[i].pfHandler))(pAd, timeout, pNextHeadBuf);
 					if (Ret == NDIS_STATUS_SUCCESS) {
 						pNextHeadBuf += UniCmdLocTab[i].u4StructSize;
 						u2TLVNumber++;
@@ -36243,9 +37071,11 @@ INT32 UniCmdFTM(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 u4Actio
 		}
 	}
 
-	if (Ret != NDIS_STATUS_SUCCESS)
+	if (Ret != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 				"The hanlder of tag (0x%llx) return fail!\n", u8CmdFeature);
+		goto error;
+	}
 
 	if (u4Action == UNI_CMD_LOC_TAG_GET_CAPA)
 		bQueryOnly = TRUE;
@@ -36348,6 +37178,23 @@ error:
 	if (pTempBuf)
 		os_free_mem(pTempBuf);
 
+	if (u8CmdFeature == UNI_CMD_LOC_TAG_RANGE_REQ_RSP && Ret != 0 && pEntry != NULL) {
+		pEntry->State = FTMPEER_UNUSED;
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+			"reset ftm entry ["MACSTR"] state\n", MAC2STR(pEntry->Addr));
+	}
+
+	if (u8CmdFeature == UNI_CMD_LOC_TAG_RANGE_REQ_MC && Ret != 0) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
+				"ori_channel=%hhu\n", OriChannel);
+
+		// pPeerInfo->status = FTMISTA_WAIT_SWITCH_BACK;
+		FtmSwitchChannel(pAd, wdev, OriChannel, ACTION_SWITCH_BACK);
+		// pPeerInfo->status = FTMISTA_UNUSED;
+
+		pAd->ftm_ista_status = FTMISTA_UNUSED;
+	}
+
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 			"(Ret = %d)\n", Ret);
 	return Ret;
@@ -36443,202 +37290,347 @@ error:
 	return ret;
 }
 
-INT32 UniCmdGetSdo(
-	IN struct _RTMP_ADAPTER *pAd,
-	IN UINT32 arg0,
-	IN UINT32 arg1,
-	IN UINT32 arg2,
-	struct _CR4_QUERY_STRUC *cr4_query_list)
+#ifdef FIPS_140_3_SUPPORT
+INT32 UniCmdFipsSetTcBin(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 frag_num)
 {
-	struct cmd_msg *msg = NULL;
+	struct cmd_msg *msg;
+	INT32 Ret = NDIS_STATUS_SUCCESS;
 	struct _CMD_ATTRIBUTE attr = {0};
-	struct _UNI_CMD_SDO_T UniCmdSDO = {0};
-	struct _UNI_CMD_SDO_QUERY_OP_T cmd_get_sdo = {0};
-	struct _CR4_QUERY_STRUC *cr4_query = (struct _CR4_QUERY_STRUC *)cr4_query_list;
-	UINT32 u4ComCmdSize = 0, u4CmdNeedMaxBufSize = 0, u4CmdMultiQuerySize = 0;
-	INT32 ret = NDIS_STATUS_SUCCESS;
-
-	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_ERROR,
-				"System isn't ready for in-band command now!!!\n");
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_INFO,
-				"dispath CMD start\n");
-
-	u4ComCmdSize = sizeof(UniCmdSDO);
-	os_zero_mem(&UniCmdSDO, u4ComCmdSize);
-	os_zero_mem(&cmd_get_sdo, sizeof(cmd_get_sdo));
-	/* Multiple query */
-	if (cr4_query)
-		u4CmdMultiQuerySize = arg1 * sizeof(*(cr4_query->list));
+	UINT32 u4CmdNeedMaxBufSize = 0;
+	UINT32 u4ComCmdSize = 0, cmd_size = 0, tc_offset = 0;
+	UINT8  *pTempBuf = NULL;
+	UINT8  *pNextHeadBuf = NULL;
+	struct UNI_CMD_FIPS_TC_T *pCmdFipsTc;
+	struct _FIPS_TC_info *pFipsTcInfo = &(pAd->physical_dev->FipsTcInfo);
 
 	/* Step 1: Count maximum buffer size from per TLV */
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(cmd_get_sdo) + u4CmdMultiQuerySize;
+	u4ComCmdSize = sizeof(struct UNI_CMD_FIPS_CONTROL);
+	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_FIPS_TC_T) + (sizeof(UCHAR) * FIPS_TC_MAX_FRAG_LEN);
 
-	/* Step 2: Allocate memory space */
-	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
-	if (!msg) {
-		ret = NDIS_STATUS_RESOURCES;
+	cmd_size = sizeof(struct UNI_CMD_FIPS_TC_T);
+	cmd_size += sizeof(UCHAR) * FIPS_TC_MAX_FRAG_LEN;
+
+	/* Step 2: Allocate tempotary memory space for use later */
+	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
+	if (!pTempBuf) {
+		Ret = NDIS_STATUS_RESOURCES;
 		goto error;
 	}
 
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2CR4);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_SDO);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
+	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
+	pNextHeadBuf = pTempBuf;
+	pNextHeadBuf += u4ComCmdSize;
+
+	/* Step 3: Filled in parameters of UNI_CMD_FIPS_TC */
+	pCmdFipsTc = (struct UNI_CMD_FIPS_TC_T *) pNextHeadBuf;
+
+	/* Step 4: Send data packet*/
+	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
+	if (!msg) {
+		Ret = NDIS_STATUS_RESOURCES;
+		goto error;
+	}
+
+	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
+	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_FIPS);
+	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 60000);
 	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
 	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_RETRY);
 	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
 	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
+
 	AndesInitCmdMsg(msg, attr);
-	msg->seq = AndesGetCmdMsgSeq(pAd);
+	os_zero_mem(pCmdFipsTc, cmd_size);
 
-	/* Step 3: Fill and append common parameters here */
-	/* Nothing to do */
-	AndesAppendCmdMsg(msg, (char *)&UniCmdSDO, u4ComCmdSize);
-
-	/* Step 4: Fill and append TLV parameters here */
-	cmd_get_sdo.u2Tag = UNI_CMD_SDO_QUERY_OP;
-	cmd_get_sdo.u2Length = (u4CmdNeedMaxBufSize - u4ComCmdSize);
-#ifdef CFG_BIG_ENDIAN
-	cmd_get_sdo.u2Tag	= cpu2le16(cmd_get_sdo.u2Tag);
-	cmd_get_sdo.u2Length = cpu2le16(cmd_get_sdo.u2Length);
-#endif /* CFG_BIG_ENDIAN */
-	cmd_get_sdo.u4SdoQueryOptionArg0 = cpu2le32(arg0);
-	cmd_get_sdo.u4SdoQueryOptionArg1 = cpu2le32(arg1);
-	cmd_get_sdo.u4SdoQueryOptionArg2 = cpu2le32(arg2);
-
-	AndesAppendCmdMsg(msg, (char *)&cmd_get_sdo, sizeof(cmd_get_sdo));
-	if (u4CmdMultiQuerySize)
-		AndesAppendCmdMsg(msg, (char *)cr4_query->list, u4CmdMultiQuerySize);
-
-	/* Step 5: Send out cmd */
-	ret = chip_cmd_tx(pAd, msg);
-
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_INFO,
-			 "dispath CMD complete\n");
-error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_DEBUG,
-			"(ret = %d)\n", ret);
-	return ret;
-
-}
-
-INT32 UniCmdSetSdo(
-	IN struct _RTMP_ADAPTER *pAd,
-	IN UINT32 arg0,
-	IN UINT32 arg1,
-	IN UINT32 arg2,
-	IN UINT32 u4ExtSize,
-	IN PUINT8 pExtData)
-{
-	struct cmd_msg *msg = NULL;
-	struct _CMD_ATTRIBUTE attr = {0};
-	struct _UNI_CMD_SDO_T UniCmdSDO = {0};
-	struct _UNI_CMD_SDO_SET_OP_T cmd_set_sdo = {0};
-	UINT32 u4ComCmdSize = 0;
-	UINT32 u4CmdNeedMaxBufSize = 0;
-	INT32 ret = NDIS_STATUS_SUCCESS;
-
-	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_ERROR,
-				"System isn't ready for in-band command now!!!\n");
-		ret = NDIS_STATUS_FAILURE;
-		goto error;
-	}
-
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_INFO,
-				"dispath CMD start\n");
-
-	u4ComCmdSize = sizeof(UniCmdSDO);
-	os_zero_mem(&UniCmdSDO, u4ComCmdSize);
-	os_zero_mem(&cmd_set_sdo, sizeof(cmd_set_sdo));
-
-	/* Step 1: Count maximum buffer size from per TLV */
-	if (u4ExtSize != 0 && pExtData != NULL)
-		u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(cmd_set_sdo) + u4ExtSize;
+	pCmdFipsTc->u2Tag = cpu2le16(UNI_CMD_FIPS_TC);
+	pCmdFipsTc->u2Length = cpu2le16(sizeof(struct UNI_CMD_FIPS_TC_T) + (sizeof(UCHAR) * FIPS_TC_MAX_FRAG_LEN));
+	pCmdFipsTc->ucFragNum = frag_num;
+	pCmdFipsTc->ucFragTotal = pFipsTcInfo->frag_total_num;
+	pCmdFipsTc->u2TCTotalLen = cpu2le16(pFipsTcInfo->f_size);
+	tc_offset = FIPS_TC_MAX_FRAG_LEN * (frag_num - 1);
+	if (frag_num == pFipsTcInfo->frag_total_num)
+		pCmdFipsTc->u2TCBufferLen = cpu2le16(pFipsTcInfo->f_size - tc_offset);
 	else
-		u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(cmd_set_sdo);
+		pCmdFipsTc->u2TCBufferLen = cpu2le16(FIPS_TC_MAX_FRAG_LEN);
+	os_move_mem(&(pCmdFipsTc->aucTCBuffer[0]), &(pFipsTcInfo->tc_content[tc_offset]), pCmdFipsTc->u2TCBufferLen);
+	msg->seq = AndesGetCmdMsgSeq(pAd);
 
-	/* Step 2: Allocate memory space */
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+		"Setting TC, Frag num=%d/%d, TC frag len=%d, TC total len=%d, offset=%d\n",
+		pCmdFipsTc->ucFragNum, pCmdFipsTc->ucFragTotal,
+		pCmdFipsTc->u2TCBufferLen, pFipsTcInfo->f_size, tc_offset);
+	hex_dump_with_cat_and_lvl("[fips 140-3] TC frag (uni cmd)",
+		&(pCmdFipsTc->aucTCBuffer[0]), pCmdFipsTc->u2TCBufferLen,
+		DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_DEBUG);
+
+	/* Append this feature */
+	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
+
+	Ret = chip_cmd_tx(pAd, msg);
+
+error:
+	if (pTempBuf)
+		os_free_mem(pTempBuf);
+
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+		"(ret = %d)\n", Ret);
+	return Ret;
+
+}
+
+INT32 UniCmdFipsGetTcTrStatus(
+	struct _RTMP_ADAPTER *pAd)
+{
+	struct cmd_msg *msg;
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct _CMD_ATTRIBUTE attr = {0};
+	UINT32 u4CmdNeedMaxBufSize = 0;
+	UINT32 u4ComCmdSize = 0;
+	UINT8 *pTempBuf = NULL;
+	UINT8 *pNextHeadBuf = NULL;
+	struct UNI_CMD_FIPS_GET_STATUS_T *pCmdFipsGetTcStatus;
+
+	/* Step 1: Count maximum buffer size from per TLV */
+	u4ComCmdSize = sizeof(struct UNI_CMD_FIPS_CONTROL);
+	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_FIPS_GET_STATUS_T);
+
+	/* Step 2: Allocate tempotary memory space for use later */
+	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
+	if (!pTempBuf) {
+		Ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
+	pNextHeadBuf = pTempBuf;
+	pNextHeadBuf += u4ComCmdSize;
+
+	/* Step 3: Filled in parameters of UNI_CMD_FIPS_GET_STATUS_T */
+	pCmdFipsGetTcStatus = (struct UNI_CMD_FIPS_GET_STATUS_T *) pNextHeadBuf;
+	pCmdFipsGetTcStatus->u2Tag = cpu2le16(UNI_CMD_FIPS_GET_STATUS);
+	pCmdFipsGetTcStatus->u2Length = sizeof(struct UNI_CMD_FIPS_GET_STATUS_T);
+
+	/* Step 4: Send data packet */
 	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
 	if (!msg) {
-		ret = NDIS_STATUS_RESOURCES;
+		Ret = NDIS_STATUS_FAILURE;
 		goto error;
 	}
 
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2CR4);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_SDO);
+	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
+	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_FIPS);
+	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 60000);
+	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
+	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_QUERY_AND_WAIT_RETRY_RSP);
+	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_FIPS_STATUS_T));
+	SET_CMD_ATTR_RSP_HANDLER(attr, UniEventFipsHandler);
+
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+			"Getting TC status/TR total frag num, Tag=%d, Len=%d",
+			pCmdFipsGetTcStatus->u2Tag, pCmdFipsGetTcStatus->u2Length);
+
+	AndesInitCmdMsg(msg, attr);
+	msg->seq = AndesGetCmdMsgSeq(pAd);
+
+	/* Append this feature */
+	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
+
+	Ret = chip_cmd_tx(pAd, msg);
+
+error:
+	if (pTempBuf)
+		os_free_mem(pTempBuf);
+
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+		"(ret = %d)\n", Ret);
+	return Ret;
+}
+
+INT32 UniCmdFipsGetTr(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 frag_num)
+{
+	struct cmd_msg *msg;
+	INT32 Ret = NDIS_STATUS_SUCCESS;
+	struct _CMD_ATTRIBUTE attr = {0};
+	UINT32 u4CmdNeedMaxBufSize = 0;
+	UINT32 u4ComCmdSize = 0;
+	UINT8 *pTempBuf = NULL;
+	UINT8 *pNextHeadBuf = NULL;
+	struct UNI_CMD_FIPS_GET_RESULT_T *pCmdFipsGetTr;
+	struct _FIPS_TR_info *pFipsTrInfo = &(pAd->physical_dev->FipsTrInfo);
+
+	/* Step 1: Count maximum buffer size from per TLV */
+	u4ComCmdSize = sizeof(struct UNI_CMD_FIPS_CONTROL);
+	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_FIPS_GET_RESULT_T);
+
+	/* Step 2: Allocate tempotary memory space for use later */
+	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
+	if (!pTempBuf) {
+		Ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
+	pNextHeadBuf = pTempBuf;
+	pNextHeadBuf += u4ComCmdSize;
+
+	/* Step 3: Filled in parameters of UNI_CMD_FIPS_GET_RESULT_T */
+	pCmdFipsGetTr = (struct UNI_CMD_FIPS_GET_RESULT_T *) pNextHeadBuf;
+	pCmdFipsGetTr->u2Tag = cpu2le16(UNI_CMD_FIPS_GET_RESULT);
+	pCmdFipsGetTr->u2Length = sizeof(struct UNI_CMD_FIPS_GET_RESULT_T);
+	pCmdFipsGetTr->ucFragNum = frag_num;
+
+	/* Step 4: Send data packet */
+	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
+	if (!msg) {
+		Ret = NDIS_STATUS_FAILURE;
+		goto error;
+	}
+
+	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
+	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_FIPS);
+	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 60000);
+	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, &(frag_num));
+	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_QUERY_AND_WAIT_RETRY_RSP);
+	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_FIPS_RESULT_T));
+	SET_CMD_ATTR_RSP_HANDLER(attr, UniEventFipsHandler);
+
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+		"Getting TR, Frag num=%d/%d\n",
+		pCmdFipsGetTr->ucFragNum, pFipsTrInfo->frag_total_num);
+
+	AndesInitCmdMsg(msg, attr);
+	msg->seq = AndesGetCmdMsgSeq(pAd);
+
+	/* Append this feature */
+	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
+
+	Ret = chip_cmd_tx(pAd, msg);
+
+error:
+	if (pTempBuf)
+		os_free_mem(pTempBuf);
+
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+		"(ret = %d)\n", Ret);
+	return Ret;
+}
+#endif /* FIPS_140_3_SUPPORT */
+
+
+#ifdef LP_SUPPORT
+INT32 UniCmdTptOption(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 u1OptionType,
+	UINT8 u1Value
+)
+{
+	struct cmd_msg *msg;
+	INT32 Ret;
+	struct _CMD_ATTRIBUTE attr = {0};
+	UINT32 u4CmdNeedMaxBufSize = 0;
+	UINT32 u4ComCmdSize = 0;
+	UINT8 *pTempBuf = NULL;
+	UINT8 *pNextHeadBuf = NULL;
+	struct _UNI_CMD_TPT_OPTION_CTRL_T *prStateTagParams;
+
+	/* Step 1: Count maximum buffer size from per TLV */
+	u4ComCmdSize = sizeof(struct _UNI_CMD_TPT_T);
+	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(*prStateTagParams);
+
+	MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_CMM, DBG_LVL_INFO,
+		"u1OptionType:%u, u1Value:%u\n", u1OptionType, u1Value);
+
+	/* Step 2: Allocate tempotary memory space for use later */
+	os_alloc_mem(pAd, (UCHAR **)&pTempBuf, u4CmdNeedMaxBufSize);
+	if (!pTempBuf) {
+		Ret = FALSE;
+		goto error;
+	}
+
+	os_zero_mem(pTempBuf, u4CmdNeedMaxBufSize);
+	pNextHeadBuf = pTempBuf;
+
+	pNextHeadBuf += u4ComCmdSize;
+
+	/* Step 3: Filled in parameters of UNI_CMD_TPT_OPTION_CTRL_T */
+	prStateTagParams = (struct _UNI_CMD_TPT_OPTION_CTRL_T *) pNextHeadBuf;
+	prStateTagParams->u2Tag = UNI_CMD_TPT_OPTION_CTRL;
+	prStateTagParams->u2Length = sizeof(*prStateTagParams);
+#ifdef CFG_BIG_ENDIAN
+	prStateTagParams->u2Tag = cpu2le16(prStateTagParams->u2Tag);
+	prStateTagParams->u2Length = cpu2le16(prStateTagParams->u2Length);
+#endif /* CFG_BIG_ENDIAN */
+	prStateTagParams->u1OptionType = u1OptionType;
+	prStateTagParams->u1Value = u1Value;
+
+	/* Step 4: Send data packet */
+	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
+	if (!msg) {
+		Ret = FALSE;
+		goto error;
+	}
+
+	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
+	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_TPT);
 	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
 	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
 	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_RETRY);
 	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
 	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
+
 	AndesInitCmdMsg(msg, attr);
 	msg->seq = AndesGetCmdMsgSeq(pAd);
 
-	/* Step 3: Fill and append common parameters here */
-	/* Nothing to do */
-	AndesAppendCmdMsg(msg, (char *)&UniCmdSDO, u4ComCmdSize);
+	/* Append this feature */
+	AndesAppendCmdMsg(msg, (char *)pTempBuf, u4CmdNeedMaxBufSize);
 
-	/* Step 4: Fill and append TLV parameters here */
-	cmd_set_sdo.u2Tag = UNI_CMD_SDO_SET_OP;
-	cmd_set_sdo.u2Length = (u4CmdNeedMaxBufSize - u4ComCmdSize);
-#ifdef CFG_BIG_ENDIAN
-	cmd_set_sdo.u2Tag	= cpu2le16(cmd_set_sdo.u2Tag);
-	cmd_set_sdo.u2Length = cpu2le16(cmd_set_sdo.u2Length);
-#endif /* CFG_BIG_ENDIAN */
-	cmd_set_sdo.u4SdoSetArg0 = cpu2le32(arg0);
-	cmd_set_sdo.u4SdoSetArg1 = cpu2le32(arg1);
-	cmd_set_sdo.u4SdoSetArg2 = cpu2le32(arg2);
-	AndesAppendCmdMsg(msg, (char *)&cmd_set_sdo, sizeof(cmd_set_sdo));
+	Ret = chip_cmd_tx(pAd, msg);
 
-	if (u4ExtSize != 0 && pExtData != NULL)
-		AndesAppendCmdMsg(msg, (char *)pExtData, u4ExtSize);
-
-	/* Step 5: Send out cmd */
-	ret = chip_cmd_tx(pAd, msg);
-
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_INFO,
-			 "dispath CMD complete\n");
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_DEBUG,
-			"(ret = %d)\n", ret);
-	return ret;
+	if (pTempBuf)
+		os_free_mem(pTempBuf);
 
+	MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_CMM, DBG_LVL_INFO,
+		"(ret = %d)\n", Ret);
+
+	return Ret;
 }
 
-INT32 UniCmdSetSdoAutoBA(
-	IN struct _RTMP_ADAPTER *pAd,
-	IN BOOLEAN Enable,
-	IN UINT32 Timeout)
+
+INT32 UniCmdLPOption(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 ucSelect,
+	UINT8 ucValue1,
+	UINT8 ucValue2,
+	UINT8 ucValue3
+)
 {
-	struct cmd_msg *msg = NULL;
+	struct cmd_msg *msg;
+	INT32 ret = NDIS_STATUS_SUCCESS;
 	struct _CMD_ATTRIBUTE attr = {0};
-	struct _UNI_CMD_SDO_T UniCmdSDO = {0};
-	struct _UNI_CMD_SDO_AUTO_BA_T cmd_set_sdo_auto_ba = {0};
+	UNI_CMD_ID_POWER_CTRL_T UniCmdPowerCtrl;
+	struct UNI_CMD_POWER_AP_LOW_POWER_CTRL_T UniCmdPowerApLpCtrl;
 	UINT32 u4ComCmdSize = 0;
 	UINT32 u4CmdNeedMaxBufSize = 0;
-	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_INFO,
-				"dispath CMD start\n");
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
+		"ucSelect:%u, ucValue1:%u, ucValue2:%u, ucValue3:%u\n", ucSelect, ucValue1, ucValue2, ucValue3);
 
-	u4ComCmdSize = sizeof(UniCmdSDO);
-	os_zero_mem(&UniCmdSDO, u4ComCmdSize);
-	os_zero_mem(&cmd_set_sdo_auto_ba, sizeof(cmd_set_sdo_auto_ba));
+	u4ComCmdSize = sizeof(UniCmdPowerCtrl);
+	os_zero_mem(&UniCmdPowerCtrl, u4ComCmdSize);
+	os_zero_mem(&UniCmdPowerApLpCtrl, sizeof(UniCmdPowerApLpCtrl));
 
 	/* Step 1: Count maximum buffer size from per TLV */
-	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(cmd_set_sdo_auto_ba);
+	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(UniCmdPowerApLpCtrl);
 
 	/* Step 2: Allocate memory space */
 	msg = AndesAllocUniCmdMsg(pAd, u4CmdNeedMaxBufSize);
@@ -36647,43 +37639,40 @@ INT32 UniCmdSetSdoAutoBA(
 		goto error;
 	}
 
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2CR4);
-	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_SDO);
+	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
+	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_POWER_CTRL);
 	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
 	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
+	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_SET_AND_WAIT_RETRY_RSP);
+	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_CMD_RESULT_T));
+	SET_CMD_ATTR_RSP_HANDLER(attr, UniCmdResultRsp);
 	AndesInitCmdMsg(msg, attr);
 	msg->seq = AndesGetCmdMsgSeq(pAd);
 
 	/* Step 3: Fill and append common parameters here */
 	/* Nothing to do */
-	AndesAppendCmdMsg(msg, (char *)&UniCmdSDO, u4ComCmdSize);
+	AndesAppendCmdMsg(msg, (char *)&UniCmdPowerCtrl, u4ComCmdSize);
 
-	/* Step 4: Fill and append TLV parameters here */
-	cmd_set_sdo_auto_ba.u2Tag = UNI_CMD_SDO_AUTO_BA;
-	cmd_set_sdo_auto_ba.u2Length = (u4CmdNeedMaxBufSize - u4ComCmdSize);
-	cmd_set_sdo_auto_ba.ucAutoBaEnable = Enable;
-	cmd_set_sdo_auto_ba.ucTarget = 0;
-	cmd_set_sdo_auto_ba.u4Timeout = Timeout;
+	/* Step 4: Fill TLV parameters here */
+	UniCmdPowerApLpCtrl.u2Tag = UNI_CMD_POWER_AP_LOW_POWER_CTRL;
+	UniCmdPowerApLpCtrl.u2Length = (u4CmdNeedMaxBufSize - u4ComCmdSize);
 #ifdef CFG_BIG_ENDIAN
-	cmd_set_sdo_auto_ba.u2Tag	= cpu2le16(cmd_set_sdo_auto_ba.u2Tag);
-	cmd_set_sdo_auto_ba.u2Length = cpu2le16(cmd_set_sdo_auto_ba.u2Length);
-	cmd_set_sdo_auto_ba.u4Timeout = cpu2le32(cmd_set_sdo_auto_ba.u4Timeout);
+	UniCmdPowerApLpCtrl.u2Tag = cpu2le16(UniCmdPowerApLpCtrl.u2Tag);
+	UniCmdPowerApLpCtrl.u2Length = cpu2le16(UniCmdPowerApLpCtrl.u2Length);
 #endif /* CFG_BIG_ENDIAN */
-	AndesAppendCmdMsg(msg, (char *)&cmd_set_sdo_auto_ba, (u4CmdNeedMaxBufSize - u4ComCmdSize));
+	UniCmdPowerApLpCtrl.ucSelect = ucSelect;
+	UniCmdPowerApLpCtrl.ucValue1 = ucValue1;
+	UniCmdPowerApLpCtrl.ucValue2 = ucValue2;
+	UniCmdPowerApLpCtrl.ucValue3 = ucValue3;
 
-	/* Step 5: Send out cmd */
+	AndesAppendCmdMsg(msg, (char *)&UniCmdPowerApLpCtrl, (u4CmdNeedMaxBufSize - u4ComCmdSize));
+
 	ret = chip_cmd_tx(pAd, msg);
-
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_INFO,
-			 "dispath CMD complete\n");
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_SDO, DBG_LVL_DEBUG,
-			"(ret = %d)\n", ret);
+	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_DEBUG,
+			 "(ret = %d)\n", ret);
 	return ret;
-
 }
+#endif /* LP_SUPPORT */
 
 #endif /* WIFI_UNIFIED_COMMAND */

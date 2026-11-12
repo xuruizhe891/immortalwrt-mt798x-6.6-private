@@ -7,7 +7,7 @@ TARGET ?= NONE
 #WIFI_HIF - pcie | usb | ut | none
 WIFI_HIF ?= pcie
 
-#CHIPSET - mt7915 bellwether mt7990 mt7992 mt7993
+#CHIPSET - mt7915 bellwether mt7990 mt7992 mt7993 blackhawk
 CHIPSET ?= mt7990
 
 #SKU - BE7200 BE5040 BE6500 for mt7992

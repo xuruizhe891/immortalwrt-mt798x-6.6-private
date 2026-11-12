@@ -41,17 +41,14 @@ INT ApcliLinkMonitorThread(
 
 	pTask = (RTMP_OS_TASK *)Context;
 	pAd = (PRTMP_ADAPTER)RTMP_OS_TASK_DATA_GET(pTask);
-	RtmpOSTaskCustomize(pTask);
 
 	if (p2G_pAd == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO,
 				"##### no 2G pAd!!!\n");
-		/* RtmpOSTaskNotifyToExit(pTask); */
 		/* return 0; */
 	} else if (p5G_pAd == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO,
 				"##### no 5G pAd!!!\n");
-		/* RtmpOSTaskNotifyToExit(pTask); */
 		/* return 0; */
 	}
 
@@ -93,8 +90,6 @@ INT ApcliLinkMonitorThread(
 	 */
 	MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO,
 			"<---ApcliLinkMonitorThread\n");
-	/* if (pTask) */
-	/* RtmpOSTaskNotifyToExit(pTask); */
 	return 0;
 }
 

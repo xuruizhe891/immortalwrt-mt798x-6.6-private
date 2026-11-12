@@ -36,6 +36,7 @@
 #define FE_WIFI_TARFFIC_DONE	BIT(12)
 #define FE_WIFI_TARFFIC_DONE_FAIL BIT(13)
 #define FE_WIFI_WDMA_FAIL_RESET	BIT(14)
+#define FE_WIFI_L1SER_DONE	BIT(15)
 #endif /* ERR_RECOVERY .*/
 
 #ifdef ERR_RECOVERY
@@ -598,6 +599,11 @@ struct bus_info {
 	u8 (*io_remap_is_l1_remap)(u32 *reg);
 };
 
+struct bus_opt_type {
+	UINT8 opt_type;
+	BOOLEAN multi_bus;
+};
+
 static inline struct hif_pci_rx_ring* pci_get_rx_ring_by_ridx(struct _PCI_HIF_T * pci_hif, UINT8 resource_idx)
 {
 	return pci_hif->rx_ring[resource_idx];
@@ -607,18 +613,6 @@ static inline struct hif_pci_tx_ring* pci_get_tx_ring_by_ridx(struct _PCI_HIF_T 
 {
 	return pci_hif->tx_ring[resource_idx];
 }
-
-#ifdef CONFIG_WIFI_MSI_SUPPORT
-VOID pci_handle_msi_irq(int irq, void *hif_chip);
-#endif
-
-VOID pci_handle_irq(void *hif_chip);
-#ifdef MULTI_INTR_SUPPORT
-VOID pci_handle_multi_irq(void *hif_chip);
-VOID pci_handle_multi_irq_2nd(void *hif_chip);
-VOID pci_handle_multi_irq_3rd(void *hif_chip);
-VOID pci_handle_multi_irq_4th(void *hif_chip);
-#endif
 
 BOOLEAN pci_rx_event_dma_done_handle(struct _RTMP_ADAPTER *pAd, UINT8 resource_idx);
 #ifdef MEMORY_SHRINK

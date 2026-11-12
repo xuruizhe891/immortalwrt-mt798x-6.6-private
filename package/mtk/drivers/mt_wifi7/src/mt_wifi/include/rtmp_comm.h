@@ -67,11 +67,16 @@
 	14 channels @2.4G +  12@UNII(lower/middle) + 16@HiperLAN2 + 11@UNII(upper) + 0 @Japan + 1 as NULL termination
 	Refer to CH_HZ_ID_MAP[] in rt_channel.c
 */
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+#define MAX_NUM_OF_CHS 300
+#else
 #ifdef DOT11_VHT_AC
 #define MAX_NUM_OF_CHS			(54 + 5)	/* 5 channels for central channel of VHT 80MHz */
 #else
 #define MAX_NUM_OF_CHS			54
 #endif /* DOT11_VHT_AC*/
+#endif /* NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT */
+
 #ifndef WAPP_SUPPORT
 /* 14 channels @2.4G +  12@UNII + 4 @MMAC + 11 @HiperLAN2 + 7 @Japan + 1 as NULL termination */
 #define MAX_NUM_OF_CHANNELS             MAX_NUM_OF_CHS
@@ -82,6 +87,11 @@
 #define CHAN_PRIO_UNAVAILABLE	0
 #define CHAN_PRIO_MAXIMUM	14
 #define CHAN_PRIO_UNSPECIFIED	0XFF
+
+#define MTK_NL80211_VENDOR_SUBCMD_VENDOR_SHOW_BUFFER_SIZE  4096
+
+/*snprintf string length*/
+#define MAX_LEN_OF_SNPRINT_STRING 4096
 
 #define RCPI_TO_RSSI(RCPI) ((RCPI == 255) ? (-127) : (RCPI - 220)/2)
 
@@ -94,9 +104,6 @@
 #include "cmm_cmd.h"
 #include "hw_ctrl.h"
 #include "iface/iface_util.h"
-#ifdef SNIFFER_SUPPORT
-#include "sniffer/sniffer.h"
-#endif /* SNIFFER_SUPPORT */
 #ifdef MEM_ALLOC_INFO_SUPPORT
 #include "meminfo_list.h"
 #endif /* MEM_ALLOC_INFO_SUPPORT */
@@ -224,10 +231,6 @@
 #endif /* WH_EVENT_NOTIFIER */
 
 #define MONITOR_MAX_DEV_NUM	0
-#ifdef SNIFFER_SUPPORT
-#undef MONITOR_MAX_DEV_NUM
-#define MONITOR_MAX_DEV_NUM	1
-#endif
 
 /* */
 /* IEEE 802.11 Structures and definitions */
@@ -238,8 +241,8 @@
 #define MAX_FRAG_THRESHOLD              2346  /* byte count */
 #define MIN_FRAG_THRESHOLD              256   /* byte count */
 #define DEFAULT_FRAG_THLD	(MAX_FRAG_THRESHOLD)
-#define MAX_RTS_PKT_THRESHOLD   0xFF   /* max. pkt count */
-#define MAX_RTS_THRESHOLD               0xfffff  /* max. byte count */
+#define MAX_RTS_PKT_THRESHOLD   0x3F   /* max. pkt count */
+#define MAX_RTS_THRESHOLD               0x7fffff  /* max. byte count */
 #ifdef ACK_CTS_TIMEOUT_SUPPORT
 #define MAX_ACK_THRESHOLD               0xFFFF  /* max ack timeout */
 #endif/*ACK_CTS_TIMEOUT_SUPPORT*/
@@ -340,14 +343,6 @@ enum HE_GI_TYPE {
 	GI_32,
 };
 
-#ifdef NO_CONSISTENT_MEM_SUPPORT
-/* current support RXD_SIZE = 16B and cache line = 16 or 32B */
-#define RTMP_DCACHE_FLUSH(__AddrStart, __Size)							\
-	RtmpOsDCacheFlush((ULONG)(__AddrStart), (ULONG)(__Size))
-#else
-#define RTMP_DCACHE_FLUSH(__AddrStart, __Size)
-#endif /* NO_CONSISTENT_MEM_SUPPORT */
-
 
 /* ======================== Interface ======================================= */
 
@@ -426,22 +421,6 @@ typedef struct _LIST_RESOURCE_OBJ_ENTRY {
 #define RFIC_5GHZ		0x02
 #define RFIC_6GHZ		0x04
 
-/* ======================== CFG80211 ======================================== */
-
-/* 1 ~ 14 */
-#define CFG80211_NUM_OF_CHAN_2GHZ			14
-/* 36 ~ 64, 100 ~ 136, 140 ~ 161 */
-#ifdef CFG80211_FULL_OPS_SUPPORT
-#define CFG80211_NUM_OF_CHAN_5GHZ			28 // 35 for Japan Channels
-#else
-#define CFG80211_NUM_OF_CHAN_5GHZ			35
-#endif
-#define CFG80211_NUM_OF_CHAN_6GHZ			59
-
-
-
-
-
 /* ======================== Packet ========================================== */
 #define LENGTH_802_11			24
 #define LENGTH_802_11_AND_H		30
@@ -492,7 +471,7 @@ typedef struct  _PACKET_INFO    {
 #endif
 
 #define MAX_NUM_OF_INF		3
-
+#define MAX_HW_DEV_NUM		3
 #define NON_REPT_ENTRY 0xFF
 
 
@@ -500,5 +479,21 @@ typedef struct  _PACKET_INFO    {
 /* Index 0 for 2.4G, 1 for 5Ghz Card */
 extern VOID *adapt_list[MAX_NUM_OF_INF];
 #endif /* MULTI_INF_SUPPORT */
+
+enum channel_usage_mode {
+	CH_USAGE_MODE_0 = 0, /* Channel-usage-aidable BSS */
+	CH_USAGE_MODE_1 = 1, /* Off-channel TDLS direct link */
+	CH_USAGE_MODE_2 = 2, /* Channel-usage-aidable BSS unused by ESS */
+	CH_USAGE_MODE_OFF = 0xFF,
+};
+
+struct ch_usage {
+	UCHAR mode;
+	UCHAR bw20_op_class;
+	UCHAR bw40_op_class;
+	UCHAR bw80_op_class;
+	UCHAR ie_info[16];
+	UCHAR ie_len;
+};
 
 #endif /* __RT_COMM_H__ */

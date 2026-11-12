@@ -19,19 +19,46 @@
  */
 
 #include "ap_autoChSel_cmm.h"
+#include "rtmp_type.h"
 
 #ifndef __AUTOCHSELECT_H__
 #define __AUTOCHSELECT_H__
 
+
 #define PERIODIC_ACS_CH_CHK_TIME 0 /* seconds */
-#define PERIODIC_ACS_CH_UTIL_RATIO_THR 0
+#define PERIODIC_ACS_CH_UTIL_RATIO_THR 0 /* percent */
 #define PERIODIC_ACS_CH_STA_NUM_THR 1
+#define DEFAULT_ACS_SCAN_CH_IDX 0
+#define DEFAULT_ACS_CH_LIST_NUM 0
+#define DEFAULT_ACS_CH_STAT ACS_CH_STATE_NONE
+#define DEFAULT_ACS_RESTORE_DWELL 150
+#define DEFAULT_ACS_SCANNING_DWELL 200
+#define DEFAULT_ACS_SCANNING_CH_NUM 2
+#define DEFAULT_ACS_AUTO_CHANNEL_ALG 0
+#define DEFAULT_ACS_MAX_ACS_TIMES 0
+#define DEFAULT_ACS_SW_CH_THR 0
+#define DEFAULT_ACS_PSC_ACS 0
+#define DEFAULT_ACS_SKIP_LIST_NUM 0
+#define DEFAULT_ACS_TX_POWER_CONS 0
+#define DEFAULT_ACS_DATA_RATE_WEIGHT 1
+#define DEFAULT_ACS_PRIO_WEIGHT 0
 
 enum _WIFI_CH_BAND {
 	WIFI_CH_BAND_2G = 0,
 	WIFI_CH_BAND_5G,
 	WIFI_CH_BAND_6G,
 	WIFI_CH_BAND_NUM,
+};
+
+struct _ACS_CAND_CH_INFO {
+	UCHAR channel;
+	UCHAR ch_group_start_idx;
+	UCHAR ch_group_end_idx;
+	UCHAR ch_indx;
+	ULONG ch_score;
+	ULONG ch_group_max_score;
+	ULONG ch_group_min_score;
+	UCHAR ch_group_max_prio;
 };
 
 ULONG AutoChBssSearchWithSSID(
@@ -140,8 +167,8 @@ UCHAR MTAPAutoSelectChannel(
 	IN BOOLEAN IsABand);
 
 #ifdef AP_SCAN_SUPPORT
-VOID AutoChannelSelCheck(
-	IN PRTMP_ADAPTER pAd);
+
+VOID ACSNormalEmergCheck(RTMP_ADAPTER *pAd);
 
 INT show_acs_debug_proc(
 	PRTMP_ADAPTER pAd,
@@ -188,7 +215,7 @@ VOID AutoChSelScanStartSkipBuildChList(
 	IN struct _RTMP_ADAPTER	*pAd,
 	IN struct wifi_dev *pwdev);
 
-VOID AutoChSelScanStart(
+BOOLEAN AutoChSelScanStart(
 	IN RTMP_ADAPTER * pAd,
 	IN struct wifi_dev *pwdev);
 
@@ -227,6 +254,11 @@ UINT8 SelectBestV10Chnl_From_List(
 VOID ChannelInfoResetNew(
 	IN PRTMP_ADAPTER pAd);
 #endif
+
+BOOLEAN is_same_band(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *pwdev);
+
 VOID AutoChSelRelease(
 	IN PRTMP_ADAPTER pAd);
 
@@ -248,7 +280,13 @@ VOID acs_set_partial_scan_ch_num(RTMP_ADAPTER *pAd, RTMP_STRING *buffer);
 
 VOID acs_set_ch_util_thr(RTMP_ADAPTER *pAd, RTMP_STRING *buffer);
 
+VOID acs_set_ch_ice_ch_util_thr(RTMP_ADAPTER *pAd, RTMP_STRING *buffer);
+
+VOID acs_set_max_acs_times(RTMP_ADAPTER *pAd, RTMP_STRING *buffer);
+
 VOID acs_set_sta_num_thr(RTMP_ADAPTER *pAd, RTMP_STRING *buffer);
+
+VOID acs_set_switch_thr(RTMP_ADAPTER *pAd, RTMP_STRING *buffer);
 
 VOID acs_config_init(RTMP_ADAPTER *pAd);
 

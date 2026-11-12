@@ -29,7 +29,6 @@
 #ifndef __CRYPT_MD5_H__
 #define __CRYPT_MD5_H__
 
-#ifndef RT_CFG80211_SUPPORT
 #include "rtmp_type.h"
 #ifndef IN
 #define IN
@@ -72,5 +71,4 @@ VOID RT_MD5(
 	OUT UINT8 DigestMessage[]);
 #endif /* MD5_SUPPORT */
 
-#endif /* RT_CFG80211_SUPPORT */
 #endif /* __CRYPT_MD5_H__ */

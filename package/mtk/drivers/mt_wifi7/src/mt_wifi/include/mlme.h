@@ -96,7 +96,8 @@ extern UCHAR BROADCAST_ADDR[];
 #define CHN		5
 #define KR      6
 #define BAND4	7
-#define MAX_RD_REGION 8
+#define SRRC	8
+#define MAX_RD_REGION 9
 #define BEACON_LOST_TIME            (4 * OS_HZ)    /* 2048 msec = 2 sec */
 
 #define DLS_TIMEOUT                 1200      /* unit: msec */
@@ -972,6 +973,7 @@ typedef struct _CSA_IE_INFO {
 	SEC_CHA_OFFSET_IE SChOffIE;
 	EXT_CH_SW_ANN_INFO	ExtChSwAnnIE;
 	WIDE_BW_CH_SWITCH_ELEMENT wb_info;
+	struct BW_IND_IE bw_ind_ie;
 } CSA_IE_INFO, *PCSA_IE_INFO;
 
 struct GNU_PACKED MLO_CSA_INFO {
@@ -1072,6 +1074,7 @@ struct _vendor_ie_cap {
 	BOOLEAN support_mwds;
 #endif /* MWDS */
 	UINT8 mtk_mlo_enable;
+	BOOLEAN tdma_cap;
 	UINT32 ie_exists;
 #ifdef WH_EVENT_NOTIFIER
 	UCHAR custom_ie_len;
@@ -1338,6 +1341,7 @@ enum ie_exist {
 	EHT_MLD_EXIST       = (1 << 12),
 	RNR_EXIST           = (1 << 13),
 	EHT_ML_RECONFIG_EXIST = (1 << 14),
+	EHT_ML_T2LM_EXIST = (1 << 15),
 };
 
 #define HAS_HT_CAPS_EXIST(exist)        ((exist) & HT_CAPS_EXIST)
@@ -1355,6 +1359,8 @@ enum ie_exist {
 #define HAS_EHT_MLD_EXIST(exist)        ((exist) & EHT_MLD_EXIST)
 #define HAS_RNR_EXIST(exist)            ((exist) & RNR_EXIST)
 #define HAS_EHT_ML_RECONFIG_EXIST(exist) ((exist) & EHT_ML_RECONFIG_EXIST)
+#define HAS_EHT_ML_T2LM_EXIST(exist) ((exist) & EHT_ML_T2LM_EXIST)
+
 
 #define SET_HT_CAPS_EXIST(exist)        ((exist) |= HT_CAPS_EXIST)
 #define SET_HT_OP_EXIST(exist)          ((exist) |= HT_OP_EXIST)
@@ -1371,6 +1377,8 @@ enum ie_exist {
 #define SET_EHT_MLD_EXIST(exist)        ((exist) |= EHT_MLD_EXIST)
 #define SET_RNR_EXIST(exist)            ((exist) |= RNR_EXIST)
 #define SET_EHT_ML_RECONFIG_EXIST(exist) ((exist) |= EHT_ML_RECONFIG_EXIST)
+#define SET_EHT_ML_T2LM_EXIST(exist) ((exist) |= EHT_ML_T2LM_EXIST)
+
 
 #define CLR_HT_CAPS_EXIST(exist)        ((exist) &= (~HT_CAPS_EXIST))
 #define CLR_HT_OP_EXIST(exist)          ((exist) &= (~HT_OP_EXIST))
@@ -1387,6 +1395,7 @@ enum ie_exist {
 #define CLR_EHT_MLD_EXIST(exist)        ((exist) &= (~EHT_MLD_EXIST))
 #define CLR_RNR_EXIST(exist)            ((exist) &= (~RNR_EXIST))
 #define CLR_EHT_ML_RECONFIG_EXIST(exist) ((exist) &= (~EHT_ML_RECONFIG_EXIST))
+#define CLR_EHT_ML_T2LM_EXIST(exist) ((exist) &= (~EHT_ML_T2LM_EXIST))
 
 struct ie_multi_link_sta_profile_info {
 	uint8_t ctrl;
@@ -1449,7 +1458,9 @@ struct rnr_ml_param {
 	uint8_t is_valid;
 	uint8_t mld_id;/*0: reported in same mld; 1-254: mbss no tx bss mld id; 255: no mld dev*/
 	uint8_t link_id;/*valid link id: 0-15*/
+	uint8_t link_disable_ind;
 	uint8_t channel_band;
+	uint8_t channel;
 };
 
 
@@ -1520,12 +1531,16 @@ typedef struct _BSS_ENTRY {
 	NDIS_802_11_WEP_STATUS	WepStatus;				/* Unicast Encryption Algorithm extract from VAR_IE */
 	USHORT VarIELen;				/* Length of next VIE include EID & Length */
 	UCHAR VarIEs[MAX_VIE_LEN];
+#ifndef APCLI_CFG80211_SUPPORT
 	USHORT VarIeFromProbeRspLen;
 	UCHAR *pVarIeFromProbRsp;
+#endif
 #ifdef DOT11W_PMF_SUPPORT
 	BOOLEAN IsSupportSHA256KeyDerivation;
 #endif /* DOT11W_PMF_SUPPORT */
+#ifndef APCLI_CFG80211_SUPPORT
 	UCHAR rsnxe_content[MAX_LEN_OF_RSNXEIE];
+#endif
 	UCHAR rsnxe_len;
 #if defined(DOT11_SAE_SUPPORT) || defined(SUPP_SAE_SUPPORT)
 	UCHAR sae_conn_type;
@@ -1537,6 +1552,10 @@ typedef struct _BSS_ENTRY {
 	/* CCX 2 TSF */
 	UCHAR PTSF[4];		/* Parent TSF */
 	UCHAR TTSF[8];		/* Target TSF */
+
+#ifdef FTM_SUPPORT
+	ktime_t bcn_time_start;
+#endif
 
 	/* 802.11e d9, and WMM */
 	EDCA_PARM EdcaParm;
@@ -1802,9 +1821,8 @@ typedef struct _MLME_AUX {
 
 	/* new to keep Ralink specific feature */
 	struct _vendor_ie_cap vendor_ie;
-
-	BSS_TABLE           SsidBssTab;     /* AP list for the same SSID */
 #ifndef RT_CFG80211_SUPPORT
+	BSS_TABLE           SsidBssTab;     /* AP list for the same SSID */
 	BSS_TABLE           RoamTab;        /* AP list eligible for roaming */
 #endif /* RT_CFG80211_SUPPORT */
 	ULONG               BssIdx;
@@ -1841,7 +1859,9 @@ typedef struct _MLME_AUX {
 #if defined(DOT11_SAE_SUPPORT) || defined(SUPP_SAE_SUPPORT)
 	UCHAR sae_conn_type;
 #endif
+#ifndef APCLI_CFG80211_SUPPORT
 	UCHAR rsnxe_content[MAX_LEN_OF_RSNXEIE];
+#endif
 	UCHAR rsnxe_len;
 
 #ifdef CONFIG_STA_SUPPORT
@@ -2027,6 +2047,7 @@ typedef struct GNU_PACKED _FRAME_FTM_ACTION {
 #define MAC_TABLE_AGEOUT_TIME			480			/* unit: sec */
 #define MAC_TABLE_MIN_AGEOUT_TIME		60			/* unit: sec */
 #define MAC_TABLE_ASSOC_TIMEOUT			5			/* unit: sec */
+
 /* #define MAC_TABLE_FULL(Tab)				((Tab).size == MAX_LEN_OF_MAC_TABLE) */
 
 /* AP shall drop the sta if contine Tx fail count reach it. */
@@ -2059,6 +2080,7 @@ struct _build_ie_info {
 	UINT16 ReptMacTabWCID;
 	struct wifi_dev *wdev;
 	UINT16 pos;
+	struct _MAC_TABLE_ENTRY *pEntry;
 };
 
 struct _op_info {
@@ -2249,6 +2271,7 @@ typedef struct _bcn_ie_list {
 #if DOT11_EHT_BE
 	struct ml_ie_info mlo_ie_info;
 	struct ml_ie_info mlo_ie_reconfig;
+	struct tid2lnk_ie_info t2lm_info;
 #endif
 } BCN_IE_LIST;
 

@@ -42,11 +42,11 @@
 #define AFC_MAX_OP_CLASS 4
 #define AFC_UNII_BAND_FREQ_NUM 2
 
-#define MAX_20MHZ_CHANNEL_IN_6G_UNII5	24
-#define MAX_40MHZ_CHANNEL_IN_6G_UNII5	12
-#define MAX_80MHZ_CHANNEL_IN_6G_UNII5	6
-#define MAX_160MHZ_CHANNEL_IN_6G_UNII5	3
-#define MAX_320MHZ_CHANNEL_IN_6G_UNII5	2
+#define MAX_20MHZ_CHANNEL_IN_6G_UNII5  24
+#define MAX_40MHZ_CHANNEL_IN_6G_UNII5   12
+#define MAX_80MHZ_CHANNEL_IN_6G_UNII5   6
+#define MAX_160MHZ_CHANNEL_IN_6G_UNII5  3
+#define MAX_320MHZ_CHANNEL_IN_6G_UNII5  2
 
 #define MAX_20MHZ_CHANNEL_IN_6G_UNII6   5
 #define MAX_40MHZ_CHANNEL_IN_6G_UNII6   3
@@ -86,6 +86,8 @@
 #define AFC_RESPONSE_FAIL          4
 #define AFC_INF_DOWN_STOP_EVENT    5
 #define AFC_MAX_MSG                6
+
+#define AFC_TXPWR_ENV_MAX_PSD_SUBORDINATE 10 /* 5 dB */
 
 #define AFC_FUNC_SIZE    (AFC_MAX_STATE * AFC_MAX_MSG)
 
@@ -240,6 +242,16 @@ enum AFC_TXPWR_START_OFFSET {
 	AFC_BACKOFF_END_IDX = 494
 };
 
+struct afc_wlan_operate {
+	struct phy_op phy_oper;
+	struct ht_op ht_oper;
+	struct ht_op_status ht_status;
+	struct vht_op vht_oper;
+	struct he_op he_oper;
+	struct eht_op eht_oper;
+	UCHAR state;
+};
+
 
 /*******************************************************************************
  *    MACRO
@@ -373,6 +385,8 @@ INT8 afc_get_min_pwr(INT8 i1PwrVal, INT8 i1AfcPwr);
 INT afc_use_acs_switch_channel(struct _RTMP_ADAPTER *pAd, UINT ifIndex);
 INT afc_get_available_bw(struct _RTMP_ADAPTER *pAd, UINT8 *cfg_vht_bw, UINT8 *cfg_ht_bw, UINT8 *cfg_eht_bw);
 INT afc_check_valid_channel_by_bw(struct _RTMP_ADAPTER *pAd, UCHAR Channel, UINT8 u1Bw);
+INT afc_check_valid_channel_320BW(struct _RTMP_ADAPTER *pAd, UCHAR low_idx, UCHAR up_idx);
+INT afc_is_channel_in_resp(struct _RTMP_ADAPTER *pAd, UCHAR Channel, UINT8 u1Bw);
 INT afc_switch_channel(struct _RTMP_ADAPTER *pAd, UINT ifIndex);
 VOID afc_initiate_request_to_daemon(struct _RTMP_ADAPTER *pAd, IN struct wifi_dev *wdev);
 INT afc_check_tx_enable(IN struct _RTMP_ADAPTER *pAd, IN struct wifi_dev *wdev);
@@ -393,7 +407,7 @@ VOID afc_update_op_class_channel_count(UINT OpClass, UINT8 Index);
 VOID afc_check_pre_cond(IN struct _RTMP_ADAPTER *pAd, IN struct wifi_dev *wdev);
 VOID afc_response_fail_update_to_hold(struct _RTMP_ADAPTER *pAd, UINT ifIndex);
 VOID afc_update_state_to_disable(struct _RTMP_ADAPTER *pAd);
-VOID afc_enable_tx(struct _RTMP_ADAPTER *pAd, UINT ifIndex);
+VOID afc_enable_tx(struct _RTMP_ADAPTER *pAd);
 VOID afc_inf_up_start_inquire_request(struct _RTMP_ADAPTER *pAd);
 #endif /*CONFIG_6G_AFC_SUPPORT*/
 #endif /* __AFC_H__ */

@@ -492,6 +492,13 @@ enum BTM_STATE BTMPeerCurrentState(
 	IN PRTMP_ADAPTER pAd,
 	IN MLME_QUEUE_ELEM * Elem);
 
+VOID BTM_Free_Peer_Entry(PVOID mem);
+#define BTM_free_Entry(a) \
+	do { \
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BTM, DBG_LVL_INFO, "Free BTMPeerEntry!!\n");\
+		BTM_Free_Peer_Entry(a); \
+	} while (0)
+
 INT Send_BTM_Req(
 	IN PRTMP_ADAPTER pAd,
 	IN RTMP_STRING *PeerMACAddr,

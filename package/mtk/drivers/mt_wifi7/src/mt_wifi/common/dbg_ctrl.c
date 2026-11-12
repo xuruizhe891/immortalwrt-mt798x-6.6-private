@@ -171,7 +171,7 @@ NTSTATUS fw_log_open_close_file(IN PRTMP_ADAPTER pAd, IN PCmdQElmt CMDQelmt)
 			return NDIS_STATUS_FAILURE;
 		}
 
-		Ret = os_file_close(pAd->srcf);
+		Ret = os_file_close_ext(pAd->srcf);
 		if (Ret) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 				"File Close Error ! Ret = %d\n", Ret);
@@ -180,7 +180,8 @@ NTSTATUS fw_log_open_close_file(IN PRTMP_ADAPTER pAd, IN PCmdQElmt CMDQelmt)
 			pAd->srcf.Status = 1;
 		}
 	} else if ((LogType == 8) || (LogType == 9) || (LogType == 40) || (LogType == 41)) {
-		os_file_open(pAd->physical_dev->fw_log_ctrl.fw_log_dest_dir, (RTMP_OS_FD_EXT *) &(pAd->srcf), O_WRONLY|O_CREAT|O_APPEND, 0);
+		os_file_open_ext(pAd->physical_dev->fw_log_ctrl.fw_log_dest_dir,
+			(MT_OS_FD_EXT *) &(pAd->srcf), O_WRONLY|O_CREAT|O_APPEND, 0);
 		if (pAd->srcf.Status) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 				"Open file \"%s\" failed!\n",
@@ -202,7 +203,8 @@ NTSTATUS fw_log_write_file(IN PRTMP_ADAPTER pAd, IN PCmdQElmt CMDQelmt)
 		return NDIS_STATUS_FAILURE;
 	}
 
-	Ret = os_file_write(pAd->srcf, (INT8 *)CMDQelmt->buffer, (UINT32)CMDQelmt->bufferlength);
+	Ret = os_file_write_ext(
+		pAd->srcf, (INT8 *)CMDQelmt->buffer, (UINT32)CMDQelmt->bufferlength);
 	if (Ret < 0) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_INFO,
 			"Write file failed ! Ret=%d\n", Ret);
@@ -238,8 +240,8 @@ NTSTATUS fw_log_alloc_memory(IN PRTMP_ADAPTER pAd, IN PCmdQElmt CMDQelmt)
 		os_zero_mem(fw_idx_log_ctrl->dump_buffer, fw_idx_log_ctrl->alloc_size);
 	} else if (LogType == 0) {
 		//open file
-		os_file_open(pAd->physical_dev->fw_log_ctrl.fw_log_dest_dir,
-			(RTMP_OS_FD_EXT *) &(pAd->srcf), O_WRONLY|O_CREAT|O_APPEND, 0);
+		os_file_open_ext(pAd->physical_dev->fw_log_ctrl.fw_log_dest_dir,
+			(MT_OS_FD_EXT *) &(pAd->srcf), O_WRONLY|O_CREAT|O_APPEND, 0);
 		if (pAd->srcf.Status) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 				"Open file \"%s\" failed!\n",
@@ -254,13 +256,13 @@ NTSTATUS fw_log_alloc_memory(IN PRTMP_ADAPTER pAd, IN PCmdQElmt CMDQelmt)
 		}
 		//write file
 		if (fw_idx_log_ctrl->round == 0) {
-			Ret = os_file_write(pAd->srcf, fw_idx_log_ctrl->dump_buffer,
+			Ret = os_file_write_ext(pAd->srcf, fw_idx_log_ctrl->dump_buffer,
 				fw_idx_log_ctrl->written_size);
 		} else {
-			Ret = os_file_write(pAd->srcf,
+			Ret = os_file_write_ext(pAd->srcf,
 				fw_idx_log_ctrl->dump_buffer + fw_idx_log_ctrl->written_size,
 				fw_idx_log_ctrl->alloc_size - fw_idx_log_ctrl->written_size);
-			Ret = os_file_write(pAd->srcf, fw_idx_log_ctrl->dump_buffer,
+			Ret = os_file_write_ext(pAd->srcf, fw_idx_log_ctrl->dump_buffer,
 				fw_idx_log_ctrl->written_size);
 		}
 		if (Ret < 0) {
@@ -275,7 +277,7 @@ NTSTATUS fw_log_alloc_memory(IN PRTMP_ADAPTER pAd, IN PCmdQElmt CMDQelmt)
 				pAd->physical_dev->fw_log_ctrl.fw_log_dest_dir);
 			return NDIS_STATUS_FAILURE;
 		}
-		Ret = os_file_close(pAd->srcf);
+		Ret = os_file_close_ext(pAd->srcf);
 		if (Ret) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 				"File Close Error ! Ret = %d\n", Ret);
@@ -378,7 +380,7 @@ VOID fw_log_to_ethernet(
 	}
 
 
-	DEV_ALLOC_SKB(skb, log_len + header_len + 2);
+	OS_DEV_ALLOC_SKB(skb, log_len + header_len + 2);
 	if (skb == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 			"failed to allocate sk_buff\n");
@@ -459,7 +461,7 @@ VOID fw_log_to_ethernet(
 	MAKE_802_3_HEADER(header, FwLogCtrl->fw_log_server_mac, s_addr, ETH_P_AIR_MONITOR);
 
 	/* Report to upper layer */
-	RtmpOsPktProtocolAssign(skb);
+	mt_os_pkt_protocol_assign(skb);
 	RtmpOsPktRcvHandle(skb, pAd->tr_ctl.napi);
 }
 
@@ -537,13 +539,40 @@ dbg_log_wrapper(
 		os_move_mem(buffer + sizeof(FW_BIN_LOG_HDR_T), pucData, u2Length);
 
 		break;
+
+	case DBG_LOG_PKT_TYPE_TX_FREE:
+		if (!pAd->physical_dev->txfree_ctrl)
+			return NDIS_STATUS_SUCCESS;
+
+		msg_len = u2Length + sizeof(FW_BIN_LOG_HDR_T);
+		if (os_alloc_mem(pAd, (UCHAR **)&buffer, msg_len) != NDIS_STATUS_SUCCESS) {
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+					"Allocate memory failed, please check!\n");
+			return NDIS_STATUS_FAILURE;
+		}
+		log_hdr = (P_FW_BIN_LOG_HDR_T)buffer;
+
+		log_hdr->u4MagicNum = FW_BIN_LOG_MAGIC_NUM;
+		log_hdr->u1Version = FW_BIN_LOG_VERSION;
+		log_hdr->u1Rsv = FW_BIN_LOG_RSV;
+		log_hdr->u2SerialID = (*serialID)++;
+		if (chip_dbg->get_lpon_frcr)
+			log_hdr->u4Timestamp = chip_dbg->get_lpon_frcr(pAd);
+		else
+			log_hdr->u4Timestamp = 0;
+		log_hdr->u2MsgID = DBG_LOG_PKT_TYPE_TX_FREE;
+		log_hdr->u2Length = u2Length;
+
+		os_move_mem(buffer + sizeof(FW_BIN_LOG_HDR_T), pucData, u2Length);
+
+		break;
 	}
 
 	if (msg_len) {
-		if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_STORAGE)
-			RTEnqueueInternalCmd(pAd, CMDTHRED_FW_LOG_TO_FILE, (VOID *)buffer, msg_len);
-		if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_ETHNET)
-			fw_log_to_ethernet(pAd, buffer, msg_len);
+			if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_STORAGE)
+				RTEnqueueInternalCmd(pAd, CMDTHRED_FW_LOG_TO_FILE, (VOID *)buffer, msg_len);
+			if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_ETHNET)
+				fw_log_to_ethernet(pAd, buffer, msg_len);
 
 		os_free_mem(buffer);
 	}
@@ -624,46 +653,23 @@ void host_dbg_hexdump(
 #define BUFSIZE 200
 	int ret = 0;
 	unsigned char *pt = NULL;
-	/*max hexdump size 200*/
 	char buf[BUFSIZE] = {0};
 	unsigned int len = 0;
 	int x = 0;
-	unsigned char y = 0, seg = 10;
 
-	if (size > BUFSIZE)
-		size = BUFSIZE;
+	host_dbg_prt(pAd, "[logan] %s: %p, len = %d\n", str, va, size);
 
 	pt = va;
-	ret = snprintf(buf + len,
-				   sizeof(buf) - len,
-				   "[logan] %s: %p, len = %d\n",
-				   str,
-				   va,
-				   size);
-
-	len += ret;
-	if (ret < 0)
-		return;
 
 	for (x = 0; x < size; x++) {
 		if (x % 16 == 0) {
-			if (y == seg) {
-				host_dbg_prt(pAd, "%s", buf);
-				y = 0;
-				memset(buf, 0, sizeof(buf));
-				len = 0;
-			}
-			if (y > 0) {
-				ret = snprintf(buf + len, sizeof(buf) - len, "\n");
-				if (ret < 0)
-					return;
-				len += ret;
-			}
-			ret = snprintf(buf + len, sizeof(buf) - len, "\t\t0x%04x : ", x);
+			host_dbg_prt(pAd, "%s\n", buf);
+			memset(buf, 0, sizeof(buf));
+			len = 0;
+			ret = snprintf(buf + len, sizeof(buf), "\t0x%04x : ", x);
 			if (ret < 0)
 				return;
 			len += ret;
-			y++;
 		}
 		ret = snprintf(buf + len,
 					   sizeof(buf) - len,
@@ -716,21 +722,22 @@ static char *dbg_cat_msg[DBG_CAT_MAX+1] = {
 	"TOKEN",
 	"CMW",
 	"BF",
-	"CFG80211",
+	"CHN",
 	"MLO",
+	"CCN34",
+	"INTF",
 	"RSV",
-	"RSV",
-	"RSV",
-	"RSV",
-	"RSV",
-	"RSV",
-	"RSV",
+	"CFG80211",
+	"MLR",
+	"CCN67",
+	"TDMA",
 };
 
 static BOOLEAN mtwf_dbg_prtCatLvl = TRUE; /* Print debug category and level */
 static BOOLEAN mtwf_dbg_prtIntfName = TRUE;/* Print interface name */
 static BOOLEAN mtwf_dbg_prtThreadId = FALSE;/* Print current thread ID */
 static BOOLEAN mtwf_dbg_prtFuncLine = TRUE;/* function name and line */
+
 
 void mtwf_dbg_option(
 	IN const BOOLEAN prtCatLvl,
@@ -866,7 +873,7 @@ NDIS_STATUS get_dbg_setting_by_profile(RTMP_STRING *dbg_level, RTMP_STRING *dbg_
 	RTMP_STRING *buffer = NULL;
 	RTMP_STRING tmpbuf[DEBUGLEVEL_PROFILE_MAX_PARAM_SIZE] = {0};
 	RTMP_STRING key[DEBUGLEVEL_PROFILE_MAX_PARAM_SIZE] = {0};
-	RTMP_OS_FD_EXT srcf;
+	MT_OS_FD_EXT srcf;
 	INT retval = NDIS_STATUS_SUCCESS;
 	INT snprintfret;
 
@@ -879,14 +886,14 @@ NDIS_STATUS get_dbg_setting_by_profile(RTMP_STRING *dbg_level, RTMP_STRING *dbg_
 		return NDIS_STATUS_FAILURE;
 
 	os_zero_mem(buffer, MAX_INI_BUFFER_SIZE);
-	os_file_open(L1_PROFILE_PATH, (RTMP_OS_FD_EXT *)&srcf, O_RDONLY, 0);
+	os_file_open_ext(L1_PROFILE_PATH, (MT_OS_FD_EXT *)&srcf, O_RDONLY, 0);
 
 	if (srcf.Status) {
 		os_free_mem(buffer);
 		return NDIS_STATUS_FAILURE;
 	}
 
-	retval = os_file_read(srcf, buffer, MAX_INI_BUFFER_SIZE - 1);
+	retval = os_file_read_ext(srcf, buffer, MAX_INI_BUFFER_SIZE - 1);
 
 	if (retval) {
 
@@ -902,7 +909,7 @@ NDIS_STATUS get_dbg_setting_by_profile(RTMP_STRING *dbg_level, RTMP_STRING *dbg_
 				"the key snprintf failed!\n");
 			retval = NDIS_STATUS_FAILURE;
 			os_free_mem(buffer);
-			if (os_file_close(srcf) != 0) {
+			if (os_file_close_ext(srcf) != 0) {
 				retval = NDIS_STATUS_FAILURE;
 				MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 						"Close file \"%s\" failed(errCode=%d)!\n",
@@ -917,7 +924,7 @@ NDIS_STATUS get_dbg_setting_by_profile(RTMP_STRING *dbg_level, RTMP_STRING *dbg_
 				"debuglevel=%s len=%lu\n", tmpbuf, strlen(tmpbuf));
 			strncpy(dbg_level, tmpbuf, strlen(tmpbuf));
 		} else
-			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_WARN,
 				"debug level setting=%s not found!!\n", key);
 
 		os_zero_mem(key, DEBUGLEVEL_PROFILE_MAX_PARAM_SIZE);
@@ -930,7 +937,7 @@ NDIS_STATUS get_dbg_setting_by_profile(RTMP_STRING *dbg_level, RTMP_STRING *dbg_
 			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 				"the key snprintf failed!\n");
 			os_free_mem(buffer);
-			if (os_file_close(srcf) != 0) {
+			if (os_file_close_ext(srcf) != 0) {
 				MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 						"Close file \"%s\" failed(errCode=%d)!\n",
 						L1_PROFILE_PATH, retval);
@@ -944,7 +951,7 @@ NDIS_STATUS get_dbg_setting_by_profile(RTMP_STRING *dbg_level, RTMP_STRING *dbg_
 				"debugoption=%s len=%lu\n", tmpbuf, strlen(tmpbuf));
 			strncpy(dbg_option, tmpbuf, strlen(tmpbuf));
 		} else
-			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_WARN,
 				"debug option setting=%s not found!!\n", key);
 	} else {
 		retval = NDIS_STATUS_FAILURE;
@@ -953,7 +960,7 @@ NDIS_STATUS get_dbg_setting_by_profile(RTMP_STRING *dbg_level, RTMP_STRING *dbg_
 
 	}
 
-	if (os_file_close(srcf) != 0) {
+	if (os_file_close_ext(srcf) != 0) {
 		retval = NDIS_STATUS_FAILURE;
 		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 				 "Close file \"%s\" failed(errCode=%d)!\n",

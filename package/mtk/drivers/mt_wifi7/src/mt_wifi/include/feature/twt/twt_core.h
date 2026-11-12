@@ -97,8 +97,6 @@ struct twt_link_node {
 	UINT8	present;
 #ifdef DOT11_EHT_BE
 	/* rTWT */
-	BOOLEAN rtwt_create;
-	BOOLEAN need_bcn_update;
 	UINT8 rtwt_traffic_info_present;
 	UINT8 rtwt_schedule_info;
 	UINT8 traffic_info_ctrl;
@@ -397,7 +395,7 @@ VOID mlme_twt_resume_info_action(
 	IN struct _MLME_QUEUE_ELEM *elem);
 
 /* TWT action frame trigger (for AP role) */
-VOID mlme_twt_teradown_action(
+VOID mlme_twt_teardown_action(
 	IN struct _RTMP_ADAPTER *ad,
 	IN struct _MLME_QUEUE_ELEM *elem);
 

@@ -676,7 +676,7 @@ VOID QBSS_LoadUpdate(
 	}
 
 	if ((wdev == NULL) || (wdev->pHObj == NULL)) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, DBG_SUBCAT_MISC, DBG_LVL_ERROR, "wdev is NULL\n");
+		MTWF_DBG(pAd, DBG_CAT_CFG, DBG_SUBCAT_MISC, DBG_LVL_INFO, "wdev is NULL\n");
 		return;
 	}
 

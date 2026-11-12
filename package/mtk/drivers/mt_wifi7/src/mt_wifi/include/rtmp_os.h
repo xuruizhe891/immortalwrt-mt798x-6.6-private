@@ -46,6 +46,7 @@ extern RTMP_OS_ABL_OPS *pRaOsOps;
 #endif
 
 #ifdef LINUX
+#include "mt_osal.h"
 #include "os/rt_linux.h"
 #endif /* LINUX */
 
@@ -64,33 +65,6 @@ extern RTMP_OS_ABL_OPS *pRaOsOps;
 /* TODO: shiang, temporary put it here! */
 #include "os/pkt_meta.h"
 
-/*
-	This data structure mainly strip some callback function defined in
-	"struct net_device" in kernel source "include/linux/netdevice.h".
-
-	The definition of this data structure may various depends on different
-	OS. Use it carefully.
-*/
-typedef struct _RTMP_OS_NETDEV_OP_HOOK_ {
-	void *open;
-	void *stop;
-	void *xmit;
-	void *ioctl;
-	void *get_stats;
-	void *priv;
-	void *get_wstats;
-	void *iw_handler;
-	void *wdev;
-#ifdef HOSTAPD_MBSS_SUPPORT
-	void *set_mac_addr;
-#endif /*HOSTAPD_MBSS_SUPPORT*/
-	int priv_flags;
-	unsigned char devAddr[6];
-	unsigned char devName[16];
-	unsigned char needProtcted;
-} RTMP_OS_NETDEV_OP_HOOK, *PRTMP_OS_NETDEV_OP_HOOK;
-
-
 typedef enum _RTMP_TASK_STATUS_ {
 	RTMP_TASK_STAT_UNKNOWN = 0,
 	RTMP_TASK_STAT_INITED = 1,
@@ -101,32 +75,168 @@ typedef enum _RTMP_TASK_STATUS_ {
 
 #define RTMP_OS_TASK_NAME_LEN	16
 
-/* used in UTIL/NETIF module */
-typedef struct _RTMP_OS_TASK_ {
-	char taskName[RTMP_OS_TASK_NAME_LEN];
-	void *priv;
-	/*unsigned long                 taskFlags; */
-	RTMP_TASK_STATUS taskStatus;
-#ifndef KTHREAD_SUPPORT
-	RTMP_OS_SEM taskSema;
-	RTMP_OS_PID taskPID;
-#ifdef LINUX
-	struct completion taskComplete;
-#endif /* LINUX */
-#endif
-	unsigned char task_killed;
-#ifdef KTHREAD_SUPPORT
-	struct task_struct *kthread_task;
-	wait_queue_head_t kthread_q;
-	BOOLEAN kthread_running;
-#endif
-} OS_TASK;
-
 #define RTMP_MATOpsInit(__pAd)
 #define RTMP_MATPktRxNeedConvert(__pAd, __pDev)				\
 	MATPktRxNeedConvert(__pAd, __pDev)
 #define RTMP_MATEngineRxHandle(__pAd, __pPkt, __InfIdx)		\
 	MATEngineRxHandle(__pAd, __pPkt, __InfIdx)
+
+#ifndef OS_NDIS_SPIN_LOCK
+#define OS_NDIS_SPIN_LOCK mt_os_spinlock_t
+#endif
+
+#ifndef OS_SPIN_LOCK_INIT
+#define OS_SPIN_LOCK_INIT(__pLock)				\
+	mt_os_spin_lock_init(__pLock)
+#endif
+
+#ifndef OS_SPIN_LOCK_DEINIT
+#define OS_SPIN_LOCK_DEINIT(__pLock)				\
+	mt_os_spin_lock_deinit(__pLock)
+#endif
+
+#ifndef OS_NdisAllocateSpinLock
+#define OS_NdisAllocateSpinLock(__pLock)			\
+	mt_os_spin_lock_init(__pLock)
+#endif
+
+#ifndef OS_NdisFreeSpinLock
+#define OS_NdisFreeSpinLock(__pLock)				\
+	mt_os_spin_lock_deinit(__pLock)
+#endif
+
+#ifndef OS_SPIN_LOCK_IRQSAVE
+#define OS_SPIN_LOCK_IRQSAVE(__pLock, __pFlags)			\
+	mt_os_spin_lock_irqsave(__pLock, __pFlags)
+#endif
+
+#ifndef OS_SPIN_UNLOCK_IRQRESTORE
+#define OS_SPIN_UNLOCK_IRQRESTORE(__pLock, __pFlags)		\
+	mt_os_spin_unlock_irqrestore(__pLock, __pFlags)
+#endif
+
+#ifndef OS_SPIN_LOCK
+#define OS_SPIN_LOCK(__pLock)					\
+	mt_os_spin_lock(__pLock)
+#endif
+
+#ifndef OS_SPIN_UNLOCK
+#define OS_SPIN_UNLOCK(__pLock)					\
+	mt_os_spin_unlock(__pLock)
+#endif
+
+#ifndef OS_SPIN_LOCK_BH
+#define OS_SPIN_LOCK_BH(__pLock)				\
+	mt_os_spin_lock_bh(__pLock)
+#endif
+
+#ifndef OS_SPIN_UNLOCK_BH
+#define OS_SPIN_UNLOCK_BH(__pLock)				\
+	mt_os_spin_unlock_bh(__pLock)
+#endif
+
+#ifndef OS_SPIN_LOCK_IRQ
+#define OS_SPIN_LOCK_IRQ(__pLock)				\
+	mt_os_spin_lock_irq(__pLock)
+#endif
+
+#ifndef OS_SPIN_UNLOCK_IRQ
+#define OS_SPIN_UNLOCK_IRQ(__pLock)				\
+	mt_os_spin_unlock_irq(__pLock)
+#endif
+
+#ifndef OS_IRQ_LOCK
+#define OS_IRQ_LOCK(__pLock, __pFlags)				\
+	{							\
+		__pFlags = 0;					\
+		mt_os_spin_lock_irqsave(__pLock, &__pFlags);	\
+	}
+#endif
+
+#ifndef OS_IRQ_UNLOCK
+#define OS_IRQ_UNLOCK(__pLock, __irqflag)			\
+	mt_os_spin_unlock_irqrestore(__pLock, &__irqflag)
+#endif
+
+#ifndef OS_INT_LOCK
+#define OS_INT_LOCK(__pLock, __pFlags)				\
+	mt_os_spin_lock_irqsave(__pLock, &__pFlags)
+#endif
+
+#ifndef OS_INT_UNLOCK
+#define OS_INT_UNLOCK(__pLock, __irqflag)			\
+	mt_os_spin_unlock_irqrestore(__pLock, &__irqflag)
+#endif
+
+#ifndef OS_SEM_LOCK
+#define OS_SEM_LOCK(__pLock)					\
+	mt_os_spin_lock_bh(__pLock)
+#endif
+
+#ifndef OS_SEM_UNLOCK
+#define OS_SEM_UNLOCK(__pLock)					\
+	mt_os_spin_unlock_bh(__pLock)
+#endif
+
+#ifndef RTMP_SPIN_LOCK
+#define RTMP_SPIN_LOCK(__pLock)				OS_SPIN_LOCK(__pLock)
+#endif
+
+#ifndef RTMP_SPIN_UNLOCK
+#define RTMP_SPIN_UNLOCK(__pLock)			OS_SPIN_UNLOCK(__pLock)
+#endif
+
+#ifndef RTMP_SPIN_LOCK_IRQ
+#define RTMP_SPIN_LOCK_IRQ(__pLock)			OS_SPIN_LOCK_IRQ(__pLock)
+#endif
+
+#ifndef RTMP_SPIN_UNLOCK_IRQ
+#define RTMP_SPIN_UNLOCK_IRQ(__pLock)			OS_SPIN_UNLOCK_IRQ(__pLock)
+#endif
+
+#ifndef RTMP_SPIN_LOCK_IRQSAVE
+#define RTMP_SPIN_LOCK_IRQSAVE(__pLock, __pFlags)	OS_SPIN_LOCK_IRQSAVE(__pLock, __pFlags)
+#endif
+
+#ifndef RTMP_SPIN_UNLOCK_IRQRESTORE
+#define RTMP_SPIN_UNLOCK_IRQRESTORE(__pLock, __pFlags)	OS_SPIN_UNLOCK_IRQRESTORE(__pLock, __pFlags)
+#endif
+
+#ifndef RTMP_IRQ_LOCK
+#define RTMP_IRQ_LOCK(__pLock, __Flags)			OS_IRQ_LOCK(__pLock, __Flags)
+#endif
+
+#ifndef RTMP_IRQ_UNLOCK
+#define RTMP_IRQ_UNLOCK(__pLock, __Flags)		OS_IRQ_UNLOCK(__pLock, __Flags)
+#endif
+
+#ifndef RTMP_INT_LOCK
+#define RTMP_INT_LOCK(__pLock)				OS_INT_LOCK(__pLock)
+#endif
+
+#ifndef RTMP_INT_UNLOCK
+#define RTMP_INT_UNLOCK(__pLock)			OS_INT_UNLOCK(__pLock)
+#endif
+
+#ifndef NDIS_SPIN_LOCK
+#define NDIS_SPIN_LOCK					OS_NDIS_SPIN_LOCK
+#endif
+
+#ifndef NdisAllocateSpinLock
+#define NdisAllocateSpinLock(__pReserved, __pLock)	OS_NdisAllocateSpinLock(__pLock)
+#endif
+
+#ifndef NdisFreeSpinLock
+#define NdisFreeSpinLock(__pLock)			OS_NdisFreeSpinLock(__pLock)
+#endif
+
+#ifndef NdisAcquireSpinLock
+#define NdisAcquireSpinLock(__pLock)			OS_SEM_LOCK(__pLock)
+#endif
+
+#ifndef NdisReleaseSpinLock
+#define NdisReleaseSpinLock(__pLock)			OS_SEM_UNLOCK(__pLock)
+#endif
 
 #ifndef LINUX
 typedef struct _os_kref {
@@ -138,5 +248,8 @@ typedef struct _os_kref {
 void os_kref_init(os_kref *kref);
 void os_kref_get(os_kref *kref);
 int os_kref_put(os_kref *kref, void (*release)(os_kref *kref));
+
+
+
 
 #endif /* __RMTP_OS_H__ */

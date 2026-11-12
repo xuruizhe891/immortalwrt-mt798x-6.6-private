@@ -10,10 +10,6 @@
  * disclosure of MediaTek Software, and information contained herein, in whole
  * or in part, shall be strictly prohibited.
 */
-/*
- * ECR 变更索引:
- * - ECR-v10-027: intern_debug_probe_cmd_call 校验失败裸 return 改 return 0 消除警告
- */
 #ifdef MTK_LICENSE
 /*
  ***************************************************************************
@@ -297,14 +293,11 @@ int intern_debug_probe_cmd_call(RTMP_ADAPTER *pAd, uint32_t cmd_id, char *_arg0_
 	arg1_str = _arg1_str;
 	
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3,10,14))
-	/* ECR-v10-027: kstrtoul 校验失败返回 0, 修复 int 函数内裸 return 违例 */
 	if (arg0_str)
-		if (kstrtoul(arg0_str, 16, (unsigned long *)&arg0) != 0)
-			return 0;
+		kstrtoul(arg0_str, 16, (unsigned long *)&arg0);
 
 	if (arg1_str)
-		if (kstrtoul(arg1_str, 16, (unsigned long *)&arg1) != 0)
-			return 0;
+		kstrtoul(arg1_str, 16, (unsigned long *)&arg1);
 #else
 	if (arg0_str)
 		strict_strtoul(arg0_str, 16, (unsigned long *)&arg0);

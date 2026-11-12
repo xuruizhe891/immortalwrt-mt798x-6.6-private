@@ -226,7 +226,7 @@ typedef	struct GNU_PACKED _KEY_DESCRIPTER {
 	UCHAR		KeyIv[LEN_KEY_DESC_IV];
 	UCHAR		KeyRsc[LEN_KEY_DESC_RSC];
 	UCHAR		KeyId[LEN_KEY_DESC_ID];
-	UCHAR		KeyMicAndData[0];
+	UCHAR		KeyMicAndData[];
 }	KEY_DESCRIPTER, *PKEY_DESCRIPTER;
 
 typedef	struct GNU_PACKED _EAPOL_PACKET {
@@ -241,7 +241,7 @@ typedef struct GNU_PACKED _KDE_HDR {
 	UCHAR               Len;
 	UCHAR               OUI[3];
 	UCHAR               DataType;
-	UCHAR				octet[0];
+	UCHAR				octet[];
 }   KDE_HDR, *PKDE_HDR;
 
 /*802.11i D10 page 83 */

@@ -492,8 +492,12 @@ INT32 mtf_asic_reconfig_rm_link_req(
 	struct _RTMP_ADAPTER *pAd,
 	struct RECONFIG_RM_LINK_REQ_CTRL_T *req);
 
-INT mtf_asic_set_reconfig_tmr(
+INT32 mtf_asic_set_reconfig_tmr(
 	RTMP_ADAPTER *pAd,
 	struct RECONFIG_SET_TMR_CTRL_T *reconfig_ctrl);
+
+INT32 mtf_asic_peer_mld_info_set(
+	struct _RTMP_ADAPTER *pAd,
+	struct CMD_PEER_MLD_INFO_CTRL_T *ctrl);
 #endif /* DOT11_EHT_BE */
 

@@ -28,7 +28,6 @@
 
 #ifndef __CMM_CHIP_H__
 #define __CMM_CHIP_H__
-
 union _EXT_CMD_EFUSE_BUFFER_MODE_T;
 struct _RTMP_ADAPTER;
 struct _MAC_TABLE_ENTRY;
@@ -85,6 +84,9 @@ enum MAC_CAP {
 	fMAC_CAP_BA_256 = (1 << 0),
 	fMAC_CAP_BA_512 = (1 << 1),
 	fMAC_CAP_BA_1024 = (1 << 2),
+	fMAC_CAP_RXBA_256 = (1 << 16),
+	fMAC_CAP_RXBA_512 = (1 << 17),
+	fMAC_CAP_RXBA_1024 = (1 << 18),
 };
 
 enum PHY_CAP {
@@ -117,6 +119,8 @@ enum PHY_CAP {
 	fPHY_CAP_EHT_PPE_EXIST = (1 << 26),
 	fPHY_CAP_BW320 = (1 << 27),
 	fPHY_CAP_EHT_DUP = (1 << 28),
+	fPHY_CAP_TXIBF_HE_EHT = (1 << 29),
+	fPHY_CAP_MLR_TX = (1 << 30),
 };
 
 enum HIF_TYPE {
@@ -179,6 +183,7 @@ enum RRO_CAP {
 };
 
 enum EFUSE_TYPE {
+	EFUSE_NA,
 	EFUSE_MT,
 	EFUSE_MAX,
 };
@@ -261,6 +266,9 @@ struct _chip_testmode_chip_info {
 	uint8_t u1testmode_sup_mlo;
 };
 
+enum POWER_CTRL_CAP {
+	fPWR_CTRL_CAP_LG_OFDM_DUP = (1 << 0),
+};
 
 #ifdef MT_MAC
 /*
@@ -313,6 +321,8 @@ typedef struct _RTMP_CHIP_OP {
 	VOID (*EnableAPMIMOPS)(struct _RTMP_ADAPTER *pAd, struct greenap_on_off_ctrl *greenap_on_off);
 	VOID (*DisableAPMIMOPS)(struct _RTMP_ADAPTER *pAd, struct greenap_on_off_ctrl *greenap_on_off);
 #endif /* GREENAP_SUPPORT */
+	VOID (*pcie_l1ss)(struct _RTMP_ADAPTER *pAd, BOOLEAN fgEnable);
+	VOID (*get_adie_slice_pa)(struct _RTMP_ADAPTER *pAd, u8 band_idx, u8 *pOn);
 #ifdef PCIE_ASPM_DYM_CTRL_SUPPORT
 	VOID (*pcie_aspm_dym_ctrl)(struct _RTMP_ADAPTER *pAd, UINT8 ucDbdcIdx, BOOLEAN fgL1Enable, BOOLEAN fgL0sEnable);
 #endif /* PCIE_ASPM_DYM_CTRL_SUPPORT */
@@ -363,17 +373,15 @@ typedef struct _RTMP_CHIP_OP {
 	VOID (*HighPowerTuning)(struct _RTMP_ADAPTER *pAd, struct _RSSI_SAMPLE *pRssi);
 
 	/* Others */
-	VOID (*NetDevNickNameInit)(IN struct _RTMP_ADAPTER *pAd);
 #ifdef CAL_FREE_IC_SUPPORT
 	BOOLEAN (*is_cal_free_ic)(IN struct _RTMP_ADAPTER *pAd);
 	VOID (*cal_free_data_get)(IN struct _RTMP_ADAPTER *pAd);
 	BOOLEAN (*check_is_cal_free_merge)(IN struct _RTMP_ADAPTER *pAd);
 #endif /* CAL_FREE_IC_SUPPORT */
 
-	UINT32 (*get_sku_tbl_idx)(IN struct _RTMP_ADAPTER *pAd, OUT UINT8 *sku_tbl_idx);
+	UINT32 (*get_sku_tbl_idx)(IN struct _RTMP_ADAPTER *pAd, OUT UINT8 *sku_tbl_idx, OUT UINT8 *psu_sku_tbl_idx);
 	BOOLEAN (*check_RF_lock_down)(IN struct _RTMP_ADAPTER *pAd);
 	BOOLEAN (*write_RF_lock_parameter)(IN struct _RTMP_ADAPTER *pAd, IN USHORT offset);
-	BOOLEAN (*merge_RF_lock_parameter)(IN struct _RTMP_ADAPTER *pAd);
 	UCHAR (*Read_Effuse_parameter)(IN struct _RTMP_ADAPTER *pAd, IN USHORT offset);
 	BOOLEAN (*Config_Effuse_Country)(IN struct _RTMP_ADAPTER *pAd);
 
@@ -410,6 +418,7 @@ typedef struct _RTMP_CHIP_OP {
 	void (*keep_efuse_field_only)(struct _RTMP_ADAPTER *ad, UCHAR *buffer);
 	UINT32 (*get_efuse_free_blk_bnum)(struct _RTMP_ADAPTER *ad, UINT8 blk_section);
 	UINT32 (*get_efuse_free_blk_bnum_v2)(struct _RTMP_ADAPTER *ad, struct _EFUSE_FREE_BLOCK_INFO *efuse_info);
+	BOOLEAN (*write_efuse_field_valide)(struct _RTMP_ADAPTER *ad, UINT32 offset);
 	INT32 (*MtCmdTx)(struct _RTMP_ADAPTER *pAd, struct cmd_msg *msg);
 
 	INT32 (*HeraStbcPriorityCtrl)(struct _RTMP_ADAPTER *ad, PUINT8 pucData);
@@ -475,8 +484,6 @@ typedef struct _RTMP_CHIP_OP {
 	VOID (*hif_io_remap_read32)(void *cookie, UINT32 addr, UINT32 *value);
 	VOID (*hif_io_remap_write32)(void *cookie, UINT32 addr, UINT32 value);
 	VOID (*heart_beat_check)(struct _RTMP_ADAPTER *ad);
-	INT (*chk_hif_default_cr_setting)(struct _RTMP_ADAPTER *pAd);
-	INT (*chk_top_default_cr_setting)(struct _RTMP_ADAPTER *pAd);
 	INT (*set_ampdu_wtbl)(RTMP_ADAPTER *pAd, UINT32 band_idx);
 #ifdef HOST_RESUME_DONE_ACK_SUPPORT
 	void (*HostResumeDoneAck)(struct _RTMP_ADAPTER *pAd);
@@ -546,11 +553,6 @@ typedef struct _RTMP_CHIP_OP {
 #endif
 	UINT32 (*ra_init)(struct _RTMP_ADAPTER *pAd,
 			struct _MAC_TABLE_ENTRY *pEntry);
-	INT32 (*tssi_set) (struct _RTMP_ADAPTER *ad, UCHAR *efuse);
-	INT32 (*pa_lna_set) (struct _RTMP_ADAPTER *ad, UCHAR *efuse);
-#ifdef CONNAC_EFUSE_FORMAT_SUPPORT
-	VOID (*eeprom_extract) (struct _RTMP_ADAPTER *ad, VOID *eeprom);
-#endif /* CONNAC_EFUSE_FORMAT_SUPPORT */
 #ifdef WIFI_RAM_EMI_SUPPORT
 	INT32 (*parse_emi_phy_addr)(struct _RTMP_ADAPTER *pAd);
 	INT32 (*fw_ram_emi_dl)(struct _RTMP_ADAPTER *pAd);
@@ -586,7 +588,7 @@ typedef struct _RTMP_CHIP_OP {
 	VOID (*show_muru_mancfg_data)(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 	VOID (*set_muru_data)(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 	VOID (*show_muru_stacap_info)(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-	VOID (*show_muru_txc_tx_stats)(struct _RTMP_ADAPTER *pAd, VOID *pData);
+	VOID (*show_muru_txc_tx_stats)(struct _RTMP_ADAPTER *pAd, VOID *pData, UINT16 rsp_payload_len);
 #endif
 #if (defined(CFG_SUPPORT_FALCON_MURU) || defined(CFG_SUPPORT_MU_MIMO))
 	VOID (*show_mumimo_group_entry_tbl)(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -643,6 +645,7 @@ typedef struct _RTMP_CHIP_OP {
 #endif /* ACK_CTS_TIMEOUT_SUPPORT */
 	VOID (*update_ampdu_raw_counters)(RTMP_ADAPTER *pAd, UCHAR BandIdx);
 	INT (*init_hw_ring_setting)(struct _RTMP_ADAPTER *ad);
+	INT (*init_sdo_override)(struct _RTMP_ADAPTER *ad);
 	UINT32 (*get_sku_decision)(struct _RTMP_ADAPTER *ad);
 	VOID (*chip_extra_action)(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev,
 		UCHAR *peer_mac, enum CHIP_EXTRA_ACTION, UCHAR *data, ULONG *data_len);
@@ -653,6 +656,11 @@ typedef struct _RTMP_CHIP_OP {
 	UINT8 (*determine_mlo_type)(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev);
 	BOOLEAN (*determine_mlo_allow)(struct _RTMP_ADAPTER *ad, struct _vendor_ie_cap *vendor_ie);
 	UINT8 (*determine_hmlo_support)(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev);
+#ifdef NEW_FWDL_SUPPORT
+	BOOLEAN (*ready_for_fwdl)(UINT8 opt_type, UINT8 probe_count);
+#endif /* NEW_FWDL_SUPPORT */
+	VOID (*prek_preinit)(struct _RTMP_ADAPTER *pAd);
+	BOOLEAN (*is_hw_dedicated_rx)(struct _RTMP_ADAPTER *pAd);
 } RTMP_CHIP_OP;
 
 typedef struct _RTMP_CHIP_DBG {
@@ -685,10 +693,6 @@ typedef struct _RTMP_CHIP_DBG {
 	VOID (*set_header_translation)(struct _RTMP_ADAPTER *pAd, UINT32 wcid, BOOLEAN on);
 	VOID (*show_dma_info)(struct hdev_ctrl *ctrl);
 	UINT32 (*show_asic_rx_stat) (struct _RTMP_ADAPTER *pAd, UINT type);
-#ifdef RANDOM_PKT_GEN
-	INT (*set_txctrl_proc)(struct hdev_ctrl *ctrl, RTMP_STRING *arg);
-	VOID (*regular_pause_umac)(struct hdev_ctrl *ctrl);
-#endif /* RANDOM_PKT_GEN */
 	UINT32 (*get_lpon_frcr)(RTMP_ADAPTER *pAd);
 #ifdef VOW_SUPPORT
 	UINT32 (*show_sta_acq_info)(RTMP_ADAPTER *pAd, UINT32 *ple_stat,
@@ -703,8 +707,8 @@ typedef struct _RTMP_CHIP_DBG {
 	UINT32 (*get_sta_addr)(RTMP_ADAPTER *pAd, UINT32 sta);
 	UINT32 (*get_sta_rate)(RTMP_ADAPTER *pAd, UINT32 sta);
 	UINT32 (*get_sta_tx_cnt)(RTMP_ADAPTER *pAd, UINT32 sta, UINT32 bw);
-	INT32 (*set_sta_psm)(RTMP_ADAPTER *pAd, UINT32 sta, UINT32 psm);
 	UINT32 (*get_sta_rx_rcpi)(RTMP_ADAPTER *pAd, UINT32 sta);
+	INT32 (*set_sta_psm)(RTMP_ADAPTER *pAd, UINT32 sta, UINT32 psm);
 #endif	/* VOW_SUPPORT */
 #if defined(DOT11_HE_AX)
 #ifdef CONFIG_ATE
@@ -737,6 +741,7 @@ typedef struct _RTMP_CHIP_DBG {
 	INT32 (*show_fw_dbg_info)(RTMP_ADAPTER *pAd, UINT mcu_type);
 	INT32 (*show_cmd_timeout_info)(RTMP_ADAPTER *pAd);
 	INT32 (*show_wfdma_info)(RTMP_ADAPTER *pAd);
+	INT32 (*show_bus_dbg_info)(RTMP_ADAPTER *pAd);
 	INT32 (*show_coredump_proc)(RTMP_ADAPTER *pAd, UINT mcu_type);
 	INT32 (*set_cpu_util_en)(RTMP_ADAPTER *pAd, UINT En);
 	INT32 (*set_cpu_util_mode)(RTMP_ADAPTER *pAd, UINT Mode);
@@ -1216,14 +1221,13 @@ typedef struct _RTMP_CHIP_CAP {
 	UINT8 vlan_rx_tag_mode;
 #endif
 #if defined(PRE_CAL_BELLWETHER_SUPPORT) || defined(PRE_CAL_MT7990_SUPPORT) || \
-	defined(PRE_CAL_MT7992_SUPPORT) || defined(PRE_CAL_MT7993_SUPPORT)
+	defined(PRE_CAL_MT7992_SUPPORT) || defined(PRE_CAL_MT7993_SUPPORT) || \
+	defined(PRE_CAL_BLACKHAWK_SUPPORT)
 	struct _prek_ee_info prek_ee_info;
 #endif
 	UINT32 hw_version;
 	UINT32 hif_group_page_size;
-#if defined(BELLWETHER) || defined(MT7990) || defined(MT7992) || defined(MT7993)
 	USHORT rxgaincal_ofst;
-#endif
 
 #ifdef WIFI_UNIFIED_COMMAND
 	UINT8 uni_cmd_header_len;
@@ -1252,6 +1256,12 @@ typedef struct _RTMP_CHIP_CAP {
 #ifdef RT_CFG80211_SUPPORT
 	struct ieee80211_sband_iftype_data sband_data[NUM_NL80211_BANDS];
 #endif /* RT_CFG80211_SUPPORT */
+
+#ifdef LP_SUPPORT
+	enum WF_LP_CAPS wf_lp_caps;
+#endif /* LP_SUPPORT */
+
+	UINT32 power_ctrl_cap;
 } RTMP_CHIP_CAP;
 
 #ifdef OCE_SUPPORT
@@ -1302,6 +1312,20 @@ BOOLEAN chip_eeprom_read_with_range(struct _RTMP_ADAPTER *pAd, UINT32 start, UIN
 					ops->DisableAPMIMOPS(__pAd, __greenap_on_off);	\
 			} while (0)
 
+#define RTMP_CHIP_PCI_L1ss(__pAd, __on_off)	\
+			do { \
+				struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(__pAd->hdev_ctrl);\
+				if (ops->pcie_l1ss != NULL)	\
+					ops->pcie_l1ss(__pAd, __on_off); \
+			} while (0)
+
+#define RTMP_CHIP_ASIC_ADIE_SLICE_PA_GET(__pAd, __band_idx, __pOn)	\
+			do {	\
+				struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(__pAd->hdev_ctrl);\
+				if (ops->get_adie_slice_pa != NULL)	\
+					ops->get_adie_slice_pa(__pAd, __band_idx, __pOn);	\
+			} while (0)
+
 #define RTMP_CHIP_ASIC_TX_POWER_OFFSET_GET(__pAd, __pCfgOfTxPwrCtrlOverMAC)	\
 			do {	\
 				struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(__pAd->hdev_ctrl);\
@@ -1337,13 +1361,6 @@ BOOLEAN chip_eeprom_read_with_range(struct _RTMP_ADAPTER *pAd, UINT32 start, UIN
 				struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(__pAd->hdev_ctrl);\
 				if (ops->AsicAntennaDefaultReset != NULL) \
 					ops->AsicAntennaDefaultReset(__pAd, __pAntenna);	\
-			} while (0)
-
-#define RTMP_NET_DEV_NICKNAME_INIT(__pAd)	\
-			do {	\
-				struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(__pAd->hdev_ctrl);\
-				if (ops->NetDevNickNameInit != NULL)	\
-					ops->NetDevNickNameInit(__pAd);	\
 			} while (0)
 
 #ifdef CAL_FREE_IC_SUPPORT
@@ -1580,7 +1597,7 @@ enum {
 VOID chip_tx_bf_init(struct _RTMP_ADAPTER *ad, struct _MAC_TABLE_ENTRY *pEntry, struct _IE_lists *ie_list, BOOLEAN supportsETxBF);
 #endif /*TXBF_SUPPORT*/
 
-UINT32 chip_get_sku_tbl_idx(RTMP_ADAPTER *ad, UINT8 *sku_tbl_idx);
+UINT32 chip_get_sku_tbl_idx(RTMP_ADAPTER *ad, UINT8 *sku_tbl_idx, UINT8 *psu_sku_tbl_idx);
 BOOLEAN chip_check_rf_lock_down(struct _RTMP_ADAPTER *pAd);
 
 INT32 chip_cmd_tx(struct _RTMP_ADAPTER *pAd, struct cmd_msg *msg);
@@ -1635,8 +1652,6 @@ VOID chip_rxv_dump_show_rpt(struct _RTMP_ADAPTER *ad);
 VOID chip_rxv_dump_rxv_content_compose(struct _RTMP_ADAPTER *ad, UINT8 entry_idx, VOID *rxv_content, UINT32 *len);
 VOID chip_rxv_content_len(struct _RTMP_ADAPTER *pAd, UINT8 type_mask, UINT8 rxv_sta_cnt, UINT16 *len);
 INT chip_show_pwr_info(struct _RTMP_ADAPTER *ad, RTMP_STRING *arg);
-INT32 chip_tssi_set(struct _RTMP_ADAPTER *ad, char *efuse);
-INT32 chip_pa_lna_set(struct _RTMP_ADAPTER *ad, char *efuse);
 UINT16 chip_get_tid_sn(struct _RTMP_ADAPTER *pAd, UINT16 wcid, UCHAR tid);
 VOID chip_subsys_int_handler(RTMP_ADAPTER *pAd, void *hif_chip);
 VOID chip_sw_int_handler(RTMP_ADAPTER *pAd, void *hif_chip);
@@ -1685,6 +1700,7 @@ VOID chip_update_chip_cap(struct _RTMP_ADAPTER *ad);
 #endif
 
 INT chip_init_hw_ring_setting(struct _RTMP_ADAPTER *ad);
+INT chip_init_sdo_override(struct _RTMP_ADAPTER *ad);
 INT chip_do_extra_action(
 	struct _RTMP_ADAPTER *ad,
 	struct wifi_dev *wdev,

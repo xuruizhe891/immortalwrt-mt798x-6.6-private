@@ -24,8 +24,8 @@ echo "use_specified_chip: ${use_specified_chip}"
 # Please keep mt7990 as last one due to prelight check file procedure
 #	 CHIP	  PLATFORM  WIFI_MODE	OS   HIF   UL_CTRL
 declare -a COMBINATION=(
-	"mt7990 	PC	AP	LINUX	pcie	CFG80211"
 	"mt7992 	PC	AP	LINUX	pcie	CFG80211"
+	"mt7993 	PC	AP	LINUX	pcie	CFG80211"
 	)
 
 if [ $use_specified_chip ]; then

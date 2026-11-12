@@ -22,19 +22,6 @@ struct _EDCA_PARM;
 #define WED_PAO_VLAN_SKIP 2
 #define WED_PAO_HDRT_SKIP 2
 
-#define MAX_PCI_NUM 4
-
-enum PCI_STATE_OP {
-	PCI_RESTORE_STATE = 0,
-	PCI_SAVE_STATE = 1,
-	PCI_STATE_OP_MAX
-};
-
-typedef int (*mtk_pcie_soft_off_t)(struct pci_bus *bus);
-typedef int (*mtk_pcie_soft_on_t)(struct pci_bus *bus);
-typedef bool (*mtk_trigger_whole_chip_reset_t)(unsigned int chip_id);
-typedef unsigned long (*mtk_lookup_symbol_t)(const char *name);
-
 struct _RTMP_CHIP_CAP *hwifi_get_chip_cap(struct _RTMP_ADAPTER *ad);
 void hwifi_core_ops_register(struct hdev_ctrl *ctrl);
 void hwifi_core_ops_unregister(struct hdev_ctrl *ctrl);
@@ -52,6 +39,7 @@ void hwifi_get_rro_sp_page_num(struct _RTMP_ADAPTER *ad, u32 *page_num);
 void hwifi_get_fw_info(struct _RTMP_ADAPTER *pAd, int mcu_type, char *fw_ver, char *build_date, char *fw_ver_long);
 void hwifi_show_info(void);
 void hwifi_update_hw_cap(void *ph_dev_obj, unsigned long hw_flags, void *mac_cap_info);
+BOOLEAN hwifi_get_wdma_related_tx_bus_info(u32 wdma_idx);
 
 void hwifi_pcie_read32(
 	void *ph_dev_obj, u32 reg, u32 *val);
@@ -63,4 +51,5 @@ VOID hwifi_pcie_map_io_write32(
 	void *ph_dev_obj, UINT32 reg, UINT32 val);
 void hwifi_show_mac_cap(struct _RTMP_ADAPTER *ad);
 int hwifi_init_hw_ring_setting(struct _RTMP_ADAPTER *ad);
+int hwifi_init_sdo_override(struct _RTMP_ADAPTER *ad);
 #endif

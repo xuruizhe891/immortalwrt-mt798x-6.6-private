@@ -1216,7 +1216,107 @@ int main(int argc, char *argv[])
 			strcat(oute2pname, PATH_OF_EEPROM_OUT);
 			strcat(oute2pname, "mt7993_e2p_ePAiLNA.h");
 			bin2h(ine2pname, oute2pname, e2p_name, "w");
-			/* is_bin2h_e2p = 1; b2h is already done */ 
+			/* is_bin2h_e2p = 1; b2h is already done */
+		} else if (strncmp(chipset, "blackhawk", 10) == 0) {
+			/* rom patch bin */
+			strcat(in_rom_patch, "rebb/WIFI_BLACKHAWK_A0_PATCH_MCU_hdr.bin");
+			strcat(out_rom_patch, "WIFI_BLACKHAWK_A0_PATCH_MCU_hdr.h");
+			strcat(rom_patch_name, "blackhawk_a0_rom_patch");
+			printf("rom_patch: %s\n", in_rom_patch);
+
+			/* Normal wm bin */
+			strcat(infname, "rebb/WIFI_RAM_CODE_BLACKHAWK_A0.bin");
+			strcat(outfname, "WIFI_RAM_CODE_BLACKHAWK_A0.h");
+			strcat(fw_name, "blackhawk_a0_FirmwareImage");
+			printf("WM: %s\n", infname);
+
+			/* Testmode wm bin */
+			strcat(infname_testmode,
+				"rebb/WIFI_RAM_CODE_BLACKHAWK_A0_TESTMODE.bin");
+			strcat(outfname_testmode,
+				"WIFI_RAM_CODE_BLACKHAWK_A0_TESTMODE.h");
+			strcat(fw_name_testmode, "blackhawk_a0_FirmwareImage_Testmode");
+			printf("Testmode: %s\n", infname_testmode);
+
+			is_bin2h_fw = 1;
+			is_bin2h_wa_fw = 0;
+			is_bin2h_rom_patch = 1;
+			is_bin2h_rom_patch_e2 = 0;
+
+			/* default bin */
+			memset(ine2pname, 0, 512);
+			memset(oute2pname, 0, 512);
+			memset(e2p_name, 0, 128);
+			strcat(ine2pname, top_bin_dir);
+			strcat(ine2pname, PATH_OF_EEPROM_IN);
+			strcat(ine2pname, chipset);
+			strcat(ine2pname, "/");
+			strcat(e2p_name, "BLACKHAWK_E2PImage");
+			strcat(ine2pname, "rebb/BLACKHAWK_A0_EEPROM.bin");
+			strcat(oute2pname, top_dir);
+			strcat(oute2pname, PATH_OF_EEPROM_OUT);
+			strcat(oute2pname, "blackhawk_a0_e2p.h");
+			bin2h(ine2pname, oute2pname, e2p_name, "w");
+			/* iPAiLNA */
+			memset(ine2pname, 0, 512);
+			memset(oute2pname, 0, 512);
+			memset(e2p_name, 0, 128);
+			strcat(ine2pname, top_bin_dir);
+			strcat(ine2pname, PATH_OF_EEPROM_IN);
+			strcat(ine2pname, chipset);
+			strcat(ine2pname, "/");
+			strcat(e2p_name, "BLACKHAWK_A0_E2PImage_iPAiLNA");
+			strcat(ine2pname, "rebb/BLACKHAWK_A0_MT7976_EEPROM_BN25000_iPAiLNA.bin");
+			printf("default_e2p: %s\n", ine2pname);
+			strcat(oute2pname, top_dir);
+			strcat(oute2pname, PATH_OF_EEPROM_OUT);
+			strcat(oute2pname, "blackhawk_a0_e2p_iPAiLNA.h");
+			bin2h(ine2pname, oute2pname, e2p_name, "w");
+			/* iPAeLNA */
+			memset(ine2pname, 0, 512);
+			memset(oute2pname, 0, 512);
+			memset(e2p_name, 0, 128);
+			strcat(ine2pname, top_bin_dir);
+			strcat(ine2pname, PATH_OF_EEPROM_IN);
+			strcat(ine2pname, chipset);
+			strcat(ine2pname, "/");
+			strcat(e2p_name, "BLACKHAWK_A0_E2PImage_iPAeLNA");
+			strcat(ine2pname, "rebb/BLACKHAWK_A0_MT7976_EEPROM_BN25000_iPAeLNA.bin");
+			strcat(oute2pname, top_dir);
+			strcat(oute2pname, PATH_OF_EEPROM_OUT);
+			strcat(oute2pname, "blackhawk_a0_e2p_iPAeLNA.h");
+			bin2h(ine2pname, oute2pname, e2p_name, "w");
+			/* ePAeLNA */
+			memset(ine2pname, 0, 512);
+			memset(oute2pname, 0, 512);
+			memset(e2p_name, 0, 128);
+			strcat(ine2pname, top_bin_dir);
+			strcat(ine2pname, PATH_OF_EEPROM_IN);
+			strcat(ine2pname, chipset);
+			strcat(ine2pname, "/");
+			strcat(e2p_name, "BLACKHAWK_A0_E2PImage_ePAeLNA");
+			strcat(ine2pname, "rebb/BLACKHAWK_A0_MT7976_EEPROM_BN25000_ePAeLNA.bin");
+			strcat(oute2pname, top_dir);
+			strcat(oute2pname, PATH_OF_EEPROM_OUT);
+			strcat(oute2pname, "blackhawk_a0_e2p_ePAeLNA.h");
+			bin2h(ine2pname, oute2pname, e2p_name, "w");
+			/* ePAiLNA */
+			memset(ine2pname, 0, 512);
+			memset(oute2pname, 0, 512);
+			memset(e2p_name, 0, 128);
+			strcat(ine2pname, top_bin_dir);
+			strcat(ine2pname, PATH_OF_EEPROM_IN);
+			strcat(ine2pname, chipset);
+			strcat(ine2pname, "/");
+			strlcpy(ine2pname2, ine2pname, 512);
+			strlcpy(ine2pname3, ine2pname, 512);
+			strcat(e2p_name, "BLACKHAWK_A0_E2PImage_ePAiLNA");
+			strcat(ine2pname, "rebb/BLACKHAWK_A0_MT7976_EEPROM_BN25000_ePAiLNA.bin");
+			strcat(oute2pname, top_dir);
+			strcat(oute2pname, PATH_OF_EEPROM_OUT);
+			strcat(oute2pname, "blackhawk_a0_e2p_ePAiLNA.h");
+			bin2h(ine2pname, oute2pname, e2p_name, "w");
+			/* is_bin2h_e2p = 1; b2h is already done */
 		} else
 			printf("unknown chipset = %s\n", chipset);
 

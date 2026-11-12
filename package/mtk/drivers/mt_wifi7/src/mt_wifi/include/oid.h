@@ -32,7 +32,7 @@
 #endif
 
 #include "wlan_tr.h"
-#include "rtmp_chip.h"
+
 /* new types for Media Specific Indications */
 /* Extension channel offset */
 #define EXTCHA_NONE			0
@@ -83,13 +83,7 @@ enum oid_bw {
 /*#define MAX_NUM_OF_CHS					49 */ /* 14 channels @2.4G +  12@UNII + 4 @MMAC + 11 @HiperLAN2 + 7 @Japan + 1 as NULL terminationc */
 /*#define MAX_NUM_OF_CHS				54 */ /* 14 channels @2.4G +  12@UNII(lower/middle) + 16@HiperLAN2 + 11@UNII(upper) + 0 @Japan + 1 as NULL termination */
 #define MAX_NUMBER_OF_EVENT				10	/* entry # in EVENT table */
-
-
-#if defined(MT7986) || defined(MT7916) || defined(MT7981) || defined(MT7990) || defined(MT7992) || defined(MT7993)
 #define MAX_NUMBER_OF_ACL				129
-#else
-#define MAX_NUMBER_OF_ACL				64
-#endif /* MT7986 || MT7916 || MT7981  */
 
 #define MAX_LENGTH_OF_SUPPORT_RATES		12	/* 1, 2, 5.5, 11, 6, 9, 12, 18, 24, 36, 48, 54 */
 #define MAX_NUMBER_OF_DLS_ENTRY			4
@@ -111,6 +105,7 @@ enum oid_bw {
 #define RT_FT_NEIGHBOR_RESPONSE				0x0410
 #define RT_FT_ACTION_FORWARD				0x0411
 #endif /* DOT11R_FT_SUPPORT */
+
 /* */
 /* IEEE 802.11 OIDs */
 /* */
@@ -212,7 +207,6 @@ enum oid_bw {
 #endif /* OCE_FILS_SUPPORT */
 #endif /* DOT1X_SUPPORT */
 
-#define	RT_OID_DEVICE_NAME							0x0607
 #define	RT_OID_VERSION_INFO							0x0608
 #define	OID_802_11_BSSID_LIST						0x0609
 #define	OID_802_3_CURRENT_ADDRESS					0x060A
@@ -1108,22 +1102,15 @@ typedef struct GNU_PACKED _channel_info {
 #ifdef MAP_R2
 	UINT32	edcca;
 #endif
+#ifndef OLD_CHBUSY_TIME
+	UINT32 cca_time;
+#endif
 } CHANNEL_INFO, *PCHANNEL_INFO;
 
-typedef struct _channel_info_basic {
-        UINT8 channel;
-        UINT8 channel_idx;
-} CHANNEL_INFO_BASIC, *PCHANNEL_INFO_BASIC;
-
-struct channel_list_basic {
-        CHANNEL_INFO_BASIC ChList[MAX_NUM_OF_CHANNELS];
-        UINT8 ChListNum;
-};
 
 struct msg_channel_list {
 	CHANNEL_INFO CHANNELLIST[60];
 };
-
 typedef struct GNU_PACKED offchannel_param {
 	UCHAR channel[MAX_AWAY_CHANNEL];
 	UCHAR scan_type[MAX_AWAY_CHANNEL];
@@ -1264,7 +1251,6 @@ typedef struct _RT_802_11_MAC_ENTRY {
 	CHAR AvgRssi1;
 	CHAR AvgRssi2;
 	CHAR AvgRssi3;
-	UCHAR AvgSnr;
 	UINT32 ConnectedTime;
 	union _HTTRANSMIT_SETTING TxRate;
 	UINT32 LastRxRate;
@@ -1275,14 +1261,7 @@ typedef struct _RT_802_11_MAC_ENTRY {
 	SHORT SoundingRespSnr[3];			/* SNR from Sounding Response. Units=0.25 dB. 22 dB offset removed */
 	/*	SHORT TxPER;	*/					/* TX PER over the last second. Percent */
 	/*	SHORT reserved;*/
-	UINT32					EncryMode;
-	UINT32					AuthMode;
 } RT_802_11_MAC_ENTRY, *PRT_802_11_MAC_ENTRY;
-
-typedef struct _RT_802_11_MAC_TABLE {
-       ULONG Num;
-       RT_802_11_MAC_ENTRY Entry[544];
-} RT_802_11_MAC_TABLE, *PRT_802_11_MAC_TABLE;
 
 #ifdef DOT11_N_SUPPORT
 #ifdef TXBF_SUPPORT
@@ -1353,6 +1332,7 @@ typedef struct _OID_BACAP_STRUC {
 
 typedef struct _RT_802_11_ACL_ENTRY {
 	UCHAR Addr[MAC_ADDR_LEN];
+	USHORT AddrLength;
 	USHORT Rsv;
 #ifdef ACL_BLK_COUNT_SUPPORT
 	ULONG Reject_Count;
@@ -1725,11 +1705,6 @@ struct security_type {
 	UINT8 encryp_type;
 };
 
-struct security_type_new {
-	UINT32 ifindex;
-	UINT32 auth_mode;
-	UINT32 encryp_type;
-};
 struct wnm_req_data {
 	UINT32 ifindex;
 	UCHAR peer_mac_addr[6];
@@ -2249,7 +2224,7 @@ enum vendor_ie_subcmd_oid {
 #define AFC_STOP_EVENT							0x09BC
 #endif /*CONFIG_6G_AFC_SUPPORT*/
 
-#define OID_GET_CHANNEL_LIST                                   0x09C0
+
 #ifdef ACS_CTCC_SUPPORT
 #define OID_802_11_GET_ACS_CHANNEL_SCORE                0x2014
 

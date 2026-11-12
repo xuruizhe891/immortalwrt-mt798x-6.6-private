@@ -56,15 +56,6 @@ struct _RTMP_ADAPTER;
 /*   it's not allowed in Linux USB sub-system to do it ( because of sleep issue when */
 /*  submit to ctrl pipe). So we need a wrapper function to take care it. */
 
-#ifdef RTMP_TIMER_TASK_SUPPORT
-typedef VOID(
-	*RTMP_TIMER_TASK_HANDLE) (
-		IN PVOID SystemSpecific1,
-		IN PVOID FunctionContext,
-		IN PVOID SystemSpecific2,
-		IN PVOID SystemSpecific3);
-#endif /* RTMP_TIMER_TASK_SUPPORT */
-
 typedef struct _RALINK_TIMER_STRUCT {
 	RTMP_OS_TIMER TimerObj;	/* Ndis Timer object */
 	BOOLEAN Valid;		/* Set to True when call RTMPInitTimer */
@@ -76,9 +67,6 @@ typedef struct _RALINK_TIMER_STRUCT {
 	void *pAd;
 	void *ph_dev;
 	NDIS_SPIN_LOCK *timer_lock;
-#ifdef RTMP_TIMER_TASK_SUPPORT
-	RTMP_TIMER_TASK_HANDLE handle;
-#endif				/* RTMP_TIMER_TASK_SUPPORT */
 	VOID *pCaller;
 } RALINK_TIMER_STRUCT, *PRALINK_TIMER_STRUCT;
 
@@ -87,136 +75,6 @@ typedef struct _TIMER_FUNC_CONTEXT {
 	struct wifi_dev *wdev;
 	UCHAR BandIdx;
 } TIMER_FUNC_CONTEXT, *PTIMER_FUNC_CONTEXT;
-
-
-#ifdef RTMP_TIMER_TASK_SUPPORT
-typedef struct _RTMP_TIMER_TASK_ENTRY_ {
-	RALINK_TIMER_STRUCT *pRaTimer;
-	struct _RTMP_TIMER_TASK_ENTRY_ *pNext;
-} RTMP_TIMER_TASK_ENTRY;
-
-#define TIMER_QUEUE_SIZE_MAX	128
-typedef struct _RTMP_TIMER_TASK_QUEUE_ {
-	unsigned int status;
-	unsigned char *pTimerQPoll;
-	RTMP_TIMER_TASK_ENTRY *pQPollFreeList;
-	RTMP_TIMER_TASK_ENTRY *pQHead;
-	RTMP_TIMER_TASK_ENTRY *pQTail;
-} RTMP_TIMER_TASK_QUEUE;
-
-
-INT RtmpTimerQThread(ULONG Context);
-
-
-RTMP_TIMER_TASK_ENTRY *RtmpTimerQInsert(
-	IN struct _RTMP_ADAPTER *pAd,
-	IN RALINK_TIMER_STRUCT *pTimer);
-
-BOOLEAN RtmpTimerQRemove(
-	IN struct _RTMP_ADAPTER *pAd,
-	IN RALINK_TIMER_STRUCT *pTimer);
-
-void RtmpTimerQExit(struct _RTMP_ADAPTER *pAd);
-void RtmpTimerQInit(struct _RTMP_ADAPTER *pAd);
-
-#ifdef LINUX
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0))
-#define BUILD_TIMER_FUNCTION(_func) \
-	void rtmp_timer_##_func(struct timer_list *_timer) \
-	{ \
-		PRALINK_TIMER_STRUCT _pTimer = from_timer(_pTimer, _timer, _timer); \
-		RTMP_TIMER_TASK_ENTRY *_pQNode; \
-		RTMP_ADAPTER *_pAd; \
-		\
-		_pTimer->handle = _func; \
-		_pAd = (RTMP_ADAPTER *)_pTimer->pAd; \
-		if (_pAd) {\
-			_pQNode = RtmpTimerQInsert(_pAd, _pTimer); \
-			if ((_pQNode == NULL) && (_pAd->TimerQ.status & RTMP_TASK_CAN_DO_INSERT)) \
-				RTMP_OS_Add_Timer(&_pTimer->TimerObj, OS_HZ); \
-		} else \
-			RTMP_OS_Add_Timer(&_pTimer->TimerObj, OS_HZ); \
-	}
-#else
-#define BUILD_TIMER_FUNCTION(_func) \
-	void rtmp_timer_##_func(unsigned long data) \
-	{ \
-		PRALINK_TIMER_STRUCT	_pTimer = (PRALINK_TIMER_STRUCT)data; \
-		RTMP_TIMER_TASK_ENTRY	*_pQNode; \
-		RTMP_ADAPTER *_pAd; \
-		\
-		_pAd = (RTMP_ADAPTER *)_pTimer->pAd; \
-		if (_pAd && IS_ASIC_CAP(_pAd, fASIC_CAP_MGMT_TIMER_TASK)) { \
-			_pTimer->handle = _func; \
-			_pQNode = RtmpTimerQInsert(_pAd, _pTimer); \
-			if ((_pQNode == NULL) && (_pAd->TimerQ.status & RTMP_TASK_CAN_DO_INSERT)) \
-				RTMP_OS_Add_Timer(&_pTimer->TimerObj, OS_HZ); \
-		} else { \
-			_func(NULL, (PVOID) _pTimer->cookie, NULL, _pTimer); \
-			if (_pTimer->Repeat) \
-				RTMP_OS_Add_Timer(&_pTimer->TimerObj, _pTimer->TimerValue); \
-		}\
-	}
-#endif
-#else /* LINUX */
-#define BUILD_TIMER_FUNCTION(_func)			\
-	void rtmp_timer_##_func(unsigned long data)	\
-{																			\
-		PRALINK_TIMER_STRUCT	_pTimer = (PRALINK_TIMER_STRUCT)data;\
-		RTMP_TIMER_TASK_ENTRY	*_pQNode;			\
-		RTMP_ADAPTER			*_pAd;			\
-									\
-		_pAd = (RTMP_ADAPTER *)_pTimer->pAd;			\
-		if (IS_ASIC_CAP(_pAd, fASIC_CAP_MGMT_TIMER_TASK)) {	\
-			_pTimer->handle = _func;			\
-			_pQNode = RtmpTimerQInsert(_pAd, _pTimer);	\
-			if ((_pQNode == NULL) &&			\
-			(_pAd->TimerQ.status & RTMP_TASK_CAN_DO_INSERT))\
-				RTMP_OS_Add_Timer(&_pTimer->TimerObj, OS_HZ);\
-		} else {\
-			_func(NULL, (PVOID) _pTimer->cookie, NULL, _pTimer);\
-			if (_pTimer->Repeat)				\
-				RTMP_OS_Add_Timer(&_pTimer->TimerObj,	\
-					_pTimer->TimerValue);		\
-		} \
-}
-#endif /* NONE */
-#else /* !RTMP_TIMER_TASK_SUPPORT */
-#ifdef LINUX
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4,19,0))
-#define BUILD_TIMER_FUNCTION(_func)										\
-void rtmp_timer_##_func(struct timer_list *_timer)										\
-{																			\
-	PRALINK_TIMER_STRUCT	pTimer = from_timer(pTimer,_timer,TimerObj);				\
-																			\
-	_func(NULL, (PVOID) pTimer->cookie, NULL, pTimer); 							\
-	if (pTimer->Repeat)														\
-		RTMP_OS_Add_Timer(&pTimer->TimerObj, pTimer->TimerValue);			\
-}
-#else
-#define BUILD_TIMER_FUNCTION(_func)										\
-	void rtmp_timer_##_func(unsigned long data)										\
-	{																			\
-		PRALINK_TIMER_STRUCT	pTimer = (PRALINK_TIMER_STRUCT) data;				\
-		\
-		_func(NULL, (PVOID) pTimer->cookie, NULL, pTimer);							\
-		if (pTimer->Repeat)														\
-			RTMP_OS_Add_Timer(&pTimer->TimerObj, pTimer->TimerValue);			\
-	}
-#endif
-#else /* LINUX */
-#define BUILD_TIMER_FUNCTION(_func)					\
-	void rtmp_timer_##_func(unsigned long data)			\
-	{								\
-		PRALINK_TIMER_STRUCT	pTimer = (PRALINK_TIMER_STRUCT) data;\
-		\
-		_func(NULL, (PVOID) pTimer->cookie, NULL, pTimer);	\
-		if (pTimer->Repeat)					\
-			RTMP_OS_Add_Timer(&pTimer->TimerObj,		\
-				pTimer->TimerValue);			\
-	}
-#endif /* NONE */
-#endif /* RTMP_TIMER_TASK_SUPPORT */
 
 DECLARE_TIMER_FUNCTION(MlmePeriodicExecTimer);
 DECLARE_TIMER_FUNCTION(MlmeRssiReportExec);
@@ -356,6 +214,10 @@ DECLARE_TIMER_FUNCTION(ser_l1_timeout);
 #ifdef CFG_SUPPORT_CSI
 DECLARE_TIMER_FUNCTION(csi_report_timer_handle);
 #endif
+
+#ifdef RT_CFG80211_SUPPORT
+#endif
+
 
 #endif /* __RTMP_TIMER_H__ */
 

@@ -60,7 +60,6 @@ typedef VOID	pregs;
  *	OS Specific definitions and data structures
  ***********************************************************************************/
 typedef void				*PPCI_DEV;
-typedef void				*PNET_DEV;
 typedef void				*PNDIS_PACKET;
 typedef char				NDIS_PACKET;
 typedef PNDIS_PACKET		* PPNDIS_PACKET;
@@ -133,30 +132,6 @@ enum {
  ***********************************************************************************/
 
 /***********************************************************************************
- *	OS file operation related data structure definitions
- ***********************************************************************************/
-typedef VOID *			RTMP_OS_FD;
-
-#define IS_FILE_OPEN_ERR(_fd)	RtmpOsFileIsErr((_fd))
-
-#ifndef O_RDONLY
-#define O_RDONLY			RTMP_FILE_RDONLY
-#endif /* O_RDONLY */
-
-#ifndef O_WRONLY
-#define O_WRONLY			RTMP_FILE_WRONLY
-#endif /* O_WRONLY */
-
-#ifndef O_CREAT
-#define O_CREAT				RTMP_FILE_CREAT
-#endif /* O_CREAT */
-
-#ifndef O_TRUNC
-#define O_TRUNC				RTMP_FILE_TRUNC
-#endif /* O_TRUNC */
-
-
-/***********************************************************************************
  *	OS semaphore related data structure and definitions
  ***********************************************************************************/
 #define RTCMDUp				RtmpOsCmdUp
@@ -188,6 +163,7 @@ typedef VOID *			RTMP_OS_FD;
 #define ATE_KILL_THREAD_PID				RtmpThreadPidKill
 
 typedef INT(*RTMP_OS_TASK_CALLBACK)(ULONG);
+typedef void (*RTMP_OS_SMP_CALLBACK)(void *);
 
 
 /***********************************************************************************
@@ -223,8 +199,6 @@ typedef INT(*RTMP_OS_TASK_CALLBACK)(ULONG);
  * Timer related definitions and data structures.
  **********************************************************************************/
 #define OS_HZ					RtmpOsTickUnitGet()
-
-typedef void (*TIMER_FUNCTION)(ULONG);
 
 #define OS_WAIT					RtmpOsWait
 
@@ -277,10 +251,6 @@ struct os_cookie {
 	RTMP_NET_TASK_STRUCT	rx1_done_task;
 #endif /* RTMP_MAC_PCI */
 
-#ifdef UAPSD_SUPPORT
-	RTMP_NET_TASK_STRUCT	uapsd_eosp_sent_task;
-#endif /* UAPSD_SUPPORT */
-
 
 	RTMP_OS_PID				apd_pid; /*802.1x daemon pid */
 	unsigned long			apd_pid_nr;
@@ -291,8 +261,8 @@ struct os_cookie {
 	unsigned long			IappPid_nr;
 #endif /* IAPP_SUPPORT */
 #endif /* CONFIG_AP_SUPPORT */
-	INT						ioctl_if_type;
-	INT					ioctl_if;
+	UINT						ioctl_if_type;
+	UINT					ioctl_if;
 };
 
 typedef struct os_cookie	*POS_COOKIE;
@@ -327,18 +297,7 @@ typedef struct os_cookie	*POS_COOKIE;
 /*#ifdef RTMP_MAC_PCI*/
 #define size_t						ULONG
 
-#define pci_enable_msi		RtmpOsPciMsiEnable
-#define pci_disable_msi		RtmpOsPciMsiDisable
-
-#define PCI_ALLOC_CONSISTENT(_pci_dev, _size, _ptr)							\
-	pci_alloc_consistent(_pci_dev, _size, _ptr)
-
-#define PCI_FREE_CONSISTENT(_pci_dev, _size, _virtual_addr, _physical_addr)	\
-	pci_free_consistent(_pci_dev, _size, _virtual_addr, _physical_addr)
 /*#endif RTMP_MAC_PCI*/
-
-#define DEV_ALLOC_SKB(_pAd, _Pkt, _length)									\
-	(_Pkt = RtmpOSNetPktAlloc(_pAd, _length))
 
 /*
  * ULONG
@@ -406,7 +365,6 @@ typedef struct os_cookie	*POS_COOKIE;
 
 #define RTMP_OS_NETDEV_GET_PHYADDR	RtmpOsNetDevGetPhyAddr
 #define SET_OS_PKT_NETDEV			RtmpOsSetPktNetDev
-#define RTMP_OS_NETDEV_GET_DEVNAME	RtmpOsGetNetDevName
 #define RTMP_OS_NETDEV_SET_TYPE		RtmpOsSetNetDevType
 #define RTMP_OS_NETDEV_SET_TYPE_MONITOR		RtmpOsSetNetDevTypeMonitor
 
@@ -416,7 +374,7 @@ typedef struct os_cookie	*POS_COOKIE;
 #define PACKET_TO_QUEUE_ENTRY(pPacket) \
 	(PQUEUE_ENTRY)(pPacket)
 
-#define RTMP_OS_NETDEV_STATE_RUNNING(_pNetDev)	(RtmpOSNetDevIsUp(_pNetDev) == TRUE)
+#define RTMP_OS_NETDEV_STATE_RUNNING(_pNetDev)	(mt_os_net_dev_is_up(_pNetDev) == TRUE)
 
 #define RELEASE_NDIS_PACKET(_pReserved, _pPacket, _Status)				\
 	{																		\

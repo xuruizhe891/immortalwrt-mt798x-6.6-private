@@ -411,7 +411,8 @@ typedef struct _RA_PHY_CFG_T {
 	UINT_8  MCS;
 	UINT_8  VhtNss;
 	UINT_8  he_ltf;
-	UINT_8  aucReserve[3];
+	UINT_8  u1AC;
+	UINT_8  aucReserve[2];
 } RA_PHY_CFG_T;
 
 typedef struct _RA_ENTRY_INFO_T {
@@ -1023,6 +1024,8 @@ typedef enum {
 	RA_PARAM_AUTO_RATE = 20,
 	RA_PARAM_UL_AUTO_RATE = 21,
 	RA_PARAM_SPE_UPDATE = 22,
+	RA_PARAM_FIXED_RATE_AC_REG = 24,
+	RA_PARAM_FIXED_RATE_AC_UNREG = 25,
 	RA_PARAM_MAX
 } AUTO_RATE_UPDATE_PARAM;
 
@@ -1424,6 +1427,18 @@ Set_Fixed_Rate_Proc(
 );
 
 INT
+Set_Fixed_Rate_Per_AC_Reg_Proc(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN RTMP_STRING * arg
+);
+
+INT
+Set_Fixed_Rate_Per_AC_UnReg_Proc(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN RTMP_STRING * arg
+);
+
+INT
 Set_Fixed_Rate_WO_STA_Proc(
 	IN struct _RTMP_ADAPTER *pAd,
 	IN RTMP_STRING *arg
@@ -1461,11 +1476,24 @@ Set_Fixed_HE_LT_F(
 	IN	RTMP_STRING * arg
 );
 
+#ifdef RA_PER_STA_MAX_MCS
+INT
+Set_MaxMcs_update(
+	IN	struct _RTMP_ADAPTER	*pAd,
+	IN	RTMP_STRING * arg
+);
+#endif
+
 INT
 Set_Fixed_Mcs_Update(
 	IN	struct _RTMP_ADAPTER	*pAd,
 	IN	RTMP_STRING * arg
 );
+
+INT
+Set_Fixed_Nss_Update(
+	IN	struct _RTMP_ADAPTER *pAd,
+	IN	RTMP_STRING *arg);
 
 INT
 Set_Fixed_VhtNss_Update(
@@ -1557,7 +1585,15 @@ Set_Fixed_Spe_Update(
 	IN	RTMP_STRING * arg
 );
 
-#endif /* DBG */
+INT
+Set_AutoRate_BW_Limited(
+	IN	struct _RTMP_ADAPTER	*pAd,
+	IN	RTMP_STRING * arg
+);
+
+#endif
+
+/* DBG */
 
 INT32
 BssInfoRACommCfgSet(

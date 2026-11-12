@@ -8,7 +8,7 @@
  * information contained herein, in whole or in part, shall be strictly
  * prohibited.
  *
- * Copyright  (C) 2020-2021  MediaTek Inc. All rights reserved.
+ *   (C) 2020-2021  MediaTek Inc. All rights reserved.
  *
  * BY OPENING THIS FILE, RECEIVER HEREBY UNEQUIVOCALLY ACKNOWLEDGES AND AGREES
  * THAT THE SOFTWARE/FIRMWARE AND ITS DOCUMENTATIONS ("MEDIATEK SOFTWARE")
@@ -53,13 +53,13 @@
 
 #define GET_ACT_FRAME_CATEGORY(frmbuf) frmbuf[0]
 #define GET_ACT_FRAME_ACTION(frmbuf) frmbuf[1]
-#define GET_ACT_FRAME_MLD_ADDR(multiie) multiie[6]
+#define GET_ACT_FRAME_MLD_ADDR(multiie) ((UCHAR *)multiie + 6)
 #define GET_ACT_FRAME_LINK_ID(multiie) multiie[14]
 
 UCHAR dft_mscs_desc_ie[] = {
-	IE_WLAN_EXTENSION,
+	EID_EXTENSION,
 	MSCS_DESC_IE_LEN,
-	IE_EXTENSION_ID_MSCS_DESC,
+	EID_EXT_MSCS_DESC,
 	SCS_REQ_TYPE_ADD,
 	0, 0, 0, 0, 0, 0,	/*UP Control, Stream TimeOut*/
 	1, 2, 0, 0		/*Subelements*/
@@ -84,7 +84,7 @@ static UCHAR WFA_OUI[3] = {0x50, 0x6F, 0x9A};
 UCHAR dft_dscp2up_tbl[DSCP_TBL_SIZE] = {
 	0,	0,	0,	0,	0,	0,	0,	0, /* 0 ~ 7  */
 	1,	1,	0,	1,	0,	1,	0,	1, /* 8 ~ 15 */
-	2,	0,	3,	0,	3,	0,	3,	0, /*16 ~ 23 */
+	0,	2,	3,	0,	3,	0,	3,	0, /*16 ~ 23 */
 	4,	4,	4,	4,	4,	4,	4,	4, /*24 ~ 31 */
 	4,	4,	4,	4,	4,	4,	4,	4, /*32 ~ 39 */
 	5,	5,	5,	5,	6,	5,	6,	5, /*40 ~ 47 */
@@ -177,8 +177,7 @@ void QoS_MapIE_Config(PRTMP_ADAPTER pAd, UINT8 bssidx, char *IE, UINT32 IELen)
 		}
 	}
 	/*write CR4 for DSCP user prio mapping table*/
-	if (pmbss->dscp_pri_map_enable)
-		MtCmdSetDscpPri(pAd, pmbss->mbss_idx, INT_MBSSID);
+	MtCmdSetDscpPri(pAd, pmbss->mbss_idx, INT_MBSSID);
 #endif /*DSCP_PRI_SUPPORT*/
 }
 
@@ -556,16 +555,16 @@ INT QoS_send_action_frame(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, struct actio
 	if (category == CATEGORY_PROTECTED_EHT && frm->frm_len > 20) {
 		if (action == EHT_PROT_ACT_EPCS_REQUEST &&
 			frm->frm[3] == 0xFF && frm->frm[5] == 0x6B) {
-			multi_ie = (UCHAR *)&frm->frm[3];
+			multi_ie = (UCHAR *)frm + offsetof(struct action_frm_data, frm) + 3;
 		} else if (action == EHT_PROT_ACT_EPCS_RESPONSE &&
 			frm->frm[5] == 0xFF && frm->frm[7] == 0x6B)
-			multi_ie = (UCHAR *)&frm->frm[5];
+			multi_ie = (UCHAR *)frm + offsetof(struct action_frm_data, frm) + 5;
 
 		if (multi_ie != NULL) {
 			wlan_operate_get_mld_addr(wdev, mld_addr);
-			memcpy(&GET_ACT_FRAME_MLD_ADDR(multi_ie), mld_addr, MAC_ADDR_LEN);
+			memcpy(GET_ACT_FRAME_MLD_ADDR(multi_ie), mld_addr, MAC_ADDR_LEN);
 			if (pEntry)
-				memcpy(&GET_ACT_FRAME_LINK_ID(multi_ie), &pEntry->mlo.link_info.link_id, 1);
+				GET_ACT_FRAME_LINK_ID(multi_ie) = pEntry->mlo.link_info.link_id;
 		}
 		hex_dump_always("EPCS Frame", frm->frm, frm->frm_len);
 	}
@@ -594,76 +593,61 @@ INT QoS_send_action_frame(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, struct actio
 INT receive_qos_action_frame(RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 	const char *peer_mac_addr, UINT channel, const char *frm, ULONG frm_len)
 {
-	char *buf = NULL;
-	struct wapp_event *event = NULL;
+	struct wapp_event event;
 	struct wapp_qos_action_frame *req_data = NULL;
-	UINT16 buflen = 0;
 
 	/*wapp event header+mscs_header len = 24*/
 #ifndef offsetof
 #define offsetof(TYPE, MEMBER)  ((size_t)&((TYPE *)0)->MEMBER)
 #endif
-	if (frm_len > (sizeof(*event) -
+	if (frm_len > (sizeof(event) -
 			offsetof(struct wapp_event, data) -
 			offsetof(struct wapp_qos_action_frame, frm))) {
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
 			"%s, action frame length(%lu) exceed length of wapp_event(%lu).\n",
-			__func__, (offsetof(struct wapp_qos_action_frame, frm) + frm_len), sizeof(*event));
+			__func__, (offsetof(struct wapp_qos_action_frame, frm) + frm_len), sizeof(event));
 		return 1;
 	}
 
-	buflen = sizeof(*event);
-	os_alloc_mem(NULL, (UCHAR **)&buf, buflen);
-	if (!buf) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
-			"alloc memory failed.\n");
-		return 1;
-	}
-	NdisZeroMemory(buf, buflen);
-	event = (struct wapp_event *)buf;
-	event->ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
-	event->event_id = WAPP_QOS_ACTION_FRAME_EVENT;
-	req_data = (struct wapp_qos_action_frame *)&(event->data.qos_frm);
+	NdisZeroMemory(&event, sizeof(event));
+	event.ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
+	event.event_id = WAPP_QOS_ACTION_FRAME_EVENT;
+	req_data = (struct wapp_qos_action_frame *)&(event.data.qos_frm);
 
-	NdisCopyMemory(req_data->src, peer_mac_addr, 6);
-	req_data->frm_len = frm_len;
-	req_data->chan = channel;
+	if (frm_len < (sizeof(event) - 20)) {
+		NdisCopyMemory(req_data->src, peer_mac_addr, 6);
+		req_data->frm_len = frm_len;
+		req_data->chan = channel;
 
-	NdisCopyMemory(req_data->frm, frm, frm_len);
-	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_INFO,
-		"to wapp, src mac:%02x:%02x:%02x:%02x:%02x:%02x, frm_len:%lu, buflen:%d\n",
-		PRINT_MAC(req_data->src), frm_len, buflen);
-	wapp_send_wapp_qry_rsp(pAd, event);
-	os_free_mem(buf);
+		NdisCopyMemory(req_data->frm, frm, frm_len);
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_INFO,
+			"to wapp, src mac:%02x:%02x:%02x:%02x:%02x:%02x, frm_len:%lu\n",
+			PRINT_MAC(req_data->src), frm_len);
+		wapp_send_wapp_qry_rsp(pAd, &event);
+	} else
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
+			"failed to send event to wapp, data len=%lu is too large.\n", frm_len);
 	return 0;
 }
 
 static void indicate_mscs_classifier_parameter(RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 	UCHAR *classifier_parameter_report, ULONG len)
 {
-	char *buf = NULL;
-	struct wapp_event *event = NULL;
+	struct wapp_event event;
 	struct classifier_parameter *req_data = NULL;
-	UINT16 buflen = 0;
 
-	buflen = 6 + sizeof(struct classifier_parameter);
-	os_alloc_mem(NULL, (UCHAR **)&buf, buflen);
-	if (!buf) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
-			"alloc memory failed.\n");
-		return;
-	}
-	NdisZeroMemory(buf, buflen);
-	event = (struct wapp_event *)buf;
-	event->ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
-	event->event_id = WAPP_MSCS_CLASSIFIER_PARAM_EVENT;
-	req_data = (struct classifier_parameter *)&(event->data.qos_frm);
+	NdisZeroMemory(&event, sizeof(event));
+	event.ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
+	event.event_id = WAPP_MSCS_CLASSIFIER_PARAM_EVENT;
+	req_data = (struct classifier_parameter *)&(event.data);
 
-	NdisCopyMemory(req_data, classifier_parameter_report, sizeof(*req_data));
-
-	wapp_send_wapp_qry_rsp(pAd, event);
-
-	os_free_mem(buf);
+	if (len <= (sizeof(event) - offsetof(struct wapp_event, data))) {
+		NdisCopyMemory(req_data, classifier_parameter_report, len);
+		wapp_send_wapp_qry_rsp(pAd, &event);
+	} else
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
+			"failed to send event to wapp, data len=%zu is too large.\n",
+			sizeof(*req_data));
 }
 
 UCHAR QoS_parse_mscs_descriptor_ies(RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
@@ -674,7 +658,7 @@ UCHAR QoS_parse_mscs_descriptor_ies(RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 	UCHAR leftlen = buflen;
 	UCHAR subielen = 0;
 
-	if ((*ptr) == IE_EXTENSION_ID_MSCS_DESC) {
+	if ((*ptr) == EID_EXT_MSCS_DESC) {
 		ptr++;
 		leftlen--;
 	} else
@@ -702,7 +686,7 @@ UCHAR QoS_parse_mscs_descriptor_ies(RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 		indicate_mscs_classifier_parameter(pAd, wdev, (UCHAR *)&cs_param, sizeof(cs_param));
 		return 0;
 	}
-	while ((*ptr) == IE_WLAN_EXTENSION && (*(ptr + 2)) == IE_EXTENSION_ID_TCLAS_MASK) {
+	while ((*ptr) == EID_EXTENSION && (*(ptr + 2)) == EID_EXT_TCLAS_MASK) {
 		subielen = *(ptr + 1);
 		ptr += 2;
 		leftlen -= 2;
@@ -825,8 +809,8 @@ void QoS_PeerRobust_AV_Action(struct _RTMP_ADAPTER *pAd, struct _MLME_QUEUE_ELEM
 			"receive mscs req,Elem_ID =%d, Elem_ID_Ext=%d, mscs_desc->Length =%d!!\n",
 			Elem_ID, Elem_ID_Ext, mscs_desc->Length);
 
-		if  (mscs_desc->ElementID == IE_WLAN_EXTENSION &&
-				mscs_desc->ElementID_Ext == IE_EXTENSION_ID_MSCS_DESC) {
+		if  (mscs_desc->ElementID == EID_EXTENSION &&
+				mscs_desc->ElementID_Ext == EID_EXT_MSCS_DESC) {
 
 			/*check whether mtk prorietary*/
 			ie_len = Elem->MsgLen - LENGTH_802_11 - 3;
@@ -916,10 +900,10 @@ static void Sync_Dabs_Cfg_To_All_Mld_Link(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pE
 	struct mld_entry_t *mld_entry = NULL;
 	int i = 0;
 
-	mt_rcu_read_lock();
-	mld_entry = rcu_dereference(pEntry->mld_entry);
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 	if (!mld_entry) {
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
 		"ERROR, mld_entry=NULL\n");
 		return;
@@ -933,7 +917,7 @@ static void Sync_Dabs_Cfg_To_All_Mld_Link(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pE
 
 		entry_ptr->dabs_cfg = pEntry->dabs_cfg;
 	}
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 }
 #endif
@@ -1155,27 +1139,22 @@ INT Set_Dabs_Drop_Thre_Proc(PRTMP_ADAPTER pAd, char *arg)
 void indicate_vendor_spec_tclas_elment(RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 	UCHAR *vend_spec_classifier_para_report, ULONG len)
 {
-	char *buf = NULL;
-	struct wapp_event *event = NULL;
+	struct wapp_event event;
 	struct wapp_vend_spec_classifier_para_report *req_data = NULL;
-	UINT16 buflen = 0;
 
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_INFO, "--->\n");
-	buflen = 6 + sizeof(struct wapp_vend_spec_classifier_para_report);
-	os_alloc_mem(NULL, (UCHAR **)&buf, buflen);
-	if (!buf) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
-			"alloc memory failed.\n");
-		return;
-	}
-	NdisZeroMemory(buf, buflen);
-	event = (struct wapp_event *)buf;
-	event->ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
-	event->event_id = WAPP_VEND_SPEC_UP_TUPLE_EVENT;
-	req_data = (struct wapp_vend_spec_classifier_para_report *)&(event->data.qos_frm);
-	NdisCopyMemory(req_data, vend_spec_classifier_para_report, sizeof(*req_data));
-	wapp_send_wapp_qry_rsp(pAd, event);
-	os_free_mem(buf);
+
+	NdisZeroMemory(&event, sizeof(event));
+	event.ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
+	event.event_id = WAPP_VEND_SPEC_UP_TUPLE_EVENT;
+	req_data = (struct wapp_vend_spec_classifier_para_report *)&(event.data);
+	if (len < (sizeof(event) - offsetof(struct wapp_event, data))) {
+		NdisCopyMemory(req_data, vend_spec_classifier_para_report, len);
+		wapp_send_wapp_qry_rsp(pAd, &event);
+	} else
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
+			"failed to send event to wapp, data len=%zu is too large.\n",
+			sizeof(*req_data));
 }
 
 void QoS_send_mscs_rsp(struct _RTMP_ADAPTER *pAd, UINT16 wcid, UINT8 Dialogtoken,
@@ -1235,17 +1214,17 @@ void QoS_send_mscs_rsp(struct _RTMP_ADAPTER *pAd, UINT16 wcid, UINT8 Dialogtoken
 			return;
 		}
 		mscs_desc = (struct _MSCS_DESC *)mscs_propri_tclas;
-		mscs_desc->ElementID = IE_WLAN_EXTENSION;
+		mscs_desc->ElementID = EID_EXTENSION;
 		mscs_desc->Length = ie_len - 2;
-		mscs_desc->ElementID_Ext = IE_EXTENSION_ID_MSCS_DESC;
+		mscs_desc->ElementID_Ext = EID_EXT_MSCS_DESC;
 		mscs_desc->ReqType = SCS_REQ_TYPE_REMOVE;
 		mscs_desc->StreamTimeOut = STREAM_TIMEOUT;
 
 		ptclas_elem = (PTCLAS_ELEM)((UCHAR *)mscs_propri_tclas + sizeof(MSCS_DESC));
-		ptclas_elem->ElementID = IE_WLAN_EXTENSION;/*fill tclas ie*/
+		ptclas_elem->ElementID = EID_EXTENSION;/*fill tclas ie*/
 		ptclas_elem->Length =
 			sizeof(TCLAS_ELEM) + sizeof(FRAME_CLASS_TYPE_4_ipv4) - 2; /*len*/
-		ptclas_elem->UP_or_ElementID_Ext = IE_EXTENSION_ID_TCLAS_MASK;
+		ptclas_elem->UP_or_ElementID_Ext = EID_EXTENSION;
 
 		classtype_ipv4 =
 			(PFRAME_CLASS_TYPE_4_ipv4)((UCHAR *)ptclas_elem + sizeof(TCLAS_ELEM));
@@ -1293,8 +1272,8 @@ BOOLEAN QoS_mtk_prop_mscs_ies_parse(struct _RTMP_ADAPTER *pAd,
 			"frame len error\n");
 		return FALSE;
 	}
-	if ((ptclas_elem->ElementID != IE_WLAN_EXTENSION) ||
-		(ptclas_elem->UP_or_ElementID_Ext) != IE_EXTENSION_ID_TCLAS_MASK) {
+	if ((ptclas_elem->ElementID != EID_EXTENSION) ||
+		(ptclas_elem->UP_or_ElementID_Ext) != EID_EXT_TCLAS_MASK) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
 			"tclas ie error\n");
 		return FALSE;

@@ -45,7 +45,7 @@ VOID CFG80211_SwitchTxChannel(RTMP_ADAPTER *pAd, ULONG Data)
 	if (RTMP_CFG80211_HOSTAPD_ON(pAd))
 		return;
 
-	if (pObj->ioctl_if < 0 || pObj->ioctl_if >= MAX_BEACON_NUM) {
+	if (pObj->ioctl_if >= MAX_BEACON_NUM) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
 			"invalid ioctl_if:%d\n", pObj->ioctl_if);
 		return;
@@ -102,7 +102,8 @@ VOID CFG80211_SyncPacketWpsIe(RTMP_ADAPTER *pAd, VOID *pData, ULONG dataLen, UIN
 
 #endif /*DISABLE_HOSTAPD_PROBE_RESP */
 
-BOOLEAN CFG80211_SyncBssWmmCap(RTMP_ADAPTER *pAd, UINT mbss_idx, VOID *pData, ULONG dataLen)
+BOOLEAN CFG80211_SyncBssWmmCap(
+	RTMP_ADAPTER *pAd, UINT mbss_idx, struct mt_priv_ops_beacon *pBeacon)
 {
 	const UINT WFA_OUI = 0x0050F2;
 	const UCHAR WMM_OUI_TYPE = 0x2;
@@ -111,7 +112,7 @@ BOOLEAN CFG80211_SyncBssWmmCap(RTMP_ADAPTER *pAd, UINT mbss_idx, VOID *pData, UL
 	UCHAR i;
 	struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[mbss_idx].wdev;
 
-	wmm_ie = (UCHAR *)cfg80211_find_vendor_ie(WFA_OUI, WMM_OUI_TYPE, pData, dataLen);
+	wmm_ie = (UCHAR *)cfg80211_find_vendor_ie(WFA_OUI, WMM_OUI_TYPE, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
 	if (wmm_ie != NULL) {
 		wdev->bWmmCapable = TRUE;
 		pBssEdca = wlan_config_get_ht_edca(wdev);
@@ -140,7 +141,8 @@ BOOLEAN CFG80211_SyncBssWmmCap(RTMP_ADAPTER *pAd, UINT mbss_idx, VOID *pData, UL
 
 #define QOS_INFO_OFFSET 8
 #define UAPSD_ENABLE 0x80
-VOID CFG80211_SyncBssUAPSDCap(RTMP_ADAPTER *pAd, UINT mbss_idx, VOID *pData, ULONG dataLen)
+VOID CFG80211_SyncBssUAPSDCap(
+	RTMP_ADAPTER *pAd, UINT mbss_idx, struct mt_priv_ops_beacon *pBeacon)
 {
 	const UINT WFA_OUI = 0x0050F2;
 	const UCHAR WMM_OUI_TYPE = 0x2;
@@ -148,7 +150,7 @@ VOID CFG80211_SyncBssUAPSDCap(RTMP_ADAPTER *pAd, UINT mbss_idx, VOID *pData, ULO
 	UCHAR qos_info = 0;
 	struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[mbss_idx].wdev;
 
-	wmm_ie = (UCHAR *)cfg80211_find_vendor_ie(WFA_OUI, WMM_OUI_TYPE, pData, dataLen);
+	wmm_ie = (UCHAR *)cfg80211_find_vendor_ie(WFA_OUI, WMM_OUI_TYPE, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
 	if (wmm_ie != NULL) {
 		qos_info = wmm_ie[QOS_INFO_OFFSET];
 
@@ -195,7 +197,7 @@ BOOLEAN CFG80211_SyncPacketWmmIe(RTMP_ADAPTER *pAd, VOID *pData, ULONG dataLen)
 }
 #endif /* CONFIG_AP_SUPPORT */
 
-#if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_SAE_SUPPORT) || defined(CCN67_SPLIT_MAC_SUPPORT)
+#if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_SAE_SUPPORT)
 VOID CFG80211_AuthRespHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG Data)
 {
 	BSS_STRUCT *pMbss = NULL;
@@ -203,6 +205,10 @@ VOID CFG80211_AuthRespHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG Data)
 	struct ieee80211_mgmt *mgmt = NULL;
 	MLME_QUEUE_ELEM *mlme_entry = NULL;
 	UINT8 apidx = 0;
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 0, 0) <= CFG_CFG80211_VERSION)
+	UINT8 *ml_ie = NULL;
+	struct wpa_mlo_ie_parse *auth_ml_info = NULL;
+#endif
 
 	if (!pData) {
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_ERROR,
@@ -219,6 +225,10 @@ VOID CFG80211_AuthRespHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG Data)
 		"[cfg80211] send auth resp to "MACSTR" (alg=%d, transaction=%d, status=%d)...\n",
 		MAC2STR(mgmt->da), mgmt->u.auth.auth_alg, mgmt->u.auth.auth_transaction, mgmt->u.auth.status_code);
 
+	if (mgmt->u.auth.status_code != 0 && mgmt->u.auth.status_code != 126 &&
+			mgmt->u.auth.status_code != 127)
+		record_connect_info(pAd, mgmt->da, mgmt->u.auth.status_code, TRUE);
+
 	if (MlmeEnqueueWithWdev(pAd, AUTH_FSM, AUTH_FSM_HOSTAPD_AUTH_RSP,
 					Data, pData, 0, wdev, TRUE, &mlme_entry)) {
 		RTMP_MLME_HANDLER(pAd);
@@ -230,6 +240,20 @@ VOID CFG80211_AuthRespHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG Data)
 	else
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_ERROR, "enq fail\n");
 
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 0, 0) <= CFG_CFG80211_VERSION)
+
+	ml_ie = pAd->ApCfg.MBSSID[0].wdev.hostapd_peer_ml_ie;
+	auth_ml_info = (struct wpa_mlo_ie_parse *)&ml_ie[MAC_ADDR_LEN + MAC_ADDR_LEN];
+	if (os_cmp_mem(mgmt->da, auth_ml_info->ml_addr, ETH_ALEN) == 0 &&
+		auth_ml_info->valid == 1 && auth_ml_info->profiles[0].mac_addr_present == 1) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_INFO,
+		"da addr: "MACSTR"\n", MAC2STR(mgmt->da));
+		os_move_mem(mgmt->da, auth_ml_info->profiles[0].addr, MAC_ADDR_LEN);
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_INFO,
+		"replace setuplink addr(da): "MACSTR"\n", MAC2STR(mgmt->da));
+	}
+
+#endif
 	return;
 }
 
@@ -261,6 +285,8 @@ VOID CFG80211_AssocRespHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG Data)
 			"[cfg80211] send assoc resp to "MACSTR" (status=%d)...\n",
 			MAC2STR(mgmt->da), mgmt->u.assoc_resp.status_code);
 
+	if (mgmt->u.auth.status_code)
+		record_connect_info(pAd, mgmt->da, mgmt->u.assoc_resp.status_code, TRUE);
 	pMbss = &pAd->ApCfg.MBSSID[apidx];
 	wdev = &pMbss->wdev;
 	if (!wdev) {
@@ -292,6 +318,7 @@ NDIS_STATUS CFG80211_LEGACY_BtmReqHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG 
 	BSS_STRUCT *pMbss = NULL;
 	struct wifi_dev *wdev = NULL;
 	struct ieee80211_mgmt *mgmt = NULL;
+	MAC_TABLE_ENTRY *pEntry = NULL;
 	UINT i = 0;
 	UINT url_len = 0;
 	ULONG bss_index = 0;
@@ -323,6 +350,13 @@ NDIS_STATUS CFG80211_LEGACY_BtmReqHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG 
 	if (!wdev) {
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_MGMT, DBG_LVL_ERROR,
 			"wdev is null\n");
+		return NDIS_STATUS_FAILURE;
+	}
+
+	pEntry = MacTableLookup(pAd, mgmt->da);
+	if (!pEntry) {
+		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_MGMT, DBG_LVL_ERROR,
+			"pEntry is null\n");
 		return NDIS_STATUS_FAILURE;
 	}
 
@@ -365,10 +399,15 @@ NDIS_STATUS CFG80211_LEGACY_BtmReqHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG 
 				"url_len is invalid\n");
 			return NDIS_STATUS_FAILURE;
 		}
+		if (i + 1 + url_len >= Data) {
+			MTWF_DBG(pAd, DBG_CAT_TX, CATTX_MGMT, DBG_LVL_ERROR,
+				"url_len exceed Frame Len\n");
+			return NDIS_STATUS_FAILURE;
+	}
 		i += 1 + url_len; /* Skip URL length and url */
 		if (i >= Data) {
 			MTWF_DBG(pAd, DBG_CAT_TX, CATTX_MGMT, DBG_LVL_ERROR,
-				"url_len exceed Frame Len\n");
+				"index 'i' exceeds payload length\n");
 			return NDIS_STATUS_FAILURE;
 		} else if (pref && (pPayload->variable[i] != IE_RRM_NEIGHBOR_REP)
 				&& (pPayload->variable[i] != IE_VENDOR_SPECIFIC)) {
@@ -380,6 +419,7 @@ NDIS_STATUS CFG80211_LEGACY_BtmReqHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG 
 
 	while (pPayload->variable[i] == IE_RRM_NEIGHBOR_REP) {
 		struct NEIGHBOR_REPORT_INFO *pNei_payload = NULL;
+		RRM_BSSID_INFO BssidInfo;
 		UCHAR Nei_len = 0;
 
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_MGMT, DBG_LVL_NOTICE,
@@ -436,6 +476,26 @@ NDIS_STATUS CFG80211_LEGACY_BtmReqHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG 
 		if (pNei_payload->phy_type == 0)
 			pNei_payload->phy_type = pBssEntry->CondensedPhyType;
 
+		BssidInfo.word = 0;
+		BssidInfo.field.APReachAble = 3;
+		BssidInfo.field.Security = RRM_CheckBssAndStaSecurityMatch(pAd, pEntry, pBssEntry);
+		/* Report AP has same authenticator as the AP. */
+		BssidInfo.field.KeyScope = 0;
+		BssidInfo.field.SpectrumMng = (pBssEntry->CapabilityInfo & (1 << 8)) ? 1 : 0;
+		BssidInfo.field.Qos = (pBssEntry->CapabilityInfo & (1 << 9)) ? 1 : 0;
+		BssidInfo.field.APSD = (pBssEntry->CapabilityInfo & (1 << 11)) ? 1 : 0;
+		BssidInfo.field.RRM = (pBssEntry->CapabilityInfo & RRM_CAP_BIT) ? 1 : 0;
+		BssidInfo.field.DelayBlockAck = (pBssEntry->CapabilityInfo & (1 << 14)) ? 1 : 0;
+		BssidInfo.field.ImmediateBA = (pBssEntry->CapabilityInfo & (1 << 15)) ? 1 : 0;
+		BssidInfo.field.MobilityDomain = (pBssEntry->bHasMDIE) ? 1 : 0;
+		BssidInfo.field.HT = HAS_HT_CAPS_EXIST(pBssEntry->ie_exists) ? 1 : 0;
+#ifdef DOT11_VHT_AC
+		BssidInfo.field.VHT = HAS_VHT_CAPS_EXIST(pBssEntry->ie_exists) ? 1 : 0;
+#endif /* DOT11_VHT_AC */
+#ifdef DOT11_HE_AX
+		BssidInfo.field.HE = HAS_HE_CAPS_EXIST(pBssEntry->ie_exists) ? 1 : 0;
+#endif /*DOT11_HE_AX*/
+		pNei_payload->bssid_info = cpu2le32(BssidInfo.word);
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_MGMT, DBG_LVL_NOTICE,
 			"Neighbor Report Entriy->Bssid="MACSTR
 			", BssidInfo=%u, Op_Class=%d, Channel=%d, Phy_Tpye=%d\n",
@@ -473,7 +533,11 @@ NDIS_STATUS CFG80211_LEGACY_BtmReqHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG 
 		return NDIS_STATUS_FAILURE;
 	}
 #endif /* MBO_SUPPORT */
-
+	if (pEntry) {
+		pEntry->BTMSent = TRUE;
+		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_MGMT, DBG_LVL_NOTICE,
+				"BTMSent %d\n", pEntry->BTMSent);
+	}
 	return NDIS_STATUS_SUCCESS;
 }
 
@@ -617,6 +681,7 @@ VOID mlo_neighbor_per_sta_profie_clear(
 NDIS_STATUS CFG80211_MLO_BtmReqHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG Data)
 {
 	struct BSS_TM_REQ *pPayload = NULL;
+	MAC_TABLE_ENTRY *pEntry = NULL;
 	BSS_ENTRY *pBssEntry = NULL;
 	BSS_TABLE *ScanTab = NULL;
 	BSS_STRUCT *pMbss = NULL;
@@ -654,6 +719,13 @@ NDIS_STATUS CFG80211_MLO_BtmReqHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG Dat
 	if (!wdev) {
 		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BTM, DBG_LVL_ERROR,
 			"wdev is null\n");
+		return NDIS_STATUS_FAILURE;
+	}
+
+	pEntry = MacTableLookup(pAd, mgmt->da);
+	if (!pEntry) {
+		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BTM, DBG_LVL_ERROR,
+			"pEntry is null\n");
 		return NDIS_STATUS_FAILURE;
 	}
 
@@ -744,6 +816,7 @@ NDIS_STATUS CFG80211_MLO_BtmReqHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG Dat
 	/* Parse Neighbor Report IE */
 	while (pPayload->variable[i] == IE_RRM_NEIGHBOR_REP) {
 		struct NEIGHBOR_REPORT_INFO *pNei_payload = NULL;
+		RRM_BSSID_INFO BssidInfo;
 		BOOLEAN pref_ie = FALSE;
 		UINT j = i;
 		UINT nei_len_idx = 0;
@@ -822,6 +895,26 @@ NDIS_STATUS CFG80211_MLO_BtmReqHandler(RTMP_ADAPTER *pAd, VOID *pData, ULONG Dat
 			}
 			if (pNei_payload->phy_type == 0)
 				pNei_payload->phy_type = pBssEntry->CondensedPhyType;
+			BssidInfo.word = 0;
+			BssidInfo.field.APReachAble = 3;
+			BssidInfo.field.Security = RRM_CheckBssAndStaSecurityMatch(pAd, pEntry, pBssEntry);
+			/* Report AP has same authenticator as the AP. */
+			BssidInfo.field.KeyScope = 0;
+			BssidInfo.field.SpectrumMng = (pBssEntry->CapabilityInfo & (1 << 8)) ? 1 : 0;
+			BssidInfo.field.Qos = (pBssEntry->CapabilityInfo & (1 << 9)) ? 1 : 0;
+			BssidInfo.field.APSD = (pBssEntry->CapabilityInfo & (1 << 11)) ? 1 : 0;
+			BssidInfo.field.RRM = (pBssEntry->CapabilityInfo & RRM_CAP_BIT) ? 1 : 0;
+			BssidInfo.field.DelayBlockAck = (pBssEntry->CapabilityInfo & (1 << 14)) ? 1 : 0;
+			BssidInfo.field.ImmediateBA = (pBssEntry->CapabilityInfo & (1 << 15)) ? 1 : 0;
+			BssidInfo.field.MobilityDomain = (pBssEntry->bHasMDIE) ? 1 : 0;
+			BssidInfo.field.HT = HAS_HT_CAPS_EXIST(pBssEntry->ie_exists) ? 1 : 0;
+#ifdef DOT11_VHT_AC
+			BssidInfo.field.VHT = HAS_VHT_CAPS_EXIST(pBssEntry->ie_exists) ? 1 : 0;
+#endif /* DOT11_VHT_AC */
+#ifdef DOT11_HE_AX
+			BssidInfo.field.HE = HAS_HE_CAPS_EXIST(pBssEntry->ie_exists) ? 1 : 0;
+#endif /*DOT11_HE_AX*/
+			pNei_payload->bssid_info = cpu2le32(BssidInfo.word);
 		}
 
 		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BTM, DBG_LVL_NOTICE,
@@ -1081,8 +1174,7 @@ INT CFG80211_SendMgmtFrame(RTMP_ADAPTER *pAd, VOID *pData, ULONG Data_len)
 		}
 
 		if ((ieee80211_is_auth(mgmt->frame_control)) && (mgmt->u.auth.auth_alg != AUTH_MODE_FT) &&
-			(mgmt->u.auth.auth_alg != AUTH_MODE_SAE)
-		) {
+			(mgmt->u.auth.auth_alg != AUTH_MODE_SAE)) {
 #ifdef RADIUS_MAC_AUTH_SUPPORT
 			MAC_TABLE_ENTRY *pEntry = MacTableLookup(pAd, mgmt->da);
 
@@ -1091,16 +1183,15 @@ INT CFG80211_SendMgmtFrame(RTMP_ADAPTER *pAd, VOID *pData, ULONG Data_len)
 					pEntry->bAllowTraffic = TRUE;
 				} else {
 					pEntry->bAllowTraffic = FALSE;
-					MlmeDeAuthAction(pAd, pEntry, REASON_NO_LONGER_VALID, FALSE);
+					MlmeDeAuthAction(pAd, pEntry, REASON_PREV_AUTH_INVALID, FALSE);
 				}
 			}
 #endif
 			goto LabelOK;
 		}
-#if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_SAE_SUPPORT) || defined(CCN67_SPLIT_MAC_SUPPORT)
+#if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_SAE_SUPPORT)
 		if (ieee80211_is_auth(mgmt->frame_control) &&
-			((mgmt->u.auth.auth_alg == AUTH_MODE_FT) || (mgmt->u.auth.auth_alg == AUTH_MODE_SAE)
-		)) {
+			((mgmt->u.auth.auth_alg == AUTH_MODE_FT) || (mgmt->u.auth.auth_alg == AUTH_MODE_SAE))) {
 			CFG80211_AuthRespHandler(pAd, pData, Data);
 			MiniportMMRequest(pAd, 0, pData, Data, NULL);
 			if (pBuf) {
@@ -1245,7 +1336,7 @@ VOID CFG80211_ParseBeaconIE(
 	BOOLEAN bWPA = FALSE;
 	BOOLEAN bWPA2 = FALSE;
 	BOOLEAN bMix = FALSE;
-	struct CMD_RTPRIV_IOCTL_80211_BEACON_CFG *pCfg = cfg;
+	struct mt_priv_ops_beacon_cfg *pCfg = cfg;
 
 	/* Security */
 	PairCipher	 = Ndis802_11WEPDisabled;
@@ -1278,6 +1369,8 @@ VOID CFG80211_ParseBeaconIE(
 				SET_AKM_OPEN(wdev->SecConfig.AKMMap);
 			else if (pCfg->auth_type == NL80211_AUTHTYPE_SHARED_KEY)
 				SET_AKM_SHARED(wdev->SecConfig.AKMMap);
+			else if (pCfg->auth_type == NL80211_AUTHTYPE_AUTOMATIC)
+				SET_AKM_AUTOSWITCH(wdev->SecConfig.AKMMap);
 
 			if (pCfg->privacy) {
 				SET_CIPHER_WEP(wdev->SecConfig.PairwiseCipher);
@@ -1442,8 +1535,6 @@ VOID CFG80211_ParseBeaconIE(
 			IS_AKM_WPA2(wdev->SecConfig.AKMMap)) {
 			SET_AKM_WPA1(wdev->SecConfig.AKMMap);
 			SET_AKM_WPA2(wdev->SecConfig.AKMMap);
-			if (IS_AKM_WPA3(wdev->SecConfig.AKMMap))
-				SET_AKM_WPA3(wdev->SecConfig.AKMMap);
 		} else {
 			SET_AKM_WPA1PSK(wdev->SecConfig.AKMMap);
 			SET_AKM_WPA2PSK(wdev->SecConfig.AKMMap);
@@ -1475,8 +1566,15 @@ VOID CFG80211_ParseBeaconIE(
 				SET_AKM_OPEN(wdev->SecConfig.AKMMap);
 			else if (pCfg->auth_type == NL80211_AUTHTYPE_SHARED_KEY)
 				SET_AKM_SHARED(wdev->SecConfig.AKMMap);
-			SET_CIPHER_NONE(wdev->SecConfig.PairwiseCipher);
-			SET_CIPHER_NONE(wdev->SecConfig.GroupCipher);
+			else if (pCfg->auth_type == NL80211_AUTHTYPE_AUTOMATIC)
+				SET_AKM_AUTOSWITCH(wdev->SecConfig.AKMMap);
+			if (pCfg->privacy) {
+				SET_CIPHER_WEP(wdev->SecConfig.PairwiseCipher);
+				SET_CIPHER_WEP(wdev->SecConfig.GroupCipher);
+			} else {
+				SET_CIPHER_NONE(wdev->SecConfig.PairwiseCipher);
+				SET_CIPHER_NONE(wdev->SecConfig.GroupCipher);
+			}
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
 			    "update AuthMode=%s, Cipher(%s %s)\n",
 			    GetAuthModeStr(wdev->SecConfig.AKMMap),

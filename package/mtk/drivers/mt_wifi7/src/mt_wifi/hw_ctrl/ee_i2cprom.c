@@ -107,7 +107,7 @@ VOID rtmp_ee_load_from_i2c_eeprom(RTMP_ADAPTER *pAd)
 	pE2pCtrl->e2pCurMode = E2P_EEPROM_MODE;
 	pE2pCtrl->e2pSource = E2P_SRC_FROM_EEPROM;
 	/* Change to BIN eeprom buffer mode */
-	RtmpChipOpsEepromHook(pAd, E2P_BIN_MODE);
+	RtmpChipOpsEepromHook(pAd->physical_dev, E2P_BIN_MODE);
 }
 
 INT rtmp_ee_i2c_eeprom_init(struct _RTMP_ADAPTER *pAd)

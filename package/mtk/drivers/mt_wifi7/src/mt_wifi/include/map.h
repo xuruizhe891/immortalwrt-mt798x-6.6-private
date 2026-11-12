@@ -351,275 +351,264 @@ USHORT mtk_map_parse_assoc_rsnie_pmkid_match(
 
 #ifdef RT_CFG80211_SUPPORT
 int mtk_nl80211_easymesh_set_ssid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_wireless_mode(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_channel(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_htbw(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_vhtbw(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 #ifdef CONFIG_MAP_SUPPORT
 int mtk_nl80211_easymesh_set_ehtbw(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 #endif
 
 int mtk_nl80211_easymesh_set_mld_group_delete(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_set_mld_group_create(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN struct mld_group *req_mld);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mld_group *req_mld);
 
 #ifdef MAP_R6
 int mtk_nl80211_set_mld_link_reconf(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN struct mld_reconf *req_mld);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mld_reconf *req_mld);
 #endif /* MAP_R6 */
 
 int mtk_nl80211_easymesh_set_mld_link_add(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN struct mld_add_link *req_mld);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mld_add_link *req_mld);
 
 int mtk_nl80211_easymesh_set_mld_del_link(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_mld_link_transfer(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_sr_enable(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd);
 
 int mtk_nl80211_easymesh_set_bh_sr_bitmap(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd);
-
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd);
 
 int mtk_nl80211_easymesh_set_hidden_ssid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_auth_mode(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_encrypt_type(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_default_key_id(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 
 int mtk_nl80211_easymesh_set_key1(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_wpa_psk(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_radio_on(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_disconnect_sta(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_ts_bh_primary_vid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_ts_bh_primary_pcp(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_ts_bh_vid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_ts_fh_vid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_transparent_vid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 #ifdef DOT11K_RRM_SUPPORT
 int mtk_nl80211_easymesh_set_bcn_req(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 #endif
 
 int mtk_nl80211_easymesh_set_HtBssCoex(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_PMFMFPC(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_AutoRoaming(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 #ifdef QOS_R2
 int mtk_nl80211_easymesh_set_DSCPPolicyEnable(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 int mtk_nl80211_easymesh_set_QosMapCapaEnable(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 #endif
 
 int mtk_nl80211_easymesh_set_psk(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 #ifdef DPP_SUPPORT
 int mtk_nl80211_easymesh_set_pmk(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len);
 
 INT mtk_nl80211_send_dpp_frame(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mt_cfg80211_vndr_ctrl *ctrl_data,
+	const void *cmd,
+	int cmd_len);
 #endif /* DPP_SUPPORT */
 
 INT mtk_nl80211_get_assoc_req_frame(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mt_cfg80211_vndr_ctrl *ctrl_data,
+	const void *cmd,
+	int cmd_len);
 
 INT mtk_nl80211_get_spt_reuse_req(
-		IN RTMP_ADAPTER * pAd,
-		IN struct wiphy *wiphy,
-		IN struct wireless_dev *wl_dev,
-		IN const void *cmd,
-		IN int cmd_len);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mt_cfg80211_vndr_ctrl *ctrl_data,
+	const void *cmd,
+	int cmd_len);
 
 INT mtk_nl80211_set_map_channel(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN struct map_ch *wapp_map_ch);
-
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct map_ch *wapp_map_ch);
 
 INT mtk_nl80211_set_map_enable(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN u8 map_mode);
+	struct _RTMP_ADAPTER *pAd,
+	u8 map_mode);
 
 INT mtk_nl80211_set_punc_bitmap(
 	IN RTMP_ADAPTER * pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
 	IN u16 punctured_bitmap);
 #ifdef MAP_VENDOR_SUPPORT
 INT mtk_nl80211_set_map_vendor_nop_info(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN struct cont_nop_info *nop);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct cont_nop_info *nop);
 
 INT mtk_nl80211_set_map_vendor_ch_info(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN struct cont_ch_info *ch_info);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct cont_ch_info *ch_info);
 #endif /* MAP_VENDOR_SUPPORT */
 #endif /* RT_CFG80211_SUPPORT */
 

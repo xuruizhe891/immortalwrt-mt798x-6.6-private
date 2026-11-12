@@ -233,6 +233,41 @@ struct bmac_empty_queue_info {
 
 #define BMAC_TXS_FRAME_DW 12
 
+/* TxPower Legacy OFDM Dup Table Info */
+struct _LEGACY_OFDM_DUP_TABLE_TYPE {
+	INT_8 i1PwrLimit[32];
+};
+
+struct UNI_EVENT_TXPOWER_LEGACY_OFDM_DUP_INFO_T {
+	UINT_8 u1TxPowerCategory;
+	UINT_8 u1BandIdx;
+	UINT_8 u1ChBand;
+	BOOLEAN fgTxPwrSkuEn;
+
+	/* leagcy OFDM Dup power info */
+	struct _LEGACY_OFDM_DUP_TABLE_TYPE rLgOfdmDupTblInfo;
+	UINT_8 u1Reserved2[4];
+};
+
+
+#define SINGLE_SKU_PARAM_NUM 417
+
+struct _SINGLE_SKU_TABLE_TYPE {
+	INT_8 i1PwrLimit[SINGLE_SKU_PARAM_NUM];
+};
+
+struct UNI_EVENT_TXPOWER_SINGLE_SKU_INFO_T {
+	UINT_8 u1TxPowerCategory;
+	UINT_8 u1BandIdx;
+	UINT_8 u1ChBand;
+	BOOLEAN fgTxPwrSkuEn;
+
+	/* single sku info */
+	struct _SINGLE_SKU_TABLE_TYPE rSkuTblInfo;
+	UINT_8 u1Reserved2[2];
+};
+
+
 VOID mtb_dump_rmac_info(RTMP_ADAPTER *pAd, UCHAR *rmac_info);
 VOID mtb_dump_rmac_info_for_ICVERR(
 	RTMP_ADAPTER *pAd, UCHAR *rmac_info);
@@ -251,5 +286,8 @@ VOID mtb_txpower_boost_ctrl_v2(
 BOOLEAN mtb_txpower_boost_info_v2(struct _RTMP_ADAPTER *pAd, enum POWER_BOOST_TABLE_CATEGORY_V2 ePowerBoostRateType);
 VOID mtb_txpower_boost_profile_v2(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf, RTMP_STRING *pBuffer);
 #endif /* TX_POWER_CONTROL_SUPPORT_V2 */
+
+VOID mtb_txpower_legacy_ofdm_dup_show_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length);
+VOID mtb_txpower_single_sku_show_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length);
 
 #endif /* __MT_BMAC_H__ */

@@ -27,7 +27,5 @@ enum mtk_hw_rro_mode {
 	HW_RRO_MODE_PRE_LINK,
 	HW_RRO_MODE_BUF_PG,
 };
-
-
 #endif
 

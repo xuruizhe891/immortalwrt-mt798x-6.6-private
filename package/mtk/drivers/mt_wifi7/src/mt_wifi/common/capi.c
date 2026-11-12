@@ -1,7 +1,3 @@
-/*
- * ECR 变更索引:
- * - ECR-v10-026: dev_send_frame_qos_null 将 IS_WCID_VALID 前置至内存分配前
- */
 #include "rt_config.h"
 
 #define HTC_ENABLE_HE_OM_IE BIT(0)
@@ -134,6 +130,7 @@ struct capi_set_cmd ap_set_rfeature_capi[] = {
 #ifdef DOT11_EHT_BE
 	{"eht_ap_omctrl", ap_set_rfeature_eht_om_ctrl},
 	{"eht_ap_epcs", ap_set_rfeature_eht_nsep_priority_access},
+	{"eht_ap_unsolicited_epcs_rsp", ap_set_rfeature_eht_nsep_unsolicited_rsp},
 	{"eht_ap_max_mpdu", ap_set_rfeature_eht_max_mpdu_len},
 	{"eht_cmm_nominal_pad", ap_set_rfeature_eht_cmm_nominal_pad},
 #endif
@@ -345,17 +342,13 @@ VOID dev_send_frame_qos_null(
 	UCHAR *pucQos, *pucHtc;
 	UINT16 u2FramLen;
 
-	/* ECR-v10-026: IS_WCID_VALID 前置到内存分配与 entry_get 之前, 防越界野指针崩溃 */
-	if (!IS_WCID_VALID(pAd, prQosInfo->u4wcid))
-		return;
-
 	NState = MlmeAllocateMemory(pAd, (UCHAR **)&pFrame);
-	if (NState != NDIS_STATUS_SUCCESS)
-		return;
-
 	pNullFr = (PHEADER_802_11) pFrame;
 	pEntry = entry_get(pAd, prQosInfo->u4wcid);
 	u2FramLen = sizeof(HEADER_802_11);
+
+	if (NState != NDIS_STATUS_SUCCESS)
+		return;
 
 	MgtMacHeaderInit(pAd, pNullFr, SUBTYPE_DATA_NULL, 0, pEntry->Addr,
 					 wdev->if_addr, wdev->bssid);
@@ -1234,7 +1227,7 @@ VOID ap_set_he_fixed_gi_ltf_by_wcid_or_bss(RTMP_ADAPTER *pAd, UINT8 gi, UINT8 mo
 	};
 #ifdef WIFI_UNIFIED_COMMAND
 	UINT8 he_ltf[CAPI_HE_LTF_NUM] = {
-		LTF_1x,
+		LTF_2x,
 		LTF_2x,
 		LTF_4x
 	};
@@ -1635,6 +1628,22 @@ VOID ap_set_rfeature_eht_nsep_priority_access(VOID *ad, VOID *param)
 		"func:%s, arg:%u\n", __func__, value);
 
 	wlan_config_set_nsep_priority_access(wdev, (u8)value);
+	UpdateBeaconHandler(ad, wdev, BCN_REASON(BCN_UPDATE_IE_CHG));
+#endif /* CONFIG_AP_SUPPORT */
+}
+
+VOID ap_set_rfeature_eht_nsep_unsolicited_rsp(VOID *ad, VOID *param)
+{
+#ifdef CONFIG_AP_SUPPORT
+	struct _RTMP_ADAPTER *adapt = (struct _RTMP_ADAPTER *)ad;
+	POS_COOKIE pObj = (POS_COOKIE) adapt->OS_Cookie;
+	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(adapt, pObj->ioctl_if, pObj->ioctl_if_type);
+	UINT8 value = *((UINT8 *)param);
+
+	MTWF_DBG(adapt, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_INFO,
+		"func:%s, arg:%u\n", __func__, value);
+
+	wlan_config_set_nsep_unsolicited_response(wdev, (u8)value);
 	UpdateBeaconHandler(ad, wdev, BCN_REASON(BCN_UPDATE_IE_CHG));
 #endif /* CONFIG_AP_SUPPORT */
 }
@@ -2212,6 +2221,29 @@ VOID ap_set_rfeature_eht_cmm_nominal_pad(VOID *ad, VOID *param)
 	wlan_config_set_eht_cmm_nominal_pad(wdev, eht_cmm_nominal_pad);
 }
 
+void ap_set_rfeature_extra_ltf(VOID *ad, VOID *param)
+{
+	struct _RTMP_ADAPTER *mac_ad = (struct _RTMP_ADAPTER *)ad;
+	struct _BSS_INFO_ARGUMENT_T bss;
+	UINT8 extra_ltf = *((UINT8 *)param);
+	POS_COOKIE pObj = (POS_COOKIE) mac_ad->OS_Cookie;
+	struct wifi_dev *wdev;
+
+	wdev = get_wdev_by_ioctl_idx_and_iftype(mac_ad, pObj->ioctl_if, pObj->ioctl_if_type);
+	if (!wdev)
+		return;
+	wlan_config_set_extra_eht_ltf(wdev, extra_ltf);
+	os_zero_mem(&bss, sizeof(bss));
+	bss.u8BssInfoFeature = BSS_INFO_EXTRA_LTF_FEATURE;
+	bss.extra_ltf = extra_ltf;
+	bss.ucBssIndex = hc_get_bssidx(wdev);
+	MTWF_DBG(mac_ad, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_WARN,
+		"[BssIdx-%d]extra_ltf = %d\n",
+		HcGetBandByWdev(wdev),
+		bss.extra_ltf);
+	HW_UPDATE_BSSINFO(mac_ad, &bss);
+}
+
 VOID ap_set_rfeature_non_support(VOID *ad, VOID *param)
 {
 	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_WARN,
@@ -2294,8 +2326,8 @@ VOID sta_set_wireless_addbareq_bufsize(VOID *ad, VOID *param)
 	UINT16 max_ba_wsize = ba_get_default_max_ba_wsize(wdev, ad);
 
 	MTWF_DBG(adapt, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_INFO,
-			"set addbareq_bufsize tx/rx win_size = %d\n", addbareq_bufsize);
-	wlan_config_set_ba_txrx_wsize(wdev, addbareq_bufsize, addbareq_bufsize, max_ba_wsize);
+			"set addbareq_bufsize tx win_size = %d\n", addbareq_bufsize);
+	wlan_config_set_ba_tx_wsize(wdev, addbareq_bufsize, max_ba_wsize);
 	return;
 }
 
@@ -2305,11 +2337,11 @@ VOID sta_set_wireless_addbaresp_bufsize(VOID *ad, VOID *param)
 	POS_COOKIE pObj = (POS_COOKIE) adapt->OS_Cookie;
 	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(adapt, pObj->ioctl_if, pObj->ioctl_if_type);
 	UINT16 addbaresp_bufsize = *((UINT16 *)param);
-	UINT16 max_ba_wsize = ba_get_default_max_ba_wsize(wdev, ad);
+	UINT16 max_rxba_wsize = ba_get_default_max_rxba_wsize(wdev, ad);
 
 	MTWF_DBG(adapt, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_INFO,
-				"set addbaresp_bufsize tx/rx win_size = %d\n", addbaresp_bufsize);
-	wlan_config_set_ba_txrx_wsize(wdev, addbaresp_bufsize, addbaresp_bufsize, max_ba_wsize);
+				"set addbaresp_bufsize rx win_size = %d\n", addbaresp_bufsize);
+	wlan_config_set_ba_rx_wsize(wdev, addbaresp_bufsize, max_rxba_wsize);
 	return;
 
 }
@@ -2379,7 +2411,7 @@ VOID sta_set_wireless_rxsp_stream(VOID *ad, VOID *param)
 	POS_COOKIE pObj = (POS_COOKIE) adapt->OS_Cookie;
 	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(adapt, pObj->ioctl_if, pObj->ioctl_if_type);
 	UINT8 rx_nss = *((UINT8 *)param);
-	UCHAR temp[2] = {0};
+	UCHAR temp[4] = {0};
 	int ret;
 
 	MTWF_DBG(adapt, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_INFO,
@@ -2404,7 +2436,7 @@ VOID sta_set_wireless_txsp_stream(VOID *ad, VOID *param)
 	POS_COOKIE pObj = (POS_COOKIE) adapt->OS_Cookie;
 	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(adapt, pObj->ioctl_if, pObj->ioctl_if_type);
 	UINT8 tx_nss = *((UINT8 *)param);
-	UCHAR temp[2] = {0};
+	UCHAR temp[4] = {0};
 	int ret;
 
 	MTWF_DBG(adapt, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_INFO,
@@ -2480,7 +2512,7 @@ VOID sta_set_rfeature_ltf(VOID *ad, VOID *param)
 	MAC_TABLE_ENTRY *pEntry = NULL;
 
 	pEntry = GetAssociatedAPByWdev(adapt, wdev);
-	if (IS_ENTRY_NONE(pEntry)) {
+	if (!pEntry || IS_ENTRY_NONE(pEntry)) {
 		MTWF_DBG(adapt, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_ERROR,
 				"pEntry not found\n");
 		return;
@@ -2533,10 +2565,14 @@ VOID sta_set_rfeature_gi(VOID *ad, VOID *param)
 	MAC_TABLE_ENTRY *pEntry = NULL;
 
 	pEntry = GetAssociatedAPByWdev(adapt, wdev);
+	if (!pEntry) {
+		MTWF_PRINT("func:%s pEntry NULL\n", __func__);
+		return;
+	}
+
 	if (IS_ENTRY_NONE(pEntry)) {
 		MTWF_DBG(adapt, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_ERROR,
 				"pEntry not found\n");
-		MTWF_PRINT("func:%s pEntry NULL\n", __func__);
 		return;
 	}
 	wcid = pEntry->wcid;

@@ -227,11 +227,11 @@ VOID BssInfoArgumentLink(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, struct
 			ad->BMCWlanIdx = bssinfo->bmc_wlan_idx;
 			bssinfo->bmc_wlan_idx2 = (BMCWlanIdx2Tmp > BMCWlanIdxTmp) ? BMCWlanIdx2Tmp : BMCWlanIdxTmp;
 			ad->BMCWlanIdx2 = bssinfo->bmc_wlan_idx2;
-			MTWF_DBG(ad, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_ERROR,
+			MTWF_DBG(ad, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_NOTICE,
 				"BMCWlanIdx=%d, BMCWlanIdx2=%d, bssinfo->bmc_wlan_idx=%d, bssinfo->bmc_wlan_idx2=%d\n",
 				BMCWlanIdxTmp, BMCWlanIdx2Tmp, bssinfo->bmc_wlan_idx, bssinfo->bmc_wlan_idx2);
 		}
-		TRTableInsertMcastEntry(ad, bssinfo->bmc_wlan_idx, wdev);
+		TRTableInsertMcastEntry(ad, bssinfo->bmc_wlan_idx, wdev, FALSE);
 #ifdef CONFIG_KEEP_ALIVE_OFFLOAD
 		/* STA LP offload */
 		bssinfo->rBssInfoPm.ucKeepAliveEn = TRUE;
@@ -250,9 +250,6 @@ VOID BssInfoArgumentLink(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, struct
 			bssinfo->mbssid_index = sta_cfg->MlmeAux.mbssid_index;
 #endif
 		}
-#ifdef UAPSD_SUPPORT
-		uapsd_config_get(wdev, &bssinfo->uapsd_cfg);
-#endif /*UAPSD_SUPPORT*/
 #endif /*CONFIG_STA_SUPPORT*/
 #ifdef DOT11_EHT_BE
 		wifi_sys_bss_query_mld(wdev, &bssinfo->mld_info);
@@ -280,7 +277,7 @@ VOID BssInfoArgumentLink(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, struct
 		/* Get a specific WCID to record this MBSS key attribute */
 		bssinfo->bmc_wlan_idx = HcAcquireGroupKeyWcid(ad, wdev, isVlan);
 		bssinfo->bmc_wlan_idx2 = HcAcquireGroupKeyWcid2(ad, wdev);
-		MgmtTableSetMcastEntry(ad, bssinfo->bmc_wlan_idx, wdev);
+		MgmtTableSetMcastEntry(ad, bssinfo->bmc_wlan_idx, wdev, FALSE);
 		break;
 
 	case WDEV_TYPE_GC:
@@ -299,7 +296,7 @@ VOID BssInfoArgumentLink(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, struct
 		ad->BMCWlanIdx = bssinfo->bmc_wlan_idx;
 		bssinfo->bmc_wlan_idx2 = 0xFFFF;
 		ad->BMCWlanIdx2 = bssinfo->bmc_wlan_idx2;
-		MgmtTableSetMcastEntry(ad, bssinfo->bmc_wlan_idx, wdev);
+		MgmtTableSetMcastEntry(ad, bssinfo->bmc_wlan_idx, wdev, FALSE);
 		bssinfo->NetworkType = NETWORK_INFRA;
 		bssinfo->u4ConnectionType = CONNECTION_INFRA_AP;
 #ifdef CONFIG_AP_SUPPORT
@@ -385,6 +382,7 @@ VOID BssInfoArgumentLink(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, struct
 #ifdef BCN_PROTECTION_SUPPORT
 	os_move_mem(&bssinfo->bcn_prot_cfg, &wdev->SecConfig.bcn_prot_cfg, sizeof(struct bcn_protection_cfg));
 #endif
+	fill_bssinfo_eht(wdev, bssinfo);
 	bssinfo->bss_state = BSS_INITED;
 }
 
@@ -448,11 +446,20 @@ INT32 wdev_init(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, enum WDEV_TYPE wdev_ty
 	wdev->btwt_id = 0;
 	wdev->multicast_cnt = 0;
 	wdev->MarkToClose = FALSE;
+#ifdef ZERO_HANDOFF_ROAMING
+	wdev->is_vbss = FALSE;
+#endif
 	RTMP_OS_INIT_COMPLETION(&wdev->ScanInfo.scan_complete);
+	RTMP_OS_INIT_COMPLETION(&wdev->at2lm_mst_expiry_complete);
 
 	RTMP_SEM_EVENT_INIT(&wdev->wdev_op_lock, &pAd->RscSemMemList);
 	wdev->wdev_op_lock_flag = FALSE;
 	NdisZeroMemory(wdev->dbg_wdev_op_lock_caller, sizeof(wdev->dbg_wdev_op_lock_caller));
+#ifdef HE_TESTBED_SUPPORT
+	NdisZeroMemory(wdev->cert_force, sizeof(wdev->cert_force));
+#endif /* HE_TESTBED_SUPPORT */
+
+	mutex_init(&wdev->op_mutex);
 
 	wdev_idx = wdev_idx_reg(pAd, wdev);
 
@@ -496,13 +503,11 @@ INT32 wdev_attr_update(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DEVINFO, DBG_LVL_WARN, "(): wdevId%d = "MACSTR"\n",
 				 wdev->wdev_idx, MAC2STR(wdev->if_addr));
 
-		if (wdev->if_dev) {
-			dev_addr_set(wdev->if_dev, wdev->if_addr);
-			//NdisMoveMemory(RTMP_OS_NETDEV_GET_PHYADDR(wdev->if_dev),
-			//			   wdev->if_addr, MAC_ADDR_LEN);
-		}
+		if (wdev->if_dev)
+			mt_os_net_dev_set_addr(wdev->if_dev, wdev->if_addr, NULL);
 
 		COPY_MAC_ADDR(wdev->bssid, wdev->if_addr);
+		make_channel_usage_ie(pAd, wdev);
 		break;
 #endif /* CONFIG_AP_SUPPORT */
 #ifdef CONFIG_STA_SUPPORT
@@ -512,8 +517,7 @@ INT32 wdev_attr_update(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 				wdev->wdev_idx, MAC2STR(wdev->if_addr));
 
 		if (wdev->if_dev)
-			dev_addr_set(wdev->if_dev, wdev->if_addr);
-			//NdisMoveMemory(RTMP_OS_NETDEV_GET_PHYADDR(wdev->if_dev), wdev->if_addr, MAC_ADDR_LEN);
+			mt_os_net_dev_set_addr(wdev->if_dev, wdev->if_addr, NULL);
 		break;
 #endif
 	default:
@@ -808,10 +812,8 @@ void update_att_from_wdev(struct wifi_dev *dev1, struct wifi_dev *dev2)
 	UCHAR max_mpdu_len;
 
 	/*update configure*/
-	if (wlan_config_get_ext_cha(dev1) == EXTCHA_NOASSIGN) {
-		ext_cha = wlan_config_get_ext_cha(dev2);
-		wlan_config_set_ext_cha(dev1, ext_cha);
-	}
+	ext_cha = wlan_config_get_ext_cha(dev2);
+	wlan_config_set_ext_cha(dev1, ext_cha);
 
 #ifdef TXBF_SUPPORT
 	txbf = wlan_config_get_etxbf(dev2);
@@ -851,10 +853,12 @@ void update_att_from_wdev(struct wifi_dev *dev1, struct wifi_dev *dev2)
 	wlan_config_set_rx_stream(dev1, rx_stream);
 
 	/* HT_BAWinSize */
-	wlan_config_set_ba_txrx_wsize(dev1,
+	wlan_config_set_ba_tx_wsize(dev1,
 		wlan_config_get_ba_tx_wsize(dev2),
-		wlan_config_get_ba_rx_wsize(dev2),
 		ba_get_default_max_ba_wsize(dev2, NULL));
+	wlan_config_set_ba_rx_wsize(dev1,
+		wlan_config_get_ba_rx_wsize(dev2),
+		ba_get_default_max_rxba_wsize(dev2, NULL));
 
 	/* VHT Max mpdu length */
 	max_mpdu_len = wlan_config_get_vht_max_mpdu_len(dev2);
@@ -906,8 +910,11 @@ void wdev_sync_prim_ch(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 	for (i = 0; i < WDEV_NUM_MAX; i++) {
 		tdev = ad->wdev_list[i];
 
-		if (tdev && (band_idx == HcGetBandByWdev(tdev)))
+		if (tdev && (band_idx == HcGetBandByWdev(tdev))) {
+			tdev->prim_freq = wdev->prim_freq;
+			tdev->center_freq = wdev->center_freq;
 			tdev->channel = wdev->channel;
+		}
 
 		if (tdev && ((tdev->wdev_type == WDEV_TYPE_AP) || (tdev->wdev_type == WDEV_TYPE_STA))
 			&& ((wdev->wdev_type == WDEV_TYPE_AP) || (wdev->wdev_type == WDEV_TYPE_STA))) {
@@ -921,17 +928,69 @@ void wdev_sync_prim_ch(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 
 void DoActionBeforeDownIntf(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 {
+	struct Ch_Op_Info *pChOpInfo = NULL;
+
+	if (pAd->hdev_ctrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+				 "hdev_ctrl is NULL\n");
+		return;
+	}
+	pChOpInfo = hc_get_ch_op_info(pAd->hdev_ctrl);
+	if (pChOpInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+				 "pChOpInfo is NULL\n");
+		return;
+	}
 	MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_WARN,
 		"caller:%pS, wdev(%d)", OS_TRACE, wdev->BssIdx);
 
 	wdev->MarkToClose = TRUE;
 
 	wait_scan_stop(pAd, wdev);
+
+	if (is_last_active_intf(pAd, wdev)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+				 "last intf intf, deinit target ch/bw.\n");
+		pChOpInfo->target_ch = 0;
+		pChOpInfo->target_bw = 0;
+	}
 }
 
 void DoActionAfterDownIntf(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 {
 	wdev->MarkToClose = FALSE;
+}
+
+UCHAR is_last_active_intf(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
+{
+	UCHAR i = 0;
+	struct wifi_dev *pwdev = NULL;
+	PSTA_ADMIN_CONFIG pApCliEntry;
+
+	/*check on ap side*/
+	for (i = 0; i < pAd->ApCfg.BssidNum; i++) {
+		pwdev = &pAd->ApCfg.MBSSID[i].wdev;
+		if (WDEV_BSS_STATE(pwdev) >= BSS_ACTIVE
+			&& pwdev != wdev) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+				"No the last intf on AP side.\n");
+			return FALSE;
+		}
+	}
+
+	/*check on apcli side*/
+	for (i = 0; i < MAX_APCLI_NUM; i++) {
+		pApCliEntry = &pAd->StaCfg[i];
+
+		if (pApCliEntry->ApcliInfStat.Enable == TRUE
+			&& wdev != &pApCliEntry->wdev) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"No the last intf on apcli side.\n");
+			return FALSE;
+		}
+	}
+
+	return TRUE;
 }
 
 #ifdef BW_VENDOR10_CUSTOM_FEATURE
@@ -1150,6 +1209,17 @@ INT wdev_do_conn_act(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *entry)
 #ifdef DOT11_EHT_BE
 	/* mlo case */
 	if (entry && entry->mlo.mlo_en) {
+		if (entry->mlo.is_setup_link_entry) {
+			struct MT_PEER_MLD_SET_INFO info;
+
+			COPY_MAC_ADDR(info.peer_mld_addr, entry->mlo.mld_addr);
+
+			if (HW_SET_PEER_MLD_INFO(wdev, &info) != NDIS_STATUS_SUCCESS) {
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_ERROR,
+					"Error: set peer mld %pM\n", info.peer_mld_addr);
+			}
+		}
+
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			UINT16 mld_sta_idx;
 			struct mld_entry_t *mld_entry;
@@ -1157,16 +1227,16 @@ INT wdev_do_conn_act(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *entry)
 			if (!entry->mlo.is_setup_link_entry)
 				return TRUE;
 
-			mt_rcu_read_lock();
+			mt_os_lockless_enter(os_lockless_ctx_get());
 			mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 			if (!mld_entry) {
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_ERROR,
 					"mld_entry is NULL\n");
 				return FALSE;
 			}
 			mld_sta_idx = mld_entry->mld_sta_idx;
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 
 			return (bss_mngr_mld_conn_act(wdev, mld_sta_idx) == NDIS_STATUS_SUCCESS) ?
 				TRUE : FALSE;
@@ -1206,6 +1276,7 @@ VOID wdev_phy_default_init(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 	struct _RTMP_CHIP_CAP *chip_cap = PD_GET_CHIP_CAP_PTR(ad->physical_dev);
 	CHANNEL_CTRL *pChCtrl;
 	struct _RTMP_ADAPTER *band_ad;
+
 	/*
 	 * Default Band0: 2G, Band1: 5G, Band2: 6G
 	 */
@@ -1271,7 +1342,7 @@ VOID wdev_phy_default_init(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 		SET_APCLI_SYNC_PEER_DEAUTH_ENBL(band_ad, FALSE);
 #endif
 	}
-	wlan_config_set_ext_cha(wdev, EXTCHA_BELOW);
+	wlan_config_set_ext_cha(wdev, EXTCHA_NOASSIGN);
 }
 
 VOID wdev_ap_default_init(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
@@ -1284,10 +1355,10 @@ VOID wdev_ap_default_init(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 	wdev_phy_default_init(ad, wdev);
 #ifdef UAPSD_SUPPORT
 	UAPSD_INFO_INIT(&wdev->UapsdInfo);
+#endif /* UAPSD_SUPPORT */
 #ifdef RT_CFG80211_SUPPORT
 	wdev->SecConfig.PairwiseKeyId_set_flag = 0;
 #endif /* RT_CFG80211_SUPPORT */
-#endif /* UAPSD_SUPPORT */
 
 #ifdef CONFIG_MAP_SUPPORT
 	MAP_Init(ad, wdev, WDEV_TYPE_AP);
@@ -1333,7 +1404,11 @@ VOID wdev_ap_default_init(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 	wdev->bAutoTxRateSwitch = TRUE;
 	wdev->DesiredTransmitSetting.field.MCS = MCS_AUTO;
 	wdev->bcn_buf.stop_tx = STOP_BCN_TX_DISABLE;
-
+	wdev->IsAXOnly = 0;
+	wdev->IsBEOnly = 0;
+	wdev->IsNoAGMode = 0;
+	wdev->IsNoNMode = 0;
+	wdev->IsNoBMode = 0;
 #ifdef CONFIG_RA_PHY_RATE_SUPPORT
 	wdev->eap.eap_mgmrate_en = 0x00;
 	wdev->eap.mgmphymode[MGMT_TYPE].field.MODE = MODE_OFDM;
@@ -1369,6 +1444,11 @@ VOID wdev_ap_default_init(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 #ifdef WSC_INCLUDED
 	ApWscDefaultInit(ad, wdev);
 #endif /* WSC_INCLUDED */
+	wlan_config_set_he_max_mcs(wdev, HE_MCS_MAX);
+#ifdef HE_TESTBED_SUPPORT
+	NdisZeroMemory(wdev->cert_force, sizeof(wdev->cert_force));
+#endif /* HE_TESTBED_SUPPORT */
+	wdev->ch_usage_info.mode = CH_USAGE_MODE_OFF;
 #endif /* CONFIG_AP_SUPPORT */
 }
 
@@ -1395,7 +1475,7 @@ VOID wdev_sta_default_init(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 #endif /* DOT1X_SUPPORT */
 #endif /* APCLI_CFG80211_SUPPORT */
 #ifdef UAPSD_SUPPORT
-	wdev->UapsdInfo.bAPSDCapable = FALSE;
+	UAPSD_INFO_INIT(&wdev->UapsdInfo);
 #endif /* UAPSD_SUPPORT */
 	wdev->PortSecured = WPA_802_1X_PORT_NOT_SECURED;
 	wdev->bLinkUpDone = FALSE;

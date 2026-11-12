@@ -120,6 +120,7 @@ typedef struct GNU_PACKED _TMAC_TXD_0 {
 #define TxQ_IDX_AC31	0x0d
 #define TxQ_IDX_AC32	0x0e
 #define TxQ_IDX_AC33	0x0f
+#define TxQ_AC_NUM	0x10
 
 #define TxQ_IDX_ALTX0	0x10
 #define TxQ_IDX_BMC0	0x11
@@ -2029,7 +2030,7 @@ INT32 mtd_txs_handler(struct _RTMP_ADAPTER *pAd, VOID *rx_packet);
 VOID mtd_rx_event_handler(struct _RTMP_ADAPTER *pAd, UCHAR *data);
 VOID mtd_fill_cmd_header(struct _RTMP_ADAPTER *pAd, struct cmd_msg *msg, VOID *pkt);
 UINT32 mtd_rxv_handler(struct _RTMP_ADAPTER *pAd, struct _RX_BLK *rx_blk, VOID *rx_packet);
-BOOLEAN in_altx_filter_list(HEADER_802_11 *pHeader);
+BOOLEAN in_altx_filter_list(struct _RTMP_ADAPTER *pAd, HEADER_802_11 *pHeader);
 BOOLEAN valid_broadcast_mgmt_in_acq(HEADER_802_11 *pHeader);
 #ifdef ERR_RECOVERY
 VOID mtd_dump_ser_stat(struct _RTMP_ADAPTER *pAd, BOOLEAN fgDumpAll);

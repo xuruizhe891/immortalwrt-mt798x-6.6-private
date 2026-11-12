@@ -20,19 +20,12 @@
 
 #ifndef __ATE_H__
 #define __ATE_H__
-#if defined(MT_DMAC)
-#include "mac_mt/dmac/mt_dmac.h"
-#endif
-
-#if defined(MT_FMAC)
-#include "mac_mt/fmac/mt_fmac.h"
-#endif
 
 #ifndef COMPOS_TESTMODE_WIN
 /* #define LOGDUMP_TO_FILE 1 */
 #define ATE_TXTHREAD 1
 #endif
-#define IOCTLBUFF 2048
+#define IOCTLBUFF 4096
 
 typedef struct _QUEUE_HEADER *PQUEUE_HEADER;
 typedef struct _QUEUE_ENTRY *PQUEUE_ENTRY;
@@ -44,9 +37,7 @@ typedef struct _RX_BLK RX_BLK;
 #define SERV_ON(_p) ((_p->serv.serv_id == SERV_HANDLE_TEST)	\
 		&& (((((struct service_test *)(_p->serv.serv_handle))->test_config.op_mode)  \
 		& OP_MODE_START) == OP_MODE_START))
-#define ATE_ON(_p) (((((_p)->ATECtrl.op_mode) & ATE_START) == ATE_START) || SERV_ON(_p))
-#else
-#define ATE_ON(_p) ((((_p)->ATECtrl.op_mode) & ATE_START) == ATE_START)
+#define ATE_ON(_p) SERV_ON(_p)
 #endif /* CONFIG_WLAN_SERVICE */
 
 INT32 ATEInit(struct _RTMP_ADAPTER *pAd);
@@ -457,7 +448,7 @@ struct _ATE_LOG_DUMP_CB {
 	UINT32 recal_curr_type;
 #ifdef LOGDUMP_TO_FILE
 	INT32 file_idx;
-	RTMP_OS_FD_EXT fd;
+	MT_OS_FD_EXT fd;
 #endif
 	struct _ATE_LOG_DUMP_ENTRY *entry;
 };

@@ -95,6 +95,7 @@ typedef struct _STA_REC_CTRL_T {
 #ifdef CONFIG_6G_SUPPORT
 	BOOLEAN update_ra;
 #endif /* CONFIG_6G_SUPPORT */
+	struct mtk_mac_sdo_sta_override sta_override;
 	VOID *priv;
 	DL_LIST list;
 } STA_REC_CTRL_T;
@@ -114,11 +115,6 @@ struct _part_wmm_cfg {
 	UINT32 edca_type;
 	UINT32 edca_value;
 	struct wifi_dev *wdev;
-};
-/*use for update bssinfo*/
-struct uapsd_config {
-	BOOLEAN uapsd_en;
-	UCHAR uapsd_trigger_ac;
 };
 
 extern UINT16 txop0;
@@ -152,6 +148,10 @@ enum _tx_burst_prio {
 #define WDEV_BSS_STATE(__wdev) \
 	(__wdev->bss_info_argument.bss_state)
 
+#ifdef MLD_GROUP_RESTORE
+#define BSS_NEED_RESTORE_MLD(bss) \
+	(bss->mld_grp_idx == 0 && bss->mld_grp_idx_for_restore != 0)
+#endif
 typedef enum _BSSINFO_LINK_TO_OMAC_T {
 	HW_BSSID = 0,
 	EXTEND_MBSS,
@@ -170,6 +170,7 @@ typedef enum _BSSINFO_STATE_T {
 struct bss_mld_info {
 	UINT8 mld_group_idx;
 	UINT8 link_id;
+	UCHAR mld_type;
 	UCHAR mld_addr[MAC_ADDR_LEN];
 };
 #endif /* DOT11_EHT_BE */
@@ -202,9 +203,6 @@ typedef struct _BSS_INFO_ARGUMENT_T {
 	UINT8	dtim_period;
 	struct freq_oper chan_oper;
 #ifdef CONFIG_STA_SUPPORT
-#ifdef UAPSD_SUPPORT
-	struct uapsd_config uapsd_cfg;
-#endif /*UAPSD_SUPPORT*/
 	CHAR dbm_to_roam;
 #endif /*CONFIG_STA_SUPPORT*/
 #ifdef RACTRL_FW_OFFLOAD_SUPPORT
@@ -228,6 +226,7 @@ typedef struct _BSS_INFO_ARGUMENT_T {
 	UCHAR bUpdateReason;
 #ifdef DOT11_EHT_BE
 	struct bss_mld_info mld_info;
+	UINT8 extra_ltf;
 #endif /* DOT11_EHT_BE */
 	VOID *priv;
 	/* member "list" must be the last one */
@@ -295,6 +294,7 @@ INT register_wsys_notifier(struct _WIFI_SYS_INFO *wsys, struct notify_entry *ne)
 INT unregister_wsys_notifier(struct _WIFI_SYS_INFO *wsys, struct notify_entry *ne);
 struct _STA_REC_CTRL_T *get_starec_by_wcid(struct _RTMP_ADAPTER *ad, INT wcid);
 VOID del_starec(struct _RTMP_ADAPTER *ad, struct _STA_TR_ENTRY *tr_entry);
+BOOLEAN is_bss_can_service(struct wifi_dev *wdev);
 
 #ifdef RACTRL_FW_OFFLOAD_SUPPORT
 VOID WifiSysRaInit(struct _RTMP_ADAPTER *pAd, struct _MAC_TABLE_ENTRY *pEntry);

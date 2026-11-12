@@ -31,6 +31,9 @@ struct fp_qm {
 #ifdef HIGH_PRIO_QUEUE_SUPPORT
 	UINT16 max_highpri_que_num;
 #endif
+#ifdef IGMP_SNOOPING_OFFLOAD
+	UINT16 max_bmc_que_num;
+#endif
 	UINT16 extra_reserved_que_num;
 };
 

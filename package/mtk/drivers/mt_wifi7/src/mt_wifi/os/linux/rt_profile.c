@@ -147,7 +147,8 @@ static struct l1profile_info_t l1profile_template[MAX_MULTI_CARD_NUM] = {
 #ifdef ACTION_MONITOR_SUPPORT
 			{INT_ACT_MONITOR, {INF_ACT_MONITOR_DEV_NAME, SECOND_INF_ACT_MONITOR_DEV_NAME, THIRD_INF_ACT_MONITOR_DEV_NAME}},
 #endif
-			{INT_DISABLE, {INF_DISABLE_DEV_NAME, "", ""}},
+			{INT_DISABLE, {INF_DISABLE_DEV_NAME_1,
+					INF_DISABLE_DEV_NAME_2, INF_DISABLE_DEV_NAME_3}},
 			{0}
 		},
 		{SINGLE_SKU_TABLE_FILE_NAME},
@@ -168,7 +169,8 @@ static struct l1profile_info_t l1profile_template[MAX_MULTI_CARD_NUM] = {
 #ifdef ACTION_MONITOR_SUPPORT
 			{INT_ACT_MONITOR, {INF_ACT_MONITOR_DEV_NAME, SECOND_INF_ACT_MONITOR_DEV_NAME, THIRD_INF_ACT_MONITOR_DEV_NAME}},
 #endif
-			{INT_DISABLE, {INF_DISABLE_DEV_NAME, "", ""}},
+			{INT_DISABLE, {INF_DISABLE_DEV_NAME_1,
+					INF_DISABLE_DEV_NAME_2, INF_DISABLE_DEV_NAME_3}},
 			{0}
 		},
 		{SINGLE_SKU_TABLE_FILE_NAME},
@@ -189,7 +191,8 @@ static struct l1profile_info_t l1profile_template[MAX_MULTI_CARD_NUM] = {
 #ifdef ACTION_MONITOR_SUPPORT
 			{INT_ACT_MONITOR, {INF_ACT_MONITOR_DEV_NAME, SECOND_INF_ACT_MONITOR_DEV_NAME, THIRD_INF_ACT_MONITOR_DEV_NAME}},
 #endif
-			{INT_DISABLE, {INF_DISABLE_DEV_NAME, "", ""}},
+			{INT_DISABLE, {INF_DISABLE_DEV_NAME_1,
+					INF_DISABLE_DEV_NAME_2, INF_DISABLE_DEV_NAME_3}},
 			{0}
 		},
 		{SINGLE_SKU_TABLE_FILE_NAME},
@@ -436,7 +439,7 @@ static NDIS_STATUS l1set_bf_sku_path(
 }
 
 static struct l1profile_attribute_t l1profile_attributes[] = {
-	{ {"init_path"},    0,           l1set_profile_path},
+	{ {"profile_path"},    0,           l1set_profile_path},
 	{ {"EEPROM_name"},     0,           l1set_eeprom_bin},
 	{ {"EEPROM_offset"},   0,           l1set_eeprom_offset},
 	{ {"EEPROM_size"},     0,           l1set_eeprom_size},
@@ -447,9 +450,6 @@ static struct l1profile_attribute_t l1profile_attributes[] = {
 	{ {"wds_ifname"},      INT_WDS,     l1set_ifname},
 #endif	/* WDS_SUPPORT */
 	{ {"apcli_ifname"},    INT_APCLI,   l1set_ifname},
-#ifdef SNIFFER_SUPPORT
-	{ {"monitor_ifname"},  INT_MONITOR, l1set_ifname},
-#endif	/* monitor_ifname */
 	{ {"single_sku_path"}, 0,           l1set_single_sku_path},
 	{ {"bf_sku_path"},     0,           l1set_bf_sku_path},
 };
@@ -522,31 +522,31 @@ RTMP_STRING *get_dev_eeprom_binary(VOID *pvAd)
 }
 
 
-UINT32 get_dev_eeprom_offset(VOID *pvAd)
+UINT32 get_dev_eeprom_offset(VOID *pvPhDev)
 {
-	RTMP_ADAPTER *pAd = (RTMP_ADAPTER *)pvAd;
+	struct physical_device *ph_dev = (struct physical_device *)pvPhDev;
 
-	if (!pAd->physical_dev) {
+	if (!ph_dev) {
 		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 			"physical_dev is null!\n");
 		return 0;
 	}
 
-	return l1profile[PD_GET_DEVICE_IDX(pAd->physical_dev)].ee_info.offset;
+	return l1profile[PD_GET_DEVICE_IDX(ph_dev)].ee_info.offset;
 }
 
 
-UINT32 get_dev_eeprom_size(VOID *pvAd)
+UINT32 get_dev_eeprom_size(VOID *pvPhDev)
 {
-	RTMP_ADAPTER *pAd = (RTMP_ADAPTER *)pvAd;
+	struct physical_device *ph_dev = (struct physical_device *)pvPhDev;
 
-	if (!pAd->physical_dev) {
+	if (!ph_dev) {
 		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 			"physical_dev is null!\n");
 		return 0;
 	}
 
-	return l1profile[PD_GET_DEVICE_IDX(pAd->physical_dev)].ee_info.size;
+	return l1profile[PD_GET_DEVICE_IDX(ph_dev)].ee_info.size;
 }
 
 

@@ -30,7 +30,6 @@
 #ifndef __CRYPT_SHA2_H__
 #define __CRYPT_SHA2_H__
 
-#ifndef RT_CFG80211_SUPPORT
 #include "rtmp_type.h"
 #ifndef IN
 #define IN
@@ -171,7 +170,7 @@ VOID rt_sha512_vector(
 	OUT UINT8 *digestmessage);
 #endif
 
-#else /* RT_CFG80211_SUPPORT */
+
 #define SHA256_DIGEST_SIZE  32
-#endif /* RT_CFG80211_SUPPORT */
+
 #endif /* __CRYPT_SHA2_H__ */

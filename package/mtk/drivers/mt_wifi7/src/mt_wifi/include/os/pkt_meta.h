@@ -60,7 +60,7 @@
 
 /* [CB_OFF + 5]  */
 #define RTMP_SET_PACKET_MOREDATA(_p, _morebit)		(PACKET_CB(_p, 5) = _morebit)
-#define RTMP_GET_PACKET_MOREDATA(_p)					(PACKET_CB(_p, 5))
+#define RTMP_GET_PACKET_MOREDATA(_p)				(PACKET_CB(_p, 5))
 
 
 /* [CB_OFF + 6]  */
@@ -187,22 +187,6 @@
 #define RTMP_GET_PACKET_OPMODE(_p)         (PACKET_CB(_p, 7))
 
 /* [CB_OFF + 8 ~ 9]  */
-#ifdef UAPSD_SUPPORT
-/* if we queue a U-APSD packet to any software queue, we will set the U-APSD
-   flag and its physical queue ID for it */
-#define RTMP_SET_PACKET_UAPSD(_p, _flg_uapsd, _que_id) \
-	(PACKET_CB(_p, 8) = ((_flg_uapsd<<7) | _que_id))
-
-#define RTMP_SET_PACKET_QOS_NULL(_p)			(PACKET_CB(_p, 8) = 0xff)
-#define RTMP_GET_PACKET_QOS_NULL(_p)			(PACKET_CB(_p, 8))
-#define RTMP_SET_PACKET_NON_QOS_NULL(_p)		(PACKET_CB(_p, 8) = 0x00)
-#define RTMP_GET_PACKET_UAPSD_Flag(_p)		((PACKET_CB(_p, 8) & 0x80) >> 7)
-#define RTMP_GET_PACKET_UAPSD_QUE_ID(_p)		(PACKET_CB(_p, 8) & 0x7f)
-
-#define RTMP_SET_PACKET_EOSP(_p, _flg)			(PACKET_CB(_p, 9) = _flg)
-#define RTMP_GET_PACKET_EOSP(_p)				(PACKET_CB(_p, 9))
-#endif /* UAPSD_SUPPORT */
-
 
 /* [CB_OFF + 10 ~ 11]  */
 #define RTMP_SET_PACKET_PROTOCOL(_p, _protocol) {\
@@ -323,8 +307,9 @@
 #endif /* CONFIG_CSO_SUPPORT */
 
 /* [CB_OFF + 27]  */
-#define RTMP_SET_PACKET_PENDING(_p, _idx)   (PACKET_CB(_p, 27) = _idx)
-#define RTMP_GET_PACKET_PENDING(_p)         (PACKET_CB(_p, 27))
+/* set packet is wifi forward */
+#define RTMP_SET_PACKET_WIFI_FORWARD(_p, _flg)   (PACKET_CB(_p, 27) = _flg)
+#define RTMP_GET_PACKET_WIFI_FORWARD(_p)         (PACKET_CB(_p, 27))
 
 /* [CB_OFF + 28]  */
 #ifdef VLAN_SUPPORT
@@ -430,27 +415,6 @@
 	} while (0)
 #define RTMP_GET_PACKET_HIGH_PRIO(_p)\
 	(PACKET_CB(_p, 36) & RTMP_PACKET_SPECIFIC_HIGH_PRIO)
-
-#if defined(HOSTAPD_HS_R2_SUPPORT) || defined(CONFIG_PROXY_ARP)
-#define RTMP_SET_PACKET_HS2_TX(_p, _flg)             \
-	do {                                                                                                                    \
-		if (_flg)                                                                                               \
-			PACKET_CB(_p, 34) |= (RTMP_PACKET_HS2_TX);  \
-		else                                                                                                    \
-			PACKET_CB(_p, 34) &= (~RTMP_PACKET_HS2_TX); \
-	} while (0)
-
-/* IPv6 Packet */
-#define RTMP_SET_PACKET_IPv6(_p, _flg)		\
-	do {															\
-		if (_flg)												\
-			PACKET_CB(_p, 34) |= (RTMP_PACKET_SPECIFIC_IPv6);	\
-		else													\
-			PACKET_CB(_p, 34) &= (~RTMP_PACKET_SPECIFIC_IPv6);	\
-	} while (0)
-#define RTMP_GET_PACKET_IPv6(_p)\
-	(PACKET_CB(_p, 34) & RTMP_PACKET_SPECIFIC_IPv6)
-#endif /* HOSTAPD_HS_R2_SUPPORT */
 
 /* Packet type */
 #define RTMP_SET_PACKET_TYPE(_p, _idx)   (RTPKT_TO_OSPKT(_p)->cb[CB_OFF+37] = (_idx))

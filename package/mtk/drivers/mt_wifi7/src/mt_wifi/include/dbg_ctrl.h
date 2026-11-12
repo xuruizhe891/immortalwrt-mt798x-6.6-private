@@ -19,7 +19,7 @@
 #ifndef __DBG_CTRL_H__
 #define __DBG_CTRL_H__
 
-#define DEFAULT_FW_LOG_DESTINATION "/media/sda1/fw_log.bin"
+#define DEFAULT_FW_LOG_DESTINATION "/tmp/mtk_log/fw_log.bin"
 
 #define FW_BIN_LOG_MAGIC_NUM    0x44D9C99A
 #define FW_BIN_LOG_VERSION      0x01
@@ -47,6 +47,7 @@ typedef enum _ENUM_DGB_LOG_PKT_TYPE_T {
 	DBG_LOG_PKT_TYPE_TXV = 0x11,
 	DBG_LOG_PKT_TYPE_FTRACE = 0x12,
 	DBG_LOG_PKT_TYPE_TRIG_FRAME = 0x13,
+	DBG_LOG_PKT_TYPE_TX_FREE = 0x50,
 	DBG_LOG_PKT_TYPE_MCU_TEXT_MSG = 0x100,
 	DBG_LOG_PKT_TYPE_HOST_TEXT_MSG = 0x101,
 } ENUM_HW_LOG_PKT_TYPE_T;
@@ -166,6 +167,7 @@ void mtwf_dbg_option(
 	IN const BOOLEAN prtIntfName,
 	IN const BOOLEAN prtThreadId,
 	IN const BOOLEAN prtFuncLine);
+
 
 void mtwf_dbg_prt(
 	IN RTMP_ADAPTER *pAd,

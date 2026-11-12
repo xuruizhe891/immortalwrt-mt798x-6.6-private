@@ -82,6 +82,23 @@ VOID ChannelPriorityOpCtrlDeinit(IN struct _RTMP_ADAPTER *pAd)
 }
 
 /**
+* ChPrioEnableCheck - check if channel priority enable or not.
+* @pAd: pointer of the RTMP_ADAPTER
+**/
+BOOLEAN ChPrioEnableCheck(CHANNEL_CTRL *pChCtrl)
+{
+	if (pChCtrl->ChListNum == 0) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"channel list num is 0\n");
+		return FALSE;
+	}
+
+	/*check if ch prio enabled*/
+	return pChCtrl->ChList[0].Priority == CHAN_PRIO_UNSPECIFIED ?
+			FALSE : TRUE;
+}
+
+/**
 * ResetChPrio - set channel priority to default value.
 * @pAd: pointer of the RTMP_ADAPTER
 * @wdev: pointer of the wifi_dev
@@ -93,6 +110,7 @@ BOOLEAN ResetChPrio(
 	UCHAR owner)
 {
 	CHANNEL_CTRL *pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+
 	/*1.Legality check*/
 	if (!pChCtrl) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
@@ -105,7 +123,7 @@ BOOLEAN ResetChPrio(
 	NdisAcquireSpinLock(&pChCtrl->ChPrioOpLock);
 	/*owner' priority check*/
 	if (pChCtrl->CurChPrioOpOwner > owner) {
-		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
 			"request ch prio owner:%d, current owner:%d, ignore this request\n",
 			owner, pChCtrl->CurChPrioOpOwner);
 		NdisReleaseSpinLock(&pChCtrl->ChPrioOpLock);
@@ -254,16 +272,16 @@ BOOLEAN UpdateChannelPriority(
 	}
 
 	/*show channel priority update log*/
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 		"Channel priority is applied for update, applicant: %d update channels:\n",
 	owner);
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 		"====================================================================\n");
 	for (chListIdx = 0; chListIdx < pChPrioUpdateInfo->ch_num; chListIdx++)
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 			"Channel %3d : Priority = %d\n",
 			pChPrioUpdateInfo->ch_list[chListIdx].channel, pChPrioUpdateInfo->ch_list[chListIdx].priority);
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 		"====================================================================\n");
 
 	/*2.update channel priority*/
@@ -471,6 +489,7 @@ BOOLEAN UpdatePreferChannel(
 			if (pChCtrl->ChList[chListIdx].Priority == CHAN_PRIO_UNAVAILABLE) {
 				ChPrioUpdateInfo.ch_list[chListIdx].channel = pChCtrl->ChList[chListIdx].Channel;
 				ChPrioUpdateInfo.ch_list[chListIdx].priority = CHAN_PRIO_UNAVAILABLE;
+
 			} else {
 				/*for an available channel,
 				set the priority to low*/

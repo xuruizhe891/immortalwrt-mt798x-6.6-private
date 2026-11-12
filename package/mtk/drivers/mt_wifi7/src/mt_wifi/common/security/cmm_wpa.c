@@ -88,11 +88,11 @@ UCHAR	OSEN_IE[] = {0x50, 0x6f, 0x9a, 0x12, 0x00, 0x0f, 0xac, 0x07, 0x01, 0x00, 0
 UCHAR	OSEN_IELEN = sizeof(OSEN_IE);
 #endif
 
+BUILD_TIMER_FUNCTION(WPAHandshakeMsgRetryExec);
 #ifndef RT_CFG80211_SUPPORT
 
 BUILD_TIMER_FUNCTION(WPAStartFor4WayExec);
 BUILD_TIMER_FUNCTION(WPAStartFor2WayExec);
-BUILD_TIMER_FUNCTION(WPAHandshakeMsgRetryExec);
 
 static VOID WpaEAPPacketAction(
 	IN PRTMP_ADAPTER pAd,
@@ -888,6 +888,107 @@ BOOLEAN RTMPIsValidIEs(UCHAR *Ies, INT32 Len)
 
 #endif /* RT_CFG80211_SUPPORT */
 
+VOID WPABuildGroupMsg1(
+	IN PRTMP_ADAPTER pAd,
+	IN struct _SECURITY_CONFIG *pSecConfig,
+	IN MAC_TABLE_ENTRY *pEntry)
+{
+	UCHAR Header802_3[14];
+	UCHAR *mpool;
+	PEAPOL_PACKET pEapolFrame;
+	PHANDSHAKE_PROFILE pHandshake4Way  = NULL;
+	UINT32 pn_type_mask = TSC_TYPE_GTK_PN_MASK;
+	UCHAR tx_tsc[MAX_TSC_TYPE * LEN_WPA_TSC] = {0};
+	UINT GroupMsg1Len = 0;
+
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_INFO, "===>\n");
+
+	if (pEntry->wdev == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_ERROR, "pEntry->wdev is NULL!!!\n");
+		return;
+	}
+
+	/* Allocate memory for output*/
+	os_alloc_mem(NULL, (PUCHAR *)&mpool, TX_EAPOL_BUFFER);
+
+	if (mpool == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_ERROR, "no memory!!!\n");
+		return;
+	}
+
+	pHandshake4Way = &pSecConfig->Handshake;
+	pEapolFrame = (PEAPOL_PACKET)mpool;
+	NdisZeroMemory(pEapolFrame, TX_EAPOL_BUFFER);
+	/* Increment replay counter by 1*/
+	ADD_ONE_To_64BIT_VAR(pSecConfig->Handshake.ReplayCounter);
+
+	if (pEntry->wdev
+#ifdef DOT11_EHT_BE
+		&& !pEntry->mlo.mlo_en
+#endif
+		) {
+		struct _SECURITY_CONFIG *sec_cfg_group = &pEntry->wdev->SecConfig;
+
+#ifdef BCN_PROTECTION_SUPPORT
+		if (sec_cfg_group->bcn_prot_cfg.bcn_prot_en)
+			pn_type_mask |= TSC_TYPE_BIGTK_PN_MASK;
+#endif
+
+		/* Get Group TxTsc form Asic*/
+		AsicGetTxTsc(pAd, pEntry->wdev, pn_type_mask, tx_tsc);
+
+		os_move_mem(sec_cfg_group->Handshake.RSC, tx_tsc, LEN_WPA_TSC);
+
+#ifdef BCN_PROTECTION_SUPPORT
+		if (sec_cfg_group->bcn_prot_cfg.bcn_prot_en) {
+			UCHAR key_idx = get_bigtk_table_idx(&sec_cfg_group->bcn_prot_cfg);
+
+			os_move_mem(&sec_cfg_group->bcn_prot_cfg.bipn[key_idx][0], &tx_tsc[LEN_WPA_TSC], LEN_WPA_TSC);
+		}
+#endif
+	}
+
+	/* Construct EAPoL message - Group Msg 1*/
+	pHandshake4Way->MsgType = EAPOL_GROUP_MSG_1;
+	WPAConstructEapolMsg(pEntry,
+						 EAPOL_GROUP_MSG_1,
+						 pSecConfig, /* Pairwise */
+						 &pEntry->wdev->SecConfig, /* Group */
+						 pEapolFrame);
+#ifdef ZERO_HANDOFF_ROAMING
+	os_move_mem(&pEntry->SecConfig.Handshake.AAddr, pEntry->wdev->bssid, MAC_ADDR_LEN);
+	os_move_mem(&pEntry->SecConfig.Handshake.SAddr, pEntry->Addr, MAC_ADDR_LEN);
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_INFO,
+		"AA = %02X:%02X:%02X:%02X:%02X:%02X,SA = %02X:%02X:%02X:%02X:%02X:%02X\n",
+		PRINT_MAC(pHandshake4Way->AAddr), PRINT_MAC(pHandshake4Way->SAddr));
+#endif
+	/* Make outgoing frame: Authenticator send to Supplicant */
+	MAKE_802_3_HEADER(Header802_3, pHandshake4Way->SAddr, pHandshake4Way->AAddr, EAPOL);
+	GroupMsg1Len = CONV_ARRARY_TO_UINT16(pEapolFrame->Body_Len) + 4;
+	/*add for colgin coverity ALPS05330430*/
+	if ((GroupMsg1Len < (MIN_LEN_OF_EAPOL_KEY_MSG - LEN_KEY_DESC_MIC))
+		|| (GroupMsg1Len > TX_EAPOL_BUFFER)) {
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_ERROR,
+			"<=== error! Group Message 1 length = %d\n",
+			GroupMsg1Len);
+		os_free_mem(mpool);
+		return;
+	}
+	RTMPToWirelessSta(pAd, pEntry,
+					  Header802_3, LENGTH_802_3,
+					  (PUCHAR)pEapolFrame,
+					  GroupMsg1Len, FALSE);
+	os_free_mem(mpool);
+
+	/* Trigger Retry Timer*/
+	/* When group retry counter > limit, extend rekey time interval */
+	if (pHandshake4Way->MsgRetryCounter > GROUP_MSG1_RETRY_LIMIT)
+		RTMPModTimer(&pHandshake4Way->MsgRetryTimer, GROUP_MSG1_RETRY_EXEC_EXTEND);
+	else
+		RTMPModTimer(&pHandshake4Way->MsgRetryTimer, GROUP_MSG1_RETRY_EXEC_INTV);
+
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_INFO, "<=== send out Group Message 1\n");
+}
 
 /* --------------------Eddy---------------- */
 /*
@@ -1353,7 +1454,7 @@ VOID RTMPToWirelessSta(
 	if (NdisEqualMemory((pHeader802_3 + MAC_ADDR_LEN * 2), EAPOL, LENGTH_802_3_TYPE))
 		RTMP_SET_PACKET_EAPOL(pPacket, 1);
 
-	RTMPSetPacketProtocol(pPacket, pHeader802_3, HdrLen);
+	mt_os_pkt_set_protocol(pPacket, pHeader802_3, HdrLen);
 
 	RTMP_SET_PACKET_CLEAR_EAP_FRAME(pPacket, (bClearFrame ? 1 : 0));
 	RTMP_SET_PACKET_WCID(pPacket, pEntry->wcid);
@@ -1408,6 +1509,7 @@ VOID MlmeDeAuthAction(
 		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_INFO,
 				 "Send DEAUTH frame with ReasonCode(%d) to "MACSTR"\n",
 				  Reason, MAC2STR(pEntry->Addr));
+		record_connect_info(pAd, pEntry->Addr, Reason, FALSE);
 #ifdef CONFIG_STA_SUPPORT
 		IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
 			MgtMacHeaderInit(pAd, &DeAuthHdr, SUBTYPE_DEAUTH, 0, pEntry->Addr, pEntry->wdev->if_addr, pStaCfg->Bssid);
@@ -1433,7 +1535,8 @@ VOID MlmeDeAuthAction(
 		MlmeFreeMemory(pOutBuffer);
 #ifdef WIFI_DIAG
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
-			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr, DIAG_CONN_DEAUTH_COM, Reason);
+			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
+					MT_DIAG_CONN_DEAUTH_COM, Reason);
 #endif
 #ifdef CONN_FAIL_EVENT
 		if (IS_ENTRY_CLIENT(pEntry))
@@ -1653,7 +1756,7 @@ INT SetWPAPSKKey(
 	UCHAR keyMaterial[40] = {0};
 
 	if ((keyStringLen < 8) || (keyStringLen > 64)) {
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_WARN,
 			"WPAPSK Key length(%d) error, required 8 ~ 64 characters!(keyStr=%s)\n",
 			keyStringLen, keyString);
 		return FALSE;
@@ -1885,17 +1988,16 @@ static BOOLEAN WPAMakeRsnIeAKM(
 			} else if (pSecConfig->PmfCfg.PMFSHA256 && (wdev_type == WDEV_TYPE_AP)) {
 				if ((pSecConfig->PmfCfg.MFPR == FALSE) ||
 					(IS_AKM_WPA2(pSecConfig->AKMMap) && IS_AKM_WPA3(pSecConfig->AKMMap) &&
-					 pSecConfig->PmfCfg.MFPR == TRUE)) {
+					IS_AKM_WPA1(pSecConfig->AKMMap) && pSecConfig->PmfCfg.MFPR == TRUE))  {
 					NdisMoveMemory(
 						rsnie_auth_oui + offset, OUI_WPA2_AKM_8021X, 4);
 					AkmCnt++;
 					offset += 4;
+				} else if (pSecConfig->PmfCfg.Desired_MFPC && !(pSecConfig->PmfCfg.MFPR)) {
+					NdisMoveMemory(rsnie_auth_oui + offset, OUI_WPA2_AKM_8021X, 4);
+					AkmCnt++;
+					offset += 4;
 				}
-
-				NdisMoveMemory(
-					rsnie_auth_oui + offset, OUI_WPA2_AKM_8021X_SHA256, 4);
-				AkmCnt++;
-				offset += 4;
 #ifdef DOT11R_FT_SUPPORT
 
 				if (IS_AKM_FT_WPA2(pSecConfig->AKMMap)) {
@@ -1905,6 +2007,10 @@ static BOOLEAN WPAMakeRsnIeAKM(
 					offset += 4;
 				}
 #endif /* DOT11R_FT_SUPPORT */
+				NdisMoveMemory(
+					rsnie_auth_oui + offset, OUI_WPA2_AKM_8021X_SHA256, 4);
+				AkmCnt++;
+				offset += 4;
 			} else
 #endif /* DOT11W_PMF_SUPPORT */
 			{
@@ -3323,7 +3429,6 @@ VOID WPAInstallKey(
 		HW_ADDREMOVE_KEYTABLE(pAd, pInfo);
 }
 
-#ifndef RT_CFG80211_SUPPORT
 VOID WPACalculateMIC(
 	IN UCHAR KeyDescVer,
 	IN UINT32 AKMMap,
@@ -3389,7 +3494,6 @@ VOID WPACalculateMIC(
 	NdisMoveMemory(pMsg->KeyDesc.KeyMicAndData, mic, mic_len);
 	os_free_mem(OutBuffer);
 }
-#endif /* RT_CFG80211_SUPPORT */
 
 VOID WPAInsertRSNIE (
 	IN PUCHAR pFrameBuf,
@@ -3490,7 +3594,7 @@ VOID WPAConstructKdeHdr(
 UCHAR wpa3_test_ctrl; /* for wpa3 certifcation ap testbed specfic cmd */
 UCHAR wpa3_test_ctrl2; /* for wpa3 certifcation ap testbed specfic cmd */
 const UCHAR wfa_oui[3] = {0x50, 0x6F, 0x9A};
-#ifndef RT_CFG80211_SUPPORT
+
 static void build_transition_disable_kde(
 	IN struct _SECURITY_CONFIG *pSecGroup,
 	OUT UCHAR *buf,
@@ -3569,6 +3673,7 @@ static VOID insert_oci_kde(
 		LEN_KDE_HDR + len, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_INFO); /* todo: change to trace*/
 }
 
+#ifndef RT_CFG80211_SUPPORT
 static UCHAR parse_oci_kde(
 	IN struct _RTMP_ADAPTER *ad,
 	IN struct wifi_dev *wdev,
@@ -3583,6 +3688,7 @@ static UCHAR parse_oci_kde(
 
 	return parse_oci_common_field(ad, wdev, FALSE, buf, buf_len);
 }
+#endif /* RT_CFG80211_SUPPORT*/
 
 #ifdef DOT11_EHT_BE
 static VOID build_mac_addr_kde(
@@ -3595,6 +3701,7 @@ static VOID build_mac_addr_kde(
 	*offset += LEN_KDE_HDR + MAC_ADDR_LEN;
 }
 
+#ifndef RT_CFG80211_SUPPORT
 static UCHAR parse_mac_addr_kde(
 	IN u8 *mac_addr,
 	IN u8 *buf,
@@ -3615,6 +3722,7 @@ static UCHAR parse_mac_addr_kde(
 
 	return TRUE;
 }
+#endif /* RT_CFG80211_SUPPORT */
 #endif
 
 u32 is_eapol_key_data_element_present(
@@ -3711,9 +3819,6 @@ static void build_eapol_key_data_element(
 	u8 is_all_link = (msg_type == EAPOL_PAIR_MSG_3) ? TRUE : FALSE;
 	struct mld_entry_t *mld_entry = NULL;
 #endif
-#ifdef MAP_R3
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)pEntry->pAd;
-#endif
 	u8 is_wpa2 = TRUE;
 
 	/* Choose WPA2 or not*/
@@ -3724,14 +3829,14 @@ static void build_eapol_key_data_element(
 	if (pEntry) {
 		is_mlo_en = pEntry->mlo.mlo_en;
 		if (is_mlo_en) {
-			mt_rcu_read_lock();
+			mt_os_lockless_enter(os_lockless_ctx_get());
 			mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
 			if (mld_entry)
 				is_single_link = (mld_entry->link_num == 1) ? TRUE : FALSE;
 			else
 				MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
 					"mld_entry=NULL\n");
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 		}
 	}
 #endif
@@ -3831,6 +3936,7 @@ static void build_eapol_key_data_element(
 #endif /* defined(CONFIG_HOTSPOT) && defined(CONFIG_AP_SUPPORT) */
 		{
 			NdisMoveMemory(&buf[*offset], sec_group->GTK, gtk_len);
+			/*hex_dump_always("gtk dump", sec_group->GTK ,gtk_len);*/
 		}
 
 		*offset += gtk_len;
@@ -3853,23 +3959,15 @@ static void build_eapol_key_data_element(
 #endif
 	}
 
-#ifdef MAP_R3
-	if (pEntry &&
-		((IS_MAP_ENABLE(ad) &&
-		!IS_MAP_CERT_ENABLE(ad))
-		|| !IS_MAP_ENABLE(ad)))
-#endif
-	{
-		if (is_ie_presnet & RSNXE_PRESNET) {
-			ULONG rsnxe_len;
+	if (is_ie_presnet & RSNXE_PRESNET) {
+		ULONG rsnxe_len;
 
-			rsnxe_len = build_rsnxe_ie(pEntry->wdev, sec_group, buf + *offset);
+		rsnxe_len = build_rsnxe_ie(pEntry->wdev, sec_group, buf + *offset);
 
-			if (wpa3_test_ctrl == 1)
-				buf[*offset + 2] = 0;
+		if (wpa3_test_ctrl == 1)
+			buf[*offset + 2] = 0;
 
-			*offset += rsnxe_len;
-		}
+		*offset += rsnxe_len;
 	}
 
 #ifdef DOT11_EHT_BE
@@ -4264,6 +4362,7 @@ VOID WPAConstructEapolMsg(
 	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_DEBUG, "	     Key length  = %d\n", CONV_ARRARY_TO_UINT16(pMsg->KeyDesc.KeyLength));
 }
 
+#ifndef RT_CFG80211_SUPPORT
 static VOID parse_generic_sec(
 	IN  UCHAR * ie,
 	IN  UCHAR ie_len,
@@ -4585,14 +4684,14 @@ BOOLEAN WPAParseEapolKeyData(
 	if (pEntry) {
 		is_mlo_en = pEntry->mlo.mlo_en;
 		if (is_mlo_en) {
-			mt_rcu_read_lock();
+			mt_os_lockless_enter(os_lockless_ctx_get());
 			mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
 			if (mld_entry)
 				is_single_link = (mld_entry->link_num == 1) ? TRUE : FALSE;
 			else
 				MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
 					"mld_entry=NULL\n");
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 		}
 	}
 #endif
@@ -5025,7 +5124,7 @@ BOOLEAN WpaMessageSanity(
 			else
 				MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_INFO, "MIC Different in group msg %d of 2-way handshake!\n", (MsgType - EAPOL_PAIR_MSG_4));
 
-			pHandshake4Way->ReasonCode = REASON_NO_LONGER_VALID;
+			pHandshake4Way->ReasonCode = REASON_PREV_AUTH_INVALID;
 
 			hex_dump("Received MIC", rcvd_mic, LEN_KEY_DESC_MIC);
 			hex_dump("Desired  MIC", mic, LEN_KEY_DESC_MIC);
@@ -5842,102 +5941,6 @@ VOID WPABuildPairMsg4(
 }
 
 
-VOID WPABuildGroupMsg1(
-	IN PRTMP_ADAPTER pAd,
-	IN struct _SECURITY_CONFIG *pSecConfig,
-	IN MAC_TABLE_ENTRY * pEntry)
-{
-	UCHAR Header802_3[14];
-	UCHAR *mpool;
-	PEAPOL_PACKET pEapolFrame;
-	PHANDSHAKE_PROFILE pHandshake4Way  = NULL;
-	UINT32 pn_type_mask = TSC_TYPE_GTK_PN_MASK;
-	UCHAR tx_tsc[MAX_TSC_TYPE * LEN_WPA_TSC] = {0};
-	UINT GroupMsg1Len = 0;
-
-	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_INFO, "===>\n");
-
-	if (pEntry->wdev == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_ERROR, "pEntry->wdev is NULL!!!\n");
-		return;
-	}
-
-	/* Allocate memory for output*/
-	os_alloc_mem(NULL, (PUCHAR *)&mpool, TX_EAPOL_BUFFER);
-
-	if (mpool == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_ERROR, "no memory!!!\n");
-		return;
-	}
-
-	pHandshake4Way = &pSecConfig->Handshake;
-	pEapolFrame = (PEAPOL_PACKET)mpool;
-	NdisZeroMemory(pEapolFrame, TX_EAPOL_BUFFER);
-	/* Increment replay counter by 1*/
-	ADD_ONE_To_64BIT_VAR(pSecConfig->Handshake.ReplayCounter);
-
-	if (pEntry->wdev
-#ifdef DOT11_EHT_BE
-		&& !pEntry->mlo.mlo_en
-#endif
-		) {
-		struct _SECURITY_CONFIG *sec_cfg_group = &pEntry->wdev->SecConfig;
-
-#ifdef BCN_PROTECTION_SUPPORT
-		if (sec_cfg_group->bcn_prot_cfg.bcn_prot_en)
-			pn_type_mask |= TSC_TYPE_BIGTK_PN_MASK;
-#endif
-
-		/* Get Group TxTsc form Asic*/
-		AsicGetTxTsc(pAd, pEntry->wdev, pn_type_mask, tx_tsc);
-
-		os_move_mem(sec_cfg_group->Handshake.RSC, tx_tsc, LEN_WPA_TSC);
-
-#ifdef BCN_PROTECTION_SUPPORT
-		if (sec_cfg_group->bcn_prot_cfg.bcn_prot_en) {
-			UCHAR key_idx = get_bigtk_table_idx(&sec_cfg_group->bcn_prot_cfg);
-
-			os_move_mem(&sec_cfg_group->bcn_prot_cfg.bipn[key_idx][0], &tx_tsc[LEN_WPA_TSC], LEN_WPA_TSC);
-		}
-#endif
-	}
-
-	/* Construct EAPoL message - Group Msg 1*/
-	pHandshake4Way->MsgType = EAPOL_GROUP_MSG_1;
-	WPAConstructEapolMsg(pEntry,
-						 EAPOL_GROUP_MSG_1,
-						 pSecConfig, /* Pairwise */
-						 &pEntry->wdev->SecConfig, /* Group */
-						 pEapolFrame);
-	/* Make outgoing frame: Authenticator send to Supplicant */
-	MAKE_802_3_HEADER(Header802_3, pHandshake4Way->SAddr, pHandshake4Way->AAddr, EAPOL);
-	GroupMsg1Len = CONV_ARRARY_TO_UINT16(pEapolFrame->Body_Len) + 4;
-	/*add for colgin coverity ALPS05330430*/
-	if ((GroupMsg1Len < (MIN_LEN_OF_EAPOL_KEY_MSG - LEN_KEY_DESC_MIC))
-		|| (GroupMsg1Len > TX_EAPOL_BUFFER)) {
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_ERROR,
-			"<=== error! Group Message 1 length = %d\n",
-			GroupMsg1Len);
-		os_free_mem(mpool);
-		return;
-	}
-	RTMPToWirelessSta(pAd, pEntry,
-					  Header802_3, LENGTH_802_3,
-					  (PUCHAR)pEapolFrame,
-					  GroupMsg1Len, FALSE);
-	os_free_mem(mpool);
-
-	/* Trigger Retry Timer*/
-	/* When group retry counter > limit, extend rekey time interval */
-	if (pHandshake4Way->MsgRetryCounter > GROUP_MSG1_RETRY_LIMIT)
-		RTMPModTimer(&pHandshake4Way->MsgRetryTimer, GROUP_MSG1_RETRY_EXEC_EXTEND);
-	else
-		RTMPModTimer(&pHandshake4Way->MsgRetryTimer, GROUP_MSG1_RETRY_EXEC_INTV);
-
-	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_INFO, "<=== send out Group Message 1\n");
-}
-
-
 VOID WPABuildGroupMsg2(
 	IN PRTMP_ADAPTER pAd,
 	IN struct _SECURITY_CONFIG *pSecConfig,
@@ -6529,7 +6532,7 @@ skip_ptk:
 #ifdef WIFI_DIAG
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
 			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
-				DIAG_CONN_AUTH_FAIL, REASON_4WAY_HS_MSG2_FAIL);
+				MT_DIAG_CONN_AUTH_FAIL, REASON_4WAY_HS_MSG2_FAIL);
 #endif
 #ifdef CONN_FAIL_EVENT
 		if (IS_ENTRY_CLIENT(pEntry))
@@ -6739,7 +6742,7 @@ VOID PeerPairMsg4Action(
 #ifdef WIFI_DIAG
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
 			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
-				DIAG_CONN_AUTH_FAIL, REASON_4WAY_HS_MSG4_FAIL);
+				MT_DIAG_CONN_AUTH_FAIL, REASON_4WAY_HS_MSG4_FAIL);
 #endif
 #ifdef CONN_FAIL_EVENT
 		if (IS_ENTRY_CLIENT(pEntry))
@@ -7184,7 +7187,7 @@ VOID PeerGroupMsg1Action(
 #ifdef WIFI_DIAG
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
 			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
-				DIAG_CONN_AUTH_FAIL, REASON_2WAY_HS_MSG1_FAIL);
+				MT_DIAG_CONN_AUTH_FAIL, REASON_2WAY_HS_MSG1_FAIL);
 #endif
 #ifdef CONN_FAIL_EVENT
 		if (IS_ENTRY_CLIENT(pEntry))
@@ -7266,7 +7269,7 @@ VOID PeerGroupMsg2Action(
 #ifdef WIFI_DIAG
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
 			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
-				DIAG_CONN_AUTH_FAIL, REASON_2WAY_HS_MSG2_FAIL);
+				MT_DIAG_CONN_AUTH_FAIL, REASON_2WAY_HS_MSG2_FAIL);
 #endif
 #ifdef CONN_FAIL_EVENT
 		if (IS_ENTRY_CLIENT(pEntry))
@@ -7862,7 +7865,7 @@ static VOID WpaEAPOLRetryAction(
 		}
 	}
 }
-
+#endif /* RT_CFG80211_SUPPORT */
 
 VOID WPAHandshakeMsgRetryExec(
 	IN PVOID SystemSpecific1,
@@ -7873,11 +7876,20 @@ VOID WPAHandshakeMsgRetryExec(
 	MAC_TABLE_ENTRY *pEntry = (MAC_TABLE_ENTRY *)FunctionContext;
 	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *) pEntry->pAd;
 
+#ifndef ZERO_HANDOFF_ROAMING
 	MlmeEnqueueWithWdev(ad, WPA_STATE_MACHINE, MT2_EAPOLRetry, MAC_ADDR_LEN,
 		&pEntry->Addr, 0, pEntry->wdev, FALSE, NULL);
 	RTMP_MLME_HANDLER(ad);
+#else  // zero handoff flow
+	struct _SECURITY_CONFIG *pSecConfig  = &pEntry->SecConfig;
+	PHANDSHAKE_PROFILE pHandshake = &pSecConfig->Handshake;
+
+	pHandshake->MsgRetryCounter++;
+	pEntry->zero_handoff_grouopkey_send_flag = 1;
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_NOTICE, "ReTry MSG1 of 2-way Handshake, Counter = %d\n", pHandshake->MsgRetryCounter);
+	WPABuildGroupMsg1(ad, &pEntry->SecConfig, pEntry);
+#endif
 }
-#endif /* RT_CFG80211_SUPPORT */
 
 VOID group_key_install(
 	IN struct _RTMP_ADAPTER *ad,
@@ -8008,6 +8020,9 @@ INT set_transition_disable(
 	POS_COOKIE obj = (POS_COOKIE) ad->OS_Cookie;
 
 	if (arg == NULL || strlen(arg) == 0)
+		return FALSE;
+
+	if (obj->ioctl_if >= MAX_BEACON_NUM)
 		return FALSE;
 
 	str = strsep(&arg, ":");

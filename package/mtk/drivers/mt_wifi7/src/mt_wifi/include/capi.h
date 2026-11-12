@@ -69,6 +69,7 @@ VOID ap_set_rfeature_bf_in_acq(VOID *ad, VOID *param);
 #ifdef DOT11_EHT_BE
 VOID ap_set_rfeature_eht_om_ctrl(VOID *ad, VOID *param);
 VOID ap_set_rfeature_eht_nsep_priority_access(VOID *ad, VOID *param);
+VOID ap_set_rfeature_eht_nsep_unsolicited_rsp(VOID *ad, VOID *param);
 VOID ap_set_rfeature_eht_max_mpdu_len(VOID *ad, VOID *param);
 VOID ap_set_rfeature_eht_cmm_nominal_pad(VOID *ad, VOID *param);
 #endif
@@ -111,7 +112,7 @@ VOID ap_set_rfeature_ap_wmm_pe_txop_bk(VOID *ad, VOID *param);
 VOID ap_set_rfeature_mcs14_disable(VOID *ad, VOID *param);
 VOID ap_set_rfeature_ap_mcs15_in_mru_disable(VOID *ad, VOID *param);
 VOID ap_set_rfeature_ap_extra_eht_ltf_disable(VOID *ad, VOID *param);
-
+void ap_set_rfeature_extra_ltf(VOID *ad, VOID *param);
 #if defined(APCLI_SUPPORT) || defined(CONFIG_STA_SUPPORT)
 /* sta_set_wireless */
 INT32 set_sta_wireless(struct _RTMP_ADAPTER *ad, RTMP_STRING *arg);

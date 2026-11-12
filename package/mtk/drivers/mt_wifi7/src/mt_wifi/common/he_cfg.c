@@ -1341,7 +1341,7 @@ INT set_txcmd_sxn_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		break;
 	default:
 		val_len = 0;
-		cmd_id = 0xff;
+		cmd_id = 0x3f;
 	}
 
 	cmd_len = sizeof(*cmd_ctrl);

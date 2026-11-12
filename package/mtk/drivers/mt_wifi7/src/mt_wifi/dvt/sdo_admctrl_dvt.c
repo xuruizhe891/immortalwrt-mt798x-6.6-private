@@ -45,6 +45,11 @@ unsigned char pattern[14 + 20] = {
 	0x78, 0x56, 0x34, 0x12
 };
 
+unsigned char udp_header[8] = {
+	0x5A, 0x5A, 0xA5, 0xA5,
+	0x79, 0x93, 0x00, 0x01,
+};
+
 unsigned char tcp_header[20] = {
 	0x12, 0x34, 0x56, 0x78,
 	0x11, 0x22, 0x33, 0x44,
@@ -62,8 +67,33 @@ struct task_struct *adm_dvt_task;
 RALINK_TIMER_STRUCT adm_dvt_timer;
 int is_tcp;
 unsigned char tcp_ctrl_flag;
-
+int apply_txd;
+unsigned char the_qidx;
 DECLARE_TIMER_FUNCTION(adm_dvt_timeout);
+
+void adm_variable_reset(void)
+{
+	dvt_mac_addr[0] = 0xAA;
+	dvt_mac_addr[1] = 0xBB;
+	dvt_mac_addr[2] = 0xCC;
+	dvt_mac_addr[3] = 0xDD;
+	dvt_mac_addr[4] = 0x00;
+	dvt_mac_addr[5] = 0x00;
+
+	memset(&adm_dvt_var, 0, sizeof(struct adm_dvt_var_t));
+
+	memset(&adm_sta_packet_cnt[0][0], 0, MAX_ADM_DVT_STA*4*sizeof(int));
+	memset(&adm_sta_drop_cnt[0][0], 0, MAX_ADM_DVT_STA*4*sizeof(int));
+
+	adm_dvt_task = NULL;
+
+	memset(&adm_dvt_timer, 0, sizeof(RALINK_TIMER_STRUCT));
+
+	is_tcp = 0;
+	tcp_ctrl_flag = 0;
+	apply_txd = 0;
+	the_qidx = 0;
+}
 
 void adm_ut_pseudo_sta_template_get(struct wifi_dev *wdev, struct dvt_seudo_sta *sta, u16 idx)
 {
@@ -209,7 +239,10 @@ int adm_dvt_set_packet(u16 idx, struct adm_dvt_packet_setting *packet_setting)
 	band_idx = adm_sta->band_idx;
 	ad = adm_dvt_var.ad[band_idx];
 
-	q_idx = packet_setting->qid;
+	if (the_qidx == 0)
+		q_idx = packet_setting->qid;
+	else
+		q_idx = the_qidx;
 
 	if (adm_sta->skb == NULL) {
 		skb = dev_alloc_skb(MAX_ADM_PKT_LEN);
@@ -238,32 +271,27 @@ int adm_dvt_set_packet(u16 idx, struct adm_dvt_packet_setting *packet_setting)
 			memcpy(pData + 14 + 20, tcp_header, 20);
 			pData[23] = 0x6;
 			pData[47] = tcp_ctrl_flag;
+		} else {
+			memcpy(pData + 14 + 20, udp_header, 8);
 		}
+
 		pEntry = adm_sta->pEntry;
 		COPY_MAC_ADDR(pData, pEntry->Addr);
 		pData[14+1] = (ac_to_dscp[q_idx % 4] << 2);
-		MTWF_DBG(ad, DBG_CAT_TEST, CATTEST_SDO, DBG_LVL_ERROR,
-				"%s:hdr[23]=0x%02x,hdr[47]=0x%02x\n",
-				__func__, pData[23], pData[47]);
-
 		ip_send_check((struct iphdr *)(pData + 14));
+
+		MTWF_DBG(ad, DBG_CAT_TEST, CATTEST_SDO, DBG_LVL_ERROR,
+				"%s:hdr[15]=0x%02x,hdr[23]=0x%02x,hdr[47]=0x%02x\n",
+				__func__, pData[14+1], pData[23], pData[47]);
+
 	}
 	adm_sta->qid = q_idx;
 	adm_sta->packet_cnt = packet_setting->pktcnt;
 	adm_sta->pri_packet_start = packet_setting->pri_pkt_start;
 
 	if (pEntry && adm_dvt_var.ple_pause) {
-		unsigned int val[2];
-
-		HW_IO_WRITE32(ad->hdev_ctrl, 0x820c88e0, (1 << (16 + band_idx)) | (1 << band_idx));
-
-		HW_IO_WRITE32(ad->hdev_ctrl, 0x820c88e4,
-			(0x50000000 | 1 << (12 + q_idx % 4) | (pEntry->wcid << 0)));
-		HW_IO_READ32(ad->hdev_ctrl, 0x820c88e0, &val[0]);
-		HW_IO_READ32(ad->hdev_ctrl, 0x820c88e4, &val[1]);
-		MTWF_DBG(ad, DBG_CAT_TEST, CATTEST_SDO, DBG_LVL_ERROR, "%s:val=%08x,%08X\n",
-				__func__, val[0], val[1]);
-
+		ad->vow_sta_cfg[pEntry->wcid].paused = 1;
+		uni_cmd_vow_set_sta(ad, pEntry->wcid, ENUM_VOW_DRR_CTRL_FIELD_STA_PAUSE_SETTING);
 	}
 
 	adm_dvt_var.tot_dvt_pkt_cnt += packet_setting->pktcnt;
@@ -408,7 +436,7 @@ INT set_adm_dvt_cmd(PRTMP_ADAPTER pAd, RTMP_STRING *arg)
 	struct wifi_dev *wdev = NULL;
 
 	if (arg) {
-		rv = sscanf(arg, "%d-%d-%d-%d-%d", &cmd, &param[0], &param[1], &param[2], &param[3]);
+		rv = sscanf(arg, "%d-%d-%d-%d-%d-%d-%d", &cmd, &param[0], &param[1], &param[2], &param[3], &param[4], &param[5]);
 
 		if (rv == 0)
 			cmd = 3;
@@ -435,14 +463,8 @@ INT set_adm_dvt_cmd(PRTMP_ADAPTER pAd, RTMP_STRING *arg)
 			break;
 		case 0:
 			band_idx = param[0] % 3;
-			if (band_idx == 0) {
-				is_tcp = 0;
-				tcp_ctrl_flag = 0;
-				memset(&adm_dvt_var, 0, sizeof(struct adm_dvt_var_t));
-				memset(adm_sta_packet_cnt, 0, sizeof(int)*MAX_ADM_DVT_STA*4);
-				memset(adm_sta_drop_cnt, 0, sizeof(int)*MAX_ADM_DVT_STA*4);
-				adm_dvt_task = NULL;
-			}
+			if (band_idx == 0)
+				adm_variable_reset();
 
 			adm_dvt_var.ad[band_idx] = pAd;
 			wdev = wdev_search_by_idx(pAd, 0);
@@ -467,6 +489,16 @@ INT set_adm_dvt_cmd(PRTMP_ADAPTER pAd, RTMP_STRING *arg)
 				tcp_ctrl_flag = param[3];
 			else
 				tcp_ctrl_flag = 0;
+			if (param[4] == 1)
+				apply_txd = 1;
+			else
+				apply_txd = 0;
+
+			if (param[5] != 0)
+				the_qidx = param[5];
+			else
+				the_qidx = 0;
+
 
 			adm_dvt_test_init(tc_id);
 			break;
@@ -714,8 +746,10 @@ int fp_adm_dvt_tx_pkt(struct _RTMP_ADAPTER *ad, NDIS_PACKET *pkt, u16 idx)
 	else
 		txq = sta->txq[tx_blk->QueIdx];
 
+	if (apply_txd == 1)
+		TX_BLK_SET_FLAG(tx_blk, fTX_CT_WithTxD);
 
-	if (!mac_dev->ops->tx_check_resource(&mac_dev->hw, NULL, txq))
+	if (!mac_dev->ops->tx_check_resource(&mac_dev->hw, txq, TX_LEGACY_RESOURCE))
 		return -2;
 
 	tx_blk->wdev = wdev;

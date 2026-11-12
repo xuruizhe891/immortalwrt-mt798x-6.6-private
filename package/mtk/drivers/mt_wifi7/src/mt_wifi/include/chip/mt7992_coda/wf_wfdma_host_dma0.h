@@ -14,10 +14,9 @@ extern "C" {
 #endif
 
 
-
-
-
-
+#define WF_WFDMA_EXT_WRAP_CSR_BASE                             (0x18027000 + CONN_INFRA_REMAPPING_OFFSET)
+#define WF_WFDMA_EXT_WRAP_CSR_WED_TX0_CTRL0_ADDR               (WF_WFDMA_EXT_WRAP_CSR_BASE + 0x300u)
+#define WF_WFDMA_EXT_WRAP_CSR_WED_TX1_CTRL0_ADDR               (WF_WFDMA_EXT_WRAP_CSR_BASE + 0x310u)
 
 
 #define WF_WFDMA_HOST_DMA0_BASE                                (0x18024000 + CONN_INFRA_REMAPPING_OFFSET)

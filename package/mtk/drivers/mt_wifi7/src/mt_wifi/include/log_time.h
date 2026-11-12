@@ -17,7 +17,7 @@ enum {
 struct time_log {
 #ifdef	LINUX
 #if (KERNEL_VERSION(5, 0, 0) <= LINUX_VERSION_CODE)
-	struct timespec64 t;
+	mt_os_time64_t t;
 #else
 	struct timeval t;
 #endif

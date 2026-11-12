@@ -147,6 +147,7 @@ enum he_ampdu_length_exponent {
 	(((mac_cap) & DOT11AX_MAC_CAP_LINK_ADAPT_MASK) >> DOT11AX_MAC_CAP_LINK_ADAPT_SHIFT)
 #define GET_DOT11AX_MAX_AMPDU_LEN_EXP(mac_cap)\
 	(((mac_cap) & DOT11AX_MAC_CAP_MAX_AMPDU_LEN_EXP_MASK) >> DOT11AX_MAC_CAP_MAX_AMPDU_LEN_EXP_SHIFT)
+#define HE_MAX_AMPDU_LEN_EXP_MASK 0X18
 
 struct GNU_PACKED he_mac_capinfo {
 	UINT32 mac_capinfo_1;

@@ -61,4 +61,6 @@ obj_common += \
 	$(COMMON_PATH)/bgnd_scan.o\
 	$(COMMON_PATH)/scs.o\
 	$(COMMON_PATH)/afc.o\
-	$(COMMON_PATH)/tmr.o
+	$(COMMON_PATH)/tmr.o\
+	$(COMMON_PATH)/cmm_starv_dbg.o\
+	$(COMMON_PATH)/cmm_static_id.o

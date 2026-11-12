@@ -30,6 +30,9 @@
 
 #include "rtmp_type.h"
 #include "security/wpa_cmm.h"
+#ifdef DBG_STARVATION
+#include "cmm_starv_dbg.h"
+#endif /*DBG_STARVATION*/
 
 #define MAX_LEN_OF_CMD_QUEUE            512
 #if (NR_CPUS > 1)
@@ -132,6 +135,9 @@ enum {
 	CMDTHRED_DFS_CAC_TIMEOUT,
 	CMDTHRED_DFS_AP_RESTART,
 	CMDTHRED_DFS_RADAR_DETECTED_SW_CH,
+#ifdef MT_DFS2_SUPPORT
+	CMDTHRED_DFS_APPLY_PP_CSA,
+#endif /* MT_DFS2_SUPPORT */
 #endif
 	CMDTHRED_STA_DEAUTH_ACT,
 	CMDTHRED_STA_DEASSOC_ACT,
@@ -161,6 +167,7 @@ enum {
 	CMDTHREAD_LAST_BCN_TX_SWITCH_CHANNEL,
 	CMDTHREAD_DISABLE_ZERO_LOSS_STA_TRAFFIC,
 #endif /*ZERO_PKT_LOSS_SUPPORT*/
+	CMDTHREAD_APOverlapping_Scan,
 	CMDTHREAD_END_CMD_ID,
 };
 

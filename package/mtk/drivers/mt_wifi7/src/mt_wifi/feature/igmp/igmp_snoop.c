@@ -349,9 +349,14 @@ BOOLEAN MulticastFilterTableInsertEntry(
 
 				if ((pEntry->net_dev == pHashEntry->net_dev)
 					&& IPV6_ADDR_EQUAL(pEntry->Addr, pHashEntry->Addr)) {
+					GET_PAD_FROM_NET_DEV(entry_pAd, pEntry->net_dev);
+					if (!entry_pAd) {
+						OS_SEM_UNLOCK(&pMulticastFilterTable->MulticastFilterTabLock);
+						MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR, "pAd is NULL.\n");
+						return FALSE;
+					}
 					pMulticastFilterTable->Hash[HashIdx] = pHashEntry->pNext;
 					pMulticastFilterTable->Size--;
-					GET_PAD_FROM_NET_DEV(entry_pAd, pEntry->net_dev);
 					entry_band_idx = hc_get_hw_band_idx(entry_pAd);
 					pMulticastFilterTable->size_cfg.used_num[entry_band_idx]--;
 					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_INFO,
@@ -363,9 +368,14 @@ BOOLEAN MulticastFilterTableInsertEntry(
 
 						if ((pEntry->net_dev == pHashEntry->net_dev)
 							&& IPV6_ADDR_EQUAL(pEntry->Addr, pHashEntry->Addr)) {
+							GET_PAD_FROM_NET_DEV(entry_pAd, pEntry->net_dev);
+							if (!entry_pAd) {
+								OS_SEM_UNLOCK(&pMulticastFilterTable->MulticastFilterTabLock);
+								MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR, "pAd is NULL.\n");
+								return FALSE;
+							}
 							pPrevEntry->pNext = pHashEntry->pNext;
 							pMulticastFilterTable->Size--;
-							GET_PAD_FROM_NET_DEV(entry_pAd, pEntry->net_dev);
 							entry_band_idx = hc_get_hw_band_idx(entry_pAd);
 							pMulticastFilterTable->size_cfg.used_num[entry_band_idx]--;
 							MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_INFO,
@@ -380,6 +390,13 @@ BOOLEAN MulticastFilterTableInsertEntry(
 			}
 
 			if (pEntry->Valid == FALSE) {
+				GET_PAD_FROM_NET_DEV(entry_pAd, dev);
+				if (!entry_pAd) {
+					OS_SEM_UNLOCK(&pMulticastFilterTable->MulticastFilterTabLock);
+					MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
+						"pAd is NULL.\n");
+					return FALSE;
+				}
 				NdisZeroMemory(pEntry, sizeof(MULTICAST_FILTER_TABLE_ENTRY));
 				pEntry->Valid = TRUE;
 				COPY_IPV6_ADDR(pEntry->Addr, pGrpId);
@@ -396,7 +413,6 @@ BOOLEAN MulticastFilterTableInsertEntry(
 					InsertIgmpMember(pMulticastFilterTable, &pEntry->MemberList, pMemberAddr, type);
 
 				pMulticastFilterTable->Size++;
-				GET_PAD_FROM_NET_DEV(entry_pAd, pEntry->net_dev);
 				entry_band_idx = hc_get_hw_band_idx(entry_pAd);
 				pMulticastFilterTable->size_cfg.used_num[entry_band_idx]++;
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_INFO,
@@ -480,9 +496,15 @@ BOOLEAN MulticastFilterTableDeleteEntry(
 
 		if (pEntry) {
 			if (pEntry == pMulticastFilterTable->Hash[HashIdx]) {
+				GET_PAD_FROM_NET_DEV(entry_pAd, pEntry->net_dev);
+				if (!entry_pAd) {
+					OS_SEM_UNLOCK(&pMulticastFilterTable->MulticastFilterTabLock);
+					MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
+						"pAd is NULL.\n");
+					return FALSE;
+				}
 				pMulticastFilterTable->Hash[HashIdx] = pEntry->pNext;
 				DeleteIgmpMemberList(pMulticastFilterTable, &pEntry->MemberList);
-				GET_PAD_FROM_NET_DEV(entry_pAd, pEntry->net_dev);
 				entry_band_idx = hc_get_hw_band_idx(entry_pAd);
 				pMulticastFilterTable->size_cfg.used_num[entry_band_idx]--;
 				NdisZeroMemory(pEntry, sizeof(MULTICAST_FILTER_TABLE_ENTRY));
@@ -490,9 +512,16 @@ BOOLEAN MulticastFilterTableDeleteEntry(
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_INFO,
 						"MCastFilterTableDeleteEntry 1 - Total= %d\n", pMulticastFilterTable->Size);
 			} else {
+				GET_PAD_FROM_NET_DEV(entry_pAd, pEntry->net_dev);
+				if (!entry_pAd) {
+					OS_SEM_UNLOCK(&pMulticastFilterTable->MulticastFilterTabLock);
+					MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
+						"pAd is NULL.\n");
+					return FALSE;
+				}
 				pPrevEntry->pNext = pEntry->pNext;
 				DeleteIgmpMemberList(pMulticastFilterTable, &pEntry->MemberList);
-				GET_PAD_FROM_NET_DEV(entry_pAd, pEntry->net_dev);
+
 				entry_band_idx = hc_get_hw_band_idx(entry_pAd);
 				pMulticastFilterTable->size_cfg.used_num[entry_band_idx]--;
 				NdisZeroMemory(pEntry, sizeof(MULTICAST_FILTER_TABLE_ENTRY));
@@ -522,7 +551,10 @@ BOOLEAN MulticastDenyListUpdate(struct _RTMP_ADAPTER *pAd,
 
 	OS_SEM_LOCK(&deny_list_tbl->MulticastDenyTabLock);
 	if (entry_cnt == 0) {
-		NdisZeroMemory(deny_list_tbl, sizeof(MULTICAST_DENY_LIST_FILTER_TABLE));
+		deny_list_tbl->valid_entry_count = 0;
+		NdisZeroMemory(deny_list_tbl->entry, IGMP_DENY_TABLE_SIZE_MAX * sizeof(MULTICAST_DENY_LIST_ENTRY));
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_NOTICE,
+					"Deny list table clear.\n");
 	}
 
 	if (add_to_list) {
@@ -650,11 +682,14 @@ BOOLEAN isIgmpMldFloodingPkt(IN PRTMP_ADAPTER pAd, IN PUCHAR pSrcBufVA)
 	PMULTICAST_WHITE_LIST_FILTER_TABLE pMcastWLTable = pAd->pMcastWLTable;
 
 	do {
+		OS_SEM_LOCK(&pMcastWLTable->MulticastWLTabLock);
 		if (pMcastWLTable->EntryNum == 0) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_INFO,
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_DEBUG,
 					"Flooding CIDR list is empty\n");
+			OS_SEM_UNLOCK(&pMcastWLTable->MulticastWLTabLock);
 			break;
 		}
+		OS_SEM_UNLOCK(&pMcastWLTable->MulticastWLTabLock);
 
 		if (!isIgmpMacAddr(pDstMacAddr)) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
@@ -662,30 +697,39 @@ BOOLEAN isIgmpMldFloodingPkt(IN PRTMP_ADAPTER pAd, IN PUCHAR pSrcBufVA)
 			break;
 		}
 
-		/* IPv4 only */
-		if (protoType != ETH_P_IP)
+		/* IPv4 and IPv6 */
+		if ((protoType != ETH_P_IP) && (protoType != ETH_P_IPV6))
 			break;
 
+		OS_SEM_LOCK(&pMcastWLTable->MulticastWLTabLock);
 		for (idx = 0; idx < MULTICAST_WHITE_LIST_SIZE_MAX; idx++) {
 			PMULTICAST_WHITE_LIST_ENTRY pEntryTab = &pMcastWLTable->EntryTab[idx];
 
 			if (pEntryTab->bValid) {
-				for (MaskIdx = 0; MaskIdx < IPV4_ADDR_LEN; MaskIdx++) {
-					Mask = pEntryTab->PrefixMask.Byte[3 - MaskIdx];
-					if (!Mask)
-						continue;
-
-					bInclude = TRUE;
-					if ((pEntryTab->Addr[MaskIdx + 2] & Mask)
-						!= (pDstMacAddr[MaskIdx + 2] & Mask)) {
-						bInclude = FALSE;
+				if (pEntryTab->EntryIPType == IP_V6) {
+					if (NdisEqualMemory(pDstMacAddr, pEntryTab->Addr, MAC_ADDR_LEN)) {
+						bInclude = TRUE;
 						break;
+					}
+				} else {
+					for (MaskIdx = 0; MaskIdx < IPV4_ADDR_LEN; MaskIdx++) {
+						Mask = pEntryTab->PrefixMask.Byte[3 - MaskIdx];
+						if (!Mask)
+							continue;
+
+						bInclude = TRUE;
+						if ((pEntryTab->Addr[MaskIdx + 2] & Mask)
+							!= (pDstMacAddr[MaskIdx + 2] & Mask)) {
+							bInclude = FALSE;
+							break;
+						}
 					}
 				}
 				if (bInclude == TRUE)
 					break;
 			}
 		}
+		OS_SEM_UNLOCK(&pMcastWLTable->MulticastWLTabLock);
 	} while (FALSE);
 
 	return bInclude;
@@ -744,10 +788,16 @@ PMULTICAST_FILTER_TABLE_ENTRY MulticastFilterTableLookup(
 				)) {
 				/* Remove the aged entry */
 				if (pEntry == pMulticastFilterTable->Hash[HashIdx]) {
+					GET_PAD_FROM_NET_DEV(pAd, pEntry->net_dev);
+					if (!pAd) {
+						OS_SEM_UNLOCK(&pMulticastFilterTable->MulticastFilterTabLock);
+						MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR, "pAd is NULL.\n");
+						return NULL;
+					}
 					pMulticastFilterTable->Hash[HashIdx] = pEntry->pNext;
 					pPrev = pMulticastFilterTable->Hash[HashIdx];
 					DeleteIgmpMemberList(pMulticastFilterTable, &pEntry->MemberList);
-					GET_PAD_FROM_NET_DEV(pAd, pEntry->net_dev);
+
 					band_idx = hc_get_hw_band_idx(pAd);
 					pMulticastFilterTable->size_cfg.used_num[band_idx]--;
 					NdisZeroMemory(pEntry, sizeof(MULTICAST_FILTER_TABLE_ENTRY));
@@ -756,9 +806,15 @@ PMULTICAST_FILTER_TABLE_ENTRY MulticastFilterTableLookup(
 					MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_INFO,
 							"MCastFilterTableDeleteEntry 2 - Total= %d\n", pMulticastFilterTable->Size);
 				} else {
+					GET_PAD_FROM_NET_DEV(pAd, pEntry->net_dev);
+					if (!pAd) {
+						OS_SEM_UNLOCK(&pMulticastFilterTable->MulticastFilterTabLock);
+						MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR, "pAd is NULL.\n");
+						return NULL;
+					}
 					pPrev->pNext = pEntry->pNext;
 					DeleteIgmpMemberList(pMulticastFilterTable, &pEntry->MemberList);
-					GET_PAD_FROM_NET_DEV(pAd, pEntry->net_dev);
+
 					band_idx = hc_get_hw_band_idx(pAd);
 					pMulticastFilterTable->size_cfg.used_num[band_idx]--;
 					NdisZeroMemory(pEntry, sizeof(MULTICAST_FILTER_TABLE_ENTRY));
@@ -1797,7 +1853,7 @@ VOID IGMPSnooping(
 	IN PUCHAR pIpHeader,
 	IN PUCHAR pDataEnd,
 	IN MAC_TABLE_ENTRY *pEntry,
-	UINT16 Wcid
+	IN struct _RX_BLK *pRxBlk
 )
 {
 	INT i;
@@ -1816,8 +1872,16 @@ VOID IGMPSnooping(
 #ifdef IGMP_TVM_SUPPORT
 	UCHAR TVModeType = 0;
 #endif /* IGMP_TVM_SUPPORT */
+	UINT16 Wcid = 0;
+
+	if (pRxBlk)
+		Wcid = pRxBlk->wcid;
+	else
+		Wcid = pEntry->wcid;
 
 	if (isIgmpPkt(pDstMacAddr, pIpHeader)) {
+		if (pRxBlk)
+			pRxBlk->isIgmporMld = 1;
 		IpHeaderLen = (*(pIpHeader + 2) & 0x0f) * 4;
 		pIgmpHeader = pIpHeader + 2 + IpHeaderLen;
 		if (pIgmpHeader >= pDataEnd)
@@ -2009,13 +2073,17 @@ BOOLEAN isIGMPquery(
 static BOOLEAN isIgmpMacAddr(
 	IN PUCHAR pMacAddr)
 {
-	if ((pMacAddr[0] == 0x01)
+	if (((pMacAddr[0] == 0x01)
 		&& (pMacAddr[1] == 0x00)
 		&& (pMacAddr[2] == 0x5e))
+		|| ((pMacAddr[0] == 0x33)
+		&& (pMacAddr[1] == 0x33))
+		)
 		return TRUE;
 
 	return FALSE;
 }
+
 
 BOOLEAN isIgmpPkt(
 	IN PUCHAR pDstMacAddr,
@@ -2200,44 +2268,9 @@ VOID IgmpGroupDelMembers(
 
 
 #if defined(RT_CFG80211_SUPPORT)
-INT Set_IgmpSn_Enable(RTMP_ADAPTER *pAd, UCHAR enable)
+INT Set_IgmpSn_Enable(
+	RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR enable)
 {
-	struct wifi_dev *wdev = NULL;
-	POS_COOKIE pObj;
-	INT ifIndex = 0;
-
-	pObj = (POS_COOKIE)pAd->OS_Cookie;
-	ifIndex = pObj->ioctl_if;
-
-	if ((pObj->ioctl_if_type == INT_MAIN) || (pObj->ioctl_if_type == INT_MBSSID)) {
-		if (!VALID_MBSS(pAd, ifIndex)) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
-					"invalid mbss id(%d)\n", ifIndex);
-			return -EINVAL;
-		}
-		wdev = &pAd->ApCfg.MBSSID[ifIndex].wdev;
-	}
-#ifdef APCLI_SUPPORT
-	else if (pObj->ioctl_if_type == INT_APCLI) {
-		if ((ifIndex < 0) || (ifIndex >= MAX_MULTI_STA)) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
-					"invalid apcli id(%d)\n", ifIndex);
-			return -EINVAL;
-		}
-		wdev = &pAd->StaCfg[ifIndex].wdev;
-	}
-#endif
-	else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
-				"ioctl_if_type:%d error.\n", pObj->ioctl_if_type);
-		return -EINVAL;
-	}
-
-	if (wdev == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR, "wdev is NULL\n");
-		return -EINVAL;
-	}
-
 	wdev->IgmpSnoopEnable = (BOOLEAN)(enable == 0 ? FALSE : TRUE);
 
 #ifndef IGMP_SNOOPING_NON_OFFLOAD
@@ -2251,75 +2284,6 @@ INT Set_IgmpSn_Enable(RTMP_ADAPTER *pAd, UCHAR enable)
 
 	return 0;
 }
-
-int cfg80211_get_igmp_snoop_status(RTMP_ADAPTER *pAd, struct wiphy *wiphy)
-{
-	struct wifi_dev *wdev = NULL;
-	POS_COOKIE pObj;
-	INT ifIndex = 0;
-	BOOLEAN igmp_snoop_enable;
-	struct sk_buff *skb;
-
-	pObj = (POS_COOKIE)pAd->OS_Cookie;
-	ifIndex = pObj->ioctl_if;
-
-	if ((pObj->ioctl_if_type == INT_MAIN) || (pObj->ioctl_if_type == INT_MBSSID)) {
-		if (!VALID_MBSS(pAd, ifIndex)) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
-					"invalid mbss id(%d)\n", ifIndex);
-			return -EINVAL;
-		}
-		wdev = &pAd->ApCfg.MBSSID[ifIndex].wdev;
-	}
-#ifdef APCLI_SUPPORT
-	else if (pObj->ioctl_if_type == INT_APCLI) {
-		if ((ifIndex < 0) || (ifIndex >= MAX_MULTI_STA)) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
-					"invalid apcli id(%d)\n", ifIndex);
-			return -EINVAL;
-		}
-		wdev = &pAd->StaCfg[ifIndex].wdev;
-	}
-#endif
-	else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
-				"ioctl_if_type:%d error.\n", pObj->ioctl_if_type);
-		return -EINVAL;
-	}
-
-	if (wdev == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR, "wdev is NULL\n");
-		return -EINVAL;
-	}
-
-	igmp_snoop_enable = wdev->IgmpSnoopEnable;
-
-	MTWF_PRINT("%s\n", wdev->IgmpSnoopEnable ?
-			"multicast snooping is enabled" : "multicast snooping is disabled");
-
-	skb = cfg80211_vendor_cmd_alloc_reply_skb(wiphy, 2);
-	if (!skb) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATPROTO_IGMP, DBG_LVL_ERROR,
-			"fail to allocate reply msg\n");
-		return -EINVAL;
-	}
-
-	if (nla_put_u8(skb, MTK_NL80211_VENDOR_ATTR_MCAST_SNOOP_ENABLE, igmp_snoop_enable)) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATPROTO_IGMP, DBG_LVL_ERROR,
-			"fail to put nla to skb\n");
-		kfree_skb(skb);
-		return -EINVAL;
-	}
-
-	if (mt_cfg80211_vendor_cmd_reply(skb)) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATPROTO_IGMP, DBG_LVL_ERROR,
-			"reply msg failed\n");
-		return -EINVAL;
-	}
-
-	return 0;
-}
-
 
 INT Set_IgmpSn_Allow_Non_Memb_Enable(RTMP_ADAPTER *pAd, UCHAR enable)
 {
@@ -2474,10 +2438,10 @@ INT Set_IgmpSn_AddEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry)
 			if (strstr(thisChar, ".") && BtoH(*((UCHAR *)thisChar)) != 0xf) {
 				for (i = 0, value = rstrtok(thisChar, "."); value; value = rstrtok(NULL, ".")) {
 					if (chk_ipv4_addr_vld(value) == FALSE)
-						return -EINVAL;
+						return -RTMP_IO_EINVAL;
 
 					if (i >= IPV4_ADDR_LEN)
-						return -EINVAL;
+						return -RTMP_IO_EINVAL;
 
 					IpAddr[i] = (UCHAR)os_str_tol(value, NULL, 10);
 
@@ -2485,7 +2449,7 @@ INT Set_IgmpSn_AddEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry)
 				}
 
 				if (i != 4)
-					return -EINVAL;  /*Invalid */
+					return -RTMP_IO_EINVAL;  /*Invalid */
 
 				RTMPZeroMemory(GroupId, IPV6_ADDR_LEN);
 				CVT_IPV4_IPV6(GroupId, IpAddr);
@@ -2505,16 +2469,16 @@ INT Set_IgmpSn_AddEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry)
 
 				for (i = 0, value = rstrtok(thisChar, ":"); value; value = rstrtok(NULL, ":")) {
 					if ((strlen(value) != 2) || (!isxdigit((unsigned char)value[0])) || (!isxdigit((unsigned char)value[1])))
-						return -EINVAL;
+						return -RTMP_IO_EINVAL;
 
 					if (i >= MAC_ADDR_LEN)
-						return -EINVAL;
+						return -RTMP_IO_EINVAL;
 
 					AtoH(value, &grpid_mac_addr[i++], 1);
 				}
 
 				if (i != 6)
-					return -EINVAL;
+					return -RTMP_IO_EINVAL;
 
 				ConvertMulticastMAC2IP(grpid_mac_addr, ETH_P_IP, grpid_ip_addr);
 
@@ -2522,7 +2486,7 @@ INT Set_IgmpSn_AddEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry)
 			} else {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
 						"Input IP address invalid\n");
-				return -EINVAL;
+				return -RTMP_IO_EINVAL;
 			}
 
 		} else {
@@ -2532,16 +2496,16 @@ INT Set_IgmpSn_AddEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry)
 
 			for (i = 0, value = rstrtok(thisChar, ":"); value; value = rstrtok(NULL, ":")) {
 				if ((strlen(value) != 2) || (!isxdigit(*value)) || (!isxdigit(*(value + 1))))
-					return -EINVAL;  /*Invalid */
+					return -RTMP_IO_EINVAL;  /*Invalid */
 
 				if (i >= MAC_ADDR_LEN)
-					return -EINVAL;
+					return -RTMP_IO_EINVAL;
 
 				AtoH(value, &Addr[i++], 1);
 			}
 
 			if (i != 6)
-				return -EINVAL;  /*Invalid */
+				return -RTMP_IO_EINVAL;  /*Invalid */
 
 			pEntry = MacTableLookup(pAd, Addr);
 			memberCnt++;
@@ -2604,10 +2568,10 @@ INT Set_IgmpSn_DelEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry)
 			if (strstr(thisChar, ".") && BtoH(*((UCHAR *)thisChar)) != 0xf) {
 				for (i = 0, value = rstrtok(thisChar, "."); value; value = rstrtok(NULL, ".")) {
 					if (chk_ipv4_addr_vld(value) == FALSE)
-						return -EINVAL;
+						return -RTMP_IO_EINVAL;
 
 					if (i >= IPV4_ADDR_LEN)
-						return -EINVAL;
+						return -RTMP_IO_EINVAL;
 
 					IpAddr[i] = (UCHAR)os_str_tol(value, NULL, 10);
 
@@ -2615,7 +2579,7 @@ INT Set_IgmpSn_DelEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry)
 				}
 
 				if (i != 4)
-					return -EINVAL;  /*Invalid */
+					return -RTMP_IO_EINVAL;  /*Invalid */
 
 				RTMPZeroMemory(GroupId, IPV6_ADDR_LEN);
 				CVT_IPV4_IPV6(GroupId, IpAddr);
@@ -2637,16 +2601,16 @@ INT Set_IgmpSn_DelEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry)
 
 				for (i = 0, value = rstrtok(thisChar, ":"); value; value = rstrtok(NULL, ":")) {
 					if ((strlen(value) != 2) || (!isxdigit((unsigned char)value[0])) || (!isxdigit((unsigned char)value[1])))
-						return -EINVAL;
+						return -RTMP_IO_EINVAL;
 
 					if (i >= MAC_ADDR_LEN)
-						return -EINVAL;
+						return -RTMP_IO_EINVAL;
 
 					AtoH(value, &grpid_mac_addr[i++], 1);
 				}
 
 				if (i != 6)
-					return -EINVAL;
+					return -RTMP_IO_EINVAL;
 
 				ConvertMulticastMAC2IP(grpid_mac_addr, ETH_P_IP, grpid_ip_addr);
 
@@ -2654,7 +2618,7 @@ INT Set_IgmpSn_DelEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry)
 			} else {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
 						"Input IP address invalid\n");
-				return -EINVAL;
+				return -RTMP_IO_EINVAL;
 			}
 
 		} else {
@@ -2665,16 +2629,16 @@ INT Set_IgmpSn_DelEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry)
 			/*Mac address acceptable format 01:02:03:04:05:06 length 17 */
 			for (i = 0, value = rstrtok(thisChar, ":"); value; value = rstrtok(NULL, ":")) {
 				if ((strlen(value) != 2) || (!isxdigit(*value)) || (!isxdigit(*(value + 1))))
-					return -EINVAL;  /*Invalid */
+					return -RTMP_IO_EINVAL;  /*Invalid */
 
 				if (i >= MAC_ADDR_LEN)
-					return -EINVAL;
+					return -RTMP_IO_EINVAL;
 
 				AtoH(value, &Addr[i++], 1);
 			}
 
 			if (i != 6)
-				return -EINVAL;  /*Invalid */
+				return -RTMP_IO_EINVAL;  /*Invalid */
 
 			pEntry = MacTableLookup(pAd, Addr);
 			memberCnt++;
@@ -2743,7 +2707,7 @@ INT Set_IgmpSn_Deny(RTMP_ADAPTER *pAd, UCHAR *deny_entry)
 		if (strlen(this_char_temp) <= ARRAY_SIZE(str_temp))
 			NdisMoveMemory(pstr_temp, this_char_temp, strlen(this_char_temp));
 		else
-			return FALSE;
+			return -RTMP_IO_EINVAL;
 
 		pstr_temp[strlen(this_char_temp)] = '\0';
 
@@ -2758,11 +2722,11 @@ INT Set_IgmpSn_Deny(RTMP_ADAPTER *pAd, UCHAR *deny_entry)
 		if (strstr(this_char, ".") && BtoH(*((UCHAR *)this_char)) != 0xf) {
 			for (i = 0, value = rstrtok(this_char, "."); value && (i < ARRAY_SIZE(ip_addr)); value = rstrtok(NULL, ".")) {
 				if (!(strlen(value) > 0 && strlen(value) <= 3))
-					return FALSE;
+					return -RTMP_IO_EINVAL;
 
 				for (ii = 0; ii < strlen(value); ii++) {
 					if (!isxdigit(*(value + ii)))
-						return FALSE;
+						return -RTMP_IO_EINVAL;
 				}
 
 				ip_addr[i] = (UCHAR)os_str_tol(value, NULL, 10);
@@ -2774,7 +2738,7 @@ INT Set_IgmpSn_Deny(RTMP_ADAPTER *pAd, UCHAR *deny_entry)
 				break;
 
 			if (i != IPV4_ADDR_LEN)
-				return FALSE;
+				return -RTMP_IO_EINVAL;
 
 			RTMPZeroMemory(ip6_addr, IPV6_ADDR_LEN);
 			CVT_IPV4_IPV6(ip6_addr, ip_addr);
@@ -2787,14 +2751,14 @@ INT Set_IgmpSn_Deny(RTMP_ADAPTER *pAd, UCHAR *deny_entry)
 			if (ipv6_pton((CHAR *)this_char, ip6_addr) == FALSE) {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
 							"IPv6 parse fail\n");
-				return -EINVAL;
+				return -RTMP_IO_EINVAL;
 			}
 			if ((Prefix == 0) || (Prefix > 128))
 				Prefix = 128;
 		} else {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_ERROR,
 						"Input IP address invalid\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 
 		NdisMoveMemory(&deny_list[entry_cnt], ip6_addr, IPV6_ADDR_LEN);
@@ -3386,7 +3350,7 @@ INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 		/* Check if add operation but IP not entered */
 		if ((bAdd == TRUE) && (pIP == NULL)) {
-			MTWF_PRINT("%s() Mcast IP address not entered, skip this operation\n", __func__);
+			MTWF_PRINT("%s() not Mcast IP /Mcast IPV6 mac, skip\n", __func__);
 			bPrintCmdUsages = TRUE;
 			break;
 		}
@@ -3449,6 +3413,22 @@ INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			ThisMcastEntry.EntryIPType = IP_V4;
 			if (Prefix == 0)
 				Prefix = 32;
+		} else if (strlen(pIP) == 17) {
+			BOOLEAN bMcastAddr = TRUE;
+
+			for (i = 0, value = rstrtok(pIP, ":"); value; value = rstrtok(NULL, ":")) {
+				if ((strlen(value) != 2) || (!isxdigit(*value)) || (!isxdigit(*(value+1)))) {
+					MTWF_PRINT("%s() Invalid IPV6 Mac Address\n", __func__);
+					bMcastAddr = FALSE;
+					bPrintCmdUsages = TRUE;
+					break;
+				}
+				AtoH(value, (UCHAR *)&ThisMcastEntry.Addr[i++], 1);
+			}
+			if (bMcastAddr == TRUE) {
+				ThisMcastEntry.bValid = TRUE;
+				ThisMcastEntry.EntryIPType = IP_V6;
+			}
 		}
 
 		if (ThisMcastEntry.bValid == TRUE) {
@@ -3459,14 +3439,21 @@ INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				/* First check if there is any existing entry */
 				for (i = 0; i < MULTICAST_WHITE_LIST_SIZE_MAX; i++) {
 					pEntryTab = &pMcastWLTable->EntryTab[i];
-					if ((pEntryTab->bValid == TRUE) &&
-						(((ThisMcastEntry.EntryIPType == IP_V4) && (pEntryTab->EntryIPType == IP_V4) &&
+					if (pEntryTab->bValid == TRUE) {
+						if ((((ThisMcastEntry.EntryIPType == IP_V4) && (pEntryTab->EntryIPType == IP_V4) &&
 						NdisEqualMemory(pEntryTab->IPData.IPv4, ThisMcastEntry.IPData.IPv4, IPV4_ADDR_LEN))) &&
-						(pEntryTab->PrefixLen == ThisMcastEntry.PrefixLen)) {
-						Result = TRUE;
-						MTWF_PRINT("This IP address already present in Igmp Flooding CIDR table\n\n");
-						break;
+						(pEntryTab->PrefixLen == ThisMcastEntry.PrefixLen))	 {
+							Result = TRUE;
+							MTWF_PRINT("IP already in CIDR\n\n");
+							break;
+						} else if ((ThisMcastEntry.EntryIPType == IP_V6) && (pEntryTab->EntryIPType == IP_V6) &&
+							NdisEqualMemory(pEntryTab->Addr, ThisMcastEntry.Addr, MAC_ADDR_LEN)) {
+							Result = TRUE;
+							MTWF_PRINT("IPV6 Mac already in CIDR\n\n");
+							break;
+						}
 					}
+
 				}
 				OS_SEM_UNLOCK(&pMcastWLTable->MulticastWLTabLock);
 				/* IP entry already present, no need to add again, so exit */
@@ -3487,35 +3474,40 @@ INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 										sizeof(MULTICAST_WHITE_LIST_ENTRY));
 						pMcastWLTable->EntryNum += 1;
 
-						if (pMcastWLTable->EntryTab[i].EntryIPType == IP_V4)
+						if (pMcastWLTable->EntryTab[i].EntryIPType == IP_V4) {
 							ConvertMulticastIP2MAC(ThisMcastEntry.IPData.IPv4, (PUCHAR *)&pGroupMacAddr, ETH_P_IP);
-						else
-							ConvertMulticastIP2MAC(ThisMcastEntry.IPData.IPv6, (PUCHAR *)&pGroupMacAddr, ETH_P_IPV6);
-						COPY_MAC_ADDR(pMcastWLTable->EntryTab[i].Addr, GroupMacAddr);
 
-						/* Prepare Mask of bytes from Prefix Length to be matched with IP address of entery and packets received */
-						Index = 0;
-						do {
-							/* here 32 = 32 bits in a DWord */
-							Bits = ((Prefix%32)?(Prefix%32):32);
-							if (Bits == 32)
-								Mask = ((UINT32)~0);
-							else
-								Mask = ( ((UINT32)~0) << (UINT32)(32-Bits) );
+							COPY_MAC_ADDR(pMcastWLTable->EntryTab[i].Addr, GroupMacAddr);
 
-							pMcastWLTable->EntryTab[i].PrefixMask.DWord[Index] = Mask;
-							Prefix = Prefix - ((Prefix%32)?(Prefix%32):32);
-							Index += 1;
-						} while (Prefix > 0);
-						MTWF_PRINT("White list %sING: IPv4 addr = %d.%d.%d.%d%s%s\n", ((bAdd == TRUE) ? "ADD":"DELETE"),
-							ThisMcastEntry.IPData.IPv4[0], ThisMcastEntry.IPData.IPv4[1], ThisMcastEntry.IPData.IPv4[2],ThisMcastEntry.IPData.IPv4[3],
-							(PUCHAR)((pPrefix) ? (PUCHAR)"/" : (PUCHAR)""), (PUCHAR)((pPrefix) ? pPrefix : (PUCHAR)""));
-						MTWF_PRINT("This IP address added in Igmp Flooding CIDR table\n\n");
+							Index = 0;
+							do {
+								/* here 32 = 32 bits in a DWord */
+								Bits = ((Prefix%32)?(Prefix%32):32);
+								if (Bits == 32)
+									Mask = ((UINT32)~0);
+								else
+									Mask = (((UINT32)~0) << (UINT32)(32-Bits));
+
+								pMcastWLTable->EntryTab[i].PrefixMask.DWord[Index] = Mask;
+								Prefix = Prefix - ((Prefix%32)?(Prefix%32):32);
+								Index += 1;
+							} while (Prefix > 0);
+							MTWF_PRINT("White list %sING: IPv4 addr = %d.%d.%d.%d%s%s\n", ((bAdd == TRUE) ? "ADD":"DELETE"),
+								ThisMcastEntry.IPData.IPv4[0], ThisMcastEntry.IPData.IPv4[1], ThisMcastEntry.IPData.IPv4[2], ThisMcastEntry.IPData.IPv4[3],
+								(PUCHAR)((pPrefix) ? (PUCHAR)"/" : (PUCHAR)""), (PUCHAR)((pPrefix) ? pPrefix : (PUCHAR)""));
+							MTWF_PRINT("IPaddr added in CIDR tab\n\n");
 #ifndef IGMP_SNOOPING_NON_OFFLOAD
-						if (pMcastWLTable->EntryTab[i].EntryIPType == IP_V4){
-							CmdMcastFloodingCIDR(pAd, pMcastWLTable->EntryTab[i].EntryIPType, TRUE, pMcastWLTable->EntryTab[i].Addr, pMcastWLTable->EntryTab[i].PrefixMask.DWord);
-						}
+							if (pMcastWLTable->EntryTab[i].EntryIPType == IP_V4)
+								CmdMcastFloodingCIDR(pAd, pMcastWLTable->EntryTab[i].EntryIPType, TRUE, pMcastWLTable->EntryTab[i].Addr, pMcastWLTable->EntryTab[i].PrefixMask.DWord);
 #endif
+						} else {
+#ifndef IGMP_SNOOPING_NON_OFFLOAD
+							MTWF_PRINT("White list %sING: IPv6 Mac addr = %02x:%02x:%02x:%02x:%02x:%02x\n", ((bAdd == TRUE) ? "ADD":"DELETE"),
+								ThisMcastEntry.Addr[0], ThisMcastEntry.Addr[1], ThisMcastEntry.Addr[2], ThisMcastEntry.Addr[3], ThisMcastEntry.Addr[4], ThisMcastEntry.Addr[5]);
+							if (pMcastWLTable->EntryTab[i].EntryIPType == IP_V6)
+								CmdMcastFloodingCIDR(pAd, pMcastWLTable->EntryTab[i].EntryIPType, TRUE, pMcastWLTable->EntryTab[i].Addr, pMcastWLTable->EntryTab[i].PrefixMask.DWord);
+#endif
+						}
 						break;
 					}
 				}
@@ -3530,8 +3522,8 @@ INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 					UCHAR Bits = 0;
 					UINT32 Mask = 0;
 					pEntryTab = &pMcastWLTable->EntryTab[i];
-					if ((pEntryTab->bValid == TRUE) &&
-						(((ThisMcastEntry.EntryIPType == IP_V4) && (pEntryTab->EntryIPType == IP_V4) &&
+					if (pEntryTab->bValid == TRUE) {
+						if ((((ThisMcastEntry.EntryIPType == IP_V4) && (pEntryTab->EntryIPType == IP_V4) &&
 						NdisEqualMemory(pEntryTab->IPData.IPv4, ThisMcastEntry.IPData.IPv4, IPV4_ADDR_LEN))) &&
 						(pEntryTab->PrefixLen == ThisMcastEntry.PrefixLen)) {
 						NdisZeroMemory((PUCHAR)pEntryTab,
@@ -3554,7 +3546,7 @@ INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 							else
 								Mask = (((UINT32)~0) << (UINT32)(32-Bits));
 							pMcastWLTable->EntryTab[i].PrefixMask.DWord[Index] = Mask;
-							Prefix = Prefix - ((Prefix%32)?(Prefix%32):32);
+							Prefix = ((Prefix > Bits) ? (Prefix - Bits) : 0);
 							Index += 1;
 						} while (Prefix > 0);
 						MTWF_PRINT("White list %sING: IPv4 addr = %d.%d.%d.%d%s%s\n", ((bAdd == TRUE) ? "ADD":"DELETE"),
@@ -3567,7 +3559,20 @@ INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 						}
 						break;
 #endif
+					} else if ((ThisMcastEntry.EntryIPType == IP_V6) && (pEntryTab->EntryIPType == IP_V6) &&
+						NdisEqualMemory(pEntryTab->Addr, ThisMcastEntry.Addr, MAC_ADDR_LEN)) {
+						MTWF_PRINT("White list %sING: IPv6 Mac addr = %02x:%02x:%02x:%02x:%02x:%02x\n", ((bAdd == TRUE) ? "ADD":"DELETE"),
+								ThisMcastEntry.Addr[0], ThisMcastEntry.Addr[1], ThisMcastEntry.Addr[2], ThisMcastEntry.Addr[3], ThisMcastEntry.Addr[4], ThisMcastEntry.Addr[5]);
+						NdisZeroMemory((PUCHAR)pEntryTab, sizeof(MULTICAST_WHITE_LIST_ENTRY));
+						pEntryTab->bValid = FALSE;
+						pMcastWLTable->EntryNum -= 1;
+#ifndef IGMP_SNOOPING_NON_OFFLOAD
+						if (ThisMcastEntry.EntryIPType == IP_V6)
+							CmdMcastFloodingCIDR(pAd, ThisMcastEntry.EntryIPType, FALSE, ThisMcastEntry.Addr, ThisMcastEntry.PrefixMask.DWord);
+						break;
+#endif
 					}
+				}
 				}
 				OS_SEM_UNLOCK(&pMcastWLTable->MulticastWLTabLock);
 			}
@@ -3590,14 +3595,18 @@ INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			"			Example = 224.0.0.1/24\n"
 			"\n"
 			"	Example : iwpriv ra0 set IgmpFloodingCIDR=1-224.0.0.1/24\n"
-			"		or  : iwpriv ra0 set IgmpFloodingCIDR=0-224.0.0.1/24\n");
+			"		or  : iwpriv ra0 set IgmpFloodingCIDR=0-224.0.0.1/24\n"
+			"	iwpriv ra0 set IgmpFloodingCIDR=<Operation>-<IPV6 Mac Addr>\n"
+			"		<Operation>     :	1 for ADD and 0 for DELETE\n"
+			"		<IPv6 Mac Addr> :	IPv6 Mac address which is allowed to receive pkts\n");
+
 
 		}
 #if defined(RT_CFG80211_SUPPORT) && defined(IGMP_SNOOPING_NON_OFFLOAD)
 	if (Result == TRUE)
 		return 0;
 	else
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 #else
 	return Result;
 #endif
@@ -3669,6 +3678,7 @@ NDIS_STATUS igmp_snoop_non_offload(
 	UCHAR user_prio = RTMP_GET_PACKET_UP(pkt);
 	UCHAR *pkt_va = RTMP_GET_PKT_SRC_VA(pkt);
 	UCHAR q_idx = RTMP_GET_PACKET_QUEIDX(pkt);
+	UCHAR ALL_HOSTS_MCAST_IP_ADDR[4] = {0xE0, 0x00, 0x00, 0x01};
 
 	/* For Panther's IGMP snooping implemented in driver. */
 	if (!wdev->IgmpSnoopEnable)
@@ -3699,8 +3709,24 @@ NotDrop:
 		if (PktCloneResult != NDIS_STATUS_MORE_PROCESSING_REQUIRED)
 #endif
 		{
-			if (PktCloneResult != NDIS_STATUS_SUCCESS)
-				tr_cnt->igmp_clone_fail_drop++;
+			tr_cnt->igmp_clone_fail_drop++;
+			RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_SUCCESS);
+			return PktCloneResult;
+		}
+	}  else if ((InIgmpGroup == IGMP_PKT) &&
+				(IPV4_ADDR_EQUAL(pkt_va + 30, ALL_HOSTS_MCAST_IP_ADDR) == TRUE)) {
+		/* if it's a mcast packet for All Hosts multicast group,
+			ucast clone it for all connected STAs. */
+		NDIS_STATUS PktCloneResult;
+
+		RTMP_SET_PACKET_SN_VLD(pkt, 0);
+		PktCloneResult = IgmpMldPktClone(pAd, wdev, pkt, q_idx,
+										user_prio, GET_OS_PKT_NETDEV(pkt));
+#ifdef IGMP_TVM_SUPPORT
+		if (PktCloneResult != NDIS_STATUS_MORE_PROCESSING_REQUIRED)
+#endif
+		{
+			tr_cnt->igmp_clone_fail_drop++;
 			RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_SUCCESS);
 			return PktCloneResult;
 		}
@@ -3734,6 +3760,19 @@ NDIS_STATUS IgmpPktInfoQuery(
 	RTMPZeroMemory(GroupIpv6Addr, IPV6_ADDR_LEN);
 	protoType = ntohs(*((UINT16 *)(pIpHeader)));
 
+#ifdef VLAN_SUPPORT
+	if (protoType == ETH_TYPE_VLAN) {
+		pIpHeader += LENGTH_802_1Q;
+		pDstIpAddr += LENGTH_802_1Q;
+		protoType = ntohs(*((UINT16 *)(pIpHeader)));
+		if (protoType == ETH_TYPE_VLAN) {
+			pIpHeader += LENGTH_802_1Q;
+			pDstIpAddr += LENGTH_802_1Q;
+			protoType = ntohs(*((UINT16 *)(pIpHeader)));
+		}
+	}
+#endif
+
 	if (IS_MULTICAST_MAC_ADDR(pSrcBufVA)) {
 		BOOLEAN IgmpMldPkt = FALSE;
 
@@ -3755,9 +3794,15 @@ NDIS_STATUS IgmpPktInfoQuery(
 		}
 #endif
 
+		if (is_bridge_spanning_tree_proto(pPacket) ||
+			is_pkt_1905_mac_addr(pPacket) ||
+			is_nearest_bridge_group_mac_addr(pPacket)) {
+			*pInIgmpGroup = IGMP_NONE;
+			return NDIS_STATUS_SUCCESS;
+		}
+
 		*ppGroupEntry = MulticastFilterTableLookup(pAd->pMulticastFilterTable, pGroupIpv6Addr, wdev->if_dev);
-		if (IgmpMldPkt) {
-			*ppGroupEntry = NULL;
+		if (IgmpMldPkt && *ppGroupEntry == NULL) {
 			*pInIgmpGroup = IGMP_PKT;
 		} else if (*ppGroupEntry == NULL) {
 #ifdef IGMP_TVM_SUPPORT
@@ -3900,6 +3945,45 @@ NDIS_STATUS IgmpPktClone(
 #else
 	return NDIS_STATUS_SUCCESS;
 #endif /* IGMP_TVM_SUPPORT */
+}
+
+NDIS_STATUS IgmpMldPktClone(
+	PRTMP_ADAPTER pAd,
+	struct wifi_dev *wdev,
+	PNDIS_PACKET pPacket,
+	UCHAR QueIdx,
+	UINT8 UserPriority,
+	PNET_DEV pNetDev)
+{
+	struct qm_ops *qm_ops = PD_GET_QM_OPS(pAd->physical_dev);
+	PNDIS_PACKET pSkbClone = NULL;
+	MAC_TABLE_ENTRY *pMacEntry = NULL;
+	STA_TR_ENTRY *tr_entry = NULL;
+	UINT32 i = 0;
+
+	/* check all STA connected. */
+	for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
+		pMacEntry = &pAd->MacTab->Content[i];
+		if (pMacEntry)
+			tr_entry = tr_entry_get(pAd, pMacEntry->wcid);
+		if (pMacEntry && tr_entry && (pMacEntry->Sst == SST_ASSOC) &&
+			(tr_entry->PortSecured == WPA_802_1X_PORT_SECURED) &&
+			pMacEntry->wdev == wdev) {
+			OS_PKT_CLONE(pAd, pPacket, pSkbClone, MEM_ALLOC_FLAG);
+			if (pSkbClone) {
+				RTMP_SET_PACKET_WCID(pSkbClone, pMacEntry->wcid);
+				RTMP_SET_PACKET_MCAST_CLONE(pSkbClone, 1);
+				RTMP_SET_PACKET_UP(pSkbClone, UserPriority);
+#ifdef IGMP_SNOOP_SUPPORT
+				pMacEntry->M2U_TxPackets++;
+				pMacEntry->M2U_TxBytes += RTMP_GET_PKT_LEN(pPacket);
+#endif
+				qm_ops->enq_dataq_pkt(pAd, wdev, pSkbClone, QueIdx);
+			}
+			ba_ori_session_start(pAd, tr_entry->wcid, UserPriority);
+		}
+	}
+	return NDIS_STATUS_SUCCESS;
 }
 
 static inline BOOLEAN isMldMacAddr(
@@ -4134,7 +4218,7 @@ VOID MLDSnooping(
 	IN PUCHAR pIpHeader,
 	IN PUCHAR pDataEnd,
 	IN MAC_TABLE_ENTRY *pEntry,
-	UINT16 Wcid)
+	IN struct _RX_BLK *pRxBlk)
 {
 	INT i;
 	UCHAR GroupType;
@@ -4150,8 +4234,16 @@ VOID MLDSnooping(
 #ifdef IGMP_TVM_SUPPORT
 	UCHAR TVModeType = 0;
 #endif /* IGMP_TVM_SUPPORT */
+	UINT16 Wcid = 0;
+
+	if (pRxBlk)
+		Wcid = pRxBlk->wcid;
+	else
+		Wcid = pEntry->wcid;
 
 	if (isMldPkt(pDstMacAddr, pIpHeader, pDataEnd, &MldType, &pMldHeader) == TRUE) {
+		if (pRxBlk)
+			pRxBlk->isIgmporMld = 1;
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_INFO, "MLD type=%0x\n", MldType);
 #ifdef A4_CONN
 	if (pEntry && ((wdev->wdev_type == WDEV_TYPE_AP) && IS_ENTRY_A4(pEntry)))
@@ -4556,3 +4648,4 @@ void calc_mldv2_gen_query_chksum(
 
 
 #endif /* IGMP_SNOOP_SUPPORT */
+

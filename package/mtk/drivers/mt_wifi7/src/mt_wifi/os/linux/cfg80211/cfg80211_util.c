@@ -42,13 +42,6 @@ static const UCHAR Cfg80211_Chan[] = {
 	/* 802.11 UNII */
 	140, 144, 149, 153, 157, 161, 165, 169, 173, 177,
 
-#ifdef CFG80211_FULL_OPS_SUPPORT
-	// /* Japan */
-	// 184, 188, 192, 196, 208, 212, 216,
-#else
-	/* Japan */
-	184, 188, 192, 196, 208, 212, 216,
-#endif
 	1, 5, 9, 13, 17, 21, 25, 29, 33, 37, 41,
 
 	45, 49, 53, 57, 61, 65,	69, 73, 77, 81,
@@ -65,11 +58,7 @@ static const UCHAR Cfg80211_Chan[] = {
 };
 
 UCHAR Cfg80211_RadarChan[] = {
-#ifdef CFG80211_FULL_OPS_SUPPORT
 	52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144,
-#else
-	52, 54, 56, 60, 62, 64, 100, 104, 144,
-#endif
 };
 
 /*
@@ -154,438 +143,6 @@ const struct ieee80211_rate Cfg80211_SupRate[12] = {
 	},
 };
 
-static const UINT32 CipherSuites[] = {
-	WLAN_CIPHER_SUITE_WEP40,
-	WLAN_CIPHER_SUITE_WEP104,
-	WLAN_CIPHER_SUITE_TKIP,
-	WLAN_CIPHER_SUITE_CCMP,
-#ifdef DOT11W_PMF_SUPPORT
-	WLAN_CIPHER_SUITE_AES_CMAC,
-	WLAN_CIPHER_SUITE_BIP_CMAC_256,
-	WLAN_CIPHER_SUITE_BIP_GMAC_128,
-#ifdef HOSTAPD_SUITEB_SUPPORT
-	WLAN_CIPHER_SUITE_BIP_GMAC_256,
-#endif /* HOSTAPD_SUITEB_SUPPORT */
-#endif /*DOT11W_PMF_SUPPORT*/
-	WLAN_CIPHER_SUITE_GCMP,
-	WLAN_CIPHER_SUITE_CCMP_256,
-#ifdef HOSTAPD_SUITEB_SUPPORT
-	WLAN_CIPHER_SUITE_GCMP_256,
-#endif /* HOSTAPD_SUITEB_SUPPORT */
-};
-
-static BOOLEAN IsRadarChannel(UCHAR ch)
-{
-	UINT idx = 0;
-
-	for (idx = 0; idx < sizeof(Cfg80211_RadarChan); idx++) {
-		if (Cfg80211_RadarChan[idx] == ch)
-			return TRUE;
-	}
-
-	return FALSE;
-}
-
-UINT16 get_he_mcs_map(unsigned char nss, enum ieee80211_he_mcs_support sup)
-{
-	UINT16 he_mcs_map;
-	int i = 0;
-
-	for (i = 0, he_mcs_map = 0xFFFF; i < nss; i++)
-		he_mcs_map = (he_mcs_map << 2) | sup;
-
-	return cpu_to_le16(he_mcs_map);
-}
-
-static void CFG80211_sband_data_he_cap_init(
-	enum PHY_CAP phy_caps,
-	enum nl80211_band band_idx,
-	struct ieee80211_sband_iftype_data *data,
-	struct __CFG80211_BAND *pDriverBandInfo)
-{
-	struct ieee80211_sta_he_cap *he_cap = &data->he_cap;
-	struct ieee80211_he_cap_elem *he_cap_elem;
-	struct ieee80211_he_mcs_nss_supp *he_mcs_nss_supp;
-
-	if (IS_PHY_CAPS(phy_caps, fPHY_CAP_HE)) {
-		he_cap->has_he = true;
-		he_cap_elem = &he_cap->he_cap_elem;
-		he_mcs_nss_supp = &he_cap->he_mcs_nss_supp;
-		he_cap_elem->mac_cap_info[0] = IEEE80211_HE_MAC_CAP0_HTC_HE |
-				IEEE80211_HE_MAC_CAP0_TWT_RES;
-		he_cap_elem->mac_cap_info[1] =
-				IEEE80211_HE_MAC_CAP1_TF_MAC_PAD_DUR_16US |
-				IEEE80211_HE_MAC_CAP1_MULTI_TID_AGG_RX_QOS_8;
-		he_cap_elem->mac_cap_info[2] =
-				IEEE80211_HE_MAC_CAP2_32BIT_BA_BITMAP |
-				IEEE80211_HE_MAC_CAP2_ACK_EN |
-				IEEE80211_HE_PHY_CAP2_UL_MU_FULL_MU_MIMO |
-				IEEE80211_HE_PHY_CAP2_UL_MU_PARTIAL_MU_MIMO;
-#ifdef BACKPORT_NOSTDINC
-		he_cap_elem->mac_cap_info[3] = IEEE80211_HE_MAC_CAP3_MAX_AMPDU_LEN_EXP_EXT_3;
-		he_cap_elem->mac_cap_info[4] = IEEE80211_HE_MAC_CAP4_AMSDU_IN_AMPDU;
-#else /* BACKPORT_NOSTDINC */
-		he_cap_elem->mac_cap_info[3] = IEEE80211_HE_MAC_CAP3_MAX_AMPDU_LEN_EXP_VHT_2;
-		he_cap_elem->mac_cap_info[4] = IEEE80211_HE_MAC_CAP4_AMDSU_IN_AMPDU;
-#endif /* !BACKPORT_NOSTDINC */
-		if (band_idx == IEEE80211_BAND_2GHZ) {
-			he_cap_elem->phy_cap_info[0] =
-				IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_IN_2G;
-		} else {
-			he_cap_elem->phy_cap_info[0] =
-				IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_80MHZ_IN_5G |
-				IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_160MHZ_IN_5G;
-		}
-		he_cap_elem->phy_cap_info[1] =
-				IEEE80211_HE_PHY_CAP1_DEVICE_CLASS_A |
-				IEEE80211_HE_PHY_CAP1_LDPC_CODING_IN_PAYLOAD |
-				IEEE80211_HE_PHY_CAP1_MIDAMBLE_RX_TX_MAX_NSTS;
-		he_cap_elem->phy_cap_info[2] =
-				IEEE80211_HE_PHY_CAP2_NDP_4x_LTF_AND_3_2US |
-				IEEE80211_HE_PHY_CAP2_STBC_TX_UNDER_80MHZ |
-				IEEE80211_HE_PHY_CAP2_STBC_RX_UNDER_80MHZ |
-				IEEE80211_HE_PHY_CAP2_UL_MU_FULL_MU_MIMO |
-				IEEE80211_HE_PHY_CAP2_UL_MU_PARTIAL_MU_MIMO;
-		he_cap_elem->phy_cap_info[3] =
-				IEEE80211_HE_PHY_CAP3_DCM_MAX_CONST_TX_BPSK |
-				IEEE80211_HE_PHY_CAP3_DCM_MAX_TX_NSS_1 |
-				IEEE80211_HE_PHY_CAP3_DCM_MAX_CONST_RX_BPSK |
-				IEEE80211_HE_PHY_CAP3_DCM_MAX_RX_NSS_1 |
-				IEEE80211_HE_PHY_CAP3_SU_BEAMFORMER;
-		he_cap_elem->phy_cap_info[4] =
-				IEEE80211_HE_PHY_CAP4_SU_BEAMFORMEE |
-				IEEE80211_HE_PHY_CAP4_MU_BEAMFORMER |
-				IEEE80211_HE_PHY_CAP4_BEAMFORMEE_MAX_STS_ABOVE_80MHZ_8 |
-				IEEE80211_HE_PHY_CAP4_BEAMFORMEE_MAX_STS_UNDER_80MHZ_8;
-		he_cap_elem->phy_cap_info[5] =
-				IEEE80211_HE_PHY_CAP5_BEAMFORMEE_NUM_SND_DIM_UNDER_80MHZ_2 |
-				IEEE80211_HE_PHY_CAP5_BEAMFORMEE_NUM_SND_DIM_ABOVE_80MHZ_2;
-		he_cap_elem->phy_cap_info[6] =
-				IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT |
-				IEEE80211_HE_PHY_CAP6_PARTIAL_BANDWIDTH_DL_MUMIMO;
-		he_cap_elem->phy_cap_info[7] =
-#ifdef BACKPORT_NOSTDINC
-				IEEE80211_HE_PHY_CAP7_POWER_BOOST_FACTOR_SUPP |
-#else
-				IEEE80211_HE_PHY_CAP7_POWER_BOOST_FACTOR_AR |
-#endif
-				IEEE80211_HE_PHY_CAP7_HE_SU_MU_PPDU_4XLTF_AND_08_US_GI |
-				IEEE80211_HE_PHY_CAP7_MAX_NC_7;
-		he_cap_elem->phy_cap_info[8] =
-				IEEE80211_HE_PHY_CAP8_HE_ER_SU_PPDU_4XLTF_AND_08_US_GI |
-				IEEE80211_HE_PHY_CAP8_20MHZ_IN_40MHZ_HE_PPDU_IN_2G |
-				IEEE80211_HE_PHY_CAP8_20MHZ_IN_160MHZ_HE_PPDU |
-				IEEE80211_HE_PHY_CAP8_80MHZ_IN_160MHZ_HE_PPDU;
-		he_mcs_nss_supp->rx_mcs_80 =
-			get_he_mcs_map(pDriverBandInfo->RxStream, IEEE80211_HE_MCS_SUPPORT_0_11);
-		he_mcs_nss_supp->tx_mcs_80 =
-			get_he_mcs_map(pDriverBandInfo->TxStream, IEEE80211_HE_MCS_SUPPORT_0_11);
-
-		if (band_idx != IEEE80211_BAND_2GHZ) {
-			he_mcs_nss_supp->rx_mcs_160 = he_mcs_nss_supp->rx_mcs_80;
-			he_mcs_nss_supp->rx_mcs_80p80 = cpu_to_le16(0xffff);
-			he_mcs_nss_supp->tx_mcs_160 = he_mcs_nss_supp->tx_mcs_80;
-			he_mcs_nss_supp->tx_mcs_80p80 = cpu_to_le16(0xffff);
-		}
-		/*
-		 * Set default PPE thresholds, with PPET16 set to 0, PPET8 set
-		 * to 7
-		 */
-		he_cap->ppe_thres[0] = 0x61;
-		he_cap->ppe_thres[1] = 0x1c;
-		he_cap->ppe_thres[2] = 0xc7;
-		he_cap->ppe_thres[3] = 0x71;
-	}
-#if (KERNEL_VERSION(5, 8, 0) <= LINUX_VERSION_CODE) || defined(BACKPORT_NOSTDINC)
-	if ((band_idx == IEEE80211_BAND_6GHZ)
-		&& IS_PHY_CAPS(phy_caps, fPHY_CAP_6G)) {
-		struct ieee80211_he_6ghz_capa *he_6ghz_capa = &data->he_6ghz_capa;
-
-		he_6ghz_capa->capa = IEEE80211_HE_6GHZ_CAP_MAX_MPDU_LEN |
-				IEEE80211_HE_6GHZ_CAP_MAX_AMPDU_LEN_EXP |
-				IEEE80211_HE_6GHZ_CAP_RX_ANTPAT_CONS |
-				IEEE80211_HE_6GHZ_CAP_TX_ANTPAT_CONS;
-	}
-#endif
-}
-
-static void CFG80211_sband_data_eht_cap_init(
-	struct _RTMP_ADAPTER *pAd,
-	enum PHY_CAP phy_caps,
-	struct mcs_nss_caps *nss_caps,
-	enum nl80211_band band_idx,
-	struct ieee80211_sband_iftype_data *data)
-{
-#if (KERNEL_VERSION(5, 8, 0) <= LINUX_VERSION_CODE) || defined(BACKPORT_NOSTDINC)
-	struct ieee80211_sta_eht_cap *eht_cap;
-	struct ieee80211_eht_cap_elem_fixed *eht_cap_elem;
-	struct ieee80211_eht_mcs_nss_supp *eht_mcs_nss_supp;
-	u8 val;
-	int nss = nss_caps->max_nss;
-	int sts = nss_caps->max_nss;
-
-#define SET_EHT_MAX_NSS(_bw, _val) do {			 \
-		eht_mcs_nss_supp->bw._##_bw.rx_tx_mcs9_max_nss = _val;   \
-		eht_mcs_nss_supp->bw._##_bw.rx_tx_mcs11_max_nss = _val;  \
-		eht_mcs_nss_supp->bw._##_bw.rx_tx_mcs13_max_nss = _val;  \
-	} while (0)
-
-	eht_cap = &data->eht_cap;
-	if (PD_GET_GEN_DOWN(pAd->physical_dev) == true)
-		phy_caps &= ~fPHY_CAP_EHT;
-	if (IS_PHY_CAPS(phy_caps, fPHY_CAP_EHT)) {
-		eht_cap->has_eht = true;
-		eht_cap_elem = &eht_cap->eht_cap_elem;
-		eht_mcs_nss_supp = &eht_cap->eht_mcs_nss_supp;
-
-		os_zero_mem(eht_cap_elem, sizeof(*eht_cap_elem));
-		os_zero_mem(eht_mcs_nss_supp, sizeof(*eht_mcs_nss_supp));
-		if ((band_idx == IEEE80211_BAND_2GHZ) &&
-		    IS_PHY_CAPS(phy_caps, fPHY_CAP_24G)) {
-			eht_cap_elem->mac_cap_info[0] =
-#if defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
-				IEEE80211_EHT_MAC_CAP0_EPCS_PRIO_ACCESS |
-#endif /* defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION) */
-				IEEE80211_EHT_MAC_CAP0_OM_CONTROL;
-			eht_cap_elem->phy_cap_info[0] =
-				IEEE80211_EHT_PHY_CAP0_NDP_4_EHT_LFT_32_GI |
-				IEEE80211_EHT_PHY_CAP0_SU_BEAMFORMER |
-				IEEE80211_EHT_PHY_CAP0_SU_BEAMFORMEE |
-				u8_encode_bits(u8_get_bits(sts - 1, BIT(0)),
-					IEEE80211_EHT_PHY_CAP0_BEAMFORMEE_SS_80MHZ_MASK);
-			eht_cap_elem->phy_cap_info[1] =
-				u8_encode_bits(u8_get_bits(sts - 1, GENMASK(2, 1)),
-					IEEE80211_EHT_PHY_CAP1_BEAMFORMEE_SS_80MHZ_MASK);
-			eht_cap_elem->phy_cap_info[2] =
-				u8_encode_bits(sts - 1, IEEE80211_EHT_PHY_CAP2_SOUNDING_DIM_80MHZ_MASK);
-			eht_cap_elem->phy_cap_info[3] =
-				IEEE80211_EHT_PHY_CAP3_NG_16_SU_FEEDBACK |
-				IEEE80211_EHT_PHY_CAP3_NG_16_MU_FEEDBACK |
-				IEEE80211_EHT_PHY_CAP3_CODEBOOK_4_2_SU_FDBK |
-				IEEE80211_EHT_PHY_CAP3_CODEBOOK_7_5_MU_FDBK |
-				IEEE80211_EHT_PHY_CAP3_TRIG_SU_BF_FDBK |
-				IEEE80211_EHT_PHY_CAP3_TRIG_MU_BF_PART_BW_FDBK |
-				IEEE80211_EHT_PHY_CAP3_TRIG_CQI_FDBK;
-			eht_cap_elem->phy_cap_info[4] =
-				u8_encode_bits(min_t(int, sts - 1, 2),
-					IEEE80211_EHT_PHY_CAP4_MAX_NC_MASK);
-			eht_cap_elem->phy_cap_info[5] =
-				IEEE80211_EHT_PHY_CAP5_NON_TRIG_CQI_FEEDBACK |
-				u8_encode_bits(IEEE80211_EHT_PHY_CAP5_COMMON_NOMINAL_PKT_PAD_16US,
-					IEEE80211_EHT_PHY_CAP5_COMMON_NOMINAL_PKT_PAD_MASK) |
-				u8_encode_bits(u8_get_bits(0x11, GENMASK(1, 0)),
-					IEEE80211_EHT_PHY_CAP5_MAX_NUM_SUPP_EHT_LTF_MASK);
-
-			val = 0x1;
-			eht_cap_elem->phy_cap_info[6] =
-				u8_encode_bits(u8_get_bits(0x11, GENMASK(4, 2)),
-					       IEEE80211_EHT_PHY_CAP6_MAX_NUM_SUPP_EHT_LTF_MASK) |
-				u8_encode_bits(val, IEEE80211_EHT_PHY_CAP6_MCS15_SUPP_MASK);
-
-			eht_cap_elem->phy_cap_info[7] = 0;
-
-			val = u8_encode_bits(nss, IEEE80211_EHT_MCS_NSS_RX) |
-			      u8_encode_bits(nss, IEEE80211_EHT_MCS_NSS_TX);
-			SET_EHT_MAX_NSS(80, val);
-		} else if ((band_idx == IEEE80211_BAND_5GHZ) &&
-			   IS_PHY_CAPS(phy_caps, fPHY_CAP_5G)) {
-			eht_cap_elem->mac_cap_info[0] =
-#if defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
-				IEEE80211_EHT_MAC_CAP0_EPCS_PRIO_ACCESS |
-#endif /* defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION) */
-				IEEE80211_EHT_MAC_CAP0_OM_CONTROL;
-			eht_cap_elem->phy_cap_info[0] =
-				IEEE80211_EHT_PHY_CAP0_NDP_4_EHT_LFT_32_GI |
-				IEEE80211_EHT_PHY_CAP0_SU_BEAMFORMER |
-				IEEE80211_EHT_PHY_CAP0_SU_BEAMFORMEE |
-				u8_encode_bits(u8_get_bits(sts - 1, BIT(0)),
-					IEEE80211_EHT_PHY_CAP0_BEAMFORMEE_SS_80MHZ_MASK);
-			eht_cap_elem->phy_cap_info[1] =
-				u8_encode_bits(u8_get_bits(sts - 1, GENMASK(2, 1)),
-					IEEE80211_EHT_PHY_CAP1_BEAMFORMEE_SS_80MHZ_MASK) |
-				u8_encode_bits(sts - 1,
-					IEEE80211_EHT_PHY_CAP1_BEAMFORMEE_SS_160MHZ_MASK);
-			eht_cap_elem->phy_cap_info[2] =
-				u8_encode_bits(sts - 1, IEEE80211_EHT_PHY_CAP2_SOUNDING_DIM_80MHZ_MASK) |
-				u8_encode_bits(sts - 1, IEEE80211_EHT_PHY_CAP2_SOUNDING_DIM_160MHZ_MASK);
-			eht_cap_elem->phy_cap_info[3] =
-				IEEE80211_EHT_PHY_CAP3_NG_16_SU_FEEDBACK |
-				IEEE80211_EHT_PHY_CAP3_NG_16_MU_FEEDBACK |
-				IEEE80211_EHT_PHY_CAP3_CODEBOOK_4_2_SU_FDBK |
-				IEEE80211_EHT_PHY_CAP3_CODEBOOK_7_5_MU_FDBK |
-				IEEE80211_EHT_PHY_CAP3_TRIG_SU_BF_FDBK |
-				IEEE80211_EHT_PHY_CAP3_TRIG_MU_BF_PART_BW_FDBK |
-				IEEE80211_EHT_PHY_CAP3_TRIG_CQI_FDBK;
-			eht_cap_elem->phy_cap_info[4] =
-				u8_encode_bits(min_t(int, sts - 1, 2),
-					IEEE80211_EHT_PHY_CAP4_MAX_NC_MASK);
-			eht_cap_elem->phy_cap_info[5] =
-				IEEE80211_EHT_PHY_CAP5_NON_TRIG_CQI_FEEDBACK |
-				u8_encode_bits(IEEE80211_EHT_PHY_CAP5_COMMON_NOMINAL_PKT_PAD_16US,
-					IEEE80211_EHT_PHY_CAP5_COMMON_NOMINAL_PKT_PAD_MASK) |
-				u8_encode_bits(u8_get_bits(0x11, GENMASK(1, 0)),
-					IEEE80211_EHT_PHY_CAP5_MAX_NUM_SUPP_EHT_LTF_MASK);
-			if (IS_PHY_CAPS(phy_caps, fPHY_CAP_BW160C_STD) ||
-				 IS_PHY_CAPS(phy_caps, fPHY_CAP_BW160NC) ||
-				 IS_PHY_CAPS(phy_caps, fPHY_CAP_BW160C))
-				val = 0x7;
-			else if (IS_PHY_CAPS(phy_caps, fPHY_CAP_BW80))
-				val = 0x3;
-			else
-				val = 0x1;
-			eht_cap_elem->phy_cap_info[6] =
-				u8_encode_bits(u8_get_bits(0x11, GENMASK(4, 2)),
-					       IEEE80211_EHT_PHY_CAP6_MAX_NUM_SUPP_EHT_LTF_MASK) |
-				u8_encode_bits(val, IEEE80211_EHT_PHY_CAP6_MCS15_SUPP_MASK);
-
-			eht_cap_elem->phy_cap_info[7] =
-				IEEE80211_EHT_PHY_CAP7_NON_OFDMA_UL_MU_MIMO_80MHZ |
-				IEEE80211_EHT_PHY_CAP7_NON_OFDMA_UL_MU_MIMO_160MHZ |
-				IEEE80211_EHT_PHY_CAP7_MU_BEAMFORMER_80MHZ |
-				IEEE80211_EHT_PHY_CAP7_MU_BEAMFORMER_160MHZ;
-
-			val = u8_encode_bits(nss, IEEE80211_EHT_MCS_NSS_RX) |
-			      u8_encode_bits(nss, IEEE80211_EHT_MCS_NSS_TX);
-			SET_EHT_MAX_NSS(80, val);
-			SET_EHT_MAX_NSS(160, val);
-		} else if ((band_idx == IEEE80211_BAND_6GHZ) &&
-			   IS_PHY_CAPS(phy_caps, fPHY_CAP_6G)) {
-			eht_cap_elem->mac_cap_info[0] =
-#if defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
-				IEEE80211_EHT_MAC_CAP0_EPCS_PRIO_ACCESS |
-#endif /* defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION) */
-				IEEE80211_EHT_MAC_CAP0_OM_CONTROL;
-			eht_cap_elem->phy_cap_info[0] =
-				IEEE80211_EHT_PHY_CAP0_NDP_4_EHT_LFT_32_GI |
-				IEEE80211_EHT_PHY_CAP0_SU_BEAMFORMER |
-				IEEE80211_EHT_PHY_CAP0_SU_BEAMFORMEE |
-				u8_encode_bits(u8_get_bits(sts - 1, BIT(0)),
-					IEEE80211_EHT_PHY_CAP0_BEAMFORMEE_SS_80MHZ_MASK);
-			eht_cap_elem->phy_cap_info[1] =
-				u8_encode_bits(u8_get_bits(sts - 1, GENMASK(2, 1)),
-					IEEE80211_EHT_PHY_CAP1_BEAMFORMEE_SS_80MHZ_MASK) |
-				u8_encode_bits(sts - 1,
-					IEEE80211_EHT_PHY_CAP1_BEAMFORMEE_SS_160MHZ_MASK) |
-				u8_encode_bits(sts - 1,
-					IEEE80211_EHT_PHY_CAP1_BEAMFORMEE_SS_320MHZ_MASK);
-			eht_cap_elem->phy_cap_info[2] =
-				u8_encode_bits(sts - 1, IEEE80211_EHT_PHY_CAP2_SOUNDING_DIM_80MHZ_MASK) |
-				u8_encode_bits(sts - 1, IEEE80211_EHT_PHY_CAP2_SOUNDING_DIM_160MHZ_MASK) |
-				u8_encode_bits(sts - 1, IEEE80211_EHT_PHY_CAP2_SOUNDING_DIM_320MHZ_MASK);
-			eht_cap_elem->phy_cap_info[3] =
-				IEEE80211_EHT_PHY_CAP3_NG_16_SU_FEEDBACK |
-				IEEE80211_EHT_PHY_CAP3_NG_16_MU_FEEDBACK |
-				IEEE80211_EHT_PHY_CAP3_CODEBOOK_4_2_SU_FDBK |
-				IEEE80211_EHT_PHY_CAP3_CODEBOOK_7_5_MU_FDBK |
-				IEEE80211_EHT_PHY_CAP3_TRIG_SU_BF_FDBK |
-				IEEE80211_EHT_PHY_CAP3_TRIG_MU_BF_PART_BW_FDBK |
-				IEEE80211_EHT_PHY_CAP3_TRIG_CQI_FDBK;
-			eht_cap_elem->phy_cap_info[4] =
-				u8_encode_bits(min_t(int, sts - 1, 2),
-					IEEE80211_EHT_PHY_CAP4_MAX_NC_MASK);
-			eht_cap_elem->phy_cap_info[5] =
-				IEEE80211_EHT_PHY_CAP5_NON_TRIG_CQI_FEEDBACK |
-				u8_encode_bits(IEEE80211_EHT_PHY_CAP5_COMMON_NOMINAL_PKT_PAD_16US,
-					IEEE80211_EHT_PHY_CAP5_COMMON_NOMINAL_PKT_PAD_MASK) |
-				u8_encode_bits(u8_get_bits(0x11, GENMASK(1, 0)),
-					IEEE80211_EHT_PHY_CAP5_MAX_NUM_SUPP_EHT_LTF_MASK);
-			if (IS_PHY_CAPS(phy_caps, fPHY_CAP_BW320))
-				val = 0xf;
-			else if (IS_PHY_CAPS(phy_caps, fPHY_CAP_BW160C_STD) ||
-				 IS_PHY_CAPS(phy_caps, fPHY_CAP_BW160NC) ||
-				 IS_PHY_CAPS(phy_caps, fPHY_CAP_BW160C))
-				val = 0x7;
-			else if (IS_PHY_CAPS(phy_caps, fPHY_CAP_BW80))
-				val = 0x3;
-			else
-				val = 0x1;
-
-			eht_cap_elem->phy_cap_info[6] =
-				u8_encode_bits(u8_get_bits(0x11, GENMASK(4, 2)),
-					       IEEE80211_EHT_PHY_CAP6_MAX_NUM_SUPP_EHT_LTF_MASK) |
-				u8_encode_bits(val, IEEE80211_EHT_PHY_CAP6_MCS15_SUPP_MASK);
-
-			eht_cap_elem->phy_cap_info[7] =
-				IEEE80211_EHT_PHY_CAP7_20MHZ_STA_RX_NDP_WIDER_BW |
-				IEEE80211_EHT_PHY_CAP7_NON_OFDMA_UL_MU_MIMO_80MHZ |
-				IEEE80211_EHT_PHY_CAP7_NON_OFDMA_UL_MU_MIMO_160MHZ |
-				IEEE80211_EHT_PHY_CAP7_MU_BEAMFORMER_80MHZ |
-				IEEE80211_EHT_PHY_CAP7_MU_BEAMFORMER_160MHZ;
-
-			val = u8_encode_bits(nss, IEEE80211_EHT_MCS_NSS_RX) |
-			      u8_encode_bits(nss, IEEE80211_EHT_MCS_NSS_TX);
-
-			SET_EHT_MAX_NSS(80, val);
-			SET_EHT_MAX_NSS(160, val);
-
-			if (IS_PHY_CAPS(phy_caps, fPHY_CAP_BW320)) {
-				eht_cap_elem->phy_cap_info[0] |=
-					IEEE80211_EHT_PHY_CAP0_320MHZ_IN_6GHZ;
-				eht_cap_elem->phy_cap_info[1] |=
-					IEEE80211_EHT_PHY_CAP1_BEAMFORMEE_SS_320MHZ_MASK;
-				eht_cap_elem->phy_cap_info[2] |=
-					IEEE80211_EHT_PHY_CAP2_SOUNDING_DIM_320MHZ_MASK;
-				eht_cap_elem->phy_cap_info[7] |=
-					IEEE80211_EHT_PHY_CAP7_NON_OFDMA_UL_MU_MIMO_320MHZ |
-					IEEE80211_EHT_PHY_CAP7_MU_BEAMFORMER_320MHZ;
-				SET_EHT_MAX_NSS(320, val);
-			}
-		}
-	}
-#undef SET_EHT_MAX_NSS
-#endif /* (KERNEL_VERSION(5, 8, 0) <= LINUX_VERSION_CODE) || defined(BACKPORT_NOSTDINC) */
-}
-
-static void CFG80211_sband_data_init(
-	struct _RTMP_ADAPTER *pAd,
-	struct _RTMP_ADAPTER *mac_ad,
-	struct __CFG80211_BAND *pDriverBandInfo,
-	enum nl80211_band band_idx,
-	struct ieee80211_supported_band *band_info,
-	UINT8 re_init)
-{
-	struct _RTMP_CHIP_CAP *chip_cap;
-	struct ieee80211_sband_iftype_data *data;
-	enum PHY_CAP phy_caps = 0;
-	struct mcs_nss_caps *nss_cap;
-
-	if (!pDriverBandInfo) {
-		MTWF_PRINT("%s: pDriverBandInfo is null.\n", __func__);
-		return;
-	}
-	if (!band_info) {
-		MTWF_PRINT("%s: band_info is null.\n", __func__);
-		return;
-	}
-
-	if (!mac_ad
-		|| (band_idx >= NUM_NL80211_BANDS)) {
-		band_info->n_iftype_data = 0;
-		MTWF_PRINT("%s: band_idx = %d (NUM_NL80211_BANDS = %d)\n",
-			__func__, band_idx, NUM_NL80211_BANDS);
-		return;
-	}
-	chip_cap = PD_GET_CHIP_CAP_PTR(mac_ad->physical_dev);
-	phy_caps = pDriverBandInfo->phy_caps;
-	nss_cap = MCS_NSS_CAP(mac_ad);
-	data = &chip_cap->sband_data[band_idx];
-	os_zero_mem(data, sizeof(struct ieee80211_sband_iftype_data));
-	data->types_mask = BIT(NL80211_IFTYPE_AP);
-	CFG80211_sband_data_he_cap_init(phy_caps, band_idx, data, pDriverBandInfo);
-	CFG80211_sband_data_eht_cap_init(pAd, phy_caps, nss_cap, band_idx, data);
-	band_info->n_iftype_data = 1;
-	band_info->iftype_data = &chip_cap->sband_data[band_idx];
-
-	/*
-	 * ATE would call CFG80211OS_SupBandReInit directly
-	 * (i.e. w/o calling CFG80211_SupBandInit)
-	 */
-	if (re_init) {
-		data = (struct ieee80211_sband_iftype_data *)band_info->iftype_data;
-		data->types_mask |= BIT(NL80211_IFTYPE_STATION);
-	}
-}
-
 VOID CFG80211OS_PutBss(
 	IN VOID *pWiphyOrg,
 	IN VOID *pCfg80211Bss)
@@ -595,514 +152,6 @@ VOID CFG80211OS_PutBss(
 
 	cfg80211_put_bss(pWiphy, bss);
 }
-
-/*
- * ========================================================================
- * Routine Description:
- *	UnRegister MAC80211 Module.
- *
- * Arguments:
- *	pCB				- CFG80211 control block pointer
- *	pNetDev			- Network device
- *
- * Return Value:
- *	NONE
- *
- * ========================================================================
- */
-VOID CFG80211OS_UnRegister(VOID *pCB, VOID *pNetDevOrg)
-{
-	CFG80211_CB *pCfg80211_CB = (CFG80211_CB *)pCB;
-	struct net_device *pNetDev = (struct net_device *)pNetDevOrg;
-
-	/* unregister */
-	if (pCfg80211_CB->pCfg80211_Wdev != NULL) {
-		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_NOTICE,
-			"80211> unregister/free wireless device\n");
-		/*
-		 *	Must unregister, or you will suffer problem when you change
-		 *	regulatory domain by using iw.
-		 */
-#ifdef RFKILL_HW_SUPPORT
-		wiphy_rfkill_stop_polling(pCfg80211_CB->pCfg80211_Wdev->wiphy);
-#endif /* RFKILL_HW_SUPPORT */
-		wiphy_unregister(pCfg80211_CB->pCfg80211_Wdev->wiphy);
-		wiphy_free(pCfg80211_CB->pCfg80211_Wdev->wiphy);
-		os_free_mem(pCfg80211_CB->pCfg80211_Wdev);
-
-		if (pCfg80211_CB->pCfg80211_Channels != NULL)
-			os_free_mem(pCfg80211_CB->pCfg80211_Channels);
-
-		if (pCfg80211_CB->pCfg80211_Rates != NULL)
-			os_free_mem(pCfg80211_CB->pCfg80211_Rates);
-
-		pCfg80211_CB->pCfg80211_Wdev = NULL;
-		pCfg80211_CB->pCfg80211_Channels = NULL;
-		pCfg80211_CB->pCfg80211_Rates = NULL;
-		/* must reset to NULL; or kernel will panic in unregister_netdev */
-		pNetDev->ieee80211_ptr = NULL;
-		SET_NETDEV_DEV(pNetDev, NULL);
-	}
-
-	os_free_mem(pCfg80211_CB);
-}
-
-
-/*
- * ========================================================================
- * Routine Description:
- *	Initialize wireless channel in 2.4GHZ and 5GHZ.
- *
- * Arguments:
- *	pAd				- WLAN control block pointer
- *	pWiphy			- WLAN PHY interface
- *	pChannels		- Current channel info
- *	pRates			- Current rate info
- *
- * Return Value:
- *	TRUE			- init successfully
- *	FALSE			- init fail
- *
- * Note:
- *	TX Power related:
- *
- *	1. Suppose we can send power to 15dBm in the board.
- *	2. A value 0x0 ~ 0x1F for a channel. We will adjust it based on 15dBm/
- *		54Mbps. So if value == 0x07, the TX power of 54Mbps is 15dBm and
- *		the value is 0x07 in the EEPROM.
- *	3. Based on TX power value of 54Mbps/channel, adjust another value
- *		0x0 ~ 0xF for other data rate. (-6dBm ~ +6dBm)
- *
- *	Other related factors:
- *	1. TX power percentage from UI/users;
- *	2. Maximum TX power limitation in the regulatory domain.
- * ========================================================================
- */
-
-static UINT16 VHT_HIGH_RATE_BW80[3][4] = {
-	{292, 585, 877, 1170},
-	{351, 702, 1053, 1404},
-	{390, 780, 1170, 1560},
-};
-
-UINT16 get_vht_mcs_map(unsigned char nss, enum ieee80211_vht_mcs_support sup)
-{
-	UINT16 vht_mcs_map;
-	int i = 0;
-
-	for (i = 0, vht_mcs_map = 0xFFFF; i < nss; i++)
-		vht_mcs_map = (vht_mcs_map << 2) | sup;
-
-	return cpu_to_le16(vht_mcs_map);
-}
-BOOLEAN CFG80211_SupBandInit(
-	struct _RTMP_ADAPTER *pAd,
-	VOID *pCB,
-	struct __CFG80211_BAND *pDriverBandInfo,
-	VOID *pWiphyOrg,
-	VOID *pChannelsOrg,
-	VOID *pRatesOrg,
-	UINT8 ReInit)
-{
-	CFG80211_CB *pCfg80211_CB = (CFG80211_CB *)pCB;
-	struct wiphy *pWiphy = (struct wiphy *)pWiphyOrg;
-	struct ieee80211_channel *pChannels = (struct ieee80211_channel *)pChannelsOrg;
-	struct ieee80211_rate *pRates = (struct ieee80211_rate *)pRatesOrg;
-	struct ieee80211_supported_band *pBand;
-	UINT32 NumOfChan, NumOfRate;
-	UINT32 IdLoop;
-	UINT32 CurTxPower;
-	ULONG *priv;
-	UINT16 vht_mcs;
-	struct _RTMP_ADAPTER *mac_ad = NULL;
-
-	priv = (ULONG *)(wiphy_priv(pWiphy));
-	if (priv)
-		mac_ad = (struct _RTMP_ADAPTER *)(*priv);
-	/* sanity check */
-	if (pDriverBandInfo->RFICType == 0)
-		pDriverBandInfo->RFICType = RFIC_24GHZ | RFIC_5GHZ | RFIC_6GHZ;
-
-	/* 1. Calcute the Channel Number */
-	NumOfChan = CFG80211_NUM_OF_CHAN_2GHZ;
-
-	if (pDriverBandInfo->RFICType & RFIC_5GHZ)
-		NumOfChan += CFG80211_NUM_OF_CHAN_5GHZ;
-
-	if (pDriverBandInfo->RFICType & RFIC_6GHZ)
-		NumOfChan += CFG80211_NUM_OF_CHAN_6GHZ;
-
-	/*need to check why FlgIsBMode set to TRUE*/
-	NumOfRate = 4 + 8;
-
-	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_NOTICE,
-		"80211> RFICType= %d, NumOfChan= %d, ReInit = %d\n",
-		pDriverBandInfo->RFICType, NumOfChan, ReInit);
-	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_NOTICE,
-		"80211> Number of rate = %d\n", NumOfRate);
-
-	/* 3. Allocate the Channel instance */
-	if (pChannels == NULL && NumOfChan) {
-		pChannels = kcalloc(NumOfChan, sizeof(*pChannels), GFP_KERNEL);
-
-		if (!pChannels) {
-			MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_ERROR,
-				"80211> ieee80211_channel allocation fail!\n");
-			return FALSE;
-		}
-	}
-
-	/* 4. Allocate the Rate instance */
-	if (pRates == NULL && NumOfRate) {
-		pRates = kcalloc(NumOfRate, sizeof(*pRates), GFP_KERNEL);
-
-		if (!pRates) {
-			os_free_mem(pChannels);
-			MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_ERROR,
-				"80211> ieee80211_rate allocation fail!\n");
-			return FALSE;
-		}
-	}
-
-	/* get TX power */
-#ifdef SINGLE_SKU
-	CurTxPower = pDriverBandInfo->DefineMaxTxPwr; /* dBm */
-#else
-	CurTxPower = 0; /* unknown */
-#endif /* SINGLE_SKU */
-	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_DEBUG,
-		"80211> CurTxPower = %d dBm\n", CurTxPower);
-
-	/* 5. init channel */
-	for (IdLoop = 0; IdLoop < NumOfChan; IdLoop++) {
-		if (IdLoop >= (CFG80211_NUM_OF_CHAN_5GHZ + CFG80211_NUM_OF_CHAN_2GHZ)) {
-			pChannels[IdLoop].band = IEEE80211_BAND_6GHZ;
-			pChannels[IdLoop].center_freq = ieee80211_channel_to_frequency(Cfg80211_Chan[IdLoop], IEEE80211_BAND_6GHZ);
-		} else if (IdLoop >= CFG80211_NUM_OF_CHAN_2GHZ) {
-			pChannels[IdLoop].band = IEEE80211_BAND_5GHZ;
-			pChannels[IdLoop].center_freq = ieee80211_channel_to_frequency(Cfg80211_Chan[IdLoop], IEEE80211_BAND_5GHZ);
-		} else {
-			pChannels[IdLoop].band = IEEE80211_BAND_2GHZ;
-			pChannels[IdLoop].center_freq = ieee80211_channel_to_frequency(Cfg80211_Chan[IdLoop], IEEE80211_BAND_2GHZ);
-		}
-
-		pChannels[IdLoop].hw_value = IdLoop;
-		pChannels[IdLoop].max_power = CurTxPower;
-
-		pChannels[IdLoop].max_antenna_gain = 0xff;
-		pChannels[IdLoop].flags = 0;
-
-		/* if (RadarChannelCheck(pAd, Cfg80211_Chan[IdLoop])) */
-		if (IsRadarChannel(Cfg80211_Chan[IdLoop])) {
-			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
-				"====> Radar Channel %d\n", Cfg80211_Chan[IdLoop]);
-#ifdef CFG80211_FULL_OPS_SUPPORT
-			pChannels[IdLoop].flags |= IEEE80211_CHAN_RADAR;
-#else
-			pChannels[IdLoop].flags |= (IEEE80211_CHAN_RADAR | IEEE80211_CHAN_NO_IR);
-#endif
-			pChannels[IdLoop].dfs_state = NL80211_DFS_AVAILABLE;
-		}
-
-		/*		CFG_TODO:
-		 *		pChannels[IdLoop].flags
-		 *		enum ieee80211_channel_flags {
-		 *			IEEE80211_CHAN_DISABLED		= 1<<0,
-		 *			IEEE80211_CHAN_PASSIVE_SCAN	= 1<<1,
-		 *			IEEE80211_CHAN_NO_IBSS		= 1<<2,
-		 *			IEEE80211_CHAN_RADAR		= 1<<3,
-		 *			IEEE80211_CHAN_NO_HT40PLUS	= 1<<4,
-		 *			IEEE80211_CHAN_NO_HT40MINUS	= 1<<5,
-		 *		};
-		 */
-	}
-
-	/* 6. init rate */
-	for (IdLoop = 0; IdLoop < NumOfRate; IdLoop++)
-		memcpy(&pRates[IdLoop], &Cfg80211_SupRate[IdLoop], sizeof(*pRates));
-
-	/*		CFG_TODO:
-	 *		enum ieee80211_rate_flags {
-	 *			IEEE80211_RATE_SHORT_PREAMBLE	= 1<<0,
-	 *			IEEE80211_RATE_MANDATORY_A	= 1<<1,
-	 *			IEEE80211_RATE_MANDATORY_B	= 1<<2,
-	 *			IEEE80211_RATE_MANDATORY_G	= 1<<3,
-	 *			IEEE80211_RATE_ERP_G		= 1<<4,
-	 *		};
-	 */
-	/* 7. Fill the Band 2.4GHz */
-	pBand = &pCfg80211_CB->Cfg80211_bands[IEEE80211_BAND_2GHZ];
-
-	if (pDriverBandInfo->RFICType & RFIC_24GHZ) {
-		pBand->n_channels = CFG80211_NUM_OF_CHAN_2GHZ;
-		if (pDriverBandInfo->FlgIsBMode == TRUE)
-			pBand->n_bitrates = 4;
-		else
-			pBand->n_bitrates = NumOfRate;
-
-		pBand->channels = pChannels;
-		pBand->bitrates = pRates;
-#ifdef DOT11_N_SUPPORT
-		/* for HT, assign pBand->ht_cap */
-		pBand->ht_cap.ht_supported = true;
-		pBand->ht_cap.cap = IEEE80211_HT_CAP_SUP_WIDTH_20_40 |
-							IEEE80211_HT_CAP_SM_PS |
-							IEEE80211_HT_CAP_SGI_40 |
-							IEEE80211_HT_CAP_SGI_20 |
-							IEEE80211_HT_CAP_TX_STBC |
-						    IEEE80211_HT_CAP_RX_STBC |
-							IEEE80211_HT_CAP_DSSSCCK40 |
-							IEEE80211_HT_CAP_LDPC_CODING |
-							IEEE80211_HT_CAP_MAX_AMSDU |
-							IEEE80211_HT_CAP_GRN_FLD;
-		pBand->ht_cap.ampdu_factor = IEEE80211_HT_MAX_AMPDU_64K; /* 2 ^ 16 */
-		pBand->ht_cap.ampdu_density = pDriverBandInfo->MpduDensity; /* YF_TODO */
-		memset(&pBand->ht_cap.mcs, 0, sizeof(pBand->ht_cap.mcs));
-
-		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_DEBUG,
-			"80211> TxStream=%d, 80211> RxStream=%d\n",
-			pDriverBandInfo->TxStream, pDriverBandInfo->RxStream);
-
-		switch (pDriverBandInfo->RxStream) {
-		case 1:
-		default:
-			pBand->ht_cap.mcs.rx_mask[0] = 0xff;
-			pBand->ht_cap.mcs.rx_highest = cpu_to_le16(150);
-			break;
-
-		case 2:
-			pBand->ht_cap.mcs.rx_mask[0] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[1] = 0xff;
-			pBand->ht_cap.mcs.rx_highest = cpu_to_le16(300);
-			break;
-
-		case 3:
-			pBand->ht_cap.mcs.rx_mask[0] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[1] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[2] = 0xff;
-			pBand->ht_cap.mcs.rx_highest = cpu_to_le16(450);
-			break;
-
-		case 4:
-		    pBand->ht_cap.mcs.rx_mask[0] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[1] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[2] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[3] = 0xff;
-			pBand->ht_cap.mcs.rx_highest = cpu_to_le16(600);
-			break;
-		}
-
-		pBand->ht_cap.mcs.rx_mask[4] = 0x01; /* 40MHz*/
-		pBand->ht_cap.mcs.tx_params = IEEE80211_HT_MCS_TX_DEFINED;
-		if (pDriverBandInfo->TxStream != pDriverBandInfo->RxStream) {
-			pBand->ht_cap.mcs.tx_params |= IEEE80211_HT_MCS_TX_RX_DIFF;
-			pBand->ht_cap.mcs.tx_params |= (((pDriverBandInfo->TxStream - 1) & 0x03) <<
-				IEEE80211_HT_MCS_TX_MAX_STREAMS_SHIFT);
-		}
-#endif /* DOT11_N_SUPPORT */
-		CFG80211_sband_data_init(
-			pAd, mac_ad, pDriverBandInfo, IEEE80211_BAND_2GHZ, pBand, ReInit);
-		pWiphy->bands[IEEE80211_BAND_2GHZ] = pBand;
-	} else {
-		pWiphy->bands[IEEE80211_BAND_2GHZ] = NULL;
-		pBand->channels = NULL;
-		pBand->bitrates = NULL;
-		pBand->n_iftype_data = 0;
-	}
-
-	/* 8. Fill the Band 5GHz */
-	pBand = &pCfg80211_CB->Cfg80211_bands[IEEE80211_BAND_5GHZ];
-
-	if (pDriverBandInfo->RFICType & RFIC_5GHZ) {
-		pBand->n_channels = CFG80211_NUM_OF_CHAN_5GHZ;
-		pBand->n_bitrates = NumOfRate - 4;	/*Disable 11B rate*/
-		pBand->channels = &pChannels[CFG80211_NUM_OF_CHAN_2GHZ];
-		pBand->bitrates = &pRates[4];
-#ifdef DOT11_N_SUPPORT
-		/* for HT, assign pBand->ht_cap */
-		pBand->ht_cap.ht_supported = true;
-		pBand->ht_cap.cap = IEEE80211_HT_CAP_SUP_WIDTH_20_40 |
-							IEEE80211_HT_CAP_SM_PS |
-							IEEE80211_HT_CAP_SGI_40 |
-							IEEE80211_HT_CAP_SGI_20 |
-							IEEE80211_HT_CAP_TX_STBC |
-						    IEEE80211_HT_CAP_RX_STBC |
-							IEEE80211_HT_CAP_DSSSCCK40 |
-							IEEE80211_HT_CAP_LDPC_CODING |
-							IEEE80211_HT_CAP_MAX_AMSDU |
-							IEEE80211_HT_CAP_GRN_FLD;
-		pBand->ht_cap.ampdu_factor = IEEE80211_HT_MAX_AMPDU_64K; /* 2 ^ 16 */
-		pBand->ht_cap.ampdu_density = pDriverBandInfo->MpduDensity; /* YF_TODO */
-		memset(&pBand->ht_cap.mcs, 0, sizeof(pBand->ht_cap.mcs));
-		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_DEBUG,
-					"80211> TxStream=%d, 80211> RxStream=%d\n",
-					pDriverBandInfo->TxStream, pDriverBandInfo->RxStream);
-
-		switch (pDriverBandInfo->RxStream) {
-		case 1:
-		default:
-			pBand->ht_cap.mcs.rx_mask[0] = 0xff;
-			pBand->ht_cap.mcs.rx_highest = cpu_to_le16(150);
-			break;
-
-		case 2:
-			pBand->ht_cap.mcs.rx_mask[0] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[1] = 0xff;
-			pBand->ht_cap.mcs.rx_highest = cpu_to_le16(300);
-			break;
-
-		case 3:
-			pBand->ht_cap.mcs.rx_mask[0] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[1] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[2] = 0xff;
-			pBand->ht_cap.mcs.rx_highest = cpu_to_le16(450);
-			break;
-
-		case 4:
-			pBand->ht_cap.mcs.rx_mask[0] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[1] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[2] = 0xff;
-			pBand->ht_cap.mcs.rx_mask[3] = 0xff;
-			pBand->ht_cap.mcs.rx_highest = cpu_to_le16(600);
-			break;
-		}
-
-		pBand->ht_cap.mcs.rx_mask[4] = 0x01; /* 40MHz*/
-		pBand->ht_cap.mcs.tx_params = IEEE80211_HT_MCS_TX_DEFINED;
-		if (pDriverBandInfo->TxStream != pDriverBandInfo->RxStream) {
-			pBand->ht_cap.mcs.tx_params |= IEEE80211_HT_MCS_TX_RX_DIFF;
-			pBand->ht_cap.mcs.tx_params |= (((pDriverBandInfo->TxStream - 1) & 0x03) <<
-				IEEE80211_HT_MCS_TX_MAX_STREAMS_SHIFT);
-		}
-#endif /* DOT11_N_SUPPORT */
-#ifdef DOT11_VHT_AC
-		pBand->vht_cap.vht_supported = true;
-		pBand->vht_cap.cap = IEEE80211_VHT_CAP_RXLDPC  |
-					IEEE80211_VHT_CAP_SUPP_CHAN_WIDTH_160MHZ |
-					IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_11454 |
-							 IEEE80211_VHT_CAP_SHORT_GI_80  |
-							 IEEE80211_VHT_CAP_SHORT_GI_160 |
-							 IEEE80211_VHT_CAP_TXSTBC |
-							 IEEE80211_STA_RX_BW_80 |
-							 IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_MASK |
-					IEEE80211_VHT_CAP_RXSTBC_MASK |
-					IEEE80211_VHT_CAP_SU_BEAMFORMER_CAPABLE |
-					IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE |
-					IEEE80211_VHT_CAP_MU_BEAMFORMER_CAPABLE |
-					IEEE80211_VHT_CAP_MU_BEAMFORMEE_CAPABLE |
-					IEEE80211_VHT_CAP_RX_ANTENNA_PATTERN |
-					IEEE80211_VHT_CAP_TX_ANTENNA_PATTERN;
-		vht_mcs = get_vht_mcs_map(pDriverBandInfo->RxStream, IEEE80211_VHT_MCS_SUPPORT_0_9);
-		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_DEBUG,
-					"80211 rx_vht_mcs=%04x\n", vht_mcs);
-
-		pBand->vht_cap.vht_mcs.rx_mcs_map = vht_mcs;
-		pBand->vht_cap.vht_mcs.rx_highest = cpu_to_le16(VHT_HIGH_RATE_BW80[2][pDriverBandInfo->RxStream & 0x03]);
-
-		vht_mcs = get_vht_mcs_map(pDriverBandInfo->TxStream, IEEE80211_VHT_MCS_SUPPORT_0_9);
-		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_DEBUG,
-					"80211 tx_vht_mcs=%04x\n", vht_mcs);
-
-		pBand->vht_cap.vht_mcs.tx_mcs_map = vht_mcs;
-		pBand->vht_cap.vht_mcs.tx_highest = cpu_to_le16(VHT_HIGH_RATE_BW80[2][pDriverBandInfo->TxStream & 0x03]);
-#endif /* DOT11_VHT_AC */
-		CFG80211_sband_data_init(
-			pAd, mac_ad, pDriverBandInfo, IEEE80211_BAND_5GHZ, pBand, ReInit);
-		pWiphy->bands[IEEE80211_BAND_5GHZ] = pBand;
-	} else {
-		pWiphy->bands[IEEE80211_BAND_5GHZ] = NULL;
-		pBand->channels = NULL;
-		pBand->bitrates = NULL;
-		pBand->n_iftype_data = 0;
-	}
-
-	/* 9. Fill the Band 6GHz */
-	pBand = &pCfg80211_CB->Cfg80211_bands[IEEE80211_BAND_6GHZ];
-
-	if (pDriverBandInfo->RFICType & RFIC_6GHZ) {
-		pBand->n_channels = CFG80211_NUM_OF_CHAN_6GHZ;
-		pBand->n_bitrates = NumOfRate - 4;	/*Disable 11B rate*/
-		pBand->channels =
-			&pChannels[CFG80211_NUM_OF_CHAN_2GHZ + CFG80211_NUM_OF_CHAN_5GHZ];
-		pBand->bitrates = &pRates[4];
-		CFG80211_sband_data_init(
-			pAd, mac_ad, pDriverBandInfo, IEEE80211_BAND_6GHZ, pBand, ReInit);
-		pWiphy->bands[IEEE80211_BAND_6GHZ] = pBand;
-	} else {
-		pWiphy->bands[IEEE80211_BAND_6GHZ] = NULL;
-		pBand->channels = NULL;
-		pBand->bitrates = NULL;
-		pBand->n_iftype_data = 0;
-	}
-
-//	pWiphy->regulatory_flags = REGULATORY_WIPHY_SELF_MANAGED;
-
-	/* 10. re-assign to mainDevice info */
-	pCfg80211_CB->pCfg80211_Channels = pChannels;
-	pCfg80211_CB->pCfg80211_Rates = pRates;
-	return TRUE;
-}
-
-
-/*
- * ========================================================================
- * Routine Description:
- *	Re-Initialize wireless channel/PHY in 2.4GHZ and 5GHZ.
- *
- * Arguments:
- *	pCB				- CFG80211 control block pointer
- *	pBandInfo		- Band information
- *
- * Return Value:
- *	TRUE			- re-init successfully
- *	FALSE			- re-init fail
- *
- * Note:
- *	CFG80211_SupBandInit() is called in xx_probe().
- *	But we do not have complete chip information in xx_probe() so we
- *	need to re-init bands in xx_open().
- * ========================================================================
- */
-BOOLEAN CFG80211OS_SupBandReInit(
-	IN struct _RTMP_ADAPTER *pAd,
-	IN VOID *pCB,
-	IN CFG80211_BAND * pBandInfo)
-{
-	CFG80211_CB *pCfg80211_CB = (CFG80211_CB *)pCB;
-	struct wiphy *pWiphy;
-	ULONG *priv;
-	struct _RTMP_ADAPTER *mac_ad = NULL;
-	struct _RTMP_CHIP_CAP *cap;
-
-	if ((pCfg80211_CB == NULL) || (pCfg80211_CB->pCfg80211_Wdev == NULL))
-		return FALSE;
-
-	pWiphy = pCfg80211_CB->pCfg80211_Wdev->wiphy;
-	priv = (ULONG *)(wiphy_priv(pWiphy));
-	if (priv)
-		mac_ad = (struct _RTMP_ADAPTER *)(*priv);
-	if (pWiphy && mac_ad) {
-		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_INFO,
-			"80211> re-init bands...\n");
-		/* re-init bands */
-		cap = hc_get_chip_cap(mac_ad->hdev_ctrl);
-		pBandInfo->phy_caps = cap->phy_caps;
-		CFG80211_SupBandInit(pAd, pCfg80211_CB, pBandInfo, pWiphy,
-				pCfg80211_CB->pCfg80211_Channels,
-				pCfg80211_CB->pCfg80211_Rates,
-				TRUE);
-		/* re-init PHY */
-		pWiphy->rts_threshold = pBandInfo->RtsThreshold;
-		pWiphy->frag_threshold = pBandInfo->FragmentThreshold;
-		pWiphy->retry_short = pBandInfo->RetryMaxCnt & 0xff;
-		pWiphy->retry_long = (pBandInfo->RetryMaxCnt & 0xff00) >> 8;
-		regulatory_hint(pWiphy, (const char *)(pBandInfo->CountryCode));
-		return TRUE;
-	}
-
-	return FALSE;
-}
-
 
 /*
  * ========================================================================
@@ -1394,10 +443,10 @@ VOID CFG80211OS_Scaning(
 
 	if (!mgmt->u.probe_resp.timestamp) {
 #if (KERNEL_VERSION(5, 0, 0) < LINUX_VERSION_CODE)
-		struct timespec64 tv;
+		mt_os_time64_t tv;
 
-		ktime_get_real_ts64(&tv);
-		mgmt->u.probe_resp.timestamp = (((UINT64) tv.tv_sec * 1000000000) + tv.tv_nsec)/1000;
+		mt_os_get_time64(&tv);
+		mgmt->u.probe_resp.timestamp = cpu_to_le64(ms_os_time64_to_ms(&tv));
 #else
 		struct timeval tv;
 
@@ -1449,7 +498,7 @@ VOID CFG80211OS_ScanEnd(
 		struct cfg80211_scan_info info = {
 			.aborted = FlgIsAborted,
 		};
-		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_ERROR,
+		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_NOTICE,
 			"80211> cfg80211_scan_done\n");
 		cfg80211_scan_done(pCfg80211_CB->pCfg80211_ScanReq, &info);
 
@@ -1492,14 +541,14 @@ void CFG80211OS_ConnectResultInform(
 	if ((pNetDev == NULL) || (pBSSID == NULL))
 		return;
 
-	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_INFO,
 		"ReqIeLen:%d, RspIeLen:%d, FlgIsSuccess:%d\n", ReqIeLen, RspIeLen, FlgIsSuccess);
 
 	cfg80211_connect_result(pNetDev, pBSSID, tmpReqIe, ReqIeLen,
 			tmpRsqIe, RspIeLen, FlgIsSuccess, GFP_KERNEL);
 }
 
-BOOLEAN CFG80211OS_RxMgmt(IN PNET_DEV pNetDev, IN INT32 freq, IN PUCHAR frame, IN UINT32 len)
+BOOLEAN CFG80211OS_RxMgmt(IN PNET_DEV pNetDev, IN INT32 freq, IN PUCHAR frame, IN UINT32 len, IN CHAR rssi)
 {
 	struct wireless_dev *wdev = NULL;
 
@@ -1521,14 +570,14 @@ BOOLEAN CFG80211OS_RxMgmt(IN PNET_DEV pNetDev, IN INT32 freq, IN PUCHAR frame, I
 	/* we may check if netdev is running.*/
 	if (!netif_running(pNetDev)) {
 		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_ERROR,
-		"net dev is not running.\n");
+		"%s is not running.\n", RtmpOsGetNetDevName(pNetDev));
 		return FALSE;
 	}
 
 
 	return cfg80211_rx_mgmt(pNetDev->ieee80211_ptr,
 							freq,
-							0,       /* CFG_TODO return 0 in dbm */
+							rssi,
 							frame,
 							len,
 							GFP_ATOMIC);
@@ -1567,13 +616,8 @@ VOID CFG80211OS_NewSta(IN PNET_DEV pNetDev,
 			sinfo->assoc_req_ies_len = assoc_len - 24 - 10;
 			sinfo->assoc_req_ies = mgmt->u.reassoc_req.variable;
 		} else {
-#ifdef PWHM_SUPPORT
-			sinfo->assoc_req_ies_len = assoc_len;
-			sinfo->assoc_req_ies = assoc_frame; /*Handled PWHM Case*/
-#else
 			sinfo->assoc_req_ies_len = assoc_len - 24 - 4;
 			sinfo->assoc_req_ies = mgmt->u.assoc_req.variable;
-#endif
 		}
 
 #if defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
@@ -1587,6 +631,9 @@ VOID CFG80211OS_NewSta(IN PNET_DEV pNetDev,
 			sinfo->assoc_link_id = mlo_link_id;
 			sinfo->mlo_params_valid = TRUE;
 			memcpy(sinfo->mld_addr, mld_addr, ETH_ALEN);
+#if defined(HOSTAPD_STA_MLD_MAC)
+			memcpy(mac_addr, mld_addr, ETH_ALEN);
+#endif
 		}
 #endif
 	}
@@ -1604,6 +651,24 @@ VOID CFG80211OS_Conn_Failed(IN PNET_DEV pNetDev, IN const PUCHAR mac_addr, IN UC
 
 VOID CFG80211OS_DelSta(IN PNET_DEV pNetDev, IN const PUCHAR mac_addr)
 {
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
+	/*hostapd-2.11, hostapd will use the mld mac for search sta list*/
+	if (!pNetDev) {
+		RTMP_ADAPTER *pAd = NULL;
+		MAC_TABLE_ENTRY *pEntry = NULL;
+
+		GET_PAD_FROM_NET_DEV(pAd, pNetDev);
+		if (pAd) {
+			pEntry = MacTableLookup(pAd, mac_addr);
+			if (pEntry && pEntry->mlo.mlo_en) {
+				MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_INFO,
+						"pAd: setuplink("MACSTR") to mld mac"MACSTR".\n",
+						MAC2STR(mac_addr), MAC2STR(pEntry->mlo.mld_addr));
+				return cfg80211_del_sta(pNetDev, pEntry->mlo.mld_addr, GFP_ATOMIC);
+			}
+		}
+	}
+#endif
 	return cfg80211_del_sta(pNetDev, mac_addr, GFP_ATOMIC);
 }
 
@@ -1782,13 +847,8 @@ IN VOID * pCB, IN VOID * pChDesc2G, IN VOID * pChDesc5G, IN VOID * pChDesc6G)
 			    pCfg80211_CB->Cfg80211_bands[band_idx].channels[ii].center_freq;
 		}
 		while (pChDesc && pChDesc->FirstChannel) {
-			freq_start_mhz =
-			    ieee80211_channel_to_frequency(pChDesc->FirstChannel,
-							   band_idx);
-			freq_end_mhz =
-			    ieee80211_channel_to_frequency(pChDesc->FirstChannel +
-							   (pChDesc->NumOfCh - 1) * chn_idx_step,
-							   band_idx);
+			freq_start_mhz = pChDesc->StartFreq;
+			freq_end_mhz = pChDesc->EndFreq;
 #ifdef EXT_BUILD_CHANNEL_LIST
 			CFG80211OS_EnableChanFlagsByBand(pTmpCh, n_channels, freq_start_mhz,
 							 freq_end_mhz,
@@ -1804,8 +864,54 @@ IN VOID * pCB, IN VOID * pChDesc2G, IN VOID * pChDesc5G, IN VOID * pChDesc6G)
 		CFG80211OS_ForceUpdateChanFlagsByBand(pSband, pTmpCh);
 		os_free_mem(pTmpCh);
 	}
-
 	return 0;
+}
+
+/* the pChCtrl should clear before call this function */
+UCHAR CFG80211OS_SyncChCtrlFromIEEE80211Channels(RTMP_ADAPTER *pAd, CHANNEL_CTRL *pChCtrl, UCHAR BandIdx)
+{
+	int i = 0;
+	int band_idx = 0;
+	int ch_idx = 0;
+	struct ieee80211_supported_band *pBand = &(pAd->pCfg80211_CB->Cfg80211_bands[BandIdx]);
+
+	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_AP, DBG_LVL_INFO,
+			"pCfg80211_CB=%p BandIdx=%d pBand->n_channels=%d\n",
+			pAd->pCfg80211_CB, BandIdx, pBand->n_channels);
+
+
+	for (i = 0; i < pBand->n_channels; i++) {
+		if (pBand->channels[i].flags & IEEE80211_CHAN_DISABLED)
+			continue;
+
+		pChCtrl->ChList[ch_idx].Channel =
+			(UCHAR)ieee80211_frequency_to_channel(pBand->channels[i].center_freq);
+		pChCtrl->ChList[ch_idx].MaxTxPwr = pBand->channels[i].max_power;
+		if (pBand->channels[i].flags & IEEE80211_CHAN_RADAR)
+			pChCtrl->ChList[ch_idx].DfsReq = TRUE;
+		// the Flags will process later
+		pChCtrl->ChList[ch_idx].Flags = CHANNEL_DEFAULT_PROP;
+#ifdef CONFIG_6G_SUPPORT
+		if (BandIdx == IEEE80211_BAND_6GHZ && PSC_Ch_Check(pChCtrl->ChList[ch_idx].Channel))
+			pChCtrl->ChList[ch_idx].PSC_Ch = TRUE;
+#endif
+		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_AP, DBG_LVL_INFO,
+			"freq=%d channel=%d\n",
+			pBand->channels[i].center_freq, pChCtrl->ChList[ch_idx].Channel);
+		ch_idx += 1;
+	}
+
+	pChCtrl->ChListNum = ch_idx;
+	// current code not concern the DBDC case now
+	for (band_idx = 0; band_idx < ARRAY_SIZE(pAd->pCfg80211_CB->Cfg80211_bands); band_idx++) {
+		if (band_idx != IEEE80211_BAND_2GHZ &&
+			band_idx != IEEE80211_BAND_5GHZ &&
+			band_idx != IEEE80211_BAND_6GHZ)
+			continue;
+		if (band_idx != BandIdx)
+			cfg80211_clear_band_info(pAd->pCfg80211_CB, band_idx);
+	}
+	return pChCtrl->ChListNum;
 }
 
 #ifdef APCLI_CFG80211_SUPPORT
@@ -1815,7 +921,7 @@ int CFG80211OS_ExternalAuthRequest(PSTA_ADMIN_CONFIG pStaCfg)
 	int ret, len;
 	struct cfg80211_external_auth_params auth = {0};
 
-	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_STA, DBG_LVL_ERROR, "80211> ==>\n");
+	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_STA, DBG_LVL_INFO, "80211> ==>\n");
 
 	if (!pStaCfg)
 		return -1;
@@ -1846,28 +952,18 @@ int CFG80211OS_ExternalAuthRequest(PSTA_ADMIN_CONFIG pStaCfg)
 int CFG80211OS_VendorEventMloResponse(
 	struct _RTMP_ADAPTER *pAd, uint8_t *data, uint32_t len)
 {
-	struct sk_buff *skb;
-	CFG80211_CB *pCfg80211_CB = NULL;
-	struct wireless_dev *pCfg80211_Wdev = NULL;
+	struct mt_cfg80211_vndr_ctrl ctrl_data;
 
-	pCfg80211_CB = pAd->pCfg80211_CB;
-	pCfg80211_Wdev = pCfg80211_CB->pCfg80211_Wdev;
-
-	skb = cfg80211_vendor_event_alloc(pCfg80211_Wdev->wiphy, NULL,
-			len, MTK_NL80211_VENDOR_EVENT_MLO_EVENT, GFP_KERNEL);
-	if (!skb) {
-		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_ERROR,
-			"allocate skb failed\n");
-		return -ENOMEM;
-	}
-
-	if (nla_put(skb, NL80211_ATTR_VENDOR_DATA, len, data)) {
-		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_ERROR,
-			"nla_put fail!!\n");
-		kfree_skb(skb);
+	if (!pAd || !data)
 		return -1;
-	}
-	cfg80211_vendor_event(skb, GFP_KERNEL);
+
+	ctrl_data.wiphy = pAd->pCfg80211_CB->pCfg80211_Wdev->wiphy;
+
+	ctrl_data.rsp_data = data;
+	ctrl_data.rsp_data_len = len;
+
+	mtk_cfg80211os_VendorEventMloResponse(&ctrl_data);
+
 	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_CMM, DBG_LVL_INFO,
 		"send vendor response success.\n");
 	return 0;
@@ -1942,13 +1038,11 @@ BOOLEAN CFG80211_handle_rsne_override(
 	unsigned int ie_len)
 {
 	const UCHAR *rsne_override_ie = NULL;
-	struct _SECURITY_CONFIG *sec_config;
 
 	rsne_override_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_RSNE_OVERRIDE,
 			ie, ie_len);
-	sec_config = &wdev->SecConfig;
-	sec_config->rsneo_len = 0;
-	NdisZeroMemory(sec_config->rsneo_content, MAX_LEN_OF_RSNIE);
+	wdev->rsneo_len = 0;
+	NdisZeroMemory(wdev->rsneo_content, MAX_LEN_OF_RSNIE);
 	if (rsne_override_ie != NULL) {
 		EID_STRUCT *eid;
 
@@ -1956,8 +1050,36 @@ BOOLEAN CFG80211_handle_rsne_override(
 				"RSNE Override IE(=%d)\n", ie_len);
 		eid = (EID_STRUCT *)rsne_override_ie;
 		if (eid->Len + 2 <= MAX_LEN_OF_RSNIE) {
-			NdisCopyMemory(sec_config->rsneo_content, rsne_override_ie, eid->Len+2);
-			sec_config->rsneo_len = eid->Len + 2;
+			NdisCopyMemory(wdev->rsneo_content, rsne_override_ie, eid->Len+2);
+			wdev->rsneo_len = eid->Len + 2;
+			return TRUE;
+		}
+	}
+
+	return FALSE;
+}
+
+BOOLEAN CFG80211_handle_rsne_override_2(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	unsigned char *ie,
+	unsigned int ie_len)
+{
+	const UCHAR *rsne_override_2_ie = NULL;
+
+	rsne_override_2_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_RSNE_OVERRIDE_2,
+			ie, ie_len);
+	wdev->rsneo2_len = 0;
+	NdisZeroMemory(wdev->rsneo2_content, MAX_LEN_OF_RSNIE);
+	if (rsne_override_2_ie != NULL) {
+		EID_STRUCT *eid;
+
+		MTWF_DBG(mac_ad, DBG_CAT_SEC, CATSEC_RSNO, DBG_LVL_INFO,
+				"RSNE Override IE(=%d)\n", ie_len);
+		eid = (EID_STRUCT *)rsne_override_2_ie;
+		if (eid->Len + 2 <= MAX_LEN_OF_RSNIE) {
+			NdisCopyMemory(wdev->rsneo2_content, rsne_override_2_ie, eid->Len+2);
+			wdev->rsneo2_len = eid->Len + 2;
 			return TRUE;
 		}
 	}
@@ -1967,27 +1089,36 @@ BOOLEAN CFG80211_handle_rsne_override(
 void CFG80211_handle_rsnxe_override(
 	struct _RTMP_ADAPTER *mac_ad,
 	struct wifi_dev *wdev,
+	UINT8 h2e_only,
 	unsigned char *ie,
 	unsigned int ie_len)
 {
 	const UCHAR *rsnxe_override_ie = NULL;
-	struct _SECURITY_CONFIG *sec_config;
+	UINT8 sae_pk = 0;
 
 	rsnxe_override_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_RSNXE_OVERRIDE,
 			ie, ie_len);
-	sec_config = &wdev->SecConfig;
-	NdisZeroMemory(sec_config->rsnxeo_content, MAX_LEN_OF_RSNXEIE);
-	sec_config->rsnxeo_len = 0;
+	NdisZeroMemory(wdev->rsnxeo_content, MAX_LEN_OF_RSNXEIE);
+	wdev->rsnxeo_len = 0;
 	if (rsnxe_override_ie != NULL) {
 		EID_STRUCT *eid;
 
-		MTWF_DBG(mac_ad, DBG_CAT_SEC, CATSEC_RSNO, DBG_LVL_INFO,
-				"RSNXE Override IE(=%d)\n", ie_len);
 		eid = (EID_STRUCT *)rsnxe_override_ie;
-		if (eid->Len + 2 <= MAX_LEN_OF_RSNXEIE) {
-			NdisCopyMemory(sec_config->rsnxeo_content, rsnxe_override_ie, eid->Len+2);
-			sec_config->rsnxeo_len = eid->Len + 2;
-		}
+		MTWF_DBG(mac_ad, DBG_CAT_SEC, CATSEC_RSNO, DBG_LVL_NOTICE,
+				"RSNXE Override IE(=%d)\n", eid->Len);
+		if ((eid->Len + 2 <= MAX_LEN_OF_RSNXEIE) && (eid->Len > OUI_WFA_LEN+1)) {
+			NdisCopyMemory(wdev->rsnxeo_content, rsnxe_override_ie, eid->Len+2);
+			wdev->rsnxeo_len = eid->Len + 2;
+			/*bit5 means h2e*/
+			if (rsnxe_override_ie[OUI_WFA_LEN+3] & 0x20)
+				h2e_only |= 0x2;
+			/*bit6 means saepk*/
+			if (rsnxe_override_ie[OUI_WFA_LEN+1] & (1 << IE_RSNXE_CAPAB_SAE_PK))
+				sae_pk = 1;
+			sec_update_sae_cap(h2e_only, sae_pk, &wdev->SecConfig_ext.sae_cap);
+		} else
+			MTWF_DBG(mac_ad, DBG_CAT_SEC, CATSEC_RSNO, DBG_LVL_NOTICE,
+				"Igore this RSNXE Override IE(=%d)\n", eid->Len);
 	}
 }
 #endif /* CFG_RSNO_SUPPORT */

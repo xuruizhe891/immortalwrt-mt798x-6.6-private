@@ -27,10 +27,6 @@
 
 #include "rt_config.h"
 
-#ifdef LINUX
-NET_DEV_STATS *RT28xx_get_ether_stats(PNET_DEV net_dev);
-#endif
-
 /* Initialize STA and the MAIN STA interface. */
 INT STAInitialize(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 {
@@ -94,16 +90,12 @@ VOID rtmp_sta_init(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 
 VOID RT28xx_MSTA_Init(VOID *pAd, PNET_DEV main_dev_p)
 {
-	RTMP_OS_NETDEV_OP_HOOK netDevHook;
+	struct mt_os_net_dev_op_hook netDevHook;
 
 	NdisZeroMemory(&netDevHook, sizeof(netDevHook));
 	netDevHook.open = msta_virtual_if_open;  /* device opem hook point */
 	netDevHook.stop = msta_virtual_if_close; /* device close hook point */
 	netDevHook.xmit = rt28xx_send_packets;  /* hard transmit hook point */
-	netDevHook.ioctl = rt28xx_ioctl;    /* ioctl hook point */
-#ifdef LINUX
-	netDevHook.get_stats = RT28xx_get_ether_stats;
-#endif
 	RTMP_STA_IoctlHandle(pAd, NULL, CMD_RTPRIV_IOCTL_MSTA_INIT,
 						 0, &netDevHook, 0, 0);
 }
@@ -117,13 +109,15 @@ INT msta_virtual_if_open(PNET_DEV pDev)
 {
 	VOID *pAd = NULL;
 #ifdef DOT11_EHT_BE
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pDev);
+	struct wifi_dev *wdev = mt_os_net_dev_get_wdev(pDev);
 #endif
 
 	MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_INTF, DBG_LVL_INFO, " ===> %s\n",
 		RTMP_OS_NETDEV_GET_DEVNAME(pDev));
 
-	pAd = RTMP_OS_NETDEV_GET_PRIV(pDev);
+	pAd = mt_os_net_dev_get_priv(pDev);
+	if (pAd == NULL)
+		goto err;
 
 	if (VIRTUAL_IF_INIT(pAd, pDev) != 0)
 		goto err;
@@ -156,14 +150,17 @@ INT msta_virtual_if_close(PNET_DEV pDev)
 {
 	VOID *pAd = NULL;
 #ifdef DOT11_EHT_BE
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pDev);
+	struct wifi_dev *wdev = mt_os_net_dev_get_wdev(pDev);
 #endif
 
 	MTWF_DBG(NULL, DBG_CAT_INIT, CATINIT_INTF, DBG_LVL_INFO, " ===> %s\n",
 		RTMP_OS_NETDEV_GET_DEVNAME(pDev));
 
-	pAd = RTMP_OS_NETDEV_GET_PRIV(pDev);
+	pAd = mt_os_net_dev_get_priv(pDev);
 	RTMP_OS_NETDEV_STOP_QUEUE(pDev);
+
+	if (pAd == NULL)
+		return -1;
 
 	VIRTUAL_IF_DOWN(pAd, pDev);
 #ifdef DOT11_EHT_BE
@@ -198,7 +195,7 @@ INT32 MSTA_IdxGet(RTMP_ADAPTER *pAd, PNET_DEV pDev)
 
 extern struct wifi_dev_ops sta_wdev_ops;
 
-VOID MSTA_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
+VOID MSTA_Init(RTMP_ADAPTER *pAd, struct mt_os_net_dev_op_hook *pNetDevOps)
 {
 	UINT32 idx = 0;
 	UINT32 sta_start_id = (MAIN_MSTA_ID + 1);
@@ -206,7 +203,7 @@ VOID MSTA_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
 	UINT32 inf_type = INT_MSTA;
 	struct wifi_dev_ops *wdev_ops = &sta_wdev_ops;
 	PNET_DEV pDevNew = NULL;
-	RTMP_OS_NETDEV_OP_HOOK netDevHook;
+	struct mt_os_net_dev_op_hook netDevHook;
 	INT status;
 	struct wifi_dev *wdev;
 #if defined(MULTIPLE_CARD_SUPPORT) || defined(CONFIG_APSTA_MIXED_SUPPORT)
@@ -234,7 +231,6 @@ VOID MSTA_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
 			for (idx = 0; idx < pAd->ApCfg.ApCliNum; idx++) {
 				pStaCfg = &pAd->StaCfg[idx];
 				wdev = &pStaCfg->wdev;
-				wlan_config_set_ext_cha(wdev, EXTCHA_NOASSIGN);
 				phy_sync_wdev(pAd, wdev);
 			}
 
@@ -263,12 +259,12 @@ VOID MSTA_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
 		}
 
 #ifdef CONFIG_APSTA_MIXED_SUPPORT
-		pDevNew = RtmpOSNetDevCreate(
+		pDevNew = os_net_dev_create(
 			MC_RowID,
 			&IoctlIF,
 			inf_type,
 			idx,
-			sizeof(struct mt_dev_priv),
+			sizeof(struct mt_net_dev_priv),
 			dev_name,
 			TRUE);
 #endif /*CONFIG_APSTA_MIXED_SUPPORT*/
@@ -329,8 +325,8 @@ VOID MSTA_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
 			pStaCfg->wdev.if_addr[3] = (pStaCfg->wdev.if_addr[3] | (idx << 4));
 		}
 
-		RTMP_OS_NETDEV_SET_PRIV(pDevNew, pAd);
-		RTMP_OS_NETDEV_SET_WDEV(pDevNew, wdev);
+		mt_os_net_dev_set_priv(pDevNew, pAd);
+		mt_os_net_dev_set_wdev(pDevNew, wdev);
 		NdisMoveMemory(&netDevHook.devAddr[0], pStaCfg->wdev.if_addr, MAC_ADDR_LEN);
 
 
@@ -360,7 +356,7 @@ VOID MSTA_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
 
 
 		/* register this device to OS */
-		status = RtmpOSNetDevAttach(pAd->OpMode, pDevNew, &netDevHook);
+		status = os_net_dev_attach(pAd, pDevNew, &netDevHook);
 		pStaCfg->ApcliInfStat.ApCliInit = TRUE;
 		pAd->flg_msta_init = TRUE;
 	}
@@ -428,9 +424,9 @@ VOID MSTA_Remove(RTMP_ADAPTER *pAd)
 			wdev = &pAd->StaCfg[IdSta].wdev;
 
 			if (wdev->if_dev) {
-				RtmpOSNetDevProtect(1);
+				mt_os_net_dev_protect(1);
 				RtmpOSNetDevDetach(wdev->if_dev);
-				RtmpOSNetDevProtect(0);
+				mt_os_net_dev_protect(0);
 				wdev_deinit(pAd, wdev);
 #ifndef RT_CFG80211_SUPPORT
 				RtmpOSNetDevFree(wdev->if_dev);
@@ -451,9 +447,9 @@ VOID MSTA_Remove(RTMP_ADAPTER *pAd)
 				return;
 
 			if (wdev->if_dev) {
-				RtmpOSNetDevProtect(1);
+				mt_os_net_dev_protect(1);
 				RtmpOSNetDevDetach(wdev->if_dev);
-				RtmpOSNetDevProtect(0);
+				mt_os_net_dev_protect(0);
 				wdev_deinit(pAd, wdev);
 #ifndef RT_CFG80211_SUPPORT
 				RtmpOSNetDevFree(wdev->if_dev);
@@ -508,7 +504,7 @@ INT sta_inf_open(struct wifi_dev *wdev)
 
 #ifdef WSC_INCLUDED
 	/* WSC parameters initialization required in case of ApCli mode as well */
-	WscUUIDInit(pAd, wdev->func_idx, TRUE);
+	WscUUIDInit(pAd, (UINT8)wdev->func_idx, TRUE);
 #endif /* WSC_INCLUDED */
 #ifdef CONFIG_MAP_SUPPORT
 	if (IS_MAP_ENABLE(pAd))
@@ -636,9 +632,6 @@ UINT32 bssinfo_sta_feature_decision(struct wifi_dev *wdev, UINT16 wcid, UINT64 *
 	UINT64 features = 0;
 
 	features |= BSS_INFO_PM_FEATURE;
-#ifdef UAPSD_SUPPORT
-	features |= BSS_INFO_UAPSD_FEATURE;
-#endif /* UAPSD_SUPPORT */
 
 #ifdef DOT11V_MBSSID_SUPPORT
 	features |= BSS_INFO_11V_MBSSID_FEATURE;
@@ -716,7 +709,7 @@ VOID sta_wait_link_down(STA_ADMIN_CONFIG *pStaCfg)
 		RTMP_ADAPTER *pAd = (RTMP_ADAPTER *)wdev->sys_handle;
 		UINT linkdown_type = 0;
 
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_INTF, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_INTF, DBG_LVL_WARN,
 				 "sta idx [%d] can't linkdown within 500ms, do linkdown in main thread\n"
 				  , pStaCfg->wdev.func_idx);
 		LinkDown(pAd, linkdown_type, wdev, NULL);
@@ -767,6 +760,7 @@ VOID ApCliPeerCsaAction(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BCN_IE_LIST *i
 #endif
 #ifdef DOT11W_PMF_SUPPORT
 	MAC_TABLE_ENTRY *pEntry = (MAC_TABLE_ENTRY *)NULL;
+	struct Ch_Op_Info *pChOpInfo = NULL;
 
 	pEntry = MacTableLookup(pAd, ie_list->Addr2);
 	if (pEntry == NULL)
@@ -776,8 +770,19 @@ VOID ApCliPeerCsaAction(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BCN_IE_LIST *i
 	pDot11h = wdev->pDot11_H;
 	if (pDot11h == NULL)
 		return;
+	if (pAd->hdev_ctrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				 "hdev_ctrl is NULL\n");
+		return;
+	}
+	pChOpInfo = hc_get_ch_op_info(pAd->hdev_ctrl);
+	if (pChOpInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				 "pChOpInfo is NULL\n");
+		return;
+	}
 
-	if ((pAd->CommonCfg.bIEEE80211H == 1) &&
+	if ((pAd->CommonCfg.bIEEE80211H && pAd->CommonCfg.CSAEnable) &&
 		ie_list->NewChannel != 0 &&
 		wdev->channel != ie_list->NewChannel &&
 		pDot11h->ChannelMode != CHAN_SWITCHING_MODE) {
@@ -807,9 +812,9 @@ VOID ApCliPeerCsaAction(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BCN_IE_LIST *i
 		if ((pDfsParam->bDedicatedZeroWaitDefault == TRUE) &&
 			(wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G) &&
 			(RadarChannelCheck(pAd, ie_list->NewChannel))) {
-			*ch_stat = DFS_OUTB_CH_CAC;
+			UPDATE_INB_CH_STAT(ch_stat, DFS_OUTB_CH_CAC);
 			if (ie_list->cmm_ies.wb_info.center_freq_2 == 0 && IS_CH_BETWEEN(ie_list->NewChannel, 36, 48))
-				*ch_stat = DFS_INB_DFS_OUTB_CH_CAC;
+				UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC);
 			else
 				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 					"[APCLI] Following root AP to switch to DFS channel\n");
@@ -842,7 +847,7 @@ VOID ApCliPeerCsaAction(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BCN_IE_LIST *i
 		} else
 #endif
 
-		rtmp_set_channel(pAd, wdev, ie_list->NewChannel);
+			rtmp_set_channel(pAd, wdev, ie_list->NewChannel);
 
 		/*if no need CSA, just release ChannelOpCharge here*/
 		if (pAd->ApCfg.set_ch_async_flag == FALSE)
@@ -894,7 +899,7 @@ NTSTATUS ApcliMloCsaSwitchChannelHandler(RTMP_ADAPTER *pAd, PCmdQElmt CMDQelmt)
 	if (pDot11h == NULL)
 		return NDIS_STATUS_FAILURE;
 
-	if ((pAd->CommonCfg.bIEEE80211H == 1) &&
+	if ((pAd->CommonCfg.bIEEE80211H && pAd->CommonCfg.CSAEnable) &&
 		newCh != 0 && wdev->channel != newCh &&
 		pDot11h->ChannelMode != CHAN_SWITCHING_MODE) {
 #ifdef DOT11_VHT_AC
@@ -923,9 +928,9 @@ NTSTATUS ApcliMloCsaSwitchChannelHandler(RTMP_ADAPTER *pAd, PCmdQElmt CMDQelmt)
 		if ((pDfsParam->bDedicatedZeroWaitDefault == TRUE) &&
 			(wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G) &&
 			(RadarChannelCheck(pAd, newCh))) {
-			*ch_stat = DFS_OUTB_CH_CAC;
+			UPDATE_INB_CH_STAT(ch_stat, DFS_OUTB_CH_CAC);
 			if (pMlo_csa_info->wb_info.center_freq_2 == 0 && IS_CH_BETWEEN(newCh, 36, 48))
-				*ch_stat = DFS_INB_DFS_OUTB_CH_CAC;
+				UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC);
 			else
 				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 					"[APCLI] Following root AP to switch to DFS channel\n");
@@ -1543,6 +1548,13 @@ BOOLEAN apcli_fill_non_offload_tx_blk(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, 
 	PNDIS_PACKET pPacket;
 	MAC_TABLE_ENTRY *pMacEntry = NULL, *tmp_entry;
 	struct wifi_dev_ops *ops = wdev->wdev_ops;
+#ifdef MAT_SUPPORT
+	PUCHAR pSrcBufVA = NULL;
+	PNDIS_PACKET convertPkt = NULL;
+	struct _QUEUE_HEADER TxPacketList = {NULL, NULL, 0}, *pTxPacketTmpList = &TxPacketList;
+	struct _QUEUE_ENTRY *q_entry = pTxBlk->TxPacketList.Head;
+	u32 i = 0;
+#endif
 
 	pPacket = pTxBlk->pPacket;
 	pTxBlk->pSrcBufHeader = RTMP_GET_PKT_SRC_VA(pPacket);
@@ -1636,77 +1648,107 @@ BOOLEAN apcli_fill_non_offload_tx_blk(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, 
 					 (pTxBlk->TxFrameType != TX_MLME_DATAQ_FRAME) &&
 					 (pTxBlk->TxFrameType != TX_MLME_MGMTQ_FRAME))) {
 #ifdef MAT_SUPPORT
-					PNDIS_PACKET apCliPkt = NULL;
 					UCHAR *pMacAddr = NULL;
+					/* Get TX pkt list from TxBlk and insert back after MAT */
+					q_entry = pTxBlk->TxPacketList.Head;
+
+					for (i = 0; i < pTxBlk->TxPacketList.Number && q_entry; i++) {
+						pPacket = QUEUE_ENTRY_TO_PACKET(q_entry);
+
 #ifdef MAC_REPEATER_SUPPORT
 
-					if (IS_REPT_LINK_UP(pMacEntry->pReptCli) && (pAd->ApCfg.bMACRepeaterEn)) {
+						if (IS_REPT_LINK_UP(pMacEntry->pReptCli) && (pAd->ApCfg.bMACRepeaterEn)) {
 
-						pAd->MatCfg.bMACRepeaterEn = pAd->ApCfg.bMACRepeaterEn;
+							pAd->MatCfg.bMACRepeaterEn = pAd->ApCfg.bMACRepeaterEn;
 
-						if (pAd->ApCfg.MACRepeaterOuiMode != CASUALLY_DEFINE_MAC_ADDR) {
-							/* TODO: shiang-lock, fix ME! */
-							apCliPkt = (PNDIS_PACKET)MATEngineTxHandle(pAd, pPacket, pMacEntry->pReptCli->CliIdx, pMacEntry->EntryType);
-							pMacAddr = pMacEntry->pReptCli->CurrentAddress;
-						}
-					} else
+							if (pAd->ApCfg.MACRepeaterOuiMode != CASUALLY_DEFINE_MAC_ADDR) {
+								/* TODO: shiang-lock, fix ME! */
+								convertPkt = (PNDIS_PACKET)MATEngineTxHandle(pAd, pPacket, pMacEntry->pReptCli->CliIdx, pMacEntry->EntryType);
+								pMacAddr = pMacEntry->pReptCli->CurrentAddress;
+							}
+						} else
 #endif /* MAC_REPEATER_SUPPORT */
-					{
-						/* For each tx packet, update our MAT convert engine databases.*/
+							if (IS_ENTRY_PEER_AP(pMacEntry)) {
+							/* For each tx packet, update our*/
+							/* MAT convert engine databases.*/
 #ifdef DOT11_EHT_BE
-						MAC_TABLE_ENTRY *peer_entry = NULL;
+								MAC_TABLE_ENTRY *peer_entry = NULL;
 #endif
-						/* CFG_TODO */
+							/* CFG_TODO */
 #ifdef APCLI_AS_WDS_STA_SUPPORT
-						if ((pMacEntry->func_tb_idx < MAX_MULTI_STA) &&
-							pAd->StaCfg[pMacEntry->func_tb_idx].wdev.wds_enable == 0)
+								if ((pMacEntry->func_tb_idx < MAX_MULTI_STA) &&
+									pAd->StaCfg[pMacEntry->func_tb_idx].wdev.wds_enable == 0)
 #endif /* APCLI_AS_WDS_STA_SUPPORT */
-							apCliPkt = (PNDIS_PACKET)MATEngineTxHandle(pAd, pPacket, pMacEntry->func_tb_idx, pMacEntry->EntryType);
+								{
+									convertPkt = (PNDIS_PACKET)MATEngineTxHandle(pAd, pPacket, pMacEntry->func_tb_idx, pMacEntry->EntryType);
+								}
 #ifdef DOT11_EHT_BE
 						/* replace with Mld address if mlo enabled */
-						peer_entry = GetAssociatedAPByWdev(pAd, wdev);
-						if (peer_entry && peer_entry->mlo.mlo_en && wdev->mld_dev)
-							pMacAddr = wdev->mld_dev->mld_addr;
-						else
+								peer_entry = GetAssociatedAPByWdev(pAd, wdev);
+								if (peer_entry && peer_entry->mlo.mlo_en && wdev->mld_dev)
+									pMacAddr = wdev->mld_dev->mld_addr;
+								else
 #endif
-						if (pMacEntry->func_tb_idx < MAX_MULTI_STA)
-							pMacAddr = &pAd->StaCfg[pMacEntry->func_tb_idx].wdev.if_addr[0];
-					}
-
-					if (apCliPkt) {
-						RELEASE_NDIS_PACKET(pAd, pPacket, NDIS_STATUS_SUCCESS);
-						pPacket = apCliPkt;
-						pTxBlk->pSrcBufHeader = RTMP_GET_PKT_SRC_VA(pPacket);
-						pTxBlk->SrcBufLen = RTMP_GET_PKT_LEN(pPacket);
-						pTxBlk->pPacket = apCliPkt;
-					} else {
-						if (OS_PKT_CLONED(pPacket)) {
-							OS_PKT_COPY(pPacket, apCliPkt);
-
-							if (apCliPkt == NULL) {
-								MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DATA, DBG_LVL_ERROR,
-									"apCliPkt is NULL!!\n");
-								return FALSE;
+								if (pMacEntry->func_tb_idx < MAX_MULTI_STA)
+								pMacAddr = &pAd->StaCfg[pMacEntry->func_tb_idx].wdev.if_addr[0];
+							} else {
+								goto err;
 							}
-							RELEASE_NDIS_PACKET(pAd, pPacket, NDIS_STATUS_SUCCESS);
-							pPacket = apCliPkt;
-							pTxBlk->pSrcBufHeader = RTMP_GET_PKT_SRC_VA(pPacket);
-							pTxBlk->SrcBufLen = RTMP_GET_PKT_LEN(pPacket);
-							pTxBlk->pPacket = apCliPkt;
+
+						if (convertPkt == NULL && OS_PKT_CLONED(pPacket)) {
+							OS_PKT_COPY(pPacket, convertPkt);
+
+							if (convertPkt == NULL) {
+								MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DATA, DBG_LVL_ERROR,
+								"convertPkt is NULL!!\n");
+								goto err;
+							}
 						}
-					}
 
-					{
-						PUCHAR pSrcBufVA = GET_OS_PKT_DATAPTR(pPacket);
+						if (convertPkt) {
+							/* Get next packet for processing */
+							q_entry = QUEUE_GET_NEXT_ENTRY(q_entry);
 
-						if (pMacAddr) {
+							/* Insert new packet to temp list */
+							InsertTailQueue(pTxPacketTmpList, PACKET_TO_QUEUE_ENTRY(convertPkt));
+
+							/* Free old packet */
+							RELEASE_NDIS_PACKET(pAd, pPacket, NDIS_STATUS_SUCCESS);
+
+							pPacket = convertPkt;
+
+							if (i == 0) {
+								/* Assign first pkt's information*/
+								/* to TxBlk */
+								pTxBlk->pSrcBufHeader = RTMP_GET_PKT_SRC_VA(pPacket);
+								pTxBlk->SrcBufLen = RTMP_GET_PKT_LEN(pPacket);
+								pTxBlk->pPacket = convertPkt;
+							}
+						}
+
+						if (TX_BLK_TEST_FLAG(pTxBlk, fTX_HDR_TRANS)) {
+							if ((pMacAddr != NULL)) {
+								if (pMacAddr) {
 #ifdef APCLI_AS_WDS_STA_SUPPORT
-							if ((pMacEntry->func_tb_idx < MAX_MULTI_STA) &&
-									pAd->StaCfg[pMacEntry->func_tb_idx].wdev.wds_enable == 0)
+									if ((pMacEntry->func_tb_idx < MAX_MULTI_STA) &&
+										pAd->StaCfg[pMacEntry->func_tb_idx].wdev.wds_enable == 0)
 
 #endif /* APCLI_AS_WDS_STA_SUPPORT */
-								NdisMoveMemory(pSrcBufVA + 6, pMacAddr, MAC_ADDR_LEN);
+									{
+										pSrcBufVA = GET_OS_PKT_DATAPTR(pPacket);
+										NdisMoveMemory(pSrcBufVA + 6, pMacAddr, MAC_ADDR_LEN);
+									}
+								}
+							}
 						}
+					} /* End of for loop */
+
+					if (pTxPacketTmpList->Number) {
+						/* refill Pkt tmp list to TxBlk's Pkt list */
+						pTxBlk->TxPacketList.Head = pTxPacketTmpList->Head;
+						pTxBlk->TxPacketList.Tail = pTxPacketTmpList->Tail;
+						pTxBlk->TxPacketList.Number = pTxPacketTmpList->Number;
+						pTxBlk->TxPacketList.state = pTxPacketTmpList->state;
 					}
 
 #endif /* MAT_SUPPORT */
@@ -1724,13 +1766,10 @@ BOOLEAN apcli_fill_non_offload_tx_blk(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, 
 		}
 
 		if (pTxBlk->TxFrameType == TX_LEGACY_FRAME) {
-			if (((RTMP_GET_PACKET_LOWRATE(pPacket))
-#ifdef UAPSD_SUPPORT
-				 && (!(pMacEntry && (pMacEntry->bAPSDFlagSPStart)))
-#endif /* UAPSD_SUPPORT */
-				) ||
-				((pAd->OpMode == OPMODE_AP) && (pMacEntry->MaxHTPhyMode.field.MODE == MODE_CCK) && (pMacEntry->MaxHTPhyMode.field.MCS == RATE_1))
-			   ) {
+			if (RTMP_GET_PACKET_LOWRATE(pPacket) ||
+				((pAd->OpMode == OPMODE_AP) &&
+				 (pMacEntry->MaxHTPhyMode.field.MODE == MODE_CCK) &&
+				 (pMacEntry->MaxHTPhyMode.field.MCS == RATE_1))) {
 				/* Specific packet, i.e., bDHCPFrame, bEAPOLFrame, bWAIFrame, need force low rate. */
 				tmp_entry = entry_get(pAd, MCAST_WCID_TO_REMOVE);
 				pTxBlk->pTransmit = &tmp_entry->HTPhyMode;
@@ -1752,12 +1791,6 @@ BOOLEAN apcli_fill_non_offload_tx_blk(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, 
 			if (RTMP_GET_PACKET_MOREDATA(pPacket))
 				TX_BLK_SET_FLAG(pTxBlk, fTX_bMoreData);
 
-#ifdef UAPSD_SUPPORT
-
-			if (RTMP_GET_PACKET_EOSP(pPacket))
-				TX_BLK_SET_FLAG(pTxBlk, fTX_bWMM_UAPSD_EOSP);
-
-#endif /* UAPSD_SUPPORT */
 		} else if (pTxBlk->TxFrameType == TX_FRAG_FRAME)
 			TX_BLK_SET_FLAG(pTxBlk, fTX_bAllowFrag);
 
@@ -1777,6 +1810,15 @@ BOOLEAN apcli_fill_non_offload_tx_blk(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, 
 	pAd->LastTxRate = (USHORT)pTxBlk->pTransmit->word;
 	ops->find_cipher_algorithm(pAd, wdev, pTxBlk);
 	return TRUE;
+
+err:
+	/* Error case, free temp list */
+	while (pTxPacketTmpList->Head) {
+		q_entry = RemoveHeadQueue(pTxPacketTmpList);
+		RELEASE_NDIS_PACKET(pAd, QUEUE_ENTRY_TO_PACKET(q_entry), NDIS_STATUS_SUCCESS);
+	}
+
+	return FALSE;
 }
 
 BOOLEAN apcli_fill_offload_tx_blk(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _TX_BLK *pTxBlk)
@@ -1803,9 +1845,20 @@ BOOLEAN apcli_fill_offload_tx_blk(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, stru
 
 	if (RTMP_GET_PACKET_CLEAR_EAP_FRAME(pPacket))
 		TX_BLK_SET_FLAG(pTxBlk, fTX_bClearEAPFrame);
-	/* To make sure eapol frames go to setup link */
-	if (RTMP_GET_PACKET_EAPOL(pPacket))
-		TX_BLK_SET_FLAG(pTxBlk, fTX_ForceLink);
+	/* To make sure eapol frames for 4-way handshake go to setup link */
+	if (RTMP_GET_PACKET_EAPOL(pPacket)) {
+		pMacEntry = entry_get(pAd, pTxBlk->Wcid);
+		if (pMacEntry->IsRekeyGTK || pMacEntry->IsRekeyIGTK || pMacEntry->IsRekeyBIGTK)
+			MTWF_DBG(pAd, DBG_CAT_TX, CATTX_SEC_TX, DBG_LVL_INFO,
+				"not do force link to this EAPOL (%d/%d/%d)\n",
+				pMacEntry->IsRekeyGTK, pMacEntry->IsRekeyIGTK, pMacEntry->IsRekeyBIGTK);
+		else {
+			MTWF_DBG(pAd, DBG_CAT_TX, CATTX_SEC_TX, DBG_LVL_INFO,
+				"do force link to this EAPOL (%d/%d/%d)\n",
+				pMacEntry->IsRekeyGTK, pMacEntry->IsRekeyIGTK, pMacEntry->IsRekeyBIGTK);
+			TX_BLK_SET_FLAG(pTxBlk, fTX_ForceLink);
+		}
+	}
 
 	if (IS_ASIC_CAP(pAd, fASIC_CAP_TX_HDR_TRANS)) {
 		if ((pTxBlk->TxFrameType == TX_LEGACY_FRAME) ||
@@ -2278,8 +2331,17 @@ VOID ApCliIfDown(RTMP_ADAPTER *pAd)
 		if (pApCliEntry->ApcliInfStat.Enable == TRUE)
 			continue;
 
-		if (pApCliEntry->ApcliInfStat.Valid == FALSE)
+		if (pApCliEntry->ApcliInfStat.Valid == FALSE) {
+			MAC_TABLE_ENTRY *pentry = GetAssociatedAPByWdev(pAd, &pApCliEntry->wdev);
+
+			if (pentry != NULL && MacTableLookup(pAd, pentry->Addr) != NULL) {
+				MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO,
+				"iface(%s) is not valid, assoc mac"MACSTR" exist del it.",
+				pApCliEntry->dev_name, MAC2STR(pentry->Addr));
+				MacTableDeleteEntry(pAd, pentry->wcid, pentry->Addr);
+			}
 			continue;
+		}
 
 		DoActionBeforeDownIntf(pAd, &pApCliEntry->wdev);
 
@@ -2637,6 +2699,7 @@ UCHAR ApCliAutoConnectBWAdjust(
 	Note:
 	===================================================
 */
+#ifndef RT_CFG80211_SUPPORT
 BOOLEAN ApCliAutoConnectExec(
 	IN  PRTMP_ADAPTER   pAd,
 	IN struct wifi_dev *wdev)
@@ -2835,6 +2898,7 @@ VOID ApCliSwitchCandidateAP(
 	SetApCliEnableByWdev(pAd, wdev, TRUE);
 	MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "---> ApCliSwitchCandidateAP()\n");
 }
+#endif
 #endif /* APCLI_AUTO_CONNECT_SUPPORT */
 
 BOOLEAN isValidApCliIf(SHORT if_idx)
@@ -2987,7 +3051,6 @@ struct wifi_dev_ops apcli_wdev_ops = {
 	.find_cipher_algorithm = ap_find_cipher_algorithm,
 	/* snowpin for ap/sta ++ */
 	.media_state_connected = NULL,/* media_state_connected, */
-	.ioctl = rt28xx_ap_ioctl,
 	.mac_entry_lookup = mac_entry_lookup,
 	/* snowpin for ap/sta -- */
 
@@ -3078,7 +3141,9 @@ VOID ApCliIfMonitor(RTMP_ADAPTER *pAd)
 		if (scan_in_run_state(pAd, &pApCliEntry->wdev) == TRUE) {
 			/*Update rcv bcn time when scan ongoing
 			 to avoid apcli hit bcn lost after scan end*/
-			pApCliEntry->ApcliInfStat.ApCliRcvBeaconTime = pAd->Mlme.Now32;
+			NdisGetSystemUpTime(&pApCliEntry->ApcliInfStat.ApCliRcvBeaconTime);
+			MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO,
+					"ApCli scannig case, refresh beacon time!\n");
 			continue;
 		}
 
@@ -3113,6 +3178,7 @@ VOID ApCliIfMonitor(RTMP_ADAPTER *pAd)
 			if (pMacEntry && pMacEntry->fgPreCfgRunning)
 				continue;
 #endif /* PRE_CFG_SUPPORT */
+
 
 			if ((IS_AKM_WPA_CAPABILITY(pMacEntry->SecConfig.AKMMap))
 				&& (tr_entry->PortSecured != WPA_802_1X_PORT_SECURED)
@@ -3239,18 +3305,26 @@ VOID ApCliIfMonitor(RTMP_ADAPTER *pAd)
 			continue;
 
 		if (bForceBrocken == TRUE) {
-			MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "ApCliIfMonitor: IF(apcli%d) - no Beancon is received from root-AP.\n", index);
-			MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "ApCliIfMonitor: Reconnect the Root-Ap again.\n");
+			ULONG Now32;
+
+			NdisGetSystemUpTime(&Now32);
+			MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO,
+				"IF(apcli%d) - no Beancon is received from root-AP.\n", index);
+			MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO,
+					"Reconnect the Root-Ap again.\n");
 
 			if (bBeacon_miss) {
-				ULONG Now32;
-
-				MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "ApCliIfMonitor apcli%d time1: %lu\n", index, pApCliEntry->ApcliInfStat.ApCliRcvBeaconTime_MlmeEnqueueForRecv);
-				MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "ApCliIfMonitor apcli%d time2: %lu\n", index, pApCliEntry->ApcliInfStat.ApCliRcvBeaconTime_MlmeEnqueueForRecv_2);
-				MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "ApCliIfMonitor apcli%d time3: %lu\n", index, pApCliEntry->ApcliInfStat.ApCliRcvBeaconTime);
-				MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "ApCliIfMonitor apcli%d OS_HZ: %d\n", index, OS_HZ);
-				NdisGetSystemUpTime(&Now32);
-				MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "ApCliIfMonitor apcli%d time now: %lu\n", index, Now32);
+				MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO,
+						"apcli%d time1: %lu\n", index,
+						pApCliEntry->ApcliInfStat.ApCliRcvBeaconTime_MlmeEnqueueForRecv);
+				MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "apcli%d time2: %lu\n",
+						index, pApCliEntry->ApcliInfStat.ApCliRcvBeaconTime_MlmeEnqueueForRecv_2);
+				MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "apcli%d time3: %lu\n",
+						index, pApCliEntry->ApcliInfStat.ApCliRcvBeaconTime);
+				MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "apcli%d OS_HZ: %d\n",
+						index, OS_HZ);
+				MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "apcli%d time now: %lu\n",
+						index, Now32);
 			}
 #ifdef MAC_REPEATER_SUPPORT
 			if (pAd->ApCfg.bMACRepeaterEn) {
@@ -3262,7 +3336,7 @@ VOID ApCliIfMonitor(RTMP_ADAPTER *pAd)
 				Improve a case that beacon miss will be invoked constantly when tput. is buzy.
 				And avoid a disconnection action may be enqueued repeatedly.
 			*/
-			pApCliEntry->ApcliInfStat.ApCliRcvBeaconTime = (pAd->Mlme.Now32 + (300 * OS_HZ));
+			pApCliEntry->ApcliInfStat.ApCliRcvBeaconTime = (Now32 + (300 * OS_HZ));
 
 			if (bBeacon_miss)
 				pApCliEntry->ApcliInfStat.Disconnect_Sub_Reason = APCLI_DISCONNECT_SUB_REASON_MNT_NO_BEACON;
@@ -3305,7 +3379,7 @@ INT set_apcli_sae_group_proc(
 		return FALSE;
 
 	pObj = (POS_COOKIE) pAd->OS_Cookie;
-	if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+	if (pObj->ioctl_if >= pAd->MSTANum) {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_ERROR,
 			"pObj->ioctl_if is invalid value\n");
 		return FALSE;
@@ -3356,7 +3430,7 @@ INT Set_apcli_sae_pk_proc(
 		return FALSE;
 
 	pObj = (POS_COOKIE) pAd->OS_Cookie;
-	if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+	if (pObj->ioctl_if >= pAd->MSTANum) {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_ERROR,
 			"pObj->ioctl_if is invalid value\n");
 		return FALSE;
@@ -3386,7 +3460,7 @@ INT Set_apcli_sae_pk_only_proc(
 		return FALSE;
 
 	pObj = (POS_COOKIE) pAd->OS_Cookie;
-	if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+	if (pObj->ioctl_if >= pAd->MSTANum) {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_ERROR,
 			"pObj->ioctl_if is invalid value\n");
 		return FALSE;
@@ -3420,7 +3494,7 @@ INT set_apcli_owe_group_proc(
 		return FALSE;
 
 	pObj = (POS_COOKIE) pAd->OS_Cookie;
-	if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+	if (pObj->ioctl_if >= pAd->MSTANum) {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_OWE, DBG_LVL_ERROR,
 			"pObj->ioctl_if is invalid value\n");
 		return FALSE;
@@ -4261,7 +4335,7 @@ INT Set_apcli_ocv_support_proc(
 		return FALSE;
 
 	pObj = (POS_COOKIE) pAd->OS_Cookie;
-	if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+	if (pObj->ioctl_if >= pAd->MSTANum) {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
 				"pObj->ioctl_if is invalid value\n");
 		return FALSE;

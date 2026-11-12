@@ -46,10 +46,11 @@
 #define RFIC_7986					36
 #define RFIC_7916					37
 #define RFIC_7981					38
-#define RFIC_BELLWETHER					39
+#define RFIC_BELLWETHER				39
 #define RFIC_7990					40
 #define RFIC_7992					41
 #define RFIC_7993					42
+#define RFIC_BLACKHAWK				43
 
 #define RFIC_UNKNOWN				0xff
 
@@ -151,7 +152,9 @@ typedef enum ChannelSelAlg {
 	ChannelAlgRandom, /*use by Dfs */
 	ChannelAlgApCnt,
 	ChannelAlgCCA,
-	ChannelAlgBusyTime
+	ChannelAlgBusyTime,
+	ChannelAlgIntlgntMaxMin = 8,
+	ChannelAlgIntlgntAvg
 } ChannelSel_Alg;
 
 /*****************************************************************************

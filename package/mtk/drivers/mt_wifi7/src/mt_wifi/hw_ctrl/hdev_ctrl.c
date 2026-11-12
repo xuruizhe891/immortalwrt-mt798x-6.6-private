@@ -10,6 +10,7 @@
  * disclosure of MediaTek Software, and information contained herein, in whole
  * or in part, shall be strictly prohibited.
 */
+
 #include "rt_config.h"
 #include "hdev/hdev.h"
 /*
@@ -130,6 +131,33 @@ int hc_set_wed_rmvl_per_sta(PRTMP_ADAPTER ad, u16 wcid, u8 remove_vlan)
 		return 0;
 }
 
+int hc_get_tx_sw_token_nums_all_band(PRTMP_ADAPTER ad, u16 *max_tk, u8 array_size)
+{
+	struct hdev_ctrl *ctrl = NULL;
+
+	if (!ad)
+		return -1;
+
+	ctrl = (struct hdev_ctrl *)ad->hdev_ctrl;
+	if (ctrl->hdev_ops && ctrl->hdev_ops->get_tx_sw_token_nums_all_band)
+		return ctrl->hdev_ops->get_tx_sw_token_nums_all_band(ad, max_tk, array_size);
+	else
+		return -1;
+}
+
+void hc_get_tx_sw_used_token_by_band(PRTMP_ADAPTER ad, u16 *used_tk)
+{
+	struct hdev_ctrl *ctrl = NULL;
+
+	if (!ad)
+		return;
+		 ctrl = (struct hdev_ctrl *)ad->hdev_ctrl;
+	if (ctrl->hdev_ops && ctrl->hdev_ops->get_tx_sw_used_token_by_band)
+		ctrl->hdev_ops->get_tx_sw_used_token_by_band(ad, used_tk);
+	else
+		return;
+}
+
 int hc_set_wed_pn_check(PRTMP_ADAPTER ad, u16 wcid, u16 se_id, u8 enable)
 {
 	struct hdev_ctrl *ctrl = NULL;
@@ -140,6 +168,20 @@ int hc_set_wed_pn_check(PRTMP_ADAPTER ad, u16 wcid, u16 se_id, u8 enable)
 	ctrl = (struct hdev_ctrl *)ad->hdev_ctrl;
 	if (ctrl->hdev_ops && ctrl->hdev_ops->set_wed_pn_check)
 		return ctrl->hdev_ops->set_wed_pn_check(ad, wcid, se_id, enable);
+	else
+		return 0;
+}
+
+int hc_set_particular_to_host(PRTMP_ADAPTER ad, bool enable)
+{
+	struct hdev_ctrl *ctrl = NULL;
+
+	if (!ad)
+		return 0;
+
+	ctrl = (struct hdev_ctrl *)ad->hdev_ctrl;
+	if (ctrl->hdev_ops && ctrl->hdev_ops->set_particular_to_host)
+		return ctrl->hdev_ops->set_particular_to_host(ad, enable);
 	else
 		return 0;
 }
@@ -656,6 +698,22 @@ int hc_get_peer_mld(RTMP_ADAPTER *ad, u16 wcid, struct peer_mld *mld)
 	return ret;
 }
 
+int hc_get_sta_override_info(RTMP_ADAPTER *ad, u16 wcid, struct mtk_mac_sdo_sta_override *sta_override)
+{
+	int ret = 0;
+	struct hdev_ctrl *ctrl = ad->hdev_ctrl;
+
+	if (ctrl->hdev_ops && ctrl->hdev_ops->get_sta_override_info)
+		ret = ctrl->hdev_ops->get_sta_override_info(ad, wcid, sta_override);
+	else {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_ERROR,
+			"not support !\n");
+		ret = -1;
+	}
+
+	return ret;
+}
+
 uint8_t hc_update_wdev(struct wifi_dev *wdev)
 {
 	int ret = 0;
@@ -846,15 +904,39 @@ INT32 hc_radio_exit(struct _RTMP_ADAPTER *pAd, UCHAR dbdc_mode)
 	return ret;
 }
 
+#ifdef DOT11_EHT_BE
 /*
 *	return: TRUE(trigger bpcc update suc)/FALSE(not trigger bpcc update)
 */
-BOOLEAN prepare_bpcc_csa(RTMP_ADAPTER *pAd)
+BOOLEAN prepare_bpcc_csa(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 {
-	BOOLEAN ret = FALSE;
-	struct wifi_dev *wdev, *mlo_dev = NULL;
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "\n");
+
+	if (prepare_mlo_csa(pAd, wdev)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+			"wdev(%d) prepare_mlo_csa SUC\n", wdev->wdev_idx);
+		UpdateBeaconHandler_BPCC(pAd, wdev, BCN_REASON(BCN_UPDATE_CSA), BCN_BPCC_CSA, TRUE);
+		return TRUE;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+		"wdev(%d) prepare_mlo_csa failed!\n", wdev->wdev_idx);
+
+	return FALSE;
+}
+#endif
+
+/*
+*
+*/
+BOOLEAN HcUpdateCsaCnt(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
+{
+	BOOLEAN ret, mld_done = FALSE;
+	struct wifi_dev *tdev = NULL;
 	struct DOT11_H *pDot11h = NULL, *pTmpDot11h = NULL;
 	UCHAR i = 0;
+	struct Channel_Ops_Time *pChOpTime = NULL;
+
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "\n");
 	pDot11h = &pAd->Dot11_H;
@@ -864,178 +946,190 @@ BOOLEAN prepare_bpcc_csa(RTMP_ADAPTER *pAd)
 		pAd->ApCfg.set_ch_async_flag = FALSE;
 		return FALSE;
 	}
+	if (!pAd->hdev_ctrl) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"(caller:%pS), pAd->hdev_ctrl is NULL.\n",
+			 OS_TRACE);
+		return FALSE;
+	}
 
+	pChOpTime = hc_get_channel_op_time(pAd->hdev_ctrl);
+
+	if (!pChOpTime) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"(caller:%pS), pChOpTime is NULL.\n",
+			 OS_TRACE);
+		return FALSE;
+	}
 #ifdef ZERO_PKT_LOSS_SUPPORT
 	if (pAd->Zero_Loss_Enable)
 		pAd->Dot11_H.ChnlSwitchState = SET_CHANNEL_COMMAND;
 #endif /*ZERO_PKT_LOSS_SUPPORT*/
 
+	RecordTimeNode(pChOpTime, &pChOpTime->CSA_count.start_time, 1);
 	/* loop all wdev to update csa in beacon */
 	for (i = 0; i < WDEV_NUM_MAX; i++) {
-		wdev = pAd->wdev_list[i];
+		tdev = pAd->wdev_list[i];
 
-		if (wdev == NULL || !wdev->if_up_down_state || !WDEV_WITH_BCN_ABILITY(wdev))
+		if (tdev == NULL || !tdev->if_up_down_state)
 			continue;
 
-		pTmpDot11h = wdev->pDot11_H;
+		if (BeaconTransmitRequired(pAd, tdev) == FALSE)
+			continue;
 
+		pTmpDot11h = tdev->pDot11_H;
 		if (pTmpDot11h == NULL)
 			continue;
 
-		if (pTmpDot11h->ChannelMode != CHAN_SILENCE_MODE) {
+		if (pTmpDot11h->CSPeriod == 0)
+			continue;
 
-			pTmpDot11h->wdev_count++;
-			pAd->ApCfg.set_ch_async_flag = TRUE;
-#ifdef ZERO_PKT_LOSS_SUPPORT
-			if (pAd->Zero_Loss_Enable)
-				wdev->csa_count = pTmpDot11h->CSPeriod - 1;
-			else
-#endif
-				wdev->csa_count = pTmpDot11h->CSPeriod;
+		if (pTmpDot11h->ChannelMode == CHAN_SILENCE_MODE)
+			continue;
 
-			/* CSA count down start */
-			if (wdev->csa_count != 0) {
-				pTmpDot11h->csa_ap_bitmap |= (UINT32)(1 << wdev->func_idx);
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
-						 "wdev(%d) csa_ap_bitmap = 0x%x\n",
-						 wdev->wdev_idx, pTmpDot11h->csa_ap_bitmap);
-			}
+		tdev->csa_count = pTmpDot11h->CSPeriod;
 
 #ifdef DOT11_EHT_BE
-			if (prepare_mlo_csa(pAd, wdev)) {
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
-						 "wdev(%d) prepare_mlo_csa SUC\n", wdev->wdev_idx);
-				if (!mlo_dev)
-					mlo_dev = wdev;
-			} else {
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
-						 "wdev(%d) NOT in MLD group.\n", wdev->wdev_idx);
-				UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_CSA));
+		if (!mld_done && bss_mngr_is_wdev_in_mlo_group(tdev)) {
+			mld_done = TRUE;
+
+			if (bcn_bpcc_op_lock(pAd, tdev, TRUE, BCN_BPCC_CSA) == FALSE) {
+				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_NOTICE,
+						"bcn_bpcc_op_lock fail.\n");
+				if (in_interrupt())
+					bcn_bpcc_ct_switch(pAd, tdev, BCN_REASON(BCN_BPCC_CSA), BCN_UPDATE_CSA);
+				else
+					ret = prepare_bpcc_csa(pAd, tdev);
+
+			} else
+				ret = prepare_bpcc_csa(pAd, tdev);
+
+			if (!ret) {
+				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_NOTICE,
+					"prepare bpcc csa failed.\n");
+				mld_done = FALSE;
+				bcn_bpcc_op_unlock(pAd, tdev, TRUE);
+				continue;
 			}
-#else
-			UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_CSA));
 
+			bss_mngr_mld_sync_ml_probe_rsp(tdev);
+		} else
 #endif/*DOT11_EHT_BE*/
-
+		{
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+					"tdev(%d) NOT in MLD group.\n", tdev->wdev_idx);
+			UpdateBeaconHandler(pAd, tdev, BCN_REASON(BCN_UPDATE_CSA));
 		}
-	}
 
-#ifdef DOT11_EHT_BE
-	if (mlo_dev) {
-		UpdateBeaconHandler_BPCC(pAd, mlo_dev, BCN_REASON(BCN_UPDATE_CSA), BCN_BPCC_CSA, TRUE);
-		ret = TRUE;
+		pTmpDot11h->wdev_count++;
+		/* CSA count down start */
+		pTmpDot11h->csa_ap_bitmap |= (UINT32)(1 << tdev->func_idx);
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+					"tdev(%d) csa_ap_bitmap = 0x%x\n",
+					tdev->wdev_idx, pTmpDot11h->csa_ap_bitmap);
 	}
-#endif/*DOT11_EHT_BE*/
 
 	/*Send CSA cmd to FW and Wait CSA Event*/
 	if (pDot11h->wdev_count != 0) {
+		pAd->ApCfg.set_ch_async_flag = TRUE;
 		RTMPSetTimer(&pDot11h->CSAEventTimer, 4000);
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
 			"CSAEventTimer start(wdev_counter=%d)\n", pDot11h->wdev_count);
-	}
 #ifdef ZERO_PKT_LOSS_SUPPORT
-	pAd->chan_switch_time[0] = jiffies_to_msecs(jiffies);
+		pAd->chan_switch_time[0] = jiffies_to_msecs(jiffies);
 #endif /*ZERO_PKT_LOSS_SUPPORT*/
-
-	return ret;
-}
-
-/*
-*
-*/
-BOOLEAN HcUpdateCsaCnt(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
-{
-	BOOLEAN ret = TRUE;
-
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "\n");
-#ifdef DOT11_EHT_BE
-	if (bcn_bpcc_op_lock(pAd, wdev, TRUE, BCN_BPCC_CSA) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_NOTICE,
-				"bcn_bpcc_op_lock fail.\n");
-		if (in_interrupt())
-			bcn_bpcc_ct_switch(pAd, wdev, BCN_REASON(BCN_BPCC_CSA), BCN_UPDATE_CSA);
-		else {
-			ret = prepare_bpcc_csa(pAd);
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_NOTICE, "ret = %d.\n", ret);
-		}
-	} else
-#endif/*DOT11_EHT_BE*/
-	{
-		ret = prepare_bpcc_csa(pAd);
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_NOTICE, "ret = %d.\n", ret);
+		return TRUE;
 	}
 
-#ifdef DOT11_EHT_BE
-	if (!ret)
-		bcn_bpcc_op_unlock(pAd, wdev, TRUE);
-
-	bss_mngr_mld_sync_ml_probe_rsp(wdev);
-#endif/*DOT11_EHT_BE*/
-
-	return TRUE;
+	return FALSE;
 }
 
-VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd)
+VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UCHAR BandIdx, ChIdx;
 	CHANNEL_CTRL *pChCtrl = NULL;
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev =
 		get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
+	char *pos = arg;
+	char *end = pos + 4096;
+	int ret;
+
 	if (wdev == NULL)
 		MTWF_PRINT("Get Wdev Fail!");
 	else {
 		BandIdx = hc_get_hw_band_idx(pAd);
 		pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 		if (pChCtrl->ChListNum == 0) {
-			MTWF_PRINT("\x1b[1;33mBandIdx = %d\x1b[m, ChannelListNum = %d\n ",
-				BandIdx,
-				pChCtrl->ChListNum);
+			ret = snprintf(pos, end-pos,
+				"\x1b[1;33mBandIdx = %d\x1b[m, ChannelListNum = %d\n ",
+				BandIdx, pChCtrl->ChListNum);
+			if (os_snprintf_error(end-pos, ret))
+				return;
+			pos += ret;
 		} else {
-			MTWF_PRINT("\x1b[1;33mBandIdx = %d\x1b[m\n", BandIdx);
-			MTWF_PRINT("ChannelListNum = %d\n", pChCtrl->ChListNum);
-			MTWF_PRINT("ChGrpABandEn = %d\n Channel list information:\n",
-				pChCtrl->ChGrpABandEn);
-			MTWF_PRINT("Is40BWforbid = %d\n", pChCtrl->ch_cfg.bw40_forbid);
-#ifdef CONFIG_6G_SUPPORT
-			if (WMODE_CAP_6G(wdev->PhyMode))
-				MTWF_PRINT(
-				"Channel   Pwr0/1   Flags   DFSEnable PSC   ChPri   CacDoneTimestamp\n"
-				);
-			else
-				MTWF_PRINT(
-				"Channel   Pwr0/1   Flags   DFSEnable   ChPri   CacDoneTimestamp\n"
-				);
-#else
+			ret = snprintf(pos, end-pos,
+				"\x1b[1;33mBandIdx = %d\x1b[m\n"
+				"UnifiedCountryConfig = %d\n"
+				"CountryCode = %s\n"
+				"%s = %d\n"
+				"ChannelListNum = %d\n"
+				"ChGrpABandEn = %d\n"
+				"Channel list information:\n"
+				"Is40BWforbid = %d\n",
+				BandIdx,
+				PD_GET_UNIFIED_COUNTRY_CONFIG(pAd->physical_dev),
+				pAd->CommonCfg.CountryCode,
+				WMODE_CAP_2G(wdev->PhyMode) ?
+				"CountryRegion" : "CountryRegionABand",
+				WMODE_CAP_2G(wdev->PhyMode) ?
+				pAd->CommonCfg.CountryRegion : pAd->CommonCfg.CountryRegionForABand,
+				pChCtrl->ChListNum, pChCtrl->ChGrpABandEn, pChCtrl->ch_cfg.bw40_forbid);
+			if (os_snprintf_error(end-pos, ret))
+				return;
+			pos += ret;
 
-			MTWF_PRINT(
-			"Channel   Pwr0/1   Flags   DFSEnable   ChPri   CacDoneTimestamp\n"
-			);
+#ifdef CONFIG_6G_SUPPORT
+			if (WMODE_CAP_6G(wdev->PhyMode)) {
+				ret = snprintf(pos, end-pos,
+				"Channel   Pwr0/1   Flags   DFSEnable PSC   ChPri   CacDoneTimestamp\n");
+				if (os_snprintf_error(end-pos, ret))
+					return;
+				pos += ret;
+			} else {
+				ret = snprintf(pos, end-pos,
+				"Channel   Pwr0/1   Flags   DFSEnable   ChPri   CacDoneTimestamp\n");
+				if (os_snprintf_error(end-pos, ret))
+					return;
+				pos += ret;
+			}
+#else
+			ret = snprintf(pos, end-pos,
+			"Channel   Pwr0/1   Flags   DFSEnable   ChPri   CacDoneTimestamp\n");
+			if (os_snprintf_error(end-pos, ret))
+				return;
+			pos += ret;
 #endif
 			for (ChIdx = 0; ChIdx < pChCtrl->ChListNum; ChIdx++) {
 #ifdef CONFIG_6G_SUPPORT
-				if (WMODE_CAP_6G(wdev->PhyMode))
-					MTWF_PRINT("#%-7d%4d/%d%8x%6d%10d%10u%20lu\n",
-						pChCtrl->ChList[ChIdx].Channel,
-						pChCtrl->ChList[ChIdx].Power,
-						pChCtrl->ChList[ChIdx].Power2,
-						pChCtrl->ChList[ChIdx].Flags,
-						pChCtrl->ChList[ChIdx].DfsReq,
-						pChCtrl->ChList[ChIdx].PSC_Ch,
-						pChCtrl->ChList[ChIdx].Priority,
-						pChCtrl->ChList[ChIdx].cac_done_timestamp);
-				else
-					MTWF_PRINT("#%-7d%4d/%d%8x%6d%16u%20lu\n",
-						pChCtrl->ChList[ChIdx].Channel,
-						pChCtrl->ChList[ChIdx].Power,
-						pChCtrl->ChList[ChIdx].Power2,
-						pChCtrl->ChList[ChIdx].Flags,
-						pChCtrl->ChList[ChIdx].DfsReq,
-						pChCtrl->ChList[ChIdx].Priority,
-						pChCtrl->ChList[ChIdx].cac_done_timestamp);
+				if (WMODE_CAP_6G(wdev->PhyMode)) {
+					ret = snprintf(pos, end-pos,
+					"#%-7d%4d/%d%8x%6d%10d%10u%20lu\n",
+					pChCtrl->ChList[ChIdx].Channel,
+					pChCtrl->ChList[ChIdx].Power,
+					pChCtrl->ChList[ChIdx].Power2,
+					pChCtrl->ChList[ChIdx].Flags,
+					pChCtrl->ChList[ChIdx].DfsReq,
+					pChCtrl->ChList[ChIdx].PSC_Ch,
+					pChCtrl->ChList[ChIdx].Priority,
+					pChCtrl->ChList[ChIdx].cac_done_timestamp);
 
-#else
-				MTWF_PRINT("#%-7d%4d/%d%8x%6d%16u%20lu\n",
+					if (os_snprintf_error(end-pos, ret))
+						return;
+					pos += ret;
+				} else {
+					ret = snprintf(pos, end-pos,
+					"#%-7d%4d/%d%8x%6d%16u%20lu\n",
 					pChCtrl->ChList[ChIdx].Channel,
 					pChCtrl->ChList[ChIdx].Power,
 					pChCtrl->ChList[ChIdx].Power2,
@@ -1043,11 +1137,30 @@ VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd)
 					pChCtrl->ChList[ChIdx].DfsReq,
 					pChCtrl->ChList[ChIdx].Priority,
 					pChCtrl->ChList[ChIdx].cac_done_timestamp);
+					if (os_snprintf_error(end-pos, ret))
+						return;
+					pos += ret;
+
+				}
+#else
+				ret = snprintf(pos, end-pos,
+				"#%-7d%4d/%d%8x%6d%16u%20lu\n",
+				pChCtrl->ChList[ChIdx].Channel,
+				pChCtrl->ChList[ChIdx].Power,
+				pChCtrl->ChList[ChIdx].Power2,
+				pChCtrl->ChList[ChIdx].Flags,
+				pChCtrl->ChList[ChIdx].DfsReq,
+				pChCtrl->ChList[ChIdx].Priority,
+				pChCtrl->ChList[ChIdx].cac_done_timestamp);
+				if (os_snprintf_error(end-pos, ret))
+					return;
+				pos += ret;
 #endif
 			}
 		}
 	}
 }
+
 
 #ifdef GREENAP_SUPPORT
 /*
@@ -1486,6 +1599,17 @@ UINT16 HcAcquireUcastWcid(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BOOLEAN is_A
 	return ret;
 }
 
+UINT16 HcSetPatchCondition(RTMP_ADAPTER *pAd, BOOLEAN is_A4, UINT16 mld_sta_idx)
+{
+	struct hdev_ctrl *ctrl = pAd->hdev_ctrl;
+	INT16 ret = 0;
+
+	if (ctrl->hdev_ops)
+		ret = ctrl->hdev_ops->set_patch_condition(pAd, is_A4, mld_sta_idx);
+
+	return ret;
+}
+
 UINT16 HcChangeSetupLink(RTMP_ADAPTER *pAd, UINT16 wcid)
 {
 	struct hdev_ctrl *ctrl = pAd->hdev_ctrl;
@@ -1650,7 +1774,7 @@ struct _RTMP_CHIP_OP *hc_get_chip_ops(void *hdev_ctrl)
 {
 	struct hdev_ctrl *ctrl = hdev_ctrl;
 
-	return &ctrl->chip_ops;
+	return ctrl->chip_ops;
 }
 EXPORT_SYMBOL(hc_get_chip_ops);
 
@@ -1661,7 +1785,7 @@ void hc_register_chip_ops(void *hdev_ctrl, struct _RTMP_CHIP_OP *ops)
 {
 	struct hdev_ctrl *ctrl = hdev_ctrl;
 
-	os_move_mem(&ctrl->chip_ops, ops, sizeof(*ops));
+	ctrl->chip_ops = ops;
 }
 
 /*
@@ -1697,6 +1821,26 @@ CHANNEL_CTRL *hc_get_channel_ctrl(void *hdev_ctrl)
 	return &ctrl->ChCtrl;
 }
 
+struct Channel_Ops_Time *hc_get_channel_op_time(void *hdev_ctrl)
+{
+	struct hdev_ctrl *ctrl = hdev_ctrl;
+
+	if (!ctrl)
+		return NULL;
+
+	return &ctrl->ChCtrl.channel_ops_time;
+}
+
+struct Ch_Op_Info *hc_get_ch_op_info(void *hdev_ctrl)
+{
+	struct hdev_ctrl *ctrl = hdev_ctrl;
+
+	if (!ctrl)
+		return NULL;
+
+	return &ctrl->ChCtrl.ch_op_info;
+}
+
 UCHAR hc_init_ChCtrl(RTMP_ADAPTER *pAd)
 {
 	CHANNEL_CTRL *pChCtrl;
@@ -1704,10 +1848,17 @@ UCHAR hc_init_ChCtrl(RTMP_ADAPTER *pAd)
 
 	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 	Phymode = HcGetRadioPhyModeByBandIdx(pAd);
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+		"CACMemoEn= %d, ChCtrlChListStat= %d, WMODE_CAP_5G %d\n",
+		pAd->CommonCfg.DfsParameter.CACMemoEn,
+		hc_check_ChCtrlChListStat(pChCtrl, CH_LIST_STATE_DONE),
+		WMODE_CAP_5G(Phymode));
+
 	if (pAd->CommonCfg.DfsParameter.CACMemoEn
 		&& hc_check_ChCtrlChListStat(pChCtrl, CH_LIST_STATE_DONE)
 		&& WMODE_CAP_5G(Phymode)) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 			"Skip Clear chCtrl (caller: %pS)\n",
 			OS_TRACE);
 
@@ -1725,12 +1876,13 @@ UCHAR hc_init_ACSChCtrl(RTMP_ADAPTER *pAd)
 
 	pAutoChCtrl = HcGetAutoChCtrl(pAd);
 	pAutoChCtrl->AutoChSelCtrl.pScanReqwdev = NULL;
-	pAutoChCtrl->AutoChSelCtrl.ScanChIdx = 0;
-	pAutoChCtrl->AutoChSelCtrl.ChListNum = 0;
-	pAutoChCtrl->AutoChSelCtrl.ACSChStat = ACS_CH_STATE_NONE;
-	pAutoChCtrl->AutoChSelCtrl.RestoreDwell = 150;
-	pAutoChCtrl->AutoChSelCtrl.ScanningDwell = 200;
-	pAutoChCtrl->AutoChSelCtrl.ScanningChNum = 2;
+	pAutoChCtrl->AutoChSelCtrl.ScanChIdx = DEFAULT_ACS_SCAN_CH_IDX;
+	pAutoChCtrl->AutoChSelCtrl.ChListNum = DEFAULT_ACS_CH_LIST_NUM;
+	pAutoChCtrl->AutoChSelCtrl.ACSChStat = DEFAULT_ACS_CH_STAT;
+	pAutoChCtrl->AutoChSelCtrl.RestoreDwell = DEFAULT_ACS_RESTORE_DWELL;
+	pAutoChCtrl->AutoChSelCtrl.ScanningDwell = DEFAULT_ACS_SCANNING_DWELL;
+	pAutoChCtrl->AutoChSelCtrl.ScanningChNum = DEFAULT_ACS_SCANNING_CH_NUM;
+	pAutoChCtrl->AutoChSelCtrl.DataRateWeight = DEFAULT_ACS_DATA_RATE_WEIGHT;
 	os_zero_mem(pAutoChCtrl->AutoChSelCtrl.AutoChSelChList, (MAX_NUM_OF_CHANNELS+1)*sizeof(AUTOCH_SEL_CH_LIST));
 
 	return HC_STATUS_OK;
@@ -1799,7 +1951,7 @@ UINT32 hc_get_asic_cap(void *hdev_ctrl)
 /*
 *
 */
-VOID hc_set_mac_cap(void *hdev_ctrl, UINT32 caps)
+VOID hc_set_mac_cap(void *hdev_ctrl, enum MAC_CAP caps)
 {
 	struct hdev_ctrl *ctrl = hdev_ctrl;
 	struct _RTMP_ADAPTER *ad = hc_get_hdev_privdata(ctrl);
@@ -1811,7 +1963,7 @@ VOID hc_set_mac_cap(void *hdev_ctrl, UINT32 caps)
 /*
 *
 */
-VOID hc_set_phy_cap(void *hdev_ctrl, UINT32 caps)
+VOID hc_set_phy_cap(void *hdev_ctrl, enum PHY_CAP caps)
 {
 	struct hdev_ctrl *ctrl = hdev_ctrl;
 	struct _RTMP_ADAPTER *ad = hc_get_hdev_privdata(ctrl);
@@ -2030,7 +2182,7 @@ uint16_t hc_get_chip_sw_bcast_wcid_by_hw(void *hdev_ctrl, uint16_t hw_wcid)
 	/* search from low bcast sw_wcid */
 	int sw_id = (int)(ph_dev->chip_cap.bcast_sw.start);
 
-	os_idr_for_each_entry_continue(&(ph_dev->sw_group_mgmt), bmc_sta, sw_id) {
+	mt_os_dynamic_idr_for_each_entry_continue(&(ph_dev->sw_group_mgmt), bmc_sta, sw_id) {
 		if (bmc_sta->link_wcid == hw_wcid) {
 			found = TRUE;
 			break;
@@ -2137,6 +2289,22 @@ uint16_t hc_get_chip_max_ba_win_sz(void *hdev_ctrl)
 	else if (ph_dev->chip_cap.mac_caps & fMAC_CAP_BA_512)
 		return BA_WIN_SZ_512;
 	else if (ph_dev->chip_cap.mac_caps & fMAC_CAP_BA_256)
+		return BA_WIN_SZ_256;
+	else
+		return BA_WIN_SZ_64;
+}
+
+uint16_t hc_get_chip_max_rx_ba_win_sz(void *hdev_ctrl)
+{
+	struct hdev_ctrl *ctrl = hdev_ctrl;
+	struct _RTMP_ADAPTER *ad = hc_get_hdev_privdata(ctrl);
+	struct physical_device *ph_dev = ad->physical_dev;
+
+	if (ph_dev->chip_cap.mac_caps & fMAC_CAP_RXBA_1024)
+		return BA_WIN_SZ_1024;
+	else if (ph_dev->chip_cap.mac_caps & fMAC_CAP_RXBA_512)
+		return BA_WIN_SZ_512;
+	else if (ph_dev->chip_cap.mac_caps & fMAC_CAP_RXBA_256)
 		return BA_WIN_SZ_256;
 	else
 		return BA_WIN_SZ_64;
@@ -2275,6 +2443,70 @@ VOID *hc_get_hif_ops(void *hdev_ctrl)
 
 	return &ctrl->hif.ops;
 }
+
+#ifdef NEW_FWDL_SUPPORT
+VOID hc_fwdl_action(
+	struct _RTMP_ADAPTER *mac_ad, enum fwdl_action action)
+{
+	struct hdev_ctrl *ctrl = (struct hdev_ctrl *)mac_ad->hdev_ctrl;
+	int ret;
+
+	if (!ctrl) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_ERROR,
+			"ctrl is NULL.\n");
+		return;
+	}
+	if (!ctrl->hdev_ops) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_ERROR,
+			"hdev_ops is NULL.\n");
+		return;
+	}
+	if (!ctrl->hdev_ops->fwdl) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_ERROR,
+			"no hook api, please check.\n");
+		return;
+	}
+
+	switch (action) {
+	case FWDL_ACTION_DOWNLOAD:
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_NOTICE,
+				"do fw download\n");
+		ret = ctrl->hdev_ops->fwdl(mac_ad, FALSE);
+		if (ret)
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_ERROR,
+				"fail to download.\n");
+		break;
+	case FWDL_ACTION_REDOWNLOAD:
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_NOTICE,
+				"re-download fw\n");
+		ctrl->hdev_ops->fwdl(mac_ad, TRUE);
+		ret = ctrl->hdev_ops->fwdl(mac_ad, FALSE);
+		break;
+	case FWDL_ACTION_REMOVE:
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_NOTICE,
+				"remove fw\n");
+		ctrl->hdev_ops->fwdl(mac_ad, TRUE);
+		break;
+	case FWDL_ACTION_RFCAL:
+		rtmp_read_eeprom_for_cal(mac_ad);
+		break;
+	case FWDL_ACTION_OPT_OFF:
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_NOTICE,
+				"Set OPT OFF\n");
+		PD_SET_STOP_OPT(mac_ad->physical_dev, 0);
+		break;
+	case FWDL_ACTION_OPT_SKIP_STOP:
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_NOTICE,
+				"Set OPT SKIP STOP\n");
+		PD_SET_STOP_OPT(mac_ad->physical_dev, BIT(HWIFI_SKIP_STOP_START));
+		break;
+	default:
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_ERROR,
+			"invalid action(=%d).\n", action);
+		break;
+	}
+}
+#endif /* NEW_FWDL_SUPPORT */
 
 #ifdef HWIFI_SUPPORT
 VOID hc_set_hdev_ops(void *hdev_ctrl, struct mtk_hdev_ops *ops)
@@ -2505,3 +2737,4 @@ uint8_t hif_get_rx_res_num(VOID *hdev_ctrl)
 #endif
 	return 0;
 }
+

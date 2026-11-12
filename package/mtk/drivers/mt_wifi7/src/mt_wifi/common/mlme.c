@@ -110,6 +110,11 @@ static VOID Update_Mib_Bucket_One_Sec(RTMP_ADAPTER *pAd)
 
 		pAd->OneSecMibBucket.MibBss0CtrlFrameCntTime = 0;
 		pAd->OneSecMibBucket.MibCntAmpduTime = 0;
+
+		pAd->OneSecMibBucket.TxDataAirtime = 0;
+		pAd->OneSecMibBucket.RxDataAirtime = 0;
+		pAd->OneSecMibBucket.ObssDataAirtime = 0;
+
 		for (j = 0 ; j < 2 ; j++) {
 			pAd->OneSecMibBucket.ChannelBusyTimeCcaNavTx += pAd->MsMibBucket.ChannelBusyTimeCcaNavTx[j];
 			pAd->OneSecMibBucket.ChannelBusyTime += pAd->MsMibBucket.ChannelBusyTime[j];
@@ -127,6 +132,12 @@ static VOID Update_Mib_Bucket_One_Sec(RTMP_ADAPTER *pAd)
 
 			pAd->OneSecMibBucket.MibBss0CtrlFrameCntTime += pAd->MsMibBucket.MibBss0CtrlFrameCnt[j];
 			pAd->OneSecMibBucket.MibCntAmpduTime += pAd->MsMibBucket.MibCntAmpdu[j];
+
+			pAd->OneSecMibBucket.TxDataAirtime += pAd->MsMibBucket.TxDataAirtime[j];
+			pAd->OneSecMibBucket.RxDataAirtime += pAd->MsMibBucket.RxDataAirtime[j];
+			pAd->OneSecMibBucket.ObssDataAirtime += pAd->MsMibBucket.ObssDataAirtime[j];
+
+
 		}
 
 		/* adjust value for mesh use */
@@ -154,8 +165,8 @@ static VOID Update_Mib_Bucket_One_Sec(RTMP_ADAPTER *pAd)
 			OBSS_Data_Time = OBSS_Data_Time - 50000;
 		if (IBSS_TX_Data_Time < 200000 && IBSS_TX_Data_Time > 150000)
 			IBSS_TX_Data_Time = IBSS_TX_Data_Time - 50000;
-		if (IBSS_RX_Data_Time < 200000 && IBSS_RX_Data_Time > 150000)
-			IBSS_RX_Data_Time = IBSS_RX_Data_Time - 50000;
+		if (IBSS_RX_Data_Time < 300000 && IBSS_RX_Data_Time > 150000)
+			IBSS_RX_Data_Time = IBSS_RX_Data_Time - 150000;
 
 		pAd->OneSecMibBucket.MyAjustTxAirTime = IBSS_TX_Data_Time;
 		pAd->OneSecMibBucket.MyAjustRxAirTime = IBSS_RX_Data_Time;
@@ -408,7 +419,6 @@ body:
 	}
 }
 
-#ifdef FORCE_NULL_TX
 /*
 	==========================================================================
 	Description:
@@ -424,7 +434,8 @@ VOID RtmpEnqueueForceNullFrame(
 	IN UCHAR apidx,
 	IN BOOLEAN bQosNull,
 	IN BOOLEAN bEOSP,
-	IN UCHAR OldUP)
+	IN UCHAR OldUP,
+	IN USHORT PwrMgmt)
 {
 	NDIS_STATUS NState;
 	HEADER_802_11 *pNullFr;
@@ -455,6 +466,9 @@ VOID RtmpEnqueueForceNullFrame(
 			pNullFr->FC.ToDs = 0;
 			pNullFr->FC.FrDs = 1;
 			goto body;
+		} else if (pEntry && (pEntry->wdev->wdev_type == WDEV_TYPE_STA)) {
+			ComposeNullFrame(pAd, pNullFr,
+					 pEntry->Addr, pEntry->wdev->if_addr, pEntry->Addr);
 		}
 
 #endif /* CONFIG_AP_SUPPORT */
@@ -491,120 +505,24 @@ body:
 		} else
 			pNullFr->FC.SubType = SUBTYPE_DATA_NULL;
 
+		pNullFr->FC.PwrMgmt = PwrMgmt;
+#ifdef DOT11Z_TDLS_SUPPORT
+		/* check TDLS condition */
+		if (pAd->StaCfg[0].TdlsInfo.TdlsFlgIsKeepingActiveCountDown == TRUE)
+			pNullFr->FC.PwrMgmt = PWR_ACTIVE;
+#endif /* DOT11Z_TDLS_SUPPORT */
+
 		/* since TxRate may change, we have to change Duration each time */
 		pNullFr->Duration = RTMPCalcDuration(pAd, TxRate, frm_len);
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_KPLIVE, DBG_LVL_ERROR, "send FORCE NULL Frame @%d Mbps to AID#%d...\n", RateIdToMbps[TxRate],
 				 AID & 0x3f);
-		MiniportMMRequest(pAd, NULL_USE_ALTX_FLAG | WMM_UP2AC_MAP[7], (PUCHAR)pNullFr, frm_len, NULL);
+		MiniportMMRequest(pAd, FORCE_USE_ALTX_FLAG | WMM_UP2AC_MAP[7], (PUCHAR)pNullFr, frm_len, NULL);
 		MlmeFreeMemory(pFrame);
 	}
 }
-#endif
 
 #ifdef CONFIG_AP_SUPPORT
 #ifdef APCLI_SUPPORT
-/*APPS DVT*/
-VOID ApCliRTMPSendPsPollFrame(
-	IN	PRTMP_ADAPTER    pAd,
-	IN	UINT_8  index)
-{
-	PSPOLL_FRAME PsPollFrame;
-	PPSPOLL_FRAME pPsPollFrame;
-	PUCHAR pOutBuffer = NULL;
-	UINT Length;
-	STA_TR_ENTRY *tr_entry;
-	PSTA_ADMIN_CONFIG pApCliEntry = NULL;
-	struct wifi_dev *wdev;
-	PMAC_TABLE_ENTRY pMacEntry = NULL;
-
-	pPsPollFrame = &PsPollFrame;
-
-	pApCliEntry = &pAd->StaCfg[index];
-	wdev = &pApCliEntry->wdev;
-	pMacEntry = MacTableLookup(pAd, wdev->bssid);
-	Length = sizeof(PSPOLL_FRAME);
-
-	if (!pMacEntry)
-		return;
-
-	tr_entry = tr_entry_get(pAd, pMacEntry->wcid);
-	if ((wdev->PortSecured == WPA_802_1X_PORT_NOT_SECURED) ||
-		(tr_entry->PortSecured == WPA_802_1X_PORT_NOT_SECURED))
-		return;
-
-	NdisZeroMemory(pPsPollFrame, Length);
-	pPsPollFrame->FC.Type = FC_TYPE_CNTL;
-	pPsPollFrame->FC.SubType = SUBTYPE_PS_POLL;
-	pPsPollFrame->FC.PwrMgmt = PWR_SAVE;
-	pPsPollFrame->Aid = pApCliEntry->MlmeAux.Aid | 0xC000;
-	COPY_MAC_ADDR(pPsPollFrame->Bssid, pApCliEntry->MlmeAux.Bssid);
-	COPY_MAC_ADDR(pPsPollFrame->Ta, pApCliEntry->wdev.if_addr);
-	pOutBuffer = (PUCHAR)pPsPollFrame;
-	MiniportMMRequest(pAd, 0, pOutBuffer, Length, NULL);
-}
-
-VOID AppsApCliRTMPSendNullFrame(
-	IN	PRTMP_ADAPTER	pAd,
-	IN	UCHAR			TxRate,
-	IN	BOOLEAN		bQosNull,
-	IN	PMAC_TABLE_ENTRY pMacEntry,
-	IN	USHORT			PwrMgmt)
-{
-	UCHAR NullFrame[48];
-	ULONG Length;
-	HEADER_802_11 *wifi_hdr;
-	STA_TR_ENTRY *tr_entry;
-	PSTA_ADMIN_CONFIG pApCliEntry = NULL;
-	struct wifi_dev *wdev;
-
-	pApCliEntry = GetStaCfgByWdev(pAd, pMacEntry->wdev);
-	tr_entry = tr_entry_get(pAd, pMacEntry->wcid);
-	wdev = &pApCliEntry->wdev;
-
-	/* WPA 802.1x secured port control */
-	/* TODO: shiang-usw, check [wdev/tr_entry]->PortSecured! */
-	if ((wdev->PortSecured == WPA_802_1X_PORT_NOT_SECURED) ||
-		(tr_entry->PortSecured == WPA_802_1X_PORT_NOT_SECURED))
-		return;
-
-	NdisZeroMemory(NullFrame, 48);
-	Length = sizeof(HEADER_802_11);
-	wifi_hdr = (HEADER_802_11 *)NullFrame;
-	wifi_hdr->FC.Type = FC_TYPE_DATA;
-	wifi_hdr->FC.SubType = SUBTYPE_DATA_NULL;
-	wifi_hdr->FC.ToDs = 1;
-	COPY_MAC_ADDR(wifi_hdr->Addr1, pMacEntry->Addr);
-	COPY_MAC_ADDR(wifi_hdr->Addr2, pApCliEntry->wdev.if_addr);
-
-	COPY_MAC_ADDR(wifi_hdr->Addr3, pMacEntry->Addr);
-
-	if (pAd->CommonCfg.bAPSDForcePowerSave)
-		wifi_hdr->FC.PwrMgmt = PWR_SAVE;
-	else
-		wifi_hdr->FC.PwrMgmt = PwrMgmt;
-
-	if (pApCliEntry->PwrSaveSet == TRUE) {
-		wifi_hdr->FC.PwrMgmt = PWR_SAVE;
-	} else {
-		wifi_hdr->FC.PwrMgmt = PwrMgmt;
-	}
-
-	wifi_hdr->Duration = pAd->CommonCfg.Dsifs + RTMPCalcDuration(pAd, TxRate, 14);
-	/* sequence is increased in MlmeHardTx */
-	wifi_hdr->Sequence = pAd->Sequence;
-	pAd->Sequence = (pAd->Sequence + 1) & MAXSEQ;	/* next sequence  */
-
-	/* Prepare QosNull function frame */
-	if (bQosNull) {
-		wifi_hdr->FC.SubType = SUBTYPE_QOS_NULL;
-		/* copy QOS control bytes */
-		NullFrame[Length] = 0;
-		NullFrame[Length + 1] = 0;
-		Length += 2;	/* if pad with 2 bytes for alignment, APSD will fail */
-	}
-	MiniportMMRequest(pAd, 0, NullFrame, Length, NULL);
-}
-
 
 VOID ApCliRTMPSendNullFrame(
 	IN	PRTMP_ADAPTER	pAd,
@@ -624,6 +542,8 @@ VOID ApCliRTMPSendNullFrame(
 	struct mld_dev *mld;
 #endif /* DOT11_EHT_BE */
 	struct _MAC_TABLE_ENTRY *entry;
+	UCHAR Ssid[] = "HE-5.44.8";
+	UCHAR SsidEqual = 0;
 
 	if (!pMacEntry) {
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DATA, DBG_LVL_DEBUG,
@@ -648,6 +568,9 @@ VOID ApCliRTMPSendNullFrame(
 			"sta is null!");
 		return;
 	}
+	SsidEqual = SSID_EQUAL(sta->CfgSsid, sta->CfgSsidLen, Ssid, strlen(Ssid));
+	if (pAd->CommonCfg.wifi_cert && wdev->wdev_type == WDEV_TYPE_STA && SsidEqual)
+		return;
 	tr_entry = tr_entry_get(pAd, pMacEntry->wcid);
 #ifdef DOT11_EHT_BE
 	mld = wdev->mld_dev;
@@ -680,14 +603,9 @@ VOID ApCliRTMPSendNullFrame(
 		COPY_MAC_ADDR(wifi_hdr->Addr3, pMacEntry->mlo.mld_addr);/*ADDR3-->DA MLD_MAC*/
 	else
 #endif
-
 		COPY_MAC_ADDR(wifi_hdr->Addr3, pMacEntry->Addr);
 
-	if (pAd->CommonCfg.bAPSDForcePowerSave)
-		wifi_hdr->FC.PwrMgmt = PWR_SAVE;
-	else
-		wifi_hdr->FC.PwrMgmt = PwrMgmt;
-
+	wifi_hdr->FC.PwrMgmt = PwrMgmt;
 	wifi_hdr->Duration = pAd->CommonCfg.Dsifs + RTMPCalcDuration(pAd, TxRate, 14);
 	/* sequence is increased in MlmeHardTx */
 	wifi_hdr->Sequence = pAd->Sequence;
@@ -729,9 +647,6 @@ VOID LowPowerDebug(
 	MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_LP, DBG_LVL_INFO,
 		"pStaCfg->WindowsPowerMode(%lu)\n",
 		pStaCfg->WindowsPowerMode);
-	MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_LP, DBG_LVL_INFO,
-		"pAd->CommonCfg.bAPSDForcePowerSave(%d)\n",
-		pAd->CommonCfg.bAPSDForcePowerSave);
 	MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_LP, DBG_LVL_INFO,
 		"pStaCfg->PwrMgmt.bDoze(%d)\n",
 		pStaCfg->PwrMgmt.bDoze);
@@ -836,11 +751,7 @@ VOID RTMPSendNullFrame(
 					 pMacEntry->Addr, wdev->if_addr, pMacEntry->Addr);
 	wifi_hdr = (HEADER_802_11 *)&NullFrame[0];
 
-	if (pAd->CommonCfg.bAPSDForcePowerSave)
-		wifi_hdr->FC.PwrMgmt = PWR_SAVE;
-	else
-		wifi_hdr->FC.PwrMgmt = PwrMgmt;
-
+	wifi_hdr->FC.PwrMgmt = PwrMgmt;
 	wifi_hdr->Duration = pAd->CommonCfg.Dsifs + RTMPCalcDuration(pAd, TxRate, 14);
 	/* sequence is increased in MlmeHardTx */
 	wifi_hdr->Sequence = pAd->Sequence;
@@ -1607,7 +1518,6 @@ static INT MlmeThread(ULONG Context)
 		goto LabelExit;
 
 	mlme_lock = &pAd->physical_dev->mlme_lock;
-	RtmpOSTaskCustomize(pTask);
 
 	while (!RTMP_OS_TASK_IS_KILLED(pTask)) {
 		if (RtmpOSTaskWait(pAd, pTask, &status) == FALSE) {
@@ -1644,7 +1554,6 @@ static INT MlmeThread(ULONG Context)
 	 */
 LabelExit:
 	MTWF_DBG(NULL, DBG_CAT_INIT, CATINIT_MLME, DBG_LVL_INFO, "<---\n");
-	RtmpOSTaskNotifyToExit(pTask);
 	return 0;
 }
 
@@ -1851,6 +1760,9 @@ NDIS_STATUS MlmeInit(RTMP_ADAPTER *pAd)
 		RTMPSetTimer(&pAd->Mlme.PeriodicTimer, MLME_TASK_EXEC_INTV);
 		/* software-based RX Antenna diversity*/
 		RTMPInitTimer(pAd, &pAd->Mlme.RxAntEvalTimer, GET_TIMER_FUNCTION(AsicRxAntEvalTimeout), pAd, FALSE);
+#ifdef RT_CFG80211_SUPPORT
+#endif
+
 #ifdef CONFIG_AP_SUPPORT
 		IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
 			/* Init APQuickResponseForRateUp timer.*/
@@ -1859,6 +1771,13 @@ NDIS_STATUS MlmeInit(RTMP_ADAPTER *pAd)
 			pAd->ApCfg.ApQuickResponeForRateUpTimerRunning = FALSE;
 		}
 #endif /* CONFIG_AP_SUPPORT */
+		pAd->Mlme.PsFlushPeriod = 0;
+		pAd->Mlme.PsFlushSTAThreshold = 5;
+		pAd->Mlme.PsFlushTokenThreshold = 95;
+		pAd->Mlme.PsFlushPLEThreshold = 50;
+		pAd->Mlme.PsFlushPLENum = 64;
+		pAd->Mlme.PsStaNum = 0;
+		pAd->Mlme.PsStaQueryStat =PS_STA_QUERY_NONE;
 	} while (FALSE);
 
 	{
@@ -1921,6 +1840,8 @@ VOID MlmeHalt(RTMP_ADAPTER *pAd)
 	MTWF_DBG(NULL, DBG_CAT_INIT, CATINIT_MLME, DBG_LVL_INFO, "==>\n");
 	RTMP_CLEAR_FLAG(pAd, fRTMP_ADAPTER_SYSEM_READY);
 	RTMPReleaseTimer(&pAd->Mlme.PeriodicTimer, &Cancelled);
+#ifdef RT_CFG80211_SUPPORT
+#endif
 	/* Terminate Mlme Thread */
 
 	pTask = &pAd->mlmeTask;
@@ -2217,11 +2138,9 @@ VOID MlmePeriodicExec(
 
 #if (defined(CONFIG_MAP_SUPPORT) && defined(EM_PLUS_SUPPORT))
 	if (pAd->MapStatsDisable == 0) {
-		if ((pAd->Mlme.PeriodicRound % 2) == 0) { /* default 200ms update */
-			if ((IS_MAP_TURNKEY_ENABLE(pAd))) {
-				if (pAd->ApCfg.EntryClientCount)
-					RTMP_GET_ALL_STA_STATS(pAd, BIT(EVENT_PHY_TXRX_ADM_STAT));
-			}
+		if ((IS_MAP_TURNKEY_ENABLE(pAd))) {
+			if (pAd->ApCfg.EntryClientCount)
+				RTMP_GET_ALL_STA_STATS(pAd, BIT(EVENT_PHY_TXRX_ADM_STAT) | BIT(EVENT_PHY_TRX_MSDU_COUNT));
 		}
 	}
 #endif
@@ -2270,7 +2189,6 @@ VOID MlmePeriodicExec(
 			return;
 	}
 #endif /* CONFIG_STA_SUPPORT */
-	pAd->bUpdateBcnCntDone = FALSE;
 	/*	RECBATimerTimeout(SystemSpecific1,FunctionContext,SystemSpecific2,SystemSpecific3);*/
 	pAd->Mlme.PeriodicRound++;
 	pAd->Mlme.GPIORound++;
@@ -2291,9 +2209,6 @@ VOID MlmePeriodicExec(
 			RTMP_SMART_CARRIER_SENSE(pAd);
 #endif /* SMART_CARRIER_SENSE_SUPPORT */
 	}
-#ifdef RANDOM_PKT_GEN
-	regular_pause_umac(pAd);
-#endif
 
 #ifdef WIFI_MD_COEX_SUPPORT
 	if (pAd->LteSafeChCtrl.bEnabled) {
@@ -2370,8 +2285,16 @@ VOID MlmePeriodicExec(
 		pAd->Mlme.OneSecPeriodicRound++;
 
 		if (IS_ASIC_CAP(pAd, fASIC_CAP_WMM_PKTDETECT_OFFLOAD)) {
-			if (!IS_HWIFI_INF(pAd))
-				MtCmdCr4QueryBssAcQPktNum(pAd, CR4_GET_BSS_ACQ_PKT_NUM_CMD_DEFAULT);
+			if (!IS_HWIFI_INF(pAd)) {
+#ifdef WIFI_UNIFIED_COMMAND
+				if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY))
+					UniCmdGetSdoBssAcqPktNum(pAd, NULL);
+				else
+#endif
+				{
+					MtCmdCr4QueryBssAcQPktNum(pAd, CR4_GET_BSS_ACQ_PKT_NUM_CMD_DEFAULT);
+				}
+			}
 		} else {
 			mt_dynamic_wmm_be_tx_op(pAd, ONE_SECOND_NON_BE_PACKETS_THRESHOLD);
 		}
@@ -2533,7 +2456,6 @@ VOID MlmePeriodicExec(
 #ifdef WSC_INCLUDED
 	WSC_HDR_BTN_MR_HANDLE(pAd);
 #endif /* WSC_INCLUDED */
-	pAd->bUpdateBcnCntDone = FALSE;
 
 #ifdef RATE_PRIOR_SUPPORT
 	if ((pAd->LowRateCtrl.RatePrior == 1)
@@ -2770,7 +2692,7 @@ VOID STAMlmePeriodicExec(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 				continue;
 
 			if (RTMP_TIME_AFTER(pAd->Mlme.Now32, pEntry->LastBeaconRxTime + ADHOC_BEACON_LOST_TIME)) {
-				MlmeDeAuthAction(pAd, pEntry, REASON_DISASSOC_STA_LEAVING, FALSE);
+				MlmeDeAuthAction(pAd, pEntry, REASON_DEAUTH_STA_LEAVING, FALSE);
 #ifdef RT_CFG80211_SUPPORT
 				CFG80211OS_DelSta(pAd->net_dev, pStaCfg->Bssid);
 				MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ROUTINE, DBG_LVL_DEBUG,
@@ -3793,10 +3715,12 @@ VOID MlmeUpdateTxRates(RTMP_ADAPTER *pAd, BOOLEAN bLinkUp, UCHAR apidx)
 		IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
 			if (bLinkUp) {
 				pEntry = GetAssociatedAPByWdev(pAd, wdev);
-				pEntry->HTPhyMode.field.STBC = pHtPhy->field.STBC;
-				pEntry->HTPhyMode.field.ShortGI = pHtPhy->field.ShortGI;
-				pEntry->HTPhyMode.field.MCS = pHtPhy->field.MCS;
-				pEntry->HTPhyMode.field.MODE	= pHtPhy->field.MODE;
+				if (pEntry != NULL) {
+					pEntry->HTPhyMode.field.STBC = pHtPhy->field.STBC;
+					pEntry->HTPhyMode.field.ShortGI = pHtPhy->field.ShortGI;
+					pEntry->HTPhyMode.field.MCS = pHtPhy->field.MCS;
+					pEntry->HTPhyMode.field.MODE	= pHtPhy->field.MODE;
+				}
 			}
 		}
 #endif
@@ -3839,9 +3763,11 @@ VOID MlmeUpdateTxRates(RTMP_ADAPTER *pAd, BOOLEAN bLinkUp, UCHAR apidx)
 	if (bLinkUp && (pAd->OpMode == OPMODE_STA)) {
 #ifdef CONFIG_STA_SUPPORT
 		pEntry = GetAssociatedAPByWdev(pAd, wdev);
-		pEntry->HTPhyMode.word = pHtPhy->word;
-		pEntry->MaxHTPhyMode.word = pMaxHtPhy->word;
-		pEntry->MinHTPhyMode.word = pMinHtPhy->word;
+		if (pEntry != NULL) {
+			pEntry->HTPhyMode.word = pHtPhy->word;
+			pEntry->MaxHTPhyMode.word = pMaxHtPhy->word;
+			pEntry->MinHTPhyMode.word = pMinHtPhy->word;
+		}
 #endif
 	} else {
 		if (WMODE_CAP(wdev->PhyMode, WMODE_B) &&
@@ -3913,12 +3839,14 @@ VOID MlmeUpdateTxRates(RTMP_ADAPTER *pAd, BOOLEAN bLinkUp, UCHAR apidx)
 	IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
 		if (bLinkUp) {
 			pEntry = GetAssociatedAPByWdev(pAd, wdev);
-			MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ROUTINE, DBG_LVL_INFO,
-			"(MlmeTransmit=0x%x, MinHTPhyMode=%x, MaxHTPhyMode=0x%x, HTPhyMode=0x%x)\n",
-			wdev->rate.MlmeTransmit.word,
-			pEntry->MinHTPhyMode.word,
-			pEntry->MaxHTPhyMode.word,
-			pEntry->HTPhyMode.word);
+			if (pEntry != NULL) {
+				MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ROUTINE, DBG_LVL_INFO,
+				"(MlmeTransmit=0x%x, MinHTPhyMode=%x, MaxHTPhyMode=0x%x, HTPhyMode=0x%x)\n",
+				wdev->rate.MlmeTransmit.word,
+				pEntry->MinHTPhyMode.word,
+				pEntry->MaxHTPhyMode.word,
+				pEntry->HTPhyMode.word);
+			}
 		}
 	}
 #endif
@@ -4359,10 +4287,12 @@ VOID MlmeUpdateTxRatesWdev(RTMP_ADAPTER *pAd, BOOLEAN bLinkUp, struct wifi_dev *
 		IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
 			if (bLinkUp) {
 				pEntry = GetAssociatedAPByWdev(pAd, wdev);
-				pEntry->HTPhyMode.field.STBC = pHtPhy->field.STBC;
-				pEntry->HTPhyMode.field.ShortGI = pHtPhy->field.ShortGI;
-				pEntry->HTPhyMode.field.MCS = pHtPhy->field.MCS;
-				pEntry->HTPhyMode.field.MODE	= pHtPhy->field.MODE;
+				if (pEntry != NULL) {
+					pEntry->HTPhyMode.field.STBC = pHtPhy->field.STBC;
+					pEntry->HTPhyMode.field.ShortGI = pHtPhy->field.ShortGI;
+					pEntry->HTPhyMode.field.MCS = pHtPhy->field.MCS;
+					pEntry->HTPhyMode.field.MODE = pHtPhy->field.MODE;
+				}
 			}
 		}
 #endif
@@ -4404,10 +4334,14 @@ VOID MlmeUpdateTxRatesWdev(RTMP_ADAPTER *pAd, BOOLEAN bLinkUp, struct wifi_dev *
 
 	if (bLinkUp && (pAd->OpMode == OPMODE_STA)) {
 #ifdef CONFIG_STA_SUPPORT
-		pEntry = GetAssociatedAPByWdev(pAd, wdev);
-		pEntry->HTPhyMode.word = pHtPhy->word;
-		pEntry->MaxHTPhyMode.word = pMaxHtPhy->word;
-		pEntry->MinHTPhyMode.word = pMinHtPhy->word;
+		if (pEntry != NULL) {
+			pEntry = GetAssociatedAPByWdev(pAd, wdev);
+			if (pEntry != NULL) {
+				pEntry->HTPhyMode.word = pHtPhy->word;
+				pEntry->MaxHTPhyMode.word = pMaxHtPhy->word;
+				pEntry->MinHTPhyMode.word = pMinHtPhy->word;
+			}
+		}
 #endif
 	} else {
 		if (WMODE_CAP(wdev->PhyMode, WMODE_B) &&
@@ -4480,12 +4414,14 @@ VOID MlmeUpdateTxRatesWdev(RTMP_ADAPTER *pAd, BOOLEAN bLinkUp, struct wifi_dev *
 	IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
 		if (bLinkUp) {
 			pEntry = GetAssociatedAPByWdev(pAd, wdev);
-			MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ROUTINE, DBG_LVL_INFO,
-			"(MlmeTransmit=0x%x, MinHTPhyMode=%x, MaxHTPhyMode=0x%x, HTPhyMode=0x%x)\n",
-			wdev->rate.MlmeTransmit.word,
-			pEntry->MinHTPhyMode.word,
-			pEntry->MaxHTPhyMode.word,
-			pEntry->HTPhyMode.word);
+			if (pEntry != NULL) {
+				MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ROUTINE, DBG_LVL_INFO,
+				"(MlmeTransmit=0x%x, MinHTPhyMode=%x, MaxHTPhyMode=0x%x, HTPhyMode=0x%x)\n",
+				wdev->rate.MlmeTransmit.word,
+				pEntry->MinHTPhyMode.word,
+				pEntry->MaxHTPhyMode.word,
+				pEntry->HTPhyMode.word);
+			}
 		}
 	}
 #endif
@@ -4596,11 +4532,15 @@ VOID MlmeUpdateHtTxRates(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 			return;
 
 		curr_ht_cap = (HT_CAPABILITY_IE *)wlan_operate_get_ht_cap(wdev);
-		stbc = curr_ht_cap->HtCapInfo.RxSTBC;
-		gf = curr_ht_cap->HtCapInfo.GF;
-		StbcMcs = (UCHAR) addht->AddHtInfo3.StbcMcs;
-		BasicMCS = addht->MCSSet[0] + (addht->MCSSet[1] << 8) + (StbcMcs << 16);
-		if ((curr_ht_cap->HtCapInfo.TxSTBC) && (TxPath >= 2))
+		if (curr_ht_cap) {
+			stbc = curr_ht_cap->HtCapInfo.RxSTBC;
+			gf = curr_ht_cap->HtCapInfo.GF;
+		}
+		if (addht) {
+			StbcMcs = (UCHAR) addht->AddHtInfo3.StbcMcs;
+			BasicMCS = addht->MCSSet[0] + (addht->MCSSet[1] << 8) + (StbcMcs << 16);
+		}
+		if (curr_ht_cap && (curr_ht_cap->HtCapInfo.TxSTBC) && (TxPath >= 2))
 			pMaxHtPhy->field.STBC = STBC_USE;
 		else
 			pMaxHtPhy->field.STBC = STBC_NONE;
@@ -5464,7 +5404,9 @@ BOOLEAN MlmeEnqueueForRecv(
 						(MsgType == SYNC_FSM_PEER_BEACON)) {
 						ULONG Now32;
 
+
 						NdisGetSystemUpTime(&Now32);
+						pAd->StaCfg[ApCliIdx].ApcliInfStat.ApCliRcvBeaconTime = Now32;
 						pAd->StaCfg[ApCliIdx].ApcliInfStat.ApCliRcvBeaconTime_MlmeEnqueueForRecv = Now32;
 						pAd->StaCfg[ApCliIdx].ApcliInfStat.ApCliRcvBeaconTime_MlmeEnqueueForRecv_2 = pAd->Mlme.Now32;
 #ifdef DOT11_EHT_BE
@@ -5545,6 +5487,20 @@ BOOLEAN MlmeEnqueueForRecv(
 
 #endif /* CONFIG_AP_SUPPORT */
 
+#ifdef QOS_R3
+	if (IS_QOS_ENABLE(pAd) &&
+		pFrame && pFrame->Hdr.FC.Order &&
+		MsgType == CATEGORY_RAVS && MsgLen > 4) {
+
+		RTMPMoveMemory(&pFrame->Octet[0], &pFrame->Octet[4], MsgLen);
+		MsgLen -= 4;
+		RTMPZeroMemory(&pFrame->Octet[MsgLen], 4);
+
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ROUTINE, DBG_LVL_NOTICE,
+				 "received MSCS/SCS frame(with HTC), strip HTC field.\n");
+	}
+#endif
+
 #ifdef DOT11_EHT_BE
 	if (MsgType == MT2_CATEGORY_VSP
 		&& (Wcid != WCID_NO_MATCHED(pAd))) {
@@ -5553,20 +5509,20 @@ BOOLEAN MlmeEnqueueForRecv(
 		if (pEntry && pEntry->mlo.mlo_en && (!pEntry->mlo.is_setup_link_entry)) {
 			struct mld_entry_t *mld_entry = NULL;
 
-			mt_rcu_read_lock();
-			mld_entry = rcu_dereference(pEntry->mld_entry);
+			mt_os_lockless_enter(os_lockless_ctx_get());
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (mld_entry)
 				pEntry = mld_entry_link_select(mld_entry);
 			if (!pEntry) {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
 					"can't find pEntry\n");
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				return FALSE;
 			}
 			Wcid = pEntry->wcid;
 			if (pAd != pEntry->pAd)
 				pAd = pEntry->pAd;
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 		}
 	}
 #endif
@@ -5626,12 +5582,7 @@ BOOLEAN MlmeEnqueueForRecv(
 		&& (MsgType >= MT2_MLME_ADD_BA_CATE)
 		&& (MsgType <= MT2_MLME_WAIT_ACK_STS))
 		return FALSE;
-#ifdef RTMP_MAC_PCI
 
-	if ((!IS_USB_INF(pAd)) && !IS_HIF_TYPE(pAd, HIF_MT))
-		AsicGetTsfTime(pAd, &TimeStampHigh, &TimeStampLow, HW_BSSID_0);
-
-#endif /* RTMP_MAC_PCI */
 #ifdef MLME_MULTI_QUEUE_SUPPORT
 	if (pAd->Mlme.MultiQEnable) {
 		Queue = MlmeQueueSelByMach(pAd, Machine, MsgType, pFrame);
@@ -6034,6 +5985,8 @@ MLME_QUEUE *MlmeQueueSelByMach(
 				break;
 			Queue = &pAd->Mlme.HPQueue;
 			break;
+
+
 		case SYNC_FSM:
 			if (MsgType == SYNC_FSM_PEER_BEACON) {
 				Queue = &pAd->Mlme.LPQueue;
@@ -6347,12 +6300,78 @@ UCHAR RandomByte(RTMP_ADAPTER *pAd)
 void check_legacy_rates(
 	struct legacy_rate *rate, struct legacy_rate *mlme_rate, struct wifi_dev *wdev)
 {
+	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+
 	mlme_rate->sup_rate_len = rate->sup_rate_len;
 	NdisMoveMemory(mlme_rate->sup_rate, rate->sup_rate, rate->sup_rate_len);
-	RTMPCheckRates(mlme_rate->sup_rate, &mlme_rate->sup_rate_len, wdev->PhyMode);
+	RTMPCheckRates(pAd, mlme_rate->sup_rate, &mlme_rate->sup_rate_len, wdev->PhyMode);
+
+#ifdef LEGACY_RATES_AP
+	pAd->CommonCfg.ApSupRateLen = 0;
+	os_zero_mem(pAd->CommonCfg.ApRate, MAX_LEN_OF_SUPPORTED_RATES);
+
+	if (mlme_rate->sup_rate_len == 1) {
+		//os_move_mem(mlme_rate->sup_rate, rate->sup_rate, rate->sup_rate_len);
+		//mlme_rate->sup_rate_len = rate->sup_rate_len;
+		pAd->CommonCfg.ApSupRateLen = 1;
+
+		switch (mlme_rate->sup_rate[0]) {
+		case 108:
+			pAd->CommonCfg.ApRate[0] = 7;
+			pAd->CommonCfg.ApMode = 1;
+			break;
+		case 96:
+			pAd->CommonCfg.ApRate[0] = 6;
+			pAd->CommonCfg.ApMode = 1;
+			break;
+		case 72:
+			pAd->CommonCfg.ApRate[0] = 5;
+			pAd->CommonCfg.ApMode = 1;
+			break;
+		case 48:
+			pAd->CommonCfg.ApRate[0] = 4;
+			pAd->CommonCfg.ApMode = 1;
+			break;
+		case 36:
+			pAd->CommonCfg.ApRate[0] = 3;
+			pAd->CommonCfg.ApMode = 1;
+			break;
+		case 24:
+			pAd->CommonCfg.ApRate[0] = 2;
+			pAd->CommonCfg.ApMode = 1;
+			break;
+		case 18:
+			pAd->CommonCfg.ApRate[0] = 1;
+			pAd->CommonCfg.ApMode = 1;
+			break;
+		case 12:
+			pAd->CommonCfg.ApRate[0] = 0;
+			pAd->CommonCfg.ApMode = 1;
+			break;
+		case 22:
+			pAd->CommonCfg.ApRate[0] = 3;
+			pAd->CommonCfg.ApMode = 0;
+			break;
+		case 11:
+			pAd->CommonCfg.ApRate[0] = 2;
+			pAd->CommonCfg.ApMode = 0;
+			break;
+		case 4:
+			pAd->CommonCfg.ApRate[0] = 1;
+			pAd->CommonCfg.ApMode = 0;
+			break;
+		case 2:
+			pAd->CommonCfg.ApRate[0] = 0;
+			pAd->CommonCfg.ApMode = 0;
+			break;
+		}
+	}
+#endif /*LEGACY_RATES_AP*/
+
+
 	mlme_rate->ext_rate_len = rate->ext_rate_len;
 	NdisMoveMemory(mlme_rate->ext_rate, rate->ext_rate, rate->ext_rate_len);
-	RTMPCheckRates(mlme_rate->ext_rate, &mlme_rate->ext_rate_len, wdev->PhyMode);
+	RTMPCheckRates(pAd, mlme_rate->ext_rate, &mlme_rate->ext_rate_len, wdev->PhyMode);
 }
 
 /*
@@ -6371,10 +6390,10 @@ void check_legacy_rates(
 
 	========================================================================
 */
-VOID RTMPCheckRates(UCHAR SupRate[], UCHAR *SupRateLen, UCHAR PhyMode)
+VOID RTMPCheckRates(RTMP_ADAPTER *pAd, UCHAR SupRate[], UCHAR *SupRateLen, UCHAR PhyMode)
 {
 	UCHAR	RateIdx, i, j;
-	UCHAR	NewRate[12], NewRateLen;
+	UCHAR	NewRate[MAX_LENGTH_OF_SUPPORT_RATES], NewRateLen;
 
 	NdisZeroMemory(NewRate, sizeof(NewRate));
 	NewRateLen = 0;
@@ -6385,13 +6404,21 @@ VOID RTMPCheckRates(UCHAR SupRate[], UCHAR *SupRateLen, UCHAR PhyMode)
 		RateIdx = 12;
 
 	/* Check for support rates exclude basic rate bit */
-	for (i = 0; i < *SupRateLen; i++)
+	for (i = 0; i < *SupRateLen && i < MAX_LENGTH_OF_SUPPORT_RATES; i++)
 		for (j = 0; j < RateIdx; j++)
 			if ((SupRate[i] & 0x7f) == RateIdTo500Kbps[j])
 				NewRate[NewRateLen++] = SupRate[i];
 
 	*SupRateLen = NewRateLen;
 	NdisMoveMemory(SupRate, NewRate, NewRateLen);
+
+#ifdef LEGACY_RATES
+	if (pAd->CommonCfg.SupRateLen >= 1) {
+		*SupRateLen = pAd->CommonCfg.SupRateLen;
+		NdisMoveMemory(SupRate, pAd->CommonCfg.Rate, pAd->CommonCfg.SupRateLen);
+	}
+#endif /*LEGACY_RATES*/
+
 }
 
 #ifdef CONFIG_STA_SUPPORT

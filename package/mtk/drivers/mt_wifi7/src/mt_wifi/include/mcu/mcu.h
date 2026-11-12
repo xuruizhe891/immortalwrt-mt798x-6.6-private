@@ -35,11 +35,7 @@
 #define CONFG_COM2_REG3_FWOPMODE				BIT(4)
 
 #ifndef WF_SW_DEF_CR_BASE
-#if defined(BELLWETHER) || defined(MT7990) || defined(MT7992) || defined(MT7993)
 #define WF_SW_DEF_CR_BASE                0x00401400
-#else
-#define WF_SW_DEF_CR_BASE                0x0041F200
-#endif
 #endif
 
 #ifndef WF_SW_DEF_CR_ICAP_SPECTRUM_MODE_ADDR

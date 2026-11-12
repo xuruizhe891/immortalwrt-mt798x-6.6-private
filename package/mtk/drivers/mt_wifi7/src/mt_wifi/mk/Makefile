@@ -7,7 +7,7 @@ TARGET ?= LINUX
 #WIFI_HIF - pcie | usb | ut | none
 WIFI_HIF ?= pcie
 
-#CHIPSET - mt7915 bellwether mt7990 mt7992 mt7993
+#CHIPSET - mt7915 bellwether mt7990 mt7992 mt7993 blackhawk
 CHIPSET ?= mt7990
 
 #SKU - BE7200 BE5040 BE6500 for mt7992
@@ -35,6 +35,11 @@ TOP_DIR ?= $(shell pwd)
 TOP_BIN_DIR ?= $(shell cd ..;pwd)
 TOP_OS_DIR := $(TOP_DIR)/os
 
+#Max Single SKU table number, range as 2 ~ 21
+MAX_SKU_TABLE_NUM ?= 21
+#Single SKU 5MHz shift supp
+SKU_5MHZ_SHIFT ?= n
+
 MAKE = make
 
 ifeq ($(TARGET),LINUX)
@@ -50,7 +55,8 @@ BIN_CCACHE=$(shell which ccache)
 CROSS_COMPILE := $(BIN_CCACHE) $(CROSS_COMPILE)
 endif
 
-export TOP_DIR TOP_BIN_DIR TOP_OS_DIR WIFI_MODE LINUX_SRC CROSS_COMPILE PLATFORM CHIPSET MODULE TARGET CONFIG_NATIVE_CFG SKU ADD_DBG_SYM
+export TOP_DIR TOP_BIN_DIR TOP_OS_DIR WIFI_MODE LINUX_SRC CROSS_COMPILE PLATFORM CHIPSET MODULE TARGET CONFIG_NATIVE_CFG SKU ADD_DBG_SYM MAX_SKU_TABLE_NUM
+export SKU_5MHZ_SHIFT
 
 # The targets that may be used.
 PHONY += all build_tools test UCOS THREADX LINUX release prerelease clean uninstall install libwapi
@@ -73,6 +79,7 @@ build_information:
 	@echo WM_RAM          = $(WM_RAM)
 	@echo PLATFORM        = $(PLATFORM)
 	@echo UL_CTRL         = $(UL_CTRL)
+	@echo MAX_SKU_TABLE_NUM = $(MAX_SKU_TABLE_NUM)
 	@echo =========================================
 
 build_power_limit_tables:

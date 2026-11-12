@@ -101,8 +101,13 @@ void mt7990_ser_1_0_v1(struct ser_cb_t *ser_cb)
 				}
 			}
 
-
-			/* exit DMA_SW rxq queues */
+#ifdef CONFIG_FAST_NAT_SUPPORT
+#ifdef MTK_FE_RESET_RECOVER
+			/* delete all hw binding entry */
+			if (ra_sw_nat_clear_bind_entries)
+				ra_sw_nat_clear_bind_entries();
+#endif
+#endif
 
 			/* send PDMA0 stop to N9 through interrupt. */
 			ser_ack_event(ser_cb, SER_LV_1_0_INT_PDMA0_STOP_DONE);
@@ -134,31 +139,9 @@ void mt7990_ser_1_0_v1(struct ser_cb_t *ser_cb)
 		break;
 
 	case SER_LV_1_0_STATE_STOP_IDLE_DONE:
-#ifdef MTK_FE_RESET_RECOVER
-		if (atomic_read(&pErrRecoveryCtrl->notify_fe)) {
-			struct _RTMP_ADAPTER *pAd2;
-
-			atomic_set(&pErrRecoveryCtrl->notify_fe, 0);
-			ser_ack_event(ser_cb, FE_WIFI_RESET_DONE);
-			pAd2 = ser_get_fe_pAd_by_mainpAd(main_pAd);
-			RTMP_SET_FLAG(pAd2, fRTMP_ADAPTER_START_UP);
-			ser_tans_ser_state(ser_cb, SER_LV_1_0_STATE_STOP_PDMA0_PRE);
-		} else
-#endif
 			ser_tans_ser_state(ser_cb, SER_LV_1_0_STATE_STOP_PDMA0);
 
 		break;
-
-#ifdef MTK_FE_RESET_RECOVER
-		case  SER_LV_1_0_STATE_STOP_PDMA0_PRE:
-
-		if ((event & SER_LV_1_0_EVT_STOP_PDMA_PRE) == SER_LV_1_0_EVT_STOP_PDMA_PRE) {
-			ser_tans_ser_state(ser_cb, SER_LV_1_0_STATE_STOP_PDMA0);
-			ser_cb->ser_event = SER_LV_1_0_EVT_RESET_DONE;
-			mt7990_ser_1_0_v1(ser_cb);
-		}
-		break;
-#endif
 
 	case SER_LV_1_0_STATE_STOP_PDMA0:
 		if ((event & SER_LV_1_0_EVT_RESET_DONE) == SER_LV_1_0_EVT_RESET_DONE) {
@@ -174,11 +157,50 @@ void mt7990_ser_1_0_v1(struct ser_cb_t *ser_cb)
 
 			ret = asic_ser_handler(main_pAd, SER_ACTION_SET_DMA_TK, 0);
 #ifdef MTK_FE_RESET_RECOVER
+
+			/* case 2 reset ignore DMA_TK reset fail, notify FE reset */
+			if (atomic_read(&pErrRecoveryCtrl->notify_from_fe)) {
+				struct _RTMP_ADAPTER *pAd2;
+
+				MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+					"notify_from_fe ignore DMA_TK reset fail, ret=%d\n", ret);
+
+				MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+					"ack FE WIFI_RESET_DONE!!!\n");
+				ser_ack_event(ser_cb, FE_WIFI_RESET_DONE);
+				pAd2 = ser_get_fe_pAd_by_mainpAd(main_pAd);
+				RTMP_SET_FLAG(pAd2, fRTMP_ADAPTER_START_UP);
+				ser_tans_ser_state(ser_cb, SER_LV_1_0_STATE_STOP_PDMA0_PRE);
+				break;
+			}
+
+			/*  DMA_TK reset fail */
 			if (ret) {
-				atomic_set(&pErrRecoveryCtrl->notify_fe, 1);
+				/* consys reset fail (case3 reset) notify to FE */
+				atomic_set(&pErrRecoveryCtrl->notify_to_fe, 1);
 				ser_cb->need_reset = TRUE;
+				MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+					"DMA_TK reset fail need case3 reset!!\n");
 			}
 #endif
+
+			ser_tans_ser_state(ser_cb, SER_LV_1_0_STATE_STOP_PDMA0_P2);
+			/*re-call for change status to stop pdma0_p2*/
+			mt7990_ser_1_0_v1(ser_cb);
+			break;
+
+#ifdef MTK_FE_RESET_RECOVER
+		case  SER_LV_1_0_STATE_STOP_PDMA0_PRE:
+
+		if ((event & SER_LV_1_0_EVT_STOP_PDMA_PRE) == SER_LV_1_0_EVT_STOP_PDMA_PRE) {
+			ser_tans_ser_state(ser_cb, SER_LV_1_0_STATE_STOP_PDMA0_P2);
+			ser_cb->ser_event = SER_LV_1_0_EVT_RESET_DONE;
+			mt7990_ser_1_0_v1(ser_cb);
+		}
+		break;
+#endif
+
+	case SER_LV_1_0_STATE_STOP_PDMA0_P2:
 			asic_ser_handler(main_pAd, SER_ACTION_SET_DMA_TK, 1);
 
 			for (i = 0; i < pAd_num; i++) {
@@ -246,6 +268,8 @@ void mt7990_ser_1_0_v1(struct ser_cb_t *ser_cb)
 			== SER_LV_1_0_EVT_N9_NORMAL_STATE) {
 			BOOLEAN Cancelled = TRUE;
 			pSerTimes[SER_TIME_ID_T6] = ser_get_time();
+			asic_ser_handler(main_pAd, SER_ACTION_SET_TRAFFIC,
+					SET_TRAFFIC_START_TXRX_TRAFFIC);
 			ser_tans_ser_state(ser_cb, SER_LV_1_0_STATE_STOP_IDLE);
 			pSerTimes[SER_TIME_ID_T7] = ser_get_time();
 
@@ -287,11 +311,17 @@ void mt7990_ser_1_0_v1(struct ser_cb_t *ser_cb)
 
 		/* End L1 SER and notify Hwifi change state */
 		asic_ser_handler(main_pAd, SER_ACTION_L1_START_END, 0);
+
 #ifdef MTK_FE_RESET_RECOVER
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+					"ack FE WIFI L1 RESET_DONE!!!\n");
+		ser_ack_event(ser_cb, FE_WIFI_L1SER_DONE);
+
+		atomic_set(&pErrRecoveryCtrl->notify_from_fe, 0);
 		if (ser_cb->need_reset) {
 			ser_cb->need_reset = FALSE;
-			if (atomic_read(&pErrRecoveryCtrl->notify_fe)) {
-				atomic_set(&pErrRecoveryCtrl->notify_fe, 0);
+			if (atomic_read(&pErrRecoveryCtrl->notify_to_fe)) {
+				atomic_set(&pErrRecoveryCtrl->notify_to_fe, 0);
 				ser_ack_event(ser_cb, FE_WIFI_WDMA_FAIL_RESET);
 			}
 		}
@@ -492,19 +522,21 @@ void mt7990_fe_reset(struct ser_cb_t *ser_cb)
 	}
 
 	if (event == SER_FE_STOP) {
-		if (asic_ser_handler(pAd, SER_ACTION_SET_TRAFFIC, 0)) {
+		if (asic_ser_handler(pAd, SER_ACTION_SET_TRAFFIC,
+				SET_TRAFFIC_STOP_RX_TRAFFIC)) {
 			ser_ack_event(ser_cb, FE_WIFI_TARFFIC_DONE_FAIL);
 			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_ERROR,
-				"SER ack event = %x failed stop\n",
-				FE_WIFI_TARFFIC_DONE);
+				"SER ack event = %lx failed stop\n",
+				FE_WIFI_TARFFIC_DONE_FAIL);
 		} else
 			ser_ack_event(ser_cb, FE_WIFI_TARFFIC_DONE);
 	}
 
 	if (event == SER_FE_START)
-		if (asic_ser_handler(pAd, SER_ACTION_SET_TRAFFIC, 1))
+		if (asic_ser_handler(pAd, SER_ACTION_SET_TRAFFIC,
+				SET_TRAFFIC_START_RX_TRAFFIC))
 			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_ERROR,
-				"SER ack event = %x failed start\n",
+				"SER ack event = %lx failed start\n",
 				FE_WIFI_TARFFIC_DONE);
 
 }
@@ -526,6 +558,8 @@ void mt7990_fe_wdma_reset(struct ser_cb_t *ser_cb)
 		return;
 	}
 
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+			 "FE_WDMA trigger L1reset\n");
 	if (event == SER_FE_STOP)
 		UniCmdSER(pAd, UNI_SER_ACTION_SET_TRIGGER, SER_SET_ETH_HANDLER_RECOVER, DBDC_BAND0);
 }

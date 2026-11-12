@@ -321,23 +321,10 @@ int rtinet_aton(const RTMP_STRING *cp, unsigned int *addr)
 #ifdef SNIFFER_RADIOTAP_SUPPORT
 void announce_802_11_radiotap_packet(RTMP_ADAPTER *pAd, PNDIS_PACKET pPacket, struct _RX_BLK *rx_blk)
 {
-	struct sk_buff *pOSPkt;
 	UCHAR wdev_idx = BSS0;
 
 	radiotap_fill_field(pPacket, &rx_blk->radiotap_info);
-	pOSPkt = RTPKT_TO_OSPKT(pPacket);
-	skb_reset_mac_header(pOSPkt);
-	pOSPkt->protocol = htons(ETH_P_802_2);
-
-	pOSPkt->dev = get_netdev_from_bssid(pAd, wdev_idx);
-	pOSPkt->pkt_type = PACKET_OTHERHOST;
-	pOSPkt->ip_summed = CHECKSUM_NONE;
-
-	if (pOSPkt->dev == NULL)
-		dev_kfree_skb(pPacket);
-	else
-		netif_rx(pOSPkt);
-
+	mt_os_802_11_radiotap_packet(pPacket, get_netdev_from_bssid(pAd, wdev_idx));
 }
 #endif
 
@@ -359,10 +346,6 @@ void announce_802_3_packet(
 	if (pAd == NULL || pPacket == NULL)
 		return;
 	MEM_DBG_PKT_FREE_INC(pPacket);
-
-#ifdef CONFIG_WIFI_PREFETCH_RXDATA
-	prefetch(GET_OS_PKT_DATAPTR(pPacket));
-#endif /* CONFIG_WIFI_PREFETCH_RXDATA */
 
 #ifdef CONFIG_AP_SUPPORT
 #ifdef APCLI_SUPPORT
@@ -394,44 +377,6 @@ void announce_802_3_packet(
 #endif /* ETH_CONVERT_SUPPORT */
 #endif /* CONFIG_STA_SUPPORT */
 	/* Push up the protocol stack */
-#ifdef IKANOS_VX_1X0
-	{
-		IKANOS_DataFrameRx(pAd, pRxPkt);
-		return;
-	}
-#endif /* IKANOS_VX_1X0 */
-#ifdef INF_PPA_SUPPORT
-	{
-		if (ppa_hook_directpath_send_fn && (pAd->PPAEnable == TRUE)) {
-			INT retVal, ret = 0;
-			UINT ppa_flags = 0;
-
-			retVal = process_nbns_packet(pAd, pRxPkt);
-
-			if (retVal > 0) {
-				ret = ppa_hook_directpath_send_fn(pAd->g_if_id, pRxPkt, pRxPkt->len, ppa_flags);
-
-				if (ret == 0) {
-					pRxPkt = NULL;
-					return;
-				}
-
-				RtmpOsPktRcvHandle(pRxPkt, napi);
-			} else if (retVal == 0) {
-				RtmpOsPktProtocolAssign(pRxPkt);
-				RtmpOsPktRcvHandle(pRxPkt, napi);
-			} else {
-				dev_kfree_skb_any(pRxPkt);
-				MEM_DBG_PKT_FREE_INC(pAd);
-			}
-		} else {
-			RtmpOsPktProtocolAssign(pRxPkt);
-			RtmpOsPktRcvHandle(pRxPkt, napi);
-		}
-
-		return;
-	}
-#endif /* INF_PPA_SUPPORT */
 	{
 #ifdef CONFIG_RT2880_BRIDGING_ONLY
 		PACKET_CB_ASSIGN(pRxPkt, 22) = 0xa8;
@@ -494,7 +439,7 @@ void announce_802_3_packet(
 			if (pAd->pktloss_chk.enable)
 				pAd->pktloss_chk.pktloss_chk_handler(pAd, GET_OS_PKT_DATAPTR(pRxPkt), MAT_ETHER_HDR_LEN, 3, FALSE);
 #endif
-			RtmpOsPktProtocolAssign(pRxPkt);
+			mt_os_pkt_protocol_assign(pRxPkt);
 
 			if (!whnat_rx_en) {
 				RtmpOsPktNatMagicTag(pRxPkt);
@@ -524,218 +469,23 @@ void announce_802_3_packet(
 	if (pAd->pktloss_chk.enable)
 		pAd->pktloss_chk.pktloss_chk_handler(pAd, GET_OS_PKT_DATAPTR(pRxPkt), MAT_ETHER_HDR_LEN, 4, FALSE);
 #endif
-	RtmpOsPktProtocolAssign(pRxPkt);
+	mt_os_pkt_protocol_assign(pRxPkt);
+
+#ifdef TCSUPPORT_CPU_AN7552
+#ifdef TCSUPPORT_NPU_WIFI_OFFLOAD
+	/* AN7563 HWNAT(PPE) support bc pkt */
+	if (ra_sw_nat_hook_set_magic)
+		ra_sw_nat_hook_set_magic(pRxPkt, glb_npu_en_node ? FOE_MAGIC_GE : FOE_MAGIC_WLAN);
+
+	if (ra_sw_nat_hook_rx)
+		if (ra_sw_nat_hook_rx(pRxPkt) == 0)
+			return;
+#endif
+#endif
 
 	RtmpOsPktRcvHandle(pRxPkt, napi);
 }
 
-
-#ifdef SNIFFER_SUPPORT
-INT Monitor_VirtualIF_Open(PNET_DEV dev_p)
-{
-	VOID *pAd;
-
-	pAd = RTMP_OS_NETDEV_GET_PRIV(dev_p);
-	ASSERT(pAd);
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO, "===> %s\n",
-		RTMP_OS_NETDEV_GET_DEVNAME(dev_p));
-
-	if (VIRTUAL_IF_INIT(pAd, dev_p) != 0)
-		return -1;
-
-	if (VIRTUAL_IF_UP(pAd, dev_p) != 0)
-		return -1;
-
-	/* increase MODULE use count */
-	RT_MOD_INC_USE_COUNT();
-	RT_MOD_HNAT_REG(dev_p);
-	RTMP_COM_IoctlHandle(pAd, NULL, CMD_RTPRIV_IOCTL_SNIFF_OPEN, 0, dev_p, 0);
-	/* Monitor_Open(pAd,dev_p); */
-	return 0;
-}
-
-INT Monitor_VirtualIF_Close(PNET_DEV dev_p)
-{
-	VOID *pAd;
-
-	pAd = RTMP_OS_NETDEV_GET_PRIV(dev_p);
-	ASSERT(pAd);
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO, "===> %s\n",
-		RTMP_OS_NETDEV_GET_DEVNAME(dev_p));
-
-	RTMP_COM_IoctlHandle(pAd, NULL, CMD_RTPRIV_IOCTL_SNIFF_CLOSE, 0, dev_p, 0);
-	/* Monitor_Close(pAd,dev_p); */
-	VIRTUAL_IF_DOWN(pAd, dev_p);
-
-	VIRTUAL_IF_DEINIT(pAd, dev_p);
-
-	RT_MOD_HNAT_DEREG(dev_p);
-	RT_MOD_DEC_USE_COUNT();
-	return 0;
-}
-
-
-VOID RT28xx_Monitor_Init(VOID *pAd, PNET_DEV main_dev_p)
-{
-	RTMP_OS_NETDEV_OP_HOOK netDevOpHook;
-	/* init operation functions */
-	NdisZeroMemory(&netDevOpHook, sizeof(RTMP_OS_NETDEV_OP_HOOK));
-	netDevOpHook.open = Monitor_VirtualIF_Open;
-	netDevOpHook.stop = Monitor_VirtualIF_Close;
-	netDevOpHook.xmit = rt28xx_send_packets;
-	netDevOpHook.ioctl = rt28xx_ioctl;
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO, "!!!!####!!!!!!\n");
-	RTMP_COM_IoctlHandle(pAd, NULL, CMD_RTPRIV_IOCTL_SNIFF_INIT,	0, &netDevOpHook, 0);
-}
-VOID RT28xx_Monitor_Remove(VOID *pAd)
-{
-	RTMP_COM_IoctlHandle(pAd, NULL, CMD_RTPRIV_IOCTL_SNIFF_REMOVE, 0, NULL, 0);
-}
-
-void STA_MonPktSend(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
-{
-	PNET_DEV pNetDev;
-	PNDIS_PACKET pRxPacket;
-	UCHAR *dot11_fc_field;
-	USHORT DataSize;
-	CHAR MaxRssi, RSSI1;
-	UINT32 timestamp = 0;
-	CHAR RssiForRadiotap = 0;
-	UCHAR L2PAD, PHYMODE, BW, ShortGI, MCS, LDPC, LDPC_EX_SYM, AMPDU, STBC;
-	UCHAR BssMonitorFlag11n, Channel, CentralChannel = 0;
-	UCHAR *pData, *pDevName;
-	UCHAR sniffer_type = pAd->sniffer_ctl.sniffer_type;
-	UCHAR sideband_index = 0;
-	struct wifi_dev *wdev = get_default_wdev(pAd);
-	UINT32 UP_value = 0;
-#ifdef SNIFFER_MT7615
-	UINT32 value = 0;
-	UCHAR gid = 0;
-#endif
-	ASSERT(pRxBlk->pRxPacket);
-
-	if (pRxBlk->DataSize < 10) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
-				 "Size is too small! (%d)\n", pRxBlk->DataSize);
-		goto err_free_sk_buff;
-	}
-
-	if (sniffer_type == RADIOTAP_TYPE) {
-		if (pRxBlk->DataSize + sizeof(struct mtk_radiotap_header) > pAd->monitor_ctrl.FilterSize) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
-					 "Size is too large! (%ld)\n",
-					  pRxBlk->DataSize + sizeof(struct mtk_radiotap_header));
-			goto err_free_sk_buff;
-		}
-	}
-
-	if (sniffer_type == PRISM_TYPE) {
-		if (pRxBlk->DataSize + sizeof(wlan_ng_prism2_header) > RX_BUFFER_AGGRESIZE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
-					 "Size is too large! (%ld)\n",
-					  pRxBlk->DataSize + sizeof(wlan_ng_prism2_header));
-			goto err_free_sk_buff;
-		}
-	}
-
-	MaxRssi = RTMPMaxRssi(pAd,
-						  ConvertToRssi(pAd, (struct raw_rssi_info *)(&pRxBlk->rx_signal.raw_rssi[0]), RSSI_IDX_0),
-						  ConvertToRssi(pAd, (struct raw_rssi_info *)(&pRxBlk->rx_signal.raw_rssi[0]), RSSI_IDX_1),
-						  ConvertToRssi(pAd, (struct raw_rssi_info *)(&pRxBlk->rx_signal.raw_rssi[0]), RSSI_IDX_2));
-
-	if (sniffer_type == RADIOTAP_TYPE) {
-		RssiForRadiotap = RTMPMaxRssi(pAd,
-									  ConvertToRssi(pAd, (struct raw_rssi_info *)(&pRxBlk->rx_signal.raw_rssi[0]), RSSI_IDX_0),
-									  ConvertToRssi(pAd, (struct raw_rssi_info *)(&pRxBlk->rx_signal.raw_rssi[0]), RSSI_IDX_1),
-									  ConvertToRssi(pAd, (struct raw_rssi_info *)(&pRxBlk->rx_signal.raw_rssi[0]), RSSI_IDX_2));
-	}
-
-#ifdef SNIFFER_MT7615
-	pNetDev = get_netdev_from_bssid(pAd, BSS0);
-#else
-	pNetDev = pAd->monitor_ctrl.wdev.if_dev;  /* send packet to mon0 */
-#endif
-	pRxPacket = pRxBlk->pRxPacket;
-	dot11_fc_field = pRxBlk->FC;
-	pData = pRxBlk->pData;
-	DataSize = pRxBlk->DataSize;
-	L2PAD = pRxBlk->pRxInfo->L2PAD;
-	PHYMODE = pRxBlk->rx_rate.field.MODE;
-	BW = pRxBlk->rx_rate.field.BW;
-	ShortGI = pRxBlk->rx_rate.field.ShortGI;
-	MCS = pRxBlk->rx_rate.field.MCS;
-	LDPC = pRxBlk->rx_rate.field.ldpc;
-
-	if (IS_HIF_TYPE(pAd, HIF_RLT))
-		LDPC_EX_SYM = pRxBlk->ldpc_ex_sym;
-	else
-		LDPC_EX_SYM = 0;
-
-	AMPDU = pRxBlk->pRxInfo->AMPDU;
-	STBC = pRxBlk->rx_rate.field.STBC;
-	RSSI1 = pRxBlk->rx_signal.raw_rssi[1];
-	/* if(pRxBlk->pRxWI->RXWI_N.bbp_rxinfo[12] != 0) */
-#ifdef MT_MAC
-
-	if (IS_HIF_TYPE(pAd, HIF_MT))
-		timestamp = pRxBlk->TimeStamp;
-
-#endif
-	BssMonitorFlag11n = 0;
-#ifdef MONITOR_FLAG_11N_SNIFFER_SUPPORT
-	BssMonitorFlag11n = (pAd->StaCfg[0].BssMonitorFlag & MONITOR_FLAG_11N_SNIFFER);
-#endif /* MONITOR_FLAG_11N_SNIFFER_SUPPORT */
-	pDevName = (UCHAR *)RtmpOsGetNetDevName(pAd->net_dev);
-	Channel = pAd->ApCfg.MBSSID[0].wdev.channel;
-
-	if (BW == BW_20)
-		CentralChannel = Channel;
-	else if (BW == BW_40)
-		CentralChannel = wlan_operate_get_cen_ch_1(wdev);
-
-#ifdef DOT11_VHT_AC
-#ifdef SNIFFER_MT7615
-	else if (BW == BW_80 || BW == BW_160)
-#else
-	else if (BW == BW_80)
-#endif /* SNIFFER_MT7615 */
-		CentralChannel = wlan_operate_get_cen_ch_1(wdev);
-
-#endif /* DOT11_VHT_AC */
-#ifdef DOT11_VHT_AC
-
-	if (BW == BW_80)
-		sideband_index = vht_prim_ch_idx(CentralChannel, Channel, RF_BW_80);
-
-#ifdef SNIFFER_MT7615
-	else if (BW == BW_160)
-		sideband_index = vht_prim_ch_idx(CentralChannel, Channel, RF_BW_160);
-
-#endif /* SNIFFER_MT7615 */
-#endif /* DOT11_VHT_AC */
-
-	if (sniffer_type == RADIOTAP_TYPE) {
-		UP_value = 0;
-		send_radiotap_monitor_packets(
-			pNetDev, pRxBlk->AmsduState, pRxBlk->rmac_info, pRxPacket,
-			(void *)dot11_fc_field, pData, DataSize,
-			L2PAD, PHYMODE, BW, ShortGI, MCS, LDPC, LDPC_EX_SYM,
-			AMPDU, STBC, RSSI1, pDevName, Channel, CentralChannel,
-			sideband_index, RssiForRadiotap, timestamp, UP_value);
-	}
-	if (sniffer_type == PRISM_TYPE) {
-		send_prism_monitor_packets(
-			pNetDev, pRxPacket, (void *)dot11_fc_field, pData, DataSize,
-			L2PAD, PHYMODE, BW, ShortGI, MCS, AMPDU, STBC, RSSI1,
-			BssMonitorFlag11n, pDevName, Channel, CentralChannel,
-			MaxRssi);
-	}
-
-	return;
-err_free_sk_buff:
-	RELEASE_NDIS_PACKET(pAd, pRxBlk->pRxPacket, NDIS_STATUS_FAILURE);
-}
-#endif /* SNIFFER_SUPPORT */
 #ifdef ACTION_MONITOR_SUPPORT
 
 /*click_wifi_extra header is used for forwarding
@@ -805,7 +555,7 @@ int rt28xx_send_action_packets(struct sk_buff *skb, struct net_device *ndev)
 		RELEASE_NDIS_PACKET(NULL, (PNDIS_PACKET)skb, NDIS_STATUS_FAILURE);
 		return 0;
 	}
-	wdev = RTMP_OS_NETDEV_GET_WDEV(skb->dev);
+	wdev = mt_os_net_dev_get_wdev(skb->dev);
 	if (wdev == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_TX, CATTX_MGMT, DBG_LVL_ERROR, "wdev is NULL!\n");
 		RELEASE_NDIS_PACKET(NULL, (PNDIS_PACKET)skb, NDIS_STATUS_FAILURE);
@@ -832,7 +582,7 @@ INT Action_Mon_VirtualIF_Open(PNET_DEV dev_p)
 {
 	VOID *pAd;
 
-	pAd = RTMP_OS_NETDEV_GET_PRIV(dev_p);
+	pAd = mt_os_net_dev_get_priv(dev_p);
 	ASSERT(pAd);
 	MTWF_DBG(pAd, DBG_CAT_CFG, DBG_SUBCAT_MISC, DBG_LVL_INFO, "===> %s\n",
 		RTMP_OS_NETDEV_GET_DEVNAME(dev_p));
@@ -844,7 +594,7 @@ INT Action_Mon_VirtualIF_Close(PNET_DEV dev_p)
 {
 	VOID *pAd;
 
-	pAd = RTMP_OS_NETDEV_GET_PRIV(dev_p);
+	pAd = mt_os_net_dev_get_priv(dev_p);
 	ASSERT(pAd);
 	MTWF_DBG(pAd, DBG_CAT_CFG, DBG_SUBCAT_MISC, DBG_LVL_INFO, "===> %s\n",
 		RTMP_OS_NETDEV_GET_DEVNAME(dev_p));
@@ -854,13 +604,12 @@ INT Action_Mon_VirtualIF_Close(PNET_DEV dev_p)
 }
 VOID RT28xx_Action_Mon_Init(VOID *pAd, PNET_DEV main_dev_p)
 {
-	RTMP_OS_NETDEV_OP_HOOK netDevOpHook;
+	struct mt_os_net_dev_op_hook netDevOpHook;
 
-	NdisZeroMemory(&netDevOpHook, sizeof(RTMP_OS_NETDEV_OP_HOOK));
+	NdisZeroMemory(&netDevOpHook, sizeof(struct mt_os_net_dev_op_hook));
 	netDevOpHook.open = Action_Mon_VirtualIF_Open;
 	netDevOpHook.stop = Action_Mon_VirtualIF_Close;
 	netDevOpHook.xmit = rt28xx_send_action_packets;
-	netDevOpHook.ioctl = rt28xx_ioctl;
 	MTWF_DBG(pAd, DBG_CAT_CFG, DBG_SUBCAT_MISC, DBG_LVL_INFO, "!!!!####!!!!!!\n");
 	RTMP_COM_IoctlHandle(pAd, NULL, CMD_RTPRIV_IOCTL_ACTION_MON_INIT,	0, &netDevOpHook, 0);
 }
@@ -1070,109 +819,6 @@ BOOLEAN ActionPktSend(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, BOOLEAN isProbe
 }
 #endif
 
-VOID RTMPFreeAdapter(VOID *pAdSrc)
-{
-	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)pAdSrc;
-	POS_COOKIE os_cookie;
-	struct _PCI_HIF_T *hif;
-	int i;
-	struct physical_device *ph_dev = pAd->physical_dev;
-
-	MlmeQueueDestroy(&pAd->Mlme);
-	hif = hc_get_hif_ctrl(pAd->hdev_ctrl);
-	os_cookie = (POS_COOKIE)pAd->OS_Cookie;
-#ifdef RLM_CAL_CACHE_SUPPORT
-	rlmCalCacheDeinit(&pAd->rlmCalCache);
-#endif /* RLM_CAL_CACHE_SUPPORT */
-#ifdef MULTIPLE_CARD_SUPPORT
-#ifdef RTMP_FLASH_SUPPORT
-
-	/* only if in MULTIPLE_CARD the eebuf be allocated not static */
-	if (pAd->eebuf  /*&& (pAd->eebuf != pAd->chipCap.EEPROM_DEFAULT_BIN)*/) {
-		os_free_mem(pAd->eebuf);
-		pAd->eebuf = NULL;
-	}
-
-#endif /* RTMP_FLASH_SUPPORT */
-#endif /* MULTIPLE_CARD_SUPPORT */
-
-#ifdef CONFIG_AP_SUPPORT
-#ifdef APCLI_SUPPORT
-#ifdef MAC_REPEATER_SUPPORT
-
-	if (pAd->ApCfg.bMACRepeaterEn == TRUE)
-		AsicSetReptFuncEnable(pAd, FALSE, hc_get_hw_band_idx(pAd));
-
-	NdisFreeSpinLock(&pAd->ApCfg.CliLinkMapLock);
-	NdisFreeSpinLock(&pAd->ApCfg.ReptCliEntryLock);
-	NdisFreeSpinLock(&pAd->ApCfg.btwt_ie_lock);
-#endif
-#endif
-#endif
-	NdisFreeSpinLock(&pAd->BssInfoIdxBitMapLock);
-	NdisFreeSpinLock(&pAd->WdevListLock);
-
-#ifdef UAPSD_SUPPORT
-	NdisFreeSpinLock(&pAd->UAPSDEOSPLock);
-#endif /* UAPSD_SUPPORT */
-	for (i = 0; i < CFG_WIFI_RAM_BAND_NUM; i++)
-		NdisFreeSpinLock(&pAd->mpdu_blk_pool[i].lock);
-#ifdef GREENAP_SUPPORT
-	NdisFreeSpinLock(&pAd->ApCfg.greenap.lock);
-#endif /* GREENAP_SUPPORT */
-#if defined(MTK_HOSTAPD_SUPPORT) && defined(CONFIG_MAP_SUPPORT) && defined(MAP_R3)
-	NdisFreeSpinLock(&pAd->gas_frame_list_lock);
-#endif /* MTK_HOSTAPD_SUPPORT && CONFIG_MAP_SUPPORT && MAP_R3 */
-
-	if (pAd->iw_stats) {
-		os_free_mem(pAd->iw_stats);
-		pAd->iw_stats = NULL;
-	}
-
-	if (pAd->stats) {
-		os_free_mem(pAd->stats);
-		pAd->stats = NULL;
-	}
-#ifdef WIFI_DIAG
-	diag_ctrl_free(pAd);
-#endif
-#ifdef MT_MAC
-#ifdef CONFIG_AP_SUPPORT
-
-	if ((IS_HIF_TYPE(pAd, HIF_MT)) && (pAd->OpMode == OPMODE_AP)) {
-		BSS_STRUCT *pMbss;
-
-		pMbss = &pAd->ApCfg.MBSSID[MAIN_MBSSID];
-		ASSERT(pMbss);
-
-		if (pMbss)
-			bcn_buf_deinit(pAd, &pMbss->wdev);
-		else {
-			MTWF_DBG(pAd, DBG_CAT_INTF, CATINTF_DOWN, DBG_LVL_ERROR,
-				"func_dev is NULL!\n");
-			return;
-		}
-	}
-
-#endif
-#endif
-	RTMP_OS_FREE_TIMER(pAd);
-	RTMP_OS_FREE_LOCK(pAd);
-	RTMP_OS_FREE_TASKLET(pAd);
-	RTMP_OS_FREE_TASK(pAd);
-	RTMP_OS_FREE_SEM(pAd);
-	RTMP_OS_FREE_ATOMIC(pAd);
-	/*remove chipcap*/
-	hif_core_ops_unregister(pAd->hdev_ctrl, pAd->infType);
-	hdev_ctrl_exit(pAd);
-	physical_device_remove_mac_adapter(ph_dev->hw_dev, pAd);
-	RtmpOsVfree(pAd);
-
-	if (os_cookie)
-		os_free_mem(os_cookie);
-}
-
-
 #ifdef ETH_CONVERT_SUPPORT
 static inline BOOLEAN rtmp_clone_mac_snoop(
 	RTMP_ADAPTER *pAd,
@@ -1207,6 +853,48 @@ static inline BOOLEAN rtmp_clone_mac_snoop(
 }
 #endif /* ETH_CONVERT_SUPPORT */
 
+int AgentbssCopySendPkt(
+	RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	PNDIS_PACKET pPacket)
+{
+	UCHAR *pkt_va;
+
+	pkt_va = RTMP_GET_PKT_SRC_VA(pPacket);
+	if (MAC_ADDR_IS_GROUP(pkt_va)) {
+		UINT8 mld = 0;
+		UINT8 agent_bss = 0;
+		struct wifi_dev *wdev_list[BSS_MNGR_MAX_BAND_NUM] = {NULL};
+		PNDIS_PACKET pkt_list[BSS_MNGR_MAX_BAND_NUM] = {NULL};
+
+		ap_group_frame_sn(pAd, wdev, pPacket, &mld, &agent_bss, wdev_list, pkt_list);
+
+		if (mld) {
+			if (agent_bss) {
+				UINT8 i = 0;
+				struct _RTMP_ADAPTER *target_ad = NULL;
+				struct wifi_dev *target_wdev = NULL;
+				PNDIS_PACKET target_pkt = NULL;
+
+				for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
+					target_wdev = wdev_list[i];
+					target_pkt = pkt_list[i];
+					if (!target_wdev || !target_pkt)
+						continue;
+					target_ad = target_wdev->sys_handle;
+
+					wdev_tx_pkts((NDIS_HANDLE)target_ad, (PPNDIS_PACKET) &target_pkt, 1, target_wdev);
+				}
+			} else {
+				RELEASE_NDIS_PACKET(pAd, pPacket, NDIS_STATUS_SUCCESS);
+			}
+
+			return 1;
+		}
+	}
+	return 0;
+
+}
 
 int RTMPSendPackets(
 	IN NDIS_HANDLE dev_hnd,
@@ -1219,12 +907,23 @@ int RTMPSendPackets(
 	RTMP_ADAPTER *pAd;
 	PNDIS_PACKET pPacket = pkt_list[0];
 	struct tr_counter *tr_cnt = NULL;
+#ifdef FIPS_140_3_SUPPORT
+	struct sk_buff *pRxPktFips;
+	USHORT protocolChk = 0;
+#endif /* FIPS_140_3_SUPPORT */
+	UCHAR * pSrcBufVA;
+
+	if (!pPacket)
+		return 0;
 
 	if (!wdev->sys_handle) {
 		ASSERT(wdev->sys_handle);
 		return 0;
 	}
-
+#ifdef FIPS_140_3_SUPPORT
+	pRxPktFips = RTPKT_TO_OSPKT(pPacket);
+#endif /* FIPS_140_3_SUPPORT */
+	pSrcBufVA = GET_OS_PKT_DATAPTR(pPacket);
 	pAd = (RTMP_ADAPTER *)wdev->sys_handle;
 	INC_COUNTER64(pAd->WlanCounters.TransmitCountFrmOs);
 
@@ -1238,9 +937,6 @@ int RTMPSendPackets(
 	}
 #endif
 
-	if (!pPacket)
-		return 0;
-
 	/* drop zero-length packet to avoid tx hang */
 	if (pkt_total_len <= 14) {
 		tr_cnt = &pAd->tr_ctl.tr_cnt;
@@ -1249,6 +945,16 @@ int RTMPSendPackets(
 		tr_cnt->pkt_len_invalid++;
 		return 0;
 	}
+#ifdef FIPS_140_3_SUPPORT
+	protocolChk = ntohs(pRxPktFips->protocol);
+	if (protocolChk == ETH_TYPE_FIPS) {
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_INFO,
+				"FIPS 140-3 pkt from daemon!\n");
+		rx_data_from_mtkfipsd(pAd, pRxPktFips->data, pRxPktFips->len);
+		RELEASE_NDIS_PACKET(pAd, pPacket, NDIS_STATUS_SUCCESS);
+		return 0;
+	}
+#endif /* FIPS_140_3_SUPPORT */
 
 #ifdef VERIFICATION_MODE
 	if (pAd->veri_ctrl.verify_mode_on == VERIFY_ON) {
@@ -1274,272 +980,19 @@ int RTMPSendPackets(
 #endif /* ETH_CONVERT_SUPPORT */
 #endif /* CONFIG_STA_SUPPORT */
 	skb_orphan(pPacket);
+
+	/* 1905 daemon mc pkt need A4 send firstly, Then drop and
+		copy through non-agentbss and agentbss.
+		others, LLDP mc pkt also. */
+
+#ifdef A4_CONN
+	if (wdev->wdev_type == WDEV_TYPE_AP && is1905_LLDPMacAddr(pSrcBufVA))
+		a4_send_clone_pkt(pAd, wdev->func_idx, pPacket);
+#endif
+
+	if (AgentbssCopySendPkt(pAd, wdev, pPacket))
+		return 0;
+
 	return wdev_tx_pkts((NDIS_HANDLE)pAd, (PPNDIS_PACKET) & pPacket, 1, wdev);
-}
-
-#ifdef CONFIG_STA_SUPPORT
-/*
- * ========================================================================
- * Routine Description:
- *	Driver pre-Ioctl for STA.
- *
- * Arguments:
- *	pAdSrc			    - WLAN control block pointer
- *	pParm				- the IOCTL parameters
- *
- * Return Value:
- *	NDIS_STATUS_SUCCESS	- IOCTL OK
- *	Otherwise			- IOCTL fail
- *
- * ========================================================================
- */
-INT RTMP_STA_IoctlPrepare(RTMP_ADAPTER *pAd, VOID *pParm)
-{
-	RT_CMD_IOCTL_INTERFACE_CONFIG *pConfig = (RT_CMD_IOCTL_INTERFACE_CONFIG *)pParm;
-	POS_COOKIE pObj;
-	USHORT index;
-	INT	Status = NDIS_STATUS_SUCCESS;
-
-	pObj = (POS_COOKIE) pAd->OS_Cookie;
-
-	/* determine this ioctl command is coming from which interface. */
-	if (pConfig->priv_flags == INT_MAIN) {
-		pObj->ioctl_if_type = INT_MAIN;
-		pObj->ioctl_if = MAIN_MSTA_ID;
-	} else if (pConfig->priv_flags == INT_MSTA) {
-		pObj->ioctl_if_type = INT_MSTA;
-
-		if (strcmp(pConfig->name, RtmpOsGetNetDevName(pAd->net_dev)) != 0) { /* sample */
-			for (index = 0; index < MAX_MULTI_STA; index++) {
-				if (pAd->StaCfg[index].wdev.if_dev == pConfig->net_dev) {
-					pObj->ioctl_if = index;
-					break;
-				}
-			}
-
-			/* Interface not found! */
-			if (index == MAX_MULTI_STA)
-				return -ENETDOWN;
-		} else  /* ioctl command from I/F(ra0) */
-			pObj->ioctl_if = MAIN_MSTA_ID;
-	} else if (pConfig->priv_flags == INT_APCLI) {
-		pObj->ioctl_if_type = INT_APCLI;
-		pObj->ioctl_if = MAIN_MSTA_ID;
-	} else
-		return -EOPNOTSUPP;
-
-	pConfig->interface_idx = pObj->ioctl_if;
-	return Status;
-}
-
-#endif
-
-#ifdef CONFIG_AP_SUPPORT
-/*
- * ========================================================================
- * Routine Description:
- *	Driver pre-Ioctl for AP.
- *
- * Arguments:
- *	pAdSrc			- WLAN control block pointer
- *	pCB				- the IOCTL parameters
- *
- * Return Value:
- *	NDIS_STATUS_SUCCESS	- IOCTL OK
- *	Otherwise			- IOCTL fail
- * ========================================================================
- */
-INT RTMP_AP_IoctlPrepare(RTMP_ADAPTER *pAd, VOID *pCB)
-{
-	RT_CMD_AP_IOCTL_CONFIG *pConfig = (RT_CMD_AP_IOCTL_CONFIG *)pCB;
-	POS_COOKIE pObj;
-	USHORT index;
-	INT	Status = NDIS_STATUS_SUCCESS;
-	RTMP_STRING *buffer = NULL;
-
-	pObj = (POS_COOKIE) pAd->OS_Cookie;
-
-	if ((pConfig->priv_flags == INT_MAIN) && !RTMP_TEST_FLAG(pAd, fRTMP_ADAPTER_INTERRUPT_REGISTER_TO_OS)) {
-		if (pConfig->pCmdData == NULL)
-			return Status;
-
-		if (RtPrivIoctlSetVal() == pConfig->CmdId_RTPRIV_IOCTL_SET) {
-			os_alloc_mem(pAd, (UCHAR **)&buffer, pConfig->cmd_data_len + 1);
-
-			if (buffer == NULL)
-				return -ENOMEM;
-
-			if (copy_from_user(buffer, pConfig->pCmdData, pConfig->cmd_data_len))
-				Status = -EFAULT;
-			/* Play safe -
-			 * take care of a situation in which user-space didn't NULL terminate
-			 */
-			buffer[pConfig->cmd_data_len] = 0;
-			if (TRUE
-#ifdef CONFIG_APSTA_MIXED_SUPPORT
-				&& ((pConfig->cmd_data_len <= (strlen("OpMode") + 1))
-					&& (strstr(buffer, "OpMode") == NULL))
-#endif /* CONFIG_APSTA_MIXED_SUPPORT */
-#ifdef SINGLE_SKU
-				&& (strstr(buffer, "ModuleTxpower") == NULL)
-#endif /* SINGLE_SKU */
-			) {
-				Status = -ENETDOWN;
-			}
-
-			os_free_mem(buffer);
-			if (Status != NDIS_STATUS_SUCCESS)
-				return Status;
-		} else
-			return -ENETDOWN;
-	}
-
-	pObj->pSecConfig = NULL;
-
-	/* determine this ioctl command is coming from which interface. */
-	if (pConfig->priv_flags == INT_MAIN) {
-		pObj->ioctl_if_type = INT_MAIN;
-		pObj->ioctl_if = MAIN_MBSSID;
-		pObj->pSecConfig = &pAd->ApCfg.MBSSID[pObj->ioctl_if].wdev.SecConfig;
-	} else if (pConfig->priv_flags == INT_MBSSID) {
-		pObj->ioctl_if_type = INT_MBSSID;
-
-		if (strcmp(pConfig->name, RtmpOsGetNetDevName(pAd->net_dev)) != 0) { /* sample */
-			for (index = 1; index < pAd->ApCfg.BssidNum; index++) {
-				if (pAd->ApCfg.MBSSID[index].wdev.if_dev == pConfig->net_dev) {
-					pObj->ioctl_if = index;
-					pObj->pSecConfig = &pAd->ApCfg.MBSSID[index].wdev.SecConfig;
-					break;
-				}
-#ifdef CONFIG_VLAN_GTK_SUPPORT
-				else if (CFG80211_MatchVlandev(&pAd->ApCfg.MBSSID[index].wdev, pConfig->net_dev)) {
-					pObj->ioctl_if = index;
-					pObj->pSecConfig = &pAd->ApCfg.MBSSID[index].wdev.SecConfig;
-					break;
-				}
-#endif
-			}
-
-			/* Interface not found! */
-			if (index == pAd->ApCfg.BssidNum)
-				return -ENETDOWN;
-		} else  /* ioctl command from I/F(ra0) */
-			pObj->ioctl_if = MAIN_MBSSID;
-
-		MBSS_MR_APIDX_SANITY_CHECK(pAd, pObj->ioctl_if);
-	}
-
-#ifdef WDS_SUPPORT
-	else if (pConfig->priv_flags == INT_WDS) {
-		pObj->ioctl_if_type = INT_WDS;
-
-		for (index = 0; index < MAX_WDS_ENTRY; index++) {
-			if (pAd->WdsTab.WdsEntry[index].wdev.if_dev == pConfig->net_dev) {
-				pObj->ioctl_if = index;
-				pObj->pSecConfig = &pAd->WdsTab.WdsEntry[index].wdev.SecConfig;
-				break;
-			}
-
-			if (index == MAX_WDS_ENTRY) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
-					"can not find wds I/F\n");
-				return -ENETDOWN;
-			}
-		}
-	}
-
-#endif /* WDS_SUPPORT */
-#ifdef APCLI_SUPPORT
-	else if (pConfig->priv_flags == INT_APCLI) {
-		pObj->ioctl_if_type = INT_APCLI;
-
-		for (index = 0; index < MAX_APCLI_NUM; index++) {
-			if (pAd->StaCfg[index].wdev.if_dev == pConfig->net_dev) {
-				pObj->ioctl_if = index;
-				pObj->pSecConfig = &pAd->StaCfg[index].wdev.SecConfig;
-				break;
-			}
-
-			if (index == MAX_APCLI_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
-					"can not find Apcli I/F\n");
-				return -ENETDOWN;
-			}
-		}
-
-		APCLI_MR_APIDX_SANITY_CHECK(pObj->ioctl_if);
-	}
-
-#endif /* APCLI_SUPPORT */
-	else
-		return -EOPNOTSUPP;
-
-	pConfig->apidx = pObj->ioctl_if;
-	return Status;
-}
-
-
-VOID AP_E2PROM_IOCTL_PostCtrl(
-	IN	RTMP_IOCTL_INPUT_STRUCT * wrq,
-	IN	RTMP_STRING *msg)
-{
-	UCHAR *p = NULL;
-	UINT32 offset = 0, len = 0;
-
-	wrq->u.data.length = strlen(msg);
-
-	if (wrq->u.data.length >= 4095) {
-		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-			"length more than iwpriv buffer size 4096");
-		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-			", change from length:%d to 4095\n  print from driver directly\n\n",
-			wrq->u.data.length);
-		p = msg;
-		len = wrq->u.data.length;
-
-		while (len) {
-			MTWF_PRINT("%c", p[offset]);
-			len--;
-			offset++;
-		}
-		wrq->u.data.length = 4095;
-	} else if (copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length))
-		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-			"%s: copy_to_user() fail, length:%d\n",
-			__func__, wrq->u.data.length);
-}
-
-
-VOID IAPP_L2_UpdatePostCtrl(RTMP_ADAPTER *pAd, UINT8 *mac_p, INT wdev_idx)
-{
-}
-#endif /* CONFIG_AP_SUPPORT */
-
-void RTMPSetPacketDestType(PNDIS_PACKET pPacket)
-{
-	struct sk_buff *skb = RTPKT_TO_OSPKT(pPacket);
-	struct net_device *net_dev = skb->dev;
-	struct ethhdr *eth = (struct ethhdr *)skb->data;
-
-	if (unlikely(eth->h_dest[0] & 0x1)) {
-		if (ether_addr_equal(eth->h_dest, net_dev->broadcast))
-			skb->pkt_type = PACKET_BROADCAST;
-		else
-			skb->pkt_type = PACKET_MULTICAST;
-	}
-}
-
-void RTMPSetPacketProtocol(
-	PNDIS_PACKET pPacket,
-	UCHAR *pHeader,
-	UINT HeaderLen)
-{
-	struct sk_buff *skb = RTPKT_TO_OSPKT(pPacket);
-	struct ethhdr *eth = (struct ethhdr *)pHeader;
-
-	if (!skb || !eth || HeaderLen < ETH_HLEN)
-		return;
-
-	skb->protocol = eth->h_proto;
 }
 

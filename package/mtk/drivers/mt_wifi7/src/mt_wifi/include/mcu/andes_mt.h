@@ -238,6 +238,8 @@ VOID EventRxvHandler(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length);
 VOID EventRxFeCompHandler(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length);
 VOID EventRxvReport(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length);
 VOID EventTxPowerAllRatePowerShowInfo(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length);
+VOID EventTxPowerLegacyOfdmDupShowInfo(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length);
+VOID EventTxPowerSingleSkuShowInfo(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length);
 VOID event_ecc_result(struct _RTMP_ADAPTER *ad, UINT8 *data, UINT32 length);
 NTSTATUS EventTxvBbpPowerInfo(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length);
 #if defined(RLM_CAL_CACHE_SUPPORT) || defined(PRE_CAL_TRX_SET2_SUPPORT)

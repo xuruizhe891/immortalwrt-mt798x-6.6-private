@@ -204,8 +204,6 @@ s_int32 mt_serv_set_channel(struct service_test *serv_test);
 s_int32 mt_serv_set_tx_content(struct service_test *serv_test);
 s_int32 mt_serv_set_tx_path(struct service_test *serv_test);
 s_int32 mt_serv_set_rx_path(struct service_test *serv_test);
-s_int32 mt_serv_submit_tx(struct service_test *serv_test);
-s_int32 mt_serv_revert_tx(struct service_test *serv_test);
 s_int32 mt_serv_start_tx(struct service_test *serv_test);
 s_int32 mt_serv_stop_tx(struct service_test *serv_test);
 s_int32 mt_serv_start_rx(struct service_test *serv_test);
@@ -224,6 +222,7 @@ s_int32 mt_serv_dpd_prek_dump_6g(struct service_test *serv_test);
 s_int32 mt_serv_dpd_prek_6g(struct service_test *serv_test);
 s_int32 mt_serv_dpd_prek_5g(struct service_test *serv_test);
 s_int32 mt_serv_dpd_prek_2g(struct service_test *serv_test);
+s_int32 mt_serv_dpd_prek_2g_ext(struct service_test *serv_test);
 s_int32 mt_serv_dpd_prek(struct service_test *serv_test);
 s_int32 mt_serv_set_freq_offset(
 	struct service_test *serv_test, u_int32 type,
@@ -512,4 +511,6 @@ s_int32 mt_serv_get_rx_sw_count(
 s_int32 mt_serv_get_serv_test_by_band(
 	struct service_test **serv_test,
 	u_int32 band_idx);
+s_int32 mt_serv_listmode_cmd(struct service_test *serv_test,
+	u_int8 *para, u_int16 para_len, u_int32 *rsp_len, void *rsp_data);
 #endif /* __SERVICE_TEST_H__ */

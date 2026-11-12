@@ -4,16 +4,13 @@ ifeq ($(CONFIG_ATE_SUPPORT),y)
 
 obj_ate += \
 	$(ATE_PATH)/ate_agent.o
-#	$(ATE_PATH)/mt_mac/mt_testmode.o\
 
 ifeq ($(CONFIG_MT_FMAC),y)
-obj_ate += \
-#	$(ATE_PATH)/mt_mac/mt_testmode_fmac.o
+obj_ate +=
 endif
 
 ifeq ($(CONFIG_MT_BMAC),y)
-obj_ate += \
-#	$(ATE_PATH)/mt_mac/mt_testmode_bmac.o
+obj_ate +=
 endif
 
 ########################################################
@@ -28,7 +25,6 @@ obj_ate += \
 	$(SERV_DIR)/glue/hal/logan/operation_logan.o\
 	$(SERV_DIR)/glue/osal/logan/net_adaption_logan.o\
 	$(SERV_DIR)/glue/osal/logan/sys_adaption_logan.o
-#	$(SERV_DIR)/service/test_engine.o
 endif
 
 endif

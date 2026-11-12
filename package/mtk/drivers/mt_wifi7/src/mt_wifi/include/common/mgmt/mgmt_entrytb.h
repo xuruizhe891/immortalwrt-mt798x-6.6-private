@@ -126,6 +126,19 @@ enum support_mode {
 	EHT_6G_SUPPORT = (1 << 8),
 };
 
+#define IS_MLO_LR_DEL_LINK(_Flag) \
+	((_Flag & MLO_LR_DEL_LINK_FLAG) == MLO_LR_DEL_LINK_FLAG)
+
+#define IS_MLO_CFG80211_EVENT_ALLOW(_Flag) \
+	((_Flag & MLO_NO_CFG80211_EVENT_FLAG) != MLO_NO_CFG80211_EVENT_FLAG)
+
+enum delete_flag {
+	NO_FLAG = 0,
+	/* LR is for MLO Link request */
+	MLO_LR_DEL_LINK_FLAG = BIT(0),
+	MLO_NO_CFG80211_EVENT_FLAG = BIT(1),
+};
+
 struct caps_info {
 	struct ampdu_caps ampdu;
 	struct stbc_caps stbc;
@@ -289,11 +302,6 @@ typedef struct _MAC_TABLE_ENTRY {
 	UCHAR func_tb_idx;
 	UCHAR apidx;		/* MBSS number */
 
-	BOOLEAN isRalink;
-	/* Flag if this is Atheros chip that has IOT problem.
-	   We need to turn on RTS/CTS protection. */
-	BOOLEAN bIAmBadAtheros;
-
 #ifdef MBO_SUPPORT
 	BOOLEAN bIndicateNPC;
 	BOOLEAN bIndicateCDC;
@@ -303,6 +311,7 @@ typedef struct _MAC_TABLE_ENTRY {
 	MBO_STA_CH_PREF_CDC_INFO MboStaInfoCDC;
 	BOOLEAN is_mbo_bndstr_sta;
 #endif /* MBO_SUPPORT */
+	BOOLEAN BTMSent;
 #ifdef A4_CONN
 	UCHAR	a4_entry;		/* Determine if this entry act which A4 role */
 	BOOLEAN roaming_entry;
@@ -319,7 +328,7 @@ typedef struct _MAC_TABLE_ENTRY {
 #ifdef RADIUS_MAC_AUTH_SUPPORT
 	BOOLEAN bAllowTraffic;
 #endif
-
+	BOOLEAN isIPhone;
 #ifdef MWDS
 	UCHAR	MWDSEntry;		/* Determine if this entry act which MWDS role */
 	BOOLEAN bSupportMWDS;	/* Determine If own MWDS capability */
@@ -344,8 +353,14 @@ typedef struct _MAC_TABLE_ENTRY {
 	SST Sst;
 	AUTH_STATE AuthState;	/* for SHARED KEY authentication state machine used only */
 
+
 	/* Rx status related parameters */
 	RSSI_SAMPLE RssiSample;
+#ifdef LP_SUPPORT
+	UINT32 rssi_1rpd_hit_cnt;
+	UINT8 rssi_1rpd_triggered;
+#endif /* LP_SUPPORT */
+
 #ifdef RT_CFG80211_SUPPORT
 #endif
 	UINT32 LastTxRate;
@@ -354,9 +369,6 @@ typedef struct _MAC_TABLE_ENTRY {
 	UINT32 map_LastTxRate;
 	UINT32 map_LastRxRate;
 #endif
-	SHORT freqOffset;		/* Last RXWI FOFFSET */
-	SHORT freqOffsetValid;	/* Set when freqOffset field has been updated */
-
 #ifdef AIR_MONITOR
 	UCHAR mnt_idx;
 	UCHAR mnt_band;
@@ -366,6 +378,9 @@ typedef struct _MAC_TABLE_ENTRY {
 	/* WPA/WPA2 4-way database */
 	UCHAR EnqueueEapolStartTimerRunning;	/* Enqueue EAPoL-Start for triggering EAP SM */
 	struct _SECURITY_CONFIG SecConfig;
+#ifdef ZERO_HANDOFF_ROAMING
+	UCHAR zero_handoff_grouopkey_send_flag;
+#endif
 	UCHAR RSNIE_Len;
 	UCHAR RSN_IE[MAX_LEN_OF_RSNIE];
 	UCHAR CMTimerRunning;
@@ -377,16 +392,11 @@ typedef struct _MAC_TABLE_ENTRY {
 #if defined(DFS_VENDOR10_CUSTOM_FEATURE) || defined(CCN34_SPLIT_MAC_SUPPORT)
 	ULONG LastRxTimeCount;
 #endif
-#ifdef CCN67_BS_SUPPORT
-	BOOLEAN ProbeWithhold;
-#endif
 	ULONG sleep_from;
 	ULONG AssocDeadLine;
 	UINT16 StationKeepAliveCount;	/* unit: second */
 	USHORT CapabilityInfo;
 	UCHAR PsMode;
-	UCHAR FlgPsModeIsWakeForAWhile; /* wake up for a while until a condition */
-	UCHAR VirtualTimeout; /* peer power save virtual timeout */
 
 #ifdef WDS_SUPPORT
 	BOOLEAN LockEntryTx;	/* TRUE = block to WDS Entry traffic, FALSE = not. */
@@ -401,8 +411,8 @@ typedef struct _MAC_TABLE_ENTRY {
 
 	UINT32 StaConnectTime;	/* the live time of this station since associated with AP */
 	UINT32 StaIdleTimeout;	/* idle timeout per entry */
-	BOOLEAN sta_force_keep;
 	UINT64	assoc_at;  /* the boot time of associated with AP */
+	BOOLEAN sta_force_keep;
 
 #ifdef UAPSD_SUPPORT
 	/* these UAPSD states are used on the fly */
@@ -412,31 +422,8 @@ typedef struct _MAC_TABLE_ENTRY {
 
 
 	UCHAR MaxSPLength;
-
-	BOOLEAN bAPSDAllAC;	/* 1: all AC are delivery-enabled U-APSD */
-
-	struct _QUEUE_HEADER UAPSDQueue[WMM_NUM_OF_AC];	/* queue for each U-APSD */
-	USHORT UAPSDQIdleCount;	/* U-APSD queue timeout */
-
-	struct _QUEUE_ENTRY *pUAPSDEOSPFrame;	/* the last U-APSD frame */
-	USHORT UAPSDTxNum;	/* total U-APSD frame number */
-	BOOLEAN bAPSDFlagEOSPOK;	/* 1: EOSP frame is tx by ASIC */
-	BOOLEAN bAPSDFlagSPStart;	/* 1: SP is started */
-
-	/* need to use unsigned long, because time parameters in OS is defined as
-	   unsigned long */
-	unsigned long UAPSDTimeStampLast;	/* unit: 1000000/OS_HZ */
-	BOOLEAN bAPSDFlagSpRoughUse;	/* 1: use rough SP (default: accurate) */
-
-	/* we will set the flag when PS-poll frame is received and
-	   clear it when statistics handle.
-	   if the flag is set when PS-poll frame is received then calling
-	   statistics handler to clear it. */
-	BOOLEAN bAPSDFlagLegacySent;	/* 1: Legacy PS sent but yet statistics handle */
-
 #endif /* UAPSD_SUPPORT */
 
-	UINT FIFOCount;
 	UINT DebugFIFOCount;
 	UINT DebugTxCount;
 
@@ -447,26 +434,26 @@ typedef struct _MAC_TABLE_ENTRY {
 
 	BOOLEAN bAutoTxRateSwitch;
 	UCHAR CurrTxRate;
-	UCHAR CurrTxRateIndex;
-	UCHAR lastRateIdx;
+#ifdef RATE_ADAPT_AGBS_SUPPORT
 	UCHAR *pTable;	/* Pointer to this entry's Tx Rate Table */
+#endif /* RATE_ADAPT_AGBS_SUPPORT */
 #ifdef ANDLINK_FEATURE_SUPPORT
 	UINT	ipaddr; /* In network order */
 	UCHAR ipv6addr[16];/*IPV6 support*/
 	RTMP_STRING hostname[32];/*device host name*/
 #endif
 
-	/* to record the each TX rate's quality. 0 is best, the bigger the worse. */
+
+/*
+	// to record the each TX rate's quality. 0 is best, the bigger the worse.
 	USHORT TxQuality[MAX_TX_RATE_INDEX + 1];
 	BOOLEAN fLastSecAccordingRSSI;
-	UCHAR LastSecTxRateChangeAction; /* 0: no change, 1:rate UP, 2:rate down */
-	CHAR LastTimeTxRateChangeAction; /* Keep last time value of LastSecTxRateChangeAction */
-	ULONG LastTxOkCount; /* TxSuccess count in last Rate Adaptation interval */
-	UCHAR LastTxPER;	/* Tx PER in last Rate Adaptation interval */
+	UCHAR LastSecTxRateChangeAction; // 0: no change, 1:rate UP, 2:rate down
+	CHAR LastTimeTxRateChangeAction; // Keep last time value of LastSecTxRateChangeAction
+	ULONG LastTxOkCount; // TxSuccess count in last Rate Adaptation interval
 	UCHAR PER[MAX_TX_RATE_INDEX + 1];
-	UINT32 CurrTxRateStableTime;	/* # of second in current TX rate */
-	UCHAR TxRateUpPenalty;	/* extra # of second penalty due to last unstable condition */
-
+	UCHAR TxRateUpPenalty;	// extra # of second penalty due to last unstable condition
+*/
 	BOOLEAN fgGband256QAMSupport;
 	UCHAR SupportRateMode; /* 1: CCK 2:OFDM 4: HT, 8:VHT */
 	UINT8 SupportCCKMCS;
@@ -502,7 +489,7 @@ typedef struct _MAC_TABLE_ENTRY {
 #ifdef TXBF_SUPPORT
 	UCHAR		eTxBfEnCond;
 	UCHAR		iTxBfEn;
-	COUNTER_TXBF TxBFCounters;		/* TxBF Statistics */
+	RT_COUNTER_TXBF TxBFCounters;		/* TxBF Statistics */
 #ifdef MT_MAC
 	VENDOR_BF_SETTING rStaBfRecVendorUpdate;
 	TXBF_PFMU_STA_INFO rStaRecBf;
@@ -525,7 +512,6 @@ typedef struct _MAC_TABLE_ENTRY {
 	UINT32 OneSecRxLGICount;		/* unicast-to-me Long GI count */
 	UINT32 OneSecRxSGICount;		/* unicast-to-me Short GI count */
 	UINT32 ContinueTxFailCnt;
-	ULONG TimeStamp_toTxRing;
 
 	/*==================================================== */
 	EXT_CAP_INFO_ELEMENT ext_cap;
@@ -563,11 +549,6 @@ typedef struct _MAC_TABLE_ENTRY {
 
 	BOOLEAN bWscCapable;
 	UCHAR Receive_EapolStart_EapRspId;
-
-	UINT32 TXMCSExpected[MAX_MCS_SET];
-	UINT32 TXMCSSuccessful[MAX_MCS_SET];
-	UINT32 TXMCSFailed[MAX_MCS_SET];
-	UINT32 TXMCSAutoFallBack[MAX_MCS_SET][MAX_MCS_SET];
 
 #ifdef CONFIG_STA_SUPPORT
 	ULONG LastBeaconRxTime;
@@ -620,8 +601,8 @@ typedef struct _MAC_TABLE_ENTRY {
 #ifdef MAP_R2
 	UCHAR profile;
 #endif
-	UINT32 TxBytesMAP;
-	UINT32 RxBytesMAP;
+	UINT64 TxBytesMAP;
+	UINT64 RxBytesMAP;
 	UINT16 DisconnectReason;
 #endif
 	UINT32 TxRxTime[4][2];
@@ -664,11 +645,13 @@ typedef struct _MAC_TABLE_ENTRY {
 #ifdef WIFI_IAP_STA_DUMP_FEATURE
 	UINT32 TxFailCountByWtbl;/*tx fail total count, updated per sec*/
 #endif/*WIFI_IAP_STA_DUMP_FEATURE*/
-#endif
+	LARGE_INTEGER RxRetryPktCount;
+#endif /* TXRX_STAT_SUPPORT */
 #endif /* CONFIG_AP_SUPPORT */
 	UINT64 TxBytes;
 	UINT64 RxBytes;
 	UINT64 TxFailCount;
+	UINT64 RxFailCount;
 
 	ULONG OneSecTxBytes;
 	ULONG OneSecRxBytes;
@@ -705,15 +688,12 @@ typedef struct _MAC_TABLE_ENTRY {
 #ifdef RX_COUNT_DETECT
 	ULONG one_sec_rx_pkts;
 #endif /* RX_COUNT_DETECT */
-#ifdef VOW_SUPPORT
-	UINT mcliTcpCnt;
-	UINT mcliTcpAckCnt;
-#endif /* VOW_SUPPORT */
 #if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_WPA3_SUPPORT)
 	IE_LISTS *ie_list;
+	BOOLEAN res_enable;
 #endif
 #ifdef RT_CFG80211_SUPPORT
-	MLME_QUEUE_ELEM Elem_for_hostapd_owe;
+	struct _MLME_QUEUE_ELEM *Elem_for_hostapd_owe;
 #endif
 #ifdef DABS_QOS
 	unsigned short qos_tbl_idx[8];
@@ -732,15 +712,19 @@ typedef struct _MAC_TABLE_ENTRY {
 #ifdef EAP_STATS_SUPPORT
 	UINT32	tx_latency_min;
 	UINT32	tx_latency_max;
-	UINT32	tx_latency_avg;
+	UINT64	tx_latency_avg;
 #ifdef EAP_ENHANCE_STATS_SUPPORT
 	UINT32	air_latency_min;
 	UINT32	air_latency_max;
-	UINT32	air_latency_avg;
+	UINT64	air_latency_avg;
 	UINT8	tx_cnt_min;
 	UINT8	tx_cnt_max;
-	UINT8	tx_cnt_avg;
+	UINT64	tx_cnt_avg;
 #endif /* EAP_ENHANCE_STATS_SUPPORT */
+	UINT64 tx_pkt_num;
+	UINT64 tx_pkt_ret[16];
+	UINT64 tx_pkt_ret_dly_avg[16];
+	UINT64 tx_pkt_hist[16];
 	struct tx_stats_monitor txm;
 #endif
 	ULONG ChannelQuality;	/* 0..100, Channel Quality Indication for Roaming */
@@ -802,11 +786,10 @@ typedef struct _MAC_TABLE_ENTRY {
 	StaActivityItem tx_state;			  /* Station's tx state record */
 	StaActivityItem rx_state;			  /* Station's rx state record */
 #endif /* WH_EVENT_NOTIFIER */
-	UINT16 DISABLE_PN_CHK;
-	ULONG PNChkFailCnt;
-#ifdef GN_MIXMODE_SUPPORT
 	BOOLEAN FlgIs11bSta;
-#endif /*GN_MIXMODE_SUPPORT*/
+	UINT8 DisPNChk;
+	ULONG PNChkFailCnt;
+	UINT64 LastRxPN;
 #ifdef PN_UC_REPLAY_DETECTION_SUPPORT
 	UINT64 CCMP_UC_PN[NUM_OF_TID];
 #endif /* PN_UC_REPLAY_DETECTION_SUPPORT */
@@ -920,10 +903,22 @@ typedef struct _MAC_TABLE_ENTRY {
 	ULONG current_reassc_time;
 	UCHAR current_reassoc_mac[MAC_ADDR_LEN];
 #endif /* MAP_R6 */
+#ifdef MAP_R6
+	ULONG current_assoc_time;
+	UCHAR current_assoc_mac[MAC_ADDR_LEN];
+#endif /* MAP_R6 */
+#endif
+#ifdef ZERO_HANDOFF_ROAMING
+	bool is_vbss_entry;
+	bool stop_tx;
+	ULONG stop_tx_cnt;
+	ULONG buffered_tx_cnt;
+	UCHAR roam_stat;
 #endif
 } MAC_TABLE_ENTRY, *PMAC_TABLE_ENTRY;
 
 struct mld_mac_table_entry_t {
+	UINT8 DisPNChk;
 };
 
 struct mld_entry_ext_t {
@@ -992,7 +987,7 @@ typedef enum _MAC_ENT_STATUS_ {
 typedef struct _MAC_TABLE {
 	MAC_TABLE_ENTRY * Hash[HASH_TABLE_SIZE];
 	MAC_TABLE_ENTRY *Content;/*[MAX_LEN_OF_MAC_TABLE];*/
-	struct mld_entry_ext_t *mld_entry_ext; /*[MLD_STA_MAX_NUM]*/
+	struct mld_entry_ext_t *mld_entry_ext; /**/
 
 	/*
 		Be care in mgmt_entrytb.c  MacTableReset() will NdisZeroMemory(&pAd->MacTab.Size,
@@ -1000,9 +995,6 @@ typedef struct _MAC_TABLE {
 		above need to be backup, klock's warnnig @118489 should be mark as not an issue.
 	*/
 	UINT16 Size;
-#ifdef CCN67_BS_SUPPORT
-	UINT16 ClientCount;
-#endif
 	struct _QUEUE_HEADER McastPsQueue;
 	ULONG PsQIdleCount;
 	MAC_ENT_STATUS sta_status;
@@ -1034,6 +1026,7 @@ typedef struct _MAC_TABLE {
 
 
 	USHORT MsduLifeTime; /* life time for PS packet */
+	UINT16 MaxToken[MAX_BAND_NUM];
 } MAC_TABLE, *PMAC_TABLE;
 
 

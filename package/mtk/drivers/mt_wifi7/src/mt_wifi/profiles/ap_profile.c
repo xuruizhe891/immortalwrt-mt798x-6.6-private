@@ -34,6 +34,7 @@ void rtmp_read_acl_parms_from_file(
 	BOOLEAN		isDuplicate = FALSE;
 	int ret;
 	struct _BSS_STRUCT *mbss;
+	u8 acl_length = 12; /* default validated length */
 
 	memset(macAddress, 0, MAC_ADDR_LEN);
 
@@ -51,15 +52,18 @@ void rtmp_read_acl_parms_from_file(
 			switch (os_str_tol(tmpbuf, 0, 10)) {
 			case 1: /* Allow All, and the AccessControlList is positive now.*/
 				mbss->AccessControlList.Policy = 1;
+				mbss->AccessControlList.mlo_policy = 1;
 				break;
 
 			case 2: /* Reject All, and the AccessControlList is negative now.*/
 				mbss->AccessControlList.Policy = 2;
+				mbss->AccessControlList.mlo_policy = 2;
 				break;
 
 			case 0: /* Disable, don't care the AccessControlList.*/
 			default:
 				mbss->AccessControlList.Policy = 0;
+				mbss->AccessControlList.mlo_policy = 0;
 				break;
 			}
 
@@ -121,6 +125,8 @@ void rtmp_read_acl_parms_from_file(
 					NdisMoveMemory(
 						mbss->AccessControlList.Entry[acl_idx].Addr,
 						macAddress, MAC_ADDR_LEN);
+					/* sync validated length */
+					mbss->AccessControlList.Entry[acl_idx].AddrLength = acl_length;
 				}
 			}
 
@@ -798,7 +804,7 @@ VOID rtmp_read_wds_from_file(RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf, RTMP_STRING
 		UINT32 end_idx = MAX_WDS_ENTRY;
 
 		if (kstrtol(tmpbuf, 10, &value))
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WDS, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WDS, DBG_LVL_INFO,
 				"invalid input(=%s)\n", tmpbuf);
 		else {
 			switch (value) {
@@ -994,7 +1000,6 @@ static void rtmp_read_mld_group_idx_from_file(
 	CHAR *macptr;
 	u8 mld_grp;
 	BSS_STRUCT *pMbss = NULL;
-	struct wifi_dev *wdev = NULL;
 
 	for (i = 0, macptr = rstrtok(Buffer, ";"); macptr;
 			macptr = rstrtok(NULL, ";"), i++) {
@@ -1005,23 +1010,17 @@ static void rtmp_read_mld_group_idx_from_file(
 				break;
 
 			pMbss = &pAd->ApCfg.MBSSID[i];
-			wdev = &pAd->ApCfg.MBSSID[PF_TO_BSS_IDX(pAd, i)].wdev;
+
 			if ((mld_grp < BMGR_MAX_MLD_GRP_CNT) && (mld_grp != BMGR_INVALID_MLD_GRP)) {
 				pMbss->mld_grp_idx = mld_grp;
 				pMbss->mld_grp_by_cfg = TRUE;
 				pMbss->unique_mld_addr_enable = TRUE;
-                                if (mld_grp != 1) 
-                                        wdev->ap_mlo_disable = TRUE;
-                                else
-                                        wdev->ap_mlo_disable = FALSE;
-				MTWF_PRINT("BSS%d mld_grp_idx=%d AP_MLO_DISABLE =%d\n",
-					i, pMbss->mld_grp_idx,wdev->ap_mlo_disable);
+				wlan_config_set_crit_upd_mode(&pMbss->wdev, CRIT_UPD_MODE_FLAG_FW_CMD_ONLY);
+				MTWF_PRINT("BSS%d mld_grp_idx=%d\n",
+					i, pMbss->mld_grp_idx);
 			} else
-			{	
-				wdev->ap_mlo_disable = TRUE;
 				MTWF_PRINT("INVALID mld_grp_idx: %d (larger than max=%d)\n",
 					mld_grp, MAX_MLD_GROUP_NUM);
-			}
 		}
 	}
 }
@@ -1041,6 +1040,7 @@ static void rtmp_reset_mld_group(
 			COPY_MAC_ADDR(pMbss->pf_mld_addr, ZERO_MAC_ADDR);
 			pMbss->unique_mld_addr_enable = FALSE;
 			COPY_MAC_ADDR(pMbss->multilink_mld_addr, ZERO_MAC_ADDR);
+			wlan_config_set_crit_upd_mode(&pMbss->wdev, CRIT_UPD_MODE_FLAG_FW_CMD_ONLY);
 		}
 	}
 }
@@ -1156,6 +1156,27 @@ void read_ap_eht_config_from_file(
 				MTWF_PRINT("Line.%d - AP Band%d(MBSS%d) ==> ",
 					__LINE__, band_idx, idx);
 				wlan_config_set_nsep_priority_access(
+					wdev, (u8)value);
+			}
+		}
+	}
+	if (RTMPGetKeyParameter("EHT_ApNsepUnsolicitedRsp", tmpbuf,
+			MAX_PARAMETER_LEN, pBuffer, TRUE)) {
+
+		for (idx = 0, macptr = rstrtok(tmpbuf, ";");
+			(macptr && idx < pAd->ApCfg.BssidNum);
+			macptr = rstrtok(NULL, ";"), idx++) {
+			wdev = &pAd->ApCfg.MBSSID[idx].wdev;
+			if (kstrtol(macptr, 10, &value))
+				MTWF_PRINT("Line.%d - AP Band%d(MBSS%d): error input(=%s)\n",
+					__LINE__,
+					band_idx,
+					idx,
+					macptr);
+			else {
+				MTWF_PRINT("Line.%d - AP Band%d(MBSS%d) ==> ",
+					__LINE__, band_idx, idx);
+				wlan_config_set_nsep_unsolicited_response(
 					wdev, (u8)value);
 			}
 		}
@@ -1557,6 +1578,32 @@ void read_ap_eht_config_from_file(
 			}
 		}
 	}
+	if (RTMPGetKeyParameter("EHT_ApCritUpdMode", tmpbuf,
+			MAX_PARAMETER_LEN, pBuffer, TRUE)) {
+
+		for (idx = 0, macptr = rstrtok(tmpbuf, ";");
+			(macptr && idx < pAd->ApCfg.BssidNum);
+			macptr = rstrtok(NULL, ";"), idx++) {
+			wdev = &pAd->ApCfg.MBSSID[idx].wdev;
+			if (kstrtol(macptr, 10, &value))
+				MTWF_PRINT("Line.%d - AP Band%d(MBSS%d): CuMode error input(=%s)\n",
+					__LINE__,
+					band_idx,
+					idx,
+					macptr);
+			else {
+				// MTWF_PRINT("Line.%d - AP Band%d(MBSS%d) ==> ",
+				//	__LINE__, band_idx, idx);
+				wlan_config_set_crit_upd_mode(
+					wdev, (u8)value);
+			}
+		}
+	}
+	if (RTMPGetKeyParameter("DisableSingleMLIE", tmpbuf, 10, pBuffer, TRUE)) {
+		pAd->CommonCfg.DisableSingleMLIE = os_str_tol(tmpbuf, 0, 10);
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+			"DisableSingleMLIE = %d\n", pAd->CommonCfg.DisableSingleMLIE);
+	}
 #ifdef CONFIG_STA_SUPPORT
 	if (RTMPGetKeyParameter("EHT_ApcliT2lmNegoSupport", tmpbuf,
 			MAX_PARAMETER_LEN, pBuffer, TRUE)) {
@@ -1627,8 +1674,6 @@ void rtmp_read_vow_parms_from_file(
 				break;
 
 			pAd->vow_bss_cfg[i].at_on =  os_str_tol(ptok, 0, 10) != 0 ? TRUE : FALSE;
-			pAd->vow_bss_cfg[i].group_table_idx = i;
-			pAd->bss_group.bw_group_idx[i] = i;
 			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 				"BSS(%d) VOW_Airtime_Ctrl_En --> %d\n",
 					 i, pAd->vow_bss_cfg[i].at_on);
@@ -1645,8 +1690,6 @@ void rtmp_read_vow_parms_from_file(
 				break;
 
 			pAd->vow_bss_cfg[i].bw_on =  os_str_tol(ptok, 0, 10) != 0 ? TRUE : FALSE;
-			pAd->vow_bss_cfg[i].group_table_idx = i;
-			pAd->bss_group.bw_group_idx[i] = i;
 			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 				"BSS(%d) VOW_Rate_Ctrl_En --> %d\n",
 					 i, pAd->vow_bss_cfg[i].bw_on);
@@ -2459,8 +2502,6 @@ void WNM_ReadParametersFromFile(
 {
 	INT loop;
 	RTMP_STRING *macptr;
-	/* WNMEnable */
-#ifdef CONFIG_AP_SUPPORT
 	if (RTMPGetKeyParameter("WNMEnable", tmpbuf, 255, buffer, TRUE)) {
 		for (loop = 0, macptr = rstrtok(tmpbuf, ";");
 				(macptr && loop < MAX_MBSSID_NUM(pAd));
@@ -2469,7 +2510,7 @@ void WNM_ReadParametersFromFile(
 			Enable = simple_strtol(macptr, 0, 10);
 			pAd->ApCfg.MBSSID[loop].WNMCtrl.WNMBTMEnable =
 				(Enable > 0) ? TRUE : FALSE;
-			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
+			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_RRM, DBG_LVL_INFO,
 				"%s::(bDot11vWNMEnable[%d]=%d)\n",
 				__FUNCTION__, loop,
 				pAd->ApCfg.MBSSID[loop].WNMCtrl.WNMBTMEnable);
@@ -2478,32 +2519,78 @@ void WNM_ReadParametersFromFile(
 		for (loop = 0; loop < MAX_MBSSID_NUM(pAd); loop++)
 			pAd->ApCfg.MBSSID[loop].WNMCtrl.WNMBTMEnable = FALSE;
 	}
-#endif /* CONFIG_AP_SUPPORT */
-#ifdef CONFIG_STA_SUPPORT
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
-			"pAd->MSTANum=%d\n", pAd->MSTANum);
-	if (RTMPGetKeyParameter("WNMEnable", tmpbuf, 255, buffer, TRUE)) {
-		for (loop = 0, macptr = rstrtok(tmpbuf, ";");
-				(macptr && loop < pAd->MSTANum);
-					macptr = rstrtok(NULL, ";"), loop++) {
-			LONG Enable;
-
-			Enable = simple_strtol(macptr, 0, 10);
-			pAd->StaCfg[loop].WNMCtrl.WNMBTMEnable =
-				(Enable > 0) ? TRUE : FALSE;
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_INFO,
-				"%s::(STA-bDot11vWNMEnable[%d]=%d)\n",
-				__FUNCTION__, loop,
-				pAd->StaCfg[loop].WNMCtrl.WNMBTMEnable);
-		}
-	} else {
-		for (loop = 0; loop < pAd->MSTANum; loop++)
-			pAd->StaCfg[loop].WNMCtrl.WNMBTMEnable = FALSE;
-	}
-#endif /* CONFIG_STA_SUPPORT */
 	return;
 }
 #endif /* CONFIG_DOT11V_WNM */
+
+void rtmp_read_channel_usage_setting(
+	IN PRTMP_ADAPTER pAd,
+	RTMP_STRING *tmpbuf,
+	RTMP_STRING *buffer)
+{
+	RTMP_STRING *macptr;
+
+	if (RTMPGetKeyParameter("ChUsageMode", tmpbuf, 255, buffer, TRUE)) {
+		int i;
+		struct wifi_dev *wdev;
+
+		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr;
+			macptr = rstrtok(NULL, ";"), i++) {
+			if (i >= pAd->ApCfg.BssidNum)
+				break;
+			wdev = &pAd->ApCfg.MBSSID[i].wdev;
+			wdev->ch_usage_info.mode = (UCHAR) os_str_tol(macptr, 0, 10);
+			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				"Ch Usage Mode[%d]=%d\n", i, wdev->ch_usage_info.mode);
+		}
+	}
+	if (RTMPGetKeyParameter("BW20GlobalClass", tmpbuf, 255, buffer, TRUE)) {
+		int i;
+		struct wifi_dev *wdev;
+
+		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr;
+			macptr = rstrtok(NULL, ";"), i++) {
+			if (i >= pAd->ApCfg.BssidNum)
+				break;
+			wdev = &pAd->ApCfg.MBSSID[i].wdev;
+			wdev->ch_usage_info.bw20_op_class = (UCHAR) os_str_tol(macptr, 0, 10);
+			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				"BW20 Global Operation Class[%d]=%d\n",
+				i, wdev->ch_usage_info.bw20_op_class);
+		}
+	}
+	if (RTMPGetKeyParameter("BW40GlobalClass", tmpbuf, 255, buffer, TRUE)) {
+		int i;
+		struct wifi_dev *wdev;
+
+		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr;
+			macptr = rstrtok(NULL, ";"), i++) {
+			if (i >= pAd->ApCfg.BssidNum)
+				break;
+			wdev = &pAd->ApCfg.MBSSID[i].wdev;
+			wdev->ch_usage_info.bw40_op_class = (UCHAR) os_str_tol(macptr, 0, 10);
+			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				"BW40 Global Operation Class[%d]=%d\n",
+				i, wdev->ch_usage_info.bw40_op_class);
+		}
+	}
+	if (RTMPGetKeyParameter("BW80GlobalClass", tmpbuf, 255, buffer, TRUE)) {
+		int i;
+		struct wifi_dev *wdev;
+
+		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr;
+			macptr = rstrtok(NULL, ";"), i++) {
+			if (i >= pAd->ApCfg.BssidNum)
+				break;
+			wdev = &pAd->ApCfg.MBSSID[i].wdev;
+			wdev->ch_usage_info.bw80_op_class = (UCHAR) os_str_tol(macptr, 0, 10);
+			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				"BW80 Global Operation Class[%d]=%d\n",
+				i, wdev->ch_usage_info.bw80_op_class);
+		}
+	}
+}
+
 
 #endif /* CONFIG_AP_SUPPORT */
 #endif /* !CONFIG_PROFILE_OFF */

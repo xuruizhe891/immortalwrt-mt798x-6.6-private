@@ -173,7 +173,7 @@ VOID ftm_req_fw_mc_or_burst(
 	UINT8 peer_num = wdev->FtmCtrl.LastAssignedISTA;
 	struct _FTM_PEER_INFO *pPeerInfo;
 
-	pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_NOTICE,
 				"pPeerInfo->status = %hhu\n", pPeerInfo->status);
 	switch (pPeerInfo->status) {
@@ -1140,31 +1140,69 @@ FtmMgmtInit(
 	FtmMgmtInitByWdev(pAd);
 }
 
+
+/*
+	Error handler, if fw didn't give response, reset status after timeout
+*/
+static void ftmiSTABurstTimeout(
+	PVOID SystemSpecific1,
+	PVOID FunctionContext,
+	PVOID SystemSpecific2,
+	PVOID SystemSpecific3)
+{
+	struct _FTM_PEER_INFO *pPeerInfo = (struct _FTM_PEER_INFO *)FunctionContext;
+
+	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+		"[FTM][ISTA] no uni event from FW, delete iSTA entry: "MACSTR"\n",
+		MAC2STR(pPeerInfo->Responder));
+	pPeerInfo->status = FTMISTA_WAIT_SWITCH_BACK;
+	FtmSwitchChannel(pPeerInfo->pAd, pPeerInfo->wdev, pPeerInfo->ori_channel, ACTION_SWITCH_BACK);
+	pPeerInfo->status = FTMISTA_UNUSED;
+	pPeerInfo->pAd->ftm_ista_status = FTMISTA_UNUSED;
+}
+BUILD_TIMER_FUNCTION(ftmiSTABurstTimeout);
+
 VOID
 FtmInitISTAPeerInfo(
-	struct _FTM_PEER_INFO *pPeerInfo)
+	IN PRTMP_ADAPTER	pAd)
 {
-	pPeerInfo->num_burst_exponent = 0; /* single burst */
-	pPeerInfo->burst_duration = 15; /* no perference */
-	pPeerInfo->min_delta_ftm = FTM_DEFAULT_MIN_DELTA_FTM;
-	pPeerInfo->partial_tsf = 0;
-	pPeerInfo->ptsf_no_perference = 1;
-	pPeerInfo->asap = FTM_DEFAULT_ASAP;
-	pPeerInfo->ftms_per_burst = 0; /* no perference */
-	pPeerInfo->fmt_and_bw = 0; /* no perference */
-	pPeerInfo->preamble = 0;
-	pPeerInfo->bandwidth = 0;
-	pPeerInfo->burst_period = 0; /* no perference */
-	pPeerInfo->status = FTMISTA_UNUSED;
-	pPeerInfo->distanceMM = 0;
-	pPeerInfo->create_STAREC = 0;
-	pPeerInfo->trigger_mc_req = 0;
+	int idx;
+	struct _FTM_PEER_INFO *pPeerInfo;
+
+	if (pAd == NULL)
+		return;
+
+	/* init iSTA */
+	for (idx = 0; idx < MAX_FTM_TBL_SIZE; idx++) {
+		pPeerInfo = &pAd->ftm_peer[idx];
+
+		NdisZeroMemory(pPeerInfo, sizeof(struct _FTM_PEER_INFO));
+		pPeerInfo->pAd = pAd;
+		pPeerInfo->num_burst_exponent = 0; /* single burst */
+		pPeerInfo->burst_duration = 15; /* no perference */
+		pPeerInfo->min_delta_ftm = FTM_DEFAULT_MIN_DELTA_FTM;
+		pPeerInfo->partial_tsf = 0;
+		pPeerInfo->ptsf_no_perference = 1;
+		pPeerInfo->asap = FTM_DEFAULT_ASAP;
+		pPeerInfo->ftms_per_burst = 0; /* no perference */
+		pPeerInfo->fmt_and_bw = 0; /* no perference */
+		pPeerInfo->preamble = 0;
+		pPeerInfo->bandwidth = 0;
+		pPeerInfo->burst_period = 0; /* no perference */
+		pPeerInfo->status = FTMISTA_UNUSED;
+		pPeerInfo->distanceMM = 0;
+		pPeerInfo->create_STAREC = 0;
+		pPeerInfo->trigger_mc_req = 0;
+
+		RTMPInitTimer(pAd, &pPeerInfo->BurstTimeoutTimer, GET_TIMER_FUNCTION(ftmiSTABurstTimeout), pPeerInfo, FALSE);
+	}
 }
 
 VOID
 FtmInitRSTAPeerInfo(
 	struct _FTM_PEER_INFO *pPeerInfo)
 {
+	NdisZeroMemory(pPeerInfo, sizeof(struct _FTM_PEER_INFO));
 	pPeerInfo->num_burst_exponent = 0; /* single burst */
 	pPeerInfo->burst_duration = 0; /* recalculate: FTM*(3+1)*min_D+16us */
 	pPeerInfo->min_delta_ftm = FTM_DEFAULT_MIN_DELTA_FTM;
@@ -1182,6 +1220,57 @@ FtmInitRSTAPeerInfo(
 	pPeerInfo->trigger_mc_req = 0;
 }
 
+/*
+	reserve time for NASAP entry:
+	- from: booking time - max burst duration(128ms, by 802.11mc spec)
+	- to: booking time
+*/
+static void ftmStartTimeout(
+	PVOID SystemSpecific1,
+	PVOID FunctionContext,
+	PVOID SystemSpecific2,
+	PVOID SystemSpecific3)
+{
+	PFTM_PEER_ENTRY	pEntry = (PFTM_PEER_ENTRY)FunctionContext;
+
+	// lock, drop other FTM request pkts (iFTMR it's ok)
+	pEntry->NAsapTimerFlag = 1;
+	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"FTM timer start"MACSTR"\n", MAC2STR(pEntry->Addr));
+	OS_WAIT(128);
+	// unlock
+	pEntry->NAsapTimerFlag = 0;
+	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG, "FTM timer end...\n");
+}
+BUILD_TIMER_FUNCTION(ftmStartTimeout);
+
+
+/*
+	Error handler, if fw give unexpected response, reset status after timeout
+*/
+static void ftmBurstTimeout(
+	PVOID SystemSpecific1,
+	PVOID FunctionContext,
+	PVOID SystemSpecific2,
+	PVOID SystemSpecific3)
+{
+	PFTM_PEER_ENTRY	pEntry = (PFTM_PEER_ENTRY)FunctionContext;
+
+	if (pEntry->wdev == NULL || pEntry->State == FTMPEER_UNUSED)
+		pEntry->State = FTMPEER_UNUSED;
+	else {
+		if (pEntry->VerdictPeerInfo.asap == 1 && pEntry->VerdictPeerInfo.num_burst_exponent == 0)
+			pEntry->State = FTMPEER_UNUSED;
+		else
+			pEntry->State = FTMPEER_MEASURING_WAIT_TRIGGER;
+	}
+	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+		"pEntry->State = %hhu\n", pEntry->State);
+	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+		"FTM burst timer end, reset pEntry State\n");
+}
+BUILD_TIMER_FUNCTION(ftmBurstTimeout);
+
 VOID
 FtmMgmtInitByWdev(
 	IN PRTMP_ADAPTER	pAd
@@ -1194,6 +1283,14 @@ FtmMgmtInitByWdev(
 	PFTM_PEER_ENTRY	pEntry;
 	struct _FTM_PEER_INFO *pPeerInfo;
 
+	if (pAd == NULL)
+		return;
+
+	/* init iSTA */
+	OS_SEM_LOCK(&pAd->ftm_lock);
+	FtmInitISTAPeerInfo(pAd);
+	OS_SEM_UNLOCK(&pAd->ftm_lock);
+
 	/* Get any proper wdev on the band;  */
 	for (i = 0; i < WDEV_NUM_MAX; i++) {
 		wdev = pAd->wdev_list[i];
@@ -1205,29 +1302,65 @@ FtmMgmtInitByWdev(
 			pFtm->LastAssignedRSTA = 0;
 			pFtm->LastAssignedISTA = 0;
 
-			/* init iSTA */
-			for (idx = 0; idx < MAX_FTM_TBL_SIZE; idx++) {
-				pPeerInfo = pFtm->iSTA_pinfo + idx;
-				FtmInitISTAPeerInfo(pPeerInfo);
-			}
-
 			/* init rSTA */
 			for (idx = 0; idx < MAX_FTM_TBL_SIZE; idx++) {
 				pPeerInfo = pFtm->rSTA_pinfo + idx;
+				OS_SEM_LOCK(&pAd->ftm_lock);
 				FtmInitRSTAPeerInfo(pPeerInfo);
+				OS_SEM_UNLOCK(&pAd->ftm_lock);
 			}
 
 			for (idx = 0; idx < MAX_FTM_TBL_SIZE; idx++) {
 				pEntry = pFtm->FtmPeer + idx;
 				pEntry->State = FTMPEER_UNUSED;
+				pEntry->isBookedPTsf = 0;
 				pEntry->pAd = (PVOID)pAd;
+				pEntry->wdev = (struct wifi_dev *)wdev;
+				RTMPInitTimer(pAd, &pEntry->NAsapStartTimer, GET_TIMER_FUNCTION(ftmStartTimeout), pEntry, FALSE);
+				RTMPInitTimer(pAd, &pEntry->BurstCountDownTimer, GET_TIMER_FUNCTION(ftmBurstTimeout), pEntry, FALSE);
+			}
+		}
+	}
+}
+
+VOID
+FtmMgmtExitByWdev(
+	IN PRTMP_ADAPTER	pAd
+)
+{
+	UCHAR i = 0, idx = 0;
+	struct wifi_dev *wdev;
+	PFTM_CTRL pFtm = NULL;
+	PFTM_PEER_ENTRY	pEntry;
+	BOOLEAN Canceled;
+	struct _FTM_PEER_INFO *pPeerInfo;
+
+	if (pAd == NULL)
+		return;
+
+	/* init iSTA */
+	for (idx = 0; idx < MAX_FTM_TBL_SIZE; idx++) {
+		pPeerInfo = &pAd->ftm_peer[idx];
+		RTMPReleaseTimer(&pPeerInfo->BurstTimeoutTimer, &Canceled);
+	}
+
+	/* Get any proper wdev on the band;  */
+	for (i = 0; i < WDEV_NUM_MAX; i++) {
+		wdev = pAd->wdev_list[i];
+		if (wdev != NULL) {
+
+			for (idx = 0; idx < MAX_FTM_TBL_SIZE; idx++) {
+				pFtm = &wdev->FtmCtrl;
+				pEntry = pFtm->FtmPeer + idx;
+
+				RTMPReleaseTimer(&pEntry->NAsapStartTimer, &Canceled);
+				RTMPReleaseTimer(&pEntry->BurstCountDownTimer, &Canceled);
 			}
 		} else
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
 				"wdev is NULL\n");
 	}
 }
-
 
 /*
 ========================================================================
@@ -1383,7 +1516,7 @@ FtmEntrySearch(
 
 
 static struct _FTM_FMT_MAP ftmFmtMap[] = {
-	{FTM_BW_NO_PREFERENCE, LOC_PREAMBLE_INVALID, LOC_MEAS_BW_20},
+	{FTM_BW_NO_PREFERENCE, LOC_PREAMBLE_NO_PREFER, LOC_MEAS_BW_20},
 	{FTM_BW_NONHT_BW5, LOC_PREAMBLE_LEGACY, LOC_MEAS_BW_5},
 	{FTM_BW_NONHT_BW10, LOC_PREAMBLE_LEGACY, LOC_MEAS_BW_10},
 	{FTM_BW_NONHT_BW20, LOC_PREAMBLE_LEGACY, LOC_MEAS_BW_20},
@@ -1548,7 +1681,9 @@ FtmEntryGet(
 	FTM_PEER_ENTRY *pEntry;
 	int HashIdx, idx;
 
+	OS_SEM_LOCK(&pAd->ftm_lock);
 	pEntry = FtmEntrySearch(pAd, wdev, Addr);
+	OS_SEM_UNLOCK(&pAd->ftm_lock);
 
 	if (pEntry != NULL)
 		return pEntry;
@@ -1558,6 +1693,7 @@ FtmEntryGet(
 	idx = HashIdx;
 
 	do {
+		OS_SEM_LOCK(&pAd->ftm_lock);
 		pEntry = wdev->FtmCtrl.FtmPeer + idx;
 
 		if (pEntry->State == FTMPEER_UNUSED) {
@@ -1566,8 +1702,10 @@ FtmEntryGet(
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 					 "FTM %d_["MACSTR"]\n",
 					  idx, MAC2STR(pEntry->Addr));
+			OS_SEM_UNLOCK(&pAd->ftm_lock);
 			return pEntry;
 		}
+		OS_SEM_UNLOCK(&pAd->ftm_lock);
 
 		INCREASE_IDX(idx, 0, MAX_FTM_TBL_SIZE);
 	} while (idx != HashIdx);
@@ -1578,10 +1716,13 @@ FtmEntryGet(
 
 static VOID
 FTMParseParam(
+	IN PRTMP_ADAPTER	pAd,
+	IN struct wifi_dev		*wdev,
 	IN PFTM_PEER_ENTRY		pEntry
 )
 {
 	int i = 0;
+	PFTM_PEER_ENTRY		pEntry_cmp;
 
 	pEntry->VerdictPeerInfo.num_burst_exponent = pEntry->PeerReqParm.num_burst_exponent;
 	pEntry->VerdictPeerInfo.burst_duration = pEntry->PeerReqParm.burst_duration;
@@ -1599,6 +1740,82 @@ FTMParseParam(
 		}
 	}
 	pEntry->VerdictPeerInfo.burst_period = pEntry->PeerReqParm.burst_period;
+
+	if (pEntry->VerdictPeerInfo.asap == 0) {
+		UINT32 hTsf = 0, lTsf = 0;
+		UINT32 PartialTSF, cur_ptsf_record;
+		UINT8 idx = 0;
+		UINT8 schedule_arr[MAX_FTM_TBL_SIZE*2 + 1] = {0};
+		UINT16 tmp = 0, s_idx = 0;
+		UINT32 start_time = 1;
+
+		pEntry->isBookedPTsf = 1;
+		/* Get current TSF */
+		AsicGetTsfTime(pAd, &hTsf, &lTsf, HW_BSSID_0);
+		/* partial_tsf_timer: b[25:10] of TSF */
+		PartialTSF = (lTsf & 0x03FFFC00) >> 10;
+
+		pEntry->ptsf_record = (((lTsf & 0xFC000000) >> 10) + pEntry->VerdictPeerInfo.partial_tsf);
+		cur_ptsf_record = (lTsf & 0xFFFFFC00) >> 10;
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"partial_tsf (from iSTA): %u, ptsf_record: %u\n",
+				pEntry->VerdictPeerInfo.partial_tsf, pEntry->ptsf_record);
+
+		// delay at least 500tu for doing NASAP
+		if (pEntry->ptsf_record < cur_ptsf_record + 500) {
+			pEntry->ptsf_record = cur_ptsf_record + 500;
+			pEntry->VerdictPeerInfo.partial_tsf = (UINT16)(pEntry->ptsf_record & 0xFFFF);
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"provide at least 500tu delay for doing NASAP\n");
+		}
+
+		for (idx = 0; idx < MAX_FTM_TBL_SIZE; idx++) {
+			pEntry_cmp = wdev->FtmCtrl.FtmPeer + idx;
+
+			if (pEntry_cmp->isBookedPTsf && !NdisEqualMemory(pEntry->Addr, pEntry_cmp->Addr, MAC_ADDR_LEN)) {
+				if (pEntry->ptsf_record > pEntry_cmp->ptsf_record) {
+					tmp = (pEntry->ptsf_record - pEntry_cmp->ptsf_record);
+					s_idx = (tmp - (tmp - tmp%128)) / 128;
+					if (s_idx <= MAX_FTM_TBL_SIZE*2)
+						schedule_arr[s_idx] = 1;
+					if ((s_idx + 1) <= MAX_FTM_TBL_SIZE*2)
+						schedule_arr[s_idx + 1] = 1;
+				} else {
+					if ((pEntry_cmp->ptsf_record - pEntry->ptsf_record) < 128)
+						schedule_arr[0] = 1;
+				}
+			}
+		}
+
+		/* Get current TSF */
+		AsicGetTsfTime(pAd, &hTsf, &lTsf, HW_BSSID_0);
+		/* partial_tsf_timer: b[25:10] of TSF */
+		PartialTSF = (lTsf & 0x03FFFC00) >> 10;
+
+		if (schedule_arr[0] == 1 || pEntry->VerdictPeerInfo.partial_tsf < PartialTSF) {
+			for (s_idx = 1; s_idx < MAX_FTM_TBL_SIZE*2; s_idx++) {
+				if (schedule_arr[s_idx] == 0) {
+					pEntry->ptsf_record = pEntry->ptsf_record + 128*s_idx;
+					pEntry->VerdictPeerInfo.partial_tsf = (UINT16)((pEntry->ptsf_record << 6) >> 6);
+					break;
+				}
+			}
+		}
+
+		if (pEntry->VerdictPeerInfo.partial_tsf < PartialTSF) {
+			// + 0xFFFF: avoid overflow; -128: MAX burst duration by 802.11mc spec
+			start_time = pEntry->VerdictPeerInfo.partial_tsf + 0xFFFF - PartialTSF - 128;
+		} else {
+			if ((pEntry->VerdictPeerInfo.partial_tsf - PartialTSF) >= 128)
+				start_time = pEntry->VerdictPeerInfo.partial_tsf - PartialTSF - 128;
+		}
+		RTMPSetTimer(&pEntry->NAsapStartTimer, start_time);
+
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"ftm timer start_time: %u\n", start_time);
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"PartialTSF: %u, new PTSF: %u\n", PartialTSF, pEntry->VerdictPeerInfo.partial_tsf);
+	}
 }
 
 static VOID
@@ -1965,7 +2182,48 @@ FtmEntryTerminate(
 	return TRUE;
 }
 
+BOOLEAN
+FtmReqCheckAnyinBurts(
+	IN PRTMP_ADAPTER		pAd,
+	IN struct wifi_dev		*wdev,
+	UINT8					* Addr
+)
+{
+	int HashIdx, idx;
+	FTM_PEER_ENTRY *pCmpEntry;
 
+	/* Find an empty entry and occupy it */
+	HashIdx = FTM_TBL_HASH_INDEX(Addr);
+	idx = HashIdx;
+
+	// if asap==1, and sb. still in burst, drop FTMR pkt
+	// if asap==0, reserve time is conflict, modify time for nasap sta / drop asap pkt
+	do {
+		pCmpEntry = wdev->FtmCtrl.FtmPeer + idx;
+
+		if (!NdisEqualMemory(pCmpEntry->Addr, Addr, MAC_ADDR_LEN)) {
+			if (pCmpEntry->State == FTMPEER_MEASURING_IN_BURST) {
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+						"["MACSTR"] request fail\n", Addr);
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+						"FTM %d_["MACSTR"] is FTMPEER_MEASURING_IN_BURST\n",
+						idx, MAC2STR(pCmpEntry->Addr));
+				return TRUE;
+			}
+
+			if (pCmpEntry->NAsapTimerFlag == 1) {
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+						 "FTM %d_["MACSTR"] has book the time\n",
+						  idx, MAC2STR(pCmpEntry->Addr));
+				return TRUE;
+			}
+		}
+
+		INCREASE_IDX(idx, 0, MAX_FTM_TBL_SIZE);
+	} while (idx != HashIdx);
+
+	return FALSE;
+}
 /*
 ========================================================================
 Routine Description:
@@ -2055,10 +2313,14 @@ FtmRequestHandler(
 			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 				"Rx Trigger FTMReq !!\n");
 			NdisCopyMemory(&pEntry->PeerReqParm, pRxParm, sizeof(FTM_PARAMETER));
+			FTMParseParam(pAd, wdev, pEntry);
+			SendFTM(pAd, wdev, pEntry->Addr, FTMTX_START);
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
+					"pkt without FTM params IE\n");
+			pEntry->State = FTMPEER_UNUSED;
 		}
 
-		FTMParseParam(pEntry);
-		SendFTM(pAd, wdev, pEntry->Addr, FTMTX_START);
 		// calculate burst duration/ period
 		break;
 
@@ -2068,10 +2330,11 @@ FtmRequestHandler(
 			SendFTM(pAd, wdev, pEntry->Addr, FTMTX_ONGOING);
 		} else {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
-					 "warning, pRxParm should not be set here ! Go to modify procedure\n");
+					 "restart FTM Session\n");
 			/* Modify FTM */
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO, "M1\n");
-			FtmParmModifyProcedure(pAd, wdev, pEntry, pRxParm);
+			NdisCopyMemory(&pEntry->PeerReqParm, pRxParm, sizeof(FTM_PARAMETER));
+			FTMParseParam(pAd, wdev, pEntry);
+			SendFTM(pAd, wdev, pEntry->Addr, FTMTX_START);
 		}
 
 		break;
@@ -2081,7 +2344,7 @@ FtmRequestHandler(
 			/* Modify FTM */
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO, "M2\n");
 			NdisCopyMemory(&pEntry->PeerReqParm, pRxParm, sizeof(FTM_PARAMETER));
-			FTMParseParam(pEntry);
+			FTMParseParam(pAd, wdev, pEntry);
 			SendFTM(pAd, wdev, pEntry->Addr, FTMTX_START);
 			// calculate burst duration/ period
 		} else {
@@ -2622,6 +2885,7 @@ SendFTM(
 		break;
 
 	case FTMTX_ONGOING:
+		pEntry->State = FTMPEER_MEASURING_IN_BURST;
 		band_idx = hc_get_hw_band_idx(pAd);
 		UniCmdFTM(pAd, wdev, UNI_CMD_LOC_TAG_RANGE_REQ_RSP, 2, band_idx, pEntry);
 		break;
@@ -2684,17 +2948,42 @@ ReceiveFTMReq(
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO, "ACTION - Rx FTM Request Frame\n");
 	FtmHexDump("FTMRequestFrame", Elem->Msg, Elem->MsgLen, DBG_LVL_DEBUG);
 	Fr = (PFRAME_802_11)Elem->Msg;
-	pEntry = FtmEntryGet(pAd, wdev, Fr->Hdr.Addr2);
-
-	if (!pEntry) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
-			"ACTION - FTM Request Frame, no available entry to handle\n");
-		return;
-	}
 
 	pFtmReq = (FTM_REQUEST_FRAME *) &Elem->Msg[LENGTH_802_11];
 
+	if (pFtmReq == NULL)
+		return;
+
+	/* received FTMR
+	 * [ trigger = 0 ]
+	 * MAC entry=NULL, FTM entry=NULL <--- drop
+	 * MAC entry=NULL, FTM entry=exist <--- X
+	 * MAC entry=exist, FTM entry=NULL <--- drop
+	 * MAC entry=exist, FTM entry=exist <--- send FW
+	 * [ trigger = 1 ]
+	 * MAC entry=NULL, FTM entry=NULL <--- create both
+	 * MAC entry=NULL, FTM entry=exist <--- reset FTM entry
+	 * MAC entry=exist, FTM entry=NULL <--- create FTM entry
+	 * MAC entry=exist, FTM entry=exist <--- send FW
+	 */
+
+	if (pFtmReq->Trigger == FTM_TRIGGER_STOP && (!VALID_UCAST_ENTRY_WCID(pAd, Elem->Wcid) ||
+		(VALID_UCAST_ENTRY_WCID(pAd, Elem->Wcid) && FtmEntrySearch(pAd, wdev, Fr->Hdr.Addr2) == NULL))) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
+			"pFtmReq->Trigger %d, wcid %d\n", pFtmReq->Trigger, Elem->Wcid);
+		return;
+	}
+
+	pEntry = FtmEntryGet(pAd, wdev, Fr->Hdr.Addr2);
+
+	if (pEntry == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
+			"FTM peer measuring in burst or no available entry to handle\n");
+		return;
+	}
+
 	/* get or create STAREC */
+	RTMPMoveMemory(&pEntry->VerdictPeerInfo.Responder, Fr->Hdr.Addr2, MAC_ADDR_LEN);
 	ftm_get_mac_entry_by_wcid(pAd, wdev, Elem->Wcid, Fr->Hdr.Addr2, &pEntry->VerdictPeerInfo);
 
 	switch (pFtmReq->Trigger) {
@@ -3219,6 +3508,7 @@ VOID FtmProfileNeighborApParse(RTMP_ADAPTER *pAd, UINT NeighborIdx, RTMP_STRING 
 	RTMP_STRING *NeighborInfo = NULL, *Nvalue = NULL;
 	UINT8 j = 0, k = 0;
 	UCHAR *tmpNeighborInfo;
+	int arg_len;
 
 	if (os_alloc_mem(pAd, (UINT8 **)&tmpNeighborInfo, 1024) != NDIS_STATUS_SUCCESS || !tmpNeighborInfo)
 		return;
@@ -3230,8 +3520,11 @@ VOID FtmProfileNeighborApParse(RTMP_ADAPTER *pAd, UINT NeighborIdx, RTMP_STRING 
 				"NeighborInfo: %s\n", NeighborInfo);
 
 		if (strncmp(NeighborInfo, "Bssid:", 6) == 0) {
+			arg_len = strlen(NeighborInfo);
+			arg_len = (arg_len >= 1024) ? 1023 : arg_len;
 			NdisZeroMemory(tmpNeighborInfo, 1024);
-			NdisCopyMemory(tmpNeighborInfo, NeighborInfo, 1024);
+			NdisCopyMemory(tmpNeighborInfo, NeighborInfo, arg_len);
+			tmpNeighborInfo[arg_len] = '\0';
 		} else {
 			CHAR *pch = NULL;
 
@@ -3323,14 +3616,14 @@ INT Send_ANQP_Req_For_Test(
 	/* RTMP_STRING *value; */
 	GAS_FRAME *GASFrame;
 	UINT32 FrameLen = 0;
-	UINT16 tmpLen = 0, tmp = 0; /* ,i; */
 	static UINT32 Token;
 	UINT32 anqp_req_len = 0;
 	struct anqp_frame *anqp_req;
 	UCHAR PeerMACAddr[MAC_ADDR_LEN] = {0x00, 0x0C, 0x43, 0xE1, 0x76, 0x28};
 	ULONG choice = os_str_tol(arg, 0, 10);
 
-	printk("%s  choice  %ld\n", __func__, choice);
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+			"choice %ld\n", choice);
 
 	/* NdisZeroMemory(PeerMACAddr, MAC_ADDR_LEN); */
 	/* query_ap_geospatial_location  , query_ap_civic_location ,query_ap_location_public_uri */
@@ -3343,9 +3636,8 @@ INT Send_ANQP_Req_For_Test(
 			anqp_req->length = cpu2le16(2);
 			anqp_req_len += 2;
 			Pos = anqp_req->variable;
-			tmp = cpu2le16(ROAMING_CONSORTIUM_LIST);
 			/* tmp = cpu2le16(AP_GEOSPATIAL_LOCATION); */
-			NdisMoveMemory(Pos, &tmp, 2);
+			*(UINT16 *)Pos = cpu2le16(ROAMING_CONSORTIUM_LIST);
 			Pos += 2;
 			/*
 			tmp = cpu2le16(AP_CIVIC_LOCATION);
@@ -3373,14 +3665,11 @@ INT Send_ANQP_Req_For_Test(
 			anqp_req->length = cpu2le16(6);
 			anqp_req_len += 2;
 			Pos = anqp_req->variable;
-			tmp = cpu2le16(AP_GEOSPATIAL_LOCATION);
-			NdisMoveMemory(Pos, &tmp, 2);
+			*(UINT16 *)Pos = cpu2le16(AP_GEOSPATIAL_LOCATION);
 			Pos += 2;
-			tmp = cpu2le16(AP_CIVIC_LOCATION);
-			NdisMoveMemory(Pos, &tmp, 2);
+			*(UINT16 *)Pos = cpu2le16(AP_CIVIC_LOCATION);
 			Pos += 2;
-			tmp = cpu2le16(AP_LOCATION_PUBLIC_IDENTIFIER_URI);
-			NdisMoveMemory(Pos, &tmp, 2);
+			*(UINT16 *)Pos = cpu2le16(AP_LOCATION_PUBLIC_IDENTIFIER_URI);
 			Pos += 2;
 			anqp_req_len += 6;
 		} else {
@@ -3409,8 +3698,7 @@ INT Send_ANQP_Req_For_Test(
 	*Pos++ = 2; /* Length field */
 	*Pos++ = 0; /* Query response info field */
 	*Pos++ = ACCESS_NETWORK_QUERY_PROTOCOL; /* Advertisement Protocol ID field */
-	tmpLen = cpu2le16(anqp_req_len);
-	NdisMoveMemory(Pos, &tmpLen, 2);
+	*(UINT16 *)Pos = cpu2le16(anqp_req_len);
 	Pos += 2;
 	FrameLen += 6;
 	NdisMoveMemory(Pos, buf_anqp, anqp_req_len);

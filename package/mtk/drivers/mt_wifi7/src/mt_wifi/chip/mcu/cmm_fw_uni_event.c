@@ -1,9 +1,4 @@
 /*
- * ECR 变更索引:
- * - ECR-v10-024: 固件事件 12 处 WCID 边界校验与 ALL_STA 六解析器 StaNum clamp
- * - ECR-v10-025: uni_event_rro_del_chk 入口增加 ucTid >= NUM_OF_TID 校验防越界
- */
-/*
  ***************************************************************************
  * MediaTek Inc.
  *
@@ -57,9 +52,10 @@ VOID UniCmdResultToRsp(struct cmd_msg *msg)
 		"id=0x%x,eid=0x%x cmd timeout\n", msg->attr.type, msg->attr.ext_type);
 }
 
-VOID UniCmdResultRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
+VOID UniCmdBAResultRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 {
 	struct UNI_EVENT_CMD_RESULT_T *UniCmdResult = (struct UNI_EVENT_CMD_RESULT_T *)payload;
+	struct BA_REC_ENTRY *ba_entry = (struct BA_REC_ENTRY *)msg->attr.rsp.wb_buf_in_calbk;
 
 	UniCmdResult->u2CID = le2cpu16(UniCmdResult->u2CID);
 	UniCmdResult->u4Status = le2cpu32(UniCmdResult->u4Status);
@@ -70,6 +66,49 @@ VOID UniCmdResultRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 
 	if (UniCmdResult->u4Status != 0 || (UniCmdResult->u2CID != msg->attr.type)) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+			"BUG::UniCmdResult.u4Status = 0x%x cid: = 0x%x\n",
+			UniCmdResult->u4Status, UniCmdResult->u2CID);
+	}
+
+	if (!ba_entry)
+		return;
+
+	NdisAcquireSpinLock(&ba_entry->RxReRingLock);
+
+	ba_entry->WaitWM = FALSE;
+
+	if (!IS_VALID_ENTRY(ba_entry->pEntry)) {
+		NdisReleaseSpinLock(&ba_entry->RxReRingLock);
+		return;
+	}
+
+	if (UniCmdResult->u4Status != 0)
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+			"wcid=%d tid=%d retry=%d\n",
+			ba_entry->pEntry->wcid, ba_entry->TID, ba_entry->RetryCnt);
+
+	NdisReleaseSpinLock(&ba_entry->RxReRingLock);
+
+	/*
+	if (UniCmdResult->u4Status == 0x10003 && ba_entry->RetryCnt < 1) {
+		ba_entry->RetryCnt++;
+		ba_resrc_rec_add(ba_entry->pEntry->pAd, ba_entry->pEntry->wcid, ba_entry->TID, ba_entry->TimeOutValue, 0, ba_entry->BAWinSize);
+	}*/
+}
+
+VOID UniCmdResultRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
+{
+	struct UNI_EVENT_CMD_RESULT_T *UniCmdResult = (struct UNI_EVENT_CMD_RESULT_T *)payload;
+
+	UniCmdResult->u2CID = le2cpu16(UniCmdResult->u2CID);
+	UniCmdResult->u4Status = le2cpu32(UniCmdResult->u4Status);
+
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_MCU, DBG_LVL_INFO,
+			"UniCmdResult.ucCID = 0x%x, UniCmdResult.u4Status = 0x%x\n",
+			UniCmdResult->u2CID, UniCmdResult->u4Status);
+
+	if (UniCmdResult->u4Status != 0 || (UniCmdResult->u2CID != msg->attr.type)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_MCU, DBG_LVL_WARN,
 			"BUG::UniCmdResult.u4Status = 0x%x cid: = 0x%x\n",
 			UniCmdResult->u4Status, UniCmdResult->u2CID);
 	}
@@ -99,10 +138,6 @@ VOID UniCmdStaRecRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 			/* CMD / Event WCID is HW View */
 			UINT_16 hw_wcid = StaRecCfg->u2WlanIdx;
 			MAC_TABLE_ENTRY *pEntry = entry_get(pAd, hw_wcid);
-
-			/* entry_get() 只计算地址不解引用；先取得 pEntry 再拦截越界 wcid，避免后续解引用野指针 */
-			if (!IS_WCID_VALID(pAd, hw_wcid))
-				return;
 
 #ifdef SW_CONNECT_SUPPORT
 			if (hc_is_sw_sta_enable(pAd)) {
@@ -153,7 +188,7 @@ VOID UniCmdStaRecRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 			if (StaRecCfg->u8EnableFeature & STA_REC_INSTALL_KEY_FEATURE) {
 				ASIC_SEC_INFO *asic_sec_info = &StaRecCfg->asic_sec_info;
 
-				MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_NOTICE,
+				MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_INFO,
 					"PeerAddr("MACSTR
 					") Wcid=0x%x/0x%x (%d/%d), Cipher=0x%x, BssIndex=0x%x, Operation=%d\n",
 					MAC2STR(asic_sec_info->PeerAddr),
@@ -164,7 +199,7 @@ VOID UniCmdStaRecRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 					asic_sec_info->Cipher,
 					asic_sec_info->BssIndex,
 					IS_REMOVEKEY_OPERATION(asic_sec_info));
-				MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_NOTICE,
+				MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_INFO,
 					"KeyIdx=0x%x, igtk_key_idx=0x%x, bigtk_key_idx=0x%x\n",
 					asic_sec_info->KeyIdx,
 					asic_sec_info->igtk_key_idx,
@@ -191,43 +226,45 @@ static VOID UniEventFwLogFormatProc(struct _RTMP_ADAPTER *pAd, P_UNI_EVENT_FW_LO
 	if ((dev_name == NULL) || strlen(dev_name) >= NET_DEV_NAME_MAX_LENGTH)
 		dev_name = &empty_name[0];
 
-	if (event_rxd->fw_rxd_2.field.s2d_index == N92HOST) {
-#ifdef FW_LOG_DUMP
-		P_FW_BIN_LOG_HDR_T log_hdr = (P_FW_BIN_LOG_HDR_T)TlvData->acMsg;
+	{
+		if (event_rxd->fw_rxd_2.field.s2d_index == N92HOST) {
+	#ifdef FW_LOG_DUMP
+			P_FW_BIN_LOG_HDR_T log_hdr = (P_FW_BIN_LOG_HDR_T)TlvData->acMsg;
 
-		if (le2cpu32(log_hdr->u4MagicNum) == FW_BIN_LOG_MAGIC_NUM) {
-			log_hdr->u2SerialID = (*serialID)++;
-			if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_STORAGE)
-				RTEnqueueInternalCmd(pAd,
-					CMDTHRED_FW_LOG_TO_FILE,
-					(VOID *)TlvData->acMsg, u2MsgSize);
+			if (le2cpu32(log_hdr->u4MagicNum) == FW_BIN_LOG_MAGIC_NUM) {
+				log_hdr->u2SerialID = (*serialID)++;
+				if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_STORAGE)
+					RTEnqueueInternalCmd(pAd,
+						CMDTHRED_FW_LOG_TO_FILE,
+						(VOID *)TlvData->acMsg, u2MsgSize);
 
-			if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_ETHNET)
-				fw_log_to_ethernet(pAd, (UINT8 *)TlvData->acMsg, u2MsgSize);
-		} else if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_CONNSYS) {
-			if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_STORAGE)
-				RTEnqueueInternalCmd(pAd,
-					CMDTHRED_FW_LOG_TO_FILE,
-					(VOID *)TlvData->acMsg, u2MsgSize);
+				if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_ETHNET)
+					fw_log_to_ethernet(pAd, (UINT8 *)TlvData->acMsg, u2MsgSize);
+			} else if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_CONNSYS) {
+				if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_STORAGE)
+					RTEnqueueInternalCmd(pAd,
+						CMDTHRED_FW_LOG_TO_FILE,
+						(VOID *)TlvData->acMsg, u2MsgSize);
 
-			if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_ETHNET)
-				fw_log_to_ethernet(pAd, (UINT8 *)TlvData->acMsg, u2MsgSize);
-		} else
-#endif /* FW_LOG_DUMP */
-#ifdef PRE_CAL_TRX_SET1_SUPPORT
-			if (pAd->KtoFlashDebug)
-				MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
-					"(%s): %s", dev_name, TlvData->acMsg);
-			else
-#endif /*PRE_CAL_TRX_SET1_SUPPORT*/
-				MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
-					"N9 LOG(%s): %s\n", dev_name, TlvData->acMsg);
-	} else if (event_rxd->fw_rxd_2.field.s2d_index == CR42HOST) {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
-			"CR4 LOG(%s): %s\n", dev_name, TlvData->acMsg);
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
-			"unknown MCU LOG(%s): %s", dev_name, TlvData->acMsg);
+				if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_ETHNET)
+					fw_log_to_ethernet(pAd, (UINT8 *)TlvData->acMsg, u2MsgSize);
+			} else
+	#endif /* FW_LOG_DUMP */
+	#ifdef PRE_CAL_TRX_SET1_SUPPORT
+				if (pAd->KtoFlashDebug)
+					MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+						"(%s): %s", dev_name, TlvData->acMsg);
+				else
+	#endif /*PRE_CAL_TRX_SET1_SUPPORT*/
+					MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+						"N9 LOG(%s): %s\n", dev_name, TlvData->acMsg);
+		} else if (event_rxd->fw_rxd_2.field.s2d_index == CR42HOST) {
+			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+				"CR4 LOG(%s): %s\n", dev_name, TlvData->acMsg);
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+				"unknown MCU LOG(%s): %s", dev_name, TlvData->acMsg);
+		}
 	}
 }
 
@@ -528,7 +565,7 @@ static VOID UniEventIECountDownCSAProc(
 			wdevEach->csa_count = TlvData->ucChannelSwitchCount;
 	}
 
-	if (pAd->CommonCfg.bIEEE80211H
+	if (pAd->CommonCfg.bIEEE80211H && pAd->CommonCfg.CSAEnable
 		&& (pDot11h->ChannelMode == CHAN_SWITCHING_MODE)) {
 #ifdef CONFIG_AP_SUPPORT
 		pDot11h->CSCount = pDot11h->CSPeriod;
@@ -599,6 +636,19 @@ static VOID UniEventIECountDownPPCSAProc(
 	RTMPCancelTimer(&pDot11h->PPCSAEventTimer, &Canceled);
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 		" PPCSAEventTimer normal end!!\n");
+
+#ifdef MT_DFS2_SUPPORT
+	if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE &&
+		pAd->CommonCfg.DfsParameter.bApplyingPpCsa == TRUE) {
+		UCHAR BandIdx = 0;
+
+		BandIdx = hc_get_hw_band_idx(pAd);
+		pAd->CommonCfg.DfsParameter.bApplyingPpCsa = FALSE;
+
+		/* Drop the radar event after PP CSA finished for unpause TX */
+		RTEnqueueInternalCmd(pAd, CMDTHREAD_DROP_RADAR_EVENT, &BandIdx, sizeof(UCHAR));
+	}
+#endif /* MT_DFS2_SUPPORT */
 }
 
 VOID UniEventIECountDownHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, EVENT_RXD *event_rxd)
@@ -964,6 +1014,85 @@ static VOID UniEventMultiClientPSInfoProc(
 	}
 }
 
+static VOID UniEventMultiClientPSInfoBitmapProc(
+	struct _RTMP_ADAPTER *pAd,
+	UCHAR *TlvData)
+{
+	struct qm_ctl *qm_ctl = PD_GET_QM_CTL(pAd->physical_dev);
+	struct qm_ops *qm_ops = PD_GET_QM_OPS(pAd->physical_dev);
+	NDIS_PACKET *pkt = NULL;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+	struct _STA_TR_ENTRY *tr_entry = NULL;
+	UINT16 u2Length = 0, u2WtblIndex = 0;
+	UINT8 ucPsInfoBitmap = 0, *pPsInfoBitmap = NULL;
+	UINT32 i;
+	UINT8 ucPsBit;
+	UINT16 wtbl_max_num = WTBL_MAX_NUM(pAd);
+
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_DEBUG,
+			 "Ps Info Bitmap Event from FW APPS!\n");
+
+	if (!TlvData) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_ERROR, "TlvData is NULL!\n");
+		return;
+	}
+
+	u2Length = TAG_LEN(TlvData);
+	pPsInfoBitmap = (TlvData + sizeof(struct TAG_HDR));
+	while((u2Length > 0) && (u2Length <= wtbl_max_num)) {
+		ucPsInfoBitmap = *pPsInfoBitmap;
+		for (i = 0; i < 8 ; i++, ucPsInfoBitmap >>= 1, u2WtblIndex++) {
+			ucPsBit = (ucPsInfoBitmap & 0x1);
+			if (VALID_UCAST_ENTRY_WCID(pAd, u2WtblIndex)) {
+				pEntry = entry_get(pAd, u2WtblIndex);
+				if (IS_VALID_ENTRY(pEntry)) {
+					tr_entry = tr_entry_get(pAd, u2WtblIndex);
+#ifdef SW_CONNECT_SUPPORT
+					if (IS_SW_MAIN_STA(tr_entry) || IS_SW_STA(tr_entry))
+						return;
+#endif /* SW_CONNECT_SUPPORT */
+					RtmpPsIndicate(pAd, pEntry->Addr, pEntry->wcid,
+									(ucPsBit == 1) ? PWR_SAVE : PWR_ACTIVE);
+
+					MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_DEBUG,
+			 				"u2WtblIndex = %d, pEntry->wcid = %d, ucPsBit = %d\n", u2WtblIndex, pEntry->wcid, ucPsBit);
+
+					if (tr_entry != NULL) {
+						OS_SEM_LOCK(&tr_entry->ps_sync_lock);
+						tr_entry->ps_state = (ucPsBit == 1) ? PWR_SAVE : PWR_ACTIVE;
+
+						if (tr_entry->ps_state == PWR_ACTIVE) {
+							do {
+								if (qm_ops->get_psq_pkt)
+									pkt = qm_ops->get_psq_pkt(pAd, tr_entry);
+
+								if (pkt) {
+									UCHAR q_idx = RTMP_GET_PACKET_QUEIDX(pkt);
+									UCHAR wdev_idx = RTMP_GET_PACKET_WDEV(pkt);
+									struct wifi_dev *wdev = NULL;
+
+									wdev = pAd->wdev_list[wdev_idx];
+
+									qm_ctl->total_psq_cnt--;
+									qm_ops->enq_dataq_pkt(pAd, wdev, pkt, q_idx);
+								}
+							} while (pkt);
+						}
+						OS_SEM_UNLOCK(&tr_entry->ps_sync_lock);
+					}
+				}
+			} else {
+				MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_DEBUG,
+							 "Reach BC/MC Entry Range! Ignore!\n");
+				return;
+			}
+		}
+		pPsInfoBitmap++;
+		u2Length--;
+	}
+}
+
+
 VOID UniEventPSSyncHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, EVENT_RXD *event_rxd)
 {
 	UINT32 tags_len;
@@ -988,6 +1117,10 @@ VOID UniEventPSSyncHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, EVEN
 
 		case UNI_EVENT_MULTI_CLIENT_PS_INFO:
 			UniEventMultiClientPSInfoProc(pAd, pEventHdr->ucBssIndex, (void *)tag);
+			break;
+
+		case UNI_EVENT_MULTI_CLIENT_PS_INFO_BITMAP:
+			UniEventMultiClientPSInfoBitmapProc(pAd, (UCHAR *)tag);
 			break;
 
 		default:
@@ -1670,6 +1803,28 @@ static VOID UniEventDumpStaPauseProc(
 	}
 }
 
+static VOID UniEventStaInPsCntProc(
+	struct cmd_msg *msg,
+	struct UNI_EVENT_BAND_CONFIG_STA_IN_PS_CNT_T *TlvData)
+{
+	if ((msg != NULL) && (TlvData != NULL)) {
+		RTMP_ADAPTER *pAd = (RTMP_ADAPTER *)msg->priv;
+		UINT8 band_idx = hc_get_hw_band_idx(pAd);
+
+		if (band_idx == TlvData->ucBand) {
+			if (msg->attr.rsp.wb_buf_in_calbk) {
+				UINT16 *pu2PsStaCnt = (UINT16 *)msg->attr.rsp.wb_buf_in_calbk;
+				*pu2PsStaCnt = le2cpu32(TlvData->u2PsCnt);
+			}
+			pAd->Mlme.PsStaNum = le2cpu32(TlvData->u2PsCnt);
+			pAd->Mlme.PsStaQueryStat = PS_STA_QUERY_DONE;
+			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
+					"PsStaNum = %d, band_idx = %d\n",
+					le2cpu32(TlvData->u2PsCnt), band_idx);
+		}
+	}
+}
+
 VOID UniEventBandConfigHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 {
 	UINT32 tags_len;
@@ -1703,6 +1858,10 @@ VOID UniEventBandConfigHandler(struct cmd_msg *msg, char *payload, UINT16 payloa
 
 		case UNI_EVENT_BAND_CONFIG_DUMP_STA_PAUSE:
 			UniEventDumpStaPauseProc(msg, (void *)tag, band_idx);
+			break;
+
+		case UNI_EVENT_BAND_CONFIG_STA_IN_PS_CNT:
+			UniEventStaInPsCntProc(msg, (void *)tag);
 			break;
 
 		default:
@@ -2211,6 +2370,14 @@ void UniEventTxPowerHandleEvent(
 		EventTxPowerAllRatePowerShowInfo(pAd, tag, tags_len);
 		break;
 
+	case UNI_EVENT_TXPOWER_EVENT_POWER_SKU_TABLE_SHOW_INFO:
+		EventTxPowerSingleSkuShowInfo(pAd, tag, tags_len);
+		break;
+
+	case UNI_EVENT_TXPOWER_EVENT_LEGACY_OFDM_DUP_SHOW_INFO:
+		EventTxPowerLegacyOfdmDupShowInfo(pAd, tag, tags_len);
+		break;
+
 	default:
 		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_DEBUG,
 			"invalid event tag = %d\n", *tag);
@@ -2459,12 +2626,22 @@ void uni_event_tx_addba(
 		return;
 	}
 
-	if (IS_ENTRY_NONE(entry)) {
+	if (!IS_VALID_ENTRY(entry)) {
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
 			"invalid entry(=%d)\n",
 			prUniEventTxAddBa->ucStaRecIdx);
 		return;
 	}
+
+#ifdef DOT11_EHT_BE
+#ifdef WIFI_TWT_SUPPORT
+	/* RTWT Cert. case for pre-establish TID */
+	if (ad->CommonCfg.wifi_cert &&
+		entry->wdev &&
+		wlan_config_get_eht_restricted_twt(entry->wdev))
+		ba_ori_session_start(ad, entry->wcid, 4);
+#endif /* WIFI_TWT_SUPPORT */
+#endif /* DOT11_EHT_BE */
 
 	ba_ori_session_start(ad, prUniEventTxAddBa->ucStaRecIdx, prUniEventTxAddBa->ucTid);
 }
@@ -2576,14 +2753,14 @@ void uni_event_rro_status(
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_t *mld_entry;
 
-		mt_rcu_read_lock();
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mt_os_lockless_enter(os_lockless_ctx_get());
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry) {
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			return;
 		}
 		idx = mld_entry->ba_info.RecWcidArray[tid];
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 	}
 #endif /* DOT11_EHT_BE */
 
@@ -2609,14 +2786,16 @@ void uni_event_rro_status(
 		(ba_entry->REC_BA_Status == Recipient_Offload))
 		ba_entry->REC_BA_Status = Recipient_Initialization;
 	/* do HW RRO if add RRO BA section successful */
-	else if (status == RRO_STATUS_SUCCESS &&
-		(ba_entry->REC_BA_Status == Recipient_Initialization ||
-		ba_entry->REC_BA_Status == Recipient_Established)) {
-		ba_entry->REC_BA_Status = Recipient_Offload;
-		ba_entry->Session_id = se_id;
-		if (!IS_CIPHER_NONE_OR_WEP_Entry(pEntry))
-			hc_set_wed_pn_check(ad, wcid, se_id, TRUE);
-	} else if (status == RRO_STATUS_SKIP_ADD && ba_entry->RetryCnt < 3) {
+	else if (status == RRO_STATUS_SUCCESS) {
+		ba_entry->RetryCnt = 0;
+		if (ba_entry->REC_BA_Status == Recipient_Initialization
+		|| ba_entry->REC_BA_Status == Recipient_Established) {
+			ba_entry->REC_BA_Status = Recipient_Offload;
+			ba_entry->Session_id = se_id;
+			if (!IS_CIPHER_NONE_OR_WEP_Entry(pEntry))
+				hc_set_wed_pn_check(ad, wcid, se_id, TRUE);
+		}
+	}  else if (status == RRO_STATUS_SKIP_ADD && ba_entry->RetryCnt < 3) {
 		ba_entry->RetryCnt++;
 		RTMP_ADD_BA_SESSION_TO_ASIC(ad, wcid, ba_entry->TID,
 				ba_entry->LastIndSeq, ba_entry->BAWinSize, BA_SESSION_RECP, 0);
@@ -2635,7 +2814,7 @@ VOID uni_event_rro_del_chk(
 	struct ba_control *ba_ctl = PD_GET_BA_CTRL_PTR(ad->physical_dev);
 	MAC_TABLE_ENTRY *pEntry = NULL;
 	struct BA_REC_ENTRY *pBAEntry = NULL;
-	UINT16 BAidx;
+	UINT16 BAidx, u2Wcid;
 #ifdef DOT11_EHT_BE
 	uint16_t mld_sta_idx = 0;
 #endif
@@ -2644,20 +2823,9 @@ VOID uni_event_rro_del_chk(
 		"Event RRO del check down u2Seid[%d] MldId[%d] Tid[%d]\n",
 		prUniEventRRODelChk->u2Seid, prUniEventRRODelChk->u2MldId, prUniEventRRODelChk->ucTid);
 
-	/* ECR-v10-024: 防固件可控 ucTid 越界索引 RecWcidArray(NUM_OF_TID) */
-	if (prUniEventRRODelChk->ucTid >= NUM_OF_TID) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
-			"invalid Tid %d\n", prUniEventRRODelChk->ucTid);
-		return;
-	}
-
 	if (hc_init_rro_addr_elem_by_seid(ad, prUniEventRRODelChk->u2Seid))
 		RTMP_FREE_RRO_SETBL(ad, prUniEventRRODelChk->u2Seid);
 
-	if (!IS_WCID_VALID(ad, prUniEventRRODelChk->u2MldId)) {
-		reclaim_ba_rec_session_by_seid(ad, prUniEventRRODelChk->u2Seid, prUniEventRRODelChk->ucTid);
-		return;
-	}
 	pEntry = entry_get(ad, prUniEventRRODelChk->u2MldId);
 
 	if (!IS_VALID_ENTRY(pEntry)) {
@@ -2670,15 +2838,15 @@ VOID uni_event_rro_del_chk(
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_t *mld_entry;
 
-		mt_rcu_read_lock();
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mt_os_lockless_enter(os_lockless_ctx_get());
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry) {
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			return;
 		}
 		BAidx = mld_entry->ba_info.RecWcidArray[prUniEventRRODelChk->ucTid];
 		mld_sta_idx = mld_entry->mld_sta_idx;
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 	}
 #endif /* DOT11_EHT_BE */
 
@@ -2687,12 +2855,17 @@ VOID uni_event_rro_del_chk(
 		return;
 	}
 	pBAEntry = &ba_ctl->BARecEntry[BAidx];
+	if (pBAEntry->pEntry &&
+		IS_VALID_ENTRY(pBAEntry->pEntry))
+		u2Wcid = pBAEntry->pEntry->wcid;
+	else
+		u2Wcid = pEntry->wcid;
 
 	NdisAcquireSpinLock(&pBAEntry->RxReRingLock);
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
 		"S4-Event BA REC_BA_Status[%d] Seid[%d] Wcid[%d] Tid[%d] ACTN[%d] SN[%d]\n",
 		pBAEntry->REC_BA_Status,  pBAEntry->Session_id,
-		pBAEntry->pEntry->wcid, pBAEntry->TID,
+		u2Wcid, pBAEntry->TID,
 		pBAEntry->Postpone_Action, pBAEntry->LastIndSeq);
 
 	switch (pBAEntry->Postpone_Action) {
@@ -2715,7 +2888,7 @@ VOID uni_event_rro_del_chk(
 		} else
 #endif
 		{
-			RTMP_ADD_BA_SESSION_TO_ASIC(ad, pBAEntry->pEntry->wcid, pBAEntry->TID,
+			RTMP_ADD_BA_SESSION_TO_ASIC(ad, u2Wcid, pBAEntry->TID,
 				pBAEntry->LastIndSeq, pBAEntry->BAWinSize, BA_SESSION_RECP, 0);
 		}
 		NdisReleaseSpinLock(&pBAEntry->RxReRingLock);
@@ -2730,7 +2903,7 @@ VOID uni_event_rro_del_chk(
 		pBAEntry->WaitWM = FALSE;
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
 			"Unexpected event Seid[%d] Wcid[%d] Tid[%d]\n",
-			pBAEntry->Session_id, pBAEntry->pEntry->wcid, pBAEntry->TID);
+			pBAEntry->Session_id, u2Wcid, pBAEntry->TID);
 		NdisReleaseSpinLock(&pBAEntry->RxReRingLock);
 		break;
 	}
@@ -2839,8 +3012,6 @@ VOID uni_event_mlr_fsm_update(
 	if (prUniEventMlrFsmUpdate->ucMlrMode != MLR_MODE_MLR_V2)
 		return;
 
-	if (!IS_WCID_VALID(pAd, prUniEventMlrFsmUpdate->u2WlanIdx))
-		return;
 	pEntry = entry_get(pAd, prUniEventMlrFsmUpdate->u2WlanIdx);
 	if (pEntry->Sst == SST_ASSOC &&
 		pEntry->MlrMode == MLR_MODE_MLR_V2) {
@@ -3709,8 +3880,6 @@ static VOID UniEventGBand256QamProbeResult(RTMP_ADAPTER *pAd,
 	if (Data != NULL) {
 		pResult = (struct UNI_EVENT_RA_G_BAND_256QAM_PROBE_RESULT_T *)(Data);
 		u2WlanIdx = WCID_GET_H_L(pResult->u1WlanIdxHnVer, pResult->u1WlanIdxL);
-		if (!IS_WCID_VALID(pAd, u2WlanIdx))
-			return;
 		pEntry = entry_get(pAd, u2WlanIdx);
 
 		if (IS_ENTRY_NONE(pEntry)) {
@@ -3860,8 +4029,6 @@ static VOID UniEventGetRuRaInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	u2Direction = CmdRuRaInfo->u2Direction;
 	u2DumpGroup = CmdRuRaInfo->u2DumpGroup;
 
-	if (!IS_WCID_VALID(pAd, u2WlanIdx))
-		return;
 	pEntry = entry_get(pAd, u2WlanIdx);
 	u1MaxBw = pEntry->MaxHTPhyMode.field.BW;
 
@@ -4053,6 +4220,21 @@ static VOID UniEventGetMuRaInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	if ((u2DumpGroup & 0x4) == 0x4)
 		MTWF_PRINT("Group: Others\n");
 }
+
+static VOID UniEventGetFixedRatePerAcInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
+{
+	UINT8 i;
+	struct _UNI_EVENT_FIXED_RATE_PER_AC_INFO_T *CmdFixedRatePerAcInfo
+		= (struct _UNI_EVENT_FIXED_RATE_PER_AC_INFO_T *)Data;
+
+	MTWF_PRINT("Per AC Fixed Rate Entry Array:\n");
+	for (i = 0; i < 8; i++) {
+		MTWF_PRINT("\tWcid(%d)",
+			CmdFixedRatePerAcInfo->u2WlanIdxPerAcFixedRateList[i]);
+	}
+	MTWF_PRINT("\n");
+}
+
 void UniEventRAHandler(
 	VOID *physical_dev,
 	UINT8  *pData,
@@ -4084,6 +4266,10 @@ void UniEventRAHandler(
 
 	case UNI_EVENT_RA_MU_RA_INFO:
 		UniEventGetMuRaInfo(pAd, tag, tags_len);
+		break;
+
+	case UNI_EVENT_RA_FIXED_RATE_PER_AC_INFO:
+		UniEventGetFixedRatePerAcInfo(pAd, tag, tags_len);
 		break;
 
 	default:
@@ -4223,7 +4409,8 @@ VOID UniEventNFAvgPwr(RTMP_ADAPTER *pAd, struct UNI_EVENT_NF_ENABLE_T *Data, UIN
 {
 	UINT32 avgpwr[4];
 	INT8 dBm[IPI_ANT_NUM];
-	UINT8 i, msb, u1Shift = 0x1;
+	UINT8 msb, u1Shift = 0x1;
+	UINT32 i;
 	UINT32 u4Mask = 0x000000FE;
 
 	UINT8 u1Ipi_Idx = 0;
@@ -4319,7 +4506,6 @@ VOID UniEventNFAvgPwr(RTMP_ADAPTER *pAd, struct UNI_EVENT_NF_ENABLE_T *Data, UIN
 			pAd_per_band->Avg_NF = nf[band_idx];
 #endif
 			pAd_per_band->noise_floor = nf[band_idx];
-
 
 
 #ifdef OFFCHANNEL_SCAN_FEATURE
@@ -4496,6 +4682,8 @@ static VOID UniMecInfoAmsduEnPrint(
 			continue;
 #endif /* SW_CONNECT_SUPPORT */
 
+		/* >> 0x5: Calculate STA is set in which array index
+		   & 0x1F: Calculate STA is set in which bit of array index */
 		u1AlgoEn = ((tlv->au4MecAlgoEnSta[u2WlanIdx>>0x5] & BIT(u2WlanIdx & 0x1F)) >> (u2WlanIdx & 0x1F));
 		MTWF_PRINT("     WlanIdx %2u, AID %2u, AMSDU Algo Enable: %u\n",
 			u2WlanIdx, pEntry->Aid, u1AlgoEn);
@@ -4722,7 +4910,7 @@ static VOID UniEventTWTMgmtFrameTxsProc(
 	wdev = entry->wdev;
 	twt_cmd = &entry->twt_ctrl.twt_cmd;
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 
 	MTWF_DBG(_pAd, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
@@ -4736,7 +4924,7 @@ static VOID UniEventTWTMgmtFrameTxsProc(
 		TlvData->ucActionLinkid,
 		TlvData->u2AllLinkidBitmap,
 		TlvData->ucStatus);
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif /* #ifdef DOT11_EHT_BE */
 	if (twt_cmd->token == TlvData->ucToken) {
 		UINT8 wait_ack_sts = (!TlvData->ucStatus && wcid) ? TWT_WAIT_ACK_OK : TWT_WAIT_ACK_NG;
@@ -5127,8 +5315,7 @@ static VOID UniEventCSIDataProc(
 	else
 		wlanPushCSIData(pAd, final_data);
 
-	if (prCSIInfo->CSI_report_mode == CSI_PROC)
-		wake_up_interruptible(&(pAd->rCSIInfo.waitq));
+	RtmpOSTaskWakeupCond(&(pAd->rCSIInfo.waitq), (prCSIInfo->CSI_report_mode == CSI_PROC));
 
 out:
 	if (currnet_data)
@@ -5591,9 +5778,10 @@ static void UniEventLocDone(
 	struct _RTMP_ADAPTER *pAd,
 	struct wifi_dev *wdev,
 	struct _UNI_EVENT_LOC_DONE_T *TlvData,
-	UINT16 wcid)
+	UINT16 wcid,
+	UINT8 role)
 {
-	struct _UNI_EVENT_LOC_DONE_T *tag = NULL;
+	struct _UNI_EVENT_LOC_DONE_T *locDone = NULL;
 	void *pPeerInfoArray;
 	UINT8 ind = 0;
 	struct _FTM_PEER_INFO *pPeerInfo;
@@ -5606,17 +5794,14 @@ static void UniEventLocDone(
 		return;
 	}
 
-	tag = (struct _UNI_EVENT_LOC_DONE_T *)TlvData;
+	locDone = (struct _UNI_EVENT_LOC_DONE_T *)TlvData;
 
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
-		"u2Tag=%hd, u2Length=%hd\n", tag->u2Tag, tag->u2Length);
+		"u2Tag=%hd, u2Length=%hd\n", locDone->u2Tag, locDone->u2Length);
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
-		"ucSeqNum=%hhd\n", tag->ucSeqNum);
+		"ucSeqNum=%hhd\n", locDone->ucSeqNum);
 
 	/* get pEntry */
-	if (!IS_WCID_VALID(pAd, wcid))
-		return;
-
 	pEntry = entry_get(pAd, wcid);
 	if (!pEntry) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -5628,29 +5813,52 @@ static void UniEventLocDone(
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
 		"Get pEntry of "MACSTR", wcid = %d\n", MAC2STR(pEntry->Addr), pEntry->wcid);
 
-	pPeerInfoArray = &wdev->FtmCtrl.iSTA_pinfo;
-	for (ind = 1; ind < MAX_FTM_TBL_SIZE; ind++) {
-		pPeerInfo = (struct _FTM_PEER_INFO *)pPeerInfoArray + ind;
-		if (MAC_ADDR_EQUAL(pEntry->Addr, pPeerInfo->Responder)) {
-			if (pPeerInfo->create_STAREC == 1) {
-				mac_entry_delete(pAd, pEntry, TRUE);
-				pPeerInfo->create_STAREC = 0;
-				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
-					"Delete pEntry of "MACSTR"\n", MAC2STR(pPeerInfo->Responder));
+	if (role == FTMROLE_INIT) {
+		OS_SEM_LOCK(&pAd->ftm_lock);
+		pPeerInfoArray = &pAd->ftm_peer;
+		for (ind = 1; ind < MAX_FTM_TBL_SIZE; ind++) {
+			pPeerInfo = (struct _FTM_PEER_INFO *)pPeerInfoArray + ind;
+			if (MAC_ADDR_EQUAL(pEntry->Addr, pPeerInfo->Responder)) {
+				if (pPeerInfo->create_STAREC == 1) {
+					mac_entry_delete(pAd, pEntry, TRUE);
+					pPeerInfo->create_STAREC = 0;
+					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
+						"Delete pEntry of "MACSTR"\n", MAC2STR(pPeerInfo->Responder));
+				}
+				OS_SEM_UNLOCK(&pAd->ftm_lock);
+				return;
 			}
+		}
+		OS_SEM_UNLOCK(&pAd->ftm_lock);
+	} else if (role == FTMROLE_RESP) {
+		BOOLEAN Cancelled;
+
+		OS_SEM_LOCK(&pAd->ftm_lock);
+		pFTMEntry = FtmEntrySearch(pAd, wdev, pEntry->Addr);
+
+		if (pFTMEntry == NULL) {
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
+				"can't find pFTMEntry of "MACSTR"\n", MAC2STR(pEntry->Addr));
+			OS_SEM_UNLOCK(&pAd->ftm_lock);
 			return;
 		}
-	}
-
-	pFTMEntry = FtmEntrySearch(pAd, wdev, pEntry->Addr);
-
-	if (pFTMEntry == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
-			"can't find pFTMEntry of "MACSTR"\n", MAC2STR(pEntry->Addr));
+		pPeerInfo = &pFTMEntry->VerdictPeerInfo;
+		if (pPeerInfo->create_STAREC == 1) {
+			mac_entry_delete(pAd, pEntry, TRUE);
+			pPeerInfo->create_STAREC = 0;
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
+				"Delete pEntry of "MACSTR"\n", MAC2STR(pPeerInfo->Responder));
+		}
+		pFTMEntry->State = FTMPEER_UNUSED;
+		RTMPCancelTimer(&pFTMEntry->BurstCountDownTimer, &Cancelled);
+		pFTMEntry->isBookedPTsf = 0;
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"pFTMEntry->State of "MACSTR": %d\n", MAC2STR(pPeerInfo->Responder), pFTMEntry->State);
+		OS_SEM_UNLOCK(&pAd->ftm_lock);
 		return;
-	}
-	pFTMEntry->State = FTMPEER_UNUSED;
-
+	} else
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+				"Error role: %d for entry ["MACSTR"]\n", role, MAC2STR(pEntry->Addr));
 }
 
 static void UniEventLocResult(
@@ -5664,6 +5872,7 @@ static void UniEventLocResult(
 	struct _FTM_PEER_INFO *pPeerInfo;
 	UINT8 *pAddr;
 	BSS_TABLE *ScanTab;
+	BOOLEAN Canceled;
 
 	if (!TlvData) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_ERROR,
@@ -5694,17 +5903,21 @@ static void UniEventLocResult(
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
 		"ucRetryAfterDuration=%hhu\n", tag->ucRetryAfterDuration);
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
-		"i4DistanceMM=%d mm\n", tag->i4DistanceMM);
+		"[LOC] i4Diff=%d mm\n", tag->i4DistanceMM);
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
 		"i8Ts=%ld\n", tag->i8Ts);
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
 		"i4BurstDuration=%d\n", tag->i4BurstDuration);
 
 
-	pPeerInfoArray = &wdev->FtmCtrl.iSTA_pinfo;
+	pPeerInfoArray = &pAd->ftm_peer;
 	for (ind = 1; ind < MAX_FTM_TBL_SIZE; ind++) {
 		pPeerInfo = (struct _FTM_PEER_INFO *)pPeerInfoArray + ind;
 		if (NdisCmpMemory(tag->aucMacAddr, pPeerInfo->Responder, MAC_ADDR_LEN) == 0) {
+			wdev = pPeerInfo->wdev; // get wdev from peerInfo
+
+			// cancel timer
+			RTMPCancelTimer(&pPeerInfo->BurstTimeoutTimer, &Canceled);
 
 			/* Delete not exist AP in ScanTab */
 			if (tag->eStatus == LOC_STATUS_FTMR_TX_FAIL) {
@@ -5727,12 +5940,11 @@ static void UniEventLocResult(
 				pPeerInfo->ori_channel, pPeerInfo->target_channel);
 
 			pPeerInfo->distanceMM = tag->i4DistanceMM;
-			wdev->FtmCtrl.ista_work_cand--;
 
 			pPeerInfo->status = FTMISTA_WAIT_SWITCH_BACK;
 			FtmSwitchChannel(pAd, wdev, pPeerInfo->ori_channel, ACTION_SWITCH_BACK);
 			pPeerInfo->status = FTMISTA_UNUSED;
-
+			pAd->ftm_ista_status = FTMISTA_UNUSED;
 			return;
 		}
 	}
@@ -5741,7 +5953,8 @@ static void UniEventLocResult(
 static VOID UniEventLocTrigger(
 	struct _RTMP_ADAPTER *pAd,
 	struct wifi_dev *wdev,
-	struct _UNI_EVENT_LOC_TRIGGER_T *TlvData)
+	struct _UNI_EVENT_LOC_TRIGGER_T *TlvData,
+	UINT8 role)
 {
 	struct _UNI_EVENT_LOC_TRIGGER_T *locTrigger;
 	UINT8 *pAddr;
@@ -5770,7 +5983,7 @@ static VOID UniEventLocTrigger(
 static VOID UniEventLocRangeReqMCBurst(
 	struct _RTMP_ADAPTER *pAd,
 	struct wifi_dev *wdev,
-	struct _UNI_EVENT_LOC_TRIGGER_T *TlvData)
+	struct _UNI_EVENT_LOC_TAG_RANGE_REQ_MC_BURST_T *TlvData)
 {
 	struct _UNI_EVENT_LOC_TAG_RANGE_REQ_MC_BURST_T *pLocMCBurst;
 	struct _MAC_TABLE_ENTRY *pEntry = NULL;
@@ -5798,25 +6011,144 @@ static VOID UniEventLocRangeReqMCBurst(
 		// check FTM state
 
 		// get peerInfo, switch channel
-		pPeerInfoArray = &wdev->FtmCtrl.iSTA_pinfo;
+		pPeerInfoArray = &pAd->ftm_peer;
 		for (ind = 1; ind < MAX_FTM_TBL_SIZE; ind++) {
 			pPeerInfo = (struct _FTM_PEER_INFO *)pPeerInfoArray + ind;
+			wdev = pPeerInfo->wdev; // get wdev from peerInfo
+
 			if (NdisCmpMemory(pAddr, pPeerInfo->Responder, MAC_ADDR_LEN) == 0) {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
 					"ori_channel=%hhu, target_channel=%hhu\n",
 					pPeerInfo->ori_channel, pPeerInfo->target_channel);
 
 				// change channel
+				if (pAd->ftm_ista_status != FTMISTA_UNUSED) {
+					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+					"[FTM][ISTA] sb still in burst.\n");
+					return;
+				}
+
 				pPeerInfo->status = FTMISTA_IN_BURST;
+				pAd->ftm_ista_status = FTMISTA_IN_BURST;
+				pAd->ftm_ista_start_time = mt_ktime_get();
 				FtmSwitchChannel(pAd, wdev, pPeerInfo->target_channel, ACTION_GO_TO);
 
-				wdev->FtmCtrl.ista_work_cand++;
 				wdev->FtmCtrl.LastAssignedISTA = ind;
 
 				return;
 			}
 		}
 	}
+}
+
+static VOID UniEventLocNasapNegoResult(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct _UNI_EVENT_LOC_NASAP_NEGO_RESULT_T *TlvData)
+{
+	struct _UNI_EVENT_LOC_NASAP_NEGO_RESULT_T *pLocNASAPNegoResult;
+	struct _MAC_TABLE_ENTRY *pEntry = NULL;
+	VOID *pAddr;
+	void *pPeerInfoArray;
+	UINT8 ind = 0;
+	struct _FTM_PEER_INFO *pPeerInfo;
+	BOOLEAN Canceled;
+
+	if (!TlvData) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"Error!!! TlvData is NULL!!!\n");
+		return;
+	}
+
+	pLocNASAPNegoResult = (struct _UNI_EVENT_LOC_NASAP_NEGO_RESULT_T *)TlvData;
+
+	/* get pEntry */
+	pAddr = (UCHAR *)(&pLocNASAPNegoResult->aucAddr);
+	pEntry = MacTableLookup(pAd, pAddr);
+	if (!pEntry)
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+				"Can't find pEntry of "MACSTR", notify FW\n", MAC2STR(pAddr));
+	else {
+		// check FTM state
+		// get peerInfo
+		pPeerInfoArray = &pAd->ftm_peer;
+		for (ind = 1; ind < MAX_FTM_TBL_SIZE; ind++) {
+			pPeerInfo = (struct _FTM_PEER_INFO *)pPeerInfoArray + ind;
+			if (NdisCmpMemory(pAddr, pPeerInfo->Responder, MAC_ADDR_LEN) == 0) {
+				wdev = pPeerInfo->wdev; // get wdev from peerInfo
+
+				// cancel timer
+				RTMPCancelTimer(&pPeerInfo->BurstTimeoutTimer, &Canceled);
+
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
+					"ori_channel=%hhu, target_channel=%hhu\n",
+					pPeerInfo->ori_channel, pPeerInfo->target_channel);
+
+				wdev->FtmCtrl.LastAssignedISTA = ind;
+
+				// switch channel
+				if (pLocNASAPNegoResult->ucSeitchChannel) {
+					pPeerInfo->status = FTMISTA_WAIT_SWITCH_BACK;
+					FtmSwitchChannel(pAd, wdev, pPeerInfo->ori_channel, ACTION_SWITCH_BACK);
+					pPeerInfo->status = FTMISTA_UNUSED;
+					pAd->ftm_ista_status = FTMISTA_UNUSED;
+
+					return;
+				}
+				pPeerInfo->status = FTMISTA_UNUSED;
+				pAd->ftm_ista_status = FTMISTA_UNUSED;
+			}
+		}
+	}
+}
+
+
+static VOID UniEventLocRespResult(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct _UNI_EVENT_LOC_TAG_RESP_RESULT_T *TlvData,
+	UINT16 wcid)
+{
+	struct _UNI_EVENT_LOC_TAG_RESP_RESULT_T *locRespResult;
+	struct _MAC_TABLE_ENTRY *pEntry = NULL;
+	FTM_PEER_ENTRY *pFTMEntry;
+	BOOLEAN Cancelled;
+
+	if (!TlvData) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"Error!!! TlvData is NULL!!!\n");
+		return;
+	}
+
+	locRespResult = (struct _UNI_EVENT_LOC_TAG_RESP_RESULT_T *)TlvData;
+
+	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
+		"u2Tag=%hd, u2Length=%hd\n", locRespResult->u2Tag, locRespResult->u2Length);
+
+	/* get pEntry */
+	pEntry = entry_get(pAd, wcid);
+	if (!pEntry) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"pEntry of wcid=%hu does not exist.\n", wcid);
+		return;
+	}
+
+	OS_SEM_LOCK(&pAd->ftm_lock);
+	pFTMEntry = FtmEntrySearch(pAd, wdev, pEntry->Addr);
+
+	if (pFTMEntry == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
+			"can't find pFTMEntry of "MACSTR"\n", MAC2STR(pEntry->Addr));
+		OS_SEM_UNLOCK(&pAd->ftm_lock);
+		return;
+	}
+
+	pFTMEntry->State = FTMPEER_MEASURING_WAIT_TRIGGER;
+	RTMPCancelTimer(&pFTMEntry->BurstCountDownTimer, &Cancelled);
+	pFTMEntry->isBookedPTsf = 0;
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+			"pFTMEntry->State of "MACSTR": %d\n", MAC2STR(pEntry->Addr), pFTMEntry->State);
+	OS_SEM_UNLOCK(&pAd->ftm_lock);
 }
 
 VOID UniEventLocUnsolicitHandler(
@@ -5867,15 +6199,23 @@ VOID UniEventLocUnsolicitHandler(
 			break;
 
 		case UNI_EVENT_LOC_TAG_LOC_DONE:
-			UniEventLocDone(pAd, wdev, (void *)tag, pEventHdr->ucWcid);
+			UniEventLocDone(pAd, wdev, (void *)tag, pEventHdr->ucWcid, pEventHdr->role);
 			break;
 
 		case UNI_EVENT_LOC_TAG_LOC_TRIGGER:
-			UniEventLocTrigger(pAd, wdev, (void *)tag);
+			UniEventLocTrigger(pAd, wdev, (void *)tag, pEventHdr->role);
 			break;
 
 		case UNI_EVENT_LOC_TAG_RANGE_REQ_MC_BURST:
 			UniEventLocRangeReqMCBurst(pAd, wdev, (void *)tag);
+			break;
+
+		case UNI_EVENT_LOC_TAG_NASAP_NEGO_RESULT:
+			UniEventLocNasapNegoResult(pAd, wdev, (void *)tag);
+			break;
+
+		case UNI_EVENT_LOC_TAG_RESP_RESULT:
+			UniEventLocRespResult(pAd, wdev, (void *)tag, pEventHdr->ucWcid);
 			break;
 
 		default:
@@ -6868,8 +7208,11 @@ VOID uni_per_sta_info_multi_rssi_handler(struct cmd_msg *msg, char *Data, UINT16
 			"WlanIdx:%u\n",
 			RssiPair->u2WlanIdx);
 
-		for (i = 0; i < 4; i++) {
-			rcpi = (ptr->au1Rcpi[i]);
+		for (i = 0; i < 5; i++) {
+			if (i == 4)
+				rcpi = (ptr->au1Rcpi4);
+			else
+				rcpi = (ptr->au1Rcpi[i]);
 			rssi = (rcpi - 220) / 2;
 
 			MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
@@ -7035,14 +7378,17 @@ VOID uni_event_per_sta_contention_rxrate_handler(struct cmd_msg *msg, char *rsp_
 	struct UNI_EVENT_PER_STA_INFO_COMMON_T *tlv = (struct UNI_EVENT_PER_STA_INFO_COMMON_T *) &(event->au1TlvBuffer[0]);
 	struct UNI_EVENT_PER_STA_CONTENTION_RX_PHYRATE_T *ptr = (struct UNI_EVENT_PER_STA_CONTENTION_RX_PHYRATE_T *) &(tlv->au1PerStaContent[0]);
 
-	rx_rate->u1RxRate = ptr->u1RxRate;
 	rx_rate->u1RxMode = ptr->u1RxMode;
-	rx_rate->u1RxNsts = ptr->u1RxNsts;
-	rx_rate->u1Gi     = ptr->u1Gi;
-	rx_rate->u1Coding = ptr->u1Coding;
-	rx_rate->u1Stbc   = ptr->u1Stbc;
-	rx_rate->u1BW     = ptr->u1Bw;
 
+	// prEventRxRate->u1RxMode == MODE_UNKNOWN : there is not any rx data now.
+	if (rx_rate->u1RxMode != MODE_UNKNOWN) {
+		rx_rate->u1RxRate = ptr->u1RxRate;
+		rx_rate->u1RxNsts = ptr->u1RxNsts;
+		rx_rate->u1Gi     = ptr->u1Gi;
+		rx_rate->u1Coding = ptr->u1Coding;
+		rx_rate->u1Stbc   = ptr->u1Stbc;
+		rx_rate->u1BW     = ptr->u1Bw;
+	}
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
 		"Rate:%u Mode:%u Nsts:%u GI:%u Cod:%u Stbc:%u BW:%u\n",
 		rx_rate->u1RxRate, rx_rate->u1RxMode, rx_rate->u1RxNsts,
@@ -7068,19 +7414,21 @@ VOID uni_event_multi_sta_contention_rxrate_handler(struct cmd_msg *msg, char *rs
 	for (index = 0; index < num; index++) {
 		prRxRatePair->u2Wcid = prEventRxRate->u2WlanIdx;
 		rx_rate = &prRxRatePair->rRxStatResult;
-		rx_rate->u1RxRate = prEventRxRate->u1RxRate;
 		rx_rate->u1RxMode = prEventRxRate->u1RxMode;
-		rx_rate->u1RxNsts = prEventRxRate->u1RxNsts;
-		rx_rate->u1Gi	  = prEventRxRate->u1Gi;
-		rx_rate->u1Coding = prEventRxRate->u1Coding;
-		rx_rate->u1Stbc   = prEventRxRate->u1Stbc;
-		rx_rate->u1BW	  = prEventRxRate->u1Bw;
 
+		// prEventRxRate->u1RxMode == MODE_UNKNOWN : there is not any rx data now.
+		if (rx_rate->u1RxMode != MODE_UNKNOWN) {
+			rx_rate->u1RxRate = prEventRxRate->u1RxRate;
+			rx_rate->u1RxNsts = prEventRxRate->u1RxNsts;
+			rx_rate->u1Gi	  = prEventRxRate->u1Gi;
+			rx_rate->u1Coding = prEventRxRate->u1Coding;
+			rx_rate->u1Stbc   = prEventRxRate->u1Stbc;
+			rx_rate->u1BW	  = prEventRxRate->u1Bw;
+		}
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
 			"u2WlanIdx=%d, Rate:%u Mode:%u Nsts:%u GI:%u Cod:%u Stbc:%u BW:%u\n",
 			prEventRxRate->u2WlanIdx, rx_rate->u1RxRate, rx_rate->u1RxMode, rx_rate->u1RxNsts,
 			rx_rate->u1Gi, rx_rate->u1Coding, rx_rate->u1Stbc, rx_rate->u1BW);
-
 		// read next result
 		prEventRxRate++;
 		prRxRatePair++;
@@ -7246,11 +7594,11 @@ static VOID uni_event_parse_per_sta_update_txcnt(
 			if (IS_ENTRY_MLO(entry) && !entry->mlo.is_setup_link_entry)
 				sync_flag = TRUE;
 			if (sync_flag) {
-				mt_rcu_read_lock();
+				mt_os_lockless_enter(os_lockless_ctx_get());
 				mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 				if (mld_entry)
 					setup_wcid = mld_entry->setup_link_wcid;
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 
 				if (setup_wcid != 0xffff) {
 					setup_entry = entry_get(pAd, setup_wcid);
@@ -7348,18 +7696,7 @@ static VOID uni_event_parse_all_sta_tx_rate(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TX_RATE_T *)Data;
 
-	for (Idx = 0; Idx < StaNum; Idx++) {
-		/*
-		 * Fix u2WlanIdx endian conversion (parity with tx_stat parser
-		 * which already does this at line 7453).  Without le2cpu16(),
-		 * if firmware ever emits a malformed u2WlanIdx (high byte
-		 * set), entry_get() returns a wild pEntry and the subsequent
-		 * pEntry->wdev dereference panics.
-		 */
-		prEventResult->arTxRateResult[Idx].u2WlanIdx =
-			le2cpu16(prEventResult->arTxRateResult[Idx].u2WlanIdx);
-		if (!IS_WCID_VALID(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx))
-			continue;
+	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx);
 		if (pEntry && pEntry->wdev &&  IS_ENTRY_CLIENT(pEntry) && pEntry->Sst == SST_ASSOC) {
 			/*For TX rate*/
@@ -7371,7 +7708,7 @@ static VOID uni_event_parse_all_sta_tx_rate(
 				EHTLastTxRate.field.BW = prEventResult->arTxRateResult[Idx].u1Bw;
 				EHTLastTxRate.field.ldpc = prEventResult->arTxRateResult[Idx].u1Ldpc ? 1 : 0;
 				EHTLastTxRate.field.ShortGI =
-					prEventResult->arTxRateResult[Idx].u1ShortGI ? 1 : 0;
+					prEventResult->arTxRateResult[Idx].u1ShortGI;
 				EHTLastTxRate.field.STBC = prEventResult->arTxRateResult[Idx].u1Stbc;
 			} else if (IS_HE_MODE(prEventResult->arTxRateResult[Idx].u1TxMode)) {
 				HELastTxRate.field.MODE = prEventResult->arTxRateResult[Idx].u1TxMode;
@@ -7419,7 +7756,7 @@ static VOID uni_event_parse_all_sta_tx_rate(
 				EHTLastRxRate.field.BW = prEventResult->arTxRateResult[Idx].u1RxBW;
 				EHTLastRxRate.field.ldpc = prEventResult->arTxRateResult[Idx].u1RxCoding ? 1 : 0;
 				EHTLastRxRate.field.ShortGI =
-					prEventResult->arTxRateResult[Idx].u1RxGi ? 1 : 0;
+					prEventResult->arTxRateResult[Idx].u1RxGi;
 				EHTLastRxRate.field.STBC = prEventResult->arTxRateResult[Idx].u1RxStbc;
 			} else if (IS_HE_MODE(prEventResult->arTxRateResult[Idx].u1RxMode)) {
 				HELastRxRate.field.MODE = prEventResult->arTxRateResult[Idx].u1RxMode;
@@ -7438,7 +7775,7 @@ static VOID uni_event_parse_all_sta_tx_rate(
 			}
 
 			if (prEventResult->arTxRateResult[Idx].u1RxMode == MODE_EHT_MU) {
-#ifdef EM_PLUS_SIPPORT
+#ifdef EM_PLUS_SUPPORT
 				EHTLastRxRate.field.MCS = prEventResult->arTxRateResult[Idx].u1RxRate;
 				EHTLastRxRate.field.Nss = prEventResult->arTxRateResult[Idx].u1RxNsts;
 #else
@@ -7486,34 +7823,40 @@ static VOID uni_event_parse_all_sta_tx_stat(
 	struct UNI_EVENT_ALL_STA_TX_STAT_T *prEventResult = (struct UNI_EVENT_ALL_STA_TX_STAT_T *)Data;
 	PMAC_TABLE_ENTRY pEntry = NULL;
 	UINT32 Idx;
+	UINT32 u4TotalTxCount = 0;
+	UINT32 u4TotalTxFailCount = 0;
 
 	for (Idx = 0; Idx < StaNum; Idx++) {
 		struct UNI_EVENT_ONE_STA_TX_STAT_T *prTxStatResult = (struct UNI_EVENT_ONE_STA_TX_STAT_T *)&prEventResult->arTxStatResult[Idx];
 
 		prTxStatResult->u2WlanIdx = le2cpu16(prTxStatResult->u2WlanIdx);
-		if (!IS_WCID_VALID(pAd, prTxStatResult->u2WlanIdx))
+		if (VALID_UCAST_ENTRY_WCID(pAd, prTxStatResult->u2WlanIdx))
+			pEntry = entry_get(pAd, prTxStatResult->u2WlanIdx);
+		else
 			continue;
-		pEntry = entry_get(pAd, prTxStatResult->u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && pEntry->Sst == SST_ASSOC &&
-		(IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry)))
-		{
+			(IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry))) {
+			u4TotalTxCount = le2cpu32(prTxStatResult->u4TotalTxCount);
+			u4TotalTxFailCount = le2cpu32(prTxStatResult->u4TotalTxFailCount);
+
 			/* sta counter */
-			pEntry->mpdu_attempts.QuadPart += le2cpu32(prTxStatResult->u4TotalTxCount);
-			pEntry->mpdu_retries.QuadPart += le2cpu32(prTxStatResult->u4TotalTxFailCount);
-			pEntry->one_sec_tx_mpdu_pkts = le2cpu32(prTxStatResult->u4TotalTxCount);
-			pEntry->TxFailCount += le2cpu32(prTxStatResult->u4TotalTxFailCount);
-			pEntry->one_sec_tx_succ_pkts = le2cpu32(prTxStatResult->u4TotalTxCount) - le2cpu32(prTxStatResult->u4TotalTxFailCount);
-			if (le2cpu32(prTxStatResult->u4TotalTxCount) > 0)
+			pEntry->mpdu_attempts.QuadPart += u4TotalTxCount;
+			pEntry->mpdu_retries.QuadPart += u4TotalTxFailCount;
+			pEntry->one_sec_tx_mpdu_pkts = u4TotalTxCount;
+			pEntry->TxFailCount += u4TotalTxFailCount;
+			if (u4TotalTxCount > u4TotalTxFailCount)
+				pEntry->one_sec_tx_succ_pkts = (u4TotalTxCount - u4TotalTxFailCount);
+			if (u4TotalTxCount > 0)
 				pEntry->tx_per = 100 *
-					le2cpu32(prTxStatResult->u4TotalTxFailCount) / le2cpu32(prTxStatResult->u4TotalTxCount);
+					u4TotalTxFailCount / u4TotalTxCount;
 
 #ifdef CONFIG_AP_SUPPORT
 			/* bss counter */
 			if (pEntry->pMbss) {
 				struct _BSS_STRUCT *mbss = MBSS_GET(pEntry->pMbss);
 
-				mbss->TxErrorCount += le2cpu32(prTxStatResult->u4TotalTxFailCount);
+				mbss->TxErrorCount += u4TotalTxFailCount;
 				mbss->TxDropCount = mbss->TxErrorCount;
 			} else
 				MTWF_DBG(pAd, DBG_CAT_TX, CATTX_TMAC, DBG_LVL_INFO,
@@ -7523,6 +7866,13 @@ static VOID uni_event_parse_all_sta_tx_stat(
 			if (IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry)) {
 				struct _STA_ADMIN_CONFIG *apcli = GetStaCfgByWdev(pAd, pEntry->wdev);
 
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+				if (u4TotalTxCount > 0) {
+					pEntry->TxStatRspCnt++;
+					if (u4TotalTxCount > u4TotalTxFailCount)
+						pEntry->TotalTxSuccessCnt += (u4TotalTxCount - u4TotalTxFailCount);
+				}
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
 				apcli->StaStatistic.TxErrorCount += le2cpu32(prTxStatResult->u4TotalTxFailCount);
 				apcli->StaStatistic.TxDropCount = apcli->StaStatistic.TxErrorCount;
 			}
@@ -7546,27 +7896,40 @@ static VOID uni_event_parse_all_sta_txrx_adm_stat(
 	struct UNI_EVENT_ALL_STA_TXRX_ADM_STAT_T *prEventResult;
 	PMAC_TABLE_ENTRY pEntry = NULL;
 	UINT32 Idx, k;
-	ULONG tx_bytes, rx_bytes;
+	ULONG tx_bytes, rx_bytes, tx_fail_bytes;
 	struct _RTMP_ADAPTER *pMacEntrypAd = NULL;
 	UINT32 tx_bytes_adm[MAX_ACCESS_CAT_NUM] = {0};
 	UINT32 rx_bytes_adm[MAX_ACCESS_CAT_NUM] = {0};
+	UINT32 tx_fail_bytes_adm[MAX_ACCESS_CAT_NUM] = {0};
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TXRX_ADM_STAT_T *)Data;
 
-	for (Idx = 0; Idx < StaNum; Idx++) {
-		if (!IS_WCID_VALID(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx))
-			continue;
+	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) ||
 			IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry)) && pEntry->Sst == SST_ASSOC) {
 			tx_bytes = 0;
 			rx_bytes = 0;
+			tx_fail_bytes = 0;
 			for (k = 0; k < MAX_ACCESS_CAT_NUM; k++) {
 				tx_bytes_adm[k] += prEventResult->arTxRxAdmStatResult[Idx].au4TxBytesAdm[k];
 				rx_bytes_adm[k] += prEventResult->arTxRxAdmStatResult[Idx].au4RxBytesAdm[k];
+				tx_fail_bytes_adm[k] += prEventResult->arTxRxAdmStatResult[Idx].au4TxFailBytesAdm[k];
 				tx_bytes += prEventResult->arTxRxAdmStatResult[Idx].au4TxBytesAdm[k];
 				rx_bytes += prEventResult->arTxRxAdmStatResult[Idx].au4RxBytesAdm[k];
+				tx_fail_bytes += prEventResult->arTxRxAdmStatResult[Idx].au4TxFailBytesAdm[k];
+			}
+
+			/* In MAC tx, some MPDU will be retry(when tx fail), so fw include tx_bytes
+			(all tx bytes)and tx_fail_bytes, but driver only need really tx_bytes.
+			really_tx_bytes = tx_bytes - tx_fail_bytes */
+			if (tx_bytes > tx_fail_bytes)
+				tx_bytes -= tx_fail_bytes;
+
+			for (k = 0; k < MAX_ACCESS_CAT_NUM; k++) {
+				if (tx_bytes_adm[k] > tx_fail_bytes_adm[k])
+					tx_bytes_adm[k] -= tx_fail_bytes_adm[k];
 			}
 
 			/* sta counter by mpdu, per link */
@@ -7664,9 +8027,7 @@ static VOID uni_event_parse_all_sta_txrx_air_time(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TXRX_AIR_TIME_T *)Data;
 
-	for (Idx = 0; Idx < StaNum; Idx++) {
-		if (!IS_WCID_VALID(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx))
-			continue;
+	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx);
 		if (pEntry && pEntry->wdev &&  IS_ENTRY_CLIENT(pEntry) && pEntry->Sst == SST_ASSOC) {
 			for (k = 0; k < 4; k++) {
@@ -7720,9 +8081,7 @@ static VOID uni_event_parse_all_sta_trx_msdu_count(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_T *)Data;
 
-	for (Idx = 0; Idx < StaNum; Idx++) {
-		if (!IS_WCID_VALID(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx))
-			continue;
+	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)
@@ -7749,17 +8108,17 @@ static VOID uni_event_parse_all_sta_trx_msdu_count(
 				struct mld_entry_t *mld_entry = NULL;
 				uint16_t mld_sta_idx;
 
-				mt_rcu_read_lock();
+				mt_os_lockless_enter(os_lockless_ctx_get());
 				mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
 				if (mld_entry)
 					mld_sta_idx = mld_entry->mld_sta_idx;
 				else {
 					MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
 						"mld_entry = NULL\n");
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 					goto done;
 				}
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 
 				if (!test_bit(mld_sta_idx, (unsigned long *)mldsta_added)) {
 #ifdef CONFIG_AP_SUPPORT
@@ -7893,6 +8252,150 @@ done:
 	return;
 }
 
+
+static VOID uni_event_parse_all_sta_rx_mpdu_count(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 *Data,
+	UINT16 StaNum,
+	UINT32 Length)
+{
+	struct UNI_EVENT_ALL_STA_RX_MPDU_COUNT_T *prEventResult;
+	PMAC_TABLE_ENTRY pEntry = NULL;
+	UINT32 Idx, RxFailCount = 0;
+#ifdef DOT11_EHT_BE
+	unsigned long *mldsta_added  = NULL;
+#endif
+
+	os_alloc_mem(pAd, (UCHAR **)&mldsta_added, (WTBL_MAX_NUM(pAd)/32+1) * sizeof(unsigned long));
+
+	if (!mldsta_added)
+		return;
+
+	os_zero_mem(mldsta_added, (WTBL_MAX_NUM(pAd)/32+1) * sizeof(unsigned long));
+
+	prEventResult = (struct UNI_EVENT_ALL_STA_RX_MPDU_COUNT_T *)Data;
+
+	for (Idx = 0; Idx < StaNum; Idx++) {
+		pEntry = entry_get(pAd, prEventResult->rRxMpduCountResult[Idx].u2WlanIdx);
+
+		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)
+			|| IS_ENTRY_REPEATER(pEntry)) && pEntry->Sst == SST_ASSOC) {
+			struct UNI_EVENT_ONE_STA_RX_MPDU_COUNT_T *prRxMpduCountResult =
+				(struct UNI_EVENT_ONE_STA_RX_MPDU_COUNT_T *)&prEventResult->rRxMpduCountResult[Idx];
+			if (le2cpu32(prRxMpduCountResult->u4RxTotalMpduCount >
+					le2cpu32(prRxMpduCountResult->u4RxSuccessMpduCount)))
+				RxFailCount = le2cpu32(prRxMpduCountResult->u4RxTotalMpduCount) -
+								le2cpu32(prRxMpduCountResult->u4RxSuccessMpduCount);
+			pEntry->RxFailCount += RxFailCount;
+
+			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_DEBUG,
+				"mld idx=%d,wcid=%d u2WlanIdx=%d,RxTotalMpduCnt=%d,RxSuccMpduCnt=%d\n",
+				Idx, pEntry->wcid, le2cpu16(prRxMpduCountResult->u2WlanIdx),
+				le2cpu32(prRxMpduCountResult->u4RxTotalMpduCount),
+				le2cpu32(prRxMpduCountResult->u4RxSuccessMpduCount));
+
+#ifdef DOT11_EHT_BE
+		/* add MLD entry counter, msdu counter is per mld entry,
+			so every mld entry will just add one time
+			bss counter and band counter also just add one time */
+			if (IS_ENTRY_MLO(pEntry)) {
+				struct mld_entry_t *mld_entry = NULL;
+				uint16_t mld_sta_idx;
+
+				mt_os_lockless_enter(os_lockless_ctx_get());
+				mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
+				if (mld_entry)
+					mld_sta_idx = mld_entry->mld_sta_idx;
+				else {
+					MTWF_DBG(pAd, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_ERROR,
+						"mld_entry = NULL\n");
+					mt_os_lockless_exit(os_lockless_ctx_get());
+					goto done;
+				}
+				mt_os_lockless_exit(os_lockless_ctx_get());
+
+				if (!test_bit(mld_sta_idx, (unsigned long *)mldsta_added)) {
+#ifdef CONFIG_AP_SUPPORT
+					/* bss counter */
+					if (pEntry->pMbss) {
+						struct _BSS_STRUCT *mbss = MBSS_GET(pEntry->pMbss);
+
+						mbss->RxErrorCount += RxFailCount;
+						mbss->RxDropCount += RxFailCount;
+						MTWF_DBG(pAd, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_DEBUG,
+							"mbss %s RxErrorCount=%lu\n", mbss->Ssid, mbss->RxErrorCount);
+
+					} else
+						MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
+							"pMbss ptr invalid\n");
+#endif /* CONFIG_AP_SUPPORT */
+#ifdef APCLI_SUPPORT
+					if (IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry)) {
+						struct _STA_ADMIN_CONFIG *apcli = GetStaCfgByWdev(pAd, pEntry->wdev);
+
+						apcli->StaStatistic.RxErrorCount += RxFailCount;
+						apcli->StaStatistic.RxDropCount += RxFailCount;
+					}
+#endif /*APCLI_SUPPORT*/
+					__set_bit(mld_sta_idx, (unsigned long *)mldsta_added);
+				}
+			} else {
+#ifdef CONFIG_AP_SUPPORT
+				/* bss counter */
+				if (pEntry->pMbss) {
+					struct _BSS_STRUCT *mbss = MBSS_GET(pEntry->pMbss);
+
+					mbss->RxErrorCount += RxFailCount;
+					mbss->RxDropCount += RxFailCount;
+					MTWF_DBG(pAd, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_DEBUG,
+						"mbss %s RxErrorCount=%lu\n", mbss->Ssid, mbss->RxErrorCount);
+				} else
+					MTWF_DBG(pAd, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_INFO,
+						"pMbss ptr invalid\n");
+#endif /* CONFIG_AP_SUPPORT */
+
+
+#ifdef APCLI_SUPPORT
+				if (IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry)) {
+					struct _STA_ADMIN_CONFIG *apcli = GetStaCfgByWdev(pAd, pEntry->wdev);
+
+					apcli->StaStatistic.RxErrorCount += RxFailCount;
+					apcli->StaStatistic.RxDropCount += RxFailCount;
+				}
+#endif /*APCLI_SUPPORT*/
+			}
+#else
+#ifdef CONFIG_AP_SUPPORT
+				/* bss counter */
+				if (pEntry->pMbss) {
+					struct _BSS_STRUCT *mbss = MBSS_GET(pEntry->pMbss);
+
+					mbss->RxErrorCount += RxFailCount;
+					mbss->RxDropCount += RxFailCount;
+					MTWF_DBG(pAd, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_DEBUG,
+						"mbss %s RxErrorCount=%lu\n", mbss->Ssid, mbss->RxErrorCount);
+				} else
+					MTWF_DBG(pAd, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_INFO,
+						"pMbss ptr invalid\n");
+#endif /* CONFIG_AP_SUPPORT */
+
+#ifdef APCLI_SUPPORT
+				if ((IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry)) && pEntry->wdev) {
+					struct _STA_ADMIN_CONFIG *apcli = GetStaCfgByWdev(pAd, pEntry->wdev);
+
+					apcli->StaStatistic.RxErrorCount += RxFailCount;
+					apcli->StaStatistic.RxDropCount += RxFailCount;
+				}
+#endif /*APCLI_SUPPORT*/
+#endif /*DOT11_EHT_BE*/
+		}
+	}
+
+done:
+	if (mldsta_added)
+		os_free_mem(mldsta_added);
+}
+
 #if defined(TXRX_STAT_SUPPORT) || defined(TR181_SUPPORT)
 static VOID uni_event_parse_all_sta_data_tx_retry_count(
 	struct _RTMP_ADAPTER *pAd,
@@ -7906,9 +8409,7 @@ static VOID uni_event_parse_all_sta_data_tx_retry_count(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_T *)Data;
 
-	for (Idx = 0; Idx < StaNum; Idx++) {
-		if (!IS_WCID_VALID(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx))
-			continue;
+	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)) && pEntry->Sst == SST_ASSOC) {
@@ -7939,6 +8440,19 @@ static VOID uni_event_parse_all_sta_data_tx_retry_count(
 }
 #endif /* TXRX_STAT_SUPPORT */
 
+static VOID uni_event_parse_all_sta_tx_stat_mode(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 *Data,
+	UINT16 StaNum,
+	UINT32 Length)
+{
+	struct UNI_EVENT_ALL_STA_TX_STAT_MODE_T *prEventResult = NULL;
+
+	prEventResult = (struct UNI_EVENT_ALL_STA_TX_STAT_MODE_T *)Data;
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO, "u1TxStatMode =%d\n",
+	  prEventResult->u1TxStatMode);
+}
+
 VOID UniEventAllStaUnsolicitHandler(
 	VOID *physical_dev,
 	UINT8 *pData,
@@ -7960,92 +8474,35 @@ VOID UniEventAllStaUnsolicitHandler(
 
 	tags_len = Length - fixed_len;
 
-	/*
-	 * Defensive sanity check: clamp firmware-reported u2StaNum to the
-	 * compile-time array bound of the per-tag container.  Without this
-	 * guard a malformed UNI_EVENT_ID_ALL_STA_INFO event (observed on EHT
-	 * 160 MHz association on MT7992) can drive the loop past arXxxResult[]
-	 * and turn stale memory into a u2WlanIdx, producing a wild pEntry
-	 * pointer and a subsequent panic at +0x4b0 / pEntry->wdev dereference.
-	 */
 	switch (tlv->u2Tag) {
 	case UNI_EVENT_ALL_STA_TX_RATE:
-		{
-			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
-			if (sta_num > UNI_EVENT_ALL_STA_TX_RATE_PER_EVENT) {
-				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
-					"TX_RATE: StaNum %u > cap %u, clamp\n",
-					sta_num, UNI_EVENT_ALL_STA_TX_RATE_PER_EVENT);
-				sta_num = UNI_EVENT_ALL_STA_TX_RATE_PER_EVENT;
-			}
-			uni_event_parse_all_sta_tx_rate(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
-		}
+		uni_event_parse_all_sta_tx_rate(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TX_STAT:
-		{
-			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
-			if (sta_num > UNI_EVENT_ALL_STA_TX_STAT_PER_EVENT) {
-				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
-					"TX_STAT: StaNum %u > cap %u, clamp\n",
-					sta_num, UNI_EVENT_ALL_STA_TX_STAT_PER_EVENT);
-				sta_num = UNI_EVENT_ALL_STA_TX_STAT_PER_EVENT;
-			}
-			uni_event_parse_all_sta_tx_stat(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
-		}
+		uni_event_parse_all_sta_tx_stat(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TXRX_ADM_STAT:
-		{
-			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
-			if (sta_num > UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT) {
-				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
-					"TXRX_ADM_STAT: StaNum %u > cap %u, clamp\n",
-					sta_num, UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT);
-				sta_num = UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT;
-			}
-			uni_event_parse_all_sta_txrx_adm_stat(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
-		}
+		uni_event_parse_all_sta_txrx_adm_stat(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TXRX_AIR_TIME:
-		{
-			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
-			if (sta_num > UNI_EVENT_ALL_STA_TXRX_AIR_TIME_PER_EVENT) {
-				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
-					"TXRX_AIR_TIME: StaNum %u > cap %u, clamp\n",
-					sta_num, UNI_EVENT_ALL_STA_TXRX_AIR_TIME_PER_EVENT);
-				sta_num = UNI_EVENT_ALL_STA_TXRX_AIR_TIME_PER_EVENT;
-			}
-			uni_event_parse_all_sta_txrx_air_time(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
-		}
+		uni_event_parse_all_sta_txrx_air_time(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TRX_MSDU_COUNT:
-		{
-			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
-			if (sta_num > UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_PER_EVENT) {
-				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
-					"TRX_MSDU_COUNT: StaNum %u > cap %u, clamp\n",
-					sta_num, UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_PER_EVENT);
-				sta_num = UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_PER_EVENT;
-			}
-			uni_event_parse_all_sta_trx_msdu_count(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
-		}
+		uni_event_parse_all_sta_trx_msdu_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
 		break;
-
+	case UNI_EVENT_ALL_STA_RX_MPDU_COUNT:
+		uni_event_parse_all_sta_rx_mpdu_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		break;
+	case UNI_EVENT_ALL_STA_TX_STAT_MODE:
+		uni_event_parse_all_sta_tx_stat_mode(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		break;
 #if defined(TXRX_STAT_SUPPORT) || defined(TR181_SUPPORT)
 	case UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT:
-		{
-			UINT16 sta_num = le2cpu16(tlv->u2StaNum);
-			if (sta_num > UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_PER_EVENT) {
-				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
-					"DATA_TX_RETRY_COUNT: StaNum %u > cap %u, clamp\n",
-					sta_num, UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_PER_EVENT);
-				sta_num = UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_PER_EVENT;
-			}
-			uni_event_parse_all_sta_data_tx_retry_count(pAd, &(tlv->au1AllStaContent[0]), sta_num, (tags_len - sizeof(*tlv)));
-		}
+		uni_event_parse_all_sta_data_tx_retry_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
 		break;
 #endif /* TXRX_STAT_SUPPORT */
 
@@ -8053,6 +8510,68 @@ VOID UniEventAllStaUnsolicitHandler(
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
 			"Tag = %u\n", tlv->u2Tag);
 		break;
+	}
+}
+
+/**
+ * @Unsolicited event handler of BSSINFO Beacon Critical Update Flag Clear
+ *
+ * @param *fixed event common part
+ * @param *tlv event tlv
+ */
+VOID UniEventBssInfoBcnCritUpd(
+	struct physical_device *physical_dev,
+	struct UNI_EVENT_BSSINFO_T *fixed,
+	struct UNI_EVENT_BSSINFO_BCN_CRIT_UPD_T *tlv)
+{
+
+	if (!fixed || !tlv) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_ERROR,
+			"Error!!! fixed or tlv is NULL!!!\n");
+		return;
+	}
+
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_INFO,
+		"UNI_EVENT_BSSINFO_BCN_CRI_UPD: fw_bss_idx=%d\n",
+		fixed->ucBssInfoIdx);
+}
+/**
+ * @Unsolicited event handler of BSSINFO
+ *
+ * @param *physical_dev physical_dev
+ * @param *pData event common part
+ * @param Length length of event body
+ * @param *event_rxd event_rxd
+ */
+VOID UniEventBssInfoUnsolicitHandler(
+	VOID *physical_dev,
+	UINT8 *pData,
+	UINT32 Length,
+	EVENT_RXD *event_rxd)
+{
+	UINT8 *fixed;
+	UINT8 *tag;
+	UINT16 offset = 0;
+	UINT32 tags_len;
+	UINT32 fixed_len = sizeof(struct UNI_EVENT_BSSINFO_T);
+
+	fixed = pData;
+	tags_len = Length - fixed_len;
+	tag = pData + fixed_len;
+
+	TAG_FOR_EACH(tag, tags_len, offset) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_INFO,
+			"Tag(%d, %d)\n", TAG_ID(tag), TAG_LEN(tag));
+
+		switch (TAG_ID(tag)) {
+		case UNI_EVENT_BSSINFO_BCN_CRI_UPD:
+			UniEventBssInfoBcnCritUpd(physical_dev, (void *)fixed, (void *)tag);
+			break;
+		default:
+			MTWF_DBG(NULL, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_NOTICE,
+				"invalid event tag = %d\n", TAG_ID(tag));
+			break;
+		}
 	}
 }
 
@@ -8112,12 +8631,14 @@ static PROCESS_RX_UNSOLICIT_EVENT_FUNCTION arEventTable[UNI_EVENT_ID_MAX_NUM] = 
 	[UNI_EVENT_ID_ALL_STA_INFO] = UniEventAllStaUnsolicitHandler, /* 0x6E */
 	[UNI_EVENT_ID_EPCS] = UniEventEPCSHandler, /* 0x6F */
 	[UNI_EVENT_ID_BSS_MATCH] = UniEventBssMatchHandler, /* 0x71 */
+	[UNI_EVENT_ID_BSSINFO] = UniEventBssInfoUnsolicitHandler, /* 0x74 */
 #ifdef ZERO_PKT_LOSS_SUPPORT
 	[UNI_EVENT_ID_SCSA]			= UniEventSCSAHandler,	/* 0x7A */
 #endif
 #ifdef DOT11_EHT_BE
 	[UNI_EVENT_ID_MLD] = UniEventMldUnsolicitHandler, /* 0x81 */
 #endif
+	[UNI_EVENT_ID_SDO] = UniEventSdoHandler /* 0x83 */
 };
 
 VOID UniEventUnsolicitMainHandler(VOID *physical_dev, PNDIS_PACKET net_pkt)
@@ -8126,14 +8647,15 @@ VOID UniEventUnsolicitMainHandler(VOID *physical_dev, PNDIS_PACKET net_pkt)
 	UINT8 eid = GET_EVENT_FW_RXD_EID(event_rxd);
 	ULONG len = GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN(event_rxd);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_MCU, DBG_LVL_INFO,
 				 "seq_num=%d, eid=0x%x, len=%lu\n",
 				 GET_EVENT_FW_RXD_SEQ_NUM(event_rxd), eid, len);
 
 	if (eid < UNI_EVENT_ID_MAX_NUM && arEventTable[eid] != NULL)
 		arEventTable[eid](physical_dev, GET_EVENT_HDR_ADDR(net_pkt), len, event_rxd);
 	else
-		MTWF_PRINT("%s: Unknown Unsolicit Event(0x%x)\n", __func__, eid);
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			"%s: Unknown Unsolicit Event(0x%x)\n", __func__, eid);
 }
 
 VOID UniEventGetTssiHandle(
@@ -8943,6 +9465,50 @@ void UniEventTestEngineHandleEvent(
 		*(msg->attr.rsp.wb_buf_in_calbk) = result->u4PayloadLength;
 }
 
+void UniEventListModelHandleEvent(
+	struct cmd_msg *msg,
+	char *payload,
+	uint16_t payload_len)
+{
+	UINT32 tags_len;
+	uint8_t *tag;
+	UINT32 fixed_len = sizeof(struct _UNI_EVENT_TESTMODE_CTRL_T);
+	struct _UNI_EVENT_LISTMODE *result = NULL;
+
+	hex_dump_with_lvl("UniEventListModelHandleEvent", payload, payload_len, DBG_LVL_ERROR);
+
+	if (payload_len < fixed_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+			"invalid length = %d\n",
+			payload_len);
+		return;
+	}
+
+	tags_len = payload_len - fixed_len;
+	tag = (uint8_t *)payload + fixed_len;
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+		"tag = %d, payload_len = %d\n", *tag, payload_len);
+
+	result = (struct _UNI_EVENT_LISTMODE *)payload;
+
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+		" u2Status = %u, ext id: tag = %u, SegNumTotal: %d, u4SegNumRead: %d\n",
+		result->u2Status, result->u4ExtId, result->u4SegNumTotal, result->u4SegNumRead);
+
+#ifdef CONFIG_WLAN_SERVICE
+	if ((*tag >= LM_EXT_ID_TX_SEGMENT && *tag <= LM_EXT_ID_SWITCH_SEGMENT)
+		&& (*tag != LM_EXT_ID_RESERVED)) {
+		if (msg->attr.rsp.wb_buf_in_calbk)
+			memcpy(msg->attr.rsp.wb_buf_in_calbk, (char *)payload, sizeof(struct _UNI_EVENT_LISTMODE));
+	} else {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			"invalid tag = %d\n", *tag);
+	}
+#endif
+
+}
+
+
 UINT32 UniEventNicCapHwVersion(
 	struct _RTMP_ADAPTER *ad, UINT8 *buff)
 {
@@ -9215,7 +9781,6 @@ VOID UniEventMldHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	}
 }
 
-#ifdef ZERO_PKT_LOSS_SUPPORT
 VOID uni_event_wcid_skip_tx_status_handler(struct cmd_msg *msg, char *rsp_payload,
 						UINT16 rsp_payload_len)
 {
@@ -9231,5 +9796,208 @@ VOID uni_event_wcid_skip_tx_status_handler(struct cmd_msg *msg, char *rsp_payloa
 		"wcid(%d) SkipTxEnable(%d)\n",
 		prSkipTxStatus->u2WlanIdx, prSkipTxStatus->fgWtblSkipTXEnable);
 }
-#endif /* ZERO_PKT_LOSS_SUPPORT */
+
+#ifdef FIPS_140_3_SUPPORT
+VOID UniEventFipsGetTcTrStatus(struct cmd_msg *msg, char *payload, UINT16 payload_len)
+{
+	struct UNI_EVENT_FIPS_STATUS_T *UniCmdResult = (struct UNI_EVENT_FIPS_STATUS_T *)payload;
+	RTMP_ADAPTER *pAd = (RTMP_ADAPTER *)msg->priv;
+	struct _FIPS_TR_info *pFipsTrInfo = &(pAd->physical_dev->FipsTrInfo);
+	UINT8 *fips_status = &(pAd->physical_dev->fips_status);
+
+	/* Get status of TC Bin transmission and total number of fragments for TR reception */
+	*fips_status = UniCmdResult->ucStatus;
+	pFipsTrInfo->frag_total_num = UniCmdResult->ucFragTotal;
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+		"Getting TC Bin status, status=%d, TR frag total num=%d\n",
+		*fips_status, pFipsTrInfo->frag_total_num);
+}
+
+VOID UniEventFipsGetTr(struct cmd_msg *msg, char *payload, UINT16 payload_len)
+{
+	struct UNI_EVENT_FIPS_RESULT_T *UniCmdResult = (struct UNI_EVENT_FIPS_RESULT_T *)payload;
+	RTMP_ADAPTER *pAd = (RTMP_ADAPTER *)msg->priv;
+	struct _FIPS_TR_info *pFipsTrInfo = &(pAd->physical_dev->FipsTrInfo);
+	UINT8 *pFragNum = (UINT8 *)msg->attr.rsp.wb_buf_in_calbk;
+	UINT16 bufferLen = le2cpu16(UniCmdResult->u2ResultBufferLen);
+	UINT32 tr_offset;
+
+	if (*pFragNum == UniCmdResult->ucFragNum) {
+		if (pFipsTrInfo->frag_total_num != UniCmdResult->ucFragTotal) {
+			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+				"Error: different frag total num (stored info=%d, rcv evt=%d)!\n",
+				pFipsTrInfo->frag_total_num, UniCmdResult->ucFragTotal);
+			return;
+		}
+		if (pFipsTrInfo->result_total_len == 0)
+			pFipsTrInfo->result_total_len = le2cpu16(UniCmdResult->u2ResultTotalLen);
+		else if ((pFipsTrInfo->result_total_len != 0) &&
+				(pFipsTrInfo->result_total_len != le2cpu16(UniCmdResult->u2ResultTotalLen))) {
+			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+				"Error: different result total len (stored info=%d, rcv evt=%d)!\n",
+				pFipsTrInfo->result_total_len, le2cpu16(UniCmdResult->u2ResultTotalLen));
+			return;
+		}
+		tr_offset = FIPS_TR_MAX_FRAG_LEN * (*pFragNum - 1);
+		os_move_mem(&(pFipsTrInfo->tr_content[tr_offset]), &(UniCmdResult->aucResultBuffer[0]), bufferLen);
+		pFipsTrInfo->get_tr_frag_done += 1;
+		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+			"Getting TR, Frag num=%d/%d, TR frag len=%d, TR total len=%d, offset=%d\n",
+			UniCmdResult->ucFragNum, pFipsTrInfo->frag_total_num,
+			bufferLen, pFipsTrInfo->result_total_len, tr_offset);
+		hex_dump_with_cat_and_lvl("[fips 140-3] TR frag",
+			&pFipsTrInfo->tr_content[tr_offset], bufferLen,
+			DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_DEBUG);
+	} else
+		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+			"Error: invalid frag num (send cmd=%d, rcv evt=%d)!\n",
+			*pFragNum, UniCmdResult->ucFragNum);
+}
+
+/**
+ * @Solicited event handler of FIPS cmd
+ *
+ * @param *cmd_msg cmd message
+ * @param *payload event body(common + tlv)
+ * @param payload_len length of event body
+ */
+VOID UniEventFipsHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
+{
+	UINT32 tags_len;
+	UINT8 *tag;
+	UINT8 *fixed;
+	UINT16 offset = 0;
+	UINT32 fixed_len = sizeof(struct UNI_EVENT_FIPS_T);
+
+	fixed = payload;
+	tags_len = payload_len - fixed_len;
+	tag = payload + fixed_len;
+
+	TAG_FOR_EACH(tag, tags_len, offset) {
+		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_INFO,
+			"Tag(%d, %d)\n",
+			TAG_ID(tag), TAG_LEN(tag));
+
+		switch (TAG_ID(tag)) {
+		case UNI_EVENT_FIPS_STATUS:
+			UniEventFipsGetTcTrStatus(msg, tag, TAG_LEN(tag));
+			break;
+
+		case UNI_EVENT_FIPS_RESULT:
+			UniEventFipsGetTr(msg, tag, TAG_LEN(tag));
+			break;
+
+		default:
+			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+				"invalid event tag = %d, len = %d\n",
+				 TAG_ID(tag), TAG_LEN(tag));
+			break;
+		}
+	}
+}
+#endif /* FIPS_140_3_SUPPORT */
+
+#ifdef LP_SUPPORT
+VOID UniEventTPOGetInfo(struct cmd_msg *msg, char *payload, UINT16 payload_len)
+{
+	if (msg->attr.rsp.wb_buf_in_calbk) {
+		struct UNI_EVENT_ID_TPT_GET_INFO_T *UniCmdResult = (struct UNI_EVENT_ID_TPT_GET_INFO_T *)msg->attr.rsp.wb_buf_in_calbk;
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"u1TptPowerBoostEnb=%u\n",
+			UniCmdResult->u1TptPowerBoostEnb);
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"u1TptLowPowerEnb=%u\n",
+			UniCmdResult->u1TptLowPowerEnb);
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"u1TptMinTxEnb=%u\n",
+			UniCmdResult->u1TptMinTxEnb);
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgTptTopEnb=%d\n",
+			UniCmdResult->fgTptTopEnb);
+
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"i1TPTPwrBoostVal=%d\n",
+			UniCmdResult->i1TPTPwrBoostVal);
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgPowerBoostReady=%d\n",
+			UniCmdResult->fgPowerBoostReady);
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgPowerBoostState=%d\n",
+			UniCmdResult->fgPowerBoostState);
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgRateUpTrialDone=%d\n",
+			UniCmdResult->fgRateUpTrialDone);
+
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgLowPowerReady=%d\n",
+			UniCmdResult->fgLowPowerReady);
+
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgLowPowerState=%d\n",
+			UniCmdResult->fgLowPowerState);
+
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgLowPowerFastSearchDone=%d\n",
+			UniCmdResult->fgLowPowerFastSearchDone);
+
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgLowPowerSettleState=%d\n",
+			UniCmdResult->fgLowPowerSettleState);
+
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgMinTxState=%d\n",
+			UniCmdResult->fgMinTxState);
+
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgMinTxTrialDone=%d\n",
+			UniCmdResult->fgMinTxTrialDone);
+
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgMinTxSettleState=%d\n",
+			UniCmdResult->fgMinTxSettleState);
+
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"fgMinTxEnable=%d\n",
+			UniCmdResult->fgMinTxEnable);
+	}
+}
+
+/**
+ * @Solicited event handler of TPO cmd
+ *
+ * @param *cmd_msg cmd message
+ * @param *payload event body(common + tlv)
+ * @param payload_len length of event body
+ */
+VOID UniEventTPOHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
+{
+	UINT32 tags_len;
+	UINT8 *tag;
+	UINT8 *fixed;
+	UINT16 offset = 0;
+	UINT32 fixed_len = sizeof(struct UNI_EVENT_ID_TPT_T);
+
+	fixed = payload;
+	tags_len = payload_len - fixed_len;
+	tag = payload + fixed_len;
+
+	TAG_FOR_EACH(tag, tags_len, offset) {
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_INFO,
+			"Tag(%d, %d)\n",
+			TAG_ID(tag), TAG_LEN(tag));
+
+		switch (TAG_ID(tag)) {
+		case UNI_EVENT_ID_TPT_GET_INFO:
+			UniEventTPOGetInfo(msg, tag, TAG_LEN(tag));
+			break;
+
+		default:
+			MTWF_DBG(NULL, DBG_CAT_AP, CATAP_APLP_TPO, DBG_LVL_ERROR,
+				"invalid event tag = %d, len = %d\n",
+				 TAG_ID(tag), TAG_LEN(tag));
+			break;
+		}
+	}
+}
+#endif /* LP_SUPPORT */
 #endif /* WIFI_UNIFIED_COMMAND */

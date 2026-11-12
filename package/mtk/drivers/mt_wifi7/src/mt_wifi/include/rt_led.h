@@ -228,7 +228,6 @@ typedef struct _LED_CONTROL {
 	UCHAR				RssiSingalstrengthOffet;
 	BOOLEAN				bLedOnScanning;
 	UCHAR				LedStatus;
-#if defined(MT7915) || defined(MT7990) || defined(MT7992) || defined(MT7993)
 	BOOLEAN				LEDControlTimerRunning;
 	RALINK_TIMER_STRUCT	LEDControlTimer;
 	UINT8 				LEDActionType;
@@ -236,12 +235,10 @@ typedef struct _LED_CONTROL {
 	UINT8				LEDBand;
 	PLED_INIT_TABLE		Led_Init_Ops;
 	PLED_INIT_TABLE		Led_WPS_Init_Ops;
-#endif /* defined(MT7915) || defined(MT7990) || defined(MT7992) || defined(MT7993) */
 } LED_CONTROL, *PLED_CONTROL;
 
 void RTMPStartLEDMode(IN RTMP_ADAPTER *pAd);
 
-#if defined(MT7915) || defined(MT7990) || defined(MT7992) || defined(MT7993)
 typedef enum _ACTION_TYPE_NUM{
 	LED_MODE16_ACTION_1 = 0,
 	LED_MODE17_ACTION_1,
@@ -273,9 +270,9 @@ VOID LEDControlTimer(
 void LED_WLAN_2G_init(RTMP_ADAPTER *pAd, UINT8 led_index);
 void LED_WLAN_5G_init(RTMP_ADAPTER *pAd, UINT8 led_index);
 void LED_WLAN_6G_init(RTMP_ADAPTER *pAd, UINT8 led_index);
+void LED_WLAN_5G_6G_init(RTMP_ADAPTER *pAd, UINT8 led_index);
 void LED_WLAN_WPS_init(RTMP_ADAPTER *pAd, UINT8 led_index);
 void wps_led_control(struct _RTMP_ADAPTER *pAd, UCHAR flag);
-#endif /* defined(MT7915) || defined(MT7990) || defined(MT7992) || defined(MT7993) */
 
 #endif /* __RT_LED_H__ */
 

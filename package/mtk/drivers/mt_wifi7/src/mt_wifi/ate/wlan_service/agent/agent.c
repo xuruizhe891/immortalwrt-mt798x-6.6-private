@@ -438,7 +438,7 @@ static s_int32 show_rx_statistics(
 }
 
 static s_int32 update_hqa_frame(
-	struct hqa_frame_ctrl *hqa_frame_ctrl, s_int32 length, s_int32 status)
+	struct hqa_frame_ctrl *hqa_frame_ctrl, s_int32 length, s_int16 status)
 {
 	if (hqa_frame_ctrl->type == 0) {
 		hqa_frame_ctrl->hqa_frame_eth->length = SERV_OS_HTONS((length));
@@ -466,7 +466,7 @@ static s_int32 todo_function(
 	struct service_test *serv_test, struct hqa_frame_ctrl *hqa_frame_ctrl)
 {
 	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_WARN, "\n");
-	update_hqa_frame(hqa_frame_ctrl, 2, SERV_STATUS_SUCCESS);
+	update_hqa_frame(hqa_frame_ctrl, 2, SERV_STATUS_AGENT_NOT_SUPPORTED);
 	return SERV_STATUS_AGENT_NOT_SUPPORTED;
 }
 
@@ -1057,7 +1057,7 @@ static s_int32 hqa_set_freq_offset(
 				(u_char *)&freq_offset, hqa_frame_ctrl);
 
 	/* for backward compatible, old format is not bandinfo */
-	if (hqa_frame_ctrl->hqa_frame_eth->length == 12) {
+	if (hqa_frame_ctrl->hqa_frame_eth->length >= 8) {
 		get_param_and_shift_buf(TRUE, sizeof(band_idx),
 				(u_char *)&band_idx, hqa_frame_ctrl);
 		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_OFF,
@@ -5428,7 +5428,10 @@ static s_int32 hqa_set_ru_info(
 					   sizeof(u_int32),
 					   (u_char *)&value, hqa_frame_ctrl);
 		param_loop--;
-		ru_info[sta_seq].start_sp_st = value-1;
+		if (value > 0)
+			ru_info[sta_seq].start_sp_st = value-1;
+		else
+			ru_info[sta_seq].start_sp_st = 0;
 		get_param_and_shift_buf(TRUE,
 					   sizeof(u_int32),
 					   (u_char *)&value, hqa_frame_ctrl);
@@ -5575,6 +5578,7 @@ static s_int32 hqa_set_ru_info_v2(
 						   (u_char *)&value, hqa_frame_ctrl);
 			param_loop--;
 			ru_info[sta_seq].allocation = value;
+
 			/* aid, STA_ID */
 			get_param_and_shift_buf(TRUE,
 						   sizeof(u_int32),
@@ -5768,6 +5772,236 @@ static s_int32 hqa_set_txpwr_percentage(
 	return ret;
 }
 
+static s_int32 hqa_set_ru_info_v3(
+	struct service_test *serv_test, struct hqa_frame_ctrl *hqa_frame_ctrl)
+{
+#define SEG_CNT 4
+
+	s_int32 ret = SERV_STATUS_SUCCESS;
+	u_int32 resp_len = 2;
+	u_int32 band_idx = (u_int32)(serv_test->ctrl_band_idx);
+	u_int32 len = 0, seg_sta_cnt[4] = {0}, sta_seq = 0, value = 0;
+	u_int32 seg_dru_en[4] = {0};
+	u_int32 u4SegCount = 0;
+	u_char param_cnt = 0, segment_idx = 0, param_loop = 0;
+	u_int32 mpdu_length = 0;
+	struct test_ru_allocatoin *ru_allocation = NULL;
+	struct test_ru_info *ru_info = NULL;
+	u_int8 cnt1, cnt2;
+
+	len = hqa_frame_ctrl->hqa_frame_eth->length;
+
+	/*band idx*/
+	get_param_and_shift_buf(TRUE,
+				   sizeof(u_int32),
+				   (u_char *)&band_idx,
+				   hqa_frame_ctrl);
+
+	if (band_idx >= TEST_BAND_NUM) {
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+			"band_idx=%d error !\n", band_idx);
+		return SERV_STATUS_AGENT_INVALID_BANDIDX;
+	}
+
+	ret = mt_serv_get_serv_test_by_band(&serv_test, band_idx);
+	if (ret) {
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+			"ret:%x\n", ret);
+		return ret;
+	}
+
+	/*seg count*/
+	get_param_and_shift_buf(TRUE,
+				   sizeof(u_int32),
+				   (u_char *)&u4SegCount,
+				   hqa_frame_ctrl);
+
+	/* param count */
+	param_cnt = sizeof(struct test_ru_info_host) / sizeof(u_int32);
+	mpdu_length = CONFIG_GET_PARAM(serv_test, tx_len);
+	ru_allocation = CONFIG_GET_PADDR(serv_test, ru_alloc);
+	ru_info = CONFIG_GET_PADDR(serv_test, ru_info_list[0]);
+	sys_ad_zero_mem(ru_info, sizeof(struct test_ru_info)*MAX_MULTI_TX_STA);
+	sys_ad_set_mem(ru_allocation, sizeof(*ru_allocation), 0xff);
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"Bandidx:%d, SegCount:%d, Len:%d, ParamCount:%d\n",
+		band_idx, u4SegCount, len, param_cnt);
+
+	if (u4SegCount > SEG_CNT) {
+		ret = SERV_STATUS_AGENT_INVALID_PARAM;
+		goto err_out;
+	}
+
+	/* for maximum bw 80+80/160, 2 segments only */
+	for (cnt1 = 0; cnt1 < u4SegCount ; cnt1++) {
+		get_param_and_shift_buf(TRUE,
+				   sizeof(u_int32),
+				   (u_char *)&seg_sta_cnt[cnt1],
+				   hqa_frame_ctrl);
+
+		CONFIG_SET_PARAM(serv_test, seg_sta_cnt[cnt1], seg_sta_cnt[cnt1]);
+
+		segment_idx = cnt1;
+
+		if (seg_sta_cnt[cnt1] > 0) {
+			/* dRU_Enable */
+			get_param_and_shift_buf(TRUE,
+					sizeof(u_int32),
+					(u_char *)&seg_dru_en[cnt1], hqa_frame_ctrl);
+		}
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"_segment(%d), sta_count:%d, dRU_en:%d\n",
+			cnt1, seg_sta_cnt[cnt1], seg_dru_en[cnt1]);
+
+		if (seg_sta_cnt[cnt1] >= MAX_MULTI_TX_STA)
+			break;
+
+		for (cnt2 = 0; cnt2 < seg_sta_cnt[cnt1]; cnt2++) {
+			param_loop = param_cnt;
+
+			ru_info[sta_seq].valid = TRUE;
+			/* ru caterogy */
+			get_param_and_shift_buf(TRUE,
+						   sizeof(u_int32),
+						   (u_char *)&value, hqa_frame_ctrl);
+			param_loop--;
+			/* ru allocation */
+			get_param_and_shift_buf(TRUE,
+						   sizeof(u_int32),
+						   (u_char *)&value, hqa_frame_ctrl);
+			param_loop--;
+			ru_info[sta_seq].allocation = value;
+
+			/* aid, STA_ID */
+			get_param_and_shift_buf(TRUE,
+						   sizeof(u_int32),
+						   (u_char *)&value, hqa_frame_ctrl);
+			param_loop--;
+			ru_info[sta_seq].aid = value;
+
+			/* RU index */
+			get_param_and_shift_buf(TRUE,
+						   sizeof(u_int32),
+						   (u_char *)&value, hqa_frame_ctrl);
+			param_loop--;
+			ru_info[sta_seq].ru_index = value;
+
+			/* MCS */
+			get_param_and_shift_buf(TRUE,
+						   sizeof(u_int32),
+						   (u_char *)&value, hqa_frame_ctrl);
+			param_loop--;
+			ru_info[sta_seq].rate = value;
+
+			/* LDPC */
+			get_param_and_shift_buf(TRUE,
+						   sizeof(u_int32),
+						   (u_char *)&value, hqa_frame_ctrl);
+			param_loop--;
+			ru_info[sta_seq].ldpc = value;
+
+			/* nss */
+			get_param_and_shift_buf(TRUE,
+						   sizeof(u_int32),
+						   (u_char *)&value, hqa_frame_ctrl);
+			param_loop--;
+			ru_info[sta_seq].nss = value;
+
+			/* start spatial stream / dRU_BW */
+			get_param_and_shift_buf(TRUE,
+						   sizeof(u_int32),
+						   (u_char *)&value, hqa_frame_ctrl);
+			param_loop--;
+			ru_info[sta_seq].dRU_valid = TRUE;
+			ru_info[sta_seq].dRU_en = (boolean)seg_dru_en[cnt1];
+			if (seg_dru_en[cnt1] == 0)
+				/* start spatial stream */
+				ru_info[sta_seq].start_sp_st = value-1;
+			else
+				/* dRU BW */
+				ru_info[sta_seq].start_sp_st = value;
+
+
+			/* MPDU length */
+			get_param_and_shift_buf(TRUE,
+						   sizeof(u_int32),
+						   (u_char *)&value, hqa_frame_ctrl);
+			param_loop--;
+			if (value > 24)
+				ru_info[sta_seq].mpdu_length = value;
+			else
+				ru_info[sta_seq].mpdu_length = mpdu_length;
+
+			/* alpha , power? */
+			if (param_loop) {
+				get_param_and_shift_buf(TRUE,
+					sizeof(u_int32),
+					(u_char *)&value, hqa_frame_ctrl);
+				param_loop--;
+				ru_info[sta_seq].alpha = value;
+			}
+
+			/* MU NSS */
+			if (param_loop) {
+				get_param_and_shift_buf(TRUE,
+					sizeof(u_int32),
+					(u_char *)&value, hqa_frame_ctrl);
+				param_loop--;
+				ru_info[sta_seq].ru_mu_nss = value;
+			}
+
+			/* ps 80 */
+			if (cnt1 % 2 == 0)
+				ru_info[sta_seq].b0 = 0;
+			else
+				ru_info[sta_seq].b0 = 1;
+
+			/* handle ps160 */
+			if (cnt1 < 2)	/* segment0 , segment1 */
+				ru_info[sta_seq].ps160 = 0;
+			else	/* segment2 , segment3 */
+				ru_info[sta_seq].ps160 = 1;
+
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"seg_idx[%d]alloc[0x%x]: ru_idx:%d\n",
+					segment_idx,
+					ru_info[sta_seq].allocation,
+					ru_info[sta_seq].ru_index >> 1);
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"rate:%x, ldpc:%d\n",
+					ru_info[sta_seq].rate,
+					ru_info[sta_seq].ldpc);
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"nss:%d, mimo nss:%d\n",
+					ru_info[sta_seq].nss,
+					ru_info[sta_seq].ru_mu_nss);
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"start spatial stream:%d,\n",
+					ru_info[sta_seq].start_sp_st);
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"mpdu len=%d,alpha:%d,ps160:%d\n\n",
+					ru_info[sta_seq].mpdu_length,
+					ru_info[sta_seq].alpha,
+					ru_info[sta_seq].ps160);
+
+			/* Sta RU info, done */
+			sta_seq++;
+
+		}
+	}
+
+	ret = serv_test->test_op->op_set_ru_info(
+		serv_test->test_winfo,
+		band_idx,
+		ru_info);
+
+err_out:
+	update_hqa_frame(hqa_frame_ctrl, resp_len, ret);
+
+	return ret;
+}
 
 static struct hqa_cmd_entry CMD_SET5[] = {
 	/* cmd id start from 0x1500 */
@@ -5829,6 +6063,7 @@ static struct hqa_cmd_entry CMD_SET5[] = {
 	{0x96,	hqa_set_ru_info_v2, "SetRuInfoV2"},
 	{0x9e,	hqa_set_txpwr_percentage, "SetTxpwrPercentage"},
 	{0x9f,  hqa_set_txpwr_drop, "SetTxpwrDrop"},
+	{0xa1,  hqa_set_ru_info_v3, "SetRuInfoV3"},
 	{0xf0,  hqa_calibration_test_mode, "SetModeEng"},
 	{0xf1,  hqa_get_test_engine, "GetTestEng"},
 	{0xf2,  hqa_set_test_engine, "SetTestEng"}
@@ -6196,15 +6431,8 @@ static s_int32 hqa_start_tx_ext(
 	CONFIG_SET_PARAM(serv_test, wlan_id_offset,
 			(u_int32)param.wlan_id_offset);
 
-	if ((param.hw_tx_enable & TX_CFG_SUBMIT_SKIP) == 0)
-		ret = mt_serv_submit_tx(serv_test);
-	else
-		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
-		"skip mt_serv_submit_tx, hw_tx_enable=%u\n",
-		param.hw_tx_enable);
-
-	if (ret != SERV_STATUS_SUCCESS)
-		goto err_out;
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"hw_tx_enable=%u\n", param.hw_tx_enable);
 
 	if ((param.hw_tx_enable & TX_CFG_FRAME_SKIP) == 0)
 		ret = mt_serv_start_tx(serv_test);
@@ -6213,7 +6441,7 @@ static s_int32 hqa_start_tx_ext(
 		"skip mt_serv_start_tx, hw_tx_enable=%u\n",
 		param.hw_tx_enable);
 
-	param.hw_tx_enable &= ~(TX_CFG_FRAME_SKIP | TX_CFG_SUBMIT_SKIP);
+	param.hw_tx_enable &= ~(TX_CFG_FRAME_SKIP);
 
 	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
 		"param.num=%u,band_idx=%u, pkt_cnt=0x%4x, phy=%u\n",
@@ -6236,7 +6464,6 @@ static s_int32 hqa_start_tx_ext(
 			"tx_path=0x%x\n",
 			param.tx_path);
 
-err_out:
 	/* Update hqa_frame with response: status (2 bytes) */
 	sys_ad_move_mem(hqa_frame_ctrl->hqa_frame_eth->data + 2, &param.ext_id,
 			sizeof(param.ext_id));
@@ -6375,19 +6602,6 @@ static s_int32 hqa_stop_tx_ext(
 	if (ret != SERV_STATUS_SUCCESS)
 		goto err_out;
 
-	if ((txconfig & TX_CFG_SUBMIT_SKIP) == 0)
-		ret = mt_serv_revert_tx(serv_test);
-	else {
-		ret = SERV_STATUS_SUCCESS;
-
-		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
-		"skip mt_serv_stop_tx, txconfig=%u\n",
-		txconfig);
-	}
-
-	if (ret != SERV_STATUS_SUCCESS)
-		goto err_out;
-
 err_out:
 	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
 		"band_idx=%u\n", band_idx);
@@ -6445,6 +6659,792 @@ err_out:
 	return ret;
 }
 
+static s_int32 hqa_listmode_tx_seg(
+	struct service_test *serv_test, struct hqa_frame_ctrl  *hqa_frame_ctrl)
+{
+#define TX_TOTAL_SEG_PARA_NUM	(LIST_MODE_FW_SEG_NUM_MAX * LIST_MODE_FW_SEG_PARA_NUM_MAX)
+	s_int32 ret = SERV_STATUS_SUCCESS;
+	struct list_mode_tx_seg_header ParserSegHeader = {0};
+	struct list_mode_event *pRsp = NULL;
+	struct list_mode_tx_seg_header *pSendSegHeader = NULL;
+	u_int32 rsp_len = 0;
+	u_int32 i = 0, seg_size = 0, seg_para_num = 0;
+	u_int32 remain_seg_num = 0;
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE, "\n");
+
+	do {
+		/* header parser */
+		get_param_and_shift_buf(TRUE, sizeof(ParserSegHeader.u4ExtId),
+			(u_char *)&ParserSegHeader.u4ExtId, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(TRUE, sizeof(ParserSegHeader.u4FC),
+			(u_char *)&ParserSegHeader.u4FC, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(TRUE, sizeof(ParserSegHeader.u4Dur),
+			(u_char *)&ParserSegHeader.u4Dur, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(TRUE, sizeof(ParserSegHeader.u4SeqID),
+			(u_char *)&ParserSegHeader.u4SeqID, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(TRUE, sizeof(ParserSegHeader.u4TxLen),
+			(u_char *)&ParserSegHeader.u4TxLen, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(FALSE, SERV_MAC_ADDR_LEN,
+			(u_char *)ParserSegHeader.aucSourceAddr, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(FALSE, SERV_MAC_ADDR_LEN,
+			(u_char *)ParserSegHeader.aucDestAddr, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(FALSE, SERV_MAC_ADDR_LEN,
+			(u_char *)ParserSegHeader.aucBSSID, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(TRUE, sizeof(ParserSegHeader.u4STBC),
+			(u_char *)&ParserSegHeader.u4STBC, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(TRUE, sizeof(ParserSegHeader.u4SegNum),
+			(u_char *)&ParserSegHeader.u4SegNum, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(TRUE, sizeof(ParserSegHeader.u4SegParaNum),
+			(u_char *)&ParserSegHeader.u4SegParaNum, hqa_frame_ctrl);
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"ExtId(%d) FC(%d) Dur(%d) u4SeqID(%d) TxLen(%d)\n",
+			ParserSegHeader.u4ExtId,
+			ParserSegHeader.u4FC,
+			ParserSegHeader.u4Dur,
+			ParserSegHeader.u4SeqID,
+			ParserSegHeader.u4TxLen);
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"aucDestAddr[%x][%x][%x][%x][%x][%x]\n",
+			ParserSegHeader.aucDestAddr[0],
+			ParserSegHeader.aucDestAddr[1],
+			ParserSegHeader.aucDestAddr[2],
+			ParserSegHeader.aucDestAddr[3],
+			ParserSegHeader.aucDestAddr[4],
+			ParserSegHeader.aucDestAddr[5]);
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"aucSourceAddr[%x][%x][%x][%x][%x][%x]\n",
+			ParserSegHeader.aucSourceAddr[0],
+			ParserSegHeader.aucSourceAddr[1],
+			ParserSegHeader.aucSourceAddr[2],
+			ParserSegHeader.aucSourceAddr[3],
+			ParserSegHeader.aucSourceAddr[4],
+			ParserSegHeader.aucSourceAddr[5]);
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"aucBSSID[%x][%x)[%x][%x][%x][%x]\n",
+			ParserSegHeader.aucBSSID[0],
+			ParserSegHeader.aucBSSID[1],
+			ParserSegHeader.aucBSSID[2],
+			ParserSegHeader.aucBSSID[3],
+			ParserSegHeader.aucBSSID[4],
+			ParserSegHeader.aucBSSID[5]);
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"u4STBC(%d) u4SegNum(%d) u4SegParaNum(%d)\n",
+			ParserSegHeader.u4STBC,
+			ParserSegHeader.u4SegNum,
+			ParserSegHeader.u4SegParaNum);
+
+
+		if (ParserSegHeader.u4SegParaNum > LIST_MODE_FW_SEG_PARA_NUM_MAX) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+				"SegParaNum %u moer than %d\n", ParserSegHeader.u4SegParaNum,
+					LIST_MODE_FW_SEG_PARA_NUM_MAX);
+			ret = SERV_STATUS_AGENT_INVALID_LEN;
+			goto err_out;
+		}
+
+		/* alloc buffer to receive from FW */
+		ret = sys_ad_alloc_mem((u_char **)&pRsp,
+				sizeof(struct list_mode_event));
+
+		if (ret != SERV_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+				"pRsp alloc=%d\n", ret);
+			break;
+		}
+		sys_ad_zero_mem(pRsp, sizeof(struct list_mode_event));
+
+		/* alloc buffer to send FW */
+		ret = sys_ad_alloc_mem((u_char **)&pSendSegHeader,
+				sizeof(struct list_mode_tx_seg_header) +
+				(LIST_MODE_FW_SEG_NUM_MAX * sizeof(u_int32) *
+				ParserSegHeader.u4SegParaNum));
+
+		if (ret != SERV_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+				"pSendSegHeader alloc=%d\n", ret);
+			break;
+		}
+		sys_ad_zero_mem(pSendSegHeader, sizeof(struct list_mode_tx_seg_header) +
+				(LIST_MODE_FW_SEG_NUM_MAX * sizeof(u_int32) *
+				ParserSegHeader.u4SegParaNum));
+
+		remain_seg_num = ParserSegHeader.u4SegNum;
+
+		while (remain_seg_num != 0) {
+			/* overflow check */
+			if (remain_seg_num > LIST_MODE_FW_SEG_NUM_MAX) {
+				ParserSegHeader.u4SegNum =
+					LIST_MODE_FW_SEG_NUM_MAX;
+				remain_seg_num -= LIST_MODE_FW_SEG_NUM_MAX;
+			} else {
+				ParserSegHeader.u4SegNum = remain_seg_num;
+				remain_seg_num = 0;
+			}
+
+			seg_size = ParserSegHeader.u4SegNum *
+				sizeof(u_int32) *
+				ParserSegHeader.u4SegParaNum;
+
+			/* copy header to send_buff */
+			sys_ad_move_mem(pSendSegHeader,
+				&ParserSegHeader,
+				sizeof(struct list_mode_tx_seg_header));
+
+			/* segment parser */
+			seg_para_num =
+				pSendSegHeader->u4SegNum *
+				pSendSegHeader->u4SegParaNum;
+
+			for (i = 0; i < seg_para_num && i < TX_TOTAL_SEG_PARA_NUM; i++) {
+				get_param_and_shift_buf(TRUE, sizeof(pSendSegHeader->au4Buffer[i]),
+				(u_char *)&pSendSegHeader->au4Buffer[i], hqa_frame_ctrl);
+			}
+
+			/* debug log */
+			if (remain_seg_num == 0) {
+				for (i = 0; i < seg_para_num && i < TX_TOTAL_SEG_PARA_NUM; i += 19) {
+					MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+						"seg %d:%d %d %d %d %d %d %d %d %d %d\n", i,
+						pSendSegHeader->au4Buffer[i],
+						pSendSegHeader->au4Buffer[i+1],
+						pSendSegHeader->au4Buffer[i+2],
+						pSendSegHeader->au4Buffer[i+3],
+						pSendSegHeader->au4Buffer[i+4],
+						pSendSegHeader->au4Buffer[i+5],
+						pSendSegHeader->au4Buffer[i+6],
+						pSendSegHeader->au4Buffer[i+7],
+						pSendSegHeader->au4Buffer[i+8],
+						pSendSegHeader->au4Buffer[i+9]);
+					MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+						"seg %d:%d %d %d %d %d %d %d %d %d\n", i+10,
+						pSendSegHeader->au4Buffer[i+10],
+						pSendSegHeader->au4Buffer[i+11],
+						pSendSegHeader->au4Buffer[i+12],
+						pSendSegHeader->au4Buffer[i+13],
+						pSendSegHeader->au4Buffer[i+14],
+						pSendSegHeader->au4Buffer[i+15],
+						pSendSegHeader->au4Buffer[i+16],
+						pSendSegHeader->au4Buffer[i+17],
+						pSendSegHeader->au4Buffer[i+18]);
+				}
+			}
+
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"send_seg_num(%d), remain_seg_num(%d)\n",
+				ParserSegHeader.u4SegNum,
+				remain_seg_num);
+
+			ret = mt_serv_listmode_cmd(serv_test,
+					(u_int8 *)pSendSegHeader,
+					sizeof(struct list_mode_tx_seg_header) + seg_size,
+					&rsp_len,
+					pRsp);
+
+			if (ret != SERV_STATUS_SUCCESS) {
+				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+					"mt_serv_listmode_cmd=%d\n", ret);
+				break;
+			}
+		}
+	} while (0);
+
+	if (pSendSegHeader != NULL)
+		sys_ad_free_mem(pSendSegHeader);
+
+	if (pRsp != NULL) {
+		if (ret == SERV_STATUS_SUCCESS)
+			ret = (s_int32)pRsp->u2Status;
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"ExtId: %u, Status: %u\n", pRsp->u2Status, pRsp->u4ExtId);
+		sys_ad_free_mem(pRsp);
+	}
+
+err_out:
+	/* Update hqa_frame with response: status (2 bytes) */
+	sys_ad_move_mem(hqa_frame_ctrl->hqa_frame_eth->data + 2, (u_char *) &ParserSegHeader.u4ExtId,
+				sizeof(ParserSegHeader.u4ExtId));
+	update_hqa_frame(hqa_frame_ctrl, 2 + sizeof(ParserSegHeader.u4ExtId), ret);
+
+	return ret;
+}
+
+static s_int32 hqa_listmode_tx_cmd(
+	struct service_test *serv_test, struct hqa_frame_ctrl  *hqa_frame_ctrl)
+{
+	s_int32 ret = SERV_STATUS_SUCCESS;
+	u_int32 ext_id = 0;
+	u_char *pbuf = NULL;
+	struct list_mode_tx_seg_header *ptx_seg = NULL;
+	u_int32 rsp_len = LIST_MODE_EVENT_SIZE, buf = 0, rsp_length = 0, offset = 0;
+	struct list_mode_event *pRsp = NULL;
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE, "\n");
+
+	do {
+		get_param_and_shift_buf(TRUE, sizeof(ext_id),
+					(u_char *)&ext_id, hqa_frame_ctrl);
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"ext_id(%d)\n", ext_id);
+
+		ret = sys_ad_alloc_mem(&pbuf,
+				sizeof(struct list_mode_tx_seg_header));
+
+		if (ret != SERV_STATUS_SUCCESS)
+			break;
+
+		ret = sys_ad_alloc_mem((u_char **)&pRsp,
+				sizeof(struct list_mode_event));
+
+		if (ret != SERV_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+				"pRsp alloc=%d\n", ret);
+			break;
+		}
+
+		sys_ad_zero_mem(pRsp, sizeof(struct list_mode_event));
+
+		ptx_seg = (struct list_mode_tx_seg_header *)pbuf;
+		ptx_seg->u4ExtId = ext_id;
+
+		ret = mt_serv_listmode_cmd(serv_test, pbuf,
+			sizeof(struct list_mode_tx_seg_header), &rsp_len, pRsp);
+	}	while (0);
+
+	if (pbuf != NULL)
+		sys_ad_free_mem(pbuf);
+
+	ext_id = SERV_OS_HTONL(ext_id);
+	if (pRsp != NULL) {
+		if (ret == SERV_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"ExtId: %u, Status: %u, SegNumTotal: %u, NumRead: %u\n",
+				pRsp->u2Status, pRsp->u4ExtId, pRsp->u4SegNumTotal, pRsp->u4SegNumRead);
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"TxStatus: %u, EventState: %u, SegId: %u\n\n",
+				pRsp->u4TxStatus[0], pRsp->rEventState.eState, pRsp->rEventState.u4SegId);
+
+
+			if (pRsp->u4ExtId == LM_EXT_ID_GET_EVENT_STATE) {
+				offset += 2 + sizeof(ext_id);
+
+				buf = SERV_OS_HTONL(pRsp->rEventState.u4SegId);
+				sys_ad_move_mem(hqa_frame_ctrl->hqa_frame_eth->data + offset,
+					&buf, sizeof(buf));
+				rsp_length += sizeof(buf);
+				offset += sizeof(buf);
+
+				buf = SERV_OS_HTONL((u_int32)pRsp->rEventState.eState);
+				sys_ad_move_mem(hqa_frame_ctrl->hqa_frame_eth->data + offset,
+					&buf, sizeof(buf));
+				rsp_length += sizeof(buf);
+			}
+		}
+
+		ext_id = SERV_OS_HTONL(pRsp->u4ExtId);
+
+		sys_ad_free_mem(pRsp);
+		pRsp = NULL;
+	}
+
+	/* Update hqa_frame with response: status (2 bytes) */
+	sys_ad_move_mem(hqa_frame_ctrl->hqa_frame_eth->data + 2, (u_char *) &ext_id,
+				sizeof(ext_id));
+
+	update_hqa_frame(hqa_frame_ctrl, 2 + sizeof(ext_id) + rsp_length, ret);
+
+	return ret;
+}
+
+static s_int32 hqa_listmode_rx_seg(
+	struct service_test *serv_test, struct hqa_frame_ctrl *hqa_frame_ctrl)
+{
+#define RX_TOTAL_SEG_PARA_NUM	(LIST_MODE_FW_SEG_NUM_MAX * LIST_MODE_FW_SEG_PARA_NUM_MAX)
+	s_int32 ret = SERV_STATUS_SUCCESS;
+	struct list_mode_rx_seg_header ParserSegHeader = {0};
+	struct list_mode_event *pRsp = NULL;
+	struct list_mode_rx_seg_header *pSendSegHeader = NULL;
+	u_int32 rsp_len = 0;
+	u_int32 i = 0, seg_size = 0, seg_para_num = 0;
+	u_int32 remain_seg_num = 0;
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE, "\n");
+
+	do {
+		/* header parser */
+		get_param_and_shift_buf(TRUE, sizeof(ParserSegHeader.u4ExtId),
+				(u_char *)&ParserSegHeader.u4ExtId, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(FALSE, SERV_MAC_ADDR_LEN,
+				(u_char *)ParserSegHeader.aucOwnMac, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(TRUE, sizeof(ParserSegHeader.u4SegNum),
+				(u_char *)&ParserSegHeader.u4SegNum, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(TRUE, sizeof(ParserSegHeader.u4SegParaNum),
+				(u_char *)&ParserSegHeader.u4SegParaNum, hqa_frame_ctrl);
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"OwnMac[%x][%x][%x][%x][%x][%x]\n",
+			ParserSegHeader.aucOwnMac[0],
+			ParserSegHeader.aucOwnMac[1],
+			ParserSegHeader.aucOwnMac[2],
+			ParserSegHeader.aucOwnMac[3],
+			ParserSegHeader.aucOwnMac[4],
+			ParserSegHeader.aucOwnMac[5]);
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"ExtId(%d) SegNum(%d) SegParaNum(%d)\n",
+			ParserSegHeader.u4ExtId,
+			ParserSegHeader.u4SegNum,
+			ParserSegHeader.u4SegParaNum);
+
+		if (ParserSegHeader.u4SegParaNum > LIST_MODE_FW_SEG_PARA_NUM_MAX) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+				"SegParaNum %u moer than %d\n", ParserSegHeader.u4SegParaNum,
+					LIST_MODE_FW_SEG_PARA_NUM_MAX);
+			ret = SERV_STATUS_AGENT_INVALID_LEN;
+			goto err_out;
+		}
+
+		/* alloc buffer to receive from FW */
+		ret = sys_ad_alloc_mem((u_char **)&pRsp,
+				sizeof(struct list_mode_event));
+
+		if (ret != SERV_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+				"pRsp alloc=%d\n", ret);
+			break;
+		}
+
+		sys_ad_zero_mem(pRsp, sizeof(struct list_mode_event));
+
+		/* alloc buffer to send FW */
+		ret = sys_ad_alloc_mem((u_char **)&pSendSegHeader,
+				sizeof(struct list_mode_rx_seg_header) +
+				(LIST_MODE_FW_SEG_NUM_MAX *
+				sizeof(u_int32) *
+				ParserSegHeader.u4SegParaNum));
+
+		if (ret != SERV_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+				"pSendSegHeader alloc=%d\n", ret);
+			break;
+		}
+
+		remain_seg_num = ParserSegHeader.u4SegNum;
+
+		while (remain_seg_num != 0) {
+			/* overflow check */
+			if (remain_seg_num > LIST_MODE_FW_SEG_NUM_MAX) {
+				ParserSegHeader.u4SegNum =
+					LIST_MODE_FW_SEG_NUM_MAX;
+				remain_seg_num -= LIST_MODE_FW_SEG_NUM_MAX;
+			} else {
+				ParserSegHeader.u4SegNum = remain_seg_num;
+				remain_seg_num = 0;
+			}
+
+			seg_size = ParserSegHeader.u4SegNum *
+				sizeof(u_int32) *
+				ParserSegHeader.u4SegParaNum;
+
+			/* copy header to send_buff */
+			sys_ad_move_mem(pSendSegHeader, &ParserSegHeader,
+				sizeof(struct list_mode_rx_seg_header));
+
+			/* segment parser */
+			seg_para_num =
+				pSendSegHeader->u4SegNum *
+				pSendSegHeader->u4SegParaNum;
+
+			for (i = 0; i < seg_para_num && i < RX_TOTAL_SEG_PARA_NUM; i++) {
+				get_param_and_shift_buf(TRUE,
+				sizeof(pSendSegHeader->au4Buffer[i]),
+				(u_char *)&pSendSegHeader->au4Buffer[i], hqa_frame_ctrl);
+			}
+
+			/* debug log */
+			if (remain_seg_num == 0) {
+				for (i = 0; i < seg_para_num && i < RX_TOTAL_SEG_PARA_NUM; i += 10) {
+					MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+					"seg(%d)%d %d %d %d %d %d %d %d %d %d\n", i,
+					pSendSegHeader->au4Buffer[i],
+					pSendSegHeader->au4Buffer[i+1],
+					pSendSegHeader->au4Buffer[i+2],
+					pSendSegHeader->au4Buffer[i+3],
+					pSendSegHeader->au4Buffer[i+4],
+					pSendSegHeader->au4Buffer[i+5],
+					pSendSegHeader->au4Buffer[i+6],
+					pSendSegHeader->au4Buffer[i+7],
+					pSendSegHeader->au4Buffer[i+8],
+					pSendSegHeader->au4Buffer[i+9]);
+				}
+			}
+
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"send_seg_num(%d), remain_seg_num(%d)\n",
+				ParserSegHeader.u4SegNum, remain_seg_num);
+
+			ret = mt_serv_listmode_cmd(serv_test,
+					(u_int8 *)pSendSegHeader,
+					sizeof(struct list_mode_rx_seg_header) + seg_size,
+					&rsp_len,
+					pRsp);
+
+			if (ret != SERV_STATUS_SUCCESS) {
+				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+					"mt_serv_listmode_cmd=%d\n", ret);
+				break;
+			}
+		}
+	} while (0);
+
+	if (pSendSegHeader != NULL)
+		sys_ad_free_mem(pSendSegHeader);
+
+	if (pRsp != NULL) {
+		if (ret == SERV_STATUS_SUCCESS)
+			ret = (s_int32)pRsp->u2Status;
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"ExtId: %u, Status: %u\n", pRsp->u2Status, pRsp->u4ExtId);
+
+		ParserSegHeader.u4ExtId = SERV_OS_HTONL(pRsp->u4ExtId);
+
+		sys_ad_free_mem(pRsp);
+	}
+
+err_out:
+	/* Update hqa_frame with response: status (2 bytes) */
+	sys_ad_move_mem(hqa_frame_ctrl->hqa_frame_eth->data + 2,
+		(u_char *) &ParserSegHeader.u4ExtId, sizeof(ParserSegHeader.u4ExtId));
+	update_hqa_frame(hqa_frame_ctrl, 2 + sizeof(ParserSegHeader.u4ExtId), ret);
+
+	return ret;
+}
+
+static s_int32 hqa_listmode_rx_cmd(
+	struct service_test *serv_test, struct hqa_frame_ctrl *hqa_frame_ctrl)
+{
+	s_int32 ret = SERV_STATUS_SUCCESS;
+	u_int32 ext_id = 0;
+	u_char *pbuf = NULL;
+	struct list_mode_rx_seg_header *prx_seg = NULL;
+	u_int32 rsp_len = 0;
+	struct list_mode_event *pRsp = NULL;
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE, "\n");
+
+	do {
+		get_param_and_shift_buf(TRUE, sizeof(ext_id),
+					(u_char *)&ext_id, hqa_frame_ctrl);
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"ext_id(%d)\n", ext_id);
+
+		ret = sys_ad_alloc_mem(&pbuf,
+				sizeof(struct list_mode_rx_seg_header));
+
+		if (ret != SERV_STATUS_SUCCESS)
+			break;
+
+		ret = sys_ad_alloc_mem((u_char **)&pRsp,
+				sizeof(struct list_mode_event));
+
+		if (ret != SERV_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+				"pRsp alloc=%d\n", ret);
+			break;
+		}
+
+		sys_ad_zero_mem(pRsp, sizeof(struct list_mode_event));
+
+		prx_seg = (struct list_mode_rx_seg_header *)pbuf;
+		prx_seg->u4ExtId = ext_id;
+
+		ret = mt_serv_listmode_cmd(serv_test, pbuf,
+			sizeof(struct list_mode_rx_seg_header), &rsp_len, pRsp);
+	} while (0);
+
+	if (pbuf != NULL)
+		sys_ad_free_mem(pbuf);
+
+	ext_id = SERV_OS_HTONL(ext_id);
+
+	if (pRsp != NULL) {
+		if (ret == SERV_STATUS_SUCCESS) {
+			ret = (s_int32)pRsp->u2Status;
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"ExtId: %u, Status: %u\n", pRsp->u4ExtId, pRsp->u2Status);
+		}
+
+		ext_id = SERV_OS_HTONL(pRsp->u4ExtId);
+
+		sys_ad_free_mem(pRsp);
+	}
+
+	/* Update hqa_frame with response: status (2 bytes) */
+	sys_ad_move_mem(hqa_frame_ctrl->hqa_frame_eth->data + 2, (u_char *) &ext_id,
+			sizeof(ext_id));
+	update_hqa_frame(hqa_frame_ctrl, 2 + sizeof(ext_id), ret);
+
+	return ret;
+}
+
+static s_int32 hqa_listmode_rx_get_status(
+	struct service_test *serv_test, struct hqa_frame_ctrl *hqa_frame_ctrl)
+{
+	s_int32 ret = SERV_STATUS_SUCCESS;
+	u_int32 ext_id = 0;
+	u_char *pSend = NULL;
+	u_int32 rsp_len = 0;
+	u_char *pevent = NULL;
+	struct list_mode_rx_get_status *pget_status = NULL;
+	struct list_mode_event *prx_event = NULL;
+	u_int8 *ptr = hqa_frame_ctrl->hqa_frame_eth->data + 2;
+	u_int32 total_frame, item_num, convert, i, one_seg_cnt = 0, *cast = NULL;
+	u_int32 seg_num_start = 0;
+	struct _list_mode_rx_status_seg *pRxStatus = NULL;
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE, "\n");
+
+	do {
+		get_param_and_shift_buf(TRUE, sizeof(ext_id),
+					(u_char *)&ext_id, hqa_frame_ctrl);
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"ext_id(%d)\n", ext_id);
+
+		ret = sys_ad_alloc_mem(&pSend,
+				sizeof(struct list_mode_rx_get_status));
+
+		if (ret != SERV_STATUS_SUCCESS)
+			break;
+
+		ret = sys_ad_alloc_mem(&pevent,
+				sizeof(struct list_mode_event));
+
+		if (ret != SERV_STATUS_SUCCESS)
+			break;
+
+		pget_status = (struct list_mode_rx_get_status *)pSend;
+
+		for (seg_num_start = 0; seg_num_start < LIST_SEG_MAX;) {
+			pget_status->u4ExtId = ext_id;
+			pget_status->u4SegNumStart = seg_num_start;
+
+			ret = mt_serv_listmode_cmd(serv_test, pSend,
+				sizeof(struct list_mode_rx_get_status),
+				&rsp_len, pevent);
+
+			if (ret != SERV_STATUS_SUCCESS)
+				break;
+
+			prx_event = (struct list_mode_event *)pevent;
+
+			/* first event, save total_num and ext_id */
+			if (seg_num_start == 0) {
+				total_frame = 0;
+				ptr = hqa_frame_ctrl->hqa_frame_eth->data + 2;
+
+				convert =
+					SERV_OS_HTONL(prx_event->u4ExtId);
+				sys_ad_move_mem(ptr, &convert, sizeof(convert));
+				ptr += sizeof(convert);
+				total_frame += sizeof(convert);
+
+				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+					"ExtId=%d, convert=%d\n", prx_event->u4ExtId, convert);
+
+				convert =
+					SERV_OS_HTONL(prx_event->u4SegNumTotal);
+				sys_ad_move_mem(ptr, &convert, sizeof(convert));
+				ptr += sizeof(convert);
+				total_frame += sizeof(convert);
+
+				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+					"SegNumTotal=%d, convert=%d\n", prx_event->u4SegNumTotal,
+					convert);
+			}
+
+			cast = (u_int32 *)&prx_event->rRxStatus;
+			item_num = prx_event->u4SegNumRead *
+				sizeof(struct list_mode_rx_status_seg) /
+				sizeof(u_int32);
+
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"prx_event->u4SegNumRead=%d\n", prx_event->u4SegNumRead);
+
+			if (prx_event->u4SegNumRead == 0)
+				break;
+
+
+			one_seg_cnt = (u_int32)sizeof(struct list_mode_rx_status_seg) / sizeof(u_int32);
+
+			/* convert and put data */
+			for (i = 0; i < item_num; i++) {
+				convert = SERV_OS_HTONL(cast[i]);
+				sys_ad_move_mem(ptr, &convert, sizeof(convert));
+				ptr += sizeof(convert);
+				total_frame += sizeof(convert);
+			}
+
+			i = 0;
+			pRxStatus = prx_event->rRxStatus;
+			while (i < item_num) {
+				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+					"RXOK: %u, FCSErr: %u, RSSI0-4: %d,%d,%d,%d,%d\n",
+					pRxStatus->u4RXOK, pRxStatus->u4FCSErr,
+					pRxStatus->RSSI0, pRxStatus->RSSI1, pRxStatus->RSSI2,
+					pRxStatus->RSSI3, pRxStatus->RSSI4);
+
+				pRxStatus = pRxStatus + 1;
+				i = i + one_seg_cnt;
+			}
+
+			seg_num_start += prx_event->u4SegNumRead;
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"next seg_num_start=%d\n", seg_num_start);
+			/* no next */
+			if (seg_num_start >= prx_event->u4SegNumTotal)
+				break;
+		}
+
+		if (ret != SERV_STATUS_SUCCESS)
+			break;
+
+		/* Update hqa_frame with response: status (2 bytes) */
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"total_frame=%d\n", total_frame);
+		update_hqa_frame(hqa_frame_ctrl, total_frame + 2, ret);
+	}	while (0);
+
+	if (ret != SERV_STATUS_SUCCESS) {
+		ext_id = SERV_OS_HTONL(ext_id);
+		/* Update hqa_frame with response: status (2 bytes) */
+		sys_ad_move_mem(hqa_frame_ctrl->hqa_frame_eth->data + 2, (u_char *) &ext_id,
+				sizeof(ext_id));
+		update_hqa_frame(hqa_frame_ctrl, 2 + sizeof(ext_id), ret);
+	}
+
+	if (pSend != NULL)
+		sys_ad_free_mem(pSend);
+
+	if (pevent != NULL)
+		sys_ad_free_mem(pevent);
+
+	return ret;
+}
+
+static s_int32 hqa_listmode_get_event_state(
+	struct service_test *serv_test, struct hqa_frame_ctrl *hqa_frame_ctrl)
+{
+	s_int32 ret = SERV_STATUS_SUCCESS;
+
+	ret = hqa_listmode_tx_cmd(serv_test, hqa_frame_ctrl);
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"get_event_state: %d\n", ret);
+
+	return ret;
+}
+
+static s_int32 hqa_listmode_switch_seg(
+	struct service_test *serv_test, struct hqa_frame_ctrl *hqa_frame_ctrl)
+{
+	s_int32 ret = SERV_STATUS_SUCCESS;
+	u_int32 ext_id = 0, retry = 0;
+	u_char *pbuf = NULL;
+	struct list_mode_switch_seg *psw_seg = NULL;
+	u_int32 rsp_len = LIST_MODE_EVENT_SIZE, rsp_length = 0;
+	struct list_mode_event *pRsp = NULL;
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE, "\n");
+
+	do {
+		get_param_and_shift_buf(TRUE, sizeof(ext_id),
+					(u_char *)&ext_id, hqa_frame_ctrl);
+
+		get_param_and_shift_buf(TRUE, sizeof(retry),
+					(u_char *)&retry, hqa_frame_ctrl);
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"ext_id(%d)\n", ext_id);
+
+		ret = sys_ad_alloc_mem(&pbuf,
+				sizeof(struct list_mode_tx_seg_header));
+
+		if (ret != SERV_STATUS_SUCCESS)
+			break;
+
+		ret = sys_ad_alloc_mem((u_char **)&pRsp,
+				sizeof(struct list_mode_event));
+
+		if (ret != SERV_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+				"pRsp alloc=%d\n", ret);
+			break;
+		}
+
+		sys_ad_zero_mem(pRsp, sizeof(struct list_mode_event));
+
+		psw_seg = (struct list_mode_switch_seg *)pbuf;
+		psw_seg->u4ExtId = ext_id;
+		psw_seg->u4Retry = retry;
+
+		ret = mt_serv_listmode_cmd(serv_test, pbuf,
+			sizeof(struct list_mode_switch_seg), &rsp_len, pRsp);
+	}	while (0);
+
+	if (pbuf != NULL)
+		sys_ad_free_mem(pbuf);
+
+	ext_id = SERV_OS_HTONL(ext_id);
+
+	if (pRsp != NULL) {
+		if (ret == SERV_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"ExtId: %u, Status: %u, SegNumTotal: %u, NumRead: %u\n",
+				pRsp->u2Status, pRsp->u4ExtId, pRsp->u4SegNumTotal, pRsp->u4SegNumRead);
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"TxStatus: %u, EventState: %u, SegId: %u\n\n",
+				pRsp->u4TxStatus[0], pRsp->rEventState.eState, pRsp->rEventState.u4SegId);
+		}
+
+		ext_id = SERV_OS_HTONL(pRsp->u4ExtId);
+
+		sys_ad_free_mem(pRsp);
+		pRsp = NULL;
+	}
+
+	/* Update hqa_frame with response: status (2 bytes) */
+	sys_ad_move_mem(hqa_frame_ctrl->hqa_frame_eth->data + 2, (u_char *) &ext_id,
+				sizeof(ext_id));
+
+	update_hqa_frame(hqa_frame_ctrl, 2 + sizeof(ext_id) + rsp_length, ret);
+
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"switch_seg: %d\n", ret);
+
+	return ret;
+}
 
 static s_int32 hqa_set_tx_time(
 	struct service_test *serv_test, struct hqa_frame_ctrl *hqa_frame_ctrl)
@@ -7202,6 +8202,11 @@ static s_int32 hqa_update_ibf_chan_prof_update_ext(
 			"CMD can't be created!!\n");
 		goto HQA_PROFILE_UPDATE_FAIL;
 	}
+	if (serv_test == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+			"serv_test is Null!!\n");
+		goto HQA_PROFILE_UPDATE_FAIL;
+	}
 
 	sys_ad_zero_mem(cmd, sizeof(char) * (HQA_BF_STR_SIZE));
 
@@ -7229,7 +8234,7 @@ static s_int32 hqa_update_ibf_chan_prof_update_ext(
 				(u_char *)&h41, hqa_frame_ctrl);
 	get_param_and_shift_buf(TRUE, sizeof(u_int32),
 				(u_char *)&angle_h41, hqa_frame_ctrl);
-	if (serv_test->test_config.tx_ant > 4) {
+	if (serv_test->test_config.tx_ant == 31) {
 		get_param_and_shift_buf(TRUE, sizeof(u_int32),
 				(u_char *)&h51, hqa_frame_ctrl);
 		get_param_and_shift_buf(TRUE, sizeof(u_int32),
@@ -7249,17 +8254,17 @@ static s_int32 hqa_update_ibf_chan_prof_update_ext(
 		return ret;
 	}
 
-	if (serv_test->test_config.tx_ant <= 4) {
-		sRet = snprintf(cmd, HQA_BF_STR_SIZE,
-			"%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x",
-			pfmu_idx, subcarr_idx, fg_final_data,
-			h11, angle_h11, h21, angle_h21, h31, angle_h31, h41, angle_h41);
-	} else {
+	if (serv_test->test_config.tx_ant == 31) {
 		sRet = snprintf(cmd, HQA_BF_STR_SIZE,
 			"%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x",
 			pfmu_idx, subcarr_idx, fg_final_data,
 			h11, angle_h11, h21, angle_h21, h31, angle_h31, h41, angle_h41,
 			h51, angle_h51);
+	} else {
+		sRet = snprintf(cmd, HQA_BF_STR_SIZE,
+			"%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x:%03x",
+			pfmu_idx, subcarr_idx, fg_final_data,
+			h11, angle_h11, h21, angle_h21, h31, angle_h31, h41, angle_h41);
 	}
 	if (os_snprintf_error(HQA_BF_STR_SIZE, sRet))
 		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR, "snprintf error!\n");
@@ -7316,12 +8321,17 @@ static s_int32 hqa_update_ibf_chan_prof_update_all_ext(
 			"ret:%x\n", ret);
 		return ret;
 	}
+	if (serv_test == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+			"serv_test is Null!!\n");
+		goto HQA_PROFILE_UPDATE_FAIL;
+	}
 
-	if (serv_test->test_config.tx_ant <= 4) {
-		ret = mt_serv_set_txbf_profile_data_Write_20m_all(
+	if (serv_test->test_config.tx_ant == 31) {
+		ret = mt_serv_set_txbf_profile_data_Write_20m_all_5x5(
 			serv_test, pfmu_idx, data + ibf_raw_data_offset);
 	} else {
-		ret = mt_serv_set_txbf_profile_data_Write_20m_all_5x5(
+		ret = mt_serv_set_txbf_profile_data_Write_20m_all(
 			serv_test, pfmu_idx, data + ibf_raw_data_offset);
 	}
 
@@ -8601,6 +9611,16 @@ static struct hqa_cmd_entry CMD_SET6[] = {
 	{0xb,	legacy_function, "TODO"},
 	{0xc,	hqa_update_ibf_chan_prof_update_all_ext, "UpdateIbfChanProfUpdateAll"},
 #endif /* TXBF_SUPPORT */
+	{0x10,	hqa_listmode_tx_seg, "ListModeTxSeg"},
+	{0x11,	hqa_listmode_tx_cmd, "ListModeTxStart"},
+	{0x12,	legacy_function},
+	{0x13,	hqa_listmode_tx_cmd, "ListModeTxStop"},
+	{0x14,	hqa_listmode_rx_seg, "ListModeRxSeg"},
+	{0x15,	hqa_listmode_rx_cmd, "ListModeRxStart"},
+	{0x16,	hqa_listmode_rx_get_status, "ListModeRxStatus"},
+	{0x17,	hqa_listmode_rx_cmd, "ListModeRxStop"},
+	{0x18,	hqa_listmode_get_event_state, "ListModeGetEventState"},
+	{0x19,	hqa_listmode_switch_seg, "ListModeSwitchSeg"},
 	{0x26,	hqa_set_tx_time, "SetTxTime"},
 	{0x27,	hqa_off_ch_scan, "OffChScan"},
 	{0x2a,	hqa_testmode_at_cmd_get, "AtCmdGet"},
@@ -8774,7 +9794,6 @@ s_int32 mt_agent_hqa_cmd_handler(
 			}
 
 			cmd_id &= 0xff;
-			ret = SERV_STATUS_AGENT_NOT_SUPPORTED;
 			while (cmd_loop < CMD_TABLES[table_idx].cmd_set_size) {
 				if (cmd_id == cmd_set[cmd_loop].index) {
 					if (cmd_set[cmd_loop].cmd_str != NULL) {
@@ -8791,13 +9810,14 @@ s_int32 mt_agent_hqa_cmd_handler(
 		} else
 			table_idx++;
 	}
+	ret = todo_function(serv_test, hqa_frame_ctrl);	/* return no support */
 
 done:
 	if (cmd_id == TEST_CMD_REQ) {
-		hqa_frame->type = TEST_CMD_RSP;
+		hqa_frame_ctrl->type = TEST_CMD_RSP;
 		/* hqa_frame->type = 0x8005; */
 	} else
-		hqa_frame->type = TEST_CMDRSP;
+		hqa_frame_ctrl->type = TEST_CMDRSP;
 
 	return ret;
 }
@@ -8813,8 +9833,6 @@ static struct agent_cli_act_handler cli_act_cmds[] = {
 	{"APSTOP", hqa_serv_start},
 	{"ATESTOP", hqa_serv_stop},
 	{"APSTART", hqa_serv_stop},
-	{"TXCOMMIT", mt_serv_submit_tx},
-	{"TXREVERT", mt_serv_revert_tx},
 	{"TXFRAME", mt_serv_start_tx},
 	{"TXSTOP", mt_serv_stop_tx},
 	{"RXFRAME", mt_serv_start_rx},
@@ -8835,6 +9853,7 @@ static struct agent_cli_act_handler cli_act_cmds[] = {
 	{"DPD6G", mt_serv_dpd_prek_6g},
 	{"DPD5G", mt_serv_dpd_prek_5g},
 	{"DPD2G", mt_serv_dpd_prek_2g},
+	{"DPD2GEXT", mt_serv_dpd_prek_2g_ext},
 	{"DPDREK", mt_serv_dpd_prek},
 	{"TXCONT", mt_serv_continuous_tx},
 	{"TXCONTSTOP", mt_serv_continuous_tx_stop},
@@ -8859,7 +9878,7 @@ s_int32 mt_agent_cli_act(u_char *name, struct service *serv)
 	serv_test = (struct service_test *)serv->serv_handle;
 
 	if (serv_test->test_config.op_mode & OP_MODE_STOP) {
-		if (strncmp(name, "ATESTART", 8) != 0) {
+		if ((strncmp(name, "ATESTART", 8) != 0) && (strncmp(name, "DPD", 3)) != 0) {
 			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
 				"op_mode: %x\n", serv_test->test_config.op_mode);
 			return SERV_STATUS_AGENT_FAIL;
@@ -9723,6 +10742,267 @@ err_out:
 }
 
 
+s_int32 mt_agent_set_listmode(
+	struct service_test *serv_test, u_char *arg)
+{
+#define PARAM_CNT	48
+	s_int32 ret = SERV_STATUS_SUCCESS;
+	u_int32 ext_id = 0;
+	struct hqa_frame_ctrl *hqa_cmd = &hqa_cmd_frame_ctrl;
+	u_char *data = NULL, *ptemp = NULL;
+	long str2value = 0;
+	u_int32 param[PARAM_CNT] = {0}, tmp_mac[SERV_MAC_ADDR_LEN] = {0};
+	u_int8 mac_addr[3][SERV_MAC_ADDR_LEN] = {0};
+	u_int8 i = 0, j = 0, k = 0;
+	char mac_cnt = 0;
+
+	sys_ad_zero_mem(param, sizeof(u_int32) * PARAM_CNT);
+	sys_ad_zero_mem(hqa_cmd, sizeof(*hqa_cmd));
+	ret = sys_ad_alloc_mem((pu_char *)&(hqa_cmd->hqa_frame_eth),
+			sizeof(struct hqa_frame));
+	if (ret) {
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+			"allocate register memory fail\n");
+		return ret;
+	}
+	sys_ad_zero_mem(hqa_cmd->hqa_frame_eth, sizeof(struct hqa_frame));
+	data = hqa_cmd->hqa_frame_eth->data;
+
+	ptemp = agent_trtok(arg, ",");
+	if (ptemp) {
+		if (kstrtol(ptemp, 10, &str2value)) {
+			ret = SERV_STATUS_AGENT_INVALID_PARAM;
+			goto err_out;
+		}
+
+		param[0] = str2value;
+	}
+
+	/* ext id */
+	ext_id = param[0];
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"ext_id:%u\n", param[0]);
+
+	switch (ext_id) {
+	case LM_EXT_ID_TX_SEGMENT:
+		for (i = 1, ptemp = agent_trtok(NULL, ",");
+			ptemp && i < PARAM_CNT;
+			ptemp = agent_trtok(NULL, ","), i++) {
+
+			/* DA SA BSSID */
+			if (ptemp != NULL && (i >= 5 && i <= 7)) {
+				mac_cnt = sscanf(ptemp,
+						"%x:%x:%x:%x:%x:%x",
+						&tmp_mac[0],
+						&tmp_mac[1],
+						&tmp_mac[2],
+						&tmp_mac[3],
+						&tmp_mac[4],
+						&tmp_mac[5]);
+
+				if (mac_cnt != SERV_MAC_ADDR_LEN) {
+					MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+						"Invalid tx mac format, param %d, %s ignored!\n", i, ptemp);
+					return SERV_STATUS_AGENT_INVALID_PARAM;
+				}
+
+				for (j = 0; k < 3 && j < SERV_MAC_ADDR_LEN; j++)
+					mac_addr[k][j] = (u_char)tmp_mac[j];
+
+				k++;
+				continue;
+			}
+
+			if (kstrtol(ptemp, 10, &str2value)) {
+				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+					"Invalid tx seg param format, index %d, %s ignored!\n", i, ptemp);
+				ret = SERV_STATUS_AGENT_INVALID_PARAM;
+
+				goto err_out;
+			}
+
+			param[i] = str2value;
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+				"%2d, %u\n", i, param[i]);
+		}
+
+		k = 0;
+		for (j = 0; (j < i) && (j < PARAM_CNT); j++) {
+			if (j >= 5 && j <= 7) {
+				set_param_and_shift_buf(FALSE, SERV_MAC_ADDR_LEN,
+					(u_char *)&mac_addr[k][0], &data);
+				continue;
+			}
+
+			set_param_and_shift_buf(TRUE, sizeof(u_int32),
+					(u_char *)&param[j], &data);
+		}
+
+		hqa_listmode_tx_seg(serv_test, hqa_cmd);
+
+		break;
+	case LM_EXT_ID_TX_START:
+	case LM_EXT_ID_TX_STOP:
+		set_param_and_shift_buf(TRUE, sizeof(u_int32),
+				(u_char *)&param[0], &data);
+		hqa_listmode_tx_cmd(serv_test, hqa_cmd);
+		break;
+
+	case LM_EXT_ID_RX_START:
+	case LM_EXT_ID_RX_STOP:
+		set_param_and_shift_buf(TRUE, sizeof(u_int32),
+				(u_char *)&param[0], &data);
+		hqa_listmode_rx_cmd(serv_test, hqa_cmd);
+		break;
+
+	case LM_EXT_ID_RX_SEGMENT:
+
+		for (i = 1, ptemp = agent_trtok(NULL, ",");
+			ptemp && i < PARAM_CNT;
+			ptemp = agent_trtok(NULL, ","), i++) {
+
+			/* RA */
+			if (ptemp != NULL && (i == 1)) {
+				mac_cnt = sscanf(ptemp,
+						"%x:%x:%x:%x:%x:%x",
+						&tmp_mac[0],
+						&tmp_mac[1],
+						&tmp_mac[2],
+						&tmp_mac[3],
+						&tmp_mac[4],
+						&tmp_mac[5]);
+
+			if (mac_cnt != SERV_MAC_ADDR_LEN) {
+				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+						"Invalid Rx mac format, param %d, %s ignored!\n", i, ptemp);
+					return SERV_STATUS_AGENT_INVALID_PARAM;
+				}
+
+				for (j = 0; j < SERV_MAC_ADDR_LEN; j++)
+					mac_addr[0][j] = (u_char)tmp_mac[j];
+
+				continue;
+			}
+
+			if (kstrtol(ptemp, 10, &str2value)) {
+				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+					"Invalid rx seg param format, index %d, %s ignored!\n", i, ptemp);
+				ret = SERV_STATUS_AGENT_INVALID_PARAM;
+				goto err_out;
+			}
+
+			param[i] = str2value;
+		}
+
+		for (j = 0; (j < i) && (j < PARAM_CNT); j++) {
+			if (j == 1) {
+				set_param_and_shift_buf(FALSE, SERV_MAC_ADDR_LEN,
+					(u_char *)&mac_addr[0][0], &data);
+				continue;
+			}
+
+			set_param_and_shift_buf(TRUE, sizeof(u_int32),
+					(u_char *)&param[j], &data);
+		}
+
+		hqa_listmode_rx_seg(serv_test, hqa_cmd);
+		break;
+	case LM_EXT_ID_RX_STATUS:
+		set_param_and_shift_buf(TRUE, sizeof(u_int32),
+				(u_char *)&param[0], &data);
+
+		hqa_listmode_rx_get_status(serv_test, hqa_cmd);
+		break;
+
+	case LM_EXT_ID_GET_EVENT_STATE:
+		set_param_and_shift_buf(TRUE, sizeof(u_int32),
+				(u_char *)&param[0], &data);
+
+		hqa_listmode_get_event_state(serv_test, hqa_cmd);
+		break;
+
+	case LM_EXT_ID_SWITCH_SEGMENT:
+		set_param_and_shift_buf(TRUE, sizeof(u_int32),
+				(u_char *)&param[0], &data);
+
+		for (i = 1, ptemp = agent_trtok(NULL, ",");
+			ptemp && i < PARAM_CNT;
+			ptemp = agent_trtok(NULL, ","), i++) {
+
+			if (ptemp) {
+				if (kstrtol(ptemp, 10, &str2value)) {
+					ret = SERV_STATUS_AGENT_INVALID_PARAM;
+					goto err_out;
+				}
+
+				param[i] = str2value;
+			}
+			set_param_and_shift_buf(TRUE, sizeof(u_int32),
+					(u_char *)&param[i], &data);
+		}
+
+		hqa_listmode_switch_seg(serv_test, hqa_cmd);
+		break;
+
+	default:
+		MTWF_PRINT("%s(%d)\n", __func__, __LINE__);
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+			"Invalid format, %s ignored!\n", arg);
+		ret = SERV_STATUS_AGENT_INVALID_PARAM;
+		break;
+	}
+
+
+err_out:
+	if (hqa_cmd->hqa_frame_eth)
+		sys_ad_free_mem(hqa_cmd->hqa_frame_eth);
+	return ret;
+}
+
+s_int32 mt_agent_set_prek_ch_list(
+	struct service_test *serv_test, u_char *arg)
+{
+	s_int32 ret = SERV_STATUS_SUCCESS;
+	struct test_configuration *config = &serv_test->test_config;
+	u_long str2value = 0;
+	u_int32 value = 0;
+	u_int32 i = 0;
+	u_char *tok = NULL;
+
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"band_idx:%x, Ch_list=%s\n",
+		serv_test->ctrl_band_idx, arg);
+
+	sys_ad_zero_mem(config->prek_ch_list,
+		sizeof(config->prek_ch_list[0]) * PREK_CH_LIST_MAX);
+
+	for (i = 0, tok = agent_trtok(arg, ":");
+		tok;
+		tok = agent_trtok(NULL, ":"), i++) {
+
+		if (kstrtol(tok, 10, &str2value)) {
+			ret = SERV_STATUS_AGENT_INVALID_PARAM;
+			goto err_out;
+		}
+
+		value = str2value;
+		if (i >= PREK_CH_LIST_MAX)
+			break;
+
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"idx:%d, ch=%d\n", i, value);
+
+		config->prek_ch_list[i] = value;
+	}
+
+err_out:
+
+	return ret;
+}
+
+
+
 static struct agent_cli_set_ext_handler cli_set_ext_cmds[] = {
 	{"ATECTRLBANDIDX", mt_agent_set_ctrl_band},
 	{"ATETXPOW0", mt_agent_set_pwr},
@@ -9735,6 +11015,8 @@ static struct agent_cli_set_ext_handler cli_set_ext_cmds[] = {
 	{"ATEPREAMPUNC", mt_set_pream_punc},
 	{"ATECHOFFSET", mt_agent_set_ch_pwr_offset},
 	{"ATECVTOFFSET", mt_agent_set_cvt_pwr_offset},
+	{"ATELISTMODE", mt_agent_set_listmode},
+	{"ATEPREKCH", mt_agent_set_prek_ch_list},
 	{"", NULL}	/* the last entry */
 };
 

@@ -48,7 +48,7 @@ VOID Bss2040CoexistTimeOut(
 	int apidx;
 	PRTMP_ADAPTER	pAd = (RTMP_ADAPTER *)FunctionContext;
 
-	MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_INFO,
+	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HT, DBG_LVL_INFO,
 		"Recovery to original setting!\n");
 	/* Recovery to original setting when next DTIM Interval. */
 	pAd->CommonCfg.Bss2040CoexistFlag &= (~BSS_2040_COEXIST_TIMER_FIRED);
@@ -57,10 +57,13 @@ VOID Bss2040CoexistTimeOut(
 
 	if (pAd->CommonCfg.bBssCoexEnable == FALSE) {
 		/* TODO: Find a better way to handle this when the timer is fired and we disable the bBssCoexEable support!! */
-		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_INFO,
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HT, DBG_LVL_INFO,
 			"bBssCoexEnable is FALSE, return directly!\n");
 		return;
 	}
+	/*restore */
+	if (pAd->CommonCfg.bForty_Mhz_Intolerant)
+		pAd->CommonCfg.bForty_Mhz_Intolerant = FALSE;
 
 	for (apidx = 0; apidx < pAd->ApCfg.BssidNum; apidx++)
 		SendBSS2040CoexistMgmtAction(pAd, MCAST_WCID_TO_REMOVE, apidx, 0);
@@ -206,9 +209,6 @@ VOID APMlmePeriodicExec(
 #ifdef WDS_SUPPORT
 		WdsTableMaintenance(pAd);
 #endif /* WDS_SUPPORT */
-#ifdef CCN67_BS_SUPPORT
-		Bs_TableMaintain(pAd);
-#endif
 #ifdef CLIENT_WDS
 		CliWds_ProxyTabMaintain(pAd);
 #endif /* CLIENT_WDS */
@@ -231,7 +231,7 @@ VOID APMlmePeriodicExec(
 	}
 
 #ifdef AP_SCAN_SUPPORT
-	AutoChannelSelCheck(pAd);
+	ACSNormalEmergCheck(pAd);
 #endif /* AP_SCAN_SUPPORT */
 #ifdef APCLI_SUPPORT
 #ifdef WIFI_IAP_BCN_STAT_FEATURE
@@ -389,7 +389,7 @@ VOID APMlmePeriodicExec(
 
 					pAd->CommonCfg.DfsParameter.cac_channel = wdev->channel;
 					MlmeEnqueue(pAd, DFS_STATE_MACHINE, DFS_CAC_END, 0, NULL, HcGetBandByWdev(wdev));
-					pDot11hTest->ChannelMode = CHAN_NORMAL_MODE;
+					UPDATE_CH_MODE(&pDot11hTest->ChannelMode, CHAN_NORMAL_MODE);
 					pDot11hTest->InServiceMonitorCount++;
 				}
 #ifdef DFS_ADJ_BW_ZERO_WAIT
@@ -398,7 +398,7 @@ VOID APMlmePeriodicExec(
 				&& IS_ADJ_BW_ZERO_WAIT_TX0RX0(pAd->CommonCfg.DfsParameter.BW160ZeroWaitState)
 				&& IsChABand(wdev->PhyMode, wdev->channel)) {
 					MlmeEnqueue(pAd, DFS_STATE_MACHINE, DFS_CAC_END, 0, NULL, HcGetBandByWdev(wdev));
-					pDot11hTest->ChannelMode = CHAN_NORMAL_MODE;
+					UPDATE_CH_MODE(&pDot11hTest->ChannelMode, CHAN_NORMAL_MODE);
 					pDot11hTest->InServiceMonitorCount++;
 				}
 #endif
@@ -442,7 +442,7 @@ VOID APMlmePeriodicExec(
 					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
 						"[DFS-SLAVE] STA CAC-END");
 					MlmeEnqueue(pAd, DFS_STATE_MACHINE, DFS_CAC_END, 0, NULL, HcGetBandByWdev(wdev));
-					pDot11hTest->ChannelMode = CHAN_NORMAL_MODE;
+					UPDATE_CH_MODE(&pDot11hTest->ChannelMode, CHAN_NORMAL_MODE);
 					pDot11hTest->InServiceMonitorCount++;
 				}
 			}

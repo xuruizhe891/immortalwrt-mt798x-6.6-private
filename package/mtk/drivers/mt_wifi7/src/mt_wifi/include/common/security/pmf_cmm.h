@@ -102,6 +102,7 @@ struct bcn_protection_cfg {
 	UCHAR desired_bcn_prot_en;
 	UCHAR bcn_prot_en;
 	UINT8 show_bcn_prot_info; /* used to show dbg info */
+	UINT8 update_bipn; /* used to update bipn */
 	UINT32 bigtk_cipher;         /* redundant? it should align with igtk_cipher */
 	UINT8 bigtk_key_idx;			/* It shall be 6 or 7*/
 	UCHAR bigtk[2][LEN_MAX_BIGTK];
@@ -112,7 +113,8 @@ enum {
 	BCN_PROT_EN_OFF = 0,
 	BCN_PROT_EN_SW_MODE = 1,
 	BCN_PROT_EN_HW_MODE = 2,
-	BCN_PROT_EN_SHOW_INFO = 3,
+	BCN_PROT_EN_DBG_MODE = 3,
+	BCN_PROT_EN_UPDATE_BIPN = 4
 };
 
 struct bcn_prot_test_ctrl {

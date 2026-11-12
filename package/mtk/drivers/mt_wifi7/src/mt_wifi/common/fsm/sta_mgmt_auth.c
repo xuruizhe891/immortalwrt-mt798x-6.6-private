@@ -60,6 +60,9 @@ BOOLEAN sta_send_auth_req(
 	NDIS_STATUS NStatus;
 	PUCHAR pOutBuffer = NULL;
 	ULONG FrameLen = 0, tmp = 0;
+#ifdef DOT11_EHT_BE
+	MAC_TABLE_ENTRY * assoc_entry = NULL;
+#endif
 	struct wifi_dev *wdev = Elem->wdev;
 	PSTA_ADMIN_CONFIG pStaCfg = GetStaCfgByWdev(pAd, Elem->wdev);
 	USHORT ifIndex = wdev->func_idx;
@@ -119,7 +122,9 @@ BOOLEAN sta_send_auth_req(
 
 #ifdef DOT11_EHT_BE
 		/* build multi-link element */
+		assoc_entry = (MAC_TABLE_ENTRY *)GetAssociatedAPByWdev(pAd, wdev);
 		if (WMODE_CAP_BE(wdev->PhyMode) && !IS_APCLI_DISABLE_MLO(wdev) && wdev->mld_dev
+			&& assoc_entry && assoc_entry->mlo.mlo_en
 #ifdef APCLI_CFG80211_SUPPORT
 			&& !(pStaCfg->wpa_supplicant_info.WpaSupplicantUP & WPA_SUPPLICANT_ENABLE_WPS)
 #endif
@@ -591,7 +596,9 @@ VOID sta_peer_auth_rsp_at_seq2_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #endif
 					if (pEntry) {
 						pEntry->SecConfig.rsnxe_len = pStaCfg->MlmeAux.rsnxe_len;
+#ifndef APCLI_CFG80211_SUPPORT
 						NdisMoveMemory(pEntry->SecConfig.rsnxe_content, pStaCfg->MlmeAux.rsnxe_content, pStaCfg->MlmeAux.rsnxe_len);
+#endif
 					}
 
 					auth_fsm_state_transition(wdev, AUTH_FSM_IDLE, __func__);
@@ -970,7 +977,9 @@ VOID sta_sae_auth_rsp_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 				pEntry->SecConfig.sae_conn_type = sae_conn_type;
 				NdisCopyMemory(&pEntry->SecConfig.sae_cap, &wdev->SecConfig.sae_cap, sizeof(struct sae_capability));
 				pEntry->SecConfig.rsnxe_len = pStaCfg->MlmeAux.rsnxe_len;
+#ifndef APCLI_CFG80211_SUPPORT
 				NdisMoveMemory(pEntry->SecConfig.rsnxe_content, pStaCfg->MlmeAux.rsnxe_content, pStaCfg->MlmeAux.rsnxe_len);
+#endif
 				mlme_status = MLME_SUCCESS;
 				MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_INFO, " Security AKM = 0x%x, PairwiseCipher = 0x%x, GroupCipher = 0x%x\n",
 						 pEntry->SecConfig.AKMMap, pEntry->SecConfig.PairwiseCipher, pEntry->SecConfig.GroupCipher);

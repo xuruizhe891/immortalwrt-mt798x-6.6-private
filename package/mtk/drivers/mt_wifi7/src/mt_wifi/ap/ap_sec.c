@@ -90,11 +90,13 @@ INT show_bcn_prot_dbg_info(
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_ERROR,
 				"invalid APCLI index %d\n", if_idx);
 	} else if (if_type == INT_WDS) {
+#ifdef WDS_SUPPORT
 		if (if_idx < MAX_WDS_ENTRY)
 			wdev = &pAd->WdsTab.WdsEntry[if_idx].wdev;
 		else
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_ERROR,
 				"invalid WDS index %d\n", if_idx);
+#endif
 	} else
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_ERROR, "Unexpected if_type\n");
 
@@ -147,6 +149,10 @@ VOID APPMFInit(
 	   IEEE 802.11W/P.3 -
 	   IEEE Std 802.11 provides one security protocol, CCMP, for protection
 	   of unicast Robust Management frames.
+
+	   IEEE 802.11 2020/P.268 -
+	   IEEE Std 802.11 provides the following security protocols for protection
+	   of individually addressed robust Management frames: CCMP and GCMP.
 	 */
 	pSecConfig->PmfCfg.MFPC = FALSE;
 	pSecConfig->PmfCfg.MFPR = FALSE;
@@ -171,12 +177,14 @@ VOID APPMFInit(
 	 * Protected Management Frame (PMF) shall be set to required (MFPR=1).
 	 */
 		pSecConfig->PmfCfg.MFPC = TRUE;
-		pSecConfig->PmfCfg.MFPR = TRUE;
+		if (!(IS_AKM_WPA3(pSecConfig->AKMMap) || IS_AKM_WPA3_192BIT(pSecConfig->AKMMap))
+			&& (IS_AKM_WPA2(pSecConfig->AKMMap) || IS_AKM_WPA2PSK(pSecConfig->AKMMap)))
+			pSecConfig->PmfCfg.MFPR = FALSE;
+		else
+			pSecConfig->PmfCfg.MFPR = pSecConfig->PmfCfg.Desired_MFPR;
 		pSecConfig->PmfCfg.PMFSHA256 = IS_AKM_WPA3(pSecConfig->AKMMap) ? TRUE : FALSE;
-	} else
-	if ((IS_AKM_WPA2(pSecConfig->AKMMap) || IS_AKM_WPA2PSK(pSecConfig->AKMMap))
-		&& IS_CIPHER_CCMP128(pSecConfig->PairwiseCipher)
-		&& IS_CIPHER_CCMP128(pSecConfig->GroupCipher)
+	} else if ((IS_AKM_WPA2(pSecConfig->AKMMap) || IS_AKM_WPA2PSK(pSecConfig->AKMMap))
+		&& (IS_CIPHER_CCMP_OR_GCMP(pSecConfig->PairwiseCipher))
 		&& (pSecConfig->PmfCfg.Desired_MFPC
 #ifdef OCE_SUPPORT
 		|| IS_OCE_ENABLE(wdev)
@@ -298,7 +306,7 @@ VOID csa_timeout_proc(
 			sec_cfg_peer->wait_csa_sa_query == TRUE) {
 			MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
 						"no sa req received, kickout sta(wcid = %d)\n", i);
-			MlmeDeAuthAction(ad, pEntry, REASON_DISASSOC_STA_LEAVING, FALSE);
+			MlmeDeAuthAction(ad, pEntry, REASON_DEAUTH_STA_LEAVING, FALSE);
 		}
 	}
 }
@@ -934,7 +942,7 @@ INT Show_APSecurityInfo_Proc(
 				MTWF_PRINT("\n");
 			show_security_info(pSecConfig, "");
 #ifdef CFG_RSNO_SUPPORT
-			if (pSecConfig->rsneo_len)
+			if (wdev->rsneo_len || wdev->rsneo2_len)
 				show_security_info(pSecConfig_ext, "(RSN Override)");
 #endif /* CFG_RSNO_SUPPORT */
 #ifdef BCN_PROTECTION_SUPPORT
@@ -991,7 +999,10 @@ INT Show_APSecurityInfo_Proc(
 	MTWF_PRINT("Security Infomation: AP\n");
 	MTWF_PRINT("BSS\tWCID\tAuthMode\tPairwiseCipher\tGroupCipher\tGroupKeyId\tPortSecured");
 #ifdef DOT11W_PMF_SUPPORT
-	MTWF_PRINT("\tPMF");
+	MTWF_PRINT("\tMFPC/MFPR");
+#endif
+#ifdef DISABLE_HOSTAPD_BEACON
+	MTWF_PRINT("/RsnCap");
 #endif
 	MTWF_PRINT("\n");
 	for (idx = 0; idx < pAd->ApCfg.BssidNum; idx++) {
@@ -1009,39 +1020,58 @@ INT Show_APSecurityInfo_Proc(
 					 pSecConfig->GroupKeyId,
 					 portsecured[tr_entry->PortSecured]);
 #ifdef DOT11W_PMF_SUPPORT
-		MTWF_PRINT("\t%d", pSecConfig->PmfCfg.UsePMFConnect);
+		MTWF_PRINT("\t%d/%d", pSecConfig->PmfCfg.MFPC, pSecConfig->PmfCfg.MFPR);
 #endif
+#ifdef DISABLE_HOSTAPD_BEACON
+		MTWF_PRINT("/%02x%02x", pSecConfig->RsnCap[0], pSecConfig->RsnCap[1]);
+#endif /* DISABLE_HOSTAPD_BEACON */
 		MTWF_PRINT("\n");
 	}
 
 	MTWF_PRINT("\n");
 #ifdef APCLI_SUPPORT
 	MTWF_PRINT("Security Infomation: AP Client\n");
-	MTWF_PRINT("BSS\tWCID\tWCID2\tAuthMode\tPairwiseCipher\tPortSecured\n");
+	MTWF_PRINT("BSS\tWCID\tWCID2\tAuthMode\tPairwiseCipher\tPortSecured");
+#ifdef DOT11W_PMF_SUPPORT
+	MTWF_PRINT("\tPMFConnect");
+#endif
+	MTWF_PRINT("\n");
 
 	for (idx = 0; idx < MAX_APCLI_NUM; idx++) {
 		PSTA_ADMIN_CONFIG  pApCliEntry = &pAd->StaCfg[idx];
+		MAC_TABLE_ENTRY *pEntry = NULL;
 
 		pSecConfig = &pApCliEntry->wdev.SecConfig;
 		wdev = &pApCliEntry->wdev;
 		tr_entry = tr_entry_get(pAd, wdev->bss_info_argument.bmc_wlan_idx);
+		pEntry = GetAssociatedAPByWdev(pAd, wdev);
 
 		if ((pApCliEntry->ApcliInfStat.Enable == TRUE)
 			&& (tr_entry->PortSecured < ARRAY_SIZE(portsecured))) {
-			MTWF_PRINT(" %d\t%d\t%d\t%s\t\t%s\t\t%s\n",
+			MTWF_PRINT(" %d\t%d\t%d\t%s\t\t%s\t\t%s",
 					 idx,
 					 wdev->bss_info_argument.bmc_wlan_idx,
 					 wdev->bss_info_argument.bmc_wlan_idx2,
 					 GetAuthModeStr(GET_SEC_AKM(pSecConfig)),
 					 GetEncryModeStr(GET_PAIRWISE_CIPHER(pSecConfig)),
 					 portsecured[tr_entry->PortSecured]);
+#ifdef DOT11W_PMF_SUPPORT
+			if (pEntry)
+				MTWF_PRINT("\t%s",
+					pEntry->SecConfig.PmfCfg.UsePMFConnect ? "TRUE" : "FALSE");
+#endif
+			MTWF_PRINT("\n");
 		}
 	}
 
 	MTWF_PRINT("\n");
 #endif
 	MTWF_PRINT("Security Infomation: STA\n");
-	MTWF_PRINT("BSS\t\t\tAID\tSWCID\tHWCID\tAuthMode\tPairwiseCipher\tPortSecured\tbSW\n");
+	MTWF_PRINT("BSS\t\t\tAID\tSWCID\tHWCID\tAuthMode\tPairwiseCipher\tPortSecured\tbSW");
+#ifdef DOT11W_PMF_SUPPORT
+	MTWF_PRINT("\tPMFConnect");
+#endif
+	MTWF_PRINT("\n");
 
 	for (idx = 0; idx < wtbl_max_num; idx++) {
 		PMAC_TABLE_ENTRY pEntry = entry_get(pAd, idx);
@@ -1052,7 +1082,7 @@ INT Show_APSecurityInfo_Proc(
 		if (pEntry && IS_ENTRY_CLIENT(pEntry) && (pEntry->Sst == SST_ASSOC)
 			&& (tr_entry->PortSecured < ARRAY_SIZE(portsecured))) {
 			sta_cnt++;
-			MTWF_PRINT("(%d)"MACSTR"\t%d\t%d\t%d\t%s\t\t%s\t\t%s\t%s\n",
+			MTWF_PRINT("(%d)"MACSTR"\t%d\t%d\t%d\t%s\t\t%s\t\t%s\t%s",
 					 pEntry->func_tb_idx,
 					 MAC2STR(pEntry->Addr),
 					 pEntry->Aid,
@@ -1071,6 +1101,12 @@ INT Show_APSecurityInfo_Proc(
 					"NA"
 #endif /* !SW_CONNECT_SUPPORT */
 					 );
+
+#ifdef DOT11W_PMF_SUPPORT
+			MTWF_PRINT("\t%s",
+				pSecConfig->PmfCfg.UsePMFConnect ? "TRUE" : "FALSE");
+#endif
+			MTWF_PRINT("\n");
 
 			if (IS_AKM_WPA_CAPABILITY_Entry(pEntry)) {
 				hex_dump_with_cat_and_lvl("PTK", &pEntry->SecConfig.PTK[LEN_PTK_KCK + LEN_PTK_KEK], (LEN_TK + LEN_TK2),
@@ -1123,7 +1159,8 @@ VOID CheckBMCPortSecured(
 				 && (IS_ENTRY_CLIENT(pMacEntry))
 				 && (pMacEntry->Sst == SST_ASSOC)
 				 && (pMacEntry->func_tb_idx == bss_index)
-				 && (tr_entry->PortSecured == WPA_802_1X_PORT_SECURED))
+				 && (tr_entry->PortSecured == WPA_802_1X_PORT_SECURED)
+				 && MAC_ADDR_EQUAL(pMacEntry->wdev->if_addr, wdev->if_addr))
 			   ) {
 				PortSecured = WPA_802_1X_PORT_SECURED;
 				break;
@@ -1294,8 +1331,8 @@ VOID WpaSend(RTMP_ADAPTER *pAdapter, UCHAR *pPacket, ULONG Len)
 		}
 	} else {
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPA, DBG_LVL_INFO,
-			"Send Deauth, Reason : REASON_NO_LONGER_VALID\n");
-		MlmeDeAuthAction(pAdapter, pEntry, REASON_NO_LONGER_VALID, FALSE);
+			"Send Deauth, Reason : REASON_DEAUTH_STA_LEAVING\n");
+		MlmeDeAuthAction(pAdapter, pEntry, REASON_DEAUTH_STA_LEAVING, FALSE);
 	}
 }
 
@@ -1360,34 +1397,6 @@ INT RTMPAddPMKIDCache(
 		MAC2STR(peer_mac), MAC2STR(own_mac), CacheIdx, is_mlo_connect);
 
 	return CacheIdx;
-}
-
-INT RTMPSearchPMKIDCacheForSTA(
-	IN NDIS_AP_802_11_PMKID * pPMKIDCache,
-	IN UCHAR * own_mac,
-	IN UCHAR * peer_mac)
-{
-	INT	i = 0;
-
-	for (i = 0; i < MAX_PMKID_COUNT; i++) {
-		if ((pPMKIDCache->BSSIDInfo[i].Valid == TRUE)
-			&& MAC_ADDR_EQUAL(&pPMKIDCache->BSSIDInfo[i].peer_mac, peer_mac)
-			&& MAC_ADDR_EQUAL(&pPMKIDCache->BSSIDInfo[i].own_mac, own_mac)) {
-			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO,
-					 "Find sta in PMKID cache ("MACSTR"), cache (%d)\n",
-					  MAC2STR(peer_mac), i);
-			break;
-		}
-	}
-
-	if (i >= MAX_PMKID_COUNT) {
-		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
-				 "PMKID cache not found for peer sta (peer_mac "MACSTR" own_mac "MACSTR")\n",
-				 MAC2STR(peer_mac), MAC2STR(own_mac));
-		return PMKID_NOT_EXIST_FOR_STA;
-	}
-
-	return i;
 }
 
 INT RTMPSearchPMKIDCache(
@@ -1499,11 +1508,49 @@ VOID RTMPDeletePMKIDCache(
 		pInfo->Valid = FALSE;
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_NOTICE,
 			"own mac = "
-			MACSTR", is_mlo_connect=%d, del PMKID CacheIdx=%d\n",
+			MACSTR", is_mlo_connect=%d, delete PMKID CacheIdx=%d\n",
 			MAC2STR(own_mac), pInfo->is_mlo_connect, idx);
 	}
 }
 
+VOID RTMPDeletePMKIDCacheForSTA(
+	IN NDIS_AP_802_11_PMKID * pPMKIDCache,
+	IN UCHAR * own_mld_mac,
+	IN UCHAR * own_link_mac,
+	IN UCHAR * peer_mac,
+	IN UCHAR is_ft)
+{
+	INT i = 0;
+
+	for (i = 0; i < MAX_PMKID_COUNT; i++) {
+		if ((pPMKIDCache->BSSIDInfo[i].Valid == TRUE)
+				&& MAC_ADDR_EQUAL(&pPMKIDCache->BSSIDInfo[i].peer_mac, peer_mac)
+				&& (pPMKIDCache->BSSIDInfo[i].is_ft == is_ft)) {
+			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO,
+				"=== Find valid PMKID for STA ===\n");
+			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO,
+				"own_mac="MACSTR
+				", peer_mac="MACSTR", is_ft=%d, is_mlo_connect=%d\n",
+				MAC2STR(pPMKIDCache->BSSIDInfo[i].own_mac),
+				MAC2STR(pPMKIDCache->BSSIDInfo[i].peer_mac),
+				pPMKIDCache->BSSIDInfo[i].is_ft,
+				pPMKIDCache->BSSIDInfo[i].is_mlo_connect);
+
+			if ((pPMKIDCache->BSSIDInfo[i].is_mlo_connect
+						&& MAC_ADDR_EQUAL(&pPMKIDCache->BSSIDInfo[i].own_mac, own_mld_mac))
+					|| (!pPMKIDCache->BSSIDInfo[i].is_mlo_connect
+						&& MAC_ADDR_EQUAL(&pPMKIDCache->BSSIDInfo[i].own_mac, own_link_mac))) {
+				RTMPDeletePMKIDCache(pPMKIDCache, (UCHAR *) &pPMKIDCache->BSSIDInfo[i].own_mac, i);
+				return;
+			}
+		}
+	}
+
+	if (i >= MAX_PMKID_COUNT) {
+		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
+				 "PMKID not found\n");
+	}
+}
 
 VOID RTMPMaintainPMKIDCache(
 	struct physical_device *ph_dev)

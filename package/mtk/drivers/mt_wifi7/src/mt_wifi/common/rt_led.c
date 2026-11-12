@@ -47,8 +47,8 @@ static LED_INIT_TABLE mt7992_led_init_table[LED_MAX_NUM] = {
 #if defined(MT7993)
 static LED_INIT_TABLE mt7993_led_init_table[LED_MAX_NUM] = {
 	/*DEFAULT*/
-	{LED_WLAN_2G_init, LED_BAND_2G, LED_IDX_0, GPIO(6), HW_LED, FALSE},
-	{LED_WLAN_5G_init, LED_BAND_5G_6G, LED_IDX_1, GPIO(7), HW_LED, FALSE}
+	{LED_WLAN_2G_init, LED_BAND_2G, LED_IDX_0, GPIO(21), HW_LED, FALSE},
+	{LED_WLAN_5G_6G_init, LED_BAND_5G_6G, LED_IDX_1, GPIO(22), HW_LED, FALSE}
 };
 #endif /* defined(MT7993) */
 
@@ -121,23 +121,16 @@ VOID RTMPSetLEDStatus(RTMP_ADAPTER *pAd, UCHAR Status, UCHAR BandIdx)
 		return;
 
 #endif /* CONFIG_ATE */
-	LedMode = LED_MODE(pAd);
 
-	if (IS_MT7915(pAd) ||
-		IS_MT7990(pAd) ||
-		IS_MT7992(pAd) ||
-		IS_MT7993(pAd)) {
-		LedMode = 1;
+	LedMode = 1;
 #if defined(WSC_INCLUDED) && defined(WSC_LED_SUPPORT)
-
-		if (Status > LED_WPS_SUCCESS)
+	if (Status > LED_WPS_SUCCESS)
 #else
-		if (Status > LED_POWER_UP)
+	if (Status > LED_POWER_UP)
 #endif /* defined(WSC_INCLUDED) && defined(WSC_LED_SUPPORT) */
-			return;
-		else
-			LED_CMD = LED_Array[LedMode][Status];
-	}
+		return;
+
+	LED_CMD = LED_Array[LedMode][Status];
 
 	/* #endif MT76x0 */
 	switch (Status) {
@@ -342,10 +335,7 @@ VOID RTMPSetLEDStatus(RTMP_ADAPTER *pAd, UCHAR Status, UCHAR BandIdx)
 		break;
 	}
 
-	if (IS_MT7915(pAd) ||
-		IS_MT7990(pAd) ||
-		IS_MT7992(pAd) ||
-		IS_MT7993(pAd)) {
+	{
 		UCHAR led_idx = 0;
 
 		if (IS_MT7915(pAd)) {
@@ -378,16 +368,9 @@ VOID RTMPSetLEDStatus(RTMP_ADAPTER *pAd, UCHAR Status, UCHAR BandIdx)
 						BandIdx, LED_TX_DATA_ONLY, 0, 0, LED_CMD);
 			}
 		} else {
-			if (IS_MT7990(pAd) ||
-				IS_MT7992(pAd) ||
-				IS_MT7993(pAd)) {
-				if ((Status == LED_LINK_UP) || (Status == LED_RADIO_ON))
-					AndesLedEnhanceOP(pAd, led_idx, LED_TX_OVER_BLINK_DISABLE, LED_REVERSE_POLARITY_DISABLE,
-										BandIdx, LED_TX_DATA_ONLY, 0, 0, LED_CMD);
-			} else {
+			if ((Status == LED_LINK_UP) || (Status == LED_RADIO_ON))
 				AndesLedEnhanceOP(pAd, led_idx, LED_TX_OVER_BLINK_DISABLE, LED_REVERSE_POLARITY_DISABLE,
-								BandIdx, LED_TX_DATA_ONLY, 0, 0, LED_CMD);
-			}
+							BandIdx, LED_TX_DATA_ONLY, 0, 0, LED_CMD);
 		}
 	}
 
@@ -577,7 +560,7 @@ void RTMPInitLEDMode(IN RTMP_ADAPTER *pAd)
 
 
 	if (pled_table == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_WARN,
 				"pled_table is NULL!\n");
 		return;
 	}
@@ -626,7 +609,6 @@ void RTMPInitLEDMode(IN RTMP_ADAPTER *pAd)
 	RTMPSetSignalLED(pAd, -100);	/* Force signal strength Led to be turned off, before link up */
 	RTMPStartLEDMode(pAd);
 
-#if defined(MT7915) || defined(MT7990) || defined(MT7992) || defined(MT7993)
 	/*led init setting*/
 	if (cur_pled_table->gpio_inti_func)
 		cur_pled_table->gpio_inti_func(pAd, cur_pled_table->led_idx);
@@ -636,7 +618,6 @@ void RTMPInitLEDMode(IN RTMP_ADAPTER *pAd)
 			pled_table[i].gpio_inti_func)
 			pled_table[i].gpio_inti_func(pAd, pled_table[i].led_idx);
 	}
-#endif /* defined(MT7915) || defined(MT7990) || defined(MT7992) || defined(MT7993) */
 }
 
 
@@ -682,7 +663,6 @@ INT RTMPSetLED(RTMP_ADAPTER *pAd, UCHAR Status, UCHAR BandIdx)
 	return TRUE;
 }
 
-#if defined(MT7915) || defined(MT7990) || defined(MT7992) || defined(MT7993)
 INT rtmp_control_led_cmd(
 	struct _RTMP_ADAPTER *pAd,
 	UCHAR led_idx,
@@ -928,6 +908,16 @@ void LED_WLAN_6G_init(RTMP_ADAPTER *pAd, UINT8 led_index)
 	/*for others init, TBD*/
 }
 
+void LED_WLAN_5G_6G_init(RTMP_ADAPTER *pAd, UINT8 led_index)
+{
+	PLED_INIT_TABLE pled_table = pAd->LedCntl.Led_Init_Ops;
+
+	if (pled_table)
+		RTMP_LED_GPIO_MAP(pAd, led_index, pled_table->map_idx, pled_table->control_type);
+	/*for others init, TBD*/
+}
+
+
 void LED_WLAN_WPS_init(RTMP_ADAPTER *pAd, UINT8 led_index)
 {
 	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
@@ -937,6 +927,5 @@ void LED_WLAN_WPS_init(RTMP_ADAPTER *pAd, UINT8 led_index)
 	else
 		AsicNotSupportFunc(pAd, __func__);
 }
-#endif /* defined(MT7915) || defined(MT7990) || defined(MT7992) || defined(MT7993) */
 
 #endif /* LED_CONTROL_SUPPORT */

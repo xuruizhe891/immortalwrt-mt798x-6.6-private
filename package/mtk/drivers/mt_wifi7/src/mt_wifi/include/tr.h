@@ -84,20 +84,6 @@ enum {
 };
 #endif
 
-#ifdef TXBF_SUPPORT
-typedef struct _COUNTER_TXBF {
-	ULONG TxSuccessCount;
-	ULONG TxRetryCount;
-	ULONG TxFailCount;
-	ULONG ETxSuccessCount;
-	ULONG ETxRetryCount;
-	ULONG ETxFailCount;
-	ULONG ITxSuccessCount;
-	ULONG ITxRetryCount;
-	ULONG ITxFailCount;
-} COUNTER_TXBF;
-#endif /* TXBF_SUPPORT */
-
 struct fq_stainfo_type {
 	struct _QUEUE_ENTRY Entry[WMM_NUM_OF_AC];
 	UINT16 macInQLen[WMM_NUM_OF_AC];
@@ -127,6 +113,7 @@ struct seq_ctrl_t {
 	INT previous_sn[NUM_OF_UP];
 	INT cacheSn[NUM_OF_UP];
 	INT cacheMgmtSn[NUM_OF_MGMT_SN_CAT];
+	INT cacheBmcSn;
 };
 
 typedef struct _STA_TR_ENTRY {
@@ -152,7 +139,11 @@ typedef struct _STA_TR_ENTRY {
 	*/
 	struct _QUEUE_HEADER tx_queue[WMM_QUE_NUM];
 	struct _QUEUE_HEADER ps_queue;
+#ifdef ZERO_HANDOFF_ROAMING
+#define SQ_ENQ_DELAYQ_MAX 2000
+#else
 #define SQ_ENQ_DELAYQ_MAX 10
+#endif
 	struct _QUEUE_HEADER delay_queue;
 	NDIS_SPIN_LOCK delay_queue_lock;
 	UINT enqCount;
@@ -179,11 +170,9 @@ typedef struct _STA_TR_ENTRY {
 	*/
 
 	UCHAR bssid[MAC_ADDR_LEN];
-	BOOLEAN bIAmBadAtheros;	/* Flag if this is Atheros chip that has IOT problem.  We need to turn on RTS/CTS protection. */
 	BOOLEAN isCached;
 	UCHAR PortSecured;
 	UCHAR PsMode;
-	UCHAR FlgPsModeIsWakeForAWhile; /* wake up for a while until a condition */
 	BOOLEAN LockEntryTx;	/* TRUE = block to WDS Entry traffic, FALSE = not. */
 
 	UCHAR CurrTxRate;
@@ -214,58 +203,10 @@ typedef struct _STA_TR_ENTRY {
 	ULONG ReptCliIdleCount;
 #endif /* MAC_REPEATER_SUPPORT */
 #endif /* CONFIG_AP_SUPPORT */
-
-
-#ifdef TXBF_SUPPORT
-	UCHAR			TxSndgType;
-	NDIS_SPIN_LOCK	TxSndgLock;
-
-	/* ETxBF */
-	UCHAR		bfState;
-	UCHAR		sndgMcs;
-	UCHAR		sndgBW;
-	UCHAR		sndg0Mcs;
-	INT			sndg0Snr0, sndg0Snr1, sndg0Snr2;
-
-#ifdef ETXBF_EN_COND3_SUPPORT
-	UCHAR		bestMethod;
-	UCHAR		sndgRateIdx;
-	UCHAR		bf0Mcs, sndg0RateIdx, bf0RateIdx;
-	UCHAR		sndg1Mcs, bf1Mcs, sndg1RateIdx, bf1RateIdx;
-	INT			sndg1Snr0, sndg1Snr1, sndg1Snr2;
-#endif /* ETXBF_EN_COND3_SUPPORT */
-	UCHAR		noSndgCnt;
-	UCHAR		eTxBfEnCond;
-	UCHAR		noSndgCntThrd, ndpSndgStreams;
-	UCHAR		iTxBfEn;
-	RALINK_TIMER_STRUCT eTxBfProbeTimer;
-
-	BOOLEAN		phyETxBf;			/* True=>Set ETxBF bit in PHY rate */
-	BOOLEAN		phyITxBf;			/* True=>Set ITxBF bit in PHY rate */
-	UCHAR		lastNonBfRate;		/* Last good non-BF rate */
-	BOOLEAN		lastRatePhyTxBf;	/* For Quick Check. True if last rate was BF */
-	USHORT	  BfTxQuality[MAX_TX_RATE_INDEX + 1];	/* Beamformed TX Quality */
-
-	COUNTER_TXBF TxBFCounters;		/* TxBF Statistics */
-	UINT LastETxCount;		/* Used to compute %BF statistics */
-	UINT LastITxCount;
-	UINT LastTxCount;
-#endif /* TXBF_SUPPORT */
-
-#ifdef VHT_TXBF_SUPPORT
-	UINT8 snd_dialog_token;
-#ifdef SOFT_SOUNDING
-	BOOLEAN snd_reqired;
-	union _HTTRANSMIT_SETTING snd_rate;
-#endif /* SOFT_SOUNDING */
-#endif /* VHT_TXBF_SUPPORT */
-
-
 	/*
 		Statistics related parameters
 	*/
 	UINT32 ContinueTxFailCnt;
-	ULONG TimeStamp_toTxRing;
 	ULONG NoDataIdleCount;
 
 #ifdef CONFIG_AP_SUPPORT
@@ -521,6 +462,10 @@ struct tr_counter {
 	UINT32 rx_nondata_error;
 	UINT32 rfdisable_cnt;
 	UINT32 rx_cl2cl3_err_cnt;
+#ifdef ZERO_HANDOFF_ROAMING
+	UINT32 rx_vbss_entry_drop_cnt;
+	UINT32 tx_vbss_mgmt_drop_cnt;
+#endif
 };
 
 enum {
@@ -550,6 +495,7 @@ struct tx_rx_ctl {
 	struct notify_head traffic_notify_head;
 	VOID *napi;
 	BOOLEAN en_rx_profiling;
+	BOOLEAN en_ba_iot_test;
 };
 
 typedef struct _TX_BLOCK_DEV {

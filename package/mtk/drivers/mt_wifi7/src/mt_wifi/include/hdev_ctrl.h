@@ -51,7 +51,19 @@ enum {
 	HC_STATUS_FAIL
 };
 
+enum fwdl_action {
+	FWDL_ACTION_DOWNLOAD = 1,
+	FWDL_ACTION_REDOWNLOAD = 2,
+	FWDL_ACTION_REMOVE = 3,
+	FWDL_ACTION_RFCAL = 4,
+	FWDL_ACTION_OPT_OFF = 5,
+	FWDL_ACTION_OPT_SKIP_STOP = 6,
+};
+
 struct mtk_hdev_ops {
+#ifdef NEW_FWDL_SUPPORT
+	int (*fwdl)(struct _RTMP_ADAPTER *ad, BOOLEAN remove);
+#endif
 	int (*start)(struct _RTMP_ADAPTER *ad);
 	int (*stop)(struct _RTMP_ADAPTER *ad);
 	int (*add_interface)(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev);
@@ -82,12 +94,17 @@ struct mtk_hdev_ops {
 	u32 (*get_omac)(struct wifi_dev *wdev);
 	int (*get_bss_mld)(struct wifi_dev *wdev, struct bss_mld *mld);
 	int (*get_peer_mld)(struct _RTMP_ADAPTER *ad, u16 wcid, struct peer_mld *mld);
+	int (*get_sta_override_info)(struct _RTMP_ADAPTER *ad, u16 wcid, struct mtk_mac_sdo_sta_override *sta_override);
 	u8 (*get_hw_band_idx)(struct _RTMP_ADAPTER *ad);
 	int (*update_wdev)(struct wifi_dev *wdev);
 	bool (*init_rro_addr_elem_by_seid)(struct _RTMP_ADAPTER *ad, u16 seid);
 	int (*set_wed_rmvl_per_sta)(struct _RTMP_ADAPTER *ad, u16 wcid, u8 remove_vlan);
 	int (*set_wed_pn_check)(struct _RTMP_ADAPTER *ad, u16 wcid, u16 se_id, u8 enable);
+	int (*set_particular_to_host)(struct _RTMP_ADAPTER *ad, bool enable);
 	u32 (*change_setup_link_sta)(struct _RTMP_ADAPTER *ad, uint16_t wcid);
+	int (*set_patch_condition)(struct _RTMP_ADAPTER *ad, BOOLEAN is_A4, uint16_t mld_sta_idx);
+	int (*get_tx_sw_token_nums_all_band)(PRTMP_ADAPTER ad, u16 *max_tk, u8 array_size);
+	void (*get_tx_sw_used_token_by_band)(PRTMP_ADAPTER ad, u16 *used_tk);
 };
 
 INT32 hw_start(struct _RTMP_ADAPTER *ad);
@@ -98,6 +115,9 @@ struct mtk_mac_dev *hc_get_mac_dev_by_bssidx(struct _RTMP_ADAPTER *ad, u8 bss_id
 bool hc_init_rro_addr_elem_by_seid(PRTMP_ADAPTER ad, u16 seid);
 int hc_set_wed_rmvl_per_sta(PRTMP_ADAPTER ad, u16 wcid, u8 remove_vlan);
 int hc_set_wed_pn_check(PRTMP_ADAPTER ad, u16 wcid, u16 se_id, u8 enable);
+int hc_set_particular_to_host(PRTMP_ADAPTER ad, bool enable);
+int hc_get_tx_sw_token_nums_all_band(PRTMP_ADAPTER ad, u16 *max_tk, u8 size);
+void hc_get_tx_sw_used_token_by_band(PRTMP_ADAPTER ad, u16 *used_tk);
 
 #ifdef HWIFI_SUPPORT
 VOID hc_set_hdev_ops(void *hdev_ctrl, struct mtk_hdev_ops *ops);
@@ -113,7 +133,7 @@ INT32 HcReleaseMldRsc(RTMP_ADAPTER *pAd, u32 mld_group_idx);
 INT32 HcAcquireMldLinkRsc(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, u32 mld_group_idx);
 INT32 HcReleaseMldLinkRsc(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 #endif /* DOT11_EHT_BE */
-BOOLEAN prepare_bpcc_csa(RTMP_ADAPTER *pAd);
+BOOLEAN prepare_bpcc_csa(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 BOOLEAN HcUpdateCsaCnt(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 UCHAR HcGetBandByWdev(struct wifi_dev *wdev);
 VOID HcSetRadioCurStatByWdev(struct wifi_dev *wdev, PHY_STATUS CurStat);
@@ -138,8 +158,8 @@ UINT16 HcAcquireUcastWcid(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BOOL
 UINT16 HcReleaseUcastWcid(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT16 wcid);
 VOID HcWtblRecDump(struct _RTMP_ADAPTER *pAd);
 UINT16 HcChangeSetupLink(RTMP_ADAPTER *pAd, UINT16 wcid);
-
-VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd);
+UINT16 HcSetPatchCondition(RTMP_ADAPTER *pAd, BOOLEAN is_A4, UINT16 mld_sta_idx);
+VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #ifdef GREENAP_SUPPORT
 VOID HcShowGreenAPInfo(RTMP_ADAPTER *pAd);
 #endif /* GREENAP_SUPPORT */
@@ -173,6 +193,8 @@ int HcGetBssMld(struct wifi_dev *wdev, struct bss_mld *mld);
 * Peer mld
 */
 int hc_get_peer_mld(RTMP_ADAPTER *ad, u16 wcid, struct peer_mld *mld);
+
+int hc_get_sta_override_info(RTMP_ADAPTER *ad, u16 wcid, struct mtk_mac_sdo_sta_override *sta_override);
 
 /*
 * Band index
@@ -214,6 +236,8 @@ INT hc_radio_query_by_wdev(struct wifi_dev *wdev, struct freq_oper *oper);
 VOID *hc_get_hdev_ctrl(struct wifi_dev *wdev);
 
 CHANNEL_CTRL *hc_get_channel_ctrl(void *hdev_ctrl);
+struct Channel_Ops_Time *hc_get_channel_op_time(void *hdev_ctrl);
+struct Ch_Op_Info *hc_get_ch_op_info(void *hdev_ctrl);
 UCHAR hc_init_ChCtrl(RTMP_ADAPTER *pAd);
 UCHAR hc_init_ACSChCtrl(RTMP_ADAPTER *pAd);
 UCHAR hc_set_ChCtrl(CHANNEL_CTRL *ChCtrl, RTMP_ADAPTER *pAd, UCHAR ChIdx, UCHAR ChIdx2);
@@ -266,6 +290,7 @@ BOOLEAN hc_add_dummy_sta(struct _RTMP_ADAPTER *pAd, struct mtk_mac_sta *mac_sta)
 BOOLEAN hc_del_dummy_sta(struct _RTMP_ADAPTER *pAd, struct mtk_mac_sta *mac_sta);
 #endif /* SW_CONNECT_SUPPORT */
 UINT16 hc_get_chip_max_ba_win_sz(void *hdev_ctrl);
+UINT16 hc_get_chip_max_rx_ba_win_sz(void *hdev_ctrl);
 BOOLEAN hc_get_chip_wapi_sup(void *hdev_ctrl);
 UINT32 hc_get_chip_tx_token_nums(void *hdev_ctrl);
 UINT32 hc_get_chip_sw_tx_token_nums(void *hdev_ctrl);
@@ -284,6 +309,9 @@ VOID *hc_get_ct_cb(void *hdev_ctrl);
 VOID hc_set_ct_cb(void *hdev_ctrl, void *ct_cb);
 #endif /*CUT_THROUGH*/
 VOID *hc_get_hif_ops(void *hdev_ctrl);
+#ifdef NEW_FWDL_SUPPORT
+VOID hc_fwdl_action(struct _RTMP_ADAPTER *mac_ad, enum fwdl_action action);
+#endif /* NEW_FWDL_SUPPORT */
 
 #define RADIO_IN_ABAND(_wdev) (hc_get_cur_rfic(_wdev) == RFIC_5GHZ || hc_get_cur_rfic(_wdev) == RFIC_6GHZ)
 #define RADIO_IN_2G(_wdev) (hc_get_cur_rfic(_wdev) == RFIC_24GHZ)

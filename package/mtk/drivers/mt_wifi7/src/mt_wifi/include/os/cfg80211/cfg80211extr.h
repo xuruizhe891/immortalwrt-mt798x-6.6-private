@@ -28,6 +28,17 @@
 
 #define CFG80211CB				    (pAd->pCfg80211_CB)
 
+/* GPL Refine Begin */
+void cfg80211_drv_start(
+	struct _RTMP_ADAPTER *mac_ad);
+
+int cfg80211_drv_vndr_cmd_handle(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	struct mt_os_wifi_ioctl_cmd_cfg *ioctl_cfg);
+
+/* GPL Refine End */
+
 /* CFG_TODO */
 #include "wfa_p2p.h"
 
@@ -62,8 +73,6 @@ CFG80211_Scaning((VOID *)__pAd, __BssIdx, __ChanId, __pFrame,			\
 #define RT_CFG80211_LOST_AP_INFORM(__pAd)									\
 	CFG80211_LostApInform((VOID *)__pAd);
 #endif /*CONFIG_STA_SUPPORT*/
-#define RT_CFG80211_REINIT(__pAd, __wdev)											\
-	CFG80211_SupBandReInit((VOID *)__pAd, (VOID *)__wdev);
 
 #define RT_CFG80211_RFKILL_STATUS_UPDATE(_pAd, _active)					\
 	CFG80211_RFKillStatusUpdate(_pAd, _active);
@@ -106,6 +115,7 @@ int mtk_cfg80211_event_pmksa(
 		do {\
 			(__pBandInfo)->RFICType = HcGetRadioRfIC(__pAd);\
 			(__pBandInfo)->MpduDensity = __pAd->CommonCfg.BACapability.field.MpduDensity;\
+			(__pBandInfo)->max_nss = __pAd->mcs_nss.max_nss;\
 			CFG80211_FILL_TXRX_STREAM(__pAd, __wdev, __pBandInfo);\
 			(__pBandInfo)->MaxTxPwr = __pAd->CommonCfg.DefineMaxTxPwr;\
 			if (WMODE_EQUAL(HcGetRadioPhyMode(__pAd), WMODE_B))\
@@ -126,6 +136,7 @@ int mtk_cfg80211_event_pmksa(
 		do {\
 			(__pBandInfo)->RFICType = HcGetRadioRfIC(__pAd);\
 			(__pBandInfo)->MpduDensity = __pAd->CommonCfg.BACapability.field.MpduDensity;\
+			(__pBandInfo)->max_nss = __pAd->mcs_nss.max_nss;\
 			CFG80211_FILL_TXRX_STREAM(__pAd, __wdev, __pBandInfo);\
 			(__pBandInfo)->MaxTxPwr = 0;\
 			if (WMODE_EQUAL(HcGetRadioPhyMode(__pAd), WMODE_B))\
@@ -192,7 +203,6 @@ VOID CFG80211_ScanEnd(VOID *pAdCB, BOOLEAN FlgIsAborted);
 /* Connect Releated */
 BOOLEAN CFG80211DRV_OpsJoinIbss(VOID *pAdOrg, VOID *pData);
 BOOLEAN CFG80211DRV_OpsLeave(VOID *pAdOrg, PNET_DEV pNetDev);
-BOOLEAN CFG80211DRV_Connect(VOID *pAdOrg, VOID *pData);
 
 VOID CFG80211_ConnectResultInform(
 	IN VOID *pAdCB, IN UCHAR * pBSSID, IN UCHAR ifIndex, IN UCHAR * pReqIe, IN UINT32 ReqIeLen,
@@ -207,7 +217,11 @@ INT CFG80211_StaPortSecured(
 	UINT						flag);
 
 /* AP Related*/
-INT CFG80211_ApStaDel(VOID *pAdCB, VOID *pData, UINT reason);
+INT CFG80211_ApStaDel(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *pwdev,
+	struct mt_priv_ops_sta_del_info *pApStaDelInfo,
+	UINT reason);
 
 #ifdef HOSTAPD_PMKID_IN_DRIVER_SUPPORT
 INT CFG80211_ApUpdateStaPmkid(VOID *pAdCB, VOID *pData);
@@ -234,15 +248,6 @@ INT CFG80211_FindStaIdxByNetDevice(RTMP_ADAPTER *pAd, PNET_DEV pNetDev);
 #endif
 
 /* Information Releated */
-BOOLEAN CFG80211DRV_StaGet(
-	VOID						*pAdOrg,
-	VOID						*pData);
-
-/* Information Releated */
-BOOLEAN CFG80211DRV_Ap_StaGet(
-	VOID *pAdOrg,
-	VOID *pData);
-
 VOID CFG80211DRV_SurveyGet(
 	VOID						*pAdOrg,
 	VOID						*pData);
@@ -257,8 +262,9 @@ BOOLEAN CFG80211DRV_StaKeyAdd(
 	VOID						*pData);
 
 BOOLEAN CFG80211DRV_ApKeyAdd(
-	VOID                    *pAdOrg,
-	VOID                    *pData);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *pWdev,
+	struct __CMD_RTPRIV_IOCTL_80211_KEY *pKeyInfo);
 
 VOID CFG80211DRV_RtsThresholdAdd(
 	VOID                                            *pAdOrg,
@@ -308,15 +314,6 @@ INT CFG80211_setPowerMgmt(
 	VOID                     *pAdCB,
 	UINT			Enable);
 
-/* General Releated */
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0))
-BOOLEAN CFG80211DRV_AP_OpsSetChannel(RTMP_ADAPTER *pAd, VOID *pData);
-#endif/*KERNEL_VERSION(4, 4, 0)*/
-
-BOOLEAN CFG80211DRV_OpsSetChannel(RTMP_ADAPTER *pAd, VOID *pData);
-
-VOID CFG80211DRV_OpsBitRateParm(VOID *pAdOrg, VOID *pData, INT apidx);
-
 VOID CFG80211DRV_OpsMcastRateParm(VOID *pAdOrg, VOID *pData, INT apidx);
 
 VOID CFG80211DRV_OpsBssColorParm(VOID *pAdOrg, VOID *pData, INT apidx);
@@ -356,8 +353,7 @@ VOID CFG80211_RegRuleApply(
 	UCHAR						*pAlpha2);
 
 BOOLEAN CFG80211_SupBandReInit(
-	VOID						*pAdCB,
-	VOID	*wdev);
+	struct _RTMP_ADAPTER *mac_ad);
 
 #ifdef RFKILL_HW_SUPPORT
 VOID CFG80211_RFKillStatusUpdate(
@@ -401,17 +397,6 @@ BOOLEAN CFG80211DRV_OpsCancelRemainOnChannel(
 	VOID                                            *pAdOrg,
 	UINT32                                          cookie);
 
-
-VOID CFG80211DRV_OpsMgmtFrameProbeRegister(
-	VOID                                            *pAdOrg,
-	VOID                                            *pData,
-	BOOLEAN                                          isReg);
-
-VOID CFG80211DRV_OpsMgmtFrameActionRegister(
-	VOID                                            *pAdOrg,
-	VOID                                            *pData,
-	BOOLEAN                                          isReg);
-
 BOOLEAN CFG80211_CheckActionFrameType(
 	IN  RTMP_ADAPTER								 *pAd,
 	IN	PUCHAR										 preStr,
@@ -427,12 +412,18 @@ BOOLEAN CFG80211_CheckActionFrameTypeDpp(
 	IN	UINT32					length);
 #endif /* MTK_HOSTAPD_SUPPORT && CONFIG_MAP_SUPPORT && MAP_R3 */
 
-BOOLEAN CFG80211_SyncBssWmmCap(RTMP_ADAPTER *pAd, UINT mbss_idx, VOID *pData, ULONG dataLen);
 BOOLEAN CFG80211_SyncPacketWmmIe(RTMP_ADAPTER *pAd, VOID *pData, ULONG dataLen);
 BOOLEAN CFG80211_isCfg80211FrameType(RTMP_ADAPTER *pAd, UINT16 frameSubType);
 BOOLEAN CFG80211_HandleMgmtFrame(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, UCHAR OpMode);
 INT CFG80211_SendMgmtFrame(RTMP_ADAPTER *pAd, VOID *pData, ULONG Data_len);
-VOID CFG80211_SyncBssUAPSDCap(RTMP_ADAPTER *pAd, UINT mbss_idx, VOID *pData, ULONG dataLen);
+BOOLEAN CFG80211_SyncBssWmmCap(
+	struct _RTMP_ADAPTER *pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon);
+VOID CFG80211_SyncBssUAPSDCap(
+	struct _RTMP_ADAPTER *pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon);
 
 /* -------------------------------- */
 VOID CFG80211_Announce802_3Packet(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, UCHAR FromWhichBSSID);
@@ -450,14 +441,14 @@ BOOLEAN cfg80211_ap_parse_rsn_ie(
 VOID CFG80211_SwitchTxChannel(RTMP_ADAPTER *pAd, ULONG Data);
 
 BOOLEAN CFG80211DRV_OpsBeaconSet(
-	VOID                                            *pAdOrg,
-	VOID                                            *pData,
-	VOID                                            *pCfg);
+	struct _RTMP_ADAPTER *pAd,
+	struct mt_priv_ops_beacon *pBeacon,
+	struct mt_priv_ops_beacon_cfg *pBcnCfg);
 
 BOOLEAN CFG80211DRV_OpsBeaconAdd(
-	VOID                                            *pAdOrg,
-	VOID                                            *pData,
-	VOID                                            *pCfg);
+	struct _RTMP_ADAPTER *pAd,
+	struct mt_priv_ops_beacon *pBeacon,
+	struct mt_priv_ops_beacon_cfg *pBcnCfg);
 
 #ifdef HOSTAPD_HS_R2_SUPPORT
 BOOLEAN CFG80211DRV_SetQosParam(
@@ -470,9 +461,24 @@ INT CFG80211_setStaDefaultKey(
 	IN VOID                                         *pAdCB,
 	IN UINT                                         Data);
 
-BOOLEAN CFG80211DRV_OpsVifAdd(VOID *pAdOrg, VOID *pData);
+#if defined(IWCOMMAND_CFG80211_SUPPORT) || defined(HOSTAPD_MBSS_SUPPORT)
+int CFG80211DRV_OpsVifAdd(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+int CFG80211DRV_OpsVifDel(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+#endif /* IWCOMMAND_CFG80211_SUPPORT || HOSTAPD_MBSS_SUPPORT */
+
 int mtk_cfg80211_event_bss_ml_info(PNET_DEV pNetDev, struct ml_info_event ml_event);
 int mtk_cfg80211_event_reconf_sm(PNET_DEV pNetDev, UINT32 reconfig_state);
+#ifdef ZERO_HANDOFF_ROAMING
+int mtk_nl80211_zr_hdo_rm_event(PNET_DEV pNetDev,
+					void *data, int len, u32 event_attr);
+
+#endif
 
 #ifdef CFG_RSNO_SUPPORT
 BOOLEAN CFG80211_handle_rsne_override(
@@ -480,9 +486,15 @@ BOOLEAN CFG80211_handle_rsne_override(
 	struct wifi_dev *wdev,
 	unsigned char *ie,
 	unsigned int ie_len);
+BOOLEAN CFG80211_handle_rsne_override_2(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	unsigned char *ie,
+	unsigned int ie_len);
 void CFG80211_handle_rsnxe_override(
 	struct _RTMP_ADAPTER *mac_ad,
 	struct wifi_dev *wdev,
+	UINT8 h2e_only,
 	unsigned char *ie,
 	unsigned int ie_len);
 #endif /* CFG_RSNO_SUPPORT */
@@ -511,6 +523,18 @@ BOOLEAN CFG80211_MatchVlandev(struct wifi_dev *wdev, PNET_DEV net_dev);
 struct vlan_gtk_info *CFG80211_GetVlanInfoByVlandev(struct wifi_dev *wdev, PNET_DEV net_dev);
 struct vlan_gtk_info *CFG80211_GetVlanInfoByVlanid(struct wifi_dev *wdev, UINT16 vlan_id);
 INT16 CFG80211_IsVlanPkt(PNDIS_PACKET pkt);
-#endif
+#endif /* CONFIG_VLAN_GTK_SUPPORT */
+
+void cfg80211_drv_send_acs_complete_event(
+	struct wifi_dev *wdev);
+int cfg80211_drv_init_cmd_handle(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	struct mt_os_wifi_ioctl_cmd_cfg *ioctl_cfg);
+int cfg80211_drv_ops_handle(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	struct mt_os_wifi_ioctl_cmd_cfg *ioctl_cfg);
+
 #endif /* __CFG80211EXTR_H__ */
 

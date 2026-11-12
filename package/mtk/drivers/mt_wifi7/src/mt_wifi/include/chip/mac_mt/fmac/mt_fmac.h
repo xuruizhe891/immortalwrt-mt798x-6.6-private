@@ -21,7 +21,7 @@
 #include "mac_mt/fmac/fmac_txd.h"
 #include "mac_mt/fmac/fmac_rxd.h"
 #include "txpwr/txpwr.h"
-
+extern UINT8 g_fgCommand;
 struct GNU_PACKED txd_l {
 	UINT32 txd_0;
 	UINT32 txd_1;
@@ -309,7 +309,7 @@ VOID mtf_write_tmac_info_by_wa(struct _RTMP_ADAPTER *pAd, UCHAR *buf, struct _TX
 #endif /* !HWIFI_SUPPORT */
 VOID mtf_dump_tmac_info(struct _RTMP_ADAPTER *pAd, UCHAR *tmac_info);
 VOID mtf_dump_rmac_info(struct _RTMP_ADAPTER *pAd, UCHAR *rmac_info);
-BOOLEAN in_altx_filter_list(HEADER_802_11 *pHeader);
+BOOLEAN in_altx_filter_list(struct _RTMP_ADAPTER *pAd, HEADER_802_11 *pHeader);
 VOID mtf_write_tmac_info_fixed_rate(
 	struct _RTMP_ADAPTER *pAd,
 	struct wifi_dev *wdev,
@@ -323,7 +323,6 @@ UINT32 mtf_trans_rxd_into_radiotap(RTMP_ADAPTER *pAd, VOID *rx_packet, struct _R
 INT32 mtf_trans_rxd_into_rxblk(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, PNDIS_PACKET pRxPacket);
 UINT32 mtf_txdone_handle(struct _RTMP_ADAPTER *pAd, VOID *ptr, UINT8 resource_idx);
 INT32 mtf_txs_handler(struct _RTMP_ADAPTER *pAd, VOID *rx_packet);
-VOID mtf_rx_event_handler(struct _RTMP_ADAPTER *pAd, UCHAR *data);
 #ifdef WIFI_UNIFIED_COMMAND
 VOID mtf_fill_uni_cmd_header(struct _RTMP_ADAPTER *pAd, struct cmd_msg *msg, VOID *pkt);
 #endif /* WIFI_UNIFIED_COMMAND */

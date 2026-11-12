@@ -157,7 +157,7 @@ INT32 CmdHIFLoopbackReq(RTMP_ADAPTER *ad, UINT32 enable, UINT32 qidx)
 	AndesAppendCmdMsg(msg, (char *)&value, 4);
 	ret = AndesSendCmdMsg(ad, msg);
 error:
-	MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 	return ret;
 }
@@ -869,7 +869,7 @@ PNDIS_PACKET WtblTlvBufferAlloc(RTMP_ADAPTER *pAd,  UINT32 u4AllocateSize)
 {
 	PNDIS_PACKET net_pkt = NULL;
 
-	net_pkt = RTMP_AllocateFragPacketBuffer(pAd, u4AllocateSize);
+	net_pkt = mt_os_alloc_frag_pkt_buf(pAd, u4AllocateSize);
 
 	if (net_pkt == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
@@ -3593,44 +3593,6 @@ static VOID pmUpdateBssInfoPM(
 #endif /*CONFIG_STA_SUPPORT*/
 }
 
-static VOID pmUpdateBssUapsd(
-	struct _RTMP_ADAPTER *pAd,
-	BSS_INFO_ARGUMENT_T *bss_info,
-	struct cmd_msg *msg)
-{
-	CMD_BSSINFO_UAPSD_T CmdBssInfoUapsd = {0};
-
-	/* Fill TLV format */
-	CmdBssInfoUapsd.u2Tag = BSS_INFO_UAPSD;
-	CmdBssInfoUapsd.u2Length = sizeof(CMD_BSSINFO_UAPSD_T);
-	/*initial value for uapsd*/
-	CmdBssInfoUapsd.ucIsUapsdSupported = FALSE;
-	/*update uapsd if necessary*/
-#ifdef CONFIG_STA_SUPPORT
-#ifdef UAPSD_SUPPORT
-	CmdBssInfoUapsd.ucIsUapsdSupported = bss_info->uapsd_cfg.uapsd_en;
-	CmdBssInfoUapsd.ucUapsdTriggerAC = bss_info->uapsd_cfg.uapsd_trigger_ac;
-	CmdBssInfoUapsd.ucUapsdDeliveryAC = CmdBssInfoUapsd.ucUapsdTriggerAC;
-	/* un-limit @10140630 */
-	CmdBssInfoUapsd.u2UapsdServicePeriodTO = 0xFFFF;
-#endif /* UAPSD_SUPPORT */
-#endif /* CONFIG_STA_SUPPORT */
-
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_INFO,
-			 "ucIsUapsdSupported = %d, ucUapsdTriggerAC = 0x%x,ucUapsdTriggerAC = 0x%x, u2UapsdServicePeriodTO = 0x%x\n",
-			  CmdBssInfoUapsd.ucIsUapsdSupported,
-			  CmdBssInfoUapsd.ucUapsdTriggerAC,
-			  CmdBssInfoUapsd.ucUapsdDeliveryAC,
-			  CmdBssInfoUapsd.u2UapsdServicePeriodTO);
-#ifdef CFG_BIG_ENDIAN
-	CmdBssInfoUapsd.u2Tag = cpu2le16(CmdBssInfoUapsd.u2Tag);
-	CmdBssInfoUapsd.u2Length = cpu2le16(CmdBssInfoUapsd.u2Length);
-	CmdBssInfoUapsd.u2UapsdServicePeriodTO = cpu2le16(CmdBssInfoUapsd.u2UapsdServicePeriodTO);
-#endif
-	/* Append this feature */
-	AndesAppendCmdMsg(msg, (char *)&CmdBssInfoUapsd, sizeof(CMD_BSSINFO_UAPSD_T));
-}
-
 static VOID bssUpdateRssiRmDetParams(
 	struct _RTMP_ADAPTER *pAd,
 	BSS_INFO_ARGUMENT_T *bss_info,
@@ -4043,7 +4005,7 @@ static UINT16 bss_update_offload_bcn_content(
 		bcn_cont_info->u2BcnLength = cpu2le16(bcn_cont_info->u2BcnLength);
 #endif
 
-		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_BSSINFO, DBG_LVL_DEBUG,
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
 				"BSS(%d), Len = %d, IE offset(TIM/CSA/BCC) = %d/%d/%d\n",
 				bss_info->ucBssIndex,
 				bcn_cont_info->u2BcnLength,
@@ -4469,7 +4431,7 @@ static BSS_INFO_HANDLE_T apfBssInfoTagHandle[BSS_INFO_MAX_NUM] = {
 	{BSS_INFO_BASIC_FEATURE,            bssUpdateBssInfoBasic},
 	{BSS_INFO_RF_CH_FEATURE,            bssUpdateChannel},
 	{BSS_INFO_PM_FEATURE,               pmUpdateBssInfoPM},
-	{BSS_INFO_UAPSD_FEATURE,            pmUpdateBssUapsd},
+	{BSS_INFO_UAPSD_FEATURE,            NULL},
 	{BSS_INFO_ROAM_DETECTION_FEATURE,   bssUpdateRssiRmDetParams},
 	{BSS_INFO_LQ_RM_FEATURE,            NULL},
 	{BSS_INFO_EXT_BSS_FEATURE,          bssUpdateExtBssInfo},
@@ -4814,6 +4776,46 @@ Error0:
 	return Ret;
 }
 
+INT32 CmdArpFlowControlEnable(RTMP_ADAPTER *pAd, UCHAR Enable, UINT16 threshold)
+{
+	struct cmd_msg *msg = NULL;
+	INT32 Ret = 0;
+	struct EXT_CMD_ID_ARP_FLOW_CONTROL_T ExtArpFlowControl = {0};
+	struct _CMD_ATTRIBUTE attr = {0};
+
+	msg = AndesAllocCmdMsg(pAd, sizeof(struct EXT_CMD_ID_ARP_FLOW_CONTROL_T));
+
+	if (!msg) {
+		Ret = NDIS_STATUS_RESOURCES;
+		goto Error0;
+	}
+
+	SET_CMD_ATTR_MCU_DEST(attr, HOST2CR4);
+	SET_CMD_ATTR_TYPE(attr, EXT_CID);
+	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_ARP_FLOW_CONTROL);
+	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET);
+	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
+	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
+	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
+	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
+	AndesInitCmdMsg(msg, attr);
+
+	ExtArpFlowControl.ucEnable = Enable;
+	ExtArpFlowControl.threshold = threshold;
+
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
+		"%s():ucEnable=%d, threshold=%d\n", __func__, ExtArpFlowControl.ucEnable, ExtArpFlowControl.threshold);
+
+	AndesAppendCmdMsg(msg, (char *)&ExtArpFlowControl,
+					  sizeof(struct EXT_CMD_ID_ARP_FLOW_CONTROL_T));
+	Ret = AndesSendCmdMsg(pAd, msg);
+Error0:
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
+			 "%s:(Ret = %d)\n", __func__, Ret);
+	return Ret;
+}
+
+
 #ifdef IGMP_SNOOP_SUPPORT
 INT32 CmdMcastCloneEnable(RTMP_ADAPTER *pAd, BOOLEAN Enable, UINT8 band_idx, UINT8 omac_idx)
 {
@@ -5046,11 +5048,11 @@ BOOLEAN CmdMcastEntryDenyList(struct _RTMP_ADAPTER *pAd, UINT8 BssIdx, UINT8 ucE
 	ExtMcastSnDenyList.ucEntryCount = ucEntryCount;
 	ExtMcastSnDenyList.ucAddToList = ucAddToList;
 
-	os_zero_mem(&ExtMcastSnDenyList.deny_list[0][0], IPV6_ADDR_LEN*IGMP_DENY_TABLE_SIZE_MAX);
+	os_zero_mem(ExtMcastSnDenyList.deny_list, sizeof(ExtMcastSnDenyList.deny_list));
 	if (ucEntryCount <= IGMP_DENY_TABLE_SIZE_MAX)
 		NdisMoveMemory(&ExtMcastSnDenyList.deny_list[0][0], (UCHAR *)pAddr, (IPV6_ADDR_LEN * ucEntryCount));
 
-	os_zero_mem(&ExtMcastSnDenyList.Prefix_list[0], IGMP_DENY_TABLE_SIZE_MAX);
+	os_zero_mem(ExtMcastSnDenyList.Prefix_list, sizeof(ExtMcastSnDenyList.Prefix_list));
 	if (ucEntryCount <= IGMP_DENY_TABLE_SIZE_MAX)
 		NdisMoveMemory(&ExtMcastSnDenyList.Prefix_list[0], (UCHAR *)Prefix_list, ucEntryCount);
 
@@ -5623,9 +5625,7 @@ INT32 CmdExtCmdCfgUpdate(
 				  ExtCmdHostRepCfg.u2Tag, ExtCmdHostRepCfg.ucActive);
 
 		AndesAppendCmdMsg(msg, (char *)&ExtCmdHostRepCfg, sizeof(EXT_CMD_CFG_HOSTREPORT_UPDATE_T));
-	}
-
-	if (eFeature & CFGINFO_RX_FILTER_DROP_CTRL_FRAME_FEATURE) {
+	} else if (eFeature & CFGINFO_RX_FILTER_DROP_CTRL_FRAME_FEATURE) {
 		EXT_CMD_CFG_DROP_CTRL_FRAME_T ExtCmdDropCtrlFrame = {0};
 		ucAction = *((UINT8 *) param);
 		ExtCmdDropCtrlFrame.u2Tag = EXT_CMD_CFGINFO_RX_FILTER_DROP_CTRL_FRAME;
@@ -5639,23 +5639,23 @@ INT32 CmdExtCmdCfgUpdate(
 				  ExtCmdDropCtrlFrame.u2Tag, ucAction);
 
 		AndesAppendCmdMsg(msg, (char *)&ExtCmdDropCtrlFrame, sizeof(EXT_CMD_CFG_DROP_CTRL_FRAME_T));
-	}
-
-	if (eFeature & CFGINFO_AGG_AC_LIMT_FEATURE) {
+	} else if (eFeature & CFGINFO_AGG_AC_LIMT_FEATURE) {
 		P_EXT_CMD_CFG_SET_AGG_AC_LIMIT_T prExtCmdAggAcLimitCfg = (P_EXT_CMD_CFG_SET_AGG_AC_LIMIT_T) param;
+		struct _EXT_CMD_CFG_SET_AGG_AC_LIMIT_T ExtCmdAggAcLimitCfg = {0};
 
-		prExtCmdAggAcLimitCfg->u2Tag = EXT_CMD_CFGINFO_AGG_AC_LIMIT;
-		prExtCmdAggAcLimitCfg->u2Length = sizeof(EXT_CMD_CFG_SET_AGG_AC_LIMIT_T);
+		ExtCmdAggAcLimitCfg.u2Tag = EXT_CMD_CFGINFO_AGG_AC_LIMIT;
+		ExtCmdAggAcLimitCfg.u2Length = sizeof(struct _EXT_CMD_CFG_SET_AGG_AC_LIMIT_T);
+		ExtCmdAggAcLimitCfg.ucWmmIdx = prExtCmdAggAcLimitCfg->ucWmmIdx;
+		ExtCmdAggAcLimitCfg.ucAc = prExtCmdAggAcLimitCfg->ucAc;
+		ExtCmdAggAcLimitCfg.ucAggLimit = prExtCmdAggAcLimitCfg->ucAggLimit;
 
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
 				 "u2Tag=%d Ac = 0x%x, AggLimit = %u\n",
 				  prExtCmdAggAcLimitCfg->u2Tag,
 				  prExtCmdAggAcLimitCfg->ucAc, prExtCmdAggAcLimitCfg->ucAggLimit);
 
-		AndesAppendCmdMsg(msg, (char *)prExtCmdAggAcLimitCfg, sizeof(EXT_CMD_CFG_SET_AGG_AC_LIMIT_T));
-	}
-
-	if (eFeature & CFGINFO_CERT_CFG_FEATURE) {
+		AndesAppendCmdMsg(msg, (char *)&ExtCmdAggAcLimitCfg, sizeof(struct _EXT_CMD_CFG_SET_AGG_AC_LIMIT_T));
+	} else if (eFeature & CFGINFO_CERT_CFG_FEATURE) {
 		EXT_CMD_CFG_CERT_CFG_T ExtCmdCertCfg = {0};
 		ucAction = *((UINT8 *) param);
 
@@ -5669,9 +5669,8 @@ INT32 CmdExtCmdCfgUpdate(
 
 		AndesAppendCmdMsg(msg, (char *)&ExtCmdCertCfg, sizeof(EXT_CMD_CFG_CERT_CFG_T));
 	}
-
-#ifdef WIFI_MD_COEX_SUPPORT
-	if (eFeature & CFGINFO_POWER_BACKOFF_FEATURE) {
+#ifdef CONFIG_CPE_SUPPORT
+	else if (eFeature & CFGINFO_POWER_BACKOFF_FEATURE) {
 		EXT_CMD_CFG_POWER_BACKOFF_T ExtCmdPowerBackoff;
 
 		ExtCmdPowerBackoff.u2Tag = EXT_CMD_CFGINFO_POWER_BACKOFF;
@@ -5685,43 +5684,42 @@ INT32 CmdExtCmdCfgUpdate(
 		AndesAppendCmdMsg(msg, (char *)&ExtCmdPowerBackoff, sizeof(EXT_CMD_CFG_POWER_BACKOFF_T));
 	}
 #endif
-    if (eFeature & CFGINFO_ACK_CTS_FEATURE) {
-        P_EXT_CMD_CFG_SET_ACK_CTS_T prExtCmdAckCtsCfg = (P_EXT_CMD_CFG_SET_ACK_CTS_T) param;
+	else if (eFeature & CFGINFO_ACK_CTS_FEATURE) {
+		P_EXT_CMD_CFG_SET_ACK_CTS_T prExtCmdAckCtsCfg = (P_EXT_CMD_CFG_SET_ACK_CTS_T) param;
+		EXT_CMD_CFG_SET_ACK_CTS_T ExtCmdAckCtsCfg = {0};
 
-        prExtCmdAckCtsCfg->u2Tag = EXT_CMD_CFGINFO_ACK_CTS;
-        prExtCmdAckCtsCfg->u2Length = sizeof(EXT_CMD_CFG_SET_ACK_CTS_T);
+		ExtCmdAckCtsCfg.u2Tag = EXT_CMD_CFGINFO_ACK_CTS;
+		ExtCmdAckCtsCfg.u2Length = sizeof(EXT_CMD_CFG_SET_ACK_CTS_T);
+		ExtCmdAckCtsCfg.u4TimeoutValue = prExtCmdAckCtsCfg->u4TimeoutValue;
+		ExtCmdAckCtsCfg.u1Type = prExtCmdAckCtsCfg->u1Type;
 
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-		"u2Tag=%d, Type = %d, TimeoutValue = %u\n",
-		prExtCmdAckCtsCfg->u2Tag,
-		prExtCmdAckCtsCfg->u1Type,
-		prExtCmdAckCtsCfg->u4TimeoutValue);
-
-        AndesAppendCmdMsg(msg, (char *)prExtCmdAckCtsCfg, sizeof(EXT_CMD_CFG_SET_ACK_CTS_T));
-	}
-
-	if (eFeature & CFGINFO_RTS_SIGTA_EN_FEATURE) {
+		AndesAppendCmdMsg(msg, (char *)&ExtCmdAckCtsCfg, sizeof(EXT_CMD_CFG_SET_ACK_CTS_T));
+	} else if (eFeature & CFGINFO_RTS_SIGTA_EN_FEATURE) {
 		struct _EXT_CMD_CFG_SET_RTS_SIGTA_EN_T *prExtCmdRtsSigtaEnCfg = (struct _EXT_CMD_CFG_SET_RTS_SIGTA_EN_T *)param;
+		struct _EXT_CMD_CFG_SET_RTS_SIGTA_EN_T ExtCmdRtsSigtaEnCfg = {0};
 
-		prExtCmdRtsSigtaEnCfg->u2Tag = EXT_CMD_CFGINFO_RTS_SIGTA_EN;
-		prExtCmdRtsSigtaEnCfg->u2Length = sizeof(struct _EXT_CMD_CFG_SET_RTS_SIGTA_EN_T);
-		AndesAppendCmdMsg(msg, (char *)prExtCmdRtsSigtaEnCfg, sizeof(struct _EXT_CMD_CFG_SET_RTS_SIGTA_EN_T));
-	}
-
-	if (eFeature & CFGINFO_SCH_DET_DIS_FEATURE) {
+		ExtCmdRtsSigtaEnCfg.u2Tag = EXT_CMD_CFGINFO_RTS_SIGTA_EN;
+		ExtCmdRtsSigtaEnCfg.u2Length = sizeof(struct _EXT_CMD_CFG_SET_RTS_SIGTA_EN_T);
+		ExtCmdRtsSigtaEnCfg.Enable = prExtCmdRtsSigtaEnCfg->Enable;
+		AndesAppendCmdMsg(msg, (char *)&ExtCmdRtsSigtaEnCfg, sizeof(struct _EXT_CMD_CFG_SET_RTS_SIGTA_EN_T));
+	} else if (eFeature & CFGINFO_SCH_DET_DIS_FEATURE) {
 		struct _EXT_CMD_CFG_SET_SCH_DET_DIS_T *prExtCmdSchDetDisCfg = (struct _EXT_CMD_CFG_SET_SCH_DET_DIS_T *)param;
+		struct _EXT_CMD_CFG_SET_SCH_DET_DIS_T ExtCmdSchDetDisCfg = {0};
 
-		prExtCmdSchDetDisCfg->u2Tag = EXT_CMD_CFGINFO_SCH_DET_DIS;
-		prExtCmdSchDetDisCfg->u2Length = sizeof(struct _EXT_CMD_CFG_SET_SCH_DET_DIS_T);
-		AndesAppendCmdMsg(msg, (char *)prExtCmdSchDetDisCfg, sizeof(struct _EXT_CMD_CFG_SET_SCH_DET_DIS_T));
-	}
-
-	if (eFeature & CFGINFO_RTS0_PKT_THRESHOLD_CFG_FEATURE) {
+		ExtCmdSchDetDisCfg.u2Tag = EXT_CMD_CFGINFO_SCH_DET_DIS;
+		ExtCmdSchDetDisCfg.u2Length = sizeof(struct _EXT_CMD_CFG_SET_SCH_DET_DIS_T);
+		ExtCmdSchDetDisCfg.Disable = prExtCmdSchDetDisCfg->Disable;
+		AndesAppendCmdMsg(msg, (char *)&ExtCmdSchDetDisCfg, sizeof(struct _EXT_CMD_CFG_SET_SCH_DET_DIS_T));
+	} else if (eFeature & CFGINFO_RTS0_PKT_THRESHOLD_CFG_FEATURE) {
 		struct _EXT_CMD_CFG_SET_RTS0_PKT_THRESHOLD_CFG_T *prExtCmdRTS0PktThresholdCfg = (struct _EXT_CMD_CFG_SET_RTS0_PKT_THRESHOLD_CFG_T *)param;
+		struct _EXT_CMD_CFG_SET_RTS0_PKT_THRESHOLD_CFG_T ExtCmdRTS0PktThresholdCfg = {0};
 
-		prExtCmdRTS0PktThresholdCfg->u2Tag = EXT_CMD_CFGINFO_RTS0_PKT_THRESHOLD_CFG;
-		prExtCmdRTS0PktThresholdCfg->u2Length = sizeof(struct _EXT_CMD_CFG_SET_RTS0_PKT_THRESHOLD_CFG_T);
-		AndesAppendCmdMsg(msg, (char *)prExtCmdRTS0PktThresholdCfg, sizeof(struct _EXT_CMD_CFG_SET_RTS0_PKT_THRESHOLD_CFG_T));
+		ExtCmdRTS0PktThresholdCfg.u2Tag = EXT_CMD_CFGINFO_RTS0_PKT_THRESHOLD_CFG;
+		ExtCmdRTS0PktThresholdCfg.u2Length = sizeof(struct _EXT_CMD_CFG_SET_RTS0_PKT_THRESHOLD_CFG_T);
+		ExtCmdRTS0PktThresholdCfg.Enable = prExtCmdRTS0PktThresholdCfg->Enable;
+		ExtCmdRTS0PktThresholdCfg.ucType = prExtCmdRTS0PktThresholdCfg->ucType;
+		ExtCmdRTS0PktThresholdCfg.u2Value = prExtCmdRTS0PktThresholdCfg->u2Value;
+		AndesAppendCmdMsg(msg, (char *)&ExtCmdRTS0PktThresholdCfg, sizeof(struct _EXT_CMD_CFG_SET_RTS0_PKT_THRESHOLD_CFG_T));
 	}
 
 	Ret = AndesSendCmdMsg(pAd, msg);

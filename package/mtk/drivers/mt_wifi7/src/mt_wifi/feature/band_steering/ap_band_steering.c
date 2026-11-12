@@ -1667,7 +1667,7 @@ VOID BndStrg_handle_onoff_event(PRTMP_ADAPTER pAd, PBND_STRG_CLI_TABLE table, BN
 		 */
 		for (ap_idx = MAIN_MBSSID; ap_idx < pAd->ApCfg.BssidNum; ap_idx++) {
 			if (pAd->ApCfg.BndStrgBssIdx[ap_idx] == TRUE)
-				BndStrg_KickOutAllSta(pAd, ap_idx, REASON_DEAUTH_STA_LEAVING);
+				BndStrg_KickOutAllSta(pAd, ap_idx, REASON_DISASSOC_STA_LEAVING);
 		}
 
 		for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
@@ -1817,7 +1817,7 @@ INT BndStrg_MsgHandle(PRTMP_ADAPTER pAd, RTMP_IOCTL_INPUT_STRUCT *wrq, INT apidx
 						"kick out client's ("MACSTR")\n\r",
 						MAC2STR(cli_del->Addr));
 #endif
-					MlmeDeAuthAction(pAd, pEntry, REASON_DISASSOC_STA_LEAVING, FALSE);
+					MlmeDeAuthAction(pAd, pEntry, REASON_DEAUTH_STA_LEAVING, FALSE);
 					MacTableDeleteEntry(pAd, pEntry->wcid, pEntry->Addr);
 				}
 

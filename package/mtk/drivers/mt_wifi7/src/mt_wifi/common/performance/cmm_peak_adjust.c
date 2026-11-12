@@ -28,6 +28,9 @@
 extern struct bss_manager bss_mngr;
 
 #ifdef WHNAT_SUPPORT
+#define WDMA0_DROP BIT(8)
+#define WDMA1_DROP BIT(9)
+#define WDMA2_DROP BIT(13)
 #ifdef CONFIG_CPE_SUPPORT
 #define mtk_set_pse_drop(_config)
 #else
@@ -57,7 +60,8 @@ void peak_adjust_init_ph_dev(
 	struct physical_device *ph_dev = (struct physical_device *)dev_obj;
 	struct peak_rx_enhance_ctrl *rx_ctrl = &ph_dev->peak_rx_ctrl;
 
-	rx_ctrl->enable = FALSE;
+	rx_ctrl->enable = TRUE;
+
 #ifdef WHNAT_SUPPORT
 	rx_ctrl->rx_drop = TRUE;
 #endif /* WHNAT_SUPPORT */
@@ -289,15 +293,15 @@ void update_txop_stats(struct txop_ctl *ctl, struct _MAC_TABLE_ENTRY *entry)
 		return;
 #ifdef ADJUST_TXOP_NEW_ARCH
 	if (entry->mlo.mlo_en) {
-		mt_rcu_read_lock();
-		mld_entry = rcu_dereference(entry->mld_entry);
+		mt_os_lockless_enter(os_lockless_ctx_get());
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), entry->mld_entry);
 		if (!mld_entry) {
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			return;
 		}
 		for (i = 0; i < MLD_LINK_MAX; i++)
 			mac_entries[i] = mld_entry->link_entry[i];
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 
 		for (i = 0; i < MLD_LINK_MAX; i++) {
 			mac_entry = mac_entries[i];
@@ -628,7 +632,7 @@ check:
 		if (rx_ctrl->rx_drop == FALSE) {
 			MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_RX_DROP, DBG_LVL_INFO,
 				"[MLO] enable rx drop\n");
-			mtk_set_pse_drop(0x300); /* drop */
+			mtk_set_pse_drop(WDMA0_DROP | WDMA1_DROP | WDMA2_DROP); /* drop */
 			rx_ctrl->rx_drop = TRUE;
 		} else
 			MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_RX_DROP, DBG_LVL_INFO,

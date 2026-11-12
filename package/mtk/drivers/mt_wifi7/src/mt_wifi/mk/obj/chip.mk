@@ -16,3 +16,6 @@ endif
 ifneq ($(findstring mt7993,$(CHIPSET)),)
 include $(TOP_DIR)/chip/mt7993/rules.mk
 endif
+ifneq ($(findstring blackhawk,$(CHIPSET)),)
+include $(TOP_DIR)/chip/blackhawk/rules.mk
+endif

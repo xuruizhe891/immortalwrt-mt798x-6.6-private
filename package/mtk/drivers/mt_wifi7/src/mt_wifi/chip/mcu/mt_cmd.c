@@ -33,7 +33,8 @@
 	defined(PRE_CAL_MT7915_SUPPORT) || defined(PRE_CAL_MT7986_SUPPORT) || \
 	defined(PRE_CAL_MT7916_SUPPORT) || defined(PRE_CAL_MT7981_SUPPORT) || \
 	defined(PRE_CAL_BELLWETHER_SUPPORT) || defined(PRE_CAL_MT7990_SUPPORT) || \
-	defined(PRE_CAL_MT7992_SUPPORT) || defined(PRE_CAL_MT7993_SUPPORT)
+	defined(PRE_CAL_MT7992_SUPPORT) || defined(PRE_CAL_MT7993_SUPPORT) || \
+	defined(PRE_CAL_BLACKHAWK_SUPPORT)
 #include "phy/rlm_cal_cache.h"
 #endif /* defined(RLM_CAL_CACHE_SUPPORT) || defined(PRE_CAL_TRX_SET2_SUPPORT) */
 
@@ -50,14 +51,10 @@ UINT16 GetRealPortQueueID(struct cmd_msg *msg, UINT8 cmd_type)
 	RTMP_ADAPTER *ad = (RTMP_ADAPTER *)(msg->priv);
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(ad->hdev_ctrl);
 
-	if (IS_HIF_TYPE(ad, HIF_MT)) {
-		if (cmd_type == MT_FW_SCATTER)
-			return (UINT16)cap->PDA_PORT;
-		else
-			return (UINT16)P1_Q0;
-	}
-
-	return (UINT16)CPU_TX_PORT;
+	if (cmd_type == MT_FW_SCATTER)
+		return (UINT16)cap->PDA_PORT;
+	else
+		return (UINT16)P1_Q0;
 }
 
 VOID MtAndesFreeCmdMsg(struct cmd_msg *msg)
@@ -620,6 +617,28 @@ static INT32 MtCmdRfTest(RTMP_ADAPTER *pAd, struct _UNI_CMD_TEST_CTRL_T TestCtrl
 			"(ret = %d)\n", ret);
 	return ret;
 }
+
+INT32 MtCmdTestModeListMode(RTMP_ADAPTER *pAd, UINT8 *data, UINT16 len,
+	UINT32 *rsp_payload, UINT32 *rsp_len)
+{
+	INT32 ret = 0;
+	uint64_t u8TestCtrlFeature = UNI_CMD_RF_TEST_LISTMODE_FEATURE;
+	struct _UNI_CMD_TESTMODE_LISTMODE_T listMode = {0};
+	struct _UNI_RSP_T rRsp = {0};
+
+	rRsp.u2RspSize = *rsp_len;
+	rRsp.pcRspData = (UINT8 *)rsp_payload;
+
+	os_zero_mem(&listMode, sizeof(struct _UNI_CMD_TESTMODE_LISTMODE_T));
+	os_move_mem(&listMode.aucListModeData, data, len);
+
+	ret = UniCmdTestmodeCtrl(pAd, (struct _UNI_CMD_TEST_CTRL_T *)&listMode, u8TestCtrlFeature, &rRsp);
+
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
+			"(ret = %d)\n", ret);
+
+	return ret;
+}
 #endif
 
 /* IcapLen only be used when OpMode is OPERATION_ICAP_OVERLAP */
@@ -902,7 +921,7 @@ static INT32 MtCmdWifiSpectrum(
 	MtAndesAppendCmdMsg(msg, (char *)SpectrumCtrl, sizeof(EXT_CMD_SPECTRUM_CTRL_T));
 	Status = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (Status != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((Status != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			"(Status = %d)\n", Status);
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
@@ -970,7 +989,7 @@ INT32 MtCmdWifiSpectrumStart(
 
 	Status = MtCmdWifiSpectrum(pAd, &SpectrumCtrl, INIT_CMD_SET, SPECTRUM_DEFAULT_WAIT_RESP_TIME
 								, NULL, NULL, SPECTRUM_DEFAULT_RESP_LEN);
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (Status != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((Status != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			"(Status = %d)\n", Status);
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
@@ -1044,7 +1063,7 @@ error:
 	if (pRegInterface != NULL)
 		os_free_mem(pRegInterface);
 
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (Status != CAP_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((Status != CAP_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			"(Status = %d)\n", Status);
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
@@ -1078,7 +1097,7 @@ INT32 MtCmdWifiSpectrumSolicitCapStatus(
 	if (CapDone)
 		Status = CAP_SUCCESS;
 
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (Status != CAP_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((Status != CAP_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			"(Status = %d)\n", Status);
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
@@ -1148,7 +1167,7 @@ INT32 MtCmdWifiSpectrumUnSolicitRawDataProc(
 	pAd->SpectrumEventCnt = 0;
 
 	/* Create pSrcf_IQ file descriptor */
-	pAd->pSrcf_IQ = RtmpOSFileOpen(pAd->pSrc_IQ, O_WRONLY | O_CREAT, 0);
+	pAd->pSrcf_IQ = os_file_open(pAd->pSrc_IQ, O_WRONLY | O_CREAT, 0);
 	if (IS_FILE_OPEN_ERR(pAd->pSrcf_IQ)) {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
 				"--> Error opening %s\n", pAd->pSrc_IQ);
@@ -1156,7 +1175,7 @@ INT32 MtCmdWifiSpectrumUnSolicitRawDataProc(
 	}
 
 	/* Create pSrcf_Gain file descriptor */
-	pAd->pSrcf_Gain = RtmpOSFileOpen(pAd->pSrc_Gain, O_WRONLY | O_CREAT, 0);
+	pAd->pSrcf_Gain = os_file_open(pAd->pSrc_Gain, O_WRONLY | O_CREAT, 0);
 	if (IS_FILE_OPEN_ERR(pAd->pSrcf_Gain)) {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
 				"--> Error opening %s\n", pAd->pSrc_Gain);
@@ -1164,7 +1183,7 @@ INT32 MtCmdWifiSpectrumUnSolicitRawDataProc(
 	}
 
 	/* Create pSrcf_InPhySniffer file descriptor */
-	pAd->pSrcf_InPhySniffer = RtmpOSFileOpen(pAd->pSrc_InPhySniffer, O_WRONLY | O_CREAT, 0);
+	pAd->pSrcf_InPhySniffer = os_file_open(pAd->pSrc_InPhySniffer, O_WRONLY | O_CREAT, 0);
 	if (IS_FILE_OPEN_ERR(pAd->pSrcf_InPhySniffer)) {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
 				"--> Error opening %s\n", pAd->pSrc_InPhySniffer);
@@ -1189,7 +1208,7 @@ INT32 MtCmdWifiSpectrumUnSolicitRawDataProc(
 error:
 	/* Close pSrcf_IQ file descriptor */
 	if (!IS_FILE_OPEN_ERR(pAd->pSrcf_IQ)) {
-		retval = RtmpOSFileClose(pAd->pSrcf_IQ);
+		retval = os_file_close(pAd->pSrcf_IQ);
 		if (retval) {
 			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
 					"--> Error %d closing %s\n", -retval, pAd->pSrc_IQ);
@@ -1199,7 +1218,7 @@ error:
 
 	/* Close pSrcf_Gain file descriptor */
 	if (!IS_FILE_OPEN_ERR(pAd->pSrcf_Gain)) {
-		retval = RtmpOSFileClose(pAd->pSrcf_Gain);
+		retval = os_file_close(pAd->pSrcf_Gain);
 		if (retval) {
 			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
 					"--> Error %d closing %s\n", -retval, pAd->pSrc_Gain);
@@ -1209,7 +1228,7 @@ error:
 
 	/* Close pSrcf_InPhySniffer file descriptor */
 	if (!IS_FILE_OPEN_ERR(pAd->pSrcf_InPhySniffer)) {
-		retval = RtmpOSFileClose(pAd->pSrcf_InPhySniffer);
+		retval = os_file_close(pAd->pSrcf_InPhySniffer);
 		if (retval) {
 			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
 					"--> Error %d closing %s\n", -retval, pAd->pSrc_InPhySniffer);
@@ -1219,7 +1238,7 @@ error:
 
 	/* Update status */
 	Status = pAd->SpectrumStatus;
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (Status != CAP_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((Status != CAP_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			"(Status = %d)\n", Status);
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
@@ -1304,7 +1323,7 @@ INT32 MtCmdRfTestICapStart(
 
 	/* Set ICap parameter to HW */
 	Status = MtCmdRfTest(pAd, TestCtrl, NULL, RF_TEST_DEFAULT_RESP_LEN);
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (Status != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((Status != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			"(Status = %d)\n", Status);
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
@@ -1340,7 +1359,7 @@ INT32 MtCmdRfTestUnSolicitICapStatus(
 
 	/* Query current captured status by unsolicited event */
 	Status = MtCmdRfTest(pAd, TestCtrl, NULL, RF_TEST_DEFAULT_RESP_LEN);
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (Status != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((Status != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			"(Status = %d)\n", Status);
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
@@ -1375,7 +1394,7 @@ INT32 MtCmdRfTestSolicitICapStatus(
 	if (CapDone)
 		Status = CAP_SUCCESS;
 
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (Status != CAP_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((Status != CAP_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			"(Status = %d)\n", Status);
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
@@ -1467,7 +1486,7 @@ INT32 MtCmdRfTestUnSolicitICapRawDataProc(
 error:
 	/* Update status */
 	Status = pAd->ICapStatus;
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (Status != CAP_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((Status != CAP_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			"(Status = %d)\n", Status);
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
@@ -5624,7 +5643,7 @@ INT32 CmdETxBfPseudoTagWrite(
 	MtAndesAppendCmdMsg(msg, (char *)&rEBfPfmuSwTag, sizeof(EXT_CMD_ETXBF_PFMU_SW_TAG_T));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO, "(ret = %d)\n", ret);
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO), "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -5683,7 +5702,7 @@ INT32 CmdMecCtrl(
 	MtAndesAppendCmdMsg(msg, (char *)prMecCtrlCmd, sizeof(CMD_MEC_CTRL_CMD_T));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 	return ret;
 }
@@ -6884,7 +6903,7 @@ VOID MT76xxAndesWOWEnable(
 	AndesAppendCmdMsg(msg, (char *)&CmdPFGlobal, sizeof(CMD_PACKET_FILTER_GLOBAL_T));
 	ret = AndesSendCmdMsg(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 }
 
@@ -6926,7 +6945,7 @@ VOID MT76xxAndesWOWDisable(
 	AndesAppendCmdMsg(msg, (char *)&CmdPFGlobal, sizeof(CMD_PACKET_FILTER_GLOBAL_T));
 	ret = AndesSendCmdMsg(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 }
 
@@ -7060,7 +7079,7 @@ INT32 MtCmdGetTxStatistic(struct _RTMP_ADAPTER *pAd, UINT8 ucField, UINT8 ucBand
 error:
 
 	if (ret)
-		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 				 "(ret = %d)\n", ret);
 #endif /* WIFI_UNIFIED_COMMAND */
 	return ret;
@@ -7328,7 +7347,7 @@ INT32 MtCmdGetMutiTxStatistic(struct _RTMP_ADAPTER *pAd, TX_STATISTIC_RESULT_PAI
 
 error:
 	if (ret)
-		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 				 "(ret = %d)\n", ret);
 #endif /* WIFI_UNIFIED_COMMAND */
 
@@ -7569,7 +7588,7 @@ INT32 MtCmdBcnV2OffloadSet(RTMP_ADAPTER *pAd, CMD_BCN_OFFLOAD_T_V2 *bcn_offload_
 	MtAndesAppendCmdMsg(msg, (char *)bcn_offload_v2, size);
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 	return ret;
 }
@@ -8311,10 +8330,6 @@ error:
 /*    ExT_CID = 0xB4  in MT7915*/
 INT32 MtCmdSetDscpPri(struct _RTMP_ADAPTER *pAd, UINT8 inf_idx, INT if_type)
 {
-#ifdef MT7993_FPGA
-	/* TODO */
-	return NDIS_STATUS_SUCCESS;
-#else
 	struct cmd_msg *msg;
 	INT32 Ret = 0;
 	struct _CMD_SET_DSCP_PRI_T dscp;
@@ -8322,9 +8337,15 @@ INT32 MtCmdSetDscpPri(struct _RTMP_ADAPTER *pAd, UINT8 inf_idx, INT if_type)
 	struct _CMD_ATTRIBUTE attr = {0};
 #endif
 	UINT32 size = sizeof(dscp);
+	UINT8 dscp_pri_enable = 0;
 
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
 			 "inf_idx:%d\n", inf_idx);
+
+#ifdef WIFI_UNIFIED_COMMAND
+	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY))
+		return UniCmdSetSdoDscpPri(pAd, inf_idx, if_type);
+#endif
 
 	msg = MtAndesAllocCmdMsg(pAd, size);
 
@@ -8362,17 +8383,29 @@ INT32 MtCmdSetDscpPri(struct _RTMP_ADAPTER *pAd, UINT8 inf_idx, INT if_type)
 		NdisCopyMemory(dscp.dscpPriMap, pAd->ApCfg.MBSSID[inf_idx].dscp_pri_map, 64);
 	}
 
+	dscp_pri_enable = dscp.dscp_pri_enable;
+
 	MtAndesAppendCmdMsg(msg, (char *)&dscp,
 						size);
 	Ret = chip_cmd_tx(pAd, msg);
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
 			 "(ret = %d)\n", Ret);
 
-	if (pAd->cp_support_off_by_qos_map)
-		set_cp_support_en(pAd, "1");
+	if (pAd->CommonCfg.wifi_cert == 1) {
+		if (dscp_pri_enable) {
+			if (SetCPSupportEnable(pAd, 1)) {
+				pAd->cp_support = 1;
+				pAd->cp_support_off_by_qos_map = TRUE;
+			}
+		} else {
+			if (SetCPSupportEnable(pAd, pAd->cp_support_profile)) {
+				pAd->cp_support = pAd->cp_support_profile;
+				pAd->cp_support_off_by_qos_map = FALSE;
+			}
+		}
+	}
 
 	return Ret;
-#endif /* MT7993_FPGA */
 }
 #endif /*DSCP_PRI_SUPPORT*/
 
@@ -8476,16 +8509,18 @@ error:
  *****************************************/
 INT32 MtCmdSetCPSEnable(RTMP_ADAPTER *pAd, UINT8 McuDest, UINT32 Mode)
 {
-#ifdef MT7993_FPGA
-	/* TODO */
-	return NDIS_STATUS_SUCCESS;
-#else
 	struct cmd_msg *msg;
 	INT32 Ret = 0;
 	UINT32 Val;
 #if (NEW_MCU_INIT_CMD_API)
 	struct _CMD_ATTRIBUTE attr = {0};
 #endif /* NEW_MCU_INIT_CMD_API */
+
+#ifdef WIFI_UNIFIED_COMMAND
+	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY))
+		return UniCmdSetSdoCPSEnable(pAd, (UINT8)Mode);
+#endif
+
 	msg = MtAndesAllocCmdMsg(pAd, sizeof(UINT32));
 
 	if (!msg) {
@@ -8516,8 +8551,24 @@ INT32 MtCmdSetCPSEnable(RTMP_ADAPTER *pAd, UINT8 McuDest, UINT32 Mode)
 error:
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO, "(ret = %d)\n", Ret);
 	return Ret;
-#endif /* MT7993_FPGA */
 }
+
+/*****************************************
+ *    ExT_CID = 0x??
+ *****************************************/
+#ifdef CONFIG_RA_PHY_RATE_SUPPORT
+INT32 MtCmdSetHighpriFixedrate(RTMP_ADAPTER *pAd, UINT8 McuDest, void *sdo_fixed_rate, UINT32 Count)
+{
+	INT32 Ret = 0;
+
+#ifdef WIFI_UNIFIED_COMMAND
+	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY))
+		return UniCmdSetHighpriFixedrate(pAd, (struct SDO_Fixed_Rate *)sdo_fixed_rate, Count);
+#endif
+
+	return Ret;
+}
+#endif
 
 #ifdef CONFIG_HW_HAL_OFFLOAD
 /*****************************************
@@ -9252,7 +9303,7 @@ INT32 MtCmdSetSnifferMode(struct _RTMP_ADAPTER *pAd,
 	MtAndesAppendCmdMsg(msg, (char *)param, sizeof(*param));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d) sniffer_mode:%d\n",
 			  ret, param->ucSnifferEn);
 	return ret;
@@ -9377,6 +9428,10 @@ INT32 MtCmdGetAllStaStats(struct _RTMP_ADAPTER *pAd, UINT8 subevent_type)
 	else if (subevent_type == EVENT_PHY_TX_DATA_RETRY_COUNT)
 		uni_tag = UNI_CMD_ALL_STA_DATA_TX_RETRY_COUNT;
 #endif /* TXRX_STAT_SUPPORT */
+	else if (subevent_type == EVENT_PHY_RX_MPDU_COUNT)
+		uni_tag = UNI_CMD_ALL_STA_RX_MPDU_COUNT;
+	else if (subevent_type == EVENT_PHY_TX_STAT_MODE)
+		uni_tag = UNI_CMD_ALL_STA_TX_STAT_MODE;
 	else
 		return NDIS_STATUS_INVALID_DATA;
 
@@ -9692,7 +9747,7 @@ INT32 MtCmdAddressLenReq(RTMP_ADAPTER *ad, UINT32 address,
 	MtAndesAppendCmdMsg(msg, (char *)&value, 4);
 	ret = chip_cmd_tx(ad, msg);
 error:
-	MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 	return ret;
 }
@@ -10315,7 +10370,7 @@ INT32 MtCmdSetMacTxRx(RTMP_ADAPTER *pAd, UCHAR BandIdx, BOOLEAN bEnable)
 	MtAndesAppendCmdMsg(msg, (char *)&MacEnableCmd, sizeof(EXT_CMD_MAC_ENABLE_CTRL_T));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 	return ret;
 }
@@ -10356,7 +10411,7 @@ INT32 MtCmdSetRxvFilter(RTMP_ADAPTER *pAd, UCHAR BandIdx, BOOLEAN bEnable)
 	MtAndesAppendCmdMsg(msg, (char *)&RxvEnableCmd, sizeof(EXT_CMD_RXV_ENABLE_CTRL_T));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 	return ret;
 }
@@ -10400,7 +10455,7 @@ INT32 MtCmdSetDfsTxStart(RTMP_ADAPTER *pAd, UCHAR BandIdx)
 		ret = chip_cmd_tx(pAd, msg);
 	}
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 	return ret;
 }
@@ -10491,7 +10546,7 @@ INT32 MtCmdGetRXDCOCCalResult(RTMP_ADAPTER *pAd, BOOLEAN DirectionToCR
 	MtAndesAppendCmdMsg(msg, (char *)&CmdDCOCResult, sizeof(EXT_CMD_GET_RXDCOC_RESULT_T));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 	return ret;
 }
@@ -10586,7 +10641,7 @@ INT32 MtCmdGetTXDPDCalResult(RTMP_ADAPTER *pAd, BOOLEAN DirectionToCR
 	MtAndesAppendCmdMsg(msg, (char *)&CmdDPDResult, sizeof(EXT_CMD_GET_TXDPD_RESULT_T));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 	return ret;
 }
@@ -10636,7 +10691,7 @@ INT32 MtCmdRDCE(RTMP_ADAPTER *pAd, UINT8 type, UINT8 BW, UINT8 Band)
 	MtAndesAppendCmdMsg(msg, (char *)&CmdRDCE, sizeof(EXT_CMD_RDCE_VERIFY_T));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 	return ret;
 }
@@ -11351,55 +11406,22 @@ error:
 }
 #endif /* PRE_CAL_MT7992_SUPPORT */
 
-#ifdef PRE_CAL_MT7993_SUPPORT
-INT32 MtCmdSetGroupPreCal_7993(RTMP_ADAPTER *pAd, UINT16 idx, UINT32 length)
+#if defined(PRE_CAL_TRX_SET2_SUPPORT) || defined(PRE_CAL_MT7915_SUPPORT) || \
+	defined(PRE_CAL_MT7986_SUPPORT) || defined(PRE_CAL_MT7981_SUPPORT) || \
+	defined(PRE_CAL_MT7916_SUPPORT) || defined(PRE_CAL_MT7990_SUPPORT) || \
+	defined(PRE_CAL_MT7992_SUPPORT) || defined(PRE_CAL_MT7993_SUPPORT) || \
+	defined(PRE_CAL_BLACKHAWK_SUPPORT)
+
+INT32 MtCmdSetGroupPreCal(RTMP_ADAPTER *pAd, UINT16 idx, UINT32 length)
 {
 	INT32 ret = 0;
-#ifdef WIFI_UNIFIED_COMMAND
+
 	UniCmdSetPreCalSetResult(pAd, idx, length, CAL_ID_GROUP_PRE_CAL, 0);
-#else
-	struct cmd_msg *msg;
-	VOID *pCmdGroupPreCalInfo = NULL;
-	struct _CMD_ATTRIBUTE attr = {0};
-	INT32 Len = 0;
 
-	Len = GroupPreCalInfoAlloc_7993(pAd, &pCmdGroupPreCalInfo, idx, length);
-
-	if (Len == 0) {
-		ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	msg = MtAndesAllocCmdMsg(pAd, Len);
-
-	if (!msg) {
-		ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, EXT_CID);
-	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_GROUP_PRE_CAL_INFO);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, Len);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
-	MtAndesInitCmdMsg(msg, attr);
-	MtAndesAppendCmdMsg(msg, (char *)pCmdGroupPreCalInfo, Len);
-	ret = chip_cmd_tx(pAd, msg);
-error:
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			 "(ret = %d)\n", ret);
-
-	if (pCmdGroupPreCalInfo != NULL)
-		os_free_mem(pCmdGroupPreCalInfo);
-
-#endif /* WIFI_UNIFIED_COMMAND */
 	return ret;
 }
 
-INT32 MtCmdSetDpdFlatnessCal_7993(
+INT32 MtCmdSetDpdFlatnessCal(
 	RTMP_ADAPTER *pAd,
 	UINT16       idx,
 	UINT32       length,
@@ -11408,51 +11430,12 @@ INT32 MtCmdSetDpdFlatnessCal_7993(
 )
 {
 	INT32 ret = 0;
-#ifdef WIFI_UNIFIED_COMMAND
+
 	UniCmdSetPreCalSetResult(pAd, idx, length, u4CalId, eeprom_ofst);
-#else
-	struct cmd_msg *msg;
-	VOID *pCmdDpdFlatnessCalInfo = NULL;
-	struct _CMD_ATTRIBUTE attr = {0};
-	INT32 Len = 0;
 
-	Len = DpdFlatnessCalInfoAlloc_7993(pAd, &pCmdDpdFlatnessCalInfo, idx, length, eeprom_ofst);
-
-	if (Len == 0) {
-		ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	msg = MtAndesAllocCmdMsg(pAd, Len);
-
-	if (!msg) {
-		ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, EXT_CID);
-	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_DPD_FLATNESS_INFO);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, Len);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
-	MtAndesInitCmdMsg(msg, attr);
-	MtAndesAppendCmdMsg(msg, (char *)pCmdDpdFlatnessCalInfo, Len);
-	ret = chip_cmd_tx(pAd, msg);
-error:
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
-			 "(ret = %d)\n", ret);
-
-	if (pCmdDpdFlatnessCalInfo != NULL)
-		os_free_mem(pCmdDpdFlatnessCalInfo);
-
-#endif /* WIFI_UNIFIED_COMMAND */
 	return ret;
 }
-#endif /* PRE_CAL_MT7993_SUPPORT */
-
+#endif /* defined(PRE_CAL_TRX_SET2_SUPPORT) */
 
 #if defined(RLM_CAL_CACHE_SUPPORT) || defined(PRE_CAL_TRX_SET2_SUPPORT)
 static INT32 MtCmdSetTxLpfCal(RTMP_ADAPTER *pAd, VOID *rlmCache)
@@ -11506,7 +11489,7 @@ static INT32 MtCmdSetTxLpfCal(RTMP_ADAPTER *pAd, VOID *rlmCache)
 	MtAndesAppendCmdMsg(msg, (char *)pCmdTxLpfInfo, Len);
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 
 	if (pCmdTxLpfInfo != NULL)
@@ -11555,7 +11538,7 @@ static INT32 MtCmdSetTxIqCal(RTMP_ADAPTER *pAd, VOID *rlmCache)
 	MtAndesAppendCmdMsg(msg, (char *)pCmdTxIqInfo, Len);
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 
 	if (pCmdTxIqInfo != NULL)
@@ -11616,7 +11599,7 @@ static INT32 MtCmdSetTxDcCal(RTMP_ADAPTER *pAd, VOID *rlmCache)
 	MtAndesAppendCmdMsg(msg, (char *)pCmdTxDcInfo, Len);
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 
 	if (pCmdTxDcInfo != NULL)
@@ -11677,7 +11660,7 @@ static INT32 MtCmdSetRxFiCal(RTMP_ADAPTER *pAd, VOID *rlmCache)
 	MtAndesAppendCmdMsg(msg, (char *)pCmdRxFiInfo, Len);
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 
 	if (pCmdRxFiInfo != NULL)
@@ -11740,7 +11723,7 @@ static INT32 MtCmdSetRxFdCal(RTMP_ADAPTER *pAd, VOID *rlmCache, UINT32 chGroup)
 	MtAndesAppendCmdMsg(msg, (char *)pCmdRxFdInfo, Len);
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 
 	if (pCmdRxFdInfo != NULL)
@@ -11782,7 +11765,7 @@ static INT32 MtCmdSetRlmPorCal(RTMP_ADAPTER *pAd, VOID *rlmCache)
 	MtAndesAppendCmdMsg(msg, (char *)pCmdRlmPorInfo, Len);
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "\x1b[41m (ret = %d)\x1b[m\n", ret);
 
 	if (pCmdRlmPorInfo != NULL)
@@ -12749,11 +12732,6 @@ INT32 MtCmdCr4QueryBssAcQPktNum(
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_SDO, DBG_LVL_DEBUG,
 		 "u4bssbitmap(0x%08X)\n", u4bssbitmap);
-
-#ifdef WIFI_UNIFIED_COMMAND
-	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY))
-		return UniCmdGetSdo(pAd, CR4_QUERY_OPTION_GET_BSS_ACQ_PKT_NUM, u4bssbitmap, 0, NULL);
-#endif
 
 	msg = MtAndesAllocCmdMsg(pAd, sizeof(CmdCr4SetQuery));
 
@@ -13933,7 +13911,7 @@ INT32 MtCmdInitIPICtrl(
 	MtAndesAppendCmdMsg(msg, (char *)&rInitIPICtrl, sizeof(rInitIPICtrl));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 #endif
 	return ret;
@@ -13947,7 +13925,7 @@ static VOID ShowEapRaTblInfoCallback(char *rsp_payload, UINT16 rsp_payload_len)
 	CHAR *fname = NULL;
 	UINT32 write_size, buf_size = 512;
 	UCHAR buf[512];
-	RTMP_OS_FD_EXT srcf;
+	MT_OS_FD_EXT srcf;
 	INT retval;
 
 	TblName = getRaTableName(pTblentry->u1RaTblTypeIdx, pTblentry->u1RaTblIdx);
@@ -13970,7 +13948,8 @@ static VOID ShowEapRaTblInfoCallback(char *rsp_payload, UINT16 rsp_payload_len)
 			pTblentry->u1RW = 0;
 		} else {
 			memset(buf, 0, sizeof(buf));
-			os_file_open(fname, (RTMP_OS_FD_EXT *)&srcf, O_WRONLY | O_CREAT | O_APPEND, 0);
+			os_file_open_ext(
+				fname, (MT_OS_FD_EXT *)&srcf, O_WRONLY | O_CREAT | O_APPEND, 0);
 
 			if (srcf.Status) {
 				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
@@ -14005,7 +13984,7 @@ static VOID ShowEapRaTblInfoCallback(char *rsp_payload, UINT16 rsp_payload_len)
 
 
 			write_size = strlen(buf);
-			retval = os_file_write(srcf, buf, write_size);
+			retval = os_file_write_ext(srcf, buf, write_size);
 
 			if (retval <= 0)
 				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
@@ -14041,7 +14020,7 @@ static VOID ShowEapRaTblInfoCallback(char *rsp_payload, UINT16 rsp_payload_len)
 
 
 				write_size = strlen(buf);
-				retval = os_file_write(srcf, buf, write_size);
+				retval = os_file_write_ext(srcf, buf, write_size);
 
 				if (retval <= 0)
 					MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
@@ -14069,7 +14048,7 @@ static VOID ShowEapRaTblInfoCallback(char *rsp_payload, UINT16 rsp_payload_len)
 					"\tRate5\tRate6\tRate7\tRate8\n",
 					TblName);
 			write_size = strlen(buf);
-			retval = os_file_write(srcf, buf, write_size);
+			retval = os_file_write_ext(srcf, buf, write_size);
 
 			if (retval <= 0)
 				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
@@ -14093,7 +14072,7 @@ static VOID ShowEapRaTblInfoCallback(char *rsp_payload, UINT16 rsp_payload_len)
 						Buf[ElemIdx + 6], Buf[ElemIdx + 7]);
 
 				write_size = strlen(buf);
-				retval = os_file_write(srcf, buf, write_size);
+				retval = os_file_write_ext(srcf, buf, write_size);
 
 				if (retval <= 0)
 					MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
@@ -14106,7 +14085,7 @@ static VOID ShowEapRaTblInfoCallback(char *rsp_payload, UINT16 rsp_payload_len)
 	}
 
 	if (pTblentry->u1RW) {
-		if (os_file_close(srcf) != 0) {
+		if (os_file_close_ext(srcf) != 0) {
 			MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
 				"Close file \"%s\" failed!\n", fname);
 		} else {
@@ -14246,7 +14225,7 @@ INT32 MtCmdSetDataTxPwrOffset(
 						sizeof(rSetDataTxPwrOffset));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 #endif
 	return ret;
@@ -14578,7 +14557,7 @@ INT32 MtCmdSetGpioCtrl(
 						sizeof(rSetGpioCtrl));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_INFO:DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_INFO:DBG_LVL_ERROR),
 			 "(ret = %d)\n",  ret);
 	return ret;
 }
@@ -14621,7 +14600,7 @@ INT32 MtCmdSetGpioVal(
 						sizeof(rSetGpioVal));
 	ret = chip_cmd_tx(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, ((ret != NDIS_STATUS_SUCCESS) ? DBG_LVL_ERROR:DBG_LVL_INFO),
 			 "(ret = %d)\n", ret);
 	return ret;
 }
@@ -15376,10 +15355,6 @@ error:
 #ifdef PKT_BUDGET_CTRL_SUPPORT
 INT32 MtCmdPktBudgetCtrl(struct _RTMP_ADAPTER *pAd, UINT8 bss_idx, UINT16 wcid, UCHAR type)
 {
-#ifdef MT7993_FPGA
-	/* TODO */
-	return NDIS_STATUS_SUCCESS;
-#else
 	struct cmd_msg *msg;
 	INT32 Ret = 0;
 	struct _CMD_PKT_BUDGET_CTRL_T  pbc;
@@ -15460,7 +15435,6 @@ INT32 MtCmdPktBudgetCtrl(struct _RTMP_ADAPTER *pAd, UINT8 bss_idx, UINT16 wcid, 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG,
 			 "(ret = %d)\n", Ret);
 	return Ret;
-#endif /* MT7993_FPGA */
 }
 #endif /*PKT_BUDGET_CTRL_SUPPORT*/
 
@@ -15478,6 +15452,12 @@ INT32 MtCmdHotspotInfoUpdate(RTMP_ADAPTER *pAd, MT_HOTSPOT_INFO_UPDATE_T *InfoUp
 		"skip update to cr4\n");
 		return 0;
 	}
+
+#ifdef WIFI_UNIFIED_COMMAND
+	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY))
+		return UniCmdUpdateSdoHotspotInfo(pAd, InfoUpdateT);
+#endif
+
 	os_zero_mem(&CmdHotspotInfoUpdate, sizeof(EXT_CMD_ID_HOTSPOT_INFO_UPDATE_T));
 	msg = MtAndesAllocCmdMsg(pAd, sizeof(EXT_CMD_ID_HOTSPOT_INFO_UPDATE_T));
 
@@ -16545,7 +16525,7 @@ INT SetHeraProtectionPerPpduDis(
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
 	AndesSendCmdMsg(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, Ret?DBG_LVL_INFO:DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (Ret?DBG_LVL_INFO:DBG_LVL_ERROR),
 			"(Ret = %d\n", Ret);
 #endif
 	return Ret;
@@ -16747,7 +16727,7 @@ INT SetHeraSingleNssTxEnable(
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
 	AndesSendCmdMsg(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, Ret?DBG_LVL_INFO:DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, (Ret?DBG_LVL_INFO:DBG_LVL_ERROR),
 			"(Ret = %d\n", Ret);
 
 	return Ret;
@@ -18054,23 +18034,6 @@ INT32 MtCmdIdcStateUpdate(struct _RTMP_ADAPTER *pAd)
 	ret = chip_cmd_tx(pAd, msg);
 
 error:
-#endif
-	MTWF_DBG(pAd, DBG_CAT_COEX, CATCOEX_MD, DBG_LVL_INFO,
-			 "(ret = %d)\n", ret);
-	return ret;
-}
-
-INT32 MtCmdIdcSetTxPwrLimit(struct _RTMP_ADAPTER *pAd, UINT16 maxTxPwrLimit)
-{
-	INT32 ret = 0;
-#ifdef WIFI_UNIFIED_COMMAND
-	ret = UniCmdSetIdcPwrBackoff(pAd, maxTxPwrLimit);
-#else
-	POS_COOKIE pObj = (POS_COOKIE)pAd->OS_Cookie;
-	INT32 if_idx = pObj->ioctl_if;
-	struct wifi_dev *pwdev = get_wdev_by_ioctl_idx_and_iftype(pAd, if_idx, pObj->ioctl_if_type);
-
-	ret = CmdExtCmdCfgUpdate(pAd, pwdev, CFGINFO_POWER_BACKOFF_FEATURE, &maxTxPwrLimit);
 #endif
 	MTWF_DBG(pAd, DBG_CAT_COEX, CATCOEX_MD, DBG_LVL_INFO,
 			 "(ret = %d)\n", ret);
