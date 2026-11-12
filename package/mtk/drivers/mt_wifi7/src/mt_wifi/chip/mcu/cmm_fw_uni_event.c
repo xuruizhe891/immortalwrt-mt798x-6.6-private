@@ -14,15 +14,16 @@
 	cmm_fw_uni_event.c
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v10-024: ALL_STA 六个解析入口的 StaNum 夹取(防固件可控的 u2StaNum 越过 arXxxResult[] 数组上限)
+ */
+
 #ifdef WIFI_UNIFIED_COMMAND
 #include "rt_config.h"
 #include "epcs_cmm.h"
 #include "dot11be_eht.h"
 
-/*
- * ECR 变更索引(置于版权声明之后, 与其余文件的索引位置一致):
- * - ECR-v10-024: ALL_STA 六个解析入口的 StaNum 夹取(防固件可控的 u2StaNum 越过 arXxxResult[] 数组上限)
- */
 #define MAX_EVENT_FAIL_LOOP 32
 
 VOID UniCmdResultToRsp(struct cmd_msg *msg)
