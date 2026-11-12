@@ -1723,6 +1723,12 @@ reset_tx_traffic(struct wed_entry *wed, u32 reset_type)
 	}
 #endif
 
+	/* wpdma tx driver again */
+	if (reset_wed_tx_drv(wed, WARP_RESET_IDX_MODULE)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): wed_tx_drv reset fail\n", __func__);
+		busy_cnt->reset_wed_wpdma_tx_drv++;
+	}
+
 	return ret;
 }
 
@@ -5971,6 +5977,9 @@ warp_eint_work_hw(struct wed_entry *wed, u32 status, u32 err_status)
 
 	if (err_status & (1 << WED_ERR_MON_FLD_RX_DRV_BM_DMAD_COHERENT))
 		warp_dbg(WARP_DBG_ERR, "%s(): rx drv buffer mgmt dmad coherent!\n", __func__);
+
+	if (err_status & (1 << WED_ERR_MON_FLD_TX_TKID_FREE_ALREADY_FREE))
+		warp_dbg(WARP_DBG_ERR, "%s(): tx tkid already free!\n", __func__);
 }
 
 #ifdef WARP_CPU_TRACER
