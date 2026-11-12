@@ -2257,6 +2257,15 @@ BOOLEAN ba_resrc_rec_add(
 	uint16_t mld_sta_idx = 0;
 #endif
 
+	/* ECR-v10-048: tid 是固件事件字段 prUniEventRxAddBa->ucTid 的直达实参, 上界必须在此拦住:
+	 * 它随后被用于 RecWcidArray[tid](NUM_OF_TID = 8)的索引并存入 pBAEntry->TID,
+	 * 回收路径再用 pBAEntry->TID 做同一数组下标与 1 << TID 位移. */
+	if (tid >= NUM_OF_TID) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
+			"invalid tid %u (>= %u)\n", tid, NUM_OF_TID);
+		return FALSE;
+	}
+
 	pEntry = entry_get(pAd, wcid);
 	if (!IS_VALID_ENTRY(pEntry)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
