@@ -29,8 +29,6 @@
 #ifdef CONFIG_AP_SUPPORT
 #include "rt_config.h"
 
-#define MAX_TRANSMIT_POWER 30
-
 typedef NTSTATUS (*BCN_BPCC_CMDHdlr)(RTMP_ADAPTER*, PCmdQElmt);
 
 struct MT_BCN_BPCC_CMD_TABL_T {
