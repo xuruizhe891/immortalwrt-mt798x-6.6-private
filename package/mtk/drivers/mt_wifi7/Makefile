@@ -343,7 +343,7 @@ BACKPORT_VERSION:=$(lastword $(subst /, , $(shell find $(KERNEL_BUILD_DIR) -type
 define KernelPackage/mt_wifi7
   CATEGORY:=MTK Properties
   TITLE:=MTK wifi7 AP driver
-  DEPENDS:=blkid +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_wifi_cmn +kmod-mt_osal
+  DEPENDS:=blkid +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_osal
 ifeq ($(CONFIG_MTK_CONNINFRA_APSOC),y)
   DEPENDS+=+kmod-conninfra
 endif
@@ -390,10 +390,10 @@ NOSTDINC_FLAGS += \
         -include backport/backport.h
 endif
 
-ifeq ($(CONFIG_PACKAGE_kmod-mt_wifi_cmn),y)
+# MT_WIFI_COMMON_SUPPORT 控制 mt_wifi/include/os/mt_linux.h 走"函数声明"分支而不是"宏映射"分支。
+# 声明由 wifi_osal 提供实现与导出; 该宏与 kmod-mt_wifi_cmn 是否选中无关(ECR-v10-053)。
 NOSTDINC_FLAGS += \
 	-DMT_WIFI_COMMON_SUPPORT
-endif
 
 ifneq ($(CONFIG_MTK_WIFI7_CCN34_SPLIT_MAC_SUPPORT),y)
 ifneq ($(CONFIG_MTK_WIFI7_CCN67_SPLIT_MAC_SUPPORT),y)
@@ -441,7 +441,7 @@ endef
 define KernelPackage/mt_hwifi
 	CATEGORY:=MTK Properties
 	TITLE:=MediaTek HW abstraction layer driver
-	DEPENDS:=+kmod-mt_wifi7 +kmod-mt_wifi_cmn
+	DEPENDS:=+kmod-mt_wifi7 +kmod-mt_osal
 	FILES:=$(PKG_BUILD_DIR)/wlan_hwifi/mtk_hwifi.ko
 	AUTOLOAD:=$(call AutoLoad,62,mtk_hwifi)
 	SUBMENU:=Drivers
@@ -456,7 +456,7 @@ endef
 define KernelPackage/mtk_pci
 	CATEGORY:=MTK Properties
 	TITLE:=MediaTek HWIFI PCI driver
-	DEPENDS:=kmod-mt_hwifi @MTK_HWIFI_PCI_SUPPORT +kmod-mt_wifi_cmn
+	DEPENDS:=kmod-mt_hwifi @MTK_HWIFI_PCI_SUPPORT +kmod-mt_osal
 	FILES+=$(PKG_BUILD_DIR)/wlan_hwifi/mtk_pci.ko
 	AUTOLOAD:=$(call AutoLoad,63,mtk_pci)
 	SUBMENU:=Drivers

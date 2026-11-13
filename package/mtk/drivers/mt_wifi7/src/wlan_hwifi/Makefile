@@ -21,7 +21,19 @@ ccflags-y += -Werror -Wall -g \
 	     -I$(SRC_DIR) \
 	     -I$(MTK_WIFI_MAC)/include \
 	     -I$(MTK_WIFI_MAC)/include/lib \
-	     -I$(MTK_WIFI_MAC)/include/hw_ctrl
+	     -I$(MTK_WIFI_MAC)/include/hw_ctrl \
+	     -I$(MTK_WIFI_MAC)/../wifi_osal/inc
+
+# osal 函数声明: wlan_hwifi 树引用 mt_rcu_read_lock/read_unlock、mt_synchronize_rcu、
+# mt_call_rcu、mt_idr_find/remove/alloc、mt_alloc_workqueue、mt_destroy_workqueue、
+# mt_get_online_cpus、mt_put_online_cpus、mt_init_dummy_netdev、mt_debugfs_* 共 18 个符号,
+# 这些符号的实现与导出在 wifi_osal( mt_wifi_osal.ko )。它们的声明分布在
+# wifi_osal/inc 的 mt_osal_lock.h、mt_osal_util.h、mt_osal_task.h、mt_osal_system.h、
+# mt_osal_net.h、mt_osal_fs.h、mt_osal_timer.h 七个头里; wlan_hwifi 树自身对这七个头零引用,
+# 而 "os/mt_linux.h" 在 MT_WIFI_COMMON_SUPPORT 下只声明 12 个 mt_debugfs/mt_online_cpus 族函数,
+# 不含 mt_rcu_*、mt_idr_*、mt_alloc_workqueue 三族。所以只加 -I 路径不够, 需强制引入 mt_osal.h。
+# -include 只在 wlan_hwifi 的编译单元生效, 不改源码树, 不扩大与 250613 的差异面。
+ccflags-y += -include mt_osal.h
 
 ifeq ($(WM_RAM),mobile)
 	ccflags-y += -DCONFIG_HWIFI_MOBILE_SUPPORT
