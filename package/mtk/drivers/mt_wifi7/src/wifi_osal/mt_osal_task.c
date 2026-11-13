@@ -69,11 +69,13 @@ struct workqueue_struct *mt_alloc_workqueue(const char *fmt, unsigned int flags,
 {
 	return alloc_workqueue(fmt, flags, max_active);
 }
+EXPORT_SYMBOL(mt_alloc_workqueue);
 
 void mt_destroy_workqueue(struct workqueue_struct *wq)
 {
 	return destroy_workqueue(wq);
 }
+EXPORT_SYMBOL(mt_destroy_workqueue);
 
 void mt_device_init_work(
 	void *ph_dev,

@@ -31,16 +31,19 @@ void *mt_idr_find(const struct idr *idr, unsigned long id)
 {
 	return idr_find(idr, id);
 }
+EXPORT_SYMBOL(mt_idr_find);
 
 void *mt_idr_remove(struct idr *idr, unsigned long id)
 {
 	return idr_remove(idr, id);
 }
+EXPORT_SYMBOL(mt_idr_remove);
 
 int mt_idr_alloc(struct idr *idr, void *ptr, int start, int end, gfp_t gfp)
 {
 	return idr_alloc(idr, ptr, start, end, gfp);
 }
+EXPORT_SYMBOL(mt_idr_alloc);
 
 long mt_os_str_tol(const char *str, signed char **endptr, int32_t base)
 {

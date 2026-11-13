@@ -27,6 +27,7 @@ void mt_pci_walk_bus(struct pci_bus *top,
 {
 	pci_walk_bus(top, cb, userdata);
 }
+EXPORT_SYMBOL(mt_pci_walk_bus);
 
 
 DECLARE_SUB_MODULE_INIT(mt_osal_bus_init)

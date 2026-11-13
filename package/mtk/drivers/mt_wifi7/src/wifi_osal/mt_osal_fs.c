@@ -26,11 +26,13 @@ void mt_debugfs_remove(struct dentry *dentry)
 {
 	debugfs_remove(dentry);
 }
+EXPORT_SYMBOL(mt_debugfs_remove);
 
 void mt_debugfs_remove_recursive(struct dentry *dentry)
 {
 	debugfs_remove_recursive(dentry);
 }
+EXPORT_SYMBOL(mt_debugfs_remove_recursive);
 
 struct dentry *mt_debugfs_create_file(const char *name, umode_t mode,
 				      struct dentry *parent, void *data,
@@ -38,11 +40,13 @@ struct dentry *mt_debugfs_create_file(const char *name, umode_t mode,
 {
 	return debugfs_create_file(name, mode, parent, data, fops);
 }
+EXPORT_SYMBOL(mt_debugfs_create_file);
 
 struct dentry *mt_debugfs_create_dir(const char *name, struct dentry *parent)
 {
 	return debugfs_create_dir(name, parent);
 }
+EXPORT_SYMBOL(mt_debugfs_create_dir);
 
 #if KERNEL_VERSION(5, 15, 0) > LINUX_VERSION_CODE
 struct dentry *mt_debugfs_create_devm_seqfile(struct device *dev, const char *name,
@@ -59,11 +63,13 @@ void mt_debugfs_create_devm_seqfile(struct device *dev, const char *name,
 	debugfs_create_devm_seqfile(dev, name, parent, read_fn);
 }
 #endif
+EXPORT_SYMBOL(mt_debugfs_create_devm_seqfile);
 
 struct dentry *mt_debugfs_lookup(const char *name, struct dentry *parent)
 {
 	return debugfs_lookup(name, parent);
 }
+EXPORT_SYMBOL(mt_debugfs_lookup);
 
 int mt_sysfs_create_group(
         struct kobject *kobj, const struct attribute_group *grp)

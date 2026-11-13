@@ -105,6 +105,7 @@ ktime_t mt_ktime_get(void)
 {
 	return ktime_get();
 }
+EXPORT_SYMBOL(mt_ktime_get); /* to-do: remove after logan change merged.@2024/12/25 */
 
 u64 mt_ktime_get_boottime_ns(void)
 {
@@ -114,11 +115,13 @@ u64 mt_ktime_get_boottime_ns(void)
 	return 0;
 #endif
 }
+EXPORT_SYMBOL(mt_ktime_get_boottime_ns);
 
 unsigned long mt_msecs_to_jiffies(unsigned int m)
 {
 	return msecs_to_jiffies(m);
 }
+EXPORT_SYMBOL(mt_msecs_to_jiffies);
 
 mt_os_time_t mt_os_get_time(void)
 {
