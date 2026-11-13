@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause */
 /* Copyright (C) 2024 MediaTek Inc. */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v10-048: mt_zero_mac_addr 定义移出 #ifdef CFG80211_SUPPORT(防定义与引用门控不对称, 在 CFG80211=n 构建下使 mt_osal_diag.c 的引用悬空导致 modpost 报 undefined)
+ */
+
 
 #include <linux/kernel.h>
 #include <linux/version.h>
@@ -30,6 +35,9 @@
 #include <mt_osal_cfg80211_vndr.h>
 #include <mt_osal_module.h>
 
+/* ECR-v10-048: 定义不随 CFG80211 门控, 防 CFG80211=n 时 mt_osal_diag.c 的无门控引用悬空; 符号本为通用全零 MAC 常量, 非 cfg80211 专属 */
+unsigned char mt_zero_mac_addr[MT_MAC_ADDR_LEN]  = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+
 #ifdef CFG80211_SUPPORT
 
 #ifndef AP_SETTINGS_DOT11VMBSSID_SUPPORT
@@ -37,8 +45,6 @@
 #endif
 
 #define MSEC_TO_SEC(_msec)		((_msec) / MSEC_PER_SEC)
-
-unsigned char mt_zero_mac_addr[MT_MAC_ADDR_LEN]  = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 static u16 mtk_vht_high_rate_bw80[3][4] = {
 	{292, 585, 877, 1170},
