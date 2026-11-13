@@ -2,6 +2,7 @@
 /* Copyright (C) 2024 MediaTek Inc. */
 #ifndef __MT_OSAL_TIMER_H_
 #define __MT_OSAL_TIMER_H_
+#include <linux/version.h>
 #include <linux/ktime.h>
 #include <linux/timekeeping.h>
 #include <linux/rtc.h>
