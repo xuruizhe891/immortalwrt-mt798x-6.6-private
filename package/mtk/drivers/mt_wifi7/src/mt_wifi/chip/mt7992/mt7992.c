@@ -13375,7 +13375,6 @@ static VOID mt7922_update_chip_cap(RTMP_ADAPTER *pAd)
  * 两条失败路径都必须复位 g_fgCommand 与 data_pwr_cmd_flag: 固件未响应时响应处理器不会执行,
  * 不复位会让这两个全局标志永久污染后续查询。
  */
-extern BOOLEAN g_fgCommand;
 static VOID mt7992_show_pwr_info(struct _RTMP_ADAPTER *pAd)
 {
 	struct _RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(pAd->hdev_ctrl);
