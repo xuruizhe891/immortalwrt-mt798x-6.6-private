@@ -19,6 +19,10 @@
 #include "epcs_cmm.h"
 #include "dot11be_eht.h"
 
+/*
+ * ECR 变更索引(置于版权声明之后, 与其余文件的索引位置一致):
+ * - ECR-v10-024: ALL_STA 六个解析入口的 StaNum 夹取(防固件可控的 u2StaNum 越过 arXxxResult[] 数组上限)
+ */
 #define MAX_EVENT_FAIL_LOOP 32
 
 VOID UniCmdResultToRsp(struct cmd_msg *msg)
@@ -8476,23 +8480,28 @@ VOID UniEventAllStaUnsolicitHandler(
 
 	switch (tlv->u2Tag) {
 	case UNI_EVENT_ALL_STA_TX_RATE:
-		uni_event_parse_all_sta_tx_rate(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_tx_rate(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TX_RATE_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TX_STAT:
-		uni_event_parse_all_sta_tx_stat(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_tx_stat(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TX_STAT_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TXRX_ADM_STAT:
-		uni_event_parse_all_sta_txrx_adm_stat(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_txrx_adm_stat(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TXRX_AIR_TIME:
-		uni_event_parse_all_sta_txrx_air_time(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_txrx_air_time(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TXRX_AIR_TIME_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TRX_MSDU_COUNT:
-		uni_event_parse_all_sta_trx_msdu_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_trx_msdu_count(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 	case UNI_EVENT_ALL_STA_RX_MPDU_COUNT:
 		uni_event_parse_all_sta_rx_mpdu_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
@@ -8502,7 +8511,8 @@ VOID UniEventAllStaUnsolicitHandler(
 		break;
 #if defined(TXRX_STAT_SUPPORT) || defined(TR181_SUPPORT)
 	case UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT:
-		uni_event_parse_all_sta_data_tx_retry_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_data_tx_retry_count(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 #endif /* TXRX_STAT_SUPPORT */
 
