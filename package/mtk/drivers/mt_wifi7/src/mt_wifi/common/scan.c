@@ -28,6 +28,24 @@
 #ifdef SCAN_SUPPORT
 extern UCHAR ZeroSsid[MAX_LEN_OF_SSID];
 
+#ifndef RT_CFG80211_SUPPORT
+/*
+ * ECR 变更索引:
+ * - ECR-v10-052: CFG80211DRV_OpsScanRunning 在未启用 cfg80211 时的编译单元内实现。
+ *   调用点在 scan_active_probe_disallowed(本文件 927 行起)内且无条件; 声明在
+ *   include/os/cfg80211/cfg80211extr.h:170, 而该头文件的唯一 include 点在
+ *   include/rt_config.h:317 的 #ifdef RT_CFG80211_SUPPORT 内。本仓该宏未定义, 声明不可见,
+ *   调用点撞 implicit declaration(-Werror)。实现返回 FALSE: 未启用 cfg80211 时不存在
+ *   cfg80211 扫描流程, 也无 CFG80211_CTRL 成员(rtmp.h:7178 同样在条件内), 与事实一致。
+ *   启用 cfg80211 时本实现不编译, 由 os/linux/cfg80211/cfg80211_scan.c:50 的原实现提供。
+ */
+static BOOLEAN CFG80211DRV_OpsScanRunning(VOID *pAdOrg)
+{
+	(void)pAdOrg;
+	return FALSE;
+}
+#endif /* !RT_CFG80211_SUPPORT */
+
 static inline UCHAR wdev_get_op_mode(struct wifi_dev *wdev)
 {
 	if ((wdev->wdev_type == WDEV_TYPE_STA) ||
