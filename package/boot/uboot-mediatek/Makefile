@@ -11,6 +11,10 @@ include $(INCLUDE_DIR)/u-boot.mk
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/host-build.mk
 
+# ECR 变更索引:
+# - ECR-v10-007: 新增 7230 v2 U-Boot 构建配方 (见 U-Boot/mt7988_tplink_tl-7dr7230-v2 定义段)
+# - ECR-v10-059: UBOOT_TARGETS 补 mt7988_tplink_tl-7dr7230-v2 条目恢复 Kconfig 符号生成
+
 MT7621_LOWLEVEL_PRELOADER_URL:=https://raw.githubusercontent.com/mtk-openwrt/mt7621-lowlevel-preloader/a03b07c60bf1ba4add9b671d32caa102fe948180/
 
 define Download/mt7621-stage-sram
@@ -992,6 +996,8 @@ define U-Boot/mt7988_rfb-sd
   DEPENDS:=+trusted-firmware-a-mt7988-sdmmc-comb
 endef
 
+# ECR-v10-059: UBOOT_TARGETS 补 7dr7230-v2 条目 —— DUMP 按此白名单生成 Kconfig 符号,
+# 缺行则符号不生成, .config 的 =y 被 defconfig 砍掉, u-boot 包不构建而引导产物靠缓存假成功
 UBOOT_TARGETS := \
 	mt7620_mt7530_rfb \
 	mt7620_rfb \
@@ -1069,6 +1075,7 @@ UBOOT_TARGETS := \
 	mt7988_bananapi_bpi-r4-poe-emmc \
 	mt7988_bananapi_bpi-r4-poe-sdmmc \
 	mt7988_bananapi_bpi-r4-poe-snand \
+	mt7988_tplink_tl-7dr7230-v2 \
 	mt7988_rfb-spim-nand \
 	mt7988_rfb-snand \
 	mt7988_rfb-nor \
