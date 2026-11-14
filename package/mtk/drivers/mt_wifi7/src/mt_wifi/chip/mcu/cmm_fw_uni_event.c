@@ -14,15 +14,16 @@
 	cmm_fw_uni_event.c
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v10-024: ALL_STA 六个解析入口的 StaNum 夹取(防固件可控的 u2StaNum 越过 arXxxResult[] 数组上限)
+ */
+
 #ifdef WIFI_UNIFIED_COMMAND
 #include "rt_config.h"
 #include "epcs_cmm.h"
 #include "dot11be_eht.h"
 
-/*
- * ECR 变更索引(置于版权声明之后, 与其余文件的索引位置一致):
- * - ECR-v10-024: ALL_STA 六个解析入口的 StaNum 夹取(防固件可控的 u2StaNum 越过 arXxxResult[] 数组上限)
- */
 #define MAX_EVENT_FAIL_LOOP 32
 
 VOID UniCmdResultToRsp(struct cmd_msg *msg)
@@ -142,6 +143,11 @@ VOID UniCmdStaRecRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 			/* CMD / Event WCID is HW View */
 			UINT_16 hw_wcid = StaRecCfg->u2WlanIdx;
 			MAC_TABLE_ENTRY *pEntry = entry_get(pAd, hw_wcid);
+
+			/* ECR-v10-024: hw_wcid 由固件给, entry_get 只算地址不解引用;
+			 * 但后面的 pEntry->sta_rec_valid 赋值会写越界内存, 所以在此先拦. */
+			if (!IS_WCID_VALID(pAd, hw_wcid))
+				return;
 
 #ifdef SW_CONNECT_SUPPORT
 			if (hc_is_sw_sta_enable(pAd)) {
@@ -2830,6 +2836,19 @@ VOID uni_event_rro_del_chk(
 	if (hc_init_rro_addr_elem_by_seid(ad, prUniEventRRODelChk->u2Seid))
 		RTMP_FREE_RRO_SETBL(ad, prUniEventRRODelChk->u2Seid);
 
+	/* ECR-v10-024: ucTid 由固件给, 直接用作 RecWcidArray(NUM_OF_TID) 下标. */
+	if (prUniEventRRODelChk->ucTid >= NUM_OF_TID) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
+			"invalid Tid %d\n", prUniEventRRODelChk->ucTid);
+		return;
+	}
+
+	/* ECR-v10-024: u2MldId 由固件给, 越界时后面的 IS_VALID_ENTRY 判不出. */
+	if (!IS_WCID_VALID(ad, prUniEventRRODelChk->u2MldId)) {
+		reclaim_ba_rec_session_by_seid(ad, prUniEventRRODelChk->u2Seid, prUniEventRRODelChk->ucTid);
+		return;
+	}
+
 	pEntry = entry_get(ad, prUniEventRRODelChk->u2MldId);
 
 	if (!IS_VALID_ENTRY(pEntry)) {
@@ -3014,6 +3033,10 @@ VOID uni_event_mlr_fsm_update(
 
 	/* Only support mlr mode v2 */
 	if (prUniEventMlrFsmUpdate->ucMlrMode != MLR_MODE_MLR_V2)
+		return;
+
+	/* ECR-v10-024: u2WlanIdx 由固件给, 越界时后面的 pEntry->Sst 读越界内存. */
+	if (!IS_WCID_VALID(pAd, prUniEventMlrFsmUpdate->u2WlanIdx))
 		return;
 
 	pEntry = entry_get(pAd, prUniEventMlrFsmUpdate->u2WlanIdx);
@@ -3884,6 +3907,11 @@ static VOID UniEventGBand256QamProbeResult(RTMP_ADAPTER *pAd,
 	if (Data != NULL) {
 		pResult = (struct UNI_EVENT_RA_G_BAND_256QAM_PROBE_RESULT_T *)(Data);
 		u2WlanIdx = WCID_GET_H_L(pResult->u1WlanIdxHnVer, pResult->u1WlanIdxL);
+
+		/* ECR-v10-024: 编号由固件拼装, 越界时 IS_ENTRY_NONE 判的是越界内存里的值. */
+		if (!IS_WCID_VALID(pAd, u2WlanIdx))
+			return;
+
 		pEntry = entry_get(pAd, u2WlanIdx);
 
 		if (IS_ENTRY_NONE(pEntry)) {
@@ -4032,6 +4060,10 @@ static VOID UniEventGetRuRaInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	u2RuIdx	    = CmdRuRaInfo->u2RuIdx;
 	u2Direction = CmdRuRaInfo->u2Direction;
 	u2DumpGroup = CmdRuRaInfo->u2DumpGroup;
+
+	/* ECR-v10-024: u2WlanIdx 由固件给, 越界时 MaxHTPhyMode 读越界内存. */
+	if (!IS_WCID_VALID(pAd, u2WlanIdx))
+		return;
 
 	pEntry = entry_get(pAd, u2WlanIdx);
 	u1MaxBw = pEntry->MaxHTPhyMode.field.BW;
@@ -5806,6 +5838,10 @@ static void UniEventLocDone(
 		"ucSeqNum=%hhd\n", locDone->ucSeqNum);
 
 	/* get pEntry */
+	/* ECR-v10-024: wcid 来自事件头, 越界时 entry_get 仍返回非空地址, 那句 if (!pEntry) 判不出. */
+	if (!IS_WCID_VALID(pAd, wcid))
+		return;
+
 	pEntry = entry_get(pAd, wcid);
 	if (!pEntry) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -7700,7 +7736,8 @@ static VOID uni_event_parse_all_sta_tx_rate(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TX_RATE_T *)Data;
 
-	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
+	/* ECR-v10-024: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
+	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx);
 		if (pEntry && pEntry->wdev &&  IS_ENTRY_CLIENT(pEntry) && pEntry->Sst == SST_ASSOC) {
 			/*For TX rate*/
@@ -7908,7 +7945,8 @@ static VOID uni_event_parse_all_sta_txrx_adm_stat(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TXRX_ADM_STAT_T *)Data;
 
-	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
+	/* ECR-v10-024: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
+	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) ||
@@ -8031,7 +8069,8 @@ static VOID uni_event_parse_all_sta_txrx_air_time(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TXRX_AIR_TIME_T *)Data;
 
-	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
+	/* ECR-v10-024: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
+	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx);
 		if (pEntry && pEntry->wdev &&  IS_ENTRY_CLIENT(pEntry) && pEntry->Sst == SST_ASSOC) {
 			for (k = 0; k < 4; k++) {
@@ -8085,7 +8124,8 @@ static VOID uni_event_parse_all_sta_trx_msdu_count(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_T *)Data;
 
-	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
+	/* ECR-v10-024: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
+	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)
@@ -8280,6 +8320,9 @@ static VOID uni_event_parse_all_sta_rx_mpdu_count(
 	prEventResult = (struct UNI_EVENT_ALL_STA_RX_MPDU_COUNT_T *)Data;
 
 	for (Idx = 0; Idx < StaNum; Idx++) {
+		/* ECR-v10-024: 逐条拦截越界编号. */
+		if (!IS_WCID_VALID(pAd, prEventResult->rRxMpduCountResult[Idx].u2WlanIdx))
+			continue;
 		pEntry = entry_get(pAd, prEventResult->rRxMpduCountResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)
@@ -8413,7 +8456,8 @@ static VOID uni_event_parse_all_sta_data_tx_retry_count(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_T *)Data;
 
-	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
+	/* ECR-v10-024: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
+	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)) && pEntry->Sst == SST_ASSOC) {
@@ -8504,7 +8548,8 @@ VOID UniEventAllStaUnsolicitHandler(
 			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 	case UNI_EVENT_ALL_STA_RX_MPDU_COUNT:
-		uni_event_parse_all_sta_rx_mpdu_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_rx_mpdu_count(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_RX_MPDU_COUNT_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 	case UNI_EVENT_ALL_STA_TX_STAT_MODE:
 		uni_event_parse_all_sta_tx_stat_mode(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
