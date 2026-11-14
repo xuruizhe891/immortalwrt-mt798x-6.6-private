@@ -96,6 +96,18 @@ include $(TOP_DIR)/mk/obj/dvt.mk
 include $(TOP_DIR)/mk/obj/profiles.mk
 
 ccflags-y += $(WFLAGS)
+# ECR-v10-056: 恢复基线提交 1e976b57f8 就存在的七行 -Wno-error 豁免。
+# 20250613 覆盖式迁移(33c57a0a8d)换用 MTK 原版 Kbuild 入口时把它们冲掉,
+# 而 config.mk 的 -Werror 与内核 -Wimplicit-fallthrough 仍在,
+# 于是 bn_lib.c 的 Duff's device 贯穿写法首次升为错误。
+# 恢复整组而非只补 implicit-fallthrough: 其余六项同类警告在本工具链下同样会阻塞。
+ccflags-y += -Wno-error=misleading-indentation
+ccflags-y += -Wno-error=attribute-warning
+ccflags-y += -Wno-error=enum-conversion
+ccflags-y += -Wno-error=enum-int-mismatch
+ccflags-y += -Wno-error=cast-function-type
+ccflags-y += -Wno-error=implicit-fallthrough
+ccflags-y += -Wno-error=discarded-qualifiers
 # ECR-v10.0-012
 ccflags-y += -Wno-error=unused-result
 ifeq ($(CONFIG_CFG80211_SUPPORT),y)
