@@ -13,26 +13,29 @@ PKG_SOURCE_URL:=
 PKG_BUILD_DIR:=$(KERNEL_BUILD_DIR)/$(PKG_NAME)
 
 # ==============================================================================
-# 本包的编译接线: 一棵源码树, 两个 Kbuild 入口, 一个 OpenWrt 包.
+# 本包的编译配置: 一棵源码树, 四个 Kbuild 入口, 一个 OpenWrt 包.
 #
-# src/ 下有五个子目录, 参与编译的入口只有两个:
-#   src/mt_wifi_ap/   第一个入口, 产出 mt_wifi.ko. 它靠 TOP_DIR := ../mt_wifi
-#                     把 src/mt_wifi/ 的全部源码 include 进 obj 列表.
-#   src/wlan_hwifi/   第二个入口, 产出 mtk_hwifi.ko / mtk_pci.ko / mtk_wed.ko /
-#                     connac_if.ko / 各芯片 ko 与 dbg ko.
-# 不参与编译的: src/mt_wifi/ (无顶层 Makefile, 由 mt_wifi_ap 带入),
-#   src/bin/ (固件二进制库), src/warp_driver/ (无顶层 Makefile, warp 由 ../warp 包编译).
+# src/ 下参与编译的四个入口与产物:
+#   src/mt_wifi_ap/       第一个入口, 产出 mt_wifi.ko. 它靠 TOP_DIR := ../mt_wifi
+#                         把 src/mt_wifi/ 的全部源码 include 进 obj 列表.
+#   src/wlan_hwifi/       第二个入口, 产出 mtk_hwifi.ko / mtk_pci.ko / mtk_wed.ko /
+#                         connac_if.ko / 各芯片 ko 与 dbg ko.
+#   src/wifi_osal/        第三个入口, 产出 mt_wifi_osal.ko (20250613 的 OS 抽象层).
+#   src/warp_driver/warp/ 第四个入口, 产出 mtk_warp.ko 与 WOCPU 三件 bin
+#                         (20250613 树内副本, 独立 warp 包退出扫描).
+# 不参与编译的: src/mt_wifi/ (无顶层 Makefile, 由 mt_wifi_ap 带入), src/bin/ (固件二进制库).
 #
 # 上游形态是 mt_wifi7 与 mt_hwifi 两个包共用一个 PKG_BUILD_DIR (靠
 # mt_hwifi 的 WIFI_DRIVER_NAME 写成 mt_wifi7, 以及 .no_autorebuild 复用
 # Prepare). 本仓库把 tarball 展开成 src/ 后 PKG_SOURCE 为空, 两个包的
 # PKG_BUILD_DIR 因 WIFI_DRIVER_NAME 取值不同而分裂成两个目录, 磁盘上出现
-# 两棵内容相同的树, 跨目录符号依赖随之出现. 本改动把两个包合并成一个包,
-# 恢复上游形态: 只有一个构建目录, 一次 Build/Compile 顺序编两个入口.
+# 两棵内容相同的树, 跨目录符号依赖随之出现. ECR-v10-046 把两个包合并成
+# 一个包, 恢复上游形态: 只有一个构建目录, 一次 Build/Compile 顺序执行全部入口.
 #
-# 源码不动, src/ 不复制, src/ 不删除. 只改本文件的编译接线与 config.in.
+# 源码不动, src/ 不复制, src/ 不删除. 只改本文件的编译配置与 config.in.
 # 机制说明见同目录 AGENTS.md; 符号依赖的取证方法见 AGENTS.md 第 3 节.
-# 变更编号: ECR-v10-046 (wlan_hwifi 编译树从 ../mt_hwifi 迁入本包, 连串改动单一编号)
+# 变更编号: ECR-v10-046 (wlan_hwifi 迁入), ECR-v10-047 (wifi_osal 第三条 M=),
+#           ECR-v10-053 (mt_wifi_cmn 停用与 osal 头路径引入), ECR-v10-057 (warp 第四条 M=)
 # ==============================================================================
 
 PKG_KCONFIG:= \
@@ -963,31 +966,34 @@ endif
 endif
 endef
 
-# 一个 Build/Compile 顺序执行四条 Kbuild M=, 顺序固定: 先 wifi_osal, 再 mt_wifi_ap, 再 wlan_hwifi, 最后 warp.
-# 第四条 warp 与前三条没有符号依赖: warp 引用的是内核侧 mediatek_hnat 的符号(全局 PKG_SYMVERS_DIR 覆盖),
-# 不引用 mt_wifi/osal/wlan_hwifi 的导出, 前三条也不引用 warp 的, 所以它只带全局 symvers 段, 放在末尾.
+# 一个 Build/Compile 顺序执行四条 Kbuild M=, 顺序固定: 先 wifi_osal, 再 mt_wifi_ap, 再 warp, 最后 wlan_hwifi.
+# 依赖方向(2026-11-14 modpost 实测取证): wlan_hwifi 的 mtk_wed.ko 引用 warp 的导出(warp_register_client 族
+# 共 25 个函数), 因此 warp 必须先于 wlan_hwifi 编译, 由后者的 KBUILD_EXTRA_SYMBOLS 带前者的 Module.symvers;
+# warp 只引用内核侧 mediatek_hnat 的符号(全局 PKG_SYMVERS_DIR 覆盖), 不引用 mt_wifi/osal/wlan_hwifi 的导出.
 #
-# 为什么要三条: 覆盖后 mt_wifi 树对 osal 符号有 160 个引用(Linux 分支口径), 这些符号在 mt_wifi 树内
-# 既无函数体也无 static inline 实现, 只能由 wifi_osal 提供; wlan_hwifi 同理。
+# 为什么要四条: 覆盖后 mt_wifi 树对 osal 符号有 160 个引用(Linux 分支口径), 这些符号在 mt_wifi 树内
+# 既无函数体也无 static inline 实现, 只能由 wifi_osal 提供; wlan_hwifi 同理; warp 独立成条是
+# ECR-v10-057 把 warp 驱动迁入本包的结果(源码 src/warp_driver/warp, 与 250613 零差异副本).
 #
-# 第一条(wifi_osal)与第三条(wlan_hwifi)的 KBUILD_EXTRA_SYMBOLS 必须显式带前序 M= 目录的
+# 第二条(mt_wifi_ap)与第四条(wlan_hwifi)的 KBUILD_EXTRA_SYMBOLS 必须显式带前序 M= 目录的
 # Module.symvers 字面路径:
-#   (1) 依赖方向单向: osal 不引用 mt_wifi/wlan_hwifi 的符号, mt_wifi 与 wlan_hwifi 引用 osal 的;
+#   (1) 依赖方向: osal 不引用其余入口的符号; mt_wifi 与 wlan_hwifi 引用 osal 的; wlan_hwifi 还引用
+#       mt_wifi_ap 与 warp 的; warp 不引用前三条的;
 #   (2) recipe 整段一次性展开, $(wildcard) 看不到同一 recipe 前一行刚产出的文件,
 #       因此这些路径必须是字面值, 不能包 $(wildcard);
 #   (3) 前半段 $(wildcard $(PKG_SYMVERS_DIR)/*.symvers) 必须保留, 那是
 #       KERNEL_MAKE_FLAGS 注入的全局符号目录, 覆盖掉会丢掉其余包的 symvers;
 #   (4) 命令行变量覆盖 M= 目录内 Makefile 的同名 +=, 这里是完整清单而非追加.
 #
-# 第二、三条的 glob 需 filter-out 本包自己的 mt_wifi7.symvers(2026-11-14 第五轮实测):
+# 第二、四条的 glob 需 filter-out 本包自己的 mt_wifi7.symvers(2026-11-14 第五轮实测):
 #   collect_module_symvers 是 Hooks/Compile/Post, 每次编译成功后把四个 M= 子目录的
-#   Module.symvers 合并写进 PKG_SYMVERS_DIR/mt_wifi7.symvers(243 行, 含 wifi_osal 的 179 条).
-#   此后每一轮的 glob 都带上这 243 行, 再叠加字面的 wifi_osal/mt_wifi_ap Module.symvers,
+#   Module.symvers 合并写进 PKG_SYMVERS_DIR/mt_wifi7.symvers.
+#   此后每一轮的 glob 都带上这份收集文件, 再叠加字面路径指向的同一份 Module.symvers,
 #   modpost 对同一符号读到两遍, 报 exported twice 并使 modpost 失败.
-#   剔除的只是本包自己的收集文件(其内容已由两条字面路径覆盖), 其余包的 symvers 一个不少.
-#   第四条 warp 不带任何字面路径, glob 单次读入无重复, 保持原样.
+#   剔除的只是本包自己的收集文件(其内容已由字面路径覆盖), 其余包的 symvers 一个不少.
+#   第三条 warp 不带任何字面路径, glob 单次读入无重复, 保持原样.
 #
-# 第二、三条 M= 不传 NOSTDINC_FLAGS: 与 ../mt_hwifi/Makefile 原来的写法一致.
+# 第二、四条 M= 不传 NOSTDINC_FLAGS: 与 ../mt_hwifi/Makefile 原来的写法一致.
 #   NOSTDINC_FLAGS 是 cfg80211 backport 的头文件与 -nostdinc 开关, 这两条入口
 #   不使用 backport. 当前 cfg80211 未启用时传了也是空; 一旦启用, 传入的
 #   -nostdinc 与 -include backport/backport.h 会给它们引入不必要的编译前提.
@@ -1011,18 +1017,18 @@ define Build/Compile
 		modules
 	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
 		$(KERNEL_MAKE_FLAGS) \
-		KBUILD_EXTRA_SYMBOLS="$(filter-out $(PKG_SYMVERS_DIR)/mt_wifi7.symvers,$(wildcard $(PKG_SYMVERS_DIR)/*.symvers)) $(PKG_BUILD_DIR)/wifi_osal/Module.symvers $(PKG_BUILD_DIR)/mt_wifi_ap/Module.symvers" \
-		M="$(PKG_BUILD_DIR)/wlan_hwifi" \
-		LINUX_DIR="$(KERNEL_BUILD_DIR)" \
-		$(MTK_HWIFI_C_FLAGS) \
-	 	KCFLAGS="$(KCFLAGS)" \
-		modules
-	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
-		$(KERNEL_MAKE_FLAGS) \
 		KBUILD_EXTRA_SYMBOLS="$(wildcard $(PKG_SYMVERS_DIR)/*.symvers)" \
 		M="$(PKG_BUILD_DIR)/warp_driver/warp" \
 		LINUX_DIR="$(KERNEL_BUILD_DIR)" \
 		$(foreach c, $(WARP_PKG_KCONFIG),$(if $(CONFIG_$c),CONFIG_$(c)=$(CONFIG_$(c)))) \
+	 	KCFLAGS="$(KCFLAGS)" \
+		modules
+	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
+		$(KERNEL_MAKE_FLAGS) \
+		KBUILD_EXTRA_SYMBOLS="$(filter-out $(PKG_SYMVERS_DIR)/mt_wifi7.symvers,$(wildcard $(PKG_SYMVERS_DIR)/*.symvers)) $(PKG_BUILD_DIR)/wifi_osal/Module.symvers $(PKG_BUILD_DIR)/mt_wifi_ap/Module.symvers $(PKG_BUILD_DIR)/warp_driver/warp/Module.symvers" \
+		M="$(PKG_BUILD_DIR)/wlan_hwifi" \
+		LINUX_DIR="$(KERNEL_BUILD_DIR)" \
+		$(MTK_HWIFI_C_FLAGS) \
 	 	KCFLAGS="$(KCFLAGS)" \
 		modules
 	touch $(PKG_BUILD_DIR)/.no_autorebuild
