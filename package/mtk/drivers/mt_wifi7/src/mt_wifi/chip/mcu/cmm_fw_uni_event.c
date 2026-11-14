@@ -17,6 +17,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v10-024: ALL_STA 六个解析入口的 StaNum 夹取(防固件可控的 u2StaNum 越过 arXxxResult[] 数组上限)
+ * - ECR-v10-069: CSI handler 取 band 适配器后补判空; uni_event_rro_status 入口补 ucTid 范围校验
  */
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -2756,6 +2757,14 @@ void uni_event_rro_status(
 		return;
 	}
 
+	/* ECR-v10-069: tid 由固件给, 直接用作 RecWcidArray(NUM_OF_TID = 8) 下标.
+	 * 与 2840 行同族: 那一处在 uni_event_rro_del_chk 内已有校验, 本函数是独立入口, 需自己判. */
+	if (tid >= NUM_OF_TID) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
+			"invalid tid(=%d)\n", tid);
+		return;
+	}
+
 	pEntry = entry_get(ad, wcid);
 	idx = pEntry->ba_info.RecWcidArray[tid];
 
@@ -5383,6 +5392,16 @@ VOID UniEventCSIHandler(
 	}
 
 	pAd = physical_device_get_mac_adapter_by_band(physical_dev, pEventHdr->band_idx);
+
+	/* ECR-v10-069: band_idx 校验只挡住大于 BAND2 的值, 但取适配器仍可能返回空
+	 * (该 band 的适配器尚未注册或已下线). 原实现在这里不判空, 直接把 NULL 传给
+	 * UniEventCSIDataProc, 后者第一句 prCSIInfo = &pAd->rCSIInfo 即解引用, 必然崩溃.
+	 * 与同文件其他 handler 的形态一致: 为空打一条错误日志并丢弃该事件(CSI 是统计类, 不影响状态机). */
+	if (pAd == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CSI, DBG_LVL_ERROR,
+			"pAd null, band idx = %d\n", pEventHdr->band_idx);
+		return;
+	}
 
 	tags_len = Length - fixed_len;
 	tag = pData + fixed_len;
