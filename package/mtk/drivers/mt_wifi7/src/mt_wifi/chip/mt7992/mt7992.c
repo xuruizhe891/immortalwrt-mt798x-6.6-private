@@ -16,6 +16,7 @@
  * - ECR-v10-028: MT7992 频段校准表 660 改 5660 频率单位错误修复
  * - ECR-v10-029: MT7992 SKU 识别策略固化为 BE7200 规避硬件 strap 波动
  * - ECR-v10-030: show_pwr_info 固件查询实现并将 ret 拆 INT32/ULONG 消除超时误报
+ * - ECR-v10-067: CCK 速率统计分支补索引取值范围注释(判据订正落档, 无逻辑改动)
  */
 
 #ifdef MT7992
@@ -13186,6 +13187,13 @@ static INT32 mt7992_trans_rxd_into_rxblk(
 
 		switch (rx_mode) {
 		case MODE_CCK:
+			/* ECR-v10-067: 本分支索引取值范围的结论, 防后续会话重复判成越界写
+			 * (2026-08-10 报告曾判"低 2 位为 0 时索引 259 越界", 已被 C 程序实证推翻).
+			 * 上一步 rx_rate &= BITS(0,2) 把 rx_rate 限制在 0 至 7, 外层守卫再挡掉 7, 所以实取 0 至 6.
+			 * (rx_rate & BITS(0,1)) - 1 在低 2 位为 0 时按 uint32_t 无符号回绕成 0xFFFFFFFF,
+			 * 再加 4 回绕成 3; 其余取值 1 至 3 得 0 至 2, 加上偏移 4 后为 4 至 6.
+			 * 因此四个下标表达式全部落在 cck[7](include/tr.h:357) 内.
+			 * BIT2 定义在 include/rtmp_comm.h:126, 值 4; 与 none_type.h 的参数化 BIT(n) 不同源. */
 			rx_rate = rx_rate & BITS(0, 2);
 
 			if (rx_rate < ARRAY_SIZE(mpdu_cnt->cck)) {
