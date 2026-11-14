@@ -34,6 +34,10 @@
 #include "mtk_pci_dma.h"
 #include "chips.h"
 
+#ifdef CONFIG_HWIFI_ARCH_NEW_FWDL
+#include "mac_if.h"
+#endif
+
 static void
 pci_device_dump(const struct pci_device_id *id)
 {
@@ -88,6 +92,9 @@ pci_probe(struct pci_dev *pdev,
 	struct mtk_bus_cfg *bus_cfg = &chip->drv->bus_cfg;
 	struct pci_chip_profile *p = (struct pci_chip_profile *)bus_cfg->profile;
 	void __iomem * const *iomap = NULL;
+#ifdef CONFIG_HWIFI_ARCH_NEW_FWDL
+	struct mtk_hw_dev *dev;
+#endif
 
 	ret = pcim_enable_device(pdev);
 	if (ret)
@@ -162,6 +169,11 @@ pci_probe(struct pci_dev *pdev,
 		goto err;
 
 	pci_device_dump(id);
+
+#ifdef CONFIG_HWIFI_ARCH_NEW_FWDL
+	dev = to_hw_dev(trans);
+	mtk_interface_auto_fwdl(dev);
+#endif
 	return 0;
 err:
 	if (trans)

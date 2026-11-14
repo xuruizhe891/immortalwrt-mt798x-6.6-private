@@ -31,6 +31,7 @@
 
 #include <linux/kernel.h>
 #include <linux/module.h>
+#if 0
 #include "mt7915_coda/bn0_wf_mib_top.h"
 #include "mt7915_coda/bn1_wf_mib_top.h"
 #include "mt7915_coda/wf_wtblon_top.h"
@@ -39,6 +40,7 @@
 #include "mt7915_coda/bn0_wf_agg_top.h"
 #include "mt7915_coda/bn1_wf_agg_top.h"
 #include "mt7915_coda/wf_uwtbl_top.h"
+#endif
 #include "mt7993_coda/mt7993_dbg.h"
 #include "mt7993_coda/wf_rro_top.h"
 #include "core.h"
@@ -53,6 +55,16 @@
 #include <bus/mtk_pci_dma.h>
 #endif
 
+static struct mtk_hw_dev *
+seqfile_to_dev(struct seq_file *s)
+{
+	void *trans = dev_get_drvdata(s->private);
+	struct mtk_hw_dev *dev = to_hw_dev(trans);
+
+	return dev;
+}
+
+#if 0
 static char *rmac_info_type_str[] = {
 	"TXS",
 	"RXV",
@@ -68,15 +80,6 @@ static char *rxd_pkt_type_str(int pkt_type)
 		return rmac_info_type_str[pkt_type];
 	else
 		return rmac_info_type_str[5];
-}
-
-static struct mtk_hw_dev *
-seqfile_to_dev(struct seq_file *s)
-{
-	void *trans = dev_get_drvdata(s->private);
-	struct mtk_hw_dev *dev = to_hw_dev(trans);
-
-	return dev;
 }
 
 static void
@@ -1109,243 +1112,6 @@ static void dump_ple_txd(struct mtk_hw_dev *dev, int fid)
 
 	mt7993_dump_txd_info(dev, (u32 *)&data[0]);
 }
-
-#ifdef CONFIG_HWIFI_DBG_ISR
-static char *legacy_ring_bit_info[MT7993_MAX_BUS_NUM][MT7993_LEGACY_MAX_BIT_NUM] = {
-	/* bus_idx 0: pcie 0 */
-	[0] = {
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_16_SHFT] =
-			"T16:FWDL",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_17_SHFT] =
-			"T17:Cmd(H2WM)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_18_SHFT] =
-			"T18:TXD0(H2WA)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_19_SHFT] =
-			"T19:TXD1(H2WA)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_20_SHFT] =
-			"T20:Cmd(H2WA)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_0_SHFT] =
-			"R0:Event(WM2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_1_SHFT] =
-			"R1:Event(WA2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_2_SHFT] =
-			"R2:TxDone0(WA2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_3_SHFT] =
-			"R3:TxDone1(WA2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_4_SHFT] =
-			"R4:Data0(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_5_SHFT] =
-			"R5:Data1(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_6_SHFT] =
-			"R6:BUF1(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_7_SHFT] =
-			"R7:TxDone1(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_8_SHFT] =
-			"R8:BUF0(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_9_SHFT] =
-			"R9:TxDone0(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_10_SHFT] =
-			"R10:MSDU_PG0(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_11_SHFT] =
-			"R11:MSDU_PG1(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_12_SHFT] =
-			"R12:MSDU_PG2(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_wf_rro_irq_sts_SHFT] =
-			"IND:IND_CMD(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_0_SHFT] =
-			"T0",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_1_SHFT] =
-			"T1",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_2_SHFT] =
-			"T2",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_3_SHFT] =
-			"T3",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_4_SHFT] =
-			"T4",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_5_SHFT] =
-			"T5",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_6_SHFT] =
-			"T6",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_coherent_int_sts_SHFT] =
-			"rx_coherent_int_sts",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_coherent_int_sts_SHFT] =
-			"tx_coherent_int_sts",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_subsys_int_sts_SHFT] =
-			"subsys_int_sts",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_mcu2host_sw_int_sts_SHFT] =
-			"mcu2host_sw_int_sts",
-		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_15_SHFT] =
-			"T15",
-		[24] =
-			"wpdma2host_err_int_sts"
-	},
-	/* bus_idx 1: pcie 1 */
-	[1] = {
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_21_SHFT] =
-			"T21:TXD2(H2WA)",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_22_SHFT] =
-			"T22:TXD?(H2WA)",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_3_SHFT] =
-			"R3:TxDone1(WA2H)",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_4_SHFT] =
-			"R4",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_5_SHFT] =
-			"R5:Data1(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_7_SHFT] =
-			"R7:TxDone1(MAC2H)",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_7_SHFT] =
-			"T7",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_8_SHFT] =
-			"T8",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_9_SHFT] =
-			"T9",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_10_SHFT] =
-			"T10",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_11_SHFT] =
-			"T11",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_12_SHFT] =
-			"T12",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_13_SHFT] =
-			"T13",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_14_SHFT] =
-			"T14",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_8_SHFT] =
-			"R8",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_9_SHFT] =
-			"R9",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_10_SHFT] =
-			"R10",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_11_SHFT] =
-			"R11",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_12_SHFT] =
-			"R12",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_19_SHFT] =
-			"T19",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_coherent_int_sts_SHFT] =
-			"rx_coherent_int_sts",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_coherent_int_sts_SHFT] =
-			"tx_coherent_int_sts",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_wpdma2host_err_int_sts_SHFT] =
-			"wpdma2host_err_int_sts",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_subsys_int_sts_SHFT] =
-			"subsys_int_sts",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_mcu2host_sw_int_sts_SHFT] =
-			"mcu2host_sw_int_sts",
-		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_13_SHFT] =
-			"R13"
-	}
-};
-
-static char *rss_ring_bit_info[MT7993_MAX_BUS_NUM][MT7993_RSS_MAX_BIT_NUM] = {
-	[0] = {
-		[WF_WFDMA_HOST_DMA0_RSS_AP_INT_STA_rss_ap_int_sts_0_SHFT] =
-			"rss_ap_int_sts_0",
-		[WF_WFDMA_HOST_DMA0_RSS_AP_INT_STA_rss_ap_int_sts_1_SHFT] =
-			"rss_ap_int_sts_1",
-		[WF_WFDMA_HOST_DMA0_RSS_AP_INT_STA_rss_ap_int_sts_2_SHFT] =
-			"rss_ap_int_sts_2",
-		[WF_WFDMA_HOST_DMA0_RSS_AP_INT_STA_rss_ap_int_sts_3_SHFT] =
-			"rss_ap_int_sts_3"
-	}
-};
-
-static int
-mt7993_show_isr_info(struct mtk_bus_trans *trans, u8 bus_id)
-{
-	struct pci_trans *ptrans = to_pci_trans(trans);
-	struct mtk_hw_dev *dev = to_hw_dev(trans);
-	u32 len = 0;
-	int ret;
-	int i;
-	char buf[MAX_BUF_LEN] = {0};
-	char *bit_ring;
-
-	pr_info("\n=============bus %u (pcie %u)=============\n", bus_id, bus_id);
-
-	switch (dev->irq_type) {
-	case PCI_IRQ_LEGACY:
-		pr_info("IRQ type: INTx\n");
-		break;
-	case PCI_IRQ_MSI:
-		pr_info("IRQ type: MSI\n");
-		break;
-	default:
-		pr_info("IRQ type: other\n");
-		break;
-	}
-
-	for (i = 0; i < dev->vec_num; i++) {
-		ret = snprintf(buf + len, sizeof(buf) - len, "%d ", ptrans->vec_data[i].irq);
-
-		if (ret < 0) {
-			dev_err(dev->dev, "%s(): snprintf error\n", __func__);
-			return -EIO;
-		}
-
-		if (ret > (sizeof(buf) - len - 1)) {
-			dev_err(dev->dev, "%s(): MAX_BUF_LEN size error: %zu\n", __func__,
-				ret - (sizeof(buf) - len - 1));
-			return -EOVERFLOW;
-		}
-
-		len = strlen(buf);
-	}
-	pr_info("IRQ number: %s\n", buf);
-
-	pr_info("interrupt status:\n");
-	pr_info("  Legacy: 0x%08x\n",
-		bus_read(trans, ptrans->int_mask_map[LEGACY_IDX].int_sts_addr));
-
-	if (dev->rss_enable)
-		pr_info("  RSS: 0x%08x\n",
-			bus_read(trans, ptrans->int_mask_map[RSS_IDX].int_sts_addr));
-
-	pr_info("interrupt mask:\n");
-	pr_info("  Legacy: 0x%08x\n",
-		bus_read(trans, ptrans->int_mask_map[LEGACY_IDX].int_ena_addr));
-
-	if (dev->rss_enable)
-		pr_info("  RSS: 0x%08x\n",
-			bus_read(trans, ptrans->int_mask_map[RSS_IDX].int_ena_addr));
-
-	pr_info("%25s%15s\n", "name", "counter");
-	pr_info("========================================\n");
-	pr_info("%25s%15d\n\n", "total IRQ received",
-		atomic_read(&trans->bus_dbg.irq_cnt));
-	atomic_set(&trans->bus_dbg.irq_cnt, 0);
-
-	if (!trans->bus_dbg.legacy_ring_irq_cnt) {
-		dev_err(dev->dev, "%s(): null pointer: legacy_ring_irq_cnt\n", __func__);
-		return -EINVAL;
-	}
-
-	for (i = 0; i < MT7993_LEGACY_MAX_BIT_NUM; i++) {
-		bit_ring = legacy_ring_bit_info[bus_id][i];
-
-		if (!bit_ring)
-			continue;
-
-		pr_info("%25s%15d\n", bit_ring,
-			atomic_read(&trans->bus_dbg.legacy_ring_irq_cnt[i]));
-		atomic_set(&trans->bus_dbg.legacy_ring_irq_cnt[i], 0);
-	}
-
-	if (trans->bus_dbg.rss_ring_irq_cnt) {
-		for (i = 0; i < MT7993_RSS_MAX_BIT_NUM; i++) {
-			bit_ring = rss_ring_bit_info[bus_id][i];
-
-			if (!bit_ring)
-				continue;
-
-			pr_info("%25s%15d\n", bit_ring,
-				atomic_read(&trans->bus_dbg.rss_ring_irq_cnt[i]));
-			atomic_set(&trans->bus_dbg.rss_ring_irq_cnt[i], 0);
-		}
-	}
-
-	return 0;
-}
-#endif
 
 static int
 mt7993_show_ple_info(struct seq_file *s, void *data)
@@ -2993,7 +2759,6 @@ mt7993_dump_wtbl_info(struct seq_file *s, void *data)
 static int
 mtk_eeprom_debugfs(struct seq_file *s, void *data)
 {
-#ifdef HW_DBG
 	void *trans = dev_get_drvdata(s->private);
 	struct mtk_hw_dev *dev = to_hw_dev(trans);
 	u8 *buf = dev->hw_ctrl.eeprom.data;
@@ -3009,9 +2774,267 @@ mtk_eeprom_debugfs(struct seq_file *s, void *data)
 				seq_printf(s, "%02x\n", buf[j + i]);
 		}
 	}
-#endif
 	return 0;
 }
+
+static int
+mt7993_reg_set(void *data, u64 val)
+{
+	struct mtk_hw_dev *dev = data;
+
+	bus_write(dev->bus_trans, dev->dbg_ops->debugfs_reg, val);
+	return 0;
+}
+
+static int
+mt7993_reg_get(void *data, u64 *val)
+{
+	struct mtk_hw_dev *dev = data;
+
+	*val = bus_read(dev->bus_trans, dev->dbg_ops->debugfs_reg);
+	return 0;
+}
+
+DEFINE_DEBUGFS_ATTRIBUTE(fops_regval, mt7993_reg_get, mt7993_reg_set,
+			 "0x%08llx\n");
+#endif
+
+#ifdef CONFIG_HWIFI_DBG_ISR
+static char *legacy_ring_bit_info[MT7993_MAX_BUS_NUM][MT7993_LEGACY_MAX_BIT_NUM] = {
+	/* bus_idx 0: pcie 0 */
+	[0] = {
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_16_SHFT] =
+			"T16:FWDL",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_17_SHFT] =
+			"T17:Cmd(H2WM)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_18_SHFT] =
+			"T18:TXD0(H2SDO)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_19_SHFT] =
+			"T19:TXD1(H2SDO)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_20_SHFT] =
+			"T20",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_0_SHFT] =
+			"R0:Event(WM2H)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_1_SHFT] =
+			"R1:Event(SDO2H)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_2_SHFT] =
+			"R2",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_3_SHFT] =
+			"R3",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_4_SHFT] =
+			"R4:Data0(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_5_SHFT] =
+			"R5:Data1(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_6_SHFT] =
+			"R6:TxDone0(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_7_SHFT] =
+			"R7:TxDone1(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_8_SHFT] =
+			"R8:BUF0(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_9_SHFT] =
+			"R9:BUF1(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_10_SHFT] =
+			"R10:MSDU_PG(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_11_SHFT] =
+			"R11:WED_RX_DATA(WED2H)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_done_int_sts_12_SHFT] =
+			"R12",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_wf_rro_irq_sts_SHFT] =
+			"IND:IND_CMD(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_0_SHFT] =
+			"T0",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_1_SHFT] =
+			"T1",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_2_SHFT] =
+			"T2",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_3_SHFT] =
+			"T3",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_4_SHFT] =
+			"T4",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_5_SHFT] =
+			"T5",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_6_SHFT] =
+			"T6",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_rx_coherent_int_sts_SHFT] =
+			"rx_coherent_int_sts",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_coherent_int_sts_SHFT] =
+			"tx_coherent_int_sts",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_subsys_int_sts_SHFT] =
+			"subsys_int_sts",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_mcu2host_sw_int_sts_SHFT] =
+			"mcu2host_sw_int_sts",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_tx_done_int_sts_15_SHFT] =
+			"T15",
+		[WF_WFDMA_HOST_DMA0_HOST_INT_STA_wpdma2host_err_int_sts_SHFT] =
+			"wpdma2host_err_int_sts"
+	},
+	/* bus_idx 1: pcie 1 */
+	[1] = {
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_21_SHFT] =
+			"T21:TXD2(H2SDO)",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_22_SHFT] =
+			"T22:TXD?(H2SDO)",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_3_SHFT] =
+			"R3",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_4_SHFT] =
+			"R4",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_5_SHFT] =
+			"R5:Data1(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_7_SHFT] =
+			"R7:TxDone1(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_7_SHFT] =
+			"T7",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_8_SHFT] =
+			"T8",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_9_SHFT] =
+			"T9",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_10_SHFT] =
+			"T10",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_11_SHFT] =
+			"T11",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_12_SHFT] =
+			"T12",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_13_SHFT] =
+			"T13",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_14_SHFT] =
+			"T14",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_8_SHFT] =
+			"R8",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_9_SHFT] =
+			"R9",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_10_SHFT] =
+			"R10",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_11_SHFT] =
+			"R11",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_12_SHFT] =
+			"R12",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_done_int_sts_19_SHFT] =
+			"T19",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_coherent_int_sts_SHFT] =
+			"rx_coherent_int_sts",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_tx_coherent_int_sts_SHFT] =
+			"tx_coherent_int_sts",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_wpdma2host_err_int_sts_SHFT] =
+			"wpdma2host_err_int_sts",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_subsys_int_sts_SHFT] =
+			"subsys_int_sts",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_mcu2host_sw_int_sts_SHFT] =
+			"mcu2host_sw_int_sts",
+		[WF_WFDMA_HOST_DMA0_PCIE1_HOST_INT_STA_PCIE1_rx_done_int_sts_13_SHFT] =
+			"R13"
+	}
+};
+
+static char *rss_ring_bit_info[MT7993_MAX_BUS_NUM][MT7993_RSS_MAX_BIT_NUM] = {
+	[0] = {
+		[WF_WFDMA_HOST_DMA0_RSS_AP_INT_STA_rss_ap_int_sts_0_SHFT] =
+			"RRO:Data0(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_RSS_AP_INT_STA_rss_ap_int_sts_1_SHFT] =
+			"RRO:Data1(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_RSS_AP_INT_STA_rss_ap_int_sts_2_SHFT] =
+			"RRO:Data2(MAC2H)",
+		[WF_WFDMA_HOST_DMA0_RSS_AP_INT_STA_rss_ap_int_sts_3_SHFT] =
+			"RRO:Data3(MAC2H)"
+	}
+};
+
+static int
+mt7993_show_isr_info(struct mtk_bus_trans *trans, u8 bus_id)
+{
+	struct pci_trans *ptrans = to_pci_trans(trans);
+	struct mtk_hw_dev *dev = to_hw_dev(trans);
+	u32 len = 0;
+	int ret;
+	int i;
+	char buf[MAX_BUF_LEN] = {0};
+	char *bit_ring;
+
+	pr_info("\n=============bus %u (pcie %u)=============\n", bus_id, bus_id);
+
+	switch (dev->irq_type) {
+	case PCI_IRQ_LEGACY:
+		pr_info("IRQ type: INTx\n");
+		break;
+	case PCI_IRQ_MSI:
+		pr_info("IRQ type: MSI\n");
+		break;
+	default:
+		pr_info("IRQ type: other\n");
+		break;
+	}
+
+	for (i = 0; i < dev->vec_num; i++) {
+		ret = snprintf(buf + len, sizeof(buf) - len, "%d ", ptrans->vec_data[i].irq);
+
+		if (ret < 0) {
+			dev_err(dev->dev, "%s(): snprintf error\n", __func__);
+			return -EIO;
+		}
+
+		if (ret > (sizeof(buf) - len - 1)) {
+			dev_err(dev->dev, "%s(): MAX_BUF_LEN size error: %zu\n", __func__,
+				ret - (sizeof(buf) - len - 1));
+			return -EOVERFLOW;
+		}
+
+		len = strlen(buf);
+	}
+	pr_info("IRQ number: %s\n", buf);
+
+	pr_info("interrupt status:\n");
+	pr_info("  Legacy: 0x%08x\n",
+		bus_read(trans, ptrans->int_mask_map[LEGACY_IDX].int_sts_addr));
+
+	if (dev->rss_enable)
+		pr_info("  RSS: 0x%08x\n",
+			bus_read(trans, ptrans->int_mask_map[RSS_IDX].int_sts_addr));
+
+	pr_info("interrupt mask:\n");
+	pr_info("  Legacy: 0x%08x\n",
+		bus_read(trans, ptrans->int_mask_map[LEGACY_IDX].int_ena_addr));
+
+	if (dev->rss_enable)
+		pr_info("  RSS: 0x%08x\n",
+			bus_read(trans, ptrans->int_mask_map[RSS_IDX].int_ena_addr));
+
+	pr_info("%25s%15s\n", "name", "counter");
+	pr_info("========================================\n");
+	pr_info("%25s%15d\n\n", "total IRQ received",
+		atomic_read(&trans->bus_dbg.irq_cnt));
+	atomic_set(&trans->bus_dbg.irq_cnt, 0);
+
+	if (!trans->bus_dbg.legacy_ring_irq_cnt) {
+		dev_err(dev->dev, "%s(): null pointer: legacy_ring_irq_cnt\n", __func__);
+		return -EINVAL;
+	}
+
+	for (i = 0; i < MT7993_LEGACY_MAX_BIT_NUM; i++) {
+		bit_ring = legacy_ring_bit_info[bus_id][i];
+
+		if (!bit_ring)
+			continue;
+
+		pr_info("%25s%15d\n", bit_ring,
+			atomic_read(&trans->bus_dbg.legacy_ring_irq_cnt[i]));
+		atomic_set(&trans->bus_dbg.legacy_ring_irq_cnt[i], 0);
+	}
+
+	if (trans->bus_dbg.rss_ring_irq_cnt) {
+		for (i = 0; i < MT7993_RSS_MAX_BIT_NUM; i++) {
+			bit_ring = rss_ring_bit_info[bus_id][i];
+
+			if (!bit_ring)
+				continue;
+
+			pr_info("%25s%15d\n", bit_ring,
+				atomic_read(&trans->bus_dbg.rss_ring_irq_cnt[i]));
+			atomic_set(&trans->bus_dbg.rss_ring_irq_cnt[i], 0);
+		}
+	}
+
+	return 0;
+}
+#endif
 
 static int
 mt7993_dbg_rro(struct seq_file *s, void *data)
@@ -3366,29 +3389,6 @@ mt7993_dump_addr_elem(struct seq_file *s, void *data)
 	return 0;
 }
 
-#ifdef HW_DBG
-static int
-mt7993_reg_set(void *data, u64 val)
-{
-	struct mtk_hw_dev *dev = data;
-
-	bus_write(dev->bus_trans, dev->dbg_ops->debugfs_reg, val);
-	return 0;
-}
-
-static int
-mt7993_reg_get(void *data, u64 *val)
-{
-	struct mtk_hw_dev *dev = data;
-
-	*val = bus_read(dev->bus_trans, dev->dbg_ops->debugfs_reg);
-	return 0;
-}
-
-DEFINE_DEBUGFS_ATTRIBUTE(fops_regval, mt7993_reg_get, mt7993_reg_set,
-			 "0x%08llx\n");
-#endif
-
 static void
 mt7993_dbgfs_init(struct mtk_hw_dev *dev)
 {
@@ -3397,12 +3397,14 @@ mt7993_dbgfs_init(struct mtk_hw_dev *dev)
 	if (!dir)
 		return;
 	/*per chip support*/
+#if 0
 	mt_debugfs_create_devm_seqfile(dev->dev, "mib", dir, mt7993_dump_mib_info);
 	mt_debugfs_create_devm_seqfile(dev->dev, "pse", dir, mt7993_show_pse_info);
 	mt_debugfs_create_devm_seqfile(dev->dev, "ple", dir, mt7993_show_ple_info);
 	mt_debugfs_create_devm_seqfile(dev->dev, "agg", dir, mt7993_dump_agg_info);
 	mt_debugfs_create_devm_seqfile(dev->dev, "wtbl", dir, mt7993_dump_wtbl_info);
 	mt_debugfs_create_devm_seqfile(dev->dev, "efuse", dir, mtk_eeprom_debugfs);
+#endif
 	mt_debugfs_create_devm_seqfile(dev->dev, "rro_dbg", dir, mt7993_dbg_rro);
 	mt_debugfs_create_devm_seqfile(dev->dev, "rro_mib", dir, mt7993_show_rro_mib);
 	mt_debugfs_create_devm_seqfile(dev->dev, "addr_elem_output", dir, mt7993_dump_addr_elem);
@@ -3449,8 +3451,10 @@ mt7993_dbgfs_free(struct mtk_hw_dev *dev)
 }
 
 struct mtk_dbg_ops mt7993_dbg_ops = {
+#if 0
 	.rxd_info = mt7993_dump_rxd_info,
 	.txd_info = mt7993_dump_txd_info,
+#endif
 	.dbgfs_init = mt7993_dbgfs_init,
 	.dbgfs_exit = mt7993_dbgfs_exit,
 	.dbgfs_alloc = mt7993_dbgfs_alloc,

@@ -44,6 +44,7 @@
 #include "chips.h"
 #include "wsys.h"
 #include "tk_mgmt.h"
+#include "mtk_sdo.h"
 
 /** struct mtk_hw_ops - Hardware callbacks for different generation arch.
  *
@@ -60,6 +61,8 @@
  * @param tx_skb_umap: Unmap a skb buffer from txd
  * @param fw_log_2_host: Receive a fwlog2 host event from BUS
  * @param set_wa: Set WA configure
+ * @param sdo_patch_apply: patch apply decision function
+ * @param sdo_insert_cache: insert sdo cache operation
  */
 struct mtk_hw_ops {
 	int (*query_wa)(struct mtk_hw_dev *dev, u32 ctrl);
@@ -92,6 +95,10 @@ struct mtk_hw_ops {
 	int (*write_mcu_txd_uni_cmd)(struct mtk_hw_dev *dev, struct mtk_mcu_txblk *mcu_txblk);
 	int (*fw_log_2_host)(struct mtk_hw_dev *dev, u8 ctrl, int dest);
 	int (*set_wa)(struct mtk_hw_dev *dev, u32 opt);
+	int (*sdo_patch_apply)(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
+		void *tx_pkt_info);
+	int (*sdo_insert_cache)(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
+		u32 patch_bitmap, u64 hash);
 };
 
 #define MAC_WATCHDOG_TIME		(HZ / 10)
@@ -184,6 +191,8 @@ enum {
  * @param tx_info: TX information for this station
  * @param link_wcid: Index of LWTBL for this station
  * @param mld_sta_idx: Index of MLD STA for this station
+ * @param patch_condition_map: Patch Condition bitmap for sdo override
+ * @param override_ctrl: override control setting
  * @param bss: Point to a hw_bss this station associated
  * @param sys_idx: Unique mtk_idr_entry to hardware WiFi system
  * @param mac_sta: Point to a upper layer MAC interface station
@@ -193,6 +202,8 @@ struct mtk_hw_sta {
 	u32 tx_info;
 	u32 link_wcid;
 	u32 mld_sta_idx;
+	u32 patch_condition_map;
+	struct override_ctrl_entry override_ctrl[MAX_SDO_OVERRIDE_CTRL];
 	struct mtk_hw_bss *bss;
 	struct mtk_idr_entry sys_idx;
 	void *mac_sta;
@@ -263,10 +274,15 @@ enum {
 	MAC_TX_FLAG_MGMT = BIT(1),
 };
 
+struct tx_pkt_info {
+	void *tx_blk;
+	struct sdo_cache_indicator cache_info;
+};
+
 struct mtk_hw_txq {
 	void *txq;
 	void *txq_trans;
-	void *tx_pkt_info;
+	struct tx_pkt_info pkt_info;
 	struct mtk_hw_sta *sta;
 	spinlock_t hw_txq_lock;
 } __aligned(NETDEV_ALIGN);
@@ -359,6 +375,7 @@ enum {
 	HWIFI_FLAG_PARSE_TX_PAYLOAD,
 	HWIFI_FLAG_EFUSE_READY,
 	HWIFI_FLAG_IN_CHIP_RRO,
+	HWIFI_FLAG_SDO_OVERRIDE,
 	HWIFI_FLAG_MAX,
 };
 
@@ -464,6 +481,7 @@ struct mtk_hw_dev {
 	u32 last_pc_value;
 	u8 same_pc_cnt;
 #endif
+	struct cache_entry cache[MAX_SDO_CACHE_ENTRY_CNT];
 };
 
 static inline struct mtk_hw_sta *

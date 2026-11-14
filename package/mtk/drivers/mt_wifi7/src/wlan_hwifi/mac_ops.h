@@ -34,7 +34,6 @@
 #include <linux/netdevice.h>
 #include "core.h"
 
-
 struct mtk_tx_cb {
 	unsigned long jiffies;
 	u16 mld_id;
@@ -72,6 +71,8 @@ struct mtk_tx_cb {
  * @param set_fw_mode set fw mode config to use test mode fw or normal mode fw.
  * @param get_free_sta_pool_num get remaining free sta number from sta_mgmt of wsys.
  * @param change_setup_link_sta change setup link sta.
+ * @param get_mld_id get mld id
+ * @param get_sta_override get sdo per sta override information
  */
 struct mtk_mac_ops {
 	int (*start)(struct mtk_hw_dev *dev);
@@ -103,18 +104,21 @@ struct mtk_mac_ops {
 	int (*set_dma_tk)(struct mtk_hw_phy *phy, bool enable);
 	int (*set_dma_sw_rxq)(struct mtk_hw_phy *phy, bool enable);
 	int (*hw_reset)(struct mtk_hw_dev *dev);
-	int (*set_traffic)(struct mtk_hw_dev *dev, bool enable);
+	int (*set_traffic)(struct mtk_hw_dev *dev, u32 status);
 	int (*get_pc_value)(struct mtk_hw_dev *dev, u32 *pc_value);
 	int (*get_idrm_high)(struct mtk_hw_dev *dev, struct mtk_idr_mgmt *idrm);
 	int (*get_idrm_low)(struct mtk_hw_dev *dev, struct mtk_idr_mgmt *idrm);
 	int (*update_idrm)(struct mtk_hw_dev *dev, struct mtk_idr_mgmt *idrm, u32 low, u32 high);
 	struct mtk_hw_bss *(*get_hw_bss)(struct mtk_hw_dev *dev, u8 bss_idx);
-	void (*get_fw_info)(struct mtk_hw_dev *dev, int mcu_type, char *fw_ver, char *build_date,
-				char *fw_ver_long);
 	void (*set_fw_mode)(struct mtk_hw_dev *dev, int mcu_type, unsigned char fw_mode);
 	u32 (*get_free_sta_pool_num)(struct mtk_hw_dev *dev);
 	int (*change_setup_link_sta)(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta);
 	int (*get_mld_id)(struct mtk_hw_sta *hw_sta, u32 *pri_id, u32 *sec_id);
+	int (*set_sta_patch_condition)(struct mtk_hw_dev *dev, struct mtk_hw_sta *hw_sta);
+	int (*get_sta_override)(struct mtk_hw_dev *dev, struct mtk_hw_sta *hw_sta,
+			struct sdo_override_specific *sta_override);
+	int (*get_info)(struct mtk_hw_dev *dev, int info_type, void *info);
+	int (*set_info)(struct mtk_hw_dev *dev, int info_type, void *info);
 };
 
 int
@@ -306,10 +310,10 @@ mtk_hdev_hw_reset(struct mtk_hw_dev *dev)
 }
 
 static inline int
-mtk_hdev_set_traffic(struct mtk_hw_dev *dev, bool enable)
+mtk_hdev_set_traffic(struct mtk_hw_dev *dev, u32 status)
 {
 	if (dev->dev_ops->set_traffic)
-		return dev->dev_ops->set_traffic(dev, enable);
+		return dev->dev_ops->set_traffic(dev, status);
 	return -EOPNOTSUPP;
 }
 
@@ -354,15 +358,6 @@ mtk_hdev_get_hw_bss(struct mtk_hw_dev *dev, u8 bss_idx)
 }
 
 static inline void
-mtk_hdev_get_fw_info(struct mtk_hw_dev *dev, int mcu_type, char *fw_ver, char *build_date,
-			char *fw_ver_long)
-{
-	if (dev->dev_ops->get_fw_info)
-		dev->dev_ops->get_fw_info(dev, mcu_type, fw_ver, build_date, fw_ver_long);
-}
-
-
-static inline void
 mtk_hdev_set_fw_mode(struct mtk_hw_dev *dev, int mcu_type, u8 fw_mode)
 {
 	if (dev->dev_ops->set_fw_mode)
@@ -395,6 +390,43 @@ mtk_hdev_get_mld_id(struct mtk_hw_dev *dev, struct mtk_hw_sta *hw_sta, u32 *pri_
 	return 0;
 }
 
+static inline int
+mtk_hdev_set_sta_patch_condition(struct mtk_hw_dev *dev, struct mtk_hw_sta *hw_sta)
+{
+	if (dev->dev_ops->set_sta_patch_condition)
+		return dev->dev_ops->set_sta_patch_condition(dev, hw_sta);
+
+	return 0;
+}
+
+static inline int
+mtk_hdev_get_sta_override(struct mtk_hw_dev *dev, struct mtk_hw_sta *hw_sta,
+	struct sdo_override_specific *sta_override)
+{
+	if (dev->dev_ops->get_sta_override)
+		return dev->dev_ops->get_sta_override(dev, hw_sta, sta_override);
+
+	return 0;
+}
+
+static inline int
+mtk_hdev_get_info(struct mtk_hw_dev *dev, int info_type, void *info)
+{
+	if (dev->dev_ops->get_info)
+		return dev->dev_ops->get_info(dev, info_type, info);
+
+	return -EOPNOTSUPP;
+}
+
+static inline int
+mtk_hdev_set_info(struct mtk_hw_dev *dev, int info_type, void *info)
+{
+	if (dev->dev_ops->set_info)
+		return dev->dev_ops->set_info(dev, info_type, info);
+
+	return -EOPNOTSUPP;
+}
+
 int mtk_ge_add_phy(struct mtk_hw_dev *dev, struct mtk_hw_phy *hw_phy);
 int mtk_ge_remove_phy(struct mtk_hw_dev *dev, struct mtk_hw_phy *hw_phy);
 int mtk_ge_tx_check_resource(struct mtk_hw_phy *phy, struct mtk_hw_txq *txq);
@@ -402,7 +434,9 @@ int mtk_ge_tx_data(struct mtk_hw_phy *phy, struct mtk_hw_txq *txq);
 int mtk_ge_set_dma_tk(struct mtk_hw_phy *phy, bool enable);
 int mtk_ge_set_dma_sw_rxq(struct mtk_hw_phy *phy, bool enable);
 int mtk_ge_hw_reset(struct mtk_hw_dev *dev);
-int mtk_ge_set_traffic(struct mtk_hw_dev *dev, bool enable);
+int mtk_ge_set_traffic(struct mtk_hw_dev *dev, u32 status);
 int mtk_ge_get_pc_value(struct mtk_hw_dev *dev, u32 *pc_value);
+int mtk_ge_get_info(struct mtk_hw_dev *dev, int info_type, void *info);
+int mtk_ge_set_info(struct mtk_hw_dev *dev, int info_type, void *info);
 struct mtk_hw_bss *mtk_ge_get_hw_bss(struct mtk_hw_dev *dev, u8 bss_idx);
 #endif

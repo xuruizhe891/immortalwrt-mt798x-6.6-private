@@ -86,6 +86,7 @@ struct mtk_mld_bss_entry {
  * @param mld_sta_idr: Unique mtk_idr_entry to hardware WiFi system
  * @param mld_bss: Point to MLD BSS group entry
  * @param link_sta: Array of point for all Link STA in this MLD STA
+ * @rcu: RCU usage for call_rcu
  */
 struct mtk_mld_sta_entry {
 	u8 ref_cnt;
@@ -98,6 +99,7 @@ struct mtk_mld_sta_entry {
 	struct mtk_idr_entry *sys_idx;
 	struct mtk_mld_bss_entry *mld_bss;
 	struct mtk_hw_sta *link_sta[MLD_LINK_MAX];
+	struct rcu_head rcu;
 };
 
 struct mtk_mld_sta_entry_ctrl {

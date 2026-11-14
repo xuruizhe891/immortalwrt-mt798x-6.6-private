@@ -907,7 +907,7 @@ pci_dma_exit_rx_data_queue(
 			dw2 = le32_to_cpu(READ_ONCE(desc->dw2));
 			id = GET_FIELD(RXDMAD_TOKEN_ID, dw2);
 
-			if (q->q_attr == Q_RX_DATA &&
+			if (q->q_attr != Q_RX_DATA_MSDU_PG &&
 			    !test_bit(RQ_FLAG_RX_DATA_TKID, &rq->rq_flags)) {
 				dma_unmap_single(to_device(trans), cb->dma_buf.alloc_pa,
 						cb->dma_buf.alloc_size, DMA_FROM_DEVICE);
@@ -1108,7 +1108,10 @@ pci_irq_handler(int irq, void *data)
 
 		ints &= ints-1;
 	}
+
 end:
+	if (test_bit(PCI_FLAG_INT_RDBK, &trans->flags))
+		bus_read(bus_trans, trans->int_mask_map[map_idx].int_sts_addr);
 	return IRQ_HANDLED;
 }
 
@@ -1337,7 +1340,7 @@ pci_queues_read(void *hw, struct seq_file *s)
 }
 
 static int
-pci_dma_rxdmad_parser(struct pci_trans *trans,
+pci_dma_rxdmad_parser(struct pci_trans *trans, struct pci_rx_queue *rq,
 	struct pci_dma_desc *desc, struct mtk_bus_rx_info *rx_info)
 {
 	u32 dw0 = le32_to_cpu(READ_ONCE(desc->dw0));
@@ -1357,6 +1360,9 @@ pci_dma_rxdmad_parser(struct pci_trans *trans,
 	if (dw3 & RXDMAD_PPE_VLD_MASK) {
 		rx_info->ppe_entry = GET_FIELD(RXDMAD_PPE_ENTRY, dw3);
 		rx_info->csrn = GET_FIELD(RXDMAD_CSRN, dw3);
+
+		if (test_bit(RQ_FLAG_RX_CSRN_EXTEND, &rq->rq_flags))
+			rx_info->csrn |= (GET_FIELD(RXDMAD_CSRN_E, dw2) << CSRN_E_SHIFT);
 
 		if (GET_FIELD(RXDMAD_IND_REASON, dw2) != IND_REASON_CANNOT_DO_REORDER)
 			rx_info->hw_path = true;
@@ -1405,10 +1411,11 @@ pci_dma_get_event_buf(struct pci_trans *trans,
 	struct pci_dma_cb *cb = &q->cb[idx];
 	struct pci_dma_desc *desc = cb->alloc_va;
 	struct pci_dma_buf *dma_buf = &cb->dma_buf;
+	struct pci_rx_queue *rq = (struct pci_rx_queue *) q;
 	void *new_pkt;
 	struct pci_dma_buf new_dma_buf;
 
-	pci_dma_rxdmad_parser(trans, desc, rx_info);
+	pci_dma_rxdmad_parser(trans, rq, desc, rx_info);
 
 	new_dma_buf.alloc_size = dma_buf->alloc_size;
 	new_dma_buf.alloc_va = 0;
@@ -1444,7 +1451,7 @@ pci_dma_get_data_buf(struct pci_trans *trans,
 	void *new_pkt;
 	struct pci_dma_buf new_dma_buf;
 
-	pci_dma_rxdmad_parser(trans, desc, rx_info);
+	pci_dma_rxdmad_parser(trans, rq, desc, rx_info);
 
 	new_dma_buf.alloc_size = dma_buf->alloc_size;
 	new_dma_buf.alloc_va = 0;
@@ -1454,7 +1461,7 @@ pci_dma_get_data_buf(struct pci_trans *trans,
 	if (new_pkt == NULL)
 		return -ENOMEM;
 
-	if (q->q_attr == Q_RX_DATA) {
+	if (q->q_attr != Q_RX_DATA_MSDU_PG) {
 		dma_unmap_single(to_device(trans), dma_buf->alloc_pa,
 			dma_buf->alloc_size, DMA_FROM_DEVICE);
 		rx_info->pkt = cb->pkt;
@@ -1494,7 +1501,7 @@ pci_dma_get_data_buf_by_copy(struct pci_trans *trans,
 	struct pci_dma_buf new_dma_buf;
 	int offset, ret;
 
-	pci_dma_rxdmad_parser(trans, desc, rx_info);
+	pci_dma_rxdmad_parser(trans, rq, desc, rx_info);
 
 	ret = mtk_rx_tk_entry_find(to_rx_tk_mgmt(trans), rx_info->id,
 				   &rx_info->pkt, &pkt_va, &pkt_pa);
@@ -1809,7 +1816,11 @@ pci_dma_queue_napi_init(struct pci_trans *trans,
 	q->vec_id = vec_id;
 	q->resource_idx = res_id;
 	trans->isr_map[q->isr_map_idx][map_id] = &q->napi;
-	netif_napi_add_weight(&trans->napi_dev, &q->napi, cb, NAPI_POLL_WEIGHT);
+#if (KERNEL_VERSION(6, 6, 0) <= LINUX_VERSION_CODE)
+	netif_napi_add(&trans->napi_dev, &q->napi, cb);
+#else
+	netif_napi_add(&trans->napi_dev, &q->napi, cb, NAPI_POLL_WEIGHT);
+#endif
 	napi_enable(&q->napi);
 	return 0;
 }
@@ -1911,8 +1922,13 @@ pci_dma_sw_init_mcu2host_swi(struct pci_trans *trans)
 
 	trans->mcu2host_sw_int_vec_id = vec_id;
 	trans->isr_map[isr_map_idx][map_id] = &trans->swi_napi;
-	netif_napi_add_weight(&trans->napi_dev, &trans->swi_napi,
+#if (KERNEL_VERSION(6, 6, 0) <= LINUX_VERSION_CODE)
+	netif_napi_add(&trans->napi_dev, &trans->swi_napi,
+			pci_dma_swi_handler);
+#else
+	netif_napi_add(&trans->napi_dev, &trans->swi_napi,
 			pci_dma_swi_handler, NAPI_POLL_WEIGHT);
+#endif
 	napi_enable(&trans->swi_napi);
 	return 0;
 }
@@ -1990,7 +2006,7 @@ pci_dma_sw_exit_rx_queue(struct pci_trans *trans)
 }
 
 static void
-pci_dma_sw_preinit_irq(struct pci_trans *trans)
+pci_dma_sw_restore_int_mask(struct pci_trans *trans)
 {
 	struct mtk_hw_dev *dev = to_hw_dev(trans);
 	int nr;
@@ -2005,6 +2021,50 @@ pci_dma_sw_preinit_irq(struct pci_trans *trans)
 		trans->vec_data[nr].int_ena_mask |= trans->vec_data[nr].int_dis_mask;
 		trans->vec_data[nr].int_dis_mask = 0;
 	}
+}
+
+static int
+pci_dma_sw_alloc_irq(struct pci_trans *trans)
+{
+	struct mtk_hw_dev *dev = to_hw_dev(trans);
+	int irq, nvec, nr;
+	u8 alloc_vec_num = dev->alloc_vec_num ?
+			   dev->alloc_vec_num : dev->vec_num;
+
+	nvec = pci_alloc_irq_vectors(trans->pdev, alloc_vec_num,
+			alloc_vec_num, dev->irq_type);
+	if (nvec != alloc_vec_num)  {
+		dev_err(to_device(trans),
+			"%s(): Allocate %u vector(s) failed\n",
+			__func__, alloc_vec_num);
+		return nvec;
+	}
+
+	for (nr = 0; nr < dev->vec_num; nr++) {
+		irq = pci_irq_vector(trans->pdev, nr);
+		trans->vec_data[nr].irq = irq;
+	}
+
+	return 0;
+}
+
+static inline void
+pci_dma_sw_free_irq(struct pci_trans *trans)
+{
+	pci_free_irq_vectors(trans->pdev);
+}
+
+static int
+pci_dma_sw_preinit_irq(struct pci_trans *trans)
+{
+	pci_dma_sw_restore_int_mask(trans);
+	return pci_dma_sw_alloc_irq(trans);
+}
+
+static void
+pci_dma_sw_preexit_irq(struct pci_trans *trans)
+{
+	pci_dma_sw_free_irq(trans);
 }
 
 static int
@@ -2028,25 +2088,11 @@ pci_dma_sw_init_irq(struct pci_trans *trans)
 {
 	struct mtk_hw_dev *dev = to_hw_dev(trans);
 	char *name;
-	int irq, nvec;
-	int nr = 0, i = 0;
-	int ret = 0;
-	u8 alloc_vec_num = dev->alloc_vec_num ?
-			   dev->alloc_vec_num : dev->vec_num;
+	int nr, irq, i, ret;
 
-	nvec = pci_alloc_irq_vectors(trans->pdev, alloc_vec_num,
-			alloc_vec_num, dev->irq_type);
-	if (nvec != alloc_vec_num)  {
-		dev_err(to_device(trans),
-			"%s(): Allocate %u vector(s) failed\n",
-			__func__, alloc_vec_num);
-		return nvec;
-	}
-
-	for (; nr < dev->vec_num; nr++) {
+	for (nr = 0; nr < dev->vec_num; nr++) {
 		name = trans->vec_data[nr].irq_name;
-		irq = pci_irq_vector(trans->pdev, nr);
-		trans->vec_data[nr].irq = irq;
+		irq = trans->vec_data[nr].irq;
 
 		ret = snprintf(name, MAX_IRQ_NAME_LEN, "%s-vec_data%d", to_name(trans), nr);
 		if (ret < 0) {
@@ -2060,12 +2106,18 @@ pci_dma_sw_init_irq(struct pci_trans *trans)
 			goto err;
 	}
 
+	if (dev->irq_type == PCI_IRQ_LEGACY && !test_bit(PCI_FLAG_WHNAT_TX, &trans->flags))
+		set_bit(PCI_FLAG_INT_RDBK, &trans->flags);
+	else
+		clear_bit(PCI_FLAG_INT_RDBK, &trans->flags);
+
 	return 0;
 err:
-	for (; i < nr; i++) {
+	for (i = 0; i < nr; i++) {
 		irq = pci_irq_vector(trans->pdev, i);
 		free_irq(irq, &trans->vec_data[i]);
 	}
+
 	pci_free_irq_vectors(trans->pdev);
 	return ret;
 }
@@ -2094,13 +2146,22 @@ pci_dma_sw_preinit_device(struct pci_trans *trans)
 
 	ret = pci_chip_option_init(trans);
 	if (ret)
-		goto err;
+		goto err_chip_option_init;
 
 preinit_irq:
-	pci_dma_sw_preinit_irq(trans);
-	ret = rro_sw_init(trans);
+	ret = pci_dma_sw_preinit_irq(trans);
+	if (ret)
+		goto err_sw_preinit_irq;
 
-err:
+	ret = rro_sw_init(trans);
+	if (ret)
+		goto err_rro_sw_init;
+
+	return 0;
+err_rro_sw_init:
+	pci_dma_sw_preexit_irq(trans);
+err_sw_preinit_irq:
+err_chip_option_init:
 	return ret;
 }
 
@@ -2245,6 +2306,12 @@ pci_dma_stop(void *hw)
 	struct pci_trans *trans = to_pci_trans(hw);
 
 	pci_chip_dma_disable(trans);
+}
+
+static int
+pci_dma_set_traffic(void *hw, enum set_traffic_ops traffic_ops)
+{
+	return 0;
 }
 
 static void
@@ -2466,6 +2533,12 @@ pci_dma_tx_data_queue(void *hw, struct mtk_bus_tx_info *tx_info)
 	chip_drv = dev->chip_drv;
 
 	spin_lock(&q->lock);
+
+	if (unlikely(!pci_dma_request_tx(hw, tq))) {
+		spin_unlock(&q->lock);
+		dbg_bus_tx_err_inc(to_bus_trans(trans));
+		return -ENOBUFS;
+	}
 
 	if (chip_drv->hw_caps->mac_cap & BIT(CAP_OFFLOAD_TXD)) {
 		buf[0].addr = tk_entry->dma_addr;
@@ -2748,6 +2821,44 @@ pci_dma_get_tx_token_num(void *hw, u16 tx_token_num[], u8 max_src_num)
 	return pci_chip_get_tx_token_num(trans, tx_token_num, max_src_num);
 }
 
+static int
+pci_dma_get_txq_num(struct pci_trans *trans, struct mtk_bus_info *bus_info)
+{
+	struct pci_tx_queue *tq;
+	int i;
+
+	for (i = 0; i < trans->txq_num; i++) {
+		tq = &trans->txq[i];
+
+		if (tq->q.disable)
+			continue;
+
+		if (tq->q.q_attr == Q_TX_DATA)
+			bus_info->ring_info.ring_num++;
+	}
+
+	return 0;
+}
+
+static int
+pci_dma_get_info(void *hw, struct mtk_bus_info *bus_info)
+{
+	struct pci_trans *trans = to_pci_trans(hw);
+
+	switch (bus_info->type) {
+	case BUS_INFO_TX_DATA_NUM:
+		return pci_dma_get_txq_num(trans, bus_info);
+	default:
+		return -EINVAL;
+	}
+}
+
+static int
+pci_dma_set_info(void *hw, struct mtk_bus_info *bus_info)
+{
+	return -EOPNOTSUPP;
+}
+
 struct mtk_bus_io_ops pci_mmio_ops = {
 	.rr = pci_io_read,
 	.wr = pci_io_write,
@@ -2777,6 +2888,7 @@ struct mtk_bus_dma_ops pci_dma_ops = {
 	.get_rro_mode = pci_get_rro_mode,
 	.start = pci_dma_start,
 	.stop = pci_dma_stop,
+	.set_traffic = pci_dma_set_traffic,
 	.int_to_mcu = pci_dma_int_to_mcu,
 	.pause_trxq = pci_dma_pause_trxq,
 	.init_sw_rxq = pci_dma_sw_init_rx_queue_from_bus,
@@ -2789,6 +2901,8 @@ struct mtk_bus_dma_ops pci_dma_ops = {
 	.set_pn_check = pci_set_pn_check,
 	.get_device = pci_dma_get_device,
 	.get_tx_token_num = pci_dma_get_tx_token_num,
+	.get_info = pci_dma_get_info,
+	.set_info = pci_dma_set_info,
 };
 
 struct pci_rxq_ops data_rxq_ops = {

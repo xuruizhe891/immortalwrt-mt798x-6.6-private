@@ -846,6 +846,7 @@ mtk_tx_tk_bmc_init(struct mtk_hw_dev *dev)
 
 	if (!tk_bmc->max_tx_tk_nums)
 		return 0;
+
 	return mtk_tk_cache_init(dev, tk_bmc);
 }
 
@@ -853,6 +854,9 @@ static void
 mtk_tx_tk_bmc_exit(struct mtk_hw_dev *dev)
 {
 	struct mtk_tk_mgmt *tk_bmc = &dev->hw_ctrl.tk_mgmt[TK_MGMT_BMC];
+
+	if (!tk_bmc->max_tx_tk_nums)
+		return;
 
 	mtk_tk_cache_exit(dev, tk_bmc);
 }
@@ -892,6 +896,9 @@ void
 mtk_tx_tk_bmc_mgmt_exit(struct mtk_hw_dev *dev)
 {
 	struct mtk_tk_mgmt *tk_bmc = &dev->hw_ctrl.tk_mgmt[TK_MGMT_BMC];
+
+	if (!tk_bmc->max_tx_tk_nums)
+		return;
 
 	mtk_idrm_exit(&tk_bmc->base);
 }

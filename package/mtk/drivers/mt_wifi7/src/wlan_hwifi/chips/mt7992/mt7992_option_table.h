@@ -619,9 +619,9 @@ struct mtk_chip_option_table mt7992_chip_opt_tbl[] = {
 		},
 	},
 	[MT7992_CHIP_OPT_GRIFFIN_NPU] = {
-		.option_info = "Griffin NPU (2PCIE 2/5 with 1WED)",
+		.option_info = "Griffin NPU (1PCIE 2+5)",
 		.chip_desc = {
-			.rx_path_type = 7,
+			.rx_path_type = 0,
 			.rro_bypass_type = BMC_BYPASS_UC_BASED_ON_WTBL,
 			.mld_dest_type = 0,
 			.txfreedone_path = TXFREEDONE_FROM_WA,
@@ -640,6 +640,9 @@ struct mtk_chip_option_table mt7992_chip_opt_tbl[] = {
 				.band_idx_bmp = BIT(BAND1),
 			},
 			},
+			.ext_tx_tk_nums_master = 16384,
+			.ext_tx_buf_nums_master = 17408,
+			.ext_rx_tk_nums_master = 24576,
 		},
 	},
 };

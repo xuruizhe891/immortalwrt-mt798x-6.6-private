@@ -363,6 +363,11 @@ void bmac_ops_init(struct mtk_hw_dev *dev)
 
 	ops->write_mcu_txd = bmac_write_mcu_txd;
 	ops->write_mcu_txd_uni_cmd = bmac_write_mcu_txd_uni_cmd;
+
+	if (chip_drv->hw_caps->mac_cap & BIT(CAP_SDO_OVERRIDE)) {
+		ops->sdo_patch_apply = bmac_sdo_patch_apply;
+		ops->sdo_insert_cache = bmac_sdo_insert_cache;
+	}
 }
 EXPORT_SYMBOL(bmac_ops_init);
 

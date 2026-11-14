@@ -549,7 +549,7 @@ enum {
 
 struct uni_cmd_power_ctrl {
 	u8 reserved[4];
-	u8 buf[0];
+	u8 buf[];
 };
 
 struct uni_cmd_power_off {

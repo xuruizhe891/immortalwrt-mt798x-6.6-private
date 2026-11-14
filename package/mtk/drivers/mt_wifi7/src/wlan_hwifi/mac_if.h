@@ -76,7 +76,9 @@ struct mtk_interface_ops {
 	int (*dequeue_by_tk_free)(struct mtk_hw_dev *dev,
 			struct mtk_tk_entry *tk_entry);
 	int (*ba_trig_event)(struct mtk_hw_dev *dev, u16 wcid, u8 tid);
-	int (*chip_reset)(unsigned int chip_id);
+#ifdef CONFIG_HWIFI_ARCH_NEW_FWDL
+	int (*auto_fwdl)(struct mtk_hw_dev *dev);
+#endif
 };
 
 /**
@@ -209,17 +211,6 @@ mtk_interface_rx_data(struct mtk_hw_dev *dev, struct napi_struct *napi, u8 band_
  *
  */
 static inline int
-mtk_interface_chip_reset(struct mtk_hw_dev *dev, unsigned int chip_id)
-{
-	if (dev->inf_ops->chip_reset)
-		return dev->inf_ops->chip_reset(chip_id);
-	return -EOPNOTSUPP;
-}
-
-/*
- *
- */
-static inline int
 mtk_interface_dequeue_by_free_notify(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry)
 {
 	if (dev->inf_ops->dequeue_by_tk_free)
@@ -237,6 +228,16 @@ mtk_interface_ba_trig_event(struct mtk_hw_dev *dev, u16 wcid, u8 tid)
 		return dev->inf_ops->ba_trig_event(dev, wcid, tid);
 	return -EOPNOTSUPP;
 }
+
+#ifdef CONFIG_HWIFI_ARCH_NEW_FWDL
+static inline int
+mtk_interface_auto_fwdl(struct mtk_hw_dev *dev)
+{
+	if (dev->inf_ops->auto_fwdl)
+		return dev->inf_ops->auto_fwdl(dev);
+	return -EOPNOTSUPP;
+}
+#endif
 
 /*
  *

@@ -217,6 +217,21 @@ mtk_bus_get_tx_token_num(struct mtk_bus_trans *trans, u16 tx_token_num[], u8 max
 }
 EXPORT_SYMBOL(mtk_bus_get_tx_token_num);
 
+#ifdef CONFIG_MULDF_HELPER
+int mtk_bus_get_offload_status(struct mtk_bus_trans *trans, u32 host_stat[],
+	u8 host_stat_num, u32 eth_stat[], u8 eth_stat_num)
+{
+	int ret = -EINVAL;
+
+	if (trans)
+		ret = mtk_bus_dma_get_offload_status(trans, host_stat, host_stat_num,
+			eth_stat, eth_stat_num);
+
+	return ret;
+}
+EXPORT_SYMBOL(mtk_bus_get_offload_status);
+#endif
+
 int mtk_bus_get_rro_sp_page_num(struct mtk_bus_trans *trans, u32 *page_num)
 {
 	int ret = -EINVAL;
@@ -302,27 +317,12 @@ next:
 }
 
 int
-mtk_bus_start_traffic(struct mtk_bus_trans *trans)
+mtk_bus_set_traffic(struct mtk_bus_trans *trans, enum set_traffic_ops traffic_ops)
 {
 	int ret = 0;
 
 	while (trans) {
-		ret = mtk_bus_dma_start_traffic(trans);
-		if (ret)
-			break;
-
-		trans = trans->next;
-	}
-	return ret;
-}
-
-int
-mtk_bus_stop_traffic(struct mtk_bus_trans *trans)
-{
-	int ret = 0;
-
-	while (trans) {
-		ret = mtk_bus_dma_stop_traffic(trans);
+		ret = mtk_bus_dma_set_traffic(trans, traffic_ops);
 		if (ret)
 			break;
 
@@ -590,6 +590,38 @@ mtk_bus_rx_pkt(struct mtk_bus_trans *trans, struct sk_buff *skb)
 	mtk_hw_rx_pkt(dev, trans, skb);
 end:
 	return;
+}
+
+int
+mtk_bus_get_info(struct mtk_bus_trans *trans, struct mtk_bus_info *bus_info)
+{
+	int ret = -EINVAL;
+
+	while (trans) {
+		ret = mtk_bus_dma_get_info(trans, bus_info);
+		if (ret && ret != BUS_NEXT)
+			break;
+
+		trans = trans->next;
+	}
+
+	return ret == BUS_CMPLT ? 0 : ret;
+}
+
+int
+mtk_bus_set_info(struct mtk_bus_trans *trans, struct mtk_bus_info *bus_info)
+{
+	int ret = -EINVAL;
+
+	while (trans) {
+		ret = mtk_bus_dma_set_info(trans, bus_info);
+		if (ret && ret != BUS_NEXT)
+			break;
+
+		trans = trans->next;
+	}
+
+	return ret == BUS_CMPLT ? 0 : ret;
 }
 
 int
