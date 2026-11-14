@@ -3,7 +3,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v10-048: mt_zero_mac_addr 定义移出 #ifdef CFG80211_SUPPORT(防定义与引用门控不对称, 在 CFG80211=n 构建下使 mt_osal_diag.c 的引用悬空导致 modpost 报 undefined), 并在 include 区无条件引入 mt_osal_type.h(宏 MT_MAC_ADDR_LEN 原经 mt_osal_cfg80211.h 传递引入, 该 include 在该头的 #ifdef CFG80211_SUPPORT 内, 门控外不可见)
+ * - ECR-v10-050: mt_zero_mac_addr 定义移出 #ifdef CFG80211_SUPPORT(防定义与引用门控不对称, 在 CFG80211=n 构建下使 mt_osal_diag.c 的引用悬空导致 modpost 报 undefined), 并在 include 区无条件引入 mt_osal_type.h(宏 MT_MAC_ADDR_LEN 原经 mt_osal_cfg80211.h 传递引入, 该 include 在该头的 #ifdef CFG80211_SUPPORT 内, 门控外不可见)
  */
 
 
@@ -36,7 +36,7 @@
 #include <mt_osal_module.h>
 #include <mt_osal_type.h>
 
-/* ECR-v10-048: 定义不随 CFG80211 门控, 防 CFG80211=n 时 mt_osal_diag.c 的无门控引用悬空; 符号本为通用全零 MAC 常量, 非 cfg80211 专属 */
+/* ECR-v10-050: 定义不随 CFG80211 门控, 防 CFG80211=n 时 mt_osal_diag.c 的无门控引用悬空; 符号本为通用全零 MAC 常量, 非 cfg80211 专属 */
 unsigned char mt_zero_mac_addr[MT_MAC_ADDR_LEN]  = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 #ifdef CFG80211_SUPPORT

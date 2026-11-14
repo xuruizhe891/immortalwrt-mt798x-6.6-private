@@ -36,7 +36,7 @@
 #endif /* CONFIG_MULDF_HELPER */
 #include "os/mt_linux.h"
 
-/* ECR-v10-061: 6.6.159 的 bitfield.h 经 -include 链先定义同名宏; field_prep/
+/* ECR-v10-062: 6.6.159 的 bitfield.h 经 -include 链先定义同名宏; field_prep/
  * field_get/__bf_shf 与内核同语义, #ifndef 守卫下用内核版; SET_FIELD/GET_FIELD
  * 本地形态(两参加 _SHIFT/_MASK 后缀、参数序与内核相反)与内核版不兼容而调用点
  * 数百处用本地形态, 故 #undef 后保留本地版——内核头无这两宏使用点(全量 grep

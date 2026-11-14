@@ -29,7 +29,7 @@
 #ifndef __STA_CFG_H__
 #define __STA_CFG_H__
 
-/* ECR-v10-050: 文件级前向声明, 使第 61 行参数表引用文件级类型, 不依赖 mt_osal_cfg80211.h 的展开顺序 */
+/* ECR-v10-052: 文件级前向声明, 使第 61 行参数表引用文件级类型, 不依赖 mt_osal_cfg80211.h 的展开顺序 */
 struct mt_priv_pmksa_info;
 
 INT RTMPSTAPrivIoctlSet(

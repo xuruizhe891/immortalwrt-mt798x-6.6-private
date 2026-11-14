@@ -1,4 +1,4 @@
-# ECR-v10-057: warp 迁入 mt_wifi7 后的路径与变量修正, 原第 1 行为
+# ECR-v10-058: warp 迁入 mt_wifi7 后的路径与变量修正, 原第 1 行为
 #   ccflags-y += $(MODULE_FLAGS) -Inet/nat -I$(PKG_BUILD_DIR)../warp -I$(PKG_BUILD_DIR)../warp/mcu -DCONFIG_WARP_VERSION=$(CONFIG_WARP_VERSION)
 # (1) $(MODULE_FLAGS) 跨 M= 调用不传递, 在本包与独立 warp 包的子 Kbuild 里都展开为空
 #     (独立包 .o.cmd 的 -D/-I 全集实证无其痕迹), 删除;

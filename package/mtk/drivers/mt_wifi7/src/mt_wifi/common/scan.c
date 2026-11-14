@@ -31,7 +31,7 @@ extern UCHAR ZeroSsid[MAX_LEN_OF_SSID];
 #ifndef RT_CFG80211_SUPPORT
 /*
  * ECR 变更索引:
- * - ECR-v10-052: CFG80211DRV_OpsScanRunning 在未启用 cfg80211 时的编译单元内实现。
+ * - ECR-v10-054: CFG80211DRV_OpsScanRunning 在未启用 cfg80211 时的编译单元内实现。
  *   调用点在 scan_active_probe_disallowed(本文件 927 行起)内且无条件; 声明在
  *   include/os/cfg80211/cfg80211extr.h:170, 而该头文件的唯一 include 点在
  *   include/rt_config.h:317 的 #ifdef RT_CFG80211_SUPPORT 内。本仓该宏未定义, 声明不可见,

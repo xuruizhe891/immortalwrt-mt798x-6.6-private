@@ -3,7 +3,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v10-060: mt_init_dummy_netdev 适配 6.6.159 的 void init_dummy_netdev API
+ * - ECR-v10-061: mt_init_dummy_netdev 适配 6.6.159 的 void init_dummy_netdev API
  */
 
 #ifndef __MT_OSAL_NET_H_
@@ -126,7 +126,7 @@ int mt_os_net_dev_register(
 	unsigned char backport);
 unsigned int mt_os_net_dev_get_iw_stats_size(void);
 
-/* ECR-v10-060: 声明随 6.6.159 的 void init_dummy_netdev API 同步改 void */
+/* ECR-v10-061: 声明随 6.6.159 的 void init_dummy_netdev API 同步改 void */
 void mt_init_dummy_netdev(struct net_device *dev);
 
 #endif /* __MT_OSAL_NET_H_ */

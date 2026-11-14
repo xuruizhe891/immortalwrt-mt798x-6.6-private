@@ -15,9 +15,9 @@
 - `src/wlan_hwifi/`: 第二个 Kbuild 入口(迁移完成后). 有独立顶层 Makefile, 产出 `mtk_hwifi.ko`、`mtk_pci.ko`、`mtk_wed.ko`、`connac_if.ko`、各芯片 ko 与各 dbg ko. 机制见 `src/wlan_hwifi/AGENTS.md`.
 - `src/wifi_osal/`: 第三个 Kbuild 入口. 产出 `mt_wifi_osal.ko`, 是 20250613 的 OS 抽象层; 先于其余入口编译, 符号被 `mt_wifi_ap` 与 `wlan_hwifi` 引用(见 2.2 与 3.2).
 - `src/bin/`: 不编译. 是固件二进制库(各芯片各 SKU 的 MCU/ROM patch/PHY bin), 由 install 段按配置复制到 `lib/firmware/`.
-- `src/warp_driver/warp/`: 第四个 Kbuild 入口. warp 驱动自 ECR-v10-057 迁入本包(源码为与 250613 零差异的树内副本), 产出 `mtk_warp.ko` 与 WOCPU 三件 bin. 符号依赖(2026-11-14 modpost 实测): 它的导出被 `wlan_hwifi` 的 `mtk_wed.ko` 引用(25 个函数), 自身只引用内核侧符号; 因此它编译在 `wlan_hwifi` 之前, 不是"与前三个入口无符号依赖". `../warp/` 独立包退出包扫描.
+- `src/warp_driver/warp/`: 第四个 Kbuild 入口. warp 驱动自 ECR-v10-058 迁入本包(源码为与 250613 零差异的树内副本), 产出 `mtk_warp.ko` 与 WOCPU 三件 bin. 符号依赖(2026-11-14 modpost 实测): 它的导出被 `wlan_hwifi` 的 `mtk_wed.ko` 引用(25 个函数), 自身只引用内核侧符号; 因此它编译在 `wlan_hwifi` 之前, 不是"与前三个入口无符号依赖". `../warp/` 独立包退出包扫描.
 
-判错: 看到"目录里有 `.c` 文件"就断言"这些文件参与编译"; 看到 `src/mt_wifi/` 没有 Makefile 就断言"它不参与任何编译"(它参与了, 是通过 `mt_wifi_ap/Makefile` 的 include 链); 沿用"warp 由 `../warp/` 包编译、本包副本不编"的旧描述(自 ECR-v10-057 起, `src/warp_driver/warp/` 是第四条 `M=` 的编译源).
+判错: 看到"目录里有 `.c` 文件"就断言"这些文件参与编译"; 看到 `src/mt_wifi/` 没有 Makefile 就断言"它不参与任何编译"(它参与了, 是通过 `mt_wifi_ap/Makefile` 的 include 链); 沿用"warp 由 `../warp/` 包编译、本包副本不编"的旧描述(自 ECR-v10-058 起, `src/warp_driver/warp/` 是第四条 `M=` 的编译源).
 
 1.3 上游的原始形态是"两个包共用一个构建目录". 上游 `mt_hwifi` 包的 `WIFI_DRIVER_NAME` 被写成 `mt_wifi7`, 于是它的 `PKG_BUILD_DIR` 与本包相同, 靠 `Build/Compile` 末尾 `touch .no_autorebuild` 让第二个包复用第一个包的已解包目录. 本仓库把 tarball 展开成 `src/` 之后, `PKG_SOURCE` 为空, 两个包的 `PKG_BUILD_DIR` 因 `WIFI_DRIVER_NAME` 取值不同而**分裂成两个目录**, 共用机制失效, 磁盘上出现两棵内容相同的树. 这正是"跨树符号依赖"现象的来源: 源码无依赖, 产物有符号依赖, 构建顺序有要求. 详见第 3 节.
 

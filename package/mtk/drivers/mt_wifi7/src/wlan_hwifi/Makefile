@@ -92,7 +92,7 @@ ifeq ($(CONFIG_HWIFI_ARCH_NEW_FWDL), y)
 endif
 
 ccflags-y += -DCONFIG_HWIFI_FW_HDR_SUPPORT
-# ECR-v10-056: 恢复 08 月 mt_hwifi/src/wlan_hwifi/Makefile 第 83 至 87 行的五行豁免。
+# ECR-v10-057: 恢复 08 月 mt_hwifi/src/wlan_hwifi/Makefile 第 83 至 87 行的五行豁免。
 # 20250613 覆盖式迁移换版时冲掉,而本 Makefile 自带 -Werror -Wall(gcc 13 下
 # enum 转换、函数指针类型、贯穿等警告会升为错误),与 mt_wifi_ap/Makefile 同根因。
 ccflags-y += -Wno-error=enum-conversion

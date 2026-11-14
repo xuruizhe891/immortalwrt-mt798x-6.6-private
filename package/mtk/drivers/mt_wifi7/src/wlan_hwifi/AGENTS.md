@@ -38,7 +38,7 @@
 - `KBUILD_EXTRA_SYMBOLS += $(MTK_WIFI_MAC)/os/linux/Module.symvers`
 - `KBUILD_EXTRA_SYMBOLS += $(MTK_WED)/Module.symvers`
 
-第一条指向 `../mt_wifi/os/linux/Module.symvers`, 但 `mt_wifi` 不是独立 `M=` 目录, 它的产物 symvers 落在 `../mt_wifi_ap/Module.symvers`. 因此第一条永远指向不存在的文件. 第二条指向 `../warp_driver/warp/Module.symvers`: ECR-v10-057 起 `warp_driver/warp` 是上层包的第三条 `M=`, 该目录会产出 `Module.symvers`, 但这条 `+=` 被上层命令行的完整清单覆盖, 仍然不生效. 它与第 47 行 `-I$(MTK_WED)` 是配套设计(头文件与符号都指向 warp), 实际只有 `-I` 那半生效——声明可见故编译单元通过, symvers 未注入故 modpost 报 warp 符号 undefined(2026-11-14 实测). 跨目录符号的真正来源必须由上层包的 `Build/Compile` 命令行注入, 见 `../../AGENTS.md` 第 2.2 节. 不要指望本目录这两条能解决问题.
+第一条指向 `../mt_wifi/os/linux/Module.symvers`, 但 `mt_wifi` 不是独立 `M=` 目录, 它的产物 symvers 落在 `../mt_wifi_ap/Module.symvers`. 因此第一条永远指向不存在的文件. 第二条指向 `../warp_driver/warp/Module.symvers`: ECR-v10-058 起 `warp_driver/warp` 是上层包的第三条 `M=`, 该目录会产出 `Module.symvers`, 但这条 `+=` 被上层命令行的完整清单覆盖, 仍然不生效. 它与第 47 行 `-I$(MTK_WED)` 是配套设计(头文件与符号都指向 warp), 实际只有 `-I` 那半生效——声明可见故编译单元通过, symvers 未注入故 modpost 报 warp 符号 undefined(2026-11-14 实测). 跨目录符号的真正来源必须由上层包的 `Build/Compile` 命令行注入, 见 `../../AGENTS.md` 第 2.2 节. 不要指望本目录这两条能解决问题.
 
 后果与处置: 这两条不影响编译(kbuild 对不存在的 symvers 路径静默跳过), 但它们会给人"符号已经接上了"的错觉. 跨目录符号的真正来源必须由上层包的 `Build/Compile` 命令行注入, 见 `../../AGENTS.md` 第 2.2 节. 不要指望本目录这两条能解决问题.
 
@@ -76,7 +76,7 @@
 
 5.2 本目录 `Makefile` 里两条永不生效的 `KBUILD_EXTRA_SYMBOLS` 赋值的处置. 现状: 保留, 不影响编译. 三个候选: 保留并加注释说明其永不生效; 改成正确路径(但正确路径由上层命令行已覆盖, 改成本目录的写法可能与命令行冲突); 删掉两条. 未决定, 需要上层编译配置定型后再判断.
 
-5.3 `../warp_driver/` 的编译归属(已定): ECR-v10-057 起它由上层包的第三条 `M=` 编译, 产出 `mtk_warp.ko`; 原独立包 `../../warp/` 已退出包扫描, 不存在重复产同名 ko 的冲突. 本目录 `mtk_wed.ko` 对 warp 导出的符号依赖由上层命令行的字面 symvers 路径满足(见 3.1 与 5.1), 本目录 Makefile 里的 `KBUILD_EXTRA_SYMBOLS += $(MTK_WED)/Module.symvers` 只是历史意图的痕迹.
+5.3 `../warp_driver/` 的编译归属(已定): ECR-v10-058 起它由上层包的第三条 `M=` 编译, 产出 `mtk_warp.ko`; 原独立包 `../../warp/` 已退出包扫描, 不存在重复产同名 ko 的冲突. 本目录 `mtk_wed.ko` 对 warp 导出的符号依赖由上层命令行的字面 symvers 路径满足(见 3.1 与 5.1), 本目录 Makefile 里的 `KBUILD_EXTRA_SYMBOLS += $(MTK_WED)/Module.symvers` 只是历史意图的痕迹.
 
 ## 6. 交付要求
 

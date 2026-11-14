@@ -3,7 +3,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v10-049: mt_os_static_id_free 的 return 补分号(防缺分号被 GCC 解析为 return xa_destroy(xa), 使 NULL 路径反而调用 xa_destroy(NULL)、非空路径跳过 xa_destroy 只执行 kmem_cache_free)
+ * - ECR-v10-051: mt_os_static_id_free 的 return 补分号(防缺分号被 GCC 解析为 return xa_destroy(xa), 使 NULL 路径反而调用 xa_destroy(NULL)、非空路径跳过 xa_destroy 只执行 kmem_cache_free)
  */
 
 
@@ -238,7 +238,7 @@ void mt_os_static_id_free(void *static_id)
 {
 	struct xarray *xa = (struct xarray *)static_id;
 
-	/* ECR-v10-049: return 后必须带分号; 缺分号时 GCC 把下一语句吸入返回表达式, 实测 NULL 路径执行 xa_destroy(NULL)、非空路径只执行 kmem_cache_free(编译零警告, -Werror=return-type 对 void 表达式放行) */
+	/* ECR-v10-051: return 后必须带分号; 缺分号时 GCC 把下一语句吸入返回表达式, 实测 NULL 路径执行 xa_destroy(NULL)、非空路径只执行 kmem_cache_free(编译零警告, -Werror=return-type 对 void 表达式放行) */
 	if (!xa)
 		return;
 

@@ -1,6 +1,6 @@
 /*
  * ECR 变更索引:
- * - ECR-v10-051: MAX_TRANSMIT_POWER 定义移入本文件, 修复跨编译单元不可见(原定义在 bcn.c 的
+ * - ECR-v10-053: MAX_TRANSMIT_POWER 定义移入本文件, 修复跨编译单元不可见(原定义在 bcn.c 的
  *   #ifdef CONFIG_AP_SUPPORT 内, 为该文件编译单元局部; 本文件 BuildCountryIEChList 的
  *   RT_CFG80211 否定分支引用它, 预处理不跨单元导致 undeclared)
  */
@@ -3024,7 +3024,7 @@ VOID BuildCountryIEChList(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, PUCHAR pBuf,
 		UCHAR op_ht_bw = wlan_operate_get_ht_bw(wdev);
 		UCHAR MaxTxPower = GetCuntryMaxTxPwr(pAd, wdev->PhyMode, wdev, op_ht_bw);
 
-		MaxTxPower = MAX_TRANSMIT_POWER; /* ECR-v10-051: 定义在本文件头部 */
+		MaxTxPower = MAX_TRANSMIT_POWER; /* ECR-v10-053: 定义在本文件头部 */
 		/* do not change sequence due to 6GHz might include AC/GN then confused */
 		if (WMODE_CAP_5G(wdev->PhyMode) || WMODE_CAP_6G(wdev->PhyMode)) {
 			if (pAd->CommonCfg.pChDesc5G != NULL)

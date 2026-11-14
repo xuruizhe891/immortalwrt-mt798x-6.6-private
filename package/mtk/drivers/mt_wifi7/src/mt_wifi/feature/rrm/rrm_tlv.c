@@ -980,7 +980,7 @@ VOID RRM_EnqueueNeighborRep(
 	IN PCHAR pSsid,
 	IN UINT8 SsidLen)
 {
-/* ECR-v10-061: 同 rrm.c, #undef 保留取大形态的 6.6.94 时代行为, 语义待审 */
+/* ECR-v10-062: 同 rrm.c, #undef 保留取大形态的 6.6.94 时代行为, 语义待审 */
 #undef MIN
 #define MIN(_x, _y) ((_x) > (_y) ? (_x) : (_y))
 	UINT loop;

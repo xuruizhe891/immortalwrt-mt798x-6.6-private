@@ -34,8 +34,8 @@ PKG_BUILD_DIR:=$(KERNEL_BUILD_DIR)/$(PKG_NAME)
 #
 # 源码不动, src/ 不复制, src/ 不删除. 只改本文件的编译配置与 config.in.
 # 机制说明见同目录 AGENTS.md; 符号依赖的取证方法见 AGENTS.md 第 3 节.
-# 变更编号: ECR-v10-046 (wlan_hwifi 迁入), ECR-v10-047 (wifi_osal 第三条 M=),
-#           ECR-v10-053 (mt_wifi_cmn 停用与 osal 头路径引入), ECR-v10-057 (warp 第四条 M=)
+# 变更编号: ECR-v10-046 (wlan_hwifi 迁入), ECR-v10-049 (wifi_osal 第三条 M=),
+#           ECR-v10-055 (mt_wifi_cmn 停用与 osal 头路径引入), ECR-v10-058 (warp 第四条 M=)
 # ==============================================================================
 
 PKG_KCONFIG:= \
@@ -410,7 +410,7 @@ NOSTDINC_FLAGS += \
 endif
 
 # MT_WIFI_COMMON_SUPPORT 控制 mt_wifi/include/os/mt_linux.h 走"函数声明"分支而不是"宏映射"分支。
-# 声明由 wifi_osal 提供实现与导出; 该宏与 kmod-mt_wifi_cmn 是否选中无关(ECR-v10-053)。
+# 声明由 wifi_osal 提供实现与导出; 该宏与 kmod-mt_wifi_cmn 是否选中无关(ECR-v10-055)。
 NOSTDINC_FLAGS += \
 	-DMT_WIFI_COMMON_SUPPORT
 
@@ -973,7 +973,7 @@ endef
 #
 # 为什么要四条: 覆盖后 mt_wifi 树对 osal 符号有 160 个引用(Linux 分支口径), 这些符号在 mt_wifi 树内
 # 既无函数体也无 static inline 实现, 只能由 wifi_osal 提供; wlan_hwifi 同理; warp 独立成条是
-# ECR-v10-057 把 warp 驱动迁入本包的结果(源码 src/warp_driver/warp, 与 250613 零差异副本).
+# ECR-v10-058 把 warp 驱动迁入本包的结果(源码 src/warp_driver/warp, 与 250613 零差异副本).
 #
 # 第二条(mt_wifi_ap)与第四条(wlan_hwifi)的 KBUILD_EXTRA_SYMBOLS 必须显式带前序 M= 目录的
 # Module.symvers 字面路径:
