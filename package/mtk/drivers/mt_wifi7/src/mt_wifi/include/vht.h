@@ -83,7 +83,7 @@ void update_vht_op_info(UINT8 cap_bw, struct vht_opinfo *vht_op_info, struct _op
 
 UCHAR vht_prim_ch_idx(UCHAR vht_cent_ch, UCHAR prim_ch, UINT8 rf_bw);
 UCHAR vht_cent_ch_freq(UCHAR prim_ch, UCHAR vht_bw, UCHAR ch_band);
-UCHAR vht_cent_ch_freq_40mhz(UCHAR prim_ch, UCHAR vht_bw, UCHAR ch_band);
+UCHAR vht_cent_ch_freq_40mhz(struct wifi_dev *wdev, UCHAR prim_ch, UCHAR vht_bw, UCHAR ch_band);
 VOID update_peer_vht_caps(struct _RTMP_ADAPTER *pAd, struct _MAC_TABLE_ENTRY *peer, struct common_ies *cmm_ies);
 VOID sta_vht_mode_adjust(struct _RTMP_ADAPTER *pAd, struct _MAC_TABLE_ENTRY *peer, struct common_ies *cmm_ies);
 INT vht_mode_adjust(struct _RTMP_ADAPTER *pAd, struct _MAC_TABLE_ENTRY *pEntry,

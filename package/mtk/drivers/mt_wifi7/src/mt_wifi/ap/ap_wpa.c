@@ -49,9 +49,7 @@ MAC_TABLE_ENTRY *PACInquiry(RTMP_ADAPTER *pAd, UINT16 Wcid)
 
 VOID ap_handle_mic_error_event(RTMP_ADAPTER *ad, MAC_TABLE_ENTRY *entry, struct _RX_BLK *rx_blk)
 {
-	{
-		RTMP_HANDLE_COUNTER_MEASURE(ad, entry);
-	}
+	RTMP_HANDLE_COUNTER_MEASURE(ad, entry);
 }
 
 /*

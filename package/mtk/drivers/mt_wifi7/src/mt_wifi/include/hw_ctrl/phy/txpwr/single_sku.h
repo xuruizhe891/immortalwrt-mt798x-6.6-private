@@ -67,6 +67,13 @@
 #define BF_BACKOFF_LENGTH					15
 #define BF_BACKOFF_TYPE_NUM					35
 
+#define LG_OFDM_DUP_BW40_LENGTH				8
+#define LG_OFDM_DUP_BW80_LENGTH				8
+#define LG_OFDM_DUP_BW160_LENGTH			8
+#define LG_OFDM_DUP_BW320_LENGTH			8
+#define LG_OFDM_DUP_TYPE_NUM				4
+
+
 /* 0: None, 1: CH_G_BAND, 2: CH_A_BAND, 3: CH_G_BAND and CH_A_BAND */
 #define TABLE_NO_PARSE						0
 #define TABLE_PARSE_G_BAND					BIT(0)
@@ -96,8 +103,8 @@
 #define SKUTABLE_18					18
 #define SKUTABLE_19					19
 #define SKUTABLE_20					20
-#define TABLE_SIZE					21
-#define AFC_STD_PWR_SKUTABLE_IDX		20
+#define MAX_SKU_TABLE_NUM			21
+#define AFC_STD_PWR_SKUTABLE_IDX	(MAX_SKU_TABLE_NUM - 1)
 
 
 #define VHT20_OFFSET					0
@@ -144,6 +151,15 @@
 #define SINGLE_SKU_TABLE_FILE_NAME	"/etc/wireless/mediatek/mt7615e-sku.dat"
 #define BF_SKU_TABLE_FILE_NAME		"/etc/wireless/mediatek/mt7615e-sku-bf.dat"
 
+#define SINGLE_SKU_ON_OFF(_P)		(_P->CommonCfg.SKUenable == 1 || _P->CommonCfg.PsuSkuEnable == 1)
+#define BW_TYPE_NUM					4
+
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+#define Sku_01			Sku_5mhz_01
+#define Backoff_01		Backoff_5mhz_01
+#endif
+
+
 /*******************************************************************************
  *	TYPES
  ******************************************************************************/
@@ -151,6 +167,7 @@
 typedef enum _POWER_LIMIT_TABLE {
 	POWER_LIMIT_TABLE_TYPE_SKU = 0,
 	POWER_LIMIT_TABLE_TYPE_BACKOFF,
+	POWER_LIMIT_TABLE_TYPE_LG_OFDM_DUP,
 	POWER_LIMIT_TABLE_TYPE_NUM
 } POWER_LIMIT_TABLE, *P_POWER_LIMIT_TABLE;
 
@@ -199,15 +216,7 @@ typedef struct _CH_POWER_V1 {
 	PUINT8 pu1PwrLimit;
 } CH_POWER_V1, *P_CH_POWER_V1;
 
-typedef enum _ENUM_POWER_LIMIT_PARAMETER_INSTANCE_TYPE {
-	POWER_LIMIT_LINK_LIST = 0,
-	POWER_LIMIT_RAW_DATA_LENGTH,
-	POWER_LIMIT_RAW_DATA_OFFSET,
-	POWER_LIMIT_DATA_LENGTH,
-	POWER_LIMIT_CH_BAND_NEED_PARSE_BITFIELD,
-	POWER_LIMIT_PARAMETER_INSTANCE_TYPE_NUM
-} ENUM_POWER_LIMIT_PARAMETER_INSTANCE_TYPE, *P_ENUM_POWER_LIMIT_PARAMETER_INSTANCE_TYPE;
-
+/* Begin for Duplicate mode patch */
 enum SKU_1_TXPWR_START_OFFSET {
 	SKU_1_CCK_IDX = 0,
 	SKU_1_OFDM_IDX = 4,
@@ -258,6 +267,8 @@ enum SKU_2_TXPWR_START_OFFSET {
 	SKU_2_BW320_BF_OFF_IDX = 464,
 	SKU_2_BW320_BF_ON_IDX = 479,
 };
+/* End for Duplicate mode patch */
+
 
 /*******************************************************************************
  *	GLOBAL VARIABLES
@@ -281,27 +292,10 @@ MtPwrLimitUnloadParamHandle(
 	);
 
 NDIS_STATUS
-MtPwrLimitParse(
-	struct _RTMP_ADAPTER *pAd,
-	PUINT8 pi1PwrLimitNewCh,
-	UINT8 u1ChBand,
-	UINT8 u1Type
-	);
-
-NDIS_STATUS
-MtPwrLimitSimilarCheck(
-	struct _RTMP_ADAPTER *pAd,
-	PUINT8 pi1PwrLimitStartCh,
-	PUINT8 pi1PwrLimitNewCh,
-	BOOLEAN *pfgSameContent,
-	UINT8 u1ChBand,
-	UINT8 u1Type
-	);
-
-NDIS_STATUS
 MtShowPwrLimitTable(
 	struct _RTMP_ADAPTER *pAd,
 	UINT8 u1Type,
+	UINT16 channel,
 	UINT8 u1DebugLevel
 	);
 
@@ -315,45 +309,6 @@ MtPwrLimitTblChProc(
 	);
 
 NDIS_STATUS
-MtPwrGetPwrLimitInstanceSku(
-	struct _RTMP_ADAPTER *pAd,
-	ENUM_POWER_LIMIT_PARAMETER_INSTANCE_TYPE eInstanceIdx,
-	PVOID * ppvBuffer
-	);
-
-NDIS_STATUS
-MtPwrGetPwrLimitInstanceBackoff(
-	struct _RTMP_ADAPTER *pAd,
-	ENUM_POWER_LIMIT_PARAMETER_INSTANCE_TYPE eInstanceIdx,
-	PVOID *ppvBuffer);
-
-NDIS_STATUS
-MtPwrGetPwrLimitInstance(
-	struct _RTMP_ADAPTER *pAd,
-	POWER_LIMIT_TABLE u1Type,
-	ENUM_POWER_LIMIT_PARAMETER_INSTANCE_TYPE eInstanceIdx,
-	PVOID *ppvBuffer
-	);
-
-NDIS_STATUS
-MtPowerLimitFormatTrans(
-	struct _RTMP_ADAPTER *pAd,
-	PUINT8 pu1Value,
-	PCHAR pcRawData
-	);
-
-CHAR
-SKUTxPwrOffsetGet(
-	struct _RTMP_ADAPTER *pAd,
-	UINT8 ucBandIdx,
-	UINT8 ucBW,
-	UINT8 ucPhymode,
-	UINT8 ucMCS,
-	UINT8 ucNss,
-	BOOLEAN fgSE
-	);
-
-NDIS_STATUS
 MtPwrFillLimitParam(
 	struct _RTMP_ADAPTER *pAd,
 	UINT8 ChBand,
@@ -363,11 +318,19 @@ MtPwrFillLimitParam(
 	UINT8 u1Type
 	);
 
+NDIS_STATUS MtShowFWSingleSkuTable(RTMP_ADAPTER *pAd, INT8 *data, UINT16 length);
+
+#ifdef SINGLE_SKU_V2
+BOOLEAN GetTxPowerforACS(IN struct _RTMP_ADAPTER *pAd);
+#endif /*SINGLE_SKU_V2*/
+#ifdef REPORT_CH_TXPWR_SUPPORT
 NDIS_STATUS
-MtPowerLimitFormatTrans(
-	struct _RTMP_ADAPTER *pAd,
-	PUINT8 pu1Value,
-	PCHAR pcRawData
+MtGetMaxTxPwrLimit(
+	RTMP_ADAPTER *pAd,
+	UINT8 band_idx,
+	struct _wdev_tx_power_limit *txpwrinfo,
+	UINT8 u1Type
 	);
+#endif
 
 #endif /*__CMM_SINGLE_SKU_H__*/

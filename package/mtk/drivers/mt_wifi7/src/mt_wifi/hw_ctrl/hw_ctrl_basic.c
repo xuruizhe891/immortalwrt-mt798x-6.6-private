@@ -197,7 +197,6 @@ static INT HwCtrlThread(ULONG Context)
 		return 0;
 
 	pHwCtrl = &ph_dev->HwCtrl;
-	RtmpOSTaskCustomize(pTask);
 	NdisAcquireSpinLock(&pHwCtrl->HwCtrlQLock);
 	pHwCtrl->HwCtrlQ.CmdQState = RTMP_TASK_STAT_RUNNING;
 	CmdQState = pHwCtrl->HwCtrlQ.CmdQState;
@@ -248,7 +247,6 @@ static INT HwCtrlThread(ULONG Context)
 
 	NdisReleaseSpinLock(&pHwCtrl->HwCtrlQLock);
 	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_CMD_CTRL, DBG_LVL_INFO, "<---\n");
-	RtmpOSTaskNotifyToExit(pTask);
 	return 0;
 }
 
@@ -268,7 +266,6 @@ static INT ser_ctrl_task(ULONG context)
 		return 0;
 
 	hw_ctrl = &pAd->HwCtrl;
-	RtmpOSTaskCustomize(task);
 	NdisAcquireSpinLock(&hw_ctrl->ser_lock);
 	hw_ctrl->ser_func_state = RTMP_TASK_STAT_RUNNING;
 	NdisReleaseSpinLock(&hw_ctrl->ser_lock);
@@ -283,8 +280,7 @@ static INT ser_ctrl_task(ULONG context)
 	NdisAcquireSpinLock(&hw_ctrl->ser_lock);
 	hw_ctrl->ser_func_state = RTMP_TASK_STAT_UNKNOWN;
 	NdisReleaseSpinLock(&hw_ctrl->ser_lock);
-	status = RtmpOSTaskNotifyToExit(task);
-	return status;
+	return 0;
 }
 
 
@@ -348,7 +344,7 @@ static int mtk_fe_event(struct notifier_block *this, unsigned long event, void *
 	case MTK_FE_START_RESET:
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_ERROR,
 			"receive fe reset(hang) event, trigger ser by FE\n");
-		atomic_set(&pErrRecoveryCtrl->notify_fe, 1);
+		atomic_set(&pErrRecoveryCtrl->notify_from_fe, 1);
 		ser_event_enq(device->chip_id, FE_WDMA_RESET, SER_FE_STOP, device->hw_id);
 		break;
 
@@ -386,7 +382,8 @@ unsigned int mtk_fe_reset_notifier_init(struct physical_device *device)
 	struct mtk_notifier_block *mtk_nb = &pErrRecoveryCtrl->mtk_nb;
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(device);
 
-	atomic_set(&pErrRecoveryCtrl->notify_fe, 0);
+	atomic_set(&pErrRecoveryCtrl->notify_from_fe, 0);
+	atomic_set(&pErrRecoveryCtrl->notify_to_fe, 0);
 
 	mtk_nb->priv = pAd;
 	mtk_nb->nb.notifier_call = mtk_fe_event;
@@ -433,7 +430,6 @@ static INT wf_reset_ctrl_task(ULONG context)
 	if (device == NULL)
 		return 0;
 
-	RtmpOSTaskCustomize(task);
 	PD_SET_WF_RESET_STATUS(device, RTMP_TASK_STAT_RUNNING);
 
 	while (task && !RTMP_OS_TASK_IS_KILLED(task)) {
@@ -444,8 +440,7 @@ static INT wf_reset_ctrl_task(ULONG context)
 	}
 
 	PD_SET_WF_RESET_STATUS(device, RTMP_TASK_STAT_UNKNOWN);
-	status = RtmpOSTaskNotifyToExit(task);
-	return status;
+	return 0;
 }
 
 UINT32 wf_reset_init(struct physical_device *device)
@@ -714,6 +709,8 @@ NDIS_STATUS HwCtrlEnqueueCmd(
 	cmdq->size++;
 
 	NdisReleaseSpinLock(&pHwCtrl->HwCtrlQLock);
+
+
 	/*get stravation */
 #ifdef DBG_STARVATION
 	starv_dbg_get(&cmdqelmt->starv);

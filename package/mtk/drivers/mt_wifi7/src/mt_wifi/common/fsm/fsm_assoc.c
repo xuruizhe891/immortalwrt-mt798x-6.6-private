@@ -48,17 +48,17 @@ int mlo_ft_set_entry(IN struct _MAC_TABLE_ENTRY *entry)
 	struct _MAC_TABLE_ENTRY *tmp_entry_ptr[MLD_LINK_MAX];
 	u8 i = 0, link_index = 0;
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 	if (!mld_entry) {
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_ERROR,
 		"(%s)[%d]: ERROR, mld_entry=NULL\n", __func__, __LINE__);
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return -1;
 	}
 	for (link_index = 0; link_index < MLD_LINK_MAX; link_index++)
 		tmp_entry_ptr[link_index] = mld_entry->link_entry[link_index];
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	do {
 		entry_ptr = tmp_entry_ptr[i++];
 		if (!entry_ptr)
@@ -80,27 +80,18 @@ int mlo_ft_set_entry(IN struct _MAC_TABLE_ENTRY *entry)
 int mtk_cfg80211_event_bss_ml_sta_profile_info(
 	struct _RTMP_ADAPTER *pAd, uint8_t *data, uint32_t len)
 {
-	struct sk_buff *skb;
-	CFG80211_CB *pCfg80211_CB = NULL;
-	struct wireless_dev *pCfg80211_Wdev = NULL;
+	struct mt_cfg80211_vndr_ctrl ctrl_data;
 
-	pCfg80211_CB = pAd->pCfg80211_CB;
-	pCfg80211_Wdev = pCfg80211_CB->pCfg80211_Wdev;
-
-	skb = cfg80211_vendor_event_alloc(pCfg80211_Wdev->wiphy, NULL,
-			len, MTK_NL80211_VENDOR_EVENT_STA_PROFILE_EVENT, GFP_KERNEL);
-	if (!skb) {
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_ERROR, "allocate skb failed\n");
-		return -ENOMEM;
-	}
-
-	if (nla_put(skb, NL80211_ATTR_VENDOR_DATA, len, data)) {
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_ERROR,
-			"nla_put fail!!\n");
-		kfree_skb(skb);
+	if (!pAd || !data)
 		return -1;
-	}
-	cfg80211_vendor_event(skb, GFP_KERNEL);
+
+	ctrl_data.wiphy = pAd->pCfg80211_CB->pCfg80211_Wdev->wiphy;
+
+	ctrl_data.rsp_data = data;
+	ctrl_data.rsp_data_len = len;
+
+	mtk_cfg80211_send_bss_ml_sta_profile_info_event(&ctrl_data);
+
 	MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_INFO, "send vendor response success.\n");
 	return 0;
 }
@@ -684,6 +675,7 @@ static BOOLEAN assoc_fsm_go_to_driver_handle(
 	struct _IE_lists *ie_list)
 {
 	struct wifi_dev *wdev = elem->wdev;
+	MAC_TABLE_ENTRY *pEntry = NULL;
 #ifdef CFG_RSNO_SUPPORT
 	struct _MAC_TABLE_ENTRY *entry;
 	unsigned short wcid = (unsigned short)elem->Priv;
@@ -692,12 +684,24 @@ static BOOLEAN assoc_fsm_go_to_driver_handle(
 	if (!wdev)
 		return FALSE;
 
-	if (IS_AKM_OWE(wdev->SecConfig.AKMMap) || IS_AKM_DPP_ONLY(wdev->SecConfig.AKMMap))
+	pEntry = MacTableLookup(mac_ad, ie_list->Addr2);
+	if (!pEntry) {
+		MTWF_DBG(mac_ad, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
+				"NoAuth MAC - "MACSTR"\n",
+				MAC2STR(ie_list->Addr2));
+		return FALSE;
+	}
+
+	if (IS_AKM_OWE(wdev->SecConfig.AKMMap) || IS_AKM_DPP_ONLY(wdev->SecConfig.AKMMap)
+#ifdef HOSTAPD_11R_SUPPORT
+		|| (ie_list && ie_list->FtInfo.MdIeInfo.Len)
+#endif
+	   )
 		return FALSE;
 
 #ifdef CFG_RSNO_SUPPORT
 	/* Need to check entry security first when ap has rsn override setting. */
-	if (VALID_UCAST_ENTRY_WCID(mac_ad, wcid)) {
+	if (VALID_UCAST_ENTRY_WCID(mac_ad, wcid) && ie_list) {
 		entry = entry_get(mac_ad, wcid);
 		sec_update_entry_rsn_ie(entry, ie_list);
 		if (WPAValidateRSNIE(wdev, &entry->SecConfig, &entry->RSN_IE[0], entry->RSNIE_Len)
@@ -740,7 +744,6 @@ static VOID assoc_fsm_hostapd_assoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 	UINT32 tmp_1;
 	UINT64 tmp_2;
 #endif /*CFG_BIG_ENDIAN*/
-	ADD_HT_INFO_IE *addht;
 #ifdef GREENAP_SUPPORT
 /*    struct greenap_ctrl *greenap = &pAd->ApCfg.greenap; */
 #endif /* GREENAP_SUPPORT */
@@ -838,11 +841,23 @@ static VOID assoc_fsm_hostapd_assoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 				 "NoAuth MAC - "MACSTR"\n",
 				  MAC2STR(ie_list->Addr2));
 		goto LabelOK;
+	} else { /* record owe Elem to pEntry, and use it in build sta profile */
+		pEntry->Elem_for_hostapd_owe = NULL;
+		os_alloc_mem(pAd, (UCHAR **)&pEntry->Elem_for_hostapd_owe, sizeof(MLME_QUEUE_ELEM));
+		if (!pEntry->Elem_for_hostapd_owe) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_ERROR,
+				"Error: can not allocate memory for owe elem\n");
+			goto LabelOK;
+		}
+		NdisMoveMemory(pEntry->Elem_for_hostapd_owe, Elem, sizeof(MLME_QUEUE_ELEM));
 	}
-	/* record owe Elem to pEntry, and use it in build sta profile */
-	NdisMoveMemory(&pEntry->Elem_for_hostapd_owe, Elem, sizeof(MLME_QUEUE_ELEM));
-
+	if (pEntry->ie_list) {
+		os_free_mem(ie_list);
+		ie_list = NULL;
+		return;
+	}
 	/* attach ie_list to pEntry */
+	pEntry->res_enable = TRUE;
 	pEntry->ie_list = ie_list;
 
 	if (pEntry->ie_list && pEntry->ie_list->ecdh_ie.length) {
@@ -850,8 +865,7 @@ static VOID assoc_fsm_hostapd_assoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 		PNET_DEV pNetDev;
 		struct wifi_dev *pWdev = wdev_search_by_address(pAd, ie_list->Addr1);
 
-		MAP_CHANNEL_ID_TO_KHZ(pAd->LatchRfRegs.Channel, freq);
-		freq /= 1000;
+		freq = channel_to_frequency(pAd->BandSel, pAd->LatchRfRegs.Channel);
 		if (pWdev) {
 			pNetDev = pWdev->if_dev;
 		} else {
@@ -859,8 +873,18 @@ static VOID assoc_fsm_hostapd_assoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 		}
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_OWE, DBG_LVL_INFO,
 			"ASSOC Req sending to CFG layer for OWE mode\n");
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
+		if (pEntry->mlo.mlo_en) {
+			HEADER_802_11 *header = (HEADER_802_11 *)FC;
+
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_OWE, DBG_LVL_INFO,
+			"ASSOC Req sending addr("MACSTR") addr2("MACSTR") to mld mac("MACSTR")\n",
+			MAC2STR(header->Addr1), MAC2STR(header->Addr2), MAC2STR(pEntry->mlo.mld_addr));
+			COPY_MAC_ADDR(header->Addr2, pEntry->mlo.mld_addr);
+		}
+#endif
 		CFG80211OS_RxMgmt(pNetDev, freq,
-			FC, DataSize);
+			FC, DataSize, 0);
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_OWE, DBG_LVL_WARN,
 			"ASSOC Req OWE ie not found.\n");
@@ -949,7 +973,6 @@ static VOID assoc_fsm_hostapd_assoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 #endif /* WSC_AP_SUPPORT */
 	PhyMode = wdev->PhyMode;
 	rate = &wdev->rate;
-	addht = wlan_operate_get_addht(wdev);
 
 	if (!OPSTATUS_TEST_FLAG_WDEV(wdev, fOP_AP_STATUS_MEDIA_STATE_CONNECTED)) {
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
@@ -981,13 +1004,15 @@ static VOID assoc_fsm_hostapd_assoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_DEBUG,
 			"Elem->MsgLen=%d, ASSOC_REQ_LEN = %d\n",
 			DataSize, (INT)ASSOC_REQ_LEN);
-		NdisMoveMemory(pEntry->assoc_req_frame, (VOID *)FC, ASSOC_REQ_LEN);
+		if (DataSize > ASSOC_REQ_LEN)
+			pEntry->assoc_req_len = ASSOC_REQ_LEN;
+		else
+			pEntry->assoc_req_len = DataSize;
+		NdisMoveMemory(pEntry->assoc_req_frame, (VOID *)FC, pEntry->assoc_req_len);
 	}
 #endif
 
-#ifdef GN_MIXMODE_SUPPORT
 	pEntry->FlgIs11bSta = FlgIs11bSta;
-#endif /*GN_MIXMODE_SUPPORT*/
 
 #ifdef MBO_SUPPORT
 	if (!MBO_AP_ALLOW_ASSOC(wdev)) {
@@ -999,7 +1024,7 @@ static VOID assoc_fsm_hostapd_assoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 		wapp_assoc_fail = MLME_UNABLE_HANDLE_STA;
 #endif /* WAPP_SUPPORT */
 		/* goto SendAssocResponse; */
-		return;
+		goto LabelOK;
 	}
 #endif /* MBO_SUPPORT */
 
@@ -1027,7 +1052,7 @@ static VOID assoc_fsm_hostapd_assoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 		if (info == NULL) {
 			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
 					"Fail to allocate memory!\n");
-			return;
+			goto LabelOK;
 		} else {
 			os_zero_mem(info, sizeof(ASIC_SEC_INFO));
 			info->Operation = SEC_ASIC_REMOVE_PAIRWISE_KEY;
@@ -1126,7 +1151,7 @@ static VOID assoc_fsm_hostapd_assoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 			pEntry->SupportCCKMCS &= ~(1 << MCS_0 | 1 << MCS_1 | 1 << MCS_2 | 1 << MCS_3);
 		}
 #endif /* GN_MIXMODE_SUPPORT */
-
+	pEntry->res_enable = FALSE;
 	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE, "%s <<<<<<\n", __func__);
 	return;
 
@@ -1150,6 +1175,8 @@ LabelOK:
 			pEntry->ie_list = NULL;
 	}
 
+	if (pEntry)
+		pEntry->res_enable = FALSE;
 	return;
 }
 
@@ -1178,7 +1205,6 @@ static VOID assoc_fsm_hostapd_reassoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_
 	UINT32 tmp_1;
 	UINT64 tmp_2;
 #endif /*CFG_BIG_ENDIAN*/
-	ADD_HT_INFO_IE *addht;
 #ifdef GREENAP_SUPPORT
 /*	  struct greenap_ctrl *greenap = &pAd->ApCfg.greenap; */
 #endif /* GREENAP_SUPPORT */
@@ -1276,12 +1302,24 @@ static VOID assoc_fsm_hostapd_reassoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_
 				 "NoAuth MAC - "MACSTR"\n",
 				  MAC2STR(ie_list->Addr2));
 		goto LabelOK;
+	} else { /* record owe Elem to pEntry, and use it in build sta profile */
+		pEntry->Elem_for_hostapd_owe = NULL;
+		os_alloc_mem(pAd, (UCHAR **)&pEntry->Elem_for_hostapd_owe, sizeof(MLME_QUEUE_ELEM));
+		if (!pEntry->Elem_for_hostapd_owe) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_ERROR,
+				"Error: can not allocate memory for owe elem in reassoc\n");
+			goto LabelOK;
+		}
+		NdisMoveMemory(pEntry->Elem_for_hostapd_owe, Elem, sizeof(MLME_QUEUE_ELEM));
+	}
+	if (pEntry->ie_list) {
+		os_free_mem(ie_list);
+		ie_list = NULL;
+		return;
 	}
 
-	/* record owe Elem to pEntry, and use it in build sta profile */
-	NdisMoveMemory(&pEntry->Elem_for_hostapd_owe, Elem, sizeof(MLME_QUEUE_ELEM));
-
 	/* attach ie_list to pEntry */
+	pEntry->res_enable = TRUE;
 	pEntry->ie_list = ie_list;
 
 #ifdef RT_CFG80211_SUPPORT
@@ -1297,8 +1335,7 @@ static VOID assoc_fsm_hostapd_reassoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_
 		struct bmgr_mlo_dev *mld = NULL;
 #endif
 
-		MAP_CHANNEL_ID_TO_KHZ(pAd->LatchRfRegs.Channel, freq);
-		freq /= 1000;
+		freq = channel_to_frequency(pAd->BandSel, pAd->LatchRfRegs.Channel);
 		if (pWdev) {
 			pNetDev = pWdev->if_dev;
 		} else {
@@ -1326,7 +1363,7 @@ static VOID assoc_fsm_hostapd_reassoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_
 					"%02x:%02x:%02x:%02x:%02x:%02x is a FT STA\n",
 					PRINT_MAC(pEntry->Addr));
 #endif /* DOT11R_FT_SUPPORT */
-			CFG80211OS_RxMgmt(pNetDev, freq, FC, DataSize);
+			CFG80211OS_RxMgmt(pNetDev, freq, FC, DataSize, 0);
 
 #if defined(DOT11_EHT_BE) && defined(RT_CFG80211_SUPPORT)
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_INFO,
@@ -1342,7 +1379,7 @@ static VOID assoc_fsm_hostapd_reassoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_
 		if (pos == NULL) {
 			MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_ERROR,
 				"allocate pos memory fail\n");
-			return;
+			goto LabelOK;
 		}
 
 		start = pos;
@@ -1385,7 +1422,7 @@ static VOID assoc_fsm_hostapd_reassoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_
 		) {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_OWE, DBG_LVL_INFO,
 			"OWE Reassoc Req Handle in CFG Layer\n");
-		CFG80211OS_RxMgmt(pNetDev, freq, FC, DataSize);
+		CFG80211OS_RxMgmt(pNetDev, freq, FC, DataSize, 0);
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_OWE, DBG_LVL_ERROR,
 			"no FT or OWE ie\n");
@@ -1476,7 +1513,6 @@ static VOID assoc_fsm_hostapd_reassoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_
 #endif /* WSC_AP_SUPPORT */
 	PhyMode = wdev->PhyMode;
 	rate = &wdev->rate;
-	addht = wlan_operate_get_addht(wdev);
 
 	if (!OPSTATUS_TEST_FLAG_WDEV(wdev, fOP_AP_STATUS_MEDIA_STATE_CONNECTED)) {
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
@@ -1508,13 +1544,15 @@ static VOID assoc_fsm_hostapd_reassoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MBO, DBG_LVL_DEBUG,
 			"Elem->MsgLen=%d, ASSOC_REQ_LEN = %d\n",
 			DataSize, (INT)ASSOC_REQ_LEN);
-		NdisMoveMemory(pEntry->assoc_req_frame, (VOID *)FC, ASSOC_REQ_LEN);
+		if (DataSize > ASSOC_REQ_LEN)
+			pEntry->assoc_req_len = ASSOC_REQ_LEN;
+		else
+			pEntry->assoc_req_len = DataSize;
+		NdisMoveMemory(pEntry->assoc_req_frame, (VOID *)FC, pEntry->assoc_req_len);
 	}
 #endif
 
-#ifdef GN_MIXMODE_SUPPORT
 	pEntry->FlgIs11bSta = FlgIs11bSta;
-#endif /*GN_MIXMODE_SUPPORT*/
 
 #ifdef MBO_SUPPORT
 	if (!MBO_AP_ALLOW_ASSOC(wdev)) {
@@ -1526,7 +1564,7 @@ static VOID assoc_fsm_hostapd_reassoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_
 		wapp_assoc_fail = MLME_UNABLE_HANDLE_STA;
 #endif /* WAPP_SUPPORT */
 		/* goto SendAssocResponse; */
-		return;
+		goto LabelOK;
 	}
 #endif /* MBO_SUPPORT */
 
@@ -1554,7 +1592,7 @@ static VOID assoc_fsm_hostapd_reassoc_req_handler(RTMP_ADAPTER *pAd, MLME_QUEUE_
 		if (info == NULL) {
 			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
 					"Fail to allocate memory!\n");
-			return;
+			goto LabelOK;
 		} else {
 			os_zero_mem(info, sizeof(ASIC_SEC_INFO));
 			info->Operation = SEC_ASIC_REMOVE_PAIRWISE_KEY;
@@ -1677,7 +1715,8 @@ LabelOK:
 		if (pEntry)
 			pEntry->ie_list = NULL;
 	}
-
+	if (pEntry)
+		pEntry->res_enable = FALSE;
 	return;
 }
 
@@ -1705,6 +1744,7 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 	ULONG FrameLen = 0;
 	UCHAR SupRateLen, PhyMode, FlgIs11bSta;
 	UCHAR i;
+	UCHAR MaxSupportedRate = 0;
 #if defined(TXBF_SUPPORT) && defined(VHT_TXBF_SUPPORT)
 	UCHAR ucETxBfCap;
 #endif /* TXBF_SUPPORT && VHT_TXBF_SUPPORT */
@@ -1787,6 +1827,17 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 	if (pFtCfg && pFtCfg->update_sta_mac && pFtCfg->FtCapFlag.FtOverDs)
 		COPY_MAC_ADDR(mgmt->da, &pFtCfg->sta_link_addr[0]);
 #endif /* DOT11R_FT_SUPPORT */
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
+	/*for hostapd-2.11 version send the da is mld mac,*/
+	/*here replace the mld mac to the setuplink addr*/
+		pEntry = MacTableLookupForTx(pAd, mgmt->da, wdev);
+		if (pEntry && pEntry->mlo.mlo_en) {
+			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO,
+			"ASSOC Rsp sending da("MACSTR") to setup link addr("MACSTR")\n",
+			MAC2STR(mgmt->da), pEntry->Addr);
+			COPY_MAC_ADDR(mgmt->da, pEntry->Addr);
+		}
+#endif
 
 	pEntry = MacTableLookup(pAd, mgmt->da);
 
@@ -1803,7 +1854,14 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 	setup_link_Sst = pEntry->Sst;
 #endif
 
+	if ((pEntry->ie_list) && !RTMPEqualMemory(mgmt->sa, pEntry->ie_list->Addr1, MAC_ADDR_LEN)) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO, "(%s) SA not match with ie_list's Addr1(%s), drop it.\n", __func__, mgmt->sa);
+		return;
+	}
+
+	pEntry->res_enable = TRUE;
 	ie_list = pEntry->ie_list;
+
 	if (ie_list == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
 			"ie_list is NULL\n");
@@ -1848,8 +1906,11 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 
 	isReassoc = ieee80211_is_reassoc_resp(mgmt->frame_control);
 
+	if (pEntry)
+		MaxSupportedRate = pEntry->MaxSupportedRate;
+
 	/* 2. qualify this STA's auth_asoc status in the MAC table, decide StatusCode */
-	StatusCode = APBuildAssociation(pAd, pEntry, pEntry->ie_list, pEntry->MaxSupportedRate, &Aid, isReassoc);
+	StatusCode = APBuildAssociation(pAd, pEntry, ie_list, MaxSupportedRate, &Aid, isReassoc);
 	if (mgmt->u.reassoc_resp.status_code != MLME_SUCCESS)
 		StatusCode = mgmt->u.reassoc_resp.status_code;
 
@@ -1959,7 +2020,7 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 					UCHAR *extension_id = (UCHAR *)eid_ptr + 2;
 
 					switch (*extension_id) {
-					case IE_EXTENSION_ID_ECDH:
+					case EID_EXT_ECDH:
 						pEcdhIe = eid_ptr;
 					}
 				}
@@ -2178,8 +2239,7 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 
 #endif /* TXBF_SUPPORT && VHT_TXBF_SUPPORT */
 		if (HAS_VHT_CAPS_EXIST(ie_list->cmm_ies.ie_exists)
-			|| HAS_VHT_OP_EXIST(ie_list->cmm_ies.ie_exists)
-			|| !WMODE_CAP_2G(wdev->PhyMode))
+			|| HAS_VHT_OP_EXIST(ie_list->cmm_ies.ie_exists))
 			FrameLen += build_vht_ies(pAd, &vht_ie_info);
 #if defined(TXBF_SUPPORT) && defined(VHT_TXBF_SUPPORT)
 		wlan_config_set_etxbf(wdev, ucETxBfCap);
@@ -2558,17 +2618,17 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 				uint16_t mld_sta_idx;
 				struct mld_entry_t *mld_entry;
 
-				mt_rcu_read_lock();
+				mt_os_lockless_enter(os_lockless_ctx_get());
 				mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
 				if (!mld_entry) {
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_ERROR,
 						"Error: mld_entry is NULL\n");
 					goto LabelOK;
 				}
 
 				mld_sta_idx = mld_entry->mld_sta_idx;
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 
 				/* Basic variant Multi-Link element */
 				mac_bss = (struct mtk_mac_bss *)wdev->pHObj;
@@ -2578,9 +2638,12 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 					setup_link_rsp.buf = pOutBuffer;
 					setup_link_rsp.buf_len = FrameLen;
 
-					eht_ap_mlo_peer_non_setup_links_assoc_req(&pEntry->Elem_for_hostapd_owe, pEntry,
+					eht_ap_mlo_peer_non_setup_links_assoc_req(pEntry->Elem_for_hostapd_owe, pEntry,
 						setup_link_Sst, StatusCode, &setup_link_rsp, &ie_list->cmm_ies, isReassoc);
-
+					if (pEntry->Elem_for_hostapd_owe) {
+						os_free_mem(pEntry->Elem_for_hostapd_owe);
+						pEntry->Elem_for_hostapd_owe = NULL;
+					}
 					os_alloc_mem(pAd, (UCHAR **)&ml_ie_buf, MAX_LEN_OF_MLIE);
 					if (!ml_ie_buf) {
 						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_ERROR,
@@ -2626,7 +2689,7 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 		}
 
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE,
-			"send assoc resp to "MACSTR".\n", MAC2STR(ie_list->Addr2));
+			"send assoc resp to "MACSTR" (status=%d) ...\n", MAC2STR(ie_list->Addr2), StatusCode);
 
 		/* transmit the association response frame */
 		MiniportMMRequest(pAd, 0, pOutBuffer, FrameLen, NULL);
@@ -2693,7 +2756,7 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 	ba_info = &pEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pEntry) && pEntry->mlo.is_setup_link_entry) {
 		struct mld_entry_t *mld_entry;
@@ -2708,13 +2771,14 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 	ba_info->TxBitmap = 0;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 
 	if (pEntry->MaxHTPhyMode.field.MODE >= MODE_HTMIX) {
 	CLIENT_STATUS_SET_FLAG(pEntry, fCLIENT_STATUS_WMM_CAPABLE);
 
-		if ((wlan_config_get_ch_band(wdev) == CMD_CH_BAND_24G) && addht->AddHtInfo.ExtChanOffset &&
+		if ((wlan_config_get_ch_band(wdev) == CMD_CH_BAND_24G) &&
+				addht && addht->AddHtInfo.ExtChanOffset &&
 				(ie_list->cmm_ies.ht_cap.HtCapInfo.ChannelWidth == BW_40))
 			SendBeaconRequest(pAd, pEntry->wcid);
 
@@ -2790,7 +2854,7 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 					 CATSEC_SAE,
 					 DBG_LVL_ERROR,
 					 "ASSOC - SAE - verify pmkid fail\n");
-				MlmeDeAuthAction(pAd, pEntry, REASON_NO_LONGER_VALID, FALSE);
+				MlmeDeAuthAction(pAd, pEntry, REASON_INVALID_PMKID, FALSE);
 				goto LabelOK;
 			}
 		}
@@ -3036,28 +3100,36 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 				info->Operation = SEC_ASIC_ADD_PAIRWISE_KEY;
 				info->Direction = SEC_ASIC_KEY_BOTH;
 				info->Wcid = pEntry->wcid;
-				info->BssIndex = pEntry->func_tb_idx;
+				info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 				info->Cipher = pEntry->SecConfig.PairwiseCipher;
 				info->KeyIdx = pEntry->SecConfig.PairwiseKeyId;
 				os_move_mem(&info->PeerAddr[0], pEntry->Addr, MAC_ADDR_LEN);
-				os_move_mem(info->Key.Key, &pEntry->SecConfig.PTK[LEN_PTK_KCK + LEN_PTK_KEK], (LEN_TK + LEN_TK2));
+				os_move_mem(info->Key.Key,
+					&pEntry->SecConfig.PTK[LEN_PTK_KCK + LEN_PTK_KEK],
+					(LEN_TK + LEN_TK2));
 				hex_dump_with_cat_and_lvl("ApKeyAdd PTK", (UCHAR *)info->Key.Key,
 						LEN_TK + LEN_TK2, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO);
-				WPAInstallKey(pAd, info, TRUE, TRUE);
 #ifdef DOT11_EHT_BE
 				if (pEntry && pEntry->mlo.mlo_en) {
 					mlo_install_key(pEntry, info, TRUE, TRUE);
 					mlo_update_port_secure(pEntry, NULL);
 				} else
 #endif
-					pEntry->SecConfig.ptk_Reinstall = 0;
+				{
+					WPAInstallKey(pAd, info, TRUE, TRUE);
+					if (tr_entry && (tr_entry->PortSecured != WPA_802_1X_PORT_SECURED)) {
+						tr_entry->PortSecured = WPA_802_1X_PORT_SECURED;
+						WifiSysUpdatePortSecur(pAd, pEntry, NULL);
+					}
+				}
+				pEntry->SecConfig.ptk_Reinstall = 0;
 			}
-			if (pEntry->SecConfig.gtk_Reinstall) {
+			if (wdev->SecConfig.gtk_Reinstall) {
 				os_zero_mem(info, sizeof(ASIC_SEC_INFO));
 				info->Operation = SEC_ASIC_ADD_GROUP_KEY;
 				info->Direction = SEC_ASIC_KEY_TX;
 				info->Wcid = Wcid;
-				info->BssIndex = pEntry->apidx;
+				info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 				info->Cipher = wdev->SecConfig.GroupCipher;
 				info->KeyIdx = wdev->SecConfig.GroupKeyId;
 				os_move_mem(&info->PeerAddr[0], BROADCAST_ADDR, MAC_ADDR_LEN);
@@ -3076,17 +3148,17 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 #endif
 					WPAInstallKey(pAd, info, TRUE, TRUE);
 				wdev->SecConfig.Handshake.GTKState = REKEY_ESTABLISHED;
-				pEntry->SecConfig.gtk_Reinstall = 0;
 			}
 
 #ifdef DOT11W_PMF_SUPPORT
 			/* Set key material to Asic */
-			if (pEntry->SecConfig.gtk_Reinstall) {
+			if (wdev->SecConfig.PmfCfg.MFPC
+					&& wdev->SecConfig.igtk_Reinstall) {
 				os_zero_mem(info, sizeof(ASIC_SEC_INFO));
 				info->Operation = SEC_ASIC_ADD_GROUP_KEY;
 				info->Direction = SEC_ASIC_KEY_TX;
 				info->Wcid = Wcid;
-				info->BssIndex = pEntry->apidx;
+				info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 				info->Cipher = wdev->SecConfig.PmfCfg.igtk_cipher;
 				info->igtk_key_idx = pPmfCfg->IGTK_KeyIdx;
 				info->IGTKKeyLen = LEN_BIP128_IGTK;
@@ -3094,11 +3166,12 @@ VOID assoc_fsm_hostapd_assoc_resp_handler(
 						|| IS_CIPHER_BIP_GMAC256(wdev->SecConfig.PmfCfg.igtk_cipher))
 					info->IGTKKeyLen = LEN_BIP256_IGTK;
 				os_move_mem(&info->PeerAddr[0], BROADCAST_ADDR, MAC_ADDR_LEN);
-				/* Install Shared key */
-				hex_dump_with_cat_and_lvl("ApKeyAdd IGTK", (UCHAR *)pPmfCfg->IGTK[pPmfCfg->IGTK_KeyIdx - 4],
+				os_move_mem(info->IGTK,
+						&pPmfCfg->IGTK[pPmfCfg->IGTK_KeyIdx - 4][0], info->IGTKKeyLen);
+				hex_dump_with_cat_and_lvl("ApKeyAdd IGTK", (UCHAR *)info->IGTK,
 						LEN_MAX_IGTK, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO);
-				os_move_mem(info->IGTK, &pPmfCfg->IGTK[pPmfCfg->IGTK_KeyIdx - 4][0], info->IGTKKeyLen);
 #ifdef DOT11_EHT_BE
+				/* Install Shared key */
 				if (pEntry && pEntry->mlo.mlo_en) {
 					mlo_install_key(pEntry, info, TRUE, TRUE);
 					mlo_update_port_secure(pEntry, NULL);
@@ -3129,6 +3202,8 @@ assoc_check:
 		if (pEntry)
 			pEntry->ie_list = NULL;
 	}
+	if (pEntry)
+		pEntry->res_enable = FALSE;
 #ifdef RT_CFG80211_SUPPORT
 
 	if ((StatusCode != MLME_SUCCESS) && (StatusCode != MLME_FINITE_CYCLIC_GROUP_NOT_SUPPORTED)) {
@@ -3151,6 +3226,11 @@ assoc_check:
 
 	if (pOutBuffer != NULL)
 		MlmeFreeMemory((PVOID) pOutBuffer);
+
+	if (pEntry && pEntry->Elem_for_hostapd_owe != NULL) {
+		os_free_mem(pEntry->Elem_for_hostapd_owe);
+		pEntry->Elem_for_hostapd_owe = NULL;
+	}
 
 	return;
 }

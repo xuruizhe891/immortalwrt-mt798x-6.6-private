@@ -103,10 +103,10 @@ VOID MAP_InsertMapCapIE(
 	if (IS_MAP_R2_ENABLE(pAd)) {
 		IELen += 3;
 		if (wdev->wdev_type == WDEV_TYPE_AP && wdev->MAPCfg.vid_num > 0
-#ifdef MAP_R4
+#if defined(MAP_R4) || defined(EM_PLUS_SUPPORT)
 		&& (wdev->MAPCfg.DevOwnRole & BIT(MAP_ROLE_BACKHAUL_BSS))
 			&& (wdev->MAPCfg.primary_vid != INVALID_VLAN_ID)
-#endif /* MAP_R4 */
+#endif /* MAP_R4 || EM_PLUS_SUPPORT */
 		)
 			IELen += 4;
 	}
@@ -146,6 +146,9 @@ VOID MAP_InsertMapCapIE(
 
 		/*only add default 802.1q setting in assoc response*/
 		if (wdev->wdev_type == WDEV_TYPE_AP && wdev->MAPCfg.vid_num > 0
+#ifdef EM_PLUS_SUPPORT
+		&& wdev->MAPCfg.DevOwnRole & BIT(MAP_ROLE_BACKHAUL_BSS)
+#endif /* EM_PLUS_SUPPORT */
 			&& wdev->MAPCfg.primary_vid != INVALID_VLAN_ID) {
 			vid = cpu2le16(wdev->MAPCfg.primary_vid);
 			MakeOutgoingFrame(pFrameBuf + total_len, &TmpLen,
@@ -482,7 +485,7 @@ INT map_send_bh_sta_wps_done_event(
 			entry = get_bss_entry_by_netdev(wdev->if_dev);
 			if (BMGR_VALID_MLO_BSS_ENTRY(entry)) {
 				if (!BMGR_VALID_MLO_DEV(entry->mld_ptr)) {
-					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
+					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_WARN,
 						"Entry not affiliated to MLO GRP.\n");
 					if (send_event == TRUE && is_ap == 0)
 						bsta_info->setup_link_num = 1;
@@ -490,11 +493,11 @@ INT map_send_bh_sta_wps_done_event(
 				}
 			}
 
-			mt_rcu_read_lock();
+			mt_os_lockless_enter(os_lockless_ctx_get());
 			mld_entry = get_mld_entry_by_mac(mac_entry->mlo.mld_addr);
 
 			if (!mld_entry) {
-				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_WARN,
 						"(ERROR):mld_entry=NULL\n");
 				if (send_event == TRUE && is_ap == 0)
 					bsta_info->setup_link_num = 1;
@@ -502,7 +505,7 @@ INT map_send_bh_sta_wps_done_event(
 			}
 
 			if (MAC_ADDR_EQUAL(mac_entry->mlo.mld_addr, ZERO_MAC_ADDR)) {
-				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_WARN,
 						"(ERROR):peer_mld_addr=zero\n");
 				if (send_event == TRUE && is_ap == 0)
 					bsta_info->setup_link_num = 1;
@@ -575,7 +578,7 @@ INT map_send_bh_sta_wps_done_event(
 				}
 			}
 out:
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 		if (mac_entry->wdev->bh_ready_sent) {
 			send_event = FALSE;
@@ -698,11 +701,8 @@ static inline VOID remove_vlan_tag(RTMP_ADAPTER *pAd, PNDIS_PACKET pkt)
 	ASSERT(pSrcBuf);
 	memmove(GET_OS_PKT_DATAPTR(pkt) + VLAN_LEN,
 		GET_OS_PKT_DATAPTR(pkt), extra_field_offset);
-	RtmpOsSkbPullRcsum(RTPKT_TO_OSPKT(pkt), 4);
-	RtmpOsSkbResetMacHeader(RTPKT_TO_OSPKT(pkt));
-	RtmpOsSkbResetNetworkHeader(RTPKT_TO_OSPKT(pkt));
-	RtmpOsSkbResetTransportHeader(RTPKT_TO_OSPKT(pkt));
-	RtmpOsSkbResetMacLen(RTPKT_TO_OSPKT(pkt));
+	mt_os_pkt_pull_rcsum(RTPKT_TO_OSPKT(pkt), 4);
+	mt_os_pkt_reset(RTPKT_TO_OSPKT(pkt), TRUE);
 	skb->vlan_tci = 0;
 }
 
@@ -953,20 +953,20 @@ VOID map_a4_mlo_peer_enable(
 			(pEntry->DevPeerRole & BIT(MAP_ROLE_BACKHAUL_STA))) {
 
 				/* mlo case */
-				mt_rcu_read_lock();
+				mt_os_lockless_enter(os_lockless_ctx_get());
 				mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
 
 				if (!mld_entry) {
 					MTWF_DBG(adapter, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 						"ERROR, mld_entry = NULL\n");
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 					return;
 				}
 
 				for (link_index = 0; link_index < MLD_LINK_MAX; link_index++)
 					tmp_entry_ptr[link_index] = mld_entry->link_entry[link_index];
 
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 
 				do {
 					entry_ptr = tmp_entry_ptr[link++];
@@ -1023,7 +1023,9 @@ BOOLEAN map_a4_peer_enable(
 
 	if (is_ap) {
 		if (IS_MAP_ENABLE(adapter) &&
+#ifndef EM_PLUS_SUPPORT
 			(entry->wdev->MAPCfg.DevOwnRole & BIT(MAP_ROLE_BACKHAUL_BSS)) &&
+#endif
 			(entry->DevPeerRole & BIT(MAP_ROLE_BACKHAUL_STA)))
 			return a4_ap_peer_enable(adapter, entry, A4_TYPE_MAP);
 	}
@@ -1275,13 +1277,13 @@ USHORT mtk_map_parse_assoc_rsnie_pmkid_match(
 		if (IS_AKM_DPP(pEntry->SecConfig.AKMMap)) {
 			is_mlo_connect = FALSE;
 
-			mt_rcu_read_lock();
+			mt_os_lockless_enter(os_lockless_ctx_get());
 			mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
 
 			if (!mld_entry) {
 				MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 					"ERROR, mld_entry = NULL\n");
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				return MLME_UNSPECIFY_FAIL;
 			}
 			for (link_num = 0; link_num < MLD_LINK_MAX ; link_num++) {
@@ -1312,7 +1314,7 @@ USHORT mtk_map_parse_assoc_rsnie_pmkid_match(
 					}
 								}
 			}
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			if (link_num == MLD_LINK_MAX) {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"PMKSA cache not match\n");
@@ -1322,7 +1324,8 @@ USHORT mtk_map_parse_assoc_rsnie_pmkid_match(
 	}
 #endif
 
-	if ((IS_AKM_WPA3PSK(pEntry->SecConfig.AKMMap)
+	if (((IS_AKM_SAE(pEntry->SecConfig.AKMMap)
+		&& pEntry->SecConfig.auth_algo == AUTH_MODE_OPEN)
 		|| (IS_AKM_DPP(pEntry->SecConfig.AKMMap)
 #ifdef DOT11_EHT_BE
 		&& !(pEntry->mlo.mlo_en)
@@ -1347,13 +1350,11 @@ USHORT mtk_map_parse_assoc_rsnie_pmkid_match(
 
 #ifdef RT_CFG80211_SUPPORT
 int mtk_nl80211_easymesh_set_ssid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
 	INT ifIndex;
 #ifdef CONFIG_STA_SUPPORT
 	BOOLEAN apcliEn;
@@ -1363,19 +1364,19 @@ int mtk_nl80211_easymesh_set_ssid(
 	BSS_STRUCT *pMbss = NULL;
 
 	if (cmd_len > MAX_LEN_OF_SSID) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_WARN,
 			"%s parse set ssid failed - [ERROR]data_len large than %d.\n",
 			__func__, MAX_LEN_OF_SSID);
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 #ifdef APCLI_CFG80211_SUPPORT
-	if (wl_dev->iftype == NL80211_IFTYPE_STATION) {
-		ifIndex = CFG80211_FindStaIdxByNetDevice(pAd, pNetDev);
+	if (wdev->wdev_type == WDEV_TYPE_STA) {
+		ifIndex = wdev->func_idx;
 		if (ifIndex >= MAX_MULTI_STA || ifIndex == WDEV_NOT_FOUND) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_WARN,
 				 "error station index\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 		pApCliEntry = &pAd->StaCfg[ifIndex];
 		wdev = &pApCliEntry->wdev;
@@ -1401,18 +1402,18 @@ int mtk_nl80211_easymesh_set_ssid(
 	}
 #endif /* APCLI_CFG80211_SUPPORT */
 
-	if (wl_dev->iftype == NL80211_IFTYPE_AP) {
-		ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
+	if (wdev->wdev_type == WDEV_TYPE_AP) {
+		ifIndex = wdev->func_idx;
 		if (ifIndex == WDEV_NOT_FOUND) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
 				"ifIndex = WDEV_NOT_FOUND\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 		if (ifIndex >= MAX_MBSSID_NUM(pAd)) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
 				"ifIndex(%d) large than MAX_MBSSID_NUM(%d)\n",
 				ifIndex, MAX_MBSSID_NUM(pAd));
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 		pMbss = &pAd->ApCfg.MBSSID[ifIndex];
 		wdev = &pMbss->wdev;
@@ -1421,11 +1422,11 @@ int mtk_nl80211_easymesh_set_ssid(
 		pMbss->SsidLen = cmd_len;
 
 		if (wdev == NULL)
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 
 		pDot11h = wdev->pDot11_H;
 		if (pDot11h == NULL)
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 
 		OPSTATUS_CLEAR_FLAG_WDEV(wdev, fOP_AP_STATUS_MEDIA_STATE_CONNECTED);
 		ap_send_broadcast_deauth(pAd, wdev);
@@ -1436,7 +1437,7 @@ int mtk_nl80211_easymesh_set_ssid(
 		APSecInit(pAd, wdev);
 		restart_ap(&pMbss->wdev);
 		OPSTATUS_SET_FLAG_WDEV(wdev, fOP_AP_STATUS_MEDIA_STATE_CONNECTED);
-		if ((pAd->CommonCfg.need_fallback == 1) &&
+		if ((pAd->CommonCfg.Bss2040NeedFallBack == 1) &&
 			(wlan_config_get_ch_band(&pMbss->wdev) == CMD_CH_BAND_24G)) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
 			"Need fallback to 20 MHz: pMbss->wdev.channel:%d\n", pMbss->wdev.channel);
@@ -1537,13 +1538,11 @@ INT nl80211_set_wirless_mode(RTMP_ADAPTER *pAd, UCHAR cfg_mode, struct wifi_dev 
 
 
 int mtk_nl80211_easymesh_set_wireless_mode(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
 	UCHAR cfg_mode = *(UCHAR *)(cmd);
 	USHORT wmode = cfgmode_2_wmode(cfg_mode);
 	INT success;
@@ -1552,7 +1551,7 @@ int mtk_nl80211_easymesh_set_wireless_mode(
 	struct wifi_dev *TmpWdev = NULL;
 #endif
 	CHANNEL_CTRL * pChCtrl;
-	INT ifIndex;
+	UINT ifIndex;
 #ifdef MT_DFS_SUPPORT
 	UCHAR BandIdx = hc_get_hw_band_idx(pAd);
 	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
@@ -1560,31 +1559,28 @@ int mtk_nl80211_easymesh_set_wireless_mode(
 	if (BandIdx >= RDD_BAND_NUM) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR, "Invalid BandIdx: %d!!\n",
 					BandIdx);
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 #endif
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO, "(cfg_mode=%d)\n", cfg_mode);
 
 	if (!wmode_valid_and_correct(pAd, &wmode)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR, "Invalid wmode!!\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO, "(wl_dev->iftype=%d)\n",
-			wl_dev->iftype);
-
 #ifdef APCLI_CFG80211_SUPPORT
-	if (wl_dev->iftype == NL80211_IFTYPE_STATION) {
+	if (wdev->wdev_type == WDEV_TYPE_STA) {
 		UINT8 ba_en = 1;
 		PSTA_ADMIN_CONFIG pStaCfg;
 		SCAN_INFO *ScanInfo = NULL;
 		BSS_TABLE *ScanTab = NULL;
 
-		ifIndex = CFG80211_FindStaIdxByNetDevice(pAd, pNetDev);
-		if (ifIndex >= MAX_MULTI_STA || ifIndex == WDEV_NOT_FOUND) {
+		ifIndex = wdev->func_idx;
+		if (ifIndex >= MAX_MULTI_STA) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 					"error station index\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 
 		pStaCfg = &pAd->StaCfg[ifIndex];
@@ -1597,7 +1593,7 @@ int mtk_nl80211_easymesh_set_wireless_mode(
 		if (!success) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 					"set wireless mode failed!!\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 
 		hc_update_wdev(wdev);
@@ -1626,25 +1622,20 @@ int mtk_nl80211_easymesh_set_wireless_mode(
 #endif /* APCLI_CFG80211_SUPPORT */
 
 #ifdef CONFIG_AP_SUPPORT
-	if (wl_dev->iftype == NL80211_IFTYPE_AP) {
-		ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-		if (ifIndex == WDEV_NOT_FOUND) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-				"ifIndex = WDEV_NOT_FOUND\n");
-			return -EINVAL;
-		}
-		if (ifIndex >= MAX_MBSSID_NUM(pAd)) {
+	if (wdev->wdev_type == WDEV_TYPE_AP) {
+		ifIndex = wdev->func_idx;
+		if (ifIndex >= MAX_BEACON_NUM) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"ifIndex(%d) large than MAX_MBSSID_NUM(%d)\n",
 				ifIndex, MAX_MBSSID_NUM(pAd));
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 
 		wdev = &pAd->ApCfg.MBSSID[ifIndex].wdev;
 		if (wdev == NULL) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"wdev is NULL\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 
 		wdev->PhyMode = wmode;
@@ -1657,7 +1648,7 @@ int mtk_nl80211_easymesh_set_wireless_mode(
 		if (!success) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 					"set mbss wireless mode failed!!\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 
 		for (i = 0; i < pAd->ApCfg.BssidNum; i++) {
@@ -1678,7 +1669,7 @@ int mtk_nl80211_easymesh_set_wireless_mode(
 		if (!success) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 					"set wireless mode failed!!\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 
 #endif /*MBSS_SUPPORT*/
@@ -1707,29 +1698,17 @@ int mtk_nl80211_easymesh_set_wireless_mode(
 }
 
 int mtk_nl80211_easymesh_set_channel(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
 	UCHAR Channel = *(UCHAR *)(cmd);
-	INT ifIndex;
 #ifdef TR181_SUPPORT
 	UCHAR old_channel = 0;
 	struct hdev_ctrl *ctrl = pAd->hdev_ctrl;
 #endif /*TR181_SUPPORT*/
 	INT32 success = FALSE;
-	INT ret = 0;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 #ifdef TR181_SUPPORT
 	old_channel = wdev->channel;
@@ -1745,21 +1724,23 @@ int mtk_nl80211_easymesh_set_channel(
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"caller:%pS. The channel %d is in unsafe channel list!!\n",
 				OS_TRACE, Channel);
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 	}
 #endif
 
+#ifndef EM_PLUS_SUPPORT
 #if defined(MT_DFS_SUPPORT) && defined(BACKGROUND_SCAN_SUPPORT)
-	DfsDedicatedExamineSetNewCh(pAd, wdev, Channel);
+	DfsDedicatedExamineSetNewCh(pAd, wdev, Channel, wlan_operate_get_bw(wdev));
 	DedicatedZeroWaitStop(pAd, TRUE);
 #endif
+#endif /* EM_PLUS_SUPPORT */
 
 	/*To do set channel, need TakeChannelOpCharge first*/
 	if (!TakeChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN, TRUE)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"TakeChannelOpCharge fail for SET channel!!\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 #ifdef DFS_ADJ_BW_ZERO_WAIT
@@ -1797,51 +1778,31 @@ int mtk_nl80211_easymesh_set_channel(
 #endif
 		success = rtmp_set_channel(pAd, wdev, Channel);
 #endif
-	if (pAd->ApCfg.set_ch_async_flag == TRUE) {
-		ret = RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&pAd->ApCfg.set_ch_aync_done, ((80*100*OS_HZ)/1000));/*Wait 8s.*/
-		if (ret)
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-				"wait channel setting success.\n");
-		else {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-				"wait channel setting timeout.\n");
-			pAd->ApCfg.set_ch_async_flag = FALSE;
-		}
+	/*non-csa flow should release ChannelOpCharge here,
+	CSA flow will release ChannelOpCharge when CSA count down to zero*/
+	if (pAd->ApCfg.set_ch_async_flag == FALSE) {
+		pAd->ApCfg.iwpriv_event_flag = FALSE;
+		ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN);
 	}
-	pAd->ApCfg.iwpriv_event_flag = FALSE;
 
-	/*if channel setting is DONE, release ChannelOpCharge here*/
-	ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN);
-
-	return success ? 0 : -EFAULT;
+	return success ? 0 : -RTMP_IO_EFAULT;
 }
 
 int mtk_nl80211_easymesh_set_htbw(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
 	UCHAR Bandidx = 0;
 	UCHAR HtBw = *(UCHAR *)(cmd);
-	INT ifIndex;
 	UCHAR i = 0;
 	struct wifi_dev *tdev;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	Bandidx = HcGetBandByWdev(wdev);
 
 	if ((HtBw != BW_40) && (HtBw != BW_20))
-		return -EINVAL;  /*Invalid argument */
+		return -RTMP_IO_EINVAL;  /*Invalid argument */
 
 	for (i = 0; i < WDEV_NUM_MAX; i++) {
 		tdev = pAd->wdev_list[i];
@@ -1875,26 +1836,15 @@ int mtk_nl80211_easymesh_set_htbw(
 }
 #ifdef CONFIG_MAP_SUPPORT
 int mtk_nl80211_easymesh_set_ehtbw(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
 	UCHAR Bandidx = 0;
 	UCHAR eht_bw = *(UCHAR *)(cmd);
-	INT ifIndex;
 	UCHAR i = 0;
 	struct wifi_dev *tdev;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	Bandidx = HcGetBandByWdev(wdev);
 
@@ -1939,21 +1889,11 @@ int mtk_nl80211_easymesh_set_ehtbw(
 #endif
 
 INT mtk_nl80211_set_mld_group_create(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN struct mld_group *req_mld)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mld_group *req_mld)
 {
-	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
-	UCHAR if_idx = pObj->ioctl_if;
-	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, if_idx, pObj->ioctl_if_type);
 	struct eht_mld_param mld_param = {0};
-
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	eht_ap_mld_fill_default_mld_param(&mld_param);
 	eht_ap_mld_create(wdev, &req_mld->mld_group_idx, req_mld->mld_addr, &mld_param, &req_mld->mld_type);
@@ -1962,64 +1902,37 @@ INT mtk_nl80211_set_mld_group_create(
 
 #ifdef MAP_R6
 int mtk_nl80211_set_mld_link_reconf(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN struct mld_reconf *req_mld)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mld_reconf *req_mld)
 {
-	struct wifi_dev *wdev;
-
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 	eht_ap_mld_trig_link_reconfiguration(wdev, req_mld->reconfig_to);
-
 	return 0;
 }
 
 #endif /* MAP_R6 */
 
 int mtk_nl80211_easymesh_set_mld_group_delete(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
 	UCHAR mld_group_idx = *(UCHAR *)(cmd);
 
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 	eht_ap_mld_destroy(wdev, mld_group_idx);
 	return 0;
 }
 
 int mtk_nl80211_easymesh_set_mld_del_link(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-
 #ifdef CONFIG_MAP_SUPPORT
 	UINT8 orig_reject_mgmt_rx;
 #endif
-
-
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 #ifdef CONFIG_MAP_SUPPORT
 	if (IS_MAP_TURNKEY_ENABLE(pAd)) {
@@ -2031,7 +1944,7 @@ int mtk_nl80211_easymesh_set_mld_del_link(
 	}
 #endif
 
-	eht_ap_mld_del_link(wdev);
+	eht_ap_mld_del_link(wdev, FALSE);
 
 #ifdef CONFIG_MAP_SUPPORT
 	/* restore setting*/
@@ -2043,11 +1956,10 @@ int mtk_nl80211_easymesh_set_mld_del_link(
 }
 
 int mtk_nl80211_easymesh_set_mld_link_add(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN struct mld_add_link *req_mld)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mld_add_link *req_mld)
 {
-	struct wifi_dev *wdev;
 	UCHAR mld_group_idx = req_mld->mld_id;
 #ifdef MAP_R6
 	u16 is_reconfig;
@@ -2056,17 +1968,10 @@ int mtk_nl80211_easymesh_set_mld_link_add(
 	UINT8 orig_reject_mgmt_rx;
 #endif
 
-
 #ifdef MAP_R6
 	is_reconfig = req_mld->is_reconfig;
 #endif /* MAP_R6 */
 
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 #ifdef MAP_R6
 	if (!is_reconfig) {
 #endif
@@ -2101,24 +2006,16 @@ int mtk_nl80211_easymesh_set_mld_link_add(
 }
 
 int mtk_nl80211_easymesh_set_mld_link_transfer(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
 	UCHAR mld_group_idx = *(UCHAR *)(cmd);
 
 #ifdef CONFIG_MAP_SUPPORT
 	UINT8 orig_reject_mgmt_rx;
 #endif
-
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 #ifdef CONFIG_MAP_SUPPORT
 	if (IS_MAP_TURNKEY_ENABLE(pAd)) {
@@ -2141,27 +2038,16 @@ int mtk_nl80211_easymesh_set_mld_link_transfer(
 }
 
 int mtk_nl80211_easymesh_set_vhtbw(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
 	UCHAR Bandidx = 0;
 	UCHAR vht_cw = *(UCHAR *)(cmd);
 	UCHAR vht_bw;
-	INT ifIndex;
 	UCHAR i = 0;
 	struct wifi_dev *tdev;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	Bandidx = HcGetBandByWdev(wdev);
 
@@ -2214,28 +2100,14 @@ int mtk_nl80211_easymesh_set_vhtbw(
 }
 
 int mtk_nl80211_easymesh_set_hidden_ssid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
 	BOOLEAN bHideSsid;
-	INT ifIndex;
+	struct _BSS_STRUCT *mbss = NULL;
 
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
-	if (ifIndex < 0) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find ifIndex .\n");
-		return -EINVAL;
-	}
 	bHideSsid = *(BOOLEAN *)(cmd);
 
 	if (bHideSsid == 1)
@@ -2243,96 +2115,67 @@ int mtk_nl80211_easymesh_set_hidden_ssid(
 	else if (bHideSsid == 0)
 		bHideSsid = FALSE;
 	else
-		return FALSE;  /*Invalid argument */
+		return -RTMP_IO_EINVAL;  /*Invalid argument */
 
-	if (pAd->ApCfg.MBSSID[ifIndex].bHideSsid != bHideSsid)
-		pAd->ApCfg.MBSSID[ifIndex].bHideSsid = bHideSsid;
+	if (wdev->wdev_type == WDEV_TYPE_AP) {
+		if (wdev->func_idx >= MAX_BEACON_NUM) {
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_WARN,
+				"invalid ioctl_if %d\n", wdev->func_idx);
+			return -RTMP_IO_EFAULT;
+		}
+		if (wdev->func_idx >= 0)
+			mbss = &pAd->ApCfg.MBSSID[wdev->func_idx];
+		else
+			return -RTMP_IO_EFAULT;
+	} else
+		return -RTMP_IO_EFAULT;
+
+	if (mbss->bHideSsid != bHideSsid)
+		mbss->bHideSsid = bHideSsid;
 
 #ifdef WSC_V2_SUPPORT
-	if (pAd->ApCfg.MBSSID[ifIndex].wdev.WscControl.WscV2Info.bEnableWpsV2)
-		WscOnOff(pAd, ifIndex, pAd->ApCfg.MBSSID[ifIndex].bHideSsid);
+	if (mbss->wdev.WscControl.WscV2Info.bEnableWpsV2)
+		WscOnOff(pAd, wdev->func_idx, mbss->bHideSsid);
 
 #endif /* WSC_V2_SUPPORT */
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-		"IF(ra%d) (HideSSID=%d)\n", ifIndex,
-		pAd->ApCfg.MBSSID[ifIndex].bHideSsid);
+		"IF(ra%d) (HideSSID=%d)\n", wdev->func_idx, mbss->bHideSsid);
 
 	return 0;
 }
 
 int mtk_nl80211_easymesh_set_auth_mode(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
-	INT ifIndex;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
-
 	SetWdevAuthMode(&wdev->SecConfig, (RTMP_STRING *)cmd);
 	return 0;
 }
 
 int mtk_nl80211_easymesh_set_encrypt_type(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
-	INT ifIndex;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
-
 	SetWdevEncrypMode(&wdev->SecConfig, (RTMP_STRING *)cmd);
 	return 0;
 }
 
 int mtk_nl80211_easymesh_set_default_key_id(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
-	INT ifIndex;
 	UCHAR KeyIdx = *(UCHAR *)(cmd);
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
-
-	if (ifIndex < 0) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't ifIndex .\n");
-		return -EINVAL;
-	}
 
 	if ((KeyIdx >= 1) && (KeyIdx <= 4))
 		wdev->SecConfig.PairwiseKeyId = (UCHAR) (KeyIdx - 1);
 	else
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO, "==> DefaultKeyId=%d\n",
 			 wdev->SecConfig.PairwiseKeyId);
@@ -2340,23 +2183,12 @@ int mtk_nl80211_easymesh_set_default_key_id(
 }
 
 int mtk_nl80211_easymesh_set_key1(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
-	INT ifIndex;
 	INT retVal = FALSE;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	retVal = ParseWebKey(&wdev->SecConfig, (RTMP_STRING *)cmd, 0, 0);
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO, "KeyID=0, key=%s\n",
@@ -2365,48 +2197,22 @@ int mtk_nl80211_easymesh_set_key1(
 	if (retVal)
 		return 0;
 	else
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 }
 
 int mtk_nl80211_easymesh_set_wpa_psk(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
-	INT ifIndex;
-	INT apcli_ifIndex;
-	BSS_STRUCT *pMbss;
+	BSS_STRUCT *pMbss = NULL;
 	INT i;
 	RTMP_STRING *wpa_psk = (RTMP_STRING *)cmd;
 	struct _NDIS_AP_802_11_PMKID *pmkid_cache;
 
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	apcli_ifIndex = CFG80211_FindStaIdxByNetDevice(pAd, pNetDev);
-
-	if (ifIndex < 0 || ifIndex >= MAX_BEACON_NUM
-		|| ifIndex >= pAd->ApCfg.BssidNum) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-				"invalid ifIndex\n");
-		return -EINVAL;
-	}
-	if (apcli_ifIndex < 0 || apcli_ifIndex >= MAX_MULTI_STA
-		|| apcli_ifIndex >= pAd->MSTANum) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-				"invalid apcli_ifIndex\n");
-		return -EINVAL;
-	}
-
-	pMbss = &pAd->ApCfg.MBSSID[ifIndex];
+	if (wdev->wdev_type == WDEV_TYPE_AP)
+		pMbss = wdev->func_dev;
 
 	if (strlen(wpa_psk) < 65) {
 		if (strlen(wpa_psk) != strlen(wdev->SecConfig.PSK)
@@ -2415,105 +2221,54 @@ int mtk_nl80211_easymesh_set_wpa_psk(
 			pmkid_cache = PD_GET_PMKID_PTR(pAd->physical_dev);
 			OS_SEM_LOCK(&pmkid_cache->pmkid_lock);
 			for (i = 0; i < MAX_PMKID_COUNT; i++) {
-				if ((pmkid_cache->BSSIDInfo[i].Valid == TRUE)
-					&& (MAC_ADDR_EQUAL(&pmkid_cache->BSSIDInfo[i].own_mac, pMbss->wdev.bssid))) {
+				if (pMbss
+					&& (pmkid_cache->BSSIDInfo[i].Valid == TRUE)
+					&& (MAC_ADDR_EQUAL(&pmkid_cache->BSSIDInfo[i].own_mac,
+							pMbss->wdev.bssid))) {
 					pmkid_cache->BSSIDInfo[i].Valid = FALSE;
 					MTWF_PRINT("%s():Modify PSK and clear PMKID (idx %d)from (mbssidx %d)\n", __func__, i, pMbss->mbss_idx);
 				}
 			}
 			OS_SEM_UNLOCK(&pmkid_cache->pmkid_lock);
 		}
-#ifdef CONFIG_STA_SUPPORT
-#ifdef APCLI_SUPPORT
-		if (wdev->wdev_type == INT_APCLI) {
-			BOOLEAN is_psk_same = 0;
-			UCHAR i = 0;
+		os_move_mem(wdev->SecConfig.PSK, wpa_psk, strlen(wpa_psk));
+		wdev->SecConfig.PSK[strlen(wpa_psk)] = '\0';
+	} else
+		wdev->SecConfig.PSK[0] = '\0';
 
-			for (i = 0; i < (LEN_PSK + 1); i++) {
-				if (wdev->SecConfig.PSK[i] != wpa_psk[i]) {
-					is_psk_same = 0;
-					break;
-				}
-
-				if (wdev->SecConfig.PSK[i] == '\0') {
-					is_psk_same = 1;
-					break;
-				}
-			}
-
-			if (!is_psk_same) {
-				/*PSK has changed we need to clear store apcli
-				* pmk cache for AKM's that use PSK
-				*/
-				MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-						"Delete pmk cache on password change\n");
-#if defined(DOT11_SAE_SUPPORT) || defined(CONFIG_OWE_SUPPORT)
-				sta_delete_psk_pmkid_cache_all(pAd, apcli_ifIndex);
-#endif
-			}
-		}
-#endif /* APCLI_SUPPORT */
-#endif
-			os_move_mem(wdev->SecConfig.PSK, wpa_psk, strlen(wpa_psk));
-			wdev->SecConfig.PSK[strlen(wpa_psk)] = '\0';
-		} else
-			wdev->SecConfig.PSK[0] = '\0';
-
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO, "PSK = %s\n",
-				wdev->SecConfig.PSK);
+	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO, "PSK = %s\n",
+			wdev->SecConfig.PSK);
 #ifdef CONFIG_AP_SUPPORT
 #ifdef WSC_AP_SUPPORT
-		IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
-			WSC_CTRL *pWscControl = NULL;
+	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
+		WSC_CTRL *pWscControl = &wdev->WscControl;
 
-			if ((wdev->wdev_type == INT_MAIN || wdev->wdev_type == INT_MBSSID)) {
-				UCHAR apidx = ifIndex;
-
-				pWscControl = &pAd->ApCfg.MBSSID[apidx].wdev.WscControl;
-			}
-#ifdef APCLI_SUPPORT
-			else if (wdev->wdev_type == INT_APCLI) {
-				UCHAR apcli_idx = apcli_ifIndex;
-
-				pWscControl = &pAd->StaCfg[apcli_idx].wdev.WscControl;
-			}
-#endif /* APCLI_SUPPORT */
-
-			if (pWscControl) {
-				NdisZeroMemory(pWscControl->WpaPsk, 64);
-				pWscControl->WpaPskLen = 0;
-				pWscControl->WpaPskLen = strlen(wpa_psk);
-				NdisMoveMemory(pWscControl->WpaPsk, wpa_psk, pWscControl->WpaPskLen);
-			}
+		if (pWscControl) {
+			NdisZeroMemory(pWscControl->WpaPsk, 64);
+			pWscControl->WpaPskLen = 0;
+			pWscControl->WpaPskLen = strlen(wpa_psk);
+			NdisMoveMemory(pWscControl->WpaPsk, wpa_psk, pWscControl->WpaPskLen);
 		}
+	}
 #endif /* WSC_AP_SUPPORT */
 #endif /* CONFIG_AP_SUPPORT */
-		return 0;
+	return 0;
 }
 
 int mtk_nl80211_easymesh_set_radio_on(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
 	UCHAR radio = *(UCHAR *)(cmd);
-	//INT ifIndex;
 #ifdef CONFIG_AP_SUPPORT
 	BSS_STRUCT *pMbss = NULL;
 #endif
 
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
-
 #ifdef CONFIG_AP_SUPPORT
 	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
-		pMbss = &pAd->ApCfg.MBSSID[wdev->func_idx];
+		pMbss = wdev->func_dev;
 		if (!pMbss) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				 "pMbss is NULL\n");
@@ -2589,22 +2344,14 @@ int mtk_nl80211_easymesh_set_radio_on(
 
 extern INT Set_DisConnectAllSta_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 int mtk_nl80211_easymesh_set_disconnect_sta(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct wifi_dev *wdev;
 	UCHAR macAddr[MAC_ADDR_LEN];
 	MAC_TABLE_ENTRY *pEntry = NULL;
 	UCHAR *Addr = (UCHAR *)cmd;
-
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	if (cmd_len != MAC_ADDR_LEN) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
@@ -2630,9 +2377,9 @@ int mtk_nl80211_easymesh_set_disconnect_sta(
 	if (pEntry) {
 #ifdef MAP_R2
 		if (IS_MAP_ENABLE(pAd) && IS_MAP_R2_ENABLE(pAd))
-			pEntry->DisconnectReason = REASON_DISASSOC_STA_LEAVING;
+			pEntry->DisconnectReason = REASON_DEAUTH_STA_LEAVING;
 #endif
-		MlmeDeAuthAction(pAd, pEntry, REASON_DISASSOC_STA_LEAVING, FALSE);
+		MlmeDeAuthAction(pAd, pEntry, REASON_DEAUTH_STA_LEAVING, FALSE);
 		/*		MacTableDeleteEntry(pAd, pEntry->wcid, Addr); */
 	}
 
@@ -2640,81 +2387,48 @@ int mtk_nl80211_easymesh_set_disconnect_sta(
 }
 
 int mtk_nl80211_easymesh_set_ts_bh_primary_vid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 #ifdef MAP_R2
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
 	UINT16 vid = *(UINT16 *)(cmd);
-	INT ifIndex;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	wdev->MAPCfg.primary_vid = vid;
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-			"%s default vid=%d\n", wdev->if_dev->name, vid);
+			"default vid=%d\n", vid);
 #endif /* MAP_R2 */
 	return 0;
 }
 
 int mtk_nl80211_easymesh_set_ts_bh_primary_pcp(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 #ifdef MAP_R2
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
 	UCHAR pcp = *(UCHAR *)(cmd);
-	INT ifIndex;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	wdev->MAPCfg.primary_pcp = pcp;
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-			"%s default pcp=%d\n", wdev->if_dev->name, pcp);
+			"default pcp=%d\n", pcp);
 #endif /* MAP_R2 */
 	return 0;
 }
 
 int mtk_nl80211_easymesh_set_ts_bh_vid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 #ifdef MAP_R2
 	UINT16 vid;
 	UINT32 index = 0, offset = 0;
 	RTMP_STRING *p = NULL;
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
-	INT ifIndex;
 	RTMP_STRING *vid_str = (RTMP_STRING *)cmd;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	RTMPZeroMemory(wdev->MAPCfg.vids, sizeof(wdev->MAPCfg.vids));
 	wdev->MAPCfg.vid_num = 0;
@@ -2726,7 +2440,7 @@ int mtk_nl80211_easymesh_set_ts_bh_vid(
 		vid = (UINT16) os_str_tol(p, 0, 10);
 		if (vid >= INVALID_VLAN_ID || vid == 0) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-					"%s invalid vid=%d\n", wdev->if_dev->name, vid);
+					"invalid vid=%d\n", vid);
 			continue;
 		}
 
@@ -2738,65 +2452,42 @@ int mtk_nl80211_easymesh_set_ts_bh_vid(
 			wdev->MAPCfg.vid_num++;
 		}
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-				"%s bh vid vlan id=%d\n", wdev->if_dev->name, vid);
+				"bh vid vlan id=%d\n", vid);
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-			"%s total vid_num=%d\n", wdev->if_dev->name, wdev->MAPCfg.vid_num);
+			"total vid_num=%d\n", wdev->MAPCfg.vid_num);
 #endif /* MAP_R2 */
 	return 0;
 }
 
 int mtk_nl80211_easymesh_set_ts_fh_vid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 #ifdef MAP_R2
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
 	UINT16 vid = *(UINT16 *)(cmd);
-	INT ifIndex;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	wdev->MAPCfg.fh_vid = vid;
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-			"%s fh vid=%d\n", wdev->if_dev->name, vid);
+			"fh vid=%d\n", vid);
 #endif /* MAP_R2 */
 	return 0;
 }
 
 int mtk_nl80211_easymesh_set_transparent_vid(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 #ifdef MAP_R2
 	UINT16 vid;
 	UINT32 index = 0, offset = 0;
 	RTMP_STRING *p = NULL;
-
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
-	INT ifIndex;
 	RTMP_STRING *vid_str = (RTMP_STRING *)cmd;
-
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	RTMPZeroMemory(wdev->MAPCfg.bitmap_trans_vlan, sizeof(wdev->MAPCfg.bitmap_trans_vlan));
 
@@ -2807,7 +2498,7 @@ int mtk_nl80211_easymesh_set_transparent_vid(
 		vid = (UINT16) os_str_tol(p, 0, 10);
 		if (vid >= INVALID_VLAN_ID || vid == 0) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-					"%s invalid vid=%d\n", wdev->if_dev->name, vid);
+					"invalid vid=%d\n", vid);
 			continue;
 		}
 
@@ -2816,7 +2507,7 @@ int mtk_nl80211_easymesh_set_transparent_vid(
 
 		wdev->MAPCfg.bitmap_trans_vlan[index] |= BIT(offset);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-				"%s transparent vlan id=%d\n",  wdev->if_dev->name, vid);
+				"transparent vlan id=%d\n",  vid);
 	}
 #endif /* MAP_R2 */
 	return 0;
@@ -2824,15 +2515,12 @@ int mtk_nl80211_easymesh_set_transparent_vid(
 
 #ifdef DOT11K_RRM_SUPPORT
 int mtk_nl80211_easymesh_set_bcn_req(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 	INT Loop;
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
-	INT ifIndex;
 	UINT16 wcid = WCID_INVALID;
 	UINT ArgIdx;
 #ifdef SW_CONNECT_SUPPORT
@@ -2862,13 +2550,14 @@ int mtk_nl80211_easymesh_set_bcn_req(
 							221
 						};	/* Vendor Specific. */
 
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
+	if (wdev->wdev_type == WDEV_TYPE_AP) {
+		if (wdev->func_idx >= MAX_BEACON_NUM) {
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_WARN,
+				"invalid ioctl_if %d\n", wdev->func_idx);
+			return -RTMP_IO_EFAULT;
+		}
+	} else
+		return -RTMP_IO_EFAULT;
 
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 					 "vid_str: %s.\n", bcn_req_str);
@@ -2962,7 +2651,7 @@ int mtk_nl80211_easymesh_set_bcn_req(
 
 				for (Loop = 0, value = rstrtok(thisChar, ":"); value; value = rstrtok(NULL, ":")) {
 					if ((strlen(value) != 2) || (!isxdigit((unsigned char)value[0])) || (!isxdigit((unsigned char)value[1])))
-						return -EINVAL;  /*Invalid */
+						return -RTMP_IO_EINVAL;  /*Invalid */
 
 					AtoH(value, &BcnReq.Bssid[Loop++], 1);
 				}
@@ -3066,7 +2755,7 @@ int mtk_nl80211_easymesh_set_bcn_req(
 		if (!pEntry) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"pEntry is	NULL!\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 
 		switch (BcnReq.MeasureMode) {
@@ -3108,7 +2797,7 @@ int mtk_nl80211_easymesh_set_bcn_req(
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 			"invalid wcid\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 
 	}
 
@@ -3119,26 +2808,18 @@ int mtk_nl80211_easymesh_set_bcn_req(
 		BcnReq.BcnReqCapFlag.field.ChannelRep = FALSE;
 
 	BcnReq.RandInt = 0;
-	RRM_EnqueueBcnReq(pAd, wcid, ifIndex, &BcnReq);
+	RRM_EnqueueBcnReq(pAd, wcid, wdev->func_idx, &BcnReq);
 	return 0;
 }
 #endif
 
 int mtk_nl80211_easymesh_set_HtBssCoex(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 	UCHAR bBssCoexEnable = 0;
-	struct wifi_dev *wdev;
-
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	bBssCoexEnable = *(UCHAR *)(cmd);
 
@@ -3168,64 +2849,55 @@ int mtk_nl80211_easymesh_set_HtBssCoex(
 }
 
 int mtk_nl80211_easymesh_set_PMFMFPC(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 	UCHAR PmfMfpcEnable = *(UCHAR *)(cmd);
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
-
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 #ifdef CONFIG_AP_SUPPORT
 	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
 		UCHAR ApIndex = 0;
 
-		ApIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
+		ApIndex = wdev->func_idx;
 
 		if (ApIndex >= pAd->ApCfg.BssidNum || ApIndex >= MAX_BEACON_NUM) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"ifIndex is invalid value\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 
 		if (PmfMfpcEnable)
-			pAd->ApCfg.MBSSID[ApIndex].wdev.SecConfig.PmfCfg.Desired_MFPC = TRUE;
+			wdev->SecConfig.PmfCfg.Desired_MFPC = TRUE;
 		else
-			pAd->ApCfg.MBSSID[ApIndex].wdev.SecConfig.PmfCfg.Desired_MFPC = FALSE;
+			wdev->SecConfig.PmfCfg.Desired_MFPC = FALSE;
 
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
 				"[PMF] :: apidx=%d, Desired MFPC=%d\n", ApIndex,
-				pAd->ApCfg.MBSSID[ApIndex].wdev.SecConfig.PmfCfg.Desired_MFPC);
+				wdev->SecConfig.PmfCfg.Desired_MFPC);
 	}
 #endif /* CONFIG_AP_SUPPORT */
 #ifdef CONFIG_STA_SUPPORT
 	IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
 		UCHAR StaIndex = 0;
 
-		StaIndex = CFG80211_FindStaIdxByNetDevice(pAd, pNetDev);
+		StaIndex = wdev->func_idx;
 
 		if (StaIndex >= pAd->MSTANum || StaIndex >= MAX_MULTI_STA) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"StaIndex is invalid value\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 
 		if (PmfMfpcEnable)
-			pAd->StaCfg[StaIndex].wdev.SecConfig.PmfCfg.Desired_MFPC = TRUE;
+			wdev->SecConfig.PmfCfg.Desired_MFPC = TRUE;
 		else
-			pAd->StaCfg[StaIndex].wdev.SecConfig.PmfCfg.Desired_MFPC = FALSE;
+			wdev->SecConfig.PmfCfg.Desired_MFPC = FALSE;
 
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
 				"[PMF]: staidx=%d, Desired MFPC=%d\n", StaIndex,
-				pAd->StaCfg[StaIndex].wdev.SecConfig.PmfCfg.Desired_MFPC);
+				wdev->SecConfig.PmfCfg.Desired_MFPC);
 	}
 #endif /* CONFIG_STA_SUPPORT */
 
@@ -3233,29 +2905,20 @@ int mtk_nl80211_easymesh_set_PMFMFPC(
 }
 
 int mtk_nl80211_easymesh_set_AutoRoaming(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 	UCHAR AutoRoamingEnable = *(UCHAR *)(cmd);
-	struct wifi_dev *wdev;
-	struct net_device *pNetDev = wl_dev->netdev;
 	UCHAR StaIndex = 0;
 	PSTA_ADMIN_CONFIG pStaCfg;
 
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
-
-	StaIndex = CFG80211_FindStaIdxByNetDevice(pAd, pNetDev);
+	StaIndex = wdev->func_idx;
 	if (StaIndex >= pAd->MSTANum || StaIndex >= MAX_MULTI_STA) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 			"StaIndex is invalid value\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	pStaCfg = &pAd->StaCfg[StaIndex];
@@ -3272,22 +2935,14 @@ int mtk_nl80211_easymesh_set_AutoRoaming(
 
 #ifdef QOS_R2
 int mtk_nl80211_easymesh_set_DSCPPolicyEnable(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 	UCHAR DSCPPolicyEnable = *(UCHAR *)(cmd);
-	struct wifi_dev *wdev;
 	BSS_STRUCT *pmbss = NULL;
 	UCHAR IfIdx = 0;
-
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	IfIdx = wdev->func_idx;
 
@@ -3296,13 +2951,13 @@ int mtk_nl80211_easymesh_set_DSCPPolicyEnable(
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 			"only support on bss interface.\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	if (!pmbss) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 			"no mbss was found, please check command.\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	if (pmbss->bDSCPPolicyEnable == DSCPPolicyEnable) {
@@ -3326,22 +2981,14 @@ int mtk_nl80211_easymesh_set_DSCPPolicyEnable(
 }
 
 int mtk_nl80211_easymesh_set_QosMapCapaEnable(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 	UCHAR QosMapCapaEnable = *(UCHAR *)(cmd);
-	struct wifi_dev *wdev;
 	BSS_STRUCT *pmbss = NULL;
 	UCHAR IfIdx = 0;
-
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	IfIdx = wdev->func_idx;
 
@@ -3350,13 +2997,13 @@ int mtk_nl80211_easymesh_set_QosMapCapaEnable(
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 			"only support on bss interface.\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	if (!pmbss) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 			"no mbss was found, please check command.\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	if (pmbss->QosMapSupport == QosMapCapaEnable) {
@@ -3381,13 +3028,12 @@ int mtk_nl80211_easymesh_set_QosMapCapaEnable(
 #endif
 
 int mtk_nl80211_easymesh_set_psk(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
 #ifdef WSC_AP_SUPPORT
-	struct net_device *pNetDev = wl_dev->netdev;
 #endif /* WSC_AP_SUPPORT */
 	POS_COOKIE	pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct _SECURITY_CONFIG *pSecConfig = pObj->pSecConfig;
@@ -3399,7 +3045,7 @@ int mtk_nl80211_easymesh_set_psk(
 	if (pSecConfig == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
 			"pSecConfig == NULL\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	if (cmd_len > 0 && cmd_len < 65) {
@@ -3416,7 +3062,8 @@ int mtk_nl80211_easymesh_set_psk(
 		OS_SEM_LOCK(&pmkid_cache->pmkid_lock);
 		for (i = 0; i < MAX_PMKID_COUNT; i++) {
 			if ((pmkid_cache->BSSIDInfo[i].Valid == TRUE)
-					&& (MAC_ADDR_EQUAL(&pmkid_cache->BSSIDInfo[i].own_mac, pMbss->wdev.bssid))) {
+				&& (MAC_ADDR_EQUAL(&pmkid_cache->BSSIDInfo[i].own_mac,
+						pMbss->wdev.bssid))) {
 				pmkid_cache->BSSIDInfo[i].Valid = FALSE;
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_WARN,
 					"Modify PSK and clear PMKID (idx %d)from (mbssidx %d)\n",
@@ -3434,25 +3081,25 @@ int mtk_nl80211_easymesh_set_psk(
 	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
 		WSC_CTRL *pWscControl = NULL;
 
-		if (wl_dev->iftype == NL80211_IFTYPE_AP) {
-			CHAR apidx = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
+		if (wdev->wdev_type == WDEV_TYPE_AP) {
+			UINT apidx = wdev->func_idx;
 
-			if (apidx == WDEV_NOT_FOUND) {
+			if (apidx >= MAX_BEACON_NUM) {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-				"apidx = WDEV_NOT_FOUND\n");
-				return -EINVAL;
+				"apidx = %d\n", apidx);
+				return -RTMP_IO_EINVAL;
 			}
 
 			pWscControl = &pAd->ApCfg.MBSSID[apidx].wdev.WscControl;
 		}
 #ifdef APCLI_SUPPORT
-		else if (wl_dev->iftype == NL80211_IFTYPE_STATION) {
-			CHAR apcli_idx = CFG80211_FindStaIdxByNetDevice(pAd, pNetDev);
+		else if (wdev->wdev_type == WDEV_TYPE_STA) {
+			UINT apcli_idx = wdev->func_idx;
 
-			if (apcli_idx == WDEV_NOT_FOUND) {
+			if (apcli_idx >= MAX_MULTI_STA) {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-				"apcli_idx = WDEV_NOT_FOUND\n");
-				return -EINVAL;
+				"apcli_idx = %d\n", apcli_idx);
+				return -RTMP_IO_EINVAL;
 			}
 
 			pWscControl = &pAd->StaCfg[apcli_idx].wdev.WscControl;
@@ -3495,46 +3142,38 @@ int mtk_nl80211_easymesh_set_psk(
 
 #ifdef DPP_SUPPORT
 int mtk_nl80211_easymesh_set_pmk(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd,
+	int cmd_len)
 {
-	struct net_device *pNetDev = wl_dev->netdev;
-	struct wifi_dev *wdev;
 	struct pmk_req *pmk_data;
 	struct _SECURITY_CONFIG *pSecConfig = NULL;
 	INT ifIndex;
 #if defined(MTK_MLO_MAP_SUPPORT) && defined(DOT11_EHT_BE)
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = get_bss_entry_by_netdev(wdev->if_dev);
 #endif /* MTK_MLO_MAP_SUPPORT && DOT11_EHT_BE */
 
 	if (!pAd->bDppEnable) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"DPP Disabled please enable it\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
-	ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
+	ifIndex = wdev->func_idx;
 	pSecConfig = &wdev->SecConfig;
 
 	if (!IS_AKM_DPP(pSecConfig->AKMMap)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 			"DPP not supported, first set configuration\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	pmk_data = (struct pmk_req *)cmd;
 	NdisMoveMemory(pSecConfig->PMK, pmk_data->pmk, LEN_PMK);
 
 	/* add one entry in pmk cache */
-	if (wl_dev->iftype == NL80211_IFTYPE_AP) {
+	if (wdev->wdev_type == WDEV_TYPE_AP) {
 		struct _NDIS_AP_802_11_PMKID *pmkid_cache;
 
 		pmkid_cache = PD_GET_PMKID_PTR(pAd->physical_dev);
@@ -3581,7 +3220,7 @@ int mtk_nl80211_easymesh_set_pmk(
 			OS_SEM_UNLOCK(&pmkid_cache->pmkid_lock);
 		}
 #endif /* MTK_MLO_MAP_SUPPORT && DOT11_EHT_BE */
-	} else if (wl_dev->iftype == NL80211_IFTYPE_STATION) {
+	} else if (wdev->wdev_type == WDEV_TYPE_STA) {
 		UINT32 sec_akm = 0;
 
 		SET_AKM_DPP(sec_akm);
@@ -3596,108 +3235,97 @@ int mtk_nl80211_easymesh_set_pmk(
 }
 
 INT mtk_nl80211_send_dpp_frame(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mt_cfg80211_vndr_ctrl *ctrl_data,
+	const void *cmd,
+	int cmd_len)
 {
 	struct wapp_event *event;
 	struct wapp_dpp_action_frame *req_data = NULL;
 	struct dpp_frame_list *dpp_frame;
-	struct wifi_dev *wdev;
 	UINT32 frm_id;
 	unsigned int data_len;
-	int ret;
+	BOOLEAN frame_id_found = FALSE;
 
 	if (!pAd->bDppEnable) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"DPP Disabled please enable in driver\n");
-		return -EINVAL;
-	}
-
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	if (cmd_len < 4) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 			"failed - [ERROR]invalid nla length %d .\n", cmd_len);
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 	memcpy(&frm_id, cmd, 4);
 
 	if (DlListEmpty(&wdev->dpp_frame_event_list)) {
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"no frame latched on this wdev\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	DlListForEach(dpp_frame, &wdev->dpp_frame_event_list, struct dpp_frame_list, List) {
 		if (dpp_frame->dpp_frame_event->data.frame.wapp_dpp_frame_id_no == frm_id) {
 			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
 					"Found Matching Frame ID\n");
+			frame_id_found = TRUE;
 			break;
 		}
 	}
-	if (dpp_frame == NULL) {
+	if (!frame_id_found) {
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"DPP Action frame of ID %d not found in Buffer\n", frm_id);
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	event = (struct wapp_event *)dpp_frame->dpp_frame_event;
 	req_data = (struct wapp_dpp_action_frame *)&(event->data.frame);
 
 	data_len = sizeof(*req_data) + req_data->frm_len;
-	ret = mtk_cfg80211_vndr_cmd_reply_msg(pAd, wiphy, MTK_NL80211_VENDOR_ATTR_EASYMESH_GET_DPP_FRAME,
-					req_data, data_len);
-	if (ret != 0)
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"mtk_cfg80211_vndr_cmd_reply_msg fail!\n");
-
+	if (ctrl_data->rsp_data_len > data_len)
+		ctrl_data->rsp_data_len = data_len;
+	os_move_mem(ctrl_data->rsp_data, req_data, ctrl_data->rsp_data_len);
 	DlListDel(&dpp_frame->List);
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
 			"list size is now=%d\n", DlListLen(&wdev->dpp_frame_event_list));
 	os_free_mem(dpp_frame->dpp_frame_event);
 	os_free_mem(dpp_frame);
-	return ret;
+	return 0;
 }
 #endif /* DPP_SUPPORT */
 
 INT mtk_nl80211_get_assoc_req_frame(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mt_cfg80211_vndr_ctrl *ctrl_data,
+	const void *cmd,
+	int cmd_len)
 {
 	UCHAR *pStaMacAddr = NULL;
 	PMAC_TABLE_ENTRY pEntry = NULL;
-	int ret;
 
 	os_alloc_mem(NULL, &pStaMacAddr, MAC_ADDR_LEN);
 	if (!pStaMacAddr) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 			"failed - [MEM ERROR] malloc pStaMacAddr fail!!!\n");
-		return -ENOMEM;
+		return -RTMP_IO_ENOMEM;
 	}
 
 	if (cmd_len > ASSOC_REQ_LEN) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"failed - [ERROR]check cmd_len fail.\n");
 		os_free_mem(pStaMacAddr);
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	if (cmd_len < MAC_ADDR_LEN) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 			"failed - [ERROR]invalid nla length %d .\n", cmd_len);
 		os_free_mem(pStaMacAddr);
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	memcpy(pStaMacAddr, cmd, MAC_ADDR_LEN);
@@ -3707,43 +3335,26 @@ INT mtk_nl80211_get_assoc_req_frame(
 
 	pEntry = MacTableLookup(pAd, pStaMacAddr);
 	if (pEntry) {
-		ret = mtk_cfg80211_vndr_cmd_reply_msg(pAd,
-						wiphy,
-						MTK_NL80211_VENDOR_ATTR_EASYMESH_GET_ASSOC_REQ_FRAME,
-						pEntry->assoc_req_frame,
-						cmd_len);
-	} else {
-		ret = mtk_cfg80211_vndr_cmd_reply_msg(pAd,
-						wiphy,
-						MTK_NL80211_VENDOR_ATTR_EASYMESH_GET_ASSOC_REQ_FRAME,
-						pEntry->assoc_req_frame,
-						0);
-	}
-	if (ret != 0)
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"mtk_cfg80211_vndr_cmd_reply_msg fail!\n");
+		if (ctrl_data->rsp_data_len > pEntry->assoc_req_len)
+			ctrl_data->rsp_data_len = pEntry->assoc_req_len;
+		os_move_mem(ctrl_data->rsp_data, pEntry->assoc_req_frame, ctrl_data->rsp_data_len);
+	} else
+		ctrl_data->rsp_data_len = 0;
 
 	os_free_mem(pStaMacAddr);
 
-	return ret;
+	return 0;
 }
 
 int mtk_nl80211_easymesh_sr_enable(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd)
 {
 #ifdef CFG_SUPPORT_FALCON_SR
 	UINT_8 Enable;
 	UCHAR band_idx = 0;
-	struct wifi_dev *wdev;
 
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-				"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 	band_idx = HcGetBandByWdev(wdev);
 	Enable = *(UCHAR *)(cmd);
 	SrMeshSrEnable(pAd, band_idx, Enable);
@@ -3752,21 +3363,13 @@ int mtk_nl80211_easymesh_sr_enable(
 }
 
 int mtk_nl80211_easymesh_set_bh_sr_bitmap(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	const void *cmd)
 {
 #ifdef CFG_SUPPORT_FALCON_SR
 	UCHAR band_idx = 0;
-	struct wifi_dev *wdev;
 	struct SR_SRG_BITMAP_T *bh_sr_bitmap;
-
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-				"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
 
 	bh_sr_bitmap = (struct SR_SRG_BITMAP_T *)cmd;
 	band_idx = HcGetBandByWdev(wdev);
@@ -3777,72 +3380,51 @@ int mtk_nl80211_easymesh_set_bh_sr_bitmap(
 
 
 INT mtk_nl80211_get_spt_reuse_req(
-	IN RTMP_ADAPTER * pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN const void *cmd,
-	IN int cmd_len)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct mt_cfg80211_vndr_ctrl *ctrl_data,
+	const void *cmd,
+	int cmd_len)
 {
 #ifdef CFG_SUPPORT_FALCON_SR
-	struct wapp_mesh_sr_info srg_info;
+	struct wapp_mesh_sr_info *srg_info;
 	struct _BSS_INFO_ARGUMENT_T *bssinfo;
 	struct bss_color_ctrl *bss_color;
-	struct wifi_dev *wdev;
 	UCHAR band_idx = 0;
-	int ret;
+	int ret = 0;
 
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
 				"GET:: SPT REUSE REQ\n");
 
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
-	if (cmd_len != sizeof(srg_info)) {
+	if (ctrl_data->rsp_data_len < sizeof(struct wapp_mesh_sr_info)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 			"failed - [ERROR]check cmd_len fail.\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
-	NdisZeroMemory(&srg_info, sizeof(srg_info));
+	ctrl_data->rsp_data_len = sizeof(struct wapp_mesh_sr_info);
+	srg_info = (struct wapp_mesh_sr_info *)ctrl_data->rsp_data;
 	if (wdev) {
 		band_idx = HcGetBandByWdev(wdev);
 		bssinfo = &wdev->bss_info_argument;
 		bss_color = &bssinfo->bss_color;
-		srg_info.bss_color = bss_color->color;
-		SrMeshGetSrMode(pAd, band_idx, (PUINT_8)&srg_info.sr_mode);
-		SrMeshGetSrgBitmap(pAd, band_idx, (PUINT_8)&srg_info.bm_info);
+		srg_info->bss_color = bss_color->color;
+		SrMeshGetSrMode(pAd, band_idx, (PUINT_8)&srg_info->sr_mode);
+		SrMeshGetSrgBitmap(pAd, band_idx, (PUINT_8)&srg_info->bm_info);
 	}
-	ret = mtk_cfg80211_vndr_cmd_reply_msg(pAd,
-			wiphy,
-			MTK_NL80211_VENDOR_ATTR_GET_SPT_REUSE_REQ,
-			&srg_info,
-			cmd_len);
-
-	if (ret != 0)
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"mtk_cfg80211_vndr_cmd_reply_msg fail!\n");
-
 	return ret;
 #else /* CFG_SUPPORT_FALCON_SR */
-	return 0;
+	return -RTMP_IO_EOPNOTSUPP;
 #endif /* !CFG_SUPPORT_FALCON_SR */
 }
 
 INT mtk_nl80211_set_map_channel(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN struct map_ch *wapp_map_ch)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct map_ch *wapp_map_ch)
 {
-	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
-	UCHAR if_idx = pObj->ioctl_if;
-	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, if_idx, pObj->ioctl_if_type);
 	INT32 success = FALSE;  /*FALSE = 0*/
 	UINT32 i;
-	INT ret = 0;
 #ifdef TR181_SUPPORT
 	UCHAR old_channel;
 	struct hdev_ctrl *ctrl = pAd->hdev_ctrl;
@@ -3853,26 +3435,22 @@ INT mtk_nl80211_set_map_channel(
 	UCHAR dev_role;
 #endif
 
-	if (wdev == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-				"wdev == NULL! if_type %d, if_idx = %d\n",
-				pObj->ioctl_if_type,
-				if_idx);
-		return FALSE;
-	}
-
 	for (i = 0; i < MAX_BEACON_NUM; i++)
-		pAd->ApCfg.MBSSID[i].wdev.cac_not_required = FALSE;
+		pAd->ApCfg.MBSSID[i].wdev.cac_required = CAC_REQUIRED_CAC;
 
 	Channel = wapp_map_ch->ch_num;
 #ifdef MAP_R2
 	cac_req = wapp_map_ch->cac_req;
 	if (cac_req != SET_CH_ARG_NOT_REQ) {
 #ifdef MT_DFS_SUPPORT
-		if (cac_req == 0 && pAd->CommonCfg.DfsParameter.bDfsEnable) {
+		if (pAd->CommonCfg.DfsParameter.bDfsEnable) {
 			for (i = 0; i < MAX_BEACON_NUM; i++) {
-				if (pAd->ApCfg.MBSSID[i].wdev.channel == wdev->channel)
-					pAd->ApCfg.MBSSID[i].wdev.cac_not_required = TRUE;
+				if (pAd->ApCfg.MBSSID[i].wdev.channel == wdev->channel) {
+					if (cac_req == TRUE)
+						pAd->ApCfg.MBSSID[i].wdev.cac_required = CAC_REQUIRED_FORCE_CAC;
+					else
+						pAd->ApCfg.MBSSID[i].wdev.cac_required = CAC_REQUIRED_FORCE_SKIP;
+				}
 			}
 		}
 #endif
@@ -3890,16 +3468,18 @@ INT mtk_nl80211_set_map_channel(
 
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR, "\n");
 
+#ifndef EM_PLUS_SUPPORT
 #if defined(MT_DFS_SUPPORT) && defined(BACKGROUND_SCAN_SUPPORT)
-	DfsDedicatedExamineSetNewCh(pAd, wdev, Channel);
+	DfsDedicatedExamineSetNewCh(pAd, wdev, Channel, wlan_operate_get_bw(wdev));
 	DedicatedZeroWaitStop(pAd, TRUE);
 #endif
+#endif /* EM_PLUS_SUPPORT */
 
 	/*To do set channel, need TakeChannelOpCharge first*/
 	if (!TakeChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN, TRUE)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				"TakeChannelOpCharge fail for SET channel!!\n");
-		return FALSE;
+		return -RTMP_IO_EFAULT;
 	}
 	pAd->ApCfg.iwpriv_event_flag = TRUE;
 	RTMP_OS_REINIT_COMPLETION(&pAd->ApCfg.set_ch_aync_done);
@@ -3922,29 +3502,19 @@ INT mtk_nl80211_set_map_channel(
 	success = rtmp_set_channel(pAd, wdev, Channel);
 #endif
 
-	if (pAd->ApCfg.set_ch_async_flag == TRUE) {
-		ret = RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&pAd->ApCfg.set_ch_aync_done, ((80*100*OS_HZ)/1000));/*Wait 8s.*/
-		if (ret)
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-					"wait channel setting success.\n");
-		else {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-					"wait channel setting timeout.\n");
-			pAd->ApCfg.set_ch_async_flag = FALSE;
-		}
+	/*non-csa flow should release ChannelOpCharge here,
+	CSA flow will release ChannelOpCharge when CSA count down to zero */
+	if (pAd->ApCfg.set_ch_async_flag == FALSE) {
+		pAd->ApCfg.iwpriv_event_flag = FALSE;
+		ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN);
 	}
-	pAd->ApCfg.iwpriv_event_flag = FALSE;
 
-	/*if channel setting is DONE, release ChannelOpCharge here*/
-	ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN);
 
 	return success;
 }
 
 INT mtk_nl80211_set_punc_bitmap(
 	IN RTMP_ADAPTER * pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
 	IN u16 punctured_bitmap)
 {
 #ifdef CFG_SUPPORT_FALCON_PP
@@ -3957,22 +3527,20 @@ INT mtk_nl80211_set_punc_bitmap(
 	ret = snprintf(buf, sizeof(buf), "%d-0-2-%2x-1-0", band_idx, punctured_bitmap);
 	if (os_snprintf_error(sizeof(buf), ret)) {
 		MTWF_PRINT("%s: snprintf error\n", __func__);
-		return FALSE;
+		return -RTMP_IO_EFAULT;
 	}
 	ret_pp_cap = set_pp_cap_ctrl(pAd, buf);
 	if (!ret_pp_cap) {
 		MTWF_PRINT("%s failed - [ERROR]set_pp_cap_ctrl fail\n", __func__);
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 #endif /* CFG_SUPPORT_FALCON_PP */
-	return TRUE;
+	return 0;
 }
 
 INT mtk_nl80211_set_map_enable(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN u8 map_mode)
+	struct _RTMP_ADAPTER *pAd,
+	u8 map_mode)
 {
 	UCHAR ifIndex = 0;
 #ifdef CONFIG_STA_SUPPORT
@@ -4043,7 +3611,7 @@ INT mtk_nl80211_set_map_enable(
 		/* Reset roles for For AP interfaces */
 		for (ifIndex = 0; (ifIndex < MAX_MBSSID_NUM(pAd)); ifIndex++) {
 			pAd->ApCfg.MBSSID[ifIndex].wdev.MAPCfg.DevOwnRole = BIT(MAP_ROLE_FRONTHAUL_BSS);
-			APMlmeKickOutAllSta(pAd, ifIndex, REASON_DEAUTH_STA_LEAVING);
+			APMlmeKickOutAllSta(pAd, ifIndex, REASON_DISASSOC_STA_LEAVING);
 #ifdef WSC_INCLUDED
 			pWscControl = &pAd->ApCfg.MBSSID[ifIndex].wdev.WscControl;
 #endif /* WSC_INCLUDED */
@@ -4112,12 +3680,14 @@ UCHAR fill_ch_prio_list(IN PRTMP_ADAPTER pAd, UCHAR ch, UCHAR num_of_ch, UCHAR p
 	while (j) {
 		for (i = 0; i < pChCtrl->ChListNum; i++) {
 			if (pChCtrl->ChList[i].Channel == ch) {
+				NdisAcquireSpinLock(&pChCtrl->ChPrioOpLock);
 				pChCtrl->ChList[i].Priority = prio;
 				/* if channel priority set via NL then mark it as valid */
 				if (prio != 0 && prio < 0x0f)
 					pChCtrl->ch_cfg.chan_prio_valid = TRUE;
 				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
 						"%s priority:%d\n", __func__, pChCtrl->ChList[i].Priority);
+				NdisReleaseSpinLock(&pChCtrl->ChPrioOpLock);
 			}
 		}
 
@@ -4168,12 +3738,10 @@ UCHAR fill_nop_ch_list(IN PRTMP_ADAPTER pAd, UCHAR ch, UCHAR num_of_ch, UCHAR pr
 }
 
 INT mtk_nl80211_set_map_vendor_nop_info(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN struct cont_nop_info *nop)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct cont_nop_info *nop)
 {
-	struct wifi_dev *wdev;
 	int num_of_op_class = 0;
 	int i = 0, j = 0;
 	int ch_num = 0;
@@ -4181,12 +3749,6 @@ INT mtk_nl80211_set_map_vendor_nop_info(
 #if defined(DOT11_HE_AX) || defined(DOT11_EHT_BE)
 	PCH_DESC pChDesc;
 #endif /* DOT11_HE_AX */
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-			return -EINVAL;
-	}
 
 	radio_bw = wlan_operate_get_eht_bw(wdev);
 	num_of_op_class = nop->num_of_op_class;
@@ -4256,23 +3818,15 @@ INT mtk_nl80211_set_map_vendor_nop_info(
 }
 
 INT mtk_nl80211_set_map_vendor_ch_info(
-	IN RTMP_ADAPTER *pAd,
-	IN struct wiphy *wiphy,
-	IN struct wireless_dev *wl_dev,
-	IN struct cont_ch_info *ch_info)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct cont_ch_info *ch_info)
 {
-	struct wifi_dev *wdev;
 	int num_of_op_class = 0, i = 0, j = 0;
 	int ch_num = 0;
 #if defined(DOT11_HE_AX) || defined(DOT11_EHT_BE)
 	PCH_DESC pChDesc;
 #endif /* DOT11_HE_AX */
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-			return -EINVAL;
-	}
 
 	num_of_op_class = ch_info->num_of_op_class;
 	if (num_of_op_class >= MAX_MAP_VENDOR_OP_CLASS) {

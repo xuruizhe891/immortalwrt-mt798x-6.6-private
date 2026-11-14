@@ -51,25 +51,7 @@ static INT build_country_power_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHA
 		UCHAR TmpLen3 = 0;
 		UCHAR TmpFrame[256] = {0};
 		const UCHAR CountryIe = IE_COUNTRY;
-#ifndef EXT_BUILD_CHANNEL_LIST
-		PCH_DESC pChDesc = NULL;
-		ULONG TmpLen = 0;
-		UCHAR op_ht_bw = wlan_config_get_ht_bw(wdev);
 
-		if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G) {
-			if (pAd->CommonCfg.pChDesc5G != NULL)
-				pChDesc = (PCH_DESC)pAd->CommonCfg.pChDesc5G;
-			else
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
-						 "pChDesc5G is NULL !!!\n");
-		} else if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_24G) {
-			if (pAd->CommonCfg.pChDesc2G != NULL)
-				pChDesc = (PCH_DESC)pAd->CommonCfg.pChDesc2G;
-			else
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
-						 "pChDesc2G is NULL !!!\n");
-		}
-#endif
 		/*
 			Only APs that comply with 802.11h or 802.11k are required to include
 			the Power Constraint element (IE=32) and
@@ -107,24 +89,7 @@ static INT build_country_power_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHA
 #ifdef EXT_BUILD_CHANNEL_LIST
 		BuildBeaconChList(pAd, wdev, TmpFrame, &TmpLen2);
 #else
-		{
-			UINT i = 0;
-			UCHAR MaxTxPower = GetCuntryMaxTxPwr(pAd, wdev->PhyMode, wdev, op_ht_bw);
-
-			/* force max power to be 30 dBm */
-			MaxTxPower = 30;
-
-			if (pChDesc) {
-				for (i = 0; pChDesc[i].FirstChannel != 0; i++) {
-					MakeOutgoingFrame(TmpFrame + TmpLen2, &TmpLen,
-									  1, &pChDesc[i].FirstChannel,
-									  1, &pChDesc[i].NumOfCh,
-									  1, &MaxTxPower,
-									  END_OF_ARGS);
-					TmpLen2 += TmpLen;
-				}
-			}
-		}
+		BuildCountryIEChList(pAd, wdev, TmpFrame, &TmpLen2);
 #endif /* EXT_BUILD_CHANNEL_LIST */
 #ifdef DOT11K_RRM_SUPPORT
 
@@ -325,6 +290,9 @@ static void ap_add_peer2scan_table(
 			MTWF_DBG(mac_ad, DBG_CAT_MLME, CATMLME_SYNC, DBG_LVL_DEBUG,
 				"ERROR: bss not found or invalid idx:0x%lx\n", Bssidx);
 		else {
+#ifdef FTM_SUPPORT
+			ScanTab->BssEntry[Bssidx].bcn_time_start = mt_ktime_get();
+#endif
 			NdisMoveMemory(ScanTab->BssEntry[Bssidx].PTSF, &elem->Msg[24], 4);
 			NdisMoveMemory(&ScanTab->BssEntry[Bssidx].TTSF[0],
 				&elem->TimeStamp.u.LowPart, 4);
@@ -358,10 +326,18 @@ static BOOLEAN ap_join_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 static BOOLEAN ap_rx_peer_response_allowed(struct _RTMP_ADAPTER *pAd,
 		struct wifi_dev *wdev, BCN_IE_LIST *ie_list, MLME_QUEUE_ELEM *Elem)
 {
-	UCHAR WorkChannel;
+	PMAC_TABLE_ENTRY pEntry = NULL;
+	UCHAR WorkChannel = Elem->Channel;
 	struct freq_oper oper = {0};
 
-	WorkChannel = wdev->channel;
+	if (VALID_UCAST_ENTRY_WCID(pAd, Elem->Wcid)) {
+		 /* Found the pEntry from Peer Bcn Content */
+		pEntry = MacTableLookup(pAd, ie_list->Addr2);
+		if (!pEntry || !pEntry->wdev)
+			return FALSE;
+
+		WorkChannel = pEntry->wdev->channel;
+	}
 
 	/* ignore BEACON not in this channel */
 	if ((ie_list->Channel != WorkChannel)
@@ -405,7 +381,7 @@ static BOOLEAN ap_rx_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 		struct wifi_dev *wdev, BCN_IE_LIST *ie_list, MLME_QUEUE_ELEM *Elem,
 		NDIS_802_11_VARIABLE_IEs *pVIE, USHORT LenVIE)
 {
-	UCHAR WorkChannel;
+	UCHAR WorkChannel = Elem->Channel;
 	PMAC_TABLE_ENTRY pEntry = NULL;
 	CHAR RealRssi = 0;
 	UCHAR Rates[MAX_LEN_OF_SUPPORTED_RATES] = {0}, *pRates = NULL, RatesLen = 0;
@@ -425,7 +401,6 @@ static BOOLEAN ap_rx_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 	RSSI_SAMPLE rssi_sample;
 	UCHAR ChIndex = 0;
 
-	WorkChannel = wdev->channel;
 	if (VALID_UCAST_ENTRY_WCID(pAd, Elem->Wcid)) {
 		pEntry = MacTableLookup(pAd, ie_list->Addr2); /* Found the pEntry from Peer Bcn Content */
 		if (pEntry)
@@ -585,6 +560,9 @@ static BOOLEAN ap_probe_response_allowed(struct _RTMP_ADAPTER *pAd,
 	UCHAR Addr3[MAC_ADDR_LEN] = {0};
 	PFRAME_802_11 pFrame = (PFRAME_802_11)Elem->Msg;
 
+	if ((wdev->func_idx < 0) || (wdev->func_idx >= MAX_BEACON_NUM))
+		return FALSE;
+
 	COPY_MAC_ADDR(Addr3, pFrame->Hdr.Addr3);
 
 	mbss = wdev->func_dev;
@@ -598,9 +576,8 @@ static BOOLEAN ap_probe_response_allowed(struct _RTMP_ADAPTER *pAd,
 	) {
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 				 "%s(): NOT my BSSID (%02x-%02x-%02x-%02x-%02x-%02x)\n", __func__, PRINT_MAC(Addr3));
-		return false;
+		return FALSE;
 	}
-
 
 #ifdef OCE_SUPPORT
 	pOceCtrl = &wdev->OceCtrl;
@@ -707,10 +684,6 @@ static BOOLEAN ap_probe_response_allowed(struct _RTMP_ADAPTER *pAd,
 	else {
 		return FALSE; /* check next BSS */
 	}
-#ifdef CCN67_BS_SUPPORT
-	if (BS_CheckConnectionReq(pAd, wdev, ProbeReqParam->Addr2, Elem, ProbeReqParam) == FALSE)
-		return FALSE;
-#endif
 #ifdef BAND_STEERING
 		if (pAd->ApCfg.BandSteering) {
 			BOOLEAN bBndStrgCheck;
@@ -753,7 +726,6 @@ BOOLEAN ap_probe_response_xmit(struct _RTMP_ADAPTER *pAd,
 #ifdef AP_QLOAD_SUPPORT
 	struct _QLOAD_CTRL *pQloadCtrl;
 #endif /* AP_QLOAD_SUPPORT */
-	ADD_HT_INFO_IE *addht;
 	UCHAR cfg_ht_bw;
 	UCHAR op_ht_bw;
 	LARGE_INTEGER FakeTimestamp;
@@ -783,13 +755,14 @@ BOOLEAN ap_probe_response_xmit(struct _RTMP_ADAPTER *pAd,
 #ifdef DOT11V_MBSSID_SUPPORT
 	struct mbss_query_info mbss_info = {0};
 #endif
-
+#ifdef HT_RESTRICT_MCS
+	UCHAR j;
+	HT_CAPABILITY_IE *curr_ht_cap = (HT_CAPABILITY_IE *)wlan_operate_get_ht_cap(wdev);
+#endif /*HT_RESTRICT_MCS*/
 	struct DOT11_H *pDot11h = NULL;
-
 
 	mbss = wdev->func_dev;
 	rate = &wdev->rate.legacy_rate;
-	addht = wlan_operate_get_addht(wdev);
 	cfg_ht_bw = wlan_config_get_ht_bw(wdev);
 	op_ht_bw = wlan_config_get_ht_bw(wdev);
 	PhyMode = wdev->PhyMode;
@@ -797,6 +770,16 @@ BOOLEAN ap_probe_response_xmit(struct _RTMP_ADAPTER *pAd,
 	ie_info.channel = wdev->channel;
 	ie_info.phy_mode = PhyMode;
 	ie_info.wdev = wdev;
+
+#ifdef LEGACY_RATES_AP
+	if (pAd->CommonCfg.ApSupRateLen >= 1) {
+		rate->sup_rate_len = pAd->CommonCfg.ApSupRateLen;
+		rate->ext_rate_len = pAd->CommonCfg.ApSupRateLen;
+		NdisMoveMemory(rate->sup_rate, pAd->CommonCfg.ApRate, pAd->CommonCfg.ApSupRateLen);
+		NdisMoveMemory(rate->ext_rate, pAd->CommonCfg.ApRate, pAd->CommonCfg.ApSupRateLen);
+	}
+#endif /*LEGACY_RATES_AP*/
+
 
 #ifdef CONFIG_MAP_SUPPORT
 #ifdef WAPP_SUPPORT
@@ -940,6 +923,68 @@ BOOLEAN ap_probe_response_xmit(struct _RTMP_ADAPTER *pAd,
 
 	if (WMODE_CAP_N(PhyMode) &&
 		(wdev->DesiredHtPhyInfo.bHtEnable)) {
+
+#ifdef HT_RESTRICT_MCS
+		if (curr_ht_cap && pAd->CommonCfg.APNSS && pAd->CommonCfg.ApSingleRate == 1) {
+			curr_ht_cap->MCSSet[3] = 0x00;
+			curr_ht_cap->MCSSet[2] = 0x00;
+			curr_ht_cap->MCSSet[1] = 0x00;
+			curr_ht_cap->MCSSet[0] = 0x00;
+
+			switch (pAd->CommonCfg.APNSS) {
+			case 4:
+				if (pAd->CommonCfg.APMCS <= MCS_31)
+					curr_ht_cap->MCSSet[3] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				break;
+			case 3:
+				if (pAd->CommonCfg.APMCS <= MCS_23)
+					curr_ht_cap->MCSSet[2] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				break;
+			case 2:
+				if (pAd->CommonCfg.APMCS <= MCS_15)
+					curr_ht_cap->MCSSet[1] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				break;
+			case 1:
+				if (pAd->CommonCfg.APMCS <= MCS_7)
+					curr_ht_cap->MCSSet[0] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				break;
+			}
+		} else if (curr_ht_cap && pAd->CommonCfg.APNSS && pAd->CommonCfg.ApSingleRate != 1) {
+			curr_ht_cap->MCSSet[3] = 0x00;
+			curr_ht_cap->MCSSet[2] = 0x00;
+			curr_ht_cap->MCSSet[1] = 0x00;
+			curr_ht_cap->MCSSet[0] = 0x00;
+
+			switch (pAd->CommonCfg.APNSS) {
+			case 4:
+				if (pAd->CommonCfg.APMCS <= MCS_31)
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+						curr_ht_cap->MCSSet[3] |= (1 << (j));
+				curr_ht_cap->MCSSet[2] = 0xFF;
+				curr_ht_cap->MCSSet[1] = 0xFF;
+				curr_ht_cap->MCSSet[0] = 0xFF;
+				break;
+			case 3:
+				if (pAd->CommonCfg.APMCS <= MCS_23)
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+						curr_ht_cap->MCSSet[2] |= (1 << (j));
+				curr_ht_cap->MCSSet[1] = 0xFF;
+				curr_ht_cap->MCSSet[0] = 0xFF;
+				break;
+			case 2:
+				if (pAd->CommonCfg.APMCS <= MCS_15)
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+						curr_ht_cap->MCSSet[1] |= (1 << (j));
+				curr_ht_cap->MCSSet[0] = 0xFF;
+				break;
+			case 1:
+				if (pAd->CommonCfg.APMCS <= MCS_7)
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+						curr_ht_cap->MCSSet[0] |= (1 << (j));
+			}
+		}
+#endif /*HT_RESTRICT_MCS*/
+
 		ie_info.frame_buf = (UCHAR *)(pOutBuffer + FrameLen);
 		FrameLen += build_ht_ies(pAd, &ie_info);
 	}
@@ -1019,7 +1064,7 @@ BOOLEAN ap_probe_response_xmit(struct _RTMP_ADAPTER *pAd,
 	FrameLen += build_country_power_ie(pAd, wdev, (UCHAR *)(pOutBuffer + FrameLen));
 
 	pDot11h = wdev->pDot11_H;
-	if ((pAd->CommonCfg.bIEEE80211H == 1)
+	if ((pAd->CommonCfg.bIEEE80211H && pAd->CommonCfg.CSAEnable)
 		&& pDot11h
 		&& (pDot11h->ChannelMode == CHAN_SWITCHING_MODE)) {
 		/* add Channel switch announcement IE */
@@ -1235,7 +1280,7 @@ BOOLEAN ap_probe_response_xmit(struct _RTMP_ADAPTER *pAd,
 				(chip_determine_mlo_allow(pAd, &ProbeReqParam->cmm_ies.vendor_ie) &&
 					HAS_EHT_MLD_EXIST(ProbeReqParam->cmm_ies.ie_exists))))) {
 			/* only reporting link need to build multi-link ie (and reported not) */
-			if (is_mlo_repting_link) {
+			if (is_mlo_repting_link && eht_need_multi_link_ie(wdev)) {
 				UINT8 *local_fbuf = pOutBuffer + FrameLen;
 				ULONG ml_ie_len = 0;
 

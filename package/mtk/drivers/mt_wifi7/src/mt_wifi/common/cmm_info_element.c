@@ -224,7 +224,7 @@ INT ie_filter_oper_proc(
 #endif /* CONFIG_STA_SUPPORT */
 #ifdef CONFIG_AP_SUPPORT
 	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
-		if ((os_obj->ioctl_if < 0) || (os_obj->ioctl_if >= MAX_BEACON_NUM))
+		if (os_obj->ioctl_if >= MAX_BEACON_NUM)
 			return FALSE;
 
 		wdev = &pAd->ApCfg.MBSSID[os_obj->ioctl_if].wdev;
@@ -260,7 +260,7 @@ INT ie_filter_rule_proc(
 #endif /* CONFIG_STA_SUPPORT */
 #ifdef CONFIG_AP_SUPPORT
 	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
-		if ((os_obj->ioctl_if < 0) || (os_obj->ioctl_if >= MAX_BEACON_NUM))
+		if (os_obj->ioctl_if >= MAX_BEACON_NUM)
 			return FALSE;
 		wdev = &pAd->ApCfg.MBSSID[os_obj->ioctl_if].wdev;
 	}
@@ -382,7 +382,7 @@ VOID SupportRate(
 		*(*ppRates + 5) = 0x24;
 		*(*ppRates + 6) = 0x48;
 		*(*ppRates + 7) = 0x6c;
-		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_IE_INFO, DBG_LVL_DEBUG,
+		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_IE_INFO, DBG_LVL_INFO,
 			"SUPP_RATES., Len=%d\n", sup_rate_len);
 	}
 
@@ -410,32 +410,22 @@ void build_ext_channel_switch_ie(
 	IN struct wifi_dev *wdev)
 {
 	struct DOT11_H *pDot11h = NULL;
-#ifdef ZERO_PKT_LOSS_SUPPORT
-	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
-#endif
+	PDFS_PARAM pDfsParam = NULL;
 
-	if (wdev == NULL)
+	if (wdev == NULL || pAd == NULL)
 		return;
 
+	pDfsParam = &pAd->CommonCfg.DfsParameter;
 	pDot11h = wdev->pDot11_H;
-	if (pDot11h == NULL)
+	if (pDot11h == NULL || pDfsParam == NULL)
 		return;
 	pIE->ID = IE_EXT_CHANNEL_SWITCH_ANNOUNCEMENT;
 	pIE->Length = 4;
-#ifdef ZERO_PKT_LOSS_SUPPORT
-	/*if radar not detected on old channel, allow frames*/
-	if ((pAd->Zero_Loss_Enable == 1) && (pDfsParam->ZeroLossRadarDetect == FALSE))
-		pIE->ChannelSwitchMode = 0;/*frames allowed*/
-	else {
-#endif /*ZERO_PKT_LOSS_SUPPORT*/
-		pIE->ChannelSwitchMode = 1;	/*no further frames */
-#ifdef DOT11_EHT_BE
-	/* Fill the channel_switch_mode = 0 when PP+CSA flow*/
-	pIE->ChannelSwitchMode = (wlan_config_get_eht_csa_dscb_enable(wdev)) ? 0 : 1;
-#endif
-#ifdef ZERO_PKT_LOSS_SUPPORT
-	}
-#endif
+	if (pDfsParam->CSARadarDetect == FALSE)
+		pIE->ChannelSwitchMode = 0;	/* Tx is allowed */
+	else
+		pIE->ChannelSwitchMode = 1;	/* Tx is not allowed */
+
 	pIE->NewRegClass = get_regulatory_class_for_newCh(pAd, Channel, PhyMode, wdev);
 	pIE->NewChannelNum = Channel;
 	pIE->ChannelSwitchCount = (pDot11h->CSPeriod - pDot11h->CSCount);
@@ -448,9 +438,9 @@ VOID build_max_channel_switch_time_ie(
 {
 	NdisZeroMemory(pIE, sizeof(struct MAX_CHANNEL_SWITCH_TIME_IE));
 
-	pIE->ID = IE_WLAN_EXTENSION;
+	pIE->ID = EID_EXTENSION;
 	pIE->Length = 4;
-	pIE->ID_EXTENTION = IE_EXTENSION_ID_MAX_CH_SWITCH_TIME;
+	pIE->ID_EXTENTION = EID_EXT_MAX_CH_SWITCH_TIME;
 	pIE->SwitchTime = cpu2le16(pAd->Dot11_H.MaxChannelSwitchTime);
 }
 
@@ -506,14 +496,13 @@ VOID MakeCSAIe(
 {
 	ULONG FrameLen = *pFrameLen;
 #if defined(A_BAND_SUPPORT) && defined(CONFIG_AP_SUPPORT)
-	COMMON_CONFIG *pComCfg = &pAd->CommonCfg;
 	struct DOT11_H *pDot11h = wdev->pDot11_H;
 #endif
 
 	/* fill Channel switch related elements:  */
 	if (wpa3_test_ctrl == 6 || wpa3_test_ctrl == 7
 #if defined(A_BAND_SUPPORT) && defined(CONFIG_AP_SUPPORT)
-		|| (pComCfg->bIEEE80211H && (pDot11h->ChannelMode == CHAN_SWITCHING_MODE))
+		|| (pDot11h->csa_ap_bitmap != 0)
 #endif
 #ifdef DOT11_EHT_BE
 		|| wlan_config_get_eht_csa_dscb_enable(wdev)
@@ -543,9 +532,7 @@ VOID build_channel_switch_relatd_ie(
 	UINT8 channel;
 	USHORT PhyMode;
 	UINT8 bw = BW_20, cen_ch_1, cen_ch_2;
-#ifdef ZERO_PKT_LOSS_SUPPORT
-	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
-#endif
+	PDFS_PARAM pDfsParam = NULL;
 #ifdef DOT11_EHT_BE
 	UINT8 bw_ind_ie_enable = 0;
 #endif
@@ -558,10 +545,15 @@ VOID build_channel_switch_relatd_ie(
 		return;
 	}
 
+	if (pAd == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+				"pAd is NULL, return\n");
+		return;
+	}
 #ifdef DOT11_EHT_BE
 	bw_ind_ie_enable = wlan_config_get_eht_csa_dscb_enable(wdev);
 #endif
-
+	pDfsParam = &pAd->CommonCfg.DfsParameter;
 	pDot11h = wdev->pDot11_H;
 	if (pDot11h == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
@@ -569,6 +561,11 @@ VOID build_channel_switch_relatd_ie(
 		return;
 	}
 
+	if (pDfsParam == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+				"pDfsParam is NULL, return\n");
+		return;
+	}
 	channel = pDot11h->csa_chn_info.new_ch;
 	bw = pDot11h->csa_chn_info.new_bw;
 	PhyMode = wdev->PhyMode;
@@ -580,18 +577,10 @@ VOID build_channel_switch_relatd_ie(
 	ptr = buf;
 	*ptr = IE_CHANNEL_SWITCH_ANNOUNCEMENT;
 	*(ptr + 1) = 3; /* Len = 3 */
-#ifdef ZERO_PKT_LOSS_SUPPORT
-	/*if radar not detected on old channel, allow frames*/
-	if ((pAd->Zero_Loss_Enable == 1) && (pDfsParam->ZeroLossRadarDetect == FALSE))
-		*(ptr + 2) = 0;/*frames allowed*/
+	if (pDfsParam->CSARadarDetect == FALSE)
+		*(ptr + 2) = 0;	/* Switch_mode = 0, Enable TX */
 	else
-#endif /*ZERO_PKT_LOSS_SUPPORT*/
 		*(ptr + 2) = 1;	/* Switch_mode = 1, disable TX */
-#ifdef DOT11_EHT_BE
-	/* Fill the channel_switch_mode = 0 when PP+CSA flow*/
-	if (bw_ind_ie_enable)
-		*(ptr + 2) = 0;
-#endif
 	*(ptr + 3) = channel;
 	*(ptr + 4) = (pDot11h->CSPeriod - pDot11h->CSCount);
 
@@ -708,10 +697,10 @@ VOID build_channel_switch_relatd_ie(
 				struct _bw_ind_ie bw_ind_ie = {0};
 
 				bw_ind_len = build_bw_indication_ie(pAd, wdev, &bw_ind_ie, bw);
-				*ptr = IE_WLAN_EXTENSION;
+				*ptr = EID_EXTENSION;
 				/*Add one more byte in length field for EXTENSION ID*/
 				*(ptr + 1) = bw_ind_len + 1;
-				*(ptr + 2) = IE_EXTENSION_ID_BW_IND;
+				*(ptr + 2) = EID_EXT_BW_IND;
 				ptr += 3;
 				NdisMoveMemory(ptr, &bw_ind_ie, bw_ind_len);
 				ptr += bw_ind_len;
@@ -1016,32 +1005,27 @@ INT build_rsn_override_ie(
 	UCHAR *ie_buf)
 {
 	INT len = 0;
-	struct _SECURITY_CONFIG *sec_config = NULL;
 
-	switch (sub_type) {
-	case SUBTYPE_PROBE_RSP:
-	case SUBTYPE_BEACON:
-	case SUBTYPE_ASSOC_REQ:
-		if (wdev)
-			sec_config = &wdev->SecConfig;
-		break;
-	default:
-		break;
-	}
-
-	if (sec_config) {
-		if (sec_config->rsneo_len) {
+	if (wdev) {
+		if (wdev->rsneo_len) {
 			MAKE_IE_TO_BUF(
 				ie_buf,
-				sec_config->rsneo_content,
-				sec_config->rsneo_len,
+				wdev->rsneo_content,
+				wdev->rsneo_len,
 				len);
 		}
-		if (sec_config->rsnxeo_len) {
+		if (wdev->rsneo2_len) {
 			MAKE_IE_TO_BUF(
 				ie_buf,
-				sec_config->rsnxeo_content,
-				sec_config->rsnxeo_len,
+				wdev->rsneo2_content,
+				wdev->rsneo2_len,
+				len);
+		}
+		if (wdev->rsnxeo_len) {
+			MAKE_IE_TO_BUF(
+				ie_buf,
+				wdev->rsnxeo_content,
+				wdev->rsnxeo_len,
 				len);
 		}
 	}
@@ -1208,17 +1192,19 @@ INT build_ap_extended_cap_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *bu
 
 #ifdef DOT11_HE_AX
 	if (WMODE_CAP_AX(wdev->PhyMode)) {
-#ifdef WIFI_TWT_SUPPORT
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
+#ifdef WIFI_TWT_SUPPORT
 			if (wlan_config_get_asic_twt_caps(wdev) &&
 				TWT_SUPPORT_ITWT(wlan_config_get_he_twt_support(wdev)))
 				extCapInfo.twt_responder_support = 1;
+#endif /* WIFI_TWT_SUPPORT */
 		} else if (wdev->wdev_type == WDEV_TYPE_STA) {
+#ifdef WIFI_TWT_SUPPORT
 			if (wlan_config_get_asic_twt_caps(wdev) &&
 				TWT_SUPPORT_ITWT(wlan_config_get_he_twt_support(wdev)))
 				extCapInfo.twt_requester_support = 1;
-		}
 #endif /* WIFI_TWT_SUPPORT */
+		}
     }
 #endif /* DOT11_HE_AX */
 
@@ -1505,7 +1491,6 @@ INT build_wmm_cap_ie(RTMP_ADAPTER *pAd, struct _build_ie_info *info)
 }
 
 
-#ifdef MBO_SUPPORT
 INT build_supp_op_class_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *buf)
 {
 	ULONG TmpLen;
@@ -1528,7 +1513,6 @@ INT build_supp_op_class_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *buf)
 	}
 	return TmpLen;
 }
-#endif /* MBO_SUPPORT */
 
 
 ULONG build_support_rate_ie(struct wifi_dev *wdev, UCHAR *sup_rate, UCHAR sup_rate_len, UCHAR *buf)
@@ -1615,6 +1599,19 @@ ULONG build_bss_max_idle_ie(
 			END_OF_ARGS);
 
 	return total_len;
+}
+
+ULONG build_channel_usage_ie(
+	struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *buf)
+{
+	ULONG len = 0;
+
+	if (wdev->ch_usage_info.ie_len)
+		MakeOutgoingFrame(buf, &len,
+				wdev->ch_usage_info.ie_len, wdev->ch_usage_info.ie_info,
+				END_OF_ARGS);
+
+	return len;
 }
 
 INT parse_ssid_ie(EID_STRUCT *eid_ptr)

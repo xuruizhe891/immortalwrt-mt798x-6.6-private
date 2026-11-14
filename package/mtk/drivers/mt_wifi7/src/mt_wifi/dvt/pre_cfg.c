@@ -1985,7 +1985,7 @@ NTSTATUS pre_cfg_peer_sta_sys_init(
 		pMlInfo->link_id = mld_sta_idx;
 		pMlInfo->mld_caps = 0x1;
 		COPY_MAC_ADDR(pMlInfo->mld_addr, pMacAddr);
-		mld_sta_idx = pre_cfg_mld_sta_add(pMbss->wdev.if_dev, pMlInfo, pMacAddr);
+		mld_sta_idx = pre_cfg_mld_sta_add(&pMbss->wdev, pMlInfo, pMacAddr);
 		if (!BMGR_VALID_MLD_STA(mld_sta_idx)) {
 			MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_PRECFG, DBG_LVL_ERROR,
 				"mld_sta_idx(%d) is invalid!\n", mld_sta_idx);

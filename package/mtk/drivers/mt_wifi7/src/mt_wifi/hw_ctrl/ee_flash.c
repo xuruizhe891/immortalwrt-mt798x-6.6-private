@@ -171,7 +171,7 @@ int rtmp_ee_flash_write(PRTMP_ADAPTER pAd, UINT32 Offset, USHORT Data)
 		/*rt_nv_commit();*/
 		/*rt_cfg_commit();*/
 		RtmpFlashWrite(pAd->hdev_ctrl, ph_dev->EEPROMImage,
-			get_dev_eeprom_offset(pAd), get_dev_eeprom_size(pAd));
+			get_dev_eeprom_offset(ph_dev), get_dev_eeprom_size(ph_dev));
 	}
 
 	return 0;
@@ -209,7 +209,7 @@ int rtmp_ee_flash_write_with_range(PRTMP_ADAPTER pAd, UINT32 start, UINT32 Lengt
 		/*rt_nv_commit();*/
 		/*rt_cfg_commit();*/
 		RtmpFlashWrite(pAd->hdev_ctrl, ph_dev->EEPROMImage,
-			get_dev_eeprom_offset(pAd), get_dev_eeprom_size(pAd));
+			get_dev_eeprom_offset(ph_dev), get_dev_eeprom_size(ph_dev));
 	}
 
 	return 0;
@@ -223,7 +223,7 @@ VOID rtmp_ee_flash_read_all(PRTMP_ADAPTER pAd, USHORT *Data)
 	if (!IS_EE_INIT(pAd))
 		return;
 
-	memcpy(Data, ph_dev->EEPROMImage, get_dev_eeprom_size(pAd));
+	memcpy(Data, ph_dev->EEPROMImage, get_dev_eeprom_size(ph_dev));
 }
 
 
@@ -235,14 +235,14 @@ VOID rtmp_ee_flash_write_all(PRTMP_ADAPTER pAd)
 		return;
 
 	RtmpFlashWrite(pAd->hdev_ctrl, ph_dev->EEPROMImage,
-		get_dev_eeprom_offset(pAd), get_dev_eeprom_size(pAd));
+		get_dev_eeprom_offset(ph_dev), get_dev_eeprom_size(ph_dev));
 }
 
 static NDIS_STATUS rtmp_ee_flash_reset(RTMP_ADAPTER *pAd, UCHAR *start)
 {
 	CHAR src[100] = {'\0'};
-	RTMP_OS_FS_INFO osFsInfo;
-	RTMP_OS_FD srcf;
+	MT_OS_FS_INFO osFsInfo;
+	MT_OS_FD srcf;
 	INT ret_val;
 	EEPROM_CONTROL *pE2pCtrl = PD_GET_E2P_CTRL_PTR(pAd->physical_dev);
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
@@ -258,16 +258,16 @@ static NDIS_STATUS rtmp_ee_flash_reset(RTMP_ADAPTER *pAd, UCHAR *start)
 	}
 
 	pE2pCtrl->e2pSource = E2P_SRC_FROM_BIN;
-	RtmpOSFSInfoChange(&osFsInfo, TRUE);
+	os_fs_info_change(&osFsInfo, TRUE);
 
 	if (strlen(src)) {
-		srcf = RtmpOSFileOpen(src, O_RDONLY, 0);
+		srcf = os_file_open(src, O_RDONLY, 0);
 
 		if (IS_FILE_OPEN_ERR(srcf)) {
 			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_ERROR,
 					 "--> Error opening file %s\n", src);
 
-			RtmpOSFSInfoChange(&osFsInfo, FALSE);
+			os_fs_info_change(&osFsInfo, FALSE);
 			if (cap->EEPROM_DEFAULT_BIN != NULL) {
 				NdisMoveMemory(start, cap->EEPROM_DEFAULT_BIN,
 							   ((cap->EEPROM_DEFAULT_BIN_SIZE > MAX_EEPROM_BUFFER_SIZE) ? cap->EEPROM_DEFAULT_BIN_SIZE : MAX_EEPROM_BUFFER_SIZE));
@@ -279,12 +279,12 @@ static NDIS_STATUS rtmp_ee_flash_reset(RTMP_ADAPTER *pAd, UCHAR *start)
 				return NDIS_STATUS_FAILURE;
 		} else {
 			NdisZeroMemory(start,
-					((get_dev_eeprom_size(pAd) > cap->EEPROM_DEFAULT_BIN_SIZE) ?
-					   get_dev_eeprom_size(pAd) : cap->EEPROM_DEFAULT_BIN_SIZE));
-			RtmpOSFileSeek(srcf, get_dev_eeprom_offset(pAd));
-			ret_val = RtmpOSFileRead(srcf, start,
-						 ((get_dev_eeprom_size(pAd) > cap->EEPROM_DEFAULT_BIN_SIZE) ?
-						   get_dev_eeprom_size(pAd) : cap->EEPROM_DEFAULT_BIN_SIZE));
+			((get_dev_eeprom_size(pAd->physical_dev) > cap->EEPROM_DEFAULT_BIN_SIZE) ?
+			get_dev_eeprom_size(pAd->physical_dev) : cap->EEPROM_DEFAULT_BIN_SIZE));
+			os_file_seek(srcf, get_dev_eeprom_offset(pAd->physical_dev));
+			ret_val = os_file_read(srcf, start,
+			((get_dev_eeprom_size(pAd->physical_dev) > cap->EEPROM_DEFAULT_BIN_SIZE) ?
+			get_dev_eeprom_size(pAd->physical_dev) : cap->EEPROM_DEFAULT_BIN_SIZE));
 
 			if (ret_val > 0) {
 				MTWF_DBG(pAd, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
@@ -294,14 +294,14 @@ static NDIS_STATUS rtmp_ee_flash_reset(RTMP_ADAPTER *pAd, UCHAR *start)
 						 "Read file \"%s\" failed(errCode=%d)!\n", src, ret_val);
 			}
 
-			ret_val = RtmpOSFileClose(srcf);
+			ret_val = os_file_close(srcf);
 			if (ret_val)
 				MTWF_DBG(pAd, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_ERROR,
 					"Error %d closing %s\n", -ret_val, src);
 		}
 	}
 
-	RtmpOSFSInfoChange(&osFsInfo, FALSE);
+	os_fs_info_change(&osFsInfo, FALSE);
 	return NDIS_STATUS_SUCCESS;
 }
 
@@ -461,7 +461,7 @@ static NDIS_STATUS rtmp_ee_flash_init(PRTMP_ADAPTER pAd, PUCHAR start)
 				Addr[2] = *(UINT16 *)&pAd->CurrentAddress[4];
 			*(UINT16 *)(&ph_dev->EEPROMImage[addrT_offset[bandIdx]]) = le2cpu16(Addr[2]);
 			pAd->bRandomMac = 1;
-			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_WARN,
 				"The EEPROM in Flash is wrong, use default\n");
 		}
 		/*write back all to flash, legacy implementation*/
@@ -481,12 +481,9 @@ NDIS_STATUS rtmp_nv_init(RTMP_ADAPTER *pAd)
 {
 	EEPROM_CONTROL *pE2pCtrl = PD_GET_E2P_CTRL_PTR(pAd->physical_dev);
 	struct physical_device *ph_dev = pAd->physical_dev;
+	struct _RTMP_CHIP_CAP *cap = NULL;
 
-#if defined(MT7990) || defined(MT7992) || defined(MT7993)
-		struct _RTMP_CHIP_CAP *cap = NULL;
-
-		cap = hc_get_chip_cap(pAd->hdev_ctrl);
-#endif
+	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO, "\n");
 	/*
@@ -496,102 +493,18 @@ NDIS_STATUS rtmp_nv_init(RTMP_ADAPTER *pAd)
 		+----------------------------------------------------------------------------------+
 	 */
 	if (ph_dev->EEPROMImage == NULL)
-		os_alloc_mem(pAd, &ph_dev->EEPROMImage, get_dev_eeprom_size(pAd));
+		os_alloc_mem(pAd, &ph_dev->EEPROMImage, get_dev_eeprom_size(ph_dev));
 
 	MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_INFO,
-			"\x1b[42m: EEPROM Size[%d]\x1b[m\n", get_dev_eeprom_size(pAd));
+			"\x1b[42m: EEPROM Size[%d]\x1b[m\n", get_dev_eeprom_size(ph_dev));
 
 	if (ph_dev->EEPROMImage) {
-		NdisZeroMemory(ph_dev->EEPROMImage, get_dev_eeprom_size(pAd));
+		NdisZeroMemory(ph_dev->EEPROMImage, get_dev_eeprom_size(ph_dev));
 		RtmpFlashRead(pAd->hdev_ctrl, ph_dev->EEPROMImage,
-			get_dev_eeprom_offset(pAd), get_dev_eeprom_size(pAd));
+			get_dev_eeprom_offset(ph_dev), get_dev_eeprom_size(ph_dev));
 
-#ifdef PRE_CAL_MT7915_SUPPORT
-		if (IS_MT7915(pAd)) {
-			pAd->PreCalImageInfo = ph_dev->EEPROMImage + CAL_PRE_CAL_SIZE_OFFSET;
-			pAd->PreCalImage     = ph_dev->EEPROMImage + CAL_FLASH_OFFSET;
-			pAd->TxDPDImage      = ph_dev->EEPROMImage + DPD_FLASH_OFFSET;
-			MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_INFO,
-					"\x1b[42m[EEPROMImage - PreCalImageInfo - PreCalImage - TxDPDImage]\x1b[m\n"
-					"\x1b[42m[0x%p - 0x%p - 0x%p - 0x%p]\x1b[m\n",
-					pAd->EEPROMImage, pAd->PreCalImageInfo, pAd->PreCalImage, pAd->TxDPDImage);
-		}
-#endif
-#ifdef PRE_CAL_BELLWETHER_SUPPORT
-		if (IS_BELLWETHER(pAd)) {
-			pAd->PreCalImageInfo = ph_dev->EEPROMImage + CAL_PRE_CAL_SIZE_OFFSET;
-			pAd->PreCalImage     = ph_dev->EEPROMImage + CAL_FLASH_OFFSET;
-			pAd->TxDPDImage      = ph_dev->EEPROMImage + DPD_FLASH_OFFSET;
-			MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_INFO,
-					"\x1b[42m[EEPROMImage - PreCalImageInfo - PreCalImage - TxDPDImage]\x1b[m\n"
-					"\x1b[42m[0x%x - 0x%x - 0x%x - 0x%x]\x1b[m\n",
-					ph_dev->EEPROMImage, pAd->PreCalImageInfo, pAd->PreCalImage, pAd->TxDPDImage);
-		}
-#endif
-#ifdef PRE_CAL_MT7990_SUPPORT
-		if (IS_MT7990(pAd)) {
-			pAd->PreCalImageInfo = ph_dev->EEPROMImage + CAL_PRE_CAL_SIZE_OFFSET;
-			pAd->PreCalImage     = ph_dev->EEPROMImage + CAL_FLASH_OFFSET;
-			pAd->TxDPDImage      = ph_dev->EEPROMImage + cap->prek_ee_info.dpd_flash_offset;
-			MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_INFO,
-					"\x1b[42m[EEPROMImage - PreCalImageInfo - PreCalImage - TxDPDImage]\x1b[m\n"
-					"\x1b[42m[0x%p - 0x%p - 0x%p - 0x%p]\x1b[m\n",
-					ph_dev->EEPROMImage, pAd->PreCalImageInfo, pAd->PreCalImage, pAd->TxDPDImage);
-		}
-#endif
-
-#ifdef PRE_CAL_MT7992_SUPPORT
-		if (IS_MT7992(pAd)) {
-			pAd->PreCalImageInfo = ph_dev->EEPROMImage + CAL_PRE_CAL_SIZE_OFFSET;
-			pAd->PreCalImage     = ph_dev->EEPROMImage + CAL_FLASH_OFFSET;
-			pAd->TxDPDImage      = ph_dev->EEPROMImage + cap->prek_ee_info.dpd_flash_offset;
-			MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_INFO,
-					"\x1b[42m[EEPROMImage - PreCalImageInfo - PreCalImage - TxDPDImage]\x1b[m\n"
-					"\x1b[42m[0x%p - 0x%p - 0x%p - 0x%p]\x1b[m\n",
-					ph_dev->EEPROMImage, pAd->PreCalImageInfo, pAd->PreCalImage, pAd->TxDPDImage);
-		}
-#endif
-
-#ifdef PRE_CAL_MT7993_SUPPORT
-		if (IS_MT7993(pAd)) {
-			pAd->PreCalImageInfo = ph_dev->EEPROMImage + CAL_PRE_CAL_SIZE_OFFSET;
-			pAd->PreCalImage     = ph_dev->EEPROMImage + CAL_FLASH_OFFSET;
-			pAd->TxDPDImage      = ph_dev->EEPROMImage + cap->prek_ee_info.dpd_flash_offset;
-			MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_INFO,
-					"\x1b[42m[EEPROMImage - PreCalImageInfo - PreCalImage - TxDPDImage]\x1b[m\n"
-					"\x1b[42m[0x%p - 0x%p - 0x%p - 0x%p]\x1b[m\n",
-					ph_dev->EEPROMImage, pAd->PreCalImageInfo, pAd->PreCalImage, pAd->TxDPDImage);
-		}
-#endif
-
-
-
-#if defined(MT7990)
-		if (IS_MT7990(pAd)) {
-			pAd->TssiCal2G = ph_dev->EEPROMImage + TSSI_CAL_2G_EEPROM_OFST;
-			pAd->TssiCal5G = ph_dev->EEPROMImage + TSSI_CAL_5G_EEPROM_OFST;
-			pAd->TxDnlCal  = ph_dev->EEPROMImage + TX_DNL_CAL_EEPROM_OFST;
-			pAd->RXGainCal = ph_dev->EEPROMImage + RX_GAIN_CAL_EEPROM_OFST;
-		}
-#endif
-
-#if defined(MT7992)
-		if (IS_MT7992(pAd)) {
-			pAd->TssiCal2G = ph_dev->EEPROMImage + TSSI_CAL_2G_EEPROM_OFST;
-			pAd->TssiCal5G = ph_dev->EEPROMImage + TSSI_CAL_5G_EEPROM_OFST;
-			pAd->TxDnlCal  = ph_dev->EEPROMImage + TX_DNL_CAL_EEPROM_OFST;
-			pAd->RXGainCal = ph_dev->EEPROMImage + RX_GAIN_CAL_EEPROM_OFST;
-		}
-#endif
-
-#if defined(MT7993)
-		if (IS_MT7993(pAd)) {
-			pAd->TssiCal2G = ph_dev->EEPROMImage + TSSI_CAL_2G_EEPROM_OFST;
-			pAd->TssiCal5G = ph_dev->EEPROMImage + TSSI_CAL_5G_EEPROM_OFST;
-			pAd->TxDnlCal  = ph_dev->EEPROMImage + TX_DNL_CAL_EEPROM_OFST;
-			pAd->RXGainCal = ph_dev->EEPROMImage + RX_GAIN_CAL_EEPROM_OFST;
-		}
-#endif
+		if (ph_dev->chip_op->prek_preinit)
+			ph_dev->chip_op->prek_preinit(pAd);
 
 		pE2pCtrl->e2pCurMode = E2P_FLASH_MODE;
 		pE2pCtrl->e2pSource = E2P_SRC_FROM_FLASH;
@@ -599,7 +512,7 @@ NDIS_STATUS rtmp_nv_init(RTMP_ADAPTER *pAd)
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_ERROR,
 			"Allocate %d-byte-of EEPROMImage failed.\n",
-			get_dev_eeprom_size(pAd));
+			get_dev_eeprom_size(ph_dev));
 		return NDIS_STATUS_FAILURE;
 	}
 }

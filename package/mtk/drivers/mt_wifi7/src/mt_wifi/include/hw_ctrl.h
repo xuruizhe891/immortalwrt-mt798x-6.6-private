@@ -235,13 +235,32 @@ enum {
 #ifdef FTM_SUPPORT
 	HWCMD_ID_FTM_SET_CHANNEL = 102,
 #endif /* FTM_SUPPORT */
-	HWCMD_ID_SET_RRO_RECOVER = 103,
+#ifdef FIPS_140_3_SUPPORT
+	HWCMD_ID_FIPS_SET_TC = 103,
+	HWCMD_ID_FIPS_GET_STATUS = 104,
+	HWCMD_ID_FIPS_GET_TR = 105,
+#endif /* FIPS_140_3_SUPPORT */
 #ifdef FTM_SUPPORT
 	HWCMD_ID_FTM_SET_MC_BURST = 106,
 #endif /* FTM_SUPPORT */
 #ifdef VLAN_SUPPORT
 	HWCMD_ID_UPDATE_STARECVLAN = 107,
 #endif
+#ifdef DOT11_EHT_BE
+	HWCMD_ID_WIFISYS_PEER_MLD_INFO = 108,
+	HWCMD_ID_PEER_MLD_DEL_LINKS = 109,
+#endif /* DOT11_EHT_BE */
+	HWCMD_ID_FLUSH_PS_STA_PLE = 110,
+	HWCMD_ID_FLUSH_PS_STA_PLE_NUM = 111,
+	HWCMD_ID_GET_STA_IN_PS_CNT = 112,
+	HWCMD_ID_SET_MURU_DLUL_CTRL = 113,
+	HWCMD_ID_SET_AGG_LIMIT_CTRL = 114,
+#ifdef LP_SUPPORT
+	HWCMD_ID_SET_LP_1RPD = 115,
+#endif /* LP_SUPPORT */
+	HWCMD_ID_ZCR_ACK_CTL_EN = 116,
+	HWCMD_ID_SET_ZEROHAND = 117,
+	HWCMD_ID_SET_RRO_RECOVER = 118,
 	HWCMD_ID_END,
 };
 
@@ -472,6 +491,8 @@ typedef struct _MT_VOW_STA_GROUP {
 	UINT16 StaIdx;
 	UINT8 GroupIdx;
 	UINT8 WmmIdx;
+	UINT8 BW_GroupIdx;
+	UINT8 reserved[3];
 } MT_VOW_STA_GROUP, *PMT_VOW_STA_GROUP;
 
 #ifdef VOW_SUPPORT
@@ -487,6 +508,22 @@ typedef struct _SLOT_CFG {
 	UCHAR Channel;
 	struct wifi_dev *wdev;
 } SLOT_CFG;
+
+struct _FLUSH_PS_STA_PLE {
+	UINT16 u2PktThres;
+	UINT8 ucBandMap;
+};
+struct _AckCtl {
+	UINT8 ucBandIdx;
+	BOOLEAN fgAckctlEn;
+};
+
+enum PS_STA_QUERY_STATE {
+	PS_STA_QUERY_NONE,
+	PS_STA_QUERY_ONGOING,
+	PS_STA_QUERY_DONE,
+	PS_STA_QUERY_MAX
+};
 
 typedef struct _REMOVE_REPT_ENTRY_STRUC {
 	UCHAR CliIdx;
@@ -621,6 +658,7 @@ struct reconfig_tmr_to_t {
 	UINT16 to_link_id_bmap; /* indicate which links countdown timeout */
 	UINT8 fw_bss_idx[16]; /* fw_bss_idx of each link */
 	struct reconfig_args args;
+	u8 need_restore;
 };
 
 struct reconfig_rm_link_req_t {
@@ -629,6 +667,10 @@ struct reconfig_rm_link_req_t {
 	u8 flag;
 	u16 rm_link_id_bitmap;		/* which link_id bitmap is valid */
 	u16 link_id_bss_info_idx[16];
+};
+
+struct MT_PEER_MLD_SET_INFO {
+	UINT8 peer_mld_addr[MAC_ADDR_LEN];
 };
 #endif
 
@@ -696,12 +738,20 @@ VOID RTMP_SLEEP_FORCE_AUTO_WAKEUP(struct _RTMP_ADAPTER *pAd, struct _STA_ADMIN_C
 #endif /*defined(RTMP_PCI_SUPPORT) || defined(RTMP_RBUS_SUPPORT)*/
 VOID RTMP_LED_GPIO_MAP(struct _RTMP_ADAPTER *pAd, UINT8 led_index, UINT16 map_index, BOOLEAN ctr_type);
 
+VOID RTMP_FLUSH_PS_STA_PLE(struct _RTMP_ADAPTER *pAd, UINT16 pkt_thres, UINT8 band_map);
+VOID RTMP_FLUSH_PS_STA_PLE_NUM(struct _RTMP_ADAPTER *pAd, UINT16 flush_num, UINT8 band_map);
+INT32 RTMP_GET_STA_IN_PS_CNT(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN UINT8 ucBandIdx,
+	IN BOOLEAN bWait,
+	OUT UINT16 *u2PsStaCnt);
+
 /*Common*/
 VOID RTMP_UPDATE_RAW_COUNTER(struct _RTMP_ADAPTER *pAd);
 VOID RTMP_UPDATE_MIB_COUNTER(struct _RTMP_ADAPTER *pAd);
 VOID RTMP_SMART_CARRIER_SENSE(struct _RTMP_ADAPTER *pAd);
-VOID RTMP_FWLog2Host(struct _RTMP_ADAPTER *pAd, UINT8 McuDest, UINT32 FWLog2HostCtrl);
 VOID RTMP_UPDATE_CHANNEL_INFO(struct _RTMP_ADAPTER *pAd, UCHAR ch_index);
+VOID RTMP_FWLog2Host(struct _RTMP_ADAPTER *pAd, UINT8 McuDest, UINT32 FWLog2HostCtrl);
 #ifdef ZERO_PKT_LOSS_SUPPORT
 VOID RTMP_UPDATE_CHANNEL_STATS(struct _RTMP_ADAPTER *pAd);
 VOID HANDLE_NULL_ACK_EVENT(struct _RTMP_ADAPTER *pAd, UINT16 data);
@@ -726,6 +776,10 @@ VOID HW_SET_FTM_MC_BURST(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 VOID HW_SET_PART_WMM_PARAM(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 					 UCHAR wmm_idx, UINT32 AcNum, UINT32 EdcaType, UINT32 EdcaValue);
 
+#ifdef CFG_SUPPORT_FALCON_MURU
+VOID HW_SET_MURU_DLUL_CTRL(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 DlUlBit, UINT8 En);
+#endif
+VOID HW_SET_AGG_LIMIT_CTRL(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 Ac, UINT16 Cnt);
 #ifdef VOW_SUPPORT
 VOID HW_SET_VOW_SCHEDULE_CTRL(
 	struct _RTMP_ADAPTER *pAd,
@@ -751,7 +805,7 @@ VOID HW_UPDATE_DSCBINFO(
 	UINT8 Ccfs0,
 	UINT8 Ccfs1);
 
-int HW_SET_RECONFIG_TMR(
+INT32 HW_SET_RECONFIG_TMR(
 	struct wifi_dev *wdev,
 	struct reconfig_set_tmr_t *reconfig_info
 );
@@ -759,8 +813,22 @@ int HW_REQ_RECONFIG_RM_LINK(
 	struct wifi_dev *wdev,
 	struct reconfig_rm_link_req_t *req
 );
-#endif
 
+INT32 HW_SET_PEER_MLD_INFO(
+	struct wifi_dev *wdev,
+	struct MT_PEER_MLD_SET_INFO *info
+);
+#endif
+#ifdef ZERO_HANDOFF_ROAMING
+VOID HW_START_ZEROHAND(
+	struct _RTMP_ADAPTER *pAd,
+	UCHAR *TxTsc,
+	UCHAR wcid);
+struct _MT_ZEROHAND_CTRL_T {
+	UINT16 Wcid;
+	UCHAR txsec[6];
+};
+#endif
 VOID RTMP_SET_BA_REC(struct _RTMP_ADAPTER *pAd, VOID *Buffer, UINT32 Len);
 VOID HW_SET_BA_REC(
 	struct _RTMP_ADAPTER *pAd,
@@ -868,6 +936,10 @@ VOID RTMP_SET_STA_DWRR_QUANTUM(struct _RTMP_ADAPTER *pAd, BOOLEAN restore, UCHAR
 VOID RTMP_SET_UPDATE_PER(struct _RTMP_ADAPTER *pAd, UINT16 Wcid);
 VOID RTMP_SET_UPDATE_RSSI(struct _RTMP_ADAPTER *pAd);
 
+#ifdef LP_SUPPORT
+VOID RTMP_SET_UPDATE_1RPD(struct _RTMP_ADAPTER *pAd, UINT8 On);
+#endif /* LP_SUPPORT */
+
 #ifdef	ETSI_RX_BLOCKER_SUPPORT /* RX Blocker Solution */
 VOID RTMP_CHECK_RSSI(struct _RTMP_ADAPTER *pAd);
 #endif /* end ETSI_RX_BLOCKER_SUPPORT */
@@ -896,6 +968,7 @@ void mtk_fe_reset_notifier_exit(struct physical_device *device);
 #define MTK_FE_START_TRAFFIC	0x2007
 #define MTK_FE_STOP_TRAFFIC_DONE_FAIL 0x2008
 #define MTK_FE_START_RESET_INIT 0x2009
+#define MTK_WIFI_L1SER_DONE 0x200a
 
 struct mtk_notifier_block {
 	struct notifier_block nb;
@@ -914,6 +987,7 @@ typedef enum _ERR_RECOVERY_STAGE {
 #ifdef MTK_FE_RESET_RECOVER
 	ERR_RECOV_STAGE_STOP_PDMA0_FE_PRE,
 #endif
+	ERR_RECOV_STAGE_STOP_PDMA0_P2,
 	ERR_RECOV_STAGE_STATE_NUM
 } ERR_RECOVERY_STAGE, *P_ERR_RECOVERY_STAGE;
 
@@ -922,7 +996,8 @@ typedef struct _ERR_RECOVERY_CTRL_T {
 	UINT32 status;
 	struct _RTMP_ADAPTER *ad;
 #ifdef MTK_FE_RESET_RECOVER
-	atomic_t notify_fe;
+	atomic_t notify_to_fe;
+	atomic_t notify_from_fe;
 	struct mtk_notifier_block mtk_nb;
 #endif
 } ERR_RECOVERY_CTRL_T, *P_ERR_RECOVERY_CTRL_T;
@@ -1018,6 +1093,15 @@ INT32 HW_UPDATE_QOS_CHARA_IE(struct _RTMP_ADAPTER *pAd, VOID *qosData);
 #endif
 VOID HW_RX_FILTER_CTRL(struct _RTMP_ADAPTER *pAd, void *rxfilter);
 VOID HW_GET_STA_SNR(struct _RTMP_ADAPTER *pAd, UINT8 wcid, UINT8 *pSnr);
+
+#ifdef FIPS_140_3_SUPPORT
+VOID HW_SET_FIPS_TC(struct _RTMP_ADAPTER *pAd, UINT8 frag_num);
+VOID HW_GET_FIPS_STATUS(struct _RTMP_ADAPTER *pAd);
+VOID HW_GET_FIPS_TR(struct _RTMP_ADAPTER *pAd, UINT8 frag_num);
+#endif /* FIPS_140_3_SUPPORT */
+
+VOID HW_ZCR_ACK_CTL_EN(struct _RTMP_ADAPTER *pAd, BOOLEAN fgZcrAckCtlEn);
+
 #ifdef VLAN_SUPPORT
 VOID HW_VLAN_BMC_VLANTAG_SET(struct _RTMP_ADAPTER *pAd, UINT8 BssIndex, UINT16 WlanIdx);
 #endif

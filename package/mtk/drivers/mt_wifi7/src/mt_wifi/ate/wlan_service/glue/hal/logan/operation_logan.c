@@ -27,6 +27,37 @@
 /*****************************************************************************
  *	Global Variable
  *****************************************************************************/
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+/*
+ * @ch_band: 0 on 2G, 1 on 5G, 2 on 6G, 3 on 4G
+ */
+static u_int32 tm_ch_num_to_freq_by_band(u_int32 ch_num, u_char ch_band)
+{
+	u_int32 ch_in_mhz = 0;
+
+	if (ch_band == 0) {
+		if (ch_num >= 1 && ch_num <= 13)
+			ch_in_mhz = 2412 + (ch_num - 1) * 5;
+		else if (ch_num == 14)
+			ch_in_mhz = 2484;
+	} else if (ch_band == 1) {
+		if (ch_num >= 1 && ch_num <= 190)
+			ch_in_mhz = 5000 + ch_num * 5;
+	} else if (ch_band == 2) {
+		if (ch_num >= 1 && ch_num <= 237)
+			ch_in_mhz = 5950 + ch_num * 5;
+	} else if (ch_band == 3) {
+		if (ch_num >= 184 && ch_num <= 200)
+			ch_in_mhz = 4000 + ch_num * 5;
+	} else {
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+			"error: ch_num:%d, ch_band:%d\n", ch_num, ch_band);
+	}
+
+	return 1000 * ch_in_mhz;
+}
+#endif /* NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT */
+
 static u_int32 tm_ch_num_to_freq(u_int32 ch_num)
 {
 	u_int32 ch_in_mhz;
@@ -1195,6 +1226,9 @@ s_int32 mt_op_start_tx(
 
 	tm_Set(RF_AT_FUNCID_RATE, configs->mcs);
 
+	if (ru_sta->dRU_valid)
+		tm_Set(RF_AT_FUNCID_SET_EHTTB_DRU_ENABLE, ru_sta->dRU_en);
+
 	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
 		"tx_pwr:%u, ant_idx:%u\n", tx_pwr, ant_idx);
 
@@ -1315,6 +1349,9 @@ s_int32 mt_op_set_channel(
 
 	memset(&SwChCfg, 0, sizeof(MT_SWITCH_CHANNEL_CFG));
 
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+	SetFreq = tm_ch_num_to_freq_by_band(central_ch0, ch_band);
+#else
 	if ((central_ch0 >= 7 && central_ch0 <= 16) && ch_band == 1) {
 		/*Ch7 - Ch12, 5G (5035-5060)  ch_band: 0:2.4G    1:5G */
 		SetFreq = 1000 * (5000 + central_ch0 * 5);
@@ -1329,6 +1366,8 @@ s_int32 mt_op_set_channel(
 	} else {
 		SetFreq = tm_ch_num_to_freq((u_int32)central_ch0);
 	}
+#endif /* NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT */
+
 
 	if (sys_bw == 6) {
 		SetFreq = tm_ch_num_to_freq((u_int32)central_ch1);
@@ -1347,12 +1386,12 @@ s_int32 mt_op_set_channel(
 	}
 	SwChCfg.CentralChannel = central_ch0;
 	SwChCfg.Channel_Band = band_idx;
-	if (per_pkt_bw == TEST_BW_160C)
+	if (sys_bw == TEST_BW_160C)
 		SwChCfg.Bw = BW_160;
-	else if (per_pkt_bw == TEST_BW_320)
+	else if (sys_bw == TEST_BW_320)
 		SwChCfg.Bw = BW_320;
 	else
-		SwChCfg.Bw = tm_bw_hqa_mapping_at((u_int32)per_pkt_bw);
+		SwChCfg.Bw = tm_bw_hqa_mapping_at((u_int32)sys_bw);
 
 	tm_Set(RF_AT_FUNCID_SET_PRIMARY_CH, pri_sel);
 	tm_Set(RF_AT_FUNCID_SET_BAND, ch_band);
@@ -3587,7 +3626,8 @@ s_int32 mt_op_set_ru_info(
 		struct {
 			u_int8 sta_id;
 			u_int8 mcs;
-			u_int16 rsv:3;
+			u_int16 dRu:1;
+			u_int16 rsv:2;
 			u_int16 nss:3;
 			u_int16 mu_nss:3;
 			u_int16 start_ss:3;
@@ -3664,6 +3704,7 @@ s_int32 mt_op_set_ru_info(
 		memset(&data, 0, sizeof(data));
 		dw.dw0.sta_id = ru_info[cnt1].aid;
 		dw.dw0.mcs = ru_info[cnt1].rate;
+		dw.dw0.dRu = ru_info[cnt1].dRU_en;
 		dw.dw0.nss = ru_info[cnt1].nss;
 		dw.dw0.mu_nss = ru_info[cnt1].ru_mu_nss;
 		dw.dw0.start_ss = ru_info[cnt1].start_sp_st;
@@ -3750,14 +3791,14 @@ s_int32 mt_op_set_test_mode_dnlk_clean(
 		return SERV_STATUS_HAL_OP_INVALID_PAD;
 
 	/* Clear DNLK Image */
-	ad->DnlCalOfst = 0;
-	sys_ad_zero_mem(ad->TxDnlCal, DNL_CAL_SIZE);
+	ad->physical_dev->DnlCalOfst = 0;
+	sys_ad_zero_mem(ad->physical_dev->TxDnlCal, DNL_CAL_SIZE);
 
 	/* Clear TSSI Image */
-	ad->TssiCal2GOfst = 0;
-	sys_ad_zero_mem(ad->TssiCal2G, TSSI_CAL_2G_SIZE);
-	ad->TssiCal5GOfst = 0;
-	sys_ad_zero_mem(ad->TssiCal5G, TSSI_CAL_5G_SIZE);
+	ad->physical_dev->TssiCal2GOfst = 0;
+	sys_ad_zero_mem(ad->physical_dev->TssiCal2G, TSSI_CAL_2G_SIZE);
+	ad->physical_dev->TssiCal5GOfst = 0;
+	sys_ad_zero_mem(ad->physical_dev->TssiCal5G, TSSI_CAL_5G_SIZE);
 
 	return ret;
 }
@@ -3777,8 +3818,8 @@ s_int32 mt_op_set_test_mode_rxgaink(
 	GET_PAD_FROM_NET_DEV(ad, winfos->net_dev);
 	if (ad == NULL)
 		return SERV_STATUS_HAL_OP_INVALID_PAD;
-	if (IS_MT7990(ad) || IS_MT7992(ad) || IS_MT7993(ad))
-		ad_band0 = net_ad_multi_inf_get_pAd_by_Band(winfos, 0);
+
+	ad_band0 = net_ad_multi_inf_get_pAd_by_Band(winfos, 0);
 
 	if (ad_band0 == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
@@ -3787,8 +3828,9 @@ s_int32 mt_op_set_test_mode_rxgaink(
 	}
 
 	ATECtrl = &(ad->ATECtrl);
-	ad_band0->RXGainCalOfst = 0; //Reset rxgain offset for event handler to map correct eeprom
-	ad->RXGainCalOfst = 0;
+	/* Reset rxgain offset for event handler to map correct eeprom */
+	ad_band0->physical_dev->RXGainCalOfst = 0;
+	ad->physical_dev->RXGainCalOfst = 0;
 
 	/* RX GAIN Calibration */
 	sys_ad_zero_mem(&ch_cfg, sizeof(ch_cfg));
@@ -4721,6 +4763,7 @@ error:
 	return SERV_STATUS_OSAL_NET_INVALID_PAD;
 }
 
+
 s_int32 mt_op_get_rx_sw_count(
 	struct test_wlan_info *winfos,
 	u_char band_idx,
@@ -4741,6 +4784,28 @@ s_int32 mt_op_get_rx_sw_count(
 	} else {
 		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
 			"fail!\n");
+	}
+
+	return ret;
+}
+
+s_int32 mt_op_listmode_cmd(
+	struct test_wlan_info *winfos,
+	u_int8 *para,
+	u_int16 para_len,
+	uint32_t *rsp_len,
+	void *rsp_data)
+{
+	s_int32 ret = SERV_STATUS_SUCCESS;
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"%s(%d)\n", __func__, __LINE__);
+
+
+	ret = net_ad_set_listmode_cmd(winfos, para, para_len, rsp_data, rsp_len);
+	if (ret != SERV_STATUS_SUCCESS)	{
+		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+			"rsp_len:%u\n", *rsp_len);
 	}
 
 	return ret;

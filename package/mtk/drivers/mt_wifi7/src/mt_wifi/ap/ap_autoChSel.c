@@ -194,6 +194,7 @@ VOID UpdatePreACSInfo(
 	pAutoChCtrl->AutoChSelCtrl.pre_cca_nav_tx_time = Reg[4].Value;
 	pAutoChCtrl->AutoChSelCtrl.pre_pcca_time = Reg[5].Value;
 	pAutoChCtrl->AutoChSelCtrl.pre_full_pcca_time = Reg[6].Value;
+	show_phy_channel_info(pAd, Reg);
 }
 INT AutoChSelSendPerChannelInfo(
 	PRTMP_ADAPTER pAd,
@@ -227,8 +228,8 @@ INT AutoChSelSendPerChannelInfo(
 	event.non_wifi_time = pAutoChCtrl->pChannelInfo->non_wifi_time[ch_index];
 	event.cca_nav_tx_time = pAutoChCtrl->pChannelInfo->cca_nav_tx_time[ch_index];
 #ifdef RT_CFG80211_SUPPORT
-	if (nl80211_send_event_ACS_per_channel_info(pAd->pCfg80211_CB->pCfg80211_Wdev->wiphy,
-			(PUCHAR)&event, sizeof(struct EVENTACSINFO)) != 0) {
+	if (nl80211_send_event_ACS_per_channel_info(
+			pAd, (PUCHAR)&event, sizeof(struct EVENTACSINFO)) != 0) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
 			"Error: Failed to send event.\n");
 		return -EFAULT;
@@ -306,6 +307,8 @@ VOID UpdateChannelInfo(
 			MtCmdMultipleMibRegAccessRead(pAd, BandIdx, Reg, 6);
 		}
 
+		show_phy_channel_info(pAd, Reg);
+
 		pAutoChCtrl->pChannelInfo->obss_time[ch_index] = (UINT32)(Reg[0].Value - pAutoChCtrl->AutoChSelCtrl.pre_obss_time);
 		pAutoChCtrl->pChannelInfo->tx_air_time[ch_index] = (UINT32)(Reg[1].Value - pAutoChCtrl->AutoChSelCtrl.pre_tx_air_time);
 		pAutoChCtrl->pChannelInfo->rx_air_time[ch_index] = (UINT32)(Reg[2].Value - pAutoChCtrl->AutoChSelCtrl.pre_rx_air_time);
@@ -314,11 +317,10 @@ VOID UpdateChannelInfo(
 		BusyTime = (UINT32)(Reg[5].Value - pAutoChCtrl->AutoChSelCtrl.pre_pcca_time);
 		pAutoChCtrl->pChannelInfo->pcca_time[ch_index] = BusyTime;
 #ifdef OFFCHANNEL_SCAN_FEATURE
-		if (pAd->ScanCtrl.CurrentGivenChan_Index >= MAX_AWAY_CHANNEL) {
+		if (pAd->ScanCtrl.CurrentGivenChan_Index >= MAX_AWAY_CHANNEL)
 			return;
-		} else if ((pAd->ScanCtrl.ScanTime[pAd->ScanCtrl.CurrentGivenChan_Index]) != 0) {
-			pAd->ScanCtrl.ScanTimeActualEnd = mt_ktime_get();
-		}
+		else if ((pAd->ScanCtrl.ScanTime[pAd->ScanCtrl.CurrentGivenChan_Index]) != 0)
+			mt_get_time(&pAd->ScanCtrl.ScanTimeActualEnd);
 #endif
 
 #ifdef AP_QLOAD_SUPPORT
@@ -331,13 +333,26 @@ VOID UpdateChannelInfo(
 		pAutoChCtrl->pChannelInfo->chanbusytime[ch_index] = (BusyTime * 100) / 200;
 #endif/* AP_QLOAD_SUPPORT */
 
+	#ifdef AP_QLOAD_SUPPORT
+		/* QLOAD ALARM, ever alarm from QLOAD module */
+	if (QLOAD_DOES_ALARM_OCCUR(pAd))
+		pAutoChCtrl->pChannelInfo->chanbusytime_psc[ch_index] =
+			(pAutoChCtrl->pChannelInfo->full_cca_time[ch_index] * 100) / AUTO_CHANNEL_SEL_TIMEOUT;
+	else
+		pAutoChCtrl->pChannelInfo->chanbusytime_psc[ch_index] =
+			(pAutoChCtrl->pChannelInfo->full_cca_time[ch_index] * 100) / 200;
+#else
+		pAutoChCtrl->pChannelInfo->chanbusytime_psc[ch_index] =
+			(pAutoChCtrl->pChannelInfo->full_cca_time[ch_index] * 100) / 200;
+#endif/* AP_QLOAD_SUPPORT */
+
 #ifdef OFFCHANNEL_SCAN_FEATURE
 		pAd->ChannelInfo.chanbusytime[ch_index] = BusyTime;
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 		"channel busy time[%d] = %d\n", ch_index, BusyTime);
 		if ((pAd->ScanCtrl.ScanTime[pAd->ScanCtrl.CurrentGivenChan_Index]) != 0) {
 			/* Calculate the channel busy value precision by using actual scan time */
-			pAd->ScanCtrl.ScanTimeActualDiff = ktime_to_ms(ktime_sub(pAd->ScanCtrl.ScanTimeActualEnd,
+			pAd->ScanCtrl.ScanTimeActualDiff = mt_os_time_to_ms(mt_os_time_sub(pAd->ScanCtrl.ScanTimeActualEnd,
 			pAd->ScanCtrl.ScanTimeActualStart)) + 1;
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO, "time_diff: %d Busytime: %d\n",
 				pAd->ScanCtrl.ScanTimeActualDiff, pAd->ChannelInfo.chanbusytime[ch_index]);
@@ -1626,6 +1641,742 @@ static inline UCHAR select_clear_channel_busy_time(
 }
 #endif
 
+static inline BOOLEAN IntlgntGetEachChTxPower(
+	IN struct _RTMP_ADAPTER *pAd)
+{
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = NULL;
+
+	if (!HcGetAutoChCtrl(pAd)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChCtrl = NULL!!!!\n");
+		return FALSE;
+	}
+	pAutoChSelCtrl = &HcGetAutoChCtrl(pAd)->AutoChSelCtrl;
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChSelCtrl = NULL!!!!\n");
+		return FALSE;
+	}
+
+#ifdef SINGLE_SKU_V2
+	if (pAd->CommonCfg.SKUenable)
+		GetTxPowerforACS(pAd);
+	else {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+						"SKU is not enable\n");
+		return FALSE;
+	}
+#else
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+						"SKU is not enable\n");
+		return FALSE;
+#endif /*SINGLE_SKU_V2*/
+
+	return TRUE;
+}
+
+#define Txpower_Max_Value 37
+
+static inline UCHAR IntlgntCalEachChDataRatePara(
+	IN struct _RTMP_ADAPTER *pAd,
+	BOOLEAN IsPSC)
+{
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	PCHANNELINFO pChannelInfo = pAutoChCtrl->pChannelInfo;
+	ULONG MinDataRateParam = 0xFFFFFFFF, MaxDataRateParam = 0;
+	UCHAR ChannelIdx = 0;
+	ULONG TxpowerDataRate[Txpower_Max_Value + 1] = {0, 0, 0, 0, 0,
+													0, 0, 0, 0, 0,
+													213, 221, 238, 254, 262,
+													262, 262, 303, 311, 330,
+													330, 346, 346, 346, 354,
+													354, 354, 354, 360, 360,
+													360, 360, 368, 368, 368,
+													368, 374, 374};
+
+	/*1.get TX power*/
+	if (!IntlgntGetEachChTxPower(pAd))
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			"get each ch tx power failed!!!\n");
+
+	/*2.get channel busy time and cal phy rate*/
+	/*for PSC use chanbusytime_psc instead of chanbusytime
+	for non-PSC use chanbusytime*/
+
+	for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+
+		/*cal each ch idletime*/
+		if (IsPSC) {
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].idletime
+				= (100000 - (pChannelInfo->chanbusytime_psc[ChannelIdx] > 100000 ?
+							100000 : pChannelInfo->chanbusytime_psc[ChannelIdx])) / 100;
+		} else {
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].idletime
+				= (100000 - (pChannelInfo->chanbusytime[ChannelIdx] > 100000 ?
+							100000 : pChannelInfo->chanbusytime[ChannelIdx])) / 100;
+		}
+		/*consider weather cal TX*/
+		if (pAutoChSelCtrl->TXPowerCons) {
+			/*record ch TxpowerDataRate*/
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].TxpowerDataRate
+				= TxpowerDataRate[pAutoChSelCtrl->AutoChSelChList[ChannelIdx].TxPower];
+
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam =
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].TxpowerDataRate *
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].idletime;
+
+		} else {
+			/*record ch TxpowerDataRate*/
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].TxpowerDataRate
+				= 0;
+
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam =
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].idletime;
+
+		}
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+		"channel %d:TxpowerDataRate is %ld, idletime is %d\n",
+		pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel,
+		TxpowerDataRate[pAutoChSelCtrl->AutoChSelChList[ChannelIdx].TxPower],
+		pAutoChSelCtrl->AutoChSelChList[ChannelIdx].idletime);
+
+		/*record min value*/
+		if (ChannelIdx == 0) {
+			MinDataRateParam = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam;
+			MaxDataRateParam = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam;
+		} else if (MinDataRateParam
+			> pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam) {
+			MinDataRateParam = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam;
+		} else if (MaxDataRateParam
+			< pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam) {
+			MaxDataRateParam = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam;
+		}
+
+	}
+	pAutoChSelCtrl->MinDataRate = MinDataRateParam;
+	pAutoChSelCtrl->MaxDataRate = MaxDataRateParam;
+
+	return TRUE;
+}
+
+#define INTLGNT_CAL_NORM_PARA(i, max) \
+			((i  * 100) / max)
+
+static inline BOOLEAN IntlgntCalEachChMaxMinDataRatePara(
+	IN struct _RTMP_ADAPTER *pAd,
+	BOOLEAN IsPSC)
+{
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	ULONG ChannelIdx = 0;
+
+	/*valid check*/
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChSelCtrl equal NULL\n");
+		return FALSE;
+	}
+
+	/*cal phy rate*/
+	IntlgntCalEachChDataRatePara(pAd, IsPSC);
+
+	for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+
+		/*cal norm DataRateParam*/
+		pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam =
+			pAutoChSelCtrl->MaxDataRate == 0 ? 0 :
+			INTLGNT_CAL_NORM_PARA(
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam,
+				pAutoChSelCtrl->MaxDataRate);
+	}
+
+	return TRUE;
+}
+
+static inline BOOLEAN IntlgntCalEachChAvgDataRatePara(
+	IN struct _RTMP_ADAPTER *pAd,
+	BOOLEAN IsPSC)
+{
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	ULONG ChannelIdx = 0, groupnum = 0, GroupChIdx = 0, AvgDataRateTemp = 0;
+	ULONG MinAvgDataRateTemp = 0xFFFFFFFF, MaxAvgDataRateTemp = 0;
+	ULONGLONG DataRateRMS = 0;
+
+	/*valid check*/
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChSelCtrl equal NULL\n");
+		return FALSE;
+	}
+
+	/*cal phy rate*/
+	IntlgntCalEachChDataRatePara(pAd, IsPSC);
+
+	/*notice: if the avg is same the more different the RMS it is,
+	the larger the RMS is*/
+
+	DataRateRMS = (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam
+					- pAutoChSelCtrl->MinDataRate) *
+				(pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam
+					- pAutoChSelCtrl->MinDataRate);
+
+	groupnum = 1;
+
+	for (ChannelIdx = 1; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+
+		/*cal RMS for every group*/
+		if (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].CentralChannel
+				== pAutoChSelCtrl->AutoChSelChList[ChannelIdx-1].CentralChannel) {
+			DataRateRMS += (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam
+							- pAutoChSelCtrl->MinDataRate) *
+						(pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam
+							- pAutoChSelCtrl->MinDataRate);
+			groupnum++;
+		} else {
+			AvgDataRateTemp = DataRateRMS / groupnum;
+			for (GroupChIdx = ChannelIdx - groupnum;
+				GroupChIdx < ChannelIdx; GroupChIdx++) {
+				pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam =
+					AvgDataRateTemp + (pAutoChSelCtrl->AutoChSelChList[GroupChIdx].DataRateParam
+					- pAutoChSelCtrl->MinDataRate);
+
+				if (MinAvgDataRateTemp >
+						pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam)
+					MinAvgDataRateTemp = pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam;
+				if (MaxAvgDataRateTemp <
+						pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam)
+					MaxAvgDataRateTemp = pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam;
+			}
+
+			groupnum = 1;
+			DataRateRMS = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam;
+		}
+	}
+
+	/*cal avg phy rate param for last group*/
+	AvgDataRateTemp = DataRateRMS / groupnum;
+	for (GroupChIdx = ChannelIdx - groupnum;
+		GroupChIdx < ChannelIdx; GroupChIdx++) {
+		pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam =
+		AvgDataRateTemp + (pAutoChSelCtrl->AutoChSelChList[GroupChIdx].DataRateParam
+		- pAutoChSelCtrl->MinDataRate);
+
+		if (MinAvgDataRateTemp >
+				pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam)
+			MinAvgDataRateTemp = pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam;
+		if (MaxAvgDataRateTemp <
+				pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam)
+			MaxAvgDataRateTemp = pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam;
+	}
+		pAutoChSelCtrl->MinAvgDataRate = MinAvgDataRateTemp;
+		pAutoChSelCtrl->MaxAvgDataRate = MaxAvgDataRateTemp;
+
+	/*cal AvgDataRateParam*/
+	for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+
+		/*cal norm AvgDataRateParam*/
+		pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam =
+			pAutoChSelCtrl->MaxAvgDataRate == 0 ? 0 :
+			INTLGNT_CAL_NORM_PARA(
+				pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgDataRateParam,
+				pAutoChSelCtrl->MaxAvgDataRate
+			);
+	}
+
+
+	return TRUE;
+}
+
+static inline BOOLEAN IntlgntCalEachChPriorityPara(
+	IN struct _RTMP_ADAPTER *pAd)
+{
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	UCHAR ChIdx, MaxChPrio = 0, MinChPrio = 0xFF;
+
+	/*find max/min for each channel*/
+	for (ChIdx = 0; ChIdx < pAutoChSelCtrl->ChListNum; ChIdx++) {
+		if (MaxChPrio < pAutoChSelCtrl->AutoChSelChList[ChIdx].Priority)
+			MaxChPrio = pAutoChSelCtrl->AutoChSelChList[ChIdx].Priority;
+
+		if (MinChPrio > pAutoChSelCtrl->AutoChSelChList[ChIdx].Priority)
+			MinChPrio = pAutoChSelCtrl->AutoChSelChList[ChIdx].Priority;
+	}
+
+	/*cal ch prio param*/
+	if (MinChPrio > MaxChPrio) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			 "ch prio is invalid! set prio param to 0\n");
+
+		for (ChIdx = 0; ChIdx < pAutoChSelCtrl->ChListNum; ChIdx++)
+			pAutoChSelCtrl->AutoChSelChList[ChIdx].PrioParam = 0;
+
+		return FALSE;
+
+	} else if (MinChPrio == MaxChPrio) {
+
+		for (ChIdx = 0; ChIdx < pAutoChSelCtrl->ChListNum; ChIdx++)
+			pAutoChSelCtrl->AutoChSelChList[ChIdx].PrioParam = 1;
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			 "ch prio is the same, set prio param to 1\n");
+		return TRUE;
+
+	} else {
+		for (ChIdx = 0; ChIdx < pAutoChSelCtrl->ChListNum; ChIdx++) {
+			pAutoChSelCtrl->AutoChSelChList[ChIdx].PrioParam =
+				MaxChPrio == 0 ? 0 :
+				INTLGNT_CAL_NORM_PARA(
+					pAutoChSelCtrl->AutoChSelChList[ChIdx].Priority,
+					MaxChPrio);
+
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			 "ch %d set prio param to %ld\n",
+			 pAutoChSelCtrl->AutoChSelChList[ChIdx].Channel,
+			 pAutoChSelCtrl->AutoChSelChList[ChIdx].PrioParam);
+		}
+	}
+	return TRUE;
+}
+
+static inline VOID IntlgntMaxMinCalEachChScore(
+	struct _RTMP_ADAPTER *pAd,
+	BOOLEAN IsPSC)
+{
+	struct _AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	UCHAR ChannelIdx;
+
+	/*1.do action before cal*/
+	/*DataRate*/
+	IntlgntCalEachChMaxMinDataRatePara(pAd, IsPSC);
+	/*Priority*/
+	IntlgntCalEachChPriorityPara(pAd);
+
+	/*2.cal per channel score*/
+	for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+		/*cal score*/
+		pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score =
+		pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam * pAutoChSelCtrl->DataRateWeight
+		+ pAutoChSelCtrl->AutoChSelChList[ChannelIdx].PrioParam * pAutoChSelCtrl->PrioWeight;
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			 "ch %d phy is %ld, prio is %ld, Score is %lu\n",
+			 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel,
+			 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].DataRateParam * pAutoChSelCtrl->DataRateWeight,
+			 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].PrioParam * pAutoChSelCtrl->PrioWeight,
+			 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score);
+	}
+}
+
+static inline BOOLEAN IntlgntCalEachChObssPara(
+	IN struct _RTMP_ADAPTER *pAd)
+{
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = NULL;
+	PCHANNELINFO pChannelInfo = NULL;
+	UCHAR ChannelIdx = 0;
+	ULONG max_obss_para = 0, min_obss_para = 0xFFFFFFFF;
+
+	/*valid check*/
+	if (pAutoChCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChCtrl equal NULL\n");
+		return FALSE;
+	}
+	pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChSelCtrl equal NULL\n");
+		return FALSE;
+	}
+	pChannelInfo = pAutoChCtrl->pChannelInfo;
+	if (pChannelInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pChannelInfo equal NULL\n");
+		return FALSE;
+	}
+
+	/*==============*/
+	/*cal obss para and find max and min obss para*/
+	/*==============*/
+	for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+		/*cal obss para*/
+		pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam =
+			(pChannelInfo->ApCnt[ChannelIdx] > 0 ? 1 : 0);
+
+		/*update max and min of obss para*/
+		if (max_obss_para < pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam)
+			max_obss_para = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam;
+
+		if (min_obss_para > pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam)
+			min_obss_para = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam;
+	}
+	/*==============*/
+	/*normalize obss param*/
+	/*==============*/
+	if (min_obss_para > max_obss_para) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			 "obss param is invalid! set obss param to 0\n");
+
+		for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++)
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam = 0;
+
+		return FALSE;
+
+	} else if (max_obss_para == min_obss_para) {
+
+		for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++)
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam = 1;
+
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			 "obss param is the same, set obss param to 1\n");
+		return TRUE;
+
+	} else {
+		for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam =
+				max_obss_para == 0 ? 0 :
+				INTLGNT_CAL_NORM_PARA(
+					pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam,
+					max_obss_para);
+
+			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			 "ch %d set obss param to %lu\n",
+			 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel,
+			 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam);
+		}
+	}
+	return TRUE;
+}
+
+static inline VOID IntlgntMaxMinCalEachChScoreWithObss(
+	IN struct _RTMP_ADAPTER *pAd)
+{
+	struct _AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	UCHAR ChannelIdx;
+
+	IntlgntCalEachChObssPara(pAd);
+
+	for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+		/*cal score*/
+		pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score +=
+		pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam * pAutoChSelCtrl->ObssWeight;
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			 "ch %d obss is %lu, Score is %lu\n",
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel,
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].ObssParam * pAutoChSelCtrl->ObssWeight,
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score);
+	}
+}
+
+static inline VOID IntlgntAvgCalEachChScore(
+	struct _RTMP_ADAPTER *pAd,
+	BOOLEAN IsPSC) {
+
+	struct _AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	UCHAR ChannelIdx;
+
+	/*1.do action before cal*/
+	/*get parameter for each channel
+	and find min\max of each parameter*/
+	/*DataRate*/
+	IntlgntCalEachChAvgDataRatePara(pAd, IsPSC);
+	/*Priority*/
+	IntlgntCalEachChPriorityPara(pAd);
+
+	/*2.cal per channel score*/
+	for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			 "ch %d  avg phy is %ld, prio is %ld\n",
+			 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel,
+			 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].AvgDataRateParam * pAutoChSelCtrl->DataRateWeight,
+			 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].PrioParam * pAutoChSelCtrl->PrioWeight);
+		/*cal score*/
+		pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score =
+		pAutoChSelCtrl->AutoChSelChList[ChannelIdx].AvgDataRateParam * pAutoChSelCtrl->DataRateWeight
+		+ pAutoChSelCtrl->AutoChSelChList[ChannelIdx].PrioParam * pAutoChSelCtrl->PrioWeight;
+	}
+}
+
+static inline BOOLEAN IsExceedThr(
+	UCHAR SwitchThr,
+	ULONG WorkChGroupSore,
+	ULONG WorkChScore,
+	ULONG NewChGroupSore,
+	ULONG NewChScore)
+{
+	BOOLEAN IsExceed = FALSE;
+
+	if (SwitchThr == 0) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			"SwitchThr = 0, no need to judge.");
+		return TRUE;
+	}
+
+	if ((WorkChGroupSore == NewChGroupSore)
+		&& ((ULONGLONG)WorkChScore * (100 + SwitchThr)
+			< (ULONGLONG)NewChScore * 100))
+		IsExceed = TRUE;
+
+	else if ((ULONGLONG)WorkChGroupSore * (100 + SwitchThr)
+		< (ULONGLONG)NewChGroupSore * 100)
+		IsExceed = TRUE;
+
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			"work ch group sore %ld, ch score = %ld; new ch group sore %ld, new ch score = %ld.\n",
+				WorkChGroupSore, WorkChScore,
+				NewChGroupSore, NewChScore);
+
+	if (IsExceed == FALSE) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"***Not exceeding the threshold %d %%, back to orig ch!!!***.\n",
+			SwitchThr);
+	}
+
+	return IsExceed;
+}
+
+static inline UINT8 IsPrioAbsoluteSupreme(struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl)
+{
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChSelCtrl = NULL!!!!\n");
+		return FALSE;
+	}
+
+	return pAutoChSelCtrl->PrioWeight > pAutoChSelCtrl->DataRateWeight;
+}
+
+static inline BOOLEAN IntlgntMaxMinGetGroupInfo(
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl,
+	struct _ACS_CAND_CH_INFO *pgroup_ch_info)
+{
+	UCHAR ChannelIdx = 0;
+
+	if (pgroup_ch_info->ch_group_end_idx < pgroup_ch_info->ch_group_start_idx
+		|| pgroup_ch_info->ch_group_end_idx >= pAutoChSelCtrl->ChListNum) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			"Invalid group info!\n");
+		return FALSE;
+	}
+
+	for (ChannelIdx = pgroup_ch_info->ch_group_start_idx;
+		ChannelIdx <= pgroup_ch_info->ch_group_end_idx; ChannelIdx++) {
+
+		/*if it's first time, perform initialization*/
+		if (ChannelIdx == pgroup_ch_info->ch_group_start_idx) {
+			pgroup_ch_info->ch_group_max_score =
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+			pgroup_ch_info->ch_group_min_score =
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+			pgroup_ch_info->ch_group_max_prio =
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Priority;
+		} else {
+			if (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score
+					< pgroup_ch_info->ch_group_min_score)
+				pgroup_ch_info->ch_group_min_score =
+					pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+
+			if (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score
+					> pgroup_ch_info->ch_group_max_score)
+				pgroup_ch_info->ch_group_max_score =
+					pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+
+			if (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Priority
+					> pgroup_ch_info->ch_group_max_prio)
+				pgroup_ch_info->ch_group_max_prio =
+					pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Priority;
+		}
+	}
+	return TRUE;
+}
+
+static inline BOOLEAN GetWorkingChInfoForACS(
+	struct wifi_dev *wdev,
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl,
+	struct _ACS_CAND_CH_INFO *pwork_ch_info)
+{
+	UCHAR ChannelIdx = 0;
+	UCHAR channel = 0;
+
+	channel = wlan_operate_get_prim_ch(wdev);
+
+	if (channel == 0) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"channel 0 is invalid!!\n");
+		return FALSE;
+	}
+
+	for (ChannelIdx = 0; pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+		if (channel ==
+		pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel) {
+			pwork_ch_info->channel =
+				channel;
+			pwork_ch_info->ch_indx = ChannelIdx;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+static inline BOOLEAN IntlgntMaxMinSelectBestGrp(
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl,
+	struct _ACS_CAND_CH_INFO *pcand_ch_info,
+	struct _ACS_CAND_CH_INFO *pwork_ch_info)
+{
+	UCHAR ChannelIdx = 0;
+	struct _ACS_CAND_CH_INFO group_ch_info = {0};
+
+	if (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Bw > BW_20) {
+		for (ChannelIdx = 1; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+
+			/*traverse each group*/
+			if (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].CentralChannel
+				!= pAutoChSelCtrl->AutoChSelChList[ChannelIdx - 1].CentralChannel) {
+
+				group_ch_info.ch_group_end_idx = ChannelIdx - 1;
+
+				/*get this group score and record working ch info*/
+				if (!IntlgntMaxMinGetGroupInfo(pAutoChSelCtrl, &group_ch_info)) {
+					MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+					"get group info fail, skip this group.\n");
+					continue;
+				}
+
+				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+						"ch_group_start_idx=%d, ch_group_end_idx=%d, ",
+						group_ch_info.ch_group_start_idx,
+						group_ch_info.ch_group_end_idx);
+				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+						"ch_group_max_score=%lu, ch_group_min_score=%lu, ch_group_max_prio=%d\n",
+						group_ch_info.ch_group_max_score,
+						group_ch_info.ch_group_min_score,
+						group_ch_info.ch_group_max_prio);
+
+				/*update best group*/
+				if (group_ch_info.ch_group_max_prio > pcand_ch_info->ch_group_max_prio
+					&& IsPrioAbsoluteSupreme(pAutoChSelCtrl)) {
+					os_move_mem(pcand_ch_info, &group_ch_info, sizeof(struct _ACS_CAND_CH_INFO));
+
+				} else if (pcand_ch_info->ch_group_max_prio == group_ch_info.ch_group_max_prio
+						|| IsPrioAbsoluteSupreme(pAutoChSelCtrl) == FALSE) {
+					if (group_ch_info.ch_group_min_score > pcand_ch_info->ch_group_min_score) {
+						os_move_mem(pcand_ch_info, &group_ch_info, sizeof(struct _ACS_CAND_CH_INFO));
+
+					} else if (pcand_ch_info->ch_group_min_score == group_ch_info.ch_group_min_score
+							&& group_ch_info.ch_group_max_score > pcand_ch_info->ch_group_max_score) {
+						os_move_mem(pcand_ch_info, &group_ch_info, sizeof(struct _ACS_CAND_CH_INFO));
+
+					}
+				}
+
+				/*update work ch info*/
+				if (pwork_ch_info->ch_indx >= group_ch_info.ch_group_start_idx
+					&& pwork_ch_info->ch_indx <= group_ch_info.ch_group_end_idx) {
+
+					pwork_ch_info->ch_group_start_idx = group_ch_info.ch_group_start_idx;
+					pwork_ch_info->ch_group_end_idx = group_ch_info.ch_group_end_idx;
+					pwork_ch_info->ch_group_min_score = group_ch_info.ch_group_min_score;
+				}
+
+				/*reset idx*/
+				group_ch_info.ch_group_start_idx = ChannelIdx;
+
+			}
+		}
+
+		/*for last group*/
+		group_ch_info.ch_group_end_idx = ChannelIdx - 1;
+		if (!IntlgntMaxMinGetGroupInfo(pAutoChSelCtrl, &group_ch_info)) {
+			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			"get group info fail, skip this group.\n");
+		}
+
+		/*update best group*/
+		if (group_ch_info.ch_group_max_prio > pcand_ch_info->ch_group_max_prio
+			&& IsPrioAbsoluteSupreme(pAutoChSelCtrl))
+			os_move_mem(pcand_ch_info, &group_ch_info, sizeof(struct _ACS_CAND_CH_INFO));
+		else if (pcand_ch_info->ch_group_max_prio == group_ch_info.ch_group_max_prio
+				|| IsPrioAbsoluteSupreme(pAutoChSelCtrl) == FALSE) {
+			if (group_ch_info.ch_group_min_score > pcand_ch_info->ch_group_min_score)
+				os_move_mem(pcand_ch_info, &group_ch_info, sizeof(struct _ACS_CAND_CH_INFO));
+			else if (pcand_ch_info->ch_group_min_score == group_ch_info.ch_group_min_score
+					&& group_ch_info.ch_group_max_score > pcand_ch_info->ch_group_max_score)
+				os_move_mem(pcand_ch_info, &group_ch_info, sizeof(struct _ACS_CAND_CH_INFO));
+		}
+
+		/*update work ch info*/
+		if (pwork_ch_info->ch_indx >= group_ch_info.ch_group_start_idx
+			&& pwork_ch_info->ch_indx <= group_ch_info.ch_group_end_idx) {
+
+			pwork_ch_info->ch_group_start_idx = group_ch_info.ch_group_start_idx;
+			pwork_ch_info->ch_group_end_idx = group_ch_info.ch_group_end_idx;
+			pwork_ch_info->ch_group_min_score = group_ch_info.ch_group_min_score;
+		}
+
+	} else {
+		pcand_ch_info->ch_group_end_idx = pAutoChSelCtrl->ChListNum - 1;
+		pcand_ch_info->ch_group_start_idx = 0;
+		pwork_ch_info->ch_group_min_score = 0;
+		pcand_ch_info->ch_group_min_score = 0;
+	}
+
+	return TRUE;
+}
+
+static inline BOOLEAN IntlgntMaxMinSelectBestCh(
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl,
+	struct _ACS_CAND_CH_INFO *pwork_ch_info,
+	struct _ACS_CAND_CH_INFO *pcand_ch_info)
+{
+	UCHAR ChannelIdx = 0;
+	ULONG max_score = 0;
+
+	/*record working ch score*/
+	pwork_ch_info->ch_score =
+		pAutoChSelCtrl->AutoChSelChList[pwork_ch_info->ch_indx].Score;
+
+	/*find best ch*/
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"search between %u to %u\n",
+				pcand_ch_info->ch_group_start_idx,
+				pcand_ch_info->ch_group_end_idx);
+	for (ChannelIdx = pcand_ch_info->ch_group_start_idx;
+		ChannelIdx <= pcand_ch_info->ch_group_end_idx; ChannelIdx++) {
+
+		if (ChannelIdx == pcand_ch_info->ch_group_start_idx) {
+			max_score = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+			pcand_ch_info->ch_indx = ChannelIdx;
+		} else {
+			if (max_score < pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score) {
+				max_score = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+				pcand_ch_info->ch_indx = ChannelIdx;
+			}
+		}
+	}
+	/*check if no channel has been found*/
+	if (pcand_ch_info->ch_indx > pcand_ch_info->ch_group_end_idx) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"can't find cand ch!\n");
+		return FALSE;
+	}
+
+	/*update best ch info to cand info*/
+	pcand_ch_info->ch_score =
+		pAutoChSelCtrl->AutoChSelChList[pcand_ch_info->ch_indx].Score;
+	pcand_ch_info->channel =
+		pAutoChSelCtrl->AutoChSelChList[pcand_ch_info->ch_indx].Channel;
+	return TRUE;
+}
+
 #ifdef DOT11_EHT_BE
 static inline UCHAR SelectClearChannelForBW320(
 	IN PRTMP_ADAPTER pAd,
@@ -1639,10 +2390,9 @@ static inline UCHAR SelectClearChannelForBW320(
 	PCHANNELINFO pChannelInfo = pAutoChCtrl->pChannelInfo;
 	INT total_group_num = 0;
 	struct eht_ch_layout *eht_ch_320M = get_eht_ch_array(BW_320, ch_band, &total_group_num);
-	UINT32 best_group_busytime = 0xFFFFFFFF, best_ch_busytime = 0;
+	UINT32 best_group_busytime = 0xFFFFFFFF, best_ch_busytime = 0xFFFFFFFF;
 	UCHAR best_ch_prio = 0;
 	UCHAR CandidateGroupNum = 0;
-	UCHAR ch_offset = 0;
 	AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
 
 	if (eht_ch_320M == NULL) {
@@ -1674,8 +2424,6 @@ static inline UCHAR SelectClearChannelForBW320(
 				"eht_ch_320M equal NULL\n");
 		return best_ch;
 	}
-
-	ch_offset = (ext_ch == EXTCHA_ABOVE) ? 0 : 8;
 
 	for (i = 0; i < pAutoChSelCtrl->ChListNum; i++) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
@@ -1775,33 +2523,14 @@ static inline UCHAR SelectClearChannelForBW320(
 
 		CandidateGroupNum++;
 
-		/*check if this group is the first or last group*/
-		if (GroupIdx == 0  || GroupIdx == total_group_num - 1) {
-			if (upper_subgrp_max_priority > lower_subgrp_max_priority) {
+		/*follow ext_ch to select the best group*/
+		if (ext_ch == EXTCHA_ABOVE) {
+			group_max_priority = lower_subgrp_max_priority;
+			group_best_ch_idx = lower_subgrp_best_ch_idx;
 
-				group_max_priority = upper_subgrp_max_priority;
-				group_best_ch_idx = upper_subgrp_best_ch_idx;
-
-			} else if (upper_subgrp_max_priority == lower_subgrp_max_priority) {
-
-				group_max_priority = upper_subgrp_max_priority;
-				group_best_ch_idx = pAutoChCtrl->pChannelInfo->chanbusytime[upper_subgrp_best_ch_idx]
-									< pAutoChCtrl->pChannelInfo->chanbusytime[lower_subgrp_best_ch_idx] ?
-									upper_subgrp_best_ch_idx : lower_subgrp_best_ch_idx;
-
-			} else {
-				group_max_priority = lower_subgrp_max_priority;
-				group_best_ch_idx = lower_subgrp_best_ch_idx;
-			}
 		} else {
-			if (ext_ch == EXTCHA_ABOVE) {
-				group_max_priority = lower_subgrp_max_priority;
-				group_best_ch_idx = lower_subgrp_best_ch_idx;
-
-			} else {
-				group_max_priority = upper_subgrp_max_priority;
-				group_best_ch_idx = upper_subgrp_best_ch_idx;
-			}
+			group_max_priority = upper_subgrp_max_priority;
+			group_best_ch_idx = upper_subgrp_best_ch_idx;
 		}
 
 		/*update the best channel*/
@@ -1837,9 +2566,722 @@ static inline UCHAR SelectClearChannelForBW320(
 	return best_ch;
 
 }
+
+static inline UCHAR IntlgntMaxMinForBW320(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN struct wifi_dev *wdev)
+{
+	UCHAR GroupIdx = 0;
+	UCHAR ch_band = wlan_config_get_ch_band(wdev);
+	UCHAR best_ch = FirstChannel(pAd, wdev);
+	UCHAR ext_ch = wlan_config_get_ext_cha(wdev);
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	PCHANNELINFO pChannelInfo = pAutoChCtrl->pChannelInfo;
+	INT total_group_num = 0;
+	struct eht_ch_layout *eht_ch_320M = get_eht_ch_array(BW_320, ch_band, &total_group_num);
+	AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	struct _ACS_CAND_CH_INFO work_ch_info = {0}, cand_ch_info = {0};
+
+	/*valid check*/
+	if (eht_ch_320M == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			 "eht_ch_320M is null\n");
+		return best_ch;
+	}
+
+	if (ch_band != WIFI_CH_BAND_6G) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			 "ch_band=%d, not 6G BAND, return\n", ch_band);
+		return best_ch;
+	}
+
+	if (pChannelInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pChannelInfo equal NULL\n");
+		return best_ch;
+	}
+
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChSelCtrl equal NULL\n");
+		return best_ch;
+	}
+
+	if (eht_ch_320M == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"eht_ch_320M equal NULL\n");
+		return best_ch;
+	}
+
+	/*get working channel info*/
+	if (!GetWorkingChInfoForACS(wdev, pAutoChSelCtrl, &work_ch_info)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"get working channel info fail!!\n");
+		return best_ch;
+	}
+
+	/*find best score ch group and channel*/
+	for (GroupIdx = 0; GroupIdx < total_group_num; GroupIdx++) {
+		UCHAR low_ch, up_ch;
+		UCHAR low_ch_idx, high_ch_idx;
+		struct _ACS_CAND_CH_INFO upper_subgrp_ch_info = {0}, lower_subgrp_ch_info = {0};
+		struct _ACS_CAND_CH_INFO group_ch_info = {0};
+
+		low_ch = eht_ch_320M[GroupIdx].ch_low_bnd;
+		up_ch = eht_ch_320M[GroupIdx].ch_up_bnd;
+
+		/*find low\high ch and check if is valid*/
+		for (low_ch_idx = 0; low_ch_idx < pAutoChSelCtrl->ChListNum; low_ch_idx++)
+			if (pAutoChSelCtrl->AutoChSelChList[low_ch_idx].Channel == low_ch)
+				break;
+
+		if (low_ch_idx == pAutoChSelCtrl->ChListNum) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"low_ch= %d is not found in ACS ch list\n", low_ch);
+			continue;
+		}
+
+		for (high_ch_idx = 0; high_ch_idx < pAutoChSelCtrl->ChListNum; high_ch_idx++)
+			if (pAutoChSelCtrl->AutoChSelChList[high_ch_idx].Channel == up_ch)
+				break;
+
+		if (high_ch_idx == pAutoChSelCtrl->ChListNum) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"up_ch= %d is not found in ACS ch list\n", up_ch);
+			continue;
+		}
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"low_ch= %d, low_ch_idx= %d\n", low_ch, low_ch_idx);
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"up_ch= %d, high_ch_idx= %d\n", up_ch, high_ch_idx);
+
+		if (high_ch_idx != low_ch_idx + 15) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			"group:%d not supports 320M\n", GroupIdx);
+			continue;
+		}
+
+		if (low_ch_idx > MAX_NUM_OF_CHANNELS) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"Invalid low_ch_idx:%d\n", low_ch_idx);
+			continue;
+		}
+
+		/*find best channel in a ch group*/
+		lower_subgrp_ch_info.ch_group_start_idx = low_ch_idx;
+		lower_subgrp_ch_info.ch_group_end_idx = low_ch_idx + 7;
+		upper_subgrp_ch_info.ch_group_start_idx = low_ch_idx + 8;
+		upper_subgrp_ch_info.ch_group_end_idx = high_ch_idx;
+
+		if (!IntlgntMaxMinGetGroupInfo(pAutoChSelCtrl, &lower_subgrp_ch_info)) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			"get lower subgrp info fail, skip this group.\n");
+			continue;
+		}
+		if (!IntlgntMaxMinGetGroupInfo(pAutoChSelCtrl, &upper_subgrp_ch_info)) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			"get upper subgrp info fail, skip this group.\n");
+			continue;
+		}
+
+		/*follow ext_ch to select the best group*/
+		if (ext_ch == EXTCHA_ABOVE) {
+			group_ch_info.ch_group_min_score = lower_subgrp_ch_info.ch_group_min_score;
+			group_ch_info.ch_group_max_score = lower_subgrp_ch_info.ch_group_max_score;
+			group_ch_info.ch_group_start_idx = lower_subgrp_ch_info.ch_group_start_idx;
+			group_ch_info.ch_group_end_idx = lower_subgrp_ch_info.ch_group_end_idx;
+
+		} else {
+			group_ch_info.ch_group_min_score = upper_subgrp_ch_info.ch_group_min_score;
+			group_ch_info.ch_group_max_score = upper_subgrp_ch_info.ch_group_max_score;
+			group_ch_info.ch_group_start_idx = upper_subgrp_ch_info.ch_group_start_idx;
+			group_ch_info.ch_group_end_idx = upper_subgrp_ch_info.ch_group_end_idx;
+		}
+
+		/*record working ch group*/
+		if (work_ch_info.ch_indx >= group_ch_info.ch_group_start_idx
+			&& work_ch_info.ch_indx <= group_ch_info.ch_group_end_idx) {
+			work_ch_info.ch_group_start_idx = group_ch_info.ch_group_start_idx;
+			work_ch_info.ch_group_end_idx = group_ch_info.ch_group_end_idx;
+			work_ch_info.ch_group_min_score = group_ch_info.ch_group_min_score;
+		}
+
+		/*update best group*/
+		if (group_ch_info.ch_group_max_prio > cand_ch_info.ch_group_max_prio
+			&& IsPrioAbsoluteSupreme(pAutoChSelCtrl))
+			cand_ch_info = group_ch_info;
+		else if (cand_ch_info.ch_group_max_prio == group_ch_info.ch_group_max_prio
+				|| IsPrioAbsoluteSupreme(pAutoChSelCtrl) == FALSE) {
+			if (group_ch_info.ch_group_min_score > cand_ch_info.ch_group_min_score)
+				cand_ch_info = group_ch_info;
+			else if (cand_ch_info.ch_group_min_score == group_ch_info.ch_group_min_score
+					&& group_ch_info.ch_group_max_score > cand_ch_info.ch_group_max_score)
+				cand_ch_info = group_ch_info;
+		}
+	}
+
+	if (cand_ch_info.ch_group_end_idx < cand_ch_info.ch_group_start_idx) {
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"select best group fail!!\n");
+		return best_ch;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+				"IntlgntMaxMinCalEachChScoreWithObss\n");
+	/*after considering obss num,
+	recalculate the scores for each channel within the group*/
+	IntlgntMaxMinCalEachChScoreWithObss(pAd);
+
+	/*select best channel*/
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+				"IntlgntMaxMinSelectBestCh\n");
+	IntlgntMaxMinSelectBestCh(pAutoChSelCtrl,
+							&work_ch_info,
+							&cand_ch_info);
+
+	/*check switch threshold*/
+	if (!IsExceedThr(pAd->ApCfg.AcsCfg.ACSSwChThr,
+					work_ch_info.ch_group_min_score,
+					work_ch_info.ch_score,
+					cand_ch_info.ch_group_min_score,
+					cand_ch_info.ch_score))
+		cand_ch_info = work_ch_info;
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"Rule 8 Intlgnt MaxMin :\n");
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"Select Primary Channel %d, score = %lu, ext_ch = %s, BW = 320\n",
+				cand_ch_info.channel, cand_ch_info.ch_score,
+				(ext_ch == EXTCHA_ABOVE) ? "EXTCHA_ABOVE" : "EXTCHA_BELOW");
+
+	pAutoChSelCtrl->LastACSCh = cand_ch_info.channel;
+
+	return cand_ch_info.channel;
+}
+
+static inline UCHAR IntlgntAvgSelectClearChForBW320(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN struct wifi_dev *wdev)
+{
+	UCHAR ch_band = wlan_config_get_ch_band(wdev);
+	UCHAR best_ch = FirstChannel(pAd, wdev);
+	UCHAR ext_ch = wlan_config_get_ext_cha(wdev);
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	PCHANNELINFO pChannelInfo = pAutoChCtrl->pChannelInfo;
+	INT total_group_num = 0;
+	struct eht_ch_layout *eht_ch_320M = get_eht_ch_array(BW_320, ch_band, &total_group_num);
+	AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	ULONG group_avg_score = 0, best_ch_score = 0, best_group_score = 0;
+	UCHAR CandidateGroupNum = 0;
+	UCHAR i = 0, GroupIdx = 0;
+	UCHAR work_ch = wlan_operate_get_prim_ch(wdev);
+	ULONG work_ch_group_score = 0, work_ch_score = 0;
+
+	/*valid check*/
+	if (eht_ch_320M == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			 "eht_ch_320M is null\n");
+		return best_ch;
+	}
+
+	if (ch_band != WIFI_CH_BAND_6G) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			 "ch_band=%d, not 6G BAND, return\n", ch_band);
+		return best_ch;
+	}
+
+	if (pChannelInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pChannelInfo equal NULL\n");
+		return best_ch;
+	}
+
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChSelCtrl equal NULL\n");
+		return best_ch;
+	}
+
+	if (eht_ch_320M == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"eht_ch_320M equal NULL\n");
+		return best_ch;
+	}
+
+	/*find best score ch group and channel*/
+	for (GroupIdx = 0; GroupIdx < total_group_num; GroupIdx++) {
+		UCHAR low_ch, up_ch;
+		UCHAR low_ch_idx, high_ch_idx;
+		ULONGLONG score_sum = 0;
+		UCHAR lower_subgrp_best_ch_idx, upper_subgrp_best_ch_idx;
+		UCHAR group_best_ch_idx;
+		BOOLEAN is_work_group = FALSE;
+		BOOLEAN work_ch_in_upper_subgrp = FALSE, work_ch_in_lower_subgrp = FALSE;
+
+		low_ch = eht_ch_320M[GroupIdx].ch_low_bnd;
+		up_ch = eht_ch_320M[GroupIdx].ch_up_bnd;
+
+		for (low_ch_idx = 0; low_ch_idx < pAutoChSelCtrl->ChListNum; low_ch_idx++)
+			if (pAutoChSelCtrl->AutoChSelChList[low_ch_idx].Channel == low_ch)
+				break;
+
+		if (low_ch_idx == pAutoChSelCtrl->ChListNum) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"low_ch= %d is not found in ACS ch list\n", low_ch);
+			continue;
+		}
+
+		for (high_ch_idx = 0; high_ch_idx < pAutoChSelCtrl->ChListNum; high_ch_idx++)
+			if (pAutoChSelCtrl->AutoChSelChList[high_ch_idx].Channel == up_ch)
+				break;
+
+		if (high_ch_idx == pAutoChSelCtrl->ChListNum) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"up_ch= %d is not found in ACS ch list\n", up_ch);
+			continue;
+		}
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"low_ch= %d, low_ch_idx= %d\n", low_ch, low_ch_idx);
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"up_ch= %d, high_ch_idx= %d\n", up_ch, high_ch_idx);
+
+		if (high_ch_idx != low_ch_idx + 15) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			"group:%d not supports 320M\n", GroupIdx);
+			continue;
+		}
+
+		if (low_ch_idx > MAX_NUM_OF_CHANNELS) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"Invalid low_ch_idx:%d\n", low_ch_idx);
+			continue;
+		}
+
+		/*find best channel in a ch group
+		and cal the ch group Avg score*/
+		lower_subgrp_best_ch_idx = low_ch_idx;
+		upper_subgrp_best_ch_idx = low_ch_idx + 8;
+
+		for (i = low_ch_idx; i <= high_ch_idx; i++) {
+			/*sum for avg*/
+			score_sum += pAutoChSelCtrl->AutoChSelChList[i].Score;
+
+			/*record best channel index
+			of upper and lower subgroups*/
+			if (i < low_ch_idx + 8) {
+
+				if (pAutoChSelCtrl->AutoChSelChList[lower_subgrp_best_ch_idx].Score
+					< pAutoChSelCtrl->AutoChSelChList[i].Score)
+					lower_subgrp_best_ch_idx = i;
+
+				/*check if is work channel group*/
+				if (pAutoChSelCtrl->AutoChSelChList[i].Channel == work_ch) {
+					work_ch_score = pAutoChSelCtrl->AutoChSelChList[i].Score;
+					work_ch_in_lower_subgrp = TRUE;
+				}
+
+
+				/*upper subgroup*/
+			} else {
+				if (pAutoChSelCtrl->AutoChSelChList[upper_subgrp_best_ch_idx].Score
+					< pAutoChSelCtrl->AutoChSelChList[i].Score)
+					upper_subgrp_best_ch_idx = i;
+
+				/*check if is work channel group*/
+				if (pAutoChSelCtrl->AutoChSelChList[i].Channel == work_ch) {
+					work_ch_score = pAutoChSelCtrl->AutoChSelChList[i].Score;
+					work_ch_in_upper_subgrp = TRUE;
+				}
+			}
+
+		}
+
+		CandidateGroupNum++;
+
+		/*choose group best by ext_ch*/
+		if (ext_ch == EXTCHA_ABOVE) {
+			group_best_ch_idx = lower_subgrp_best_ch_idx;
+			is_work_group = work_ch_in_lower_subgrp;
+		} else {
+			group_best_ch_idx = upper_subgrp_best_ch_idx;
+			is_work_group = work_ch_in_upper_subgrp;
+		}
+
+		/*cal avg score*/
+		group_avg_score = score_sum / (high_ch_idx - low_ch_idx + 1);
+		for (i = low_ch_idx; i <= high_ch_idx; i++)
+			pAutoChSelCtrl->AutoChSelChList[i].AvgScore = group_avg_score;
+
+		if (is_work_group)
+			work_ch_group_score = group_avg_score;
+		/*update the best channel*/
+		if (group_avg_score > best_group_score) {
+
+			best_group_score = group_avg_score;
+			best_ch = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Channel;
+			best_ch_score = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Score;
+		}
+
+	}
+
+	/*check switch threshold*/
+	if (!IsExceedThr(pAd->ApCfg.AcsCfg.ACSSwChThr,
+					work_ch_group_score, work_ch_score,
+					best_group_score, best_ch_score)) {
+		best_group_score = work_ch_group_score;
+		best_ch = work_ch;
+		best_ch_score = work_ch_score;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"Rule 9 Intlgnt AVG :\n");
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"Select Primary Channel %d, Avg score = %lu, ext_ch = %s, BW = 320\n",
+				best_ch, best_ch_score,
+				(ext_ch == EXTCHA_ABOVE) ? "EXTCHA_ABOVE" : "EXTCHA_BELOW");
+
+	return best_ch;
+}
 #endif
 
+static inline UCHAR IntlgntMaxMinWithinBW160(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN struct wifi_dev *wdev)
+{
+	UCHAR best_ch = FirstChannel(pAd, wdev);
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	struct _ACS_CAND_CH_INFO work_ch_info = {0};
+	struct _ACS_CAND_CH_INFO cand_ch_info = {0};
 
+
+	/*valid check*/
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChSelCtrl equal NULL\n");
+		return best_ch;
+	}
+
+
+	/*get working channel info*/
+	if (!GetWorkingChInfoForACS(wdev, pAutoChSelCtrl, &work_ch_info)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"get working channel info fail!!\n");
+		return best_ch;
+	}
+
+
+	/*select best group*/
+	IntlgntMaxMinSelectBestGrp(
+		pAutoChSelCtrl,
+		&cand_ch_info,
+		&work_ch_info);
+
+	if (cand_ch_info.ch_group_end_idx < cand_ch_info.ch_group_start_idx) {
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"select best group fail!!\n");
+		return best_ch;
+	}
+
+
+	/*after considering obss num,
+	recalculate the scores for each channel within the group*/
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"IntlgntMaxMinCalEachChScoreWithObss\n");
+	IntlgntMaxMinCalEachChScoreWithObss(pAd);
+
+	/*select best channel*/
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"IntlgntMaxMinSelectBestCh\n");
+	IntlgntMaxMinSelectBestCh(pAutoChSelCtrl,
+							&work_ch_info,
+							&cand_ch_info);
+
+	/*check switch threshold*/
+	if (!IsExceedThr(pAd->ApCfg.AcsCfg.ACSSwChThr,
+					work_ch_info.ch_group_min_score,
+					work_ch_info.ch_score,
+					cand_ch_info.ch_group_min_score,
+					cand_ch_info.ch_score))
+		cand_ch_info = work_ch_info;
+
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+		"Rule 8 Intlgnt MaxMin :\n");
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"Select Primary Channel %d, BW = %s\n",
+			cand_ch_info.channel,
+			(pAutoChSelCtrl->AutoChSelChList[cand_ch_info.ch_indx].Bw == BW_320)
+			? "320"
+			: (pAutoChSelCtrl->AutoChSelChList[cand_ch_info.ch_indx].Bw == BW_160)
+			? "160"
+			: (pAutoChSelCtrl->AutoChSelChList[cand_ch_info.ch_indx].Bw == BW_80)
+			? "80"
+			: (pAutoChSelCtrl->AutoChSelChList[cand_ch_info.ch_indx].Bw == BW_40)
+			? "40":"20");
+	pAutoChSelCtrl->LastACSCh =
+		cand_ch_info.channel;
+
+	return cand_ch_info.channel;
+}
+
+static inline UCHAR IntlgntAvgSelectClearChWithinBW160(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN struct wifi_dev *wdev)
+{
+	UCHAR ChannelIdx = 0, GroupChIdx = 0;
+	UCHAR best_ch = FirstChannel(pAd, wdev);
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	ULONG group_best_ch_score = 0, best_ch_score = 0;
+	LONG group_avg_score = 0, best_group_score = 0;
+	LONGLONG group_avg_score_sum = 0;
+	UCHAR group_best_ch_idx = 0, group_num = 0, best_ch_idx = 0;
+	UCHAR work_ch = wlan_operate_get_prim_ch(wdev);
+	ULONG work_ch_group_score = 0, work_ch_score = 0;
+	BOOLEAN is_work_group = FALSE;
+	UCHAR work_ch_idx = 0;
+
+
+	/*valid check*/
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChSelCtrl equal NULL\n");
+		return best_ch;
+	}
+
+	group_avg_score_sum = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+	group_best_ch_score = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+	group_num = 1;
+	/*record work status*/
+	if (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel
+		== work_ch) {
+		work_ch_idx = ChannelIdx;
+		is_work_group = TRUE;
+		work_ch_score = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+	}
+
+	for (ChannelIdx = 1; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+		/*Compare the score with each other in the same group
+		and cal the avg of the group*/
+		if (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].CentralChannel
+			== pAutoChSelCtrl->AutoChSelChList[ChannelIdx-1].CentralChannel) {
+
+			group_avg_score_sum += pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+
+			if (group_best_ch_score <
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score) {
+				group_best_ch_score = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+				group_best_ch_idx = ChannelIdx;
+			}
+			/*record work status*/
+			if (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel
+				== work_ch) {
+				work_ch_idx = ChannelIdx;
+				is_work_group = TRUE;
+				work_ch_score = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+			}
+
+			group_num++;
+		} else {
+			group_avg_score = group_avg_score_sum / group_num;
+			for (GroupChIdx = ChannelIdx - group_num;
+				GroupChIdx < ChannelIdx; GroupChIdx++)
+				pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgScore = group_avg_score;
+
+			/*update the best channel*/
+			if (group_avg_score > best_group_score) {
+				best_group_score = group_avg_score;
+				best_ch = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Channel;
+				best_ch_score = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Score;
+				best_ch_idx = group_best_ch_idx;
+
+			} else if (group_avg_score == best_group_score &&
+						group_best_ch_score > best_ch_score) {
+				best_ch_idx = group_best_ch_idx;
+				best_ch = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Channel;
+				best_ch_score = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Score;
+			}
+
+			/*record work status(group)*/
+			if (is_work_group) {
+				is_work_group = FALSE;
+				work_ch_group_score = group_avg_score;
+			}
+
+			/*reset for next group*/
+			group_best_ch_idx = ChannelIdx;
+			group_avg_score_sum = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+			group_best_ch_score = pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score;
+		}
+	}
+	/*if last group is batter than current best group*/
+	/*update the best channel*/
+	group_avg_score = group_avg_score_sum / group_num;
+	for (GroupChIdx = ChannelIdx - group_num;
+			GroupChIdx < ChannelIdx; GroupChIdx++)
+		pAutoChSelCtrl->AutoChSelChList[GroupChIdx].AvgScore = group_avg_score;
+
+	if (group_avg_score > best_group_score) {
+		best_group_score = group_avg_score;
+		best_ch = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Channel;
+		best_ch_score = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Score;
+		best_ch_idx = group_best_ch_idx;
+
+	} else if (group_avg_score == best_group_score &&
+				group_best_ch_score > best_ch_score) {
+		best_ch_idx = group_best_ch_idx;
+		best_ch = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Channel;
+		best_ch_score = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Score;
+	}
+
+	/*record work status(group)*/
+	if (is_work_group) {
+		is_work_group = FALSE;
+		work_ch_group_score = group_avg_score;
+	}
+
+	/*check switch threshold*/
+	if (!IsExceedThr(pAd->ApCfg.AcsCfg.ACSSwChThr,
+					work_ch_group_score,
+					work_ch_score,
+					best_group_score,
+					best_ch_score)) {
+
+		best_ch_idx = work_ch_idx;
+		best_ch = work_ch;
+		best_ch_score = work_ch_score;
+	}
+
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+		"Rule 9 Intlgnt AVG :\n");
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"Select Primary Channel %d, score = %lu, BW = %s\n",
+			best_ch,
+			best_ch_score,
+			(pAutoChSelCtrl->AutoChSelChList[best_ch_idx].Bw == BW_320)
+			? "320"
+			: (pAutoChSelCtrl->AutoChSelChList[best_ch_idx].Bw == BW_160)
+			? "160"
+			: (pAutoChSelCtrl->AutoChSelChList[best_ch_idx].Bw == BW_80)
+			? "80"
+			: (pAutoChSelCtrl->AutoChSelChList[best_ch_idx].Bw == BW_40)
+			? "40":"20");
+
+	return best_ch;
+}
+
+static inline UCHAR SelectClearChannelIntlgntMaxMin(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN struct wifi_dev *wdev)
+{
+	struct _AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	PCHANNELINFO pChannelInfo = pAutoChCtrl->pChannelInfo;
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	UCHAR ChannelIdx;
+
+
+	/*valid check*/
+	if (pChannelInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+		"pAd->pChannelInfo equal NULL.\n");
+		return FirstChannel(pAd, wdev);
+	}
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+		"pAutoChSelCtrl is NULL.\n");
+		return FirstChannel(pAd, wdev);
+	}
+	if (pAutoChSelCtrl->ChListNum == 0) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "ChListNum is 0.\n");
+		return FirstChannel(pAd, wdev);
+	}
+
+	/*calculate score*/
+	IntlgntMaxMinCalEachChScore(pAd, FALSE);
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+	"====================================================================\n");
+	for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"Channel %3d : score = %6lu, Skip Channel = %s, BwCap = %s, Priority = %d, ",
+				 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel,
+				 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score,
+				 (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].SkipChannel == TRUE) ? "TRUE" : "FALSE",
+				 (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].BwCap == TRUE)?"TRUE" : "FALSE",
+				 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Priority);
+	}
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+	"====================================================================\n");
+
+#ifdef DOT11_EHT_BE
+	/* bw320 */
+	if (pAutoChSelCtrl->AutoChSelChList[0].Bw == BW_320)
+		return IntlgntMaxMinForBW320(pAd, wdev);
+#endif /* DOT11_EHT_BE */
+
+	/*bw below 320*/
+	return IntlgntMaxMinWithinBW160(pAd, wdev);
+}
+
+static inline UCHAR SelectClearChannelIntlgntAvg(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN struct wifi_dev *wdev)
+{
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	PCHANNELINFO pChannelInfo = pAutoChCtrl->pChannelInfo;
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	UCHAR ChannelIdx;
+
+	/*valid check*/
+	if (pChannelInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+		"pAd->pChannelInfo equal NULL.\n");
+		return FirstChannel(pAd, wdev);
+	}
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pAutoChSelCtrl is NULL.\n");
+		return FirstChannel(pAd, wdev);
+	}
+	if (pAutoChSelCtrl->ChListNum == 0) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "ChListNum is 0.\n");
+		return FirstChannel(pAd, wdev);
+	}
+
+	/*calculate score*/
+	IntlgntAvgCalEachChScore(pAd, FALSE);
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+	"====================================================================\n");
+	for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			"Channel %3d : score = %6lu, AvgDataRateParam = %lu, Skip Channel = %s, BwCap = %s, Priority = %d, ",
+				 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel,
+				 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score,
+				 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].AvgDataRateParam,
+				 (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].SkipChannel == TRUE) ? "TRUE" : "FALSE",
+				 (pAutoChSelCtrl->AutoChSelChList[ChannelIdx].BwCap == TRUE)?"TRUE" : "FALSE",
+				 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Priority);
+	}
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+	"====================================================================\n");
+
+#ifdef DOT11_EHT_BE
+	/* bw320 */
+	if (pAutoChSelCtrl->AutoChSelChList[0].Bw == BW_320)
+		return IntlgntAvgSelectClearChForBW320(pAd, wdev);
+#endif /* DOT11_EHT_BE */
+
+	/*bw below 320*/
+	return IntlgntAvgSelectClearChWithinBW160(pAd, wdev);
+}
 
 static inline UCHAR SelectClearChannelBusyTime(
 	IN PRTMP_ADAPTER pAd,
@@ -1872,7 +3314,8 @@ static inline UCHAR SelectClearChannelBusyTime(
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO, "[SelectClearChannelBusyTime] - cfg_ht_bw = %d vht_bw = %d\n", cfg_ht_bw, vht_bw);
 
 	if (pChannelInfo == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pAd->pChannelInfo equal NULL.\n");
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+		"pAd->pChannelInfo equal NULL.\n");
 		return FirstChannel(pAd, wdev);
 	}
 
@@ -1886,7 +3329,8 @@ static inline UCHAR SelectClearChannelBusyTime(
 		return FirstChannel(pAd, wdev);
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN, "====================================================================\n");
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+	"====================================================================\n");
 
 	for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
@@ -1897,7 +3341,8 @@ static inline UCHAR SelectClearChannelBusyTime(
 				 pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Priority);
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN, "====================================================================\n");
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+	"====================================================================\n");
 
 #ifdef DOT11_EHT_BE
 	/* bw320 */
@@ -2063,9 +3508,7 @@ static inline UCHAR SelectClearChannelBusyTime(
 		MaxChPrio = pAutoChSelCtrl->AutoChSelChList[pSubGroupMinBusyTimeChIdxTable[i]].Priority;
 
 		for (j = 1; j < (GroupNum-i); j++) {
-			if ((i+j) >= MAX_NUM_OF_CHANNELS + 1)
-				break;
-			else {
+			if ((i+j) < MAX_NUM_OF_CHANNELS + 1) {
 				CurChPrio = pAutoChSelCtrl->AutoChSelChList[pSubGroupMinBusyTimeChIdxTable[i+j]].Priority;
 
 				/*swap in 3 scenarios:
@@ -2101,7 +3544,8 @@ static inline UCHAR SelectClearChannelBusyTime(
 					pSubGroupMinBusyTimeChIdxTable[i+j] = pSubGroupMinBusyTimeChIdxTable[i];
 					pSubGroupMinBusyTimeChIdxTable[i] = Temp2;
 				}
-			}
+			} else
+				break;
 		}
 	}
 
@@ -2133,6 +3577,7 @@ static inline UCHAR SelectClearChannelBusyTime(
 		wdev->auto_channel_cen_ch_2 = cen_ch_2;
 		wlan_config_set_cen_ch_2(wdev, cen_ch_2);
 		wlan_operate_set_cen_ch_2(wdev, cen_ch_2);
+
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
 				 "Rule 3 Channel Busy time value : Select Primary Channel %d\n", CandidateCh1);
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
@@ -2435,7 +3880,7 @@ static inline UCHAR FindBestPSC6GByGroupSorting(
 		/*ext_ch will not be considered in the following cases:
 		1.1st group and last group
 		2.BW = 160MHz*/
-		if (GroupIdx == 0 || GroupIdx == total_group_num - 1 || !acs_320M) {
+		if (!acs_320M) {
 			/*find the best channel in the group*/
 			if (lower_subgrp_max_ch_prio > upper_subgrp_max_ch_prio) {
 				group_max_chprio = lower_subgrp_max_ch_prio;
@@ -2505,6 +3950,494 @@ static inline UCHAR FindBestPSC6GByGroupSorting(
 	return CandidateCh;
 }
 
+static inline UCHAR FindIntlgntBestPSC6GByMaxMinGroupSorting(
+	IN PRTMP_ADAPTER pAd,
+	IN struct wifi_dev *wdev)
+{
+	AUTO_CH_CTRL *pAutoChCtrl;
+	PCHANNELINFO pChannelInfo;
+	UCHAR i, GroupIdx = 0;
+	UCHAR CandidateCh = FirstChannel(pAd, wdev);
+	UCHAR ext_ch = wlan_config_get_ext_cha(wdev);
+	struct eht_ch_layout *acs_psc_ch_groups = acs_psc_ch_160M_6G;
+	UCHAR total_group_num = ARRAY_SIZE(acs_psc_ch_160M_6G) - 1;
+	BOOLEAN acs_320M = FALSE;
+	AUTOCH_SEL_CTRL *pAutoChSelCtrl;
+	struct _ACS_CAND_CH_INFO work_ch_info = {0}, cand_ch_info = {0};
+
+	pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	if (pAutoChCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pAutoChCtrl is NULL.\n");
+		return CandidateCh;
+	}
+
+	pChannelInfo = pAutoChCtrl->pChannelInfo;
+	if (pChannelInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pChannelInfo is NULL.\n");
+		return CandidateCh;
+	}
+
+	pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pAutoChSelCtrl is NULL.\n");
+		return CandidateCh;
+	}
+
+	if (pAutoChSelCtrl->ChListNum > MAX_NUM_OF_CHANNELS) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "ChListNum is overrange.\n");
+		return CandidateCh;
+	}
+
+	if (pAutoChSelCtrl->ChListNum == 0) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			"ACS channel list is null\n");
+		return CandidateCh;
+	}
+
+#ifdef DOT11_EHT_BE
+	if (pAutoChSelCtrl->AutoChSelChList[0].Bw == BW_320) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE, "acs for psc 320M\n");
+		acs_psc_ch_groups = acs_psc_ch_320M_6G;
+		total_group_num = ARRAY_SIZE(acs_psc_ch_320M_6G) - 1;
+		acs_320M = TRUE;
+	}
+#endif
+
+	if (total_group_num == 0) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "total_group_num is 0.\n");
+		return CandidateCh;
+	}
+
+	IntlgntMaxMinCalEachChScore(pAd, TRUE);
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+	"====================================================================\n");
+	for (i = 0; i < pAutoChSelCtrl->ChListNum; i++) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+				"Channel= %d,  chIdx= %d, full cca time = %u, priority = %u, Score %ld\n",
+				pAutoChSelCtrl->AutoChSelChList[i].Channel,
+				i,
+				pChannelInfo->full_cca_time[i],
+				pAutoChSelCtrl->AutoChSelChList[i].Priority,
+				pAutoChSelCtrl->AutoChSelChList[i].Score);
+	}
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+	"====================================================================\n");
+
+	/*get working channel info*/
+	if (!GetWorkingChInfoForACS(wdev, pAutoChSelCtrl, &work_ch_info)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"get working channel info fail!!\n");
+		return CandidateCh;
+	}
+
+	for (GroupIdx = 0; GroupIdx < total_group_num; GroupIdx++) {
+		UCHAR low_ch, up_ch;
+		UCHAR low_ch_idx;
+		UCHAR high_ch_idx;
+		struct _ACS_CAND_CH_INFO upper_subgrp_ch_info = {0}, lower_subgrp_ch_info = {0};
+		struct _ACS_CAND_CH_INFO group_ch_info = {0};
+
+		low_ch = acs_psc_ch_groups[GroupIdx].ch_low_bnd;
+		up_ch = acs_psc_ch_groups[GroupIdx].ch_up_bnd;
+
+		for (low_ch_idx = 0; low_ch_idx < pAutoChSelCtrl->ChListNum; low_ch_idx++)
+			if (pAutoChSelCtrl->AutoChSelChList[low_ch_idx].Channel == low_ch)
+				break;
+
+		if (low_ch_idx == pAutoChSelCtrl->ChListNum) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"low_ch= %d is not found in ACS ch list\n", low_ch);
+			continue;
+		}
+
+		for (high_ch_idx = 0; high_ch_idx < pAutoChSelCtrl->ChListNum; high_ch_idx++)
+			if (pAutoChSelCtrl->AutoChSelChList[high_ch_idx].Channel == up_ch)
+				break;
+
+		if (high_ch_idx == pAutoChSelCtrl->ChListNum) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"up_ch= %d is not found in ACS ch list\n", up_ch);
+			continue;
+		}
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"low_ch= %d, low_ch_idx= %d\n", low_ch, low_ch_idx);
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"up_ch= %d, high_ch_idx= %d\n", up_ch, high_ch_idx);
+		if (acs_320M) {
+			if (high_ch_idx != low_ch_idx + 3) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"group:%d not supports 320M\n", GroupIdx);
+				continue;
+			}
+		} else if (high_ch_idx != low_ch_idx + 1) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			"group:%d not supports 160M\n", GroupIdx);
+			continue;
+		}
+
+		if (high_ch_idx >= MAX_NUM_OF_CHANNELS || low_ch_idx >= MAX_NUM_OF_CHANNELS) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			"group:%d 's idx[%d, %d] is over range\n", GroupIdx, low_ch_idx, high_ch_idx);
+			continue;
+		}
+
+		/*for 320MHz*/
+		if (acs_320M) {
+			/*find best channel in a ch group*/
+			lower_subgrp_ch_info.ch_group_start_idx = low_ch_idx;
+			lower_subgrp_ch_info.ch_group_end_idx = low_ch_idx + 1;
+			upper_subgrp_ch_info.ch_group_start_idx = low_ch_idx + 2;
+			upper_subgrp_ch_info.ch_group_end_idx = high_ch_idx;
+
+			if (!IntlgntMaxMinGetGroupInfo(pAutoChSelCtrl, &lower_subgrp_ch_info)) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"get lower subgrp info fail, skip this group.\n");
+				continue;
+			}
+			if (!IntlgntMaxMinGetGroupInfo(pAutoChSelCtrl, &upper_subgrp_ch_info)) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"get upper subgrp info fail, skip this group.\n");
+				continue;
+			}
+		} else {
+
+			lower_subgrp_ch_info.ch_group_start_idx = low_ch_idx;
+			lower_subgrp_ch_info.ch_group_end_idx = high_ch_idx;
+			if (!IntlgntMaxMinGetGroupInfo(pAutoChSelCtrl, &lower_subgrp_ch_info)) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"get lower subgrp info fail, skip this group.\n");
+				continue;
+			}
+		}
+
+		if (ext_ch == EXTCHA_ABOVE) {
+			group_ch_info.ch_group_min_score = lower_subgrp_ch_info.ch_group_min_score;
+			group_ch_info.ch_group_max_score = lower_subgrp_ch_info.ch_group_max_score;
+			group_ch_info.ch_group_start_idx = lower_subgrp_ch_info.ch_group_start_idx;
+			group_ch_info.ch_group_end_idx = lower_subgrp_ch_info.ch_group_end_idx;
+
+		} else {
+			group_ch_info.ch_group_min_score = upper_subgrp_ch_info.ch_group_min_score;
+			group_ch_info.ch_group_max_score = upper_subgrp_ch_info.ch_group_max_score;
+			group_ch_info.ch_group_start_idx = upper_subgrp_ch_info.ch_group_start_idx;
+			group_ch_info.ch_group_end_idx = upper_subgrp_ch_info.ch_group_end_idx;
+		}
+
+		/*record working ch group*/
+		if (work_ch_info.ch_indx >= group_ch_info.ch_group_start_idx
+			&& work_ch_info.ch_indx <= group_ch_info.ch_group_end_idx) {
+			work_ch_info.ch_group_start_idx = group_ch_info.ch_group_start_idx;
+			work_ch_info.ch_group_end_idx = group_ch_info.ch_group_end_idx;
+			work_ch_info.ch_group_min_score = group_ch_info.ch_group_min_score;
+		}
+
+		/*update best group*/
+		if (group_ch_info.ch_group_max_prio > cand_ch_info.ch_group_max_prio
+			&& IsPrioAbsoluteSupreme(pAutoChSelCtrl))
+			cand_ch_info = group_ch_info;
+		else if (cand_ch_info.ch_group_max_prio == group_ch_info.ch_group_max_prio
+				|| IsPrioAbsoluteSupreme(pAutoChSelCtrl) == FALSE) {
+			if (group_ch_info.ch_group_min_score > cand_ch_info.ch_group_min_score)
+				cand_ch_info = group_ch_info;
+			else if (cand_ch_info.ch_group_min_score == group_ch_info.ch_group_min_score
+					&& group_ch_info.ch_group_max_score > cand_ch_info.ch_group_max_score)
+				cand_ch_info = group_ch_info;
+		}
+
+	}
+
+	if (cand_ch_info.ch_group_end_idx < cand_ch_info.ch_group_start_idx) {
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"select best group fail!!\n");
+		return CandidateCh;
+	}
+
+	/*after considering obss num,
+	recalculate the scores for each channel within the group*/
+	IntlgntMaxMinCalEachChScoreWithObss(pAd);
+
+	/*select best channel*/
+	IntlgntMaxMinSelectBestCh(pAutoChSelCtrl,
+							&work_ch_info,
+							&cand_ch_info);
+
+	/*check switch threshold*/
+	if (!IsExceedThr(pAd->ApCfg.AcsCfg.ACSSwChThr,
+					work_ch_info.ch_group_min_score,
+					work_ch_info.ch_score,
+					cand_ch_info.ch_group_min_score,
+					cand_ch_info.ch_score))
+		cand_ch_info = work_ch_info;
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			" CandidateCh is: %d, best_ch_score is %lu\n",
+			 cand_ch_info.channel, cand_ch_info.ch_score);
+
+	return cand_ch_info.channel;
+}
+
+static inline UCHAR FindIntlgntBestPSC6GByAvgGroupSorting(
+	IN PRTMP_ADAPTER pAd,
+	IN struct wifi_dev *wdev)
+{
+	AUTO_CH_CTRL *pAutoChCtrl;
+	PCHANNELINFO pChannelInfo;
+	UCHAR i, GroupIdx, CandidateGroupIdx = 0, workGroupIdx = 0;
+	UCHAR CandidateCh = FirstChannel(pAd, wdev);
+	UCHAR ext_ch = wlan_config_get_ext_cha(wdev);
+	struct eht_ch_layout *acs_psc_ch_groups = acs_psc_ch_160M_6G;
+	UCHAR total_group_num = ARRAY_SIZE(acs_psc_ch_160M_6G) - 1;
+	BOOLEAN acs_320M = FALSE;
+	ULONG best_group_score = 0, best_ch_score = 0;
+	AUTOCH_SEL_CTRL *pAutoChSelCtrl;
+	UCHAR CandidateGroupNum = 0;
+	UCHAR work_ch = wlan_operate_get_prim_ch(wdev);
+	ULONG work_ch_group_score = 0, work_ch_score = 0;
+
+	pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	if (pAutoChCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pAutoChCtrl is NULL.\n");
+		return CandidateCh;
+	}
+
+	pChannelInfo = pAutoChCtrl->pChannelInfo;
+	if (pChannelInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pChannelInfo is NULL.\n");
+		return CandidateCh;
+	}
+
+	pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pAutoChSelCtrl is NULL.\n");
+		return CandidateCh;
+	}
+
+	if (pAutoChSelCtrl->ChListNum > MAX_NUM_OF_CHANNELS) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "ChListNum is overrange.\n");
+		return CandidateCh;
+	}
+
+	if (pAutoChSelCtrl->ChListNum == 0) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			"ACS channel list is null\n");
+		return CandidateCh;
+	}
+
+#ifdef DOT11_EHT_BE
+	if (pAutoChSelCtrl->AutoChSelChList[0].Bw == BW_320) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE, "acs for psc 320M\n");
+		acs_psc_ch_groups = acs_psc_ch_320M_6G;
+		total_group_num = ARRAY_SIZE(acs_psc_ch_320M_6G) - 1;
+		acs_320M = TRUE;
+	}
+#endif
+
+	if (total_group_num == 0) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "total_group_num is 0.\n");
+		return CandidateCh;
+	}
+
+	IntlgntAvgCalEachChScore(pAd, TRUE);
+
+	for (i = 0; i < pAutoChSelCtrl->ChListNum; i++) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+				"Channel= %d,  chIdx= %d, full cca time = %u, priority = %u\n",
+				pAutoChSelCtrl->AutoChSelChList[i].Channel,
+				i,
+				pChannelInfo->full_cca_time[i],
+				pAutoChSelCtrl->AutoChSelChList[i].Priority);
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+				"Score %ld\n", pAutoChSelCtrl->AutoChSelChList[i].Score);
+	}
+
+	for (GroupIdx = 0; GroupIdx < total_group_num; GroupIdx++) {
+		LONGLONG group_score_sum = 0;
+		UCHAR group_best_ch_idx = 0;
+		UCHAR low_ch, up_ch;
+		UCHAR low_ch_idx;
+		UCHAR high_ch_idx;
+		UCHAR lower_subgrp_best_ch_idx, upper_subgrp_best_ch_idx;
+		LONG group_avg_score = 0;
+		BOOLEAN is_work_group = FALSE;
+		BOOLEAN work_ch_in_upper_subgrp = FALSE, work_ch_in_lower_subgrp = FALSE;
+
+		low_ch = acs_psc_ch_groups[GroupIdx].ch_low_bnd;
+		up_ch = acs_psc_ch_groups[GroupIdx].ch_up_bnd;
+
+		for (low_ch_idx = 0; low_ch_idx < pAutoChSelCtrl->ChListNum; low_ch_idx++)
+			if (pAutoChSelCtrl->AutoChSelChList[low_ch_idx].Channel == low_ch)
+				break;
+
+		if (low_ch_idx == pAutoChSelCtrl->ChListNum) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"low_ch= %d is not found in ACS ch list\n", low_ch);
+			continue;
+		}
+
+		for (high_ch_idx = 0; high_ch_idx < pAutoChSelCtrl->ChListNum; high_ch_idx++)
+			if (pAutoChSelCtrl->AutoChSelChList[high_ch_idx].Channel == up_ch)
+				break;
+
+		if (high_ch_idx == pAutoChSelCtrl->ChListNum) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"up_ch= %d is not found in ACS ch list\n", up_ch);
+			continue;
+		}
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"low_ch= %d, low_ch_idx= %d\n", low_ch, low_ch_idx);
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"up_ch= %d, high_ch_idx= %d\n", up_ch, high_ch_idx);
+		if (acs_320M) {
+			if (high_ch_idx != low_ch_idx + 3) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"group:%d not supports 320M\n", GroupIdx);
+				continue;
+			}
+		} else if (high_ch_idx != low_ch_idx + 1) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			"group:%d not supports 160M\n", GroupIdx);
+			continue;
+		}
+
+		if (high_ch_idx >= MAX_NUM_OF_CHANNELS || low_ch_idx >= MAX_NUM_OF_CHANNELS) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+			"group:%d 's idx[%d, %d] is over range\n", GroupIdx, low_ch_idx, high_ch_idx);
+			continue;
+		}
+
+		lower_subgrp_best_ch_idx = low_ch_idx;
+		upper_subgrp_best_ch_idx = high_ch_idx;
+		/*1.find the avg score in a PSC group
+		2.Record the best channel index
+		of upper and lower subgroups*/
+		/*for 320MHz*/
+		if (acs_320M) {
+
+			for (i = low_ch_idx; i <= high_ch_idx; i++) {
+				group_score_sum += pAutoChSelCtrl->AutoChSelChList[i].Score;
+
+				/*lower subgroup*/
+				if (i < low_ch_idx + 2) {
+					if (pAutoChSelCtrl->AutoChSelChList[lower_subgrp_best_ch_idx].Score
+						< pAutoChSelCtrl->AutoChSelChList[i].Score)
+						lower_subgrp_best_ch_idx = i;
+
+					/*check if is work channel group*/
+					if (pAutoChSelCtrl->AutoChSelChList[i].Channel == work_ch) {
+						work_ch_score = pAutoChSelCtrl->AutoChSelChList[i].Score;
+						work_ch_in_lower_subgrp = TRUE;
+					}
+
+					/*upper subgroup*/
+				} else {
+					if (pAutoChSelCtrl->AutoChSelChList[upper_subgrp_best_ch_idx].Score
+						< pAutoChSelCtrl->AutoChSelChList[i].Score)
+						upper_subgrp_best_ch_idx = i;
+
+					/*check if is work channel group*/
+					if (pAutoChSelCtrl->AutoChSelChList[i].Channel == work_ch) {
+						work_ch_score = pAutoChSelCtrl->AutoChSelChList[i].Score;
+						work_ch_in_upper_subgrp = TRUE;
+					}
+				}
+			}
+		/*for 160MHz*/
+		} else {
+			for (i = low_ch_idx; i <= high_ch_idx; i++)
+				group_score_sum += pAutoChSelCtrl->AutoChSelChList[i].Score;
+
+			/*check if is work channel group*/
+				if (pAutoChSelCtrl->AutoChSelChList[i].Channel == work_ch) {
+					work_ch_score = pAutoChSelCtrl->AutoChSelChList[i].Score;
+					work_ch_in_upper_subgrp = TRUE;
+				}
+		}
+
+		/*get best channel's index*/
+		/*ext_ch will not be considered in the following cases:
+		1.1st group and last group
+		2.BW = 160MHz*/
+		if (!acs_320M) {
+			/*find the best channel in the group*/
+			if (pAutoChSelCtrl->AutoChSelChList[lower_subgrp_best_ch_idx].Score
+				> pAutoChSelCtrl->AutoChSelChList[upper_subgrp_best_ch_idx].Score)
+				group_best_ch_idx = lower_subgrp_best_ch_idx;
+
+			else
+				group_best_ch_idx = upper_subgrp_best_ch_idx;
+
+			is_work_group = work_ch_in_upper_subgrp || work_ch_in_lower_subgrp;
+
+			/*for other cases, consider ext_ch*/
+		} else {
+			if (ext_ch == EXTCHA_ABOVE) {
+				group_best_ch_idx = lower_subgrp_best_ch_idx;
+				is_work_group = work_ch_in_lower_subgrp;
+			} else {
+				group_best_ch_idx = upper_subgrp_best_ch_idx;
+				is_work_group = work_ch_in_upper_subgrp;
+			}
+		}
+
+		if (group_best_ch_idx >= pAutoChSelCtrl->ChListNum) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"group_best_ch_idx:%d is out of range\n", group_best_ch_idx);
+			continue;
+		}
+
+		group_avg_score = group_score_sum / (high_ch_idx - low_ch_idx + 1);
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"Avg score in group:%d is %ld\n",
+				GroupIdx, group_avg_score);
+
+		CandidateGroupNum++;
+
+		if (is_work_group) {
+			workGroupIdx = GroupIdx;
+			work_ch_group_score = group_avg_score;
+		}
+
+		/*find max group_avg_score in all groups*/
+		if (group_avg_score > best_group_score) {
+
+			best_group_score = group_avg_score;
+			CandidateGroupIdx = GroupIdx;
+			CandidateCh = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Channel;
+			best_ch_score = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Score;
+
+		} else if (group_avg_score == best_group_score
+					&& pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Score
+					> best_ch_score) {
+
+			CandidateGroupIdx = GroupIdx;
+			CandidateCh = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Channel;
+			best_ch_score = pAutoChSelCtrl->AutoChSelChList[group_best_ch_idx].Score;
+		}
+	}
+
+	/*check switch threshold*/
+	if (!IsExceedThr(pAd->ApCfg.AcsCfg.ACSSwChThr,
+					work_ch_group_score, work_ch_score,
+					best_group_score, best_ch_score)) {
+		best_group_score = work_ch_group_score;
+		CandidateCh = work_ch;
+		best_ch_score = work_ch_score;
+		CandidateGroupIdx = workGroupIdx;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"CandidateGroupIdx is:%d, and CandidateCh is: %d, best_ch_score is %lu\n",
+			CandidateGroupIdx, CandidateCh, best_ch_score);
+
+	return CandidateCh;
+}
+
 static inline UCHAR FindBestPSC6G(
 	IN PRTMP_ADAPTER pAd,
 	IN struct wifi_dev *wdev)
@@ -2548,6 +4481,126 @@ static inline UCHAR FindBestPSC6G(
 	return best_channel;
 }
 
+#define SWITCH_THR_NOT_CMPARE_CH_GROUP	0x01
+
+static inline UCHAR FindBestIntlgntPSC6GMaxMin(
+	IN PRTMP_ADAPTER pAd,
+	IN struct wifi_dev *wdev)
+{
+	UINT32 i = 0;
+	UINT32 max_score = 0;
+	UCHAR best_channel = FirstChannel(pAd, wdev);
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	UCHAR work_ch = wlan_operate_get_prim_ch(wdev);
+	ULONG work_ch_score = 0;
+
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pAutoChSelCtrl is NULL.\n");
+		return best_channel;
+	}
+
+	IntlgntMaxMinCalEachChScore(pAd, TRUE);
+	IntlgntMaxMinCalEachChScoreWithObss(pAd);
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+	"====================================================================\n");
+	for (i = 0; i < pAutoChSelCtrl->ChListNum; i++) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+				"Channel %d : full cca time = %u, Skip Channel = %s, Priority = %u, Score=%lu\n",
+				pAutoChSelCtrl->AutoChSelChList[i].Channel,
+				pAutoChCtrl->pChannelInfo->full_cca_time[i],
+				(pAutoChSelCtrl->AutoChSelChList[i].SkipChannel == TRUE)
+				? "TRUE" : "FALSE",
+				pAutoChSelCtrl->AutoChSelChList[i].Priority,
+				pAutoChSelCtrl->AutoChSelChList[i].Score);
+	}
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+	"====================================================================\n");
+
+	/*we get the best_channel from all PSC channel list*/
+	/*the best_channel has the min full cca busytime*/
+	for (i = 0; i < pAutoChSelCtrl->ChListNum; i++) {
+		if (pAutoChSelCtrl->AutoChSelChList[i].SkipChannel == TRUE)
+			continue;
+
+		if (pAutoChSelCtrl->AutoChSelChList[i].Score > max_score) {
+
+			max_score = pAutoChSelCtrl->AutoChSelChList[i].Score;
+			best_channel = pAutoChSelCtrl->AutoChSelChList[i].Channel;
+		}
+
+		/*record work ch*/
+		if (pAutoChSelCtrl->AutoChSelChList[i].Channel == work_ch)
+			work_ch_score = pAutoChSelCtrl->AutoChSelChList[i].Score;
+	}
+
+	/*check switch threshold*/
+	if (!IsExceedThr(pAd->ApCfg.AcsCfg.ACSSwChThr,
+					SWITCH_THR_NOT_CMPARE_CH_GROUP, work_ch_score,
+					SWITCH_THR_NOT_CMPARE_CH_GROUP, max_score))
+		best_channel = work_ch;
+
+	return best_channel;
+}
+
+static inline UCHAR FindIntlgntBestPSC6GAvg(
+	IN PRTMP_ADAPTER pAd,
+	IN struct wifi_dev *wdev)
+{
+	UINT32 i = 0;
+	UINT32 max_score = 0;
+	UCHAR best_channel = FirstChannel(pAd, wdev);
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	UCHAR work_ch = wlan_operate_get_prim_ch(wdev);
+	ULONG work_ch_score = 0;
+
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pAutoChSelCtrl is NULL.\n");
+		return best_channel;
+	}
+
+	IntlgntAvgCalEachChScore(pAd, TRUE);
+
+	for (i = 0; i < pAutoChSelCtrl->ChListNum; i++) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+				"Channel %d : full cca time = %u, Skip Channel = %s, Priority = %u\n",
+				pAutoChSelCtrl->AutoChSelChList[i].Channel,
+				pAutoChCtrl->pChannelInfo->full_cca_time[i],
+				(pAutoChSelCtrl->AutoChSelChList[i].SkipChannel == TRUE)
+				? "TRUE" : "FALSE",
+				pAutoChSelCtrl->AutoChSelChList[i].Priority);
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"Score %ld\n", pAutoChSelCtrl->AutoChSelChList[i].Score);
+	}
+
+	/*we get the best_channel from all PSC channel list*/
+	/*the best_channel has the min full cca busytime*/
+	for (i = 0; i < pAutoChSelCtrl->ChListNum; i++) {
+		if (pAutoChSelCtrl->AutoChSelChList[i].SkipChannel == TRUE)
+			continue;
+
+		if (pAutoChSelCtrl->AutoChSelChList[i].Score > max_score) {
+
+			max_score = pAutoChSelCtrl->AutoChSelChList[i].Score;
+			best_channel = pAutoChSelCtrl->AutoChSelChList[i].Channel;
+		}
+
+		/*record work ch*/
+		if (pAutoChSelCtrl->AutoChSelChList[i].Channel == work_ch)
+			work_ch_score = pAutoChSelCtrl->AutoChSelChList[i].Score;
+	}
+
+	/*check switch threshold*/
+	if (!IsExceedThr(pAd->ApCfg.AcsCfg.ACSSwChThr,
+					SWITCH_THR_NOT_CMPARE_CH_GROUP, work_ch_score,
+					SWITCH_THR_NOT_CMPARE_CH_GROUP, max_score))
+		best_channel = work_ch;
+
+	return best_channel;
+}
+
 static inline UCHAR SelectClearChannelForPSC6G(
 	IN PRTMP_ADAPTER pAd,
 	IN struct wifi_dev *wdev)
@@ -2584,6 +4637,90 @@ static inline UCHAR SelectClearChannelForPSC6G(
 		best_ch = FindBestPSC6G(pAd, wdev);
 	else
 		best_ch = FindBestPSC6GByGroupSorting(pAd, wdev);
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"choose best 6G PSC ch: %d\n", best_ch);
+	return best_ch;
+}
+
+static inline UCHAR SelectClearChannelIntlgntMaxMinForPSC6G(
+	IN PRTMP_ADAPTER pAd,
+	IN struct wifi_dev *wdev)
+{
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	UCHAR bw = BW_20;
+	UCHAR ch_band = wlan_config_get_ch_band(wdev);
+	UCHAR best_ch = FirstChannel(pAd, wdev);
+	AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pAutoChSelCtrl is NULL.\n");
+		return best_ch;
+	}
+
+	if (ch_band != WIFI_CH_BAND_6G) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			 "ch_band=%d, not 6G BAND, return\n", ch_band);
+		return best_ch;
+	}
+
+
+	if (pAutoChSelCtrl->ChListNum == 0) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			"ACS channel list is null\n");
+		return best_ch;
+	}
+
+	bw = pAutoChSelCtrl->AutoChSelChList[0].Bw;
+
+	/*when bw <= 80M, we choose the PSC ch with min full_cca busytime*/
+	/*when bw > 80M, we need choose the best via PSC ch groups sorting*/
+	if (bw <= BW_80)
+		best_ch = FindBestIntlgntPSC6GMaxMin(pAd, wdev);
+	else
+		best_ch = FindIntlgntBestPSC6GByMaxMinGroupSorting(pAd, wdev);
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"choose best 6G PSC ch: %d\n", best_ch);
+	return best_ch;
+}
+
+static inline UCHAR SelectClearChannelIntlgntAvgForPSC6G(
+	IN PRTMP_ADAPTER pAd,
+	IN struct wifi_dev *wdev)
+{
+	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	UCHAR bw = BW_20;
+	UCHAR ch_band = wlan_config_get_ch_band(wdev);
+	UCHAR best_ch = FirstChannel(pAd, wdev);
+	AUTOCH_SEL_CTRL *pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "pAutoChSelCtrl is NULL.\n");
+		return best_ch;
+	}
+
+	if (ch_band != WIFI_CH_BAND_6G) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			 "ch_band=%d, not 6G BAND, return\n", ch_band);
+		return best_ch;
+	}
+
+
+	if (pAutoChSelCtrl->ChListNum == 0) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			"ACS channel list is null\n");
+		return best_ch;
+	}
+
+	bw = pAutoChSelCtrl->AutoChSelChList[0].Bw;
+
+	/*when bw <= 80M, we choose the PSC ch with min full_cca busytime*/
+	/*when bw > 80M, we need choose the best via PSC ch groups sorting*/
+	if (bw <= BW_80)
+		best_ch = FindIntlgntBestPSC6GAvg(pAd, wdev);
+	else
+		best_ch = FindIntlgntBestPSC6GByAvgGroupSorting(pAd, wdev);
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
 			"choose best 6G PSC ch: %d\n", best_ch);
@@ -2656,6 +4793,24 @@ UCHAR SelectBestChannel(RTMP_ADAPTER *pAd, ChannelSel_Alg Alg, struct wifi_dev *
 #endif
 			ch = SelectClearChannelBusyTime(pAd, pwdev);
 #endif
+		break;
+
+	case ChannelAlgIntlgntMaxMin:
+#ifdef CONFIG_6G_SUPPORT
+		if (pAutoChCtrl->AutoChSelCtrl.PSC_ACS)
+			ch = SelectClearChannelIntlgntMaxMinForPSC6G(pAd, pwdev);
+		else
+#endif
+			ch = SelectClearChannelIntlgntMaxMin(pAd, pwdev);
+		break;
+
+	case ChannelAlgIntlgntAvg:
+#ifdef CONFIG_6G_SUPPORT
+		if (pAutoChCtrl->AutoChSelCtrl.PSC_ACS)
+			ch = SelectClearChannelIntlgntAvgForPSC6G(pAd, pwdev);
+		else
+#endif
+			ch = SelectClearChannelIntlgntAvg(pAd, pwdev);
 		break;
 
 	default:
@@ -2938,6 +5093,29 @@ VOID AutoChSelBuildChannelList(
 		AutoChSelBuildChannelListFor2G(pAd, pwdev);
 	}
 }
+
+static VOID AddChannelToAutoSelectList(
+	IN AUTO_CH_CTRL * pAutoChCtrl,
+	IN AUTOCH_SEL_CH_LIST * pACSChList,
+	IN INT ChIdx,
+	IN INT * pChListNum)
+{
+	if (*pChListNum < 0 || *pChListNum >= (MAX_NUM_OF_CHANNELS + 1)) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			"Invalid channel list number: %d.\n", *pChListNum);
+		return;
+	}
+
+	pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[*pChListNum].Channel = pACSChList[ChIdx].Channel;
+	pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[*pChListNum].Bw = pACSChList[ChIdx].Bw;
+	pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[*pChListNum].BwCap = pACSChList[ChIdx].BwCap;
+	pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[*pChListNum].CentralChannel = pACSChList[ChIdx].CentralChannel;
+	pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[*pChListNum].SkipChannel = pACSChList[ChIdx].SkipChannel;
+	pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[*pChListNum].Flags = pACSChList[ChIdx].Flags;
+	pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[*pChListNum].Priority = pACSChList[ChIdx].Priority;
+	(*pChListNum)++;
+}
+
 /*
    ==========================================================================
    Description:
@@ -3003,59 +5181,71 @@ VOID AutoChSelBuildChannelListFor2G(
 	}
 
 	for (ChIdx = 0; ChIdx < pAutoChCtrl->AutoChSelCtrl.ChListNum; ChIdx++) {
-		if ((pACSChList[ChIdx].SkipChannel == TRUE) || (pACSChList[ChIdx].BwCap == FALSE || pACSChList[ChIdx].Priority == 0))
+		if ((pACSChList[ChIdx].SkipChannel == TRUE) || (pACSChList[ChIdx].BwCap == FALSE || pACSChList[ChIdx].Priority == 0)
+#ifdef WIFI_MD_COEX_SUPPORT
+			|| (!IsChannelSafe(pAd, pACSChList[ChIdx].Channel))
+#endif
+			)
 			continue;
-		else {
-			pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Channel = pACSChList[ChIdx].Channel;
-			pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Bw = pACSChList[ChIdx].Bw;
-			pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].BwCap = pACSChList[ChIdx].BwCap;
-			pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].CentralChannel = pACSChList[ChIdx].CentralChannel;
-			pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].SkipChannel = pACSChList[ChIdx].SkipChannel;
-			pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Flags = pACSChList[ChIdx].Flags;
-			pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Priority = pACSChList[ChIdx].Priority;
-			ChListNum++;
+		else
+			AddChannelToAutoSelectList(pAutoChCtrl, pACSChList, ChIdx, &ChListNum);
+
+	}
+
+#ifdef WIFI_MD_COEX_SUPPORT
+	/* Include pwr_back_off channels*/
+	if (!ChListNum) {
+		for (ChIdx = 0; ChIdx < pAutoChCtrl->AutoChSelCtrl.ChListNum; ChIdx++) {
+			if ((pACSChList[ChIdx].SkipChannel == TRUE) || (pACSChList[ChIdx].BwCap == FALSE || pACSChList[ChIdx].Priority == 0)
+					|| (!IsPwrChannelSafe(pAd, pACSChList[ChIdx].Channel) && (!IsChannelSafe(pAd, pACSChList[ChIdx].Channel)))
+				)
+				continue;
+			else
+				AddChannelToAutoSelectList(pAutoChCtrl, pACSChList, ChIdx, &ChListNum);
 		}
 	}
+	/* Include unsafe channel or pwr_back_off channels*/
+	if (!ChListNum) {
+		for (ChIdx = 0; ChIdx < pAutoChCtrl->AutoChSelCtrl.ChListNum; ChIdx++) {
+			if ((pACSChList[ChIdx].SkipChannel == TRUE) || (pACSChList[ChIdx].BwCap == FALSE || pACSChList[ChIdx].Priority == 0))
+				continue;
+			else
+				AddChannelToAutoSelectList(pAutoChCtrl, pACSChList, ChIdx, &ChListNum);
+		}
+	}
+#endif
+
 #ifdef OCE_SUPPORT
 
 		if (IS_OCE_ENABLE(pwdev)) {
 			ChListNum = 0;
 			for (ChIdx = 0; ChIdx < pAutoChCtrl->AutoChSelCtrl.ChListNum; ChIdx++) {
-				if (pACSChList[ChIdx].Channel != 1 && pACSChList[ChIdx].Channel != 6 &&
+				if ((pACSChList[ChIdx].Channel != 1 && pACSChList[ChIdx].Channel != 6 &&
 					pACSChList[ChIdx].Channel != 11)
+#ifdef WIFI_MD_COEX_SUPPORT
+					|| (!IsChannelSafe(pAd, pACSChList[ChIdx].Channel))
+#endif
+					)
 					continue;
-				else {
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Channel =
-						pACSChList[ChIdx].Channel;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Bw =
-						pACSChList[ChIdx].Bw;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].BwCap = TRUE;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].CentralChannel =
-						pACSChList[ChIdx].CentralChannel;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].SkipChannel =
-						pACSChList[ChIdx].SkipChannel;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Flags =
-						pACSChList[ChIdx].Flags;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Priority =
-						pACSChList[ChIdx].Priority;
-					ChListNum++;
+				else
+					AddChannelToAutoSelectList(pAutoChCtrl, pACSChList, ChIdx, &ChListNum);
+			}
+#ifdef WIFI_MD_COEX_SUPPORT
+			/* Include pwr_back_off channels*/
+			if (ChListNum == 0) {
+				for (ChIdx = 0; ChIdx < pAutoChCtrl->AutoChSelCtrl.ChListNum; ChIdx++) {
+					if ((pACSChList[ChIdx].Channel != 1 && pACSChList[ChIdx].Channel != 6 &&
+						pACSChList[ChIdx].Channel != 11)
+						|| (!IsPwrChannelSafe(pAd, pACSChList[ChIdx].Channel) && !IsChannelSafe(pAd, pACSChList[ChIdx].Channel)))
+						continue;
+					else
+						AddChannelToAutoSelectList(pAutoChCtrl, pACSChList, ChIdx, &ChListNum);
 				}
 			}
+#endif
 			if (ChListNum == 0) {
-				for (ChIdx = 1; ChIdx <= 11; ChIdx += 5) {
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Channel =
-						pACSChList[ChIdx].Channel;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Bw = pACSChList[ChIdx].Bw;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].BwCap = pACSChList[ChIdx].BwCap;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].CentralChannel =
-						pACSChList[ChIdx].CentralChannel;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].SkipChannel =
-						pACSChList[ChIdx].SkipChannel;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Flags = pACSChList[ChIdx].Flags;
-					pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChListNum].Priority =
-						pACSChList[ChIdx].Priority;
-					ChListNum++;
-				}
+				for (ChIdx = 1; ChIdx <= 11; ChIdx += 5)
+					AddChannelToAutoSelectList(pAutoChCtrl, pACSChList, ChIdx, &ChListNum);
 			}
 		}
 #endif /* OCE_SUPPORT */
@@ -3133,13 +5323,21 @@ VOID build_acs_scan_ch_list_by_bw(
 		ChListNum56G++;
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN, "ChListNum56G = %d\n", ChListNum56G);
+	if (ChListNum56G == 0) {
+		pAutoChCtrl->AutoChSelCtrl.ChListNum = 0;
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			"ChListNum56G = 0, can't find any channel available!!!!!\n");
+		return;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+		"ChListNum56G = %d\n", ChListNum56G);
 
 	/* Build ACS channel list */
 	for (ChIdx = 0; ChIdx < ChListNum56G; ChIdx++) {
 		if (bw == BW_20
 #ifdef CONFIG_6G_AFC_SUPPORT
-			&& afc_check_valid_channel_by_bw(pAd, pACSChList[ChIdx].Channel, BW_20)
+			  && afc_check_valid_channel_by_bw(pAd, pACSChList[ChIdx].Channel, BW_20)
 #endif
 		) {
 			pACSChList[ChIdx].Bw = BW_20;
@@ -3203,13 +5401,18 @@ VOID build_acs_scan_ch_list_by_bw(
 #ifdef DOT11_EHT_BE
 		else if (bw == BW_320
 #ifdef CONFIG_6G_AFC_SUPPORT
-			&& afc_check_valid_channel_by_bw(pAd, pACSChList[ChIdx].Channel, BW_320)
+			 && afc_check_valid_channel_by_bw(pAd, pACSChList[ChIdx].Channel, BW_320)
 #endif
 		) {
 			for (idx = 0; idx < ch_layout_size[2]; idx++) {
 				if ((ChIdx + 15) < ChListNum56G
 					&& pACSChList[ChIdx].Channel == eht_ch_320M[idx].ch_low_bnd
-					&& pACSChList[ChIdx+15].Channel == eht_ch_320M[idx].ch_up_bnd) {
+					&& pACSChList[ChIdx+15].Channel == eht_ch_320M[idx].ch_up_bnd
+#ifdef CONFIG_6G_AFC_SUPPORT
+					&& afc_check_valid_channel_320BW(pAd, eht_ch_320M[idx].ch_low_bnd,
+							eht_ch_320M[idx].ch_up_bnd)
+#endif
+				) {
 					CentralChannel = eht_cent_ch_freq(pwdev, pACSChList[ChIdx].Channel, EHT_BW_320, ucChBand);
 					update_channel_bw_by_group(pACSChList, ChIdx, 16, BW_320, CentralChannel);
 					break;
@@ -3259,10 +5462,13 @@ VOID build_acs_scan_ch_list_by_bw(
 
 	/*if the ACS max channel priority is lower than
 	the basic channel list's max priority*/
-	if (CurMaxChPrio < pAutoChCtrl->AutoChSelCtrl.MaxChPriority)
+	if (CurMaxChPrio < pAutoChCtrl->AutoChSelCtrl.MaxChPriority
+		&& (pAd->ApCfg.AutoChannelAlg == ChannelAlgBusyTime
+			|| (pAd->ApCfg.AutoChannelAlg == ChannelAlgIntlgntMaxMin
+				&& IsPrioAbsoluteSupreme(&pAutoChCtrl->AutoChSelCtrl))))
 		ChListNum = 0;
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE, "ChListNum(%d).\n", ChListNum);
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO, "ChListNum(%d).\n", ChListNum);
 
 /*when the acs channellist is null, the ACS channel list is re-build with reduced BandWidth*/
 	if (ChListNum == 0) {
@@ -3281,19 +5487,32 @@ VOID build_acs_scan_ch_list_by_bw(
 			build_acs_scan_ch_list_by_bw(pAd, pwdev, ucChBand, pACSChList, BW_20);
 
 		/*if can't build list in 20MHz, check whether is caused by chprio*/
-		else if (CurMaxChPrio < pAutoChCtrl->AutoChSelCtrl.MaxChPriority) {
+		else if (CurMaxChPrio < pAutoChCtrl->AutoChSelCtrl.MaxChPriority
+				&& pAd->ApCfg.AutoChannelAlg == ChannelAlgBusyTime) {
 
-			/*lower the chprio and then rebuild it*/
-			pAutoChCtrl->AutoChSelCtrl.MaxChPriority--;
-			build_acs_scan_ch_list_by_bw(pAd, pwdev, ucChBand, pACSChList, ACS_final_bw);
+				/*lower the chprio and then rebuild it*/
+			if (pAutoChCtrl->AutoChSelCtrl.MaxChPriority > 1
+				&& pAutoChCtrl->AutoChSelCtrl.MaxChPriority <= CHAN_PRIO_MAXIMUM) {
 
+				pAutoChCtrl->AutoChSelCtrl.MaxChPriority--;
+				build_acs_scan_ch_list_by_bw(pAd, pwdev, ucChBand, pACSChList, ACS_final_bw);
+
+			} else {
+
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				"can't find any channel available!!!\n");
+				pAutoChCtrl->AutoChSelCtrl.ChListNum = 0;
+				return;
+			}
 			/*if it is not caused by chprio, notify user*/
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE, "The BW(%d) is wrong!!\n", bw);
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN, "The BW(%d) is wrong!!\n", bw);
+			pAutoChCtrl->AutoChSelCtrl.ChListNum = 0;
+			return;
 		}
 	} else {
 		pAutoChCtrl->AutoChSelCtrl.ChListNum = ChListNum;
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE, "ACSChListNum = %d, ACSChBW = %d\n", ChListNum, bw);
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO, "ACSChListNum = %d, ACSChBW = %d\n", ChListNum, bw);
 	}
 }
 
@@ -3318,13 +5537,11 @@ VOID AutoChSelBuildChannelListFor56G(
 	UCHAR bw = BW_20;
 	UCHAR cfg_ht_bw = wlan_config_get_ht_bw(pwdev);
 	UCHAR cfg_vht_bw = wlan_config_get_vht_bw(pwdev);
-	UCHAR cfg_eht_bw = EHT_BW_MAX;
+#ifdef DOT11_EHT_BE
+	UCHAR cfg_eht_bw = wlan_config_get_eht_bw(pwdev);
+#endif
 	CHANNEL_CTRL * pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
-
-#ifdef DOT11_EHT_BE
-		cfg_eht_bw = wlan_config_get_eht_bw(pwdev);
-#endif
 
 	if (!pChCtrl) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "can't find pChCtrl !\n");
@@ -3336,7 +5553,9 @@ VOID AutoChSelBuildChannelListFor56G(
 		afc_get_available_bw(pAd, &cfg_vht_bw, &cfg_ht_bw, &cfg_eht_bw);
 #endif
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO, "cfg_ht_bw = %d, cfg_vht_bw = %d, cfg_eht_bw = %d\n", cfg_ht_bw, cfg_vht_bw, cfg_eht_bw);
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+		"cfg_ht_bw = %d, cfg_vht_bw = %d, cfg_eht_bw = %d\n",
+		cfg_ht_bw, cfg_vht_bw, cfg_eht_bw);
 
 	/* Initialize local ACS channel list*/
 	os_alloc_mem(NULL, (UCHAR **)&pACSChList, (MAX_NUM_OF_CHANNELS+1) * sizeof(AUTOCH_SEL_CH_LIST));
@@ -3374,7 +5593,7 @@ VOID AutoChSelBuildChannelListFor56G(
 	/*update the max channel priority that ACS should select
 	and record the current bw*/
 	pAutoChCtrl->AutoChSelCtrl.MaxChPriority = GetMaxChannelPriority(pAd);
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
 		"acs_max_prio(%d), ch_max_prio(%d)\n",
 		pAutoChCtrl->AutoChSelCtrl.MaxChPriority, GetMaxChannelPriority(pAd));
 	ACS_final_bw = bw;
@@ -3480,6 +5699,52 @@ VOID ChannelInfoResetNew(
 	}
 }
 #endif
+BOOLEAN is_same_band(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *pwdev)
+{
+	switch (wlan_config_get_ch_band(pwdev)) {
+	case CMD_CH_BAND_24G:
+		if (pAd->BandSel == BAND_SELECT_BAND_2G)
+			return TRUE;
+		else
+			return FALSE;
+	case CMD_CH_BAND_5G:
+		if (pAd->BandSel == BAND_SELECT_BAND_5G
+			|| pAd->BandSel == BAND_SELECT_BAND_5G_LOW
+			|| pAd->BandSel == BAND_SELECT_BAND_5G_HIGH) {
+			return TRUE;
+		} else {
+			return FALSE;
+		}
+	case CMD_CH_BAND_6G:
+		if (pAd->BandSel == BAND_SELECT_BAND_6G
+		|| pAd->BandSel == BAND_SELECT_BAND_6G_LOW
+		|| pAd->BandSel == BAND_SELECT_BAND_6G_HIGH)
+			return TRUE;
+		else
+			return FALSE;
+	default:
+		return FALSE;
+	}
+	return FALSE;
+}
+static BOOLEAN is_connect_sta(RTMP_ADAPTER *pAd)
+{
+	UINT16 i;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+
+	if (pAd->MacTab->Size != 0) {
+		for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
+			pEntry = entry_get(pAd, i);
+			if ((pEntry->wdev != NULL) && (IS_ENTRY_CLIENT(pEntry))
+				&& is_same_band(pAd, pEntry->wdev))
+				return TRUE;
+		}
+	}
+
+	return FALSE;
+}
 
 /*
 	==========================================================================
@@ -3534,14 +5799,23 @@ VOID AutoChSelScanNextChannel(
 
 #else
 #ifdef CONFIG_6G_SUPPORT
-		if (pAutoChCtrl->AutoChSelCtrl.PSC_ACS)
-			NewCh = SelectClearChannelForPSC6G(pAd, pwdev);
-		else
+		if (pAutoChCtrl->AutoChSelCtrl.PSC_ACS) {
+			if (pAd->ApCfg.AutoChannelAlg == ChannelAlgIntlgntMaxMin)
+				NewCh = SelectClearChannelIntlgntMaxMinForPSC6G(pAd, pwdev);
+			else if (pAd->ApCfg.AutoChannelAlg == ChannelAlgIntlgntAvg)
+				NewCh = SelectClearChannelIntlgntAvgForPSC6G(pAd, pwdev);
+			else
+				NewCh = SelectClearChannelForPSC6G(pAd, pwdev);
+		} else
 #endif
 			if (pAd->ApCfg.AutoChannelAlg == ChannelAlgApCnt)
 				NewCh = SelectClearChannelApCnt(pAd, pwdev);
-			else
+			else if (pAd->ApCfg.AutoChannelAlg == ChannelAlgBusyTime)
 				NewCh = SelectClearChannelBusyTime(pAd, pwdev);
+			else if (pAd->ApCfg.AutoChannelAlg == ChannelAlgIntlgntAvg)
+				NewCh = SelectClearChannelIntlgntAvg(pAd, pwdev);
+			else
+				NewCh = SelectClearChannelIntlgntMaxMin(pAd, pwdev);
 #endif
 
 		if (!pAd->ApCfg.auto_ch_score_flag)
@@ -3565,6 +5839,9 @@ VOID AutoChSelScanNextChannel(
 		if (!pAd->ApCfg.auto_ch_score_flag)
 		{
 			if (NewCh != pwdev->channel) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+					"<%s>:The WLAN channel is being dynamically switched from channel %d to channel %d\n",
+					get_band_str(wlan_config_get_ch_band(pwdev)), pwdev->channel, NewCh);
 				ret = rtmp_set_channel(pAd, pwdev, NewCh);
 			    if (!ret) {
 					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
@@ -3591,9 +5868,11 @@ VOID AutoChSelScanNextChannel(
 		pAutoChCtrl->AutoChSelCtrl.ACSChStat = ACS_CH_STATE_SELECTED;
 		/* Update current state from listen state to idle. */
 		if (pAd->ApCfg.set_ch_async_flag == FALSE) {
+			UCHAR owner = GetCurrentChannelOpOwner(pAd, pwdev);
+
 			pAutoChCtrl->AutoChSelCtrl.AutoChScanStatMachine.CurrState = AUTO_CH_SEL_SCAN_IDLE;
-			if (pAd->ApCfg.iwpriv_event_flag)
-				RTMP_OS_COMPLETE(&pAd->ApCfg.set_ch_aync_done);
+			if (owner == CH_OP_OWNER_ACS)
+				ReleaseChannelOpCharge(pAd, pwdev, owner);
 		}
 		pAd->ApCfg.auto_ch_score_flag = FALSE;
 		/* Enable MibBucket after ACS done */
@@ -3612,6 +5891,16 @@ VOID AutoChSelScanNextChannel(
 					"Invalid Scan Channel Index(%d)\n", Idx);
 			return;
 		}
+
+		/*check if there is no sta connected use full scan*/
+		if (!is_connect_sta(pAd)
+			&& pAutoChCtrl->AutoChSelCtrl.PartialScanACS == TRUE) {
+
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+					"No sta connected use full scan.\n");
+			pAutoChCtrl->AutoChSelCtrl.PartialScanACS = FALSE;
+		}
+
 #ifdef ACS_CTCC_SUPPORT
 #ifdef CONFIG_6G_SUPPORT
 		if (pAutoChCtrl->AutoChSelCtrl.PSC_ACS)
@@ -3725,6 +6014,10 @@ VOID AutoChSelRestoreTimeoutAction(
 
 		if (bss_wdev == NULL)
 			continue;
+
+		if (WDEV_BSS_STATE(bss_wdev) < BSS_READY)
+			continue;
+
 		if (bss_wdev->bAllowBeaconing)
 			UpdateBeaconHandler(pAd, bss_wdev, BCN_REASON(BCN_UPDATE_DISABLE_TX));
 	}
@@ -3809,7 +6102,7 @@ VOID AutoChSelScanStartSkipBuildChList(
 	Scan start handler, executed in timer thread
     ==========================================================================
  */
-VOID AutoChSelScanStart(
+BOOLEAN AutoChSelScanStart(
 	IN RTMP_ADAPTER *pAd,
 	IN struct wifi_dev *pwdev)
 {
@@ -3831,6 +6124,12 @@ VOID AutoChSelScanStart(
 	pAutoChCtrl->AutoChSelCtrl.pScanReqwdev = pwdev;
 	AutoChSelBuildChannelList(pAd, pwdev);
 
+	if (!pAutoChCtrl->AutoChSelCtrl.ChListNum) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+			"Failed!!!can't find any channel available\n");
+		return FALSE;
+	}
+
 	/* FOR DEBUG USE ONLY */
 	for (ChIdx = 0; ChIdx < pAutoChCtrl->AutoChSelCtrl.ChListNum; ChIdx++) {
 		ch = pAutoChCtrl->AutoChSelCtrl.AutoChSelChList[ChIdx].Channel;
@@ -3848,7 +6147,7 @@ VOID AutoChSelScanStart(
 	if (scan_in_run_state(pAd, pwdev)) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
 			"Failed!!!Scan is running, please try again after scan done!\n");
-		return;
+		return FALSE;
 	}
 #endif
 
@@ -3862,9 +6161,19 @@ VOID AutoChSelScanStart(
 			UpdateBeaconHandler(pAd, bss_wdev, BCN_REASON(BCN_UPDATE_DISABLE_TX));
 	}
 
-	MlmeEnqueueWithWdev(pAd, AUTO_CH_SEL_STATE_MACHINE,  AUTO_CH_SEL_SCAN_REQ,
-		0, NULL, pwdev->func_idx, pwdev, FALSE, NULL);
-	RTMP_MLME_HANDLER(pAd);
+	if (MlmeEnqueueWithWdev(pAd, AUTO_CH_SEL_STATE_MACHINE,  AUTO_CH_SEL_SCAN_REQ,
+		0, NULL, pwdev->func_idx, pwdev, FALSE, NULL))
+		RTMP_MLME_HANDLER(pAd);
+	else {
+		/* enq acs req fail, we should release channelOp here.*/
+		UCHAR owner = GetCurrentChannelOpOwner(pAd, pwdev);
+
+		if (owner == CH_OP_OWNER_ACS)
+			ReleaseChannelOpCharge(pAd, pwdev, owner);
+		return FALSE;
+	}
+
+	return TRUE;
 }
 
 /*
@@ -4021,7 +6330,7 @@ INT ACS_Restore_During_Partial_Scan(RTMP_ADAPTER *pAd, struct wifi_dev *pwdev)
 		 RadarChannelCheck(pAd, pwdev->channel)) &&
 		(pDot11h && pDot11h->ChannelMode != CHAN_SWITCHING_MODE)) {
 		if (pDot11h->InServiceMonitorCount) {
-			pDot11h->ChannelMode = CHAN_NORMAL_MODE;
+			UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NORMAL_MODE);
 			/* Enable beacon tx for all BSS */
 			for (BssIdx = 0; BssIdx < MaxNumBss; BssIdx++) {
 				apWdev = &pAd->ApCfg.MBSSID[BssIdx].wdev;
@@ -4032,7 +6341,7 @@ INT ACS_Restore_During_Partial_Scan(RTMP_ADAPTER *pAd, struct wifi_dev *pwdev)
 					UpdateBeaconHandler(pAd, apWdev, BCN_REASON(BCN_UPDATE_ENABLE_TX));
 			}
 		} else
-			pDot11h->ChannelMode = CHAN_SILENCE_MODE;
+			UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_SILENCE_MODE);
 	} else {
 		/* Enable beacon tx for all BSS */
 		for (BssIdx = 0; BssIdx < MaxNumBss; BssIdx++) {
@@ -4074,7 +6383,7 @@ VOID auto_ch_select_set_cfg(RTMP_ADAPTER *pAd, RTMP_STRING *buffer)
 		return;
 	}
 	sel_alg = (ChannelSel_Alg)value;
-	if ((ChannelAlgRandom < sel_alg) && (sel_alg <= ChannelAlgBusyTime))
+	if ((ChannelAlgRandom < sel_alg) && (sel_alg <= ChannelAlgIntlgntAvg))
 		acs_bootup = TRUE;
 	else if (ChannelAlgRandom == sel_alg)
 		acs_bootup = FALSE;
@@ -4222,6 +6531,53 @@ VOID acs_set_ch_util_thr(RTMP_ADAPTER *pAd, RTMP_STRING *buffer)
 	}
 }
 
+VOID acs_set_ch_ice_ch_util_thr(RTMP_ADAPTER *pAd, RTMP_STRING *buffer)
+{
+	int status = 0;
+	long value = 0;
+
+	if (!buffer) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "Error input\n");
+		return;
+	}
+
+	status = kstrtol(buffer, 10, &value);
+	if (status)
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "Error input\n");
+	else {
+		if (value <= 255)
+			pAd->ApCfg.AcsCfg.ACSIceChUtilThr = (UCHAR)value;
+		else
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "Error input\n");
+
+		MTWF_PRINT("\x1b[42m: ACSIceChUtilThr=%d \x1b[m\n", pAd->ApCfg.AcsCfg.ACSIceChUtilThr);
+	}
+}
+
+VOID acs_set_max_acs_times(RTMP_ADAPTER *pAd, RTMP_STRING *buffer)
+{
+	int status = 0;
+	long value = 0;
+
+	if (!buffer) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "Error input\n");
+		return;
+	}
+
+	status = kstrtol(buffer, 10, &value);
+	if (status)
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "Error input\n");
+	else {
+		if (value <= 255)
+			pAd->ApCfg.AcsCfg.ACSMaxACSTimes = (UCHAR)value;
+		else
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "Error input\n");
+
+		MTWF_PRINT("\x1b[42m: ACSMaxACSTimes=%d \x1b[m\n", pAd->ApCfg.AcsCfg.ACSMaxACSTimes);
+	}
+}
+
+
 VOID acs_set_sta_num_thr(RTMP_ADAPTER *pAd, RTMP_STRING *buffer)
 {
 	int status = 0;
@@ -4241,6 +6597,29 @@ VOID acs_set_sta_num_thr(RTMP_ADAPTER *pAd, RTMP_STRING *buffer)
 	}
 }
 
+VOID acs_set_switch_thr(RTMP_ADAPTER *pAd, RTMP_STRING *buffer)
+{
+	int status = 0;
+	long value = 0;
+
+	if (!buffer) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "Error input\n");
+		return;
+	}
+
+	status = kstrtol(buffer, 10, &value);
+	if (status)
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "Error input\n");
+	else {
+		if (value <= 255)
+			pAd->ApCfg.AcsCfg.ACSSwChThr = (UCHAR)value;
+		else
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR, "Error input\n");
+
+		MTWF_PRINT("\x1b[42m: ACSSwChThr=%d \x1b[m\n", pAd->ApCfg.AcsCfg.ACSSwChThr);
+	}
+}
+
 VOID acs_config_init(RTMP_ADAPTER *pAd)
 {
 	AUTO_CH_CTRL *pAutoChCtrl = NULL;
@@ -4251,7 +6630,11 @@ VOID acs_config_init(RTMP_ADAPTER *pAd)
 
 	pAutoChCtrl = HcGetAutoChCtrl(pAd);
 	pAutoChCtrl->AutoChSelCtrl.ACSCheckCount = 0;
-	pAutoChCtrl->AutoChSelCtrl.AutoTriggerCount = 0;
+	pAutoChCtrl->AutoChSelCtrl.AutoNormTriggerCount = 0;
+	pAutoChCtrl->AutoChSelCtrl.AutoEmergTriggerCount = 0;
+	pAutoChCtrl->AutoChSelCtrl.CmdTriggerCount = 0;
+	pAutoChCtrl->AutoChSelCtrl.NormalExceedingCount = 0;
+	pAutoChCtrl->AutoChSelCtrl.EmergExceedingCount = 0;
 }
 
 #ifdef CONFIG_6G_SUPPORT
@@ -4284,24 +6667,6 @@ VOID auto_ch_select_PSC_cfg(RTMP_ADAPTER *pAd, RTMP_STRING *buffer)
 #endif
 
 /* return: TRUE->over the threshold, FALSE->under the threshold	*/
-static BOOLEAN ch_util_over_thr_chk(RTMP_ADAPTER *pAd)
-{
-	UINT32 ChTimeByOther;
-	UCHAR ChUtilRatio;
-
-	ChTimeByOther = pAd->OneSecMibBucket.OBSSAirtime + pAd->OneSecMibBucket.EDCCAtime;
-	ChUtilRatio = ChTimeByOther / 10000;
-
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
-		"Current channel util_ratio: %d.\n", ChUtilRatio);
-
-	if (ChUtilRatio >= pAd->ApCfg.AcsCfg.ChUtilThr)
-		return TRUE;
-
-	return FALSE;
-}
-
-/* return: TRUE->over the threshold, FALSE->under the threshold	*/
 static BOOLEAN sta_num_over_thr_chk(RTMP_ADAPTER *pAd)
 {
 	UINT16 i, StaNum = 0;
@@ -4311,7 +6676,8 @@ static BOOLEAN sta_num_over_thr_chk(RTMP_ADAPTER *pAd)
 		if (pAd->MacTab->Size != 0) {
 			for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
 				pEntry = entry_get(pAd, i);
-				if ((pEntry->wdev != NULL) && (IS_ENTRY_CLIENT(pEntry))) {
+				if ((pEntry->wdev != NULL) && (IS_ENTRY_CLIENT(pEntry))
+					&& is_same_band(pAd, pEntry->wdev)) {
 					StaNum++;
 
 					if (StaNum >= pAd->ApCfg.AcsCfg.StaNumThr) {
@@ -4330,32 +6696,73 @@ static BOOLEAN sta_num_over_thr_chk(RTMP_ADAPTER *pAd)
 	return FALSE;
 }
 
-#ifdef AP_SCAN_SUPPORT
-/*
-   ==========================================================================
-   Description:
-       trigger Auto Channel Selection every period of ACSCheckTime.
+/* return: TRUE->emerg enable, FALSE->emerg not enable*/
+static BOOLEAN is_cfg_emerg_norm_mode(RTMP_ADAPTER *pAd)
+{
+	if (pAd->ApCfg.AcsCfg.ACSCheckTime) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_DEBUG,
+				"emerg/norm enable.\n");
+		return TRUE;
+	}
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_DEBUG,
+				"emerg/norm not enable.\n");
+	return FALSE;
+}
 
-   NOTE:
-		This function is called in a 1-sec mlme periodic check.
-		Do ACS only on one HW band at a time.
-		Do ACS only when no clients is associated.
-   ==========================================================================
- */
-VOID AutoChannelSelCheck(RTMP_ADAPTER *pAd)
+/* return: TRUE->over the threshold, FALSE->under the threshold	*/
+static BOOLEAN ch_util_over_ice_ch_util_thr_chk(RTMP_ADAPTER *pAd)
+{
+	UINT32 ChTimeByOther;
+	UCHAR ChUtilRatio;
+
+	ChTimeByOther = pAd->OneSecMibBucket.OBSSAirtime + pAd->OneSecMibBucket.EDCCAtime;
+	ChUtilRatio = ChTimeByOther / 10000;
+
+	if (ChUtilRatio >= pAd->ApCfg.AcsCfg.ACSIceChUtilThr) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+		"Current channel util_ratio: %d, over ACSIceChUtilThr %d.\n",
+		ChUtilRatio, pAd->ApCfg.AcsCfg.ACSIceChUtilThr);
+		return TRUE;
+	}
+
+	return FALSE;
+}
+
+/* return: TRUE->over the threshold, FALSE->under the threshold	*/
+static BOOLEAN ch_util_over_thr_chk(RTMP_ADAPTER *pAd)
+{
+	UINT32 ChTimeByOther;
+	UCHAR ChUtilRatio;
+
+	ChTimeByOther = pAd->OneSecMibBucket.OBSSAirtime + pAd->OneSecMibBucket.EDCCAtime;
+	ChUtilRatio = ChTimeByOther / 10000;
+
+	if (ChUtilRatio >= pAd->ApCfg.AcsCfg.ChUtilThr) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			"Current channel util_ratio: %d, over ChUtilThr %d\n",
+			ChUtilRatio, pAd->ApCfg.AcsCfg.ChUtilThr);
+		return TRUE;
+	}
+
+	return FALSE;
+}
+
+
+static BOOLEAN perform_acs(
+	struct _RTMP_ADAPTER *pAd,
+	BOOLEAN IsNormalACS)
 {
 	UINT16 i;
 	struct wifi_dev *pwdev = NULL;
 	AUTO_CH_CTRL *pAutoChCtrl = NULL;
 
-	/* Do nothing if ACSCheckTime is not configured */
-	if (pAd->ApCfg.AcsCfg.ACSCheckTime == 0)
-		return;
-
 	pAutoChCtrl = HcGetAutoChCtrl(pAd);
-	pAutoChCtrl->AutoChSelCtrl.ACSCheckCount++;
-	if (pAutoChCtrl->AutoChSelCtrl.ACSCheckCount > pAd->ApCfg.AcsCfg.ACSCheckTime
-		&& pAd->ApCfg.AutoChannelAlg == ChannelAlgBusyTime) {
+	if (pAutoChCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChCtrl is NULL!\n");
+		return FALSE;
+	}
+
 		/* Find an active wdev */
 		for (i = 0; i < pAd->ApCfg.BssidNum; i++) {
 			pwdev = &pAd->ApCfg.MBSSID[i].wdev;
@@ -4366,61 +6773,314 @@ VOID AutoChannelSelCheck(RTMP_ADAPTER *pAd)
 		if (!pwdev) {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
 				"No any active bss, ignore ACS scan.\n");
-			return;
+		return FALSE;
 		}
 
 		/* Do nothing if AP is doing channel scanning */
 		if (scan_in_run_state(pAd, pwdev)) {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
 				"Scan is running, ignore ACS scan.\n");
-			return;
+		return FALSE;
 		}
 
 		/* Need to enable the mibBucket to obtain the busytime */
 		if (!pAd->OneSecMibBucket.Enabled) {
 			pAd->OneSecMibBucket.Enabled = TRUE;
-			return;
-		}
-
-		/* Reset Counter */
-		pAutoChCtrl->AutoChSelCtrl.ACSCheckCount = 0;
-
-		/* Do Auto Channel Selection only when the threshold is over  */
-		if (sta_num_over_thr_chk(pAd) || !ch_util_over_thr_chk(pAd)) {
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
-				"Under the threshold, ignore ACS scan.\n");
-			return;
+		return FALSE;
 		}
 
 		/* Start for ACS checking */
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
 				"Scanning channels for channel selection.\n");
 
-		pAutoChCtrl->AutoChSelCtrl.AutoTriggerCount++;
+	/*set normal(partial)/emergency(full) scan ACS*/
+	pAutoChCtrl->AutoChSelCtrl.PartialScanACS = IsNormalACS;
 
-		if (pAd->ApCfg.AutoChannelAlg == ChannelAlgBusyTime) {
+	if (pAd->ApCfg.AutoChannelAlg == ChannelAlgBusyTime
+		|| pAd->ApCfg.AutoChannelAlg == ChannelAlgIntlgntMaxMin
+		|| pAd->ApCfg.AutoChannelAlg == ChannelAlgIntlgntAvg) {
 #ifdef TR181_SUPPORT
-			{
-				struct hdev_ctrl *ctrl = pAd->hdev_ctrl;
+		{
+			struct hdev_ctrl *ctrl = pAd->hdev_ctrl;
 
-				/*set ACS trigger flag to periodic refresh trigger*/
-				if (ctrl)
-					ctrl->rdev.pRadioCtrl->ACSTriggerFlag = 1;
-			}
+			/*set ACS trigger flag to periodic refresh trigger*/
+			if (ctrl)
+				ctrl->rdev.pRadioCtrl->ACSTriggerFlag = 1;
+		}
 #endif /*TR181_SUPPORT*/
-			AutoChSelScanStart(pAd, pwdev);
+		AutoChSelScanStart(pAd, pwdev);
 		} else
 			ApSiteSurvey_by_wdev(pAd, NULL, SCAN_PASSIVE, TRUE, pwdev);
+	return TRUE;
+}
 
+static BOOLEAN clean_norm_and_emerg_acs_count(struct _RTMP_ADAPTER *pAd)
+{
+	AUTO_CH_CTRL *pAutoChCtrl = NULL;
+
+	pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	if (pAutoChCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChCtrl is NULL!\n");
+		return FALSE;
+	}
+
+	pAutoChCtrl->AutoChSelCtrl.ACSCheckCount = 0;
+	pAutoChCtrl->AutoChSelCtrl.EmergExceedingCount = 0;
+	pAutoChCtrl->AutoChSelCtrl.NormalExceedingCount = 0;
+
+	return TRUE;
+}
+
+#ifdef AP_SCAN_SUPPORT
+
+#define eight_hours_in_jiffies 28800000  /* (8*60*60)*1000*1000/1000(HZ) */
+/*
+   ==========================================================================
+   Description:
+       trigger Auto Channel Selection with emerg/normal mode.
+
+   NOTE:
+		This function is called in a 1-sec mlme periodic check.
+		Do ACS only on one HW band at a time.
+   ==========================================================================
+ */
+VOID ACSNormalEmergCheck(RTMP_ADAPTER *pAd)
+{
+	AUTO_CH_CTRL *pAutoChCtrl = NULL;
+	UCHAR i;
+	struct wifi_dev *pwdev = NULL;
+
+	/* Do nothing if emerg/normal mode is not configured */
+	if (!is_cfg_emerg_norm_mode(pAd))
+		return;
+
+	pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	if (pAutoChCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChCtrl is NULL!\n");
 		return;
 	}
+
+	/*only support alg 3\8\9*/
+	if (pAd->ApCfg.AutoChannelAlg != ChannelAlgBusyTime
+		&& pAd->ApCfg.AutoChannelAlg != ChannelAlgIntlgntMaxMin
+		&& pAd->ApCfg.AutoChannelAlg != ChannelAlgIntlgntAvg)
+		return;
+
+	/*check if is first time to start AUTO ACS*/
+	if (pAutoChCtrl->AutoChSelCtrl.AutoCheckStartTime == 0) {
+		pAutoChCtrl->AutoChSelCtrl.AutoCheckStartTime = jiffies;
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+				"Auto ACS start.\n");
+		pAutoChCtrl->AutoChSelCtrl.AutoNormTriggerCount = 0;
+		pAutoChCtrl->AutoChSelCtrl.AutoEmergTriggerCount = 0;
+	}
+
+	/*check if need reset the Execute times of AUTO ACS*/
+	if (jiffies - pAutoChCtrl->AutoChSelCtrl.AutoCheckStartTime
+		>= eight_hours_in_jiffies) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+			"reset the Execute times of AUTO ACS.\n");
+		pAutoChCtrl->AutoChSelCtrl.AutoNormTriggerCount = 0;
+		pAutoChCtrl->AutoChSelCtrl.AutoEmergTriggerCount = 0;
+		pAutoChCtrl->AutoChSelCtrl.AutoCheckStartTime = jiffies;
+		pAutoChCtrl->AutoChSelCtrl.ACSCheckCount = 0;
+	}
+
+	/*check if there are still any remaining times for ACS*/
+	if (pAutoChCtrl->AutoChSelCtrl.AutoNormTriggerCount
+		+ pAutoChCtrl->AutoChSelCtrl.AutoEmergTriggerCount
+		>= pAd->ApCfg.AcsCfg.ACSMaxACSTimes
+		&& pAd->ApCfg.AcsCfg.ACSMaxACSTimes != 0) {
+		if (pAutoChCtrl->AutoChSelCtrl.ACSCheckCount == 0) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+				"No remaining number of times for Auto ACS!\n");
+			pAutoChCtrl->AutoChSelCtrl.ACSCheckCount = 0xFF;
+		}
+		return;
+	}
+
+	/*check if ACS is in progress*/
+	if (pAutoChCtrl->AutoChSelCtrl.AutoChScanStatMachine.CurrState != AUTO_CH_SEL_SCAN_IDLE) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"ACS is running! skip count\n");
+		return;
+	}
+
+#if defined(MT_DFS_SUPPORT) && defined(BACKGROUND_SCAN_SUPPORT)
+	/*check if ZW DFS is in progress*/
+	if (pAd->CommonCfg.DfsParameter.inband_ch_stat == DFS_OUTB_CH_CAC ||
+		pAd->CommonCfg.DfsParameter.inband_ch_stat == DFS_INB_CH_SWITCH_CH) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"ZW DFS is running! skip count\n");
+		return;
+	}
+#endif
+
+	/* Find an active wdev */
+	for (i = 0; i < pAd->ApCfg.BssidNum; i++) {
+		pwdev = &pAd->ApCfg.MBSSID[i].wdev;
+		if (WDEV_BSS_STATE(pwdev) >= BSS_ACTIVE)
+			break;
+	}
+
+	if (!pwdev) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			"No any active bss, ignore ACS scan.\n");
+		return;
+	}
+
+	/* Do nothing if AP is doing channel scanning */
+	if (scan_in_run_state(pAd, pwdev)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+			"Scan is running, ignore ACS scan.\n");
+		return;
+	}
+
+	pAutoChCtrl->AutoChSelCtrl.ACSCheckCount++;
+
+	/*if ACSIceChUtilThr=0 no need to check emerg thr*/
+	if (pAd->ApCfg.AcsCfg.ACSIceChUtilThr) {
+		/*check for emerg thr*/
+		if (ch_util_over_ice_ch_util_thr_chk(pAd) && !sta_num_over_thr_chk(pAd))
+			pAutoChCtrl->AutoChSelCtrl.EmergExceedingCount++;
+		/*check if need emerg ACS*/
+		if (pAutoChCtrl->AutoChSelCtrl.ACSCheckCount % 5 == 0) {
+			if (pAutoChCtrl->AutoChSelCtrl.EmergExceedingCount >= 3) {
+
+				if (perform_acs(pAd, FALSE)) {
+					pAutoChCtrl->AutoChSelCtrl.AutoEmergTriggerCount++;
+					pAutoChCtrl->AutoChSelCtrl.LatestACSTimeNode = jiffies;
+					pAutoChCtrl->AutoChSelCtrl.LatestACSType
+						= ACS_EXECUTE_TYPE_EMERGENCY_MODE;
+				}
+
+				clean_norm_and_emerg_acs_count(pAd);
+			} else {
+				pAutoChCtrl->AutoChSelCtrl.EmergExceedingCount = 0;
+			}
+		}
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"ACSIceChUtilThr = 0, skip emrg thr check.\n");
+	}
+
+	/*check for norm thr*/
+	if (ch_util_over_thr_chk(pAd))
+		pAutoChCtrl->AutoChSelCtrl.NormalExceedingCount++;
+
+	/*check if need norm ACS*/
+	if (pAutoChCtrl->AutoChSelCtrl.ACSCheckCount
+		>= pAd->ApCfg.AcsCfg.ACSCheckTime) {
+
+		/*reset check count*/
+		pAutoChCtrl->AutoChSelCtrl.ACSCheckCount = 0;
+
+		/*check if need norm ACS*/
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_NOTICE,
+				"ACSCheckTime %d is up, check NormalExceedingCount is %d\n",
+				pAd->ApCfg.AcsCfg.ACSCheckTime,
+				pAutoChCtrl->AutoChSelCtrl.NormalExceedingCount);
+		if (pAutoChCtrl->AutoChSelCtrl.NormalExceedingCount >=
+			pAd->ApCfg.AcsCfg.ACSCheckTime / 2 && !sta_num_over_thr_chk(pAd)) {
+
+			if (perform_acs(pAd, TRUE)) {
+				pAutoChCtrl->AutoChSelCtrl.AutoNormTriggerCount++;
+				pAutoChCtrl->AutoChSelCtrl.LatestACSTimeNode = jiffies;
+				pAutoChCtrl->AutoChSelCtrl.LatestACSType = ACS_EXECUTE_TYPE_NORMAL_MODE;
+			}
+
+			clean_norm_and_emerg_acs_count(pAd);
+		} else {
+			pAutoChCtrl->AutoChSelCtrl.NormalExceedingCount = 0;
+		}
+	}
+}
+
+static VOID show_acs_default_settings(RTMP_STRING *arg)
+{
+	int ret = 0, len = MAX_LEN_OF_SNPRINT_STRING;
+	char *p = arg;
+
+	ret = snprintf(p, len, "==================================\n");
+	if (ret < 0)
+		return;
+	p += ret;
+	len -= ret;
+
+	ret = snprintf(p, len, "default settings for acs:\n");
+	if (ret < 0)
+		return;
+	p += ret;
+	len -= ret;
+
+	ret = snprintf(p, len, "ACSCheckTime: %d, ChUtilThr: %d, StaNumThr: %d\n",
+		PERIODIC_ACS_CH_CHK_TIME, PERIODIC_ACS_CH_UTIL_RATIO_THR, PERIODIC_ACS_CH_STA_NUM_THR);
+	if (ret < 0)
+		return;
+	p += ret;
+	len -= ret;
+
+	ret = snprintf(p, len, "ACSChStat: %d, RestoreDwell: %d, ScanningDwell: %d\n",
+		DEFAULT_ACS_CH_STAT, DEFAULT_ACS_RESTORE_DWELL, DEFAULT_ACS_SCANNING_DWELL);
+	if (ret < 0)
+		return;
+	p += ret;
+	len -= ret;
+
+	ret = snprintf(p, len, "AutoChannelAlg: %d, ACSMaxACSTimes: %d, ACSSwChThr: %d\n",
+		DEFAULT_ACS_AUTO_CHANNEL_ALG, DEFAULT_ACS_MAX_ACS_TIMES, DEFAULT_ACS_SW_CH_THR);
+	if (ret < 0)
+		return;
+	p += ret;
+	len -= ret;
+
+	ret = snprintf(p, len, "PSC_ACS: %d, AutoChannelSkipListNum: %d, Channel_priority: %d\n",
+		DEFAULT_ACS_PSC_ACS, DEFAULT_ACS_SKIP_LIST_NUM, CHAN_PRIO_UNSPECIFIED);
+	if (ret < 0)
+		return;
+	p += ret;
+	len -= ret;
+
+	ret = snprintf(p, len, "TXPowerCons: %d, DataRateWeight: %d, PrioWeight: %d\n",
+		DEFAULT_ACS_TX_POWER_CONS, DEFAULT_ACS_DATA_RATE_WEIGHT, DEFAULT_ACS_PRIO_WEIGHT);
+	if (ret < 0)
+		return;
+	p += ret;
+	len -= ret;
+
+	ret = snprintf(p, len, "==================================\n");
+	if (ret < 0)
+		return;
+	p += ret;
+	len -= ret;
+
 }
 
 INT show_acs_debug_proc(
 	PRTMP_ADAPTER pAd,
 	RTMP_STRING *arg)
 {
+	UCHAR ChannelIdx = 0;
 	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = NULL;
+	PCHANNELINFO pChannelInfo = NULL;
+
+	if (pAutoChCtrl == NULL) {
+		MTWF_PRINT("pAutoChCtrl is null!\n");
+		return FALSE;
+	}
+	pAutoChSelCtrl = &pAutoChCtrl->AutoChSelCtrl;
+	pChannelInfo = pAutoChCtrl->pChannelInfo;
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_PRINT("pAutoChSelCtrl is null!\n");
+		return FALSE;
+	}
+	if (pChannelInfo == NULL) {
+		MTWF_PRINT("pChannelInfo is null!\n");
+		return FALSE;
+	}
 
 	MTWF_PRINT("ACS config:\n");
 	MTWF_PRINT("-----------\n");
@@ -4428,24 +7088,59 @@ INT show_acs_debug_proc(
 	MTWF_PRINT("AutoChannelAlg=%d\n", pAd->ApCfg.AutoChannelAlg);
 	MTWF_PRINT("auto_ch_score_flag=%d\n", pAd->ApCfg.auto_ch_score_flag);
 	MTWF_PRINT("ACSCheckTime=%d\n", pAd->ApCfg.AcsCfg.ACSCheckTime);
-	MTWF_PRINT("ChUtilThr=%d\n", pAd->ApCfg.AcsCfg.ChUtilThr);
 	MTWF_PRINT("StaNumThr=%d\n", pAd->ApCfg.AcsCfg.StaNumThr);
-	MTWF_PRINT("PartialScanACS=%d\n", pAutoChCtrl->AutoChSelCtrl.PartialScanACS);
-	MTWF_PRINT("ScanningDwell=%d\n", pAutoChCtrl->AutoChSelCtrl.ScanningDwell);
-	MTWF_PRINT("RestoreDwell=%d\n", pAutoChCtrl->AutoChSelCtrl.RestoreDwell);
-	MTWF_PRINT("ScanningChNum=%d\n", pAutoChCtrl->AutoChSelCtrl.ScanningChNum);
+	MTWF_PRINT("PartialScanACS=%d\n", pAutoChSelCtrl->PartialScanACS);
+	MTWF_PRINT("ScanningDwell=%d\n", pAutoChSelCtrl->ScanningDwell);
+	MTWF_PRINT("RestoreDwell=%d\n", pAutoChSelCtrl->RestoreDwell);
+	MTWF_PRINT("ScanningChNum=%d\n", pAutoChSelCtrl->ScanningChNum);
+	MTWF_PRINT("ChUtilThr=%d %%\n", pAd->ApCfg.AcsCfg.ChUtilThr);
+	MTWF_PRINT("ACSIceChUtilThr=%d %%\n", pAd->ApCfg.AcsCfg.ACSIceChUtilThr);
+	MTWF_PRINT("ACSMaxACSTimes=%d\n", pAd->ApCfg.AcsCfg.ACSMaxACSTimes);
 #ifdef CONFIG_6G_SUPPORT
-	MTWF_PRINT("PSC_ACS=%d\n", pAutoChCtrl->AutoChSelCtrl.PSC_ACS);
+	MTWF_PRINT("PSC_ACS=%d\n", pAutoChSelCtrl->PSC_ACS);
 #endif
+	MTWF_PRINT("Intlgnt ACS:\n");
+	MTWF_PRINT("DataRateWeight=%d\n", pAutoChSelCtrl->DataRateWeight);
+	MTWF_PRINT("PrioWeight=%d\n", pAutoChSelCtrl->PrioWeight);
+	MTWF_PRINT("TXPowerCons=%d\n", pAutoChSelCtrl->TXPowerCons);
+	MTWF_PRINT("ACSSwChThr=%d %%\n", pAd->ApCfg.AcsCfg.ACSSwChThr);
+	MTWF_PRINT("ObssWeight=%d\n", pAutoChSelCtrl->ObssWeight);
 
 	MTWF_PRINT("\nDaynamic info:\n");
 	MTWF_PRINT("-----------\n");
-	MTWF_PRINT("AutoTriggerCount=%d\n", pAutoChCtrl->AutoChSelCtrl.AutoTriggerCount);
-	MTWF_PRINT("ACSCheckCount=%d\n", pAutoChCtrl->AutoChSelCtrl.ACSCheckCount);
-	MTWF_PRINT("ChListNum=%d\n", pAutoChCtrl->AutoChSelCtrl.ChListNum);
-	MTWF_PRINT("CountofCh=%d\n", pAutoChCtrl->AutoChSelCtrl.CountofCh);
-	MTWF_PRINT("RestoreFlag=%d\n", pAutoChCtrl->AutoChSelCtrl.RestoreFlag);
-	MTWF_PRINT("MaxChPriority=%d\n", pAutoChCtrl->AutoChSelCtrl.MaxChPriority);
+	MTWF_PRINT("ACSCheckCount=%d\n", pAutoChSelCtrl->ACSCheckCount);
+	MTWF_PRINT("ChListNum=%d\n", pAutoChSelCtrl->ChListNum);
+	MTWF_PRINT("CountofCh=%d\n", pAutoChSelCtrl->CountofCh);
+	MTWF_PRINT("RestoreFlag=%d\n", pAutoChSelCtrl->RestoreFlag);
+	MTWF_PRINT("MaxChPriority=%d\n", pAutoChSelCtrl->MaxChPriority);
+	MTWF_PRINT("AutoNormTriggerCount=%d\n", pAutoChSelCtrl->AutoNormTriggerCount);
+	MTWF_PRINT("AutoEmergTriggerCount=%d\n", pAutoChSelCtrl->AutoEmergTriggerCount);
+	MTWF_PRINT("CmdTriggerCount=%d\n", pAutoChSelCtrl->CmdTriggerCount);
+	MTWF_PRINT("The latest ACS:%u ms, type:%s, channel = %d\n",
+		jiffies_to_msecs(pAutoChSelCtrl->LatestACSTimeNode),
+		(pAutoChSelCtrl->LatestACSType == ACS_EXECUTE_TYPE_NORMAL_MODE)
+			? "NORMAL_MODE"
+			: (pAutoChSelCtrl->LatestACSType == ACS_EXECUTE_TYPE_EMERGENCY_MODE)
+			? "EMERGENCY_MODE"
+			: (pAutoChSelCtrl->LatestACSType == ACS_EXECUTE_TYPE_COMMAND)
+			? "COMMAND" : "NONE",
+			pAutoChSelCtrl->LastACSCh);
+	MTWF_PRINT("\nChannel's parameter:\n");
+	MTWF_PRINT("-----------\n");
+	for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+		MTWF_PRINT("Channel %3d -> score = %6lu  AVG score = %6lu:\n",
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel,
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Score,
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].AvgScore);
+		MTWF_PRINT("    Priority = %d, TxpowerDataRate = %lu, ",
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Priority,
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].TxpowerDataRate);
+		MTWF_PRINT("idletime = %u, AvgDataRateParam = %lu, ",
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].idletime,
+			pAutoChSelCtrl->AutoChSelChList[ChannelIdx].AvgDataRateParam);
+		MTWF_PRINT("APcount = %lu\n",
+			pChannelInfo->ApCnt[ChannelIdx]);
+	}
 
 	{
 		UINT32 ChTimeByOther;
@@ -4461,6 +7156,8 @@ INT show_acs_debug_proc(
 			pAd->OneSecMibBucket.MyRxAirtime,
 			ChUtilRatio);
 	}
+
+	show_acs_default_settings(arg);
 
 	return TRUE;
 }
@@ -4525,4 +7222,3 @@ NDIS_STATUS set_idle_pwr_test(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	return status;
 }
-

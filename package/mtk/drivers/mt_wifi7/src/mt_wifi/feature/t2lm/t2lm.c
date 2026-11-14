@@ -47,7 +47,7 @@ static struct bmgr_entry *get_bss_entry_by_netdev(
 	for (i = 0; BMGR_VALID_BSS_IDX(i); i++) {
 		entry = bss_mngr.entry[i];
 
-		if (entry && (entry->pwdev == RtmpOsGetNetDevWdev(pNetDev)))
+		if (entry && (entry->pwdev == mt_os_net_dev_get_wdev(pNetDev)))
 			return entry;
 	}
 
@@ -84,7 +84,11 @@ int find_ap_mld_by_mld_addr(
 	}
 	mld_grp = mld_basic.mld_grp_idx;
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	_mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 	_mld = GET_MLD_BY_GRP_IDX(mld_grp);
+#endif
 	if (!BMGR_VALID_MLO_DEV(_mld)) {
 		ret = -EINVAL;
 		goto err;
@@ -498,14 +502,14 @@ int mld_sta_tid_map_dump(
 		if (pEntry) {
 			struct mld_entry_t *mld_entry;
 
-			mt_rcu_read_lock();
-			mld_entry = rcu_dereference(pEntry->mld_entry);
+			mt_os_lockless_enter(os_lockless_ctx_get());
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (mld_entry) {
 				mld_sta_idx = mld_entry->mld_sta_idx;
 				setup_link_id = mld_entry->setup_link_id;
 				setup_link_wcid = mld_entry->setup_link_wcid;
 			}
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 
 			if (!hc_get_peer_mld(pEntry->wdev->sys_handle,
 				pEntry->wcid, &peer_mld_hw_info)) {
@@ -702,7 +706,11 @@ int mld_ap_tid_map_show(
 	struct at2lm_contract_ctrl_t *at2lm_crt_ctl = NULL;
 
 	for (i = 0; i < BMGR_MAX_MLD_GRP_CNT; i++) {
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		mld = mld_idx_mapping_v1_load(i);
+#else
 		mld = GET_MLD_BY_GRP_IDX(i);
+#endif
 		if (BMGR_VALID_MLO_DEV(mld)) {
 			at2lm_crt_ctl = &mld->at2lm_crt_ctl;
 			MTWF_PRINT("- ap_mld[%02d]=%pM, link_cnt=%d\n",
@@ -1474,7 +1482,11 @@ int at2lm_update_peer_mld_t2lm_at_expiry(
 	u8 link_id = 0;
 	u16 i = 0;
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 	mld = BMGR_VALID_MLD_GRP_IDX(mld_grp) ? GET_MLD_BY_GRP_IDX(mld_grp) : NULL;
+#endif
 	if (!BMGR_VALID_MLO_DEV(mld)) {
 		ret = -EINVAL;
 		goto err;
@@ -1549,7 +1561,11 @@ int at2lm_update_mld_t2lm(
 	u8 link_id = 0;
 	u8 bss_idx = 0;
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 	mld = BMGR_VALID_MLD_GRP_IDX(mld_grp) ? GET_MLD_BY_GRP_IDX(mld_grp) : NULL;
+#endif
 	if (!BMGR_VALID_MLO_DEV(mld)) {
 		ret = -EINVAL;
 		goto err;
@@ -1967,6 +1983,8 @@ int at2lm_msttsf_expiry(
 	bss_mngr_ie_update(entry->pwdev);
 	bss_mngr_sync_bcn_update(entry->pwdev);
 
+	RTMP_OS_COMPLETE(&wdev->at2lm_mst_expiry_complete);
+
 	return ret;
 err:
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_ERROR,
@@ -2314,16 +2332,16 @@ int find_mld_sta_by_wcid(
 	u16 mld_sta_idx = 0;
 
 	pEntry = entry_get(ad, wcid);
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	if (pEntry->mlo.mlo_en)
 		mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
 	if (!mld_entry) {
 		ret = -EINVAL;
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		goto err;
 	}
 	mld_sta_idx = mld_entry->mld_sta_idx;
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	if (!BMGR_VALID_MLD_STA(mld_sta_idx)) {
 		ret = -EINVAL;
@@ -2345,6 +2363,412 @@ err:
 	return ret;
 }
 
+/**
+ * @at2lm sanity check on apcli side.
+ *
+ * @param *mld
+ * @param *bcn_ie_list
+ */
+int at2lm_mld_sta_sanity_check(struct mld_dev *mld,
+	BCN_IE_LIST *bcn_ie_list)
+{
+	int ret = 0;
+	UINT8 link_id, rnr_idx, rnr_link_id, mld_link_id;
+	struct sta_mld_at2lm_link_info *link_at2lm_info = NULL;
+	u16 disable_link_map = 0;
+	MAC_TABLE_ENTRY *tmp_entry = NULL;
+
+	if (!mld || !bcn_ie_list) {
+		ret = -1;
+		goto err;
+	}
+
+	/*update rnr info to struct sta_mld_at2lm_link_info*/
+	for (rnr_idx = 0; rnr_idx < MAX_MLD_GROUP_NUM; rnr_idx++) {
+		if (!bcn_ie_list->rnr_ml_parms[rnr_idx].is_valid)
+			continue;
+		rnr_link_id = bcn_ie_list->rnr_ml_parms[rnr_idx].link_id;
+		for (link_id = 0; link_id < MLD_LINK_MAX; link_id++) {
+			if (mld->peer_mld.single_link[link_id].active &&
+				mld->mld_own_links[link_id].used) {
+				tmp_entry = (MAC_TABLE_ENTRY *)mld->peer_mld.single_link[link_id].priv_ptr;
+				mld_link_id = mld->peer_mld.single_link[link_id].link_id;
+			} else
+				tmp_entry = NULL;
+			if (!tmp_entry)
+				continue;
+			if (rnr_link_id == mld_link_id)
+				break;
+		}
+		if (link_id < MLD_LINK_MAX) {
+			link_at2lm_info = &mld->peer_mld.at2lm_contract.at2lm_link_info[rnr_link_id];
+			link_at2lm_info->link_dis_ind =
+				bcn_ie_list->rnr_ml_parms[rnr_idx].link_disable_ind;
+		}
+	}
+
+	for (link_id = 0; link_id < MLD_LINK_MAX; link_id++) {
+		link_at2lm_info = &mld->peer_mld.at2lm_contract.at2lm_link_info[link_id];
+		if (!link_at2lm_info->at2lm_ie_exist)
+			continue;
+
+		if (link_at2lm_info->dir != T2LM_BI) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_NOTICE,
+				"dir check fail, dir=%d\n", link_at2lm_info->dir);
+			ret = -1;
+			goto err;
+		}
+		if (link_at2lm_info->link_disabled)
+			disable_link_map |= 1 << link_id;
+	}
+	if (disable_link_map == 0)
+		return ret;
+
+	for (link_id = 0; link_id < MLD_LINK_MAX; link_id++) {
+		link_at2lm_info = &mld->peer_mld.at2lm_contract.at2lm_link_info[link_id];
+		if (!link_at2lm_info->at2lm_ie_exist)
+			continue;
+
+		if (link_at2lm_info->tid_map[link_id] == 0) {
+			if (!(disable_link_map & (1 << link_id))) {
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
+					"disable link check fail, disable_map=%d\n", disable_link_map);
+				ret = -1;
+				break;
+			}
+		} else if (link_at2lm_info->tid_map[link_id] == 0xFF) {
+			if ((disable_link_map & (1 << link_id))) {
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
+					"enable link check fail, disable_link_map=%d\n", disable_link_map);
+				ret = -1;
+				break;
+			}
+		} else {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
+				"tid_map link check fail, link=%d, map=%d\n", link_id,
+				link_at2lm_info->tid_map[link_id]);
+			ret = -1;
+			break;
+		}
+	}
+
+	return ret;
+err:
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_ERROR,
+		 "err=%d\n", ret);
+	return ret;
+}
+
+/**
+ * @update t2lm and send fw cmd to WM.
+ *
+ * @param *mld sta mld struct
+ * @param *wdev target wdev for send fw cmd
+ */
+int at2lm_sta_mld_tid_map_update(struct mld_dev *mld,
+	struct wifi_dev *wdev)
+{
+	int ret = 0, i;
+	struct nt2lm_req_t req = {0};
+	struct sta_mld_at2lm_contract *at2lm_contract = NULL;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+	UINT8 link_id;
+
+	if (!mld) {
+		ret = -1;
+		goto err;
+	}
+	at2lm_contract = &mld->peer_mld.at2lm_contract;
+	COPY_MAC_ADDR(req.self_mld_addr, mld->mld_addr);
+	COPY_MAC_ADDR(req.peer_mld_add, mld->peer_mld.mld_addr);
+	req.mld_idx = 0xff;
+	for (i = 0; i < MLD_LINK_MAX; i++) {
+		if (!mld->peer_mld.single_link[i].active)
+			continue;
+		pEntry = mld->peer_mld.single_link[i].priv_ptr;
+		if (!pEntry)
+			continue;
+		link_id = mld->peer_mld.single_link[i].link_id;
+		req.link_id_bitmap |= 1 << link_id;
+		req.link_id_to_wcid[link_id] = pEntry->wcid;
+		req.tid_map_dl[link_id] = at2lm_contract->tid_map[link_id];
+		req.tid_map_ul[link_id] = at2lm_contract->tid_map[link_id];
+	}
+	ret = HW_SET_NT2LM(wdev, &req);
+	if (ret) {
+		ret = -EBUSY;
+		goto err;
+	}
+
+	return ret;
+
+err:
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_ERROR,
+	 "err=%d\n", ret);
+	return ret;
+}
+
+/**
+ * @handle mld at2lm state in MST state. update t2lm to fw
+ *
+ * @param *mld sta mld struct
+ */
+int at2lm_mld_sta_mst_handle(struct mld_dev *mld)
+{
+	int ret = 0;
+	UINT8 link_id;
+	UINT8 cmd_to_disable_link = FALSE;
+	UINT16 mst_end;
+	struct sta_mld_at2lm_link_info *link_at2lm_info;
+
+	if (!mld) {
+		ret = -1;
+		goto err;
+	}
+
+	for (link_id = 0; link_id < MLD_LINK_MAX; link_id++) {
+		if (!mld->peer_mld.single_link[link_id].active)
+			continue;
+		link_at2lm_info = &mld->peer_mld.at2lm_contract.at2lm_link_info[link_id];
+		if (link_at2lm_info->link_dis_ind) {
+			cmd_to_disable_link = TRUE;
+			break;
+		}
+		if (link_at2lm_info->link_disabled &&
+			!link_at2lm_info->link_dis_ind) {
+			if (link_at2lm_info->bcn_tsf >= link_at2lm_info->mst_tsf)
+				mst_end = link_at2lm_info->bcn_tsf - link_at2lm_info->mst_tsf;
+			else
+				mst_end = link_at2lm_info->mst_tsf - link_at2lm_info->bcn_tsf;
+			if (mst_end <= link_at2lm_info->bcn_interval &&
+				link_at2lm_info->dtim_bcn) {
+				cmd_to_disable_link = TRUE;
+				break;
+			}
+		}
+	}
+
+	if (cmd_to_disable_link) {
+		MAC_TABLE_ENTRY *pEntry = NULL;
+
+		NdisMoveMemory(&mld->peer_mld.at2lm_contract.tid_map,
+			link_at2lm_info->tid_map, MLD_LINK_MAX);
+		pEntry = mld->peer_mld.single_link[link_id].priv_ptr;
+		if (!pEntry || !pEntry->wdev) {
+			ret = -1;
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_ERROR,
+			 "err=%d\n", ret);
+			goto err;
+		}
+		at2lm_sta_mld_tid_map_update(mld, pEntry->wdev);
+		mld->peer_mld.at2lm_contract.state = AT2LM_STE_ED;
+	}
+
+	return ret;
+
+err:
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_ERROR,
+	 "err=%d\n", ret);
+	return ret;
+}
+
+/**
+ * @handle mld at2lm state in ED state. update t2lm to fw
+ *
+ * @param *mld sta mld struct
+ */
+int at2lm_mld_sta_ed_handle(struct mld_dev *mld)
+{
+	int ret = 0, i;
+	UINT8 link_id;
+	UINT8 cmd_to_enable_link = FALSE;
+	struct sta_mld_at2lm_link_info *link_at2lm_info;
+	struct _MAC_TABLE_ENTRY *tmp_entry = NULL;
+	struct sta_mld_at2lm_contract *at2lm_mld_info;
+
+	if (!mld) {
+		ret = -1;
+		goto err;
+	}
+
+	for (link_id = 0; link_id < MLD_LINK_MAX; link_id++) {
+		if (!mld->peer_mld.single_link[link_id].active)
+			continue;
+		link_at2lm_info = &mld->peer_mld.at2lm_contract.at2lm_link_info[link_id];
+		if (!link_at2lm_info->at2lm_ie_exist) {
+			cmd_to_enable_link = TRUE;
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
+				"enable link = %d\n", link_id);
+			break;
+		}
+		if (link_at2lm_info->at2lm_ie_exist && !link_at2lm_info->link_disabled &&
+			link_at2lm_info->ed_tsf == 0) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
+				"enable link = %d, ed=%d\n", link_id, link_at2lm_info->ed_tsf);
+			cmd_to_enable_link = TRUE;
+			break;
+		}
+	}
+	if (cmd_to_enable_link) {
+		at2lm_mld_info = &mld->peer_mld.at2lm_contract;
+		for (i = 0; i < MLD_LINK_MAX; i++)
+			at2lm_mld_info->tid_map[i] = 0xff;
+
+		tmp_entry = mld->peer_mld.single_link[link_id].priv_ptr;
+		if (!tmp_entry || !tmp_entry->wdev) {
+			ret = -1;
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_ERROR,
+			 "err=%d\n", ret);
+			goto err;
+		}
+		at2lm_sta_mld_tid_map_update(mld, tmp_entry->wdev);
+		mld->peer_mld.at2lm_contract.state = AT2LM_STE_NONE;
+
+		/*clear per link info*/
+		for (link_id = 0; link_id < MLD_LINK_MAX; link_id++) {
+			if (!mld->peer_mld.single_link[link_id].active)
+				continue;
+			link_at2lm_info = &mld->peer_mld.at2lm_contract.at2lm_link_info[link_id];
+			link_at2lm_info->link_disabled = 0;
+			link_at2lm_info->bcn_tsf = 0;
+			link_at2lm_info->ed_tsf = 0;
+			link_at2lm_info->mst_tsf = 0;
+			link_at2lm_info->at2lm_state = AT2LM_STE_NONE;
+			link_at2lm_info->link_dis_ind = 0;
+		}
+	}
+
+	return ret;
+
+err:
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_ERROR,
+	 "err=%d\n", ret);
+	return ret;
+
+}
+
+/**
+ * @handle at2lm info on apcli side, called per beacon.
+ *
+ * @param *pAd
+ * @param *wdev
+ * @param wcid
+ * @param *bcn_ie_list
+ */
+int at2lm_mld_sta_handle(struct _RTMP_ADAPTER *pAd,
+		struct wifi_dev *wdev, UINT16 wcid, BCN_IE_LIST *bcn_ie_list)
+{
+	struct tid2lnk_ie_info *t2l_info;
+	struct mld_dev *mld;
+	struct sta_mld_at2lm_contract *at2lm_info;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+	struct sta_mld_at2lm_link_info *link_at2lm_info;
+	struct sta_mld_at2lm_contract *mld_at2lm_info;
+	int ret = 0;
+	UINT8 link_id, i;
+
+	if (!wdev || !pAd || !bcn_ie_list ||
+		!VALID_UCAST_ENTRY_WCID(pAd, wcid))
+		return ret;
+
+	pEntry = entry_get(pAd, wcid);
+	if (IS_APCLI_DISABLE_MLO(wdev) || !pEntry->mlo.mlo_en)
+		return ret;
+
+	mld = wdev->mld_dev;
+	if (mld != &mld_device)
+		goto err;
+
+	if (!mld->peer_mld.valid || mld->valid_link_num <= 1) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
+			"mld check fial, ret=%d\n", ret);
+		return ret;
+	}
+	at2lm_info = &mld->peer_mld.at2lm_contract;
+	t2l_info = &bcn_ie_list->t2lm_info;
+
+	link_id = pEntry->mlo.link_info.link_id;
+	if (link_id >= MLD_LINK_MAX) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
+			"mld link check fail, ret=%d\n", ret);
+		return ret;
+	}
+	if (!mld->peer_mld.single_link[link_id].active) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
+			"mld link active check fail, ret=%d\n", ret);
+		return ret;
+	}
+
+	/* step1 update link at2lm status */
+	link_at2lm_info = &mld->peer_mld.at2lm_contract.at2lm_link_info[link_id];
+	if (t2l_info->state && HAS_EHT_ML_T2LM_EXIST(bcn_ie_list->cmm_ies.ie_exists)) {
+		link_at2lm_info->at2lm_ie_exist = TRUE;
+		link_at2lm_info->dir = t2l_info->ctrl_dir;
+		NdisMoveMemory(link_at2lm_info->tid_map, t2l_info->tid_map, MLD_LINK_MAX);
+		if (bcn_ie_list->DtimCount == 0)
+			link_at2lm_info->dtim_bcn = TRUE;
+		else
+			link_at2lm_info->dtim_bcn = FALSE;
+		link_at2lm_info->bcn_interval = bcn_ie_list->BeaconPeriod;
+
+		for (i = 0; i < MLD_LINK_MAX; i++) {  /*check disable link*/
+			if (((t2l_info->tid_map[i] & 0xff) == 0) &&
+				(i == link_id)) {
+				link_at2lm_info->link_disabled = TRUE;
+				break;
+			}
+		}
+		link_at2lm_info->mst_tsf = t2l_info->mst_tsf;
+		/*mapping switch time value bit10-bit25 of timestamp*/
+		link_at2lm_info->bcn_tsf = (bcn_ie_list->TimeStamp.u.LowPart >> 10) & 0XFFFF;
+		link_at2lm_info->ed_tsf = t2l_info->ed_tsf;
+		if (t2l_info->ctrl_mst && t2l_info->ctrl_ed)
+			link_at2lm_info->at2lm_state = AT2LM_STE_MST;
+		else if (!t2l_info->ctrl_mst && t2l_info->ctrl_ed)
+			link_at2lm_info->at2lm_state = AT2LM_STE_ED;
+		else
+			link_at2lm_info->at2lm_state = AT2LM_STE_NONE;
+	} else {
+		link_at2lm_info->at2lm_ie_exist = FALSE;
+		link_at2lm_info->at2lm_state = AT2LM_STE_NONE;
+	}
+
+	/*step2 sanity check*/
+	if (at2lm_mld_sta_sanity_check(mld, bcn_ie_list)) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
+			"sanity check fial, ret=%d\n", ret);
+		return ret;
+	}
+
+	/*step3 update to mld at2lm state: NONE --> MST --> ED*/
+	mld_at2lm_info = &mld->peer_mld.at2lm_contract;
+	if (link_at2lm_info->link_disabled) {
+		if ((link_at2lm_info->at2lm_state == AT2LM_STE_MST) &&
+			mld_at2lm_info->state == AT2LM_STE_NONE)
+			mld_at2lm_info->state = AT2LM_STE_MST;
+	}
+
+	/*step4 apcli action: check mld state and update t2lm to fw*/
+	mutex_lock(&mld_at2lm_info->op_mutex);
+	switch (mld_at2lm_info->state) {
+	case AT2LM_STE_MST:
+		at2lm_mld_sta_mst_handle(mld);
+		break;
+	case AT2LM_STE_ED:
+		at2lm_mld_sta_ed_handle(mld);
+		break;
+	default:
+		break;
+	}
+	mutex_unlock(&mld_at2lm_info->op_mutex);
+
+	return ret;
+
+err:
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_ERROR,
+		 "err=%d\n", ret);
+	return ret;
+}
 
 /**
  * @convert t2m ie link mapping to driver tid_map
@@ -3262,7 +3686,11 @@ int nt2lm_peer_t2lm_request_action(
 		}
 
 		mld_grp = mld_sta->mld_grp_idx;
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 		mld = BMGR_VALID_MLD_GRP_IDX(mld_grp) ? GET_MLD_BY_GRP_IDX(mld_grp) : NULL;
+#endif
 		if (!BMGR_VALID_MLO_DEV(mld)) {
 			ret = -EINVAL;
 			goto err;
@@ -3273,8 +3701,7 @@ int nt2lm_peer_t2lm_request_action(
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
 				"%s calling event to stop disassoc imminent timer\n", __func__);
 
-		nl80211_send_event_stop_disassoc_timer(ad->pCfg80211_CB->pCfg80211_Wdev->wiphy,
-							 ad->pCfg80211_CB->pCfg80211_Wdev,
+		nl80211_send_event_stop_disassoc_timer(ad,
 							 eht_prot_act,
 							 sizeof(struct eht_prot_action_frame));
 #endif /* RT_CFG80211_SUPPORT */
@@ -3306,7 +3733,6 @@ int nt2lm_peer_t2lm_request_action(
 			ret = -EINVAL;
 			goto err;
 		}
-
 	} else {
 		ret = -EINVAL;
 		goto err;
@@ -3387,9 +3813,7 @@ int wapp_report_t2lm_response_status(
 	IN struct nl_80211_t2lm_cmd *t2lm_cmd)
 {
 	int ret = 0;
-	char *buf = NULL;
-	UINT16 buflen = 0;
-	struct wapp_event *event = NULL;
+	struct wapp_event event;
 
 	if (!ad || !wdev || !t2lm_cmd) {
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
@@ -3397,22 +3821,16 @@ int wapp_report_t2lm_response_status(
 		return -1;
 	}
 
-	buflen = offsetof(struct wapp_event, data) + sizeof(struct nl_80211_t2lm_cmd);
-	os_alloc_mem(NULL, (UCHAR **)&buf, buflen);
-	if (!buf) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
-			"alloc memory failed.\n");
-		return -1;
-	}
-	NdisZeroMemory(buf, buflen);
-	event = (struct wapp_event *)buf;
-	event->ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
-	event->event_id = WAPP_T2LM_RESPONSE_REPORT;
-	NdisCopyMemory(&event->data, t2lm_cmd, sizeof(*t2lm_cmd));
-
-	wapp_send_wapp_qry_rsp(ad, event);
-
-	os_free_mem(buf);
+	NdisZeroMemory(&event, sizeof(event));
+	event.ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
+	event.event_id = WAPP_T2LM_RESPONSE_REPORT;
+	if (sizeof(*t2lm_cmd) < (sizeof(event) - 8)) {
+		NdisCopyMemory(&event.data, t2lm_cmd, sizeof(*t2lm_cmd));
+		wapp_send_wapp_qry_rsp(ad, &event);
+	} else
+		MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
+			"failed to send event to wapp, data len=%zu is too large.\n",
+			sizeof(*t2lm_cmd));
 
 	/* TODO, NT2LM: peer t2ln response action, no need in WFA 4.49/5.49 */
 	return ret;
@@ -3436,8 +3854,9 @@ int nt2lm_peer_t2lm_response_action(
 {
 	int ret = 0;
 	u8 status = 0;
+	struct bmgr_mld_sta *mld_sta = NULL;
+	struct bmgr_mlo_dev *mld = NULL;
 	struct nt2lm_contract_t *nt2lm_contract = NULL;
-	struct nt2lm_req_t req = {0};
 
 	if (nt2lm_peer_t2lm_rsp_sanity_check(ad, wdev, wcid, eht_prot_act, &status)) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_ERROR,
@@ -3446,21 +3865,20 @@ int nt2lm_peer_t2lm_response_action(
 	}
 
 	if (wdev->wdev_type == WDEV_TYPE_AP) {
-		struct bmgr_mld_sta *mld_sta = NULL;
-		struct bmgr_mlo_dev *mld = NULL;
-
 		find_mld_sta_by_wcid(ad, wcid, &mld_sta);
 		if (!mld_sta || !mld_sta->valid) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_ERROR,
 				"INVALID MLD_STA\n");
 			return -EINVAL;
 		}
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		mld = mld_idx_mapping_v1_load(mld_sta->mld_grp_idx);
+#else
 		mld = BMGR_VALID_MLD_GRP_IDX(mld_sta->mld_grp_idx) ? GET_MLD_BY_GRP_IDX(mld_sta->mld_grp_idx) : NULL;
+#endif
 		if (!BMGR_VALID_MLO_DEV(mld))
 			return -1;
 
-		COPY_MAC_ADDR(req.self_mld_addr, mld->mld_addr);
-		COPY_MAC_ADDR(req.peer_mld_add, mld_sta->mld_addr);
 		nt2lm_contract = &mld_sta->nt2lm_contract;
 	} else if (wdev->wdev_type == WDEV_TYPE_STA) {
 		struct mld_dev *mld = wdev->mld_dev;
@@ -3479,20 +3897,24 @@ int nt2lm_peer_t2lm_response_action(
 			wdev->if_dev->name, mld->peer_mld.mld_addr, mld->mld_addr);
 
 		nt2lm_contract = &mld->peer_mld.nt2lm_contract;
-		COPY_MAC_ADDR(req.self_mld_addr, mld->mld_addr);
-		COPY_MAC_ADDR(req.peer_mld_add, mld->peer_mld.mld_addr);
-	}
+	} else
+		return -EINVAL;
+
 	if (nt2lm_contract == NULL)
 		return -1;
 
 	if (status == MLME_SUCCESS) {
+		if (wdev->wdev_type == WDEV_TYPE_AP)
+			ret = nt2lm_peer_tid_map_update(wdev, mld, mld_sta);
+		else if (wdev->wdev_type == WDEV_TYPE_STA)
+			ret = nt2lm_sta_mld_tid_map_update(wdev);
+		else
+			ret = -EINVAL;
+
+		if (ret)
+			return ret;
+
 		nt2lm_contract->in_nego_tid = 1;
-		req.mld_idx = 0xff;
-		req.link_id_bitmap = nt2lm_contract->link_id_bitmap;
-		NdisMoveMemory(req.link_id_to_wcid, nt2lm_contract->link_id_to_wcid, MLD_LINK_MAX);
-		NdisMoveMemory(req.tid_map_dl, nt2lm_contract->tid_map_dl, MLD_LINK_MAX);
-		NdisMoveMemory(req.tid_map_ul, nt2lm_contract->tid_map_ul, MLD_LINK_MAX);
-		HW_SET_NT2LM(wdev, &req);
 	} else {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_ERROR,
 			"status=%d not handle\n", status);
@@ -3557,7 +3979,11 @@ int nt2lm_peer_t2lm_teardown_action(
 
 		mld_grp = mld_sta->mld_grp_idx;
 		nt2lm_contract = &mld_sta->nt2lm_contract;
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 		mld = BMGR_VALID_MLD_GRP_IDX(mld_grp) ? GET_MLD_BY_GRP_IDX(mld_grp) : NULL;
+#endif
 		if (!BMGR_VALID_MLO_DEV(mld)) {
 			ret = -EINVAL;
 			goto err;
@@ -3746,8 +4172,20 @@ int nt2lm_t2lm_teardown(
 		ret = -EINVAL;
 		goto err;
 	}
-	ad = wdev->sys_handle;
+
+	if (!ad) {
+		ret = -EINVAL;
+		goto err;
+	}
+
+	peer_entry = entry_get(ad, wcid);
+
 	if (wdev->wdev_type == WDEV_TYPE_AP) {
+		if (!(IS_VALID_ENTRY(peer_entry) && IS_ENTRY_CLIENT(peer_entry))) {
+			ret = -EINVAL;
+			goto err;
+		}
+
 		if (find_mld_sta_by_wcid(ad, wcid, &mld_sta)) {
 			ret = -EINVAL;
 			goto err;
@@ -3780,6 +4218,11 @@ int nt2lm_t2lm_teardown(
 	} else if (wdev->wdev_type == WDEV_TYPE_STA) {
 		struct mld_dev *mld = wdev->mld_dev;
 
+		if (!(IS_VALID_ENTRY(peer_entry) && IS_ENTRY_PEER_AP(peer_entry))) {
+			ret = -EINVAL;
+			goto err;
+		}
+
 		if (mld != &mld_device) {
 			ret = -EINVAL;
 			goto err;
@@ -3796,14 +4239,6 @@ int nt2lm_t2lm_teardown(
 			goto err;
 		}
 	} else {
-		ret = -EINVAL;
-		goto err;
-	}
-
-	/* TODO, NT2LM: find a available link to tx teardown frame */
-	peer_entry = &ad->MacTab->Content[wcid];
-	if (!(IS_VALID_ENTRY(peer_entry) && (IS_ENTRY_CLIENT(peer_entry) ||
-		IS_ENTRY_PEER_AP(peer_entry)))) {
 		ret = -EINVAL;
 		goto err;
 	}

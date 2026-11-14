@@ -69,8 +69,6 @@ VOID RTMPHandlePreTBTTInterrupt(struct _RTMP_ADAPTER *pAd);
 /*pci state contrl*/
 VOID pci_inc_resource_full_cnt(struct _RTMP_ADAPTER *pAd, UINT8 resource_idx);
 VOID pci_dec_resource_full_cnt(struct _RTMP_ADAPTER *pAd, UINT8 resource_idx);
-BOOLEAN pci_get_resource_state(struct _RTMP_ADAPTER *pAd, UINT8 resource_idx);
-BOOLEAN pci_get_all_resource_state(struct _RTMP_ADAPTER *pAd);
 INT pci_set_resource_state(struct _RTMP_ADAPTER *pAd, UINT8 resource_idx, BOOLEAN state);
 UINT32 pci_check_resource_state(struct _RTMP_ADAPTER *pAd, UINT8 resource_idx);
 

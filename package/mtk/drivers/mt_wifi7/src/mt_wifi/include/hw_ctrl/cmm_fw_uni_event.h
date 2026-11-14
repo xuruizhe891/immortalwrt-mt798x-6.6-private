@@ -127,8 +127,14 @@ typedef enum _ENUM_UNI_EVENT_ID_T {
 	UNI_EVENT_ID_ALL_STA_INFO    = 0x6E,
 	UNI_EVENT_ID_EPCS	         = 0x6F,
 	UNI_EVENT_ID_BSS_MATCH	     = 0x71,
+	UNI_EVENT_ID_BSSINFO	     = 0x74,
 	UNI_EVENT_ID_SCSA            = 0x7A,
 	UNI_EVENT_ID_MLD             = 0x81,
+	UNI_EVENT_ID_SDO             = 0x83,
+#ifdef FIPS_140_3_SUPPORT
+	UNI_EVENT_ID_FIPS            = 0x85,
+#endif /* FIPS_140_3_SUPPORT */
+	UNI_EVENT_ID_TPT             = 0x88, /* LP_SUPPORT */
 	UNI_EVENT_ID_MAX_NUM
 } ENUM_UNI_EVENT_ID_T, *P_ENUM_UNI_EVENT_ID_T;
 
@@ -160,6 +166,7 @@ struct _UNI_EVENT_BCN_TXOK_STATUS_T {
 	UINT_8 u1OwnMacIdx;
 	UINT_8 aucReserve;
 };
+#endif
 
 struct _UNI_EVENT_WTBL_SKIP_TX_STATUS_T {
 	UINT_16 u2Tag;
@@ -173,7 +180,6 @@ struct _UNI_EVENT_WTBL_SKIP_TX_STATUS_RESULT_T {
 	UINT_16 u2WlanIdx;
 	BOOLEAN fgWtblSkipTXEnable;
 };
-#endif
 
 typedef struct GNU_PACKED _UNI_EVENT_FW_LOG2HOST_T
 {
@@ -403,6 +409,7 @@ typedef struct GNU_PACKED _UNI_EVENT_PS_SYNC_T {
 typedef enum _UNI_EVENT_PS_SYNC_TAG_T {
 	UNI_EVENT_CLIENT_PS_INFO = 0,
 	UNI_EVENT_MULTI_CLIENT_PS_INFO,
+	UNI_EVENT_MULTI_CLIENT_PS_INFO_BITMAP
 } UNI_EVENT_PS_SYNC_TAG_T;
 
 /* PS SYNC (Tag0) */
@@ -440,6 +447,21 @@ struct GNU_PACKED UNI_EVENT_MULTI_PS_EVENT_T {
 	UINT16 u2StaPsInfo[256];
 	UINT8 aucReserved[2];
 };
+
+/** @addtogroup UNI_EVENT_ID_PS_BITMAP
+ * @{
+ */
+/**
+ * This structure is used for UNI_EVENT_MULTI_CLIENT_PS_INFO_BITMAP tag(0x02) of UNI_EVENT_ID_PS_SYNC event (0x0D)
+ * to dump assert content.
+ * @version Supported from ver:1.0.0.0
+ *
+ * @param[in] u2Tag                should be 0x01
+ * @param[in] u2Length             the length of this TLV
+ * @param[in] ucPsInfoBitmap       ps info of each STA, 1:STA enter PS, 0:STA leave PS
+ * @param[in] aucReserved          rsvd
+ */
+/* PS BITMAP (Tag1) */
 
 /* ============== UNI_EVENT_ID_CSI Begin ============== */
 struct GNU_PACKED UNI_EVENT_CSI_T {
@@ -651,6 +673,7 @@ enum UNI_EVENT_BAND_CONFIG_TAG_T {
 	UNI_EVENT_BAND_CONFIG_EDCCA_THRESHOLD = 1,
 	UNI_EVENT_BAND_CONFIG_ACK_CTS_TIMEOUT = 7,
 	UNI_EVENT_BAND_CONFIG_DUMP_STA_PAUSE = 8,
+	UNI_EVENT_BAND_CONFIG_STA_IN_PS_CNT = 9,
 	UNI_EVENT_BAND_CONFIG_NUM
 };
 
@@ -686,6 +709,14 @@ struct GNU_PACKED _UNI_EVENT_DUMP_STA_PAUSE_T {
 	UINT16 u2StaTwtMapBytes;
 	UINT8 aucReserved[2];
 	UINT8 aucStaPauseContent[0];
+};
+
+struct GNU_PACKED UNI_EVENT_BAND_CONFIG_STA_IN_PS_CNT_T {
+    UINT16 u2Tag;    // Tag = 0x09
+    UINT16 u2Length;
+    UINT16 u2PsCnt;
+    UINT8 ucBand;
+    UINT8 aucReserve[1];
 };
 
 /* Get MIB event Tag */
@@ -1067,6 +1098,8 @@ enum UNI_EVENT_ID_TXPOWER_TAG {
 	UNI_EVENT_TXPOWER_EVENT_SHOW_ALL_RATE_TXPOWER_INFO = 0x5,
 	UNI_EVENT_TXPOWER_EVENT_THERMAL_COMPENSATE_TABLE_SHOW_INFO = 0x6,
 	UNI_EVENT_TXPOWER_EVENT_TXV_BBP_POWER_SHOW_INFO = 0x7,
+	UNI_EVENT_TXPOWER_EVENT_POWER_SKU_TABLE_SHOW_INFO = 0x8,
+	UNI_EVENT_TXPOWER_EVENT_LEGACY_OFDM_DUP_SHOW_INFO = 0x9,
 	UNI_EVENT_TXPOWER_EVENT_NUM
 };
 
@@ -1193,6 +1226,20 @@ typedef struct GNU_PACKED _UNI_WH_RDD_PULSE_CONTENT_T {
     UINT8 hw_mdrdy_flag; /* bit1: mdray_early_flag, bit0: mdrdy_late_flag */
     UINT8 hw_tx_active;  /* bit1: tx_early_flag, bit0: tx_late_flag */
 } UNI_WH_RDD_PULSE_CONTENT_T, *P_UNI_WH_RDD_PULSE_CONTENT_T;
+struct GNU_PACKED _UNI_WH_RDD_128BITSHWPB_PULSE_CONTENT_T {
+	UINT32 hw_start_time;
+	UINT16 hw_pls_width;
+	INT16 hw_pls_pwr;
+	BOOLEAN hw_sc_pass;
+	BOOLEAN hw_sw_reset;
+	UINT8 hw_mdrdy_flag; /* bit1: mdray_early_flag, bit0: mdrdy_late_flag */
+	UINT8 hw_tx_active;  /* bit1: tx_early_flag, bit0: tx_late_flag */
+	UINT16 hw_sb_rdd_ind;	/* Sub-20 indicator */
+	UINT16 hw_fc_est_end;
+	UINT16 hw_fc_est_start;
+	UINT8 hw_rssi_max_idx;
+	UINT8 reserved[1];		/* Reserved bytes */
+};
 /* Beacon timeout reason (Tag0) */
 typedef struct _UNI_EVENT_RDD_SEND_PULSE_T {
     UINT16   u2Tag;    // Tag = 0x00
@@ -1220,7 +1267,14 @@ typedef struct _UNI_EVENT_RDD_SEND_PULSE_T {
     UINT32 out_pri_stg_dmin; /* Staggered PRF radar: min PRI Difference between 1st and 2nd  */
     UNI_LONG_PULSE_BUFFER_T lng_pls_buff[LPB_SIZE];
     UNI_PERIODIC_PULSE_BUFFER_T prd_pls_buff[PPB_SIZE];
-    UNI_WH_RDD_PULSE_CONTENT_T hw_pls_buff[MAX_HW_PB_SIZE];
+	union {
+		UNI_WH_RDD_PULSE_CONTENT_T hw_pls_buff[MAX_HW_PB_SIZE];
+		struct _UNI_WH_RDD_128BITSHWPB_PULSE_CONTENT_T hw_pls_buff_128[MAX_HW_PB_SIZE];
+	} u;
+#ifdef MT_DFS2_SUPPORT
+	UINT16 out_radar_pp_bitmap; /* Radar PpBitap  */
+	UINT16 out_dfs_pp_stat; /* DFS PP status flag  */
+#endif /* MT_DFS2_SUPPORT */
 } UNI_EVENT_RDD_SEND_PULSE_T, *P_UNI_EVENT_RDD_SEND_PULSE_T;
 
 typedef struct GNU_PACKED UNI_EVENT_RDD_TAG_REPORT_T {
@@ -1964,6 +2018,7 @@ enum UNI_EVENT_RA_TAG {
 	UNI_EVENT_RA_RU_RA_INFO = 1,
 	UNI_EVENT_RA_MU_RA_INFO = 2,
 	UNI_EVENT_RA_All_TX_FAIL_WCID_INFORM = 3,
+	UNI_EVENT_RA_FIXED_RATE_PER_AC_INFO = 4,
 	UNI_EVENT_RA_MAX_NUM
 };
 
@@ -2044,6 +2099,14 @@ struct  GNU_PACKED UNI_EVENT_All_TX_FAIL_WCID_INFORM_T {
 	UINT8   au1Reserved[2];
 };
 
+struct  GNU_PACKED _UNI_EVENT_FIXED_RATE_PER_AC_INFO_T {
+	UINT16 u2Tag;
+	UINT16 u2Length;
+
+	/* tag specific part */
+	UINT16 u2WlanIdxPerAcFixedRateList[8];
+};
+
 /* ============== UNI_EVENT_RA End ============== */
 /* ============== UNI_EVENT_BF Begin ============== */
 
@@ -2093,11 +2156,7 @@ struct GNU_PACKED UNI_EVENT_BF_PFMU_DATA_READ {
 	UINT16 u2SubCarrIdx;
 	UINT8  au1Reserved[2];
 	/* Todo: Please check here if new chip model is added */
-#if defined(BELLWETHER) || defined(MT7990) || defined(MT7992) || defined(MT7993)
 	UINT32 au4RawData[67];
-#else
-	UINT32 au4RawData[33];
-#endif
 };
 
 struct GNU_PACKED UNI_EVENT_BF_STA_REC {
@@ -2644,6 +2703,49 @@ struct _UNI_EVENT_TESTMODE_CTRL_T {
 	*   UNI_EVENT_RF_TEST_RESULT     | 0x0 | UNI_EVENT_RF_TEST_RESULT_T
 	*/
 };
+
+struct list_mode_rx_status_seg {
+	UINT_32	u4RXOK;
+	UINT_32	u4FCSErr;
+	UINT_32	u4RSSI0;
+	UINT_32	u4RSSI1;
+	UINT_32	u4RSSI2;
+	UINT_32	u4RSSI3;
+	UINT_32	u4RSSI4;
+};
+
+enum eLIST_MODE_EVENT_STATE {
+	eLIST_MDOE_EVENT_IDLE		= 0,
+	eLIST_MDOE_EVENT_DPD_CAL	= 1,
+	eLIST_MDOE_EVENT_TX_ONGOING	= 2,
+	eLIST_MDOE_EVENT_RX_ONGOING	= 3,
+	eLIST_MDOE_EVENT_NUM,
+};
+
+struct list_mode_event_state {
+	enum eLIST_MODE_EVENT_STATE eState;
+	UINT_32 u4SegId;
+};
+
+#define	LIST_SEG_MAX                    100
+#define LIST_MODE_FW_SEG_NUM_MAX        6
+#define LIST_MODE_FW_SEG_PARA_NUM_MAX   30
+#define	LIST_MODE_EVENT_SIZE 1024
+
+struct _UNI_EVENT_LISTMODE {
+	UINT_16	u2Status;
+	UINT_32	u4ExtId;
+	UINT_32	u4SegNumTotal;
+	UINT_32	u4SegNumRead;
+	union {
+		UINT_32 u4TxStatus[0];
+		struct list_mode_rx_status_seg rRxStatus[0];
+		UINT_8 ucEventSize[LIST_MODE_EVENT_SIZE];
+		struct list_mode_event_state rEventState;
+	};
+};
+
+
 /** @} */
 
 /* testmode RF test event tag */
@@ -3315,6 +3417,7 @@ struct UNI_EVENT_PP_ALG_CTRL_T {
 	UINT64 u8TxPpCnt;
 	UINT16 u2OpPpBitmap;
 	UINT16 u2ApStaticPpBitmap;
+	UINT8  aucReserved2[96];
 };
 
 struct  UNI_EVENT_STATIC_PP_DSCB_T {
@@ -3365,8 +3468,8 @@ VOID UniEventStaticPpHandler(
 struct _UNI_EVENT_ID_LOCATION_T {
 	/*fixed field*/
 	UINT8 ucBandIndex;
+	UINT8 role; // 1 for rSTA; 2 for iSTA
 	UINT16 ucWcid;
-	UINT8 ucReserved[1];
 
 	/* tlv */
 	UINT_8 aucTlvBuffer[0]; /**< the TLVs included in this field:
@@ -3378,6 +3481,8 @@ struct _UNI_EVENT_ID_LOCATION_T {
 	*   UNI_EVENT_LOC_TAG_LOC_DONE           | 0x02 | _UNI_EVENT_LOC_DONE_T
 	*   UNI_EVENT_LOC_TAG_LOC_TRIGGER        | 0x03 | _UNI_EVENT_LOC_TRIGGER_T
 	*   UNI_EVENT_LOC_TAG_RANGE_REQ_MC_BURST | 0x07 | _UNI_EVENT_LOC_TAG_RANGE_REQ_MC_BURST_T
+	*   UNI_EVENT_LOC_TAG_NASAP_NEGO_RESULT  | 0x08 | _UNI_EVENT_LOC_NASAP_NEGO_RESULT_T
+	*   UNI_EVENT_LOC_TAG_RESP_RESULT        | 0x09 | _UNI_EVENT_LOC_TAG_RESP_RESULT_T
 	*/
 };
 /** @} */
@@ -3389,6 +3494,8 @@ enum _UNI_EVENT_ID_LOCATION_TAG_T {
 	UNI_EVENT_LOC_TAG_LOC_DONE = 2,
 	UNI_EVENT_LOC_TAG_LOC_TRIGGER = 3,
 	UNI_EVENT_LOC_TAG_RANGE_REQ_MC_BURST = 7,
+	UNI_EVENT_LOC_TAG_NASAP_NEGO_RESULT = 8,
+	UNI_EVENT_LOC_TAG_RESP_RESULT = 9,
 	UNI_EVENT_LOC_TAG_NUM
 };
 
@@ -3448,10 +3555,30 @@ struct _UNI_EVENT_LOC_TRIGGER_T {
 struct _UNI_EVENT_LOC_TAG_RANGE_REQ_MC_BURST_T {
 	UINT_16 u2Tag;
 	UINT_16 u2Length;
+	UINT_16 u2Wcid;
 	UINT_8 aucAddr[MAC_ADDR_LEN];
 	UINT_8 eType;
 	UINT_8 ucBssIndex;
+	UINT_8 reserved[2];
 	WIFI_CHANNEL_INFO_T rChannel;
+};
+
+struct _UNI_EVENT_LOC_NASAP_NEGO_RESULT_T {
+	UINT_16 u2Tag;
+	UINT_16 u2Length;
+	UINT_16 u2Wcid;
+	UINT_16 u2PreferencePartialTsfTimer;
+	UINT_8 aucAddr[MAC_ADDR_LEN];
+	UINT_8 eType;
+	UINT_8 ucSeitchChannel;
+	UINT_32 u4TSFSyncInfo;
+};
+
+struct _UNI_EVENT_LOC_TAG_RESP_RESULT_T {
+	UINT_16 u2Tag;
+	UINT_16 u2Length;
+	UINT_8 aucMacAddr[MAC_ADDR_LEN];
+	UINT_8 reserved[2];
 };
 
 VOID UniEventLocUnsolicitHandler(
@@ -3831,7 +3958,8 @@ struct GNU_PACKED UNI_EVENT_ALL_STA_INFO_T {
 
 #define UNI_EVENT_ALL_STA_TX_RATE_PER_EVENT                 70
 #define UNI_EVENT_ALL_STA_TX_STAT_PER_EVENT                 120
-#define UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT           40
+#define UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT           25
+#define UNI_EVENT_ALL_STA_RX_MPDU_COUNT_PER_EVENT           20
 #define UNI_EVENT_ALL_STA_TXRX_AIR_TIME_PER_EVENT           40
 #define UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_PER_EVENT     180
 #define UNI_EVENT_ALL_STA_GI_MODE_PER_EVENT                 180
@@ -3846,6 +3974,8 @@ enum UNI_EVENT_ALL_STA_INFO_TAG_T {
 	UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT = 4,
 	UNI_EVENT_ALL_STA_GI_MODE = 5,
 	UNI_EVENT_ALL_STA_TRX_MSDU_COUNT = 6,
+	UNI_EVENT_ALL_STA_RX_MPDU_COUNT = 8,
+	UNI_EVENT_ALL_STA_TX_STAT_MODE = 10,
 	UNI_EVENT_ALL_STA_MAX_NUM
 };
 
@@ -3900,10 +4030,23 @@ struct GNU_PACKED UNI_EVENT_ONE_STA_TXRX_ADM_STAT_T {
 	UINT_8  au1Reserved[2];
 	UINT_32 au4TxBytesAdm[MAX_ACCESS_CAT_NUM];
 	UINT_32 au4RxBytesAdm[MAX_ACCESS_CAT_NUM];
+	UINT_32 au4TxFailBytesAdm[MAX_ACCESS_CAT_NUM];
 };
 
 struct GNU_PACKED UNI_EVENT_ALL_STA_TXRX_ADM_STAT_T {
 	struct UNI_EVENT_ONE_STA_TXRX_ADM_STAT_T arTxRxAdmStatResult[UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT];
+};
+
+
+struct GNU_PACKED UNI_EVENT_ONE_STA_RX_MPDU_COUNT_T {
+	UINT_16 u2WlanIdx;
+	UINT_8  au1Reserved[2];
+	UINT_32 u4RxTotalMpduCount;
+	UINT_32 u4RxSuccessMpduCount;
+};
+
+struct GNU_PACKED UNI_EVENT_ALL_STA_RX_MPDU_COUNT_T {
+	struct UNI_EVENT_ONE_STA_RX_MPDU_COUNT_T rRxMpduCountResult[UNI_EVENT_ALL_STA_RX_MPDU_COUNT_PER_EVENT];
 };
 
 struct GNU_PACKED UNI_EVENT_ONE_STA_TXRX_AIR_TIME_T {
@@ -3922,6 +4065,12 @@ struct GNU_PACKED UNI_EVENT_ONE_STA_DATA_TX_RETRY_COUNT_T {
 	UINT_8  au1Reserved1[2];
 	UINT_16 u2TxRetryCnt;
 	UINT_8  au1Reserved2[2];
+};
+
+/* set all STA Tx Statistic counter mode(Tag10)*/
+struct GNU_PACKED UNI_EVENT_ALL_STA_TX_STAT_MODE_T {
+	UINT_8  u1TxStatMode;
+	UINT_8  au1Reserved[3];
 };
 
 struct GNU_PACKED UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_T {
@@ -3952,7 +4101,7 @@ struct GNU_PACKED UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_T {
 
 /* ============== UNI_EVENT_ID_ALL_STA_INFO Start ============ */
 
-/* ============== UNI_EVENT_EPCS START ============ */
+/* ============== UNI_EVENT_ID_EPCS START ============ */
 struct GNU_PACKED UNI_EVENT_EPCS_T {
 	/* fixed field */
 	UINT_8 aucPadding[4];
@@ -3977,9 +4126,9 @@ struct UNI_EVENT_EPCS_RESULT_T {
 	UINT_32 au4Result[UNI_EVENT_EPCS_RESULT_NUM];
 };
 
-/* ============== UNI_EVENT_EPCS END ============ */
+/* ============== UNI_EVENT_ID_EPCS END ============ */
 
-/* ============== UNI_EVENT_BSS_MATCH Start ============ */
+/* ============== UNI_EVENT_ID_BSS_MATCH Start ============ */
 struct GNU_PACKED UNI_EVENT_BSS_MATCH_T {
 	/* fixed field */
 	UINT_8 ucBssIndex;
@@ -4001,11 +4150,112 @@ struct GNU_PACKED UNI_EVENT_BSS_MATCH_DATA_T {
 	UINT_8  aucPadding[3];
 };
 
-/* ============== UNI_EVENT_BSS_MATCH End ============ */
+/* ============== UNI_EVENT_ID_BSS_MATCH End ============ */
+
+/* ============== UNI_EVENT_ID_BSSINFO 0x74 Start ============== */
+enum UNI_EVENT_BSSINFO_TAG_T {
+	UNI_EVENT_BSSINFO_BCN_CRI_UPD = 0x01,	/*unsolicited*/
+};
+
+struct GNU_PACKED UNI_EVENT_BSSINFO_T {
+    /* fixed field */
+	UINT8 ucBssInfoIdx;
+	UINT8 aucPadding[3];
+
+	/* tlv */
+	UINT8 aucTlvBuffer[0];
+};
+
+/* Event BssInfo BCN BSS Parameter Critical Update (Tag 0x01) */
+struct GNU_PACKED UNI_EVENT_BSSINFO_BCN_CRIT_UPD_T {
+	UINT16 u2Tag;       /* Tag = 0x01 */
+	UINT16 u2Length;
+	UINT8 aucPadding[4];
+};
+
+/* ============== UNI_EVENT_ID_BSSINFO 0x74 End ============== */
+
+#ifdef FIPS_140_3_SUPPORT
+/* ============== UNI_EVENT_ID_FIPS Start ============ */
+enum UNI_EVENT_ID_FIPS_TAG {
+	UNI_EVENT_FIPS_STATUS = 0,
+	UNI_EVENT_FIPS_RESULT
+};
+
+struct GNU_PACKED UNI_EVENT_FIPS_T {
+	UINT8 ucReserved[4]; /* fixed field */
+	UINT8 ucTlvBuffer[0]; /* tlv */
+};
+
+struct GNU_PACKED UNI_EVENT_FIPS_STATUS_T {
+	UINT_16	u2Tag;
+	UINT_16	u2Length;
+	UINT_8	ucStatus;
+	UINT_8	ucFragTotal;
+	UINT_8	aucPadding[2];
+};
+
+struct GNU_PACKED UNI_EVENT_FIPS_RESULT_T {
+	UINT_16	u2Tag;
+	UINT_16	u2Length;
+	UINT_8	ucFragNum;
+	UINT_8	ucFragTotal;
+	UINT_16	u2ResultTotalLen;
+	UINT_16	u2ResultBufferLen;
+	UINT_8	aucReserved[2];
+	UINT_8	aucResultBuffer[0];
+};
+
+/* ============== UNI_EVENT_ID_FIPS End ============ */
+#endif /* FIPS_140_3_SUPPORT */
+
+/* LP_SUPPORT */
+/* ============== UNI_EVENT_ID_TPT Start ============ */
+enum _UNI_EVENT_ID_TPT_TAG_T {
+    UNI_EVENT_ID_TPT_GET_INFO = 0x0,
+};
+
+struct GNU_PACKED UNI_EVENT_ID_TPT_T
+{
+    /* fixed field */
+    UINT_8 aucReserved[4];
+    /* tlv */
+    UINT_8 aucTlvBuffer[0];
+};
+
+struct GNU_PACKED UNI_EVENT_ID_TPT_GET_INFO_T
+{
+    UINT_16 u2Tag;
+    UINT_16 u2Length;
+
+    UINT_8 u1TptPowerBoostEnb;
+    UINT_8 u1TptLowPowerEnb;
+    UINT_8 u1TptMinTxEnb;
+    BOOLEAN fgTptTopEnb;
+
+    INT_8 i1TPTPwrBoostVal;
+    BOOLEAN fgPowerBoostReady;
+    BOOLEAN fgPowerBoostState;
+    BOOLEAN fgRateUpTrialDone;
+
+    BOOLEAN fgLowPowerReady;
+    BOOLEAN fgLowPowerState;
+    BOOLEAN fgLowPowerFastSearchDone;
+    BOOLEAN fgLowPowerSettleState;
+
+    BOOLEAN fgMinTxState;
+    BOOLEAN fgMinTxTrialDone;
+    BOOLEAN fgMinTxSettleState;
+    BOOLEAN fgMinTxEnable;
+} ;
+
+/* ============== UNI_EVENT_ID_TPT End ============ */
+/* LP_SUPPORT */
 
 VOID UniCmdResultToRsp(struct cmd_msg *msg);
 
 VOID UniCmdResultRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len);
+VOID UniCmdBAResultRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len);
 
 VOID UniCmdStaRecRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len);
 
@@ -4397,10 +4647,18 @@ VOID UniEventEPCSHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, EVENT_
 
 VOID UniEventBssMatchHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, EVENT_RXD *event_rxd);
 
-#ifdef ZERO_PKT_LOSS_SUPPORT
 VOID uni_event_wcid_skip_tx_status_handler(struct cmd_msg *msg, char *rsp_payload,
 						UINT16 rsp_payload_len);
-#endif
+
+#ifdef FIPS_140_3_SUPPORT
+VOID UniEventFipsGetTcTrStatus(struct cmd_msg *msg, char *payload, UINT16 payload_len);
+VOID UniEventFipsGetTr(struct cmd_msg *msg, char *payload, UINT16 payload_len);
+VOID UniEventFipsHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len);
+#endif /* FIPS_140_3_SUPPORT */
+
+#ifdef LP_SUPPORT
+VOID UniEventTPOHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len);
+#endif /* LP_SUPPORT */
 
 #endif /* WIFI_UNIFIED_COMMAND */
 #endif /* _CMM_FW_UNI_EVENT_H */

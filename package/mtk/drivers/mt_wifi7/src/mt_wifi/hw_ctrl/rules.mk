@@ -16,6 +16,8 @@ obj_hw_ctrl += \
 	$(HW_CTRL_PATH)/pp_cmd.o\
 	$(HW_CTRL_PATH)/hw_ctrl_ops_v2.o\
 	$(HW_CTRL_PATH)/sr_cmd.o\
+	$(HW_CTRL_PATH)/rro_cmd.o\
+	$(HW_CTRL_PATH)/sdo_cmd.o\
 	$(HW_CTRL_PATH)/hw_ctrl_cmd.o\
 	$(HW_CTRL_PATH)/ee_efuse.o\
 	$(HW_CTRL_PATH)/cmm_chip.o\

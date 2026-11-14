@@ -8,147 +8,60 @@
 #include "hdev/hdev_basic.h"
 #endif
 
-CH_FREQ_MAP CH_HZ_ID_MAP[] = {
-	{1, 2412},
-	{2, 2417},
-	{3, 2422},
-	{4, 2427},
-	{5, 2432},
-	{6, 2437},
-	{7, 2442},
-	{8, 2447},
-	{9, 2452},
-	{10, 2457},
-	{11, 2462},
-	{12, 2467},
-	{13, 2472},
-	{14, 2484},
-
-	/*  UNII */
-	{36, 5180},
-	{40, 5200},
-	{44, 5220},
-	{48, 5240},
-	{50, 5250},
-	{52, 5260},
-	{54, 5270},
-	{56, 5280},
-	{58, 5290},
-	{60, 5300},
-	{62, 5310},
-	{64, 5320},
-	{149, 5745},
-	{151, 5755},
-	{153, 5765},
-	{155, 5775},
-	{157, 5785},
-	{159, 5795},
-	{161, 5805},
-	{165, 5825},
-	{167, 5835},
-	{169, 5845},
-	{171, 5855},
-	{173, 5865},
-	{175, 5875},
-	{177, 5885},
-
-	/* HiperLAN2 */
-	{100, 5500},
-	{102, 5510},
-	{104, 5520},
-	{106, 5530},
-	{108, 5540},
-	{110, 5550},
-	{112, 5560},
-	{114, 5570},
-	{116, 5580},
-	{118, 5590},
-	{120, 5600},
-	{122, 5610},
-	{124, 5620},
-	{126, 5630},
-	{128, 5640},
-	{132, 5660},
-	{134, 5670},
-	{136, 5680},
-	{138, 5690},
-	{140, 5700},
-	{142, 5710},
-	{144, 5720},
-
-	/* Japan MMAC */
-	{34, 5170},
-	{38, 5190},
-	{42, 5210},
-	{46, 5230},
-
-	/*  Japan */
-	{184, 4920},
-	{188, 4940},
-	{192, 4960},
-	{196, 4980},
-
-	{208, 5040},	/* Japan, means J08 */
-	{212, 5060},	/* Japan, means J12 */
-	{216, 5080},	/* Japan, means J16 */
-};
-
-INT	CH_HZ_ID_MAP_NUM = (sizeof(CH_HZ_ID_MAP) / sizeof(CH_FREQ_MAP));
-
 CH_DESC Country_Region0_ChDesc_2GHZ[] = {
-	{1, 11, CHANNEL_DEFAULT_PROP},
+	{1, 11, 2402, 2472, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region1_ChDesc_2GHZ[] = {
-	{1, 13, CHANNEL_DEFAULT_PROP},
+	{1, 13, 2402, 2482, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region2_ChDesc_2GHZ[] = {
-	{10, 2, CHANNEL_DEFAULT_PROP},
+	{10, 2, 2447, 2472, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region3_ChDesc_2GHZ[] = {
-	{10, 4, CHANNEL_DEFAULT_PROP},
+	{10, 4, 2447, 2482, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region4_ChDesc_2GHZ[] = {
-	{14, 1, CHANNEL_DEFAULT_PROP},
+	{14, 1, 2474, 2494, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region5_ChDesc_2GHZ[] = {
-	{1, 14, CHANNEL_DEFAULT_PROP},
+	{1, 14, 2402, 2494, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region6_ChDesc_2GHZ[] = {
-	{3, 7, CHANNEL_DEFAULT_PROP},
+	{3, 7, 2412, 2462, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region7_ChDesc_2GHZ[] = {
-	{5, 9, CHANNEL_DEFAULT_PROP},
+	{5, 9, 2422, 2485, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region31_ChDesc_2GHZ[] = {
-	{1, 11, CHANNEL_DEFAULT_PROP},
-	{12, 3, CHANNEL_PASSIVE_SCAN},
+	{1, 11, 2402, 2475, CHANNEL_DEFAULT_PROP},
+	{12, 3, 2457, 2487, CHANNEL_PASSIVE_SCAN},
 	{}
 };
 
 CH_DESC Country_Region32_ChDesc_2GHZ[] = {
-	{1, 11, CHANNEL_DEFAULT_PROP},
-	{12, 2, CHANNEL_PASSIVE_SCAN},
+	{1, 11, 2402, 2472, CHANNEL_DEFAULT_PROP},
+	{12, 2, 2457, 2482, CHANNEL_PASSIVE_SCAN},
 	{}
 };
 
 CH_DESC Country_Region33_ChDesc_2GHZ[] = {
-	{1, 14, CHANNEL_DEFAULT_PROP},
+	{1, 14, 2402, 2494, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
@@ -170,185 +83,201 @@ COUNTRY_REGION_CH_DESC Country_Region_ChDesc_2GHZ[] = {
 UINT16 const Country_Region_GroupNum_2GHZ = sizeof(Country_Region_ChDesc_2GHZ) / sizeof(COUNTRY_REGION_CH_DESC);
 
 CH_DESC Country_Region0_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{149, 5, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{149, 5, 5735, 5835, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region1_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 11, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 11, 5400, 5710, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region2_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region3_ChDesc_5GHZ[] = {
-	{52, 4, CHANNEL_DEFAULT_PROP},
-	{149, 4, CHANNEL_DEFAULT_PROP},
+	{52, 4, 5250, 5330, CHANNEL_DEFAULT_PROP},
+	{149, 4, 5735, 5815, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region4_ChDesc_5GHZ[] = {
-	{149, 5, CHANNEL_DEFAULT_PROP},
+	{149, 5, 5735, 5835, CHANNEL_DEFAULT_PROP},
 	{}
 };
 CH_DESC Country_Region5_ChDesc_5GHZ[] = {
-	{149, 4, CHANNEL_DEFAULT_PROP},
+	{149, 4, 5735, 5815, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region6_ChDesc_5GHZ[] = {
-	{36, 4, CHANNEL_DEFAULT_PROP},
+	{36, 4, 5170, 5250, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region7_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 11, CHANNEL_DEFAULT_PROP},
-	{149, 5, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 11, 5400, 5710, CHANNEL_DEFAULT_PROP},
+	{149, 5, 5735, 5835, CHANNEL_DEFAULT_PROP},
 	/* {100, 14, CHANNEL_DEFAULT_PROP}, */
 	/* {149, 7, CHANNEL_DEFAULT_PROP}, */
 	{}
 };
 
 CH_DESC Country_Region8_ChDesc_5GHZ[] = {
-	{52, 4, CHANNEL_DEFAULT_PROP},
+	{52, 4, 5250, 5330, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region9_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 5, CHANNEL_DEFAULT_PROP},
-	{132, 3, CHANNEL_DEFAULT_PROP},
-	{149, 5, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 5, 5490, 5590, CHANNEL_DEFAULT_PROP},
+	{132, 3, 5650, 5710, CHANNEL_DEFAULT_PROP},
+	{149, 5, 5735, 5835, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region10_ChDesc_5GHZ[] = {
-	{36, 4, CHANNEL_DEFAULT_PROP},
-	{149, 5, CHANNEL_DEFAULT_PROP},
+	{36, 4, 5170, 5250, CHANNEL_DEFAULT_PROP},
+	{149, 5, 5735, 5835, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region11_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 6, CHANNEL_DEFAULT_PROP},
-	{149, 4, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 6, 5400, 5610, CHANNEL_DEFAULT_PROP},
+	{149, 4, 5735, 5815, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 /* for FCC capable of using 144 , mapping of Country_Region1 */
 CH_DESC Country_Region12_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 12, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 12, 5490, 5730, CHANNEL_DEFAULT_PROP},
 	{}
 };
 /* for FCC capable of using 144 , mapping of Country_Region7 */
 CH_DESC Country_Region13_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 12, CHANNEL_DEFAULT_PROP},
-	{149, 5, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 12, 5490, 5730, CHANNEL_DEFAULT_PROP},
+	{149, 5, 5735, 5835, CHANNEL_DEFAULT_PROP},
 	{}
 };
 /* for FCC capable of using 144 , mapping of Country_Region9 */
 CH_DESC Country_Region14_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 5, CHANNEL_DEFAULT_PROP},
-	{132, 4, CHANNEL_DEFAULT_PROP},
-	{149, 5, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 5, 5490, 5590, CHANNEL_DEFAULT_PROP},
+	{132, 4, 5650, 5730, CHANNEL_DEFAULT_PROP},
+	{149, 5, 5735, 5835, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region15_ChDesc_5GHZ[] = {
-	{149, 7, CHANNEL_DEFAULT_PROP},
+	{149, 7, 5735, 5875, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region16_ChDesc_5GHZ[] = {
-	{52, 4, CHANNEL_DEFAULT_PROP},
-	{149, 5, CHANNEL_DEFAULT_PROP},
+	{52, 4, 5250, 5330, CHANNEL_DEFAULT_PROP},
+	{149, 5, 5735, 5835, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region17_ChDesc_5GHZ[] = {
-	{36, 4, CHANNEL_DEFAULT_PROP},
-	{149, 4, CHANNEL_DEFAULT_PROP},
+	{36, 4, 5170, 5250, CHANNEL_DEFAULT_PROP},
+	{149, 4, 5735, 5815, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region18_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 5, CHANNEL_DEFAULT_PROP},
-	{132, 3, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 5, 5490, 5590, CHANNEL_DEFAULT_PROP},
+	{132, 3, 5650, 5710, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region19_ChDesc_5GHZ[] = {
-	{56, 3, CHANNEL_DEFAULT_PROP},
-	{100, 11, CHANNEL_DEFAULT_PROP},
-	{149, 4, CHANNEL_DEFAULT_PROP},
+	{56, 3, 5270, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 11, 5400, 5710, CHANNEL_DEFAULT_PROP},
+	{149, 4, 5735, 5815, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region20_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 7, CHANNEL_DEFAULT_PROP},
-	{149, 4, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 7, 5490, 5630, CHANNEL_DEFAULT_PROP},
+	{149, 4, 5735, 5815, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region21_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 11, CHANNEL_DEFAULT_PROP},
-	{149, 4, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 11, 5400, 5710, CHANNEL_DEFAULT_PROP},
+	{149, 4, 5735, 5815, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region22_ChDesc_5GHZ[] = {
-	{100, 11, CHANNEL_DEFAULT_PROP},
+	{100, 11, 5400, 5710, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 /* for JP capable of using 144 , mapping of Country_Region18 */
 CH_DESC Country_Region23_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 5, CHANNEL_DEFAULT_PROP},
-	{132, 4, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 5, 5490, 5590, CHANNEL_DEFAULT_PROP},
+	{132, 4, 5650, 5730, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 /* for JP capable of using 144 , mapping of Country_Region22 */
 CH_DESC Country_Region24_ChDesc_5GHZ[] = {
-	{100, 12, CHANNEL_DEFAULT_PROP},
+	{100, 12, 5400, 5730, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region25_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 5, CHANNEL_DEFAULT_PROP},
-	{132, 3, CHANNEL_DEFAULT_PROP},
-	{149, 8, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 5, 5490, 5590, CHANNEL_DEFAULT_PROP},
+	{132, 3, 5650, 5710, CHANNEL_DEFAULT_PROP},
+	{149, 8, 5735, 5895, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region26_ChDesc_5GHZ[] = {
-	{36, 8, CHANNEL_DEFAULT_PROP},
-	{100, 12, CHANNEL_DEFAULT_PROP},
-	{149, 8, CHANNEL_DEFAULT_PROP},
+	{36, 8, 5170, 5330, CHANNEL_DEFAULT_PROP},
+	{100, 12, 5400, 5730, CHANNEL_DEFAULT_PROP},
+	{149, 8, 5735, 5895, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 /* for US 5g high band , mapping of Country_Region27 */
 CH_DESC Country_Region27_ChDesc_5GHZ[] = {
-	{100, 5, CHANNEL_DEFAULT_PROP},
-	{132, 3, CHANNEL_DEFAULT_PROP},
-	{149, 5, CHANNEL_DEFAULT_PROP},
+	{100, 5, 5490, 5590, CHANNEL_DEFAULT_PROP},
+	{132, 3, 5650, 5710, CHANNEL_DEFAULT_PROP},
+	{149, 5, 5735, 5835, CHANNEL_DEFAULT_PROP},
 	{}
 };
+
+/* for 5M SHIFT freature */
+CH_DESC Country_Region28_ChDesc_5GHZ[] = {
+	{182, 0, 4910, 5900, CHANNEL_DEFAULT_PROP}, /* the second parm is unvaild */
+	{}
+};
+
+
+
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+CH_DESC Country_Region38_ChDesc_5GHZ[] = {
+	{182, 0, 4910, 5900, CHANNEL_DEFAULT_PROP}, /* the second parm is unvaild */
+	{}
+};
+#endif /* NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT */
+
 
 
 COUNTRY_REGION_CH_DESC Country_Region_ChDesc_5GHZ[] = {
@@ -380,55 +309,66 @@ COUNTRY_REGION_CH_DESC Country_Region_ChDesc_5GHZ[] = {
 	{REGION_25_A_BAND, Country_Region25_ChDesc_5GHZ},
 	{REGION_26_A_BAND, Country_Region26_ChDesc_5GHZ},
 	{REGION_27_A_BAND, Country_Region27_ChDesc_5GHZ},
+	{REGION_28_A_BAND, Country_Region28_ChDesc_5GHZ},
 	{}
 };
 
 UINT16 const Country_Region_GroupNum_5GHZ = sizeof(Country_Region_ChDesc_5GHZ) / sizeof(COUNTRY_REGION_CH_DESC);
 
 CH_DESC Country_Region0_ChDesc_6GHZ[] = {
-	{1, 24, CHANNEL_DEFAULT_PROP},
-	{97, 5, CHANNEL_DEFAULT_PROP},
-	{117, 18, CHANNEL_DEFAULT_PROP},
-	{189, 12, CHANNEL_DEFAULT_PROP},
+	{1, 24, 5945, 6425, CHANNEL_DEFAULT_PROP},
+	{97, 5, 6425, 6525, CHANNEL_DEFAULT_PROP},
+	{117, 18, 6525, 6885, CHANNEL_DEFAULT_PROP},
+	{189, 12, 6885, 7125, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region1_ChDesc_6GHZ[] = {
-	{1, 24, CHANNEL_DEFAULT_PROP},
+	{1, 24, 5945, 6425, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region2_ChDesc_6GHZ[] = {
-	{97, 5, CHANNEL_DEFAULT_PROP},
+	{97, 5, 6425, 6525, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region3_ChDesc_6GHZ[] = {
-	{117, 18, CHANNEL_DEFAULT_PROP},
+	{117, 18, 6525, 6885, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region4_ChDesc_6GHZ[] = {
-	{189, 12, CHANNEL_DEFAULT_PROP},
+	{189, 12, 6885, 7125, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region5_ChDesc_6GHZ[] = {
-	{1, 24, CHANNEL_DEFAULT_PROP},
+	{1, 24, 5945, 6425, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region6_ChDesc_6GHZ[] = {
-	{1, 24, CHANNEL_DEFAULT_PROP},
+	{1, 24, 5945, 6425, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
 CH_DESC Country_Region7_ChDesc_6GHZ[] = {
-	{1, 24, CHANNEL_DEFAULT_PROP},
-	{97, 5, CHANNEL_DEFAULT_PROP},
+	{1, 24, 5945, 6425, CHANNEL_DEFAULT_PROP},
+	{97, 5, 6425, 6525, CHANNEL_DEFAULT_PROP},
 	{}
 };
 
+/* for 5M shift */
+CH_DESC Country_Region8_ChDesc_6GHZ[] = {
+	{145, 0, 5725, 7125, CHANNEL_DEFAULT_PROP}, /* the first & second parm is invalid*/
+	{}
+};
+
+CH_DESC Country_Region9_ChDesc_6GHZ[] = {
+	{1, 0, 5945, 7125, CHANNEL_DEFAULT_PROP}, /* the first & second parm is invalid*/
+	{}
+};
 
 COUNTRY_REGION_CH_DESC Country_Region_ChDesc_6GHZ[] = {
 	{REGION_0_A_BAND_6GHZ, Country_Region0_ChDesc_6GHZ},
@@ -439,6 +379,8 @@ COUNTRY_REGION_CH_DESC Country_Region_ChDesc_6GHZ[] = {
 	{REGION_5_A_BAND_6GHZ, Country_Region5_ChDesc_6GHZ},
 	{REGION_6_A_BAND_6GHZ, Country_Region6_ChDesc_6GHZ},
 	{REGION_7_A_BAND_6GHZ, Country_Region7_ChDesc_6GHZ},
+	{REGION_8_A_BAND_6GHZ, Country_Region8_ChDesc_6GHZ},
+	{REGION_9_A_BAND_6GHZ, Country_Region9_ChDesc_6GHZ},
 	{}
 };
 
@@ -2694,6 +2636,25 @@ UCHAR GetCountryRegionFromCountryCode(
 }
 
 #ifdef DOT11_N_SUPPORT
+BOOLEAN IsValidFreq(
+	IN PRTMP_ADAPTER pAd,
+	IN UINT32 freq)
+{
+	INT i;
+	CHANNEL_CTRL *pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+
+	for (i = 0; i < pChCtrl->ChListNum; i++) {
+		if (pChCtrl->ChList[i].frequency == freq && pChCtrl->ChList[i].Priority != 0
+			&& (pChCtrl->ChList[i].NonOccupancy == 0) && (pChCtrl->ChList[i].NOPSaveForClear == 0))
+			break;
+	}
+
+	if (i == pChCtrl->ChListNum)
+		return FALSE;
+	else
+		return TRUE;
+}
+
 BOOLEAN IsValidChannel(
 	IN PRTMP_ADAPTER pAd,
 	IN UCHAR channel,
@@ -2963,40 +2924,140 @@ UINT8 GetCuntryMaxTxPwr(
 		return pChCtrl->ChList[i].MaxTxPwr;
 }
 
-/* for OS_ABL */
-VOID RTMP_MapChannelID2KHZ(
-	IN UCHAR Ch,
-	OUT UINT32 * pFreq)
+VOID BuildCountryIEChList(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, PUCHAR pBuf, PULONG pBufLen)
 {
-	int chIdx;
+	ULONG TmpLen = 0;
 
-	for (chIdx = 0; chIdx < CH_HZ_ID_MAP_NUM; chIdx++) {
-		if ((Ch) == CH_HZ_ID_MAP[chIdx].channel) {
-			(*pFreq) = CH_HZ_ID_MAP[chIdx].freqKHz * 1000;
-			break;
+	*pBufLen = 0;
+
+	if (WMODE_CAP_6G(wdev->PhyMode)) {
+		UINT i = 0;
+		UCHAR OpExtIdentifier = 0xFE;
+		UCHAR CoverageClass = 0;
+		UCHAR reg_class_value[5] = {0};
+
+		get_reg_class_list_for_6g(pAd, wdev->PhyMode, reg_class_value);
+
+		if (reg_class_value[0] == 0) {
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+					"reg_class is NULL !!!\n");
+			os_free_mem(pBuf);
+			return;
 		}
-	}
 
-	if (chIdx == CH_HZ_ID_MAP_NUM)
-		(*pFreq) = 2412000;
-}
-
-/* for OS_ABL */
-VOID RTMP_MapKHZ2ChannelID(
-	IN ULONG Freq,
-	OUT INT *pCh)
-{
-	int chIdx;
-
-	for (chIdx = 0; chIdx < CH_HZ_ID_MAP_NUM; chIdx++) {
-		if ((Freq) == CH_HZ_ID_MAP[chIdx].freqKHz) {
-			(*pCh) = CH_HZ_ID_MAP[chIdx].channel;
-			break;
+		for (i = 0; reg_class_value[i] != 0; i++) {
+			MakeOutgoingFrame(pBuf + *pBufLen,
+					&TmpLen,
+					1,
+					&OpExtIdentifier,
+					1,
+					&reg_class_value[i],
+					1,
+					&CoverageClass,
+					END_OF_ARGS);
+			*pBufLen += TmpLen;
+			if (i == 4)
+				break;
 		}
-	}
+	} else {
+#ifdef RT_CFG80211_SUPPORT
+		struct ieee80211_supported_band *band = NULL;
+		struct ieee80211_channel *start, *prev;
+		UCHAR BandIdx = -1;
+		int ch_idx = 0;
+		int freq_spacing = 5;
 
-	if (chIdx == CH_HZ_ID_MAP_NUM)
-		(*pCh) = 1;
+		if (WMODE_CAP_2G(wdev->PhyMode)) {
+			BandIdx = IEEE80211_BAND_2GHZ;
+			freq_spacing = 5;
+		} else if (WMODE_CAP_5G(wdev->PhyMode)) {
+			BandIdx = IEEE80211_BAND_5GHZ;
+			freq_spacing = 20;
+		} else
+			return;
+
+		band = &(pAd->pCfg80211_CB->Cfg80211_bands[BandIdx]);
+
+		start = prev = NULL;
+		for (ch_idx = 0; ch_idx < band->n_channels; ch_idx++) {
+			struct ieee80211_channel *chan = &band->channels[ch_idx];
+
+			if (chan->flags & IEEE80211_CHAN_DISABLED &&
+				ch_idx != band->n_channels - 1)
+				continue;
+
+			if (start && prev &&
+				prev->center_freq + freq_spacing == chan->center_freq &&
+				start->max_power == chan->max_power) {
+				prev = chan;
+				if (ch_idx != band->n_channels - 1)
+					continue; /* can use same entry */
+			}
+
+			if (start && prev) {
+				int ch_cnt = (prev->center_freq - start->center_freq) / freq_spacing + 1;
+				int ch_id = ieee80211_frequency_to_channel(start->center_freq);
+
+				MakeOutgoingFrame(pBuf + *pBufLen,
+								&TmpLen,
+								1,
+								&ch_id,
+								1,
+								&ch_cnt,
+								1,
+								&start->max_power,
+								END_OF_ARGS);
+				*pBufLen += TmpLen;
+			}
+
+			/* Start new group */
+			start = prev = chan;
+		}
+#else
+		UINT i = 0;
+		PCH_DESC pChDesc = NULL;
+		UCHAR op_ht_bw = wlan_operate_get_ht_bw(wdev);
+		UCHAR MaxTxPower = GetCuntryMaxTxPwr(pAd, wdev->PhyMode, wdev, op_ht_bw);
+
+		MaxTxPower = MAX_TRANSMIT_POWER;
+		/* do not change sequence due to 6GHz might include AC/GN then confused */
+		if (WMODE_CAP_5G(wdev->PhyMode) || WMODE_CAP_6G(wdev->PhyMode)) {
+			if (pAd->CommonCfg.pChDesc5G != NULL)
+				pChDesc = (PCH_DESC)pAd->CommonCfg.pChDesc5G;
+			else
+				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
+							"pChDesc5G is NULL .\n");
+		}
+
+		if (!pChDesc && WMODE_CAP_2G(wdev->PhyMode)) {
+			if (pAd->CommonCfg.pChDesc2G != NULL)
+				pChDesc = (PCH_DESC)pAd->CommonCfg.pChDesc2G;
+			else
+				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+							"pChDesc2G is NULL !!!\n");
+		}
+
+		if (pChDesc == NULL) {
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+						"pChDesc is NULL !!!\n");
+			os_free_mem(pBufLen);
+			return;
+		}
+
+		for (i = 0; pChDesc[i].FirstChannel != 0; i++) {
+			MakeOutgoingFrame(pBuf + *pBufLen,
+								&TmpLen,
+								1,
+								&pChDesc[i].FirstChannel,
+								1,
+								&pChDesc[i].NumOfCh,
+								1,
+								&MaxTxPower,
+								END_OF_ARGS);
+			*pBufLen += TmpLen;
+		}
+#endif // RT_CFG80211_SUPPORT
+	}
 }
 
 INT32 ChannelFreqToGroup(UINT32 ChannelFreq)
@@ -3264,6 +3325,23 @@ INT Set_CountryString_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return success;
 }
 
+void RTMPSetCountryCode(RTMP_ADAPTER *pAd, RTMP_STRING *CountryCode)
+{
+	NdisZeroMemory(pAd->CommonCfg.CountryCode, sizeof(pAd->CommonCfg.CountryCode));
+	if (strlen(CountryCode) == 2) {
+		NdisMoveMemory(pAd->CommonCfg.CountryCode, CountryCode, 2);
+		pAd->CommonCfg.bCountryFlag = TRUE;
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"CountryCode(%s) is invalid, length!=2.\n", CountryCode);
+		pAd->CommonCfg.bCountryFlag = FALSE;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+		"bCountryFlag=%d, CountryCode=%s\n",
+		pAd->CommonCfg.bCountryFlag, pAd->CommonCfg.CountryCode);
+}
+
 /*
     ==========================================================================
     Description:
@@ -3288,17 +3366,7 @@ INT Set_CountryCode_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	pAd->CommonCfg.DfsType = MAX_RD_REGION;
 #endif /* EXT_BUILD_CHANNEL_LIST */
 
-	if (strlen(arg) == 2) {
-		NdisMoveMemory(pAd->CommonCfg.CountryCode, arg, 2);
-		pAd->CommonCfg.bCountryFlag = TRUE;
-	} else {
-		NdisZeroMemory(pAd->CommonCfg.CountryCode,
-					   sizeof(pAd->CommonCfg.CountryCode));
-		pAd->CommonCfg.bCountryFlag = FALSE;
-	}
-
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO, "bCountryFlag=%d, CountryCode=%s\n",
-			 pAd->CommonCfg.bCountryFlag, pAd->CommonCfg.CountryCode);
+	RTMPSetCountryCode(pAd, arg);
 	return TRUE;
 }
 
@@ -3526,17 +3594,40 @@ BOOLEAN prepare_mlo_csa(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 
 void remove_mlo_csa(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 {
-	MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE, "\n");
+	MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO, "\n");
 
 	if (bss_mngr_is_wdev_in_mlo_group(wdev)) {
 		if (bss_mngr_mld_remove_sta_profile(wdev,
 			BMGR_MLD_APPL_ELEM_STA_PROFILE, NULL, 0))
-			bss_mngr_sync_bcn_update(wdev);
+			MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+				"remove_sta_profile suc.\n");
+		else
+			MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+				"no need to remove_sta_profile.\n");
+
+		/* Will do other ie update after remove csa, no need to do here */
+		/* bss_mngr_sync_bcn_update(wdev); */
 	}
 }
 #endif
 
 #ifdef RT_CFG80211_SUPPORT
+
+UINT32 mwctl_bw_2_rf_bw(UINT32 mwctl_bw)
+{
+	UINT32 rf_bw = BW_20;
+
+	if (mwctl_bw == MWCTL_CHAN_WIDTH_40)
+		rf_bw = BW_40;
+	else if (mwctl_bw == MWCTL_CHAN_WIDTH_80)
+		rf_bw = BW_80;
+	else if (mwctl_bw == MWCTL_CHAN_WIDTH_160)
+		rf_bw = BW_160;
+	else if (mwctl_bw == MWCTL_CHAN_WIDTH_320)
+		rf_bw = BW_320;
+
+	return rf_bw;
+}
 
 enum nl80211_chan_width phy_bw_2_nl_bw(int width)
 {
@@ -3572,11 +3663,12 @@ INT mtk_cfg80211_vndr_cmd_set_country_code(RTMP_ADAPTER *pAd, UCHAR *code)
 {
 	struct wifi_dev *wdev = NULL;
 	UINT_8 idx = 0;
+
 	/* Check RF lock Status */
 	if (chip_check_rf_lock_down(pAd)) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
 			"RF lock down! Cannot config CountryCode status!\n");
-		return -EBUSY;
+		return -RTMP_IO_EBUSY;
 	}
 	for (idx = 0; idx < WDEV_NUM_MAX; idx++) {
 		if (pAd->wdev_list[idx]) {
@@ -3587,7 +3679,7 @@ INT mtk_cfg80211_vndr_cmd_set_country_code(RTMP_ADAPTER *pAd, UCHAR *code)
 	if (!wdev) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
 			"No any wdev!!\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 #ifdef EXT_BUILD_CHANNEL_LIST
 	/* reset temp table status */
@@ -3605,7 +3697,7 @@ INT mtk_cfg80211_vndr_cmd_set_country_code(RTMP_ADAPTER *pAd, UCHAR *code)
 	} else {
 		NdisZeroMemory(pAd->CommonCfg.CountryCode, sizeof(pAd->CommonCfg.CountryCode));
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "Invalid Country Code!\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 	return 0;
 }
@@ -3630,18 +3722,18 @@ INT mtk_cfg80211_vndr_cmd_set_country_region(RTMP_ADAPTER *pAd, UINT32 region)
 	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
 #endif
 
+#ifdef EXT_BUILD_CHANNEL_LIST
+	return -EOPNOTSUPP;
+#endif /* EXT_BUILD_CHANNEL_LIST */
+
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "region=%d\n",
 			 region);
 	/* Check RF lock Status */
 	if (chip_check_rf_lock_down(pAd)) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
 			"RF lock down!! Cannot config CountryRegion status!!\n");
-		return -EBUSY;
+		return -RTMP_IO_EBUSY;
 	}
-
-#ifdef EXT_BUILD_CHANNEL_LIST
-	return -EOPNOTSUPP;
-#endif /* EXT_BUILD_CHANNEL_LIST */
 
 	for (idx = 0; idx < WDEV_NUM_MAX; idx++) {
 		if (pAd->wdev_list[idx]) {
@@ -3652,7 +3744,7 @@ INT mtk_cfg80211_vndr_cmd_set_country_region(RTMP_ADAPTER *pAd, UINT32 region)
 
 	if (!wdev) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "No any wdev!!\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	ch_band = wlan_config_get_ch_band(wdev);
@@ -3668,7 +3760,7 @@ INT mtk_cfg80211_vndr_cmd_set_country_region(RTMP_ADAPTER *pAd, UINT32 region)
 	if (RTMP_TEST_FLAG(pAd, fRTMP_ADAPTER_INTERRUPT_REGISTER_TO_OS) && (*pCountryRegion & EEPROM_IS_PROGRAMMED)) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
 			"CountryRegion in eeprom was programmed\n");
-		return -EBUSY;
+		return -RTMP_IO_EBUSY;
 	}
 
 	if (((ch_band == CMD_CH_BAND_24G) && ((region <= REGION_MAXIMUM_BG_BAND)
@@ -3682,7 +3774,7 @@ INT mtk_cfg80211_vndr_cmd_set_country_region(RTMP_ADAPTER *pAd, UINT32 region)
 	else {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
 			"region(%d) out of range!\n", region);
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	/*before change region, do disconnetion*/
@@ -3690,7 +3782,7 @@ INT mtk_cfg80211_vndr_cmd_set_country_region(RTMP_ADAPTER *pAd, UINT32 region)
 		tdev = pAd->wdev_list[idx];
 		if (tdev && HcIsRadioAcq(tdev)
 			&& (tdev->wdev_type == WDEV_TYPE_AP))
-			MacTableResetNonMapWdev(pAd, tdev);
+			MacTableResetNonMapWdev(pAd, tdev, TRUE);
 	}
 
 	/* If country region is set, driver needs to be reset*/
@@ -3719,7 +3811,7 @@ INT mtk_cfg80211_vndr_cmd_set_country_region(RTMP_ADAPTER *pAd, UINT32 region)
 		if (!TakeChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN, TRUE)) {
 			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
 				"%s: TakeChannelOpCharge fail for SET channel!!\n", __func__);
-			return -EBUSY;
+			return -RTMP_IO_EBUSY;
 		}
 
 		/*set channel*/
@@ -3750,14 +3842,16 @@ INT mtk_cfg80211_vndr_cmd_set_country_string(RTMP_ADAPTER *pAd, UCHAR *string)
 	int ret;
 	struct wifi_dev *wdev = NULL;
 	UINT_8 idx = 0;
+
 #ifdef EXT_BUILD_CHANNEL_LIST
-	return -EOPNOTSUPP;
+	return -RTMP_IO_EOPNOTSUPP;
 #endif /* EXT_BUILD_CHANNEL_LIST */
+
 	/* Check RF lock Status */
 	if (chip_check_rf_lock_down(pAd)) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
 			"RF lock down! Cannot config CountryCode status!\n");
-		return -EBUSY;
+		return -RTMP_IO_EBUSY;
 	}
 
 	for (idx = 0; idx < WDEV_NUM_MAX; idx++) {
@@ -3768,15 +3862,15 @@ INT mtk_cfg80211_vndr_cmd_set_country_string(RTMP_ADAPTER *pAd, UCHAR *string)
 	}
 
 	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "No any wdev!!\n");
-		return -EINVAL;
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN, "No any wdev!!\n");
+		return -RTMP_IO_EINVAL;
 	}
 	ch_band = wlan_config_get_ch_band(wdev);
 	if (strlen(string) <= 38) {
 		if (strlen(string) < 4) {
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
 					 "Parameter of CountryString are too short!\n");
-			return -EINVAL;
+			return -RTMP_IO_EINVAL;
 		}
 
 		for (index = 0; index < strlen(string); index++) {
@@ -3788,9 +3882,9 @@ INT mtk_cfg80211_vndr_cmd_set_country_string(RTMP_ADAPTER *pAd, UCHAR *string)
 			NdisZeroMemory(name_buffer, sizeof(name_buffer));
 			ret = snprintf(name_buffer, sizeof(name_buffer), "\"%s\"", (RTMP_STRING *) allCountry[index].pCountryName);
 			if (os_snprintf_error(sizeof(name_buffer), ret)) {
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
 					"final_name snprintf error!\n");
-				return -EINVAL;
+				return -RTMP_IO_EINVAL;
 			}
 
 			if (strncmp((RTMP_STRING *) allCountry[index].pCountryName, string, strlen(string)) == 0)
@@ -3826,12 +3920,12 @@ INT mtk_cfg80211_vndr_cmd_set_country_string(RTMP_ADAPTER *pAd, UCHAR *string)
 				  allCountry[index].pCountryName,
 				  pAd->CommonCfg.CountryCode);
 	} else
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "Parameters out of range\n");
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN, "Parameters out of range\n");
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 			 "bCountryFlag=%d, CountryCode=%s\n",
 			 pAd->CommonCfg.bCountryFlag, pAd->CommonCfg.CountryCode);
-	return success ? 0 : -EFAULT;
+	return success ? 0 : -RTMP_IO_EFAULT;
 }
 
 /*
@@ -3849,7 +3943,6 @@ static INT apply_chan_change(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 cha
 	UCHAR old_channel = wdev->channel;
 	struct hdev_ctrl *ctrl = (struct hdev_ctrl *)pAd->hdev_ctrl;
 #endif /*TR181_SUPPORT*/
-	INT ret = 0;
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "\n");
 
@@ -3865,14 +3958,6 @@ static INT apply_chan_change(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 cha
 				OS_TRACE, chan);
 			return -EINVAL;
 		}
-	}
-#endif
-
-#if defined(MT_DFS_SUPPORT) && defined(BACKGROUND_SCAN_SUPPORT)
-	pAd->CommonCfg.DfsParameter.ByPassCac = DfsZwBypassCac(pAd, wdev, wdev->channel, chan);
-	if (!pAd->CommonCfg.DfsParameter.ByPassCac) {
-		DfsDedicatedExamineSetNewCh(pAd, wdev, chan);
-		DedicatedZeroWaitStop(pAd, TRUE);
 	}
 #endif
 
@@ -3894,6 +3979,7 @@ static INT apply_chan_change(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 cha
 		chan, pAd->CommonCfg.wifi_cert, wdev->quick_ch_change);
 
 	pAd->ApCfg.iwpriv_event_flag = TRUE;
+	pAd->ApCfg.set_ch_async_flag = FALSE;
 	RTMP_OS_REINIT_COMPLETION(&pAd->ApCfg.set_ch_aync_done);
 
 #ifdef TR181_SUPPORT
@@ -3919,25 +4005,18 @@ static INT apply_chan_change(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 cha
 #endif
 		success = rtmp_set_channel(pAd, wdev, chan);
 #endif
-	if (pAd->ApCfg.set_ch_async_flag == TRUE) {
-		ret = RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(
-			&pAd->ApCfg.set_ch_aync_done, ((50*100*OS_HZ)/1000));/*Wait 5s.*/
-		if (ret)
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
-				"wait channel setting success.\n");
-		else {
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
-				"wait channel setting timeout.\n");
-			pAd->ApCfg.set_ch_async_flag = FALSE;
-		}
+
+	/*non-csa flow should release ChannelOpCharge here,
+	CSA flow will release ChannelOpCharge when CSA count down to zero*/
+	if (pAd->ApCfg.set_ch_async_flag == FALSE) {
+		pAd->ApCfg.iwpriv_event_flag = FALSE;
+		ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN);
 	}
-	pAd->ApCfg.iwpriv_event_flag = FALSE;
-	/*if channel setting is DONE, release ChannelOpCharge here*/
-	ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN);
 
 	return success ? 0 : -EFAULT;
 }
 
+#endif /*RT_CFG80211_SUPPORT*/
 
 /*
 	==========================================================================
@@ -3947,7 +4026,7 @@ static INT apply_chan_change(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 cha
 	0 if all parameters are OK, negative value otherwise
 	==========================================================================
 */
-static INT update_bw_config(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 new_bw, BOOLEAN *bw_chg)
+INT update_bw_config(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 new_bw)
 {
 	struct wifi_dev *tdev = NULL;
 	UCHAR i = 0;
@@ -3957,8 +4036,6 @@ static INT update_bw_config(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 new
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
 		"new_bw=%d\n", new_bw);
 
-	*bw_chg = FALSE;
-
 	cfg = (struct wlan_config *)wdev->wpf_cfg;
 	if (!cfg) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
@@ -3966,7 +4043,7 @@ static INT update_bw_config(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 new
 		return -ENETDOWN;
 	}
 
-	if (new_bw > MWCTL_CHAN_WIDTH_40) {
+	if (new_bw > BW_40) {
 		if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_24G) {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
 				"Not support VHT on such PhyMode(%d)!\n", wdev->PhyMode);
@@ -3974,7 +4051,7 @@ static INT update_bw_config(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 new
 		}
 	}
 
-	if (new_bw > MWCTL_CHAN_WIDTH_160) {
+	if (new_bw > BW_160) {
 		if ((wlan_config_get_ch_band(wdev) != CMD_CH_BAND_6G) || !WMODE_CAP_BE(wdev->PhyMode)) {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
 				"Not support 320M on such PhyMode(%d)!\n", wdev->PhyMode);
@@ -3982,35 +4059,39 @@ static INT update_bw_config(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 new
 		}
 	}
 
-	ht_bw = cfg->ht_conf.ht_bw;
-	vht_bw = cfg->vht_conf.vht_bw;
-	eht_bw = cfg->eht_conf.bw;
-
 	switch (new_bw) {
-	case MWCTL_CHAN_WIDTH_20:
+	case BW_20:
 		ht_bw = HT_BW_20;
 		vht_bw = VHT_BW_2040;
 		eht_bw = EHT_BW_20;
 		break;
-	case MWCTL_CHAN_WIDTH_40:
+	case BW_40:
 		ht_bw = HT_BW_40;
 		vht_bw = VHT_BW_2040;
 		eht_bw = EHT_BW_2040;
 		break;
-	case MWCTL_CHAN_WIDTH_80:
+	case BW_80:
 		ht_bw = HT_BW_40;
 		vht_bw = VHT_BW_80;
 		eht_bw = EHT_BW_80;
 		break;
-	case MWCTL_CHAN_WIDTH_160:
+	case BW_160:
 		ht_bw = HT_BW_40;
 		vht_bw = VHT_BW_160;
 		eht_bw = EHT_BW_160;
 		break;
-	case MWCTL_CHAN_WIDTH_320:
+	case BW_320:
 		ht_bw = HT_BW_40;
 		vht_bw = VHT_BW_160;
 		eht_bw = EHT_BW_320;
+		break;
+	default:
+		/*Make sure variables are initialized in all cases*/
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"%s: Invalid bandwidth (%d), initializing as BW 20!\n", __func__, new_bw);
+		ht_bw = HT_BW_20;
+		vht_bw = VHT_BW_2040;
+		eht_bw = EHT_BW_20;
 		break;
 	}
 
@@ -4020,110 +4101,23 @@ static INT update_bw_config(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 new
 			struct wlan_config *cfg = (struct wlan_config *)tdev->wpf_cfg;
 
 			if (cfg) {
-				if (cfg->ht_conf.ht_bw != ht_bw) {
+				if (cfg->ht_conf.ht_bw != ht_bw)
 					wlan_config_set_ht_bw(tdev, ht_bw);
-					*bw_chg = TRUE;
-				}
-				if (cfg->vht_conf.vht_bw != vht_bw) {
+				if (cfg->vht_conf.vht_bw != vht_bw)
 					wlan_config_set_vht_bw(tdev, vht_bw);
-					*bw_chg = TRUE;
-				}
-				if (cfg->eht_conf.bw != eht_bw) {
+				if (cfg->eht_conf.bw != eht_bw)
 					wlan_config_set_eht_bw(tdev, eht_bw);
-					*bw_chg = TRUE;
-				}
 			}
 		}
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
-		"End. bw_chg=%d, ht_bw=%d, vht_bw=%d, eht_bw=%d\n",
-		*bw_chg, ht_bw, vht_bw, eht_bw);
+		"End. ht_bw=%d, vht_bw=%d, eht_bw=%d\n",
+		ht_bw, vht_bw, eht_bw);
 	return 0;
 }
 
-/*
-	==========================================================================
-	Description:
-	Apply bw configuration
-	Return:
-	0 if all parameters are OK, negative value otherwise
-	==========================================================================
-*/
-static INT apply_bw_cfg(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
-{
-	struct wifi_dev *tdev = NULL;
-	UCHAR i = 0;
-	struct freq_cfg cfg;
-	PSTA_ADMIN_CONFIG pStaCfg = NULL;
-
-#ifdef MT_DFS_SUPPORT
-	struct DOT11_H *pDot11h = NULL;
-#endif
-
-
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "\n");
-
-	/* Reset ht coex result */
-	pAd->CommonCfg.BssCoexScanLastResult.LastScanTime = 0;
-	pAd->CommonCfg.BssCoexScanLastResult.bNeedFallBack = FALSE;
-	pAd->CommonCfg.bRcvBSSWidthTriggerEvents = FALSE;
-
-#ifdef MT_DFS_SUPPORT
-	pDot11h = wdev->pDot11_H;
-	if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G)
-		RadarStateCheck(pAd, wdev);
-	else if (pDot11h)
-		pDot11h->ChannelMode = CHAN_NORMAL_MODE;
-#endif
-
-	for (i = 0; i < WDEV_NUM_MAX; i++) {
-		tdev = pAd->wdev_list[i];
-		if (tdev) {
-			if ((tdev->wdev_type == WDEV_TYPE_AP) &&
-				(bcn_bpcc_op_lock(pAd, tdev, TRUE, BCN_BPCC_HEOP) == FALSE))
-				MTWF_PRINT("%s(%d): bcn_bpcc_op_lock fail!\n", __func__, __LINE__);
-
-			os_zero_mem(&cfg, sizeof(cfg));
-			phy_freq_get_cfg(tdev, &cfg);
-			operate_loader_phy(tdev, &cfg);
-
-			SetCommonHtVht(pAd, tdev);
-
-			/* Update Beacon to Reflect BW Changes */
-			if (tdev->wdev_type == WDEV_TYPE_AP)
-				UpdateBeaconHandler_BPCC(pAd, tdev, BCN_REASON(BCN_UPDATE_IE_CHG),
-									BCN_BPCC_HEOP, TRUE);
-
-#ifdef CONFIG_MAP_SUPPORT
-			if (!IS_MAP_ENABLE(pAd))
-#endif
-			{
-				if (tdev->wdev_type == WDEV_TYPE_AP)
-					ap_send_broadcast_deauth(pAd, tdev);
-				else if (tdev->wdev_type == WDEV_TYPE_STA) {
-					pStaCfg = GetStaCfgByWdev(pAd, tdev);
-					if (!pStaCfg || !INFRA_ON(pStaCfg))
-						continue;
-					cntl_disconnect_request(&pStaCfg->wdev,
-										CNTL_DISASSOC,
-										pStaCfg->Bssid,
-										REASON_DISASSOC_STA_LEAVING);
-				}
-			}
-		}
-	}
-
-	if (pAd->CommonCfg.bBssCoexEnable && HcIsRfSupport(pAd, RFIC_24GHZ)) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
-			"Start 20/40 BSSCoex Channel Scan\n");
-		APOverlappingBSSScan(pAd, wdev);
-	}
-
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "End.\n");
-	return 0;
-}
-
+#ifdef RT_CFG80211_SUPPORT
 /*
 	==========================================================================
 	Description:
@@ -4148,7 +4142,9 @@ static INT apply_ht_coex_cfg(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 	if (pAd->CommonCfg.bBssCoexEnable) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
 			"Start 20/40 BSSCoex Channel Scan\n");
-		APOverlappingBSSScan(pAd, wdev);
+		pAd->ApCfg.set_ch_async_flag = TRUE;
+		RTEnqueueInternalCmd(pAd, CMDTHREAD_APOverlapping_Scan, &wdev->func_idx, sizeof(UCHAR));
+	//	APOverlappingBSSScan(pAd, wdev);
 	} else if (pAd->CommonCfg.BssCoexScanLastResult.bNeedFallBack) {
 		/* switch back 20/40 */
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
@@ -4159,18 +4155,17 @@ static INT apply_ht_coex_cfg(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 
 		if (wlan_config_get_ht_bw(wdev) == BW_40)
 			wlan_operate_set_ht_bw(wdev, HT_BW_40, wlan_config_get_ext_cha(wdev));
-	}
 
-	for (i = 0; i < WDEV_NUM_MAX; i++) {
-		tdev = pAd->wdev_list[i];
-		if (tdev)
-			UpdateBeaconHandler(pAd, tdev, BCN_REASON(BCN_UPDATE_IE_CHG));
+		for (i = 0; i < WDEV_NUM_MAX; i++) {
+			tdev = pAd->wdev_list[i];
+			if (tdev)
+				UpdateBeaconHandler(pAd, tdev, BCN_REASON(BCN_UPDATE_IE_CHG));
+		}
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "End.\n");
 	return 0;
 }
-
 
 /*
     ==========================================================================
@@ -4181,17 +4176,23 @@ static INT apply_ht_coex_cfg(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
     ==========================================================================
 */
 INT mtk_cfg80211_vndr_cmd_set_channel_attributes(
-	RTMP_ADAPTER *pAd, UINT32 set_flag, UCHAR chan, UINT32 bw, UCHAR ext_chan, UCHAR ht_coex)
+	IN struct _RTMP_ADAPTER *pAd,
+	UINT32 set_flag,
+	UCHAR chan,
+	UINT32 bw,
+	UCHAR ext_chan,
+	UCHAR ht_coex,
+	UCHAR cac_required)
 {
 	BOOLEAN b_chn_change = FALSE, b_bw_change = FALSE, b_coex_change = FALSE;
 	BOOLEAN b_extchan_change = FALSE;
 	struct wifi_dev *wdev = NULL;
-	UCHAR new_ch, new_bw, old_ch, old_bw;
 	INT err_code = 0, i;
+	struct _CHANNEL_CTRL *pChCtrl = NULL;
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
-		"End. set_flag=0x%x, set_flag=%d, bw=%d, ht_coex=%d\n",
-		set_flag, set_flag, bw, ht_coex);
+		"End. set_flag=0x%x, chan=%d, bw=%d, ht_coex=%d, cac_required=%d\n",
+		set_flag, chan, bw, ht_coex, cac_required);
 
 	/* Find an active wdev on the phy */
 	for (i = 0; i < WDEV_NUM_MAX; i++) {
@@ -4207,15 +4208,31 @@ INT mtk_cfg80211_vndr_cmd_set_channel_attributes(
 		return -EINVAL;
 	}
 
-	new_ch = wdev->channel;
-	new_bw = (bw == 0) ? wlan_operate_get_bw(wdev) : bw;
-	old_ch = wdev->channel;
-	old_bw = wlan_operate_get_bw(wdev);
+	if (pAd->hdev_ctrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+			"pAd->hdev_ctrl is NULL\n");
+		return FALSE;
+	}
+
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	if (pChCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+			"pChCtrl is NULL\n");
+		return FALSE;
+	}
+
+	if ((set_flag & MTK_CFG80211_CHAN_SET_FLAG_CHAN) && !IsValidChannel(pAd, chan, wdev)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"This is not a valid channel!\n");
+		return -EINVAL;
+	}
+
+	pAd->CommonCfg.Bss2040NeedFallBack = 0;
 	if (set_flag & MTK_CFG80211_CHAN_SET_FLAG_CHAN) {
-		if (chan != wdev->channel) {
-			new_ch = chan;
+		if (chan != wdev->channel)
 			b_chn_change = TRUE;
-		}
+		else if (wlan_operate_get_bw(wdev) != get_channel_bw_cap(wdev, chan))
+			b_chn_change = TRUE;
 	}
 
 	if (set_flag & MTK_CFG80211_CHAN_SET_FLAG_EXT_CHAN) {
@@ -4229,7 +4246,9 @@ INT mtk_cfg80211_vndr_cmd_set_channel_attributes(
 	}
 
 	if (set_flag & MTK_CFG80211_CHAN_SET_FLAG_BW) {
-		err_code = update_bw_config(pAd, wdev, bw, &b_bw_change);
+		b_bw_change = TRUE;
+		bw = mwctl_bw_2_rf_bw(bw);
+		err_code = update_bw_config(pAd, wdev, bw);
 		if (err_code) {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
 				"update bw failed!\n");
@@ -4244,20 +4263,20 @@ INT mtk_cfg80211_vndr_cmd_set_channel_attributes(
 		}
 	}
 
-#ifdef MT_DFS_SUPPORT
-	if (pAd->CommonCfg.BandSelBand == BAND_SELECT_BAND_5G) {
-		update_cac_ctrl_status(pAd, wdev, old_ch, old_bw, new_ch, new_bw);
+	if (set_flag & MTK_CFG80211_CHAN_SET_FLAG_CAC_REQUIRED) {
+		if (pAd->CommonCfg.DfsParameter.bDfsEnable) {
+			for (i = 0; i < MAX_BEACON_NUM; i++) {
+				if (pAd->ApCfg.MBSSID[i].wdev.channel == wdev->channel) {
+					if (cac_required == 1)
+						pAd->ApCfg.MBSSID[i].wdev.cac_required = CAC_REQUIRED_FORCE_CAC;
+					else if (cac_required == 0)
+						pAd->ApCfg.MBSSID[i].wdev.cac_required = CAC_REQUIRED_FORCE_SKIP;
+				}
+			}
+		}
 	}
-#endif /*MT_DFS_SUPPORT*/
 
 	if (b_chn_change) {
-#ifdef CONFIG_MAP_SUPPORT
-		if (!IS_MAP_ENABLE(pAd) && b_bw_change)
-#else
-		if (b_bw_change)
-#endif
-			pAd->Dot11_H.disconn_after_ch_switch = TRUE;
-
 		err_code = apply_chan_change(pAd, wdev, chan);
 		if (err_code) {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
@@ -4265,19 +4284,58 @@ INT mtk_cfg80211_vndr_cmd_set_channel_attributes(
 			return err_code;
 		}
 	} else if (b_bw_change) {
+		/*To do set new bw, need TakeChannelOpCharge first*/
+		if (!TakeChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN, TRUE)) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+				"TakeChannelOpCharge fail for SET bw!\n");
+			return -EBUSY;
+		}
+
+		/*reset set_ch_async_flag first*/
+		pAd->ApCfg.set_ch_async_flag = FALSE;
+
 		err_code = apply_bw_cfg(pAd, wdev);
 		if (err_code) {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
 				"Apply bw failed!\n");
+
+			/*release ch op before return*/
+			if (pAd->ApCfg.set_ch_async_flag == FALSE)
+				ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN);
+
 			return err_code;
 		}
+
+		/*non-async flow should release ch op here*/
+		if (pAd->ApCfg.set_ch_async_flag == FALSE)
+			ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN);
+
 	} else if (b_coex_change) {
+		/*To do set new coex, need TakeChannelOpCharge first*/
+		if (!TakeChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN, TRUE)) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+				"TakeChannelOpCharge fail for SET bw!\n");
+			return -EBUSY;
+		}
+
+		/*reset set_ch_async_flag first*/
+		pAd->ApCfg.set_ch_async_flag = FALSE;
+
 		err_code = apply_ht_coex_cfg(pAd, wdev);
 		if (err_code) {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
 				"Apply coex failed!\n");
+
+			/*release ch op before return*/
+			if (pAd->ApCfg.set_ch_async_flag == FALSE)
+				ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN);
+
 			return err_code;
 		}
+
+		/*non-async flow should release ch op here*/
+		if (pAd->ApCfg.set_ch_async_flag == FALSE)
+			ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_SET_CHN);
 	}
 
 	if (b_extchan_change) {
@@ -4293,7 +4351,7 @@ INT mtk_cfg80211_vndr_cmd_set_channel_attributes(
 	return err_code;
 }
 
-#endif
+#endif /*RT_CFG80211_SUPPORT*/
 
 /**
 * init_ch_chg_info - Init channel change info.
@@ -4307,3 +4365,336 @@ VOID init_ch_chg_info(IN PRTMP_ADAPTER pAd)
 	pAd->ch_chg_info.old_bw = 0xFF;
 	pAd->ch_chg_info.ch_chg_cnt = 0;
 }
+
+VOID RecordTimeNode(
+		struct Channel_Ops_Time *pChOpTime,
+		ULONG *PStorageLoca,
+		UCHAR Lvl)
+{
+	/*check record lvl*/
+	if (Lvl > pChOpTime->ch_ops_record_lvl
+		|| pChOpTime->is_ch_switch_record_on == FALSE) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"no need record this time node.\n");
+		return;
+	}
+
+	/*record time node*/
+	*PStorageLoca = jiffies;
+}
+
+INT32 ShowChTimeCost(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+	UCHAR BandIdx, TitleLength = 25;
+	CHANNEL_CTRL *pChCtrl = NULL;
+	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
+	struct Channel_Ops_Time *pChOpsTime = NULL;
+	struct wifi_dev *wdev =
+		get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
+	if (wdev == NULL)
+		MTWF_PRINT("Get Wdev Fail!");
+	else {
+		BandIdx = HcGetBandByWdev(wdev);
+		pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+
+		/*Legality check*/
+		if (pChCtrl == NULL) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "pChCtrl is NULL\n");
+			return FALSE;
+		}
+
+		pChOpsTime = &pChCtrl->channel_ops_time;
+
+		MTWF_PRINT("channel ops's time cost: (ms)\n");
+
+		MTWF_PRINT("rec. Lvl:%d,	is record on:%d\n",
+			pChOpsTime->ch_ops_record_lvl,
+			pChOpsTime->is_ch_switch_record_on);
+
+		if (pChOpsTime->ch_ops_record_lvl == 0) {
+			MTWF_PRINT("time cost is not enable\n");
+		} else {
+			MTWF_PRINT("=======================================================\n");
+			MTWF_PRINT("----------------------channel switch-------------------\n");
+			MTWF_PRINT("%-*s %u\n", TitleLength, "whole:",
+				jiffies_to_msecs(abs(pChOpsTime->switch_ch_whole.end_time
+									- pChOpsTime->switch_ch_whole.start_time)));
+			MTWF_PRINT("%-*s %u; ", TitleLength, "action before send CSA:",
+				jiffies_to_msecs(abs(pChOpsTime->act_before_send_CSA.end_time
+									- pChOpsTime->act_before_send_CSA.start_time)));
+			MTWF_PRINT("%-*s %u; ", TitleLength, "CSA count:",
+				jiffies_to_msecs(abs(pChOpsTime->CSA_count.end_time
+									- pChOpsTime->CSA_count.start_time)));
+			MTWF_PRINT("%-*s %u\n", TitleLength, "action after send CSA:",
+				jiffies_to_msecs(abs(pChOpsTime->act_after_CSA.end_time
+									- pChOpsTime->act_after_CSA.start_time)));
+			MTWF_PRINT("\n\n");
+			if (pChOpsTime->ch_ops_record_lvl > 1) {
+				MTWF_PRINT("%-*s\n", TitleLength, "action after send CSA:");
+				MTWF_PRINT("%-*s %u\n", TitleLength, "phy init",
+					jiffies_to_msecs(abs(pChOpsTime->phy_init.end_time
+									- pChOpsTime->phy_init.start_time)));
+				MTWF_PRINT("\n\n");
+				MTWF_PRINT("%-*s\n", TitleLength, "phy init");
+				MTWF_PRINT("%-*s %u; ", TitleLength, "disconnect STA:",
+					jiffies_to_msecs(abs(pChOpsTime->discon_STA.end_time
+									- pChOpsTime->discon_STA.start_time)));
+				MTWF_PRINT("%-*s %u\n", TitleLength, "switch ch and enable bcn:",
+					jiffies_to_msecs(abs(pChOpsTime->sw_ch_and_en_bcn.end_time
+									- pChOpsTime->sw_ch_and_en_bcn.start_time)));
+				MTWF_PRINT("\n\n");
+				MTWF_PRINT("%-*s\n", TitleLength, "switch ch and enable bcn:");
+				MTWF_PRINT("%-*s %u; ", TitleLength, "update new ch to HW:",
+					jiffies_to_msecs(abs(pChOpsTime->update_new_ch_to_HW.end_time
+									- pChOpsTime->update_new_ch_to_HW.start_time)));
+				MTWF_PRINT("%-*s %u; ", TitleLength, "update BPCC:",
+					jiffies_to_msecs(abs(pChOpsTime->update_BPCC.end_time
+									- pChOpsTime->update_BPCC.start_time)));
+				MTWF_PRINT("%-*s %u\n", TitleLength, "update tx power:",
+					jiffies_to_msecs(abs(pChOpsTime->update_tx_power.end_time
+									- pChOpsTime->update_tx_power.start_time)));
+				MTWF_PRINT("\n\n");
+				MTWF_PRINT("%-*s\n", TitleLength, "update new ch to HW:");
+				MTWF_PRINT("%-*s %u; ", TitleLength, "wlan op init:",
+					jiffies_to_msecs(abs(pChOpsTime->wlan_op_init.end_time
+									- pChOpsTime->wlan_op_init.start_time)));
+				MTWF_PRINT("%-*s %u\n", TitleLength, "update bcn:",
+					jiffies_to_msecs(abs(pChOpsTime->update_bcn.end_time
+									- pChOpsTime->update_bcn.start_time)));
+				MTWF_PRINT("\n\n");
+				MTWF_PRINT("%-*s\n", TitleLength, "wlan op init:");
+				MTWF_PRINT("%-*s %u; ", TitleLength, "phy oper init:",
+					jiffies_to_msecs(abs(pChOpsTime->phy_op_init.end_time
+									- pChOpsTime->phy_op_init.start_time)));
+				MTWF_PRINT("%-*s %u; ", TitleLength, "ht/vht oper init:",
+					jiffies_to_msecs(abs(pChOpsTime->ht_vht_op_init.end_time
+									- pChOpsTime->ht_vht_op_init.start_time)));
+				MTWF_PRINT("%-*s %u\n", TitleLength, "radio op init:",
+					jiffies_to_msecs(abs(pChOpsTime->radio_op_init.end_time
+									- pChOpsTime->radio_op_init.start_time)));
+				MTWF_PRINT("\n\n");
+				MTWF_PRINT("%-*s\n", TitleLength, "radio op init:");
+				MTWF_PRINT("%-*s %u; ", TitleLength, "hc radio res request:",
+					jiffies_to_msecs(abs(pChOpsTime->hc_radio_res_req.end_time
+									- pChOpsTime->hc_radio_res_req.start_time)));
+				MTWF_PRINT("%-*s %u; ", TitleLength, "sync prim ch:",
+					jiffies_to_msecs(abs(pChOpsTime->cync_prim_ch.end_time
+									- pChOpsTime->cync_prim_ch.start_time)));
+				MTWF_PRINT("%-*s %u\n", TitleLength, "channel update:",
+					jiffies_to_msecs(abs(pChOpsTime->ch_update.end_time
+									- pChOpsTime->ch_update.start_time)));
+				MTWF_PRINT("\n\n");
+			}
+			MTWF_PRINT("***FW****:\n");
+			MTWF_PRINT("%-*s %u; ", TitleLength, "fw switch ch:",
+				jiffies_to_msecs(abs(pChOpsTime->fw_sw_ch.end_time
+									- pChOpsTime->fw_sw_ch.start_time)));
+			MTWF_PRINT("%-*s %u; ", TitleLength, "fw set txrx:",
+				jiffies_to_msecs(abs(pChOpsTime->fw_set_txrx.end_time
+									- pChOpsTime->fw_set_txrx.start_time)));
+			MTWF_PRINT("%-*s %u\n", TitleLength, "fw edcca init:",
+				jiffies_to_msecs(abs(pChOpsTime->fw_edcca_init.end_time
+									- pChOpsTime->fw_edcca_init.start_time)));
+			MTWF_PRINT("=======================================================\n");
+		}
+	}
+	return TRUE;
+}
+
+static BOOLEAN at2lm_for_scan_status = FALSE;
+static BOOLEAN at2lm_for_ch_switch_status = FALSE;
+
+void set_at2lm_for_scan_status(BOOLEAN status)
+{
+	at2lm_for_scan_status = status;
+}
+
+void set_at2lm_for_ch_switch_status(BOOLEAN status)
+{
+	at2lm_for_ch_switch_status = status;
+}
+
+BOOLEAN at2lm_for_scan_is_enabled(void)
+{
+	return at2lm_for_scan_status;
+}
+
+BOOLEAN at2lm_for_ch_switch_is_enabled(void)
+{
+	return at2lm_for_ch_switch_status;
+}
+
+#ifdef DOT11_EHT_BE
+BOOLEAN at2lm_for_scan(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, SCAN_CTRL *ScanCtrl)
+{
+	CHANNEL_CTRL *pChCtrl;
+	struct query_mld_ap_basic basic;
+	u32  ch_num, scan_time, mst, ed, delta, cs_time;
+	u16 dis_bitmap;
+	int ret;
+
+	ASSERT(pAd != NULL && wdev != NULL && ScanCtrl != NULL);
+
+	if (pAd == NULL || wdev == NULL || ScanCtrl == NULL)
+		return FALSE;
+
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	ch_num = pChCtrl->ChListNum - ScanCtrl->SkipCh_Num;
+	delta = 40;
+	cs_time = 400;
+
+	scan_time = ch_num * ((ScanCtrl->ScanTime[0] ? ScanCtrl->ScanTime[0] : MAX_CHANNEL_TIME) + delta) + cs_time;
+
+	memset(&basic, 0, sizeof(basic));
+	if (bss_mngr_query_mld_ap_basic(wdev, &basic) != NDIS_STATUS_SUCCESS) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
+			"at2lm for scan,iface:%s isn't MLD\n", wdev->if_dev->name);
+
+		return FALSE;
+	}
+
+	if (basic.mld_type != BMGR_MLD_TYPE_MULTI || basic.link_cnt <= 1)
+		return FALSE;
+
+	dis_bitmap = (1 << basic.link_id);
+	/* Mapping switch time expire (MST), unit: ms */
+	mst = wdev->bss_info_argument.bcn_period * wdev->bss_info_argument.dtim_period * 2;
+	ed = scan_time;
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
+		"at2lm for scan,iface:%s,mst:%d,ed:%d\n", wdev->if_dev->name, mst, ed);
+	ret = at2lm_req(basic.addr, dis_bitmap, mst, ed);
+	if (ret < 0) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+			"at2lm for CH switch fail,ret:%d,iface:%s,MLD:%pM,bitmap:0x%x,MST:%d,ED:%d\n",
+		ret, wdev->if_dev->name, basic.addr, dis_bitmap, mst, ed);
+
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+void at2lm_for_ch_switch(RTMP_ADAPTER *pAd, UCHAR channel, BOOLEAN csa)
+{
+	u32 cs_time = 1000;
+	BOOLEAN cac;
+	int i;
+
+	ASSERT(pAd != NULL);
+
+	if (pAd == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "pAd is NULL\n");
+		return;
+	}
+
+	cac = RadarChannelCheck(pAd, channel);
+#if (DFS_ZEROWAIT_DEFAULT_FLOW == 1)
+	if (cac == TRUE && pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault == TRUE)
+		cac = FALSE;
+#endif
+
+#ifndef MSEC_PER_SEC
+#define MSEC_PER_SEC 1000L
+#endif
+
+	if (cac == TRUE)
+		cs_time += pAd->Dot11_H.cac_time * MSEC_PER_SEC;
+
+	for (i = 0; i < pAd->ApCfg.BssidNum; i++) {
+		struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[i].wdev;
+		struct query_mld_ap_basic basic;
+		u16 dis_bitmap;
+		u32 mst, ed;
+		int ret;
+
+		if (!wdev->if_dev)
+			continue;
+
+		memset(&basic, 0, sizeof(basic));
+		if (bss_mngr_query_mld_ap_basic(wdev, &basic) != NDIS_STATUS_SUCCESS)
+			continue;
+
+		if (basic.mld_type != BMGR_MLD_TYPE_MULTI || basic.link_cnt <= 1)
+			continue;
+
+		dis_bitmap = (1 << basic.link_id);
+
+		/* Mapping switch time expire (MST) > DTIM interval */
+		if (csa)
+			mst = wdev->bss_info_argument.bcn_period * 10 + 500;
+		else
+			mst = wdev->bss_info_argument.bcn_period * wdev->bss_info_argument.dtim_period;
+
+		ed = cs_time;
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
+			"at2lm for channel switch,iface:%s,MST:%d,ED:%d\n", wdev->if_dev->name, mst, ed);
+
+		ret = at2lm_req(basic.addr, dis_bitmap, mst, ed);
+		if (ret < 0) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+			"at2lm for CH switch fail,ret:%d,iface:%s,MLD:%pM,bitmap:0x%x,MST:%d,ED:%d\n",
+			ret, wdev->if_dev->name, basic.addr, dis_bitmap, mst, ed);
+			return;
+		}
+	}
+}
+
+#endif
+
+INT32 ShowCoexObssPara(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+	USHORT wmode;
+	struct wifi_dev *wdev = NULL;
+	UINT ifIndex;
+	POS_COOKIE pObj = NULL;
+
+	pObj = (POS_COOKIE) pAd->OS_Cookie;
+	if (pObj == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR, "pObj is NULL\n");
+		return FALSE;
+	}
+
+	ifIndex = pObj->ioctl_if;
+	if (ifIndex >= MAX_BEACON_NUM) {
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR, "invalid ioctl_if %d\n", ifIndex);
+		return FALSE;
+	}
+
+	wdev = &pAd->ApCfg.MBSSID[ifIndex].wdev;
+	if (wdev == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR, "wdev is NULL\n");
+		return FALSE;
+	}
+	wmode = wdev->PhyMode;
+
+#ifdef DOT11N_DRAFT3
+	if (WMODE_CAP_2G(wmode)) {
+		MTWF_PRINT("----------------------Dot11OBss-----------------------\n");
+		MTWF_PRINT("%-30s%-16d\n", "ScanPassiveDwell",
+			pAd->CommonCfg.Dot11OBssScanPassiveDwell);
+		MTWF_PRINT("%-30s%-16d\n", "ScanActiveDwell",
+			pAd->CommonCfg.Dot11OBssScanActiveDwell);
+		MTWF_PRINT("%-30s%-16d\n", "BssWidthTriggerScanInt",
+			pAd->CommonCfg.Dot11BssWidthTriggerScanInt);
+		MTWF_PRINT("%-30s%-16d\n", "ScanPassiveTotalPerChannel",
+			pAd->CommonCfg.Dot11OBssScanPassiveTotalPerChannel);
+		MTWF_PRINT("%-30s%-16d\n", "ScanActiveTotalPerChannel",
+			pAd->CommonCfg.Dot11OBssScanActiveTotalPerChannel);
+		MTWF_PRINT("%-30s%-16d\n", "BssWidthChanTranDelayFactor",
+			pAd->CommonCfg.Dot11BssWidthChanTranDelayFactor);
+		MTWF_PRINT("%-30s%-16d\n", "ScanActivityThre",
+			pAd->CommonCfg.Dot11OBssScanActivityThre);
+		MTWF_PRINT("%-30s%-16lu\n", "BssWidthChanTranDelay",
+			pAd->CommonCfg.Dot11BssWidthChanTranDelay);
+		MTWF_PRINT("------------------------------------------------------\n");
+	} else {
+		MTWF_PRINT("not 2G BSS, can't show OBSS param!\n");
+	}
+#else
+	MTWF_PRINT("Not support 20/40 coex!\n");
+#endif
+
+	return TRUE;
+}
+

@@ -42,6 +42,30 @@
  */
 #define PEER_AP_MLD_IDX	(BMGR_MAX_MLD_STA_CNT + 1)
 
+/*peer link at2lm struct*/
+struct sta_mld_at2lm_link_info {
+	UINT8   at2lm_ie_exist;
+	UINT8   dir;
+	UINT8   link_disabled;      /*disable by tid_map*/
+	UINT8   link_dis_ind;       /*disable by rnr info*/
+	UINT8   at2lm_state;		/*NONE, MST, ED*/
+	UINT8   dtim_bcn;
+	UINT16  bcn_interval;
+	UINT16  bcn_tsf;      /*bit10-bit25*/
+	UINT16	mst_tsf;
+	UINT32  ed_tsf;
+	UINT8	tid_map[MLD_LINK_MAX];		/*per link tid mapping */
+};
+
+/*sta at2lm struct*/
+struct sta_mld_at2lm_contract {
+	UINT8   state;		/*NONE, MST, ED*/
+	UINT8   dir;
+	UINT8	tid_map[MLD_LINK_MAX];		/*per link tid mapping */
+	struct	mutex op_mutex;
+	struct  sta_mld_at2lm_link_info at2lm_link_info[MLD_LINK_MAX];
+};
+
 /* peer mld single link entry */
 struct peer_mld_single_link {
 	uint8_t active;
@@ -77,6 +101,7 @@ struct peer_mld_entry {
 	struct peer_mld_single_link single_link[MLD_LINK_MAX];
 	struct mld_link_entry *set_up_link;
 	struct nt2lm_contract_t nt2lm_contract;
+	struct sta_mld_at2lm_contract at2lm_contract;
 };
 
 struct mld_dev {
@@ -110,26 +135,26 @@ int sta_mld_conn_req(struct wifi_dev *wdev, struct mld_conn_req *mld_conn);
 int sta_mld_disconn_req(struct wifi_dev *wdev);
 uint16_t sta_mld_build_multi_link_ie(uint8_t *pos,
 	struct wifi_dev *wdev, uint16_t type);
-int sta_mld_link_up(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry);
+int sta_mld_link_up(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry);
 int sta_mld_link_down(struct wifi_dev *wdev);
-int sta_mld_connect_act(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry);
-int sta_mld_disconnect_act(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry);
-int sta_mld_link_sync(struct wifi_dev *wdev_src, MAC_TABLE_ENTRY *pEntry_src);
+int sta_mld_connect_act(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry);
+int sta_mld_disconnect_act(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry);
+int sta_mld_link_sync(struct wifi_dev *wdev_src, struct _MAC_TABLE_ENTRY *pEntry_src);
 int sta_mld_update_rx_bcn_time(struct wifi_dev *pwdev, uint8_t rx_bcn_type);
-int sta_mld_ba_ori_setup(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry, u8 TID, u16 TimeOut);
-int sta_mld_ba_resrc_ori_add(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry, u8 TID, u16 ori_ba_wsize, u8 amsdu_en, u16 TimeOut);
-int sta_mld_ba_resrc_rec_add(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry, u8 TID, u16 TimeOut, u16 StartSeq, u16 rec_ba_wsize);
-int sta_mld_ba_resrc_ori_del(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry, u8 TID, u8 bPassive);
-int sta_mld_ba_resrc_rec_del(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry, u8 TID, u8 bPassive);
-int sta_mld_ba_add_to_asic(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry, u8 TID, u16 Seq, u16 BAWinSize, int type, u8 amsdu_en);
-int sta_mld_ba_del_from_asic(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry, u8 TID, int type, u8 amsdu_en);
-int sta_mld_ra_init(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry);
-bool sta_mld_set_up_wdev_check(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry);
+int sta_mld_ba_ori_setup(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry, u8 TID, u16 TimeOut);
+int sta_mld_ba_resrc_ori_add(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry, u8 TID, u16 ori_ba_wsize, u8 amsdu_en, u16 TimeOut);
+int sta_mld_ba_resrc_rec_add(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry, u8 TID, u16 TimeOut, u16 StartSeq, u16 rec_ba_wsize);
+int sta_mld_ba_resrc_ori_del(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry, u8 TID, u8 bPassive);
+int sta_mld_ba_resrc_rec_del(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry, u8 TID, u8 bPassive);
+int sta_mld_ba_add_to_asic(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry, u8 TID, u16 Seq, u16 BAWinSize, int type, u8 amsdu_en);
+int sta_mld_ba_del_from_asic(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry, u8 TID, int type, u8 amsdu_en);
+int sta_mld_ra_init(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry);
+bool sta_mld_set_up_wdev_check(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *pEntry);
 VOID sta_sync_mld_per_link_cap(struct _MAC_TABLE_ENTRY *pEntry, struct ml_ie_info *ml_info, struct common_ies *comm_ies);
 VOID sta_sync_mld_per_link_mlo_csa(struct _MAC_TABLE_ENTRY *pEntry, struct ml_ie_info *ml_info);
-VOID sta_sync_mlo_csa_channel(RTMP_ADAPTER *pAd, struct _MAC_TABLE_ENTRY *pEntry);
-INT sta_sync_mlo_comm_cap(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, struct common_ies *cmm_ies, PEDCA_PARM pEdcaParm);
-VOID mld_parse_per_link_cap(RTMP_ADAPTER *pAd, BCN_IE_LIST *ie_list,
+VOID sta_sync_mlo_csa_channel(struct _RTMP_ADAPTER *pAd, struct _MAC_TABLE_ENTRY *pEntry);
+INT sta_sync_mlo_comm_cap(struct _RTMP_ADAPTER *pAd, struct _MAC_TABLE_ENTRY *pEntry, struct common_ies *cmm_ies, PEDCA_PARM pEdcaParm);
+VOID mld_parse_per_link_cap(struct _RTMP_ADAPTER *pAd, BCN_IE_LIST *ie_list,
 	struct multi_link_info *ml_info);
 int fill_peer_mlo_info(struct peer_mld_entry *peer, uint8_t link_num, uint8_t is_setup_link, uint16_t setup_wcid, OUT struct eht_mlo_t *mlo);
 int sta_mld_insert_link(struct mld_dev *mld, struct peer_mld_entry *peer, struct ml_ie_info *ml_info, int own_idx, int
@@ -140,7 +165,9 @@ struct rnr_ml_param *search_rnr_ml_param_entry(struct rnr_ml_param *rnr_ml_param
 void sta_mld_link_change_handle(struct _RTMP_ADAPTER *pAd,
 		struct wifi_dev *wdev, u16 wcid, BCN_IE_LIST *bcn_ie_list);
 #ifdef RT_CFG80211_SUPPORT
-int mtk_cfg80211_reply_apcli_mld(struct wiphy *wiphy);
+int mtk_cfg80211_reply_apcli_mld(
+	struct _RTMP_ADAPTER *pAd,
+	struct mt_cfg80211_vndr_ctrl *ctrl_data);
 #endif
 #endif
 #endif /*__MLD_LINK_MGR_H__*/

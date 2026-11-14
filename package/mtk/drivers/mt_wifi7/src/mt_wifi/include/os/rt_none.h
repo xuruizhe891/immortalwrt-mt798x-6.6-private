@@ -26,7 +26,6 @@
 #include <time.h>
 #include <execinfo.h>
 
-
 #include "none_ctype.h"
 #include "none_type.h"
 #include "none_wfpkt.h"
@@ -309,14 +308,6 @@ char *strsep(char **s, const char *ct);
 #define WAPP_SUPPORT_VERSION         "v5.0.0.0"
 #endif /* WAPP_SUPPORT */
 
-#ifdef CONFIG_STA_SUPPORT
-extern const struct iw_handler_def rt28xx_iw_handler_def;
-#endif /* CONFIG_STA_SUPPORT */
-
-#ifdef CONFIG_APSTA_MIXED_SUPPORT
-extern	const struct iw_handler_def rt28xx_ap_iw_handler_def;
-#endif /* CONFIG_APSTA_MIXED_SUPPORT */
-
 /***********************************************************************************
  *	Compiler related definitions
  ***********************************************************************************/
@@ -335,7 +326,7 @@ extern	const struct iw_handler_def rt28xx_ap_iw_handler_def;
 ***********************************************************************************/
 typedef struct napi_struct	OS_NAPI_STRUCT;
 typedef struct none_net_device	OS_NET_STRUCT;
-typedef struct none_device	OS_DEVICE_STRUCT;
+typedef struct none_device      MT_OS_DEV;
 
 INLINE const char *dev_name(const struct none_device *dev);
 
@@ -438,6 +429,79 @@ enum {
 #define STATS_INC_RX_DROPPED(_pAd, _dev)
 #define STATS_INC_TX_DROPPED(_pAd, _dev)
 
+VOID *mt_os_pkt_get_wdev(VOID *pkt);
+int mt_os_get_pkt_len(VOID *pkt);
+void mt_os_pkt_clear_info(VOID *pkt);
+
+uint8_t mt_os_net_dev_is_up(VOID *pDev);
+VOID mt_os_net_dev_set_priv(VOID *pDev, VOID *pPriv);
+VOID *mt_os_net_dev_get_priv(VOID *pDev);
+VOID mt_os_net_dev_set_wdev(VOID *net_dev, VOID *wdev);
+VOID *mt_os_net_dev_get_wdev(VOID *pDev);
+USHORT mt_os_net_dev_get_priv_flags(VOID *pDev);
+unsigned long mt_os_net_dev_get_state(VOID *pDev);
+unsigned int mt_os_net_dev_get_flags(VOID *pDev);
+unsigned int mt_os_net_dev_get_txq_num(VOID *pDev);
+unsigned long mt_os_net_dev_get_qstate(VOID *pDev, unsigned int q_idx);
+char *mt_os_net_dev_get_name(VOID *pDev);
+UINT32 mt_os_net_dev_get_if_idx(IN VOID *pDev);
+void mt_os_net_dev_free(void *net_dev);
+void mt_os_net_dev_detach(void *net_dev_, enum net_dev_mode mode);
+void mt_os_net_dev_protect(uint8_t lock_it);
+PNET_DEV mt_os_net_dev_create(
+	IN INT32 MC_RowID,
+	IN UINT32 *pIoctlIF,
+	IN INT devType,
+	IN INT devNum,
+	IN INT privMemSize,
+	IN char *pNamePrefix,
+	IN uint8_t add_suffix,
+	IN uint8_t autoSuffix);
+VOID *mt_os_net_dev_eth_convert_search(VOID *net_dev_, UCHAR *pData);
+unsigned int mt_os_net_dev_get_iw_stats_size(void);
+int mt_os_net_dev_register(
+	void *net_dev_,
+	struct mt_os_net_dev_op_hook *net_dev_op_hook,
+	unsigned char backport);
+
+PNDIS_PACKET mt_os_copy_pkt(void *pNetDev, void *pPacket);
+PNDIS_PACKET mt_os_clone_pkt(void *pNetDev, void *pPacket);
+PNDIS_PACKET mt_os_clone_pkt_by_data(unsigned char MonitorOn, void *pkt, unsigned char *buf, unsigned long sz);
+PNDIS_PACKET mt_os_duplicate_pkt_vlan(
+	void *pNetDev,
+	unsigned short VLAN_VID,
+	unsigned short VLAN_Priority,
+	unsigned char *pHeader802_3,
+	unsigned int HdrLen,
+	unsigned char *pData,
+	unsigned long DataSize,
+	unsigned char *TPID);
+void wlan_802_11_to_802_3_packet_ap(
+	void *pNetDev,
+	unsigned short VLAN_VID,
+	unsigned short VLAN_Priority,
+	void *pRxPacket,
+	unsigned char *pHeader802_3,
+	unsigned char *pData,
+	unsigned long DataSize,
+	unsigned char *TPID);
+void wlan_802_11_to_802_3_packet_sta(
+		void *pNetDev,
+		void *pRxPacket,
+		unsigned char *pHeader802_3,
+		unsigned char *pData,
+		unsigned long DataSize);
+PNDIS_PACKET mt_os_expand_pkt(
+	PNDIS_PACKET pPacket,
+	unsigned int ext_head_len,
+	unsigned int ext_tail_len);
+unsigned char mt_os_vlan_8023_header_copy(
+	unsigned short VLAN_VID,
+	unsigned short VLAN_Priority,
+	unsigned char *pHeader802_3,
+	unsigned int HdrLen,
+	unsigned char *pData,
+	unsigned char *TPID);
 
 /***********************************************************************************
  *	Ralink Specific network related constant definitions
@@ -465,27 +529,32 @@ enum {
 /***********************************************************************************
  *	OS file operation related data structure definitions
  ***********************************************************************************/
-typedef struct none_file *RTMP_OS_FD;
+typedef struct none_file *MT_OS_FD;
+#define MT_OS_SEQFD       MT_OS_FD
 
 typedef struct _OS_FS_INFO_ {
 	int				fsuid;
 	int				fsgid;
 	int	fs;
-} OS_FS_INFO;
+} MT_OS_FS_INFO;
 
-typedef struct _RTMP_OS_FD {
-	RTMP_OS_FD fsFd;
-	OS_FS_INFO fsInfo;
+typedef struct _MT_OS_FD {
+	MT_OS_FD fsFd;
+	MT_OS_FS_INFO fsInfo;
 	INT Status;
 	UINT32 fsize;
-} RTMP_OS_FD_EXT;
+} MT_OS_FD_EXT;
 
 #define IS_FILE_OPEN_ERR(_fd)	((_fd) < 0)
+
+void mt_os_load_code_from_bin(MT_OS_DEV *dev, unsigned char **image,
+	char *bin_name, UINT32 *code_len);
 
 /***********************************************************************************
  *	OS semaphore related data structure and definitions
  ***********************************************************************************/
 struct mutex {
+	int lock;
 };
 
 struct delayed_work {
@@ -502,9 +571,8 @@ typedef struct completion OS_EVENT;
 typedef NDIS_PACKET OS_PACKET;
 typedef NDIS_PHYSICAL_ADDRESS OS_PHYSICAL_ADDRESS;
 
+#define OS_NDIS_SPIN_LOCK	spinlock_t
 typedef OS_LOCK			OS_NDIS_SPIN_LOCK;
-typedef struct workqueue_struct    OS_WORKQUEUE_STRUCT;
-typedef struct delayed_work        OS_DELAYED_WORK;
 typedef struct mutex		OS_NDIS_MUTEX;
 
 /* The macro to get the current OS system time */
@@ -518,6 +586,7 @@ typedef struct mutex		OS_NDIS_MUTEX;
 /* */
 #define OS_NdisAllocateSpinLock(__lock)		((void) __lock)
 #define spin_lock_init(__lock)
+#define mt_os_spin_lock_init(__lock)	spin_lock_init(__lock)
 
 #define OS_NdisFreeSpinLock(lock)	\
 	do {} while (0)
@@ -679,8 +748,25 @@ typedef struct mutex		OS_NDIS_MUTEX;
 
 #define OS_SCHEDULE()
 
-#define rcu_assign_pointer(p, v) do {} while (0)
-#define rcu_dereference(p) (p)
+#define mt_os_lockless_ctx_init(n, c) 0
+#define mt_os_lockless_ctx_cleanup(c)
+#define mt_os_lockless_update_pointer(c, p, v) (p = (v))
+#define mt_os_lockless_access_pointer(c, p) p
+#define mt_os_lockless_enter(c)
+#define mt_os_lockless_exit(c)
+#define mt_os_lockless_barrier(c)
+#define mt_os_lockless_barrier_update(c, f, a) f(a)
+#define mt_os_lockless_call(c, cb, a)  cb(a)
+
+void mt_os_lockless_hlist_replace(
+	struct hlist_node *old,
+	struct hlist_node *new);
+
+void mt_os_lockless_hlist_add_head(
+	struct hlist_node *n,
+	struct hlist_head *h);
+
+void mt_os_lockless_hlist_del(struct hlist_node *n);
 
 struct none_int_callback {
 	void (*sem_lock_fn)(NDIS_SPIN_LOCK *_lock);
@@ -759,6 +845,7 @@ extern struct none_int_callback g_int_callback;
 
 typedef int (*cast_fn)(void *);
 typedef INT (*RTMP_OS_TASK_CALLBACK)(ULONG);
+typedef void (*RTMP_OS_SMP_CALLBACK)(void *);
 
 struct none_net_task {
 	void					*funcPtr;
@@ -785,10 +872,20 @@ struct RtmpNoneTimer {
 	PVOID		data;
 };
 
-typedef struct RtmpNoneTimer	NDIS_MINIPORT_TIMER;
 typedef struct RtmpNoneTimer	RTMP_OS_TIMER;
 
 typedef void (*TIMER_FUNCTION)(struct RtmpNoneTimer *);
+
+#define BUILD_TIMER_FUNCTION(_func)					\
+	void rtmp_timer_##_func(unsigned long data)			\
+	{								\
+		PRALINK_TIMER_STRUCT	pTimer = (PRALINK_TIMER_STRUCT) data;\
+		\
+		_func(NULL, (PVOID) pTimer->cookie, NULL, pTimer);	\
+		if (pTimer->Repeat)					\
+			mt_os_add_timer(&pTimer->TimerObj,		\
+				pTimer->TimerValue);			\
+	}
 
 #define OS_WAIT(_time) \
 	{	\
@@ -813,9 +910,18 @@ typedef void (*TIMER_FUNCTION)(struct RtmpNoneTimer *);
 
 INLINE void NdisGetSystemUpTime(ULONG *time);
 
-/* Subtract two ktime_t variables. rem = lhs -rhs: */
-#define ktime_sub(lhs, rhs)	((lhs) - (rhs))
+/* Subtract two mt_os_time_t variables. rem = lhs -rhs: */
+#define mt_os_time_sub(lhs, rhs)	((lhs) - (rhs))
 
+VOID mt_os_set_periodic_timer(OS_TIMER *pTimer, ULONG timeout);
+VOID mt_os_init_timer(
+	VOID *pReserved,
+	OS_TIMER *pTimerOrg,
+	TIMER_FUNCTION function,
+	PVOID data);
+VOID mt_os_add_timer(OS_TIMER *pTimerOrg, ULONG timeout);
+VOID mt_os_mod_timer(OS_TIMER *pTimerOrg, ULONG timeout);
+VOID mt_os_del_timer(OS_TIMER *pTimerOrg, uint8_t *pCancelled);
 
 /***********************************************************************************
  *	OS specific cookie data structure binding to RTMP_ADAPTER
@@ -828,14 +934,10 @@ struct os_cookie {
 	USHORT DeviceID;
 #endif /* RTMP_MAC_PCI */
 
-	OS_DEVICE_STRUCT * pDev;
+	MT_OS_DEV *pDev;
 	UINT32 pAd_va;
 
 #if defined(RTMP_MAC_PCI) || defined(RTMP_MAC_USB)
-
-#ifdef UAPSD_SUPPORT
-	RTMP_NET_TASK_STRUCT uapsd_eosp_sent_task;
-#endif /* UAPSD_SUPPORT */
 
 #endif
 
@@ -849,7 +951,7 @@ struct os_cookie {
 #endif /* IAPP_SUPPORT */
 #endif /* CONFIG_AP_SUPPORT */
 	INT						ioctl_if_type;
-	INT					ioctl_if;
+	UINT32					ioctl_if;
 	struct _SECURITY_CONFIG *pSecConfig;
 #ifdef FW_DUMP_SUPPORT
 	struct proc_dir_entry *proc_fwdump_dir;
@@ -901,38 +1003,20 @@ ra_dma_addr_t none_pci_map_single(void *pDev, void *ptr,
 				size_t size, int sd_idx, int direction);
 
 
-#define PCI_MAP_SINGLE_DEV(_pAd, _ptr, _size, _sd_idx, _dir)	\
-	none_pci_map_single(_pAd, _ptr, _size, _sd_idx, _dir)
-/*
-static INLINE int none_dma_mapping_error(void *handle, ra_dma_addr_t ptr)
-{
-	return 0;
-}
-
-#define PCI_DMA_MAPPING_ERROR(os_handle, _ptr)	\
-	none_dma_mapping_error((os_handle)->pDev, _ptr)
-*/
-#define PCI_UNMAP_SINGLE(_pAd, _ptr, _size, _dir) \
-		((void) _pAd)
-
-#define PCI_ALLOC_CONSISTENT(_pci_dev, _size, _ptr)
-
-#define PCI_FREE_CONSISTENT(_pci_dev, _size, _virtual_addr, _physical_addr)
-
 #define CONFIG_WIFI_PAGE_ALLOC_SKB
+
+PNDIS_PACKET mt_os_net_pkt_alloc(VOID *dummy, int size);
+void mt_os_pkt_set_dest_type(void *skb_);
+void mt_os_pkt_set_protocol(void *skb_, u8 *header, u32 header_len);
+PNDIS_PACKET mt_os_alloc_frag_pkt_buf(VOID *dummy, ULONG len);
 
 #ifndef NET_SKB_PAD
 #define NET_SKB_PAD	32
 #endif
-#define DEV_ALLOC_SKB(_Pkt, _length)					\
-	(_Pkt = RtmpOSNetPktAlloc(NULL, _length))
-
-
+#define OS_DEV_ALLOC_SKB(_Pkt, _length)					\
+	(_Pkt = mt_os_net_pkt_alloc(NULL, _length))
 
 #define OS_PAGE_REF(_p) atomic_read(&_p->_count)
-
-/*only for debug usage, need to strip on MP release*/
-#define CONFIG_DBG_OOM
 
 #define SKB_BUF_HEADROOM_RSV	(NET_SKB_PAD)
 #define SKB_BUF_TAILROOM_RSV	(sizeof(UINT32)) /* just make compiler happy */
@@ -941,45 +1025,6 @@ static INLINE int none_dma_mapping_error(void *handle, ra_dma_addr_t ptr)
 /* Need to do below miniume size protect for build_skb method,
    to avoid DATAABORT issue. */
 #define SKB_BUF_MINIMUN_SIZE	(1984)
-
-
-//#ifdef CONFIG_WIFI_BUILD_SKB
-#define DEV_ALLOC_FRAG(_Pkt, _length)		\
-	do {\
-		PNDIS_PACKET  tmp_pkt;	\
-		_Pkt = &tmp_pkt; /* just make compiler happy */ \
-		if (_Pkt != NULL) {	\
-			MEM_DBG_PKT_ALLOC_INC(_Pkt);		\
-		};	\
-	} while (0)
-
-#define DEV_FREE_FRAG_BUF(_Pkt)		\
-	do {\
-		if (_Pkt != NULL) {	\
-			MEM_DBG_PKT_FREE_INC(_Pkt);		\
-		     \
-		};	\
-	} while (0)
-
-#define DEV_BUILD_SKB(_Pkt, data_ptr, _length)				\
-	do {\
-		PNDIS_PACKET  tmp_pkt;	\
-		if ((_length) == 0) {	\
-			_Pkt = &tmp_pkt;	\
-		} else {						\
-			_Pkt = &tmp_pkt;\
-		};	\
-	} while (0)
-
-#define DEV_SKB_PTR_ADJUST(_Pkt, _length, _buf_ptr, _buf_pad)		\
-	do {\
-		if (_Pkt != NULL) {					\
-			MEM_DBG_PKT_FREE_INC(_buf_ptr);		\
-			MEM_DBG_PKT_ALLOC_INC(_Pkt);		\
-		};	\
-	} while (0)
-
-//#endif /* CONFIG_WIFI_BUILD_SKB */
 
 /*
  * ULONG
@@ -1028,7 +1073,6 @@ static INLINE int none_dma_mapping_error(void *handle, ra_dma_addr_t ptr)
 
 #define _RTMP_OS_NETDEV_GET_PRIV(_pNetDev)	(NULL /*(_pNetDev)->ml_priv*/)
 
-#define RTMP_OS_NETDEV_GET_DEVNAME(_pNetDev)	((_pNetDev)->name)
 #define RTMP_OS_NETDEV_GET_PHYADDR(_pNetDev)	RtmpOsNetDevGetPhyAddr(_pNetDev)
 
 /* Get & Set NETDEV interface hardware type */
@@ -1163,6 +1207,11 @@ static INLINE int none_dma_mapping_error(void *handle, ra_dma_addr_t ptr)
 		_SrcBufLen = GET_OS_PKT_LEN(_pPacket);		\
 	}
 
+VOID mt_os_pkt_pull_rcsum(void *skb, unsigned int len);
+void mt_os_pkt_reset(void *skb_, int reset_mac_hdr);
+VOID mt_os_pkt_protocol_assign(void *pNetPkt);
+PNDIS_PACKET mt_os_copy_pkt(void *pNetDev, void *pPacket);
+
 /***********************************************************************************
  *	64 bit operand
  ***********************************************************************************/
@@ -1191,7 +1240,7 @@ extern int (*ppe_del_entry_by_mac)(unsigned char *mac);
 #endif /*CONFIG_FAST_NAT_SUPPORT*/
 
 void RTMP_GetCurrentSystemTime(LARGE_INTEGER *time);
-int rt28xx_packet_xmit(VOID *skb);
+int rt28xx_packet_xmit(VOID *pkt);
 
 
 
@@ -1207,17 +1256,16 @@ rt2860_sw_interrupt(int irq, void *dev_instance);
 
 #endif /* RTMP_MAC_PCI */
 
-INT rt28xx_ioctl(PNET_DEV net_dev, struct ifreq *rq, INT cmd);
-int rt28xx_send_packets(struct net_pkt_blk *skb, struct none_net_device *ndev);
+int rt28xx_send_packets(PNDIS_PACKET pkt, void *ndev);
 
 extern int ra_mtd_write(int num, loff_t to, size_t len, const u_char *buf);
 extern int ra_mtd_read(int num, loff_t from, size_t len, u_char *buf);
 
 
 #define GET_PAD_FROM_NET_DEV(_pAd, _net_dev)				\
-	(_pAd = RTMP_OS_NETDEV_GET_PRIV(_net_dev))
+	(_pAd = mt_os_net_dev_get_priv(_net_dev))
 #define GET_WDEV_FROM_NET_DEV(_wdev, _net_dev)	\
-	(_wdev = RTMP_OS_NETDEV_GET_WDEV(_net_dev))
+	(_wdev = mt_os_net_dev_get_wdev(_net_dev))
 
 
 #ifdef CONFIG_ATE
@@ -1242,8 +1290,6 @@ extern int ra_mtd_read(int num, loff_t from, size_t len, u_char *buf);
 
 #endif /* CONFIG_ATE */
 
-INT RtmpOSNetDevOpsAlloc(
-	IN PVOID *pNetDevOps);
 void RtmpOSNetDevOpsFree(PNET_DEV pNetDev);
 
 #define RTMP_OS_MAX_SCAN_DATA_GET()		IW_SCAN_MAX_DATA
@@ -1270,88 +1316,91 @@ INT os_set_fwdump_path(VOID *pAd, VOID *arg);
 
 //typedef struct kref os_kref;
 
-
-#ifdef DBG_STARVATION
-#define STARV_ENTRY_SIZE 2000
-
-struct starv_log_entry;
-struct starv_dbg;
-struct starv_dbg_block;
-
-struct starv_dbg {
-	unsigned int msec;
-	unsigned long start_jiffies;
-	unsigned long end_jiffies;
-	struct starv_dbg_block *block;
-};
-
-struct starv_dbg_block {
-	char name[32];
-	unsigned int timeout;
-	struct starv_log *ctrl;
-	void (*timeout_fn)(struct starv_dbg *starv, struct starv_log_entry *entry);
-	void (*leave_fn)(struct starv_dbg *starv);
-	void (*entry_fn)(struct starv_dbg *starv);
-	void (*log_fn)(struct starv_log_entry *entry);
-	void *priv;
-	/*statistic*/
-	unsigned int avg_dur;
-	unsigned int max_dur;
-	unsigned int min_dur;
-	unsigned int timeout_cnt;
-	unsigned int count;
-	DL_LIST log_head;
-	DL_LIST list;
-};
-
-struct starv_log_basic {
-	unsigned int id;
-	unsigned int qsize;
-};
-
-struct starv_log_entry {
-	void *log;
-	unsigned int duration;
-	struct starv_dbg_block *block;
-	DL_LIST list;
-};
-
-struct starv_log {
-	struct starv_log_entry pool[STARV_ENTRY_SIZE];
-	DL_LIST free;
-	DL_LIST block_head;
-	NDIS_SPIN_LOCK lock;
-};
-
-VOID starv_dbg_init(struct starv_dbg_block *block, struct starv_dbg *starv);
-VOID starv_dbg_get(struct starv_dbg *starv);
-VOID starv_dbg_put(struct starv_dbg *starv);
-VOID starv_log_dump(struct starv_log *ctrl);
-INT starv_log_init(struct starv_log *ctrl);
-VOID starv_log_exit(struct starv_log *ctrl);
-INT register_starv_block(struct starv_dbg_block *bk);
-VOID unregister_starv_block(struct starv_dbg_block *bk);
-VOID starv_timeout_log_basic(struct starv_log_entry *entry);
-
-#endif /*DBG_STARVATION*/
-
 struct idr {
 	unsigned int idr_base;
 	unsigned int idr_next;
 };
 
-struct os_idr_mgmt {
-	NDIS_SPIN_LOCK lock;
-	struct idr id;
-	u32 cnt;
-	int high;
-	int low;
-};
+#define mt_idr_t struct idr
 
-int os_idrm_init(struct os_idr_mgmt *idrm, u32 low, u32 high);
-void os_idrm_exit(struct os_idr_mgmt *idrm);
-int os_idr_register(struct os_idr_mgmt *idrm, u32 *idx, void *data);
-void os_idr_unregister(struct os_idr_mgmt *idrm, u32 idx);
+#define mt_idr_init(__idr)
+#define mt_idr_destroy(__idr)
+#define mt_idr_find(idr, id)
+#define mt_idr_remove(idr, id)
+#define mt_idr_alloc(idr, ptr, start, end, gfp) 0
+
+static inline int mt_os_mem_alloc(void **mem, size_t size, bool allow_suspend)
+{
+	if (!mem)
+		return -EINVAL;
+
+	(*mem) = malloc(size);
+	if ((*mem) == NULL)
+		return -ENOMEM;
+
+	return 0;
+}
+
+static inline void mt_os_mem_free(void *mem)
+{
+	if (mem)
+		free(mem);
+}
+
+static inline void mt_os_zero_mem(void *ptr, size_t length)
+{
+	memset(ptr, 0, length);
+}
+
+static inline void mt_os_move_mem(void *pDest, void *pSrc, size_t length)
+{
+	memmove(pDest, pSrc, length);
+}
+
+static inline void mt_os_fill_mem(void *pBuf, unsigned long Length, unsigned char Fill)
+{
+	memset(pBuf, Fill, Length);
+}
+
+static inline int mt_os_cmp_mem(void *Destination, void *Source, unsigned long Length)
+{
+	return memcmp(Destination, Source, Length);
+}
+
+static inline int mt_os_equal_mem(void *pBuf1, void *pBuf2, size_t length)
+{
+	return !memcmp(pBuf1, pBuf2, length);
+}
+
+static inline char *mt_os_str_chr(CHAR *str, INT character)
+{
+	return NULL;
+}
+
+static inline char *mt_os_str_pbrk(CHAR *str1, CHAR  *str2)
+{
+	return NULL;
+}
+
+static inline uint32_t mt_os_str_spn(CHAR *str1, CHAR *str2)
+{
+	return 0;
+}
+
+static inline long mt_os_str_tol(const CHAR *str, CHAR **endptr, INT32 base)
+{
+	return 0;
+}
+
+static inline long mt_os_str_toul(const CHAR *str, CHAR **endptr, INT32 base)
+{
+	return 0;
+}
+
+static inline char *mt_os_str_str(const CHAR *str1, const CHAR *str2)
+{
+	return NULL;
+}
 
 #ifdef CONFIG_DBG_QDISC
 void os_system_tx_queue_dump(PNET_DEV dev);
@@ -1360,9 +1409,6 @@ void os_system_tx_queue_dump(PNET_DEV dev);
 
 void os_module_init(void);
 void os_module_exit(void);
-
-void mt_rcu_read_lock(void);
-void mt_rcu_read_unlock(void);
 
 size_t strlcpy(char *dest, const char *src, size_t size);
 struct skb_shared_info *skb_shinfo(struct sk_buff *skb);
@@ -1377,21 +1423,11 @@ int timer_pending(RTMP_OS_TIMER *timer);
 void net_enable_timestamp(void);
 void net_disable_timestamp(void);
 u64 div64_ul(u64 dividend, u64 divisor);
-void ktime_get_real_ts64(struct timespec64 *tv);
-ktime_t timespec64_to_ktime(struct timespec64 ts);
-s64 ktime_to_us(const ktime_t kt);
-s64 ktime_to_ms(const ktime_t kt);
+void mt_os_get_time64(mt_os_time64_t *ts);
+mt_os_time_t ms_os_time64_to_time(mt_os_time64_t ts);
+s64 mt_os_time_to_us(const mt_os_time_t _kt);
+s64 mt_os_time_to_ms(const mt_os_time_t _kt);
 unsigned int num_online_cpus(void);
-void hlist_replace_rcu(
-	struct hlist_node *old,
-	struct hlist_node *new_node);
-
-typedef void (*rcu_callback_t)(struct rcu_head *head);
-void hlist_add_head_rcu(
-	struct hlist_node *n,
-	struct hlist_head *h);
-void hlist_del_rcu(struct hlist_node *n);
-void mt_call_rcu(struct rcu_head *head, rcu_callback_t func);
 void list_move_tail(
 	struct list_head *list,
 	struct list_head *head);
@@ -1467,17 +1503,15 @@ void mt_synchronize_rcu(void);
 			!list_entry_is_head(pos, head, member);			\
 			pos = list_next_entry(pos, member))
 
-
-#define mt_msecs_to_jiffies(_m) (_m)
-typedef void (*work_func_t)(struct work_struct *work);
-void mt_destroy_workqueue(OS_WORKQUEUE_STRUCT *wq);
-OS_WORKQUEUE_STRUCT *mt_create_workqueue(const char *name);
-void mt_init_delayed_work(struct delayed_work *work, work_func_t func);
-void mt_flush_workqueue(OS_WORKQUEUE_STRUCT *wq);
-void mt_queue_delayed_work(
-	OS_WORKQUEUE_STRUCT *wq,
-	struct delayed_work *dwork,
-	unsigned long delay);
+typedef void (*MT_DEV_HANDLE_FN)(void *ph_dev);
+void mt_device_init_work(
+	void *ph_dev,
+	u8 device_idx,
+	MT_DEV_HANDLE_FN func);
+void mt_device_clean_work(u8 device_idx);
+void mt_add_delayed_work(
+	u8 device_idx,
+	unsigned int delay);
 
 #ifdef __GNUC__
 #define unlikely(x) __builtin_expect(!!(x), 0)
@@ -1488,5 +1522,56 @@ void mt_queue_delayed_work(
 #ifndef fallthrough
 #define fallthrough	do {} while (0)
 #endif /* !fallthrough */
+
+
+void *mt_os_sysinfo_dir_create(void *dir_ctx, const char *dir_name, bool suspend);
+void mt_os_sysinfo_dir_destroy(void *dir_ctx);
+void *mt_os_sysinfo_file_create(void *dir_ctx,
+			const char *file_name,
+			unsigned short mode,
+			void *priv,
+			ssize_t (*read_fn)(void *, char*),
+			ssize_t (*write_fn)(void *, const char*, size_t),
+			bool suspend);
+void mt_os_sysinfo_file_destroy(void *file_ctx);
+
+/*******************************************************************************
+ *	File open/close related functions.
+ ******************************************************************************/
+MT_OS_FD mt_os_file_open(char *pPath, int flag, int mode);
+int mt_os_file_close(MT_OS_FD osfd);
+void mt_os_file_seek(MT_OS_FD osfd, int offset);
+int mt_os_file_read(MT_OS_FD osfd, char *pDataPtr, int readLen);
+int mt_os_file_write(MT_OS_FD osfd, char *pDataPtr, int writeLen);
+void mt_os_fs_info_change(MT_OS_FS_INFO *pOSFSInfoOrg, uint8_t bSet);
+void mt_os_file_open_ext(
+	char * pPath,
+	MT_OS_FD_EXT *fd,
+	int flag, /* CreateDisposition */
+	int file_mode);
+/*******************************************************************************
+ *	Task create/management/kill related functions.
+ ******************************************************************************/
+typedef int (*MT_OS_TASK_CALLBACK)(unsigned long);
+
+NDIS_STATUS mt_os_task_kill(MT_OS_TASK *pTask);
+BOOLEAN mt_os_task_attach(
+	MT_OS_TASK *pTask,
+	MT_OS_TASK_CALLBACK fn,
+	unsigned long arg);
+BOOLEAN mt_os_task_init(
+	MT_OS_TASK *pTask, char *pTaskName, void *pPriv);
+BOOLEAN mt_os_task_wait(
+	void *pReserved, MT_OS_TASK *pTask, int *pStatus);
+BOOLEAN mt_os_task_wait_cond(
+	void *pReserved, MT_OS_TASK *pTask, unsigned int u4Cond, int *pStatus);
+BOOLEAN mt_os_task_wait_event(
+	void *pReserved, MT_OS_TASK *pTask, unsigned int u4Cond, int *pStatus);
+BOOLEAN mt_os_task_wake_up(MT_OS_TASK *pTask, unsigned int u4Cond);
+
+
+unsigned char is_support_smp_async_call(void);
+void mt_os_smp_call_function_single_async(int cpuid, void *csd, RTMP_OS_SMP_CALLBACK func, void *info);
+void mt_os_smp_call_function_single(int cpuid, RTMP_OS_SMP_CALLBACK func, void *info, int wait);
 
 #endif /* __RT_LINUX_H__ */

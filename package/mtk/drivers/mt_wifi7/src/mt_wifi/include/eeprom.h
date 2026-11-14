@@ -2439,14 +2439,6 @@ struct _RTMP_ADAPTER;
 #define EEPROM_A_TX_PWR_OFFSET			0x78
 #define EEPROM_A_TX2_PWR_OFFSET			0xa6
 
-#define EEPROM_BAND_SELECT_BAND			0x190
-#define BAND_SELECT_BAND0_MASK			(0x7)
-#define BAND_SELECT_BAND0_OFFSET		0
-#define BAND_SELECT_BAND1_MASK			(0x38)
-#define BAND_SELECT_BAND1_OFFSET		3
-#define BAND_SELECT_BAND2_MASK			(0x700)
-#define BAND_SELECT_BAND2_OFFSET		8
-
 enum BAND_SELECT_BAND_MODE {
 	BAND_SELECT_BAND_NONE,
 	BAND_SELECT_BAND_2G,
@@ -2458,6 +2450,16 @@ enum BAND_SELECT_BAND_MODE {
 	BAND_SELECT_BAND_6G_HIGH,
 	BAND_SELECT_BAND_MAX,
 };
+
+#define IS_BAND_2G(BandSel) ((BandSel == BAND_SELECT_BAND_2G) ? TRUE : FALSE)
+#define IS_BAND_5G(BandSel) \
+		(((BandSel == BAND_SELECT_BAND_5G) || \
+		 (BandSel == BAND_SELECT_BAND_5G_LOW) || \
+		 (BandSel == BAND_SELECT_BAND_5G_HIGH)) ? TRUE : FALSE)
+#define IS_BAND_6G(BandSel) \
+		(((BandSel == BAND_SELECT_BAND_6G) || \
+		 (BandSel == BAND_SELECT_BAND_6G_LOW) || \
+		 (BandSel == BAND_SELECT_BAND_6G_HIGH)) ? TRUE : FALSE)
 
 enum FREQ_CAL_INIT_MODE {
 	FREQ_CAL_INIT_MODE0,
@@ -2566,7 +2568,7 @@ int rtmp_ee_i2c_eeprom_write16(struct _RTMP_ADAPTER *pAd, UINT32 Offset, USHORT 
   ************************************************************************/
 NDIS_STATUS rtmp_nv_init(struct _RTMP_ADAPTER *pAd);
 RTMP_STRING *get_dev_eeprom_binary(VOID *pvAd);
-UINT get_dev_eeprom_offset(VOID *pvAd);
+UINT get_dev_eeprom_offset(VOID *pvPhDev);
 BOOLEAN rtmp_ee_flash_read(struct _RTMP_ADAPTER *pAd, UINT32 Offset, USHORT *pVal);
 int rtmp_ee_flash_write(struct _RTMP_ADAPTER *pAd, UINT32 Offset, USHORT data);
 BOOLEAN rtmp_ee_flash_read_with_range(struct _RTMP_ADAPTER *pAd, UINT32 start, UINT32 Length, UCHAR *pbuf);
@@ -2574,7 +2576,7 @@ int rtmp_ee_flash_write_with_range(struct _RTMP_ADAPTER *pAd, UINT32 start, UINT
 VOID rtmp_ee_flash_read_all(struct _RTMP_ADAPTER *pAd, USHORT *Data);
 VOID rtmp_ee_flash_write_all(struct _RTMP_ADAPTER *pAd);
 #endif /* defined(RTMP_RBUS_SUPPORT) || defined(RTMP_FLASH_SUPPORT) */
-UINT get_dev_eeprom_size(VOID *pvAd);
+UINT get_dev_eeprom_size(VOID *pvPhDev);
 
 
 #ifdef RTMP_EFUSE_SUPPORT
@@ -2621,8 +2623,12 @@ INT Set_EepromBufferWriteBack_Proc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_bufferMode_Proc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
 INT show_e2pinfo_proc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT show_i2ce2pinfo_proc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+
 
 INT show_bandinfo_proc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+
+VOID rtmp_read_eeprom_for_cal(struct _RTMP_ADAPTER *mac_ad);
 
 #if defined(PRE_CAL_TRX_SET1_SUPPORT) || defined(PRE_CAL_TRX_SET2_SUPPORT) || defined(RLM_CAL_CACHE_SUPPORT)
 NDIS_STATUS rtmp_cal_load_from_bin(
@@ -2650,13 +2656,12 @@ INT Set_CheckCalFree_Proc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 /*************************************************************************
   *	Public function declarations for prom operation callback functions setting
   ************************************************************************/
-INT RtmpChipOpsEepromHook(struct _RTMP_ADAPTER *pAd, INT forceMode);
+INT RtmpChipOpsEepromHook(struct physical_device *ph_dev, INT forceMode);
 
 INT NICReadEEPROMParameters(
-	struct _RTMP_ADAPTER *pAd, RTMP_STRING *mac_addr, BOOLEAN is_cal);
+	struct _RTMP_ADAPTER *pAd, RTMP_STRING *mac_addr);
 
 #ifdef	CONNAC_EFUSE_FORMAT_SUPPORT
-void rtmp_eeprom_info_extract(struct _RTMP_ADAPTER *pAd);
 
 NDIS_STATUS rtmp_eeprom_Sys_update(
 	struct _RTMP_ADAPTER *pAd,

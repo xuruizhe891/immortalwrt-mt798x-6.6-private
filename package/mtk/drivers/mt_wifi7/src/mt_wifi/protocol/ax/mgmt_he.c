@@ -45,12 +45,11 @@ static UINT8 *build_he_mac_cap(struct wifi_dev *wdev, UINT8 *f_buf)
 				cap_1 &= ~DOT11AX_MAC_CAP_TWT_REQ;
 				cap_1 |= DOT11AX_MAC_CAP_TWT_RSP;
 			}
-			if (TWT_SUPPORT_BTWT(wlan_config_get_he_twt_support(wdev)) &&
-				(btwt->btwt_element_exist
+			if (TWT_SUPPORT_BTWT(wlan_config_get_he_twt_support(wdev))
 #ifdef DOT11_EHT_BE
 				|| wlan_config_get_eht_restricted_twt(wdev)
 #endif /* DOT11_EHT_BE*/
-				)) {
+				) {
 				cap_1 |= DOT11AX_MAC_CAP_BROADCAST_TWT;
 			}
 		}
@@ -82,7 +81,9 @@ static UINT8 *build_he_mac_cap(struct wifi_dev *wdev, UINT8 *f_buf)
 		cap_1 |= ((ppdu->he_max_ampdu_len_exp) << DOT11AX_MAC_CAP_MAX_AMPDU_LEN_EXP_SHIFT);
 		cap_1 |= ((ppdu->max_agg_tid_num - 1) << DOT11AX_MAC_CAP_MULTI_TID_AGG_TX_SHIFT);
 		/*cap_1 |= DOT11AX_MAC_CAP_ALL_ACK;*/
+#ifndef HE_TESTBED_SUPPORT
 		cap_1 |= DOT11AX_MAC_CAP_BSR;
+#endif /* HE_TESTBED_SUPPORT */
 		/*cap_1 |= DOT11AX_MAC_CAP_ACK_EN_AGG;*/
 		if (wlan_config_get_ul_mu_data_disable_rx(wdev))
 			cap_2 |= DOT11AX_MAC_CAP_OM_CTRL_UL_MU_DIS_RX;
@@ -239,8 +240,10 @@ static UINT8 *build_he_phy_cap(struct wifi_dev *wdev, UINT8 *f_buf)
 		phy_cap_1 |= DOT11AX_PHY_CAP_PARTIAL_BW_UL_MU_MIMO;
 	}
 
+#ifndef HE_TESTBED_SUPPORT
 	phy_cap_2 |= DOT11AX_PHY_CAP_PARTIAL_BW_ER;
 	phy_cap_2 |= DOT11AX_PHY_CAP_SU_MU_PPDU_4x_HE_LTF_DOT8_US;
+#endif /* HE_TESTBED_SUPPORT */
 
 #ifdef CONFIG_STA_SUPPORT
 	if (wdev->wdev_type == WDEV_TYPE_STA) {
@@ -397,19 +400,22 @@ static UINT8 *build_he_mcs_nss(struct wifi_dev *wdev, UINT8 *f_buf)
 	UINT8 tx_nss = wlan_config_get_tx_stream(wdev);
 	UINT8 rx_nss = wlan_config_get_rx_stream(wdev);
 	UINT8 fixed_mcs = wlan_config_get_fixed_mcs(wdev);
-	UINT8 mcs_cap;
+	UINT8 max_mcs = wlan_config_get_he_max_mcs(wdev);
 	UINT8 *pos = f_buf;
+	UINT8 mcs_cap, mcs_tmp;
 
-	if (fixed_mcs < FIXED_RATE_CMD_AUTO_MCS) {
-		if (fixed_mcs <= HE_MCS_7)
-			mcs_cap = HE_MCS_0_7;
-		else if (fixed_mcs <= HE_MCS_9)
-			mcs_cap = HE_MCS_0_9;
-		else if (fixed_mcs <= HE_MCS_11)
-			mcs_cap = HE_MCS_0_11;
-		else
-			mcs_cap = HE_MCS_0_11;
-	} else
+	if (fixed_mcs < FIXED_RATE_CMD_AUTO_MCS)
+		mcs_tmp = fixed_mcs;
+	else
+		mcs_tmp = max_mcs;
+
+	if (mcs_tmp <= HE_MCS_7)
+		mcs_cap = HE_MCS_0_7;
+	else if (mcs_tmp <= HE_MCS_9)
+		mcs_cap = HE_MCS_0_9;
+	else if (mcs_tmp <= HE_MCS_11)
+		mcs_cap = HE_MCS_0_11;
+	else
 		mcs_cap = HE_MCS_0_11;
 
 #ifdef CONFIG_RA_PHY_RATE_SUPPORT
@@ -765,7 +771,7 @@ static UINT8 *build_he_6g_op_info(struct wifi_dev *wdev, UINT8 *f_buf)
 					he6g_op.ccfs_1 = 0;
 					he6g_op.ctrl = (he6g_op.ctrl & ~(HE_6G_OP_CONTROL_CH_WIDTH_MASK)) | 0x2;
 				} else if ((((prim_idx & 0x1) == 0) && ((1 << (prim_idx + 1)) & dis_subch_bitmap) == 0)
-					|| (((prim_idx & 0x1) != 0) && ((1 << (prim_idx - 1)) & dis_subch_bitmap) == 0)) {
+					|| (((prim_idx & 0x1) != 0) && ((prim_idx > 0) && (1 << (prim_idx - 1)) & dis_subch_bitmap) == 0)) {
 					/* BW 40 */
 					he6g_op.ccfs_0 = GET_BW80_PRIM40_CENT(prim_ch, GET_BW160_PRIM80_CENT(prim_ch, cent_ch_1));
 					he6g_op.ccfs_1 = 0;

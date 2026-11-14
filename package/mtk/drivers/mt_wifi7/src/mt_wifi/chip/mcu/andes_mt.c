@@ -296,7 +296,7 @@ VOID ExtEventWifiSpectrumUnSolicitRawDataHandler(
 	UINT8 msg_IQ[CAP_FILE_MSG_LEN], msg_Gain[CAP_FILE_MSG_LEN];
 	INT32 retval, Status;
 	INT16 I_0, Q_0, LNA, LPF;
-	RTMP_OS_FS_INFO osFSInfo;
+	MT_OS_FS_INFO osFSInfo;
 	RTMP_CHIP_CAP *pChipCap = hc_get_chip_cap(pAd->hdev_ctrl);
 	UINT8 BankNum = pChipCap->SpectrumBankNum;
 	RBIST_DESC_T *pSpectrumDesc = &pChipCap->pSpectrumDesc[0];
@@ -327,7 +327,7 @@ VOID ExtEventWifiSpectrumUnSolicitRawDataHandler(
 	}
 
 	/* Change limits of authority in order to read/write file */
-	RtmpOSFSInfoChange(&osFSInfo, TRUE);
+	os_fs_info_change(&osFSInfo, TRUE);
 
 	/* Dump I/Q/LNA/LPF data to file */
 	for (i = 0; i < SPECTRUM_EVENT_DATA_SAMPLE; i++) {
@@ -358,7 +358,7 @@ VOID ExtEventWifiSpectrumUnSolicitRawDataHandler(
 						"snprintf error!\n");
 					break;
 				}
-				retval = RtmpOSFileWrite(pAd->pSrcf_IQ, (RTMP_STRING *)msg_IQ, strlen(msg_IQ));
+				retval = os_file_write(pAd->pSrcf_IQ, (RTMP_STRING *)msg_IQ, strlen(msg_IQ));
 				/* Parse and dump LNA/LPF data */
 				LNA = ((Data & (0x3 << 28)) >> 28);
 				LPF = ((Data & (0xF << 24)) >> 24);
@@ -368,7 +368,7 @@ VOID ExtEventWifiSpectrumUnSolicitRawDataHandler(
 						"snprintf error!\n");
 					break;
 				}
-				retval = RtmpOSFileWrite(pAd->pSrcf_Gain, (RTMP_STRING *)msg_Gain, strlen(msg_Gain));
+				retval = os_file_write(pAd->pSrcf_Gain, (RTMP_STRING *)msg_Gain, strlen(msg_Gain));
 			}
 		} else if ((CapNode == pChipCap->SpectrumWF0FIIQ) || (CapNode == pChipCap->SpectrumWF1FIIQ)
 				   || (CapNode == pChipCap->SpectrumWF2FIIQ) || (CapNode == pChipCap->SpectrumWF3FIIQ)
@@ -394,7 +394,8 @@ VOID ExtEventWifiSpectrumUnSolicitRawDataHandler(
 						"snprintf error!\n");
 					break;
 				}
-				retval = RtmpOSFileWrite(pAd->pSrcf_IQ, (RTMP_STRING *)msg_IQ, strlen(msg_IQ));
+				retval = os_file_write(
+					pAd->pSrcf_IQ, (RTMP_STRING *)msg_IQ, strlen(msg_IQ));
 				/* Parse and dump LNA/LPF data */
 				LNA = ((Data & (0x3 << 28)) >> 28);
 				LPF = ((Data & (0xF << 24)) >> 24);
@@ -404,7 +405,8 @@ VOID ExtEventWifiSpectrumUnSolicitRawDataHandler(
 						"snprintf error!\n");
 					break;
 				}
-				retval = RtmpOSFileWrite(pAd->pSrcf_Gain, (RTMP_STRING *)msg_Gain, strlen(msg_Gain));
+				retval = os_file_write(
+					pAd->pSrcf_Gain, (RTMP_STRING *)msg_Gain, strlen(msg_Gain));
 			}
 		}
 
@@ -413,7 +415,7 @@ VOID ExtEventWifiSpectrumUnSolicitRawDataHandler(
 	}
 
 	/* Change limits of authority in order to read/write file */
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_fs_info_change(&osFSInfo, FALSE);
 	/* Update SpectrumEventCnt */
 	pAd->SpectrumEventCnt++;
 
@@ -473,8 +475,8 @@ VOID ExtEventWifiSpectrumUnSolicitIQDataHandler(
 {
 	UINT32 Idxi, Type;
 	UINT8 msg_IQ[CAP_FILE_MSG_LEN], msg_Gain[CAP_FILE_MSG_LEN], msg_Data[CAP_FILE_MSG_LEN];
-	INT32 retval, Status, Data = 0, I = 0, Q = 0, LNA = 0, LPF = 0;
-	RTMP_OS_FS_INFO osFSInfo;
+	INT32 retval = 0, Status = 0, Data = 0, I0 = 0, Q0 = 0, I1 = 0, Q1 = 0;
+	MT_OS_FS_INFO osFSInfo;
 	int ret;
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -515,7 +517,7 @@ VOID ExtEventWifiSpectrumUnSolicitIQDataHandler(
 
 	if (pSpectrumEvent->u4DataLen != 0) {
 		/* Change limits of authority in order to read/write file */
-		RtmpOSFSInfoChange(&osFSInfo, TRUE);
+		os_fs_info_change(&osFSInfo, TRUE);
 
 		Type = (pAd->SpectrumCapNode & WF_COMM_CR_CAP_NODE_TYPE_MASK) >> WF_COMM_CR_CAP_NODE_TYPE_SHFT;
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
@@ -534,35 +536,29 @@ VOID ExtEventWifiSpectrumUnSolicitIQDataHandler(
 						"snprintf error!\n");
 					break;
 				}
-				retval = RtmpOSFileWrite(pAd->pSrcf_InPhySniffer, (RTMP_STRING *)msg_Data, strlen(msg_Data));
+				retval = os_file_write(pAd->pSrcf_InPhySniffer,
+						(RTMP_STRING *)msg_Data, strlen(msg_Data));
 			} else {
 				os_zero_mem(msg_IQ, CAP_FILE_MSG_LEN);
 				os_zero_mem(msg_Gain, CAP_FILE_MSG_LEN);
 
 				if ((Idxi % 4) == 0)
-					I = Data;
+					I0 = Data;
 				if ((Idxi % 4) == 1)
-					Q = Data;
+					Q0 = Data;
 				if ((Idxi % 4) == 2)
-					LPF = Data;
+					I1 = Data;
 				if ((Idxi % 4) == 3) {
-					LNA = Data;
+					Q1 = Data;
 
-					ret = snprintf(msg_IQ, CAP_FILE_MSG_LEN, "%+05d\t%+05d\n", I, Q);
+					ret = snprintf(msg_IQ, CAP_FILE_MSG_LEN, "%+05d\t%+05d\n%+05d\t%+05d\n", I0, Q0, I1, Q1);
 					if (os_snprintf_error(CAP_FILE_MSG_LEN, ret)) {
-						MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+						MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 							"snprintf error!\n");
 						break;
 					}
-					retval = RtmpOSFileWrite(pAd->pSrcf_IQ, (RTMP_STRING *)msg_IQ, strlen(msg_IQ));
-
-					ret = snprintf(msg_Gain, CAP_FILE_MSG_LEN, "%+04d\t%+04d\n", LNA, LPF);
-					if (os_snprintf_error(CAP_FILE_MSG_LEN, ret)) {
-						MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-							"snprintf error!\n");
-						break;
-					}
-					retval = RtmpOSFileWrite(pAd->pSrcf_Gain, (RTMP_STRING *)msg_Gain, strlen(msg_Gain));
+					retval = os_file_write(pAd->pSrcf_IQ,
+						(RTMP_STRING *)msg_IQ, strlen(msg_IQ));
 				}
 			}
 			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
@@ -570,7 +566,7 @@ VOID ExtEventWifiSpectrumUnSolicitIQDataHandler(
 		}
 
 		/* Change limits of authority in order to read/write file */
-		RtmpOSFSInfoChange(&osFSInfo, FALSE);
+		os_fs_info_change(&osFSInfo, FALSE);
 	}
 
 	/* Check whether is the last FW event or not */
@@ -1243,7 +1239,9 @@ VOID ExtEventPhyIcsUnSolicitDataHandler(
 #endif
 
 	/* prepare ICS frame */
-	NdisCopyMemory(buffer + sizeof(FW_BIN_LOG_HDR_T), pIcsEvent->u4Data, pIcsEvent->u4DataLen * sizeof(UINT32));
+	if (pIcsEvent->u4DataLen > 0)
+		NdisCopyMemory(buffer + sizeof(FW_BIN_LOG_HDR_T), pIcsEvent->u4Data,
+						pIcsEvent->u4DataLen * sizeof(UINT32));
 
 	if (msg_len) {
 		if (pAd->PhyIcsFlag)
@@ -1560,7 +1558,7 @@ VOID MecInfoAmsduEnPrint(
 			continue;
 #endif /* SW_CONNECT_SUPPORT */
 
-		u1AlgoEn = ((pMecEvtInfo->rMecCtrl.au4MecAlgoEnSta[u2WlanIdx>>0x5] & BIT(u2WlanIdx & 0x1F)) >> (u2WlanIdx & 0x1F));
+		u1AlgoEn = ((pMecEvtInfo->rMecCtrl.au4MecAlgoEnSta[u2WlanIdx>>0x5] & BIT(u2WlanIdx & 0x1F)) >> u2WlanIdx);
 		MTWF_PRINT("     WlanIdx %2u, AID %2u, AMSDU Algo Enable: %u\n",
 			u2WlanIdx, pEntry->Aid, u1AlgoEn);
 	}
@@ -1647,28 +1645,32 @@ static VOID ExtEventFwLog2HostHandler(RTMP_ADAPTER *pAd, UINT8 *Data,
 	if ((dev_name == NULL) || strlen(dev_name) >= NET_DEV_NAME_MAX_LENGTH)
 		dev_name = &empty_name[0];
 
-	if (event_rxd->fw_rxd_2.field.s2d_index == N92HOST) {
+
+	{
+		if (event_rxd->fw_rxd_2.field.s2d_index == N92HOST) {
 #ifdef FW_LOG_DUMP
-		P_FW_BIN_LOG_HDR_T log_hdr = (P_FW_BIN_LOG_HDR_T)Data;
-		if (log_hdr->u4MagicNum == FW_BIN_LOG_MAGIC_NUM) {
-			log_hdr->u2SerialID = (*serialID)++;
-			if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_STORAGE)
-				RTEnqueueInternalCmd(pAd, CMDTHRED_FW_LOG_TO_FILE, (VOID *)Data, Length);
-			if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_ETHNET)
-				fw_log_to_ethernet(pAd, Data, Length);
+			P_FW_BIN_LOG_HDR_T log_hdr = (P_FW_BIN_LOG_HDR_T)Data;
+
+			if (log_hdr->u4MagicNum == FW_BIN_LOG_MAGIC_NUM) {
+				log_hdr->u2SerialID = (*serialID)++;
+				if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_STORAGE)
+					RTEnqueueInternalCmd(pAd, CMDTHRED_FW_LOG_TO_FILE, (VOID *)Data, Length);
+				if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_ETHNET)
+					fw_log_to_ethernet(pAd, Data, Length);
 		} else
 #endif /* FW_LOG_DUMP */
 #ifdef PRE_CAL_TRX_SET1_SUPPORT
-		if (pAd->KtoFlashDebug)
-			MTWF_PRINT("(%s): %s", dev_name, Data);
-		else
+			if (pAd->KtoFlashDebug)
+				MTWF_PRINT("(%s): %s", dev_name, Data);
+			else
 #endif /*PRE_CAL_TRX_SET1_SUPPORT*/
-			MTWF_PRINT("N9 LOG(%s): %s\n", dev_name, Data);
-	} else if (event_rxd->fw_rxd_2.field.s2d_index == CR42HOST) {
-		MTWF_PRINT("CR4 LOG(%s): %s\n", dev_name, Data);
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
-				 "unknow MCU LOG(%s): %s", dev_name, Data);
+				MTWF_PRINT("N9 LOG(%s): %s\n", dev_name, Data);
+		} else if (event_rxd->fw_rxd_2.field.s2d_index == CR42HOST) {
+			MTWF_PRINT("CR4 LOG(%s): %s\n", dev_name, Data);
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+					"unknown MCU LOG(%s): %s", dev_name, Data);
+		}
 	}
 }
 
@@ -1722,20 +1724,21 @@ static VOID ExtEventBTCoexHandler(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 			UCHAR Idx;
 			UINT16 ba_tx_wsize = 0, ba_rx_wsize = 0;
 			UINT16 max_ba_wsize = ba_get_default_max_ba_wsize(pEntry->wdev, pAd);
+			UINT16 max_rxba_wsize = ba_get_default_max_ba_rxwsize(pEntry->wdev, pAd);
 			Idx = pEntry->ba_info.RecWcidArray[0];
 
 #ifdef DOT11_EHT_BE
 			if (IS_ENTRY_MLO(pEntry)) {
 				struct mld_entry_t *mld_entry;
 
-				mt_rcu_read_lock();
-				mld_entry = rcu_dereference(pEntry->mld_entry);
+				mt_os_lockless_enter(os_lockless_ctx_get());
+				mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 				if (!mld_entry) {
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 					return;
 				}
 				Idx = mld_entry->ba_info.RecWcidArray[0];
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 			}
 #endif /* DOT11_EHT_BE */
 
@@ -1754,7 +1757,8 @@ static VOID ExtEventBTCoexHandler(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 				if (pAd->BtCoexBASize < ba_tx_wsize)
 					ba_tx_wsize = pAd->BtCoexBASize;
 
-				wlan_config_set_ba_txrx_wsize(pEntry->wdev, ba_tx_wsize, ba_rx_wsize, max_ba_wsize);
+				wlan_config_set_ba_tx_wsize(pEntry->wdev, ba_tx_wsize, max_ba_wsize);
+				wlan_config_set_ba_rx_wsize(pEntry->wdev, ba_rx_wsize, max_rxba_wsize);
 				ba_ori_session_tear_down(pAd, BSSID_WCID, 0, FALSE);
 				ba_rec_session_tear_down(pAd, BSSID_WCID, 0, FALSE);
 				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
@@ -2196,12 +2200,30 @@ static VOID ExtEventBaTriggerHandler(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Leng
 			 "RX P_CMD_BA_TRIGGER_EVENT_T: Invalid entry\n");
 		return;
 	}
+#ifdef ZERO_HANDOFF_ROAMING
+	if (entry->is_vbss_entry) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_DEBUG,
+			 "is vbss entry, not need add ba\n");
+		return;
+	}
+#endif
 	mac_ad = (struct _RTMP_ADAPTER *)entry->pAd;
 	tr_entry = tr_entry_get(pAd, u2WlanIdx);
 
 	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_INFO,
 			 "RX P_CMD_BA_TRIGGER_EVENT_T: Wcid=%d, Tid=%d\n",
 			  u2WlanIdx, prEventExtBaTrigger->ucTid);
+
+#ifdef DOT11_EHT_BE
+#ifdef WIFI_TWT_SUPPORT
+	/* RTWT Cert. case for pre-establish TID */
+	if (pAd->CommonCfg.wifi_cert &&
+		entry->wdev &&
+		wlan_config_get_eht_restricted_twt(entry->wdev))
+		ba_ori_session_start(mac_ad, tr_entry->wcid, 4);
+#endif /* WIFI_TWT_SUPPORT */
+#endif /* DOT11_EHT_BE */
+
 	ba_ori_session_start(mac_ad, tr_entry->wcid, prEventExtBaTrigger->ucTid);
 }
 
@@ -2260,7 +2282,7 @@ static VOID ExtEventCswNotifyHandler(
 			wdevEach->csa_count = wdev->csa_count;
 	}
 
-	if (pAd->CommonCfg.bIEEE80211H
+	if (pAd->CommonCfg.bIEEE80211H && pAd->CommonCfg.CSAEnable
 		&& (pDot11h->ChannelMode == CHAN_SWITCHING_MODE)) {
 #ifdef CONFIG_AP_SUPPORT
 		pDot11h->CSCount = pDot11h->CSPeriod;
@@ -2378,74 +2400,6 @@ static VOID ExtEventBssAcQPktNumHandler(RTMP_ADAPTER *pAd,
 }
 
 #ifdef CONFIG_HOTSPOT_R2
-static VOID ExtEventReprocessPktHandler(RTMP_ADAPTER *pAd,
-										UINT8 *Data, UINT32 Length)
-{
-	P_CMD_PKT_REPROCESS_EVENT_T prReprocessPktEvt =
-		(P_CMD_PKT_REPROCESS_EVENT_T)Data;
-	PNDIS_PACKET pPacket = NULL;
-	UINT8 Type = 0;
-	UINT16 reprocessToken = 0;
-	PKT_TOKEN_CB *cb = hc_get_ct_cb(pAd->hdev_ctrl);
-	struct token_tx_pkt_queue *que = NULL;
-	RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-
-	if (cb == NULL)
-		return;
-
-	prReprocessPktEvt->u2MsduToken = le2cpu16(prReprocessPktEvt->u2MsduToken);
-	reprocessToken = prReprocessPktEvt->u2MsduToken;
-
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_HS_R2, DBG_LVL_WARN,
-			 "- Reprocess Token ID = %d\n", reprocessToken);
-
-	que = token_tx_get_queue_by_token_id(cb, reprocessToken);
-	pPacket = token_tx_deq(pAd, que, reprocessToken, &Type);
-
-	if (pPacket == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_HS_R2, DBG_LVL_ERROR,
-			"Unexpected Reprocessing TOKEN ID %d, pkt_buf NULL!!!!!!!\n",
-				 reprocessToken);
-		return;
-	}
-
-	if (que->band_idx == 0)
-		que->pkt_token[reprocessToken].Reprocessed = TRUE;
-	else
-		que->pkt_token[reprocessToken - cap->tkn_info.band0_token_cnt].Reprocessed = TRUE;
-
-	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HS_R2, DBG_LVL_INFO,
-		"- Band %d Token ID = %d reprocess set\n", que->band_idx, reprocessToken);
-
-	if (hotspot_check_dhcp_arp(pAd, pPacket) == TRUE) {
-		USHORT Wcid = RTMP_GET_PACKET_WCID(pPacket);
-		MAC_TABLE_ENTRY *pMacEntry = entry_get(pAd, Wcid);
-		struct wifi_dev *wdev = NULL;
-
-		if (pMacEntry)
-			wdev = pMacEntry->wdev;
-
-		if (!pMacEntry || !wdev) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_HS_R2, DBG_LVL_ERROR,
-				"Abnormal: pMacEntry = %p, wdev = %p!!\n", pMacEntry, wdev);
-			RELEASE_NDIS_PACKET(pAd, pPacket, NDIS_STATUS_SUCCESS);
-			return;
-		}
-		RTMP_SET_PACKET_DIRECT_TX(pPacket, 1);
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HS_R2, DBG_LVL_INFO,
-			"- Driver Direct TX\n");
-		send_data_pkt(pAd, wdev, pPacket);
-	} else {
-		if (Type == TOKEN_TX_DATA)
-			RELEASE_NDIS_PACKET_IRQ(pAd, pPacket, NDIS_STATUS_SUCCESS);
-		else {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_HS_R2, DBG_LVL_ERROR,
-				"Unexpected Reprocessing Mgmt!!\n");
-			RELEASE_NDIS_PACKET(pAd, pPacket, NDIS_STATUS_SUCCESS);
-		}
-	}
-}
-
 static VOID ExtEventGetHotspotCapabilityHandler(RTMP_ADAPTER *pAd,
 		UINT8 *Data, UINT32 Length)
 {
@@ -3415,11 +3369,13 @@ static INT ExtEventPreCalStoreProc(RTMP_ADAPTER *pAd, UINT32 EventId, UINT8 *Dat
 			/* Write pre-cal data to flash */
 			if (PD_GET_E2P_ACCESS_MODE(pAd->physical_dev) == E2P_FLASH_MODE)
 				RtmpFlashWrite(pAd->hdev_ctrl, pAd->PreCalStoreBuffer,
-					get_dev_eeprom_offset(pAd) + PRECALPART_OFFSET, TotalSize);
+					get_dev_eeprom_offset(
+						pAd->physical_dev) + PRECALPART_OFFSET, TotalSize);
 #endif/* RTMP_FLASH_SUPPORT */
 			if (PD_GET_E2P_ACCESS_MODE(pAd->physical_dev) == E2P_BIN_MODE)
 				rtmp_cal_write_to_bin(pAd, pAd->PreCalStoreBuffer,
-					get_dev_eeprom_offset(pAd) + PRECALPART_OFFSET, TotalSize);
+					get_dev_eeprom_offset(
+						pAd->physical_dev) + PRECALPART_OFFSET, TotalSize);
 
 			/* Raise DoPreCal bits */
 			if (PD_GET_E2P_ACCESS_MODE(pAd->physical_dev) == E2P_FLASH_MODE
@@ -3785,11 +3741,6 @@ static VOID EventExtEventHandler(RTMP_ADAPTER *pAd, UINT8 ExtEID, UINT8 *Data,
 		EventTxPowerHandler(pAd, Data, Length);
 		break;
 #ifdef CONFIG_HOTSPOT_R2
-
-	case EXT_EVENT_ID_INFORM_HOST_REPROCESS_PKT:
-		ExtEventReprocessPktHandler(pAd, Data, Length);
-		break;
-
 	case EXT_EVENT_ID_GET_CR4_HOTSPOT_CAPABILITY:
 		ExtEventGetHotspotCapabilityHandler(pAd, Data, Length);
 		break;
@@ -3961,7 +3912,7 @@ VOID UnsolicitedEventHandler(
 	RTMP_ADAPTER *pAd, UINT8 EID, UINT8 ExtEID,
 	UINT8 *Data, UINT32 Length, EVENT_RXD *event_rxd)
 {
-	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MCU, DBG_LVL_INFO,
 			 "ExtEID=0x%x\n", ExtEID);
 
 	switch (EID) {
@@ -3974,7 +3925,7 @@ VOID UnsolicitedEventHandler(
 		break;
 
 	default:
-		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_MCU, DBG_LVL_ERROR,
 				 "Unknown Event(%x)\n", EID);
 		break;
 	}
@@ -4216,7 +4167,7 @@ VOID AndesMTRxProcessUniEvent(VOID *physical_dev, PNDIS_PACKET net_pkt)
 {
 	EVENT_RXD *event_rxd = (EVENT_RXD *)GET_OS_PKT_DATAPTR(net_pkt);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO, "seq_num=%d, cmd_id=%x\n",
+	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_MCU, DBG_LVL_INFO, "seq_num=%d, cmd_id=%x\n",
 			  GET_EVENT_FW_RXD_SEQ_NUM(event_rxd), GET_EVENT_FW_RXD_EID(event_rxd));
 
 	if (GET_EVENT_FW_RXD_OPTION(event_rxd) & UNI_CMD_OPT_BIT_2_UNSOLICIT_EVENT)
@@ -4276,8 +4227,9 @@ VOID AndesMTRxEventHandler(RTMP_ADAPTER *pAd, UCHAR *data)
 	struct cmd_msg *msg;
 	struct MCU_CTRL *ctl = PD_GET_MCU_CTRL_PTR(pAd->physical_dev);
 	EVENT_RXD *event_rxd = (EVENT_RXD *)data;
+	ULONG flags_array[1] = {ctl->flags};
 
-	if (!OS_TEST_BIT(MCU_INIT, &ctl->flags))
+	if (!OS_TEST_BIT(MCU_INIT, flags_array))
 		return;
 
 #ifdef CFG_BIG_ENDIAN
@@ -4538,9 +4490,23 @@ NTSTATUS EventTxvBbpPowerInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	return STATUS_SUCCESS;
 }
 
+VOID EventTxPowerLegacyOfdmDupShowInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
+{
+	RTMP_ARCH_OP *arch_ops = hc_get_arch_ops(pAd->hdev_ctrl);
 
+	if (arch_ops && arch_ops->arch_txpower_legacy_ofdm_dup_show_info)
+		arch_ops->arch_txpower_legacy_ofdm_dup_show_info(pAd, Data, Length);
+}
 
- VOID EventThermalStateShowInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
+VOID EventTxPowerSingleSkuShowInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
+{
+	RTMP_ARCH_OP *arch_ops = hc_get_arch_ops(pAd->hdev_ctrl);
+
+	if (arch_ops && arch_ops->arch_txpower_single_sku_show_info)
+		arch_ops->arch_txpower_single_sku_show_info(pAd, Data, Length);
+}
+
+VOID EventThermalStateShowInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 {
 	P_EXT_EVENT_THERMAL_STATE_INFO_T  prEventThermalStateInfo;
 	UINT8  ucThermalItemIdx;
@@ -5628,8 +5594,7 @@ VOID ExtEventCSICtrl(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	else
 		wlanPushCSIData(pAd, final_data);
 
-	if (prCSIInfo->CSI_report_mode == CSI_PROC)
-		wake_up_interruptible(&(pAd->rCSIInfo.waitq));
+	RtmpOSTaskWakeupCond(&(pAd->rCSIInfo.waitq), (prCSIInfo->CSI_report_mode == CSI_PROC));
 
 out:
 	if (currnet_data)

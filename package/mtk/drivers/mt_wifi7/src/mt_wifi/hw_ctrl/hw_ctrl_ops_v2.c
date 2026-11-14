@@ -228,6 +228,7 @@ static NTSTATUS hw_ctrl_flow_v2_disconnt_act(struct WIFI_SYS_CTRL *wsys)
 	/*update starec to tr_entry*/
 	wifi_sys_update_starec(ad, sta_rec);
 
+
 	switch (wdev->wdev_type) {
 #ifdef CONFIG_AP_SUPPORT
 
@@ -235,7 +236,8 @@ static NTSTATUS hw_ctrl_flow_v2_disconnt_act(struct WIFI_SYS_CTRL *wsys)
 		ADD_HT_INFO_IE *addht = wlan_operate_get_addht(wdev);
 		/* back to default protection */
 		wdev->protection = 0;
-		addht->AddHtInfo2.OperaionMode = 0;
+		if (addht)
+			addht->AddHtInfo2.OperaionMode = 0;
 		UpdateBeaconHandler(ad, wdev, BCN_REASON(BCN_UPDATE_IE_CHG));
 	}
 	break;

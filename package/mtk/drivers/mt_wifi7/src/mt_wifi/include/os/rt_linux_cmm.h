@@ -43,7 +43,7 @@
 	RtmpOSTaskInit(__pTask, __pTaskName, __pAd, &(__pAd)->RscTaskMemList, &(__pAd)->RscSemMemList);
 
 /* rt_linux.h */
-#define RTMP_OS_TASK				OS_TASK
+#define RTMP_OS_TASK				MT_OS_TASK
 
 #define RTMP_OS_TASK_GET(__pTask)							\
 	(__pTask)
@@ -75,52 +75,14 @@
  ******************************************************************************/
 
 /* rt_linux.h */
-#define NDIS_MINIPORT_TIMER			OS_NDIS_MINIPORT_TIMER
 #define RTMP_OS_TIMER				OS_TIMER
-
-#define RTMP_OS_FREE_TIMER(__pAd)
-#define RTMP_OS_FREE_LOCK(__pAd)
-#define RTMP_OS_FREE_TASKLET(__pAd)
-#define RTMP_OS_FREE_TASK(__pAd)
-#define RTMP_OS_FREE_SEM(__pAd)
-#define RTMP_OS_FREE_ATOMIC(__pAd)
-
-/*****************************************************************************
- *	OS file operation related data structure definitions
- ******************************************************************************/
-/* if you add any new type, please also modify RtmpOSFileOpen() */
-#define RTMP_FILE_RDONLY			0x0F01
-#define RTMP_FILE_WRONLY			0x0F02
-#define RTMP_FILE_CREAT				0x0F03
-#define RTMP_FILE_TRUNC				0x0F04
-
-/* rt_linux.h */
-#define RTMP_OS_FS_INFO				OS_FS_INFO
 
 /*****************************************************************************
  *	OS semaphore related data structure and definitions
  ******************************************************************************/
 
-#define NDIS_SPIN_LOCK							OS_NDIS_SPIN_LOCK
-#define NdisAllocateSpinLock(__pReserved, __pLock)	OS_NdisAllocateSpinLock(__pLock)
-#define NdisFreeSpinLock						OS_NdisFreeSpinLock
-#define RTMP_SPIN_LOCK							OS_SPIN_LOCK
-#define RTMP_SPIN_UNLOCK						OS_SPIN_UNLOCK
-#define RTMP_SPIN_LOCK_IRQ						OS_SPIN_LOCK_IRQ
-#define RTMP_SPIN_UNLOCK_IRQ					OS_SPIN_UNLOCK_IRQ
-#define RTMP_SPIN_LOCK_IRQSAVE(__pLock, __pFlags) \
-	spin_lock_irqsave((spinlock_t *)(__pLock), (*__pFlags))
-#define RTMP_SPIN_UNLOCK_IRQRESTORE(__pLock, __pFlags) \
-	spin_unlock_irqrestore((spinlock_t *)(__pLock), (*__pFlags))
-#define RTMP_IRQ_LOCK							OS_IRQ_LOCK
-#define RTMP_IRQ_UNLOCK							OS_IRQ_UNLOCK
-#define RTMP_INT_LOCK							OS_INT_LOCK
-#define RTMP_INT_UNLOCK							OS_INT_UNLOCK
 #define RTMP_OS_SEM								OS_SEM
 #define RTMP_OS_ATOMIC							atomic_t
-
-#define NdisAcquireSpinLock						OS_SEM_LOCK
-#define NdisReleaseSpinLock						OS_SEM_UNLOCK
 
 #define RTMP_SEM_EVENT_INIT_LOCKED(__pSema, __pSemaList)	OS_SEM_EVENT_INIT_LOCKED(__pSema)
 #define RTMP_SEM_EVENT_INIT(__pSema, __pSemaList)			OS_SEM_EVENT_INIT(__pSema)
@@ -196,7 +158,8 @@ typedef struct completion RTMP_OS_COMPLETION;
 /***********************************************************************************
  *	Others
  ***********************************************************************************/
-#define APCLI_IF_UP_CHECK(pAd, ifidx) (RtmpOSNetDevIsUp((pAd)->StaCfg[(ifidx)].wdev.if_dev) == TRUE)
+#define APCLI_IF_UP_CHECK(pAd, ifidx) \
+	(mt_os_net_dev_is_up((pAd)->StaCfg[(ifidx)].wdev.if_dev) == TRUE)
 
 #ifdef RTMP_MAC_PCI
 #ifdef MEMORY_OPTIMIZATION
@@ -210,15 +173,7 @@ typedef struct completion RTMP_OS_COMPLETION;
 #endif
 #endif
 
-#define MAX_TX_PROCESS 512
-
-#define RTMP_OS_NETDEV_SET_PRIV		RtmpOsSetNetDevPriv
-#define RTMP_OS_NETDEV_GET_PRIV		RtmpOsGetNetDevPriv
-#define RTMP_OS_NETDEV_SET_WDEV		RtmpOsSetNetDevWdev
-#define RTMP_OS_NETDEV_GET_WDEV		RtmpOsGetNetDevWdev
-#define RT_DEV_PRIV_FLAGS_GET		RtmpDevPrivFlagsGet
-#define RT_DEV_PRIV_FLAGS_SET		RtmpDevPrivFlagsSet
-
+#define MAX_TX_PROCESS 1536
 
 #define RTMP_HLIST_HEAD struct hlist_head
 #define RTMP_HLIST_NODE struct hlist_node

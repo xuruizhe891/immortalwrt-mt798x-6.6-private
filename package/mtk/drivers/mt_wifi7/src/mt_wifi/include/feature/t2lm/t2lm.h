@@ -297,8 +297,11 @@ int find_ap_mld_by_mld_addr(
 );
 
 int mld_sta_tid_map_show(IN struct wifi_dev *wdev);
+
 int mld_ap_tid_map_show(void);
 int nt2lm_sta_mld_tid_map_update(
 	IN struct wifi_dev *wdev
 );
+int at2lm_mld_sta_handle(struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev, UINT16 wcid, BCN_IE_LIST *bcn_ie_list);
 #endif /*_T2LM_H_*/

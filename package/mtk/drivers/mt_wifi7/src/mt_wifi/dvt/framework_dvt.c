@@ -477,7 +477,8 @@ INT dvt_ut_seudo_sta_connect(struct _RTMP_ADAPTER *ad, struct dvt_seudo_sta *sta
 
 			entry->MmpsMode = MMPS_DISABLE;
 			ht_cap = (HT_CAPABILITY_IE *)wlan_operate_get_ht_cap(wdev);
-			NdisMoveMemory(&entry->HTCapability, ht_cap, sizeof(HT_CAPABILITY_IE));
+			if (ht_cap)
+				NdisMoveMemory(&entry->HTCapability, ht_cap, sizeof(HT_CAPABILITY_IE));
 			has_ht_cap = TRUE;
 
 			ht_mode_adjust(ad, entry, &entry->HTCapability);

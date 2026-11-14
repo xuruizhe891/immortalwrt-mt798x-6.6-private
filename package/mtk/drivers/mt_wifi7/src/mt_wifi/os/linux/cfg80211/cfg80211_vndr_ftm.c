@@ -34,11 +34,26 @@ static VOID copy_peer_info(
 	struct wifi_dev *wdev,
 	UINT8 newInd)
 {
-	UINT8 status = wdev->FtmCtrl.iSTA_pinfo[newInd].status;
+	UINT8 status = pAd->ftm_peer[newInd].status;
+	OS_SEM_LOCK(&pAd->ftm_lock);
+	pAd->ftm_peer[newInd].num_burst_exponent = pAd->ftm_peer[0].num_burst_exponent;
+	pAd->ftm_peer[newInd].burst_duration = pAd->ftm_peer[0].burst_duration;
+	pAd->ftm_peer[newInd].min_delta_ftm = pAd->ftm_peer[0].min_delta_ftm;
+	pAd->ftm_peer[newInd].partial_tsf = pAd->ftm_peer[0].partial_tsf;
+	pAd->ftm_peer[newInd].ptsf_no_perference = pAd->ftm_peer[0].ptsf_no_perference;
+	pAd->ftm_peer[newInd].asap = pAd->ftm_peer[0].asap;
+	pAd->ftm_peer[newInd].ftms_per_burst = pAd->ftm_peer[0].ftms_per_burst;
+	pAd->ftm_peer[newInd].fmt_and_bw = pAd->ftm_peer[0].fmt_and_bw;
+	pAd->ftm_peer[newInd].preamble = pAd->ftm_peer[0].preamble;
+	pAd->ftm_peer[newInd].bandwidth = pAd->ftm_peer[0].bandwidth;
+	pAd->ftm_peer[newInd].burst_period = pAd->ftm_peer[0].burst_period;
+	NdisCopyMemory(&pAd->ftm_peer[newInd].Responder,
+					&pAd->ftm_peer[0].Responder, MAC_ADDR_LEN);
+	pAd->ftm_peer[newInd].non_asap_delay_time = pAd->ftm_peer[0].non_asap_delay_time;
 
-	NdisCopyMemory(&wdev->FtmCtrl.iSTA_pinfo[newInd],
-					&wdev->FtmCtrl.iSTA_pinfo[0], sizeof(struct _FTM_PEER_INFO));
-	wdev->FtmCtrl.iSTA_pinfo[newInd].status = status;
+
+	OS_SEM_UNLOCK(&pAd->ftm_lock);
+	pAd->ftm_peer[newInd].status = status;
 }
 
 static UINT8 find_peer_num(
@@ -49,7 +64,7 @@ static UINT8 find_peer_num(
 	void *pPeerInfoArray;
 	struct _FTM_PEER_INFO *pPeerInfo, *pPeerInfoNew;
 
-	pPeerInfoArray = &wdev->FtmCtrl.iSTA_pinfo;
+	pPeerInfoArray = &pAd->ftm_peer;
 	pPeerInfoNew = (struct _FTM_PEER_INFO *)pPeerInfoArray;
 
 	for (ind = 1; ind < MAX_FTM_TBL_SIZE; ind++) {
@@ -82,220 +97,161 @@ static UINT8 find_peer_num(
 }
 
 
-int mtk_cfg80211_vndr_set_ftm_handler(struct wiphy *wiphy,
-	struct wireless_dev *wl_dev,
-	const void *data, int len)
+int cfg80211_drv_vndr_set_ftm(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_)
 {
-	ULONG *__pPriv;
-	struct _RTMP_ADAPTER *pAd;
-	struct wifi_dev *wdev;
-	ULONG priv_flags;
-	POS_COOKIE pObj;
-	int ret;
-	struct net_device *net_dev;
-	struct nlattr *tb[MTK_NL80211_VENDOR_ATTR_FTM_MAX + 1];
-
 	unsigned char range_req = 0;
-	unsigned char ftm_enable = 0, role = 0;
-	unsigned char num_burst_exponent = 0, burst_duration = 0, min_delta_ftm = 0;
-	unsigned char ptsf_no_perfer = 0, asap = 0;
-	unsigned char ftms_per_burst = 0, fmt_and_bw = 0;
-	UINT16 ptsf = 0, burst_period = 0;
-	UCHAR *target_mac = NULL;
-	UCHAR *debug = NULL, *toae_cgf = NULL;
+	struct mt_cfg80211_vndr_ctrl *ctrl_data = (struct mt_cfg80211_vndr_ctrl *)ctrl_data_;
+	UINT16 iSTA_exist_time = 0;
 
-	__pPriv = (ULONG *)(wiphy_priv(wiphy));
-	if (!__pPriv) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"pPriv is NULL\n");
-		return -EFAULT;
+	if (!RTMP_TEST_FLAG(mac_ad, fRTMP_ADAPTER_START_UP)) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
+			"Interface not start up. return!!\n");
+		return -RTMP_IO_EFAULT;
+	}
+	if (ctrl_data->data == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
+			"ctrl_data->data is NULL\n");
+		return -RTMP_IO_EINVAL;
 	}
 
-	if (!wl_dev) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"wdev is NULL\n");
-		return -EFAULT;
-	}
-
-	pAd = (struct _RTMP_ADAPTER *)(*__pPriv);
-	if (!RTMP_TEST_FLAG(pAd, fRTMP_ADAPTER_START_UP)) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"pAd not start up. return!!\n");
-		return -EFAULT;
-	}
-
-	net_dev = wl_dev->netdev;
-	if (!net_dev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"net_dev is NULL\n");
-		return -EFAULT;
-	}
-
-	priv_flags = RT_DEV_PRIV_FLAGS_GET(net_dev);
-
-	pObj = cfg80211_vndr_cmd_cookie_prepare(pAd, priv_flags, net_dev);
-	if (!pObj) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"pObj is NULL\n");
-		return -EFAULT;
-	}
-
-	wdev = mtk_cfg80211_vndr_get_wdev_by_wireless_dev(pAd, wl_dev);
-	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev by idx .\n");
-		return -EINVAL;
-	}
-
-	ret = nla_parse(tb, MTK_NL80211_VENDOR_ATTR_FTM_MAX, (struct nlattr *)data,
-		len, SUBCMD_FTM_POLICY, NULL);
-
-	if (ret) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"nla_parse error\n");
-		return -EINVAL;
-	}
-
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_TOAE_CFG]) {
-		toae_cgf = nla_data(tb[MTK_NL80211_VENDOR_ATTR_FTM_TOAE_CFG]);
-		mtk_cfg80211_set_ftm_toae_cfg(pAd, wdev, toae_cgf);
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_TOAE_CFG) {
+		mtk_cfg80211_set_ftm_toae_cfg(mac_ad, wdev, (unsigned char *)ctrl_data->data);
 		return 0;
 	}
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_TESTMODE]) {
-		ftm_enable = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_TESTMODE]);
-		mtk_cfg80211_set_ftm_test_mode(pAd, wdev, ftm_enable);
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_FTMR_TIMEOUT) {
+		mtk_cfg80211_set_ftm_FTMR_timeout(mac_ad, wdev, ctrl_data->uint_val);
+		return 0;
 	}
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_ENABLE]) {
-		ftm_enable = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_ENABLE]);
-		mtk_cfg80211_set_ftm_enable(pAd, wdev, ftm_enable);
-	}
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_TESTMODE)
+		mtk_cfg80211_set_ftm_test_mode(mac_ad, wdev, ctrl_data->u8_val);
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_ROLE]) {
-		role = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_ROLE]);
-		mtk_cfg80211_set_ftm_role(pAd, wdev, role);
-	}
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_ENABLE)
+		mtk_cfg80211_set_ftm_enable(mac_ad, wdev, ctrl_data->u8_val);
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_BURST_EXP]) {
-		num_burst_exponent = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_BURST_EXP]);
-		mtk_cfg80211_set_ftm_burst_exp(pAd, wdev, num_burst_exponent);
-	}
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_ROLE)
+		mtk_cfg80211_set_ftm_role(mac_ad, wdev, ctrl_data->u8_val);
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_BURST_DUR]) {
-		burst_duration = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_BURST_DUR]);
-		mtk_cfg80211_set_ftm_burst_dur(pAd, wdev, burst_duration);
-	}
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_BURST_EXP)
+		mtk_cfg80211_set_ftm_burst_exp(mac_ad, wdev, ctrl_data->u8_val);
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_MIN_DELTA]) {
-		min_delta_ftm = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_MIN_DELTA]);
-		mtk_cfg80211_set_ftm_min_delta(pAd, wdev, min_delta_ftm);
-	}
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_BURST_DUR)
+		mtk_cfg80211_set_ftm_burst_dur(mac_ad, wdev, ctrl_data->u8_val);
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_PARTIAL_TSF]) {
-		ptsf = nla_get_u16(tb[MTK_NL80211_VENDOR_ATTR_FTM_PARTIAL_TSF]);
-		mtk_cfg80211_set_ftm_ptsf(pAd, wdev, ptsf);
-	}
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_MIN_DELTA)
+		mtk_cfg80211_set_ftm_min_delta(mac_ad, wdev, ctrl_data->u8_val);
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_PTSF_NO_PREFERENCE]) {
-		ptsf_no_perfer = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_PTSF_NO_PREFERENCE]);
-		mtk_cfg80211_set_ftm_ptsf_no_perfer(pAd, wdev, ptsf_no_perfer);
-	}
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_PARTIAL_TSF)
+		mtk_cfg80211_set_ftm_ptsf(mac_ad, wdev, ctrl_data->ushort_val);
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_ASAP]) {
-		asap = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_ASAP]);
-		mtk_cfg80211_set_ftm_asap(pAd, wdev, asap);
-	}
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_PTSF_NO_PREFERENCE)
+		mtk_cfg80211_set_ftm_ptsf_no_perfer(mac_ad, wdev, ctrl_data->u8_val);
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_NUM]) {
-		ftms_per_burst = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_NUM]);
-		mtk_cfg80211_set_ftm_num(pAd, wdev, ftms_per_burst);
-	}
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_ASAP)
+		mtk_cfg80211_set_ftm_asap(mac_ad, wdev, ctrl_data->u8_val);
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_FMT_AND_BW]) {
-		fmt_and_bw = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_FMT_AND_BW]);
-		if (mtk_cfg80211_set_fmt_and_bw(pAd, wdev, fmt_and_bw) == -EINVAL) {
-			mtk_cfg80211_dump_ftm_parm(pAd, wdev);
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_NON_ASAP_DELAY_TIME)
+		mtk_cfg80211_set_non_asap_delay_time(mac_ad, wdev, ctrl_data->ushort_val);
+
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_NUM)
+		mtk_cfg80211_set_ftm_num(mac_ad, wdev, ctrl_data->u8_val);
+
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_FMT_AND_BW) {
+		if (mtk_cfg80211_set_fmt_and_bw(
+			mac_ad, wdev, ctrl_data->u8_val) == -RTMP_IO_EINVAL) {
+			mtk_cfg80211_dump_ftm_parm(mac_ad, wdev);
 			return 0;
 		}
 	}
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_BURST_PERIOD]) {
-		burst_period = nla_get_u16(tb[MTK_NL80211_VENDOR_ATTR_FTM_BURST_PERIOD]);
-		mtk_cfg80211_set_ftm_burst_period(pAd, wdev, burst_period);
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_BURST_PERIOD)
+		mtk_cfg80211_set_ftm_burst_period(mac_ad, wdev, ctrl_data->ushort_val);
+
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_TARGET_MAC) {
+		if (ctrl_data->data_len < MAC_ADDR_LEN)
+			return -RTMP_IO_EINVAL;
+		mtk_cfg80211_set_ftm_target_mac(mac_ad, wdev, (unsigned char *)ctrl_data->data);
 	}
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_TARGET_MAC]) {
-		target_mac = nla_data(tb[MTK_NL80211_VENDOR_ATTR_FTM_TARGET_MAC]);
-		mtk_cfg80211_set_ftm_target_mac(pAd, wdev, target_mac);
-	}
-
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_DEBUG]) {
-		debug = nla_data(tb[MTK_NL80211_VENDOR_ATTR_FTM_DEBUG]);
-		mtk_cfg80211_set_ftm_debug(pAd, wdev, debug);
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_DEBUG) {
+		if (ctrl_data->data_len < MAC_ADDR_LEN)
+			return -RTMP_IO_EINVAL;
+		mtk_cfg80211_set_ftm_debug(mac_ad, wdev, (unsigned char *)ctrl_data->data);
 		return 0;
 	}
 
-	mtk_cfg80211_dump_ftm_parm(pAd, wdev);
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_DUMP_PARAMS)
+		mtk_cfg80211_dump_ftm_parm(mac_ad, wdev);
 
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_RANG_REQ]) {
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_RANG_REQ) {
 		if (wdev->FtmCtrl.FTMInit == false) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-				"haven't enable FTM initiator: mwctl dev <devname> set ftm enable=2\n");
+			MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
+			"haven't enable FTM initiator: mwctl dev <devname> set ftm enable=2\n");
 			return 0;
 		}
-		if (wdev->FtmCtrl.iSTA_pinfo[0].preamble == LOC_PREAMBLE_INVALID ||
-			wdev->FtmCtrl.iSTA_pinfo[0].bandwidth == LOC_MEAS_BW_INVALID) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+		if (mac_ad->ftm_peer[0].preamble == LOC_PREAMBLE_INVALID ||
+			mac_ad->ftm_peer[0].bandwidth == LOC_MEAS_BW_INVALID) {
+			MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
 				"bandwidth or preamble is invalid\n");
 			return 0;
 		}
 
-		range_req = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_RANG_REQ]);
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_NOTICE,
+		range_req = ctrl_data->u8_val;
+		MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_NOTICE,
 			"range_req=%d\n", range_req);
 
 		if (range_req == 0 || range_req == 1) {
 			struct _FTM_PEER_INFO PeerInfo;
 			UINT8 *pAddr;
-			UINT8 peer_num = find_peer_num(pAd, wdev);
+			UINT8 peer_num = find_peer_num(mac_ad, wdev);
 
 			wdev->FtmCtrl.LastAssignedISTA = peer_num;
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+			MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
 					"peer_num=%hhu\n", peer_num);
 
-			copy_peer_info(pAd, wdev, peer_num);
-			PeerInfo = wdev->FtmCtrl.iSTA_pinfo[peer_num];
+			copy_peer_info(mac_ad, wdev, peer_num);
+			PeerInfo = mac_ad->ftm_peer[peer_num];
 
 			if (wdev->wdev_type == WDEV_TYPE_STA) {
 				PSTA_ADMIN_CONFIG pStaCfg = NULL;
 
-				pStaCfg = GetStaCfgByWdev(pAd, wdev);
+				pStaCfg = GetStaCfgByWdev(mac_ad, wdev);
 
-				if (!INFRA_ON(pStaCfg) || RTMPCompareMemory(pStaCfg->Bssid, PeerInfo.Responder, MAC_ADDR_LEN) != 0) {
-					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+				if (!INFRA_ON(pStaCfg)
+					|| RTMPCompareMemory(
+						pStaCfg->Bssid,
+						PeerInfo.Responder, MAC_ADDR_LEN) != 0) {
+					MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
 						"APCLI only support with connected peer\n");
 					return 0;
 				}
 			}
 
-			if (PeerInfo.status == FTMISTA_UNUSED) {
-				if (wdev->FtmCtrl.ista_work_cand == CFG_LOC_ISTA_MAX_CANDIDATES) {
-					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-						"working iSTA is MAX.\n");
-					return 0;
-				}
-				wdev->FtmCtrl.ista_work_cand += 1;
+			iSTA_exist_time = ktime_to_ms(ktime_sub(mt_ktime_get(), (mac_ad->ftm_ista_start_time)));
+			if (mac_ad->ftm_ista_status != FTMISTA_UNUSED && iSTA_exist_time < 1000) {
+				MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+					"[FTM][ISTA] sb still in burst. iSTA_exist_time=%d\n", iSTA_exist_time);
+				return 0;
 			}
-			wdev->FtmCtrl.iSTA_pinfo[peer_num].status = FTMISTA_FIRST_BURST;
+
+			mac_ad->ftm_ista_status = FTMISTA_IN_BURST;
+			mac_ad->ftm_ista_start_time = mt_ktime_get();
+
+			MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+					"wdev->wdev_idx=%hhu, PeerInfo.status=%hhu\n",
+					wdev->wdev_idx, PeerInfo.status);
+			mac_ad->ftm_peer[peer_num].status = FTMISTA_FIRST_BURST;
 
 			pAddr = PeerInfo.Responder;
-			ftm_create_mac_entry(pAd, wdev, pAddr, &wdev->FtmCtrl.iSTA_pinfo[peer_num]);
+			ftm_create_mac_entry(mac_ad, wdev, pAddr, &mac_ad->ftm_peer[peer_num]);
 
-			mtk_cfg80211_range_req_mc(pAd, wdev, range_req, peer_num);
+			mtk_cfg80211_range_req_mc(mac_ad, wdev, range_req, peer_num);
 		}
 	}
-
 	return 0;
 }
 
@@ -333,7 +289,7 @@ VOID mtk_cfg80211_range_req_mc_after_scan(
 	UINT8 peer_num = wdev->FtmCtrl.LastAssignedISTA;
 	struct _FTM_PEER_INFO *pPeerInfo;
 
-	pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	/* get target channel */
 	scan_tab = get_scan_tab_by_wdev(pAd, wdev);
@@ -374,7 +330,7 @@ VOID mtk_cfg80211_range_req_mc(
 	BSS_TABLE *scan_tab;
 	ULONG bss_idx;
 
-	pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	/* reset distance */
 	pPeerInfo->distanceMM = 0;
@@ -387,6 +343,8 @@ VOID mtk_cfg80211_range_req_mc(
 	if (scan_tab == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
 					"scan_tab is null(%p).\n", scan_tab);
+		pPeerInfo->status = FTMISTA_UNUSED;
+		pAd->ftm_ista_status = FTMISTA_UNUSED;
 		return;
 	}
 
@@ -433,7 +391,7 @@ VOID mtk_cfg80211_dump_ftm_parm(
 	if (wdev->FtmCtrl.FTMRole == 1)
 		PeerInfo = wdev->FtmCtrl.rSTA_pinfo[peer_num];
 	else if (wdev->FtmCtrl.FTMRole == 2)
-		PeerInfo = wdev->FtmCtrl.iSTA_pinfo[peer_num];
+		PeerInfo = pAd->ftm_peer[peer_num];
 	else {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
 			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
@@ -452,8 +410,8 @@ VOID mtk_cfg80211_dump_ftm_parm(
 			PeerInfo.num_burst_exponent, PeerInfo.burst_duration, PeerInfo.min_delta_ftm,
 			PeerInfo.partial_tsf, PeerInfo.ptsf_no_perference);
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
-			"asap=%d ftm_num=%d burst_period=%d\n",
-			PeerInfo.asap, PeerInfo.ftms_per_burst, PeerInfo.burst_period);
+			"asap=%d non_asap_delay_time=%hu ftm_num=%d burst_period=%d\n",
+			PeerInfo.asap, PeerInfo.non_asap_delay_time, PeerInfo.ftms_per_burst, PeerInfo.burst_period);
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
 			"fmt_bw=%d preamble=%hhu bandwidth=%hhu\n",
 			PeerInfo.fmt_and_bw, PeerInfo.preamble, PeerInfo.bandwidth);
@@ -461,7 +419,43 @@ VOID mtk_cfg80211_dump_ftm_parm(
 			"target=%02x:%02x:%02x:%02x:%02x:%02x\n",
 			pAddr[0], pAddr[1], pAddr[2], pAddr[3], pAddr[4], pAddr[5]);
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
-			"status=%hhd, working iSTA=%hhd\n", PeerInfo.status, ftmCtrl.ista_work_cand);
+			"status=%hhu, wdev->wdev_idx=%hhu\n",
+			PeerInfo.status, wdev->wdev_idx);
+}
+
+VOID mtk_cfg80211_set_ftm_FTMR_timeout(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	UINT32 FTMR_timeout)
+{
+	UINT8 band_idx = hc_get_hw_band_idx(pAd);
+
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"timeout=%u\n", FTMR_timeout);
+	UniCmdFTM(pAd, wdev, UNI_CMD_LOC_TAG_FTMR_TIMEOUT, FTMR_timeout, band_idx, NULL);
+}
+
+VOID mtk_cfg80211_set_non_asap_delay_time(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	UINT16 non_asap_delay_time)
+{
+	struct _FTM_PEER_INFO *pPeerInfo;
+	UINT8 peer_num = 0;
+
+	if (wdev->FtmCtrl.FTMRole != 2)
+		wdev->FtmCtrl.FTMRole = 2;
+
+	peer_num = 0;
+	pPeerInfo = &pAd->ftm_peer[peer_num];
+
+	if (non_asap_delay_time < 1 || non_asap_delay_time > 65535) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"value is invalid\n");
+		return;
+	}
+
+	pPeerInfo->non_asap_delay_time = non_asap_delay_time;
 }
 
 VOID mtk_cfg80211_set_ftm_test_mode(
@@ -472,6 +466,38 @@ VOID mtk_cfg80211_set_ftm_test_mode(
 	UINT8 band_idx = hc_get_hw_band_idx(pAd);
 
 	UniCmdFTM(pAd, wdev, UNI_CMD_LOC_TAG_RSP_ENABLE, 3, band_idx, NULL);
+}
+
+
+VOID FtmInitBiasTable(
+	IN PRTMP_ADAPTER	pAd
+)
+{
+	RTMP_CHIP_OP *pChipOps = hc_get_chip_ops(pAd->hdev_ctrl);
+	PUCHAR ftmBias = (PUCHAR)&pAd->ftm_bias_tbl;
+	int i = 0;
+	USHORT value = 0;
+
+	if (get_dev_eeprom_size(pAd->physical_dev) >= FTM_BIAS_OFFSET) {
+		// check if wf0 enable for 11mc
+		for (i = 0; i < sizeof(struct loc_cal_info); i++) {
+			pChipOps->eeread(pAd, FTM_BIAS_OFFSET+i, &value);
+			memcpy((ftmBias+i), &value, 1);
+		}
+		if (pAd->ftm_bias_tbl.ftm_cal_info.WF0_Enable == 1) {
+			for (i = 0; i < sizeof(struct loc_bias_table); i++) {
+				pChipOps->eeread(pAd, FTM_BIAS_OFFSET+i, &value);
+				memcpy((ftmBias+i), &value, 1);
+			}
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG,
+				"11mc load wf0 bias table done\n");
+		} else
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+				"wf0 didn't enable for 11mc\n");
+	} else
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+				"eeprom_size: %x, FTM_BIAS_OFFSET: %x\n",
+				get_dev_eeprom_size(pAd->physical_dev), FTM_BIAS_OFFSET);
 }
 
 
@@ -516,19 +542,39 @@ VOID mtk_cfg80211_set_ftm_enable(
 		ftm_enable = 0;
 	}
 
+{
+	struct _CMD_GET_LOC_CAP_T *pLocCap;
+
 	/* Get Capability */
 	UniCmdFTM(pAd, wdev, UNI_CMD_LOC_TAG_GET_CAPA, 0, band_idx, NULL);
 
+	pLocCap = &wdev->FtmCtrl.loc_cap;
+
 	wdev->FtmCtrl.FTMResp = (ftm_enable >> 0) & 0x1;
+	// test if FW support 11mc-resp (bit 1)
+	if (!(pLocCap->u4ResponderSupported & (1 << 1))) {
+		wdev->FtmCtrl.FTMResp = 0;
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
+			"FW not support 11mc-resp, u4ResponderSupported=%hu\n", pLocCap->u4ResponderSupported);
+	}
+
 	wdev->FtmCtrl.FTMInit = (ftm_enable >> 1) & 0x1;
+	// test if FW support 11mc-init (bit 1)
+	if (!(pLocCap->u4LOCInitSupported & (1 << 1))) {
+		wdev->FtmCtrl.FTMInit = 0;
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
+			"FW not support 11mc-init, u4LOCInitSupported=%hu\n", pLocCap->u4LOCInitSupported);
+	}
+}
 
 	if (ftm_enable == 0)
-		UniCmdFTM(pAd, wdev, UNI_CMD_LOC_TAG_RSP_ENABLE, 1, band_idx, NULL);
+		UniCmdFTM(pAd, wdev, UNI_CMD_LOC_TAG_RSP_ENABLE, 0, band_idx, NULL);
 	else {
 		if (wdev->FtmCtrl.FTMResp)
 			UniCmdFTM(pAd, wdev, UNI_CMD_LOC_TAG_RSP_ENABLE, 1, band_idx, NULL);
 		if (wdev->FtmCtrl.FTMInit)
 			UniCmdFTM(pAd, wdev, UNI_CMD_LOC_TAG_RSP_ENABLE, 2, band_idx, NULL);
+		FtmInitBiasTable(pAd);
 	}
 }
 
@@ -555,17 +601,11 @@ VOID mtk_cfg80211_set_ftm_burst_exp(
 	struct _FTM_PEER_INFO *pPeerInfo;
 	UINT8 peer_num = 0;
 
-	if (wdev->FtmCtrl.FTMRole == 1) {
-		peer_num = wdev->FtmCtrl.LastAssignedRSTA;
-		pPeerInfo = &wdev->FtmCtrl.rSTA_pinfo[peer_num];
-	} else if (wdev->FtmCtrl.FTMRole == 2) {
-		peer_num = 0;
-		pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
-		return;
-	}
+	if (wdev->FtmCtrl.FTMRole != 2)
+		wdev->FtmCtrl.FTMRole = 2;
+
+	peer_num = 0;
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	if (burst_exp < 0 || burst_exp > 15) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -584,17 +624,11 @@ VOID mtk_cfg80211_set_ftm_burst_dur(
 	struct _FTM_PEER_INFO *pPeerInfo;
 	UINT8 peer_num = 0;
 
-	if (wdev->FtmCtrl.FTMRole == 1) {
-		peer_num = wdev->FtmCtrl.LastAssignedRSTA;
-		pPeerInfo = &wdev->FtmCtrl.rSTA_pinfo[peer_num];
-	} else if (wdev->FtmCtrl.FTMRole == 2) {
-		peer_num = 0;
-		pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
-		return;
-	}
+	if (wdev->FtmCtrl.FTMRole != 2)
+		wdev->FtmCtrl.FTMRole = 2;
+
+	peer_num = 0;
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	if (burst_dur < 0 || burst_dur > 15) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -630,7 +664,7 @@ VOID mtk_cfg80211_update_ftm_min_delta(
 	}
 
 	// iSTA
-	pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 	min_delta = pPeerInfo->min_delta_ftm;
 	if (min_delta < wdev->FtmCtrl.loc_cap.u4MinDeltaTimePerPacket) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
@@ -649,17 +683,11 @@ VOID mtk_cfg80211_set_ftm_min_delta(
 	struct _FTM_PEER_INFO *pPeerInfo;
 	UINT8 peer_num = 0;
 
-	if (wdev->FtmCtrl.FTMRole == FTMROLE_RESP) {
-		peer_num = wdev->FtmCtrl.LastAssignedRSTA;
-		pPeerInfo = &wdev->FtmCtrl.rSTA_pinfo[peer_num];
-	} else if (wdev->FtmCtrl.FTMRole == FTMROLE_INIT) {
-		peer_num = 0;
-		pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
-		return;
-	}
+	if (wdev->FtmCtrl.FTMRole != 2)
+		wdev->FtmCtrl.FTMRole = 2;
+
+	peer_num = 0;
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	if (min_delta < 1 || min_delta > 255) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -686,17 +714,11 @@ VOID mtk_cfg80211_set_ftm_ptsf(
 	struct _FTM_PEER_INFO *pPeerInfo;
 	UINT8 peer_num = 0;
 
-	if (wdev->FtmCtrl.FTMRole == 1) {
-		peer_num = wdev->FtmCtrl.LastAssignedRSTA;
-		pPeerInfo = &wdev->FtmCtrl.rSTA_pinfo[peer_num];
-	} else if (wdev->FtmCtrl.FTMRole == 2) {
-		peer_num = 0;
-		pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
-		return;
-	}
+	if (wdev->FtmCtrl.FTMRole != 2)
+		wdev->FtmCtrl.FTMRole = 2;
+
+	peer_num = 0;
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	if (ptsf < 0 || ptsf > 65535) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -716,17 +738,11 @@ VOID mtk_cfg80211_set_ftm_ptsf_no_perfer(
 	struct _FTM_PEER_INFO *pPeerInfo;
 	UINT8 peer_num = 0;
 
-	if (wdev->FtmCtrl.FTMRole == 1) {
-		peer_num = wdev->FtmCtrl.LastAssignedRSTA;
-		pPeerInfo = &wdev->FtmCtrl.rSTA_pinfo[peer_num];
-	} else if (wdev->FtmCtrl.FTMRole == 2) {
-		peer_num = 0;
-		pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
-		return;
-	}
+	if (wdev->FtmCtrl.FTMRole != 2)
+		wdev->FtmCtrl.FTMRole = 2;
+
+	peer_num = 0;
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	if (ptsf_no_perfer < 0 || ptsf_no_perfer > 1) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -746,17 +762,11 @@ VOID mtk_cfg80211_set_ftm_asap(
 	struct _FTM_PEER_INFO *pPeerInfo;
 	UINT8 peer_num = 0;
 
-	if (wdev->FtmCtrl.FTMRole == 1) {
-		peer_num = wdev->FtmCtrl.LastAssignedRSTA;
-		pPeerInfo = &wdev->FtmCtrl.rSTA_pinfo[peer_num];
-	} else if (wdev->FtmCtrl.FTMRole == 2) {
-		peer_num = 0;
-		pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
-		return;
-	}
+	if (wdev->FtmCtrl.FTMRole != 2)
+		wdev->FtmCtrl.FTMRole = 2;
+
+	peer_num = 0;
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	if (asap < 0 || asap > 1) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -776,17 +786,11 @@ VOID mtk_cfg80211_set_ftm_num(
 	struct _FTM_PEER_INFO *pPeerInfo;
 	UINT8 peer_num = 0;
 
-	if (wdev->FtmCtrl.FTMRole == 1) {
-		peer_num = wdev->FtmCtrl.LastAssignedRSTA;
-		pPeerInfo = &wdev->FtmCtrl.rSTA_pinfo[peer_num];
-	} else if (wdev->FtmCtrl.FTMRole == 2) {
-		peer_num = 0;
-		pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
-		return;
-	}
+	if (wdev->FtmCtrl.FTMRole != 2)
+		wdev->FtmCtrl.FTMRole = 2;
+
+	peer_num = 0;
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	if (ftms_per_burst < 0 || ftms_per_burst == 1 || ftms_per_burst > 31) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -799,7 +803,7 @@ VOID mtk_cfg80211_set_ftm_num(
 
 
 static struct _FTM_FMT_MAP ftmFmtMap[] = {
-	{FTM_BW_NO_PREFERENCE, LOC_PREAMBLE_INVALID, LOC_MEAS_BW_20},
+	{FTM_BW_NO_PREFERENCE, LOC_PREAMBLE_NO_PREFER, LOC_MEAS_BW_20},
 	{FTM_BW_NONHT_BW5, LOC_PREAMBLE_LEGACY, LOC_MEAS_BW_5},
 	{FTM_BW_NONHT_BW10, LOC_PREAMBLE_LEGACY, LOC_MEAS_BW_10},
 	{FTM_BW_NONHT_BW20, LOC_PREAMBLE_LEGACY, LOC_MEAS_BW_20},
@@ -972,22 +976,16 @@ INT mtk_cfg80211_set_fmt_and_bw(
 	int x;
 	UINT8 band_idx = hc_get_hw_band_idx(pAd);
 
-	if (wdev->FtmCtrl.FTMRole == 1) {
-		peer_num = wdev->FtmCtrl.LastAssignedRSTA;
-		pPeerInfo = &wdev->FtmCtrl.rSTA_pinfo[peer_num];
-	} else if (wdev->FtmCtrl.FTMRole == 2) {
-		peer_num = 0;
-		pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
-		return -EINVAL;
-	}
+	if (wdev->FtmCtrl.FTMRole != 2)
+		wdev->FtmCtrl.FTMRole = 2;
+
+	peer_num = 0;
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	if (fmt_and_bw < 0 || fmt_and_bw > 63) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
 			"value is invalid\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	pPeerInfo->fmt_and_bw = fmt_and_bw;
@@ -995,6 +993,40 @@ INT mtk_cfg80211_set_fmt_and_bw(
 	// mapping
 	pPeerInfo->preamble = LOC_PREAMBLE_INVALID;
 	pPeerInfo->bandwidth = LOC_MEAS_BW_20;
+
+	if (pPeerInfo->fmt_and_bw == 0) {
+		int check_assoc = 1;
+
+		if (wdev->wdev_type == WDEV_TYPE_STA) {
+			PSTA_ADMIN_CONFIG pStaCfg = NULL;
+
+			pStaCfg = GetStaCfgByWdev(pAd, wdev);
+			if (!INFRA_ON(pStaCfg) || RTMPCompareMemory(pStaCfg->Bssid, pPeerInfo->Responder, MAC_ADDR_LEN) != 0)
+				check_assoc = 0;
+		} else if (wdev->wdev_type == WDEV_TYPE_AP) {
+			MAC_TABLE_ENTRY *pEntry = NULL;
+
+			pEntry = MacTableLookup(pAd, pPeerInfo->Responder);
+			if (pEntry) {
+				if (!IS_ENTRY_CLIENT(pEntry) || (IS_ENTRY_CLIENT(pEntry) && pEntry->Sst != SST_ASSOC))
+					check_assoc = 0;
+			} else
+				check_assoc = 0;
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+					"unexpected wdev_type: %u\n", wdev->wdev_type);
+			check_assoc = 0;
+		}
+
+		if (check_assoc == 0) {
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+					"fmt_bw = no prefer only use in associated state.\n");
+			return 0;
+		}
+		pPeerInfo->preamble = LOC_PREAMBLE_NO_PREFER;
+		return 0;
+	}
+
 	for (x = 0; x < ARRAY_SIZE(ftmFmtMap); x++) {
 		if (pPeerInfo->fmt_and_bw == ftmFmtMap[x].ftm_fmt_and_bw) {
 			pPeerInfo->preamble = ftmFmtMap[x].loc_cfg_preamble;
@@ -1003,10 +1035,35 @@ INT mtk_cfg80211_set_fmt_and_bw(
 		}
 	}
 
+{
+	struct _CMD_GET_LOC_CAP_T *pLocCap;
+
+	pLocCap = &wdev->FtmCtrl.loc_cap;
+
+	// check fw capability
+	if ((pPeerInfo->preamble != LOC_PREAMBLE_NO_PREFER) &&
+			!(pPeerInfo->preamble & pLocCap->u4PreambleSupport)) {
+		if (pPeerInfo->preamble == 0 && wdev->FtmCtrl.FTMInit == 0 && wdev->FtmCtrl.FTMResp == 0)
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+				"please enable ftm first: mwctl dev raX0 set ftm enable=2\n");
+		else
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+				"FW didn't support. preamble: %d, FW: %d\n",
+				pPeerInfo->preamble, pLocCap->u4PreambleSupport);
+		return -EINVAL;
+	}
+
+	if (!(pPeerInfo->bandwidth & pLocCap->u4BwSupport)) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+			"FW didn't support. bandwidth: %d, FW: %d\n", pPeerInfo->bandwidth, pLocCap->u4BwSupport);
+		return -EINVAL;
+	}
+}
+
 	if (ftm_check_format_and_bw(pAd, wdev, pPeerInfo) == -EINVAL) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
 			"ftm_check_format_and_bw is -EINVAL\n");
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 
@@ -1014,12 +1071,12 @@ INT mtk_cfg80211_set_fmt_and_bw(
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
 			"not support FTM in 5/6G HT mode\n");
 		pPeerInfo->preamble = LOC_PREAMBLE_INVALID;
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	} else if (pPeerInfo->preamble == LOC_PREAMBLE_LEGACY) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
 			"not support FTM in Legacy mode\n");
 		pPeerInfo->preamble = LOC_PREAMBLE_INVALID;
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
 	return 0;
@@ -1034,17 +1091,11 @@ VOID mtk_cfg80211_set_ftm_burst_period(
 	struct _FTM_PEER_INFO *pPeerInfo;
 	UINT8 peer_num = 0;
 
-	if (wdev->FtmCtrl.FTMRole == 1) {
-		peer_num = wdev->FtmCtrl.LastAssignedRSTA;
-		pPeerInfo = &wdev->FtmCtrl.rSTA_pinfo[peer_num];
-	} else if (wdev->FtmCtrl.FTMRole == 2) {
-		peer_num = 0;
-		pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
-		return;
-	}
+	if (wdev->FtmCtrl.FTMRole != 2)
+		wdev->FtmCtrl.FTMRole = 2;
+
+	peer_num = 0;
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	if (burst_period < 0 || burst_period > 65535) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -1063,17 +1114,11 @@ VOID mtk_cfg80211_set_ftm_target_mac(
 	struct _FTM_PEER_INFO *pPeerInfo;
 	UINT8 peer_num = 0;
 
-	if (wdev->FtmCtrl.FTMRole == 1) {
-		peer_num = wdev->FtmCtrl.LastAssignedRSTA;
-		pPeerInfo = &wdev->FtmCtrl.rSTA_pinfo[peer_num];
-	} else if (wdev->FtmCtrl.FTMRole == 2) {
-		peer_num = 0;
-		pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
-		return;
-	}
+	if (wdev->FtmCtrl.FTMRole != 2)
+		wdev->FtmCtrl.FTMRole = 2;
+
+	peer_num = 0;
+	pPeerInfo = &pAd->ftm_peer[peer_num];
 
 	RTMPMoveMemory(pPeerInfo->Responder, macAddr, MAC_ADDR_LEN);
 }
@@ -1094,7 +1139,7 @@ VOID mtk_cfg80211_set_ftm_debug(
 		pPeerInfo = &wdev->FtmCtrl.rSTA_pinfo[peer_num];
 	} else if (wdev->FtmCtrl.FTMRole == 2) {
 		peer_num = wdev->FtmCtrl.LastAssignedISTA;
-		pPeerInfo = &wdev->FtmCtrl.iSTA_pinfo[peer_num];
+		pPeerInfo = &pAd->ftm_peer[peer_num];
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
 			"FTMRole=%hhu is invalid\n", wdev->FtmCtrl.FTMRole);
@@ -1123,131 +1168,64 @@ VOID mtk_cfg80211_set_ftm_debug(
 }
 
 
-int mtk_cfg80211_vndr_get_ftm_stat_handler(struct wiphy *wiphy,
-						 struct wireless_dev *wl_dev,
-						 const void *data, int len)
+int cfg80211_drv_vndr_get_ftm_stat(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_)
 {
-	ULONG *__pPriv;
-	struct _RTMP_ADAPTER *pAd;
-	POS_COOKIE pObj;
-	ULONG priv_flags;
-	RTMP_STRING *msg;
-	UINT max_len = 2048;
-	INT32 msg_len = 0;
-	struct wifi_dev *wdev;
-	int ret;
-	UCHAR value;
-	struct nlattr *tb[MTK_NL80211_VENDOR_ATTR_BSS_STATS_ATTR_MAX + 1];
+	int ret = 0, msg_len = 0;
+	struct mt_cfg80211_vndr_ctrl *ctrl_data = (struct mt_cfg80211_vndr_ctrl *)ctrl_data_;
 
-
-	__pPriv = (ULONG *)(wiphy_priv(wiphy));
-	if (!__pPriv) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"pPriv is NULL\n");
-		return -EFAULT;
+	if (!RTMP_TEST_FLAG(mac_ad, fRTMP_ADAPTER_START_UP)) {
+		MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_WARN,
+			"Interface not start up. return!!\n");
+		return -RTMP_IO_ENETDOWN;
 	}
 
-	if (!wl_dev) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"wl_dev is NULL\n");
-		return -EFAULT;
-	}
-
-	pAd = (struct _RTMP_ADAPTER *)(*__pPriv);
-	if (!RTMP_TEST_FLAG(pAd, fRTMP_ADAPTER_START_UP)) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"pAd not start up. return!!\n");
-		return -EFAULT;
-	}
-
-	if (!wl_dev->netdev) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"wl_dev->netdev is NULL\n");
-		return -EFAULT;
-	}
-
-	priv_flags = RT_DEV_PRIV_FLAGS_GET(wl_dev->netdev);
-	pObj = cfg80211_vndr_cmd_cookie_prepare(pAd, priv_flags, wl_dev->netdev);
-	if (!pObj) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"pObj is NULL\n");
-		return -EFAULT;
-	}
-
-	wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
-	if (!wdev)
-		return -EINVAL;
-
-	ret = nla_parse(tb, MTK_NL80211_VENDOR_ATTR_FTM_STAT_MAX, (struct nlattr *)data,
-		len, SUBCMD_FTM_STAT_POLICY, NULL);
-
-	if (ret) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-			"nla_parse error\n");
-		return -EINVAL;
-	}
-
-	os_alloc_mem(pAd, (UCHAR **)&msg, max_len);
-
-	if (msg == NULL)
-		return -ENOMEM;
-
-	memset(msg, 0x00, max_len);
-
-	if (tb[MTK_NL80211_VENDOR_ATTR_FTM_STAT_STR]) {
-		value = nla_get_u8(tb[MTK_NL80211_VENDOR_ATTR_FTM_STAT_STR]);
-		if (value == 1 || value == 2)
-			msg_len = mtk_cfg80211_vndr_get_ftm_stat_iSTA(pAd, pObj, msg, max_len, value);
+	if (ctrl_data->sub_id == MTK_NL80211_VENDOR_ATTR_FTM_STAT_STR) {
+		if (ctrl_data->u8_val == 1 || ctrl_data->u8_val == 2) {
+			msg_len = mtk_cfg80211_vndr_get_ftm_stat_iSTA(
+				mac_ad, wdev,
+				ctrl_data->rsp_data, ctrl_data->rsp_data_len,
+				ctrl_data->u8_val);
+			ctrl_data->rsp_data_len = msg_len;
+		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+		MTWF_DBG(mac_ad, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
 				"no MTK_NL80211_VENDOR_ATTR_FTM_STAT_STR attr\n");
-		if (msg)
-			os_free_mem(msg);
-		return -EINVAL;
+		return -RTMP_IO_EINVAL;
 	}
 
-	if (msg_len < 0) {
-		ret = -EFAULT;
-		goto error;
-	} else if (msg_len == 0) {
-		ret = snprintf(msg, max_len, "===>Error Statistics string!");
-		if (os_snprintf_error(max_len, ret)) {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
+	if (msg_len < 0)
+		ret = -RTMP_IO_EFAULT;
+	else if (msg_len == 0) {
+		ret = snprintf(ctrl_data->rsp_data, ctrl_data->rsp_data_len,
+			"===>Error Statistics string!");
+		if (os_snprintf_error(ctrl_data->rsp_data_len, ret)) {
+			MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
 				"msg snprintf error!\n");
-			ret = -EINVAL;
-			goto error;
+			ret = -RTMP_IO_EINVAL;
 		}
 		msg_len += ret;
 	}
-
-	ret = mtk_cfg80211_vndr_cmd_reply_msg(pAd, wiphy, MTK_NL80211_VENDOR_ATTR_FTM_STAT_STR,
-						msg, msg_len + 1);
-	if (ret != 0)
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
-				"mtk_cfg80211_vndr_cmd_reply_msg fail!\n");
-
-error:
-	os_free_mem(msg);
 	return ret;
 }
 
 int mtk_cfg80211_vndr_get_ftm_stat_iSTA(
-	struct _RTMP_ADAPTER *pAd, POS_COOKIE pObj, RTMP_STRING *msg, int msg_buf_len, int value)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	RTMP_STRING *msg,
+	int msg_buf_len,
+	int value)
 {
 	INT msg_len = msg_buf_len;
 	INT ret = 0;
-	struct wifi_dev *wdev = NULL;
 
 	UINT8 *pAddr;
 	UINT8 ind = 0;
 	struct _FTM_PEER_INFO *pPeerInfo;
 	void *pPeerInfoArray;
 
-	wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
-	if (!wdev)
-		return 0;
-
-	memset(msg, 0x00, msg_len);
 	ret = snprintf(msg, msg_len, "\n");
 	if (os_snprintf_error(msg_len, ret)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -1256,8 +1234,6 @@ int mtk_cfg80211_vndr_get_ftm_stat_iSTA(
 	}
 
 	if (value == 1) {
-		pPeerInfoArray = &wdev->FtmCtrl.rSTA_pinfo;
-
 		ret = snprintf(msg + strlen(msg), msg_len - strlen(msg),
 				"======================= as rSTA =======================\n\n"
 				"target MAC address\tBandwidth\tDistance\n");
@@ -1267,6 +1243,8 @@ int mtk_cfg80211_vndr_get_ftm_stat_iSTA(
 			return 0;
 		}
 
+		OS_SEM_LOCK(&pAd->ftm_lock);
+		pPeerInfoArray = &wdev->FtmCtrl.rSTA_pinfo;
 		for (ind = 0; ind < wdev->FtmCtrl.LastAssignedRSTA+1; ind++) {
 			pPeerInfo = (struct _FTM_PEER_INFO *)pPeerInfoArray + ind;
 			pAddr = pPeerInfo->Responder;
@@ -1277,12 +1255,11 @@ int mtk_cfg80211_vndr_get_ftm_stat_iSTA(
 			if (os_snprintf_error(msg_len - strlen(msg), ret)) {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
 					"snprintf error!\n");
-				return 0;
+				goto err;
 			}
 		}
+		OS_SEM_UNLOCK(&pAd->ftm_lock);
 	} else if (value == 2) {
-		pPeerInfoArray = &wdev->FtmCtrl.iSTA_pinfo;
-
 		ret = snprintf(msg + strlen(msg), msg_len - strlen(msg),
 				"======================= as iSTA =======================\n\n"
 				"target MAC address\tChannel\tBandwidth\tDistance\n");
@@ -1292,6 +1269,8 @@ int mtk_cfg80211_vndr_get_ftm_stat_iSTA(
 			return 0;
 		}
 
+		OS_SEM_LOCK(&pAd->ftm_lock);
+		pPeerInfoArray = &pAd->ftm_peer;
 		for (ind = 0; ind < wdev->FtmCtrl.LastAssignedISTA+1; ind++) {
 			pPeerInfo = (struct _FTM_PEER_INFO *)pPeerInfoArray + ind;
 			pAddr = pPeerInfo->Responder;
@@ -1302,12 +1281,16 @@ int mtk_cfg80211_vndr_get_ftm_stat_iSTA(
 			if (os_snprintf_error(msg_len - strlen(msg), ret)) {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
 					"snprintf error!\n");
-				return 0;
+				goto err;
 			}
 		}
+		OS_SEM_UNLOCK(&pAd->ftm_lock);
 	}
-
 	return strlen(msg);
+
+err:
+	OS_SEM_UNLOCK(&pAd->ftm_lock);
+	return 0;
 }
 
 #endif /* FTM_SUPPORT */

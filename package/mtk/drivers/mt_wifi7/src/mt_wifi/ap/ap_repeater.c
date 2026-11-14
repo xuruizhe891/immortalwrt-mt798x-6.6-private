@@ -1258,7 +1258,8 @@ INT Show_Repeater_Cli_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return FALSE;
 
 	addht = wlan_operate_get_addht(wdev);
-
+	if (!addht)
+		return FALSE;
 	if (!pAd->ApCfg.bMACRepeaterEn)
 		return TRUE;
 

@@ -25,7 +25,8 @@
 
 #ifdef RT_CFG80211_SUPPORT
 #ifdef CONFIG_AP_SUPPORT
-
+#include <linux/inetdevice.h>
+#include <net/arp.h>
 #include "rt_config.h"
 
 
@@ -35,7 +36,7 @@ INT CFG80211_FindMbssApIdxByNetDevice(RTMP_ADAPTER *pAd, PNET_DEV pNetDev)
 	BOOLEAN found = FALSE;
 
 	if (pNetDev == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_DISCON, DBG_LVL_ERROR, "pNetDev is NULL\n");
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_DISCON, DBG_LVL_WARN, "pNetDev is NULL\n");
 		return WDEV_NOT_FOUND;
 	}
 
@@ -93,23 +94,105 @@ static INT CFG80211DRV_UpdateTimIE(
 	return New_Tim_Len;
 }
 
+VOID CFG80211_SyncSsid(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon,
+	struct mt_priv_ops_beacon_cfg *pCfg)
+{
+	const UCHAR *ssid_ie = NULL;
+	BSS_STRUCT *pMbss = &pAd->ApCfg.MBSSID[mbss_idx];
+	struct wifi_dev *wdev = &pMbss->wdev;
+
+	ssid_ie = cfg80211_find_ie(WLAN_EID_SSID, pBeacon->beacon_head + 36, pBeacon->beacon_head_len - 36);
+
+	/* SSID */
+	if (ssid_ie == NULL) {
+		os_move_mem(pMbss->Ssid, "CFG_Linux_GO", 12);
+		pMbss->SsidLen = 12;
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+			"CFG: SSID Not Found In Packet\n");
+	} else if (pCfg	&& pCfg->ssid_len && (pCfg->ssid_len <= MAX_LEN_OF_SSID)) {
+		pMbss->SsidLen = pCfg->ssid_len;
+		os_zero_mem(pMbss->Ssid, MAX_LEN_OF_SSID + 1);
+		os_move_mem(pMbss->Ssid, pCfg->ssid, pMbss->SsidLen);
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_DEBUG,
+			"\nCFG : SSID: %s, %d\n", pMbss->Ssid, pMbss->SsidLen);
+		if (IS_MAP_BS_ENABLE(pAd))
+			wapp_send_ssid_change_rsp(pAd, wdev, pMbss->Ssid, pMbss->SsidLen);
+		if (pCfg->hidden_ssid > 0 && pCfg->hidden_ssid < 3) {
+			pMbss->bHideSsid = TRUE;
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_DEBUG,
+				"80211> [Hidden] SSID: %s, %d, (hidden_ssid = %d, ssid_len = %d)\n",
+				pMbss->Ssid, pMbss->SsidLen, pCfg->hidden_ssid, pCfg->ssid_len);
+		} else
+			pMbss->bHideSsid = FALSE;
+	}
+#ifdef DISABLE_HOSTAPD_BEACON
+	else {
+		UCHAR ssid_len = *(ssid_ie+1);
+		PNET_DEV net_dev_p;
+		struct wireless_dev *cfg80211_wdev;
+
+		if (ssid_len > MAX_LEN_OF_SSID) {
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+				"cfg80211 ops get too long SSID!\n");
+			return;
+		}
+		if (ssid_len != 0) {
+			if (MlmeValidateSSID((unsigned char *)(ssid_ie+2), ssid_len) == FALSE)
+				pMbss->bHideSsid = TRUE;
+			else {
+				os_zero_mem(pMbss->Ssid, MAX_LEN_OF_SSID + 1);
+				os_move_mem(pMbss->Ssid, (void *)ssid_ie+2, ssid_len);
+				pMbss->SsidLen = ssid_len;
+				if (IS_MAP_BS_ENABLE(pAd))
+					wapp_send_ssid_change_rsp(pAd, wdev, pMbss->Ssid, pMbss->SsidLen);
+				/* update cfg80211 wdev ssid */
+				net_dev_p = wdev->if_dev;
+				cfg80211_wdev = net_dev_p->ieee80211_ptr;
+#if defined(CFG_CFG80211_VERSION)
+#if (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
+				os_zero_mem(cfg80211_wdev->u.ap.ssid, MAX_LEN_OF_SSID);
+				os_move_mem(cfg80211_wdev->u.ap.ssid, (void *)ssid_ie+2, ssid_len);
+				cfg80211_wdev->u.ap.ssid_len = ssid_len;
+#else /* (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION) */
+				os_zero_mem(cfg80211_wdev->ssid, MAX_LEN_OF_SSID);
+				os_move_mem(cfg80211_wdev->ssid, (void *)ssid_ie+2, ssid_len);
+				cfg80211_wdev->ssid_len = ssid_len;
+#endif /* (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION) */
+#else /* defined (CFG_CFG80211_VERSION) */
+#if (KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE)
+				os_zero_mem(cfg80211_wdev->u.ap.ssid, MAX_LEN_OF_SSID);
+				os_move_mem(cfg80211_wdev->u.ap.ssid, (void *)ssid_ie+2, ssid_len);
+				cfg80211_wdev->u.ap.ssid_len = ssid_len;
+#else /* (KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE) */
+				os_zero_mem(cfg80211_wdev->ssid, MAX_LEN_OF_SSID);
+				os_move_mem(cfg80211_wdev->ssid, (void *)ssid_ie+2, ssid_len);
+				cfg80211_wdev->ssid_len = ssid_len;
+#endif /* (KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE) */
+#endif /* defined (CFG_CFG80211_VERSION) */
+				pMbss->bHideSsid = FALSE;
+			}
+		} else
+			pMbss->bHideSsid = TRUE;
+
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_DEBUG,
+			"\nCFG : SSID: %s, %d\n", pMbss->Ssid, pMbss->SsidLen);
+	}
+#endif /* DISABLE_HOSTAPD_BEACON */
+}
 
 VOID CFG80211_SyncBssHECap(
 	PRTMP_ADAPTER pAd,
-	struct wifi_dev *wdev,
-	struct CMD_RTPRIV_IOCTL_80211_BEACON *pBeacon)
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
 {
 	const UCHAR *he_ie = NULL;
+	struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[mbss_idx].wdev;
 
-	/* Update the AP setting from beacon IE originating from hostapd
-	 * if TR181 support is enabled */
-#ifdef TR181_SUPPORT
-	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_TR181, DBG_LVL_INFO,
-		"Sync Bss HE Capability without considering certification.\n");
-#else
 	if (!pAd->CommonCfg.wifi_cert)
 		return;
-#endif /* TR181_SUPPORT */
 
 	if (!(WMODE_CAP_AX(wdev->PhyMode) || WMODE_CAP_BE(wdev->PhyMode)))
 		return;
@@ -147,22 +230,36 @@ VOID CFG80211_SyncBssHECap(
 	}
 }
 
+VOID CFG80211_SyncBssHTCap(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	const UCHAR *ht_cap = NULL;
+
+	ht_cap = cfg80211_find_ie(WLAN_EID_HT_CAPABILITY, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+}
+
+VOID CFG80211_SyncBssHTOp(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	const UCHAR *ht_info = NULL;
+
+	ht_info = cfg80211_find_ie(WLAN_EID_HT_OPERATION, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+}
+
 VOID CFG80211_SyncBssVHTCap(
 	PRTMP_ADAPTER pAd,
-	struct wifi_dev *wdev,
-	struct CMD_RTPRIV_IOCTL_80211_BEACON *pBeacon)
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
 {
 	const UCHAR *vht_ie = NULL;
+	struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[mbss_idx].wdev;
 
-	/* Update the AP setting from beacon IE originating from hostapd
-	 * if TR181 support is enabled */
-#ifdef TR181_SUPPORT
-	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_TR181, DBG_LVL_INFO,
-		"Sync Bss VHT Capability without considering certification.\n");
-#else
 	if (!pAd->CommonCfg.wifi_cert)
 		return;
-#endif /* TR181_SUPPORT */
 
 	if (!(WMODE_CAP_AC(wdev->PhyMode)))
 		return;
@@ -193,6 +290,578 @@ VOID CFG80211_SyncBssVHTCap(
 		}
 	}
 }
+
+#ifdef CONFIG_DOT11U_INTERWORKING
+VOID CFG80211_SyncInterworking(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	INT32 Ret;
+	PUCHAR tmp_buf_ptr = NULL;
+	const UCHAR *interworking_ie = NULL;
+	PGAS_CTRL pGasCtrl = &pAd->ApCfg.MBSSID[mbss_idx].GASCtrl;
+#ifdef HOSTAPD_HS_R2_SUPPORT
+	PHOTSPOT_CTRL pHSCtrl = &pAd->ApCfg.MBSSID[mbss_idx].HotSpotCtrl;
+#endif
+
+	interworking_ie = cfg80211_find_ie(IE_INTERWORKING, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+	if (interworking_ie != NULL) {
+		EID_STRUCT *eid = (EID_STRUCT *)interworking_ie;
+
+		Ret = os_alloc_mem(NULL, &tmp_buf_ptr, eid->Len + 2);
+
+		if (Ret != NDIS_STATUS_SUCCESS) {
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+				"Not enough memory\n");
+			return;
+		}
+		NdisMoveMemory(tmp_buf_ptr, interworking_ie, eid->Len + 2);
+
+		OS_SEM_LOCK(&pGasCtrl->IeLock);
+		if (pGasCtrl->InterWorkingIE)
+			os_free_mem(pGasCtrl->InterWorkingIE);
+		pGasCtrl->InterWorkingIE = tmp_buf_ptr;
+		pGasCtrl->InterWorkingIELen = eid->Len + 2;
+#ifdef HOSTAPD_HS_R2_SUPPORT
+		OS_SEM_LOCK(&pHSCtrl->IeLock);
+		pHSCtrl->AccessNetWorkType  = (*(pGasCtrl->InterWorkingIE + 2)) & 0x0F;
+		OS_SEM_UNLOCK(&pHSCtrl->IeLock);
+		if (pGasCtrl->InterWorkingIELen > 3) {
+			pHSCtrl->IsHessid = TRUE;
+
+			if (pGasCtrl->InterWorkingIELen == 7)
+				NdisMoveMemory(pHSCtrl->Hessid, pGasCtrl->InterWorkingIE + 3, MAC_ADDR_LEN);
+			else
+				NdisMoveMemory(pHSCtrl->Hessid, pGasCtrl->InterWorkingIE + 5, MAC_ADDR_LEN);
+		}
+#endif /* HOSTAPD_HS_R2_SUPPORT */
+		OS_SEM_UNLOCK(&pGasCtrl->IeLock);
+	}
+}
+
+VOID CFG80211_SyncAdvProto(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	INT32 Ret;
+	PUCHAR tmp_buf_ptr = NULL;
+	const UCHAR *adv_proto_ie = NULL;
+	PGAS_CTRL pGasCtrl = &pAd->ApCfg.MBSSID[mbss_idx].GASCtrl;
+
+	adv_proto_ie = cfg80211_find_ie(IE_ADVERTISEMENT_PROTO, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+	if (adv_proto_ie != NULL) {
+		EID_STRUCT *eid = (EID_STRUCT *)adv_proto_ie;
+
+		Ret = os_alloc_mem(NULL, &tmp_buf_ptr, eid->Len + 2);
+		if (Ret != NDIS_STATUS_SUCCESS) {
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+				"Not enough memory\n");
+			return;
+		}
+		NdisMoveMemory(tmp_buf_ptr, adv_proto_ie, eid->Len + 2);
+
+		OS_SEM_LOCK(&pGasCtrl->IeLock);
+		if (pGasCtrl->AdvertisementProtoIE)
+			os_free_mem(pGasCtrl->AdvertisementProtoIE);
+		pGasCtrl->AdvertisementProtoIE = tmp_buf_ptr;
+		pGasCtrl->AdvertisementProtoIELen = eid->Len + 2;
+		OS_SEM_UNLOCK(&pGasCtrl->IeLock);
+	}
+}
+
+VOID CFG80211_SyncRoamingConsortium(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	INT32 Ret;
+	PUCHAR tmp_buf_ptr = NULL;
+	const UCHAR *roam_consort_ie = NULL;
+	PGAS_CTRL pGasCtrl = &pAd->ApCfg.MBSSID[mbss_idx].GASCtrl;
+
+	roam_consort_ie = cfg80211_find_ie(IE_ROAMING_CONSORTIUM, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+	if (roam_consort_ie != NULL) {
+		EID_STRUCT *eid = (EID_STRUCT *)roam_consort_ie;
+
+		Ret = os_alloc_mem(NULL, &tmp_buf_ptr, eid->Len + 2);
+		if (Ret != NDIS_STATUS_SUCCESS) {
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+				"Not enough memory\n");
+			return;
+		}
+		NdisMoveMemory(tmp_buf_ptr, roam_consort_ie, eid->Len + 2);
+
+		OS_SEM_LOCK(&pGasCtrl->IeLock);
+		if (pGasCtrl->RoamingConsortiumIE)
+			os_free_mem(pGasCtrl->RoamingConsortiumIE);
+		pGasCtrl->RoamingConsortiumIE = tmp_buf_ptr;
+		pGasCtrl->RoamingConsortiumIELen = eid->Len + 2;
+		OS_SEM_UNLOCK(&pGasCtrl->IeLock);
+	}
+}
+#endif /* CONFIG_DOT11U_INTERWORKING */
+
+VOID CFG80211_SyncCapability(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	const UCHAR *ext_cap_ies = NULL;
+	struct _SECURITY_CONFIG *sec_cfg = &pAd->ApCfg.MBSSID[mbss_idx].wdev.SecConfig;
+	BSS_STRUCT *pMbss = &pAd->ApCfg.MBSSID[mbss_idx];
+	struct wifi_dev *wdev = &pMbss->wdev;
+
+	ext_cap_ies = cfg80211_find_ie(IE_EXT_CAPABILITY, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+
+	if (ext_cap_ies != NULL) {
+		EXT_CAP_INFO_ELEMENT ext_cap;
+		EID_STRUCT *eid = (EID_STRUCT *)ext_cap_ies;
+#if defined(HOSTAPD_HS_R2_SUPPORT) || defined(CONFIG_PROXY_ARP)
+		PHOTSPOT_CTRL pHSCtrl = &pAd->ApCfg.MBSSID[mbss_idx].HotSpotCtrl;
+#endif
+
+		NdisZeroMemory(&ext_cap, sizeof(EXT_CAP_INFO_ELEMENT));
+		if (eid->Len < sizeof(EXT_CAP_INFO_ELEMENT))
+			NdisMoveMemory(&ext_cap, &eid->Octet[0], eid->Len);
+		else
+			NdisMoveMemory(&ext_cap, &eid->Octet[0], sizeof(EXT_CAP_INFO_ELEMENT));
+
+		if (ext_cap.bcn_prot_en) {
+			sec_cfg->bcn_prot_cfg.desired_bcn_prot_en = 1;
+			ext_cap.bcn_prot_en = 1;
+		} else {
+			sec_cfg->bcn_prot_cfg.desired_bcn_prot_en = 0;
+		}
+
+#if defined(HOSTAPD_HS_R2_SUPPORT) || defined(CONFIG_PROXY_ARP)
+#ifdef HOSTAPD_HS_R2_SUPPORT
+		if (ext_cap.wnm_notification)
+			pMbss->WNMCtrl.WNMNotifyEnable = 1;
+		else
+			pMbss->WNMCtrl.WNMNotifyEnable = 0;
+#endif
+		if (ext_cap.proxy_arp) {
+			pMbss->WNMCtrl.ProxyARPEnable = 1;
+			hotspot_update_bssflag(pAd, fgProxyArpEnable, 1, pHSCtrl);
+			hotspot_update_bss_info_to_cr4(pAd, mbss_idx, wdev->bss_info_argument.ucBssIndex);
+		} else {
+			pMbss->WNMCtrl.ProxyARPEnable = 0;
+			hotspot_update_bssflag(pAd, fgProxyArpEnable, 0, pHSCtrl);
+			hotspot_update_bss_info_to_cr4(pAd, mbss_idx, wdev->bss_info_argument.ucBssIndex);
+		}
+#ifdef HOSTAPD_HS_R2_SUPPORT
+		if (ext_cap.BssTransitionManmt)
+			pMbss->WNMCtrl.WNMBTMEnable = 1;
+		else
+			pMbss->WNMCtrl.WNMBTMEnable = 0;
+
+		if (ext_cap.qosmap) {
+			hotspot_update_bssflag(pAd, fgQosMapEnable, 1, pHSCtrl);
+			hotspot_update_bss_info_to_cr4(pAd, mbss_idx, wdev->bss_info_argument.ucBssIndex);
+			pMbss->HotSpotCtrl.QosMapEnable = 1;
+		} else {
+			pMbss->HotSpotCtrl.QosMapEnable = 0;
+			hotspot_update_bssflag(pAd, fgQosMapEnable, 0, pHSCtrl);
+			hotspot_update_bss_info_to_cr4(pAd, mbss_idx, wdev->bss_info_argument.ucBssIndex);
+		}
+#endif
+#endif /* defined(HOSTAPD_HS_R2_SUPPORT) || defined(CONFIG_PROXY_ARP) */
+	}
+	MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_INFO,
+			"hostapd config Beacon protection:%d\n", sec_cfg->bcn_prot_cfg.desired_bcn_prot_en);
+}
+
+#ifdef HOSTAPD_HS_R2_SUPPORT
+VOID CFG80211_SyncWfaHs2(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	PHOTSPOT_CTRL pHSCtrl = &pAd->ApCfg.MBSSID[mbss_idx].HotSpotCtrl;
+	const UCHAR *hs2_indication_ie = NULL;
+	INT32 Ret;
+	PUCHAR tmp_buf_ptr = NULL;
+
+	hs2_indication_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_HS2,
+			pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+
+	if (hs2_indication_ie != NULL) {
+		EID_STRUCT *eid = (EID_STRUCT *)hs2_indication_ie;
+
+		Ret = os_alloc_mem(NULL, &tmp_buf_ptr, eid->Len + 2);
+		if (Ret != NDIS_STATUS_SUCCESS) {
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+				"Not enough memory\n");
+			return;
+		}
+		NdisMoveMemory(tmp_buf_ptr, hs2_indication_ie, eid->Len + 2);
+
+		OS_SEM_LOCK(&pHSCtrl->IeLock);
+		if (pHSCtrl->HSIndicationIE)
+			os_free_mem(pHSCtrl->HSIndicationIE);
+		pHSCtrl->HSIndicationIE = tmp_buf_ptr;
+		pHSCtrl->HSIndicationIELen = eid->Len + 2;
+		pHSCtrl->HotSpotEnable = 1;
+		hotspot_update_bssflag(pAd, fgHotspotEnable, 1, pHSCtrl);
+		OS_SEM_UNLOCK(&pHSCtrl->IeLock);
+	} else {
+		pHSCtrl->HotSpotEnable = 0;
+		hotspot_update_bssflag(pAd, fgHotspotEnable, 0, pHSCtrl);
+	}
+}
+
+VOID CFG80211_SyncWfaP2p(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	PHOTSPOT_CTRL pHSCtrl = &pAd->ApCfg.MBSSID[mbss_idx].HotSpotCtrl;
+	const UCHAR *p2p_ie = NULL;
+	INT32 Ret;
+	PUCHAR tmp_buf_ptr = NULL;
+
+	p2p_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_P2P,
+			pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+
+	if (p2p_ie != NULL) {
+		EID_STRUCT *eid = (EID_STRUCT *)p2p_ie;
+
+		Ret = os_alloc_mem(NULL, &tmp_buf_ptr, eid->Len + 2);
+		if (Ret != NDIS_STATUS_SUCCESS) {
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+				"Not enough memory\n");
+			return;
+		}
+		NdisMoveMemory(tmp_buf_ptr, p2p_ie, eid->Len + 2);
+
+		OS_SEM_LOCK(&pHSCtrl->IeLock);
+		if (pHSCtrl->P2PIE)
+			os_free_mem(pHSCtrl->P2PIE);
+		pHSCtrl->P2PIE = tmp_buf_ptr;
+		pHSCtrl->P2PIELen = eid->Len + 2;
+		OS_SEM_UNLOCK(&pHSCtrl->IeLock);
+	}
+}
+#endif /* HOSTAPD_HS_R2_SUPPORT */
+
+#ifdef DISABLE_HOSTAPD_BEACON
+VOID CFG80211_SyncWpaWmeWps(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	const UCHAR *wsc_ie = NULL;
+	BSS_STRUCT *pMbss = &pAd->ApCfg.MBSSID[mbss_idx];
+	struct wifi_dev *wdev = &pMbss->wdev;
+
+	wdev->WscIEBeacon.ValueLen = 0;
+	wdev->WscIEProbeResp.ValueLen = 0;
+#if defined(WSC_INCLUDED)
+	wdev->wps_triggered = 0;
+#endif
+
+	wsc_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WPAWME, OUI_WPAWME_WPS,
+			pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+
+	if (wsc_ie != NULL) {
+#if defined(HOSTAPD_MAP_SUPPORT) || defined(MTK_HOSTAPD_SUPPORT)
+		if ((IS_MAP_ENABLE(pAd)) && (wdev) &&
+		(wdev->MAPCfg.DevOwnRole & BIT(MAP_ROLE_BACKHAUL_BSS)) &&
+		(!(wdev->MAPCfg.DevOwnRole & BIT(MAP_ROLE_FRONTHAUL_BSS)))) {
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_DEBUG,
+				"Strictly BH BSS: %s, donot BC WPS cap\n", pMbss->Ssid);
+		} else
+#endif
+		{
+			EID_STRUCT *eid;
+
+			eid = (EID_STRUCT *)wsc_ie;
+
+			if (eid->Len + 2 <= 500) {
+#if defined(WSC_INCLUDED)
+				USHORT i;
+				PWSC_IE wsc_tlv = NULL;
+#endif
+				NdisCopyMemory(wdev->WscIEBeacon.Value, wsc_ie, eid->Len+2);
+				wdev->WscIEBeacon.ValueLen = eid->Len + 2;
+				NdisCopyMemory(wdev->WscIEProbeResp.Value, wsc_ie, eid->Len + 2);
+				wdev->WscIEProbeResp.ValueLen = eid->Len + 2;
+#if defined(WSC_INCLUDED)
+				for (i = 6; i < eid->Len + 2; i += be2cpu16(wsc_tlv->Length) + 4) {
+					wsc_tlv = (PWSC_IE) &wsc_ie[i];
+					switch (be2cpu16(wsc_tlv->Type)) {
+					case WSC_ID_SEL_REGISTRAR:
+						wdev->wps_triggered = wsc_tlv->Data[0];
+						break;
+					}
+				}
+#endif
+			}
+		}
+	}
+}
+
+#ifdef HOSTAPD_11R_SUPPORT
+VOID CFG80211_SyncMobilityDomain(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	const UCHAR *md_ie = NULL;
+
+	/* WLAN_EID_MOBILITY_DOMAIN=54 */
+	md_ie = cfg80211_find_ie(WLAN_EID_MOBILITY_DOMAIN, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+
+	if (md_ie != NULL) {
+		PFT_CFG pFtCfg = &pAd->ApCfg.MBSSID[mbss_idx].wdev.FtCfg;
+
+		pFtCfg->FtCapFlag.Dot11rFtEnable = TRUE;
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO, "FT is enable in driver\n");
+		NdisCopyMemory(pFtCfg->FtMdId, md_ie+2, FT_MDID_LEN);
+		pFtCfg->FtCapFlag.FtOverDs = (0x01)&(*(md_ie + 4));
+		pFtCfg->FtCapFlag.RsrReqCap = (0x02)&(*(md_ie + 4));
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
+				"MDID::%x %x FToverDS:%d RsrCap:%d\n",
+				pFtCfg->FtMdId[0], pFtCfg->FtMdId[1],
+				pFtCfg->FtCapFlag.FtOverDs, pFtCfg->FtCapFlag.RsrReqCap);
+	} else
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO, "MDIE is NULL\n");
+}
+#endif /* HOSTAPD_11R_SUPPORT */
+#endif /* DISABLE_HOSTAPD_BEACON */
+
+#ifdef HOSTAPD_OWE_SUPPORT
+VOID CFG80211_SyncWFAOwe(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	BSS_STRUCT *pMbss = &pAd->ApCfg.MBSSID[mbss_idx];
+	const UCHAR *trans_ie = NULL;
+
+	/*owe trans oui */
+	trans_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_OWE,
+			pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+
+	if (trans_ie != NULL) {
+		EID_STRUCT *eid;
+
+		eid = (EID_STRUCT *)trans_ie;
+		if (eid->Len + 2 <= MAX_LEN_OF_TRANS_IE) {
+			NdisCopyMemory(pMbss->TRANS_IE, trans_ie, eid->Len+2);
+			pMbss->TRANSIE_Len = eid->Len + 2;
+		}
+	}
+}
+#endif /* HOSTAPD_OWE_SUPPORT */
+
+VOID CFG80211_SyncPrivacy(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[mbss_idx].wdev;
+	UINT16 capa_info;
+
+	capa_info = *(UINT16 *)(pBeacon->beacon_head + 34);
+	/*check if it is open mode*/
+	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN,
+		DBG_LVL_NOTICE, "beacon capability info field: %04x\n", capa_info);
+	if (!CAP_IS_PRIVACY_ON(capa_info)) {
+		CLEAR_SEC_AKM(wdev->SecConfig.AKMMap);
+		CLEAR_CIPHER(wdev->SecConfig.PairwiseCipher);
+		CLEAR_CIPHER(wdev->SecConfig.GroupCipher);
+		SET_AKM_OPEN(wdev->SecConfig.AKMMap);
+		SET_CIPHER_NONE(wdev->SecConfig.PairwiseCipher);
+		SET_CIPHER_NONE(wdev->SecConfig.GroupCipher);
+	}
+}
+
+#ifdef MBO_SUPPORT
+VOID CFG80211_SyncWFAMbo(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	P_MBO_CTRL pMboCtrl = &pAd->ApCfg.MBSSID[mbss_idx].wdev.MboCtrl;
+	const UCHAR *mbo_caps = NULL;
+
+	mbo_caps = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_MBO, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+
+	if (mbo_caps) {
+		EID_STRUCT *eid;
+
+		eid = (EID_STRUCT *)mbo_caps;
+
+		if (pMboCtrl && (eid->Len + 2 <= MBO_IE_MAX_LEN)) {
+			pMboCtrl->bMboEnable = TRUE;
+			NdisMoveMemory(pMboCtrl->MBOIE, mbo_caps, eid->Len + 2);
+			pMboCtrl->MboIELen = eid->Len + 2;
+			if (pMboCtrl->MboIELen == MBO_IE_MAX_LEN) {
+				pMboCtrl->CellularPreference = eid->Octet[6];
+				pMboCtrl->AssocDisallowReason = eid->Octet[9];
+			} else {
+				pMboCtrl->CellularPreference = eid->Octet[6];
+				pMboCtrl->AssocDisallowReason = 0;
+			}
+		}
+	}
+}
+#endif /* MBO_SUPPORT */
+
+#ifdef HOSTAPD_11K_SUPPORT
+VOID CFG80211_SyncWFARrm(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	BSS_STRUCT *pMbss = &pAd->ApCfg.MBSSID[mbss_idx];
+	const UCHAR *rrm_caps = NULL;
+
+	rrm_caps = cfg80211_find_ie(WLAN_EID_RRM_ENABLED_CAPABILITIES, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+
+	if (rrm_caps != NULL) {
+
+		EID_STRUCT *eid;
+		INT loop;
+		UINT8 bit_nr, bit_lci;
+		PRRM_CONFIG pRrmCfg;
+
+		eid = (EID_STRUCT *)rrm_caps;
+
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
+			"RRM : len %d eid %d octet %d\n", eid->Len, eid->Eid, eid->Octet[0]);
+
+		pMbss->CapabilityInfo |= RRM_CAP_BIT;
+
+		bit_nr = (eid->Octet[0] >> 1) & 1; /*checking bit position 1:neighbor report */
+		bit_lci = (eid->Octet[1] >> 4) & 1; /*checking LCI */
+
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
+					"bit_nr bit_lci: %d %d\n", bit_nr, bit_lci);
+
+		for (loop = 0; loop < MAX_MBSSID_NUM(pAd); loop++) {
+			pRrmCfg = &pAd->ApCfg.MBSSID[loop].wdev.RrmCfg;
+
+			if (bit_lci)
+				pRrmCfg->bPeerReqLCI = TRUE;
+			pRrmCfg->bDot11kRRMEnable = 1;
+			pRrmCfg->bDot11kRRMEnableSet = 1;
+			pRrmCfg->max_rrm_capabilities.word = 0;
+			pRrmCfg->max_rrm_capabilities.field.NeighborRepCap = 1;
+			pRrmCfg->rrm_capabilities.word = pRrmCfg->max_rrm_capabilities.word;
+		}
+	}
+}
+#endif /* HOSTAPD_11K_SUPPORT */
+
+#ifndef DISABLE_HOSTAPD_BEACON
+#ifdef HOSTAPD_AUTO_CH_SUPPORT
+VOID CFG80211_SyncDsParam(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	const UCHAR *dsparam_ie = NULL;
+	PEID_STRUCT pEid;
+	UCHAR channel = 0;
+
+	dsparam_ie = cfg80211_find_ie(WLAN_EID_DS_PARAMS, pBeacon->beacon_head+36, pBeacon->beacon_head_len-36);
+	channel = HcGetChannel(pAd);
+
+	MTWF_DBG(NULL, DBG_CAT_CHN, DBG_CAT_CHN, DBG_LVL_INFO,
+			 "Channel from Auto selection is :%d\n", channel);
+
+	if (dsparam_ie != NULL) {
+		pEid = (PEID_STRUCT)dsparam_ie;
+		*pEid->Octet = channel;
+	}
+}
+
+VOID CFG80211_SyncHtOp(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	const UCHAR *ht_operation = NULL;
+	PEID_STRUCT pEid;
+	PADD_HT_INFO_IE phtinfo;
+	UCHAR channel = 0;
+	struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[mbss_idx].wdev;
+
+	ht_operation = cfg80211_find_ie(WLAN_EID_HT_OPERATION, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+	channel = HcGetChannel(pAd);
+
+	MTWF_DBG(NULL, DBG_CAT_CHN, DBG_CAT_CHN, DBG_LVL_INFO,
+			 "Channel from Auto selection is :%d\n", channel);
+
+	if (ht_operation != NULL) {
+		pEid = (PEID_STRUCT)ht_operation;
+		phtinfo = (PADD_HT_INFO_IE)pEid->Octet;
+		phtinfo->ControlChan = channel;
+		phtinfo->AddHtInfo.RecomWidth = wlan_operate_get_ht_bw(wdev);
+		/* phtinfo->AddHtInfo.ExtChanOffset = 3; */
+		phtinfo->AddHtInfo.ExtChanOffset = HcGetExtCha(pAd, channel);
+	}
+}
+
+VOID CFG80211_SyncVhtOp(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	const UCHAR *vht_operation = NULL;
+	VHT_OP_IE	*vhtinfo;
+	PEID_STRUCT pEid;
+	UCHAR channel = 0;
+	struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[mbss_idx].wdev;
+
+	vht_operation = cfg80211_find_ie(WLAN_EID_VHT_OPERATION, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+	channel = HcGetChannel(pAd);
+
+	MTWF_DBG(NULL, DBG_CAT_CHN, DBG_CAT_CHN, DBG_LVL_INFO,
+		 "Channel from Auto selection is :%d\n", channel);
+
+	if (vht_operation != NULL) {
+		UCHAR bw = pAd->CommonCfg.vht_bw;
+		UCHAR ch_band = wlan_config_get_ch_band(wdev);
+		UCHAR cent_ch = vht_cent_ch_freq(channel, bw, ch_band);
+
+		pEid = (PEID_STRUCT)vht_operation;
+		vhtinfo = (VHT_OP_IE *)pEid->Octet;
+
+		switch (bw) {
+		case  VHT_BW_2040:
+			vhtinfo->vht_op_info.ch_width = 0;
+			vhtinfo->vht_op_info.center_freq_1 = 0;
+			vhtinfo->vht_op_info.center_freq_2 = 0;
+			break;
+
+		case VHT_BW_80:
+			vhtinfo->vht_op_info.ch_width = 1;
+			vhtinfo->vht_op_info.center_freq_1 = cent_ch;
+			vhtinfo->vht_op_info.center_freq_2 = 0;
+			break;
+
+		case VHT_BW_160:
+			vhtinfo->vht_op_info.ch_width = 2;
+			vhtinfo->vht_op_info.center_freq_1 = cent_ch;
+			vhtinfo->vht_op_info.center_freq_2 = pAd->CommonCfg.vht_cent_ch2;
+			break;
+
+		case VHT_BW_8080:
+
+			vhtinfo->vht_op_info.ch_width = 3;
+			vhtinfo->vht_op_info.center_freq_1 = cent_ch;
+			vhtinfo->vht_op_info.center_freq_2 = pAd->CommonCfg.vht_cent_ch2;
+			break;
+		}
+	}
+}
+#endif /* HOSTAPD_AUTO_CH_SUPPORT */
+#endif /* #ifndef DISABLE_HOSTAPD_BEACON */
 
 #define CFG80211_CCK_1M 10
 #define CFG80211_CCK_2M 20
@@ -228,7 +897,7 @@ enum OFDM_MCS_IDX {
 
 void cfg80211_update_beacon_rate(
 	struct wifi_dev *wdev,
-	struct CMD_RTPRIV_IOCTL_80211_BEACON_CFG *pCfg)
+	struct mt_priv_ops_beacon_cfg *pCfg)
 {
 	union _HTTRANSMIT_SETTING *transmit;
 
@@ -305,89 +974,54 @@ void cfg80211_update_beacon_rate(
 	}
 }
 
-static INT CFG80211DRV_UpdateApSettingFromBeacon(
+VOID CFG80211_SyncMbssCapInfo(
 	PRTMP_ADAPTER pAd,
 	UINT mbss_idx,
-	struct CMD_RTPRIV_IOCTL_80211_BEACON *pBeacon,
-	struct CMD_RTPRIV_IOCTL_80211_BEACON_CFG *pCfg,
-	OUT unsigned char *bss_info_change)
+	struct mt_priv_ops_beacon *pBeacon)
 {
 	BSS_STRUCT *pMbss = &pAd->ApCfg.MBSSID[mbss_idx];
 	struct wifi_dev *wdev = &pMbss->wdev;
-	const UCHAR *ssid_ie = NULL, *wpa_ie = NULL, *rsn_ie = NULL, *rsnx_ie = NULL;
-	const UCHAR *supp_rates_ie = NULL;
-	const UCHAR *ext_supp_rates_ie = NULL, *ht_cap = NULL, *ht_info = NULL;
-	UINT16 radio_measurement = 0x00, capa_info, bcn_interval;
-	UINT8 h2e_only = 0;
-	UINT8 sae_pk = 0;
-	const UCHAR *ext_cap_ies = NULL;
-	struct _SECURITY_CONFIG *sec_cfg = &pAd->ApCfg.MBSSID[mbss_idx].wdev.SecConfig;
-	UINT32 akm_map_org, pairwise_cipher_org, group_cipher_org;
-#ifdef DOT11W_PMF_SUPPORT
-	UINT32 igtk_cipher_org;
-#endif
-
-#ifndef DISABLE_HOSTAPD_BEACON
-#ifdef HOSTAPD_AUTO_CH_SUPPORT
-	const UCHAR *dsparam_ie = NULL, *ht_operation = NULL, *vht_operation = NULL;
-	PADD_HT_INFO_IE phtinfo;
-	VHT_OP_IE	*vhtinfo;
-	UCHAR channel = 0;
-	PEID_STRUCT pEid;
-#endif
-#endif
-
-#ifdef DISABLE_HOSTAPD_BEACON
-	const UCHAR *wsc_ie = NULL;
-#endif
-#ifdef HOSTAPD_11R_SUPPORT
-	const UCHAR *md_ie = NULL;
-#endif /* HOSTAPD_11R_SUPPORT */
-#ifdef HOSTAPD_OWE_SUPPORT
-	const UCHAR *trans_ie = NULL;
-#endif
-#ifdef CONFIG_DOT11U_INTERWORKING
-	const UCHAR *interworking_ie = NULL;
-	const UCHAR *adv_proto_ie = NULL;
-	const UCHAR *roam_consort_ie = NULL;
-	PGAS_CTRL pGasCtrl = &pMbss->GASCtrl;
-#endif /* CONFIG_DOT11U_INTERWORKING */
-#ifdef HOSTAPD_HS_R2_SUPPORT
-	const UCHAR *hs2_indication_ie = NULL;
-	const UCHAR *p2p_ie = NULL;
-	const UCHAR *hs2_osen_ie = NULL;
-#endif
-#if defined(HOSTAPD_HS_R2_SUPPORT) || defined(CONFIG_PROXY_ARP)
-	PHOTSPOT_CTRL pHSCtrl = &pMbss->HotSpotCtrl;
-	const UCHAR *ext_cap_ie = NULL;
-#endif
-#if defined(HOSTAPD_HS_R2_SUPPORT) || defined(CONFIG_DOT11U_INTERWORKING)
-	INT32 Ret;
-	PUCHAR tmp_buf_ptr = NULL;
-#endif
-#ifdef HOSTAPD_11K_SUPPORT
-	const UCHAR *rrm_caps = NULL;
-#endif
-#ifdef MBO_SUPPORT
-	const UCHAR *mbo_caps = NULL;
-	P_MBO_CTRL pMboCtrl = &wdev->MboCtrl;
-#endif
-
-	const UCHAR CFG_HT_OP_EID = WLAN_EID_HT_OPERATION;
-#ifdef HOSTAPD_11K_SUPPORT
-	const UCHAR CFG_RRM_OP_EID = WLAN_EID_RRM_ENABLED_CAPABILITIES;
-#endif
-	const UCHAR CFG_WPA_EID = WLAN_EID_VENDOR_SPECIFIC;
-#ifndef DISABLE_HOSTAPD_BEACON
-#ifdef HOSTAPD_AUTO_CH_SUPPORT
-	channel = HcGetChannel(pAd);
-	MTWF_DBG(NULL, DBG_CAT_CHN, DBG_CAT_CHN, DBG_LVL_INFO,
-		 "Channel from Auto selection is :%d\n", channel);
-#endif
-#endif
 	BOOLEAN SpectrumMgmt = FALSE;
-	PNET_DEV	net_dev_p;
-	struct wireless_dev *cfg80211_wdev;
+
+#ifdef A_BAND_SUPPORT
+	/* Decide the Capability information field */
+	/* In IEEE Std 802.1h-2003, the spectrum management
+	bit is enabled in the 5 GHz band */
+	if (((wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G) ||
+		(wlan_config_get_ch_band(wdev) == CMD_CH_BAND_6G))
+		&& pAd->CommonCfg.bIEEE80211H == TRUE)
+		SpectrumMgmt = TRUE;
+#endif /* A_BAND_SUPPORT */
+
+	pMbss->CapabilityInfo = CAP_GENERATE(1, 0, (!IS_CIPHER_NONE(wdev->SecConfig.PairwiseCipher)),
+			(pAd->CommonCfg.TxPreamble == Rt802_11PreambleLong ? 0 : 1),
+			pAd->CommonCfg.bUseShortSlotTime, SpectrumMgmt);
+#ifdef DOT11K_RRM_SUPPORT
+	if (IS_RRM_ENABLE(wdev))
+		pMbss->CapabilityInfo |= RRM_CAP_BIT;
+#endif /* DOT11K_RRM_SUPPORT */
+#ifdef UAPSD_SUPPORT
+		if (pMbss->wdev.UapsdInfo.bAPSDCapable == TRUE) {
+			/*
+			QAPs set the APSD subfield to 1 within the Capability
+			Information field when the MIB attribute
+			dot11APSDOptionImplemented is true and set it to 0 otherwise.
+			STAs always set this subfield to 0.
+			*/
+			pMbss->CapabilityInfo |= 0x0800;
+		}
+#endif /* UAPSD_SUPPORT */
+}
+
+VOID CFG80211_UpdateBcnInterval(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon,
+	struct mt_priv_ops_beacon_cfg *pCfg,
+	OUT unsigned char *bss_info_change)
+{
+	struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[mbss_idx].wdev;
+	UINT16 bcn_interval;
 
 	bcn_interval = *(UINT16 *)(pBeacon->beacon_head + 32);
 	if (bcn_interval != pAd->CommonCfg.BeaconPeriod) {
@@ -395,8 +1029,30 @@ static INT CFG80211DRV_UpdateApSettingFromBeacon(
 		wdev->bss_info_argument.bcn_period = bcn_interval;
 		*bss_info_change = TRUE;
 	}
+}
 
-	ssid_ie = cfg80211_find_ie(WLAN_EID_SSID, pBeacon->beacon_head + 36, pBeacon->beacon_head_len - 36);
+VOID CFG80211_UpdateSecurity(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon,
+	struct mt_priv_ops_beacon_cfg *pCfg,
+	OUT unsigned char *bss_info_change)
+{
+	const UCHAR *ext_supp_rates_ie = NULL, *supp_rates_ie = NULL;
+	const UCHAR *wpa_ie = NULL, *rsn_ie = NULL, *rsnx_ie = NULL;
+	UINT8 h2e_only = 0, sae_pk = 0;
+	UINT32 akm_map_org, pairwise_cipher_org, group_cipher_org;
+#ifdef DOT11W_PMF_SUPPORT
+	UINT32 igtk_cipher_org;
+#endif
+	BSS_STRUCT *pMbss = &pAd->ApCfg.MBSSID[mbss_idx];
+	struct wifi_dev *wdev = &pMbss->wdev;
+#ifdef HOSTAPD_HS_R2_SUPPORT
+	const UCHAR *hs2_osen_ie = NULL;
+	PHOTSPOT_CTRL pHSCtrl = &pMbss->HotSpotCtrl;
+#endif
+	struct _SECURITY_CONFIG *sec_cfg = &wdev->SecConfig;
+
 	supp_rates_ie = cfg80211_find_ie(WLAN_EID_SUPP_RATES, pBeacon->beacon_head + 36, pBeacon->beacon_head_len - 36);
 	if (supp_rates_ie != NULL) {
 		int supp_rates_len;
@@ -411,9 +1067,11 @@ static INT CFG80211DRV_UpdateApSettingFromBeacon(
 		}
 	}
 	/* if it doesn't find WPA_IE in tail first 30 bytes. treat it as is not found */
-	wpa_ie = cfg80211_find_ie(CFG_WPA_EID, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	rsn_ie = cfg80211_find_ie(WLAN_EID_RSN, pBeacon->beacon_tail, pBeacon->beacon_tail_len);/* wpa2 case. */
-	rsnx_ie = cfg80211_find_ie(WLAN_EID_RSNX, pBeacon->beacon_tail, pBeacon->beacon_tail_len);/*wpa3 r3*/
+	wpa_ie = cfg80211_find_ie(WLAN_EID_VENDOR_SPECIFIC, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+	/* wpa2 case. */
+	rsn_ie = cfg80211_find_ie(WLAN_EID_RSN, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+	/* wpa3 r3*/
+	rsnx_ie = cfg80211_find_ie(WLAN_EID_RSNX, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
 	if (rsnx_ie != NULL) {
 		if (rsnx_ie[2] & 0x20) {  /*bit5 means h2e*/
 			h2e_only |= 0x2;
@@ -423,6 +1081,7 @@ static INT CFG80211DRV_UpdateApSettingFromBeacon(
 		}
 
 	}
+
 	ext_supp_rates_ie = cfg80211_find_ie(WLAN_EID_EXT_SUPP_RATES, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
 	if (ext_supp_rates_ie != NULL) {
 		int supp_rates_len;
@@ -436,314 +1095,23 @@ static INT CFG80211DRV_UpdateApSettingFromBeacon(
 			}
 		}
 	}
-	CFG80211_SyncBssVHTCap(pAd, wdev, pBeacon);
-	CFG80211_SyncBssHECap(pAd, wdev, pBeacon);
-	ht_cap = cfg80211_find_ie(WLAN_EID_HT_CAPABILITY, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	ht_info = cfg80211_find_ie(CFG_HT_OP_EID, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	if (sec_cfg) {
-		akm_map_org = sec_cfg->AKMMap;
-		pairwise_cipher_org = sec_cfg->PairwiseCipher;
-		group_cipher_org = sec_cfg->GroupCipher;
+
+	if (sec_cfg == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR, "sec_cfg is NULL\n");
+		return;
+	}
+
+	akm_map_org = sec_cfg->AKMMap;
+	pairwise_cipher_org = sec_cfg->PairwiseCipher;
+	group_cipher_org = sec_cfg->GroupCipher;
 #ifdef DOT11W_PMF_SUPPORT
-		igtk_cipher_org = sec_cfg->PmfCfg.igtk_cipher;
+	igtk_cipher_org = sec_cfg->PmfCfg.igtk_cipher;
 #endif
-		if (h2e_only == 0x3)
-			sec_cfg->sae_cap.gen_pwe_method = PWE_HASH_ONLY;
-		else if (h2e_only == 0x2)
-			sec_cfg->sae_cap.gen_pwe_method = PWE_MIXED;
-		else
-			sec_cfg->sae_cap.gen_pwe_method = PWE_LOOPING_ONLY;
-		if (sae_pk)
-			sec_cfg->sae_cap.sae_pk_en = 1;
-		else
-			sec_cfg->sae_cap.sae_pk_en = 0;
+	sec_update_sae_cap(h2e_only, sae_pk, &sec_cfg->sae_cap);
 
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_NOTICE,
-				"hostapd config pwe_method:%d and saepk is :%d\n", sec_cfg->sae_cap.gen_pwe_method, sec_cfg->sae_cap.sae_pk_en);
-	}
-	ext_cap_ies = cfg80211_find_ie(IE_EXT_CAPABILITY, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	if (ext_cap_ies != NULL) {
-		EXT_CAP_INFO_ELEMENT ext_cap;
-		EID_STRUCT *eid = (EID_STRUCT *)ext_cap_ies;
+	/* Privacy */
+	CFG80211_SyncPrivacy(pAd, mbss_idx, pBeacon);
 
-		NdisZeroMemory(&ext_cap, sizeof(EXT_CAP_INFO_ELEMENT));
-		if (eid->Len < sizeof(EXT_CAP_INFO_ELEMENT))
-			NdisMoveMemory(&ext_cap, &eid->Octet[0], eid->Len);
-		else
-			NdisMoveMemory(&ext_cap, &eid->Octet[0], sizeof(EXT_CAP_INFO_ELEMENT));
-
-		if (ext_cap.bcn_prot_en) {
-			sec_cfg->bcn_prot_cfg.desired_bcn_prot_en = 1;
-			ext_cap.bcn_prot_en = 1;
-		} else {
-			sec_cfg->bcn_prot_cfg.desired_bcn_prot_en = 0;
-		}
-	}
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_INFO,
-				"hostapd config Beacon protection:%d\n", sec_cfg->bcn_prot_cfg.desired_bcn_prot_en);
-
-	capa_info = *(UINT16 *)(pBeacon->beacon_head + 34);
-	/*check if it is open mode*/
-	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN,
-		DBG_LVL_NOTICE, "beacon capability info field: %04x\n", capa_info);
-	if (!CAP_IS_PRIVACY_ON(capa_info)) {
-		CLEAR_SEC_AKM(wdev->SecConfig.AKMMap);
-		CLEAR_CIPHER(wdev->SecConfig.PairwiseCipher);
-		CLEAR_CIPHER(wdev->SecConfig.GroupCipher);
-		SET_AKM_OPEN(wdev->SecConfig.AKMMap);
-		SET_CIPHER_NONE(wdev->SecConfig.PairwiseCipher);
-		SET_CIPHER_NONE(wdev->SecConfig.GroupCipher);
-	}
-
-#ifdef HOSTAPD_11K_SUPPORT
-	rrm_caps = cfg80211_find_ie(CFG_RRM_OP_EID, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-#endif
-#ifdef MBO_SUPPORT
-	mbo_caps = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_MBO, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	if (mbo_caps) {
-		EID_STRUCT *eid;
-
-		eid = (EID_STRUCT *)mbo_caps;
-
-		if (pMboCtrl && (eid->Len + 2 <= MBO_IE_MAX_LEN)) {
-			pMboCtrl->bMboEnable = TRUE;
-			NdisMoveMemory(pMboCtrl->MBOIE, mbo_caps, eid->Len + 2);
-			pMboCtrl->MboIELen = eid->Len + 2;
-			if (pMboCtrl->MboIELen == MBO_IE_MAX_LEN) {
-				pMboCtrl->CellularPreference = eid->Octet[6];
-				pMboCtrl->AssocDisallowReason = eid->Octet[9];
-			} else {
-				pMboCtrl->CellularPreference = eid->Octet[6];
-				pMboCtrl->AssocDisallowReason = 0;
-			}
-		}
-	}
-#endif
-#ifdef HOSTAPD_11R_SUPPORT
-	md_ie = cfg80211_find_ie(WLAN_EID_MOBILITY_DOMAIN, pBeacon->beacon_tail, pBeacon->beacon_tail_len); /* WLAN_EID_MOBILITY_DOMAIN=54 */
-#endif
-#ifndef DISABLE_HOSTAPD_BEACON
-#ifdef HOSTAPD_AUTO_CH_SUPPORT
-	dsparam_ie = cfg80211_find_ie(WLAN_EID_DS_PARAMS, pBeacon->beacon_head+36, pBeacon->beacon_head_len-36);
-	ht_operation = cfg80211_find_ie(WLAN_EID_HT_OPERATION, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	vht_operation = cfg80211_find_ie(WLAN_EID_VHT_OPERATION, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-#endif
-#endif
-
-#ifndef HOSTAPD_11K_SUPPORT
-	radio_measurement = 0x1000;
-#endif
-
-#ifdef HOSTAPD_11K_SUPPORT
-	if (rrm_caps != NULL) {
-
-		EID_STRUCT *eid;
-		INT loop;
-		UINT8 bit_nr, bit_lci;
-		PRRM_CONFIG pRrmCfg;
-
-		eid = (EID_STRUCT *)rrm_caps;
-
-		printk("RRM : len %d eid %d octet %d\n", eid->Len, eid->Eid, eid->Octet[0]);
-
-		radio_measurement = 0x1000;
-		pMbss->CapabilityInfo |= RRM_CAP_BIT;
-
-		bit_nr = (eid->Octet[0] >> 1) & 1; /*checking bit position 1:neighbor report */
-		bit_lci = (eid->Octet[1] >> 4) & 1; /*checking LCI */
-
-		printk("bit_nr bit_lci: %d %d\n", bit_nr, bit_lci);
-
-		for (loop = 0; loop < MAX_MBSSID_NUM(pAd); loop++) {
-			pRrmCfg = &pAd->ApCfg.MBSSID[loop].wdev.RrmCfg;
-
-			if (bit_lci)
-				pRrmCfg->bPeerReqLCI = TRUE;
-			pRrmCfg->bDot11kRRMEnable = 1;
-			pRrmCfg->bDot11kRRMEnableSet = 1;
-			pRrmCfg->max_rrm_capabilities.word = 0;
-			pRrmCfg->max_rrm_capabilities.field.NeighborRepCap = 1;
-			pRrmCfg->rrm_capabilities.word = pRrmCfg->max_rrm_capabilities.word;
-		}
-	}
-#endif
-
-#ifdef HOSTAPD_OWE_SUPPORT
-		/*owe trans oui */
-	trans_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_OWE,
-			pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	if (trans_ie != NULL) {
-		EID_STRUCT *eid;
-
-		eid = (EID_STRUCT *)trans_ie;
-		if (eid->Len + 2 <= MAX_LEN_OF_TRANS_IE) {
-			NdisCopyMemory(pMbss->TRANS_IE, trans_ie, eid->Len+2);
-			pMbss->TRANSIE_Len = eid->Len + 2;
-		}
-	}
-#endif
-#ifdef CONFIG_DOT11U_INTERWORKING
-	interworking_ie = cfg80211_find_ie(IE_INTERWORKING, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	if (interworking_ie != NULL) {
-		EID_STRUCT *eid = (EID_STRUCT *)interworking_ie;
-
-		Ret = os_alloc_mem(NULL, &tmp_buf_ptr, eid->Len + 2);
-		if (Ret != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
-				"Not enough memory\n");
-			return FALSE;
-		}
-		NdisMoveMemory(tmp_buf_ptr, interworking_ie, eid->Len + 2);
-
-		OS_SEM_LOCK(&pGasCtrl->IeLock);
-		if (pGasCtrl->InterWorkingIE)
-			os_free_mem(pGasCtrl->InterWorkingIE);
-		pGasCtrl->InterWorkingIE = tmp_buf_ptr;
-		pGasCtrl->InterWorkingIELen = eid->Len + 2;
-#ifdef HOSTAPD_HS_R2_SUPPORT
-		OS_SEM_LOCK(&pHSCtrl->IeLock);
-		pHSCtrl->AccessNetWorkType  = (*(pGasCtrl->InterWorkingIE + 2)) & 0x0F;
-		OS_SEM_UNLOCK(&pHSCtrl->IeLock);
-		if (pGasCtrl->InterWorkingIELen > 3) {
-			pHSCtrl->IsHessid = TRUE;
-
-			if (pGasCtrl->InterWorkingIELen == 7)
-				NdisMoveMemory(pHSCtrl->Hessid, pGasCtrl->InterWorkingIE + 3, MAC_ADDR_LEN);
-			else
-				NdisMoveMemory(pHSCtrl->Hessid, pGasCtrl->InterWorkingIE + 5, MAC_ADDR_LEN);
-		}
-#endif /* HOSTAPD_HS_R2_SUPPORT */
-		OS_SEM_UNLOCK(&pGasCtrl->IeLock);
-	}
-	adv_proto_ie = cfg80211_find_ie(IE_ADVERTISEMENT_PROTO, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	if (adv_proto_ie != NULL) {
-		EID_STRUCT *eid = (EID_STRUCT *)adv_proto_ie;
-
-		Ret = os_alloc_mem(NULL, &tmp_buf_ptr, eid->Len + 2);
-		if (Ret != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
-				"Not enough memory\n");
-			return FALSE;
-		}
-		NdisMoveMemory(tmp_buf_ptr, adv_proto_ie, eid->Len + 2);
-
-		OS_SEM_LOCK(&pGasCtrl->IeLock);
-		if (pGasCtrl->AdvertisementProtoIE)
-			os_free_mem(pGasCtrl->AdvertisementProtoIE);
-		pGasCtrl->AdvertisementProtoIE = tmp_buf_ptr;
-		pGasCtrl->AdvertisementProtoIELen = eid->Len + 2;
-		OS_SEM_UNLOCK(&pGasCtrl->IeLock);
-	}
-	roam_consort_ie = cfg80211_find_ie(IE_ROAMING_CONSORTIUM, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	if (roam_consort_ie != NULL) {
-		EID_STRUCT *eid = (EID_STRUCT *)roam_consort_ie;
-
-		Ret = os_alloc_mem(NULL, &tmp_buf_ptr, eid->Len + 2);
-		if (Ret != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
-				"Not enough memory\n");
-			return FALSE;
-		}
-		NdisMoveMemory(tmp_buf_ptr, roam_consort_ie, eid->Len + 2);
-
-		OS_SEM_LOCK(&pGasCtrl->IeLock);
-		if (pGasCtrl->RoamingConsortiumIE)
-			os_free_mem(pGasCtrl->RoamingConsortiumIE);
-		pGasCtrl->RoamingConsortiumIE = tmp_buf_ptr;
-		pGasCtrl->RoamingConsortiumIELen = eid->Len + 2;
-		OS_SEM_UNLOCK(&pGasCtrl->IeLock);
-	}
-#endif /* CONFIG_DOT11U_INTERWORKING */
-#ifdef HOSTAPD_HS_R2_SUPPORT
-	hs2_indication_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_HS2,
-		pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	if (hs2_indication_ie != NULL) {
-		EID_STRUCT *eid = (EID_STRUCT *)hs2_indication_ie;
-
-		Ret = os_alloc_mem(NULL, &tmp_buf_ptr, eid->Len + 2);
-		if (Ret != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
-				"Not enough memory\n");
-			return FALSE;
-		}
-		NdisMoveMemory(tmp_buf_ptr, hs2_indication_ie, eid->Len + 2);
-
-		OS_SEM_LOCK(&pHSCtrl->IeLock);
-		if (pHSCtrl->HSIndicationIE)
-			os_free_mem(pHSCtrl->HSIndicationIE);
-		pHSCtrl->HSIndicationIE = tmp_buf_ptr;
-		pHSCtrl->HSIndicationIELen = eid->Len + 2;
-		pHSCtrl->HotSpotEnable = 1;
-		hotspot_update_bssflag(pAd, fgHotspotEnable, 1, pHSCtrl);
-		OS_SEM_UNLOCK(&pHSCtrl->IeLock);
-	} else {
-		pHSCtrl->HotSpotEnable = 0;
-		hotspot_update_bssflag(pAd, fgHotspotEnable, 0, pHSCtrl);
-	}
-
-	p2p_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_P2P,
-			pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	if (p2p_ie != NULL) {
-		EID_STRUCT *eid = (EID_STRUCT *)p2p_ie;
-
-		Ret = os_alloc_mem(NULL, &tmp_buf_ptr, eid->Len + 2);
-		if (Ret != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
-				"Not enough memory\n");
-			return FALSE;
-		}
-		NdisMoveMemory(tmp_buf_ptr, p2p_ie, eid->Len + 2);
-
-		OS_SEM_LOCK(&pHSCtrl->IeLock);
-		if (pHSCtrl->P2PIE)
-			os_free_mem(pHSCtrl->P2PIE);
-		pHSCtrl->P2PIE = tmp_buf_ptr;
-		pHSCtrl->P2PIELen = eid->Len + 2;
-		OS_SEM_UNLOCK(&pHSCtrl->IeLock);
-	}
-#endif
-#if defined(HOSTAPD_HS_R2_SUPPORT) || defined(CONFIG_PROXY_ARP)
-	ext_cap_ie = cfg80211_find_ie(IE_EXT_CAPABILITY, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	if (ext_cap_ie != NULL) {
-		EXT_CAP_INFO_ELEMENT ext_cap;
-		EID_STRUCT *eid = (EID_STRUCT *)ext_cap_ie;
-		if (eid->Len < sizeof(EXT_CAP_INFO_ELEMENT))
-			NdisMoveMemory(&ext_cap, &eid->Octet[0], eid->Len);
-		else
-			NdisMoveMemory(&ext_cap, &eid->Octet[0], sizeof(EXT_CAP_INFO_ELEMENT));
-
-#ifdef HOSTAPD_HS_R2_SUPPORT
-		if (ext_cap.wnm_notification)
-			pMbss->WNMCtrl.WNMNotifyEnable = 1;
-		else
-			pMbss->WNMCtrl.WNMNotifyEnable = 0;
-#endif
-		if (ext_cap.proxy_arp) {
-			pMbss->WNMCtrl.ProxyARPEnable = 1;
-			hotspot_update_bssflag(pAd, fgProxyArpEnable, 1, pHSCtrl);
-			hotspot_update_bss_info_to_cr4(pAd, mbss_idx, wdev->bss_info_argument.ucBssIndex);
-		} else {
-			pMbss->WNMCtrl.ProxyARPEnable = 0;
-			hotspot_update_bssflag(pAd, fgProxyArpEnable, 0, pHSCtrl);
-			hotspot_update_bss_info_to_cr4(pAd, mbss_idx, wdev->bss_info_argument.ucBssIndex);
-		}
-#ifdef HOSTAPD_HS_R2_SUPPORT
-		if (ext_cap.BssTransitionManmt)
-			pMbss->WNMCtrl.WNMBTMEnable = 1;
-		else
-			pMbss->WNMCtrl.WNMBTMEnable = 0;
-
-		if (ext_cap.qosmap) {
-			hotspot_update_bssflag(pAd, fgQosMapEnable, 1, pHSCtrl);
-			hotspot_update_bss_info_to_cr4(pAd, mbss_idx, wdev->bss_info_argument.ucBssIndex);
-			pMbss->HotSpotCtrl.QosMapEnable = 1;
-		} else {
-			pMbss->HotSpotCtrl.QosMapEnable = 0;
-			hotspot_update_bssflag(pAd, fgQosMapEnable, 0, pHSCtrl);
-			hotspot_update_bss_info_to_cr4(pAd, mbss_idx, wdev->bss_info_argument.ucBssIndex);
-		}
-#endif
-	}
 #ifdef HOSTAPD_HS_R2_SUPPORT
 	hs2_osen_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WFA, OUI_WFA_HS20_OSEN,
 			pBeacon->beacon_tail, pBeacon->beacon_tail_len);
@@ -755,195 +1123,7 @@ static INT CFG80211DRV_UpdateApSettingFromBeacon(
 		hotspot_update_bss_info_to_cr4(pAd, mbss_idx, wdev->bss_info_argument.ucBssIndex);
 	}
 #endif
-#endif
 
-	/* SSID */
-	if (ssid_ie == NULL) {
-		os_move_mem(pMbss->Ssid, "CFG_Linux_GO", 12);
-		pMbss->SsidLen = 12;
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
-			"CFG: SSID Not Found In Packet\n");
-	} else if (pCfg	&& pCfg->ssid_len && (pCfg->ssid_len <= MAX_LEN_OF_SSID)) {
-		pMbss->SsidLen = pCfg->ssid_len;
-		os_zero_mem(pMbss->Ssid, MAX_LEN_OF_SSID + 1);
-		os_move_mem(pMbss->Ssid, pCfg->ssid, pMbss->SsidLen);
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_DEBUG,
-			"\nCFG : SSID: %s, %d\n", pMbss->Ssid, pMbss->SsidLen);
-		if (pCfg->hidden_ssid > 0 && pCfg->hidden_ssid < 3) {
-			pMbss->bHideSsid = TRUE;
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_DEBUG,
-				"80211> [Hidden] SSID: %s, %d, (hidden_ssid = %d, ssid_len = %ld)\n",
-				pMbss->Ssid, pMbss->SsidLen, pCfg->hidden_ssid, pCfg->ssid_len);
-		} else
-			pMbss->bHideSsid = FALSE;
-	}
-#ifdef DISABLE_HOSTAPD_BEACON
-	else {
-		UCHAR ssid_len = *(ssid_ie+1);
-
-		if (ssid_len > MAX_LEN_OF_SSID) {
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
-				"cfg80211 ops get too long SSID!\n");
-			return FALSE;
-		}
-		if (ssid_len != 0) {
-			if (MlmeValidateSSID((unsigned char *)(ssid_ie+2), ssid_len) == FALSE)
-				pMbss->bHideSsid = TRUE;
-			else {
-				os_zero_mem(pMbss->Ssid, MAX_LEN_OF_SSID + 1);
-				os_move_mem(pMbss->Ssid, (void *)ssid_ie+2, ssid_len);
-				pMbss->SsidLen = ssid_len;
-				/* update cfg80211 wdev ssid */
-				net_dev_p = wdev->if_dev;
-				cfg80211_wdev = net_dev_p->ieee80211_ptr;
-#if defined(CFG_CFG80211_VERSION)
-#if (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
-				os_zero_mem(cfg80211_wdev->u.ap.ssid, MAX_LEN_OF_SSID);
-				os_move_mem(cfg80211_wdev->u.ap.ssid, (void *)ssid_ie+2, ssid_len);
-				cfg80211_wdev->u.ap.ssid_len = ssid_len;
-#else /* (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION) */
-				os_zero_mem(cfg80211_wdev->ssid, MAX_LEN_OF_SSID);
-				os_move_mem(cfg80211_wdev->ssid, (void *)ssid_ie+2, ssid_len);
-				cfg80211_wdev->ssid_len = ssid_len;
-#endif /* (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION) */
-#else /* defined (CFG_CFG80211_VERSION) */
-#if (KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE)
-				os_zero_mem(cfg80211_wdev->u.ap.ssid, MAX_LEN_OF_SSID);
-				os_move_mem(cfg80211_wdev->u.ap.ssid, (void *)ssid_ie+2, ssid_len);
-				cfg80211_wdev->u.ap.ssid_len = ssid_len;
-#else /* (KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE) */
-				os_zero_mem(cfg80211_wdev->ssid, MAX_LEN_OF_SSID);
-				os_move_mem(cfg80211_wdev->ssid, (void *)ssid_ie+2, ssid_len);
-				cfg80211_wdev->ssid_len = ssid_len;
-#endif /* (KERNEL_VERSION(6, 1, 0) <= LINUX_VERSION_CODE) */
-#endif /* defined (CFG_CFG80211_VERSION) */
-				pMbss->bHideSsid = FALSE;
-			}
-		} else
-			pMbss->bHideSsid = TRUE;
-
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_DEBUG,
-			"\nCFG : SSID: %s, %d\n", pMbss->Ssid, pMbss->SsidLen);
-	}
-	wsc_ie = (UCHAR *)cfg80211_find_vendor_ie(OUI_WPAWME, OUI_WPAWME_WPS,
-			pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	wdev->WscIEBeacon.ValueLen = 0;
-	wdev->WscIEProbeResp.ValueLen = 0;
-#if defined(WSC_INCLUDED)
-	wdev->wps_triggered = 0;
-#endif
-	if (wsc_ie != NULL) {
-#if defined(HOSTAPD_MAP_SUPPORT) || defined(MTK_HOSTAPD_SUPPORT)
-		if ((IS_MAP_ENABLE(pAd)) && (wdev) &&
-		(wdev->MAPCfg.DevOwnRole & BIT(MAP_ROLE_BACKHAUL_BSS)) &&
-		(!(wdev->MAPCfg.DevOwnRole & BIT(MAP_ROLE_FRONTHAUL_BSS)))) {
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_DEBUG,
-				"Strictly BH BSS: %s, donot BC WPS cap\n", pMbss->Ssid);
-		} else
-#endif
-		{
-			EID_STRUCT *eid;
-
-			eid = (EID_STRUCT *)wsc_ie;
-
-			if (eid->Len + 2 <= 500) {
-#if defined(WSC_INCLUDED)
-				USHORT i;
-				PWSC_IE wsc_tlv = NULL;
-#endif
-				NdisCopyMemory(wdev->WscIEBeacon.Value, wsc_ie, eid->Len+2);
-				wdev->WscIEBeacon.ValueLen = eid->Len + 2;
-				NdisCopyMemory(wdev->WscIEProbeResp.Value, wsc_ie, eid->Len + 2);
-				wdev->WscIEProbeResp.ValueLen = eid->Len + 2;
-#if defined(WSC_INCLUDED)
-				for (i = 6; i < eid->Len + 2; i += be2cpu16(wsc_tlv->Length) + 4) {
-					wsc_tlv = (PWSC_IE) &wsc_ie[i];
-					switch (be2cpu16(wsc_tlv->Type)) {
-					case WSC_ID_SEL_REGISTRAR:
-						wdev->wps_triggered = wsc_tlv->Data[0];
-						break;
-					}
-				}
-#endif
-			}
-		}
-	}
-#ifdef HOSTAPD_11R_SUPPORT
-	if (md_ie != NULL) {
-		PFT_CFG pFtCfg = &pAd->ApCfg.MBSSID[mbss_idx].wdev.FtCfg;
-		pFtCfg->FtCapFlag.Dot11rFtEnable = TRUE;
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO, "FT is enable in driver\n");
-		NdisCopyMemory(pFtCfg->FtMdId, md_ie+2, FT_MDID_LEN);
-		pFtCfg->FtCapFlag.FtOverDs = (0x01)&(*(md_ie + 4));
-		pFtCfg->FtCapFlag.RsrReqCap = (0x02)&(*(md_ie + 4));
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
-				"MDID::%x %x FToverDS:%d RsrCap:%d\n",
-				pFtCfg->FtMdId[0], pFtCfg->FtMdId[1],
-				pFtCfg->FtCapFlag.FtOverDs, pFtCfg->FtCapFlag.RsrReqCap);
-	} else
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR, "MDIE is NULL\n");
-
-#endif /* HOSTAPD_11R_SUPPORT */
-#endif
-
-#ifndef DISABLE_HOSTAPD_BEACON
-#ifdef HOSTAPD_AUTO_CH_SUPPORT
-	if (dsparam_ie != NULL) {
-		pEid = (PEID_STRUCT)dsparam_ie;
-		*pEid->Octet = channel;
-	}
-
-	if (ht_operation != NULL) {
-		pEid = (PEID_STRUCT)ht_operation;
-		phtinfo = (PADD_HT_INFO_IE)pEid->Octet;
-		phtinfo->ControlChan = channel;
-		phtinfo->AddHtInfo.RecomWidth = wlan_operate_get_ht_bw(&pMbss->wdev);
-		/* phtinfo->AddHtInfo.ExtChanOffset = 3; */
-		phtinfo->AddHtInfo.ExtChanOffset = HcGetExtCha(pAd, channel);
-	}
-	if (vht_operation != NULL) {
-		UCHAR bw = pAd->CommonCfg.vht_bw;
-		UCHAR ch_band = wlan_config_get_ch_band(wdev);
-		UCHAR cent_ch = vht_cent_ch_freq(channel, bw, ch_band);
-		pEid = (PEID_STRUCT)vht_operation;
-		vhtinfo = (VHT_OP_IE *)pEid->Octet;
-
-		switch (bw) {
-		case  VHT_BW_2040:
-			vhtinfo->vht_op_info.ch_width = 0;
-			vhtinfo->vht_op_info.center_freq_1 = 0;
-			vhtinfo->vht_op_info.center_freq_2 = 0;
-			break;
-
-		case VHT_BW_80:
-			vhtinfo->vht_op_info.ch_width = 1;
-			vhtinfo->vht_op_info.center_freq_1 = cent_ch;
-			vhtinfo->vht_op_info.center_freq_2 = 0;
-			break;
-
-		case VHT_BW_160:
-			vhtinfo->vht_op_info.ch_width = 2;
-			vhtinfo->vht_op_info.center_freq_1 = cent_ch;
-			vhtinfo->vht_op_info.center_freq_2 = pAd->CommonCfg.vht_cent_ch2;
-			break;
-
-		case VHT_BW_8080:
-
-			vhtinfo->vht_op_info.ch_width = 3;
-			vhtinfo->vht_op_info.center_freq_1 = cent_ch;
-			vhtinfo->vht_op_info.center_freq_2 = pAd->CommonCfg.vht_cent_ch2;
-			break;
-		}
-	}
-
-#endif
-#endif
-
-	if (pAd->CommonCfg.wifi_cert) {
-		/* WMM EDCA Parameter */
-		CFG80211_SyncBssWmmCap(pAd, mbss_idx, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
-	}
-	CFG80211_SyncBssUAPSDCap(pAd, mbss_idx, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
 	if (pCfg) {
 		if (pCfg->privacy) {
 			/* Security */
@@ -1038,13 +1218,13 @@ static INT CFG80211DRV_UpdateApSettingFromBeacon(
 	APPMFInit(pAd, wdev);
 #endif /* DOT11W_PMF_SUPPORT */
 
-	if (sec_cfg && (akm_map_org != sec_cfg->AKMMap ||
+	if (akm_map_org != sec_cfg->AKMMap ||
 		pairwise_cipher_org != sec_cfg->PairwiseCipher ||
 		group_cipher_org != sec_cfg->GroupCipher ||
 #ifdef DOT11W_PMF_SUPPORT
 		igtk_cipher_org != sec_cfg->PmfCfg.igtk_cipher
 #endif
-	)) {
+	) {
 		*bss_info_change = TRUE;
 
 #if defined(DOT11W_PMF_SUPPORT)
@@ -1061,37 +1241,9 @@ static INT CFG80211DRV_UpdateApSettingFromBeacon(
 #endif
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
-			"security(akm,pcipher,gcipher) does not change %08x,%08x,%08x\n",
+			"security(akm,pcipher,gcipher) does not change 0x%08x, 0x%08x, 0x%08x\n",
 			akm_map_org, pairwise_cipher_org, group_cipher_org);
 	}
-#ifdef A_BAND_SUPPORT
-		/* Decide the Capability information field */
-		/* In IEEE Std 802.1h-2003, the spectrum management
-		bit is enabled in the 5 GHz band */
-		if (((wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G) ||
-			(wlan_config_get_ch_band(wdev) == CMD_CH_BAND_6G))
-			&& pAd->CommonCfg.bIEEE80211H == TRUE)
-			SpectrumMgmt = TRUE;
-#endif /* A_BAND_SUPPORT */
-
-	pMbss->CapabilityInfo =	CAP_GENERATE(1, 0, (!IS_CIPHER_NONE(wdev->SecConfig.PairwiseCipher)),
-					(pAd->CommonCfg.TxPreamble == Rt802_11PreambleLong ? 0 : 1),
-					pAd->CommonCfg.bUseShortSlotTime, SpectrumMgmt);
-#ifdef DOT11K_RRM_SUPPORT
-	if (IS_RRM_ENABLE(wdev))
-		pMbss->CapabilityInfo |= RRM_CAP_BIT;
-#endif /* DOT11K_RRM_SUPPORT */
-#ifdef UAPSD_SUPPORT
-		if (pMbss->wdev.UapsdInfo.bAPSDCapable == TRUE) {
-			/*
-				QAPs set the APSD subfield to 1 within the Capability
-				Information field when the MIB attribute
-				dot11APSDOptionImplemented is true and set it to 0 otherwise.
-				STAs always set this subfield to 0.
-			*/
-			pMbss->CapabilityInfo |= 0x0800;
-		}
-#endif /* UAPSD_SUPPORT */
 
 #ifndef RT_CFG80211_SUPPORT
 	/* Disable Driver-Internal Rekey */
@@ -1111,13 +1263,29 @@ static INT CFG80211DRV_UpdateApSettingFromBeacon(
 		pAd, wdev, pBeacon->beacon_tail, pBeacon->beacon_tail_len) == TRUE)
 		cfg80211_ap_parse_rsn_ie(pAd,
 			&wdev->SecConfig_ext,
-			wdev->SecConfig.rsneo_content,
+			wdev->rsneo_content,
+			FALSE, TRUE);
+	if (CFG80211_handle_rsne_override_2(
+		pAd, wdev, pBeacon->beacon_tail, pBeacon->beacon_tail_len) == TRUE)
+		cfg80211_ap_parse_rsn_ie(pAd,
+			&wdev->SecConfig_ext,
+			wdev->rsneo2_content,
 			FALSE, TRUE);
 
-	CFG80211_handle_rsnxe_override(pAd, wdev, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
+	CFG80211_handle_rsnxe_override(
+		pAd, wdev, h2e_only, pBeacon->beacon_tail, pBeacon->beacon_tail_len);
 #endif /* CFG_RSNO_SUPPORT */
+}
 
 #ifdef ANDLINK_V4_0
+VOID CFG80211_SyncAndlinkV4(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon)
+{
+	BSS_STRUCT *pMbss = &pAd->ApCfg.MBSSID[mbss_idx];
+	struct wifi_dev *wdev = &pMbss->wdev;
+
 	if (pAd->CommonCfg.andlink_enable) {
 		struct andlink_wifi_ch_info wifi_ch_info;
 		/*security mode*/
@@ -1131,7 +1299,74 @@ static INT CFG80211DRV_UpdateApSettingFromBeacon(
 		/*send wireless event*/
 		andlink_send_wifi_change_event(pAd, wdev, &wifi_ch_info);
 	}
+}
 #endif/*ANDLINK_V4_0*/
+
+static INT CFG80211DRV_UpdateApSettingFromBeacon(
+	PRTMP_ADAPTER pAd,
+	UINT mbss_idx,
+	struct mt_priv_ops_beacon *pBeacon,
+	struct mt_priv_ops_beacon_cfg *pCfg,
+	OUT unsigned char *bss_info_change)
+{
+	CFG80211_UpdateBcnInterval(pAd, mbss_idx, pBeacon, pCfg, bss_info_change);
+	CFG80211_SyncBssVHTCap(pAd, mbss_idx, pBeacon);
+	CFG80211_SyncBssHECap(pAd, mbss_idx, pBeacon);
+	CFG80211_SyncBssHTCap(pAd, mbss_idx, pBeacon);
+	CFG80211_SyncBssHTOp(pAd, mbss_idx, pBeacon);
+#ifdef MBO_SUPPORT
+	CFG80211_SyncWFAMbo(pAd, mbss_idx, pBeacon);
+#endif
+
+#ifdef HOSTAPD_OWE_SUPPORT
+	CFG80211_SyncWFAOwe(pAd, mbss_idx, pBeacon);
+#endif
+#ifdef CONFIG_DOT11U_INTERWORKING
+	CFG80211_SyncInterworking(pAd, mbss_idx, pBeacon);
+	CFG80211_SyncAdvProto(pAd, mbss_idx, pBeacon);
+	CFG80211_SyncRoamingConsortium(pAd, mbss_idx, pBeacon);
+#endif /* CONFIG_DOT11U_INTERWORKING */
+#ifdef HOSTAPD_HS_R2_SUPPORT
+	CFG80211_SyncWfaHs2(pAd, mbss_idx, pBeacon);
+	CFG80211_SyncWfaP2p(pAd, mbss_idx, pBeacon);
+#endif
+	/* sec_cfg related / HS R2 related */
+	CFG80211_SyncCapability(pAd, mbss_idx, pBeacon);
+	CFG80211_SyncSsid(pAd, mbss_idx, pBeacon, pCfg);
+#ifdef DISABLE_HOSTAPD_BEACON
+	/* WPS related */
+	CFG80211_SyncWpaWmeWps(pAd, mbss_idx, pBeacon);
+#ifdef HOSTAPD_11R_SUPPORT
+	CFG80211_SyncMobilityDomain(pAd, mbss_idx, pBeacon);
+#endif /* HOSTAPD_11R_SUPPORT */
+#endif /* DISABLE_HOSTAPD_BEACON */
+
+#ifndef DISABLE_HOSTAPD_BEACON
+#ifdef HOSTAPD_AUTO_CH_SUPPORT
+	CFG80211_SyncDsParam(pAd, mbss_idx, pBeacon);
+	CFG80211_SyncHtOp(pAd, mbss_idx, pBeacon);
+	CFG80211_SyncVhtOp(pAd, mbss_idx, pBeacon);
+#endif
+#endif
+
+	if (pAd->CommonCfg.wifi_cert) {
+		/* WMM EDCA Parameter */
+		CFG80211_SyncBssWmmCap(pAd, mbss_idx, pBeacon);
+	}
+	CFG80211_SyncBssUAPSDCap(pAd, mbss_idx, pBeacon);
+	/* SEC related update */
+	CFG80211_UpdateSecurity(pAd, mbss_idx, pBeacon, pCfg, bss_info_change);
+	/* Cap Info update after SEC updated */
+	CFG80211_SyncMbssCapInfo(pAd, mbss_idx, pBeacon);
+#ifdef HOSTAPD_11K_SUPPORT
+	/* Cap Info update */
+	CFG80211_SyncWFARrm(pAd, mbss_idx, pBeacon);
+#endif
+
+#ifdef ANDLINK_V4_0
+	CFG80211_SyncAndlinkV4(pAd, mbss_idx, pBeacon);
+#endif/*ANDLINK_V4_0*/
+
 	return TRUE;
 }
 
@@ -1159,7 +1394,6 @@ VOID CFG80211_UpdateBeacon(
 #endif
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	UCHAR tx_hw_hdr_len = cap->tx_hw_hdr_len;
-	UINT8 TXWISize = cap->TXWISize;
 #ifdef BCN_V2_SUPPORT	/* add bcn v2 support , 1.5k beacon support */
 	UINT8 max_v2_bcn_num = cap->max_v2_bcn_num;
 #endif
@@ -1175,15 +1409,8 @@ VOID CFG80211_UpdateBeacon(
 
 	OS_SEM_LOCK(&pbcn_buf->BcnContentLock);
 	tmac_info = (UCHAR *)GET_OS_PKT_DATAPTR(pMbss->wdev.bcn_buf.BeaconPkt);
-#ifdef MT_MAC
 
-	if (IS_HIF_TYPE(pAd, HIF_MT))
-		pBeaconFrame = (UCHAR *)(tmac_info + tx_hw_hdr_len);
-	else
-#endif /* MT_MAC */
-	{
-		pBeaconFrame = (UCHAR *)(tmac_info + TXWISize);
-	}
+	pBeaconFrame = (UCHAR *)(tmac_info + tx_hw_hdr_len);
 
 	if (isAllUpdate) { /* Invoke From CFG80211 OPS For setting Beacon buffer */
 		/* 1. Update the Buf before TIM IE */
@@ -1306,14 +1533,14 @@ BOOLEAN asic_sync_update_11v_mbssid_info(struct _RTMP_ADAPTER *pAd)
 }
 #endif /* DOT11V_MBSSID_SUPPORT */
 
-BOOLEAN CFG80211DRV_OpsBeaconSet(VOID *pAdOrg, VOID *pData, VOID *pCfg)
+BOOLEAN CFG80211DRV_OpsBeaconSet(
+	struct _RTMP_ADAPTER *pAd,
+	struct mt_priv_ops_beacon *pBeacon,
+	struct mt_priv_ops_beacon_cfg *pBcnCfg)
 {
-	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)pAdOrg;
 #ifdef DOT11V_MBSSID_SUPPORT
 	BOOLEAN bMakeBeacon = FALSE;
 #endif /* DOT11V_MBSSID_SUPPORT */
-	struct CMD_RTPRIV_IOCTL_80211_BEACON *pBeacon = (struct CMD_RTPRIV_IOCTL_80211_BEACON *)pData;
-	struct CMD_RTPRIV_IOCTL_80211_BEACON_CFG *pBcnCfg = (struct CMD_RTPRIV_IOCTL_80211_BEACON_CFG *)pCfg;
 	UINT apidx = pBeacon->apidx;
 	BSS_STRUCT *pMbss = &pAd->ApCfg.MBSSID[apidx];
 	struct wifi_dev *wdev = &pMbss->wdev;
@@ -1461,26 +1688,25 @@ BOOLEAN CFG80211DRV_SetQosParam(VOID *pAdOrg, VOID *pData, INT apindex)
 extern struct wifi_dev_ops ap_wdev_ops;
 extern struct wifi_dev_ops go_wdev_ops;
 
-BOOLEAN CFG80211DRV_OpsBeaconAdd(VOID *pAdOrg, VOID *pData, VOID *pCfg)
+BOOLEAN CFG80211DRV_OpsBeaconAdd(
+	struct _RTMP_ADAPTER *pAd,
+	struct mt_priv_ops_beacon *pBeacon,
+	struct mt_priv_ops_beacon_cfg *pBcnCfg)
 {
-	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)pAdOrg;
 	BOOLEAN bss_info_change = FALSE;
 	UINT16 tr_tb_idx;
 	PNET_DEV pNetDev;
 #ifdef DOT11V_MBSSID_SUPPORT
 	BOOLEAN bMakeBeacon = FALSE;
 #endif /* DOT11V_MBSSID_SUPPORT */
-	struct CMD_RTPRIV_IOCTL_80211_BEACON *pBeacon =  (struct CMD_RTPRIV_IOCTL_80211_BEACON *)pData;
-	struct CMD_RTPRIV_IOCTL_80211_BEACON_CFG *pBcnCfg =  (struct CMD_RTPRIV_IOCTL_80211_BEACON_CFG *)pCfg;
 	UINT apidx = pBeacon->apidx;
 	BSS_STRUCT *pMbss = &pAd->ApCfg.MBSSID[apidx];
 	struct wifi_dev *wdev = &pMbss->wdev;
 	BCN_BUF_STRUCT *bcn_buf = &wdev->bcn_buf;
+
 	tr_tb_idx = wdev->tr_tb_idx;
 	pNetDev = pBeacon->pNetDev;
-#ifdef RT_CFG80211_SUPPORT
 	wdev->Hostapd = Hostapd_CFG;
-#endif
 	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_AP, DBG_LVL_NOTICE, "80211> ==>\n");
 
 	if (IsHcRadioCurStatOffByWdev(wdev)) {
@@ -1548,6 +1774,9 @@ BOOLEAN CFG80211DRV_OpsBeaconAdd(VOID *pAdOrg, VOID *pData, VOID *pCfg)
 	asic_sync_update_11v_mbssid_info(pAd);
 #endif /* DOT11V_MBSSID_SUPPORT */
 
+	/* update ACL rules here */
+	ApUpdateAccessControlList(pAd, apidx);
+
 	if (wdev->cfg80211_bcn_rate) {
 		UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_DISABLE_TX));
 		UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_ENABLE_TX));
@@ -1569,23 +1798,23 @@ BOOLEAN CFG80211DRV_ApKeyDel(
 	CMD_RTPRIV_IOCTL_80211_KEY *pKeyInfo;
 	MAC_TABLE_ENTRY *pEntry;
 	struct _ASIC_SEC_INFO *info = NULL;
+	INT apidx;
+	BSS_STRUCT *pMbss;
+	struct wifi_dev *pWdev;
 
 	pKeyInfo = (CMD_RTPRIV_IOCTL_80211_KEY *)pData;
+	apidx = CFG80211_FindMbssApIdxByNetDevice(pAd, pKeyInfo->pNetDev);
+	if (apidx == WDEV_NOT_FOUND) {
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
+			"failed - [ERROR] can't find wdev in driver MBSS.\n");
+		return FALSE;
+	}
+	pMbss = &pAd->ApCfg.MBSSID[apidx];
+	pWdev  = &pMbss->wdev;
 
-	if (pKeyInfo->bPairwise == FALSE)
-	{
+	if (pKeyInfo->bPairwise == FALSE) {
 		UINT Wcid = 0;
-		INT apidx = CFG80211_FindMbssApIdxByNetDevice(pAd, pKeyInfo->pNetDev);
-		BSS_STRUCT *pMbss;
-		struct wifi_dev *pWdev;
 
-		if (apidx == WDEV_NOT_FOUND) {
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
-				"failed - [ERROR] can't find wdev in driver MBSS.\n");
-			return FALSE;
-		}
-		pMbss = &pAd->ApCfg.MBSSID[apidx];
-		pWdev  = &pMbss->wdev;
 		GET_GroupKey_WCID(pWdev, Wcid);
 		/* Set key material to Asic */
 		os_alloc_mem(NULL, (UCHAR **)&info, sizeof(ASIC_SEC_INFO));
@@ -1597,6 +1826,7 @@ BOOLEAN CFG80211DRV_ApKeyDel(
 			os_zero_mem(info, sizeof(ASIC_SEC_INFO));
 			info->Operation = SEC_ASIC_REMOVE_GROUP_KEY;
 			info->Wcid = Wcid;
+			info->BssIndex = pWdev->bss_info_argument.ucBssIndex;
 			/* Set key material to Asic */
 			HW_ADDREMOVE_KEYTABLE(pAd, info);
 			os_free_mem(info);
@@ -1615,12 +1845,11 @@ BOOLEAN CFG80211DRV_ApKeyDel(
 			os_zero_mem(info, sizeof(ASIC_SEC_INFO));
 			info->Operation = SEC_ASIC_REMOVE_PAIRWISE_KEY;
 			info->Wcid = pEntry->wcid;
-			/* Set key material to Asic */
-
+			info->BssIndex = pWdev->bss_info_argument.ucBssIndex;
 			/* clear the cipher flag to prevent Rx ICV Error log flooding */
 			if (!IS_CIPHER_NONE(pEntry->SecConfig.PairwiseCipher))
 				SET_CIPHER_NONE(pEntry->SecConfig.PairwiseCipher);
-
+			/* Set key material to Asic */
 			HW_ADDREMOVE_KEYTABLE(pAd, info);
 			os_free_mem(info);
 		}
@@ -1639,7 +1868,8 @@ VOID CFG80211DRV_RtsThresholdAdd(
 	if ((threshold > 0) && (threshold <= MAX_RTS_THRESHOLD))
 		len_thld = (UINT32)threshold;
 	wlan_operate_set_rts_len_thld(wdev, len_thld);
-	MTWF_PRINT("%s =====>threshold %d\n", __func__, len_thld);
+	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_AP, DBG_LVL_INFO,
+		"=====>threshold %d\n", len_thld);
 }
 
 
@@ -1653,7 +1883,8 @@ VOID CFG80211DRV_FragThresholdAdd(
 	else if (threshold % 2 == 1)
 		threshold -= 1;
 	wlan_operate_set_frag_thld(wdev, threshold);
-	MTWF_PRINT("%s =====>operate: frag_thld=%d\n", __func__, threshold);
+	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_AP, DBG_LVL_INFO,
+		"=====>operate: frag_thld=%d\n", threshold);
 }
 
 #ifdef ACK_CTS_TIMEOUT_SUPPORT
@@ -1662,15 +1893,19 @@ BOOLEAN CFG80211DRV_AckThresholdAdd(
 	struct wifi_dev	*wdev,
 	UINT threshold)
 {
-	UINT32 len_thld = MAX_ACK_THRESHOLD;
+	UINT32 bTimeout = 0;
 	UCHAR band_idx = 0;
 	PRTMP_ADAPTER pAd = NULL;
+	UINT32 bCckCCAtout = 0, bCckMDRDYtout = 0;
+	UINT32 bOfdmCCAtout = 0, bOfdmMDRDYtout = 0;
+	UINT32 bOfdmaCCAtout = 0, bOfdmaMDRDYtout = 0;
+	UINT32 bCCKTimeout = 0, bOFDMTimeout = 0, bOFDMATimeout = 0;
 
 	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_INFO,
 			"threshold = %d\n", threshold);
 
 	if ((threshold > 0) && (threshold <= MAX_ACK_THRESHOLD)) {
-		len_thld = (UINT32)threshold;
+		bTimeout = (UINT32)threshold;
 
 		pAd = (PRTMP_ADAPTER)pAdOrg;
 		if (NULL == wdev || NULL == pAd) {
@@ -1681,12 +1916,48 @@ BOOLEAN CFG80211DRV_AckThresholdAdd(
 
 		band_idx = HcGetBandByWdev(wdev);
 
-		if (FALSE == set_ack_timeout_mode_byband(pAd,
-			threshold, band_idx, ACK_ALL_TIME_OUT)) {
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-				"SET CTS/ACK Timeout Fail!!\n");
+		bCckCCAtout = (DEFAULT_TMAC_CDTR_VALUE >> 16) + bTimeout;
+		bCckMDRDYtout = (DEFAULT_TMAC_CDTR_VALUE & MAX_ACK_TIMEOUT) + bTimeout;
+		bOfdmCCAtout = (DEFAULT_TMAC_ODTR_VALUE >> 16) + bTimeout;
+		bOfdmMDRDYtout = (DEFAULT_TMAC_ODTR_VALUE & MAX_ACK_TIMEOUT) + bTimeout;
+		bOfdmaCCAtout = (DEFAULT_TMAC_OMDTR_VALUE >> 16) + bTimeout;
+		bOfdmaMDRDYtout = (DEFAULT_TMAC_OMDTR_VALUE & MAX_ACK_TIMEOUT) + bTimeout;
+
+		if ((bCckCCAtout <= 0 || bCckCCAtout > MAX_ACK_TIMEOUT)
+			|| (bCckMDRDYtout <= 0 || bCckMDRDYtout > MAX_ACK_TIMEOUT)
+			|| (bOfdmCCAtout <= 0 || bOfdmCCAtout > MAX_ACK_TIMEOUT)
+			|| (bOfdmMDRDYtout <= 0 || bOfdmMDRDYtout > MAX_ACK_TIMEOUT)
+			|| (bOfdmaCCAtout <= 0 || bOfdmaCCAtout > MAX_ACK_TIMEOUT)
+			|| (bOfdmaMDRDYtout <= 0 || bOfdmaMDRDYtout > MAX_ACK_TIMEOUT)) {
+			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+				"CTS/ACK Timeout Range should between [0xFFFF:0)!!\n");
 			return FALSE;
 		}
+
+		bCCKTimeout = DEFAULT_TMAC_CDTR_VALUE;
+		bCCKTimeout += (bTimeout << 16) | bTimeout;
+		if (set_ack_timeout_mode_byband(pAd, bCCKTimeout, band_idx, CCK_TIME_OUT) == FALSE) {
+			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+				"SET CTS/ACK CCK Timeout Fail!!\n");
+			return FALSE;
+		}
+
+		bOFDMTimeout = DEFAULT_TMAC_ODTR_VALUE;
+		bOFDMTimeout += (bTimeout << 16) | bTimeout;
+		if (set_ack_timeout_mode_byband(pAd, bOFDMTimeout, band_idx, OFDM_TIME_OUT) == FALSE) {
+			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+				"SET CTS/ACK OFDM Timeout Fail!!\n");
+			return FALSE;
+		}
+
+		bOFDMATimeout = DEFAULT_TMAC_OMDTR_VALUE;
+		bOFDMATimeout += (bTimeout << 16) | bTimeout;
+		if (set_ack_timeout_mode_byband(pAd, bOFDMATimeout, band_idx, OFDMA_TIME_OUT) == FALSE) {
+			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+				"SET CTS/ACK OFDMA Timeout Fail!!\n");
+			return FALSE;
+		}
+
 		return TRUE;
 	} else {
 		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
@@ -1698,36 +1969,36 @@ BOOLEAN CFG80211DRV_AckThresholdAdd(
 #endif/*ACK_CTS_TIMEOUT_SUPPORT*/
 
 BOOLEAN CFG80211DRV_ApKeyAdd(
-	VOID *pAdOrg,
-	VOID *pData)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *pWdev,
+	struct __CMD_RTPRIV_IOCTL_80211_KEY *pKeyInfo)
 {
 #ifdef CONFIG_AP_SUPPORT
-	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)pAdOrg;
-	CMD_RTPRIV_IOCTL_80211_KEY *pKeyInfo;
 	MAC_TABLE_ENTRY *pEntry = NULL;
-	INT apidx;
+	UINT apidx;
 	BSS_STRUCT *pMbss;
-	struct wifi_dev *pWdev;
 #ifdef CONFIG_VLAN_GTK_SUPPORT
 	PNET_DEV net_dev;
 #endif
 	struct _STA_TR_ENTRY *tr_entry = NULL;
 
-	pKeyInfo = (CMD_RTPRIV_IOCTL_80211_KEY *)pData;
-	/* UINT Wcid = 0; */
-	apidx = CFG80211_FindMbssApIdxByNetDevice(pAd, pKeyInfo->pNetDev);
-	if (apidx == WDEV_NOT_FOUND) {
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
-			"failed - [ERROR]can't find wdev in driver MBSS.\n");
+	if (!pAd || !pWdev || !pKeyInfo)
 		return FALSE;
-	}
+
+	if (pWdev->wdev_type == WDEV_TYPE_AP) {
+		apidx = pWdev->func_idx;
+		if (pWdev->func_idx >= MAX_BEACON_NUM) {
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_WARN,
+				"invalid ioctl_if %d\n", pWdev->func_idx);
+			return FALSE;
+		}
+	} else
+		return FALSE;
 	pMbss = &pAd->ApCfg.MBSSID[apidx];
-	pWdev = &pMbss->wdev;
-
 	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO, "=====>\n");
-	pKeyInfo = (CMD_RTPRIV_IOCTL_80211_KEY *)pData;
 
-	if (pKeyInfo->KeyType == RT_CMD_80211_KEY_WEP40 || pKeyInfo->KeyType == RT_CMD_80211_KEY_WEP104) {
+	if (pKeyInfo->KeyType == RT_CMD_80211_KEY_WEP40
+		|| pKeyInfo->KeyType == RT_CMD_80211_KEY_WEP104) {
 		SET_CIPHER_WEP(pWdev->SecConfig.PairwiseCipher);
 		SET_CIPHER_WEP(pWdev->SecConfig.GroupCipher);
 		{
@@ -1770,7 +2041,7 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 					info->Operation = SEC_ASIC_ADD_GROUP_KEY;
 					info->Direction = SEC_ASIC_KEY_TX;
 					info->Wcid = Wcid;
-					info->BssIndex = apidx;
+					info->BssIndex = pWdev->bss_info_argument.ucBssIndex;
 					info->Cipher = pWdev->SecConfig.GroupCipher;
 					info->KeyIdx = pKeyInfo->KeyId;
 					os_move_mem(&info->PeerAddr[0], BROADCAST_ADDR, MAC_ADDR_LEN);
@@ -1784,8 +2055,14 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 					os_free_mem(info);
 				}
 			} else {
-				if (strlen(pKeyInfo->MAC) != 0)
+				if (!MAC_ADDR_EQUAL(pKeyInfo->MAC, ZERO_MAC_ADDR)) {
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
+					pEntry = MacTableLookupForTx(pAd, pKeyInfo->MAC, pWdev);
+#else
 					pEntry = MacTableLookup(pAd, pKeyInfo->MAC);
+#endif /* CFG_CFG80211_VERSION */
+
+				}
 
 				if (pEntry) {
 					struct _ASIC_SEC_INFO *info = NULL;
@@ -1799,7 +2076,7 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 						info->Operation = SEC_ASIC_ADD_PAIRWISE_KEY;
 						info->Direction = SEC_ASIC_KEY_BOTH;
 						info->Wcid = pEntry->wcid;
-						info->BssIndex = pEntry->func_tb_idx;
+						info->BssIndex = pWdev->bss_info_argument.ucBssIndex;
 						info->KeyIdx = pEntry->SecConfig.PairwiseKeyId;
 						info->Cipher = pEntry->SecConfig.PairwiseCipher;
 						info->KeyIdx = pEntry->SecConfig.PairwiseKeyId;
@@ -1884,10 +2161,12 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 				info->Operation = SEC_ASIC_ADD_GROUP_KEY;
 				info->Direction = SEC_ASIC_KEY_TX;
 				info->Wcid = Wcid;
-				info->BssIndex = apidx;
+				info->BssIndex = pWdev->bss_info_argument.ucBssIndex;
 				info->Cipher = pWdev->SecConfig.GroupCipher;
 				info->KeyIdx = pKeyInfo->KeyId;
 				pWdev->SecConfig.GroupKeyId = info->KeyIdx;
+				pWdev->SecConfig.gtk_Reinstall = 1;
+
 				os_move_mem(&info->PeerAddr[0], BROADCAST_ADDR, MAC_ADDR_LEN);
 				/* Install Shared key */
 				os_move_mem(pWdev->SecConfig.GTK, pKeyInfo->KeyBuf, pKeyInfo->KeyLen);
@@ -1905,7 +2184,12 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 				os_free_mem(info);
 			}
 		} else {
-				pEntry = MacTableLookup(pAd, pKeyInfo->MAC);
+
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
+			pEntry = MacTableLookupForTx(pAd, pKeyInfo->MAC, pWdev);
+#else
+			pEntry = MacTableLookup(pAd, pKeyInfo->MAC);
+#endif /* CFG_CFG80211_VERSION */
 
 #ifdef DOT11R_FT_SUPPORT
 			if ((!pEntry || (pEntry && (pEntry->wdev != &pAd->ApCfg.MBSSID[apidx].wdev))) &&
@@ -1916,7 +2200,7 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 				IS_AKM_FT_SAE_EXT(pWdev->SecConfig.AKMMap))) {
 				if (pEntry && (pEntry->wdev != &pAd->ApCfg.MBSSID[apidx].wdev)) {
 					if (pEntry && pEntry->wdev) {
-						MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO,
+						MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_NOTICE,
 							"Delete old entry associated with %02x:%02x:%02x:%02x:%02x:%02x\n",
 							PRINT_MAC(pEntry->wdev->bssid));
 					}
@@ -1984,7 +2268,7 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 					info->Operation = SEC_ASIC_ADD_PAIRWISE_KEY;
 					info->Direction = SEC_ASIC_KEY_BOTH;
 					info->Wcid = pEntry->wcid;
-					info->BssIndex = pEntry->func_tb_idx;
+					info->BssIndex = pWdev->bss_info_argument.ucBssIndex;
 					info->Cipher = pEntry->SecConfig.PairwiseCipher;
 					pEntry->SecConfig.PairwiseKeyId = info->KeyIdx;
 					pEntry->SecConfig.ptk_Reinstall = 1;
@@ -2012,10 +2296,12 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 						pEntry->SecConfig.SwPairwiseKey.KeyLen = LEN_TK;
 #ifdef CONFIG_LINUX_CRYPTO
 						if (pEntry->SecConfig.tfm) {
-							mt_aead_key_free(pEntry->SecConfig.tfm);
+							mt_os_crypto_aead_key_free(pEntry->SecConfig.tfm);
 							pEntry->SecConfig.tfm = NULL;
 						}
-						pEntry->SecConfig.tfm = mt_aead_key_setup_encrypt("ccm(aes)", &pEntry->SecConfig.SwPairwiseKey.Key[0], LEN_TK, LEN_CCMP_MIC);
+						pEntry->SecConfig.tfm = mt_os_crypto_aead_key_setup_encrypt("ccm(aes)",
+								&pEntry->SecConfig.SwPairwiseKey.Key[0],
+								LEN_TK, LEN_CCMP_MIC);
 						ASSERT(pEntry->SecConfig.tfm);
 #endif /* CONFIG_LINUX_CRYPTO */
 						HOST_HEXDUMP(pAd, "AES PTK", &pEntry->SecConfig.PTK[LEN_PTK_KCK + LEN_PTK_KEK], LEN_TK);
@@ -2029,9 +2315,11 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 						pEntry->SecConfig.Handshake.WpaState = AS_PTKINITDONE;
 						WifiSysUpdatePortSecur(pAd, pEntry, NULL);
 						MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO,
-								"AID:%d, PortSecured\n", pEntry->Aid);
+							"AID:%d, PortSecured\n", pEntry->Aid);
 					}
-
+					/* set the flag to FALSE for group re-key handshake */
+					if (pEntry->SecConfig.IsFirstKeyHandshake)
+						pEntry->SecConfig.IsFirstKeyHandshake = FALSE;
 					os_free_mem(info);
 				} else {
 					MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY,
@@ -2082,12 +2370,12 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 					info->Operation = SEC_ASIC_ADD_GROUP_KEY;
 					info->Direction = SEC_ASIC_KEY_TX;
 					info->Wcid = Wcid;
-					info->BssIndex = apidx;
+					info->BssIndex = pWdev->bss_info_argument.ucBssIndex;
 					info->Cipher = pWdev->SecConfig.GroupCipher;
 					info->Cipher |= pWdev->SecConfig.PmfCfg.igtk_cipher;
 					info->KeyIdx = pWdev->SecConfig.GroupKeyId;
 					pPmfCfg->IGTK_KeyIdx = pKeyInfo->KeyId;
-					pWdev->SecConfig.gtk_Reinstall = 1;
+					pWdev->SecConfig.igtk_Reinstall = 1;
 					info->igtk_key_idx = pKeyInfo->KeyId;
 					info->IGTKKeyLen = LEN_BIP128_IGTK;
 					if (IS_CIPHER_BIP_CMAC256(pWdev->SecConfig.PmfCfg.igtk_cipher)
@@ -2147,7 +2435,7 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 						info->Operation = SEC_ASIC_ADD_GROUP_KEY;
 						info->Direction = SEC_ASIC_KEY_TX;
 						info->Wcid = Wcid;
-						info->BssIndex = apidx;
+						info->BssIndex = pWdev->bss_info_argument.ucBssIndex;
 						info->Cipher = pWdev->SecConfig.GroupCipher;
 						info->Cipher |= pWdev->SecConfig.PmfCfg.igtk_cipher;
 						info->KeyIdx = pWdev->SecConfig.GroupKeyId;
@@ -2188,6 +2476,7 @@ BOOLEAN CFG80211DRV_ApKeyAdd(
 	return TRUE;
 }
 
+
 INT CFG80211_StaPortSecured(
 	IN VOID                                         *pAdCB,
 	IN UCHAR					*pMac,
@@ -2212,6 +2501,7 @@ INT CFG80211_StaPortSecured(
 			WifiSysUpdatePortSecur(pAd, pEntry, NULL);
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO,
 				"AID:%d, PortSecured\n", pEntry->Aid);
+			trigger_garp_for_sta(pAd, pEntry->wdev, pEntry->Addr);
 #ifdef MWDS
 			MWDSAPPeerEnable(pAd, pEntry);
 #endif
@@ -2239,39 +2529,27 @@ INT CFG80211_StaPortSecured(
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO, "AID:%d, PortNotSecured\n", pEntry->Aid);
 		}
 	}
-
+#ifdef ZERO_HANDOFF_ROAMING
+	if (pEntry->wdev->is_vbss && !pEntry->is_vbss_entry)
+		zr_hdo_rm_add_sta_event_to_daemon(pAd, pEntry->wdev, pEntry);
+#endif
 	return 0;
 }
 
 INT CFG80211_ApStaDel(
-	IN VOID                                         *pAdCB,
-	IN VOID                                         *pData,
-	IN UINT						reason)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *pwdev,
+	struct mt_priv_ops_sta_del_info *pApStaDelInfo,
+	UINT reason)
 {
-	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)pAdCB;
 	MAC_TABLE_ENTRY *pEntry;
-	CMD_RTPRIV_IOCTL_AP_STA_DEL *pApStaDelInfo = NULL;
 	PUCHAR pMac = NULL;
-	struct wifi_dev *pwdev;
 	MLME_DISCONNECT_STRUCT mlme_disconn;
 	MLME_QUEUE_ELEM *mlme_entry = NULL;
 	BOOLEAN enqueue_success = FALSE;
 
-	pApStaDelInfo = (CMD_RTPRIV_IOCTL_AP_STA_DEL *)pData;
-
 	if (pApStaDelInfo->pSta_MAC != NULL)
 		pMac = (PUCHAR)pApStaDelInfo->pSta_MAC;
-
-	if (pApStaDelInfo->pWdev != NULL)
-		pwdev = pApStaDelInfo->pWdev;
-	else {
-		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR,
-			"Can't find wdev in ApStaDel\n");
-		return -1;
-	}
-
-	if (!reason)
-		reason = REASON_NO_LONGER_VALID;
 
 	if (pMac == NULL) {
 		if (!MlmeEnqueueWithWdev(pAd, STA_DEL_MACHINE, 0, 0, NULL, 0, pwdev, TRUE, &mlme_entry)) {
@@ -2290,10 +2568,14 @@ INT CFG80211_ApStaDel(
 			return 0;
 		}
 		if ((pEntry != NULL) || (MAC_ADDR_EQUAL(BROADCAST_ADDR, pMac))) {
-			mlme_disconn.reason = reason;
 			os_move_mem(mlme_disconn.addr, pMac, MAC_ADDR_LEN);
 
 			if (pApStaDelInfo->subtype == SUBTYPE_DISASSOC) {
+				if (!reason)
+					mlme_disconn.reason = REASON_DISASSOC_STA_LEAVING;
+				else
+					mlme_disconn.reason = reason;
+
 				if (!MlmeEnqueueWithWdev(pAd, ASSOC_FSM, ASSOC_FSM_MLME_DISASSOC_REQ,
 					sizeof(MLME_DISCONNECT_STRUCT), &mlme_disconn, 0, pwdev, TRUE, &mlme_entry)) {
 					MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
@@ -2301,6 +2583,11 @@ INT CFG80211_ApStaDel(
 				} else
 					enqueue_success = TRUE;
 			} else {
+				if (!reason)
+					mlme_disconn.reason = REASON_DEAUTH_STA_LEAVING;
+				else
+					mlme_disconn.reason = reason;
+
 				if (!MlmeEnqueueWithWdev(pAd, AUTH_FSM, AUTH_FSM_MLME_DEAUTH_REQ,
 					sizeof(MLME_DISCONNECT_STRUCT), &mlme_disconn, 0, pwdev, TRUE, &mlme_entry)) {
 					MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_ERROR,
@@ -2327,20 +2614,16 @@ INT CFG80211_ApStaDel(
 
 #ifdef HOSTAPD_PMKID_IN_DRIVER_SUPPORT
 INT CFG80211_ApUpdateStaPmkid(
-	IN VOID 								*pAdCB,
-	IN VOID 								*pData)
+	IN VOID			*pAdCB,
+	IN VOID			*pData)
 {
 	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)pAdCB;
 	MAC_TABLE_ENTRY *pEntry = NULL;
-	RT_CMD_AP_IOCTL_UPDATE_PMKID *pApPmkidEntry = NULL;
-	INT CacheIdx = 0, apidx;
+	struct mt_priv_pmkid *pApPmkidEntry = NULL;
 	UCHAR fake_PMK[LEN_MAX_PMK] = {0};
 	struct _NDIS_AP_802_11_PMKID *pmkid_cache;
-	struct _BSS_STRUCT *pMbss;
-	struct wifi_dev *wdev;
-	UCHAR *peer_mac = NULL, *own_mac = NULL;
 
-	pApPmkidEntry = (RT_CMD_AP_IOCTL_UPDATE_PMKID *)pData;
+	pApPmkidEntry = (struct mt_priv_pmkid *)pData;
 	pmkid_cache = PD_GET_PMKID_PTR(pAd->physical_dev);
 
 	if (!pApPmkidEntry) {
@@ -2349,82 +2632,62 @@ INT CFG80211_ApUpdateStaPmkid(
 		return -1;
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_NOTICE,
-		"update sta pmkid in cache: %d (1-add, 0-remove)\n", pApPmkidEntry->AddRemove);
 	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO,
-		"sta="MACSTR", link_addr="MACSTR"\n",
-		MAC2STR(pApPmkidEntry->sta), MAC2STR(pApPmkidEntry->link_addr));
+		"update sta pmkid in cache: %d (1-add, 0-remove)\n", pApPmkidEntry->AddRemove);
 
 	/*
-	*	add: sta is MLD addr, link_addr is link addr
-	*	remove: both sta and link_addr are link addr
+	*	add - bssid: MLD addr of AP, link_addr: link addr of STA, sta: MLD addr of STA
+	*	remove - bssid: MLD addr of AP, link_addr: link addr of AP, sta: MLD addr of STA
 	*/
-	pEntry = MacTableLookupForTx(pAd, pApPmkidEntry->link_addr, NULL);
+	if (pApPmkidEntry->AddRemove) /* add */
+		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO,
+			"bssid="MACSTR", link_addr (STA)="MACSTR", sta="MACSTR"\n",
+			MAC2STR(pApPmkidEntry->bssid), MAC2STR(pApPmkidEntry->link_addr), MAC2STR(pApPmkidEntry->sta));
+	else /* remove */
+		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO,
+			"bssid="MACSTR", link_addr (AP)="MACSTR", sta="MACSTR"\n",
+			MAC2STR(pApPmkidEntry->bssid), MAC2STR(pApPmkidEntry->link_addr), MAC2STR(pApPmkidEntry->sta));
+
+	pEntry = MacTableLookup(pAd, pApPmkidEntry->link_addr);
 
 	/*to do: also check if pEntry belong to same bssid, as sent by hostapd*/
-	if (pEntry) {
-		if (pApPmkidEntry->AddRemove) { /* Add pmkid in existing pEntry */
-			NdisCopyMemory(pEntry->PmkidByHostapd, pApPmkidEntry->pmkid, LEN_PMKID);
+	if (pApPmkidEntry->AddRemove == 0) { /* remove pmkid according to STA's MLD addr */
+		if (pApPmkidEntry->akmp & HOSTAPD_AKM_DPP) {
 			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_NOTICE,
-				"added PMKID in pEntryAddress: "MACSTR"\n",
-				MAC2STR(pApPmkidEntry->sta));
-			hex_dump_with_lvl("Add PMKID", pEntry->PmkidByHostapd, LEN_PMKID, DBG_LVL_INFO);
-			OS_SEM_LOCK(&pmkid_cache->pmkid_lock);
-			RTMPAddPMKIDCache(pmkid_cache,
-					pApPmkidEntry->bssid,
-					pApPmkidEntry->sta,
-					pApPmkidEntry->pmkid,
-					fake_PMK,
-					FALSE,
-					pEntry->mlo_join,
-					LEN_PMK,
-#ifndef RT_CFG80211_SUPPORT
-					pAd->ApCfg.MBSSID[pEntry->func_tb_idx].PMKCachePeriod
-#else
-					0
-#endif
-);
-			OS_SEM_UNLOCK(&pmkid_cache->pmkid_lock);
-		} else { /* Remove pmkid from existing pEntry */
-			apidx = pEntry->func_tb_idx;
-			if (!VALID_MBSS(pAd, apidx)) {
-				MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
-					"Invalid apidx (%d)\n", apidx);
-				return -1;
-			}
-
-			pMbss = &pAd->ApCfg.MBSSID[apidx];
-			wdev = &pMbss->wdev;
-#ifdef DOT11_EHT_BE
-			if (pEntry->mlo_join) {
-				own_mac = wdev->bss_info_argument.mld_info.mld_addr;
-				peer_mac = pEntry->mlo.mld_addr;
-				MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO,
-					"MLO, own_mac="MACSTR", peer_mac="MACSTR"\n", own_mac, peer_mac);
-			} else
-#endif /* DOT11_EHT_BE */
-			{
-			own_mac = pApPmkidEntry->bssid;
-			peer_mac = pApPmkidEntry->sta;
-			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_INFO,
-				"non-MLO, own_mac="MACSTR", peer_mac="MACSTR"\n", own_mac, peer_mac);
-			}
-
-			NdisZeroMemory(pEntry->PmkidByHostapd, LEN_PMKID);
-			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_NOTICE,
-				"removed PMKID from pEntryAddress: "MACSTR"\n",
-				MAC2STR(pEntry->Addr));
-			OS_SEM_LOCK(&pmkid_cache->pmkid_lock);
-			CacheIdx = RTMPSearchPMKIDCache(
-				pmkid_cache, own_mac, peer_mac, FALSE, pEntry->mlo_join);
-			if (CacheIdx != INVALID_PMKID_IDX && CacheIdx < MAX_PMKID_COUNT)
-				RTMPDeletePMKIDCache(pmkid_cache, own_mac, CacheIdx);
-			OS_SEM_UNLOCK(&pmkid_cache->pmkid_lock);
+			"AKM DPP, skip remove PMKID\n");
+			return 0;
 		}
+		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_NOTICE,
+			"remove PMKID from peer Address: "MACSTR"\n",
+			MAC2STR(pApPmkidEntry->sta));
+		OS_SEM_LOCK(&pmkid_cache->pmkid_lock);
+		RTMPDeletePMKIDCacheForSTA(pmkid_cache, pApPmkidEntry->bssid, pApPmkidEntry->link_addr, pApPmkidEntry->sta, FALSE);
+		OS_SEM_UNLOCK(&pmkid_cache->pmkid_lock);
+	} else if (pEntry && (pApPmkidEntry->AddRemove == 1)) { /* add pmkid for existing pEntry */
+		NdisCopyMemory(pEntry->PmkidByHostapd, pApPmkidEntry->pmkid, LEN_PMKID);
+		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_NOTICE,
+			"add PMKID in pEntryAddress: "MACSTR"\n",
+			MAC2STR(pApPmkidEntry->sta));
+		hex_dump_with_lvl("Add PMKID", pEntry->PmkidByHostapd, LEN_PMKID, DBG_LVL_INFO);
+		OS_SEM_LOCK(&pmkid_cache->pmkid_lock);
+		RTMPAddPMKIDCache(pmkid_cache,
+				pApPmkidEntry->bssid,
+				pApPmkidEntry->sta,
+				pApPmkidEntry->pmkid,
+				fake_PMK,
+				FALSE,
+				pEntry->mlo_join,
+				LEN_PMK,
+#ifndef RT_CFG80211_SUPPORT
+				pAd->ApCfg.MBSSID[pEntry->func_tb_idx].PMKCachePeriod
+#else
+				0
+#endif
+		);
+			OS_SEM_UNLOCK(&pmkid_cache->pmkid_lock);
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
-				"Can't find pEntry in MacTable to AddRemove:%d\n",
-				pApPmkidEntry->AddRemove);
+			"can't find pEntry in MacTable to add PMKID\n");
 	}
 
 	return 0;
@@ -2465,7 +2728,7 @@ INT CFG80211_setApBeaconDefaultKey(
 	INT32 apidx = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetdev);
 
 	if (apidx == WDEV_NOT_FOUND) {
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_WARN,
 		"failed - [ERROR]can't find wdev in driver MBSS.\n");
 		return FALSE;
 	}
@@ -2508,43 +2771,35 @@ INT CFG80211_setApDefaultMgmtKey(
 #ifdef CUSTOMISED_MGMT_TRANS_SUPPORT
 INT CFG80211_APStaDelSendVendorEvent(PRTMP_ADAPTER pAd, VOID *pEntry, VOID *data, INT len)
 {
-	struct sk_buff *skb;
-	PMAC_TABLE_ENTRY pDiscEntry = (PMAC_TABLE_ENTRY)pEntry;
-	PNET_DEV pNetDevIn = pDiscEntry->wdev->if_dev;
-	INT event_len = MAC_ADDR_LEN + sizeof(pDiscEntry->del_reason) + len;
+	struct mt_cfg80211_vndr_ctrl ctrl_data;
+	UINT buflen = sizeof(UINT32);
+	PMAC_TABLE_ENTRY pDiscEntry;
+	PNET_DEV pNetDevIn;
+	INT event_len;
 
-	skb = cfg80211_vendor_event_alloc(pAd->pCfg80211_CB->pCfg80211_Wdev->wiphy, pNetDevIn->ieee80211_ptr, event_len,
-		MTK_NL80211_VENDOR_EVENT_DISC_STA, GFP_ATOMIC);
-	if (!skb) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_DISCON, DBG_LVL_ERROR,
-			"cfg80211_vendor_event_alloc fail!!\n");
-		return -EINVAL;
-	}
+	if (!pAd || !pEntry || !data)
+		return -1;
 
-	if (nla_put(skb, MTK_NL80211_VENDOR_ATTR_EVENT_DISC_STA_MAC, MAC_ADDR_LEN, pDiscEntry->Addr)) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_DISCON, DBG_LVL_ERROR,
-			"nla_put mac addr fail!!\n");
-		goto Error;
-	}
+	pDiscEntry = (PMAC_TABLE_ENTRY)pEntry;
+	pNetDevIn = pDiscEntry->wdev->if_dev;
 
-	if (nla_put_u16(skb, MTK_NL80211_VENDOR_ATTR_EVENT_DISC_STA_REASON, pDiscEntry->del_reason)) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_DISCON, DBG_LVL_ERROR,
-			"nla_put disc reason fail!!\n");
-		goto Error;
-	}
+	if (!pNetDevIn)
+		return -1;
 
-	if (data != NULL && len != 0) {
-		if (nla_put(skb, MTK_NL80211_VENDOR_ATTR_EVENT_DISC_STA_STATISTIC, len, data)) {
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_DISCON, DBG_LVL_ERROR,
-				"nla_put data fail!!\n");
-			goto Error;
-		}
-	}
-	cfg80211_vendor_event(skb, GFP_ATOMIC);
+	ctrl_data.wl_dev = pNetDevIn->ieee80211_ptr;
+	event_len = MAC_ADDR_LEN + sizeof(pDiscEntry->del_reason) + len;
+
+	ctrl_data.wiphy = pAd->pCfg80211_CB->pCfg80211_Wdev->wiphy;
+
+	ctrl_data.uint_val = event_len;
+	ctrl_data.data = pDiscEntry->Addr;
+	ctrl_data.data_len = MAC_ADDR_LEN;
+	ctrl_data.sub_id = pDiscEntry->del_reason;
+	ctrl_data.rsp_data = data;
+	ctrl_data.rsp_data_len = len;
+
+	mtk_cfg80211_APStaDelSendVendorEvent(&ctrl_data);
 	return 0;
-Error:
-	kfree_skb(skb);
-	return -EINVAL;
 }
 #endif
 
@@ -2561,6 +2816,7 @@ INT CFG80211_ApStaDelSendEvent(PRTMP_ADAPTER pAd, const PUCHAR mac_addr, IN PNET
 	}
 
 	pWdev = &pAd->ApCfg.MBSSID[apidx].wdev;
+
 #ifdef BCN_PROTECTION_SUPPORT
 	pWdev->SecConfig.Bigtk_Reinstall = 0;
 #endif
@@ -2576,12 +2832,12 @@ int cfg80211_set_acl_policy(PRTMP_ADAPTER pAd, UINT ifIndex, u8 mode)
 {
 	struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[ifIndex].wdev;
 
-	if (wdev && (IS_MAP_TURNKEY_ENABLE(pAd)) &&
+	if (wdev && mode == 1 && (IS_MAP_TURNKEY_ENABLE(pAd)) &&
 			(wdev->MAPCfg.DevOwnRole & BIT(MAP_ROLE_BACKHAUL_BSS)) &&
 			(!(wdev->MAPCfg.DevOwnRole & BIT(MAP_ROLE_FRONTHAUL_BSS)))) {
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_ERROR,
 				"disallowing ACL for Backhaul BSS, DevOwnRole=%u\n", wdev->MAPCfg.DevOwnRole);
-		return FALSE;
+		return -RTMP_IO_EFAULT;
 	}
 
 #ifdef ACL_BLK_COUNT_SUPPORT
@@ -2617,7 +2873,7 @@ int cfg80211_set_acl_policy(PRTMP_ADAPTER pAd, UINT ifIndex, u8 mode)
 	default: /*Invalid argument */
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_ERROR,
 		"Invalid mode (=%d)\n", mode);
-		return FALSE;
+		return -RTMP_IO_EINVAL;
 	}
 
 	/* check if the change in ACL affects any existent association */
@@ -2626,7 +2882,7 @@ int cfg80211_set_acl_policy(PRTMP_ADAPTER pAd, UINT ifIndex, u8 mode)
 	"IF(ra%d) Cfg80211_Set_AccessPolicy::(AccessPolicy=%ld)\n",
 	ifIndex, pAd->ApCfg.MBSSID[ifIndex].AccessControlList.Policy);
 
-	return TRUE;
+	return 0;
 }
 
 int cfg80211_add_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt)
@@ -2634,11 +2890,13 @@ int cfg80211_add_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt)
 	RT_802_11_ACL *pacl = NULL;
 	u8 temp_mac[MAC_ADDR_LEN] = {0};
 	int isDuplicate, i, j;
+	INT	ACL_length = 12;
+	INT	ACL_byteNum = 6;
 
 	if (pAd->ApCfg.MBSSID[ifIndex].AccessControlList.Num >= (MAX_NUM_OF_ACL_LIST - 1)) {
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_WARN,
 		"The AccessControlList is full, and no more entry can join the list!\n");
-		return -1;
+		return -RTMP_IO_EFAULT;
 	}
 
 	/* allocate memory */
@@ -2647,30 +2905,84 @@ int cfg80211_add_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt)
 	if (pacl == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_ERROR,
 		"Allocate memory fail!\n");
-		return -1;
+		return -RTMP_IO_ENOMEM;
 	}
 
 	NdisZeroMemory(pacl, sizeof(RT_802_11_ACL));
 	NdisMoveMemory(pacl, &pAd->ApCfg.MBSSID[ifIndex].AccessControlList, sizeof(RT_802_11_ACL));
 
-	for (i = 0; i < mac_cnt; i++) {
-		os_move_mem(temp_mac, mac + i * MAC_ADDR_LEN, MAC_ADDR_LEN);
+	if (mac_cnt) {
+		for (i = 0; i < mac_cnt; i++) {
+			os_move_mem(temp_mac, mac + i * MAC_ADDR_LEN, MAC_ADDR_LEN);
+			ACL_length = MAC_ADDR_LEN * 2;
 
+			/* Check if this entry is duplicate. */
+			isDuplicate = FALSE;
+
+			for (j = 0; j < pacl->Num; j++) {
+				if (pacl->Entry[j].AddrLength == MAC_ADDR_LEN * 2 && memcmp(pacl->Entry[j].Addr, temp_mac, 6) == 0) {
+					isDuplicate = TRUE;
+					MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_WARN,
+					"You have added an entry before,The duplicate entry is "MACSTR"\n",
+					MAC2STR(temp_mac));
+				}
+			}
+
+			if (!isDuplicate) {
+				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_NOTICE,
+				"Add "MACSTR" to list.\n", MAC2STR(temp_mac));
+				pacl->Entry[pacl->Num].AddrLength = ACL_length;
+				NdisMoveMemory(pacl->Entry[pacl->Num++].Addr, temp_mac, MAC_ADDR_LEN);
+			}
+
+			if (pacl->Num == MAX_NUM_OF_ACL_LIST) {
+				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_WARN,
+				"The AccessControlList is full, and no more entry can join the list!\n");
+				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_WARN,
+				"The last entry of ACL is "MACSTR"\n", MAC2STR(temp_mac));
+				break;
+			}
+
+		}
+	} else if (strlen(mac) == MAC_ADDR_LEN + 1) {
+		os_move_mem(temp_mac, mac, MAC_ADDR_LEN);
+		if (mac[MAC_ADDR_LEN] >= '1' &&  mac[MAC_ADDR_LEN] <= '9')
+			ACL_length = mac[MAC_ADDR_LEN] - '0';
+		else if (mac[MAC_ADDR_LEN] >= 'a' &&  mac[MAC_ADDR_LEN] <= 'c')
+			ACL_length = mac[MAC_ADDR_LEN] - 'a' + 10;
+		else {
+			if (pacl != NULL)
+				os_free_mem(pacl);
+			return -RTMP_IO_EINVAL;
+		}
 		/* Check if this entry is duplicate. */
 		isDuplicate = FALSE;
-
+		ACL_byteNum = ACL_length / 2;
 		for (j = 0; j < pacl->Num; j++) {
-			if (memcmp(pacl->Entry[j].Addr, temp_mac, 6) == 0) {
-				isDuplicate = TRUE;
-				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_WARN,
-				"You have added an entry before,The duplicate entry is "MACSTR"\n",
-				MAC2STR(temp_mac));
+			if (pacl->Entry[j].AddrLength == ACL_length && memcmp(pacl->Entry[j].Addr, &temp_mac, ACL_byteNum) == 0) {
+				if (ACL_length != ACL_byteNum * 2) {
+					if (ACL_byteNum >= 0 && ACL_byteNum < MAC_ADDR_LEN &&
+						(pacl->Entry[j].Addr[ACL_byteNum] & 0xf0) == (temp_mac[ACL_byteNum] & 0xf0)) {
+						isDuplicate = TRUE;
+						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_WARN, "You have added an entry before :\n");
+						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_WARN, "The duplicate entry is "MACSTR"\n",
+								MAC2STR(temp_mac));
+					}
+				} else {
+					isDuplicate = TRUE;
+					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_WARN,
+					"You have added an entry before :\n");
+					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_WARN,
+					"The duplicate entry is "MACSTR"\n",
+						MAC2STR(temp_mac));
+				}
 			}
 		}
 
 		if (!isDuplicate) {
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_NOTICE,
 			"Add "MACSTR" to list.\n", MAC2STR(temp_mac));
+			pacl->Entry[pacl->Num].AddrLength = ACL_length;
 			NdisMoveMemory(pacl->Entry[pacl->Num++].Addr, temp_mac, MAC_ADDR_LEN);
 		}
 
@@ -2679,9 +2991,11 @@ int cfg80211_add_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt)
 			"The AccessControlList is full, and no more entry can join the list!\n");
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_WARN,
 			"The last entry of ACL is "MACSTR"\n", MAC2STR(temp_mac));
-			break;
 		}
-
+	} else {
+		if (pacl != NULL)
+			os_free_mem(pacl);
+		return -RTMP_IO_EINVAL;
 	}
 
 	ASSERT(pacl->Num < MAX_NUM_OF_ACL_LIST);
@@ -2701,7 +3015,8 @@ int cfg80211_add_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt)
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_INFO, "Entry #%02d: ", i + 1);
 
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_INFO,
-				 MACSTR"\n", MAC2STR(pAd->ApCfg.MBSSID[ifIndex].AccessControlList.Entry[i].Addr));
+				 MACSTR"-%x\n", MAC2STR(pAd->ApCfg.MBSSID[ifIndex].AccessControlList.Entry[i].Addr),
+				 pAd->ApCfg.MBSSID[ifIndex].AccessControlList.Entry[i].AddrLength);
 	}
 
 #endif
@@ -2719,6 +3034,8 @@ int cfg80211_del_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt)
 	int isFound, i, j;
 	u8 temp_mac[MAC_ADDR_LEN] = {0};
 	UCHAR nullAddr[MAC_ADDR_LEN] = {0};
+	INT	ACL_length = 12;
+	INT	ACL_byteNum = 6;
 
 	/* allocate memory */
 	os_alloc_mem(NULL, (UCHAR **)&pacl, sizeof(RT_802_11_ACL));
@@ -2733,22 +3050,71 @@ int cfg80211_del_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt)
 	NdisMoveMemory(pacl, &pAd->ApCfg.MBSSID[ifIndex].AccessControlList, sizeof(RT_802_11_ACL));
 	NdisZeroMemory(nullAddr, MAC_ADDR_LEN);
 
-	for (i = 0; i < mac_cnt; i++) {
-		os_move_mem(temp_mac, mac + i * MAC_ADDR_LEN, MAC_ADDR_LEN);
+	if (mac_cnt) {
+		for (i = 0; i < mac_cnt; i++) {
+			os_move_mem(temp_mac, mac + i * MAC_ADDR_LEN, MAC_ADDR_LEN);
 
+			/* Check if this entry existed. */
+			isFound = FALSE;
+
+			for (j = 0; j < pacl->Num; j++) {
+				if (pacl->Entry[j].AddrLength == MAC_ADDR_LEN * 2 && memcmp(pacl->Entry[j].Addr, temp_mac, MAC_ADDR_LEN) == 0) {
+					isFound = TRUE;
+					NdisZeroMemory(pacl->Entry[j].Addr, MAC_ADDR_LEN);
+#ifdef ACL_BLK_COUNT_SUPPORT
+					pacl->Entry[j].Reject_Count = 0;
+#endif
+					MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_NOTICE,
+							"The entry "MACSTR" will be deleted!\n",
+							MAC2STR(temp_mac));
+				}
+			}
+
+			if (!isFound) {
+				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_NOTICE,
+				"The entry "MACSTR" is not in the list!\n", MAC2STR(temp_mac));
+			}
+		}
+	} else if (strlen(mac) == MAC_ADDR_LEN + 1) {
+
+		os_move_mem(temp_mac, mac, MAC_ADDR_LEN);
+		if (mac[MAC_ADDR_LEN] >= '1' &&  mac[MAC_ADDR_LEN] <= '9')
+			ACL_length = mac[MAC_ADDR_LEN] - '0';
+		else if (mac[MAC_ADDR_LEN] >= 'a' &&  mac[MAC_ADDR_LEN] <= 'c')
+			ACL_length = mac[MAC_ADDR_LEN] - 'a' + 10;
+		else {
+			if (pacl != NULL)
+				os_free_mem(pacl);
+			return -1;
+		}
 		/* Check if this entry existed. */
 		isFound = FALSE;
 
+		ACL_byteNum = ACL_length / 2;
 		for (j = 0; j < pacl->Num; j++) {
-			if (memcmp(pacl->Entry[j].Addr, temp_mac, MAC_ADDR_LEN) == 0) {
-				isFound = TRUE;
-				NdisZeroMemory(pacl->Entry[j].Addr, MAC_ADDR_LEN);
+			if (pacl->Entry[j].AddrLength == ACL_length && memcmp(pacl->Entry[j].Addr, &temp_mac, ACL_byteNum) == 0) {
+				if (ACL_length != ACL_byteNum * 2) {
+					if (ACL_byteNum >= 0 && ACL_byteNum < MAC_ADDR_LEN &&
+						(pacl->Entry[j].Addr[ACL_byteNum] & 0xf0) == (temp_mac[ACL_byteNum] & 0xf0)) {
+						isFound = TRUE;
+						NdisZeroMemory(pacl->Entry[j].Addr, MAC_ADDR_LEN);
 #ifdef ACL_BLK_COUNT_SUPPORT
-				pacl->Entry[j].Reject_Count = 0;
+						pacl->Entry[j].Reject_Count = 0;
 #endif
-				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_NOTICE,
-						 "The entry "MACSTR" founded will be deleted!\n",
-						  MAC2STR(temp_mac));
+						MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_NOTICE,
+						"The entry "MACSTR" will be deleted!\n",
+						MAC2STR(temp_mac));
+					}
+				} else {
+					isFound = TRUE;
+					NdisZeroMemory(pacl->Entry[j].Addr, MAC_ADDR_LEN);
+#ifdef ACL_BLK_COUNT_SUPPORT
+					pacl->Entry[j].Reject_Count = 0;
+#endif
+					MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_NOTICE,
+					"The entry "MACSTR" will be deleted!\n",
+					MAC2STR(temp_mac));
+				}
 			}
 		}
 
@@ -2756,6 +3122,11 @@ int cfg80211_del_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt)
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_NOTICE,
 			"The entry "MACSTR" is not in the list!\n", MAC2STR(temp_mac));
 		}
+
+	} else {
+		if (pacl != NULL)
+			os_free_mem(pacl);
+		return -1;
 	}
 
 	NdisZeroMemory(&pAd->ApCfg.MBSSID[ifIndex].AccessControlList, sizeof(RT_802_11_ACL));
@@ -2766,9 +3137,11 @@ int cfg80211_del_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt)
 	for (j = 0; j < pacl->Num; j++) {
 		if (memcmp(pacl->Entry[j].Addr, &nullAddr, MAC_ADDR_LEN) == 0)
 			continue;
-		else
+		else {
+			pAd->ApCfg.MBSSID[ifIndex].AccessControlList.Entry[i].AddrLength = pacl->Entry[j].AddrLength;
 			NdisMoveMemory(&(pAd->ApCfg.MBSSID[ifIndex].AccessControlList.Entry[i++]),
 			pacl->Entry[j].Addr, MAC_ADDR_LEN);
+		}
 	}
 
 	pAd->ApCfg.MBSSID[ifIndex].AccessControlList.Num = i;
@@ -2789,7 +3162,8 @@ int cfg80211_del_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt)
 				 "Entry #%02d: ", i + 1);
 
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_INFO,
-				 MACSTR"\n", MAC2STR(pAd->ApCfg.MBSSID[ifIndex].AccessControlList.Entry[i].Addr));
+				 MACSTR"-%x\n", MAC2STR(pAd->ApCfg.MBSSID[ifIndex].AccessControlList.Entry[i].Addr),
+				 pAd->ApCfg.MBSSID[ifIndex].AccessControlList.Entry[i].AddrLength);
 	}
 
 #endif
@@ -2806,12 +3180,11 @@ int cfg80211_del_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt)
  * aa:bb:cc:dd:ee:ff
  * ...
 */
-int cfg80211_get_acl_list(struct wiphy *wiphy, PRTMP_ADAPTER pAd, UINT ifIndex)
+int cfg80211_get_acl_list(
+	struct _RTMP_ADAPTER *pAd, UINT ifIndex, struct mt_cfg80211_vndr_ctrl *ctrl_data)
 {
 	RT_802_11_ACL *pacl = NULL;
 	s32 i;
-	struct sk_buff *skb;
-	u32 msg_len = 0;
 	s32 ret = 0;
 	RTMP_STRING *msg;
 	UINT left_buf_size;
@@ -2821,73 +3194,45 @@ int cfg80211_get_acl_list(struct wiphy *wiphy, PRTMP_ADAPTER pAd, UINT ifIndex)
 	os_alloc_mem(NULL, (UCHAR **)&pacl, sizeof(RT_802_11_ACL));
 
 	if (pacl == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_WARN,
 		"Allocate memory fail!!!\n");
-		return -1;
+		return -RTMP_IO_ENOMEM;
 	}
 
 	NdisZeroMemory(pacl, sizeof(RT_802_11_ACL));
 	NdisMoveMemory(pacl, &pAd->ApCfg.MBSSID[ifIndex].AccessControlList, sizeof(RT_802_11_ACL));
 
-	os_alloc_mem(NULL, (PUCHAR *)&msg, MAX_ACL_DUMP_LEN);
-
-	if (msg == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_ERROR,
-		"Allocate memory fail!!!\n");
-		os_free_mem(pacl);
-		return -1;
-	}
-
-	NdisZeroMemory(msg, MAX_ACL_DUMP_LEN);
+	msg = (char *)ctrl_data->rsp_data;
+	NdisZeroMemory(msg, ctrl_data->rsp_data_len);
 
 	/*put policy into msg*/
-	left_buf_size = MAX_ACL_DUMP_LEN - strlen(msg);
+	left_buf_size = ctrl_data->rsp_data_len - strlen(msg);
 	status = snprintf(msg, left_buf_size, "policy=%ld", pacl->Policy);
 	if (os_snprintf_error(left_buf_size, status)) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_WARN,
 					"Snprintf failed!\n");
+		ret = -RTMP_IO_EFAULT;
 		goto ERROR;
 	}
 
 	/*put sta mac into msg*/
 	for (i = 0; i < pacl->Num; i++) {
-		left_buf_size = MAX_ACL_DUMP_LEN - strlen(msg);
-		status = snprintf(msg + strlen(msg), left_buf_size, "\n%pM", pacl->Entry[i].Addr);
+		left_buf_size = ctrl_data->rsp_data_len - strlen(msg);
+		status = snprintf(msg + strlen(msg), left_buf_size, "\n%pM-%x", pacl->Entry[i].Addr, pacl->Entry[i].AddrLength);
 		if (os_snprintf_error(left_buf_size, status)) {
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_WARN,
 						"Snprintf failed!\n");
+			ret = -RTMP_IO_EFAULT;
 			goto ERROR;
 		}
 	}
-
-	msg_len = strlen(msg);
-
-	skb = cfg80211_vendor_cmd_alloc_reply_skb(wiphy, msg_len + 1);
-	if (!skb) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_ERROR,
-			"fail to allocate reply msg\n");
-		goto ERROR;
-	}
-
-	if (nla_put_string(skb, MTK_NL80211_VENDOR_ATTR_ACL_LIST_INFO, msg)) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_ERROR,
-			"fail to put nla to skb\n");
-		kfree_skb(skb);
-		goto ERROR;
-	}
-
-	ret = mt_cfg80211_vendor_cmd_reply(skb);
-	if (ret) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_ERROR,
-			"reply msg failed\n");
-		goto ERROR;
-	}
-
 ERROR:
-	os_free_mem(msg);
+	if (strlen(msg)+1 > MT_MAX_VENDOR_MSG_LEN)
+		ret = -RTMP_IO_EFAULT;
+	else
+		ctrl_data->rsp_data_len = strlen(msg)+1;
 	os_free_mem(pacl);
-
-	return 0;
+	return ret;
 }
 
 int cfg80211_clear_acl_list(PRTMP_ADAPTER pAd, UINT ifIndex)
@@ -2900,7 +3245,7 @@ int cfg80211_clear_acl_list(PRTMP_ADAPTER pAd, UINT ifIndex)
 	if (pacl == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_ACL, DBG_LVL_ERROR,
 		"Allocate memory fail!!!\n");
-		return -1;
+		return -RTMP_IO_ENOMEM;
 	}
 
 	NdisZeroMemory(pacl, sizeof(RT_802_11_ACL));
@@ -2923,6 +3268,7 @@ int cfg80211_clear_acl_list(PRTMP_ADAPTER pAd, UINT ifIndex)
 	/* Keep the corresponding policy unchanged. */
 	do {
 		NdisZeroMemory(pacl->Entry[pacl->Num - 1].Addr, MAC_ADDR_LEN);
+		pacl->Entry[pacl->Num - 1].AddrLength = 0;
 #ifdef ACL_BLK_COUNT_SUPPORT
 		pacl->Entry[pacl->Num - 1].Reject_Count = 0;
 #endif
@@ -2948,12 +3294,15 @@ int cfg80211_clear_acl_list(PRTMP_ADAPTER pAd, UINT ifIndex)
 
 INT mtk_cfg80211_set_wireless_mode(RTMP_ADAPTER *pAd, u32 inf_idx, u8 phy_mode)
 {
-	INT ret = TRUE;
+	INT ret = 0;
 	USHORT wmode;
 	struct wifi_dev *wdev = NULL;
 #ifdef CONFIG_AP_SUPPORT
 	UINT32 i = 0;
 	struct wifi_dev *TmpWdev = NULL;
+#endif
+#ifdef MLD_GROUP_RESTORE
+	struct _BSS_STRUCT *pMbss = NULL;
 #endif
 	PCHANNEL_CTRL pChCtrl = NULL;
 	UCHAR BandIdx;
@@ -2971,42 +3320,47 @@ INT mtk_cfg80211_set_wireless_mode(RTMP_ADAPTER *pAd, u32 inf_idx, u8 phy_mode)
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
 	if (!wmode_valid_and_correct(pAd, &wmode)) {
-		ret = FALSE;
+		ret = -RTMP_IO_EINVAL;
 		goto error;
 	}
 
 #ifdef CONFIG_AP_SUPPORT
 	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
 		if (inf_idx >= MAX_MBSSID_NUM(pAd) || inf_idx >= MAX_BEACON_NUM) {
-			ret = FALSE;
+			ret = -RTMP_IO_EINVAL;
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 			"Invalid IfIdx: %d!!\n", inf_idx);
 			goto error;
 		}
 
 		wdev = &pAd->ApCfg.MBSSID[inf_idx].wdev;
+		if (wdev == NULL || wdev->if_dev == NULL) {
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+			"wdev or if_dev is NULL\n");
+			return -RTMP_IO_EINVAL;
+		}
 		if (wmode == wdev->PhyMode) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 				"phymode can not changed!\n");
-			return FALSE;
+			return -RTMP_IO_EINVAL;
 		}
 		if (WMODE_CAP_6G(wmode) != WMODE_CAP_6G(wdev->PhyMode)) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 				"phymode changed from %d to %d fail!\n",
 				wdev->PhyMode, wmode);
-			return FALSE;
+			return -RTMP_IO_EINVAL;
 		}
 		if (WMODE_CAP_5G(wmode) != WMODE_CAP_5G(wdev->PhyMode)) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 				"phymode changed from %d to %d fail!\n",
 				wdev->PhyMode, wmode);
-			return FALSE;
+			return -RTMP_IO_EINVAL;
 		}
 		if (WMODE_CAP_2G(wmode) != WMODE_CAP_2G(wdev->PhyMode)) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 				"phymode changed from %d to %d fail!\n",
 				wdev->PhyMode, wmode);
-			return FALSE;
+			return -RTMP_IO_EINVAL;
 		}
 
 #ifdef DOT11_EHT_BE
@@ -3016,19 +3370,27 @@ INT mtk_cfg80211_set_wireless_mode(RTMP_ADAPTER *pAd, u32 inf_idx, u8 phy_mode)
 			struct reconfig_tmr_to_t reconfig_to_info = {0};
 
 			if (bss_mngr_query_mld_ap_basic(wdev, &bss_mld_info_basic) != NDIS_STATUS_SUCCESS) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
-					"Invalid query %s\n", RtmpOsGetNetDevName(wdev->if_dev));
-				return FALSE;
+				if (!WMODE_CAP_BE(wmode))
+					goto SwitchPhymode;
+				else {
+					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+						"Invalid query %s\n", RtmpOsGetNetDevName(wdev->if_dev));
+					return -RTMP_IO_EINVAL;
+				}
 			}
 
 			COPY_MAC_ADDR(reconfig_to_info.mld_addr, bss_mld_info_basic.addr);
 			reconfig_to_info.to_link_id_bmap |= BIT(bss_mld_info_basic.link_id);
 			reconfig_to_info.args.reconfig_mode = MLD_RECONFIG_MODE_INSTANT;
-
+#ifdef MLD_GROUP_RESTORE
+			reconfig_to_info.need_restore = TRUE;
+#else
+			reconfig_to_info.need_restore = FALSE;
+#endif
 			if (eht_ap_mld_exec_link_reconfiguration(&reconfig_to_info) != NDIS_STATUS_SUCCESS) {
 				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 					"AP (%s) Del Link fail\n", RtmpOsGetNetDevName(wdev->if_dev));
-				return FALSE;
+				return -RTMP_IO_EINVAL;
 			}
 
 			/* try to destroy AP MLD after ML link deletion */
@@ -3038,6 +3400,9 @@ INT mtk_cfg80211_set_wireless_mode(RTMP_ADAPTER *pAd, u32 inf_idx, u8 phy_mode)
 			}
 		}
 #endif /* DOT11_EHT_BE */
+
+SwitchPhymode:
+
 		wdev->PhyMode = wmode;
 #ifdef MBSS_SUPPORT
 
@@ -3048,13 +3413,15 @@ INT mtk_cfg80211_set_wireless_mode(RTMP_ADAPTER *pAd, u32 inf_idx, u8 phy_mode)
 			(WMODE_CAP_N(wmode) && RTMP_TEST_MORE_FLAG(pAd, fRTMP_ADAPTER_DISABLE_DOT_11N))) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 				"Invalid wireless mode(wmode=0x%x)\n", wmode);
-				goto error;
+			ret = -RTMP_IO_EINVAL;
+			goto error;
 		}
 
 		if (WMODE_CAP_5G(wmode) && WMODE_CAP_2G(wmode)) {
 			if (pAd->CommonCfg.dbdc_mode == 1) {
 				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 				"AP cannot support 2.4G/5G band mxied mode!\n");
+				ret = -RTMP_IO_EINVAL;
 				goto error;
 			}
 		}
@@ -3118,11 +3485,39 @@ INT mtk_cfg80211_set_wireless_mode(RTMP_ADAPTER *pAd, u32 inf_idx, u8 phy_mode)
 		bss_mngr_dev_update(wdev);
 #ifdef DOT11_EHT_BE
 		if (WMODE_CAP_BE(wmode)) {
+#ifdef MLD_GROUP_RESTORE
+			pMbss = wdev->func_dev;
+			/* if bss not in mlo but config restore, add to restore mld group */
+			if (BSS_NEED_RESTORE_MLD(pMbss)) {
+				MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_NOTICE,
+						"restroe to mld_group(%d)\n", pMbss->mld_grp_idx_for_restore);
+				if (eht_ap_mld_add_link(wdev, pMbss->mld_grp_idx_for_restore) != NDIS_STATUS_SUCCESS) {
+					MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_RECONFIG, DBG_LVL_ERROR,
+					"AP (%s) Add Link fail (grp=%d), join SL\n",
+					RtmpOsGetNetDevName(wdev->if_dev), pMbss->mld_grp_idx_for_restore);
+					if (eht_ap_add_to_single_link_mld(wdev) != NDIS_STATUS_SUCCESS) {
+						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+							"AP(%s) add sl-mld fail!\n", RtmpOsGetNetDevName(wdev->if_dev));
+						ret = -RTMP_IO_EINVAL;
+						goto error;
+					}
+				}
+			} else {
+				if (eht_ap_add_to_single_link_mld(wdev) != NDIS_STATUS_SUCCESS) {
+					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+						"AP(%s) add sl-mld fail!\n", RtmpOsGetNetDevName(wdev->if_dev));
+					ret = -RTMP_IO_EINVAL;
+					goto error;
+				}
+			}
+#else
 			if (eht_ap_add_to_single_link_mld(wdev) != NDIS_STATUS_SUCCESS) {
 				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 					"AP(%s) add sl-mld fail!\n", RtmpOsGetNetDevName(wdev->if_dev));
-				return FALSE;
+				ret = -RTMP_IO_EINVAL;
+				goto error;
 			}
+#endif
 		} else
 #endif
 		{

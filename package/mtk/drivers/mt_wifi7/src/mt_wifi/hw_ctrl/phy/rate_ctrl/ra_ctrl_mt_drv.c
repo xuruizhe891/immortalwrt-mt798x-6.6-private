@@ -104,6 +104,9 @@ RAInit(
 	P_RA_COMMON_INFO_T pRaCfg;
 	struct _RTMP_CHIP_CAP *cap;
 
+	if (!IS_VALID_ENTRY(pEntry) || !pEntry->wdev)
+		return;
+
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	pRaEntry = &pEntry->RaEntry;
 	pRaInternal = &pEntry->RaInternal;
@@ -541,98 +544,164 @@ StaRecAutoRateUpdate(
 	/* Fill TLV format */
 	pCmdStaRecAutoRateUpdate->u2Tag = STA_REC_RA_UPDATE;
 	pCmdStaRecAutoRateUpdate->u2Length = sizeof(CMD_STAREC_AUTO_RATE_UPDATE_T);
+
+	switch (pRaParam->u4Field) {
 #ifdef DOT11_N_SUPPORT
 #ifdef DOT11_VHT_AC
-
-	if (pRaParam->u4Field == RA_PARAM_VHT_OPERATING_MODE) {
+	case RA_PARAM_VHT_OPERATING_MODE:
 		pCmdStaRecAutoRateUpdate->force_op_mode = pRaEntry->force_op_mode;
 		pCmdStaRecAutoRateUpdate->vhtOpModeChWidth = pRaEntry->vhtOpModeChWidth;
 		pCmdStaRecAutoRateUpdate->vhtOpModeRxNss = pRaEntry->vhtOpModeRxNss;
 		pCmdStaRecAutoRateUpdate->vhtOpModeRxNssType = pRaEntry->vhtOpModeRxNssType;
 		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_VHT_OPERATING_MODE;
-	} else
+		break;
 #endif /* DOT11_VHT_AC */
 #endif /* DOT11_N_SUPPORT */
-		if (pRaParam->u4Field == RA_PARAM_HT_2040_COEX)
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_HT_2040_COEX;
-		else if (pRaParam->u4Field == RA_PARAM_HT_2040_BACK)
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_HT_2040_BACK;
-		else if (pRaParam->u4Field == RA_PARAM_MMPS_UPDATE) {
-			pCmdStaRecAutoRateUpdate->ucMmpsMode = pRaEntry->ucMmpsMode;
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_MMPS_UPDATE;
-		} else if (pRaParam->u4Field == RA_PARAM_FIXED_RATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_FIXED_RATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.MODE = pRaParam->FixedRateCfg.MODE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.STBC = pRaParam->FixedRateCfg.STBC;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.ShortGI = pRaParam->FixedRateCfg.ShortGI;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.BW = pRaParam->FixedRateCfg.BW;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.ldpc = pRaParam->FixedRateCfg.ldpc;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.he_ltf = pRaParam->FixedRateCfg.he_ltf;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.MCS = pRaParam->FixedRateCfg.MCS;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.VhtNss = pRaParam->FixedRateCfg.VhtNss;
-			pCmdStaRecAutoRateUpdate->ucShortPreamble = pRaParam->ucShortPreamble;
-			pCmdStaRecAutoRateUpdate->ucSpeEn = pRaParam->ucSpeEn;
-		} else if (pRaParam->u4Field == RA_PARAM_FIXED_RATE_FALLBACK) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_FIXED_RATE_FALLBACK;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.MODE = pRaParam->FixedRateCfg.MODE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.STBC = pRaParam->FixedRateCfg.STBC;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.ShortGI = pRaParam->FixedRateCfg.ShortGI;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.BW = pRaParam->FixedRateCfg.BW;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.ldpc = pRaParam->FixedRateCfg.ldpc;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.MCS = pRaParam->FixedRateCfg.MCS;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.VhtNss = pRaParam->FixedRateCfg.VhtNss;
-			pCmdStaRecAutoRateUpdate->ucShortPreamble = pRaParam->ucShortPreamble;
-			pCmdStaRecAutoRateUpdate->ucSpeEn = pRaParam->ucSpeEn;
-			pCmdStaRecAutoRateUpdate->fgIs5G = pRaParam->fgIs5G;
-		} else if (pRaParam->u4Field == RA_PARAM_HELTF_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_HELTF_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.he_ltf = pRaParam->FixedRateCfg.he_ltf;
-		} else if (pRaParam->u4Field == RA_PARAM_MCS_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_MCS_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.MCS = pRaParam->FixedRateCfg.MCS;
-		} else if (pRaParam->u4Field == RA_PARAM_VHTNSS_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_VHTNSS_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.VhtNss = pRaParam->FixedRateCfg.VhtNss;
-		} else if (pRaParam->u4Field == RA_PARAM_BW_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_BW_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.BW = pRaParam->FixedRateCfg.BW;
-		} else if (pRaParam->u4Field == RA_PARAM_GI_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_GI_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.ShortGI = pRaParam->FixedRateCfg.ShortGI;
-		} else if (pRaParam->u4Field == RA_PARAM_ECC_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_ECC_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.ldpc = pRaParam->FixedRateCfg.ldpc;
-		} else if (pRaParam->u4Field == RA_PARAM_STBC_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_STBC_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.STBC = pRaParam->FixedRateCfg.STBC;
-		} else if (pRaParam->u4Field == RA_PARAM_UL_HELTF_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_HELTF_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.he_ltf = pRaParam->FixedRateCfg.he_ltf;
-		} else if (pRaParam->u4Field == RA_PARAM_UL_MCS_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_MCS_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.MCS = pRaParam->FixedRateCfg.MCS;
-		} else if (pRaParam->u4Field == RA_PARAM_UL_VHTNSS_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_VHTNSS_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.VhtNss = pRaParam->FixedRateCfg.VhtNss;
-		} else if (pRaParam->u4Field == RA_PARAM_UL_GI_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_GI_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.ShortGI = pRaParam->FixedRateCfg.ShortGI;
-		} else if (pRaParam->u4Field == RA_PARAM_UL_ECC_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_ECC_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.ldpc = pRaParam->FixedRateCfg.ldpc;
-		} else if (pRaParam->u4Field == RA_PARAM_UL_STBC_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_STBC_UPDATE;
-			pCmdStaRecAutoRateUpdate->FixedRateCfg.STBC = pRaParam->FixedRateCfg.STBC;
-		} else if (pRaParam->u4Field == RA_PARAM_AUTO_RATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_AUTO_RATE;
-		} else if (pRaParam->u4Field == RA_PARAM_UL_AUTO_RATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_AUTO_RATE;
-		} else if (pRaParam->u4Field == RA_PARAM_SPE_UPDATE) {
-			pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_SPE_UPDATE;
-			pCmdStaRecAutoRateUpdate->ucSpeEn = pRaParam->ucSpeEn;
-		} else if (pRaParam->u4Field > RA_PARAM_MAX) {
-			pCmdStaRecAutoRateUpdate->u4Field = pRaParam->u4Field;
-		}
+
+	case RA_PARAM_HT_2040_COEX:
+	case RA_PARAM_HT_2040_BACK:
+		pCmdStaRecAutoRateUpdate->u4Field = pRaParam->u4Field;
+		break;
+
+	case RA_PARAM_MMPS_UPDATE:
+		pCmdStaRecAutoRateUpdate->ucMmpsMode = pRaEntry->ucMmpsMode;
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_MMPS_UPDATE;
+		break;
+
+	case RA_PARAM_FIXED_RATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_FIXED_RATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.MODE = pRaParam->FixedRateCfg.MODE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.STBC = pRaParam->FixedRateCfg.STBC;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.ShortGI = pRaParam->FixedRateCfg.ShortGI;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.BW = pRaParam->FixedRateCfg.BW;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.ldpc = pRaParam->FixedRateCfg.ldpc;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.he_ltf = pRaParam->FixedRateCfg.he_ltf;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.MCS = pRaParam->FixedRateCfg.MCS;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.VhtNss = pRaParam->FixedRateCfg.VhtNss;
+		pCmdStaRecAutoRateUpdate->ucShortPreamble = pRaParam->ucShortPreamble;
+		pCmdStaRecAutoRateUpdate->ucSpeEn = pRaParam->ucSpeEn;
+		break;
+
+	case RA_PARAM_FIXED_RATE_FALLBACK:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_FIXED_RATE_FALLBACK;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.MODE = pRaParam->FixedRateCfg.MODE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.STBC = pRaParam->FixedRateCfg.STBC;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.ShortGI = pRaParam->FixedRateCfg.ShortGI;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.BW = pRaParam->FixedRateCfg.BW;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.ldpc = pRaParam->FixedRateCfg.ldpc;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.MCS = pRaParam->FixedRateCfg.MCS;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.VhtNss = pRaParam->FixedRateCfg.VhtNss;
+		pCmdStaRecAutoRateUpdate->ucShortPreamble = pRaParam->ucShortPreamble;
+		pCmdStaRecAutoRateUpdate->ucSpeEn = pRaParam->ucSpeEn;
+		pCmdStaRecAutoRateUpdate->fgIs5G = pRaParam->fgIs5G;
+		break;
+
+	case RA_PARAM_HELTF_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_HELTF_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.he_ltf = pRaParam->FixedRateCfg.he_ltf;
+		break;
+
+	case RA_PARAM_MCS_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_MCS_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.MCS = pRaParam->FixedRateCfg.MCS;
+		break;
+
+	case RA_PARAM_VHTNSS_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_VHTNSS_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.VhtNss = pRaParam->FixedRateCfg.VhtNss;
+		break;
+
+	case RA_PARAM_BW_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_BW_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.BW = pRaParam->FixedRateCfg.BW;
+		break;
+
+	case RA_PARAM_GI_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_GI_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.ShortGI = pRaParam->FixedRateCfg.ShortGI;
+		break;
+
+	case RA_PARAM_ECC_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_ECC_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.ldpc = pRaParam->FixedRateCfg.ldpc;
+		break;
+
+	case RA_PARAM_STBC_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_STBC_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.STBC = pRaParam->FixedRateCfg.STBC;
+		break;
+
+	case RA_PARAM_UL_HELTF_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_HELTF_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.he_ltf = pRaParam->FixedRateCfg.he_ltf;
+		break;
+
+	case RA_PARAM_UL_MCS_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_MCS_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.MCS = pRaParam->FixedRateCfg.MCS;
+		break;
+
+	case RA_PARAM_UL_VHTNSS_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_VHTNSS_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.VhtNss = pRaParam->FixedRateCfg.VhtNss;
+		break;
+
+	case RA_PARAM_UL_GI_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_GI_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.ShortGI = pRaParam->FixedRateCfg.ShortGI;
+		break;
+
+	case RA_PARAM_UL_ECC_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_ECC_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.ldpc = pRaParam->FixedRateCfg.ldpc;
+		break;
+
+	case RA_PARAM_UL_STBC_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_UL_STBC_UPDATE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.STBC = pRaParam->FixedRateCfg.STBC;
+		break;
+
+	case RA_PARAM_AUTO_RATE:
+	case RA_PARAM_UL_AUTO_RATE:
+		pCmdStaRecAutoRateUpdate->u4Field = pRaParam->u4Field;
+		break;
+
+	case RA_PARAM_SPE_UPDATE:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_SPE_UPDATE;
+		pCmdStaRecAutoRateUpdate->ucSpeEn = pRaParam->ucSpeEn;
+		break;
+
+	case RA_PARAM_FIXED_RATE_AC_REG:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_FIXED_RATE_AC_REG;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.MODE = pRaParam->FixedRateCfg.MODE;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.STBC = pRaParam->FixedRateCfg.STBC;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.ShortGI = pRaParam->FixedRateCfg.ShortGI;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.BW = pRaParam->FixedRateCfg.BW;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.ldpc = pRaParam->FixedRateCfg.ldpc;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.MCS = pRaParam->FixedRateCfg.MCS;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.VhtNss = pRaParam->FixedRateCfg.VhtNss;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.he_ltf = pRaParam->FixedRateCfg.he_ltf;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.u1AC = pRaParam->FixedRateCfg.u1AC;
+		pCmdStaRecAutoRateUpdate->ucShortPreamble = pRaParam->ucShortPreamble;
+		pCmdStaRecAutoRateUpdate->ucSpeEn = pRaParam->ucSpeEn;
+		break;
+
+	case RA_PARAM_FIXED_RATE_AC_UNREG:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_FIXED_RATE_AC_UNREG;
+		break;
+
+#ifdef RA_PER_STA_MAX_MCS
+	case RA_PARAM_MAX_MCS:
+		pCmdStaRecAutoRateUpdate->u4Field = RA_PARAM_MAX_MCS;
+		pCmdStaRecAutoRateUpdate->FixedRateCfg.MaxMcs = pRaParam->FixedRateCfg.MaxMcs;
+		break;
+#endif
+
+	default:
+		pCmdStaRecAutoRateUpdate->u4Field = pRaParam->u4Field;
+		break;
+	}
+
 
 #ifdef CFG_BIG_ENDIAN
 	pCmdStaRecAutoRateUpdate->u2Tag = cpu2le16(pCmdStaRecAutoRateUpdate->u2Tag);

@@ -71,6 +71,11 @@ typedef u64			uint64_t;
 #define MAC_ADDR_LEN	6
 #endif
 
+enum net_dev_mode {
+	NET_DEV_MODE_NORMAL,
+	NET_DEV_MODE_CFG80211,
+};
+
 struct none_pid {
 	char name[32];
 };
@@ -130,6 +135,10 @@ struct none_net_device_stats {
 	unsigned long	tx_compressed;
 };
 
+struct none_net_device_iw_stats {
+	unsigned short status;
+};
+
 #ifndef ETH_ALEN
 #define ETH_ALEN 6
 #endif
@@ -176,23 +185,23 @@ struct none_file {
 };
 
 #ifndef O_RDONLY
-#define O_RDONLY			RTMP_FILE_RDONLY
+#define O_RDONLY			MT_FILE_RDONLY
 #endif /* O_RDONLY */
 
 #ifndef O_WRONLY
-#define O_WRONLY			RTMP_FILE_WRONLY
+#define O_WRONLY			MT_FILE_WRONLY
 #endif /* O_WRONLY */
 
 #ifndef O_CREAT
-#define O_CREAT				RTMP_FILE_CREAT
+#define O_CREAT				MT_FILE_CREAT
 #endif /* O_CREAT */
 
 #ifndef O_TRUNC
-#define O_TRUNC				RTMP_FILE_TRUNC
+#define O_TRUNC				MT_FILE_TRUNC
 #endif /* O_TRUNC */
 
 #ifndef O_APPEND
-#define O_APPEND			RTMP_FILE_APPEND
+#define O_APPEND			MT_FILE_APPEND
 #endif /* O_APPEND */
 
 #define IWEVCUSTOM			0x8C02		/* Driver specific ascii string */
@@ -366,6 +375,11 @@ typedef s64 ktime_t;
 struct timespec64 {
 	u64	tv_sec;			/* seconds */
 	long	tv_nsec;		/* nanoseconds */
+};
+#define mt_os_time_t ktime_t
+#define mt_os_time64_t struct timespec64
+struct mt_os_lockless_data {
+	void *data;
 };
 
 #endif /* __NONE_TYPE_H__ */

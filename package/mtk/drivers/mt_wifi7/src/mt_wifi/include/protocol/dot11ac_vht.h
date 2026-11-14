@@ -356,6 +356,28 @@ typedef struct GNU_PACKED _WIDE_BW_CH_SWITCH_ELEMENT {
 	UINT8 center_freq_2;
 } WIDE_BW_CH_SWITCH_ELEMENT;
 
+/*
+	Bandwidth Indication element
+
+	BW_IND_PARA(one byte): Bit 1 indicates dscb present or not, others are reserved.
+	BW_IND_INFO(three or five byte): like EHT Operation element.
+
+
+	NOTE:
+	Based on 802.11be D3.0 description:
+	This element is present for an EHT STA when channel switching or extended channel switching
+	to an EHT BSS operating channel width wider than 160 MHz
+	or to an EHT BSS operating channel width including at least one punctured 20 MHz subchannel.
+	Otherwise, the Bandwidth Indication element is not present.
+*/
+struct GNU_PACKED BW_IND_IE {
+	UINT8 bw_ind_param;
+	UINT8 control;
+	UINT8 ccfs0;
+	UINT8 ccfs1;
+	UINT16 dscb;
+};
+
 
 /*
 	IEEE 802.11AC D2.0, sec 8.4.2.164

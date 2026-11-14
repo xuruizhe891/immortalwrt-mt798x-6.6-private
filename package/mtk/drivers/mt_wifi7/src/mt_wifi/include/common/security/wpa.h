@@ -459,10 +459,15 @@ const UCHAR *RTMPFindWPSIE(
 
 #ifdef SW_CONNECT_SUPPORT
 #ifdef CONFIG_LINUX_CRYPTO
-int ccmp_encrypt(struct crypto_aead *tfm, TX_BLK *pTxBlk, u8 *hdr_ptr, u8 *wifi_hdr);
-int ccmp_decrypt(struct crypto_aead *tfm, RX_BLK *pRxBlk, u8 *pn, u8 *wifi_hdr);
+int ccmp_encrypt(void *tfm, TX_BLK *pTxBlk, u8 *hdr_ptr, u8 *wifi_hdr);
+int ccmp_decrypt(void *tfm, RX_BLK *pRxBlk, u8 *pn, u8 *wifi_hdr);
 #endif /* CONFIG_LINUX_CRYPTO */
 #endif /* SW_CONNECT_SUPPORT */
+
+VOID WPABuildGroupMsg1(
+	IN PRTMP_ADAPTER pAd,
+	IN struct _SECURITY_CONFIG *pSecConfig,
+	IN MAC_TABLE_ENTRY *pEntry);
 
 #ifndef RT_CFG80211_SUPPORT
 /* --------------------Eddy---------------- */
@@ -624,21 +629,6 @@ VOID WPAInstallKey(
 	IN BOOLEAN bAE,
 	IN BOOLEAN is_install);
 
-#ifndef RT_CFG80211_SUPPORT
-VOID WpaDeriveGTK(
-	IN UCHAR *PMK,
-	IN UCHAR *GNonce,
-	IN UCHAR *AA,
-	OUT UCHAR *output,
-	IN UINT len);
-
-VOID WPACalculateMIC(
-	IN UCHAR KeyDescVer,
-	IN UINT32 AKMMap,
-	IN UCHAR *PTK,
-	IN UINT8 key_deri_alg,
-	OUT PEAPOL_PACKET pMsg);
-
 
 
 VOID WPAConstructEapolKeyData(
@@ -655,6 +645,22 @@ VOID WPAConstructEapolMsg(
 	IN struct _SECURITY_CONFIG *pSecPairwise,
 	IN struct _SECURITY_CONFIG *pSecGroup,
 	OUT PEAPOL_PACKET pMsg);
+
+VOID WPACalculateMIC(
+	IN UCHAR KeyDescVer,
+	IN UINT32 AKMMap,
+	IN UCHAR *PTK,
+	IN UINT8 key_deri_alg,
+	OUT PEAPOL_PACKET pMsg);
+
+
+#ifndef RT_CFG80211_SUPPORT
+VOID WpaDeriveGTK(
+	IN UCHAR *PMK,
+	IN UCHAR *GNonce,
+	IN UCHAR *AA,
+	OUT UCHAR *output,
+	IN UINT len);
 
 BOOLEAN WpaMessageSanity(
 	IN PRTMP_ADAPTER pAd,
@@ -685,10 +691,6 @@ VOID WPABuildPairMsg4(
 	IN struct _SECURITY_CONFIG *pSecConfig,
 	IN  MAC_TABLE_ENTRY * pEntry);
 
-VOID WPABuildGroupMsg1(
-	IN PRTMP_ADAPTER pAd,
-	IN struct _SECURITY_CONFIG *pSecConfig,
-	IN MAC_TABLE_ENTRY * pEntry);
 
 VOID WPABuildGroupMsg2(
 	IN PRTMP_ADAPTER pAd,
@@ -733,7 +735,7 @@ VOID PeerGroupMsg2Action(
 
 DECLARE_TIMER_FUNCTION(WPAStartFor4WayExec);
 DECLARE_TIMER_FUNCTION(WPAStartFor2WayExec);
-DECLARE_TIMER_FUNCTION(WPAHandshakeMsgRetryExec);
+
 VOID WPAStartFor4WayExec(
 	IN PVOID SystemSpecific1,
 	IN PVOID FunctionContext,
@@ -745,13 +747,15 @@ VOID WPAStartFor2WayExec(
 	IN PVOID FunctionContext,
 	IN PVOID SystemSpecific2,
 	IN PVOID SystemSpecific3);
+#endif /* RT_CFG80211_SUPPORT */
 
+DECLARE_TIMER_FUNCTION(WPAHandshakeMsgRetryExec);
 VOID WPAHandshakeMsgRetryExec(
 	IN PVOID SystemSpecific1,
 	IN PVOID FunctionContext,
 	IN PVOID SystemSpecific2,
 	IN PVOID SystemSpecific3);
-#endif /* RT_CFG80211_SUPPORT */
+
 
 VOID group_key_install(
 	IN struct _RTMP_ADAPTER *ad,

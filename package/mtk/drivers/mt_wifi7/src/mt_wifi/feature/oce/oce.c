@@ -798,7 +798,9 @@ INT build_rnr_element(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *buf, UINT
 INT build_esp_element(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *buf)
 {
 	ULONG TmpLen;
-	UCHAR operating_ie = IE_WLAN_EXTENSION, ext_ie = IE_EXTENSION_ID_ESP, operating_len = 4;
+	UCHAR operating_ie = IE_WLAN_EXTENSION;
+	UCHAR ext_ie = EID_EXT_ESTMATED_SERVICE_PARAM;
+	UCHAR operating_len = 4;
 	UINT i, CurrTxop, ScanTxop = 0;
 	BSS_TABLE *ScanTab = get_scan_tab_by_wdev(pAd, wdev);
 	P_OCE_CTRL pOceCtrl = NULL;

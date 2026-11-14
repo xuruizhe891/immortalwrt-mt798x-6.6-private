@@ -51,7 +51,7 @@ VOID mtb_dump_rmac_info(RTMP_ADAPTER *pAd, UCHAR *rmac_info)
 
 	rxd_0 = (union _RMAC_RXD_0_UNION *)rmac_info;
 	pkt_type = RMAC_RX_PKT_TYPE(rxd_0->word);
-	hex_dump_always("RawData", rmac_info, 50);
+	hex_dump_always("RawData", rmac_info, 64);
 	MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_DEBUG,
 		"RMAC_RXD Header Format :%s\n",
 		rxd_pkt_type_str(pkt_type));
@@ -134,8 +134,7 @@ VOID mtb_dump_rmac_info_for_ICVERR(
 /* TODO #2
 struct rxd_grp_0 *rxd_grp0 = (struct rxd_grp_0 *)(rmac_info);
 int LogDbgLvl = DBG_LVL_ERROR;
-if (!IS_HIF_TYPE(pAd, HIF_MT))
-return;
+
 MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, LogDbgLvl, "\tHTC/UC2ME/MC/BC = %d/%d/%d/%d\n",
 (rxd_grp0->rxd_3 & RXD_HTC) ? 1 : 0,
 (((rxd_grp0->rxd_3 & RXD_A1_TYPE_MASK) >> RXD_A1_TYPE_SHIFT) == 0x1)? 1 : 0,
@@ -232,5 +231,52 @@ VOID mtb_txpower_boost_profile_v2(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf
 	}
 }
 #endif /* TX_POWER_CONTROL_SUPPORT_V2 */
+
+VOID mtb_txpower_legacy_ofdm_dup_show_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
+{
+	struct UNI_EVENT_TXPOWER_LEGACY_OFDM_DUP_INFO_T *pLgOfdmDupInfo =
+		(struct UNI_EVENT_TXPOWER_LEGACY_OFDM_DUP_INFO_T *)Data;
+	static const CHAR LgOfdmDupParseTypeName[LG_OFDM_DUP_TYPE_NUM][15] = {
+			"DUP_BW40", "DUP_BW80", "DUP_BW160", "DUP_BW320"};
+	CHAR i = 0, of = 0, *pDup = NULL;
+
+	pDup = pLgOfdmDupInfo->rLgOfdmDupTblInfo.i1PwrLimit;
+
+	/* get event info buffer contents */
+	MTWF_PRINT("==========================================================================\n");
+	MTWF_PRINT("                       Legacy OFDM Dup TxPower Info\n");
+	MTWF_PRINT("==========================================================================\n");
+	MTWF_PRINT("FW Single_Sku: %s, Band Index: %d,  Channel Band: %d : %s\n",
+			(pLgOfdmDupInfo->fgTxPwrSkuEn) ? "Enable" : "Disable",
+			pLgOfdmDupInfo->u1BandIdx, pLgOfdmDupInfo->u1ChBand,
+			((pLgOfdmDupInfo->u1ChBand) ? ((pLgOfdmDupInfo->u1ChBand == 1) ? "5G" : "6G") : "2G"));
+
+	for (i = 0; i < LG_OFDM_DUP_TYPE_NUM; i++) {
+		MTWF_PRINT("%-10s %d %d %d %d %d %d %d %d\n", LgOfdmDupParseTypeName[i],
+			pDup[0 + of], pDup[1 + of], pDup[2 + of], pDup[3 + of], pDup[4 + of],
+			pDup[5 + of], pDup[6 + of], pDup[7 + of]);
+		of += 8;
+	}
+	MTWF_PRINT("==========================================================================\n");
+
+}
+
+
+VOID mtb_txpower_single_sku_show_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
+{
+	struct UNI_EVENT_TXPOWER_SINGLE_SKU_INFO_T *pSkuInfo =
+		(struct UNI_EVENT_TXPOWER_SINGLE_SKU_INFO_T *)Data;
+	CHAR *pSku = NULL;
+
+	pSku = (CHAR *)pSkuInfo->rSkuTblInfo.i1PwrLimit;
+	MTWF_PRINT("FW Single_Sku :%s\n", (pSkuInfo->fgTxPwrSkuEn) ? "Enable" : "Disable");
+#ifdef SINGLE_SKU_V2
+	MtShowFWSingleSkuTable(pAd, pSku, sizeof(pSkuInfo->rSkuTblInfo.i1PwrLimit));
+#else
+	MTWF_PRINT("enable SINGLE_SKU_V2 flag to build\n");
+#endif
+
+}
+
 
 #endif /* MT_BMAC */

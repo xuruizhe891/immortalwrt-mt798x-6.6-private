@@ -313,7 +313,7 @@ PROUTING_ENTRY GetRoutingTabHead(
 {
 	BSS_STRUCT *pMbss = NULL;
 
-	if (ifIndex >= MAX_BEACON_NUM)
+	if ((ifIndex >= MAX_BEACON_NUM) || (Index < 0))
 		return NULL;
 
 	pMbss = &pAd->ApCfg.MBSSID[ifIndex];

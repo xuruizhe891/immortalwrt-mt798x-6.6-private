@@ -53,6 +53,7 @@ struct bss_color_ctrl {
 	UINT8 next_color;
 	BOOLEAN collision_detected;
 	ULONG collision_time;
+	BOOLEAN collision_ignore;
 	union {
 #ifdef CONFIG_AP_SUPPORT
 		struct {

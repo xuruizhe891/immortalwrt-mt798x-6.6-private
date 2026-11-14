@@ -227,7 +227,7 @@ VOID SendGASRsp(
 	/* GAS_EVENT_DATA *Event = (GAS_EVENT_DATA *)Elem->Msg; */
 	UCHAR *Buf, *Pos;
 	GAS_FRAME *GASFrame;
-	ULONG FrameLen = 0, VarLen = 0, tmpValue = 0;
+	ULONG FrameLen = 0, VarLen = 0;
 	PGAS_CTRL pGASCtrl;
 	GAS_PEER_ENTRY *GASPeerEntry;
 	MAC_TABLE_ENTRY *pEntry = NULL;
@@ -340,9 +340,8 @@ VOID SendGASRsp(
 		*Pos++ = 2; /* Length field */
 		*Pos++ = 0; /* Query response info field */
 		*Pos++ = Event->u.GAS_RSP_DATA.AdvertisementProID; /* Advertisement Protocol ID field */
-		tmpValue = cpu2le16(Event->u.GAS_RSP_DATA.QueryRspLen);
 		if (VarLen - (Pos - GASFrame->u.GAS_INIT_RSP.Variable) >= 2)
-			NdisMoveMemory(Pos, &tmpValue, 2);
+			*(UINT16 *)Pos = cpu2le16(Event->u.GAS_RSP_DATA.QueryRspLen);
 		else {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
 				"Invalid VarLen = %ld\n", VarLen);
@@ -377,9 +376,8 @@ VOID SendGASRsp(
 		*Pos++ = 2; /* Length field */
 		*Pos++ = 0; /* Query response info field */
 		*Pos++ = Event->u.GAS_RSP_MORE_DATA.AdvertisementProID; /* Advertisement Protocol ID field */
-		tmpValue = 0;
 		if (VarLen - (Pos - GASFrame->u.GAS_INIT_RSP.Variable) >= 2)
-			NdisMoveMemory(Pos, &tmpValue, 2);
+			*(UINT16 *)Pos = 0;
 		else {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
 				"Invalid VarLen = %ld\n", VarLen);
@@ -714,7 +712,7 @@ static VOID SendGASCBRsp(
 	/* GAS_EVENT_DATA *Event = (GAS_EVENT_DATA *)Elem->Msg; */
 	UCHAR *Buf, *Pos;
 	GAS_FRAME *GASFrame;
-	ULONG FrameLen = 0, tmpLen = 0, VarLen;
+	ULONG FrameLen = 0, VarLen;
 	GAS_PEER_ENTRY *GASPeerEntry, *GASPeerEntryTmp;
 	GAS_QUERY_RSP_FRAGMENT *GASQueryRspFrag = NULL;
 	PGAS_CTRL pGASCtrl;
@@ -827,9 +825,8 @@ static VOID SendGASCBRsp(
 		*Pos++ = Event->u.GAS_CB_REQ_DATA.AdvertisementProID; /* Advertisement Protocol ID field */
 
 		if ((Event->u.GAS_CB_REQ_DATA.StatusCode == 0) && bGASQueryRspFragFound && GASQueryRspFrag) {
-			tmpLen = cpu2le16(GASQueryRspFrag->FragQueryRspLen);
 			if (VarLen - (Pos - GASFrame->u.GAS_CB_RSP.Variable) >= 2)
-				NdisMoveMemory(Pos, &tmpLen, 2);
+				*(UINT16 *)Pos = cpu2le16(GASQueryRspFrag->FragQueryRspLen);
 			else {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
 					"Invalid VarLen = %ld\n", VarLen);
@@ -845,9 +842,8 @@ static VOID SendGASCBRsp(
 						   GASQueryRspFrag->FragQueryRspLen);
 			FrameLen += GASQueryRspFrag->FragQueryRspLen;
 		} else {
-			tmpLen = 0;
 			if (VarLen - (Pos - GASFrame->u.GAS_CB_RSP.Variable) >= 2)
-				NdisMoveMemory(Pos, &tmpLen, 2);
+				*(UINT16 *)Pos = 0;
 			else {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
 					"Invalid VarLen = %ld\n", VarLen);
@@ -877,9 +873,8 @@ static VOID SendGASCBRsp(
 		*Pos++ = 0; /* Query response info field */
 		*Pos++ = Event->u.GAS_CB_REQ_MORE_DATA.AdvertisementProID; /* Advertisement Protocol ID field */
 		if (bGASQueryRspFragFound && GASQueryRspFrag) {
-			tmpLen = cpu2le16(GASQueryRspFrag->FragQueryRspLen);
 			if (VarLen - (Pos - GASFrame->u.GAS_CB_RSP.Variable) >= 2)
-				NdisMoveMemory(Pos, &tmpLen, 2);
+				*(UINT16 *)Pos = cpu2le16(GASQueryRspFrag->FragQueryRspLen);
 			else {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
 					"Invalid VarLen = %ld\n", VarLen);

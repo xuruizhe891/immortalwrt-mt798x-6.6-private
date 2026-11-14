@@ -293,7 +293,7 @@ static VOID txcmdsu_dvt_pfm_rec_dump(struct _PFM_REC *rec)
 
 	if (rec->fUse == TRUE) {
 		total_tick = rec->u4Tick*rec->u4Cnt;
-		printk("Tick: %8d Cnt: %6d Total: %10d Name: 0x%08x\n",
+		DVT_LOG("Tick: %8d Cnt: %6d Total: %10d Name: 0x%08x\n",
 		rec->u4Tick, rec->u4Cnt, total_tick, rec->prFun);
 	}
 }

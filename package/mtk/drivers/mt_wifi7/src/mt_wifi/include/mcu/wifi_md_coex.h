@@ -49,7 +49,6 @@ struct COEX_IDC_INFO {
 
 VOID Coex_IDC_Info_Handle(RTMP_ADAPTER *pAd, struct COEX_IDC_INFO *pEventIdcInfo);
 INT Set_Idc_State(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT Set_Idc_TxPwrBackOff(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Show_Idc_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 VOID init_wifi_md_coex(struct _RTMP_ADAPTER *pAd);
 VOID deinit_wifi_md_coex(struct _RTMP_ADAPTER *pAd);

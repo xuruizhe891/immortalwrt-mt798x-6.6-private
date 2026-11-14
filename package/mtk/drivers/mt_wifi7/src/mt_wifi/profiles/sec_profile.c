@@ -528,7 +528,7 @@ static VOID read_sae_parma_from_file(
 			}
 
 			if (RTMPGetKeyParameter(tok_str, tmpbuf, MAX_PARAMETER_LEN, pBuffer, FALSE)) {
-				RTMP_OS_FD_EXT srcf;
+				MT_OS_FD_EXT srcf;
 				INT retval;
 				ULONG buf_size = 500;
 				RTMP_STRING *buffer = NULL;
@@ -549,12 +549,12 @@ static VOID read_sae_parma_from_file(
 				if (!buffer)
 					continue;
 
-				os_file_open(tmpbuf, (RTMP_OS_FD_EXT *)&srcf, O_RDONLY, 0);
+				os_file_open_ext(tmpbuf, (MT_OS_FD_EXT *)&srcf, O_RDONLY, 0);
 
 				if (srcf.Status)
 					MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_ERROR, "Open file \"%s\" failed!\n", tmpbuf);
 				else {
-					retval = os_file_read(srcf, buffer, buf_size - 1);
+					retval = os_file_read_ext(srcf, buffer, buf_size - 1);
 
 					if (retval > 0) {
 						ptr = rtstrstr(buffer, tail_str);
@@ -576,7 +576,7 @@ static VOID read_sae_parma_from_file(
 						MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_ERROR, "Read file \"%s\" failed(errCode=%d)!\n", tmpbuf, retval);
 					}
 
-					if (os_file_close(srcf) != 0) {
+					if (os_file_close_ext(srcf) != 0) {
 						retval = NDIS_STATUS_FAILURE;
 						MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_ERROR, "Close file \"%s\" failed(errCode=%d)!\n", tmpbuf, retval);
 					}

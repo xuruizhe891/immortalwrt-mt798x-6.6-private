@@ -41,7 +41,6 @@
 
 typedef enum _NDIS_HOSTAPD_STATUS {
 	Hostapd_Disable = 0,
-	Hostapd_EXT,
 	Hostapd_CFG
 } NDIS_HOSTAPD_STATUS, *PNDIS_HOSTAPD_STATUS;
 
@@ -80,29 +79,7 @@ enum CFG80211_ML_EVENT {
 int mtk_cfg80211_send_bss_ml_event(struct wifi_dev *wdev, enum CFG80211_ML_EVENT event_id);
 #endif
 
-typedef struct __CFG80211_CB {
-
-	/* we can change channel/rate information on the fly so we backup them */
-	struct ieee80211_supported_band Cfg80211_bands[IEEE80211_NUM_BANDS];
-	struct ieee80211_channel *pCfg80211_Channels;
-	struct ieee80211_rate *pCfg80211_Rates;
-
-	/* used in wiphy_unregister */
-	struct wireless_dev *pCfg80211_Wdev;
-
-	/* used in scan end */
-	struct cfg80211_scan_request *pCfg80211_ScanReq;
-
-	/* monitor filter */
-	UINT32 MonFilterFlag;
-
-	/* channel information */
-	struct ieee80211_channel ChanInfo[MAX_NUM_OF_CHS];
-
-	/* to protect scan status */
-	spinlock_t scan_notify_lock;
-
-} CFG80211_CB;
+typedef struct mt_cfg80211_priv CFG80211_CB;
 
 /*
 ========================================================================
@@ -124,51 +101,34 @@ Note:
 	Can not use pNetDev to replace pDev; Or kernel panic.
 ========================================================================
 */
-BOOLEAN CFG80211_Register(
-	struct _RTMP_ADAPTER *pAd,
-	struct device *pDev,
-	struct net_device *pNetDev);
 UINT32 bssinfo_feature_decision(
 	struct wifi_dev *wdev,
 	UINT32 conn_type,
 	UINT16 wcid,
 	UINT64 *feature);
 int nl80211_send_event_ACS_per_channel_info(
-	struct wiphy *wiphy,
-	void *data, int len);
+	struct _RTMP_ADAPTER *mac_ad, void *data, int len);
 int nl80211_send_event_offchannel_info(
-	struct wiphy *wiphy,
-	struct wireless_dev *wdev,
+	struct _RTMP_ADAPTER *pAd,
 	void *data, int len);
 int nl80211_send_event_stop_disassoc_timer(
-	struct wiphy *wiphy,
-	struct wireless_dev *wdev,
+	struct _RTMP_ADAPTER *pAd,
 	void *data, int len);
 int nl80211_send_event_sta_link_mac(
-	struct wiphy *wiphy,
-	struct wireless_dev *wdev,
-	void *data, int len);
-int mtk_cfg80211_vndr_cmd_reply_msg(
-	struct _RTMP_ADAPTER *pAd,
-	struct wiphy *wiphy,
-	unsigned int attr_cmd,
-	void *data,
-	unsigned int data_len);
+	struct _RTMP_ADAPTER *pAd, void *data, int len);
 #ifdef WAPP_SUPPORT
 int nl80211_send_wapp_qry_rsp(
-	struct wiphy *wiphy,
-	struct wireless_dev *wdev,
+	struct _RTMP_ADAPTER *pAd,
 	struct wapp_event *event);
 #endif /* WAPP_SUPPORT */
 
 #ifdef DFS_SLAVE_SUPPORT
 int mtk_nl80211_bhstatus_event(
-	struct wiphy *wiphy,
-	struct wireless_dev *wdev,
+	struct _RTMP_ADAPTER *mac_ad,
 	void *data, int len);
 #endif /* DFS_SLAVE_SUPPORT */
 #ifdef ANDLINK_V4_0
-INT mtk_nl80211_andlink_wifi_change_event(struct wiphy *wiphy,
+INT mtk_nl80211_andlink_wifi_change_event(struct _RTMP_ADAPTER *pAd,
 						void *data, int len);
 INT	mtk_cfg80211_andlink_get_uplink_info(
 	struct _RTMP_ADAPTER *pAd, INT apidx, void *data);
@@ -184,7 +144,6 @@ struct os_cookie *cfg80211_vndr_cmd_cookie_prepare(
 	struct _RTMP_ADAPTER *pAd, ULONG priv_flags,
 	struct net_device *net_dev);
 
-int nl80211_send_acs_complete_event(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 struct wifi_dev *mtk_cfg80211_vndr_get_wdev_by_wireless_dev(
 	struct _RTMP_ADAPTER *pAd,
 	struct wireless_dev *wl_dev);
@@ -211,11 +170,7 @@ enum CFG80211_EVENT {
 	MAX_CFG80211_MSG,
 };
 
-int nl80211_afc_daemon_channel_info(struct _RTMP_ADAPTER *pAd, struct wiphy *wiphy);
-int mtk_cfg80211_reply_wifi_tempreture(struct _RTMP_ADAPTER *pAd,
-					struct wiphy *wiphy, struct wireless_dev *wl_dev);
-int mtk_cfg80211_reply_radio_rssi(struct _RTMP_ADAPTER *pAd,
-					struct wiphy *wiphy, struct wireless_dev *wl_dev);
+int nl80211_afc_daemon_channel_info(struct _RTMP_ADAPTER *mac_ad, void *ctrl_data_);
 #define CFG80211_FUNC_SIZE (MAX_CFG80211_STATE * MAX_CFG80211_MSG)
 
 #endif /* RT_CFG80211_SUPPORT */
@@ -223,6 +178,11 @@ int mtk_cfg80211_reply_radio_rssi(struct _RTMP_ADAPTER *pAd,
 #ifndef AP_SETTINGS_DOT11VMBSSID_SUPPORT
 #define AP_SETTINGS_DOT11VMBSSID_SUPPORT   (0x1 << 16)
 #endif
+
+
+void cfg80211_drv_init(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct mt_os_net_dev_op_hook *pDevOpHook);
 
 #endif /* __CFG80211_H__ */
 

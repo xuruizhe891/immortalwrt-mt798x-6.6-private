@@ -503,13 +503,17 @@ void wapp_fill_client_mlo_info(PRTMP_ADAPTER pAd, wapp_client_info *cli_info, MA
 				mbss = &pAd->ApCfg.MBSSID[pEntry->wdev->func_idx];
 				index = mbss->mld_grp_idx;
 			}
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+			mld = mld_idx_mapping_v1_load(index);
+#else
 			if (BMGR_VALID_MLD_GRP_IDX(index))
 				mld = GET_MLD_BY_GRP_IDX(index);
+#endif
 			if (BMGR_VALID_MLO_DEV(mld))
 				memcpy(cli_info->mlo.ap_mld_addr, mld->mld_addr, MAC_ADDR_LEN);
 		}
 #endif
-		mt_rcu_read_lock();
+		mt_os_lockless_enter(os_lockless_ctx_get());
 		mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
 
 		if (mld_entry) {
@@ -535,7 +539,7 @@ void wapp_fill_client_mlo_info(PRTMP_ADAPTER pAd, wapp_client_info *cli_info, MA
 					j++;
 				cli_info->mlo.affiliated_ap_num = j;
 				if (link_entry->wdev) {
-					if (!link_entry->mlo.is_setup_link_entry)
+					if (j > 0 && !link_entry->mlo.is_setup_link_entry)
 						COPY_MAC_ADDR(cli_info->mlo.affiliated_info[j-1].affiliated_ap_bssid, link_entry->wdev->bssid);
 				}
 			}
@@ -547,7 +551,7 @@ void wapp_fill_client_mlo_info(PRTMP_ADAPTER pAd, wapp_client_info *cli_info, MA
 		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_INFO,
 			"affiliated ap num sent from driver is %d\n", cli_info->mlo.affiliated_ap_num);
 #endif
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 	}
 }
 #endif
@@ -906,8 +910,8 @@ INT wapp_fill_client_info_new(
 	}
 #endif
 	/*traffic stats*/
-	cli_info->bytes_sent = mac_entry->TxBytesMAP;
-	cli_info->bytes_received = mac_entry->RxBytesMAP;
+	cli_info->bytes_sent = mac_entry->TxBytesMAP/1024;/*KBytes*/
+	cli_info->bytes_received = mac_entry->RxBytesMAP/1024;/*KBytes*/
 	cli_info->packets_sent = mac_entry->TxPackets.u.LowPart;
 	cli_info->packets_received = mac_entry->RxPackets.u.LowPart;
 #ifdef EM_PLUS_SUPPORT
@@ -916,14 +920,25 @@ INT wapp_fill_client_info_new(
 	cli_info->tx_packets_errors = mac_entry->TxFailCount; /* to do */
 #endif
 	cli_info->rx_packets_errors = 0; /* not support */
-#ifdef EM_PLUS_SUPPORT
-	cli_info->retransmission_count = mac_entry->TxRetriedPktCount;
-#else
 	cli_info->retransmission_count = mac_entry->txMsduRetryCnt;
-#endif
 	cli_info->link_availability = 50; /* to do */
 	cli_info->tx_tp = (u32)(mac_entry->AvgTxBytes);
 	cli_info->rx_tp = (u32)(mac_entry->AvgRxBytes);
+
+	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_INFO,
+		"WAPP-STA: %02x:%02x:%02x:%02x:%02x:%02x, rssi=%d, tx-rate=%u, rx-rate=%u",
+		PRINT_MAC(cli_info->mac_addr), cli_info->uplink_rssi,
+		cli_info->downlink, cli_info->uplink);
+
+	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_INFO,
+		"tx-bytes=%u, rx-byte=%u, tx-pkt=%u rx-pkt=%u, tx-err=%u, tx-retran=%u\n",
+		cli_info->bytes_sent, cli_info->bytes_received, cli_info->packets_sent,
+		cli_info->packets_received, cli_info->tx_packets_errors,
+		cli_info->retransmission_count);
+
+	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_INFO,
+		"sgi=%u, he_sgi=%u, eht_sgi=%u\n",
+		HTPhyMode.field.ShortGI, he_sgi, eht_sgi);
 
 #ifdef CONFIG_MAP_SUPPORT
 	if (IS_MAP_ENABLE(pAd2) &&
@@ -1081,11 +1096,11 @@ INT wapp_fill_client_info(
 	cli_info->bBTMSteerDisallow = false;
 	/*traffic stats*/
 #ifdef CONFIG_MAP_SUPPORT
-	cli_info->bytes_sent = mac_entry->TxBytesMAP;
-	cli_info->bytes_received = mac_entry->RxBytesMAP;
+	cli_info->bytes_sent = mac_entry->TxBytesMAP/1024;/*KBytes*/
+	cli_info->bytes_received = mac_entry->RxBytesMAP/1024;/*KBytes*/
 #else
-	cli_info->bytes_sent = mac_entry->TxBytes;
-	cli_info->bytes_received = mac_entry->RxBytes;
+	cli_info->bytes_sent = mac_entry->TxBytes/1024;/*KBytes*/
+	cli_info->bytes_received = mac_entry->RxBytes/1024;/*KBytes*/
 #endif
 	cli_info->packets_sent = mac_entry->TxPackets.u.LowPart;
 	cli_info->packets_received = mac_entry->RxPackets.u.LowPart;
@@ -1133,12 +1148,12 @@ INT wapp_send_cli_query_rsp(
 
 	event.event_id = WAPP_CLI_QUERY_RSP;
 	cli_info = &event.data.cli_info;
-#ifdef MAP_R6
-	memset(cli_info, 0, sizeof(*cli_info));
-#endif /* MAP_R6 */
 
 	for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
 		mac_entry = entry_get(pAd, i);
+#ifdef MAP_R6
+		memset(cli_info, 0, sizeof(*cli_info));
+#endif /* MAP_R6 */
 		if (IS_ENTRY_CLIENT(mac_entry)
 			&& NdisCmpMemory(mac_entry->Addr, req->data.mac_addr, MAC_ADDR_LEN) == 0
 			&& mac_entry->wdev->if_dev
@@ -1186,18 +1201,31 @@ INT wapp_handle_cli_list_query(
 	struct wapp_req *req)
 {
 	INT i;
+	int band_idx = 0;
+	struct wifi_dev *twdev;
 	struct wifi_dev *wdev;
 	struct wapp_event event;
 	wapp_client_info *cli_info;
 	MAC_TABLE_ENTRY *mac_entry;
-
 	event.event_id = WAPP_CLI_QUERY_RSP;
 	cli_info = &event.data.cli_info;
-#ifdef MAP_R6
-	memset(cli_info, 0, sizeof(*cli_info));
-#endif /* MAP_R6 */
+
+
+	for (i = 0; i < MAX_MBSSID_NUM(pAd) && i < MAX_BEACON_NUM; i++) {
+		twdev = &pAd->ApCfg.MBSSID[i].wdev;
+		if (twdev && twdev->if_dev && req->data.ifindex ==  RtmpOsGetNetIfIndex(twdev->if_dev)) {
+			band_idx = HcGetBandByWdev(twdev);
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_INFO,
+					"band_idx=%d\n", band_idx);
+			break;
+		}
+	}
+
 
 	for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
+#ifdef MAP_R6
+		memset(cli_info, 0, sizeof(*cli_info));
+#endif /* MAP_R6 */
 		mac_entry = entry_get(pAd, i);
 		if (IS_ENTRY_CLIENT(mac_entry)) {/* report all entry no matter which wdev it is belonged */
 			wdev = mac_entry->wdev;
@@ -1206,6 +1234,8 @@ INT wapp_handle_cli_list_query(
 					"!!!! wdev->ifdev = NULL\n");
 				continue;
 			}
+			if (band_idx != HcGetBandByWdev(wdev))
+				continue;
 #ifdef CONFIG_MAP_SUPPORT
 			wapp_fill_client_info_new(pAd, cli_info, mac_entry);
 #else
@@ -1261,6 +1291,9 @@ INT wapp_send_ap_join_event(
 			event.event_id = WAPP_AP_JOIN_EVENT;
 			event.ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
 			cli_info = &event.data.cli_info;
+#ifdef MAP_R6
+			memset(cli_info, 0, sizeof(*cli_info));
+#endif /* MAP_R6 */
 			wapp_fill_ap_info(pAd, wdev, cli_info, pApCliEntry);
 			wapp_send_wapp_qry_rsp(pAd, &event);
 		}
@@ -1387,6 +1420,9 @@ INT wapp_send_sta_disassoc_stats_event(
 	if (pEntry->wdev->if_dev) {
 		event.event_id = WAPP_STA_DISASSOC_EVENT;
 		cli_info = &event.data.cli_info;
+#ifdef MAP_R6
+		memset(cli_info, 0, sizeof(*cli_info));
+#endif /* MAP_R6 */
 
 		wapp_fill_client_info_new(pAd, cli_info, pEntry);
 		cli_info->disassoc_reason = reason;
@@ -1433,6 +1469,10 @@ INT wapp_send_apcli_query_rsp(
 	cli_info = &event.data.cli_info;
 
 	for (i = 0; i < MAX_MULTI_STA; i++) {
+#ifdef MAP_R6
+		memset(cli_info, 0, sizeof(*cli_info));
+#endif /* MAP_R6 */
+
 		apcli_entry = &pAd->StaCfg[i];
 		wdev = &apcli_entry->wdev;
 		if (!apcli_entry || !wdev) {
@@ -1598,7 +1638,10 @@ VOID wapp_send_air_mnt_rssi(
 			event.event_id = WAPP_RCEV_MONITOR_INFO;
 			event.ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
 			COPY_MAC_ADDR(event.data.mnt_info.sta_addr, pMntEntry->addr);
-			event.data.mnt_info.rssi = pMntEntry->RssiSample.AvgRssi[0];
+			if (pAd->MntMaxPktCnt == 0)
+				event.data.mnt_info.rssi = RTMPAvgRssi(pAd, &pMntEntry->RssiSample);
+			else
+				event.data.mnt_info.rssi = pMntEntry->RssiTotal/(LONG)pMntEntry->Count;
 			wapp_send_wapp_qry_rsp(pAd, &event);
 		}
 	}
@@ -2064,6 +2107,7 @@ void wext_send_dpp_uri_info(PRTMP_ADAPTER pAd, struct wifi_dev *wdev,
 }
 #endif /* MAP_R3 */
 
+/*
 INT wapp_send_bss_info_query_rsp(
 	PRTMP_ADAPTER pAd,
 	struct wapp_req *req)
@@ -2072,6 +2116,7 @@ INT wapp_send_bss_info_query_rsp(
 	struct wifi_dev *wdev;
 	struct wapp_event event;
 	wdev_bss_info *bss_info;
+	char *key_src;
 
 	NdisZeroMemory(&event, sizeof(event));
 	event.event_id = WAPP_BSS_INFO_RSP;
@@ -2097,13 +2142,21 @@ INT wapp_send_bss_info_query_rsp(
 				bss_info->auth_mode = pAd->ApCfg.MBSSID[i].wdev.SecConfig.AKMMap;
 				bss_info->enc_type = pAd->ApCfg.MBSSID[i].wdev.SecConfig.PairwiseCipher;
 #ifdef WSC_AP_SUPPORT
-				bss_info->key_len = strlen(pAd->ApCfg.MBSSID[i].wdev.WscControl.WpaPsk);
-				NdisMoveMemory(bss_info->key,
-					pAd->ApCfg.MBSSID[i].wdev.WscControl.WpaPsk, bss_info->key_len);
+				key_src = &(pAd->ApCfg.MBSSID[i].wdev.WscControl.WpaPsk[0]);
 #else
-				bss_info->key_len = strlen(pAd->ApCfg.MBSSID[i].PSK);
-				NdisMoveMemory(bss_info->key, pAd->ApCfg.MBSSID[i].PSK, bss_info->key_len);
+#ifndef RT_CFG80211_SUPPORT
+				key_src = &(pAd->ApCfg.MBSSID[i].PSK[0]);
 #endif
+#endif
+				bss_info->key_len = strlen(key_src);
+				if (bss_info->key_len < sizeof(bss_info->key)) {
+					// include null terminator
+					NdisMoveMemory(&(bss_info->key[0]), key_src, bss_info->key_len + 1);
+				} else {
+					bss_info->key_len = sizeof(bss_info->key) - 1;
+					NdisMoveMemory(&(bss_info->key[0]), key_src, bss_info->key_len);
+					bss_info->key[bss_info->key_len] = '\0';
+				}
 				bss_info->hidden_ssid = pAd->ApCfg.MBSSID[i].bHideSsid;
 #endif
 				wapp_send_wapp_qry_rsp(pAd, &event);
@@ -2113,6 +2166,7 @@ INT wapp_send_bss_info_query_rsp(
 
 	return 0;
 }
+*/
 
 
 INT wapp_send_ap_metric_query_rsp(
@@ -2204,6 +2258,9 @@ INT wapp_send_radio_metric_query_rsp(
 	struct wapp_event event;
 	wdev_radio_metric *radio_metric;
 	int band_idx = 0;
+#ifdef EM_PLUS_SUPPORT
+	u32 sum = 0;
+#endif
 
 	event.event_id = WAPP_RADIO_METRIC_RSP;
 	event.ifindex = req->data.ifindex;
@@ -2216,10 +2273,43 @@ INT wapp_send_radio_metric_query_rsp(
 				band_idx = HcGetBandByWdev(wdev);
 				/*TODO: Raghav: NF logic in Harrier*/
 				radio_metric->cu_noise = wapp_rssi_to_rcpi(pAd->noise_floor);
-				radio_metric->cu_tx = (Get_My_Tx_AirTime_MAP(pAd, band_idx)*255)/ONE_SEC_2_US;
-				radio_metric->cu_rx = (Get_My_Rx_AirTime_MAP(pAd, band_idx)*255)/ONE_SEC_2_US;
-				radio_metric->cu_other = (Get_OBSS_AirTime_MAP(pAd, band_idx)*255)/ONE_SEC_2_US;
-				radio_metric->edcca = (Get_EDCCA_Time(pAd, band_idx)*255)/ONE_SEC_2_US;;
+#ifdef EM_PLUS_SUPPORT
+				if (((Get_My_Tx_AirTime_MAP(pAd, band_idx)*255)/ONE_SEC_2_US) > 255)
+					radio_metric->cu_tx = 255;
+				else
+#endif
+					radio_metric->cu_tx =
+						(Get_My_Tx_AirTime_MAP(pAd, band_idx)*255)/ONE_SEC_2_US;
+#ifdef EM_PLUS_SUPPORT
+				if (((Get_My_Rx_AirTime_MAP(pAd, band_idx)*255)/ONE_SEC_2_US) > 255)
+					radio_metric->cu_rx = 255;
+				else
+#endif
+					radio_metric->cu_rx =
+					(Get_My_Rx_AirTime_MAP(pAd, band_idx)*255)/ONE_SEC_2_US;
+#ifdef EM_PLUS_SUPPORT
+				if (((Get_OBSS_AirTime_MAP(pAd, band_idx)*255)/ONE_SEC_2_US) > 255)
+					radio_metric->cu_other = 255;
+				else
+#endif
+					radio_metric->cu_other =
+					(Get_OBSS_AirTime_MAP(pAd, band_idx)*255)/ONE_SEC_2_US;
+#ifdef EM_PLUS_SUPPORT
+				if (((Get_EDCCA_Time(pAd, band_idx)*255)/ONE_SEC_2_US) > 255)
+					radio_metric->edcca = 255;
+				else
+#endif
+					radio_metric->edcca =
+						(Get_EDCCA_Time(pAd, band_idx)*255)/ONE_SEC_2_US;
+
+#ifdef EM_PLUS_SUPPORT
+				sum = radio_metric->cu_tx + radio_metric->cu_rx + radio_metric->cu_other + radio_metric->edcca;
+				if (sum > 255) {
+					radio_metric->edcca = radio_metric->cu_tx + radio_metric->cu_rx
+						+ radio_metric->cu_other > 255 ? 0 :
+						(255 - radio_metric->cu_tx + radio_metric->cu_rx + radio_metric->cu_other);
+				}
+#endif
 				wapp_send_wapp_qry_rsp(pAd, &event);
 			}
 		}
@@ -2240,6 +2330,10 @@ VOID Update_Mib_Bucket_for_map(RTMP_ADAPTER *pAd)
 		pAd->OneSecMibBucket.EDCCAtime = 0;
 		pAd->OneSecMibBucket.MdrdyCount = 0;
 		pAd->OneSecMibBucket.PdCount = 0;
+		pAd->OneSecMibBucket.TxDataAirtime = 0;
+		pAd->OneSecMibBucket.RxDataAirtime = 0;
+		pAd->OneSecMibBucket.ObssDataAirtime = 0;
+
 		for (j = 0 ; j < 2 ; j++) {
 			pAd->OneSecMibBucket.ChannelBusyTimeCcaNavTx += pAd->MsMibBucket.ChannelBusyTimeCcaNavTx[j];
 			pAd->OneSecMibBucket.ChannelBusyTime += pAd->MsMibBucket.ChannelBusyTime[j];
@@ -2249,6 +2343,9 @@ VOID Update_Mib_Bucket_for_map(RTMP_ADAPTER *pAd)
 			pAd->OneSecMibBucket.EDCCAtime += pAd->MsMibBucket.EDCCAtime[j];
 			pAd->OneSecMibBucket.MdrdyCount += pAd->MsMibBucket.MdrdyCount[j];
 			pAd->OneSecMibBucket.PdCount += pAd->MsMibBucket.PdCount[j];
+		pAd->MsMibBucket.TxDataAirtime[j] = 0;
+		pAd->MsMibBucket.RxDataAirtime[j] = 0;
+		pAd->MsMibBucket.ObssDataAirtime[j] = 0;
 		}
 	}
 }
@@ -2394,6 +2491,23 @@ INT wapp_send_ch_change_rsp(
 	}
 	return 0;
 }
+
+INT wapp_send_ssid_change_rsp(
+	PRTMP_ADAPTER pAd,
+	struct wifi_dev *wdev,
+	u8 *ssid, UCHAR ssid_len)
+{
+	struct wapp_event event;
+
+	if (wdev->if_dev) {
+		event.event_id = WAPP_SSID_CHANGE;
+		event.ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
+		event.data.SSID.SsidLength = ssid_len;
+		os_move_mem(event.data.SSID.Ssid, ssid, ssid_len);
+		wapp_send_wapp_qry_rsp(pAd, &event);
+	}
+	return 0;
+}
 #ifdef MAP_R3
 INT wapp_send_ch_change_rsp_map_r3(
 	PRTMP_ADAPTER pAd,
@@ -2502,7 +2616,7 @@ INT wapp_send_sta_connect_rejected(
 {
 	struct wapp_event event;
 
-	if (wdev->if_dev) {
+	if (wdev && wdev->if_dev && bssid && sta_mac_addr) {
 		event.event_id = WAPP_STA_CNNCT_REJ;
 		event.ifindex = wdev->if_dev->ifindex;
 		event.data.sta_cnnct_rej_info.interface_index = event.ifindex;
@@ -2970,7 +3084,7 @@ INT wapp_send_sr_support_mode_query_rsp(
 	event.ifindex = pAd->CommonCfg.SRmode_req_ifindex;
 	event.data.sr_support_mode = value;
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_INFO,
 		"[%s] support mode = %d, req_ifindex = %d\n",
 		__func__, event.data.sr_support_mode, event.ifindex);
 
@@ -2999,12 +3113,13 @@ INT wapp_handle_sr_support_mode_query_req(
 		return NDIS_STATUS_FAILURE;
 
 	pAd->CommonCfg.SRmode_req_ifindex = req->data.ifindex;
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_NOTICE,
 		"[%s] req ifindex = %d\n", __func__, pAd->CommonCfg.SRmode_req_ifindex);
 #ifdef WIFI_UNIFIED_COMMAND
 	Status = UniSrCmd(pAd, u1CmdSubId, u1DbdcIdx, u4Value, isSet);
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-		"[%s] status = %d\n", __func__, Status);
+	if (Status != NDIS_STATUS_SUCCESS)
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			"[%s] status = %d\n", __func__, Status);
 	return Status;
 #else
 	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
@@ -3276,9 +3391,8 @@ INT wapp_send_sta_mode_rpt_event(
 VOID RTMPIoctlGetScanResults(
 	IN	PRTMP_ADAPTER	pAdapter, struct wapp_req *req)
 {
-	struct wapp_event *event;
+	struct wapp_event event;
 	INT last_bss_cnt = 0;
-	RTMP_STRING *msg;
 	INT		i = 0;
 	/*INT			WaitCnt = 0;*/
 	UINT32		bss_start_idx;
@@ -3365,20 +3479,10 @@ VOID RTMPIoctlGetScanResults(
 				"bss size is too big for wireless send event\n");
 		return;
 	}
-	TotalLen = (sizeof(CHAR) * 5) + ((sizeof(struct scan_bss_info)) * max_bss) + (sizeof(UINT32) * 2);
-	os_alloc_mem(NULL, (PUCHAR *)&msg, TotalLen);
 
-	if (msg == NULL) {
-		MTWF_DBG(pAdapter, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_ERROR,
-				"RTMPIoctlGetSiteSurvey - msg memory alloc fail.\n");
-		return;
-	}
-
-	NdisZeroMemory(msg, TotalLen);
-
-	event = (struct wapp_event *)msg;
-	event->event_id = WAPP_SCAN_RESULT_RSP;
-	event->ifindex = req->data.ifindex;
+	NdisZeroMemory(&event, sizeof(event));
+	event.event_id = WAPP_SCAN_RESULT_RSP;
+	event.ifindex = req->data.ifindex;
 
 	if (ScanTab->BssNr == 0) {
 		/* Send the event as this is possible scenario during in DFS channe */
@@ -3386,13 +3490,13 @@ VOID RTMPIoctlGetScanResults(
 	}
 
 	if (bss_start_idx > (ScanTab->BssNr - 1)) {
-		event->data.scan_info.bss_count = 0;
+		event.data.scan_info.bss_count = 0;
 		goto send_event;
 	}
 
 	for (i = bss_start_idx; i < ScanTab->BssNr && count < max_bss; i++) {
 		bss = &ScanTab->BssEntry[i];
-		pBss = &event->data.scan_info.bss;
+		pBss = &event.data.scan_info.bss;
 
 		ht_cap = &pBss->ht_cap;
 		vht_cap = &pBss->vht_cap;
@@ -3619,16 +3723,14 @@ VOID RTMPIoctlGetScanResults(
 	}
 	MTWF_DBG(NULL, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_DEBUG,
 		"RTMPIoctlGetSiteSurvey - max_bss%d\n len=%u count=%d", max_bss, TotalLen, count);
-	event->data.scan_info.bss_count = count;
+	event.data.scan_info.bss_count = count;
 	pAdapter->last_scan_req.last_bss_cnt = i;
 	if (i < pAdapter->last_scan_req.bss_nr)
-		event->data.scan_info.more_bss = 1;
+		event.data.scan_info.more_bss = 1;
 	if (ScanTab->BssNr < pAdapter->last_scan_req.bss_nr)
-		event->data.scan_info.more_bss = 0;
+		event.data.scan_info.more_bss = 0;
 send_event:
-	wapp_send_wapp_qry_rsp(pAdapter, event);
-
-	os_free_mem((PUCHAR)msg);
+	wapp_send_wapp_qry_rsp(pAdapter, &event);
 }
 
 #ifdef CONFIG_CPE_SUPPORT
@@ -3872,9 +3974,9 @@ void wapp_prepare_nop_channel_list(PRTMP_ADAPTER pAd,
 #endif /* MT_DFS_SUPPORT */
 }
 INT	wapp_event_handle(
-	PRTMP_ADAPTER pAd,
-	struct wapp_req *req,
-	struct wireless_dev *nl_wdev)
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct wapp_req *req)
 {
 	switch (req->req_id) {
 	case WAPP_DEV_QUERY_REQ:
@@ -3898,9 +4000,11 @@ INT	wapp_event_handle(
 	case WAPP_OP_CLASS_QUERY_REQ:
 		wapp_send_op_class_query_rsp(pAd, req);
 		break;
+/*
 	case WAPP_BSS_INFO_QUERY_REQ:
 		wapp_send_bss_info_query_rsp(pAd, req);
 		break;
+*/
 	case WAPP_AP_METRIC_QUERY_REQ:
 		wapp_send_ap_metric_query_rsp(pAd, req);
 		break;
@@ -3955,31 +4059,9 @@ INT	wapp_event_handle(
 	case WAPP_WSC_PBC_EXEC:
 		{
 #ifdef CONFIG_STA_SUPPORT
-			INT ifIndex = 0;
 			PWSC_CTRL pWscControl = NULL;
 
-#ifdef RT_CFG80211_SUPPORT
-			struct net_device *pNetDev = nl_wdev->netdev;
-#else
-			POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
-#endif
-
-#ifdef RT_CFG80211_SUPPORT
-			ifIndex = CFG80211_FindStaIdxByNetDevice(pAd, pNetDev);
-			if (ifIndex == WDEV_NOT_FOUND) {
-				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_ERROR,
-					"failed - [ERROR] can't find ifIndex in driver.\n");
-				return -EINVAL;
-			}
-#else
-			ifIndex = pObj->ioctl_if;
-#endif
-			if (ifIndex >= pAd->ApCfg.BssidNum) {
-				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_RRM, DBG_LVL_ERROR,
-					"Unknown If index (%d)", ifIndex);
-				return NDIS_STATUS_FAILURE;
-			}
-			pWscControl = &pAd->StaCfg[ifIndex].wdev.WscControl;
+			pWscControl = &wdev->WscControl;
 			WscPBCExec(pAd, FALSE, pWscControl);
 #endif /* CONFIG_STA_SUPPORT */
 			break;
@@ -3991,27 +4073,10 @@ INT	wapp_event_handle(
 #ifdef WSC_INCLUDED
 	case WAPP_WSC_SET_BH_PROFILE:
 		{
-			INT ifIndex = 0;
 			PWSC_CTRL pWscControl = NULL;
 			int i = 0;
 
-#ifdef RT_CFG80211_SUPPORT
-			struct net_device *pNetDev = nl_wdev->netdev;
-#else
-			POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
-#endif
-
-#ifdef RT_CFG80211_SUPPORT
-			ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-			if (ifIndex == WDEV_NOT_FOUND) {
-				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_ERROR,
-					"failed - [ERROR]can't find ifIndex in driver.\n");
-				return -EINVAL;
-			}
-#else
-			ifIndex = pObj->ioctl_if;
-#endif
-			pWscControl = &pAd->ApCfg.MBSSID[ifIndex].wdev.WscControl;
+			pWscControl = &wdev->WscControl;
 			for (i = 0; i < pWscControl->WscBhProfiles.ProfileCnt; i++) {
 				if (MAC_ADDR_EQUAL(pWscControl->WscBhProfiles.Profile[i].MacAddr,
 					req->data.bh_wsc_profile.MacAddr)) {
@@ -4030,69 +4095,11 @@ INT	wapp_event_handle(
 #endif /* WSC_INCLUDED */
 #ifdef CONFIG_MAP_SUPPORT
 	case WAPP_SET_SCAN_BH_SSIDS:
-		{
-			struct wifi_dev *wdev;
-			INT ifIndex = 0;
-
-#ifdef RT_CFG80211_SUPPORT
-			struct net_device *pNetDev = nl_wdev->netdev;
-#else
-			POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
-#endif
-
-#ifdef RT_CFG80211_SUPPORT
-			if (nl_wdev->iftype == NL80211_IFTYPE_AP)
-				ifIndex = CFG80211_FindMbssApIdxByNetDevice(pAd, pNetDev);
-#ifdef APCLI_CFG80211_SUPPORT
-			else if (nl_wdev->iftype == NL80211_IFTYPE_STATION)
-				ifIndex = CFG80211_FindStaIdxByNetDevice(pAd, pNetDev);
-#endif
-			else {
-				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_ERROR,
-					"failed - [ERROR]No iftype matched.\n");
-				return -EINVAL;
-			}
-
-			if (ifIndex == WDEV_NOT_FOUND) {
-				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_ERROR,
-					"failed - [ERROR]can't find ifIndex in driver.\n");
-				return -EINVAL;
-			}
-#else
-			ifIndex = pObj->ioctl_if;
-#endif
-
-#ifdef APCLI_SUPPORT
-#ifdef RT_CFG80211_SUPPORT
-			if (nl_wdev->iftype == NL80211_IFTYPE_STATION)
-#else
-			if (pObj->ioctl_if_type == INT_APCLI)
-#endif
-			{
-				if (ifIndex >= pAd->ApCfg.ApCliNum) {
-					MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_ERROR,
-						"break if index is wrong\n");
-					break;
-				}
-				wdev = &pAd->StaCfg[ifIndex].wdev;
-			} else
-#endif
-			{
-#ifdef RT_CFG80211_SUPPORT
-				if (nl_wdev->iftype == NL80211_IFTYPE_AP)
-#else
-				if (pObj->ioctl_if_type == INT_MBSSID)
-#endif /* RT_CFG80211_SUPPORT */
-					wdev = &pAd->ApCfg.MBSSID[ifIndex].wdev;
-				else
-					wdev = &pAd->ApCfg.MBSSID[0].wdev;
-			}
-			NdisZeroMemory(&wdev->MAPCfg.scan_bh_ssids,
-				sizeof(wdev->MAPCfg.scan_bh_ssids));
-			NdisCopyMemory(&wdev->MAPCfg.scan_bh_ssids,
-				&req->data.scan_bh_ssids, sizeof(wdev->MAPCfg.scan_bh_ssids));
-			break;
-		}
+		NdisZeroMemory(&wdev->MAPCfg.scan_bh_ssids,
+			sizeof(wdev->MAPCfg.scan_bh_ssids));
+		NdisCopyMemory(&wdev->MAPCfg.scan_bh_ssids,
+			&req->data.scan_bh_ssids, sizeof(wdev->MAPCfg.scan_bh_ssids));
+		break;
 	case WAPP_SET_AVOID_SCAN_CAC:
 		pAd->bMAPAvoidScanDuringCac = (UINT8) req->data.value;
 		break;
@@ -4120,7 +4127,7 @@ INT	wapp_event_handle(
 		break;
 
 	case WAPP_SR_SUPPORT_MODE_QUERY_REQ:
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_NOTICE,
 			"[SUPPORT_MODE_QUERY_REQ] wapp req id=%d\n", req->req_id);
 		wapp_handle_sr_support_mode_query_req(pAd, req);
 		break;
@@ -4343,7 +4350,7 @@ static INT set_wapp_cmm_ie(
 #endif /* CONFIG_HOTSPOT_R2 */
 
 #ifdef QOS_R1
-	case IE_QOS_R1_MAP_SET:
+	case EID_QOS_R1_MAP_SET:
 		if (IS_QOS_ENABLE(pAd))
 			QoS_MapIE_Config(pAd, apidx, IE, IELen);
 
@@ -4514,7 +4521,7 @@ INT wapp_set_ap_ie(
 	case IE_QOS_MAP_SET:
 	case IE_ROAMING_CONSORTIUM:
 #ifdef QOS_R1
-	case IE_QOS_R1_MAP_SET:
+	case EID_QOS_R1_MAP_SET:
 #endif
 		set_wapp_cmm_ie(pAd, EID, IE, IELen, ApIdx);
 		break;
@@ -4552,8 +4559,7 @@ int wapp_send_wapp_qry_rsp(IN PRTMP_ADAPTER pAd, IN struct wapp_event *event)
 #ifdef RT_CFG80211_SUPPORT
 	int ret = 0;
 
-	ret = nl80211_send_wapp_qry_rsp(pAd->pCfg80211_CB->pCfg80211_Wdev->wiphy,
-				pAd->pCfg80211_CB->pCfg80211_Wdev, event);
+	ret = nl80211_send_wapp_qry_rsp(pAd, event);
 	if (ret != 0) {
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_ERROR,
 			"Err: event send fail!\n");
@@ -4570,8 +4576,7 @@ int wapp_send_event_offchannel_info(IN PRTMP_ADAPTER pAd, IN void *data, IN int 
 #ifdef RT_CFG80211_SUPPORT
 	int ret;
 
-	ret = nl80211_send_event_offchannel_info(pAd->pCfg80211_CB->pCfg80211_Wdev->wiphy,
-						 pAd->pCfg80211_CB->pCfg80211_Wdev, data, len);
+	ret = nl80211_send_event_offchannel_info(pAd, data, len);
 	if (ret != 0) {
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_ERROR,
 			"Err: event send fail!\n");

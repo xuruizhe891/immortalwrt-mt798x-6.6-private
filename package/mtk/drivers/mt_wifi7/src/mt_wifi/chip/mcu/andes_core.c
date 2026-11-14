@@ -64,7 +64,7 @@ struct cmd_msg *AndesAllocCmdMsgGe(RTMP_ADAPTER *ad, unsigned int length, BOOLEA
 #endif /* WIFI_UNIFIED_COMMAND */
 	AllocateSize = cmd_header_len + length + cap->cmd_padding_len;
 
-	net_pkt = RTMP_AllocateFragPacketBuffer(ad, AllocateSize);
+	net_pkt = mt_os_alloc_frag_pkt_buf(ad, AllocateSize);
 
 	if (!net_pkt) {
 		MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
@@ -243,7 +243,9 @@ UCHAR GetCmdRspNum(RTMP_ADAPTER *ad)
 
 VOID AndesIncErrorCount(struct MCU_CTRL *ctl, enum cmd_msg_error_type type)
 {
-	if (OS_TEST_BIT(MCU_INIT, &ctl->flags)) {
+	ULONG flags_array[1] = {ctl->flags};
+
+	if (OS_TEST_BIT(MCU_INIT, flags_array)) {
 		switch (type) {
 		case error_tx_kickout_fail:
 			ctl->tx_kickout_fail_count++;
@@ -312,9 +314,9 @@ get_seq:
 	ctl->cmd_seq >= 0xf ? ctl->cmd_seq = 1 : ctl->cmd_seq++;
 	DlListForEach(msg, &ctl->ackq, struct cmd_msg, list) {
 		if (msg->seq == ctl->cmd_seq) {
-			MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
+			MTWF_DBG(ad, DBG_CAT_FW, CATFW_MCU, DBG_LVL_INFO,
 					 "command(seq: %d) is still running\n", ctl->cmd_seq);
-			MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
+			MTWF_DBG(ad, DBG_CAT_FW, CATFW_MCU, DBG_LVL_INFO,
 					 "command response nums = %d\n", GetCmdRspNum(ad));
 			goto get_seq;
 		}
@@ -469,6 +471,7 @@ VOID AndesCmdMsgBh(unsigned long param)
 	RTMP_ADAPTER *ad = (RTMP_ADAPTER *)param;
 	struct MCU_CTRL *ctl = PD_GET_MCU_CTRL_PTR(ad->physical_dev);
 	struct cmd_msg *msg = NULL;
+	ULONG flags_array[1] = {ctl->flags};
 
 	while ((msg = AndesDequeueCmdMsg(ctl, &ctl->rx_doneq))) {
 		AndesRxProcessCmdMsg(ad, msg);
@@ -493,20 +496,21 @@ VOID AndesCmdMsgBh(unsigned long param)
 		AndesFreeCmdMsg(msg);
 	}
 
-	if (OS_TEST_BIT(MCU_INIT, &ctl->flags))
+	if (OS_TEST_BIT(MCU_INIT, flags_array))
 		AndesBhSchedule(ad);
 }
 
 VOID AndesBhSchedule(RTMP_ADAPTER *ad)
 {
 	struct MCU_CTRL *ctl = PD_GET_MCU_CTRL_PTR(ad->physical_dev);
+	ULONG flags_array[1] = {ctl->flags};
 
-	if (!OS_TEST_BIT(MCU_INIT, &ctl->flags))
+	if (!OS_TEST_BIT(MCU_INIT, flags_array))
 		return;
 
 	if (((AndesQueueLen(ctl, &ctl->rx_doneq) > 0)
 		 || (AndesQueueLen(ctl, &ctl->tx_doneq) > 0))
-		&& OS_TEST_BIT(MCU_INIT, &ctl->flags)) {
+		&& OS_TEST_BIT(MCU_INIT, flags_array)) {
 #ifndef WORKQUEUE_BH
 		RTMP_NET_TASK_DATA_ASSIGN(&ctl->cmd_msg_task, (unsigned long)(ad));
 		RTMP_OS_TASKLET_SCHE(&ctl->cmd_msg_task);
@@ -544,7 +548,9 @@ VOID AndesCleanupCmdMsg(RTMP_ADAPTER *ad, DL_LIST *list)
 VOID AndesCtrlInit(RTMP_ADAPTER *ad)
 {
 	struct MCU_CTRL *ctl = PD_GET_MCU_CTRL_PTR(ad->physical_dev);
-	if (!OS_TEST_BIT(MCU_INIT, &ctl->flags)) {
+	ULONG flags_array[1] = {ctl->flags};
+
+	if (!OS_TEST_BIT(MCU_INIT, flags_array)) {
 		/*general init*/
 		RTMP_CLEAR_FLAG(ad, fRTMP_ADAPTER_MCU_SEND_IN_BAND_CMD);
 		ctl->cmd_seq = 0;
@@ -585,8 +591,9 @@ VOID AndesCtrlInit(RTMP_ADAPTER *ad)
 VOID AndesCtrlExit(RTMP_ADAPTER *ad)
 {
 	struct MCU_CTRL *ctl = PD_GET_MCU_CTRL_PTR(ad->physical_dev);
+	ULONG flags_array[1] = {ctl->flags};
 
-	if (OS_TEST_BIT(MCU_INIT, &ctl->flags)) {
+	if (OS_TEST_BIT(MCU_INIT, flags_array)) {
 #ifdef DBG_STARVATION
 		unregister_starv_block(&ctl->block);
 #endif /*DBG_STARVATION*/

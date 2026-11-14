@@ -171,20 +171,7 @@ static inline BOOLEAN WscCheckWSCHeader(UCHAR *pData)
 /* TODO: shiang-7603 */
 #define WSC_HDR_BTN_MR_PRESS_FLG_GET(__pAd, __FlgIsPressed)				\
 	{																	\
-		UINT32 __gpio_value = 0, mask;											\
-		if (IS_HIF_TYPE(__pAd, HIF_MT)) {\
-			MTWF_DBG(__pAd, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_ERROR, "Not support for HIF_MT yet!\n");\
-		} else {\
-			RTMP_IO_READ32(__pAd->hdev_ctrl, GPIO_CTRL_CFG, (&__gpio_value));			\
-			if (RTMP_TEST_MORE_FLAG(__pAd, fRTMP_ADAPTER_WSC_PBC_PIN0))		\
-				mask = WSC_HDR_BTN_GPIO_0;									\
-			else															\
-				mask = WSC_HDR_BTN_GPIO_3;									\
-			if (__gpio_value & mask)										\
-				__FlgIsPressed = 0;											\
-			else															\
-				__FlgIsPressed = 1;											\
-		} \
+		MTWF_DBG(__pAd, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_ERROR, "Not support for HIF_MT yet!\n");\
 	}
 /* WSC HDR PSH BTN FUNC */
 

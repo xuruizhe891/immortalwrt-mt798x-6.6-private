@@ -16,6 +16,7 @@
 
 struct eht_cfg {
 	u8 nsep_priority_access_enable;
+	u8 nsep_unsolicited_epcs_response;
 	u8 eht_om_ctrl_enable;
 	/*
 	 * For an EHT AP:
@@ -72,8 +73,10 @@ struct eht_cfg {
 	u8 mcs14_disable;
 	u8 mcs15_in_mru_disable;
 	u8 extra_eht_ltf_disable;
+	u8 extra_eht_ltf;
 	u8 eht_cmm_nominal_pad;
 	u8 t2lm_nego_support;
+	u8 crit_upd_mode;
 };
 
 /* SET */
@@ -131,6 +134,8 @@ void wlan_config_set_eht_scs_traffic(
 void wlan_config_set_nsep_priority_access(
 	struct wifi_dev *wdev,
 	u8 enable);
+void wlan_config_set_nsep_unsolicited_response(
+	struct wifi_dev *wdev, u8 nsep_unsolicited_rsp);
 void wlan_config_set_mcs14_disable(
 	struct wifi_dev *wdev,
 	u8 disable);
@@ -140,6 +145,8 @@ void wlan_config_set_mcs15_in_mru_disable(
 void wlan_config_set_extra_eht_ltf_disable(
 	struct wifi_dev *wdev,
 	u8 disable);
+void wlan_config_set_extra_eht_ltf(
+	struct wifi_dev *wdev, u8 value);
 void wlan_config_set_eht_cmm_nominal_pad(
 	struct wifi_dev *wdev,
 	u8 eht_cmm_nominal_pad);
@@ -147,6 +154,8 @@ void wlan_config_set_eht_cmm_nominal_pad(
 
 /* GET */
 u8 wlan_config_get_nsep_priority_access(
+	struct wifi_dev *wdev);
+u8 wlan_config_get_nsep_unsolicited_epcs_rsp(
 	struct wifi_dev *wdev);
 u8 wlan_config_get_eht_om_ctrl(
 	struct wifi_dev *wdev);
@@ -174,6 +183,9 @@ void wlan_config_set_eht_csa_dscb_enable(
 void wlan_config_set_t2lm_nego_support(
 	struct wifi_dev *wdev,
 	u8 t2lm_nego_support);
+void wlan_config_set_crit_upd_mode(
+	struct wifi_dev *wdev,
+	u8 crit_upd_mode);
 
 u8 wlan_config_get_eht_bw(struct wifi_dev *wdev);
 u8 wlan_config_get_eht_tx_nss(struct wifi_dev *wdev);
@@ -215,7 +227,11 @@ u8 wlan_config_get_mcs15_in_mru_disable(
 	struct wifi_dev *wdev);
 u8 wlan_config_get_extra_eht_ltf_disable(
 	struct wifi_dev *wdev);
+u8 wlan_config_get_extra_eht_ltf(
+	struct wifi_dev *wdev);
 u8 wlan_config_get_t2lm_nego_support(
+	struct wifi_dev *wdev);
+u8 wlan_config_get_crit_upd_mode(
 	struct wifi_dev *wdev);
 
 #endif /* __CONFIG_EHT_H__ */

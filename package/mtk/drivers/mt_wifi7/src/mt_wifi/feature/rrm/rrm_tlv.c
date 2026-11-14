@@ -883,7 +883,8 @@ INT rrm_send_beacon_req_param(
 	Event->measuretype = BCN_MEASURE_REQ;
 	RTMPMoveMemory(Event->stamac, pBcnReq->peer_address, MAC_ADDR_LEN);
 	Event->DataLen = BcnReqLen;
-	NdisMoveMemory(Event->Data, pBcnReq, BcnReqLen);
+	NdisMoveMemory((char *)Event + offsetof(BCN_EVENT_DATA, Data),
+		pBcnReq, BcnReqLen);
 
 	if (MlmeEnqueue(pAd, BCN_STATE_MACHINE, BCN_REQ, Len, pBuf, 0) == FALSE) {
 		NStatus = NDIS_STATUS_FAILURE;

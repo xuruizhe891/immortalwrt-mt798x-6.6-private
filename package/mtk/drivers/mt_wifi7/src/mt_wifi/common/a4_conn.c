@@ -77,10 +77,12 @@ BOOLEAN a4_interface_init(
 #endif
 
 	if (add_inf) {
+#ifndef MT7993
 		if (adapter->physical_dev->a4_interface_count == 0)
 			/*this cmd set CR is a per-card global register,
 			first interface up set true*/
 			MtCmdSetA4Enable(adapter, HOST2CR4, TRUE);
+#endif
 		adapter->physical_dev->a4_interface_count++;
 	}
 
@@ -163,10 +165,12 @@ BOOLEAN a4_interface_deinit(
 
 	if (delete_inf) {
 		adapter->physical_dev->a4_interface_count--;
+#ifndef MT7993
 		if (adapter->physical_dev->a4_interface_count == 0)
 			/*this cmd set CR is a per-card global register,
 			all interface down set false*/
 			MtCmdSetA4Enable(adapter, HOST2CR4, FALSE);
+#endif
 
 	}
 
@@ -413,12 +417,12 @@ INT a4_hard_transmit(
 	IN PNDIS_PACKET pkt
 )
 {
-	UINT32 wcid = WCID_INVALID;
 	INT ret = NDIS_STATUS_SUCCESS;
 	struct wifi_dev_ops *ops = wdev->wdev_ops;
 	UINT SrcBufLen = 0;
 	UCHAR frag_nums;
 	struct tr_counter *tr_cnt = &adapter->tr_ctl.tr_cnt;
+	struct _STA_TR_ENTRY *tr_entry;
 
 	if (RTMP_GET_PACKET_WCID(pkt) == 0) {
 		MTWF_DBG(adapter, DBG_CAT_AP, CATAP_WDS, DBG_LVL_ERROR,
@@ -439,22 +443,21 @@ INT a4_hard_transmit(
 	}
 	frag_nums = get_frag_num(adapter, wdev, pkt);
 	RTMP_SET_PACKET_FRAGMENTS(pkt, frag_nums);
-	if (IS_ASIC_CAP(adapter, fASIC_CAP_MCU_OFFLOAD)) {
-		ret = ops->fp_send_data_pkt(adapter, wdev, pkt);
-	} else {
-		struct _STA_TR_ENTRY *tr_entry;
 
-		wcid = RTMP_GET_PACKET_WCID(pkt);
-		tr_entry = tr_entry_get(adapter, wcid);
-		if (!RTMPCheckEtherType(adapter, pkt, tr_entry, wdev)) {
-			MTWF_DBG(adapter, DBG_CAT_AP, CATAP_WDS, DBG_LVL_WARN,
-				"Pkt Len/Ethernet Check Fail\n");
-			tr_cnt->pkt_len_invalid++;
-			RELEASE_NDIS_PACKET(adapter, pkt, NDIS_STATUS_FAILURE);
-			return ret;
-		}
-		ret = ops->send_data_pkt(adapter, wdev, pkt);
+	tr_entry = tr_entry_get(adapter, RTMP_GET_PACKET_WCID(pkt));
+	if (!RTMPCheckEtherType(adapter, pkt, tr_entry, wdev)) {
+		MTWF_DBG(adapter, DBG_CAT_AP, CATAP_WDS, DBG_LVL_INFO,
+			"Pkt Len/Ethernet Check Fail\n");
+		tr_cnt->pkt_len_invalid++;
+		RELEASE_NDIS_PACKET(adapter, pkt, NDIS_STATUS_FAILURE);
+		return ret;
 	}
+
+	if (IS_ASIC_CAP(adapter, fASIC_CAP_MCU_OFFLOAD))
+		ret = ops->fp_send_data_pkt(adapter, wdev, pkt);
+	else
+		ret = ops->send_data_pkt(adapter, wdev, pkt);
+
 	return ret;
 }
 
@@ -481,8 +484,7 @@ PNDIS_PACKET a4_clone_packet(
 void a4_send_clone_pkt(
 	IN PRTMP_ADAPTER adapter,
 	IN UCHAR if_index,
-	IN PNDIS_PACKET pkt,
-	IN PUCHAR exclude_mac_addr
+	IN PNDIS_PACKET pkt
 )
 {
 	struct wifi_dev *wdev = NULL;
@@ -497,6 +499,8 @@ void a4_send_clone_pkt(
 #ifdef DOT11_EHT_BE
 	struct mld_entry_t *mld_entry = NULL;
 #endif
+	UCHAR * pHeader802_3 = NULL;
+	UCHAR *exclude_source_mac_addr = NULL;
 
 	if (!pkt)
 		return;
@@ -525,8 +529,11 @@ void a4_send_clone_pkt(
 		}
 #endif
 
-		if (exclude_mac_addr) {
-			routing_entry = RoutingTabLookup(adapter, if_index, exclude_mac_addr, FALSE, &wcid);
+		pHeader802_3 = GET_OS_PKT_DATAPTR(pkt);
+		exclude_source_mac_addr = pHeader802_3 + MAC_ADDR_LEN;
+
+		if (exclude_source_mac_addr) {
+			routing_entry = RoutingTabLookup(adapter, if_index, exclude_source_mac_addr, FALSE, &wcid);
 
 			if (routing_entry && ROUTING_ENTRY_TEST_FLAG(routing_entry, ROUTING_ENTRY_A4))
 				found = TRUE;
@@ -548,8 +555,8 @@ void a4_send_clone_pkt(
 					continue;
 				}
 #ifdef DOT11_EHT_BE
-				mt_rcu_read_lock();
-				mld_entry = rcu_dereference(entry->mld_entry);
+				mt_os_lockless_enter(os_lockless_ctx_get());
+				mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), entry->mld_entry);
 				if (entry->mlo.mlo_en && mld_entry) {
 					PMAC_TABLE_ENTRY setup_entry = NULL;
 
@@ -558,16 +565,16 @@ void a4_send_clone_pkt(
 						MTWF_DBG(NULL, DBG_CAT_MLO,
 							CATMLO_WDS, DBG_LVL_ERROR,
 							"Invalid entry\n");
-						mt_rcu_read_unlock();
+						mt_os_lockless_exit(os_lockless_ctx_get());
 						continue;
 					}
 					if  (entry->wcid != setup_entry->wcid) {
-						mt_rcu_read_unlock();
+						mt_os_lockless_exit(os_lockless_ctx_get());
 						continue;
 					}
 
 				}
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 #endif /* DOT11_EHT_BE */
 				wdev = entry->wdev;
 
@@ -578,6 +585,8 @@ void a4_send_clone_pkt(
 							"Fail to alloc memory for pPacketClone\n");
 					return;
 				}
+
+				RTMP_SET_PACKET_SN_VLD(pkt_clone, 0);
 #ifdef MAP_TS_TRAFFIC_SUPPORT
 				if (adapter->bTSEnable) {
 					if (!map_ts_tx_process(adapter, wdev, pkt_clone, entry)) {
@@ -1091,4 +1100,26 @@ VOID eth_update_list(
 	}
 }
 #endif
+
+BOOLEAN is1905_LLDPMacAddr(
+	IN PUCHAR pMacAddr)
+{
+	if (((pMacAddr[0] == 0x01)
+		&& (pMacAddr[1] == 0x80)
+		&& (pMacAddr[2] == 0xc2)
+		&& (pMacAddr[3] == 0x00)
+		&& (pMacAddr[4] == 0x00)
+		&& (pMacAddr[5] == 0x13))
+		|| ((pMacAddr[0] == 0x01)
+		&& (pMacAddr[1] == 0x80)
+		&& (pMacAddr[2] == 0xc2)
+		&& (pMacAddr[3] == 0x00)
+		&& (pMacAddr[4] == 0x00)
+		&& (pMacAddr[5] == 0x0e))
+		)
+		return TRUE;
+
+	return FALSE;
+}
+
 #endif /* A4_CONN */

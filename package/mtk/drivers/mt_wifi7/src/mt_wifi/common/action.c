@@ -98,7 +98,7 @@ VOID ActionStateMachineInit(
 #ifdef DOT11_HE_AX
 #ifdef WIFI_TWT_SUPPORT
 	StateMachineSetAction(S, ACT_IDLE, MT2_PEER_S1G_CATE, (STATE_MACHINE_FUNC)peer_twt_action);
-	StateMachineSetAction(S, ACT_IDLE, MT2_MLME_TWT_TEARDOWN_TWT, (STATE_MACHINE_FUNC)mlme_twt_teradown_action);
+	StateMachineSetAction(S, ACT_IDLE, MT2_MLME_TWT_TEARDOWN_TWT, (STATE_MACHINE_FUNC)mlme_twt_teardown_action);
 	StateMachineSetAction(S, ACT_IDLE, MT2_MLME_TWT_RESUME_INFO, (STATE_MACHINE_FUNC)mlme_twt_resume_info_action);
 	StateMachineSetAction(S, ACT_IDLE, MT2_MLME_TWT_JOIN_BTWT, (STATE_MACHINE_FUNC)mlme_twt_handle_btwt_join_action);
 	StateMachineSetAction(S, ACT_IDLE, MT2_MLME_WAIT_ACK_STS, (STATE_MACHINE_FUNC)mlme_twt_wait_ack_action);
@@ -438,12 +438,16 @@ VOID mlme_send_addba_resp(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 	}
 #endif /* DOT11_EHT_BE */
 
-	MiniportMMRequest(pAd, (MGMT_USE_QUEUE_FLAG | WMM_UP2AC_MAP[pInfo->tid]),
-			  pOutBuffer, FrameLen, NULL);
+	if (pInfo->tid < ARRAY_SIZE(WMM_UP2AC_MAP))
+		MiniportMMRequest(pAd, (MGMT_USE_QUEUE_FLAG | WMM_UP2AC_MAP[pInfo->tid]),
+			pOutBuffer, FrameLen, NULL);
+	else
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_INFO,
+			"out of bound. wcid(%d): TID(%d)<==\n", Elem->Wcid, pInfo->tid);
 	MlmeFreeMemory(pOutBuffer);
 
-	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_INFO, "(%d): TID(%d), BufSize(%d) <==\n", Elem->Wcid, ADDframe.BaParm.TID,
-			 ADDframe.BaParm.BufSize);
+	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_INFO, "(%d): TID(%d), BufSize(%d) <==\n",
+			Elem->Wcid, ADDframe.BaParm.TID, ADDframe.BaParm.BufSize);
 }
 
 #endif /* DOT11_N_SUPPORT */
@@ -498,8 +502,21 @@ VOID MlmeDLSAction(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 
 VOID MlmeInvalidAction(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 {
-	/*PUCHAR		   pOutBuffer = NULL;*/
-	/*Return the receiving frame except the MSB of category filed set to 1.  7.3.1.11*/
+	PFRAME_802_11 frame = (PFRAME_802_11)&Elem->Msg;
+	/* Bypass HTC len 4 bytes */
+	UINT8 htc_len = (frame->Hdr.FC.Order) ? 4 : 0;
+	UINT8 Category = 0, Action = 0;
+
+	if (htc_len) {
+		NdisMoveMemory((void *)(Elem->Msg + LENGTH_802_11),
+			(void *)(Elem->Msg + LENGTH_802_11 + htc_len),
+			(Elem->MsgLen - htc_len));
+	}
+
+	Category = Elem->Msg[LENGTH_802_11];
+	Action = Elem->Msg[LENGTH_802_11 + 1];
+
+
 }
 
 
@@ -1090,6 +1107,15 @@ static VOID PeerBss2040CoexistAction(
 		if (retVal == TRUE && coexChRange.effectChStart < MAX_NUM_OF_CHANNELS && coexChRange.effectChEnd < MAX_NUM_OF_CHANNELS) {
 			ptr = pIntolerantReport->ChList;
 			bNeedFallBack = FALSE;
+
+			if (coexChRange.effectChStart > MAX_NUM_OF_CHANNELS
+			|| coexChRange.effectChEnd > MAX_NUM_OF_CHANNELS) {
+				MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HT,
+					DBG_LVL_ERROR,
+					"EffectedChRange over range(%d~%d)\n",
+					coexChRange.effectChStart, coexChRange.effectChEnd);
+				return;
+			}
 			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HT,
 			DBG_LVL_INFO,
 			"Check Channel List in effectedChList(%d~%d)\n",
@@ -1108,7 +1134,7 @@ static VOID PeerBss2040CoexistAction(
 						"Found in effect range=%d!\n",
 						*ptr);
 					bNeedFallBack = TRUE;
-					return;
+					break;
 				}
 			}
 			MTWF_DBG(NULL, DBG_CAT_PROTO,
@@ -1139,12 +1165,12 @@ static VOID PeerBss2040CoexistAction(
 		if (!(pAd->CommonCfg.Bss2040CoexistFlag & BSS_2040_COEXIST_TIMER_FIRED)) {
 			MTWF_DBG(NULL, DBG_CAT_PROTO,
 			CATPROTO_HT, DBG_LVL_INFO,
-			"Fire the Bss2040CoexistTimer with timeout=%ld!\n",
+			"hire the Bss2040CoexistTimer with timeout=%ld!\n",
 				pAd->CommonCfg.Dot11BssWidthChanTranDelay);
 			pAd->CommonCfg.Bss2040CoexistFlag |= BSS_2040_COEXIST_TIMER_FIRED;
 			/* More 5 sec for the scan report of STAs.*/
 			RTMPSetTimer(&pAd->CommonCfg.Bss2040CoexistTimer,
-							(pAd->CommonCfg.Dot11BssWidthChanTranDelay + 5) * 1000);
+							(pAd->CommonCfg.Dot11BssWidthChanTranDelay) * 1000);
 		} else {
 			MTWF_DBG(NULL, DBG_CAT_PROTO,
 				CATPROTO_HT, DBG_LVL_INFO,
@@ -1154,21 +1180,35 @@ static VOID PeerBss2040CoexistAction(
 				", Extend Bss2040CoexistTimer!\n");
 			/* More 5 sec for the scan report of STAs.*/
 			RTMPModTimer(&pAd->CommonCfg.Bss2040CoexistTimer,
-							(pAd->CommonCfg.Dot11BssWidthChanTranDelay + 5) * 1000);
+							(pAd->CommonCfg.Dot11BssWidthChanTranDelay) * 1000);
 		}
 
 		for (apidx = 0; apidx < pAd->ApCfg.BssidNum; apidx++)
 			SendBSS2040CoexistMgmtAction(pAd, MCAST_WCID_TO_REMOVE, apidx, 0);
 
-		/*FIXME: Carter, I don't think call update routine
-			here is a good choice,the thing need to do for
-			20/40 update in legacy chip is a historical burden
-		*/
+#ifdef APCLI_SUPPORT
+		if (wdev->wdev_type == WDEV_TYPE_STA) {
+			UINT16 i;
+			MAC_TABLE_ENTRY *pEntry = NULL;
+
+			//find root ap
+			for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
+				pEntry = entry_get(pAd, i);
+				if ((pEntry->wdev != NULL) && (IS_ENTRY_PEER_AP(pEntry))
+					&& is_same_band(pAd, pEntry->wdev)) {
+					MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HT, DBG_LVL_NOTICE,
+						"sending 20/40 coexist frame to root AP.");
+					Update2040CoexistFrameAndNotify(pAd, pEntry->wcid, TRUE);
+				}
+			}
+		}
+
+#endif
 		if (pAd->CommonCfg.Bss2040CoexistFlag & BSS_2040_COEXIST_INFO_SYNC) {
 			UCHAR cfg_ht_bw = wlan_config_get_ht_bw(wdev);
 			UCHAR cfg_ext_cha = wlan_config_get_ext_cha(wdev);
 
-			MTWF_DBG(NULL, DBG_CAT_AP,
+			MTWF_DBG(NULL, DBG_CAT_PROTO,
 				CATPROTO_HT, DBG_LVL_INFO,
 				"DTIM Period reached, BSS20WidthReq=%d, Intolerant40=%d!\n",
 				pAd->CommonCfg.LastBSSCoexist2040.field.BSS20WidthReq,
@@ -1183,7 +1223,7 @@ static VOID PeerBss2040CoexistAction(
 				wlan_operate_set_ht_bw(wdev, cfg_ht_bw, cfg_ext_cha);
 			}
 
-			MTWF_DBG(NULL, DBG_CAT_AP,
+			MTWF_DBG(NULL, DBG_CAT_PROTO,
 				CATPROTO_HT, DBG_LVL_INFO,
 				"\tNow RecomWidth=%d, ExtChanOffset=%d\n",
 				wlan_operate_get_ht_bw(wdev),
@@ -1563,8 +1603,20 @@ VOID PeerVHTAction(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 		CMD_STAREC_AUTO_RATE_UPDATE_T rRaParam;
 
 		pEntry = entry_get(pAd, Elem->Wcid);
-		if (pEntry == NULL)
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_VHT, DBG_LVL_NOTICE,
+			"Wcid is %d, pad band is %d\n",
+			Elem->Wcid, pAd->BandSel);
+		if (pEntry == NULL) {
+			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_VHT, DBG_LVL_WARN,
+			"pEntry is NULL!!\n");
 			return;
+		}
+		if (pEntry->wdev == NULL) {
+			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_VHT, DBG_LVL_WARN,
+			"pEntry is %p, pEntry->wdev is NULL!!\n",
+			pEntry);
+			return;
+		}
 
 		if (WMODE_CAP_AX_6G(pEntry->wdev->PhyMode)) {
 			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_VHT, DBG_LVL_WARN,
@@ -1968,19 +2020,20 @@ VOID PeerProtectEHTAction(PRTMP_ADAPTER pAd, MLME_QUEUE_ELEM *Elem)
 					"can't find pEntry\n");
 				return;
 			}
-			mt_rcu_read_lock();
+
+			mt_os_lockless_enter(os_lockless_ctx_get());
 			if (pEntry->mlo.mlo_en)
-				mld_entry = rcu_dereference(pEntry->mld_entry);
+				mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (!mld_entry) {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_ERROR,
 					"[EML Op Notif] mld_entry=NULL\n");
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				break;
 			}
 
 			mld_link_num = mld_entry->link_num;
 			mld_sta_idx = mld_entry->mld_sta_idx;
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_INFO,
 				"[EML Op Notif] MsgLen=%ld, wcid=%d, wdev=%s, assoc_link_num=%d\n",

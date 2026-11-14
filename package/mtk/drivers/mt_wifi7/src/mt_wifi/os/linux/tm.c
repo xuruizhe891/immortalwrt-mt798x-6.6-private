@@ -111,11 +111,11 @@ static INT tm_tasklet_qm_schedule_task_on(RTMP_ADAPTER *pAd, int cpuid, enum tas
 	case TX_DEQ_TASK:
 		if (PD_GET_TM_TX_DEQ_SCHED(pAd->physical_dev, idx)) {
 			if (idx == 0)
-				smp_call_function_single(cpuid, (smp_call_func_t)tx_deq0_schedule_cpu, pAd, 0);
+				mt_os_smp_call_function_single(cpuid, (RTMP_OS_SMP_CALLBACK)tx_deq0_schedule_cpu, pAd, 0);
 			else if (idx == 1)
-				smp_call_function_single(cpuid, (smp_call_func_t)tx_deq1_schedule_cpu, pAd, 0);
+				mt_os_smp_call_function_single(cpuid, (RTMP_OS_SMP_CALLBACK)tx_deq1_schedule_cpu, pAd, 0);
 			else
-				smp_call_function_single(cpuid, (smp_call_func_t)tx_deq2_schedule_cpu, pAd, 0);
+				mt_os_smp_call_function_single(cpuid, (RTMP_OS_SMP_CALLBACK)tx_deq2_schedule_cpu, pAd, 0);
 		}
 
 		break;
@@ -128,12 +128,10 @@ static INT tm_tasklet_qm_schedule_task_on(RTMP_ADAPTER *pAd, int cpuid, enum tas
 	return ret;
 }
 
-#if defined(EXPERIMENTAL_FEATURES) && defined(LINUX)
-#if KERNEL_VERSION(4, 14, 0) <= LINUX_VERSION_CODE
+#if defined(TX_CROSS_CPU_QUEUE_PROCESS) && defined(LINUX)
 static INT tm_tasklet_qm_schedule_task_async_on(RTMP_ADAPTER *pAd, int cpuid, enum task_type type, uint8_t idx)
 {
 	INT ret = NDIS_STATUS_SUCCESS;
-	call_single_data_t *csd = &pAd->csd;
 
 	switch (type) {
 	case TX_DEQ_TASK:
@@ -141,14 +139,12 @@ static INT tm_tasklet_qm_schedule_task_async_on(RTMP_ADAPTER *pAd, int cpuid, en
 				!pAd->tx_schedule_run) {
 			pAd->tx_schedule_run = 1;
 
-			csd->info = pAd;
 			if (idx == 0)
-				csd->func = (smp_call_func_t)tx_deq0_schedule_cpu;
+				mt_os_smp_call_function_single_async(cpuid, pAd->csd, (RTMP_OS_SMP_CALLBACK)tx_deq0_schedule_cpu, pAd);
 			else if (idx == 1)
-				csd->func = (smp_call_func_t)tx_deq1_schedule_cpu;
+				mt_os_smp_call_function_single_async(cpuid, pAd->csd, (RTMP_OS_SMP_CALLBACK)tx_deq1_schedule_cpu, pAd);
 			else
-				csd->func = (smp_call_func_t)tx_deq2_schedule_cpu;
-			smp_call_function_single_async(cpuid, csd);
+				mt_os_smp_call_function_single_async(cpuid, pAd->csd, (RTMP_OS_SMP_CALLBACK)tx_deq2_schedule_cpu, pAd);
 		}
 		break;
 	default:
@@ -157,17 +153,15 @@ static INT tm_tasklet_qm_schedule_task_async_on(RTMP_ADAPTER *pAd, int cpuid, en
 	return ret;
 }
 #endif
-#endif
 
 struct tm_ops tm_tasklet_qm_ops = {
 	.init = tm_tasklet_qm_init,
 	.exit = tm_tasklet_qm_exit,
 	.schedule_task = tm_tasklet_qm_schedule_task,
 	.schedule_task_on = tm_tasklet_qm_schedule_task_on,
-#if defined(EXPERIMENTAL_FEATURES) && defined(LINUX)
-#if KERNEL_VERSION(4, 14, 0) <= LINUX_VERSION_CODE
+#if defined(TX_CROSS_CPU_QUEUE_PROCESS) && defined(LINUX)
 	.schedule_task_async_on = tm_tasklet_qm_schedule_task_async_on,
-#endif
+	.is_support_smp_async_call = is_support_smp_async_call,
 #endif
 };
 

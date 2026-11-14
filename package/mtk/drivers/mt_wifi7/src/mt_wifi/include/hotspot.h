@@ -62,6 +62,7 @@ typedef struct GNU_PACKED _HSCTRL_EVENT_DATA {
 } HSCTRL_EVENT_DATA, *PHSCTRL_EVENT_DATA;
 
 #define MAX_QOS_MAP_TABLE_SIZE				8
+#endif /* CONFIG_HOTSPOT */
 
 typedef struct _QOS_MAP_TABLE_T {
 	UINT8			ucPoolValid;
@@ -70,7 +71,6 @@ typedef struct _QOS_MAP_TABLE_T {
 	UINT16			au2DscpRange[8];
 	UINT16			au2DscpException[21];
 } QOS_MAP_TABLE_T, *P_QOS_MAP_TABLE_T;
-#endif
 
 typedef struct _HOTSPOT_CTRL {
 #ifdef CONFIG_HOTSPOT

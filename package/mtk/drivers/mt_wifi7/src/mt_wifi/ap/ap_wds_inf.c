@@ -34,23 +34,15 @@
 #include "rt_os_util.h"
 #include "rt_os_net.h"
 
-#ifdef LINUX
-NET_DEV_STATS *RT28xx_get_wds_ether_stats(PNET_DEV net_dev);
-#endif
-
 /* Register WDS interface */
 VOID RT28xx_WDS_Init(VOID *pAd, UCHAR band_idx, PNET_DEV net_dev)
 {
-	RTMP_OS_NETDEV_OP_HOOK netDevOpHook;
+	struct mt_os_net_dev_op_hook netDevOpHook;
 
-	NdisZeroMemory((PUCHAR)&netDevOpHook, sizeof(RTMP_OS_NETDEV_OP_HOOK));
+	NdisZeroMemory((PUCHAR)&netDevOpHook, sizeof(struct mt_os_net_dev_op_hook));
 	netDevOpHook.open = wds_virtual_if_open;
 	netDevOpHook.stop = wds_virtual_if_close;
 	netDevOpHook.xmit = rt28xx_send_packets;
-	netDevOpHook.ioctl = rt28xx_ioctl;
-#ifdef LINUX
-	netDevOpHook.get_stats = RT28xx_get_wds_ether_stats;
-#endif
 	NdisMoveMemory(&netDevOpHook.devAddr[0], RTMP_OS_NETDEV_GET_PHYADDR(net_dev), MAC_ADDR_LEN);
 	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WDS, DBG_LVL_INFO, "The new WDS interface MAC = "MACSTR"\n",
 			 MAC2STR(netDevOpHook.devAddr));
@@ -63,7 +55,9 @@ INT wds_virtual_if_open(PNET_DEV pDev)
 {
 	VOID *pAd;
 
-	pAd = RTMP_OS_NETDEV_GET_PRIV(pDev);
+	pAd = mt_os_net_dev_get_priv(pDev);
+	if (!pAd)
+		return -1;
 
 	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WDS, DBG_LVL_INFO, "%s: ===> %s\n",
 		RTMP_OS_NETDEV_GET_DEVNAME(pDev), __func__);
@@ -86,7 +80,9 @@ INT wds_virtual_if_close(PNET_DEV pDev)
 {
 	VOID *pAd;
 
-	pAd = RTMP_OS_NETDEV_GET_PRIV(pDev);
+	pAd = mt_os_net_dev_get_priv(pDev);
+	if (!pAd)
+		return -1;
 
 	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WDS, DBG_LVL_INFO, "%s: ===> %s\n",
 		RTMP_OS_NETDEV_GET_DEVNAME(pDev), __func__);

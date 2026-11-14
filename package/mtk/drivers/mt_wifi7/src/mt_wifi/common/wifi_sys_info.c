@@ -48,6 +48,21 @@ static VOID get_network_type_str(UINT32 Type, CHAR *str)
 	}
 }
 
+
+/* true: mean this bss can tx, flase: this bss can`t tx */
+BOOLEAN is_bss_can_service(struct wifi_dev *wdev)
+{
+	struct DOT11_H *pDot11H = wdev->pDot11_H;
+
+	if (WDEV_BSS_STATE(wdev) < BSS_ACTIVE)
+		return FALSE;
+
+	if (pDot11H && pDot11H->ChannelMode != CHAN_NORMAL_MODE)
+		return FALSE;
+
+	return TRUE;
+}
+
 /*
 *
 */
@@ -55,8 +70,10 @@ static VOID get_network_type_str(UINT32 Type, CHAR *str)
 #ifdef IGMP_SNOOP_SUPPORT
 static VOID update_igmpinfo(struct wifi_dev *wdev, BOOLEAN bActive)
 {
+#ifndef IGMP_SNOOPING_NON_OFFLOAD
 	struct _DEV_INFO_CTRL_T *devinfo = &wdev->DevInfo;
 	struct _RTMP_ADAPTER *ad = wdev->sys_handle;
+#endif
 	UINT Enable = FALSE;
 
 #ifdef IGMP_TVM_SUPPORT
@@ -79,8 +96,10 @@ static VOID update_igmpinfo(struct wifi_dev *wdev, BOOLEAN bActive)
 			wdev->TVModeType))
 			Enable = wdev->TVModeType;
 #endif	/* IGMP_TVM_SUPPORT */
-		CmdMcastCloneEnable(ad, Enable, devinfo->BandIdx, devinfo->OwnMacIdx);
-
+#ifndef IGMP_SNOOPING_NON_OFFLOAD
+		if (IS_ASIC_CAP(ad, fASIC_CAP_MCU_OFFLOAD))
+			CmdMcastCloneEnable(ad, Enable, devinfo->BandIdx, devinfo->OwnMacIdx);
+#endif
 #ifdef IGMP_TVM_SUPPORT
 		if (IS_ASIC_CAP(ad, fASIC_CAP_MCU_OFFLOAD))
 			MulticastFilterInitMcastTable(ad, wdev, bActive);
@@ -259,6 +278,18 @@ static VOID del_devinfo(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 {
 	struct _WIFI_SYS_INFO *wsys = ad->WifiSysInfo;
 	struct _DEV_INFO_CTRL_T *devinfo = &wdev->DevInfo;
+
+	if (devinfo ==  NULL) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+				"devinfo is NULL\n");
+		return;
+	}
+
+	if (wsys ==  NULL) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+				"wsys is NULL\n");
+		return;
+	}
 
 	OS_SEM_LOCK(&wsys->lock);
 	DlListDel(&devinfo->list);
@@ -659,6 +690,7 @@ UINT32 bssinfo_feature_decision(
 #ifdef DOT11_HE_AX
 	bssinfo_he_feature_decision(wdev, &features);
 #endif /*DOT11_HE_AX*/
+	bssinfo_eht_feature_decision(wdev, &features);
 	*feature = features;
 	return TRUE;
 }
@@ -752,7 +784,7 @@ static VOID starec_security_set(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *
 	asic_sec_info->Operation = SEC_ASIC_ADD_PAIRWISE_KEY;
 	asic_sec_info->Direction = SEC_ASIC_KEY_BOTH;
 	asic_sec_info->Wcid = entry->wcid;
-	asic_sec_info->BssIndex = entry->func_tb_idx;
+	asic_sec_info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 	asic_sec_info->KeyIdx = entry->SecConfig.PairwiseKeyId;
 	asic_sec_info->Cipher = entry->SecConfig.PairwiseCipher;
 	asic_sec_info->KeyIdx = entry->SecConfig.PairwiseKeyId;
@@ -1061,7 +1093,7 @@ INT wifi_sys_close(struct wifi_dev *wdev)
 	}
 
 	os_zero_mem(wsys, sizeof(struct WIFI_SYS_CTRL));
-	MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_WARN,
+	MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_NOTICE,
 		"wdev idx = %d\n", wdev->wdev_idx);
 
 	if (!wifi_sys_op_lock(wdev)) {
@@ -1156,7 +1188,7 @@ INT wifi_sys_disconn_act(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *entry)
 			/* there is no need to set txop in monitor mode */
 			wsys->skip_set_txop = TRUE;
 		}
-#endif /* AIR_MONITOR */
+#endif
 		wsys->wdev = wdev;
 #ifdef SW_CONNECT_SUPPORT
 		if (IS_SW_MAIN_STA(tr_entry) || IS_SW_STA(tr_entry)) {
@@ -1340,6 +1372,7 @@ INT wifi_sys_conn_act(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *entry)
 	UINT64 features = 0;
 	UCHAR state = 0;
 	UINT32 ret;
+	struct mtk_mac_sdo_sta_override sta_override = {0};
 
 	os_alloc_mem(NULL, (UCHAR **)&wsys, sizeof(struct WIFI_SYS_CTRL));
 	if (!wsys) {
@@ -1352,6 +1385,9 @@ INT wifi_sys_conn_act(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *entry)
 		os_free_mem(wsys);
 		return FALSE;
 	}
+
+	/* get override information from hwifi */
+	hc_get_sta_override_info(ad, entry->wcid, &sta_override);
 
 	/*indicate mac entry under sync to hw*/
 	entry->EntryState = ENTRY_STATE_SYNC;
@@ -1380,6 +1416,11 @@ INT wifi_sys_conn_act(struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *entry)
 	{
 		if (sta_rec->EnableFeature & STA_REC_INSTALL_KEY_FEATURE)
 			starec_security_set(wdev, entry, sta_rec);
+	}
+
+	if (sta_override.per_sta_override_entry_cnt) {
+		os_move_mem(&sta_rec->sta_override, &sta_override, sizeof(struct mtk_mac_sdo_sta_override));
+		sta_rec->EnableFeature |= STA_REC_SDO_OVERRIDE_FEATURE;
 	}
 
 	/*specific part*/
@@ -2006,12 +2047,14 @@ INT wifi_sys_bss_query_mld(struct wifi_dev *wdev, struct bss_mld_info *mld_info)
 		if (!WMODE_CAP_BE(wdev->PhyMode) || (mld_group_idx == 0)) {
 			/* legacy case */
 			mld_info->mld_group_idx = MLD_GROUP_NONE;
+			mld_info->link_id = MLD_LINK_ID_RSVD;
 			NdisCopyMemory(mld_info->mld_addr, ZERO_MAC_ADDR, MAC_ADDR_LEN);
 		} else {
 			/* mld case */
 			bss_mngr_query_mld_ap_basic(wdev, &bss_mld_info_basic);
 			mld_info->mld_group_idx = mld_group_idx;
 			mld_info->link_id = bss_mld_info_basic.link_id;
+			mld_info->mld_type = ap_mld_type_trans(bss_mld_info_basic.mld_type);
 			NdisCopyMemory(mld_info->mld_addr, bss_mld_info_basic.addr, MAC_ADDR_LEN);
 		}
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_NOTICE,
@@ -2021,11 +2064,22 @@ INT wifi_sys_bss_query_mld(struct wifi_dev *wdev, struct bss_mld_info *mld_info)
 			mld_group_idx,
 			bss_mld_info_basic.addr);
 	} else if (wdev->wdev_type == WDEV_TYPE_STA) {
-		if (wdev->mld_dev && wdev->mld_dev->peer_mld.valid && wdev->mld_dev->master_link) {
+		if (wdev->mld_dev && wdev->mld_dev->peer_mld.valid) {
+			MAC_TABLE_ENTRY *pentry = GetAssociatedAPByWdev(ad, wdev);
+
+			if (pentry && pentry->mlo.mlo_en &&
+				pentry->mlo.link_info.link_id < MLD_LINK_MAX)
+				mld_info->link_id = pentry->mlo.link_info.link_id;
+			else
+				mld_info->link_id = MLD_LINK_ID_RSVD;
 			mld_info->mld_group_idx = wdev->mld_dev->mld_grp_idx;
-			NdisCopyMemory(mld_info->mld_addr, wdev->mld_dev->master_link->wdev->if_addr, MAC_ADDR_LEN);
+			NdisCopyMemory(mld_info->mld_addr, wdev->mld_dev->mld_addr, MAC_ADDR_LEN);
+			MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+			"(sta):mld_gp_idx=%d,mld_addr=%pM, link_id(%d) wdev(%pM)\n",
+			mld_info->mld_group_idx, mld_info->mld_addr, mld_info->link_id, wdev->if_addr);
 		} else {
 			mld_info->mld_group_idx = MLD_GROUP_NONE;
+			mld_info->link_id = MLD_LINK_ID_RSVD;
 			NdisCopyMemory(mld_info->mld_addr, ZERO_MAC_ADDR, MAC_ADDR_LEN);
 		}
 	}

@@ -28,7 +28,6 @@ extern UCHAR tmi_rate_map_ofdm_size;
 extern char *pkt_ft_str[];
 extern char *hdr_fmt_str[];
 extern char *rmac_info_type_str[];
-extern BOOLEAN g_fgCommand;
 
 #ifdef DATA_TXPWR_CTRL
 extern UINT8 g_u1MinPwrlimitperRate[MAX_BAND_NUM][DATA_TXPOWER_MAX_BW_NUM][DATA_TXPOWER_MAX_MCS_NUM];
@@ -383,59 +382,6 @@ VOID mtf_dump_tmac_info(struct _RTMP_ADAPTER *pAd, UCHAR *tmac_info)
 				((txd->txd_7 & TXD_TXD_LEN_MASK) >> TXD_TXD_LEN_SHIFT));
 }
 
-#ifndef HWIFI_SUPPORT
-static INT mtf_dump_txp_info(RTMP_ADAPTER *pAd, UCHAR *txp_info)
-{
-	MAC_TX_PKT_T *txp = (MAC_TX_PKT_T *)txp_info;
-
-	hex_dump("txp raw data: ", (UCHAR *)txp_info, sizeof(MAC_TX_PKT_T));
-
-	MTWF_PRINT("TXP_Fields:\n");
-	MTWF_PRINT("\tMSDU_ID0 = %d(VLD:%d)\n",
-			 txp->au2MsduId[0] & TXD_MSDU_ID_MASK,
-			 (txp->au2MsduId[0] & TXD_MSDU_ID_VLD) ? 1 : 0);
-	MTWF_PRINT("\tMSDU_ID1 = %d(VLD:%d)\n",
-			 txp->au2MsduId[1] & TXD_MSDU_ID_MASK,
-			 (txp->au2MsduId[1] & TXD_MSDU_ID_VLD) ? 1 : 0);
-	MTWF_PRINT("\tMSDU_ID2 = %d(VLD:%d)\n",
-			 txp->au2MsduId[2] & TXD_MSDU_ID_MASK,
-			 (txp->au2MsduId[2] & TXD_MSDU_ID_VLD) ? 1 : 0);
-	MTWF_PRINT("\tMSDU_ID3 = %d(VLD:%d)\n",
-			 txp->au2MsduId[3] & TXD_MSDU_ID_MASK,
-			 (txp->au2MsduId[3] & TXD_MSDU_ID_VLD) ? 1 : 0);
-
-	MTWF_PRINT("\tTXP_ADDR0[31:0] = 0x%x\n",
-			 txp->arPtrLen[0].u4Ptr0);
-
-	MTWF_PRINT("\tTXP_LEN0 = 0x%lx(ML:%d)\n",
-			 txp->arPtrLen[0].u2Len0 & TXD_LEN_MASK_V2,
-			 (txp->arPtrLen[0].u2Len0 & TXD_LEN_ML_V2) ? 1 : 0);
-
-	MTWF_PRINT("\tTXP_LEN1 = 0x%lx(ML:%d)\n",
-			 txp->arPtrLen[0].u2Len1 & TXD_LEN_MASK_V2,
-			 (txp->arPtrLen[0].u2Len1 & TXD_LEN_ML_V2) ? 1 : 0);
-
-	MTWF_PRINT("\tTXP_ADDR1[31:0] = 0x%x\n",
-			 txp->arPtrLen[0].u4Ptr1);
-
-	MTWF_PRINT("\tTXP_ADDR2[31:0] = 0x%x\n",
-			 txp->arPtrLen[1].u4Ptr0);
-
-	MTWF_PRINT("\tTXP_LEN2 = 0x%lx(ML:%d)\n",
-			 txp->arPtrLen[1].u2Len0 & TXD_LEN_MASK_V2,
-			 (txp->arPtrLen[1].u2Len0 & TXD_LEN_ML_V2) ? 1 : 0);
-
-	MTWF_PRINT("\tTXP_LEN3 = 0x%lx(ML:%d)\n",
-			 txp->arPtrLen[1].u2Len1 & TXD_LEN_MASK_V2,
-			 (txp->arPtrLen[1].u2Len1 & TXD_LEN_ML_V2) ? 1 : 0);
-
-	MTWF_PRINT("\tTXP_ADDR3[31:0] = 0x%x\n",
-			 txp->arPtrLen[1].u4Ptr1);
-
-	return 0;
-}
-#endif /* !HWIFI_SUPPORT */
-
 VOID mtf_dump_rxinfo(RTMP_ADAPTER *pAd, UCHAR *rxinfo)
 {
 	struct _RXINFO_STRUC *pRxInfo = (struct _RXINFO_STRUC *) rxinfo;
@@ -613,9 +559,6 @@ VOID mtf_dump_rmac_info_for_ICVERR(RTMP_ADAPTER *pAd, UCHAR *rmac_info)
 	struct rxd_grp_0 *rxd_grp0 = (struct rxd_grp_0 *)(rmac_info);
 	int LogDbgLvl = DBG_LVL_DEBUG;
 
-	if (!IS_HIF_TYPE(pAd, HIF_MT))
-		return;
-
 	MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, LogDbgLvl, "\tHTC/UC2ME/MC/BC = %d/%d/%d/%d\n",
 			(rxd_grp0->rxd_3 & RXD_HTC) ? 1 : 0,
 			(((rxd_grp0->rxd_3 & RXD_A1_TYPE_MASK) >> RXD_A1_TYPE_SHIFT) == 0x1) ? 1 : 0,
@@ -791,43 +734,6 @@ VOID mtf_dump_rmac_info(RTMP_ADAPTER *pAd, UCHAR *rmac_info)
 
 	default:
 		break;
-	}
-}
-
-
-VOID mtf_dump_txs(struct _RTMP_ADAPTER *pAd, UINT8 Format, CHAR *Data)
-{
-	TXS_STRUC *txs_entry = (TXS_STRUC *)Data;
-	TXS_D_0 *TxSD0 = &txs_entry->TxSD0;
-	TXS_D_1 *TxSD1 = &txs_entry->TxSD1;
-	TXS_D_2 *TxSD2 = &txs_entry->TxSD2;
-	TXS_D_3 *TxSD3 = &txs_entry->TxSD3;
-	/* TXS_D_4 *TxSD4 = &txs_entry->TxSD4; */
-	/* TXS_D_5 *TxSD5 = &txs_entry->TxSD5; */
-	/* TXS_D_6 *TxSD6 = &txs_entry->TxSD6; */
-
-	if (Format == TXS_FORMAT0) {
-		MTWF_PRINT("\tType=TimeStamp/FrontTime Mode\n");
-		MTWF_PRINT("\t\tTXSFM=%d, TXS2M/H=%d/%d, FixRate=%d, TxRate/BW=0x%x/%d\n",
-				  TxSD0->TxSFmt, TxSD0->TxS2M, TxSD0->TxS2H,
-				  TxSD0->TxS_FR, TxSD0->TxRate, TxSD1->TxS_TxBW);
-		MTWF_PRINT("\t\tME/RE/LE/BE/TxOPLimitErr/BA-Fail=%d/%d/%d/%d/%d/%d, PS=%d, Pid=%d\n",
-				  TxSD0->ME, TxSD0->RE, TxSD0->LE, TxSD0->BE, TxSD0->TxOp,
-				  TxSD0->BAFail, TxSD0->PSBit, TxSD0->TxS_PId);
-		MTWF_PRINT("\t\tTid=%d, AntId=%d, ETxBF/ITxBf=%d/%d\n",
-				  TxSD1->TxS_Tid, TxSD1->TxS_AntId,
-				  TxSD1->TxS_ETxBF, TxSD1->TxS_ITxBF);
-		MTWF_PRINT("\t\tTxPwrdBm=0x%x, FinalMPDU=0x%x, AMPDU=0x%x\n",
-				  TxSD1->TxPwrdBm, TxSD1->TxS_FianlMPDU, TxSD1->TxS_AMPDU);
-		MTWF_PRINT("\t\tTxDelay=0x%x, RxVSeqNum=0x%x, Wlan Idx=0x%x\n",
-				  TxSD2->TxS_TxDelay, TxSD2->TxS_RxVSN, TxSD2->TxS_WlanIdx);
-		MTWF_PRINT("\t\tSN=0x%x, MPDU TxCnt=%d, LastTxRateIdx=%d\n",
-				  TxSD3->type_0.TxS_SN, TxSD3->type_0.TxS_MpduTxCnt,
-				  TxSD3->type_0.TxS_LastTxRateIdx);
-	} else if (Format == TXS_FORMAT1) {
-		MTWF_PRINT("\tType=Noisy/RCPI Mode\n");
-	} else {
-		MTWF_PRINT("%s: Unknown TxSFormat(%d)\n", __func__, Format);
 	}
 }
 
@@ -1315,18 +1221,6 @@ UINT16 mtf_tx_rate_to_tmi_rate(UINT8 mode, UINT8 mcs, UINT8 nss, BOOLEAN stbc, U
 
 	return tmi_rate;
 }
-
-#ifdef RANDOM_PKT_GEN
-VOID random_write_qidx(RTMP_ADAPTER *pAd, UCHAR *buf, struct _TX_BLK *pTxBlk)
-{
-	TMAC_TXD_L *txd_l = (TMAC_TXD_L *)buf;
-	TMAC_TXD_0 *txd_0 = &txd_l->TxD0;
-	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-
-	if (RandomTxCtrl != 0 && txd_0->q_idx < (cap->qos.WmmHwNum * 4))
-		txd_0->q_idx = pTxBlk->lmac_qidx;
-}
-#endif
 
 VOID mtf_dump_wtbl_base_info(RTMP_ADAPTER *pAd)
 {
@@ -2058,636 +1952,6 @@ err_out:
 	return rmac_info_len;
 }
 
-#ifndef HWIFI_SUPPORT
-static VOID tx_free_v1_notify_handler(RTMP_ADAPTER *pAd, PKT_TOKEN_CB *cb,
-										UINT8 *data, UINT32 token_cnt)
-{
-	UINT loop;
-	PNDIS_PACKET pkt;
-	UINT32 *token_ptr;
-	UINT16 token_id;
-	UINT8 type;
-	struct qm_ops *qm_ops = PD_GET_QM_OPS(pAd->physical_dev);
-
-	struct token_tx_pkt_queue *que = NULL;
-
-	for (loop = 0; loop < token_cnt; loop++) {
-		token_ptr = (UINT32 *)data;
-		token_id = ((*token_ptr) & TXDONE_MSDU_ID_MASK);
-		data += 4;
-
-		que = token_tx_get_queue_by_token_id(cb, token_id);
-		que->total_back_cnt++;
-
-		if (token_id > que->pkt_tkid_max)
-			continue;
-#if defined(CONFIG_HOTSPOT_R2) || defined(CONFIG_PROXY_ARP)
-		/* already handled , do nothing */
-		if (que->pkt_token[token_id].Reprocessed) {
-			que->pkt_token[token_id].Reprocessed = FALSE;
-			continue;
-		}
-#endif /* CONFIG_HOTSPOT_R2 */
-
-		pkt = token_tx_deq(pAd, que, token_id, &type);
-
-		if (pkt != NULL) {
-#ifdef CONFIG_ATE
-			if (ATE_ON(pAd)) {
-#ifdef CONFIG_WLAN_SERVICE
-				struct service_test *serv_test;
-				struct test_configuration *configs;
-				UCHAR band_idx, wdev_idx;
-				struct wifi_dev *wdev = NULL;
-
-				serv_test = (struct service_test *)(pAd->serv.serv_handle);
-				wdev_idx = RTMP_GET_PACKET_WDEV(pkt);
-				if (wdev_idx >= WDEV_NUM_MAX)
-					continue;
-
-				wdev = pAd->wdev_list[wdev_idx];
-				band_idx = HcGetBandByWdev(wdev);
-				mt_serv_get_serv_test_by_band(&serv_test, band_idx);
-				configs = &serv_test->test_config;
-
-				net_ad_post_tx(serv_test->test_winfo, configs, band_idx, pkt);
-#else
-				MT_ATETxControl(pAd, 0xFF, pkt);
-#endif
-				RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_SUCCESS);
-			} else
-#endif
-			{
-				if (type == TOKEN_TX_DATA)
-					RELEASE_NDIS_PACKET_IRQ(pAd, pkt, NDIS_STATUS_SUCCESS);
-				else
-					RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_SUCCESS);
-			}
-		} else {
-			MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR,
-					 "Get a token_id[%d] = 0x%x but PktPtr is NULL!\n",
-					  loop, token_id);
-		}
-	}
-
-	if (token_tx_get_state(que) &&
-			 (token_tx_get_free_cnt(que)
-			 >= token_tx_get_hwmark(que))) {
-		token_tx_set_state(que, TX_TOKEN_HIGH);
-		qm_ops->schedule_tx_que(pAd, que->band_idx);
-	}
-}
-
-static VOID tx_free_v2_notify_handler(RTMP_ADAPTER *pAd, PKT_TOKEN_CB *cb,
-										UINT8 *data, UINT32 token_cnt)
-{
-	UINT loop = 0;
-	PNDIS_PACKET pkt;
-	UINT32 *token_ptr;
-	UINT16 token_id;
-	UINT8 type;
-	UINT16 wlan_id;
-	UINT8 q_id;
-	struct qm_ops *qm_ops = PD_GET_QM_OPS(pAd->physical_dev);
-	struct token_tx_pkt_queue *que = NULL;
-#if defined(CONFIG_HOTSPOT_R2) || defined(CONFIG_PROXY_ARP)
-	RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-#endif
-	while (loop < token_cnt) {
-		token_ptr = (UINT32 *)data;
-#ifdef CFG_BIG_ENDIAN
-		*token_ptr=le2cpu32(*token_ptr);
-#endif
-		if ((*token_ptr) & TXDONE_P) {
-			wlan_id = (((*token_ptr) & TXDONE_E2_WLAN_ID_MASK) >> TXDONE_E2_WLAN_ID_SHIFT);
-			q_id = (((*token_ptr) & TXDONE_E2_QID_MASK) >> TXDONE_E2_QID_SHIFT);
-		} else {
-			loop++;
-			token_id = (((*token_ptr) & TXDONE_E2_MSDU_ID_MASK) >> TXDONE_E2_MSDU_ID_SHIFT);
-
-			que = token_tx_get_queue_by_token_id(cb, token_id);
-			que->total_back_cnt++;
-
-#if defined(CONFIG_HOTSPOT_R2) || defined(CONFIG_PROXY_ARP)
-			/* already handled , do nothing */
-			if (que->band_idx == 0) {
-				if (que->pkt_token[token_id].Reprocessed) {
-					que->pkt_token[token_id].Reprocessed = FALSE;
-					data += 4;
-					continue;
-				} else {
-					;
-				}
-			} else {
-				if (que->pkt_token[token_id - cap->tkn_info.band0_token_cnt].Reprocessed) {
-					que->pkt_token[token_id - cap->tkn_info.band0_token_cnt].Reprocessed = FALSE;
-					data += 4;
-					continue;
-				} else {
-					;
-				}
-			}
-#endif /* CONFIG_HOTSPOT_R2 */
-
-			pkt = token_tx_deq(pAd, que, token_id, &type);
-
-			if (pkt != NULL) {
-#ifdef CONFIG_ATE
-				if (ATE_ON(pAd)) {
-#ifdef CONFIG_WLAN_SERVICE
-					struct service_test *serv_test;
-					struct test_configuration *configs;
-					UCHAR band_idx, wdev_idx;
-					struct wifi_dev *wdev = NULL;
-
-					serv_test = (struct service_test *)(pAd->serv.serv_handle);
-					wdev_idx = RTMP_GET_PACKET_WDEV(pkt);
-					if (wdev_idx >= WDEV_NUM_MAX)
-						continue;
-
-					wdev = pAd->wdev_list[wdev_idx];
-					band_idx = HcGetBandByWdev(wdev);
-					mt_serv_get_serv_test_by_band(&serv_test, band_idx);
-					configs = &serv_test->test_config;
-
-					net_ad_post_tx(serv_test->test_winfo, configs, band_idx, pkt);
-#else
-					MT_ATETxControl(pAd, 0xFF, pkt);
-#endif
-					RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_SUCCESS);
-				} else
-#endif
-				{
-					if (type == TOKEN_TX_DATA) {
-#ifdef EAP_STATS_SUPPORT
-					USHORT wcid = RTMP_GET_PACKET_WCID(pkt);
-					/*Get Mac table entry */
-					PMAC_TABLE_ENTRY pEntry = NULL;
-					if (VALID_UCAST_ENTRY_WCID(pAd, wcid)) {
-						UINT32 pkt_time = (((*token_ptr) & TXDONE_TX_LATENCY_CNT_MASK) >> TXDONE_TX_LATENCY_CNT_SHIFT);
-						UINT8 pkt_status = (((*token_ptr) & TXDONE_STAT_MASK) >> TXDONE_STAT_SHIFT);
-						pEntry = entry_get(pAd, wcid);
-						CalStaTxLatency(pEntry, pkt_time, 0, 0);
-						if (pkt_status == 1)
-							pEntry->mpdu_xretries.QuadPart++;
-					}
-#endif
-						RELEASE_NDIS_PACKET_IRQ(pAd, pkt, NDIS_STATUS_SUCCESS);
-					}
-					else
-						RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_SUCCESS);
-				}
-			} else {
-				MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR,
-						 "Get a token_id[%d] = 0x%x but PktPtr is NULL!\n",
-						  loop, token_id);
-			}
-		}
-
-		data += 4;
-	}
-
-	if (token_tx_get_state(que) &&
-			 (token_tx_get_free_cnt(que)
-			 >= token_tx_get_hwmark(que))) {
-		token_tx_set_state(que, TX_TOKEN_HIGH);
-		qm_ops->schedule_tx_que(pAd, que->band_idx);
-	}
-}
-
-static VOID tx_free_v3_notify_handler(RTMP_ADAPTER *pAd, PKT_TOKEN_CB *cb,
-										UINT8 *data, UINT32 token_cnt)
-{
-	UINT loop = 0;
-	PNDIS_PACKET pkt;
-	UINT32 *token_ptr;
-	UINT16 token_id;
-	UINT8 type;
-	UINT8 i;
-	UINT16 wlan_id;
-	UINT8 q_id;
-	struct qm_ops *qm_ops = PD_GET_QM_OPS(pAd->physical_dev);
-	struct token_tx_pkt_queue *que = NULL;
-#ifdef EAP_STATS_SUPPORT
-	UINT32 pkt_time = 0, pkt_airtime = 0, pkt_queuetime = 0;
-	UINT8 pkt_status, pkt_tx_cnt = 0;
-	PMAC_TABLE_ENTRY pEntry = NULL;
-#endif /* EAP_STATS_SUPPORT */
-#if defined(CONFIG_HOTSPOT_R2) || defined(CONFIG_PROXY_ARP)
-	RTMP_CHIP_CAP * cap = hc_get_chip_cap(pAd->hdev_ctrl);
-#endif /* CONFIG_HOTSPOT_R2 */
-
-	while (loop < token_cnt) {
-		token_ptr = (UINT32 *)data;
-		if ((*token_ptr) & TXDONE_MT7986_P) {
-			wlan_id = (((*token_ptr) & TXDONE_MT7986_WLAN_ID_MASK) >> TXDONE_MT7986_WLAN_ID_SHIFT);
-			q_id = (((*token_ptr) & TXDONE_MT7986_QID_MASK) >> TXDONE_MT7986_QID_SHIFT);
-			MTWF_DBG(NULL, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_DEBUG, "%s: wlan_id=%d, q_id=%d\n", __func__, wlan_id, q_id);
-			data += 4;
-			continue;
-		}
-		if ((*token_ptr) & TXDONE_MT7986_H) {
-			/* TxTime / AirTime / TxCount */
-#ifdef EAP_STATS_SUPPORT
-			/*whether pkt_time and pkt_airtime are believable*/
-			BOOLEAN time_believable = TRUE;
-
-			if (VALID_UCAST_ENTRY_WCID(pAd, wlan_id)) {
-				pkt_time = (((*token_ptr) & TXDONE_MT7986_TX_DELAY_MASK) >> TXDONE_MT7986_TX_DELAY_SHIFT);
-				pkt_status = (((*token_ptr) & TXDONE_MT7986_STAT_MASK) >> TXDONE_MT7986_STAT_SHIFT);
-#ifdef EAP_ENHANCE_STATS_SUPPORT
-				pkt_airtime = (((*token_ptr) & TXDONE_MT7986_AIR_DELAY_MASK) >> TXDONE_MT7986_AIR_DELAY_SHIFT);
-				pkt_tx_cnt = (((*token_ptr) & TXDONE_MT7986_TX_CNT_MASK) >> TXDONE_MT7986_TX_CNT_SHIFT);
-				pkt_queuetime = 0;
-				/* calculate pkt_queuetime*/
-				if (pkt_time > pkt_airtime)
-					pkt_queuetime = pkt_time - pkt_airtime;
-				if (pkt_time == pkt_airtime && pkt_time != 0)
-					pkt_queuetime = 1;
-				if (pkt_time < pkt_airtime) {
-					time_believable = FALSE;
-					MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_INFO,
-							"pkt_time:%x and pkt_airtime:%x are unbelieved\n",
-							pkt_time, pkt_airtime);
-				}
-#endif /* EAP_ENHANCE_STATS_SUPPORT */
-
-				/* Get Mac table entry */
-				pEntry = entry_get(pAd, wlan_id);
-				CalStaTxLatency(pEntry, pkt_time, pkt_airtime, pkt_tx_cnt);
-				if (pkt_status == 1)
-					pEntry->mpdu_xretries.QuadPart++;
-			}
-#endif
-
-			data += 4;
-			continue;
-		}
-
-		for (i = 0 ; i <= 1; i++) {
-			token_id = (((*token_ptr) & (TXDONE_MT7986_MSDU_ID_MASK << (TXDONE_MT7986_MSDU_ID_SHIFT*i))) >> (TXDONE_MT7986_MSDU_ID_SHIFT*i));
-			MTWF_DBG(NULL, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_DEBUG, "%s: token_id=%d, i=%d\n", __func__, token_id, i);
-			if (token_id == 0x7fff)
-				continue;
-			loop++;
-			que = token_tx_get_queue_by_token_id(cb, token_id);
-			que->total_back_cnt++;
-
-			if (token_id > que->pkt_tkid_max) {
-
-				continue;
-			}
-
-#if defined(CONFIG_HOTSPOT_R2) || defined(CONFIG_PROXY_ARP)
-			/* already handled , do nothing */
-			if (que->band_idx == 0) {
-				if (que->pkt_token[token_id].Reprocessed) {
-					que->pkt_token[token_id].Reprocessed = FALSE;
-					data += 4;
-					continue;
-				}
-			} else {
-				if (que->pkt_token[token_id - cap->tkn_info.band0_token_cnt].Reprocessed) {
-					que->pkt_token[token_id - cap->tkn_info.band0_token_cnt].Reprocessed = FALSE;
-					data += 4;
-					continue;
-				}
-			}
-#endif /* CONFIG_HOTSPOT_R2 */
-
-			pkt = token_tx_deq(pAd, que, token_id, &type);
-
-			if (pkt != NULL) {
-#ifdef CONFIG_ATE
-				if (ATE_ON(pAd)) {
-#ifdef CONFIG_WLAN_SERVICE
-					struct service_test *serv_test;
-					struct test_configuration *configs;
-					UCHAR band_idx, wdev_idx;
-					struct wifi_dev *wdev = NULL;
-
-					serv_test = (struct service_test *)(pAd->serv.serv_handle);
-					wdev_idx = RTMP_GET_PACKET_WDEV(pkt);
-					if (wdev_idx >= WDEV_NUM_MAX)
-						continue;
-
-					wdev = pAd->wdev_list[wdev_idx];
-					band_idx = HcGetBandByWdev(wdev);
-					mt_serv_get_serv_test_by_band(&serv_test, band_idx);
-					configs = &serv_test->test_config;
-
-					net_ad_post_tx(serv_test->test_winfo, configs, band_idx, pkt);
-#else
-					MT_ATETxControl(pAd, 0xFF, pkt);
-#endif
-					RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_SUCCESS);
-				} else
-#endif
-				{
-#ifdef APCLI_SUPPORT
-#ifdef WIFI_TWT_SUPPORT
-					if (RTMP_GET_PACKET_MGMT_PKT(pkt))
-						twtTxDoneCheckSetupFrame(pAd, pkt);
-#endif /* WIFI_TWT_SUPPORT */
-#endif /* APCLI_SUPPORT */
-
-					RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_SUCCESS);
-				}
-			} else {
-				MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR,
-						 "Get a token_id[%d] = 0x%x but PktPtr is NULL!\n",
-						  loop, token_id);
-			}
-		}
-
-		data += 4;
-	}
-
-	if (token_tx_get_state(que) &&
-			 (token_tx_get_free_cnt(que)
-			 >= token_tx_get_hwmark(que))) {
-		token_tx_set_state(que, TX_TOKEN_HIGH);
-		qm_ops->schedule_tx_que(pAd, que->band_idx);
-	}
-}
-
-static VOID tx_free_v0_notify_handler(RTMP_ADAPTER *pAd, PKT_TOKEN_CB *cb,
-								UINT8 *dataPtr, UINT32 TxDCnt, UINT32 Len, UINT8 Ver)
-{
-	UINT loop;
-	PNDIS_PACKET pkt;
-	UINT16 *token_ptr, token_id;
-	UINT8 Type, LenPerToken;
-	struct qm_ops *qm_ops = PD_GET_QM_OPS(pAd->physical_dev);
-	/*struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);*/
-	struct token_tx_pkt_queue *que = NULL;
-
-	if (dataPtr == NULL) {
-		ASSERT(0);
-		return;
-	}
-
-	LenPerToken = (Ver == 0) ? 2 : 4;
-
-	for (loop = 0; loop < TxDCnt; loop++) {
-		if (loop * LenPerToken > Len) {
-			MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR,
-					 "token number len mismatch TxD Cnt=%d Len=%d\n",
-					  loop, Len);
-			hex_dump("EventTxFreeNotifyHandlerErrorFrame", dataPtr, Len);
-			break;
-		}
-
-		token_ptr = (UINT16 *)dataPtr;
-		token_id = le2cpu16(*token_ptr);
-		que = token_tx_get_queue_by_token_id(cb, token_id);
-		que->total_back_cnt++;
-		/* shift position according to the version of tx done event */
-		dataPtr += LenPerToken;
-
-		if (token_id > que->pkt_tkid_max)
-			continue;
-
-#if defined(CONFIG_HOTSPOT_R2) || defined(CONFIG_PROXY_ARP)
-		/* already handled , do nothing */
-		if (que->pkt_token[token_id].Reprocessed) {
-			que->pkt_token[token_id].Reprocessed = FALSE;
-			continue;
-		}
-#endif /* CONFIG_HOTSPOT_R2 */
-		pkt = token_tx_deq(pAd, que, token_id, &Type);
-
-		if (pkt != NULL) {
-			RTMP_SET_DEBUGGER_SKIP_DUMP(pkt, 1);
-#ifdef CONFIG_ATE
-			if (ATE_ON(pAd)) {
-#ifdef CONFIG_WLAN_SERVICE
-				struct service_test *serv_test;
-				struct test_configuration *configs;
-				UCHAR band_idx, wdev_idx;
-				struct wifi_dev *wdev = NULL;
-
-				serv_test = (struct service_test *)(pAd->serv.serv_handle);
-				wdev_idx = RTMP_GET_PACKET_WDEV(pkt);
-				if (wdev_idx >= WDEV_NUM_MAX)
-					continue;
-
-				wdev = pAd->wdev_list[wdev_idx];
-				band_idx = HcGetBandByWdev(wdev);
-				mt_serv_get_serv_test_by_band(&serv_test, band_idx);
-				configs = &serv_test->test_config;
-
-				net_ad_post_tx(serv_test->test_winfo, configs, band_idx, pkt);
-#else
-				MT_ATETxControl(pAd, 0xFF, pkt);
-#endif
-				RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_SUCCESS);
-			} else
-#endif
-			{
-				if (Type == TOKEN_TX_DATA)
-					RELEASE_NDIS_PACKET_IRQ(pAd, pkt, NDIS_STATUS_SUCCESS);
-				else
-					RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_SUCCESS);
-			}
-		} else {
-			MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR,
-					 "Get a token_id[%d] = 0x%x but PktPtr is NULL!\n",
-					  loop, token_id);
-			hex_dump("EventTxFreeNotifyHandlerNullPktPtrFrame", dataPtr, Len);
-		}
-	}
-
-	if (token_tx_get_state(que) &&
-			 (token_tx_get_free_cnt(que)
-			 >= token_tx_get_hwmark(que))) {
-		token_tx_set_state(que, TX_TOKEN_HIGH);
-		qm_ops->schedule_tx_que(pAd, que->band_idx);
-	}
-
-
-
-}
-
-
-static UINT32 mtf_v1_txdone_handle(RTMP_ADAPTER *pAd, PKT_TOKEN_CB *cb, VOID *ptr)
-{
-	struct txdone_event *txdone = (struct txdone_event *)ptr;
-	UINT8 *token_list;
-	UINT16 rx_byte_cnt = ((txdone->txdone_0 & TXDONE_RX_BYTE_CNT_MASK) >> TXDONE_RX_BYTE_CNT_SHIFT);
-	UINT8 token_cnt = ((txdone->txdone_0 & TXDONE_MSDU_ID_CNT_MASK) >> TXDONE_MSDU_ID_CNT_SHIFT);
-	UINT8 pkt_type = ((txdone->txdone_0 & TXDONE_PKT_TYPE_MASK) >> TXDONE_PKT_TYPE_SHIFT);
-
-	MTWF_DBG(NULL, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_DEBUG,
-			 "%s: rx_byte_cnt = %d,token_cnt = %d, token_cnt = %d\n",
-			  __func__, rx_byte_cnt, token_cnt, token_cnt);
-
-	if (token_cnt > 0x7f) {
-		MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR, "Invalid token_cnt(%d)!\n", token_cnt);
-		return FALSE;
-	}
-
-	switch (pkt_type) {
-	case RMAC_RX_PKT_TYPE_TXRX_NOTIFY:
-		if (((token_cnt << 2) + 8) != rx_byte_cnt) {
-			MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR, "token_cnt(%d) and rx_byte_cnt(%d) mismatch!\n", token_cnt, rx_byte_cnt);
-			hex_dump("TxFreeNotifyEventMisMatchFrame", ptr, rx_byte_cnt);
-			return FALSE;
-		}
-
-		token_list = TXRX_NOTE_GET_TOKEN_LIST(ptr);
-
-		tx_free_v1_notify_handler(pAd, cb, token_list, token_cnt);
-		break;
-
-	default:
-		MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR, "Invalid type(%d)!\n", pkt_type);
-		break;
-	}
-
-	return TRUE;
-}
-
-static UINT32 mtf_v2_txdone_handle(RTMP_ADAPTER *pAd, PKT_TOKEN_CB *cb,
-									VOID *ptr)
-{
-	struct txdone_event *txdone = (struct txdone_event *)ptr;
-	UINT8 *token_list;
-	UINT16 rx_byte_cnt = ((txdone->txdone_0 & TXDONE_RX_BYTE_CNT_MASK) >> TXDONE_RX_BYTE_CNT_SHIFT);
-	UINT16 token_cnt = ((txdone->txdone_0 & TXDONE_E2_MSDU_ID_CNT_MASK) >> TXDONE_MSDU_ID_CNT_SHIFT);
-	UINT8 pkt_type = ((txdone->txdone_0 & TXDONE_PKT_TYPE_MASK) >> TXDONE_PKT_TYPE_SHIFT);
-
-	MTWF_DBG(NULL, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_DEBUG,
-			 "%s: rx_byte_cnt = %d,token_cnt = %d, token_cnt = %d\n",
-			  __func__, rx_byte_cnt, token_cnt, token_cnt);
-
-	if (token_cnt > 0x3ff) {
-		MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR, "Invalid token_cnt(%d)!\n", token_cnt);
-		return FALSE;
-	}
-
-	switch (pkt_type) {
-	case RMAC_RX_PKT_TYPE_TXRX_NOTIFY:
-
-		token_list = TXRX_NOTE_GET_TOKEN_LIST(ptr);
-
-		tx_free_v2_notify_handler(pAd, cb, token_list, token_cnt);
-		break;
-
-	default:
-		MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR, "Invalid type(%d)!\n", pkt_type);
-		break;
-	}
-
-	return TRUE;
-}
-
-
-static UINT32 mtf_v3_txdone_handle(RTMP_ADAPTER *pAd, PKT_TOKEN_CB *cb,
-									VOID *ptr)
-{
-	struct txdone_event *txdone = (struct txdone_event *)ptr;
-	UINT8 *token_list;
-	UINT16 rx_byte_cnt = ((txdone->txdone_0 & TXDONE_RX_BYTE_CNT_MASK) >> TXDONE_RX_BYTE_CNT_SHIFT);
-	UINT16 token_cnt = ((txdone->txdone_0 & TXDONE_E2_MSDU_ID_CNT_MASK) >> TXDONE_MSDU_ID_CNT_SHIFT);
-	UINT8 pkt_type = ((txdone->txdone_0 & TXDONE_PKT_TYPE_MASK) >> TXDONE_PKT_TYPE_SHIFT);
-
-	MTWF_DBG(NULL, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_DEBUG,
-			 "%s: rx_byte_cnt = %d,token_cnt = %d, token_cnt = %d\n",
-			  __func__, rx_byte_cnt, token_cnt, token_cnt);
-
-	if (token_cnt > 0x3ff) {
-		MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR, "Invalid token_cnt(%d)!\n", token_cnt);
-		return FALSE;
-	}
-
-	switch (pkt_type) {
-	case RMAC_RX_PKT_TYPE_TXRX_NOTIFY:
-
-		token_list = TXRX_NOTE_GET_TOKEN_LIST(ptr);
-
-		tx_free_v3_notify_handler(pAd, cb, token_list, token_cnt);
-		break;
-
-	default:
-		MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR, "Invalid type(%d)!\n", pkt_type);
-		break;
-	}
-
-	return TRUE;
-}
-
-static UINT32 mtf_v0_txdone_handle(RTMP_ADAPTER *pAd, PKT_TOKEN_CB *cb,
-									VOID *ptr)
-{
-	UINT32 dw0 = *(UINT32 *)ptr;
-	UINT32 dw1 = *((UINT32 *)ptr + 1);
-	UINT8 *tokenList;
-	UINT8 tokenCnt;
-	UINT16 rxByteCnt;
-	UINT8 pkt_type;
-	UINT8 version, len_per_token;
-
-	rxByteCnt = (dw0 & 0xffff);
-	tokenCnt = ((dw0 & (0x7f << 16)) >> 16) & 0x7f;
-	pkt_type = ((dw0 & TXDONE_PKT_TYPE_MASK_V0) >> TXDONE_PKT_TYPE_SHIFT_V0) & TXDONE_PKT_TYPE_MASK_VALUE_V0;
-	version = ((dw1 & (0x7 << 16)) >> 16) & 0x7;
-	MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_DEBUG,
-			 "DW0=0x%08x, rxByteCnt=%d,tokenCnt= %d, pkt_type=%d\n",
-			  dw0, rxByteCnt, tokenCnt, pkt_type);
-
-	if (tokenCnt > 0x7f) {
-		MTWF_DBG(pAd, DBG_CAT_TX, TOKEN_INFO, DBG_LVL_ERROR, "Invalid tokenCnt(%d)!\n", tokenCnt);
-		return FALSE;
-	}
-
-	switch (pkt_type) {
-	case RMAC_RX_PKT_TYPE_TXRX_NOTIFY:
-		len_per_token = (version == 0) ? 2 : 4;
-
-		if ((tokenCnt * len_per_token + 8) != rxByteCnt) {
-			MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR, "tokenCnt(%d) and rxByteCnt(%d) mismatch!\n", tokenCnt, rxByteCnt);
-			hex_dump("TxFreeNotifyEventMisMatchFrame", ptr, rxByteCnt);
-			return FALSE;
-		}
-
-		tokenList = TXRX_NOTE_GET_TOKEN_LIST(ptr);
-		tx_free_v0_notify_handler(pAd, cb, tokenList, tokenCnt, rxByteCnt - 8, version);
-		break;
-
-	default:
-		MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR, "Invalid PTK_TYPE(%d) in TX_FREE_DONE_EVENT!\n", pkt_type);
-		break;
-	}
-
-	return TRUE;
-}
-
-inline UINT32 mtf_txdone_handle(RTMP_ADAPTER *pAd, VOID *ptr, UINT8 resource_idx)
-{
-	PKT_TOKEN_CB *cb = hc_get_ct_cb(pAd->hdev_ctrl);
-	struct txdone_event *txdone = (struct txdone_event *)ptr;
-#ifdef CFG_BIG_ENDIAN
-	txdone->txdone_1 = le2cpu32(txdone->txdone_1);
-#endif /* CFG_BIG_ENDIAN */
-
-	UINT8 ver = ((txdone->txdone_1 & TXDONE_VER_MASK) >> TXDONE_VER_SHIFT);
-
-	if (ver == MT7615_TXDONE || ver == MT7622_TXDONE)
-		mtf_v0_txdone_handle(pAd, cb, ptr);
-	else if (ver == MT7986_TXDONE || ver == MT7916_TXDONE || ver == MT7981_TXDONE)
-		mtf_v3_txdone_handle(pAd, cb, ptr);
-	else if (ver == MT7915_E2_TXDONE)
-		mtf_v2_txdone_handle(pAd, cb, ptr);
-	else if (ver == MT7915_E1_TXDONE)
-		mtf_v1_txdone_handle(pAd, cb, ptr);
-	else
-		MTWF_DBG(pAd, DBG_CAT_TOKEN, TOKEN_INFO, DBG_LVL_ERROR, "invalid txdone version(%d)!\n", ver);
-
-	return TRUE;
-}
-#endif /* !HWIFI_SUPPORT */
-
 #ifdef WFDMA_WED_COMPATIBLE
 VOID mtf_wa_cpu_update(RTMP_ADAPTER *ad)
 {
@@ -2849,41 +2113,6 @@ INT32 mtf_txs_handler(RTMP_ADAPTER *pAd, VOID *rx_packet)
 	}
 
 	return 0;
-}
-
-VOID mtf_rx_event_handler(RTMP_ADAPTER *pAd, UCHAR *data)
-{
-	struct cmd_msg *msg;
-	struct MCU_CTRL *ctl = PD_GET_MCU_CTRL_PTR(pAd->physical_dev);
-	EVENT_RXD *event_rxd = NULL;
-	RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(pAd->hdev_ctrl);
-
-	event_rxd = (EVENT_RXD *)(data + chip_cap->sizeof_rxd_grp0);
-
-	if (!OS_TEST_BIT(MCU_INIT, &ctl->flags))
-		return;
-
-#ifdef CFG_BIG_ENDIAN
-	event_rxd->fw_rxd_0.word = le2cpu32(event_rxd->fw_rxd_0.word);
-	event_rxd->fw_rxd_1.word = le2cpu32(event_rxd->fw_rxd_1.word);
-	event_rxd->fw_rxd_2.word = le2cpu32(event_rxd->fw_rxd_2.word);
-#endif
-	msg = AndesAllocCmdMsg(pAd, GET_EVENT_FW_RXD_LENGTH(event_rxd));
-
-	if (!msg || !msg->net_pkt)
-		return;
-
-	AndesAppendCmdMsg(msg, (char *)(data + chip_cap->sizeof_rxd_grp0),
-				GET_EVENT_FW_RXD_LENGTH(event_rxd));
-
-	AndesMTRxProcessEvent(pAd, msg);
-#if defined(RTMP_PCI_SUPPORT) || defined(RTMP_RBUS_SUPPORT)
-
-	if (msg->net_pkt)
-		RTMPFreeNdisPacket(pAd, msg->net_pkt);
-
-#endif
-	AndesFreeCmdMsg(msg);
 }
 
 #ifndef HWIFI_SUPPORT
@@ -3496,6 +2725,7 @@ VOID mtf_txpower_sku_cfg_para(struct _RTMP_ADAPTER *pAd)
 
 	pAd->fgPwrLimitRead[POWER_LIMIT_TABLE_TYPE_SKU] = FALSE;
 	pAd->fgPwrLimitRead[POWER_LIMIT_TABLE_TYPE_BACKOFF] = FALSE;
+	pAd->fgPwrLimitRead[POWER_LIMIT_TABLE_TYPE_LG_OFDM_DUP] = FALSE;
 
 	pAd->u1SkuParamTransOffset[0] = 0;
 	pAd->u1SkuParamLen[0] = SINGLE_SKU_PARSE_TABLE_LENGTH[0];
@@ -3540,6 +2770,12 @@ VOID mtf_txpower_show_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length
 	MTWF_PRINT("-----------------------------------------------------------------------------\n");
 	MTWF_PRINT("  Sku: %s\n",
 			 (prEventTxPowerInfo->fgSkuEnable) ? ("Enable") : ("Disable"));
+	MTWF_PRINT("  SKU Table index: %d\n",
+			 pAd->CommonCfg.SKUTableIdx);
+	MTWF_PRINT("  Psu SKU : %s\n",
+			 (pAd->CommonCfg.PsuSkuEnable) ? ("Enable") : ("Disable"));
+	MTWF_PRINT("  Psu SKU Table index: %d\n",
+			 pAd->CommonCfg.PsuSkuTableIdx);
 	MTWF_PRINT("  SKU Duplicate mode patch: %s\n",
 			 (pAd->CommonCfg.SKU_DUP_Patch_enable) ? ("Enable") : ("Disable"));
 	MTWF_PRINT("  Percentage: %s\n",
@@ -3575,7 +2811,7 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 	UINT8 u1TxPwrHt20Rate[MODULATION_SYSTEM_HT20_NUM] = {0, 1, 2, 3, 4, 5, 6, 7};
 	UINT8 u1TxPwrHt40Rate[MODULATION_SYSTEM_HT40_NUM] = {0, 1, 2, 3, 4, 5, 6, 7, 32};
 	P_FRAME_POWER_CONFIG_INFO_T pFPow;
-
+	UCHAR flg_data_pwr_ctrl = 0;
 #ifdef DATA_TXPWR_CTRL
 	UINT8 u1TxPwrMax = 0;
 	UINT8 u1BwIdx;
@@ -3608,31 +2844,33 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 		if (pAd->max_power_5g < pFPow->ai1FramePowerConfig[TXPOWER_RATE_OFDM_OFFSET][pAllPow->u1BandIdx].i1FramePowerDbm)
 			pAd->max_power_5g = pFPow->ai1FramePowerConfig[TXPOWER_RATE_OFDM_OFFSET][pAllPow->u1BandIdx].i1FramePowerDbm;
 	}
-	if (g_fgCommand == FALSE)
+	if (g_fgCommand == 0)
 		return;
-
-	g_fgCommand = FALSE;
+	if (g_fgCommand == 2)
+		flg_data_pwr_ctrl = 1;
+	g_fgCommand = 0;
 #ifdef DATA_TXPWR_CTRL
 		for (u1BwIdx = 0; (u1BwIdx < DATA_TXPOWER_MAX_BW_NUM); u1BwIdx++)
 			for (u1McsIdx = 0; (u1McsIdx < DATA_TXPOWER_MAX_MCS_NUM); u1McsIdx++)
 				g_u1MinPwrlimitperRate[pAllPow->u1BandIdx][u1BwIdx][u1McsIdx] = 100;
 #endif
 
-
-	MTWF_PRINT("=============================================================================\n");
-	MTWF_PRINT("							  TX POWER INFO 							 \n");
-	MTWF_PRINT("=============================================================================\n");
-	MTWF_PRINT("  Band Index: %d,  Channel Band: %d:%s ePAGain:%d\n",
-		pAllPow->u1BandIdx, pAllPow->u1ChBand, pAllPow->u1ChBand ?
-		((pAllPow->u1ChBand == 1) ? "5G" : "6G") : ("2G"), pAllPow->u1EpaFeGain);
-	MTWF_PRINT("-----------------------------------------------------------------------------\n");
-
+	if (flg_data_pwr_ctrl == 0) {
+		MTWF_PRINT("===================================================================\n");
+		MTWF_PRINT("===========================TX POWER INFO===========================\n");
+		MTWF_PRINT("===================================================================\n");
+		MTWF_PRINT("  Band Index: %d,  Channel Band: %d:%s ePAGain:%d\n",
+			pAllPow->u1BandIdx, pAllPow->u1ChBand, pAllPow->u1ChBand ?
+			((pAllPow->u1ChBand == 1) ? "5G" : "6G") : ("2G"), pAllPow->u1EpaFeGain);
+		MTWF_PRINT("-------------------------------------------------------------------\n");
+	}
 	/* CCK */
 	for (u1TxPwrIdx = TXPOWER_RATE_CCK_OFFSET; u1TxPwrIdx < TXPOWER_RATE_OFDM_OFFSET; u1TxPwrIdx++) {
-		MTWF_PRINT("  [CCK_%02dM]: 0x%02x (%d)\n",
-		u1TxPwrCckRate[u1TxPwrIdx - TXPOWER_RATE_CCK_OFFSET],
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0)
+			MTWF_PRINT("  [CCK_%02dM]: 0x%02x (%d)\n",
+			u1TxPwrCckRate[u1TxPwrIdx - TXPOWER_RATE_CCK_OFFSET],
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3642,25 +2880,27 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 
 	/* OFDM */
 	for (u1TxPwrIdx = TXPOWER_RATE_OFDM_OFFSET; u1TxPwrIdx < TXPOWER_RATE_HT20_OFFSET; u1TxPwrIdx++) {
-		MTWF_PRINT("  [OFDM_%02dM]: 0x%02x (%d)\n",
-		u1TxPwrOfdmRate[u1TxPwrIdx - TXPOWER_RATE_OFDM_OFFSET],
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0)
+			MTWF_PRINT("  [OFDM_%02dM]: 0x%02x (%d)\n",
+			u1TxPwrOfdmRate[u1TxPwrIdx - TXPOWER_RATE_OFDM_OFFSET],
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
 #endif
 
 	}
-
-	MTWF_PRINT("-----------------------------------------------------------------------------\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("-------------------------------------------------------------------\n");
 
 	/* HT20 */
 	for (u1TxPwrIdx = TXPOWER_RATE_HT20_OFFSET; u1TxPwrIdx < TXPOWER_RATE_HT40_OFFSET; u1TxPwrIdx++) {
-		MTWF_PRINT("  [HT20_M%02d]: 0x%02x (%d)\n",
-		u1TxPwrHt20Rate[u1TxPwrIdx - TXPOWER_RATE_HT20_OFFSET],
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0)
+			MTWF_PRINT("  [HT20_M%02d]: 0x%02x (%d)\n",
+			u1TxPwrHt20Rate[u1TxPwrIdx - TXPOWER_RATE_HT20_OFFSET],
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3671,10 +2911,11 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 
 	/* HT40 */
 	for (u1TxPwrIdx = TXPOWER_RATE_HT40_OFFSET; u1TxPwrIdx < TXPOWER_RATE_VHT20_OFFSET; u1TxPwrIdx++) {
-		MTWF_PRINT("  [HT40_M%02d]: 0x%02x (%d)\n",
-		u1TxPwrHt40Rate[u1TxPwrIdx - TXPOWER_RATE_HT40_OFFSET],
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0)
+			MTWF_PRINT("  [HT40_M%02d]: 0x%02x (%d)\n",
+			u1TxPwrHt40Rate[u1TxPwrIdx - TXPOWER_RATE_HT40_OFFSET],
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3683,18 +2924,19 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 #endif
 
 	}
-
-	MTWF_PRINT("-----------------------------------------------------------------------------\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("-------------------------------------------------------------------\n");
 
 	/* VHT20 VHT40 */
 	for (u1RateIdx = 0, u1TxPwrIdx = TXPOWER_RATE_VHT20_OFFSET; u1TxPwrIdx < TXPOWER_RATE_VHT40_OFFSET; u1TxPwrIdx++, u1RateIdx++) {
-		MTWF_PRINT("  [VHT20_M%02d]: 0x%02x (%d)   [VHT40_M%02d]: 0x%02x (%d)\n",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_VHT20_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_VHT20_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0)
+			MTWF_PRINT("  [VHT20_M%02d]: 0x%02x (%d)   [VHT40_M%02d]: 0x%02x (%d)\n",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_VHT20_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_VHT20_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3707,18 +2949,19 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 #endif
 
 	}
-
-	MTWF_PRINT("\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("\n");
 
 	/* VHT80 VHT160 */
 	for (u1RateIdx = 0, u1TxPwrIdx = TXPOWER_RATE_VHT80_OFFSET; u1TxPwrIdx < TXPOWER_RATE_VHT160_OFFSET; u1TxPwrIdx++, u1RateIdx++) {
-		MTWF_PRINT("  [VHT80_M%02d]: 0x%02x (%d)   [VHT160_M%02d]: 0x%02x (%d)\n",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_VHT80_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_VHT80_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0)
+			MTWF_PRINT("  [VHT80_M%02d]: 0x%02x (%d)   [VHT160_M%02d]: 0x%02x (%d)\n",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_VHT80_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_VHT80_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3731,23 +2974,25 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 #endif
 
 	}
-
-	MTWF_PRINT("---------------------------------------------------------------------------\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("-------------------------------------------------------------------\n");
 
 	/* HE26 HE52 HE106 */
 	for (u1RateIdx = 0, u1TxPwrIdx = TXPOWER_RATE_HE26_OFFSET; u1TxPwrIdx < TXPOWER_RATE_HE52_OFFSET; u1TxPwrIdx++, u1RateIdx++) {
-		MTWF_PRINT("  [HE26_M%02d]:  0x%02x (%d)   [HE52_M%02d]: 0x%02x (%d)",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_HE26_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_HE26_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
 		nextRateOffset = MODULATION_SYSTEM_HE26_NUM + MODULATION_SYSTEM_HE52_NUM;
-		MTWF_PRINT("   [HE106_M%02d]: 0x%02x (%d)\n",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0) {
+			MTWF_PRINT("  [HE26_M%02d]:  0x%02x (%d)   [HE52_M%02d]: 0x%02x (%d)",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_HE26_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_HE26_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
+			MTWF_PRINT("   [HE106_M%02d]: 0x%02x (%d)\n",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		}
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3758,23 +3003,25 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 #endif
 
 	}
-
-	MTWF_PRINT("\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("\n");
 
 	/* HE242 HE484 HE996 */
 	for (u1RateIdx = 0, u1TxPwrIdx = TXPOWER_RATE_HE242_OFFSET; u1TxPwrIdx < TXPOWER_RATE_HE484_OFFSET; u1TxPwrIdx++, u1RateIdx++) {
-		MTWF_PRINT("  [HE242_M%02d]: 0x%02x (%d)   [HE484_M%02d]: 0x%02x (%d)",
-			u1RateIdx,
-			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-			u1RateIdx,
-			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_HE242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
-			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_HE242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
-			nextRateOffset = MODULATION_SYSTEM_HE242_NUM + MODULATION_SYSTEM_HE484_NUM;
-		MTWF_PRINT("   [HE996_M%02d]: 0x%02x (%d)\n",
-			u1RateIdx,
-			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
-			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		nextRateOffset = MODULATION_SYSTEM_HE242_NUM + MODULATION_SYSTEM_HE484_NUM;
+		if (flg_data_pwr_ctrl == 0) {
+			MTWF_PRINT("  [HE242_M%02d]: 0x%02x (%d)   [HE484_M%02d]: 0x%02x (%d)",
+				u1RateIdx,
+				pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+				pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+				u1RateIdx,
+				pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_HE242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
+				pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_HE242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
+			MTWF_PRINT("   [HE996_M%02d]: 0x%02x (%d)\n",
+				u1RateIdx,
+				pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
+				pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		}
 #ifdef DATA_TXPWR_CTRL
 	if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 		u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3790,15 +3037,16 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 		g_u1MinPwrlimitperRate[pAllPow->u1BandIdx][2][u1TxPwrIdx - TXPOWER_RATE_HE242_OFFSET] = pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm;
 #endif
 	}
-
-	MTWF_PRINT("\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("\n");
 
 	/* HE996X2 */
 	for (u1RateIdx = 0, u1TxPwrIdx = TXPOWER_RATE_HE996X2_OFFSET; u1TxPwrIdx < TXPOWER_RATE_HE_NUM; u1TxPwrIdx++, u1RateIdx++) {
-		MTWF_PRINT("  [HE996X2_M%02d]: 0x%02x (%d)\n",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0)
+			MTWF_PRINT("  [HE996X2_M%02d]: 0x%02x (%d)\n",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
 #ifdef DATA_TXPWR_CTRL
 	if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 		u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3809,22 +3057,25 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 	}
 
 #ifdef DOT11_EHT_BE
-	MTWF_PRINT("---------------------------------------------------------------------------\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("-------------------------------------------------------------------\n");
 
 	/* EHT26 EHT52 EHT106 */
 	for (u1RateIdx = 0, u1TxPwrIdx = TXPOWER_RATE_EHT26_OFFSET; u1TxPwrIdx < TXPOWER_RATE_EHT52_OFFSET; u1TxPwrIdx++, u1RateIdx++) {
-		MTWF_PRINT("  [EHT26_M%02d]: 0x%02x (%d)   [EHT52_M%02d]: 0x%02x (%d)",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT26_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT26_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
 		nextRateOffset = MODULATION_SYSTEM_EHT26_NUM + MODULATION_SYSTEM_EHT52_NUM;
-		MTWF_PRINT("   [EHT106_M%02d]: 0x%02x (%d)\n",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0) {
+			MTWF_PRINT("  [EHT26_M%02d]: 0x%02x (%d)   [EHT52_M%02d]: 0x%02x (%d)",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT26_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT26_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
+			MTWF_PRINT("   [EHT106_M%02d]: 0x%02x (%d)\n",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		}
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3835,23 +3086,25 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 #endif
 
 	}
-
-	MTWF_PRINT("\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("\n");
 
 	/* EHT242 EHT484 EHT996 */
 	for (u1RateIdx = 0, u1TxPwrIdx = TXPOWER_RATE_EHT242_OFFSET; u1TxPwrIdx < TXPOWER_RATE_EHT484_OFFSET; u1TxPwrIdx++, u1RateIdx++) {
-		MTWF_PRINT("  [EHT242_M%02d]: 0x%02x (%d)   [EHT484_M%02d]: 0x%02x (%d)",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
 		nextRateOffset = MODULATION_SYSTEM_EHT242_NUM + MODULATION_SYSTEM_EHT484_NUM;
-		MTWF_PRINT("   [EHT996_M%02d]: 0x%02x (%d)\n",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0) {
+			MTWF_PRINT("  [EHT242_M%02d]: 0x%02x (%d)   [EHT484_M%02d]: 0x%02x (%d)",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
+			MTWF_PRINT("   [EHT996_M%02d]: 0x%02x (%d)\n",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		}
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3867,23 +3120,25 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 			g_u1MinPwrlimitperRate[pAllPow->u1BandIdx][2][u1TxPwrIdx - TXPOWER_RATE_EHT242_OFFSET] = pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm;
 #endif
 	}
-
-	MTWF_PRINT("\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("\n");
 
 	/* EHT996X2 EHT996X4 EHT26_52 */
 	for (u1RateIdx = 0, u1TxPwrIdx = TXPOWER_RATE_EHT996X2_OFFSET; u1TxPwrIdx < TXPOWER_RATE_EHT996X4_OFFSET; u1TxPwrIdx++, u1RateIdx++) {
-		MTWF_PRINT("  [EHT996X2_M%02d]: 0x%02x (%d)   [EHT996X4_M%02d]: 0x%02x (%d)",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT996X2_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT996X2_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
 		nextRateOffset = MODULATION_SYSTEM_EHT996X2_NUM + MODULATION_SYSTEM_EHT996X4_NUM;
-		MTWF_PRINT("   [EHT26_52_M%02d]: 0x%02x (%d)\n",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0) {
+			MTWF_PRINT("[EHT996X2_M%02d]: 0x%02x (%d) [EHT996X4_M%02d]: 0x%02x (%d)",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT996X2_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT996X2_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
+			MTWF_PRINT("   [EHT26_52_M%02d]: 0x%02x (%d)\n",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		}
 #ifdef DATA_TXPWR_CTRL
 	if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 		u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3897,23 +3152,25 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 		g_u1MinPwrlimitperRate[pAllPow->u1BandIdx][4][u1TxPwrIdx - TXPOWER_RATE_EHT996X2_OFFSET] = pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT996X2_NUM][pAllPow->u1BandIdx].i1FramePowerDbm;
 #endif
 	}
-
-	MTWF_PRINT("\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("\n");
 
 	/* EHT26_106 EHT484_242 EHT996_484 */
 	for (u1RateIdx = 0, u1TxPwrIdx = TXPOWER_RATE_EHT26_106_OFFSET; u1TxPwrIdx < TXPOWER_RATE_EHT484_242_OFFSET; u1TxPwrIdx++, u1RateIdx++) {
-		MTWF_PRINT("  [EHT26_106_M%02d]: 0x%02x (%d)   [EHT484_242_M%02d]: 0x%02x (%d)",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT26_106_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT26_106_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
 		nextRateOffset = MODULATION_SYSTEM_EHT26_106_NUM + MODULATION_SYSTEM_EHT484_242_NUM;
-		MTWF_PRINT("   [EHT996_484_M%02d]: 0x%02x (%d)\n",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0) {
+			MTWF_PRINT("[EHT26_106_M%02d]: 0x%02x (%d) [EHT484_242_M%02d]: 0x%02x (%d)",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT26_106_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT26_106_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
+			MTWF_PRINT("   [EHT996_484_M%02d]: 0x%02x (%d)\n",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		}
 #ifdef DATA_TXPWR_CTRL
 	if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 		u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3923,24 +3180,26 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 		u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm;
 #endif
 	}
-
-	MTWF_PRINT("\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("\n");
 
 	/* EHT996_484_242 EHT996X2_484 EHT996X3 */
 	for (u1RateIdx = 0, u1TxPwrIdx = TXPOWER_RATE_EHT996_484_242_OFFSET; u1TxPwrIdx < TXPOWER_RATE_EHT996X2_484_OFFSET; u1TxPwrIdx++, u1RateIdx++) {
-		MTWF_PRINT("  [EHT996_484_242_M%02d]: 0x%02x (%d)",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
-		MTWF_PRINT("  [EHT996X2_484_M%02d]: 0x%02x (%d)",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT996_484_242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT996_484_242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
 		nextRateOffset = MODULATION_SYSTEM_EHT996_484_242_NUM + MODULATION_SYSTEM_EHT996X2_484_NUM;
-		MTWF_PRINT("   [EHT996X3_M%02d]: 0x%02x (%d)\n",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0) {
+			MTWF_PRINT("  [EHT996_484_242_M%02d]: 0x%02x (%d)",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
+			MTWF_PRINT("  [EHT996X2_484_M%02d]: 0x%02x (%d)",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT996_484_242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_EHT996_484_242_NUM][pAllPow->u1BandIdx].i1FramePowerDbm);
+			MTWF_PRINT("   [EHT996X3_M%02d]: 0x%02x (%d)\n",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx + nextRateOffset][pAllPow->u1BandIdx].i1FramePowerDbm);
+		}
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3951,15 +3210,16 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 #endif
 
 	}
-
-	MTWF_PRINT("\n");
+	if (flg_data_pwr_ctrl == 0)
+		MTWF_PRINT("\n");
 
 	/* EHT996X3_484 */
 	for (u1RateIdx = 0, u1TxPwrIdx = TXPOWER_RATE_EHT996X3_484_OFFSET; u1TxPwrIdx < TXPOWER_RATE_EHT_NUM; u1TxPwrIdx++, u1RateIdx++) {
-		MTWF_PRINT("  [EHT996X3_484_M%02d]: 0x%02x (%d)\n",
-		u1RateIdx,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-		pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
+		if (flg_data_pwr_ctrl == 0)
+			MTWF_PRINT("  [EHT996X3_484_M%02d]: 0x%02x (%d)\n",
+			u1RateIdx,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
@@ -3973,14 +3233,15 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 		if (pAd->ApCfg.data_pwr_cmd_flag)
 			RTMP_OS_COMPLETE(&pAd->ApCfg.get_tx_pwr_aync_done);
 #endif
-
-	MTWF_PRINT("-----------------------------------------------------------------------------\n");
-	MTWF_PRINT("  [MAX][Bound]: 0x%02x (%03d)\n",
-		pAllPow->i1PwrMaxBnd,
-		pAllPow->i1PwrMaxBnd);
-	MTWF_PRINT("  [MIN][Bound]: 0x%02x (%03d)\n",
-		pAllPow->i1PwrMinBnd,
-		pAllPow->i1PwrMinBnd);
-	MTWF_PRINT("=============================================================================\n");
+	if (flg_data_pwr_ctrl == 0) {
+		MTWF_PRINT("-------------------------------------------------------------------\n");
+		MTWF_PRINT("  [MAX][Bound]: 0x%02x (%03d)\n",
+			pAllPow->i1PwrMaxBnd,
+			pAllPow->i1PwrMaxBnd);
+		MTWF_PRINT("  [MIN][Bound]: 0x%02x (%03d)\n",
+			pAllPow->i1PwrMinBnd,
+			pAllPow->i1PwrMinBnd);
+		MTWF_PRINT("===================================================================\n");
+	}
 }
 

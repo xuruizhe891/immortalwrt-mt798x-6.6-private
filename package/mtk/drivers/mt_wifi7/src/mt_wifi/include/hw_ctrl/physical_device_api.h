@@ -50,6 +50,8 @@ enum {
 	MTK_MLO_V1_1 = BIT(1),
 };
 
+#define MAX_ATTR_SIZE 4 /* band0/1/2/main */
+
 struct txpwr_cfg {
 	u8 local_max_txpwr_bw20;
 	u8 local_max_txpwr_bw40;
@@ -68,6 +70,7 @@ struct physical_device {
 	FW_LOG_CTRL fw_log_ctrl;
 	struct FW_IDX_LOG_CTRL fw_idx_log_ctrl;
 	UCHAR host_log_ctrl;
+	UCHAR txfree_ctrl;
 	u16 host_dump_offset;
 #endif /* FW_LOG_DUMP */
 
@@ -76,14 +79,17 @@ struct physical_device {
 
 	/* Duplicate 11v bcn/probe rsp in host instead of wm */
 	BOOLEAN bHost_11vmbss_dup_bcn;
+	BOOLEAN stop_opt;
 
 #ifdef SW_CONNECT_SUPPORT
-	struct os_idr_mgmt sw_uwtbl_mgmt; /* maintain u/c tr_entry[] index as s/w wcid */
+	mt_os_dynamic_idr_t sw_uwtbl_mgmt; /* maintain u/c tr_entry[] index as s/w wcid */
 	BOOLEAN bSwSta; /* S/W STA Enable */
-	struct os_idr_mgmt sw_group_mgmt; /* maintain b/c tr_entry[] index as s/w wcid */
+	mt_os_dynamic_idr_t sw_group_mgmt; /* maintain b/c tr_entry[] index as s/w wcid */
 #endif /* SW_CONNECT_SUPPORT */
 
 	struct _RTMP_CHIP_CAP chip_cap;
+	struct _RTMP_CHIP_OP *chip_op;
+
 	/*
 	 * mtk_hw_dev, one mtk_hw_dev only in one physical device
 	 */
@@ -146,18 +152,15 @@ struct physical_device {
 	/* --------------------------- */
 	enum EEPROM_STORAGE_TYPE eeprom_type;
 	UCHAR E2pAccessMode; /* Used to identify flash, efuse, eeprom or bin from start-up */
-
+	/* Unified Country Configuration: */
+	/* 0: use country_code + region */
+	/* 1: use country_code, ignore region */
+	UCHAR UnifiedCountryConfig;
 	UCHAR LocalAdminMAC[MAC_ADDR_LEN];	/* profile default MAC address */
 	UCHAR LocalAdminMAC1[MAC_ADDR_LEN];	/* profile default MAC address */
 	UCHAR LocalAdminMAC2[MAC_ADDR_LEN];	/* profile default MAC address */
 
 	UCHAR ra_mac_table[CFG_WIFI_RAM_BAND_NUM][MAC_ADDR_LEN];/*used to avoid mac addr conflict*/
-#ifdef CCN67_BS_SUPPORT
-	UINT8 ic_bb_percent[CFG_WIFI_RAM_BAND_NUM];
-	UINT32 band_bal_minsta_thresh;
-	UINT8	ic_bb_withhold_limit;
-	UINT8	rsc_bsOnMeshAp;
-#endif
 
 #ifdef MAC_ADDR_ADJACENT_CHK
 	/* Force MAC Addr Adjust each band */
@@ -180,6 +183,22 @@ struct physical_device {
 	UCHAR *EEPROMImage;
 	UINT8 TestModeEn; /* use testmode fw when fw dl */
 
+	/* pre cal */
+	BOOLEAN bPreCalMode;
+	UCHAR	*PreCalImageInfo;
+	UCHAR	*PreCalImage;
+	UINT32	PreCalOfst;
+	UCHAR	*TxDPDImage;
+	UINT32	TxDPDOfst;
+
+	UINT32  DnlCalOfst;
+	UCHAR   *TxDnlCal;
+	UINT32  TssiCal2GOfst;
+	UCHAR   *TssiCal2G;
+	UINT32  TssiCal5GOfst;
+	UCHAR   *TssiCal5G;
+	UINT32  RXGainCalOfst;
+	UCHAR   *RXGainCal;
 #ifdef	CONNAC_EFUSE_FORMAT_SUPPORT
 	EFUSE_INFO_ALL_T EfuseInfoAll;
 #endif /*#ifdef	CONNAC_EFUSE_FORMAT_SUPPORT*/
@@ -269,17 +288,41 @@ struct physical_device {
 	UINT_8 threeWire_function_enable;
 #endif
 	UINT8 edcca_region;
+
+#ifdef LP_SUPPORT
+	/* AP Low Power : PCIL1ss On/Off */
+	UINT8 pci_l1ss_enable;
+	/* AP Low Power : WIFI NIC Part LP MISC function in F/W */
+	struct low_power_option_ctrl lp_option_ctrl;
+	/* TPO (Transmit Power Optimization): LP-TPO & PB-TPO */
+	struct tpt_option_ctrl tpt_option_ctrl;
+#endif /* LP_SUPPORT */
+
 	struct TXS_CB_LIST TxsCbList;
 
 	/* purpose: Cancel all timers when module is removed */
 	struct _LIST_HEADER RscTimerCreateList;	/* timers list */
 	NDIS_SPIN_LOCK TimerSemLock;
-	OS_WORKQUEUE_STRUCT *ph_dev_wq;
-	OS_DELAYED_WORK ph_dev_work;
 	NDIS_SPIN_LOCK ph_dev_wq_lock;
 	LIST_HEADER ph_dev_work_list;
+
+#ifdef FIPS_140_3_SUPPORT
+	/* For FIPS-140-3 */
+	struct _FIPS_TC_info FipsTcInfo;
+	struct _FIPS_TR_info FipsTrInfo;
+	UINT8	fips_status; /* Status of current FIPS progress */
+#endif /* FIPS_140_3_SUPPORT */
+
+	void *kobj_main_attr;
+	void *kobj_band0_attr;
+	void *kobj_band1_attr;
+	void *kobj_band2_attr;
+
 	/* for pleinfo usage */
 	struct pause_bitmap_ pause_bitmap;
+#ifdef ZERO_HANDOFF_ROAMING
+	UCHAR al_mac[6];
+#endif
 };
 
 #define PD_GET_HW_VER(_ph_dev) \
@@ -322,6 +365,9 @@ struct physical_device {
 #define PD_GET_CHIP_CAP_PTR(_ph_dev) \
 	(&((struct physical_device *)_ph_dev)->chip_cap)
 
+#define PD_GET_CHIP_OP_PTR(_ph_dev) \
+	(((struct physical_device *)_ph_dev)->chip_op)
+
 #define	PD_GET_ASIC_CAP(_ph_dev) \
 	(((struct physical_device *)_ph_dev)->chip_cap.asic_caps)
 
@@ -334,6 +380,11 @@ struct physical_device {
 	(((struct physical_device *)_ph_dev)->E2pAccessMode)
 #define PD_SET_E2P_ACCESS_MODE(_ph_dev, _value) \
 	(((struct physical_device *)_ph_dev)->E2pAccessMode = _value)
+
+#define PD_GET_UNIFIED_COUNTRY_CONFIG(_ph_dev) \
+	(((struct physical_device *)_ph_dev)->UnifiedCountryConfig)
+#define PD_SET_UNIFIED_COUNTRY_CONFIG(_ph_dev, _value) \
+	(((struct physical_device *)_ph_dev)->UnifiedCountryConfig = _value)
 
 #define PD_GET_USE_EFUSE(_ph_dev) \
 	(((struct physical_device *)_ph_dev)->bUseEfuse)
@@ -551,6 +602,9 @@ struct physical_device {
 	(((struct physical_device *)_ph_dev)->whnat_en)
 #define PD_SET_WHNAT_ENABLE(_ph_dev, _value) \
 	(((struct physical_device *)_ph_dev)->whnat_en = _value)
+#else
+#define PD_GET_WHNAT_ENABLE(_ph_dev) false
+#define PD_SET_WHNAT_ENABLE(_ph_dev, _value)
 #endif /* WHNAT_SUPPORT */
 
 #define PD_GET_ASSOC_RECORD_EN(_ph_dev) \
@@ -614,26 +668,6 @@ struct physical_device {
 #define PD_GET_DEVICE_IRQ(_ph_dev) \
 	(((struct physical_device *)_ph_dev)->irq_lock)
 
-#ifdef CCN67_BS_SUPPORT
-#define PD_GET_MESH_ENABLED(_ph_dev) \
-	(((struct physical_device *)_ph_dev)->rsc_bsOnMeshAp)
-
-#define PD_SET_MESH_ENABLED(_ph_dev, _value) \
-	(((struct physical_device *)_ph_dev)->rsc_bsOnMeshAp = _value)
-
-#define PD_GET_BB_WITHOLD_LIMIT(_ph_dev) \
-	(((struct physical_device *)_ph_dev)->ic_bb_withhold_limit)
-
-#define PD_GET_BB_STA_THRESHOLD(_ph_dev) \
-	(((struct physical_device *)_ph_dev)->band_bal_minsta_thresh)
-
-#define PD_SET_BB_STA_THRESHOLD(_ph_dev, _value) \
-	(((struct physical_device *)_ph_dev)->band_bal_minsta_thresh = _value)
-
-#define PD_GET_BB_BAND_THRESHOLD(_ph_dev, _band_idx) \
-	(((struct physical_device *)_ph_dev)->ic_bb_percent[_band_idx])
-#endif
-
 #if defined(DOT11_SAE_SUPPORT) || defined(SUPP_SAE_SUPPORT)
 #define PD_GET_SAE_CFG_PTR(_ph_dev) \
 	(&((struct physical_device *)_ph_dev)->sae_cfg)
@@ -664,6 +698,11 @@ struct physical_device {
 	(((struct physical_device *)_ph_dev)->bHost_11vmbss_dup_bcn)
 #define PD_SET_11V_BCN_DUP(_ph_dev, _value) \
 	(((struct physical_device *)_ph_dev)->bHost_11vmbss_dup_bcn = _value)
+
+#define PD_GET_STOP_OPT(_ph_dev) \
+	(((struct physical_device *)_ph_dev)->stop_opt)
+#define PD_SET_STOP_OPT(_ph_dev, _value) \
+	(((struct physical_device *)_ph_dev)->stop_opt = _value)
 
 #define RTMPInitTimer(_pAd, _pTimer, _pTimerFunc, _pData, _Repeat) \
 physical_device_init_timer(\

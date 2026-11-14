@@ -147,16 +147,39 @@ PWIRELESS_DEV RTMP_CFG80211_FindVifEntryWdev_ByName(VOID *pAdSrc, CHAR ucIfName[
 		return NULL;
 }
 
-BOOLEAN CFG80211DRV_OpsVifAdd(VOID *pAdOrg, VOID *pData)
+#if defined(IWCOMMAND_CFG80211_SUPPORT) || defined(HOSTAPD_MBSS_SUPPORT)
+int CFG80211DRV_OpsVifAdd(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	void *ctrl_data_)
 {
-	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)pAdOrg;
-	CMD_RTPRIV_IOCTL_80211_VIF_SET *pVifInfo;
 	INT32 MaxNumBss = 0;
 	ULONG flags = 0;
 	UINT32 max_num_sta = pAd->MaxMSTANum;
 	BOOLEAN ret = FALSE;
+	struct mt_priv_ops_vif_set *pVifInfo;
+	struct mt_cfg80211_vndr_ctrl *ctrl_data = (struct mt_cfg80211_vndr_ctrl *)ctrl_data_;
 
-	pVifInfo = (CMD_RTPRIV_IOCTL_80211_VIF_SET *)pData;
+	pVifInfo = (struct mt_priv_ops_vif_set *)ctrl_data->data;
+	if (!pVifInfo)
+		return -RTMP_IO_EFAULT;
+	pVifInfo->vif_exist = 0;
+	if (RTMP_CFG80211_FindVifEntryWdev_ByName(pAd, pVifInfo->vifName)) {
+		MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_WARN,
+			"pDev %s existed\n", pVifInfo->vifName);
+		pVifInfo->vif_exist = 1;
+		return -RTMP_IO_EFAULT;
+	}
+
+	pVifInfo->is_main_if = 0;
+	if (((PRTMP_ADAPTER)pAd)->net_dev) {
+		if (!strcmp(pVifInfo->vifName, RtmpOsGetNetDevName(((PRTMP_ADAPTER)pAd)->net_dev))) {
+			MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
+				"pDev %s is the primary dev\n", pVifInfo->vifName);
+			pVifInfo->is_main_if = 1;
+			return -RTMP_IO_EFAULT;
+		}
+	}
 
 	if (pVifInfo->vifType == RT_CMD_80211_IFTYPE_AP) {
 		MaxNumBss = pAd->ApCfg.BssidNum;
@@ -167,12 +190,14 @@ BOOLEAN CFG80211DRV_OpsVifAdd(VOID *pAdOrg, VOID *pData)
 		if (pAd->CfgAPIfUseCnt >= MaxNumBss) {
 			OS_SPIN_UNLOCK_IRQRESTORE(&pAd->CfgIfUseCntLock, &flags);
 			MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
-					"Error useCut %d > supportNum %d\n", pAd->CfgAPIfUseCnt, MaxNumBss);
-			return FALSE;
+					"Error useCut %d > supportNum %d\n",
+					pAd->CfgAPIfUseCnt, MaxNumBss);
+			return -RTMP_IO_EFAULT;
 		}
 		pAd->CfgAPIfUseCnt++;
 		OS_SPIN_UNLOCK_IRQRESTORE(&pAd->CfgIfUseCntLock, &flags);
-		ret = RTMP_CFG80211_VirtualIF_Init(pAd, pVifInfo->vifName, pVifInfo->vifType, pVifInfo->flags, &pVifInfo->pWdev);
+		ret = RTMP_CFG80211_VirtualIF_Init(pAd, pVifInfo->vifName,
+			pVifInfo->vifType, pVifInfo->flags, &pVifInfo->wl_dev);
 		if (ret != TRUE) {
 			OS_SPIN_LOCK_IRQSAVE(&pAd->CfgIfUseCntLock, &flags);
 			pAd->CfgAPIfUseCnt--;
@@ -184,12 +209,14 @@ BOOLEAN CFG80211DRV_OpsVifAdd(VOID *pAdOrg, VOID *pData)
 		if (pAd->CfgSTAIfUseCnt >= max_num_sta) {
 			OS_SPIN_UNLOCK_IRQRESTORE(&pAd->CfgIfUseCntLock, &flags);
 			MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
-					"Error useCut %d > supportNum %d\n", pAd->CfgSTAIfUseCnt, max_num_sta);
-			return FALSE;
+					"Error useCut %d > supportNum %d\n",
+					pAd->CfgSTAIfUseCnt, max_num_sta);
+			return -RTMP_IO_EFAULT;
 		}
 		pAd->CfgSTAIfUseCnt++;
 		OS_SPIN_UNLOCK_IRQRESTORE(&pAd->CfgIfUseCntLock, &flags);
-		ret = RTMP_CFG80211_VirtualIF_Init(pAd, pVifInfo->vifName, pVifInfo->vifType, pVifInfo->flags, &pVifInfo->pWdev);
+		ret = RTMP_CFG80211_VirtualIF_Init(pAd, pVifInfo->vifName,
+			pVifInfo->vifType, pVifInfo->flags, &pVifInfo->wl_dev);
 		if (ret != TRUE) {
 			OS_SPIN_LOCK_IRQSAVE(&pAd->CfgIfUseCntLock, &flags);
 			pAd->CfgSTAIfUseCnt--;
@@ -198,15 +225,109 @@ BOOLEAN CFG80211DRV_OpsVifAdd(VOID *pAdOrg, VOID *pData)
 	} else if (pVifInfo->vifType == RT_CMD_80211_IFTYPE_AP_VLAN) {
 		MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_NOTICE,
 			"VifType : AP_VLAN\n");
-		ret = RTMP_CFG80211_VirtualIF_Init(pAd, pVifInfo->vifName, pVifInfo->vifType, pVifInfo->flags, &pVifInfo->pWdev);
+		ret = RTMP_CFG80211_VirtualIF_Init(pAd, pVifInfo->vifName,
+			pVifInfo->vifType, pVifInfo->flags, &pVifInfo->wl_dev);
 		if (ret == TRUE)
 			MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_NOTICE,
 				"VLAN: interface creation success\n");
 	}
-	return ret;
+	MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_NOTICE,
+			"wl_dev: %p\n", pVifInfo->wl_dev);
+	if (ret)
+		return 0;
+	pVifInfo->wl_dev = 0;
+	return -RTMP_IO_EFAULT;
 }
 
-NET_DEV_STATS *RT28xx_get_ether_stats(PNET_DEV net_dev);
+int CFG80211DRV_OpsVifDel(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	void *ctrl_data_)
+{
+	struct mt_cfg80211_vndr_ctrl *ctrl_data = (struct mt_cfg80211_vndr_ctrl *)ctrl_data_;
+	PNET_DEV dev_p = ctrl_data->net_dev;
+	UINT32 DevType = ctrl_data->uint_val;
+	INT32 apidx = 0, staidx = 0;
+	ULONG flags = 0;
+
+	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_NOTICE,
+			"80211> dev_p: %p, DevType: %d\n", dev_p, DevType);
+	if (DevType == RT_CMD_80211_IFTYPE_AP) {
+		apidx = CFG80211_FindMbssApIdxByNetDevice(pAd, dev_p);
+		if (apidx == WDEV_NOT_FOUND) {
+			MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
+				"failed - [ERROR]can't find wdev in driver MBSS.\n");
+			return 0;
+		}
+		if (dev_p) {
+			RTMP_CFG80211_RemoveVifEntry(pAd, dev_p);
+			RTMP_OS_NETDEV_STOP_QUEUE(dev_p);
+			wdev = &pAd->ApCfg.MBSSID[apidx].wdev;
+			bcn_buf_deinit(pAd, &pAd->ApCfg.MBSSID[apidx].wdev);
+			RtmpOSNetDevDetach(dev_p);
+			wdev_deinit(pAd, wdev);
+			wdev->if_dev = NULL;
+
+		}
+		OS_SPIN_LOCK_IRQSAVE(&pAd->CfgIfUseCntLock, &flags);
+		pAd->CfgAPIfUseCnt--;
+		OS_SPIN_UNLOCK_IRQRESTORE(&pAd->CfgIfUseCntLock, &flags);
+	} else if (DevType == RT_CMD_80211_IFTYPE_STATION) {
+		staidx = CFG80211_FindStaIdxByNetDevice(pAd, dev_p);
+		if (staidx == WDEV_NOT_FOUND) {
+			MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
+				"failed - [ERROR]can't find wdev in driver STA.\n");
+			return 0;
+		}
+
+		if (dev_p) {
+			RTMP_CFG80211_RemoveVifEntry(pAd, dev_p);
+			RTMP_OS_NETDEV_STOP_QUEUE(dev_p);
+
+			wdev = &pAd->StaCfg[staidx].wdev;
+			RtmpOSNetDevDetach(dev_p);
+			wdev_deinit(pAd, wdev);
+			wdev->if_dev = NULL;
+
+		}
+		OS_SPIN_LOCK_IRQSAVE(&pAd->CfgIfUseCntLock, &flags);
+		pAd->CfgSTAIfUseCnt--;
+		OS_SPIN_UNLOCK_IRQRESTORE(&pAd->CfgIfUseCntLock, &flags);
+	}
+#ifdef CONFIG_VLAN_GTK_SUPPORT
+	else if (DevType == RT_CMD_80211_IFTYPE_AP_VLAN) {
+		if (dev_p) {
+			struct vlan_gtk_info *vg_info;
+
+			wdev = CFG80211_GetWdevByVlandev(pAd, dev_p);
+			if (wdev == NULL) {
+				MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
+				"failed - [ERROR]wdev is NULL, returning\n");
+				return 0;
+			}
+			vg_info = CFG80211_GetVlanInfoByVlandev(wdev, dev_p);
+			if (vg_info) {
+				MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
+					"%s(): Remove AP_VLAN net_dev name=%s vlan_id=%d bmc_idx=%d\n",
+					 __func__, dev_p->name, vg_info->vlan_id, vg_info->vlan_bmc_idx);
+				HcReleaseGroupKeyWcid(pAd, wdev, vg_info->vlan_bmc_idx);
+				list_del(&vg_info->list);
+				kfree(vg_info);
+			}
+			RTMP_CFG80211_RemoveVifEntry(pAd, dev_p);
+			RTMP_OS_NETDEV_STOP_QUEUE(dev_p);
+			unregister_vlan_dev(dev_p, NULL);
+			kfree(dev_p->ieee80211_ptr);
+			dev_p->ieee80211_ptr = NULL;
+			if (wdev->vlan_cnt > 0)
+				wdev->vlan_cnt--;
+		}
+	}
+#endif
+	return 0;
+}
+#endif /* IWCOMMAND_CFG80211_SUPPORT || HOSTAPD_MBSS_SUPPORT */
+
 
 BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 	IN VOID		*pAdSrc,
@@ -216,7 +337,7 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 	OUT VOID	**ppWdev)
 {
 	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)pAdSrc;
-	RTMP_OS_NETDEV_OP_HOOK	netDevHook;
+	struct mt_os_net_dev_op_hook netDevHook;
 	PNET_DEV	new_dev_p;
 	struct wifi_dev *wdev;
 	UINT apidx = MAIN_MBSSID;
@@ -256,8 +377,8 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 			}
 			pAd->ApCfg.MBSSID[preIfIndex].wdev.if_dev = NULL;
 			pAd->ApCfg.MBSSID[preIfIndex].wdev.bcn_buf.BeaconPkt = NULL;
-			new_dev_p = RtmpOSNetDevCreate(MC_RowID, &IoctlIF, INT_MBSSID, preIfIndex,
-							sizeof(struct mt_dev_priv), preIfName, TRUE);
+			new_dev_p = os_net_dev_create(MC_RowID, &IoctlIF, INT_MBSSID, preIfIndex,
+					sizeof(struct mt_net_dev_priv), preIfName, TRUE);
 			if (new_dev_p == NULL) {
 				/* allocation fail, exit */
 				MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
@@ -298,21 +419,19 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 				break;
 			}
 
-			RTMP_OS_NETDEV_SET_PRIV(new_dev_p, pAd);
-			RTMP_OS_NETDEV_SET_WDEV(new_dev_p, wdev);
+			mt_os_net_dev_set_priv(new_dev_p, pAd);
+			mt_os_net_dev_set_wdev(new_dev_p, wdev);
 			/* init operation functions and flags */
 			NdisZeroMemory(&netDevHook, sizeof(netDevHook));
 			netDevHook.open = mbss_virtual_if_open;	/* device opem hook point */
 			netDevHook.stop = mbss_virtual_if_close;	/* device close hook point */
 			netDevHook.xmit = rt28xx_send_packets;	/* hard transmit hook point */
-			netDevHook.ioctl = rt28xx_ioctl;	/* ioctl hook point */
 			netDevHook.priv_flags = INT_MBSSID;
 #ifdef HOSTAPD_MBSS_SUPPORT
 			netDevHook.set_mac_addr = rt28xx_change_mac;
 #endif /*HOSTAPD_MBSS_SUPPORT*/
 			netDevHook.needProtcted = TRUE;
 			netDevHook.wdev = wdev;
-			netDevHook.get_stats = RT28xx_get_ether_stats;
 			/* Init MAC address of virtual network interface */
 #ifdef HOSTAPD_MBSS_SUPPORT
 			phy_sync_wdev(pAd, wdev);
@@ -338,7 +457,7 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 			pWdev->iftype = DevType;
 #endif /* RT_CFG80211_SUPPORT */
 			/* register this device to OS */
-			if (RtmpOSNetDevAttach(pAd->OpMode, new_dev_p, &netDevHook) != NDIS_STATUS_SUCCESS) {
+			if (os_net_dev_attach(pAd, new_dev_p, &netDevHook) != NDIS_STATUS_SUCCESS) {
 				MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
 					"create IF %d (%s) failed!!\n",
 					apidx, RTMP_OS_NETDEV_GET_DEVNAME(new_dev_p));
@@ -375,7 +494,7 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 		if (wdev->vlan_cnt >= MAX_VLAN_NET_DEVICE) {
 			free_netdev(new_dev_p);
 			MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
-				"%s(): can't create AP_VLAN net_dev, only support for %d vlan!\n",
+				"%s(): can't create AP_VLAN net_dev, only support for %d per vap vlan!\n",
 				__func__, MAX_VLAN_NET_DEVICE);
 			break;
 		} else {
@@ -401,7 +520,7 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 
 			/* acquire bmc wcid for vlan_dev */
 			vlan_bmc_idx = HcAcquireGroupKeyWcid(pAd, wdev, isVlan);
-			MgmtTableSetMcastEntry(pAd, vlan_bmc_idx, wdev);
+			MgmtTableSetMcastEntry(pAd, vlan_bmc_idx, wdev, TRUE);
 
 			/* init sta_rec and tr_entry for vlan bmc wtbl */
 			wifi_vlan_starec_linkup(wdev, vlan_bmc_idx);
@@ -452,7 +571,7 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 #endif
 			wdev->vlan_cnt++;
 			RTMP_CFG80211_AddVifEntry(pAd, vg_info->vlan_dev, DevType);
-			(*ppWdev) = &wdev->cfg80211_wdev;
+			(*ppWdev) = pWdev;
 			retval = TRUE;
 		}
 		break;
@@ -481,8 +600,8 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 						"apcli preIfIndex out of range\n");
 			break;
 		}
-		new_dev_p = RtmpOSNetDevCreate(MC_RowID, &IoctlIF, inf_type,
-					preIfIndex, sizeof(struct mt_dev_priv), preIfName, TRUE);
+		new_dev_p = os_net_dev_create(MC_RowID, &IoctlIF, inf_type,
+				preIfIndex, sizeof(struct mt_net_dev_priv), preIfName, TRUE);
 		if (new_dev_p == NULL) {
 			/* allocation fail, exit */
 			MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
@@ -518,19 +637,17 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 			RtmpOSNetDevFree(new_dev_p);
 			break;
 		}
-		RTMP_OS_NETDEV_SET_PRIV(new_dev_p, pAd);
-		RTMP_OS_NETDEV_SET_WDEV(new_dev_p, wdev);
+		mt_os_net_dev_set_priv(new_dev_p, pAd);
+		mt_os_net_dev_set_wdev(new_dev_p, wdev);
 		/* init operation functions and flags */
 
 		NdisZeroMemory(&netDevHook, sizeof(netDevHook));
 		netDevHook.open = msta_virtual_if_open;  /* device opem hook point */
 		netDevHook.stop = msta_virtual_if_close; /* device close hook point */
 		netDevHook.xmit = rt28xx_send_packets;	/* hard transmit hook point */
-		netDevHook.ioctl = rt28xx_ioctl;	/* ioctl hook point */
 		netDevHook.priv_flags = INT_APCLI;
 		netDevHook.needProtcted = TRUE;
 		netDevHook.wdev = wdev;
-		netDevHook.get_stats = RT28xx_get_ether_stats;
 		/* Init MAC address of virtual network interface */
 		COPY_MAC_ADDR(&pAd->StaCfg[preIfIndex].wdev.if_addr, pAd->CurrentAddress);
 		AsicSetWdevIfAddr(pAd, wdev, OPMODE_STA);
@@ -563,7 +680,7 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 				pWdev->use_4addr = true;
 		}
 		/* register this device to OS */
-		if (RtmpOSNetDevAttach(pAd->OpMode, new_dev_p, &netDevHook) != NDIS_STATUS_SUCCESS) {
+		if (os_net_dev_attach(pAd, new_dev_p, &netDevHook) != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
 					"create IF %d (%s) failed!!\n",
 					apidx, RTMP_OS_NETDEV_GET_DEVNAME(new_dev_p));
@@ -586,97 +703,6 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 
 	MTWF_DBG(NULL, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_INFO, "<--- %d\n", retval);
 	return retval;
-}
-
-VOID RTMP_CFG80211_VirtualIF_Remove(
-	IN  VOID				 *pAdSrc,
-	IN	PNET_DEV			  dev_p,
-	IN  UINT32                DevType)
-{
-	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)pAdSrc;
-	struct wifi_dev *wdev;
-	INT32 apidx = 0, staidx = 0;
-	ULONG flags = 0;
-
-	if (DevType == RT_CMD_80211_IFTYPE_AP) {
-		apidx = CFG80211_FindMbssApIdxByNetDevice(pAd, dev_p);
-		if (apidx == WDEV_NOT_FOUND) {
-			MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
-				"failed - [ERROR]can't find wdev in driver MBSS.\n");
-			return;
-		}
-		if (dev_p) {
-			RTMP_CFG80211_RemoveVifEntry(pAd, dev_p);
-			RTMP_OS_NETDEV_STOP_QUEUE(dev_p);
-			wdev = &pAd->ApCfg.MBSSID[apidx].wdev;
-			bcn_buf_deinit(pAd, &pAd->ApCfg.MBSSID[apidx].wdev);
-#if	defined(RT_CFG80211_SUPPORT) && defined(BACKPORT_NOSTDINC)
-			cfg80211_unregister_wdev(dev_p->ieee80211_ptr);
-#else
-			RtmpOSNetDevDetach(dev_p);
-#endif
-			wdev_deinit(pAd, wdev);
-			wdev->if_dev = NULL;
-
-		}
-		OS_SPIN_LOCK_IRQSAVE(&pAd->CfgIfUseCntLock, &flags);
-		pAd->CfgAPIfUseCnt--;
-		OS_SPIN_UNLOCK_IRQRESTORE(&pAd->CfgIfUseCntLock, &flags);
-	} else if (DevType == RT_CMD_80211_IFTYPE_STATION) {
-		staidx = CFG80211_FindStaIdxByNetDevice(pAd, dev_p);
-		if (staidx == WDEV_NOT_FOUND) {
-			MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
-				"failed - [ERROR]can't find wdev in driver STA. \n");
-			return;
-		}
-
-		if (dev_p) {
-			RTMP_CFG80211_RemoveVifEntry(pAd, dev_p);
-			RTMP_OS_NETDEV_STOP_QUEUE(dev_p);
-
-			wdev = &pAd->StaCfg[staidx].wdev;
-			RtmpOSNetDevDetach(dev_p);
-			wdev_deinit(pAd, wdev);
-			wdev->if_dev = NULL;
-
-		}
-		OS_SPIN_LOCK_IRQSAVE(&pAd->CfgIfUseCntLock, &flags);
-		pAd->CfgSTAIfUseCnt--;
-		OS_SPIN_UNLOCK_IRQRESTORE(&pAd->CfgIfUseCntLock, &flags);
-	}
-#ifdef CONFIG_VLAN_GTK_SUPPORT
-	else if (DevType == RT_CMD_80211_IFTYPE_AP_VLAN) {
-		if (dev_p) {
-			struct vlan_gtk_info *vg_info;
-
-			wdev = CFG80211_GetWdevByVlandev(pAd, dev_p);
-			if (wdev == NULL) {
-				MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
-				"failed - [ERROR]wdev is NULL, returning\n");
-				return;
-			}
-			vg_info = CFG80211_GetVlanInfoByVlandev(wdev, dev_p);
-			if (vg_info) {
-				MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_INTF, DBG_LVL_ERROR,
-					"%s(): Remove AP_VLAN net_dev name=%s vlan_id=%d bmc_idx=%d\n",
-					 __func__, dev_p->name, vg_info->vlan_id, vg_info->vlan_bmc_idx);
-				HcReleaseGroupKeyWcid(pAd, wdev, vg_info->vlan_bmc_idx);
-				list_del(&vg_info->list);
-				kfree(vg_info);
-			}
-			RTMP_CFG80211_RemoveVifEntry(pAd, dev_p);
-			RTMP_OS_NETDEV_STOP_QUEUE(dev_p);
-			unregister_vlan_dev(dev_p, NULL);
-			if (dev_p->ieee80211_ptr) {
-				kfree(dev_p->ieee80211_ptr);
-				dev_p->ieee80211_ptr = NULL;
-			}
-			wdev->vlan_cnt--;
-		}
-	}
-#endif
-
-
 }
 #endif /* IWCOMMAND_CFG80211_SUPPORT */
 #endif /* RT_CFG80211_SUPPORT */

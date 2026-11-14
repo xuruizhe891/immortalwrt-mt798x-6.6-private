@@ -20,6 +20,7 @@
 #include "rt_config.h"
 #include "ap.h"
 #include "cfg80211/cfg80211.h"
+#include "rtmp_type.h"
 
 #ifdef CONFIG_6G_AFC_SUPPORT
 /*******************************************************************************
@@ -36,6 +37,7 @@
 
 #define CANADA_COUNTRY 6
 #define US_COUNTRY 3
+
 
 /* (((AFC_6G_LAST_CHANNEL_INDEX - AFC_6G_FIRST_CHANNEL_INDEX)/AFC_6G_CHANNEL_FREQ_GAP) + 1) */
 #define AFC_6G_CHANNEL_20MHZ_NUM       59
@@ -208,6 +210,7 @@ enum AFC_TEST_MODE_TYPE {
 	AFC_TEST_EIRP_SP,
 	AFC_TEST_PSD_EVENT,
 	AFC_TEST_CH_EVENT,
+	AFC_TEST_REG_0,
 	AFC_TEST_NUM
 };
 
@@ -240,7 +243,7 @@ static UINT _is_afc_stop = FALSE;
  ******************************************************************************/
 
 static void afc_update_pwr_limit_table(struct _RTMP_ADAPTER *pAd);
-static VOID afc_set_wdev_to_hold(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
+static VOID afc_set_wdev_to_hold(struct _RTMP_ADAPTER *pAd);
 static INT afc_show_afc_params(IN struct _RTMP_ADAPTER *pAd);
 static VOID afc_table_txpwr_print(struct _RTMP_ADAPTER *pAd);
 static UINT8 afc_check_params_valid_channels(struct _RTMP_ADAPTER *pAd);
@@ -389,7 +392,6 @@ static VOID afc_table_get_offset_params(
 			*psd_max = AFC_320MHZ_CHAN_UNII_6;
 		}
 		*bw_offset = AFC_NUM_20MHZ_IN_320MHZ;
-
 		break;
 
 	default:
@@ -482,7 +484,6 @@ static VOID afc_fill_void_params(struct _RTMP_ADAPTER *pAd)
 			pwr_info->max_psd_bw20[PsdIndex] = AFC_MAX_PSD;
 
 		pwr_info = &pAd->afc_response_data.afc_txpwr_info[BAND_6G_UNII_7];
-
 		for (PsdIndex = 0; PsdIndex < AFC_20MHZ_CHAN_UNII_7; PsdIndex++)
 			pwr_info->max_psd_bw20[PsdIndex] = AFC_MAX_PSD;
 
@@ -494,7 +495,6 @@ static VOID afc_fill_void_params(struct _RTMP_ADAPTER *pAd)
 						pwr_info->max_eirp_bw20[PsdIndex] = pwr_info->max_psd_bw20[PsdIndex] + AFC_TXPWR_20MHZ_DELTA_PSD;
 				}
 			}
-
 			pwr_info = &pAd->afc_response_data.afc_txpwr_info[BAND_6G_UNII_6];
 			for (PsdIndex = 0; PsdIndex < AFC_20MHZ_CHAN_UNII_6; PsdIndex++) {
 				if (afc_check_non_overlap_channel_freq(pwr_info, PsdIndex)) {
@@ -502,7 +502,6 @@ static VOID afc_fill_void_params(struct _RTMP_ADAPTER *pAd)
 						pwr_info->max_eirp_bw20[PsdIndex] = pwr_info->max_psd_bw20[PsdIndex] + AFC_TXPWR_20MHZ_DELTA_PSD;
 				}
 			}
-
 			pwr_info = &pAd->afc_response_data.afc_txpwr_info[BAND_6G_UNII_7];
 			for (PsdIndex = 0; PsdIndex < AFC_20MHZ_CHAN_UNII_7; PsdIndex++) {
 				if (afc_check_non_overlap_channel_freq(pwr_info, PsdIndex)) {
@@ -616,25 +615,30 @@ static VOID afc_fill_void_params(struct _RTMP_ADAPTER *pAd)
 					IsEirpUpdate = TRUE;
 				} else
 					pwr_info->max_psd_bw20[PsdIndex] = pwr_info->max_eirp_bw20[PsdIndex] - AFC_TXPWR_20MHZ_DELTA_PSD;
-			}
+				}
 		}
+
 		if (IsEirpUpdate) {
 			for (PsdIndex = 0; PsdIndex < AFC_40MHZ_CHAN_UNII_6; PsdIndex++) {
 				if (pwr_info->max_eirp_bw40[PsdIndex] == AFC_TXPWR_VAL_INVALID)
 					pwr_info->max_eirp_bw40[PsdIndex] = pwr_info->max_eirp_bw20[PsdIndex] + AFC_TXPWR_DOUBLE_IN_DB;
-				}
+			}
+
 			for (PsdIndex = 0; PsdIndex < AFC_80MHZ_CHAN_UNII_6; PsdIndex++) {
 				if (pwr_info->max_eirp_bw80[PsdIndex] == AFC_TXPWR_VAL_INVALID)
 					pwr_info->max_eirp_bw80[PsdIndex] = pwr_info->max_eirp_bw40[PsdIndex] + AFC_TXPWR_DOUBLE_IN_DB;
-				}
+			}
+
 			for (PsdIndex = 0; PsdIndex < AFC_160MHZ_CHAN_UNII_6; PsdIndex++) {
 				if (pwr_info->max_eirp_bw160[PsdIndex] == AFC_TXPWR_VAL_INVALID)
 					pwr_info->max_eirp_bw160[PsdIndex] = pwr_info->max_eirp_bw80[PsdIndex] + AFC_TXPWR_DOUBLE_IN_DB;
-				}
+			}
+
 			for (PsdIndex = 0; PsdIndex < AFC_320MHZ_CHAN_UNII_6; PsdIndex++) {
 				if (pwr_info->max_eirp_bw320[PsdIndex] == AFC_TXPWR_VAL_INVALID)
 					pwr_info->max_eirp_bw320[PsdIndex] = pwr_info->max_eirp_bw160[PsdIndex] + AFC_TXPWR_DOUBLE_IN_DB;
 			}
+
 		}
 
 		// update for UNI_BAND7
@@ -698,7 +702,6 @@ static UINT8 afc_check_params_valid_channels(struct _RTMP_ADAPTER *pAd)
 			return TRUE;
 		}
 	}
-
 	for (PsdIndex = 0; PsdIndex < AFC_320MHZ_CHAN_UNII_5; PsdIndex++) {
 		if (pwr_info->max_eirp_bw320[PsdIndex] < AFC_TXPWR_VAL_INVALID) {
 			pAd->afc_ctrl.u1FlagEirp20 = TRUE;
@@ -710,25 +713,25 @@ static UINT8 afc_check_params_valid_channels(struct _RTMP_ADAPTER *pAd)
 	for (PsdIndex = 0; PsdIndex < AFC_20MHZ_CHAN_UNII_6; PsdIndex++) {
 		if (pwr_info->max_psd_bw20[PsdIndex] < AFC_TXPWR_VAL_INVALID || pwr_info->max_eirp_bw20[PsdIndex] < AFC_TXPWR_VAL_INVALID)
 			return TRUE;
-		}
+	}
 	for (PsdIndex = 0; PsdIndex < AFC_40MHZ_CHAN_UNII_6; PsdIndex++) {
 		if (pwr_info->max_eirp_bw40[PsdIndex] < AFC_TXPWR_VAL_INVALID) {
 			pAd->afc_ctrl.u1FlagEirp20 = TRUE;
 			return TRUE;
-			}
 		}
+	}
 	for (PsdIndex = 0; PsdIndex < AFC_80MHZ_CHAN_UNII_6; PsdIndex++) {
 		if (pwr_info->max_eirp_bw80[PsdIndex] < AFC_TXPWR_VAL_INVALID) {
 			pAd->afc_ctrl.u1FlagEirp20 = TRUE;
 			return TRUE;
-			}
 		}
+	}
 	for (PsdIndex = 0; PsdIndex < AFC_160MHZ_CHAN_UNII_6; PsdIndex++) {
 		if (pwr_info->max_eirp_bw160[PsdIndex] < AFC_TXPWR_VAL_INVALID) {
 			pAd->afc_ctrl.u1FlagEirp20 = TRUE;
 			return TRUE;
-			}
 		}
+	}
 
 	pwr_info = &pAd->afc_response_data.afc_txpwr_info[BAND_6G_UNII_7];
 	for (PsdIndex = 0; PsdIndex < AFC_20MHZ_CHAN_UNII_7; PsdIndex++) {
@@ -828,7 +831,7 @@ static VOID afc_table_update_non_afc_channels(struct _RTMP_ADAPTER *pAd)
 		if (pAd->CommonCfg.CountryFlag == CANADA_COUNTRY) {
 			if (Index1 >= AFC_UNII_6_160MHZ_FIRST_CHAN_IDX && Index1 <= AFC_UNII_6_160MHZ_LAST_CHAN_IDX)
 				continue;
-			}
+		}
 
 		if (Index1 >= AFC_UNII_7_160MHZ_FIRST_CHAN_IDX && Index1 <= AFC_UNII_7_160MHZ_LAST_CHAN_IDX)
 			continue;
@@ -861,7 +864,7 @@ static VOID afc_table_update_bw20_txpwr_with_psd(struct _RTMP_ADAPTER *pAd)
 
 	pwr_info = &pAd->afc_response_data.afc_txpwr_info[BAND_6G_UNII_5];
 	for (PsdIndex = 0; PsdIndex < AFC_20MHZ_CHAN_UNII_5; PsdIndex++) {
-		RowIndex = PsdIndex + AFC_UNII_5_20MHZ_FIRST_ROW_IDX;
+		RowIndex = (UINT_8)(PsdIndex + AFC_UNII_5_20MHZ_FIRST_ROW_IDX);
 
 		if (pwr_info->max_psd_bw20[PsdIndex] != AFC_TXPWR_VAL_INVALID)
 			g_afc_channel_pwr[AFC_TXPWR_TBL_BW20][RowIndex] = pwr_info->max_psd_bw20[PsdIndex] + AFC_TXPWR_20MHZ_DELTA_PSD;
@@ -872,7 +875,8 @@ static VOID afc_table_update_bw20_txpwr_with_psd(struct _RTMP_ADAPTER *pAd)
 	if (pAd->CommonCfg.CountryFlag == CANADA_COUNTRY) {
 		pwr_info = &pAd->afc_response_data.afc_txpwr_info[BAND_6G_UNII_6];
 		for (PsdIndex = 0; PsdIndex < AFC_20MHZ_CHAN_UNII_6; PsdIndex++) {
-			RowIndex = PsdIndex + AFC_UNII_6_20MHZ_FIRST_ROW_IDX;
+			RowIndex = (UINT_8)(PsdIndex + AFC_UNII_6_20MHZ_FIRST_ROW_IDX);
+
 			if (pwr_info->max_psd_bw20[PsdIndex] != AFC_TXPWR_VAL_INVALID)
 				g_afc_channel_pwr[AFC_TXPWR_TBL_BW20][RowIndex] = pwr_info->max_psd_bw20[PsdIndex] + AFC_TXPWR_20MHZ_DELTA_PSD;
 			else
@@ -882,7 +886,7 @@ static VOID afc_table_update_bw20_txpwr_with_psd(struct _RTMP_ADAPTER *pAd)
 
 	pwr_info = &pAd->afc_response_data.afc_txpwr_info[BAND_6G_UNII_7];
 	for (PsdIndex = 0; PsdIndex < AFC_20MHZ_CHAN_UNII_7; PsdIndex++) {
-		RowIndex = PsdIndex + AFC_UNII_7_20MHZ_FIRST_ROW_IDX;
+		RowIndex = (UINT_8)(PsdIndex + AFC_UNII_7_20MHZ_FIRST_ROW_IDX);
 
 		if (pwr_info->max_psd_bw20[PsdIndex] != AFC_TXPWR_VAL_INVALID)
 			g_afc_channel_pwr[AFC_TXPWR_TBL_BW20][RowIndex] = pwr_info->max_psd_bw20[PsdIndex] + AFC_TXPWR_20MHZ_DELTA_PSD;
@@ -890,7 +894,8 @@ static VOID afc_table_update_bw20_txpwr_with_psd(struct _RTMP_ADAPTER *pAd)
 			g_afc_channel_pwr[AFC_TXPWR_TBL_BW20][RowIndex] = pwr_info->max_psd_bw20[PsdIndex];
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO, "\nStep 2 PSD update for BW20\n");
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+		"\n:: Step 2 PSD updated for BW20\n");
 	afc_table_txpwr_print(pAd);
 
 	for (RowIndex = 0; RowIndex < AFC_6G_PWR_LIMIT_TBL_ROW; RowIndex++) {
@@ -909,7 +914,8 @@ static VOID afc_table_update_txpwr_with_psd(struct _RTMP_ADAPTER *pAd)
 
 	afc_table_update_bw20_txpwr_with_psd(pAd);
 
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO, "\nStep 3 Skip Channel removed\n");
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+		"\n\n:: Step 3 Skip Channel removed\n");
 	afc_table_txpwr_print(pAd);
 
 	for (ColIndex = AFC_TXPWR_TBL_BW40; ColIndex <= AFC_TXPWR_TBL_BW320; ColIndex++) {
@@ -942,7 +948,6 @@ static INT8 afc_table_check_min_txpwr(
 			min_txpwr = AFC_TXPWR_VAL_INVALID;
 			break;
 		}
-
 		min_txpwr = min(min_txpwr, g_afc_channel_pwr[afc_bw][RowIndex]);
 	}
 
@@ -952,16 +957,28 @@ static INT8 afc_table_check_min_txpwr(
 static VOID afc_table_assign_txpwr_by_index(
 	struct _RTMP_ADAPTER *pAd, UINT_8 start_index, UINT_8 afc_bw, INT8 txpwr)
 {
-	UINT_8 RowIndex, MaxIndex;
+	UINT_8 RowIndex, MaxIndex, PrvIndex;
 
 	if (afc_bw > AFC_TXPWR_TBL_BW320)
 		return;
 
 	MaxIndex = start_index + afc_get_num20MHz_in_bw(afc_bw) - 1;
 
+	if (afc_bw == AFC_TXPWR_TBL_BW320 && txpwr == AFC_TXPWR_VAL_INVALID) {
+		if (start_index == 0)
+			MaxIndex = AFC_NUM_20MHZ_IN_160MHZ - 1;
+		else {
+			PrvIndex = start_index - AFC_NUM_20MHZ_IN_160MHZ; // Only for FCC
+			if (g_afc_channel_pwr[afc_bw][PrvIndex] < AFC_TXPWR_VAL_INVALID)
+				start_index = start_index + AFC_NUM_20MHZ_IN_160MHZ;
+		}
+	}
+
 	for (RowIndex = start_index; RowIndex <= MaxIndex; RowIndex++)
 		g_afc_channel_pwr[afc_bw][RowIndex] = txpwr;
 }
+
+
 
 static VOID afc_table_update_txpwr_with_eirp(struct _RTMP_ADAPTER *pAd)
 {
@@ -974,14 +991,15 @@ static VOID afc_table_update_txpwr_with_eirp(struct _RTMP_ADAPTER *pAd)
 			subband = BAND_6G_UNII_7;
 
 		for (BwIndex = AFC_TXPWR_TBL_BW20; BwIndex <= AFC_TXPWR_TBL_BW320; BwIndex++) {
-			PsdMax = 0;
-			RowOffset = 0;
-			BwOffset = 0;
-			afc_table_get_offset_params(subband, BwIndex, &RowOffset, &PsdMax, &BwOffset);
-			afc_get_eirp_val_per_bw(pAd, subband, BwIndex, &eirp);
+			PsdMax = 0;		//Total Number of Channels of given BW in subband
+			RowOffset = 0;	// Channel number first index
+			BwOffset = 0;	// Number of 20Mhz Channels
 
 			if (subband == BAND_6G_UNII_7 && BwIndex == AFC_TXPWR_TBL_BW320)
 				break;
+
+			afc_table_get_offset_params(subband, BwIndex, &RowOffset, &PsdMax, &BwOffset);
+			afc_get_eirp_val_per_bw(pAd, subband, BwIndex, &eirp);
 
 			for (PsdIndex = 0; PsdIndex < PsdMax; PsdIndex++) {
 				if (BwIndex == AFC_TXPWR_TBL_BW320 && PsdIndex == 1)
@@ -1118,7 +1136,7 @@ static VOID afc_table_update_tx_pwr_limits(struct _RTMP_ADAPTER *pAd)
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
 			 "--->\n");
 
-	memset(&g_afc_channel_pwr[0][0], 0, sizeof(g_afc_channel_pwr));
+	os_zero_mem(g_afc_channel_pwr, sizeof(g_afc_channel_pwr));
 
 	afc_table_update_non_afc_channels(pAd);
 
@@ -1159,8 +1177,8 @@ static VOID afc_table_update_tx_pwr_limits(struct _RTMP_ADAPTER *pAd)
 
 static void afc_update_pwr_limit_table(struct _RTMP_ADAPTER *pAd)
 {
-	RTMP_OS_FD fd = NULL;
-	RTMP_OS_FS_INFO osFSInfo;
+	MT_OS_FD fd = NULL;
+	MT_OS_FS_INFO osFSInfo;
 	UCHAR *buf;
 	UINT32 buf_size = 2048;
 	UINT32 write_size;
@@ -1187,10 +1205,10 @@ static void afc_update_pwr_limit_table(struct _RTMP_ADAPTER *pAd)
 		return;
 	}
 
-	RtmpOSFSInfoChange(&osFSInfo, TRUE);
-	fd = RtmpOSFileOpen(fname, O_WRONLY | O_CREAT, 0);
+	os_fs_info_change(&osFSInfo, TRUE);
+	fd = os_file_open(fname, O_WRONLY | O_CREAT, 0);
 	if (IS_FILE_OPEN_ERR(fd)) {
-		RtmpOSFSInfoChange(&osFSInfo, FALSE);
+		os_fs_info_change(&osFSInfo, FALSE);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
 			"open file fail\n");
 		return;
@@ -1236,12 +1254,12 @@ static void afc_update_pwr_limit_table(struct _RTMP_ADAPTER *pAd)
 	}
 
 	write_size = strlen(buf);
-	RtmpOSFileWrite(fd, buf, write_size);
+	os_file_write(fd, buf, write_size);
 	memset(buf, 0, buf_size);
 	os_free_mem(buf);
 
-	RtmpOSFileClose(fd);
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_file_close(fd);
+	os_fs_info_change(&osFSInfo, FALSE);
 }
 
 static VOID afc_cmd_set_eirp_from_index(
@@ -1619,15 +1637,15 @@ INT afc_cmd_set_afc_params(IN struct _RTMP_ADAPTER *pAd, IN RTMP_STRING * arg)
 			goto error;
 		}
 		if (!enable)
-			afc_set_wdev_to_hold(pAd, wdev);
+			afc_set_wdev_to_hold(pAd);
 		else
-			afc_enable_tx(pAd, wdev->wdev_idx);
+			afc_enable_tx(pAd);
 
 	} else if (paramref == AFC_SET_AFC_DISABLE) {
 		if (IS_AFC_RUN_STATE(pAd)) {
 			os_zero_mem(&(pAd->afc_response_data), sizeof(pAd->afc_response_data));
 			pAd->afc_response_data.response_code = AFC_NO_RESPONSE_FROM_SERVER;
-			afc_set_wdev_to_hold(pAd, wdev);
+			afc_set_wdev_to_hold(pAd);
 		}
 	} else if (paramref == AFC_SET_LOCK) {
 		pch = strsep(&arg, ":");
@@ -1696,6 +1714,13 @@ static INT afc_show_afc_params(IN struct _RTMP_ADAPTER *pAd)
 		for (index = 0; index < max_index; index++)
 			MTWF_DBG_NP(DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
 				" %d", pwr_info->max_eirp_bw160[index]);
+
+		MTWF_DBG_NP(DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
+			 "\nEIRP 320 :");
+		max_index = max_afc_chan_idx[unii_index][AFC_BW_320];
+		for (index = 0; index < max_index; index++)
+			MTWF_DBG_NP(DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
+				" %d", pwr_info->max_eirp_bw320[index]);
 
 		MTWF_DBG_NP(DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
 						"\n\n");
@@ -1802,14 +1827,12 @@ VOID afc_save_switch_channel_params(
 {
 	if (oper->ch_band != CMD_CH_BAND_6G)
 		return;
-
 	if (!IS_AFC_ENABLED(pAd) || IS_MAP_ENABLE(pAd)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_WARN,
 					 "::AFC is not Enabled(%ld)\n",
 					 pAd->afc_ctrl.AfcStateMachine.CurrState);
 		return;
 	}
-
 	MTWF_PRINT("%s(): Save Params\n", __func__);
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
 			 "\n\n:: bw:%u prim_ch:%u cen_ch_1:%u cen_ch_2:%u\n",
@@ -2200,7 +2223,7 @@ INT8 afc_get_psd(CHAR *strPsd)
 	val_psd = os_str_tol(token, 0, 10);
 	if (val_psd > AFC_MAX_TXPWR_LIMIT)
 		val_psd = AFC_MAX_TXPWR_LIMIT;
-	val_psd = 2 * val_psd;
+	val_psd *= 2;
 
 	if (strPsd != NULL) {
 		fractional_part = os_str_tol(strPsd, 0, 10);
@@ -2250,7 +2273,6 @@ void afc_update_psd(struct _RTMP_ADAPTER *pAd, UINT16 lowFrequency, UINT16 highF
 
 			if ((!pAfcTxPwrInfo[BAND_6G_UNII_5].max_psd_bw20[channel_idx]) ||
 				(pAfcTxPwrInfo[BAND_6G_UNII_5].max_psd_bw20[channel_idx] > i1Psd))
-
 				pAfcTxPwrInfo[BAND_6G_UNII_5].max_psd_bw20[channel_idx] = i1Psd;
 		}
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
@@ -2263,15 +2285,17 @@ void afc_update_psd(struct _RTMP_ADAPTER *pAd, UINT16 lowFrequency, UINT16 highF
 		for (channel_idx = 0; channel_idx < MAX_20MHZ_CHANNEL_IN_6G_UNII5; channel_idx++) {
 			start_freq = UNII_6_STARTING_FREQ + (channel_idx * BW20_MHZ);
 			last_freq = start_freq + BW20_MHZ;
+
 			if ((last_freq > lowFrequency) && (start_freq < highFrequency)) {
+
 				if ((!pAfcTxPwrInfo[BAND_6G_UNII_6].max_psd_bw20[channel_idx]) ||
 					(pAfcTxPwrInfo[BAND_6G_UNII_6].max_psd_bw20[channel_idx] > i1Psd))
 					pAfcTxPwrInfo[BAND_6G_UNII_6].max_psd_bw20[channel_idx] = i1Psd;
-				}
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
-				"[%d,%d], ", channel_idx, pAfcTxPwrInfo[BAND_6G_UNII_6].max_psd_bw20[channel_idx]);
 			}
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+					"[%d,%d], ", channel_idx, pAfcTxPwrInfo[BAND_6G_UNII_6].max_psd_bw20[channel_idx]);
 		}
+	}
 
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
 		"MaxPsd Setting for UNII-7 band:\n");
@@ -2378,6 +2402,45 @@ void afc_update_eirp(struct _RTMP_ADAPTER *pAd, UINT8 opclass, UINT8 channelNum,
 		}
 	}
 }
+
+int afc_set_current_channel_pwr(struct _RTMP_ADAPTER	*pAd)
+{
+	struct wifi_dev *wdev = NULL;
+	POS_COOKIE obj = (POS_COOKIE)pAd->OS_Cookie;
+	struct afc_wlan_operate *op;
+
+	wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, obj->ioctl_if, obj->ioctl_if_type);
+	op = (struct afc_wlan_operate *) wdev->wpf_op;
+	if (!op) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR, "op NULL\n");
+		return 0;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+				"####OPER ch=%d, BW=%d, cenCH=%d, chbnd=%d ####\n",
+				op->phy_oper.prim_ch, op->phy_oper.wdev_bw, op->phy_oper.cen_ch_1, op->phy_oper.ch_band);
+
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+				"####SKU ch=%d, cenCH=%d, chbnd=%d ####\n",
+				pAd->CommonCfg.SKUControlChannel, pAd->CommonCfg.SKUCentralChannel, pAd->CommonCfg.SKUChannelBand);
+
+	if (afc_is_channel_in_resp(pAd, pAd->CommonCfg.SKUControlChannel, op->phy_oper.wdev_bw))
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
+				"Current ch in resp, update power\n");
+	else {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
+				"Current ch not in AFC_resp\n");
+		return 0;
+	}
+
+	MtPwrLimitTblChProc(pAd, pAd->CommonCfg.SKUBandIdx,
+	pAd->CommonCfg.SKUChannelBand,
+	pAd->CommonCfg.SKUControlChannel,
+	pAd->CommonCfg.SKUCentralChannel);
+
+	return 1;
+}
+
 
 void afc_update_params_from_response(struct _RTMP_ADAPTER	*pAd,
 	UINT8 *buf_data, UINT32 buf_len)
@@ -2574,19 +2637,26 @@ NDIS_STATUS nl80211_afc_daemon_response(struct _RTMP_ADAPTER *pAd, struct afc_re
 				afc_show_afc_params(pAd);
 				afc_update_pwr_limit_table(pAd);
 				afc_update_auto_channel_skip_list(pAd);
-				if (pAd->CommonCfg.AcsAfterAfc) {
-					if (afc_use_acs_switch_channel(pAd, ifIndex))
-						afc_enable_tx(pAd, ifIndex);
-				} else if (afc_switch_channel(pAd, ifIndex))
-					afc_enable_tx(pAd, ifIndex);
-				else {
-					afc_response_fail_update_to_hold(pAd, ifIndex);
-					Status = NDIS_STATUS_FAILURE;
-				}
+				if (afc_set_current_channel_pwr(pAd))
+					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+								 "Current ch power updated with afc_resp.\n");
+				if (IS_MAP_ENABLE(pAd)) {
+					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+								 "MAP enable, do not change channel here.\n");
+				} else {
+					if (pAd->CommonCfg.AcsAfterAfc && afc_use_acs_switch_channel(pAd, ifIndex)) {
+						afc_enable_tx(pAd);
+					} else if (afc_switch_channel(pAd, ifIndex))
+						afc_enable_tx(pAd);
+					else {
+						afc_response_fail_update_to_hold(pAd, ifIndex);
+						Status = NDIS_STATUS_FAILURE;
+					}
 
-				if (pAd->afc_ctrl.AfcStateMachine.CurrState == AFC_RUN) {
-					SetSKUCtrl(pAd, "1");
-					SetBfBackoffCtrl(pAd, "1");
+					if (pAd->afc_ctrl.AfcStateMachine.CurrState == AFC_RUN) {
+						SetSKUCtrl(pAd, "1");
+						SetBfBackoffCtrl(pAd, "1");
+					}
 				}
 			} else {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
@@ -2914,77 +2984,80 @@ VOID afc_set_freq_range(struct _RTMP_ADAPTER *pAd, UINT ifIndex, struct afc_freq
 	}
 }
 
-int nl80211_afc_daemon_channel_info(struct _RTMP_ADAPTER *pAd, struct wiphy *wiphy)
+int nl80211_afc_daemon_channel_info(
+	struct _RTMP_ADAPTER *mac_ad, void *ctrl_data_)
 {
 	struct afc_device_info *afc_data;
 	int Status = NDIS_STATUS_FAILURE;
 	UINT ifIndex = 0;
 	struct wifi_dev *wdev = NULL;
 	UINT16 size = 0;
+	struct mt_cfg80211_vndr_ctrl *ctrl_data = (struct mt_cfg80211_vndr_ctrl *)ctrl_data_;
 
-	ifIndex = afc_get_6g_wdev(pAd);
-
+	ifIndex = afc_get_6g_wdev(mac_ad);
 	if (!g_afc_Freq_range_tbl.NumOfOpFreqRange)
-		size = sizeof(struct afc_device_info) + (sizeof(struct afc_frequency_range) * AFC_UNII_BAND_FREQ_NUM);
+		size = sizeof(struct afc_device_info)
+			+ (sizeof(struct afc_frequency_range) * AFC_UNII_BAND_FREQ_NUM);
 	else
-		size = sizeof(struct afc_device_info) + (sizeof(struct afc_frequency_range) * g_afc_Freq_range_tbl.NumOfOpFreqRange);
+		size = sizeof(struct afc_device_info)
+		+ (sizeof(struct afc_frequency_range) * g_afc_Freq_range_tbl.NumOfOpFreqRange);
 
-	os_alloc_mem(pAd, (PUCHAR *)&afc_data, size);
-	if (afc_data == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
-			"memory allocaion in afc_data failed\n");
-		goto error;
-	}
-	memset(afc_data, 0, size);
+	if (ctrl_data->rsp_data_len < size)
+		return -RTMP_IO_EINVAL;
+
+	ctrl_data->rsp_data_len = size;
+	afc_data = ctrl_data->rsp_data;
 
 	if (ifIndex != AFC_6G_WDEV_NOT_AVAILABLE) {
-		wdev = pAd->wdev_list[ifIndex];
+		wdev = mac_ad->wdev_list[ifIndex];
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+		MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
 				":: 6Ghz interface not available\n");
-		Status = NDIS_STATUS_RESOURCES;
+		Status = -RTMP_IO_EFAULT;
 		goto error;
 	}
 
-	if (!IS_AFC_ENABLED(pAd)) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+	if (!IS_AFC_ENABLED(mac_ad)) {
+		MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
 			":AFC is not Enabled(%ld)\n",
-			pAd->afc_ctrl.AfcStateMachine.CurrState);
+			mac_ad->afc_ctrl.AfcStateMachine.CurrState);
+		Status = -RTMP_IO_EFAULT;
 		goto error;
 	}
 
 	if (wdev == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+		MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
 			"wdev is NULL, return\n");
 		goto error;
 	}
 
-	if (GetCountryRegionFromCountryCode(pAd->CommonCfg.CountryCode) == FCC)
+	if (GetCountryRegionFromCountryCode(mac_ad->CommonCfg.CountryCode) == FCC)
 		strncpy(afc_data->regionCode, "FCC", 4);
 	else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+		MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
 					"Country Region Code is not FCC !!!!\n");
+		Status = -RTMP_IO_EFAULT;
 		goto error;
 	}
-	afc_data->SpectrumType = pAd->CommonCfg.AfcSpectrumType;
 
-	afc_set_op_class(pAd, ifIndex, &afc_data->glblOperClass[0], &afc_data->glblOperClassNum);
-	afc_set_freq_range(pAd, ifIndex, afc_data->InqfreqRange.freqRange, &afc_data->InqfreqRange.NumOfOpFreqRange);
-#ifdef RT_CFG80211_SUPPORT
-	Status = mtk_cfg80211_vndr_cmd_reply_msg(pAd, wiphy,
-					MTK_NL80211_VENDOR_ATTR_GET_STATIC_INFO_WIFI_AFC_DATA, afc_data, size);
-#endif
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
-					"current Afc_state is %ld\n", pAd->afc_ctrl.AfcStateMachine.CurrState);
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
-					"regionCode is %s, SpectrumType = %d\n", afc_data->regionCode, afc_data->SpectrumType);
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
-					"glblOperClassNum is %d\n", afc_data->glblOperClassNum);
+	afc_data->SpectrumType = mac_ad->CommonCfg.AfcSpectrumType;
 
-	afc_initiate_request_to_daemon(pAd, wdev);
+	afc_set_op_class(mac_ad, ifIndex, &afc_data->glblOperClass[0], &afc_data->glblOperClassNum);
+	afc_set_freq_range(mac_ad, ifIndex, afc_data->InqfreqRange.freqRange,
+		&afc_data->InqfreqRange.NumOfOpFreqRange);
+	MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
+					"current Afc_state is %ld\n",
+					mac_ad->afc_ctrl.AfcStateMachine.CurrState);
+	MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+					"regionCode is %s, SpectrumType = %d\n",
+					afc_data->regionCode, afc_data->SpectrumType);
+	MTWF_DBG(mac_ad, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+					"glblOperClassNum is %d\n",
+					afc_data->glblOperClassNum);
+
+	afc_initiate_request_to_daemon(mac_ad, wdev);
+	Status = 0;
 error:
-	os_free_mem(afc_data);
-	afc_data = NULL;
 	return Status;
 }
 
@@ -3025,6 +3098,10 @@ INT8 afc_pwr_calculation(IN PRTMP_ADAPTER pAd, UINT16 u1ParamIdx, UINT8 u1AfcCha
 		return i1PwrValue;
 
 	i1AfcPwrVal = afc_get_pwr_value(u1ParamIdx, u1AfcChannelIdx, TblType);
+
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+		"tbltype= %d parInd= %d i1PwrValue = %d  i1AfcPwrVal = %d\n",
+				TblType, u1ParamIdx, i1PwrValue, i1AfcPwrVal);
 
 	return afc_get_min_pwr(i1PwrValue, i1AfcPwrVal);
 }
@@ -3147,7 +3224,8 @@ VOID afc_save_autochannel_skip_init(IN PRTMP_ADAPTER pAd)
 	pAd->ApCfg.AutoChannelSkipListNum6G = u1Num;
 	memcpy(&pAd->ApCfg.AutoChannelSkipList6G[0], &pAd->ApCfg.AutoChannelSkipList[0], u1Num);
 
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO, "Skip List ::\n");
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+		"Skip List ::\n");
 
 	for (Index1 = 0; Index1 < pAd->ApCfg.AutoChannelSkipListNum6G; Index1++)
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
@@ -3161,7 +3239,7 @@ VOID afc_dump_skip_channel_list(IN PRTMP_ADAPTER pAd)
 {
 	UINT8 i;
 
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
 			": AfcAutoChannelSkipListNum6G=%d\n", pAd->afc_ctrl.AfcAutoChannelSkipListNum6G);
 
 	for (i = 0; i < pAd->afc_ctrl.AfcAutoChannelSkipListNum6G; i++)
@@ -3306,12 +3384,14 @@ INT afc_check_req_condition(IN PRTMP_ADAPTER pAd)
 
 	if (pAd->CommonCfg.AcsAfterAfc == FALSE)
 		return TRUE;
+
 	if (strncmp((RTMP_STRING *) pAd->CommonCfg.CountryCode, "US", 2) &&
 		strncmp((RTMP_STRING *) pAd->CommonCfg.CountryCode, "CA", 2)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
-			"Country Code is %s\n", pAd->CommonCfg.CountryCode);
+					"Country Code is %s\n", pAd->CommonCfg.CountryCode);
 		return TRUE;
-	}
+		}
+
 	if (GetCountryRegionFromCountryCode(pAd->CommonCfg.CountryCode) != FCC)
 		return TRUE;
 	if (pAd->CommonCfg.AfcDeviceType != AFC_STANDARD_POWER_DEVICE &&
@@ -3350,14 +3430,16 @@ INT afc_get_available_bw(IN PRTMP_ADAPTER pAd, UINT8 *cfg_vht_bw, UINT8 *cfg_ht_
 		u1Bw = AFC_TXPWR_TBL_BW80;
 	else if (*cfg_vht_bw == VHT_BW_160
 #ifdef DOT11_EHT_BE
-		&& (*cfg_eht_bw != EHT_BW_320)
+				&& (*cfg_eht_bw != EHT_BW_320)
 #endif /* DOT11_EHT_BE */
-	)
+		)
 		u1Bw = AFC_TXPWR_TBL_BW160;
 #ifdef DOT11_EHT_BE
 	else if (*cfg_eht_bw == EHT_BW_320)
 		u1Bw = AFC_TXPWR_TBL_BW320;
 #endif /* DOT11_EHT_BE */
+
+
 	for (; ((u1Bw >= AFC_TXPWR_TBL_BW20) && (u1Bw <= AFC_TXPWR_TBL_BW320)); u1Bw--) {
 		if (afc_check_bw_availabilty(u1Bw)) {
 			if (u1Bw == AFC_TXPWR_TBL_BW20) {
@@ -3398,10 +3480,15 @@ INT afc_check_valid_channel_by_bw(IN PRTMP_ADAPTER pAd, UCHAR Channel, UINT8 u1B
 	ifIndex = pObj->ioctl_if;
 	/*check 6G band */
 	wdev = &pAd->ApCfg.MBSSID[ifIndex].wdev;
+
 	if (!WMODE_CAP_6G(wdev->PhyMode))
 		return TRUE;
+
 	/* chech required conditions as per afc*/
 	if (afc_check_req_condition(pAd))
+		return TRUE;
+
+	if (!IS_AFC_RUN_STATE(pAd))
 		return TRUE;
 
 	if (!Channel)
@@ -3434,17 +3521,158 @@ INT afc_check_valid_channel_by_bw(IN PRTMP_ADAPTER pAd, UCHAR Channel, UINT8 u1B
 		break;
 	}
 
-	RowIndex = (Channel - 1) / (AFC_6G_CHANNEL_FREQ_GAP);
+	if (!(Channel < 1))
+		RowIndex = (Channel - 1) / (AFC_6G_CHANNEL_FREQ_GAP);
 
 	if (g_afc_channel_pwr[ColIndex][RowIndex] < NON_AFC_CHANNEL)
 		IsValid = TRUE;
 
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
 		"Bw=%d, ColIndex=%d, RowIndex=%d, Channel=%d, IsValid=%d\n", u1Bw, ColIndex, RowIndex, Channel, IsValid);
 
 	return IsValid;
 }
 
+INT afc_check_valid_channel_320BW(IN PRTMP_ADAPTER pAd, UCHAR low_idx, UCHAR up_idx)
+{
+	UINT8 LowIndex = 0, UpIndex = 0, ColIndex = AFC_BW_320;
+	BOOLEAN IsValid = FALSE;
+	POS_COOKIE pObj = NULL;
+	UINT32 ifIndex = 0;
+	struct wifi_dev *wdev;
+
+	if (!pAd || !pAd->OS_Cookie) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+					"pAd is NULL\n");
+		return FALSE;
+	}
+	pObj = pAd->OS_Cookie;
+	ifIndex = pObj->ioctl_if;
+
+	if (ifIndex >= MAX_BEACON_NUM) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+					"ifIndex out of range\n");
+		return FALSE;
+	}
+
+	/*check 6G band */
+	wdev = &pAd->ApCfg.MBSSID[ifIndex].wdev;
+	if (!WMODE_CAP_6G(wdev->PhyMode))
+		return TRUE;
+
+	if (!IS_AFC_RUN_STATE(pAd))
+		return TRUE;
+
+	if (!low_idx || !up_idx)
+		return TRUE;
+
+	LowIndex = (low_idx - 1) / (AFC_6G_CHANNEL_FREQ_GAP);
+	UpIndex = (up_idx - 1) / (AFC_6G_CHANNEL_FREQ_GAP);
+
+	if (LowIndex < 0 || LowIndex >= AFC_6G_PWR_LIMIT_TBL_ROW) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+			"Error : LowIndex=%d\n", LowIndex);
+		return FALSE;
+	}
+
+	if (UpIndex < 0 || UpIndex >= AFC_6G_PWR_LIMIT_TBL_ROW) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+			"Error : UpIndex=%d\n", UpIndex);
+		return FALSE;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+			"Low_power=%d high_power=%d\n",
+			g_afc_channel_pwr[ColIndex][LowIndex], g_afc_channel_pwr[ColIndex][UpIndex]);
+
+	if (g_afc_channel_pwr[ColIndex][LowIndex] && g_afc_channel_pwr[ColIndex][UpIndex]) {
+		if (g_afc_channel_pwr[ColIndex][LowIndex] < NON_AFC_CHANNEL &&
+			g_afc_channel_pwr[ColIndex][UpIndex] < NON_AFC_CHANNEL)
+			IsValid = TRUE;
+	}
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
+		"ColIndex=%d low_idx=%d, up_idx=%d, IsValid=%d\n", ColIndex, LowIndex, UpIndex, IsValid);
+
+	return IsValid;
+}
+
+INT afc_is_channel_in_resp(IN PRTMP_ADAPTER pAd, UCHAR Channel, UINT8 u1Bw)
+{
+	UINT8 RowIndex = 0, ColIndex = 0;
+	BOOLEAN IsValid = FALSE;
+	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
+	UINT32 ifIndex = 0;
+	INT idx = 0;
+	struct wifi_dev *wdev;
+	UINT ch_layout_size;
+	struct eht_ch_layout *ch_320M = get_eht_ch_array(BW_320, CMD_CH_BAND_6G, &(ch_layout_size));
+
+	if (pObj->ioctl_if < 0)
+		return FALSE;
+
+	ifIndex = pObj->ioctl_if;
+	/*check 6G band */
+	wdev = &pAd->ApCfg.MBSSID[ifIndex].wdev;
+
+	if (!WMODE_CAP_6G(wdev->PhyMode))
+		return FALSE;
+
+	if (!IS_AFC_RUN_STATE(pAd))
+		return FALSE;
+
+	if (!Channel)
+		return FALSE;
+
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+		" Bw=%d\n", u1Bw);
+
+	switch (u1Bw) {
+	case BW_20:
+		ColIndex = AFC_BW_20;
+		break;
+
+	case BW_40:
+		ColIndex = AFC_BW_40;
+		break;
+
+	case BW_80:
+		ColIndex = AFC_BW_80;
+		break;
+
+	case BW_160:
+		ColIndex = AFC_BW_160;
+		break;
+
+	case BW_320:
+		ColIndex = AFC_BW_320;
+		break;
+
+	default:
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+			" Invalid Bw=%d\n", u1Bw);
+		break;
+	}
+
+	RowIndex = (Channel - 1) / (AFC_6G_CHANNEL_FREQ_GAP);
+
+	if (u1Bw == EHT_BW_320 || u1Bw == BW_320) {
+		while (ch_320M && idx < ch_layout_size && ch_320M[idx].ch_up_bnd != 0) {
+			if (Channel >= ch_320M[idx].ch_low_bnd && Channel <= ch_320M[idx].ch_up_bnd &&
+				afc_check_valid_channel_320BW(pAd, ch_320M[idx].ch_low_bnd, ch_320M[idx].ch_up_bnd) &&
+				g_afc_channel_pwr[ColIndex][RowIndex] < NON_AFC_CHANNEL) {
+				IsValid = TRUE;
+				break;
+			}
+		idx++;
+		}
+	} else if (g_afc_channel_pwr[ColIndex][RowIndex] < NON_AFC_CHANNEL)
+		IsValid = TRUE;
+
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
+		"Bw=%d, ColIndex=%d, RowIndex=%d, Channel=%d, IsValid=%d\n", u1Bw, ColIndex, RowIndex, Channel, IsValid);
+
+	return IsValid;
+}
 
 INT afc_update_channel_params_by_bw(IN PRTMP_ADAPTER pAd, UINT8 u1Bw, UINT ifIndex)
 {
@@ -3667,7 +3895,7 @@ VOID afc_initiate_request_to_daemon(struct _RTMP_ADAPTER *pAd, struct wifi_dev *
 
 INT afc_beacon_init_handler(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev)
 {
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
 		": CurrState: %ld, bAfcBeaconInit= %d\n",
 		pAd->afc_ctrl.AfcStateMachine.CurrState, pAd->afc_ctrl.bAfcBeaconInit);
 	if (IS_AFC_HOLD_STATE(pAd) && (!pAd->afc_ctrl.bAfcBeaconInit) && (pAd->CommonCfg.AfcDeviceType != AFC_LP_SP_COEX)) {
@@ -3691,6 +3919,37 @@ INT afc_check_tx_enable(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev)
 	": Tx is enabled\n");
 
 	return TRUE;
+}
+
+UINT8 get_channel_number_in_bw(UINT8 bw)
+{
+	if (bw == 0) //bw20
+		return 1;
+	else if (bw == 1) //bw40
+		return 2;
+	else if (bw == 2) //bw80
+		return 4;
+	else //bw160
+		return 8;
+}
+
+INT8 choose_smallest_in_bw(struct wifi_dev *wdev, UINT8 bw, UINT8 RowIndex)
+{
+	UINT8 base, shift, max_shift;
+	INT8 result;
+	struct _RTMP_ADAPTER *pAd;
+
+	ASSERT(wdev->sys_handle);
+	pAd = (RTMP_ADAPTER *)wdev->sys_handle;
+	result = g_afc_channel_pwr[0][RowIndex];
+	max_shift = get_channel_number_in_bw(bw);
+	base = RowIndex / max_shift * max_shift;
+
+	for (shift = 0; shift < max_shift; shift++)
+		if (g_afc_channel_pwr[0][base+shift] < result)
+			result = g_afc_channel_pwr[0][base+shift];
+
+	return result;
 }
 
 VOID afc_update_txpwr_envelope_params(
@@ -3734,8 +3993,15 @@ VOID afc_update_txpwr_envelope_params(
 			":: BW:%u RowIdx:%d Pwr:%d\n",
 			_afc_switch_chan_params.oper.bw, RowIndex, client_txPwr);
 
+		client_txPwr = choose_smallest_in_bw(wdev, _afc_switch_chan_params.oper.bw, RowIndex);
+
 		client_txPwr -= AFC_TXPWR_20MHZ_DELTA_PSD;
 		client_txPwr -= AFC_TXPWR_ENV_MAX_OFFSET;
+
+		if ((txpwr_interpretation == TX_PWR_INTERPRET_REG_CLIENT_EIRP_PSD) &&
+		    (pAd->CommonCfg.AfcDeviceType == AFC_LP_SP_COEX))
+			if (client_txPwr < (INT8)DEFAULT_MIN_TXPWR_PSD)
+				client_txPwr = (INT8)DEFAULT_MIN_TXPWR_PSD;
 
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO,
 			":: Final Pwr:%d\n",
@@ -3782,12 +4048,12 @@ INT is_afc_stop(void)
 }
 VOID afc_send_daemon_stop_event(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev)
 {
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
 	"--->\n");
 
 	if ((WMODE_CAP_6G(wdev->PhyMode)) && !IS_AFC_DISABLE_STATE(pAd)) {
 		_is_afc_stop = TRUE;
-		afc_set_wdev_to_hold(pAd, wdev);
+		afc_set_wdev_to_hold(pAd);
 		RtmpOSWrielessEventSend(pAd->net_dev,
 				RT_WLAN_EVENT_CUSTOM,
 				AFC_STOP_EVENT,
@@ -3847,6 +4113,7 @@ VOID afc_check_pre_cond(
 	IN struct wifi_dev *wdev)
 {
 	UINT8 u1Status = TRUE;
+	//UINT8 ret = 1;
 
 	/*After bootup, if Region is FCC, Country code is US
 	   and device type is standard power,
@@ -3855,7 +4122,7 @@ VOID afc_check_pre_cond(
 	if (strncmp((RTMP_STRING *) pAd->CommonCfg.CountryCode, "US", 2) &&
 		strncmp((RTMP_STRING *) pAd->CommonCfg.CountryCode, "CA", 2)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
-			"Country Code is %s\n", pAd->CommonCfg.CountryCode);
+					"Country Code is %s\n", pAd->CommonCfg.CountryCode);
 		u1Status = FALSE;
 	}
 
@@ -3870,16 +4137,16 @@ VOID afc_check_pre_cond(
 
 	if (pAd->CommonCfg.AfcDeviceType != AFC_STANDARD_POWER_DEVICE &&
 		pAd->CommonCfg.AfcDeviceType != AFC_LP_SP_COEX) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_WARN,
 					"Device is not standard power\n");
 		u1Status = FALSE;
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
 				": u1Status = %d\n", u1Status);
 
 	if (u1Status == TRUE)
-		afc_set_wdev_to_hold(pAd, wdev);
+		afc_set_wdev_to_hold(pAd);
 	else
 		afc_update_state_to_disable(pAd);
 
@@ -3890,7 +4157,7 @@ VOID afc_disconnect_all_sta(RTMP_ADAPTER *pAd, UCHAR apidx)
 	INT i;
 	MAC_TABLE_ENTRY *pEntry;
 
-	APMlmeKickOutAllSta(pAd, apidx, REASON_DEAUTH_STA_LEAVING);
+	APMlmeKickOutAllSta(pAd, apidx, REASON_DISASSOC_STA_LEAVING);
 
 	for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
 		pEntry = entry_get(pAd, i);
@@ -3900,9 +4167,11 @@ VOID afc_disconnect_all_sta(RTMP_ADAPTER *pAd, UCHAR apidx)
 	}
 }
 
-VOID afc_set_wdev_to_hold(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
+VOID afc_set_wdev_to_hold(RTMP_ADAPTER *pAd)
 {
-	BCN_BUF_STRUCT *bcn_info = &wdev->bcn_buf;
+	BCN_BUF_STRUCT *bcn_info = NULL;
+	struct wifi_dev *wdev = NULL;
+	INT8 Bss_Idx;
 
 	if (IS_AFC_HOLD_STATE(pAd)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
@@ -3910,70 +4179,94 @@ VOID afc_set_wdev_to_hold(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 		return;
 	}
 
-	if (wdev == NULL)
-		return;
-
-	//afcTxStop(wdev);
 	pAd->afc_ctrl.AfcStateMachine.CurrState = AFC_HOLD;
-	if (pAd->CommonCfg.AfcDeviceType != AFC_LP_SP_COEX) {
-		UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_DISABLE_TX));
-		wdev->bAllowBeaconing = FALSE;
-		bcn_info->stop_tx |= STOP_BCN_TX_NO_BCN;
-	} else {
-		UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_IE_CHG));
+
+	for (Bss_Idx = 0 ; (Bss_Idx < pAd->ApCfg.BssidNum) && VALID_MBSS(pAd, Bss_Idx) ; Bss_Idx++) {
+		wdev = &(pAd->ApCfg.MBSSID[Bss_Idx].wdev);
+		bcn_info = &wdev->bcn_buf;
+		if (wdev && WMODE_CAP_6G(wdev->PhyMode)) {
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+			": Bss_Idx : %d\n", Bss_Idx);
+			if (pAd->CommonCfg.AfcDeviceType != AFC_LP_SP_COEX) {
+				UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_DISABLE_TX));
+				wdev->bAllowBeaconing = FALSE;
+				bcn_info->stop_tx |= STOP_BCN_TX_NO_BCN;
+			} else {
+				UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_IE_CHG));
 #ifdef SINGLE_SKU_V2
-		MtPwrLimitTblChProc(pAd, pAd->CommonCfg.SKUBandIdx,
+				MtPwrLimitTblChProc(pAd, pAd->CommonCfg.SKUBandIdx,
 					pAd->CommonCfg.SKUChannelBand,
 					pAd->CommonCfg.SKUControlChannel,
 					pAd->CommonCfg.SKUCentralChannel);
 #endif
+			}
+		}
 	}
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_INFO, ": Update state to AFC_HOLD\n");
 }
 
 VOID afc_response_fail_update_to_hold(RTMP_ADAPTER *pAd, UINT ifIndex)
 {
-	struct wifi_dev *wdev = pAd->wdev_list[ifIndex];
-
 	if (pAd->CommonCfg.AfcDeviceType == AFC_STANDARD_POWER_DEVICE)
 		afc_disconnect_all_sta(pAd, ifIndex);
 
-	afc_set_wdev_to_hold(pAd, wdev);
+	afc_set_wdev_to_hold(pAd);
 }
 
 VOID afc_update_state_to_disable(RTMP_ADAPTER *pAd)
 {
 	pAd->afc_ctrl.AfcStateMachine.CurrState = AFC_DISABLE;
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE,
 		": Update state to AFC_DISABLE\n");
 }
 
-VOID afc_enable_tx(RTMP_ADAPTER *pAd, UINT ifIndex)
+INT afc_get_6g_interface_count(RTMP_ADAPTER *pAd)
+{
+	INT8 Bss_Idx, Bss_Idx_cnt;
+	struct wifi_dev *wdev = NULL;
+
+	Bss_Idx_cnt = 0;
+
+	for (Bss_Idx = 0 ; (Bss_Idx < pAd->ApCfg.BssidNum) && VALID_MBSS(pAd, Bss_Idx) ; Bss_Idx++) {
+		wdev = &(pAd->ApCfg.MBSSID[Bss_Idx].wdev);
+		if (wdev && WMODE_CAP_6G(wdev->PhyMode))
+			Bss_Idx_cnt++;
+	}
+	return Bss_Idx_cnt;
+}
+
+VOID afc_enable_tx(RTMP_ADAPTER *pAd)
 {
 	UINT16 u2ResponseCode = pAd->afc_response_data.response_code;
-	struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[ifIndex].wdev;
-	BCN_BUF_STRUCT *bcn_info = &wdev->bcn_buf;
+	struct wifi_dev *wdev = NULL;
+	INT8 Bss_Idx, interface_cnt;
+	BCN_BUF_STRUCT *bcn_info = NULL;
 
-	if (wdev == NULL)
-		return;
+	pAd->afc_ctrl.AfcStateMachine.CurrState = AFC_RUN;
+	interface_cnt = afc_get_6g_interface_count(pAd);
+	if (pAd->CommonCfg.AfcDeviceType == AFC_LP_SP_COEX)
+		pAd->afc_ctrl.bAfcBeaconInit = TRUE;
 
 	if (u2ResponseCode == AFC_RESPONSE_TYPE_SUCCESS) {
-		pAd->afc_ctrl.AfcStateMachine.CurrState = AFC_RUN;
-		bcn_info->stop_tx &= ~STOP_BCN_TX_NO_BCN;
-		wdev->bAllowBeaconing = TRUE;
-		//afcTxStart(wdev);
-		if (pAd->CommonCfg.AfcDeviceType == AFC_LP_SP_COEX)
-			pAd->afc_ctrl.bAfcBeaconInit = TRUE;
-
-		if ((pAd->afc_ctrl.bAfcBeaconInit == FALSE) && (WDEV_WITH_BCN_ABILITY(wdev))) {
-			pAd->afc_ctrl.bAfcBeaconInit = TRUE;
-			UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_INIT));
-		} else if (WDEV_WITH_BCN_ABILITY(wdev))
-			UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_IE_CHG));
-
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
-			": Update state to AFC_RUN\n");
+		for (Bss_Idx = 0 ; (Bss_Idx < pAd->ApCfg.BssidNum) && VALID_MBSS(pAd, Bss_Idx) ; Bss_Idx++) {
+			wdev = &(pAd->ApCfg.MBSSID[Bss_Idx].wdev);
+			if (wdev && WMODE_CAP_6G(wdev->PhyMode)) {
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+				": Bss_Idx : %d\n", Bss_Idx);
+				bcn_info = &wdev->bcn_buf;
+				bcn_info->stop_tx &= ~STOP_BCN_TX_NO_BCN;
+				wdev->bAllowBeaconing = TRUE;
+				if ((pAd->afc_ctrl.bAfcBeaconInit == FALSE) && (WDEV_WITH_BCN_ABILITY(wdev))) {
+					if (Bss_Idx == interface_cnt - 1)
+						pAd->afc_ctrl.bAfcBeaconInit = TRUE;
+					UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_INIT));
+				} else if (WDEV_WITH_BCN_ABILITY(wdev))
+					UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_IE_CHG));
+			}
+		}
 	}
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+	": Update state to AFC_RUN\n");
 }
 
 VOID afc_inf_up_start_inquire_request(RTMP_ADAPTER *pAd)
@@ -4079,7 +4372,7 @@ VOID afc_init(
 	pAd->afc_response_data.response_code = AFC_RESPONSE_INIT_VALUE;
 	os_zero_mem(&(_afc_switch_chan_params), sizeof(_afc_switch_chan_params));
 	afc_state_machine_init(pAd, &pAd->afc_ctrl.AfcStateMachine, pAd->afc_ctrl.AfcFunc);
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR, ": AFC Init Settings\n");
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_NOTICE, ": AFC Init Settings\n");
 }
 
 INT afc_test_mode(struct _RTMP_ADAPTER *pAd, char *arg)
@@ -4113,9 +4406,9 @@ INT afc_test_mode(struct _RTMP_ADAPTER *pAd, char *arg)
 		return FALSE;
 
 	if (paramref == AFC_TEST_DISABLE) {
-		afc_set_wdev_to_hold(pAd, wdev);
+		afc_set_wdev_to_hold(pAd);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
-		 "Set to LPI mode.\n");
+		 "Set to hold state.\n");
 		return TRUE;
 	} else if (paramref == AFC_TEST_PSD_SP) {
 		pAd->CommonCfg.AfcSpectrumType = AFC_SPEC_FREQ_ONLY;
@@ -4243,21 +4536,31 @@ INT afc_test_mode(struct _RTMP_ADAPTER *pAd, char *arg)
 		}
 		i1Eirp[14] -= pAd->CommonCfg.AfcDGgainOffset;
 		pAfcTxPwrInfo[BAND_6G_UNII_5].max_eirp_bw160[1] = i1Eirp[14];
+	} else if (paramref == AFC_TEST_REG_0) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+		"Tx Reg 0 Beacon (Chagne devce type = COEX + hold state).\n");
+		pAd->CommonCfg.AfcDeviceType = AFC_LP_SP_COEX;
+		pAd->afc_ctrl.AfcStateMachine.CurrState = AFC_HOLD;
+		wdev->bAllowBeaconing = TRUE;
+		pAd->afc_ctrl.bAfcBeaconInit = TRUE;
+		UpdateBeaconHandler(pAd, wdev, BCN_REASON(BCN_UPDATE_INIT));
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
 		 "paramref is %d\n", paramref);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
-		 "iwpriv rax0 set AFCtest=0 => fall back to LPI or No TX\n");
+		 "iwpriv rax0 set AFCtest=0 => fall back to hold state.\n");
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
 		 "iwpriv rax0 set AFCtest=1:[power in dB/MHz] => using PSD-only mode.\n");
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
 		 "iwpriv rax0 set AFCtest=2:[BW20 pwr in dB]:[BW40 pwr in dB]:[BW80 pwr in dB]:[BW160 pwr in dB]:[BW320 pwr in dB] => using EIRP-only mode.\n");
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+		 "iwpriv rax0 set AFCtest=5 => Change device to COEX mode + hold state.\n");
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
 		 "Others are forbiden.\n");
 		return FALSE;
 	}
 
-	if (paramref != AFC_TEST_DISABLE) {
+	if (paramref != AFC_TEST_DISABLE && paramref != AFC_TEST_REG_0) {
 		pAd->afc_response_data.response_code = AFC_RESPONSE_TYPE_SUCCESS;
 		pAd->afc_ctrl.AfcStateMachine.CurrState = AFC_RUN;
 		afc_fill_void_params(pAd);
@@ -4267,7 +4570,7 @@ INT afc_test_mode(struct _RTMP_ADAPTER *pAd, char *arg)
 		SetSKUCtrl(pAd, "1");
 		SetBfBackoffCtrl(pAd, "1");
 		if (afc_switch_channel(pAd, ifIndex))
-			afc_enable_tx(pAd, ifIndex);
+			afc_enable_tx(pAd);
 	}
 	return TRUE;
 }

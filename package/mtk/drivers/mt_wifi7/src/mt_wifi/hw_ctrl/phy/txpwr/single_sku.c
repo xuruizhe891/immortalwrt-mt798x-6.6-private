@@ -53,20 +53,12 @@
  *    PRIVATE DATA
  ******************************************************************************/
 
+struct pwr_table_list gMergedTbl[MAX_BAND_NUM], gLgOfdmDupTbl[MAX_BAND_NUM];
+
 
 /*******************************************************************************
  *    PUBLIC DATA
  ******************************************************************************/
-struct pwr_table_list *pcptrSkuTbl[] = {Sku_01, Sku_02, Sku_03, Sku_04, Sku_05,
-	Sku_06, Sku_07, Sku_08, Sku_09, Sku_10,
-	Sku_11, Sku_12, Sku_13, Sku_14, Sku_15,
-	Sku_16, Sku_17, Sku_18, Sku_19, Sku_20, Sku_21};
-
-struct pwr_table_list *pcptrBackoffTbl[] = {Backoff_01, Backoff_02, Backoff_03, Backoff_04, Backoff_05,
-	Backoff_06, Backoff_07, Backoff_08, Backoff_09, Backoff_10,
-	Backoff_11, Backoff_12, Backoff_13, Backoff_14, Backoff_15,
-	Backoff_16, Backoff_17, Backoff_18, Backoff_19, Backoff_20, Backoff_21};
-
 UINT8 powerLimitDataRowNum[SINGLE_SKU_TABLE_TYPE_NUM] = {
 	SINGLE_SKU_TABLE_CCK_LENGTH, SINGLE_SKU_TABLE_OFDM_LENGTH, SINGLE_SKU_TABLE_HT_20_LENGTH,
 	SINGLE_SKU_TABLE_HT_40_LENGTH, SINGLE_SKU_TABLE_VHT_LENGTH, SINGLE_SKU_TABLE_VHT_LENGTH, SINGLE_SKU_TABLE_VHT_LENGTH,
@@ -84,6 +76,10 @@ UINT8 backOffDataRowNum[BF_BACKOFF_TYPE_NUM] = {
 	, BF_BACKOFF_LENGTH, BF_BACKOFF_LENGTH, BF_BACKOFF_LENGTH, BF_BACKOFF_LENGTH, BF_BACKOFF_LENGTH, BF_BACKOFF_LENGTH
 	, BF_BACKOFF_LENGTH, BF_BACKOFF_LENGTH, BF_BACKOFF_LENGTH, BF_BACKOFF_LENGTH, BF_BACKOFF_LENGTH, BF_BACKOFF_LENGTH
 	};
+UINT8 lgOfdmDupDataRowNum[LG_OFDM_DUP_TYPE_NUM] = {
+	LG_OFDM_DUP_BW40_LENGTH, LG_OFDM_DUP_BW80_LENGTH, LG_OFDM_DUP_BW160_LENGTH, LG_OFDM_DUP_BW320_LENGTH
+	};
+
 static const CHAR SkuParseTypeName[BF_BACKOFF_TYPE_NUM][20] = {
 		"CCK", "OFDM", "HT20", "HT40", "VHT20", "VHT40", "VHT80", "VHT160", "HERU26", "HERU52", "HERU106", "HERU242", "HERU484"
 		, "HERU996", "HERU996X2", "EHTRU26", "EHTRU52", "EHTRU106", "EHTRU242", "EHTRU484", "EHTRU996", "EHTRU996X2", "EHTRU996X4"
@@ -94,6 +90,8 @@ static const CHAR BackoffParseTypeName[BF_BACKOFF_TYPE_NUM][15] = {
 		, "BF_OFF_RU726", "BF_ON_RU726", "BF_OFF_VHT80", "BF_ON_VHT80", "BF_OFF_RU1480", "BF_ON_RU1480", "BF_OFF_RU1722", "BF_ON_RU1722"
 		, "BF_OFF_VHT160", "BF_ON_VHT160", "BF_OFF_RU2476", "BF_ON_RU2476", "BF_OFF_RU2988", "BF_ON_RU2988", "BF_OFF_RU3472", "BF_ON_RU3472"
 		, "BF_OFF_EHT320", "BF_ON_EHT320"};
+static const CHAR LgOfdmDupParseTypeName[LG_OFDM_DUP_TYPE_NUM][15] = {
+		"DUP_BW40", "DUP_BW80", "DUP_BW160", "DUP_BW320"};
 
 
 /*******************************************************************************
@@ -113,11 +111,21 @@ extern RTMP_STRING *__rstrtok;
 
 NDIS_STATUS MtPwrLimitLoadParamHandle(RTMP_ADAPTER *pAd, UINT8 u1Type)
 {
+	RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+
+	if (u1Type == POWER_LIMIT_TABLE_TYPE_LG_OFDM_DUP) {
+		if ((cap->power_ctrl_cap & fPWR_CTRL_CAP_LG_OFDM_DUP) == 0) {
+			MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_WARN,
+				"Chip cap dont support LG_OFDM_DUP\n");
+				return NDIS_STATUS_SUCCESS;
+		}
+	}
+
 	/* enable flag for Read Power limit table pass */
 		pAd->fgPwrLimitRead[u1Type] = TRUE;
 
 	/* print out power limit table info */
-	if (MtShowPwrLimitTable(pAd, u1Type, DBG_LVL_DEBUG) != NDIS_STATUS_SUCCESS)
+	if (MtShowPwrLimitTable(pAd, u1Type, 0, DBG_LVL_DEBUG) != NDIS_STATUS_SUCCESS)
 		goto error2;
 
 	return NDIS_STATUS_SUCCESS;
@@ -140,145 +148,29 @@ NDIS_STATUS MtPwrLimitUnloadParamHandle(RTMP_ADAPTER *pAd, UINT8 u1Type)
 	return NDIS_STATUS_SUCCESS;
 }
 
-NDIS_STATUS MtPwrLimitParse(RTMP_ADAPTER *pAd, PUINT8 pi1PwrLimitNewCh, UINT8 u1ChBand, UINT8 u1Type)
+NDIS_STATUS MtShowPwrLimitTable(RTMP_ADAPTER *pAd, UINT8 u1Type, UINT16 channel, UINT8 u1DebugLevel)
 {
-	UINT8 u1ColIdx, u1ParamType, u1ParamIdx;
-	INT8  *pu1ParamTypeLen = NULL, *pu1ChBandNeedParse = NULL;
-	PCHAR pcToken;
-	RTMP_CHIP_CAP *pChipCap = hc_get_chip_cap(pAd->hdev_ctrl);
-	UINT8 u1TypeParseNum[TABLE_PARSE_TYPE_NUM] = {pChipCap->single_sku_type_parse_num, pChipCap->backoff_type_parse_num};
-
-	/* sanity check for null pointer */
-	if (!pi1PwrLimitNewCh)
-		goto error0;
-
-	/* update power limit value raw data type number */
-	MtPwrGetPwrLimitInstance(pAd, u1Type, POWER_LIMIT_RAW_DATA_LENGTH, (PVOID *)&pu1ParamTypeLen);
-
-	/* sanity check for null pointer */
-	if (!pu1ParamTypeLen)
-		goto error1;
-
-	/* update power limit value channel band need parsing bit-field */
-	MtPwrGetPwrLimitInstance(pAd, u1Type, POWER_LIMIT_CH_BAND_NEED_PARSE_BITFIELD, (PVOID *)&pu1ChBandNeedParse);
-
-	/* sanity check for null pointer */
-	if (!pu1ChBandNeedParse)
-		goto error1;
-
-	/* check if different info contents for different channel (CCK, OFDM, VHT20/40/80/160, RU26/52/106/242/484/996/996X2) */
-	for (u1ParamType = 0, u1ParamIdx = 0; u1ParamType < u1TypeParseNum[u1Type]; u1ParamType++) {
-		/* check if need to parse for specific channel band */
-		if (*(pu1ChBandNeedParse + u1ParamType) & (u1ChBand + 1)) {
-			for (u1ColIdx = 0; u1ColIdx < *(pu1ParamTypeLen + u1ParamType); u1ColIdx++) {
-				/* toker update for next character parsing */
-				pcToken = rstrtok(NULL, " ");
-				if (!pcToken)
-					break;
-				/* config VHT20 Power Limit */
-				MtPowerLimitFormatTrans(pAd, pi1PwrLimitNewCh + u1ColIdx + u1ParamIdx, pcToken);
-			}
-		}
-
-		/* parameter index increment for different parameter type */
-		u1ParamIdx += *(pu1ParamTypeLen + u1ParamType);
-	}
-
-	return NDIS_STATUS_SUCCESS;
-
-error0:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
-		"null pointer for buffer to update power limit table after parsing !!\n");
-	return NDIS_STATUS_FAILURE;
-
-error1:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
-		"null pointer for parameter related to parse power limit table proc !!\n");
-	return NDIS_STATUS_FAILURE;
-}
-
-NDIS_STATUS MtPwrLimitSimilarCheck(RTMP_ADAPTER *pAd, PUINT8 pi1PwrLimitStartCh, PUINT8 pi1PwrLimitNewCh, BOOLEAN *pfgSameContent, UINT8 u1ChBand, UINT8 u1Type)
-{
-	UINT8 u1ColIdx, u1ParamType, u1ParamIdx;
-	INT8  *pu1ParamTypeLen = NULL, *pu1ChBandNeedParse = NULL;
-	RTMP_CHIP_CAP *pChipCap = hc_get_chip_cap(pAd->hdev_ctrl);
-	UINT8 u1TypeParseNum[TABLE_PARSE_TYPE_NUM] = {pChipCap->single_sku_type_parse_num, pChipCap->backoff_type_parse_num};
-
-	/* sanity check for null pointer */
-	if (!pi1PwrLimitStartCh)
-		goto error1;
-
-	/* sanity check for null pointer */
-	if (!pi1PwrLimitNewCh)
-		goto error2;
-
-	/* update power limit value raw data type number */
-	MtPwrGetPwrLimitInstance(pAd, u1Type, POWER_LIMIT_RAW_DATA_LENGTH, (PVOID *)&pu1ParamTypeLen);
-
-	/* sanity check for null pointer */
-	if (!pu1ParamTypeLen)
-		goto error3;
-
-	/* update power limit value channel band need parsing bit-field */
-	MtPwrGetPwrLimitInstance(pAd, u1Type, POWER_LIMIT_CH_BAND_NEED_PARSE_BITFIELD, (PVOID *)&pu1ChBandNeedParse);
-
-	/* sanity check for null pointer */
-	if (!pu1ChBandNeedParse)
-		goto error3;
-
-	/* same content flag init */
-	*pfgSameContent = TRUE;
-
-	/* check if different info contents for different channel (CCK, OFDM, VHT20/40/80/160, RU26/52/106/242/484/996/996X2) */
-	for (u1ParamType = 0, u1ParamIdx = 0; u1ParamType < u1TypeParseNum[u1Type]; u1ParamType++) {
-		/* check if need to parse for specific channel band */
-		if (*(pu1ChBandNeedParse + u1ParamType) & (u1ChBand + 1)) {
-			for (u1ColIdx = 0; u1ColIdx < *(pu1ParamTypeLen + u1ParamType); u1ColIdx++) {
-				if (*(pi1PwrLimitStartCh + u1ColIdx + u1ParamIdx) != *(pi1PwrLimitNewCh + u1ColIdx + u1ParamIdx)) {
-					*pfgSameContent = FALSE;
-					return NDIS_STATUS_SUCCESS;
-				}
-			}
-		}
-
-		/* parameter index increment for different parameter type */
-		u1ParamIdx += *(pu1ParamTypeLen + u1ParamType);
-	}
-
-	return NDIS_STATUS_SUCCESS;
-
-error1:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
-		"null pointer for pointer to power limit table start channel for check !!\n");
-	return NDIS_STATUS_FAILURE;
-
-error2:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
-		"null pointer for pointer to power limit table current channel for check !!\n");
-	return NDIS_STATUS_FAILURE;
-
-error3:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
-		"null pointer for parameter related to power limit table proc similar check !!\n");
-	return NDIS_STATUS_FAILURE;
-}
-
-NDIS_STATUS MtShowPwrLimitTable(RTMP_ADAPTER *pAd, UINT8 u1Type, UINT8 u1DebugLevel)
-{
-	UINT8 u1ColIdx, u1ParamType;
+	UINT16 u1ColIdx, u1ParamType;
 	UINT32 u1ParamIdx;
-	struct pwr_table_list *pTbl = NULL;
-	UINT8 sku_tbl_idx = 0;
-	UINT8 rowNum = 0, i =0;
-	UINT8 u1TypeParseNum[TABLE_PARSE_TYPE_NUM] = {SINGLE_SKU_TABLE_TYPE_NUM, BF_BACKOFF_TYPE_NUM};
+	struct pwr_table_list *pTbl = NULL, *pPsuTbl = NULL;
+	UINT8 sku_tbl_idx = 0, psu_sku_tbl_idx = 0;
+	UINT32 rowNum = 0, i = 0;
+	UINT8 u1TypeParseNum[POWER_LIMIT_TABLE_TYPE_NUM] = {SINGLE_SKU_TABLE_TYPE_NUM, BF_BACKOFF_TYPE_NUM, LG_OFDM_DUP_TYPE_NUM};
+	UINT32 band_idx = hc_get_hw_band_idx(pAd);
 
 	if (u1DebugLevel != 0)
 		return NDIS_STATUS_SUCCESS;
 
+	if (band_idx >= MAX_BAND_NUM) {
+		MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
+				"wrong band idx:%d\n", band_idx);
+		goto error1;
+	}
+
 	/* query sku table index */
-	chip_get_sku_tbl_idx(pAd, &sku_tbl_idx);
-	if (sku_tbl_idx >= TABLE_SIZE)
-	goto error1;
+	chip_get_sku_tbl_idx(pAd, &sku_tbl_idx, &psu_sku_tbl_idx);
+	if (sku_tbl_idx >= MAX_SKU_TABLE_NUM)
+		goto error1;
 
 #if defined(CONFIG_6G_SUPPORT) && defined(CONFIG_6G_AFC_SUPPORT) && defined(DOT11_HE_AX)
 		if (pAd->afc_ctrl.AfcStateMachine.CurrState == AFC_RUN) {
@@ -290,10 +182,17 @@ NDIS_STATUS MtShowPwrLimitTable(RTMP_ADAPTER *pAd, UINT8 u1Type, UINT8 u1DebugLe
 
 	if (u1Type == POWER_LIMIT_TABLE_TYPE_SKU) {
 		pTbl = pcptrSkuTbl[sku_tbl_idx];
+		pPsuTbl = pcptrSkuTbl[psu_sku_tbl_idx];
 		rowNum = ARRAY_SIZE(Sku_01);
+
+		if (pAd->CommonCfg.PsuSkuEnable == 1 && pAd->CommonCfg.SKUenable == 0)
+			pTbl = pcptrSkuTbl[psu_sku_tbl_idx];
 	} else if (u1Type == POWER_LIMIT_TABLE_TYPE_BACKOFF) {
 		pTbl = pcptrBackoffTbl[sku_tbl_idx];
 		rowNum = ARRAY_SIZE(Backoff_01);
+	} else if (u1Type == POWER_LIMIT_TABLE_TYPE_LG_OFDM_DUP) {
+		pTbl = &gLgOfdmDupTbl[band_idx];
+		rowNum = 1;
 	}
 
 	MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU, u1DebugLevel,
@@ -302,10 +201,12 @@ NDIS_STATUS MtShowPwrLimitTable(RTMP_ADAPTER *pAd, UINT8 u1Type, UINT8 u1DebugLe
 		"SKU table index: %d\n", sku_tbl_idx);
 
 	for (i = 0; i < rowNum; i++) {
+		if (channel != 0 && channel != pTbl[i].channel)
+			continue;
+
 		MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU, u1DebugLevel,
-			"channel: %d\n", pTbl[i].channel);
-		MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU, u1DebugLevel,
-			"Band: %d\n", pTbl[i].chBand);
+			"\033[1;33mchannel: %d  Band: %d, SKUenable:%d, PsuSku:%d\033[0m\n", pTbl[i].channel,
+				pTbl[i].chBand, pAd->CommonCfg.SKUenable, pAd->CommonCfg.PsuSkuEnable);
 
 		/* check if different info contents for different channel (CCK, OFDM, VHT20/40/80/160, RU26/52/106/242/484/996/996X2) */
 		for (u1ParamType = 0, u1ParamIdx = 0; u1ParamType < u1TypeParseNum[u1Type]; u1ParamType++) {
@@ -313,18 +214,32 @@ NDIS_STATUS MtShowPwrLimitTable(RTMP_ADAPTER *pAd, UINT8 u1Type, UINT8 u1DebugLe
 			if (u1Type == POWER_LIMIT_TABLE_TYPE_SKU) {
 				MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU,
 					u1DebugLevel, "%s: ", SkuParseTypeName[u1ParamType]);
-				for (u1ColIdx = 0; u1ColIdx < powerLimitDataRowNum[u1ParamType]; u1ColIdx++, u1ParamIdx++)
-					MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU,
-						u1DebugLevel, "%d ", pTbl[i].pwrLimit[u1ParamIdx]);
+				for (u1ColIdx = 0; u1ColIdx < powerLimitDataRowNum[u1ParamType]; u1ColIdx++, u1ParamIdx++) {
+					if (pAd->CommonCfg.PsuSkuEnable && pAd->CommonCfg.SKUenable &&
+						(pTbl[i].pwrLimit[u1ParamIdx] > pPsuTbl[i].pwrLimit[u1ParamIdx])) {
+						MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU,
+							u1DebugLevel, "\033[1;32m%d\033[0m ",
+							min(pTbl[i].pwrLimit[u1ParamIdx], pPsuTbl[i].pwrLimit[u1ParamIdx]));
+					} else
+						MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU,
+							u1DebugLevel, "%d ", pTbl[i].pwrLimit[u1ParamIdx]);
+				}
+
 			} else if (u1Type == POWER_LIMIT_TABLE_TYPE_BACKOFF) {
 				MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU,
 					u1DebugLevel, "%s: ", BackoffParseTypeName[u1ParamType]);
 				for (u1ColIdx = 0; u1ColIdx < backOffDataRowNum[u1ParamType]; u1ColIdx++, u1ParamIdx++)
 					MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU, u1DebugLevel,
 						"%d ", pTbl[i].pwrLimit[u1ParamIdx]);
+			} else if (u1Type == POWER_LIMIT_TABLE_TYPE_LG_OFDM_DUP) {
+				MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU,
+					u1DebugLevel, "%s: ", LgOfdmDupParseTypeName[u1ParamType]);
+				for (u1ColIdx = 0; u1ColIdx < lgOfdmDupDataRowNum[u1ParamType]; u1ColIdx++, u1ParamIdx++)
+					MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU, u1DebugLevel,
+						"%d ", pTbl[i].pwrLimit[u1ParamIdx]);
 			}
 			MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU, u1DebugLevel, "\n");
-	}
+		}
 	}
 	MTWF_DBG_NP(DBG_CAT_POWER, CATPOWER_SKU, u1DebugLevel,
 		"-----------------------------------------------------------------\n");
@@ -334,328 +249,6 @@ NDIS_STATUS MtShowPwrLimitTable(RTMP_ADAPTER *pAd, UINT8 u1Type, UINT8 u1DebugLe
 error1:
 	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR, "invalid sku table index !!\n");
 	return NDIS_STATUS_FAILURE;
-}
-
-NDIS_STATUS MtPwrGetPwrLimitInstanceSku(RTMP_ADAPTER *pAd, ENUM_POWER_LIMIT_PARAMETER_INSTANCE_TYPE eInstanceIdx, PVOID *ppvBuffer)
-{
-	switch (eInstanceIdx) {
-	case POWER_LIMIT_LINK_LIST:
-		*ppvBuffer = &(pAd->PwrLimitSkuList);
-		break;
-	case POWER_LIMIT_RAW_DATA_LENGTH:
-		*ppvBuffer = pAd->u1SkuParamLen;
-		break;
-	case POWER_LIMIT_RAW_DATA_OFFSET:
-		*ppvBuffer = pAd->u1SkuParamTransOffset;
-		break;
-	case POWER_LIMIT_DATA_LENGTH:
-		*ppvBuffer = pAd->u1SkuFillParamLen;
-		break;
-	case POWER_LIMIT_CH_BAND_NEED_PARSE_BITFIELD:
-		*ppvBuffer = pAd->u1SkuChBandNeedParse;
-		break;
-	default:
-		goto error;
-	}
-
-	return NDIS_STATUS_SUCCESS;
-
-error:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR, "invalid instance for sku !!\n");
-	return NDIS_STATUS_FAILURE;
-}
-
-NDIS_STATUS MtPwrGetPwrLimitInstanceBackoff(RTMP_ADAPTER *pAd, ENUM_POWER_LIMIT_PARAMETER_INSTANCE_TYPE eInstanceIdx, PVOID *ppvBuffer)
-{
-	switch (eInstanceIdx) {
-	case POWER_LIMIT_LINK_LIST:
-		*ppvBuffer = &(pAd->PwrLimitBackoffList);
-		break;
-	case POWER_LIMIT_RAW_DATA_LENGTH:
-		*ppvBuffer = pAd->u1BackoffParamLen;
-		break;
-	case POWER_LIMIT_RAW_DATA_OFFSET:
-		*ppvBuffer = pAd->u1BackoffParamTransOffset;
-		break;
-	case POWER_LIMIT_DATA_LENGTH:
-		*ppvBuffer = pAd->u1BackoffFillParamLen;
-		break;
-	case POWER_LIMIT_CH_BAND_NEED_PARSE_BITFIELD:
-		*ppvBuffer = pAd->u1BackoffChBandNeedParse;
-		break;
-	default:
-		goto error;
-	}
-
-	return NDIS_STATUS_SUCCESS;
-
-error:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
-		"invalid instance for backoff !!\n");
-	return NDIS_STATUS_FAILURE;
-}
-
-NDIS_STATUS MtPwrGetPwrLimitInstance(RTMP_ADAPTER *pAd, POWER_LIMIT_TABLE u1Type, ENUM_POWER_LIMIT_PARAMETER_INSTANCE_TYPE eInstanceIdx, PVOID *ppvBuffer)
-{
-	/* get pointer of link list address */
-	switch (u1Type) {
-	case POWER_LIMIT_TABLE_TYPE_SKU:
-		MtPwrGetPwrLimitInstanceSku(pAd, eInstanceIdx, ppvBuffer);
-		break;
-	case POWER_LIMIT_TABLE_TYPE_BACKOFF:
-		MtPwrGetPwrLimitInstanceBackoff(pAd, eInstanceIdx, ppvBuffer);
-		break;
-	default:
-		goto error;
-	}
-
-	return NDIS_STATUS_SUCCESS;
-
-error:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR, "invalid instance type !!\n");
-	return NDIS_STATUS_FAILURE;
-}
-
-NDIS_STATUS MtPowerLimitFormatTrans(RTMP_ADAPTER *pAd, PUINT8 pu1Value, PCHAR pcRawData)
-{
-	CHAR *cBuffer = NULL;
-	CHAR *cToken = NULL;
-	UINT8 u1NonInteValue = 0;
-
-	/* sanity check for null pointer */
-	if (!pu1Value)
-		goto error1;
-
-	/* sanity check for null poitner */
-	if (!pcRawData)
-		goto error2;
-
-	/* neglect multiple spaces for content parsing */
-	pcRawData += strspn(pcRawData, " ");
-
-	/* decimal point existence check */
-	if (!strchr(pcRawData, '.'))
-		*pu1Value = (UINT8)os_str_tol(pcRawData, 0, 10) * 2;
-	else {
-		/* backup pointer to string of parser function */
-		cBuffer = __rstrtok;
-
-		/* parse integer part */
-		cToken = rstrtok(pcRawData, ".");
-
-		/* sanity check for null pointer */
-		if (!cToken)
-			goto error3;
-
-		/* transform integer part unit to (0.5) */
-		*pu1Value = (UINT8)os_str_tol(cToken, 0, 10) * 2;
-
-		/* parse non-integer part */
-		cToken = rstrtok(NULL, ".");
-
-		/* sanity check for null pointer */
-		if (!cToken)
-			goto error4;
-
-		/* get non-integer part */
-		u1NonInteValue = (UINT8)os_str_tol(cToken, 0, 10);
-
-		/* increment for non-zero non-integer part */
-		if (u1NonInteValue >= 5)
-			(*pu1Value) += 1;
-
-		/* backup pointer to string of parser function */
-		__rstrtok = cBuffer;
-	}
-
-	return NDIS_STATUS_SUCCESS;
-
-error1:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
-		"null pointer for buffer to update transform result !!\n");
-	return NDIS_STATUS_FAILURE;
-
-error2:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
-		"null pointer for raw data buffer !!\n");
-	return NDIS_STATUS_FAILURE;
-
-error3:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
-		"null pointer for integer value parsing !!\n");
-	return NDIS_STATUS_FAILURE;
-
-error4:
-	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
-		"null pointer for decimal value parsing !!\n");
-	return NDIS_STATUS_FAILURE;
-}
-
-CHAR SKUTxPwrOffsetGet(RTMP_ADAPTER *pAd, UINT8 ucBandIdx, UINT8 ucBW, UINT8 ucPhymode, UINT8 ucMCS, UINT8 ucNss, BOOLEAN fgSE)
-{
-	CHAR   cPowerOffset = 0;
-	UINT8  ucRateOffset = 0;
-	UINT8  ucNSS = 1;
-	UINT8  BW_OFFSET[4] = {VHT20_OFFSET, VHT40_OFFSET, VHT80_OFFSET, VHT160C_OFFSET};
-#ifdef CONFIG_ATE
-	struct	_ATE_CTRL	*ATECtrl = &(pAd->ATECtrl);
-#endif
-
-	/* Compute MCS rate and Nss for HT mode */
-	if ((ucPhymode == MODE_HTMIX) || (ucPhymode == MODE_HTGREENFIELD)) {
-		ucNss = (ucMCS >> 3) + 1;
-		ucMCS &= 0x7;
-	}
-
-	switch (ucPhymode) {
-	case MODE_CCK:
-		ucRateOffset = SKU_CCK_OFFSET;
-
-		switch (ucMCS) {
-		case MCS_0:
-		case MCS_1:
-			ucRateOffset = SKU_CCK_RATE_M01;
-			break;
-
-		case MCS_2:
-		case MCS_3:
-			ucRateOffset = SKU_CCK_RATE_M23;
-			break;
-
-		default:
-			break;
-		}
-
-		break;
-
-	case MODE_OFDM:
-		ucRateOffset = SKU_OFDM_OFFSET;
-
-		switch (ucMCS) {
-		case MCS_0:
-		case MCS_1:
-			ucRateOffset = SKU_OFDM_RATE_M01;
-			break;
-
-		case MCS_2:
-		case MCS_3:
-			ucRateOffset = SKU_OFDM_RATE_M23;
-			break;
-
-		case MCS_4:
-		case MCS_5:
-			ucRateOffset = SKU_OFDM_RATE_M45;
-			break;
-
-		case MCS_6:
-			ucRateOffset = SKU_OFDM_RATE_M6;
-			break;
-
-		case MCS_7:
-			ucRateOffset = SKU_OFDM_RATE_M7;
-			break;
-
-		default:
-			break;
-		}
-
-		break;
-
-	case MODE_HTMIX:
-	case MODE_HTGREENFIELD:
-		ucRateOffset = SKU_HT_OFFSET + BW_OFFSET[ucBW];
-
-		switch (ucMCS) {
-		case MCS_0:
-			ucRateOffset += SKU_HT_RATE_M0;
-			break;
-
-		case MCS_1:
-		case MCS_2:
-			ucRateOffset += SKU_HT_RATE_M12;
-			break;
-
-		case MCS_3:
-		case MCS_4:
-			ucRateOffset += SKU_HT_RATE_M34;
-			break;
-
-		case MCS_5:
-			ucRateOffset += SKU_HT_RATE_M5;
-			break;
-
-		case MCS_6:
-			ucRateOffset += SKU_HT_RATE_M6;
-			break;
-
-		case MCS_7:
-			ucRateOffset += SKU_HT_RATE_M7;
-			break;
-		}
-
-		break;
-
-	case MODE_VHT:
-		ucRateOffset = SKU_VHT_OFFSET + BW_OFFSET[ucBW];
-
-		switch (ucMCS) {
-		case MCS_0:
-			ucRateOffset += SKU_VHT_RATE_M0;
-			break;
-
-		case MCS_1:
-		case MCS_2:
-			ucRateOffset += SKU_VHT_RATE_M12;
-			break;
-
-		case MCS_3:
-		case MCS_4:
-			ucRateOffset += SKU_VHT_RATE_M34;
-			break;
-
-		case MCS_5:
-		case MCS_6:
-			ucRateOffset += SKU_VHT_RATE_M56;
-			break;
-
-		case MCS_7:
-			ucRateOffset += SKU_VHT_RATE_M7;
-			break;
-
-		case MCS_8:
-			ucRateOffset += SKU_VHT_RATE_M8;
-			break;
-
-		case MCS_9:
-			ucRateOffset += SKU_VHT_RATE_M9;
-			break;
-
-		default:
-			break;
-		}
-
-		break;
-	}
-
-	/* Update Power offset by look up Tx Power Compensation Table */
-	cPowerOffset = (fgSE) ? (pAd->CommonCfg.cTxPowerCompBackup[ucRateOffset][ucNSS - 1])
-				: (pAd->CommonCfg.cTxPowerCompBackup[ucRateOffset][3]);
-
-	/* Debug log for SKU Power offset to compensate */
-	MTWF_DBG(NULL, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_INFO,
-		KBLU "ucBW: %d, ucPhymode: %d, ucMCS: %d, ucNss: %d, fgSPE: %d !!!\n"
-		KNRM, ucBW, ucPhymode, ucMCS,
-		ucNss, fgSE);
-	MTWF_DBG(NULL, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_INFO,
-		KBLU "cPowerOffset: 0x%x (%d) !!!\n"
-		KNRM, cPowerOffset, cPowerOffset);
-
-#ifdef CONFIG_ATE
-	/* Check if Single SKU is disabled */
-	if (!ATECtrl->tx_pwr_sku_en)
-		cPowerOffset = 0;
-#endif
-	return cPowerOffset;
 }
 
 VOID MtPwrLimitTblChProc(RTMP_ADAPTER *pAd, UINT8 u1BandIdx, UINT8 u1ChannelBand, UINT8 u1ControlChannel, UINT8 u1CentralChannel)
@@ -668,14 +261,65 @@ VOID MtPwrLimitTblChProc(RTMP_ADAPTER *pAd, UINT8 u1BandIdx, UINT8 u1ChannelBand
 	}
 }
 
+struct pwr_table_list *MergeBothSingleSkuAndPusSkuTbl(struct _RTMP_ADAPTER *pAd,
+	struct pwr_table_list *pTbl,
+	struct pwr_table_list *pPsuTbl)
+{
+	UINT32 i = 0, offset = 0;
+	UINT32 bwType[BW_TYPE_NUM] = {SKU_1_EHT484_IDX, SKU_1_EHT996_IDX,
+					SKU_1_EHT996X2_IDX, SKU_1_EHT996X4_IDX};
+	UINT32 band_idx = hc_get_hw_band_idx(pAd);
+
+	if (band_idx >= MAX_BAND_NUM) {
+		MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
+					"wrong band idx:%d\n", band_idx);
+		return NULL;
+	}
+
+	/* Regulation sku and PSU sku merged */
+	gMergedTbl[band_idx].chBand = pTbl->chBand;
+	gMergedTbl[band_idx].channel = pTbl->channel;
+
+	os_fill_mem(gMergedTbl[band_idx].pwrLimit, BACKOFF_PARAM_NUM_V1, 126);
+
+	if (pAd->CommonCfg.SKUenable && pAd->CommonCfg.PsuSkuEnable) {
+		for (i = 0; i < SINGLE_SKU_PARAM_NUM_V1; i++) {
+			gMergedTbl[band_idx].pwrLimit[i] =
+				min(pTbl->pwrLimit[i], pPsuTbl->pwrLimit[i]);
+		}
+	} else if (pAd->CommonCfg.PsuSkuEnable) {
+		memmove(&gMergedTbl[band_idx], pPsuTbl, sizeof(struct pwr_table_list));
+	} else if (pAd->CommonCfg.SKUenable) {
+		memmove(&gMergedTbl[band_idx], pTbl, sizeof(struct pwr_table_list));
+	}
+
+	/* LgOfdmDup */
+	gLgOfdmDupTbl[band_idx].chBand = pTbl->chBand;
+	gLgOfdmDupTbl[band_idx].channel = pTbl->channel;
+
+	os_fill_mem(&gLgOfdmDupTbl[band_idx].pwrLimit[0], BACKOFF_PARAM_NUM_V1, 126);
+
+	for (i = 0; i < BW_TYPE_NUM; i++) {
+		gLgOfdmDupTbl[band_idx].pwrLimit[offset] = gMergedTbl[band_idx].pwrLimit[bwType[i]];
+		offset += 1;
+
+		memmove(&gLgOfdmDupTbl[band_idx].pwrLimit[offset],
+				&gMergedTbl[band_idx].pwrLimit[bwType[i]], SINGLE_SKU_TABLE_OFDM_LENGTH - 1);
+
+		offset += (SINGLE_SKU_TABLE_OFDM_LENGTH - 1);
+	}
+
+	return &gMergedTbl[band_idx];
+}
+
 NDIS_STATUS MtPwrFillLimitParam(RTMP_ADAPTER *pAd, UINT8 ChBand, UINT8 u1ControlChannel,
 				UINT8 u1CentralChannel, VOID *pi1PwrLimitParam, UINT8 u1Type)
 {
-	UINT8 u1ChListIdx;
+	UINT32 u1ChListIdx;
 	UINT8 u1PwrLimitChannel;
-	UINT8 rowNum = 0;
-	UINT8 sku_tbl_idx = 0;
-	struct pwr_table_list *pTbl = NULL;
+	UINT32 rowNum = 0;
+	UINT8 sku_tbl_idx = 0, psu_sku_tbl_idx = 0;
+	struct pwr_table_list *pTbl = NULL, *pPsuTbl = NULL, *pMegerdTbl = NULL;
 #if defined(CONFIG_6G_SUPPORT) && defined(CONFIG_6G_AFC_SUPPORT) && defined(DOT11_HE_AX)
 	UINT16 u2ParamIdx = 0, u2TblTypeLengh = 0;
 	INT8 i1PwrValue = 0;
@@ -684,15 +328,26 @@ NDIS_STATUS MtPwrFillLimitParam(RTMP_ADAPTER *pAd, UINT8 ChBand, UINT8 u1Control
 	UINT8 PsdLimit = CheckPSDLimitType(pAd);
 	UINT16 sku_1_update_idx, sku_2_bf_off_update_idx, sku_2_bf_on_update_idx;
 	UINT8 mcs_idx, bo_idx;
+	UINT32 band_idx = hc_get_hw_band_idx(pAd);
 
 	/* sanity check for null pointer */
 	if (!pi1PwrLimitParam)
 		goto error0;
 
-	/* query sku table index */
-	chip_get_sku_tbl_idx(pAd, &sku_tbl_idx);
-	if (sku_tbl_idx >= TABLE_SIZE)
+	if (band_idx >= MAX_BAND_NUM) {
+		MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
+				"wrong band idx:%d\n", band_idx);
 		goto error1;
+	}
+
+	/* query sku table index */
+	chip_get_sku_tbl_idx(pAd, &sku_tbl_idx, &psu_sku_tbl_idx);
+	if (sku_tbl_idx >= MAX_SKU_TABLE_NUM)
+		goto error1;
+
+	if (psu_sku_tbl_idx >= MAX_SKU_TABLE_NUM)
+		goto error1;
+
 
 #if defined(CONFIG_6G_SUPPORT) && defined(CONFIG_6G_AFC_SUPPORT) && defined(DOT11_HE_AX)
 		if (pAd->afc_ctrl.AfcStateMachine.CurrState == AFC_RUN) {
@@ -706,11 +361,16 @@ NDIS_STATUS MtPwrFillLimitParam(RTMP_ADAPTER *pAd, UINT8 ChBand, UINT8 u1Control
 	switch (u1Type) {
 		case POWER_LIMIT_TABLE_TYPE_SKU:
 			pTbl = pcptrSkuTbl[sku_tbl_idx];
+			pPsuTbl = pcptrSkuTbl[psu_sku_tbl_idx];
 			rowNum = ARRAY_SIZE(Sku_01);
 			break;
 		case POWER_LIMIT_TABLE_TYPE_BACKOFF:
 			pTbl = pcptrBackoffTbl[sku_tbl_idx];
 			rowNum = ARRAY_SIZE(Backoff_01);
+			break;
+		case POWER_LIMIT_TABLE_TYPE_LG_OFDM_DUP:
+			pTbl = &gLgOfdmDupTbl[band_idx];
+			rowNum = 1;
 			break;
 		default:
 			rowNum = 0;
@@ -724,19 +384,29 @@ NDIS_STATUS MtPwrFillLimitParam(RTMP_ADAPTER *pAd, UINT8 ChBand, UINT8 u1Control
 
 	/* search for specific channel */
 	for (u1ChListIdx = 0; u1ChListIdx < rowNum; u1ChListIdx++) {
-		MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_INFO,
-			"u1Pwrch:%u cntch:%u cench:%u chband:%u lisIdx:%u tblband:%u tblcha:%u\n",
-			u1PwrLimitChannel
-			, u1ControlChannel, u1CentralChannel, ChBand, u1ChListIdx, pTbl[u1ChListIdx].chBand, pTbl[u1ChListIdx].channel);
 		/* check Channel Band and Channel */
 		if ((ChBand == pTbl[u1ChListIdx].chBand) && (u1PwrLimitChannel == pTbl[u1ChListIdx].channel)) {
 
 			if (u1Type == POWER_LIMIT_TABLE_TYPE_SKU) {
-				memmove(pi1PwrLimitParam, pTbl[u1ChListIdx].pwrLimit,
-					SINGLE_SKU_PARAM_NUM_V1);
+				/* MTWF_PRINT(
+					"\033[1;33mSingle_SKU, Channel: %d Ch_Band: %d\033[0m\n",
+					u1PwrLimitChannel, ChBand); */
+				pMegerdTbl = MergeBothSingleSkuAndPusSkuTbl(pAd, &pTbl[u1ChListIdx], &pPsuTbl[u1ChListIdx]);
+
+				memmove(pi1PwrLimitParam, pMegerdTbl->pwrLimit, SINGLE_SKU_PARAM_NUM_V1);
+				/* MtShowFWSingleSkuTable(pAd, pMegerdTbl->pwrLimit,
+					BACKOFF_PARAM_NUM_V1); */
 			} else if (u1Type == POWER_LIMIT_TABLE_TYPE_BACKOFF) {
 				memmove(pi1PwrLimitParam, pcptrBackoffTbl[sku_tbl_idx][u1ChListIdx].pwrLimit,
 					BACKOFF_PARAM_NUM_V1);
+			} else if (u1Type == POWER_LIMIT_TABLE_TYPE_LG_OFDM_DUP) {
+				/* MTWF_PRINT(
+					"\033[1;33mLG_OFDM_DUP Channel: %d Ch_Band: %d\033[0m\n",
+					u1PwrLimitChannel, ChBand); */
+				memmove(pi1PwrLimitParam, pTbl->pwrLimit, LG_OFDM_DUP_PARAM_NUM_V1);
+				/* EventTxPowerLegacyOfdmDupShowInfo(pAd,
+					pTbl->pwrLimit - 4,
+					LG_OFDM_DUP_PARAM_NUM_V1); */
 			}
 
 			/* stop channel list search loop */
@@ -912,6 +582,14 @@ NDIS_STATUS RTMPSetBackOffParam(RTMP_ADAPTER *pAd)
 	return ret;
 }
 
+NDIS_STATUS RTMPSetLgOfdmDupParam(RTMP_ADAPTER *pAd)
+{
+	NDIS_STATUS ret;
+
+	ret = MtPwrLimitLoadParamHandle(pAd, POWER_LIMIT_TABLE_TYPE_LG_OFDM_DUP);
+	return ret;
+}
+
 NDIS_STATUS RTMPResetSkuParam(RTMP_ADAPTER *pAd)
 {
 	NDIS_STATUS ret = NDIS_STATUS_SUCCESS;
@@ -925,6 +603,14 @@ NDIS_STATUS RTMPResetBackOffParam(RTMP_ADAPTER *pAd)
 	NDIS_STATUS ret = NDIS_STATUS_SUCCESS;
 
 	ret = MtPwrLimitUnloadParamHandle(pAd, POWER_LIMIT_TABLE_TYPE_BACKOFF);
+	return ret;
+}
+
+NDIS_STATUS RTMPResetLgOfdmDupParam(RTMP_ADAPTER *pAd)
+{
+	NDIS_STATUS ret = NDIS_STATUS_SUCCESS;
+
+	ret = MtPwrLimitUnloadParamHandle(pAd, POWER_LIMIT_TABLE_TYPE_LG_OFDM_DUP);
 	return ret;
 }
 
@@ -968,6 +654,219 @@ VOID InitSkuRateDiffTable(
 		pAd->SingleSkuRatePwrDiff[i * 2 + 1] = Pwr - BasePwr;
 	}
 }
+
+
+NDIS_STATUS MtShowFWSingleSkuTable(RTMP_ADAPTER *pAd, INT8 *data, UINT16 length)
+{
+	UINT32 i = 0, j = 0, offset = 0;
+
+	MTWF_PRINT("==========================================================================\n");
+	MTWF_PRINT("                     Single Sku Info from FW site\n");
+	MTWF_PRINT("==========================================================================\n");
+
+	for (i = 0; i < SINGLE_SKU_TABLE_TYPE_NUM; i++) {
+		MTWF_PRINT("%s: ", SkuParseTypeName[i]);
+		for (j = 0; j < powerLimitDataRowNum[i]; j++)
+			MTWF_PRINT("%d ", data[j + offset]);
+
+		MTWF_PRINT("\n");
+		offset = offset + (powerLimitDataRowNum[i]);
+	}
+
+	MTWF_PRINT("-----------------------------------------------------------------\n");
+	return NDIS_STATUS_SUCCESS;
+}
+
+BOOLEAN GetTxPowerforACS(
+	IN struct _RTMP_ADAPTER *pAd)
+{
+	struct pwr_table_list *pTbl = NULL;
+	UINT8 sku_tbl_idx = 0, u1ParamIdx = 0, psu_sku_tbl_idx;
+	UINT32 i, rowNum = 0;
+	UINT32 ChannelIdx;
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = NULL;
+
+	if (!HcGetAutoChCtrl(pAd)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChCtrl = NULL!!!!\n");
+		return FALSE;
+	}
+	pAutoChSelCtrl = &HcGetAutoChCtrl(pAd)->AutoChSelCtrl;
+	if (pAutoChSelCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChSelCtrl = NULL!!!!\n");
+		return FALSE;
+	}
+
+	/* query sku table index */
+	chip_get_sku_tbl_idx(pAd, &sku_tbl_idx, &psu_sku_tbl_idx);
+	if (sku_tbl_idx >= MAX_SKU_TABLE_NUM)
+		return FALSE;
+#if defined(CONFIG_6G_SUPPORT) && defined(CONFIG_6G_AFC_SUPPORT) && defined(DOT11_HE_AX)
+		if (pAd->afc_ctrl.AfcStateMachine.CurrState == AFC_RUN) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"Device is standard power\n");
+
+			sku_tbl_idx = AFC_STD_PWR_SKUTABLE_IDX;
+		}
+#endif /*CONFIG_6G_SUPPORT &&*/
+	pTbl = pcptrSkuTbl[sku_tbl_idx];
+	rowNum = ARRAY_SIZE(Sku_01);
+	if (pTbl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_ERROR,
+				"pAutoChSelCtrl = NULL!!!!\n");
+		return FALSE;
+	}
+
+	/*assign the TxPower from sku table to AutoChSelChList (mcs11)*/
+	u1ParamIdx += SINGLE_SKU_TABLE_CCK_LENGTH +
+				SINGLE_SKU_TABLE_OFDM_LENGTH - 1;
+	for (i = 0; i < rowNum; i++) {
+
+		for (ChannelIdx = 0; ChannelIdx < pAutoChSelCtrl->ChListNum; ChannelIdx++) {
+			if (pTbl[i].channel ==
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel) {
+
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].TxPower
+				= pTbl[i].pwrLimit[u1ParamIdx] / 2;
+
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
+				"ch %d Txpower is %d\n",
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].Channel,
+				pAutoChSelCtrl->AutoChSelChList[ChannelIdx].TxPower);
+				break;
+			}
+		}
+	}
+	return TRUE;
+}
 #endif /* SINGLE_SKU_V2 */
+#ifdef REPORT_CH_TXPWR_SUPPORT
+static inline BOOLEAN IsChannelPresent(
+		IN PRTMP_ADAPTER pAd,
+		IN UCHAR channel,
+		IN CHANNEL_CTRL * pChCtrl)
+{
+	INT i;
 
+	for (i = 0; i < pChCtrl->ChListNum; i++) {
+		if (pChCtrl->ChList[i].Channel == channel)
+			return TRUE;
+	}
 
+	return FALSE;
+}
+
+static inline void parse_pwr_info(
+		IN PRTMP_ADAPTER pAd,
+		IN struct pwr_table_list *pTbl,
+		IN struct pwr_table_list *pPsuTbl,
+		IN UINT8 idx,
+		IN UINT8 u1Type,
+		IN struct _wdev_tx_power_limit *txpwrinfo)
+{
+	UINT8 u1ColIdx, u1ParamType;
+	UINT32 u1ParamIdx;
+	INT8 pwr20 = 0, pwr40 = 0, pwr80 = 0, pwr160 = 0, pwr320 = 0, pwr = 0;
+	UINT8 u1TypeParseNum[TABLE_PARSE_TYPE_NUM] = {SINGLE_SKU_TABLE_TYPE_NUM, BF_BACKOFF_TYPE_NUM};
+
+	txpwrinfo->tx_pwr[txpwrinfo->ch_num].channel =   pTbl[idx].channel;
+
+	for (u1ParamType = 0, u1ParamIdx = 0; u1ParamType < u1TypeParseNum[u1Type]; u1ParamType++) {
+		for (u1ColIdx = 0; u1ColIdx < powerLimitDataRowNum[u1ParamType]; u1ColIdx++, u1ParamIdx++) {
+			if (u1ColIdx == 0) { //Lowert data rate imdex
+				if ((pAd->CommonCfg.PsuSkuEnable && pAd->CommonCfg.SKUenable) &&
+					(pTbl[idx].pwrLimit[u1ParamIdx] > pPsuTbl[idx].pwrLimit[u1ParamIdx]))
+					pwr = min(pTbl[idx].pwrLimit[u1ParamIdx],
+						pPsuTbl[idx].pwrLimit[u1ParamIdx]);
+				else
+					pwr = (pTbl[idx].pwrLimit[u1ParamIdx] == 126) ? 0 : pTbl[idx].pwrLimit[u1ParamIdx];
+
+				if ((u1ParamType == 2 || u1ParamType == 4 || u1ParamType == 11 || u1ParamType == 18)
+						&& (pwr20 < pwr))
+					pwr20 = pwr;
+				else if ((u1ParamType == 3 || u1ParamType == 5 || u1ParamType == 12 || u1ParamType == 19)
+						&& (pwr40 < pwr))
+					pwr40 = pwr;
+				else if ((u1ParamType == 6 || u1ParamType == 13 || u1ParamType == 20)
+						&& (pwr80 < pwr))
+					pwr80 = pwr;
+				else if ((u1ParamType == 7 || u1ParamType == 14 || u1ParamType == 21)
+						&& (pwr160 < pwr))
+					pwr160 = pwr;
+				else if (u1ParamType == 22 && (pwr320 < pwr))
+					pwr320 = pwr;
+			}
+		}
+	}
+
+	txpwrinfo->tx_pwr[txpwrinfo->ch_num].pwrlimit[0] = pwr20;
+	txpwrinfo->tx_pwr[txpwrinfo->ch_num].pwrlimit[1] = pwr40;
+	txpwrinfo->tx_pwr[txpwrinfo->ch_num].pwrlimit[2] = pwr80;
+	txpwrinfo->tx_pwr[txpwrinfo->ch_num].pwrlimit[3] = pwr160;
+	txpwrinfo->tx_pwr[txpwrinfo->ch_num].pwrlimit[4] = pwr320;
+	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
+			"ch_num:%d ch:%d pwr:%d/%d/%d/%d/%d\n", txpwrinfo->ch_num,
+			txpwrinfo->tx_pwr[txpwrinfo->ch_num].channel, pwr20, pwr40,
+			pwr80, pwr160, pwr320);
+	txpwrinfo->ch_num += 1;
+}
+
+NDIS_STATUS MtGetMaxTxPwrLimit(RTMP_ADAPTER *pAd, UINT8 band_idx, struct _wdev_tx_power_limit *txpwrinfo, UINT8 u1Type)
+{
+	CHANNEL_CTRL *pChCtrl = NULL;
+	struct pwr_table_list *pTbl = NULL, *pPsuTbl = NULL;
+	UINT8 sku_tbl_idx = 0;
+	UINT8 psu_sku_tbl_idx = 0;
+	UINT32 rowNum = 0, i = 0;
+	BOOLEAN ChPresent = FALSE;
+
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+
+	if (!txpwrinfo)
+		goto error0;
+
+	chip_get_sku_tbl_idx(pAd, &sku_tbl_idx, &psu_sku_tbl_idx);
+	if (sku_tbl_idx >= MAX_SKU_TABLE_NUM)
+		goto error1;
+
+#if defined(CONFIG_6G_SUPPORT) && defined(CONFIG_6G_AFC_SUPPORT) && defined(DOT11_HE_AX)
+	if (pAd->afc_ctrl.AfcStateMachine.CurrState == AFC_RUN) {
+		MTWF_PRINT("Device is standard power\n");
+
+		sku_tbl_idx = AFC_STD_PWR_SKUTABLE_IDX;
+	}
+#endif /*CONFIG_6G_SUPPORT &&*/
+	if (u1Type == POWER_LIMIT_TABLE_TYPE_SKU) {
+		pTbl = pcptrSkuTbl[sku_tbl_idx];
+		pPsuTbl = pcptrSkuTbl[psu_sku_tbl_idx];
+		rowNum = ARRAY_SIZE(Sku_01);
+		if (pAd->CommonCfg.PsuSkuEnable == 1 && pAd->CommonCfg.SKUenable == 0)
+			pTbl = pcptrSkuTbl[psu_sku_tbl_idx];
+
+	} else if (u1Type == POWER_LIMIT_TABLE_TYPE_BACKOFF) {
+		pTbl = pcptrBackoffTbl[sku_tbl_idx];
+		rowNum = ARRAY_SIZE(Backoff_01);
+	}
+
+	txpwrinfo->ch_num = 0;
+
+	for (i = 0; i < rowNum; i++) {
+		/* search for specific channel */
+		ChPresent = IsChannelPresent(pAd,  pTbl[i].channel, pChCtrl);
+		if ((band_idx == pTbl[i].chBand) && ChPresent)
+			parse_pwr_info(pAd, pTbl, pPsuTbl, i, u1Type, txpwrinfo);
+	}
+	return NDIS_STATUS_SUCCESS;
+
+error0:
+	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
+			"null pointer for buffer to update power limit table !!\n");
+	return NDIS_STATUS_FAILURE;
+
+error1:
+	MTWF_DBG(pAd, DBG_CAT_POWER, CATPOWER_SKU, DBG_LVL_ERROR,
+			"null pointer for parameter related to fill power limit table proc !!\n");
+	return NDIS_STATUS_FAILURE;
+}
+#endif

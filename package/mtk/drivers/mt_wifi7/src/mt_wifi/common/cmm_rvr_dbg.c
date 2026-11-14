@@ -825,18 +825,14 @@ INT printWcid (RTMP_ADAPTER *pAd, RTMP_STRING *msg)
 		lastRxRate = pEntry->LastRxRate;
 		lastTxRate = pEntry->LastTxRate;
 
-		if (IS_HIF_TYPE(pAd, HIF_MT)) {
-			lastTxRate = RateHTTxToPhyRateFormat(lastTxRate);
-			lastRxRate = RateHTTxToPhyRateFormat(lastRxRate);
-		}
+		lastTxRate = RateHTTxToPhyRateFormat(lastTxRate);
+		lastRxRate = RateHTTxToPhyRateFormat(lastRxRate);
 
 		if (cap->fgRateAdaptFWOffload == TRUE && pEntry->bAutoTxRateSwitch == TRUE)
 			lastTxRate = GetTxRatePerSta(pAd, pEntry->wcid);
 
-		if (IS_HIF_TYPE(pAd, HIF_MT)) {
-			StatRateToString(pAd, msg, 0, lastTxRate);
-			StatRateToString(pAd, msg, 1, lastRxRate);
-		}
+		StatRateToString(pAd, msg, 0, lastTxRate);
+		StatRateToString(pAd, msg, 1, lastRxRate);
 	}
 	return TRUE;
 }
@@ -872,31 +868,18 @@ INT printMacCounter (RTMP_ADAPTER *pAd, RTMP_STRING *msg)
 		return FALSE;
 	}
 
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		txper = txCount == 0 ? 0 : 1000*(pAd->WlanCounters.FailedCount.u.LowPart)/(pAd->WlanCounters.FailedCount.u.LowPart+txCount);
-		tmp = MSG_LEN - strlen(msg);
-		ret = snprintf(msg + strlen(msg), tmp, "%-32s= %ld PER=%ld.%1ld%%\n",
-			"Tx fail count ",
-			(ULONG)pAd->WlanCounters.FailedCount.u.LowPart,
-			txper/10, txper % 10);
-		if (os_snprintf_error(tmp, ret)) {
-			MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_RVR, DBG_LVL_ERROR,
-				"snprintf error!\n");
-			return FALSE;
-		}
-	} else {
-		txper = txCount == 0 ? 0 : 1000*(pAd->WlanCounters.RetryCount.u.LowPart+pAd->WlanCounters.FailedCount.u.LowPart)/(pAd->WlanCounters.RetryCount.u.LowPart+pAd->WlanCounters.FailedCount.u.LowPart+txCount);
-		tmp = MSG_LEN - strlen(msg);
-		ret = snprintf(msg + strlen(msg), tmp, "%-32s= %ld, PER=%ld.%1ld%%\n",
-			"Tx retry count ",
-			(ULONG)pAd->WlanCounters.RetryCount.u.LowPart,
-			txper/10, txper % 10);
-		if (os_snprintf_error(tmp, ret)) {
-			MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_RVR, DBG_LVL_ERROR,
-				"snprintf error!\n");
-			return FALSE;
-		}
+	txper = txCount == 0 ? 0 : 1000*(pAd->WlanCounters.FailedCount.u.LowPart)/(pAd->WlanCounters.FailedCount.u.LowPart+txCount);
+	tmp = MSG_LEN - strlen(msg);
+	ret = snprintf(msg + strlen(msg), tmp, "%-32s= %ld PER=%ld.%1ld%%\n",
+		"Tx fail count ",
+		(ULONG)pAd->WlanCounters.FailedCount.u.LowPart,
+		txper/10, txper % 10);
+	if (os_snprintf_error(tmp, ret)) {
+		MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_RVR, DBG_LVL_ERROR,
+			"snprintf error!\n");
+		return FALSE;
 	}
+
 	/*BF */
 	tmp = MSG_LEN - strlen(msg);
 	ret = snprintf(msg + strlen(msg), tmp, "%-32s= %x %x\n",

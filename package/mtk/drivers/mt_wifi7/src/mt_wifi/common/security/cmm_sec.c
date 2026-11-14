@@ -259,134 +259,147 @@ VOID SetWdevAuthMode(
 	IN RTMP_STRING * arg)
 {
 	UINT32 AKMMap = 0;
+	RTMP_STRING *token;
+
 
 	CLEAR_SEC_AKM(AKMMap);
 #ifdef CONFIG_HOTSPOT_R3
 	pSecConfig->bIsWPA2EntOSEN = FALSE;
 #endif
 
-	if (rtstrcasecmp(arg, "OPEN") == TRUE)
-		SET_AKM_OPEN(AKMMap);
-	else if (rtstrcasecmp(arg, "SHARED") == TRUE)
-		SET_AKM_SHARED(AKMMap);
-	else if (rtstrcasecmp(arg, "WEPAUTO") == TRUE) {
-		SET_AKM_OPEN(AKMMap);
-		SET_AKM_AUTOSWITCH(AKMMap);
-	} else if (rtstrcasecmp(arg, "WPA") == TRUE)
-		SET_AKM_WPA1(AKMMap);
-	else if (rtstrcasecmp(arg, "WPAPSK") == TRUE)
-		SET_AKM_WPA1PSK(AKMMap);
-	else if (rtstrcasecmp(arg, "WPANONE") == TRUE)
-		SET_AKM_WPANONE(AKMMap);
-	else if (rtstrcasecmp(arg, "WPA2") == TRUE)
-		SET_AKM_WPA2(AKMMap);
-	else if (rtstrcasecmp(arg, "WPA2MIX") == TRUE) {
-		SET_AKM_WPA2(AKMMap);
-		SET_AKM_WPA2_SHA256(AKMMap);
-	} else if (rtstrcasecmp(arg, "WPA2PSK") == TRUE)
-		SET_AKM_WPA2PSK(AKMMap);
-	else if (rtstrcasecmp(arg, "WPA3") == TRUE) {
-		/* WPA3 code flow is same as WPA2, the usage of SEC_AKM_WPA3 is to force pmf on */
-		SET_AKM_WPA2(AKMMap);
-		SET_AKM_WPA3(AKMMap);
-	}
-#ifdef DOT11_SUITEB_SUPPORT
-	else if (rtstrcasecmp(arg, "WPA3-192") == TRUE)
-		SET_AKM_WPA3_192BIT(AKMMap);
-#endif
-#if defined(DOT11_SAE_SUPPORT) || defined(SUPP_SAE_SUPPORT)
-	else if (rtstrcasecmp(arg, "WPA3PSK") == TRUE)
-		SET_AKM_SAE_SHA256(AKMMap);
-	else if (rtstrcasecmp(arg, "WPA3PSK_EXT") == TRUE) {
-		SET_AKM_SAE_EXT(AKMMap);
-	} else if (rtstrcasecmp(arg, "WPA2PSKWPA3PSK") == TRUE) {
-		SET_AKM_SAE_SHA256(AKMMap);
-		SET_AKM_WPA2PSK(AKMMap);
-	} else if (rtstrcasecmp(arg, "WPA2PSKMIXWPA3PSK") == TRUE) {
-		SET_AKM_SAE_SHA256(AKMMap);
-		SET_AKM_WPA2PSK(AKMMap);
-		SET_AKM_WPA2PSK_SHA256(AKMMap);
-	}
-#endif /* DOT11_SAE_SUPPORT */
-	else if (rtstrcasecmp(arg, "WPA1WPA2") == TRUE) {
-		SET_AKM_WPA1(AKMMap);
-		SET_AKM_WPA2(AKMMap);
-	} else if (rtstrcasecmp(arg, "WPAPSKWPA2PSK") == TRUE) {
-		SET_AKM_WPA1PSK(AKMMap);
-		SET_AKM_WPA2PSK(AKMMap);
-	} else if ((rtstrcasecmp(arg, "WPA_AES_WPA2_TKIPAES") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_AES_WPA2_TKIP") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_TKIP_WPA2_AES") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_TKIP_WPA2_TKIPAES") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_TKIPAES_WPA2_AES") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_TKIPAES_WPA2_TKIPAES") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_TKIPAES_WPA2_TKIP") == TRUE)) {
-		SET_AKM_WPA1PSK(AKMMap);
-		SET_AKM_WPA2PSK(AKMMap);
-	} else if (rtstrcasecmp(arg, "OWE") == TRUE) {
-		SET_AKM_OWE(AKMMap);
-	}
-#ifdef OCE_FILS_SUPPORT
-	else if (rtstrcasecmp(arg, "FILS_SHA256") == TRUE) {
-		SET_AKM_WPA2(AKMMap);
-		SET_AKM_FILS_SHA256(AKMMap);
-	} else if (rtstrcasecmp(arg, "FILS_SHA384") == TRUE) {
-		SET_AKM_WPA2(AKMMap);
-		SET_AKM_FILS_SHA384(AKMMap);
-	}
-#endif /* OCE_FILS_SUPPORT */
-	else if (rtstrcasecmp(arg, "DPP") == TRUE) {
-		SET_AKM_DPP(AKMMap);
-	} else if (rtstrcasecmp(arg, "DPPWPA2PSK") == TRUE) {
-		SET_AKM_DPP(AKMMap);
-		SET_AKM_WPA2PSK(AKMMap);
-	} else if (rtstrcasecmp(arg, "DPPWPA3PSK") == TRUE) {
-		SET_AKM_DPP(AKMMap);
-		SET_AKM_SAE_SHA256(AKMMap);
-	} else if (rtstrcasecmp(arg, "DPPWPA3PSKWPA2PSK") == TRUE) {
-		SET_AKM_DPP(AKMMap);
-		SET_AKM_SAE_SHA256(AKMMap);
-		SET_AKM_WPA2PSK(AKMMap);
-#ifdef MAP_R6
-	} else if (rtstrcasecmp(arg, "SAE-EXTDPPWPA3PSKWPA2PSK") == TRUE) {
-		SET_AKM_DPP(AKMMap);
-		SET_AKM_SAE_SHA256(AKMMap);
-		SET_AKM_WPA2PSK(AKMMap);
-		SET_AKM_SAE_EXT(AKMMap);
-	} else if (rtstrcasecmp(arg, "SAE-EXTDPPWPA2PSK") == TRUE) {
-		SET_AKM_DPP(AKMMap);
-		SET_AKM_WPA2PSK(AKMMap);
-		SET_AKM_SAE_EXT(AKMMap);
-	} else if (rtstrcasecmp(arg, "SAE-EXTDPPWPA3PSK") == TRUE) {
-		SET_AKM_DPP(AKMMap);
-		SET_AKM_SAE_SHA256(AKMMap);
-		SET_AKM_SAE_EXT(AKMMap);
-	} else if (rtstrcasecmp(arg, "SAE-EXTWPA2PSK") == TRUE) {
-		SET_AKM_DPP(AKMMap);
-		SET_AKM_WPA2PSK(AKMMap);
-	} else if (rtstrcasecmp(arg, "SAE-EXTWPA3PSK") == TRUE) {
-		SET_AKM_SAE_SHA256(AKMMap);
-		SET_AKM_SAE_EXT(AKMMap);
-	} else if (rtstrcasecmp(arg, "SAE-EXTDPP") == TRUE) {
-		SET_AKM_DPP(AKMMap);
-		SET_AKM_SAE_EXT(AKMMap);
-	} else if (rtstrcasecmp(arg, "SAE-EXT") == TRUE) {
-		SET_AKM_SAE_EXT(AKMMap);
-		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_DEBUG, "Only AKM24 Supported\n");
-#endif
-	}
-
-#ifdef CONFIG_HOTSPOT_R3
-	else if (rtstrcasecmp(arg, "WPA2-Ent-OSEN") == TRUE) {
-		pSecConfig->bIsWPA2EntOSEN = TRUE;
-		SET_AKM_WPA2(AKMMap);
-		SET_AKM_OSEN(AKMMap);
-	}
-#endif
-	else {
-		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
-			"Not support (AuthMode=%s, len=%d)\n",
-				 arg, (int) strlen(arg));
+	token = rstrtok(arg, ",");
+	while (token) {
+		if (rtstrcasecmp(token, "OPEN") == TRUE)
+			SET_AKM_OPEN(AKMMap);
+		else if (rtstrcasecmp(token, "SHARED") == TRUE)
+			SET_AKM_SHARED(AKMMap);
+		else if (rtstrcasecmp(token, "WEPAUTO") == TRUE) {
+			SET_AKM_OPEN(AKMMap);
+			SET_AKM_AUTOSWITCH(AKMMap);
+		} else if (rtstrcasecmp(token, "WPA") == TRUE)
+			SET_AKM_WPA1(AKMMap);
+		else if (rtstrcasecmp(token, "WPAPSK") == TRUE)
+			SET_AKM_WPA1PSK(AKMMap);
+		else if (rtstrcasecmp(token, "WPANONE") == TRUE)
+			SET_AKM_WPANONE(AKMMap);
+		else if (rtstrcasecmp(token, "WPA2") == TRUE)
+			SET_AKM_WPA2(AKMMap);
+		else if (rtstrcasecmp(token, "WPA2MIX") == TRUE) {
+			SET_AKM_WPA2(AKMMap);
+			SET_AKM_WPA2_SHA256(AKMMap);
+		} else if (rtstrcasecmp(token, "WPA2PSK") == TRUE)
+			SET_AKM_WPA2PSK(AKMMap);
+		else if (rtstrcasecmp(token, "WPA2PSKMIX") == TRUE) {
+			SET_AKM_WPA2PSK(AKMMap);
+			SET_AKM_WPA2PSK_SHA256(AKMMap);
+		} else if (rtstrcasecmp(token, "WPA3") == TRUE) {
+			/* WPA3 code flow is same as WPA2, */
+			/* the usage of SEC_AKM_WPA3 is to force pmf on */
+			SET_AKM_WPA2(AKMMap);
+			SET_AKM_WPA3(AKMMap);
+		}
+	#ifdef DOT11_SUITEB_SUPPORT
+		else if (rtstrcasecmp(token, "WPA3-192") == TRUE)
+			SET_AKM_WPA3_192BIT(AKMMap);
+	#endif
+	#if defined(DOT11_SAE_SUPPORT) || defined(SUPP_SAE_SUPPORT)
+		else if (rtstrcasecmp(token, "WPA3PSK") == TRUE) {
+			SET_AKM_SAE_SHA256(AKMMap);
+			SET_AKM_SAE_EXT(AKMMap);
+		} else if (rtstrcasecmp(token, "WPA3PSK_EXT") == TRUE) {
+			SET_AKM_SAE_EXT(AKMMap);
+		} else if (rtstrcasecmp(token, "WPA2PSKWPA3PSK") == TRUE) {
+			SET_AKM_SAE_SHA256(AKMMap);
+			SET_AKM_WPA2PSK(AKMMap);
+			SET_AKM_SAE_EXT(AKMMap);
+		} else if (rtstrcasecmp(token, "WPA2PSKMIXWPA3PSK") == TRUE) {
+			SET_AKM_SAE_SHA256(AKMMap);
+			SET_AKM_WPA2PSK(AKMMap);
+			SET_AKM_WPA2PSK_SHA256(AKMMap);
+			SET_AKM_SAE_EXT(AKMMap);
+		}
+	#endif /* DOT11_SAE_SUPPORT */
+		else if (rtstrcasecmp(token, "WPA1WPA2") == TRUE) {
+			SET_AKM_WPA1(AKMMap);
+			SET_AKM_WPA2(AKMMap);
+		} else if (rtstrcasecmp(token, "WPAPSKWPA2PSK") == TRUE) {
+			SET_AKM_WPA1PSK(AKMMap);
+			SET_AKM_WPA2PSK(AKMMap);
+		} else if ((rtstrcasecmp(token, "WPA_AES_WPA2_TKIPAES") == TRUE)
+				   || (rtstrcasecmp(token, "WPA_AES_WPA2_TKIP") == TRUE)
+				   || (rtstrcasecmp(token, "WPA_TKIP_WPA2_AES") == TRUE)
+				   || (rtstrcasecmp(token, "WPA_TKIP_WPA2_TKIPAES") == TRUE)
+				   || (rtstrcasecmp(token, "WPA_TKIPAES_WPA2_AES") == TRUE)
+				   || (rtstrcasecmp(token, "WPA_TKIPAES_WPA2_TKIPAES") == TRUE)
+				   || (rtstrcasecmp(token, "WPA_TKIPAES_WPA2_TKIP") == TRUE)) {
+			SET_AKM_WPA1PSK(AKMMap);
+			SET_AKM_WPA2PSK(AKMMap);
+		} else if (rtstrcasecmp(token, "OWE") == TRUE) {
+			SET_AKM_OWE(AKMMap);
+		}
+	#ifdef OCE_FILS_SUPPORT
+		else if (rtstrcasecmp(token, "FILS_SHA256") == TRUE) {
+			SET_AKM_WPA2(AKMMap);
+			SET_AKM_FILS_SHA256(AKMMap);
+		} else if (rtstrcasecmp(token, "FILS_SHA384") == TRUE) {
+			SET_AKM_WPA2(AKMMap);
+			SET_AKM_FILS_SHA384(AKMMap);
+		}
+	#endif /* OCE_FILS_SUPPORT */
+			else if (rtstrcasecmp(token, "DPP") == TRUE) {
+			SET_AKM_DPP(AKMMap);
+		} else if (rtstrcasecmp(token, "DPPWPA2PSK") == TRUE) {
+			SET_AKM_DPP(AKMMap);
+			SET_AKM_WPA2PSK(AKMMap);
+		} else if (rtstrcasecmp(token, "DPPWPA3PSK") == TRUE) {
+			SET_AKM_DPP(AKMMap);
+			SET_AKM_SAE_SHA256(AKMMap);
+		} else if (rtstrcasecmp(token, "DPPWPA3PSKWPA2PSK") == TRUE) {
+			SET_AKM_DPP(AKMMap);
+			SET_AKM_SAE_SHA256(AKMMap);
+			SET_AKM_WPA2PSK(AKMMap);
+	#ifdef MAP_R6
+		} else if (rtstrcasecmp(token, "SAE-EXTDPPWPA3PSKWPA2PSK") == TRUE) {
+			SET_AKM_DPP(AKMMap);
+			SET_AKM_SAE_SHA256(AKMMap);
+			SET_AKM_WPA2PSK(AKMMap);
+			SET_AKM_SAE_EXT(AKMMap);
+		} else if (rtstrcasecmp(token, "SAE-EXTDPPWPA2PSK") == TRUE) {
+			SET_AKM_DPP(AKMMap);
+			SET_AKM_WPA2PSK(AKMMap);
+			SET_AKM_SAE_EXT(AKMMap);
+		} else if (rtstrcasecmp(token, "SAE-EXTDPPWPA3PSK") == TRUE) {
+			SET_AKM_DPP(AKMMap);
+			SET_AKM_SAE_SHA256(AKMMap);
+			SET_AKM_SAE_EXT(AKMMap);
+		} else if (rtstrcasecmp(token, "SAE-EXTWPA2PSK") == TRUE) {
+			SET_AKM_SAE_EXT(AKMMap);
+			SET_AKM_WPA2PSK(AKMMap);
+		} else if (rtstrcasecmp(token, "SAE-EXTWPA3PSK") == TRUE) {
+			SET_AKM_SAE_SHA256(AKMMap);
+			SET_AKM_SAE_EXT(AKMMap);
+		} else if (rtstrcasecmp(token, "SAE-EXTDPP") == TRUE) {
+			SET_AKM_DPP(AKMMap);
+			SET_AKM_SAE_EXT(AKMMap);
+		} else if (rtstrcasecmp(token, "SAE-EXT") == TRUE) {
+			SET_AKM_SAE_EXT(AKMMap);
+			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_DEBUG,
+				"Only AKM24 Supported\n");
+	#endif
+		}
+	#ifdef CONFIG_HOTSPOT_R3
+		else if (rtstrcasecmp(token, "WPA2-Ent-OSEN") == TRUE) {
+			pSecConfig->bIsWPA2EntOSEN = TRUE;
+			SET_AKM_WPA2(AKMMap);
+			SET_AKM_OSEN(AKMMap);
+		}
+	#endif
+		else {
+			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
+				"Not support (AuthMode=%s, len=%d)\n",
+					 token, (int) strlen(token));
+		}
+		token = rstrtok(NULL, ",");
 	}
 
 	if (AKMMap != 0x0)
@@ -403,39 +416,44 @@ VOID SetWdevEncrypMode(
 	IN RTMP_STRING * arg)
 {
 	UINT Cipher = 0;
+	RTMP_STRING *token;
 
-	if (rtstrcasecmp(arg, "NONE") == TRUE)
-		SET_CIPHER_NONE(Cipher);
-	else if (rtstrcasecmp(arg, "WEP") == TRUE)
-		SET_CIPHER_WEP(Cipher);
-	else if (rtstrcasecmp(arg, "TKIP") == TRUE)
-		SET_CIPHER_TKIP(Cipher);
-	else if ((rtstrcasecmp(arg, "AES") == TRUE) || (rtstrcasecmp(arg, "CCMP128") == TRUE))
-		SET_CIPHER_CCMP128(Cipher);
-	else if (rtstrcasecmp(arg, "CCMP256") == TRUE)
-		SET_CIPHER_CCMP256(Cipher);
-	else if (rtstrcasecmp(arg, "GCMP128") == TRUE)
-		SET_CIPHER_GCMP128(Cipher);
-	else if (rtstrcasecmp(arg, "GCMP256") == TRUE)
-		SET_CIPHER_GCMP256(Cipher);
-	else if ((rtstrcasecmp(arg, "TKIPAES") == TRUE) || (rtstrcasecmp(arg, "TKIPCCMP128") == TRUE)) {
-		SET_CIPHER_TKIP(Cipher);
-		SET_CIPHER_CCMP128(Cipher);
-	} else if ((rtstrcasecmp(arg, "WPA_AES_WPA2_TKIPAES") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_AES_WPA2_TKIP") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_TKIP_WPA2_AES") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_TKIP_WPA2_TKIPAES") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_TKIPAES_WPA2_AES") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_TKIPAES_WPA2_TKIPAES") == TRUE)
-			   || (rtstrcasecmp(arg, "WPA_TKIPAES_WPA2_TKIP") == TRUE)) {
-		SET_CIPHER_TKIP(Cipher);
-		SET_CIPHER_CCMP128(Cipher);
-	}
+	token = rstrtok(arg, ",");
+	while (token) {
+		if (rtstrcasecmp(token, "NONE") == TRUE)
+			SET_CIPHER_NONE(Cipher);
+		else if (rtstrcasecmp(token, "WEP") == TRUE)
+			SET_CIPHER_WEP(Cipher);
+		else if (rtstrcasecmp(token, "TKIP") == TRUE)
+			SET_CIPHER_TKIP(Cipher);
+		else if ((rtstrcasecmp(token, "AES") == TRUE) || (rtstrcasecmp(token, "CCMP128") == TRUE))
+			SET_CIPHER_CCMP128(Cipher);
+		else if (rtstrcasecmp(token, "CCMP256") == TRUE)
+			SET_CIPHER_CCMP256(Cipher);
+		else if (rtstrcasecmp(token, "GCMP128") == TRUE)
+			SET_CIPHER_GCMP128(Cipher);
+		else if (rtstrcasecmp(token, "GCMP256") == TRUE)
+			SET_CIPHER_GCMP256(Cipher);
+		else if ((rtstrcasecmp(token, "TKIPAES") == TRUE) || (rtstrcasecmp(token, "TKIPCCMP128") == TRUE)) {
+			SET_CIPHER_TKIP(Cipher);
+			SET_CIPHER_CCMP128(Cipher);
+		} else if ((rtstrcasecmp(token, "WPA_AES_WPA2_TKIPAES") == TRUE)
+			   || (rtstrcasecmp(token, "WPA_AES_WPA2_TKIP") == TRUE)
+			   || (rtstrcasecmp(token, "WPA_TKIP_WPA2_AES") == TRUE)
+			   || (rtstrcasecmp(token, "WPA_TKIP_WPA2_TKIPAES") == TRUE)
+			   || (rtstrcasecmp(token, "WPA_TKIPAES_WPA2_AES") == TRUE)
+			   || (rtstrcasecmp(token, "WPA_TKIPAES_WPA2_TKIPAES") == TRUE)
+			   || (rtstrcasecmp(token, "WPA_TKIPAES_WPA2_TKIP") == TRUE)) {
+			SET_CIPHER_TKIP(Cipher);
+			SET_CIPHER_CCMP128(Cipher);
+		}
+		else {
+			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
+				"Not support (EncrypType=%s, len=%d)\n",
+				token, (int) strlen(token));
+		}
 
-	else {
-		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
-			"Not support (EncrypType=%s, len=%d)\n",
-			arg, (int) strlen(arg));
+		token = rstrtok(NULL, ",");
 	}
 
 	if (Cipher != 0x0) {
@@ -724,6 +742,8 @@ RTMP_STRING *GetAuthModeStr(
 		return "FT-SAE";
 	else if (IS_AKM_FT_SAE_EXT(authMode))
 		return "FT-SAE-EXT";
+	else if (IS_AKM_SAE_SHA256(authMode) && IS_AKM_SAE_EXT(authMode))
+		return "WPA3PSKWPA3PSK-EXT";
 	else if (IS_AKM_SAE_SHA256(authMode))
 		return "WPA3PSK";
 	else if (IS_AKM_SAE_EXT(authMode))
@@ -1167,20 +1187,21 @@ VOID Dot1xIoctlRadiusData(
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct _SECURITY_CONFIG *pSecConfig = NULL;
 	UCHAR *pPkt;
+	INT if_idx = 0;
 
 	MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_DOT1X, DBG_LVL_INFO, "IF(ra%d)\n", pObj->ioctl_if);
-
-	if (pObj->ioctl_if > pAd->ApCfg.BssidNum) {
+	if_idx = pObj->ioctl_if;
+	if ((if_idx < 0) || (if_idx > pAd->ApCfg.BssidNum)) {
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_DOT1X, DBG_LVL_ERROR,
 			"Invalid MBSSID index(%d)!\n",
-			pObj->ioctl_if);
+			if_idx);
 		return;
 	}
 
 	os_alloc_mem(pAd, (UCHAR **)&pPkt, wrq->u.data.length);
 	if (pPkt) {
 		if (copy_from_user(pPkt, wrq->u.data.pointer, wrq->u.data.length) == 0) {
-			pSecConfig = &pAd->ApCfg.MBSSID[pObj->ioctl_if].wdev.SecConfig;
+			pSecConfig = &pAd->ApCfg.MBSSID[if_idx].wdev.SecConfig;
 
 			if (IS_AKM_1X(pSecConfig->AKMMap)
 					|| (pSecConfig->IEEE8021X == TRUE))
@@ -1434,7 +1455,7 @@ INT Set_ApCli_Trans_Disable_Proc(
 	return FALSE;
 
 	pObj = (POS_COOKIE) pAd->OS_Cookie;
-	if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+	if (pObj->ioctl_if >= pAd->MSTANum) {
 		MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_ERROR,
 			"pObj->ioctl_if is invalid value\n");
 		return FALSE;
@@ -1999,145 +2020,23 @@ UINT parse_rsnxe_ie(
 	}
 
 	if (need_copy) {
+#ifndef APCLI_CFG80211_SUPPORT
 		NdisMoveMemory(sec_cfg->rsnxe_content, rsnxe_ie, rsnxe_ie_len);
+#endif
 		sec_cfg->rsnxe_len = rsnxe_ie_len;
 	} else if (sec_cfg->rsnxe_len == 0) {
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_ERROR,
 				"fail due to sec_cfg->rsnxe_len == 0\n");
 		return MLME_UNSPECIFY_FAIL;
+#ifndef APCLI_CFG80211_SUPPORT
 	} else if (NdisCmpMemory(sec_cfg->rsnxe_content, rsnxe_ie, rsnxe_ie_len) != 0) {
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_ERROR,
 				"rsnxe compare fail\n");
 		return MLME_UNSPECIFY_FAIL;
+#endif
 	}
 #endif
 	return MLME_SUCCESS;
-}
-
-/* not support oct now */
-VOID build_oci_common_field(
-	IN struct _RTMP_ADAPTER *ad,
-	IN struct wifi_dev *wdev,
-	IN UCHAR oct_support,
-	OUT UCHAR *buf,
-	OUT ULONG *buf_len)
-{
-	buf[0] = get_regulatory_class(ad, wdev->channel, wdev->PhyMode, wdev); /* Operating Class */
-	buf[1] = (wpa3_test_ctrl == 12) ? wpa3_test_ctrl2 : wdev->channel; /*wlan_operate_get_prim_ch(wdev)*/ /* Primary Channel Number */
-	buf[2] = wlan_operate_get_cen_ch_2(wdev); /* Frequency Segment 1 Channel Number */
-
-	*buf_len = 3;
-
-	if (oct_support)
-		; /* not support now */
-}
-
-VOID build_oci_ie(
-	IN struct _RTMP_ADAPTER *ad,
-	IN struct wifi_dev *wdev,
-	OUT UCHAR *buf,
-	OUT ULONG *buf_len)
-{
-	ULONG len;
-
-	if (wdev == NULL)
-		return;
-
-	buf[0] = IE_WLAN_EXTENSION;
-	buf[2] = EID_EXT_OCI;
-
-	build_oci_common_field(ad, wdev, TRUE, buf + 3, &len);
-	buf[1] = len + 1;
-	*buf_len = len + 3;
-
-	hex_dump_with_cat_and_lvl("oci ie", buf,
-		*buf_len, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_INFO); /* todo: change to trace*/
-}
-
-UCHAR parse_oci_common_field(
-	IN struct _RTMP_ADAPTER *ad,
-	IN struct wifi_dev *wdev,
-	IN UCHAR oct_support,
-	IN UCHAR *buf,
-	IN ULONG buf_len)
-{
-	UCHAR bw = wlan_operate_get_bw(wdev);
-	UCHAR spacing;
-
-	hex_dump_with_cat_and_lvl("peer oci", buf, buf_len, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_INFO);
-
-	if (buf_len < 3) {
-		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
-			"invalid oci len(%lu)\n",
-			buf_len);
-		return FALSE;
-	}
-
-	if (!is_channel_in_channelset_by_reg_class(ad, buf[0], wdev->PhyMode, wdev->channel)) {
-		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
-			"operating class(%d) check fail, chanel isn't in channel list\n",
-			buf[0]);
-		return FALSE;
-	}
-
-	if (get_spacing_by_reg_class(ad, buf[0], wdev->PhyMode, &spacing) == FALSE) {
-		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
-			"get reg_class table fail(op class = %d)\n",
-			buf[0]);
-		return FALSE;
-	}
-
-	if (bw > spacing) {
-		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
-			"bandwidth mismatch (peer: %d, our: %d)\n",
-			spacing, bw);
-		return FALSE;
-	}
-
-	if (buf[1] != wdev->channel) {
-		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
-			"primary ch(%d) check fail, primary ch(%d)\n",
-			buf[1], wdev->channel);
-		return FALSE;
-	}
-
-	if (buf[2] != wlan_operate_get_cen_ch_2(wdev)) {
-		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
-			"second central ch(%d) check fail, second central ch(%d)\n",
-			buf[2], wlan_operate_get_cen_ch_2(wdev));
-		return FALSE;
-	}
-
-	if (!oct_support && buf_len > 3) {
-		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
-			"oci field len is wrong\n");
-		return FALSE;
-	}
-
-	return TRUE;
-}
-
-UCHAR parse_oci_ie(
-	IN struct _RTMP_ADAPTER *ad,
-	IN struct wifi_dev *wdev,
-	IN UCHAR *buf,
-	IN ULONG buf_len)
-{
-
-	if (buf_len < MIN_OCI_LEN) {
-		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
-				"buf_len(%lu) is less than min oci len\n", buf_len);
-		return FALSE;
-	}
-
-	if (buf[0] != IE_WLAN_EXTENSION ||
-		buf[2] != EID_EXT_OCI) {
-		hex_dump_with_cat_and_lvl("oci_ie fail, peer oci ie", buf,
-			buf_len, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR);
-		return FALSE;
-	}
-
-	return parse_oci_common_field(ad, wdev, TRUE, buf + 3, buf[1] - 1);
 }
 
 void sec_update_entry_rsn_ie(
@@ -2177,5 +2076,26 @@ void sec_update_entry_rsn_ie(
 			entry->RSNIE_Len = ie_len;
 		}
 	}
+}
+
+void sec_update_sae_cap(
+	UINT8 h2e_only,
+	UINT8 sae_pk,
+	struct sae_capability *sae_cap)
+{
+	if (h2e_only == 0x3)
+		sae_cap->gen_pwe_method = PWE_HASH_ONLY;
+	else if (h2e_only == 0x2)
+		sae_cap->gen_pwe_method = PWE_MIXED;
+	else
+		sae_cap->gen_pwe_method = PWE_LOOPING_ONLY;
+	if (sae_pk)
+		sae_cap->sae_pk_en = 1;
+	else
+		sae_cap->sae_pk_en = 0;
+
+	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_NOTICE,
+		"hostapd config h2e_only:0x%x, pwe_method:%d and saepk is :%d\n",
+		h2e_only, sae_cap->gen_pwe_method, sae_cap->sae_pk_en);
 }
 

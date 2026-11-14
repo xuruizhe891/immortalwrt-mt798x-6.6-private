@@ -39,7 +39,7 @@ VOID RtmpNetOpsSet(VOID *pNetOpsOrg);
 
 /* ========================================================================== */
 NDIS_STATUS RTMPAllocAdapterBlock(PVOID handle, VOID **ppAdapter, INT type);
-VOID RTMPFreeAdapter(VOID *pAd);
+
 BOOLEAN RtmpRaDevCtrlExit(VOID *pAd);
 INT RtmpRaDevCtrlInit(VOID *pAd, RTMP_INF_TYPE infType);
 
@@ -50,6 +50,11 @@ INT RTMP_COM_IoctlHandle(
 	IN	USHORT					subcmd,
 	IN	VOID					*pData,
 	IN	ULONG					Data);
+
+int AgentbssCopySendPkt(
+	RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	PNDIS_PACKET pPacket);
 
 int	RTMPSendPackets(
 	IN	NDIS_HANDLE		MiniportAdapterContext,
@@ -87,20 +92,14 @@ INT RTMP_STA_IoctlHandle(
 VOID RTMPDrvOpen(VOID *pAd);
 VOID RTMPDrvClose(VOID *pAd, VOID *net_dev);
 
-int mt_wifi_init(VOID *pAd, RTMP_STRING *pDefaultMac, RTMP_STRING *pHostName);
+int mt_wifi_init(VOID *pAd);
 #ifdef CONFIG_WLAN_SERVICE
 int mt_service_open(struct _RTMP_ADAPTER *ad);
 int mt_service_init(struct _RTMP_ADAPTER *ad);
 int mt_service_close(struct _RTMP_ADAPTER *ad);
 #endif /* CONFIG_WLAN_SERVICE */
 
-PNET_DEV RtmpPhyNetDevMainCreate(VOID *pAd);
-
-void RTMPSetPacketDestType(PNDIS_PACKET pPacket);
-void RTMPSetPacketProtocol(
-	PNDIS_PACKET pPacket,
-	UCHAR *pHeader,
-	UINT HeaderLen);
+void *RtmpPhyNetDevMainCreate(VOID *pAd);
 
 /* ========================================================================== */
 int virtual_if_init_handler(VOID *dev);
@@ -185,7 +184,7 @@ INT rt28xx_sta_ioctl(
 
 PNET_DEV RtmpPhyNetDevInit(
 	IN VOID						*pAd,
-	IN RTMP_OS_NETDEV_OP_HOOK * pNetHook);
+	IN struct mt_os_net_dev_op_hook *pNetHook);
 
 BOOLEAN RtmpPhyNetDevExit(
 	IN VOID						*pAd,
@@ -265,19 +264,8 @@ BOOLEAN RTMP_CFG80211_VirtualIF_Init(
 	IN UINT32	flags,
 	OUT VOID	* *ppWdev);
 
-VOID RTMP_CFG80211_VirtualIF_Remove(
-	IN VOID         *pAd,
-	IN	PNET_DEV	dev_p,
-	IN  UINT32      DevType);
-
 VOID RTMP_CFG80211_AllVirtualIF_Remove(
 	IN VOID		*pAdSrc);
-
-#ifdef RT_CFG80211_ANDROID_PRIV_LIB_SUPPORT
-INT rt_android_private_command_entry(
-	VOID *pAdSrc, struct net_device *net_dev, struct ifreq *ifr, int cmd);
-#endif /* RT_CFG80211_ANDROID_PRIV_LIB_SUPPORT */
-
 
 /* FOR communication with RALINK DRIVER module in NET module */
 /* general */
@@ -294,12 +282,6 @@ INT rt_android_private_command_entry(
 
 #define RTMP_DRIVER_OP_MODE_GET(__pAd, __pOpMode)							\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_OPMODE_GET, 0, __pOpMode, 0)
-
-#define RTMP_DRIVER_IW_STATS_GET(__pAd, __pIwStats)							\
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_INF_IW_STATUS_GET, 0, __pIwStats, 0)
-
-#define RTMP_DRIVER_INF_STATS_GET(__pAd, __pInfStats)						\
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_INF_STATS_GET, 0, __pInfStats, 0)
 
 #define RTMP_DRIVER_INF_TYPE_GET(__pAd, __pInfType)							\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_INF_TYPE_GET, 0, __pInfType, 0)
@@ -371,14 +353,8 @@ INT rt_android_private_command_entry(
 #define RTMP_DRIVER_VIRTUAL_INF_NUM_GET(__pAd, __pIfNum)					\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_VIRTUAL_INF_GET, 0, __pIfNum, 0)
 
-#define RTMP_DRIVER_CHANNEL_GET(__pAd, __pInfId, __Channel)							\
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_SIOCGIWFREQ, 0, __Channel, __pInfId)
-
 #define RTMP_DRIVER_IOCTL_SANITY_CHECK(__pAd, __SetCmd)								\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_SANITY_CHECK, 0, __SetCmd, 0)
-
-#define RTMP_DRIVER_BITRATE_GET(__pAd, __pBitRate)							\
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_SIOCGIWRATE, 0, __pBitRate, 0)
 
 #define RTMP_DRIVER_MAIN_INF_CREATE(__pAd, __ppNetDev)						\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_INF_MAIN_CREATE, 0, __ppNetDev, 0)
@@ -400,22 +376,6 @@ INT rt_android_private_command_entry(
 
 #ifdef RT_CFG80211_SUPPORT
 /* General Part */
-
-/* Only main net_dev needs to do CFG80211_Register. */
-#define RTMP_DRIVER_CFG80211_REGISTER(__pNetDev) \
-	{ \
-		struct _RTMP_ADAPTER *__pAd = NULL; \
-		GET_PAD_FROM_NET_DEV(__pAd, __pNetDev); \
-		if (__pAd->net_dev == __pNetDev) \
-			CFG80211_Register(__pAd, rtmp_get_dev(__pAd), __pNetDev); \
-	}
-
-
-#define RTMP_DRIVER_CFG80211_START(__pAd)									\
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_CFG80211_CFG_START, 0, NULL, 0)
-
-#define RTMP_DRIVER_80211_UNREGISTER(__pAd, __pNetDev)					\
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_UNREGISTER, 0, __pNetDev, 0)
 
 #define RTMP_DRIVER_80211_RESET(__pAd)				\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_RESET,  0, NULL, 0)
@@ -455,11 +415,6 @@ INT rt_android_private_command_entry(
 #define RTMP_DRIVER_80211_STA_GET(__pAd, __pStaInfo)					\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_STA_GET, 0, __pStaInfo, 0)
 
-#ifdef RT_CFG80211_SUPPORT
-#define RTMP_DRIVER_80211AP_STA_GET(__pAd, __pStaInfo)					\
-		RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_AP_STA_GET, 0, __pStaInfo, 0)
-#endif /* RT_CFG80211_SUPPORT */
-
 #define RTMP_DRIVER_80211_CONNECT(__pAd, __pConnInfo, __devType)					\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_CONNECT_TO, 0, __pConnInfo, __devType)
 
@@ -471,20 +426,12 @@ INT rt_android_private_command_entry(
 #define RTMP_DRIVER_80211_IBSS_JOIN(__pAd, __pInfo)						\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_IBSS_JOIN, 0, __pInfo, 0)
 
-#define RTMP_DRIVER_80211_PMKID_CTRL(__pAd, __pPmkidInfo)				\
-	RTMP_STA_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_STA_SIOCSIWPMKSA, 0, __pPmkidInfo, 0, 0)
-
 /* Information Part */
 #define RTMP_DRIVER_80211_BANDINFO_GET(__pAd, __pBandInfo)				\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_BANDINFO_GET, 0, __pBandInfo, 0)
 
 #define RTMP_DRIVER_80211_CHAN_SET(__pAd, __pChan)						\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_CHAN_SET, 0, __pChan, 0)
-
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0))
-#define RTMP_DRIVER_AP_80211_CHAN_SET(__pAd, __pChan)						\
-		RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_AP_CHAN_SET, 0, __pChan, 0)
-#endif/*KERNEL_VERSION(4, 0, 0)*/
 
 #define RTMP_DRIVER_80211_RFKILL(__pAd, __pActive)						\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_RFKILL, 0, __pActive, 0)
@@ -506,11 +453,6 @@ INT rt_android_private_command_entry(
 
 #define RTMP_DRIVER_80211_BEACON_ADD(__pAd, __pBeacon) \
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_BEACON_ADD, 0, __pBeacon, 0)
-
-#ifdef HOSTAPD_HS_R2_SUPPORT
-#define RTMP_DRIVER_80211_QOS_PARAM_SET(__pAd, __pQosMap, __apidx) \
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_SET_QOS_PARAM, 0, __pQosMap, __apidx)
-#endif
 
 #define RTMP_DRIVER_80211_BEACON_SET(__pAd, __pBeacon) \
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_BEACON_SET, 0, __pBeacon, 0)
@@ -547,8 +489,8 @@ INT rt_android_private_command_entry(
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_AP_KEY_DEFAULT_SET, 0, __pNdev, __KeyId)
 
 #ifdef BCN_PROTECTION_SUPPORT
-#define RTMP_DRIVER_80211_AP_BEACON_KEY_DEFAULT_SET(__pAd, __KeyId)				\
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_AP_BEACON_KEY_DEFAULT_SET, 0, NULL, __KeyId)
+#define RTMP_DRIVER_80211_AP_BEACON_KEY_DEFAULT_SET(__pAd, __pNdev, __KeyId)				\
+	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_AP_BEACON_KEY_DEFAULT_SET, 0, __pNdev, __KeyId)
 #endif /* BCN_PROTECTION_SUPPORT*/
 
 #ifdef DOT11W_PMF_SUPPORT
@@ -562,28 +504,19 @@ INT rt_android_private_command_entry(
 #define RTMP_DRIVER_80211_AP_ASSOC_RSP(__pAd, __pFrame, __Len) \
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_AP_ASSOC_RSP_EXTRA_IE, 0, __pFrame, __Len)
 
-#define RTMP_DRIVER_80211_AP_MLME_PORT_SECURED(__pAd, __pMac, __Reg) \
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_PORT_SECURED,  0, __pMac, __Reg)
-
-#define RTMP_DRIVER_80211_AP_STA_DEL(__pAd, __pData, __Reason) \
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_AP_STA_DEL, 0, __pData, __Reason)
-
+#ifdef DYNAMIC_VLAN_SUPPORT
+#define RTMP_DRIVER_80211_AP_BIND_VLAN(__pAd, __pEntry, __VlanId) \
+	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_BIND_VLAN, 0, __pEntry, __VlanId)
+#endif
 #ifdef HOSTAPD_PMKID_IN_DRIVER_SUPPORT
 #define RTMP_DRIVER_80211_AP_UPDATE_STA_PMKID(__pAd, __pData) \
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_AP_UPDATE_STA_PMKID, 0, __pData, 0)
 #endif /*HOSTAPD_PMKID_IN_DRIVER_SUPPORT*/
 
 /* ap */
-#define RTMP_DRIVER_AP_BITRATE_GET(__pAd, __pConfig)							\
-	RTMP_AP_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_AP_SIOCGIWRATEQ, 0, __pConfig, 0)
 
 #define RTMP_DRIVER_AP_MAIN_OPEN(__pAd)										\
 	RTMP_AP_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_MAIN_OPEN, 0, NULL, 0)
-
-
-/* P2P Part */
-#define RTMP_DRIVER_80211_ACTION_FRAME_REG(__pAd, __devPtr, __Reg) \
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_ACTION_FRAME_REG, 0, __devPtr, __Reg)
 
 #define RTMP_DRIVER_80211_REMAIN_ON_CHAN_DUR_IMER_INIT(__pAd)                       \
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_REMAIN_ON_CHAN_DUR_TIMER_INIT, 0, NULL, 0)
@@ -596,9 +529,6 @@ INT rt_android_private_command_entry(
 
 #define RTMP_DRIVER_80211_CHANNEL_LOCK(__pAd, __Chan)                   \
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_CHANNEL_LOCK, 0, NULL, __Chan)
-
-#define RTMP_DRIVER_80211_MGMT_FRAME_REG(__pAd, __devPtr, __Reg) \
-	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_MGMT_FRAME_REG, 0, __devPtr, __Reg)
 
 #define RTMP_DRIVER_80211_MGMT_FRAME_SEND(__pAd, __pFrame, __Len)                       \
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_80211_MGMT_FRAME_SEND, 0, __pFrame, __Len)
@@ -669,8 +599,6 @@ INT rt_android_private_command_entry(
 
 
 /* ap */
-#define RTMP_DRIVER_AP_BITRATE_GET(__pAd, __pConfig)							\
-	RTMP_AP_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_AP_SIOCGIWRATEQ, 0, __pConfig, 0)
 
 /* sta */
 

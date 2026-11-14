@@ -147,7 +147,8 @@ INT Set_ApCli_BIP(
 	RTMP_STRING *arg);
 
 #ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_pmf_sha256(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 value);
+INT mtk_cfg80211_set_pmf_sha256(
+	struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, u8 value);
 #endif
 
 INT Set_PMFSA_Q_Proc(

@@ -293,7 +293,7 @@ INT32 wlan_operate_set_ht_bw(struct wifi_dev *wdev, UCHAR ht_bw, UCHAR ext_cha)
 		return ret;
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "(caller:%pS), PhyMode=%d.\n",
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO, "(caller:%pS), PhyMode=%d.\n",
 			 OS_TRACE, wdev->PhyMode);
 
 	if (pAd && pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport &&
@@ -651,7 +651,7 @@ VOID wlan_operate_update_ht_cap(struct wifi_dev *wdev)
 	HT_CAPABILITY_IE *ht_cap = (HT_CAPABILITY_IE *)wlan_operate_get_ht_cap(wdev); /* Get wdev's HT TxBF Cap pointer */
 #endif
 
-	if (cfg && op) {
+	if (cfg && op && ht_cap) {
 		/* set from .dat */
 		operate_loader_ht_ldpc(op, cfg->ht_conf.ht_ldpc);
 		operate_loader_support_ch_width_set(op, cfg->ht_conf.ht_bw);
@@ -681,4 +681,25 @@ VOID wlan_operate_update_ht_cap(struct wifi_dev *wdev)
 		}
 #endif /* TXBF_SUPPORT */
 	}
+}
+
+VOID wlan_operate_update_ht_bw_cap(struct wifi_dev *wdev)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+	struct wlan_operate *op = (struct wlan_operate *)wdev->wpf_op;
+
+	if (cfg == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"cfg is NULL !!!\n");
+		return;
+	}
+	if (op == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"op is NULL !!!\n");
+		return;
+	}
+
+	operate_loader_support_ch_width_set(op, cfg->ht_conf.ht_bw);
+	operate_loader_ht_gi(op, cfg->ht_conf.ht_bw, cfg->ht_conf.ht_gi);
+	operate_loader_cckin40(op, WMODE_CAP_2G(wdev->PhyMode), cfg->ht_conf.ht_bw);
 }

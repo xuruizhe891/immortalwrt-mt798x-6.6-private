@@ -169,6 +169,9 @@
 /* CCK(0+4) + OFDM(3+4) + HT20/40(9+10, 9+10) + VHT20/40/80/160(9+10, 9+10, 9+10, 9+10) + RU26/52/106(10+10, 10+10, 10+10)*/
 #define BACKOFF_PARAM_NUM_V1					494
 
+#define LG_OFDM_DUP_PARAM_NUM_V1				32
+
+
 /*******************************************************************************
  *	MACRO
  ******************************************************************************/
@@ -190,10 +193,16 @@ typedef union _UNION_BACKOFF_TABLE_TYPE {
 	INT8 i1PwrLimitV1[BACKOFF_PARAM_NUM_V1];
 } UNION_BACKOFF_TABLE_TYPE, *P_UNION_BACKOFF_TABLE_TYPE;
 
+/** union for Backoff Table */
+union _UNION_LGOFDMDUP_TABLE_TYPE {
+	INT8 i1PwrLimitV1[LG_OFDM_DUP_PARAM_NUM_V1];
+};
+
 /** union */
 typedef union _UNION_POWER_LIMIT_TABLE {
 	UNION_SKU_TABLE_TYPE rSkuTbl;
 	UNION_BACKOFF_TABLE_TYPE rBackoffTbl;
+	union _UNION_LGOFDMDUP_TABLE_TYPE rLgOfdmDupTbl;
 } UNION_POWER_LIMIT_TABLE, *P_UNION_POWER_LIMIT_TABLE;
 
 typedef struct _CMD_POWER_LIMIT_TABLE_CTRL_T {

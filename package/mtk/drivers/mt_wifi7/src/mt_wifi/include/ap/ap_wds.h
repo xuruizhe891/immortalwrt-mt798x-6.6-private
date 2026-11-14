@@ -126,9 +126,8 @@ VOID rtmp_read_wds_from_file(
 	RTMP_STRING *tmpbuf,
 	RTMP_STRING *buffer);
 
-VOID WDS_Init(RTMP_ADAPTER *pAd, UCHAR band_idx, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps);
+VOID WDS_Init(RTMP_ADAPTER *pAd, UCHAR band_idx, struct mt_os_net_dev_op_hook *pNetDevOps);
 VOID WDS_Remove(RTMP_ADAPTER *pAd);
-BOOLEAN WDS_StatsGet(RTMP_ADAPTER *pAd, RT_CMD_STATS *pStats);
 VOID AP_WDS_KeyNameMakeUp(RTMP_STRING *pKey, UINT32 KeyMaxSize, INT KeyId);
 
 INT wds_tx_pkt_allowed(

@@ -49,10 +49,6 @@
 
 
 /* --------------------------------- Public -------------------------------- */
-#ifdef LINUX
-NET_DEV_STATS *RT28xx_get_ether_stats(PNET_DEV net_dev);
-#endif
-
 /*
 ========================================================================
 Routine Description:
@@ -74,16 +70,12 @@ Note:
 */
 VOID RT28xx_MBSS_Init(VOID *pAd, PNET_DEV pDevMain)
 {
-	RTMP_OS_NETDEV_OP_HOOK netDevHook;
+	struct mt_os_net_dev_op_hook netDevHook;
 
 	NdisZeroMemory(&netDevHook, sizeof(netDevHook));
 	netDevHook.open = mbss_virtual_if_open;		/* device opem hook point */
 	netDevHook.stop = mbss_virtual_if_close;	/* device close hook point */
 	netDevHook.xmit = rt28xx_send_packets;	/* hard transmit hook point */
-	netDevHook.ioctl = rt28xx_ioctl;	/* ioctl hook point */
-#ifdef LINUX
-	netDevHook.get_stats = RT28xx_get_ether_stats;
-#endif
 	RTMP_AP_IoctlHandle(pAd, NULL, CMD_RTPRIV_IOCTL_MBSS_INIT,
 						0, &netDevHook, 0);
 }
@@ -132,7 +124,9 @@ INT mbss_virtual_if_open(PNET_DEV pDev)
 {
 	VOID *pAd;
 
-	pAd = RTMP_OS_NETDEV_GET_PRIV(pDev);
+	pAd = mt_os_net_dev_get_priv(pDev);
+	if (!pAd)
+		return -1;
 	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_MBSS, DBG_LVL_WARN, " ===> %s\n",
 		RTMP_OS_NETDEV_GET_DEVNAME(pDev));
 
@@ -169,7 +163,9 @@ INT mbss_virtual_if_close(PNET_DEV pDev)
 {
 	VOID *pAd;
 
-	pAd = RTMP_OS_NETDEV_GET_PRIV(pDev);
+	pAd = mt_os_net_dev_get_priv(pDev);
+	if (!pAd)
+		return -1;
 	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_MBSS, DBG_LVL_WARN, " ===> %s\n",
 		RTMP_OS_NETDEV_GET_DEVNAME(pDev));
 

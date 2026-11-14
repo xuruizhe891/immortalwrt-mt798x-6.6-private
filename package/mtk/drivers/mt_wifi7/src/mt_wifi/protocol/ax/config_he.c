@@ -63,6 +63,7 @@ VOID he_cfg_init(struct he_cfg *obj)
 	obj->non_tx_bss_idx = 0;
 	obj->ofdma_dir = 0;
 	obj->gi = GI_AUTO;
+	obj->max_mcs = HE_MCS_MAX;
 	he_cfg_mu_edca_init(&obj->mu_edca_param_set);
 }
 
@@ -536,7 +537,8 @@ VOID wlan_config_set_he_mu_edca(
 		else if (param == MU_EDCA_TIMER)
 			mu_edca->mu_ac_rec[aci].mu_edca_timer = value;
 
-		edca_param->EdcaUpdateCount++;
+		if (edca_param)
+			edca_param->EdcaUpdateCount++;
 		UpdateBeaconHandler_BPCC(wdev->sys_handle, wdev, BCN_REASON(BCN_UPDATE_IE_CHG),
 			BCN_BPCC_MUEDCA, TRUE);
 	}
@@ -544,6 +546,18 @@ VOID wlan_config_set_he_mu_edca(
 	return;
 err:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_ERROR, "invalid input!!\n");
+}
+
+VOID wlan_config_set_he_max_mcs(struct wifi_dev *wdev, UINT8 max_mcs)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+
+	if (!cfg) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_ERROR, "cfg NULL\n");
+		return;
+	}
+
+	cfg->he_conf.max_mcs = max_mcs;
 }
 
 /*
@@ -1008,3 +1022,16 @@ UINT8 wlan_config_get_he_dyn_smps(struct wifi_dev *wdev)
 	else
 		return 0;
 }
+
+UINT8 wlan_config_get_he_max_mcs(struct wifi_dev *wdev)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+
+	if (!cfg) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_ERROR, "cfg NULL\n");
+		return 0;
+	}
+
+	return cfg->he_conf.max_mcs;
+}
+

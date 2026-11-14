@@ -58,6 +58,11 @@ typedef struct _CHANNEL_BUSY_TIME {
 	UINT32 Obss_Time_5sec_Avg;
 	UINT32 PCCA_Time_5sec_Avg;
 	UINT32 SCCA_Time_5sec_Avg;
+#ifndef OLD_CHBUSY_TIME
+	UINT32 CCA_Time;
+	UINT64 CCA_Time_5_sec;
+	UINT32 CCA_Time_5sec_Avg;
+#endif /* OLD_CHBUSY_TIME */
 #endif
 } CHANNEL_BUSY_TIME, *PCHANNEL_BUSY_TIME;
 #endif
@@ -122,6 +127,7 @@ typedef struct {
 	UINT32 rx_air_time[MAX_NUM_OF_CHANNELS + 1]; /*used for uper daemon Alg*/
 	UINT32 non_wifi_time[MAX_NUM_OF_CHANNELS + 1]; /*used for uper daemon Alg*/
 	UINT32 cca_nav_tx_time[MAX_NUM_OF_CHANNELS + 1]; /*used for uper daemon Alg*/
+	UINT32 chanbusytime_psc[MAX_NUM_OF_CHANNELS + 1];/*used for MTK Alg*/
 	/* #endif */ /* AP_QLOAD_SUPPORT */
 	BOOLEAN IsABand;
 #ifdef ACS_CTCC_SUPPORT
@@ -173,6 +179,19 @@ typedef struct _AUTOCH_SEL_CH_LIST {
 	BOOLEAN SkipChannel;
 	BOOLEAN BuildDone;
 	UCHAR Priority;
+	/*for Intlgnt ACS*/
+	UCHAR TxPower;
+	/*to retain 3 decimal places,
+	each para is multiplied by 1000*/
+	ULONG Score;
+	ULONG PrioParam;
+	ULONG DataRateParam;
+	ULONG AvgDataRateParam;
+	ULONG ObssParam;
+	ULONG AvgScore;
+	/*record calculation para for debug*/
+	ULONG TxpowerDataRate;
+	USHORT idletime;
 
 
 	/*
@@ -203,6 +222,13 @@ typedef enum  {
 	ACS_CH_STATE_SELECTED,
 } ACS_CH_LIST_STATE;
 
+enum _ACS_EXECUTE_TYPE {
+	ACS_EXECUTE_TYPE_NONE = 0,
+	ACS_EXECUTE_TYPE_NORMAL_MODE,
+	ACS_EXECUTE_TYPE_EMERGENCY_MODE,
+	ACS_EXECUTE_TYPE_COMMAND
+};
+
 typedef struct _AUTOCH_SEL_CTRL {
 	struct wifi_dev *pScanReqwdev;
 	CHAR ScanChIdx;
@@ -232,10 +258,35 @@ typedef struct _AUTOCH_SEL_CTRL {
 	UCHAR ScanningChNum;
 	UCHAR CountofCh;
 	BOOLEAN RestoreFlag;
-	/*the max channel priority that ACS should run*/
-	UCHAR MaxChPriority;
+	UCHAR MaxChPriority; /*the max channel priority that ACS should run*/
+
+	/*ACS execution record*/
+	ULONG LatestACSTimeNode;
+	enum _ACS_EXECUTE_TYPE LatestACSType;
+
+	/*Auto ACS*/
 	UINT32 ACSCheckCount; /* if  ACSCheckCount > ACSCheckTime, then do ACS check */
-	UINT32 AutoTriggerCount;
+	UINT AutoNormTriggerCount;
+	UINT AutoEmergTriggerCount;
+	UINT CmdTriggerCount;
+	UINT32 NormalExceedingCount;
+	UINT EmergExceedingCount;
+	ULONG AutoCheckStartTime;
+	UCHAR LastACSCh;
+
+	/******Intlgnt ACS******/
+	/*ratio*/
+	UINT DataRateWeight;
+	UINT PrioWeight;
+	UINT ObssWeight;
+	/*Performance evaluation aspects*/
+	BOOLEAN TXPowerCons;
+	/*data record*/
+	ULONG MinDataRate;
+	ULONG MaxDataRate;
+	ULONG MinAvgDataRate;
+	ULONG MaxAvgDataRate;
+
 
 } AUTOCH_SEL_CTRL, *PAUTOCH_SEL_CTRL;
 

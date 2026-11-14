@@ -106,6 +106,7 @@ typedef struct radio_control {
 	UINT32 Last1TxFailCnt;
 	UINT32 Last1TxCnt;
 #endif
+#ifdef TR181_SUPPORT
 	UINT32 CurChannelUpTime;		/*usecs since system up*/
 	UINT32 RefreshACSChannelChangeCount;
 	UINT32 ForceACSChannelChangeCount;
@@ -113,6 +114,7 @@ typedef struct radio_control {
 	UINT32 DFSTriggeredChannelChangeCount;
 	UINT32 TotalChannelChangeCount;
 	UINT8  ACSTriggerFlag;
+#endif /*TR181_SUPPORT*/
 } RADIO_CTRL;
 
 typedef struct rtmp_phy_ctrl {
@@ -165,7 +167,7 @@ struct hdev_ctrl {
 	struct radio_dev rdev;
 	CHANNEL_CTRL ChCtrl;
 	struct hif_ctrl hif;
-	struct _RTMP_CHIP_OP chip_ops;
+	struct _RTMP_CHIP_OP *chip_ops;
 	struct _RTMP_ARCH_OP arch_ops;
 	struct _RTMP_CHIP_DBG chip_dbg;
 	struct mt_io_ops io_ops;

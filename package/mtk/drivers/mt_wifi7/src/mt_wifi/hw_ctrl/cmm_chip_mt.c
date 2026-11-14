@@ -354,7 +354,9 @@ VOID MtAsicSetMbssWdevIfAddrGen2(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wde
 
 			if (NdisEqualMemory(if_addr, pAd->CurrentAddress, MAC_ADDR_LEN))
 				if_addr[3] = if_addr[3] & MacMask;
-
+			/* Fix mld mac conflict issue when MBSS want to create mlo group. */
+			if (if_addr[3] == pAd->CurrentAddress[3])
+				if_addr[3] = if_addr[3] & MacMask;
 			COPY_MAC_ADDR(pAd->ExtendMBssAddr[idx - 1], if_addr);
 		} else
 			COPY_MAC_ADDR(if_addr, pAd->ExtendMBssAddr[idx - 1]);
@@ -376,56 +378,7 @@ VOID MtAsicSetApcliWdevIfAddr(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 	COPY_MAC_ADDR(wdev->if_addr, pAd->CurrentAddress);
 	if_addr = (UCHAR *)wdev->if_addr;
 
-#ifdef MT_MAC
-	if (!IS_HIF_TYPE(pAd, HIF_MT)) {
-#endif /* MT_MAC */
-
-		if (cap->MBSSIDMode >= MBSSID_MODE1) {
-			if ((pAd->ApCfg.BssidNum > 0) || (MAX_MESH_NUM > 0)) {
-				UCHAR MacMask = 0;
-
-				if ((pAd->ApCfg.BssidNum + MAX_APCLI_NUM + MAX_MESH_NUM) <= 2)
-					MacMask = 0xFE;
-				else if ((pAd->ApCfg.BssidNum + MAX_APCLI_NUM + MAX_MESH_NUM) <= 4)
-					MacMask = 0xFC;
-				else if ((pAd->ApCfg.BssidNum + MAX_APCLI_NUM + MAX_MESH_NUM) <= 8)
-					MacMask = 0xF8;
-
-
-				/*
-					Refer to HW definition -
-						Bit1 of MAC address Byte0 is local administration bit
-						and should be set to 1 in extended multiple BSSIDs'
-						Bit3~ of MAC address Byte0 is extended multiple BSSID index.
-				*/
-				if (cap->MBSSIDMode == MBSSID_MODE1) {
-					/*
-						Refer to HW definition -
-							Bit1 of MAC address Byte0 is local administration bit
-							and should be set to 1 in extended multiple BSSIDs'
-							Bit3~ of MAC address Byte0 is extended multiple BSSID index.
-					*/
-#ifdef ENHANCE_NEW_MBSSID_MODE
-		a			wdev->if_addr[0] &= (MacMask << 2);
-#endif /* ENHANCE_NEW_MBSSID_MODE */
-					wdev->if_addr[0] |= 0x2;
-					wdev->if_addr[0] += (((pAd->ApCfg.BssidNum + MAX_MESH_NUM) - 1) << 2);
-				}
-
-#ifdef ENHANCE_NEW_MBSSID_MODE
-				else {
-					wdev->if_addr[0] |= 0x2;
-					wdev->if_addr[pAd->chipCap.MBSSIDMode - 1] &= (MacMask);
-					wdev->if_addr[pAd->chipCap.MBSSIDMode - 1] += ((pAd->ApCfg.BssidNum + MAX_MESH_NUM) - 1);
-				}
-
-#endif /* ENHANCE_NEW_MBSSID_MODE */
-			}
-		} else
-			wdev->if_addr[MAC_ADDR_LEN - 1] = (wdev->if_addr[MAC_ADDR_LEN - 1] + pAd->ApCfg.BssidNum + MAX_MESH_NUM) & 0xFF;
-
-#ifdef MT_MAC
-	} else {
+	{
 		UCHAR MacByte = 0;
 		UINT32 Value = 0;
 
@@ -466,7 +419,6 @@ VOID MtAsicSetApcliWdevIfAddr(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 			COPY_MAC_ADDR(if_addr, &pAd->ApcliAddr[idx][0]);
 		}
 	}
-#endif /* MT_MAC */
 
 	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_HDEV_CTRL, DBG_LVL_INFO,
 		"%s apcli_idx = %d, if_addr = %x %x %x %x %x %x (MBSSIDMode:%d)\n",

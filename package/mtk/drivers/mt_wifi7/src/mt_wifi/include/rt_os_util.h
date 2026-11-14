@@ -23,7 +23,6 @@
 #include "rt_config.h"
 /* ============================ rt_linux.c ================================== */
 /* General */
-VOID RtmpUtilInit(VOID);
 UCHAR MtRandom8(VOID);
 UINT32 MtRandom32(VOID);
 
@@ -69,13 +68,9 @@ VOID RtmpOsVfree(VOID *pMem);
 ULONG RtmpOsCopyFromUser(VOID *to, const void *from, ULONG n);
 ULONG RtmpOsCopyToUser(VOID *to, const void *from, ULONG n);
 
-BOOLEAN RtmpOsStatsAlloc(VOID **ppStats, VOID **ppIwStats);
+BOOLEAN RtmpOsStatsAlloc(VOID **ppIwStats);
 
 /* OS Packet */
-PNDIS_PACKET RtmpOSNetPktAlloc(VOID *pReserved, int size);
-
-PNDIS_PACKET RTMP_AllocateFragPacketBuffer(VOID *pReserved, ULONG Length);
-
 NDIS_STATUS RTMPAllocateNdisPacket(
 	IN	VOID					*pReserved,
 	OUT PNDIS_PACKET			*ppPacket,
@@ -89,9 +84,6 @@ VOID RTMPFreeNdisPacketIRQ(VOID *pReserved, PNDIS_PACKET pPacket);
 
 PNDIS_PACKET ClonePacket(BOOLEAN MonitorOn, PNET_DEV ndev, PNDIS_PACKET pkt, UCHAR *buf, ULONG sz);
 PNDIS_PACKET DuplicatePacket(PNET_DEV pNetDev, PNDIS_PACKET pPacket);
-#ifdef MAP_TS_TRAFFIC_SUPPORT
-PNDIS_PACKET CopyPacket(IN PNET_DEV if_dev, IN PNDIS_PACKET pkt);
-#endif
 
 PNDIS_PACKET duplicate_pkt_with_TKIP_MIC(
 	IN VOID *pReserved,
@@ -120,11 +112,6 @@ BOOLEAN RTMPL2FrameTxAction(
 	IN	UINT32					data_len,
 	IN	UCHAR			OpMode);
 
-PNDIS_PACKET ExpandPacket(
-	IN	VOID					*pReserved,
-	IN	PNDIS_PACKET			pPacket,
-	IN	UINT32					ext_head_len,
-	IN	UINT32					ext_tail_len);
 
 void wlan_802_11_to_802_3_packet(
 	IN	PNET_DEV				pNetDev,
@@ -137,67 +124,6 @@ void wlan_802_11_to_802_3_packet(
 	IN	PUCHAR					pHeader802_3,
 	IN	UCHAR					*TPID);
 
-#ifdef SNIFFER_SUPPORT
-void send_prism_monitor_packets(
-	PNET_DEV pNetDev,
-	PNDIS_PACKET pRxPacket,
-	VOID *dot11_hdr,
-	UCHAR *pData,
-	USHORT DataSize,
-	UCHAR L2PAD,
-	UCHAR PHYMODE,
-	UCHAR BW,
-	UCHAR ShortGI,
-	UCHAR MCS,
-	UCHAR AMPDU,
-	UCHAR STBC,
-	UCHAR RSSI1,
-	UCHAR BssMonitorFlag11n,
-	UCHAR *pDevName,
-	UCHAR Channel,
-	UCHAR CentralChannel,
-	UINT32 MaxRssi);
-
-#ifdef SNIFFER_MT7615
-void send_radiotap_mt7615_monitor_packets(
-	PNET_DEV pNetDev,
-	UCHAR *rmac_info,
-	UINT32 rxv2_cyc1,
-	PNDIS_PACKET pRxPacket,
-	UCHAR *pData,
-	USHORT DataSize,
-	UCHAR *pDevName,
-	CHAR MaxRssi,
-	UINT32 UP_value);
-#endif
-
-void send_radiotap_monitor_packets(
-	PNET_DEV pNetDev,
-	UINT8 AmsduState,
-	UCHAR *rmac_info,
-	PNDIS_PACKET pRxPacket,
-	VOID *fc_field,
-	UCHAR *pData,
-	USHORT DataSize,
-	UCHAR L2PAD,
-	UCHAR PHYMODE,
-	UCHAR BW,
-	UCHAR ShortGI,
-	UCHAR MCS,
-	UCHAR LDPC,
-	UCHAR LDPC_EX_SYM,
-	UCHAR AMPDU,
-	UCHAR STBC,
-	CHAR RSSI1,
-	UCHAR *pDevName,
-	UCHAR Channel,
-	UCHAR CentralChannel,
-	UCHAR sideband_index,
-	CHAR MaxRssi,
-	UINT32 timestamp,
-	UINT32 UP_value);
-#endif /* SNIFFER_SUPPORT */
-
 UCHAR VLAN_8023_Header_Copy(
 	IN	USHORT					VLAN_VID,
 	IN	USHORT					VLAN_Priority,
@@ -206,15 +132,10 @@ UCHAR VLAN_8023_Header_Copy(
 	OUT PUCHAR					pData,
 	IN	UCHAR					*TPID);
 
+
 #ifdef VLAN_SUPPORT
 VOID *RtmpOsVLANInsertTag(PNDIS_PACKET pPacket, UINT16 tci);
 #endif /*VLAN_SUPPORT*/
-
-VOID RtmpOsSkbPullRcsum(struct sk_buff *skb, unsigned int len);
-VOID RtmpOsSkbResetMacHeader(struct sk_buff *skb);
-VOID RtmpOsSkbResetNetworkHeader(struct sk_buff *skb);
-VOID RtmpOsSkbResetTransportHeader(struct sk_buff *skb);
-VOID RtmpOsSkbResetMacLen(struct sk_buff *skb);
 
 VOID RtmpOsPktBodyCopy(
 	IN	PNET_DEV				pNetDev,
@@ -235,15 +156,11 @@ PUCHAR RtmpOsPktTailBufExtend(PNDIS_PACKET pNetPkt, UINT len);
 PUCHAR RtmpOsPktHeadBufExtend(PNDIS_PACKET pNetPkt, UINT len);
 VOID RtmpOsPktReserve(PNDIS_PACKET pNetPkt, UINT len);
 
-VOID RtmpOsPktProtocolAssign(PNDIS_PACKET pNetPkt);
 VOID RtmpOsPktInfPpaSend(PNDIS_PACKET pNetPkt);
 VOID RtmpOsPktRcvHandle(PNDIS_PACKET pNetPkt, VOID *napi);
 #ifdef CONFIG_FAST_NAT_SUPPORT
 VOID RtmpOsPktNatMagicTag(PNDIS_PACKET pNetPkt);
 #endif /*CONFIG_FAST_NAT_SUPPORT*/
-#ifdef WHNAT_SUPPORT
-VOID RtmpOsPktNatMagicTagInvalid(PNDIS_PACKET pNetPkt);
-#endif
 VOID RtmpOsPktInit(PNDIS_PACKET pNetPkt, PNET_DEV pNetDev, UCHAR *buf, USHORT len);
 
 PNDIS_PACKET RtmpOsPktIappMakeUp(PNET_DEV pNetDev, UINT8 *pMac);
@@ -255,58 +172,22 @@ UINT16 RtmpOsHtons(UINT16 Value);
 UINT32 RtmpOsNtohl(UINT32 Value);
 UINT32 RtmpOsHtonl(UINT32 Value);
 
-/* OS File */
-RTMP_OS_FD RtmpOSFileOpen(char *pPath,  int flag, int mode);
-int RtmpOSFileClose(RTMP_OS_FD osfd);
-void RtmpOSFileSeek(RTMP_OS_FD osfd, int offset);
-int RtmpOSFileRead(RTMP_OS_FD osfd, char *pDataPtr, int readLen);
-int RtmpOSFileWrite(RTMP_OS_FD osfd, char *pDataPtr, int writeLen);
-
-INT32 RtmpOsFileIsErr(VOID *pFile);
-
-void RtmpOSFSInfoChange(RTMP_OS_FS_INFO *pOSFSInfoOrg, BOOLEAN bSet);
-
 /* OS Network Interface */
 int RtmpOSNetDevAddrSet(
 	IN UCHAR OpMode,
-	IN PNET_DEV pNetDev,
+	IN VOID *pNetDev,
 	IN PUCHAR pMacAddr,
 	IN PUCHAR dev_name);
 
 void RtmpOSNetDevClose(PNET_DEV pNetDev);
-void RtmpOSNetDevFree(PNET_DEV pNetDev);
-INT RtmpOSNetDevAlloc(PNET_DEV *new_dev_p, UINT32 privDataSize);
-INT RtmpOSNetDevOpsAlloc(PVOID *pNetDevOps);
 
 
 #ifdef CONFIG_STA_SUPPORT
 INT RtmpOSNotifyRawData(PNET_DEV pNetDev, UCHAR *buf, INT len, ULONG type, USHORT proto, VOID *napi);
 #endif /* CONFIG_STA_SUPPORT */
 
-PNET_DEV RtmpOSNetDevGetByName(PNET_DEV pNetDev, RTMP_STRING *pDevName);
-
-void RtmpOSNetDeviceRefPut(PNET_DEV pNetDev);
-
 INT RtmpOSNetDevDestory(VOID *pReserved, PNET_DEV pNetDev);
-void RtmpOSNetDevDetach(PNET_DEV pNetDev);
-int RtmpOSNetDevAttach(
-	IN	UCHAR					OpMode,
-	IN	PNET_DEV				pNetDev,
-	IN	RTMP_OS_NETDEV_OP_HOOK * pDevOpHook);
-
-void RtmpOSNetDevProtect(
-	IN BOOLEAN lock_it);
-
-PNET_DEV RtmpOSNetDevCreate(
-	IN	INT32					MC_RowID,
-	IN	UINT32					*pIoctlIF,
-	IN	INT						devType,
-	IN	INT						devNum,
-	IN	INT						privMemSize,
-	IN	char *pNamePrefix,
-	IN	BOOLEAN	autoSuffix);
-BOOLEAN RtmpOSNetDevIsUp(VOID *pDev);
-
+void RtmpOSNetDevDetach(void *pNetDev);
 unsigned char *RtmpOsNetDevGetPhyAddr(VOID *pDev);
 
 VOID RtmpOsNetQueueStart(PNET_DEV pDev);
@@ -316,29 +197,13 @@ VOID RtmpOsNetQueueWake(PNET_DEV pDev);
 VOID RtmpOsSetPktNetDev(VOID *pPkt, VOID *pDev);
 PNET_DEV RtmpOsPktNetDevGet(VOID *pPkt);
 
-unsigned long RtmpOSGetNetDevQState(VOID *pDev, unsigned int q_idx);
-unsigned int RtmpOSGetNetDevQNum(VOID *pDev);
-unsigned int RtmpOSGetNetDevFlag(VOID *pDev);
-unsigned long RtmpOSGetNetDevState(VOID *pDev);
-
 char *RtmpOsGetNetDevName(VOID *pDev);
 
 UINT32 RtmpOsGetNetIfIndex(IN VOID *pDev);
-
-
-VOID RtmpOsSetNetDevPriv(VOID *pDev, VOID *pPriv);
-VOID *RtmpOsGetNetDevPriv(VOID *pDev);
-
-VOID RtmpOsSetNetDevWdev(VOID *net_dev, VOID *wdev);
-VOID *RtmpOsGetNetDevWdev(VOID *pDev);
-
-USHORT RtmpDevPrivFlagsGet(VOID *pDev);
-VOID RtmpDevPrivFlagsSet(VOID *pDev, USHORT PrivFlags);
+void RtmpOSNetDevFree(VOID *pNetDev);
 
 VOID RtmpOsSetNetDevType(VOID *pDev, USHORT Type);
 VOID RtmpOsSetNetDevTypeMonitor(VOID *pDev);
-UCHAR get_sniffer_mode(VOID *pDev);
-VOID set_sniffer_mode(VOID *pDev, UCHAR mode);
 
 /* OS Semaphore */
 VOID RtmpOsCmdUp(RTMP_OS_TASK *pCmdQTask);
@@ -372,15 +237,7 @@ INT32 RtmpOsTaskIsKilled(RTMP_OS_TASK *pTaskOrg);
 
 BOOLEAN RtmpOsCheckTaskLegality(RTMP_OS_TASK *pTaskOrg);
 
-BOOLEAN RtmpOSTaskAlloc(RTMP_OS_TASK *pTask, LIST_HEADER *pTaskList);
-
-VOID RtmpOSTaskFree(RTMP_OS_TASK *pTask);
-
 NDIS_STATUS RtmpOSTaskKill(RTMP_OS_TASK *pTaskOrg);
-
-INT RtmpOSTaskNotifyToExit(RTMP_OS_TASK *pTaskOrg);
-
-VOID RtmpOSTaskCustomize(RTMP_OS_TASK *pTaskOrg);
 
 NDIS_STATUS RtmpOSTaskAttach(
 	IN	RTMP_OS_TASK *pTaskOrg,
@@ -405,30 +262,11 @@ BOOLEAN RtmpOSTaskWaitCond(
 	IN  UINT32 u4Cond,
 	IN	INT32 *pStatus);
 
-VOID *RtmpOsTaskDataGet(RTMP_OS_TASK *pTaskOrg);
+BOOLEAN RtmpOSTaskWaitEvent(VOID *pReserved, MT_OS_TASK *pTask, UINT32 u4Cond, INT32 *pStatus);
+
+VOID RtmpOSTaskWakeupCond(MT_OS_TASK *pTask, UINT32 u4Cond);
 
 INT32 RtmpThreadPidKill(RTMP_OS_PID	 PID);
-
-/* OS Cache */
-VOID RtmpOsDCacheFlush(ULONG AddrStart, ULONG Size);
-
-/* OS Timer */
-VOID RTMP_SetPeriodicTimer(
-	IN	NDIS_MINIPORT_TIMER * pTimerOrg,
-	IN	unsigned long timeout);
-
-VOID RTMP_OS_Init_Timer(
-	IN	VOID *pReserved,
-	IN	NDIS_MINIPORT_TIMER * pTimerOrg,
-	IN	TIMER_FUNCTION function,
-	IN	PVOID data);
-
-VOID RTMP_OS_Add_Timer(NDIS_MINIPORT_TIMER *pTimerOrg, unsigned long timeout);
-VOID RTMP_OS_Mod_Timer(NDIS_MINIPORT_TIMER *pTimerOrg, unsigned long timeout);
-VOID RTMP_OS_Del_Timer(NDIS_MINIPORT_TIMER *pTimerOrg, BOOLEAN *pCancelled);
-
-BOOLEAN RTMP_OS_Alloc_Rsc(LIST_HEADER *pRscList, VOID *pRsc, UINT32 RscLen);
-VOID RTMP_OS_Free_Rscs(LIST_HEADER *pRscList);
 
 /* OS I/O */
 VOID RTMP_PCI_Writel(ULONG Value, VOID *pAddr);
@@ -450,9 +288,6 @@ int RtmpOsPciConfigWriteDWord(VOID *pDev, UINT32 Offset, UINT32 Value);
 int RtmpOsPciFindCapability(VOID *pDev, INT Cap);
 
 VOID *RTMPFindHostPCIDev(VOID *pPciDevSrc);
-
-int RtmpOsPciMsiEnable(VOID *pDev);
-VOID RtmpOsPciMsiDisable(VOID *pDev);
 
 /* OS Wireless */
 ULONG RtmpOsMaxScanDataGet(VOID);
@@ -504,30 +339,6 @@ int RtmpOSWrielessEventSend(
 	IN	PUCHAR					pSrcMac,
 	IN	PUCHAR					pData,
 	IN	UINT32					dataLen);
-
-int RtmpOSWrielessEventSendExt(
-	IN	PNET_DEV				pNetDev,
-	IN	UINT32					eventType,
-	IN	INT						flags,
-	IN	PUCHAR					pSrcMac,
-	IN	PUCHAR					pData,
-	IN	UINT32					dataLen,
-	IN	UINT32					family);
-
-UINT RtmpOsWirelessExtVerGet(VOID);
-
-VOID RtmpDrvAllMacPrint(
-	IN VOID						*pReserved,
-	IN UINT32					*pBufMac,
-	IN UINT32					AddrStart,
-	IN UINT32					AddrEnd,
-	IN UINT32					AddrStep);
-
-VOID RtmpDrvAllE2PPrint(
-	IN	VOID					*pReserved,
-	IN	USHORT					*pMacContent,
-	IN	UINT32					AddrEnd,
-	IN	UINT32					AddrStep);
 
 VOID RtmpOsWlanEventSet(
 	IN	VOID					*pReserved,
@@ -595,75 +406,6 @@ VOID    SendAssocIEsToWpaSupplicant(
 	IN	UCHAR					*ReqVarIEs,
 	IN	UINT32					ReqVarIELen);
 
-/* ============================ rt_rbus_pci_util.c ========================== */
-void RtmpAllocDescBuf(
-	IN VOID *pDev,
-	IN UINT Index,
-	IN ULONG Length,
-	IN BOOLEAN Cached,
-	OUT VOID **VirtualAddress,
-	OUT PNDIS_PHYSICAL_ADDRESS	PhysicalAddress);
-
-void RtmpFreeDescBuf(
-	IN VOID *pDev,
-	IN ULONG Length,
-	IN VOID *VirtualAddress,
-	IN NDIS_PHYSICAL_ADDRESS	PhysicalAddress);
-
-void RTMP_AllocateFirstTxBuffer(
-	IN VOID *pDev,
-	IN UINT Index,
-	IN ULONG Length,
-	IN BOOLEAN Cached,
-	OUT VOID **VirtualAddress,
-	OUT PNDIS_PHYSICAL_ADDRESS	PhysicalAddress);
-
-void RTMP_FreeFirstTxBuffer(
-	IN	VOID					*pDev,
-	IN	ULONG					Length,
-	IN	BOOLEAN					Cached,
-	IN	PVOID					VirtualAddress,
-	IN	NDIS_PHYSICAL_ADDRESS	PhysicalAddress);
-
-enum buf_alloc_flags {
-	BUF_DEFAULT = (1 << 0),
-	BUF_ZERO = (1 << 1),
-	BUF_DEBUG = (1 << 2),
-};
-
-enum buf_alloc_debug {
-	BUF_RX_RXD = (1 << 0),
-	BUF_RX_ADDR = (1 << 1),
-	BUF_RX_PAYLOAD = (1 << 2),
-	BUF_RX_HW_PAYLOAD = (1 << 3),
-};
-
-#ifdef LINUX
-void rx_page_frag_cache_drain(struct page *page, unsigned int count);
-#endif /* LINUX */
-
-#ifdef CONFIG_STA_SUPPORT
-#ifdef CONFIG_PM
-#ifdef USB_SUPPORT_SELECTIVE_SUSPEND
-
-int RTMP_Usb_AutoPM_Put_Interface(
-	IN	VOID			*pUsb_Dev,
-	IN	VOID			*intf);
-
-int  RTMP_Usb_AutoPM_Get_Interface(
-	IN	VOID			*pUsb_Dev,
-	IN	VOID			*intf);
-
-#endif /* USB_SUPPORT_SELECTIVE_SUSPEND */
-#endif /* CONFIG_PM */
-#endif /* CONFIG_STA_SUPPORT */
-
-
-
-ra_dma_addr_t linux_pci_map_single(void *pDev, void *ptr, size_t size, int sd_idx, int direction);
-
-void linux_pci_unmap_single(void *pDev, ra_dma_addr_t dma_addr, size_t size, int direction);
-
 #if defined(RTMP_RBUS_SUPPORT) || defined(RTMP_FLASH_SUPPORT)
 void RtmpFlashRead(
 	void *hdev_ctrl,
@@ -686,40 +428,6 @@ UINT32 RtmpOsGetUsbDevProductID(
 
 /* CFG80211 */
 #ifdef RT_CFG80211_SUPPORT
-typedef struct __CFG80211_BAND {
-
-	UINT8 RFICType;
-	UINT8 MpduDensity;
-	UINT8 TxStream;
-	UINT8 RxStream;
-	UINT32 MaxTxPwr;
-	UINT32 MaxBssTable;
-
-	UINT16 RtsThreshold;
-	UINT16 FragmentThreshold;
-	UINT32 RetryMaxCnt; /* bit0~7: short; bit8 ~ 15: long */
-	BOOLEAN FlgIsBMode;
-	enum PHY_CAP phy_caps;
-	UCHAR CountryCode[2];
-} CFG80211_BAND;
-
-VOID CFG80211OS_UnRegister(
-	IN VOID						*pCB,
-	IN VOID						*pNetDev);
-
-BOOLEAN CFG80211_SupBandInit(
-	struct _RTMP_ADAPTER *pAd,
-	VOID *pCB,
-	struct __CFG80211_BAND *pBandInfo,
-	VOID *pWiphyOrg,
-	VOID *pChannelsOrg,
-	VOID *pRatesOrg,
-	UINT8 ReInit);
-
-BOOLEAN CFG80211OS_SupBandReInit(
-	IN struct _RTMP_ADAPTER *pAd,
-	IN VOID						*pCB,
-	IN CFG80211_BAND * pBandInfo);
 
 VOID CFG80211OS_RegHint(
 	IN VOID						*pCB,
@@ -783,7 +491,7 @@ void CFG80211OS_ConnectResultInform(
 	IN UINT32					RspIeLen,
 	IN UCHAR					FlgIsSuccess);
 
-BOOLEAN CFG80211OS_RxMgmt(IN PNET_DEV pNetDev, IN INT32 freq, IN PUCHAR frame, IN UINT32 len);
+BOOLEAN CFG80211OS_RxMgmt(IN PNET_DEV pNetDev, IN INT32 freq, IN PUCHAR frame, IN UINT32 len, IN CHAR rssi);
 VOID CFG80211OS_TxStatus(IN PNET_DEV pNetDev, IN INT32 cookie,	IN PUCHAR frame, IN UINT32 len, IN BOOLEAN ack);
 VOID CFG80211OS_NewSta(IN PNET_DEV pNetDev, IN const PUCHAR mac_addr, IN const PUCHAR assoc_frame, IN UINT32 assoc_len,
 	IN BOOLEAN isReassoc, IN const PUCHAR assoc_resp_frame, IN UINT32 assoc_resp_len,
@@ -802,8 +510,7 @@ VOID CFG80211OS_Disconnected(IN PNET_DEV pNetDev);
 VOID CFG80211OS_PutBss(IN VOID *pWiphyOrg, IN VOID *pCfg80211Bss);
 #endif /* RT_CFG80211_SUPPORT */
 
-
-
+#define RTMP_OS_NETDEV_GET_DEVNAME	mt_os_net_dev_get_name
 
 /* ================================ MACRO =================================== */
 #define RTMP_UTIL_DCACHE_FLUSH(__AddrStart, __Size)
@@ -821,6 +528,7 @@ extern UCHAR NUM_BIT8[8];
 extern ULONG RTPktOffsetData, RTPktOffsetLen, RTPktOffsetCB;
 
 extern ULONG OS_NumOfMemAlloc, OS_NumOfMemFree;
+extern ULONG OS_NumOfVMemAlloc, OS_NumOfVMemFree;
 
 extern INT32 ralinkrate[];
 extern UINT32 RT_RateSize;
@@ -847,6 +555,8 @@ int OS_TEST_BIT(int bit, ULONG *flags);
 void OS_SET_BIT(unsigned int bit, ULONG *flags);
 void OS_CLEAR_BIT(unsigned int bit, ULONG *flags);
 #ifdef MEM_ALLOC_INFO_SUPPORT
+void MemInfoListInital(void);
+void MemInfoListExit(void);
 UINT32 ShowMemAllocInfo(UINT show, UINT64 pCaller);
 UINT32 ShowPktAllocInfo(UINT show, UINT64 pCaller);
 #endif /* MEM_ALLOC_INFO_SUPPORT */
@@ -867,7 +577,10 @@ VOID wifi_dump_info(VOID);
 #define WLAN_HOOK_INIT()
 #endif
 
+#ifdef RT_CFG80211_SUPPORT
 INT32 CFG80211OS_UpdateRegRuleByRegionIdx(IN VOID * pCB, IN VOID * pChDesc2G, IN VOID * pChDesc5G, IN VOID * pChDesc6G);
+UCHAR CFG80211OS_SyncChCtrlFromIEEE80211Channels(RTMP_ADAPTER *pAd, CHANNEL_CTRL *pChCtrl, UCHAR BandIdx);
+#endif
 
 #ifdef APCLI_CFG80211_SUPPORT
 int CFG80211OS_ExternalAuthRequest(PSTA_ADMIN_CONFIG pStaCfg);
@@ -875,6 +588,14 @@ int CFG80211OS_ExternalAuthRequest(PSTA_ADMIN_CONFIG pStaCfg);
 int CFG80211OS_MloExternalAuthRequest(struct _RTMP_ADAPTER *pAd, PSTA_ADMIN_CONFIG pStaCfg);
 #endif
 #endif
+
+void *os_sysinfo_root_dir_get(void);
+int os_sysinfo_init(void);
+void os_sysinfo_deinit(void);
+
+void *os_lockless_ctx_get(void);
+int os_lockless_init(void);
+void os_lockless_deinit(void);
 
 #endif /* __RT_OS_UTIL_H__ */
 

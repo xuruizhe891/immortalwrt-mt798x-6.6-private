@@ -134,7 +134,7 @@ enum TEST_BAND_IDX {
 #define IFNAMELEN 16
 #endif
 
-#define SERV_IOCTLBUFF 2048
+#define SERV_IOCTLBUFF 4096
 
 /* Test log dump type */
 #define fTEST_LOG_RXV			(1 << TEST_LOG_RXV)
@@ -171,6 +171,8 @@ enum TEST_BAND_IDX {
 #define TMR_HW_VER_100	100
 #define TMR_HW_VER_150	150
 #define TMR_HW_VER_200	200
+
+#define PREK_CH_LIST_MAX 512
 
 /*****************************************************************************
  *	Enum value definition
@@ -1046,6 +1048,8 @@ struct test_ru_info {
 	u_int8 b0;
 	u_int8 ps160;
 	u_int8 isEHT;
+	boolean dRU_valid;
+	boolean dRU_en;
 };
 
 struct test_tx_info {
@@ -1244,6 +1248,11 @@ struct test_configuration {
 
 	/* fixed rate*/
 	u_int16 fixed_rate;
+
+	u_int32 seg_sta_cnt[4];
+
+	/* prek white channel */
+	u_int16 prek_ch_list[PREK_CH_LIST_MAX];
 };
 
 /* Test wlan information for service */
@@ -1324,6 +1333,79 @@ struct test_eeprom {
 	u_int32 free_block_v2[TEST_FREE_BLOCK_SIZE];
 	u_int32 total_block_v2[TEST_FREE_BLOCK_SIZE];
 	u_int32 efuse_num_v2[TEST_FREE_BLOCK_SIZE];
+};
+
+
+struct list_mode_tx_seg_header {
+	u_int32	u4ExtId;
+	u_int32	u4FC;
+	u_int32	u4Dur;
+	u_int32	u4SeqID;
+	u_int32	u4TxLen;
+	u_int8	aucSourceAddr[SERV_MAC_ADDR_LEN];
+	u_int8	aucDestAddr[SERV_MAC_ADDR_LEN];
+	u_int8	aucBSSID[SERV_MAC_ADDR_LEN];
+	u_int32	u4STBC;
+	u_int32	u4SegNum;
+	u_int32	u4SegParaNum;
+
+	u_int32	au4Buffer[0];
+};
+
+struct list_mode_rx_seg_header {
+	u_int32	u4ExtId;
+	u_int8	aucOwnMac[SERV_MAC_ADDR_LEN];
+	u_int32	u4SegNum;
+	u_int32	u4SegParaNum;
+
+	u_int32	au4Buffer[0];
+};
+
+struct list_mode_rx_get_status {
+	u_int32	u4ExtId;
+	u_int32	u4SegNumStart;
+};
+
+struct _list_mode_rx_status_seg {
+	u_int32	u4RXOK;
+	u_int32	u4FCSErr;
+	s_int32	RSSI0;
+	s_int32	RSSI1;
+	s_int32	RSSI2;
+	s_int32	RSSI3;
+	s_int32	RSSI4;
+};
+
+struct list_mode_switch_seg {
+	u_int32	u4ExtId;
+	u_int32	u4Retry;
+};
+
+enum _eLIST_MODE_EVENT_STATE {
+	_LIST_MDOE_EVENT_IDLE		= 0,
+	_LIST_MDOE_EVENT_DPD_CAL	= 1,
+	_LIST_MDOE_EVENT_TX_ONGOING	= 2,
+	_LIST_MDOE_EVENT_RX_ONGOING	= 3,
+	_LIST_MDOE_EVENT_NUM,
+};
+
+struct _list_mode_event_state {
+	enum _eLIST_MODE_EVENT_STATE eState;
+	u_int32 u4SegId;
+};
+
+struct list_mode_event {
+#define	LIST_MODE_EVENT_SIZE 1024
+	u_int16	u2Status;
+	u_int32	u4ExtId;
+	u_int32	u4SegNumTotal;
+	u_int32	u4SegNumRead;
+	union {
+		u_int32 u4TxStatus[0];
+		struct _list_mode_rx_status_seg rRxStatus[0];
+		u_char ucEventSize[LIST_MODE_EVENT_SIZE];
+		struct _list_mode_event_state rEventState;
+	};
 };
 
 /* Pulse size * num of pulse = 8 * 32 for one event*/
@@ -1931,6 +2013,12 @@ struct test_operation {
 	s_int32 (*op_get_chip_info)(
 		struct test_wlan_info *winfos,
 		struct _net_testmode_chip_info *ptestmode_chip_info);
+	s_int32 (*op_listmode_cmd)(
+		struct test_wlan_info *winfos,
+		u_int8 *para,
+		u_int16 para_len,
+		u_int32 *rsp_len,
+		void *rsp_data);
 	s_int32 (*op_get_rx_sw_count)(
 		struct test_wlan_info *winfos,
 		u_char band_idx,
@@ -1943,8 +2031,12 @@ struct test_operation {
 /* VER 0x0002: Add hw_tx support, channel_band_dbdc */
 /* VER 0x0003: CFG_SUPPORT_CONNAC3X: Add little core support, channel_band_dbdc_ext  */
 /* VER 0x0004: Add DBDC/MIMO switch support or not  */
+/* VER 0x0007: Adie_num, PHY_num changed to Adie_index, PHY_index (bitwise) */
+/* VER 0x0008: dRU support */
+/* VER 0x0009: ALPL, on the fly DPD cal */
+/* VER 0x000A: Non-WiFi frequency with 5MHz shift support */
 
-#define GET_CAPABILITY_VER      0x0007
+#define GET_CAPABILITY_VER      0x000A
 #define GET_CAPABILITY_TAG_NUM  2
 
 /* phy capability */
@@ -2034,6 +2126,7 @@ struct test_capability_ext_cap {
 	/* BIT5: eMLSR support */
 	/* BIT6: MLR+, ALR support */
 	/* BIT7: Bandwidth duplicated mode support */
+	/* BIT8: dRU support */
 	u_int32 feature1;
 	u_int32 reserved[15];
 };
@@ -2361,4 +2454,10 @@ s_int32 net_ad_get(
 void *net_ad_multi_inf_get_pAd_by_Band(
 	struct test_wlan_info *winfos,
 	u_int8 band_idx);
+s_int32 net_ad_ch_band_validation(
+	struct test_wlan_info *winfos,
+	u_int8 band_idx, u_int16 ch_band);
+s_int32 net_ad_set_listmode_cmd(
+	struct test_wlan_info *winfos,
+	u_int8 *data, u_int16 len, u_int32 *rsp_len, u_int32 *rsp_data);
 #endif /* __NET_ADAPTION_H__ */

@@ -38,7 +38,6 @@
 #include "chip/mt7993_cr.h"
 #endif
 
-
 #ifdef CONFIG_AP_SUPPORT
 /* because of the CR arrangement in HW are not in sequence, wrape the table to search fast.*/
 static UINT32 LPON_TT0SBOR_CR_MAPPING_TABLE[] = {
@@ -590,11 +589,6 @@ VOID MtfSetTmrCal(
 	MAC_IO_WRITE32(pAd->hdev_ctrl, TMAC_B0BRR0, value);
 }
 #endif
-
-INT MtfAsicTOPInit(RTMP_ADAPTER *pAd)
-{
-	return TRUE;
-}
 
 INT mtf_asic_rts_on_off(struct _RTMP_ADAPTER *ad, UCHAR band_idx, UINT32 rts_num, UINT32 rts_len, BOOLEAN rts_en)
 {

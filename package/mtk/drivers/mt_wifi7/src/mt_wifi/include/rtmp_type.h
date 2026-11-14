@@ -205,12 +205,5 @@ typedef struct _RF_R_M_W_REG {
 	UCHAR Value;
 } RF_R_M_W_REG, *PRF_R_M_W_REG;
 
-struct mt_dev_priv {
-	void *sys_handle;
-	void *wifi_dev;
-	unsigned long priv_flags;
-	UCHAR sniffer_mode;
-};
-
 #endif /* __RTMP_TYPE_H__ */
 

@@ -111,8 +111,8 @@ unsigned short search_qos_param_tbl_idx_by_5_tuple(PRTMP_ADAPTER pAd, struct sk_
 						ntohs(udph->source), ntohs(udph->dest),
 						pdata[2], pdata[3],pdata[4],pdata[5]);
 					continue;
-				}
-			}
+				}	
+			}	
 		}
 
 		the_idx = idx;
@@ -254,7 +254,7 @@ bool set_qos_param_tbl_wlan_idx_by_idx(PRTMP_ADAPTER pAd, unsigned short idx, un
 }
 
 bool set_qos_param_tbl_ipaddr_by_idx(
-	unsigned short idx,
+	unsigned short idx, 
 	struct qos_param_rec *pqos_param
 )
 {
@@ -305,7 +305,7 @@ bool set_qos_param_tbl_qos_by_idx(unsigned short idx, struct qos_param_rec *pqos
 		ptarget_qos_param->priority = ac_queue_to_up[1];
 	else
 		ptarget_qos_param->priority = ac_queue_to_up[0];
-*/
+*/	
 	MTWF_DBG(NULL, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_INFO,
 		"Set qos[%u]: prio:%u,force_ac:%u,delay_bound:%u,delay_req:%u,weight=%u,data_rate:%u,dir:%u,dropth:%u,app_type:%u\n",
 		idx,
@@ -378,9 +378,9 @@ unsigned short delete_qos_param_tbl_by_wlan_idx(
 			idx, pEntry->Addr);
 #endif
 #endif
+		OS_SPIN_UNLOCK_BH(&qos_param_table_lock);
 		delete_qos_param(pAd, idx);
 
-		OS_SPIN_UNLOCK_BH(&qos_param_table_lock);
 	}
 
 	return TRUE;
@@ -841,16 +841,16 @@ void dabs_host_delay(PRTMP_ADAPTER pAd,  NDIS_PACKET *pkt)
 		if (valid == TRUE) {
 			UINT32 delta_us = 0;
 #ifdef PROPRIETARY_DRIVER_SUPPORT
-			struct timespec64 kts64 = {0};
-			ktime_t kts, delta_kt;
+			mt_os_time64_t kts64 = {0};
+			mt_os_time_t kts, delta_kt;
 
-			ktime_get_real_ts64(&kts64);
-			kts = timespec64_to_ktime(kts64);
-			delta_kt = ktime_sub(kts, RTPKT_TO_OSPKT(pkt)->tstamp);
+			mt_os_get_time64(&kts64);
+			kts = ms_os_time64_to_time(kts64);
+			delta_kt = mt_os_time_sub(kts, RTPKT_TO_OSPKT(pkt)->tstamp);
 #else
-			ktime_t delta_kt = net_timedelta(RTPKT_TO_OSPKT(pkt)->tstamp);
+			mt_os_time_t delta_kt = net_timedelta(RTPKT_TO_OSPKT(pkt)->tstamp);
 #endif
-			delta_us = ktime_to_us(delta_kt);
+			delta_us = mt_os_time_to_us(delta_kt);
 
 			prec->tot_pkt_cnt++;
 			prec->tot_pkt_dly += delta_us;

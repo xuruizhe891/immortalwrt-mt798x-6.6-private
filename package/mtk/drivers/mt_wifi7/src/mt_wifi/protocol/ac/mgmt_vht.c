@@ -42,7 +42,7 @@ static char *vht_bw_str[] = {
 
 char *VhtBw2Str(INT VhtBw)
 {
-	if (VhtBw <= VHT_BW_8080)
+	if ((VhtBw >= 0) && (VhtBw <= VHT_BW_8080))
 		return vht_bw_str[VhtBw];
 	else
 		return vht_bw_str[4];
@@ -577,21 +577,35 @@ UCHAR vht_cent_ch_freq(UCHAR prim_ch, UCHAR vht_bw, UCHAR ch_band)
 	return prim_ch;
 }
 
-UCHAR vht_cent_ch_freq_40mhz(UCHAR prim_ch, UCHAR vht_bw, UCHAR ch_band)
+UCHAR vht_cent_ch_freq_40mhz(struct wifi_dev *wdev, UCHAR prim_ch, UCHAR vht_bw, UCHAR ch_band)
 {
 	INT idx = 0, ch_layout_size = 0;
 	struct vht_ch_layout *ch_40M = get_ch_array(BW_40, ch_band, &ch_layout_size);
+	UCHAR op_bw = 0;
+	UCHAR op_ext_cha = 0;
+	UCHAR *cen_ch;
 
-	if ((vht_bw == VHT_BW_2040) &&
-		((ch_band == CMD_CH_BAND_5G) || (ch_band == CMD_CH_BAND_6G)))
-		while ((idx >= 0 && idx < ch_layout_size) &&
-				ch_40M && ch_40M[idx].ch_up_bnd != 0) {
-			if (prim_ch >= ch_40M[idx].ch_low_bnd &&
-				prim_ch <= ch_40M[idx].ch_up_bnd)
-				return ch_40M[idx].cent_freq_idx;
+	if (vht_bw == VHT_BW_2040) {
+		if ((ch_band == CMD_CH_BAND_5G) || (ch_band == CMD_CH_BAND_6G))
+			while ((idx >= 0 && idx < ch_layout_size) &&
+					ch_40M && ch_40M[idx].ch_up_bnd != 0) {
+				if (prim_ch >= ch_40M[idx].ch_low_bnd &&
+					prim_ch <= ch_40M[idx].ch_up_bnd)
+					return ch_40M[idx].cent_freq_idx;
 
-			idx++;
+				idx++;
+			}
+		else if (ch_band == CMD_CH_BAND_24G) {
+			cen_ch = &prim_ch;
+			op_ext_cha = wlan_operate_get_ext_cha(wdev);
+			op_bw = wlan_operate_get_ht_bw(wdev);
+
+			if (!op_ext_cha || !op_bw)
+				return *cen_ch;
+			if (cal_ht_cent_ch(prim_ch, op_bw, op_ext_cha, cen_ch) == TRUE)
+				return *cen_ch;
 		}
+	}
 
 	return prim_ch;
 }
@@ -630,7 +644,6 @@ INT vht_mode_adjust(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry,
 {
 	RT_PHY_INFO *ht_phyinfo;
 	struct wifi_dev *wdev = pEntry->wdev;
-	ADD_HT_INFO_IE *addht;
 	UCHAR vht_sgi = 0;
 	UCHAR band = 0;
 
@@ -641,7 +654,6 @@ INT vht_mode_adjust(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry,
 	if (!wdev)
 		return FALSE;
 
-	addht = wlan_operate_get_addht(wdev);
 	band = HcGetBandByWdev(pEntry->wdev);
 	pAd->MacTab->fAnyStationNonGF[band] = TRUE;
 	vht_sgi = wlan_config_get_vht_sgi(wdev);
@@ -828,7 +840,7 @@ INT vht_mode_adjust_sta_max_capab(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry,
 VOID set_vht_cap(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *entry, VHT_CAP_IE *vht_cap_ie)
 {
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-	UINT8 cfg_max_mpdu_len;
+	UINT8 cfg_max_mpdu_len, vht_amsdu_size;
 
 	CLIENT_STATUS_SET_FLAG(entry, fCLIENT_STATUS_VHT_CAPABLE);
 
@@ -858,9 +870,22 @@ VOID set_vht_cap(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *entry, VHT_CAP_IE *vht_cap_
 	cfg_max_mpdu_len = wlan_config_get_vht_max_mpdu_len(entry->wdev);
 	if (cfg_max_mpdu_len > cap->ppdu.max_mpdu_len)
 		cfg_max_mpdu_len = cap->ppdu.max_mpdu_len;
-	entry->AMsduSize = vht_cap_ie->vht_cap.max_mpdu_len;
+
 	if (vht_cap_ie->vht_cap.max_mpdu_len > cfg_max_mpdu_len)
-		entry->AMsduSize = cfg_max_mpdu_len;
+		vht_amsdu_size = cfg_max_mpdu_len;
+	else
+		vht_amsdu_size = vht_cap_ie->vht_cap.max_mpdu_len;
+
+	if (wlan_config_get_amsdu_com(entry->wdev)) {
+		/* If STA HT_Cap <= 3839 && VHT_Cap AMsduSize >= 7991, violates wifi spec */
+		if (CLIENT_STATUS_TEST_FLAG(entry, fCLIENT_STATUS_HT_CAPABLE)
+			&& entry->AMsduSize <= MPDU_3895_OCTETS && vht_amsdu_size >= MPDU_7991_OCTETS) {
+			if (entry->isIPhone)
+				vht_amsdu_size = entry->AMsduSize;
+		}
+	}
+
+	entry->AMsduSize = vht_amsdu_size;
 
 	if (entry->AMsduSize < (sizeof(vht_max_mpdu_size) / sizeof(vht_max_mpdu_size[0])))
 		entry->amsdu_limit_len = vht_max_mpdu_size[entry->AMsduSize];
@@ -1037,7 +1062,13 @@ INT build_ext_pwr_constraint(RTMP_ADAPTER *pAd, UCHAR *buf)
 
 	Appeared in Beacon, (Re)AssocResp, ProbResp frames
 */
-INT build_vht_oper_ie(RTMP_ADAPTER *pAd, UCHAR bw, UCHAR Channel, struct wifi_dev *wdev, UCHAR *buf)
+INT build_vht_oper_ie(
+	struct _RTMP_ADAPTER *pAd,
+	UCHAR bw,
+	UCHAR Channel,
+	struct wifi_dev *wdev,
+	UCHAR *buf,
+	UCHAR frame_subtype)
 {
 	VHT_OP_IE vht_op;
 	UCHAR cent_ch;
@@ -1076,7 +1107,7 @@ INT build_vht_oper_ie(RTMP_ADAPTER *pAd, UCHAR bw, UCHAR Channel, struct wifi_de
 	case VHT_BW_2040:
 		vht_op.vht_op_info.ch_width = 0;
 		if (wlan_operate_get_bw(wdev) == BW_40)  // BW40
-			vht_op.vht_op_info.ccfs_0 = vht_cent_ch_freq_40mhz(wdev->channel, VHT_BW_2040, ch_band);
+			vht_op.vht_op_info.ccfs_0 = vht_cent_ch_freq_40mhz(wdev, wdev->channel, VHT_BW_2040, ch_band);
 		else
 			vht_op.vht_op_info.ccfs_0 = cent_ch;   //BW20
 		vht_op.vht_op_info.ccfs_1 = 0;
@@ -1093,6 +1124,11 @@ INT build_vht_oper_ie(RTMP_ADAPTER *pAd, UCHAR bw, UCHAR Channel, struct wifi_de
 		vht_op.vht_op_info.ccfs_0 =
 			(Channel > cent_ch) ? (cent_ch + 8) : (cent_ch - 8);
 		vht_op.vht_op_info.ccfs_1 = cent_ch;
+#ifdef HE_TESTBED_SUPPORT
+		if (wdev->cert_force[CERT_FORCE_VHT_EXTNSS].is_set &&
+			(wdev->cert_force[CERT_FORCE_VHT_EXTNSS].value == 1))
+				vht_op.vht_op_info.ccfs_1 = 0;
+#endif /* HE_TESTBED_SUPPORT */
 		break;
 
 	case VHT_BW_8080:
@@ -1102,7 +1138,8 @@ INT build_vht_oper_ie(RTMP_ADAPTER *pAd, UCHAR bw, UCHAR Channel, struct wifi_de
 		break;
 	}
 
-	if (wdev->wdev_type == WDEV_TYPE_AP) {
+	if (wdev->wdev_type == WDEV_TYPE_AP
+		&& frame_subtype == SUBTYPE_BEACON) {
 		OS_SEM_LOCK(&wdev->bpcc_vhtop_info.vht_opinfo_bpcc_lock);
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO, "bpcc_vhtop_info.status = %u\n", wdev->bpcc_vhtop_info.status);
 		if (wdev->bpcc_vhtop_info.status == VHTOP_INFO_UPDATE_SUC) {
@@ -1192,6 +1229,11 @@ INT build_vht_cap_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *buf)
 			vht_cap_ie.vht_cap.ch_width  = 1;
 			vht_cap_ie.vht_cap.ex_nss_bw = 0;
 		}
+#ifdef HE_TESTBED_SUPPORT
+		if (wdev->cert_force[CERT_FORCE_VHT_EXTNSS].is_set &&
+			(wdev->cert_force[CERT_FORCE_VHT_EXTNSS].value == 1))
+			vht_cap_ie.vht_cap.ex_nss_bw = wdev->cert_force[CERT_FORCE_VHT_EXTNSS].value;
+#endif /* HE_TESTBED_SUPPORT */
 		vht_cap_ie.vht_cap.sgi_160M = wlan_config_get_vht_sgi(wdev);
 	} else if (cap_vht_bw == VHT_BW_8080) {
 		vht_cap_ie.vht_cap.ch_width = 2;
@@ -1268,6 +1310,13 @@ INT build_vht_cap_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *buf)
 	mcs_cap = MCS_NSS_CAP(pAd)->max_vht_mcs;
 	rx_nss = wlan_operate_get_rx_stream(wdev);
 	tx_nss = wlan_operate_get_tx_stream(wdev);
+#ifdef HT_VHT_RESTRICT_MCS
+	if (pAd->CommonCfg.VhtNss) {
+		mcs_cap = pAd->CommonCfg.VhtMcs;
+		tx_nss = pAd->CommonCfg.VhtNss;
+		rx_nss = pAd->CommonCfg.VhtNss;
+	}
+#endif /*HT_VHT_RESTRICT_MCS*/
 
 	if ((mcs_cap <= VHT_MCS_CAP_9)
 		&& ((rx_nss > 0) && (rx_nss <= 4))
@@ -1444,6 +1493,7 @@ static INT build_vht_op_mode_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR 
 	EID_STRUCT eid_hdr;
 	OPERATING_MODE operating_mode_ie;
 	UCHAR op_vht_bw = wlan_operate_get_vht_bw(wdev);
+	UINT8 u1rx_stream = 0;
 
 	NdisZeroMemory(&eid_hdr, sizeof(EID_STRUCT));
 	NdisZeroMemory((UCHAR *)&operating_mode_ie,  sizeof(OPERATING_MODE));
@@ -1452,7 +1502,10 @@ static INT build_vht_op_mode_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR 
 	NdisMoveMemory(buf, (UCHAR *)&eid_hdr, 2);
 	len = 2;
 	operating_mode_ie.rx_nss_type = 0;
-	operating_mode_ie.rx_nss = (wlan_operate_get_rx_stream(wdev) - 1);
+	u1rx_stream = wlan_operate_get_rx_stream(wdev);
+
+	if (u1rx_stream > 0)
+		operating_mode_ie.rx_nss = (u1rx_stream - 1);
 
 	if (op_vht_bw == VHT_BW_2040) {
 		if (wlan_operate_get_ht_bw(wdev) == HT_BW_40)
@@ -1514,7 +1567,13 @@ INT build_vht_ies(RTMP_ADAPTER *pAd, struct _build_ie_info *info)
 		NdisMoveMemory(info->frame_buf, (UCHAR *)&eid_hdr, 2);
 		len = 2;
 		len += build_vht_cap_ie(pAd, info->wdev, (UCHAR *)(info->frame_buf + len));
+		if (info->frame_subtype == SUBTYPE_ASSOC_RSP && info->pEntry) {
+			VHT_CAP_IE *vht_cap = (VHT_CAP_IE *)(info->frame_buf + 2);
+			UINT32 ap_txpath = pAd->Antenna.field.TxPath;
+			UINT32 sta_bfee_sts_cap = info->pEntry->vht_cap_ie.vht_cap.bfee_sts_cap;
 
+			vht_cap->vht_cap.num_snd_dimension = min(ap_txpath - 1, sta_bfee_sts_cap);
+		}
 		if ((info->frame_subtype == SUBTYPE_BEACON) ||
 			(info->frame_subtype == SUBTYPE_PROBE_RSP) ||
 			(info->frame_subtype == SUBTYPE_ASSOC_RSP) ||
@@ -1527,7 +1586,8 @@ INT build_vht_ies(RTMP_ADAPTER *pAd, struct _build_ie_info *info)
 			vht_bw = (g_band_256_qam_enable(pAd, info)) ? VHT_BW_2040 : vht_bw;
 #endif /* G_BAND_256QAM */
 			len += build_vht_oper_ie(pAd, vht_bw, info->channel,
-					info->wdev, (UCHAR *)(info->frame_buf + len));
+					info->wdev, (UCHAR *)(info->frame_buf + len),
+					info->frame_subtype);
 		} else if  ((info->frame_subtype == SUBTYPE_ASSOC_REQ) ||
 					(info->frame_subtype == SUBTYPE_REASSOC_REQ)) {
 			/* optional IE, FOR VHT40 STA/ApClient with op_mode ie to notify AP
@@ -1653,7 +1713,43 @@ VOID get_vht_ch_array_from_chCtrl(RTMP_ADAPTER *pAd, UCHAR bw, UCHAR ch_band, st
 	}
 }
 
-BOOLEAN vht40_channel_group(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
+static BOOLEAN vht40_channel_group_no_region(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
+{
+	INT idx = 0;
+	UCHAR groupch = 0;
+	UCHAR ch_band = wlan_config_get_ch_band(wdev);
+	struct vht_ch_layout ch_layout[CH_40M_GROUP_MAX_NUM] = {0}, *vht_ch = ch_layout;
+
+	get_vht_ch_array_from_chCtrl(pAd, BW_40, ch_band, vht_ch);
+
+	switch (ch_band) {
+	case CMD_CH_BAND_5G:
+	case CMD_CH_BAND_6G:
+		while ((idx >= 0 && idx < CH_40M_GROUP_MAX_NUM) &&
+				vht_ch[idx].ch_up_bnd != 0) {
+			if (channel >= vht_ch[idx].ch_low_bnd &&
+				channel <= vht_ch[idx].ch_up_bnd) {
+				/*check is 40M group channel valid*/
+				for (groupch = vht_ch[idx].ch_low_bnd;
+					groupch <= vht_ch[idx].ch_up_bnd; groupch += 4) {
+					if (!IsValidChannel(pAd, groupch, wdev))
+						return FALSE;
+				}
+				return TRUE;
+			}
+			idx++;
+		}
+		break;
+
+	default:
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_VHT, DBG_LVL_ERROR,
+			"invalid ch_band %d\n", ch_band);
+		break;
+	}
+	return FALSE;
+}
+
+static BOOLEAN vht40_channel_group_region(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
 {
 	INT idx = 0;
 	UCHAR region = 0, groupch = 0;
@@ -1721,13 +1817,61 @@ BOOLEAN vht40_channel_group(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *w
 	return FALSE;
 }
 
-BOOLEAN vht80_channel_group(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
+BOOLEAN vht40_channel_group(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
+{
+	if (PD_GET_UNIFIED_COUNTRY_CONFIG(pAd->physical_dev))
+		return vht40_channel_group_no_region(pAd, channel, wdev);
+	else
+		return vht40_channel_group_region(pAd, channel, wdev);
+
+}
+
+static BOOLEAN vht80_channel_group_no_region(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
+{
+	INT idx = 0;
+	UCHAR ch_band = wlan_config_get_ch_band(wdev);
+	struct vht_ch_layout ch_layout[CH_80M_GROUP_MAX_NUM] = {0}, *vht_ch = ch_layout;
+	UCHAR groupch = 0;
+
+	get_vht_ch_array_from_chCtrl(pAd, BW_80, ch_band, vht_ch);
+
+	switch (ch_band) {
+	case CMD_CH_BAND_5G:
+	case CMD_CH_BAND_6G:
+		while (idx >= 0 && idx < CH_80M_GROUP_MAX_NUM &&
+			vht_ch && vht_ch[idx].ch_up_bnd != 0) {
+			if (channel >= vht_ch[idx].ch_low_bnd &&
+				channel <= vht_ch[idx].ch_up_bnd) {
+				/*check is 80M group channel valid*/
+				for (groupch = vht_ch[idx].ch_low_bnd;
+					groupch <= vht_ch[idx].ch_up_bnd; groupch += 4) {
+					if (!IsValidChannel(pAd, groupch, wdev))
+						return FALSE;
+				}
+				return TRUE;
+			}
+			idx++;
+		}
+		break;
+	default:
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_VHT, DBG_LVL_ERROR,
+			"invalid ch_band %d\n", ch_band);
+		break;
+	}
+	return FALSE;
+}
+
+static BOOLEAN vht80_channel_group_region(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
 {
 	INT idx = 0;
 	UCHAR ch_band = wlan_config_get_ch_band(wdev);
 	UCHAR region = GetCountryRegionFromCountryCode(pAd->CommonCfg.CountryCode);
 	struct vht_ch_layout ch_layout[CH_80M_GROUP_MAX_NUM] = {0}, *vht_ch = ch_layout;
 	UCHAR groupch = 0;
+	UINT_16 PrimChNopBitmap = 0;
+#ifdef MT_DFS2_SUPPORT
+	BOOLEAN isValidPpBitmapRecord = FALSE;
+#endif /* MT_DFS2_SUPPORT */
 
 	get_vht_ch_array_from_chCtrl(pAd, BW_80, ch_band, vht_ch);
 
@@ -1782,8 +1926,24 @@ BOOLEAN vht80_channel_group(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *w
 				for (groupch = vht_ch[idx].ch_low_bnd;
 					groupch <= vht_ch[idx].ch_up_bnd; groupch += 4) {
 					if (!IsValidChannel(pAd, groupch, wdev))
-						return FALSE;
+						PrimChNopBitmap |= (1 << ((groupch - vht_ch[idx].ch_low_bnd) / 4));
 				}
+
+				if (PrimChNopBitmap != 0) {
+#ifdef MT_DFS2_SUPPORT
+					if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == FALSE)
+						return FALSE;
+
+					if (isValidPpBitmapRecord == FALSE &&
+						!isValidDfsPpBitmap(channel, BW_80, PrimChNopBitmap, FALSE))
+						return FALSE;
+					else
+						isValidPpBitmapRecord = TRUE;
+#else /* MT_DFS2_SUPPORT */
+					return FALSE;
+#endif /* MT_DFS2_SUPPORT */
+				}
+
 				return TRUE;
 			}
 
@@ -1792,6 +1952,14 @@ BOOLEAN vht80_channel_group(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *w
 
 	}
 	return FALSE;
+}
+
+BOOLEAN vht80_channel_group(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
+{
+	if (PD_GET_UNIFIED_COUNTRY_CONFIG(pAd->physical_dev))
+		return vht80_channel_group_no_region(pAd, channel, wdev);
+	else
+		return vht80_channel_group_region(pAd, channel, wdev);
 }
 
 BOOLEAN CheckWeatherChannel(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR channel)
@@ -1816,11 +1984,53 @@ BOOLEAN CheckWeatherChannel(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR chan
 	return result;
 }
 
-BOOLEAN vht160_channel_group(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
+static BOOLEAN vht160_channel_group_no_region(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
 {
 	INT idx = 0;
 	struct vht_ch_layout ch_layout[CH_160M_GROUP_MAX_NUM] = {0}, *vht_ch = ch_layout;
 	UCHAR ch_band = wlan_config_get_ch_band(wdev), groupch;
+
+	get_vht_ch_array_from_chCtrl(pAd, BW_160, ch_band, vht_ch);
+
+	/*Weather channel not supported*/
+	if (!CheckWeatherChannel(pAd, wdev, channel) && (ch_band == CMD_CH_BAND_5G))
+		vht_ch = vht_ch_160M_non_weather;
+
+	switch (ch_band) {
+	case CMD_CH_BAND_5G:
+	case CMD_CH_BAND_6G:
+		while (idx >= 0 && idx < CH_160M_GROUP_MAX_NUM &&
+			vht_ch && vht_ch[idx].ch_up_bnd != 0) {
+			if (channel >= vht_ch[idx].ch_low_bnd &&
+				channel <= vht_ch[idx].ch_up_bnd) {
+				/*check is 160M group channel valid*/
+				for (groupch = vht_ch[idx].ch_low_bnd;
+					groupch <= vht_ch[idx].ch_up_bnd; groupch += 4) {
+					if (!IsValidChannel(pAd, groupch, wdev))
+						return FALSE;
+				}
+				return TRUE;
+			}
+			idx++;
+		}
+		break;
+	default:
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_VHT, DBG_LVL_ERROR,
+			"invalid ch_band %d\n", ch_band);
+		break;
+	}
+	return FALSE;
+}
+
+static BOOLEAN vht160_channel_group_region(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
+{
+	INT idx = 0;
+	struct vht_ch_layout ch_layout[CH_160M_GROUP_MAX_NUM] = {0}, *vht_ch = ch_layout;
+	UCHAR ch_band = wlan_config_get_ch_band(wdev), groupch;
+	UINT_16 PrimChNopBitmap = 0;
+#ifdef MT_DFS2_SUPPORT
+	BOOLEAN isValidPpBitmapRecord = FALSE;
+#endif /* MT_DFS2_SUPPORT */
 
 	get_vht_ch_array_from_chCtrl(pAd, BW_160, ch_band, vht_ch);
 
@@ -1857,14 +2067,40 @@ BOOLEAN vht160_channel_group(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *
 				for (groupch = vht_ch[idx].ch_low_bnd;
 					groupch <= vht_ch[idx].ch_up_bnd; groupch += 4) {
 					if (!IsValidChannel(pAd, groupch, wdev))
-						return FALSE;
+						PrimChNopBitmap |= (1 << ((groupch - vht_ch[idx].ch_low_bnd) / 4));
 				}
+
+				if (PrimChNopBitmap != 0) {
+#ifdef MT_DFS2_SUPPORT
+					if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == FALSE)
+						return FALSE;
+
+					if (isValidPpBitmapRecord == FALSE &&
+						!isValidDfsPpBitmap(channel, BW_160, PrimChNopBitmap, FALSE))
+						return FALSE;
+					else
+						isValidPpBitmapRecord = TRUE;
+#else /* MT_DFS2_SUPPORT */
+					return FALSE;
+#endif /* MT_DFS2_SUPPORT */
+				}
+
 				return TRUE;
 			}
 			idx++;
 		}
+
+
 	}
 	return FALSE;
+}
+
+BOOLEAN vht160_channel_group(RTMP_ADAPTER *pAd, UCHAR channel, struct wifi_dev *wdev)
+{
+	if (PD_GET_UNIFIED_COUNTRY_CONFIG(pAd->physical_dev))
+		return vht160_channel_group_no_region(pAd, channel, wdev);
+	else
+		return vht160_channel_group_region(pAd, channel, wdev);
 }
 
 void print_vht_op_info(struct vht_opinfo *vht_op)
@@ -1956,6 +2192,12 @@ static inline UINT32 set_ch_width_ext_nss_bw_caps(struct wifi_dev *wdev, UINT8 c
 					| (EXT_NSS_BW_2 << DOT11AC_CAP_EXT_NSS_BW_SHIFT));
 			wlan_config_set_vht_ext_nss_bw(wdev, 3);
 		}
+#ifdef HE_TESTBED_SUPPORT
+		if (wdev->cert_force[CERT_FORCE_VHT_EXTNSS].is_set) {
+			cap_info &= ~DOT11AC_CAP_EXT_NSS_BW_MASK;
+			cap_info |= (wdev->cert_force[CERT_FORCE_VHT_EXTNSS].value << DOT11AC_CAP_EXT_NSS_BW_SHIFT);
+		}
+#endif /* HE_TESTBED_SUPPORT */
 	}
 	/* otherwise: support_ch_width_set = 0, ext_nss_bw = 0 */
 
@@ -2073,9 +2315,11 @@ static UINT8 *build_vht_mcs_nss_set(struct wifi_dev *wdev, UINT8 *f_buf)
 		rx_nss = 4;
 
 	rx_mcs_map = set_vht_mcs_map(rx_nss, max_mcs);
-	rx_rate_max_nsts = VHT_HIGH_RATE_BW80[max_mcs][rx_nss - 1];
+	if (((rx_nss - 1) >= 0) && ((rx_nss - 1) < 4))
+		rx_rate_max_nsts = VHT_HIGH_RATE_BW80[max_mcs][rx_nss - 1];
 	tx_mcs_map = set_vht_mcs_map(tx_nss, max_mcs);
-	tx_rate_ext_nss_bw = VHT_HIGH_RATE_BW80[max_mcs][tx_nss - 1];
+	if (((tx_nss - 1) >= 0) && ((tx_nss - 1) < 4))
+		tx_rate_ext_nss_bw = VHT_HIGH_RATE_BW80[max_mcs][tx_nss - 1];
 	/* default support interpreting ext_nss_bw */
 	tx_rate_ext_nss_bw |= DOT11AC_MCS_EXT_NSS_BW_CAPABLE;
 
@@ -2113,6 +2357,11 @@ UINT8 *build_vht_op_info(struct wifi_dev *wdev, UINT8 *f_buf)
 
 	NdisZeroMemory((UINT8 *)&vht_op_info, sizeof(vht_op_info));
 	nss_diff = (tx_nss == mcs_nss->bw160_max_nss) ? 0 : 1;
+#ifdef HE_TESTBED_SUPPORT
+	if (wdev->cert_force[CERT_FORCE_VHT_EXTNSS].is_set &&
+		(wdev->cert_force[CERT_FORCE_VHT_EXTNSS].value == 1))
+		nss_diff = 1;
+#endif /* HE_TESTBED_SUPPORT */
 	vht_op_info.ch_width = 1;
 	if (vht_bw < VHT_BW_80)
 		vht_op_info.ch_width = 0;

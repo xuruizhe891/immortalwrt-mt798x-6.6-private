@@ -362,8 +362,14 @@ static NTSTATUS HwCtrlUpdateMibCounters(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 #ifdef ZERO_PKT_LOSS_SUPPORT
 static void update_channel_stats(RTMP_ADAPTER *pAd, UINT8 BandIdx)
 {
+#ifdef OLD_CHBUSY_TIME
 	UINT32	OBSSAirtime, MyTxAirtime, MyRxAirtime, PCCA_Time, EDCCA_Time, MyTx2Airtime, BACount;
 	UINT64	BATime;
+#else
+	UINT32 MyTxAirtime, CCAtime;
+#endif /* OLD_CHBUSY_TIME */
+
+#ifdef OLD_CHBUSY_TIME
 	//OBSS Air time
 	OBSSAirtime = diffu32(pAd->ChannelStats.CurrentPeriodicChStat.ObssAirtimeAcc[BandIdx],
 					pAd->ChannelStats.PrevPeriodicStatStore.ObssAirtimeAcc[BandIdx]);
@@ -435,10 +441,33 @@ static void update_channel_stats(RTMP_ADAPTER *pAd, UINT8 BandIdx)
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 		"Band[%d] Airtime ==> OBSS:%u, MyTx:%u, MyRx:%u, PCCA:%u, MyTx2:%u, BACount: %u\n",
 		BandIdx, OBSSAirtime, MyTxAirtime, MyRxAirtime, PCCA_Time, MyTx2Airtime, BACount);
+#else
+	/*My Tx Air time*/
+	MyTxAirtime = diffu32(pAd->ChannelStats.CurrentPeriodicChStat.MyTxAirtimeAcc[BandIdx],
+					pAd->ChannelStats.PrevPeriodicStatStore.MyTxAirtimeAcc[BandIdx]);
+	pAd->Ch_Stats.Tx_Time = MyTxAirtime;
+
+	/* CCA Air time */
+	CCAtime = diffu32(pAd->ChannelStats.CurrentPeriodicChStat.CcaTimeAcc[BandIdx],
+				pAd->ChannelStats.PrevPeriodicStatStore.CcaTimeAcc[BandIdx]);
+	pAd->Ch_Stats.CCA_Time = CCAtime;
+	pAd->Ch_Stats.CCA_Time_5_sec = (pAd->Ch_Stats.CCA_Time_5sec_Avg != 0) ?
+										(CCAtime + 49 * pAd->Ch_Stats.CCA_Time_5sec_Avg)
+										: CCAtime * 50;
+	pAd->Ch_Stats.CCA_Time_5sec_Avg = div_u64(pAd->Ch_Stats.CCA_Time_5_sec, 50);
+
+	/* Channel BusyTime */
+	pAd->Ch_BusyTime = CCAtime + MyTxAirtime;
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+		"Band[%d] CCAAirtime:%u, MyTxAirtime:%u, Busytime %u\n",
+		BandIdx, CCAtime, MyTxAirtime, pAd->Ch_BusyTime);
+#endif /* OLD_CHBUSY_TIME */
 }
 
 static void update_previous_periodic_stat_store(RTMP_ADAPTER *pAd, UINT8 BandIdx)
 {
+#ifdef OLD_CHBUSY_TIME
 	/*update previous periodic onchannel stat */
 	pAd->ChannelStats.PrevPeriodicStatStore.ObssAirtimeAcc[BandIdx] =
 		pAd->ChannelStats.CurrentPeriodicChStat.ObssAirtimeAcc[BandIdx];
@@ -463,6 +492,13 @@ static void update_previous_periodic_stat_store(RTMP_ADAPTER *pAd, UINT8 BandIdx
 
 	pAd->ChannelStats.PrevPeriodicStatStore.BACountAcc[BandIdx] =
 		pAd->ChannelStats.CurrentPeriodicChStat.BACountAcc[BandIdx];
+#else
+	pAd->ChannelStats.PrevPeriodicStatStore.MyTxAirtimeAcc[BandIdx] =
+		pAd->ChannelStats.CurrentPeriodicChStat.MyTxAirtimeAcc[BandIdx];
+
+	pAd->ChannelStats.PrevPeriodicStatStore.CcaTimeAcc[BandIdx] =
+		pAd->ChannelStats.CurrentPeriodicChStat.CcaTimeAcc[BandIdx];
+#endif /* OLD_CHBUSY_TIME */
 }
 static void UpdateChannelStatsPerBand(RTMP_ADAPTER *pAd, UINT8 BandIdx)
 {
@@ -642,6 +678,31 @@ static NTSTATUS HwCtrlAddRemoveKeyTab(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 	AsicAddRemoveKeyTab(pAd, pInfo);
 	return NDIS_STATUS_SUCCESS;
 }
+
+#ifdef FIPS_140_3_SUPPORT
+static NTSTATUS HwCtrlFIPSSetTc(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
+{
+	UINT8 *frag_num = (UINT8 *)CMDQelmt->buffer;
+
+	MtAsicFipsSetTcBin(pAd, *frag_num);
+	return NDIS_STATUS_SUCCESS;
+}
+
+
+static NTSTATUS HwCtrlFIPSGetStatus(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
+{
+	MtAsicFipsGetTcTrStatus(pAd);
+	return NDIS_STATUS_SUCCESS;
+}
+
+static NTSTATUS HwCtrlFIPSGetTr(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
+{
+	UINT8 *frag_num = (UINT8 *)CMDQelmt->buffer;
+
+	MtAsicFipsGetTr(pAd, *frag_num);
+	return NDIS_STATUS_SUCCESS;
+}
+#endif /* FIPS_140_3_SUPPORT */
 
 #ifdef MT_MAC
 static NTSTATUS HwCtrlSetFrameOffload(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
@@ -858,6 +919,19 @@ static NTSTATUS HwCtrlSetReconfigTmr(RTMP_ADAPTER *ad, HwCmdQElmt *CMDQelmt)
 
 	return ret;
 }
+
+static NTSTATUS HwCtrlWifiSysPeerMldInfoSet(RTMP_ADAPTER *ad, HwCmdQElmt *CMDQelmt)
+{
+	INT32 ret;
+	struct MT_PEER_MLD_SET_INFO *info = (struct MT_PEER_MLD_SET_INFO *)CMDQelmt->buffer;
+	struct CMD_PEER_MLD_INFO_CTRL_T info_ctrl = {0};
+
+	COPY_MAC_ADDR(info_ctrl.aucPeerMldAddr, info->peer_mld_addr);
+
+	ret = AsicPeerMldInfoSet(ad, &info_ctrl);
+
+	return ret;
+}
 #endif
 
 static NTSTATUS HwCtrlShowBcnProc(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
@@ -944,7 +1018,7 @@ static NTSTATUS HwCtrlHandleUpdateBeacon(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt
 	UINT8 max_v2_bcn_num = cap->max_v2_bcn_num;
 #endif
 
-	MTWF_DBG(NULL, DBG_CAT_AP, CATAP_BCN, DBG_LVL_DEBUG,
+	MTWF_DBG(NULL, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
 					 "Update reason: %d\n", UpdateReason);
 
 	switch (BCN_REASON(UpdateReason)) {
@@ -953,32 +1027,28 @@ static NTSTATUS HwCtrlHandleUpdateBeacon(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt
 	case BCN_UPDATE_IE_CHG:
 	case BCN_UPDATE_CSA:
 	case BCN_UPDATE_BMGR:
-		if (IS_HIF_TYPE(pAd, HIF_MT)) {
-			if (wdev != NULL) {
+		if (wdev != NULL) {
 #ifdef BCN_V2_SUPPORT /* add bcn v2 support , 1.5k beacon support */
-				if (wdev->func_idx < max_v2_bcn_num)
-					UpdateBeaconProc(pAd, wdev, UpdateAfterTim, PKT_V2_BCN, TRUE, UpdateReason);
-				else
+			if (wdev->func_idx < max_v2_bcn_num)
+				UpdateBeaconProc(pAd, wdev, UpdateAfterTim, PKT_V2_BCN, TRUE, UpdateReason);
+			else
 #endif
-					UpdateBeaconProc(pAd, wdev, UpdateAfterTim, PKT_V1_BCN, TRUE, UpdateReason);
-			} else
-				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
-						 "wdev = NULL, reason(%d)\n", UpdateReason);
-		}
+				UpdateBeaconProc(pAd, wdev, UpdateAfterTim, PKT_V1_BCN, TRUE, UpdateReason);
+		} else
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+					 "wdev = NULL, reason(%d)\n", UpdateReason);
 	break;
 
 	case BCN_UPDATE_ALL_AP_RENEW: {
-		if (IS_HIF_TYPE(pAd, HIF_MT)) {
-			/* Update/Renew all wdev */
-			for (i = 0; i < WDEV_NUM_MAX; i++) {
-				if (pAd->wdev_list[i] != NULL) {
+		/* Update/Renew all wdev */
+		for (i = 0; i < WDEV_NUM_MAX; i++) {
+			if (pAd->wdev_list[i] != NULL) {
 #ifdef BCN_V2_SUPPORT /* add bcn v2 support , 1.5k beacon support */
-					if (pAd->wdev_list[i]->func_idx < max_v2_bcn_num)
-						UpdateBeaconProc(pAd, pAd->wdev_list[i], UpdateAfterTim, PKT_V2_BCN, TRUE, UpdateReason);
-					else
+				if (pAd->wdev_list[i]->func_idx < max_v2_bcn_num)
+					UpdateBeaconProc(pAd, pAd->wdev_list[i], UpdateAfterTim, PKT_V2_BCN, TRUE, UpdateReason);
+				else
 #endif
-						UpdateBeaconProc(pAd, pAd->wdev_list[i], UpdateAfterTim, PKT_V1_BCN, TRUE, UpdateReason);
-				}
+					UpdateBeaconProc(pAd, pAd->wdev_list[i], UpdateAfterTim, PKT_V1_BCN, TRUE, UpdateReason);
 			}
 		}
 	}
@@ -1052,12 +1122,50 @@ static NTSTATUS HwCtrlHandleUpdateBeacon(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt
 
 	/* release bpcc lock after bcn update */
 	if ((wdev != NULL) && (wdev->BcnBPCC_Init) &&
-		((IS_BCN_CRIT_UPD(UpdateReason)) || (BCN_REASON_EQUAL(UpdateReason, BCN_UPDATE_IE_CHG))))
+		((IS_BCN_CRIT_UPD(UpdateReason)) || (BCN_REASON_EQUAL(UpdateReason, BCN_UPDATE_IE_CHG)) || (BCN_REASON_EQUAL(UpdateReason, BCN_UPDATE_CSA))))
 		bcn_bpcc_op_unlock_by_hwctrl(pAd, wdev, FALSE, UpdateReason);
 
 	return NDIS_STATUS_SUCCESS;
 }
+#ifdef ZERO_HANDOFF_ROAMING
+static NTSTATUS HwCtrlSetZeroHand(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
+{
+	struct _MT_ZEROHAND_CTRL_T *pZeroHand = (struct _MT_ZEROHAND_CTRL_T *)CMDQelmt->buffer;
+	UINT16 WlanIdx = pZeroHand->Wcid;
+	UCHAR pTxTsc[6];
+	struct _STA_REC_CFG StaCfg;
+	struct _MAC_TABLE_ENTRY *entry = NULL;
+	struct _STA_TR_ENTRY *tr_entry;
 
+	os_zero_mem(&StaCfg, sizeof(struct _STA_REC_CFG));
+	tr_entry = tr_entry_get(pAd, WlanIdx);
+	if (tr_entry->EntryType == ENTRY_CAT_MCAST)
+		entry = NULL;
+	else
+		entry = entry_get(pAd, WlanIdx);
+
+	if (entry && !IS_ENTRY_NONE(entry)) {
+		if (!entry->wdev) {
+			ASSERT(entry->wdev);
+			return NDIS_STATUS_FAILURE;
+		}
+		StaCfg.MuarIdx = entry->wdev->OmacIdx;
+		StaCfg.ucBssIndex = entry->wdev->bss_info_argument.ucBssIndex;
+		StaCfg.u2WlanIdx = WlanIdx;
+		StaCfg.pEntry = entry;
+		memcpy(pTxTsc, pZeroHand->txsec, 6);
+
+		set_pn(pAd, WlanIdx, TSC_TYPE_GTK_PN_MASK, pTxTsc);
+		MTWF_PRINT("%s() =>receive roaming wcid=%d\n",
+						__func__, WlanIdx);
+		AsicUpdateStaAckEn(pAd, WlanIdx, TRUE);
+
+		entry->stop_tx = FALSE;
+		entry->is_vbss_entry = FALSE;
+	}
+	return NDIS_STATUS_SUCCESS;
+}
+#endif
 #ifdef ERR_RECOVERY
 static UINT32 ErrRecoveryTimeDiff(UINT32 time1, UINT32 time2)
 {
@@ -1142,7 +1250,7 @@ NTSTATUS wf_reset_func(struct physical_device *device)
 
 		for (wdev_all = 0; wdev_all < WDEV_NUM_MAX; wdev_all++) {
 
-			if (RT_DEV_PRIV_FLAGS_GET(pAd->wdev_list[0]->if_dev) == INT_MAIN)
+			if (mt_os_net_dev_get_priv_flags(pAd->wdev_list[0]->if_dev) == INT_MAIN)
 				wdev_idx = WDEV_NUM_MAX - wdev_all - 1;
 			else
 				wdev_idx = wdev_all;
@@ -1154,57 +1262,25 @@ NTSTATUS wf_reset_func(struct physical_device *device)
 				/* backup setting*/
 				pAd->wdev_list_backup[wdev_idx].if_up_down_state = wdev->if_up_down_state;
 				if (RTMP_OS_NETDEV_STATE_RUNNING(net_dev)) {
-					switch (RT_DEV_PRIV_FLAGS_GET(net_dev)) {
+					switch (mt_os_net_dev_get_priv_flags(net_dev)) {
 					case INT_MAIN:
 						main_virtual_if_close(net_dev);
-						rtnl_lock();
-						call_netdevice_notifiers(NETDEV_GOING_DOWN, net_dev);
-						rtnl_unlock();
-						rtnl_lock();
-						dev_change_flags(net_dev, (net_dev->flags &= ~IFF_UP), NULL);
-						rtnl_unlock();
-						rtnl_lock();
-						call_netdevice_notifiers(NETDEV_CHANGE, net_dev);
-						rtnl_unlock();
+						net_interface_down(net_dev);
 						break;
 
 					case INT_MBSSID:
 						mbss_virtual_if_close(net_dev);
-						rtnl_lock();
-						call_netdevice_notifiers(NETDEV_GOING_DOWN, net_dev);
-						rtnl_unlock();
-						rtnl_lock();
-						dev_change_flags(net_dev, (net_dev->flags &= ~IFF_UP), NULL);
-						rtnl_unlock();
-						rtnl_lock();
-						call_netdevice_notifiers(NETDEV_CHANGE, net_dev);
-						rtnl_unlock();
+						net_interface_down(net_dev);
 						break;
 
 					case INT_WDS:
 						wds_virtual_if_close(net_dev);
-						rtnl_lock();
-						call_netdevice_notifiers(NETDEV_GOING_DOWN, net_dev);
-						rtnl_unlock();
-						rtnl_lock();
-						dev_change_flags(net_dev, (net_dev->flags &= ~IFF_UP), NULL);
-						rtnl_unlock();
-						rtnl_lock();
-						call_netdevice_notifiers(NETDEV_CHANGE, net_dev);
-						rtnl_unlock();
+						net_interface_down(net_dev);
 						break;
 #ifdef CONFIG_STA_SUPPORT
 					case INT_APCLI:
 						msta_virtual_if_close(net_dev);
-						rtnl_lock();
-						call_netdevice_notifiers(NETDEV_GOING_DOWN, net_dev);
-						rtnl_unlock();
-						rtnl_lock();
-						dev_change_flags(net_dev, (net_dev->flags &= ~IFF_UP), NULL);
-						rtnl_unlock();
-						rtnl_lock();
-						call_netdevice_notifiers(NETDEV_CHANGE, net_dev);
-						rtnl_unlock();
+						net_interface_down(net_dev);
 						break;
 #endif /* CONFIG_STA_SUPPORT */
 					default:
@@ -1239,7 +1315,7 @@ NTSTATUS wf_reset_func(struct physical_device *device)
 
 		for (wdev_all = 0; wdev_all < WDEV_NUM_MAX; wdev_all++) {
 
-			if (RT_DEV_PRIV_FLAGS_GET(pAd->wdev_list[0]->if_dev) == INT_MAIN)
+			if (mt_os_net_dev_get_priv_flags(pAd->wdev_list[0]->if_dev) == INT_MAIN)
 				wdev_idx = WDEV_NUM_MAX - wdev_all - 1;
 			else
 				wdev_idx = wdev_all;
@@ -1248,45 +1324,25 @@ NTSTATUS wf_reset_func(struct physical_device *device)
 			if ((wdev != NULL) && (pAd->wdev_list_backup[wdev_idx].if_up_down_state == TRUE)) {
 				net_dev = wdev->if_dev;
 
-				switch (RT_DEV_PRIV_FLAGS_GET(net_dev)) {
+				switch (mt_os_net_dev_get_priv_flags(net_dev)) {
 				case INT_MAIN:
 					main_virtual_if_open(net_dev);
-					rtnl_lock();
-					dev_change_flags(net_dev, (net_dev->flags |= IFF_UP), NULL);
-					rtnl_unlock();
-					rtnl_lock();
-					call_netdevice_notifiers(NETDEV_CHANGE, net_dev);
-					rtnl_unlock();
+					net_interface_up(net_dev);
 					break;
 
 				case INT_MBSSID:
 					mbss_virtual_if_open(net_dev);
-					rtnl_lock();
-					dev_change_flags(net_dev, (net_dev->flags |= IFF_UP), NULL);
-					rtnl_unlock();
-					rtnl_lock();
-					call_netdevice_notifiers(NETDEV_CHANGE, net_dev);
-					rtnl_unlock();
+					net_interface_up(net_dev);
 					break;
 
 				case INT_WDS:
 					wds_virtual_if_open(net_dev);
-					rtnl_lock();
-					dev_change_flags(net_dev, (net_dev->flags |= IFF_UP), NULL);
-					rtnl_unlock();
-					rtnl_lock();
-					call_netdevice_notifiers(NETDEV_CHANGE, net_dev);
-					rtnl_unlock();
+					net_interface_up(net_dev);
 					break;
 
 				case INT_APCLI:
 					msta_virtual_if_open(net_dev);
-					rtnl_lock();
-					dev_change_flags(net_dev, (net_dev->flags |= IFF_UP), NULL);
-					rtnl_unlock();
-					rtnl_lock();
-					call_netdevice_notifiers(NETDEV_CHANGE, net_dev);
-					rtnl_unlock();
+					net_interface_up(net_dev);
 					break;
 
 				default:
@@ -1440,8 +1496,8 @@ static NTSTATUS HwCtrlSetStaDWRR(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 	MT_VOW_STA_GROUP *pVoW  =  (MT_VOW_STA_GROUP *)(CMDQelmt->buffer);
 
 	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_CMD_CTRL, DBG_LVL_DEBUG,
-		"group %d, staid %d\n", pVoW->GroupIdx, pVoW->StaIdx);
-	vow_set_client(pAd, pVoW->GroupIdx, pVoW->StaIdx, pVoW->WmmIdx);
+		"group %d, bw_group %d, staid %d\n", pVoW->GroupIdx, pVoW->BW_GroupIdx, pVoW->StaIdx);
+	vow_set_client(pAd, pVoW->GroupIdx, pVoW->BW_GroupIdx, pVoW->StaIdx, pVoW->WmmIdx);
 	return NDIS_STATUS_SUCCESS;
 }
 #endif /* CONFIG_AP_SUPPORT */
@@ -1512,6 +1568,64 @@ static NTSTATUS HwCtrlSetVOWScheduleCtrl(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt
 #endif /* CONFIG_AP_SUPPORT */
 #endif /* VOW_SUPPORT */
 
+#ifdef CFG_SUPPORT_FALCON_MURU
+static NTSTATUS HwCtrlSetMuRuDlUlCtrl(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
+{
+	INT32 ret = FALSE;
+	struct _CMD_MURU_SET_DLUL_VAL *pMuRuParam = NULL;
+#ifdef WIFI_UNIFIED_COMMAND
+	struct UNI_CMD_MURU_SET_DLUL_VAL_T uni_param = {0};
+	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+#endif
+
+	pMuRuParam = (struct _CMD_MURU_SET_DLUL_VAL *)CMDQelmt->buffer;
+
+#ifdef WIFI_UNIFIED_COMMAND
+	uni_param.u1BandBssSelect = pMuRuParam->u1BandBssSelect;
+	uni_param.u1Index = pMuRuParam->u1Index;
+	uni_param.u1DlUlUpdList = pMuRuParam->u1DlUlUpdList;
+	uni_param.u1DlUlVal = pMuRuParam->u1DlUlVal;
+
+	if (cap->uni_cmd_support)
+		ret = UniCmdMuruParameterSet(pAd,
+			(RTMP_STRING *)&uni_param, UNI_CMD_MURU_SET_DLUL_EN);
+#endif
+
+	if (ret == TRUE)
+		return NDIS_STATUS_SUCCESS;
+	else
+		return NDIS_STATUS_FAILURE;
+}
+#endif /* CFG_SUPPORT_FALCON_MURU */
+
+static NTSTATUS HwCtrlSetAggAcLimitCtrl(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
+{
+	INT32 ret = NDIS_STATUS_FAILURE;
+#ifdef WIFI_UNIFIED_COMMAND
+	struct _UNI_CMD_BAND_CONFIG_AGG_AC_LIMIT_T *pAggAcLimit = NULL;
+	struct wifi_dev *wdev = NULL;
+
+	struct _UNI_CMD_BAND_CONFIG_AGG_AC_LIMIT_T uni_param = {0};
+	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+
+	wdev = pAd->peak_tp_ctl.main_wdev;
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
+
+	pAggAcLimit = (struct _UNI_CMD_BAND_CONFIG_AGG_AC_LIMIT_T *)CMDQelmt->buffer;
+
+	uni_param.ucWmmIdx = pAggAcLimit->ucWmmIdx;
+	uni_param.ucAc = pAggAcLimit->ucAc;
+	uni_param.ucAggLimit = pAggAcLimit->ucAggLimit;
+
+	if (cap->uni_cmd_support)
+		ret = UniCmdCfgInfoUpdate(pAd,
+			wdev, CFGINFO_AGG_AC_LIMT_FEATURE, &uni_param);
+#endif
+
+	return ret;
+}
+
 static NTSTATUS HwCtrlThermalProtRadioOff(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 {
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_CMD_CTRL, DBG_LVL_INFO, "\n");
@@ -1532,6 +1646,17 @@ static NTSTATUS HwCtrlUpdateRssi(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 
 	return NDIS_STATUS_SUCCESS;
 }
+
+#ifdef LP_SUPPORT
+static NTSTATUS HwCtrlUpdate1RPD(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
+{
+	UINT8 on = 0;
+	on = *(UINT8 *)CMDQelmt->buffer;
+
+	set_1rpd_cfg_band(pAd, on);
+	return NDIS_STATUS_SUCCESS;
+}
+#endif /* LP_SUPPORT */
 
 static NTSTATUS HwCtrlUpdateTxPer(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 {
@@ -1824,6 +1949,34 @@ static NTSTATUS HwCtrlSetSlotTime(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 	return NDIS_STATUS_SUCCESS;
 }
 
+static NTSTATUS hw_ctrl_flush_ps_sta_ple(struct _RTMP_ADAPTER *ad, HwCmdQElmt *CMDQelmt)
+{
+	struct _FLUSH_PS_STA_PLE *pFlushPsStaPle = (struct _FLUSH_PS_STA_PLE *)CMDQelmt->buffer;
+
+	return MTUniCmdFlushPsStaPle(ad, pFlushPsStaPle->u2PktThres, pFlushPsStaPle->ucBandMap);
+}
+
+static NTSTATUS hw_ctrl_flush_ps_sta_ple_num(struct _RTMP_ADAPTER *ad, HwCmdQElmt *CMDQelmt)
+{
+	struct _FLUSH_PS_STA_PLE *pFlushPsStaPle = (struct _FLUSH_PS_STA_PLE *)CMDQelmt->buffer;
+
+	return MTUniCmdFlushPsStaPleNum(ad, pFlushPsStaPle->u2PktThres, pFlushPsStaPle->ucBandMap);
+}
+
+static NTSTATUS hw_ctrl_get_sta_in_ps_cnt(struct _RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
+{
+	UINT8 ucBandIdx = *((UINT8 *)CMDQelmt->buffer);
+	UINT16 *pu2PsStaCnt = (UINT16 *)CMDQelmt->RspBuffer;
+
+	return UniCmdGetStaInPsCnt(pAd, ucBandIdx, pu2PsStaCnt);
+}
+static NTSTATUS hw_ctrl_zcr_zck_ctl_en(struct _RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
+{
+	BOOLEAN fgAckctlEn = *((BOOLEAN *)CMDQelmt->buffer);
+
+	return UniCmdZcrAckCtlEn(pAd, fgAckctlEn);
+}
+
 #ifdef PKT_BUDGET_CTRL_SUPPORT
 /*
 *
@@ -1835,7 +1988,15 @@ static NTSTATUS HwCtrlSetPbc(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 	UINT8 bssid = (pbc->wdev) ?  (pbc->wdev->bss_info_argument.ucBssIndex) : PBC_BSS_IDX_FOR_ALL;
 	UINT16 wcid = (pbc->entry) ? (pbc->entry->wcid) : PBC_WLAN_IDX_FOR_ALL;
 
+#ifdef WIFI_UNIFIED_COMMAND
+
+	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY))
+		return UniCmdSetSdoPktBudgetCtrl(pAd, bssid, wcid, pbc->type);
+
+#endif /* WIFI_UNIFIED_COMMAND */
+
 	ret = MtCmdPktBudgetCtrl(pAd, bssid, wcid, pbc->type);
+
 	return ret;
 }
 #endif /*PKT_BUDGET_CTRL_SUPPORT*/
@@ -2185,7 +2346,7 @@ static NTSTATUS HwCtrlSetRxFilterCntl(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 static NTSTATUS HwCtrlGetStaSnr(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 {
 	UINT8 uwcid = *((UINT8 *)CMDQelmt->buffer);
-	UINT8 snr = 0;
+	UINT8 snr[4] = {0};
 #ifdef WIFI_UNIFIED_COMMAND
 	RTMP_CHIP_CAP * cap = NULL;
 #endif
@@ -2193,9 +2354,9 @@ static NTSTATUS HwCtrlGetStaSnr(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 #ifdef WIFI_UNIFIED_COMMAND
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	if (cap->uni_cmd_support)
-		UniCmdPerStaGetSNR(pAd, uwcid, &snr);
+		UniCmdPerStaGetSNR(pAd, uwcid, snr);
 #endif /* WIFI_UNIFIED_COMMAND */
-	os_move_mem(CMDQelmt->RspBuffer, &snr, CMDQelmt->RspBufferLen);
+	os_move_mem(CMDQelmt->RspBuffer, snr, CMDQelmt->RspBufferLen);
 	return NDIS_STATUS_SUCCESS;
 }
 static NTSTATUS HwCtrlUpdateChannelInfo(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
@@ -2287,18 +2448,34 @@ static HW_CMD_TABLE_T HwCmdRadioTable[] = {
 	{HWCMD_ID_HANDLE_STA_NULL_ACK_TIMEOUT, HwCtrlHandleStaNullAckTimeout, 0},
 	{HWCMD_ID_UPDATE_CHANNEL_STATS, HwCtrlUpdateChannelStats, 0},
 #endif /*ZERO_PKT_LOSS_SUPPORT*/
+	{HWCMD_ID_UPDATE_CHANNEL_INFO, HwCtrlUpdateChannelInfo, 0},
 	{HWCMD_ID_SET_RRO_RECOVER, HwCtrlSetRRORecover, 0},
 #ifdef FTM_SUPPORT
 	{HWCMD_ID_FTM_SET_CHANNEL, HwCtrlFTMSetChannel, 0},
 	{HWCMD_ID_FTM_SET_MC_BURST, HwCtrlFTMSetMCBurst, 0},
 #endif /* FTM_SUPPORT */
-	{HWCMD_ID_UPDATE_CHANNEL_INFO, HwCtrlUpdateChannelInfo, 0},
+#ifdef CFG_SUPPORT_FALCON_MURU
+	{HWCMD_ID_SET_MURU_DLUL_CTRL, HwCtrlSetMuRuDlUlCtrl, 0},
+#endif /* CFG_SUPPORT_FALCON_MURU */
+	{HWCMD_ID_SET_AGG_LIMIT_CTRL, HwCtrlSetAggAcLimitCtrl, 0},
+#ifdef LP_SUPPORT
+	{HWCMD_ID_SET_LP_1RPD, HwCtrlUpdate1RPD, 0},
+#endif /* LP_SUPPORT */
+#ifdef ZERO_HANDOFF_ROAMING
+	{HWCMD_ID_SET_ZEROHAND, HwCtrlSetZeroHand, 0},
+#endif
+	{HWCMD_ID_ZCR_ACK_CTL_EN, hw_ctrl_zcr_zck_ctl_en, 0},
 	{HWCMD_ID_END, NULL, 0}
 };
 
 /*HWCMD_TYPE_SECURITY*/
 static HW_CMD_TABLE_T HwCmdSecurityTable[] = {
 	{HWCMD_ID_ADDREMOVE_ASIC_KEY, HwCtrlAddRemoveKeyTab, 0},
+#ifdef FIPS_140_3_SUPPORT
+	{HWCMD_ID_FIPS_SET_TC, HwCtrlFIPSSetTc, 0},
+	{HWCMD_ID_FIPS_GET_STATUS, HwCtrlFIPSGetStatus, 0},
+	{HWCMD_ID_FIPS_GET_TR, HwCtrlFIPSGetTr, 0},
+#endif /* FIPS_140_3_SUPPORT */
 	{HWCMD_ID_END, NULL, 0}
 };
 
@@ -2354,6 +2531,9 @@ static HW_CMD_TABLE_T HwCmdPsTable[] = {
 	{HWCMD_ID_MGMT_FRAME_OFFLOD, hw_ctrl_mgmt_frame_offload, 0},
 #endif /* WIFI_TWT_SUPPORT */
 #endif /* DOT11_HE_AX */
+	{HWCMD_ID_FLUSH_PS_STA_PLE, hw_ctrl_flush_ps_sta_ple, 0},
+	{HWCMD_ID_FLUSH_PS_STA_PLE_NUM, hw_ctrl_flush_ps_sta_ple_num, 0},
+	{HWCMD_ID_GET_STA_IN_PS_CNT, hw_ctrl_get_sta_in_ps_cnt, 0},
 	{HWCMD_ID_END, NULL, 0}
 };
 
@@ -2368,6 +2548,9 @@ static HW_CMD_TABLE_T HwCmdWifiSysTable[] = {
 	{HWCMD_ID_WIFISYS_PEER_LINKUP, HwCtrlWifiSysPeerLinkUp, 0},
 	{HWCMD_ID_WIFISYS_PEER_UPDATE, HwCtrlWifiSysPeerUpdate, 0},
 	{HWCMD_ID_GET_TX_STATISTIC, HwCtrlGetTxStatistic, 0},
+#ifdef DOT11_EHT_BE
+	{HWCMD_ID_WIFISYS_PEER_MLD_INFO, HwCtrlWifiSysPeerMldInfoSet, 0},
+#endif
 #ifdef VLAN_SUPPORT
 	{HWCMD_ID_UPDATE_STARECVLAN, HwCtrlsStaRecUpBmcVLANTag},
 #endif

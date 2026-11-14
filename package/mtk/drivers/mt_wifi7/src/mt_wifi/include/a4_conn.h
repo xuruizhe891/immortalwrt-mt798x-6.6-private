@@ -103,8 +103,7 @@ VOID a4_proxy_maintain(
 void a4_send_clone_pkt(
 	IN PRTMP_ADAPTER adapter,
 	IN UCHAR if_index,
-	IN PNDIS_PACKET pkt,
-	IN PUCHAR exclude_mac_addr
+	IN PNDIS_PACKET pkt
 );
 
 BOOLEAN a4_ap_peer_enable(
@@ -174,6 +173,11 @@ VOID eth_update_list(
 	IN PRTMP_ADAPTER adapter
 );
 #endif
+
+BOOLEAN is1905_LLDPMacAddr(
+	IN PUCHAR pMacAddr
+);
+
 #endif /* A4_CONN */
 #endif /* __A4_CONN_H__*/
 

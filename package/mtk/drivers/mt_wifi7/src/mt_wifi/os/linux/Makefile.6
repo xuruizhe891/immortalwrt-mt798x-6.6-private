@@ -14,6 +14,7 @@ obj_sta :=
 obj_protocol :=
 obj_dvt :=
 obj_profiles :=
+obj_wifi_osal :=
 
 ###############################################################################
 #
@@ -46,6 +47,7 @@ include $(TOP_DIR)/mk/obj/os.mk
 include $(TOP_DIR)/mk/obj/protocol.mk
 include $(TOP_DIR)/mk/obj/dvt.mk
 include $(TOP_DIR)/mk/obj/profiles.mk
+include $(TOP_DIR)/mk/obj/wifi_osal.mk
 
 
 ###############################################################################
@@ -67,5 +69,6 @@ $(MOD_NAME)-objs := \
 	$(obj_sta)\
 	$(obj_protocol)\
 	$(obj_dvt)\
+	$(obj_wifi_osal)\
 	$(obj_profiles)
 

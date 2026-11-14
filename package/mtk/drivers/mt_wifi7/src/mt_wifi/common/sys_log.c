@@ -200,36 +200,35 @@ VOID RtmpDrvSendWirelessEvent(
 		/*Prepare the payload */
 		memset(pBuf, 0, IW_CUSTOM_MAX_LEN);
 		pBufPtr = pBuf;
+		left_buf_size = IW_CUSTOM_MAX_LEN - strlen(pBuf);
 
-		left_buf_size = IW_CUSTOM_MAX_LEN;
 		if (pAddr)
-			ret_val = snprintf(pBufPtr, left_buf_size, "STA(%02x:%02x:%02x:%02x:%02x:%02x) ", PRINT_MAC(pAddr));
+			pBufPtr += snprintf(pBufPtr, left_buf_size, "STA(%02x:%02x:%02x:%02x:%02x:%02x) ", PRINT_MAC(pAddr));
 		else if ((wdev->wdev_type == WDEV_TYPE_AP || wdev->wdev_type == WDEV_TYPE_GO) && (wdev->func_idx < MAX_MBSSID_NUM(pAd)))
-			ret_val = snprintf(pBufPtr, left_buf_size, "BSS(ra%d) ", wdev->func_idx);
+			pBufPtr += snprintf(pBufPtr, left_buf_size, "BSS(ra%d) ", wdev->func_idx);
 		else
-			ret_val = snprintf(pBufPtr, left_buf_size, " ");
-		if (os_snprintf_error(left_buf_size, ret_val)) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-				"snprintf check error!\n");
-			os_free_mem(pBuf);
-			return;
-		}
-		pBufPtr += ret_val;
+			pBufPtr += snprintf(pBufPtr, left_buf_size, " ");
 
 		if (type == IW_SYS_EVENT_FLAG_START) {
-			left_buf_size = IW_CUSTOM_MAX_LEN - strlen(pBuf);
+
+			left_buf_size = IW_CUSTOM_MAX_LEN - strlen(pBufPtr);
+
 			ret_val = snprintf(pBufPtr, left_buf_size, "%s", pWirelessSysEventText[event]);
+
 			if (os_snprintf_error(left_buf_size, ret_val)) {
 				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 					"snprintf check error!\n");
 				os_free_mem(pBuf);
 				return;
 			}
+
 			pBufPtr += ret_val;
 
 			if (Event_flag == IW_CHANNEL_CHANGE_EVENT_FLAG) {
-				left_buf_size = IW_CUSTOM_MAX_LEN - strlen(pBuf);
+				left_buf_size = IW_CUSTOM_MAX_LEN - strlen(pBufPtr);
+
 				ret_val = snprintf(pBufPtr, left_buf_size, "%3d", Rssi);
+
 				if (os_snprintf_error(left_buf_size, ret_val)) {
 					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 						"snprintf check error!\n");
@@ -293,3 +292,5 @@ VOID RtmpDrvSendWirelessEvent(
 }
 
 #endif /* SYSTEM_LOG_SUPPORT */
+
+

@@ -49,7 +49,7 @@ enum PACKET_TYPE;
 
 #define MINIMUM_POWER_VALUE            -127
 #define TX_STREAM_PATH                    4
-#define RX_STREAM_PATH_SINGLE_MODE        4
+#define RX_STREAM_PATH_SINGLE_MODE        5
 #define RX_STREAM_PATH_DBDC_MODE          2
 
 #define CHANNEL_BAND_2G                   0
@@ -192,6 +192,8 @@ INT AsicSetWmmParam(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR idx,
 #else
 INT AsicSetWmmParam(struct _RTMP_ADAPTER *pAd, UCHAR idx, UINT ac, UINT type, UINT val);
 #endif /* WIFI_UNIFIED_COMMAND */
+INT AsicSetTxCmdEDCA(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 idx, PEDCA_PARM pEdcaParm);
+INT AsicSetPerStaWmm(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT16 wcid, UINT8 ac, UINT8 idx);
 VOID AsicSetEdcaParm(struct _RTMP_ADAPTER *pAd, struct wmm_entry *entry, struct wifi_dev *wdev);
 INT AsicSetRetryLimit(struct _RTMP_ADAPTER *pAd, UINT32 type, UINT32 limit);
 UINT32 AsicGetRetryLimit(struct _RTMP_ADAPTER *pAd, UINT32 type);
@@ -239,6 +241,7 @@ INT32 AsicBssInfoUpdate(
 	struct _RTMP_ADAPTER *pAd,
 	struct _BSS_INFO_ARGUMENT_T *bss_info_argument);
 
+
 #ifdef DOT11_EHT_BE
 INT32 AsicDscbInfoUpdate(
 	RTMP_ADAPTER *pAd,
@@ -249,6 +252,10 @@ INT32 AsicSetReconfigTmr(
 	struct RECONFIG_SET_TMR_CTRL_T *reconfig_ctrl);
 
 INT asic_mgmt_emlsr_update(struct _RTMP_ADAPTER *pAd, MAC_TX_INFO *info, struct _TX_BLK *tx_blk);
+
+INT32 AsicPeerMldInfoSet(
+	struct _RTMP_ADAPTER *pAd,
+	struct CMD_PEER_MLD_INFO_CTRL_T *ctrl);
 #endif
 
 #define AsicBssInfoReNew(pAd, bss_info_argument) AsicBssInfoUpdate(pAd, bss_info_argument)
@@ -387,6 +394,7 @@ UINT32 rtmp_get_rssi(RTMP_ADAPTER *pAd, UINT16 Wcid, CHAR *rssi, UINT8 rssi_len)
 VOID CheckRssi(struct _RTMP_ADAPTER *pAd);
 #endif /* end of ETSI_RX_BLOCKER_SUPPORT */
 char *get_bw_str_stainfo(int bandwidth, UCHAR bwInfoSrc);
+char *get_band_str(UCHAR band_idx);
 char *get_bw_str(int bandwidth, UCHAR bwInfoSrc);
 VOID AsicFeLossGet(struct _RTMP_ADAPTER *pAd, UCHAR channel, CHAR *RssiOffset);
 VOID AsicTxCapAndRateTableUpdate(
@@ -423,7 +431,6 @@ INT AsicAmpduEfficiencyAdjust(struct wifi_dev *wdev, UCHAR	aifs_adjust);
 INT AsicSetRxPath(struct _RTMP_ADAPTER *pAd, UINT32 RxPathSel, UCHAR BandIdx);
 UINT32 AsicGetRxStat(struct _RTMP_ADAPTER *pAd, UINT type);
 VOID AsicSetTmrCal(struct _RTMP_ADAPTER *pAd, UCHAR TmrType, UCHAR Channel, UCHAR Bw);
-VOID AsicTOPInit(struct _RTMP_ADAPTER *pAd);
 INT asic_rts_on_off_detail(struct _RTMP_ADAPTER *ad, UCHAR band_idx, UINT32 rts_num, UINT32 rts_len, BOOLEAN rts_en);
 UINT32 asic_get_hwq_from_ac(struct _RTMP_ADAPTER *ad, UCHAR wmm_idx, UCHAR ac);
 
@@ -446,7 +453,6 @@ UINT32 asic_get_hwq_from_ac(struct _RTMP_ADAPTER *ad, UCHAR wmm_idx, UCHAR ac);
  * @rx_pkt_process: per rx packet handle (build RX_BLK and packet processing).
  * @get_packet_type: get packet
  * @trans_rxd_into_rxblk: translate rxd into rxblk
- * @txdone_handle: tx done event handle
  * @dump_rmac_info: dump rmac header infomration
  * @get_mgmt_resource_free_num: get management HIF resource available numbers
  * @get_bcn_resource_free_num: get beacon HIF resource available numbers
@@ -461,6 +467,8 @@ UINT32 asic_get_hwq_from_ac(struct _RTMP_ADAPTER *ad, UCHAR wmm_idx, UCHAR ac);
  * @arch_calculate_ecc: calculate ecc point with scalar
  * @get_bcn_tx_cnt: get mib beacon tx count
  * @txd_post_process: txd post process
+ * @mlme_hw_tx_post_process: finally decide mlme tx post process before hwifi tx.
+ * @hw_tx_post_process: finally decide tx post process before hwifi tx.
  */
 typedef struct _RTMP_ARCH_OP {
 	UINT32 (*archGetCrcErrCnt)(struct _RTMP_ADAPTER *pAd);
@@ -493,13 +501,14 @@ typedef struct _RTMP_ARCH_OP {
 	INT32 (*archReqReconfigRmLink)(struct _RTMP_ADAPTER *pAd, struct RECONFIG_RM_LINK_REQ_CTRL_T *req);
 	INT32 (*archSetReconfigTmr)(struct _RTMP_ADAPTER *pAd, struct RECONFIG_SET_TMR_CTRL_T *reconfig_ctrl);
 	INT (*archUpdateEmlsrMgmt)(struct _RTMP_ADAPTER *pAd, MAC_TX_INFO *info, struct _TX_BLK *tx_blk);
+	INT32 (*archPeerMldInfoSet)(RTMP_ADAPTER *pAd, struct CMD_PEER_MLD_INFO_CTRL_T *ctrl);
 #endif
 	VOID (*archSetTmrCal)(struct _RTMP_ADAPTER *pAd, UCHAR TmrType, UCHAR Channel, UCHAR Bw);
 #ifdef ZERO_PKT_LOSS_SUPPORT
 	VOID (*read_channel_stat_registers)(struct _RTMP_ADAPTER *pAd, UINT8 BandIdx, void *ChStat);
+#endif
 	UINT8 (*read_skip_tx)(RTMP_ADAPTER *pAd, UINT16 wcid);
 	VOID (*update_skip_tx)(RTMP_ADAPTER *pAd, UINT16 wcid, UINT8 set);
-#endif
 	UINT32 (*archGetHwQFromAc)(UCHAR wmm_idx, UCHAR wmm_ac);
 	INT32 (*archSetStaRec)(struct _RTMP_ADAPTER *pAd, STA_REC_CFG_T *pStaCfg);
 	VOID (*archDelWcidTab)(struct _RTMP_ADAPTER *pAd, UINT16 wcid_idx);
@@ -542,6 +551,8 @@ typedef struct _RTMP_ARCH_OP {
 	VOID (*archSetEdcaParm)(struct _RTMP_ADAPTER *pAd, UCHAR idx, UCHAR tx_mode, struct _EDCA_PARM *pEdcaParm);
 #ifdef WIFI_UNIFIED_COMMAND
 	VOID (*archUniCmdSetEdcaParm)(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR idx, UCHAR tx_mode, PEDCA_PARM pEdcaParm);
+	INT (*archUniCmdSetTxCmdEDCA)(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 idx, PEDCA_PARM pEdcaParm);
+	INT (*archUniCmdSetPerStaWMM)(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT16 wcid, UINT8 ac, UINT8 idx);
 #endif /* WIFI_UNIFIED_COMMAND */
 	VOID (*archFeLossGet)(struct _RTMP_ADAPTER *pAd, UCHAR channel, CHAR *RssiOffset);
 	VOID (*archRcpiReset)(struct _RTMP_ADAPTER *pAd, UINT16 wcid);
@@ -565,7 +576,6 @@ typedef struct _RTMP_ARCH_OP {
 	INT (*archSetRxvFilter)(struct _RTMP_ADAPTER *pAd, BOOLEAN enable, UCHAR BandIdx);
 	INT (*archSetMacTxQ)(struct _RTMP_ADAPTER *pAd, INT WmmSet, INT band, BOOLEAN Enable);
 	INT (*archSetMacWD)(struct _RTMP_ADAPTER *pAd);
-	INT (*archTOPInit)(struct _RTMP_ADAPTER *pAd);
 	VOID (*archSetTmrCR)(struct _RTMP_ADAPTER *pAd, UCHAR enable, UCHAR BandIdx);
 	INT (*archSetRxPath)(struct _RTMP_ADAPTER *pAd, UINT32 RxPathSel, UCHAR BandIdx);
 	UINT32 (*archGetRxStat)(struct _RTMP_ADAPTER *pAd, UINT type);
@@ -617,14 +627,11 @@ typedef struct _RTMP_ARCH_OP {
 	UINT32 (*trans_rxd_into_radiotap)(struct _RTMP_ADAPTER *pAd, VOID *rx_packet, struct _RX_BLK *rx_blk);
 #endif
 	INT32 (*trans_rxd_into_rxblk)(struct _RTMP_ADAPTER *pAd, struct _RX_BLK *rx_blk, VOID *rx_pkt);
-	UINT32 (*txdone_handle)(struct _RTMP_ADAPTER *pAd, VOID *ptr, UINT8 resource_idx);
 	UINT32 (*rxv_handler)(struct _RTMP_ADAPTER *pAd, struct _RX_BLK *rx_blk, VOID *rx_packet);
 	VOID (*dump_rmac_info)(struct _RTMP_ADAPTER *pAd, UCHAR *rmac_info);
 	VOID (*dump_rx_info)(struct _RTMP_ADAPTER *pAd, UCHAR *rx_info);
 	VOID (*dump_rmac_info_for_icverr)(struct _RTMP_ADAPTER *pAd, UCHAR *rmac_info);
-	INT (*dump_dmac_amsdu_info)(struct _RTMP_ADAPTER *pAd);
 	VOID (*dump_txs)(struct _RTMP_ADAPTER *pAd, UINT8 format, CHAR *data);
-	VOID (*rx_event_handler)(struct _RTMP_ADAPTER *ad, UCHAR *data);
 #ifdef IGMP_SNOOP_SUPPORT
 	BOOLEAN (*archMcastEntryInsert)(RTMP_ADAPTER *pAd, PUCHAR GrpAddr, UINT8 BssIdx, UINT8 Type, PUCHAR MemberAddr, PNET_DEV dev, UINT16 wcid);
 	BOOLEAN (*archMcastEntryDelete)(RTMP_ADAPTER *pAd, PUCHAR GrpAddr, UINT8 BssIdx, PUCHAR MemberAddr, PNET_DEV dev, UINT16 wcid);
@@ -677,8 +684,13 @@ typedef struct _RTMP_ARCH_OP {
 #endif
 
 	VOID (*txd_post_process)(struct _RTMP_ADAPTER *pAd, UCHAR *tmac_info, MAC_TX_INFO *info, union _HTTRANSMIT_SETTING *pTransmit);
+	VOID (*mlme_hw_tx_post_process)(struct _RTMP_ADAPTER *pAd, UCHAR *tmac_info, MAC_TX_INFO *info, union _HTTRANSMIT_SETTING *pTransmit, struct _TX_BLK *tx_blk);
+	VOID (*hw_tx_post_process)(struct _RTMP_ADAPTER *pAd, struct _TX_BLK *tx_blk);
 #ifdef ERR_RECOVERY
 	INT (*ser_handler)(struct _RTMP_ADAPTER *pAd, u32 action, u32 status);
+#ifdef MTK_FE_RESET_RECOVER
+	BOOLEAN (*get_wdma_related_tx_bus_info)(u32 wdma_idx);
+#endif
 #endif /* ERR_RECOVERY */
 #ifdef WF_RESET_SUPPORT
 	VOID (*wf_subsys_reset)(struct _RTMP_ADAPTER *pAd);
@@ -690,6 +702,9 @@ typedef struct _RTMP_ARCH_OP {
 	UINT32 (*arch_get_stbc_cnts)(struct _RTMP_ADAPTER *pAd, UINT8 ucBandIdx);
 	UINT32 (*arch_get_gi_cnts)(struct _RTMP_ADAPTER *pAd, UINT8 ucBandIdx);
 #endif /* TXRX_STAT_SUPPORT */
+	VOID (*arch_txpower_legacy_ofdm_dup_show_info)(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length);
+	VOID (*arch_txpower_single_sku_show_info)(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length);
+	INT32 (*archUpdateStaAckEn)(struct _RTMP_ADAPTER *pAd, UINT16 Wcid, BOOL AckEn);
 } RTMP_ARCH_OP;
 
 #ifdef LINK_TEST_SUPPORT
@@ -905,6 +920,7 @@ VOID asic_dump_wtbl_info(struct _RTMP_ADAPTER *pAd, UINT16 wtbl_idx);
 VOID asic_wa_update(struct _RTMP_ADAPTER *ad);
 #ifdef ERR_RECOVERY
 INT asic_ser_handler(struct _RTMP_ADAPTER *ad, u32 action, u32 status);
+BOOLEAN asic_get_wdma_related_tx_bus_info(struct _RTMP_ADAPTER *ad, u32 wdma_idx);
 #endif /* ERR_RECOVERY */
 VOID asic_calculate_ecc(struct _RTMP_ADAPTER *ad, UINT32 oper, UINT32 group, UINT8 *scalar, UINT8 *point_x, UINT8 *point_y);
 INT asic_get_wtbl_entry234(struct _RTMP_ADAPTER *pAd, UINT16 widx, struct wtbl_entry *ent);
@@ -918,9 +934,9 @@ VOID asic_update_raw_counters(struct _RTMP_ADAPTER *pAd);
 VOID asic_update_mib_bucket(struct _RTMP_ADAPTER *pAd);
 #ifdef ZERO_PKT_LOSS_SUPPORT
 VOID asic_read_channel_stat_registers(RTMP_ADAPTER *pAd, UINT8 BandIdx, void *ChStat);
+#endif
 UINT8 AsicReadSkipTx(RTMP_ADAPTER *pAd, UINT16 wcid);
 VOID AsicUpdateSkipTx(RTMP_ADAPTER *pAd, UINT16 wcid, UINT8 set);
-#endif
 UINT32 asic_get_bcn_tx_cnt(struct _RTMP_ADAPTER *pAd, UCHAR BandIdx);
 #ifdef AIR_MONITOR
 INT asic_set_air_mon_enable(RTMP_ADAPTER *pAd, BOOLEAN enable, UCHAR band_idx);
@@ -930,9 +946,12 @@ INT asic_set_air_mon_idx(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR mnt_idx
 
 #ifdef ACK_CTS_TIMEOUT_SUPPORT
 typedef enum _WH_TX_ACK_CTS_TYPE_T {
-	WH_TX_ACK_CTS_TYPE_CCK_DCF_TIMEOUT = 0,
-	WH_TX_ACK_CTS_TYPE_OFDM_DCF_TIMEOUT,
-	WH_TX_ACK_CTS_TYPE_OFDMA_MU_DCF_TIMEOUT,
+	WH_TX_ACK_CTS_TYPE_CCK_DCF_TIMEOUT = 0, /* 0: CCK_MDRDY */
+	WH_TX_ACK_CTS_TYPE_OFDM_DCF_TIMEOUT, /* 1: OFDM_MDRDY */
+	WH_TX_ACK_CTS_TYPE_OFDMA_MU_DCF_TIMEOUT, /* 2: OFDMA_MDRDY */
+	WH_TX_ACK_CTS_TYPE_CCK_CCA_TIMEOUT, /* 3: CCK_CCA */
+	WH_TX_ACK_CTS_TYPE_OFDM_CCA_TIMEOUT, /* 4: OFDM_CCA */
+	WH_TX_ACK_CTS_TYPE_OFDMA_MU_CCA_TIMEOUT, /* 5: OFDMA_CCA */
 	WH_TX_ACK_CTS_TYPE_MAX,
 } WH_TX_ACK_CTS_TYPE_T;
 
@@ -951,5 +970,5 @@ UINT32 asic_get_all_rate_cnts(struct _RTMP_ADAPTER *pAd, UINT8 BandIdx, UINT8 di
 UINT32 asic_get_stbc_cnts(struct _RTMP_ADAPTER *pAd, UINT8 BandIdx);
 UINT32 asic_get_gi_cnts(struct _RTMP_ADAPTER *pAd, UINT8 BandIdx);
 #endif /* TXRX_STAT_SUPPORT */
-
+VOID AsicUpdateStaAckEn(RTMP_ADAPTER *pAd, UINT16 wcid_idx, BOOL AckEn);
 #endif /* __ASIC_CTRL_H_ */

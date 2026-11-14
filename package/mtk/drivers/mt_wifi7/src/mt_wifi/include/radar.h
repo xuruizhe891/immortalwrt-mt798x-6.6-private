@@ -122,7 +122,7 @@ struct DOT11_H {
 	UINT16 wdev_count;
 	UINT32 csa_ap_bitmap;	/* csa ap index bitmap */
 #ifdef CONFIG_MAP_SUPPORT
-	BOOLEAN cac_not_required;
+	UCHAR cac_required;
 #endif
 	BOOLEAN ChChangeCSA;
 #ifdef DFS_ADJ_BW_ZERO_WAIT
@@ -185,6 +185,10 @@ BOOLEAN RadarChannelCheck(
 	IN PRTMP_ADAPTER	pAd,
 	IN UCHAR			Ch);
 
+BOOLEAN RadarChannelCheckforChSet(
+	IN PRTMP_ADAPTER	pAd,
+	IN UCHAR			Ch);
+
 BOOLEAN RadarChannelCheckWrapper160(
 	IN PRTMP_ADAPTER	pAd,
 	IN UCHAR			Ch);
@@ -222,6 +226,7 @@ VOID ChannelSwitchingCountDownProc(
 	struct wifi_dev *wdev);
 
 NTSTATUS DropRadarEventHandler(PRTMP_ADAPTER pAd, PCmdQElmt CMDQelmt);
+NTSTATUS APOverlappingScan(RTMP_ADAPTER *pAd, PCmdQElmt CMDQelmt);
 NTSTATUS Dot11HCntDownTimeoutAction(RTMP_ADAPTER *pAd, PCmdQElmt CMDQelmt);
 #ifdef ZERO_PKT_LOSS_SUPPORT
 NTSTATUS LastBcnTxChannelSwitch(PRTMP_ADAPTER pAd, PCmdQElmt CMDQelmt);
@@ -255,4 +260,6 @@ INT set_radar_pls_thres_param_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_radar_dbg_log_config_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_radar_test_pls_pattern_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif
+void set_radar_detect_region(
+	struct _RTMP_ADAPTER *mac_ad, char *arg);
 #endif /* __RADAR_H__ */

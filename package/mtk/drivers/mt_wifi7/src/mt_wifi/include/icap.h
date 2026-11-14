@@ -120,11 +120,12 @@
 #define CAP_LENGTH											5
 #define CAP_STOP_CYCLE										6
 #define CAP_BW												7
-#define CAP_MAC_EVENT										8
+#define CAP_WF_PATH											8
 #define CAP_SOURCE_ADDR										9
 #define CAP_BAND											10
 #define CAP_PHY												11
 #define CAP_SOURCE											12
+#define CAP_FIX_RX_GAIN										13
 
 /* Capture Status */
 #define CAP_SUCCESS											0
@@ -203,13 +204,15 @@ typedef struct GNU_PACKED _RBIST_CAP_START_T {
 	UINT32 u4SourceAddressMSB;
 	UINT32 u4BandIdx;
 	UINT32 u4BW;
-    UINT32 u4EnBitWidth;/* 0:32bit, 1:96bit, 2:128bit */
-    UINT32 u4Architech;/* 0:on-chip, 1:on-the-fly */
-    UINT32 u4PhyIdx;
-    UINT32 u4EmiStartAddress;
-    UINT32 u4EmiEndAddress;
-    UINT32 u4EmiMsbAddress;
+	UINT32 u4EnBitWidth;/* 0:32bit, 1:96bit, 2:128bit */
+	UINT32 u4Architech;/* 0:on-chip, 1:on-the-fly */
+	UINT32 u4PhyIdx;
+	UINT32 u4EmiStartAddress;
+	UINT32 u4EmiEndAddress;
+	UINT32 u4EmiMsbAddress;
 	UINT32 u4CapSource;
+	UINT32 u4WifiPath;
+	UINT32 u4FixRxGain;
     UINT32 u4Reserved[2];
 } RBIST_CAP_START_T, *P_RBIST_CAP_START_T;
 

@@ -630,6 +630,16 @@ INT32 SetATECvtPowerOffset(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	return (mt_agent_cli_set_ext("ATECVTOFFSET", &pAd->serv, Arg) == SERV_STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
+INT32 SetATEListMode(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
+{
+	if (VIRTUAL_IF_NUM(pAd) == 0) {
+		MTWF_PRINT("%s: No intf up in band\n", __func__);
+		return -ENETDOWN;
+	}
+
+	return (mt_agent_cli_set_ext("ATELISTMODE", &pAd->serv, Arg) == SERV_STATUS_SUCCESS) ? TRUE : FALSE;
+}
+
 INT32 SetATETxAntenna(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 {
 	if (VIRTUAL_IF_NUM(pAd) == 0) {
@@ -974,12 +984,12 @@ INT32 SetATELoadE2p(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 {
 	UINT32 Ret = 0;
 	RTMP_STRING *Src = EEPROM_BIN_FILE_NAME;
-	RTMP_OS_FD Srcf;
+	MT_OS_FD Srcf;
 	INT32 Retval;
 	USHORT *WriteEEPROM = NULL;
 	INT32 FileLength = 0;
 	LONG Value = 0;
-	RTMP_OS_FS_INFO	OsFSInfo;
+	MT_OS_FS_INFO	OsFSInfo;
 
 	if (kstrtol(Arg, 10, &Value))
 		return NDIS_STATUS_FAILURE;
@@ -994,11 +1004,11 @@ INT32 SetATELoadE2p(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	if (Value > 0) {
 		/* zero the e2p buffer */
 		NdisZeroMemory((PUCHAR)WriteEEPROM, EEPROM_SIZE);
-		RtmpOSFSInfoChange(&OsFSInfo, TRUE);
+		os_fs_info_change(&OsFSInfo, TRUE);
 
 		do {
 			/* open the bin file */
-			Srcf = RtmpOSFileOpen(Src, O_RDONLY, 0);
+			Srcf = os_file_open(Src, O_RDONLY, 0);
 
 			if (IS_FILE_OPEN_ERR(Srcf)) {
 				MTWF_PRINT("Error opening file %s\n", Src);
@@ -1006,7 +1016,7 @@ INT32 SetATELoadE2p(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 			}
 
 			/* read the firmware from the file *.bin */
-			FileLength = RtmpOSFileRead(Srcf, (RTMP_STRING *)WriteEEPROM, EEPROM_SIZE);
+			FileLength = os_file_read(Srcf, (RTMP_STRING *)WriteEEPROM, EEPROM_SIZE);
 
 			if (FileLength != EEPROM_SIZE) {
 				MTWF_PRINT("error file length (=%d) in e2p.bin\n", FileLength);
@@ -1041,7 +1051,7 @@ INT32 SetATELoadE2p(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 		if (IS_FILE_OPEN_ERR(Srcf))
 			;
 		else {
-			Retval = RtmpOSFileClose(Srcf);
+			Retval = os_file_close(Srcf);
 
 			if (Retval) {
 				MTWF_PRINT("--> Error %d closing %s\n", -Retval, Src);
@@ -1049,7 +1059,7 @@ INT32 SetATELoadE2p(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 		}
 
 		/* restore */
-		RtmpOSFSInfoChange(&OsFSInfo, FALSE);
+		os_fs_info_change(&OsFSInfo, FALSE);
 	}
 
 	os_free_mem(WriteEEPROM);
@@ -1105,7 +1115,7 @@ INT32 SetATEReadE2p(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 
 #if defined(RTMP_RBUS_SUPPORT) || defined(RTMP_FLASH_SUPPORT)
 	if (PD_GET_E2P_ACCESS_MODE(pAd->physical_dev) == E2P_FLASH_MODE)
-		size = get_dev_eeprom_size(pAd);
+		size = get_dev_eeprom_size(pAd->physical_dev);
 #endif
 
 	ret = os_alloc_mem(pAd, (PUCHAR *)&Buffer, size);
@@ -1500,19 +1510,13 @@ INT32 ShowATERxStat(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	struct service_test *serv = (struct service_test *)pAd->serv.serv_handle;
 	struct test_rx_stat_band_info *band_info;
 	struct test_rx_stat_comm_info *comm_info;
-	RTMP_STRING *msg = NULL;
-	int max_len = 4096;
-	int msg_len = 0;
-	char *stdout_flag = "stdout";
+	char  *pos = Arg;
+	char *end = pos + MTK_NL80211_VENDOR_SUBCMD_VENDOR_SHOW_BUFFER_SIZE;
 
-	os_alloc_mem(NULL, (UCHAR **)&msg, sizeof(CHAR) * (max_len));
-	if (msg == NULL)
+	ret = snprintf(pos, end-pos, "%s: band_idx: %d\n", __func__, band_idx);
+	if (os_snprintf_error(end-pos, ret))
 		return FALSE;
-	memset(msg, 0x00, max_len);
-
-	msg_len += snprintf(msg + msg_len, max_len - msg_len, "%s: band_idx: %d\n", __func__, band_idx);
-	if (os_snprintf_error(max_len - msg_len, msg_len))
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
+	pos += ret;
 
 	NdisZeroMemory(&rx_all, sizeof(rx_all));
 	ret = chip_get_rx_stat_all(pAd, band_idx, 0, &rx_all);
@@ -1522,45 +1526,57 @@ INT32 ShowATERxStat(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	band_info = &test_rx_st->rx_st_band[band_idx];
 	comm_info = &test_rx_st->rx_st_comm;
 
-	msg_len += snprintf(msg + msg_len, max_len - msg_len, "rcpi: ");
-	if (os_snprintf_error(max_len - msg_len, msg_len))
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
+	ret = snprintf(pos, end-pos, "rcpi: ");
+	if (os_snprintf_error(end-pos, ret))
+		return FALSE;
+	pos += ret;
+
 	for (i = 0; i < max_path; i++) {
-		msg_len += snprintf(msg + msg_len, max_len - msg_len, "%d ", rx_all.rx_path_info[i].rcpi);
-		if (os_snprintf_error(max_len - msg_len, msg_len))
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
+		ret = snprintf(pos, end-pos, "%d ", rx_all.rx_path_info[i].rcpi);
+		if (os_snprintf_error(end-pos, ret))
+			return FALSE;
+		pos += ret;
 	}
 
-	msg_len += snprintf(msg + msg_len, max_len - msg_len, "\nrssi: ");
-	if (os_snprintf_error(max_len - msg_len, msg_len))
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
+	ret = snprintf(pos, end-pos, "\nrssi: ");
+	if (os_snprintf_error(end-pos, ret))
+		return FALSE;
+	pos += ret;
 	for (i = 0; i < max_path; i++) {
-		msg_len += snprintf(msg + msg_len, max_len - msg_len, "%d ", rx_all.rx_path_info[i].rssi);
-		if (os_snprintf_error(max_len - msg_len, msg_len))
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
+		ret = snprintf(pos, end-pos, "%d ", rx_all.rx_path_info[i].rssi);
+		if (os_snprintf_error(end-pos, ret))
+			return FALSE;
+		pos += ret;
 	}
 
-	msg_len += snprintf(msg + msg_len, max_len - msg_len, "\nfagc rssi ib: ");
-	if (os_snprintf_error(max_len - msg_len, msg_len))
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
+	ret = snprintf(pos, end-pos, "\nfagc rssi ib: ");
+	if (os_snprintf_error(end-pos, ret))
+		return FALSE;
+	pos += ret;
+
 	for (i = 0; i < max_path; i++) {
-		msg_len += snprintf(msg + msg_len, max_len - msg_len, "%d ", rx_all.rx_path_info[i].fagc_ib_rssi);
-		if (os_snprintf_error(max_len - msg_len, msg_len))
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
+		ret = snprintf(pos, end-pos, "%d ", rx_all.rx_path_info[i].fagc_ib_rssi);
+		if (os_snprintf_error(end-pos, ret))
+			return FALSE;
+		pos += ret;
 	}
 
-	msg_len += snprintf(msg + msg_len, max_len - msg_len, "\nfagc rssi wb: ");
-	if (os_snprintf_error(max_len - msg_len, msg_len))
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
+	ret = snprintf(pos, end-pos, "\nfagc rssi wb: ");
+	if (os_snprintf_error(end-pos, ret))
+		return FALSE;
+	pos += ret;
 	for (i = 0; i < max_path; i++) {
-		msg_len += snprintf(msg + msg_len, max_len - msg_len, "%d ", rx_all.rx_path_info[i].fagc_wb_rssi);
-		if (os_snprintf_error(max_len - msg_len, msg_len))
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
+		ret = snprintf(pos, end-pos, "%d ", rx_all.rx_path_info[i].fagc_wb_rssi);
+		if (os_snprintf_error(end-pos, ret))
+			return FALSE;
+		pos += ret;
 	}
 
-	msg_len += snprintf(msg + msg_len, max_len - msg_len, "\n");
-	if (os_snprintf_error(max_len - msg_len, msg_len))
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
+	ret = snprintf(pos, end-pos, "\n");
+	if (os_snprintf_error(end-pos, ret))
+		return FALSE;
+	pos += ret;
+
 
 	/* update cumulated rx stat count */
 	rx_stat_cnt->all_mac_rx_mdrdy_cnt += rx_all.rx_band_info.mac_rx_mdrdy_cnt;
@@ -1576,7 +1592,7 @@ INT32 ShowATERxStat(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 		rx_stat_cnt->all_per = (rx_stat_cnt->all_mac_rx_mdrdy_cnt - rx_stat_cnt->all_mac_rx_ok_cnt)
 								* 100 / rx_stat_cnt->all_mac_rx_mdrdy_cnt;
 
-	msg_len += snprintf(msg + msg_len, max_len - msg_len,
+	ret = snprintf(pos, end-pos,
 	"mac_rx_fcs_err_cnt: %d\n"
 	"mac_rx_len_mismatch: %d\n"
 	"mac_rx_fifo_full: %d\n"
@@ -1602,21 +1618,10 @@ INT32 ShowATERxStat(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	rx_all.rx_band_info.phy_rx_tag_err_ofdm, rx_all.rx_band_info.phy_rx_mdrdy_cnt_cck, rx_all.rx_band_info.phy_rx_mdrdy_cnt_ofdm,
 	rx_stat_cnt->all_mac_rx_mdrdy_cnt, rx_stat_cnt->all_mac_rx_fcs_err_cnt, rx_stat_cnt->all_mac_rx_len_mismatch,
 	rx_stat_cnt->all_mac_rx_fifo_full, rx_stat_cnt->all_mac_rx_ok_cnt, rx_stat_cnt->all_mac_rx_u2m_mpdu_cnt, rx_stat_cnt->all_per);
-	if (os_snprintf_error(max_len - msg_len, msg_len))
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
-
-	if (Arg != NULL && !strcmp(Arg, stdout_flag)) {
-		ret = snprintf(Arg, max_len, "%s", msg);
-		if (os_snprintf_error(max_len, ret))
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR, "Line%d: snprintf error!\n", __LINE__);
-	} else
-		MTWF_PRINT("%s", msg);
-
-	if (msg)
-		os_free_mem(msg);
-
+	if (os_snprintf_error(end-pos, ret))
+		return FALSE;
+	pos += ret;
 	return TRUE;
-
 }
 
 INT32 ShowATERxSwCount(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
@@ -3405,28 +3410,21 @@ INT32 SetATEIBfProfileUpdate(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 		break;
 	}
 
-	if (IS_MT7915(pAd))
-		u2Wcid = (IS_MT7915_FW_VER_E1(pAd)) ? 4 : 1;
-	else
-		u2Wcid = 1;
-
+	u2Wcid = 1;
 	BssIdx = 0;
-	if ((IS_MT7990(pAd)) ||
-		(IS_MT7992(pAd)) ||
-		(IS_MT7993(pAd))) {
-		switch (control_band_idx) {
-		case 0:
-			u2Wcid = 1;
-			break;
-		case 1:
-			u2Wcid = 2;
-			BssIdx = 1;
-			break;
-		case 2:
-			u2Wcid = 3;
-			BssIdx = 2;
-			break;
-		}
+
+	switch (control_band_idx) {
+	case 0:
+		u2Wcid = 1;
+		break;
+	case 1:
+		u2Wcid = 2;
+		BssIdx = 1;
+		break;
+	case 2:
+		u2Wcid = 3;
+		BssIdx = 2;
+		break;
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_IWCMD, DBG_LVL_ERROR, "band ID = %d, Wlan ID = %d\n", control_band_idx, u2Wcid);
@@ -3634,28 +3632,21 @@ INT32 SetATEEBfProfileConfig(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 		break;
 	}
 
-	if (IS_MT7915(pAd))
-		u2Wcid = (IS_MT7915_FW_VER_E1(pAd)) ? 4 : 1;
-	else
-		u2Wcid = 1;
-
+	u2Wcid = 1;
 	BssIdx = 0;
-	if ((IS_MT7990(pAd)) ||
-		(IS_MT7992(pAd)) ||
-		(IS_MT7993(pAd))) {
-		switch (control_band_idx) {
-		case 0:
-			u2Wcid = 1;
-			break;
-		case 1:
-			u2Wcid = 2;
-			BssIdx = 1;
-			break;
-		case 2:
-			u2Wcid = 3;
-			BssIdx = 2;
-			break;
-		}
+
+	switch (control_band_idx) {
+	case 0:
+		u2Wcid = 1;
+		break;
+	case 1:
+		u2Wcid = 2;
+		BssIdx = 1;
+		break;
+	case 2:
+		u2Wcid = 3;
+		BssIdx = 2;
+		break;
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_IWCMD, DBG_LVL_ERROR, "band ID = %d, Wlan ID = %d\n", control_band_idx, u2Wcid);
@@ -3818,10 +3809,11 @@ INT32 SetATETxBfPhaseE2pUpdate(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	struct _RTMP_ADAPTER *ad = NULL, *ad1 = NULL;
 	struct _RTMP_CHIP_OP *ops;
 
-	if (pAd == NULL || Arg == NULL || strlen(Arg) != 8)
+	if (Arg == NULL)
 		return FALSE;
 
-	ops = hc_get_chip_ops(pAd->hdev_ctrl);
+	if (strlen(Arg) != 8)
+		return FALSE;
 
 	for (i = 0, value = rstrtok(Arg, ":"); value && i < ARRAY_SIZE(ucBuf); value = rstrtok(NULL, ":")) {
 		if ((strlen(value) != 2) || (!isxdigit(*value)) || (!isxdigit(*(value + 1))))
@@ -4163,12 +4155,6 @@ INT32 SetATEConTxETxBfInitProc(
 		/* since TxStream only can update correct when etxbf is enable for 3T and 2T */
 		SetATEEBfTx(pAd, "1");
 	}
-	/* Set ATE Channel */
-	sRet = snprintf(cmdStr, sizeof(cmdStr), "%d:%d:0:%d", Channel, Channl_band, Channel2);
-	if (os_snprintf_error(sizeof(cmdStr), sRet))
-		MTWF_PRINT("snprintf error!\n");
-	SetATEChannel(pAd, cmdStr);
-	RtmpOsMsDelay(1000);
 
 	/* Set Tx Rx Ant */
 	/* bitwise representration, ex: 0x3 means wifi[0] and wifi[1] ON */
@@ -4242,6 +4228,13 @@ INT32 SetATEConTxETxBfInitProc(
 		}
 	}
 
+	/* Set ATE Channel */
+	sRet = snprintf(cmdStr, sizeof(cmdStr), "%d:%d:0:%d", Channel, Channl_band, Channel2);
+	if (os_snprintf_error(sizeof(cmdStr), sRet))
+		MTWF_PRINT("snprintf error!\n");
+	SetATEChannel(pAd, cmdStr);
+	RtmpOsMsDelay(1000);
+
 	/* Set ATE Tx packet Length (unit is byte)  */
 	sRet = snprintf(cmdStr, sizeof(cmdStr), "%d", TxPktLength);
 	if (os_snprintf_error(sizeof(cmdStr), sRet))
@@ -4282,8 +4275,12 @@ INT32 SetATEConTxETxBfInitProc(
 			else
 				MTWF_PRINT("%s: Invalid Configuration for BW160!! For BW160, TxStream number must be 4!!\n", __func__);
 		} else {
-			if (TRxStream == 5)
-				Nr = 4;
+			if (TRxStream == 5) {
+				if (TxMode == 2)
+					Nr = 3;
+				else
+					Nr = 4;
+			}
 			else if (TRxStream == 4)
 				Nr = 3;
 			else if (TRxStream == 3)
@@ -4345,7 +4342,7 @@ INT32 SetATEConTxETxBfInitProc(
 			snprintf(cmdStr, sizeof(cmdStr), "%.2x:%.2x:%.2x:00:01:09:00:09:04:00:%.2x:%.2x:00:00:00:00:00:01:00:02:00:03:00", WlanIdx, BssIdx, PfmuId, Nr, BFBW);
 		else if (TxMode == 2) {
 			if (TRxStream == 5)
-				MTWF_PRINT("%s: HT mode do not support TRxStream = 5 eBF\n", __func__);
+				snprintf(cmdStr, sizeof(cmdStr), "%.2x:%.2x:%.2x:00:01:00:18:00:02:00:%.2x:%.2x:00:00:00:00:00:01:00:02:00:03:00", WlanIdx, BssIdx, PfmuId, Nr, BW);
 			else if (TRxStream == 4)
 				snprintf(cmdStr, sizeof(cmdStr), "%.2x:%.2x:%.2x:00:01:00:18:00:02:00:%.2x:%.2x:00:00:00:00:00:01:00:02:00:03:00", WlanIdx, BssIdx, PfmuId, Nr, BW);
 			else if (TRxStream == 3)
@@ -4579,23 +4576,7 @@ INT32 SetATEConTxETxBfGdProc(
 	SetATETxBw(pAd, cmdStr);  /* 0: 20MHz  1: 40MHz  2: 80MHz  3: 160MHz(160C)  4: 5M  5: 10M  6: 160MHz (160NC) */
 	/* set ATETXGI=0 */
 	SetATETxGi(pAd, "0");
-
-	if (IS_MT7986(pAd) ||
-		IS_MT7916(pAd) ||
-		IS_MT7981(pAd) ||
-		IS_MT7990(pAd) ||
-		IS_MT7992(pAd) ||
-		IS_MT7993(pAd)) {
-		SetATERxAntenna(pAd, "1");
-	} else {
-		if ((BW == 5) || (BW == 6)) {
-			SetATETxAntenna(pAd, "5"); /* for BW160C, BW160NC */
-			SetATERxAntenna(pAd, "5");
-		} else {
-			SetATETxAntenna(pAd, "1"); /* for BW20, BW40, BW80 */
-			SetATERxAntenna(pAd, "1");
-		}
-	}
+	SetATERxAntenna(pAd, "1");
 
 	NdisGetSystemUpTime(&stTimeChk1);
 	MTWF_PRINT("%s: SetATETxBfGdInitProc Time consumption : %lu sec\n",
@@ -5146,6 +5127,18 @@ VOID rtmp_ate_init(RTMP_ADAPTER *pAd)
 	}
 }
 
+INT32 SetATEPrekChList(
+	PRTMP_ADAPTER pAd,
+	RTMP_STRING *Arg)
+{
+	if (VIRTUAL_IF_NUM(pAd) == 0) {
+		MTWF_PRINT("%s: No intf up in band\n", __func__);
+		return -ENETDOWN;
+	}
+
+	return (mt_agent_cli_set_ext("ATEPREKCH", &pAd->serv, Arg) == SERV_STATUS_SUCCESS) ? TRUE : FALSE;
+}
+
 INT32 SetHQA(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 {
 
@@ -5321,3 +5314,4 @@ INT RTMPAPIoctlAutoTestEngineCmd(
 }
 
 #endif /* CONFIG_WLAN_SERVICE */
+

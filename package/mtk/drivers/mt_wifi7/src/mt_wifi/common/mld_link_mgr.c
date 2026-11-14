@@ -31,6 +31,7 @@ int sta_mld_link_mgr_reg_dev(struct wifi_dev *wdev)
 {
 	struct mld_link_entry *link = NULL;
 	struct mld_dev *mld = &mld_device;
+	PSTA_ADMIN_CONFIG psta_cfg = NULL;
 	int i = 0;
 
 	for (i = 0; i < MLD_LINK_MAX; i++) {
@@ -54,10 +55,29 @@ int sta_mld_link_mgr_reg_dev(struct wifi_dev *wdev)
 
 	link->wdev = wdev;
 	link->used = 1;
-
+	psta_cfg = GetStaCfgByWdev((RTMP_ADAPTER *)wdev->sys_handle, wdev);
 	if (mld->valid_link_num == 0) {
-		mld->master_link = link;
-		os_move_mem(mld->mld_addr, wdev->if_addr, MAC_ADDR_LEN);
+		if (psta_cfg && psta_cfg->pf_mld_addr_en) {
+			os_move_mem(mld->mld_addr, psta_cfg->pf_mld_addr, MAC_ADDR_LEN);
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+			"(%s)[%d]: mld_dev: 0x%p, wdev(%d)(%pM): use the cfg mld mac(%pM)\n",
+			__func__, __LINE__, mld, wdev->func_idx, wdev->if_addr, psta_cfg->pf_mld_addr);
+		} else {
+			mld->master_link = link;
+			os_move_mem(mld->mld_addr, wdev->if_addr, MAC_ADDR_LEN);
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+			"(%s)[%d]: mld_dev: 0x%p, wdev(%d)(%pM): use the link addr as mld mac(%pM)\n",
+			__func__, __LINE__, mld, wdev->func_idx, wdev->if_addr, wdev->if_addr);
+		}
+	} else {
+		if (psta_cfg && psta_cfg->pf_mld_addr_en) {
+			if (os_cmp_mem(mld->mld_addr, psta_cfg->pf_mld_addr, MAC_ADDR_LEN) != 0) {
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_WARN,
+				"(%s)[%d]: mld_dev: 0x%p, wdev(%d)(%pM) cfg mld addr(%pM) != mld mac(%pM)\n",
+				__func__, __LINE__,  mld, wdev->func_idx,
+				wdev->if_addr, psta_cfg->pf_mld_addr, mld->mld_addr);
+			}
+		}
 	}
 	mld->valid_link_num++;
 	wdev->mld_dev = mld;
@@ -73,7 +93,7 @@ void sta_mld_link_mgr_dereg_dev(struct wifi_dev *wdev)
 {
 	struct mld_dev *mld = &mld_device;
 	struct mld_link_entry *link = NULL;
-	uint8_t i = 0, j = 0;
+	uint8_t i = 0;
 	struct wifi_dev *pCurwdev = NULL;
 
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
@@ -97,18 +117,6 @@ void sta_mld_link_mgr_dereg_dev(struct wifi_dev *wdev)
 				}
 			}
 			link->used = 0;
-
-			/* change master link*/
-			if (mld->master_link == link) {
-				for (j = 0; j < MLD_LINK_MAX; j++)
-					if (mld->mld_own_links[j].used && mld->mld_own_links[j].wdev) {
-						mld->master_link = &mld->mld_own_links[j];
-						os_move_mem(mld->mld_addr, mld->master_link->wdev->if_addr, MAC_ADDR_LEN);
-						break;
-					}
-			}
-			if (j == MLD_LINK_MAX)
-				mld->master_link = NULL;
 
 			if (mld->peer_mld.single_link[i].is_peer_need_clear == 1)
 				os_zero_mem(&mld->peer_mld, sizeof(mld->peer_mld));
@@ -210,7 +218,7 @@ int sta_mld_disconn_req(struct wifi_dev *wdev)
 				MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_CONN, DBG_LVL_INFO,
 			"own_idx(%d) WDEV("MACSTR") link_addr("MACSTR")entry del it!\n",
 					i, MAC2STR(tmp_wdev->if_addr), MAC2STR(link_addr));
-				_MacTableDeleteEntry(ad, pEntry->wcid, pEntry->Addr);
+				_MacTableDeleteEntry(ad, pEntry->wcid, pEntry->Addr, NO_FLAG);
 				if (IS_AKM_WPA_CAPABILITY_Entry(tmp_wdev))
 					/* Remove all apcli wdev WPA keys */
 					RTMPWPARemoveAllKeys(ad, tmp_wdev);
@@ -548,14 +556,16 @@ static VOID sta_sync_sta_profile_mlo_csa(RTMP_ADAPTER *pAd, UINT8 *sta_profile, 
 
 			if (max_ch_swich_len > 0) {
 
-				if (*subelement == IE_EXTENSION_ID_MAX_CH_SWITCH_TIME) {
+				if (*subelement == EID_EXT_MAX_CH_SWITCH_TIME) {
 					subelement += 1;
 					NdisMoveMemory(&mlo_csa_info->MCST_info.SwitchTime, &subelement, 2); /*extract the maxchannel switch time*/
 					mlo_csa_info->MCST_info.SwitchTime = le2cpu16(mlo_csa_info->MCST_info.SwitchTime);
 				} else {
 					subelement  += max_ch_swich_len;
 					max_ch_swich_len -= max_ch_swich_len;
-					MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE, "%s() - wrong IE_EXTENSION_ID_MAX_CH_SWITCH_TIME in STA profile\n", __func__);
+					MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+					"%s() - wrong EID_EXT_MAX_CH_SWITCH_TIME in STA profile\n",
+					__func__);
 				}
 			}
 			break;
@@ -669,9 +679,9 @@ int sta_parse_multi_link_per_sta_profile(u8 *per_sta_pf, u16 pf_len, struct ml_i
 	struct _EID_STRUCT *eid = (struct _EID_STRUCT *)per_sta_pf;
 	u8 link_id;
 	struct ml_ie_link *ml_link;
-	u8 *pos;
+	u8 *pos, *sta_info_pos = NULL;
 	u16 sta_ctrl;
-	u16 total_len = 0;
+	u16 total_len = 0, parsed_sta_info_len = 0;
 
 	pos = per_sta_pf + 2;	/* Subelement ID and Length */
 
@@ -698,6 +708,9 @@ int sta_parse_multi_link_per_sta_profile(u8 *per_sta_pf, u16 pf_len, struct ml_i
 			(*link_num)++;
 
 			if (ml_info->type == ML_CTRL_TYPE_BASIC) {
+				/* STA Info */
+				sta_info_pos = pos;
+
 				/* STA Info Length */
 				total_len += sizeof(ml_link->sta_info_len);
 				if (total_len > pf_len)
@@ -806,6 +819,9 @@ int sta_parse_multi_link_per_sta_profile(u8 *per_sta_pf, u16 pf_len, struct ml_i
 							 "\t bss_chg_cnt(%d)\n", bss_chg_cnt);
 				}
 			} else if (ml_info->type == ML_CTRL_TYPE_RECONFIG) {
+				/* STA Info */
+				sta_info_pos = pos;
+
 				/* STA Info Length */
 				total_len += sizeof(ml_link->sta_info_len);
 				if (total_len > pf_len)
@@ -817,6 +833,27 @@ int sta_parse_multi_link_per_sta_profile(u8 *per_sta_pf, u16 pf_len, struct ml_i
 
 				/*D3.0 reconfig type have no sta profile*/
 				return 0;
+			}
+
+			/* Those ML IE Types that contain STA Info field */
+			if (sta_info_pos) {
+				parsed_sta_info_len = pos - sta_info_pos;
+				if (parsed_sta_info_len > ml_link->sta_info_len) {
+					/* too many present bits set,
+					 * or too few subfields included in sta info */
+					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+						"Error: sta_info_len=%d invalid, sta_ctrl=0x%x, parsed_len=%d\n",
+						ml_link->sta_info_len, sta_ctrl, parsed_sta_info_len);
+					return -1;
+				} else if (parsed_sta_info_len < ml_link->sta_info_len) {
+					/* forward compatibility: skip the remaining info */
+					pos += (ml_link->sta_info_len - parsed_sta_info_len);
+
+					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+						"Skip %d bytes, stainfo=%d, parsed=%d, stactrl=0x%x\n",
+						ml_link->sta_info_len - parsed_sta_info_len,
+						ml_link->sta_info_len, parsed_sta_info_len, sta_ctrl);
+				}
 			}
 
 			/* STA Profile */
@@ -838,12 +875,11 @@ int sta_parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml
 {
 	struct _EID_STRUCT *eid = (struct _EID_STRUCT *)ml_ie;
 	u8 *pos = ml_ie;
-	u8 *ml_ie_end = NULL, *pf_pos = NULL, *sub_ie_buf;
-	u16 ml_ie_len = 0, sub_ie_len = 0;
+	u8 *ml_ie_end = NULL, *cmm_info_pos = NULL, *pf_pos = NULL, *sub_ie_buf;
+	u16 ml_ie_len = 0, parsed_cmm_info_len = 0, sub_ie_len = 0;
 	u16 sub_ie_total_len = 0;
-	u16 mld_ctrl = 0;
+	u16 mld_ctrl = 0, present_bmap = 0;
 	struct _EID_STRUCT *sub_eid = NULL;
-	u16 present_bmap = 0;
 	int link_num = 0;
 	int total_len = 0;
 	struct _EID_STRUCT *tmp_sub_eid = NULL;
@@ -878,12 +914,14 @@ int sta_parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml
 					"%s: type(%d), pres_bmap(0x%x), ml_ie_len(%d)\n",
 					__func__, ml_info->type, ml_info->pres_bmap, ml_ie_len);
 
-#ifdef DOT11_BE_D12
+			/* Common Info */
+			cmm_info_pos = pos;
+
 			/* Common Info - Common Info Length */
-			total_len += sizeof(ml_info->cmm_info_len);
-			if (total_len > ml_ie_len) {
+			if ((total_len + sizeof(ml_info->cmm_info_len)) > ml_ie_len) {
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-								"ML IE is abnormal total_len= %d, ml_ie_len =%d\n", total_len, ml_ie_len);
+					"ML IE is abnormal total_len=%lu, ml_ie_len=%d\n",
+					total_len + sizeof(ml_info->cmm_info_len), ml_ie_len);
 				NdisZeroMemory(ml_info, sizeof(struct ml_ie_info));
 				return -1;
 			}
@@ -891,8 +929,18 @@ int sta_parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml
 			pos += sizeof(ml_info->cmm_info_len);
 
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
-					 "\tcmm_info_len(%d)\n", ml_info->cmm_info_len);
-#endif
+				"\tcmm_info_len(%d)\n", ml_info->cmm_info_len);
+
+			/* Common Info - Subfields after Common Info Length subfield */
+			if ((total_len + ml_info->cmm_info_len) > ml_ie_len) {
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+					"Error: cmm_info_len=%d is invalid, total_len=%d, ml_ie_len=%d\n",
+					ml_info->cmm_info_len, total_len, ml_ie_len);
+				NdisZeroMemory(ml_info, sizeof(struct ml_ie_info));
+				return -1;
+			}
+
+			total_len += sizeof(ml_info->cmm_info_len);
 			switch (ml_info->type) {
 			case ML_CTRL_TYPE_BASIC:
 				/* Common Info - MLD MAC Address */
@@ -911,15 +959,19 @@ int sta_parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml
 
 				/* Common Info - Link ID Info */
 				if (present_bmap & DOT11BE_ML_BASIC_PRESENCE_LINK_ID) {
-					total_len += sizeof(ml_info->link_id);
+					u8 link_id_info;
+
+					total_len += sizeof(link_id_info);
 					if (total_len > ml_ie_len) {
 						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 								"ML IE is abnormal total_len= %d, ml_ie_len =%d\n", total_len, ml_ie_len);
 						NdisZeroMemory(ml_info, sizeof(struct ml_ie_info));
 						return -1;
 					}
-					NdisMoveMemory(&ml_info->link_id, pos, sizeof(ml_info->link_id));
-					pos += sizeof(ml_info->link_id);
+
+					NdisMoveMemory(&link_id_info, pos, sizeof(link_id_info));
+					ml_info->link_id = GET_DOT11BE_ML_BASIC_CMM_LINK_ID(link_id_info);
+					pos += sizeof(link_id_info);
 
 					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 							 "\tlink_id(%d)\n", ml_info->link_id);
@@ -1051,6 +1103,25 @@ int sta_parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml
 					"Error: unknown ML IE type(%d)\n", ml_info->type);
 			}
 
+			parsed_cmm_info_len = pos - cmm_info_pos;
+			if (parsed_cmm_info_len > ml_info->cmm_info_len) {
+				/* too many bits set in bitmap,
+				 * or too few subfields included in cmm info */
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+					"Error: cmm_info_len=%d invalid, pres_bmap=0x%x, parsed_len=%d\n",
+					ml_info->cmm_info_len, present_bmap, parsed_cmm_info_len);
+				NdisZeroMemory(ml_info, sizeof(struct ml_ie_info));
+				return -1;
+			} else if (parsed_cmm_info_len < ml_info->cmm_info_len) {
+				/* forward compatibility: skip the remaining info */
+				pos += (ml_info->cmm_info_len - parsed_cmm_info_len);
+
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+					"Skip %d bytes, cmm=%d, parsed=%d, bmap=0x%x\n",
+					ml_info->cmm_info_len - parsed_cmm_info_len,
+					ml_info->cmm_info_len, parsed_cmm_info_len, present_bmap);
+			}
+
 			hex_dump_with_cat_and_lvl("ML IE:", (u8 *)ml_ie, (pos - ml_ie),
 				DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG);
 
@@ -1094,6 +1165,17 @@ int sta_parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml
 							(u8 *)sub_eid, ml_ie_end, sub_ie_buf, &sub_ie_len);
 
 						pf_pos = sub_ie_buf;
+
+						/* coverity */
+						if (sub_ie_len < 2) {
+							MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+								"defrag multi link per sta profile fail\n");
+							if (sub_ie_buf)
+								os_free_mem(sub_ie_buf);
+							NdisZeroMemory(ml_info, sizeof(struct ml_ie_info));
+							return -1;
+						}
+
 						sub_ie_len -= 2;
 					} else {
 						pf_pos = (u8 *)sub_eid;
@@ -1154,6 +1236,8 @@ int sta_mld_conn_req(struct wifi_dev *wdev, struct mld_conn_req *mld_conn)
 	int with_setup_link_info = 0;
 
 	if (mld != &mld_device)
+		return -1;
+	if (!mld_conn)
 		return -1;
 
 	set_up_link = get_sta_mld_link_by_wdev(mld, wdev);
@@ -1283,7 +1367,9 @@ int sta_mld_conn_req(struct wifi_dev *wdev, struct mld_conn_req *mld_conn)
 			/*2. match  peer link band and channel is in own wdev channel list*/
 			for (j = 0; j < BSS_MNGR_MAX_BAND_NUM; j++) {
 				if (ml_info->link[j].active && ml_info->link[j].ch_band == own_ch_band
-					&& IsValidChannel(pad, ml_info->link[j].channel, wdev)) {
+					&& IsValidChannel(pad, ml_info->link[j].channel, wdev)
+					&& (mld_conn->link_addr != NULL &&
+					memcmp(mld_conn->link_addr, ml_info->link[j].link_addr, MAC_ADDR_LEN) == 0)) {
 					MTWF_DBG(pad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 					"channel(%d) is supported by own wdev("MACSTR")\n", ml_info->link[j].channel,
 					MAC2STR(mld->mld_own_links[i].wdev->if_addr));
@@ -1330,40 +1416,9 @@ int sta_mld_conn_req(struct wifi_dev *wdev, struct mld_conn_req *mld_conn)
 		for (i = 0; i < MLD_LINK_MAX; i++) {
 			pEntry = (MAC_TABLE_ENTRY *)peer->single_link[i].priv_ptr;
 			if (pEntry) {
-				struct mld_entry_t *mld_entry = NULL, *new_mld_entry = NULL;
-				struct mld_entry_ctrl_t *mld_entry_ctrl = mld_entry_ctrl_get();
-				struct hlist_head *head = NULL;
-				u8 hash_idx = MAC_ADDR_HASH_INDEX(peer->mld_addr);
-
-				spin_lock_bh(&mld_entry_ctrl->mld_entry_lock);
-				mld_entry = get_mld_entry_by_mac(peer->mld_addr);
-				if (mld_entry) {
-					new_mld_entry = create_mld_entry();
-					if (new_mld_entry) {
-						update_mld_entry_apcli(mld_entry, new_mld_entry, wdev, i, link_num, &flag_once, setup_wcid);
-						hlist_replace_rcu(&mld_entry->hlist, &new_mld_entry->hlist);
-						update_link_mld_entry(new_mld_entry);
-						mt_call_rcu(&mld_entry->rcu, free_mld_entry);
-					} else
-						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
-							" create mld_entry Fail!\n");
-				} else {
-					mld_entry = create_mld_entry();
-					if (mld_entry) {
-						update_mld_entry_apcli(NULL, mld_entry, wdev, i, link_num, &flag_once, setup_wcid);
-						head = &mld_entry_ctrl->mld_hash[hash_idx];
-						hlist_add_head_rcu(&mld_entry->hlist, head);
-						update_link_mld_entry(mld_entry);
-					} else
-						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
-							" create mld_entry Fail!\n");
-				}
-				spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
+				apcli_mld_entry_alloc(peer, wdev, i, link_num, &flag_once, setup_wcid);
 				fill_peer_mlo_info(peer, link_num, pEntry->wdev == set_up_link->wdev ? 1 : 0,
 					setup_wcid, &pEntry->mlo);
-
-				/*dump mlo information in mac table entry*/
-				bss_mngr_peer_integrity_check(pEntry);
 			}
 		}
 	}
@@ -1885,20 +1940,23 @@ int sta_mld_link_sync(struct wifi_dev *wdev_src, MAC_TABLE_ENTRY *pEntry_src)
 			pDestwdev->SecConfig.PairwiseCipher = wdev_src->SecConfig.PairwiseCipher;
 			tr_dest->PortSecured = tr_src->PortSecured;
 			pStaCfg_dst->ApcliInfStat.Enable = pStaCfg_src->ApcliInfStat.Enable;
+			pStaCfg_dst->ApcliInfStat.Valid = pStaCfg_src->ApcliInfStat.Valid;
 			pStaCfg_dst->StaActive.Aid = pStaCfg_src->StaActive.Aid;
 			if (pStaCfg_dst->ApcliInfStat.Enable == TRUE) {
 				NdisMoveMemory(pStaCfg_dst->Bssid, pDestEntry->Addr, MAC_ADDR_LEN);
 				NdisMoveMemory(pStaCfg_dst->MlmeAux.Bssid, pDestEntry->Addr, MAC_ADDR_LEN);
+				pStaCfg_dst->ApcliInfStat.ApCliLinkUpTime = pStaCfg_src->ApcliInfStat.ApCliLinkUpTime;
 			} else {
 				NdisZeroMemory(pStaCfg_dst->Bssid, MAC_ADDR_LEN);
 				NdisZeroMemory(pStaCfg_dst->MlmeAux.Bssid, MAC_ADDR_LEN);
+				pStaCfg_dst->ApcliInfStat.ApCliLinkUpTime = 0;
 			}
 			if (INFRA_ON(pStaCfg_src))
 				STA_STATUS_SET_FLAG(pStaCfg_dst, fSTA_STATUS_INFRA_ON);
 			else
 				STA_STATUS_CLEAR_FLAG(pStaCfg_dst, fSTA_STATUS_INFRA_ON);
-			if (pStaCfg_dst->SsidLen <= MAX_LEN_OF_SSID + 1) {
-				NdisMoveMemory(pStaCfg_dst->Ssid, pStaCfg_src->Ssid, pStaCfg_dst->SsidLen);
+			if (pStaCfg_src->SsidLen <= MAX_LEN_OF_SSID + 1) {
+				NdisMoveMemory(pStaCfg_dst->Ssid, pStaCfg_src->Ssid, pStaCfg_src->SsidLen);
 				pStaCfg_dst->SsidLen =  pStaCfg_src->SsidLen;
 			}
 			/*security info sec*/
@@ -1941,9 +1999,11 @@ int sta_mld_link_sync(struct wifi_dev *wdev_src, MAC_TABLE_ENTRY *pEntry_src)
 */
 int sta_mld_update_rx_bcn_time(struct wifi_dev *pwdev, uint8_t rx_bcn_type)
 {
+	uint8_t idx = 0;
 	RTMP_ADAPTER *pad = NULL;
 	PSTA_ADMIN_CONFIG sta_cfg = NULL;
-	struct wifi_dev *setup_wdev = NULL;
+	struct wifi_dev *setup_wdev = NULL, *wdev = NULL;
+	struct mld_dev *mld = NULL;
 
 	if (!pwdev || rx_bcn_type >=  ML_APC_BCN_RX_TIME_MAX_NUM) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
@@ -1953,25 +2013,34 @@ int sta_mld_update_rx_bcn_time(struct wifi_dev *pwdev, uint8_t rx_bcn_type)
 	}
 
 	setup_wdev = get_sta_mld_setup_wdev(pwdev->mld_dev);
-	if (setup_wdev && setup_wdev->sys_handle) {
-		pad = (RTMP_ADAPTER *) setup_wdev->sys_handle;
-		sta_cfg =  GetStaCfgByWdev(pad, setup_wdev);
-		if (sta_cfg) {
-			if (rx_bcn_type == ML_APC_BCN_RX_TIME)
-				NdisGetSystemUpTime(&sta_cfg->ApcliInfStat.ApCliRcvBeaconTime);
-			else if (rx_bcn_type == ML_APC_BCN_RX_ENQ_TIME)
-				NdisGetSystemUpTime(&sta_cfg->ApcliInfStat.ApCliRcvBeaconTime_MlmeEnqueueForRecv);
-		} else {
-			MTWF_DBG(pad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"error: can't get the setup link stacfg(NULL).\n");
-			return -1;
+	if (setup_wdev && setup_wdev->sys_handle && pwdev->mld_dev) {
+		mld = pwdev->mld_dev;
+		for (idx = 0; idx < MLD_LINK_MAX; idx++) {
+			if (mld->peer_mld.single_link[idx].active && mld->mld_own_links[idx].used) {
+				wdev = mld->mld_own_links[idx].wdev;
+				if (!wdev)
+					continue;
+				pad = (RTMP_ADAPTER *) wdev->sys_handle;
+				if (!pad)
+					continue;
+				sta_cfg =  GetStaCfgByWdev(pad, wdev);
+				if (!sta_cfg)
+					continue;
+				if (rx_bcn_type == ML_APC_BCN_RX_TIME)
+					NdisGetSystemUpTime(&sta_cfg->ApcliInfStat.ApCliRcvBeaconTime);
+				else if (rx_bcn_type == ML_APC_BCN_RX_ENQ_TIME)
+					NdisGetSystemUpTime(&sta_cfg->ApcliInfStat.ApCliRcvBeaconTime_MlmeEnqueueForRecv);
+				else
+					MTWF_DBG(pad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+					"not support bcn type(%d)\n", rx_bcn_type);
+			}
+
 		}
 	} else
 		MTWF_DBG(pad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO, "success: none-mlo case.\n");
 
 	return 0;
 }
-
 
 int sta_mld_link_up(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry)
 {
@@ -2629,26 +2698,11 @@ static VOID mlo_sta_sync_channel(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, UCH
 				tdev = pAd->wdev_list[i];
 				/*No CSA flow, need delete the STA of MBSS in APCLI side */
 				if (tdev && HcIsRadioAcq(tdev) && (tdev->wdev_type == WDEV_TYPE_AP))
-					MacTableResetNonMapWdev(pAd, tdev);
+					MacTableResetNonMapWdev(pAd, tdev, FALSE);
 			}
 			wdev->channel = channel;
 			wdev_sync_prim_ch(pAd, wdev);
 			wlan_operate_set_prim_ch(wdev, wdev->channel);
-#ifdef CONFIG_MAP_SUPPORT
-			if (IS_MAP_TURNKEY_ENABLE(pAd) || IS_MAP_BS_ENABLE(pAd)) {
-				if (!wdev->map_indicate_channel_change)
-					wdev->map_indicate_channel_change = 1;
-
-				for (i = 0; i < WDEV_NUM_MAX; i++) {
-					tdev = pAd->wdev_list[i];
-					if (tdev == wdev)
-						continue;
-
-					if (tdev && HcIsRadioAcq(tdev) && !tdev->map_indicate_channel_change)
-						tdev->map_indicate_channel_change = 1;
-				}
-			}
-#endif
 		} else
 			MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 				"channel(%d) SwitchChSanityCheck failed!\n", channel);
@@ -2769,18 +2823,18 @@ INT sta_sync_mlo_comm_cap(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, struct com
 			"pEntry or cmm_ies is NULL!\n");
 		return -1;
 	}
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	if (pEntry->mlo.mlo_en)
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 	if (!mld_entry) {
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 			"mld_entry is NULL, failed!\n");
 		return -1;
 	}
 	for (idx = 0; idx < MLD_LINK_MAX; idx++)
 		mld_link_entry[idx] = mld_entry->link_entry[idx];
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	/*sync CAP to other entry */
 	for (idx = 0; idx < MLD_LINK_MAX; idx++) {
 		dst_entry = mld_link_entry[idx];
@@ -2857,11 +2911,11 @@ VOID sta_sync_mld_per_link_cap(struct _MAC_TABLE_ENTRY *pEntry, struct ml_ie_inf
 		return;
 	}
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	if (pEntry->mlo.mlo_en)
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 	if (!mld_entry) {
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 			"mld_entry is NULL, failed!\n");
 		os_free_mem(ie_list);
@@ -2869,7 +2923,7 @@ VOID sta_sync_mld_per_link_cap(struct _MAC_TABLE_ENTRY *pEntry, struct ml_ie_inf
 	}
 	for (i = 0; i < MLD_LINK_MAX; i++)
 		mld_link_entry[i] = mld_entry->link_entry[i];
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	for (i = 0; i < MLD_LINK_MAX; i++) {
 
@@ -2903,6 +2957,12 @@ VOID sta_sync_mld_per_link_cap(struct _MAC_TABLE_ENTRY *pEntry, struct ml_ie_inf
 					SET_HE_CAPS_EXIST(ie_list->cmm_ies.ie_exists);
 					NdisMoveMemory(&ie_list->cmm_ies.he_caps, &comm_ies->he_caps, sizeof(comm_ies->he_caps));
 				}
+				/*update HT cap from common ies*/
+				if (HAS_HT_CAPS_EXIST(comm_ies->ie_exists)
+					&& WMODE_CAP_N(non_setup_link_pEntry->wdev->PhyMode)) {
+					SET_HT_CAPS_EXIST(ie_list->cmm_ies.ie_exists);
+					NdisMoveMemory(&ie_list->cmm_ies.ht_cap, &comm_ies->ht_cap, sizeof(comm_ies->ht_cap));
+				}
 				sta_parse_sta_profile_cap(sta_profile, sta_profile_len, ie_list, 1);
 
 				pAd = non_setup_link_pEntry->wdev->sys_handle;
@@ -2923,8 +2983,8 @@ VOID sta_sync_mlo_csa_channel(RTMP_ADAPTER *pAd, struct _MAC_TABLE_ENTRY *pEntry
 		pAd->Dot11_H.mlo_csa_info.apidx = pEntry->wdev->func_idx;
 		apidx = pAd->Dot11_H.mlo_csa_info.apidx;
 		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
-			"Sync CSA_Info to BandSelBand(%d) apidx=%d channel=%d max_ch_sw_time=%d!\n",
-			pAd->CommonCfg.BandSelBand, apidx,
+			"Sync CSA_Info to BandSel(%d) apidx=%d channel=%d max_ch_sw_time=%d!\n",
+			pAd->BandSel, apidx,
 			pAd->Dot11_H.mlo_csa_info.new_channel,
 			pAd->Dot11_H.mlo_csa_info.MCST_info.SwitchTime);
 		if (RTEnqueueInternalCmd(pAd, CMDTHREAD_APCLI_MLO_CSA_SWITCH_CHANNEL, &apidx, sizeof(UCHAR)) != NDIS_STATUS_SUCCESS)
@@ -2960,17 +3020,17 @@ VOID sta_sync_mld_per_link_mlo_csa(struct _MAC_TABLE_ENTRY *pEntry, struct ml_ie
 		return;
 	}
 
-	mt_rcu_read_lock();
-	mld_entry = rcu_dereference(pEntry->mld_entry);
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 	if (!mld_entry) {
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		MTWF_DBG(pSelfAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 			"mld_entry is NULL, failed!\n");
 		return;
 	}
 	for (i = 0; i < MLD_LINK_MAX; i++)
 		mld_link_entry[i] = mld_entry->link_entry[i];
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	for (i = 0; i < MLD_LINK_MAX; i++) {
 
@@ -2994,8 +3054,9 @@ VOID sta_sync_mld_per_link_mlo_csa(struct _MAC_TABLE_ENTRY *pEntry, struct ml_ie
 					"[link id=%d]\n", link_id);
 				if (i == link_id) {
 					pDestAd = non_setup_link_pEntry->wdev->sys_handle;
-					if (pDestAd->CommonCfg.bIEEE80211H == FALSE) {
-						MTWF_DBG(pDestAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO, "bIEEE80211H is FALSE!\n");
+					if (pDestAd->CommonCfg.bIEEE80211H == FALSE
+						|| !pDestAd->CommonCfg.CSAEnable) {
+						MTWF_DBG(pDestAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO, "CSAEnable is FALSE!\n");
 						continue;
 					}
 					sta_sync_sta_profile_mlo_csa(pDestAd, sta_profile, sta_profile_len, 0);
@@ -3176,11 +3237,12 @@ end:
 
 int init_sta_mld_link_mgr(void)
 {
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR, "--->\n");
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE, "--->\n");
 
 	os_zero_mem(&mld_device, sizeof(struct mld_dev));
 
 	mld_device.mld_grp_idx = (uint32_t)(STA_MLD_GROUP_IDX);
+	mutex_init(&mld_device.peer_mld.at2lm_contract.op_mutex);
 
 	return 0;
 }
@@ -3201,7 +3263,7 @@ VOID show_sta_mlo_link_info(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(
 			pAd, pObj->ioctl_if, pObj->ioctl_if_type);
 
-	if (wdev->wdev_type != WDEV_TYPE_STA) {
+	if (wdev == NULL || wdev->wdev_type != WDEV_TYPE_STA) {
 		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 			"wdev type error\n");
 		return;
@@ -3215,27 +3277,41 @@ VOID show_sta_mlo_link_info(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return;
 	}
 
-	pCurwdev = mld->master_link->wdev;
-	if (pCurwdev == NULL)
-		return;
-	MTWF_PRINT("\tmaster link: (%02x:%02x:%02x:%02x:%02x:%02x)\n",
-		PRINT_MAC(pCurwdev->if_addr));
+
 	MTWF_PRINT("\tMLD addr: (%02x:%02x:%02x:%02x:%02x:%02x)\n", PRINT_MAC(mld->mld_addr));
 	MTWF_PRINT("\tmld_gropu_idx: %d\n", mld->mld_grp_idx);
 	MTWF_PRINT("\ttotal valid link num: %d\n", mld->valid_link_num);
 	MTWF_PRINT("Apcli own links:\n");
 	for (i = 0; i < MLD_LINK_MAX; i++) {
 		if (mld->mld_own_links[i].used == 1) {
+			PRTMP_ADAPTER pad = NULL;
+			MAC_TABLE_ENTRY *pentry = NULL;
+
 			pCurwdev = mld->mld_own_links[i].wdev;
 			if (pCurwdev == NULL) {
 				MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 					"wdev not found\n");
 				return;
 			}
+			pad = (PRTMP_ADAPTER) pCurwdev->sys_handle;
+			if (pad == NULL) {
+				MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+					"pad not found\n");
+				return;
+			}
+
 			MTWF_PRINT("\t[idx=%d band%d]:\n", i, wlan_config_get_ch_band(pCurwdev));
 			MTWF_PRINT("\t\tlink_addr:(%02x:%02x:%02x:%02x:%02x:%02x)\n",
 				PRINT_MAC(pCurwdev->if_addr));
 			MTWF_PRINT("\t\tsetup link:%d\n", mld->mld_own_links[i].is_setup_link);
+
+			pentry = GetAssociatedAPByWdev(pad, pCurwdev);
+			if (pentry && pentry->mlo.mlo_en &&
+				pentry->mlo.link_info.link_id < MLD_LINK_MAX)
+				MTWF_PRINT("\tlinkid:%d, valid.\n", pentry->mlo.link_info.link_id);
+			else
+				MTWF_PRINT("\tlinkid:NA, invalid.\n");
+
 		}
 	}
 	if (mld->probe_req_ml_ie.buf && mld->probe_req_ml_ie.len) {
@@ -3459,18 +3535,23 @@ void sta_mld_link_change_handle(struct _RTMP_ADAPTER *pAd,
 		add_link_rnr_info = sta_mld_get_add_link_rnr(wdev, bcn_ie_list);
 		if (add_link_rnr_info) {
 			UCHAR channel_band = WIFI_CH_BAND_NUM;
+			RTMP_ADAPTER *temp_pAd = NULL;
 
 			/*added link is non setup link*/
 			for (link = 0; link < MLD_LINK_MAX; link++) {
 				tmp_wdev = mld->mld_own_links[link].wdev;
-				if (!mld->mld_own_links[link].used || !tmp_wdev)
+				if (!mld->mld_own_links[link].used || !tmp_wdev ||
+					!tmp_wdev->sys_handle)
 					continue;
+				temp_pAd = tmp_wdev->sys_handle;
+
 				if (mld->peer_mld.single_link[link].active &&
 					!mld->peer_mld.single_link[link].reconfig_rm)
 					continue;
 
 				channel_band = wlan_config_get_ch_band(tmp_wdev);
-				if (add_link_rnr_info->channel_band == channel_band)
+				if (add_link_rnr_info->channel_band == channel_band &&
+					IsValidChannel(temp_pAd, add_link_rnr_info->channel, tmp_wdev))
 					break;
 			}
 			if (link < MLD_LINK_MAX)
@@ -3521,7 +3602,10 @@ void sta_mld_link_change_handle(struct _RTMP_ADAPTER *pAd,
 
 				for (i = 0; i < MLD_LINK_MAX; i++) {
 					peer_link = &mld->peer_mld.single_link[i];
-					tmp_wdev = mld->mld_own_links[i].wdev;
+					tmp_entry = peer_link->priv_ptr;
+					if (!tmp_entry || !tmp_entry->wdev)
+						continue;
+					tmp_wdev = tmp_entry->wdev;
 					if (peer_link->link_id == ml_link->link_id)
 						break;
 				}
@@ -3531,7 +3615,8 @@ void sta_mld_link_change_handle(struct _RTMP_ADAPTER *pAd,
 				if (peer_link->reconfig_rm)
 					continue;
 				peer_link->reconfig_rm = TRUE;
-				link_id_bss_info_idx[i] = tmp_wdev->bss_info_argument.ucBssIndex;
+				link_id_bss_info_idx[ml_link->link_id] =
+					tmp_wdev->bss_info_argument.ucBssIndex;
 				rm_link_id_bitmap |= 1 << (ml_link->link_id);
 				remove_link = TRUE;
 			}
@@ -3546,123 +3631,66 @@ void sta_mld_link_change_handle(struct _RTMP_ADAPTER *pAd,
 				req.link_id_bss_info_idx[i] = link_id_bss_info_idx[i];
 			HW_REQ_RECONFIG_RM_LINK(wdev, &req);
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-				"remove link_id = %d, rm_link_bitmap = %x\n", ml_link->link_id, req.rm_link_id_bitmap);
+				"rm_link_bitmap = %x\n", req.rm_link_id_bitmap);
 		}
 	}
 	/*----remove link handle----*/
 }
 
 #ifdef RT_CFG80211_SUPPORT
-int mtk_cfg80211_reply_apcli_mld(struct wiphy *wiphy)
+int mtk_cfg80211_reply_apcli_mld(
+	struct _RTMP_ADAPTER *pAd,
+	struct mt_cfg80211_vndr_ctrl *ctrl_data)
 {
 	struct mld_dev *mld = &mld_device;
 	struct wifi_dev *pCurwdev = NULL;
-	PRTMP_ADAPTER pAd;
-	struct sk_buff *skb = NULL;
-	int ret = 0, payload_len = 0, i = 0;
-	struct nlattr *tmp_attr, *affiliated_sta_attr;
-	UCHAR emlsr_mr;
-	ULONG *__pPriv;
+	int ret = 0, i = 0;
+	struct mt_mlo_dev_info *mld_dev_info;
+	struct mt_affiliated_stas *stas;
 
-	__pPriv = (ULONG *)(wiphy_priv(wiphy));
-	if (!__pPriv) {
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
-				"pPriv is NULL\n");
-		return -EFAULT;
-	}
-
-	if (mld->valid_link_num == 0)
-		return -EFAULT;
-
-	pAd = (struct _RTMP_ADAPTER *)(*__pPriv);
-
-	/*3 * sizeof(struct nlattr) + 1 + ETH_ALEN + 1 + 3 *(4 * sizeof(struct nlattr) + 8)*/
-	payload_len =  15 * sizeof(struct nlattr) + 64;
-
-	skb = cfg80211_vendor_cmd_alloc_reply_skb(wiphy, payload_len);
-	if (!skb) {
+	if (MT_MLD_LINK_MAX < MLD_LINK_MAX) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-			"fail to allocate reply msg.\n");
-		goto fail;
+			"MT_MLD_LINK_MAX(=%d) < MLD_LINK_MAX(=%d)\n",
+			MT_MLD_LINK_MAX, MLD_LINK_MAX);
+		return -RTMP_IO_EINVAL;
 	}
-
-	if (nla_put(skb, MTK_NL80211_VENDOR_ATTR_APCLI_MLD_MAC, MAC_ADDR_LEN, mld->mld_addr)) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "nla_put fail.\n");
-		goto fail;
-	}
+	if (mld->valid_link_num == 0)
+		return -RTMP_IO_EFAULT;
+	mld_dev_info = (struct mt_mlo_dev_info *)ctrl_data->rsp_data;
+	os_move_mem(mld_dev_info->mld_addr, mld->mld_addr, MAC_ADDR_LEN);
 
 	if (mld->peer_mld.valid) {
-		if (nla_put(skb, MTK_NL80211_VENDOR_ATTR_CONNECTED_AP_MLD_MAC, MAC_ADDR_LEN, mld->peer_mld.mld_addr)) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "nla_put fail.\n");
-			goto fail;
-		}
-	}
+		mld_dev_info->peer_mld_valid = 1;
+		os_move_mem(mld_dev_info->peer_mld_addr, mld->peer_mld.mld_addr, MAC_ADDR_LEN);
+	} else
+		mld_dev_info->peer_mld_valid = 0;
 
-	tmp_attr = nla_nest_start(skb, MTK_NL80211_VENDOR_ATTR_APCLI_MLD_AFFILIATED_STAS);
-	if (!tmp_attr) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "nla_nest_start fail.\n");
-		goto fail;
-	}
 	for (i = 0; i < MLD_LINK_MAX; i++) {
-		if (!mld->mld_own_links[i].used)
+		stas = &mld_dev_info->stas[i];
+		if (!mld->mld_own_links[i].used) {
+			stas->valid = 0;
 			continue;
+		}
 		pCurwdev = mld->mld_own_links[i].wdev;
-		if (pCurwdev == NULL)
+		if (pCurwdev == NULL) {
+			stas->valid = 0;
 			continue;
-		affiliated_sta_attr = nla_nest_start(skb, i);
-		if (!affiliated_sta_attr) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-				"nla_nest_start fail.\n");
-			goto fail;
 		}
-		if (nla_put(skb, MTK_NL80211_VENDOR_ATTR_APCLI_MLD_AFFILIATED_STA_MAC, MAC_ADDR_LEN, pCurwdev->if_addr)) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "nla_put fail.\n");
-			goto fail;
-		}
-
-		if (nla_put_flag(skb, MTK_NL80211_VENDOR_ATTR_APCLI_MLD_STR_ENABLE)) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "nla_put fail.\n");
-			goto fail;
-		}
-
-		emlsr_mr = wlan_config_get_emlsr_mr(pCurwdev);
-		if (emlsr_mr) {
-			if (nla_put_flag(skb, emlsr_mr == 1 ?
-				MTK_NL80211_VENDOR_ATTR_APCLI_MLD_EMLSR_ENABLE :
-				MTK_NL80211_VENDOR_ATTR_APCLI_MLD_EMLMR_ENABLE)) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-					"nla_put fail.\n");
-				goto fail;
-			}
-		}
+		stas->valid = 1;
+		os_move_mem(stas->if_addr, pCurwdev->if_addr, MAC_ADDR_LEN);
+		stas->emlsr_mr = wlan_config_get_emlsr_mr(pCurwdev);
 
 		if (mld->peer_mld.single_link[i].active) {
-			if (nla_put(skb, MTK_NL80211_VENDOR_ATTR_APCLI_MLD_LINK_MAC, MAC_ADDR_LEN,
-				mld->peer_mld.single_link[i].link_addr)) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-					"nla_put fail.\n");
-				goto fail;
-			}
-		}
-
-		nla_nest_end(skb, affiliated_sta_attr);
+			stas->single_link_en = 1;
+			os_move_mem(
+				stas->link_addr,
+				mld->peer_mld.single_link[i].link_addr,
+				MAC_ADDR_LEN);
+		} else
+			stas->single_link_en = 0;
 	}
-
-	nla_nest_end(skb, tmp_attr);
-
-	ret = mt_cfg80211_vendor_cmd_reply(skb);
-	if (ret) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "reply msg failed.\n");
-		return -EINVAL;
-	}
-
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_INFO, "reply apcli mld\n");
 
 	return ret;
-fail:
-	if (skb)
-		kfree_skb(skb);
-	return -EINVAL;
 }
 #endif
 #endif

@@ -247,7 +247,7 @@ INT WscGenerateUUID(
 	RTMP_ADAPTER * pAd,
 	UCHAR *uuidHexStr,
 	UCHAR *uuidAscStr,
-	int apIdx,
+	UINT8 apIdx,
 	BOOLEAN	bUseCurrentTime,
 	BOOLEAN from_apcli)
 {
@@ -4854,11 +4854,11 @@ int WscSendUPnPMessage(
 	RTMP_WSC_NLMSG_HDR *pNLMsgHdr;
 	RTMP_WSC_MSG_HDR *pWscMsgHdr;
 	UCHAR hdrBuf[42]; /*RTMP_WSC_NLMSG_HDR_LEN + RTMP_WSC_MSG_HDR_LEN */
-	int totalLen, leftLen, copyLen;
+	USHORT leftLen, copyLen, copyMaxLen;
 	PUCHAR pBuf = NULL, pBufPtr = NULL, pPos = NULL;
-	PUCHAR	pDevAddr = NULL;
+	PUCHAR pDevAddr = NULL;
 #ifdef CONFIG_AP_SUPPORT
-	UCHAR	bssIdx = devIfIdx;
+	UCHAR bssIdx = devIfIdx;
 #endif /* CONFIG_AP_SUPPORT */
 	ULONG Now;
 
@@ -4948,7 +4948,7 @@ int WscSendUPnPMessage(
 	}
 
 	/*Allocate memory and copy the msg. */
-	totalLen = leftLen = pNLMsgHdr->msgLen;
+	leftLen = (USHORT) pNLMsgHdr->msgLen;
 	pPos = pData;
 	os_alloc_mem(NULL, (UCHAR **)&pBuf, IWEVCUSTOM_MSG_MAX_LEN);
 
@@ -4963,24 +4963,39 @@ int WscSendUPnPMessage(
 			pNLMsgHdr->flags = (leftLen > 0 ? 1 : 0);
 			memcpy(pBuf, pNLMsgHdr, RTMP_WSC_NLMSG_HDR_LEN);
 			pBufPtr = &pBuf[RTMP_WSC_NLMSG_HDR_LEN];
+			copyMaxLen = IWEVCUSTOM_PAYLOD_MAX_LEN;
 
 			if (firstSeg) {
 				memcpy(pBufPtr, pWscMsgHdr, RTMP_WSC_MSG_HDR_LEN);
 				pBufPtr += RTMP_WSC_MSG_HDR_LEN;
 				copyLen = (pNLMsgHdr->segLen - RTMP_WSC_MSG_HDR_LEN);
+				copyMaxLen -= RTMP_WSC_MSG_HDR_LEN;
 
 				if ((pWscMsgHdr->msgSubType & WSC_UPNP_DATA_SUB_INCLUDE_MAC) == WSC_UPNP_DATA_SUB_INCLUDE_MAC) {
 					NdisMoveMemory(pBufPtr, pMACAddr, MAC_ADDR_LEN);
 					pBufPtr += MAC_ADDR_LEN;
-					copyLen -= MAC_ADDR_LEN;
+					if (copyLen > MAC_ADDR_LEN)
+						copyLen -= MAC_ADDR_LEN;
+					else
+						MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_ERROR,
+							"Error: copyLen is invalid since it is less than MAC_ADDR_LEN!\n");
+					copyMaxLen -= MAC_ADDR_LEN;
 				}
 
-				NdisMoveMemory(pBufPtr, pPos, copyLen);
-				pPos += copyLen;
+				if ((copyLen > 0) && (copyLen <= copyMaxLen)) {
+					NdisMoveMemory(pBufPtr, pPos, copyLen);
+					pPos += copyLen;
+				} else
+					MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_ERROR,
+						"Error: copyLen invalid!\n");
 				firstSeg = 0;
 			} else {
-				NdisMoveMemory(pBufPtr, pPos, pNLMsgHdr->segLen);
-				pPos += pNLMsgHdr->segLen;
+				if ((pNLMsgHdr->segLen > 0) && (pNLMsgHdr->segLen <= copyMaxLen)) {
+					NdisMoveMemory(pBufPtr, pPos, pNLMsgHdr->segLen);
+					pPos += pNLMsgHdr->segLen;
+				} else
+					MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_ERROR,
+						"Error: pNLMsgHdr->segLen invalid!\n");
 			}
 
 			/*Send WSC Msg to wscd, msg length = pNLMsgHdr->segLen + sizeof(RTMP_WSC_NLMSG_HDR) */
@@ -9059,7 +9074,7 @@ VOID WscPBCBssTableSort(
 									 ApUuidBssid,
 									 pInBss->VarIELen,
 									 pInBss->VarIEs);
-
+#ifndef APCLI_CFG80211_SUPPORT
 		if (rv == FALSE) {
 			WscBssWpsIESearchForPBC(pAd,
 									pWscControl,
@@ -9068,6 +9083,7 @@ VOID WscPBCBssTableSort(
 									pInBss->VarIeFromProbeRspLen,
 									pInBss->pVarIeFromProbRsp);
 		}
+#endif
 	}
 
 	if (pWscControl->WscPBCBssCount == 1) {
@@ -9087,7 +9103,10 @@ VOID WscPBCBssTableSort(
 			sta_cfg->MlmeAux.Channel = ApUuidBssid[0].Channel;
 			COPY_MAC_ADDR(sta_cfg->CfgApCliBssid, pWscControl->WscBssid);
 		}
-		printk("will connect %s ("MACSTR") on %d\n", pWscControl->WscSsid.Ssid, MAC2STR(pWscControl->WscBssid), ApUuidBssid[0].Channel);
+
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_DEBUG,
+			"will connect %s ("MACSTR") on %d\n",
+			pWscControl->WscSsid.Ssid, MAC2STR(pWscControl->WscBssid), ApUuidBssid[0].Channel);
 
 #endif /* APCLI_SUPPORT */
 	}
@@ -9180,7 +9199,7 @@ VOID WscPINBssTableSort(
 									 ApUuidBssid,
 									 pInBss->VarIELen,
 									 pInBss->VarIEs);
-
+#ifndef APCLI_CFG80211_SUPPORT
 		if (rv == FALSE) {
 			WscBssWpsIESearchForPIN(pAd,
 									pWscControl,
@@ -9189,6 +9208,7 @@ VOID WscPINBssTableSort(
 									pInBss->VarIeFromProbeRspLen,
 									pInBss->pVarIeFromProbRsp);
 		}
+#endif
 	}
 
 	if (pWscControl->WscPINBssCount == 1) {
@@ -10156,8 +10176,9 @@ static VOID WscLinkDown(
 
 		if (sta_cfg->BssType == BSS_INFRA) {
 			BssTableDeleteEntry(ScanTab, sta_cfg->Bssid, wdev->channel);
+#ifndef RT_CFG80211_SUPPORT
 			sta_cfg->MlmeAux.SsidBssTab.BssNr = 0;
-
+#endif
 			cntl_connect_request(wdev, CNTL_CONNECT_BY_BSSID, MAC_ADDR_LEN, sta_cfg->MlmeAux.Bssid);
 		}
 	}
@@ -10684,8 +10705,8 @@ VOID WscWriteConfToDatFile(RTMP_ADAPTER *pAd, UCHAR CurOpMode)
 {
 	char *cfgData = 0;
 	RTMP_STRING *fileName = NULL;
-	RTMP_OS_FD file_r, file_w;
-	RTMP_OS_FS_INFO osFSInfo;
+	MT_OS_FD file_r, file_w;
+	MT_OS_FS_INFO osFSInfo;
 	LONG rv, fileLen = 0;
 	char *offset = 0;
 	RTMP_STRING *pTempStr = NULL;
@@ -10730,35 +10751,35 @@ VOID WscWriteConfToDatFile(RTMP_ADAPTER *pAd, UCHAR CurOpMode)
 		return;
 	}
 
-	RtmpOSFSInfoChange(&osFSInfo, TRUE);
-	file_r = RtmpOSFileOpen(fileName, O_RDONLY, 0);
+	os_fs_info_change(&osFSInfo, TRUE);
+	file_r = os_file_open(fileName, O_RDONLY, 0);
 
 	if (IS_FILE_OPEN_ERR(file_r)) {
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
 			"-->1) Error opening file %s\n", fileName);
-		RtmpOSFSInfoChange(&osFSInfo, FALSE);
+		os_fs_info_change(&osFSInfo, FALSE);
 		return;
 	}
 
 	{
 		char tempStr[64] = {0};
 
-		while ((rv = RtmpOSFileRead(file_r, tempStr, 64)) > 0)
+		while ((rv = os_file_read(file_r, tempStr, 64)) > 0)
 			fileLen += rv;
 
 		os_alloc_mem(NULL, (UCHAR **)&cfgData, fileLen);
 
 		if (cfgData == NULL) {
-			RtmpOSFileClose(file_r);
+			os_file_close(file_r);
 			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
 					 "CfgData mem alloc fail. (fileLen = %ld)\n", fileLen);
 			goto out;
 		}
 
 		NdisZeroMemory(cfgData, fileLen);
-		RtmpOSFileSeek(file_r, 0);
-		rv = RtmpOSFileRead(file_r, (RTMP_STRING *)cfgData, fileLen);
-		RtmpOSFileClose(file_r);
+		os_file_seek(file_r, 0);
+		rv = os_file_read(file_r, (RTMP_STRING *)cfgData, fileLen);
+		os_file_close(file_r);
 
 		if (rv != fileLen) {
 			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
@@ -10767,20 +10788,20 @@ VOID WscWriteConfToDatFile(RTMP_ADAPTER *pAd, UCHAR CurOpMode)
 		}
 	}
 
-	file_w = RtmpOSFileOpen(fileName, O_WRONLY | O_TRUNC, 0);
+	file_w = os_file_open(fileName, O_WRONLY | O_TRUNC, 0);
 
 	if (IS_FILE_OPEN_ERR(file_w))
 		goto WriteFileOpenErr;
 	else {
 		offset = (PCHAR) rtstrstr((RTMP_STRING *) cfgData, "Default\n");
 		offset += strlen("Default\n");
-		RtmpOSFileWrite(file_w, (RTMP_STRING *)cfgData, (int)(offset - cfgData));
+		os_file_write(file_w, (RTMP_STRING *)cfgData, (int)(offset - cfgData));
 		os_alloc_mem(NULL, (UCHAR **)&pTempStr, StrLen);
 
 		if (!pTempStr) {
 			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
 					 "pTempStr mem alloc fail. (%d)\n", StrLen);
-			RtmpOSFileClose(file_w);
+			os_file_close(file_w);
 			goto WriteErr;
 		}
 
@@ -10793,10 +10814,10 @@ VOID WscWriteConfToDatFile(RTMP_ADAPTER *pAd, UCHAR CurOpMode)
 
 			if ((size_t)(offset - cfgData) < fileLen) {
 				ptr = (RTMP_STRING *) offset;
-
-				while (*ptr && *ptr != '\n')
-					pTempStr[i++] = *ptr++;
-
+				if (ptr) {
+					while (*ptr && *ptr != '\n')
+						pTempStr[i++] = *ptr++;
+				}
 				pTempStr[i] = 0x00;
 				offset += strlen(pTempStr) + 1;
 
@@ -10857,13 +10878,13 @@ VOID WscWriteConfToDatFile(RTMP_ADAPTER *pAd, UCHAR CurOpMode)
 						goto WriteErr;
 				}
 
-				RtmpOSFileWrite(file_w, pTempStr, strlen(pTempStr));
-				RtmpOSFileWrite(file_w, "\n", 1);
+				os_file_write(file_w, pTempStr, strlen(pTempStr));
+				os_file_write(file_w, "\n", 1);
 			} else
 				break;
 		}
 
-		RtmpOSFileClose(file_w);
+		os_file_close(file_w);
 	}
 
 WriteErr:
@@ -10878,7 +10899,7 @@ WriteFileOpenErr:
 		os_free_mem(cfgData);
 
 out:
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_fs_info_change(&osFSInfo, FALSE);
 	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO, "<----- WscWriteConfToDatFile\n");
 	return;
 	}
@@ -11013,8 +11034,8 @@ void WscWriteConfToAR9File(
 	IN  UCHAR CurOpMode)
 {
 	RTMP_STRING *fileName = NULL;
-	RTMP_OS_FD file_w;
-	RTMP_OS_FS_INFO osFSInfo;
+	MT_OS_FD file_w;
+	MT_OS_FS_INFO osFSInfo;
 	INT offset = 0;
 	INT datoffset = 0;
 	RTMP_STRING *pTempStr = 0;
@@ -11038,9 +11059,9 @@ void WscWriteConfToAR9File(
 	}
 #endif /* CONFIG_STA_SUPPORT */
 
-	RtmpOSFSInfoChange(&osFSInfo, TRUE);
+	os_fs_info_change(&osFSInfo, TRUE);
 	if (fileName)
-		file_w = RtmpOSFileOpen(fileName, O_WRONLY | O_CREAT, 0);
+		file_w = os_file_open(fileName, O_WRONLY | O_CREAT, 0);
 	else
 		file_w = NULL;
 
@@ -11051,7 +11072,7 @@ void WscWriteConfToAR9File(
 
 		if (!pTempStr) {
 			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO, "pTempStr mem alloc fail. (512)\n");
-			RtmpOSFileClose(file_w);
+			os_file_close(file_w);
 			goto WriteErr;
 		}
 
@@ -11059,7 +11080,7 @@ void WscWriteConfToAR9File(
 
 		if (!pDatStr) {
 			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO, "pDatStr mem alloc fail. (4096)\n");
-			RtmpOSFileClose(file_w);
+			os_file_close(file_w);
 			goto WriteErr;
 		}
 
@@ -11179,7 +11200,7 @@ void WscWriteConfToAR9File(
 		if (datoffset >= 4096) {
 			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_ERROR,
 				"Not enough buffer\n");
-			RtmpOSFileClose(file_w);
+			os_file_close(file_w);
 			goto WriteErr;
 		}
 		NdisMoveMemory(pDatStr + datoffset, pTempStr, offset);
@@ -11212,8 +11233,8 @@ void WscWriteConfToAR9File(
 			WscWriteWepKeyToAR9File(pAd, pTempStr, 512, pDatStr, 4096, &datoffset);
 
 #endif /* CONFIG_AP_SUPPORT */
-		RtmpOSFileWrite(file_w, pDatStr, datoffset);
-		RtmpOSFileClose(file_w);
+		os_file_write(file_w, pDatStr, datoffset);
+		os_file_close(file_w);
 	}
 
 WriteErr:
@@ -11225,7 +11246,7 @@ WriteErr:
 		os_free_mem(pDatStr);
 
 WriteFileOpenErr:
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_fs_info_change(&osFSInfo, FALSE);
 	MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO, "<----- WscWriteConfToAR9File\n");
 }
 #endif/*CONFIG_AP_SUPPORT*/
@@ -11242,8 +11263,6 @@ static INT wsc_write_dat_file_thread(
 
 	if (pAd == NULL)
 		return 0;
-
-	RtmpOSTaskCustomize(pTask);
 
 	while (pTask && !RTMP_OS_TASK_IS_KILLED(pTask)) {
 		RtmpusecDelay(2000);
@@ -11292,9 +11311,6 @@ static INT wsc_write_dat_file_thread(
 			pAd->WriteWscCfgToDatFile = 0xFF;
 		}
 	}
-
-	if (pTask)
-		RtmpOSTaskNotifyToExit(pTask);
 
 	return 0;
 }
@@ -11596,6 +11612,7 @@ VOID WSC_HDR_BTN_Stop(
 VOID WSC_HDR_BTN_CheckHandler(
 	IN  PRTMP_ADAPTER pAd)
 {
+#ifdef WPS_BTN_GPIO_XXX
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	BOOLEAN flg_pressed = 0;
 
@@ -11636,6 +11653,7 @@ VOID WSC_HDR_BTN_CheckHandler(
 		/* the button is released */
 		pAd->CommonCfg.WscHdrPshBtnCheckCount = 0;
 	}
+#endif /* WPS_BTN_GPIO_XXX */
 }
 
 #ifdef WSC_LED_SUPPORT
@@ -12309,7 +12327,7 @@ BOOLEAN WscGetDataFromPeerByTag(
 
 VOID WscUUIDInit(
 	IN  PRTMP_ADAPTER pAd,
-	IN  INT inf_idx,
+	IN  UINT8 inf_idx,
 	IN  UCHAR from_apcli)
 {
 #ifdef CONFIG_AP_SUPPORT
@@ -12371,19 +12389,18 @@ VOID WscUUIDInit(
 	} else
 #endif /* APCLI_SUPPORT */
 	{
-		{
-			PWSC_CTRL pWscControl;
-			UCHAR zeros16[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+		PWSC_CTRL pWscControl;
+		UCHAR zeros16[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-			pWscControl = &pAd->ApCfg.MBSSID[inf_idx].wdev.WscControl;
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
-				"Generate UUID for apidx(%d)\n", inf_idx);
+		pWscControl = &pAd->ApCfg.MBSSID[inf_idx].wdev.WscControl;
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
+			"Generate UUID for apidx(%u)\n", inf_idx);
 
-			if (NdisEqualMemory(&pWscControl->Wsc_Uuid_E[0], zeros16, UUID_LEN_HEX))
-				WscGenerateUUID(pAd, &pWscControl->Wsc_Uuid_E[0], &pWscControl->Wsc_Uuid_Str[0], inf_idx, FALSE, from_apcli);
+		if (NdisEqualMemory(&pWscControl->Wsc_Uuid_E[0], zeros16, UUID_LEN_HEX))
+			WscGenerateUUID(pAd, &pWscControl->Wsc_Uuid_E[0],
+				&pWscControl->Wsc_Uuid_Str[0], inf_idx, FALSE, from_apcli);
 
-			WscInit(pAd, FALSE, inf_idx);
-		}
+		WscInit(pAd, FALSE, inf_idx);
 	}
 
 #endif /* CONFIG_AP_SUPPORT */

@@ -83,10 +83,18 @@ mbss_11v_show_bss_information(
 	MTWF_PRINT("\t\t\t - Band:%d (OM:0x%02x), Ch:%3d, Dtim:%2d, StaCount:%3d\n",
 		band_idx, wdev->OmacIdx,
 		wdev->channel, mbss->DtimPeriod, mbss->StaCount);
-	MTWF_PRINT("\t\t\t - AuthMode: %s, Cipher(P:%s/G:%s), BmcIdx=0x%x\n",
+	MTWF_PRINT("\t\t\t - AuthMode: %s, Cipher(P:%s/G:%s), MFPC=%d/MFPR=%d/RsnCap=%02x%02x, BmcIdx=0x%x\n",
 		GetAuthModeStr(GET_SEC_AKM(pSecConfig)),
 		GetEncryModeStr(GET_PAIRWISE_CIPHER(pSecConfig)),
 		GetEncryModeStr(GET_GROUP_CIPHER(pSecConfig)),
+#ifdef DOT11W_PMF_SUPPORT
+		pSecConfig->PmfCfg.MFPC, pSecConfig->PmfCfg.MFPR,
+#endif
+#ifdef DISABLE_HOSTAPD_BEACON
+		pSecConfig->RsnCap[0], pSecConfig->RsnCap[1],
+#else /* DISABLE_HOSTAPD_BEACON */
+		0, 0,
+#endif /* !DISABLE_HOSTAPD_BEACON */
 		wdev->bss_info_argument.bmc_wlan_idx);
 	MTWF_PRINT("\t\t\t - MaxIdle:%5ds\n",
 		mbss->max_idle_period);
@@ -455,8 +463,8 @@ void mbss_11v_tim_ie_handle(
 					mbss_info.tim_ie_offset[id_bss],
 					pbcn_buf->tim_ie_offset);
 #ifdef DOT11_EHT_BE
-				pbcn_buf->mlt_ie_offset =
-					mbssie_offset + mbss_info.mlt_ie_offset[id_bss];
+				pbcn_buf->mlt_ie_offset = (mbss_info.mlt_ie_offset[id_bss] == 0) ?
+					0 : (mbssie_offset + mbss_info.mlt_ie_offset[id_bss]);
 
 				MTWF_DBG(ad, DBG_CAT_AP, CATAP_11V_MBSS, DBG_LVL_INFO,
 					"\tIdBss%d mlt offset: %d -> %d\n",

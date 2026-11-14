@@ -47,6 +47,69 @@ EXT_EVENT_RDD_REPORT_T g_radar_info[HW_RDD_NUM];
 UNI_EVENT_RDD_SEND_PULSE_T uni_g_radar_info[HW_RDD_NUM];
 #endif
 
+#ifdef MT_DFS2_SUPPORT
+UINT_32 Mru80PpTbl[] = {
+    //BW80, 484+242
+	0x0002,
+	0x0004,
+	0x0008,
+	0x0001,
+	// TODO: Ask PP owner about below bitmap pattern
+    // //BW40, 484
+    // 0x000C,
+    // 0x0003,
+    // //BW20, 242
+    // 0x000E,
+    // 0x000D,
+    // 0x000B,
+    // 0x0007,
+};
+UINT_32 Mru160PpTbl[] = {
+    //BW160, 996+484+242
+	0x0002,
+	0x0004,
+	0x0008,
+	0x0010,
+	0x0020,
+	0x0040,
+	0x0080,
+	0x0001,
+    //BW160, 996+484
+	0x000C,
+	0x0030,
+	0x00C0,
+	0x0003,
+	// TODO: Ask PP owner about below bitmap pattern
+    // //BW80, 996
+	// 0x00F0,
+	// 0x000F,
+	// //BW80, 484+242
+	// 0x00F2,
+	// 0x00F4,
+	// 0x00F8,
+	// 0x00F1,
+	// 0x002F,
+	// 0x004F,
+	// 0x008F,
+	// 0x001F,
+	// //BW40, 484
+	// 0x00FC,
+	// 0x00F3,
+	// 0x00CF,
+	// 0x003F,
+	// //BW20, 242
+	// 0x00FE,
+	// 0x00FD,
+	// 0x00FB,
+	// 0x00F7,
+	// 0x00EF,
+	// 0x00DF,
+	// 0x00BF,
+	// 0x007F,
+};
+
+#endif /* MT_DFS2_SUPPORT */
+
 /*******************************************************************************
 *					F U N C T I O N   D E C L A R A T I O N S
 ********************************************************************************
@@ -79,6 +142,90 @@ EXPORT_SYMBOL(k_ZeroWait_DFS_Collision_Report_Callback_Function_Registeration);
 EXPORT_SYMBOL(k_ZeroWait_DFS_CAC_Time_Meet_Report_Callback_Function_Registeration);
 EXPORT_SYMBOL(k_ZeroWait_DFS_NOP_Timeout_Report_Callback_Function_Registeration);
 
+const char *dfs_inb_ch_switch_stat_txt(ENUM_DFS_INB_CH_SWITCH_STAT_T ch_stat)
+{
+	switch (ch_stat) {
+	case DFS_INB_CH_INIT:
+		return "DFS_INB_CH_INIT";
+	case DFS_OUTB_CH_CAC:
+		return "DFS_OUTB_CH_CAC";
+	case DFS_INB_CH_SWITCH_CH:
+		return "DFS_INB_CH_SWITCH_CH";
+	case DFS_INB_DFS_OUTB_CH_CAC:
+		return "DFS_INB_DFS_OUTB_CH_CAC";
+	case DFS_INB_DFS_OUTB_CH_CAC_DONE:
+		return "DFS_INB_DFS_OUTB_CH_CAC_DONE";
+	case DFS_INB_DFS_RADAR_OUTB_CAC_DONE:
+		return "DFS_INB_DFS_RADAR_OUTB_CAC_DONE";
+	case DFS_INB_DFS_RADAR_OUTB_CAC_DONE_QUICK:
+		return "DFS_INB_DFS_RADAR_OUTB_CAC_DONE_QUICK";
+	default:
+		return "NULL";
+	}
+}
+
+const char *dfs_outb_ch_switch_stat_txt(UCHAR ch_stat)
+{
+	switch (ch_stat) {
+	case OUTB_SET_CH_DEFAULT:
+		return "OUTB_SET_CH_DEFAULT";
+	case OUTB_SET_CH_CAC:
+		return "OUTB_SET_CH_CAC";
+	case OUTB_SET_CH_CAC_DONE:
+		return "OUTB_SET_CH_CAC_DONE";
+	default:
+		return "NULL";
+	}
+}
+
+const char *dfs_chan_mode_txt(int mode)
+{
+	switch (mode) {
+	case CHAN_NORMAL_MODE:
+		return "CHAN_NORMAL_MODE";
+	case CHAN_SWITCHING_MODE:
+		return "CHAN_SWITCHING_MODE";
+	case CHAN_SILENCE_MODE:
+		return "CHAN_SILENCE_MODE";
+	case CHAN_NOP_MODE:
+		return "CHAN_NOP_MODE";
+	default:
+		return "NULL";
+	}
+}
+
+const char *dfs_range_txt(int dfs_range)
+{
+	switch (dfs_range) {
+	case DFS_RANGE_NARROW:
+		return "DFS_RANGE_NARROW";
+	case DFS_RANGE_EXPAND:
+		return "DFS_RANGE_EXPAND";
+	case DFS_RANGE_NO_CHANGE:
+		return "DFS_RANGE_NO_CHANGE";
+	case DFS_RANGE_NULL:
+		return "DFS_RANGE_NULL";
+	default:
+		return "NULL";
+	}
+}
+
+const char *dfs_cac_ctrl_txt(int cac_ctrl)
+{
+	switch (cac_ctrl) {
+	case CAC_INIT:
+		return "CAC_INIT";
+	case NEED_RESTART:
+		return "NEED_RESTART";
+	case KEEP_CAC_STATE:
+		return "KEEP_CAC_STATE";
+	case NO_NEED_CAC:
+		return "NO_NEED_CAC";
+	default:
+		return "NULL";
+	}
+}
+
 INLINE void do_cac_op(
 	struct _CHANNEL_TX_POWER *ch_info,
 	enum _CAC_OP op,
@@ -95,6 +242,94 @@ INLINE void do_cac_op(
 	}
 }
 
+/**
+ * @brief  Checks the status of the Channel Availability Check (CAC) by bandwidth.
+ *
+ * This function performs a CAC status check for a given channel and bandwidth.
+ *
+ * @param pAd         Pointer to the RTMP_ADAPTER structure.
+ * @param CacChannel  The channel to check for CAC status.
+ * @param BW          The bandwidth in which to check the CAC status (20, 40, 80, or 160 MHz).
+ * @return            TRUE if the CAC aleady done, FALSE otherwise.
+ */
+BOOLEAN dfs_cac_check_by_bw(
+	struct _RTMP_ADAPTER *pAd,
+	UCHAR CacChannel,
+	UCHAR BW)
+{
+	CHANNEL_CTRL *pChCtrl = NULL;
+	int ch_idx = 0;
+	BOOLEAN status = TRUE;
+	enum _CAC_OP op = CAC_DONE_CHECK;
+
+	if (!pAd) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "Null pAd!!!\n");
+		return FALSE;
+	}
+
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+
+
+	if (!pChCtrl) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "Null pChCtrl!!!\n");
+		return FALSE;
+	}
+
+	switch (BW) {
+	case BW_20:
+		for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+			if (CacChannel == pChCtrl->ChList[ch_idx].Channel) {
+				do_cac_op(&pChCtrl->ChList[ch_idx], op, &status);
+				break;
+			}
+		}
+		break;
+
+	case BW_40:
+		for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+			if ((CacChannel == pChCtrl->ChList[ch_idx].Channel)
+				|| ((CacChannel >> 2 & 1) && (pChCtrl->ChList[ch_idx].Channel - CacChannel == 4))
+				|| (!(CacChannel >> 2 & 1) && (CacChannel - pChCtrl->ChList[ch_idx].Channel == 4))) {
+				do_cac_op(&pChCtrl->ChList[ch_idx], op, &status);
+				if (!status)
+					break;
+			}
+		}
+		break;
+
+	case BW_80:
+		for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+			if (vht_cent_ch_freq(pChCtrl->ChList[ch_idx].Channel, VHT_BW_80, CMD_CH_BAND_5G) ==
+				vht_cent_ch_freq(CacChannel, VHT_BW_80, CMD_CH_BAND_5G)) {
+				do_cac_op(&pChCtrl->ChList[ch_idx], op, &status);
+				if (!status)
+					break;
+			}
+		}
+		break;
+
+	case BW_160:
+		for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+			if (pChCtrl->ChList[ch_idx].DfsReq &&
+				(vht_cent_ch_freq(pChCtrl->ChList[ch_idx].Channel, VHT_BW_160, CMD_CH_BAND_5G) ==
+				vht_cent_ch_freq(CacChannel, VHT_BW_160, CMD_CH_BAND_5G))) {
+				do_cac_op(&pChCtrl->ChList[ch_idx], op, &status);
+				if (!status)
+					break;
+			}
+		}
+		break;
+
+	default:
+		break;
+
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE, "CacChannel=%u, BW=%u, status = %u\n", CacChannel, BW, status);
+	return status;
+
+}
+
 BOOLEAN dfs_cac_op(
 	struct _RTMP_ADAPTER *pAd,
 	struct wifi_dev *wdev,
@@ -107,6 +342,7 @@ BOOLEAN dfs_cac_op(
 	struct _DFS_PARAM *pDfsParam = &pAd->CommonCfg.DfsParameter;
 	CHANNEL_CTRL *pChCtrl = NULL;
 	struct DOT11_H *pDot11h = NULL;
+	struct Ch_Op_Info *pChOpInfo = NULL;
 
 	if (!pDfsParam) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "Null pDfsParam!!!\n");
@@ -116,10 +352,16 @@ BOOLEAN dfs_cac_op(
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "Null wdev!!!\n");
 		return FALSE;
 	}
+	if (pAd->hdev_ctrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+				 "hdev_ctrl is NULL\n");
+		return FALSE;
+	}
 
 	pDot11h = wdev->pDot11_H;
 	band_idx = HcGetBandByWdev(wdev);
 	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	pChOpInfo = hc_get_ch_op_info(pAd->hdev_ctrl);
 
 	if (!pDot11h) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "Null pDot11h!!!\n");
@@ -127,6 +369,10 @@ BOOLEAN dfs_cac_op(
 	}
 	if (!pChCtrl) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "Null pChCtrl!!!\n");
+		return FALSE;
+	}
+	if (pChOpInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "Null pChOpInfo!!!\n");
 		return FALSE;
 	}
 
@@ -149,8 +395,14 @@ BOOLEAN dfs_cac_op(
 	if (pDfsParam->bDedicatedZeroWaitDefault) {
 		if (op == CAC_DONE_UPDATE)
 			bw = pDfsParam->OutBandBw;
-		else
-			dfs_get_outband_bw(pAd, wdev, &bw);
+		else {
+			if (pDfsParam->BW80DedicatedZWSupport == TRUE
+				&& CacChannel == pDfsParam->OutBandCh
+				&& pDfsParam->OutBandBw >= pDfsParam->band_bw)
+				dfs_get_outband_bw(pAd, wdev, &bw);
+			else
+				bw = pChOpInfo->target_bw;
+		}
 	} else {
 		bw = wlan_config_get_ht_bw(wdev); /* config ht bw */
 		/* update bw based on channel op */
@@ -264,7 +516,7 @@ BOOLEAN slave_rdd_op(
 {
 	BOOLEAN status = FALSE;
 	UCHAR ch_idx = 0;
-	UCHAR bw_cap, bw, vht_bw, ext_ch, channel = 0;
+	UCHAR bw_cap = 0, bw = 0, vht_bw = 0, ext_ch = 0, channel = 0;
 	CHANNEL_CTRL *pChCtrl = NULL;
 	struct _DFS_PARAM *pDfsParam = &pAd->CommonCfg.DfsParameter;
 
@@ -395,16 +647,22 @@ static VOID ZeroWaitDfsInitAvalChListUpdate(
 	Bw80TotalChNum = msg->aval_channel_list_msg.Bw80TotalChNum;
 	Bw40TotalChNum = msg->aval_channel_list_msg.Bw40TotalChNum;
 	Bw20TotalChNum = msg->aval_channel_list_msg.Bw20TotalChNum;
+	if ((Bw80TotalChNum * sizeof(DFS_REPORT_AVALABLE_CH_LIST)) > DFS_AVAILABLE_LIST_CH_NUM)
+		return;
 
 	memcpy(Bw80AvalChList,
 		msg->aval_channel_list_msg.Bw80AvalChList,
 		Bw80TotalChNum * sizeof(DFS_REPORT_AVALABLE_CH_LIST)
 	);
+	if ((Bw40TotalChNum * sizeof(DFS_REPORT_AVALABLE_CH_LIST)) > DFS_AVAILABLE_LIST_CH_NUM)
+		return;
 
 	memcpy(Bw40AvalChList,
 		msg->aval_channel_list_msg.Bw40AvalChList,
 		Bw40TotalChNum * sizeof(DFS_REPORT_AVALABLE_CH_LIST)
 	);
+	if ((Bw20TotalChNum * sizeof(DFS_REPORT_AVALABLE_CH_LIST)) > DFS_AVAILABLE_LIST_CH_NUM)
+		return;
 
 	memcpy(Bw20AvalChList,
 		msg->aval_channel_list_msg.Bw20AvalChList,
@@ -450,14 +708,49 @@ static VOID ZeroWaitDfsMonitorChUpdate(
 	UCHAR Channel;
 	UCHAR Bw;
 	BOOLEAN doCAC;
+	UCHAR BandIdx, ChIdx, BssIdx;
+	CHANNEL_CTRL *pChCtrl = NULL;
+	struct wifi_dev *wdev = NULL;
 
 	SynNum = msg->set_monitored_ch_msg.SyncNum;
 	Channel = msg->set_monitored_ch_msg.Channel;
 	Bw = msg->set_monitored_ch_msg.Bw;
 	doCAC = msg->set_monitored_ch_msg.doCAC;
 
+	BandIdx = hc_get_hw_band_idx(pAd);
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN, "\x1b[1;33m[RDM] SynNum: %d, Channel: %d, Bw: %d \x1b[m \n",
 		SynNum, Channel, Bw);
+
+	if (pChCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+			"\x1b[1;33m[RDM] pChCtrl is NULL \x1b[m\n");
+		return;
+	}
+
+	for (ChIdx = 0; ChIdx < pChCtrl->ChListNum; ChIdx++) {
+		if (pChCtrl->ChList[ChIdx].Channel == Channel)
+			break;
+	}
+
+	if (ChIdx >= pChCtrl->ChListNum) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "\x1b[1;33m[RDM] Channel: %u is not found in channel list. \x1b[m\n", Channel);
+		return;
+	}
+
+	for (BssIdx = 0; BssIdx < pAd->ApCfg.BssidNum; BssIdx++) {
+		wdev = &pAd->ApCfg.MBSSID[BssIdx].wdev;
+		if (BandIdx == HcGetBandByWdev(wdev))
+			break;
+	}
+
+	/* Send CAC done event if CAC requested by MAP on channel is already CAC done by PreCac*/
+	if ((wdev != NULL) && (pAd->CommonCfg.DfsParameter.CACMemoEn && dfs_cac_op(pAd, wdev, CAC_DONE_CHECK, Channel))) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE, "\x1b[1;33m[RDM] Channel: %u has done cac \x1b[m\n", Channel);
+		wapp_send_cac_stop(pAd, RtmpOsGetNetIfIndex(wdev->if_dev), Channel, TRUE);
+		return;
+	}
 
 #ifdef BACKGROUND_SCAN_SUPPORT
 
@@ -900,7 +1193,7 @@ UCHAR DfsGetNonDfsDefaultCh(/*Get non-DFS default channel*/
 
 	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 
-	if (pChCtrl->ch_cfg.chan_prio_valid) {
+	if (ChPrioEnableCheck(pChCtrl)) {
 		for (i = 0; i < pChCtrl->ChListNum; i++) {
 			if (RadarChannelCheck(pAd, pChCtrl->ChList[i].Channel)) {
 				if (IS_CH_BETWEEN(pChCtrl->ChList[i].Channel, 36, 48) &&
@@ -969,7 +1262,7 @@ INT zero_wait_dfs_update_inband_nondfsch(
 
 	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 
-	if (pChCtrl->ch_cfg.chan_prio_valid) {
+	if (ChPrioEnableCheck(pChCtrl)) {
 		/* Select non-dfs channel by priority or zero */
 		pDfsParam->bBootUpInBandUnavailableCh = TRUE;
 		*ch = 0;
@@ -984,8 +1277,8 @@ INT zero_wait_dfs_update_inband_nondfsch(
 					break;
 				}
 			} else if (pChCtrl->ChList[i].Priority > 0) {
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
-				"Get non-DFS ch\n");
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+					"Get non-DFS ch\n");
 				*ch = pChCtrl->ChList[i].Channel;
 				pDfsParam->bBootUpInBandUnavailableCh = FALSE;
 				break;
@@ -996,7 +1289,7 @@ INT zero_wait_dfs_update_inband_nondfsch(
 			*ch = pAd->CommonCfg.DfsParameter.OutBandCh;
 			pAd->CommonCfg.DfsParameter.bSetInBandCacReStart = TRUE;
 
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 			"Not find non-DFS ch, set ch to %d, but disable now(waiting CAC)\n", *ch);
 
 			RadarStateCheck(pAd, wdev);
@@ -1048,6 +1341,108 @@ BOOLEAN mt_validate_dfs_channel_for_zw_dfs(RTMP_ADAPTER *pAdapter, struct wifi_d
 	return TRUE;
 }
 
+#if defined(MT_DFS_SUPPORT) && defined(BACKGROUND_SCAN_SUPPORT)
+#if (DFS_ZEROWAIT_DEFAULT_FLOW == 1)
+/*
+ adjust ch\bw based on target ch and bw
+*/
+UCHAR zw_dfs_adjust(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	UCHAR TargetCh,
+	UCHAR TargetBw)
+{
+	struct _DFS_PARAM *pDfsParam = &pAd->CommonCfg.DfsParameter;
+	UCHAR cur_ch = 0, final_ch = 0;
+
+	if (pAd == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+		"pAd is NULL !!\n");
+		return final_ch;
+	}
+	if (wdev == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+		"wdev is NULL !!\n");
+		return final_ch;
+	}
+
+	cur_ch = wdev->channel;
+	final_ch = TargetCh;
+
+	update_cac_ctrl_status(pAd, wdev,
+				wdev->channel, wlan_operate_get_bw(wdev),
+				TargetCh, TargetBw);
+	if (pDfsParam->CacCtrl == NEED_RESTART &&
+		pDfsParam->inband_ch_stat == DFS_INB_DFS_OUTB_CH_CAC_DONE)
+		update_cac_ctrl_status(pAd, wdev,
+				pDfsParam->OutBandCh, pDfsParam->OutBandBw,
+				TargetCh, TargetBw);
+
+	if (pDfsParam->CacCtrl == NEED_RESTART && !IS_MAP_TURNKEY_ENABLE(pAd)) {
+		/*if it is DFS ch performing ZW DFS process*/
+		if (pDfsParam->CACMemoEn &&
+			dfs_cac_op(pAd, wdev, CAC_DONE_CHECK, final_ch)) {
+			if (pDfsParam->bPreCacEn) {
+				if (pDfsParam->inband_ch_stat != DFS_INB_DFS_OUTB_CH_CAC) {
+					pDfsParam->inband_ch_stat = DFS_INB_CH_INIT;
+					pDfsParam->OutBandCh = 0;
+					dfs_pre_cac_start_detect(pAd, wdev);
+				}
+			} else
+				pDfsParam->inband_ch_stat = DFS_INB_CH_SWITCH_CH;
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+				"DFS-Pre CAC done, skip zero_waite dfs\n");
+		} else if (pDfsParam->BW80DedicatedZWSupport &&
+			IS_CH_BETWEEN(DfsPrimToCent(final_ch, BW_80), 100, 128) &&
+			dfs_cac_check_by_bw(pAd, final_ch, BW_80)) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+			"if ch100BW80 cac done and directly switch without cac again.\n");
+			/*if ch100BW80 cac done and directly switch without cac again.*/
+			/*Adjust Bw*/
+			DfsAdjustOpBwSetting(pAd, wdev, pDfsParam->band_bw, BW_80);
+			if (pDfsParam->bPreCacEn) {
+				pDfsParam->SetOutBandChStat = OUTB_SET_CH_DEFAULT;
+				dfs_pre_cac_start_detect(pAd, wdev);
+			} else
+				pDfsParam->inband_ch_stat = DFS_INB_CH_SWITCH_CH;
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+			"Set to new dfsch, zwdfs engine reset!\n");
+			if (pDfsParam->inband_ch_stat != DFS_INB_DFS_RADAR_OUTB_CAC_DONE &&
+				pDfsParam->inband_ch_stat != DFS_INB_DFS_RADAR_OUTB_CAC_DONE_QUICK) {
+				DfsDedicatedExamineSetNewCh(pAd, wdev, final_ch, TargetBw);
+				DedicatedZeroWaitStop(pAd, TRUE);
+			}
+
+			/* CAC of new DFS ch X will be checked by dedicated RX */
+			zero_wait_dfs_update_ch(pAd, wdev, cur_ch, &final_ch);
+		}
+	} else if (RadarChBwCheck(pAd, final_ch, TargetBw)) {
+		/* target channel but not need CAC restart, ch switch in same channel group */
+		zero_wait_dfs_update_ch(pAd, wdev, cur_ch, &final_ch);
+	} else if (pDfsParam->inband_ch_stat == DFS_OUTB_CH_CAC) {
+		if (pDfsParam->bPreCacEn)
+			dfs_pre_cac_detect_next_channel(pAd, wdev);
+		else
+			pDfsParam->OutBandCh = 0;
+	} else if (pDfsParam->inband_ch_stat != DFS_INB_DFS_RADAR_OUTB_CAC_DONE &&
+		pDfsParam->inband_ch_stat != DFS_INB_DFS_RADAR_OUTB_CAC_DONE_QUICK &&
+		final_ch != 36) {
+
+		pDfsParam->inband_ch_stat = DFS_INB_CH_INIT;
+		if (pDfsParam->bPreCacEn) {
+			UPDATE_INB_CH_STAT(&pDfsParam->inband_ch_stat, DFS_INB_DFS_OUTB_CH_CAC);
+			dfs_pre_cac_detect_next_channel(pAd, wdev);
+		}
+		else
+			pDfsParam->OutBandCh = 0;
+	}
+
+	return final_ch;
+}
+#endif
+#endif
+
 /*
 RDD_INBAND_IDX_1 = Bandidx 1, Phyidx 1, rddidx 1
 RDD_INBAND_IDX_2 = Bandidx 2, Phyidx 2, rddidx 0
@@ -1065,6 +1460,7 @@ INT zero_wait_dfs_update_ch(
 	P_ENUM_DFS_INB_CH_SWITCH_STAT_T ch_stat = &pAd->CommonCfg.DfsParameter.inband_ch_stat;
 	UCHAR BandIdx = HcGetBandByWdev(wdev);
 	UCHAR RddIdx = (BandIdx == BAND1) ? RDD_INBAND_IDX_1 : RDD_INBAND_IDX_2;
+	struct _CHANNEL_CTRL *pChCtrl = NULL;
 
 #ifdef MAP_R2
 	int i = 0;
@@ -1093,6 +1489,19 @@ INT zero_wait_dfs_update_ch(
 		return FALSE;
 #endif
 
+	if (pAd->hdev_ctrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+			"pAd->hdev_ctrl is NULL\n");
+		return FALSE;
+	}
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+
+	if (pChCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+			"pChCtrl is NULL\n");
+		return FALSE;
+	}
+
 #ifdef MAP_R2
 	if (IS_MAP_TURNKEY_ENABLE(pAd) && pDfsParam->bDfsEnable) {
 
@@ -1101,7 +1510,7 @@ INT zero_wait_dfs_update_ch(
 
 		for (i = 0; i < MAX_BEACON_NUM; i++) {
 			if ((pAd->ApCfg.MBSSID[i].wdev.channel == wdev->channel)
-			   && (pAd->ApCfg.MBSSID[i].wdev.cac_not_required == TRUE))
+			   && !IS_CAC_REQUIRED(&pAd->ApCfg.MBSSID[i].wdev))
 				return FALSE;
 		}
 	}
@@ -1143,9 +1552,11 @@ INT zero_wait_dfs_update_ch(
 #ifdef WIFI_MD_COEX_SUPPORT
 			|| (!IsChannelSafe(pAd, OriChannel) && !IsPwrChannelSafe(pAd, OriChannel))
 #endif
-			)
+			|| !IsValidChannel(pAd, OriChannel, wdev)) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+					"OriChannel %d is invalid\n", OriChannel);
 			zero_wait_dfs_update_inband_nondfsch(pAd, wdev, ch);
-
+		}
 		/* No need to update non-DFS ch Y as new ch if original channel is a non-DFS channel*/
 		else if (orichannel_is_nondfs) {
 			*ch = OriChannel;
@@ -1169,7 +1580,7 @@ INT zero_wait_dfs_update_ch(
 		/* if original channel is a DFS channel & CAC Done*/
 		else if (pDfsParam->SetOutBandChStat == OUTB_SET_CH_CAC) {
 			*ch = OriChannel;
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 				"OutBand DFS ch %d is selected, use origin DFS ch %d, ch_stat %d\n",
 				pAd->CommonCfg.DfsParameter.OutBandCh,
 				*ch,
@@ -1241,7 +1652,7 @@ INT zero_wait_dfs_switch_ch(
 
 	switch (*ch_stat) {
 	case DFS_INB_CH_INIT:
-		*ch_stat = DFS_OUTB_CH_CAC;
+		UPDATE_INB_CH_STAT(ch_stat, DFS_OUTB_CH_CAC);
 		fallthrough;
 	case DFS_INB_DFS_RADAR_OUTB_CAC_DONE:
 		if (*ch_outband != 0) {
@@ -1279,7 +1690,7 @@ INT zero_wait_dfs_switch_ch(
 			pDfsParam->bSetInBandCacReStart = FALSE;
 
 			/* Assign DFS outband Channel to inband Channel */
-			*ch_stat = DFS_INB_CH_SWITCH_CH;
+			UPDATE_INB_CH_STAT(ch_stat, DFS_INB_CH_SWITCH_CH);
 
 			DfsDedicatedInBandSetChannel(pAd, pDfsParam->OutBandCh, pDfsParam->OutBandBw, FALSE, RddIdx);
 		}
@@ -1346,11 +1757,17 @@ VOID Adj_ZeroWait_Status_Update(
 	} else if (IS_CH_BETWEEN(*ch, 100, 128)
 	&& *new_bw == BW_160) {
 		pDfsParam->band_orich = *ch;
+		DfsAdjustOpBwSetting(pAd, wdev, pDfsParam->band_bw, BW_160);
+		pDfsParam->band_bw = BW_160;
 		pDfsParam->BW160ZeroWaitState = DFS_BW160_TX0RX0;
+		pDot11hTest->RDCount = 0;
 	} else if (IS_CH_BETWEEN(*ch, 100, 128)
 	&& *new_bw == BW_80) {
 		pDfsParam->band_orich = *ch;
+		DfsAdjustOpBwSetting(pAd, wdev, pDfsParam->band_bw, BW_80);
+		pDfsParam->band_bw = BW_80;
 		pDfsParam->BW160ZeroWaitState = DFS_BW80_TX0RX0;
+		pDot11hTest->RDCount = 0;
 	} else
 		pDfsParam->BW160ZeroWaitState = DFS_NOT_ENABLE;
 
@@ -1591,6 +2008,183 @@ UCHAR DfsGetBgndParameter(
 	}
 }
 
+#ifdef MT_DFS2_SUPPORT
+UINT_16 DfsGetPpBitmapByChannelBw(IN PRTMP_ADAPTER pAd, IN UCHAR Channel, IN UCHAR Bw)
+{
+	UINT_8 ch_idx;
+	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
+	PCHANNEL_CTRL pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	UINT_16 PpBitmap = 0;
+
+	for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+		if (pChCtrl->ChList[ch_idx].Channel == Channel) {
+			switch (Bw) {
+			case BW_80:
+				if (pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid)
+					PpBitmap = pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80Bitmap;
+				break;
+
+			case BW_160:
+				if (pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid)
+					PpBitmap = pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160Bitmap;
+				break;
+
+			default:
+				pDfsParam->bPpBitmapValid = FALSE;
+				break;
+			}
+			break;
+		}
+	}
+
+	return PpBitmap;
+}
+
+VOID DfsUpdateAvailableBwCount(
+	PRTMP_ADAPTER pAd, struct NUM_CH_EACH_BW *PerBwAvailableChCount)
+{
+	UCHAR bw;
+	UINT_8 ch_idx;
+	UINT_8 bw_total_cnt;
+	BOOLEAN bw_valid = FALSE;
+	PUINT8 AvailableChCount = {0};
+	UCHAR BandIdx = 0;
+	USHORT PhyMode = 0;
+	PCHANNEL_CTRL pChCtrl = NULL;
+
+	BandIdx = hc_get_hw_band_idx(pAd);
+	pChCtrl = DfsGetChCtrl(pAd);
+	PhyMode = HcGetRadioPhyModeByBandIdx(pAd);
+
+	AvailableChCount = &PerBwAvailableChCount->bw20;
+
+	for (bw = BW_80; bw <= BW_160; bw++) {
+		bw_total_cnt = 0;
+		bw_valid = FALSE;
+		for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+			if (!IsChABand(PhyMode, pChCtrl->ChList[ch_idx].Channel))
+				continue;
+
+			/* Skip non-DFS ch */
+			if (!RadarChannelCheck(pAd, pChCtrl->ChList[ch_idx].Channel))
+				continue;
+
+			/* Go to next bandwidth range */
+			if (ch_idx > 0 &&
+				(DfsPrimToCent(pChCtrl->ChList[ch_idx - 1].Channel, bw) !=
+				 DfsPrimToCent(pChCtrl->ChList[ch_idx].Channel, bw))) {
+				if (bw_valid) {
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+						"Center Ch:%d, bw(%d) cnt++", DfsPrimToCent(pChCtrl->ChList[ch_idx - 1].Channel, bw), bw);
+					bw_total_cnt++;
+				}
+
+				bw_valid = FALSE;
+			}
+
+			if ((bw == BW_80 && (pChCtrl->ChList[ch_idx].Flags & CHANNEL_80M_CAP)) ||
+				(bw == BW_160 && (pChCtrl->ChList[ch_idx].Flags & CHANNEL_160M_CAP)))
+				bw_valid = TRUE;
+		}
+
+		if (bw_valid) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+				"Center Ch:%d, bw(%d) cnt++", DfsPrimToCent(pChCtrl->ChList[ch_idx - 1].Channel, bw), bw);
+			bw_total_cnt++;
+		}
+
+		*(AvailableChCount + bw) = bw_total_cnt;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+				"PerBwAvailableChCount: bw80:%d, bw160:%d\n",
+					PerBwAvailableChCount->bw80,
+					PerBwAvailableChCount->bw160);
+}
+
+NTSTATUS DfsApplyPpCsa(
+	PRTMP_ADAPTER pAd, PCmdQElmt CMDQelmt)
+{
+	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
+	UINT_32 RddIdxPpBitmapInfo = 0;
+	UINT_16 PpBitmap = 0;
+	UINT_8 ucRddIdx = 0;
+
+	NdisMoveMemory(&RddIdxPpBitmapInfo, CMDQelmt->buffer, sizeof(UINT_32));
+
+	PpBitmap = RddIdxPpBitmapInfo & 0xffff;
+	ucRddIdx = (RddIdxPpBitmapInfo >> 16) & 0xff;
+	pDfsParam->PpBitmap = PpBitmap;
+	mtRddControl(pAd, RDD_APPLY_PP_BITMAP, ucRddIdx, 0, 0);
+
+	return 0;
+}
+
+BOOLEAN isValidDfsPpBitmap(
+	IN UINT_8 target_ch,
+	IN UINT_8 target_bw,
+	IN UINT_16 PpBitmap,
+	IN BOOLEAN IgnorePrimCh)
+{
+	BOOLEAN validPpBitmap = FALSE;
+	UINT_8 CenterChannel;
+	UINT_8 primChOffset = 0;
+	UINT_8 u1BmpOffset = 0;
+	UINT_16 u2Idx = 0;
+	UINT_16 u2MaxTblSize = 0;
+	UINT_16 u2TmpPpBitmap = 0;
+	UINT_32 *pu4MruPpTbl = NULL;
+
+	/* Zero PpBitmap is valid */
+	if (!PpBitmap)
+		return TRUE;
+
+	switch (target_bw) {
+	case BW_80:
+		CenterChannel = vht_cent_ch_freq(target_ch, VHT_BW_80, CMD_CH_BAND_5G);
+		primChOffset = (UINT_8)((target_ch - CenterChannel + 6) >> 2);
+		u1BmpOffset = (primChOffset / 4) * 4;
+		pu4MruPpTbl = &Mru80PpTbl[0];
+		u2MaxTblSize  = ARRAY_SIZE(Mru80PpTbl);
+		break;
+
+	case BW_160:
+		CenterChannel = vht_cent_ch_freq(target_ch, VHT_BW_160, CMD_CH_BAND_5G);
+		primChOffset = (UINT_8)((target_ch - CenterChannel + 14) >> 2);
+		u1BmpOffset = (primChOffset / 8) * 8;
+		pu4MruPpTbl = &Mru160PpTbl[0];
+		u2MaxTblSize  = ARRAY_SIZE(Mru160PpTbl);
+		break;
+
+	// TODO:
+	case BW_320:
+		break;
+
+	default:
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+			"target_bw: %d no need to check PpBitmap\n", target_bw);
+		return false;
+	}
+
+	for (u2Idx = 0; u2Idx < u2MaxTblSize; u2Idx++) {
+		u2TmpPpBitmap = (UINT_16)(*(pu4MruPpTbl + u2Idx) << u1BmpOffset);
+
+		/* Check PpBitmap validity */
+		if (((u2TmpPpBitmap & PpBitmap) == PpBitmap) &&
+			(IgnorePrimCh == TRUE || !(u2TmpPpBitmap & BIT(primChOffset)))) {
+			validPpBitmap = TRUE;
+			break;
+		}
+	}
+
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_DEBUG,
+		"[Debug] CenterChannel: %d, primChOffset: %d, PpBitmap: 0x%x, validPpBitmap: %d\n",
+		CenterChannel, primChOffset, PpBitmap, validPpBitmap);
+
+	return validPpBitmap;
+}
+#endif /* MT_DFS2_SUPPORT */
+
 VOID DfsGetSysParameters(
 	IN PRTMP_ADAPTER pAd,
 	struct wifi_dev *wdev,
@@ -1627,8 +2221,17 @@ VOID DfsGetSysParameters(
 
 	/* Avoid 'pDfsParam->band_bw' be adjusted to BW_160 when ch52~64 in NOP status */
 	if (phy_bw == BW_160 && (IS_CH_BETWEEN(wdev->channel, 36, 48))) {
+#ifdef MT_DFS2_SUPPORT
+		UINT_16 PpBitmap = DfsGetPpBitmapByChannelBw(pAd, wdev->channel, BW_160);
+#endif /* MT_DFS2_SUPPORT */
+
 		for (Ch = 52; Ch <= 64; Ch += 4) {
-			if (CheckNonOccupancyChannel(pAd, wdev, Ch) == FALSE) {
+			if (CheckNonOccupancyChannel(pAd, wdev, Ch) == FALSE
+#ifdef MT_DFS2_SUPPORT
+				&& (pAd->CommonCfg.DfsParameter.bDfsPpEnable == FALSE ||
+					!isValidDfsPpBitmap(wdev->channel, BW_160, PpBitmap, FALSE))
+#endif /* MT_DFS2_SUPPORT */
+			) {
 				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
 						 "Adjust phy_bw(%d) to bw(%d) for channel(%d)\n",
 						 phy_bw, BW_80, wdev->channel);
@@ -1642,7 +2245,7 @@ VOID DfsGetSysParameters(
 	pDfsParam->PrimBand = bandIdx;
 	pDfsParam->band_ch = prim_ch;
 	pDfsParam->band_bw = phy_bw;
-	pDfsParam->Dot11_H.ChannelMode = pDot11h->ChannelMode;
+	UPDATE_CH_MODE(&pDfsParam->Dot11_H.ChannelMode, pDot11h->ChannelMode);
 	pDfsParam->bIEEE80211H = pAd->CommonCfg.bIEEE80211H;
 	pDfsParam->bDfsEnable = pAd->CommonCfg.DfsParameter.bDfsEnable;
 }
@@ -1665,9 +2268,7 @@ VOID DfsParamInit(
 		pDfsParam->RadarDetected[rdd_idx] = FALSE;
 		pDfsParam->RadarDetectState[rdd_idx] = FALSE;
 	}
-#ifdef ZERO_PKT_LOSS_SUPPORT
-	pDfsParam->ZeroLossRadarDetect = FALSE;
-#endif
+	pDfsParam->CSARadarDetect = FALSE;
 	pDfsParam->bNoSwitchCh = FALSE;
 	pDfsParam->bZeroWaitCacSecondHandle = FALSE;
 	pDfsParam->bDedicatedZeroWaitSupport = FALSE;
@@ -1702,10 +2303,18 @@ VOID DfsParamInit(
 	pDfsParam->CacCtrl = CAC_INIT;
 	pDfsParam->bBootUpInBandUnavailableCh = FALSE;
 	pDfsParam->SetChByCmd = FALSE;
-	pDfsParam->SetOutBandChStat = OUTB_SET_CH_DEFAULT;
+	UPDATE_OUTB_CH_STAT(&pDfsParam->SetOutBandChStat, OUTB_SET_CH_DEFAULT);
 #ifdef DFS_SDB_SUPPORT
 	pDfsParam->bDfsSdbEnable = FALSE;
 #endif /* DFS_SDB_SUPPORT */
+	pDfsParam->bDfs128BitsHWPBEnable = FALSE;
+#ifdef MT_DFS2_SUPPORT
+	pDfsParam->bDfsPpEnable = FALSE;
+	pDfsParam->bPpBitmapValid = FALSE;
+	pDfsParam->PpBitmap = 0x0;
+	pDfsParam->EmulateRadarPpBitmap = 0x0;
+	pDfsParam->bApplyingPpCsa = FALSE;
+#endif /* MT_DFS2_SUPPORT */
 
 	/* Threshold parameters*/
 	radar_thrshld_param = &pAd->CommonCfg.DfsParameter.radar_thrshld_param;
@@ -2198,7 +2807,7 @@ INT Set_RadarDetectMode_Proc(
 			if (!dot11h)
 				return FALSE;
 
-			dot11h->ChannelMode = CHAN_SWITCHING_MODE;
+			UPDATE_CH_MODE(&dot11h->ChannelMode, CHAN_SWITCHING_MODE);
 
 			APStop(pAd, pMbss, AP_BSS_OPER_BY_RF);
 			APStartUp(pAd, pMbss, AP_BSS_OPER_BY_RF);
@@ -2337,11 +2946,33 @@ INT Set_RDDReport_Proc(
 	RTMP_ADAPTER * pAd,
 	RTMP_STRING *arg)
 {
-	UCHAR value;
+	UCHAR value = 0;
 	POS_COOKIE	pObj = (POS_COOKIE) pAd->OS_Cookie;
 	UCHAR if_idx = pObj->ioctl_if;
 	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, if_idx, pObj->ioctl_if_type);
-	value = os_str_tol(arg, 0, 10);
+
+	UINT_8 i;
+	CHAR *val = 0;
+	UINT_16 PpBitmap = 0xff; // Init Invalid PpBitmap
+
+	for (i = 0, val = rstrtok(arg, ":"); val && (i < 3); val = rstrtok(NULL, ":"), i++) {
+		switch (i) {
+		case 0: /* value of RDD (inband or dedicatedRX)*/
+			if (kstrtou8(val, 10, &value) != 0)
+				MTWF_PRINT("Error input value of RDD\n");
+			break;
+
+		case 1: /* Emulate Radar PpBitmap */
+			if (kstrtou16(val, 16, &PpBitmap) != 0)
+				MTWF_PRINT("Error input Radar PpBitmap\n");
+			MTWF_PRINT("Radar PpBitmap: 0x%x\n", PpBitmap);
+			break;
+
+		default:
+			break;
+		}
+	}
+
 	if (wdev == NULL)
 		return FALSE;
 	if (value >= HW_RDD_NUM) {
@@ -2376,6 +3007,10 @@ INT Set_RDDReport_Proc(
 #endif  /* RDD_2_SUPPORTED */
 
 	pAd->CommonCfg.DfsParameter.is_radar_emu = TRUE;
+
+#ifdef MT_DFS2_SUPPORT
+	pAd->CommonCfg.DfsParameter.EmulateRadarPpBitmap = PpBitmap;
+#endif /* MT_DFS2_SUPPORT */
 
 	mtRddControl(pAd, RDD_RADAR_EMULATE, value, 0, 0);
 	return TRUE;
@@ -2521,34 +3156,50 @@ INT Show_DfsNonOccupancy_Proc(
 	IN PRTMP_ADAPTER pAd,
 	IN RTMP_STRING *arg)
 {
-	UINT_8 ch_idx, band_idx;
-	PCHANNEL_CTRL pChCtrl = NULL;
+	UINT_8 ch_idx;
+	PCHANNEL_CTRL pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 
 	MTWF_PRINT("[%s][RDM]:\n", __func__);
 
-	for (band_idx = 0; band_idx < CFG_WIFI_RAM_BAND_NUM; band_idx++) {
-		pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
-		MTWF_PRINT("band_idx: %d\n", band_idx);
+	for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+		MTWF_PRINT("DfsChannelList[%d].Channel = %d, NonOccupancy = %d, ",
+		ch_idx,
+		pChCtrl->ChList[ch_idx].Channel,
+		pChCtrl->ChList[ch_idx].NonOccupancy);
 
-		for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
-			MTWF_PRINT("DfsChannelList[%d].Channel = %d, NonOccupancy = %d, ",
-			ch_idx,
-			pChCtrl->ChList[ch_idx].Channel,
-			pChCtrl->ChList[ch_idx].NonOccupancy);
+		MTWF_PRINT("NOPClrCnt = %d, NOPSetByBw = %d, NOPSaveForClear is %d, ",
+		pChCtrl->ChList[ch_idx].NOPClrCnt,
+		pChCtrl->ChList[ch_idx].NOPSetByBw,
+		pChCtrl->ChList[ch_idx].NOPSaveForClear);
 
-			MTWF_PRINT("NOPClrCnt = %d, NOPSetByBw = %d, NOPSaveForClear is %d, ",
-			pChCtrl->ChList[ch_idx].NOPClrCnt,
-			pChCtrl->ChList[ch_idx].NOPSetByBw,
-			pChCtrl->ChList[ch_idx].NOPSaveForClear);
+		MTWF_PRINT("SupportBwBitMap is %d, IsOutBandCacDone is %d",
+		pChCtrl->ChList[ch_idx].SupportBwBitMap,
+		pChCtrl->ChList[ch_idx].IsOutBandCacDone);
 
-			MTWF_PRINT("SupportBwBitMap is %d, IsOutBandCacDone is %d",
-			pChCtrl->ChList[ch_idx].SupportBwBitMap,
-			pChCtrl->ChList[ch_idx].IsOutBandCacDone);
+		MTWF_PRINT(", NOPSaveForRestore is %d, Priority is %d",
+		pChCtrl->ChList[ch_idx].NOPSaveForRestore, pChCtrl->ChList[ch_idx].Priority);
 
-			MTWF_PRINT(", NOPSaveForRestore is %d, Priority is %d\n",
-			pChCtrl->ChList[ch_idx].NOPSaveForRestore, pChCtrl->ChList[ch_idx].Priority);
+#ifdef MT_DFS2_SUPPORT
+		if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+
+			MTWF_PRINT(
+				"\n\t%sBw80Valid is %d, Bw80Bitmap is 0x%x, %s",
+				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid == TRUE ? "\x1b[1;33m" : "",
+				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid,
+				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80Bitmap,
+				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid == TRUE ? "\x1b[m" : "");
+			MTWF_PRINT(
+				"%sBw160Valid is %d, Bw160Bitmap is 0x%x %s",
+				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid == TRUE ? "\x1b[1;33m" : "",
+				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid,
+				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160Bitmap,
+				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid == TRUE ? "\x1b[m" : "");
 		}
+#endif /* MT_DFS2_SUPPORT */
+
+		MTWF_PRINT("\n");
 	}
+
 	return TRUE;
 }
 
@@ -2566,7 +3217,12 @@ INT Nop_List_Backup(
 		for (band_idx = 0; band_idx < CFG_WIFI_RAM_BAND_NUM; band_idx++) {
 			pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 			for (ch_idx = 0; (ch_idx < pChCtrl->ChListNum) && (count < DFS_AVAILABLE_LIST_CH_NUM); ch_idx++) {
-				if (pChCtrl->ChList[ch_idx].NonOccupancy != 0 || pChCtrl->ChList[ch_idx].NOPSaveForClear != 0) {
+				if (pChCtrl->ChList[ch_idx].NonOccupancy != 0 || pChCtrl->ChList[ch_idx].NOPSaveForClear != 0
+#ifdef MT_DFS2_SUPPORT
+					|| pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid == TRUE
+					|| pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid == TRUE
+#endif /* MT_DFS2_SUPPORT */
+				) {
 					pNopList->DfsChList[count].Channel = pChCtrl->ChList[ch_idx].Channel;
 					pNopList->DfsChList[count].NonOccupancy = pChCtrl->ChList[ch_idx].NonOccupancy;
 					pNopList->DfsChList[count].NOPClrCnt = pChCtrl->ChList[ch_idx].NOPClrCnt;
@@ -2575,7 +3231,14 @@ INT Nop_List_Backup(
 					pNopList->DfsChList[count].SupportBwBitMap = pChCtrl->ChList[ch_idx].SupportBwBitMap;
 					pNopList->DfsChList[count].IsOutBandCacDone = pChCtrl->ChList[ch_idx].IsOutBandCacDone;
 					pNopList->DfsChList[count].NOPSaveForRestore = pChCtrl->ChList[ch_idx].NOPSaveForRestore;
-					pNopList->DfsChList[count].Priority = pChCtrl->ChList[ch_idx].Priority;
+#ifdef MT_DFS2_SUPPORT
+					if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+						pNopList->DfsChList[count].Sub20PPBitmap.Bw80BitmapValid = pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid;
+						pNopList->DfsChList[count].Sub20PPBitmap.Bw80Bitmap = pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80Bitmap;
+						pNopList->DfsChList[count].Sub20PPBitmap.Bw160BitmapValid = pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid;
+						pNopList->DfsChList[count].Sub20PPBitmap.Bw160Bitmap = pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160Bitmap;
+					}
+#endif /* MT_DFS2_SUPPORT */
 					count++;
 				}
 			}
@@ -2608,64 +3271,440 @@ INT show_dfs_ch_info_proc(
 	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
 	P_ENUM_DFS_INB_CH_SWITCH_STAT_T ch_stat = &pAd->CommonCfg.DfsParameter.inband_ch_stat;
 	struct DOT11_H *pDot11h = &pAd->Dot11_H;
-	CHANNEL_CTRL *pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	CHANNEL_CTRL *pChCtrl = NULL;
 	struct Chan_Config *pChCfg = NULL;
+	char *pos = arg;
+	char *end = pos + MAX_LEN_OF_SNPRINT_STRING;
+	int ret;
+	struct Ch_Op_Info *pChOpInfo = NULL;
 
-	if (!pChCtrl) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "can't find pChCtrl !\n");
+	if (pAd->hdev_ctrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+			"pAd->hdev_ctrl is NULL\n");
 		return FALSE;
 	}
-	pChCfg = &pChCtrl->ch_cfg;
-
-	MTWF_PRINT("[RDM]: DfsNopExpireSetChPolicy=%d, Cfg Channel=%d, Bandwidth=%d\n",
-		pDfsParam->DfsNopExpireSetChPolicy, pChCfg->boot_chan, wlan_config_get_eht_bw(&pAd->ApCfg.MBSSID[MAIN_MBSSID].wdev));
-
-	switch (*ch_stat) {
-	case DFS_INB_CH_INIT:
-		MTWF_PRINT("[RDM]: DFS channel info, ch_stat=DFS_INB_CH_INIT\n");
-		break;
-	case DFS_OUTB_CH_CAC:
-		MTWF_PRINT("[RDM]: DFS channel info, ch_stat=DFS_OUTB_CH_CAC\n");
-		break;
-	case DFS_INB_CH_SWITCH_CH:
-		MTWF_PRINT("[RDM]: DFS channel info, ch_stat=DFS_INB_CH_SWITCH_CH\n");
-		break;
-	case DFS_INB_DFS_OUTB_CH_CAC:
-		MTWF_PRINT("[RDM]: DFS channel info, ch_stat=DFS_INB_DFS_OUTB_CH_CAC\n");
-		break;
-	case DFS_INB_DFS_OUTB_CH_CAC_DONE:
-		MTWF_PRINT("[RDM]: DFS channel info, ch_stat=DFS_INB_DFS_OUTB_CH_CAC_DONE\n");
-		break;
-	case DFS_INB_DFS_RADAR_OUTB_CAC_DONE:
-		MTWF_PRINT("[RDM]: DFS channel info, ch_stat=DFS_INB_DFS_RADAR_OUTB_CAC_DONE\n");
-		break;
-	default:
-		MTWF_PRINT("[RDM]: DFS channel info, ch_stat=%d\n", *ch_stat);
-		break;
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	if (pChCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+			"pChCtrl is NULL\n");
+		return FALSE;
 	}
 
-	MTWF_PRINT("[RDM]: ChannelMode=%d, bDfsWaitCfgChNop=%d\n",
-		pDot11h->ChannelMode, pDfsParam->bDfsWaitCfgChNop);
+	pChOpInfo = hc_get_ch_op_info(pAd->hdev_ctrl);
+	if (pChOpInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+				 "pChOpInfo is NULL\n");
+		return FALSE;
+	}
 
-	MTWF_PRINT("[RDM]: DfsChSelPrefer=%d, SWZeroWait=%d\n", pDfsParam->DfsChSelPrefer, pDfsParam->BW160ZeroWaitSupport);
-	MTWF_PRINT("=========================================\n ");
+	pChCfg = &pChCtrl->ch_cfg;
+	if (pChCfg == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+				 "pChCfg is NULL\n");
+		return FALSE;
+	}
 
-		MTWF_PRINT("CH: %d,\tBW: %d,\tCAC cnt: %d,\tCAC: %d\n",
+	ret = snprintf(pos, end-pos,
+			"[RDM]: DfsNopExpireSetChPolicy=%d, Cfg Channel=%d, Bandwidth=%d\n"
+			"[RDM]: DFS channel info, ch_stat=%s\n"
+			"[RDM]: ChannelMode=%d, bDfsWaitCfgChNop=%d\n"
+			"[RDM]: DfsChSelPrefer=%d, SWZeroWait=%d\n",
+			pDfsParam->DfsNopExpireSetChPolicy, pChOpInfo->target_ch,
+			pChOpInfo->target_bw,
+			dfs_inb_ch_switch_stat_txt(*ch_stat),
+			pDot11h->ChannelMode, pDfsParam->bDfsWaitCfgChNop,
+			pDfsParam->DfsChSelPrefer, pDfsParam->BW160ZeroWaitSupport);
+	if (os_snprintf_error(end-pos, ret))
+		return FALSE;
+	pos += ret;
+
+	ret = snprintf(pos, end-pos,
+			"=========================================\n"
+			"CH: %d,\tBW: %d,\tCAC cnt: %d,\tCAC: %d\n"
+			"-----------------------------------------\n",
 			pDfsParam->band_ch,
 			pDfsParam->band_bw,
 			pDot11h->RDCount,
 			pDot11h->cac_time);
-		MTWF_PRINT("-----------------------------------------\n ");
-	if ((pDfsParam->bDedicatedZeroWaitSupport == TRUE && hc_get_hw_band_idx(pAd) == pDfsParam->ZeroWaitBandidx
-	&& pDfsParam->BW160ZeroWaitSupport == FALSE) || pDfsParam->bOcacEnable != 0) {
-		MTWF_PRINT("dedicated RX:\n");
-		MTWF_PRINT("CH: %d,\tBW: %d,\tCAC cnt: %d,\tCAC: %d\n",
+	if (os_snprintf_error(end-pos, ret))
+		return FALSE;
+	pos += ret;
+
+	if ((pDfsParam->bDedicatedZeroWaitSupport == TRUE &&
+		 hc_get_hw_band_idx(pAd) == pDfsParam->ZeroWaitBandidx &&
+		 pDfsParam->BW160ZeroWaitSupport == FALSE) ||
+		pDfsParam->bOcacEnable != 0) {
+		ret = snprintf(pos, end-pos,
+				"dedicated RX:\n"
+				"CH: %d,\tBW: %d,\tCAC cnt: %d,\tCAC: %d\n"
+				"=========================================\n",
+				pDfsParam->OutBandCh,
+				pDfsParam->OutBandBw,
+				pDfsParam->DedicatedOutBandCacCount,
+				pDfsParam->DedicatedOutBandCacTime);
+		if (os_snprintf_error(end-pos, ret))
+			return FALSE;
+		pos += ret;
+	}
+
+	return TRUE;
+}
+
+INT show_dfs_params_proc(
+	IN PRTMP_ADAPTER pAd,
+	IN RTMP_STRING * arg)
+{
+	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
+	struct DOT11_H *pDot11_H = &pAd->Dot11_H;
+	char *pos = arg;
+	char *end = pos + MAX_LEN_OF_SNPRINT_STRING;
+	int ret;
+
+	ret = snprintf(pos, end-pos,
+			"----DFS Parameter Start----\n"
+			"band_ch=%d\n"
+			"PrimCh=%d\n"
+			"PrimBand=%d\n"
+			"band_bw=%d\n"
+			"RDDurRegion=%d\n"
+			"DfsChBand[]=[%d, %d, %d]\n"
+			"RadarDetected[]=[%d, %d, %d]\n"
+			"RadarDetectState[]=[%d, %d, %d]\n"
+			"NeedSetNewChList=%d\n"
+			"bNoAvailableCh=%d\n"
+			"DisableDfsCal=%d\n"
+			"bNoSwitchCh=%d\n"
+			"bDfsEnable=%d\n"
+			"bDfsWaitCfgChNop=%d\n"
+			"bDfsRestoreCfgChAfterNopEnd=%d\n"
+#ifdef MT_BAND4_DFS_SUPPORT /*302502*/
+			"band4DfsEnable=%d\n"
+#endif
+			"bOcacEnable=%d\n"
+			"RadarHitIdxRecord=%d\n"
+			"targetCh=%d\n"
+			"targetBw=%d\n"
+			"targetCacValue=%d\n"
+			"DfsChSelPrefer=%d (0:Random, 1:DFS, 2:NonDFS, 3:Widest BW DFS)\n"
+			"\n"
+			"/* DFS zero wait */\n"
+			"bZeroWaitSupport=%d\n"
+			"ZeroWaitDfsState=%d\n"
+			"DfsZeroWaitCacTime=%d\n"
+			"ZeroWaitBandidx=%d\n"
+			"bZeroWaitCacSecondHandle=%d\n"
+			"bDedicatedZeroWaitSupport=%d\n"
+			"DfsNopExpireSetChPolicy=%d (0:NOT_RESTORE, 1:RESTORE, 2:SET_BEST)\n"
+			"bDfsDedicatedRxPreselectCh=%d\n"
+			"OutBandCh=%d\n"
+			"OutBandBw=%d\n"
+			"OrigInBandCh=%d\n"
+			"OrigInBandBw=%d\n"
+			"DedicatedOutBandCacCount=%d\n"
+			"bOutBandAvailable=%d\n"
+			"bSetInBandCacReStart=%d\n"
+			"bDedicatedZeroWaitDefault=%d\n"
+			"bInitOutBandBranch=%d\n"
+			"DedicatedOutBandCacTime=%d\n"
+			"RadarHitReport=%d\n"
+			"OutBandAvailableCh=%d\n"
+			"bBootUpInBandUnavailableCh=%d\n"
+			"\n"
+			"/* MBSS DFS zero wait */\n"
+			"bInitMbssZeroWait=%d\n"
+			"inband_ch_stat=%d\n"
+			"\n"
+			"/*Threshold params*/\n"
+			"fcc_lpn_min=%d\n"
+			"is_hw_rdd_log_en=%d\n"
+			"is_sw_rdd_log_en=%d\n"
+			"sw_rdd_log_cond=%d\n"
+			"is_radar_emu=%d\n"
+#ifdef CONFIG_RCSA_SUPPORT
+			"bRCSAEn=%d\n"
+			"fSendRCSA=%d\n"
+			"fUseCsaCfg=%d\n"
+			"fCheckRcsaTxDone=%d\n"
+#endif
+			"ChSwMode=%d\n"
+#if (DFS_ZEROWAIT_SUPPORT_8080 == 1)
+			"DFSChHitBand=%d\n"
+#endif
+			"\n"
+			"/* SW-based Zero-Wait DFS*/\n"
+			"BW160ZeroWaitState=%d (0:NO_ENABLE, 1:BW160T160R160, 2:BW160T80R160, 3:BW160T80R80, 4:BW160T0R0,\n"
+			"                       5:BW80T80R80, 6:BW80T80R160, 7:BW80T0R0, 8:RadarDetected, 9:SetCh)\n"
+			"BW160ZeroWaitSupport=%d\n"
+			"band_orich=%d\n"
+			"BW80DedicatedZWSupport=%d\n"
+			"OutBandOriCh=%d\n"
+			"TriggerEventIntvl=%d\n"
+			"ucDisTm=%d\n"
+			"ByPassCac=%d\n"
+			"MbssInitCac=%d\n"
+			"ZwAdjBw=%d\n"
+			"ZwAdjBwFlag=%d\n"
+			"ZwChBootUp=%d\n"
+			"OrigCh=%d\n"
+			"CacCtrl=%d\n"
+			"MapZwFlag=%d\n"
+			"SetChByCmd=%d\n"
+			"SetOutBandChStat=%d (0:DEFAULT, 1:CAC, 2:CAC_DONE)\n"
+#ifdef DFS_SDB_SUPPORT
+			"bDfsSdbEnable=%d\n"
+#endif
+			"\n"
+			"/*DFS Pre-CAC*/\n"
+			"CACMemoEn=%d\n"
+			"bPreCacEn=%d\n"
+			"cac_channel=%d\n"
+			"pre_cac_BW=%d\n"
+#ifdef FTM_SUPPORT
+			"ignore_dfs=%d\n"
+#endif /* FTM_SUPPORT */
+			"%s\n",
+			pDfsParam->band_ch,
+			pDfsParam->PrimCh,
+			pDfsParam->PrimBand,
+			pDfsParam->band_bw,
+			pDfsParam->RDDurRegion,
+			pDfsParam->DfsChBand[0],
+			pDfsParam->DfsChBand[1],
+			pDfsParam->DfsChBand[2],
+			pDfsParam->RadarDetected[0],
+			pDfsParam->RadarDetected[1],
+			pDfsParam->RadarDetected[2],
+			pDfsParam->RadarDetectState[0],
+			pDfsParam->RadarDetectState[1],
+			pDfsParam->RadarDetectState[2],
+			pDfsParam->NeedSetNewChList,
+			pDfsParam->bNoAvailableCh,
+			pDfsParam->DisableDfsCal,
+			pDfsParam->bNoSwitchCh,
+			pDfsParam->bDfsEnable,
+			pDfsParam->bDfsWaitCfgChNop,
+			pDfsParam->bDfsRestoreCfgChAfterNopEnd,
+#ifdef MT_BAND4_DFS_SUPPORT /*302502*/
+			pDfsParam->band4DfsEnable,
+#endif
+			pDfsParam->bOcacEnable,
+			pDfsParam->RadarHitIdxRecord,
+			pDfsParam->targetCh,
+			pDfsParam->targetBw,
+			pDfsParam->targetCacValue,
+			pDfsParam->DfsChSelPrefer,
+			/* DFS zero wait */
+			pDfsParam->bZeroWaitSupport,
+			pDfsParam->ZeroWaitDfsState,
+			pDfsParam->DfsZeroWaitCacTime,
+			pDfsParam->ZeroWaitBandidx,
+			pDfsParam->bZeroWaitCacSecondHandle,
+			pDfsParam->bDedicatedZeroWaitSupport,
+			pDfsParam->DfsNopExpireSetChPolicy,
+			pDfsParam->bDfsDedicatedRxPreselectCh,
 			pDfsParam->OutBandCh,
 			pDfsParam->OutBandBw,
+			pDfsParam->OrigInBandCh,
+			pDfsParam->OrigInBandBw,
 			pDfsParam->DedicatedOutBandCacCount,
-			pDfsParam->DedicatedOutBandCacTime);
+			pDfsParam->bOutBandAvailable,
+			pDfsParam->bSetInBandCacReStart,
+			pDfsParam->bDedicatedZeroWaitDefault,
+			pDfsParam->bInitOutBandBranch,
+			pDfsParam->DedicatedOutBandCacTime,
+			pDfsParam->RadarHitReport,
+			pDfsParam->OutBandAvailableCh,
+			pDfsParam->bBootUpInBandUnavailableCh,
+			/* MBSS DFS zero wait */
+			pDfsParam->bInitMbssZeroWait,
+			pDfsParam->inband_ch_stat,
+			/*Threshold params*/
+			pDfsParam->fcc_lpn_min,
+			pDfsParam->is_hw_rdd_log_en,
+			pDfsParam->is_sw_rdd_log_en,
+			pDfsParam->sw_rdd_log_cond,
+			pDfsParam->is_radar_emu,
+#ifdef CONFIG_RCSA_SUPPORT
+			pDfsParam->bRCSAEn,
+			pDfsParam->fSendRCSA,
+			pDfsParam->fUseCsaCfg,
+			pDfsParam->fCheckRcsaTxDone,
+#endif
+			pDfsParam->ChSwMode,
+#if (DFS_ZEROWAIT_SUPPORT_8080 == 1)
+			pDfsParam->DFSChHitBand,
+#endif
+			/* SW-based Zero-Wait DFS*/
+			pDfsParam->BW160ZeroWaitState,
+			pDfsParam->BW160ZeroWaitSupport,
+			pDfsParam->band_orich,
+			pDfsParam->BW80DedicatedZWSupport,
+			pDfsParam->OutBandOriCh,
+			pDfsParam->TriggerEventIntvl,
+			pDfsParam->ucDisTm,
+			pDfsParam->ByPassCac,
+			pDfsParam->MbssInitCac,
+			pDfsParam->ZwAdjBw,
+			pDfsParam->ZwAdjBwFlag,
+			pDfsParam->ZwChBootUp,
+			pDfsParam->OrigCh,
+			pDfsParam->CacCtrl,
+			pDfsParam->MapZwFlag,
+			pDfsParam->SetChByCmd,
+			pDfsParam->SetOutBandChStat,
+#ifdef DFS_SDB_SUPPORT
+			pDfsParam->bDfsSdbEnable,
+#endif
+			/*DFS Pre-CAC*/
+			pDfsParam->CACMemoEn,
+			pDfsParam->bPreCacEn,
+			pDfsParam->cac_channel,
+			pDfsParam->pre_cac_BW,
+#ifdef FTM_SUPPORT
+			pDfsParam->ignore_dfs,
+#endif /* FTM_SUPPORT */
+			"----DFS Parameter End----");
+
+	if (os_snprintf_error(end-pos, ret))
+		return FALSE;
+	pos += ret;
+
+	ret = snprintf(pos, end-pos,
+			"----Dot11H Start----\n"
+			"CSCount=%d\n"
+			"CSPeriod=%d\n"
+			"RDCount=%d\n"
+			"ChannelMode=%d\n"
+			"org_ch=%d\n"
+			"cac_time=%d\n"
+			"DfsZeroWaitChMovingTime=%d\n"
+			"bDFSIndoor=%d\n"
+			"InServiceMonitorCount=%lu\n"
+			"CalBufTime=%lu\n"
+			"wdev_count=%d\n"
+			"csa_ap_bitmap=%d\n"
+#ifdef CONFIG_MAP_SUPPORT
+			"cac_required=%d\n"
+#endif
+			"ChChangeCSA=%d\n"
+#ifdef DFS_ADJ_BW_ZERO_WAIT
+			"NOPCount=%d\n"
+#endif
+			"MaxChannelSwitchTime=%d\n"
+			"disconn_after_ch_switch=%d\n"
+#ifdef ZERO_PKT_LOSS_SUPPORT
+			"ChnlSwitchState=%d\n"
+			"ChannelSwitchTriggerCSACount=%d\n"
+			"CSA0EventApidx=%d\n"
+#endif /*ZERO_PKT_LOSS_SUPPORT*/
+			"%s\n",
+			pDot11_H->CSCount,
+			pDot11_H->CSPeriod,
+			pDot11_H->RDCount,
+			pDot11_H->ChannelMode,
+			pDot11_H->org_ch,
+			pDot11_H->cac_time,
+			pDot11_H->DfsZeroWaitChMovingTime,
+			pDot11_H->bDFSIndoor,
+			pDot11_H->InServiceMonitorCount,
+			pDot11_H->CalBufTime,
+			pDot11_H->wdev_count,
+			pDot11_H->csa_ap_bitmap,
+#ifdef CONFIG_MAP_SUPPORT
+			pDot11_H->cac_required,
+#endif
+			pDot11_H->ChChangeCSA,
+#ifdef DFS_ADJ_BW_ZERO_WAIT
+			pDot11_H->NOPCount,
+#endif
+			pDot11_H->MaxChannelSwitchTime,
+			pDot11_H->disconn_after_ch_switch,
+#ifdef ZERO_PKT_LOSS_SUPPORT
+			pDot11_H->ChnlSwitchState,
+			pDot11_H->ChannelSwitchTriggerCSACount,
+			pDot11_H->CSA0EventApidx,
+#endif /*ZERO_PKT_LOSS_SUPPORT*/
+			"----Dot11H End----");
+	if (os_snprintf_error(end-pos, ret))
+		return FALSE;
+	pos += ret;
+
+	return TRUE;
+}
+
+INT show_dfs_ch_grp_proc(
+	IN PRTMP_ADAPTER pAd,
+	IN RTMP_STRING * arg)
+{
+	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
+	PCHANNEL_CTRL pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	char *pos = arg;
+	char *end = pos + MAX_LEN_OF_SNPRINT_STRING;
+	int ret = 0;
+	int i = 0, j = 0, tbl_id = 0;
+	int grp_max = 0, ch_num_max = 0;
+	UCHAR *ptr_tbl = NULL;
+	UCHAR idx = 0;
+
+	for (tbl_id = 0; tbl_id < 4; tbl_id++) {
+		switch (tbl_id) {
+		case 0:
+			ret = snprintf(pos, end-pos, "AvailableBwChIdx:\n");
+			grp_max = DFS_AVAILABLE_LIST_BW_NUM;
+			ch_num_max = DFS_AVAILABLE_LIST_CH_NUM;
+			ptr_tbl = (UCHAR *)pDfsParam->dfs_ch_grp.AvailableBwChIdx;
+			break;
+		case 1:
+			ret = snprintf(pos, end-pos, "\nBw40GroupIdx:\n");
+			grp_max = DFS_BW40_GROUP_NUM;
+			ch_num_max = DFS_BW40_PRIMCH_NUM;
+			ptr_tbl = (UCHAR *)pDfsParam->dfs_ch_grp.Bw40GroupIdx;
+			break;
+		case 2:
+			ret = snprintf(pos, end-pos, "\nBw80GroupIdx:\n");
+			grp_max = DFS_BW80_GROUP_NUM;
+			ch_num_max = DFS_BW80_PRIMCH_NUM;
+			ptr_tbl = (UCHAR *)pDfsParam->dfs_ch_grp.Bw80GroupIdx;
+			break;
+		case 3:
+			ret = snprintf(pos, end-pos, "\nBw160GroupIdx:\n");
+			grp_max = DFS_BW160_GROUP_NUM;
+			ch_num_max = DFS_BW160_PRIMCH_NUM;
+			ptr_tbl = (UCHAR *)pDfsParam->dfs_ch_grp.Bw160GroupIdx;
+			break;
+		default:
+			break;
+		}
+		if (os_snprintf_error(end-pos, ret))
+			return FALSE;
+		pos += ret;
+
+		for (i = 0; i < grp_max; i++) {
+			/* ptr_tbl[i*ch_num_max] == ptr_tbl[i * ch_num_max + 1] means
+			   the group is not set, there is no need to show. */
+			if (*(ptr_tbl + i * ch_num_max) == *(ptr_tbl + i * ch_num_max + 1))
+				continue;
+
+			ret = snprintf(pos, end-pos, "    %d: ", i);
+			if (os_snprintf_error(end-pos, ret))
+				return FALSE;
+			pos += ret;
+			for (j = 0; j < ch_num_max; j++) {
+				idx = *(ptr_tbl + i * ch_num_max + j);
+				/* default value is 0xFF, which is not set, no need to show. */
+				if (idx < MAX_NUM_OF_CHANNELS) {
+					ret = snprintf(pos, end-pos, "%d(%d) ", idx, pChCtrl->ChList[idx].Channel);
+					if (os_snprintf_error(end-pos, ret))
+						return FALSE;
+					pos += ret;
+				}
+			}
+			ret = snprintf(pos, end-pos, "\n");
+			if (os_snprintf_error(end-pos, ret))
+				return FALSE;
+			pos += ret;
+		}
 	}
-	MTWF_PRINT("=========================================\n ");
 
 	return TRUE;
 }
@@ -2750,6 +3789,12 @@ VOID uni_dfs_dump_radar_sw_pls_info(
 
 			if (sw_radar_type == NULL)
 				return;
+
+#ifdef MT_DFS2_SUPPORT
+			// TODO: Add more radar sub-20 information
+			if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE)
+				MTWF_PRINT("SUB20 = 0x%x\n", prRadarReport->out_radar_pp_bitmap);
+#endif /* MT_DFS2_SUPPORT */
 
 			MTWF_PRINT("SPN = %d\n", prRadarReport->out_spn);
 			MTWF_PRINT("CRPN = %d \t(RT_CRPN_MIN = %d, RT_CRPN_MAX = %d)\n",
@@ -2855,33 +3900,124 @@ VOID uni_dfs_dump_radar_hw_pls_info(
 	P_UNI_EVENT_RDD_SEND_PULSE_T prRadarReport)
 {
 	UINT8 pls_idx = 0;
+	UINT32 buf_size = 1024;
+	UCHAR *buf;
+	INT32 n_snprintf = 0;
+	struct SUB20_DATA_ACCUMU sub20_data_accumu;
+	UINT8 bit_idx = 0;
+	UINT8 *sub20bit;
+
+	os_zero_mem(&sub20_data_accumu, sizeof(struct SUB20_DATA_ACCUMU));
 
 	if (prRadarReport == NULL)
 		return;
+
+	os_alloc_mem(pAd, &buf, buf_size);
+	if (buf == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_AFC, DBG_LVL_ERROR,
+			"memory allocaion in buf failed\n");
+		return;
+	}
+	memset(buf, 0, buf_size);
 
 	MTWF_PRINT("\n--------------------------------------------------------------\n");
 
 	MTWF_PRINT("===> RDD-%d: Interrupt\n", prRadarReport->rdd_idx);
 	MTWF_PRINT("\n------------------------HW pulse buffer-----------------------\n");
-	MTWF_PRINT("Index\t | ST(us)\t | PW(us)\t | Power(dBm)\t | \tSC\t | \tReset\t | \tMDRDY | \tTX_active\n");
+	if (pAd->CommonCfg.DfsParameter.bDfs128BitsHWPBEnable)
+		n_snprintf = snprintf(buf, buf_size,
+				"| %-6s | %-11s | %-7s | %-11s | %-6s | %-6s | %-5s | %-9s | %-12s | %-13s | %-11s | %-15s\n",
+				"Index",
+				"ST(us)",
+				"PW(us)",
+				"Power(dBm)",
+				"SC",
+				"Reset",
+				"MDRDY",
+				"TX_active",
+				"Sub-20(hex)",
+				"Fc_est_start",
+				"Fc_est_end",
+				"RSSI_max_index");
+	else
+		n_snprintf = snprintf(buf, buf_size,
+				"| %-6s | %-11s | %-7s | %-11s | %-6s | %-6s | %-5s | %-9s\n",
+				"Index",
+				"ST(us)",
+				"PW(us)",
+				"Power(dBm)",
+				"SC",
+				"Reset",
+				"MDRDY",
+				"TX_active");
+
+	if (n_snprintf < 0 || n_snprintf >= buf_size) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+				 "Call snprintf failed\n");
+		os_free_mem(buf);
+		return;
+	}
+
+	MTWF_PRINT("%s", buf);
 
 	if (prRadarReport->hw_pls_num > MAX_HW_PB_SIZE) {
-		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
-			"wrong parameter hw_pls_num %d\n", prRadarReport->hw_pls_num);
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+				"wrong parameter hw_pls_num %d\n", prRadarReport->hw_pls_num);
+		if (buf != NULL)
+			os_free_mem(buf);
 		return;
 	}
 
 	for (pls_idx = 0; pls_idx < prRadarReport->hw_pls_num; pls_idx++) {
-		MTWF_PRINT("%d\t%u\t\t", pls_idx,
-			(UINT32)(prRadarReport->hw_pls_buff[pls_idx].hw_start_time * 4/10));
-		MTWF_PRINT("%u\t\t%d\t\t",
-			(UINT16)(prRadarReport->hw_pls_buff[pls_idx].hw_pls_width * 4/10),
-			(INT16)(prRadarReport->hw_pls_buff[pls_idx].hw_pls_pwr - 1024)/4);
-		MTWF_PRINT("%s\t\t%s\t\t", prRadarReport->hw_pls_buff[pls_idx].hw_sc_pass ? "true":"false",
-			prRadarReport->hw_pls_buff[pls_idx].hw_sw_reset ? "true":"false");
-		MTWF_PRINT("%d\t\t", prRadarReport->hw_pls_buff[pls_idx].hw_mdrdy_flag);
-		MTWF_PRINT("%d\t\t\n", prRadarReport->hw_pls_buff[pls_idx].hw_tx_active);
+		if (pAd->CommonCfg.DfsParameter.bDfs128BitsHWPBEnable)
+			n_snprintf = snprintf(buf, buf_size,
+				"| %-6d | %-11u | %-7u | %-11d | %-6s | %-6s | %-5d | %-9d | %-12x | %-13d | %-11d | %-15d\n",
+				pls_idx,
+				(UINT32)(prRadarReport->u.hw_pls_buff_128[pls_idx].hw_start_time * 4 / 10),
+				(UINT16)(prRadarReport->u.hw_pls_buff_128[pls_idx].hw_pls_width * 4 / 10),
+				(INT16)(prRadarReport->u.hw_pls_buff_128[pls_idx].hw_pls_pwr - 1024) / 4,
+				prRadarReport->u.hw_pls_buff_128[pls_idx].hw_sc_pass ?
+					"true":"false",
+				prRadarReport->u.hw_pls_buff_128[pls_idx].hw_sw_reset ?
+					"true":"false",
+				prRadarReport->u.hw_pls_buff_128[pls_idx].hw_mdrdy_flag,
+				prRadarReport->u.hw_pls_buff_128[pls_idx].hw_tx_active,
+				prRadarReport->u.hw_pls_buff_128[pls_idx].hw_sb_rdd_ind,
+				prRadarReport->u.hw_pls_buff_128[pls_idx].hw_fc_est_start,
+				prRadarReport->u.hw_pls_buff_128[pls_idx].hw_fc_est_end,
+				prRadarReport->u.hw_pls_buff_128[pls_idx].hw_rssi_max_idx);
+		else
+			n_snprintf = snprintf(buf, buf_size,
+				"| %-6d | %-11u | %-7u | %-11d | %-6s | %-6s | %-5d | %-9d\n",
+				pls_idx,
+				(UINT32)(prRadarReport->u.hw_pls_buff[pls_idx].hw_start_time * 4 / 10),
+				(UINT16)(prRadarReport->u.hw_pls_buff[pls_idx].hw_pls_width * 4 / 10),
+				(INT16)(prRadarReport->u.hw_pls_buff[pls_idx].hw_pls_pwr - 1024) / 4,
+				prRadarReport->u.hw_pls_buff[pls_idx].hw_sc_pass ? "true":"false",
+				prRadarReport->u.hw_pls_buff[pls_idx].hw_sw_reset ? "true":"false",
+				prRadarReport->u.hw_pls_buff[pls_idx].hw_mdrdy_flag,
+				prRadarReport->u.hw_pls_buff[pls_idx].hw_tx_active);
+
+		if (n_snprintf < 0 || n_snprintf >= buf_size) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+					"Call snprintf failed\n");
+			os_free_mem(buf);
+			return;
+		}
+
+		MTWF_PRINT("%s", buf);
+
+		if (pAd->CommonCfg.DfsParameter.bDfs128BitsHWPBEnable) {
+			sub20bit = (UINT8 *)(&sub20_data_accumu.bit0);
+
+			/* Accumulate bit0~bit7 */
+			for (bit_idx = 0; bit_idx < sizeof(struct SUB20_DATA_ACCUMU) / sizeof(UINT8); bit_idx++)
+				sub20bit[bit_idx] += (prRadarReport->u.hw_pls_buff_128[pls_idx].hw_sb_rdd_ind & BIT(7 - bit_idx)) ? 1 : 0;
+		}
 	}
+
+	if (buf != NULL)
+		os_free_mem(buf);
 
 	MTWF_PRINT("--------------------------------------------------------------\n");
 
@@ -2889,10 +4025,16 @@ VOID uni_dfs_dump_radar_hw_pls_info(
 	MTWF_PRINT("ST-PW-Power;\n");
 
 	for (pls_idx = 0; pls_idx < prRadarReport->hw_pls_num; pls_idx++) {
-		MTWF_PRINT("%u-%u-%d;",
-			(UINT32)(prRadarReport->hw_pls_buff[pls_idx].hw_start_time),
-			(UINT16)(prRadarReport->hw_pls_buff[pls_idx].hw_pls_width),
-			(INT16)(prRadarReport->hw_pls_buff[pls_idx].hw_pls_pwr));
+		if (pAd->CommonCfg.DfsParameter.bDfs128BitsHWPBEnable)
+			MTWF_PRINT("%u-%u-%d;",
+				(UINT32)(prRadarReport->u.hw_pls_buff_128[pls_idx].hw_start_time),
+				(UINT16)(prRadarReport->u.hw_pls_buff_128[pls_idx].hw_pls_width),
+				(INT16)(prRadarReport->u.hw_pls_buff_128[pls_idx].hw_pls_pwr));
+		else
+			MTWF_PRINT("%u-%u-%d;",
+				(UINT32)(prRadarReport->u.hw_pls_buff[pls_idx].hw_start_time),
+				(UINT16)(prRadarReport->u.hw_pls_buff[pls_idx].hw_pls_width),
+				(INT16)(prRadarReport->u.hw_pls_buff[pls_idx].hw_pls_pwr));
 	}
 
 	MTWF_PRINT("\n--------------------------------------------------------------\n");
@@ -3401,12 +4543,12 @@ INT mtk_nl80211_easymesh_set_nop_state_by_bw(
 		(AllChannelUnavailable == TRUE)) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 					"Change the ChannelMode from ch mode(%d) to NOP mode. Disable MAC TX\n", pDot11h->ChannelMode);
-		pDot11h->ChannelMode = CHAN_NOP_MODE;
+		UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NOP_MODE);
 		mtRddControl(pAd, CAC_START, RddIdx, 0, 0);
 	} else if ((pDot11h->ChannelMode == CHAN_NOP_MODE) && (AllChannelUnavailable == FALSE)) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 					"Change the ChannelMode from NOP mode to NORMAL mode. Enable MAC TX\n");
-		pDot11h->ChannelMode = CHAN_NORMAL_MODE;
+		UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NORMAL_MODE);
 		mtRddControl(pAd, NORMAL_START, RddIdx, 0, 0);
 	}
 
@@ -3414,29 +4556,93 @@ INT mtk_nl80211_easymesh_set_nop_state_by_bw(
 }
 #endif /* MAP_R2 */
 
+static VOID DfsNOPProcUpdateNOP(
+	IN PRTMP_ADAPTER pAd,
+	IN PCHANNEL_CTRL pChCtrl,
+	IN UINT_8 ch_idx,
+	IN ULONG value,
+	IN BOOLEAN  setBitmapNop)
+{
+	if (RadarChannelCheck(pAd, pChCtrl->ChList[ch_idx].Channel)) {
+		if (setBitmapNop == FALSE) {
+			pChCtrl->ChList[ch_idx].NonOccupancy = value;
+			pChCtrl->ChList[ch_idx].NOPClrCnt = 0;
+			pChCtrl->ChList[ch_idx].NOPSetByBw = 0;
+			pChCtrl->ChList[ch_idx].NOPSaveForClear = 0;
+			pChCtrl->ChList[ch_idx].NOPSaveForRestore = 0;
+		}
+	}
+
+	if (IS_CH_BETWEEN(pChCtrl->ChList[ch_idx].Channel, 36, 48)) {
+		if (setBitmapNop == FALSE)
+			pChCtrl->ChList[ch_idx].NOPSaveForRestore = value;
+	}
+}
+
+/*
+    ==========================================================================
+    Description:
+	Set the NOP value of channel
+
+	# Set all channels
+	iwpriv rai0 set dfsnopclean={NOP value}:{(optional)Set PpBitmap}
+
+	# Set channels in range of low to high
+	iwpriv rai0 set dfsnopclean={NOP value}:{low}:{high}:{(optional)Set PpBitmap}
+
+	Return:
+    ==========================================================================
+*/
 INT Set_DfsNOP_Proc(
 	IN PRTMP_ADAPTER pAd,
 	IN RTMP_STRING *arg)
 {
-	ULONG value;
+	ULONG value = 0;
 	UINT_8 band_idx, ch_idx;
 	PCHANNEL_CTRL pChCtrl = NULL;
+	UINT_8 i;
+	CHAR *val = 0;
+	UINT_8 first_channel = 0, last_channel = 0;
+	BOOLEAN  set_bitmap_nop = FALSE;
 
-	value = simple_strtol(arg, 0, 10);
-	MTWF_PRINT("Set NOP of all channel as %ld.\n", value);
+	for (i = 0, val = rstrtok(arg, ":"); val && (i < 4); val = rstrtok(NULL, ":"), i++) {
+		switch (i) {
+		case 0: /* value */
+			if (kstrtoul(val, 10, &value) != 0)
+				MTWF_PRINT("Error input value\n");
+			break;
+		case 1: /* low channel */
+			if (kstrtou8(val, 10, &first_channel) != 0)
+				MTWF_PRINT("Error input low channel\n");
+			break;
+		case 2: /* high channel */
+			if (kstrtou8(val, 10, &last_channel) != 0)
+				MTWF_PRINT("Error input high channel\n");
+			break;
+#ifdef MT_DFS2_SUPPORT
+		case 3: /* Set PpBitmap NOP value */
+			if (kstrtou8(val, 10, &set_bitmap_nop) != 0)
+				MTWF_PRINT("Error input set bitmap nop\n");
+			break;
+#endif /* MT_DFS2_SUPPORT */
+		default:
+			break;
+		}
+	}
+
+	if (first_channel != 0 && last_channel != 0)
+		MTWF_PRINT("Set NOP of channel(%d - %d) as %ld.\n", first_channel, last_channel, value);
+	else
+		MTWF_PRINT("Set NOP of all channel as %ld.\n", value);
 
 	for (band_idx = 0; band_idx < CFG_WIFI_RAM_BAND_NUM; band_idx++) {
 		pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 		for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
-			if (RadarChannelCheck(pAd, pChCtrl->ChList[ch_idx].Channel)) {
-				pChCtrl->ChList[ch_idx].NonOccupancy = value;
-				pChCtrl->ChList[ch_idx].NOPClrCnt = 0;
-				pChCtrl->ChList[ch_idx].NOPSetByBw = 0;
-				pChCtrl->ChList[ch_idx].NOPSaveForClear = 0;
-			}
-
-			if (IS_CH_BETWEEN(pChCtrl->ChList[ch_idx].Channel, 36, 48))
-				pChCtrl->ChList[ch_idx].NOPSaveForRestore = value;
+			if (first_channel != 0 && last_channel != 0) {
+				if (IS_CH_BETWEEN(pChCtrl->ChList[ch_idx].Channel, first_channel, last_channel))
+					DfsNOPProcUpdateNOP(pAd, pChCtrl, ch_idx, value, set_bitmap_nop);
+			} else
+				DfsNOPProcUpdateNOP(pAd, pChCtrl, ch_idx, value, set_bitmap_nop);
 		}
 	}
 
@@ -3468,11 +4674,13 @@ INT Set_DfsZeroWaitEnable_Proc(
 				break;
 
 			default:
-				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_DFS, DBG_LVL_ERROR, "Invalid parameter, Please enter 0 or 1 or 2!\n");
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_DFS, DBG_LVL_ERROR,
+					"Invalid parameter, Please enter 0 or 1 or 2!\n");
 				break;
 		}
 	} else
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_DFS, DBG_LVL_ERROR, "DedicatedZeroWait not support!\n");
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_DFS, DBG_LVL_WARN,
+			"DedicatedZeroWait not support!\n");
 
 	MTWF_PRINT("The DFS paramater: bDedicatedZeroWaitSupport=%d, bDedicatedZeroWaitDefault=%d\n",
 		pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport,
@@ -3662,6 +4870,48 @@ INT Set_DfsTargetCh_Proc(
 }
 
 
+INT Set_DfsOff_Proc(
+		RTMP_ADAPTER * pAd, RTMP_STRING *arg)
+{
+	CHAR *value = NULL;
+	UINT8 type;
+	UCHAR DfsDedicatedZeroWait;
+
+	value = rstrtok(arg, ":");
+	if (value == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_DFS, DBG_LVL_ERROR,
+		"type is NULL.\n");
+		return FALSE;
+	}
+
+	type = os_str_tol(value, 0, 10);
+
+	if (type == 0) {
+		value = rstrtok(NULL, ":");
+		if (value == NULL) {
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_DFS, DBG_LVL_ERROR,
+			"ZW DFS type is NULL.\n");
+			return FALSE;
+		}
+		MTWF_PRINT("DfsEnable\n");
+		DfsDedicatedZeroWait = (UCHAR)os_str_tol(value, 0, 10);
+		pAd->CommonCfg.DfsParameter.bDfsEnable = TRUE;
+		dfs_set_dedicated_zero_wait(pAd, DfsDedicatedZeroWait);
+		UPDATE_INB_CH_STAT(&pAd->CommonCfg.DfsParameter.inband_ch_stat, DFS_INB_CH_INIT);
+		pAd->CommonCfg.DfsParameter.bOutBandAvailable = FALSE;
+	} else if (type == 1) {
+		MTWF_PRINT("DfsDisable\n");
+		mtRddControl(pAd, RDD_STOP, HW_RDD1, 0, 0);
+		Set_ByPassCac_Proc(pAd, "0");
+		msleep(2000);
+		pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
+		pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+		pAd->CommonCfg.DfsParameter.bDfsEnable = FALSE;
+	}
+
+	return TRUE;
+}
+
 VOID DfsSetCalibration(
 	IN PRTMP_ADAPTER pAd, UINT_32 DisableDfsCal)
 {
@@ -3700,62 +4950,73 @@ BOOLEAN DfsBypassRadarStateCheck(struct wifi_dev *wdev)
 
 BOOLEAN DfsZwBypassCac(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR OriChannel, UCHAR NewChannel)
 {
-#if defined(MT_DFS_SUPPORT) && defined(BACKGROUND_SCAN_SUPPORT)
-	UCHAR wdev_bw = 0, ch_band = 0, i;
+#if defined(MT_DFS_SUPPORT)
+#if defined(BACKGROUND_SCAN_SUPPORT)
+	UCHAR wdev_bw = 0;
 	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
+#endif
+	UCHAR ch_band = 0, i;
 	struct wifi_dev *tdev = NULL;
 
-	wdev_bw = wlan_operate_get_vht_bw(wdev);
 	ch_band = wlan_config_get_ch_band(wdev);
+	if (ch_band != CMD_CH_BAND_5G)
+		return TRUE;
 
+#if defined(BACKGROUND_SCAN_SUPPORT)
+	wdev_bw = wlan_operate_get_vht_bw(wdev);
 	if (pDfsParam->bDedicatedZeroWaitSupport == TRUE &&
 		pDfsParam->bDedicatedZeroWaitDefault == TRUE &&
-		hc_get_hw_band_idx(pAd) == pDfsParam->ZeroWaitBandidx) {
+		hc_get_hw_band_idx(pAd) == pDfsParam->ZeroWaitBandidx &&
+		pAd->CommonCfg.DfsParameter.bPreCacEn == FALSE) {
 
-		if (ch_band == CMD_CH_BAND_5G) {
-			if (wdev_bw == VHT_BW_160) {
-				if ((vht_cent_ch_freq(OriChannel, wdev_bw, ch_band) == vht_cent_ch_freq(NewChannel, wdev_bw, ch_band))
-					&& (IS_CH_BETWEEN(OriChannel, 36, 48) && IS_CH_BETWEEN(NewChannel, 36, 48))
-					&& pAd->CommonCfg.DfsParameter.inband_ch_stat != DFS_INB_DFS_RADAR_OUTB_CAC_DONE) {
-					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+		if (wdev_bw == VHT_BW_160) {
+			if ((vht_cent_ch_freq(OriChannel, wdev_bw, ch_band) ==
+			     vht_cent_ch_freq(NewChannel, wdev_bw, ch_band)) &&
+				(IS_CH_BETWEEN(OriChannel, 36, 48) && IS_CH_BETWEEN(NewChannel, 36, 48)) &&
+				pAd->CommonCfg.DfsParameter.inband_ch_stat != DFS_INB_DFS_RADAR_OUTB_CAC_DONE) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
 						"non-dfs ch switch to non-dfs ch, skip CAC\n ");
-					return TRUE;
-				}
-			} else {
-				for (i = 0; i < WDEV_NUM_MAX; i++) {
-					tdev = pAd->wdev_list[i];
-
-					if (tdev && tdev->wdev_type == WDEV_TYPE_STA)
-						break;
-				}
-
-				if (tdev == NULL) {
-					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
-						"tdev is NULL!!!\n ");
-					return FALSE;
-				}
-
-				if ((tdev->func_idx < 0) || (tdev->func_idx >= MAX_MULTI_STA)) {
-					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
-						"func_idx is error!!!\n ");
-					return FALSE;
-				}
-
-				if (pAd->StaCfg[tdev->func_idx].ApcliInfStat.Enable && tdev->if_up_down_state) {
-					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
-						"Apcli mode is enable, skip CAC\n ");
-					return TRUE;
-				}
+				return TRUE;
 			}
 		}
 	}
 #endif
 
+	if (wdev->cac_required == CAC_REQUIRED_FORCE_SKIP)
+		return TRUE;
+	else if (wdev->cac_required == CAC_REQUIRED_FORCE_CAC)
+		return FALSE;
+
+	/* Apcli skip CAC */
+	for (i = 0; i < WDEV_NUM_MAX; i++) {
+		tdev = pAd->wdev_list[i];
+		if (tdev && tdev->wdev_type == WDEV_TYPE_STA)
+			break;
+	}
+
+	if (tdev == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+				"tdev is NULL!!!\n ");
+		return FALSE;
+	}
+
+	if ((tdev->func_idx < 0) || (tdev->func_idx >= MAX_MULTI_STA)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+				"func_idx is error!!!\n ");
+		return FALSE;
+	}
+
+	if (pAd->StaCfg[tdev->func_idx].ApcliInfStat.Enable && tdev->if_up_down_state) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+				"Apcli mode is enable, skip CAC\n ");
+		return TRUE;
+	}
+#endif
 	return FALSE;
 }
 
 
-BOOLEAN DfsSetZeroWaitInitMbssCh(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR Ch)
+BOOLEAN DfsSetZeroWaitInitMbssCh(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR Ch, UCHAR Bw)
 {
 	INT	i;
 	BOOLEAN result = FALSE;
@@ -3783,7 +5044,7 @@ BOOLEAN DfsSetZeroWaitInitMbssCh(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR
 				break;
 
 			if (IS_CH_BETWEEN(Ch, 36, 48) &&
-				((wlan_operate_get_vht_bw(wdev) == VHT_BW_160) || (wlan_config_get_vht_bw(wdev) == VHT_BW_160)))
+				(Bw == BW_160) && (wlan_config_get_vht_bw(wdev) == VHT_BW_160))
 				result = TRUE;
 
 			break;
@@ -3828,9 +5089,9 @@ VOID Set_Zwdfs_Proc(RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 		if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G)
 			RadarStateCheck(ad, wdev);
 		else if (pDot11h)
-			pDot11h->ChannelMode = CHAN_NORMAL_MODE;
+			UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NORMAL_MODE);
 	} else {
-		pDot11h->ChannelMode = CHAN_NORMAL_MODE;
+		UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NORMAL_MODE);
 		ad->CommonCfg.DfsParameter.ZwChBootUp = FALSE;
 	}
 #endif
@@ -3843,7 +5104,7 @@ VOID Set_Zwdfs_Proc(RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 			if (RadarChannelCheck(ad, wdev->channel) && RadarChannelCheck(ad, wdev->vht_sec_80_channel)) {
 				ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
 				ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
-				MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+				MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 					"dual band are all DFS channel, disable zero-wait\n");
 			}
 		}
@@ -3857,7 +5118,8 @@ VOID Set_Zwdfs_Proc(RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 			ad->CommonCfg.DfsParameter.band_orich = wdev->channel;
 
 			if (IS_CH_BETWEEN(wdev->channel, 36, 64) && vht_bw == VHT_BW_160) {
-				pDot11h->ChannelMode = CHAN_NORMAL_MODE;
+				UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NORMAL_MODE);
+				pDot11h->RDCount = 0;
 				wdev->channel = 36;
 				ad->CommonCfg.DfsParameter.band_ch = 36;
 				ad->CommonCfg.DfsParameter.BW160ZeroWaitState = DFS_BW160_TX80RX160;
@@ -3866,14 +5128,16 @@ VOID Set_Zwdfs_Proc(RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 				MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 					"\x1b[1;33m SW based ZW-DFS init, CHAN_NORMAL_MODE \x1b[m\n");
 			} else if (IS_CH_BETWEEN(wdev->channel, 52, 64) && vht_bw == VHT_BW_80) {
-				pDot11h->ChannelMode = CHAN_NORMAL_MODE;
+				UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NORMAL_MODE);
+				pDot11h->RDCount = 0;
 				wdev->channel = 36;
 				ad->CommonCfg.DfsParameter.band_ch = 36;
 				ad->CommonCfg.DfsParameter.BW160ZeroWaitState = DFS_BW80_TX80RX160;
 				MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 					"\x1b[1;33m SW based ZW-DFS init, CHAN_NORMAL_MODE \x1b[m\n");
 			} else if (IS_CH_BETWEEN(wdev->channel, 100, 128) && vht_bw == VHT_BW_160) {
-				pDot11h->ChannelMode = CHAN_SILENCE_MODE;
+				UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_SILENCE_MODE);
+				pDot11h->RDCount = 0;
 				MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 				"\x1b[1;33m SW based ZW-DFS init, CHAN_SILENCE_MODE \x1b[m\n");
 				if (vht_bw == VHT_BW_160)
@@ -3888,7 +5152,7 @@ VOID Set_Zwdfs_Proc(RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 #endif /* DFS_ADJ_BW_ZERO_WAIT */
 		if (ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault == 0
 			|| ad->CommonCfg.DfsParameter.BW160ZeroWaitSupport == TRUE) {
-			MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+			MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 			"zero-wait DFS Dedicated is not enabled\n");
 			DfsSyncCh1stBss(ad);
 			if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G) {
@@ -3911,14 +5175,14 @@ VOID Set_Zwdfs_Proc(RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 		} else {
 			/* If DFS ch X is set by profile,
 			CAC of DFS ch X will be checked by dedicated RX */
-			if ((RadarChannelCheck(ad, (wdev->channel))
-				|| DfsSetZeroWaitInitMbssCh(ad, wdev, (wdev->channel)))
+			if ((RadarChBwCheck(ad, wdev->channel, ad->CommonCfg.DfsParameter.band_bw)
+				|| DfsSetZeroWaitInitMbssCh(ad, wdev, wdev->channel, ad->CommonCfg.DfsParameter.band_bw))
 				&& ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault != 0
 				&& ad->CommonCfg.DfsParameter.BW160ZeroWaitSupport == FALSE) {
 				DfsSyncCh1stBss(ad);
 				if (*ch_stat == DFS_INB_CH_INIT) {
 					if (zero_wait_dfs_update_ch(ad, wdev, OriChannel, &(wdev->channel))) {
-						MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+						MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 						"DFS ch %d is set, use non-DFS ch %d\n",
 						ad->CommonCfg.DfsParameter.OutBandCh, wdev->channel);
 
@@ -3929,13 +5193,16 @@ VOID Set_Zwdfs_Proc(RTMP_ADAPTER *ad, struct wifi_dev *wdev)
 						phy_freq_get_cfg(wdev, &fcfg);
 					} else {
 						zero_wait_dfs_switch_ch(ad, wdev, RDD_DEDICATED_IDX);
-						MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "<-------\n");
+						MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE, "<-------\n");
 						return;
 					}
 				}
-			} else if (wdev->channel == 0) {
-				DfsAdjustOpBwSetting(ad, wdev, wlan_operate_get_bw(wdev), ad->CommonCfg.DfsParameter.band_bw);
-				DfsSyncCh1stBss(ad);
+			} else {
+				if (wdev->channel == 0)
+					DfsSyncCh1stBss(ad);
+#ifdef BACKGROUND_SCAN_SUPPORT
+				dfs_pre_cac_start_detect(ad, wdev);
+#endif
 			}
 		}
 	}
@@ -4041,6 +5308,10 @@ VOID DfsCacEndUpdate(
 		}
 	}
 
+#ifdef MLD_GROUP_RESTORE
+	eht_restore_mlo_entry(pAd);
+#endif
+
 #ifdef DFS_SLAVE_SUPPORT
 	if (SLAVE_MODE_EN(pAd)) {
 		for (BssIdx = 0; BssIdx < pAd->ApCfg.BssidNum; BssIdx++) {
@@ -4079,22 +5350,26 @@ VOID dfs_off_cac_end_update(
 	UINT_8 BssIdx = 0;
 	struct wlan_config *cfg = NULL;
 	struct DOT11_H *dot11h_param = NULL;
+	struct _CHANNEL_CTRL *pChCtrl = NULL;
+	struct Ch_Op_Info *pChOpInfo = NULL;
 
 	dot11h_param = &pAd->Dot11_H;
 
 	if ((pDfsParam->bDedicatedZeroWaitSupport == FALSE
 	|| hc_get_hw_band_idx(pAd) != pDfsParam->ZeroWaitBandidx) && pDfsParam->bOcacEnable == 0) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "ZeroWaitDefault is not enabled\n");
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+			"ZeroWaitDefault is not enabled\n");
 		goto err;
 	}
 
 	if (!pDfsParam->bOutBandAvailable) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, " OutBand is not available\n");
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+			"OutBand is not available\n");
 		goto err;
 	}
 
 	if (dfs_ch_in_nop_status(pAd, pDfsParam->OutBandCh)) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 		"Check the NOP times of outband ch(%d), avoid unavailable ch changed to inband\n",
 		pDfsParam->OutBandCh);
 		goto err;
@@ -4125,14 +5400,33 @@ VOID dfs_off_cac_end_update(
 		goto err;
 	}
 #endif
+	if (pAd->hdev_ctrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+			"pAd->hdev_ctrl is NULL\n");
+		goto err;
+	}
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	pChOpInfo = hc_get_ch_op_info(pAd->hdev_ctrl);
+
+	if (pChCtrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+			"pChCtrl is NULL\n");
+		goto err;
+	}
+	if (pChOpInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+				 "pChOpInfo is NULL\n");
+		goto err;
+	}
+
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN, "zero-wait CAC end, ch_stat %d\n", *ch_stat);
 
 	if (*ch_stat == DFS_INB_DFS_OUTB_CH_CAC &&
 		pDfsParam->SetOutBandChStat == OUTB_SET_CH_CAC) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 				"The set channel has completed CAC by outband\n");
-		*ch_stat = DFS_OUTB_CH_CAC;
-		pDfsParam->SetOutBandChStat = OUTB_SET_CH_DEFAULT;
+		UPDATE_INB_CH_STAT(ch_stat, DFS_OUTB_CH_CAC);
+		UPDATE_OUTB_CH_STAT(&pDfsParam->SetOutBandChStat, OUTB_SET_CH_DEFAULT);
 	}
 
 	switch (*ch_stat) {
@@ -4145,7 +5439,7 @@ VOID dfs_off_cac_end_update(
 					pDfsParam->OutBandCh, BandIdx);
 
 		/* Assign DFS outband Channel to inband Channel */
-		*ch_stat = DFS_INB_CH_SWITCH_CH;
+		UPDATE_INB_CH_STAT(ch_stat, DFS_INB_CH_SWITCH_CH);
 
 		for (BssIdx = 0; BssIdx < pAd->ApCfg.BssidNum; BssIdx++) {
 			wdev = &pAd->ApCfg.MBSSID[BssIdx].wdev;
@@ -4162,7 +5456,7 @@ VOID dfs_off_cac_end_update(
 		}
 
 		if (!DfsDedicatedInBandSetChannel(pAd, pDfsParam->OutBandCh, pDfsParam->OutBandBw, FALSE, RDD_DEDICATED_IDX)) {
-			*ch_stat = DFS_OUTB_CH_CAC;
+			UPDATE_INB_CH_STAT(ch_stat, DFS_OUTB_CH_CAC);
 			DfsOutBandCacReset(pAd);
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 				"DfsDedicatedInBandSetChannel fail!! reset ch_stat to %d\n",
@@ -4177,10 +5471,21 @@ VOID dfs_off_cac_end_update(
 		RddIdx = (BandIdx == BAND1) ? RDD_INBAND_IDX_1 : RDD_INBAND_IDX_2;
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "Zero-wait CAC ch %d is available, bandidx %d\n",
 					pDfsParam->OutBandCh, BandIdx);
-		*ch_stat = DFS_INB_DFS_OUTB_CH_CAC_DONE;
+		UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC_DONE);
 
 		if (pAd->CommonCfg.DfsParameter.CACMemoEn
 			&& pAd->CommonCfg.DfsParameter.bPreCacEn) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+				"zw dfs complete, pre cac start.\n");
+			if (pChOpInfo->target_bw != pDfsParam->band_bw
+			&& pChOpInfo->target_ch != pDfsParam->band_ch) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+				"target_ch:%d target_bw:%d not match band_ch:%d band_bw:%d\n",
+				pChOpInfo->target_ch,
+				pChOpInfo->target_bw,
+				pDfsParam->band_ch,
+				pDfsParam->band_bw);
+			}
 			BandIdx = hc_get_hw_band_idx(pAd);
 			for (BssIdx = 0; BssIdx < pAd->ApCfg.BssidNum; BssIdx++) {
 				wdev = &pAd->ApCfg.MBSSID[BssIdx].wdev;
@@ -4381,6 +5686,7 @@ NTSTATUS DfsSwitchChAfterRadarDetected(
 		wdev = &pAd->StaCfg[StaIdx].wdev;
 	}
 #endif /* DFS_SLAVE_SUPPORT */
+
 	rtmp_set_channel(pAd, wdev, NextCh);
 	/*if no need CSA, just release ChannelOpCharge here*/
 	if (pAd->ApCfg.set_ch_async_flag == FALSE)
@@ -4482,7 +5788,7 @@ VOID DfsCacNormalStart(
 #ifdef DFS_ADJ_BW_ZERO_WAIT
 	if (IS_ADJ_BW_ZERO_WAIT_TX80RX160(pAd->CommonCfg.DfsParameter.BW160ZeroWaitState))
 	{
-		pDot11h->ChannelMode = CHAN_NORMAL_MODE;
+		UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NORMAL_MODE);
 		CompareMode = CHAN_NORMAL_MODE;
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 			"[RDM] TX80/RX160 mode, CAC %d seconds start.\n",
@@ -4491,38 +5797,76 @@ VOID DfsCacNormalStart(
 #endif
 
 	if ((pDot11h->ChannelMode == CHAN_SILENCE_MODE) && (CompareMode == CHAN_SILENCE_MODE)) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 			"[RDM] CAC %d seconds start . Disable MAC TX\n", pDot11h->cac_time);
 		mtRddControl(pAd, CAC_START, RddIdx, 0, 0);
+
+#ifdef MT_DFS2_SUPPORT
+		if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+			/* Reset the PpBitmap for inband ch */
+			UINT_16 PpBitmap = 0;
+			UINT_32 RddIdxPpBitmapInfo = 0;
+
+			PpBitmap = DfsGetPpBitmapByChannelBw(pAd, pDfsParam->band_ch, pDfsParam->band_bw);
+
+			RddIdxPpBitmapInfo |= PpBitmap & 0xffff;
+			RddIdxPpBitmapInfo |= (RddIdx & 0xff) << 16;
+			RTEnqueueInternalCmd(pAd, CMDTHRED_DFS_APPLY_PP_CSA, &RddIdxPpBitmapInfo, sizeof(UINT_32));
+		}
+#endif /* MT_DFS2_SUPPORT */
 	} else if ((pDot11h->ChannelMode == CHAN_NORMAL_MODE) && (CompareMode == CHAN_NORMAL_MODE)) {
-		if (pDot11h->RDCount == 0) {
+		/* Tolerate 2 seconds CAC count */
+		if (pDot11h->RDCount <= 2) {
 			if (RadarChannelCheck(pAd, wdev->channel))
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 					"[RDM] Normal start. Enable MAC TX\n");
+			pDot11h->RDCount = 0;
 
 			mtRddControl(pAd, NORMAL_START, RddIdx, 0, 0);
+
+#ifdef MT_DFS2_SUPPORT
+			if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+				UINT_32 RddIdxPpBitmapInfo = 0;
+
+				if (!RadarChannelCheck(pAd, wdev->channel)) {
+					/* Reset the PpBitmap for inband non-DFS ch */
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+								"[RDM] Reset PpBitmap: 0x0 for non-DFS ch\n");
+
+					RddIdxPpBitmapInfo |= 0x0 & 0xffff;
+					RddIdxPpBitmapInfo |= (RddIdx & 0xff) << 16;
+					RTEnqueueInternalCmd(pAd, CMDTHRED_DFS_APPLY_PP_CSA, &RddIdxPpBitmapInfo, sizeof(UINT_32));
+				} else if (pDfsParam->bPpBitmapValid == TRUE) {
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+								"[RDM] Normal start -> PpBitmapValid: %d, PpBitmap: 0x%x\n", pDfsParam->bPpBitmapValid, pDfsParam->PpBitmap);
+
+					RddIdxPpBitmapInfo |= pDfsParam->PpBitmap & 0xffff;
+					RddIdxPpBitmapInfo |= (RddIdx & 0xff) << 16;
+					RTEnqueueInternalCmd(pAd, CMDTHRED_DFS_APPLY_PP_CSA, &RddIdxPpBitmapInfo, sizeof(UINT_32));
+
+					pDfsParam->bPpBitmapValid = FALSE;
+				}
+			}
+#endif /* MT_DFS2_SUPPORT */
 		}
 #ifdef DFS_ADJ_BW_ZERO_WAIT
 		else if (IS_ADJ_BW_ZERO_WAIT_TX80RX160(pAd->CommonCfg.DfsParameter.BW160ZeroWaitState)) {
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
-				"[RDM]  TX80/RX160 mode Normal start. Enable MAC TX\n");
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+				"[RDM] TX80/RX160 mode Normal start. Enable MAC TX\n");
 			mtRddControl(pAd, NORMAL_START, RddIdx, 0, 0);
 		} else if (IS_ADJ_BW_ZERO_WAIT_CAC_DONE(pAd->CommonCfg.DfsParameter.BW160ZeroWaitState)) {
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
-				"[RDM]  Clear CAC Count\n");
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+				"[RDM] Clear CAC Count\n");
 			pDot11h->RDCount = 0;
 		}
 #endif
 		else {
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 						"[RDM] End CAC. Enable MAC TX\n");
 #ifdef CONFIG_MAP_SUPPORT
 			if (IS_MAP_ENABLE(pAd) || IS_MAP_TURNKEY_ENABLE(pAd)) {
-
 				if (wdev->map_radar_detect == 0)
 					wapp_send_ch_change_rsp(pAd, wdev, wdev->channel);
-
-				wapp_send_cac_stop(pAd, RtmpOsGetNetIfIndex(wdev->if_dev), wdev->channel, TRUE);
 			}
 #endif
 			MlmeEnqueue(pAd, DFS_STATE_MACHINE, DFS_CAC_END, 0, NULL, HcGetBandByWdev(wdev));
@@ -4548,7 +5892,6 @@ VOID DfsAdjBwCacDone(
 	UCHAR BandIdx = hc_get_hw_band_idx(pAd);
 	UCHAR new_ch = 0;
 	UCHAR new_bw = 0;
-	UCHAR new_vhtbw = 0;
 	UINT_8 BssIdx = 0;
 
 	pDot11h = &pAd->Dot11_H;
@@ -4573,22 +5916,17 @@ VOID DfsAdjBwCacDone(
 		if (pDfsParam->BW160ZeroWaitState == DFS_BW80_TX80RX160) {
 			pDfsParam->BW160ZeroWaitState = DFS_BW80_TX80RX80;
 			new_bw = BW_80;
-			new_vhtbw = VHT_BW_80;
 		} else if (pDfsParam->BW160ZeroWaitState == DFS_BW160_TX80RX160) {
 			pDfsParam->BW160ZeroWaitState = DFS_BW160_TX160RX160;
 			new_bw = BW_160;
-			new_vhtbw = VHT_BW_160;
 		} else if (pDfsParam->BW160ZeroWaitState == DFS_BW160_TX0RX0) {
 			pDfsParam->BW160ZeroWaitState = DFS_BW160_TX80RX160;
 			new_bw = BW_80;
-			new_vhtbw = VHT_BW_80;
 		} else if (pDfsParam->BW160ZeroWaitState == DFS_BW80_TX0RX0) {
 			pDfsParam->BW160ZeroWaitState = DFS_BW80_TX80RX160;
 			new_bw = BW_80;
-			new_vhtbw = VHT_BW_80;
 		} else {
 			new_bw = pDfsParam->band_bw;
-			new_vhtbw = (pDfsParam->band_bw == BW_20) ? VHT_BW_2040 : pDfsParam->band_bw-1;
 		}
 
 		/*To handle Radar event, need TakeChannelOpCharge first*/
@@ -4615,7 +5953,6 @@ VOID DfsAdjBwCacDone(
 
 		DfsAdjustOpBwSetting(pAd, wdev, pDfsParam->band_bw, new_bw);
 		pDfsParam->band_bw = new_bw;
-		wlan_config_set_vht_bw(wdev, new_vhtbw);
 		pDfsParam->band_ch = new_ch;
 		perform_channel_change(pAd, wdev, new_ch);
 
@@ -4693,12 +6030,12 @@ VOID DfsBuildChannelList(
 	}
 
 	if (WMODE_CAP_6G(wdev->PhyMode)) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "[%s]: wdev is 6G\n", __func__);
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN, "[%s]: wdev is 6G\n", __func__);
 		return;
 	}
 
 	if (!WMODE_CAP_5G(wdev->PhyMode)) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "[RDM]: wdev is not 5G.\n");
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN, "[RDM]: wdev is not 5G.\n");
 		return;
 	}
 
@@ -4746,7 +6083,14 @@ VOID DfsBuildChannelList(
 					pChCtrl->ChList[i].NOPSaveForClear = pNopList->DfsChList[j].NOPSaveForClear;
 					pChCtrl->ChList[i].SupportBwBitMap = pNopList->DfsChList[j].SupportBwBitMap;
 					pChCtrl->ChList[i].IsOutBandCacDone = pNopList->DfsChList[j].IsOutBandCacDone;
-					pChCtrl->ChList[i].Priority = pNopList->DfsChList[j].Priority;
+#ifdef MT_DFS2_SUPPORT
+					if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+						pChCtrl->ChList[i].Sub20PPBitmap.Bw80BitmapValid = pNopList->DfsChList[j].Sub20PPBitmap.Bw80BitmapValid;
+						pChCtrl->ChList[i].Sub20PPBitmap.Bw80Bitmap = pNopList->DfsChList[j].Sub20PPBitmap.Bw80Bitmap;
+						pChCtrl->ChList[i].Sub20PPBitmap.Bw160BitmapValid = pNopList->DfsChList[j].Sub20PPBitmap.Bw160BitmapValid;
+						pChCtrl->ChList[i].Sub20PPBitmap.Bw160Bitmap = pNopList->DfsChList[j].Sub20PPBitmap.Bw160Bitmap;
+					}
+#endif /* MT_DFS2_SUPPORT */
 				}
 			}
 		}
@@ -4760,6 +6104,266 @@ VOID DfsBuildChannelList(
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "Done\n");
 	pDfsParam->NeedSetNewChList = DFS_SET_NEWCH_DISABLED;
 }
+
+#ifdef MT_DFS2_SUPPORT
+static VOID DfsSetPPBitmapByChannelBw(
+	IN PRTMP_ADAPTER pAd,
+	IN UINT_8 target_ch,
+	IN UINT_8 target_bw,
+	IN UINT_64 bitmap)
+{
+	UINT_8 ch_idx;
+	UCHAR vht_bw;
+	PCHANNEL_CTRL pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	struct SUB20_PP_BITMAP_INFO *pBitmapInfo = NULL;
+
+	switch (target_bw) {
+	case BW_80:
+		for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+			pBitmapInfo = &pChCtrl->ChList[ch_idx].Sub20PPBitmap;
+			if (vht_cent_ch_freq(pChCtrl->ChList[ch_idx].Channel, VHT_BW_80, CMD_CH_BAND_5G) ==
+				vht_cent_ch_freq(target_ch, VHT_BW_80, CMD_CH_BAND_5G)) {
+				pBitmapInfo->Bw80Bitmap = bitmap;
+
+				if (pBitmapInfo->Bw80Bitmap == 0x0 ||
+					!isValidDfsPpBitmap(target_ch, target_bw, bitmap, TRUE)) {
+					pBitmapInfo->Bw80BitmapValid = FALSE;
+					pBitmapInfo->Bw80Bitmap = 0x0;
+				}
+			}
+		}
+		break;
+	case BW_160:
+		vht_bw = VHT_BW_160;
+
+		if (IS_CH_BETWEEN(target_ch, 132, 144)) {
+			/* vht not support 132~140 bw160 */
+			vht_bw = VHT_BW_80;
+		}
+
+		for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+			pBitmapInfo = &pChCtrl->ChList[ch_idx].Sub20PPBitmap;
+			if (vht_cent_ch_freq(pChCtrl->ChList[ch_idx].Channel, vht_bw, CMD_CH_BAND_5G) ==
+				vht_cent_ch_freq(target_ch, vht_bw, CMD_CH_BAND_5G)) {
+				pBitmapInfo->Bw160Bitmap = bitmap;
+				if (pBitmapInfo->Bw160Bitmap == 0x0 ||
+					!isValidDfsPpBitmap(target_ch, target_bw, bitmap, TRUE)) {
+					pBitmapInfo->Bw160BitmapValid = FALSE;
+					pBitmapInfo->Bw160Bitmap = 0x0;
+				}
+			}
+		}
+		break;
+
+	default:
+		break;
+	}
+}
+
+static UINT_16 DfsCheckPpBitmapByChIdxBw(
+	UCHAR CheckChIdx, UCHAR Bw, IN PRTMP_ADAPTER pAd)
+{
+	UCHAR *pBwxxGroupIdx = NULL;
+	UCHAR i, j;
+	UCHAR GroupNum = 4, BwxxPrimNum = 4;
+	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
+	PCHANNEL_CTRL pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	UINT_16 PrimChNopBitmap = 0;
+
+	if (Bw == BW_20)
+		return TRUE;
+	else if (Bw == BW_40) {
+		pBwxxGroupIdx = &pDfsParam->dfs_ch_grp.Bw40GroupIdx[0][0];
+		GroupNum = DFS_BW40_GROUP_NUM;
+		BwxxPrimNum = DFS_BW40_PRIMCH_NUM;
+	} else if (Bw == BW_80) {
+		pBwxxGroupIdx = &pDfsParam->dfs_ch_grp.Bw80GroupIdx[0][0];
+		GroupNum = DFS_BW80_GROUP_NUM;
+		BwxxPrimNum = DFS_BW80_PRIMCH_NUM;
+	} else if (Bw == BW_160) {
+		pBwxxGroupIdx = &pDfsParam->dfs_ch_grp.Bw160GroupIdx[0][0];
+		GroupNum = DFS_BW160_GROUP_NUM;
+		BwxxPrimNum = DFS_BW160_PRIMCH_NUM;
+	} else
+		return FALSE;
+
+	for (i = 0; i < (GroupNum * BwxxPrimNum); i++) {
+		if (*pBwxxGroupIdx == CheckChIdx)
+			break;
+
+		pBwxxGroupIdx++;
+	}
+
+	if (i >= (GroupNum * BwxxPrimNum))
+		return FALSE;
+
+	j = i%BwxxPrimNum;
+	i = i/BwxxPrimNum;
+
+	pBwxxGroupIdx = pBwxxGroupIdx - j;
+
+	for (j = 0; j < BwxxPrimNum; j++) {
+		if (pChCtrl->ChList[*pBwxxGroupIdx].NonOccupancy != 0)
+			PrimChNopBitmap |= (1 << j);
+
+		if ((pChCtrl->ChList[*pBwxxGroupIdx].NonOccupancy == 0)
+		 && (pChCtrl->ChList[*pBwxxGroupIdx].NOPClrCnt != 0)
+		 && (pChCtrl->ChList[*pBwxxGroupIdx].NOPSetByBw <= Bw)
+		 )
+			PrimChNopBitmap |= (1 << j);
+
+		pBwxxGroupIdx++;
+	}
+
+	return PrimChNopBitmap;
+}
+
+static BOOLEAN IsPrimChAndPpBitmapOverlap(IN PRTMP_ADAPTER pAd, IN UINT_8 Bw, IN UINT_8 PrimChannel, IN UINT_16 PpBitmap)
+{
+	UINT_8 primChOffset = 0;
+	UINT_8 CenterChannel = 0;
+	UINT_16 PrimChMap = 0;
+
+	switch (Bw) {
+	case BW_80:
+		CenterChannel = vht_cent_ch_freq(PrimChannel, VHT_BW_80, CMD_CH_BAND_5G);
+	    primChOffset = (UINT_8)((PrimChannel - CenterChannel + 6) >> 2);
+		PrimChMap = (UINT_16)(1 << primChOffset);
+		break;
+
+	case BW_160:
+		CenterChannel = vht_cent_ch_freq(PrimChannel, VHT_BW_160, CMD_CH_BAND_5G);
+	    primChOffset = (UINT_8)((PrimChannel - CenterChannel + 14) >> 2);
+		PrimChMap = (UINT_16)(1 << primChOffset);
+		break;
+
+	default:
+		break;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+		"CenterChannel: %d, primChOffset: %d. PrimChMap: 0x%x, PpBitmap: 0x%x, isOverlap: %s\n",
+			CenterChannel, primChOffset, PrimChMap, PpBitmap,
+			(PrimChMap & PpBitmap) ? "TRUE" : "FALSE");
+
+	return (PrimChMap & PpBitmap) ? TRUE : FALSE;
+}
+
+static BOOLEAN DfsSetPPBitmapGetValidity(
+	IN PRTMP_ADAPTER pAd,
+	IN UINT_8 target_ch,
+	IN UINT_8 target_bw,
+	IN UINT_64 bitmap,
+	OUT BOOLEAN *is_new_bitmap)
+{
+	UINT_8 ch_idx;
+	UCHAR vht_bw;
+	PCHANNEL_CTRL pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	struct SUB20_PP_BITMAP_INFO *pBitmapInfo = NULL;
+	BOOLEAN validPpBitmap = TRUE;
+	UCHAR BandIdx = hc_get_hw_band_idx(pAd);
+	BOOLEAN isValidPpBitmapRecord = FALSE;
+
+	*is_new_bitmap = FALSE;
+
+	switch (target_bw) {
+	case BW_80:
+		for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+			pBitmapInfo = &pChCtrl->ChList[ch_idx].Sub20PPBitmap;
+			if (vht_cent_ch_freq(pChCtrl->ChList[ch_idx].Channel, VHT_BW_80, CMD_CH_BAND_5G) ==
+				vht_cent_ch_freq(target_ch, VHT_BW_80, CMD_CH_BAND_5G)) {
+				if (pBitmapInfo->Bw80BitmapValid == TRUE) {
+					if ((pBitmapInfo->Bw80Bitmap | bitmap) != pBitmapInfo->Bw80Bitmap)
+						*is_new_bitmap = TRUE;
+
+					pBitmapInfo->Bw80Bitmap |= bitmap;
+
+					/* Invalid PpBitmap */
+					if (isValidPpBitmapRecord == FALSE &&
+						(isValidDfsPpBitmap(target_ch, target_bw, pBitmapInfo->Bw80Bitmap, FALSE) == FALSE)) {
+						pBitmapInfo->Bw80BitmapValid = FALSE;
+						pBitmapInfo->Bw80Bitmap = 0x0;
+						validPpBitmap = FALSE;
+						continue;
+					} else
+						isValidPpBitmapRecord = TRUE;
+				} else {
+					/* Invalid PpBitmap */
+					if (isValidPpBitmapRecord == FALSE &&
+						(isValidDfsPpBitmap(target_ch, target_bw, bitmap, FALSE) == FALSE)) {
+						validPpBitmap = FALSE;
+						break;
+					}
+
+					isValidPpBitmapRecord = TRUE;
+					pBitmapInfo->Bw80BitmapValid = TRUE;
+					pBitmapInfo->Bw80Bitmap = bitmap;
+					*is_new_bitmap = TRUE;
+				}
+
+				if (validPpBitmap &&
+					IsPrimChAndPpBitmapOverlap(pAd, target_bw, pChCtrl->ChList[ch_idx].Channel, pBitmapInfo->Bw80Bitmap))
+					/* Set sub-ch(BW_20) NOP */
+					DfsSetNonOccupancy(pAd, BandIdx, pChCtrl->ChList[ch_idx].Channel, BW_20, TRUE, CHAN_NON_OCCUPANCY);
+			}
+		}
+		break;
+	case BW_160:
+		vht_bw = VHT_BW_160;
+
+		if (IS_CH_BETWEEN(target_ch, 132, 144)) {
+			/* vht not support 132~140 bw160 */
+			vht_bw = VHT_BW_80;
+		}
+
+		for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+			pBitmapInfo = &pChCtrl->ChList[ch_idx].Sub20PPBitmap;
+			if (vht_cent_ch_freq(pChCtrl->ChList[ch_idx].Channel, vht_bw, CMD_CH_BAND_5G) ==
+				vht_cent_ch_freq(target_ch, vht_bw, CMD_CH_BAND_5G)) {
+				if (pBitmapInfo->Bw160BitmapValid == TRUE) {
+					if ((pBitmapInfo->Bw160Bitmap | bitmap) != pBitmapInfo->Bw160Bitmap)
+						*is_new_bitmap = TRUE;
+
+					pBitmapInfo->Bw160Bitmap |= bitmap;
+
+					/* Invalid PpBitmap */
+					if (isValidPpBitmapRecord == FALSE &&
+						(isValidDfsPpBitmap(target_ch, target_bw, pBitmapInfo->Bw160Bitmap, FALSE) == FALSE)) {
+						pBitmapInfo->Bw160BitmapValid = FALSE;
+						pBitmapInfo->Bw160Bitmap = 0x0;
+						validPpBitmap = FALSE;
+						continue;
+					} else
+						isValidPpBitmapRecord = TRUE;
+				} else {
+					/* Invalid PpBitmap */
+					if (isValidPpBitmapRecord == FALSE &&
+						(isValidDfsPpBitmap(target_ch, target_bw, bitmap, FALSE) == FALSE)) {
+						validPpBitmap = FALSE;
+						break;
+					}
+
+					isValidPpBitmapRecord = TRUE;
+					pBitmapInfo->Bw160BitmapValid = TRUE;
+					pBitmapInfo->Bw160Bitmap = bitmap;
+					*is_new_bitmap = TRUE;
+				}
+
+				if (validPpBitmap &&
+					IsPrimChAndPpBitmapOverlap(pAd, target_bw, pChCtrl->ChList[ch_idx].Channel, pBitmapInfo->Bw160Bitmap))
+					/* Set sub-ch(BW_20) NOP */
+					DfsSetNonOccupancy(pAd, BandIdx, pChCtrl->ChList[ch_idx].Channel, BW_20, TRUE, CHAN_NON_OCCUPANCY);
+			}
+		}
+		break;
+
+	default:
+		break;
+	}
+
+	return validPpBitmap;
+}
+#endif /* MT_DFS2_SUPPORT */
 
 VOID DfsBuildChannelGroupByBw(
 	IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev)
@@ -4776,6 +6380,10 @@ VOID DfsBuildChannelGroupByBw(
 	UINT_8 PreviousBW80CentCh = 0xff;
 	UINT_8 PreviousBW160CentCh = 0xff;
 	CHANNEL_CTRL *pChCtrl = NULL;
+#ifdef MT_DFS2_SUPPORT
+	UINT_16 PrimChBw80NopBitmap = 0;
+	UINT_16 PrimChBw160NopBitmap = 0;
+#endif /* MT_DFS2_SUPPORT */
 
 	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 
@@ -4800,9 +6408,17 @@ VOID DfsBuildChannelGroupByBw(
 		if (!ByPassChannelByBw(pChCtrl->ChList[ch_idx].Channel, BW_80, pChCtrl)) {
 			if (DfsPrimToCent(pChCtrl->ChList[ch_idx].Channel, BW_80) != PreviousBW80CentCh) {
 				BW80GroupMemberCnt = 0;
+#ifdef MT_DFS2_SUPPORT
+				PrimChBw80NopBitmap = DfsCheckPpBitmapByChIdxBw(ch_idx, BW_80, pAd);
+#endif /* MT_DFS2_SUPPORT */
 				if ((++BW80GroupIdx < DFS_BW80_GROUP_NUM) && (BW80GroupMemberCnt < DFS_BW80_PRIMCH_NUM)
-					&& (BW80GroupIdx >= 0))
+					&& (BW80GroupIdx >= 0)) {
 					pDfsParam->dfs_ch_grp.Bw80GroupIdx[BW80GroupIdx][BW80GroupMemberCnt] = ch_idx;
+#ifdef MT_DFS2_SUPPORT
+					if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE)
+						DfsSetPPBitmapByChannelBw(pAd, pChCtrl->ChList[ch_idx].Channel, BW_80, PrimChBw80NopBitmap);
+#endif /* MT_DFS2_SUPPORT */
+				}
 			} else {
 				if ((BW80GroupIdx >= 0) && (BW80GroupIdx < DFS_BW80_GROUP_NUM)
 				 && (++BW80GroupMemberCnt < DFS_BW80_PRIMCH_NUM))
@@ -4814,9 +6430,16 @@ VOID DfsBuildChannelGroupByBw(
 		if (!ByPassChannelByBw(pChCtrl->ChList[ch_idx].Channel, BW_160, pChCtrl)) {
 			if (DfsPrimToCent(pChCtrl->ChList[ch_idx].Channel, BW_160) != PreviousBW160CentCh) {
 				BW160GroupMemberCnt = 0;
+#ifdef MT_DFS2_SUPPORT
+				PrimChBw160NopBitmap = DfsCheckPpBitmapByChIdxBw(ch_idx, BW_160, pAd);
+#endif /* MT_DFS2_SUPPORT */
 				if ((++BW160GroupIdx < DFS_BW160_GROUP_NUM) && (BW160GroupMemberCnt < DFS_BW160_PRIMCH_NUM)
-					&& (BW160GroupIdx >= 0))
+					&& (BW160GroupIdx >= 0)) {
 					pDfsParam->dfs_ch_grp.Bw160GroupIdx[BW160GroupIdx][BW160GroupMemberCnt] = ch_idx;
+#ifdef MT_DFS2_SUPPORT
+					DfsSetPPBitmapByChannelBw(pAd, pChCtrl->ChList[ch_idx].Channel, BW_160, PrimChBw160NopBitmap);
+#endif /* MT_DFS2_SUPPORT */
+				}
 			} else {
 				if ((BW160GroupIdx >= 0) && (BW160GroupIdx < DFS_BW160_GROUP_NUM)
 				 && (++BW160GroupMemberCnt < DFS_BW160_PRIMCH_NUM))
@@ -4837,6 +6460,7 @@ BOOLEAN DfsCheckBwGroupAllAvailable(
 	UCHAR GroupNum = 4, BwxxPrimNum = 4;
 	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
 	PCHANNEL_CTRL pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	UINT_16 PrimChNopBitmap = 0;
 
 	if (Bw == BW_20)
 		return TRUE;
@@ -4872,14 +6496,23 @@ BOOLEAN DfsCheckBwGroupAllAvailable(
 
 	for (j = 0; j < BwxxPrimNum; j++) {
 		if (pChCtrl->ChList[*pBwxxGroupIdx].NonOccupancy != 0)
-			return FALSE;
+			PrimChNopBitmap |= (1 << j);
+
 		if ((pChCtrl->ChList[*pBwxxGroupIdx].NonOccupancy == 0)
 		 && (pChCtrl->ChList[*pBwxxGroupIdx].NOPClrCnt != 0)
 		 && (pChCtrl->ChList[*pBwxxGroupIdx].NOPSetByBw <= Bw)
 		 )
-			return FALSE;
+			PrimChNopBitmap |= (1 << j);
 
 		pBwxxGroupIdx++;
+	}
+
+	if (PrimChNopBitmap != 0) {
+#ifdef MT_DFS2_SUPPORT
+		if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE &&
+			!isValidDfsPpBitmap(pChCtrl->ChList[CheckChIdx].Channel, Bw, PrimChNopBitmap, FALSE))
+#endif /* MT_DFS2_SUPPORT */
+			return FALSE;
 	}
 
 	return TRUE;
@@ -5064,7 +6697,7 @@ static VOID RestoreCfgCh(
 #endif
 #if (DFS_ZEROWAIT_DEFAULT_FLOW == 1)
 			if (pDfsParam->bDedicatedZeroWaitSupport && pDfsParam->bDedicatedZeroWaitDefault)
-				*ch_stat = DFS_INB_CH_INIT;
+				UPDATE_INB_CH_STAT(ch_stat, DFS_INB_CH_INIT);
 #endif
 			SetChInfo |= Channel;
 			SetChInfo |= (BssIdx << 8);
@@ -5090,7 +6723,7 @@ static VOID RestoreCfgCh(
 			if (ret == NDIS_STATUS_SUCCESS)
 				RTMP_MLME_HANDLER(pAd);
 			else
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "[RDM]Enqueue DfsRestoreCH cmd fail[%d]\n", band_idx);
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "[RDM] Enqueue DfsRestoreCH cmd fail[%d]\n", band_idx);
 		}
 
 		/*just release ChannelOpCharge before returning*/
@@ -5110,6 +6743,10 @@ VOID DfsNonOccupancyCountDown(/*NonOccupancy --*/
 	struct Chan_Config *pChCfg = NULL;
 	struct wifi_dev *wdev = NULL;
 	BSS_STRUCT *pMbss = NULL;
+#ifdef MT_DFS2_SUPPORT
+	BOOLEAN isSameChRangeAsInBand = FALSE;
+	BOOLEAN ResetPpBitmap = FALSE;
+#endif /* MT_DFS2_SUPPORT */
 
 	band_idx = hc_get_hw_band_idx(pAd);
 	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
@@ -5157,6 +6794,46 @@ VOID DfsNonOccupancyCountDown(/*NonOccupancy --*/
 					if (!Restore)
 						Restore = TRUE;
 				}
+#ifdef MT_DFS2_SUPPORT
+				if (RestoreOri == FALSE &&
+					pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+					UCHAR dfs_bw_to_vht_bw = VHT_BW_2040;
+
+					switch (pDfsParam->band_bw) {
+					case BW_80:
+						dfs_bw_to_vht_bw = VHT_BW_80;
+						break;
+					case BW_160:
+						dfs_bw_to_vht_bw = VHT_BW_160;
+						break;
+					default:
+						break;
+					}
+
+					/* Restore punctured sub-ch */
+					if (vht_cent_ch_freq(pChCtrl->ChList[ch_idx].Channel, dfs_bw_to_vht_bw, CMD_CH_BAND_5G) ==
+						vht_cent_ch_freq(pDfsParam->band_ch, dfs_bw_to_vht_bw, CMD_CH_BAND_5G))
+						isSameChRangeAsInBand = TRUE;
+					else
+						isSameChRangeAsInBand = FALSE;
+
+					if (isSameChRangeAsInBand == TRUE &&
+						pDfsParam->band_bw == BW_160 &&
+						pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid == TRUE) {
+						pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid = FALSE;
+						ResetPpBitmap = TRUE;
+					} else if (isSameChRangeAsInBand == TRUE &&
+							   pDfsParam->band_bw == BW_80 &&
+							   pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid == TRUE) {
+						pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid = FALSE;
+						ResetPpBitmap = TRUE;
+					}
+
+					if (ResetPpBitmap)
+						MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_DEBUG,
+							"Reset PpBitmap for Channel %d.\n", pChCtrl->ChList[ch_idx].Channel);
+				}
+#endif /* MT_DFS2_SUPPORT */
 			}
 
 #ifdef CONFIG_MAP_SUPPORT
@@ -5192,6 +6869,46 @@ VOID DfsNonOccupancyCountDown(/*NonOccupancy --*/
 					if (!Restore)
 						Restore = TRUE;
 				}
+#ifdef MT_DFS2_SUPPORT
+				if (RestoreOri == FALSE &&
+					pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+					UCHAR dfs_bw_to_vht_bw = VHT_BW_2040;
+
+					switch (pDfsParam->band_bw) {
+					case BW_80:
+						dfs_bw_to_vht_bw = VHT_BW_80;
+						break;
+					case BW_160:
+						dfs_bw_to_vht_bw = VHT_BW_160;
+						break;
+					default:
+						break;
+					}
+
+					/* Restore punctured sub-ch */
+					if (vht_cent_ch_freq(pChCtrl->ChList[ch_idx].Channel, dfs_bw_to_vht_bw, CMD_CH_BAND_5G) ==
+						vht_cent_ch_freq(pDfsParam->band_ch, dfs_bw_to_vht_bw, CMD_CH_BAND_5G))
+						isSameChRangeAsInBand = TRUE;
+					else
+						isSameChRangeAsInBand = FALSE;
+
+					if (isSameChRangeAsInBand == TRUE &&
+						pDfsParam->band_bw == BW_160 &&
+						pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid == TRUE) {
+						pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid = FALSE;
+						ResetPpBitmap = TRUE;
+					} else if (isSameChRangeAsInBand == TRUE &&
+							   pDfsParam->band_bw == BW_80 &&
+							   pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid == TRUE) {
+						pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid = FALSE;
+						ResetPpBitmap = TRUE;
+					}
+
+					if (ResetPpBitmap)
+						MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_DEBUG,
+							"Reset PpBitmap for Channel %d.\n", pChCtrl->ChList[ch_idx].Channel);
+				}
+#endif /* MT_DFS2_SUPPORT */
 			}
 #ifdef CONFIG_MAP_SUPPORT
 			if (IS_MAP_TURNKEY_ENABLE(pAd)) {
@@ -5254,15 +6971,33 @@ VOID DfsNonOccupancyCountDown(/*NonOccupancy --*/
 	if (NeedUpDateChInfo) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 				"update channel cap and pre-CAC channel\n");
-#ifdef BACKGROUND_SCAN_SUPPORT
-		dfs_pre_cac_detect_next_channel(pAd, NULL);
-#endif /*BACKGROUND_SCAN_SUPPORT*/
 		hc_set_ChCtrlChListStat(pChCtrl, CH_LIST_STATE_NONE);
 		BuildChannelList(pAd, wdev);
+#ifdef BACKGROUND_SCAN_SUPPORT
+		dfs_pre_cac_detect_next_channel(pAd, wdev);
+#endif /*BACKGROUND_SCAN_SUPPORT*/
+
 	}
 
-	if (Restore)
-		RestoreCfgCh(pAd, RestoreOri);
+#ifdef MT_DFS2_SUPPORT
+	if (RestoreOri == FALSE &&
+		pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE &&
+		ResetPpBitmap == TRUE) {
+		UINT_32 RddIdxPpBitmapInfo = 0;
+
+		ResetPpBitmap = FALSE;
+
+		RddIdxPpBitmapInfo |= 0x0000 & 0xffff;
+		RddIdxPpBitmapInfo |= (band_idx & 0xff) << 16;
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+			"Reset band_idx:%d PpBitmap to 0x00 if NOP of sub-20 finished\n", band_idx);
+
+		RTEnqueueInternalCmd(pAd, CMDTHRED_DFS_APPLY_PP_CSA, &RddIdxPpBitmapInfo, sizeof(UINT_32));
+	} else
+#endif /* MT_DFS2_SUPPORT */
+		if (Restore)
+			RestoreCfgCh(pAd, RestoreOri);
 }
 #endif
 
@@ -5304,9 +7039,9 @@ VOID WrapDfsSetNonOccupancy(/* Set Channel non-occupancy time */
 	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
 	UINT_8 target_ch = 0, target_bw = 0;
 	BOOLEAN target_ch_dfsband = FALSE;
-	UCHAR idx;
+	UCHAR idx = 0;
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 		"[RDM]: Rdd index: %d, Band index: %d\n", rddidx, BandIdx);
 
 	switch (rddidx) {
@@ -5325,7 +7060,7 @@ VOID WrapDfsSetNonOccupancy(/* Set Channel non-occupancy time */
 	|| pDfsParam->bOcacEnable != 0)
 	&& pDfsParam->RadarDetected[RDD_DEDICATED_IDX] == TRUE) {
 		if (pDfsParam->OutBandBw == BW_160 && (pDfsParam->OutBandCh >= 36 && pDfsParam->OutBandCh <= 64)) {
-			target_ch = 58;
+			target_ch = 52;
 			target_bw = BW_80;
 
 			/* For ch36~ch64 BW160 case */
@@ -5343,11 +7078,11 @@ VOID WrapDfsSetNonOccupancy(/* Set Channel non-occupancy time */
 	else if (IS_ADJ_BW_ZERO_WAIT_TX80RX160(pDfsParam->BW160ZeroWaitState))
 	{
 		if (IS_CH_BETWEEN(pDfsParam->band_ch, 36, 64)) {
-			target_ch = 58;
+			target_ch = 52;
 			target_bw = BW_80;
 			target_ch_dfsband = TRUE;
 		} else if (IS_CH_BETWEEN(pDfsParam->band_ch, 100, 128)) {
-			target_ch = 114;
+			target_ch = 100;
 			target_bw = BW_160;
 			target_ch_dfsband = TRUE;
 		}
@@ -5355,7 +7090,7 @@ VOID WrapDfsSetNonOccupancy(/* Set Channel non-occupancy time */
 #endif
 	/* For ch36~ch64 BW160 case, only ch52~ch64 set NOP */
 	else if (pDfsParam->band_bw == BW_160 && (pDfsParam->band_ch >= 36 && pDfsParam->band_ch <= 64)) {
-		target_ch = 58;
+		target_ch = 52;
 		target_bw = BW_80;
 		target_ch_dfsband = TRUE;
 
@@ -5373,9 +7108,8 @@ VOID WrapDfsSetNonOccupancy(/* Set Channel non-occupancy time */
 		"[RDM]: rddidx: %d, target_ch %d, target_bw %d, target_ch_dfsband %d\n",
 		rddidx, target_ch, target_bw, target_ch_dfsband);
 
-	/* Set NOP for channel of band0 and band1 if radar is detected */
-	for (idx = 0; idx < CFG_WIFI_RAM_BAND_NUM; idx++)
-		DfsSetNonOccupancy(pAd, idx, target_ch, target_bw, target_ch_dfsband, CHAN_NON_OCCUPANCY);
+	/* Set NOP for channel if radar is detected */
+	DfsSetNonOccupancy(pAd, idx, target_ch, target_bw, target_ch_dfsband, CHAN_NON_OCCUPANCY);
 }
 
 VOID DfsSetNonOccupancy(/* Set channel non-occupancy time */
@@ -5394,6 +7128,7 @@ VOID DfsSetNonOccupancy(/* Set channel non-occupancy time */
 	UCHAR BssIdx;
 	UCHAR BandIdx = hc_get_hw_band_idx(pAd);
 	UCHAR vht_bw;
+	UCHAR reg_cap_bw;
 
 	for (BssIdx = 0; BssIdx < pAd->ApCfg.BssidNum; BssIdx++) {
 		pMbss = &pAd->ApCfg.MBSSID[BssIdx];
@@ -5413,6 +7148,16 @@ VOID DfsSetNonOccupancy(/* Set channel non-occupancy time */
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
 				 "wdev NULL!");
 		return;
+	}
+
+	reg_cap_bw = get_channel_bw_cap(wdev, target_ch);
+	if (target_bw > reg_cap_bw) {
+		if (!(target_bw == BW_8080 && (reg_cap_bw == BW_80 || reg_cap_bw == BW_160))) {
+			/*bw capability check of target_ch*/
+			target_bw = reg_cap_bw;
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+				"target_bw is reconfigured to be %d\n", reg_cap_bw);
+		}
 	}
 
 	switch (target_bw) {
@@ -5623,7 +7368,7 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 	}
 #endif /* DFS_SDB_SUPPORT */
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 		"[RDM]:  ucRddIdx: %d\n", ucRddIdx);
 
 	BandIdx = hc_get_hw_band_idx(pAd);
@@ -5634,7 +7379,7 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 	case RDD_INBAND_IDX_1:
 	case RDD_INBAND_IDX_2:
 		dot11h_param = &pAd->Dot11_H;
-		pDfsParam->Dot11_H.ChannelMode = dot11h_param->ChannelMode;
+		UPDATE_CH_MODE(&pDfsParam->Dot11_H.ChannelMode, dot11h_param->ChannelMode);
 		break;
 
 #if (RDD_2_SUPPORTED == 1)
@@ -5651,8 +7396,8 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 	/* To handle no available channel in inband case */
 	if (((ucRddIdx == RDD_INBAND_IDX_1) || (ucRddIdx == RDD_INBAND_IDX_2)) &&
 		dot11h_param->ChannelMode == CHAN_NOP_MODE) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
-		"Ignore inband radar event when no available ch at inband\n");
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+			"Ignore inband radar event when no available ch at inband\n");
 		RTEnqueueInternalCmd(pAd, CMDTHREAD_DROP_RADAR_EVENT, &BandIdx, sizeof(UCHAR));
 		return;
 	}
@@ -5666,8 +7411,110 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 #else
 		RTEnqueueInternalCmd(pAd, CMDTHREAD_DROP_RADAR_EVENT, &BandIdx, sizeof(UCHAR));
 #endif
+
+#ifdef MT_DFS2_SUPPORT
+		if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE)
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+						"out_dfs_pp_stat: %d, out_radar_pp_bitmap: 0x%x\n",
+							uni_g_radar_info[ucRddIdx].out_dfs_pp_stat,
+							uni_g_radar_info[ucRddIdx].out_radar_pp_bitmap);
+#endif /* MT_DFS2_SUPPORT */
+
 		return;
 	}
+
+#ifdef MT_DFS2_SUPPORT
+	/* To handle PP case */
+	if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE &&
+		uni_g_radar_info[ucRddIdx].out_dfs_pp_stat != DFS_PP_UNAVAILABLE_PP_BITMAP) {
+		P_UNI_EVENT_RDD_SEND_PULSE_T prRadarReport = &uni_g_radar_info[ucRddIdx];
+		UINT_16 RadarPpBitmap = prRadarReport->out_radar_pp_bitmap;
+		BOOLEAN bInbandPPOnly = FALSE;
+		BOOLEAN bOutbandPPBitmapValid = FALSE;
+		UINT_32 RddIdxPpBitmapInfo = 0;
+		BOOLEAN bIsNewPpBitmap = FALSE;
+
+		if (uni_g_radar_info[ucRddIdx].out_dfs_pp_stat == DFS_PP_UNCHEKCK_DEDICATED_PP_BITMAP &&
+			pDfsParam->OutBandBw == BW_160 && IS_CH_BETWEEN(pDfsParam->OutBandCh, 36, 64)) {
+			/* PpBitmap offset 4 bit for below situation
+			 * DRV - DedicatedRX: Center Ch:50, BW160MHz
+			 * FW - DedicatedRX: Center Ch:52, BW80MHz
+			 *		(does not overlap with the inband
+			 *		 to avoid causing dedicatedRX False Alarm)
+			 * So need to offset 4bits for radar PpBitmap from FW
+			 */
+			if (RadarPpBitmap < 0x10) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+				"OutBandCh: %d, OutBandBw: %d, offset the RadarPpBitmap: (0x%x << 4)\n",
+					pDfsParam->OutBandCh, pDfsParam->OutBandBw, RadarPpBitmap);
+				RadarPpBitmap = RadarPpBitmap << 4;
+			}
+		}
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+		"RadarPpBitmap: 0x%x, out_dfs_pp_stat: %d\n", RadarPpBitmap, uni_g_radar_info[ucRddIdx].out_dfs_pp_stat);
+
+		/* Maintain PP bitmap info */
+		if (ucRddIdx == RDD_DEDICATED_IDX) {
+			/* For outbnad
+			 * Check current PpBitmap | new PpBitmap is valid or not */
+			bOutbandPPBitmapValid = DfsSetPPBitmapGetValidity(pAd, pDfsParam->OutBandCh, pDfsParam->OutBandBw, RadarPpBitmap, &bIsNewPpBitmap);
+
+			if (bOutbandPPBitmapValid == FALSE)
+				uni_g_radar_info[ucRddIdx].out_dfs_pp_stat = DFS_PP_UNAVAILABLE_PP_BITMAP;
+		} else
+			DfsSetPPBitmapGetValidity(pAd, pDfsParam->band_ch, pDfsParam->band_bw, RadarPpBitmap, &bIsNewPpBitmap);
+
+		/* Inband radar hit event need to judge available PpBitmap with available channels
+		 * Outband radar hit event just records the available PpBitmap
+		 */
+		if (ucRddIdx != RDD_DEDICATED_IDX) {
+			struct NUM_CH_EACH_BW PerBwAvailableChCount = {0};
+
+			DfsUpdateAvailableBwCount(pAd, &PerBwAvailableChCount);
+
+			if (pDfsParam->band_bw <= BW_40)
+				bInbandPPOnly = FALSE;
+			else if (pDfsParam->band_bw == BW_80 || pDfsParam->band_bw == BW_160) {
+				if (pDfsParam->band_bw == BW_80 && PerBwAvailableChCount.bw80 <= 1)
+					bInbandPPOnly = TRUE;
+
+				else if (pDfsParam->band_bw == BW_160 && PerBwAvailableChCount.bw160 <= 1)
+					bInbandPPOnly = TRUE;
+
+				/* Outband ch is 0 for Normal-DFS and ZW-DFS both scenario */
+				else if (pDfsParam->OutBandCh == 0)
+					bInbandPPOnly = TRUE;
+
+#ifdef BACKGROUND_SCAN_SUPPORT
+				/* Support ZW and Outband ch CAC not done yet */
+				else if (pDfsParam->bDedicatedZeroWaitSupport == TRUE &&
+						 pDfsParam->bDedicatedZeroWaitDefault == TRUE &&
+						 pDfsParam->inband_ch_stat != DFS_INB_DFS_OUTB_CH_CAC_DONE)
+					bInbandPPOnly = TRUE;
+#endif /* BACKGROUND_SCAN_SUPPORT */
+			}
+		}
+
+		if (bInbandPPOnly == TRUE || bOutbandPPBitmapValid == TRUE) {
+			/* Trigger PP+CSA flow */
+			if (bInbandPPOnly && bIsNewPpBitmap == TRUE) {
+				RddIdxPpBitmapInfo |= RadarPpBitmap & 0xffff;
+				RddIdxPpBitmapInfo |= (ucRddIdx & 0xff) << 16;
+
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+				"Ignore inband radar event then goto PP+CSA flow with RddIdx: %d PpBitmap: 0x%x\n", ucRddIdx, RadarPpBitmap);
+
+				RTEnqueueInternalCmd(pAd, CMDTHRED_DFS_APPLY_PP_CSA, &RddIdxPpBitmapInfo, sizeof(UINT_32));
+
+				pDfsParam->bApplyingPpCsa = TRUE;
+			}
+
+			return;
+		}
+	}
+#endif /* MT_DFS2_SUPPORT */
+
 	if (!TakeChannelOpChargeByBand(pAd, BandIdx, CH_OP_OWNER_DFS, FALSE)) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN, "TakeChannelOpCharge fail for DFS!!\n");
 #if (RDD_2_SUPPORTED == 1)
@@ -5684,7 +7531,6 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 		Rsp.Action = DFS_RADAR_HIT;
 		band = (pAd->CommonCfg.dbdc_mode) ? DBDC_BAND1 : DBDC_BAND0;
 		memcpy(Rsp.ifrn_name, pAd->ScanCtrl.if_name, IFNAMSIZ);
-		pAd->radar_hit = TRUE;
 		Rsp.data.operating_ch_info.cfg_ht_bw = wlan_config_get_ht_bw(&pAd->ApCfg.MBSSID[MAIN_MBSSID].wdev);
 		Rsp.data.operating_ch_info.cfg_vht_bw = wlan_config_get_vht_bw(&pAd->ApCfg.MBSSID[MAIN_MBSSID].wdev);
 		Rsp.data.operating_ch_info.RDDurRegion = pAd->CommonCfg.RDDurRegion;
@@ -5729,14 +7575,19 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 		;
 	else {
 		if (!dot11h_param) {
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "Dereferencing NULL pointer\n");
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+				"Dereferencing NULL pointer\n");
 			goto end;
 		}
 		if (dot11h_param->ChannelMode == CHAN_SILENCE_MODE)
 			dot11h_param->RDCount = 0;
 	}
 
-	WrapDfsSetNonOccupancy(pAd, ucRddIdx, BandIdx);
+#ifdef MT_DFS2_SUPPORT
+	if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == FALSE ||
+		uni_g_radar_info[ucRddIdx].out_dfs_pp_stat == DFS_PP_UNAVAILABLE_PP_BITMAP)
+#endif
+		WrapDfsSetNonOccupancy(pAd, ucRddIdx, BandIdx);
 
 	if (pDfsParam->bOcacEnable == 1) {
 		pDfsParam->RadarDetected[RDD_DEDICATED_IDX] = FALSE;
@@ -5749,7 +7600,7 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 	&& pDfsParam->BW160ZeroWaitSupport == FALSE)
 	|| pDfsParam->bOcacEnable == 2) {
 		/* Clean set channel flag to default */
-		pDfsParam->SetOutBandChStat = OUTB_SET_CH_DEFAULT;
+		UPDATE_OUTB_CH_STAT(&pDfsParam->SetOutBandChStat, OUTB_SET_CH_DEFAULT);
 
 		if (pDfsParam->RadarDetected[RDD_DEDICATED_IDX] == TRUE) {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
@@ -5764,7 +7615,7 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 				switch (*ch_stat) {
 				case DFS_INB_CH_SWITCH_CH:
 					/* radar detected during in-band ch switch */
-					*ch_stat = DFS_INB_CH_INIT;
+					UPDATE_INB_CH_STAT(ch_stat, DFS_INB_CH_INIT);
 					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "ch_stat %d\n", *ch_stat);
 					break;
 
@@ -5803,8 +7654,10 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 #endif
 
 #ifdef CONFIG_RCSA_SUPPORT
-	if (pDfsParam->RadarDetected[ucRddIdx] == TRUE)
+	if (pDfsParam->RadarDetected[ucRddIdx] == TRUE) {
 		pDfsParam->fSendRCSA = TRUE;
+		pDfsParam->ChSwMode = 1;
+	}
 #endif
 
 	/* Keep BW info because the BW may be changed after selecting a new channel */
@@ -5868,25 +7721,34 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 		&& GET_BGND_STATE(pAd, BGND_RDD_DETEC)
 		&& !(IS_MAP_ENABLE(pAd) || IS_MAP_TURNKEY_ENABLE(pAd))
 		&& pDfsParam->BW160ZeroWaitSupport == FALSE) {
-			if (pDfsParam->bPreCacEn)
+			if (pDfsParam->bPreCacEn) {
 				pDfsParam->OutBandBw = wlan_operate_get_bw(wdev);
-
-			DfsAdjustOpBwSetting(pAd, wdev, pDfsParam->band_bw, pDfsParam->OutBandBw);
-			if (pDfsParam->OutBandBw == BW_160) {
-				pDfsParam->band_bw = BW_80;
-				pDfsParam->ZwAdjBw = BW_80;
-				NextBw = BW_80;
-			} else
+				DfsAdjustOpBwSetting(pAd, wdev, pDfsParam->band_bw, pDfsParam->OutBandBw);
 				NextBw = pDfsParam->OutBandBw;
-		} else {
-			if (IS_MAP_ENABLE(pAd) || IS_MAP_TURNKEY_ENABLE(pAd)) {
-				if (pDfsParam->band_bw == BW_160) {
-					pDfsParam->MapZwFlag = TRUE;
+			} else {
+				DfsAdjustOpBwSetting(pAd, wdev, pDfsParam->band_bw, pDfsParam->OutBandBw);
+				if (pDfsParam->OutBandBw == BW_160) {
 					pDfsParam->band_bw = BW_80;
-				}
+					pDfsParam->ZwAdjBw = BW_80;
+					NextBw = BW_80;
+				} else
+					NextBw = pDfsParam->OutBandBw;
 			}
-			DfsAdjustOpBwSetting(pAd, wdev, KeepBw, pDfsParam->band_bw);
-			NextBw = pDfsParam->band_bw;
+		} else {
+			if (pDfsParam->bPreCacEn) {
+				pDfsParam->OutBandBw = wlan_operate_get_bw(wdev);
+				DfsAdjustOpBwSetting(pAd, wdev, pDfsParam->band_bw, pDfsParam->OutBandBw);
+				NextBw = pDfsParam->OutBandBw;
+			} else {
+				if (IS_MAP_ENABLE(pAd) || IS_MAP_TURNKEY_ENABLE(pAd)) {
+					if (pDfsParam->band_bw == BW_160) {
+						pDfsParam->MapZwFlag = TRUE;
+						pDfsParam->band_bw = BW_80;
+					}
+				}
+				DfsAdjustOpBwSetting(pAd, wdev, KeepBw, pDfsParam->band_bw);
+				NextBw = pDfsParam->band_bw;
+			}
 		}
 #endif /* BACKGROUND_SCAN_SUPPORT */
 
@@ -5904,7 +7766,7 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 
 				NextCh = 36;
 				pDfsParam->band_ch = 36;
-				dot11h_param->ChannelMode = CHAN_NORMAL_MODE;
+				UPDATE_CH_MODE(&dot11h_param->ChannelMode, CHAN_NORMAL_MODE);
 				NextBw = BW_80;
 				if (IS_CH_BETWEEN(wdev->channel, 100, 128))
 					pDfsParam->BW160ZeroWaitState = DFS_BW160_TX80RX160;
@@ -5966,6 +7828,14 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 #endif /* DFS_SLAVE_SUPPORT */
 	}
 
+#ifdef MT_DFS2_SUPPORT
+	if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+		/* Record the bitmap by ch & bw */
+		pDfsParam->PpBitmap = DfsGetPpBitmapByChannelBw(pAd, NextCh, NextBw);
+		// DfsGetRadarBitmapByChBw(pAd, NextCh, NextBw);
+	}
+#endif /* MT_DFS2_SUPPORT */
+
 	if (NextBw < BW_160 && (IS_CH_BETWEEN(NextCh, 36, 48)))
 		pAd->CommonCfg.DfsParameter.CacCtrl = NO_NEED_CAC;
 
@@ -6014,6 +7884,9 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 			/* Enqueue success, CHAN_NORMAL_MODE will do CSA, no need release ChOpCharge here */
 			if (ret == NDIS_STATUS_SUCCESS) {
 				RTMP_MLME_HANDLER(pAd);
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+					"<%s>:The WLAN channel is being dynamically switched from channel %d to channel %d as result of a DFS scan\n",
+					get_band_str(wlan_config_get_ch_band(wdev)), wdev->channel, NextCh);
 #ifdef TR181_SUPPORT
 				/*increase radio channel change count due to radar detection*/
 				/*todo: find rdev using api, instead of direct access*/
@@ -6050,6 +7923,9 @@ VOID WrapDfsRddReportHandle(/* handle the event of UNI_EVENT_ID_RDD */
 			/* Enqueue success, CHAN_SILENCE_MODE will not do CSA, release in TimeOutHandler */
 			if (ret == NDIS_STATUS_SUCCESS) {
 				RTMP_MLME_HANDLER(pAd);
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+					"<%s>:The WLAN channel is being dynamically switched from channel %d to channel %d as result of a DFS scan\n",
+					get_band_str(wlan_config_get_ch_band(wdev)), wdev->channel, NextCh);
 #ifdef TR181_SUPPORT
 				/*increase radio channel change count due to radar detection*/
 				/*todo: find rdev using api, instead of direct access*/
@@ -6098,9 +7974,7 @@ BOOLEAN DfsRddReportHandle(/*handle the event of UNI_EVENT_ID_RDD*/
 
 			pDfsParam->RadarDetected[rddidx] = TRUE;
 			RadarDetected = TRUE;
-#ifdef ZERO_PKT_LOSS_SUPPORT
-			pDfsParam->ZeroLossRadarDetect = TRUE;
-#endif
+			pDfsParam->CSARadarDetect = TRUE;
 		}
 
 		for (BssIdx = 0; BssIdx < pAd->ApCfg.BssidNum; BssIdx++) {
@@ -6139,7 +8013,7 @@ BOOLEAN DfsRddReportHandle(/*handle the event of UNI_EVENT_ID_RDD*/
 		if (SLAVE_MODE_EN(pAd) && (RadarChannel == FALSE)) {
 			UCHAR sta_idx = 0;
 
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 				"[RDM][DFS-SLAVE] STA checking RDD\n");
 			for (sta_idx = 0; sta_idx < MAX_APCLI_NUM; sta_idx++) {
 				wdev = &pAd->StaCfg[sta_idx].wdev;
@@ -6265,11 +8139,11 @@ VOID DfsSelectChannel(/*Select new channel*/
 		&& (pDfsParam->BW160ZeroWaitSupport == FALSE)) {
 			if (pDfsParam->band_bw == BW_160) {
 				tempCh = WrapDfsRandomSelectChannel(pAd, 0, ucRddIdx);
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 				"[RDM]: BW160 tempCh selected is %d\n", tempCh);
 			} else {
 				tempCh = WrapDfsRandomSelectChannel(pAd, 0, ucRddIdx);
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 					"[RDM]: tempCh selected is %d\n", tempCh);
 			}
 
@@ -6285,25 +8159,24 @@ VOID DfsSelectChannel(/*Select new channel*/
 
 				if (!pDfsParam->bDfsDedicatedRxPreselectCh && pDfsParam->bDedicatedZeroWaitSupport
 					&& pDfsParam->bDedicatedZeroWaitDefault && (*ch_stat == DFS_INB_DFS_OUTB_CH_CAC_DONE))
-					*ch_stat = DFS_INB_DFS_OUTB_CH_CAC;
+					UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC);
 
 				switch (*ch_stat) {
 				case DFS_INB_DFS_OUTB_CH_CAC_DONE:
 					/* zero-wait CAC of out-band is ended */
-					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
-						"[RDM]: Out-band CAC is ended, ch_stat %d\n",
-						*ch_stat);
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+						"[RDM]: Out-band CAC is ended, ch_stat %d\n", *ch_stat);
 
 					/* If DFS channel is selected randomly by SynA, */
 					/* SynA will use the DFS channel of SynB*/
 					pDfsParam->band_ch = DfsGetNonDfsDefaultCh(pAd, pDfsParam);
 
 					if (pDfsParam->band_ch == pDfsParam->OutBandCh) {
-						*ch_stat = DFS_INB_DFS_RADAR_OUTB_CAC_DONE_QUICK;
+						UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_RADAR_OUTB_CAC_DONE_QUICK);
 						MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 							"Directly switch outband channel to inband\n");
 					} else {
-						*ch_stat = DFS_INB_DFS_RADAR_OUTB_CAC_DONE;
+						UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_RADAR_OUTB_CAC_DONE);
 						MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 							"RDD[%d] detect. OutBand channel %d will be set to InBand\n", ucRddIdx, pDfsParam->OutBandCh);
 						MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
@@ -6316,13 +8189,19 @@ VOID DfsSelectChannel(/*Select new channel*/
 					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 						"[RDM]: Out-band CAC is not ended, ch_stat %d\n",
 						*ch_stat);
-					*ch_stat = DFS_INB_CH_INIT;
 
-					if (!pDfsParam->bDfsDedicatedRxPreselectCh && pDfsParam->bDedicatedZeroWaitSupport
-						&& pDfsParam->bDedicatedZeroWaitDefault)
-						pDfsParam->OutBandCh = tempCh;
+					if (pAd->CommonCfg.DfsParameter.bPreCacEn)
+						pDfsParam->band_ch = tempCh;
+					else {
+						UPDATE_INB_CH_STAT(ch_stat, DFS_INB_CH_INIT);
 
-					pDfsParam->band_ch = pDfsParam->OutBandCh;
+						if (!pDfsParam->bDfsDedicatedRxPreselectCh &&
+							pDfsParam->bDedicatedZeroWaitSupport &&
+							pDfsParam->bDedicatedZeroWaitDefault)
+							pDfsParam->OutBandCh = tempCh;
+
+						pDfsParam->band_ch = pDfsParam->OutBandCh;
+					}
 					break;
 
 				default:
@@ -6349,7 +8228,7 @@ VOID DfsSelectChannel(/*Select new channel*/
 			} else {
 #if (DFS_ZEROWAIT_DEFAULT_FLOW == 1)
 				P_ENUM_DFS_INB_CH_SWITCH_STAT_T ch_stat = &pAd->CommonCfg.DfsParameter.inband_ch_stat;
-				*ch_stat = DFS_INB_CH_INIT;
+				UPDATE_INB_CH_STAT(ch_stat, DFS_INB_CH_INIT);
 				pAd->CommonCfg.DfsParameter.OutBandCh = 0;
 #endif /* DFS_ZEROWAIT_DEFAULT_FLOW */
 
@@ -6373,7 +8252,7 @@ VOID DfsSelectChannel(/*Select new channel*/
 			}
 		}
 
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 			"[RDM]: ucRddIdx:%d, BandIdx: %d, InBand selected is %d\n",
 			ucRddIdx,
 			BandIdx,
@@ -6395,7 +8274,7 @@ UCHAR WrapDfsRandomSelectChannel(/*Select new channel using random selection*/
 		|| (pDfsParam->targetBw != pDfsParam->band_bw)) {
 			pDfsParam->band_bw = pDfsParam->targetBw;
 			Channel = pDfsParam->targetCh;
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "Channel:%d, pDfsParam->targetCh:%d\n ", Channel, pDfsParam->targetCh);
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE, "Channel:%d, pDfsParam->targetCh:%d\n ", Channel, pDfsParam->targetCh);
 
 #ifdef WIFI_MD_COEX_SUPPORT
 			if (!IsChannelSafe(pAd, Channel)) {
@@ -6439,7 +8318,7 @@ UCHAR DfsRandomSelectChannel(/*Select new channel using random selection*/
 	IN UCHAR avoidedCh,
 	IN UCHAR ucRddIdx)
 {
-	UINT_8 i, cnt, ch;
+	UINT_8 i, j, cnt, ch;
 	UCHAR band_bw;
 	UCHAR config_bw;
 	UCHAR BandIdx = 0;
@@ -6451,6 +8330,12 @@ UCHAR DfsRandomSelectChannel(/*Select new channel using random selection*/
 	UINT_8 TempChList[MAX_NUM_OF_CHANNELS] = {0};
 	UINT_8 TempChPrioirtyList[MAX_NUM_OF_CHANNELS] = {0};
 	UINT_8 NonDFSChList[MAX_NUM_OF_CHANNELS] = {0};
+
+#ifdef MT_DFS2_SUPPORT
+	UINT_16 TempChRadarBitmapList[MAX_NUM_OF_CHANNELS] = {0};
+	BOOLEAN hasZeroBitmap = FALSE;
+	UINT16 maxBitmap = 0;
+#endif /* MT_DFS2_SUPPORT */
 
 	PCHANNEL_CTRL pChCtrl = NULL;
 	USHORT PhyMode = 0;
@@ -6549,6 +8434,13 @@ UCHAR DfsRandomSelectChannel(/*Select new channel using random selection*/
 			pDfsParam->band_bw = config_bw;
 	}
 
+	/* One-shot query of the DFS Ch bandwidth all list */
+	for (i = 0; i < DFS_AVAILABLE_LIST_BW_NUM; i++) {
+		for (j = 0; j < DFS_AVAILABLE_LIST_CH_NUM; j++)
+			pDfsParam->dfs_ch_grp.AvailableBwChIdx[i][j] = 0xff;
+	}
+	DfsBwChQueryAllList(pAd, BW_160, pDfsParam, FALSE, BandIdx);
+
 	for (i = 0; i < pChCtrl->ChListNum; i++) {
 
 		if (pChCtrl->ChList[i].NonOccupancy || pChCtrl->ChList[i].NOPSaveForClear)
@@ -6580,7 +8472,7 @@ UCHAR DfsRandomSelectChannel(/*Select new channel using random selection*/
 
 		/* BW160 and radar hit at channel 52 ~ 64 */
 		if (pDfsParam->band_bw == BW_160 && (pChCtrl->ChList[i].Channel >= 36 && pChCtrl->ChList[i].Channel <= 48)
-			&& (pChCtrl->ChList[4].NonOccupancy))
+			&& (pChCtrl->ChList[4].NonOccupancy || pChCtrl->ChList[4].NOPSaveForClear))
 			continue;
 
 		/* 5G + 5G case */
@@ -6595,10 +8487,57 @@ UCHAR DfsRandomSelectChannel(/*Select new channel using random selection*/
 		/* Store available channel to temp list */
 		TempChList[cnt] = pChCtrl->ChList[i].Channel;
 		TempChPrioirtyList[cnt] = pChCtrl->ChList[i].Priority;
+
+#ifdef MT_DFS2_SUPPORT
+		if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+			if (pDfsParam->band_bw == BW_160 &&
+				pChCtrl->ChList[i].Sub20PPBitmap.Bw160BitmapValid)
+				TempChRadarBitmapList[cnt] = pChCtrl->ChList[i].Sub20PPBitmap.Bw160Bitmap;
+			else if (pDfsParam->band_bw == BW_80 &&
+					pChCtrl->ChList[i].Sub20PPBitmap.Bw80BitmapValid)
+				TempChRadarBitmapList[cnt] = pChCtrl->ChList[i].Sub20PPBitmap.Bw80Bitmap;
+			else
+				TempChRadarBitmapList[cnt] = 0;
+		}
+#endif /* MT_DFS2_SUPPORT */
 		cnt++;
 	}
 
-	if (pChCtrl->ch_cfg.chan_prio_valid) {
+#ifdef MT_DFS2_SUPPORT
+	if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+		/* Check bw reduce radar bitmap */
+		for (i = 0; i < cnt; i++) {
+			if (TempChRadarBitmapList[i] > 0)
+				maxBitmap = TempChRadarBitmapList[i] > maxBitmap ? TempChRadarBitmapList[i] : maxBitmap;
+			else
+				hasZeroBitmap = TRUE;
+		}
+
+		/* Filter out not zero bitmap ch */
+		if (hasZeroBitmap && maxBitmap > 0) {
+			UCHAR new_cnt = 0;
+
+			for (i = 0; i < cnt; i++) {
+				if (TempChRadarBitmapList[i] == 0) {
+					TempChList[new_cnt] = TempChList[i];
+					TempChRadarBitmapList[new_cnt] = TempChRadarBitmapList[i];
+					new_cnt++;
+				} else {
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+						"Filter out channel(%d) according to radar bitmap(0x%x)\n",
+						TempChList[i], TempChRadarBitmapList[i]);
+				}
+			}
+
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+					"Filter out channel by zero bitmap, cnt(%d) to new cnt(%d)\n",
+					cnt, new_cnt);
+			cnt = new_cnt;
+		}
+	}
+#endif /* MT_DFS2_SUPPORT */
+
+	if (ChPrioEnableCheck(pChCtrl)) {
 		/* priority 0 channel won't be selected, if channel priority valid */
 		UCHAR max_prio = 1;
 		UCHAR new_cnt = 0;
@@ -6685,16 +8624,16 @@ UCHAR DfsRandomSelectChannel(/*Select new channel using random selection*/
 				ch = NonDFSChList[(UINT_8)(RandomByte(pAd) % nonDFS_cnt)];
 			else
 				ch = FirstNonDfsChannel(pAd);
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
-				 "Select Non-DFS channel %d, %s\n ", ch, __func__);
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+				 "Select Non-DFS channel %d\n ", ch);
 		} else if (pDfsParam->RadarDetected[ucRddIdx] && pDfsParam->DfsChBand[ucRddIdx]) {
 			ch = FirstNonDfsChannel(pAd);
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
-				 "All Non-DFS channels are not available!!!! , just return first non-DFS channel %d, %s\n ", ch, __func__);
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+				 "All Non-DFS channels are not available!!!! , just return first non-DFS channel %d\n ", ch);
 		} else {
 			ch = 0;
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
-					 "All Non-DFS channels are not available!! , return channel 0, %s\n ", __func__);
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+					 "All Non-DFS channels are not available!! , return channel 0\n ");
 		}
 	} else {
 		USHORT MinTime = 0xFFFF;
@@ -6744,7 +8683,7 @@ UCHAR DfsRandomSelectChannel(/*Select new channel using random selection*/
 				  pDfsParam->DfsNopExpireSetChPolicy == DFS_NOP_EXPIRE_SET_CH_POLICY_RESTORE))) {
 #if (DFS_ZEROWAIT_DEFAULT_FLOW == 1)
 				P_ENUM_DFS_INB_CH_SWITCH_STAT_T ch_stat = &pAd->CommonCfg.DfsParameter.inband_ch_stat;
-				*ch_stat = DFS_INB_CH_INIT;
+				UPDATE_INB_CH_STAT(ch_stat, DFS_INB_CH_INIT);
 				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 					"Reset ch_stat to  DFS_INB_CH_INIT\n");
 #endif
@@ -6801,7 +8740,7 @@ UCHAR DfsRandomSelectChannel(/*Select new channel using random selection*/
 				pDfsParam->DfsNopExpireSetChPolicy == DFS_NOP_EXPIRE_SET_CH_POLICY_RESTORE &&
 				!DfsIsOutBandAvailable(pAd, wdev) &&
 				IsAllChannelUnavailable(pAd)) {
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 					"No channels available, bNoAvailableCh, bDfsWaitCfgChNop marked to TRUE\n");
 
 				pDfsParam->bNoAvailableCh = TRUE;
@@ -6817,18 +8756,18 @@ UCHAR DfsRandomSelectChannel(/*Select new channel using random selection*/
 			ch_stat = &pAd->CommonCfg.DfsParameter.inband_ch_stat;
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 				"PreCac enabled find next channel to do pre-CAC\n");
-			*ch_stat = DFS_INB_DFS_OUTB_CH_CAC_DONE;
+			UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC_DONE);
 			dfs_pre_cac_detect_next_channel(pAd, wdev);
 		}
 #endif/*MT_DFS_SUPPORT*/
 #endif/*(DFS_ZEROWAIT_DEFAULT_FLOW == 1) && defined(BACKGROUND_SCAN_SUPPORT)*/
 
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 			"[RDM]:No channels available, Set new OutBandBw: %d\n",
 			pDfsParam->OutBandBw);
 
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
-		"[RDM]:Currently no immediately available Channel. Choose Ch %d\n", ch);
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+			"[RDM]:Currently no immediately available Channel. Choose Ch %d\n", ch);
 	}
 
 	return ch;
@@ -7204,7 +9143,7 @@ VOID DfsV10W56APDownEnbl(
 	if (IS_SUPPORT_V10_DFS(pAd) && (!IS_V10_W56_AP_DOWN_ENBLE(pAd) || IS_V10_APINTF_DOWN(pAd))) {
 		pDot11hTest->RDCount = 0;
 		MlmeEnqueue(pAd, DFS_STATE_MACHINE, DFS_CAC_END, 0, NULL, HcGetBandByWdev(wdev));
-		pDot11hTest->ChannelMode = CHAN_NORMAL_MODE;
+		UPDATE_CH_MODE(&pDot11hTest->ChannelMode, CHAN_NORMAL_MODE);
 
 		SET_V10_W56_AP_DOWN(pAd, TRUE);
 		APStop(pAd, pMbss, AP_BSS_OPER_BY_RF);
@@ -7529,7 +9468,7 @@ USHORT DfsBwChQueryByDefault(/*Query current available BW & Channel list or sele
 			break;
 	}
 
-	if (pChCtrl->ch_cfg.chan_prio_valid) {
+	if (ChPrioEnableCheck(pChCtrl)) {
 		/* priority 0 channel won't be selected, if channel priority valid */
 		UINT_8 max_prio = 1;
 		UINT_8 new_available_cnt, available_ch_idx;
@@ -7578,20 +9517,20 @@ USHORT DfsBwChQueryByDefault(/*Query current available BW & Channel list or sele
 		for (ch_idx = 0; ch_idx < AvailableChCnt; ch_idx++) {
 			SelectIdx = pDfsParam->dfs_ch_grp.AvailableBwChIdx[Bw][ch_idx];
 
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
-			"DefSelectCh-->%d, %d\n", pChCtrl->ChList[SelectIdx].Channel, Bw);
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+				"DefSelectCh-->%d, %d\n", pChCtrl->ChList[SelectIdx].Channel, Bw);
 
 			if (pDfsParam->BW80DedicatedZWSupport &&
 				IS_CH_BETWEEN(pChCtrl->ChList[SelectIdx].Channel, 100, 128) &&
 				Bw == BW_80) {
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 					"DefSelectCh(%d)\n", pChCtrl->ChList[SelectIdx].Channel);
 				DefSelectCh = TRUE;
 				break;
 			}
 		}
 
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 			"DefSelectCh!!(%d), %d\n", pChCtrl->ChList[SelectIdx].Channel, Bw);
 
 		if (!DefSelectCh) {
@@ -7730,13 +9669,6 @@ BOOLEAN DfsDedicatedCheckChBwValid(
 		return TRUE;
 
 	for (i = 0; i < DFS_AVAILABLE_LIST_BW_NUM; i++) {
-		for (j = 0; j < DFS_AVAILABLE_LIST_CH_NUM; j++)
-			pDfsParam->dfs_ch_grp.AvailableBwChIdx[i][j] = 0xff;
-	}
-
-	DfsBwChQueryAllList(pAd, BW_160, pDfsParam, FALSE, BandIdx);
-
-	for (i = 0; i < DFS_AVAILABLE_LIST_BW_NUM; i++) {
 		for (j = 0; j < DFS_AVAILABLE_LIST_CH_NUM; j++) {
 			if (pDfsParam->dfs_ch_grp.AvailableBwChIdx[i][j] != 0xff) {
 				idx = pDfsParam->dfs_ch_grp.AvailableBwChIdx[i][j];
@@ -7790,30 +9722,7 @@ VOID DfsAdjustBwSetting(
 VOID DfsAdjustOpBwSetting(
 	IN PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR CurrentBw, UCHAR NewBw)
 {
-	UCHAR HtBw;
-	UCHAR VhtBw;
-
-	switch (NewBw) {
-	case BW_20:
-		HtBw = BW_20;
-		VhtBw = VHT_BW_2040;
-		break;
-	case BW_40:
-		HtBw = BW_40;
-		VhtBw = VHT_BW_2040;
-		break;
-	case BW_80:
-		HtBw = BW_40;
-		VhtBw = VHT_BW_80;
-		break;
-	case BW_160:
-		HtBw = BW_40;
-		VhtBw = VHT_BW_160;
-		break;
-	default:
-		return;
-	}
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 		"[Adjust Op bw]: CurrentBw: %d, NewBw %d\n",
 		CurrentBw,
 		NewBw);
@@ -7869,19 +9778,20 @@ VOID WrapDfsRadarDetectStart(/*Start Radar Detection or not*/
 		pDfsParam->DfsChBand[HW_RDD1] = TRUE;
 #endif
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "[RDM]: OutBandCh: %d, band_ch: %d\n",
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+		"[RDM]: OutBandCh: %d, band_ch: %d\n",
 		pDfsParam->OutBandCh,
 		pDfsParam->band_ch);
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 		"[RDM]: DfsChBand[0]: %d, DfsChBand[1]: %d, DfsChBand[2]: %d\n",
 		pDfsParam->DfsChBand[HW_RDD0],
 		pDfsParam->DfsChBand[HW_RDD1],
 		pDfsParam->DfsChBand[HW_RDD2]);
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 		"[RDM] BandIdx: 0, BW: %d, ChannelMode: %d\n",
 		 pDfsParam->OutBandBw,
 		 pDot11h->ChannelMode);
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 		"[RDM] BandIdx: 1, BW: %d, ChannelMode: %d\n",
 		 pDfsParam->band_bw,
 		 pDot11h->ChannelMode);
@@ -7899,7 +9809,6 @@ VOID DfsRadarDetectStart(/*Start Radar Detection or not*/
 	UCHAR RddIdx;
 	UCHAR rd_region = 0; /* Region of radar detection */
 	struct DOT11_H *pDot11h = NULL;
-	UCHAR cac_done = FALSE;
 
 	if (wdev == NULL)
 		return;
@@ -7912,20 +9821,20 @@ VOID DfsRadarDetectStart(/*Start Radar Detection or not*/
 	if (pDot11h == NULL)
 		return;
 
-	if (scan_in_run_state(pAd, NULL) || (pDot11h->ChannelMode == CHAN_SWITCHING_MODE))
+	if (pDot11h->ChannelMode == CHAN_SWITCHING_MODE)
 		return;
 
-	if (pAd->CommonCfg.DfsParameter.CACMemoEn)
-		cac_done = dfs_cac_op(pAd, wdev, CAC_DONE_CHECK, wdev->channel);
-
-#ifdef MAP_R2
-	if (pDot11h->ChannelMode == CHAN_SILENCE_MODE
-		|| wdev->cac_not_required == TRUE
-		|| cac_done == TRUE) {
-#else
-	if (pDot11h->ChannelMode == CHAN_SILENCE_MODE) {
+	if (DfsIsOutBandAvailable(pAd, wdev) && pDfsParam->bDedicatedZeroWaitSupport
+		&& hc_get_hw_band_idx(pAd) == pDfsParam->ZeroWaitBandidx)
+		ret1 = mtRddControl(pAd, RDD_START, RddIdx, RXSEL_0, rd_region);
+#ifdef DFS_ADJ_BW_ZERO_WAIT
+	else if (IS_ADJ_BW_ZERO_WAIT(pAd->CommonCfg.DfsParameter.BW160ZeroWaitState)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE, "[RDM]: start RDD, BandIdx:%d\n", BandIdx);
+		ret1 = mtRddControl(pAd, RDD_START, RddIdx, RXSEL_0, rd_region);
+	}
 #endif
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "[RDM]:ZeroWaitState:%d\n",
+	else {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "[RDM]: ZeroWaitState:%d\n",
 				 GET_MT_ZEROWAIT_DFS_STATE(pAd));
 
 		if (pDfsParam->RadarDetectState[RddIdx] == FALSE) {
@@ -7944,31 +9853,41 @@ VOID DfsRadarDetectStart(/*Start Radar Detection or not*/
 #endif /* DFS_SDB_SUPPORT */
 					)
 					;
-				else
-					ret1 = mtRddControl(pAd, RDD_START, RDD_DEDICATED_IDX, RXSEL_0, rd_region);
+				else {
+					if ((pDfsParam->bDedicatedZeroWaitSupport == TRUE &&
+						 pDfsParam->bDedicatedZeroWaitDefault == TRUE)
+#ifdef DFS_SDB_SUPPORT
+						|| (pAd->CommonCfg.DfsParameter.bDfsSdbEnable == TRUE)
+#endif /* DFS_SDB_SUPPORT */
+						)
+						ret1 = mtRddControl(pAd, RDD_START, RDD_DEDICATED_IDX, RXSEL_0, rd_region);
+				}
 
 				ret1 = mtRddControl(pAd, RDD_START, RddIdx, RXSEL_0, rd_region);
 			}
-
 #endif
 			else {
-				ret1 = mtRddControl(pAd, RDD_START, RDD_DEDICATED_IDX, RXSEL_0, rd_region);
+				if ((pDfsParam->bDedicatedZeroWaitSupport == TRUE &&
+					 pDfsParam->bDedicatedZeroWaitDefault == TRUE)
+#ifdef DFS_SDB_SUPPORT
+					 || (pAd->CommonCfg.DfsParameter.bDfsSdbEnable == TRUE)
+#endif /* DFS_SDB_SUPPORT */
+					)
+					ret1 = mtRddControl(pAd, RDD_START, RDD_DEDICATED_IDX, RXSEL_0, rd_region);
 				ret1 = mtRddControl(pAd, RDD_START, RddIdx, RXSEL_0, rd_region);
+
+#ifdef MT_DFS2_SUPPORT
+				if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+								"[RDM] RddIdx:%d, Send PpBitmap: 0x%x\n", RddIdx, pDfsParam->PpBitmap);
+					ret1 = mtRddControl(pAd, RDD_APPLY_PP_BITMAP, RddIdx, 0, 0);
+				}
+#endif /* MT_DFS2_SUPPORT */
 			}
 		}
 
 		pDfsParam->RadarDetectState[RddIdx] = TRUE;
-	} else if (DfsIsOutBandAvailable(pAd, wdev) && pDfsParam->bDedicatedZeroWaitSupport
-	&& hc_get_hw_band_idx(pAd) == pDfsParam->ZeroWaitBandidx) {
-		ret1 = mtRddControl(pAd, RDD_START, RddIdx, RXSEL_0, rd_region);
 	}
-#ifdef DFS_ADJ_BW_ZERO_WAIT
-	else if (IS_ADJ_BW_ZERO_WAIT(pAd->CommonCfg.DfsParameter.BW160ZeroWaitState))
-	{
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR, "[RDM]: start RDD, BandIdx:%d\n", BandIdx);
-		ret1 = mtRddControl(pAd, RDD_START, RddIdx, RXSEL_0, rd_region);
-	}
-#endif
 }
 
 VOID WrapDfsRadarDetectStop(/*Start Radar Detection or not*/
@@ -8175,6 +10094,16 @@ VOID DfsDedicatedOutBandRDDRunning(
 		return;
 	}
 
+	/*if no new out_band ch for pre-cac, keep use the current*/
+	if ((pDfsParam->OutBandCh != 0) && (bw_ch == 0)
+		&& (pAd->CommonCfg.DfsParameter.bPreCacEn)
+		&& (pAd->CommonCfg.DfsParameter.inband_ch_stat == DFS_INB_DFS_OUTB_CH_CAC)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+			"no new out_band ch for pre-cac, keep using this ch:%d\n",
+			pDfsParam->OutBandCh);
+		return;
+	}
+
 #ifdef CONFIG_MAP_SUPPORT
 	map_outband_ch = bw_ch & 0xff;
 	map_outBand_BW = bw_ch >> 8;
@@ -8373,7 +10302,7 @@ VOID DfsOutBandCacCountUpdate(
 					continue;
 				if (!wdev->if_dev)
 					continue;
-				if (RtmpOSNetDevIsUp(wdev->if_dev)) {
+				if (mt_os_net_dev_is_up(wdev->if_dev)) {
 					wapp_send_cac_stop(pAd, RtmpOsGetNetIfIndex(wdev->if_dev), pDfsParam->OutBandCh, TRUE);
 					break;
 				}
@@ -8399,18 +10328,19 @@ VOID DfsOutBandCacCountUpdate(
 VOID DfsDedicatedExamineSetNewCh(
 	IN struct _RTMP_ADAPTER *pAd,
 	IN struct wifi_dev *wdev,
-	IN UCHAR Channel)
+	IN UCHAR Channel,
+	IN UCHAR bw)
 {
 	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
-	UCHAR InputCentCh = DfsPrimToCent(Channel, pDfsParam->band_bw);
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "DfsDedicatedExamineSetNewCh start.\n");
 
-	if (pDfsParam->bDedicatedZeroWaitSupport == FALSE
-	|| hc_get_hw_band_idx(pAd) != pDfsParam->ZeroWaitBandidx)
+	if (pDfsParam->bDedicatedZeroWaitSupport == FALSE ||
+		hc_get_hw_band_idx(pAd) != pDfsParam->ZeroWaitBandidx)
 		return;
 
-	if (InputCentCh == DfsPrimToCent(pDfsParam->OutBandCh, pDfsParam->band_bw))
+	if (DfsPrimToCent(Channel, pDfsParam->band_bw) ==
+		DfsPrimToCent(pDfsParam->OutBandCh, pDfsParam->band_bw))
 		pDfsParam->bSetInBandCacReStart = FALSE;
 	else
 		pDfsParam->bSetInBandCacReStart = TRUE;
@@ -8418,7 +10348,7 @@ VOID DfsDedicatedExamineSetNewCh(
 #if (DFS_ZEROWAIT_DEFAULT_FLOW == 1)
 	/* Mark the set ch flag to ensure go to set channel flow */
 	pDfsParam->SetChByCmd = TRUE;
-	DfsDedicatedSetNewChStat(pAd, wdev, Channel);
+	DfsDedicatedSetNewChStat(pAd, wdev, Channel, bw);
 #endif /* DFS_ZEROWAIT_DEFAULT_FLOW */
 
 }
@@ -8426,10 +10356,13 @@ VOID DfsDedicatedExamineSetNewCh(
 VOID DfsDedicatedSetNewChStat(
 	IN struct _RTMP_ADAPTER *pAd,
 	IN struct wifi_dev *wdev,
-	IN UCHAR Channel)
+	IN UCHAR Channel,
+	IN UCHAR bw)
 {
 	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
 	P_ENUM_DFS_INB_CH_SWITCH_STAT_T ch_stat = &pAd->CommonCfg.DfsParameter.inband_ch_stat;
+	UCHAR BandIdx, ChIdx;
+	CHANNEL_CTRL *pChCtrl = NULL;
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "DfsDedicatedSetNewChStat start.\n");
 	if (!WMODE_CAP_5G(wdev->PhyMode)) {
@@ -8441,29 +10374,60 @@ VOID DfsDedicatedSetNewChStat(
 			"ZW-DFS disabled, End---->.\n");
 		return;
 	}
-	if (!RadarChannelCheck(pAd, wdev->channel) && !RadarChannelCheck(pAd, Channel)) {
+	if (!RadarChBwCheck(pAd, wdev->channel, wlan_operate_get_bw(wdev)) &&
+		!RadarChBwCheck(pAd, Channel, bw)) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 			"Wdev channel %d and Current channel %d not Radar channel, End---->.\n",
 			wdev->channel, Channel);
 		return;
 	}
 
-	if (RadarChannelCheck(pAd, Channel) &&
+	if (RadarChBwCheck(pAd, Channel, bw) &&
 	    (*ch_stat == DFS_INB_DFS_OUTB_CH_CAC || *ch_stat == DFS_INB_DFS_OUTB_CH_CAC_DONE)) {
 		if (pDfsParam->SetOutBandChStat == OUTB_SET_CH_DEFAULT) {
 			if (*ch_stat == DFS_INB_DFS_OUTB_CH_CAC_DONE &&
 				(Channel == pDfsParam->OutBandCh)) {
 				/* The channel that has been set has already
 				undergone a Channel Availability Check (CAC) on dedicataRX. */
-				*ch_stat = DFS_INB_DFS_OUTB_CH_CAC;
-
-				pDfsParam->SetOutBandChStat = OUTB_SET_CH_CAC_DONE;
+				UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC);
+				UPDATE_OUTB_CH_STAT(&pDfsParam->SetOutBandChStat, OUTB_SET_CH_CAC_DONE);
 			} else {
+				/* For DFS Pre-CAC support
+					Check if channel is already CAC done,
+					then no need to set it to Outband.
+				*/
+				BandIdx = hc_get_hw_band_idx(pAd);
+				pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+
+				if (pChCtrl == NULL) {
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+						"\x1b[1;33m[RDM] pChCtrl is NULL \x1b[m\n");
+					return;
+				}
+
+				for (ChIdx = 0; ChIdx < pChCtrl->ChListNum; ChIdx++) {
+					if (pChCtrl->ChList[ChIdx].Channel == Channel)
+						break;
+				}
+
+				if (ChIdx >= pChCtrl->ChListNum) {
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+						"\x1b[1;33m[RDM] Channel: %u is not found in channel list. \x1b[m\n", Channel);
+					return;
+				}
+
+				/* channel is already CAC done by PreCac*/
+				if ((pAd->CommonCfg.DfsParameter.CACMemoEn && pAd->CommonCfg.DfsParameter.bPreCacEn &&
+					dfs_cac_op(pAd, wdev, CAC_DONE_CHECK, Channel))) {
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+						"\x1b[1;33m xflu:: [RDM] Channel: %u is already done cac \x1b[m\n", Channel);
+					return;
+				}
+
 				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
 				"Set to DFS channel to  Outband\n");
-				*ch_stat = DFS_INB_DFS_OUTB_CH_CAC;
-
-				pDfsParam->SetOutBandChStat = OUTB_SET_CH_CAC;
+				UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC);
+				UPDATE_OUTB_CH_STAT(&pDfsParam->SetOutBandChStat, OUTB_SET_CH_CAC);
 			}
 		}
 
@@ -8474,7 +10438,7 @@ VOID DfsDedicatedSetNewChStat(
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
 		"Set to DFS channel - initialize stat\n");
-		*ch_stat = DFS_INB_CH_INIT;
+		UPDATE_INB_CH_STAT(ch_stat, DFS_INB_CH_INIT);
 		pDfsParam->OutBandCh = 0;
 		pDfsParam->ZwChBootUp = TRUE;
 
@@ -8502,7 +10466,7 @@ INT mtRddControl(
 	IN UCHAR ucRddCtrl,
 	IN UCHAR ucRddIdex,
 	IN UCHAR ucRddRxSel,
-	IN UCHAR ucSetVal)
+	IN UINT8 u1SetVal)
 {
 	INT ret = FALSE;
 #ifdef WIFI_UNIFIED_COMMAND
@@ -8511,12 +10475,14 @@ INT mtRddControl(
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
 	"[mtRddControl]RddCtrl=%d, RddIdx=%d, RddRxSel=%d\n", ucRddCtrl, ucRddIdex, ucRddRxSel);
+
 #ifdef WIFI_UNIFIED_COMMAND
 	if (cap->uni_cmd_support)
-		ret = UniCmdRddCtrl(pAd, ucRddCtrl, ucRddIdex, ucRddRxSel, ucSetVal);
+		ret = UniCmdRddCtrl(pAd, ucRddCtrl, ucRddIdex, ucRddRxSel, u1SetVal);
 	else
 #endif /* WIFI_UNIFIED_COMMAND */
-		ret = MtCmdRddCtrl(pAd, ucRddCtrl, ucRddIdex, ucRddRxSel, ucSetVal);
+		ret = MtCmdRddCtrl(pAd, ucRddCtrl, ucRddIdex, ucRddRxSel, u1SetVal);
+
 	return ret;
 }
 
@@ -8630,11 +10596,30 @@ BOOLEAN DfsDedicatedInBandSetChannel(
 	P_ENUM_DFS_INB_CH_SWITCH_STAT_T ch_stat = &pAd->CommonCfg.DfsParameter.inband_ch_stat;
 	UCHAR ret = 0;
 	BOOLEAN IsSuccess = FALSE;
+	struct Ch_Op_Info *pChOpInfo = NULL;
+	UINT_8 i, j;
+#ifdef MT_DFS2_SUPPORT
+	UINT16 PpBitmap = 0;
+#endif /* MT_DFS2_SUPPORT */
 
 	BandIdx = hc_get_hw_band_idx(pAd);
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 		"(caller:%pS)\n", OS_TRACE);
+
+	if (pAd->hdev_ctrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+		"pAd->hdev_ctrl is NULL !!\n");
+		return FALSE;
+	}
+
+	pChOpInfo = hc_get_ch_op_info(pAd->hdev_ctrl);
+
+	if (pChOpInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
+		"pChOpInfo is NULL !!\n");
+		return FALSE;
+	}
 
 	if (!TakeChannelOpChargeByBand(pAd, BandIdx, CH_OP_OWNER_DFS, FALSE)) {
 		pDfsParam->DedicatedOutBandCacCount = pDfsParam->DedicatedOutBandCacCount - 5;
@@ -8656,6 +10641,13 @@ BOOLEAN DfsDedicatedInBandSetChannel(
 		goto end;
 	}
 
+	/* One-shot query of the DFS Ch bandwidth all list */
+	for (i = 0; i < DFS_AVAILABLE_LIST_BW_NUM; i++) {
+		for (j = 0; j < DFS_AVAILABLE_LIST_CH_NUM; j++)
+			pDfsParam->dfs_ch_grp.AvailableBwChIdx[i][j] = 0xff;
+	}
+	DfsBwChQueryAllList(pAd, BW_160, pDfsParam, FALSE, BandIdx);
+
 	if (!DfsDedicatedCheckChBwValid(pAd, Channel, Bw, BandIdx)) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 		"\x1b[1;33m[RDM] Not a Valid InBand Channel. Fail. \x1b[m\n");
@@ -8667,7 +10659,7 @@ BOOLEAN DfsDedicatedInBandSetChannel(
 		((Channel == pDfsParam->OutBandCh) && (Bw == pDfsParam->OutBandBw))) {
 		if (pDfsParam->BW80DedicatedZWSupport &&
 			(Channel == 52 && Bw == BW_80)) {
-			Channel = pDfsParam->OutBandOriCh;
+			Channel = pChOpInfo->target_ch;
 			Bw = BW_160;
 		} else if (pDfsParam->BW80DedicatedZWSupport && *ch_stat == DFS_INB_DFS_OUTB_CH_CAC_DONE)
 			Bw = BW_160;
@@ -8676,12 +10668,38 @@ BOOLEAN DfsDedicatedInBandSetChannel(
 			Bw = pDfsParam->OutBandBw;
 		}
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN, "InBand set to OutBand Channel %d, Bw :%d\n", Channel, Bw);
+
+#ifdef MT_DFS2_SUPPORT
+		if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+			PpBitmap = DfsGetPpBitmapByChannelBw(pAd, Channel, Bw);
+			if (PpBitmap) {
+				pDfsParam->bPpBitmapValid = TRUE;
+				pDfsParam->PpBitmap = PpBitmap;
+			}
+		}
+#endif /* MT_DFS2_SUPPORT */
 	} else {
 		pDfsParam->bSetInBandCacReStart = TRUE;
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN, "InBand set to non-OutBand Channel %d, Bw %d\n", Channel, Bw);
 	}
 
-#ifdef DFS_CAC_R2
+	wdev = &pAd->StaCfg[MAIN_MSTA_ID].wdev;
+	if (wdev && !IS_APCLI_DISABLE_MLO(wdev)
+			&& INFRA_ON(&pAd->StaCfg[MAIN_MSTA_ID])) {
+		if (Bw > wlan_operate_get_bw(wdev) &&
+				((Bw > BW_80) && (vht_cent_ch_freq(wdev->channel, VHT_BW_160, CMD_CH_BAND_5G) ==
+					vht_cent_ch_freq(Channel, VHT_BW_160, CMD_CH_BAND_5G)))) {
+			Channel = wdev->channel;
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+					"OUT band CAC end on ch %d, update BW\n", Channel);
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+					"OUT band CAC end on ch %d, but avoid switching\n", pDfsParam->OutBandCh);
+			goto end;
+		}
+	}
+
+#if defined(DFS_CAC_R2) && !defined(EM_PLUS_SUPPORT)
 		if (IS_MAP_TURNKEY_ENABLE(pAd)) {
 		/*test -> avoid this setting of outband channel onto inband if cac time expires
 		and no radar is detected , no need for this step at all .*/
@@ -8691,10 +10709,27 @@ BOOLEAN DfsDedicatedInBandSetChannel(
 			if (dot11h_param->ChannelMode != CHAN_NOP_MODE) {
 				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 				"OUT band CAC end on ch %d, but avoid switching\n", pDfsParam->OutBandCh);
-				*ch_stat = DFS_OUTB_CH_CAC;
+				UPDATE_INB_CH_STAT(ch_stat, DFS_OUTB_CH_CAC);
 				pAd->CommonCfg.DfsParameter.ZwAdjBw = Bw;
 				pAd->CommonCfg.DfsParameter.ZwAdjBwFlag = FALSE;
 				IsSuccess = TRUE;
+
+				BandIdx = hc_get_hw_band_idx(pAd);
+				for (BssIdx = 0; BssIdx < pAd->ApCfg.BssidNum; BssIdx++) {
+					wdev = &pAd->ApCfg.MBSSID[BssIdx].wdev;
+					if (wdev && (BandIdx == HcGetBandByWdev(wdev)))
+						break;
+				}
+
+				if (pAd->CommonCfg.DfsParameter.CACMemoEn
+					&& pAd->CommonCfg.DfsParameter.bPreCacEn
+					&& pAd->CommonCfg.DfsParameter.BW80DedicatedZWSupport == TRUE) {
+					if (BssIdx < pAd->ApCfg.BssidNum) {
+						pDfsParam->OutBandCh = 0;
+						dfs_pre_cac_detect_next_channel(pAd, wdev);
+					}
+				}
+
 				goto end;
 			}
 		}
@@ -8821,6 +10856,7 @@ VOID DfsDedicatedOutBandSetChannel(
 {
 	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
 	UCHAR BandIdx = 0;
+	UINT_8 i, j;
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN, "[RDM] SynNum: %d, Channel: %d, Bw: %d\n", band_idx, Channel, Bw);
 
@@ -8840,11 +10876,14 @@ VOID DfsDedicatedOutBandSetChannel(
 
 	BandIdx = hc_get_hw_band_idx(pAd);
 
-	if (!(DfsDedicatedCheckChBwValid(pAd, Channel, Bw, BandIdx))
-#if (RDD_2_SUPPORTED == 1)
-		&& !(DfsDedicatedCheckChBwValid(pAd, Channel, Bw, RDD_BAND1))
-#endif
-		) {
+	/* One-shot query of the DFS Ch bandwidth all list */
+	for (i = 0; i < DFS_AVAILABLE_LIST_BW_NUM; i++) {
+		for (j = 0; j < DFS_AVAILABLE_LIST_CH_NUM; j++)
+			pDfsParam->dfs_ch_grp.AvailableBwChIdx[i][j] = 0xff;
+	}
+	DfsBwChQueryAllList(pAd, BW_160, pDfsParam, FALSE, BandIdx);
+
+	if (!(DfsDedicatedCheckChBwValid(pAd, Channel, Bw, BandIdx))) {
 		pDfsParam->OutBandBw = Bw;
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "Get new outband DFS channel\n");
 		DfsDedicatedOutBandRDDRunning(pAd);
@@ -8865,7 +10904,15 @@ VOID DfsDedicatedOutBandSetChannel(
 	}
 
 	if (Channel != 0) {
+		if (pDfsParam->BW80DedicatedZWSupport &&
+		((Bw == BW_160) &&
+		IS_CH_BETWEEN(Channel, 36, 64)) &&
+		pAd->CommonCfg.DfsParameter.BW80DedicatedZWSupport == TRUE)
+			Channel = 52;
+
 		pDfsParam->OutBandCh = Channel;
+		if (pDfsParam->BW80DedicatedZWSupport && pDfsParam->OutBandBw == BW_160)
+			Bw = BW_80;
 		pDfsParam->OutBandBw = Bw;
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "Pick OutBand Ch by internal Alogorithm\n");
@@ -8971,6 +11018,10 @@ INT Show_NOP_Of_ChList(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	union dfs_zero_wait_msg msg;
 	UCHAR ch_idx = 0;
+	char *pos = arg;
+	char *end = pos + MAX_LEN_OF_SNPRINT_STRING;
+	int ret;
+
 	os_zero_mem(&msg, sizeof(union dfs_zero_wait_msg));
 
 	DfsProvideNopOfChList(pAd, &msg);
@@ -8978,14 +11029,19 @@ INT Show_NOP_Of_ChList(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("[%s][RDM]\n", __func__);
 
 	for (ch_idx = 0; ch_idx < msg.nop_of_channel_list_msg.NOPTotalChNum; ch_idx++) {
-		MTWF_PRINT("NopReportChList[%d].Channel = %d, Bw = %d, NOP = %d\n",
-		ch_idx,
-		msg.nop_of_channel_list_msg.NopReportChList[ch_idx].Channel,
-		msg.nop_of_channel_list_msg.NopReportChList[ch_idx].Bw,
-		msg.nop_of_channel_list_msg.NopReportChList[ch_idx].NonOccupancy);
+		ret = snprintf(pos, end-pos,
+			"NopReportChList[%d].Channel = %d, Bw = %d, NOP = %d\n",
+			ch_idx,
+			msg.nop_of_channel_list_msg.NopReportChList[ch_idx].Channel,
+			msg.nop_of_channel_list_msg.NopReportChList[ch_idx].Bw,
+			msg.nop_of_channel_list_msg.NopReportChList[ch_idx].NonOccupancy);
+			if (os_snprintf_error(end-pos, ret))
+				return FALSE;
+			pos += ret;
 	}
 
 	return TRUE;
+
 }
 
 INT Show_Target_Ch_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -9342,7 +11398,7 @@ VOID DfsSetNewChInit(IN PRTMP_ADAPTER pAd)
 
 VOID get_dfs_range(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR ch, UCHAR bw, UCHAR *dfs_start_idx, UCHAR *dfs_end_idx)
 {
-	UCHAR band_idx = pAd->CommonCfg.BandSelBand;
+	UCHAR band_idx = pAd->BandSel;
 	UCHAR ch_start = 0, ch_end = 0, ch_start_idx = 0, ch_end_idx = 0, ch_idx = 0;
 	UCHAR cent_ch, cap_bw;
 	CHANNEL_CTRL *pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
@@ -9428,7 +11484,7 @@ VOID get_dfs_range(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR ch, UCHAR bw,
 
 UCHAR judge_dfs_range_change(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR old_ch, UCHAR old_bw, UCHAR new_ch, UCHAR new_bw)
 {
-	UCHAR band_idx = pAd->CommonCfg.BandSelBand;
+	UCHAR band_idx = pAd->BandSel;
 	struct wlan_config *cfg = wdev->wpf_cfg;
 	UCHAR old_dfs_start_idx = 0xff, old_dfs_end_idx = 0xff;
 	UCHAR new_dfs_start_idx = 0xff, new_dfs_end_idx = 0xff;
@@ -9472,9 +11528,6 @@ VOID update_cac_ctrl_status(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR old_
 
 	dfs_range_change = judge_dfs_range_change(pAd, wdev, old_ch, old_bw, new_ch, new_bw);
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
-			"dfs_range_change = %d\n", dfs_range_change);
-
 	if (dfs_range_change == DFS_RANGE_NO_CHANGE
 		|| dfs_range_change == DFS_RANGE_NARROW) {
 		pAd->CommonCfg.DfsParameter.CacCtrl = KEEP_CAC_STATE;
@@ -9482,7 +11535,206 @@ VOID update_cac_ctrl_status(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR old_
 			pAd->CommonCfg.DfsParameter.CacCtrl = NO_NEED_CAC;
 	} else if (dfs_range_change == DFS_RANGE_EXPAND)
 		pAd->CommonCfg.DfsParameter.CacCtrl = NEED_RESTART;
+	else if (dfs_range_change == DFS_RANGE_NULL)
+		pAd->CommonCfg.DfsParameter.CacCtrl = NO_NEED_CAC;
 	else
 		pAd->CommonCfg.DfsParameter.CacCtrl = KEEP_CAC_STATE;
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
+			"dfs_range_change=%s CacCtrl=%s\n",
+			dfs_range_txt(dfs_range_change),
+			dfs_cac_ctrl_txt(pAd->CommonCfg.DfsParameter.CacCtrl));
 }
+
+void dfs_set_dedicated_zero_wait(
+	struct _RTMP_ADAPTER *mac_ad, unsigned char DfsDedicatedZeroWait)
+{
+	struct _RTMP_CHIP_OP *chip_ops = hc_get_chip_ops(mac_ad->hdev_ctrl);
+#if ((RDD_PROJECT_TYPE_2 == 1) || (RDD_2_SUPPORTED == 1))
+	switch (DfsDedicatedZeroWait) {
+	case DFS_DEDICATED_ZERO_WAIT_DISABLED:
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+		break;
+
+	case DFS_DEDICATED_ZERO_WAIT_ENABLED:
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+		break;
+
+	case DFS_DEDICATED_ZERO_WAIT_DEFAULT_FLOW_ENABLED:
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = TRUE;
+		break;
+
+	case DFS_DEDICATED_ZERO_WAIT_DNMC:
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+		mac_ad->CommonCfg.DfsParameter.ucDisTm = TRUE;
+		break;
+
+	case DFS_DEDICATED_ZERO_WAIT_BW80_ENABLE:
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+		mac_ad->CommonCfg.DfsParameter.BW80DedicatedZWSupport = TRUE;
+		break;
+
+	case DFS_SWBASED_ZERO_WAIT_BW160_ENABLE:
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = TRUE;
+		break;
+
+	default:
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+		break;
+	}
+
+#else
+	if (!mac_ad->CommonCfg.dbdc_mode) {
+		switch (DfsDedicatedZeroWait) {
+		case DFS_DEDICATED_ZERO_WAIT_DISABLED:
+			mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
+			mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+			break;
+
+		case DFS_DEDICATED_ZERO_WAIT_ENABLED:
+			mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
+			mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+			break;
+
+		case DFS_DEDICATED_ZERO_WAIT_DEFAULT_FLOW_ENABLED:
+			mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
+			mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = TRUE;
+			break;
+
+		case DFS_SWBASED_ZERO_WAIT_BW160_ENABLE:
+			mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
+			mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = TRUE;
+			break;
+
+		default:
+			mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
+			mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+			break;
+		}
+	} else {
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
+		mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+	}
+
+#endif
+	if (chip_ops && chip_ops->is_hw_dedicated_rx) {
+		if (chip_ops->is_hw_dedicated_rx(mac_ad)) {
+			if (DfsDedicatedZeroWait == DFS_SWBASED_ZERO_WAIT_BW160_ENABLE) {
+				MTWF_DBG(mac_ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+					"HW config set error for SW ZWDFS, Disable ZWDFS\n");
+				DfsDedicatedZeroWait = DFS_DEDICATED_ZERO_WAIT_DISABLED;
+				mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
+				mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+			}
+		} else {
+			if ((DfsDedicatedZeroWait == DFS_DEDICATED_ZERO_WAIT_ENABLED) ||
+			(DfsDedicatedZeroWait == DFS_DEDICATED_ZERO_WAIT_BW80_ENABLE)) {
+				MTWF_DBG(mac_ad, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+					"HW config set error for HW ZWDFS, Disable ZWDFS\n");
+				DfsDedicatedZeroWait = DFS_DEDICATED_ZERO_WAIT_DISABLED;
+				mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
+				mac_ad->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
+			}
+		}
+	}
+#ifdef DFS_VENDOR10_CUSTOM_FEATURE
+	if (DfsDedicatedZeroWait == 4)
+		mac_ad->CommonCfg.DfsParameter.bDFSV10Support = TRUE;
+	else
+		mac_ad->CommonCfg.DfsParameter.bDFSV10Support = FALSE;
+#endif
+#ifdef DFS_ADJ_BW_ZERO_WAIT
+	if ((DfsDedicatedZeroWait == DFS_SWBASED_ZERO_WAIT_BW160_ENABLE) &&
+		(mac_ad->CommonCfg.DfsParameter.bDfsEnable))
+		mac_ad->CommonCfg.DfsParameter.BW160ZeroWaitSupport = TRUE;
+	else
+		mac_ad->CommonCfg.DfsParameter.BW160ZeroWaitSupport = FALSE;
+#endif
+}
+
+void dfs_set_zero_wait_band_idx(
+	struct _RTMP_ADAPTER *mac_ad, unsigned char value)
+{
+	switch (value) {
+	case 1:
+		mac_ad->CommonCfg.DfsParameter.ZeroWaitBandidx = 1;
+		break;
+	case 2:
+		mac_ad->CommonCfg.DfsParameter.ZeroWaitBandidx = 2;
+		break;
+	default:
+		mac_ad->CommonCfg.DfsParameter.ZeroWaitBandidx = 1;
+		break;
+	}
+	MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+		"DfsZeroWaitBandidx=%d\n",
+		mac_ad->CommonCfg.DfsParameter.ZeroWaitBandidx);
+}
+
+int dfs_set_target_ch(
+	struct _RTMP_ADAPTER *mac_ad, char *arg)
+{
+	unsigned char channel = 0, bw = 0;
+	USHORT cac_value = 0;
+	unsigned char *macptr;
+	int i;
+
+	for (i = 0, macptr = rstrtok(arg, ";"); macptr && (i < 3);
+		macptr = rstrtok(NULL, ";"), i++) {
+		switch (i) {
+		case 0:
+			if (kstrtou8(macptr, 10, &channel)) {
+				MTWF_PRINT("%s: Error input(=%s)\n", __func__, macptr);
+				return -EINVAL;
+			}
+			break;
+		case 1:
+			if (kstrtou8(macptr, 10, &bw)) {
+				MTWF_PRINT("%s: Error input(=%s)\n", __func__, macptr);
+				return -EINVAL;
+			}
+			break;
+		case 2:
+			if (kstrtou16(macptr, 10, &cac_value)) {
+				MTWF_PRINT("%s: Error input(=%s)\n", __func__, macptr);
+				return -EINVAL;
+			}
+			break;
+		default:
+			break;
+		}
+	}
+	ZeroWait_DFS_Pre_Assign_Next_Target_Channel(mac_ad, channel, bw, cac_value);
+	return 0;
+}
+
+void dfs_set_ocac_enable(
+	struct _RTMP_ADAPTER *mac_ad, unsigned char value)
+{
+	switch (value) {
+	case 0: /*Off Channel CAC Disable*/
+		mac_ad->CommonCfg.DfsParameter.bOcacEnable = 0;
+		break;
+	case 1: /*Off Channel CAC Non-Channel Switch*/
+		mac_ad->CommonCfg.DfsParameter.bOcacEnable = 1;
+		break;
+	case 2: /*Off Channel CAC Channel Switch*/
+		mac_ad->CommonCfg.DfsParameter.bOcacEnable = 2;
+		break;
+	default:
+		mac_ad->CommonCfg.DfsParameter.bOcacEnable = 0;
+		break;
+	}
+	MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
+		"OcacEnable=%d\n",
+		mac_ad->CommonCfg.DfsParameter.bOcacEnable);
+}
+
 #endif /*MT_DFS_SUPPORT*/

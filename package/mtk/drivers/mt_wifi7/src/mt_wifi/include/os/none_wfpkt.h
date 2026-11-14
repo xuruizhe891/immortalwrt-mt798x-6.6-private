@@ -107,7 +107,7 @@ typedef struct net_pkt_blk {
 	uint8_t pkt_type;
 	struct skb_shared_info shinfo;
 	union {
-		ktime_t		tstamp;
+		mt_os_time_t		tstamp;
 		u64		skb_mstamp_ns; /* earliest departure time */
 	};
 	uint16_t protocol;

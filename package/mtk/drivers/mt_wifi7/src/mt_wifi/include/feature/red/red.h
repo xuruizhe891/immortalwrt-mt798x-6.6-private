@@ -80,6 +80,9 @@
 #define AC_NUM						4
 #endif
 
+#define HWRED_MAX_SDO_DROP_CNT_STA_NUM			64
+#define HWRED_MAX_SDO_DROP_REASON			16
+
 #ifdef CFG_RED_SUPPORT
 enum RED_TYPE {
 	RED_DISABLE = 0,
@@ -135,6 +138,15 @@ struct GNU_PACKED admctrl_sta {
 	UINT_8 u1Reserved:2;
 };
 
+struct GNU_PACKED admctrl_sta_ext {
+	UINT_8  ucVODropIdx : 4;
+	UINT_8  ucVIDropIdx : 4;
+	BOOLEAN fgVODropIdx : 1;
+	BOOLEAN fgVIDropIdx : 1;
+	BOOLEAN fgUdpLenChk : 1;
+	UINT_8 u1Reserved : 5;
+};
+
 struct red_ctrl {
 #if (CFG_RED_RAAC_TAIL_DROP == 1)
 	u16 u2AllTokenLowMark;
@@ -170,6 +182,7 @@ struct red_ctrl {
 	u16 sta_config_cnt;
 	u32 sta_config_bitmap[MAX_BITMAP_WORDLEN];
 	struct admctrl_sta sta_ctrl[HWRED_MAX_CONFIG_STA_NUM];
+	struct admctrl_sta_ext sta_ctrl_ext[HWRED_MAX_CONFIG_STA_NUM];
 	LARGE_INTEGER drop_cnt;
 	LARGE_INTEGER drop_cnt_per_band[HWRED_MAX_BN_NUM];
 	LARGE_INTEGER drop_cnt_per_ac[AC_NUM];
@@ -219,7 +232,7 @@ enum ACM_CMD_TYPE {
 	ACM_CMD_MAX
 };
 
-struct GNU_PACKED admctrl_global {
+struct admctrl_global {
 	u16 u2TCPOffset;
 	u16 u2PriorityOffset;
 	u16 u2TokenPerSrc[HWRED_MAX_SRC_NUM];
@@ -230,12 +243,14 @@ struct GNU_PACKED admctrl_global {
 	u16 u2ACTailDropMax[HWRED_MAX_BN_NUM][HWRED_MAX_AC_QUE_NUM];
 };
 
-struct GNU_PACKED red_cmd_admctrl_config {
+struct red_cmd_admctrl_config {
 	struct admctrl_global global;
-
-	__aligned(4) UINT_16 sta_config_cnt;
-	__aligned(4) UINT_32 bitmap[MAX_BITMAP_WORDLEN];
-	__aligned(4) struct admctrl_sta sta_ctrl[HWRED_MAX_CONFIG_STA_NUM];
+	UINT_16 sta_config_cnt;
+	UINT_8  padding0[2];
+	UINT_32 bitmap[MAX_BITMAP_WORDLEN];
+	struct admctrl_sta sta_ctrl[HWRED_MAX_CONFIG_STA_NUM];
+	UINT_8  u1BandSrcMap[HWRED_MAX_BN_NUM];
+	struct admctrl_sta_ext sta_ctrl_ext[HWRED_MAX_CONFIG_STA_NUM];
 };
 
 struct GNU_PACKED red_cmd_watermark {
@@ -265,7 +280,7 @@ struct GNU_PACKED red_cmd_release_raac_thres {
 	u8  ucReserved;
 };
 
-struct GNU_PACKED red_cmd_set_ctrl {
+struct red_cmd_set_ctrl {
 	u8 fgEnable;
 	u8 fgDbgShow;
 	u8 fgDbgNoDrop;
@@ -276,11 +291,12 @@ struct GNU_PACKED red_cmd_set_ctrl {
 	u8 aucReserved[1];
 };
 
-struct GNU_PACKED red_cmd_header {
+struct red_cmd_header {
 	/*Common Part*/
 	u8  ucOpMode;
 	u8  ucCmdVer;
-	u8  aucPadding0[2+2];
+	u8  aucPadding0[2];
+	u8  aucPadding1[2];
 	u16 u2CmdLen;
 };
 
@@ -331,7 +347,8 @@ void acm_tx_cnt_update(
 	u8 qid,
 	u16 wcid,
 	u32 txcnt,
-	u32 stat);
+	u32 stat,
+	u16 tx_delay);
 
 #endif /* CFG_RED_SUPPORT */
 

@@ -77,7 +77,6 @@ struct multi_link_info;
  *
  */
 struct mld_entry_t {
-	struct list_head list;
 	/* mld */
 	uint8_t addr[MAC_ADDR_LEN];
 	uint16_t mld_sta_idx;
@@ -94,7 +93,7 @@ struct mld_entry_t {
 	/* others */
 	uint8_t valid;
 	struct hlist_node hlist;
-	struct rcu_head rcu;
+	struct mt_os_lockless_data lockless_data;
 	struct BA_INFO ba_info;
 };
 
@@ -151,6 +150,11 @@ enum eht_mld_eml_mode {
 enum mld_reconfig_mode {
 	MLD_RECONFIG_MODE_INSTANT = 0,	/* delete link instantly */
 	MLD_RECONFIG_MODE_COUNTDOWN,	/* delete link follow spec countdown procedure */
+};
+
+enum eht_crit_upd_mode {
+	CRIT_UPD_MODE_FLAG_FW_CMD_ONLY = 0,
+	CRIT_UPD_MODE_FLAG_FW_CMD_WITH_EVENT = 1,
 };
 
 enum {
@@ -320,6 +324,41 @@ struct eht_mld_op_ctrl {
 	struct eht_mld_param mld_param;
 };
 
+/** struct eht_mld_affiliated_aps - the query result for MLD affiliated AP
+ *
+ * This struct used to get the information for MLD
+ *
+ * @param valid valid of affiliated AP entry
+ * @param link_id link id of affiliated AP
+ * @param dis_subch_enable
+ * @param emlsr_mr
+ * @param dis_subch_bitmap
+ * @param bssid bssid of affiliated AP
+ */
+struct eht_mld_affiliated_aps {
+	unsigned char valid;
+	unsigned char link_id;
+	unsigned char dis_subch_enable;
+	unsigned char emlsr_mr;
+	unsigned short dis_subch_bitmap;
+	unsigned char bssid[MAC_ADDR_LEN];
+};
+
+/** struct eht_mld_ap_info - the query result for AP MLD
+ *
+ * This struct used to get the information for MLD
+ *
+ * @param mld_grp MLD index used in BSS/MLD Manager
+ * @param mld_type type of corresponding MLD
+ * @param mld_addr MAC address of corresponding MLD
+ r*@ @param aps affiliated APs of corresponding MLD
+ */
+struct eht_mld_ap_info {
+	unsigned char mld_grp;
+	unsigned char mld_type;
+	unsigned char mld_addr[MAC_ADDR_LEN];
+	struct eht_mld_affiliated_aps aps[MLD_LINK_MAX];
+};
 
 /*******************************************************************************
  *                  F U N C T I O N   D E C L A R A T I O N S
@@ -372,11 +411,16 @@ uint8_t *eht_build_multi_link_ie(
 	uint16_t ml_type,
 	uint16_t mld_sta_idx);
 
+BOOLEAN eht_need_multi_link_ie(struct wifi_dev *wdev);
+
 uint8_t *eht_build_reconfig_multi_link_ie(
 	struct wifi_dev *wdev,
 	uint8_t *f_buf,
 	uint16_t f_len,
 	uint16_t ml_type);
+
+uint8_t *eht_build_mlo_link_info_ie(uint8_t *f_buf, uint16_t link_id_bmap);
+int eht_parse_mlo_link_info_ie(uint8_t *mlo_link_info_ie, uint16_t *link_id_bmap);
 
 void eht_mlo_query_link_probe_rsp_frame(
 	struct wifi_dev *wdev,
@@ -465,13 +509,19 @@ INT eht_ap_mld_attr_set(struct wifi_dev *wdev, u8 mld_group_idx, struct eht_mld_
 INT eht_ap_mld_attr_set_by_mld_addr(struct wifi_dev *wdev, u8 *mld_addr, struct eht_mld_op_ctrl *op_ctrl);
 INT eht_ap_mld_add_link(struct wifi_dev *wdev, u8 mld_group_idx);
 INT eht_ap_mld_add_link_by_mld_addr(struct wifi_dev *wdev, u8 *mld_addr);
-INT eht_ap_mld_del_link(struct wifi_dev *wdev);
+INT eht_ap_mld_del_link(struct wifi_dev *wdev, u8 need_restore);
 INT eht_ap_add_to_single_link_mld(struct wifi_dev *wdev);
 INT eht_ap_mld_link_transfer(struct wifi_dev *wdev, u8 mld_group_idx);
 BOOLEAN eht_ap_mld_available_address_search(struct wifi_dev *wdev, u8 mld_group_idx, u8 *mld_addr, u8 mld_type);
 INT eht_ap_mld_trig_link_reconfiguration(struct wifi_dev *wdev, u16 reconfig_to);
 INT eht_ap_mld_exec_link_reconfiguration(struct reconfig_tmr_to_t *reconfig_to_info);
 INT eht_ap_mld_periodic_link_recomm(struct _RTMP_ADAPTER *pAd);
+#ifdef MLD_GROUP_RESTORE
+INT eht_restore_mlo_entry(struct _RTMP_ADAPTER *pAd);
+#endif
+INT eht_ap_mld_get(struct wifi_dev *wdev, u8 mld_group_idx, struct eht_mld_ap_info *reply_mld);
+INT eht_ap_mld_get_by_mld_addr(struct wifi_dev *wdev, u8 *mld_addr, struct eht_mld_ap_info *reply_mld);
+INT eht_ap_mld_set_addr(struct wifi_dev *wdev, u8 mld_group_idx, u8 *mld_addr);
 
 /**
  * @brief Wrapper function to fill default MLD attribute to struct eht_mld_param
@@ -515,9 +565,13 @@ void eht_remove_ie_by_id_list(
 	struct buffer_wrapper *id_ext_list);
 
 UCHAR eht_bw_2_rf_bw(UCHAR eht_bw);
+VOID bssinfo_eht_feature_decision(struct wifi_dev *wdev, UINT64 *feature);
+VOID fill_bssinfo_eht(struct wifi_dev *wdev, struct _BSS_INFO_ARGUMENT_T *bssinfo);
 #else /* DOT11_EHT_BE */
 #define eht_get_ies(_a, _b, _c)
 #define eht_update_peer_caps(_a, _b)
+#define bssinfo_eht_feature_decision(_a, _b)
+#define fill_bssinfo_eht(_a, _b)
 #endif /* !DOT11_EHT_BE */
 
 #endif /*_EHT_H_*/

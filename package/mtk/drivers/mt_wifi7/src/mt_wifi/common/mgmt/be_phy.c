@@ -79,6 +79,7 @@ VOID phy_oper_exit(struct phy_op *obj)
 	os_zero_mem(obj, sizeof(*obj));
 }
 
+
 /*
 * phy_freq internal related function
 */
@@ -132,7 +133,8 @@ UCHAR phy_bw_adjust_eht(UCHAR bw, UCHAR eht_bw, BOOLEAN peer_coordinate)
 	if ((wdev_eht_bw >= BW_160) && (bw == BW_160) && (peer_coordinate == FALSE))
 		return wdev_eht_bw;
 
-	wdev_eht_bw = min(bw, wdev_eht_bw);
+	if (bw < wdev_eht_bw)
+		wdev_eht_bw = bw;
 
 	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 		"bw=%d, eht_bw=%d, wdev_eht_bw=%d\n", bw, eht_bw, wdev_eht_bw);
@@ -153,6 +155,154 @@ static VOID phy_ht_vht_bw_adjust(UCHAR bw, UCHAR *ht_bw, UCHAR *vht_bw)
 	return;
 }
 
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+static VOID primary_frequency_adjust(struct wifi_dev *wdev, UCHAR bw)
+{
+	UINT32 i = 0;
+	INT32 bw20offset[] = {0};
+	INT32 bw40offset[] = {-10, 10};
+	INT32 bw80offset[] = {-30, -10, 10, 30};
+	INT32 bw160offset[] = {-70, -50, -30, -10, 10, 30, 50, 70};
+	INT32 bw320offset[] = {-150, -130, -110, -90, -70, -50, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150};
+	INT32 *offset = NULL;
+	UCHAR size = 0;
+	UINT32 old_freq = wdev->prim_freq;
+
+	switch (bw) {
+	case BW_20:
+		offset = bw20offset;
+		size = sizeof(bw20offset)/sizeof(INT32);
+		break;
+	case BW_40:
+		offset = bw40offset;
+		size = sizeof(bw40offset)/sizeof(INT32);
+		break;
+	case BW_80:
+		offset = bw80offset;
+		size = sizeof(bw80offset)/sizeof(INT32);
+		break;
+	case BW_160:
+		offset = bw160offset;
+		size = sizeof(bw160offset)/sizeof(INT32);
+		break;
+	case BW_320:
+		offset = bw320offset;
+		size = sizeof(bw320offset)/sizeof(INT32);
+		break;
+	default:
+		break;
+	}
+
+	for (i = 0; i < size; i++) {
+		if (wdev->prim_freq == wdev->center_freq + offset[i])
+			return;
+	}
+
+	wdev->prim_freq = wdev->center_freq + offset[0];
+	wdev->channel = frequency_to_channel(wdev->prim_freq);
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+		"bw(%d), old prim frequency is %d, old center frequency is %d, adjust prim frequency to %d(ch%d)\n",
+		bw, old_freq, wdev->center_freq, wdev->prim_freq, wdev->channel);
+
+}
+
+BOOLEAN phy_freq_adjust(struct wifi_dev *wdev, struct freq_cfg *cfg, struct freq_oper *op)
+{
+	UCHAR reg_cap_bw;
+
+	op->ht_bw = HT_BW_20;
+	op->ext_cha = EXTCHA_NONE;
+#ifdef DOT11_VHT_AC
+	op->vht_bw = VHT_BW_2040;
+#endif /*DOT11_VHT_AC*/
+	op->ch_band = cfg->ch_band;
+	op->prim_ch = cfg->prim_ch;
+	op->prim_freq = wdev->prim_freq;
+	op->center_freq1 = wdev->center_freq;
+	op->cen_ch_1 = frequency_to_channel(op->center_freq1);
+	op->rx_stream = cfg->rx_stream;
+#ifdef DOT11_EHT_BE
+	op->eht_cen_ch = 0; /* just for BW320 */
+#endif /* #ifdef DOT11_EHT_BE */
+
+	/* 0.calc bw by ht_bw, vht_bw, eht_bw */
+	if (WMODE_CAP_N(wdev->PhyMode)) {
+		op->ht_bw = cfg->ht_bw;
+		op->ext_cha = cfg->ext_cha;
+	}
+#ifdef DOT11_VHT_AC
+	if (WMODE_CAP_AC(wdev->PhyMode))
+		op->vht_bw = (op->ht_bw >= HT_BW_40) ? cfg->vht_bw : VHT_BW_2040;
+#endif /*DOT11_VHT_AC*/
+	op->bw = phy_bw_adjust(op->ht_bw, op->vht_bw);
+
+#ifdef DOT11_EHT_BE
+	if (WMODE_CAP_BE(wdev->PhyMode)) {
+		op->eht_bw = cfg->eht_bw;
+		op->bw = phy_bw_adjust_eht(op->bw, op->eht_bw, false);
+	}
+#endif
+
+	/* 1.bw cap check */
+	reg_cap_bw = get_bw_cap_by_frequency(wdev, op->center_freq1);
+
+	if (op->bw > reg_cap_bw) {
+		/* if bw capability of primary channel is lower than .dat bw config,
+		 * bw should follow reg_cap_bw
+		 */
+		op->bw = reg_cap_bw;
+		phy_ht_vht_bw_adjust(op->bw, &op->ht_bw, &op->vht_bw);
+#ifdef DOT11_EHT_BE
+		op->eht_bw = rf_bw_2_eht_bw(op->bw);
+#endif /* #ifdef DOT11_EHT_BE */
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+			"bw is reconfigured to be %d, center_freq = %d\n", reg_cap_bw, op->center_freq1);
+	}
+
+	/* Use original operate BW stored in wdev,when scan restore */
+	if (wdev->bRestore == TRUE  && wlan_operate_get_bw(wdev) != op->bw) {
+		op->bw = wlan_operate_get_bw(wdev);
+		phy_ht_vht_bw_adjust(op->bw, &op->ht_bw, &op->vht_bw);
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
+			"Scan Restore the original BW %d\n", op->bw);
+	}
+	/* Always reset the scan restore flag after bandwidth adjustment */
+	wdev->bRestore = FALSE;
+
+	/* 2. calc prim_ch */
+	/* bw20 case, prim_ch must same to center_ch */
+	primary_frequency_adjust(wdev, op->bw);
+
+	op->prim_ch = wdev->channel;
+	op->prim_freq = wdev->prim_freq;
+	if (op->bw < BW_320)
+		op->cen_ch_1 = frequency_to_channel(wdev->center_freq);
+	else if (op->bw == BW_320) {
+		/* when bw320, cen_ch_1 will be prim BW160`s center channel*/
+		if (wdev->prim_freq < wdev->center_freq) {
+			op->center_freq1 = wdev->center_freq-80;
+			op->cen_ch_1 = frequency_to_channel(op->center_freq1);
+		} else {
+			op->center_freq1 = wdev->center_freq+80;
+			op->cen_ch_1 = frequency_to_channel(op->center_freq1);
+		}
+		/* bw320 center fequency */
+		op->eht_cen_ch = frequency_to_channel(wdev->center_freq);
+	}
+
+	/* 3. adjust ch_band */
+	if (wdev->center_freq > 4000 && wdev->center_freq <= 5000)
+		op->ch_band = CMD_CH_BAND_4G;
+	else if (wdev->center_freq > 5000 && wdev->center_freq <= 5950)
+		op->ch_band = CMD_CH_BAND_5G;
+	else if (wdev->center_freq > 5950)
+		op->ch_band = CMD_CH_BAND_6G;
+	else
+		op->ch_band = CMD_CH_BAND_24G;
+
+	return TRUE;
+}
+#else
 static BOOLEAN cal_cent_ch_ate(UCHAR prim_ch, CHAR ext_cha, UCHAR *cen_ch)
 {
 	*cen_ch = prim_ch - ext_cha;
@@ -223,6 +373,8 @@ BOOLEAN phy_freq_adjust(struct wifi_dev *wdev, struct freq_cfg *cfg, struct freq
 	if (!is_testmode_wdev(wdev->wdev_type)) {
 		reg_cap_bw = get_channel_bw_cap(wdev, op->prim_ch);
 
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+					"reg_cap_bw is %d\n", reg_cap_bw);
 		if (op->bw > reg_cap_bw) {
 			if (!(op->bw == BW_8080 && (reg_cap_bw == BW_80 || reg_cap_bw == BW_160))) {
 				/* if bw capability of primary channel is lower than .dat bw config, bw should follow reg_cap_bw*/
@@ -232,20 +384,53 @@ BOOLEAN phy_freq_adjust(struct wifi_dev *wdev, struct freq_cfg *cfg, struct freq
 					"bw is reconfigured to be %d\n", reg_cap_bw);
 			}
 		}
-
-		if (((pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport &&
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"bDedicatedZeroWaitSupport %d, band_idx %d, ZeroWaitBandidx %d, BW160ZeroWaitSupport %d, ZwAdjBwFlag %d\n",
+			pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport,
+			hc_get_hw_band_idx(pAd),
+			pAd->CommonCfg.DfsParameter.ZeroWaitBandidx,
+			pAd->CommonCfg.DfsParameter.BW160ZeroWaitSupport,
+			pAd->CommonCfg.DfsParameter.ZwAdjBwFlag);
+		/* Use original operate BW stored in wdev,when scan restore */
+		if (wdev->bRestore == TRUE  && wlan_operate_get_bw(wdev) != op->bw) {
+			op->bw = wlan_operate_get_bw(wdev);
+			phy_ht_vht_bw_adjust(op->bw, &op->ht_bw, &op->vht_bw);
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+				"Scan Restore the original BW %d\n", op->bw);
+		} else if (((pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport &&
 		hc_get_hw_band_idx(pAd) == pAd->CommonCfg.DfsParameter.ZeroWaitBandidx) ||
 		pAd->CommonCfg.DfsParameter.BW160ZeroWaitSupport == TRUE) &&
 		pAd->CommonCfg.DfsParameter.ZwAdjBwFlag) {
-			if (pAd->CommonCfg.DfsParameter.ZwAdjBw < op->bw) {
+			if (pAd->CommonCfg.DfsParameter.CACMemoEn
+			&& dfs_cac_op(pAd, wdev, CAC_DONE_CHECK, op->prim_ch)
+			&& pAd->CommonCfg.DfsParameter.BW80DedicatedZWSupport == TRUE) {
+				pAd->CommonCfg.DfsParameter.ZwAdjBw = op->bw;
+			} else if (pAd->CommonCfg.DfsParameter.ZwAdjBw < op->bw) {
 				op->bw = pAd->CommonCfg.DfsParameter.ZwAdjBw;
 				phy_ht_vht_bw_adjust(op->bw, &op->ht_bw, &op->vht_bw);
-			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
-				"zw bw is reconfigured to be %d\n", pAd->CommonCfg.DfsParameter.ZwAdjBw);
+				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+					"zw bw is reconfigured to be %d\n", pAd->CommonCfg.DfsParameter.ZwAdjBw);
+			}
+		} else {
+			if (pAd->CommonCfg.DfsParameter.CACMemoEn
+			&& !dfs_cac_op(pAd, wdev, CAC_DONE_CHECK, op->prim_ch)
+			&& pAd->CommonCfg.DfsParameter.BW80DedicatedZWSupport == TRUE) {
+
+				while (op->bw) {
+					if (dfs_cac_check_by_bw(pAd, op->prim_ch, op->bw))
+						break;
+					op->bw = op->bw - 1;
+				}
+
+				phy_ht_vht_bw_adjust(op->bw, &op->ht_bw, &op->vht_bw);
+				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+				"bw is reconfigured to be %d\n", op->bw);
 			}
 		}
-	}
 
+	}
+	/* Always reset the scan restore flag after bandwidth adjustment */
+	wdev->bRestore = FALSE;
 	/*check if need to adjust bw for 40Mhz,
 	as 40 MHz is forbiden*/
 	if (op->bw == BW_40 && Is40MHzForbid(pChCtrl))
@@ -320,16 +505,13 @@ BOOLEAN phy_freq_adjust(struct wifi_dev *wdev, struct freq_cfg *cfg, struct freq
 
 	return TRUE;
 }
+#endif
 
 
 static VOID phy_freq_update(struct wifi_dev *wdev, struct freq_oper *oper)
 {
 	struct wlan_operate *op = (struct wlan_operate *)wdev->wpf_op;
-	BOOLEAN vht_phy_change = FALSE;
 	struct _RTMP_ADAPTER *ad = NULL;
-#ifdef DOT11_EHT_BE
-	BOOLEAN eht_phy_change = FALSE;
-#endif /* DOT11_EHT_BE */
 
 	if (!op)
 		return;
@@ -338,31 +520,12 @@ static VOID phy_freq_update(struct wifi_dev *wdev, struct freq_oper *oper)
 	op->phy_oper.prim_ch = oper->prim_ch;
 	operate_loader_prim_ch(op);
 	ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
-#ifdef CONFIG_MAP_SUPPORT
-	if (IS_MAP_TURNKEY_ENABLE(ad) || IS_MAP_BS_ENABLE(ad)) {
-		if (oper->bw != op->phy_oper.wdev_bw ||
-		(op->eht_oper.eht_cen_ch != oper->eht_cen_ch) || (op->eht_oper.bw != oper->eht_bw) ||
-			oper->ht_bw != op->ht_oper.ht_bw) {
-			wdev->map_indicate_channel_change = 1;
-		}
-	}
-#endif
 	op->phy_oper.wdev_bw = oper->bw;
 	op->ht_oper.ht_bw = oper->ht_bw;
 	operate_loader_ht_bw(op);
 	op->ht_oper.ext_cha = oper->ext_cha;
 	operate_loader_ext_cha(op);
 #ifdef DOT11_VHT_AC
-	if (WMODE_CAP_AC(wdev->PhyMode) && (wdev->wdev_type == WDEV_TYPE_AP)) {
-		UCHAR ccfs_0_new = (oper->prim_ch > oper->cen_ch_1) ? (oper->cen_ch_1 + 8):(oper->cen_ch_1 - 8);
-		UCHAR ccfs_0 = (wdev->channel > op->phy_oper.cen_ch_1) ?
-			(op->phy_oper.cen_ch_1 + 8):(op->phy_oper.cen_ch_1 - 8);
-
-		if ((op->vht_oper.vht_bw != oper->vht_bw) || (op->phy_oper.cen_ch_1 != oper->cen_ch_1))
-			vht_phy_change = TRUE;
-		else if ((op->vht_oper.vht_bw == VHT_BW_160) && (ccfs_0_new != ccfs_0))
-			vht_phy_change = TRUE;
-	}
 	op->vht_oper.vht_bw = oper->vht_bw;
 	wdev->DesiredHtPhyInfo.vht_bw = oper->vht_bw;
 #endif /*DOT11_VHT_AC*/
@@ -373,43 +536,10 @@ static VOID phy_freq_update(struct wifi_dev *wdev, struct freq_oper *oper)
 	if (op->eht_oper.eht_cen_ch != oper->eht_cen_ch)
 		wdev->eht_ch_change = 1;
 #endif
-	if ((wdev->wdev_type == WDEV_TYPE_AP) &&
-		((op->eht_oper.eht_cen_ch != oper->eht_cen_ch)
-		|| (op->eht_oper.bw != oper->eht_bw)))
-		eht_phy_change = TRUE;
 	op->eht_oper.eht_cen_ch = oper->eht_cen_ch;
 	op->eht_oper.bw = oper->eht_bw;
 #endif /* #ifdef DOT11_EHT_BE */
 
-	if (vht_phy_change == TRUE) {
-		if (bcn_bpcc_op_lock(ad, wdev, TRUE, BCN_BPCC_VHTOP) == FALSE) {
-			if (in_interrupt()) {
-				OS_SEM_LOCK(&wdev->bpcc_vhtop_info.vht_opinfo_bpcc_lock);
-				wdev->bpcc_vhtop_info.status = VHTOP_INFO_UPDATE_FAIL;
-				OS_SEM_UNLOCK(&wdev->bpcc_vhtop_info.vht_opinfo_bpcc_lock);
-				bcn_bpcc_ct_switch(ad, wdev, BCN_BPCC_VHTOP, BCN_REASON(BCN_UPDATE_IE_CHG));
-				return;
-			}
-			MTWF_DBG(ad, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_INFO,
-				"%s: VHTOP bcn_bpcc_op_lock fail!\n", __func__);
-		}
-		UpdateBeaconHandler_BPCC(wdev->sys_handle, wdev, BCN_REASON(BCN_UPDATE_IE_CHG),
-				BCN_BPCC_VHTOP, TRUE);
-	}
-#ifdef DOT11_EHT_BE
-	if (eht_phy_change) {
-		if (bcn_bpcc_op_lock(ad, wdev, TRUE, BCN_BPCC_EHTOP) == FALSE) {
-			if (in_interrupt()) {
-				bcn_bpcc_ct_switch(ad, wdev, BCN_BPCC_EHTOP, BCN_REASON(BCN_UPDATE_IE_CHG));
-				return;
-			}
-			MTWF_DBG(ad, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_INFO,
-				"%s: EHTOP bcn_bpcc_op_lock fail!\n", __func__);
-		}
-		UpdateBeaconHandler_BPCC(wdev->sys_handle, wdev, BCN_REASON(BCN_UPDATE_IE_CHG),
-				BCN_BPCC_EHTOP, TRUE);
-	}
-#endif /* DOT11_EHT_BE */
 }
 
 /*
@@ -480,6 +610,7 @@ VOID operate_loader_phy(struct wifi_dev *wdev, struct freq_cfg *cfg)
 	struct wifi_dev *tdev = NULL;
 	struct _RTMP_ADAPTER *ad = NULL;
 	UCHAR old_bw, new_bw;
+	struct Channel_Ops_Time *pChOpTime = NULL;
 
 	if (wdev == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
@@ -488,10 +619,27 @@ VOID operate_loader_phy(struct wifi_dev *wdev, struct freq_cfg *cfg)
 	}
 
 	ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
-	MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "(caller:%pS), PhyMode=%d.\n",
+
+	if (!ad->hdev_ctrl) {
+		MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"(caller:%pS), ad->hdev_ctrl is NULL.\n",
+			 OS_TRACE);
+		return;
+	}
+
+	pChOpTime = hc_get_channel_op_time(ad->hdev_ctrl);
+
+	if (!pChOpTime) {
+		MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"(caller:%pS), pChOpTime is NULL.\n",
+			 OS_TRACE);
+		return;
+	}
+
+	MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO, "(caller:%pS), PhyMode=%d.\n",
 			 OS_TRACE, wdev->PhyMode);
 #ifdef DOT11_EHT_BE
-	MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+	MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 		"oper_cfg: prim_ch(%d), ht_bw(%d), extcha(%d), vht_bw(%d), eht_bw(%d), cen_ch_2(%d).\n",
 		cfg->prim_ch,
 		cfg->ht_bw,
@@ -507,6 +655,15 @@ VOID operate_loader_phy(struct wifi_dev *wdev, struct freq_cfg *cfg)
 		old_bw = ad->ch_chg_info.old_bw;
 
 	os_zero_mem(&oper_dev, sizeof(oper_dev));
+
+	if ((GetCurrentChannelOpOwner(ad, wdev) == CH_OP_OWNER_SCAN ||
+		GetCurrentChannelOpOwner(ad, wdev) == CH_OP_OWNER_PARTIAL_SCAN)
+		&& ad->CommonCfg.DfsParameter.BW80DedicatedZWSupport == TRUE) {
+		cfg->ht_bw = wlan_operate_get_ht_bw(wdev);
+		cfg->vht_bw = wlan_operate_get_vht_bw(wdev);
+		cfg->eht_bw = wlan_operate_get_he_bw(wdev);
+	}
+
 	if (!phy_freq_adjust(wdev, cfg, &oper_dev)) {
 		MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "phy_freq_adjust failed!");
 		return;
@@ -547,6 +704,7 @@ VOID operate_loader_phy(struct wifi_dev *wdev, struct freq_cfg *cfg)
 #endif
 #endif
 
+	RecordTimeNode(pChOpTime, &pChOpTime->hc_radio_res_req.start_time, 2);
 	if (hc_radio_res_request(wdev, &res) != TRUE) {
 		/*can't get radio resource, update operating to radio setting*/
 		MTWF_DBG(ad, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
@@ -560,6 +718,7 @@ VOID operate_loader_phy(struct wifi_dev *wdev, struct freq_cfg *cfg)
 		phy_freq_update(wdev, &oper_dev);
 		return;
 	}
+	RecordTimeNode(pChOpTime, &pChOpTime->hc_radio_res_req.end_time, 2);
 
 #ifdef CONFIG_AP_SUPPORT
 #ifdef MT_DFS_SUPPORT
@@ -571,8 +730,11 @@ VOID operate_loader_phy(struct wifi_dev *wdev, struct freq_cfg *cfg)
 #endif
 #endif
 
+	RecordTimeNode(pChOpTime, &pChOpTime->cync_prim_ch.start_time, 2);
 	wdev_sync_prim_ch(ad, wdev);
+	RecordTimeNode(pChOpTime, &pChOpTime->cync_prim_ch.end_time, 2);
 
+	RecordTimeNode(pChOpTime, &pChOpTime->ch_update.start_time, 2);
 	new_bw = oper_dev.bw;
 	for (i = 0; i < WDEV_NUM_MAX; i++) {
 		tdev = ad->wdev_list[i];
@@ -582,7 +744,7 @@ VOID operate_loader_phy(struct wifi_dev *wdev, struct freq_cfg *cfg)
 		if (tdev != wdev)
 			phy_freq_update(tdev, &oper_dev);
 
-		if (WDEV_BSS_STATE(wdev) >= BSS_ACTIVE) {
+		if (WDEV_BSS_STATE(tdev) >= BSS_ACTIVE) {
 			/* Refresh bss and sta entries for ch/bw change */
 			if (hc_radio_query_by_wdev(tdev, &oper_tmp_dev) == HC_STATUS_OK)
 				ap_update_rf_ch_for_mbss(ad, tdev, &oper_tmp_dev);
@@ -605,10 +767,17 @@ VOID operate_loader_phy(struct wifi_dev *wdev, struct freq_cfg *cfg)
 			ad->ch_chg_info.old_bw,
 			ad->ch_chg_info.ch_chg_cnt);
 
+#ifdef MLD_GROUP_RESTORE
+		eht_restore_mlo_entry(ad);
+#endif
 		for (i = 0; i < WDEV_NUM_MAX; i++) {
 			tdev = ad->wdev_list[i];
 			if (!tdev)
 				continue;
+
+#ifdef DOT11_EHT_BE
+			remove_mlo_csa(ad, tdev);
+#endif
 			if (WDEV_BSS_STATE(tdev) >= BSS_ACTIVE) {
 				/* update ch/bw info for bss_mngr related IE */
 				bss_mngr_dev_update(tdev);
@@ -618,6 +787,7 @@ VOID operate_loader_phy(struct wifi_dev *wdev, struct freq_cfg *cfg)
 			}
 		}
 	}
+	RecordTimeNode(pChOpTime, &pChOpTime->ch_update.end_time, 2);
 
 #ifdef RT_CFG80211_SUPPORT
 	if (!ad->CommonCfg.wifi_cert) {
@@ -662,13 +832,30 @@ VOID operate_loader_phy(struct wifi_dev *wdev, struct freq_cfg *cfg)
 		"Notify upstream, freq_offset=%d\n",
 		chandef->chan->freq_offset);
 #endif /*KERNEL_VERSION(5, 8, 0) > LINUX_VERSION_CODE || defined(BACKPORT_NOSTDINC)*/
-#if defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
+#if defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 9, 0) <= CFG_CFG80211_VERSION)
+		cfg80211_ch_switch_notify(net_dev, chandef, 0);
+#elif defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
 		cfg80211_ch_switch_notify(net_dev, chandef, 0, 0);
 #else
 		cfg80211_ch_switch_notify(net_dev, chandef);
 #endif /* CFG_CFG80211_VERSION */
 	}
 #endif /*RT_CFG80211_SUPPORT*/
+
+#ifdef CONFIG_MAP_SUPPORT
+	if (IS_MAP_TURNKEY_ENABLE(ad) || IS_MAP_BS_ENABLE(ad)) {
+		for (i = 0; i < WDEV_NUM_MAX; i++) {
+			tdev = ad->wdev_list[i];
+			if (!tdev)
+				continue;
+
+			if (WDEV_BSS_STATE(tdev) >= BSS_ACTIVE) {
+				/* set flag for mesh when ch/bw change */
+				tdev->map_indicate_channel_change = 1;
+			}
+		}
+	}
+#endif
 
 }
 
@@ -702,6 +889,18 @@ UCHAR wlan_config_get_bw(struct wifi_dev *wdev)
 	return config_bw;
 }
 
+UCHAR wlan_get_target_bw(
+	struct wifi_dev *wdev,
+	UCHAR channel,
+	UCHAR config_bw)
+{
+	UCHAR ch_bw_cap = 0;
+
+	ch_bw_cap = get_channel_bw_cap(wdev, channel);
+	//todo: add ext_ch into target bw calculation
+
+	return ch_bw_cap > config_bw ? config_bw : ch_bw_cap;
+}
 /*
 * export function
 */
@@ -944,7 +1143,7 @@ BOOLEAN wlan_operate_full_bw_scan(struct wifi_dev *wdev, UCHAR prim_ch)
 		oper.bw = BW_40;
 		oper.ht_bw = HT_BW_40;
 		oper.vht_bw = VHT_BW_2040;
-		oper.cen_ch_1 = vht_cent_ch_freq_40mhz(prim_ch, VHT_BW_2040, oper.ch_band);
+		oper.cen_ch_1 = vht_cent_ch_freq_40mhz(wdev, prim_ch, VHT_BW_2040, oper.ch_band);
 		break;
 	case BW_80:
 		oper.bw = BW_80;

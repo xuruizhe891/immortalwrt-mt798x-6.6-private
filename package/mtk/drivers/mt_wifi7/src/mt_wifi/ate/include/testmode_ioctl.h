@@ -428,7 +428,7 @@ struct GNU_PACKED _HQA_CMD_FRAME {
 	UINT16		Id;
 	UINT16		Length;
 	UINT16		Sequence;
-	UINT8		Data[IOCTLBUFF];
+	UINT8		Data[4096];
 };
 #pragma pack()
 

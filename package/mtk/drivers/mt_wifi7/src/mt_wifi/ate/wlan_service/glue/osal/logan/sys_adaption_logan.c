@@ -94,7 +94,7 @@ static inline s_int32 _sys_ad_kill_os_task(struct serv_os_task *task)
 
 static inline s_int32 _sys_ad_attach_os_task(
 	IN struct serv_os_task *task, IN SERV_OS_TASK_CALLBACK fn,
-	IN u_long arg)
+	IN void *arg)
 {
 	s_int32 status = SERV_STATUS_SUCCESS;
 
@@ -167,7 +167,7 @@ s_int32 sys_ad_kill_os_task(struct serv_os_task *task)
 }
 
 s_int32 sys_ad_attach_os_task(
-	struct serv_os_task *task, SERV_OS_TASK_CALLBACK fn, u_long arg)
+	struct serv_os_task *task, SERV_OS_TASK_CALLBACK fn, void *arg)
 {
 	return _sys_ad_attach_os_task(task, fn, arg);
 }

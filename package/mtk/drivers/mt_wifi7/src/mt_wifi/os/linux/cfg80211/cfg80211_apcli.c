@@ -63,7 +63,8 @@ VOID CFG80211DRV_SetApCliAssocIe(VOID *pAdOrg, PNET_DEV pNetDev, VOID *pData, UI
 
 	ifIndex = CFG80211_FindStaIdxByNetDevice(pAd, pNetDev);
 	if (ifIndex == WDEV_NOT_FOUND) {
-		printk("ifIndex for net device not found Returning \n");
+		MTWF_DBG(pAd, DBG_CAT_CFG80211, CATCFG80211_STA, DBG_LVL_ERROR,
+				"ifIndex for net device not found Returning");
 		return;
 	}
 	apcli_entry = &pAd->StaCfg[ifIndex];
@@ -147,7 +148,8 @@ VOID CFG80211DRV_ApClientKeyAdd(VOID *pAdOrg, VOID *pData)
 	pKeyInfo = (CMD_RTPRIV_IOCTL_80211_KEY *)pData;
 	ifIndex = CFG80211_FindStaIdxByNetDevice(pAd, pKeyInfo->pNetDev);
 	if (ifIndex == WDEV_NOT_FOUND) {
-		printk("Could not add key as Ifindex for netdevice not found \n");
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_KEY, DBG_LVL_ERROR,
+			"Could not add key as Ifindex for netdevice not found.\n");
 		return;
 	}
 	BssIdx = pAd->ApCfg.BssidNum + MAX_MESH_NUM + MAIN_MBSSID;
@@ -173,12 +175,12 @@ VOID CFG80211DRV_ApClientKeyAdd(VOID *pAdOrg, VOID *pData)
 				|| (pKeyInfo->KeyType == RT_CMD_80211_KEY_AES_GMAC128)
 				|| (pKeyInfo->KeyType == RT_CMD_80211_KEY_AES_CMAC256)) {
 			if (pMacEntry->mlo.mlo_en && pAd->CommonCfg.mlo_preset_link_id < MLD_LINK_MAX) {
-				mt_rcu_read_lock();
-				mld_entry = rcu_dereference(pMacEntry->mld_entry);
+				mt_os_lockless_enter(os_lockless_ctx_get());
+				mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pMacEntry->mld_entry);
 				if (!mld_entry) {
 					MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_ERROR,
 					"(%s)[%d]: ERROR, mld_entry=NULL\n", __func__, __LINE__);
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 					return;
 				}
 				for (idx = 0; idx < MLD_LINK_MAX; idx++) {
@@ -195,7 +197,7 @@ VOID CFG80211DRV_ApClientKeyAdd(VOID *pAdOrg, VOID *pData)
 						break;
 					}
 				}
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 			}
 		}
 	}
@@ -234,7 +236,7 @@ VOID CFG80211DRV_ApClientKeyAdd(VOID *pAdOrg, VOID *pData)
 				info->Operation = SEC_ASIC_ADD_GROUP_KEY;
 				info->Direction = SEC_ASIC_KEY_RX;
 				info->Wcid = wdev->bss_info_argument.bmc_wlan_idx;
-				info->BssIndex = pMacEntry->func_tb_idx;
+				info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 				/* Info.BssIndex = wdev->wdev_idx; */
 				info->Cipher = wdev->SecConfig.GroupCipher;
 				info->KeyIdx = pKeyInfo->KeyId;
@@ -269,7 +271,7 @@ VOID CFG80211DRV_ApClientKeyAdd(VOID *pAdOrg, VOID *pData)
 				info->Operation = SEC_ASIC_ADD_PAIRWISE_KEY;
 				info->Direction = SEC_ASIC_KEY_BOTH;
 				info->Wcid = pMacEntry->wcid;
-				info->BssIndex = pMacEntry->func_tb_idx;
+				info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 				/* Info.BssIndex = wdev->wdev_idx; */
 				info->KeyIdx = pMacEntry->SecConfig.PairwiseKeyId;
 				info->Cipher = pMacEntry->SecConfig.PairwiseCipher;
@@ -327,7 +329,7 @@ VOID CFG80211DRV_ApClientKeyAdd(VOID *pAdOrg, VOID *pData)
 				os_zero_mem(info, sizeof(ASIC_SEC_INFO));
 				info->Operation = SEC_ASIC_ADD_GROUP_KEY;
 				info->Direction = SEC_ASIC_KEY_RX;
-				info->BssIndex = pMacEntry->func_tb_idx;
+				info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 				info->Cipher = pMacEntry->SecConfig.GroupCipher;
 				info->KeyIdx = (UINT8)(pKeyInfo->KeyId & 0x0fff);
 				pMacEntry->SecConfig.GroupKeyId = info->KeyIdx;
@@ -398,7 +400,7 @@ VOID CFG80211DRV_ApClientKeyAdd(VOID *pAdOrg, VOID *pData)
 					info->Operation = SEC_ASIC_ADD_PAIRWISE_KEY;
 					info->Direction = SEC_ASIC_KEY_BOTH;
 					info->Wcid = pMacEntry->wcid;
-					info->BssIndex = pMacEntry->func_tb_idx;
+					info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 					info->Cipher = pMacEntry->SecConfig.PairwiseCipher;
 					/*pEntry->SecConfig.PairwiseKeyId;*/
 					info->KeyIdx = (UINT8)(pKeyInfo->KeyId & 0x0fff);
@@ -461,7 +463,7 @@ VOID CFG80211DRV_ApClientKeyAdd(VOID *pAdOrg, VOID *pData)
 				os_zero_mem(info, sizeof(ASIC_SEC_INFO));
 				info->Operation = SEC_ASIC_ADD_GROUP_KEY;
 				info->Direction = SEC_ASIC_KEY_RX;
-				info->BssIndex = pMacEntry->func_tb_idx;
+				info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 				info->Cipher = pMacEntry->SecConfig.GroupCipher;
 				info->Cipher |= wdev->SecConfig.PmfCfg.igtk_cipher;
 				info->KeyIdx = pMacEntry->SecConfig.GroupKeyId;
@@ -541,7 +543,7 @@ VOID CFG80211DRV_ApClientKeyAdd(VOID *pAdOrg, VOID *pData)
 				NdisZeroMemory(&tx_tsc, sizeof(tx_tsc));
 				info->Operation = SEC_ASIC_ADD_GROUP_KEY;
 				info->Direction = SEC_ASIC_KEY_RX;
-				info->BssIndex = pMacEntry->func_tb_idx;
+				info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 				info->Cipher = pMacEntry->SecConfig.GroupCipher;
 				info->Cipher |= wdev->SecConfig.PmfCfg.igtk_cipher;
 				info->KeyIdx = pMacEntry->SecConfig.GroupKeyId;
@@ -637,6 +639,7 @@ VOID CFG80211DRV_ApClientKeyAdd(VOID *pAdOrg, VOID *pData)
 		}
 	}
 #endif /*defined(CONFIG_MAP_SUPPORT) */
+
 #ifdef WH_EVENT_NOTIFIER
 	if (pMacEntry && tr_entry && (tr_entry->PortSecured == WPA_802_1X_PORT_SECURED)) {
 		EventHdlr pEventHdlrHook = NULL;

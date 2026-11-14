@@ -32,7 +32,6 @@
 
 /*End - For HWITS00021718*/
 
-#if defined(BELLWETHER) || defined(MT7990) || defined(MT7992) || defined(MT7993)
 #ifdef CFG_SUPPORT_FALCON_SR
 /*******************************************************************************
  *    MACRO
@@ -40,7 +39,7 @@
 #define IS_SR_V1(_pAd) (IS_MT7915(_pAd))
 #define IS_SR_V2(_pAd) (IS_MT7986(_pAd) || IS_BELLWETHER(_pAd) || \
 						IS_MT7990(_pAd) || IS_MT7992(_pAd) || \
-						IS_MT7993(_pAd))
+						IS_MT7993(_pAd) || IS_BLACKHAWK(_pAd))
 
 /*******************************************************************************
  *    DEFINITIONS
@@ -595,6 +594,9 @@ NDIS_STATUS SrBHMeshSrgBitmap(IN PRTMP_ADAPTER pAd, IN UINT8 band_idx,
 #else
 	struct SR_CMD_SR_SRG_BITMAP_T rSrCmdSrMeshSrgBitmap;
 #endif
+
+	if (u1DbdcIdx >= MAX_NUM_BAND)
+		return NDIS_STATUS_FAILURE;
 
 #ifdef WIFI_UNIFIED_COMMAND
 	rSrCmdSrMeshSrgBitmap.u2Tag = UNI_CMD_SR_BH_MESH_SR_BITMAP;
@@ -2010,7 +2012,7 @@ INT SetSrCondAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	UINT_32 u4SrRcpiSel      = 0, u4SrRcpiCckRateEn = 0, u4SrMacRcpiRateEn = 0, u4SrRxvRcpiRateEn = 0;
 	UINT_32 u4SrRcpiHeRateEn = 0, u4SrRcpiVhtRateEn = 0, u4SrRcpiHtRateEn  = 0, u4SrRcpiLgRateEn  = 0;
-	UINT_32 u4SrRxvEntry     = 0, u4SrPeriodLimitEn = 0, u4SrPeriodLimit   = 0, u4SrRcpiEhtRateEn;
+	UINT_32 u4SrRxvEntry     = 0, u4SrPeriodLimitEn = 0, u4SrPeriodLimit   = 0, u4SrRcpiEhtRateEn = 0;
 
 	if (wdev != NULL)
 		u1DbdcIdx = HcGetBandByWdev(wdev);
@@ -4618,7 +4620,7 @@ INT SetSrSiga(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (wdev != NULL) {
 		u1DbdcIdx = HcGetBandByWdev(wdev);
-		u1Bssid = wdev->DevInfo.OwnMacIdx > 3 ? wdev->DevInfo.OwnMacIdx - SR_BSSID_OMAC_OFFSET : wdev->DevInfo.OwnMacIdx;
+		u1Bssid = (UINT_8)(wdev->DevInfo.OwnMacIdx > 3 ? wdev->DevInfo.OwnMacIdx - SR_BSSID_OMAC_OFFSET : wdev->DevInfo.OwnMacIdx);
 	} else
 		return FALSE;
 #ifdef WIFI_UNIFIED_COMMAND
@@ -10377,7 +10379,7 @@ NDIS_STATUS UniCmdCsrRst(
 	if (csrCoordApInfoRst == ENUM_COSR_RESET_TYPE_AP)
 		rCmdCsrRst.u1ResetApIndex = u4TargetIndex;
 	else if (csrCoordApInfoRst == ENUM_COSR_RESET_TYPE_STA)
-		rCmdCsrRst.u1ResetApIndex = u4TargetIndex;
+		rCmdCsrRst.u1ResetStaIndex = u4TargetIndex;
 
 	u4ComCmdSize = sizeof(UniCmdCsr);
 	os_zero_mem(&UniCmdCsr, u4ComCmdSize);
@@ -11709,14 +11711,20 @@ VOID PrintSrSiga(IN PRTMP_ADAPTER pAD, IN UINT_8 u1DbdcIdx, IN struct SR_SIGA_FL
 				break;
 			counterdev = pAD->wdev_list[i1devidx];
 
-			u1Bssid = counterdev->DevInfo.OwnMacIdx > 3 ? counterdev->DevInfo.OwnMacIdx - SR_BSSID_OMAC_OFFSET : counterdev->DevInfo.OwnMacIdx;
+			if (counterdev->DevInfo.OwnMacIdx >= SR_BSSID_OMAC_OFFSET)
+				u1Bssid = counterdev->DevInfo.OwnMacIdx - SR_BSSID_OMAC_OFFSET;
+			else
+				u1Bssid = counterdev->DevInfo.OwnMacIdx;
+
 			flaginfo = "Reserved";
 			if ((u1Bssid < SR_BSSID_NUM) && counterdev->if_up_down_state) {
 				if (u1DbdcIdx == HcGetBandByWdev(counterdev)) {
 					for (PENUM_WH_SR_SIGA_FLAG_T = ENUM_WH_SR_SIGA_FLAG_T; PENUM_WH_SR_SIGA_FLAG_T->name ; PENUM_WH_SR_SIGA_FLAG_T++) {
-						if (PENUM_WH_SR_SIGA_FLAG_T->u1srflag == prSrSigaflag->u1SigaFlag[u1Bssid]) {
-							flaginfo = PENUM_WH_SR_SIGA_FLAG_T->name;
-							break;
+						if (u1Bssid < sizeof(prSrSigaflag->u1SigaFlag)) {
+							if (PENUM_WH_SR_SIGA_FLAG_T->u1srflag == prSrSigaflag->u1SigaFlag[u1Bssid]) {
+								flaginfo = PENUM_WH_SR_SIGA_FLAG_T->name;
+								break;
+							}
 						}
 					}
 					MTWF_DBG(pAD, DBG_CAT_FW, CATCFG_SR, DBG_LVL_INFO,
@@ -11728,13 +11736,18 @@ VOID PrintSrSiga(IN PRTMP_ADAPTER pAD, IN UINT_8 u1DbdcIdx, IN struct SR_SIGA_FL
 			}
 		}
 	} else {
-		u1Bssid = wdev->DevInfo.OwnMacIdx > 3 ? wdev->DevInfo.OwnMacIdx - SR_BSSID_OMAC_OFFSET : wdev->DevInfo.OwnMacIdx;
+		if (wdev->DevInfo.OwnMacIdx >= SR_BSSID_OMAC_OFFSET)
+			u1Bssid = wdev->DevInfo.OwnMacIdx - SR_BSSID_OMAC_OFFSET;
+		else
+			u1Bssid = wdev->DevInfo.OwnMacIdx;
 
 		if (u1Bssid < SR_BSSID_NUM) {
 			for (PENUM_WH_SR_SIGA_FLAG_T = ENUM_WH_SR_SIGA_FLAG_T; PENUM_WH_SR_SIGA_FLAG_T->name ; PENUM_WH_SR_SIGA_FLAG_T++) {
-				if (PENUM_WH_SR_SIGA_FLAG_T->u1srflag == prSrSigaflag->u1SigaFlag[u1Bssid]) {
-					flaginfo = PENUM_WH_SR_SIGA_FLAG_T->name;
-					break;
+				if (u1Bssid < sizeof(prSrSigaflag->u1SigaFlag)) {
+					if (PENUM_WH_SR_SIGA_FLAG_T->u1srflag == prSrSigaflag->u1SigaFlag[u1Bssid]) {
+						flaginfo = PENUM_WH_SR_SIGA_FLAG_T->name;
+						break;
+					}
 				}
 			}
 			MTWF_DBG(pAD, DBG_CAT_FW, CATCFG_SR, DBG_LVL_INFO,
@@ -13179,8 +13192,6 @@ void UniPrintSrSupportmodeEvent(RTMP_ADAPTER *pAd,
 {
 	struct UNI_EVENT_SR_EVENT_T *prSrEvent = (struct UNI_EVENT_SR_EVENT_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
-		"[%s] u4Value = %d\n", __func__, prSrEvent->u4Value);
 	wapp_send_sr_support_mode_query_rsp(pAd, prSrEvent->u4Value);
 }
 
@@ -13373,4 +13384,3 @@ void UniEventSRHandler(
 }
 #endif /* WIFI_UNIFIED_COMMAND */
 #endif /* CFG_SUPPORT_FALCON_SR */
-#endif /* defined(BELLWETHER) || defined(MT7990) || defined(MT7992) || defined(MT7993) */

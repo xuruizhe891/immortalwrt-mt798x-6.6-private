@@ -117,7 +117,7 @@ INT STAInitialize(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 
 VOID rtmp_sta_init(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 
-VOID MSTA_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps);
+VOID MSTA_Init(RTMP_ADAPTER *pAd, struct mt_os_net_dev_op_hook *pNetDevOps);
 VOID MSTA_Remove(RTMP_ADAPTER *pAd);
 VOID MSTAStop(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 VOID sta_deauth_act(struct wifi_dev *wdev);
@@ -244,6 +244,7 @@ BOOLEAN sta_handle_owe_trans(
 
 
 #ifdef APCLI_AUTO_CONNECT_SUPPORT
+#ifndef RT_CFG80211_SUPPORT
 BOOLEAN ApCliAutoConnectExec(
 	IN  PRTMP_ADAPTER   pAd,
 	IN struct wifi_dev *wdev);
@@ -251,6 +252,7 @@ BOOLEAN ApCliAutoConnectExec(
 VOID ApCliSwitchCandidateAP(
 	IN PRTMP_ADAPTER pAd,
 	IN struct wifi_dev *wdev);
+#endif
 
 #ifdef APCLI_AUTO_BW_TMP /* should be removed after apcli auto-bw is applied */
 BOOLEAN ApCliAutoConnectBWAdjust(

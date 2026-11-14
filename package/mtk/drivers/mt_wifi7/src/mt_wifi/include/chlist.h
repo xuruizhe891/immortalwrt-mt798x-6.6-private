@@ -68,6 +68,7 @@ enum BW_CHG_TYPE {
 #define MTK_CFG80211_CHAN_SET_FLAG_BW (1 << 1)
 #define MTK_CFG80211_CHAN_SET_FLAG_EXT_CHAN (1 << 2)
 #define MTK_CFG80211_CHAN_SET_FLAG_COEX (1 << 3)
+#define MTK_CFG80211_CHAN_SET_FLAG_CAC_REQUIRED (1 << 4)
 
 enum mwctl_chan_width {
 	MWCTL_CHAN_WIDTH_20,
@@ -91,6 +92,8 @@ typedef struct _CH_GROUP_DESC {
 typedef struct _CH_DESC {
 	UCHAR FirstChannel;
 	UCHAR NumOfCh;
+	UINT32 StartFreq; /* ch group frequency range */
+	UINT32 EndFreq;    /* ch group frequency range */
 	UCHAR ChannelProp;
 } CH_DESC, *PCH_DESC;
 
@@ -98,6 +101,8 @@ typedef struct _COUNTRY_REGION_CH_DESC {
 	UCHAR RegionIndex;
 	PCH_DESC pChDesc;
 } COUNTRY_REGION_CH_DESC, *PCOUNTRY_REGION_CH_DESC;
+
+
 
 #define ODOR			0
 #define IDOR			1
@@ -125,14 +130,6 @@ typedef struct _CH_FREQ_MAP_ {
 	UINT16		freqKHz;
 } CH_FREQ_MAP;
 
-extern CH_FREQ_MAP CH_HZ_ID_MAP[];
-extern int CH_HZ_ID_MAP_NUM;
-
-
-#define     MAP_CHANNEL_ID_TO_KHZ(_ch, _khz)                 \
-	RTMP_MapChannelID2KHZ(_ch, (UINT32 *)&(_khz))
-#define     MAP_KHZ_TO_CHANNEL_ID(_khz, _ch)                 \
-	RTMP_MapKHZ2ChannelID(_khz, (INT *)&(_ch))
 
 /* Check if it is Japan W53(ch52,56,60,64) channel. */
 #define JapanChannelCheck(_ch)  ((_ch == 52) || (_ch == 56) || (_ch == 60) || (_ch == 64))
@@ -156,6 +153,7 @@ UCHAR GetCountryRegionFromCountryCode(UCHAR *country_code);
 UINT GetEDCCAStd(PRTMP_ADAPTER pAd, IN PUCHAR CountryCode, IN USHORT radioPhy);
 #ifdef DOT11_N_SUPPORT
 BOOLEAN IsValidChannel(PRTMP_ADAPTER pAd, UCHAR channel, struct wifi_dev *wdev);
+BOOLEAN IsValidFreq(PRTMP_ADAPTER pAd, UINT32 Freq);
 UCHAR GetExtCh(UCHAR Channel, UCHAR Direction);
 BOOLEAN ExtChCheck(PRTMP_ADAPTER pAd, UCHAR Channel, UCHAR Direction, struct wifi_dev *wdev);
 UCHAR N_SetCenCh(RTMP_ADAPTER *pAd, UCHAR channel, UCHAR ht_bw);
@@ -169,13 +167,11 @@ UINT8 GetCuntryMaxTxPwr(
 	IN struct wifi_dev *wdev,
 	IN UCHAR ht_bw);
 
-VOID RTMP_MapChannelID2KHZ(
-	IN UCHAR Ch,
-	OUT UINT32 *pFreq);
-
-VOID RTMP_MapKHZ2ChannelID(
-	IN ULONG Freq,
-	OUT INT *pCh);
+VOID BuildCountryIEChList(
+	RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	PUCHAR pBuf,
+	PULONG pBufLen);
 
 UCHAR GetChannel_5GHZ(
 	IN PCH_DESC pChDesc,
@@ -191,6 +187,10 @@ UCHAR GetChannelFlag(
 
 UINT16 TotalChNum(
 	IN PCH_DESC pChDesc);
+
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+UCHAR get_bw_cap_by_frequency(struct wifi_dev *wdev, UINT32 freq);
+#endif
 
 UCHAR get_channel_bw_cap(struct wifi_dev *wdev, UCHAR channel);
 
@@ -208,6 +208,7 @@ BOOLEAN MTChGrpChannelChk(
 	IN CHANNEL_CTRL *pChCtrl,
 	IN UCHAR ch);
 
+void RTMPSetCountryCode(RTMP_ADAPTER *pAd, RTMP_STRING *CountryCode);
 INT Set_CountryString_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_CountryCode_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_CountryRegion_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -216,6 +217,12 @@ INT Set_CountryRegionABand_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT apply_ht_extchan_cfg(RTMP_ADAPTER *pAd);
 
 INT update_ht_extchan_cfg(RTMP_ADAPTER *pAd, UCHAR ext_chan, BOOLEAN *b_chg);
+
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+BOOLEAN ChannelGroupCheck(RTMP_ADAPTER *pAd, UCHAR bw, UINT32 frequency);
+VOID GetFreqRange(UINT32 freq, UCHAR bw, UINT32 *startfreq, UINT32 *endfreq);
+#endif
+
 
 #ifdef DOT11_EHT_BE
 BOOLEAN prepare_mlo_csa(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
@@ -227,10 +234,51 @@ INT mtk_cfg80211_vndr_cmd_set_country_code(RTMP_ADAPTER *pAd, UCHAR *code);
 INT mtk_cfg80211_vndr_cmd_set_country_region(RTMP_ADAPTER *pAd, UINT32 region);
 INT mtk_cfg80211_vndr_cmd_set_country_string(RTMP_ADAPTER *pAd, UCHAR *string);
 INT mtk_cfg80211_vndr_cmd_set_channel_attributes(
-	RTMP_ADAPTER *pAd, UINT32 set_flag, UCHAR chan, UINT32 bw, UCHAR ext_chan, UCHAR ht_coex);
+	IN struct _RTMP_ADAPTER *pAd,
+	UINT32 set_flag,
+	UCHAR chan,
+	UINT32 bw,
+	UCHAR ext_chan,
+	UCHAR ht_coex,
+	UCHAR bypass_cac);
 #endif
 
 VOID init_ch_chg_info(IN PRTMP_ADAPTER pAd);
+
+INT32 ShowChTimeCost(struct _RTMP_ADAPTER *pAd,
+						RTMP_STRING *arg);
+
+INT32 ShowCoexObssPara(struct _RTMP_ADAPTER *pAd,
+						RTMP_STRING *arg);
+
+VOID RecordTimeNode(
+		struct Channel_Ops_Time *pChOpTime,
+		ULONG *PStorageLoca,
+		UCHAR Lvl);
+
+
+void set_at2lm_for_scan_status(BOOLEAN status);
+void set_at2lm_for_ch_switch_status(BOOLEAN status);
+BOOLEAN at2lm_for_scan_is_enabled(void);
+BOOLEAN at2lm_for_ch_switch_is_enabled(void);
+
+
+#ifdef DOT11_EHT_BE
+BOOLEAN at2lm_for_scan(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, SCAN_CTRL *ScanCtrl);
+void at2lm_for_ch_switch(RTMP_ADAPTER *pAd, UCHAR channel, BOOLEAN csa);
+#else
+static inline BOOLEAN at2lm_for_scan(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, SCAN_CTRL *ScanCtrl)
+{
+	return FALSE;
+}
+
+static inline void at2lm_for_ch_switch(RTMP_ADAPTER *pAd, UCHAR channel, BOOLEAN csa)
+{
+	return FALSE;
+}
+
+#endif
+
 
 #endif /* __CHLIST_H__ */
 

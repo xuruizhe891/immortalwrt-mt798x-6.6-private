@@ -81,14 +81,12 @@ INT ht_support_bw_by_channel_boundary(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry
 INT ht_mode_adjust(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, HT_CAPABILITY_IE *peer_ht_cap)
 {
 	struct wifi_dev *wdev = pEntry->wdev;
-	ADD_HT_INFO_IE *addht;
 	HT_CAPABILITY_IE *ht_cap;
 	UCHAR band = 0;
 
 	if (!wdev)
 		return FALSE;
 
-	addht = wlan_operate_get_addht(wdev);
 	ht_cap = (HT_CAPABILITY_IE *)wlan_operate_get_ht_cap(wdev);
 	band = HcGetBandByWdev(wdev);
 
@@ -255,16 +253,21 @@ UCHAR get_cent_ch_by_htinfo(
 	ADD_HT_INFO_IE *ht_op,
 	HT_CAPABILITY_IE *ht_cap)
 {
-	UCHAR cent_ch;
+	UCHAR cent_ch, next_ch = 0;
 
 	if ((ht_op->ControlChan > 2) &&
 		(ht_op->AddHtInfo.ExtChanOffset == EXTCHA_BELOW) &&
 		(ht_cap->HtCapInfo.ChannelWidth == BW_40))
 		cent_ch = ht_op->ControlChan - 2;
 	else if ((ht_op->AddHtInfo.ExtChanOffset == EXTCHA_ABOVE) &&
-			 (ht_cap->HtCapInfo.ChannelWidth == BW_40))
-		cent_ch = ht_op->ControlChan + 2;
-	else
+			 (ht_cap->HtCapInfo.ChannelWidth == BW_40) &&
+			 (ht_op->ControlChan < 0xFE)) {
+		next_ch = ht_op->ControlChan + 2;
+		if (next_ch >= ht_op->ControlChan)	/* Ensure no overflow occurred */
+			cent_ch = next_ch;
+		else
+			cent_ch = ht_op->ControlChan; /* Fallback to prevent overflow */
+	} else
 		cent_ch = ht_op->ControlChan;
 
 	return cent_ch;
@@ -336,6 +339,9 @@ static VOID eapsetht(
 	struct wifi_dev *wdev)
 {
 	HT_CAPABILITY_IE *ht_cap = (HT_CAPABILITY_IE *)wlan_operate_get_ht_cap(wdev);
+
+	if (!ht_cap)
+		return;
 
 	if (wdev->eap.eap_htsuprate_en == TRUE) {
 		switch (wlan_operate_get_rx_stream(wdev)) {
@@ -438,21 +444,20 @@ VOID RTMPSetHT(
 			pHTPhyMode->BW = BW_20;
 			wlan_config_set_40M_intolerant(wdev, 1);
 		}
-
-		/* TODO: shiang-6590, how about the "bw" when channel 14 for JP region??? */
-		if (pHTPhyMode->BW == BW_40) {
-			UCHAR ext_cha = wlan_config_get_ext_cha(wdev);
-
-			ht_cap->MCSSet[4] = 0x1; /* MCS 32*/
-			wlan_config_set_ht_bw(wdev, HT_BW_40);
-
-			if (WMODE_CAP_2G(wdev->PhyMode))
-				ht_cap->HtCapInfo.CCKmodein40 = 1;
-
-			wlan_operate_set_ht_bw(wdev, HT_BW_40, ext_cha);
-		} else
-			wlan_operate_set_ht_bw(wdev, HT_BW_20, EXTCHA_NONE);
 	}
+
+	/* TODO: shiang-6590, how about the "bw" when channel 14 for JP region??? */
+	if (pHTPhyMode->BW == BW_40) {
+		UCHAR ext_cha = wlan_config_get_ext_cha(wdev);
+
+		ht_cap->MCSSet[4] = 0x1; /* MCS 32*/
+
+		if (WMODE_CAP_2G(wdev->PhyMode))
+			ht_cap->HtCapInfo.CCKmodein40 = 1;
+
+		wlan_operate_set_ht_bw(wdev, HT_BW_40, ext_cha);
+	} else
+		wlan_operate_set_ht_bw(wdev, HT_BW_20, EXTCHA_NONE);
 
 #ifdef TXBF_SUPPORT
 
@@ -840,10 +845,12 @@ VOID RTMPUpdateHTIE(
 	pHtCapability->HtCapInfo.AMsduSize = ht_cap->HtCapInfo.AMsduSize;
 	pHtCapability->HtCapParm.MaxRAmpduFactor = ht_cap->HtCapParm.MaxRAmpduFactor;
 	pHtCapability->HtCapParm.MpduDensity = ht_cap->HtCapParm.MpduDensity;
-	pAddHtInfo->AddHtInfo.ExtChanOffset = add_ht->AddHtInfo.ExtChanOffset;
+	if (add_ht) {
+		pAddHtInfo->AddHtInfo.ExtChanOffset = add_ht->AddHtInfo.ExtChanOffset;
+		pAddHtInfo->AddHtInfo2.OperaionMode = add_ht->AddHtInfo2.OperaionMode;
+		pAddHtInfo->AddHtInfo2.NonGfPresent = add_ht->AddHtInfo2.NonGfPresent;
+	}
 	pAddHtInfo->AddHtInfo.RecomWidth = op_ht_bw;
-	pAddHtInfo->AddHtInfo2.OperaionMode = add_ht->AddHtInfo2.OperaionMode;
-	pAddHtInfo->AddHtInfo2.NonGfPresent = add_ht->AddHtInfo2.NonGfPresent;
 	RTMPMoveMemory(pAddHtInfo->MCSSet, pMcsSet, 4); /* rt2860 only support MCS max=32, no need to copy all 16 uchar.*/
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HT, DBG_LVL_INFO, "<==\n");
 }
@@ -873,12 +880,12 @@ UINT32 starec_ht_feature_decision(
 #endif /* SW_CONNECT_SUPPORT */
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(entry) && entry->mlo.is_setup_link_entry) {
 		struct mld_entry_t *mld_entry;
 
-		mld_entry = rcu_dereference(entry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), entry->mld_entry);
 		if (mld_entry)
 			ba_info = &mld_entry->ba_info;
 	}
@@ -906,7 +913,7 @@ UINT32 starec_ht_feature_decision(
 	}
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 
 	if (CLIENT_STATUS_TEST_FLAG(entry, fCLIENT_STATUS_HT_CAPABLE))
@@ -945,6 +952,11 @@ BOOLEAN RTMPCheckHt(
 	PSTA_ADMIN_CONFIG pStaCfg = NULL;
 	UCHAR cfg_ht_bw;
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+#ifdef HT_VHT_RESTRICT_MCS
+	UCHAR DesiredMcs = MCS_AUTO;
+	UCHAR DesiredNss = 0;
+	UCHAR i = 0;
+#endif /*HT_VHT_RESTRICT_MCS*/
 
 	if (!VALID_UCAST_ENTRY_WCID(pAd, Wcid))
 		return FALSE;
@@ -1006,6 +1018,64 @@ BOOLEAN RTMPCheckHt(
 		pStaCfg->MlmeAux.HtCapability.MCSSet[0] = 0xff;
 		break;
 	}
+
+#ifdef HT_VHT_RESTRICT_MCS
+	DesiredMcs = pAd->CommonCfg.RxMCSCap;
+	DesiredNss = pAd->CommonCfg.NssCap;
+
+	if (DesiredNss > 0 && pAd->CommonCfg.SingleRate == 1) {
+		NdisZeroMemory(&pStaCfg->MlmeAux.HtCapability.MCSSet[0], 16);
+
+		switch (DesiredNss) {
+		case 4:
+			if (DesiredMcs <= MCS_31)
+				pStaCfg->MlmeAux.HtCapability.MCSSet[3] |= (1 << (DesiredMcs % 8));
+			break;
+		case 3:
+			if (DesiredMcs <= MCS_23)
+				pStaCfg->MlmeAux.HtCapability.MCSSet[2] |= (1 << (DesiredMcs % 8));
+			break;
+		case 2:
+			if (DesiredMcs <= MCS_15)
+				pStaCfg->MlmeAux.HtCapability.MCSSet[1] |= (1 << (DesiredMcs % 8));
+			break;
+		case 1:
+			if (DesiredMcs <= MCS_7)
+				pStaCfg->MlmeAux.HtCapability.MCSSet[0] |= (1 << (DesiredMcs % 8));
+		}
+	} else if (DesiredNss > 0 && pAd->CommonCfg.SingleRate != 1)	{
+		NdisZeroMemory(&pStaCfg->MlmeAux.HtCapability.MCSSet[0], 16);
+
+		switch (DesiredNss) {
+		case 4:
+			if (DesiredMcs <= MCS_31)
+				for (i = 0; i <= (DesiredMcs % 8); i++)
+					pStaCfg->MlmeAux.HtCapability.MCSSet[3] |= (1 << (i));
+			fallthrough;
+		case 3:
+			if (DesiredMcs <= MCS_23)
+				for (i = 0; i <= (DesiredMcs % 8); i++)
+					pStaCfg->MlmeAux.HtCapability.MCSSet[2] |= (1 << (i));
+			else
+				pStaCfg->MlmeAux.HtCapability.MCSSet[2] = 0xFF;
+			fallthrough;
+		case 2:
+			if (DesiredMcs <= MCS_15)
+				for (i = 0; i <= (DesiredMcs % 8); i++)
+					pStaCfg->MlmeAux.HtCapability.MCSSet[1] |= (1 << (i));
+			else
+				pStaCfg->MlmeAux.HtCapability.MCSSet[1] = 0xFF;
+			fallthrough;
+		case 1:
+			if (DesiredMcs <= MCS_7)
+				for (i = 0; i <= (DesiredMcs % 8); i++)
+					pStaCfg->MlmeAux.HtCapability.MCSSet[0] |= (1 << (i));
+			else
+				pStaCfg->MlmeAux.HtCapability.MCSSet[0] = 0xFF;
+			break;
+		}
+	}
+#endif /*HT_VHT_RESTRICT_MCS*/
 
 	pStaCfg->MlmeAux.HtCapability.HtCapInfo.ChannelWidth = pAddHtInfo->AddHtInfo.RecomWidth & cfg_ht_bw;
 
@@ -1288,8 +1358,21 @@ static INT build_bcm_ht_op_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *b
 	UCHAR epigram_ie_len = 0;
 
 	addht = wlan_operate_get_addht(wdev);
+	if (!addht) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HT, DBG_LVL_ERROR,
+			"addht is null, return!\n");
+		return 0;
+	}
 	AddHtLen = sizeof(ADD_HT_INFO_IE);
 	epigram_ie_len = AddHtLen + 4;
+
+#ifdef HE_TESTBED_SUPPORT
+	if (wdev->cert_force[CERT_FORCE_VHT_EXTNSS].is_set &&
+		(wdev->cert_force[CERT_FORCE_VHT_EXTNSS].value == 1))
+		addht->AddHtInfo2.CentFreq2 = wlan_operate_get_cen_ch_1(wdev);
+	else
+		addht->AddHtInfo2.CentFreq2 = 0;
+#endif /* HE_TESTBED_SUPPORT */
 
 	/*New extension channel offset IE is included in Beacon, Probe Rsp or channel Switch Announcement Frame */
 #ifdef CFG_BIG_ENDIAN
@@ -1321,13 +1404,16 @@ static INT build_ht_cap_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT16 Rept
 #ifdef CONFIG_STA_SUPPORT
 	PSTA_ADMIN_CONFIG pStaCfg;
 #endif /* CONFIG_STA_SUPPORT */
+#if defined(HT_RESTRICT_MCS) || defined(HT_VHT_RESTRICT_MCS)
+	UCHAR j;
+#endif
 
 	if (wdev == NULL) {/*ALPS05330340*/
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_HT, DBG_LVL_ERROR, "wdev is null\n");
 		return 0;
 	}
 
-	wlan_operate_update_ht_cap(wdev);
+	wlan_operate_update_ht_bw_cap(wdev);
 	curr_ht_cap = (HT_CAPABILITY_IE *)wlan_operate_get_ht_cap(wdev);
 
 	if (!curr_ht_cap) {
@@ -1339,6 +1425,126 @@ static INT build_ht_cap_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT16 Rept
 #ifdef CONFIG_STA_SUPPORT
 	pStaCfg = GetStaCfgByWdev(pAd, wdev);
 #endif /* CONFIG_STA_SUPPORT */
+#ifdef HT_RESTRICT_MCS
+	if (pAd->CommonCfg.APNSS) {
+		NdisZeroMemory(&curr_ht_cap->MCSSet[0], 16);
+
+		if (pAd->CommonCfg.ApSingleRate == 1) {
+			switch (pAd->CommonCfg.APNSS) {
+			case 4:
+				if (pAd->CommonCfg.APMCS <= MCS_31)
+					curr_ht_cap->MCSSet[3] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				break;
+
+			case 3:
+				if (pAd->CommonCfg.APMCS <= MCS_23)
+					curr_ht_cap->MCSSet[2] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				break;
+
+			case 2:
+				if (pAd->CommonCfg.APMCS <= MCS_15)
+					curr_ht_cap->MCSSet[1] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				break;
+
+			case 1:
+				if (pAd->CommonCfg.APMCS <= MCS_7)
+					curr_ht_cap->MCSSet[0] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				break;
+			}
+		} else if (pAd->CommonCfg.ApSingleRate != 1) {
+			switch (pAd->CommonCfg.APNSS) {
+			case 4:
+				if (pAd->CommonCfg.APMCS <= MCS_31) {
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+						curr_ht_cap->MCSSet[3] |= (1 << (j));
+				}
+				curr_ht_cap->MCSSet[2] = 0xFF;
+				curr_ht_cap->MCSSet[1] = 0xFF;
+				curr_ht_cap->MCSSet[0] = 0xFF;
+				break;
+
+			case 3:
+				if (pAd->CommonCfg.APMCS <= MCS_23) {
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+						curr_ht_cap->MCSSet[2] |= (1 << (j));
+				}
+				curr_ht_cap->MCSSet[1] = 0xFF;
+				curr_ht_cap->MCSSet[0] = 0xFF;
+				break;
+
+			case 2:
+				if (pAd->CommonCfg.APMCS <= MCS_15) {
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+						curr_ht_cap->MCSSet[1] |= (1 << (j));
+				}
+				curr_ht_cap->MCSSet[0] = 0xFF;
+				break;
+
+			case 1:
+				if (pAd->CommonCfg.APMCS <= MCS_7) {
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+						curr_ht_cap->MCSSet[0] |= (1 << (j));
+				}
+			}
+		}
+	}
+#endif /*HT_RESTRICT_MCS*/
+
+#ifdef HT_VHT_RESTRICT_MCS
+	if (pAd->CommonCfg.NssCap > 0 && pAd->CommonCfg.SingleRate == 1) {
+		NdisZeroMemory(&curr_ht_cap->MCSSet[0], 16);
+
+		switch (pAd->CommonCfg.NssCap) {
+		case 4:
+			if (pAd->CommonCfg.RxMCSCap <= MCS_31)
+				curr_ht_cap->MCSSet[3] |= (1 << (pAd->CommonCfg.RxMCSCap % 8));
+			break;
+		case 3:
+			if (pAd->CommonCfg.RxMCSCap <= MCS_23)
+				curr_ht_cap->MCSSet[2] |= (1 << (pAd->CommonCfg.RxMCSCap % 8));
+			break;
+		case 2:
+			if (pAd->CommonCfg.RxMCSCap <= MCS_15)
+				curr_ht_cap->MCSSet[1] |= (1 << (pAd->CommonCfg.RxMCSCap % 8));
+			break;
+		case 1:
+			if (pAd->CommonCfg.RxMCSCap <= MCS_7)
+				curr_ht_cap->MCSSet[0] |= (1 << (pAd->CommonCfg.RxMCSCap % 8));
+		}
+	} else if (pAd->CommonCfg.NssCap > 0 && pAd->CommonCfg.SingleRate != 1)	{
+		NdisZeroMemory(&curr_ht_cap->MCSSet[0], 16);
+
+		switch (pAd->CommonCfg.NssCap) {
+		case 4:
+			if (pAd->CommonCfg.RxMCSCap <= MCS_31)
+				for (j = 0; j <= (pAd->CommonCfg.RxMCSCap % 8); j++)
+					curr_ht_cap->MCSSet[3] |= (1 << (j));
+			fallthrough;
+		case 3:
+			if (pAd->CommonCfg.RxMCSCap <= MCS_23)
+				for (j = 0; j <= (pAd->CommonCfg.RxMCSCap % 8); j++)
+					curr_ht_cap->MCSSet[2] |= (1 << (j));
+			else
+				curr_ht_cap->MCSSet[2] = 0xFF;
+			fallthrough;
+		case 2:
+			if (pAd->CommonCfg.RxMCSCap <= MCS_15)
+				for (j = 0; j <= (pAd->CommonCfg.RxMCSCap % 8); j++)
+					curr_ht_cap->MCSSet[1] |= (1 << (j));
+			else
+				curr_ht_cap->MCSSet[1] = 0xFF;
+			fallthrough;
+		case 1:
+			if (pAd->CommonCfg.RxMCSCap <= MCS_7)
+				for (j = 0; j <= (pAd->CommonCfg.RxMCSCap % 8); j++)
+					curr_ht_cap->MCSSet[0] |= (1 << (j));
+			else
+				curr_ht_cap->MCSSet[0] = 0xFF;
+			break;
+		}
+	}
+#endif /*HT_VHT_RESTRICT_MCS*/
+
 	HtLen = sizeof(HT_CAPABILITY_IE);
 	NdisMoveMemory(&HtCapabilityTmp, curr_ht_cap, HtLen);
 
@@ -1435,7 +1641,21 @@ static INT build_ht_oper_ie(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *buf
 #endif /* CFG_BIG_ENDIAN */
 
 	addht = wlan_operate_get_addht(wdev);
+	if (!addht) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HT, DBG_LVL_ERROR,
+			"addht is null, return!\n");
+		return 0;
+	}
+
 	AddHtLen = sizeof(ADD_HT_INFO_IE);
+
+#ifdef HE_TESTBED_SUPPORT
+	if (wdev->cert_force[CERT_FORCE_VHT_EXTNSS].is_set &&
+		(wdev->cert_force[CERT_FORCE_VHT_EXTNSS].value == 1))
+		addht->AddHtInfo2.CentFreq2 = wlan_operate_get_cen_ch_1(wdev);
+	else
+		addht->AddHtInfo2.CentFreq2 = 0;
+#endif /* HE_TESTBED_SUPPORT */
 
 	/*New extension channel offset IE is included in Beacon, Probe Rsp or channel Switch Announcement Frame */
 #ifdef CFG_BIG_ENDIAN

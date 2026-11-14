@@ -76,11 +76,10 @@ struct eht_mld_op_ctrl;
 #define PER_STA_PROILE_CAP_INFO_SIZE	2
 
 /* max mld group count maintained by bss manager */
-#define BMGR_MAX_ML_MLD_CNT		16	/* MAX multi-link MLD */
-#define BMGR_MAX_SL_MLD_CNT		48	/* MAX single-link MLD */
-/* grp 0 means non-MLO/single-link MLO */
-#define BMGR_MAX_MLD_GRP_CNT	(1 + BMGR_MAX_ML_MLD_CNT + BMGR_MAX_SL_MLD_CNT + 1)
+/* grp 0 means single-link MLO */
+#define BMGR_MAX_MLD_GRP_CNT	(1 + (64) + 1)
 #define BMGR_INVALID_MLD_GRP	(BMGR_MAX_MLD_GRP_CNT - 1)
+#define BMGR_MLD_GRP_START_IDX	1
 
 /* max at2lm contract set */
 #define BSS_MNGR_MAX_AT2LM_SET_NUM		1
@@ -108,10 +107,19 @@ enum {
 	BMGR_BPCC_OP_MLD_ID_LOG_OFF	  = 5,
 };
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
 #define BMGR_IS_ML_MLD_GRP_IDX(_idx) \
-		((_idx <= BMGR_MAX_ML_MLD_CNT) && \
-		(_idx != BMGR_INVALID_MLD_GRP) && \
+		((_idx <= MAX_MLD_NUM) && \
 		(_idx != 0))
+#else
+#define BMGR_IS_ML_MLD_GRP_IDX(_idx) \
+		(_idx != 0)
+#endif
+
+enum bmgr_info_show {
+	BMGR_INFO = 0,
+	BMGR_INFO_MLD_IDX_MAPPING = 1,
+};
 
 /* dev_type */
 enum {
@@ -135,7 +143,7 @@ enum {
 
 /* MLD Type */
 enum bmgr_mld_type {
-	BMGR_MLD_TYPE_NONE,		/* non-MLD */
+	BMGR_MLD_TYPE_NONE,		/* non-MLD or unused MLD */
 	BMGR_MLD_TYPE_SINGLE,	/* single-link MLD */
 	BMGR_MLD_TYPE_MULTI,	/* multi-link MLD */
 };
@@ -187,6 +195,28 @@ struct bmgr_mld_attr {
 	struct mld_caps_info mld_caps;
 };
 
+/** struct bmgr_disc_param - in-of-band and out-of-band discovery parameters
+ *
+ * This struct maintains parameters for in-of-band and out-of-band discovery.
+ * (WiFi 6, HE)
+ *
+ * @param iob_by_cfg indicate follow user configuration for iob disc.
+ * @param iob_type frame type for iob disc.
+ * @param iob_interval frame transmission interval for iob disc.
+ * @param iob_mode tx mode of frame for iob disc.
+ * @param rnr_6g_rule oob disc rule for 6G
+ */
+struct bmgr_disc_param {
+	/* in-of-band discovery parameters */
+	u8 iob_by_cfg;
+	u8 iob_type;		/* enum unsolicit_txtype */
+	u8 iob_interval;	/* UNSOLICIT_TX_INTERVAL */
+	u8 iob_mode;		/* enum unsolicit_txmode */
+
+	/* out-of-band discovery parameters */
+	u8 rnr_6g_rule;		/* enum rnr_reporting_rule */
+};
+
 /** struct bmgr_reg_info - register information of BSS
  *
  * This struct used to bring the register information of BSS from Logan to BSS Manager
@@ -208,23 +238,21 @@ struct bmgr_reg_info {
 	u8		ssid_len;
 	bool	is_hide_ssid;
 	u16		bcn_interval;
-	u8		rnr_6g_rule;
 	u8		single_rnr;	/*try to integret all rnr info*/
+	struct bmgr_disc_param disc_param;
 
 	/* security */
 	u32		auth_mode;
 	u32		PairwiseCipher;
 	u32		GroupCipher;
+	/* pmf & RsnCap */
+	u8		MFPC;
+	u8		MFPR;
+	u8		RsnCap[2];
 
 	/* eht and mlo */
 	u8		mld_grp;
-	bool	mld_addr_by_cfg;
-	u8		pf_mld_addr[MAC_ADDR_LEN];
 	u8		tid_map;
-
-	/* timestamp info */
-	u32		reg_time;		/* device register time */
-	u32		reg_hw_tsf[2];	/* register hw tsf */
 
 	/* bss manager event handler (bmgr->drv) */
 	struct bss_mngr_event_ops *event_ops;
@@ -325,7 +353,6 @@ enum {
  */
 enum {
 	BMGR_MLD_BCN_COMMON = 0,
-	BMGR_MLD_PROBE_REQ,
 	BMGR_MLD_PROBE_RSP_PARTIAL_PROFILE, /* TODO */
 	BMGR_MLD_PROBE_RSP_COMPLETE_PROFILE,
 	BMGR_MLD_AUTH_COMMON,
@@ -345,6 +372,7 @@ struct query_mld_basic {
 /* BMGR_QUERY_ML_AP_BASIC / BMGR_QUERY_BSSID_ML_INFO */
 struct query_mld_ap_basic {
 	u8 mld_grp_idx;
+	u8 mld_type;
 	u8 link_cnt;
 	u8 link_id;
 	u8 addr[MAC_ADDR_LEN];
@@ -353,8 +381,8 @@ struct query_mld_ap_basic {
 };
 
 struct csa_in_ml_ie {
-	u16 csa_offset_in_ml_ie;	/* output: csa_ie offset in ml IE */
-	u8 csa_bss_idx;		/* output: bss_idx of the csa in ml IE */
+	u16 csa_offset_in_ml_ie[BSS_MNGR_MAX_BAND_NUM];	/* output: csa_ie offset in ml IE */
+	u8 csa_bss_idx[BSS_MNGR_MAX_BAND_NUM];		/* output: bss_idx of the csa in ml IE */
 };
 
 /* BMGR_QUERY_ML_IE */
@@ -531,6 +559,16 @@ enum _BMGR_RECONFIG_IE_OP {
 	BMGR_RECONFIG_IE_OP_QUERY,
 };
 
+#ifdef CONFIG_6G_SUPPORT
+/*
+ * HE BSS in-of-band/out-of-band discovery update
+ */
+enum {
+	BSS_IOB_DISCOV_UPDATE = 0,
+	BSS_OOB_DISCOV_UPDATE,
+};
+#endif
+
 /*
  * Bss Info RFBand idx Update
  */
@@ -543,63 +581,89 @@ enum {
 struct bss_mngr_ops {
 	int (*bmgr_init)(void);
 	int (*bmgr_deinit)(void);
-	int (*bmgr_bss_reg)(PNET_DEV pNetDev, struct bmgr_reg_info *reg_info);
-	int (*bmgr_bss_dereg)(PNET_DEV pNetDev);
-	int (*bmgr_bss_update)(PNET_DEV pNetDev, struct bmgr_reg_info *reg_info);
+	int (*bmgr_bss_reg)(struct wifi_dev *wdev, struct bmgr_reg_info *reg_info);
+	int (*bmgr_bss_dereg)(struct wifi_dev *wdev);
+	int (*bmgr_bss_update)(struct wifi_dev *wdev, struct bmgr_reg_info *reg_info);
 	int (*bmgr_show_info)(u8 type);
-	int (*bmgr_ie_update)(PNET_DEV pNetDev);
-	int (*bmgr_sync_bcn_update)(PNET_DEV pNetDev);
+	int (*bmgr_ie_update)(struct wifi_dev *wdev);
+	int (*bmgr_sync_bcn_update)(struct wifi_dev *wdev);
 	void *(*bmgr_mld_get_pad_by_band_idx)(u8 bss_idx);
 #ifdef DOT11V_MBSSID_SUPPORT
-	int (*bmgr_query_mbss_info)(PNET_DEV pNetDev, struct mbss_query_info *mbss_info);
+	int (*bmgr_query_mbss_info)(struct wifi_dev *wdev, struct mbss_query_info *mbss_info);
 #endif
-	int (*bmgr_query_rnr_info)(PNET_DEV pNetDev, u8 *f_buf, u16 *f_len);
-	bool (*bmgr_query_is_repted_ssid)(PNET_DEV pNetDev, u32 short_ssid, u8 *ssid, u8 ssid_len);
-	bool (*bmgr_query_is_mld_wdev)(PNET_DEV pNetDev);
-	bool (*bmgr_query_is_in_mlo_csa)(PNET_DEV pNetDev);
+	int (*bmgr_query_rnr_info)(struct wifi_dev *wdev, u8 *f_buf, u16 *f_len);
+	bool (*bmgr_query_is_repted_ssid)(
+		struct wifi_dev *wdev, u32 short_ssid, u8 *ssid, u8 ssid_len);
+	bool (*bmgr_query_is_mld_wdev)(struct wifi_dev *wdev);
+	bool (*bmgr_query_is_in_mlo_csa)(struct wifi_dev *wdev);
 #ifdef CONFIG_6G_SUPPORT
-	int (*bmgr_update_oob_6g_disc)(PNET_DEV pNetDev, u8 rnr_6g_rule);
+	int (*bmgr_update_he_bss_discov)(
+		struct wifi_dev *wdev, u8 update_type, struct bmgr_disc_param *disc_param);
 #endif
 	int (*bmgr_query_netdev_by_band)(struct query_band_netdev *query_info);
 #ifdef DOT11_EHT_BE
-	int (*bmgr_mld_group_create)(PNET_DEV pNetDev, u8 *mld_grp, u8 *mld_addr, struct bmgr_mld_attr *mld_attr, u8 mld_type);
-	int (*bmgr_mld_group_destroy)(PNET_DEV pNetDev, u8 mld_grp);
+	int (*bmgr_mld_group_create)(
+		struct wifi_dev *wdev, u8 *mld_grp,
+		u8 *mld_addr, struct bmgr_mld_attr *mld_attr, u8 mld_type);
+	int (*bmgr_mld_group_destroy)(struct wifi_dev *wdev, u8 mld_grp);
 	int (*bmgr_mld_group_attr_set)(u8 mld_grp, u32 attr_pres_bmap, struct bmgr_mld_attr *mld_attr, u8 cfg_disconn);
-	int (*bmgr_mld_group_add_link)(PNET_DEV pNetDev, u8 mld_grp);
-	int (*bmgr_mld_group_del_link)(PNET_DEV pNetDev);
-	int (*bmgr_query_mld_info)(PNET_DEV pNetDev, struct query_mld_info *mld_info);
-	int (*bmgr_query_tid_to_link_info)(PNET_DEV pNetDev, u8 *f_buf, u16 *f_len);
-	int (*bmgr_query_multi_link_traffic_ie)(PNET_DEV pNetDev, u8 *f_buf, u16 *f_len);
+	int (*bmgr_mld_group_add_link)(struct wifi_dev *wdev, u8 mld_grp);
+	int (*bmgr_mld_group_del_link)(struct wifi_dev *wdev);
+	int (*bmgr_query_mld_info)(struct wifi_dev *wdev, struct query_mld_info *mld_info);
+	int (*bmgr_query_tid_to_link_info)(struct wifi_dev *wdev, u8 *f_buf, u16 *f_len);
+	int (*bmgr_query_multi_link_traffic_ie)(struct wifi_dev *wdev, u8 *f_buf, u16 *f_len);
 	int (*bmgr_mld_reconfig_ie_op)(struct mld_reconfig_ie_op *ie_op);
 	int (*bmgr_mld_query_netdev_by_link)(struct query_group_link_netdev *query_info);
-	int (*bmgr_mld_conn_req)(PNET_DEV pNetDev, struct mld_conn_req *conn_req);
-	int (*bmgr_mld_conn_act)(PNET_DEV pNetDev, u16 mld_sta_idx);
-	int (*bmgr_mld_disconn_op)(PNET_DEV pNetDev, u16 mld_sta_idx, u8 op);
-	void (*bmgr_mld_add_sta_profile)(PNET_DEV pNetDev, u16 mld_sta_idx, u8 link_id, u8 frame_mld_type, u8 *buf, u16 buf_len);
-	bool (*bmgr_mld_remove_sta_profile)(PNET_DEV pNetDev, u8 frame_mld_type, u8 *elmt_id_arr, u16 id_arr_len);
-	void (*bmgr_mld_sync_ml_probe_rsp_per_sta_profile)(PNET_DEV pNetDev);
-	void (*bmgr_mld_ba_ori_setup)(PNET_DEV pNetDev, u16 mld_sta_idx, u8 TID, u16 TimeOut);
-	u8 (*bmgr_mld_ba_resrc_ori_add)(PNET_DEV pNetDev, u16 mld_sta_idx, u8 TID, u16 ori_ba_wsize, u8 amsdu_en, u16 TimeOut);
-	u8 (*bmgr_mld_ba_resrc_rec_add)(PNET_DEV pNetDev, u16 mld_sta_idx, u8 TID, u16 TimeOut, u16 StartSeq, u16 rec_ba_wsize);
-	void (*bmgr_mld_ba_resrc_ori_del)(PNET_DEV pNetDev, u16 mld_sta_idx, u8 TID, u8 bPassive);
-	void (*bmgr_mld_ba_resrc_rec_del)(PNET_DEV pNetDev, u16 mld_sta_idx, u8 TID, u8 bPassive);
-	void (*bmgr_mld_ba_add_to_asic)(PNET_DEV pNetDev, u16 mld_sta_idx, u8 TID, u16 Seq, u16 BAWinSize, int type, u8 amsdu_en);
-	void (*bmgr_mld_ba_del_from_asic)(PNET_DEV pNetDev, u16 mld_sta_idx, u8 TID, int type, u8 amsdu_en);
-	void (*bmgr_mld_forward_action_to_link)(PNET_DEV pNetDev, struct _MLME_QUEUE_ELEM *elem);
-	u8 (*bmgr_mld_breakdown_action_frame)(PNET_DEV pNetDev, u16 mld_sta_idx, struct _MLME_QUEUE_ELEM *elem);
-	void (*bmgr_mld_aggregate_action_frame)(PNET_DEV pNetDev, struct frame_itwt_setup *itwt_setup_frame, struct MLO_TWT_PRIV_T *priv);
-	void (*bmgr_mld_twt_wait_ack_inform)(PNET_DEV pNetDev, u16 mld_sta_idx, u8 action_linkid, u16 all_linkid_bitmap, u8 wait_ack_sts);
+	int (*bmgr_mld_conn_req)(struct wifi_dev *wdev, struct mld_conn_req *conn_req);
+	int (*bmgr_mld_conn_act)(struct wifi_dev *wdev, u16 mld_sta_idx);
+	int (*bmgr_mld_disconn_op)(struct wifi_dev *wdev, u16 mld_sta_idx, u8 op);
+	void (*bmgr_mld_add_sta_profile)(
+		struct wifi_dev *wdev, u16 mld_sta_idx,
+		u8 link_id, u8 frame_mld_type, u8 *buf, u16 buf_len);
+	bool (*bmgr_mld_remove_sta_profile)(
+		struct wifi_dev *wdev, u8 frame_mld_type, u8 *elmt_id_arr, u16 id_arr_len);
+	void (*bmgr_mld_sync_ml_probe_rsp_per_sta_profile)(struct wifi_dev *wdev);
+	void (*bmgr_mld_ba_ori_setup)(
+		struct wifi_dev *wdev, u16 mld_sta_idx, u8 TID, u16 TimeOut);
+	u8 (*bmgr_mld_ba_resrc_ori_add)(
+		struct wifi_dev *wdev, u16 mld_sta_idx,
+		u8 TID, u16 ori_ba_wsize, u8 amsdu_en, u16 TimeOut);
+	u8 (*bmgr_mld_ba_resrc_rec_add)(
+		struct wifi_dev *wdev, u16 mld_sta_idx,
+		u8 TID, u16 TimeOut, u16 StartSeq, u16 rec_ba_wsize);
+	void (*bmgr_mld_ba_resrc_ori_del)(
+		struct wifi_dev *wdev, u16 mld_sta_idx, u8 TID, u8 bPassive);
+	void (*bmgr_mld_ba_resrc_rec_del)(
+		struct wifi_dev *wdev, u16 mld_sta_idx, u8 TID, u8 bPassive);
+	void (*bmgr_mld_ba_add_to_asic)(
+		struct wifi_dev *wdev, u16 mld_sta_idx,
+		u8 TID, u16 Seq, u16 BAWinSize, int type, u8 amsdu_en);
+	void (*bmgr_mld_ba_del_from_asic)(
+		struct wifi_dev *wdev, u16 mld_sta_idx, u8 TID, int type, u8 amsdu_en);
+	void (*bmgr_mld_forward_action_to_link)(
+		struct wifi_dev *wdev, struct _MLME_QUEUE_ELEM *elem);
+	u8 (*bmgr_mld_breakdown_action_frame)(
+		struct wifi_dev *wdev, u16 mld_sta_idx, struct _MLME_QUEUE_ELEM *elem);
+	void (*bmgr_mld_aggregate_action_frame)(
+		struct wifi_dev *wdev,
+		struct frame_itwt_setup *itwt_setup_frame, struct MLO_TWT_PRIV_T *priv);
+	void (*bmgr_mld_twt_wait_ack_inform)(
+		struct wifi_dev *wdev, u16 mld_sta_idx,
+		u8 action_linkid, u16 all_linkid_bitmap, u8 wait_ack_sts);
 #ifdef MWDS
-	u8 (*bmgr_mld_mwds_cap_sync)(PNET_DEV pNetDev, u8 enable);
+	u8 (*bmgr_mld_mwds_cap_sync)(struct wifi_dev *wdev, u8 enable);
 #endif
-	void (*bmgr_mld_critical_update_trigger)(PNET_DEV pNetDev, u8 upd_scope, u8 bcn_reason);
-	BOOLEAN (*bmgr_mld_critical_update_op_lock)(PNET_DEV pNetDev, u8 lock_flag);
-	void (*bmgr_mld_eml_op_update)(PNET_DEV pNetDev, struct mld_eml_op *eml_op);
-	int (*bmgr_mld_bss_linkup)(PNET_DEV pNetDev);
-	int (*bmgr_mld_bss_linkdown)(PNET_DEV pNetDev);
-	int (*bmgr_mld_bmc_sn_qry)(PNET_DEV pNetDev, u8 *mld, u8 *agent_bss, u16 *sn, PNET_DEV *if_dev_list);
+	void (*bmgr_mld_critical_update_trigger)(
+		struct wifi_dev *wdev, u8 upd_scope, u8 bcn_reason);
+	BOOLEAN (*bmgr_mld_critical_update_op_lock)(struct wifi_dev *wdev, u8 lock_flag);
+	void (*bmgr_mld_eml_op_update)(struct wifi_dev *wdev, struct mld_eml_op *eml_op);
+	int (*bmgr_mld_bss_linkup)(struct wifi_dev *wdev);
+	int (*bmgr_mld_bss_linkdown)(struct wifi_dev *wdev);
+	int (*bmgr_mld_bmc_sn_qry)(
+		struct wifi_dev *wdev, u8 *mld, u8 *agent_bss, u16 *sn, PNET_DEV *if_dev_list);
 	void (*bmgr_mld_tx_link_recomm)(u8 mld_grp_idx, u16 tx_link_bmap, struct mld_link_recomm *link_recomm);
 	int (*bmgr_mld_reconfig_peer_mld)(u8 mld_grp_idx, u16 rm_link_id_bitmap);
+	int (*bmgr_mld_group_addr_set)(struct wifi_dev *wdev, u8 mld_grp_idx, u8 *mld_addr);
 #endif
 };
 
@@ -663,42 +727,52 @@ struct mld_crit_upd_info {
 };
 
 struct bss_mngr_event_ops {
-	int (*bmgr_event_bcn_update)(PNET_DEV pNetDev);
-	int (*bmgr_event_bss_attr_update)(PNET_DEV pNetDev, struct bmgr_update_info *update_info, bool update_bcn);
+	int (*bmgr_event_bcn_update)(struct wifi_dev *wdev);
+	int (*bmgr_event_bss_attr_update)(
+		struct wifi_dev *wdev, struct bmgr_update_info *update_info, bool update_bcn);
 	PUCHAR (*bmgr_event_ie_fragment)(u8 *ie_buf, u16 *buf_len);
+#ifdef CONFIG_6G_SUPPORT
+	u8 (*bmgr_event_update_iob_disc)(struct wifi_dev *wdev, struct bmgr_disc_param *disc_param);
+#endif
 #ifdef DOT11_EHT_BE
-	int (*bmgr_event_add_mld)(PNET_DEV pNetDev, u8 mld_grp, u8 *mld_addr, u8 mld_type);
-	int (*bmgr_event_del_mld)(PNET_DEV pNetDev, u8 mld_grp);
-	int (*bmgr_event_mld_add_link)(PNET_DEV pNetDev, u8 mld_grp);
-	int (*bmgr_event_mld_del_link)(PNET_DEV pNetDev);
-	int (*bmgr_event_mld_add_sta)(PNET_DEV pNetDev, struct mld_sta_add *add_sta);
-	int (*bmgr_event_mld_conn_act)(PNET_DEV pNetDev, struct mld_link_add *add_link);
+	int (*bmgr_event_add_mld)(struct wifi_dev *wdev, u8 mld_grp, u8 *mld_addr, u8 mld_type);
+	int (*bmgr_event_del_mld)(struct wifi_dev *wdev, u8 mld_grp);
+	int (*bmgr_event_mld_add_link)(struct wifi_dev *wdev, u8 mld_grp);
+	int (*bmgr_event_mld_del_link)(struct wifi_dev *wdev);
+	int (*bmgr_event_mld_add_sta)(struct wifi_dev *wdev, struct mld_sta_add *add_sta);
+	int (*bmgr_event_mld_conn_act)(struct wifi_dev *wdev, struct mld_link_add *add_link);
 	int (*bmgr_event_mld_del_sta)(struct mld_link_del *del_link);
 	int (*bmgr_event_mld_disconn_mld_sta)(struct mld_link_del *del_link);
 	int (*bmgr_event_mld_disconn_act)(struct mld_link_del *del_link);
-	void (*bmgr_event_mld_query_probe_rsp_frame)(PNET_DEV pNetDev, struct ie *rsp_frm);
-	void (*bmgr_event_mld_form_ml_probe_rsp_sta_pf)(PNET_DEV pNetDev, struct ie *repting_rsp_frm, u8 repting_link_id);
-	void (*bmgr_event_mld_ba_ori_setup)(PNET_DEV pNetDev, struct mld_ba_info *ba_info);
-	u8 (*bmgr_event_mld_ba_resrc_ori_add)(PNET_DEV pNetDev, struct mld_ba_info *ba_info);
-	u8 (*bmgr_event_mld_ba_resrc_rec_add)(PNET_DEV pNetDev, struct mld_ba_info *ba_info);
-	void (*bmgr_event_mld_ba_resrc_ori_del)(PNET_DEV pNetDev, struct mld_ba_info *ba_info);
-	void (*bmgr_event_mld_ba_resrc_rec_del)(PNET_DEV pNetDev, struct mld_ba_info *ba_info);
-	void (*bmgr_event_mld_ba_add_to_asic)(PNET_DEV pNetDev, struct mld_ba_info *ba_info);
-	void (*bmgr_event_mld_ba_del_from_asic)(PNET_DEV pNetDev, struct mld_ba_info *ba_info);
+	void (*bmgr_event_mld_query_probe_rsp_frame)(struct wifi_dev *wdev, struct ie *rsp_frm);
+	void (*bmgr_event_mld_form_ml_probe_rsp_sta_pf)(
+		struct wifi_dev *wdev, struct ie *repting_rsp_frm, u8 repting_link_id);
+	void (*bmgr_event_mld_ba_ori_setup)(struct wifi_dev *wdev, struct mld_ba_info *ba_info);
+	u8 (*bmgr_event_mld_ba_resrc_ori_add)(struct wifi_dev *wdev, struct mld_ba_info *ba_info);
+	u8 (*bmgr_event_mld_ba_resrc_rec_add)(struct wifi_dev *wdev, struct mld_ba_info *ba_info);
+	void (*bmgr_event_mld_ba_resrc_ori_del)(struct wifi_dev *wdev, struct mld_ba_info *ba_info);
+	void (*bmgr_event_mld_ba_resrc_rec_del)(struct wifi_dev *wdev, struct mld_ba_info *ba_info);
+	void (*bmgr_event_mld_ba_add_to_asic)(struct wifi_dev *wdev, struct mld_ba_info *ba_info);
+	void (*bmgr_event_mld_ba_del_from_asic)(struct wifi_dev *wdev, struct mld_ba_info *ba_info);
 	void (*bmgr_event_mld_twt_action_frm_forward)(struct _MLME_QUEUE_ELEM *elem, struct _MAC_TABLE_ENTRY *peer_entry);
 	u8 (*bmgr_event_mld_twt_action_frm_breadown)(PNET_DEV da_net_dev, PNET_DEV sa_net_dev, u8 da_linkid, u8 sa_linkid,
 		u16 mld_sta_idx, u8 action_linkid, u16 linkid_bitmap, u16 all_linkid_bitmap,
 		struct _MLME_QUEUE_ELEM *elem, struct mlo_itwt_ie *twt_ie, struct _MAC_TABLE_ENTRY *peer_entry);
-	void (*bmgr_event_mld_twt_action_frm_agg)(PNET_DEV pNetDev, u8 *out_buffer, u16 len, struct _MAC_TABLE_ENTRY *peer_entry,
+	void (*bmgr_event_mld_twt_action_frm_agg)(
+		struct wifi_dev *wdev, u8 *out_buffer, u16 len, struct _MAC_TABLE_ENTRY *peer_entry,
 		u16 mld_sta_idx, u8 action_linkid, u16 all_linkid_bitmap);
-	void (*bmgr_event_mld_twt_wait_ack_inform)(PNET_DEV pNetDev, struct _MAC_TABLE_ENTRY *peer_entry, u8 wait_ack_sts);
+	void (*bmgr_event_mld_twt_wait_ack_inform)(
+		struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY *peer_entry, u8 wait_ack_sts);
 #ifdef MWDS
-	int (*bmgr_event_mld_mwds_enable)(PNET_DEV pNetDev, u8 enable);
+	int (*bmgr_event_mld_mwds_enable)(struct wifi_dev *wdev, u8 enable);
 #endif
-	void (*bmgr_event_mld_critical_update_bcn)(PNET_DEV pNetDev, struct mld_crit_upd_info *info, u8 bcn_reason);
-	u8 (*bmgr_event_mld_critical_update_op_lock)(PNET_DEV pNetDev, u8 lock, u8 mld_id);
-	void (*bmgr_event_mld_eml_op_update)(PNET_DEV pNetDev, struct mld_eml_op *eml_op);
-	void (*bmgr_event_mld_tx_link_recomm)(PNET_DEV pNetDev, u16 reason_code, u8 *buf, u16 buf_len);
+	void (*bmgr_event_mld_critical_update_bcn)(
+		struct wifi_dev *wdev, struct mld_crit_upd_info *info, u8 bcn_reason);
+	u8 (*bmgr_event_mld_critical_update_op_lock)(
+		PNET_DEV pNetDev, u8 lock, u8 mld_id);
+	void (*bmgr_event_mld_eml_op_update)(struct wifi_dev *wdev, struct mld_eml_op *eml_op);
+	void (*bmgr_event_mld_tx_link_recomm)(
+		struct wifi_dev *wdev, u16 reason_code, u8 *buf, u16 buf_len);
 	int (*bmgr_event_mld_reconfig)(u8 *mld_addr, u16 available_link_id_bitmap);
 #endif
 };
@@ -719,7 +793,7 @@ u16 bss_mngr_query_mbssid_ie(struct wifi_dev *wdev, struct mbss_query_info *mbss
 u16 bss_mngr_query_rnr_ie(struct wifi_dev *wdev, u8 *f_buf);
 bool bss_mngr_query_is_repted_ssid(struct wifi_dev *wdev, u32 short_ssid, u8 *ssid, u8 ssid_len);
 #ifdef CONFIG_6G_SUPPORT
-NDIS_STATUS bss_mngr_update_oob_6g_disc(struct wifi_dev *wdev, u8 rnr_6g_rule);
+NDIS_STATUS bss_mngr_update_he_bss_discov(struct wifi_dev *wdev, u8 update_type);
 #endif
 struct wifi_dev *bss_mngr_query_wdev_by_band(u8 band);
 #ifdef DOT11_EHT_BE
@@ -728,10 +802,9 @@ NDIS_STATUS bss_mngr_mld_group_destroy(struct wifi_dev *wdev, u8 mld_grp);
 NDIS_STATUS bss_mngr_mld_group_attr_set(u8 mld_grp, struct eht_mld_op_ctrl *op_ctrl);
 NDIS_STATUS bss_mngr_mld_group_add_link(struct wifi_dev *wdev, u8 mld_grp);
 NDIS_STATUS bss_mngr_mld_group_del_link(struct wifi_dev *wdev);
-int bss_mngr_peer_integrity_check(struct _MAC_TABLE_ENTRY *entry);
 u16 bss_mngr_query_mld_info(struct wifi_dev *wdev, struct query_mld_info *mld_query);
 u16 bss_mngr_query_tid_to_link_ie(struct wifi_dev *wdev, u8 *f_buf);
-u16 bss_mngr_query_multi_link_traffic_ie(struct wifi_dev *wdev, u8 *f_buf_hdr, u8 *f_buf);
+u16 bss_mngr_query_multi_link_traffic_ie(struct wifi_dev *wdev, u8 *f_buf);
 int bss_mngr_mld_reconfig_ie_build(u8 mld_grp_idx, struct mld_reconfig_ie_build_t *build);
 int bss_mngr_mld_reconfig_ie_clean(u8 mld_grp_idx);
 int bss_mngr_mld_reconfig_ie_clean_link(u8 mld_grp_idx, struct mld_reconfig_ie_clean_t *clean);
@@ -777,6 +850,7 @@ BOOLEAN bss_mngr_mld_critical_update_op_lock(struct wifi_dev *wdev, u8 lock_flag
 void bss_mngr_mld_eml_op_update(struct wifi_dev *wdev, struct mld_eml_op *eml_op);
 void bss_mngr_mld_tx_link_recomm(u8 mld_grp_idx, u16 tx_link_bmap, struct mld_link_recomm *link_recomm);
 void bss_mngr_mld_reconfig_peer_mld(u8 mld_grp_idx, u16 rm_link_id_bitmap);
+NDIS_STATUS bss_mngr_mld_group_addr_set(struct wifi_dev *wdev, u8 mld_grp, u8 *mld_addr);
 #endif
 
 
@@ -910,7 +984,11 @@ struct multi_bssid_ie {
 };
 
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+void *mld_idx_mapping_v1_load(unsigned long id);
+#else
 #define GET_MLD_BY_GRP_IDX(_idx)	(bss_mngr.mld[_idx])
+#endif
 
 #define GET_BSS_ENTRY_BY_IDX(_idx)	(bss_mngr.entry[_idx])
 #define BSS_MNGR_ENTRY_CNT			(bss_mngr.dev_cnt)
@@ -961,12 +1039,20 @@ struct repting_rnr_info {
 };
 
 struct tid2lnk_ie_info {
+	u8		state;
 	u16		ctrl_dir:2;
 	u16		ctrl_default:1;
+	u16		ctrl_mst:1;
+	u16		ctrl_ed:1;
+	u16		ctrl_size:1; /*0: 2 octets; 1: 1 octet*/
+	u16		ctrl_reserved:2;
 	u16		ctrl_map_pres:8;
 
 	/* per-link's tid [7:0] mapping */
-	u8		tid_map[BSS_MNGR_MAX_BAND_NUM];
+	u8		tid_map[MLD_LINK_MAX];
+	UINT16  bcn_tsf;      /*bit10-bit25*/
+	UINT16	mst_tsf;
+	UINT32  ed_tsf;
 };
 
 struct at2lm_contract_t {
@@ -1054,8 +1140,11 @@ struct bmgr_mlo_dev {
 };
 
 struct csa_info {
-	u16	csa_offset_in_per_sta_pf[BSS_MNGR_MAX_BAND_NUM];
-	u8 csa_bss_idx;
+	u16	repted_csa_offset_in_per_sta_pf[BSS_MNGR_MAX_BAND_NUM];
+	u8 repted_csa_bss_idx[BSS_MNGR_MAX_BAND_NUM];
+
+	u16	repting_csa_offset_in_per_sta_pf[BSS_MNGR_MAX_BAND_NUM];
+	u8 repting_csa_bss_idx[BSS_MNGR_MAX_BAND_NUM];
 };
 
 /* info per BSS entry */
@@ -1153,10 +1242,13 @@ struct bss_manager {
 	u8			inited;
 	u8			dev_cnt;
 	u32			*bss_idx_bitmap;
-	u32			*mld_grp_bitmap;
 	struct mutex op_mutex;
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	void *mld_grp_idx_mapping_v1;
+#else
 	struct bmgr_mlo_dev *mld[BMGR_MAX_MLD_GRP_CNT];
+#endif
 	struct bmgr_entry *entry[BMGR_MAX_BSS_CNT];
 	struct bmgr_mld_sta mld_sta[BMGR_MAX_MLD_STA_CNT];
 	struct bss_mlo_twt mlo_twt;
@@ -1202,14 +1294,14 @@ u8 *frag_multi_link_per_sta_profile(u8 *per_sta_pf, u16 *pf_len);
 u16 defrag_multi_link_per_sta_profile(u8 *per_sta_pf, u8 *ml_ie_end, u8 *pf_buf, u16 *pf_len);
 int parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml_ie_info *ml_info);
 u8 *build_tid_to_link_map_ie(struct bmgr_entry *entry, u8 *f_buf);
-u32 parse_tid_to_link_map_ie(u8 *t2l_ie, struct tid2lnk_ie_info *t2l_info);
+int parse_tid_to_link_map_ie(u8 *t2l_ie, struct tid2lnk_ie_info *t2l_info);
 u8 *build_aid_bitmap_ie(struct mld_link_recomm *link_recomm, u8 *f_buf);
 u8 *build_link_recomm_multi_link_traffic_ie(struct mld_link_recomm *link_recomm, u8 *f_buf);
 BOOLEAN ml_reconfig_ie_check(u8 *ml_ie);
 
 #ifdef PRE_CFG_SUPPORT
 u16 pre_cfg_mld_sta_add(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct ml_ie_info *ml_info,
 	IN UCHAR *setup_link_addr);
 
