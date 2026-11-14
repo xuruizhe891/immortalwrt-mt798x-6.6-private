@@ -1,4 +1,14 @@
-ccflags-y += $(MODULE_FLAGS) -Inet/nat -I$(PKG_BUILD_DIR)../warp -I$(PKG_BUILD_DIR)../warp/mcu -DCONFIG_WARP_VERSION=$(CONFIG_WARP_VERSION)
+# ECR-v10-057: warp 迁入 mt_wifi7 后的路径与变量修正, 原第 1 行为
+#   ccflags-y += $(MODULE_FLAGS) -Inet/nat -I$(PKG_BUILD_DIR)../warp -I$(PKG_BUILD_DIR)../warp/mcu -DCONFIG_WARP_VERSION=$(CONFIG_WARP_VERSION)
+# (1) $(MODULE_FLAGS) 跨 M= 调用不传递, 在本包与独立 warp 包的子 Kbuild 里都展开为空
+#     (独立包 .o.cmd 的 -D/-I 全集实证无其痕迹), 删除;
+# (2) $(PKG_BUILD_DIR) 在子 Kbuild 里同样展开为空, 于是 -I../warp 相对 LINUX_DIR 解析为
+#     build_dir/.../warp, 恰是独立 warp 包的构建目录(独立包场景歪打正着成立, 依赖清单里
+#     warp.h 等 18 个头均经这两个 -I 打开); 迁入本包后该路径指向已退出编译的旧包残留树,
+#     改为 Kbuild 的 $(src)(= warp_driver/warp 源码目录), 两种场景都指向本模块源码;
+# (3) -Inet/nat 保留: ra_nat.h 实际经内核 -I./include 打开(.o.cmd 依赖清单为
+#     include/net/ra_nat.h), 该 -I 无消费者但与 250613 原版一致, 无害.
+ccflags-y += -Inet/nat -I$(src) -I$(src)/mcu -DCONFIG_WARP_VERSION=$(CONFIG_WARP_VERSION)
 
 ifeq ($(CONFIG_WARP_DBG_SUPPORT), y)
 ccflags-y += -DCONFIG_WARP_DBG_SUPPORT

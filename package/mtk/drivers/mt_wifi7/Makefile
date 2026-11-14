@@ -316,6 +316,22 @@ PKG_KCONFIG:= \
 
 PKG_CONFIG_DEPENDS:=$(foreach c, $(PKG_KCONFIG),$(if $(CONFIG_MTK_WIFI7_$c),CONFIG_$(c)))
 
+# warp 迁入本包的八项桥接键. 单列清单的理由同下方 MTK_HWIFI_PKG_KCONFIG 的注释:
+# 这八项在 .config 里是顶层键(CONFIG_WARP_VERSION 等)不带 MTK_WIFI7_ 前缀,
+# 展开式必须读 $(CONFIG_$c) 而非 $(CONFIG_MTK_WIFI7_$c), 与 277 项清单混用会全部读空.
+# 清单内容与退出扫描前的 ../warp/Makefile 的 PKG_KCONFIG 一致.
+WARP_PKG_KCONFIG := \
+	WARP_VERSION \
+	WARP_DBG_SUPPORT \
+	WED_HW_RRO_SUPPORT \
+	MTK_MEMORY_SHRINK \
+	WARP_CHIPSET \
+	WARP_WO_EMBEDDED_LOAD \
+	WARP_MEMORY_LEAK_DBG \
+	TARGET_mediatek
+
+PKG_CONFIG_DEPENDS+=$(foreach c, $(WARP_PKG_KCONFIG),$(if $(CONFIG_$c),CONFIG_$(c)))
+
 PKG_BUILD_PARALLEL:=1
 
 # 与 ../mt_hwifi/Makefile 里 PKG_KCONFIG 的内容一致 (三项). 名字不同是为了不与
@@ -329,9 +345,9 @@ MTK_HWIFI_PKG_KCONFIG := \
 	CCN67_SPLIT_MAC_SUPPORT
 
 # 收集钩子 (include/kernel.mk 的 collect_module_symvers) 按本变量遍历子目录.
-# 默认值是 ".", 只读包根; 本包有三个 M= 子目录(mt_wifi_ap、wlan_hwifi、wifi_osal), 必须显式列全,
+# 默认值是 ".", 只读包根; 本包有四个 M= 子目录(mt_wifi_ap、wlan_hwifi、wifi_osal、warp_driver/warp), 必须显式列全,
 # 否则各入口产出的 Module.symvers 都不会进入全局符号目录.
-PKG_EXTMOD_SUBDIRS := mt_wifi_ap wlan_hwifi wifi_osal
+PKG_EXTMOD_SUBDIRS := mt_wifi_ap wlan_hwifi wifi_osal warp_driver/warp
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -429,6 +445,35 @@ KCFLAGS += $(if $(CONFIG_MTK_WIFI7_OSAL_SUPPORT), -DMT_WIFI_COMMON_SUPPORT -DMT_
 #   保留的理由是不改变既有产物形态(包根有 Module.symvers 是可观测事实),
 #   删除它的收益为零, 而删掉后若有未知路径在包根找该文件就会出问题.
 # ==============================================================================
+
+# warp 迁入本包(2026-11-14 决定: 与 mt_wifi、wifi_osal、wlan_hwifi 统一由本包编译).
+# 包名仍为 warp, 因此 .config 的 CONFIG_PACKAGE_kmod-warp=y 与 config.in 首行
+# PACKAGE_kmod-warp 都不需要改. 源码用 src/warp_driver/warp 这份(与 250613 主包
+# 内嵌副本零差异), 不再用 ../warp/src 那份旧基线(与 250613 独立 warp 包差 8 个文件).
+# FILES 的路径带 warp_driver/warp 中缀, 因为第四条 M= 指向该子目录, ko 落在子目录下.
+define KernelPackage/warp
+	CATEGORY:=MTK Properties
+	TITLE:=MTK warp driver
+	DEPENDS:=+(TARGET_mediatek):kmod-mediatek_hnat
+	FILES:=$(PKG_BUILD_DIR)/warp_driver/warp/mtk_warp.ko
+	AUTOLOAD:=$(call AutoLoad,60,mtk_warp,1)
+	SUBMENU:=Drivers
+	MENU:=1
+endef
+
+define KernelPackage/warp/config
+	source "$(SOURCE)/config.warp.in"
+endef
+
+# WOCPU 固件安装: 迁自退出扫描前的 ../warp/Makefile, 唯一改动是 bin 路径
+# 从 $(PKG_BUILD_DIR)/bin 改为 $(PKG_BUILD_DIR)/warp_driver/warp/bin
+# (第四条 M= 指向该子目录, 源码与 bin 随 Prepare 拷进同名子路径).
+ifeq ($(CONFIG_WED_HW_RRO_SUPPORT), y)
+define KernelPackage/warp/install
+	$(INSTALL_DIR) $(1)/lib/firmware
+	cp $(PKG_BUILD_DIR)/warp_driver/warp/bin/*WOCPU*_RAM_CODE_release.bin $(1)/lib/firmware/;
+endef
+endif
 
 define KernelPackage/mt_osal
 	CATEGORY:=MTK Properties
@@ -918,7 +963,9 @@ endif
 endif
 endef
 
-# 一个 Build/Compile 顺序执行三条 Kbuild M=, 顺序固定: 先 wifi_osal, 再 mt_wifi_ap, 最后 wlan_hwifi.
+# 一个 Build/Compile 顺序执行四条 Kbuild M=, 顺序固定: 先 wifi_osal, 再 mt_wifi_ap, 再 wlan_hwifi, 最后 warp.
+# 第四条 warp 与前三条没有符号依赖: warp 引用的是内核侧 mediatek_hnat 的符号(全局 PKG_SYMVERS_DIR 覆盖),
+# 不引用 mt_wifi/osal/wlan_hwifi 的导出, 前三条也不引用 warp 的, 所以它只带全局 symvers 段, 放在末尾.
 #
 # 为什么要三条: 覆盖后 mt_wifi 树对 osal 符号有 160 个引用(Linux 分支口径), 这些符号在 mt_wifi 树内
 # 既无函数体也无 static inline 实现, 只能由 wifi_osal 提供; wlan_hwifi 同理。
@@ -964,10 +1011,18 @@ define Build/Compile
 		modules
 	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
 		$(KERNEL_MAKE_FLAGS) \
-		KBUILD_EXTRA_SYMBOLS="$(wildcard $(PKG_SYMVERS_DIR)/*.symvers) $(PKG_BUILD_DIR)/wifi_osal/Module.symvers $(PKG_BUILD_DIR)/mt_wifi_ap/Module.symvers" \
+		KBUILD_EXTRA_SYMBOLS="$(filter-out $(PKG_SYMVERS_DIR)/mt_wifi7.symvers,$(wildcard $(PKG_SYMVERS_DIR)/*.symvers)) $(PKG_BUILD_DIR)/wifi_osal/Module.symvers $(PKG_BUILD_DIR)/mt_wifi_ap/Module.symvers" \
 		M="$(PKG_BUILD_DIR)/wlan_hwifi" \
 		LINUX_DIR="$(KERNEL_BUILD_DIR)" \
 		$(MTK_HWIFI_C_FLAGS) \
+	 	KCFLAGS="$(KCFLAGS)" \
+		modules
+	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
+		$(KERNEL_MAKE_FLAGS) \
+		KBUILD_EXTRA_SYMBOLS="$(wildcard $(PKG_SYMVERS_DIR)/*.symvers)" \
+		M="$(PKG_BUILD_DIR)/warp_driver/warp" \
+		LINUX_DIR="$(KERNEL_BUILD_DIR)" \
+		$(foreach c, $(WARP_PKG_KCONFIG),$(if $(CONFIG_$c),CONFIG_$(c)=$(CONFIG_$(c)))) \
 	 	KCFLAGS="$(KCFLAGS)" \
 		modules
 	touch $(PKG_BUILD_DIR)/.no_autorebuild
@@ -1305,6 +1360,7 @@ endif
 endef
 
 $(eval $(call KernelPackage,mt_wifi7))
+$(eval $(call KernelPackage,warp))
 
 $(eval $(call KernelPackage,mt_osal))
 $(eval $(call KernelPackage,mt_hwifi))
