@@ -139,7 +139,6 @@
 960-asus-hack-u-boot-ignore-mtdparts.patch
 997-sfp-rtl8672-accept-zero-phys-id-24.10.patch
 998-sfp-rtl8672-reduce-false-positive-warning.patch
-999-1700-v6.8-net-phy-2p5g-eee-backport-read-support-link-mode-from-PMA.patch
 999-1701-v6.8-net-phy-2p5g-eee-backport-ethtool-Add-forced-speed-to-supported-link-modes-map.patch
 999-1702-v6.8-net-phy-2p5g-eee-backport-untangle-the-linkmode-and-ethtool-headers.patch
 999-1703-v6.9-net-phy-2p5g-eee-backport-ethtool-switch-EEE-netlink-interface-to-use-EEE-linkmode-bitmaps.patch
@@ -325,7 +324,6 @@
 999-pcie-05-pcie-mediatek-gen3-Add-deassert-delay-for-WIFI-HW-re.patch
 999-pcie-06-pcie-mediatek-gen3-Add-soft-off-and-soft-on-API.patch
 999-pinctrl-01-pinctrl-mediatek-add-mt7987-pinctrl-support.patch
-999-serial-01-tty-serial-8250-fix-clock-setting-for-mediatek-serial.patch
 999-spi-01-fix-calibration-message.patch
 999-spi-nand-01-integrate-ONFI-and-CASN-manipulation.patch
 999-spi-nand-02-Add-CASN-support.patch
