@@ -24,6 +24,10 @@
 	Who         When          What
 	--------    ----------    ----------------------------------------------
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v10-066: mt_service_init 入口补 serv_handle 判空, 防 mt_service_open 分配失败后解引用 NULL
+ */
 #include	"rt_config.h"
 #ifdef DOT11R_FT_SUPPORT
 #include	"ft/ft.h"
@@ -292,6 +296,15 @@ int mt_service_init(struct _RTMP_ADAPTER *ad)
 	struct _PCI_HIF_T *hif = hc_get_hif_ctrl(ad->hdev_ctrl);
 
 	serv_test = (struct service_test *)serv->serv_handle;
+	/* ECR-v10-066: mt_service_open 的三处内存分配失败分支都让 serv_handle 保持 NULL,
+	 * 而 rt_main_dev.c 的两处调用点(277 与 321 行)忽略了返回值, 这里若直接解引用会空指针崩
+	 * (serv_test->test_winfo 是首次访问). 判空后早退: 服务功能(ATE 命令)不可用, WiFi 本体继续启动.
+	 * 不改变启动语义, 与 mt_service_open 内部既有的失败打印同形态 */
+	if (serv_test == NULL) {
+		MTWF_DBG(ad, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+			" serv_handle is NULL, service_open failed, skip service init!\n");
+		return NDIS_STATUS_FAILURE;
+	}
 	chip_cap = &serv_test->test_winfo->chip_cap;
 
 	serv_test->ctrl_band_idx = hc_get_hw_band_idx(ad);
