@@ -1917,10 +1917,13 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 			/* clean delay queue */
 			APCleanupQueue(pAd, &tr_entry->delay_queue, &tr_entry->delay_queue_lock);
 			TRTableResetEntry(pAd, wcid);
+			/* ECR-v10-055: 与第 1106 行赋值同条件,宏未定义时结构体成员不存在 */
+#if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_WPA3_SUPPORT)
 			if (pEntry->ie_list && !pEntry->res_enable) {
 				os_free_mem(pEntry->ie_list);
 				pEntry->ie_list = NULL;
 			}
+#endif
 #ifdef MAC_REPEATER_SUPPORT
 			pEntry->pReptCli = NULL;
 #endif
