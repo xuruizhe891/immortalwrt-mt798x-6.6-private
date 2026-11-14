@@ -90,9 +90,12 @@ preinit_wifi_e2p() {
 	fi
 	rm -f "$FW.tmp"
 
-	# v9 撤销：已移除 MAC 写入块。本设备真实 MAC 由 LuCI 运行时写入 /etc/config，
-	# 不依赖本脚本；原 printf|dd 写入的是 ASCII 文本而非 MAC 二进制，属无效死代码。
-	# 保留上方 head -c 提取，驱动仍需 /lib/firmware/e2p。
+	# MAC 提取说明:WiFi MAC 不由本脚本写入 e2p。TP-Link 产线把真 MAC 烧在
+	# factory 偏移 0x1e001c(M1CT 块),EEPROM 标准位 0x04/0x0a 为 MTK 默认值;
+	# 驱动 NICReadEEPROMParameters 读 0x04/0x0a 后由 dat 的 MacAddress 覆盖。
+	# 提取链路:02_network 从 label-mac(0x1e001c)读真 MAC 写 MacAddress_Default,
+	# mtwifi_cfg 转写为 MacAddress(上游 7299 方案,e8b85ad40f + d25de70dad)。
+	# band0=label+0,band1=label+2(上游对 TP-Link 量产机型的考证结论)。
 
 	if [ -f "$FW" ]; then
 		local actual_size=$(wc -c < "$FW" 2>/dev/null || echo 0)

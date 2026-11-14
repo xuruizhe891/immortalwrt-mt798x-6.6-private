@@ -208,6 +208,20 @@ mediatek_setup_macs()
 		local b1mac="$(macaddr_add $label_mac 2)"
 		echo "MacAddress_Default=$b1mac" >> ${b1dat}
 		;;
+	# ECR-v10-065: TL-7DR7230 WiFi MAC 分配(照上游 7299 方案 e8b85ad40f)
+	# 真 MAC 在 factory 0x1e001c(label-mac),band0=label+0,band1=label+2;
+	# 写 MacAddress_Default 供 mtwifi_cfg 转写为驱动解析的 MacAddress(d25de70dad)
+	tplink,tl-7dr7230-v1|\
+	tplink,tl-7dr7230-v2)
+		label_mac=$(get_mac_label)
+		local b0dat="$(l1dat if2dat ra0)"
+		local b1dat="$(l1dat if2dat rai0)"
+
+		local b0mac="$(macaddr_add $label_mac 0)"
+		echo "MacAddress_Default=$b0mac" >> ${b0dat}
+		local b1mac="$(macaddr_add $label_mac 2)"
+		echo "MacAddress_Default=$b1mac" >> ${b1dat}
+		;;
 esac
 
 	[ -n "$lan_mac" ] && ucidef_set_interface_macaddr "lan" $lan_mac
