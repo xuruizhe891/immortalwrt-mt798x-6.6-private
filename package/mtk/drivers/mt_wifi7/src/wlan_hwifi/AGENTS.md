@@ -8,12 +8,12 @@
 
 1.1 本目录是 MTK Hwifi 抽象层的完整源码树, 一个 Kbuild 外部模块入口. 它的顶层 `Makefile` 是 Kbuild 的 `M=` 目标, 决定哪些源文件参与编译、产哪些 ko.
 
-1.2 本目录在磁盘上有两份同源副本, 逐字相同(`diff -rq` 当次确认):
+1.2 本目录在磁盘上有两份历史同源、现已分叉的副本(差异面每次 `diff -rq` 现取, **不再逐字相同**):
 
-- `package/mtk/drivers/mt_wifi7/src/wlan_hwifi/` — 迁移完成后由 `mt_wifi7` 包编译, 这是**唯一应当改动**的一份.
-- `package/mtk/drivers/mt_hwifi/src/wlan_hwifi/` — 迁移完成后退出编译, 只作对照副本保留.
+- `package/mtk/drivers/mt_wifi7/src/wlan_hwifi/` — 20250613 换源后的现役版本, 由 `mt_wifi7` 包以第二条 `M=` 编译, 这是**唯一应当改动**的一份; 它相对对照版含 250613 新增内容(芯片目录、muldf、sdo 等)与本仓的 osal 头路径引入(-I 与 -include)和 -Wno-error 豁免.
+- `package/mtk/drivers/mt_hwifi/src/wlan_hwifi/` — 换源前的旧基线对照副本, 已退出包扫描, 只作历史对照保留.
 
-判错: 改第二份并以为生效. 哪一份参与编译由 `.config` 的包选择与 `M=` 路径共同决定, 最终裁判是构建树里哪个目录下有 `.o`.
+判错: 改第二份并以为生效; 或沿用"两份逐字相同"的旧描述当一致性证据(自 20250613 换源起不成立). 哪一份参与编译由 `.config` 的包选择与 `M=` 路径共同决定, 最终判据是构建树里哪个目录下有 `.o`.
 
 1.3 本目录**不是**"依赖 mt_wifi 树"的独立工程. 它编译时需要 `../mt_wifi/` 的头文件, 而 `../mt_wifi/` 是同一棵源码树里的兄弟目录, 由 `Makefile` 里的相对路径 `$(SRC_DIR)/../mt_wifi` 定位. 当上层包把本目录作为 `M=` 目标时, `../mt_wifi/` 就在同一构建目录里, 路径天然成立. 若上层包把本目录复制到别处编译, 这个相对路径就会失效, 头文件找不到.
 
@@ -25,7 +25,7 @@
 
 2.2 头文件来源面. 问题: 编译时读的是哪一份同名头文件. 证据: 目标文件 `.o.cmd` 依赖清单里的实体绝对路径. 判错: 靠 `-I` 顺序推算.
 
-2.3 编译宏面. 问题: 某段代码在当次构建里是否参与编译. 证据: `.o.cmd` 命令行里的 `-D` 全集(这是最终裁判, 已展开完毕), 以及 `include/generated/autoconf.h`. 判错: 在 `Makefile` 里看到 `+= -DXXX` 就断言生效; 把 `.config` 的值当 `autoconf.h` 的值.
+2.3 编译宏面. 问题: 某段代码在当次构建里是否参与编译. 证据: `.o.cmd` 命令行里的 `-D` 全集(这是最终判据, 已展开完毕), 以及 `include/generated/autoconf.h`. 判错: 在 `Makefile` 里看到 `+= -DXXX` 就断言生效; 把 `.config` 的值当 `autoconf.h` 的值.
 
 2.4 符号面. 问题: 本目录的模块导出了什么, 谁在引用. 证据: 本目录 `Module.symvers` 的行与第四列(形态); 消费方 ko 的 `nm -u`. 判错: 用源码 `EXPORT_SYMBOL` 文本当形态证据; 用 `nm --defined-only` 的条数当导出条数.
 
@@ -33,12 +33,12 @@
 
 ## 3. 本目录的证据陷阱
 
-3.1 两条 `KBUILD_EXTRA_SYMBOLS +=` 是死路径. `Makefile` 里有两条追加:
+3.1 两条 `KBUILD_EXTRA_SYMBOLS +=` 永不生效. `Makefile` 里有两条追加:
 
 - `KBUILD_EXTRA_SYMBOLS += $(MTK_WIFI_MAC)/os/linux/Module.symvers`
 - `KBUILD_EXTRA_SYMBOLS += $(MTK_WED)/Module.symvers`
 
-第一条指向 `../mt_wifi/os/linux/Module.symvers`, 但 `mt_wifi` 不是独立 `M=` 目录, 它的产物 symvers 落在 `../mt_wifi_ap/Module.symvers`. 因此第一条永远指向不存在的文件. 第二条指向 `../warp_driver/warp/Module.symvers`, 而 `../warp_driver` 不参与编译, 同样不存在.
+第一条指向 `../mt_wifi/os/linux/Module.symvers`, 但 `mt_wifi` 不是独立 `M=` 目录, 它的产物 symvers 落在 `../mt_wifi_ap/Module.symvers`. 因此第一条永远指向不存在的文件. 第二条指向 `../warp_driver/warp/Module.symvers`: ECR-v10-057 起 `warp_driver/warp` 是上层包的第三条 `M=`, 该目录会产出 `Module.symvers`, 但这条 `+=` 被上层命令行的完整清单覆盖, 仍然不生效. 它与第 47 行 `-I$(MTK_WED)` 是配套设计(头文件与符号都指向 warp), 实际只有 `-I` 那半生效——声明可见故编译单元通过, symvers 未注入故 modpost 报 warp 符号 undefined(2026-11-14 实测). 跨目录符号的真正来源必须由上层包的 `Build/Compile` 命令行注入, 见 `../../AGENTS.md` 第 2.2 节. 不要指望本目录这两条能解决问题.
 
 后果与处置: 这两条不影响编译(kbuild 对不存在的 symvers 路径静默跳过), 但它们会给人"符号已经接上了"的错觉. 跨目录符号的真正来源必须由上层包的 `Build/Compile` 命令行注入, 见 `../../AGENTS.md` 第 2.2 节. 不要指望本目录这两条能解决问题.
 
@@ -54,11 +54,11 @@
 
 判错: 看到 include 路径 `mcu_hdr/...` 就以为这些头文件必须在本目录里存在.
 
-3.5 `../mt_wifi/include/hw_ctrl/mcu_hdr/` 的内容与 `MTK_HWIFI_C_FLAGS` 里那条 `CONFIG_HWIFI_FW_HDR_SUPPORT` 是配套的. 若将来启用内置固件头(`CONFIG_HWIFI_FW_HDR_SUPPORT=y`), 上层包的 `Build/Compile` 里需要先有一个步骤把 `_` 后缀变体拷贝/拼接成无后缀的正式文件名(这是上层 `Build/Compile/mt7992` 一类子 define 的用途). 该步骤不随本目录走, 属上层包的接线.
+3.5 `../mt_wifi/include/hw_ctrl/mcu_hdr/` 的内容与 `MTK_HWIFI_C_FLAGS` 里那条 `CONFIG_HWIFI_FW_HDR_SUPPORT` 是配套的. 若将来启用内置固件头(`CONFIG_HWIFI_FW_HDR_SUPPORT=y`), 上层包的 `Build/Compile` 里需要先有一个步骤把 `_` 后缀变体复制/拼接成无后缀的正式文件名(这是上层 `Build/Compile/mt7992` 一类子 define 的用途). 该步骤不随本目录走, 属上层包的编译配置.
 
 ## 4. 动手前必读
 
-4.1 先确认改的是哪一份副本(见 1.2), 再动手. 两份内容相同, 但只有一份参与编译.
+4.1 先确认改的是哪一份副本(见 1.2), 再动手. 两份已分叉, 只有 mt_wifi7 版那一份参与编译.
 
 4.2 改 `config.mk` 的默认值之前先确认上层包有没有在命令行传同名变量. 有传则以命令行为准, 改 `config.mk` 无效.
 
@@ -72,11 +72,11 @@
 
 ## 5. 待验证登记
 
-5.1 本目录被并入 `mt_wifi7` 包之后的实际编译形态. 接线已落地并提交(`06369ad1f6`): 上层包的 `Build/Compile` 顺序执行两条 `M=`, 第二条指向本目录, 且在命令行显式带上 `../mt_wifi_ap` 的 `Module.symvers` 字面路径. 编译验证进行中(run 42521777391, 分支 v10.8), 结果未出. 验证内容: 本目录产出的 ko 逐个用 `modinfo` 核对 vermagic; 每个 ko 的未定义符号全部能在内核 `Module.symvers` 或其他包的 `symvers/*.symvers` 里找到; modpost 段无 `undefined!` 与 `GPL-incompatible`.
+5.1 本目录被并入 `mt_wifi7` 包之后的实际编译形态. 编译配置已实施: 上层包的 `Build/Compile` 顺序执行四条 `M=`(wifi_osal、mt_wifi_ap、warp、本目录), 本目录排最后, 命令行显式带上 `../wifi_osal`、`../mt_wifi_ap` 与 `../warp_driver/warp` 三份 `Module.symvers` 字面路径(缺 warp 时报 `mtk_wed.ko` 的 warp 符号 undefined, 2026-11-14 实测后补上). 验证内容: 本目录产出的 ko 逐个用 `modinfo` 核对 vermagic; 每个 ko 的未定义符号全部能在内核 `Module.symvers` 或其他包的 `symvers/*.symvers` 里找到; modpost 段无 `undefined!` 与 `GPL-incompatible`.
 
-5.2 本目录 `Makefile` 里两条死路径 `KBUILD_EXTRA_SYMBOLS` 的处置. 现状: 保留, 不影响编译. 三个候选: 保留并加注释说明是死路径; 改成正确路径(但正确路径由上层命令行已覆盖, 改成本目录的写法可能与命令行冲突); 删掉两条. 未决定, 需要上层接线定型后再判断.
+5.2 本目录 `Makefile` 里两条永不生效的 `KBUILD_EXTRA_SYMBOLS` 赋值的处置. 现状: 保留, 不影响编译. 三个候选: 保留并加注释说明其永不生效; 改成正确路径(但正确路径由上层命令行已覆盖, 改成本目录的写法可能与命令行冲突); 删掉两条. 未决定, 需要上层编译配置定型后再判断.
 
-5.3 `../warp_driver/` 是否会在将来参与编译. 现状: 不参与. `warp` 驱动由独立的 `../../warp/` 包编译. 若将来要求本包内的 `warp_driver` 副本也编进去, 会与 `../../warp/` 包重复产同名 ko, 需要先解决冲突.
+5.3 `../warp_driver/` 的编译归属(已定): ECR-v10-057 起它由上层包的第三条 `M=` 编译, 产出 `mtk_warp.ko`; 原独立包 `../../warp/` 已退出包扫描, 不存在重复产同名 ko 的冲突. 本目录 `mtk_wed.ko` 对 warp 导出的符号依赖由上层命令行的字面 symvers 路径满足(见 3.1 与 5.1), 本目录 Makefile 里的 `KBUILD_EXTRA_SYMBOLS += $(MTK_WED)/Module.symvers` 只是历史意图的痕迹.
 
 ## 6. 交付要求
 
