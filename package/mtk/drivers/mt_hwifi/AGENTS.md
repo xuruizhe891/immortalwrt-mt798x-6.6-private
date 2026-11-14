@@ -5,7 +5,7 @@
 
 ## 1. 当前状态: 已退出包扫描, 编译职责已迁入 mt_wifi7
 
-1.1 本目录已不参与编译. 本目录的 `Makefile` 已改写为一份说明壳文件(44 行, 不含任何会被 `include/scan.mk` 命中的字样), 原文全文另存为同目录 `Makefile.disabled`(747 行, sha256 与原文件一致). 这意味着本目录**不在包扫描的 FILELIST 里**, 那 20 个 `KernelPackage` 定义不再由本目录负责, 全部由 `../mt_wifi7/Makefile` 提供, 并在同一个 `Build/Compile` 里编译.
+1.1 本目录已不参与编译. 本目录的 `Makefile` 已改写为一份说明壳文件(行数按 `wc -l` 现取, 内容不含任何会被 `include/scan.mk` 命中的字样), 原文全文另存为同目录 `Makefile.disabled`(行数按 `wc -l` 现取, sha256 与原文件一致). 这意味着本目录**不在包扫描的 FILELIST 里**, 那 20 个 `KernelPackage` 定义不再由本目录负责, 全部由 `../mt_wifi7/Makefile` 提供, 并在同一个 `Build/Compile` 里编译.
 
 判错: 看到本目录里还有 `src/` 与 `config.in`, 就以为它仍在编译. 判断某个包当前由谁编译, 只看两处: `.config` 里是否有 `CONFIG_PACKAGE_kmod-mt_hwifi`(该值只表示这个包被选中, 不表示由哪个目录定义), 以及 `tmp/info/.files-packageinfo-*` 的 FILELIST 里有没有本目录. FILELIST 是包扫描的最终裁判.
 
@@ -40,7 +40,7 @@
 
 ## 3. 本目录的证据陷阱
 
-3.1 `src/` 里存在的目录不等于参与编译. 本目录的 `src/` 整体已不参与任何编译(见 1.1). 下面这条仍然成立, 供理解上游形态: `src/warp_driver/` 有 113 个文件, 但它没有顶层 Makefile, 也不在任何 `M=` 路径上, 上游形态下它同样一个文件都不编译. 判据是 `M=` 路径与 obj 清单, 不是目录列举.
+3.1 `src/` 里存在的目录不等于参与编译. 本目录的 `src/` 整体已不参与任何编译(见 1.1). 下面这条仍然成立, 供理解上游形态: `src/warp_driver/` 有源码文件若干(条数按 `find src/warp_driver -type f | wc -l` 现取), 但它没有顶层 Makefile, 也不在任何 `M=` 路径上, 上游形态下它同样一个文件都不编译. 判据是 `M=` 路径与 obj 清单, 不是目录列举.
 
 3.2 本目录 `Makefile.disabled` 里的 `Build/Compile` 只做一次 Kbuild 调用, `M=` 指向 `$(PKG_BUILD_DIR)/wlan_hwifi`. 而 `mt_wifi` 子目录由同一次调用里的 `../mt_wifi` 相对路径被 `include` 进来, 它不是独立的 `M=` 入口. 这两件事必须分清: `mt_wifi` 目录的文件之所以参与编译, 是因为 `wlan_hwifi/Makefile` 与 `mt_wifi_ap/Makefile` 里 `include $(TOP_DIR)/mk/obj/*.mk` 组织出的 obj 列表把它们纳入了链接, 不是因为它自己有一个 Kbuild 入口. 迁移后这条入口由 `../mt_wifi7/Makefile` 承担, 且 `wlan_hwifi` 变成了第二个独立的 `M=`.
 
@@ -58,15 +58,15 @@
 
 4.3 若因某种原因要让本目录重新参与编译(例如回退整个迁移), 按 `Makefile` 首部注释里写的四步恢复流程做, 不要只把 `Makefile.disabled` 改名回来——那样会与 `../mt_wifi7/Makefile` 里的同名定义冲突, 冲突形态不会在编译期报错, 只会在包索引里表现为同名包有两个来源.
 
-4.4 `files/` 目录不参与当前配置的打包, 且"不参与"这一点在迁移前后没有变化. 本目录 `files/` 下是若干 SKU 的自定义固件二进制(45 个文件 / 43MB / 8 个 SKU 子目录), 由 `Makefile.disabled` 里五处 `./files/$$(CONFIG_MTK_HWIFI_FW_PATH_*)` 引用, 这些引用已随 install 段迁入 `../mt_wifi7/Makefile`. **注意: 合并后 `./files/` 的相对基准已从本目录变为 `../mt_wifi7/`**, 而两边的 `files/` 内容完全不重叠. 当前 `.config` 的五个 `CONFIG_MTK_HWIFI_FW_*` 全部 `is not set`, 走 else 分支的 `$(PKG_BUILD_DIR)/bin/...`, 所以不触发; 一旦启用某个 SKU 固件, install 会在 `../mt_wifi7/files/` 下找不到对应目录而中断打包. 处置未定, 见 `../mt_wifi7/AGENTS.md` 第 5.2 节.
+4.4 `files/` 目录不参与当前配置的打包, 且"不参与"这一点在迁移前后没有变化. 本目录 `files/` 下是若干 SKU 的自定义固件二进制, 按 SKU 与日期分子目录(清单与体积按当次 `find package/mtk/drivers/mt_hwifi/files -mindepth 1 -maxdepth 1 -type d` 与 `du -sb` 现取, 本文件不写死条数), 由 `Makefile.disabled` 里五处 `./files/$$(CONFIG_MTK_HWIFI_FW_PATH_*)` 引用, 这些引用已随 install 段迁入 `../mt_wifi7/Makefile`. **注意: 合并后 `./files/` 的相对基准已从本目录变为 `../mt_wifi7/`**, 而两边的 `files/` 内容完全不重叠. 当前 `.config` 的五个 `CONFIG_MTK_HWIFI_FW_*` 全部 `is not set`, 走 else 分支的 `$(PKG_BUILD_DIR)/bin/...`, 所以不触发; 一旦启用某个 SKU 固件, install 会在 `../mt_wifi7/files/` 下找不到对应目录而中断打包. 处置未定, 见 `../mt_wifi7/AGENTS.md` 第 5.2 节.
 
 4.5 不要改本目录 `config.in`. 它的内容已逐字并入 `../mt_wifi7/config.in`. 在本目录单方面改条目, 会造成两份不一致, 而 Kconfig 的重定义行为不会报错.
 
 ## 5. 待验证登记
 
-5.1 迁移完成后的最终形态. 已落地: `Makefile` 改写为说明壳文件(44 行, 不含任何会被 `scan.mk` 命中的字样), 原文全文另存 `Makefile.disabled`(747 行, sha256 与原文件一致 `5d0d98d3bbe92f36c5ca2420572401ef83b179fc588d770f89c691f27b37511c`). 包扫描实测: 用真实 `grep -aHE 'call (Build/DefaultTargets|BuildPackage|KernelPackage)'` 跑, 壳文件退出码 1(无命中), `Makefile.disabled` 退出码 0 但文件名不是 `Makefile`, 不进 `find -name Makefile` 管线. 结果: 本目录不在 FILELIST, 20 个包名全部由 `../mt_wifi7/Makefile` 提供. 验证方式补一条: 真编译后跑 `make packageinfo` 确认 `kmod-mt_hwifi` 等包名仍存在且只有一个来源.
+5.1 迁移完成后的最终形态. 已落地: `Makefile` 改写为说明壳文件(行数按 `wc -l` 现取, 不含任何会被 `scan.mk` 命中的字样), 原文全文另存 `Makefile.disabled`(行数按 `wc -l` 现取, sha256 与迁移前的原文件一致, 需要时用 `sha256sum` 现算并与迁移前记录比对). 包扫描实测: 用真实 `grep -aHE 'call (Build/DefaultTargets|BuildPackage|KernelPackage)'` 跑, 壳文件无命中, `Makefile.disabled` 有命中但文件名不是 `Makefile`, 不进 `find -name Makefile` 管线. 结果: 本目录不在 FILELIST, 20 个包名全部由 `../mt_wifi7/Makefile` 提供. 迁移已提交为 `06369ad1f6`. 验证方式补一条: 真编译后跑 `make packageinfo` 确认 `kmod-mt_hwifi` 等包名仍存在且只有一个来源; 编译轮 run 42521777391 正在进行, 结果未出.
 
-5.2 注释掉 eval 是否足以退出包扫描. 已实测: `include/scan.mk` 第 77 行的 grep 模式是 `call (Build/DefaultTargets|BuildPackage|KernelPackage)`, 它不理会行首 `#`. 因此 `#$(eval $(call KernelPackage,mt_hwifi))` 这样的注释行**仍会被 grep 命中**, 该目录仍会被 `PackageDir` 执行. 结论: 注释法不能退出包扫描, 必须改名 `Makefile` 或让 `call` 字样不连续. 本轮采用的是"壳文件 + 原文另存".
+5.2 注释掉 eval 是否足以退出包扫描. 已实测: `include/scan.mk` 的扫描 grep 模式是 `call (Build/DefaultTargets|BuildPackage|KernelPackage)`, 它不理会行首 `#`. 因此 `#$(eval $(call KernelPackage,mt_hwifi))` 这样的注释行**仍会被 grep 命中**, 该目录仍会被 `PackageDir` 执行. 结论: 注释法不能退出包扫描, 必须改名 `Makefile` 或让 `call` 字样不连续. 本轮采用的是"壳文件 + 原文另存".
 
 5.3 `patches/` 的去留. 已处置: `010-fix-fortify-mcu-wm-restart.patch` 已迁入 `../mt_wifi7/patches/`(sha256 一致), 原文件保留在本目录作对照. 迁移理由: 它改的 `wlan_hwifi/mcu/mcu_wm.c` 现在由 `../mt_wifi7` 编译; 本目录退出包扫描后 `patches/` 不再被任何 `Build/Patch` 处理. `files/` 的去留仍未决, 见 4.4 与 `../mt_wifi7/AGENTS.md` 第 5.2 节.
 

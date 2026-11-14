@@ -14,9 +14,9 @@
 - `src/mt_wifi/`: 不参与独立编译. 它是 `mt_wifi_ap/Makefile` 的源码库, 通过 `include $(TOP_DIR)/mk/config/config.mk` 与 `include $(TOP_DIR)/mk/obj/*.mk` 十二个 obj 清单参与链接. 里面还有少量工具(`tools/bin2h.c` 等)是编译期 host 工具, 不是目标模块的一部分.
 - `src/wlan_hwifi/`: 第二个 Kbuild 入口(迁移完成后). 有独立顶层 Makefile, 产出 `mtk_hwifi.ko`、`mtk_pci.ko`、`mtk_wed.ko`、`connac_if.ko`、各芯片 ko 与各 dbg ko. 机制见 `src/wlan_hwifi/AGENTS.md`.
 - `src/bin/`: 不编译. 是固件二进制库(各芯片各 SKU 的 MCU/ROM patch/PHY bin), 由 install 段按配置拷贝到 `lib/firmware/`.
-- `src/warp_driver/`: 不编译. 113 个文件, 没有顶层 Makefile, 不在任何 `M=` 路径上. warp 驱动由独立的 `../warp/` 包编译, 与这份副本无关. 保留它是因为上游 tarball 里就是这样, 删掉会失去与上游比对的能力.
+- `src/warp_driver/`: 不编译. 有源码文件若干(条数按 `find src/warp_driver -type f | wc -l` 现取), 没有顶层 Makefile, 不在任何 `M=` 路径上. warp 驱动由独立的 `../warp/` 包编译, 与这份副本无关. 保留它是因为上游 tarball 里就是这样, 删掉会失去与上游比对的能力.
 
-判错: 看到"目录里有 `.c` 文件"就断言"这些文件参与编译"; 看到 `src/mt_wifi/` 没有 Makefile 就断言"它不参与任何编译"(它参与了, 是通过 `mt_wifi_ap/Makefile` 的 include 链); 看到 `src/warp_driver/` 有 113 个文件就断言"warp 驱动在本包里编"(实际在 `../warp/` 包).
+判错: 看到"目录里有 `.c` 文件"就断言"这些文件参与编译"; 看到 `src/mt_wifi/` 没有 Makefile 就断言"它不参与任何编译"(它参与了, 是通过 `mt_wifi_ap/Makefile` 的 include 链); 看到 `src/warp_driver/` 里有一批源码文件就断言"warp 驱动在本包里编"(实际在 `../warp/` 包).
 
 1.3 上游的原始形态是"两个包共用一个构建目录". 上游 `mt_hwifi` 包的 `WIFI_DRIVER_NAME` 被写成 `mt_wifi7`, 于是它的 `PKG_BUILD_DIR` 与本包相同, 靠 `Build/Compile` 末尾 `touch .no_autorebuild` 让第二个包复用第一个包的已解包目录. 本仓库把 tarball 展开成 `src/` 之后, `PKG_SOURCE` 为空, 两个包的 `PKG_BUILD_DIR` 因 `WIFI_DRIVER_NAME` 取值不同而**分裂成两个目录**, 共用机制失效, 磁盘上出现两棵内容相同的树. 这正是"跨树符号依赖"现象的来源: 源码无依赖, 产物有符号依赖, 构建顺序有要求. 详见第 3 节.
 
@@ -71,9 +71,9 @@
 
 ## 5. 待验证登记
 
-5.1 合并后的最终接线尚未落地. 目标是: `PKG_EXTMOD_SUBDIRS` 显式列出两个 `M=` 子目录, `Build/Compile` 顺序执行两条 `M=` 且第二条带 `mt_wifi_ap` 的字面 symvers, `MTK_HWIFI_C_FLAGS` 一类的编译宏清单与 20 个 `KernelPackage` 定义从 `../mt_hwifi/` 迁入, `../mt_hwifi/Makefile` 退出包扫描. 迁移完成后必须跑的验证: `make packageinfo` 确认包名不重复不缺失; 一轮真实编译确认 modpost 无 undefined; `symvers/mt_wifi7.symvers` 行数等于两个 `M=` 目录 `Module.symvers` 行数之和.
+5.1 合并后的最终接线状态. 已落地并提交(`06369ad1f6` 迁移主体, `38df28a2cd` 三份目录工作准则): `PKG_EXTMOD_SUBDIRS` 显式列出 `mt_wifi_ap wlan_hwifi` 两个 `M=` 子目录, `Build/Compile` 顺序执行两条 `M=` 且第二条带 `mt_wifi_ap` 的字面 symvers 路径, `MTK_HWIFI_C_FLAGS` 改用独立三项清单 `MTK_HWIFI_PKG_KCONFIG`, 20 个 `KernelPackage` 定义从 `../mt_hwifi/` 迁入, `../mt_hwifi/Makefile` 退出包扫描. 编译验证进行中(run 42521777391, 分支 v10.8), 结果未出; 验证判据是真实编译的 modpost 段无 `undefined!` 与 `GPL-incompatible`, 且 `symvers/mt_wifi7.symvers` 行数不少于两个 `M=` 目录 `Module.symvers` 行数的去重并集.
 
-5.2 `../mt_hwifi/files/` 的归属. 该目录当前配置下不参与打包(五处引用门的配置全部 not set). 合并后 `./files/` 的相对基准会从 `../mt_hwifi/` 变成本目录, 而本目录的 `files/` 是完全不同的一组脚本. 处置方式未定, 三种候选各有代价: 保留 `./files/` 并按当前配置登记为永不进入; 改成显式指向 `../mt_hwifi/files/` 的绝对路径; 把 43MB 二进制搬进本目录.
+5.2 `../mt_hwifi/files/` 的归属. 该目录当前配置下不参与打包(五处引用门的配置全部 not set). 合并后 `./files/` 的相对基准会从 `../mt_hwifi/` 变成本目录, 而本目录的 `files/` 是完全不同的一组脚本. 处置方式未定, 三种候选各有代价: 保留 `./files/` 并按当前配置登记为永不进入; 改成显式指向 `../mt_hwifi/files/` 的绝对路径; 把 `../mt_hwifi/files/` 的全部二进制搬进本目录. 该目录的规模按 `find ../mt_hwifi/files -mindepth 1 -maxdepth 1 -type d` 与 `du -sb ../mt_hwifi/files` 现取, 不写死.
 
 5.3 两个 `M=` 顺序执行的并行性. 两条 `M=` 是同一 recipe 里的两行, 串行. 每一条内部的并行度由 `$(PKG_JOBS)` 决定. 合并后单包编译时间是否显著变长, 未实测.
 
