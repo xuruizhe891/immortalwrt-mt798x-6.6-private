@@ -213,6 +213,9 @@ mediatek_setup_macs()
 	# 真 MAC 在 factory 0x1e001c(M1CT Type0),直接按偏移读取,不依赖 DT 属性回写;
 	# 网口占用 label+0(gmac0) 与 label+1(gmac1),WiFi 用 label+2(ra0)、label+3(rai0);
 	# 写 MacAddress_Default 供 mtwifi_cfg 转写为驱动解析的 MacAddress(d25de70dad)
+	# 注: 两个 band 的 MAC 末字节相邻(加 2 与加 3), 驱动 eeprom.c 的 MAC ADDR ADJACENT
+	# 启发式会因此打印一行告警; 该告警在本机型上属预期(它判定的是末字节高 4 位相同),
+	# 实测本机 MAC 末字节 0x97 加 2/3 得 0x99/0x9a 落在同一 0x9 段, 必然触发, 不表示产线异常
 	tplink,tl-7dr7230-v1|\
 	tplink,tl-7dr7230-v2)
 		label_mac=$(mtd_get_mac_binary factory 0x1e001c)
