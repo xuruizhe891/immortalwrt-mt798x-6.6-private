@@ -932,6 +932,14 @@ endef
 #       KERNEL_MAKE_FLAGS 注入的全局符号目录, 覆盖掉会丢掉其余包的 symvers;
 #   (4) 命令行变量覆盖 M= 目录内 Makefile 的同名 +=, 这里是完整清单而非追加.
 #
+# 第二、三条的 glob 需 filter-out 本包自己的 mt_wifi7.symvers(2026-11-14 第五轮实测):
+#   collect_module_symvers 是 Hooks/Compile/Post, 每次编译成功后把四个 M= 子目录的
+#   Module.symvers 合并写进 PKG_SYMVERS_DIR/mt_wifi7.symvers(243 行, 含 wifi_osal 的 179 条).
+#   此后每一轮的 glob 都带上这 243 行, 再叠加字面的 wifi_osal/mt_wifi_ap Module.symvers,
+#   modpost 对同一符号读到两遍, 报 exported twice 并使 modpost 失败.
+#   剔除的只是本包自己的收集文件(其内容已由两条字面路径覆盖), 其余包的 symvers 一个不少.
+#   第四条 warp 不带任何字面路径, glob 单次读入无重复, 保持原样.
+#
 # 第二、三条 M= 不传 NOSTDINC_FLAGS: 与 ../mt_hwifi/Makefile 原来的写法一致.
 #   NOSTDINC_FLAGS 是 cfg80211 backport 的头文件与 -nostdinc 开关, 这两条入口
 #   不使用 backport. 当前 cfg80211 未启用时传了也是空; 一旦启用, 传入的
@@ -947,7 +955,7 @@ define Build/Compile
 		modules
 	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
 		$(KERNEL_MAKE_FLAGS) \
-		KBUILD_EXTRA_SYMBOLS="$(wildcard $(PKG_SYMVERS_DIR)/*.symvers) $(PKG_BUILD_DIR)/wifi_osal/Module.symvers" \
+		KBUILD_EXTRA_SYMBOLS="$(filter-out $(PKG_SYMVERS_DIR)/mt_wifi7.symvers,$(wildcard $(PKG_SYMVERS_DIR)/*.symvers)) $(PKG_BUILD_DIR)/wifi_osal/Module.symvers" \
 		M="$(PKG_BUILD_DIR)/mt_wifi_ap" \
 		LINUX_DIR="$(KERNEL_BUILD_DIR)" \
 		$(foreach c, $(PKG_KCONFIG),$(if $(CONFIG_MTK_WIFI7_$c),CONFIG_$(c)=$(CONFIG_MTK_WIFI7_$(c)))) \
