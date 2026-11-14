@@ -17,6 +17,7 @@
  * - ECR-v10-029: MT7992 SKU 识别策略固化为 BE7200 规避硬件 strap 波动
  * - ECR-v10-030: show_pwr_info 固件查询实现并将 ret 拆 INT32/ULONG 消除超时误报
  * - ECR-v10-067: CCK 速率统计分支补索引取值范围注释(判据订正落档, 无逻辑改动)
+ * - ECR-v10-068: iBF 释放函数按同组指针配对判空并在释放后置 NULL, 防 WLAN_SERVICE 关闭时确定性 double free
  */
 
 #ifdef MT7992
@@ -6387,16 +6388,31 @@ VOID mt7992_ibf_phase_free_mem(IN PRTMP_ADAPTER pAd)
 	ad1 = pAd;
 #endif
 
+	/* ECR-v10-068: 释放块与判空条件按同一组指针配对, 并在释放后置 NULL.
+	 * 原形态: 第一个块用 piBfPhaseG0 判空却释放 G0 与 Gx 两个指针; 第二个块用 piBfPhaseGx 判空
+	 * 却释放 G0 与 Gx. 在 CONFIG_WLAN_SERVICE 未定义的分支下 ad == ad1 == pAd, 于是第一块释放后
+	 * 第二块用"仍非空"的判空条件再次释放同一对指针, 是确定性 double free(kfree 对同一地址第二次).
+	 * 本构建 -DCONFIG_WLAN_SERVICE 已开(构建树 .o.cmd 实测), ad 与 ad1 是不同 band, 不触发;
+	 * 但该开关的源侧默认值是 n(config_common.mk:8), 谁把它关掉就必踩.
+	 * 释放后置 NULL 还消除了重复进入本函数时的二次释放(iBFPhaseCalInit 在分配前会先调本函数). */
     /* Group 0 */
 	if (ad->piBfPhaseG0 != NULL) {
 		os_free_mem(ad->piBfPhaseG0);
+		ad->piBfPhaseG0 = NULL;
+	}
+	if (ad->piBfPhaseGx != NULL) {
 		os_free_mem(ad->piBfPhaseGx);
+		ad->piBfPhaseGx = NULL;
 	}
 
 	/* Group 1 ~ 8 */
-	if (ad1->piBfPhaseGx != NULL) {
+	if (ad1->piBfPhaseG0 != NULL) {
 		os_free_mem(ad1->piBfPhaseG0);
+		ad1->piBfPhaseG0 = NULL;
+	}
+	if (ad1->piBfPhaseGx != NULL) {
 		os_free_mem(ad1->piBfPhaseGx);
+		ad1->piBfPhaseGx = NULL;
 	}
 }
 
