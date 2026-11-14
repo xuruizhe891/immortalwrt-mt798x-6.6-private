@@ -133,7 +133,7 @@ Subject: [PATCH] add pwm hw breathing light support for mt7987
  	int ret;
  
  	ret = pwm_mediatek_clk_enable(chip, pwm);
-@@ -147,15 +236,24 @@ static int pwm_mediatek_config(struct pw
+@@ -162,8 +162,15 @@
  	if (pc->soc->has_ck_26m_sel)
  		writel(0, pc->regs + PWM_CK_26M_SEL);
  
@@ -148,33 +148,31 @@ Subject: [PATCH] add pwm hw breathing light support for mt7987
 +
  	/* Calculate resolution based on current clock frequency */
  	do_div(resolution, clk_rate);
-+
- 	/* Using resolution to calculate cnt_period which represents
- 	 * the effective range of the PWM period counter
- 	 */
- 	cnt_period = DIV_ROUND_CLOSEST_ULL((u64)period_ns * 1000, resolution);
--	while (cnt_period > 8191) {
-+
+ 
+@@ -174,7 +181,7 @@
+ 	if (!cnt_period)
+ 		return -EINVAL;
+ 
+-	while (cnt_period > 8192) {
 +	while (cnt_period > max_cnt_period) {
  		/* Using clkdiv to reduce clock frequency and calculate
  		 * new resolution based on new clock speed
  		 */
-@@ -199,8 +297,14 @@ static int pwm_mediatek_config(struct pw
- 				    clkdiv);
- 	else
- 		pwm_mediatek_writel(pc, pwm->hwpwm, PWMCON, BIT(15) | clkdiv);
-+
- 	pwm_mediatek_writel(pc, pwm->hwpwm, reg_width, cnt_period);
--	pwm_mediatek_writel(pc, pwm->hwpwm, reg_thres, cnt_duty);
-+
-+	/* use array of bw_thres instead of normal thres in bw_mode */
-+	if (pc->bw_mode[pwm->hwpwm])
-+		pwm_config_bl_thres(pc, pwm->hwpwm, cnt_period, thres_num);
-+	else
-+		pwm_mediatek_writel(pc, pwm->hwpwm, reg_thres, cnt_duty);
+@@ -222,7 +229,13 @@
+ 	pwm_mediatek_writel(pc, pwm->hwpwm, reg_width, cnt_period - 1);
  
- 	pwm_mediatek_clk_disable(chip, pwm);
- 
+ 	if (cnt_duty) {
+-		pwm_mediatek_writel(pc, pwm->hwpwm, reg_thres, cnt_duty - 1);
++		/* use array of bw_thres instead of normal thres in bw_mode */
++		if (pc->bw_mode[pwm->hwpwm])
++			pwm_config_bl_thres(pc, pwm->hwpwm, cnt_period,
++					    thres_num);
++		else
++			pwm_mediatek_writel(pc, pwm->hwpwm, reg_thres,
++					    cnt_duty - 1);
+ 		pwm_mediatek_enable(chip, pwm);
+ 	} else {
+ 		pwm_mediatek_disable(chip, pwm);
 @@ -268,6 +372,7 @@ static const struct pwm_ops pwm_mediatek
  
  static int pwm_mediatek_probe(struct platform_device *pdev)

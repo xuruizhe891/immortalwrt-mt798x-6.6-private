@@ -84,24 +84,22 @@ Subject: [PATCH] net: ethernet: mtk_eth_soc: add dynamic rx buffer adjustment
  
  	if (mtk_is_netsys_v2_or_greater(eth))
  		return 0;
-@@ -5257,9 +5254,9 @@ static void mtk_uninit(struct net_device
- 
- static int mtk_change_mtu(struct net_device *dev, int new_mtu)
- {
--	int length = new_mtu + MTK_RX_ETH_HLEN;
+@@ -5290,7 +5290,7 @@
+ 	int length = new_mtu + MTK_RX_ETH_HLEN;
  	struct mtk_mac *mac = netdev_priv(dev);
  	struct mtk_eth *eth = mac->hw;
-+	int length, i, max_mtu = 0;
+-	int max_mtu, i;
++	int max_mtu = 0, i;
  
  	if (rcu_access_pointer(eth->prog) &&
  	    length > MTK_PP_MAX_BUF_SIZE) {
-@@ -5267,9 +5264,24 @@ static int mtk_change_mtu(struct net_dev
+@@ -5298,8 +5298,23 @@
  		return -EINVAL;
  	}
  
 -	mtk_set_mcr_max_rx(mac, length);
  	dev->mtu = new_mtu;
- 
++
 +	for (i = 0; i < MTK_MAX_DEVS; i++) {
 +		if (!eth->netdev[i])
 +			continue;
@@ -117,10 +115,9 @@ Subject: [PATCH] net: ethernet: mtk_eth_soc: add dynamic rx buffer adjustment
 +		eth->rx_buf_len = MTK_MAX_RX_LENGTH_2K;
 +	else if (length <= MTK_MAX_RX_LENGTH_9K)
 +		eth->rx_buf_len = MTK_MAX_RX_LENGTH_9K;
-+
- 	return 0;
- }
  
+ 	max_mtu = mtk_max_gmac_mtu(eth);
+ 	for (i = 0; i < ARRAY_SIZE(eth->ppe); i++)
 @@ -6837,6 +6849,8 @@ static int mtk_probe(struct platform_dev
  				   eth->netdev[i]->base_addr, eth->irq_fe[0]);
  	}
