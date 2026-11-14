@@ -39,7 +39,12 @@
 #endif
 
 #define MCAST_WCID_TO_REMOVE 0 /* Pat: TODO */
+/* ECR-v10-061: 6.6.159 的 linux/minmax.h 已定义 MIN(经 mt_osal.h 的 kernel.h
+ * 链进入), 本地同名定义触发 -Werror=redefined; #ifndef 守卫下两代内核都成立,
+ * 用点均为整数取小, 与内核版语义一致 */
+#ifndef MIN
 #define MIN(a, b)					((a) < (b) ? (a) : (b))
+#endif
 INT UNII4BandSupportRegions[] = {25, 26};
 INT MCSMappingRateTable[] = {
 	2,  4, 11, 22, 12,  18,  24,  36, 48,  72,  96, 108, 109, 110, 111, 112,/* CCK and OFDM */

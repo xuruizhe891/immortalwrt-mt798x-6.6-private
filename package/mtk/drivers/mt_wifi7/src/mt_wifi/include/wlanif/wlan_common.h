@@ -107,8 +107,14 @@ enum
 	ACL_POLICY_ALLOW	= 2				/* allow traffic from MAC */
 };
 
+/* ECR-v10-061: 6.6.159 的 minmax.h 已定义 MIN/MAX, #ifndef 守卫下两代内核
+ * 都成立, 标准取小/取大语义与内核版一致 */
+#ifndef MIN
 #define MIN(a, b)					((a) < (b) ? (a) : (b))
+#endif
+#ifndef MAX
 #define MAX(a, b)					((a) > (b) ? (a) : (b))
+#endif
 
 #define SETBIT(a,i)					((a)[(i) >> 3] |= 1 << ((i) & (NBBY - 1)))
 #define CLRBIT(a,i)					((a)[(i) >> 3] &= ~(1 << ((i) & (NBBY - 1))))

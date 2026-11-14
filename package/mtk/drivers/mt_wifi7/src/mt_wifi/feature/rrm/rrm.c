@@ -2507,6 +2507,10 @@ VOID RRM_PeerMeasureReqAction(
 		IN PRTMP_ADAPTER pAd,
 		IN MLME_QUEUE_ELEM *Elem)
 {
+/* ECR-v10-061: 6.6.159 的 minmax.h 已定义 MIN, 本地取大形态(> )与其冲突;
+ * 该宏是取大而用点按取小字面调用(见 RTMPEqualMemory 比较), 行为语义待审,
+ * 保守以 #undef 保留 6.6.94 时代运行行为不变, 不随内核版反转 */
+#undef MIN
 #define MIN(_x, _y) ((_x) > (_y) ? (_x) : (_y))
 	MEASURE_REQ_INFO MeasureReqInfo;
 	RRM_BEACON_REQ_INFO BcnReq;

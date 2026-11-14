@@ -36,23 +36,36 @@
 #endif /* CONFIG_MULDF_HELPER */
 #include "os/mt_linux.h"
 
+/* ECR-v10-061: 6.6.159 的 bitfield.h 经 -include 链先定义同名宏; field_prep/
+ * field_get/__bf_shf 与内核同语义, #ifndef 守卫下用内核版; SET_FIELD/GET_FIELD
+ * 本地形态(两参加 _SHIFT/_MASK 后缀、参数序与内核相反)与内核版不兼容而调用点
+ * 数百处用本地形态, 故 #undef 后保留本地版——内核头无这两宏使用点(全量 grep
+ * include/ 与 arch/arm64/include/ 仅 qed_if.h 同名定义), 无错位展开面 */
+#ifndef __bf_shf
 #define __bf_shf(x) (__builtin_ffsll(x) - 1)
+#endif
 
+#ifndef field_prep
 #define field_prep(_mask, _val)						\
 	({								\
 		((typeof(_mask))(_val) << __bf_shf(_mask)) & (_mask);	\
 	})
+#endif
 
+#ifndef field_get
 #define field_get(_mask, _reg)						\
 	({								\
 		(typeof(_mask))(((_reg) & (_mask)) >> __bf_shf(_mask));	\
 	})
+#endif
 
+#undef SET_FIELD
 #define SET_FIELD(_field, _val)	\
 	({	\
 		(((_val) << (_field##_SHIFT)) & (_field##_MASK));	\
 	})
 
+#undef GET_FIELD
 #define GET_FIELD(_field, _reg)	\
 	({	\
 		(((_reg) & (_field##_MASK)) >> (_field##_SHIFT));	\
