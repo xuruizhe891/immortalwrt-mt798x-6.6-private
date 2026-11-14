@@ -1,5 +1,6 @@
 # ECR 变更索引:
 # - ECR-v10-031: WiFi EEPROM 提取三道防线 (preinit 第一道精确提取)
+# - ECR-v10-065: WiFi MAC 改由 dat 链路提取(02_network 写 MacAddress_Default), 本脚本不写 MAC
 
 LOG_FILE="/tmp/preinit-wifi-e2p.log"
 

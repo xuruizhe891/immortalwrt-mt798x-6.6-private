@@ -1,6 +1,7 @@
 
 # ECR 变更索引:
 # - ECR-v10-019: TL-7DR7230 板级网络接口划分
+# - ECR-v10-065: TL-7DR7230 WiFi MAC 从 factory 0x1e001c 提取, 写 dat 的 MacAddress_Default
 
 . /lib/functions.sh
 . /lib/functions/uci-defaults.sh
@@ -208,19 +209,22 @@ mediatek_setup_macs()
 		local b1mac="$(macaddr_add $label_mac 2)"
 		echo "MacAddress_Default=$b1mac" >> ${b1dat}
 		;;
-	# ECR-v10-065: TL-7DR7230 WiFi MAC 分配(照上游 7299 方案 e8b85ad40f)
-	# 真 MAC 在 factory 0x1e001c(label-mac),band0=label+0,band1=label+2;
+	# ECR-v10-065: TL-7DR7230 WiFi MAC 分配
+	# 真 MAC 在 factory 0x1e001c(M1CT Type0),直接按偏移读取,不依赖 DT 属性回写;
+	# 网口占用 label+0(gmac0) 与 label+1(gmac1),WiFi 用 label+2(ra0)、label+3(rai0);
 	# 写 MacAddress_Default 供 mtwifi_cfg 转写为驱动解析的 MacAddress(d25de70dad)
 	tplink,tl-7dr7230-v1|\
 	tplink,tl-7dr7230-v2)
-		label_mac=$(get_mac_label)
+		label_mac=$(mtd_get_mac_binary factory 0x1e001c)
 		local b0dat="$(l1dat if2dat ra0)"
 		local b1dat="$(l1dat if2dat rai0)"
 
-		local b0mac="$(macaddr_add $label_mac 0)"
-		echo "MacAddress_Default=$b0mac" >> ${b0dat}
-		local b1mac="$(macaddr_add $label_mac 2)"
-		echo "MacAddress_Default=$b1mac" >> ${b1dat}
+		if [ -n "$label_mac" ]; then
+			local b0mac="$(macaddr_add $label_mac 2)"
+			[ -n "$b0dat" ] && echo "MacAddress_Default=$b0mac" >> "$b0dat"
+			local b1mac="$(macaddr_add $label_mac 3)"
+			[ -n "$b1dat" ] && echo "MacAddress_Default=$b1mac" >> "$b1dat"
+		fi
 		;;
 esac
 
