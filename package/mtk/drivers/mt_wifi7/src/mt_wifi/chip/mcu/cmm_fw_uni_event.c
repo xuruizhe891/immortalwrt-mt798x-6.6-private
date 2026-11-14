@@ -319,7 +319,7 @@ VOID UniEventFwLog2HostHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, 
 		return;
 	}
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -388,7 +388,7 @@ VOID UniEventStaRecUnsolicitHandler(
 	UNI_EVENT_STAREC_T *sta_rec = (P_UNI_EVENT_STAREC_T)pData;
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -454,7 +454,7 @@ VOID UniEventAccessRegHandler(struct cmd_msg *msg, char *payload, UINT16 payload
 	struct _RTMP_REG_PAIR *RegPair = (struct _RTMP_REG_PAIR *)msg->attr.rsp.wb_buf_in_calbk;
 	struct _MT_RF_REG_PAIR *RfRegPair = (struct _MT_RF_REG_PAIR *)msg->attr.rsp.wb_buf_in_calbk;
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -505,7 +505,7 @@ VOID UniEventSmeshInfoRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_SMESH_INFO_T);
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -672,7 +672,7 @@ VOID UniEventIECountDownHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length,
 	P_UNI_EVENT_IE_COUNTDOWN_T pEventHdr = (P_UNI_EVENT_IE_COUNTDOWN_T)pData;
 	struct _RTMP_ADAPTER *pAd = NULL;
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO, "\n");
@@ -767,7 +767,7 @@ VOID UniEventAssertDumpHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, 
 	P_UNI_EVENT_ASSERT_DUMP_T pEventHdr = (P_UNI_EVENT_ASSERT_DUMP_T)pData;
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -871,7 +871,7 @@ VOID UniEventBeaconTimeoutHandler(VOID *physical_dev, UINT8 *pData, UINT32 Lengt
 	P_UNI_EVENT_BEACON_TIMEOUT_T pEventHdr = (P_UNI_EVENT_BEACON_TIMEOUT_T)pData;
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1114,7 +1114,7 @@ VOID UniEventPSSyncHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, EVEN
 	P_UNI_EVENT_PS_SYNC_T pEventHdr = (P_UNI_EVENT_PS_SYNC_T)pData;
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1162,7 +1162,7 @@ VOID UniEventECCCalHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, EVEN
 	UINT32 fixed_len = sizeof(UNI_EVENT_ECC_CAL_T);
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1230,7 +1230,7 @@ VOID UniEventRDDReportHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, E
 	struct wifi_dev *wdev = NULL;
 	P_UNI_EVENT_RDD_SEND_PULSE_T TlvData;
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 	TlvData = (void *)(P_UNI_EVENT_RDD_SEND_PULSE_T)tag;
 
@@ -1354,7 +1354,7 @@ VOID UniEventIDCHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, EVENT_R
 	UINT32 fixed_len = sizeof(struct _UNI_EVENT_IDC_T);
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1393,7 +1393,7 @@ VOID UniEventIDCRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT32 fixed_len = sizeof(struct _UNI_EVENT_IDC_T);
 	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)msg->priv;
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1578,7 +1578,7 @@ VOID UniEventSERHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_SER_T);
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1644,7 +1644,7 @@ VOID UniEventMACInfoHandler(struct cmd_msg *msg, char *payload, UINT16 payload_l
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_MAC_IFNO_T);
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1677,7 +1677,7 @@ VOID UniEventTxCmdDbgHandler(struct cmd_msg *msg, char *payload, UINT16 payload_
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_TXCMD_CTRL_T);
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1846,7 +1846,7 @@ VOID UniEventBandConfigHandler(struct cmd_msg *msg, char *payload, UINT16 payloa
 	UINT32 event_fail_loop_cnt = 0;
 	UINT8 band_idx = 0;
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 	band_idx = ((struct UNI_EVENT_BAND_CONFIG_T *)(payload))->ucBand;
 
@@ -1904,7 +1904,7 @@ VOID UniEventMibHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 total_tag_cnt = 0, hit_tag_cnt = 0, input_tag_cnt = 0;
 	UINT32 u4Tmp = 0;
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 	/* use first buffer for sanity input tag */
 	input_tag_cnt = pMibResult[0].Counter;
@@ -1970,7 +1970,7 @@ VOID UniEventSCSHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_SCS_T);
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -2514,7 +2514,7 @@ VOID UniEventTPCHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_TPC_T);
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -5404,7 +5404,7 @@ VOID UniEventCSIHandler(
 		return;
 	}
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -5522,7 +5522,7 @@ VOID UniEventSCSAHandler(
 	UINT32 fixed_len = sizeof(struct _UNI_EVENT_SCSA_T);
 	struct _RTMP_ADAPTER *pAd = NULL;
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -5800,7 +5800,7 @@ VOID UniEventStaticPpHandler(
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_DSCB_T);
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -6225,7 +6225,7 @@ VOID UniEventLocUnsolicitHandler(
 	struct _RTMP_ADAPTER *pAd;
 	struct wifi_dev *wdev;
 
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	pAd = physical_device_get_mac_adapter_by_band(physical_dev, pEventHdr->ucBandIndex);
@@ -6332,7 +6332,7 @@ VOID UniEventLocHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	struct _UNI_EVENT_ID_LOCATION_T *pEventHdr = (struct _UNI_EVENT_ID_LOCATION_T *)payload;
 	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)msg->priv;
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
@@ -6461,7 +6461,7 @@ VOID UniEventMldUnsolicitHandler(
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_MLD_T);
 
 	fixed = pData;
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -8631,7 +8631,7 @@ VOID UniEventBssInfoUnsolicitHandler(
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_BSSINFO_T);
 
 	fixed = pData;
-	tags_len = (Length > fixed_len) ? (Length - fixed_len) : 0;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -9245,7 +9245,7 @@ VOID UniEventVowHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_VOW_T);
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -9629,7 +9629,7 @@ VOID UniEventNicCapHandler(struct cmd_msg *msg, char *payload, UINT16 payload_le
 	UINT32 event_fail_loop_cnt = 0;
 	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)msg->priv;
 
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -9835,7 +9835,7 @@ VOID UniEventMldHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_MLD_T);
 
 	fixed = payload;
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -9945,7 +9945,7 @@ VOID UniEventFipsHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_FIPS_T);
 
 	fixed = payload;
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -10053,7 +10053,7 @@ VOID UniEventTPOHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_ID_TPT_T);
 
 	fixed = payload;
-	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
