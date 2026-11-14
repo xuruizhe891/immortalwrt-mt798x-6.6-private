@@ -22,6 +22,10 @@
 	Who		When			What
 	--------	----------		----------------------------------------------
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v10-070: _MacTableDeleteEntry 入口补零地址早退(与 MacTableDeleteEntry 同条件), 消除重复删除已清零表项的日志噪声
+ */
 
 #include <rt_config.h>
 #ifdef VOW_SUPPORT
@@ -1730,6 +1734,18 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 
 	if (!wcid || !(VALID_UCAST_ENTRY_WCID(pAd, wcid)))
 		return FALSE;
+
+	/* ECR-v10-070: 本函数是 _MacTableDeleteEntry 的内部直调入口, 不经过 MacTableDeleteEntry
+	 * 在 1625 行的零地址拦截. 删除路径 1974 行会把 pEntry->Addr 清零, 之后同一条链路再次以
+	 * 全零地址进入时, 1823 行的 MAC_ADDR_EQUAL(pEntry->Addr, pAddr) 两侧全零相等, 会进入删除体
+	 * 重复执行(mld_link_mgr.c 221 行与 bss_mngr_main.c 369 行传的都是 pEntry->Addr, 正是该形态).
+	 * 实测该重复在 hwifi_remove_sta 侧因 mac_sta 已被置 NULL 而幂等返回, 不构成 double free,
+	 * 但每次会打一条 notice 级日志. 这里补与 1625 行同条件的早退, 语义更严且消除日志噪声. */
+	if (MAC_ADDR_EQUAL(pAddr, ZERO_MAC_ADDR)) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_NOTICE,
+			"Del Sta:"MACSTR"???, zero addr, do nothing here\n", MAC2STR(pAddr));
+		return FALSE;
+	}
 
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	pEntry = entry_get(pAd, wcid);
