@@ -28,6 +28,11 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v10-060: mt_init_dummy_netdev 适配 6.6.159 的 void init_dummy_netdev API
+ */
+
 #ifndef __MT_WIFI_CMN_H_
 #define __MT_WIFI_CMN_H_
 
@@ -65,7 +70,8 @@ void mt_debugfs_create_devm_seqfile(struct device *dev, const char *name,
 				int (*read_fn)(struct seq_file *s, void *data));
 #endif
 struct dentry *mt_debugfs_lookup(const char *name, struct dentry *parent);
-int mt_init_dummy_netdev(struct net_device *dev);
+/* ECR-v10-060: 声明随 6.6.159 的 void init_dummy_netdev API 同步改 void */
+void mt_init_dummy_netdev(struct net_device *dev);
 void mt_get_online_cpus(void);
 void mt_put_online_cpus(void);
 #else /* MT_WIFI_COMMON_SUPPORT */

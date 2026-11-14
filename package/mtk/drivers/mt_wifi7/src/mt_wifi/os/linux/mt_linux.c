@@ -28,6 +28,11 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v10-060: mt_init_dummy_netdev 适配 6.6.159 的 void init_dummy_netdev API
+ */
+
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/errno.h>
@@ -210,9 +215,11 @@ void *mt_devm_kzalloc(struct device *dev, size_t size, gfp_t gfp)
 EXPORT_SYMBOL(mt_devm_kzalloc);
 
 
-int mt_init_dummy_netdev(struct net_device *dev)
+/* ECR-v10-060: 6.6.159 的 init_dummy_netdev 返回 void, int 包装返回其值触发
+ * -Werror=return-type; 改 void 包装, 调用点忽略返回值, 兼容旧签名 */
+void mt_init_dummy_netdev(struct net_device *dev)
 {
-	return init_dummy_netdev(dev);
+	init_dummy_netdev(dev);
 }
 EXPORT_SYMBOL(mt_init_dummy_netdev);
 
