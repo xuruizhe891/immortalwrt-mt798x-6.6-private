@@ -44,10 +44,12 @@ WFLAGS += -I$(TOP_DIR)/include/common -I$(TOP_DIR)/include/hw_ctrl -I$(TOP_DIR)/
 WFLAGS += -I$(TOP_DIR)/include/sta -I$(TOP_DIR)/include/dvt -I$(TOP_DIR)/include/feature
 WFLAGS += -I$(TOP_DIR)/include/protocol -I$(TOP_DIR)/include/os -I$(TOP_DIR)/dvt/include
 WFLAGS += -I$(TOP_DIR)/include/feature/cosr
-# osal 头路径: 本布局下 osal 与 mt_wifi 同级(mt_wifi7/src/wifi_osal), 因此
-# TOP_DIR/../wifi_osal/inc 恒成立. 250613 原始写的双分支是给"osal 包与 mt7993 包并列"
-# 那种 tarball 布局用的(../../mt_wifi_osal/inc), 在本布局下解析不到, 所以改成单条无条件路径.
-# 这条是合入接线改动(ECR-v10-047), 本文件与源侧差异只此一处.
+# osal 头路径: 本仓布局把 wifi_osal 放在 mt_wifi 的同级目录(mt_wifi7/src/wifi_osal),
+# 只有 $(TOP_DIR)/../wifi_osal/inc 成立. 250613 原始的 else 支指向 ../../mt_wifi_osal/inc,
+# 那是"osal 包与 mt7993 包并列"的 tarball 布局, 本仓不存在该路径; OpenWrt 构建下
+# CONFIG_NATIVE_CFG 为空(mt_wifi_ap/Makefile 只在 CONFIG_SUPPORT_OPENWRT != y 时才给默认值 y),
+# 所以原始写法必走 else 支而解析到不存在的目录. 改为单条无条件路径.
+# 本仓与 250613 原始包在 config.mk 上的差异只此一处; 改动理由见本条注释.
 WFLAGS += -I$(TOP_DIR)/../wifi_osal/inc
 WFLAGS += -Wall -Wstrict-prototypes -Wno-trigraphs -Wno-date-time
 WFLAGS += -DENHANCED_STAT_DISPLAY
