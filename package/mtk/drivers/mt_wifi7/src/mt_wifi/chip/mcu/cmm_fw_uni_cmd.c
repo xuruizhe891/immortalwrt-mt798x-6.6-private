@@ -5662,6 +5662,19 @@ INT32 UniCmdStaRecBaUpdate(
 	/* Step 1: Count maximum buffer size from per TLV */
 	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(CmdStaRecBa);
 
+	/* ECR-v10-078: WlanIdx 直接作为 entry_get 的下标, 而 entry_get 只做
+	 * &mac_ad->MacTab->Content[wcid], 不判越界. Content 的分配长度是
+	 * PD_GET_HW_WTBL_MAX(physical_dev)(entry_table_init), 与 IS_WCID_VALID 的
+	 * 判据同源, 因此这里的上界与数组长度一致. 越界时后面的
+	 * mac_entry->ba_info.RecWcidArray[] 与 mac_entry->wdev 都是越界读.
+	 * 与同文件 UniCmdSetRecSecPnInfo 入口的既有写法同形态. */
+	if (!IS_WCID_VALID(pAd, StaRecBaCfg.WlanIdx)) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
+			"invalid wlan idx %u (>= %u)\n",
+			StaRecBaCfg.WlanIdx, WTBL_MAX_NUM(pAd));
+		return NDIS_STATUS_INVALID_DATA;
+	}
+
 	mac_entry = entry_get(pAd, StaRecBaCfg.WlanIdx);
 	if (StaRecBaCfg.BaEnable && (StaRecBaCfg.baDirection == BA_SESSION_RECP)) {
 #ifdef DOT11_EHT_BE

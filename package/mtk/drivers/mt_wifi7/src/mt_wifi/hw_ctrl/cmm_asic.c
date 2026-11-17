@@ -1067,6 +1067,20 @@ VOID AsicUpdateBASession(RTMP_ADAPTER *pAd, UINT16 wcid, UCHAR tid, UINT16 sn, U
 	struct _RTMP_ARCH_OP *arch_ops = hc_get_arch_ops(pAd->hdev_ctrl);
 
 	os_zero_mem(&BaCtrl, sizeof(MT_BA_CTRL_T));
+
+	/* ECR-v10-078: wcid 直接作为 entry_get 的下标, 而 entry_get 只做
+	 * &mac_ad->MacTab->Content[wcid], 不判越界. Content 的分配长度是
+	 * PD_GET_HW_WTBL_MAX(physical_dev)(entry_table_init 里 os_alloc_vmem),
+	 * 与 IS_WCID_VALID 用的 WTBL_MAX_NUM 同源, 因此这里的上界与数组长度一致.
+	 * 本函数是 HW_SET_BA_REC 队列路径与 dvt/ate 直调的共同上游, 越界时
+	 * 后面的 entry_get、BA_SESSION_RECP 分支里的 &mac_entry->Addr[0] 与下游
+	 * archUpdateStaRecBa 一侧的 RecWcidArray[] 都是越界读. */
+	if (!IS_WCID_VALID(pAd, wcid)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_CMD_CTRL, DBG_LVL_ERROR,
+			"invalid wcid %u (>= %u)\n", wcid, WTBL_MAX_NUM(pAd));
+		return;
+	}
+
 	mac_entry = entry_get(pAd, wcid);
 	BaCtrl.BaSessionType = ses_type;
 	BaCtrl.BaWinSize = basize;
