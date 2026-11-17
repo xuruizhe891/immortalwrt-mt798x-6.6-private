@@ -8737,6 +8737,18 @@ VOID UniEventUnsolicitMainHandler(VOID *physical_dev, PNDIS_PACKET net_pkt)
 	UINT8 eid = GET_EVENT_FW_RXD_EID(event_rxd);
 	ULONG len = GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN(event_rxd);
 
+	/* ECR-v10-079: 入口宏把畸形长度饱和成 0 之后, 事件被静默当作空载荷处理
+	 * (ECR-v10-073), 现场看不到固件上报了畸形长度. 这里补一条判据:
+	 * 固件上报的原始 length 小于 EVENT_RXD 的固定头长度时打一条告警.
+	 * 判据用原始 length 而不是饱和后的 len: len 为 0 也可能是合法的
+	 * 只有头无载荷的事件(length 恰好等于 sizeof(EVENT_RXD)), 不能用它区分. */
+	if (GET_EVENT_FW_RXD_LENGTH(event_rxd) < sizeof(EVENT_RXD)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_MCU, DBG_LVL_ERROR,
+			"malformed event length %u (< %zu), eid=0x%x, seq_num=%u\n",
+			GET_EVENT_FW_RXD_LENGTH(event_rxd), sizeof(EVENT_RXD), eid,
+			GET_EVENT_FW_RXD_SEQ_NUM(event_rxd));
+	}
+
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_MCU, DBG_LVL_INFO,
 				 "seq_num=%d, eid=0x%x, len=%lu\n",
 				 GET_EVENT_FW_RXD_SEQ_NUM(event_rxd), eid, len);

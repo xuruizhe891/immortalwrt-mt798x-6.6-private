@@ -4137,6 +4137,18 @@ static VOID HandleSeqNonZeroNormalEvents(VOID *physical_dev,
 	struct MCU_CTRL *ctl = PD_GET_MCU_CTRL_PTR(pAd->physical_dev);
 	unsigned long flags = 0;
 
+	/* ECR-v10-079: 与 UniEventUnsolicitMainHandler 同族. 入口宏把畸形长度饱和成 0
+	 * 之后, 应答长度校验退化为"只要有载荷"或必然不成立, 现场看不到固件上报了
+	 * 畸形长度. 这里补一条判据, 用固件上报的原始 length 而不是饱和后的值:
+	 * 饱和后的 0 也可能是合法的只有头无载荷的事件. 告警只打印, 不改变流程. */
+	if (GET_EVENT_FW_RXD_LENGTH(event_rxd) < sizeof(EVENT_RXD)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_MCU, DBG_LVL_ERROR,
+			"malformed event length %u (< %zu), eid=0x%x, seq_num=%u\n",
+			GET_EVENT_FW_RXD_LENGTH(event_rxd), sizeof(EVENT_RXD),
+			GET_EVENT_FW_RXD_EID(event_rxd),
+			GET_EVENT_FW_RXD_SEQ_NUM(event_rxd));
+	}
+
 	peerSeq = GetEventFwRxdSequenceNumber(event_rxd);
 	GetMCUCtrlAckQueueSpinLock(&ctl, &flags);
 	DlListForEachSafe(msg, msg_tmp, &ctl->ackq, struct cmd_msg, list) {
