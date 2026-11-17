@@ -971,6 +971,19 @@ static VOID UniEventMultiClientPSInfoProc(
 	}
 	u2StaCnt = le2cpu32(TlvData->u2StaCnt);
 
+	/* ECR-v10-085: u2StaCnt 由固件给, 原形态直接做 u2StaPsInfo 的循环上界.
+	 * u2StaPsInfo 的项数是 256(cmm_fw_uni_event.h:447 的 u2StaPsInfo[256]);
+	 * u2StaCnt 大于 256 时循环越过数组读 tag 之外的内存. 这里按数组项数截断,
+	 * 与 ECR-v10-024 对 ALL_STA 的 StaNum 按上限截断同一做法.
+	 * 注意 u2StaCnt 声明为 UINT16, 赋值处的 le2cpu32 是 32 位取值后截断到 16 位,
+	 * 因此最大值 65535, 截断上界有效. */
+	if (u2StaCnt > ARRAY_SIZE(TlvData->u2StaPsInfo)) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_ERROR,
+			"invalid sta cnt %u (> %zu)\n",
+			u2StaCnt, ARRAY_SIZE(TlvData->u2StaPsInfo));
+		u2StaCnt = ARRAY_SIZE(TlvData->u2StaPsInfo);
+	}
+
 	for (i = 0; i < u2StaCnt; i++) {
 		u2StaPsInfo = le2cpu32(TlvData->u2StaPsInfo[i]);
 		PsBit = GET_MULTI_PS_PSBIT(u2StaPsInfo);
