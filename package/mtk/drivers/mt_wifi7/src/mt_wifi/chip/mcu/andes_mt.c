@@ -51,6 +51,10 @@
 #define DCM_EN                              (1 << DCM_SHITF)
 #define TX_BW_SHIFT                         13
 #define TX_BW_MASK                          0x3
+/* ECR-v10-077: getTxBw 的返回值直接作为 ExtEventGetRuRaInfo 里 bw[] 的下标。
+ * bw[] 扩为 5 项(BW20/BW40/BW80/BW160/UnKnown), 越界返回值统一落到 UnKnown 项。
+ * 该常量与 bw[] 的项数必须同步修改。 */
+#define BW_STR_UNKNOWN_IDX                  4
 
 static VOID EventExtCmdResult(struct cmd_msg *msg, char *Data, UINT16 Len)
 {
@@ -2943,7 +2947,18 @@ static UINT_8 getTxMcs(TX_MODE_RATE eTxRate)
 
 static UINT_8 getTxBw(TX_MODE_RATE eTxRate, UINT_8 u1MaxBw)
 {
-	return u1MaxBw - ((eTxRate >> TX_BW_SHIFT) & TX_BW_MASK);
+	INT32 bw_idx = (INT32)u1MaxBw - (INT32)((eTxRate >> TX_BW_SHIFT) & TX_BW_MASK);
+
+	/* ECR-v10-077: bw_idx 直接作为 ExtEventGetRuRaInfo 里 bw[] 的下标, 合法范围 0 至 3(BW160).
+	 * 原形态不折算 8080 与 320: u1MaxBw 取 BAND_WIDTH_8080(6) 或 BAND_WIDTH_320(7) 时
+	 * 直接得 6 或 7; 取 BAND_WIDTH_10(4)、BAND_WIDTH_5(5)、BAND_WIDTH_BOTH(8)、
+	 * BAND_WIDTH_25(9)、BAND_WIDTH_20_242TONE(10) 时同样原样参与减法。负值还按 UINT_8
+	 * 回绕成 255 一类。bw[] 之外的内存被当作字符串指针交给 MTWF_PRINT。这里统一落到
+	 * bw[] 的 UnKnown 项。 */
+	if ((bw_idx < 0) || (bw_idx >= BW_STR_UNKNOWN_IDX))
+		return BW_STR_UNKNOWN_IDX;
+
+	return (UINT_8)bw_idx;
 }
 
 static UINT_8 getTone(UINT16 u2RuIdx)
@@ -2971,7 +2986,7 @@ static VOID ExtEventGetRuRaInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	UINT8  u1MaxBw = 0;
 	CHAR * phyMode[10] = {"CCK", "OFDM", "HT-MIX", "HT-GF", "VHT", "HE-SU", "HE-EXT-SU", "HE-TB", "HE-MU", "UnKnown"};
 	CHAR * dcm[2] = {"", "DCM"};
-	CHAR * bw[4] = {"BW20", "BW40", "BW80", "BW160"};
+	CHAR * bw[5] = {"BW20", "BW40", "BW80", "BW160", "UnKnown"};
 	CHAR * tone[5] = {"996-tone", "484-tone", "242-tone", "<106-tone", "UnKnown"};
 	PMAC_TABLE_ENTRY pEntry;
 
