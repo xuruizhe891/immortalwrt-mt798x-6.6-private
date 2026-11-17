@@ -56,7 +56,23 @@ INT32 chip_cmd_tx(struct _RTMP_ADAPTER *ad, struct cmd_msg *msg)
 
 	if (ops->MtCmdTx)
 		return ops->MtCmdTx(ad, msg);
-	return 0;
+
+	/* ECR-v10-081: MtCmdTx 未注册时原形态返回 0 且不释放 msg. 返回 0 是"假成功"
+	 * (调用方看到成功而命令从未发出), 同时 net_pkt 与 msg 都无人释放.
+	 * 为什么按"本函数消费 msg"处理而不是让调用方释放: 全量核对 510 处 chip_cmd_tx
+	 * 调用点, 只有 2 处在 error 标签里调 MtAndesFreeCmdMsg(mt_cmd.c 的
+	 * MtCmdEfusBufferModeSet 与 MtCmdEfusBufferModeGet), 而那 2 处释放的都是
+	 * "本轮刚分配、尚未交给本函数"的 msg(每轮循环开头重新分配, error 标签之前的
+	 * 发送已完成并已被 MtCmdSendMsg 消费), 不构成本分支的下游. 其余调用点全部
+	 * 依赖本函数消费 msg. 因此在这里按 AndesForceFreeCmdMsg 释放并返回失败:
+	 * 该函数(andes_core.c:194 至 227)同时释放 net_pkt 与 msg, 与 AndesSendCmdMsg
+	 * 里 mcu_tx 缺失分支的既有做法同形态. 触发面是芯片 ops 表尚未登记完成的
+	 * 早期初始化窗口; 本构建 mt7992 在 13483 行绑定 MtCmdSendMsg, 初始化完成后
+	 * 本分支不可达. */
+	MTWF_DBG(ad, DBG_CAT_HW, CATHW_CMD_CTRL, DBG_LVL_ERROR,
+		"no MtCmdTx hook, drop cmd type 0x%x\n", msg->attr.type);
+	AndesForceFreeCmdMsg(msg);
+	return NDIS_STATUS_FAILURE;
 }
 
 BOOLEAN chip_eeprom_read16(struct _RTMP_ADAPTER *ad, UINT32 offset, USHORT *value)
