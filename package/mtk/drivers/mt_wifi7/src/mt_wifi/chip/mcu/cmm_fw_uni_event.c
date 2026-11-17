@@ -7209,6 +7209,19 @@ static VOID uni_event_state_rx_stat_info(
 	UCHAR concurrent_bands = PD_GET_BAND_NUM(physical_dev);
 	struct UNI_EVENT_STATE_RX_STAT_PER_BAND_T *prRxStatResult = NULL;
 
+	/* ECR-v10-086: arRxStatResult 的项数是 RAM_BAND_NUM(cmm_fw_uni_event.h:19 与 :3750, 值 2),
+	 * 而循环上界取的是 host 侧的 PD_GET_BAND_NUM(physical_dev). 两个值来源不同:
+	 * 前者是固件上报结构的定长项数, 后者是本机配置的 band 数. band_num 大于 2 时
+	 * 循环越过 arRxStatResult 读结构之外的内存; 固件少发一个 band 时则读到未被
+	 * 填充的槽位. 这里把上界取两者的较小值, 并在 band_num 超出数组项数时打一条告警
+	 * (它说明 host 配置与该事件结构不匹配, 属需要现场可见的异常). */
+	if (concurrent_bands > ARRAY_SIZE(prEvent->arRxStatResult)) {
+		MTWF_DBG(NULL, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_ERROR,
+			"band num %u > rx stat array size %zu\n",
+			concurrent_bands, ARRAY_SIZE(prEvent->arRxStatResult));
+		concurrent_bands = ARRAY_SIZE(prEvent->arRxStatResult);
+	}
+
 	for (Idx = 0; Idx < concurrent_bands; Idx++) {
 		prRxStatResult = (struct UNI_EVENT_STATE_RX_STAT_PER_BAND_T *)&prEvent->arRxStatResult[Idx];
 		pAd = physical_device_get_mac_adapter_by_band(physical_dev, Idx);
