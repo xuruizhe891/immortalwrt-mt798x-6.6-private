@@ -3182,6 +3182,10 @@ VOID UniEventSpectrumGetData(
 
 	tags_len = Length - fixed_len;
 
+	/* ECR-v10-084: 原形态在本循环之后还有第二段 switch (*tag) 分派, 把同一个 tag 再入队一次.
+	 * 那一段是复制粘贴残留: 循环已经按 TAG_ID 逐个分派, 循环结束后 tag 已被 TAG_FOR_EACH
+	 * 的步进推进到载荷末尾之外, 再解引用 *tag 是越界读, 且命中时会把同一份数据重复入队.
+	 * 该段已删除, 分派只保留本循环一处. */
 	TAG_FOR_EACH(tag, tags_len, offset) {
 		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 			"Tag(%d, %d)\n",
@@ -3204,14 +3208,6 @@ VOID UniEventSpectrumGetData(
 				 TAG_ID(tag));
 			break;
 		}
-	}
-
-	switch (*tag) {
-	case UNI_EVENT_ID_SPECTRUM_DATA:
-		RTEnqueueInternalCmd(pAd, CMDTHRED_WIFISPECTRUM_DUMP_RAW_DATA, (VOID *)tag, tags_len);
-		break;
-	default:
-		break;
 	}
 }
 
