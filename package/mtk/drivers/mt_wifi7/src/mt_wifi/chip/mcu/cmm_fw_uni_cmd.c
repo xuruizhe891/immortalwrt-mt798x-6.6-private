@@ -14,6 +14,11 @@
 	cmm_fw_uni_cmd.c
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v10-072: UniCmdStaRecBaUpdate 入口补 tid 上界校验(防越界读 RecWcidArray 与越界写 BARecEntry)
+ */
+
 #ifdef WIFI_UNIFIED_COMMAND
 #include "rt_config.h"
 #include "hdev/hdev.h"
@@ -5633,6 +5638,15 @@ INT32 UniCmdStaRecBaUpdate(
 	MAC_TABLE_ENTRY *mac_entry;
 	UINT32 PairwiseCipher;
 	UINT16 DisPNChk = 0;
+
+	/* ECR-v10-072: tid 在下面被用作 RecWcidArray(NUM_OF_TID = 8)的下标, 其结果再索引
+	 * ba_ctl->BARecEntry[], 并通过 SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK 交给固件应答做写回缓冲.
+	 * 越界时该指针落在 BARecEntry 之外, 固件应答会写到任意位置, 因此在入口拦住. */
+	if (StaRecBaCfg.tid >= NUM_OF_TID) {
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
+			"invalid tid %u (>= %u)\n", StaRecBaCfg.tid, NUM_OF_TID);
+		return NDIS_STATUS_INVALID_DATA;
+	}
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
