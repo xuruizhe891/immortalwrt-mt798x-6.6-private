@@ -585,14 +585,16 @@ VOID EventPhyStatTxRate(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 {
 	P_EXT_EVENT_PHY_STATE_TX_RATE prEventPhyStatTxRate = NULL;
 	UINT8 tx_rate = 0, tx_nsts = 0, tx_mode = 0;
-	CHAR str[6][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE"};
+	/* ECR-v10-083: 末项是 UnKnown, 承接固件给的越界 mode 值. */
+	CHAR str[7][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE", "UnKnown"};
 	CHAR tx_mode_str[20];
 
 	prEventPhyStatTxRate = (P_EXT_EVENT_PHY_STATE_TX_RATE)Data;
 	tx_rate = prEventPhyStatTxRate->u1TxRate;
 	tx_mode = prEventPhyStatTxRate->u1TxMode;
 	tx_nsts = prEventPhyStatTxRate->u1TxNsts;
-	os_move_mem(tx_mode_str, *(str + tx_mode), 20);
+	/* ECR-v10-083: 同 cmm_fw_uni_event.c 的两处, 把越界的值落到 UnKnown 项. */
+	os_move_mem(tx_mode_str, *(str + (tx_mode < 6 ? tx_mode : 6)), 20);
 
 	MTWF_PRINT("%s: tx rate: %s(%dNss M%d)\n", __func__, tx_mode_str, tx_nsts, tx_rate);
 }
@@ -601,14 +603,16 @@ VOID EventPhyStatRxRate(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 {
 	P_EXT_EVENT_PHY_STATE_RX_RATE prEventPhyStatRxRate = NULL;
 	UINT8 rx_rate = 0, rx_nsts = 0, rx_mode = 0;
-	CHAR str[6][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE"};
+	/* ECR-v10-083: 末项是 UnKnown, 承接固件给的越界 mode 值. */
+	CHAR str[7][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE", "UnKnown"};
 	CHAR rx_mode_str[20];
 
 	prEventPhyStatRxRate = (P_EXT_EVENT_PHY_STATE_RX_RATE)Data;
 	rx_rate = prEventPhyStatRxRate->u1RxRate;
 	rx_mode = prEventPhyStatRxRate->u1RxMode;
 	rx_nsts = prEventPhyStatRxRate->u1RxNsts;
-	os_move_mem(rx_mode_str, *(str + rx_mode), 20);
+	/* ECR-v10-083: 同 tx_rate 分支, 钳到 UnKnown 项. */
+	os_move_mem(rx_mode_str, *(str + (rx_mode < 6 ? rx_mode : 6)), 20);
 
 	MTWF_PRINT("%s: trigger-based\n", __func__);
 	MTWF_PRINT("rx rate: %s(%dNss M%d)\n", rx_mode_str, rx_nsts, rx_rate);

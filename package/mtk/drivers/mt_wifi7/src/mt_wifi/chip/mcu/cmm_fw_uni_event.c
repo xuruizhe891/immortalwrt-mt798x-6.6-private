@@ -7151,14 +7151,17 @@ static VOID uni_event_state_tx_rate_info(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 
 {
 	struct UNI_EVENT_STATE_TX_RATE_T *prEventTxRate = NULL;
 	UINT8 tx_rate = 0, tx_nsts = 0, tx_mode = 0;
-	CHAR str[6][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE"};
+	/* ECR-v10-083: 末项是 UnKnown, 承接固件给的越界 mode 值. 与 rx_rate_info 的同一张表保持同形态. */
+	CHAR str[7][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE", "UnKnown"};
 	CHAR tx_mode_str[20];
 
 	prEventTxRate = (struct UNI_EVENT_STATE_TX_RATE_T *)Data;
 	tx_rate = prEventTxRate->u1TxRate;
 	tx_mode = prEventTxRate->u1TxMode;
 	tx_nsts = prEventTxRate->u1TxNsts;
-	os_move_mem(tx_mode_str, *(str + tx_mode), 20);
+	/* ECR-v10-083: tx_mode 由固件给(UINT_8, 0 至 255), 原形态直接 str + tx_mode 取地址
+	 * 再 memcpy 20 字节, 大于 5 时是越界读. 这里钳到 UnKnown 项. */
+	os_move_mem(tx_mode_str, *(str + (tx_mode < 6 ? tx_mode : 6)), 20);
 
 	MTWF_DBG(NULL, DBG_CAT_TX, CATTX_TMAC, DBG_LVL_DEBUG,
 				"tx rate: %s(%dNss M%d)\n", tx_mode_str, tx_nsts, tx_rate);
@@ -7168,14 +7171,16 @@ static VOID uni_event_state_rx_rate_info(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 
 {
 	struct UNI_EVENT_STATE_RX_RATE_T *prEventRxRate = NULL;
 	UINT8 rx_rate = 0, rx_nsts = 0, rx_mode = 0;
-	CHAR str[6][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE"};
+	/* ECR-v10-083: 末项是 UnKnown, 承接固件给的越界 mode 值. */
+	CHAR str[7][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE", "UnKnown"};
 	CHAR rx_mode_str[20];
 
 	prEventRxRate = (struct UNI_EVENT_STATE_RX_RATE_T *)Data;
 	rx_rate = prEventRxRate->u1RxRate;
 	rx_mode = prEventRxRate->u1RxMode;
 	rx_nsts = prEventRxRate->u1RxNsts;
-	os_move_mem(rx_mode_str, *(str + rx_mode), 20);
+	/* ECR-v10-083: 同 tx_rate_info 的越界读, 钳到 UnKnown 项. */
+	os_move_mem(rx_mode_str, *(str + (rx_mode < 6 ? rx_mode : 6)), 20);
 
 	MTWF_DBG(NULL, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_DEBUG,
 				"trigger-based\n");
