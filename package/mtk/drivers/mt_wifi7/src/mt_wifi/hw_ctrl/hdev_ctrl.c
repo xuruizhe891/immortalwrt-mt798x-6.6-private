@@ -226,6 +226,12 @@ INT32 AndesSendCmdMsg(PRTMP_ADAPTER ad, struct cmd_msg *msg)
 	else {
 		MTWF_DBG(ad, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
 			"no hook api, please check.\n");
+		/* ECR-v10-082: 本分支原本只打日志后返回 FAILURE, 传入的 msg 与其
+		 * msg->net_pkt 都留在调用方手里. 调用面核对: chip_cmd_tx 已在
+		 * ECR-v10-081 里改成"钩子缺失即释放", 但 AndesSendCmdMsg 有大量直接调用点
+		 * (全量扫描 233 处)不经 chip_cmd_tx, 它们依赖本函数消费 msg, 与
+		 * chip_cmd_tx 的既有约定一致. 因此这里按同形态释放后返回失败. */
+		AndesForceFreeCmdMsg(msg);
 		return NDIS_STATUS_FAILURE;
 	}
 }
