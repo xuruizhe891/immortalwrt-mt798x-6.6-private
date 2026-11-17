@@ -6039,9 +6039,14 @@ VOID mt7992_ibf_phase_cal_init(IN PRTMP_ADAPTER pAd)
 	iBFPhaseFreeMem(pAd);
 
 	os_alloc_mem(ad, (PUCHAR *)&ad->piBfPhaseG0, u1IbfCalPhaseStructLenG0);
-	os_alloc_mem(ad, (PUCHAR *)&ad->piBfPhaseGx, u1IbfCalPhaseStructLenGx * 8);
+	/* ECR-v10-074: 分配 12 组, 与清零(NdisZeroMemory 两行)和 EEPROM 全组写入的组数一致.
+	 * 原形态只分配 8 组(34*8=272 字节), 而清零与写入按 12 组(34*12=408 字节)执行, 后 136 字节越过分配区,
+	 * 属确定的堆越界写(KASAN 报 slab-out-of-bounds; 常规运行因 kmalloc-512 档余量 240 大于 136, 不破坏相邻对象,
+	 * 但仍是不合法访问). 扩到 12 组后分配、清零、写入三处数值一致; 本机 factory 的 IBF 相位区 13 组全为零
+	 * (2026-11-15 取证), 因此往 G9 至 G12 写零不抹掉产线数据. */
+	os_alloc_mem(ad, (PUCHAR *)&ad->piBfPhaseGx, u1IbfCalPhaseStructLenGx * 12);
 	os_alloc_mem(ad1, (PUCHAR *)&ad1->piBfPhaseG0, u1IbfCalPhaseStructLenG0);
-	os_alloc_mem(ad1, (PUCHAR *)&ad1->piBfPhaseGx, u1IbfCalPhaseStructLenGx * 8);
+	os_alloc_mem(ad1, (PUCHAR *)&ad1->piBfPhaseGx, u1IbfCalPhaseStructLenGx * 12);
 
 	if ((ad->piBfPhaseG0 == NULL) || (ad->piBfPhaseGx == NULL)
 		|| (ad1->piBfPhaseG0 == NULL) || (ad1->piBfPhaseGx == NULL)) {
@@ -6142,6 +6147,16 @@ VOID mt7992_ibf_phase_cal_e2p_update(IN PRTMP_ADAPTER pAd,
 
 	switch (ucUpdateAllTye) {
 	case IBF_PHASE_ONE_GROUP_UPDATE:
+		/* ECR-v10-075: ucGroup 由 ATE 命令参数(index)给出(ate_agent.c 的 SetATETxBfPhaseE2pUpdate
+		 * 从 ucBuf[0] 取), 下面直接用作 au2Mt7992IBfCalEEPROMOffset[13] 的下标, 非 GROUP_0 时还按
+		 * piBfPhaseGx[(ucGroup-1)*34] 偏移读写. 原形态无上界校验, ucGroup 大于 12 时越界读偏移表
+		 * 且越界读写堆缓冲. 上界取偏移表项数 ARRAY_SIZE(au2Mt7992IBfCalEEPROMOffset), 允许 0 至 12
+		 * (与 GROUP_0 至 GROUP_12 对齐). */
+		if (ucGroup >= ARRAY_SIZE(au2Mt7992IBfCalEEPROMOffset)) {
+			MTWF_PRINT("%s invalid group(%d) >= %zu\n", __func__, ucGroup,
+				ARRAY_SIZE(au2Mt7992IBfCalEEPROMOffset));
+			break;
+		}
 		ucGroupIdx = ucGroup - 1;
 		ucEndLoop  = 0;
 
@@ -6353,6 +6368,13 @@ VOID mt7992_ibf_phase_cal_e2p_update(IN PRTMP_ADAPTER pAd,
 		break;
 
 	default:
+		/* ECR-v10-075: 同一组上界校验, default 分支同样按 ucGroupIdx 索引 piBfPhaseGx.
+		 * 本分支没有 GROUP_0 的特例(该特例只在 IBF_PHASE_ONE_GROUP_UPDATE 里), ucGroup 为 0 时
+		 * ucGroupIdx 回绕成 255, 同样越界, 因此下界也一并拦. */
+		if ((ucGroup == 0) || (ucGroup >= ARRAY_SIZE(au2Mt7992IBfCalEEPROMOffset))) {
+			MTWF_PRINT("%s invalid group(%d)\n", __func__, ucGroup);
+			break;
+		}
 		ucGroupIdx = ucGroup - 1;
 		ucEndLoop  = 0;
 
