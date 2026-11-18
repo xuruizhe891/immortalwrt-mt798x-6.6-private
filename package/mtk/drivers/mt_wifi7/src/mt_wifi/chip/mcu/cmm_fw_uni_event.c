@@ -3834,6 +3834,41 @@ VOID UniEventBFCtrlFbRptDbgInfoHandle(
 	MTWF_PRINT("\n");
 }
 
+/* ECR-v10-087: BF 事件家族的各子函数都把 tag 指针直接按自己的结构体解引用, 不看 TAG_LEN.
+ * 这里按 tag id 给出最小可处理长度, 由 UniEventBFHandleEvent 在分派前统一校验.
+ * 只列固定头部分: TXSND_INFO、FBK_INFO、SND_CNT_INFO 三个 tag 的真实载荷是"固定头 + 变长尾",
+ * 因此最小长度取各自的 BASIC 结构体尺寸, 尾部的越界由子函数自己的循环上界负责.
+ * 未知 tag 返回 0(交 default 分支的既有失败计数逻辑处理), 避免把未知 tag 拦成"长度不足". */
+static UINT16 uni_event_bf_tag_min_len(UINT16 u2TagId)
+{
+	switch (u2TagId) {
+	case UNI_EVENT_BF_STAREC:
+		return sizeof(struct UNI_EVENT_BF_STA_REC);
+	case UNI_EVENT_BF_TXSND_INFO:
+		return sizeof(struct UNI_EVENT_BF_SND_INFO_BASIC);
+	case UNI_EVENT_BF_FBK_INFO:
+		return sizeof(struct UNI_EVENT_TXBF_FBK_INFO_BASIC);
+	case UNI_EVENT_BF_PFMU_TAG:
+		return sizeof(struct UNI_EVENT_BF_PFMU_TAG_READ);
+	case UNI_EVENT_BF_PFMU_DATA:
+		return sizeof(struct UNI_EVENT_BF_PFMU_DATA_READ);
+	case UNI_EVENT_BF_CAL_PHASE:
+		/* 相位上报有两个版本, 编译期断言已确认两者同尺寸(见 0601 的 ECR-v10-087 验证依据),
+		 * 因此一个判据覆盖两个版本. */
+		return sizeof(struct UNI_EVENT_IBF_PHASE_INFO);
+	case UNI_EVENT_BF_PLY_INFO:
+		return sizeof(struct UNI_EVENT_BF_PLY_INFORM);
+	case UNI_EVENT_BF_METRIC_INFO:
+		return sizeof(struct UNI_EVENT_BF_METRIC);
+	case UNI_EVENT_BF_TXCMD_CFG_INFO:
+		return sizeof(struct UNI_EVENT_BF_TXCMD_CFG_INFORM);
+	case UNI_EVENT_BF_SND_CNT_INFO:
+		return sizeof(struct UNI_EVENT_BF_SND_CNT_INFORM_BASIC);
+	default:
+		return 0;
+	}
+}
+
 void UniEventBFHandleEvent(
 	VOID *physical_dev,
 	UINT8  *pData,
@@ -3845,6 +3880,7 @@ void UniEventBFHandleEvent(
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_BF);
 	UINT32 event_fail_loop_cnt = 0;
+	UINT16 u2TagMinLen = 0;
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
 	if (Length < fixed_len) {
@@ -3860,6 +3896,17 @@ void UniEventBFHandleEvent(
 		MTWF_DBG(NULL, DBG_CAT_BF, CATBF_IWCMD, DBG_LVL_DEBUG,
 			"Tag(%d, %d)\n",
 			TAG_ID(tag), TAG_LEN(tag));
+
+		/* ECR-v10-087: tag 长度小于该 tag 所需的最小结构体尺寸时, 子函数会越过 tag 末尾
+		 * 读内存. 这里先挡掉并记一条错误日志, 不进入 switch. */
+		u2TagMinLen = uni_event_bf_tag_min_len(TAG_ID(tag));
+		if (TAG_LEN(tag) < u2TagMinLen) {
+			MTWF_DBG(NULL, DBG_CAT_BF, CATBF_IWCMD, DBG_LVL_ERROR,
+				"tag %d length %d < min %d, skip\n",
+				TAG_ID(tag), TAG_LEN(tag), u2TagMinLen);
+			continue;
+		}
+
 		switch (TAG_ID(tag)) {
 		case UNI_EVENT_BF_STAREC:
 			UniEventBfStaRecHandle(pAd, tag);
