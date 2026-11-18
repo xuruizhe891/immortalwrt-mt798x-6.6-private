@@ -72,6 +72,33 @@
 
 判错: 看到嵌套目录里有 `config.in` 与 `KernelPackage` 就断言"包名会被定义两次".
 
+4.7 命令消息的所有权: 分配一处, 消费一处, 释放分两级.
+
+分配: `AndesAllocCmdMsgGe`(`src/mt_wifi/chip/mcu/andes_core.c`)同时分配 `net_pkt` 与 `msg`, 并让两者互指(`msg->net_pkt` 指向 skb, skb 的 CB 反向指向 msg). 三个分配入口 `AndesAllocCmdMsg`、`AndesAllocUniCmdMsg` 与 `MtAndesAllocCmdMsg` 最终都落到这里(经 `hif_mcu_alloc_msg` → `ops->mcu_alloc_msg` 或 `AndesAllocCmdMsgGe`).
+
+消费: 正常发送路径是 `chip_cmd_tx`(`src/mt_wifi/hw_ctrl/cmm_chip.c`) → `ops->MtCmdTx` → `AndesSendCmdMsg`(`src/mt_wifi/hw_ctrl/hdev_ctrl.c`) → `hdev_ops->mcu_tx` → `hwifi_mcu_tx`(`src/mt_wifi/hw_ctrl/hwifi_main.c`). 最后一环在成功与失败两条路径都先 `RTMPFreeNdisPacket(ad, msg->net_pkt)` 再 `AndesFreeCmdMsg(msg)`. 因此整条正常路径的约定是"发送函数消费 msg, 调用方交出去之后不再持有".
+
+释放分两级: `AndesFreeCmdMsg` 只放 `retry_pkt` 与 msg 自身, **不碰 `msg->net_pkt`**; `AndesForceFreeCmdMsg` 才同时放 `net_pkt` 与 msg. 推论三条:
+- 在"发送函数未接手"的失败分支(发送钩子未注册、非法上下文、错误恢复期)里, 必须用 Force 变体, 否则 `net_pkt` 无人释放;
+- 在 `hwifi_mcu_tx` 已消费之后再补一次 Force 是 double free;
+- 走 `call_fw_cmd_notifieriers` 的替代路径(经 notify chain 交 `warp_msg_send_cmd` 复制载荷)不接管 `net_pkt`, 调用方必须自己先 `RTMPFreeNdisPacket` 再 `AndesFreeCmdMsg`.
+
+判错: 看到 `AndesFreeCmdMsg` 就以为消息已彻底释放; 或看到某处补了 `RTMPFreeNdisPacket` 就断言 double free —— 必须先确认那条路径有没有经过 `hwifi_mcu_tx`.
+
+4.8 表项取用: `entry_get` 不判越界, 判据必须自己加.
+
+`entry_get`(`src/mt_wifi/common/mgmt/mgmt_entrytb.c`)只做 `&mac_ad->MacTab->Content[wcid]`, 既不做范围判定, 也不返回可判空的引用语义 —— 越界时它照样返回一个越界地址. `Content` 的分配长度在 `entry_table_init` 里取 `PD_GET_HW_WTBL_MAX(physical_dev)`, 与 `IS_WCID_VALID` 用的 `WTBL_MAX_NUM` 同源, 所以这条判据与数组实际长度一致, 不是估算.
+
+两个判据的覆盖范围不同, 不能互相替代: `IS_WCID_VALID` 判的是总表项数(`WTBL_MAX_NUM` → `PD_GET_HW_WTBL_MAX`), `VALID_UCAST_ENTRY_WCID` 判的是 ucast 段项数(`GET_MAX_UCAST_NUM` → `PD_GET_HW_UCAST_WTBL_MAX`). 两者的数值来自 `chip_cap` 里两个不同字段(`wtbl_max_entries` 与 `wtbl_ucast_entries`), 都由 `hc_set_chip_wtbl_num`(`src/mt_wifi/hw_ctrl/hdev_ctrl.c`)的两个形参分别写入; 本构建的写入点是 `src/mt_wifi/chip/mt7992/mt7992.c` 的 mactbl 调整函数, 其中 `max` 形参来自 `get_max_uwtbl_num(hw, TRUE)`(含 bcast 段)、`ucast` 形参来自同一函数的 `FALSE` 分支(纯 unicast 段). 需要哪一层由用途决定 —— 走 BC/MC 段的逻辑必须用总表判据, 只处理单播 STA 的逻辑用 ucast 判据 —— 但**任何从固件事件、ATE 命令或上层命令拿到的 wcid 在使用前必须自己判**, 因为整条链上的上游入口未必判过.
+
+判错: 看到 `entry_get` 之后有判空就以为越界被挡住 —— `entry_get` 返回的是 `&Content[wcid]` 的地址, 只要 `Content` 非空就不会是空指针, 那个判空判的是别的字段(`AsicUpdateBASession` 里 `mac_entry && mac_entry->wdev` 判的实际是 `wdev`); 以为同一调用链上某一侧的早退覆盖了对侧 —— `AsicUpdateBASession` 里 `archUpdateBASession` 与 `archUpdateStaRecBa` 是两条并列路径, 一侧内部的 `Tid > 7` 早退挡不住另一侧.
+
+4.9 同名 `.o.cmd` 有多份, 取命令行必须按 `M=` 目录精确取.
+
+同一份源文件在构建树里可能对应多个 `.o.cmd`: 同一个芯片文件可在 `wlan_hwifi/`、`wlan_hwifi/chips/<chip>/` 与 `mt_wifi/chip/<chip>/` 三处各有编译单元. 用 `.o.cmd` 的编译命令行做 `-fsyntax-only` 或 `-E -dM` 时取错副本, 会拿到不同的 `-D` 宏面与 `-I` 顺序, 结论随之失效.
+
+判定方法: 先 `find <构建树>/mt_wifi7 -name '<目标>.o.cmd'` 列出同名文件的全部路径, 再按上层包 `Build/Compile` 的四条 `M=` 顺序(见第 2.2 节)确定目标源码树路径属于哪一条, 取那一条目录下的副本. 不要用"文件名唯一"的假设直接取第一份.
+
 ## 5. 待验证登记
 
 5.1 合并后的最终编译配置状态. 已实施: `PKG_EXTMOD_SUBDIRS` 显式列出四个 `M=` 子目录(`mt_wifi_ap`、`wlan_hwifi`、`wifi_osal`、`warp_driver/warp`), `Build/Compile` 顺序执行四条 `M=` 且第二、四条带前序字面 symvers(见 2.2), `MTK_HWIFI_C_FLAGS` 用独立清单 `MTK_HWIFI_PKG_KCONFIG`, 20 个 `KernelPackage` 定义从 `../mt_hwifi/` 迁入, `../mt_hwifi/Makefile` 退出包扫描. 验证判据: 真实编译的 modpost 段无 `undefined!` 与 `GPL-incompatible`, 且 `symvers/mt_wifi7.symvers` 行数不少于四个 `M=` 目录 `Module.symvers` 行数的去重并集. 轮次与 run id 不进本文件, 见 0802 仓 docs/07.
