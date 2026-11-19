@@ -46,9 +46,11 @@
 
 判错: 只把 `src/` 复制过去, 不带这个宏.
 
-3.3 `config.mk` 是纯文本 Kbuild 变量赋值, 不是 Kconfig. 它的每一行是 `CONFIG_XXX=y` 或 `CONFIG_XXX=m`, 由 `Makefile` 里的 `include $(SRC_DIR)/config.mk` 读入(行号随文件变化, 用 `grep -n` 现取). 优先级规则: 命令行传入的同名变量覆盖 `config.mk` 里的赋值. 因此"`config.mk` 写了 `n`, 但上层命令行写了 `y`, 实际生效的是 `y`". 判断某宏最终值, 只看 `.o.cmd` 与 `autoconf.h`, 不看 `config.mk` 的文本.
+3.3 `config.mk` 是纯文本 Kbuild 变量赋值, 不是 Kconfig. 它的每一行是 `CONFIG_XXX=y`、`CONFIG_XXX=m` **或 `CONFIG_XXX=n`**（2026-11-19 实测 `config.mk:16` 是 `CONFIG_HWIFI_HIF_WED=n`、`:17` 是 `CONFIG_HWIFI_HIF_NPU=n`），由 `Makefile` 里的 `include $(SRC_DIR)/config.mk` 读入(行号随文件变化, 用 `grep -n` 现取). 优先级规则: 命令行传入的同名变量覆盖 `config.mk` 里的赋值. 因此"`config.mk` 写了 `n`, 但上层命令行写了 `y`, 实际生效的是 `y`". 判断某宏最终值, 只看 `.o.cmd` 与 `autoconf.h`, 不看 `config.mk` 的文本.
 
-判错: 只改 `config.mk` 就期待生效(会被命令行覆盖); 只改上层 Makefile 就期待生效(会被 `config.mk` 覆盖, 若上层没有传该变量).
+**覆盖的数值差异要分开看**（2026-11-19 实测）：WED 一条真的变了（`config.mk:16` 是 `n`，`mt_wifi7/Makefile:774-778` 在 `.config:5740` 的 `CONFIG_MTK_HWIFI_WED_SUPPORT=y` 下传 `CONFIG_HWIFI_HIF_WED=m`）；NPU 一条语义被覆盖但数值不变（`config.mk:17` 是 `n`，`Makefile:780-784` 在 `.config:5741` not set 下也传 `n`）。**所以「`config.mk` 的 `=n` 被命令行覆盖」这件事，只在 WED 那一条上产生可见差异。**
+
+判错: 只改 `config.mk` 就期待生效(会被命令行覆盖); 只改上层 Makefile 就期待生效(会被 `config.mk` 覆盖, 若上层没有传该变量); 看到 `config.mk` 是 `n` 就断言该宏不生效(上层命令行可能传了 `y` 或 `m`).
 
 3.4 固件头文件的 8 处引用全部在条件编译块内. `chips/mt7992/mt7992.c` 与 `chips/mt7990/mt7990.c` 各四处 `#include "mcu_hdr/WIFI_*.h"`, 全部包在 `#ifdef CONFIG_HWIFI_FW_HDR_SUPPORT` 里(`mt7992.c` 是第 38 行 `#ifdef`、第 39 至 42 行四个 include、第 43 行 `#endif`; `mt7990.c` 同形态同为 39 至 42 行). 该宏未定义时这 8 个 include 在预处理阶段被物理删除, 不会报找不到文件. 因此"上层包有没有把 `mcu_hdr` 的头文件准备好"这个问题, 只在 `CONFIG_HWIFI_FW_HDR_SUPPORT=y` 时才需要回答. **本构建该宏是定义的**——`chips/mt7992/.mt7992.o.cmd` 的 `savedcmd` 命令行里有 `-DCONFIG_HWIFI_FW_HDR_SUPPORT`; 判"某构建是否定义该宏", 直接查目标文件 `.o.cmd` 的 `-D` 全集, 不要从源码或 `.config` 推.
 

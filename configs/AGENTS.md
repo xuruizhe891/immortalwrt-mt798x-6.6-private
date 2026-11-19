@@ -19,13 +19,19 @@
 
 2.1 `.config` 是工作产物, 不是基准. 它随构建环境变化: `make defconfig` 与 `make oldconfig` 按当前环境实际存在的包(含 feeds 安装状态)修剪符号, feeds 未安装时 feed 包的启用项会整体消失(行数大幅减少). 行数变化先查 feeds 与包索引(`tmp/.config-package.in` 里 `config PACKAGE_` 条目的覆盖面), 不要先怀疑配置写错.
 
-2.2 版本号注入四个位置(由 CI 的 `diy-part2.sh` 执行): `CONFIG_VERSION_NUMBER` 写入 `.config` 与两份 configs 模板, `CONFIG_LOCALVERSION` 带 `-` 前缀写入 `target/linux/mediatek/filogic_a73/config-6.6`. 四处必须一致, 该脚本自带读回校验. 本地手动改版本号时按同样四处改.
+2.2 版本号注入四个位置(由 CI 的 `diy-part2.sh` 执行): `CONFIG_VERSION_NUMBER` 写入 `.config` 与两份 configs 模板, `CONFIG_LOCALVERSION` 带 `-` 前缀写入 `target/linux/mediatek/filogic_a73/config-6.6`. 四处必须一致.
+
+**读回校验只覆盖两处**（当次实测 `/mnt/sda3/Openwrt-action/diy-part2.sh` 全文 64 行）：`:44-49` 对 `$KCFG` 的 `CONFIG_LOCALVERSION` 做读回校验、`:53-54` 对 `.config` 的 `CONFIG_VERSION_NUMBER` 做读回校验；**两份 `configs/` 模板写后没有读回校验**——它们的正确性只能靠事后 `grep -n 'CONFIG_VERSION_NUMBER'` 四处比对。本地手动改版本号时按同样四处改，并自己比对四处同值.
 
 2.3 诊断模板相对正式模板开了哪些诊断开关, 用 `diff configs/tl-7dr7230-v2.config configs/tl-7dr7230-v2-diag.config` 现取.
 
 ## 3. 开关面与驱动包的关系
 
-3.1 `CONFIG_MTK_WIFI7_*` 系开关经 `package/mtk/drivers/mt_wifi7/Makefile` 的 `foreach` 展开为 Kbuild 命令行变量传给各 `M=` 目录; 命令行赋值优先于驱动源码内 Makefile 的赋值. 某开关最终是否生效, 判据是构建产物 `.o.cmd` 的 `-D` 全集与**构建树**的 `include/generated/autoconf.h`(`build_dir/<target>/linux-<board>_<subtarget>/linux-<版本>/include/generated/autoconf.h`; 源码树里没有这个文件, 它是 Kbuild 预处理产物), 不是本目录模板里的文本.
+3.1 `CONFIG_MTK_WIFI7_*` 系开关经 `package/mtk/drivers/mt_wifi7/Makefile` 的 `foreach` 展开为 Kbuild 命令行变量传给 `M=` 目录; 命令行赋值优先于驱动源码内 Makefile 的赋值.
+
+**四条 `M=` 的传宏通道不同，不能笼统说「传给各 M=」**（当次实测 `mt_wifi7/Makefile` 的 `Build/Compile` 段）：第一条（`wifi_osal`，`:1003-1008`）**不带 `foreach`**；第二条（`mt_wifi_ap`，`:1014`）用 `$(foreach c, $(PKG_KCONFIG), ...)` 展开包内 `CONFIG_MTK_WIFI7_*` 键；第三条（`warp_driver/warp`，`:1023`）用 `$(foreach c, $(WARP_PKG_KCONFIG), ...)` 展开 `.config` 顶层 `CONFIG_*` 键（八项）；第四条（`wlan_hwifi`，`:1031`）走 `$(MTK_HWIFI_C_FLAGS)` 的独立清单（三项）加 `:774-784` 两条 `ifeq` 追加的 WED 与 NPU。
+
+某开关最终是否生效, 判据是构建产物 `.o.cmd` 的 `-D` 全集与**构建树**的 `include/generated/autoconf.h`(`build_dir/<target>/linux-<board>_<subtarget>/linux-<版本>/include/generated/autoconf.h`; 源码树里没有这个文件, 它是 Kbuild 预处理产物), 不是本目录模板里的文本.
 
 3.2 修改模板里的开关值属于构建配置变更, 需同步考虑 `mt_wifi7/Makefile` 的 `PKG_KCONFIG` 清单(未列入清单的开关不会传入驱动)以及 `.config` 与两份模板的同步.
 

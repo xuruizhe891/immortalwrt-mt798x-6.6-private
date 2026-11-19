@@ -18,7 +18,7 @@
 
 2.1 开关真值: `.config` 与 `configs/tl-7dr7230-v2.config` 里查 `CONFIG_CRYPTO_MTK_DDK_LOOKASIDE` 与 `CONFIG_CRYPTO_OFFLOAD_INLINE` 两行（含 `is not set` 形态）。
 
-2.2 参与编译的源文件: 读构建树里 `crypto-eip-inline.ko` 的 `.o.cmd` 集合（`lookaside*.o` 有没有、`xfrm-offload.o` 有没有）。源码 `src/Makefile` 用 `obj-$(CONFIG_MTK_CRYPTO_EIP_INLINE)` 与四个 `crypto-eip-inline-$(CONFIG_*) +=` 条件行控制，`ccflags-y` 只加 `-I$(src)/inc`。
+2.2 参与编译的源文件: 读构建树里 `crypto-eip-inline.ko` 的 `.o.cmd` 集合（`lookaside*.o` 有没有、`xfrm-offload.o` 有没有）。源码 `src/Makefile` 用 `obj-$(CONFIG_MTK_CRYPTO_EIP_INLINE)` 与**五条** `crypto-eip-inline-$(CONFIG_*) +=` 条件行控制（`grep -c 'crypto-eip-inline-$(CONFIG' src/Makefile` 得 5：`LOOKASIDE` 三条在 `:17`、`:18`、`:19`，`XFRM_OFFLOAD_MTK_PCE` 一条在 `:21`，`MTK_TOPS_CAPWAP_DTLS` 一条在 `:22`），`src/Makefile:10` 的 `ccflags-y` 只加 `-I$(src)/inc`；包级 `EXTRA_CFLAGS` 另有两条 `-I`（`Makefile:31-33` 的 `-I$(LINUX_DIR)/drivers/net/ethernet/mediatek/` 与 `-I$(KERNEL_BUILD_DIR)/pce/inc/`）与 `-Wall -Werror`（`Makefile:22`）。
 2026-11-19 实测（lookaside 形态）：构建树 `crypto-eip/` 下有 `.lookaside.o.cmd`、`.lookaside-cipher.o.cmd`、`.lookaside-hash.o.cmd`；**无 `.xfrm-offload.o.cmd`、无 `.capwap-dtls-offload.o.cmd`**；另有 `.init.o.cmd`、`.ddk-wrapper.o.cmd`、`.debugfs.o.cmd`、`.crypto_hook.o.cmd`。与 `src/Makefile` 第 8 至 10 行三个无条件项、第 12 至 14 行三个条件项完全对应。
 
 2.3 符号面: lookaside 形态下 `nm -u crypto-eip-inline.ko` 不应出现 `nf_register_net_hooks` 与 `nf_unregister_net_hooks`（ECR-v10-064 把空钩子的注册与注销一起门控掉了）。inline + HNAT 形态下**这两个符号应回来**。当次实测（lookaside 产物）：这两个符号零命中（`grep` 退出码 1），「lookaside 下不出现」这一半成立。

@@ -26,6 +26,8 @@
 
 3.2 判"pce 头是否被 crypto-eip 用到": `ls $(KERNEL_BUILD_DIR)/pce/inc/` 看复制是否发生；`crypto-eip` 的 `.o.cmd` 依赖清单里会出现该目录下的头路径。
 
+**这条判据成立的原因是「三个无条件编入的单元都 include pce 头」，不是 xfrm 路径**（2026-11-19 实测）：`crypto-eip/src/init.c:40` 是 `#include <pce/netsys.h>`、`src/debugfs.c:12` 是 `<pce/cdrt.h>`、`src/crypto_hook.c:18` 是 `<pce/cdrt.h>`，这三个文件都在 `src/Makefile:12-15` 的无条件编入清单里；而 `xfrm-offload.o.cmd` 在 lookaside 形态下**不存在**（`src/Makefile:21` 的条件行不命中）。所以 lookaside 下「pce 头被用到」的证据只能从这三个单元取，不能从 xfrm 取。
+
 3.3 本包 `EXTRA_CFLAGS` 带 `-Wall -Werror`(`Makefile:22`)；上游 `pce/src/cdrt.c` 与 `netsys.c` 的历史缺陷（自旋锁临界区直接 return、轮询无超时、错误退出漏 `of_node_put`）已在 ECR-v10-038 修过。改这两个文件前先在源码里定位该编号的注释处（`grep -rn 'ECR-v10-038' src/`），并核实当前文本里那三处修法是否仍在（2026-11-19 登记为待核项：同一包内修复被后续换源覆盖的形态在 `mt_wifi` 树已被实测到过，不能假定还在）。不要按 0601 的节号去找——那份手册的功能节会重排，节号不是稳定坐标。
 
 ## 4. 本目录的证据陷阱

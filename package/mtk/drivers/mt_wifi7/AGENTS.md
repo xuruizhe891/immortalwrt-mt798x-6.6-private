@@ -1,7 +1,7 @@
 # mt_wifi7 目录工作准则
 
-> 本文件只放"进场时不带上就会系统性走错"的内容. 通用方法论见 0802 文档保管仓的 `docs/SYSTEM.md` 与 `docs/01-rules.md`. 注意 0802 是另一个 git 仓库, 本仓(798x)根目录下没有 `docs/`, 不要在本仓找这两个文件.
-> 本文件不写具体文件条数、符号条数、行号. 那些量随代码基线与 `.config` 变化. 需要时按第 2 节现取.
+> 本文件只放"进场时不带上就会系统性走错"的内容. 通用方法论在 0802 文档保管仓(`/mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353`)的 `docs/SYSTEM.md` 与 `docs/01-rules.md`. 0802 是另一个 git 仓库, 本仓(798x)根目录下没有 `docs/`, 不要在本仓找这两个文件.
+> 本文件不写会随代码基线与 `.config` 变化的值（文件条数、符号条数、行数）。需要时按第 2 节现取。**例外：已实证两侧形态差异的那个行号（第 45 行的源码树 `mcu_wm.c:640`）保留**——它是有用的复跑入口，不是会漂的估算值。
 > 下游目录(源码子目录)的机制见 `src/wlan_hwifi/AGENTS.md`; 已合并退出扫描的旧包历史形态见 `../mt_hwifi/AGENTS.md`.
 
 ## 1. 结构认知: 一棵源码树, 多个 Kbuild 入口, 一个 OpenWrt 包
@@ -47,6 +47,8 @@
 
 2.4 `config.in` 的可见性条件. 本文件首行是 `if PACKAGE_kmod-mt_wifi7`, 末行是 `endif #PACKAGE_kmod-mt_wifi7#`. 类似地每个 `KernelPackage/*/config` 段都 source 一份 `config.in`. 合并外部 `config.in` 内容时, 首行条件与内部条目里的 `depends on PACKAGE_kmod-<某包>` 是两层独立叠加, 可见性由两者取交集. 判错: 只改首行条件, 以为内部条目全部跟着变.
 
+**末尾是两层嵌套，不是一层**（2026-11-19 实测）：`:1529` 是 `endif #PACKAGE_kmod-mt_hwifi#`、`:1530` 是 `endif #PACKAGE_kmod-mt_wifi7#`。所以 `mt_hwifi` 的条目在本文件里也受 `PACKAGE_kmod-mt_hwifi` 这一层门控。改动本文件末尾的 `endif` 之前先确认这两层都在。
+
 ## 3. 跨 `M=` 目录的符号依赖, 用矩阵判断而不是凭印象
 
 3.1 依赖矩阵的取证方法. 对每个 `M=` 目录, 取它产出的每个 ko 的未定义符号清单(`nm -u`), 再逐个查这些符号出现在哪个 `M=` 目录的 `Module.symvers` 里. 只有"跨目录"的那些才需要在 `Build/Compile` 里显式传 symvers. 同目录内多 ko 共享一次 modpost 与同一个 `Module.symvers`, 它们之间的引用不需要任何注入.
@@ -89,6 +91,8 @@
 4.8 表项取用: `entry_get` 不判越界, 判据必须自己加.
 
 `entry_get`(`src/mt_wifi/common/mgmt/mgmt_entrytb.c`)只做 `&mac_ad->MacTab->Content[wcid]`, 既不做范围判定, 也不返回可判空的引用语义 —— 越界时它照样返回一个越界地址. `Content` 的分配长度在 `entry_table_init` 里取 `PD_GET_HW_WTBL_MAX(physical_dev)`, 与 `IS_WCID_VALID` 用的 `WTBL_MAX_NUM` 同源, 所以这条判据与数组实际长度一致, 不是估算.
+
+**行号必须标树别**（2026-11-19 实测）：该文件在构建树与源码树两份，构建树 4728 行、源码树 4744 行（差 16 行）；`SecConfig.auth_algo = 0` 在构建树 `:1167`、源码树 `:1171`（差 4 行来自 2026-11-15 的 `0462bd9d1c` 加头部注释）。引用本目录的 `mt_wifi/` 下文件时，写清行号取自哪一份；判"哪一份是当次编译输入"用构建树，判"当前源码形态"用源码树。
 
 两个判据的覆盖范围不同, 不能互相替代: `IS_WCID_VALID` 判的是总表项数(`WTBL_MAX_NUM` → `PD_GET_HW_WTBL_MAX`), `VALID_UCAST_ENTRY_WCID` 判的是 ucast 段项数(`GET_MAX_UCAST_NUM` → `PD_GET_HW_UCAST_WTBL_MAX`). 两者的数值来自 `chip_cap` 里两个不同字段(`wtbl_max_entries` 与 `wtbl_ucast_entries`), 都由 `hc_set_chip_wtbl_num`(`src/mt_wifi/hw_ctrl/hdev_ctrl.c`)的两个形参分别写入; 本构建的写入点是 `src/mt_wifi/chip/mt7992/mt7992.c` 的 mactbl 调整函数, 其中 `max` 形参来自 `get_max_uwtbl_num(hw, TRUE)`(含 bcast 段)、`ucast` 形参来自同一函数的 `FALSE` 分支(纯 unicast 段). 需要哪一层由用途决定 —— 走 BC/MC 段的逻辑必须用总表判据, 只处理单播 STA 的逻辑用 ucast 判据 —— 但**任何从固件事件、ATE 命令或上层命令拿到的 wcid 在使用前必须自己判**, 因为整条链上的上游入口未必判过.
 
@@ -154,7 +158,7 @@
 
 7.1 进场先知道的依赖面: 四条 `M=` 与符号清单见 2.2; 配置宏经命令行 `foreach` 传入, 命令行优先于 makefile 赋值. 关键真值(CFG80211、RT_CFG80211、CHIPSET 之类)不写死在本文件, 每次现取——宏面判据是各构建面 `.o.cmd` 的 `-D` 全集与 `obj-cmd-macros.txt` 等构建产物, `.config` 只是输入.
 
-7.2 失败后的六步证据链: 取日志并 `wc -l` 拿总量; grep error 全量去噪(噪音三类: cat Broken pipe、源码 fprintf 文本、groff 工具报错, 排除后剩真实编译错); 看 `build-errors.txt` 的终止链, 最后一个 `Error` 往上找第一条归属的 `M=`; 看 build-info 补丁统计(`hunk_failed` 与 `patch_reversed` 才是故障, offset/fuzz 是常态); 判失败形态(7.3); 按 7.4 修复并做二阶效应检查.
+7.2 失败后的六步证据链: 取日志并 `wc -l` 拿总量; 用**正向匹配**（如 `grep -aE 'error|Error'`）全量取出报错行，再按归属逐个过滤——**不要用 `grep -v` 排除式写法**（本环境的 hook 把 `grep -v` 判为排除式筛选并拦截，且排除式会挡不住"没预料到的噪音"）；噪音三类是 cat Broken pipe、源码 fprintf 文本、groff 工具报错，判噪音时按这三类逐个确认，不靠排除；看 `build-errors.txt` 的终止链, 最后一个 `Error` 往上找第一条归属的 `M=`; 看 build-info 补丁统计(`hunk_failed` 与 `patch_reversed` 才是故障, offset/fuzz 是常态); 判失败形态(7.3); 按 7.4 修复并做二阶效应检查.
 
 7.3 失败形态速查(历史六轮实证): 旧基线补丁(Hunk FAILED, patch 阶段中止, 用 dry-run 全量清); 头文件缺失(`KERNEL_VERSION` undeclared 加 `-Werror=undef`, 内核版本头变化); 定义被条件编译排除(modpost undefined, 定义在 `#ifdef` 内被预处理删而引用无条件); 修复的二阶效应(移出符号后的依赖 undeclared, 见 7.4); 条件编译不对称(`declared inside parameter list`, 定义与使用的 `#ifdef` 栈不一致); 跨编译单元范围(undeclared 且定义在另一个 `.c`, 编译单元局部定义被跨文件引用). 快速判别: 看错误行与定义行是否同一文件——同文件不同条件是不对称, 不同文件是范围, 无定义是排除或缺失.
 
