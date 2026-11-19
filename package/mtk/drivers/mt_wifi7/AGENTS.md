@@ -99,6 +99,38 @@
 
 判定方法: 先 `find <构建树>/mt_wifi7 -name '<目标>.o.cmd'` 列出同名文件的全部路径, 再按上层包 `Build/Compile` 的四条 `M=` 顺序(见第 2.2 节)确定目标源码树路径属于哪一条, 取那一条目录下的副本. 不要用"文件名唯一"的假设直接取第一份.
 
+4.10 `RTMP_CHIP_OP` 的成员分三类, 判"某回调是否为 NULL"之前必须先判它在不在结构体里.
+
+`RTMP_CHIP_OP`(`src/mt_wifi/include/hw_ctrl/cmm_chip.h`)的成员声明散落在几十组条件编译块里. 同一份源码文本, 在不同 `-D` 面下结构体的字段集合不同. 因此"某成员是否为空"这个问题实际有三个分支, 必须依次判:
+
+1. **该成员在本构建的结构体里存在吗** —— 看声明处的 `#if` / `#ifdef` 栈, 用目标编译单元 `.o.cmd` 的 `-D` 全集(或 `autoconf.h`)判定. 门控不成立时, 结构体里根本没有该字段, 任何"是否为 NULL"的判断都无意义; 而且源码里给它的赋值语句会在预处理阶段被删除, 所以"源码里能看到赋值"不构成它存在的证据.
+2. **它在源码里有非 NULL 的赋值点吗** —— 注意赋值的指针名不止一个: 芯片绑定函数写 `chip_op->成员 = ...`, 而 `eeprom.c` 按 E2P 类型写 `pChipOps->成员 = ...`, `mcu.c` 的 MCU 挂钩写 `pChipOps->成员 = ...`, `hwifi_main.c` 与 `warp_proxy.c` 也各有赋值. 只扫一个文件名会漏掉其它入口.
+3. **那个赋值函数真的被调用吗** —— 有赋值点不等于运行时非 NULL. 结构体是零初始化的静态实例(`static struct _RTMP_CHIP_OP ... = { 0 }`), 赋值函数若从未被调用, 成员仍是零.
+
+判错: 看到源码里 `chip_op->成员 = NULL` 就断言"该芯片不支持该功能"(它可能是上游显式置空, 见第 4.11 条); 看到某成员被赋值就断言"运行期可用"(赋值函数可能没有调用点, 见第 4.11 条); 把"全树零赋值"直接当成"本构建为 NULL"(门控不成立时该成员根本不在结构体里).
+
+消费侧的既有形态是安全的: 调用这批回调的宏(`cmm_chip.h` 里那批 `RTMP_CHIP_*` 与 `MCU_CTRL_*`)普遍写成 `if (ops && ops->成员 != NULL)` 或 `if (ops->成员)`, 因此缺失的成员表现为"跳过"而不是崩溃. 判"某功能缺失"时要说清是哪一层缺失(结构体没有 / 结构体有但为 NULL / 有值但入口未接), 三者处置不同.
+
+4.11 名字像 Hook 的函数, 先查调用点再信它的作用.
+
+本目录有实例: `src/mt_wifi/chip/mcu/mcu.c` 的 `ChipOpsMCUHook` 给 `RTMP_CHIP_OP` 的四个 MCU 成员(`FwInit`、`FwExit`、`MCUCtrlInit`、`MCUCtrlExit`)赋了非 NULL 实现, 而在 `src/` 全树**没有调用点** —— 按函数名、按 `ChipOps` 族、按 `MCUHook` 后缀三种查法都只命中定义与声明两行. 后果是这四个成员运行期仍为零初始化.
+
+这四条的消费面要分开看, 不能笼统说"消费点全不可达": `FwInit` 的消费链起点 `WfMcuSysInit` 与 `FwExit` 的起点 `WfMcuSysExit` 在 `src` 全树**零调用点**(只有定义与 `hw_init.h` 里的声明); `MCUCtrlExit` 经 `MCUSysExit` ← `WfMcuSysExit` 同样不可达; **但 `MCUCtrlInit` 有一个在用路径** —— `src/mt_wifi/common/mlme.c` 调 `MTMlmeLpExit`(该函数在 `#ifdef RTMP_MAC_PCI` 内, 目标编译单元 `.o.cmd` 里该宏已定义), 其函数体首句就是 `MCU_CTRL_INIT(pAd)`. 该路径存在, 只是成员为 NULL 所以在判空处跳过.
+
+判错: 看到 `pChipOps->FwInit = hif_mcu_fw_init` 这样的赋值就断言"固件下载入口已挂上". 正确的判法三步: 赋值点是否存在、赋值所在函数是否有调用点、消费点是否带判空. 第一与第二条都成立才算挂上; 只有第一条时, 结论是"源码写了、运行期没接".
+
+同类风险面还有一批: 本目录大量函数只在旧基线`../mt_hwifi/src/` 里被调用(那棵树已退出编译), 或只在 `plug_in/` 的注释掉的 `obj-` 行里被引用. 判"某函数在本构建起作用"的最终依据是产物: 该函数所在 `.o` 存在, 且调用它的函数也在产物的调用链上, 不是源码里有调用语句.
+
+4.12 同一份 EEPROM 镜像里可能有两套偏移: 驱动宏指向的一段与文档分析的一段不是同一段.
+
+本目录有实例(2026-11-18 实测): `mt_wifi/include/chip/mt7992.h` 的四个 EEPROM 偏移宏分别是 TSSI 2G、TSSI 5G、TX_DNL、RX Gain 四区的起点; 而 `docs/06-device/0697`(0802 仓)分析的 TSSI 温度补偿区、per-channel delta、per-rate TX delta、per-chain gain 四区用的是另一组偏移. 拿本机 factory 镜像逐段核对: **驱动宏指向的 TSSI 2G、TSSI 5G、RX Gain 三区全部为零**, 而文档分析的那组偏移里有大片非零数据(具体偏移值、每段字节数与非零计数见 0802 的 `docs/06-device/0697` 十三节与 `tmp/ai-sessions/20261118-源码问题处理底稿.md` 第十三节, 本文件按第 6.4 节不写数值).
+
+这意味着两件事必须分开取证, 不能相互替代:
+- "驱动宏写的是哪个偏移" —— 看头文件的宏定义, 是源码事实;
+- "该偏移在实物镜像里有没有数据" —— 要看镜像, 是实物事实.
+
+判错: 用文档里的偏移去反推驱动行为, 或用驱动宏的偏移去断言"该区未校准". 判"某校准区是否被 host 使用"要三步: 宏偏移是多少、谁把 `EEPROMImage + 该偏移` 赋给指针、该指针的消费点在不在业务路径. 本目录的 `TxDnlCal`/`TssiCal2G`/`TssiCal5G`/`RXGainCal` 四个指针在 `mt7992_prek_preinit` 建立, 消费点只在 ATE 服务路径(`net_adaption_logan.c` 与 `operation_logan.c`); 有真实 host 发送路径的是 PreCal 与 TxDPD 两区(经 `UniCmdSetPreCalSetResult` 复制进命令载荷发给固件).
+
 ## 5. 待验证登记
 
 5.1 合并后的最终编译配置状态. 已实施: `PKG_EXTMOD_SUBDIRS` 显式列出四个 `M=` 子目录(`mt_wifi_ap`、`wlan_hwifi`、`wifi_osal`、`warp_driver/warp`), `Build/Compile` 顺序执行四条 `M=` 且第二、四条带前序字面 symvers(见 2.2), `MTK_HWIFI_C_FLAGS` 用独立清单 `MTK_HWIFI_PKG_KCONFIG`, 20 个 `KernelPackage` 定义从 `../mt_hwifi/` 迁入, `../mt_hwifi/Makefile` 退出包扫描. 验证判据: 真实编译的 modpost 段无 `undefined!` 与 `GPL-incompatible`, 且 `symvers/mt_wifi7.symvers` 行数不少于四个 `M=` 目录 `Module.symvers` 行数的去重并集. 轮次与 run id 不进本文件, 见 0802 仓 docs/07.
