@@ -5,7 +5,7 @@
 
 ## 1. 当前状态: 已退出包扫描, 编译职责已迁入 mt_wifi7
 
-1.1 本目录已不参与编译. 本目录的 `Makefile` 已改写为一份说明壳文件(行数按 `wc -l` 现取, 内容不含任何会被 `include/scan.mk` 命中的字样), 原文全文另存为同目录 `Makefile.disabled`(行数按 `wc -l` 现取, sha256 与原文件一致). 这意味着本目录**不在包扫描的 FILELIST 里**, 那 20 个 `KernelPackage` 定义不再由本目录负责, 全部由 `../mt_wifi7/Makefile` 提供, 并在同一个 `Build/Compile` 里编译.
+1.1 本目录已不参与编译. 本目录的 `Makefile` 已改写为一份说明壳文件(行数按 `wc -l` 现取, 内容不含任何会被 `include/scan.mk` 命中的字样), 原文全文另存为同目录 `Makefile.disabled`(行数按 `wc -l` 现取, sha256 与原文件一致). 这意味着本目录**不在包扫描的 FILELIST 里**, 那 20 个 `KernelPackage` 定义不再由本目录负责, 全部由 `../mt_wifi7/Makefile` 提供, 并在同一个 `Build/Compile` 里编译. 该文件当前共定义 **23** 个 `KernelPackage`——除上述 20 个外另有 `mt_wifi7`(本包自身)、`warp`(ECR-v10-058 迁入)、`mt_osal`(ECR-v10-055 换源后的 OS 抽象层); 按名字现取用 `grep -n -oE 'call KernelPackage,[a-z0-9_-]+' ../mt_wifi7/Makefile`.
 
 判错: 看到本目录里还有 `src/` 与 `config.in`, 就以为它仍在编译. 判断某个包当前由谁编译, 只看两处: `.config` 里是否有 `CONFIG_PACKAGE_kmod-mt_hwifi`(该值只表示这个包被选中, 不表示由哪个目录定义), 以及 `tmp/info/.files-packageinfo-*` 的 FILELIST 里有没有本目录. FILELIST 是包扫描的最终裁判.
 
@@ -30,7 +30,8 @@
 
 ## 2. 观测面: 确认本目录已不参与编译
 
-2.1 看 FILELIST. `tmp/info/.files-packageinfo-*` 是包扫描的结果清单, 每行一个参与扫描的包目录相对路径. `grep -n 'mtk/drivers' tmp/info/.files-packageinfo-*` 应看到 `mt_wifi7` 而**看不到** `mt_hwifi`. 若看到 `mt_hwifi`, 说明本目录的 `Makefile` 里还有会被 `scan.mk` 命中的字样, 需要按第 4.3 条处置.
+2.1 看 FILELIST. `tmp/info/.files-packageinfo-<后缀>` 是包扫描的结果清单, 每行一个参与扫描的包目录相对路径(相对于 `package/`, 所以是 `mtk/drivers/...` 而不是 `package/mtk/drivers/...`). `grep -n 'drivers/mt' tmp/info/.files-packageinfo-*` 应看到 `mt_wifi7` 而**看不到** `mt_hwifi`. 若看到 `mt_hwifi`, 说明本目录的 `Makefile` 里还有会被 `scan.mk` 命中的字样, 需要按第 4.3 条处置.
+通配符要收窄到 `.files-packageinfo-*`: 同目录下另有 `.files-packageinfo.mk`(一份 makefile 片段)与两个 `.stamp*` 文件, 用 `*` 会把它们的无关行混进输出.
 
 2.2 看构建树里哪个目录有产物. 两个候选: `build_dir/target-*/linux-*/mt_hwifi/` 与 `.../mt_wifi7/`. 迁移后只有 `mt_wifi7/` 下有 `.built` 与目标 `.ko`. 若 `mt_hwifi/` 下还有旧产物, 那是历史编译残留, 不是本轮产物——判据是 mtime 与 `.built` 是否晚于本轮编译开始时间.
 

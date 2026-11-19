@@ -13,11 +13,12 @@
 - `src/mt_wifi_ap/`: 现役的 Kbuild 入口. 目录里只有 `Makefile` 一个文件, 它靠 `TOP_DIR := ../mt_wifi` 把 `src/mt_wifi/` 的全部源码组织进 `obj-$(CONFIG_MT_WIFI) += mt_wifi.o`, 产出 `mt_wifi.ko`. 因此 `src/mt_wifi/` 是被它 include 进来的源码库, 没有独立顶层 Makefile, 不构成独立入口.
 - `src/mt_wifi/`: 不参与独立编译. 它是 `mt_wifi_ap/Makefile` 的源码库, 通过 `include $(TOP_DIR)/mk/config/config.mk` 与 `include $(TOP_DIR)/mk/obj/*.mk` 十二个 obj 清单参与链接. 里面还有少量工具(`tools/bin2h.c` 等)是编译期 host 工具, 不是目标模块的一部分.
 - `src/wlan_hwifi/`: 第二个 Kbuild 入口(迁移完成后). 有独立顶层 Makefile, 产出 `mtk_hwifi.ko`、`mtk_pci.ko`、`mtk_wed.ko`、`connac_if.ko`、各芯片 ko 与各 dbg ko. 机制见 `src/wlan_hwifi/AGENTS.md`.
-- `src/wifi_osal/`: 第三个 Kbuild 入口. 产出 `mt_wifi_osal.ko`, 是 20250613 的 OS 抽象层; 先于其余入口编译, 符号被 `mt_wifi_ap` 与 `wlan_hwifi` 引用(见 2.2 与 3.2).
+  **序的声明**: 本文件用两个不同的序, 不要混读. 「第 N 个 Kbuild 入口」按"包内有独立顶层 Makefile 的子目录"计数; 「第 N 条 `M=`」按 `Build/Compile` 里 recipe 的执行顺序计数(`wifi_osal` → `mt_wifi_ap` → `warp_driver/warp` → `wlan_hwifi`, 位置 `mt_wifi7/Makefile:1005`/`:1012`/`:1021`/`:1029`). **本目录是第二个入口、第四条 `M=`.**
+- `src/wifi_osal/`: 第三个 Kbuild 入口(按入口序; 按 `M=` 序是第一条, `mt_wifi7/Makefile:1005`). 产出 `mt_wifi_osal.ko`, 是 20250613 的 OS 抽象层; 先于其余入口编译, 符号被 `mt_wifi_ap` 与 `wlan_hwifi` 引用(见 2.2 与 3.2).
 - `src/bin/`: 不编译. 是固件二进制库(各芯片各 SKU 的 MCU/ROM patch/PHY bin), 由 install 段按配置复制到 `lib/firmware/`.
-- `src/warp_driver/warp/`: 第四个 Kbuild 入口. warp 驱动自 ECR-v10-058 迁入本包(源码为与 250613 零差异的树内副本), 产出 `mtk_warp.ko` 与 WOCPU 三件 bin. 符号依赖(2026-11-14 modpost 实测): 它的导出被 `wlan_hwifi` 的 `mtk_wed.ko` 引用(25 个函数), 自身只引用内核侧符号; 因此它编译在 `wlan_hwifi` 之前, 不是"与前三个入口无符号依赖". `../warp/` 独立包退出包扫描.
+- `src/warp_driver/warp/`: 第四个 Kbuild 入口(按入口序; 按 `M=` 序是**第三条**, `mt_wifi7/Makefile:1021`). warp 驱动自 ECR-v10-058 迁入本包(源码为本包树内副本), 产出 `mtk_warp.ko` 与 WOCPU 三件 bin. 符号依赖(2026-11-19 当次实测): 它的导出被 `wlan_hwifi` 的 `mtk_wed.ko` 引用(**22 个符号**, 口径: `nm -u mtk_wed.ko` 得 40 条未定义, 与 `warp_driver/warp/Module.symvers` 的 38 条导出取交集), 自身只引用内核侧符号; 因此它编译在 `wlan_hwifi` 之前, 不是"与其前入口无符号依赖". `../warp/` 独立包退出包扫描.
 
-判错: 看到"目录里有 `.c` 文件"就断言"这些文件参与编译"; 看到 `src/mt_wifi/` 没有 Makefile 就断言"它不参与任何编译"(它参与了, 是通过 `mt_wifi_ap/Makefile` 的 include 链); 沿用"warp 由 `../warp/` 包编译、本包副本不编"的旧描述(自 ECR-v10-058 起, `src/warp_driver/warp/` 是第四条 `M=` 的编译源).
+判错: 看到"目录里有 `.c` 文件"就断言"这些文件参与编译"; 看到 `src/mt_wifi/` 没有 Makefile 就断言"它不参与任何编译"(它参与了, 是通过 `mt_wifi_ap/Makefile` 的 include 链); 沿用"warp 由 `../warp/` 包编译、本包副本不编"的旧描述(自 ECR-v10-058 起, `src/warp_driver/warp/` 是**第三条 `M=`** 的编译源, 位置 `mt_wifi7/Makefile:1021`).
 
 1.3 上游的原始形态是"两个包共用一个构建目录". 上游 `mt_hwifi` 包的 `WIFI_DRIVER_NAME` 被写成 `mt_wifi7`, 于是它的 `PKG_BUILD_DIR` 与本包相同, 靠 `Build/Compile` 末尾 `touch .no_autorebuild` 让第二个包复用第一个包的已解包目录. 本仓库把 tarball 展开成 `src/` 之后, `PKG_SOURCE` 为空, 两个包的 `PKG_BUILD_DIR` 因 `WIFI_DRIVER_NAME` 取值不同而**分裂成两个目录**, 共用机制失效, 磁盘上出现两棵内容相同的树. 这正是"跨树符号依赖"现象的来源: 源码无依赖, 产物有符号依赖, 构建顺序有要求. 详见第 3 节.
 
@@ -32,7 +33,7 @@
 2.2 `Build/Compile` 里的四条 `M=` 与 `KBUILD_EXTRA_SYMBOLS`. 顺序固定: 先 `wifi_osal`, 再 `mt_wifi_ap`, 再 `warp_driver/warp`, 最后 `wlan_hwifi`. 要点:
 
 - 每个 `M=` 目录产出各自的 `Module.symvers` 在各自的目录下, 不在包根; recipe 末尾把 `mt_wifi_ap/Module.symvers` 复制一份到包根.
-- `KBUILD_EXTRA_SYMBOLS` 按"引用谁带谁"组装, 当前形态: 第一条(wifi_osal)不带该变量; 第二条带全局段加 wifi_osal 字面路径; 第三条(warp)只带全局段, 它引用内核侧符号, 不引用前三条的导出; 第四条(wlan_hwifi)带全局段加 wifi_osal、mt_wifi_ap 与 warp_driver/warp 三条字面路径(2026-11-14 modpost 实测: mtk_wed.ko 引用 warp 的 25 个导出, 缺 warp 路径时报该批符号 undefined). 改动依赖关系后按第 3 节方法重新取证, 不沿用本句.
+- `KBUILD_EXTRA_SYMBOLS` 按"引用谁带谁"组装, 当前形态: 第一条(wifi_osal)不带该变量; 第二条带全局段加 wifi_osal 字面路径; 第三条(warp)只带全局段, 它引用内核侧符号, 不引用前两条与第四条(wlan_hwifi)的导出; 第四条(wlan_hwifi)带全局段加 wifi_osal、mt_wifi_ap 与 warp_driver/warp 三条字面路径(2026-11-19 当次实测: mtk_wed.ko 引用 warp 的 **22** 个导出, 缺 warp 路径时报该批符号 undefined). 改动依赖关系后按第 3 节方法重新取证, 不沿用本句.
 - 字面路径不能用 `$(wildcard)` 包住: recipe 是整段一次性展开的, 展开时同 recipe 前一行刚产出的文件还看不到. 已实测: 同一 recipe 里前一行 `mkdir` 出来的文件, 后一行的 `$(wildcard)` 为空.
 - 全局段 `$(wildcard $(PKG_SYMVERS_DIR)/*.symvers)` 必须保留, 那是 `include/kernel.mk` 的 `KERNEL_MAKE_FLAGS` 给全局注入的其余包符号, 覆盖掉等于丢掉所有其他包的 symvers; 第二、四条须对该段 `filter-out` 本包自己的 `mt_wifi7.symvers`, 否则收集文件与字面路径对同一符号读两遍, modpost 报 exported twice; 第三条(warp)不带字面路径, 无重复, 不 filter.
 - 命令行赋值的变量会覆盖 `M=` 目录内 Makefile 的 `+=`, 不是叠加. 已实测. 因此传给 Kbuild 的 `KBUILD_EXTRA_SYMBOLS` 必须是完整清单, 不能指望子目录 Makefile 自己补.
@@ -50,7 +51,7 @@
 
 3.1 依赖矩阵的取证方法. 对每个 `M=` 目录, 取它产出的每个 ko 的未定义符号清单(`nm -u`), 再逐个查这些符号出现在哪个 `M=` 目录的 `Module.symvers` 里. 只有"跨目录"的那些才需要在 `Build/Compile` 里显式传 symvers. 同目录内多 ko 共享一次 modpost 与同一个 `Module.symvers`, 它们之间的引用不需要任何注入.
 
-3.2 本包的依赖方向(2026-11-14 modpost 实测): `mt_wifi_ap` 与 `wlan_hwifi` 引用 `wifi_osal` 的导出, `wlan_hwifi` 还引用 `mt_wifi_ap` 与 `warp` 的导出(`mtk_wed.ko` 引用 warp 的 25 个函数), `warp` 只引用内核侧符号; `wifi_osal` 与 `warp` 不引用其余入口的导出. 因此 KBUILD_EXTRA_SYMBOLS 的形态是第二条带 wifi_osal 的 symvers、第四条带 wifi_osal 加 mt_wifi_ap 加 warp 的 symvers、第三条(warp)只带全局段. 早期版本曾记录"warp 与前三条互不引用", 那是 warp 迁入前(独立包经全局 symvers 供给)的形态, 已被 modpost 实测推翻.
+3.2 本包的依赖方向(2026-11-19 当次实测): `mt_wifi_ap` 与 `wlan_hwifi` 引用 `wifi_osal` 的导出, `wlan_hwifi` 还引用 `mt_wifi_ap` 与 `warp` 的导出(`mtk_wed.ko` 引用 warp 的 **22** 个符号), `warp` 只引用内核侧符号; `wifi_osal` 与 `warp` 不引用其余入口的导出. 因此 KBUILD_EXTRA_SYMBOLS 的形态是第二条带 wifi_osal 的 symvers、第四条带 wifi_osal 加 mt_wifi_ap 加 warp 的 symvers、第三条(warp)只带全局段. 早期版本曾记录"warp 与前三条互不引用", 那是 warp 迁入前(独立包经全局 symvers 供给)的形态, 已被实测推翻.
 
 这条结论要每换一个代码基线重做一遍: 用 3.1 的方法, 不要沿用本条描述的绝对值.
 
@@ -66,7 +67,7 @@
 
 4.4 判"某文件是否参与编译"的最终判据是构建树里的 `.o` 与 `.o.cmd`, 不是 `src/` 里有没有该 `.c`, 也不是 `obj-m` 清单写了什么. `.o.cmd` 还有第二个用途: 它的依赖清单记着编译器实际打开的每个头文件绝对路径, 这是"某份同名头文件用的是哪一份"的唯一直接证据.
 
-4.5 判"某宏是否生效"的最终判据是 `.o.cmd` 命令行里的 `-D` 全集, 以及 `include/generated/autoconf.h`. `.config` 是输入, `autoconf.h` 是 Kbuild 预处理后的产物, 两者不等价. `.o.cmd` 依赖清单里形如 `$(wildcard include/config/XXX)` 的行只表示源码引用了该配置, 不表示启用状态.
+4.5 判"某宏是否生效"的最终判据是 `.o.cmd` 命令行里的 `-D` 全集, 以及**构建树**的 `include/generated/autoconf.h`(`build_dir/<target>/linux-<board>_<subtarget>/linux-<版本>/include/generated/autoconf.h`; 源码树里没有这个文件). `.config` 是输入, `autoconf.h` 是 Kbuild 预处理后的产物, 两者不等价. `.o.cmd` 依赖清单里形如 `$(wildcard include/config/XXX)` 的行只表示源码引用了该配置, 不表示启用状态.
 
 4.6 本包 `src/` 下有两个嵌套的参考包目录(`src/wlan_hwifi/scripts/hwifi.package/` 与 `src/wlan_hwifi/tools/colgin/wlan_hwifi/`), 各有自己的 Makefile 与 `KernelPackage` 定义. 它们是否进入包扫描由 `include/scan.mk` 的 FILELIST 决定, 规则是 `include/scan.awk` 按路径末段作为键去重, 同键后出现者覆盖先出现者. 因此不能凭"目录里有 Makefile"就断言"这个包会被定义". 判定方法: 用第 2 节的方式直接查 `tmp/info/.files-packageinfo-*` 的 FILELIST 内容, 或 `make packageinfo` 后查包索引里该包名有几个来源.
 

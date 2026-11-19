@@ -10,8 +10,8 @@
 
 1.2 本目录在磁盘上有两份历史同源、现已分叉的副本(差异面每次 `diff -rq` 现取, **不再逐字相同**):
 
-- `package/mtk/drivers/mt_wifi7/src/wlan_hwifi/` — 20250613 换源后的现役版本, 由 `mt_wifi7` 包以第二条 `M=` 编译, 这是**唯一应当改动**的一份; 它相对对照版含 250613 新增内容(芯片目录、muldf、sdo 等)与本仓的 osal 头路径引入(-I 与 -include)和 -Wno-error 豁免.
-- `package/mtk/drivers/mt_hwifi/src/wlan_hwifi/` — 换源前的旧基线对照副本, 已退出包扫描, 只作历史对照保留.
+- `package/mtk/drivers/mt_wifi7/src/wlan_hwifi/` — 20250613 换源后的现役版本, 由 `mt_wifi7` 包以**第四条** `M=` 编译(`mt_wifi7/Makefile:1029`; 前三条依次是 `wifi_osal` `:1005`、`mt_wifi_ap` `:1012`、`warp_driver/warp` `:1021`), 这是**唯一应当改动**的一份; 它相对对照版含 250613 新增内容(芯片目录、muldf、sdo 等)与本仓的 osal 头路径引入(-I 与 -include)和 -Wno-error 豁免.
+- `package/mtk/drivers/mt_hwifi/src/wlan_hwifi/` — 换源前的旧基线对照副本, 已退出包扫描, 只作历史对照保留. 两棵树的差异面用 `diff -rq` 现取(2026-11-19 实测 53 行输出).
 
 判错: 改第二份并以为生效; 或沿用"两份逐字相同"的旧描述当一致性证据(自 20250613 换源起不成立). 哪一份参与编译由 `.config` 的包选择与 `M=` 路径共同决定, 最终判据是构建树里哪个目录下有 `.o`.
 
@@ -25,7 +25,7 @@
 
 2.2 头文件来源面. 问题: 编译时读的是哪一份同名头文件. 证据: 目标文件 `.o.cmd` 依赖清单里的实体绝对路径. 判错: 靠 `-I` 顺序推算.
 
-2.3 编译宏面. 问题: 某段代码在当次构建里是否参与编译. 证据: `.o.cmd` 命令行里的 `-D` 全集(这是最终判据, 已展开完毕), 以及 `include/generated/autoconf.h`. 判错: 在 `Makefile` 里看到 `+= -DXXX` 就断言生效; 把 `.config` 的值当 `autoconf.h` 的值.
+2.3 编译宏面. 问题: 某段代码在当次构建里是否参与编译. 证据: `.o.cmd` 命令行里的 `-D` 全集(这是最终判据, 已展开完毕), 以及**构建树**的 `include/generated/autoconf.h`(源码树里没有这个文件, 它是 Kbuild 预处理产物). 判错: 在 `Makefile` 里看到 `+= -DXXX` 就断言生效; 把 `.config` 的值当 `autoconf.h` 的值.
 
 2.4 符号面. 问题: 本目录的模块导出了什么, 谁在引用. 证据: 本目录 `Module.symvers` 的行与第四列(形态); 消费方 ko 的 `nm -u`. 判错: 用源码 `EXPORT_SYMBOL` 文本当形态证据; 用 `nm --defined-only` 的条数当导出条数.
 
@@ -40,7 +40,7 @@
 
 第一条指向 `../mt_wifi/os/linux/Module.symvers`, 但 `mt_wifi` 不是独立 `M=` 目录, 它的产物 symvers 落在 `../mt_wifi_ap/Module.symvers`. 因此第一条永远指向不存在的文件. 第二条指向 `../warp_driver/warp/Module.symvers`: ECR-v10-058 起 `warp_driver/warp` 是上层包的第三条 `M=`, 该目录会产出 `Module.symvers`, 但这条 `+=` 被上层命令行的完整清单覆盖, 仍然不生效. 它与第 47 行 `-I$(MTK_WED)` 是配套设计(头文件与符号都指向 warp), 实际只有 `-I` 那半生效——声明可见故编译单元通过, symvers 未注入故 modpost 报 warp 符号 undefined(2026-11-14 实测). 跨目录符号的真正来源必须由上层包的 `Build/Compile` 命令行注入, 见 `../../AGENTS.md` 第 2.2 节. 不要指望本目录这两条能解决问题.
 
-后果与处置: 这两条不影响编译(kbuild 对不存在的 symvers 路径静默跳过), 但它们会给人"符号已经接上了"的错觉. 跨目录符号的真正来源必须由上层包的 `Build/Compile` 命令行注入, 见 `../../AGENTS.md` 第 2.2 节. 不要指望本目录这两条能解决问题.
+后果与处置: 这两条不影响编译(kbuild 对不存在的 symvers 路径静默跳过), 但它们会给人"符号已经接上了"的错觉.
 
 3.2 `CONFIG_SUPPORT_OPENWRT=y` 是硬需求. `Makefile` 第一段就是 `ifeq ($(CONFIG_SUPPORT_OPENWRT),y)` 来定 `SRC_DIR`; 少了它, `SRC_DIR` 退化成 `$(PWD)`, 后面四条 `-I` 全部落到内核目录, 编译会在头文件搜索阶段失败. 因此上层包的编译宏清单里必须包含 `CONFIG_SUPPORT_OPENWRT=y`. 本仓库这个值来自 `.config` 的 `CONFIG_MTK_WIFI7_SUPPORT_OPENWRT`, 由上层 Makefile 的 `$(foreach c, $(PKG_KCONFIG), ...)` 展开成命令行参数.
 
@@ -50,11 +50,12 @@
 
 判错: 只改 `config.mk` 就期待生效(会被命令行覆盖); 只改上层 Makefile 就期待生效(会被 `config.mk` 覆盖, 若上层没有传该变量).
 
-3.4 固件头文件的 8 处引用全部在条件编译块内. `chips/mt7992/mt7992.c` 与 `chips/mt7990/mt7990.c` 各四处 `#include "mcu_hdr/WIFI_*.h"`, 全部包在 `#ifdef CONFIG_HWIFI_FW_HDR_SUPPORT` 里. 该宏未定义时这 8 个 include 在预处理阶段被物理删除, 不会报找不到文件. 因此"上层包有没有把 `mcu_hdr` 的头文件准备好"这个问题, 只在 `CONFIG_HWIFI_FW_HDR_SUPPORT=y` 时才需要回答.
+3.4 固件头文件的 8 处引用全部在条件编译块内. `chips/mt7992/mt7992.c` 与 `chips/mt7990/mt7990.c` 各四处 `#include "mcu_hdr/WIFI_*.h"`, 全部包在 `#ifdef CONFIG_HWIFI_FW_HDR_SUPPORT` 里(`mt7992.c` 是第 38 行 `#ifdef`、第 39 至 42 行四个 include、第 43 行 `#endif`; `mt7990.c` 同形态同为 39 至 42 行). 该宏未定义时这 8 个 include 在预处理阶段被物理删除, 不会报找不到文件. 因此"上层包有没有把 `mcu_hdr` 的头文件准备好"这个问题, 只在 `CONFIG_HWIFI_FW_HDR_SUPPORT=y` 时才需要回答. **本构建该宏是定义的**——`chips/mt7992/.mt7992.o.cmd` 的 `savedcmd` 命令行里有 `-DCONFIG_HWIFI_FW_HDR_SUPPORT`; 判"某构建是否定义该宏", 直接查目标文件 `.o.cmd` 的 `-D` 全集, 不要从源码或 `.config` 推.
 
 判错: 看到 include 路径 `mcu_hdr/...` 就以为这些头文件必须在本目录里存在.
 
-3.5 `../mt_wifi/include/hw_ctrl/mcu_hdr/` 的内容与 `MTK_HWIFI_C_FLAGS` 里那条 `CONFIG_HWIFI_FW_HDR_SUPPORT` 是配套的. 若将来启用内置固件头(`CONFIG_HWIFI_FW_HDR_SUPPORT=y`), 上层包的 `Build/Compile` 里需要先有一个步骤把 `_` 后缀变体复制/拼接成无后缀的正式文件名(这是上层 `Build/Compile/mt7992` 一类子 define 的用途). 该步骤不随本目录走, 属上层包的编译配置.
+3.5 `../mt_wifi/include/hw_ctrl/mcu_hdr/` 的内容与 `MTK_HWIFI_C_FLAGS` 里那条 `CONFIG_HWIFI_FW_HDR_SUPPORT` 是配套的. 若启用内置固件头(`CONFIG_HWIFI_FW_HDR_SUPPORT=y`, 本构建已启用), 上层包的 `Build/Compile` 里已有一个步骤把 `_` 后缀变体复制/拼接成无后缀的正式文件名——构建树 `mt_wifi/include/hw_ctrl/mcu_hdr/` 下 2026-11-19 实测有四个无后缀文件(`WIFI_MT7992_PATCH_MCU_1_1_hdr.h` 125251 字节、`WIFI_MT7992_WACPU_RAM_CODE_1_1.h` 3251083、`WIFI_RAM_CODE_MT7992_1_1.h` 10008779、`WIFI_RAM_CODE_MT7992_1_1_TESTMODE.h` 10453824), mtime 全部是 11-14 18:30, 与构建轮次一致; 源码树侧对应的是带 `_` 后缀的变体.
+**一处待核**: 前三个的字节数与源码树的 `_` 变体相同, 但 `WIFI_RAM_CODE_MT7992_1_1.h` 是 10008779 字节, 而源码树的 `WIFI_RAM_CODE_MT7992_1_1_.h` 是 10368843 字节(差 360064), 却与源码树的 `WIFI_RAM_CODE_MT7992_idx_1_1_.h`(10008779 字节)完全相同. 所以这一步对某些文件不是纯"去后缀", 而是"挑某个变体改名". 判据在 `mt_wifi7/Makefile` 里做这一步的 recipe 行, 未读, 登记为待核项.
 
 ## 4. 动手前必读
 
@@ -66,7 +67,7 @@
 
 4.4 加新源文件要同时做两件事: 进 `obj-$(CONFIG_HWIFI...)`(模块级)与进对应的 `xxx-y`(目标文件内的 obj 列表). 只做一件不会编进去, 且不会报错.
 
-4.5 不要在本目录里放 `AGENTS.md` 之外的新增文档. 本目录是源码树, 与上游 tarball 逐字相同是它的价值; 加文件会破坏 `diff -rq` 的可比性. 需要写分析写在 0802 仓库或上层包的文档里.
+4.5 本目录是源码树。除 `AGENTS.md` 外不新增文档——加文件会破坏与上游 tarball 的 `diff` 可比性。**但 `AGENTS.md` 本身有已知副作用**：上层包的 `Build/Prepare` 用 `cp -a` 把整个 `src/` 复制进构建树，`AGENTS.md` 会被一起带进去并停留在当时的版本。2026-11-19 实测：构建树那份 10180 字节 / mtime 11-14 18:27，源码树这份 10239 字节 / mtime 11-14 19:37，`diff -u` 得 63 行。**所以改完本目录的 `AGENTS.md` 后，构建树里那份不会自动更新；判断构建树里那份的效力时以 mtime 为准，不要把它当现行版引用。**
 
 4.6 不要删 `Makefile.6`、`scripts/`、`tools/` 这些看似无关的部分. `Makefile.6` 是脱离 OpenWrt 编译时用的入口(本仓库不用, 但删掉就失去与上游的可比); `scripts/checkpatch.pl` 与 `tools/*_dbg.c` 里有的参与编译(`tools/mt7992_dbg.c` 等进 `mt7992_dbg.o`), 要逐个看 `obj-` 列表判断, 不能整目录当废物.
 
