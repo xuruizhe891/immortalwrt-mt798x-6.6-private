@@ -1,0 +1,47 @@
+# ECR-v10.0-023 重构:choice 单选项形态改为双开关(lookaside 默认开,inline 默认关防数据链半开黑洞)
+menu "Crypto Offload Configuration"
+	depends on PACKAGE_kmod-crypto-eip
+
+config CRYPTO_MTK_DDK_LOOKASIDE
+	bool "Enable ddk look-aside mode (Crypto API hardware acceleration)"
+	default y
+	help
+	  Register lookaside crypto algorithms (AES, DES, SHA families)
+	  backed by the EIP-197 engine through the Linux Crypto API.
+	  This mode does not register xfrmdev_ops and keeps IPsec in
+	  the software path (no traffic blackhole risk).
+
+config CRYPTO_OFFLOAD_INLINE
+	bool "Enable inline mode (IPsec HW offload)"
+	default n
+	depends on TARGET_mediatek_filogic_a73
+	select PACKAGE_kmod-crypto-eip-inline
+	select PACKAGE_kmod-pce
+	select PACKAGE_kmod-crypto-eip-ddk
+	select PACKAGE_kmod-crypto-eip-ddk-ksupport
+	select PACKAGE_kmod-crypto-eip-ddk-ctrl
+	select PACKAGE_kmod-crypto-eip-ddk-ctrl-app
+	select PACKAGE_kmod-crypto-eip-ddk-engine
+	select PACKAGE_crypto-eip-inline-fw
+	select PACKAGE_strongswan
+	select PACKAGE_strongswan-mod-kdf
+	select PACKAGE_strongswan-default
+	help
+	  Inline mode registers xfrmdev_ops and enables NETIF_F_HW_ESP
+	  on all net devices. It requires the full RX/TX data path
+	  (TX forward / RX secpath hooks) which is not yet ported;
+	  enabling it without the data path causes an IPsec traffic
+	  blackhole. Keep disabled until the second phase lands.
+
+config CRYPTO_XFRM_OFFLOAD_MTK_PCE
+	bool "Enable MTK PCE XFRM Offload"
+	depends on CRYPTO_OFFLOAD_INLINE
+	default y
+
+config CRYPTO_OFFLOAD_INLINE_FLOWBLOCK
+	bool "Inline mode with flowblock offload"
+	depends on CRYPTO_OFFLOAD_INLINE
+	depends on !PACKAGE_kmod-mediatek_hnat
+	default n
+
+endmenu

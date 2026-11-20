@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: MediaTek <chris.chou@mediatek.com>
+Date: Tue, 28 Oct 2026 00:00:00 +0800
+Subject: [PATCH] net: ethernet: mtk_eth_soc: add cdrt handle definition
+
+# ECR 变更索引:
+# - ECR-v10-038: 引入 mtk_crypto_set_dec_secpath 导出符号定义
+
+Add the mtk_crypto_set_dec_secpath function pointer definition and
+EXPORT_SYMBOL in mtk_eth_soc.c, plus the extern declaration in
+mtk_eth_soc.h. This is the hard prerequisite for the crypto-eip
+package (lookaside decrypt CDRT handling); the pointer is consumed by
+crypto-eip and by the mtk_hnat hook, and stays NULL when no consumer
+registers.
+
+Source: mtk-openwrt-feeds autobuild/unified/filogic/24.10/files/target/linux/mediatek/patches-6.6/999-2785-net-ethernet-mth_eth_soc-add-cdrt-handle-definition.patch (filename typo mth corrected to mtk; content hunk-identical to the 23-line source form; source commit 3062f7402 era, snapshot c58bfb6bc).
+
+---
+ drivers/net/ethernet/mediatek/mtk_eth_soc.c | 3 +++
+ drivers/net/ethernet/mediatek/mtk_eth_soc.h | 2 ++
+ 2 files changed, 5 insertions(+)
+
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+@@ -332,6 +332,9 @@ static const char * const mtk_clks_sourc
+ 	"top_netsys_warp_sel",
+ };
+ 
++void (*mtk_crypto_set_dec_secpath)(struct sk_buff *skb, u16 cdrt) = NULL;
++EXPORT_SYMBOL(mtk_crypto_set_dec_secpath);
++
+ void mtk_w32(struct mtk_eth *eth, u32 val, unsigned reg)
+ {
+ 	__raw_writel(val, eth->base + reg);
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.h
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.h
+@@ -2030,6 +2030,8 @@ static inline bool mtk_interface_mode_is
+ 	}
+ }
+ 
++extern void (*mtk_crypto_set_dec_secpath)(struct sk_buff* skb, u16 cdrt);
++
+ /* read the hardware status register */
+ void mtk_stats_update_mac(struct mtk_mac *mac);
+ 
