@@ -3,6 +3,19 @@ From: "neal.yen" <neal.yen@mediatek.com>
 Date: Fri, 20 Dec 2024 15:16:59 +0800
 Subject: [PATCH] 999-2733-add-netlink-support-for-dsa
 
+# ECR 变更索引:
+# - ECR-v11-013: dsa netlink 补丁更新为 mtk 合并模块组织(mt7530-dsa)
+# 来源: mtk-openwrt-feeds 24.10 同名补丁; 当前形态来源提交
+#        e2a7da3c072e551c9b884e5d3b667ef29c49e086 (2025-10-07,
+#        [kernel-6.6][common][switch][Refactor Makefile to support mt7530 and an8855 KLM build]),
+#        初次引入 524c2835ef61475fce116856eddf1273c8c1da52 (2024-12-25,
+#        [kernel-6.6][common][switch][Add netlink support for switch utility]),
+#        对齐快照头 c58bfb6bc8462ac51adc59d6ed6b9dbd7781f3a2。
+#        补丁主体与 24.10 版逐字一致(2026-11-21 diff 实测, 差异 0 行)。
+#        首行 From 4be5d58b... 是 MTK 原始 git 的 format-patch 提交 id, 不是 feeds 仓库提交。
+# reason: 原补丁为多文件分散组织, 本形态是 mtk 维护的合并模块组织(mt7530-dsa 复合模块,
+#        mt7530.o 加 mt7530_nl.o), 功能等价, 消除与上游比对时的无关差异。
+
 ---
  drivers/net/dsa/Makefile      |   2 +-
  drivers/net/dsa/mt7530-mdio.c |  17 +-
@@ -17,12 +30,13 @@ Subject: [PATCH] 999-2733-add-netlink-support-for-dsa
 
 --- a/drivers/net/dsa/Makefile
 +++ b/drivers/net/dsa/Makefile
-@@ -7,7 +7,7 @@ obj-$(CONFIG_FIXED_PHY)		+= dsa_loop_bdi
+@@ -7,7 +7,8 @@ obj-$(CONFIG_FIXED_PHY)		+= dsa_loop_bdi
  endif
  obj-$(CONFIG_NET_DSA_AN8855)	+= an8855.o
  obj-$(CONFIG_NET_DSA_LANTIQ_GSWIP) += lantiq_gswip.o
 -obj-$(CONFIG_NET_DSA_MT7530)	+= mt7530.o
-+obj-$(CONFIG_NET_DSA_MT7530)	+= mt7530.o mt7530_nl.o
++obj-$(CONFIG_NET_DSA_MT7530)	+= mt7530-dsa.o
++mt7530-dsa-objs					:= mt7530.o mt7530_nl.o
  obj-$(CONFIG_NET_DSA_MT7530_MDIO) += mt7530-mdio.o
  obj-$(CONFIG_NET_DSA_MT7530_MMIO) += mt7530-mmio.o
  obj-$(CONFIG_NET_DSA_MV88E6060) += mv88e6060.o
