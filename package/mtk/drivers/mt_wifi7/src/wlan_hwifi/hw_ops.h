@@ -97,6 +97,24 @@ mtk_hw_write_txp(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 }
 
 static inline int
+mtk_hw_sdo_patch_apply(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
+		void *tx_pkt_info)
+{
+	if (dev->hw_ops.sdo_patch_apply)
+		return dev->hw_ops.sdo_patch_apply(dev, tk_entry, tx_pkt_info);
+	return 0;
+}
+
+static inline int
+mtk_hw_sdo_insert_cache(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
+		u32 patch_bitmap, u64 hash)
+{
+	if (dev->hw_ops.sdo_insert_cache)
+		return dev->hw_ops.sdo_insert_cache(dev, tk_entry, patch_bitmap, hash);
+	return 0;
+}
+
+static inline int
 mtk_hw_write_mcu_txd(struct mtk_hw_dev *dev, struct mtk_mcu_txblk *mcu_txblk)
 {
 	if (mcu_txblk->uni_cmd) {
@@ -156,18 +174,36 @@ mtk_hw_reset(struct mtk_hw_dev *dev)
 }
 
 static inline int
-mtk_hw_chip_reset(struct mtk_hw_dev *dev)
-{
-	if (dev->chip_drv->ctl_ops->hw_chip_reset)
-		return dev->chip_drv->ctl_ops->hw_chip_reset(dev);
-	return -EOPNOTSUPP;
-}
-
-static inline int
 mtk_hw_get_pc_value(struct mtk_hw_dev *dev, u32 *value)
 {
 	if (dev->chip_drv->ctl_ops->get_pc_value)
 		return dev->chip_drv->ctl_ops->get_pc_value(dev, value);
 	return -EOPNOTSUPP;
 }
+
+static inline int
+mtk_hw_set_override_ctrl(struct mtk_hw_dev *dev, struct mtk_hw_sta *hw_sta)
+{
+	if (dev->chip_drv->ctl_ops->set_override_ctrl)
+		return dev->chip_drv->ctl_ops->set_override_ctrl(dev, hw_sta);
+	return 0;
+}
+
+static inline int
+mtk_hw_get_patch_id(struct mtk_hw_dev *dev, u32 patch, u8 *patch_id)
+{
+	if (dev->chip_drv->ctl_ops->get_patch_id)
+		return dev->chip_drv->ctl_ops->get_patch_id(patch, patch_id);
+	return 0;
+}
+
+static inline int
+mtk_hw_get_sta_override(struct mtk_hw_dev *dev, struct mtk_hw_sta *hw_sta,
+		struct sdo_override_specific *sta_override)
+{
+	if (dev->chip_drv->ctl_ops->get_sta_override)
+		return dev->chip_drv->ctl_ops->get_sta_override(dev, hw_sta, sta_override);
+	return 0;
+}
+
 #endif

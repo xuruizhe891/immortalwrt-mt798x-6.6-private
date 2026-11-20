@@ -778,6 +778,21 @@ mtk_wsys_mld_sta_entry_free(struct mtk_mld_sta_entry *entry)
 	return ret;
 }
 
+void free_mld_sta_entry(struct rcu_head *head)
+{
+	struct mtk_mld_sta_entry *entry = container_of(head, struct mtk_mld_sta_entry, rcu);
+
+	kfree(entry);
+}
+
+/*
+ *
+ */
+void mtk_wsys_mld_sta_entry_free_async(struct mtk_mld_sta_entry *entry)
+{
+	mt_call_rcu(&entry->rcu, free_mld_sta_entry);
+}
+
 /*
  *
  */
@@ -839,7 +854,7 @@ mtk_wsys_mld_sta_entry_change_setup_link(struct mtk_hw_dev *dev, struct mtk_hw_s
 
 	mutex_unlock(lock);
 
-	mtk_wsys_mld_sta_entry_free(old_entry);
+	mtk_wsys_mld_sta_entry_free_async(old_entry);
 
 	return ret;
 
@@ -1227,6 +1242,10 @@ mtk_wsys_init(struct mtk_hwifi_drv *drv, struct mtk_wsys_mgmt *wsys)
 	ret = mtk_wsys_mld_sta_init(&wsys->mld_sta_mgmt);
 	if (ret)
 		goto err;
+
+#ifdef CONFIG_MULDF_HELPER
+	muldf_init();
+#endif /*CONFIG_MULDF_HELPER*/
 
 	return 0;
 err:

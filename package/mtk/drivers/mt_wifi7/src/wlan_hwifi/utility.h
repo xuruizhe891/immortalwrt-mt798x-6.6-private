@@ -31,6 +31,9 @@
 #ifndef __MTK_UTILITY_H__
 #define __MTK_UTILITY_H__
 
+#ifdef CONFIG_MULDF_HELPER
+#include "hwifi_muldf.h"
+#endif /* CONFIG_MULDF_HELPER */
 #include "os/mt_linux.h"
 
 #define __bf_shf(x) (__builtin_ffsll(x) - 1)

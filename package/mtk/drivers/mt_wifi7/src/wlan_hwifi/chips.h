@@ -34,6 +34,7 @@
 #include "bus.h"
 #include "core.h"
 #include "mcu/mcu.h"
+#include "mtk_sdo.h"
 
 #define MAX_VEC_NUM 8
 struct mtk_mib_status;
@@ -57,7 +58,10 @@ struct mtk_chip_mgmt {
  * @param set_filter Set chip MAC filter
  * @param mac_mib_update Update chip mib counter
  * @param hw_init Initial chip hardware
- * @param hw_l05reset chip L05reset
+ * @param hw_reset chip L05reset
+ * @param set_override_ctrl update sta entry sdo override patch bitmap
+ * @param get_patch_id get sdo override patch id
+ * @param get_sta_override get sta override information
 */
 struct mtk_chip_ctrl_ops {
 	int (*driver_own)(struct mtk_hw_dev *dev, struct mtk_bus_trans *trans, bool drv_own);
@@ -66,8 +70,11 @@ struct mtk_chip_ctrl_ops {
 	void (*mac_mib_update)(struct mtk_hw_dev *dev, u8 band_idx, struct mtk_mib_status *mib);
 	int (*hw_init)(struct mtk_hw_dev *dev);
 	int (*hw_reset)(struct mtk_hw_dev *dev);
-	int (*hw_chip_reset)(struct mtk_hw_dev *dev);
 	int (*get_pc_value)(struct mtk_hw_dev *dev, u32 *value);
+	int (*set_override_ctrl)(struct mtk_hw_dev *dev, struct mtk_hw_sta *hw_sta);
+	int (*get_patch_id)(u32 patch, u8 *patch_id);
+	int (*get_sta_override)(struct mtk_hw_dev *dev, struct mtk_hw_sta *hw_sta,
+		struct sdo_override_specific *sta_override);
 };
 
 enum {
@@ -150,6 +157,7 @@ enum mtk_hw_cap {
 	CAP_RSS,
 	CAP_PN_CHK,
 	CAP_OFFLOAD_TXD,
+	CAP_SDO_OVERRIDE,
 };
 
 /** struct mtk_hw_cap_info
@@ -321,33 +329,39 @@ struct mtk_chip_option_table {
  * @param ctl_ops chip specific operations
  * @param hw_caps chip hardware resource capabilities
  * @param device_id indicate chip id
- * @param interface_type indicate which interface type want to probe,
- *         see mtk_interface_type
  * @param dest_2_path indicate mcu destination path for this chip
  * @param mtk_chip_option_table Chip option table for all option type
  * @param mtk_intr_option_set Chip interrupt option set
  * @param chip_opt_table_sz The number of platform option table
  * @param intr_opt_set_sz The number of interrupt option set
+ * @param patch_table override patch table(user define view)
+ * @param interface_type indicate which interface type want to probe,
+ *         see mtk_interface_type
  * @param rro_mode To indicate each chip use which RRO mode
  * @param chip_opt Indicate to use which chip option
  * @param intr_opt Indicate to use which interrupt option
  * @param sdb_band_sel Indicate to use which band selection on SDB
+ * @param patch_table_sz override patch table size
+ * @param override_info store override information(hardware view)
  */
 struct mtk_chip_drv {
 	struct mtk_bus_cfg bus_cfg;
 	struct mtk_chip_ctrl_ops *ctl_ops;
 	struct mtk_chip_hw_cap *hw_caps;
 	u32 device_id;
-	u8 interface_type;
 	struct mtk_mcu_dest_2_path *dest_2_path;
 	struct mtk_chip_option_table *chip_opt_table;
 	struct mtk_intr_option_set *intr_opt_set;
+	struct patch_entry *patch_table;
 	u8 chip_opt_table_sz;
 	u8 intr_opt_set_sz;
+	u8 patch_table_sz;
+	u8 interface_type;
 	u8 rro_mode;
 	u8 chip_opt;
 	u8 intr_opt;
 	u8 sdb_band_sel;
+	struct sdo_override_ge override_info;
 };
 
 struct mtk_chip {

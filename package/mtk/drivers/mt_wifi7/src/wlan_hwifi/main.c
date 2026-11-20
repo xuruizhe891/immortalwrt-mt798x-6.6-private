@@ -68,8 +68,6 @@ mtk_hwifi_hw_init(struct mtk_hw_dev *dev)
 {
 	int ret;
 
-	/*reset whole chip*/
-	mtk_hw_chip_reset(dev);
 	/*reset wf_subsys*/
 	mtk_hw_reset(dev);
 	/*hw mac tx /rx ops, formate or cr distinct*/

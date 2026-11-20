@@ -48,6 +48,12 @@
 #define QUERY_FW_STATUS			0x0500
 #define COEX_DEBUG_LEVEL_MSG		0x0600
 
+enum notifier_id {
+	INVAILD_NOTIFIER	= 0,
+	HWIFI_NOTIFIER		= 1,
+	COEX_NOTIFIER		= 2,
+};
+
 struct _COEX_FW2APCCCI_MSG_T {
 	void *device;
 	u16 len;
@@ -61,8 +67,8 @@ int connac_if_md_coex_register_info(struct mtk_hw_dev *hw_dev);
 void connac_if_md_coex_unregister_info(struct mtk_hw_dev *hw_dev);
 int connac_if_md_coex_register_notifier(struct mtk_hw_dev *hw_dev);
 void connac_if_md_coex_unregister_notifier(struct mtk_hw_dev *hw_dev);
-extern int register_wifi_md_coex_notifier(struct notifier_block *nb);
-extern int unregister_wifi_md_coex_notifier(struct notifier_block *nb);
+extern int register_wifi_md_coex_notifier(struct notifier_block *nb, enum notifier_id id);
+extern int unregister_wifi_md_coex_notifier(struct notifier_block *nb, enum notifier_id id);
 extern int call_wifi_md_coex_notifier(unsigned long event, void *msg);
 
 #endif

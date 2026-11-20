@@ -261,7 +261,11 @@ npu_dma_queue_napi_init(struct pci_trans *trans,
 	q->vec_id = vec_id;
 	q->resource_idx = res_id;
 	trans->isr_map[q->isr_map_idx][map_id] = &q->napi;
+#if (KERNEL_VERSION(6, 6, 0) <= LINUX_VERSION_CODE)
+	netif_napi_add(&trans->napi_dev, &q->napi, cb);
+#else
 	netif_napi_add(&trans->napi_dev, &q->napi, cb, NAPI_POLL_WEIGHT);
+#endif
 	napi_enable(&q->napi);
 	/* avoid schedule loss */
 	napi_schedule(trans->isr_map[q->isr_map_idx][map_id]);
@@ -785,19 +789,11 @@ npu_stop(void *hw)
 }
 
 static int
-npu_start_traffic(void *hw)
+npu_set_traffic(void *hw, enum set_traffic_ops traffic_ops)
 {
 	struct npu_trans *trans = to_npu_trans(hw);
 
-	return trans->dma_ops->start_traffic(hw);
-}
-
-static int
-npu_stop_traffic(void *hw)
-{
-	struct npu_trans *trans = to_npu_trans(hw);
-
-	return trans->dma_ops->stop_traffic(hw);
+	return trans->dma_ops->set_traffic(hw, traffic_ops);
 }
 
 static int
@@ -834,13 +830,28 @@ npu_get_rro_mode(void *hw)
 }
 
 static int
+npu_get_info(void *hw, struct mtk_bus_info *bus_info)
+{
+	struct npu_trans *trans = to_npu_trans(hw);
+
+	return trans->dma_ops->get_info(hw, bus_info);
+}
+
+static int
+npu_set_info(void *hw, struct mtk_bus_info *bus_info)
+{
+	struct npu_trans *trans = to_npu_trans(hw);
+
+	return trans->dma_ops->set_info(hw, bus_info);
+}
+
+static int
 npu_rro_write_dma_idx(void *hw, u32 value)
 {
 	struct npu_trans *trans = to_npu_trans(hw);
 
 	return trans->dma_ops->rro_write_dma_idx(hw, value);
 }
-
 
 static void *
 npu_page_hash_get(void *hw, dma_addr_t pa)
@@ -952,8 +963,7 @@ static struct mtk_bus_dma_ops npu_dma_ops = {
 	.tx_free = npu_tx_free,
 	.start = npu_start,
 	.stop = npu_stop,
-	.start_traffic = npu_start_traffic,
-	.stop_traffic = npu_stop_traffic,
+	.set_traffic = npu_set_traffic,
 	.get_txq = npu_get_txq,
 	.queues_read = npu_queues_read,
 	.add_hw_rx = npu_add_hw_rx,
@@ -969,6 +979,11 @@ static struct mtk_bus_dma_ops npu_dma_ops = {
 	.set_particular_to_host = npu_set_particular_to_host,
 	.get_device = npu_get_device,
 	.get_tx_token_num = npu_get_tx_token_num,
+	.get_info = npu_get_info,
+	.set_info = npu_set_info,
+#ifdef CONFIG_MULDF_HELPER
+	.get_offload_status = npu_get_ring_status,
+#endif
 	.get_rro_sp_page_num = npu_get_rro_sp_page_num,
 };
 

@@ -29,10 +29,12 @@
  */
 
 #include <linux/kernel.h>
+#include <os/hwifi_mac.h>
 #include <wlan_tr.h>
 #include "mac_ops.h"
 #include "hw_ops.h"
 #include "mac_if.h"
+#include "bus_info.h"
 
 int
 mtk_ge_add_phy(struct mtk_hw_dev *dev, struct mtk_hw_phy *hw_phy)
@@ -62,12 +64,12 @@ int
 mtk_ge_tx_check_resource(struct mtk_hw_phy *phy, struct mtk_hw_txq *txq)
 {
 	struct mtk_bus_trans *trans = to_bus_trans(txq->txq_trans);
-	enum TX_RESOURCE_TYPE tx_resource_type = *(enum TX_RESOURCE_TYPE *)txq->tx_pkt_info;
+	enum TX_RESOURCE_TYPE tx_resource_type = *(enum TX_RESOURCE_TYPE *)txq->pkt_info.tx_blk;
 	int ret;
 
 	/* check bus resource */
 	if (!mtk_bus_dma_request_tx(trans, txq->txq)) {
-		dbg_bus_tx_err_inc(trans);
+		dbg_bus_tx_full_inc(trans);
 		return 0;
 	}
 
@@ -156,7 +158,7 @@ mtk_ge_tx_data(struct mtk_hw_phy *phy, struct mtk_hw_txq *txq)
 		goto err_null;
 	}
 
-	tx_blk = (struct _TX_BLK *)txq->tx_pkt_info;
+	tx_blk = (struct _TX_BLK *)txq->pkt_info.tx_blk;
 
 	tk_entry = mtk_ge_request_txres(phy, tx_blk);
 	if (!tk_entry)
@@ -169,14 +171,13 @@ mtk_ge_tx_data(struct mtk_hw_phy *phy, struct mtk_hw_txq *txq)
 		tk_entry->fbuf_size, DMA_TO_DEVICE);
 
 	mt_rcu_read_lock();
-	mtk_hw_write_txd(dev, txq->sta, tk_entry, txq->tx_pkt_info);
-	ret = mtk_hw_write_txp(dev, tk_entry, txq->tx_pkt_info);
+	mtk_hw_write_txd(dev, txq->sta, tk_entry, &txq->pkt_info);
+	ret = mtk_hw_write_txp(dev, tk_entry, &txq->pkt_info);
+	mtk_hw_sdo_patch_apply(dev, tk_entry, &txq->pkt_info);
 	mt_rcu_read_unlock();
 
-	if (ret) {
-		tk_entry->rdy = true;
+	if (ret)
 		goto err_write_txp;
-	}
 
 	/*cache flush*/
 	dma_sync_single_for_device(dev->dev, tk_entry->dma_addr,
@@ -185,6 +186,7 @@ mtk_ge_tx_data(struct mtk_hw_phy *phy, struct mtk_hw_txq *txq)
 	tx_bus_info->tk_entries = tk_entry;
 	tx_bus_info->txq = txq->txq;
 	tx_bus_info->txq_trans = txq->txq_trans;
+	tx_bus_info->cache_info  = &txq->pkt_info.cache_info;
 	tx_bus_info->cnt = 1;
 
 	if (TX_BLK_TEST_FLAG(tx_blk, fTX_HDR_TRANS))
@@ -195,15 +197,16 @@ mtk_ge_tx_data(struct mtk_hw_phy *phy, struct mtk_hw_txq *txq)
 
 	ret = mtk_bus_dma_tx_data_queue(dev->bus_trans, tx_bus_info);
 	if (ret) {
-		dev_err(dev->dev, "%s():ret=%d, tx bus error, free tkid %d!\n",
+		dev_err(dev->dev, "%s(): tx bus error %d, free tkid %d!\n",
 			__func__, ret, tk_entry->sid.idx);
-		dbg_tk_entry_pkt_null_err_inc(tk_entry->tk_mgmt);
 		goto err_tx_data_queue;
 	}
 
 	return 0;
 err_tx_data_queue:
+	mtk_tk_unmap_tx_q(dev, tk_entry);
 err_write_txp:
+	tk_entry->rdy = true;
 	mtk_tk_release_entry(dev, tk_entry);
 err_no_txres:
 err_null:
@@ -237,6 +240,7 @@ mtk_ge_set_dma_tk(struct mtk_hw_phy *phy, bool enable)
 		ret = mtk_bus_init_after_fwdl(dev->bus_trans);
 		if (ret)
 			goto err_bus_init_after_fwdl;
+
 	} else {
 		mtk_bus_stop_device(dev->bus_trans);
 		mtk_bus_exit_device(dev->bus_trans);
@@ -272,16 +276,25 @@ mtk_ge_hw_reset(struct mtk_hw_dev *dev)
 }
 
 int
-mtk_ge_set_traffic(struct mtk_hw_dev *dev, bool enable)
+mtk_ge_set_traffic(struct mtk_hw_dev *dev, u32 status)
 {
-	int ret = 0;
+	enum set_traffic_ops traffic_ops;
 
-	if (enable)
-		ret = mtk_bus_start_traffic(dev->bus_trans);
-	else
-		ret = mtk_bus_stop_traffic(dev->bus_trans);
+	switch (status) {
+	case SET_TRAFFIC_STOP_RX_TRAFFIC:
+		traffic_ops = SET_TRAFFIC_OPS_STOP_RX;
+		break;
+	case SET_TRAFFIC_START_RX_TRAFFIC:
+		traffic_ops = SET_TRAFFIC_OPS_START_RX;
+		break;
+	case SET_TRAFFIC_START_TXRX_TRAFFIC:
+		traffic_ops = SET_TRAFFIC_OPS_START_TXRX;
+		break;
+	default:
+		return -EINVAL;
+	}
 
-	return ret;
+	return mtk_bus_set_traffic(dev->bus_trans, traffic_ops);
 }
 
 int
@@ -295,3 +308,145 @@ mtk_ge_get_hw_bss(struct mtk_hw_dev *dev, u8 bss_idx)
 {
 	return mtk_wsys_bss_get(dev, bss_idx);
 }
+
+static inline int
+mtk_ge_get_mcu_fw_info(struct mtk_hw_dev *dev, struct mtk_mac_mcu_info *info)
+{
+	struct mtk_mac_mcu_fw_info *fw_info = &info->fw_info;
+
+	mtk_mcu_get_fw_info(dev, fw_info->mcu_type, fw_info->fw_ver,
+			fw_info->build_date, fw_info->fw_ver_long);
+	return 0;
+}
+
+static int
+(*get_mcu_info_list[MAC_MCU_INFO_END])(struct mtk_hw_dev *dev,
+				       struct mtk_mac_mcu_info *info) = {
+	[MAC_MCU_INFO_FW]		= mtk_ge_get_mcu_fw_info,
+};
+
+static inline int
+mtk_ge_get_mcu_info(struct mtk_hw_dev *dev, void *info)
+{
+	struct mtk_mac_mcu_info *mac_mcu_info = info;
+
+	if (mac_mcu_info->type >= MAC_MCU_INFO_END)
+		return -EINVAL;
+
+	if (!get_mcu_info_list[mac_mcu_info->type])
+		return -EOPNOTSUPP;
+
+	return get_mcu_info_list[mac_mcu_info->type](dev, mac_mcu_info);
+}
+
+
+static int
+mtk_ge_get_bus_tx_data_num(struct mtk_hw_dev *dev,
+	struct mtk_mac_bus_info *mac_bus_info)
+{
+	struct mtk_bus_info bus_info = {};
+	int ret;
+
+	bus_info.type = BUS_INFO_TX_DATA_NUM;
+
+	ret = mtk_bus_get_info(dev->bus_trans, &bus_info);
+	if (ret)
+		goto end;
+
+	mac_bus_info->ring_info.ring_num = bus_info.ring_info.ring_num;
+end:
+	return ret;
+}
+
+static int
+mtk_ge_get_bus_tx_data_by_wdma_idx(struct mtk_hw_dev *dev,
+	struct mtk_mac_bus_info *mac_bus_info)
+{
+	struct mtk_bus_info bus_info = {};
+	struct mtk_bus_ring *ring;
+	struct mtk_mac_ring *mac_ring;
+	u32 ring_num, i;
+	int ret;
+
+	ring_num = mac_bus_info->ring_info.ring_num;
+	ring = kcalloc(ring_num, sizeof(struct mtk_bus_ring), GFP_KERNEL);
+	if (!ring)
+		return -ENOMEM;
+
+	bus_info.wdma_idx = mac_bus_info->wdma_idx;
+	bus_info.ring_info.ring = ring;
+	bus_info.ring_info.ring_num = ring_num;
+	bus_info.type = BUS_INFO_TX_DATA_BY_WDMA_IDX;
+
+	ret = mtk_bus_get_info(dev->bus_trans, &bus_info);
+	if (ret)
+		goto end;
+
+	mac_ring = mac_bus_info->ring_info.ring;
+
+	for (i = 0; i < bus_info.ring_info.ring_num; i++) {
+		if (i >= ring_num)
+			return -ENOMEM;
+
+		mac_ring[i].base = ring[i].base;
+		mac_ring[i].max_cnt = ring[i].max_cnt;
+		mac_ring[i].magic_cnt = ring[i].magic_cnt;
+		mac_ring[i].cidx = ring[i].cidx;
+		mac_ring[i].didx = ring[i].didx;
+		mac_ring[i].q_cnt = ring[i].q_cnt;
+	}
+
+	mac_bus_info->ring_info.ring_num = i;
+end:
+	kfree(ring);
+	return ret;
+}
+
+static int
+(*get_bus_info_list[MAC_BUS_INFO_END])(struct mtk_hw_dev *dev,
+				       struct mtk_mac_bus_info *info) = {
+	[MAC_BUS_INFO_TX_DATA_NUM]		= mtk_ge_get_bus_tx_data_num,
+	[MAC_BUS_INFO_TX_DATA_BY_WDMA_IDX]	= mtk_ge_get_bus_tx_data_by_wdma_idx,
+};
+
+static inline int
+mtk_ge_get_bus_info(struct mtk_hw_dev *dev, void *info)
+{
+	struct mtk_mac_bus_info *mac_bus_info = info;
+
+	if (mac_bus_info->type >= MAC_BUS_INFO_END)
+		return -EINVAL;
+
+	if (!get_bus_info_list[mac_bus_info->type])
+		return -EOPNOTSUPP;
+
+	return get_bus_info_list[mac_bus_info->type](dev, mac_bus_info);
+}
+
+static int
+(*get_info_list[MAC_INFO_END])(struct mtk_hw_dev *dev, void *info) = {
+	[MAC_INFO_MCU]	= mtk_ge_get_mcu_info,
+	[MAC_INFO_BUS]	= mtk_ge_get_bus_info,
+};
+
+int
+mtk_ge_get_info(struct mtk_hw_dev *dev, int info_type, void *info)
+{
+	if (info_type < 0 || info_type >= MAC_INFO_END)
+		return -EINVAL;
+
+	if (!get_info_list[info_type])
+		return -EOPNOTSUPP;
+
+	return get_info_list[info_type](dev, info);
+}
+
+int
+mtk_ge_set_info(struct mtk_hw_dev *dev, int info_type, void *info)
+{
+	if (info_type < 0 || info_type >= MAC_INFO_END)
+		return -EINVAL;
+
+	return -EOPNOTSUPP;
+}
+

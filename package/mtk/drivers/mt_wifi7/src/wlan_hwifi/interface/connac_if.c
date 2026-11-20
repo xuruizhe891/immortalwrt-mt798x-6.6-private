@@ -656,6 +656,7 @@ connac_if_add_sta(struct mtk_mac_hw *hw, struct mtk_mac_bss *mac_bss,
 	int i;
 	int ret;
 
+	hw_sta->patch_condition_map = mac_sta->patch_condition_map;
 	ret = mtk_hdev_add_sta(hw_dev, hw_bss, hw_sta, sta_type, mac_sta->mld_sta_idx);
 	if (ret) {
 		dev_err(hw_dev->dev, "%s(): Add STA failed, ret = %d\n", __func__, ret);
@@ -731,6 +732,46 @@ connac_if_remove_sta(struct mtk_mac_hw *hw, struct mtk_mac_bss *mac_bss, struct 
 }
 
 static int
+connac_if_override_update(struct sdo_override_ge *override_in,
+	struct mtk_mac_sdo_override *override_out)
+{
+	struct mtk_mac_sdo_override_entry *override_entry;
+	u8 i;
+
+	for (i = 0; i < override_in->per_cr_override_entry_cnt; i++) {
+		override_entry = &override_out->per_cr_override[i];
+		override_entry->bytes_idx = override_in->per_cr_override[i].bytes_idx;
+		override_entry->mask = override_in->per_cr_override[i].mask;
+		override_entry->value = override_in->per_cr_override[i].value;
+		override_entry->ctrl_idx = override_in->per_cr_override[i].ctrl_idx;
+		override_entry->apply_all = override_in->per_cr_override[i].apply_all;
+		override_entry->value_from_hif_txd =
+			override_in->per_cr_override[i].value_from_hif_txd;
+		override_entry->condition_map = override_in->per_cr_override[i].condition_map;
+	}
+
+	for (i = 0; i < override_in->per_sta_override_entry_cnt; i++) {
+		override_entry = &override_out->per_sta_override[i];
+		override_entry->bytes_idx = override_in->per_sta_override[i].bytes_idx;
+		override_entry->mask = override_in->per_sta_override[i].mask;
+		override_entry->value = override_in->per_sta_override[i].value;
+		override_entry->ctrl_idx = override_in->per_sta_override[i].ctrl_idx;
+		override_entry->apply_all = override_in->per_sta_override[i].apply_all;
+		override_entry->value_from_hif_txd =
+			override_in->per_sta_override[i].value_from_hif_txd;
+		override_entry->condition_map = override_in->per_sta_override[i].condition_map;
+	}
+
+	override_out->per_cr_override_entry_cnt = override_in->per_cr_override_entry_cnt;
+	override_out->per_sta_override_entry_cnt = override_in->per_sta_override_entry_cnt;
+	override_out->ctrl0_value_from_hif_txd = override_in->ctrl0_value_from_hif_txd;
+	override_out->ctrl1_value_from_hif_txd = override_in->ctrl1_value_from_hif_txd;
+	override_out->enable = 1;
+
+	return 0;
+}
+
+static int
 connac_if_start(struct mtk_mac_hw *hw)
 {
 	struct mtk_hw_phy *hw_phy = hw->priv;
@@ -746,16 +787,16 @@ connac_if_start(struct mtk_mac_hw *hw)
 	}
 
 	ret = mtk_hdev_start(hw_dev);
-
 	if (ret)
 		goto end;
+
+inf_setting:
 
 #ifdef CONFIG_HWIFI_MD_COEX_SUPPORT
 	connac_if_md_coex_register_notifier(hw_dev);
 	connac_if_md_coex_register_info(hw_dev);
 #endif
 
-inf_setting:
 	mac_cap_info->hif_txd_ver_sdo = hw_dev->hif_txd_ver_sdo;
 
 	if (test_bit(HWIFI_FLAG_RX_OFFLOAD, &hw_dev->flags))
@@ -791,12 +832,16 @@ inf_setting:
 		set_bit(MAC_MAX_BA_WSIZE_SCENE_MLO, &hw->flags);
 	}
 
+	if (test_bit(HWIFI_FLAG_SDO_OVERRIDE, &hw_dev->flags))
+		ret = connac_if_override_update(&hw_dev->chip_drv->override_info,
+			&hw->override_info);
+
 end:
 	return ret;
 }
 
 static int
-connac_if_stop(struct mtk_mac_hw *hw)
+connac_if_stop(struct mtk_mac_hw *hw, u8 stop_opt)
 {
 	struct mtk_hw_phy *hw_phy = hw->priv;
 	struct mtk_hw_dev *hw_dev = hw_phy->hw_dev;
@@ -805,12 +850,17 @@ connac_if_stop(struct mtk_mac_hw *hw)
 	if (mtk_idr_count(&hw_dev->hw_ctrl.bss_mgmt) > 0)
 		return 0;
 
-	clear_bit(HWIFI_FLAG_EFUSE_READY, &hw_dev->flags);
-
 #ifdef CONFIG_HWIFI_MD_COEX_SUPPORT
 	connac_if_md_coex_unregister_info(hw_dev);
 	connac_if_md_coex_unregister_notifier(hw_dev);
 #endif
+
+#ifdef CONFIG_HWIFI_ARCH_NEW_FWDL
+	if (stop_opt & BIT(HWIFI_SKIP_STOP_START))
+		return 0;
+#endif
+
+	clear_bit(HWIFI_FLAG_EFUSE_READY, &hw_dev->flags);
 
 	return mtk_hdev_stop(hw_dev);
 }
@@ -827,7 +877,8 @@ connac_if_tx_check_resource(struct mtk_mac_hw *hw, struct mtk_mac_txq *txq,
 		hw_txq = (struct mtk_hw_txq *)txq->drv_priv;
 
 		spin_lock(&hw_txq->hw_txq_lock);
-		hw_txq->tx_pkt_info = (void *)&resource_type;
+		hw_txq->pkt_info.tx_blk = (void *)&resource_type;
+		hw_txq->pkt_info.cache_info.patch_bitmap = 0;
 		ret = mtk_hdev_tx_check_resource(hw_phy, hw_txq);
 		spin_unlock(&hw_txq->hw_txq_lock);
 	}
@@ -881,7 +932,8 @@ connac_if_tx_queue(struct mtk_mac_hw *hw, struct mtk_mac_txq *txq,
 	}
 
 	spin_lock(&hw_txq->hw_txq_lock);
-	hw_txq->tx_pkt_info = (void *)tx_blk;
+	hw_txq->pkt_info.tx_blk = (void *)tx_blk;
+	hw_txq->pkt_info.cache_info.patch_bitmap = 0;
 
 	ret = mtk_hdev_tx_data(hw_phy, hw_txq);
 
@@ -988,7 +1040,10 @@ connac_if_ser_handler(struct mtk_mac_hw *hw, u32 action, u32 status)
 		 */
 		return 0;
 	case SER_ACTION_HW_RESET:
-		return mtk_hdev_hw_reset(hw_dev);
+		set_bit(HWIFI_STATE_RESET, &hw_dev->state);
+		ret = mtk_hdev_hw_reset(hw_dev);
+		clear_bit(HWIFI_STATE_RESET, &hw_dev->state);
+		return ret;
 	case SER_ACTION_L1_START_END:
 		if (enable)
 			set_bit(HWIFI_STATE_RESET, &hw_dev->state);
@@ -999,7 +1054,7 @@ connac_if_ser_handler(struct mtk_mac_hw *hw, u32 action, u32 status)
 			__func__, action, hw_dev->state);
 		return 0;
 	case SER_ACTION_SET_TRAFFIC:
-		return mtk_hdev_set_traffic(hw_dev, enable);
+		return mtk_hdev_set_traffic(hw_dev, status);
 	default:
 		dev_err(hw_dev->dev, "%s(): action = %u not supported\n",
 			__func__, action);
@@ -1076,14 +1131,22 @@ connac_if_get_inf_num(struct mtk_mac_hw *hw)
 	return mtk_idr_count(&hw_dev->hw_ctrl.bss_mgmt);
 }
 
-void
-connac_if_get_fw_info(struct mtk_mac_hw *hw, int mcu_type, char *fw_ver, char *build_date,
-			char *fw_ver_long)
+static int
+connac_if_get_info(struct mtk_mac_hw *hw, enum mtk_mac_info info_type, void *info)
 {
 	struct mtk_hw_phy *hw_phy = hw->priv;
 	struct mtk_hw_dev *hw_dev = hw_phy->hw_dev;
 
-	mtk_hdev_get_fw_info(hw_dev, mcu_type, fw_ver, build_date, fw_ver_long);
+	return mtk_hdev_get_info(hw_dev, info_type, info);
+}
+
+static int
+connac_if_set_info(struct mtk_mac_hw *hw, enum mtk_mac_info info_type, void *info)
+{
+	struct mtk_hw_phy *hw_phy = hw->priv;
+	struct mtk_hw_dev *hw_dev = hw_phy->hw_dev;
+
+	return mtk_hdev_set_info(hw_dev, info_type, info);
 }
 
 void
@@ -1118,6 +1181,37 @@ connac_if_get_mld_id(struct mtk_mac_hw *hw, struct mtk_mac_sta *mac_sta)
 	mac_sta->mld_secondary_idx = sec_id;
 
 	return ret;
+}
+
+static int
+connac_if_set_sta_patch_condition(struct mtk_mac_hw *hw,
+	struct mtk_mac_sta *mac_sta)
+{
+	struct mtk_hw_phy *hw_phy = hw->priv;
+	struct mtk_hw_dev *hw_dev = hw_phy->hw_dev;
+	struct mtk_hw_sta *hw_sta = (struct mtk_hw_sta *) mac_sta->drv_priv;
+
+	if (!hw_sta)
+		return -EINVAL;
+
+	hw_sta->patch_condition_map = mac_sta->patch_condition_map;
+
+	return mtk_hdev_set_sta_patch_condition(hw_dev, hw_sta);
+}
+
+static int
+connac_if_get_sta_override(struct mtk_mac_hw *hw,
+	struct mtk_mac_sta *mac_sta, struct mtk_mac_sdo_sta_override *sta_override)
+{
+	struct mtk_hw_phy *hw_phy = hw->priv;
+	struct mtk_hw_dev *hw_dev = hw_phy->hw_dev;
+	struct mtk_hw_sta *hw_sta = (struct mtk_hw_sta *) mac_sta->drv_priv;
+
+	if (!hw_sta)
+		return -EINVAL;
+
+	return mtk_hdev_get_sta_override(hw_dev, hw_sta,
+		(struct sdo_override_specific *)sta_override);
 }
 
 bool
@@ -1167,6 +1261,39 @@ connac_if_set_particular_to_host(struct mtk_mac_hw *hw, bool enable)
 	struct mtk_bus_trans *trans = hw_dev->bus_trans;
 
 	return mtk_bus_set_particular_to_host(trans, enable);
+}
+
+static int
+connac_if_get_tx_sw_token_nums(struct mtk_mac_hw *hw, u16 *max_tk, u8 array_size)
+{
+	struct mtk_hw_phy *hw_phy = hw->priv;
+	struct mtk_hw_dev *hw_dev = hw_phy->hw_dev;
+	struct mtk_hw_ctrl *hw_ctrl = &hw_dev->hw_ctrl;
+	struct mtk_hw_phy_mgmt *phy_mgmt = &hw_ctrl->phy_mgmt;
+	struct mtk_hw_phy *phy;
+	struct mtk_tk_res_ctl *res_ctl;
+	int i;
+
+	for (i = 0; i < MAX_BAND_NUM; i++) {
+		if (i >= array_size)
+			return -EINVAL;
+
+		phy = phy_mgmt->phys[i];
+		if (phy) {
+			res_ctl = phy->tk_res_ctl;
+			max_tk[i] = res_ctl->max_nums;
+		}
+	}
+	return 0;
+}
+
+static void
+connac_if_get_tx_sw_used_token_by_band(struct mtk_mac_hw *hw, u16 *used_tk)
+{
+	struct mtk_hw_phy *hw_phy = hw->priv;
+	struct mtk_tk_res_ctl *res_ctl = hw_phy->tk_res_ctl;
+
+	*used_tk = atomic_read(&res_ctl->used);
 }
 
 static int
@@ -1232,6 +1359,18 @@ err:
 	return ret;
 }
 
+#ifdef CONFIG_MULDF_HELPER
+static int connac_if_get_offload_status(struct mtk_mac_hw *hw, u32 host_stat[], u8 host_stat_num,
+	u32 eth_stat[], u8 eth_stat_num)
+{
+	struct mtk_hw_phy *hw_phy = hw->priv;
+	struct mtk_hw_dev *hw_dev = hw_phy->hw_dev;
+	struct mtk_bus_trans *trans = hw_dev->bus_trans;
+
+	return mtk_bus_get_offload_status(trans, host_stat, host_stat_num, eth_stat, eth_stat_num);
+}
+#endif
+
 static int connac_if_get_rro_sp_page_num(struct mtk_mac_hw *hw, u32 *page_num)
 {
 	struct mtk_hw_phy *hw_phy = hw->priv;
@@ -1293,9 +1432,12 @@ struct mtk_mac_hw_ops hw_ops = {
 	.set_max_uwtbl_sta_num = connac_if_set_max_uwtbl_sta_num,
 	.get_inf_num = connac_if_get_inf_num,
 	.get_mac_hw = connac_if_get_mac_hw,
-	.get_fw_info = connac_if_get_fw_info,
+	.get_info = connac_if_get_info,
+	.set_info = connac_if_set_info,
 	.set_fw_mode = connac_if_set_fw_mode,
 	.get_mld_id = connac_if_get_mld_id,
+	.set_sta_patch_condition = connac_if_set_sta_patch_condition,
+	.get_sta_override = connac_if_get_sta_override,
 	.init_rro_addr_elem_by_seid = connac_if_init_rro_addr_elem_by_seid,
 	.set_pao_sta_info = connac_if_set_pao_sta_info,
 	.set_pn_check = connac_if_set_pn_check,
@@ -1305,14 +1447,13 @@ struct mtk_mac_hw_ops hw_ops = {
 	.get_free_sta_pool_num = connac_if_get_free_sta_pool_num,
 	.get_wtbl_idrm_range_num = connac_if_get_wtbl_idrm_range_num,
 	.change_setup_link_sta = connac_if_change_setup_link_sta,
+#ifdef CONFIG_MULDF_HELPER
+	.get_offload_status = connac_if_get_offload_status,
+#endif
+	.get_tx_sw_token_nums_all_band = connac_if_get_tx_sw_token_nums,
+	.get_tx_sw_used_token_by_band = connac_if_get_tx_sw_used_token_by_band,
 	.get_rro_sp_page_num = connac_if_get_rro_sp_page_num,
 };
-
-static int
-connac_if_chip_reset(unsigned int chip_id)
-{
-	return mtk_mac_chip_reset(chip_id);
-}
 
 static struct mtk_hw_phy *
 connac_if_alloc_phy(struct mtk_hw_dev *hw_dev)
@@ -1552,6 +1693,20 @@ connac_if_ba_trig_event(struct mtk_hw_dev *dev, u16 wcid, u8 tid)
 	return -EOPNOTSUPP;
 }
 
+#ifdef CONFIG_HWIFI_ARCH_NEW_FWDL
+static int
+connac_if_auto_fwdl(struct mtk_hw_dev *dev)
+{
+	struct mtk_mac_hw *hw = dev->if_dev;
+	struct mtk_chip_drv *chip_drv = dev->chip_drv;
+
+	hw->cap_info.opt_type = chip_drv->chip_opt;
+	if (hw->sw_ops && hw->sw_ops->auto_fwdl)
+		return hw->sw_ops->auto_fwdl(hw);
+	return -EOPNOTSUPP;
+}
+#endif
+
 static struct mtk_interface connac_if = {
 	.type = MTK_INTERFACE_CONNAC,
 	.ops = {
@@ -1568,7 +1723,9 @@ static struct mtk_interface connac_if = {
 		.rx_ser_event = connac_if_rx_ser_event,
 		.dequeue_by_tk_free = connac_if_dequeue_by_tk_free,
 		.ba_trig_event = connac_if_ba_trig_event,
-		.chip_reset = connac_if_chip_reset,
+#ifdef CONFIG_HWIFI_ARCH_NEW_FWDL
+		.auto_fwdl = connac_if_auto_fwdl,
+#endif
 	},
 };
 

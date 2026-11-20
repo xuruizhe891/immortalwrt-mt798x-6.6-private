@@ -35,6 +35,7 @@
 #include <linux/version.h>
 #include <linux/types.h>
 #include "utility.h"
+#include "bus_info.h"
 
 #define SKB_HEADROOM_RSV	192 /* max radiotap length 128 => 192 for EHT TLV*/
 #define DESC_TX_MAX		2
@@ -155,6 +156,14 @@ enum rxdmad_drop {
 	RXDMAD_INCMD_REASON_DROP = 2,
 };
 
+enum set_traffic_ops {
+	SET_TRAFFIC_OPS_STOP_RX		= 0,
+	SET_TRAFFIC_OPS_START_RX	= 1,
+	SET_TRAFFIC_OPS_STOP_TX		= 2,
+	SET_TRAFFIC_OPS_START_TX	= 3,
+	SET_TRAFFIC_OPS_STOP_TXRX	= 4,
+	SET_TRAFFIC_OPS_START_TXRX	= 5,
+};
 
 struct mtk_bus_data {
 	u32 value;
@@ -179,6 +188,7 @@ struct mtk_bus_tx_info {
 	struct mtk_tk_entry *tk_entries;
 	void *txq;
 	void *txq_trans;
+	void *cache_info;
 	u8 cnt;
 	unsigned long flags;
 };
@@ -256,8 +266,7 @@ struct mtk_bus_dma_ops {
 	void (*tx_free)(void *trans, struct sk_buff *skb);
 	int (*start)(void *trans);
 	void (*stop)(void *trans);
-	int (*start_traffic)(void *trans);
-	int (*stop_traffic)(void *trans);
+	int (*set_traffic)(void *trans, enum set_traffic_ops traffic_ops);
 	int (*get_txq)(void *trans, u8 band_idx, u8 tid,
 		       void **txq, void **txq_trans);
 	int (*add_hw_rx)(void *trans, struct mtk_bus_rx_info *rx_info);
@@ -281,6 +290,12 @@ struct mtk_bus_dma_ops {
 	int (*set_pn_check)(void *hw, u32 se_id, bool enable);
 	int (*set_particular_to_host)(void *hw, bool enable);
 	int (*get_tx_token_num)(void *trans, u16 tx_token_num[], u8 max_src_num);
+	int (*get_info)(void *trans, struct mtk_bus_info *bus_info);
+	int (*set_info)(void *trans, struct mtk_bus_info *bus_info);
+#ifdef CONFIG_MULDF_HELPER
+	int (*get_offload_status)(void *trans, u32 host_stat[], u8 host_stat_num,
+		u32 tdma_stat[], u8 tdma_stat_num);
+#endif
 	int (*get_rro_sp_page_num)(void *trans, u32 *page_num);
 };
 
@@ -297,6 +312,8 @@ enum {
 struct mtk_bus_dbg {
 	u32 tx_cnt;
 	u32 tx_err_cnt;
+	u32 tx_full_cnt;
+	u32 tx_pkt_null_err_cnt;
 	u32 rx_cnt;
 	u32 rx_err_cnt;
 	u32 free_notify_cnt;
@@ -470,6 +487,18 @@ static inline void
 dbg_bus_tx_err_inc(struct mtk_bus_trans *trans)
 {
 	trans->bus_dbg.tx_err_cnt++;
+}
+
+static inline void
+dbg_bus_tx_full_inc(struct mtk_bus_trans *trans)
+{
+	trans->bus_dbg.tx_full_cnt++;
+}
+
+static inline void
+dbg_bus_tx_pkt_null_err_inc(struct mtk_bus_trans *trans)
+{
+	trans->bus_dbg.tx_pkt_null_err_cnt++;
 }
 
 static inline void
@@ -802,18 +831,10 @@ mtk_bus_dma_stop(struct mtk_bus_trans *trans)
 }
 
 static inline int
-mtk_bus_dma_start_traffic(struct mtk_bus_trans *trans)
+mtk_bus_dma_set_traffic(struct mtk_bus_trans *trans, enum set_traffic_ops traffic_ops)
 {
-	if (trans->dma_ops->start_traffic)
-		return trans->dma_ops->start_traffic(trans);
-	return -EOPNOTSUPP;
-}
-
-static inline int
-mtk_bus_dma_stop_traffic(struct mtk_bus_trans *trans)
-{
-	if (trans->dma_ops->stop_traffic)
-		return trans->dma_ops->stop_traffic(trans);
+	if (trans->dma_ops->set_traffic)
+		return trans->dma_ops->set_traffic(trans, traffic_ops);
 	return -EOPNOTSUPP;
 }
 
@@ -993,6 +1014,38 @@ mtk_bus_dma_get_tx_token_num(struct mtk_bus_trans *trans, u16 tx_token_num[], u8
 }
 
 static inline int
+mtk_bus_dma_get_info(struct mtk_bus_trans *trans, struct mtk_bus_info *bus_info)
+{
+	if (trans->dma_ops->get_info)
+		return trans->dma_ops->get_info(trans, bus_info);
+	return -EOPNOTSUPP;
+}
+
+static inline int
+mtk_bus_dma_set_info(struct mtk_bus_trans *trans, struct mtk_bus_info *bus_info)
+{
+	if (trans->dma_ops->set_info)
+		return trans->dma_ops->set_info(trans, bus_info);
+	return -EOPNOTSUPP;
+}
+
+#ifdef CONFIG_MULDF_HELPER
+static inline int
+mtk_bus_dma_get_offload_status(struct mtk_bus_trans *trans, u32 host_stat[], u8 host_stat_num,
+	u32 eth_stat[], u8 eth_stat_num)
+{
+	if (trans->dma_ops->get_offload_status)
+		return trans->dma_ops->get_offload_status(trans, host_stat, host_stat_num,
+			eth_stat, eth_stat_num);
+	return -EOPNOTSUPP;
+}
+
+int
+mtk_bus_get_offload_status(struct mtk_bus_trans *trans, u32 host_stat[], u8 host_stat_num,
+	u32 eth_stat[], u8 eth_stat_num);
+#endif
+
+static inline int
 mtk_bus_dma_get_rro_sp_page_num(struct mtk_bus_trans *trans, u32 *page_num)
 {
 	if (trans->dma_ops->get_rro_sp_page_num)
@@ -1035,10 +1088,7 @@ void
 mtk_bus_stop_device(struct mtk_bus_trans *trans);
 
 int
-mtk_bus_start_traffic(struct mtk_bus_trans *trans);
-
-int
-mtk_bus_stop_traffic(struct mtk_bus_trans *trans);
+mtk_bus_set_traffic(struct mtk_bus_trans *trans, enum set_traffic_ops traffic_ops);
 
 int
 mtk_bus_get_txq(struct mtk_bus_trans *trans, u8 band_idx, u8 tid,
@@ -1049,6 +1099,12 @@ mtk_bus_tx_kick(struct mtk_bus_trans *trans);
 
 int
 mtk_bus_queues_read(struct seq_file *s, void *data);
+
+int
+mtk_bus_get_info(struct mtk_bus_trans *trans, struct mtk_bus_info *bus_info);
+
+int
+mtk_bus_set_info(struct mtk_bus_trans *trans, struct mtk_bus_info *bus_info);
 
 #define mtk_bus_get_device mtk_bus_dma_get_device
 #endif

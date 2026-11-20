@@ -43,6 +43,7 @@ mtk_trinfo_debugfs(struct seq_file *s, void *data)
 	struct mtk_tk_dbg *tk_dbg_bmc = &dev->hw_ctrl.tk_mgmt[TK_MGMT_BMC].tk_dbg;
 	struct mtk_rx_tk_dbg *rx_tk_dbg = &dev->hw_ctrl.rx_tk_mgmt.rx_tk_dbg;
 	struct mtk_bus_dbg *bus_dbg = &trans->bus_dbg;
+	u8 bus_idx = 0;
 
 	seq_puts(s, "===================tx token counter==============\n");
 	seq_printf(s, "request_cnt: %u\n", tk_dbg->request_cnt);
@@ -52,7 +53,6 @@ mtk_trinfo_debugfs(struct seq_file *s, void *data)
 	seq_printf(s, "release_err_cnt: %u\n", tk_dbg->release_err_cnt);
 	seq_printf(s, "free_tkid_err_cnt: %u\n", tk_dbg->free_tkid_err_cnt);
 	seq_printf(s, "free_tkid_oor_cnt: %u\n", tk_dbg->free_tkid_oor_cnt);
-	seq_printf(s, "tk_entry_pkt_null: %u\n", tk_dbg->tk_entry_pkt_null);
 
 	seq_puts(s, "===================rx token counter==============\n");
 	seq_printf(s, "request_cnt: %u\n", rx_tk_dbg->request_cnt);
@@ -70,12 +70,13 @@ mtk_trinfo_debugfs(struct seq_file *s, void *data)
 	seq_printf(s, "release_err_cnt: %u\n", tk_dbg_bmc->release_err_cnt);
 	seq_printf(s, "free_tkid_err_cnt: %u\n", tk_dbg_bmc->free_tkid_err_cnt);
 	seq_printf(s, "free_tkid_oor_cnt: %u\n", tk_dbg_bmc->free_tkid_oor_cnt);
-	seq_printf(s, "tk_entry_pkt_null: %u\n", tk_dbg_bmc->tk_entry_pkt_null);
 
 dump_bus:
-	seq_puts(s, "===================bus0 counter==============\n");
+	seq_printf(s, "===================bus%u counter==============\n", bus_idx);
 	seq_printf(s, "tx_cnt: %u\n", bus_dbg->tx_cnt);
 	seq_printf(s, "tx_err_cnt: %u\n", bus_dbg->tx_err_cnt);
+	seq_printf(s, "tx_full_cnt: %u\n", bus_dbg->tx_full_cnt);
+	seq_printf(s, "tx_pkt_null_err_cnt: %u\n", bus_dbg->tx_pkt_null_err_cnt);
 	seq_printf(s, "rx_cnt: %u\n", bus_dbg->rx_cnt);
 	seq_printf(s, "rx_err_cnt: %u\n", bus_dbg->rx_err_cnt);
 	seq_printf(s, "free_notify_cnt: %u\n", bus_dbg->free_notify_cnt);
@@ -88,7 +89,7 @@ dump_bus:
 	seq_printf(s, "rx_pn_check_drop_cnt: %u\n", bus_dbg->rx_pn_check_drop_cnt);
 	seq_printf(s, "rx_incmd_reason_drop_cnt: %u\n", bus_dbg->rx_incmd_reason_drop_cnt);
 #ifdef CONFIG_HWIFI_RX_PROCESS_WORKQUEUE
-	seq_puts(s, "=================bus0 rx process counter============\n");
+	seq_printf(s, "=================bus%u rx process counter============\n", bus_idx);
 	seq_printf(s, "kfifo full drop cnts: %u\n", bus_dbg->kfifo_full_drop_by_hwifi_cnt);
 	seq_printf(s, "hit kfifo buffer full cnts: %u\n", bus_dbg->kfifo_full_cnt);
 #endif /* CONFIG_HWIFI_RX_PROCESS_WORKQUEUE */
@@ -98,27 +99,8 @@ dump_bus:
 		return 0;
 
 	bus_dbg = &trans->bus_dbg;
-	seq_puts(s, "===================bus1 counter==============\n");
-	seq_printf(s, "tx_cnt: %u\n", bus_dbg->tx_cnt);
-	seq_printf(s, "tx_err_cnt: %u\n", bus_dbg->tx_err_cnt);
-	seq_printf(s, "rx_cnt: %u\n", bus_dbg->rx_cnt);
-	seq_printf(s, "rx_err_cnt: %u\n", bus_dbg->rx_err_cnt);
-	seq_printf(s, "free_notify_cnt: %u\n", bus_dbg->free_notify_cnt);
-	seq_printf(s, "free_notify_err_cnt: %u\n", bus_dbg->free_notify_err_cnt);
-	seq_printf(s, "txs_cnt: %u\n", bus_dbg->txs_cnt);
-	seq_printf(s, "txs_err_cnt: %u\n", bus_dbg->txs_err_cnt);
-	seq_printf(s, "sdo_event_cnt: %u\n", bus_dbg->sdo_event_cnt);
-	seq_printf(s, "sdo_event_err_cnt: %u\n", bus_dbg->sdo_event_err_cnt);
-	seq_printf(s, "rx_leagcy_drop_cnt: %u\n", bus_dbg->rx_leagcy_drop_cnt);
-	seq_printf(s, "rx_pn_check_drop_cnt: %u\n", bus_dbg->rx_pn_check_drop_cnt);
-	seq_printf(s, "rx_incmd_reason_drop_cnt: %u\n", bus_dbg->rx_incmd_reason_drop_cnt);
-#ifdef CONFIG_HWIFI_RX_PROCESS_WORKQUEUE
-	seq_puts(s, "=================bus1 rx process counter============\n");
-	seq_printf(s, "kfifo full drop cnts: %u\n", bus_dbg->kfifo_full_drop_by_hwifi_cnt);
-	seq_printf(s, "hit kfifo buffer full cnts: %u\n", bus_dbg->kfifo_full_cnt);
-#endif /* CONFIG_HWIFI_RX_PROCESS_WORKQUEUE */
-
-	return 0;
+	bus_idx++;
+	goto dump_bus;
 }
 
 int

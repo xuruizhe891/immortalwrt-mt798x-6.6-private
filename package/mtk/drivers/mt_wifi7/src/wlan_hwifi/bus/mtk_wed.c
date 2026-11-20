@@ -33,6 +33,7 @@
 #include <warp.h>
 #include "mtk_wed.h"
 #include "mtk_rro.h"
+#include "hw_ops.h"
 
 #ifndef WARP_VERSION_CODE
 #define WARP_VERSION_CODE		0x0000
@@ -304,7 +305,7 @@ wed_warp_rx_data_cfg(struct pci_trans *ptrans)
 
 static void
 wed_warp_rx_data_wed_cfg(struct wifi_hw *wed_hw,
-		struct pci_trans *ptrans, bool copy_mode)
+		struct pci_trans *ptrans, bool copy_mode, bool csrn_extend)
 {
 	u32 i;
 
@@ -320,6 +321,9 @@ wed_warp_rx_data_wed_cfg(struct wifi_hw *wed_hw,
 				set_bit(RQ_FLAG_RX_DATA_COPY, &rxq->rq_flags);
 				set_bit(RQ_FLAG_RX_DATA_TKID, &rxq->rq_flags);
 			}
+
+			if (csrn_extend)
+				set_bit(RQ_FLAG_RX_CSRN_EXTEND, &rxq->rq_flags);
 		}
 	}
 }
@@ -778,6 +782,9 @@ wed_pci_cap_get(struct pci_trans *ptrans, struct mtk_hw_dev *hw_dev,
 	hw->coherent_dma_addr_size = p->coherent_dma_addr_size;
 	hw->non_coherent_dma_addr_size = p->non_coherent_dma_addr_size;
 	hw->msi_enable = hw_dev->irq_type == PCI_IRQ_MSI ? true : false;
+	if (hw->msi_enable)
+		hw->irq = ptrans->vec_data[0].irq;
+
 	/* others */
 	hw->p_int_mask = &ptrans->int_mask_map[0].int_ena_mask;
 	hw->int_sta = ptrans->int_mask_map[0].int_sts_addr;
@@ -842,6 +849,7 @@ wed_set_device(struct wifi_hw *wed_hw, void *hw)
 	struct pci_trans *ptrans = to_pci_trans(hw);
 	u8 ver = wed_trans->wed_ver;
 	u8 sub_ver = wed_trans->wed_sub_ver;
+	bool copy_mode, csrn_extend;
 
 	switch (ver) {
 	case 1:
@@ -859,8 +867,15 @@ wed_set_device(struct wifi_hw *wed_hw, void *hw)
 	case 3:
 		if (sub_ver == 0)
 			wed_warp_rx_data_cfg(ptrans);
-		else if (sub_ver == 1)
-			wed_warp_rx_data_wed_cfg(wed_hw, ptrans, true);
+		else if (sub_ver == 1) {
+			copy_mode = true;
+			csrn_extend = false;
+			wed_warp_rx_data_wed_cfg(wed_hw, ptrans, copy_mode, csrn_extend);
+		} else if (sub_ver == 2) {
+			copy_mode = false;
+			csrn_extend = true;
+			wed_warp_rx_data_wed_cfg(wed_hw, ptrans, copy_mode, csrn_extend);
+		}
 
 		wed_hw->max_wcid_nums = 1024;
 		set_bit(PCI_FLAG_WHNAT_TX, &ptrans->flags);
@@ -1100,14 +1115,21 @@ wed_request_tx(void *hw, void *txq)
 static int
 wed_tx_data_queue(void *hw, struct mtk_bus_tx_info *tx_info)
 {
-	int ret = 0;
 	struct wed_trans *trans = to_wed_trans(tx_info->txq_trans);
+	struct mtk_hw_dev *dev = to_hw_dev(trans);
+	struct sdo_cache_indicator *cache_info = (struct sdo_cache_indicator *)tx_info->cache_info;
+	int ret = 0;
 
-	if (trans->enable && test_bit(BUS_TX_DATA, &tx_info->flags))
+	if (trans->enable && test_bit(BUS_TX_DATA, &tx_info->flags) && cache_info) {
+		mtk_hw_sdo_insert_cache(dev, tx_info->tk_entries,
+			cache_info->patch_bitmap, cache_info->hash);
 		ret = warp_wlan_tx((void *)trans, (u8 *)tx_info);
+	}
 
 	if (!ret)
 		ret = trans->dma_ops->tx_data_queue(hw, tx_info);
+	else
+		dbg_bus_tx_pkt_null_err_inc(to_bus_trans(trans));
 
 	return ret;
 }
@@ -1161,13 +1183,17 @@ static int
 wed_start(void *hw)
 {
 	struct wed_trans *trans = to_wed_trans(hw);
-
+	struct mtk_hw_dev *dev = to_hw_dev(trans);
 
 	if (trans->enable) {
 		if (trans->wed_ver == 1)
 			wed_v1_compatible_mode_config(to_bus_trans(hw), trans->wifi_hw);
 		warp_ring_init(hw);
-		warp_dma_handler(hw, WARP_DMA_TXRX);
+
+		if (!test_bit(HWIFI_STATE_RESET, &dev->state))
+			warp_dma_handler(hw, WARP_DMA_TXRX);
+		else
+			warp_dma_handler(hw, WARP_DMA_RX);
 	}
 
 	if (trans->dma_ops->start)
@@ -1200,24 +1226,26 @@ wed_stop(void *hw)
 }
 
 static int
-wed_start_traffic(void *hw)
+wed_set_traffic(void *hw, enum set_traffic_ops traffic_ops)
 {
 	struct wed_trans *trans = to_wed_trans(hw);
 
-	if (trans->enable)
-		warp_reset_handler(hw, WIFI_ETH_ERR_START_WED_RX_TRAFFIC);
+	if (trans->enable) {
+		switch (traffic_ops) {
+		case SET_TRAFFIC_OPS_STOP_RX:
+			return warp_reset_handler(hw, WIFI_ETH_ERR_STOP_WED_RX_TRAFFIC);
+		case SET_TRAFFIC_OPS_START_RX:
+			return warp_reset_handler(hw, WIFI_ETH_ERR_START_WED_RX_TRAFFIC);
+		case SET_TRAFFIC_OPS_START_TXRX:
+			warp_dma_handler(hw, WARP_DMA_TXRX);
+			return 0;
+		default:
+			return -EINVAL;
+		}
+	}
 
-	return 0;
-}
-
-static int
-wed_stop_traffic(void *hw)
-{
-	struct wed_trans *trans = to_wed_trans(hw);
-
-	if (trans->enable)
-		return warp_reset_handler(hw, WIFI_ETH_ERR_STOP_WED_RX_TRAFFIC);
-
+	if (trans->dma_ops->set_traffic)
+		return trans->dma_ops->set_traffic(hw, traffic_ops);
 	return 0;
 }
 
@@ -1240,6 +1268,77 @@ wed_add_hw_rx(void *hw, struct mtk_bus_rx_info *rx_info)
 	if (trans && trans->enable)
 		warp_wlan_rx(hw, (void *)rx_info);
 	return 0;
+}
+
+static int
+wed_get_tx_data_by_wdma_idx(struct wed_trans *trans, struct mtk_bus_info *bus_info)
+{
+	struct warp_info warp_info = {};
+	struct warp_ring_ *ring;
+	struct mtk_bus_ring *bus_ring;
+	u32 wed_idx, ring_num, i;
+	int ret;
+
+	wed_idx = warp_get_wed_idx(trans);
+	if (wed_idx != bus_info->wdma_idx)
+		return BUS_NEXT;
+
+	ring_num = bus_info->ring_info.ring_num;
+	ring = kcalloc(ring_num, sizeof(struct warp_ring_), GFP_KERNEL);
+	if (!ring)
+		return -ENOMEM;
+
+	warp_info.ring_info.ring = ring;
+	warp_info.ring_info.ring_num = ring_num;
+	warp_info.type = WARP_INFO_WED_TX_DATA;
+
+	ret = warp_get_info(trans, &warp_info);
+	if (ret)
+		goto end;
+
+	bus_ring = bus_info->ring_info.ring;
+	ring_num = warp_info.ring_info.ring_num;
+
+	for (i = 0; i < ring_num; i++) {
+		bus_ring[i].base = ring[i].base;
+		bus_ring[i].max_cnt = ring[i].max_cnt;
+		bus_ring[i].magic_cnt = ring[i].magic_cnt;
+		bus_ring[i].cidx = ring[i].cidx;
+		bus_ring[i].didx = ring[i].didx;
+		bus_ring[i].q_cnt = ring[i].q_cnt;
+	}
+
+	bus_info->ring_info.ring_num = i;
+end:
+	kfree(ring);
+	return ret ? ret : BUS_CMPLT;
+}
+
+static int
+wed_get_info(void *hw, struct mtk_bus_info *bus_info)
+{
+	struct wed_trans *trans = to_wed_trans(hw);
+
+	if (!trans->enable)
+		goto end;
+
+	switch (bus_info->type) {
+	case BUS_INFO_TX_DATA_BY_WDMA_IDX:
+		return wed_get_tx_data_by_wdma_idx(trans, bus_info);
+	default:
+		goto end;
+	}
+
+end:
+	return trans->dma_ops->get_info(trans, bus_info);
+}
+
+static int
+wed_set_info(void *hw, struct mtk_bus_info *bus_info)
+{
+	struct wed_trans *trans = to_wed_trans(hw);
+
+	return trans->dma_ops->set_info(trans, bus_info);
 }
 
 /*dbugfs*/
@@ -1357,6 +1456,19 @@ wed_get_tx_token_num(void *hw, u16 tx_token_num[], u8 max_src_num)
 	return 0;
 }
 
+#ifdef CONFIG_MULDF_HELPER
+static int wed_get_ring_status(void *hw, u32 host_stat[], u8 host_stat_num,
+	u32 wdma_stat[], u8 wdma_stat_num)
+{
+	struct wed_trans *trans = to_wed_trans(hw);
+
+	if (trans->enable)
+		warp_get_ring_status(hw, host_stat, host_stat_num, wdma_stat, wdma_stat_num);
+
+	return 0;
+}
+#endif
+
 static struct mtk_bus_dma_ops wed_dma_ops = {
 	.alloc_resource = wed_alloc_resource,
 	.free_resource = wed_free_resource,
@@ -1373,8 +1485,7 @@ static struct mtk_bus_dma_ops wed_dma_ops = {
 	.tx_free = wed_tx_free,
 	.start = wed_start,
 	.stop = wed_stop,
-	.start_traffic = wed_start_traffic,
-	.stop_traffic = wed_stop_traffic,
+	.set_traffic = wed_set_traffic,
 	.get_txq = wed_get_txq,
 	.queues_read = wed_queues_read,
 	.add_hw_rx = wed_add_hw_rx,
@@ -1390,6 +1501,11 @@ static struct mtk_bus_dma_ops wed_dma_ops = {
 	.set_particular_to_host = wed_set_particular_to_host,
 	.get_device = wed_get_device,
 	.get_tx_token_num = wed_get_tx_token_num,
+	.get_info = wed_get_info,
+	.set_info = wed_set_info,
+#ifdef CONFIG_MULDF_HELPER
+	.get_offload_status = wed_get_ring_status,
+#endif
 };
 
 static int

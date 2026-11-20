@@ -266,6 +266,11 @@ enum {
 #define WF_SDO_EVENT_MLD_ID_MASK 0x3fff // 13- 0
 #define WF_SDO_EVENT_MLD_ID_SHIFT 0
 
+/* TX FREE DONE EVENT definition */
+/* DW4 (TX FREE DONE EVENT V7) */
+#define WF_TX_FREE_DONE_EVENT_V7_DROP_REASON_MASK 0x0000001f // 4- 0
+#define WF_TX_FREE_DONE_EVENT_V7_DROP_REASON_SHIFT 0
+
 struct bmac_tx_free_v0 {
 	__le32 dw0;
 	__le32 dw1;
@@ -386,6 +391,13 @@ int bmac_write_txd(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 	struct mtk_tk_entry *tk_entry, void *tx_pkt_info);
 int bmac_write_txp(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 				void *tx_pkt_info);
+
+int
+bmac_sdo_patch_apply(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
+				void *tx_pkt_info);
+int
+bmac_sdo_insert_cache(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
+				u32 patch_bitmap, u64 hash);
 
 void
 bmac_tx_free_notify(struct mtk_bus_trans *trans,

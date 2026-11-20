@@ -55,6 +55,7 @@ enum warp_ver_subver {
 	WARP_V2_3,
 	WARP_V3_0,
 	WARP_V3_1,
+	WARP_V3_2,
 };
 
 enum src {
@@ -121,6 +122,7 @@ struct wed_hif_txd_info wed_hif_txd_info_list[] = {
 	{ WARP_V2_3, 2, 3, HIF_TXD_V0_1 },
 	{ WARP_V3_0, 3, 0, HIF_TXD_V2_1 },
 	{ WARP_V3_1, 3, 1, HIF_TXD_V2_1 },
+	{ WARP_V3_2, 3, 2, HIF_TXD_V2_1 },
 };
 
 #endif

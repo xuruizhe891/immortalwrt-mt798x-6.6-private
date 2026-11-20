@@ -34,6 +34,7 @@
 #include "main.h"
 #include <os/hwifi_mac.h>
 #include <wlan_tr.h>
+#include "hw_ops.h"
 
 static void tx_bytes_calculate(struct mtk_tk_entry *tk_entry,
 							struct _TX_BLK *tx_blk)
@@ -304,20 +305,24 @@ bmac_tx_free_notify_v7(struct mtk_bus_trans *trans, void *free_ptr)
 			} else {
 				stat = GET_FIELD(WF_TX_FREE_DONE_EVENT_STAT,
 						le32_to_cpu(free->token[dw_idx]));
-				if (stat <= 0x1) {
-					tx_sts.wcid = wcid;
-					tx_sts.qid = qid;
-					tx_sts.stat = stat;
-					tx_sts.cnt = GET_FIELD(WF_TX_FREE_DONE_EVENT_TX_COUNT,
-							le32_to_cpu(free->token[dw_idx]));
-					tx_sts.air_latency =
-						GET_FIELD(WF_TX_FREE_DONE_EVENT_AIR_DELAY,
+				tx_sts.wcid = wcid;
+				tx_sts.qid = qid;
+				tx_sts.stat = stat;
+				tx_sts.cnt = GET_FIELD(WF_TX_FREE_DONE_EVENT_TX_COUNT,
 						le32_to_cpu(free->token[dw_idx]));
+				tx_sts.air_latency =
+					GET_FIELD(WF_TX_FREE_DONE_EVENT_AIR_DELAY,
+					le32_to_cpu(free->token[dw_idx]));
+				if (stat <= 0x1) {
 					tx_sts.mac_latency =
 						GET_FIELD(WF_TX_FREE_DONE_EVENT_TRANSMIT_DELAY,
 						le32_to_cpu(free->token[dw_idx]));
-					mtk_hwifi_tx_status(dev, wcid, &tx_sts);
+				} else {
+					tx_sts.drop_reason =
+						GET_FIELD(WF_TX_FREE_DONE_EVENT_V7_DROP_REASON,
+						le32_to_cpu(free->token[dw_idx]));
 				}
+				mtk_hwifi_tx_status(dev, wcid, &tx_sts);
 			}
 		}
 	}
@@ -395,6 +400,12 @@ bmac_drop_decision(struct mtk_hw_dev *dev, struct sk_buff *skb)
 static bool
 bmac_need_hif_txd_legacy(struct mtk_hw_dev *dev, void *tx_pkt_info)
 {
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
+
+	if (TX_BLK_TEST_FLAG(tx_blk, fTX_MCAST_CLONE))
+		return true;
+
 	return false;
 }
 
@@ -469,7 +480,8 @@ bmac_write_mac_txd(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 /* TODO: move to txs control header */
 #define NIC_TX_DESC_DRIVER_PID_MIN 1
 #define NIC_TX_DESC_DRIVER_PID_MAX 127
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 	struct sk_buff *skb = (struct sk_buff *)tx_blk->pPacket;
 	u8 buf_cnt = skb_queue_len(&tk_entry->tx_q);
 	__le32 *txd = (__le32 *)tk_entry->txd_ptr;
@@ -519,7 +531,9 @@ bmac_write_mac_txd(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 		q_idx = bss->wmm_idx * MAX_WMM_SETS + tx_blk->QueIdx;
 		txd[0] |=
 			SET_FIELD(WF_TX_DESCRIPTOR_PKT_FT, MT_TX_TYPE_CT);
-	} else if (tx_blk->dot11_subtype == SUBTYPE_BEACON) {
+	} else if (tx_blk->dot11_type == FC_TYPE_MGMT &&
+		tx_blk->dot11_subtype == SUBTYPE_BEACON &&
+		tx_blk->QueIdx != MT_LMAC_ALTX0) {
 		q_idx = MT_LMAC_BCN0;
 		txd[0] |=
 			SET_FIELD(WF_TX_DESCRIPTOR_PKT_FT, MT_TX_TYPE_FW);
@@ -563,7 +577,7 @@ bmac_write_mac_txd(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 			txd[1] |= SET_FIELD(WF_TX_DESCRIPTOR_TID_MGMT_TYPE, 0);
 		else
 			txd[1] |= SET_FIELD(WF_TX_DESCRIPTOR_TID_MGMT_TYPE, 2);
-	} else {
+	} else if (tx_blk->dot11_type != FC_TYPE_MGMT) {
 		txd[1] |= SET_FIELD(WF_TX_DESCRIPTOR_TID_MGMT_TYPE,
 				tx_blk->UserPriority);
 	}
@@ -700,6 +714,7 @@ bmac_write_mac_txd(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 
 	/* dw6 */
 	txd[6] = BIT(WF_TX_DESCRIPTOR_DAS_SHIFT);
+	txd[6] |= BIT(WF_TX_DESCRIPTOR_VTA_SHIFT);
 
 	if (buf_cnt > 1)
 		txd[6] |= BIT(WF_TX_DESCRIPTOR_AMSDU_CAP_UTXB_SHIFT);
@@ -714,7 +729,12 @@ bmac_write_mac_txd(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 	    TX_BLK_TEST_FLAG2(tx_blk, fTX_bSwSTA_WithOutWTBL))
 		txd[6] |= BIT(WF_TX_DESCRIPTOR_DIS_MAT_SHIFT);
 
-	if ((tx_blk->dot11_type == FC_TYPE_MGMT) && (tx_blk->dot11_subtype == SUBTYPE_PROBE_RSP)) {
+	if (TX_BLK_TEST_FLAG2(tx_blk, fTX_bRTS_DIS) && hw_cap->mac_txd_ver >= MAC_TXD_V6)
+		txd[6] |= BIT(WF_TX_DESCRIPTOR_V6_RTS_DIS_SHIFT);
+
+	if (tx_blk->dot11_type == FC_TYPE_MGMT
+		&& (tx_blk->dot11_subtype == SUBTYPE_PROBE_RSP
+		|| tx_blk->dot11_subtype == SUBTYPE_BEACON)) {
 		if (hw_cap->mac_txd_ver >= MAC_TXD_V6) {
 			txd[6] |= SET_FIELD(WF_TX_DESCRIPTOR_V6_TIMESTAMP_OFFSET_IDX, 0);
 			txd[6] |= SET_FIELD(WF_TX_DESCRIPTOR_V6_TIMESTAMP_OFFSET_EN, 1);
@@ -776,13 +796,16 @@ bmac_write_hif_txd(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 	struct mtk_tk_entry *tk_entry, void *tx_pkt_info)
 {
 	__le32 *txd = (__le32 *)tk_entry->txd_ptr;
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 
 	memset(tk_entry->txd_ptr, 0, MT_TXD_SIZE);
 
-#ifdef CONFIG_HWIFI_DBG
-	bmac_dump_txd((__le32 *)tk_entry->txd_ptr);
-#endif
+	txd[0] = SET_FIELD(HIF_TXD_VERSION, 1);
+	if (TX_BLK_TEST_FLAG2(tx_blk, fTX_bApplyQidx))
+		txd[0] |= SET_FIELD(WF_TX_DESCRIPTOR_Q_IDX, tx_blk->QueIdx);
+
+	txd[0] = cpu_to_le32(txd[0]);
 
 	if (TX_BLK_TEST_FLAG2(tx_blk, fTX_bSnVld)) {
 		txd[3] |= SET_FIELD(WF_TX_DESCRIPTOR_SN, tx_blk->sn);
@@ -790,6 +813,10 @@ bmac_write_hif_txd(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 	}
 
 	txd[3] = cpu_to_le32(txd[3]);
+
+#ifdef CONFIG_HWIFI_DBG
+	bmac_dump_txd((__le32 *)tk_entry->txd_ptr);
+#endif
 
 	return 0;
 }
@@ -800,7 +827,8 @@ bmac_write_hif_txd_v2(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 {
 	__le32 *txd = (__le32 *)tk_entry->txd_ptr;
 	u8 buf_cnt = skb_queue_len(&tk_entry->tx_q);
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 
 	memset((void *)txd, 0, MT_TXD_SIZE);
 
@@ -829,7 +857,8 @@ bmac_write_hif_txd_v3(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 {
 	__le32 *txd = (__le32 *)tk_entry->txd_ptr;
 	u8 buf_cnt = skb_queue_len(&tk_entry->tx_q);
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 
 	memset((void *)txd, 0, MT_TXD_SIZE);
 
@@ -858,7 +887,8 @@ bmac_write_mac_txp(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 				void *tx_pkt_info)
 {
 	__le32 *txp = (__le32 *)(tk_entry->txd_ptr + MT_TXD_SIZE);
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 	struct sk_buff *skb = tk_entry->tx_q.next;
 
 	memset(txp, 0, MAC_TXP_SIZE);
@@ -924,7 +954,8 @@ bmac_write_hif_txp(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 	struct mtk_mld_sta_entry *mld_sta_entry = NULL;
 	struct mtk_hw_sta *sta = tk_entry->sta;
 	struct mtk_hw_bss *bss = sta->bss;
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 	struct sk_buff *skb = tk_entry->tx_q.next;
 	UINT32 index = 0, pl_cnt = 0, last_pl_len;
 
@@ -979,7 +1010,8 @@ bmac_write_hif_txp(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 	txp->token = cpu_to_le16(tk_entry->sid.idx);
 	txp->bss_idx = bss->fw_idx;
 
-	if ((tx_blk->TxFrameType == TX_BMC_FRAME) && (dev->limit & BIT(LIMIT_SET_BMC_WCID)))
+	if (tx_blk->TxFrameType == TX_BMC_FRAME && !TX_BLK_TEST_FLAG2(tx_blk, fTX_bVlanGtk)
+	    && dev->limit & BIT(LIMIT_SET_BMC_WCID))
 		txp->rept_wds_wcid = 0xfff;
 	else
 		txp->rept_wds_wcid = sta->link_wcid;
@@ -990,10 +1022,8 @@ bmac_write_hif_txp(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 		txp->flags = MT_CT_INFO_APPLY_TXD;
 	if (TX_BLK_TEST_FLAG(tx_blk, fTX_bClearEAPFrame))
 		txp->flags |= MT_CT_INFO_NONE_CIPHER_FRAME;
-	if (tx_blk->dot11_type == FC_TYPE_MGMT)
+	if ((tx_blk->dot11_type == FC_TYPE_MGMT) || TX_BLK_TEST_FLAG2(tx_blk, fTX_bEAPOL_Frag))
 		txp->flags |= MT_CT_INFO_MGMT_FRAME;
-	if (GET_PACKET_HS2_TX(skb))
-		txp->flags |= MT_CT_INFO_HSR2_TX;
 	txp->flags |= MT_CT_INFO_PKT_FR_HOST;
 	if (TX_BLK_TEST_FLAG(tx_blk, fTX_HIGH_PRIO))
 		txp->flags |= HIF_TXP_PRIORITY_MASK;
@@ -1030,7 +1060,8 @@ bmac_write_hif_txp_v2(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 	struct mtk_hw_bss *bss = sta->bss;
 	__le32 *buf_info, *ml_info;
 	__le32 *txp = (__le32 *)(tk_entry->txd_ptr + MT_TXD_SIZE);
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 	int buf_cnt = skb_queue_len(&tk_entry->tx_q);
 	struct sk_buff *fskb = tk_entry->tx_q.next;
 	struct mtk_chip_hw_cap *hw_cap = dev->chip_drv->hw_caps;
@@ -1111,7 +1142,8 @@ bmac_write_hif_txp_v2(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 	/* dw2 */
 	txp[2] |= SET_FIELD(HIF_TXP_ETH_TYPE, fskb->protocol);
 
-	if ((tx_blk->TxFrameType == TX_BMC_FRAME) && (dev->limit & BIT(LIMIT_SET_BMC_WCID)))
+	if (tx_blk->TxFrameType == TX_BMC_FRAME && !TX_BLK_TEST_FLAG2(tx_blk, fTX_bVlanGtk)
+	    && dev->limit & BIT(LIMIT_SET_BMC_WCID))
 		txp[2] |= SET_FIELD(HIF_TXP_WLAN_IDX, 0xfff);
 	else
 		txp[2] |= SET_FIELD(HIF_TXP_WLAN_IDX, sta->link_wcid);
@@ -1150,7 +1182,8 @@ bmac_write_hif_txp_v3(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 	struct mtk_hw_bss *bss = sta->bss;
 	__le32 *buf_info, *ml_info;
 	__le32 *txp = (__le32 *)(tk_entry->txd_ptr + MT_TXD_SIZE);
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 	int buf_cnt = skb_queue_len(&tk_entry->tx_q);
 	struct sk_buff *fskb = tk_entry->tx_q.next;
 	int ret;
@@ -1226,7 +1259,8 @@ bmac_write_hif_txp_v3(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 	/* dw2 */
 	txp[2] |= SET_FIELD(HIF_TXP_ETH_TYPE, fskb->protocol);
 
-	if ((tx_blk->TxFrameType == TX_BMC_FRAME) && (dev->limit & BIT(LIMIT_SET_BMC_WCID)))
+	if (tx_blk->TxFrameType == TX_BMC_FRAME && !TX_BLK_TEST_FLAG2(tx_blk, fTX_bVlanGtk)
+	    && dev->limit & BIT(LIMIT_SET_BMC_WCID))
 		txp[2] |= SET_FIELD(HIF_TXP_WLAN_IDX, 0xfff);
 	else
 		txp[2] |= SET_FIELD(HIF_TXP_WLAN_IDX, sta->link_wcid);
@@ -1261,7 +1295,8 @@ int
 bmac_write_txd(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 	struct mtk_tk_entry *tk_entry, void *tx_pkt_info)
 {
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 
 	tk_entry->fbuf_dma_size = MT_TXD_SIZE;
 
@@ -1292,6 +1327,143 @@ bmac_write_txp(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 	}
 
 	return tk_entry->write_txp(dev, tk_entry, tx_pkt_info);
+}
+
+static int
+bmac_sdo_override_apply(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
+				void *tx_pkt_info, u8 patch_id)
+{
+	struct hif_txp *txp;
+	__le32 *txd = (__le32 *)tk_entry->txd_ptr;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct mtk_hw_sta *sta = tk_entry->sta;
+	u8 ctrl_idx;
+	struct override_ctrl_entry *override_ctrl = NULL;
+	struct patch_entry *patch = NULL;
+	struct mtk_chip_drv *chip_drv = dev->chip_drv;
+	u8 i;
+
+	if (patch_id == SDO_PATCH_ID_UNDEFINED)
+		return 0;
+
+	/* search override ctrl idx by patch id */
+	for (ctrl_idx = 0; ctrl_idx < MAX_SDO_OVERRIDE_CTRL; ctrl_idx++) {
+		if (sta->override_ctrl[ctrl_idx].patch_bitmap & (1 << patch_id)) {
+			override_ctrl = &sta->override_ctrl[ctrl_idx];
+			break;
+		}
+	}
+
+	if (override_ctrl == NULL)
+		return -1;
+
+	txp = (struct hif_txp *)(tk_entry->txd_ptr + MT_TXD_SIZE);
+
+	if (txp->flags & MT_CT_INFO_APPLY_TXD)
+		return 0;
+
+	if (ctrl_idx == 0)
+		txp->flags |= MT_CT_INFO_PER_STA_APPLY_EN_0;
+	else if (ctrl_idx == 1)
+		txp->flags |= MT_CT_INFO_PER_STA_APPLY_EN_1;
+	else
+		txp->flags |= MT_CT_INFO_APPLY_OVERRIDE;
+
+	txd[0] |= SET_FIELD(HIF_TXD_VERSION, 1);
+	txd[0] = cpu_to_le32(txd[0]);
+
+	pkt_info->cache_info.hash = 0;
+
+	/* traverse patch list and exec fill_mac_txd_handler and calculate hash value */
+	for (i = 0; i <= MAX_SDO_PATCH_ID; i++) {
+		if (i >= chip_drv->patch_table_sz)
+			break;
+
+		if ((1 << i) & override_ctrl->patch_bitmap) {
+			patch = &chip_drv->patch_table[i];
+			patch->fill_mac_txd(dev, tk_entry, tx_pkt_info, &pkt_info->cache_info.hash);
+		}
+	}
+
+	pkt_info->cache_info.patch_bitmap = override_ctrl->patch_bitmap;
+
+	return 0;
+}
+
+int
+bmac_sdo_patch_apply(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
+				void *tx_pkt_info)
+{
+	struct mtk_hw_sta *sta = tk_entry->sta;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
+	__le32 *txd = (__le32 *)tk_entry->txd_ptr;
+	u8 hif_version = le32_to_cpu(GET_FIELD(HIF_TXD_VERSION, txd[0]));
+	u8 patch_id = SDO_PATCH_ID_UNDEFINED;
+	int ret = 0;
+
+	if (hif_version > 1)
+		return ret;
+
+	if (sta->patch_condition_map & SDO_OVERRIDE_CONDITION_A4_ENTRY &&
+		TX_BLK_TEST_FLAG2(tx_blk, fTX_bArp) &&
+		!mtk_hw_get_patch_id(dev, (u32)SDO_PATCH_A4_ARP_AUTORATE, &patch_id))
+		ret |= bmac_sdo_override_apply(dev, tk_entry, tx_pkt_info, patch_id);
+
+	if (sta->patch_condition_map & SDO_OVERRIDE_CONDITION_IGMP_NONOFFLOAD &&
+		TX_BLK_TEST_FLAG(tx_blk, fTX_MCAST_CLONE) &&
+		!mtk_hw_get_patch_id(dev, (u32)SDO_PATCH_IGMP_NONOFFLOAD, &patch_id))
+		ret |= bmac_sdo_override_apply(dev, tk_entry, tx_pkt_info, patch_id);
+
+	return ret;
+}
+
+int
+bmac_sdo_insert_cache(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
+				u32 patch_bitmap, u64 hash)
+{
+	u16 i;
+	u16 unuse_cache_id = MAX_SDO_CACHE_ENTRY_CNT;
+	struct cache_entry *cache;
+	struct mtk_hw_sta *sta = tk_entry->sta;
+	struct hif_txp *txp;
+
+	if (patch_bitmap == 0)
+		return 0;
+
+	dma_sync_single_for_cpu(dev->dev, tk_entry->dma_addr,
+			tk_entry->fbuf_size, DMA_TO_DEVICE);
+
+	for (i = 0; i < MAX_SDO_CACHE_ENTRY_CNT; i++) {
+		cache = &dev->cache[i];
+		if (cache->valid && cache->wcid == sta->link_wcid
+			&& cache->patch_bitmap == patch_bitmap && cache->hash_value == hash)
+			break;
+
+		if (unuse_cache_id > i && cache->valid == 0)
+			unuse_cache_id = i;
+	}
+
+	if (i == MAX_SDO_CACHE_ENTRY_CNT) {
+		cache = &dev->cache[unuse_cache_id];
+		cache->patch_bitmap = patch_bitmap;
+		cache->hash_value = hash;
+		cache->wcid = sta->link_wcid;
+		cache->magic_cnt++;
+		cache->valid = 1;
+		/* fill hif_txd store cache related field */
+		txp = (struct hif_txp *)(tk_entry->txd_ptr + MT_TXD_SIZE);
+		txp->flags |= MT_CT_INFO_STORE_OVERRIDE;
+		txp->len[5] = cache->magic_cnt << 11 | unuse_cache_id;
+		tk_entry->wcid = unuse_cache_id;
+	} else
+		tk_entry->wcid = i;
+
+	tk_entry->bss_idx = 0x80 | cache->magic_cnt;
+
+	dma_sync_single_for_device(dev->dev, tk_entry->dma_addr,
+			tk_entry->fbuf_size, DMA_TO_DEVICE);
+	return 0;
 }
 
 static int
@@ -1621,6 +1793,9 @@ bmac_mac_rxd_parser(struct mtk_hw_dev *dev, struct sk_buff *skb,
 	/* Group2 */
 	if (GET_FIELD(WF_RX_DESCRIPTOR_GROUP_VLD, rxd1) &
 					BMAC_GROUP_VLD_2) {
+		rx_blk->TimeStamp = le32_to_cpu(rxd[0]);
+		rx_blk->PhyDlyOfst = le32_to_cpu(rxd[3]);
+
 		rxd += RMAC_INFO_GRP_2_SIZE;
 		rx_blk->MPDUtotalByteCnt -= (RMAC_INFO_GRP_2_SIZE << 2);
 	}
@@ -1720,9 +1895,8 @@ bmac_rx_data(struct mtk_bus_trans *trans, struct sk_buff *skb)
 	if (!mlo_hw_phy)
 		goto err;
 
-	mtk_dbg(MTK_RX, "mld_link = %d, mld_idx = %d, band_idx = %d\
-				sn = %d, tid = %d, amsdu_state = %d\n",
-				mld_link, mld_idx, band_idx, rx_blk.SN, rx_blk.TID, rx_blk.AmsduState);
+	mtk_dbg(MTK_RX, "mld_link=%d, mld_idx=%d, band_idx=%d, sn=%d, tid=%d, amsdu_state=%d\n",
+		mld_link, mld_idx, band_idx, rx_blk.SN, rx_blk.TID, rx_blk.AmsduState);
 
 	if (!mld_link) {
 		mtk_mac_rx(link_hw_phy->mac_hw, NULL, skb, &rx_blk);
@@ -1810,6 +1984,9 @@ bmac_rx_txs(struct mtk_bus_trans *trans, struct sk_buff *skb)
 		txs_dw2 = le32_to_cpu(txs->info[dw_idx + 2]);
 		txs_dw3 = le32_to_cpu(txs->info[dw_idx + 3]);
 
+		if (!GET_FIELD(WF_DS_TXS_MPDU_DW00_TXS2H, txs_dw0))
+			goto next_txs;
+
 		l_err = GET_FIELD(WF_DS_TXS_MPDU_DW00_LE, txs_dw0);
 		r_err = GET_FIELD(WF_DS_TXS_MPDU_DW00_RE, txs_dw0);
 		m_err = GET_FIELD(WF_DS_TXS_MPDU_DW00_ME, txs_dw0);
@@ -1822,8 +1999,9 @@ bmac_rx_txs(struct mtk_bus_trans *trans, struct sk_buff *skb)
 		txs_info.tr_delay = tr_delay * BMAC_TXS_TR_DELAY_UNIT;
 
 		mtk_mac_txs_handler(dev, txs_info);
-		rx_bytes -= (8 * sizeof(u32));
-		dw_idx += 8;
+next_txs:
+		rx_bytes -= (12 * sizeof(u32));
+		dw_idx += 12;
 	}
 
 	if (i < txs_cnt) {

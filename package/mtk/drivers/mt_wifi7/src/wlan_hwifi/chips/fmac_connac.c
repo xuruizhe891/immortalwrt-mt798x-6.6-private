@@ -40,7 +40,8 @@ fmac_write_txp(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 {
 	struct hif_txp *txp;
 	struct mtk_hw_bss *bss = tk_entry->sta->bss;
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 	struct sk_buff *skb = tk_entry->tx_q.next;
 
 	txp = (struct hif_txp *)(tk_entry->txd_ptr + MT_TXD_SIZE);
@@ -74,8 +75,6 @@ fmac_write_txp(struct mtk_hw_dev *dev, struct mtk_tk_entry *tk_entry,
 		txp->flags |= MT_CT_INFO_NONE_CIPHER_FRAME;
 	if (tx_blk->dot11_type == FC_TYPE_MGMT)
 		txp->flags |= MT_CT_INFO_MGMT_FRAME;
-	if (GET_PACKET_HS2_TX(skb))
-		txp->flags |= MT_CT_INFO_HSR2_TX;
 	txp->flags |= MT_CT_INFO_PKT_FR_HOST;
 
 	txp->flags = cpu_to_le16(txp->flags);
@@ -92,7 +91,8 @@ fmac_write_fix_txd(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 	u32 val;
 	int tx_count = 8;
 	struct mtk_hw_bss *bss = sta->bss;
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 	struct sk_buff *skb = (struct sk_buff *)tx_blk->pPacket;
 
 	if (tx_blk->QueIdx < 4) {
@@ -213,7 +213,8 @@ int
 fmac_write_txd(struct mtk_hw_dev *dev, struct mtk_hw_sta *sta,
 	struct mtk_tk_entry *tk_entry, void *tx_pkt_info)
 {
-	struct _TX_BLK *tx_blk = (struct _TX_BLK *)tx_pkt_info;
+	struct tx_pkt_info *pkt_info = (struct tx_pkt_info *)tx_pkt_info;
+	struct _TX_BLK *tx_blk = (struct _TX_BLK *)pkt_info->tx_blk;
 
 	tk_entry->fbuf_dma_size = MT_TXD_SIZE;
 
