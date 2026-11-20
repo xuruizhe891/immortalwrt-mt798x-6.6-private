@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+/*
+ * Copyright (C) 2025 Tianling Shen <cnsztl@immortalwrt.org>
+ * Copyright (C) 2026 ruizhe <xuruizhe891@outlook.com>
+ *
+ * TL-7DR7230 v1 板级描述, 直接 include mt7988a.dtsi, 不经过中间层文件。
+ * 硬件: MT7988D(3 核 Cortex-A73), 512MB DDR3, SPI NAND 五个分区
+ * (bl2/u-boot-env/factory/fip/ubi), 4 口 1G LAN 走内置交换(DSA),
+ * 2.5G WAN 走内置 2.5G PHY(int_2p5g_phy), MT7992 WiFi 挂在 PCIe0。
+ */
+
+/*
+ * ECR 变更索引:
+ * - ECR-v11-015: 重构 TL-7DR7230v1/v2 独立 DTS 并固化硬件配置
+ */
+
+/dts-v1/;
+#include "mt7988a.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+#include <dt-bindings/pinctrl/mt65xx.h>
+#include <dt-bindings/regulator/richtek,rt5190a-regulator.h>
+
+/ {
+	model = "TP-Link TL-7DR7230 v1";
+	compatible = "tplink,tl-7dr7230-v1", "mediatek,mt7988d";
+
+	aliases {
+		led-boot = &led_status_red;
+		led-failsafe = &led_status_red;
+		led-running = &led_status_green;
+		led-upgrade = &led_status_green;
+		label-mac-device = &gmac0;
+		serial0 = &uart0;
+	};
+
+	chosen {
+		rootdisk = <&ubi_rootdisk>;
+		stdout-path = "serial0:115200n8";
+	};
+
+	cpus {
+		/delete-node/ cpu@3;
+	};
+
+	memory@40000000 {
+		reg = <0 0x40000000 0 0x20000000>;
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+		pinctrl-names = "default";
+		pinctrl-0 = <&button_pins>;
+
+		button-mesh {
+			label = "mesh";
+			linux,code = <BTN_9>;
+			gpios = <&pio 14 GPIO_ACTIVE_LOW>;
+		};
+
+		button-reset {
+			label = "reset";
+			linux,code = <KEY_RESTART>;
+			gpios = <&pio 13 GPIO_ACTIVE_LOW>;
+		};
+	};
+
+	gpio-leds {
+		compatible = "gpio-leds";
+
+		led_status_red: led-0 {
+			color = <LED_COLOR_ID_RED>;
+			function = LED_FUNCTION_STATUS;
+			gpios = <&pio 53 GPIO_ACTIVE_HIGH>;
+		};
+
+		led_status_green: led-1 {
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_STATUS;
+			gpios = <&pio 54 GPIO_ACTIVE_HIGH>;
+		};
+	};
+
+	trng {
+		compatible = "mediatek,mt7988-rng";
+	};
+};
+
+&cpu0 {
+	proc-supply = <&rt5190_buck3>;
+};
+
+&cpu1 {
+	proc-supply = <&rt5190_buck3>;
+};
+
+&cpu2 {
+	proc-supply = <&rt5190_buck3>;
+};
+
+&cci {
+	proc-supply = <&rt5190_buck3>;
+};
+
+&cpu_thermal {
+	cooling-maps {
+		cpu-active-hot {
+			trip = <&cpu_trip_hot>;
+			cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+					 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+					 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+		};
+	};
+};
+
+&eth {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mdio0_pins>;
+	status = "okay";
+};
+
+&gmac0 {
+	nvmem-cells = <&macaddr_factory_1e001c 0>;
+	nvmem-cell-names = "mac-address";
+	status = "okay";
+};
+
+&gmac1 {
+	phy-mode = "internal";
+	phy-connection-type = "internal";
+	phy = <&int_2p5g_phy>;
+	nvmem-cells = <&macaddr_factory_1e001c 1>;
+	nvmem-cell-names = "mac-address";
+	openwrt,netdev-name = "wan";
+	status = "okay";
+};
+
+&gsw_phy0 {
+	pinctrl-names = "gbe-led";
+	pinctrl-0 = <&gbe0_led0_pins>;
+};
+
+&gsw_phy0_led0 {
+	color = <LED_COLOR_ID_GREEN>;
+	status = "okay";
+};
+
+&gsw_phy1 {
+	pinctrl-names = "gbe-led";
+	pinctrl-0 = <&gbe1_led0_pins>;
+};
+
+&gsw_phy1_led0 {
+	color = <LED_COLOR_ID_GREEN>;
+	status = "okay";
+};
+
+&gsw_phy2 {
+	pinctrl-names = "gbe-led";
+	pinctrl-0 = <&gbe2_led0_pins>;
+};
+
+&gsw_phy2_led0 {
+	color = <LED_COLOR_ID_GREEN>;
+	status = "okay";
+};
+
+&gsw_phy3 {
+	pinctrl-names = "gbe-led";
+	pinctrl-0 = <&gbe3_led0_pins>;
+};
+
+&gsw_phy3_led0 {
+	color = <LED_COLOR_ID_GREEN>;
+	status = "okay";
+};
+
+&gsw_port0 {
+	label = "lan4";
+};
+
+&gsw_port1 {
+	label = "lan3";
+};
+
+&gsw_port2 {
+	label = "lan2";
+};
+
+&gsw_port3 {
+	label = "lan1";
+};
+
+/*
+ * hnat 节点定义在 mt7988a.dtsi, 此处只覆盖板级取值。
+ * mtketh-wan 与 mtketh-ppd 在 mtk_hnat 的 probe 函数中读取(hnat.c),
+ * 分别保存到 hnat_priv->wan 与 hnat_priv->ppd。mtketh-ppd 的取值是
+ * ppd 设备选择链(hnat_nf_hook.c 的 ppd_dev_setting)的第一候选。
+ * mtketh-lan 与 mtketh-lan2 同样在 probe 中读取, 但只保存为字符串并
+ * 打印日志, 代码中没有其他地方使用。eth0 是本板的 DSA 汇聚口,
+ * 作为 PPD 设备。
+ */
+&hnat {
+	mtketh-wan = "wan";
+	mtketh-ppd = "eth0";
+};
+
+&i2c0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c0_pins>;
+	status = "okay";
+
+	rt5190a_64: rt5190a@64 {
+		compatible = "richtek,rt5190a";
+		reg = <0x64>;
+		/* 中断行保持注释状态: 本板 PMIC 用轮询方式工作, 接上中断线会不断产生伪中断把系统唤醒 */
+		/*interrupts-extended = <&gpio26 0 IRQ_TYPE_LEVEL_LOW>;*/
+		vin2-supply = <&rt5190_buck1>;
+		vin3-supply = <&rt5190_buck1>;
+		vin4-supply = <&rt5190_buck1>;
+
+		regulators {
+			rt5190_buck1: buck1 {
+				regulator-name = "rt5190a-buck1";
+				regulator-min-microvolt = <5090000>;
+				regulator-max-microvolt = <5090000>;
+				regulator-allowed-modes = <RT5190A_OPMODE_AUTO RT5190A_OPMODE_FPWM>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			buck2 {
+				regulator-name = "vcore";
+				regulator-min-microvolt = <600000>;
+				regulator-max-microvolt = <1400000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			rt5190_buck3: buck3 {
+				regulator-name = "vproc";
+				regulator-min-microvolt = <600000>;
+				regulator-max-microvolt = <1400000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			buck4 {
+				regulator-name = "rt5190a-buck4";
+				regulator-min-microvolt = <850000>;
+				regulator-max-microvolt = <850000>;
+				regulator-allowed-modes = <RT5190A_OPMODE_AUTO RT5190A_OPMODE_FPWM>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
+			ldo {
+				regulator-name = "rt5190a-ldo";
+				regulator-min-microvolt = <1200000>;
+				regulator-max-microvolt = <1200000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+		};
+	};
+};
+
+&i2p5gbe_led0 {
+	color = <LED_COLOR_ID_GREEN>;
+	function = LED_FUNCTION_WAN;
+	status = "okay";
+};
+
+&int_2p5g_phy {
+	pinctrl-names = "i2p5gbe-led";
+	pinctrl-0 = <&i2p5gbe_led0_pins>;
+};
+
+/*
+ * MT7988A 有 4 个 PCIe 口:
+ * - pcie0: pcie@11300000 - Gen3 2 通道
+ * - pcie1: pcie@11310000 - Gen3 2 通道
+ * - pcie2: pcie@11280000 - Gen3 1 通道(与 ssusb0 的 u3 口共享)
+ * - pcie3: pcie@11290000 - Gen3 1 通道
+ * 外加 2 个 USB 控制器:
+ * - ssusb0: usb@11190000(u2 口与 u3 口, u3 口与 pcie2 共享)
+ * - ssusb1: usb@11200000(u2 口与 u3 口)
+ *
+ * MT7988D 只支持 2 个 PCIe 口:
+ * - pcie0: pcie@11300000 - Gen3 2 通道
+ * - pcie3: pcie@11290000 - Gen3 1 通道
+ * 外加 1 个 USB 控制器:
+ * - ssusb1: usb@11200000(u2 口与 u3 口)
+ *
+ * 本板只启用 pcie0(MT7992 WiFi); pcie1/2/3、ssusb0、xphy 等保持
+ * mt7988a.dtsi 里的 disabled 状态, 本文件不再改动它们。
+ */
+&pcie0 {
+	pinctrl-names = "default";
+	/* pcie0_pins 定义在 mt7988a.dtsi, 引脚组含复位、时钟请求与唤醒三组 */
+	pinctrl-0 = <&pcie0_pins>;
+	reset-gpios = <&pio 7 GPIO_ACTIVE_LOW>;
+	/* MT7992 的硬件链路宽度是 x2。设置该属性声明链路宽度, 同时消除
+	 * "failed to get max link width" 的 dmesg 提示; 该属性的其他读取方
+	 * 未逐一核对。 */
+	max-link-width = <2>;
+	status = "okay";
+
+	pcie@0,0 {
+		reg = <0x0000 0 0 0 0>;
+		#address-cells = <3>;
+		#size-cells = <2>;
+
+		mt7992@0,0 {
+			reg = <0x0000 0 0 0 0>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			nvmem-cells = <&eeprom_factory_0>;
+			nvmem-cell-names = "eeprom";
+
+			band@0 {
+				reg = <0>;
+			};
+
+			band@1 {
+				reg = <1>;
+			};
+		};
+	};
+};
+
+&pio {
+	button_pins: button-pins {
+		pins = "GPIO_WPS", "GPIO_RESET";
+		mediatek,pull-down-adv = <0>;
+	};
+};
+
+&spi0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&spi0_flash_pins>;
+	status = "okay";
+
+	spi_nand: flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		spi-max-frequency = <52000000>;
+		spi-tx-bus-width = <4>;
+		spi-rx-bus-width = <4>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "bl2";
+				reg = <0x0 0x100000>;
+				read-only;
+			};
+
+			partition@100000 {
+				label = "u-boot-env";
+				reg = <0x100000 0x80000>;
+				read-only;
+			};
+
+			partition@180000 {
+				label = "factory";
+				reg = <0x180000 0x400000>;
+				read-only;
+
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					eeprom_factory_0: eeprom@0 {
+						reg = <0x0 0x10000>;
+					};
+
+					macaddr_factory_1e001c: eeprom@1e001c {
+						compatible = "mac-base";
+						reg = <0x1e001c 0x6>;
+						#nvmem-cell-cells = <1>;
+					};
+				};
+			};
+
+			partition@580000 {
+				label = "fip";
+				reg = <0x580000 0x200000>;
+				read-only;
+			};
+
+			partition@780000 {
+				compatible = "linux,ubi";
+				reg = <0x780000 0x7080000>;
+				label = "ubi";
+
+				volumes {
+					ubi_rootdisk: ubi-volume-fit {
+						volname = "fit";
+					};
+				};
+			};
+		};
+	};
+};
+
+&switch {
+	status = "okay";
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&watchdog {
+	status = "okay";
+};
+
+/*
+ * wbsys 节点定义在 mt7988a.dtsi, 是 MT7981 时代的总线残留
+ * (chip_id 0x7981, 中断号 GIC_SPI 213-216 与 crypto 节点共用)。
+ * 本板的 WiFi 是 PCIe0 上的 MT7992, 不使用内置 wbsys 设备, 此处禁用。
+ */
+&wbsys {
+	status = "disabled";
+};
