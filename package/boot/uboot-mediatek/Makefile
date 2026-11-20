@@ -11,6 +11,9 @@ include $(INCLUDE_DIR)/u-boot.mk
 include $(INCLUDE_DIR)/package.mk
 include $(INCLUDE_DIR)/host-build.mk
 
+# ECR 变更索引:
+# - ECR-v11-016: 新增 7230 v2 的 U-Boot 构建定义段 (U-Boot/mt7988_tplink_tl-7dr7230-v2)
+
 MT7621_LOWLEVEL_PRELOADER_URL:=https://raw.githubusercontent.com/mtk-openwrt/mt7621-lowlevel-preloader/a03b07c60bf1ba4add9b671d32caa102fe948180/
 
 define Download/mt7621-stage-sram
@@ -916,6 +919,19 @@ define U-Boot/mt7988_tplink_tl-7dr7230-rev1.0-sp2
   BL2_SOC:=mt7988
   BL2_DDRTYPE:=ddr4
   DEPENDS:=+trusted-firmware-a-mt7988-spim-nand-ddr4
+endef
+
+# ECR-v11-016: 新增 7230 v2 的 U-Boot 构建定义段 (DDR3 + spim-nand)
+define U-Boot/mt7988_tplink_tl-7dr7230-v2
+  NAME:=TP-Link TL-7DR7230 v2
+  BUILD_SUBTARGET:=filogic_a73
+  BUILD_DEVICES:=tplink_tl-7dr7230-v2
+  UBOOT_CONFIG:=mt7988d_tplink_tl-7dr7230-v2
+  UBOOT_IMAGE:=u-boot.fip
+  BL2_BOOTDEV:=spim-nand
+  BL2_SOC:=mt7988
+  BL2_DDRTYPE:=ddr3
+  DEPENDS:=+trusted-firmware-a-mt7988-spim-nand-ddr3
 endef
 
 define U-Boot/mt7988_rfb-spim-nand
