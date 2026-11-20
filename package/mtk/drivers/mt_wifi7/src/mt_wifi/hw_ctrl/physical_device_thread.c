@@ -100,9 +100,9 @@ static NTSTATUS physical_device_trigger_fw_time_sync(
 	struct tm current_tm;
 
 #if (KERNEL_VERSION(5, 0, 0) <= LINUX_VERSION_CODE)
-	struct timespec64 time;
+	mt_os_time64_t time;
 
-	ktime_get_real_ts64(&time);
+	mt_os_get_time64(&time);
 	second = (unsigned int)time.tv_sec;
 	usecond = (unsigned int)time.tv_nsec/1000;
 #else
@@ -228,14 +228,23 @@ static void physical_device_thread_data_handle(
 #ifndef RT_CFG80211_SUPPORT
 		RTMPMaintainPMKIDCache(ph_dev); /*hostapd will set/del pmkid cache*/
 #endif
+
 	}
 
 #ifdef PKT_BUDGET_CTRL_SUPPORT
 
 	mac_ad = physical_device_get_first_up_mac_adapter(ph_dev);
 
-	if ((mac_ad) && (IS_ASIC_CAP(mac_ad, fASIC_CAP_WMM_PKTDETECT_OFFLOAD)))
-		HW_WA_QUERY(mac_ad, CR4_QUERY_OPTION_GET_BSS_ACQ_PKT_NUM, CR4_GET_BSS_ACQ_PKT_NUM_CMD_DEFAULT, 0);
+	if ((mac_ad) && (IS_ASIC_CAP(mac_ad, fASIC_CAP_WMM_PKTDETECT_OFFLOAD))) {
+#ifdef WIFI_UNIFIED_COMMAND
+		if (IS_ASIC_CAP(mac_ad, fASIC_CAP_MCU_SDO_ONLY))
+			UniCmdGetSdoBssAcqPktNum(mac_ad, NULL);
+		else
+#endif
+		{
+			HW_WA_QUERY(mac_ad, CR4_QUERY_OPTION_GET_BSS_ACQ_PKT_NUM, CR4_GET_BSS_ACQ_PKT_NUM_CMD_DEFAULT, 0);
+		}
+	}
 #endif
 }
 
@@ -269,8 +278,6 @@ static INT physical_device_main_thread(
 		return 0;
 	}
 
-	RtmpOSTaskCustomize(pTask);
-
 	while (!RTMP_OS_TASK_IS_KILLED(pTask)) {
 		if (RtmpOSTaskWait(NULL, pTask, &status) == FALSE)
 			break;
@@ -279,7 +286,6 @@ static INT physical_device_main_thread(
 	}
 
 	MTWF_PRINT("<--- %s()\n", __func__);
-	RtmpOSTaskNotifyToExit(pTask);
 	return 0;
 }
 

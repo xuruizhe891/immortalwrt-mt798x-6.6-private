@@ -126,14 +126,14 @@ INT vie_oper_proc(struct _RTMP_ADAPTER *pAd, RTMP_STRING * arg)
 	os_obj = (struct os_cookie *)pAd->OS_Cookie;
 #ifdef CONFIG_STA_SUPPORT
 	IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
-		if ((os_obj->ioctl_if < 0) || (os_obj->ioctl_if >= MAX_MULTI_STA))
+		if (os_obj->ioctl_if >= MAX_MULTI_STA)
 			goto end;
 		wdev = &pAd->StaCfg[os_obj->ioctl_if].wdev;
 	}
 #endif /* CONFIG_STA_SUPPORT */
 #ifdef CONFIG_AP_SUPPORT
 	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
-		if ((os_obj->ioctl_if < 0) || (os_obj->ioctl_if >= MAX_BEACON_NUM))
+		if (os_obj->ioctl_if >= MAX_BEACON_NUM)
 			goto end;
 		wdev = &pAd->ApCfg.MBSSID[os_obj->ioctl_if].wdev;
 	}
@@ -141,7 +141,7 @@ INT vie_oper_proc(struct _RTMP_ADAPTER *pAd, RTMP_STRING * arg)
 
 	if (arg) {
 		input_argument = sscanf(arg,
-					"%d-frm_map:%x-oui:%6s-length:%d-ctnt:%s",
+					"%d-frm_map:%x-oui:%6s-length:%d-ctnt:%511s",
 					&oper, &frm_map, oui, &length, ctnt);
 
 		oui[OUI_LEN * 2] = '\0';
@@ -517,7 +517,7 @@ ULONG build_mtk_tlv1_vendor_ie(struct _RTMP_ADAPTER *pAd,
 {
 	struct _mediatek_ie mtk_ie;
 	struct _mtk_tlv1_type4 mtk_tlv1_type4;
-	ULONG mtk_ie_len = 0, vendor_ie_len = 0;
+	ULONG mtk_ie_len = 0, vendor_ie_len = 0, i = 0;
 #ifdef DOT11_EHT_BE
 	struct _mtk_tlv1_type2 *mtk_tlv1_type2 = NULL;
 	UCHAR mtk_tlv1_typ2_buf[255];
@@ -554,8 +554,10 @@ ULONG build_mtk_tlv1_vendor_ie(struct _RTMP_ADAPTER *pAd,
 		/* shall be more than 2, due to ver0 ver1 */
 		mtk_tlv1_type2->len = 2;
 
-		if (vie_frm_type == VIE_BEACON && wdev->bcn_buf.csa.ml_ie_offset != 0)
-			wdev->bcn_buf.csa.ml_ie_offset += mtk_tlv1_type2->len;
+		for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
+			if (i < ARRAY_SIZE(wdev->bcn_buf.csa.ml_ie_offset) && vie_frm_type == VIE_BEACON && wdev->bcn_buf.csa.ml_ie_offset[i] != 0)
+				wdev->bcn_buf.csa.ml_ie_offset[i] += mtk_tlv1_type2->len;
+		}
 
 		mtk_tlv1_type2->len += eht_add_beacon_ies(wdev, &mtk_tlv1_type2->ie[0], 0);
 
@@ -679,50 +681,46 @@ ULONG build_vendor_ie(struct _RTMP_ADAPTER *pAd,
 	/* hex_dump ("build vendor_ie: Ralink_OUI", frame_buffer,(ra_ie.ie_hdr.len + 2)); */
 		vendor_ie_len = ra_ie_len;
 	}
-#ifdef MT_MAC
 
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		NdisZeroMemory(&mtk_ie, sizeof(struct _mediatek_ie));
-		NdisZeroMemory(&mtk_vht_ie, sizeof(struct _mediatek_vht_ie));
-		/* generate mtk cap vendor IE */
-		build_mtk_cap_vendor_ie(pAd, wdev, &mtk_ie);
+	NdisZeroMemory(&mtk_ie, sizeof(struct _mediatek_ie));
+	NdisZeroMemory(&mtk_vht_ie, sizeof(struct _mediatek_vht_ie));
+	/* generate mtk cap vendor IE */
+	build_mtk_cap_vendor_ie(pAd, wdev, &mtk_ie);
 
-		mtk_vht_ie_len = sizeof(mtk_vht_cap) + sizeof(mtk_vht_op) + sizeof(mtk_vht_txpwr_env);
-		/* MTK VHT CAP IE */
-		memcpy(&mtk_vht_ie.vht_cap, (VHT_CAP *)mtk_vht_cap, sizeof(VHT_CAP));
-		/* MTK VHT OP IE */
-		memcpy(&mtk_vht_ie.vht_op, (VHT_OP *)mtk_vht_op, sizeof(VHT_OP));
-		/* MTK VHT TX PWR ENV IE */
-		memcpy(&mtk_vht_ie.vht_txpwr_env, (VHT_TX_PWR_ENV *)mtk_vht_txpwr_env,
-			   sizeof(VHT_TX_PWR_ENV));
-		mtk_ie.ie_hdr.len += mtk_vht_ie_len;
+	mtk_vht_ie_len = sizeof(mtk_vht_cap) + sizeof(mtk_vht_op) + sizeof(mtk_vht_txpwr_env);
+	/* MTK VHT CAP IE */
+	memcpy(&mtk_vht_ie.vht_cap, (VHT_CAP *)mtk_vht_cap, sizeof(VHT_CAP));
+	/* MTK VHT OP IE */
+	memcpy(&mtk_vht_ie.vht_op, (VHT_OP *)mtk_vht_op, sizeof(VHT_OP));
+	/* MTK VHT TX PWR ENV IE */
+	memcpy(&mtk_vht_ie.vht_txpwr_env, (VHT_TX_PWR_ENV *)mtk_vht_txpwr_env,
+		   sizeof(VHT_TX_PWR_ENV));
+	mtk_ie.ie_hdr.len += mtk_vht_ie_len;
 
-		MakeOutgoingFrame((frame_buffer + vendor_ie_len),
-						  &mtk_ie_len, sizeof(struct _mediatek_ie), &mtk_ie,
-						  END_OF_ARGS);
-		vendor_ie_len += mtk_ie_len;
-		MakeOutgoingFrame((frame_buffer + vendor_ie_len),
-						  &mtk_vht_ie_len,
-						  (sizeof(mtk_vht_cap) + sizeof(mtk_vht_op) + sizeof(mtk_vht_txpwr_env)),
-						  &mtk_vht_ie,
-						  END_OF_ARGS);
-		/* hex_dump ("build vendor_ie: MediaTek_OUI", */
-		/* (frame_buffer+vendor_ie_len-mtk_ie_len), (mtk_ie.ie_hdr.len + 2)); */
-		vendor_ie_len += mtk_vht_ie_len;
+	MakeOutgoingFrame((frame_buffer + vendor_ie_len),
+					  &mtk_ie_len, sizeof(struct _mediatek_ie), &mtk_ie,
+					  END_OF_ARGS);
+	vendor_ie_len += mtk_ie_len;
+	MakeOutgoingFrame((frame_buffer + vendor_ie_len),
+					  &mtk_vht_ie_len,
+					  (sizeof(mtk_vht_cap) + sizeof(mtk_vht_op) + sizeof(mtk_vht_txpwr_env)),
+					  &mtk_vht_ie,
+					  END_OF_ARGS);
+	/* hex_dump ("build vendor_ie: MediaTek_OUI", */
+	/* (frame_buffer+vendor_ie_len-mtk_ie_len), (mtk_ie.ie_hdr.len + 2)); */
+	vendor_ie_len += mtk_vht_ie_len;
 
 #ifdef WH_EVENT_NOTIFIER
-        if(wdev->custom_vie.ie_hdr.len > 0)
-        {
-            ULONG custom_vie_len;
-            ULONG total_custom_vie_len = sizeof(struct Custom_IE_Header) + wdev->custom_vie.ie_hdr.len;
-            MakeOutgoingFrame((frame_buffer + vendor_ie_len),
-                        &custom_vie_len, total_custom_vie_len, (UCHAR*)&wdev->custom_vie, END_OF_ARGS);
-            vendor_ie_len += custom_vie_len;
-        }
-#endif /* WH_EVENT_NOTIFIER */
-	}
+	if (wdev->custom_vie.ie_hdr.len > 0) {
+		ULONG custom_vie_len;
+		ULONG total_custom_vie_len = sizeof(struct Custom_IE_Header) + wdev->custom_vie.ie_hdr.len;
 
-#endif /* MT_MAC */
+		MakeOutgoingFrame((frame_buffer + vendor_ie_len),
+			&custom_vie_len, total_custom_vie_len, (UCHAR *)&wdev->custom_vie, END_OF_ARGS);
+		vendor_ie_len += custom_vie_len;
+	}
+#endif /* WH_EVENT_NOTIFIER */
+
 #ifdef VHT_TXBF_2G_EPIGRAM_IE
 	NdisZeroMemory(&brcm_txbf2g_ie, sizeof(struct _broadcom_txbf2g_ie));
 

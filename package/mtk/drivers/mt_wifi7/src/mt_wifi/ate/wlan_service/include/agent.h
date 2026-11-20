@@ -25,7 +25,7 @@
 /*****************************************************************************
  *	Macro
  *****************************************************************************/
-#define AGENT_CFG_ARGV_MAX 20
+#define AGENT_CFG_ARGV_MAX 35
 #define SERV_TEST_ON(_config) ((((_config)->op_mode) & OP_MODE_START) == OP_MODE_START)
 
 #define TEST_CMDREQ			0x0008
@@ -44,6 +44,20 @@
 #define TX_CFG_FRAME_SKIP	0x80
 #define TX_CFG_SUBMIT_SKIP	0x40
 #define TX_CFG_HW_TX_ENABLE	0x01
+
+/* list mode ext id */
+#define LM_EXT_ID_TX_SEGMENT 16
+#define LM_EXT_ID_TX_START   17
+#define LM_EXT_ID_RESERVED   18
+#define LM_EXT_ID_TX_STOP    19
+#define LM_EXT_ID_RX_SEGMENT 20
+#define LM_EXT_ID_RX_START   21
+#define LM_EXT_ID_RX_STATUS  22
+#define LM_EXT_ID_RX_STOP   23
+#define LM_EXT_ID_GET_EVENT_STATE 24
+#define LM_EXT_ID_SWITCH_SEGMENT  25
+
+
 /*****************************************************************************
  *	Enum value definition
  *****************************************************************************/

@@ -24,6 +24,7 @@
 	--------    ----------    ----------------------------------------------
 */
 #include	"rt_config.h"
+
 #ifdef ZERO_PKT_LOSS_SUPPORT
 #include	"hdev/hdev_basic.h"
 #endif
@@ -36,15 +37,6 @@ UCHAR NUM_BIT8[] = {0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80};
 #ifdef DBG
 char *CipherName[] = {"none", "wep64", "wep128", "TKIP", "AES", "CKIP64", "CKIP128", "CKIP152", "SMS4", "WEP152"};
 #endif
-
-
-NDIS_STATUS RTMPAllocGlobalUtility(VOID)
-{
-	/* init UTIL module */
-	RtmpUtilInit();
-	return NDIS_STATUS_SUCCESS;
-}
-
 
 /*
 	========================================================================
@@ -69,10 +61,11 @@ NDIS_STATUS RTMPAllocAdapterBlock(VOID *handle, VOID **ppAdapter, INT type)
 {
 	RTMP_ADAPTER *pAd = NULL;
 	NDIS_STATUS	 Status;
+#ifndef APCLI_CFG80211_SUPPORT
 	INT index;
+#endif
 
 	MTWF_PRINT("--> RTMPAllocAdapterBlock\n");
-	RTMPAllocGlobalUtility();
 	*ppAdapter = NULL;
 
 	do {
@@ -95,7 +88,7 @@ NDIS_STATUS RTMPAllocAdapterBlock(VOID *handle, VOID **ppAdapter, INT type)
 
 		MTWF_PRINT("\n\n=== pAd = %p, size = %zu ===\n\n", pAd,	sizeof(RTMP_ADAPTER));
 
-		if (RtmpOsStatsAlloc(&pAd->stats, &pAd->iw_stats) == FALSE) {
+		if (RtmpOsStatsAlloc(&pAd->iw_stats) == FALSE) {
 			Status = NDIS_STATUS_FAILURE;
 			break;
 		}
@@ -103,12 +96,12 @@ NDIS_STATUS RTMPAllocAdapterBlock(VOID *handle, VOID **ppAdapter, INT type)
 		/* Init spin locks*/
 		NdisAllocateSpinLock(pAd, &pAd->WdevListLock);
 		NdisAllocateSpinLock(pAd, &pAd->BssInfoIdxBitMapLock);
+		NdisAllocateSpinLock(pAd, &pAd->ApCfg.btwt_ie_lock);
 #ifdef CONFIG_AP_SUPPORT
 #ifdef APCLI_SUPPORT
 #ifdef MAC_REPEATER_SUPPORT
 		NdisAllocateSpinLock(pAd, &pAd->ApCfg.ReptCliEntryLock);
 		NdisAllocateSpinLock(pAd, &pAd->ApCfg.CliLinkMapLock);
-		NdisAllocateSpinLock(pAd, &pAd->ApCfg.btwt_ie_lock);
 #endif
 #endif
 #endif
@@ -133,11 +126,6 @@ NDIS_STATUS RTMPAllocAdapterBlock(VOID *handle, VOID **ppAdapter, INT type)
 
 	if (Status != NDIS_STATUS_SUCCESS) {
 		if (pAd) {
-			if (pAd->stats) {
-				os_free_mem(pAd->stats);
-				pAd->stats = NULL;
-			}
-
 			if (pAd->iw_stats) {
 				os_free_mem(pAd->iw_stats);
 				pAd->iw_stats = NULL;
@@ -148,7 +136,7 @@ NDIS_STATUS RTMPAllocAdapterBlock(VOID *handle, VOID **ppAdapter, INT type)
 
 		return Status;
 	}
-
+#ifndef APCLI_CFG80211_SUPPORT
 	/* Init ProbeRespIE Table */
 	for (index = 0; index < MAX_LEN_OF_BSS_TABLE; index++) {
 		if (os_alloc_mem(pAd, &pAd->ProbeRespIE[index].pIe, MAX_VIE_LEN) == NDIS_STATUS_SUCCESS)
@@ -156,12 +144,17 @@ NDIS_STATUS RTMPAllocAdapterBlock(VOID *handle, VOID **ppAdapter, INT type)
 		else
 			pAd->ProbeRespIE[index].pIe = NULL;
 	}
+#endif
 	/*allocate hdev_ctrl struct for prepare chip_cap & chip_ops */
 	hdev_ctrl_init(pAd, type);
 	/*allocate wpf related memory*/
 	wpf_config_init(pAd);
 	/* init fwlog file status */
 	pAd->srcf.Status = 1;
+#ifdef ERR_RECOVERY
+	pAd->ErrRecoveryCtl.ad = pAd;
+#endif /* ERR_RECOVERY */
+
 #ifdef WIFI_DIAG
 	diag_ctrl_alloc(pAd);
 #endif
@@ -228,24 +221,20 @@ INT32 WfMcuSysExit(RTMP_ADAPTER *pAd)
 
 extern RTMP_STRING *mac;
 
-INT32 WfEPROMSysInit(RTMP_ADAPTER *pAd, BOOLEAN is_cal, UCHAR dbdc_mode)
+INT32 WfEPROMSysInit(RTMP_ADAPTER *pAd, UCHAR dbdc_mode)
 {
 	UCHAR RfIC;
 
-	/* hook e2p operation */
-	RtmpChipOpsEepromHook(pAd, E2P_NONE);
 	/* We should read EEPROM for all cases */
-	NICReadEEPROMParameters(pAd, (RTMP_STRING *)mac, is_cal);
+	NICReadEEPROMParameters(pAd, (RTMP_STRING *)mac);
 	hc_radio_init(pAd, pAd->RfIcType, dbdc_mode);
 	/* +++Add by shiang for debug */
 	RfIC = HcGetRadioRfIC(pAd);
 	MTWF_DBG(NULL, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_INFO,
 			 "%s():PhyCtrl=>RfIcType/rf_band_cap = 0x%x/0x%x\n",
 			  __func__, pAd->RfIcType, RfIC);
-	RTMP_NET_DEV_NICKNAME_INIT(pAd);
 	return NDIS_STATUS_SUCCESS;
 }
-
 
 INT32 WfEPROMSysExit(RTMP_ADAPTER *pAd)
 {
@@ -408,10 +397,7 @@ VOID RTMPMoveMemory(VOID *pDest, VOID *pSrc, ULONG Length)
 VOID UserCfgExit(RTMP_ADAPTER *pAd)
 {
 #ifdef RATE_PRIOR_SUPPORT
-	INT idx;
-	PMAC_TABLE_ENTRY pEntry = NULL;
 	PBLACK_STA pBlackSta = NULL, tmp;
-	UINT16 wtbl_max_num;
 #endif /*RATE_PRIOR_SUPPORT*/
 #ifdef RT_CFG80211_SUPPORT
 	/* Reset the CFG80211 Internal Flag */
@@ -484,6 +470,10 @@ VOID UserCfgExit(RTMP_ADAPTER *pAd)
 		}
 #endif /* RADIUS_MAC_ACL_SUPPORT */
 	}
+
+#ifdef FTM_SUPPORT
+	FtmMgmtExitByWdev(pAd);
+#endif /* FTM_SUPPORT */
 
 	pAd->ApCfg.set_ch_async_flag = FALSE;
 	pAd->ApCfg.iwpriv_event_flag = FALSE;
@@ -640,6 +630,9 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 	struct hdev_ctrl *ctrl = (struct hdev_ctrl *)pAd->hdev_ctrl;
 #endif
 	int ret_val;
+#ifdef VOW_SUPPORT
+	UINT8 ucBandIdx = hc_get_hw_band_idx(pAd);
+#endif
 
 	MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_INFO, "-->\n");
 	/*init wifi profile*/
@@ -655,7 +648,8 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 	if (arch_ops && arch_ops->arch_txpower_sku_cfg_para)
 		arch_ops->arch_txpower_sku_cfg_para(pAd);
 #endif /* SINGLE_SKU_V2 */
-	pAd->CommonCfg.SKU_DUP_Patch_enable = TRUE;
+	if ((cap->power_ctrl_cap & fPWR_CTRL_CAP_LG_OFDM_DUP) == 0)
+		pAd->CommonCfg.SKU_DUP_Patch_enable = TRUE;
 #ifdef TX_POWER_CONTROL_SUPPORT
 	os_zero_mem(&pAd->CommonCfg.PowerBoostParamV0,
 		sizeof(POWER_BOOST_PARA_V0));
@@ -788,8 +782,6 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 	pAd->fgEPA = FALSE;
 	/* Apply Cal-Free Effuse value by default */
 	pAd->fgCalFreeApply = TRUE;
-	pAd->RFlockTempIdx  =    0;
-	pAd->CalFreeTempIdx =    0;
 
 	for (key_index = 0; key_index < SHARE_KEY_NUM; key_index++) {
 		for (bss_index = 0; bss_index < MAX_MBSSID_NUM(pAd) + MAX_P2P_NUM; bss_index++) {
@@ -810,12 +802,6 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 	pAd->force_one_tx_stream = FALSE;
 	pAd->RfIcType = RFIC_UNKNOWN;
 	/* Init timer for reset complete event*/
-	pAd->bForcePrintTX = FALSE;
-	pAd->bForcePrintRX = FALSE;
-	pAd->bStaFifoTest = FALSE;
-	pAd->bProtectionTest = FALSE;
-	pAd->bHCCATest = FALSE;
-	pAd->bGenOneHCCA = FALSE;
 	pAd->CommonCfg.Dsifs = 10;      /* in units of usec */
 	pAd->CommonCfg.TxPower = 100; /* mW*/
 	pAd->CommonCfg.ucTxPowerPercentage = 100; /* AUTO*/
@@ -870,13 +856,12 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 	hc_init_ACSChCtrl(pAd);
 #endif/* CONFIG_AP_SUPPORT */
 
-	pAd->CommonCfg.bNeedSendTriggerFrame = FALSE;
 	pAd->CommonCfg.TriggerTimerCount = 0;
-	pAd->CommonCfg.bAPSDForcePowerSave = FALSE;
 	/*pAd->CommonCfg.bCountryFlag = FALSE;*/
 	/*pAd->CommonCfg.TxStream = 0;*/
 	/*pAd->CommonCfg.RxStream = 0;*/
 	pAd->CommonCfg.bTpePSDsingleBW20Flag = TRUE;
+	pAd->CommonCfg.TpeEirpEnable = FALSE;
 #ifdef DOT11_N_SUPPORT
 	pAd->bBroadComHT = FALSE;
 	pAd->CommonCfg.bRdg = FALSE;
@@ -894,6 +879,7 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 		TRUE; /* by default, we enable this feature, you can disable it via the profile or ioctl command*/
 	pAd->CommonCfg.BssCoexApCntThr = 0;
 	pAd->CommonCfg.Bss2040NeedFallBack = 0;
+	pAd->CommonCfg.bForty_Mhz_Intolerant = FALSE;
 	NdisZeroMemory(&pAd->CommonCfg.BssCoexScanLastResult, sizeof(BSS_COEX_SCAN_LAST_RESULT));
 #endif  /* DOT11N_DRAFT3 */
 	pAd->CommonCfg.bRcvBSSWidthTriggerEvents = FALSE;
@@ -973,7 +959,9 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 				"[DPP]: Gas DL List Init!\n");
 		OS_SEM_UNLOCK(&pAd->gas_frame_list_lock);
 #endif /* MTK_HOSTAPD_SUPPORT && CONFIG_MAP_SUPPORT && MAP_R3 */
-
+#ifdef MLR_SUPPORT
+		mlr_init(pAd);
+#endif /* MLR_SUPPORT */
 		for (j = BSS0; j < pAd->ApCfg.BssidNum; j++) {
 			BSS_STRUCT *mbss = &pAd->ApCfg.MBSSID[j];
 			struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[j].wdev;
@@ -1000,23 +988,6 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 			mbss->PMKCachePeriod = (10 * 60 * OS_HZ); /* unit : tick(default: 10 minute)*/
 #endif /* !R1KH_HARD_RETRY */
 #endif /* DOT1X_SUPPORT */
-		/* VLAN related */
-#ifdef VLAN_SUPPORT
-			mbss->wdev.bVLAN_Tag = 0;
-			mbss->wdev.VLAN_VID = 0;
-			mbss->wdev.VLAN_Priority = 0;
-			mbss->wdev.VLAN_Policy[TX_VLAN] = VLAN_TX_ALLOW;
-			mbss->wdev.VLAN_Policy[RX_VLAN] = 0;
-#endif
-			/* Default MCS as AUTO*/
-			wdev->bAutoTxRateSwitch = TRUE;
-			wdev->IsAXOnly = 0;
-			wdev->IsBEOnly = 0;
-			wdev->IsNoAGMode = 0;
-			wdev->IsNoNMode = 0;
-			wdev->DesiredTransmitSetting.field.MCS = MCS_AUTO;
-			wdev->bcn_buf.stop_tx = FALSE;
-
 			/* Default is zero. It means no limit.*/
 			mbss->StaCount = 0;
 
@@ -1165,14 +1136,43 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 	}
 	pAd->ApCfg.ObssGBandChanBitMap = 0;
 #ifdef VOW_SUPPORT
-	pAd->vow_cfg.mcli_sch_cfg.tcp_cnt_th = 0;
-	pAd->vow_cfg.mcli_sch_cfg.mcli_tcp_num = 0;
-	pAd->vow_cfg.mcli_sch_cfg.dl_wrr_en = FALSE;
-	pAd->vow_cfg.mcli_sch_cfg.schedule_cond_running = 0x00;
-	pAd->vow_cfg.mcli_sch_cfg.cwmin[VOW_MCLI_DL_MODE] = DL_MULTI_CLIENT_CWMIN;
-	pAd->vow_cfg.mcli_sch_cfg.cwmax[VOW_MCLI_DL_MODE] = DL_MULTI_CLIENT_CWMAX;
-	pAd->vow_cfg.mcli_sch_cfg.cwmin[VOW_MCLI_UL_MODE] = UL_MULTI_CLIENT_CWMIN;
-	pAd->vow_cfg.mcli_sch_cfg.cwmax[VOW_MCLI_UL_MODE] = UL_MULTI_CLIENT_CWMAX;
+	pAd->vow_cfg.mcli_sch_cfg.sch_status = 0x00;
+	pAd->vow_cfg.mcli_sch_cfg.sch_type = VOW_SCH_FOLLOW_ALGO; /* Default SW_SRR*/
+	pAd->vow_cfg.mcli_sch_cfg.sch_policy = VOW_SCH_POL_SRR;
+
+	/* For Mcli DL Mode */
+	pAd->vow_cfg.mcli_sch_cfg.muru[VOW_MCLI_DL_MODE] = 0x0;/* MU/RU All Disable */
+	pAd->vow_cfg.mcli_sch_cfg.type[VOW_MCLI_DL_MODE] = VOW_SCH_FOLLOW_HW;
+	pAd->vow_cfg.mcli_sch_cfg.policy[VOW_MCLI_DL_MODE] = VOW_SCH_POL_WRR;
+	if (ucBandIdx == BAND0) { /* 2G DL */
+		pAd->vow_cfg.mcli_sch_cfg.cwmax[VOW_MCLI_DL_MODE] = 0x6;
+		pAd->vow_cfg.mcli_sch_cfg.cwmin[VOW_MCLI_DL_MODE] = 0x4;
+		pAd->vow_cfg.mcli_sch_cfg.aifs[VOW_MCLI_DL_MODE] = 0x3;
+		pAd->vow_cfg.mcli_sch_cfg.txop[VOW_MCLI_DL_MODE] = TXOP_BB;
+		pAd->vow_cfg.mcli_sch_cfg.agg[VOW_MCLI_DL_MODE] = 56;
+	} else {/* 5/6G DL */
+		pAd->vow_cfg.mcli_sch_cfg.cwmax[VOW_MCLI_DL_MODE] = 0x5;
+		pAd->vow_cfg.mcli_sch_cfg.cwmin[VOW_MCLI_DL_MODE] = 0x2;
+		pAd->vow_cfg.mcli_sch_cfg.aifs[VOW_MCLI_DL_MODE] = 0x2;
+		pAd->vow_cfg.mcli_sch_cfg.txop[VOW_MCLI_DL_MODE] = TXOP_60;
+		pAd->vow_cfg.mcli_sch_cfg.agg[VOW_MCLI_DL_MODE] = 32;
+	}
+
+	/* For Mcli UL Mode */
+	pAd->vow_cfg.mcli_sch_cfg.muru[VOW_MCLI_UL_MODE] = 0x0;/* MU/RU All Disable */
+	pAd->vow_cfg.mcli_sch_cfg.type[VOW_MCLI_UL_MODE] = VOW_SCH_FOLLOW_ALGO;
+	pAd->vow_cfg.mcli_sch_cfg.policy[VOW_MCLI_UL_MODE] = VOW_SCH_POL_SRR;
+	if (ucBandIdx == BAND0) { /* 2G UL */
+		pAd->vow_cfg.mcli_sch_cfg.cwmax[VOW_MCLI_UL_MODE] = 0x6;
+		pAd->vow_cfg.mcli_sch_cfg.cwmin[VOW_MCLI_UL_MODE] = 0x4;
+		pAd->vow_cfg.mcli_sch_cfg.aifs[VOW_MCLI_UL_MODE] = 0x3;
+	} else { /* 5/6G UL */
+		pAd->vow_cfg.mcli_sch_cfg.cwmax[VOW_MCLI_UL_MODE] = 0x5;
+		pAd->vow_cfg.mcli_sch_cfg.cwmin[VOW_MCLI_UL_MODE] = 0x3;
+		pAd->vow_cfg.mcli_sch_cfg.aifs[VOW_MCLI_UL_MODE] = 0x3;
+	}
+	pAd->vow_cfg.mcli_sch_cfg.txop[VOW_MCLI_UL_MODE] = 0xbb;
+	pAd->vow_cfg.mcli_sch_cfg.agg[VOW_MCLI_UL_MODE] = 0;
 #endif
 
 #endif /* CONFIG_AP_SUPPORT */
@@ -1203,7 +1203,6 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 	pAd->BbpTuning.R66CurrentValue = 0x38;
 	/*RTMPInitTimer(pAd, &pAd->RECBATimer, RECBATimerTimeout, pAd, TRUE);*/
 	/*RTMPSetTimer(&pAd->RECBATimer, REORDER_EXEC_INTV);*/
-	pAd->CommonCfg.bWiFiTest = FALSE;
 #ifdef CONFIG_AP_SUPPORT
 #ifdef DOT11R_FT_SUPPORT
 	FT_CfgInitial(pAd);
@@ -1231,6 +1230,7 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 	pAd->RxAnt.Pair1AvgRssiGroup1[0] = pAd->RxAnt.Pair1AvgRssiGroup1[1] = 0;
 	pAd->RxAnt.Pair1AvgRssiGroup2[0] = pAd->RxAnt.Pair1AvgRssiGroup2[1] = 0;
 #endif /* CONFIG_AP_SUPPORT */
+#ifndef APCLI_CFG80211_SUPPORT
 #if defined(AP_SCAN_SUPPORT) || defined(CONFIG_STA_SUPPORT)
 	{
 
@@ -1246,6 +1246,7 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 		}
 	}
 #endif /* defined(AP_SCAN_SUPPORT) || defined(CONFIG_STA_SUPPORT) */
+#endif
 		pAd->ScanCtrl.dfs_ch_utilization = TRUE;
 
 #ifdef WSC_INCLUDED
@@ -1288,9 +1289,9 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 #ifdef CONFIG_AP_SUPPORT
 	IF_DEV_CONFIG_OPMODE_ON_AP(pAd)
 #ifdef MT_DFS_SUPPORT
-		pAd->Dot11_H.ChannelMode = CHAN_SILENCE_MODE;
+		UPDATE_CH_MODE(&pAd->Dot11_H.ChannelMode, CHAN_SILENCE_MODE);
 #else
-		pAd->Dot11_H.ChannelMode = CHAN_NORMAL_MODE;
+		UPDATE_CH_MODE(&pAd->Dot11_H.ChannelMode, CHAN_NORMAL_MODE);
 #endif
 #endif
 
@@ -1342,23 +1343,15 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 #ifdef MT_MAC
 	cap->TmrEnable = 0;
 #endif
-#ifdef SNIFFER_SUPPORT
-	pAd->monitor_ctrl.CurrentMonitorMode = 0;
-	pAd->monitor_ctrl.FrameType = FC_TYPE_RSVED;
-	pAd->monitor_ctrl.FilterSize = RX_DATA_BUFFER_SIZE + sizeof(struct mtk_radiotap_header);
-#endif /* SNIFFER_SUPPORT */
 
 #ifdef SNIFFER_RADIOTAP_SUPPORT
 	pAd->monitor_ctrl.bMonitorOn = FALSE;
 #endif
-
-	pAd->bPS_Retrieve = 1;
 	pAd->CommonCfg.bTXRX_RXV_ON = 0;
 	pAd->parse_rxv_stat_enable = 0;
 	pAd->rx_stat_rxv.rxv_cnt = 0;
 	pAd->rxv_raw_data.rxv_pkt = NULL;
 	pAd->rxv_raw_data.rxv_byte_cnt = 0;
-	pAd->rxv_entry_sta_cnt = 0;
 
 	pAd->AccuOneSecRxBand0FcsErrCnt = 0;
 	pAd->AccuOneSecRxBand0MdrdyCnt = 0;
@@ -1443,7 +1436,7 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 #endif /* PROFILE_STORE */
 			pAd->RxAnt.Pair1AvgRssi[0] = pAd->RxAnt.Pair1AvgRssi[1] = 0;
 
-			pAd->Dot11_H.ChannelMode = CHAN_NORMAL_MODE;
+			UPDATE_CH_MODE(&pAd->Dot11_H.ChannelMode, CHAN_NORMAL_MODE);
 		}
 
 		for (i = 0; i < MAX_MULTI_STA; i++) {
@@ -1502,8 +1495,6 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 			if (pStaCfg->LastScanTime > 10 * OS_HZ)
 				pStaCfg->LastScanTime -= (10 * OS_HZ);
 
-			NdisZeroMemory(pAd->nickname, IW_ESSID_MAX_SIZE + 1);
-
 			NdisZeroMemory(pStaCfg->ReplayCounter, 8);
 #ifdef DOT11R_FT_SUPPORT
 			NdisZeroMemory(&pStaCfg->Dot11RCommInfo, sizeof(DOT11R_CMN_STRUC));
@@ -1552,21 +1543,20 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 	pAd->SCSCtrl.SCSEnable = SCS_ENABLE;
 #endif /* SMART_CARRIER_SENSE_SUPPORT */
 
-	pAd->CCI_ACI_TxOP_Value = 0;
-
 	pAd->g_mode_txop_wdev = NULL;
 	pAd->G_MODE_INFRA_TXOP_RUNNING = FALSE;
-	pAd->MUMIMO_TxOP_Value = 0;
 	pAd->partial_mib_show_en = 0;
 
 	pAd->txop_ctl.multi_client_nums = 0;
 	pAd->txop_ctl.multi_tcp_nums = 0;
 	pAd->txop_ctl.cur_wdev = NULL;
-	pAd->txop_ctl.multi_cli_txop_running = 0x00;
 	pAd->txop_ctl.near_far_txop_running = FALSE;
 #ifdef PEAK_ENHANCE
 	pAd->txop_ctl.mlo_entry = FALSE;
 #endif /* PEAK_ENHANCE */
+	pAd->txop_ctl.mlo_txop_update = FALSE;
+	pAd->txop_ctl.rssi_stable_cnt = MLO_24G_RSSI_STABLE_CNT;
+	pAd->txop_ctl.sta_cnt = 0;
 
 #ifdef PKT_BUDGET_CTRL_SUPPORT
 	pAd->pbc_bound[PBC_AC_BE] = PBC_WMM_UP_DEFAULT_BE;
@@ -1575,6 +1565,9 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 	pAd->pbc_bound[PBC_AC_VI] = PBC_WMM_UP_DEFAULT_VI;
 	pAd->pbc_bound[PBC_AC_MGMT] = PBC_WMM_UP_DEFAULT_MGMT;
 #endif /*PKT_BUDGET_CTRL_SUPPORT*/
+	if (hc_get_tx_sw_token_nums_all_band(pAd, pAd->MacTab->MaxToken, MAX_BAND_NUM) == -1)
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+			"get tx sw token num fail!\n");
 #ifdef TX_AGG_ADJUST_WKR
 	pAd->TxAggAdjsut = TRUE;
 #endif /* TX_AGG_ADJUST_WKR */
@@ -1584,7 +1577,9 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 #ifdef DHCP_UC_SUPPORT
 	pAd->DhcpUcEnable = FALSE;
 #endif /* DHCP_UC_SUPPORT */
-
+#ifdef A4_CONN
+	pAd->a4_arp_autorate = TRUE;
+#endif
 	/*Initial EDCCA Enable/Mode*/
 	pAd->CommonCfg.u1EDCCACtrl = TRUE; /* EDCCA default is ON. */
 	pAd->CommonCfg.u1EDCCAMode = FALSE; /* EDCCAMode default is OFF. */
@@ -1667,7 +1662,7 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 	OS_SPIN_UNLOCK_BH(&qos_param_table_lock);
 #endif
 
-	pAd->CommonCfg.need_fallback = 0;
+	pAd->CommonCfg.Bss2040NeedFallBack = 0;
 
 #ifdef IXIA_C50_MODE
 	pAd->ixia_ctl.chkTmr = 2; /*check ixia mode per 2 sec*/
@@ -1692,6 +1687,23 @@ VOID UserCfgInit(RTMP_ADAPTER *pAd)
 #ifdef SW_CONNECT_SUPPORT
 	NdisZeroMemory(&pAd->dummy_obj, sizeof(pAd->dummy_obj));
 #endif /* SW_CONNECT_SUPPORT */
+#ifdef ANTENNA_CONTROL_SUPPORT
+	pAd->TxStream = 0;
+	pAd->RxStream = 0;
+	pAd->bAntennaSetAPEnable = FALSE;
+#endif /* ANTENNA_CONTROL_SUPPORT */
+
+#ifdef LP_SUPPORT
+	lp_init_band(pAd);
+#endif /* LP_SUPPORT */
+
+#ifdef CONFIG_AP_SUPPORT
+#ifdef DOT11_HE_AX
+	/* init bss color per band variables */
+	pAd->ApCfg.bss_color_cfg.collision_ignore = FALSE;
+#endif /* DOT11_HE_AX */
+#endif /* CONFIG_AP_SUPPORT */
+
 	MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_INFO, "<--\n");
 }
 
@@ -1788,10 +1800,10 @@ VOID RTMPSetTimer(RALINK_TIMER_STRUCT *pTimer, ULONG Value)
 
 		if (pTimer->PeriodicType == TRUE) {
 			pTimer->Repeat = TRUE;
-			RTMP_SetPeriodicTimer(&pTimer->TimerObj, Value);
+			mt_os_set_periodic_timer(&pTimer->TimerObj, Value);
 		} else {
 			pTimer->Repeat = FALSE;
-			RTMP_OS_Add_Timer(&pTimer->TimerObj, Value);
+			mt_os_add_timer(&pTimer->TimerObj, Value);
 		}
 
 		MTWF_DBG(NULL, DBG_CAT_INIT, CATINIT_TASK, DBG_LVL_DEBUG, "%lx\n", (ULONG)pTimer);
@@ -1840,7 +1852,7 @@ VOID RTMPModTimer(RALINK_TIMER_STRUCT *pTimer, ULONG Value)
 			RTMPCancelTimer(pTimer, &Cancel);
 			RTMPSetTimer(pTimer, Value);
 		} else {
-			RTMP_OS_Mod_Timer(&pTimer->TimerObj, Value);
+			mt_os_mod_timer(&pTimer->TimerObj, Value);
 			OS_SEM_UNLOCK(pTimer->timer_lock);
 		}
 
@@ -1876,10 +1888,6 @@ VOID RTMPModTimer(RALINK_TIMER_STRUCT *pTimer, ULONG Value)
 */
 VOID RTMPCancelTimer(RALINK_TIMER_STRUCT *pTimer, BOOLEAN *pCancelled)
 {
-#ifdef RTMP_TIMER_TASK_SUPPORT
-	struct _RTMP_ADAPTER *mac_ad = NULL;
-#endif /* RTMP_TIMER_TASK_SUPPORT */
-
 	if (!pTimer || !pTimer->timer_lock)
 		goto end;
 
@@ -1890,21 +1898,12 @@ VOID RTMPCancelTimer(RALINK_TIMER_STRUCT *pTimer, BOOLEAN *pCancelled)
 			pTimer->Repeat = FALSE;
 
 		OS_SEM_UNLOCK(pTimer->timer_lock);
-		RTMP_OS_Del_Timer(&pTimer->TimerObj, pCancelled);
+		mt_os_del_timer(&pTimer->TimerObj, pCancelled);
 		OS_SEM_LOCK(pTimer->timer_lock);
 
 		if (*pCancelled == TRUE)
 			pTimer->State = TRUE;
 
-#ifdef RTMP_TIMER_TASK_SUPPORT
-		mac_ad = (struct _RTMP_ADAPTER *)pTimer->pAd;
-		if (mac_ad
-			&& IS_ASIC_CAP(mac_ad, fASIC_CAP_MGMT_TIMER_TASK)) {
-			/* We need to go-through the TimerQ to findout this timer handler and remove it if */
-			/*		it's still waiting for execution.*/
-			RtmpTimerQRemove(mac_ad, pTimer);
-		}
-#endif /* RTMP_TIMER_TASK_SUPPORT */
 		MTWF_DBG(NULL, DBG_CAT_INIT, CATINIT_TASK, DBG_LVL_DEBUG, "%lx\n", (ULONG)pTimer);
 	}
 
@@ -1929,7 +1928,7 @@ VOID RTMPReleaseTimer(RALINK_TIMER_STRUCT *pTimer, BOOLEAN *pCancelled)
 			pTimer->Repeat = FALSE;
 
 		OS_SEM_UNLOCK(pTimer->timer_lock);
-		RTMP_OS_Del_Timer(&pTimer->TimerObj, pCancelled);
+		mt_os_del_timer(&pTimer->TimerObj, pCancelled);
 		OS_SEM_LOCK(pTimer->timer_lock);
 
 		if (*pCancelled == TRUE)
@@ -2072,7 +2071,9 @@ INT RtmpRaDevCtrlInit(VOID *pAdSrc, RTMP_INF_TYPE infType)
 BOOLEAN RtmpRaDevCtrlExit(IN VOID *pAdSrc)
 {
 	RTMP_ADAPTER *pAd = (RTMP_ADAPTER *)pAdSrc;
+#ifndef APCLI_CFG80211_SUPPORT
 	INT index;
+#endif
 	RTMP_SEM_EVENT_DESTORY(&(pAd->AutoRateLock));
 
 #ifdef WIFI_MD_COEX_SUPPORT
@@ -2081,6 +2082,7 @@ BOOLEAN RtmpRaDevCtrlExit(IN VOID *pAdSrc)
 
 	pAd->IoctlHandleFlag = FALSE;
 
+#ifndef APCLI_CFG80211_SUPPORT
 	/*
 		Free ProbeRespIE Table
 	*/
@@ -2088,6 +2090,7 @@ BOOLEAN RtmpRaDevCtrlExit(IN VOID *pAdSrc)
 		if (pAd->ProbeRespIE[index].pIe)
 			os_free_mem(pAd->ProbeRespIE[index].pIe);
 	}
+#endif
 
 #ifdef FW_DUMP_SUPPORT
 	RTMP_OS_FWDUMP_PROCREMOVE(pAd);
@@ -2106,7 +2109,7 @@ BOOLEAN RtmpRaDevCtrlExit(IN VOID *pAdSrc)
 	}
 
 	wpf_config_exit(pAd);
-	RTMPFreeAdapter(pAd);
+	os_free_mac_ad(pAd);
 	return TRUE;
 }
 
@@ -2135,7 +2138,7 @@ VOID RTMP_11N_D3_TimerRelease(RTMP_ADAPTER *pAd)
 VOID csi_support_init(RTMP_ADAPTER *pAd)
 {
 	/* init CSI wait queue */
-	init_waitqueue_head(&pAd->rCSIInfo.waitq);
+	RtmpOSTaskInit(&pAd->rCSIInfo.waitq, "csi_task", pAd, NULL, NULL);
 	/* inti lock */
 	NdisAllocateSpinLock(pAd, &pAd->rCSIInfo.CSIBufferLock);
 	NdisAllocateSpinLock(pAd, &pAd->rCSIInfo.CSIStaListLock);
@@ -2151,7 +2154,7 @@ VOID csi_support_init(RTMP_ADAPTER *pAd)
 
 VOID csi_support_deinit(RTMP_ADAPTER *pAd)
 {
-	PCSI_STA pCSISta = NULL, tmp = NULL;
+	PCSI_STA pCSISta = NULL, pCSIStaTmp = NULL;
 	struct CSI_INFO_T *prCSIInfo;
 	BOOLEAN Cancelled;
 
@@ -2163,13 +2166,11 @@ VOID csi_support_deinit(RTMP_ADAPTER *pAd)
 
 	/*clear the list*/
 	NdisAcquireSpinLock(&prCSIInfo->CSIStaListLock);
-		DlListForEach(pCSISta, &prCSIInfo->CSIStaList, CSI_STA, List) {
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CSI, DBG_LVL_INFO,
-					"Remove csi sta, "MACSTR"\n", MAC2STR(pCSISta->Addr));
-			tmp = pCSISta;
-			pCSISta = DlListEntry(pCSISta->List.Prev, CSI_STA, List);
-			DlListDel(&(tmp->List));
-			os_free_mem(tmp);
+	DlListForEachSafe(pCSISta, pCSIStaTmp, &prCSIInfo->CSIStaList, CSI_STA, List) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CSI, DBG_LVL_INFO,
+				"Remove csi sta, "MACSTR"\n", MAC2STR(pCSISta->Addr));
+		DlListDel(&(pCSISta->List));
+		os_free_mem(pCSISta);
 	}
 	NdisReleaseSpinLock(&prCSIInfo->CSIStaListLock);
 
@@ -2182,4 +2183,3 @@ VOID csi_support_deinit(RTMP_ADAPTER *pAd)
 	csi_proc_deinit(pAd);
 }
 #endif
-

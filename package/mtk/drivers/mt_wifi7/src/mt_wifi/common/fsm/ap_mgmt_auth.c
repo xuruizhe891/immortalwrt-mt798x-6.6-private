@@ -306,7 +306,8 @@ VOID ap_mlme_deauth_req_action(
 		apidx = pEntry->func_tb_idx;
 #ifdef WIFI_DIAG
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
-			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr, DIAG_CONN_DEAUTH, pInfo->reason);
+			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
+					MT_DIAG_CONN_DEAUTH, pInfo->reason);
 #endif
 #ifdef CONN_FAIL_EVENT
 		if (IS_ENTRY_CLIENT(pEntry))
@@ -328,6 +329,7 @@ VOID ap_mlme_deauth_req_action(
 
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_NOTICE,
 			"send de-auth req to "MACSTR", reason=%d\n", MAC2STR(pInfo->addr), pInfo->reason);
+		record_connect_info(pAd, pInfo->addr, pInfo->reason, FALSE);
 #ifdef TXRX_STAT_SUPPORT
 		if (pInfo->reason == REASON_4_WAY_TIMEOUT)
 			INC_COUNTER64(pAd->WlanCounters.FourWayFailCount);
@@ -406,6 +408,12 @@ VOID ap_peer_deauth_action(
 	UCHAR Addr1[MAC_ADDR_LEN], Addr2[MAC_ADDR_LEN], Addr3[MAC_ADDR_LEN];
 	UINT16 Reason, SeqNum;
 	MAC_TABLE_ENTRY *pEntry;
+#ifdef MAP_R6
+	struct mld_entry_t *mld_entry = NULL;
+	struct _MAC_TABLE_ENTRY *link_entry = NULL;
+	int i;
+#endif /* MAP_R6 */
+
 	PFRAME_802_11 Fr = (PFRAME_802_11)Elem->Msg;
 
 	if (!PeerDeauthSanity(pAd, Elem->Msg, Elem->MsgLen, Addr1, Addr2, Addr3, &Reason))
@@ -469,7 +477,7 @@ VOID ap_peer_deauth_action(
 #ifdef WIFI_DIAG
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
 			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
-				DIAG_CONN_DEAUTH, REASON_DEAUTH_STA_LEAVING);
+				MT_DIAG_CONN_DEAUTH, REASON_DEAUTH_STA_LEAVING);
 #endif
 #ifdef CONN_FAIL_EVENT
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
@@ -484,8 +492,28 @@ VOID ap_peer_deauth_action(
 					 "receive not client de-auth ###\n");
 		else {
 #ifdef MAP_R2
-			if (IS_MAP_ENABLE(pAd) && IS_MAP_R2_ENABLE(pAd))
+			if (IS_MAP_ENABLE(pAd) && IS_MAP_R2_ENABLE(pAd)) {
 				pEntry->DisconnectReason = Reason;
+#ifdef MAP_R6
+				mt_os_lockless_enter(os_lockless_ctx_get());
+				mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
+				if (mld_entry) {
+					for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
+						link_entry = (struct _MAC_TABLE_ENTRY *)mld_entry->link_entry[i];
+						if (!link_entry) {
+							MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_INFO,
+							"link_entry is null continue");
+							continue;
+						}
+						link_entry->DisconnectReason = Reason;
+					}
+				} else {
+					MTWF_DBG(NULL, DBG_CAT_AP, CATAP_WAPP, DBG_LVL_ERROR,
+									"mld_entry is NULL\n");
+				}
+				mt_os_lockless_exit(os_lockless_ctx_get());
+#endif /* MAP_R6 */
+			}
 #endif
 #ifdef CUSTOMISED_MGMT_TRANS_SUPPORT
 			pEntry->del_reason = MTK_NL80211_VENDOR_DISC_STA_LEAVE_DEAUTH;
@@ -497,6 +525,7 @@ VOID ap_peer_deauth_action(
 		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_NOTICE,
 			"received de-auth seq#%d from "MACSTR", reason=%d\n",
 				  SeqNum, MAC2STR(Addr2), Reason);
+		record_connect_info(pAd, Addr2, Reason, FALSE);
 #ifdef WH_EVENT_NOTIFIER
 		{
 			EventHdlr pEventHdlrHook = NULL;
@@ -694,15 +723,16 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 	ASSERT((wdev->func_idx == apidx));
 
 #ifdef DOT11_EHT_BE
+#ifdef RT_CFG80211_SUPPORT
+	if (HAS_EHT_MLD_EXIST(pAuth_info->cmm_ies.ie_exists))
+		wdev->do_not_send_sta_del_event_flag = 1;
+#endif
 	/* sanity the peer mlo-capability if peer existing */
-	MacTableAuthReqClearMloEntry(pAd, pAuth_info->addr2,
+	MacTableAuthReqClearMloEntry(pAd, wdev, pAuth_info->addr2, pAuth_info->cmm_ies.ml_ie,
 			HAS_EHT_MLD_EXIST(pAuth_info->cmm_ies.ie_exists) ? TRUE : FALSE);
 
 	/* build multi-link connect request */
 	if (HAS_EHT_MLD_EXIST(pAuth_info->cmm_ies.ie_exists)) {
-#ifdef RT_CFG80211_SUPPORT
-		wdev->do_not_send_sta_del_event_flag = 1;
-#endif
 		mld_sta_idx = eht_build_multi_link_conn_req(wdev, SUBTYPE_AUTH,
 						pAuth_info->cmm_ies.ml_ie, NULL, pAuth_info->cmm_ies.t2l_ie,
 						pAuth_info->addr2, mld_addr, 0);
@@ -713,12 +743,15 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_ERROR,
 				"Fail: mld conn request (bss:%s, setup addr:%pM)\n",
 				RtmpOsGetNetDevName(wdev->if_dev), pAuth_info->addr2);
+#ifdef WAPP_SUPPORT
 			wapp_auth_fail = BSSID_IF_NOT_READY;
+#endif /* WAPP_SUPPORT */
 			goto auth_failure;
 		}
 	}
 #endif /* DOT11_EHT_BE */
 	pEntry = MacTableLookup(pAd, pAuth_info->addr2);
+
 
 #ifdef DOT11_HE_AX
 #ifdef WIFI_TWT_SUPPORT
@@ -777,6 +810,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 				goto auth_failure;
 			}
 		}
+
 #ifdef DOT11W_PMF_SUPPORT
 
 		if ((pEntry->SecConfig.PmfCfg.UsePMFConnect == TRUE)
@@ -795,7 +829,6 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 			}
 #endif //DOT11_SAE_SUPPORT
 		}
-
 #endif /* DOT11W_PMF_SUPPORT */
 		/* If wdev bandidx != pEntry bandidx,
 		* or auth addr1 != pEntry bssid, remove entry. */
@@ -883,7 +916,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #endif
 
 #ifdef WIFI_DIAG
-			diag_conn_error(pAd, apidx, pAuth_info->addr2, DIAG_CONN_ACL_BLK, 0);
+			diag_conn_error(pAd, apidx, pAuth_info->addr2, MT_DIAG_CONN_ACL_BLK, 0);
 #endif
 #ifdef CONN_FAIL_EVENT
 			ApSendConnFailMsg(pAd,
@@ -896,6 +929,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 				REASON_DECLINED);
 #endif
 #endif
+			record_connect_info(pAd, pAuth_info->addr2, REASON_DECLINED, TRUE);
 
 			/* If this STA exists, delete it. */
 			if (pEntry)
@@ -929,15 +963,6 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #endif
 			goto auth_failure;
 		}
-#ifdef CCN67_BS_SUPPORT
-		if (BS_CheckConnectionReq(pAd, wdev, pAuth_info->addr2, Elem, NULL) == FALSE) {
-			ap_peer_auth_simple_rsp_gen_and_send(pAd, wdev,
-				pAuth_info, MLME_UNSPECIFY_FAIL);
-			MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_INFO,
-				"AUTH - check failed.\n");
-			goto auth_failure;
-		}
-#endif
 
 #ifdef BAND_STEERING
 	if (pAd->ApCfg.BandSteering) {
@@ -956,7 +981,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 			wapp_auth_fail = BND_STRG_CONNECT_CHECK_FAIL;
 #endif /* WAPP_SUPPORT */
 #ifdef WIFI_DIAG
-			diag_conn_error(pAd, apidx, pAuth_info->addr2, DIAG_CONN_BAND_STE, 0);
+			diag_conn_error(pAd, apidx, pAuth_info->addr2, MT_DIAG_CONN_BAND_STE, 0);
 #endif
 #ifdef CONN_FAIL_EVENT
 			 ApSendConnFailMsg(pAd,
@@ -975,8 +1000,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #endif /* BAND_STEERING */
 
 #ifdef RADIUS_MAC_AUTH_SUPPORT
-	MAP_CHANNEL_ID_TO_KHZ(pAd->LatchRfRegs.Channel, freq);
-	freq /= 1000;
+	freq = channel_to_frequency(pAd->BandSel, pAd->LatchRfRegs.Channel);
 #endif
 
 #ifdef OCE_FILS_SUPPORT
@@ -1064,7 +1088,8 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 				ap_peer_auth_simple_rsp_gen_and_send(pAd, wdev,
 					pAuth_info, MLME_UNSPECIFY_FAIL);
 #ifdef WIFI_DIAG
-				diag_conn_error(pAd, apidx, pAuth_info->addr2, DIAG_CONN_ACL_BLK, 0);
+				diag_conn_error(pAd, apidx, pAuth_info->addr2,
+					MT_DIAG_CONN_ACL_BLK, 0);
 #endif
 #ifdef CONN_FAIL_EVENT
 				ApSendConnFailMsg(pAd,
@@ -1104,7 +1129,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 			wapp_auth_fail = NOT_FOUND_IN_RADIUS_ACL;
 #endif /* WAPP_SUPPORT */
 #ifdef WIFI_DIAG
-			diag_conn_error(pAd, apidx, pAuth_info->addr2, DIAG_CONN_ACL_BLK, 0);
+			diag_conn_error(pAd, apidx, pAuth_info->addr2, MT_DIAG_CONN_ACL_BLK, 0);
 #endif
 #ifdef CONN_FAIL_EVENT
 			ApSendConnFailMsg(pAd,
@@ -1159,7 +1184,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #endif /* WAPP_SUPPORT */
 #ifdef WIFI_DIAG
 					diag_conn_error(pAd, apidx, pAuth_info->addr2,
-						DIAG_CONN_AUTH_FAIL, REASON_NO_RESOURCE);
+						MT_DIAG_CONN_AUTH_FAIL, REASON_NO_RESOURCE);
 #endif
 #ifdef CONN_FAIL_EVENT
 					ApSendConnFailMsg(pAd,
@@ -1193,7 +1218,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 					info->Operation = SEC_ASIC_ADD_PAIRWISE_KEY;
 					info->Direction = SEC_ASIC_KEY_BOTH;
 					info->Wcid = pEntry->wcid;
-					info->BssIndex = pEntry->func_tb_idx;
+					info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 					info->Cipher = pSecConfig->PairwiseCipher;
 					info->KeyIdx = pSecConfig->PairwiseKeyId;
 					os_move_mem(&info->PeerAddr[0],
@@ -1216,7 +1241,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 		else  {/* MAC table full*/
 #ifdef WIFI_DIAG
 
-			diag_conn_error(pAd, apidx, pAuth_info->addr2, DIAG_CONN_STA_LIM, 0);
+			diag_conn_error(pAd, apidx, pAuth_info->addr2, MT_DIAG_CONN_STA_LIM, 0);
 #endif
 #ifdef CONN_FAIL_EVENT
 			ApSendConnFailMsg(pAd,
@@ -1233,7 +1258,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #if defined(DOT11_SAE_SUPPORT) && !defined(RT_CFG80211_SUPPORT)
 
 	if ((pAuth_info->auth_alg == AUTH_MODE_SAE) &&
-		(IS_AKM_SAE_SHA256(pMbss->wdev.SecConfig.AKMMap))) {
+		(IS_AKM_WPA3PSK(pMbss->wdev.SecConfig.AKMMap))) {
 		struct __SAE_CFG *sae_cfg = PD_GET_SAE_CFG_PTR(pAd->physical_dev);
 		UCHAR sae_conn_type;
 		UCHAR *pmk;
@@ -1263,7 +1288,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #endif /* WAPP_SUPPORT */
 #ifdef WIFI_DIAG
 				diag_conn_error(pAd, apidx, pAuth_info->addr2,
-					DIAG_CONN_AUTH_FAIL, REASON_REJ_TEMPORARILY);
+					MT_DIAG_CONN_AUTH_FAIL, REASON_REJ_TEMPORARILY);
 #endif
 #ifdef CONN_FAIL_EVENT
 				ApSendConnFailMsg(pAd,
@@ -1359,7 +1384,8 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 				}
 			} else {/* MAC table full*/
 #ifdef WIFI_DIAG
-				diag_conn_error(pAd, apidx, pAuth_info->addr2, DIAG_CONN_STA_LIM, 0);
+				diag_conn_error(pAd, apidx, pAuth_info->addr2,
+					MT_DIAG_CONN_STA_LIM, 0);
 #endif
 #ifdef CONN_FAIL_EVENT
 				ApSendConnFailMsg(pAd,
@@ -1382,6 +1408,16 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 					TRUE, mld_sta_idx, mld_addr);
 
 			if (pEntry) {
+				if (IS_AKM_AUTOSWITCH(wdev->SecConfig.AKMMap)
+						&& IS_CIPHER_WEP(wdev->SecConfig.PairwiseCipher)) {
+					pEntry->SecConfig.AKMMap = wdev->SecConfig.AKMMap;
+					pEntry->SecConfig.PairwiseCipher = wdev->SecConfig.PairwiseCipher;
+					pEntry->SecConfig.PairwiseKeyId = wdev->SecConfig.PairwiseKeyId;
+					pEntry->SecConfig.GroupCipher = wdev->SecConfig.GroupCipher;
+					pEntry->SecConfig.GroupKeyId = wdev->SecConfig.GroupKeyId;
+					os_move_mem(pEntry->SecConfig.WepKey, wdev->SecConfig.WepKey, sizeof(SEC_KEY_INFO)*SEC_KEY_NUM);
+				}
+
 #ifdef MBO_SUPPORT
 				pEntry->is_mbo_bndstr_sta = is_mbo_bndstr_sta;
 #endif/* MBO_SUPPORT*/
@@ -1392,7 +1428,8 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 					"%d-%d-%d\n",
 					pEntry->SecConfig.PmfCfg.UsePMFConnect,
 					tr_entry->PortSecured,
-					IS_AKM_SAE_SHA256(pMbss->wdev.SecConfig.AKMMap));
+					IS_AKM_WPA3PSK(pMbss->wdev.SecConfig.AKMMap));
+					pEntry->SecConfig.auth_algo = pAuth_info->auth_alg;
 
 #if defined(CONFIG_MAP_SUPPORT) && defined(A4_CONN)
 				map_a4_peer_disable(pAd, pEntry, TRUE);
@@ -1400,8 +1437,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #ifdef DOT11W_PMF_SUPPORT
 
 				if ((pEntry->SecConfig.PmfCfg.UsePMFConnect == TRUE)
-					&& (tr_entry->PortSecured == WPA_802_1X_PORT_SECURED)
-					&& (IS_AKM_SAE_SHA256(pMbss->wdev.SecConfig.AKMMap))) {
+					&& (tr_entry->PortSecured == WPA_802_1X_PORT_SECURED)) {
 #ifdef WAPP_SUPPORT
 					status_code = MLME_ASSOC_REJ_TEMPORARILY;
 #endif
@@ -1417,7 +1453,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #endif /* WAPP_SUPPORT */
 #ifdef WIFI_DIAG
 					diag_conn_error(pAd, apidx, pAuth_info->addr2,
-						DIAG_CONN_AUTH_FAIL, REASON_REJ_TEMPORARILY);
+						MT_DIAG_CONN_AUTH_FAIL, REASON_REJ_TEMPORARILY);
 #endif
 #ifdef CONN_FAIL_EVENT
 					ApSendConnFailMsg(pAd,
@@ -1447,11 +1483,12 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 
 #if defined(RADIUS_MAC_AUTH_SUPPORT) && defined(RT_CFG80211_SUPPORT)
 				if (wdev->radius_mac_auth_enable)
-					CFG80211OS_RxMgmt(wdev->if_dev, freq, Elem->Msg, Elem->MsgLen);
+					CFG80211OS_RxMgmt(wdev->if_dev, freq, Elem->Msg, Elem->MsgLen, 0);
 #endif
-		} else {/* MAC table full*/
+			} else {/* MAC table full*/
 #ifdef WIFI_DIAG
-				diag_conn_error(pAd, apidx, pAuth_info->addr2, DIAG_CONN_STA_LIM, 0);
+				diag_conn_error(pAd, apidx, pAuth_info->addr2,
+						MT_DIAG_CONN_STA_LIM, 0);
 #endif
 #ifdef CONN_FAIL_EVENT
 				ApSendConnFailMsg(pAd,
@@ -1460,6 +1497,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 					pAuth_info->addr2,
 					REASON_DISASSPC_AP_UNABLE);
 #endif
+				record_connect_info(pAd, pAuth_info->addr2, REASON_DISASSPC_AP_UNABLE, TRUE);
 			}
 
 		} else if ((pAuth_info->auth_alg == AUTH_MODE_KEY) &&
@@ -1495,7 +1533,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #endif /* WAPP_SUPPORT */
 #ifdef WIFI_DIAG
 				diag_conn_error(pAd, apidx, pAuth_info->addr2,
-					DIAG_CONN_AUTH_FAIL, REASON_NO_RESOURCE);
+					MT_DIAG_CONN_AUTH_FAIL, REASON_NO_RESOURCE);
 #endif
 #ifdef CONN_FAIL_EVENT
 				ApSendConnFailMsg(pAd,
@@ -1504,6 +1542,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 					pAuth_info->addr2,
 					REASON_UNSPECIFY);
 #endif
+				record_connect_info(pAd, pAuth_info->addr2, REASON_UNSPECIFY, TRUE);
 #ifdef CUSTOMISED_MGMT_TRANS_SUPPORT
 					FailConnReason = MTK_NL80211_VENDOR_CONN_FAIL_MLME_NO_RESOURCE;
 #endif
@@ -1532,11 +1571,12 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 
 #if defined(RADIUS_MAC_AUTH_SUPPORT) && defined(RT_CFG80211_SUPPORT)
 				if (wdev->radius_mac_auth_enable)
-					CFG80211OS_RxMgmt(wdev->if_dev, freq, Elem->Msg, Elem->MsgLen);
+					CFG80211OS_RxMgmt(wdev->if_dev, freq, Elem->Msg, Elem->MsgLen, 0);
 #endif
-		} else {/* MAC table full */
+			} else {/* MAC table full */
 #ifdef WIFI_DIAG
-				diag_conn_error(pAd, apidx, pAuth_info->addr2, DIAG_CONN_STA_LIM, 0);
+				diag_conn_error(pAd, apidx, pAuth_info->addr2,
+						MT_DIAG_CONN_STA_LIM, 0);
 #endif
 #ifdef CONN_FAIL_EVENT
 				ApSendConnFailMsg(pAd,
@@ -1545,6 +1585,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 					pAuth_info->addr2,
 					REASON_DISASSPC_AP_UNABLE);
 #endif
+				record_connect_info(pAd, pAuth_info->addr2, REASON_DISASSPC_AP_UNABLE, TRUE);
 			}
 
 		} else {
@@ -1553,7 +1594,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 				pAuth_info, MLME_ALG_NOT_SUPPORT);
 #ifdef WIFI_DIAG
 			diag_conn_error(pAd, apidx, pAuth_info->addr2,
-				DIAG_CONN_AUTH_FAIL, REASON_AUTH_WRONG_ALGORITHM);
+				MT_DIAG_CONN_AUTH_FAIL, REASON_AUTH_WRONG_ALGORITHM);
 #endif
 #ifdef CONN_FAIL_EVENT
 			ApSendConnFailMsg(pAd,
@@ -1562,6 +1603,7 @@ VOID ap_peer_auth_req_at_idle_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 				pAuth_info->addr2,
 				REASON_AKMP_NOT_VALID);
 #endif
+			record_connect_info(pAd, pAuth_info->addr2, REASON_AKMP_NOT_VALID, TRUE);
 			/* If this STA exists, delete it. */
 			if (pEntry)
 				MacTableDeleteEntry(pAd, pEntry->wcid, pEntry->Addr);
@@ -1710,7 +1752,7 @@ VOID ap_peer_auth_confirm_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #ifdef WIFI_DIAG
 				if (pEntry && IS_ENTRY_CLIENT(pEntry))
 					diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
-						DIAG_CONN_AUTH_FAIL, REASON_CHALLENGE_FAIL);
+						MT_DIAG_CONN_AUTH_FAIL, REASON_CHALLENGE_FAIL);
 #endif
 #ifdef CONN_FAIL_EVENT
 				if (IS_ENTRY_CLIENT(pEntry))
@@ -1735,7 +1777,7 @@ VOID ap_peer_auth_confirm_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #ifdef WIFI_DIAG
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
 			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
-				DIAG_CONN_AUTH_FAIL, REASON_UNKNOWN);
+				MT_DIAG_CONN_AUTH_FAIL, REASON_UNKNOWN);
 #endif
 #ifdef CONN_FAIL_EVENT
 		if (IS_ENTRY_CLIENT(pEntry))

@@ -37,11 +37,15 @@
  if some new chip has different design. */
 #define MAX_IBF_NC 2
 
-#ifdef MT7992
+#ifdef MT7990
+#define NDPA_RATE_DEFAULT 73 /* OFDM 24M */
+#else
 #define NDPA_RATE_DEFAULT 75 /* OFDM 6M */
+#endif
+
+#ifdef MT7992
 #define IBF_TIMEOUT 0xff
 #else
-#define NDPA_RATE_DEFAULT 73 /* OFDM 24M */
 #define IBF_TIMEOUT 0x18
 #endif
 
@@ -752,10 +756,12 @@ INT32 mt_AsicBfStaRecUpdate(
 		else
 			pEntry->rStaRecBf.u1TxBfCap = 0;
 
-#if defined(MT7992) || defined(MT7993)
-		fgITxBfCap = wlan_config_get_itxbf(pEntry->wdev);
-		if (fgITxBfCap)
-			pEntry->rStaRecBf.u1TxBfCap |= TXBF_PFMU_STA_ITXBF_SUP;
+#if defined(MT7992)
+		if (IS_PHY_CAPS(cap->phy_caps, fPHY_CAP_TXIBF_HE_EHT)) {
+			fgITxBfCap = wlan_config_get_itxbf(pEntry->wdev);
+			if (fgITxBfCap)
+				pEntry->rStaRecBf.u1TxBfCap |= TXBF_PFMU_STA_ITXBF_SUP;
+		}
 #endif
 		pEntry->rStaRecBf.fgSU_MU = FALSE;
 		pEntry->rStaRecBf.ucTxMode = MODE_EHT_MU;
@@ -956,10 +962,12 @@ INT32 mt_AsicBfStaRecUpdate(
 			pEntry->rStaRecBf.u1TxBfCap = TXBF_PFMU_STA_ETXBF_SUP;
 		else
 			pEntry->rStaRecBf.u1TxBfCap = 0;
-#if defined(MT7992) || defined(MT7993)
-		fgITxBfCap = wlan_config_get_itxbf(pEntry->wdev);
-		if (fgITxBfCap)
-			pEntry->rStaRecBf.u1TxBfCap |= TXBF_PFMU_STA_ITXBF_SUP;
+#if defined(MT7992)
+		if (IS_PHY_CAPS(cap->phy_caps, fPHY_CAP_TXIBF_HE_EHT)) {
+			fgITxBfCap = wlan_config_get_itxbf(pEntry->wdev);
+			if (fgITxBfCap)
+				pEntry->rStaRecBf.u1TxBfCap |= TXBF_PFMU_STA_ITXBF_SUP;
+		}
 #endif
 
 		pEntry->rStaRecBf.fgSU_MU = FALSE;
@@ -1242,7 +1250,8 @@ INT32 mt_AsicBfStaRecUpdate(
 		if (fgETxBfCap) {
 			pEntry->rStaRecBf.fgSU_MU        = 0;
 			ht_cap                           = (HT_CAPABILITY_IE *)wlan_operate_get_ht_cap(pEntry->wdev);
-			ucBFerMaxNr                      = ht_cap->TxBFCap.ChanEstimation;
+			if (ht_cap)
+				ucBFerMaxNr                  = ht_cap->TxBFCap.ChanEstimation;
 			ucBFeeMaxNr                      = pEntry->HTCapability.TxBFCap.ComSteerBFAntSup;
 			ucBFerCurrNr                     = ucTxPath - 1;
 			pEntry->rStaRecBf.ucNr           = (ucBFerMaxNr < ucBFeeMaxNr) ? ucBFerMaxNr : ucBFeeMaxNr;

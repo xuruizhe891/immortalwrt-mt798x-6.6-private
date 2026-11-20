@@ -32,7 +32,7 @@ VOID dump_ht_cap(struct wifi_dev *wdev)
 			return;
 		}
 
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HT, DBG_LVL_WARN,
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HT, DBG_LVL_INFO,
 			"Caller: %pS\n", __builtin_return_address(0));
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HT, DBG_LVL_INFO,
 			"\nphy_mode=%d, ch=%d, wdev_type=%d\n",
@@ -127,7 +127,7 @@ static VOID radio_operate_init(struct wifi_dev *wdev)
 		if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G)
 			RadarStateCheck(ad, wdev);
 		else if (pDot11h)
-			pDot11h->ChannelMode = CHAN_NORMAL_MODE;
+			UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NORMAL_MODE);
 	}
 #endif
 #ifdef ZERO_PKT_LOSS_SUPPORT
@@ -143,6 +143,8 @@ static VOID radio_operate_init(struct wifi_dev *wdev)
 VOID wlan_operate_init(struct wifi_dev *wdev)
 {
 	struct wlan_operate *obj = (struct wlan_operate *)wdev->wpf_op;
+	struct Channel_Ops_Time *pChOpTime = NULL;
+	struct _RTMP_ADAPTER *pAd = NULL;
 
 	if (!obj) {
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
@@ -150,8 +152,32 @@ VOID wlan_operate_init(struct wifi_dev *wdev)
 		return;
 	}
 
+	pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+
+	if (!pAd->hdev_ctrl) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"(caller:%pS), pAd->hdev_ctrl is NULL.\n",
+			 OS_TRACE);
+		return;
+	}
+
+	pChOpTime = hc_get_channel_op_time(pAd->hdev_ctrl);
+
+	if (!pChOpTime) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"(caller:%pS), pChOpTime is NULL.\n",
+			 OS_TRACE);
+		return;
+	}
+
+	RecordTimeNode(pChOpTime, &pChOpTime->wlan_op_init.start_time, 2);
+	RecordTimeNode(pChOpTime, &pChOpTime->phy_op_init.start_time, 2);
+
 	/*reset to default*/
 	phy_oper_init(wdev, &obj->phy_oper);
+	RecordTimeNode(pChOpTime, &pChOpTime->phy_op_init.end_time, 2);
+
+	RecordTimeNode(pChOpTime, &pChOpTime->ht_vht_op_init.start_time, 2);
 	ht_oper_init(wdev, &obj->ht_oper);
 	ht_op_status_init(wdev, &obj->ht_status);
 #ifdef DOT11_VHT_AC
@@ -162,19 +188,16 @@ VOID wlan_operate_init(struct wifi_dev *wdev)
 	if (WMODE_CAP_AX(wdev->PhyMode))
 		he_oper_init(wdev, &obj->he_oper);
 #endif
+	RecordTimeNode(pChOpTime, &pChOpTime->ht_vht_op_init.end_time, 2);
 
+	RecordTimeNode(pChOpTime, &pChOpTime->radio_op_init.start_time, 2);
 	/*adjust radio operate from configure*/
 	radio_operate_init(wdev);
+	RecordTimeNode(pChOpTime, &pChOpTime->radio_op_init.end_time, 2);
 
 	dump_ht_cap(wdev);
 
-#ifdef BACKGROUND_SCAN_SUPPORT
-{
-	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
-
-	dfs_pre_cac_detect_next_channel(pAd, wdev);
-}
-#endif
+	RecordTimeNode(pChOpTime, &pChOpTime->wlan_op_init.end_time, 2);
 }
 
 VOID wlan_operate_exit(struct wifi_dev *wdev)
@@ -224,4 +247,3 @@ UCHAR wlan_operate_set_state(struct wifi_dev *wdev, UCHAR state)
 	obj->state = state;
 	return WLAN_OPER_OK;
 }
-

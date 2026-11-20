@@ -146,7 +146,18 @@
 #define EID_EXT_EXTENDED_REQ 10
 #define EID_EXT_ESTMATED_SERVICE_PARAM 11
 #define EID_EXT_FUTURE_CHANNEL_GUIDANCE 14
-
+#define EID_EXT_ECDH 32
+#define EID_EXT_HE_CAP 35
+#define EID_EXT_MAX_CH_SWITCH_TIME 52
+/* Operating Channel Information (OCI) Element */
+#define EID_EXT_OCI 54
+#define EID_EXT_HE_6G_CAP 59
+#define EID_EXT_BW_IND 135
+#ifdef QOS_R1
+#define EID_QOS_R1_MAP_SET 254
+#define EID_EXT_MSCS_DESC 88
+#define EID_EXT_TCLAS_MASK 89
+#endif
 
 #define VENDOR_OUI_TYPE_LEN 4
 /* Wi-Fi: WPA/WME */
@@ -162,7 +173,8 @@
 #define OUI_WFA_HS20_OSEN 0x12
 #define OUI_WFA_MBO 0x16
 #define OUI_WFA_OWE 0x1C
-#define OUI_WFA_RSNE_OVERRIDE 0x26
-#define OUI_WFA_RSNXE_OVERRIDE 0x27
+#define OUI_WFA_RSNE_OVERRIDE 0x29   /* For Wi-Fi 6/5/4 STAs */
+#define OUI_WFA_RSNE_OVERRIDE_2 0x2A /* For Wi-Fi 7 STAs */
+#define OUI_WFA_RSNXE_OVERRIDE 0x2B
 
 #endif /*_DOT11_EID_H_*/

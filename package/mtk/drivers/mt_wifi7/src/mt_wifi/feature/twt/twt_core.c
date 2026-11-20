@@ -43,7 +43,7 @@ VOID twt_ctrl_init(struct _RTMP_ADAPTER *ad)
 	for (sch_link_idx = 0; sch_link_idx < SCH_LINK_NUM; sch_link_idx++)
 		DlListInit(&twt_ctrl->twt_link[sch_link_idx]);
 
-	MTWF_PRINT("%s()\n", __func__);
+	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO, "==>\n");
 }
 
 VOID twt_ctrl_exit(struct _RTMP_ADAPTER *ad)
@@ -57,7 +57,7 @@ VOID twt_ctrl_exit(struct _RTMP_ADAPTER *ad)
 	NdisFreeSpinLock(&twt_ctrl->twt_rec_lock);
 	os_zero_mem(twt_ctrl, sizeof(struct TWT_CTRL_T));
 
-	MTWF_PRINT("%s()\n", __func__);
+	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO, "<==\n");
 }
 
 NDIS_STATUS twt_ctrl_acquire_twt_node(
@@ -112,7 +112,7 @@ INT twt_ctrl_acquire_twt_agrt(
 	ret = (!agrt_mgmt->sts && (agrt_mgmt->wcid == agrt_para.peer_id_grp_id))
 		? 0 : -EBUSY;
 
-	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, (ret == 0) ? DBG_LVL_INFO : DBG_LVL_ERROR,
+	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, ((ret == 0) ? DBG_LVL_INFO : DBG_LVL_ERROR),
 	    "ret=%d,peer_grp_id=0x%x,res_id=%d,sts=%d\n",
 	    ret, agrt_mgmt->wcid, agrt_mgmt->res_id, agrt_mgmt->sts);
 
@@ -274,6 +274,7 @@ INT twt_ctrl_btwt_dump(struct wifi_dev *wdev, UINT32 *btwt_id_bitmap)
 				MTWF_PRINT("0x%-16x", pRTWTInfo->traffic_info_ctrl);
 				MTWF_PRINT("0x%-12x", pRTWTInfo->tid_dl_bitmap);
 				MTWF_PRINT("0x%-12x", pRTWTInfo->tid_ul_bitmap);
+				MTWF_PRINT("\n");
 			}
 		}
 	}
@@ -1248,7 +1249,8 @@ static UINT8 twt_handle_one_peer_with_btwt_id_leave(
 	IN struct wifi_dev *wdev,
 	IN struct _MAC_TABLE_ENTRY *entry,
 	IN UINT8 btwt_id,
-	OUT struct TWT_AGRT_PARA_T *agrt_para)
+	OUT struct TWT_AGRT_PARA_T *agrt_para,
+	OUT BOOLEAN *bNeedBcnUpdate)
 {
 	struct _RTMP_ADAPTER *ad = NULL;
 	struct TWT_CTRL_T *twt_ctrl = NULL;
@@ -1280,7 +1282,8 @@ static UINT8 twt_handle_one_peer_with_btwt_id_leave(
 	 * teardown_all_twt = remove wcid belongs to twt_id=0~31
 	 */
 	for (sch_link_idx = 0; sch_link_idx < SCH_LINK_NUM; sch_link_idx++) {
-		DlListForEach(temp_twt_node, &twt_ctrl->twt_link[sch_link_idx], struct twt_link_node, list) {
+		DlListForEach(temp_twt_node, &twt_ctrl->twt_link[sch_link_idx],
+			      struct twt_link_node, list) {
 			curr_twt_node = temp_twt_node;
 			if (!curr_twt_node) {
 				MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
@@ -1290,12 +1293,19 @@ static UINT8 twt_handle_one_peer_with_btwt_id_leave(
 			}
 
 			if ((curr_twt_node->type == TWT_TYPE_BTWT) &&
-				(curr_twt_node->state == TWT_STATE_SW_OCCUPIED) &&
-				(curr_twt_node->band == band) &&
-				(GET_BTWT_ID(curr_twt_node) == btwt_id) &&
-				twt_check_btwt_member(curr_twt_node->sta_list, entry->wcid)) {
+			    (curr_twt_node->state == TWT_STATE_SW_OCCUPIED) &&
+			    (curr_twt_node->band == band) &&
+			    (GET_BTWT_ID(curr_twt_node) == btwt_id) &&
+			    twt_check_btwt_member(curr_twt_node->sta_list, entry->wcid)) {
 				twt_remove_btwt_member(curr_twt_node, entry->wcid);
-				twt_agrt_cmd_set(agrt_para, curr_twt_node, TWT_AGRT_CTRL_MODIFY, CMD_TSF_TYPE_BTWT);
+				twt_agrt_cmd_set(agrt_para, curr_twt_node,
+						 TWT_AGRT_CTRL_MODIFY, CMD_TSF_TYPE_BTWT);
+#ifdef DOT11_EHT_BE
+				if (IS_RTWT_ID(curr_twt_node) &&
+				    (curr_twt_node->grp_member_cnt == 0) &&
+				    bNeedBcnUpdate)
+					*bNeedBcnUpdate = TRUE;
+#endif /* DOT11_EHT_BE */
 				found = TRUE;
 				break;
 			}
@@ -1311,7 +1321,8 @@ static VOID twt_handle_all_peers_in_btwt_id_leave(
 	IN UINT8 btwt_id,
 	OUT UINT16 *sta_list,
 	OUT UINT8 *sta_cnt,
-	OUT struct TWT_AGRT_PARA_T *agrt_para)
+	OUT struct TWT_AGRT_PARA_T *agrt_para,
+	OUT BOOLEAN *bNeedBcnUpdate)
 {
 	struct _RTMP_ADAPTER *ad = NULL;
 	struct TWT_CTRL_T *twt_ctrl = NULL;
@@ -1342,7 +1353,8 @@ static VOID twt_handle_all_peers_in_btwt_id_leave(
 	 * teardown_all_twt = remove wcid belongs to twt_id=0~31
 	 */
 	for (sch_link_idx = 0; sch_link_idx < SCH_LINK_NUM; sch_link_idx++) {
-		DlListForEach(temp_twt_node, &twt_ctrl->twt_link[sch_link_idx], struct twt_link_node, list) {
+		DlListForEach(temp_twt_node, &twt_ctrl->twt_link[sch_link_idx],
+			      struct twt_link_node, list) {
 			curr_twt_node = temp_twt_node;
 			if (!curr_twt_node) {
 				NdisReleaseSpinLock(&twt_ctrl->twt_rec_lock);
@@ -1352,15 +1364,23 @@ static VOID twt_handle_all_peers_in_btwt_id_leave(
 			}
 
 			if ((curr_twt_node->type == TWT_TYPE_BTWT) &&
-				(curr_twt_node->state == TWT_STATE_SW_OCCUPIED) &&
-				(curr_twt_node->band == band) &&
-				(GET_BTWT_ID(curr_twt_node) == btwt_id) &&
-				(curr_twt_node->grp_member_cnt > 0)) {
-				os_move_mem(sta_list, curr_twt_node->sta_list, sizeof(UINT16) * TWT_HW_BTWT_MAX_MEMBER_CNT);
-				os_zero_mem(curr_twt_node->sta_list, sizeof(UINT16) * TWT_HW_BTWT_MAX_MEMBER_CNT);
+			    (curr_twt_node->state == TWT_STATE_SW_OCCUPIED) &&
+			    (curr_twt_node->band == band) &&
+			    (GET_BTWT_ID(curr_twt_node) == btwt_id) &&
+			    (curr_twt_node->grp_member_cnt > 0)) {
+				os_move_mem(sta_list, curr_twt_node->sta_list,
+					    sizeof(UINT16) * TWT_HW_BTWT_MAX_MEMBER_CNT);
+				os_zero_mem(curr_twt_node->sta_list,
+					    sizeof(UINT16) * TWT_HW_BTWT_MAX_MEMBER_CNT);
 				*sta_cnt = curr_twt_node->grp_member_cnt;
 				curr_twt_node->grp_member_cnt = 0;
-				twt_agrt_cmd_set(agrt_para, curr_twt_node, TWT_AGRT_CTRL_MODIFY, CMD_TSF_TYPE_BTWT);
+				twt_agrt_cmd_set(agrt_para, curr_twt_node,
+						 TWT_AGRT_CTRL_MODIFY, CMD_TSF_TYPE_BTWT);
+#ifdef DOT11_EHT_BE
+				if (IS_RTWT_ID(curr_twt_node) &&
+				    bNeedBcnUpdate)
+					*bNeedBcnUpdate = TRUE;
+#endif /* DOT11_EHT_BE */
 				break;
 			}
 		}
@@ -1481,6 +1501,32 @@ VOID mlme_twt_wait_ack_action(
 				}
 			}
 
+			/* BTWT/RTWT */
+			if ((opt & OPT_BTWT_REQ) && (opt & OPT_SETUP_CMD_ACCEPT)) {
+				if (twt_node) {
+					UINT32 btwt_id = GET_BTWT_ID(twt_node);
+
+					/* free agrt tbl resource */
+					twt_ctrl_release_twt_agrt_by_para(wdev, agrt_para,
+													TWT_AGRT_CTRL_AGRT_FREE);
+					/* free twt_node */
+					NdisAcquireSpinLock(&twt_ctrl->twt_rec_lock);
+					if (twt_is_link_node_valid(ad, twt_node, FALSE)) {
+						twt_link_remove_node(wdev, twt_node, FALSE);
+						SET_PEER_LEAVE_BTWT_ID(entry, btwt_id);
+#ifdef DOT11_EHT_BE
+						if (IS_RTWT_ID(twt_node) &&
+							(btwt_id < TWT_BTWT_ID_NUM)) {
+							os_zero_mem(&entry->twt_ctrl.rtwt_info[btwt_id],
+								sizeof(struct RTWT_INFO_T));
+						}
+#endif /* DOT11_EHT_BE */
+						twt_ctrl_release_twt_node(twt_node);
+					}
+					NdisReleaseSpinLock(&twt_ctrl->twt_rec_lock);
+				}
+			}
+
 			if ((opt & OPT_ITWT_TRAEDOWN_BY_AP)) {
 				if (twt_node) {
 					/* itwt teardown & agrt tbl resource freed by fw */
@@ -1550,10 +1596,7 @@ VOID mlme_twt_wait_ack_action(
 								entry->twt_ctrl.rtwt_info[btwt_id].tid_dl_bitmap = twt_node->tid_dl_bitmap;
 								entry->twt_ctrl.rtwt_info[btwt_id].tid_ul_bitmap = twt_node->tid_ul_bitmap;
 								entry->twt_ctrl.rtwt_info[btwt_id].rtwt_valid = TRUE;
-							}
-							if (twt_node->need_bcn_update) {
 								bNeedBcnUpdate = TRUE;
-								twt_node->need_bcn_update = FALSE;
 							}
 						}
 #endif /* DOT11_EHT_BE */
@@ -1999,6 +2042,13 @@ VOID peer_twt_setup_action(
 		struct itwt_ie_t *twt_ie_in = &frame_in->twt_ie;
 		struct itwt_ie_t *twt_ie_out = &frame_out.twt_ie;
 
+		if (!TWT_SUPPORT_ITWT(wlan_config_get_he_twt_support(wdev))) {
+			MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
+					"wdev(type=%d,fun_idx=%d,wdev_idx=%d) not support itwt,return\n",
+					wdev->wdev_type, wdev->func_idx, wdev->wdev_idx);
+			return;
+		}
+
 		if (!twt_ie_in) {
 			MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
 				" twt_ie_in == NULL!!!!\n");
@@ -2158,7 +2208,6 @@ VOID peer_twt_setup_action(
 #ifdef DOT11_EHT_BE
 				if (wlan_config_get_eht_restricted_twt(wdev) &&
 					(GET_TWT_RT_REQUEST(btwt_para_fix_in->req_type) == TWT_REQ_TYPE_TWT_REQUEST) &&
-					(GET_TWT_RT_SETUP_CMD(btwt_para_fix_in->req_type) == TWT_SETUP_CMD_DEMAND) &&
 					(GET_TWT_RT_BTWT_REC(btwt_para_fix_in->req_type) == BTWT_REQ_TYPE_RECOMMENDATION_FIELD_VALUE_RTWT))
 					rtwt_handle_peer_join_btwt_id(wdev, elem->Wcid, btwt_frame_in->control,
 												(btwt_element_num - 1), btwt_para_in, btwt_para_out);
@@ -2296,7 +2345,7 @@ VOID peer_twt_info_frame_action(
 		os_move_mem(&tsf, &frame_in->next_twt, sizeof(tsf));
 	all_twt = GET_TWT_INFO_ALL_TWT(frame_in->twt_info);
 
-	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_WARN,
+	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 		"wcid(%d),fid(%d),subfield_size(%d),all_twt(%d),next_twt(msb:0x%.8x,lsb:0x%.8x)\n",
 		wcid, twt_flow_id, next_twt_subfield_size, all_twt, frame_in->next_twt[1], frame_in->next_twt[0]);
 
@@ -2593,62 +2642,7 @@ VOID twt_teardown_itwt(
 		twt_flow_id);
 }
 
-static VOID twt_remove_btwt_ie(
-	struct wifi_dev *wdev,
-	UINT8 btwt_id)
-{
-	struct _RTMP_ADAPTER *ad = NULL;
-	struct TWT_CTRL_T *twt_ctrl = NULL;
-	UINT8 sch_link_idx = 0;
-	struct twt_link_node *curr_twt_node = NULL;
-	struct twt_link_node *temp_twt_node = NULL;
-	UINT8 band = 0;
-	UINT8 found = FALSE;
-
-	if (!wdev) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
-			"wdev=NULL, please check\n");
-		return;
-	}
-
-	ad = (struct _RTMP_ADAPTER *)(wdev->sys_handle);
-	if (!ad) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
-			"ad=NULL, please check\n");
-		return;
-	}
-
-	twt_ctrl = &ad->twt_ctrl;
-	band = HcGetBandByWdev(wdev);
-
-	NdisAcquireSpinLock(&twt_ctrl->twt_rec_lock);
-	for (sch_link_idx = 0; sch_link_idx < SCH_LINK_NUM; sch_link_idx++) {
-		DlListForEach(temp_twt_node, &twt_ctrl->twt_link[sch_link_idx], struct twt_link_node, list) {
-			curr_twt_node = temp_twt_node;
-			if (!curr_twt_node) {
-				MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
-					"twt_entry=NULL, please check\n");
-				NdisReleaseSpinLock(&twt_ctrl->twt_rec_lock);
-				return;
-			}
-
-			if ((curr_twt_node->type == TWT_TYPE_BTWT) &&
-				(curr_twt_node->state == TWT_STATE_SW_OCCUPIED) &&
-				(curr_twt_node->band == band) &&
-				(GET_BTWT_ID(curr_twt_node) == btwt_id)) {
-				curr_twt_node->present = FALSE;
-				found = TRUE;
-				break;
-			}
-		}
-	}
-	NdisReleaseSpinLock(&twt_ctrl->twt_rec_lock);
-
-	if (found)
-		UpdateBeaconHandler(ad, wdev, BCN_REASON(BCN_UPDATE_BTWT_IE));
-}
-
-VOID mlme_twt_teradown_action(
+VOID mlme_twt_teardown_action(
 	IN struct _RTMP_ADAPTER *ad,
 	IN struct _MLME_QUEUE_ELEM *elem)
 {
@@ -2689,8 +2683,8 @@ VOID mlme_twt_teradown_action(
 #ifdef DOT11_EHT_BE
 		/* extra info needed by pEnrty which is mlo_en=1 */
 		entry = entry_get(ad, wcid);
-		mt_rcu_read_lock();
-		mld_entry = rcu_dereference(entry->mld_entry);
+		mt_os_lockless_enter(os_lockless_ctx_get());
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), entry->mld_entry);
 
 		if (entry->mlo.mlo_en && mld_entry) {
 			_priv.mld_sta_idx = mld_entry->mld_sta_idx;
@@ -2704,7 +2698,7 @@ VOID mlme_twt_teradown_action(
 				_priv.action_linkid,
 				_priv.all_linkid_bitmap);
 		}
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 #endif /* DOT11_EHT_BE */
 
 		/* find the twt session by wdev, wcid, twt_flow_id */
@@ -2749,6 +2743,7 @@ VOID mlme_twt_teradown_action(
 		struct TWT_AGRT_PARA_T agrt_para = {0};
 		struct wifi_dev_ops *ops;
 		BOOLEAN action_frame_send = FALSE;
+		BOOLEAN bNeedBcnUpdate = FALSE;
 
 		if (!MAC_ADDR_EQUAL(msg->peer_addr, ZERO_MAC_ADDR)) {
 			ops = wdev->wdev_ops;
@@ -2761,20 +2756,28 @@ VOID mlme_twt_teradown_action(
 				return;
 			}
 
+			/* send action frame to peer sta */
+			if (!VALID_UCAST_ENTRY_WCID(ad, entry->wcid)) {
+				MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
+						"Not a unicast pEntry!\n");
+				os_free_mem(out_buffer);
+				return;
+			}
+
 			/* teardown with action frame only btwt_id > 0 */
 			for (i = 1; i < TWT_BTWT_ID_NUM; i++) {
 				if (!teardown_all_twt && btwt_id != i)
 					continue;
 
-				/* send action frame to peer sta */
-				if (!VALID_UCAST_ENTRY_WCID(ad, entry->wcid))
-					continue;
-
 				if (!GET_PEER_JOIN_BTWT_ID(entry, i))
 					continue;
 
-				SET_PEER_LEAVE_BTWT_ID(entry, i);
+				/* twt cmd-event(modify) */
+				if (twt_handle_one_peer_with_btwt_id_leave(wdev, entry, i,
+														&agrt_para, &bNeedBcnUpdate))
+					mt_asic_twt_agrt_update(wdev, &agrt_para);
 
+				SET_PEER_LEAVE_BTWT_ID(entry, i);
 #ifdef DOT11_EHT_BE
 				os_zero_mem(&entry->twt_ctrl.rtwt_info[i], sizeof(struct RTWT_INFO_T));
 #endif /* DOT11_EHT_BE */
@@ -2801,12 +2804,10 @@ VOID mlme_twt_teradown_action(
 					MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 						"OK to remove btwt_id=%d,wcid=%d with teardown_all_twt=%d\n",
 						i, wcid, teardown_all_twt);
-					action_frame_send = TRUE;
-				}
 
-				/* twt cmd-event(modify) */
-				if (twt_handle_one_peer_with_btwt_id_leave(wdev, entry, i, &agrt_para))
-					mt_asic_twt_agrt_update(wdev, &agrt_para);
+					if (teardown_all_twt)
+						action_frame_send = TRUE;
+				}
 			}
 		} else {
 			/* teardown with action frame only btwt_id > 0 */
@@ -2820,7 +2821,8 @@ VOID mlme_twt_teradown_action(
 				sta_cnt = 0;
 
 				/* handle twt_node, twt_link_lsit */
-				twt_handle_all_peers_in_btwt_id_leave(wdev, i, sta_list, &sta_cnt, &agrt_para);
+				twt_handle_all_peers_in_btwt_id_leave(wdev, i, sta_list, &sta_cnt,
+													&agrt_para, &bNeedBcnUpdate);
 
 				MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 					"btwt_id=%d,teardown_all_twt=%d,sta_cnt=%d,sta_list[%d,%d,%d,%d,%d,%d,%d,%d],sts=%s\n",
@@ -2829,6 +2831,9 @@ VOID mlme_twt_teradown_action(
 					sta_cnt ? "DONE" : "NA");
 
 				if (sta_cnt > 0) {
+					/* twt cmd-event(modify) */
+					mt_asic_twt_agrt_update(wdev, &agrt_para);
+
 					/* send action frame to peer sta */
 					for (j = 0; j < sta_cnt; j++) {
 						wcid = sta_list[j];
@@ -2841,17 +2846,8 @@ VOID mlme_twt_teradown_action(
 							continue;
 
 						SET_PEER_LEAVE_BTWT_ID(entry, i);
-
-						if (teardown_all_twt) {
-							SET_PEER_LEAVE_ALL_BTWT(entry);
 #ifdef DOT11_EHT_BE
-							os_zero_mem(entry->twt_ctrl.rtwt_info,
-										(sizeof(struct RTWT_INFO_T) * TWT_BTWT_ID_NUM));
-#endif /* DOT11_EHT_BE */
-						}
-#ifdef DOT11_EHT_BE
-						else
-							os_zero_mem(&entry->twt_ctrl.rtwt_info[i], sizeof(struct RTWT_INFO_T));
+						os_zero_mem(&entry->twt_ctrl.rtwt_info[i], sizeof(struct RTWT_INFO_T));
 #endif /* DOT11_EHT_BE */
 
 						os_zero_mem(btwt_frame, sizeof(struct frame_btwt_teardown));
@@ -2876,13 +2872,23 @@ VOID mlme_twt_teradown_action(
 							"(ID):send teardown action frame btwt_id=%d,wcid=%d,teardown_all_twt=%d\n",
 							i, wcid, teardown_all_twt);
 					}
-					/* twt cmd-event(modify) */
-					mt_asic_twt_agrt_update(wdev, &agrt_para);
 				}
 			}
 		}
-	}
 
+		if (bNeedBcnUpdate) {
+			/* build btwt element for bcn/probe_rsp */
+			if (bcn_bpcc_op_lock(ad, wdev, TRUE, BCN_BPCC_BTWT) == FALSE) {
+				MTWF_PRINT("%s(%d): bcn_bpcc_op_lock fail!\n", __func__, __LINE__);
+				if (in_interrupt()) {
+					os_free_mem(out_buffer);
+					bcn_bpcc_ct_switch(ad, wdev, BCN_BPCC_BTWT);
+					return;
+				}
+			}
+			twt_build_btwt_ie(wdev, BCN_BPCC_BTWT);
+		}
+	}
 	os_free_mem(out_buffer);
 }
 
@@ -2895,7 +2901,7 @@ VOID twt_remove_btwt_resouce(
 	struct frame_btwt_teardown *btwt_frame = (struct frame_btwt_teardown *)&frame_out;
 	PUCHAR out_buffer = NULL;
 	ULONG frame_len = 0;
-	UINT8 i = btwt_id, j = 0;
+	UINT8 i = 0;
 	UINT16 wcid = 0;
 	UINT16 sta_list[TWT_HW_BTWT_MAX_MEMBER_CNT] = {0};
 	UINT8 sta_cnt = 0;
@@ -2918,28 +2924,30 @@ VOID twt_remove_btwt_resouce(
 	sta_cnt = 0;
 
 	/* handle twt_node, twt_link_lsit */
-	twt_handle_all_peers_in_btwt_id_leave(wdev, i, sta_list, &sta_cnt, &agrt_para);
-
-	/* remove btwt ie from BCN/ProbeRsp */
-	twt_remove_btwt_ie(wdev, i);
+	twt_handle_all_peers_in_btwt_id_leave(wdev, btwt_id, sta_list, &sta_cnt,
+										&agrt_para, NULL);
 
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 		"btwt_id=%d,sta_cnt=%d,sta_list[%d,%d,%d,%d,%d,%d,%d,%d],sts=%s\n",
-		i, sta_cnt,
+		btwt_id, sta_cnt,
 		sta_list[0], sta_list[1], sta_list[2], sta_list[3], sta_list[4], sta_list[5], sta_list[6], sta_list[7],
 		sta_cnt ? "DONE" : "NA");
 
 	/* only btwt_id > 0 apply teadrdown action frame */
-	if ((sta_cnt > 0) && (i > 0)) {
+	if ((sta_cnt > 0) && (btwt_id > 0)) {
+		/* twt cmd-event(modify) */
+		if (sta_cnt > 0)
+			mt_asic_twt_agrt_update(wdev, &agrt_para);
+
 		/* send action frame to peer sta */
-		for (j = 0; j < sta_cnt; j++) {
-			wcid = sta_list[j];
+		for (i = 0; i < sta_cnt; i++) {
+			wcid = sta_list[i];
 
 			if (!VALID_UCAST_ENTRY_WCID(ad, wcid))
 				continue;
 
 			entry = entry_get(ad, wcid);
-			if (!GET_PEER_JOIN_BTWT_ID(entry, i))
+			if (!GET_PEER_JOIN_BTWT_ID(entry, btwt_id))
 				continue;
 
 			SET_PEER_LEAVE_BTWT_ID(entry, btwt_id);
@@ -2952,7 +2960,7 @@ VOID twt_remove_btwt_resouce(
 			ActHeaderInit(ad, &btwt_frame->hdr, entry->Addr, wdev->if_addr, wdev->bssid);
 			btwt_frame->category = CATEGORY_UNPROT_S1G;
 			btwt_frame->s1g_action = CATE_S1G_ACTION_TWT_TEARDOWN;
-			btwt_frame->twt_flow |= SET_BTWT_FLOW_BTWT_ID(i) |
+			btwt_frame->twt_flow |= SET_BTWT_FLOW_BTWT_ID(btwt_id) |
 				SET_BTWT_FLOW_NEGO_TYPE(TWT_CTRL_NEGO_TYPE_BTWT_MBR_MGMT) |
 				SET_BTWT_FLOW_TEARDOWN_ALL_TWT(0);
 
@@ -2968,16 +2976,23 @@ VOID twt_remove_btwt_resouce(
 
 			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 				"OK to remove wcid=%d from btwt_id=%d\n",
-				wcid, i);
+				wcid, btwt_id);
 		}
 	}
-	/* twt cmd-event(modify) */
-	if (sta_cnt > 0)
-		mt_asic_twt_agrt_update(wdev, &agrt_para);
 
 	/* remove btwt node in linklist and twt cmd-event(del) */
-	twt_release_btwt_node(wdev, i);
+	twt_release_btwt_node(wdev, btwt_id);
 
+	/* build btwt element for bcn/probe_rsp */
+	if (bcn_bpcc_op_lock(ad, wdev, TRUE, BCN_BPCC_BTWT) == FALSE) {
+		MTWF_PRINT("%s(%d): bcn_bpcc_op_lock fail!\n", __func__, __LINE__);
+		if (in_interrupt()) {
+			os_free_mem(out_buffer);
+			bcn_bpcc_ct_switch(ad, wdev, BCN_BPCC_BTWT);
+			return;
+		}
+	}
+	twt_build_btwt_ie(wdev, BCN_BPCC_BTWT);
 	os_free_mem(out_buffer);
 }
 
@@ -3309,7 +3324,7 @@ VOID twt_build_btwt_ie(
 	btwt = &ad->ApCfg.btwt;
 	os_zero_mem(btwt, sizeof(struct BTWT_BUF_STRUCT));
 	btwt_element = (struct btwt_ie *)&btwt->btwt_element;
-	pParaBufNext = (UCHAR *)&btwt_element->btwt_para[btwt_element_num];
+	pParaBufNext = (UCHAR *)&btwt_element->btwt_para[0];
 	pParaBufEnd = ((UCHAR *)&btwt->btwt_element[0] + sizeof(struct btwt_ie));
 
 	NdisAcquireSpinLock(&twt_ctrl->twt_rec_lock);
@@ -3356,19 +3371,19 @@ VOID twt_build_btwt_ie(
 				/* broadcast twt info */
 				btwt_para_fix->btwt_info |= (SET_BTWT_INFO_BTWT_ID(GET_BTWT_ID(curr_twt_node)) |
 											SET_BTWT_INFO_BTWT_P(curr_twt_node->persistence));
-
 				if (GET_BTWT_ID(curr_twt_node) == 0)
 					btwt->support_btwt_id_0 = TRUE;
 #ifdef DOT11_EHT_BE
 				/* broadcast twt info for rTWT */
 				if (wlan_config_get_eht_restricted_twt(wdev) &&
 					IS_RTWT_ID(curr_twt_node)) {
-					btwt_para_fix->btwt_info |= SET_BTWT_INFO_RTWT_SCHEDULE_INFO(1);
-					pParaBufNext = &btwt_para->next_buf[0];
-				} else
+					if (curr_twt_node->grp_member_cnt > 0)
+						btwt_para_fix->btwt_info |= SET_BTWT_INFO_RTWT_SCHEDULE_INFO(1);
+					else
+						btwt_para_fix->btwt_info |= SET_BTWT_INFO_RTWT_SCHEDULE_INFO(0);
+				}
 #endif /* DOT11_EHT_BE */
-					pParaBufNext = &btwt_para->next_buf[0];
-
+				pParaBufNext = &btwt_para->next_buf[0];
 				btwt_element_num++;
 			}
 		}
@@ -3705,19 +3720,9 @@ VOID twt_release_btwt_node(
 		NdisReleaseSpinLock(&twt_ctrl->twt_rec_lock);
 	} else {
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
-			"Fail.Failed to find band=%d,btwt_id=%d\n",
+			"Fail to find band=%d,btwt_id=%d\n",
 			band, btwt_id);
 	}
-
-	/* build btwt element for bcn/probe_rsp */
-	if (bcn_bpcc_op_lock(ad, wdev, TRUE, BCN_BPCC_BTWT) == FALSE) {
-		MTWF_PRINT("%s(%d): bcn_bpcc_op_lock fail!\n", __func__, __LINE__);
-		if (in_interrupt()) {
-			bcn_bpcc_ct_switch(ad, wdev, BCN_BPCC_BTWT);
-			return;
-		}
-	}
-	twt_build_btwt_ie(wdev, BCN_BPCC_BTWT);
 }
 
 
@@ -3979,9 +3984,11 @@ VOID twt_handle_peer_join_btwt_id(
 			TWT_AGRT_CTRL_MODIFY,
 			CMD_TSF_TYPE_BTWT);
 
-	if (twt_cmd->cmd_num == 0)
-		twt_cmd->token = twt_ctrl_get_token(wdev);
-	twt_cmd->cmd_num++;
+	if (join) {
+		if (twt_cmd->cmd_num == 0)
+			twt_cmd->token = twt_ctrl_get_token(wdev);
+		twt_cmd->cmd_num++;
+	}
 
 	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 		"%s to add wcid=%d to btwt_id=%d\n",
@@ -3989,6 +3996,50 @@ VOID twt_handle_peer_join_btwt_id(
 }
 
 #ifdef DOT11_EHT_BE
+UINT32 rtwt_get_available_non_zero_btwt_id(
+	IN struct _RTMP_ADAPTER *ad,
+	IN struct wifi_dev *wdev)
+{
+	UINT8 sch_link_idx = 0;
+	struct twt_link_node *curr_twt_node = NULL;
+	struct twt_link_node *temp_twt_node = NULL;
+	struct TWT_CTRL_T *twt_ctrl = &ad->twt_ctrl;
+	UINT8 band = HcGetBandByWdev(wdev);
+	UINT32 btwt_id_acquire = 0, btwt_id = 0;
+	UINT32 idx = 0;
+
+	NdisAcquireSpinLock(&twt_ctrl->twt_rec_lock);
+	for (sch_link_idx = 0; sch_link_idx < SCH_LINK_NUM; sch_link_idx++) {
+		DlListForEach(temp_twt_node, &twt_ctrl->twt_link[sch_link_idx], struct twt_link_node, list) {
+			curr_twt_node = temp_twt_node;
+			if (!curr_twt_node) {
+				MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
+					"twt_entry=NULL, please check\n");
+				break;
+			}
+			if ((curr_twt_node->type == TWT_TYPE_BTWT) &&
+				(curr_twt_node->state == TWT_STATE_SW_OCCUPIED) &&
+				(curr_twt_node->band == band))
+				btwt_id_acquire |= (1 << GET_BTWT_ID(curr_twt_node));
+		}
+	}
+	NdisReleaseSpinLock(&twt_ctrl->twt_rec_lock);
+
+	if ((btwt_id_acquire == 0) ||
+		(btwt_id_acquire == 1)) {
+		btwt_id = 1;
+	} else {
+		for (idx = 1; idx <= TWT_BTWT_ID; idx++) {
+			if ((btwt_id_acquire & (1 << idx)) == 0) {
+				btwt_id = idx;
+				break;
+			}
+		}
+	}
+
+	return btwt_id;
+}
+
 VOID rtwt_handle_peer_join_btwt_id(
 	struct wifi_dev *wdev,
 	UINT16 wcid,
@@ -4005,10 +4056,12 @@ VOID rtwt_handle_peer_join_btwt_id(
 	struct twt_link_node *temp_twt_node = NULL;
 	struct twt_link_node *twt_node = NULL;
 	UINT8 band = 0;
-	BOOLEAN join = FALSE;
+	BOOLEAN join = FALSE, join_existed_btwt_id = FALSE;
 	struct btwt_para_set_fix *btwt_para_fix_in = NULL;
 	struct btwt_para_set_fix *btwt_para_fix_out = NULL;
 	struct TWT_TX_CMD_CTRL_T *twt_cmd = NULL;
+	UINT32 btwt_id = 0;
+	UINT8 setup_cmd = 0;
 
 	if (!btwt_para_in || !btwt_para_out) {
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
@@ -4045,6 +4098,7 @@ VOID rtwt_handle_peer_join_btwt_id(
 				twt_cmd_idx);
 		return;
 	}
+	setup_cmd = (UINT8)GET_TWT_RT_SETUP_CMD(btwt_para_fix_in->req_type);
 
 	entry = entry_get(ad, wcid);
 	twt_ctrl = &ad->twt_ctrl;
@@ -4143,37 +4197,26 @@ VOID rtwt_handle_peer_join_btwt_id(
 					continue;
 				}
 
-				join = twt_add_btwt_member(curr_twt_node, wcid);
-				if (join) {
-					/* Update rTWT traffic info from peer */
-					curr_twt_node->rtwt_traffic_info_present = GET_BTWT_INFO_RTWT_TRAFFIC_INFO_PRESENT(btwt_para_fix_in->btwt_info);
-					curr_twt_node->rtwt_schedule_info = GET_BTWT_INFO_RTWT_SCHEDULE_INFO(btwt_para_fix_in->btwt_info);
-					if (GET_BTWT_INFO_RTWT_TRAFFIC_INFO_PRESENT(btwt_para_fix_in->btwt_info)) {
-						curr_twt_node->traffic_info_ctrl = btwt_para_in->rtwt_ext_set.traffic_info_ctrl;
-						curr_twt_node->tid_dl_bitmap = btwt_para_in->rtwt_ext_set.tid_dl_bitmap;
-						curr_twt_node->tid_ul_bitmap = btwt_para_in->rtwt_ext_set.tid_ul_bitmap;
-					} else {
-						curr_twt_node->traffic_info_ctrl = 0;
-						curr_twt_node->tid_dl_bitmap = 0;
-						curr_twt_node->tid_ul_bitmap = 0;
+				if ((setup_cmd == TWT_SETUP_CMD_REQUEST)) {
+					join = twt_add_btwt_member(curr_twt_node, wcid);
+					if (join) {
+						btwt_id = GET_BTWT_ID(curr_twt_node);
+						/* Update rTWT traffic info from peer */
+						curr_twt_node->rtwt_traffic_info_present = GET_BTWT_INFO_RTWT_TRAFFIC_INFO_PRESENT(btwt_para_fix_in->btwt_info);
+						curr_twt_node->rtwt_schedule_info = GET_BTWT_INFO_RTWT_SCHEDULE_INFO(btwt_para_fix_in->btwt_info);
+						if (GET_BTWT_INFO_RTWT_TRAFFIC_INFO_PRESENT(btwt_para_fix_in->btwt_info)) {
+							curr_twt_node->traffic_info_ctrl = btwt_para_in->rtwt_ext_set.traffic_info_ctrl;
+							curr_twt_node->tid_dl_bitmap = btwt_para_in->rtwt_ext_set.tid_dl_bitmap;
+							curr_twt_node->tid_ul_bitmap = btwt_para_in->rtwt_ext_set.tid_ul_bitmap;
+						} else {
+							curr_twt_node->traffic_info_ctrl = 0;
+							curr_twt_node->tid_dl_bitmap = 0;
+							curr_twt_node->tid_ul_bitmap = 0;
+						}
+						join_existed_btwt_id = TRUE;
+						NdisReleaseSpinLock(&twt_ctrl->twt_rec_lock);
+						goto out;
 					}
-					twt_update_btwt_action_frame_tsf(wdev, curr_twt_node->schedule_sp_start_tsf, btwt_para_fix_out);
-
-					/* prepare twt cmd */
-					MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
-							"Prepare twt cmd, idx=%d\n", twt_cmd_idx);
-					twt_cmd = &entry->twt_ctrl.twt_cmd;
-					if (twt_cmd->cmd_num == 0)
-						twt_cmd->token = twt_ctrl_get_token(wdev);
-					twt_cmd->cmd_num++;
-					twt_cmd->cmd[twt_cmd_idx].opt |= (OPT_BTWT_REQ | OPT_SETUP_CMD_ACCEPT);
-					twt_cmd->cmd[twt_cmd_idx].twt_node = curr_twt_node;
-					twt_agrt_cmd_set(&twt_cmd->cmd[twt_cmd_idx].agrt_para,
-									curr_twt_node,
-									TWT_AGRT_CTRL_MODIFY,
-									CMD_TSF_TYPE_BTWT);
-					NdisReleaseSpinLock(&twt_ctrl->twt_rec_lock);
-					goto out;
 				}
 			}
 		}
@@ -4186,7 +4229,11 @@ VOID rtwt_handle_peer_join_btwt_id(
 		struct TWT_AGRT_MGMT_T agrt_mgmt = {0};
 
 		btwt_ctrl_para.band = band;
-		btwt_ctrl_para.btwt_id = GET_BTWT_INFO_BTWT_ID(btwt_para_fix_in->btwt_info);
+		if (GET_BTWT_INFO_BTWT_ID(btwt_para_fix_in->btwt_info) == 0)
+			btwt_id = rtwt_get_available_non_zero_btwt_id(ad, wdev);
+		else
+			btwt_id = GET_BTWT_INFO_BTWT_ID(btwt_para_fix_in->btwt_info);
+		btwt_ctrl_para.btwt_id = btwt_id;
 		btwt_ctrl_para.agrt_sp_duration = btwt_para_fix_in->duration;
 		btwt_ctrl_para.agrt_sp_wake_intvl_mantissa = btwt_para_fix_in->mantissa;
 		btwt_ctrl_para.agrt_sp_wake_intvl_exponent = GET_TWT_RT_WAKE_INTVAL_EXP(btwt_para_fix_in->req_type);
@@ -4199,7 +4246,9 @@ VOID rtwt_handle_peer_join_btwt_id(
 		if (GET_TWT_RT_PROTECTION(btwt_para_fix_in->req_type))
 			btwt_ctrl_para.agrt_para_bitmap |= TWT_AGRT_PARA_BITMAP_IS_PROTECT;
 		btwt_ctrl_para.twt_setup_cmd = GET_TWT_RT_SETUP_CMD(btwt_para_fix_in->req_type);
-		btwt_ctrl_para.persistence = GET_BTWT_INFO_BTWT_P(btwt_para_fix_in->btwt_info);
+		/* Don't care persistence value from peer's request */
+		//btwt_ctrl_para.persistence = GET_BTWT_INFO_BTWT_P(btwt_para_fix_in->btwt_info);
+		btwt_ctrl_para.persistence = 255;
 		btwt_ctrl_para.twt_info_frame_dis = GET_TWT_CTRL_INFO_FRM_DIS(control_in);
 		btwt_ctrl_para.wake_dur_unit = GET_TWT_CTRL_WAKE_DUR_UNIT(control_in);
 		btwt_ctrl_para.btwt_recommendation = GET_TWT_RT_BTWT_REC(btwt_para_fix_in->req_type);
@@ -4229,10 +4278,9 @@ VOID rtwt_handle_peer_join_btwt_id(
 				btwt_ctrl_para.btwt_recommendation);
 
 		MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
-				"rtwt_traffic_info_present=%d,rtwt_schedule_info=%d,rtwt_traffic_info_present=%d,traffic_info_ctrl=0x%x,tid_dl_bitmap=0x%x,tid_ul_bitmap=0x%x\n",
+				"rtwt_traffic_info_present=%d,rtwt_schedule_info=%d,traffic_info_ctrl=0x%x,tid_dl_bitmap=0x%x,tid_ul_bitmap=0x%x\n",
 				btwt_ctrl_para.rtwt_traffic_info_present,
 				btwt_ctrl_para.rtwt_schedule_info,
-				btwt_ctrl_para.rtwt_traffic_info_present,
 				btwt_ctrl_para.traffic_info_ctrl,
 				btwt_ctrl_para.tid_dl_bitmap,
 				btwt_ctrl_para.tid_ul_bitmap);
@@ -4242,6 +4290,7 @@ VOID rtwt_handle_peer_join_btwt_id(
 		if (twt_node) {
 			MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 				"Success. Done added btwt element\n");
+			curr_twt_node = twt_node;
 			twt_node->band = btwt_ctrl_para.band;
 			SET_RTWT_ID(twt_node, btwt_ctrl_para.btwt_id);
 			twt_node->agrt_sp_duration = btwt_ctrl_para.agrt_sp_duration;
@@ -4293,13 +4342,8 @@ VOID rtwt_handle_peer_join_btwt_id(
 			/* schedule this twt_node */
 			twt_link_insert_node(wdev, twt_node);
 
-			join = TRUE;
-
 			/* Update btwt id */
 			wdev->btwt_id |= (1 << btwt_ctrl_para.btwt_id);
-
-			/* Need to update beacon */
-			twt_node->need_bcn_update = TRUE;
 		} else {
 			MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
 				"Fail.No free btwt resource available!\n");
@@ -4308,24 +4352,32 @@ VOID rtwt_handle_peer_join_btwt_id(
 		}
 	}
 
-	/* prepare twt cmd */
-	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
-			"Prepare twt cmd, idx=%d\n", twt_cmd_idx);
-	twt_cmd = &entry->twt_ctrl.twt_cmd;
-	if (twt_cmd->cmd_num == 0)
-		twt_cmd->token = twt_ctrl_get_token(wdev);
-	twt_cmd->cmd_num++;
-	twt_cmd->cmd[twt_cmd_idx].opt |= (OPT_BTWT_REQ | OPT_SETUP_CMD_ACCEPT);
-	twt_cmd->cmd[twt_cmd_idx].twt_node = twt_node;
-	twt_agrt_cmd_set(&twt_cmd->cmd[twt_cmd_idx].agrt_para,
-					twt_node,
-					TWT_AGRT_CTRL_ADD,
-					CMD_TSF_TYPE_BTWT);
 out:
-	if (join)
+	/* prepare twt cmd for first join */
+	twt_cmd = &entry->twt_ctrl.twt_cmd;
+	if (join && curr_twt_node) {
+		if (twt_cmd->cmd_num == 0)
+			twt_cmd->token = twt_ctrl_get_token(wdev);
+		twt_cmd->cmd_num++;
+		twt_cmd->cmd[twt_cmd_idx].opt |= (OPT_BTWT_REQ | OPT_SETUP_CMD_ACCEPT);
+		twt_cmd->cmd[twt_cmd_idx].twt_node = curr_twt_node;
+		if (join_existed_btwt_id) {
+			twt_agrt_cmd_set(&twt_cmd->cmd[twt_cmd_idx].agrt_para,
+						curr_twt_node,
+						TWT_AGRT_CTRL_MODIFY,
+						CMD_TSF_TYPE_BTWT);
+			twt_update_btwt_action_frame_tsf(wdev,
+						curr_twt_node->schedule_sp_start_tsf, btwt_para_fix_out);
+		}
+		else
+			twt_agrt_cmd_set(&twt_cmd->cmd[twt_cmd_idx].agrt_para,
+						twt_node,
+						TWT_AGRT_CTRL_ADD,
+						CMD_TSF_TYPE_BTWT);
+
 		MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
-				"OK to add wcid = %d to btwt_id = %d\n",
-				wcid, (UINT16)GET_BTWT_INFO_BTWT_ID(btwt_para_fix_in->btwt_info));
+				"OK to add wcid = %d to btwt_id = %d\n", wcid, btwt_id);
+	}
 
 	/* Handle out frame */
 	/* step 6 */
@@ -4333,8 +4385,11 @@ out:
 	btwt_para_fix_out->req_type &= ~TWT_REQ_TYPE_TWT_REQUEST;
 	/* a.ii */
 	btwt_para_fix_out->req_type &= ~TWT_REQ_TYPE_TWT_SETUP_COMMAND;
+	btwt_para_fix_out->btwt_info &= ~(BTWT_INFO_BTWT_ID | BTWT_INFO_BTWT_P);
 	btwt_para_fix_out->req_type |= (join ? SET_TWT_RT_SETUP_CMD(TWT_SETUP_CMD_ACCEPT) :
 										SET_TWT_RT_SETUP_CMD(TWT_SETUP_CMD_REJECT));
+	btwt_para_fix_out->btwt_info |= (SET_BTWT_INFO_BTWT_ID(btwt_id) |
+										SET_BTWT_INFO_BTWT_P(255));
 }
 #endif /* DOT11_EHT_BE */
 
@@ -4352,6 +4407,7 @@ VOID twt_handle_peer_leave_btwt_id(
 	struct twt_link_node *temp_twt_node = NULL;
 	struct TWT_AGRT_PARA_T agrt_para = {0};
 	UINT8 band = 0;
+	BOOLEAN bNeedBcnUpdate = FALSE;
 
 	if (!wdev) {
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
@@ -4403,6 +4459,11 @@ VOID twt_handle_peer_leave_btwt_id(
 					MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 						"OK to remove wcid=%d from btwt_id=%d\n",
 						wcid, btwt_id);
+#ifdef DOT11_EHT_BE
+					if (IS_RTWT_ID(curr_twt_node) &&
+						(curr_twt_node->grp_member_cnt == 0))
+						bNeedBcnUpdate = TRUE;
+#endif /* DOT11_EHT_BE */
 				} else {
 					MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 						"Fail. wcid=%d is not in btwt_id=%d\n",
@@ -4414,6 +4475,18 @@ VOID twt_handle_peer_leave_btwt_id(
 		}
 	}
 	NdisReleaseSpinLock(&twt_ctrl->twt_rec_lock);
+
+	if (bNeedBcnUpdate) {
+		/* build btwt element for bcn/probe_rsp */
+		if (bcn_bpcc_op_lock(ad, wdev, TRUE, BCN_BPCC_BTWT) == FALSE) {
+			MTWF_PRINT("%s(%d): bcn_bpcc_op_lock fail!\n", __func__, __LINE__);
+			if (in_interrupt()) {
+				bcn_bpcc_ct_switch(ad, wdev, BCN_BPCC_BTWT);
+				return;
+			}
+		}
+		twt_build_btwt_ie(wdev, BCN_BPCC_BTWT);
+	}
 }
 
 VOID twt_dump_btwt_elem(
@@ -4719,7 +4792,7 @@ UINT32 twtSendTeardownFrame(
 
 	os_free_mem(out_buffer);
 
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_DEBUG,
 		" wcid(%d), flow_id(%d)\n",
 		pEntry->wcid,
 		ucTWTFlowId);
@@ -4930,7 +5003,7 @@ VOID twtPlannerSetParams(
 			twtReqFsmSendEvent(pAd, wdev,
 				ucFlowId, MID_TWT_REQ_FSM_TEARDOWN);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_DEBUG,
 				"BSS %u TWT flow %u doesn't exist\n\n", ucBssIdx, ucFlowId);
 		}
 		break;

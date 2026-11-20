@@ -62,6 +62,7 @@ BOOLEAN UpdateChannelPriority(
 
 VOID ChannelPriorityOpCtrlInit(IN struct _RTMP_ADAPTER	*pAd);
 VOID ChannelPriorityOpCtrlDeinit(IN struct _RTMP_ADAPTER	*pAd);
+BOOLEAN ChPrioEnableCheck(CHANNEL_CTRL *pChCtrl);
 BOOLEAN ResetChPrio(
 	IN struct _RTMP_ADAPTER *pAd,
 	IN struct wifi_dev *wdev,

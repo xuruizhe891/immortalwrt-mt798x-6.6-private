@@ -139,7 +139,7 @@ char *rxd_pkt_type_str(INT pkt_type)
 		return rmac_info_type_str[5];
 }
 
-BOOLEAN in_altx_filter_list(HEADER_802_11 *pHeader)
+BOOLEAN in_altx_filter_list(struct _RTMP_ADAPTER *pAd, HEADER_802_11 *pHeader)
 {
 	UCHAR i;
 	UCHAR sub_type = pHeader->FC.SubType;
@@ -148,6 +148,8 @@ BOOLEAN in_altx_filter_list(HEADER_802_11 *pHeader)
 		if (sub_type == altx_filter_list[i])
 			return TRUE;
 	}
+
+
 	if (sub_type == SUBTYPE_ACTION) {
 		UINT8 *ptr = (UINT8 *)pHeader;
 
@@ -155,8 +157,8 @@ BOOLEAN in_altx_filter_list(HEADER_802_11 *pHeader)
 		if (*ptr == CATEGORY_PUBLIC ||
 			((*ptr == CATEGORY_BA) && (*(ptr+1) == ADDBA_RESP)) ||
 			((*ptr == CATEGORY_SPECTRUM) && (*(ptr+1) == SPEC_CHANNEL_SWITCH)))
-
 			return TRUE;
+
 	}
 
 	return FALSE;
@@ -299,8 +301,7 @@ VOID write_tmac_info_offload_pkt(
 	asic_write_tmac_info_fixed_rate(pAd, wdev, tmac_buf, &mac_info, TransmitSet);
 
 #ifdef CFG_BIG_ENDIAN
-	if (IS_HIF_TYPE(pAd, HIF_MT))
-		MTMacInfoEndianChange(pAd, tmac_buf, TYPE_TXWI, sizeof(TMAC_TXD_L));
+	MTMacInfoEndianChange(pAd, tmac_buf, TYPE_TXWI, sizeof(TMAC_TXD_L));
 #endif
 }
 

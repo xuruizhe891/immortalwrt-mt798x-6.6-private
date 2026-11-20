@@ -185,6 +185,8 @@ BOOLEAN BeaconTransmitRequired(
 	RTMP_ADAPTER *pAd,
 	struct wifi_dev *wdev);
 
+BOOLEAN BeaconTransmitRequiredOnBand(RTMP_ADAPTER *pAd);
+
 VOID UpdateBeaconHandler(
 	RTMP_ADAPTER *pAd,
 	struct wifi_dev *wdev,
@@ -224,4 +226,11 @@ VOID MakeHotSpotIE(
 	ULONG *pFrameLen,
 	UCHAR *pBeaconFrame);
 #endif /* defined(CONFIG_HOTSPOT) */
+
+VOID MakeCountryIe(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	ULONG *pFrameLen,
+	UCHAR *pBeaconFrame);
+
 #endif /* __BCN_H__ */

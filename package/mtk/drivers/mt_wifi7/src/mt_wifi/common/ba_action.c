@@ -428,14 +428,14 @@ static VOID ba_ori_session_setup_timeout(
 	ba_info = &pEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_t *mld_entry;
 		MAC_TABLE_ENTRY *setup_pEntry;
 		MAC_TABLE_ENTRY *entry_ptr;
 		int i = 0;
 
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry)
 			goto end;
 
@@ -513,7 +513,7 @@ static VOID ba_ori_session_setup_timeout(
 	}
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 }
 BUILD_TIMER_FUNCTION(ba_ori_session_setup_timeout);
@@ -601,6 +601,7 @@ VOID ba_resource_dump_all(RTMP_ADAPTER *pAd, ULONG second_idx)
 	struct reordering_mpdu *mpdu_blk = NULL, *msdu_blk = NULL;
 	char rro_type[] = "LIST";
 #endif
+	UINT8 DisPNChk;
 
 	MTWF_PRINT("%s: reorder algo is %s\n", __func__, rro_type);
 
@@ -645,23 +646,26 @@ VOID ba_resource_dump_all(RTMP_ADAPTER *pAd, ULONG second_idx)
 		}
 
 		ba_info = &pEntry->ba_info;
+		DisPNChk = pEntry->DisPNChk;
 
 #ifdef DOT11_EHT_BE
-		mt_rcu_read_lock();
+		mt_os_lockless_enter(os_lockless_ctx_get());
 
 		if (IS_ENTRY_MLO(pEntry) && pEntry->mlo.is_setup_link_entry) {
 			struct mld_entry_t *mld_entry;
 			struct mld_entry_ext_t *mld_entry_ext = NULL;
 
-			mld_entry = rcu_dereference(pEntry->mld_entry);
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (!mld_entry) {
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				continue;
 			}
 			ba_info = &mld_entry->ba_info;
 			mld_entry_ext = mld_entry_ext_get_by_idx(pAd, mld_entry->mld_sta_idx);
-			if (mld_entry_ext)
+			if (mld_entry_ext) {
 				seq_ctrl = &mld_entry_ext->tr_entry.seq_ctrl;
+				DisPNChk = mld_entry_ext->mac_entry.DisPNChk;
+			}
 		} else
 #endif /* DOT11_EHT_BE */
 		{
@@ -713,7 +717,7 @@ VOID ba_resource_dump_all(RTMP_ADAPTER *pAd, ULONG second_idx)
 					MTWF_PRINT("LastIndSeq=%d, ReorderingPkts=%d\n",
 						pRecBAEntry->LastIndSeq, pRecBAEntry->list.qlen);
 #endif
-					MTWF_PRINT("\t\tDrop pkts: duplicated=%ld, old=%ld, ",
+					MTWF_PRINT("\tDrop pkts: duplicated=%ld, old=%ld, ",
 						pRecBAEntry->drop_dup_pkts,
 						pRecBAEntry->drop_old_pkts);
 					MTWF_PRINT("unknown_state=%ld. SN_Surpass_pkts=%ld\n",
@@ -723,9 +727,9 @@ VOID ba_resource_dump_all(RTMP_ADAPTER *pAd, ULONG second_idx)
 						pRecBAEntry->icv_err_cnt,
 						pRecBAEntry->flag_err_cnt,
 						pEntry->PNChkFailCnt);
-					MTWF_PRINT("reset_rro=%ld DisPNChk=%ld",
-						pRecBAEntry->RRO_RESET_CNT,
-						(pEntry->DISABLE_PN_CHK & BIT(j)));
+					MTWF_PRINT("reset_rro=%ld DisPNChk=%ld ",
+						pRecBAEntry->rro_reset_cnt,
+						(DisPNChk & BIT(j)));
 					MTWF_PRINT("CCMP_ICV_ERROR=%d HAS_ICV_ERROR=%d\n",
 						pRecBAEntry->CCMP_ICV_ERROR,
 						pRecBAEntry->HAS_ICV_ERROR);
@@ -788,7 +792,7 @@ VOID ba_resource_dump_all(RTMP_ADAPTER *pAd, ULONG second_idx)
 		}
 #endif
 #ifdef DOT11_EHT_BE
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 	}
 	return;
@@ -828,14 +832,14 @@ VOID ba_reodering_resource_dump(RTMP_ADAPTER *pAd, UINT16 wcid)
 	ba_info = &pEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_t *mld_entry;
 
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry) {
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			return;
 		}
 		ba_info = &mld_entry->ba_info;
@@ -854,7 +858,7 @@ VOID ba_reodering_resource_dump(RTMP_ADAPTER *pAd, UINT16 wcid)
 			total_pkt_cnt += (pBAEntry->stored_mpdu_num);
 	}
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 
 	MTWF_PRINT("total %d msdu packt in wcid (%d) ba list\n", total_pkt_cnt, wcid);
@@ -909,14 +913,14 @@ VOID ba_reodering_resource_dump(RTMP_ADAPTER *pAd, UINT16 wcid)
 	ba_info = &pEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_t *mld_entry;
 
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry) {
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			return;
 		}
 		ba_info = &mld_entry->ba_info;
@@ -948,7 +952,7 @@ VOID ba_reodering_resource_dump(RTMP_ADAPTER *pAd, UINT16 wcid)
 	}
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 	MTWF_PRINT("total %d msdu packt in wcid (%d) ba list\n", total_pkt_cnt, wcid);
 }
@@ -1183,15 +1187,17 @@ static USHORT ba_indicate_reordering_mpdus_in_order(PRTMP_ADAPTER pAd,
 
 		/* dequeue in-order frame from reodering list */
 		mpdu_blk = ba_reordering_mpdu_dequeue(&pBAEntry->list);
-		/* pass this frame up */
-		announce_ba_reorder_pkt(pAd, mpdu_blk);
-		/* move to next sequence */
-		StartSeq = mpdu_blk->Sequence;
-		LastIndSeq = StartSeq;
+		if (mpdu_blk) {
+			/* pass this frame up */
+			announce_ba_reorder_pkt(pAd, mpdu_blk);
+			/* move to next sequence */
+			StartSeq = mpdu_blk->Sequence;
+			LastIndSeq = StartSeq;
 
-		while ((msdu_blk = ba_reordering_mpdu_dequeue(&mpdu_blk->AmsduList))) {
-			announce_ba_reorder_pkt(pAd, msdu_blk);
-			ba_mpdu_blk_free(ba_ctl, msdu_blk);
+			while ((msdu_blk = ba_reordering_mpdu_dequeue(&mpdu_blk->AmsduList))) {
+				announce_ba_reorder_pkt(pAd, msdu_blk);
+				ba_mpdu_blk_free(ba_ctl, msdu_blk);
+			}
 		}
 
 		/* free mpdu_blk */
@@ -1217,12 +1223,14 @@ static void ba_indicate_reordering_mpdus_le_seq(PRTMP_ADAPTER pAd,
 		if ((mpdu_blk->Sequence == Sequence) || SEQ_SMALLER(mpdu_blk->Sequence, Sequence, MAXSEQ)) {
 			/* dequeue in-order frame from reodering list */
 			mpdu_blk = ba_reordering_mpdu_dequeue(&pBAEntry->list);
-			/* pass this frame up */
-			announce_ba_reorder_pkt(pAd, mpdu_blk);
+			if (mpdu_blk) {
+				/* pass this frame up */
+				announce_ba_reorder_pkt(pAd, mpdu_blk);
 
-			while ((msdu_blk = ba_reordering_mpdu_dequeue(&mpdu_blk->AmsduList))) {
-				announce_ba_reorder_pkt(pAd, msdu_blk);
-				ba_mpdu_blk_free(ba_ctl, msdu_blk);
+				while ((msdu_blk = ba_reordering_mpdu_dequeue(&mpdu_blk->AmsduList))) {
+					announce_ba_reorder_pkt(pAd, msdu_blk);
+					ba_mpdu_blk_free(ba_ctl, msdu_blk);
+				}
 			}
 
 			/* free mpdu_blk */
@@ -1406,8 +1414,8 @@ void ba_flush_reordering_timeout_mpdus(PRTMP_ADAPTER pAd, struct BA_REC_ENTRY *p
 	ULONG TimeOutTH = 0, TimeDelta = 0;
 	struct sk_buff *skb = NULL;
 #ifdef PROPRIETARY_DRIVER_SUPPORT
-	struct timespec64 kts64 = {0};
-	ktime_t kts;
+	mt_os_time64_t kts64 = {0};
+	mt_os_time_t kts;
 #endif
 
 	if ((pBAEntry == NULL) || (pBAEntry->stored_mpdu_num <= 0))
@@ -1431,11 +1439,11 @@ void ba_flush_reordering_timeout_mpdus(PRTMP_ADAPTER pAd, struct BA_REC_ENTRY *p
 		}
 		skb = RTPKT_TO_OSPKT(mpdu_blk->pPacket);
 #ifdef PROPRIETARY_DRIVER_SUPPORT
-		ktime_get_real_ts64(&kts64);
-		kts = timespec64_to_ktime(kts64);
-		TimeDelta = ktime_to_ms(ktime_sub(kts, skb->tstamp));
+		mt_os_get_time64(&kts64);
+		kts = ms_os_time64_to_time(kts64);
+		TimeDelta = mt_os_time_to_ms(mt_os_time_sub(kts, skb->tstamp));
 #else
-		TimeDelta = ktime_to_ms(net_timedelta(skb->tstamp));
+		TimeDelta = mt_os_time_to_ms(net_timedelta(skb->tstamp));
 #endif
 		if (TimeDelta > TimeOutTH) {
 			sn = SEQ_INC(mpdu_blk->Sequence, 1, MAXSEQ);
@@ -1471,8 +1479,8 @@ void ba_flush_reordering_timeout_mpdus(PRTMP_ADAPTER pAd, struct BA_REC_ENTRY *p
 	struct sk_buff *skb = NULL;
 	struct ba_control *ba_ctl = PD_GET_BA_CTRL_PTR(pAd->physical_dev);
 #ifdef PROPRIETARY_DRIVER_SUPPORT
-	struct timespec64 kts64 = {0};
-	ktime_t kts;
+	mt_os_time64_t kts64 = {0};
+	mt_os_time_t kts;
 #endif
 
 	if ((pBAEntry == NULL) || (pBAEntry->list.qlen <= 0))
@@ -1490,11 +1498,11 @@ void ba_flush_reordering_timeout_mpdus(PRTMP_ADAPTER pAd, struct BA_REC_ENTRY *p
 
 		skb = RTPKT_TO_OSPKT(mpdu_blk->pPacket);
 #ifdef PROPRIETARY_DRIVER_SUPPORT
-		ktime_get_real_ts64(&kts64);
-		kts = timespec64_to_ktime(kts64);
-		TimeDelta = ktime_to_ms(ktime_sub(kts, skb->tstamp));
+		mt_os_get_time64(&kts64);
+		kts = ms_os_time64_to_time(kts64);
+		TimeDelta = mt_os_time_to_ms(mt_os_time_sub(kts, skb->tstamp));
 #else
-		TimeDelta = ktime_to_ms(net_timedelta(skb->tstamp));
+		TimeDelta = mt_os_time_to_ms(net_timedelta(skb->tstamp));
 #endif
 		if (TimeDelta > TimeOutTH) {
 			NdisReleaseSpinLock(&pBAEntry->RxReRingLock);
@@ -1606,6 +1614,33 @@ UINT16 ba_get_default_max_ba_wsize(
 		return BA_WIN_SZ_64;
 }
 
+UINT16 ba_get_default_max_rxba_wsize(
+	struct wifi_dev *wdev, RTMP_ADAPTER *main_ad)
+{
+	UINT16 phy_mode = wdev->PhyMode;
+	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+
+	if (ad) { /* ref wdev's first & check phymode */
+		struct _RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(ad->hdev_ctrl);
+
+		if (WMODE_CAP_BE(phy_mode) && PHY_CAP_BE(chip_cap->phy_caps))
+			return min(hc_get_chip_max_rx_ba_win_sz(ad->hdev_ctrl), (UINT16)BA_WIN_SZ_1024);
+		else if (WMODE_CAP_AX(phy_mode) && PHY_CAP_AX(chip_cap->phy_caps))
+			return min(hc_get_chip_max_rx_ba_win_sz(ad->hdev_ctrl), (UINT16)BA_WIN_SZ_256);
+		else
+			return BA_WIN_SZ_64;
+	} else if (main_ad) {
+		/* wdev not init yet, force ref main wdev's ad, and use chip cap max */
+		if (WMODE_CAP_BE(phy_mode))
+			return min(hc_get_chip_max_rx_ba_win_sz(main_ad->hdev_ctrl), (UINT16)BA_WIN_SZ_1024);
+		else if (WMODE_CAP_AX(phy_mode))
+			return min(hc_get_chip_max_rx_ba_win_sz(main_ad->hdev_ctrl), (UINT16)BA_WIN_SZ_256);
+		else
+			return BA_WIN_SZ_64;
+	} else
+		return BA_WIN_SZ_64;
+}
+
 UINT16 cal_ori_ba_wsize(struct _MAC_TABLE_ENTRY *peer,
 		UINT16 cfg_ori_wsize, UINT16 peer_rec_wsize)
 {
@@ -1616,17 +1651,17 @@ UINT16 cal_ori_ba_wsize(struct _MAC_TABLE_ENTRY *peer,
 	/* peer recipient win size sanity check */
 #ifdef DOT11_EHT_BE
 	if (!IS_EHT_STA(peer->cap.modes)) {
-		ori_ba_wsize = min(ori_ba_wsize,
-				  (UINT16)MAX_HE_REORDERBUF);
-		peer_rec_wsize = min(peer_rec_wsize,
-				    (UINT16)MAX_HE_REORDERBUF);
+		ori_ba_wsize = min((UINT32)ori_ba_wsize,
+				  (UINT32)MAX_HE_REORDERBUF);
+		peer_rec_wsize = min((UINT32)peer_rec_wsize,
+				    (UINT32)MAX_HE_REORDERBUF);
 	}
 #endif
 	if (!IS_HE_STA(peer->cap.modes)) {
-		ori_ba_wsize = min(ori_ba_wsize,
-				  (UINT16)MAX_HT_REORDERBUF);
-		peer_rec_wsize = min(peer_rec_wsize,
-				    (UINT16)MAX_HT_REORDERBUF);
+		ori_ba_wsize = min((UINT32)ori_ba_wsize,
+				  (UINT32)MAX_HT_REORDERBUF);
+		peer_rec_wsize = min((UINT32)peer_rec_wsize,
+				    (UINT32)MAX_HT_REORDERBUF);
 	}
 
 	/* if peer recipient win size is invalid, ignore it */
@@ -1634,7 +1669,7 @@ UINT16 cal_ori_ba_wsize(struct _MAC_TABLE_ENTRY *peer,
 		return ori_ba_wsize;
 
 	/* intersection of ori and rec wsize if rec wsize is valid */
-	ori_ba_wsize = min(peer_rec_wsize, ori_ba_wsize);
+	ori_ba_wsize = min((UINT32)peer_rec_wsize, (UINT32)ori_ba_wsize);
 
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_INFO,
 			"addbarsp,(our)txba=%d,(peer)rxba=%d\n",
@@ -1670,21 +1705,21 @@ UINT16 cal_rec_ba_wsize(struct _MAC_TABLE_ENTRY *peer,
 		peer_ori_wsize = MAX_HT_REORDERBUF;
 #ifdef DOT11_EHT_BE
 	if (!IS_EHT_STA(peer->cap.modes)) {
-		rec_ba_wsize = min(rec_ba_wsize,
-				  (UINT16)MAX_HE_REORDERBUF);
-		peer_ori_wsize = min(peer_ori_wsize,
-				    (UINT16)MAX_HE_REORDERBUF);
+		rec_ba_wsize = min((UINT32)rec_ba_wsize,
+				  (UINT32)MAX_HE_REORDERBUF);
+		peer_ori_wsize = min((UINT32)peer_ori_wsize,
+				    (UINT32)MAX_HE_REORDERBUF);
 	}
 #endif
 	if (!IS_HE_STA(peer->cap.modes)) {
-		rec_ba_wsize = min(rec_ba_wsize,
-				  (UINT16)MAX_HT_REORDERBUF);
-		peer_ori_wsize = min(peer_ori_wsize,
-				    (UINT16)MAX_HT_REORDERBUF);
+		rec_ba_wsize = min((UINT32)rec_ba_wsize,
+				  (UINT32)MAX_HT_REORDERBUF);
+		peer_ori_wsize = min((UINT32)peer_ori_wsize,
+				    (UINT32)MAX_HT_REORDERBUF);
 	}
 
 	/* intersection of ori and rec wsize */
-	rec_ba_wsize = min(peer_ori_wsize, rec_ba_wsize);
+	rec_ba_wsize = min((UINT32)peer_ori_wsize, (UINT32)rec_ba_wsize);
 
 	recal_rec_ba_wsize(peer, &rec_ba_wsize);
 
@@ -1761,12 +1796,12 @@ static VOID ba_ori_session_setup(
 	ba_info = &pEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_t *mld_entry;
 
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry)
 			goto end;
 
@@ -1808,7 +1843,7 @@ static VOID ba_ori_session_setup(
 
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 }
 
@@ -1834,13 +1869,13 @@ BOOLEAN ba_resrc_ori_prep(
 	ba_info = &pEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_t *mld_entry;
 		struct mld_entry_ext_t *mld_entry_ext = NULL;
 
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry) {
 			Status = FALSE;
 			goto end;
@@ -1906,7 +1941,7 @@ BOOLEAN ba_resrc_ori_prep(
 
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 	return Status;
 }
@@ -1928,12 +1963,12 @@ BOOLEAN ba_resrc_ori_add(
 	struct mld_entry_t *mld_entry = NULL;
 	uint16_t mld_sta_idx;
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_ext_t *mld_entry_ext = NULL;
 
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry) {
 			Status = FALSE;
 			goto end;
@@ -2020,7 +2055,7 @@ BOOLEAN ba_resrc_ori_add(
 
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 	return Status;
 }
@@ -2040,10 +2075,10 @@ BOOLEAN ba_resrc_ori_del(
 	struct mld_entry_t *mld_entry = NULL;
 	uint16_t mld_sta_idx;
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pEntry)) {
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry) {
 			Status = FALSE;
 			goto end;
@@ -2091,7 +2126,7 @@ BOOLEAN ba_resrc_ori_del(
 
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 	return Status;
 }
@@ -2224,10 +2259,10 @@ BOOLEAN ba_resrc_rec_add(
 	ba_info = &pEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pEntry)) {
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry) {
 			Status = FALSE;
 			goto end;
@@ -2242,15 +2277,18 @@ BOOLEAN ba_resrc_rec_add(
 		pBAEntry = ba_alloc_rec_entry(pAd, &Idx);
 	else {
 		pBAEntry = &ba_ctl->BARecEntry[Idx];
+		NdisAcquireSpinLock(&pBAEntry->RxReRingLock);
 		if (pBAEntry->LastIndSeq == ((ba_start_seq - 1) & MAXSEQ) &&
 				pBAEntry->REC_BA_Status == Recipient_Initialization) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
-				"Previous BA is not finished yet, (Wcid/TID/LastIndSeq/SSN = %d/%d/%d/%d)\n",
-				wcid, tid, pBAEntry->LastIndSeq, ba_start_seq);
-			goto end;
+				"Previous BA is not finished yet, (Wcid/TID/LastIndSeq/SSN/WaitWM = %d/%d/%d/%d/%d)\n",
+				wcid, tid, pBAEntry->LastIndSeq, ba_start_seq, pBAEntry->WaitWM);
+			if (IS_BA_WAITING(pBAEntry)) {
+				NdisReleaseSpinLock(&pBAEntry->RxReRingLock);
+				goto end;
+			}
 		}
 
-		NdisAcquireSpinLock(&pBAEntry->RxReRingLock);
 		if (IS_BA_WAITING(pBAEntry)) {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_INFO,
 				"[WAITING] Receive ADDBA = %d/%d/%d/%d ACTN[%d->%d]\n",
@@ -2268,11 +2306,6 @@ BOOLEAN ba_resrc_rec_add(
 		NdisReleaseSpinLock(&pBAEntry->RxReRingLock);
 
 		ba_refresh_reordering_mpdus(pAd, ba_ctl, pBAEntry);
-
-		/* BA entry exist should del_ba firstly */
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_INFO,
-			"DEL_BA (Wcid/TID/LastIndSeq/SSN/BA_Status = %d/%d/%d/%d/%d)\n",
-					wcid, tid, pBAEntry->LastIndSeq, ba_start_seq, pBAEntry->REC_BA_Status);
 
 		if (pBAEntry->REC_BA_Status == Recipient_Offload) {
 			NdisAcquireSpinLock(&pBAEntry->RxReRingLock);
@@ -2301,6 +2334,11 @@ BOOLEAN ba_resrc_rec_add(
 		}
 
 		NdisAcquireSpinLock(&pBAEntry->RxReRingLock);
+		/* BA entry exist should del_ba firstly */
+		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_INFO,
+			"DEL_BA (Wcid/TID/LastIndSeq/SSN/BA_Status/retry = %d/%d/%d/%d/%d/%d)\n",
+			wcid, tid, pBAEntry->LastIndSeq, ba_start_seq,
+			pBAEntry->REC_BA_Status, pBAEntry->RetryCnt);
 		if (pBAEntry->REC_BA_Status == Recipient_Offload) {
 			if (!IS_CIPHER_NONE_OR_WEP_Entry(pEntry))
 				hc_set_wed_pn_check(pAd, wcid, pBAEntry->Session_id, FALSE);
@@ -2345,7 +2383,7 @@ BOOLEAN ba_resrc_rec_add(
 
 		if ((ba_ctl->dbg_flag & SN_HISTORY) && (ba_ctl->numAsRecipient < 5)) {
 			if (pBAEntry->ba_rec_dbg != NULL) {
-				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_NOTICE,
 					"Freeing previous Debug BA Rec %p\n",
 					pBAEntry->ba_rec_dbg);
 				os_free_mem(pBAEntry->ba_rec_dbg);
@@ -2371,7 +2409,6 @@ BOOLEAN ba_resrc_rec_add(
 
 		chip_do_extra_action(pAd, NULL, NULL,
 			CHIP_EXTRA_ACTION_ADDBA_WAIT_INIT, (UINT8 *)pBAEntry, NULL);
-
 #ifdef DOT11_EHT_BE
 		if (mld_entry) {
 			if (pEntry->wdev) {
@@ -2406,7 +2443,7 @@ BOOLEAN ba_resrc_rec_add(
 	}
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 	return Status;
 }
@@ -2436,12 +2473,12 @@ VOID ba_free_rec_entry(RTMP_ADAPTER *pAd, ULONG Idx)
 		ba_info = &pEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-		mt_rcu_read_lock();
+		mt_os_lockless_enter(os_lockless_ctx_get());
 
 		if (IS_ENTRY_MLO(pEntry)) {
 			struct mld_entry_t *mld_entry;
 
-			mld_entry = rcu_dereference(pEntry->mld_entry);
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (!mld_entry)
 				goto end;
 
@@ -2477,7 +2514,7 @@ VOID ba_free_rec_entry(RTMP_ADAPTER *pAd, ULONG Idx)
 	}
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 	NdisReleaseSpinLock(&pBAEntry->RxReRingLock);
 }
@@ -2502,15 +2539,15 @@ BOOLEAN ba_resrc_rec_del(
 
 #ifdef DOT11_EHT_BE
 	if (IS_ENTRY_MLO(pEntry)) {
-		mt_rcu_read_lock();
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mt_os_lockless_enter(os_lockless_ctx_get());
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry) {
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			return FALSE;
 		}
 		Idx = mld_entry->ba_info.RecWcidArray[tid];
 		mld_sta_idx = mld_entry->mld_sta_idx;
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 	}
 #endif /* DOT11_EHT_BE */
 
@@ -2877,15 +2914,15 @@ send_response:
 
 #ifdef CONFIG_CPE_SUPPORT
 #ifdef DOT11_EHT_BE
-		mt_rcu_read_lock();
+		mt_os_lockless_enter(os_lockless_ctx_get());
 		if (IS_ENTRY_MLO(pEntry)) {
 			struct mld_entry_t *mld_entry;
 
-			mld_entry = rcu_dereference(pEntry->mld_entry);
-			if (mld_entry && mld_entry->link_num > 1 && !pAd->CommonCfg.wifi_cert)
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
+			if (mld_entry && mld_entry->link_num > 1 && !pAd->CommonCfg.wifi_cert && pEntry->isIPhone != TRUE)
 				mlme_addba_resp.amsdu_support = 0;
 		}
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 #endif
 
@@ -2929,12 +2966,12 @@ VOID peer_addba_rsp_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 	ba_info = &pEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_t *mld_entry;
 
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry)
 			goto end;
 
@@ -2985,7 +3022,7 @@ VOID peer_addba_rsp_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 	}
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 }
 
@@ -3104,14 +3141,14 @@ BOOLEAN bar_process(RTMP_ADAPTER *pAd, UINT16 Wcid, ULONG MsgLen, PFRAME_BA_REQ 
 		if (IS_ENTRY_MLO(pEntry)) {
 			struct mld_entry_t *mld_entry;
 
-			mt_rcu_read_lock();
-			mld_entry = rcu_dereference(pEntry->mld_entry);
+			mt_os_lockless_enter(os_lockless_ctx_get());
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (!mld_entry) {
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				return FALSE;
 			}
 			Idx = mld_entry->ba_info.RecWcidArray[TID];
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 		}
 #endif /* DOT11_EHT_BE */
 
@@ -3239,7 +3276,7 @@ static VOID ba_enqueue_reordering_packet(
 	UINT16 sn = pRxBlk->SN;
 	struct reordering_list *list = NULL;
 #ifdef PROPRIETARY_DRIVER_SUPPORT
-	struct timespec64 kts64 = {0};
+	mt_os_time64_t kts64 = {0};
 #endif
 
 	msdu_blk = ba_mpdu_blk_alloc(pAd, pRxBlk);
@@ -3270,8 +3307,8 @@ static VOID ba_enqueue_reordering_packet(
 		msdu_blk->pPacket = pRxBlk->pRxPacket;
 
 #ifdef PROPRIETARY_DRIVER_SUPPORT
-		ktime_get_real_ts64(&kts64);
-		RTPKT_TO_OSPKT(msdu_blk->pPacket)->tstamp = timespec64_to_ktime(kts64);
+		mt_os_get_time64(&kts64);
+		RTPKT_TO_OSPKT(msdu_blk->pPacket)->tstamp = ms_os_time64_to_time(kts64);
 #else
 		__net_timestamp(RTPKT_TO_OSPKT(msdu_blk->pPacket));
 #endif
@@ -3309,9 +3346,7 @@ static VOID ba_enqueue_reordering_packet(
 		if (msdu_blk)
 			ba_mpdu_blk_free(ba_ctl, msdu_blk);
 		else {
-			NdisAcquireSpinLock(&ba_ctl->mpdu_blk_pool[pRxBlk->band].lock);
 			list = &ba_ctl->mpdu_blk_pool[pRxBlk->band].freelist;
-			NdisReleaseSpinLock(&ba_ctl->mpdu_blk_pool[pRxBlk->band].lock);
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
 				"!! band%u, wcid:%u, TID:%u, ba:%u, list:%d (used:%d/free:%d) freelist pool empty\n",
 				pRxBlk->band, pRxBlk->wcid, pBAEntry->TID, pBAEntry->BAWinSize, !!(list->next),
@@ -3350,7 +3385,7 @@ static VOID ba_enqueue_reordering_packet(
 	struct reordering_mpdu *msdu_blk;
 	UINT16 Sequence = pRxBlk->SN;
 #ifdef PROPRIETARY_DRIVER_SUPPORT
-	struct timespec64 kts64 = {0};
+	mt_os_time64_t kts64 = {0};
 #endif
 
 	msdu_blk = ba_mpdu_blk_alloc(pAd, pRxBlk);
@@ -3381,8 +3416,8 @@ static VOID ba_enqueue_reordering_packet(
 		msdu_blk->pPacket = pRxBlk->pRxPacket;
 
 #ifdef PROPRIETARY_DRIVER_SUPPORT
-		ktime_get_real_ts64(&kts64);
-		RTPKT_TO_OSPKT(msdu_blk->pPacket)->tstamp = timespec64_to_ktime(kts64);
+		mt_os_get_time64(&kts64);
+		RTPKT_TO_OSPKT(msdu_blk->pPacket)->tstamp = ms_os_time64_to_time(kts64);
 #else
 		__net_timestamp(RTPKT_TO_OSPKT(msdu_blk->pPacket));
 #endif
@@ -3460,14 +3495,14 @@ VOID ba_reorder(RTMP_ADAPTER *pAd, struct _RX_BLK *rx_blk, UCHAR wdev_idx)
 		if (IS_ENTRY_MLO(pEntry)) {
 			struct mld_entry_t *mld_entry;
 
-			mt_rcu_read_lock();
-			mld_entry = rcu_dereference(pEntry->mld_entry);
+			mt_os_lockless_enter(os_lockless_ctx_get());
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (!mld_entry) {
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				return;
 			}
 			idx = mld_entry->ba_info.RecWcidArray[rx_blk->TID];
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 		}
 #endif /* DOT11_EHT_BE */
 
@@ -3661,13 +3696,13 @@ VOID ba_refresh_bar(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry)
 	ba_info = &pEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_t *mld_entry;
 		MAC_TABLE_ENTRY *setup_pEntry;
 
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry)
 			goto end;
 
@@ -3696,7 +3731,7 @@ VOID ba_refresh_bar(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry)
 
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif /* DOT11_EHT_BE */
 }
 
@@ -3730,12 +3765,12 @@ static void ba_autotest_handle(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, UINT8
 	USHORT Idx;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_t *mld_entry;
 
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry)
 			goto end;
 
@@ -3756,8 +3791,27 @@ static void ba_autotest_handle(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, UINT8
 
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
+}
+
+INT set_ba_iot_test_action(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+	long enable = 0;
+	struct tx_rx_ctl *tr_ctl = &pAd->tr_ctl;
+
+	if (kstrtol(arg, 10, &enable)) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
+			 "Invalid input\n");
+		return -1;
+	}
+	if (enable)
+		tr_ctl->en_ba_iot_test = TRUE;
+	else
+		tr_ctl->en_ba_iot_test = FALSE;
+
+	MTWF_PRINT("%s(): (EN = %d)\n", __func__, tr_ctl->en_ba_iot_test);
+	return TRUE;
 }
 
 VOID ba_ori_session_start(RTMP_ADAPTER *pAd, UINT16 wcid, UINT8 UPriority)
@@ -3780,6 +3834,13 @@ VOID ba_ori_session_start(RTMP_ADAPTER *pAd, UINT16 wcid, UINT8 UPriority)
 			 "Invalid entry\n");
 		return;
 	}
+#ifdef ZERO_HANDOFF_ROAMING
+		if (pEntry->is_vbss_entry) {
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_DEBUG,
+				 "is vbss entry, not need add ba\n");
+			return;
+		}
+#endif
 
 	if (pEntry->PsMode != PWR_ACTIVE)
 		sta_is_ps = TRUE;
@@ -3796,22 +3857,22 @@ VOID ba_ori_session_start(RTMP_ADAPTER *pAd, UINT16 wcid, UINT8 UPriority)
 #endif /* SW_CONNECT_SUPPORT */
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	if (IS_ENTRY_MLO(pEntry)) {
 		struct mld_entry_t *mld_entry;
 		MAC_TABLE_ENTRY *setup_pEntry;
 		MAC_TABLE_ENTRY *entry_ptr;
 		int i = 0;
 
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 		if (!mld_entry) {
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			return;
 		}
 
 		setup_pEntry = mld_entry_link_select(mld_entry);
 		if (!IS_VALID_ENTRY(setup_pEntry)) {
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			return;
 		}
 
@@ -3868,15 +3929,16 @@ VOID ba_ori_session_start(RTMP_ADAPTER *pAd, UINT16 wcid, UINT8 UPriority)
 	/* TODO: shiang-usw, fix me for pEntry, we should replace this paramter as tr_entry! */
 	if ((tr_entry && tr_entry->EntryType != ENTRY_CAT_MCAST && VALID_UCAST_ENTRY_WCID(pAd, wcid)) &&
 		(IS_HT_STA(pEntry) || IS_HE_6G_STA(pEntry->cap.modes))) {
+		struct tx_rx_ctl *tr_ctl = &pAd->tr_ctl;
 
-		if ((tr_entry->PortSecured == WPA_802_1X_PORT_SECURED)
+		if (((tr_entry->PortSecured == WPA_802_1X_PORT_SECURED) || tr_ctl->en_ba_iot_test)
 			&& (!RTMP_TEST_FLAG(pAd, fRTMP_ADAPTER_BSS_SCAN_IN_PROGRESS))) {
 			ba_ori_session_setup(pAd, wcid, UPriority, 0);
 		}
 	}
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 }
 

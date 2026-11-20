@@ -464,8 +464,7 @@ static VOID hostapd_auth_req(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 		PNET_DEV pNetDev;
 		struct wifi_dev *pWdev = wdev_search_by_address(pAd, Fr->Hdr.Addr1);
 
-		MAP_CHANNEL_ID_TO_KHZ(pAd->LatchRfRegs.Channel, freq);
-		freq /= 1000;
+		freq = channel_to_frequency(pAd->BandSel, pAd->LatchRfRegs.Channel);
 		if (pWdev)
 			pNetDev = pWdev->if_dev;
 		else
@@ -474,7 +473,7 @@ static VOID hostapd_auth_req(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_NOTICE,
 			"%s: FT Auth Req Rx, send it to hostapd\n", __func__);
 		CFG80211OS_RxMgmt(pNetDev, freq,
-			(PUCHAR)Fr, MsgLen);
+			(PUCHAR)Fr, MsgLen, 0);
 	}
 }
 #endif
@@ -493,6 +492,9 @@ VOID hostapd_auth_resp(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #ifdef DOT11_EHT_BE
 	UINT8 *ml_ie;
 	UINT8 mld_addr[MAC_ADDR_LEN] = {0};
+#endif
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 0, 0) <= CFG_CFG80211_VERSION)
+	struct wpa_mlo_ie_parse *auth_ml_info = NULL;
 #endif
 	uint16_t mld_sta_idx = MLD_STA_NONE;
 	ULONG Data = 0;
@@ -523,16 +525,29 @@ VOID hostapd_auth_resp(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 
 	pMbss = &pAd->ApCfg.MBSSID[apidx];
 	wdev = &pMbss->wdev;
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 0, 0) <= CFG_CFG80211_VERSION)
+	ml_ie = pAd->ApCfg.MBSSID[0].wdev.hostapd_peer_ml_ie;
+	auth_ml_info = (struct wpa_mlo_ie_parse *)&ml_ie[MAC_ADDR_LEN + MAC_ADDR_LEN];
+	if (auth_ml_info->valid == 1 && auth_ml_info->profiles[0].mac_addr_present == 1) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_INFO,
+		"da addr: "MACSTR"\n", MAC2STR(mgmt->da));
+		os_move_mem(mgmt->da, auth_ml_info->profiles[0].addr, MAC_ADDR_LEN);
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_INFO,
+		"replace setuplink addr(da): "MACSTR"\n", MAC2STR(mgmt->da));
+	}
+#endif
 
 	pEntry = MacTableLookup(pAd, mgmt->da);
-	if (pEntry && IS_ENTRY_CLIENT(pEntry)) {
-		tr_entry = tr_entry_get(pAd, pEntry->wcid);
-#ifdef DOT11W_PMF_SUPPORT
-		if ((pEntry->SecConfig.PmfCfg.UsePMFConnect == TRUE)
-			&& (tr_entry->PortSecured == WPA_802_1X_PORT_SECURED))
-		goto SendAuth;
-#endif /* DOT11W_PMF_SUPPORT */
+	if (pEntry && pEntry->BTMSent &&
+		HcGetBandByWdev(wdev) != HcGetBandByWdev(pEntry->wdev)) {
+		MacTableDeleteEntry(pAd, pEntry->wcid, pEntry->Addr);
+		pEntry = NULL;
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_WARN,
+				"AUTH - Bssid does not match\n");
+	}
 
+
+	if (pEntry && IS_ENTRY_CLIENT(pEntry)) {
 		if (!RTMPEqualMemory(mgmt->sa, pAd->ApCfg.MBSSID[pEntry->func_tb_idx].wdev.bssid, MAC_ADDR_LEN)) {
 			MacTableDeleteEntry(pAd, pEntry->wcid, pEntry->Addr);
 			pEntry = NULL;
@@ -549,10 +564,6 @@ VOID hostapd_auth_resp(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 		}
 	}
 
-#ifdef DOT11W_PMF_SUPPORT
-SendAuth:
-#endif /* DOT11W_PMF_SUPPORT */
-
 #ifdef HOSTAPD_11R_SUPPORT
 	pFtCfg = &wdev->FtCfg;
 	if ((pFtCfg->FtCapFlag.Dot11rFtEnable)
@@ -568,6 +579,7 @@ SendAuth:
 			COPY_MAC_ADDR(auth_info->addr2, mgmt->da);
 			COPY_MAC_ADDR(auth_info->addr1, wdev->if_addr);
 			auth_info->auth_alg = mgmt->u.auth.auth_alg;
+			pEntry->SecConfig.auth_algo = mgmt->u.auth.auth_alg;
 			auth_info->auth_seq = mgmt->u.auth.auth_transaction;
 			auth_info->auth_status = mgmt->u.auth.status_code;
 
@@ -638,6 +650,7 @@ SendAuth:
 				NdisMoveMemory(&pEntry->MdIeInfo, &pFtInfo->MdIeInfo, sizeof(FT_MDIE_INFO));
 
 				pEntry->AuthState = AS_AUTH_OPEN;
+				pEntry->SecConfig.auth_algo = mgmt->u.auth.auth_alg;
 				/*According to specific, */
 				/* if it already in SST_ASSOC, it can not go back */
 				if (pEntry->Sst != SST_ASSOC)
@@ -653,7 +666,7 @@ SendAuth:
 			else {
 				if (pEntry->wdev->radius_mac_auth_enable) {
 					pEntry->bAllowTraffic = FALSE;
-					MlmeDeAuthAction(pAd, pEntry, REASON_NO_LONGER_VALID, FALSE);
+					MlmeDeAuthAction(pAd, pEntry, REASON_PREV_AUTH_INVALID, FALSE);
 				}
 			}
 #endif
@@ -675,8 +688,11 @@ SendAuth:
 
 		/* sanity the peer mlo-capability if peer existing */
 		if (mgmt->u.auth.auth_transaction == 1) {
-			MacTableAuthReqClearMloEntry(pAd, mgmt->da,
+			wdev->do_not_send_sta_del_event_flag = 1;
+			 /*do not report sta del event to hostapd, or auth2 will fail */
+			MacTableAuthReqClearMloEntry(pAd, wdev, mgmt->da, ml_ie,
 				(ml_ie[0] == IE_WLAN_EXTENSION && ml_ie[2] == EID_EXT_EHT_MULTI_LINK));
+			wdev->do_not_send_sta_del_event_flag = 0;
 		}
 
 		if (ml_ie[0] == IE_WLAN_EXTENSION && ml_ie[2] == EID_EXT_EHT_MULTI_LINK) {
@@ -710,6 +726,7 @@ SendAuth:
 		if (pEntry) {
 			if (mgmt->u.auth.status_code == MLME_SUCCESS) {
 				pEntry->AuthState = AS_AUTH_OPEN;
+				pEntry->SecConfig.auth_algo = mgmt->u.auth.auth_alg;
 				/*According to specific, */
 				/* if it already in SST_ASSOC, it can not go back */
 
@@ -723,7 +740,7 @@ SendAuth:
 #ifdef RADIUS_MAC_AUTH_SUPPORT
 				if (pEntry->wdev->radius_mac_auth_enable) {
 					pEntry->bAllowTraffic = FALSE;
-					MlmeDeAuthAction(pAd, pEntry, REASON_NO_LONGER_VALID, FALSE);
+					MlmeDeAuthAction(pAd, pEntry, REASON_PREV_AUTH_INVALID, FALSE);
 				}
 #endif
 			}
@@ -733,7 +750,7 @@ SendAuth:
 	if ((mgmt->u.auth.auth_alg == AUTH_MODE_OPEN) &&
 		(!IS_AKM_SHARED(pMbss->wdev.SecConfig.AKMMap))) {
 		if (!pEntry)
-			pEntry = MacTableInsertEntry(pAd, mgmt->da,
+			pEntry = MacTableInsertEntry(pAd, auth_info->addr2,
 				wdev, ENTRY_CLIENT, OPMODE_AP,
 				TRUE, MLD_STA_NONE, NULL);
 
@@ -745,6 +762,7 @@ SendAuth:
 #endif /* DOT11W_PMF_SUPPORT */
 			{
 				pEntry->AuthState = AS_AUTH_OPEN;
+				pEntry->SecConfig.auth_algo = mgmt->u.auth.auth_alg;
 				/*According to specific, if it already in SST_ASSOC, */
 				/* it can not go back */
 				if (pEntry->Sst != SST_ASSOC)
@@ -766,10 +784,18 @@ SendAuth:
 		/* If this STA exists, delete it. */
 		if (pEntry) {
 #if defined(EM_PLUS_SUPPORT) && defined(WAPP_SUPPORT)
-			wapp_send_sta_connect_rejected(pAd, pEntry->wdev, pEntry->Addr,
+			if (pEntry->mlo.mlo_en) {
+				wapp_send_sta_connect_rejected(pAd, pEntry->wdev,
+				pEntry->mlo.mld_addr,
+				pEntry->bssid,
+				WAPP_AUTH, MLME_UNSPECIFY_FAILURE,
+				REASON_4_WAY_TIMEOUT, 0);
+			} else {
+				wapp_send_sta_connect_rejected(pAd, pEntry->wdev, pEntry->Addr,
 					pEntry->bssid,
 					WAPP_AUTH, MLME_UNSPECIFY_FAILURE,
 					REASON_4_WAY_TIMEOUT, 0);
+			}
 #endif
 			MacTableDeleteEntry(pAd, pEntry->wcid, pEntry->Addr);
 		}

@@ -660,21 +660,16 @@ VOID greenap_check_peer_connection_at_link_up_down(
 	RTMP_ADAPTER *ad,
 	struct wifi_dev *wdev)
 {
-	UCHAR   band_idx;
+	UCHAR   band_idx = hc_get_hw_band_idx(ad);
 	BOOLEAN previous_greenap_active = IsHcGreenAPActive(ad);
 	BOOLEAN greenap_cap = greenap_get_capability(ad);
 	struct greenap_ctrl *greenap = &ad->ApCfg.greenap;
-
-	if (!wdev)
-		return;
 
 	if (!greenap)
 		return;
 
 	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_GREENAP, DBG_LVL_INFO,
 		"greenap_cap=%d\n", greenap_cap ? TRUE : FALSE);
-
-	band_idx = HcGetBandByWdev(wdev);
 
 	if (greenap_cap) {
 		RTMP_SPIN_LOCK(&greenap->lock);

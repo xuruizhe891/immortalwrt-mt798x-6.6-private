@@ -180,7 +180,7 @@ INT SetMuStaParamProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(CMD_MU_SET_STA_PARAM));
 	AndesSendCmdMsg(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d_\n", Ret);
 	return Ret;
 }
@@ -235,7 +235,7 @@ hqa_wifi_test_mu_set_sta_gid_and_up(
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
 	AndesSendCmdMsg(pAd, msg);
 error:
-	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d_\n", Ret);
 	return Ret;
 }

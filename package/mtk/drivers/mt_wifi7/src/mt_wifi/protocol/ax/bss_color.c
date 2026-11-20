@@ -263,12 +263,13 @@ static void bss_color_trigger_collision(struct wifi_dev *wdev, UINT8 OP_MODE)
 		return;
 	}
 
-	if (pAd->ApCfg.bss_color_cfg.bss_color_collision_ignore)
-		return;
 
 #ifdef CONFIG_AP_SUPPORT
 	/*Trigger collision for all AP's on this band */
 	if (OP_MODE == BSS_COLOR_OPMODE_BAND) {
+
+		if (pAd->ApCfg.bss_color_cfg.collision_ignore == TRUE)
+			return;
 
 		band_idx = HcGetBandByWdev(wdev);
 
@@ -310,6 +311,9 @@ static void bss_color_trigger_collision(struct wifi_dev *wdev, UINT8 OP_MODE)
 	if (OP_MODE == BSS_COLOR_OPMODE_SINGLE) {
 		bssinfo = &wdev->bss_info_argument;
 		bss_color = &bssinfo->bss_color;
+
+		if (bss_color->collision_ignore == TRUE)
+			return;
 
 #ifdef CONFIG_AP_SUPPORT
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
@@ -578,7 +582,7 @@ void bss_color_init(struct wifi_dev *wdev, struct _BSS_INFO_ARGUMENT_T *bssinfo)
 
 	os_zero_mem(bss_color, sizeof(struct bss_color_ctrl));
 
-
+	bss_color->collision_ignore = FALSE;
 
 #ifdef CONFIG_AP_SUPPORT
 	band_idx = HcGetBandByWdev(wdev);
@@ -855,6 +859,15 @@ void show_bss_color_info(struct _RTMP_ADAPTER *ad)
 	struct _BSS_INFO_ARGUMENT_T *bssinfo;
 	struct bss_color_ctrl *bss_color;
 	BOOLEAN timer_running = 0;
+#ifdef CONFIG_AP_SUPPORT
+	UINT8 band_idx = 0;
+#endif
+	BOOLEAN ignore = FALSE;
+
+	if (!ad) {
+		MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_COLOR, DBG_LVL_ERROR, "ad is NULL!!!\n");
+		return;
+	}
 
 	for (idx = 0; idx < WDEV_NUM_MAX; idx++) {
 		if (!ad->wdev_list[idx])
@@ -868,22 +881,34 @@ void show_bss_color_info(struct _RTMP_ADAPTER *ad)
 				((wdev->wdev_type == WDEV_TYPE_AP) ||
 				  wdev->wdev_type == WDEV_TYPE_STA)) {
 #ifdef CONFIG_AP_SUPPORT
-			if (wdev->wdev_type == WDEV_TYPE_AP)
+			if (wdev->wdev_type == WDEV_TYPE_AP) {
 				timer_running = bss_color->u.ap_ctrl.trigger_timer_running;
+				band_idx = HcGetBandByWdev(wdev);
+				if (IS_BSS_COLOR_MANUAL_ACTIVE(ad, band_idx))
+					ignore = ad->ApCfg.bss_color_cfg.collision_ignore;
+				else
+					ignore = bss_color->collision_ignore;
+			}
 #endif
 #ifdef CONFIG_STA_SUPPORT
-			if (wdev->wdev_type == WDEV_TYPE_STA)
+			if (wdev->wdev_type == WDEV_TYPE_STA) {
 				timer_running = bss_color->u.sta_ctrl.notify_timer_running;
+				ignore = bss_color->collision_ignore;
+			}
 #endif
 
 			get_bss_color_bitmap(wdev, bitmap);
-			MTWF_PRINT("wdev_idx type dis color next collision running bitmap\n");
-			MTWF_PRINT("-------- ---- --- ----- ---- --------- ------- ------------------\n");
+			MTWF_PRINT("wdev_idx type dis color ignore next ");
+			MTWF_PRINT("collision running bitmap\n");
 
-			MTWF_PRINT("%8d %4d %3d 0x%02x %4d %9d %7d 0x%02x%02x%02x%02x%02x%02x%02x%02x\n",
+			MTWF_PRINT("-------- ---- --- ----- ------ ---- ");
+			MTWF_PRINT("--------- ------- ------------------\n");
+
+			MTWF_PRINT("%8d %4d %3d 0x%02x %6d %4d ",
 					 idx, wdev->wdev_type,
 					 bss_color->disabled, bss_color->color,
-					 bss_color->next_color,
+					 ignore, bss_color->next_color);
+			MTWF_PRINT("%9d %7d 0x%02x%02x%02x%02x%02x%02x%02x%02x\n",
 					 bss_color->collision_detected, timer_running,
 					 bitmap[7], bitmap[6], bitmap[5], bitmap[4],
 					 bitmap[3], bitmap[2], bitmap[1], bitmap[0]);
@@ -1067,12 +1092,27 @@ void set_bss_color_dbg(struct _RTMP_ADAPTER *ad, UINT8 wdev_idx, UINT8 action, U
 			break;
 
 		case BSS_COLOR_DBG_IGNORE_COLLISION:
+#if defined(CONFIG_AP_SUPPORT) || defined(CONFIG_STA_SUPPORT)
+			if (value == 0 || value == 1) {
 #ifdef CONFIG_AP_SUPPORT
-			if (wdev->wdev_type != WDEV_TYPE_AP)
-				break;
+				UINT8 band_idx = 0;
+#endif
+				BOOLEAN ignore = (value == 1) ? TRUE : FALSE;
 
-			if (value == 0 || value == 1)
-				ad->ApCfg.bss_color_cfg.bss_color_collision_ignore = value;
+#ifdef CONFIG_AP_SUPPORT
+				if (wdev->wdev_type == WDEV_TYPE_AP) {
+					band_idx = HcGetBandByWdev(wdev);
+					if (IS_BSS_COLOR_MANUAL_ACTIVE(ad, band_idx))
+						ad->ApCfg.bss_color_cfg.collision_ignore = ignore;
+					else
+						bss_color->collision_ignore = ignore;
+				}
+#endif
+#ifdef CONFIG_STA_SUPPORT
+				if (wdev->wdev_type == WDEV_TYPE_STA)
+					bss_color->collision_ignore = ignore;
+#endif
+			}
 #endif
 			break;
 

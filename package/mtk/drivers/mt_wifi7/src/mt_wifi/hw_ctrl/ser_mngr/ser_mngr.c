@@ -27,6 +27,7 @@
 #ifdef MT7993
 #include "mt7993_ser.h"
 #endif /* MT7993 */
+#include "os/hwifi_main.h"
 
 #ifdef ERR_RECOVERY
 
@@ -303,6 +304,8 @@ void ser_ack_event(
 			"pAd_num is 0 or main_pAd is NULL\n");
 		return;
 	}
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_DEBUG,
+			"SER ack_event=0x%x\n", ack_event);
 
 	if (ack_event > BIT(10)) {
 #ifdef MTK_FE_RESET_RECOVER
@@ -316,6 +319,8 @@ void ser_ack_event(
 			call_netdevice_notifiers(MTK_FE_STOP_TRAFFIC_DONE_FAIL, pAd2->net_dev);
 		if (ack_event == FE_WIFI_WDMA_FAIL_RESET)
 			call_netdevice_notifiers(MTK_FE_START_RESET_INIT, pAd2->net_dev);
+		if (ack_event == FE_WIFI_L1SER_DONE)
+			call_netdevice_notifiers(MTK_WIFI_L1SER_DONE, pAd2->net_dev);
 		rtnl_unlock();
 #endif
 	} else {
@@ -345,10 +350,10 @@ UINT8 ser_get_curr_state(
 		return SER_LV_1_0_STATE_STOP_IDLE;
 	}
 
-	/* get ser state from ser_cb */
+	/* get L1 ser state from ser_cb */
 	RTMP_SPIN_LOCK_IRQSAVE(lock, &flags);
 	DlListForEach(ser_cb, &_ser_ctrl->ser_cb_list, struct ser_cb_t, list) {
-		if (ser_cb->hw_id == hw_id) {
+		if (ser_cb->hw_id == hw_id && ser_cb->ser_level == SER_LV_1_0) {
 			found = 1;
 			ser_state = ser_cb->ser_state;
 			break;
@@ -365,6 +370,18 @@ UINT8 ser_is_idle_state(
 	return ser_get_curr_state(ad) == SER_LV_1_0_STATE_STOP_IDLE ? 1 : 0;
 }
 
+static struct ser_lv_info serLvInfo[] = {
+	{"SER_LV_0_0",  SER_LV_0_0},
+	{"SER_LV_0_5",  SER_LV_0_5},
+	{"SER_LV_1_0",  SER_LV_1_0},
+#ifdef MTK_FE_RESET_RECOVER
+	{"FE_RESET",  FE_RESET},
+	{"FE_WDMA_RESET",  FE_WDMA_RESET},
+#endif
+	{"SER_LV_10_0",  SER_LV_10_0},
+	{"UNKNOWN",  SER_LV_END}
+};
+
 static struct ser_cb_t *ser_get_ser_cb(
 	struct ser_ctrl_t *_ser_ctrl,
 	struct ser_event_cb_t *event_cb)
@@ -380,6 +397,7 @@ static struct ser_cb_t *ser_get_ser_cb(
 	UINT32 hw_id = 0;
 	UINT8 level = 0;
 	UINT8 state = 0;
+	INT32 i;
 
 	RTMP_SPIN_LOCK_IRQSAVE(lock, &flags);
 	DlListForEach(ser_cb, &_ser_ctrl->ser_cb_list, struct ser_cb_t, list) {
@@ -407,14 +425,21 @@ static struct ser_cb_t *ser_get_ser_cb(
 		return NULL;
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
-		"chip_id=0x%x,hw_id=%d,level=%s,state=%d,event=0x%x->0x%x\n",
-		chip_id,
-		hw_id,
-		((level == SER_LV_1_0) ? "SER_LV_1_0" : ((level == SER_LV_0_5) ? "SER_LV_0_5" : ((level == SER_LV_10_0) ? "SER_LV_10_0" : "SER_LV_0_0"))),
-		state,
-		pre_event,
-		cur_event);
+	if (level >= SER_LV_END)
+		level = SER_LV_END;
+
+	for (i = 0; i < ARRAY_SIZE(serLvInfo); i++) {
+		if (level == serLvInfo[i].level && serLvInfo[i].name != NULL) {
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+				"chip_id=0x%x,hw_id=%d,level=%s,state=%d,event=0x%x->0x%x\n",
+				chip_id,
+				hw_id,
+				serLvInfo[i].name,
+				state,
+				pre_event,
+				cur_event);
+		}
+	}
 
 	return ser_cb;
 }
@@ -576,6 +601,42 @@ ser_get_fe_pAd_by_mainpAd(struct _RTMP_ADAPTER *ad)
 	fe_pAd = mtk_nb->priv;
 
 	return fe_pAd;
+}
+
+bool mtk_check_wifi_busy_stat(u32 wdma_idx)
+{
+	bool isBusy = false;
+	BOOLEAN bBusy = false;
+	struct _RTMP_ADAPTER *pAd_list[MAX_HW_DEV_NUM] = {NULL};
+	struct _RTMP_ADAPTER *pAd;
+	u32 dev_num = 0;
+
+	dev_num = physical_device_get_hw_dev_first_up_pad_list(pAd_list);
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_DEBUG,
+			 "dev_num = %d\n", dev_num);
+	if (dev_num == 0) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_ERROR,
+			 "dev_num should not be 0\n");
+		return false;
+	}
+
+	if (pAd_list[0] != NULL) {
+		pAd = pAd_list[0];
+
+		if (!ser_is_idle_state(pAd)) {
+			isBusy = true;
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_DEBUG,
+			"In Consys SER Period, wifi is busy: %d\n", isBusy);
+			return isBusy;
+		}
+		bBusy = asic_get_wdma_related_tx_bus_info(pAd, wdma_idx);
+		if (bBusy == TRUE)
+			isBusy = true;
+
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_DEBUG,
+			"wifi is busy: %d\n", isBusy);
+	}
+	return isBusy;
 }
 #endif
 
@@ -879,8 +940,6 @@ static INT ser_mngr_ctrl_task(
 	if (!task)
 		return status;
 
-	RtmpOSTaskCustomize(task);
-
 	NdisAcquireSpinLock(&_ser_ctrl->ser_lock);
 	_ser_ctrl->ser_func_state = RTMP_TASK_STAT_RUNNING;
 	NdisReleaseSpinLock(&_ser_ctrl->ser_lock);
@@ -894,11 +953,12 @@ static INT ser_mngr_ctrl_task(
 	NdisAcquireSpinLock(&_ser_ctrl->ser_lock);
 	_ser_ctrl->ser_func_state = RTMP_TASK_STAT_UNKNOWN;
 	NdisReleaseSpinLock(&_ser_ctrl->ser_lock);
-
-	status = RtmpOSTaskNotifyToExit(task);
-
-	return status;
+	return 0;
 }
+
+#ifdef MTK_FE_RESET_RECOVER
+extern bool (*mtk_check_wifi_busy)(u32 wdma_idx);
+#endif
 
 INT ser_mngr_init(
 	void)
@@ -932,6 +992,11 @@ INT ser_mngr_init(
 			"unable to start ser_mngr\n");
 		return NDIS_STATUS_FAILURE;
 	}
+#ifdef MTK_FE_RESET_RECOVER
+#ifndef CONFIG_CPE_SUPPORT
+	mtk_check_wifi_busy = mtk_check_wifi_busy_stat;
+#endif
+#endif
 
 	return NDIS_STATUS_SUCCESS;
 }

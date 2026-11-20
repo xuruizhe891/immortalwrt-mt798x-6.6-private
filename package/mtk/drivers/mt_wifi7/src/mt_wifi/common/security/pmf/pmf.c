@@ -388,7 +388,10 @@ VOID PMF_SAQueryTimeOut(
 				RepeaterDisconnectRootAP(pAd, pEntry->pReptCli, APCLI_DISCONNECT_SUB_REASON_AP_PEER_DISASSOC_REQ);
 			} else
 #endif /* MAC_REPEATER_SUPPORT */
+			{
+				record_connect_info(pAd, pEntry->Addr, REASON_DISASSOC_STA_LEAVING, FALSE);
 				mac_entry_delete(pAd, pEntry, TRUE);
+			}
 #endif /* CONFIG_AP_SUPPORT */
 		}
 	}
@@ -874,10 +877,8 @@ UINT PMF_RsnCapableValidation(
 
 		NdisMoveMemory(&RsnCap, pBuf, sizeof(RSN_CAPABILITIES));
 		RsnCap.word = cpu2le16(RsnCap.word);
-		peer_MFPC = RsnCap.field.MFPC;
-		peer_MFPR = RsnCap.field.MFPR;
-
-
+		pSecConfigEntry->PmfCfg.MFPC = peer_MFPC = RsnCap.field.MFPC;
+		pSecConfigEntry->PmfCfg.MFPR = peer_MFPR = RsnCap.field.MFPR;
 
 		if ((self_MFPC == TRUE) && (peer_MFPC == FALSE)) {
 			if ((self_MFPR == TRUE) && (peer_MFPR == FALSE)) {
@@ -897,8 +898,8 @@ UINT PMF_RsnCapableValidation(
 		}
 
 		if (IS_AKM_OWE(pSecConfigEntry->AKMMap)) {
-			pSecConfigEntry->PmfCfg.MFPC = 1;
-			pSecConfigEntry->PmfCfg.MFPR = 1;
+			pSecConfigEntry->PmfCfg.MFPC = TRUE;
+			pSecConfigEntry->PmfCfg.MFPR = TRUE;
 		}
 
 		if (IS_AKM_SAE(pSecConfigEntry->AKMMap) && (peer_MFPC == FALSE)) {
@@ -944,7 +945,7 @@ UINT PMF_RsnCapableValidation(
 				|| IS_CIPHER_BIP_GMAC128(self_igtk_cipher)
 				|| IS_CIPHER_BIP_GMAC256(self_igtk_cipher))) {
 			pSecConfigEntry->PmfCfg.igtk_cipher = self_igtk_cipher;
-			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_NOTICE,
+			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_INFO,
 			"[PMF] set pSecConfigEntry->PmfCfg.igtk_cipher to self_igtk_cipher\n");
 			return MLME_SUCCESS;
 		} else if (end_field < RSN_FIELD_GROUP_MGMT_CIPHER) {
@@ -1129,7 +1130,7 @@ INT PMF_RobustFrameClassify(
 			mmie_len = LEN_PMF_MMIE;
 		else {
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
-				"[PMF] : invalid BIP configuration\n");
+				"[PMF] : invalid BIP configuration (0x%x)\n", pPmfCfg->igtk_cipher);
 			return NOT_ROBUST_GROUP_FRAME;
 		}
 
@@ -1621,10 +1622,10 @@ VOID  PMF_FillMMIE(
 	   Bits 12 - 15 are reserved and set to 0 on transmission and ignored on reception.
 	   The IGTK Key ID is either 4 or 5. The remaining Key IDs are reserved. */
 	pMMIE->KeyID[0] = pPmfCfg->IGTK_KeyIdx;
-	os_move_mem(pMMIE->IPN, &pPmfCfg->IPN[idx][0], LEN_WPA_TSC);
 	/* The transmitter shall insert a monotonically increasing non-neg-
 	   ative integer into the MMIE IPN field. */
 	INC_TX_TSC(pPmfCfg->IPN[idx], LEN_WPA_TSC);
+	os_move_mem(pMMIE->IPN, &pPmfCfg->IPN[idx][0], LEN_WPA_TSC);
 	/* BIP doesn't need encrypt frame */
 	pHdr->FC.Wep = 0;
 	return;
@@ -1687,96 +1688,94 @@ BOOLEAN PMF_PerformTxFrameAction(
 	IN UINT8 tx_hw_hdr_len,
 	OUT UCHAR *prot)
 {
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		UINT32 ret = 0;
-		MAC_TABLE_ENTRY *pEntry = NULL;
-		struct _STA_TR_ENTRY *tr_entry = NULL;
+	UINT32 ret = 0;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+	struct _STA_TR_ENTRY *tr_entry = NULL;
 #ifdef CONFIG_AP_SUPPORT
-		IF_DEV_CONFIG_OPMODE_ON_AP(pAd)
-		pEntry = MacTableLookup(pAd, pHeader_802_11->Addr1);
+	IF_DEV_CONFIG_OPMODE_ON_AP(pAd)
+	pEntry = MacTableLookup(pAd, pHeader_802_11->Addr1);
 #endif /* CONFIG_AP_SUPPORT */
 #ifdef CONFIG_STA_SUPPORT
-		IF_DEV_CONFIG_OPMODE_ON_STA(pAd)
-		pEntry = MacTableLookup2(pAd, pHeader_802_11->Addr1, NULL);
+	IF_DEV_CONFIG_OPMODE_ON_STA(pAd)
+	pEntry = MacTableLookup2(pAd, pHeader_802_11->Addr1, NULL);
 #endif /* CONFIG_STA_SUPPORT */
-		*prot = 0;
+	*prot = 0;
 
-		if (pEntry && IS_WCID_VALID(pAd, pEntry->wcid)) {
-			tr_entry = tr_entry_get(pAd, pEntry->wcid);
-			if (tr_entry->PortSecured != WPA_802_1X_PORT_SECURED &&
-				!pEntry->SecConfig.wait_csa_sa_query)
-				return TRUE;
-		}
-
-		/*6G PMF Test, AP Testbed, one shut only then recover*/
-#ifdef DOT11W_PMF_SUPPORT
-		if (wpa3_test_ctrl == 10) {
-			wpa3_test_ctrl = 0;
+	if (pEntry && IS_WCID_VALID(pAd, pEntry->wcid)) {
+		tr_entry = tr_entry_get(pAd, pEntry->wcid);
+		if (tr_entry->PortSecured != WPA_802_1X_PORT_SECURED &&
+			!pEntry->SecConfig.wait_csa_sa_query)
 			return TRUE;
-		}
-#endif /*DOT11W_PMF_SUPPORT*/
-		ret = PMF_RobustFrameClassify(pAd,
-				  (PHEADER_802_11)pHeader_802_11,
-				  (PUCHAR)(((PUCHAR)pHeader_802_11)+LENGTH_802_11),
-				  (SrcBufLen - LENGTH_802_11 - tx_hw_hdr_len),
-				  (PUCHAR) pEntry,
-				  FALSE);
+	}
 
-		if (ret == UNICAST_ROBUST_FRAME) {
-			*prot = 1;
-			pHeader_802_11->FC.Wep = 1;
-		} else if (ret == GROUP_ROBUST_FRAME) {
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_NOTICE,
-				"[PMF] : GROUP_ROBUST_FRAME\n");
+	/*6G PMF Test, AP Testbed, one shut only then recover*/
+#ifdef DOT11W_PMF_SUPPORT
+	if (wpa3_test_ctrl == 10) {
+		wpa3_test_ctrl = 0;
+		return TRUE;
+	}
+#endif /*DOT11W_PMF_SUPPORT*/
+	ret = PMF_RobustFrameClassify(pAd,
+			  (PHEADER_802_11)pHeader_802_11,
+			  (PUCHAR)(((PUCHAR)pHeader_802_11)+LENGTH_802_11),
+			  (SrcBufLen - LENGTH_802_11 - tx_hw_hdr_len),
+			  (PUCHAR) pEntry,
+			  FALSE);
+
+	if (ret == UNICAST_ROBUST_FRAME) {
+		*prot = 1;
+		pHeader_802_11->FC.Wep = 1;
+	} else if (ret == GROUP_ROBUST_FRAME) {
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_NOTICE,
+			"[PMF] : GROUP_ROBUST_FRAME\n");
 #if defined(SOFT_ENCRYPT) || defined(SOFT_BIP_GMAC)
-			ret = PMF_EncapBIPAction(pAd,
-					 (UCHAR *) pHeader_802_11,
-					 (SrcBufLen - tx_hw_hdr_len));
+		ret = PMF_EncapBIPAction(pAd,
+				 (UCHAR *) pHeader_802_11,
+				 (SrcBufLen - tx_hw_hdr_len));
 #ifdef SOFT_ENCRYPT
-			if (ret == PMF_STATUS_SUCCESS)
-				*prot = 3;
-			else
-				MTWF_DBG(pAd, DBG_CAT_TX, CATSEC_PMF, DBG_LVL_ERROR,
-					"[PMF] :  GROUP ROBUST Encap fail, ret=%d\n", ret);
+		if (ret == PMF_STATUS_SUCCESS)
+			*prot = 3;
+		else
+			MTWF_DBG(pAd, DBG_CAT_TX, CATSEC_PMF, DBG_LVL_ERROR,
+				"[PMF] :  GROUP ROBUST Encap fail, ret=%d\n", ret);
 #else /* SOFT_ENCRYPT */
-			if (ret == PMF_STATUS_SUCCESS)
-				*prot = 3;
-			else
-				*prot = 2;
+		if (ret == PMF_STATUS_SUCCESS)
+			*prot = 3;
+		else
+			*prot = 2;
 #endif /* SOFT_ENCRYPT */
 #else /* SOFT_ENCRYPT || SOFT_BIP_GMAC */
-			{
-			PMF_CFG *pPmfCfg = NULL;
+		{
+		PMF_CFG *pPmfCfg = NULL;
 #ifdef CONFIG_AP_SUPPORT
-			IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
-				struct wifi_dev *wdev = NULL;
+		IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
+			struct wifi_dev *wdev = NULL;
 
-				if (pHeader_802_11->Addr1[0] & 0x01) /* Broadcast frame */
-					wdev = wdev_search_by_address(pAd, pHeader_802_11->Addr2);
-				else if ((pEntry != NULL) && (pEntry->func_tb_idx >= 0) && (pEntry->func_tb_idx < MAX_BEACON_NUM))
-					wdev = &pAd->ApCfg.MBSSID[pEntry->func_tb_idx].wdev;
+			if (pHeader_802_11->Addr1[0] & 0x01) /* Broadcast frame */
+				wdev = wdev_search_by_address(pAd, pHeader_802_11->Addr2);
+			else if ((pEntry != NULL) && (pEntry->func_tb_idx < MAX_BEACON_NUM))
+				wdev = &pAd->ApCfg.MBSSID[pEntry->func_tb_idx].wdev;
 
-				if (wdev)
-					pPmfCfg = &wdev->SecConfig.PmfCfg;
-				else
-					pPmfCfg = &pAd->ApCfg.MBSSID[MAIN_MBSSID].wdev.SecConfig.PmfCfg;
-			}
-#endif /* CONFIG_AP_SUPPORT */
-			PMF_FillMMIE(pPmfCfg,
-						(UCHAR *) pHeader_802_11,
-						(SrcBufLen - tx_hw_hdr_len));
-			if (pPmfCfg == NULL
-					|| IS_CIPHER_BIP_CMAC128(pPmfCfg->igtk_cipher)
-					|| IS_CIPHER_BIP_CMAC256(pPmfCfg->igtk_cipher)
-					|| IS_CIPHER_BIP_GMAC128(pPmfCfg->igtk_cipher)
-					||  IS_CIPHER_BIP_GMAC256(pPmfCfg->igtk_cipher))
-				*prot = 2;
+			if (wdev)
+				pPmfCfg = &wdev->SecConfig.PmfCfg;
 			else
-				*prot = 3;
-			}
-#endif /* SOFT_ENCRYPT || SOFT_BIP-GMAC */
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_INFO, "[PMF] : prot=%d\n", *prot);
+				pPmfCfg = &pAd->ApCfg.MBSSID[MAIN_MBSSID].wdev.SecConfig.PmfCfg;
 		}
+#endif /* CONFIG_AP_SUPPORT */
+		PMF_FillMMIE(pPmfCfg,
+					(UCHAR *) pHeader_802_11,
+					(SrcBufLen - tx_hw_hdr_len));
+		if (pPmfCfg == NULL
+				|| IS_CIPHER_BIP_CMAC128(pPmfCfg->igtk_cipher)
+				|| IS_CIPHER_BIP_CMAC256(pPmfCfg->igtk_cipher)
+				|| IS_CIPHER_BIP_GMAC128(pPmfCfg->igtk_cipher)
+				||  IS_CIPHER_BIP_GMAC256(pPmfCfg->igtk_cipher))
+			*prot = 2;
+		else
+			*prot = 3;
+		}
+#endif /* SOFT_ENCRYPT || SOFT_BIP-GMAC */
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_INFO, "[PMF] : prot=%d\n", *prot);
 	}
 
 	return TRUE;
@@ -1863,7 +1862,8 @@ BOOLEAN PMF_PerformRxFrameAction(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 
 		case NOT_ROBUST_UNICAST_FRAME:
 
-			if (pEntry && IS_AKM_WPA2PSK(pEntry->SecConfig.AKMMap)) {
+			if (pEntry && IS_AKM_WPA2PSK(pEntry->SecConfig.AKMMap)
+					&& (pEntry->wdev && pEntry->wdev->wdev_type == WDEV_TYPE_AP)) {
 				MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_INFO,
 					"[PMF] : NOT_ROBUST_UNICAST_FRAME, FC->SubType=%d Category %u (wcid=%d)\n",
 					FC->SubType, Category, pRxBlk->wcid);
@@ -1975,60 +1975,9 @@ BOOLEAN PMF_PerformRxFrameAction(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 			else
 				break;
 
-		case UNICAST_ROBUST_FRAME:
-#ifdef SOFT_ENCRYPT
-			if (!IS_HIF_TYPE(pAd, HIF_MT)) {
-				if (PMF_DecryptUniRobustFrameAction(pAd,
-						pMgmtFrame,
-						mgmt_len) != PMF_STATUS_SUCCESS)
-					return FALSE;
-
-				pRxBlk->MPDUtotalByteCnt -= (LEN_CCMP_HDR + LEN_CCMP_MIC);
-			}
-#endif /* SOFT_ENCRYPT */
-			break;
-
 		case GROUP_ROBUST_FRAME: {
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_NOTICE,
 				"[PMF] : GROUP_ROBUST_FRAME, FC->SubType=%d Category %u\n", FC->SubType, Category);
-
-#if defined(SOFT_ENCRYPT) || defined(SOFT_BIP_GMAC)
-			if (!IS_HIF_TYPE(pAd, HIF_MT)) {
-				PPMF_CFG pPmfCfg = NULL;
-				PSTA_ADMIN_CONFIG pStaCfg = NULL;
-				UINT mmie_len = 0;
-
-				if (PMF_ExtractBIPAction(pAd,
-						pMgmtFrame,
-						mgmt_len) != PMF_STATUS_SUCCESS)
-					return FALSE;
-
-				if (pEntry)
-					pStaCfg = GetStaCfgByWdev(pAd, pEntry->wdev);
-				if (pStaCfg)
-					pPmfCfg = &pStaCfg->wdev.SecConfig.PmfCfg;
-
-				/* sanity check */
-				if (pPmfCfg == NULL) {
-					MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
-						"[PMF] : No related PMF configuration\n");
-					return FALSE;
-				}
-				if (IS_CIPHER_BIP_CMAC128(pPmfCfg->igtk_cipher))
-					mmie_len = LEN_PMF_MMIE_TRUNCATE;
-				else if (IS_CIPHER_BIP_CMAC256(pPmfCfg->igtk_cipher)
-						|| IS_CIPHER_BIP_GMAC128(pPmfCfg->igtk_cipher)
-						|| IS_CIPHER_BIP_GMAC256(pPmfCfg->igtk_cipher))
-					mmie_len = LEN_PMF_MMIE;
-				else {
-					MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
-						"[PMF] : invalid BIP configuration\n");
-					return FALSE;
-				}
-
-				pRxBlk->MPDUtotalByteCnt -= (2 + mmie_len);
-			}
-#endif /* SOFT_ENCRYPT || SOFT_BIP_GMAC */
 			break;
 		}
 		}
@@ -2065,7 +2014,7 @@ INT Set_PMF_Config(
 
 		pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-		if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->ApCfg.BssidNum) {
+		if (pObj->ioctl_if >= pAd->ApCfg.BssidNum) {
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 				"pObj->ioctl_if is invalid value\n");
 			return -EINVAL;
@@ -2107,7 +2056,7 @@ INT Set_PMF_Config(
 
 		pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-		if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+		if (pObj->ioctl_if >= pAd->MSTANum) {
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 				"pObj->ioctl_if is invalid value\n");
 			return -EINVAL;
@@ -2162,7 +2111,7 @@ INT Set_PMFMFPC_Proc(
 
 		pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-		if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->ApCfg.BssidNum) {
+		if (pObj->ioctl_if >= pAd->ApCfg.BssidNum) {
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 				"pObj->ioctl_if is invalid value\n");
 			return FALSE;
@@ -2174,8 +2123,9 @@ INT Set_PMFMFPC_Proc(
 		else
 			pAd->ApCfg.MBSSID[apidx].wdev.SecConfig.PmfCfg.Desired_MFPC = FALSE;
 
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR, "[PMF] :: apidx=%d, Desired MFPC=%d\n"
-				 , apidx, pAd->ApCfg.MBSSID[apidx].wdev.SecConfig.PmfCfg.Desired_MFPC);
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_INFO,
+			"[PMF] : apidx=%d, Desired MFPC=%d\n",
+			apidx, pAd->ApCfg.MBSSID[apidx].wdev.SecConfig.PmfCfg.Desired_MFPC);
 	}
 #endif /* CONFIG_AP_SUPPORT */
 #ifdef CONFIG_STA_SUPPORT
@@ -2185,7 +2135,7 @@ INT Set_PMFMFPC_Proc(
 
 		pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-		if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+		if (pObj->ioctl_if >= pAd->MSTANum) {
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 				"pObj->ioctl_if is invalid value\n");
 			return FALSE;
@@ -2232,7 +2182,7 @@ INT Set_PMFMFPR_Proc(
 
 		pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-		if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->ApCfg.BssidNum) {
+		if (pObj->ioctl_if >= pAd->ApCfg.BssidNum) {
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 				"pObj->ioctl_if is invalid value\n");
 			return FALSE;
@@ -2255,7 +2205,7 @@ INT Set_PMFMFPR_Proc(
 
 		pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-		if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+		if (pObj->ioctl_if >= pAd->MSTANum) {
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 				 "pObj->ioctl_if is invalid value\n");
 			return FALSE;
@@ -2289,7 +2239,7 @@ INT Set_PMFSHA256_Proc(
 
 		pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-		if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->ApCfg.BssidNum) {
+		if (pObj->ioctl_if >= pAd->ApCfg.BssidNum) {
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 				"pObj->ioctl_if is invalid value\n");
 			return FALSE;
@@ -2312,7 +2262,7 @@ INT Set_PMFSHA256_Proc(
 
 		pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-		if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+		if (pObj->ioctl_if >= pAd->MSTANum) {
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 				"pObj->ioctl_if is invalid value\n");
 			return FALSE;
@@ -2332,21 +2282,19 @@ INT Set_PMFSHA256_Proc(
 }
 
 #ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_pmf_sha256(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 value)
+INT mtk_cfg80211_set_pmf_sha256(
+	struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, u8 value)
 {
-	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, inf_idx, inf_type);
-
-	if (!wdev)
-		return FALSE;
+	char inf_idx = wdev->func_idx;
 
 #ifdef CONFIG_AP_SUPPORT
 	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
 		UINT32 apidx = 0;
 
 		if (inf_idx >= pAd->ApCfg.BssidNum) {
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_WARN,
 				"inf_idx is invalid value\n");
-			return FALSE;
+			return -RTMP_IO_EFAULT;
 		}
 
 		apidx = inf_idx;
@@ -2364,9 +2312,9 @@ INT mtk_cfg80211_set_pmf_sha256(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8
 		UINT32 staidx = 0;
 
 		if (inf_idx >= pAd->MSTANum) {
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_WARN,
 				"sta inf_idx is invalid value\n");
-			return FALSE;
+			return -RTMP_IO_EFAULT;
 		}
 
 		staidx = inf_idx;
@@ -2379,7 +2327,7 @@ INT mtk_cfg80211_set_pmf_sha256(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8
 			, staidx, pAd->StaCfg[staidx].wdev.SecConfig.PmfCfg.Desired_PMFSHA256);
 	}
 #endif /* CONFIG_STA_SUPPORT */
-	return TRUE;
+	return 0;
 }
 #endif
 
@@ -2495,7 +2443,7 @@ INT Set_ApCliPMFMFPC_Proc(
 
 	pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-	if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+	if (pObj->ioctl_if >= pAd->MSTANum) {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 			"pObj->ioctl_if is invalid value\n");
 		return FALSE;
@@ -2542,7 +2490,7 @@ INT Set_ApCliPMFMFPC_Proc(
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 			"[PMF]: Security is not WPA2/WPA2PSK AES\n");
 
-	MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_INFO,
 		"[PMF]: MFPC=%d, MFPR=%d, SHA256=%d\n",
 		pPmfCfg->MFPC, pPmfCfg->MFPR, pPmfCfg->PMFSHA256);
 	return TRUE;
@@ -2562,7 +2510,7 @@ INT Set_ApCliPMFMFPR_Proc(
 
 	pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-	if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+	if (pObj->ioctl_if >= pAd->MSTANum) {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 			"pObj->ioctl_if is invalid value\n");
 		return FALSE;
@@ -2606,7 +2554,7 @@ INT Set_ApCliPMFMFPR_Proc(
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 			"[PMF]: Security is not WPA2/WPA2PSK AES\n");
 
-	MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_INFO,
 		"[PMF]: MFPC=%d, MFPR=%d, SHA256=%d\n",
 		pPmfCfg->MFPC, pPmfCfg->MFPR, pPmfCfg->PMFSHA256);
 	return TRUE;
@@ -2624,7 +2572,7 @@ INT Set_ApCliPMFSHA256_Proc(
 
 	pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-	if (pObj->ioctl_if < 0 || pObj->ioctl_if >= pAd->MSTANum) {
+	if (pObj->ioctl_if >= pAd->MSTANum) {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
 			"pObj->ioctl_if is invalid value\n");
 		return FALSE;
@@ -2736,10 +2684,13 @@ VOID bcn_prot_update_bipn(
 
 	memcpy(&bss, &wdev->bss_info_argument, sizeof(bss));
 	bss.u8BssInfoFeature = BSS_INFO_BCN_PROT_FEATURE;
-	if (wpa3_test_ctrl == 7)
+	if (wpa3_test_ctrl == 7) {
 		os_zero_mem(&bss.bcn_prot_cfg.bipn[idx][0], LEN_WPA_TSC);
+		bss.bcn_prot_cfg.update_bipn = 1;
+	}
 
 	AsicBssInfoUpdate(ad, &bss);
+	bss.bcn_prot_cfg.update_bipn = 0;
 }
 #endif
 #endif /* DOT11W_PMF_SUPPORT */

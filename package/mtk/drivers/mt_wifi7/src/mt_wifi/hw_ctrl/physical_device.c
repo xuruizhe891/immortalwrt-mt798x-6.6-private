@@ -196,7 +196,6 @@ physical_device_load_default_setting(
 {
 	u32 i = 0;
 	struct txpwr_cfg *txpwr = &ph_dev->txpwr_cfg;
-
 	/* txpower init */
 	txpwr->local_max_txpwr_bw20 = DEFAULT_LOCAL_MAX_TXPWR;
 	txpwr->local_max_txpwr_bw40 = DEFAULT_LOCAL_MAX_TXPWR;
@@ -204,7 +203,7 @@ physical_device_load_default_setting(
 	txpwr->local_max_txpwr_bw160 = DEFAULT_LOCAL_MAX_TXPWR;
 	txpwr->local_max_txpwr_bw320 = DEFAULT_LOCAL_MAX_TXPWR;
 	for (i = 0; i < MAX_TXPWR_PSD_SIZE; i++)
-		txpwr->max_txpwr_psd[i] = DEFAULT_MAX_TXPWR_PSD;
+		txpwr->max_txpwr_psd[i] = DEFAULT_MIN_TXPWR_PSD;
 	ph_dev->E2pAccessMode = E2P_FLASH_MODE;
 	ph_dev->band_num = ph_dev->chip_cap.hw_band_num;
 	for (i = 0; i < CFG_WIFI_RAM_BAND_NUM; i++)
@@ -224,12 +223,12 @@ physical_device_load_default_setting(
 #endif /* PEAK_ENHANCE */
 
 
+#ifdef LP_SUPPORT
+	lp_init_nic(ph_dev);
+#endif /* LP_SUPPORT */
+
 	/* default : dup beacon by host */
 	PD_SET_11V_BCN_DUP(ph_dev, TRUE);
-#ifdef CCN67_BS_SUPPORT
-	PD_SET_BB_STA_THRESHOLD(ph_dev, 20);
-	PD_SET_MESH_ENABLED(ph_dev, 0);
-#endif
 }
 
 /**
@@ -251,7 +250,6 @@ static void physical_device_main_timer(
 	IN PVOID SystemSpecific3)
 {
 	struct physical_device *ph_dev = (struct physical_device *)FunctionContext;
-	unsigned long timeout = mt_msecs_to_jiffies(500); /* 500ms */
 
 	if (ph_dev) {
 		MTWF_DBG(NULL, DBG_CAT_INIT, CATINIT_INTF, DBG_LVL_DEBUG,
@@ -259,7 +257,7 @@ static void physical_device_main_timer(
 		ph_dev->periodic_round++;
 		OS_SEM_LOCK(&ph_dev->ph_dev_wq_lock);
 		if (ph_dev->ph_dev_work_list.size)
-			mt_queue_delayed_work(ph_dev->ph_dev_wq, &ph_dev->ph_dev_work, timeout);
+			mt_add_delayed_work(ph_dev->device_idx, 500);
 		OS_SEM_UNLOCK(&ph_dev->ph_dev_wq_lock);
 		RTCMDUp(PD_GET_DEVICE_TASK_PTR(ph_dev));
 
@@ -269,6 +267,205 @@ static void physical_device_main_timer(
 
 DECLARE_TIMER_FUNCTION(physical_device_main_timer);
 BUILD_TIMER_FUNCTION(physical_device_main_timer);
+
+ssize_t
+physical_device_show_main_dev_name(void *priv, char *buf)
+{
+	struct physical_device *ph_dev = (struct physical_device *)priv;
+	struct _RTMP_ADAPTER *mac_ad = NULL;
+	int rv = 0;
+
+	if (!ph_dev) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"ph_dev null!\n");
+		return 0;
+	}
+
+	mac_ad = physical_device_get_first_mac_adapter(ph_dev);
+	if (!mac_ad) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"mac_ad null!\n");
+		return 0;
+	}
+
+	rv = snprintf(buf, IFNAMSIZ, "%s\n", RtmpOsGetNetDevName(mac_ad->net_dev));
+	if (os_snprintf_error(IFNAMSIZ, rv)) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"snprintf error!\n");
+		return 0;
+	}
+
+	return rv;
+}
+
+ssize_t
+physical_device_show_band0_dev_name(void *priv, char *buf)
+{
+	struct physical_device *ph_dev = (struct physical_device *)priv;
+	struct _RTMP_ADAPTER *mac_ad = NULL;
+	ssize_t rv = 0;
+
+	if (!ph_dev) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"ph_dev null!\n");
+		return 0;
+	}
+
+	mac_ad = physical_device_get_mac_adapter_by_band(ph_dev, BAND0);
+	if (!mac_ad) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"mac_ad null!\n");
+		return 0;
+	}
+
+	rv = snprintf(buf, IFNAMSIZ, "%s\n", RtmpOsGetNetDevName(mac_ad->net_dev));
+	if (os_snprintf_error(IFNAMSIZ, rv)) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"snprintf error!\n");
+		return 0;
+	}
+
+	return rv;
+}
+
+ssize_t
+physical_device_show_band1_dev_name(void *priv, char *buf)
+{
+	struct physical_device *ph_dev = (struct physical_device *)priv;
+	struct _RTMP_ADAPTER *mac_ad = NULL;
+	ssize_t rv = 0;
+
+	if (!ph_dev) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"ph_dev null!\n");
+		return 0;
+	}
+
+	mac_ad = physical_device_get_mac_adapter_by_band(ph_dev, BAND1);
+	if (!mac_ad) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"snprintf error!\n");
+		return 0;
+	}
+
+	rv = snprintf(buf, IFNAMSIZ, "%s\n", RtmpOsGetNetDevName(mac_ad->net_dev));
+	if (os_snprintf_error(IFNAMSIZ, rv)) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"snprintf error!\n");
+		return 0;
+	}
+
+	return rv;
+}
+
+ssize_t
+physical_device_show_band2_dev_name(void *priv, char *buf)
+{
+	struct physical_device *ph_dev = (struct physical_device *)priv;
+	struct _RTMP_ADAPTER *mac_ad = NULL;
+	ssize_t rv = 0;
+
+	if (!ph_dev) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"ph_dev null!\n");
+		return 0;
+	}
+
+	mac_ad = physical_device_get_mac_adapter_by_band(ph_dev, BAND2);
+	if (!mac_ad) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"mac_ad null!\n");
+		return 0;
+	}
+
+	rv = snprintf(buf, IFNAMSIZ, "%s\n", RtmpOsGetNetDevName(mac_ad->net_dev));
+	if (os_snprintf_error(IFNAMSIZ, rv)) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"snprintf error!\n");
+		return 0;
+	}
+
+	return rv;
+}
+
+void physical_device_init_attr_item(
+	struct physical_device *ph_dev,
+	void **attr_ctx,
+	const char *sub_name,
+	ssize_t (*read_fn)(void *, char *))
+{
+	int ret;
+	char file_name[IFNAMSIZ];
+	void *root_dir_ctx = NULL;
+
+	ret = snprintf(file_name, sizeof(file_name), "%s_%s",
+		&ph_dev->device_name[0], sub_name);
+	if (os_snprintf_error(IFNAMSIZ, ret)) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"snprintf error!\n");
+		return;
+	}
+
+	root_dir_ctx = os_sysinfo_root_dir_get();
+
+	(*attr_ctx) = mt_os_sysinfo_file_create(root_dir_ctx,
+			file_name,
+			0444,
+			(void *)ph_dev,
+			read_fn,
+			NULL,
+			true);
+}
+
+void
+physical_device_init_attr(struct physical_device *ph_dev)
+{
+	struct _RTMP_CHIP_CAP *chip_cap = &ph_dev->chip_cap;
+
+	physical_device_init_attr_item(
+		ph_dev, &ph_dev->kobj_main_attr, "main", physical_device_show_main_dev_name);
+
+	physical_device_init_attr_item(
+		ph_dev, &ph_dev->kobj_band0_attr, "band0", physical_device_show_band0_dev_name);
+
+	if (chip_cap->hw_band_num > 1)
+		physical_device_init_attr_item(
+			ph_dev, &ph_dev->kobj_band1_attr, "band1",
+			physical_device_show_band1_dev_name);
+	else
+		ph_dev->kobj_band1_attr = NULL;
+
+	if (chip_cap->hw_band_num > 2)
+		physical_device_init_attr_item(
+			ph_dev, &ph_dev->kobj_band2_attr, "band2",
+			physical_device_show_band2_dev_name);
+	else
+		ph_dev->kobj_band2_attr = NULL;
+}
+
+void
+physical_device_release_attr(struct physical_device *ph_dev)
+{
+	if (ph_dev->kobj_band2_attr) {
+		mt_os_sysinfo_file_destroy(ph_dev->kobj_band2_attr);
+		ph_dev->kobj_band2_attr = NULL;
+	}
+
+	if (ph_dev->kobj_band1_attr) {
+		mt_os_sysinfo_file_destroy(ph_dev->kobj_band1_attr);
+		ph_dev->kobj_band1_attr = NULL;
+	}
+
+	if (ph_dev->kobj_band0_attr) {
+		mt_os_sysinfo_file_destroy(ph_dev->kobj_band0_attr);
+		ph_dev->kobj_band0_attr = NULL;
+	}
+
+	if (ph_dev->kobj_main_attr) {
+		mt_os_sysinfo_file_destroy(ph_dev->kobj_main_attr);
+		ph_dev->kobj_main_attr = NULL;
+	}
+}
 
 /*******************************************************************************
  *                              F U N C T I O N S
@@ -472,6 +669,50 @@ physical_device_get_mac_list_by_chip_hw_id(
 	return mac_num;
 }
 
+u32 physical_device_get_hw_dev_first_up_pad_list(struct _RTMP_ADAPTER **ret_pAd_list)
+{
+	struct physical_device_node *device_node;
+	struct physical_device *device;
+	struct mac_ad_node *mac_ad_node;
+	struct _RTMP_ADAPTER *pAd = NULL;
+	u32 dev_num = 0, i = 0;
+
+
+	OS_SEM_LOCK(&physical_device_list_lock);
+	dev_num = physical_device_list.size;
+
+	/* Iterate through the physical device list */
+	for (device_node = (struct physical_device_node *)physical_device_list.pHead;
+		device_node; device_node = (struct physical_device_node *)device_node->pNext) {
+		device = &device_node->device_entry;
+
+		if (ret_pAd_list) {
+			mac_ad_node = (struct mac_ad_node *)device->mac_ad_list.pHead;
+
+			/* get first up mac adapter */
+			while (mac_ad_node) {
+				pAd = mac_ad_node->ad;
+				if (VIRTUAL_IF_NUM(pAd) > 0)
+					break;
+
+				mac_ad_node = (struct mac_ad_node *)mac_ad_node->pNext;
+			}
+
+			/* check if the mac adapter is valid or not */
+			if (mac_ad_node && pAd && i < MAX_HW_DEV_NUM) {
+				MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_DEBUG,
+						 "device idx=%d mac adapter: %p\n", i, pAd);
+
+				/* stored first up mac adapter */
+				ret_pAd_list[i] = pAd;
+				i++;
+			}
+		}
+	}
+
+	OS_SEM_UNLOCK(&physical_device_list_lock);
+	return dev_num;
+}
 /**
  * @brief Display information about the physical devices in the system.
  *
@@ -619,14 +860,22 @@ void physical_device_proc_handle_exit(
 	struct physical_device *ph_dev = (struct physical_device *)physical_dev;
 	BOOLEAN Cancelled;
 
-	RTMP_CLEAR_FLAG(ph_dev, PH_DEV_SYSTEM_START_UP);
-	RTMPCancelTimer(&ph_dev->pd_main_timer, &Cancelled);
-	RTMPReleaseTimer(&ph_dev->pd_main_timer, &Cancelled);
-	NdisFreeSpinLock(&ph_dev->pd_main_timer_lock);
-	ph_dev->periodic_round = 0;
-	TxsCbListDestroy(ph_dev);
-	physical_device_thread_exit(ph_dev);
-	physical_device_workq_exit(ph_dev);
+	if (!ph_dev) {
+		MTWF_PRINT("%s(%d): no ph_dev\n", __func__, __LINE__);
+		return;
+	}
+
+	if (RTMP_TEST_FLAG(ph_dev, PH_DEV_SYSTEM_START_UP)) {
+		MTWF_PRINT("%s(%d)\n", __func__, __LINE__);
+		RTMP_CLEAR_FLAG(ph_dev, PH_DEV_SYSTEM_START_UP);
+		RTMPCancelTimer(&ph_dev->pd_main_timer, &Cancelled);
+		RTMPReleaseTimer(&ph_dev->pd_main_timer, &Cancelled);
+		NdisFreeSpinLock(&ph_dev->pd_main_timer_lock);
+		ph_dev->periodic_round = 0;
+		TxsCbListDestroy(ph_dev);
+		physical_device_thread_exit(ph_dev);
+		physical_device_workq_exit(ph_dev);
+	}
 }
 
 /**
@@ -662,7 +911,7 @@ physical_device_exit(void)
 		device_node = (struct physical_device_node *)entry;
 		physical_device_free_mac_ad_list(&device_node->device_entry.mac_ad_list);
 		removeHeadList(&physical_device_list);
-		os_free_mem(entry);
+		os_free_vmem(entry);
 		entry = physical_device_list.pHead;
 	}
 	OS_SEM_UNLOCK(&physical_device_list_lock);
@@ -740,6 +989,8 @@ physical_device_init_device(
 	ba_ctl_init(device);
 	entry_table_init(device);
 	pause_bitmap_init(device);
+	physical_device_init_attr(device);
+	RtmpChipOpsEepromHook(device, E2P_NONE);
 }
 
 /**
@@ -766,6 +1017,13 @@ physical_device_exit_device(struct physical_device *device)
 #endif /* MAT_SUPPORT */
 	ba_ctl_exit(device);
 
+#ifdef LP_SUPPORT
+	lp_exit_nic(device);
+#endif /* LP_SUPPORT */
+
+	if (device->EEPROMImage)
+		os_free_mem(device->EEPROMImage);
+	device->EEPROMImage = NULL;
 	physical_device_free_mac_ad_list(&device->mac_ad_list);
 
 	/* mac_table de-init */
@@ -778,6 +1036,7 @@ physical_device_exit_device(struct physical_device *device)
 			device->profile_path[i] = NULL;
 		}
 	}
+	physical_device_release_attr(device);
 }
 
 /**
@@ -836,7 +1095,7 @@ physical_device_add_main_device(void *hw_dev, u32 chip_id, unsigned long hw_flag
 	OS_SEM_UNLOCK(&physical_device_list_lock);
 
 	/* allocate a physical device entry */
-	device_node = (struct physical_device_node *)vmalloc(sizeof(struct physical_device_node));
+	os_alloc_vmem(NULL, (UCHAR **) &(device_node), sizeof(struct physical_device_node));
 	if (!device_node) {
 		MTWF_PRINT("%s: alloc physical device obj fail!\n", __func__);
 		return FALSE;
@@ -848,7 +1107,7 @@ physical_device_add_main_device(void *hw_dev, u32 chip_id, unsigned long hw_flag
 	OS_SEM_LOCK(&physical_device_list_lock);
 	device->device_idx = device_list->size;
 	os_zero_mem(&device->device_name[0], IFNAMSIZ);
-	ret = snprintf(&device->device_name[0], IFNAMSIZ, "dev-%d", device->device_idx);
+	ret = snprintf(&device->device_name[0], IFNAMSIZ, "dev%d", device->device_idx);
 	if (os_snprintf_error(IFNAMSIZ, ret) != 0)
 		MTWF_PRINT("%s: snprintf error\n", __func__);
 	insertTailList(device_list, (RT_LIST_ENTRY *)device_node);
@@ -907,7 +1166,7 @@ physical_device_remove_main_device(void *physical_dev)
 	os_zero_mem(&device_node->device_entry, sizeof(struct physical_device));
 	delEntryList(device_list, (RT_LIST_ENTRY *)device_node);
 	OS_SEM_UNLOCK(&physical_device_list_lock);
-	vfree(device_node);
+	os_free_vmem(device_node);
 	return;
 }
 
@@ -1218,7 +1477,7 @@ void physical_device_all_timer_list_release(void *ph_dev_obj)
 			break;
 		}
 
-		RTMP_OS_Del_Timer(&pTimer->TimerObj, &Cancel);
+		mt_os_del_timer(&pTimer->TimerObj, &Cancel);
 		if (Cancel == TRUE)
 			pTimer->State = TRUE;
 
@@ -1276,7 +1535,7 @@ void physical_device_init_timer(
 	pTimer->pAd = mac_ad;
 	pTimer->ph_dev = ph_dev;
 	pTimer->pCaller = (VOID *)OS_TRACE;
-	RTMP_OS_Init_Timer(
+	mt_os_init_timer(
 		ph_dev, &pTimer->TimerObj, pTimerFunc, (PVOID) pTimer);
 	MTWF_DBG(NULL, DBG_CAT_INIT, CATINIT_TASK, DBG_LVL_DEBUG, "%lx\n", (ULONG)pTimer);
 	RTMP_SPIN_UNLOCK_IRQRESTORE(pTimer->timer_lock, &flags);

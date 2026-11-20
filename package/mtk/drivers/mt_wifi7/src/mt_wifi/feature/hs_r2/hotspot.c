@@ -451,8 +451,12 @@ VOID hotspot_add_qos_map_pool_to_cr4(RTMP_ADAPTER *pAd, UINT8 PoolID)
 					sizeof(pQosMapPool->au2DscpException));
 	MtCmdHotspotInfoUpdate(pAd, &HotspotInfoUpdateT);
 
-	pAd->cp_support_off_by_qos_map = TRUE;
-	set_cp_support_en(pAd, "1");
+	if (pAd->CommonCfg.wifi_cert == 1) {
+		if (SetCPSupportEnable(pAd, 1)) {
+			pAd->cp_support = 1;
+			pAd->cp_support_off_by_qos_map = TRUE;
+		}
+	}
 
 	RtmpusecDelay(100);
 }
@@ -811,7 +815,6 @@ static VOID HSCtrlOff(
 	pHSCtrl->L2Filter = 0;
 	pHSCtrl->ICMPv4Deny = 0;
 #ifdef CONFIG_DOT11V_WNM
-	pWNMCtrl->WNMBTMEnable = 0;
 	pWNMCtrl->ProxyARPEnable = 0;
 #ifdef CONFIG_HOTSPOT_R2
 	pWNMCtrl->WNMNotifyEnable = 0;
@@ -827,6 +830,12 @@ static VOID HSCtrlOff(
 		pHSCtrl->DscpRange[tmp] |= (0xff << 8);
 	}
 
+	if (pAd->CommonCfg.wifi_cert == 1) {
+		if (SetCPSupportEnable(pAd, pAd->cp_support_profile)) {
+			pAd->cp_support = pAd->cp_support_profile;
+			pAd->cp_support_off_by_qos_map = FALSE;
+		}
+	}
 #endif
 #endif
 #ifdef CONFIG_AP_SUPPORT
@@ -1082,7 +1091,11 @@ BOOLEAN hotspot_osu_data_handler(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, str
 
 	pA3Entry = MacTableLookup(pAd, pRxBlk->Addr3);
 
-	pMbss = MBSS_GET(pEntry->pMbss);
+	if (pEntry)
+		pMbss = MBSS_GET(pEntry->pMbss);
+	else
+		return FALSE;
+
 	if (IS_AKM_OSEN(pEntry->SecConfig.AKMMap))
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_HS_R2, DBG_LVL_INFO,
 				"pEntry has OSEN AKM\n");

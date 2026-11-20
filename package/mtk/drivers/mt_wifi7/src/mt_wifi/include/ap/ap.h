@@ -279,9 +279,8 @@ VOID APCls2errAction(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk);
 BOOLEAN ap_probe_response_xmit(struct _RTMP_ADAPTER *pAd,
 	struct wifi_dev *wdev, struct _PEER_PROBE_REQ_PARAM *ProbeReqParam, MLME_QUEUE_ELEM *Elem);
 
-BOOLEAN PeerAssocReqMloCapSanity
-(
-	RTMP_ADAPTER *pAd,
+BOOLEAN PeerAssocReqMloCapSanity(
+	struct _RTMP_ADAPTER *pAd,
 	BOOLEAN isReassoc,
 	VOID *Msg,
 	INT MsgLen,
@@ -343,6 +342,7 @@ VOID SupportRate(
 UCHAR Channel2Index(
 	IN PRTMP_ADAPTER	pAd,
 	IN UCHAR		channel);
+
 #ifdef OFFCHANNEL_SCAN_FEATURE
 INT ApSiteSurveyNew_by_wdev(
 	IN	PRTMP_ADAPTER	pAd,
@@ -477,10 +477,6 @@ BOOLEAN DOT1X_InternalCmdAction(
 BOOLEAN DOT1X_EapTriggerAction(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry);
 #endif /* DOT1X_SUPPORT */
 
-VOID AP_E2PROM_IOCTL_PostCtrl(RTMP_IOCTL_INPUT_STRUCT *wrq, RTMP_STRING *msg);
-
-VOID IAPP_L2_UpdatePostCtrl(RTMP_ADAPTER *pAd, UINT8 *mac, INT wdev_idx);
-
 INT rtmp_ap_init(RTMP_ADAPTER *pAd);
 VOID rtmp_ap_exit(RTMP_ADAPTER *pAd);
 
@@ -499,13 +495,15 @@ void ApSendConnFailMsg(
 	USHORT ReasonCode);
 #endif
 
+void record_connect_info(PRTMP_ADAPTER pAd, UCHAR *addr, UINT32 Reason, BOOLEAN is_connect);
+
 #ifdef DOT11_EHT_BE
 INT set_ap_mld_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_ap_mld_link_recomm_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_ap_at2lm_proc(RTMP_ADAPTER *ad, RTMP_STRING *arg);
 INT set_ap_nt2lm_proc(RTMP_ADAPTER *ad, RTMP_STRING *arg);
-INT set_ap_reconfig_rm_link_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_ap_at2lm_setting(RTMP_ADAPTER *ad, void *data);
+INT set_ap_disable_single_bss_mlie_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
 #endif /* DOT11_EHT_BE */
 

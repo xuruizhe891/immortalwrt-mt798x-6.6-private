@@ -56,5 +56,9 @@ INT Set_WOW_GPIOHighLow(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif /* (defined(WOW_SUPPORT) && defined(RTMP_MAC_USB)) || defined(NEW_WOW_SUPPORT) || defined(MT_WOW_SUPPORT) */
 
 
+INT RtmpIoctl_rt_ioctl_siwpmksa(
+	struct _RTMP_ADAPTER *pAd,
+	struct mt_priv_pmksa_info *pIoctlPmaSa);
+
 #endif /* __STA_CFG_H__ */
 

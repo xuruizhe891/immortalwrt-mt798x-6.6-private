@@ -21,16 +21,6 @@
 #include "rt_config.h"
 #include "hdev/hdev.h"
 
-/*HW related init*/
-static INT32 WfEPROMHwInit(RTMP_ADAPTER *pAd)
-{
-	INT32 ret = NDIS_STATUS_SUCCESS;
-
-	NICInitAsicFromEEPROM(pAd);
-	return ret;
-}
-
-
 /*Common Part for externl*/
 static INT mac_init(RTMP_ADAPTER *pAd)
 {
@@ -52,6 +42,9 @@ static INT mac_init(RTMP_ADAPTER *pAd)
 INT32 WfMacInit(RTMP_ADAPTER *pAd)
 {
 	INT ret = NDIS_STATUS_SUCCESS;
+#ifdef VLAN_SUPPORT
+	struct wifi_dev *wdev;
+#endif
 #ifdef WIFI_UNIFIED_COMMAND
 	UCHAR idx = UNI_CMD_FR_TABLE_CCK_11M_IDX;
 #endif
@@ -66,7 +59,13 @@ INT32 WfMacInit(RTMP_ADAPTER *pAd)
 	mac_init(pAd);
 	asic_init_wtbl(pAd, TRUE);
 #ifdef HDR_TRANS_RX_SUPPORT
-	AsicRxHeaderTransCtl(pAd, TRUE, FALSE, FALSE, TRUE, FALSE);
+	/*Instead of default vlan RX policy, apply vlan RX policy runtime.
+	 *AsicRxHeaderTransCtl(pAd, TRUE, FALSE, FALSE, TRUE, FALSE);
+	*/
+#ifdef VLAN_SUPPORT
+	wdev = &pAd->ApCfg.MBSSID[MAIN_MBSSID].wdev;
+	VlanRxPolicyToFw(pAd, wdev->VLAN_Policy[RX_VLAN]);
+#endif
 	AsicRxHeaderTaranBLCtl(pAd, 0, TRUE, ETH_TYPE_EAPOL);
 	AsicRxHeaderTaranBLCtl(pAd, 1, TRUE, ETH_TYPE_WAI);
 	AsicRxHeaderTaranBLCtl(pAd, 2, TRUE, ETH_TYPE_FASTROAMING);
@@ -103,23 +102,8 @@ INT32 WfMacInit(RTMP_ADAPTER *pAd)
 	else
 		UniCmdSetBarRetry(pAd, pAd->BarRetryLimitCnt);
 #endif /* WIFI_UNIFIED_COMMAND */
+	chip_init_sdo_override(pAd);
 	ret = chip_init_hw_ring_setting(pAd);
-	return ret;
-}
-
-INT32 WfEPROMInit(RTMP_ADAPTER *pAd)
-{
-	INT32 ret = NDIS_STATUS_SUCCESS;
-
-	ret = WfEPROMSysInit(pAd, true, pAd->CommonCfg.dbdc_mode);
-
-	if (ret != NDIS_STATUS_SUCCESS)
-		goto err;
-
-	WfEPROMHwInit(pAd);
-	return ret;
-err:
-	WfEPROMSysExit(pAd);
 	return ret;
 }
 
@@ -138,25 +122,20 @@ INT32 WfSysPreInit(RTMP_ADAPTER *pAd)
 
 
 #ifdef MT7990
-
 	if (IS_MT7990(pAd))
 		mt7990_init(pAd);
-
 #endif
 
 #ifdef MT7992
-
 	if (IS_MT7992(pAd))
 		mt7992_init(pAd);
-
 #endif
 
 #ifdef MT7993
-	
 	if (IS_MT7993(pAd))
 		mt7993_init(pAd);
-	
 #endif
+
 
 	wifi_sup_list_register(pAd, WIFI_CAP_CHIP);
 	wifi_sup_list_register(pAd, WIFI_CAP_SEC);

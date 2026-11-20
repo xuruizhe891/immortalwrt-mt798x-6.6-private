@@ -16,7 +16,11 @@
 #ifdef FTM_SUPPORT
 #include "feature/ftm/loc.h"
 #endif
+#if defined(CONFIG_HOTSPOT) || defined(CONFIG_PROXY_ARP)
+#include "hotspot.h"
+#endif
 
+#include "red/red.h"
 
 #define UNI_CMD_OPT_BIT_0_ACK        		BIT(0)
 #define UNI_CMD_OPT_BIT_1_UNI_CMD    		BIT(1) /* 1: unified command, 0:original cmd */
@@ -197,7 +201,12 @@ enum UNI_CMD_TYPE {
 	UNI_CMD_ID_SCSA               = 0x7A,  /* SCSA */
 	UNI_CMD_ID_MLD                = 0x82, /* MLD */
 	UNI_CMD_ID_PEER_MLD           = 0x83, /* Peer MLD */
+#ifdef FIPS_140_3_SUPPORT
+	UNI_CMD_ID_FIPS               = 0x85, /* FIPS */
+#endif /* FIPS_140_3_SUPPORT */
+	UNI_CMD_ID_TDMA_UPDATE        = 0x86, /* TDMA */
 	UNI_CMD_ID_SDO                = 0x88, /* SDO */
+	UNI_CMD_ID_TPT                = 0x8B, /* TPT */
 };
 
 /* ============== Common Structure Part ============== */
@@ -435,6 +444,11 @@ typedef enum _UNI_CMD_BSSINFO_TAG_T {
 	UNI_CMD_BSSINFO_BCN_MLO_CSA = 0x25,
 	UNI_CMD_BSSINFO_BCN_RECONFIG_ML = 0x26,
 	UNI_CMD_BSSINFO_BCN_AT2LM = 0x27,
+	UNI_CMD_BSSINFO_OMCTRL = 0x28,
+	UNI_CMD_BSSINFO_EXTRA_LTF = 0x29,
+#ifdef ZERO_HANDOFF_ROAMING
+	UNI_CMD_BSSINFO_BCN_TIM_UPDATE = 0x2B,
+#endif
 	UNI_CMD_BSSINFO_MAX_NUM
 } UNI_CMD_BSSINFO_TAG_T;
 
@@ -615,9 +629,9 @@ typedef struct GNU_PACKED _UNI_CMD_BSSINFO_BCN_CSA_T {
 typedef struct GNU_PACKED _UNI_CMD_BSSINFO_BCN_MLO_CSA_T {
 	UINT16 u2Tag;	/* Tag = 0x25 */
 	UINT16 u2Length;
-	UINT16 u2MloCsaIeOffset;
-	UINT_8 ucMloCsaBssIdx;
-	UINT_8 aucPktContent[9];
+	UINT16 u2MloCsaIeOffset[3];
+	UINT_8 ucMloCsaBssIdx[3];
+	UINT_8 aucPktContent[3];
 } UNI_CMD_BSSINFO_BCN_MLO_CSA_T, *P_UNI_CMD_BSSINFO_BCN_MLO_CSA_T;
 
 typedef INT32 (*PFN_BSSINFO_BCN_CSA_HANDLE)(struct _RTMP_ADAPTER *pAd,
@@ -934,12 +948,14 @@ typedef INT32 (*PFN_BSSINFO_MLD_HANDLE)(struct _RTMP_ADAPTER *pAd,
 
 /* BssInfo BCN BSS Parameter Critical Update (Tag 0x20) */
 struct GNU_PACKED UNI_CMD_BSSINFO_BCN_CRIT_UPD_T {
-	UINT16 u2Tag;       /* Tag = 0x20 */
-	UINT16 u2Length;
-	UINT32 u4UpdatedBSSBitmap;
-	UINT32 u4BypassSeqHandleBmap;
-	UINT16 u2TimIeOffset[32];
-	UINT16 u2CapInfoOffset[32];
+	UINT16	u2Tag;       /* Tag = 0x20 */
+	UINT16	u2Length;
+	UINT32	u4UpdatedBSSBitmap;
+	UINT32	u4BypassSeqHandleBmap;
+	UINT16	u2TimIeOffset[32];
+	UINT16	u2CapInfoOffset[32];
+	BOOLEAN fgNeedCritUpdEndEvent;
+	UINT8	aucReserved[3];
 };
 
 typedef INT32 (*PFN_BSSINFO_BCN_CRIT_UPD_HANDLE)(struct _RTMP_ADAPTER *pAd,
@@ -959,7 +975,8 @@ struct GNU_PACKED UNI_CMD_BSSINFO_MLD_LINK_OP_T {
 	UINT8  ucOmRemapIdx;
 	/* 0: Delete link, 1: Add link*/
 	UINT8  ucLinkOperation;
-	UINT8  aucReserved[2];
+	UINT8  ucLinkId;
+	UINT8  aucReserved[1];
 };
 
 /* BssInfo BCN Reconfiguration Multi-link IE - AP Removal Timer (Tag 0x26) */
@@ -985,6 +1002,37 @@ struct GNU_PACKED UNI_CMD_BSSINFO_BCN_AT2LM_T {
 	UINT8 Rsvd;
 	UINT16 u2T2lmIeOffset[BSS_MNGR_MAX_AT2LM_SET_NUM];
 };
+
+/* Bssinfo OM Ctrl (Tag 0x28) */
+struct GNU_PACKED UNI_CMD_BSSINFO_OMCTRL_T {
+	UINT16 u2Tag;       /* Tag = 0x28 */
+	UINT16 u2Length;
+	BOOLEAN fgOMCtrl;
+	UINT8 aucReserved[3];
+};
+
+typedef INT32 (*PFN_BSSINFO_EXTRA_LTF_HANDLE)(
+	struct _RTMP_ADAPTER *pAd,
+	struct _BSS_INFO_ARGUMENT_T *bss_info,
+	VOID *pHandle);
+
+/* UNI_CMD_BSSINFO_EXTRA_LTF (Tag 0x29) */
+struct GNU_PACKED UNI_CMD_BSSINFO_EXTRA_LTF_T {
+	UINT_16 u2Tag;  /* Tag = 0x29 */
+	UINT_16 u2Length;
+	BOOLEAN fgEnable;
+	UINT_8  ucMaxExtraLTF;
+	UINT_8  aucPadding[2];
+};
+#ifdef ZERO_HANDOFF_ROAMING
+/* u2Length need to 4-byte alignment with WM's sanity */
+struct GNU_PACKED UNI_CMD_BSSINFO_BCN_TIM_UPDATE_T {
+	UINT16 u2Tag;       /* Tag = 0x2B */
+	UINT16 u2Length;
+	BOOLEAN fgIgnoreTimUpdate;
+	UINT8 aucPadding[3];
+};
+#endif
 
 /* ============== UNI_CMD_ID_BSSINFO End ============== */
 
@@ -1019,7 +1067,8 @@ struct GNU_PACKED UNI_CMD_MLD_AT2LM_T {
 	UINT32 u4MSTDur;		/* us */
 	UINT32 u4EDur;			/* us */
 	UINT16 u2DisLinkidBitmap; /*disable link_id in bitmap*/
-	UINT8 uDisLinkidBssInfoIdx[MLD_LINK_MAX]; /*bss info index of disable link_id*/
+	UINT8 ucDisLinkidBssInfoIdx[MLD_LINK_MAX]; /*bss info index of disable link_id*/
+	UINT8 aucReserved[2];
 };
 
 /* MLD Reconfiguration Timer Register (Tag=0x03) */
@@ -1048,17 +1097,35 @@ struct GNU_PACKED UNI_CMD_MLD_RECONFIG_RM_LINK_T {
 /* ============== UNI_CMD_ID_PEER_MLD Begin ============== */
 enum UNI_CMD_PEER_MLD_TAG_T {
 	UNI_CMD_PEER_MLD_NT2LM_REQ = 0x00,
+	UNI_CMD_PEER_MLD_INFO = 0x01,
+	UNI_CMD_PEER_MLD_DEL_LINKS = 0x02,
 };
 
 struct GNU_PACKED UNI_CMD_PEER_MLD_T {
 	/* fixed field */
 	UINT8 ucCmdVer;
 	UINT8 aucMldAddr[MAC_ADDR_LEN];	/* peer mld addr */
-	UINT8 ucMldIdx;
-	UINT8 ucRsvd[4];
+	UINT8 ucRsvd[1];
+	UINT16 u2FwMldIdx;
+	UINT16 u2Flag;
 	/* tlv */
 	UINT8 aucTlvBuffer[0];
 };
+
+/* Common structure for PEER_MLD in-band commands - Begin */
+struct GNU_PACKED UNI_CMD_PEER_MLD_HW_T {
+	UINT16 u2PrimaryMldId;
+	UINT16 u2SecondaryMldId;
+	UINT16 u2SetupWlanIdx;
+	UINT8 aucPadding[2];
+};
+
+struct GNU_PACKED UNI_CMD_PEER_MLD_LINK_HW_T {
+	UINT16 u2LinkWlanIdx;
+	UINT8 ucBandIdx;
+	UINT8 aucPadding[1];
+};
+/* Common structure for PEER_MLD in-band commands - End */
 
 /* Peer MLD Nego. t2lm request (Tag=0x00) */
 struct GNU_PACKED UNI_CMD_PEER_MLD_NT2LM_T {
@@ -1070,6 +1137,44 @@ struct GNU_PACKED UNI_CMD_PEER_MLD_NT2LM_T {
 	UINT8 aucTidmapDl[MLD_LINK_MAX];
 	UINT8 aucTidmapUl[MLD_LINK_MAX];
 };
+
+/* Link Structure in struct UNI_CMD_PEER_MLD_INFO_T */
+struct GNU_PACKED UNI_CMD_PEER_MLD_INFO_LINK_T {
+	UINT16 u2FwLinkIdx;
+	UINT8 ucDot11beLinkId;
+	UINT8 aucPadding[1];
+	struct UNI_CMD_PEER_MLD_LINK_HW_T PeerLinkHw;
+};
+
+/* Peer MLD Info (Tag=0x01)
+ * Include info for both MLD and Links (both connected and reserved links)
+ */
+struct GNU_PACKED UNI_CMD_PEER_MLD_INFO_T {
+	UINT16 u2Tag;			/* 0x01 */
+	UINT16 u2Length;
+	UINT8 ucHwVer;
+	UINT8 ucLinkInfoCnt;
+	UINT8 aucPadding[2];
+	struct UNI_CMD_PEER_MLD_HW_T PeerMldHw;
+	struct UNI_CMD_PEER_MLD_INFO_LINK_T aLinkInfo[0];
+};
+
+/* Link Structure in UNI_CMD_PEER_MLD_DEL_LINKS_T */
+struct GNU_PACKED UNI_CMD_PEER_MLD_DEL_LINK_INFO_T {
+	UINT16 u2FwLinkIdx;
+	UINT8 ucDot11beLinkId;
+	UINT8 aucPadding[1];
+};
+
+/* Peer MLD Delete Connected Links (Tag=0x02) */
+struct GNU_PACKED UNI_CMD_PEER_MLD_DEL_LINKS_T {
+	UINT16 u2Tag;			/* 0x02 */
+	UINT16 u2Length;
+	UINT8 ucDeleteLinkCnt;
+	UINT8 aucPadding[3];
+	struct UNI_CMD_PEER_MLD_DEL_LINK_INFO_T aLinkInfo[0];
+};
+
 /* ============== UNI_CMD_ID_PEER_MLD End ============== */
 
 
@@ -1197,6 +1302,8 @@ typedef enum _UNI_CMD_STAREC_TAG_T {
 	UNI_CMD_STA_REC_TX_PWR                  = 0x3a,
 	UNI_CMD_STA_REC_DUAL_CTS                = 0x3b,
 	UNI_CMD_STA_REC_RCA1			= 0x41,
+	UNI_CMD_STAREC_SEC_SET_PN_INFO          = 0x51,
+	UNI_CMD_STAREC_SET_ACKEN          = 0x52,
 	UNI_CMD_STAREC_MAX_NUM
 } UNI_CMD_STAREC_TAG_T;
 
@@ -1427,6 +1534,14 @@ struct GNU_PACKED UNI_CMD_STAREC_HDRT_T {
 	UINT8 ucHdrtMode; /* 0:VLAN packet with 2 LLC headers, 1:VLAN packet with 1 LLC headers */
 	UINT8 aucReserved[3];
 };
+struct GNU_PACKED  UNI_CMD_STAREC_ACK_EN {
+	UINT16	u2Tag;		/* Tag = 0x52 */
+	UINT16	u2Length;
+	BOOLEAN	fgAckEn;
+	UINT8	ucrRsvd0;
+	UINT8	ucrRsvd1;
+	UINT8	ucrRsvd2;
+};
 
 /** @addtogroup UNI_CMD_ID_STAREC_INFO
  * @{
@@ -1494,16 +1609,36 @@ struct UNI_CMD_STAREC_A4_INFO_T {
 	UINT8 aucReserved[3];
 };
 
+/*UPDATE SDO OVERRIDE*/
+struct SDO_OVERRIDE_CTRL_ENTRY {
+	UINT8 ucApplyIdx;
+	UINT8 ucMask;
+	UINT8 ucValue;
+	UINT8 ucApplyCtrlIdx;
+};
+
+struct UNI_CMD_STAREC_SDO_OVERRIDE_T {
+	UINT16 u2Tag;      /* Tag = 0x43 */
+	UINT16 u2Length;
+	UINT8 ucCtrl0Value;
+	UINT8 ucCtrl1Value;
+	UINT8 ucOperation;
+	UINT8 ucSettingEntryCnt;
+	UINT16 u2ApplyCtrl0;
+	UINT16 u2ApplyCtrl1;
+	struct SDO_OVERRIDE_CTRL_ENTRY rPerStaSetting[SDO_PERSTA_OVERRIDE_MAX_ENTRY];
+};
+
 /** @addtogroup UNI_CMD_ID_STAREC_INFO
  * @{
  */
 /**
- * This structure is used for UNI_CMD_STA_REC_RCA1(0x2D)
+ * This structure is used for UNI_CMD_STA_REC_RCA1(0x41)
  * of UNI_CMD_ID_STAREC_INFO command (0x03)
  * to set PSM information.
  * @version Supported from ver:1.0.0.0
  *
- * @param[in] u2Tag                   should be 0x2D
+ * @param[in] u2Tag                   should be 0x41
  * @param[in] u2Length                the length of this TLV,
  *				          should be sizeof(UNI_CMD_STAREC_RCA1_T)
  * @param[in] fgEnable                0: RCA1 disable, WTBL search doesn't need to check MUAR, 1:
@@ -1511,7 +1646,7 @@ struct UNI_CMD_STAREC_A4_INFO_T {
  */
 /* Update State Info */
 struct UNI_CMD_STAREC_RCA1_T {
-	UINT_16 u2Tag;       // Tag = 0x2D
+	UINT_16 u2Tag;       // Tag = 0x41
 	UINT_16 u2Length;
 	BOOLEAN fgEnable;
 	UINT_8 aucReserved[3];
@@ -1601,11 +1736,13 @@ typedef struct GNU_PACKED _UNI_CMD_EDCA_T {
 
 /* EDCA set command Tag */
 typedef enum _UNI_CMD_EDCA_TAG_T {
-    UNI_CMD_EDCA_AC_PARM = 0,
+	UNI_CMD_EDCA_AC_PARM = 0x00,
+	UNI_CMD_EDCA_TXCMD_EDCA_TBL = 0x01,
+	UNI_CMD_EDCA_SU_DL_TXCMD = 0x02,
     UNI_CMD_EDCA_MAX_NUM
 } UNI_CMD_EDCA_TAG_T;
 
-/* EDCA AC Parameters (Tag0) */
+/* EDCA AC Parameters (Tag 0x00) */
 typedef struct GNU_PACKED _UNI_CMD_EDCA_AC_PARM_T {
     UINT16 u2Tag;
     UINT16 u2Length;
@@ -1624,6 +1761,27 @@ typedef struct GNU_PACKED _UNI_CMD_EDCA_AC_PARM_T {
     UINT8 ucAifsn;
     UINT8 aucPadding[1];
 } UNI_CMD_EDCA_AC_PARM_T, *P_UNI_CMD_EDCA_AC_PARM_T;
+
+/* EDCA TXCMD EDCA Table Parameters (Tag 0x01) */
+typedef struct GNU_PACKED _UNI_CMD_EDCA_TXCMD_EDCA_TBL_T {
+	UINT16 u2Tag;
+	UINT16 u2Length;
+	UINT8 ucEdcaTblIdx;
+	UINT8 ucCWmin;
+	UINT8 ucCWmax;
+	UINT8 ucAifs;
+	UINT8 aucPadding[4];
+} UNI_CMD_EDCA_TXCMD_EDCA_TBL_T, *P_UNI_CMD_EDCA_TXCMD_EDCA_TBL_T;
+
+/* EDCA SU DL TXCMD Parameters (Tag 0x02) */
+typedef struct GNU_PACKED _UNI_CMD_EDCA_SU_DL_TXCMD_T {
+	UINT16 u2Tag;
+	UINT16 u2Length;
+	UINT16 u2WlanIdx;
+	UINT8 ucAc;
+	UINT8 ucEdcaTblIdx;
+	UINT8 aucPadding[4];
+} UNI_CMD_EDCA_SU_DL_TXCMD_T, *P_UNI_CMD_EDCA_SU_DL_TXCMD_T;
 
 #define MASK_AIFS_SET   BIT(0)
 #define MASK_WINMIN_SET BIT(1)
@@ -1656,6 +1814,7 @@ struct GNU_PACKED UNI_CMD_WSYS_CONFIG_T {
 *UNI_CMD_FW_TIME_SYNC			|	0x7|	UNI_CMD_WSYS_CONFIG_FW_TIME_SYNC
 *UNI_CMD_WSYS_CONFIG_FW_PLUSH_PS_PLE	|	0x8|	UNI_CMD_WSYS_CONFIG_FW_PLUSH_PS_PLE_T
 *UNI_CMD_WSYS_CONFIG_FW_DUP_MBSS_BCN	|	0x9|	UNI_CMD_FW_DUP_MBSS_BCN_T
+*UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_NUM |	0xa|	UNI_CMD_WSYS_CONFIG_FW_PLUSH_PS_PLE_T
 */
 };
 
@@ -1669,8 +1828,9 @@ enum UNI_CMD_WSYS_CONFIG_TAG_T {
 	UNI_CMD_WSYS_CONFIG_FW_LOG_BUFFER_CTRL = 5,
 	UNI_CMD_CERT_CFG = 6,
 	UNI_CMD_FW_TIME_SYNC = 7,
-	UNI_CMD_WSYS_CONFIG_FW_PLUSH_PS_PLE = 8, /* TODO  */
+	UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE = 8,
 	UNI_CMD_WSYS_CONFIG_FW_DUP_MBSS_BCN = 9,
+	UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_NUM = 10,
 	UNI_CMD_WSYS_CONFIG_MAX_NUM
 };
 
@@ -1793,7 +1953,18 @@ typedef INT32 (*PFN_WSYS_CONFIG_FW_TIME_SYNC_HANDLE)(struct _RTMP_ADAPTER *pAd,
 													struct UNI_CMD_WSYS_CONFIG_FW_TIME_SYNC *pParam,
 													VOID *pHandle);
 
-/* UNI_CMD_WSYS_CONFIG_FW_PLUSH_PS_PLE_T (Tag8) TODO */
+/* UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T (Tag8) TODO */
+struct GNU_PACKED UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T {
+	UINT16 u2Tag;
+	UINT16 u2Length;
+	UINT16 u2PktThres;
+	UINT8 ucBandMap;
+	UINT8 aucReserved[1];
+};
+
+typedef INT32 (*PFN_WSYS_CONFIG_FW_FLUSH_PS_PLE_HANDLE)(struct _RTMP_ADAPTER *pAd,
+													struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T *pParam,
+													VOID *pHandle);
 
 /* 11v MBSS Bcn duplicate on/off in WM (Tag9) */
 struct GNU_PACKED  UNI_CMD_FW_DUP_MBSS_BCN_T {
@@ -1819,7 +1990,9 @@ struct GNU_PACKED UNI_CMD_WSYS_CFG_PARAM_T {
 	struct UNI_CMD_WSYS_CONFIG_FW_LOG_BUFFER_CTRL_T WsysCfgFwLogBufferCtrl;
 	struct UNI_CMD_WSYS_CONFIG_CERT_CFG_CTRL WsysCfgCertCtrl;
 	struct UNI_CMD_WSYS_CONFIG_FW_TIME_SYNC WsysCfgFwTimeSync;
+	struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T WsysCfgFwFlushPsPle;
 	struct UNI_CMD_FW_DUP_MBSS_BCN_T WsysCfgFw11vBcnCrtl;
+	struct UNI_CMD_WSYS_CONFIG_FW_FLUSH_PS_PLE_T WsysCfgFwFlushPsPleNum;
 };
 
 /* ============== UNI_CMD_ID_WSYS_CONFIG End ============== */
@@ -2060,6 +2233,9 @@ typedef enum _UNI_CMD_POWER_CTRL_TAG_T {
 	UNI_CMD_POWER_CLOCK_SWITCH_DISABLE = 1,
 	UNI_CMD_POWER_POLL_TXRX_IDLE = 2,
 	UNI_CMD_POWER_GREEN_AP_CTRL = 3,
+	UNI_CMD_POWER_POWER_SKU_CTRL = 4,
+	UNI_CMD_POWER_BANDGAP_CLOCK_REQUEST = 5,
+	UNI_CMD_POWER_AP_LOW_POWER_CTRL = 6, /* LP_SUPPORT */
 	UNI_CMD_POWER_CTRL_MAX_NUM
 } UNI_CMD_POWER_CTRL_TAG_T;
 
@@ -2071,6 +2247,7 @@ typedef struct GNU_PACKED _UNI_CMD_POWER_OFF_T {
 	UINT8 aucReserved[3];
 } UNI_CMD_POWER_OFF_T, *P_UNI_CMD_POWER_OFF_T;
 
+/* clock switch enable/disable (Tag1) */
 struct GNU_PACKED UNI_CMD_POWER_CLOCK_SWITCH_DISABLE_T {
 	UINT16 u2Tag;
 	UINT16 u2Length;
@@ -2078,17 +2255,29 @@ struct GNU_PACKED UNI_CMD_POWER_CLOCK_SWITCH_DISABLE_T {
 	UINT8 aucReserved[3];
 };
 
+/* poll tx/rx path idle (Tag2) */
 struct GNU_PACKED UNI_CMD_POWER_POLL_TXRX_IDLE_T {
 	UINT16 u2Tag;
 	UINT16 u2Length;
 };
 
+/* Green AP control (Tag3) */
 struct GNU_PACKED UNI_CMD_POWER_GREEN_AP_CTRL_T {
 	UINT16 u2Tag;
 	UINT16 u2Length;
 	UINT8  ucBandIdx;
 	UINT8  fgGreenApOn;
 	UINT8  aucReserved[2];
+};
+
+/* AP Low Power Control (Tag6) *//* LP_SUPPORT */
+struct GNU_PACKED UNI_CMD_POWER_AP_LOW_POWER_CTRL_T {
+	UINT16 u2Tag;
+	UINT16 u2Length;
+	UINT8  ucSelect;
+	UINT8  ucValue1;
+	UINT8  ucValue2;
+	UINT8  ucValue3;
 };
 /* ============== UNI_CMD_ID_POWER_CTRL End ============== */
 
@@ -2232,6 +2421,10 @@ typedef enum _UNI_CMD_BAND_CONFIG_TAG_T {
 	UNI_CMD_BAND_CONFIG_BAR_RETRY_LIMIT = 0xF,
 	UNI_CMD_BAND_CONFIG_DUAL_CTS_CFG = 0x10,
 	UNI_CMD_BAND_CONFIG_DUMP_STA_PAUSE = 0x11,
+	UNI_CMD_BAND_CONFIG_RESERVED_1 = 0x12,
+	UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE = 0x13,
+	UNI_CMD_BAND_CONFIG_STA_IN_PS_CNT = 0x15,
+	UNI_CMD_BAND_CONFIG_ZCR_ACK_CTRL_EN = 0x17,
 	UNI_CMD_BAND_CONFIG_MAX_NUM
 } UNI_CMD_BAND_CONFIG_TAG_T;
 
@@ -2334,7 +2527,7 @@ typedef INT32 (*PFN_BAND_CFG_EDCCA_THRESHOLD_CTRL_HANDLE)(struct _RTMP_ADAPTER *
 struct GNU_PACKED UNI_CMD_BAND_CONFIG_ACK_CTS_TIMEOUT_T {
 	UINT16 u2Tag;
 	UINT16 u2Length;
-	UINT8 u1Type;
+	UINT8 u1Type; /* 0-2:CCK/OFDM/OFDMA_MDRDY_TOUT, 3-5:CCK/OFDM/OFDMA_CCA_TOUT */
 	UINT8 aucReserved[3];
 	UINT32 u4TimeoutValue;
 };
@@ -2450,6 +2643,38 @@ typedef INT32 (*PFN_BAND_CFG_DUMP_STA_PAUSE_HANDLE)(struct _RTMP_ADAPTER *pAd,
 									struct UNI_CMD_BAND_CONFIG_DUMP_STA_PAUSE_T *pParam,
 									VOID *pHandle);
 
+
+/** This structure is used for UNI_CMD_BAND_CONFIG_STA_IN_PS_CNT
+* @param[in] u2Tag        should be 0x15
+* @param[in] u2Length     the length of this TLV, should be sizeof(UNI_CMD_BAND_CONFIG_STA_IN_PS_CNT_T)
+*/
+struct GNU_PACKED UNI_CMD_BAND_CONFIG_STA_IN_PS_CNT_T
+{
+    UINT16 u2Tag;
+    UINT16 u2Length;
+    UINT_8 aucReserve[4];
+};
+struct GNU_PACKED UNI_CMD_BAND_CONFIG_ZCR_ACK_CTRL_EN_T
+{
+	UINT16 u2Tag;
+	UINT16 u2Length;
+	BOOLEAN fgAckCtrlEn;
+	UINT_8 aucReserve[3];
+};
+
+struct GNU_PACKED UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE_T {
+	UINT_16 u2Tag;
+	UINT_16 u2Length;
+	UINT_8 ucNoRxDropEnable;
+	UINT_8 ucRxRxvEnable;
+	UINT_8  ucDeAmsduEnable;
+	UINT_8 aucReserved[5];
+};
+
+typedef INT32 (*PFN_BAND_CFG_AP_SNIFFER_MODE_HANDLE)(struct _RTMP_ADAPTER *pAd,
+									struct UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE_T *pParam,
+									VOID *pHandle);
+
 typedef struct GNU_PACKED _UNI_CMD_BAND_CFG_PARAM_T {
 	UINT8 ucDbdcIdx;
 	BOOLEAN bQuery;
@@ -2473,6 +2698,7 @@ typedef struct GNU_PACKED _UNI_CMD_BAND_CFG_PARAM_T {
 	struct UNI_CMD_BAND_CONFIG_BAR_RETRY_LIMIT_T BandCfgBarRetryLimit;
 	/* UNI_CMD_BAND_CONFIG_DUAL_CTS_CFG : TBD */
 	struct UNI_CMD_BAND_CONFIG_DUMP_STA_PAUSE_T BandCfgStaPauseDump;
+	struct UNI_CMD_BAND_CONFIG_AP_SNIFFER_MODE_T BandCfgApSnifferMode;
 } UNI_CMD_BAND_CFG_PARAM_T, *P_UNI_CMD_BAND_CFG_PARAM_T;
 /* ============== UNI_CMD_ID_BAND_CONFIG End ============== */
 
@@ -2827,7 +3053,8 @@ UINT8 u1RddIdx;
 UINT8 u1RddRxSel;
 UINT8 u1SetVal;
 UINT8 u1DisTm;
-UINT8 aucReserve[3];
+UINT8 u1DfsPpEnable;
+UINT16 u2PpBitmap;
 } UNI_CMD_RDD_ON_OFF_CTRL_PARM_T, *P_UNI_CMD_RDD_ON_OFF_CTRL_PARM_T;
 
 struct _UNI_CMD_RDD_IPI_HIST_T {
@@ -2934,163 +3161,11 @@ typedef enum _UNI_CMD_RDD_TAG_T {
 	UNI_CMD_RDD_IPI_SCAN_SET_PARM = 5,
 	UNI_CMD_RDD_IPI_SCAN_GET_PARM = 6,
 #endif
-
 	UNI_CMD_RDD_MAX_NUM
 } UNI_CMD_RDD_TAG_T;
 
 /* ==================== UNI_CMD_ID_RDD_ON_OFF_CTRL End ==================== */
 #endif /* MT_DFS_SUPPORT */
-
-/* ==================== UNI_CMD_ID_RRO Begin ============================== */
-/* RRO command (0x57) */
-struct GNU_PACKED UNI_CMD_RRO_T
-{
-    /*fixed field*/
-	UINT_8 aucPadding[4];
-    /* tlv */
-	UINT_8 aucTlvBuffer[0];
-};
-
-/* UNI_CMD_RRO_SET_FUNCTION_MODE (0x00) */
-struct GNU_PACKED UNI_CMD_RRO_SET_FUNCTION_MODE_T
-{
-	UINT_16 u2Tag;
-	UINT_16 u2Length;
-	UINT_8  ucFunctionMode;
-	UINT_8  aucPadding[3];
-};
-
-/* UNI_CMD_RRO_DELETE_ENTRY (0x01) */
-struct GNU_PACKED UNI_CMD_RRO_DELETE_ENTRY_T
-{
-	UINT_16   u2Tag;
-	UINT_16   u2Length;
-	UINT_16   u2WlanIdx;
-	UINT_8    ucTid;
-	UINT_8    aucPadding[1];
-};
-
-/**
- * This structure is used for UNI_CMD_RRO_SET_PLATFORM_TYPE (0x2) of UNI_CMD_ID_RRO command (0x57)
- * to set RRO function mode
- *
- * @param[in] u2Tag      should be 0x2
- * @param[in] u2Length   the length of this TLV, should be sizeof(UNI_CMD_RRO_SET_PLATFORM_TYPE_T)
- * @param[in] ucType     the ring sku type
- */
-struct GNU_PACKED UNI_CMD_RRO_SET_PLATFORM_TYPE_T
-{
-	UINT_16 u2Tag;
-	UINT_16 u2Length;
-	UINT_8 ucType;
-	UINT_8 aucPadding[3];
-};
-
-/**
- * This structure is used for UNI_CMD_RRO_SET_BYPASS_MODE (0x4) of UNI_CMD_ID_RRO command (0x57)
- * to set RRO function mode
- *
- * @param[in] u2Tag            should be 0x4
- * @param[in] u2Length         the length of this TLV,
- *                             should be sizeof(UNI_CMD_RRO_SET_BYPASS_MODE_T)
- * @param[in] u1RroBypassType  set rro bypass mode
- * @param[in] u1MldDestType    set mld dest
- * @param[in] aucPadding       reserved
- */
-/* set rro bypass mode (Tag4) */
-struct GNU_PACKED UNI_CMD_RRO_SET_BYPASS_MODE_T {
-	UINT_16 u2Tag;
-	UINT_16 u2Length;
-	UINT_8 u1RroBypassType;
-	UINT_8 u1MldDestType;
-	UINT_8 aucPadding[2];
-};
-
-struct  GNU_PACKED UNI_CMD_RRO_DEL_SESSION_T {
-	UINT_16   u2Tag;
-	UINT_16   u2Length;
-	UINT_16   u2Seid;
-	UINT_8    aucPadding[2];
-};
-
-
-/**
- * This structure is used for UNI_CMD_RRO_SET_TX_FREEDONE_PATH(0x5) of UNI_CMD_ID_RRO command (0x57)
- * to set RRO function mode
- *
- * @param[in] u2Tag      should be 0x5
- * @param[in] u2Length   the length of this TLV, should be sizeof(UNI_CMD_RRO_SET_TX_FREEDONE_PATH)
- * @param[in] ucPath     the tx free done event path
- */
- /* rro platform setting (Tag5) */
-/**
- * Path definition:
- * Type 0: default: via HIF
- * Type 1: via WA
- */
-struct GNU_PACKED UNI_CMD_RRO_SET_TX_FREEDONE_PATH_T {
-	UINT_16 u2Tag;
-	UINT_16 u2Length;
-	UINT_8 ucPath;
-	UINT_8 aucPadding[3];
-};
-
-/**
- * This structure is used for UNI_CMD_RRO_SET_FLUSH_TIMEOUT (0x7) of UNI_CMD_ID_RRO command (0x57)
- * to delete ba session.
- *
- * @param[in] u2Tag                   should be 0x7
- * @param[in] u2Length                the length of this TLV
- *                                    should be sizeof(UNI_CMD_RRO_SET_FLUSH_TIMEOUT_T)
- * @param[in] ucStepOneTimeout        StepOneTimeout(ms)
- * @param[in] ucFlushAllTimeout       FlushAllTimeout(ms)
- * @param[in] aucPadding              Reserved for future(e.g. timerid, sessionid)
- */
-/* rro set flush timeout (Tag7) */
-struct GNU_PACKED UNI_CMD_RRO_SET_FLUSH_TIMEOUT_T {
-	UINT_16 u2Tag;
-	UINT_16 u2Length;
-	UINT_16 u2StepOneTimeout;
-	UINT_16 u2FlushAllTimeout;
-	UINT_8 aucPadding[4];
-};
-
-/**
- * This structure is used for UNI_CMD_RRO_SET_RSS_MAP(0x8) of UNI_CMD_ID_RRO command (0x57)
- * to set RRO function mode
- *
- * @param[in] u2Tag      should be 0x8
- * @param[in] u2Length   the length of this TLV, should be sizeof(UNI_CMD_RRO_SET_RSS_MAP_T)
- * @param[in] rss_map0   the value of RSS MAP 0
- * @param[in] rss_map1   the value of RSS MAP 1
- */
- /* rro RSS map setting (Tag8) */
-struct GNU_PACKED UNI_CMD_RRO_SET_RSS_MAP_T {
-	UINT_16 u2Tag;
-	UINT_16 u2Length;
-	UINT_32 rss_map0;
-	UINT_32 rss_map1;
-};
-
-/* RRO command Tag */
-enum UNI_CMD_ID_RRO_TAG_T {
-	UNI_CMD_RRO_SET_FUNCTION_MODE = 0,
-	UNI_CMD_RRO_DELETE_ENTRY = 1,
-	UNI_CMD_RRO_SET_PLATFORM_TYPE = 2,
-	UNI_CMD_RRO_GET_BA_SESSION_TABLE  = 3,
-	UNI_CMD_RRO_SET_BYPASS_MODE = 4,
-	UNI_CMD_RRO_SET_TX_FREEDONE_PATH = 5,
-	UNI_CMD_RRO_DEL_SESSION = 6,
-	UNI_CMD_RRO_SET_FLUSH_TIMEOUT = 7,
-	UNI_CMD_RRO_SET_RSS_MAP = 8,
-};
-
-enum {
-	RRO_FUNCTION_MODE_PRE_LINK = 0x0,
-	RRO_FUNCTION_MODE_BUF_PG = 0x1,
-};
-
-/* ==================== UNI_CMD_ID_RRO End ================================ */
 
 /* =================== UNI_CMD_ID_OFF_CH_SCAN_CTRL Begin =================== */
 /* Off channel scan set command (0x58) */
@@ -3808,6 +3883,7 @@ typedef struct _UNI_CMD_ID_LOCATION_T {
 	*   UNI_CMD_LOC_TAG_DEBUG              | 0x06 | struct _UNI_CMD_LOC_TAG_DEBUG_T
 	*   UNI_CMD_LOC_TAG_RANGE_REQ_MC_BURST | 0x07 | struct _UNI_CMD_LOC_TAG_RANGE_REQ_MC_BURST_T
 	*   UNI_CMD_LOC_TAG_TOAE_CAL_CFG       | 0x08 | struct _UNI_CMD_LOC_TAG_TOAE_CAL_CFG_T
+	*   UNI_CMD_LOC_TAG_FTMR_TIMEOUT       | 0x09 | struct _UNI_CMD_LOC_TAG_FTMR_TIMEOUT_T
 	*/
 } UNI_CMD_ID_LOCATION_T, *P_UNI_CMD_ID_LOCATION_T;
 /** @} */
@@ -3822,6 +3898,7 @@ typedef enum _UNI_CMD_LOC_TAG_T {
 	UNI_CMD_LOC_TAG_DEBUG = 6,
 	UNI_CMD_LOC_TAG_RANGE_REQ_MC_BURST = 7,
 	UNI_CMD_LOC_TAG_TOAE_CAL_CFG = 8,
+	UNI_CMD_LOC_TAG_FTMR_TIMEOUT = 9,
 	UNI_CMD_LOC_TAG_NUM
 } UNI_CMD_LOC_TAG_T;
 
@@ -3839,6 +3916,8 @@ typedef enum _UNI_CMD_LOC_TAG_T {
 typedef struct _UNI_CMD_LOC_TAG_GET_CAPA_T {
 	UINT_16 u2Tag;
 	UINT_16 u2Length;
+	UINT_8 ucBandIdx;
+	UINT_8 ucReserved[3];
 } UNI_CMD_LOC_TAG_GET_CAPA_T, *P_UNI_CMD_LOC_TAG_GET_CAPA_T;
 
 typedef INT32 (*PFN_LOC_TAG_GET_CAPA_HANDLE)(struct _RTMP_ADAPTER *pAd,
@@ -3871,10 +3950,11 @@ struct _UNI_CMD_LOC_TAG_RANGE_REQ_MC_T {
 };
 
 typedef INT32 (*PFN_LOC_TAG_RANGE_REQ_MC_HANDLE)(struct _RTMP_ADAPTER *pAd,
-										UINT_8  ucSeqNum,
+										struct wifi_dev *wdev,
 										UINT_8  fgEnable,
 										UINT_8  ucConfigNum,
-										VOID *pHandle);
+										VOID * pHandle,
+										UCHAR *pOriChannel);
 /** @} */
 
 /** @addtogroup UNI_CMD_ID_LOCATION
@@ -3896,10 +3976,11 @@ struct _UNI_CMD_LOC_TAG_RANGE_REQ_RSP_T {
 	UINT_8  ucSeqNum;
 	/* fgEnable = 0 (trigger=0)
 	   fgEnable = 1 (trigger=1, 1st FTMR (with FTM params))
-	   fgEnable = 2 (trigger=1, 2nd or later FTMR (without FTM params)) */
+	   fgEnable = 2 (trigger=1, 2nd or later FTMR (without FTM params))
+	   fgEnable = 3 (trigger=1, 1st FTMR (with FTM params), comes N seconds later) */
 	UINT_8  fgEnable;
 	UINT_8  ucConfigNum;
-	UINT_8  ucPadding;
+	UINT_8  ucDelaySec;
 	LOC_RSTA_CONFIG_T arLocRspConfigs[CFG_LOC_RSTA_MAX_CANDIDATES];
 };
 
@@ -3955,9 +4036,11 @@ typedef INT32 (*PFN_LOC_TAG_DEDUG_HANDLE)(struct _RTMP_ADAPTER *pAd,
 struct _UNI_CMD_LOC_TAG_RANGE_REQ_MC_BURST_T {
 	UINT_16 u2Tag;
 	UINT_16 u2Length;
+	UINT_16 u2Wcid;
 	UINT_8 aucAddr[MAC_ADDR_LEN];
 	UINT_8 eType;
 	UINT_8 ucBssIndex;
+	UINT_8 reserved[2];
 	WIFI_CHANNEL_INFO_T rChannel;
 };
 
@@ -3980,6 +4063,17 @@ struct _UNI_CMD_LOC_TAG_TOAE_CAL_CFG_T {
 };
 
 typedef INT32 (*PFN_LOC_TAG_TOAE_CAL_CFG_HANDLE)(struct _RTMP_ADAPTER *pAd,
+										struct wifi_dev *wdev,
+										VOID *pHandle);
+
+struct _UNI_CMD_LOC_TAG_FTMR_TIMEOUT_T {
+	UINT_16 u2Tag;
+	UINT_16 u2Length;
+	UINT_32 u4FTMRTimeout; // ms
+};
+
+typedef INT32 (*PFN_LOC_TAG_FTMR_TIMEOUT_HANDLE)(struct _RTMP_ADAPTER *pAd,
+										UINT32 timeout,
 										VOID *pHandle);
 
 #endif /* FTM_SUPPORT */
@@ -4010,7 +4104,7 @@ typedef struct GNU_PACKED _UNI_CMD_MIB_DATA_T {
     UINT32 u4Counter;  /* MIB ID of demanded MIB counter */
 } UNI_CMD_MIB_DATA_T, *P_UNI_CMD_MIB_DATA_T;
 
-#define UNI_CMD_MIB_MAX_PAIR 15
+#define UNI_CMD_MIB_MAX_PAIR 20
 enum ENUM_UNI_CMD_MIB_COUNTER_T {
 	UNI_CMD_MIB_CNT_RX_FCS_ERR = 0,
 	UNI_CMD_MIB_CNT_RX_FIFO_OVERFLOW = 1,
@@ -4171,6 +4265,60 @@ enum ENUM_UNI_CMD_MIB_COUNTER_T {
 	UNI_CMD_MIB_CNT_MPDU_RETRY_DROP = 156,
 	UNI_CMD_MIB_CNT_RTS_DROP = 157,
 	UNI_CMD_MIB_CNT_BCN_RX = 158,
+	UNI_CMD_MIB_CNT_TX_DATA_BSS0 = 159,
+	UNI_CMD_MIB_CNT_TX_DATA_BSS1 = 160,
+	UNI_CMD_MIB_CNT_TX_DATA_BSS2 = 161,
+	UNI_CMD_MIB_CNT_TX_DATA_BSS3 = 162,
+	UNI_CMD_AIRTIME_CNT_SWOPT_WIFI_OFF = 163,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_LISTEN = 164,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_ACTIVE = 165,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TX_ACTIVE = 166,
+	UNI_CMD_AIRTIME_CNT_SWOPT_GAP = 167,
+	UNI_CMD_AIRTIME_CNT_SWOPT_MAC2PHY_RX = 168,
+	UNI_CMD_AIRTIME_CNT_SWOPT_CCA_ED = 169,
+	UNI_CMD_AIRTIME_CNT_SWOPT_CCA_CS = 170,
+	UNI_CMD_AIRTIME_CNT_SWOPT_CCA_PLD = 171,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_MDRDY = 172,
+	UNI_CMD_AIRTIME_CNT_SWOPT_CCA_PRIM = 173,
+	UNI_CMD_AIRTIME_CNT_SWOPT_NAV = 174,
+	UNI_CMD_AIRTIME_CNT_SWOPT_CCA_ED_OR_CS = 175,
+	UNI_CMD_AIRTIME_CNT_SWOPT_CCA_ED_AND_NOT_CS = 176,
+	UNI_CMD_AIRTIME_CNT_SWOPT_COUNTER_DISABLE = 177,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RXTOME_FES = 178,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RXTOME_TXOP = 179,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RXTOME_FES_FILTER = 180,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RXTOME_TXOP_FILTER = 181,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_OBSS_FES = 182,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_NONWIFI = 183,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_SMESH_FES = 184,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_OBSS_FILTER = 185,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TX_TIME_FES = 186,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TX_TIME_TXOP = 187,
+	UNI_CMD_AIRTIME_CNT_SWOPT_QUE_TX_TIME_FES = 188,
+	UNI_CMD_AIRTIME_CNT_SWOPT_QUE_TX_TIME_TXOP = 189,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TX_TIME_FES_FILTER = 190,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TX_TIME_TXOP_FILTER = 191,
+	UNI_CMD_AIRTIME_CNT_SWOPT_QUE_TX_TIME_FES_FILTER = 192,
+	UNI_CMD_AIRTIME_CNT_SWOPT_QUE_TX_TIME_TXOP_FILTER = 193,
+	UNI_CMD_AIRTIME_CNT_SWOPT_CHANNEL_IDLE = 194,
+	UNI_CMD_AIRTIME_CNT_SWOPT_CHANNEL_BUSY = 195,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TXOP_BACKOFF = 196,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_SIG_ERROR = 197,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_ABORT = 198,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TX_ABORT = 199,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TX_NO_READY = 200,
+	UNI_CMD_AIRTIME_CNT_SWOPT_SLOT_IDLE = 201,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TX_TXOP_CNT = 202,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_TXOP_CNT = 203,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TX_FES_CNT = 204,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_FES_CNT = 205,
+	UNI_CMD_AIRTIME_CNT_SWOPT_WTBL_ABORT = 206,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TX_ACTIVE_FILTER = 207,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_ACTIVE_FILTER = 208,
+	UNI_CMD_AIRTIME_CNT_SWOPT_OBSS_ACTIVE_FILTER = 209,
+	UNI_CMD_AIRTIME_CNT_SWOPT_TX_ACTIVE_FILTER_PLCP = 210,
+	UNI_CMD_AIRTIME_CNT_SWOPT_RX_ACTIVE_FILTER_PLCP = 211,
+	UNI_CMD_AIRTIME_CNT_SWOPT_OBSS_ACTIVE_FILTER_PLCP = 212,
 	UNI_CMD_MIB_CNT_MAX_NUM
 };
 
@@ -4260,7 +4408,6 @@ typedef struct GNU_PACKED _UNI_CMD_SNIFFER_MODE_CONFIG_T {
 
 /* ================== UNI_CMD_ID_SNIFFER_MODE End ================== */
 
-#ifdef ZERO_PKT_LOSS_SUPPORT
 struct GNU_PACKED _UNI_CMD_SCSA_T
 {
 	/*fixed field*/
@@ -4281,7 +4428,6 @@ enum _UNI_CMD_SCSA_TAG_T {
 	UNI_CMD_SET_WTBL_SKIP_TX_ENABLE = 0x02,
 	UNI_CMD_SCSA_MAX_NUM
 };
-#endif
 
 /* ================= UNI_CMD_ID_SCS Begin ================= */
 typedef struct GNU_PACKED _UNI_CMD_SCS_T {
@@ -4544,51 +4690,63 @@ struct GNU_PACKED UNI_CMD_SWACI_CTRL_T {
 };
 
 enum UNI_CMD_SWACI_CTRL_TAG_T {
-	UNI_CMD_SWACI_GAIN_ADJUST = 0x0,
-	UNI_CMD_SWACI_CONDITION_PARAM,
-	UNI_CMD_SWACI_LNA_TABLE_PARAM,
-	UNI_CMD_SWACI_TIMER_CONTROL,
-	UNI_CMD_SWACI_SET_RCPI,
-	UNI_CMD_SWACI_TESTMODE,
+	UNI_CMD_SWACI_SCENARIO = 0x0,
+	UNI_CMD_SWACI_DUTY_TH,
+	UNI_CMD_SWACI_COND_D_TH,
+	UNI_CMD_SWACI_COND_E_TH,
+	UNI_CMD_SWACI_COND_F_TH,
+	UNI_CMD_SWACI_COND_G_TH,
 	UNI_CMD_SWACI_ENABLE,
-	UNI_CMD_SWACI_SET_DENSE_PARAMS,
-	UNI_CMD_SWACI_SET_THRESH_PARAMS,
+	UNI_CMD_SWACI_INTERF_CNT_TH,
+	UNI_CMD_SWACI_VALID_RCPI_TH,
 	UNI_CMD_SWACI_TAG_MAX_NUM
 };
 
-struct GNU_PACKED UNI_CMD_SWACI_SET_TESTMODE {
+struct GNU_PACKED UNI_CMD_SWACI_SCENARIO_T {
 	UINT16 u2Tag;
 	UINT16 u2Length;
-	UINT32 u4TestMode;
+	UINT8 u1InterfScenario;
+	UINT8 u1LimitRfTtGain;
+	UINT8 u1LimitRfTtGainAddRfdgc;
+	INT8  iBw20EdccaTh;
 };
 
-struct GNU_PACKED UNI_CMD_SWACI_DENSE_LNA_PARAM {
+struct GNU_PACKED UNI_CMD_SWACI_DUTY_TH_T {
 	UINT16 u2Tag;
 	UINT16 u2Length;
-	INT8  i1MinSubRssi;
-	INT8  i1MaxRcpi;
-	UINT8 u1ReadCount;
-	UINT8 u1MinDenseCount;
-	UINT8 u1MaxDenseCount;
-	UINT8 u1DenseCRValue;
+	UINT8 u1DutyAciTh;
+	UINT8 u1DutyAaciTh;
 	UINT8 au1Reserved[2];
 };
 
-struct GNU_PACKED UNI_CMD_SWCR_PARAMS {
+struct GNU_PACKED UNI_CMD_SWACI_COND_D_TH_T {
 	UINT16 u2Tag;
 	UINT16 u2Length;
-	UINT8  u1SWCR0;
-	UINT8  u1SWCR1;
-	UINT8  u1SWCR2;
-	INT8   i1SWCR4;
+	UINT8  u1AdcRcpiDiffTh;
+	UINT8  u1AdcValidTh;
+	UINT8 au1Reserved[2];
 };
 
-struct GNU_PACKED UNI_CMD_SWACI_TIMER_ENABLE {
+struct GNU_PACKED UNI_CMD_SWACI_COND_E_TH_T {
 	UINT16 u2Tag;
 	UINT16 u2Length;
-	UINT8 u1DbdcIdx;
-	UINT8 fgEnable;
+	UINT8 u1IbRcpiDiffAciTh;
+	UINT8 au1Reserved[3];
+};
+
+struct GNU_PACKED UNI_CMD_SWACI_COND_F_TH_T {
+	UINT16 u2Tag;
+	UINT16 u2Length;
+	UINT8 u1AdcIbDiffTh;
+	UINT8 u1IbRcpiDiffAaciTh;
 	UINT8 au1Reserved[2];
+};
+
+struct GNU_PACKED UNI_CMD_SWACI_COND_G_TH_T {
+	UINT16 u2Tag;
+	UINT16 u2Length;
+	UINT8 u1InstIbRcpiDiffTh;
+	UINT8 au1Reserved[3];
 };
 
 struct GNU_PACKED UNI_CMD_SWACI_ENABLE_T {
@@ -4598,42 +4756,42 @@ struct GNU_PACKED UNI_CMD_SWACI_ENABLE_T {
 	UINT8 au1Reserved[3];
 };
 
-struct GNU_PACKED UNI_CMD_SWACI_SET_THRESH {
+struct GNU_PACKED UNI_CMD_SWACI_INTERF_CNT_TH_T {
 	UINT16 u2Tag;
 	UINT16 u2Length;
-	UINT32 u4Threshold;
+	UINT8 u1AciHitCntTh;
+	UINT8 u1AciHitLCntTh;
+	UINT8 u1AaciHitCntTh;
+	UINT8 au1Reserved[1];
 };
 
-struct GNU_PACKED UNI_CMD_SWACI_SET_RCPI_TEST {
+struct GNU_PACKED UNI_CMD_SWACI_VALID_RCPI_TH_T {
 	UINT16 u2Tag;
 	UINT16 u2Length;
-	UINT16 au2Rcpi[2][4];
+	INT8 i4Bw20RcpiValidTh;
+	INT8 i4Bw40RcpiValidTh;
+	INT8 i4Bw80RcpiValidTh;
+	INT8 i4Bw160RcpiValidTh;
 };
 
-struct GNU_PACKED UNI_CMD_SWACI_GAIN_ADJUST_PARAMS {
-	UINT16 u2Tag;
-	UINT16 u2Length;
-	INT8   i1AdcSetPointAci;
-	INT8   i1AdcSetPointAAciBw20;
-	INT8   i1AdcSetPointAAciBw40;
-	INT8   i1AdcSetPointAAciBw80;
-	INT8   i1AdcSetPointWanted;
-	INT8   i1MaxRfGain;
-	INT8   i1RfdgcSetPointAci;
-	INT8   i1RfdgcSetPointWanted;
-	INT8   i1MaxTotalGain;
-	INT8   i1FarGainBoundLong;
-	INT8   i1FarGainBoundShort;
-	INT8   i1AdcSetPoint;
+struct GNU_PACKED _UNI_CMD_SWACI_LNA_CTRL_T {
+	union {
+		struct UNI_CMD_SWACI_SCENARIO_T scen;
+		struct UNI_CMD_SWACI_DUTY_TH_T duty_th;
+		struct UNI_CMD_SWACI_COND_D_TH_T d_th;
+		struct UNI_CMD_SWACI_COND_E_TH_T e_th;
+		struct UNI_CMD_SWACI_COND_F_TH_T f_th;
+		struct UNI_CMD_SWACI_COND_G_TH_T g_th;
+		struct UNI_CMD_SWACI_ENABLE_T en;
+		struct UNI_CMD_SWACI_INTERF_CNT_TH_T if_cnt;
+		struct UNI_CMD_SWACI_VALID_RCPI_TH_T v_rcpi_th;
+	} swaci;
 };
 
-struct GNU_PACKED UNI_CMD_SWACI_TABLE_PARAMS {
-	UINT16 u2Tag;
-	UINT16 u2Length;
-	UINT8  u1PhyBw;
-	INT8   i1LnaParam[5];
-	UINT8 au1Reserved[2];
-};
+typedef INT32 (*PFN_SWACI_LNA_CTRL_HANDLE)(struct _RTMP_ADAPTER *pAd,
+													struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+													VOID *pHandle);
+
 #endif
 /* ============== UNI_CMD_ID_SWACI_CTRL End ============== */
 
@@ -4678,6 +4836,8 @@ struct GNU_PACKED UNI_CMD_SET_SPECTRUM_PARAMTER_T {
 	UINT32 u4EmiEndAddress;
 	UINT32 u4EmiMsbAddress;
 	UINT32 u4CapSource;
+	UINT32 u4WifiPath;
+	UINT32 u4FixRxGain;
 	UINT32 u4Reserved[2];
 };
 
@@ -4775,6 +4935,7 @@ enum GNU_PACKED UNI_CMD_ID_RA_TAG {
 	UNI_CMD_RA_SET_FIXED_RATE = 0x0F,
 	UNI_CMD_RA_SET_FIXED_RATE_UL_TRIG = 0x10,
 	UNI_CMD_RA_SET_AUTO_RATE = 0x11,
+	UNI_CMD_RA_GET_FIXED_RATE_PER_AC = 0x13,
 	UNI_CMD_RA_MAX_NUM
 };
 
@@ -5009,6 +5170,13 @@ struct GNU_PACKED _UNI_CMD_RA_SET_AUTO_RATE_T {
 	UINT8  aucReserve[2];
 };
 
+struct GNU_PACKED _UNI_CMD_RA_GET_FIXED_RATE_PER_AC_T {
+	UINT16 u2Tag;
+	UINT16 u2Length;
+
+	/* tag specific part */
+	UINT16 u2WlanIdxPerAcFixedRateList[8];
+};
 typedef INT32 (*PFN_RA_HANDLE)(struct _RTMP_ADAPTER *pAd, IN RTMP_STRING * arg, VOID *pHandle);
 
 /* ============== UNI_CMD_ID_RA End ============== */
@@ -5036,18 +5204,9 @@ struct _UNI_CMD_IDC_GET_INFO_T {
 	UINT16 u2Length;
 };
 
-struct _UNI_CMD_IDC_SET_PWR_BACKOFF_T {
-	UINT16 u2Tag;
-	UINT16 u2Length;
-	UINT16 u2MaxTxPwrLimit;
-	UINT8 ucBandIdx;
-	UINT8 ucReserved;
-};
-
 INT32 UniCmdQuerySafeChannel(struct _RTMP_ADAPTER *pAd);
 INT32 UniCmdQueryIdcInfo(struct _RTMP_ADAPTER *pAd);
 INT32 UniCmdUpdateIdcState(struct _RTMP_ADAPTER *pAd);
-INT32 UniCmdSetIdcPwrBackoff(struct _RTMP_ADAPTER *pAd, UINT16 maxTxPwrLimit);
 
 /* ============== UNI_CMD_ID_IDC End ============== */
 #endif
@@ -5089,6 +5248,7 @@ enum UNI_CMD_MURU_TAG_T {
 
 	UNI_CMD_MURU_SET_BSRP_PER_TXOP = 0x6C,
 	UNI_CMD_MURU_SET_BF_IN_AC01 = 0x6D,
+	UNI_CMD_MURU_SET_LOW_PWR = 0x6E,
 
 	/* PQS feature */
 	UNI_CMD_PQS_SET_MANUAL_SCS_CMD = 0x70,
@@ -5611,6 +5771,20 @@ struct GNU_PACKED UNI_CMD_MURU_SET_BF_IN_AC01_T
 	UINT_8 u1Enable;
 	UINT_8 u1Rsv[3];
 };
+
+struct GNU_PACKED UNI_CMD_MURU_SET_LOW_PWR_T
+{
+	/* DW_0 */
+	UINT_16 u2Tag;
+	UINT_16 u2Length;
+	/* DW_1*/
+	UINT_32 u4BandIdx;
+	/* DW_2*/
+	UINT_32 u4CmdId;
+	/* DW_3*/
+	UINT_32 u4CmdValue;
+};
+
 
 struct GNU_PACKED UNI_CMD_MURU_SET_UL_TX_TRIG_T {
 	/* DW_0 */
@@ -6632,8 +6806,6 @@ struct GNU_PACKED UNI_CMD_BF_SND_CMD {
 	UINT8 fgDirectFBK;
 	INT8	i1Thr1;
 	INT8	i1Thr2;
-	BOOLEAN fgSwSolOn;
-	UINT8 au1Reserved[3];
 };
 
 struct GNU_PACKED UNI_CMD_TXBF_FBRPT_DBG_INFO {
@@ -7040,10 +7212,14 @@ struct _UNI_CMD_TESTMODE_CTRL_T {
 
 enum _UNI_CMD_TESTMODE_CTRL_TAG_T {
 	UNI_CMD_RF_TEST_CTRL = 0,
+	UNI_CMD_RF_TEST_LISTMODE = 0x1,
+	UNI_CMD_RF_TEST_XO_CAL = 0x2,
 	UNI_CMD_RF_TEST_NUM
 };
 
 #define UNI_CMD_RF_TEST_CTRL_FEATURE (1 << UNI_CMD_RF_TEST_CTRL)
+#define UNI_CMD_RF_TEST_LISTMODE_FEATURE (1 << UNI_CMD_RF_TEST_LISTMODE)
+
 
 struct _UNI_RSP_T {
 	uint16_t u2RspSize;
@@ -7065,11 +7241,24 @@ struct GNU_PACKED _UNI_CMD_TEST_CTRL_T {
 	} u;
 };
 
+#define TESTMODE_LISTMODE_DATA_LEN	780
+
+/* Set testmode listmode cmd struct (Tag 0x01) */
+struct _UNI_CMD_TESTMODE_LISTMODE_T {
+	UINT_16 u2Tag;
+	UINT_16 u2Length;
+	UINT_8 aucListModeData[TESTMODE_LISTMODE_DATA_LEN];
+};
+
+
 typedef INT32 (*PFN_TESTMODE_RF_CTRL_HANDLE)(struct _RTMP_ADAPTER *pAd,
 	struct _UNI_CMD_TEST_CTRL_T *p_TestRxCtrl,
 	VOID *pHandle);
 
 void UniEventTestEngineHandleEvent(struct cmd_msg *msg, char *payload, uint16_t payload_len);
+
+void UniEventListModelHandleEvent(struct cmd_msg *msg, char *payload, uint16_t payload_len);
+
 
 /* ============== UNI_CMD_ID_TESTMODE_CTRL End ============== */
 
@@ -7090,7 +7279,7 @@ struct GNU_PACKED _UNI_CALRES_CMD_HANDLE_TAG_T {
 	UINT_16 u2Length;        //Length
 	UINT_32 u4CalId;         //Value, New Add
 	INT_8   i8CalTemp;       // cPreCalTemp
-	UINT_8  u1ChBand;        //u1Band
+	UINT_8  u1BandIdx;       //u1BandIdx
 	UINT_8  u1Reserved[2];   //For 4 bytes alignment
 	UINT_32 ucCalResOffset;  // ucIndex
 	UINT_32 u4CalResLen;     // u4Length
@@ -8360,6 +8549,8 @@ enum _UNI_CMD_ALL_STA_INFO_TAG_T {
 	UNI_CMD_ALL_STA_DATA_TX_RETRY_COUNT = 4,
 	UNI_CMD_ALL_STA_GI_MODE = 5,
 	UNI_CMD_ALL_STA_TRX_MSDU_COUNT = 6,
+	UNI_CMD_ALL_STA_RX_MPDU_COUNT = 8,
+	UNI_CMD_ALL_STA_TX_STAT_MODE = 10,
 	UNI_CMD_ALL_STA_MAX_NUM
 };
 /* ============== UNI_CMD_ID_ALL_STA_INFO End ============== */
@@ -8397,7 +8588,6 @@ enum _UNI_CMD_IDC_TAG_T {
 	UNI_CMD_IDC_UPDATE_3WIRE_GROUP = 3,
 	UNI_CMD_IDC_UPDATE_STATE = 4,
 	UNI_CMD_IDC_GET_INFO = 5,
-	UNI_CMD_IDC_SET_PWR_BACKOFF = 6,
 	UNI_CMD_IDC_MAX_NUM
 };
 /* UNI_CMD_ID_IDC End */
@@ -8465,6 +8655,7 @@ struct GNU_PACKED UNI_CMD_SANDBOX {
 
 enum UNI_CMD_SANDBOX_TAG {
 	UNI_CMD_RA_SANDBOX_CTRL = 0x00,
+	UNI_CMD_SANDBOX_OPT = 0x01,
 	UNI_CMD_SANDBOX_CMD_MAX_NUM
 };
 
@@ -8480,6 +8671,13 @@ struct GNU_PACKED UNI_CMD_RA_SANDBOX {
 	INT_8   i1Cn1;
 	INT_8   i1Cn2;
 	UINT_8  u1Reserved;
+};
+
+struct UNI_CMD_SANDBOX_OPTION {
+	UINT_16 u2Tag;
+	UINT_16 u2Length;
+	UINT_32 u4OptionType;
+	UINT_32 u4Value;
 };
 
 typedef INT32 (*PFN_SANDBOX_HANDLE)(struct _RTMP_ADAPTER *pAd, IN RTMP_STRING * arg, VOID *pHandle);
@@ -8549,106 +8747,124 @@ struct GNU_PACKED UNI_CMD_3WIRE_EXT_EN_T {
 #endif
 /* ============== UNI_CMD_ID_3WIRE_EXT End ============== */
 
-/* ============== UNI_CMD_ID_SDO Begin ============== */
-/*  UNI_CMD_ID_SDO (0x88) */
-struct GNU_PACKED _UNI_CMD_SDO_T
-{
-	/* fix field */
-	UINT_8 au1Reserved[4];
+#ifdef FIPS_140_3_SUPPORT
+/* ============== UNI_CMD_ID_FIPS Begin ============== */
+enum  UNI_CMD_ID_FIPS_TAG {
+	UNI_CMD_FIPS_TC = 0x00,
+	UNI_CMD_FIPS_GET_STATUS,
+	UNI_CMD_FIPS_GET_RESULT
+};
 
+struct GNU_PACKED UNI_CMD_FIPS_CONTROL {
+	UINT8 ucReserved[4]; /* fixed field */
+	UINT8 ucTlvBuffer[0]; /* tlv */
+};
+
+struct GNU_PACKED UNI_CMD_FIPS_TC_T {
+	UINT_16	u2Tag;
+	UINT_16	u2Length;
+	UINT_8	ucFragNum; /* Sequence number of the current TC bin frag. */
+	UINT_8	ucFragTotal; /* Total number of the TC bin frag. */
+	UINT_16	u2TCTotalLen; /* Total len of the TC bin payload. */
+	UINT_16	u2TCBufferLen; /* Len of the current TC bin payload in this frag. */
+	UINT_8	aucReserved[2];
+	UINT_8	aucTCBuffer[0]; /* TC bin payload content of the current frag. */
+};
+
+struct GNU_PACKED UNI_CMD_FIPS_GET_STATUS_T {
+	UINT_16	u2Tag;
+	UINT_16	u2Length;
+};
+
+struct GNU_PACKED UNI_CMD_FIPS_GET_RESULT_T {
+	UINT_16	u2Tag;
+	UINT_16	u2Length;
+	UINT_8	ucFragNum;
+	UINT_8	aucReserved[3];
+};
+
+/* ============== UNI_CMD_ID_FIPS End ============== */
+#endif /* FIPS_140_3_SUPPORT */
+
+/* ============== UNI_CMD_ID_TDMA_UPDATE Begin ============== */
+/* ============== UNI_CMD_ID_TDMA_UPDATE End ============== */
+
+/* LP_SUPPORT */
+/* ============== UNI_CMD_ID_TPT Begin ============== */
+enum _TPT_CTRL_OPTION {
+	TPT_CTRL_OPTION_TOP_ENB = 0,
+	TPT_CTRL_OPTION_POWER_BOOST_ENB = 1,
+	TPT_CTRL_OPTION_TPT_MAX_TXPOWER_LIMIT_ENB = 2,
+	TPT_CTRL_OPTION_NUM
+};
+
+struct GNU_PACKED _UNI_CMD_TPT_T {
+	/* fixed field */
+	UINT_8 aucReserved[4];
 	/* tlv */
-	UINT_8 aucTlvBuffer[0];/**< the TLVs included in this field:
+	UINT_8 aucTlvBuffer[0];
+	/**< the TLVs included in this field:
 	*
-	*   TAG                             | ID  | structure
-	*   --------------------------------|-----|--------------
-	*   UNI_CMD_SDO_SET_OP        | 0x1 | UNI_CMD_SDO_SET_OP_T
-	*   UNI_CMD_SDO_QUERY_OP      | 0x2 | UNI_CMD_SDO_QUERY_OP_T
-	*   UNI_CMD_SDO_AUTO_BA       | 0x3 | UNI_CMD_SDO_AUTO_BA_T
+	*   TAG                                 | ID   | structure
+	*   -------------------------           | --   | -------------
+	*   UNI_CMD_TPT_OPTION_CTRL            | 0x0  | UNI_CMD_TPT_OPTION_CTRL_T
+	*   UNI_CMD_TPT_GET_INFO               | 0x1  | UNI_CMD_TPT_GET_INFO_CTRL_T
 	*/
 };
-
 /** @} */
 
-/* thermal command TLV List */
-enum _UNI_CMD_SDO_TAG_T {
-	UNI_CMD_SDO_SET_OP = 1,
-	UNI_CMD_SDO_QUERY_OP = 2,
-	UNI_CMD_SDO_AUTO_BA = 3,
-	UNI_CMD_SDO_NUM
+/* TPT Tag */
+enum _UNI_CMD_ID_TPT_TAG_T {
+	UNI_CMD_TPT_OPTION_CTRL = 0x00,
+	UNI_CMD_TPT_GET_INFO = 0x01,
+	UNI_CMD_TPT_MAX_NUM
 };
 
-/** @addtogroup UNI_CMD_ID_SDO
- * @{
+/** @addtogroup UNI_CMD_ID_TPT
+ *  @{
  */
-/**
- * This structure is used for UNI_CMD_SDO_SET_OP (0x1) of UNI_CMD_ID_SDO command (0x88)
- * to set SDO function mode
+/** This structure is used for UNI_CMD_TPT_OPTION_CTRL tag(0x0) of UNI_CMD_ID_TPT command (0x8B)
+ * to set option ctrl
+ * @version Supported from ver:1.0.0.0
  *
- * @param[in] u2Tag                   should be 0x1
- * @param[in] u2Length                the length of this TLV, should be sizeof(UNI_CMD_SDO_SET_OP_T)
- * @param[in] u4SdoSetArg0            Set parameter 0
- * @param[in] u4SdoSetArg1            Set parameter 1
- * @param[in] u4SdoSetArg2            Set parameter 2
+ * @param[in] u2Tag        should be 0x00
+ * @param[in] u2Length     the length of this TLV, should be sizeof(UNI_CMD_TPT_OPTION_CTRL_T)
+ * @param[in] u1OptionType
+ * @param[in] u1Value
+ * @param[in] u1Reserved[2]
  */
-/* sdo set operation (Tag1) */
-struct GNU_PACKED _UNI_CMD_SDO_SET_OP_T
-{
-	UINT_16   u2Tag;
-	UINT_16   u2Length;
-	UINT_32   u4SdoSetArg0;
-	UINT_32   u4SdoSetArg1;
-	UINT_32   u4SdoSetArg2;
+struct GNU_PACKED _UNI_CMD_TPT_OPTION_CTRL_T {
+	UINT_16 u2Tag;
+	UINT_16 u2Length;
+	/* tag specific part */
+	UINT_8 u1OptionType;
+	UINT_8 u1Value;
+	UINT_8 u1Reserved[2];
 };
 
-/** @addtogroup UNI_CMD_ID_SDO
- * @{
- */
-/**
- * This structure is used for UNI_CMD_SDO_QUERY_OP (0x2) of UNI_CMD_ID_SDO command (0x88)
- * to set SDO function mode
- *
- * @param[in] u2Tag                   should be 0x2
- * @param[in] u2Length                the length of this TLV
- * @param[in] u4SdoQueryOptionArg0    Query parameter 0
- * @param[in] u4SdoQueryOptionArg1    Query parameter 1
- * @param[in] u4SdoQueryOptionArg2    Query parameter 2
- * @param[in] ucTid                   the Tid
- */
-/* sdo set operation (Tag2) */
-struct GNU_PACKED _UNI_CMD_SDO_QUERY_OP_T
-{
-	UINT_16   u2Tag;
-	UINT_16   u2Length;
-	UINT_32   u4SdoQueryOptionArg0;
-	UINT_32   u4SdoQueryOptionArg1;
-	UINT_32   u4SdoQueryOptionArg2;
-	UINT_32   u4SdoQueryList[0];
-};
 
-/** @addtogroup UNI_CMD_ID_SDO
- * @{
- */
-/**
- * This structure is used for UNI_CMD_SDO_AUTO_BA (0x3) of UNI_CMD_ID_SDO command (0x88)
- * to set SDO function mode
+ /* This structure is used for UNI_CMD_TPT_GET_INFO tag(0x1) of UNI_CMD_ID_TPT command (0x8B)
+ * to set option ctrl
+ * @version Supported from ver:1.0.0.0
  *
- * @param[in] u2Tag                   should be 0x3
- * @param[in] u2Length                the length of this TLV, should be sizeof(UNI_CMD_SDO_AUTO_BA_T)
- * @param[in] ucAutoBaEnable          enable AutoBa
- * @param[in] ucTarget                Auto Ba target
- * @param[in] u4Timeout               timeout value(unit ms)
+ * @param[in] u2Tag        should be 0x01
+ * @param[in] u2Length     the length of this TLV, should be sizeof(UNI_CMD_TPT_GET_INFO_CTRL_T)
+ * @param[in] u1OptionType
+ * @param[in] u1Value
+ * @param[in] u1Reserved[2]
  */
-/* sdo auto ba (Tag3) */
-struct GNU_PACKED _UNI_CMD_SDO_AUTO_BA_T
+struct GNU_PACKED _UNI_CMD_TPT_GET_INFO_CTRL_T
 {
-    UINT_16   u2Tag;
-    UINT_16   u2Length;
-    UINT_8    ucAutoBaEnable;   // 0: No reload, 1: do reload
-    UINT_8    ucTarget;
-    UINT_8    aucReserve[2];
-    UINT_32   u4Timeout;    /* timeout value, unit ms. */
+    UINT_16 u2Tag;
+    UINT_16 u2Length;
+
+    /* tag specific part */
+    UINT_8 u1OptionType;
+    UINT_8 u1Value;
+    UINT_8 u1Reserved[2];
 };
-/* ============== UNI_CMD_ID_SDO End ============== */
+/* ============== UNI_CMD_ID_TPT End ============== */
+/* LP_SUPPORT */
 
 BOOLEAN UniCmdCheckInitReady(struct _RTMP_ADAPTER *pAd);
 
@@ -8689,6 +8905,10 @@ INT32 UniCmdMldReconfigTmr(struct _RTMP_ADAPTER *pAd, struct RECONFIG_SET_TMR_CT
 INT32 UniCmdMldReconfigRmLinkReq(
 	struct _RTMP_ADAPTER *pAd,
 	struct RECONFIG_RM_LINK_REQ_CTRL_T *req);
+INT32 UniCmdPeerMldInfoSet(
+	struct _RTMP_ADAPTER *pAd,
+	struct CMD_PEER_MLD_INFO_CTRL_T *ctrl
+);
 #endif
 
 INT32 UniCmdStaRecUpdateMuruInfo(struct _RTMP_ADAPTER *pAd, STA_REC_CFG_T *pStaRecCfg,
@@ -8716,6 +8936,10 @@ INT32 UniCmdStaRecPsmUpdate(struct _RTMP_ADAPTER *pAd, UINT16 Wcid, UINT8 Psm);
 
 INT32 UniCmdSetRecSecPnInfo(RTMP_ADAPTER *pAd, UINT16 u2WlanIdx, UINT8 ucOperation,
 					  VOID *pBuffer, UINT32 u4BufferLen, UINT32 tsc_cnt);
+INT32 UniCmdSetRecSetAckEn(
+	struct _RTMP_ADAPTER *pAd,
+	STA_REC_CFG_T *pStaRecCfg,
+	BOOL AckEn);
 #ifdef DOT11_EHT_BE
 INT32 UniCmdStaRecEmlOp(
 	struct _RTMP_ADAPTER *pAd,
@@ -8765,6 +8989,8 @@ INT32 UniCmdSetRxAckToHost(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BOO
 INT32 UniCmdSetBarRetry(struct _RTMP_ADAPTER *pAd, BOOLEAN enable);
 
 INT32 UniCmdGetStaPause(struct _RTMP_ADAPTER *pAd, UINT8 u1BandIdx);
+INT32 UniCmdSetApSnifferMode(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 ucNoRxDropEnable,
+	UINT8 ucRxRxvEnable, UINT8 ucDeAmsduEnable);
 
 INT32 UniCmdWsysConfig(struct _RTMP_ADAPTER *pAd, struct UNI_CMD_WSYS_CFG_PARAM_T *pParamCtrl);
 
@@ -8812,6 +9038,17 @@ INT32 MtUniCmdFwBasicConfig(struct _RTMP_ADAPTER *pAd);
 
 INT32 MtUniCmdFwTimeSync(struct _RTMP_ADAPTER *pAd, UINT32 second, UINT32 usecond);
 
+INT32 MTUniCmdFlushPsStaPle(struct _RTMP_ADAPTER *pAd, UINT16 u2PktThres, UINT8 ucBandMap);
+
+INT32 MTUniCmdFlushPsStaPleNum(struct _RTMP_ADAPTER *pAd, UINT16 u2PktThres, UINT8 ucBandMap);
+
+INT32 UniCmdGetStaInPsCnt(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 ucBnadIdx,
+	UINT16 *pu2PsStaCnt);
+INT32 UniCmdZcrAckCtlEn(
+	struct _RTMP_ADAPTER *pAd,
+	BOOLEAN fgAckCtrlEn);
 INT32 MtUniCmdFwMbssBcnDup(struct _RTMP_ADAPTER *pAd, BOOLEAN bWMDup);
 
 #ifdef AIR_MONITOR
@@ -8848,7 +9085,7 @@ INT32 UniCmdRddCtrl(
 	UCHAR ucDfsCtrl,
 	UCHAR ucRddIdex,
 	UCHAR ucRddRxSel,
-	UCHAR ucSetVal);
+	UINT8 u1SetVal);
 
 INT32 UniCmdSetRddIpiHist(
 	struct _RTMP_ADAPTER *pAd,
@@ -8908,11 +9145,11 @@ INT32 UniCmdZeroLossEnable(
 INT32 UniCmdMacTxEnable(
 	struct _RTMP_ADAPTER *pAd,
 	BOOLEAN enable, UCHAR BandIdx);
+#endif
 
 INT32 UniCmdWcidSkipTx(
 	IN struct _RTMP_ADAPTER *pAd,
 	UINT_16 WlanIdx, UINT_8	Operation, BOOLEAN WtblSkipTXEnable, UINT32 *prSkipTxResult);
-#endif
 
 INT32 UniCmdGetTsfTime(
 	struct _RTMP_ADAPTER *pAd,
@@ -9071,6 +9308,10 @@ INT32 UniCmdRAFixedRateUlProc(
 	IN RTMP_STRING * arg);
 
 INT32 UniCmdRAAutoRateProc(
+	struct _RTMP_ADAPTER *pAd,
+	IN RTMP_STRING * arg);
+
+INT32 UniCmdRAGetFixedRatePerAcProc(
 	struct _RTMP_ADAPTER *pAd,
 	IN RTMP_STRING * arg);
 
@@ -9386,63 +9627,15 @@ INT32 UniCmdTestmodeRxStat(
 	uint8_t band_idx);
 
 #ifdef SWACI_MECHANISM
-INT32 UniCmdSetSwlnaTestMode(
-	struct _RTMP_ADAPTER *pAd,
-	UINT32 u4TestMode
-);
-
-INT32 UniCmdSwlnaTimerCtrl(
-	struct _RTMP_ADAPTER *pAd,
-	UINT8 u1BandIdx,
-	UINT8 u1Enable
-);
-
 INT32 UniCmdSwlnaEnable(
 	struct _RTMP_ADAPTER *pAd,
 	UINT8 u1Enable
 );
 
-INT32 UniCmdSetSwlnaThresh(
+INT32 UniCmdSwAciLnaCtrl(
 	struct _RTMP_ADAPTER *pAd,
-	UINT32 u4Threshold
-);
-
-INT32 UniCmdSetSwlnaCondition(
-	struct _RTMP_ADAPTER *pAd,
-	UINT8 u1Swcr0,
-	UINT8 u1Swcr1,
-	UINT8 u1Swcr2,
-	INT8 i1Swcr4
-);
-
-INT32 UniCmdSetSwlnaDenseParam(
-	struct _RTMP_ADAPTER *pAd,
-	INT8 i1MaxRcpi,
-	INT8 i1MinSubRssi,
-	UINT8 u1ReadCount,
-	UINT8 u1MinDenseCount,
-	UINT8 u1MaxDenseCount,
-	UINT8 u1DenseCRValue
-);
-
-INT32 UniCmdSetSwlnaTable(
-	struct _RTMP_ADAPTER *pAd,
-	UINT8 u1PhyBw,
-	INT8 i4LnaIdx0,
-	INT8 i4LnaIdx1,
-	INT8 i4LnaIdx2,
-	INT8 i4LnaIdx3,
-	INT8 i4LnaIdx4
-);
-
-INT32 UniCmdSetSwaciGain(
-	struct _RTMP_ADAPTER *pAd,
-	UINT8 *pData
-);
-
-INT32 UniCmdSetTestModeRcpi(
-	struct _RTMP_ADAPTER *pAd,
-	UINT8 *pData
+	struct _UNI_CMD_SWACI_LNA_CTRL_T *pParam,
+	UINT8 SwAciFeature
 );
 #endif
 
@@ -9882,11 +10075,9 @@ INT32 UniCmdTestmodeCtrl(struct _RTMP_ADAPTER *pAd,
 	uint64_t u8TestCtrlFeature,
 	struct _UNI_RSP_T *pucTestmodeCtrlRsp);
 
-#if defined(PRE_CAL_MT7915_SUPPORT) || \
-	defined(PRE_CAL_MT7986_SUPPORT) || defined(PRE_CAL_MT7916_SUPPORT) || \
-	defined(PRE_CAL_MT7981_SUPPORT) || defined(PRE_CAL_BELLWETHER_SUPPORT) || \
+#if defined(PRE_CAL_TRX_SET2_SUPPORT) || defined(PRE_CAL_BELLWETHER_SUPPORT) || \
 	defined(PRE_CAL_MT7990_SUPPORT) || defined(PRE_CAL_MT7992_SUPPORT) || \
-	defined(PRE_CAL_MT7993_SUPPORT)
+	defined(PRE_CAL_MT7993_SUPPORT) || defined(PRE_CAL_BLACKHAWK_SUPPORT)
 INT32 UniCmdSetPreCalSetResult(
 	RTMP_ADAPTER *pAd,
 	UINT16 idx,
@@ -9895,12 +10086,7 @@ INT32 UniCmdSetPreCalSetResult(
 	UINT32 eeprom_ofst
 );
 #endif
-/* defined(PRE_CAL_MT7915_SUPPORT) ||
-*  defined(PRE_CAL_MT7986_SUPPORT) || defined(PRE_CAL_MT7916_SUPPORT) ||
-*  defined(PRE_CAL_MT7981_SUPPORT) || defined(PRE_CAL_BELLWETHER_SUPPORT) ||
-*  defined(PRE_CAL_MT7990_SUPPORT) || defined(PRE_CAL_MT7992_SUPPORT) ||
-*  defined(PRE_CAL_MT7993_SUPPORT)
-*/
+/* defined(PRE_CAL_TRX_SET2_SUPPORT) */
 
 #ifdef WIFI_UNIFIED_COMMAND
 INT32 UniCmdTrigAssert(
@@ -9916,28 +10102,6 @@ INT32 UniCmd3wireFunctionSet(
 );
 #endif
 
-INT32 uni_cmd_rro_rx_path(
-	struct _RTMP_ADAPTER *ad,
-	UINT8 rx_path_type);
-
-INT32 uni_cmd_release_rro_setbl(
-	struct _RTMP_ADAPTER *ad,
-	UINT16 seid);
-
-INT32 uni_cmd_rro_bypass_mode(
-	struct _RTMP_ADAPTER *ad,
-	UINT8 rro_bypass_type);
-INT32 uni_cmd_rro_tx_free_done_path(
-	struct _RTMP_ADAPTER *ad,
-	UINT8 tx_free_done_path);
-INT32 uni_cmd_rro_flush_timeout(
-	struct _RTMP_ADAPTER *ad,
-	UINT16 step_one_timeout,
-	UINT16 flush_all_timeout);
-INT32 uni_cmd_rro_rss_map(
-	struct _RTMP_ADAPTER *ad,
-	UINT32 rss_map0,
-	UINT32 rss_map1);
 INT32 uni_cmd_set_nic_cap_query(
 	struct _RTMP_ADAPTER *ad);
 INT32 uni_cmd_chip_config_dup_wtbl_range(
@@ -9995,7 +10159,8 @@ INT32 UniCmdPreCfgSetCmdByRaw(
 NDIS_STATUS UniCmdMloConfigOperation(struct _RTMP_ADAPTER *pAd, UINT8 ucStrBitmap);
 #endif /* DOT11_EHT_BE */
 NDIS_STATUS UniCmdMloOptionCtrl(PRTMP_ADAPTER pAd, struct UNI_CMD_MLO_OPTION_CTRL_T *prMloOptionCtrl);
-INT32 UniCmdRASandBoxCtrlProc(struct _RTMP_ADAPTER *pAd, RTMP_STRING * arg);
+INT32 UniCmdRASandBoxCtrlProc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT32 UniCmdRASandBoxOptionProc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT32 UniCmdSandBoxCtrl(
 	struct _RTMP_ADAPTER *pAd,
 	IN RTMP_STRING * arg,
@@ -10003,13 +10168,28 @@ INT32 UniCmdSandBoxCtrl(
 #ifdef FTM_SUPPORT
 INT32 UniCmdFTM(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 u4Action, UINT32 u4SetValue, UINT8 ucDbdcIdx, PFTM_PEER_ENTRY pEntry);
 #endif /* FTM_SUPPORT */
-INT32 UniCmdGetSdo(IN struct _RTMP_ADAPTER *pAd, IN UINT32 arg0, IN UINT32 arg1, IN UINT32 arg2, struct _CR4_QUERY_STRUC *cr4_query_list);
-INT32 UniCmdSetSdo(IN struct _RTMP_ADAPTER *pAd, IN UINT32 arg0, IN UINT32 arg1, IN UINT32 arg2, IN UINT32 u4ExtSize, IN PUINT8 pExtData);
-INT32 UniCmdSetSdoAutoBA(
-	IN struct _RTMP_ADAPTER *pAd,
-	IN BOOLEAN Enable,
-	IN UINT32 Timeout);
-#endif /* WIFI_UNIFIED_COMMAND */
 INT32 UniCmdSetLpi(struct _RTMP_ADAPTER *pAd, UINT8 BandIdx, UINT8 ucLpiEnable, UINT8 ucPSDLimit);
 INT32 UniCmdStaRecWTBLHeaderTrans(struct _RTMP_ADAPTER *pAd, UINT32 wcid, UINT8 DIS_RHTR);
+#ifdef FIPS_140_3_SUPPORT
+INT32 UniCmdFipsSetTcBin(struct _RTMP_ADAPTER *pAd, UINT8 frag_num);
+INT32 UniCmdFipsGetTcTrStatus(struct _RTMP_ADAPTER *pAd);
+INT32 UniCmdFipsGetTr(struct _RTMP_ADAPTER *pAd, UINT8 frag_num);
+#endif /* FIPS_140_3_SUPPORT */
+
+#ifdef LP_SUPPORT
+INT32 UniCmdTptOption(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 u1OptionType,
+	UINT8 u1Value);
+
+
+INT32 UniCmdLPOption(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 ucSelect,
+	UINT8 u1Value,
+	UINT8 u2Value,
+	UINT8 u3Value);
+#endif /* LP_SUPPORT */
+
+#endif /* WIFI_UNIFIED_COMMAND */
 #endif /* _CMM_FW_UNI_CMD_H */

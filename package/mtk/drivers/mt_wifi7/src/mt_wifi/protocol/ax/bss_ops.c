@@ -39,6 +39,7 @@ UCHAR MARVELL_OUI[]     = {0x00, 0x50, 0x43};
 UCHAR METALINK_OUI[]    = {0x00, 0x09, 0x86};
 UCHAR WPS_OUI[]         = {0x00, 0x50, 0xf2, 0x04};
 UCHAR MTK_OUI[]         = VENDOR_OUI_MTK;
+UCHAR APPLE_OUI[]       = {0x00, 0x17, 0xf2};
 
 #ifdef IGMP_TVM_SUPPORT
 UCHAR IGMP_TVM_OUI[] = {0x00, 0x0D, 0x02, 0x03};
@@ -461,12 +462,14 @@ VOID BssCipherParse(BSS_ENTRY *pBss)
 					pBss->sae_conn_type = SAE_CONNECTION_TYPE_H2E;
 			}
 #endif
-			pBss->rsnxe_len = pEid->Len + 2;
+			if ((pEid->Len + 2) > MAX_LEN_OF_RSNXEIE)
+				pBss->rsnxe_len = MAX_LEN_OF_RSNXEIE;
+			else
+				pBss->rsnxe_len = pEid->Len + 2;
 
-			if (pBss->rsnxe_len > ARRAY_SIZE(pBss->rsnxe_content))
-				pBss->rsnxe_len = ARRAY_SIZE(pBss->rsnxe_content);
-
+#ifndef APCLI_CFG80211_SUPPORT
 			NdisMoveMemory(pBss->rsnxe_content, (UCHAR *)pEid, pBss->rsnxe_len);
+#endif
 			break;
 
 		default:
@@ -646,13 +649,16 @@ VOID BssTableDeleteEntry(BSS_TABLE *Tab, UCHAR *pBssid, UCHAR Channel)
 	for (i = 0; i < Tab->BssNr && Tab->BssNr <= MAX_LEN_OF_BSS_TABLE; i++) {
 		if ((Tab->BssEntry[i].Channel == Channel) &&
 			(MAC_ADDR_EQUAL(Tab->BssEntry[i].Bssid, pBssid))) {
+#ifndef APCLI_CFG80211_SUPPORT
 			UCHAR *pOldAddr = NULL;
-
+#endif
 			for (j = i; j < Tab->BssNr - 1; j++) {
+#ifndef APCLI_CFG80211_SUPPORT
 				pOldAddr = Tab->BssEntry[j].pVarIeFromProbRsp;
+#endif
 				/* delete this entry and use the behind entry replace this entry*/
 				BssEntryCopy(Tab, &(Tab->BssEntry[j]), &(Tab->BssEntry[j + 1]));
-
+#ifndef APCLI_CFG80211_SUPPORT
 				if (pOldAddr) {
 					RTMPZeroMemory(pOldAddr, MAX_VIE_LEN);
 
@@ -664,6 +670,7 @@ VOID BssTableDeleteEntry(BSS_TABLE *Tab, UCHAR *pBssid, UCHAR Channel)
 								   Tab->BssEntry[j + 1].VarIeFromProbeRspLen);
 					Tab->BssEntry[j].pVarIeFromProbRsp = pOldAddr;
 				}
+#endif
 			}
 			/*clear the last one entry*/
 			BssEntryReset(Tab, &Tab->BssEntry[Tab->BssNr - 1]);
@@ -1428,8 +1435,10 @@ VOID BssEntryReset(
 	IN OUT struct _BSS_ENTRY *pBss)
 {
 	if (pBss) {
+#ifndef APCLI_CFG80211_SUPPORT
 		UCHAR *pOldAddr = pBss->pVarIeFromProbRsp;
 		USHORT VarIeFromProbeRspLen = pBss->VarIeFromProbeRspLen;
+#endif
 
 #ifdef CUSTOMER_VENDOR_IE_SUPPORT
 		if (Tab)
@@ -1449,10 +1458,12 @@ VOID BssEntryReset(
 		/* initial the rssi as a minimum value */
 		pBss->Rssi = -127;
 
+#ifndef APCLI_CFG80211_SUPPORT
 		if (pOldAddr && VarIeFromProbeRspLen < MAX_VIE_LEN) {
 			RTMPZeroMemory(pOldAddr, VarIeFromProbeRspLen);
 			pBss->pVarIeFromProbRsp = pOldAddr;
 		}
+#endif
 	}
 }
 
@@ -1823,13 +1834,18 @@ VOID bss_table_maintenance(
 			bDelEntry = FALSE;
 
 		if (bDelEntry) {
+#ifndef APCLI_CFG80211_SUPPORT
 			UCHAR *pOldAddr = NULL;
+#endif
 
 			for (j = i; j < total_bssNr - 1; j++) {
+#ifndef APCLI_CFG80211_SUPPORT
 				pOldAddr = Tab->BssEntry[j].pVarIeFromProbRsp;
+#endif
 				/* delete this entry and use the behind entry replace this entry*/
 				BssEntryCopy(Tab, &(Tab->BssEntry[j]), &(Tab->BssEntry[j + 1]));
 
+#ifndef APCLI_CFG80211_SUPPORT
 				if (pOldAddr) {
 					RTMPZeroMemory(pOldAddr, MAX_VIE_LEN);
 					if (Tab->BssEntry[j + 1].VarIeFromProbeRspLen > MAX_VIE_LEN)
@@ -1840,6 +1856,7 @@ VOID bss_table_maintenance(
 								   Tab->BssEntry[j + 1].VarIeFromProbeRspLen);
 					Tab->BssEntry[j].pVarIeFromProbRsp = pOldAddr;
 				}
+#endif
 			}
 
 			/*clear the last one entry*/

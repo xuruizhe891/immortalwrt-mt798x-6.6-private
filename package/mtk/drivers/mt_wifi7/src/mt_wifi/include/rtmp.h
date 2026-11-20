@@ -28,6 +28,7 @@
 #define __RTMP_H__
 #include "common/link_list.h"
 #include "common/module.h"
+#include "rtmp_type.h"
 #include "spectrum_def.h"
 
 #include "rtmp_dot11.h"
@@ -75,6 +76,10 @@
 #include "ftm/ftm_cmm.h"
 #endif /* FTM_SUPPORT */
 
+#ifdef LP_SUPPORT
+#include "lp/lp_cmm.h"
+#endif /* LP_SUPPORT */
+
 #ifdef RT_CFG80211_SUPPORT
 #include "cfg80211/cfg80211.h"
 #include "cfg80211/cfg80211_cmm.h"
@@ -101,6 +106,10 @@
 #include "twt/twt_core.h"
 #endif /* WIFI_TWT_SUPPORT */
 #endif /* DOT11_HE_AX */
+#ifdef DOT11_EHT_BE
+#include "mld_link_mgr.h"
+#endif /* DOT11_EHT_BE */
+
 #include "tr.h"
 #include "ht.h"
 #include "vht.h"
@@ -127,6 +136,8 @@
 #include <linux/socket.h>
 #endif
 
+
+
 struct _RTMP_RA_LEGACY_TB;
 
 typedef struct _RTMP_ADAPTER RTMP_ADAPTER;
@@ -144,6 +155,7 @@ typedef struct _STA_ADMIN_CONFIG *PSTA_ADMIN_CONFIG;
 typedef struct _PEER_PROBE_REQ_PARAM PEER_PROBE_REQ_PARAM;
 typedef struct _AUTO_CH_CTRL AUTO_CH_CTRL;
 typedef struct _AUTO_CH_CTRL *PAUTO_CH_CTRL;
+
 
 #include "mac.h"
 
@@ -189,10 +201,6 @@ typedef struct _AUTO_CH_CTRL *PAUTO_CH_CTRL;
 #ifdef OCE_SUPPORT
 #include "oce.h"
 #endif /* OCE_SUPPORT */
-
-#ifdef SNIFFER_SUPPORT
-#include "sniffer/sniffer.h"
-#endif
 
 #ifdef CONFIG_MAP_SUPPORT
 #include "map.h"
@@ -282,14 +290,6 @@ typedef struct _AUTO_CH_CTRL *PAUTO_CH_CTRL;
 #define KMAG  "\x1B[35m"
 #define KCYN  "\x1B[36m"
 #define KWHT  "\x1B[37m"
-
-
-/*Macro used in CTS/ACK timeout*/
-#ifdef ACK_CTS_TIMEOUT_SUPPORT
-#define MAX_ACK_TIMEOUT 0xFFFF
-/*speed =  299792458 m/s, converted in 300m/us*/
-#define LIGHT_SPEED  300
-#endif /*ACK_CTS_TIMEOUT_SUPPORT*/
 
 #ifndef MAX_BBP_ID
 #define MAX_BBP_ID	136
@@ -512,9 +512,7 @@ NDIS_STATUS update_sta_hostname (IN PRTMP_ADAPTER	pAd,IN PNDIS_PACKET  pPkt);
 /*+++Used for merge MiniportMMRequest() and MiniportDataMMRequest() into one function */
 #define MGMT_USE_QUEUE_FLAG	0x80
 #define MGMT_USE_PS_FLAG	0x40
-#ifdef FORCE_NULL_TX
-#define NULL_USE_ALTX_FLAG	0x20
-#endif
+#define FORCE_USE_ALTX_FLAG	0x20
 
 /*---Used for merge MiniportMMRequest() and MiniportDataMMRequest() into one function */
 /* The number of channels for per-channel Tx power offset */
@@ -651,12 +649,8 @@ extern UCHAR WME_INFO_ELEM[];
 extern UCHAR WME_PARM_ELEM[];
 extern UCHAR RALINK_OUI[];
 extern UCHAR MTK_OUI[];
+extern UCHAR APPLE_OUI[];
 extern UCHAR PowerConstraintIE[];
-
-#ifdef RANDOM_PKT_GEN
-extern INT32 RandomTxCtrl;
-extern UINT32 Qidmapping[16];
-#endif
 
 #ifdef CSO_TEST_SUPPORT
 extern INT32 CsCtrl;
@@ -735,9 +729,11 @@ enum VLAN_RX_TAG_MODE{
 struct _RX_BLK;
 struct raw_rssi_info;
 
+#ifdef UAPSD_SUPPORT
 typedef struct _UAPSD_INFO {
 	BOOLEAN bAPSDCapable;
 } UAPSD_INFO;
+#endif /* UAPSD_SUPPORT */
 
 #ifdef APCLI_SUPPORT
 #ifdef APCLI_AUTO_CONNECT_SUPPORT
@@ -1070,6 +1066,10 @@ typedef struct _MT_MIB_BUCKET_ONE_SEC {
 	UINT32 MyAjustTxAirTime;
 	UINT32 MyAjustRxAirTime;
 	UINT32 AjustObssAirTime;
+
+	UINT_32 TxDataAirtime;
+	UINT_32 RxDataAirtime;
+	UINT_32 ObssDataAirtime;
 } MT_MIB_BUCKET_ONE_SEC, *PMT_MIB_BUCKET_ONE_SEC;
 
 typedef struct _MT_MIB_COUNTER_STAT {
@@ -1091,7 +1091,13 @@ typedef struct _MT_MIB_COUNTER_STAT {
 #ifdef ZERO_PKT_LOSS_SUPPORT
 	UINT32 BACountAcc[CFG_WIFI_RAM_BAND_NUM];/* MIB.M0SDR31 */
 	UINT32 MyMac2PhyTxTimeAcc[CFG_WIFI_RAM_BAND_NUM];/* MIB.M0SDR35 */
+#ifndef OLD_CHBUSY_TIME
+	UINT32 CcaTimeAcc[CFG_WIFI_RAM_BAND_NUM];
+#endif /* OLD_CHBUSY_TIME */
 #endif
+	UINT_64 TxDataAirtime[CFG_WIFI_RAM_BAND_NUM];
+	UINT_64 RxDataAirtime[CFG_WIFI_RAM_BAND_NUM];
+	UINT_64 ObssDataAirtime[CFG_WIFI_RAM_BAND_NUM];
 } MT_MIB_COUNTER_STAT, *P_MT_MIB_COUNTER_STAT;
 
 typedef struct _MT_MIB_BUCKET_MS {
@@ -1118,6 +1124,10 @@ typedef struct _MT_MIB_BUCKET_MS {
 	UINT32 RO_BAND0_PHYCTRL_STS0_OFFSET;
 	UINT32 RO_BAND0_PHYCTRL_STS5_OFFSET;
 	UINT32 PHY_BAND0_PHYMUX_5_OFFSET;
+
+	UINT_32 TxDataAirtime[2];
+	UINT_32 RxDataAirtime[2];
+	UINT_32 ObssDataAirtime[2];
 } MT_MIB_BUCKET_MS, *PMT_MIB_BUCKET_MS;
 
 /*
@@ -1419,10 +1429,6 @@ typedef struct _COUNTER_802_11 {
 	LARGE_INTEGER TKIPCounterMeasuresInvokedCnt;
 	LARGE_INTEGER FourWayFailCount;
 #endif /* TXRX_STAT_SUPPORT*/
-#ifdef CCN67_BS_SUPPORT
-	UINT32		ProbeWithHeldCount;
-	UINT32		AuthWithHeldCount;
-#endif
 } COUNTER_802_11, *PCOUNTER_802_11;
 
 typedef struct _COUNTER_RALINK {
@@ -1620,9 +1626,19 @@ typedef struct _BBP_R66_TUNING {
 #endif /* DOT11N_DRAFT3 */
 #endif /* DOT11_N_SUPPORT */
 
+#if (defined(MT_DFS_SUPPORT) && defined(MT_DFS2_SUPPORT))
+struct SUB20_PP_BITMAP_INFO {
+	BOOLEAN Bw80BitmapValid;
+	BOOLEAN Bw160BitmapValid;
+	UINT16 Bw80Bitmap;
+	UINT16 Bw160Bitmap;
+};
+#endif /* (defined(MT_DFS_SUPPORT) && defined(MT_DFS2_SUPPORT)) */
+
 /* structure to store channel TX power */
 typedef struct _CHANNEL_TX_POWER {
 	UCHAR Channel;
+	UINT32 frequency;
 #ifdef DOT11N_DRAFT3
 	BOOLEAN bEffectedChannel;	/* For BW 40 operating in 2.4GHz , the "effected channel" is the channel that is covered in 40Mhz. */
 #endif /* DOT11N_DRAFT3 */
@@ -1643,6 +1659,10 @@ typedef struct _CHANNEL_TX_POWER {
 
 	/*channel priority*/
 	UCHAR Priority;
+
+#ifdef MT_DFS2_SUPPORT
+	struct SUB20_PP_BITMAP_INFO Sub20PPBitmap;
+#endif /* MT_DFS2_SUPPORT */
 
 #ifdef CONFIG_6G_SUPPORT
 	UCHAR PSC_Ch;
@@ -1714,6 +1734,42 @@ struct Chan_Config {
 	UCHAR boot_chan;
 };
 
+struct Ch_Ops_Time_Nodes {
+	ULONG start_time;
+	ULONG end_time;
+};
+
+struct Channel_Ops_Time {
+	UCHAR ch_ops_record_lvl;
+	BOOLEAN is_ch_switch_record_on;
+	struct Ch_Ops_Time_Nodes switch_ch_whole;
+	struct Ch_Ops_Time_Nodes act_before_send_CSA;
+	struct Ch_Ops_Time_Nodes CSA_count;
+	struct Ch_Ops_Time_Nodes act_after_CSA;
+	struct Ch_Ops_Time_Nodes phy_init;
+	struct Ch_Ops_Time_Nodes discon_STA;
+	struct Ch_Ops_Time_Nodes sw_ch_and_en_bcn;
+	struct Ch_Ops_Time_Nodes update_new_ch_to_HW;
+	struct Ch_Ops_Time_Nodes update_BPCC;
+	struct Ch_Ops_Time_Nodes update_tx_power;
+	struct Ch_Ops_Time_Nodes wlan_op_init;
+	struct Ch_Ops_Time_Nodes update_bcn;
+	struct Ch_Ops_Time_Nodes phy_op_init;
+	struct Ch_Ops_Time_Nodes ht_vht_op_init;
+	struct Ch_Ops_Time_Nodes radio_op_init;
+	struct Ch_Ops_Time_Nodes hc_radio_res_req;
+	struct Ch_Ops_Time_Nodes cync_prim_ch;
+	struct Ch_Ops_Time_Nodes ch_update;
+	struct Ch_Ops_Time_Nodes fw_sw_ch;
+	struct Ch_Ops_Time_Nodes fw_set_txrx;
+	struct Ch_Ops_Time_Nodes fw_edcca_init;
+};
+
+struct Ch_Op_Info {
+	UCHAR target_ch;
+	UCHAR target_bw;
+};
+
 typedef struct _CHANNEL_CTRL {
 	CHANNEL_TX_POWER ChList[MAX_NUM_OF_CHANNELS];	/* list all supported channels for site survey */
 	/*channel priority*/
@@ -1737,6 +1793,12 @@ typedef struct _CHANNEL_CTRL {
 
 	/*store channel cfguration*/
 	struct Chan_Config ch_cfg;
+
+	/*store channel ops's time cost*/
+	struct Channel_Ops_Time channel_ops_time;
+
+	/*ch runtime op info*/
+	struct Ch_Op_Info ch_op_info;
 
 } CHANNEL_CTRL, *PCHANNEL_CTRL;
 /* Channel list subset */
@@ -1907,6 +1969,13 @@ typedef struct _MLME_STRUCT {
 	RALINK_TIMER_STRUCT RadioOnOffTimer;
 #endif /* RTMP_MAC_PCI */
 	ULONG PeriodicRound;
+	UCHAR PsFlushPeriod;
+	UINT16 PsFlushSTAThreshold;
+	UCHAR PsFlushTokenThreshold;
+	UCHAR PsFlushPLEThreshold;
+	USHORT PsFlushPLENum;
+	UINT16 PsStaNum;
+	enum PS_STA_QUERY_STATE PsStaQueryStat;
 	ULONG GPIORound;
 	ULONG OneSecPeriodicRound;
 
@@ -2017,10 +2086,10 @@ struct crit_upd_info {
 };
 
 struct csa_ie_info {
-	UINT16 ml_ie_offset;
-	UINT16 ml_csa_ie_offset;
-	UINT16 csa_ie_offset_in_ml;
-	UINT8 csa_bss_idx;
+	UINT16 ml_ie_offset[BSS_MNGR_MAX_BAND_NUM];
+	UINT16 ml_csa_ie_offset[BSS_MNGR_MAX_BAND_NUM];
+	UINT16 csa_ie_offset_in_ml[BSS_MNGR_MAX_BAND_NUM];
+	UINT8 csa_bss_idx[BSS_MNGR_MAX_BAND_NUM];
 };
 
 struct at2lm_ie_info_t {
@@ -2042,6 +2111,8 @@ typedef struct _BCN_BUF_STRUCT {
 	struct wifi_dev *pWdev;			/* point to associated wdev.*/
 	enum BCN_TX_STATE bcn_state;	/* Make sure if no packet pending in the Hardware */
 	BOOLEAN bBcnSntReq;				/* used in if beacon send or stop */
+
+
 	PNDIS_PACKET BeaconPkt;
 	UINT32 FrameLen;
 
@@ -2206,6 +2277,7 @@ enum MSDU_FORBID_REASON {
 #define MSDU_FORBID_SET(_wdev, _reason)	   (OS_SET_BIT(_reason, &((_wdev)->forbid_data_tx)))
 #define MSDU_FORBID_CLEAR(_wdev, _reason)	 (OS_CLEAR_BIT(_reason, &((_wdev)->forbid_data_tx)))
 
+
 #ifdef MAC_REPEATER_SUPPORT
 typedef struct _RX_TA_TID_SEQ_MAPPING {
 	UINT8   RxDWlanIdx;
@@ -2315,7 +2387,6 @@ struct wifi_dev_ops {
 	VOID (*mac_entry_lookup)(RTMP_ADAPTER *pAd, UCHAR *pAddr, struct wifi_dev *wdev, struct _MAC_TABLE_ENTRY **entry);
 
 	BOOLEAN (*media_state_connected)(struct wifi_dev *wdev);
-	INT (*ioctl)(void *net_dev_obj, void *rq_obj, INT cmd);
 
 };
 
@@ -2449,6 +2520,19 @@ struct vht_opinfo_update_info {
 	struct vht_opinfo vht_opinfo_orig;
 	NDIS_SPIN_LOCK vht_opinfo_bpcc_lock;
 };
+
+#ifdef HE_TESTBED_SUPPORT
+enum {
+	CERT_FORCE_VHT_EXTNSS = 0,
+	CERT_FORCE_MAX_NUM
+};
+
+struct cert_force_cfg {
+	BOOLEAN is_set;
+	INT32 value;
+};
+#endif /* HE_TESTBED_SUPPORT */
+
 /**
  * @wdev_idx: index refer from pAd->wdev_list[]
  * @func_idx: index refer to func_dev which pointer to
@@ -2461,6 +2545,7 @@ struct wifi_dev {
 #ifdef RT_CFG80211_SUPPORT
 	struct wireless_dev cfg80211_wdev;
 #endif
+	struct mutex op_mutex;
 	VOID *func_dev;
 	VOID *sys_handle;
 	CHAR wdev_idx;	/* index refer from pAd->wdev_list[] */
@@ -2476,7 +2561,13 @@ struct wifi_dev {
 	UCHAR IsBEOnly;
 	UCHAR IsNoAGMode;
 	UCHAR IsNoNMode;
+	UCHAR IsNoBMode;
 	UCHAR channel;
+	UINT32 prim_freq;
+	UINT32 center_freq;
+#ifdef ZERO_HANDOFF_ROAMING
+	struct _aid_info zf_aid_info;
+#endif
 #ifdef DFS_VENDOR10_CUSTOM_FEATURE
 	BOOLEAN bV10OldChannelValid; /* Retain Previous Channel during Driver Reload */
 #endif
@@ -2534,8 +2625,11 @@ struct wifi_dev {
 	/* 802.11 protocol related characters */
 	BOOLEAN bWmmCapable;	/* 0:disable WMM, 1:enable WMM */
 	UCHAR EdcaIdx;	/*mapping edca parameter to CommonCfg.APEdca[EdcaIdx]*/
+
+#ifdef UAPSD_SUPPORT
 	/* UAPSD information: such as enable or disable, do not remove */
 	UAPSD_INFO UapsdInfo;
+#endif /* UAPSD_SUPPORT */
 
 	/* for protocol layer using */
 	UINT32 protection;
@@ -2554,6 +2648,7 @@ struct wifi_dev {
 #ifdef OFFCHANNEL_SCAN_FEATURE
 	UCHAR restore_channel;
 #endif
+	BOOLEAN bRestore;
 	struct wifi_dev_ops *wdev_ops;
 
 	/* last received packet's SNR for each antenna */
@@ -2664,6 +2759,7 @@ struct wifi_dev {
 	struct _DEV_INFO_CTRL_T DevInfo;
 	VOID *pHObj;
 
+
 	BOOLEAN radio_off_req;
 #ifdef MAC_REPEATER_SUPPORT
 	RX_TRACKING_T rx_tracking;
@@ -2736,7 +2832,8 @@ struct wifi_dev {
 	UCHAR quick_ch_change;
 #ifdef CONFIG_MAP_SUPPORT
 	MAP_CONFIG MAPCfg;
-	BOOLEAN cac_not_required;
+	UCHAR cac_required;
+
 	UCHAR dev_role;
 #ifdef DFS_CAC_R2
 	struct cac_capability_lib cac_capability;
@@ -2790,6 +2887,8 @@ struct wifi_dev {
 #ifdef DPP_R2_SUPPORT
 	DPP_CONFIG DPPCfg;
 #endif
+#ifdef RT_CFG80211_SUPPORT
+#endif
 	BOOLEAN enable_btwt_fw_cmd;
 	UINT32 btwt_id;
 	RTMP_OS_SEM wdev_op_lock;
@@ -2801,7 +2900,6 @@ struct wifi_dev {
 	BOOLEAN bMgmtQAutoRate;
 #ifdef DOT11_EHT_BE
 	UCHAR apcli_mlo_diable;
-	BOOLEAN ap_mlo_disable;
 #endif
 /* station mld device */
 	struct mld_dev *mld_dev;
@@ -2820,6 +2918,31 @@ struct wifi_dev {
 #ifdef ANDLINK_V4_0
 	struct andlink_wifi_ch_info wifi_ch_info;
 #endif /*ANDLINK_V4_0*/
+#ifdef CFG_RSNO_SUPPORT
+	/* RSNE/RSNXE override IE */
+	UCHAR rsneo_content[MAX_LEN_OF_RSNIE];
+	UCHAR rsnxeo_content[MAX_LEN_OF_RSNXEIE];
+	UCHAR rsneo_len;
+	UCHAR rsnxeo_len;
+	UCHAR rsneo2_content[MAX_LEN_OF_RSNIE];
+	UCHAR rsneo2_len;
+#endif /* CFG_RSNO_SUPPORT */
+	RTMP_OS_COMPLETION at2lm_mst_expiry_complete;
+#ifdef CONFIG_STA_SUPPORT
+#ifdef RT_CFG80211_SUPPORT
+#ifdef SCAN_SUPPORT
+	BOOLEAN FireProbe_on_DFS;
+#endif /* SCAN_SUPPORT */
+#endif /* RT_CFG80211_SUPPORT */
+#endif /* CONFIG_STA_SUPPORT */
+#ifdef HE_TESTBED_SUPPORT
+	struct cert_force_cfg cert_force[CERT_FORCE_MAX_NUM];
+#endif /* HE_TESTBED_SUPPORT */
+#ifdef ZERO_HANDOFF_ROAMING
+	bool is_vbss;
+	UCHAR TimBitmaps[9];
+#endif
+	struct ch_usage ch_usage_info;
 };
 
 struct greenap_ctrl {
@@ -2916,7 +3039,6 @@ typedef struct _BSS_STRUCT {
 	UINT_8 APStartPseduState;
 #endif /* CONVERTER_MODE_SWITCH_SUPPORT */
 
-
 #if defined(HOSTAPD_HS_R2_SUPPORT) || defined(QOS_R1)
 	UCHAR		QosMapSupport;
 	UCHAR		DscpExceptionCount;
@@ -2929,12 +3051,6 @@ typedef struct _BSS_STRUCT {
 #endif
 #ifdef HOSTAPD_HS_R3_SUPPORT
 	UINT8				osu_enable;
-#endif
-#ifdef CCN67_BS_SUPPORT
-	UINT8				iv_bb_enabled;
-	UINT16				iv_bb_rssi_thresh;
-	UINT32				is_auth_witheld;
-	UINT32				is_probe_withheld;
 #endif
 #ifdef OCE_SUPPORT
 	BOOLEAN ReducedNRListExist;
@@ -3074,8 +3190,10 @@ typedef struct _BSS_STRUCT {
 	/*
 `		WPS segment
 	*/
+#ifndef APCLI_CFG80211_SUPPORT
 	WSC_LV_INFO WscIEBeacon;
 	WSC_LV_INFO WscIEProbeResp;
+#endif
 #ifdef WSC_AP_SUPPORT
 	WSC_SECURITY_MODE WscSecurityMode;
 #endif /* WSC_AP_SUPPORT */
@@ -3203,6 +3321,8 @@ typedef struct _BSS_STRUCT {
 	UCHAR tid_mapping;		/* TID [7:0] mapping */
 	BOOLEAN unique_mld_addr_enable; /* Indicate unique MLD addr for multi link group */
 	UCHAR multilink_mld_addr[MAC_ADDR_LEN]; /* unique MLD Address of mld_grp_idx */
+	UCHAR mld_grp_idx_for_restore; /* multi MLD group idx for restore */
+	struct mutex mld_mutex;
 #endif /* DOT11_EHT_BE */
 	BOOLEAN max_idle_ie_en;		/* BSS Max Idle IE existence */
 	UINT16 max_idle_period;		/* BSS Max Idle Period (unit: 1000 TUs) */
@@ -3288,6 +3408,7 @@ typedef struct _COMMON_CONFIG {
 	/* If bTpePSDsingleBW20Flag=TRUE,
 	set TPE_PSD power count=0(only one power value for indicating all BW power value) */
 	BOOLEAN bTpePSDsingleBW20Flag;
+	BOOLEAN TpeEirpEnable;
 
 	USHORT BeaconPeriod;
 	/* Channel Group*/
@@ -3306,8 +3427,6 @@ typedef struct _COMMON_CONFIG {
 #ifdef DBDC_ONE_BAND_SUPPORT
 	UINT DbdcBandSupport;		/*0:both, 1:2.4G, 2:5G*/
 #endif /*DBDC_ONE_BAND_SUPPORT*/
-
-	BOOLEAN bInServicePeriod;
 
 	UCHAR EtherTrafficBand;
 	UCHAR WfFwdDisabled;
@@ -3329,8 +3448,6 @@ typedef struct _COMMON_CONFIG {
 	BOOLEAN bACMAPSDTr[4];	/* no use */
 	UCHAR MaxSPLength;
 
-	BOOLEAN bNeedSendTriggerFrame;
-	BOOLEAN bAPSDForcePowerSave;	/* Force power save mode, should only use in APSD-STAUT */
 	ULONG TriggerTimerCount;
 	REG_TRANSMIT_SETTING RegTransmitSetting;	/*registry transmit setting. this is for reading registry setting only. not useful. */
 
@@ -3363,6 +3480,8 @@ typedef struct _COMMON_CONFIG {
 	CHAR  cTxPowerCompBackup[SKU_TABLE_SIZE][SKU_TX_SPATIAL_STREAM_NUM];
 	UCHAR PERCENTAGEenable;
 	UCHAR BFBACKOFFenable;
+	UCHAR PsuSkuEnable;
+	UCHAR PsuSkuTableIdx;
 	UINT8 CCKTxStream;
 
 #ifdef LINK_TEST_SUPPORT
@@ -3420,6 +3539,7 @@ typedef struct _COMMON_CONFIG {
 	UINT8 SlotTime;	/* Slot time */
 	BOOLEAN bEnableTxBurst;	/* 1: enble TX PACKET BURST (when BA is established or AP is not a legacy WMM AP), 0: disable TX PACKET BURST */
 	BOOLEAN bIEEE80211H;	/* 1: enable IEEE802.11h spec. */
+	BOOLEAN CSAEnable;	/* 1: send CSA, 0:all CSA will not be sent */
 #ifdef PEAK_ENHANCE
 	struct peak_enhance_ctrl peek_enhance;
 #endif /* PEAK_ENHANCE */
@@ -3539,8 +3659,6 @@ typedef struct _COMMON_CONFIG {
 	BOOLEAN bWirelessEvent;
 #endif /* SYSTEM_LOG_SUPPORT */
 
-	BOOLEAN bWiFiTest;	/* Enable this parameter for WiFi test */
-
 	/* Tx & Rx Stream number selection */
 	UCHAR TxStream;
 	UCHAR RxStream;
@@ -3586,7 +3704,6 @@ typedef struct _COMMON_CONFIG {
 	UINT16 BandedgeDelta;
 	UINT16 ModuleTxpower;
 #endif /* SINGLE_SKU */
-	UCHAR BandSelBand;
 
 	BOOLEAN HT_DisallowTKIP;	/* Restrict the encryption type in 11n HT mode */
 #ifdef DOT11K_RRM_SUPPORT
@@ -3658,7 +3775,6 @@ typedef struct _COMMON_CONFIG {
 	UINT32 ReduceAckTimeout;
 	UINT32 ReduceAckCnxTimeout;
 #endif
-	UCHAR need_fallback;
 #ifdef MULTI_INTR_SUPPORT
 	BOOLEAN MultiIntr;
 #endif
@@ -3706,8 +3822,8 @@ typedef struct _COMMON_CONFIG {
 	UCHAR MaxULMuMimo;
 #endif /* CFG_SUPPORT_FALCON_MURU */
 	BOOLEAN vht_1024_qam;
-#ifdef WIFI_MD_COEX_SUPPORT
-	UINT16 powerBackoff; /* Power backoff in an amplifier */
+#ifdef CONFIG_CPE_SUPPORT
+	INT8 powerBackoff; /* Power backoff in an amplifier */
 #endif
 #ifdef DOT11_EHT_BE
 	struct  pp_black_list pp_bl[MAX_PP_BLACK_LIST_LEN];
@@ -3723,12 +3839,38 @@ typedef struct _COMMON_CONFIG {
 	INT8 AfcDGgainOffset;
 #endif /*CONFIG_6G_AFC_SUPPORT*/
 
+#ifdef HT_VHT_RESTRICT_MCS
+	UINT32 RxMCSCap;
+	UINT32 NssCap;
+	UCHAR SingleRate;
+	UINT32 VhtMcs;
+	UINT32 VhtNss;
+#endif /*HT_VHT_RESTRICT_MCS*/
+#ifdef LEGACY_RATES
+	UCHAR Rate[MAX_LEN_OF_SUPPORTED_RATES];
+	UCHAR SupRateLen;
+	UCHAR Mode;
+#endif /*LEGACY_RATES*/
+#ifdef HT_RESTRICT_MCS
+	UINT32 APMCS;
+	UINT32 APNSS;
+	UCHAR ApSingleRate;
+#endif /*HT_RESTRICT_MCS*/
+#ifdef LEGACY_RATES_AP
+	UCHAR ApRate[MAX_LEN_OF_SUPPORTED_RATES];
+	UCHAR ApSupRateLen;
+	UCHAR ApMode;
+#endif /*LEGACY_RATES_AP*/
+
 	UINT8 LpiEn;
 #ifdef MLR_SUPPORT
 	BOOLEAN bMLREnable;
 	UINT8 MLRVersion;
 #endif /* MLR_SUPPORT */
 	u8 single_rnr;
+#ifdef DOT11_EHT_BE
+	BOOLEAN DisableSingleMLIE;
+#endif
 } COMMON_CONFIG, *PCOMMON_CONFIG;
 
 #ifdef RT_CFG80211_SUPPORT
@@ -3875,8 +4017,6 @@ struct _STA_ADMIN_CONFIG {
 	*/
 	UCHAR BssType;		/* BSS_INFRA or BSS_ADHOC */
 
-	/*APPS DVT MSP*/
-	BOOLEAN PwrSaveSet;
 #ifdef MAP_R5
 	UCHAR dscp_pri_map_enable;
 	INT8 dscp_pri_map[64];	/*priority mapping for dscp values */
@@ -3979,6 +4119,8 @@ struct _STA_ADMIN_CONFIG {
 	UCHAR ReqVarIEs[MAX_VIE_LEN];	/* The content saved here should be little-endian format. */
 	USHORT ResVarIELen;	/* Length of next VIE include EID & Length */
 	UCHAR ResVarIEs[MAX_VIE_LEN];
+	UCHAR Assoc_req_ies[MAX_VIE_LEN];
+	USHORT Assoc_req_Len;
 
 	UCHAR RSNIE_Len;
 	UCHAR RSN_IE[MAX_LEN_OF_RSNIE];	/* The content saved here should be little-endian format. */
@@ -4175,6 +4317,8 @@ struct PRECFG_CTRL PreCfgCtrl;
 #ifdef DOT11_EHT_BE
 	struct  pp_black_list pp_bl[MAX_PP_BLACK_LIST_LEN];
 	BOOLEAN pp_bl_valid;
+	BOOLEAN pf_mld_addr_en;/*dat config enable*/
+	unsigned char pf_mld_addr[MAC_ADDR_LEN];/*dat config mld mac addr*/
 #endif
 #ifdef APCLI_RANDOM_MAC_SUPPORT
 	BOOLEAN apcli_random_mac_support;
@@ -4304,23 +4448,8 @@ struct sta_msdu_pkt_cnt {
 	ULONG txMsduRetryCnt;
 };
 
-#ifdef SNIFFER_SUPPORT
-#define MONITOR_MODE_OFF  0
-#define MONITOR_MODE_REGULAR_RX  1
-#define MONITOR_MODE_FULL 2
-#endif /*SNIFFER_SUPPORT*/
-
 typedef struct _MONITOR_STRUCT {
-	struct wifi_dev wdev;
-	INT CurrentMonitorMode;
-	UINT FilterSize;
-	UINT FrameType;
-	UCHAR MacFilterAddr[MAC_ADDR_LEN];
-	BOOLEAN	MacFilterOn;
-	BOOLEAN	bMonitorInitiated;
 	BOOLEAN bMonitorOn;
-	UINT8 ucDBDCBand;
-	UINT16 u2Aid;
 	UINT32 u4AmpduRefNum;
 } MONITOR_STRUCT;
 
@@ -4486,14 +4615,17 @@ typedef struct _BSS_COLOR_CFG {
 	UINT8 bss_color_enable;	/* 0:Bss color disable,255:random init bss color value, 1-63:Manual config bss color value */
 	UINT8 bss_color_next;
 	UINT8 rem_ap_bss_color_change_cnt;
-	UINT8 bss_color_collision_ignore;
+	BOOLEAN collision_ignore;
 } BSS_COLOR_CFG;
 #endif
 
 struct ACS_CONFIG {
 	UINT32 ACSCheckTime; /* Periodic timer to trigger Auto Channel Selection (unit: second) */
-	UCHAR ChUtilThr; /* Periodic ACS trigger threshold: the channel util ratio by others */
 	USHORT StaNumThr; /* Periodic ACS trigger threshold: the connected station number */
+	UCHAR ChUtilThr;
+	UCHAR ACSIceChUtilThr;
+	UCHAR ACSMaxACSTimes;
+	UCHAR ACSSwChThr;/*in percentage, only switch if new ch is exceed this thr*/
 };
 
 typedef struct _AP_ADMIN_CONFIG {
@@ -4659,10 +4791,7 @@ typedef struct _AP_ADMIN_CONFIG {
 	UINT32	BndStrgHeartbeatMonitor;
 	UINT32	BndStrgHeartbeatNoChange;
 #endif /* BAND_STEERING */
-#ifdef CCN67_BS_SUPPORT
-	struct bs_cli_table BSTable;
-	struct ieee80211req_bba_stats  btm_stat;
-#endif
+
 #ifdef CONFIG_HOTSPOT_R2
 	QOS_MAP_TABLE_T HsQosMapTable[MAX_QOS_MAP_TABLE_SIZE];
 #endif /* CONFIG_HOTSPOT_R2 */
@@ -5231,8 +5360,8 @@ typedef struct _SCAN_CTRL_ {
 	BOOLEAN			OffChScan;
 	BOOLEAN			OffChScan_Ongoing;
 	UCHAR			Off_Ch_Scan_BW;
-	ktime_t			ScanTimeActualStart;
-	ktime_t			ScanTimeActualEnd;
+	mt_os_time_t			ScanTimeActualStart;
+	mt_os_time_t			ScanTimeActualEnd;
 	UCHAR			ScanTimeActualDiff;
 	BOOLEAN         scan_by_sr;
 	UINT32			dbg_lvl_ori;
@@ -5240,8 +5369,8 @@ typedef struct _SCAN_CTRL_ {
 	MT_MIB_COUNTER_STAT OffCannelScanStartStats;
 	MT_MIB_COUNTER_STAT OffCannelScanStopStats;
 	RTMP_OS_COMPLETION OffChannel_IdlePwr_Measure_complete;
-	ktime_t ScanTimeStartMibEvent;
-	ktime_t ScanTimeEndMibEvent;
+	mt_os_time_t ScanTimeStartMibEvent;
+	mt_os_time_t ScanTimeEndMibEvent;
 	UCHAR	ScanTimeDiff;
 #endif
 #endif
@@ -5270,14 +5399,13 @@ typedef struct _SCAN_CTRL_ {
 	UINT64 tx_time[MAX_NUM_OF_CHANNELS + 1]; /*scan tx air time*/
 	UINT64 rx_time[MAX_NUM_OF_CHANNELS + 1]; /*scan rx air time*/
 	UINT64 bss_rx_time[MAX_NUM_OF_CHANNELS + 1]; /*other bss tx air time*/
-
+	UINT64 active_time[MAX_NUM_OF_CHANNELS + 1];
+	mt_os_time_t survey_time;
+	INT32   ch_AvgNF[MAX_NUM_OF_CHANNELS + 1];
 	UINT64 pre_bss_rx_time;
 	UINT64 pre_tx_time;
 	UINT64 pre_rx_time;
 	UINT64 pre_busytime;
-	UINT64 active_time[MAX_NUM_OF_CHANNELS + 1];
-	ktime_t  survey_time;
-	INT32   ch_AvgNF[MAX_NUM_OF_CHANNELS + 1];
 } SCAN_CTRL;
 
 #ifdef MEMORY_OPTIMIZATION
@@ -5335,13 +5463,12 @@ typedef struct _CFG80211_TX_PACKET {
 
 /* CFG80211 Total CTRL Point */
 typedef struct _CFG80211_CONTROL {
+	VOID *wiphy;
 	BOOLEAN FlgCfg8021Disable2040Scan;
 	BOOLEAN FlgCfg80211Scanning;   /* Record it When scanReq from wpa_supplicant */
 	BOOLEAN FlgCfg80211Connecting; /* Record it When ConnectReq from wpa_supplicant*/
-#ifdef RT_CFG80211_SUPPORT
 	/*mlme related*/
 	UCHAR cfg80211_mlme_status; /*for some ops to do sync with other driver module*/
-#endif
 
 	/* Scan Related */
 	UINT32 *pCfg80211ChanList;	/* the channel list from from wpa_supplicant */
@@ -5701,7 +5828,6 @@ struct txop_ctl {
 	UINT16 multi_tcp_nums;
 	UINT16 last_tcp_nums;
 	struct wifi_dev *cur_wdev;
-	UINT8 multi_cli_txop_running;
 	BOOLEAN near_far_txop_running;
 #ifdef PEAK_ENHANCE
 	BOOLEAN mlo_entry;
@@ -5722,6 +5848,9 @@ struct txop_ctl {
 	ULONG all_rx_bytes_sta;
 	ULONG all_tx_pkts_sta;
 	ULONG all_rx_pkts_sta;
+	BOOLEAN mlo_txop_update;
+	UINT8 rssi_stable_cnt;
+	UINT16 sta_cnt;
 };
 
 #define MCLI_DEBUG_PER_BAND     (1 << 0)
@@ -5731,6 +5860,8 @@ struct txop_ctl {
 #define MCLI_DEBUG_RPS_CFG_MODE (1 << 4)
 #define MCLI_DEBUG_RMAC_DROP    (1 << 5)
 #define MCLI_DEBUG_MULTICLIENT  (1 << 6)
+
+#define MLO_24G_RSSI_STABLE_CNT 5
 
 struct ixia_mode_ctl_type {
 	BOOLEAN mode_entered;
@@ -5923,11 +6054,6 @@ typedef struct _COEX_APCCCI2FW_CMD {
 #endif /* WIFI_MD_COEX_SUPPORT */
 
 #ifdef CFG_SUPPORT_CSI
-#define CB_CHAIN_NUM	0
-#define CB_CHAIN_IDX	1
-
-#define SET_CSI_INFO_TO_SKB(p, offset, num)		((p)->cb[CB_OFF + offset] = (num))
-#define GET_CSI_INFO_FROM_SKB(p, offset)		((p)->cb[CB_OFF + offset])
 
 #define CSI_MAX_CHAIN_NUM 16		/*for 4x4 support*/
 #define CSI_RING_SIZE 1024
@@ -5948,6 +6074,9 @@ typedef struct _COEX_APCCCI2FW_CMD {
  *1 0 -> frame type 1*/
 #define GET_CSI_FRAME_TYPE(value)	(value & 0x3)
 #define GET_CSI_SUBFRAME_TYPE(value)	((value & 0x3c)>>2)
+/*get rx mode or rx mcs rate*/
+#define GET_CSI_RX_MODE(DATA) (DATA & BITS(0, 15))
+#define GET_CSI_RATE(DATA) ((DATA & BITS(16, 31)) >> 16)
 
 /*active mode add or remove sta*/
 #define CSI_ACTIVE_MODE_SHOW 2
@@ -5973,101 +6102,6 @@ enum CSI_CHAIN_TYPE {
 	CSI_CHAIN_SEGMENT_MIDDLE,
 	CSI_CHAIN_SEGMENT_LAST,
 	CSI_CHAIN_SEGMENT_ERR,
-};
-
-/*csi netlink related*/
-#define CSI_GENL_NAME "csi_genl"
-
-enum {
-    CSI_OPS_UNSPEC,
- 	CSI_OPS_REPORT,
-    CSI_OPS_MAX,
-};
-
-enum CSI_NL_ATTR {
-	CSI_ATTR_UNSPEC = 0,
-/*for nest header*/
-	CSI_ATTR_DATA_HEADER,
-	CSI_ATTR_CHAIN_HEADER,
-/*for msg reply*/
-	CSI_ATTR_REPORT_MSG,
-/*for comcon info*/
-	CSI_ATTR_TS = 4,
-	CSI_ATTR_RA,
-	CSI_ATTR_TA,
-	CSI_ATTR_BAND_IDX,
-	CSI_ATTR_CBW,
-	CSI_ATTR_DBW,
-	CSI_ATTR_FRAME_MODE,
-	CSI_ATTR_FRAME_TYPE,
-	CSI_ATTR_CHAIN_NUM, /*total chain num for this pkt*/
-	CSI_ATTR_CH_IDX,
-	CSI_ATTR_ERR,
-	CSI_ATTR_MCS_RATE,
-	CSI_ATTR_EXTRA_INFO,
-	CSI_ATTR_CHANNEL,
-	CSI_ATTR_CSI_LEN,	/*subcarrier num*/
-	CSI_ATTR_PKT_IDX = 19,
-/*for chain info*/
-	CSI_ATTR_CHAIN_IDX,
-	CSI_ATTR_RSSI,
-	CSI_ATTR_SNR,
-	CSI_ATTR_NOISE,
-	CSI_ATTR_AGC_CDOE,
-	CSI_ATTR_FREQ_OFFSET,
-	CSI_ATTR_TX_IDX,
-	CSI_ATTR_RX_IDX,
-	CSI_ATTR_I,
-	CSI_ATTR_Q,
-	__CSI_ATTR_MAX,
-};
-#define CSI_ATTR_MAX (__CSI_ATTR_MAX - 1)
-
-/*antenna item parse*/
-#define PARSE_CHAIN_IDX(item) (item & BITS(0, 3))
-#define PARSE_MAX_CHAIN_NUM(item) ((item & BITS(4, 7)) >> 4)
-#define PARSE_CSI_SEQ_NUM(item) ((item & BITS(16, 31)) >> 16)
-#define PARSE_CHAIN_END_FLAG(item) (item & BIT(15))
-/*get tx or rx idx*/
-#define GET_CSI_RX_IDX(TRX_IDX) (TRX_IDX & BITS(0, 15))
-#define GET_CSI_TX_IDX(TRX_IDX) ((TRX_IDX & BITS(16, 31)) >> 16)
-/*get rx mode or rx mcs rate*/
-#define GET_CSI_RX_MODE(DATA) (DATA & BITS(0, 15))
-#define GET_CSI_RATE(DATA) ((DATA & BITS(16, 31)) >> 16)
-
-/*
- * CSI_DATA_T is used for representing
- * the CSI and other useful * information
- * for application usage
- */
-struct CSI_DATA_T {
-	UINT_8 ucBw;
-	UINT_8 FWVer;
-	UINT_16 u2DataCount;
-	UINT_8 ucDbdcIdx;
-	INT_8 cRssi;
-	UINT_8 ucSNR;
-	UINT_32 u4TimeStamp;
-	UINT_8 ucDataBw;
-	UINT_8 ucPrimaryChIdx;
-	UINT_8 aucTA[MAC_ADDR_LEN];
-	UINT_32 u4ExtraInfo;
-	UINT_16 ucRxMode;
-	UINT_16 rx_rate;		/*rx mcs*/
-	INT_32 ai4Rsvd1[CSI_MAX_RSVD1_COUNT];
-	INT_32 au4Rsvd2[CSI_MAX_RSVD2_COUNT];
-	UINT_8 ucRsvd1Cnt;
-	UINT_8 ucRsvd2Cnt;
-	INT_32 i4Rsvd3;
-	UINT_8 ucRsvd4;
-	UINT_32 chain_info;	/*show chain idx, total chain fot this pkt, pkt counter*/
-	UINT_32 Tx_Rx_Idx;		/*show tx stream and rx stream idx of the packet*/
-	UINT_32 u4SegmentNum;	/*idx for BW, for BW >= 160, it need be divided into N * BW80*/
-	UINT_8 ucRemainLast;	/*set to 1: there is more BW80 transmiting */
-	UINT_16 pkt_sn;		/*for debug, sniffer check*/
-	UINT_8 tr_stream;	/*for debug, tx rx stream nuber, [0:3]-tx [4:7]-rx */
-	INT_16 *ac2IData;	/*pointer to CSI I DATA*/
-	INT_16 *ac2QData;	/*pointer to CSI Q DATA*/
 };
 
 struct CSI_MAX_DATA_T {
@@ -6106,12 +6140,14 @@ struct CSI_MAX_DATA_T {
  */
 struct CSI_INFO_T {
 	/* used by proc mode */
+	void *net_dev;
+	unsigned short subid;
 	BOOLEAN bIncomplete;
 	INT_32 u4CopiedDataSize;
 	INT_32 u4RemainingDataSize;
-	wait_queue_head_t waitq;
-	struct proc_dir_entry *data_proc;
-	struct proc_dir_entry *debug_proc;
+	RTMP_OS_TASK waitq;
+	void *data_proc;
+	void *debug_proc;
 	/* CSI function config or status*/
 	struct wifi_dev *csi_wdev;	/*store the wdev starting csi*/
 	UINT_8 ucValue1[CSI_CONFIG_ITEM_NUM];
@@ -6132,14 +6168,10 @@ struct CSI_INFO_T {
 	UINT_8 sta_sel_cnt;	/*sta mac addr specified count*/
 	DL_LIST CSIStaList;
 	NDIS_SPIN_LOCK CSIStaListLock;
-	/*used by netlink mode*/
-	struct genl_family *csi_genl_family;
-	struct genl_ops *csi_genl_ops;
-	struct nla_policy *csi_genl_policy;
 	/*used by netlink auto report*/
 	RALINK_TIMER_STRUCT csi_report_timer;
 	UINT_32 report_interval;
-	struct genl_info peer_info; /*store peer info and reply later*/
+	void *peer_info; /*store peer info and reply later*/
 	/*used by filter mode -- timestamp filter*/
 	UINT_32 usr_offset;	/*to filter data with specific TS => unit:us*/
 	UINT_32 cur_TS;	/*store current ts in the pkt*/
@@ -6162,33 +6194,6 @@ typedef struct TLV_ELEMENT {
 	UINT_8 aucbody[0];
 } TLV_ELEMENT_T, *PTLV_ELEMENT_T;
 
-enum CSI_DATA_TLV_TAG {
-	CSI_DATA_VER,
-	CSI_DATA_TYPE,
-	CSI_DATA_TS,
-	CSI_DATA_RSSI,
-	CSI_DATA_SNR,
-	CSI_DATA_DBW,
-	CSI_DATA_CH_IDX,
-	CSI_DATA_TA,
-	CSI_DATA_I,
-	CSI_DATA_Q,
-	CSI_DATA_EXTRA_INFO,
-	CSI_DATA_RSVD1,
-	CSI_DATA_RSVD2,
-	CSI_DATA_RSVD3,
-	CSI_DATA_RSVD4,
-	CSI_DATA_TX_IDX,
-	CSI_DATA_RX_IDX,
-	CSI_DATA_FRAME_MODE,
-	CSI_DATA_H_IDX,
-	CSI_DATA_RX_RATE,
-	CSI_DATA_PKT_SN,
-	CSI_DATA_TR_STREAM,
-	CSI_DATA_TLV_TAG_NUM,
-};
-
-
 #define RX_VT_LEGACY_CCK      0
 #define RX_VT_LEGACY_OFDM     1
 #define RX_VT_MIXED_MODE      2
@@ -6202,7 +6207,7 @@ enum CSI_DATA_TLV_TAG {
 #define RX_VT_FR_MODE_160     3 /*BW160 or BW80+80*/
 #define RX_VT_FR_MODE_320     4
 
-int csi_genl_recv_doit(struct sk_buff *skb, struct genl_info *info);
+int csi_genl_recv_doit(struct _RTMP_ADAPTER *mac_ad, struct wifi_dev *wdev, struct mt_os_wifi_ioctl_cmd_cfg *ioctl_cfg);
 VOID csi_support_init(RTMP_ADAPTER *pAd);
 VOID csi_support_deinit(RTMP_ADAPTER *pAd);
 int csi_proc_init(RTMP_ADAPTER *pAd);
@@ -6223,6 +6228,21 @@ struct CSI_DATA_T *prepare_csi_data_to_push(RTMP_ADAPTER *pAd, struct CSI_MAX_DA
 int csi_timestamp_filter(RTMP_ADAPTER *pAd, struct CSI_DATA_T *csi_data);
 
 #endif /* CFG_SUPPORT_CSI*/
+
+struct mt_proc_cmd_handler {
+	enum mt_proc_cmd_attr_type attr_type;
+	ssize_t (*cmd_handler)(
+	 struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, void *ctrl_data_);
+};
+
+enum mt_proc_file_attr_type {
+#ifdef CFG_SUPPORT_CSI
+	CSI,
+#endif
+	PROC_ATTR_MAX,
+};
+
+int mtk_proc_handle(struct _RTMP_ADAPTER *mac_ad, struct wifi_dev *wdev, struct mt_os_wifi_ioctl_cmd_cfg *ioctl_cfg);
 
 /* Ack count feature*/
 #ifdef CONFIG_AP_SUPPORT
@@ -6427,6 +6447,87 @@ struct ch_chg_info {
 	UINT_32 ch_chg_cnt;	/* Used for stats. */
 };
 
+#ifdef FIPS_140_3_SUPPORT
+/* FIPS 140-3 */
+#define	FIPS_TC_MAX_PATH_LEN	100
+#define FIPS_TC_MAX_FRAG_NUM	10
+#define FIPS_TC_MAX_FRAG_LEN	1300
+#define FIPS_TC_MAX_LEN			13000
+#define FIPS_TR_MAX_FRAG_NUM	10
+#define FIPS_TR_MAX_FRAG_LEN	1300
+#define FIPS_TR_MAX_LEN			13000
+
+#define CMD_FIPS_TC_DAEMON_TO_DRV_REQ		1	/* TC REQ, daemon -> drv */
+#define CMD_FIPS_TC_DRV_TO_DAEMON_RSP		2   /* TC RSP, drv -> daemon */
+#define CMD_FIPS_TC_DAEMON_TO_DRV_FRAG		3   /* TC Bin frag, daemon -> drv */
+#define CMD_FIPS_TC_DRV_TO_DAEMON_STATUS	4   /* TC STATUS of TC Bin frag, drv -> daemon */
+#define CMD_FIPS_TC_DAEMON_TO_FW_REQ		5   /* TC REQ for rx in FW, daemon -> drv */
+#define CMD_FIPS_TC_FW_TO_DAEMON_STATUS		6   /* TC STATUS for rx in FW, drv -> daemon */
+#define CMD_FIPS_TR_DAEMON_TO_FW_INFO		7   /* TR INFO REQ (in FW ready), daemon -> drv */
+#define CMD_FIPS_TR_FW_TO_DAEMON_RSP		8   /* TR INFO RSP (in FW ready), drv -> daemon */
+#define CMD_FIPS_TR_DAEMON_TO_DRV_INFO		9   /* TR INFO REQ (in drv ready), daemon -> drv */
+#define CMD_FIPS_TR_DRV_TO_DAEMON_RSP		10  /* TR INFO RSP (in drv ready), drv -> daemon */
+#define CMD_FIPS_TR_DAEMON_TO_DRV_REQ		11  /* TR Bin frag REQ, daemon -> drv */
+#define CMD_FIPS_TR_DRV_TO_DAEMON_FRAG		12  /* TR Bin frag, drv -> daemon */
+#define CMD_FIPS_TR_DAEMON_TO_DRV_STATUS	13  /* TR STATUS of TR Bin frag, daemon -> drv */
+
+#define STATUS_FIPS_SUCCESS		0
+#define STATUS_FIPS_FAIL		1
+
+/* Communication with daemon (mtkfipsd) */
+struct GNU_PACKED _RT_FIPS_ETH_HEADER {
+	UCHAR	DA[ETH_ALEN];
+	UCHAR	SA[ETH_ALEN];
+	UINT16	Len;
+};
+
+struct GNU_PACKED _RT_FIPS_HEADER {
+	UCHAR	command;	/* send TC, receive TR, etc. */
+	UINT16	length;		/* indicates the length of the entire packet */
+};
+
+struct GNU_PACKED _RT_FIPS_COMM {
+	UINT8	status;
+	UINT8	fipsStatus;
+	UCHAR	fileName[FIPS_TC_MAX_PATH_LEN];
+	UINT8	trFragNum;
+	UINT8	totalFragNum;
+	UINT16	totalTcTrLen;
+};
+
+struct GNU_PACKED _RT_FIPS_SEND_TC_TR {
+	UINT8	fragNum;
+	UINT8	totalFragNum;
+	UINT16	tctrLen;
+	UINT16	totalTcTrLen;
+	UINT8	buf[FIPS_TR_MAX_FRAG_LEN];
+};
+
+/* For FIPS 140-3 test case (TC) */
+struct _FIPS_TC_info {
+	UINT	tc_offset_rx;
+	UINT16	f_size;
+	UINT8	frag_num;
+	UINT8	frag_num_rx;
+	UINT8	frag_total_num;
+	UCHAR	tc_content[FIPS_TC_MAX_LEN];
+	UCHAR	fileName[FIPS_TC_MAX_PATH_LEN];
+	RTMP_OS_COMPLETION fips_ack_done;
+};
+
+/* For FIPS 140-3 test result (TR) */
+struct _FIPS_TR_info {
+	UINT32	offset;
+	UINT8	frag_num;
+	UINT32	size;
+	UINT8	frag_total_num; /* Total frag num of FIPS TR Bin */
+	UINT8	get_tr_frag_done; /* Total frag num of getting FIPS TR Bin  */
+	UINT16	result_total_len;
+	UCHAR	tr_content[FIPS_TR_MAX_LEN];
+	RTMP_OS_COMPLETION fips_ack_done;
+};
+#endif /* FIPS_140_3_SUPPORT */
+
 struct pause_bitmap_ {
 	/* per bands for legacy pause bitmap */
 	UINT32  **pause;
@@ -6441,7 +6542,7 @@ struct _RTMP_ADAPTER {
 	UINT8 PeerApccfs1;
 	VOID *OS_Cookie;	/* save specific structure relative to OS */
 	PNET_DEV net_dev; /* TODO: need to move to one card structure */
-	RTMP_OS_FD_EXT srcf; /* declare to write fwlog file */
+	MT_OS_FD_EXT srcf; /* declare to write fwlog file */
 	NDIS_SPIN_LOCK WdevListLock;
 	struct wifi_dev *wdev_list[WDEV_NUM_MAX];
 #ifdef WF_RESET_SUPPORT
@@ -6481,8 +6582,6 @@ struct _RTMP_ADAPTER {
 #endif
 #ifdef OFFCHANNEL_SCAN_FEATURE
 	SORTED_CHANNEL_LIST  sorted_list;
-	UINT8 last_selected_channel;
-	BOOLEAN radar_hit;
 #endif
 #ifdef ZERO_PKT_LOSS_SUPPORT
 	BOOLEAN Zero_Loss_Enable;
@@ -6619,19 +6718,15 @@ struct _RTMP_ADAPTER {
 	UINT8 u1BackoffParamTransOffset[BACKOFF_TYPE_NUM_V1];
 	UINT8 u1BackoffChBandNeedParse[BACKOFF_TYPE_PARSE_NUM_V1];
 	UINT8 u1BackoffFillParamLen[BACKOFF_TYPE_NUM_V1];
-	UINT32 wrong_wlan_idx_num;
 	uint8_t tx_schedule_run;
-#if defined(EXPERIMENTAL_FEATURES) && defined(LINUX)
-#if KERNEL_VERSION(4, 14, 0) <= LINUX_VERSION_CODE
-	call_single_data_t csd;
-#endif
+#if defined(TX_CROSS_CPU_QUEUE_PROCESS) && defined(LINUX)
+	void *csd;
 #endif
 
 #ifdef DBG_AMSDU
 	UINT32 dbg_time_slot;
 	RALINK_TIMER_STRUCT amsdu_history_timer;
 #endif
-	UCHAR amsdu_max_num;
 
 	/*======Cmd Thread in PCI/RBUS/USB */
 	CmdQ CmdQ;
@@ -6666,19 +6761,11 @@ struct _RTMP_ADAPTER {
 	/* OP mode: either AP or STA */
 	UCHAR OpMode;		/* OPMODE_STA, OPMODE_AP */
 
-	UINT32 BssInfoIdxBitMap0;/* mapping BssInfoIdx inside wdev struct with FW BssInfoIdx */
-	UINT32 BssInfoIdxBitMap1;/* mapping BssInfoIdx inside wdev struct with FW BssInfoIdx */
 	NDIS_SPIN_LOCK BssInfoIdxBitMapLock;
 
 	UCHAR iface_combinations; /* AP , STA , AP+STA */
 
 	RTMP_OS_TASK mlmeTask;
-#ifdef RTMP_TIMER_TASK_SUPPORT
-	/* If you want use timer task to handle the timer related jobs, enable this. */
-	RTMP_TIMER_TASK_QUEUE TimerQ;
-	NDIS_SPIN_LOCK TimerQLock;
-	RTMP_OS_TASK timerTask;
-#endif /* RTMP_TIMER_TASK_SUPPORT */
 
 	/*********************************************************/
 	/*	  Tx related parameters														   */
@@ -6692,8 +6779,6 @@ struct _RTMP_ADAPTER {
 
 	/* Maximum allowed tx software Queue length */
 	UINT TxSwQMaxLen;
-
-	UCHAR LastMCUCmd;
 
 #ifdef REDUCE_TCP_ACK_SUPPORT
 	struct hlist_head ackCnxHashTbl[REDUCE_ACK_MAX_HASH_BUCKETS];
@@ -6710,12 +6795,16 @@ struct _RTMP_ADAPTER {
 	/* RX re-assembly buffer for fragmentation */
 	FRAGMENT_FRAME FragFrame;	/* Frame storage for fragment frame */
 #ifdef MT_MAC
-	TXS_CTL TxSCtl;
 	TMR_CTRL_STRUCT *pTmrCtrlStruct;
 #endif
 
 #ifdef FTM_SUPPORT
 	PFTM_CTRL pFtmCtrl;
+	struct _FTM_PEER_INFO ftm_peer[MAX_FTM_TBL_SIZE];
+	NDIS_SPIN_LOCK ftm_lock;
+	UINT8 ftm_ista_status;
+	ktime_t ftm_ista_start_time;
+	struct loc_bias_table ftm_bias_tbl;
 #endif /* FTM_SUPPORT */
 
 #ifdef CONFIG_CSO_SUPPORT
@@ -6732,19 +6821,14 @@ struct _RTMP_ADAPTER {
 	UINT32 ChipID;
 	UINT32 HWVersion;
 	UINT32 FWVersion;
-	UINT32 hw_bound;
-	UINT16 ee_chipId;		/* Chip version. Read from EEPROM 0x00 to identify RT5390H */
 	INT dev_idx;
 	UINT8 band_idx;
 
 #ifdef MT_MAC
 	struct rtmp_mac_ctrl mac_ctrl;
-	USHORT rx_pspoll_filter;
 #endif /* MT_MAC */
 
 	BOOLEAN fgCalFreeApply;
-	UINT16  RFlockTempIdx;
-	UINT16  CalFreeTempIdx;
 
 #ifdef PRE_CAL_TRX_SET1_SUPPORT
 	BOOLEAN bDCOCReloaded;
@@ -6753,35 +6837,6 @@ struct _RTMP_ADAPTER {
 	UCHAR *CalDPDAPart1Image;
 	UCHAR *CalDPDAPart2Image;
 #endif /* PRE_CAL_TRX_SET1_SUPPORT */
-
-#if defined(PRE_CAL_MT7915_SUPPORT) || \
-	defined(PRE_CAL_MT7986_SUPPORT) || defined(PRE_CAL_MT7916_SUPPORT) || \
-	defined(PRE_CAL_MT7981_SUPPORT) || defined(PRE_CAL_BELLWETHER_SUPPORT) || \
-	defined(PRE_CAL_MT7990_SUPPORT) || defined(PRE_CAL_MT7992_SUPPORT) || \
-	defined(PRE_CAL_MT7993_SUPPORT)
-#define CAL_LOG_SIZE            6000
-	BOOLEAN bPreCalMode;
-	UCHAR   *PreCalImageInfo;
-	UCHAR   *PreCalImage;
-	UINT32  PreCalOfst;
-	UCHAR   *TxDPDImage;
-	UINT32  TxDPDOfst;
-#endif
-/* defined(PRE_CAL_MT7915_SUPPORT) ||
-*  defined(PRE_CAL_MT7986_SUPPORT) || defined(PRE_CAL_MT7916_SUPPORT) ||
-*  defined(PRE_CAL_MT7981_SUPPORT) || defined(PRE_CAL_BELLWETHER_SUPPORT) ||
-*  defined(PRE_CAL_MT7990_SUPPORT) || defined(PRE_CAL_MT7992_SUPPORT) ||
-*  defined(PRE_CAL_MT7993_SUPPORT)
-*/
-
-	UINT32  DnlCalOfst;
-	UCHAR   *TxDnlCal;
-	UINT32  TssiCal2GOfst;
-	UCHAR   *TssiCal2G;
-	UINT32  TssiCal5GOfst;
-	UCHAR   *TssiCal5G;
-	UINT32  RXGainCalOfst;
-	UCHAR   *RXGainCal;
 
 #if defined(RLM_CAL_CACHE_SUPPORT) || defined(PRE_CAL_TRX_SET2_SUPPORT)
 	UCHAR *PreCalReStoreBuffer;
@@ -6855,11 +6910,6 @@ struct _RTMP_ADAPTER {
 #endif /* CONFIG_STA_SUPPORT */
 	HEADER_802_11 NullFrame;
 
-#ifdef UAPSD_SUPPORT
-	NDIS_SPIN_LOCK UAPSDEOSPLock;	/* EOSP frame access lock use */
-	BOOLEAN bAPSDFlagSPSuspend;	/* 1: SP is suspended; 0: SP is not */
-#endif /* UAPSD_SUPPORT */
-
 	MONITOR_STRUCT monitor_ctrl;
 #ifdef CHANNEL_SWITCH_MONITOR_CONFIG
 	struct ch_switch_cfg ch_sw_cfg;
@@ -6881,9 +6931,6 @@ struct _RTMP_ADAPTER {
 	BOOLEAN	bActionMonInit;
 	BOOLEAN bActionMonOn;
 #endif
-#ifdef RT_CFG80211_SUPPORT
-	RADIUS_ACCOUNT_ENTRY  radius_tbl[MAX_LEN_OF_MAC_TABLE];
-#endif
 
 #ifdef WDS_SUPPORT
 	WDS_TABLE WdsTab;	/* WDS table when working as an AP */
@@ -6893,10 +6940,6 @@ struct _RTMP_ADAPTER {
 	BOOLEAN FlgMbssInit;
 	BOOLEAN FlgMbssunregister;
 #endif /* MBSS_SUPPORT */
-
-#ifdef APCLI_SUPPORT
-	BOOLEAN flg_apcli_init;
-#endif /* APCLI_SUPPORT */
 
 	/*#ifdef AUTO_CH_SELECT_ENHANCE */
 	PBSSINFO pBssInfoTab;
@@ -6915,9 +6958,6 @@ struct _RTMP_ADAPTER {
 	UCHAR			   MaxMSTANum;			 /* Mini of Max MSTA number from profile & MAX_MULTI_STA*/
 
 	BOOLEAN			flg_msta_init;
-
-	CHAR nickname[IW_ESSID_MAX_SIZE + 1];	/* nickname, only used in the iwconfig i/f */
-	NDIS_MEDIA_STATE PreMediaState;
 #endif /* CONFIG_STA_SUPPORT */
 
 	/*=======Common=========== */
@@ -7033,10 +7073,6 @@ struct _RTMP_ADAPTER {
 	/* current TX sequence # */
 	USHORT Sequence;
 
-	/* Control disconnect / connect event generation */
-	/*+++Didn't used anymore */
-	ULONG LinkDownTime;
-	/*--- */
 	ULONG LastRxRate;
 	ULONG LastTxRate;
 
@@ -7053,16 +7089,10 @@ struct _RTMP_ADAPTER {
 	RT_802_11_EVENT_TABLE EventTab;
 #endif /* SYSTEM_LOG_SUPPORT */
 
-#ifdef INF_PPA_SUPPORT
-	UINT32 g_if_id;
-	BOOLEAN PPAEnable;
-	PPA_DIRECTPATH_CB *pDirectpathCb;
-#endif /* INF_PPA_SUPPORT */
 
 	/**********************************************************/
 	/*	  Statistic related parameters													*/
 	/**********************************************************/
-	BOOLEAN bUpdateBcnCntDone;
 
 	ULONG macwd;
 	/* ---------------------------- */
@@ -7070,17 +7100,7 @@ struct _RTMP_ADAPTER {
 	/* ---------------------------- */
 
 	BOOLEAN bLinkAdapt;
-	BOOLEAN bForcePrintTX;
-	BOOLEAN bForcePrintRX;
-	BOOLEAN bStaFifoTest;
-	BOOLEAN bProtectionTest;
-	BOOLEAN bHCCATest;
-	BOOLEAN bGenOneHCCA;
 	BOOLEAN bBroadComHT;
-	ULONG BulkOutReq;
-	ULONG BulkOutComplete;
-	ULONG BulkOutCompleteOther;
-	ULONG BulkOutCompleteCancel;	/* seems not use now? */
 	struct wificonf WIFItestbed;
 
 #ifdef CONFIG_ATE
@@ -7099,7 +7119,6 @@ struct _RTMP_ADAPTER {
 
 	/* statistics count */
 	VOID *iw_stats;
-	VOID *stats;
 
 #ifdef CONFIG_AP_SUPPORT
 #ifdef IGMP_SNOOP_SUPPORT
@@ -7119,7 +7138,6 @@ struct _RTMP_ADAPTER {
 #ifdef ETH_CONVERT_SUPPORT
 	ETH_CONVERT_STRUCT EthConvert;
 #endif /* ETH_CONVERT_SUPPORT */
-	ULONG TbttTickCount;	/* beacon timestamp work-around */
 
 #ifdef CONFIG_AP_SUPPORT
 	RALINK_TIMER_STRUCT PeriodicTimer;
@@ -7143,14 +7161,7 @@ struct _RTMP_ADAPTER {
 	UCHAR *pHmacData;
 #endif /* WSC_INCLUDED */
 
-#ifdef IKANOS_VX_1X0
-	struct IKANOS_TX_INFO IkanosTxInfo;
-	struct IKANOS_TX_INFO IkanosRxInfo[MAX_BEACON_NUM + MAX_WDS_ENTRY +
-										   MAX_APCLI_NUM + MAX_MESH_NUM];
-#endif /* IKANOS_VX_1X0 */
 
-
-	UINT8 FlgCtsEnabled;
 	UINT8 PM_FlgSuspend;
 
 #ifdef CONFIG_STA_SUPPORT
@@ -7162,12 +7173,10 @@ struct _RTMP_ADAPTER {
 #endif /* DOT11R_FT_SUPPORT */
 #endif /* CONFIG_STA_SUPPORT */
 
-	UCHAR FifoUpdateDone, FifoUpdateRx;
-
 #ifdef LINUX
 #ifdef RT_CFG80211_SUPPORT
 	CFG80211_CTRL cfg80211_ctrl;
-	struct __CFG80211_CB *pCfg80211_CB;
+	struct mt_cfg80211_priv *pCfg80211_CB;
 #if defined(IWCOMMAND_CFG80211_SUPPORT) || defined(HOSTAPD_MBSS_SUPPORT)
 	UINT CfgAPIfUseCnt;
 	UINT CfgSTAIfUseCnt;
@@ -7176,13 +7185,12 @@ struct _RTMP_ADAPTER {
 #endif /* RT_CFG80211_SUPPORT */
 #endif /* LINUX */
 
-	UINT32 ContinueMemAllocFailCount;
-
+#ifndef APCLI_CFG80211_SUPPORT
 	struct {
 		INT IeLen;
 		UCHAR *pIe;
 	} ProbeRespIE[MAX_LEN_OF_BSS_TABLE];
-
+#endif
 	/* purpose: We free all kernel resources when module is removed */
 	LIST_HEADER RscTaskMemList;	/* resource tasks memory */
 	LIST_HEADER RscLockMemList;	/* resource locks memory */
@@ -7206,21 +7214,13 @@ struct _RTMP_ADAPTER {
 	struct sk_buff_head rx0_recycle;
 #endif /* WLAN_SKB_RECYCLE */
 
-	DL_LIST PwrLimitSkuList;
-	DL_LIST PwrLimitBackoffList;
 	BOOLEAN fgPwrLimitRead[POWER_LIMIT_TABLE_TYPE_NUM];
-	UCHAR DefaultTargetPwr;
 	CHAR SingleSkuRatePwrDiff[19];
-	BOOLEAN bOpenFileSuccess;
 
 
 #ifdef DBG_DIAGNOSE
 	RtmpDiagStruct DiagStruct;
 #endif /* DBG_DIAGNOSE */
-
-#ifdef SNIFFER_SUPPORT
-	struct sniffer_control sniffer_ctl;
-#endif
 
 #ifdef TXBF_SUPPORT
 	MANUAL_CONN	AteManualConnInfo;
@@ -7228,7 +7228,6 @@ struct _RTMP_ADAPTER {
 	PUCHAR		piBfPhaseGx;
 	BOOLEAN		fgCalibrationFail;
 	BOOLEAN		fgGroupIdPassFailStatus[9];
-	BOOLEAN		fgAutoStart;
 #ifdef VHT_TXBF_SUPPORT
 	BOOLEAN		NDPA_Request;
 #endif
@@ -7257,17 +7256,7 @@ struct _RTMP_ADAPTER {
 	UINT32		u4TxMuPktCount;
 #endif /* CFG_SUPPORT_MU_MIMO  */
 
-	BOOLEAN		bPS_Retrieve;
-
 	UINT32 rxv2_cyc3[10];
-
-#ifdef DBG
-#ifdef MT_MAC
-	UCHAR BcnCnt; /* Carter debug */
-	ULONG HandleInterruptTime;
-	ULONG HandlePreInterruptTime;
-#endif
-#endif
 
 	ULONG   TxTotalByteCnt;
 	ULONG   RxTotalByteCnt;
@@ -7278,13 +7267,6 @@ struct _RTMP_ADAPTER {
 #ifdef CONFIG_DVT_MODE
 	DVTCTRL_T rDvtCtrl;
 #endif /* CONFIG_DVT_MODE */
-
-	/* ------------------- */
-	/* For heart beat detection*/
-	/* ------------------- */
-	UINT32 pre_cr4_heart_beat_cnt;
-	UINT32 pre_n9_heart_beat_cnt;
-	UINT8 heart_beat_stop;
 
 #ifdef FW_DUMP_SUPPORT
 	/* ---------------------------- */
@@ -7316,9 +7298,9 @@ struct _RTMP_ADAPTER {
 	PUINT32 pL32Bit;
 	PUINT32 pM32Bit;
 	PUINT32 pH32Bit;
-	RTMP_OS_FD pSrcf_IQ;
-	RTMP_OS_FD pSrcf_Gain;
-	RTMP_OS_FD pSrcf_InPhySniffer;
+	MT_OS_FD pSrcf_IQ;
+	MT_OS_FD pSrcf_Gain;
+	MT_OS_FD pSrcf_InPhySniffer;
 	RTMP_STRING *pSrc_IQ;
 	RTMP_STRING *pSrc_Gain;
 	RTMP_STRING *pSrc_InPhySniffer;
@@ -7367,9 +7349,10 @@ struct _RTMP_ADAPTER {
 	struct bss_group_rec bss_group;
 	UINT16 max_bssgroup_num;
 	UINT8  rts_retrylimit;
-	UINT8  retrylimit[TxQ_IDX_AC33 + 1];
+	UINT8  retrylimit[TxQ_AC_NUM];
 	UINT16 retrylimit_wcid;
 	UINT8  cp_support;
+	UINT8  cp_support_profile;
 	BOOLEAN  cp_support_off_by_qos_map;
 	UINT8  dabs_qos_op;
 
@@ -7386,7 +7369,6 @@ struct _RTMP_ADAPTER {
 	RX_STATISTIC_RXV rx_stat_rxv;
 	RXV_RAW_DATA rxv_raw_data;
 	RXV_DUMP_CTRL rxv_dump_ctrl;
-	UINT8 rxv_entry_sta_cnt;
 	UINT32 parse_rxv_stat_enable;
 	UINT32 AccuOneSecRxBand0FcsErrCnt;
 	UINT32 AccuOneSecRxBand0MdrdyCnt;
@@ -7410,8 +7392,6 @@ struct _RTMP_ADAPTER {
 #endif /* TXBF_SUPPORT */
 	RvR_Debug_CTRL RVRDBGCtrl;
 
-	UINT16						   CCI_ACI_TxOP_Value;
-	UINT16						   MUMIMO_TxOP_Value;
 	BOOL							 G_MODE_INFRA_TXOP_RUNNING;
 	struct wifi_dev				  *g_mode_txop_wdev;
 
@@ -7461,6 +7441,7 @@ struct _RTMP_ADAPTER {
 	UINT8	fgQAtoolBatchDumpSupport;
 #ifdef A4_CONN
 	UINT32 a4_need_refresh;
+	UCHAR a4_arp_autorate;
 #endif
 #if defined(A4_CONN) && defined(IGMP_SNOOP_SUPPORT)
 	BOOLEAN bIGMPperiodicQuery; /* Enable/Disable Periodic IGMP query to non-MWDS STA*/
@@ -7538,6 +7519,9 @@ struct _RTMP_ADAPTER {
 	UINT32 dpp_rx_frm_counter;
 	UCHAR bDppGasInitReqRecived;
 #endif /* DPP_SUPPORT */
+#ifdef RT_CFG80211_SUPPORT
+#endif
+
 #if defined(MTK_HOSTAPD_SUPPORT) && defined(CONFIG_MAP_SUPPORT) && defined(MAP_R3)
 	DL_LIST dpp_gas_event_list;
 	BOOLEAN is_dpp_gas_list_init;
@@ -7546,9 +7530,7 @@ struct _RTMP_ADAPTER {
 #ifdef WIFI_DIAG
 	void *pDiagCtrl;
 #endif
-#ifdef MAP_R2
-	radio_info ra_info;
-#endif
+
 #ifdef MAP_R3
 	UCHAR *dpp_uri_ptr;
 	UCHAR dpp_uri_len;
@@ -7625,7 +7607,7 @@ struct _RTMP_ADAPTER {
 	BOOLEAN RxvOfRxEnable;
 	BOOLEAN RxvOfTxEnable;
 #endif /* WIFI_UNIFIED_COMMAND */
-	struct wo_rx_total_cnt wo_rxcnt[NUM_OF_TID][MAX_LEN_OF_MAC_TABLE];
+	struct wo_rx_total_cnt *wo_rxcnt;
 #ifdef DELAY_TCP_ACK_V2  /*for panther*/
 	struct wo_rx_total_cnt wo_last_rxcnt[NUM_OF_TID][MAX_LEN_OF_MAC_TABLE];
 #endif /* DELAY_TCP_ACK_V2 */
@@ -7693,13 +7675,21 @@ struct _RTMP_ADAPTER {
 #endif
 	struct ch_chg_info ch_chg_info;
 
-	BOOLEAN assoc_record_enable;
 	UCHAR last_assoc_req[MAX_MGMT_PKT_LEN];
 	UCHAR last_assoc_resp[MAX_MGMT_PKT_LEN];
 	UINT32 last_assoc_req_len;
 	UINT32 last_assoc_resp_len;
+
+
 	CHAR max_power_2g;
 	CHAR max_power_5g;
+#ifdef LP_SUPPORT
+	BOOLEAN bPST; /* Power Save Transiver in WM RA algorithm */
+	UCHAR pb_tpo_enable; /* PowerBoost TPO Enable */
+	UCHAR lp_tpo_enable; /* LowPower TPO Enable */
+	UCHAR mintx_tpo_enable; /* MinTx TPO Enable */
+	struct lp_1rpd_ctrl lp_1rpd_ctl; /* 1RPD Ctrl Setting */
+#endif /* LP_SUPPORT */
 };
 
 typedef struct _PEER_PROBE_REQ_PARAM {
@@ -7734,7 +7724,7 @@ typedef struct _PEER_PROBE_REQ_PARAM {
 #endif /* CUSTOMER_VENDOR_IE_SUPPORT */
 #ifdef OCE_SUPPORT
 #ifdef CONFIG_AP_SUPPORT
-	BOOLEAN bProbeSupp[WDEV_NUM_MAX];
+	BOOLEAN bProbeSupp[MAX_BEACON_NUM];
 	BOOLEAN IsOceCapability;
 	UINT32 MaxChannelTime;
 #endif
@@ -8561,6 +8551,24 @@ INT set_cp_support_en(
 	IN  PRTMP_ADAPTER pAd,
 	IN  RTMP_STRING *arg);
 
+
+struct SDO_Fixed_Rate {
+	UINT8 ratetype;
+	union {
+		struct {
+			INT8 phymode;
+			UINT8 mcs;
+		} field;
+		UINT16 value;
+	} _FRIDX_;
+	BOOLEAN isAutoRate;
+	UINT8 band_mlo;
+	BOOLEAN isValid;
+};
+#ifdef CONFIG_RA_PHY_RATE_SUPPORT
+BOOLEAN high_pri_rate_send_cmd(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct SDO_Fixed_Rate *sdo_fixed_rate, u16 highpri_count);
+#endif
+
 #ifdef PKTLOSS_CHK
 INT set_pktloss_chk(
 	IN  PRTMP_ADAPTER pAd,
@@ -8593,8 +8601,10 @@ VOID rtmp_read_afc_DGgain_offset_param(RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf);
 #ifdef SINGLE_SKU_V2
 NDIS_STATUS RTMPSetSkuParam(RTMP_ADAPTER *pAd);
 NDIS_STATUS RTMPSetBackOffParam(RTMP_ADAPTER *pAd);
+NDIS_STATUS RTMPSetLgOfdmDupParam(RTMP_ADAPTER *pAd);
 NDIS_STATUS RTMPResetSkuParam(RTMP_ADAPTER *pAd);
 NDIS_STATUS RTMPResetBackOffParam(RTMP_ADAPTER *pAd);
+NDIS_STATUS RTMPResetLgOfdmDupParam(RTMP_ADAPTER *pAd);
 
 VOID InitSkuRateDiffTable(RTMP_ADAPTER *pAd);
 #endif /* SINGLE_SKU_V2 */
@@ -8727,10 +8737,17 @@ VOID UpdateBssScanParm(
 #endif /* DOT11N_DRAFT3 */
 
 #endif /* DOT11_N_SUPPORT */
+UCHAR get_class_by_reg_mode(
+	RTMP_ADAPTER *pAd, UCHAR Channel, USHORT PhyMode, struct wifi_dev *wdev, UCHAR reg_domain);
 UCHAR get_regulatory_class(RTMP_ADAPTER *pAd, UCHAR Channel, USHORT PhyMode, struct wifi_dev *wdev);
 UCHAR get_regulatory_class_for_newCh(RTMP_ADAPTER *pAd, UCHAR NewCh, USHORT PhyMode, struct wifi_dev *wdev);
 INT get_operating_class_list(RTMP_ADAPTER *pAd, UCHAR Channel, USHORT PhyMode, struct wifi_dev *wdev, UCHAR *SuppClasslist, INT *Len);
 VOID get_reg_class_list_for_6g(IN RTMP_ADAPTER *pAd, IN USHORT PhyMode, PUCHAR reg_class_value);
+BOOLEAN get_ch_by_global_class(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	UCHAR op_class,
+	UCHAR *channel);
 
 UCHAR get_channel_set_num(UCHAR *ChannelSet);
 
@@ -8757,6 +8774,9 @@ INT Set_Reg_Domain_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #ifdef DOT11_HE_AX
 BOOLEAN is_ru26_disable_channel(RTMP_ADAPTER *pAd, UCHAR Channel, USHORT PhyMode);
 #endif /* DOT11_HE_AX */
+
+VOID make_channel_usage_ie(
+	RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 
 VOID BarHeaderInit(
 	IN	RTMP_ADAPTER *pAd,
@@ -8836,6 +8856,7 @@ void wdev_sync_prim_ch(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev);
 VOID phy_sync_wdev(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 void DoActionBeforeDownIntf(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 void DoActionAfterDownIntf(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
+UCHAR is_last_active_intf(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 #ifdef BW_VENDOR10_CUSTOM_FEATURE
 #ifdef DOT11_N_SUPPORT
 void wdev_sync_ht_bw(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ADD_HTINFO *add_ht_info);
@@ -8891,6 +8912,7 @@ VOID ba_ori_session_start(
 	IN RTMP_ADAPTER *pAd,
 	IN UINT16 wcid,
 	IN UINT8 UserPriority);
+INT set_ba_iot_test_action(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
 INT rtmp_tx_burst_set(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 VOID enable_tx_burst(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
@@ -8958,10 +8980,6 @@ VOID write_tmac_info_offload_pkt(
 	UCHAR *tmac_buf,
 	union _HTTRANSMIT_SETTING *BeaconTransmit,
 	ULONG frmLen);
-
-#ifdef RANDOM_PKT_GEN
-VOID random_write_qidx(RTMP_ADAPTER *pAd, UCHAR *buf, struct _TX_BLK *pTxBlk);
-#endif
 
 NDIS_STATUS MiniportMMRequest(
 	IN struct _RTMP_ADAPTER *pAd,
@@ -9712,6 +9730,7 @@ BOOLEAN PeerBeaconAndProbeRspSanity(
 	IN VOID *Msg,
 	IN ULONG MsgLen,
 	IN UCHAR  MsgChannel,
+	IN struct raw_rssi_info *rssi_info,
 	OUT BCN_IE_LIST *ie_list,
 	OUT USHORT *LengthVIE,
 	OUT PNDIS_802_11_VARIABLE_IEs pVIE,
@@ -9842,7 +9861,7 @@ UCHAR ChannelSanity(
 	IN RTMP_ADAPTER *pAd,
 	IN UCHAR channel);
 
-int FreqToChannel(IN USHORT freq);
+int frequency_to_channel(IN USHORT freq);
 
 BOOLEAN ChannelValidForFreqList(
 	IN RTMP_ADAPTER *pAd,
@@ -9971,6 +9990,7 @@ void check_legacy_rates(
 	struct wifi_dev *wdev);
 
 VOID	RTMPCheckRates(
+	IN RTMP_ADAPTER *pAd,
 	IN OUT  UCHAR		   SupRate[],
 	IN OUT  UCHAR		   *SupRateLen,
 	IN	  UCHAR PhyMode);
@@ -10215,6 +10235,7 @@ INT set_fw_log(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_fw_dbg(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_host_log(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_host_dump_offset(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT set_txfree_ctrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_isr_cmd(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_txop_cfg(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_rts_cfg(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -10555,12 +10576,6 @@ INT RTMPAddPMKIDCache(
 	IN UINT8 pmk_len,
 	IN ULONG cache_period);
 
-INT RTMPSearchPMKIDCacheForSTA(
-	IN NDIS_AP_802_11_PMKID * pPMKIDCache,
-	IN UCHAR *own_mac,
-	IN UCHAR *peer_mac);
-
-
 INT RTMPSearchPMKIDCache(
 	IN NDIS_AP_802_11_PMKID *pPMKIDCache,
 	IN UCHAR *own_mac,
@@ -10586,6 +10601,13 @@ VOID RTMPDeletePMKIDCache(
 	IN NDIS_AP_802_11_PMKID *pPMKIDCache,
 	IN UCHAR *own_mac,
 	IN INT idx);
+
+VOID RTMPDeletePMKIDCacheForSTA(
+	IN NDIS_AP_802_11_PMKID * pPMKIDCache,
+	IN UCHAR *own_mld_mac,
+	IN UCHAR *own_link_mac,
+	IN UCHAR *peer_mac,
+	IN UCHAR is_ft);
 
 VOID RTMPMaintainPMKIDCache(
 	struct physical_device *ph_dev);
@@ -10641,6 +10663,9 @@ void ba_timeout_flush(RTMP_ADAPTER *pAd);
 void ba_timeout_monitor(RTMP_ADAPTER *pAd);
 #endif
 UINT16 ba_get_default_max_ba_wsize(
+	struct wifi_dev *wdev,  RTMP_ADAPTER *main_ad);
+
+UINT16 ba_get_default_max_rxba_wsize(
 	struct wifi_dev *wdev,  RTMP_ADAPTER *main_ad);
 
 UINT16 cal_ori_ba_wsize(
@@ -10988,7 +11013,7 @@ INT WscGenerateUUID(
 	RTMP_ADAPTER	*pAd,
 	UCHAR			*uuidHexStr,
 	UCHAR			*uuidAscStr,
-	int			apIdx,
+	UINT8			apIdx,
 	BOOLEAN			bUseCurrentTime,
 	BOOLEAN			from_apcli);
 
@@ -11335,7 +11360,7 @@ VOID WscAssignEntryMAC(RTMP_ADAPTER *pAd, PWSC_CTRL pWpsCtrl);
 #ifdef CONFIG_AP_SUPPORT
 VOID WscOnOff(RTMP_ADAPTER *pAd, INT ApIdx, BOOLEAN bOff);
 
-VOID WscAddEntryToAclList(RTMP_ADAPTER *pAd, INT ApIdx, UCHAR *pMacAddr);
+VOID WscAddEntryToAclList(RTMP_ADAPTER *pAd, UINT8 ApIdx, UCHAR *pMacAddr);
 
 VOID WscSetupLockTimeout(
 	IN PVOID SystemSpecific1,
@@ -11382,7 +11407,7 @@ BOOLEAN WscGetDataFromPeerByTag(
 
 VOID WscUUIDInit(
 	IN  PRTMP_ADAPTER pAd,
-	IN  INT inf_idx,
+	IN  UINT8 inf_idx,
 	IN  UCHAR from_apcli);
 
 #ifdef CONFIG_AP_SUPPORT
@@ -11414,8 +11439,6 @@ INT Set_WirelessMode_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #ifdef RT_CFG80211_SUPPORT
 INT mtk_cfg80211_set_wireless_mode(RTMP_ADAPTER *pAd, u32 inf_idx, u8 phy_mode);
 INT Set_DisableCfg2040Scan_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT mtk_cfg80211_set_ht_op_mode(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 ht_op_mode);
-
 NDIS_STATUS cfg80211_update_bssmngr(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 VOID bssmngr_update_handler(
 	IN RTMP_ADAPTER *pAd,
@@ -11440,6 +11463,7 @@ INT Set_QuickChSwitch_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif /*CONFIG_SWITCH_CHANNEL_NO_CSA_SUPPORT*/
 VOID UpdatedRaBfInfoBwByWdev(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT_8 BW);
 INT StaRecBFUpdateAdjust(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry);
+UINT8 get_peer_max_bw_cap(struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry);
 #ifdef CONVERTER_MODE_SWITCH_SUPPORT
 INT Set_V10ConverterMode_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #ifdef RT_CFG80211_SUPPORT
@@ -11447,24 +11471,33 @@ INT mtk_cfg80211_Set_V10ConverterMode(RTMP_ADAPTER *pAd, UCHAR APBeaconEn);
 #endif /* RT_CFG80211_SUPPORT */
 #endif /*CONVERTER_MODE_SWITCH_SUPPORT*/
 BOOLEAN	perform_channel_change(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR Channel);
+INT	perform_bw_cfg_withoutCSA(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 INT	Set_SeamlessCSA_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 //TGX_TEST
 INT	Set_MaxChSwitchTime_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #ifdef RT_CFG80211_SUPPORT
-INT	mtk_cfg80211_set_csa_2g(RTMP_ADAPTER *pAd, UCHAR csa_2g);
 INT	mtk_cfg80211_trigger_2040_overlap_scan(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 #if defined(AP_SCAN_SUPPORT) || defined(CONFIG_STA_SUPPORT)
-INT mtk_cfg80211_get_scan_result(struct wiphy *wiphy, RTMP_ADAPTER *pAd, SCAN_CTRL *ScanCtrl, UINT32 start_idx);
+INT mtk_cfg80211_get_scan_result(
+	struct _RTMP_ADAPTER *pAd,
+	SCAN_CTRL *ScanCtrl,
+	UINT32 start_idx,
+	struct mt_cfg80211_vndr_ctrl *ctrl_data);
 #endif
 #endif
 INT UNII4BandSupport(RTMP_ADAPTER *pAd);
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+INT	rtmp_set_frequency(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 center_freq, UINT32 prim_freq);
+#endif
 INT rtmp_set_channel(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR Channel);
+INT apply_bw_cfg(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 INT	Set_ShortSlot_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_MaxTxPwr_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_TxPower_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_BGProtection_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_TxPreamble_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_RTSThreshold_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT Set_RTSPktThreshold_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_FragThreshold_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_TxBurst_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #ifdef PEAK_ENHANCE
@@ -11497,9 +11530,6 @@ void read_peak_adjust_cfg_from_file(
 #endif /* PEAK_ENHANCE */
 
 INT	Set_IEEE80211H_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-#ifdef RT_CFG80211_SUPPORT
-INT	mtk_cfg80211_set_ieee80211h(RTMP_ADAPTER *pAd, UCHAR ieee80211h);
-#endif
 
 #ifdef EXT_BUILD_CHANNEL_LIST
 INT Set_ExtCountryCode_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -11543,12 +11573,6 @@ INT Set_LowRateCountPeriod_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_TotalCntThreshold_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif/*RATE_PRIOR_SUPPORT*/
 
-
-#ifdef RANDOM_PKT_GEN
-INT Set_TxCtrl_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-VOID regular_pause_umac(RTMP_ADAPTER *pAd);
-#endif
-
 #ifdef CSO_TEST_SUPPORT
 INT Set_CsCtrl_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif
@@ -11573,9 +11597,6 @@ INT get_thermal_protection_admin_ctrl_duty_proc(
 INT	Set_InvTxBfTag_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_ITxBfDivCal_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_ETxBfEnCond_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT Set_ETxBfCodebook_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT Set_ETxBfCoefficient_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT Set_ETxBfGrouping_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_ETxBfNoncompress_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_ETxBfIncapable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_Trigger_Sounding_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -11665,7 +11686,6 @@ INT Show_Mib_Info_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT show_hwifi_dbgcmd_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
 
-
 #ifdef ACL_BLK_COUNT_SUPPORT
 INT Show_ACLRejectCount_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif/*ACL_BLK_COUNT_SUPPORT*/
@@ -11674,6 +11694,10 @@ INT Show_ACLRejectCount_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Show_BaTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Show_ChannelSet_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif /* DOT11_N_SUPPORT */
+#ifdef CONFIG_MAP_SUPPORT
+INT ShowGlobalOpCLassChInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+#endif /* CONFIG_MAP_SUPPORT */
 #ifdef DFS_VENDOR10_CUSTOM_FEATURE
 INT show_client_idle_time(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
@@ -11826,6 +11850,7 @@ INT	Set_ResetStatCounter_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #ifdef WIFI_UNIFIED_COMMAND
 INT Set_AckCnt_Enable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_Bar_Retry_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT Set_Tx_Retry_Counter_Mode_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif /* WIFI_UNIFIED_COMMAND */
 
 
@@ -11836,13 +11861,6 @@ INT	Set_BASetup_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_BADecline_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_BAOriTearDown_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_BARecTearDown_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_ba_setup(RTMP_ADAPTER *pAd, UCHAR *mac_addr, UCHAR tid);
-INT	mtk_cfg80211_set_ba_decline(RTMP_ADAPTER *pAd, UCHAR ba_decline);
-INT cfg80211_badecline_status(RTMP_ADAPTER *pAd, struct wiphy *wiphy);
-INT mtk_cfg80211_set_ba_ori_teardown(RTMP_ADAPTER *pAd, UCHAR *mac_addr, UCHAR tid);
-INT mtk_cfg80211_set_ba_rec_teardown(RTMP_ADAPTER *pAd, UCHAR *mac_addr, UCHAR tid);
-#endif
 INT	Set_HtBw_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_HtMcs_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_HtGi_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -11853,31 +11871,11 @@ INT	Set_HtExtcha_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	set_extcha_for_wdev(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR value);
 INT	Set_HtMpduDensity_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_HtBaWinSize_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-#ifdef RT_CFG80211_SUPPORT
-INT	mtk_cfg80211_set_ht_ba_wsize(RTMP_ADAPTER *pAd, USHORT ba_wsize);
-INT	mtk_cfg80211_set_mpdu_density(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 value);
-INT	mtk_cfg80211_set_amsdu_en(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 value);
-INT	mtk_cfg80211_set_ht_extcha(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 value);
-INT mtk_cfg80211_set_ht_protect(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 value);
-INT mtk_cfg80211_set_bss_isolate_en(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 value);
-INT mtk_cfg80211_get_amsdu_status(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, struct wiphy *wiphy);
-INT mtk_cfg80211_get_bss_isolation_status(RTMP_ADAPTER *pAd, struct wiphy *wiphy);
-#ifdef DOT11_VHT_AC
-INT mtk_cfg80211_set_disallow_vht(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 value);
-#endif
-#ifdef MT_MAC
-INT mtk_cfg80211_set_etxbf_en_cond(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 value);
-#endif
-
-#endif
 INT	Set_HtRdg_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_HtLinkAdapt_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_HtAmsdu_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT	Set_HtAmsduCom_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_HtAutoBa_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-#ifdef RT_CFG80211_SUPPORT
-INT	mtk_cfg80211_set_ht_auto_ba(RTMP_ADAPTER *pAd, UCHAR ba_en);
-INT cfg80211_ba_auto_status(RTMP_ADAPTER *pAd, struct wiphy *wiphy);
-#endif
 INT	Set_HtProtect_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_HtMimoPs_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT32 show_hwcfg_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -11887,16 +11885,10 @@ INT32 show_e2p_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #ifdef DOT11N_DRAFT3
 INT Set_HT_BssCoex_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_HT_BssCoexApCntThr_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_coex_cnt_thr(RTMP_ADAPTER *pAd, u8 value);
-#endif
 #endif /* DOT11N_DRAFT3 */
 
 #ifdef CONFIG_AP_SUPPORT
 INT	Set_HtTxStream_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_Set_HtTxStream_Proc(RTMP_ADAPTER *pAd, ULONG value);
-#endif
 INT	Set_HtRxStream_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #ifdef DOT11_N_SUPPORT
 #ifdef GREENAP_SUPPORT
@@ -11916,6 +11908,9 @@ INT set_twt_proc(struct _RTMP_ADAPTER *ad, RTMP_STRING *arg);
 INT set_btwt_proc(struct _RTMP_ADAPTER *ad, RTMP_STRING *arg);
 #endif /* WIFI_TWT_SUPPORT */
 INT set_muedca_proc(struct _RTMP_ADAPTER *ad, RTMP_STRING *arg);
+#ifdef HE_TESTBED_SUPPORT
+INT set_cert_force_cap_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+#endif /* HE_TESTBED_SUPPORT */
 #endif /* DOT11_HE_AX */
 
 INT	SetCommonHT(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
@@ -11934,16 +11929,30 @@ INT	Set_HtTxBASize_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_HtDisallowTKIP_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif /* DOT11_N_SUPPORT */
 
+#ifdef LEGACY_RATES_AP
+INT Set_LegacyRatesAp_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT set_legacy_rate_cap_ap(RTMP_ADAPTER *pAd, RTMP_STRING *arg, struct wifi_dev *Wdev);
+#endif /*LEGACY_RATES_AP*/
+#ifdef LEGACY_RATES
+INT Set_LegacyRates_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT set_legacy_rate_cap(RTMP_ADAPTER *pAd, RTMP_STRING *arg, struct wifi_dev *Wdev);
+#endif /*LEGACY_RATES*/
+#ifdef HT_RESTRICT_MCS
+INT Set_HtSetNssMcsCapAp_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT set_ht_rx_nss_mcs_cap_ap(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+#endif /*HT_RESTRICT_MCS*/
+#ifdef HT_VHT_RESTRICT_MCS
+INT Set_HtSetNssMcsCap_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT set_ht_rx_nss_mcs_cap(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT Set_VhtSetNssMcsCap_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT set_vht_rx_nss_mcs_cap(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+#endif /*HT_VHT_RESTRICT_MCS*/
+
 #ifdef DOT11_VHT_AC
 INT Set_VhtBw_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_VhtLdpc_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_VhtStbc_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_VhtBwSignal_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_vht_bw_signaling(RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, UCHAR value);
-#endif
-
 INT	Set_VhtDisallowNonVHT_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif /* DOT11_VHT_AC */
 
@@ -11960,6 +11969,7 @@ INT Show_MemInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Show_PktInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif /* MEM_ALLOC_INFO_SUPPORT */
 INT Show_SimSectionUlm_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT Show_BUS_DBG_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Show_WFDMA_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Show_CoreDump_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Show_FwDbgInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -12133,9 +12143,6 @@ INT SetApCliEnableByWdev(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BOOLEAN flag)
 #ifdef CONFIG_AP_SUPPORT
 #ifdef APCLI_SUPPORT
 INT Set_ApCli_Ssid_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT Set_ApCli_PwrSet_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT Set_ApCli_SendPsPoll_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-
 #ifdef APCLI_CFG80211_SUPPORT
 INT Set_ApCli_EncrypType(RTMP_ADAPTER *pAd, INT staidx, RTMP_STRING *arg);
 INT Set_ApCli_AuthMode(RTMP_ADAPTER *pAd, INT staidx, RTMP_STRING *arg);
@@ -12211,6 +12218,11 @@ INT	Set_OpMode_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_LongRetryLimit_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_ShortRetryLimit_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_AutoFallBack_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+
+#ifdef ZERO_HANDOFF_ROAMING
+INT send_group_eapol_m1(IN	PRTMP_ADAPTER	pAd, IN	RTMP_STRING *arg);
+INT send_group_eapol_m1_test2(IN	PRTMP_ADAPTER	pAd, IN	RTMP_STRING *arg);
+#endif
 
 void CfgInitHook(RTMP_ADAPTER *pAd);
 
@@ -12370,10 +12382,6 @@ INT Set_Key4_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_WPAPSK_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_PSMode_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
-#ifdef DBG
-VOID RTMPIoctlE2PROM(RTMP_ADAPTER *pAd, RTMP_IOCTL_INPUT_STRUCT *wrq);
-#endif /* DBG */
-
 #ifdef WSC_STA_SUPPORT
 VOID CntlWscIterate(RTMP_ADAPTER *pAd, PSTA_ADMIN_CONFIG pStaCfg);
 
@@ -12460,6 +12468,7 @@ void  get_rate_he(UINT8 mcs, UINT8 bw, UINT8 nss, UINT8 dcm, ULONG *last_tx_rate
 #ifdef DOT11_EHT_BE
 void  get_rate_eht(UINT8 mcs, UINT8 bw, UINT8 nss, UINT8 dcm, ULONG *last_tx_rate);
 #endif
+void get_rate_flag(UCHAR phymode, UINT8 *flag);
 #ifdef CONFIG_MT7976_SUPPORT
 EEPROM_PWR_ON_MODE_T get_power_on_cal_mode(
 	IN	PRTMP_ADAPTER	pAd);
@@ -12513,25 +12522,9 @@ INT RTMP_COM_IoctlHandle(
 	IN VOID *pData,
 	IN ULONG Data);
 
-#ifdef CONFIG_STA_SUPPORT
-INT RTMP_STA_IoctlPrepare(RTMP_ADAPTER *pAd, VOID *pParm);
-#endif /* CONFIG_STA_SUPPORT */
-#ifdef CONFIG_AP_SUPPORT
-INT RTMP_AP_IoctlPrepare(RTMP_ADAPTER *pAd, VOID *pCB);
-#endif /* CONFIG_AP_SUPPORT */
-
 #ifdef SNIFFER_RADIOTAP_SUPPORT
 INT Set_SnifferBox_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif
-
-#ifdef SNIFFER_SUPPORT
-INT Set_MonitorMode_Proc(RTMP_ADAPTER	*pAd, RTMP_STRING *arg);
-INT Set_MonitorFilterSize_Proc(RTMP_ADAPTER	*pAd, RTMP_STRING *arg);
-INT Set_MonitorFrameType_Proc(RTMP_ADAPTER	*pAd, RTMP_STRING *arg);
-INT	Set_MonitorMacFilter_Proc(RTMP_ADAPTER	*pAd, RTMP_STRING *arg);
-INT	Set_MonitorMacFilterOff_Proc(RTMP_ADAPTER	*pAd, RTMP_STRING *arg);
-
-#endif /* SNIFFER_SUPPORT */
 
 INT Set_VcoPeriod_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT	Set_RateAlg_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -12552,7 +12545,6 @@ VOID RtmpEnqueueNullFrame(
 	IN BOOLEAN bEOSP,
 	IN UCHAR OldUP);
 
-#ifdef FORCE_NULL_TX
 VOID RtmpEnqueueForceNullFrame(
 	IN RTMP_ADAPTER * pAd,
 	IN UCHAR *pAddr,
@@ -12561,8 +12553,8 @@ VOID RtmpEnqueueForceNullFrame(
 	IN UCHAR apidx,
 	IN BOOLEAN bQosNull,
 	IN BOOLEAN bEOSP,
-	IN UCHAR OldUP);
-#endif
+	IN UCHAR OldUP,
+	IN USHORT PwrMgmt);
 
 VOID RtmpCleanupPsQueue(
 	IN  RTMP_ADAPTER *pAd,
@@ -12601,9 +12593,9 @@ UCHAR dot11_max_sup_rate(struct legacy_rate *rate);
 
 VOID TRTableResetEntry(RTMP_ADAPTER *pAd, UINT16 wcid);
 VOID TRTableInsertEntry(RTMP_ADAPTER *pAd, UINT16 wcid, MAC_TABLE_ENTRY *pEntry);
-VOID TRTableInsertMcastEntry(RTMP_ADAPTER *pAd, UINT16 hw_wcid, struct wifi_dev *wdev);
+VOID TRTableInsertMcastEntry(RTMP_ADAPTER *pAd, UINT16 hw_wcid, struct wifi_dev *wdev, BOOLEAN isVlan);
 VOID TRTableEntryDump(RTMP_ADAPTER *pAd, INT tr_idx, const RTMP_STRING *caller, INT line);
-VOID MgmtTableSetMcastEntry(RTMP_ADAPTER *pAd, UINT16 wcid, struct wifi_dev *wdev);
+VOID MgmtTableSetMcastEntry(RTMP_ADAPTER *pAd, UINT16 wcid, struct wifi_dev *wdev, BOOLEAN isVlan);
 VOID DataTableSetMcastEntry(RTMP_ADAPTER *pAd, UINT16 wcid);
 VOID MacTableSetEntryPhyCfg(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry);
 VOID MacTableReset(RTMP_ADAPTER *pAd);
@@ -12612,7 +12604,7 @@ MAC_TABLE_ENTRY *MacTableLookupForTx(RTMP_ADAPTER *pAd, UCHAR *pAddr, struct wif
 MAC_TABLE_ENTRY *MacTableLookup(RTMP_ADAPTER *pAd, UCHAR *pAddr);
 MAC_TABLE_ENTRY *MacTableLookup2(RTMP_ADAPTER *pAd, UCHAR *pAddr, struct wifi_dev *wdev);
 uint8_t MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, uint16_t wcid, UCHAR *pAddr);
-uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, uint16_t wcid, UCHAR *pAddr);
+uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, uint16_t wcid, UCHAR *pAddr, UINT32 fDelete);
 MAC_TABLE_ENTRY *MacTableInsertEntry(
 	IN RTMP_ADAPTER *pAd,
 	IN UCHAR *pAddr,
@@ -12634,7 +12626,7 @@ VOID dump_rxd(RTMP_ADAPTER *pAd, RXD_STRUC *pRxD);
 INT SetEeprom(RTMP_ADAPTER *pAd, RTMP_STRING *Arg);
 
 INT SetRF(RTMP_ADAPTER *pAd, RTMP_STRING *Arg);
-
+INT set_ant_tx_rx_ant_mode(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
 #ifdef MT_MAC
 UINT32 RateHTTxToPhyRateFormat(UINT32 RawData);
@@ -12650,15 +12642,8 @@ UCHAR wmode_2_rfic(USHORT PhyMode);
 struct wifi_dev *get_wdev_by_ioctl_idx_and_iftype(RTMP_ADAPTER *pAd, INT idx, INT iftype);
 struct wifi_dev *get_wdev_by_idx(RTMP_ADAPTER *pAd, INT idx);
 
-#ifdef SNIFFER_SUPPORT
-VOID Monitor_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps);
-VOID Monitor_Remove(RTMP_ADAPTER *pAd);
-BOOLEAN Monitor_Open(RTMP_ADAPTER *pAd, PNET_DEV dev_p);
-BOOLEAN Monitor_Close(RTMP_ADAPTER *pAd, PNET_DEV dev_p);
-#endif /* SNIFFER_SUPPORT */
-
 #ifdef ACTION_MONITOR_SUPPORT
-VOID Action_Monitor_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps);
+VOID Action_Monitor_Init(RTMP_ADAPTER *pAd, struct mt_os_net_dev_op_hook *pNetDevOps);
 VOID Action_Monitor_Remove(RTMP_ADAPTER *pAd);
 BOOLEAN Action_Monitor_Open(RTMP_ADAPTER *pAd, PNET_DEV dev_p);
 BOOLEAN Action_Monitor_Close(RTMP_ADAPTER *pAd, PNET_DEV dev_p);
@@ -12780,19 +12765,10 @@ INT UNI_GetScsGloAddr(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT ShowSCSinfo_ver2_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #endif /* SMART_CARRIER_SENSE_SUPPORT */
 
-#ifdef SWACI_MECHANISM
-INT32 Set_LNAGain_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT32 SetRcpiTestMode(IN PVOID SystemSpecific1, IN PVOID FunctionContext, IN PVOID SystemSpecific2, IN PVOID SystemSpecific3);
-INT32 Set_LNATable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT32 Set_LNACondition_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT32 Set_LNADenseParam_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT32 Set_LNATimer_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT32 Set_LNAEnable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT32 Set_LNAThreshConfig_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-INT32 Set_LNATestMode_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-#endif
 INT Set_MibBucket_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Show_MibBucket_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT Set_PsFlush_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT Set_PsFlushNum_Porc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #ifdef DHCP_UC_SUPPORT
 UINT16 RTMP_UDP_Checksum(IN PNDIS_PACKET pSkb);
 #endif /* DHCP_UC_SUPPORT */
@@ -13140,6 +13116,8 @@ ULONG build_support_rate_ie(struct wifi_dev *wdev, UCHAR *sup_rate, UCHAR sup_ra
 ULONG build_support_ext_rate_ie(struct wifi_dev *wdev, UCHAR sup_rate_len,
 	UCHAR *ext_sup_rate, UCHAR ext_sup_rate_len, UCHAR *buf);
 ULONG build_bss_max_idle_ie(struct wifi_dev *wdev, UINT8 *buf, UINT16 max_idle_period, UINT8 option);
+ULONG build_channel_usage_ie(
+	RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *buf);
 INT parse_support_rate_ie(struct legacy_rate *rate, EID_STRUCT *eid_ptr);
 INT parse_support_ext_rate_ie(struct legacy_rate *rate, EID_STRUCT *eid_ptr);
 VOID parse_RXV_packet_v1(RTMP_ADAPTER *pAd, UINT32 Type, struct _RX_BLK *RxBlk, UCHAR *Data);
@@ -13222,15 +13200,8 @@ INT Set_APAifsn_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_APCwmin_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_APCwmax_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Set_APTxop_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_Set_APAifsn_Proc(RTMP_ADAPTER *pAd, UCHAR *value);
-INT mtk_cfg80211_Set_APCwmin_Proc(RTMP_ADAPTER *pAd, UCHAR *value);
-INT mtk_cfg80211_Set_APCwmax_Proc(RTMP_ADAPTER *pAd, UCHAR *value);
-INT mtk_cfg80211_Set_APTxop_Proc(RTMP_ADAPTER *pAd, UCHAR *value);
-INT mtk_cfg80211_get_wmm_cap_status(RTMP_ADAPTER *pAd, struct wiphy *wiphy);
-INT mtk_cfg80211_set_wmm_cap(RTMP_ADAPTER *pAd, BOOLEAN bWmmCapable);
-#endif/*RT_CFG80211_SUPPORT*/
+INT Set_TxCmdEDCA_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+INT Set_PerStaWmm_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
 #ifdef MGMT_TXPWR_CTRL
 INT set_mgmt_frame_power(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -13269,6 +13240,7 @@ enum mtk_rate_info_flags {
 	MTK_RATE_INFO_FLAGS_DMG			= BIT(3),
 	MTK_RATE_INFO_FLAGS_HE_MCS			= BIT(4),
 	MTK_RATE_INFO_FLAGS_EDMG			= BIT(5),
+	MTK_RATE_INFO_FLAGS_EHT_MCS			= BIT(7),
 };
 
 typedef struct mtk_rate_info{
@@ -13302,7 +13274,15 @@ INT set_andlink_sta_sample(RTMP_ADAPTER * pAd,RTMP_STRING * arg);
 #endif/*ANDLINK_FEATURE_SUPPORT*/
 
 #ifdef ACK_CTS_TIMEOUT_SUPPORT
-#define INVALID_DISTANCE								0
+/*Macro used in CTS/ACK timeout*/
+#define INVALID_DISTANCE	0
+#define MAX_ACK_TIMEOUT		0xFFFF
+#define DEFAULT_TMAC_CDTR_VALUE	0x003000E7
+#define DEFAULT_TMAC_ODTR_VALUE	0x001C003C
+#define DEFAULT_TMAC_OMDTR_VALUE	0x001C00D0
+
+/*speed =  299792458 m/s, converted in 300m/us*/
+#define LIGHT_SPEED  300
 
 typedef enum ACK_TIMEOUT_MODE {
 	CCK_TIME_OUT,
@@ -13325,13 +13305,6 @@ INT set_cck_ack_timeout_porc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_ofdm_ack_timeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_ofdma_ack_timeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_dst2acktimeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_ackcts_tout_en(RTMP_ADAPTER *pAd, UCHAR ackcts_tout_en);
-INT mtk_cfg80211_set_dst2acktimeout(RTMP_ADAPTER *pAd, UINT distance);
-INT mtk_cfg80211_set_cck_ack_tout(RTMP_ADAPTER *pAd, UINT cck_ack_tout);
-INT mtk_cfg80211_set_ofdm_ack_tout(RTMP_ADAPTER *pAd, UINT ofdm_ack_tout);
-INT mtk_cfg80211_set_ofdma_ack_tout(RTMP_ADAPTER *pAd, UINT ofdma_ack_tout);
-#endif
 INT show_distance_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT show_cck_ack_timeout_porc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT show_ofdm_ack_timeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -13389,7 +13362,7 @@ struct mld_entry_t *get_mld_entry_by_mac(u8 *addr);
 struct mld_entry_t *create_mld_entry(void);
 BOOLEAN mld_entry_match_to_source_addr(struct _MAC_TABLE_ENTRY *pEntry, u8 *sa);
 
-
+int mld_entry_dump(void);
 void update_mld_entry(
 	struct mld_entry_t *old_mld_entry,
 	struct mld_entry_t *new_mld_entry,
@@ -13411,21 +13384,31 @@ void update_mld_entry_apcli(
 	uint8_t *flag_once,
 	uint16_t setup_wcid);
 
-void free_mld_entry(struct rcu_head *head);
+void free_mld_entry(void *_data);
+
+int apcli_mld_entry_alloc(
+	struct peer_mld_entry *peer,
+	struct wifi_dev *wdev,
+	uint8_t index,
+	uint8_t link_num,
+	uint8_t *flag_once,
+	uint16_t setup_wcid);
+int mld_entry_alloc(struct _MAC_TABLE_ENTRY *pEntry, struct mld_sta_add *add_sta);
+int mld_entry_relase(struct _MAC_TABLE_ENTRY *pEntry);
 
 #define MLD_ENTRY_FIELD_FLAGS_NSEP	(1 << 0)
 #define MLD_ENTRY_FIELD_FLAGS_EMLSR	(1 << 1)
 #define MLD_ENTRY_FIELD_FLAGS_SETUP_LINK_WCID	(1 << 2)
 #define MLD_ENTRY_FIELD_FLAGS_SETUP_LINK_ID	(1 << 3)
 int mld_entry_fill_fields(u8 *addr, struct mld_entry_t *mld_entry, UINT32 flags);
-void mld_update_roaming_entry(IN RTMP_ADAPTER * pAd,
+void mld_update_roaming_entry(struct _RTMP_ADAPTER *pAd,
 	struct _MAC_TABLE_ENTRY *moved_entry,
 	struct _MAC_TABLE_ENTRY *a4_entry);
 
 struct _MAC_TABLE_ENTRY *mld_entry_link_select(struct mld_entry_t *mld_entry);
 BOOLEAN is_mld_link_entry_on_traffic(struct _MAC_TABLE_ENTRY *pEntry);
 BOOLEAN check_mld_link_entry_per_times(struct _MAC_TABLE_ENTRY *pEntry);
-void MacTableAuthReqClearMloEntry(struct _RTMP_ADAPTER *pAd, UCHAR *link_addr, BOOLEAN is_mlo_auth);
+void MacTableAuthReqClearMloEntry(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *link_addr, u8 *ml_ie, BOOLEAN is_mlo_auth);
 #endif /* DOT11_EHT_BE */
 
 #if defined(RT_CFG80211_SUPPORT) && defined(DOT11_EHT_BE)
@@ -13437,7 +13420,8 @@ INT mtk_cfg80211_mlo_preset_link_id(
 int cfg80211_set_acl_policy(PRTMP_ADAPTER pAd, UINT ifIndex, u8 mode);
 int cfg80211_add_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt);
 int cfg80211_del_acl_entry(PRTMP_ADAPTER pAd, UINT ifIndex, u8 *mac, u8 mac_cnt);
-int cfg80211_get_acl_list(struct wiphy *wiphy, PRTMP_ADAPTER pAd, UINT ifIndex);
+int cfg80211_get_acl_list(
+	struct _RTMP_ADAPTER *pAd, UINT ifIndex, struct mt_cfg80211_vndr_ctrl *ctrl_data);
 int cfg80211_clear_acl_list(PRTMP_ADAPTER pAd, UINT ifIndex);
 INT mtk_cfg80211_set_txpower(RTMP_ADAPTER *pAd, UCHAR TxPower);
 INT mtk_cfg80211_set_maxtxpwr(RTMP_ADAPTER *pAd, UCHAR MaxTxPwr);
@@ -13447,6 +13431,8 @@ INT mtk_cfg80211_set_pwr_drop_ctrl(RTMP_ADAPTER *pAd, UCHAR ucPowerDrop);
 INT mtk_cfg80211_set_decrease_pwrctrl(RTMP_ADAPTER *pAd, UCHAR cPowerDropLevel);
 INT mtk_cfg80211_set_sku_ctrl(RTMP_ADAPTER *pAd, UCHAR tx_pwr_sku_en);
 INT mtk_cfg80211_set_sku_info(RTMP_ADAPTER *pAd);
+INT mtk_cfg80211_set_psu_sku_ctrl(struct _RTMP_ADAPTER *pAd, UCHAR psu_sku_en);
+INT mtk_cfg80211_set_psu_sku_tbl_idx(struct _RTMP_ADAPTER *pAd, UCHAR psu_sku_tbl_idx);
 INT mtk_cfg80211_set_mutxpwr(RTMP_ADAPTER *pAd, UCHAR fgMuTxPwrManEn, UCHAR cMuTxPwr);
 INT mtk_cfg80211_set_mgmt_frame_power(RTMP_ADAPTER *pAd, UCHAR *arg);
 INT	mtk_cfg80211_set_txburst_proc(RTMP_ADAPTER *pAd, UCHAR TxBurst);
@@ -13497,9 +13483,18 @@ VOID ConfigVlanID(IN PRTMP_ADAPTER pAd, struct wifi_dev *wdev, USHORT param);
 VOID ConfigVlanPriority(IN PRTMP_ADAPTER pAd, struct wifi_dev *wdev, USHORT param);
 VOID ConfigVlanTxPolicy(IN PRTMP_ADAPTER pAd, struct wifi_dev *wdev, USHORT param);
 VOID ConfigVlanRxPolicy(IN PRTMP_ADAPTER pAd, struct wifi_dev *wdev, USHORT param);
+VOID VlanRxPolicyToFw(IN PRTMP_ADAPTER pAd, USHORT param);
 #endif
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_pp_bitmap(RTMP_ADAPTER *pAd, USHORT punctured_bitmap);
-#endif
+#ifdef FIPS_140_3_SUPPORT
+NDIS_STATUS FIPS_Frame_Send(RTMP_ADAPTER *pAd, UINT8 cmd, UINT8 msg);
+NDIS_STATUS rx_data_from_mtkfipsd(RTMP_ADAPTER *pAd, PUCHAR pData, USHORT dataLen);
+#endif /* FIPS_140_3_SUPPORT */
+INT	Set_Chtimereclvl_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+void trigger_garp_for_sta(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, unsigned char *sta_mac);
+UINT32 channel_to_frequency(UINT8 band,	UINT16 channel);
+BOOLEAN is_bridge_spanning_tree_proto(IN PNDIS_PACKET pPacket);
+BOOLEAN is_pkt_1905_mac_addr(IN PNDIS_PACKET pPacket);
+BOOLEAN is_nearest_bridge_group_mac_addr(IN PNDIS_PACKET pPacket);
+
 #endif  /* __RTMP_H__ */
 

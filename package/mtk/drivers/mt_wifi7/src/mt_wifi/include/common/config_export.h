@@ -57,6 +57,9 @@ struct phy_cfg {
 	UCHAR pp_ul_mu_mimo;
 	UCHAR pp_mu_ctrl_valid[PP_MU_OP_MAX_NUM];
 #endif
+	/*default 0 means fw count tx retries when cmdrpt stat=pifs timeout or success fail mpdu.
+	1 means not filter cmdrpt in fw*/
+	UINT8 tx_retry_counter_mode;
 };
 
 struct qos_info {
@@ -88,6 +91,7 @@ struct ht_cfg {
 	UINT32	len_thld;
 	UCHAR	min_mpdu_start_space;
 	UCHAR	amsdu_en;
+	UCHAR	amsdu_com;
 	UCHAR	mmps;
 	struct ba_config ba_cfg;
 	/* EDCA parameters to be announced to its local BSS */
@@ -177,6 +181,7 @@ struct he_cfg {
 	struct ap_cfg_6g ap6g;
 	UINT8 twt_info_frame;
 	UINT8 he_dyn_smps_support;
+	UINT8 max_mcs;
 };
 
 
@@ -237,6 +242,7 @@ UINT8 wlan_config_get_mu_dl_mimo(struct wifi_dev *wdev);
 UINT8 wlan_config_get_mu_ul_mimo(struct wifi_dev *wdev);
 UCHAR wlan_config_get_he_gi(struct wifi_dev *wdev);
 UINT8 wlan_config_get_he_dyn_smps(struct wifi_dev *wdev);
+UINT8 wlan_config_get_he_max_mcs(struct wifi_dev *wdev);
 UINT8 wlan_config_get_ul_mu_data_disable_rx(struct wifi_dev *wdev);
 UINT8 wlan_config_get_er_su_rx_disable(struct wifi_dev *wdev);
 /*HE 6G*/
@@ -263,6 +269,7 @@ UCHAR wlan_config_get_ht_mode(struct wifi_dev *wdev);
 UCHAR wlan_config_get_greenfield(struct wifi_dev *wdev);
 UCHAR wlan_config_get_40M_intolerant(struct wifi_dev *wdev);
 UCHAR wlan_config_get_amsdu_en(struct wifi_dev *wdev);
+UCHAR wlan_config_get_amsdu_com(struct wifi_dev *wdev);
 UCHAR wlan_config_get_min_mpdu_start_space(struct wifi_dev *wdev);
 UCHAR wlan_config_get_mmps(struct wifi_dev *wdev);
 UINT8 wlan_config_get_vht_ext_nss_bw(struct wifi_dev *wdev);
@@ -280,6 +287,7 @@ UINT8 wlan_config_get_ba_decline(struct wifi_dev *wdev);
 UINT8 wlan_config_get_ba_enable(struct wifi_dev *wdev);
 UINT16 wlan_config_get_ba_tx_wsize(struct wifi_dev *wdev);
 UINT16 wlan_config_get_ba_rx_wsize(struct wifi_dev *wdev);
+UINT8 wlan_config_get_tx_retry_counter_mode(struct wifi_dev *wdev);
 
 /*
 * Configure Set
@@ -293,6 +301,7 @@ VOID wlan_config_set_fixed_mcs(struct wifi_dev *wdev, UINT8 fixed_mcs);
 VOID wlan_config_set_etxbf(struct wifi_dev *wdev, UCHAR ETxBfEnCond);
 VOID wlan_config_set_itxbf(struct wifi_dev *wdev, UCHAR ITxBfEn);
 #endif /* TXBF_SUPPORT */
+VOID wlan_config_set_tx_retry_counter_mode(struct wifi_dev *wdev, UINT8 tx_retry_counter_mode);
 VOID wlan_config_set_ht_stbc(struct wifi_dev *wdev, UCHAR ht_stbc);
 VOID wlan_config_set_ht_ldpc(struct wifi_dev *wdev, UCHAR ht_ldpc);
 VOID wlan_config_set_ht_mode(struct wifi_dev *wdev, UCHAR ht_mode);
@@ -335,6 +344,7 @@ VOID wlan_config_set_he_dyn_smps(struct wifi_dev *wdev, UINT8 enable);
 VOID wlan_config_set_ul_mu_data_disable_rx(struct wifi_dev *wdev, UINT8 enable);
 VOID wlan_config_set_er_su_rx_disable(struct wifi_dev *wdev, UINT8 enable);
 VOID wlan_config_set_he_mu_edca(struct wifi_dev *wdev, UINT8 param, UINT8 aci, UINT8 value);
+VOID wlan_config_set_he_max_mcs(struct wifi_dev *wdev, UINT8 max_mcs);
 /*HE 6G*/
 VOID wlan_config_set_unsolicit_tx_by_cfg(struct wifi_dev *wdev, UINT8 by_cfg);
 VOID wlan_config_set_unsolicit_tx_type(struct wifi_dev *, UINT8);
@@ -361,15 +371,14 @@ VOID wlan_config_set_rts_pkt_thld(struct wifi_dev *wdev, UCHAR pkt_thld);
 VOID wlan_config_set_ht_gi(struct wifi_dev *wdev, UCHAR ht_git);
 VOID wlan_config_set_ht_protect_en(struct wifi_dev *wdev, UCHAR ht_protect);
 VOID wlan_config_set_amsdu_en(struct wifi_dev *wdev, UCHAR enable);
+VOID wlan_config_set_amsdu_com(struct wifi_dev *wdev, UCHAR enable);
 VOID wlan_config_set_min_mpdu_start_space(struct wifi_dev *wdev, UCHAR mpdu_density);
 VOID wlan_config_set_mmps(struct wifi_dev *wdev, UCHAR mmps);
 VOID wlan_config_set_ba_decline(struct wifi_dev *wdev, UINT8 decline);
 VOID wlan_config_set_ba_enable(struct wifi_dev *wdev, UINT8 en);
-VOID wlan_config_set_ba_txrx_wsize(struct wifi_dev *wdev, UINT16 tx_wsize, UINT16 rx_wsize, UINT16 max_ba_wsize);
+VOID wlan_config_set_ba_tx_wsize(struct wifi_dev *wdev, UINT16 tx_wsize, UINT16 max_ba_wsize);
+VOID wlan_config_set_ba_rx_wsize(struct wifi_dev *wdev, UINT16 rx_wsize, UINT16 max_ba_wsize);
 VOID wlan_config_set_ht_edca(struct wifi_dev *wdev, UINT8 param, UINT8 aci, UINT16 value);
-VOID wlan_config_set_ba_tx_wsize(
-	struct wifi_dev *wdev,
-	UINT16 tx_wsize);
 
 #ifdef DOT11_EHT_BE
 void eht_global_cfg_init(void *ph_dev_obj);

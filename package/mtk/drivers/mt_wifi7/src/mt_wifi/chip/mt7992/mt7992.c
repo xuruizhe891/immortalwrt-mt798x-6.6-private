@@ -470,6 +470,22 @@ UINT16 MT7992_PER_CH_G_BW20_FREQ[] = {
 UINT16 MT7992_PER_CH_G_BW20[] = {
 	3, 7, 11};
 
+/* 2G all channel prek */
+UINT16 MT7992_PER_CH_G_BW20_FREQ_ALL_CH[] = {
+	2412, 2417, 2422, 2427, 2432, 2437, 2442, 2447,
+	2452, 2457, 2462, 2467, 2472};
+
+UINT16 MT7992_PER_CH_G_BW20_ALL_CH[] = {
+	  1,    2,    3,    4,    5,    6,     7,    8,
+	  9,   10,   11,   12,   13};
+
+UINT32 MT7992_PER_CH_G_BW_DATA_LEN[PREK_BW_MAX] = {
+	  7 << 10, 0, 0, 0, 0};
+UINT32 MT7992_PER_CH_A5_BW_DATA_LEN[PREK_BW_MAX] = {
+	  7 << 10, 0, 18 << 10, 18 << 10, 0};
+UINT32 MT7992_PER_CH_A6_BW_DATA_LEN[PREK_BW_MAX] = {
+	  7 << 10, 0, 18 << 10, 18 << 10, 0};
+
 UINT16 MT7992_PER_CH_A5_BW20_BW80_BW160_FREQ_SIZE = sizeof(MT7992_PER_CH_A5_BW20_BW80_BW160_FREQ) / sizeof(UINT16);
 UINT16 MT7992_PER_CH_A6_BW20_BW80_BW160_FREQ_SIZE = sizeof(MT7992_PER_CH_A6_BW20_BW80_BW160_FREQ) / sizeof(UINT16);
 UINT16 MT7992_PER_CH_G_BW20_FREQ_SIZE  = (sizeof(MT7992_PER_CH_G_BW20_FREQ) / sizeof(UINT16));
@@ -484,6 +500,8 @@ UINT16 MT7992_PER_CH_G_BW20_SIZE    = sizeof(MT7992_PER_CH_G_BW20) / sizeof(UINT
 UINT16 MT7992_PER_CH_A5_BW160_SIZE =  sizeof(MT7992_PER_CH_A5_BW160) / sizeof(UINT16);
 UINT16 MT7992_PER_CH_A6_BW160_SIZE =  sizeof(MT7992_PER_CH_A6_BW160) / sizeof(UINT16);
 
+UINT16 MT7992_PER_CH_G_BW20_FREQ_ALL_CH_SIZE  = (sizeof(MT7992_PER_CH_G_BW20_FREQ_ALL_CH) / sizeof(UINT16));
+UINT16 MT7992_PER_CH_G_BW20_ALL_CH_SIZE = (sizeof(MT7992_PER_CH_G_BW20_ALL_CH) / sizeof(UINT16));
 
 #endif /* PRE_CAL_MT7992_SUPPORT */
 
@@ -509,6 +527,16 @@ UINT8 MT7992_SINGLE_SKU_FILL_TABLE_LENGTH[] = {
 const UINT32 hif_ownsership_cr[HIF_PORT_MAX][OWNERSHIP_CR_TYPE_NUM] = {
 	{CONN_HOST_CSR_TOP_WF_BAND0_LPCTL_ADDR, CONN_HOST_CSR_TOP_WF_BAND0_IRQ_STAT_ADDR},
 	{CONN_HOST_CSR_TOP_WF_BAND1_LPCTL_ADDR, CONN_HOST_CSR_TOP_WF_BAND1_IRQ_STAT_ADDR},
+};
+
+static struct bus_opt_type mt7992_bus_opt_type[] = {
+	{0, FALSE},
+	{1, TRUE},
+	{2, TRUE},
+	{3, FALSE},
+	{4, TRUE},
+	{5, FALSE},
+	{0xFF, TRUE},
 };
 
 #ifdef TXBF_SUPPORT
@@ -540,6 +568,7 @@ void mt7992_apply_dpd_flatness_data(
 	)
 {
 	USHORT			doCal1 = 0;
+	USHORT			doCal_ext = 0;
 	UINT8			i = 0;
 	UINT8			Band = 0;
 	UINT16			CentralFreq = 0;
@@ -551,6 +580,7 @@ void mt7992_apply_dpd_flatness_data(
 	UINT32			BW80_160_ofst = 0;
 	RTMP_CHIP_OP *chip_ops = hc_get_chip_ops(pAd->hdev_ctrl);
 	struct _RTMP_CHIP_CAP *cap = NULL;
+	UINT16 *perk_g_freq = MT7992_PER_CH_G_BW20_FREQ;
 
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
@@ -561,14 +591,15 @@ void mt7992_apply_dpd_flatness_data(
 	}
 
 	chip_ops->eeread(pAd, PRECAL_INDICATION_BYTE, &doCal1);
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+	chip_ops->eeread(pAd, PRECAL_EXT_INDICATION, &doCal_ext);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 		"---------------------DoCAL(%x) Band(%x)---------------------\n",
 		doCal1, pAd->BandSel);
 
 	if ((((doCal1 & (1 << DPD5G_PRECAL_INDN_BIT)) != 0) && (pAd->BandSel == BAND_SELECT_5G || pAd->BandSel == BAND_SELECT_5GLOW || pAd->BandSel == BAND_SELECT_5GHIGH)) ||
 			(((doCal1 & (1 << DPD2G_PRECAL_INDN_BIT)) != 0) && (pAd->BandSel == BAND_SELECT_2G)) ||
 			(((doCal1 & (1 << DPD6G_PRECAL_INDN_BIT)) != 0) && (pAd->BandSel == BAND_SELECT_6G || pAd->BandSel == BAND_SELECT_6GLOW || pAd->BandSel == BAND_SELECT_6GHIGH))) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 			"DPD Pre-Cal finished, load DPD Pre-Cal data\n");
 		if (SwChCfg.CentralChannel == 14) {
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
@@ -577,7 +608,12 @@ void mt7992_apply_dpd_flatness_data(
 		} else if ((SwChCfg.CentralChannel < 14) && (SwChCfg.Channel_Band == 0)) {
 			Band = GBAND;
 
-			if (SwChCfg.CentralChannel >= 1 && SwChCfg.CentralChannel <= 4)
+			if (doCal_ext & (1 << DPD2G_EXT_PRECAL_INDN_BIT)) {
+				if (SwChCfg.CentralChannel >= 1 && SwChCfg.CentralChannel <= 13)
+					CentralFreq = MT7992_PER_CH_G_BW20_FREQ_ALL_CH[SwChCfg.CentralChannel - 1];
+				else
+					CentralFreq = MT7992_PER_CH_G_BW20_FREQ_ALL_CH[12];
+			} else if (SwChCfg.CentralChannel >= 1 && SwChCfg.CentralChannel <= 4)
 				CentralFreq = 2422;
 			else if (SwChCfg.CentralChannel >= 5 && SwChCfg.CentralChannel <= 9)
 				CentralFreq = 2442;
@@ -617,7 +653,7 @@ void mt7992_apply_dpd_flatness_data(
 			}
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 			"eeprom 0x%2x bit 0 is 0, do runtime cal DOCAL%x BANDSELECT%x\n",
 			PRECAL_INDICATION_BYTE, doCal1, pAd->BandSel);
 		return;
@@ -628,7 +664,10 @@ void mt7992_apply_dpd_flatness_data(
 		upper_bound = MT7992_PER_CH_G_BW20_FREQ_SIZE;
 		eeprom_ofst = cap->prek_ee_info.dpd_flash_offset_g_begin;
 		for (i = 0; i < upper_bound; i++) {
-			if (MT7992_PER_CH_G_BW20_FREQ[i] == CentralFreq) {
+			if (doCal_ext & (1 << DPD2G_EXT_PRECAL_INDN_BIT))
+				perk_g_freq = MT7992_PER_CH_G_BW20_FREQ_ALL_CH;
+
+			if (perk_g_freq[i] == CentralFreq) {
 				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 					"%d is in DPD-Flatness cal table, index = %d\n",
 					CentralFreq, i);
@@ -702,6 +741,24 @@ static void switch_channel(
 {
 	RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	UCHAR cent_ch;
+	struct Channel_Ops_Time *pChOpTime  = NULL;
+
+
+	if (!pAd->hdev_ctrl) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"(caller:%pS), pAd->hdev_ctrl is NULL.\n",
+			 OS_TRACE);
+		return;
+	}
+
+	pChOpTime = hc_get_channel_op_time(pAd->hdev_ctrl);
+
+	if (!pChOpTime) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"(caller:%pS), pChOpTime is NULL.\n",
+			 OS_TRACE);
+		return;
+	}
 
 	cap->channelbw = SwChCfg.Bw;
 
@@ -728,23 +785,35 @@ static void switch_channel(
 
 #ifdef WIFI_UNIFIED_COMMAND
 	if (cap->uni_cmd_support) {
+		RecordTimeNode(pChOpTime, &pChOpTime->fw_sw_ch.start_time, 1);
 		UniCmdChannelSwitch(pAd, SwChCfg);
+		RecordTimeNode(pChOpTime, &pChOpTime->fw_sw_ch.end_time, 1);
 #ifdef ZERO_PKT_LOSS_SUPPORT
 		pAd->chan_switch_time[10] = jiffies_to_msecs(jiffies);
 #endif /*ZERO_PKT_LOSS_SUPPORT*/
+		RecordTimeNode(pChOpTime, &pChOpTime->fw_set_txrx.start_time, 1);
 		UniCmdSetTxRxPath(pAd, SwChCfg);
+		RecordTimeNode(pChOpTime, &pChOpTime->fw_set_txrx.end_time, 1);
 #ifdef ZERO_PKT_LOSS_SUPPORT
 		pAd->chan_switch_time[11] = jiffies_to_msecs(jiffies);
 #endif /*ZERO_PKT_LOSS_SUPPORT*/
 	} else {
 #endif /* WIFI_UNIFIED_COMMAND */
-	MtCmdChannelSwitch(pAd, SwChCfg);
-	MtCmdSetTxRxPath(pAd, SwChCfg);
+		RecordTimeNode(pChOpTime, &pChOpTime->fw_sw_ch.start_time, 1);
+		MtCmdChannelSwitch(pAd, SwChCfg);
+		RecordTimeNode(pChOpTime, &pChOpTime->fw_sw_ch.end_time, 1);
+
+		RecordTimeNode(pChOpTime, &pChOpTime->fw_set_txrx.start_time, 1);
+		MtCmdSetTxRxPath(pAd, SwChCfg);
+		RecordTimeNode(pChOpTime, &pChOpTime->fw_set_txrx.end_time, 1);
 #ifdef WIFI_UNIFIED_COMMAND
 	}
 #endif /* WIFI_UNIFIED_COMMAND */
-	if (!SwChCfg.bScan)
+	if (!SwChCfg.bScan) {
+		RecordTimeNode(pChOpTime, &pChOpTime->fw_edcca_init.start_time, 1);
 		EDCCAInit(pAd, SwChCfg.BandIdx);
+		RecordTimeNode(pChOpTime, &pChOpTime->fw_edcca_init.end_time, 1);
+	}
 
 	pAd->LatchRfRegs.Channel = SwChCfg.CentralChannel;
 }
@@ -805,6 +874,33 @@ static VOID bufferModeCmdFill(RTMP_ADAPTER *pAd, union _EXT_CMD_EFUSE_BUFFER_MOD
 	}
 
 	cmd->v2.ucCount = cpu2le16(cmd->v2.ucCount);
+}
+
+/* both offsets are WRITEABLE range
+ * range offset begin, end */
+static UINT32 ddie_EFUSE_PROTE[] = {
+	0x0,  0xf,
+	0x190, 0x1af
+};
+
+/* Return option - TRUE: writeable, FALSE: Protection */
+BOOLEAN mt7992_write_efuse_field_valide(RTMP_ADAPTER *pAd, UINT32 ee_offset)
+{
+	UINT16 i = 0;
+	UINT32 *ptr = &ddie_EFUSE_PROTE[0];
+
+	/* D-die */
+	if (ee_offset < MT7992_ADIE0_OFFSET) {
+		for (i = 0; i < (sizeof(ddie_EFUSE_PROTE)/sizeof(UINT32)); i += 2) {
+			if (ee_offset >= ptr[i] && ee_offset <= ptr[i+1])
+				return TRUE;
+		}
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+			"invalid Ddie ee_offset: 0x%x\n", ee_offset);
+		return FALSE;
+	}
+
+	return FALSE;
 }
 
 static UINT32 mt7992_get_sku_decision(RTMP_ADAPTER *ad)
@@ -1267,7 +1363,7 @@ static void antenna_default_reset(
 		break;
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 		"value = 0x%x, TxPath = %d, RxPath = %d\n",
 		value, pAntenna->field.TxPath, pAntenna->field.RxPath);
 #endif /* TXBF_SUPPORT */
@@ -1503,7 +1599,7 @@ static uint8_t mt7992_check_RF_lock_down(RTMP_ADAPTER *pAd)
 }
 
 static UINT32 mt7992_get_sku_tbl_idx(
-	RTMP_ADAPTER *pAd, uint8_t *sku_tbl_idx)
+	struct _RTMP_ADAPTER *pAd, uint8_t *sku_tbl_idx, uint8_t *psu_sku_tbl_idx)
 {
 	uint8_t tbl_idx = 0;
 	uint8_t rf_lock = FALSE;
@@ -1523,6 +1619,8 @@ static UINT32 mt7992_get_sku_tbl_idx(
 
 	/* update sku table index */
 	*sku_tbl_idx = tbl_idx;
+
+	*psu_sku_tbl_idx = pAd->CommonCfg.PsuSkuTableIdx;
 
 	return 0;
 }
@@ -3243,8 +3341,76 @@ static VOID mt7992_rssi_get(RTMP_ADAPTER *pAd, uint16_t Wcid, CHAR *RssiSet)
 
 #ifdef CONFIG_WLAN_SERVICE
 #ifdef PRE_CAL_MT7992_SUPPORT
+USHORT gbn_prek_ext;
+void mt7992_prek_preinit(struct _RTMP_ADAPTER *ad)
+{
+	struct _RTMP_CHIP_CAP *chip_cap = PD_GET_CHIP_CAP_PTR(ad->physical_dev);
+	struct physical_device *ph_dev = (struct physical_device *)ad->physical_dev;
+
+	MTWF_PRINT("%s()-->\n", __func__);
+
+	ph_dev->PreCalImageInfo = ph_dev->EEPROMImage + CAL_PRE_CAL_SIZE_OFFSET;
+	ph_dev->PreCalImage	= ph_dev->EEPROMImage + CAL_FLASH_OFFSET;
+	ph_dev->TxDPDImage = ph_dev->EEPROMImage + chip_cap->prek_ee_info.dpd_flash_offset;
+	MTWF_DBG(ad, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_INFO,
+		"\x1b[42m[EEPROMImage - PreCalImageInfo - PreCalImage - TxDPDImage]\x1b[m\n"
+		"\x1b[42m[0x%p - 0x%p - 0x%p - 0x%p]\x1b[m\n",
+		ph_dev->EEPROMImage, ph_dev->PreCalImageInfo, ph_dev->PreCalImage, ph_dev->TxDPDImage);
+
+	ph_dev->TssiCal2G = ph_dev->EEPROMImage + TSSI_CAL_2G_EEPROM_OFST;
+	ph_dev->TssiCal5G = ph_dev->EEPROMImage + TSSI_CAL_5G_EEPROM_OFST;
+	ph_dev->TxDnlCal  = ph_dev->EEPROMImage + TX_DNL_CAL_EEPROM_OFST;
+	ph_dev->RXGainCal = ph_dev->EEPROMImage + RX_GAIN_CAL_EEPROM_OFST;
+	MTWF_DBG(ad, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_INFO,
+				"\x1b[42m[EEPROMImage - RXGainCal]\x1b[m\n"
+				"\x1b[42m[0x%p - 0x%p]\x1b[m\n", ph_dev->EEPROMImage, ph_dev->RXGainCal);
+
+	if (gbn_prek_ext != 1)
+		gbn_prek_ext = ((ph_dev->EEPROMImage[PRECAL_EXT_INDICATION] &
+			BIT(DPD2G_EXT_PRECAL_INDN_BIT)) ? 1 : 0);
+
+	MTWF_DBG(ad, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_NOTICE,
+		"\x1b[42mgbn_prek_ext:%d\x1b[m\n", gbn_prek_ext);
+
+	if (gbn_prek_ext == 1) {
+		/* update 2g ext channels */
+		MT7992_PER_CH_G_BW20_FREQ_SIZE = MT7992_PER_CH_G_BW20_FREQ_ALL_CH_SIZE;
+		MT7992_PER_CH_G_BW20_SIZE = MT7992_PER_CH_G_BW20_ALL_CH_SIZE;
+
+		/* DPD & Flatness item re-layout because Gband pre cal channel all */
+		chip_cap->prek_ee_info.per_ch_2g_num = MT7992_PER_CH_G_BW20_ALL_CH_SIZE;
+
+		chip_cap->prek_ee_info.total_chan_for_per_ch =
+			chip_cap->prek_ee_info.per_ch_6g_num +
+			chip_cap->prek_ee_info.per_ch_5g_num +
+			chip_cap->prek_ee_info.per_ch_2g_num;
+
+		chip_cap->prek_ee_info.dpd_cal_2g_total_size =
+			(chip_cap->prek_ee_info.per_legaycy_ch_cal_size +
+			chip_cap->prek_ee_info.per_ch_cal_OTFG0_size) *
+			chip_cap->prek_ee_info.per_ch_2g_num;
+
+		chip_cap->prek_ee_info.dpd_cal_total_size =
+			chip_cap->prek_ee_info.dpd_cal_6g_total_size +
+			chip_cap->prek_ee_info.dpd_cal_5g_total_size +
+			chip_cap->prek_ee_info.dpd_cal_2g_total_size;
+
+		/* Flash offset */
+		chip_cap->prek_ee_info.dpd_flash_offset_g_begin = 0;
+		chip_cap->prek_ee_info.dpd_flash_offset_a5_begin =
+			chip_cap->prek_ee_info.dpd_flash_offset_g_begin +
+			chip_cap->prek_ee_info.dpd_cal_2g_total_size;
+		chip_cap->prek_ee_info.dpd_flash_offset_a6_begin =
+			chip_cap->prek_ee_info.dpd_flash_offset_a5_begin +
+			chip_cap->prek_ee_info.dpd_cal_5g_total_size;
+	}
+
+
+	MTWF_PRINT("<--%s()\n", __func__);
+}
 VOID MtATE_Dump_Group_PreCal_7992(RTMP_ADAPTER *pAd, UINT8 op)
 {
+	struct physical_device *ph_dev = pAd->physical_dev;
 	UINT32 i = 0;
 	UINT32 *ptr = NULL;
 	UINT32 totalsize;
@@ -3253,13 +3419,13 @@ VOID MtATE_Dump_Group_PreCal_7992(RTMP_ADAPTER *pAd, UINT8 op)
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
 	if (op == PREK_GROUP_DUMP) {
-		ptr = (UINT32 *)(pAd->PreCalImage + cap->prek_ee_info.group_flash_offset_g_begin);
+		ptr = (UINT32 *)(ph_dev->PreCalImage + cap->prek_ee_info.group_flash_offset_g_begin);
 		totalsize = cap->prek_ee_info.cal_result_size;
 	} else if (op == PREK_GROUP_DUMP_5G) {
-		ptr = (UINT32 *)(pAd->PreCalImage + cap->prek_ee_info.group_flash_offset_a5_begin);
+		ptr = (UINT32 *)(ph_dev->PreCalImage + cap->prek_ee_info.group_flash_offset_a5_begin);
 		totalsize = cap->prek_ee_info.cal_result_size_5g;
 	} else {
-		ptr = (UINT32 *)(pAd->PreCalImage + cap->prek_ee_info.group_flash_offset_a6_begin);
+		ptr = (UINT32 *)(ph_dev->PreCalImage + cap->prek_ee_info.group_flash_offset_a6_begin);
 		totalsize = cap->prek_ee_info.cal_result_size_6g +
 				cap->prek_ee_info.cal_result_size_adcdcoc_2g +
 				cap->prek_ee_info.cal_result_size_adcdcoc_5g +
@@ -3280,18 +3446,19 @@ VOID MtATE_Dump_Group_PreCal_7992(RTMP_ADAPTER *pAd, UINT8 op)
 VOID MtATE_Dump_DPD_PreCal_7992(RTMP_ADAPTER *pAd, UINT8 op)
 {
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+	struct physical_device *ph_dev = pAd->physical_dev;
 	UINT32 i = 0;
 	UINT32 *ptr = NULL;
 	UINT32 totalsize;
 
 	if (op == PREK_DPD_DUMP_6G) {
-		ptr = (UINT32 *)(pAd->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_a6_begin);
+		ptr = (UINT32 *)(ph_dev->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_a6_begin);
 		totalsize = cap->prek_ee_info.dpd_cal_6g_total_size;
 	} else if (op == PREK_DPD_DUMP_5G) {
-		ptr = (UINT32 *)(pAd->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_a5_begin);
+		ptr = (UINT32 *)(ph_dev->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_a5_begin);
 		totalsize = cap->prek_ee_info.dpd_cal_5g_total_size;
 	} else {
-		ptr = (UINT32 *)(pAd->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_g_begin);
+		ptr = (UINT32 *)(ph_dev->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_g_begin);
 		totalsize = cap->prek_ee_info.dpd_cal_2g_total_size;
 	}
 	MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
@@ -3320,12 +3487,12 @@ INT32 mt7992_ate_group_prek(RTMP_ADAPTER *pAd, UINT8 op)
 	}
 
 	/* This flag is used for receive N9 Firmware re-cal event */
-	pAd->bPreCalMode = TRUE;
+	ph_dev->bPreCalMode = TRUE;
 
 	if (op == PREK_GROUP_CLEAN) {
-		pAd->PreCalOfst = 0;
-		RTMPZeroMemory(pAd->PreCalImageInfo, 16);
-		RTMPZeroMemory(pAd->PreCalImage, cap->prek_ee_info.pre_cal_total_size);
+		ph_dev->PreCalOfst = 0;
+		RTMPZeroMemory(ph_dev->PreCalImageInfo, 16);
+		RTMPZeroMemory(ph_dev->PreCalImage, cap->prek_ee_info.pre_cal_total_size);
 
 		/* Clear bit0 */
 		chip_ops->eeread(pAd, PRECAL_INDICATION_BYTE, &doCal1);
@@ -3336,9 +3503,9 @@ INT32 mt7992_ate_group_prek(RTMP_ADAPTER *pAd, UINT8 op)
 	} else if ((op == PREK_GROUP_DUMP) || (op == PREK_GROUP_DUMP_5G) || (op == PREK_GROUP_DUMP_6G)) {
 		MtATE_Dump_Group_PreCal_7992(pAd, op);
 	} else if (op == PREK_GROUP_PROC) {
-		pAd->PreCalOfst = 0;
-		RTMPZeroMemory(pAd->PreCalImageInfo, 16);
-		RTMPZeroMemory(pAd->PreCalImage, cap->prek_ee_info.pre_cal_total_size);
+		ph_dev->PreCalOfst = 0;
+		RTMPZeroMemory(ph_dev->PreCalImageInfo, 16);
+		RTMPZeroMemory(ph_dev->PreCalImage, cap->prek_ee_info.pre_cal_total_size);
 
 		/* Execute pre-k(no dpd) and apply */
 		MtCmdDoCalibration(pAd, RE_CALIBRATION, (1<<29), 0);
@@ -3369,11 +3536,33 @@ INT32 mt7992_ate_group_prek(RTMP_ADAPTER *pAd, UINT8 op)
 
 }
 
+BOOLEAN mt7992_prek_white_channel_list_check(RTMP_ADAPTER *pAd, UINT16 ch, UINT8 op)
+{
+	struct service_test *serv_test = (struct service_test *)pAd->serv.serv_handle;
+	struct test_configuration *config = &serv_test->test_config;
+	UINT16 i = 0;
+
+	UNUSED(op);
+
+	/* all ch need prek when not config white channel list */
+	if (config->prek_ch_list[0] == 0)
+		return TRUE;
+
+	for (i = 0; i < PREK_CH_LIST_MAX; i++) {
+		if (config->prek_ch_list[i] == ch)
+			return TRUE;
+		else if (config->prek_ch_list[i] == 0)
+			return FALSE;
+	}
+
+	return FALSE;
+}
 
 INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 {
 	UINT8                 i = 0;
 	USHORT                doCal1 = 0;
+	USHORT                doCal_ext = 0;
 	MT_SWITCH_CHANNEL_CFG ch_cfg;
 	struct physical_device *ph_dev = pAd->physical_dev;
 #ifdef DBDC_MODE
@@ -3382,6 +3571,7 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 #endif
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	RTMP_CHIP_OP *chip_ops = hc_get_chip_ops(pAd->hdev_ctrl);
+	UINT32 dpd_pre_ch_data_len = 0;
 
 	if (ph_dev->E2pAccessMode != E2P_FLASH_MODE && ph_dev->E2pAccessMode != E2P_BIN_MODE) {
 		MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
@@ -3389,25 +3579,34 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 		return FALSE;
 	}
 
-	pAd->bPreCalMode = TRUE;
+	ph_dev->bPreCalMode = TRUE;
+
+	if (op == PREK_DPD_2G_EXT_PROC) {
+		gbn_prek_ext = 1;
+		mt7992_prek_preinit(pAd);
+		op = PREK_DPD_2G_PROC;
+	}
 
 	if (op == PREK_DPD_CLEAN) {
 		/* Clear TXDPD Image */
-		pAd->TxDPDOfst = 0;
-		RTMPZeroMemory(pAd->TxDPDImage, cap->prek_ee_info.dpd_cal_total_size);
+		ph_dev->TxDPDOfst = 0;
+		RTMPZeroMemory(ph_dev->TxDPDImage, cap->prek_ee_info.dpd_cal_total_size);
 		/* Clear DPD2G, DPD5G and DPD6G indication bit */
 
 		chip_ops->eeread(pAd, PRECAL_INDICATION_BYTE, &doCal1);
+		chip_ops->eeread(pAd, PRECAL_EXT_INDICATION, &doCal_ext);
 
 		doCal1 = doCal1 & ~(BIT(DPD2G_PRECAL_INDN_BIT)) & ~(BIT(DPD5G_PRECAL_INDN_BIT)) & ~(BIT(DPD6G_PRECAL_INDN_BIT));
 		chip_ops->eewrite(pAd, PRECAL_INDICATION_BYTE, doCal1);
 
+		doCal_ext = doCal_ext & ~(BIT(DPD2G_EXT_PRECAL_INDN_BIT));
+		chip_ops->eewrite(pAd, PRECAL_EXT_INDICATION, doCal_ext);
 	} else if ((op == PREK_DPD_DUMP_2G) || (op == PREK_DPD_DUMP_5G) || (op == PREK_DPD_DUMP_6G)) {
 		MtATE_Dump_DPD_PreCal_7992(pAd, op);
 	} else if (op == PREK_DPD_5G_PROC) {
 		/* Clear TXDPD Image */
-		pAd->TxDPDOfst = 0;
-		RTMPZeroMemory(pAd->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_a5_begin, cap->prek_ee_info.dpd_cal_5g_total_size);
+		ph_dev->TxDPDOfst = 0;
+		RTMPZeroMemory(ph_dev->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_a5_begin, cap->prek_ee_info.dpd_cal_5g_total_size);
 
 		/* 5G DPD + Flatness Calibration */
 		NdisZeroMemory(&ch_cfg, sizeof(ch_cfg));
@@ -3421,12 +3620,14 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 				ch_cfg.Bw = BW_20;
 				ch_cfg.CentralChannel = MT7992_PER_CH_A5_BW20[i];
 				ch_cfg.ControlChannel = MT7992_PER_CH_A5_BW20[i];
+				dpd_pre_ch_data_len = MT7992_PER_CH_A5_BW_DATA_LEN[PREK_BW20];
 			} else if (i < (MT7992_PER_CH_A5_BW20_SIZE + MT7992_PER_CH_A5_BW80_SIZE)) {
 				ch_cfg.Bw = BW_80;
 				ch_cfg.CentralChannel =
 				MT7992_PER_CH_A5_BW80[i - MT7992_PER_CH_A5_BW20_SIZE];
 				ch_cfg.ControlChannel =
 				MT7992_PER_CH_A5_BW80[i - MT7992_PER_CH_A5_BW20_SIZE];
+				dpd_pre_ch_data_len = MT7992_PER_CH_A5_BW_DATA_LEN[PREK_BW80];
 			} else {
 				ch_cfg.Bw = BW_160;
 				ch_cfg.CentralChannel =
@@ -3435,6 +3636,15 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 				MT7992_PER_CH_A5_BW160[i - MT7992_PER_CH_A5_BW20_SIZE - MT7992_PER_CH_A5_BW80_SIZE];
 				ch_cfg.eht_cen_ch =
 				MT7992_PER_CH_A5_BW160[i - MT7992_PER_CH_A5_BW20_SIZE - MT7992_PER_CH_A5_BW80_SIZE];
+				dpd_pre_ch_data_len = MT7992_PER_CH_A5_BW_DATA_LEN[PREK_BW160];
+			}
+
+			/* white channel check */
+			if (mt7992_prek_white_channel_list_check(pAd, ch_cfg.CentralChannel, op) == FALSE) {
+				MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+					"PREK_DPD_5G skip ch: %d\n", ch_cfg.CentralChannel);
+				ph_dev->TxDPDOfst += dpd_pre_ch_data_len;
+				continue;
 			}
 
 			ch_cfg.BandIdx = 1;
@@ -3444,24 +3654,11 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 
 			/* Sw Ch in Test Mode */
 			/* T/Rx number bring T/Rx path bit-wise */
-			if (IS_ATE_DBDC(pAd) == FALSE) {
-				ch_cfg.TxStream = pAd->Antenna.field.RxPath;
-				ch_cfg.RxStream = pAd->Antenna.field.TxPath;
-			} else {
-#ifdef DBDC_MODE
-				band1_tx_path_backup = pAd->dbdc_band1_tx_path;
-				band1_rx_path_backup = pAd->dbdc_band1_rx_path;
-#endif
-				ch_cfg.TxStream = pAd->Antenna.field.RxPath;
-				ch_cfg.RxStream = pAd->Antenna.field.TxPath;
-			}
+			ch_cfg.TxStream = pAd->Antenna.field.RxPath;
+			ch_cfg.RxStream = pAd->Antenna.field.TxPath;
+
 			UniCmdChannelSwitch(pAd, ch_cfg);
-			if (IS_ATE_DBDC(pAd)) {
-#ifdef DBDC_MODE
-				pAd->dbdc_band1_tx_path = band1_tx_path_backup;
-				pAd->dbdc_band1_rx_path = band1_rx_path_backup;
-#endif
-			}
+
 
 			/* T/Rx Path in Test Mode */
 			/* T/Rx number bring T/Rx path bit-wise */
@@ -3481,8 +3678,8 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 		chip_ops->eewrite(pAd, PRECAL_INDICATION_BYTE, doCal1);
 	} else if (op == PREK_DPD_6G_PROC) {
 		/* Clear TXDPD Image */
-		pAd->TxDPDOfst = 0;
-		RTMPZeroMemory(pAd->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_a6_begin,
+		ph_dev->TxDPDOfst = 0;
+		RTMPZeroMemory(ph_dev->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_a6_begin,
 		cap->prek_ee_info.dpd_cal_6g_total_size);
 
 		/* 6G DPD + Flatness Calibration */
@@ -3497,12 +3694,14 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 				ch_cfg.Bw = BW_20;
 				ch_cfg.CentralChannel = MT7992_PER_CH_A6_BW20[i];
 				ch_cfg.ControlChannel = MT7992_PER_CH_A6_BW20[i];
+				dpd_pre_ch_data_len = MT7992_PER_CH_A6_BW_DATA_LEN[PREK_BW20];
 			} else if (i < (MT7992_PER_CH_A6_BW20_SIZE + MT7992_PER_CH_A6_BW80_SIZE)) {
 				ch_cfg.Bw = BW_80;
 				ch_cfg.CentralChannel =
 				MT7992_PER_CH_A6_BW80[i - MT7992_PER_CH_A6_BW20_SIZE];
 				ch_cfg.ControlChannel =
 				MT7992_PER_CH_A6_BW80[i - MT7992_PER_CH_A6_BW20_SIZE];
+				dpd_pre_ch_data_len = MT7992_PER_CH_A6_BW_DATA_LEN[PREK_BW80];
 			} else {
 				ch_cfg.Bw = BW_160;
 				ch_cfg.CentralChannel =
@@ -3511,7 +3710,16 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 				MT7992_PER_CH_A6_BW160[i - MT7992_PER_CH_A6_BW20_SIZE - MT7992_PER_CH_A6_BW80_SIZE];
 				ch_cfg.eht_cen_ch =
 				MT7992_PER_CH_A6_BW160[i - MT7992_PER_CH_A6_BW20_SIZE - MT7992_PER_CH_A6_BW80_SIZE];
-				}
+				dpd_pre_ch_data_len = MT7992_PER_CH_A6_BW_DATA_LEN[PREK_BW160];
+			}
+
+			/* white channel check */
+			if (mt7992_prek_white_channel_list_check(pAd, ch_cfg.CentralChannel, op) == FALSE) {
+				MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+					"PREK_DPD_6G skip ch: %d\n", ch_cfg.CentralChannel);
+				ph_dev->TxDPDOfst += dpd_pre_ch_data_len;
+				continue;
+			}
 			ch_cfg.ControlChannel2 = 0;
 			ch_cfg.BandIdx = 1;
 			ch_cfg.bScan = 1;
@@ -3519,24 +3727,10 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 
 			/* Sw Ch in Test Mode */
 			/* T/Rx number bring T/Rx path bit-wise */
-			if (IS_ATE_DBDC(pAd) == FALSE) {
-				ch_cfg.TxStream = pAd->Antenna.field.RxPath;
-				ch_cfg.RxStream = pAd->Antenna.field.TxPath;
-			} else {
-#ifdef DBDC_MODE
-				band1_tx_path_backup = pAd->dbdc_band1_tx_path;
-				band1_rx_path_backup = pAd->dbdc_band1_rx_path;
-#endif
-				ch_cfg.TxStream = pAd->Antenna.field.RxPath;
-				ch_cfg.RxStream = pAd->Antenna.field.TxPath;
-			}
+			ch_cfg.TxStream = pAd->Antenna.field.RxPath;
+			ch_cfg.RxStream = pAd->Antenna.field.TxPath;
+
 			UniCmdChannelSwitch(pAd, ch_cfg);
-			if (IS_ATE_DBDC(pAd)) {
-#ifdef DBDC_MODE
-				pAd->dbdc_band1_tx_path = band1_tx_path_backup;
-				pAd->dbdc_band1_rx_path = band1_rx_path_backup;
-#endif
-			}
 
 			/* T/Rx Path in Test Mode */
 			/* T/Rx number bring T/Rx path bit-wise */
@@ -3557,8 +3751,8 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 		chip_ops->eewrite(pAd, PRECAL_INDICATION_BYTE, doCal1);
 
 	} else if (op == PREK_DPD_2G_PROC) {
-		pAd->TxDPDOfst = 0;
-		RTMPZeroMemory(pAd->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_g_begin, cap->prek_ee_info.dpd_cal_2g_total_size);
+		ph_dev->TxDPDOfst = 0;
+		RTMPZeroMemory(ph_dev->TxDPDImage + cap->prek_ee_info.dpd_flash_offset_g_begin, cap->prek_ee_info.dpd_cal_2g_total_size);
 
 		/* 2.4G DPD + Flatness Calibration */
 		NdisZeroMemory(&ch_cfg, sizeof(ch_cfg));
@@ -3569,33 +3763,33 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 			/* set channel command */
 			/* per group calibration - set to channel 1, 6, 11, BW20 */
 			ch_cfg.Bw = BW_20;
-			ch_cfg.CentralChannel = MT7992_PER_CH_G_BW20[i];
-			ch_cfg.ControlChannel = MT7992_PER_CH_G_BW20[i];
+			if (gbn_prek_ext) {
+				ch_cfg.CentralChannel = MT7992_PER_CH_G_BW20_ALL_CH[i];
+				ch_cfg.ControlChannel = MT7992_PER_CH_G_BW20_ALL_CH[i];
+				dpd_pre_ch_data_len = MT7992_PER_CH_G_BW_DATA_LEN[PREK_BW20];
+			} else {
+				ch_cfg.CentralChannel = MT7992_PER_CH_G_BW20[i];
+				ch_cfg.ControlChannel = MT7992_PER_CH_G_BW20[i];
+				dpd_pre_ch_data_len = MT7992_PER_CH_G_BW_DATA_LEN[PREK_BW20];
+			}
+
+			/* white channel check */
+			if (mt7992_prek_white_channel_list_check(pAd, ch_cfg.CentralChannel, op) == FALSE) {
+				MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+					"PREK_DPD_2G skip ch: %d\n", ch_cfg.CentralChannel);
+				ph_dev->TxDPDOfst += dpd_pre_ch_data_len;
+				continue;
+			}
 			ch_cfg.ControlChannel2 = 0;
 			ch_cfg.BandIdx = 0;
 			ch_cfg.bScan = 1;
 			ch_cfg.Channel_Band = 0;
 
 			/* T/Rx number bring T/Rx path bit-wise */
-			if (IS_ATE_DBDC(pAd) == FALSE) {
-				ch_cfg.TxStream = pAd->Antenna.field.RxPath;
-				ch_cfg.RxStream = pAd->Antenna.field.TxPath;
-			} else {
-#ifdef DBDC_MODE
-				band0_tx_path_backup = pAd->dbdc_band0_tx_path;
-				band0_rx_path_backup = pAd->dbdc_band0_rx_path;
-#endif
-				ch_cfg.TxStream = pAd->Antenna.field.RxPath;
-				ch_cfg.RxStream = pAd->Antenna.field.TxPath;
-			}
+			ch_cfg.TxStream = pAd->Antenna.field.RxPath;
+			ch_cfg.RxStream = pAd->Antenna.field.TxPath;
 
 			UniCmdChannelSwitch(pAd, ch_cfg);
-			if (IS_ATE_DBDC(pAd)) {
-#ifdef DBDC_MODE
-				pAd->dbdc_band0_tx_path = band0_tx_path_backup;
-				pAd->dbdc_band0_rx_path = band0_rx_path_backup;
-#endif
-			}
 
 			/* T/Rx Path in Test Mode */
 			/* T/Rx number bring T/Rx path bit-wise */
@@ -3607,9 +3801,14 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 		}
 
 		chip_ops->eeread(pAd, PRECAL_INDICATION_BYTE, &doCal1);
-
 		doCal1 |= (1 << DPD2G_PRECAL_INDN_BIT);
 		chip_ops->eewrite(pAd, PRECAL_INDICATION_BYTE, doCal1);
+
+		chip_ops->eeread(pAd, PRECAL_EXT_INDICATION, &doCal_ext);
+		if (gbn_prek_ext) {
+			doCal_ext |= (1 << DPD2G_EXT_PRECAL_INDN_BIT);
+			chip_ops->eewrite(pAd, PRECAL_EXT_INDICATION, doCal_ext);
+		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
 				"Should not be here !\n");
@@ -3618,7 +3817,7 @@ INT32 mt7992_ate_dpd_prek(RTMP_ADAPTER *pAd, UINT8 op)
 	MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
 			"op=%d, 0x%2x=%x\n", op, PRECAL_INDICATION_BYTE, doCal1);
 
-	pAd->bPreCalMode = FALSE;
+	ph_dev->bPreCalMode = FALSE;
 	return TRUE;
 }
 
@@ -3779,12 +3978,17 @@ VOID mt7992_update_mib_bucket(RTMP_ADAPTER *pAd)
 #ifdef ZERO_PKT_LOSS_SUPPORT
 VOID mt7922_read_channel_stat_registers(RTMP_ADAPTER *pAd, UINT8 BandIdx, void *ChStat)
 {
+#ifdef OLD_CHBUSY_TIME
 	RTMP_MIB_PAIR Reg[8];
+#else
+	RTMP_MIB_PAIR Reg[2];
+#endif /* OLD_CHBUSY_TIME */
 	P_MT_MIB_COUNTER_STAT pChStat = (P_MT_MIB_COUNTER_STAT)ChStat;
 #ifdef WIFI_UNIFIED_COMMAND
 	RTMP_CHIP_CAP * cap = hc_get_chip_cap(pAd->hdev_ctrl);
 #endif /* WIFI_UNIFIED_COMMAND */
 
+#ifdef OLD_CHBUSY_TIME
 	Reg[0].Counter = UNI_CMD_RMAC_CNT_OBSS_AIRTIME;/* RMAC.AIRTIME14 OBSS Air time */
 	Reg[1].Counter = UNI_CMD_MIB_CNT_TX_DUR_CNT;/* M0SDR36 TX Air time */
 	Reg[2].Counter = UNI_CMD_MIB_CNT_RX_DUR_CNT;/* M0SDR37 RX Air time */
@@ -3809,6 +4013,19 @@ VOID mt7922_read_channel_stat_registers(RTMP_ADAPTER *pAd, UINT8 BandIdx, void *
 	pChStat->PCcaTimeAcc[BandIdx] = (UINT32)(Reg[5].Value);
 	pChStat->MyMac2PhyTxTimeAcc[BandIdx] = (UINT32)(Reg[6].Value);
 	pChStat->BACountAcc[BandIdx] = (UINT32)(Reg[7].Value);
+#else
+	Reg[0].Counter = UNI_CMD_MIB_CNT_TX_DUR_CNT;
+	Reg[1].Counter = UNI_CMD_MIB_CNT_CCA_TIME;
+#ifdef WIFI_UNIFIED_COMMAND
+	if (cap->uni_cmd_support)
+		UniCmdMib(pAd, BandIdx, Reg, 2);
+	else
+#endif /* WIFI_UNIFIED_COMMAND */
+		MtCmdMultipleMibRegAccessRead(pAd, BandIdx, Reg, 2);
+
+	pChStat->MyTxAirtimeAcc[BandIdx] = (UINT32)(Reg[0].Value);
+	pChStat->CcaTimeAcc[BandIdx] = (UINT32)(Reg[1].Value);
+#endif /* OLD_CHBUSY_TIME */
 }
 #endif
 
@@ -4059,21 +4276,6 @@ static VOID mt7992_update_ampdu_raw_counters(RTMP_ADAPTER *pAd, UCHAR BandIdx)
 	dot3Counters->RxNoBuffer = rx_fifo_full_cnt;
 }
 #endif /* #ifdef WIFI_UNIFIED_COMMAND */
-
-#ifdef CONFIG_STA_SUPPORT
-static VOID init_dev_nick_name(RTMP_ADAPTER *ad)
-{
-	int ret;
-
-	ret = snprintf((RTMP_STRING *) ad->nickname, sizeof(ad->nickname), "mt7992_sta");
-	if (os_snprintf_error(sizeof(ad->nickname), ret)) {
-		MTWF_DBG(ad, DBG_CAT_INIT, CATINIT_INTF, DBG_LVL_ERROR,
-			"nickname init error!\n");
-		return;
-	}
-}
-#endif /* CONFIG_STA_SUPPORT */
-
 
 #ifdef TXBF_SUPPORT
 static VOID chip_dump_pfmu_tag1(union txbf_pfmu_tag1 *pfmu_tag1)
@@ -10047,7 +10249,7 @@ static VOID show_mumimo_algorithm_monitor(struct _RTMP_ADAPTER *pAd, RTMP_STRING
 	}
 }
 
-static VOID show_muru_txc_tx_stats(struct _RTMP_ADAPTER *pAd, VOID *pData)
+static VOID show_muru_txc_tx_stats(struct _RTMP_ADAPTER *pAd, VOID *pData, UINT16 rsp_payload_len)
 {
 	P_EVENT_MURU_TXCMD_TX_STATS pTxCTxStats = (P_EVENT_MURU_TXCMD_TX_STATS)pData;
 	P_MURU_TXCMD_DL_TX_STATS pDlTxStats;
@@ -11253,16 +11455,16 @@ static VOID update_mgmt_tx_pwr(struct wifi_dev *wdev, MAC_TX_INFO *info, UINT32 
 	case FR_CCK_SPE0x18_2M:
 	case FR_CCK_SPE0x18_5_5M:
 	case FR_CCK_SPE0x18_11M:
-		if (fixed_rate_idx - FR_CCK_SPE0x18_2M + 1 < MODULATION_SYSTEM_CCK_NUM)
+		if ((fixed_rate_idx - FR_CCK_SPE0x18_2M) / 2 + 1 < MODULATION_SYSTEM_CCK_NUM)
 			info->txpwr_offset =
-				wdev->mgmt_txd_txpwr_offset_cck[fixed_rate_idx - FR_CCK_SPE0x18_2M + 1];
+				wdev->mgmt_txd_txpwr_offset_cck[(fixed_rate_idx - FR_CCK_SPE0x18_2M) / 2 + 1];
 		break;
 	case FR_CCKS_SPE0x18_2M:
 	case FR_CCKS_SPE0x18_5_5M:
 	case FR_CCKS_SPE0x18_11M:
-		if (fixed_rate_idx - FR_CCKS_SPE0x18_2M + 1 < MODULATION_SYSTEM_CCK_NUM)
+		if ((fixed_rate_idx - FR_CCKS_SPE0x18_2M) / 2 + 1 < MODULATION_SYSTEM_CCK_NUM)
 			info->txpwr_offset =
-				wdev->mgmt_txd_txpwr_offset_cck[fixed_rate_idx - FR_CCKS_SPE0x18_2M + 1];
+				wdev->mgmt_txd_txpwr_offset_cck[(fixed_rate_idx - FR_CCKS_SPE0x18_2M) / 2 + 1];
 		break;
 	case FR_OFDM_6M:
 	case FR_OFDM_SPE0x18_6M:
@@ -11281,9 +11483,9 @@ static VOID update_mgmt_tx_pwr(struct wifi_dev *wdev, MAC_TX_INFO *info, UINT32 
 	case FR_OFDM_SPE0x18_36M:
 	case FR_OFDM_SPE0x18_48_5M:
 	case FR_OFDM_SPE0x18_54M:
-		if (fixed_rate_idx - FR_OFDM_SPE0x18_9M + 1 < MODULATION_SYSTEM_OFDM_NUM)
+		if ((fixed_rate_idx - FR_OFDM_SPE0x18_9M) / 2 + 1 < MODULATION_SYSTEM_OFDM_NUM)
 			info->txpwr_offset =
-				wdev->mgmt_txd_txpwr_offset_ofdm[fixed_rate_idx - FR_OFDM_SPE0x18_9M + 1];
+				wdev->mgmt_txd_txpwr_offset_ofdm[(fixed_rate_idx - FR_OFDM_SPE0x18_9M) / 2 + 1];
 		break;
 	default:
 		break;
@@ -11585,10 +11787,12 @@ static VOID mt7992_chipCap_init(
 
 #ifdef DOT11_HE_AX
 	chip_cap->mac_caps |= fMAC_CAP_BA_256;
+	chip_cap->mac_caps |= fMAC_CAP_RXBA_256;
 #endif /* DOT11_HE_AX */
 
 #ifdef DOT11_EHT_BE
 	chip_cap->mac_caps |= fMAC_CAP_BA_1024;
+	chip_cap->mac_caps |= fMAC_CAP_RXBA_1024;
 #endif /* DOT11_EHT_BE */
 
 	chip_cap->phy_caps = (fPHY_CAP_24G | fPHY_CAP_5G | fPHY_CAP_6G |
@@ -11607,7 +11811,10 @@ static VOID mt7992_chipCap_init(
 	chip_cap->phy_caps |=
 		(fPHY_CAP_EHT | fPHY_CAP_BW320);
 #endif /* DOT11_EHT_BE */
-
+#ifdef MLR_SUPPORT
+	chip_cap->phy_caps |=
+		(fPHY_CAP_MLR_TX);
+#endif /* MLR_SUPPORT */
 	chip_cap->hw_ops_ver = HWCTRL_OP_TYPE_V2;
 	chip_cap->hw_protect_update_ver = HWCTRL_PROT_UPDATE_METHOD_V2;
 	chip_cap->hif_type = HIF_MT;
@@ -11896,6 +12103,13 @@ static VOID mt7992_chipCap_init(
 	/* use 256 for per second probe rsp drop */
 	chip_cap->ProbeRspMaxNum = 256;
 	chip_cap->WtblDupNum = 80;
+	chip_cap->power_ctrl_cap = 0;
+	chip_cap->efuse_type = EFUSE_NA;
+
+#ifdef LP_SUPPORT
+	chip_cap->wf_lp_caps = WF_TPO_CAP;
+#endif /* LP_SUPPORT */
+
 }
 
 static VOID mt7992_chipCap_post_init(struct _RTMP_ADAPTER *pAd, RTMP_CHIP_CAP *chip_cap)
@@ -11946,55 +12160,52 @@ static UINT32 mt7992_get_wf_path_comb(
 	return FALSE;
 }
 
-static VOID mt7992_reset_rro_entry(
+VOID mt7992_reset_rro_entry(
 	struct _RTMP_ADAPTER *ad,
-	VOID *pEntry,
-	VOID *pRecBAEntry, VOID *MLD_Entry, UINT16 mld_sta_idx, UINT8 bPNChk)
+	struct _MAC_TABLE_ENTRY *entry,
+	struct BA_REC_ENTRY *pBAEntry, UINT8 bPNChk)
 {
-	struct _MAC_TABLE_ENTRY *entry = (struct _MAC_TABLE_ENTRY *)pEntry;
-	struct BA_REC_ENTRY *pBAEntry = (struct BA_REC_ENTRY *)pRecBAEntry;
+	UINT8 *pDisPNChk = NULL;
 #ifdef DOT11_EHT_BE
-	struct mld_entry_t *mld_entry = (struct mld_entry_t *)MLD_Entry;
-#endif
+	struct mld_entry_t *mld_entry = NULL;
 
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	if (IS_ENTRY_MLO(entry)) {
+		struct mld_entry_ext_t *mld_entry_ext = NULL;
 
-#ifdef TCSUPPORT_NPU_WIFI_OFFLOAD
-	if ((!bPNChk && (entry->DISABLE_PN_CHK & (BIT(pBAEntry->TID)))) ||
-		(bPNChk && !(entry->DISABLE_PN_CHK & (BIT(pBAEntry->TID))))) {
-		return;
-	}
-#endif
-
-	if (bPNChk)
-		entry->DISABLE_PN_CHK &= ~(BIT(pBAEntry->TID));
-	else
-		entry->DISABLE_PN_CHK |= BIT(pBAEntry->TID);
-
-	pBAEntry->RRO_RESET_CNT++;
-
-#ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
-	if (mld_entry) {
-		if (entry->wdev) {
-			if (entry->wdev->wdev_type == WDEV_TYPE_AP)
-				bss_mngr_mld_ba_del_from_asic(entry->wdev,
-					mld_sta_idx, pBAEntry->TID, BA_SESSION_RECP, 0);
-#ifdef CONFIG_STA_SUPPORT
-			else if (entry->wdev->wdev_type == WDEV_TYPE_STA)
-				sta_mld_ba_del_from_asic(entry->wdev,
-					entry, pBAEntry->TID, BA_SESSION_RECP, 0);
-#endif/*CONFIG_STA_SUPPORT*/
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), entry->mld_entry);
+		if (!mld_entry) {
+			MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, DBG_LVL_WARN, "Get mld_entry fail\n");
+			mt_os_lockless_exit(os_lockless_ctx_get());
+			return;
 		}
+		mld_entry_ext = mld_entry_ext_get_by_idx(ad, mld_entry->mld_sta_idx);
+		if (mld_entry_ext)
+			pDisPNChk = &mld_entry_ext->mac_entry.DisPNChk;
 	} else
 #endif
-	{
-		RTMP_DEL_BA_SESSION_FROM_ASIC(ad, entry->wcid, pBAEntry->TID,
-			BA_SESSION_RECP, 0);
-	}
+		pDisPNChk = &entry->DisPNChk;
 
 #ifdef DOT11_EHT_BE
+	mt_os_lockless_exit(os_lockless_ctx_get());
+#endif
+
+	if (!pBAEntry || !pDisPNChk)
+		return;
+
+	if (bPNChk)
+		*pDisPNChk &= ~(BIT(pBAEntry->TID));
+	else
+		*pDisPNChk |= BIT(pBAEntry->TID);
+
+	pBAEntry->rro_reset_cnt++;
+
+#ifdef DOT11_EHT_BE
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	if (mld_entry) {
-		if (entry->wdev) {
+
+#ifdef TCSUPPORT_NPU_WIFI_OFFLOAD
+		if (glb_npu_en_node) {
 			UINT8 idx;
 
 			for (idx = 0; idx < MLD_LINK_MAX; idx++) {
@@ -12002,47 +12213,56 @@ static VOID mt7992_reset_rro_entry(
 					struct _MAC_TABLE_ENTRY *link_entry =
 						(struct _MAC_TABLE_ENTRY *)mld_entry->link_entry[idx];
 
-					if (bPNChk)
-						link_entry->DISABLE_PN_CHK &= ~(BIT(pBAEntry->TID));
-					else
-						link_entry->DISABLE_PN_CHK |= BIT(pBAEntry->TID);
-#ifdef TCSUPPORT_NPU_WIFI_OFFLOAD
-					if (glb_npu_en_node)
-						WIFI_MAIL_API_SET_WAIT_ADD_DEL_STA(bPNChk,
-							((link_entry->wcid & 0x7ff) | ((pBAEntry->TID & 0xf) << 11)));
-#endif
+					WIFI_MAIL_API_SET_WAIT_ADD_DEL_STA(bPNChk,
+							(link_entry->wcid & 0x7ff) | ((pBAEntry->TID & 0xf) << 11));
 				}
 			}
-			if (entry->wdev->wdev_type == WDEV_TYPE_AP)
-				bss_mngr_mld_ba_add_to_asic(entry->wdev,
-					mld_sta_idx, pBAEntry->TID, pBAEntry->LastIndSeq,
-					pBAEntry->BAWinSize, BA_SESSION_RECP, 0);
-#ifdef CONFIG_STA_SUPPORT
-			else if (entry->wdev->wdev_type == WDEV_TYPE_STA)
-				sta_mld_ba_add_to_asic(entry->wdev,
-					entry, pBAEntry->TID, pBAEntry->LastIndSeq,
-					pBAEntry->BAWinSize, BA_SESSION_RECP, 0);
-#endif/*CONFIG_STA_SUPPORT*/
 		}
+#else
+		hc_set_wed_pn_check(ad, entry->wcid, pBAEntry->Session_id, bPNChk);
+		hc_set_particular_to_host(ad, bPNChk);
+#endif
+		if (entry->wdev && entry->wdev->wdev_type == WDEV_TYPE_AP) {
+			bss_mngr_mld_ba_del_from_asic(entry->wdev,
+				mld_entry->mld_sta_idx, pBAEntry->TID, BA_SESSION_RECP, 0);
+			bss_mngr_mld_ba_add_to_asic(entry->wdev,
+				mld_entry->mld_sta_idx, pBAEntry->TID, pBAEntry->LastIndSeq,
+				pBAEntry->BAWinSize, BA_SESSION_RECP, 0);
+		}
+#ifdef CONFIG_STA_SUPPORT
+		else if (entry->wdev && entry->wdev->wdev_type == WDEV_TYPE_STA) {
+			sta_mld_ba_del_from_asic(entry->wdev,
+				entry, pBAEntry->TID, BA_SESSION_RECP, 0);
+			sta_mld_ba_add_to_asic(entry->wdev,
+				entry, pBAEntry->TID, pBAEntry->LastIndSeq,
+				pBAEntry->BAWinSize, BA_SESSION_RECP, 0);
+		}
+#endif/*CONFIG_STA_SUPPORT*/
 	} else
 #endif
 	{
+		RTMP_DEL_BA_SESSION_FROM_ASIC(ad, entry->wcid, pBAEntry->TID, BA_SESSION_RECP, 0);
+
 #ifdef TCSUPPORT_NPU_WIFI_OFFLOAD
 		if (glb_npu_en_node)
 			WIFI_MAIL_API_SET_WAIT_ADD_DEL_STA(bPNChk,
 				(entry->wcid & 0x7ff) | ((pBAEntry->TID & 0xf) << 11));
+#else
+		hc_set_wed_pn_check(ad, entry->wcid, pBAEntry->Session_id, bPNChk);
+		hc_set_particular_to_host(ad, bPNChk);
 #endif
 		RTMP_ADD_BA_SESSION_TO_ASIC(ad, entry->wcid, pBAEntry->TID,
 			pBAEntry->LastIndSeq, pBAEntry->BAWinSize, BA_SESSION_RECP, 0);
 	}
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 
 	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_INFO,
-		"RESET; Wcid=%d TID=%d bPNChk=%d DisPnChk=%d RRO_RESET_CNT=%ld flag_err_cnt=%ld\n",
-		entry->wcid, pBAEntry->TID, bPNChk, entry->DISABLE_PN_CHK, pBAEntry->RRO_RESET_CNT, pBAEntry->flag_err_cnt);
+		"%s; Wcid=%d TID=%d DisPNChk=%d rro_reset_cnt=%ld flag_err_cnt=%ld\n",
+		bPNChk?"EXIT":"RESET DONE", entry->wcid, pBAEntry->TID, *pDisPNChk, pBAEntry->rro_reset_cnt, pBAEntry->flag_err_cnt);
+
 }
 
 static VOID mt7992_extra_action(
@@ -12061,13 +12281,15 @@ static VOID mt7992_extra_action(
 	if (action & CHIP_EXTRA_ACTION_ICV_ERROR) {
 		struct _RX_BLK *pRxBlk = (struct _RX_BLK *)data;
 		struct ba_control *ba_ctl = PD_GET_BA_CTRL_PTR(ad->physical_dev);
+		struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(ad->hdev_ctrl);
 		struct BA_REC_ENTRY *pBAEntry;
-		struct BA_INFO *ba_info;
-		struct _MAC_TABLE_ENTRY *link_entry = NULL;
+		UINT16 rec_idx;
+		UINT8 DisPNChk;
 #ifdef DOT11_EHT_BE
 		struct mld_entry_t *mld_entry = NULL;
-		uint16_t mld_sta_idx = 0;
 #endif
+		if (!(cap->hw_rro_en && (cap->asic_caps & fASIC_CAP_HW_RRO)))
+			return;
 
 		if (pRxBlk->pRxInfo->Mcast || pRxBlk->pRxInfo->Bcast || (pRxBlk->TID > 7))
 			return;
@@ -12078,32 +12300,36 @@ static VOID mt7992_extra_action(
 		if (!entry || IS_ENTRY_NONE(entry) || IS_CIPHER_NONE_OR_WEP_Entry(entry))
 			return;
 
-		ba_info = &entry->ba_info;
+		rec_idx = entry->ba_info.RecWcidArray[pRxBlk->TID];
+		DisPNChk = entry->DisPNChk;
 
 #ifdef DOT11_EHT_BE
-		mt_rcu_read_lock();
+		mt_os_lockless_enter(os_lockless_ctx_get());
 		if (IS_ENTRY_MLO(entry)) {
-			mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
+			struct mld_entry_ext_t *mld_entry_ext = NULL;
+
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), entry->mld_entry);
 			if (!mld_entry) {
 				MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, DBG_LVL_WARN,
-					"Get mld_entry fail for tid:%d\n", pRxBlk->TID);
-				mt_rcu_read_unlock();
+					"Get mld_entry fail\n");
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				return;
 			}
-			mld_sta_idx = mld_entry->mld_sta_idx;
-			ba_info = &mld_entry->ba_info;
-			link_entry = &ad->MacTab->Content[mld_entry->setup_link_wcid];
-		} else
-#endif /* DOT11_EHT_BE */
-		{
-			link_entry = entry;
+			mld_entry_ext = mld_entry_ext_get_by_idx(ad, mld_entry->mld_sta_idx);
+			rec_idx = mld_entry->ba_info.RecWcidArray[pRxBlk->TID];
+			if (mld_entry_ext)
+				DisPNChk = mld_entry_ext->mac_entry.DisPNChk;
 		}
-
-#ifdef DOT11_EHT_BE
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 
-		pBAEntry = &ba_ctl->BARecEntry[ba_info->RecWcidArray[pRxBlk->TID]];
+		if (!rec_idx)
+			return;
+
+		pBAEntry = &ba_ctl->BARecEntry[rec_idx];
+
+		if (pBAEntry->REC_BA_Status != Recipient_Offload)
+			return;
 
 		NdisAcquireSpinLock(&pBAEntry->RxReRingLock);
 
@@ -12117,20 +12343,23 @@ static VOID mt7992_extra_action(
 				pBAEntry->CCMP_ICV_ERROR = TRUE;
 		} else if (pBAEntry->CCMP_ICV_ERROR) {
 			MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_INFO,
-				"Reset! wcid=%d TID=%u SN=%u PN=%llx ErrFlags=0x%x Flags=0x%x\n",
-				pRxBlk->wcid, pRxBlk->TID, pRxBlk->SN, pRxBlk->CCMP_PN, pRxBlk->ErrFlags, pRxBlk->Flags);
+				"Reset! wcid=%d TID=%u SN=%u PN=%llx ErrFlags=0x%x Flags=0x%x dispnchk=%d\n",
+				pRxBlk->wcid, pRxBlk->TID, pRxBlk->SN, pRxBlk->CCMP_PN, pRxBlk->ErrFlags, pRxBlk->Flags, DisPNChk);
 			pBAEntry->CCMP_ICV_ERROR = FALSE;
-			mt7992_reset_rro_entry(ad, (VOID *)link_entry, (VOID *)pBAEntry, (VOID *)mld_entry, mld_sta_idx, 0);
+
+#ifdef TCSUPPORT_NPU_WIFI_OFFLOAD
+			if (!(glb_npu_en_node && (DisPNChk & BIT(pBAEntry->TID))))
+#endif
+				mt7992_reset_rro_entry(ad, entry, pBAEntry, 0);
 		}
 
 		if (pRxBlk->ErrFlags) {
 			pBAEntry->flag_err_cnt++;
-			if (link_entry->DISABLE_PN_CHK & BIT(pRxBlk->TID)) {
+			if (DisPNChk & BIT(pRxBlk->TID)) {
 				RX_BLK_CLEAR_ERR_FLAG(pRxBlk, fRX_ERR_PN_CHK_FAIL);
 				RX_BLK_CLEAR_ERR_FLAG(pRxBlk, fRX_ERR_OLD_PKT);
 			}
 		}
-
 
 		NdisReleaseSpinLock(&pBAEntry->RxReRingLock);
 		return;
@@ -12142,10 +12371,12 @@ static VOID mt7992_extra_action(
 		struct BA_INFO *ba_info;
 #ifdef DOT11_EHT_BE
 		struct mld_entry_t *mld_entry = NULL;
-		uint16_t mld_sta_idx = 0;
 #endif
 		UINT32 idx, tid;
+		UINT8 DisPNChk;
 
+		if ((ad->Mlme.PeriodicRound % 80) != 0)//8s
+			return;
 
 		for (idx = 1; VALID_UCAST_ENTRY_WCID(ad, idx); idx++) {
 			entry = &ad->MacTab->Content[idx];
@@ -12154,26 +12385,34 @@ static VOID mt7992_extra_action(
 				continue;
 
 			ba_info = &entry->ba_info;
-
+			DisPNChk = entry->DisPNChk;
 #ifdef DOT11_EHT_BE
-			mt_rcu_read_lock();
+			mt_os_lockless_enter(os_lockless_ctx_get());
 			if (IS_ENTRY_MLO(entry)) {
-				mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
+				struct mld_entry_ext_t *mld_entry_ext = NULL;
+
+				mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), entry->mld_entry);
 				if (!mld_entry) {
 					MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, DBG_LVL_WARN,
 						"Get mld_entry fail\n");
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 					return;
 				}
 				if (mld_entry->setup_link_wcid != idx) {
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 					continue;
 				}
 				ba_info = &mld_entry->ba_info;
-				mld_sta_idx = mld_entry->mld_sta_idx;
+				entry = &ad->MacTab->Content[mld_entry->setup_link_wcid];
+				mld_entry_ext = mld_entry_ext_get_by_idx(ad, mld_entry->mld_sta_idx);
+				if (mld_entry_ext)
+					DisPNChk = mld_entry_ext->mac_entry.DisPNChk;
 			}
-			mt_rcu_read_unlock();
-#endif /* DOT11_EHT_BE */
+			mt_os_lockless_exit(os_lockless_ctx_get());
+#endif
+			if (!DisPNChk)
+				return;
+
 			for (tid = 0; tid < NUM_OF_TID; tid++) {
 				pBAEntry = &ba_ctl->BARecEntry[ba_info->RecWcidArray[tid]];
 
@@ -12182,25 +12421,23 @@ static VOID mt7992_extra_action(
 					NdisReleaseSpinLock(&pBAEntry->RxReRingLock);
 					continue;
 				}
-				if ((entry->DISABLE_PN_CHK & BIT(tid)) &&
-					((ad->Mlme.PeriodicRound % 80) == 0)) {//8s
+				if (DisPNChk & BIT(tid)) {
 					if (pBAEntry->HAS_ICV_ERROR)
 						pBAEntry->HAS_ICV_ERROR = 0;
 					else
-						mt7992_reset_rro_entry(ad, (VOID *)entry,
-							(VOID *)pBAEntry, (VOID *)mld_entry,
-							mld_sta_idx, 1);
+						mt7992_reset_rro_entry(ad, entry, pBAEntry, 1);
 				}
 				NdisReleaseSpinLock(&pBAEntry->RxReRingLock);
 			}
 		}
+		return;
 	}
 
 	if (action & CHIP_EXTRA_ACTION_ICV_ERR_INIT) {
 		struct BA_REC_ENTRY *pBAEntry = (struct BA_REC_ENTRY *)data;
 
 		entry = pBAEntry->pEntry;
-		pBAEntry->RRO_RESET_CNT = 0;
+		pBAEntry->rro_reset_cnt = 0;
 		pBAEntry->CCMP_ICV_ERROR = 0;
 		pBAEntry->HAS_ICV_ERROR = 0;
 		pBAEntry->icv_err_cnt = 0;
@@ -12210,45 +12447,61 @@ static VOID mt7992_extra_action(
 			return;
 
 #ifdef DOT11_EHT_BE
-		mt_rcu_read_lock();
+		mt_os_lockless_enter(os_lockless_ctx_get());
 		if (IS_ENTRY_MLO(entry)) {
-			UINT8 idx;
 			struct mld_entry_t *mld_entry;
+			struct mld_entry_ext_t *mld_entry_ext = NULL;
 
-			mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), entry->mld_entry);
 			if (!mld_entry) {
 				MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, DBG_LVL_WARN,
-						"Get mld_entry fail\n");
-				mt_rcu_read_unlock();
+					"Get mld_entry fail\n");
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				return;
 			}
-			for (idx = 0; idx < MLD_LINK_MAX; idx++) {
-				if (mld_entry->link_entry[idx]) {
-					struct _MAC_TABLE_ENTRY *link_entry =
-						(struct _MAC_TABLE_ENTRY *)mld_entry->link_entry[idx];
+			mld_entry_ext = mld_entry_ext_get_by_idx(ad, mld_entry->mld_sta_idx);
+			if (mld_entry_ext)
+				mld_entry_ext->mac_entry.DisPNChk &= ~(BIT(pBAEntry->TID));
 
-					link_entry->DISABLE_PN_CHK = 0;
 #ifdef TCSUPPORT_NPU_WIFI_OFFLOAD
-					if (glb_npu_en_node)
-						WIFI_MAIL_API_SET_WAIT_ADD_DEL_STA(1,
-							(link_entry->wcid & 0x7ff) | ((pBAEntry->TID & 0xf) << 11));
-#endif
+			if (glb_npu_en_node) {
+				UINT8 idx;
+
+				for (idx = 0; idx < MLD_LINK_MAX; idx++) {
+					if (mld_entry->link_entry[idx]) {
+						struct _MAC_TABLE_ENTRY *link_entry =
+							(struct _MAC_TABLE_ENTRY *)mld_entry->link_entry[idx];
+
+						WIFI_MAIL_API_SET_WAIT_ADD_DEL_STA(TRUE,
+								(link_entry->wcid & 0x7ff) | ((pBAEntry->TID & 0xf) << 11));
+					}
 				}
 			}
+#else
+			hc_set_wed_pn_check(ad, entry->wcid, pBAEntry->Session_id, TRUE);
+			hc_set_particular_to_host(ad, TRUE);
+#endif
 		} else
 #endif /* DOT11_EHT_BE */
 		{
-			entry->DISABLE_PN_CHK = 0;
+			entry->DisPNChk &= ~(BIT(pBAEntry->TID));
 #ifdef TCSUPPORT_NPU_WIFI_OFFLOAD
 			if (glb_npu_en_node)
-				WIFI_MAIL_API_SET_WAIT_ADD_DEL_STA(1, (pBAEntry->pEntry->wcid & 0x7ff) | ((pBAEntry->TID & 0xf) << 11));
+				WIFI_MAIL_API_SET_WAIT_ADD_DEL_STA(TRUE,
+						(entry->wcid & 0x7ff) | ((pBAEntry->TID & 0xf) << 11));
+#else
+			hc_set_wed_pn_check(ad, entry->wcid, pBAEntry->Session_id, TRUE);
+			hc_set_particular_to_host(ad, TRUE);
 #endif
 		}
 #ifdef DOT11_EHT_BE
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
+		return;
 	}
+
 }
+
 
 static VOID mt7992_set_rro_timeout(
 	struct _RTMP_ADAPTER *ad)
@@ -12364,20 +12617,6 @@ INT32 mt7992_mactbl_uwtbl_adjust(struct _RTMP_ADAPTER *ad)
 
 	orig_max_wtbl = WTBL_MAX_NUM(ad);
 
-#ifdef CONFIG_CPE_SUPPORT
-	{
-		/* To support 15 AP MBSS + 1 APCLI per band, need 34 bcast grps */
-		u16 sku_max_sta = 509, sku_max_grp = 34;
-
-		ret = mac_dev->ops->set_max_uwtbl_sta_num(&mac_dev->hw, sku_max_sta, sku_max_grp);
-		if (ret) {
-			MTWF_DBG(ad, DBG_CAT_INIT, CATINTF_UP, DBG_LVL_ERROR,
-					"set max uwtbl sta num fail, ret=%d\n", ret);
-			return ret;
-		}
-	}
-#endif
-
 	/* sync hwifi's max cap to physical dev */
 	max_wtbl = mac_dev->ops->get_max_uwtbl_num(&mac_dev->hw, TRUE);
 	ucast_wtbl = mac_dev->ops->get_max_uwtbl_num(&mac_dev->hw, FALSE);
@@ -12423,7 +12662,7 @@ INT32 mt7992_mactbl_uwtbl_adjust(struct _RTMP_ADAPTER *ad)
 				"hw_uwtbl_low=%d hw_uwtbl_high=%d, sw_uwtbl_low=%d sw_uwtbl_high=%d\n",
 				hw_uwtbl_low, hw_uwtbl_high, sw_uwtbl_low, sw_uwtbl_high);
 		hc_set_chip_sw_ucast_range_num(ad->hdev_ctrl, sw_uwtbl_low, sw_uwtbl_high);
-		os_idrm_init(&(ph_dev->sw_uwtbl_mgmt), sw_uwtbl_low, sw_uwtbl_high);
+		mt_os_dynamic_idr_init_range(&(ph_dev->sw_uwtbl_mgmt), sw_uwtbl_low, sw_uwtbl_high, NULL, NULL);
 
 		/* S/W B/C Layout :  1 to 1 mapping to H/W B/C , with Fixed H/W Group Num */
 		sw_group_low = (sw_uwtbl_high + 1);
@@ -12432,7 +12671,7 @@ INT32 mt7992_mactbl_uwtbl_adjust(struct _RTMP_ADAPTER *ad)
 				"hw_group_low=%d hw_group_high=%d, sw_group_low=%d sw_group_high=%d\n",
 				hw_group_low, hw_group_high, sw_group_low, sw_group_high);
 		hc_set_chip_sw_bcast_range_num(ad->hdev_ctrl, sw_group_low, sw_group_high);
-		os_idrm_init(&(ph_dev->sw_group_mgmt), sw_group_low, sw_group_high);
+		mt_os_dynamic_idr_init_range(&(ph_dev->sw_group_mgmt), sw_group_low, sw_group_high, NULL, NULL);
 
 		/* Update the H/W + S/W upper bound for generic MACRO use
 		 * ex: WTBL_MAX_NUM() & GET_MAX_UCAST_NUM()
@@ -13123,9 +13362,46 @@ VOID mt7992_testmode_get_chip_info(RTMP_ADAPTER *pAd, struct _chip_testmode_chip
 }
 #endif /* CONFIG_WLAN_SERVICE */
 
+#ifdef NEW_FWDL_SUPPORT
+static BOOLEAN mt7992_ready_for_fwdl(
+	UINT8 opt_type, UINT8 probe_count)
+{
+	int i;
+	int size = ARRAY_SIZE(mt7992_bus_opt_type);
+	BOOLEAN multi_bus = TRUE;
+
+	for (i = 0; i < size && mt7992_bus_opt_type[i].opt_type != 0xFF; i++) {
+		if (opt_type == mt7992_bus_opt_type[i].opt_type) {
+			if (mt7992_bus_opt_type[i].multi_bus == FALSE)
+				multi_bus = FALSE;
+			break;
+		}
+	}
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_NOTICE,
+		"opt_type = %d, multi_bus = %d, probe_count = %d\n",
+		opt_type, multi_bus, probe_count);
+	if (multi_bus == FALSE)
+		return TRUE;
+	else if (multi_bus && (probe_count == 2))
+		return TRUE;
+	else
+		return FALSE;
+}
+#endif /* NEW_FWDL_SUPPORT */
+
+static VOID mt7922_update_chip_cap(RTMP_ADAPTER *pAd)
+{
+	struct hdev_ctrl *ctrl = pAd->hdev_ctrl;
+	RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(ctrl);
+
+	if (mt7992_get_sku_decision(pAd) == MT7992_SKU_BE7200_MT7975_MT7979)
+		chip_cap->phy_caps |= fPHY_CAP_TXIBF_HE_EHT;
+}
+
 static struct _RTMP_CHIP_OP mt7992_chip_op = { 0 };
 
-static VOID mt7992_chipOp_init(struct _RTMP_ADAPTER *pAd, RTMP_CHIP_OP *chip_op)
+static VOID mt7992_chipOp_init(
+	struct physical_device *ph_dev, RTMP_CHIP_OP *chip_op)
 {
 	chip_op->AsicBbpInit = BBPInit;
 	chip_op->AsicMacInit = init_mac_cr;
@@ -13140,9 +13416,6 @@ static VOID mt7992_chipOp_init(struct _RTMP_ADAPTER *pAd, RTMP_CHIP_OP *chip_op)
 	chip_op->AsicAntennaDefaultReset = antenna_default_reset;
 	chip_op->GetBandSelectFromEEPROM = mt7992_get_band_select_from_eeprom;
 
-#ifdef CONFIG_STA_SUPPORT
-	chip_op->NetDevNickNameInit = init_dev_nick_name;
-#endif
 #ifdef CAL_FREE_IC_SUPPORT
 	chip_op->is_cal_free_ic = is_cal_free_ic;
 	chip_op->cal_free_data_get = cal_free_data_get;
@@ -13259,6 +13532,7 @@ static VOID mt7992_chipOp_init(struct _RTMP_ADAPTER *pAd, RTMP_CHIP_OP *chip_op)
 	chip_op->ate_group_prek = mt7992_ate_group_prek;
 	chip_op->ate_dpd_prek = mt7992_ate_dpd_prek;
 	chip_op->ChipCheckPrek = mt7992_apply_dpd_flatness_data;
+	chip_op->prek_preinit = mt7992_prek_preinit;
 #endif
 #endif
 
@@ -13337,7 +13611,12 @@ static VOID mt7992_chipOp_init(struct _RTMP_ADAPTER *pAd, RTMP_CHIP_OP *chip_op)
 	chip_op->get_ack_timeout_mode_byband = asic_get_ack_timeout_mode_byband_by_fw;
 #endif /* ACK_CTS_TIMEOUT_SUPPORT */
 	chip_op->chip_extra_action = mt7992_extra_action;
-
+#ifdef NEW_FWDL_SUPPORT
+	chip_op->ready_for_fwdl = mt7992_ready_for_fwdl;
+#endif /* NEW_FWDL_SUPPORT */
+	ph_dev->chip_op = chip_op;
+	chip_op->write_efuse_field_valide = mt7992_write_efuse_field_valide;
+	chip_op->update_chip_cap = mt7922_update_chip_cap;
 }
 
 static VOID mt7992_archOp_init(RTMP_ADAPTER *ad, RTMP_ARCH_OP *arch_ops)
@@ -13389,6 +13668,8 @@ static VOID mt7992_archOp_init(RTMP_ADAPTER *ad, RTMP_ARCH_OP *arch_ops)
 	arch_ops->archSetEdcaParm = MtAsicSetEdcaParm;
 #ifdef WIFI_UNIFIED_COMMAND
 	arch_ops->archUniCmdSetEdcaParm = MtAsicUniCmdSetEdcaParm;
+	arch_ops->archUniCmdSetTxCmdEDCA = MtAsicUniCmdSetTxCmdEDCA;
+	arch_ops->archUniCmdSetPerStaWMM = MtAsicUniCmdSetPerStaWMM;
 #endif /* WIFI_UNIFIED_COMMAND */
 	arch_ops->archSetSlotTime = MtAsicSetSlotTime;
 #ifdef WIFI_UNIFIED_COMMAND
@@ -13396,9 +13677,9 @@ static VOID mt7992_archOp_init(RTMP_ADAPTER *ad, RTMP_ARCH_OP *arch_ops)
 #endif /* WIFI_UNIFIED_COMMAND */
 #ifdef ZERO_PKT_LOSS_SUPPORT
 	arch_ops->read_channel_stat_registers = mtf_read_channel_stat_registers;
+#endif /* ZERO_PKT_LOSS_SUPPORT */
 	arch_ops->read_skip_tx = mtf_read_skip_tx;
 	arch_ops->update_skip_tx = mtf_update_skip_tx;
-#endif /* ZERO_PKT_LOSS_SUPPORT */
 	arch_ops->archGetTxTsc = MtAsicGetTxTscByFw;
 	arch_ops->archGetRxStat = MtfAsicGetRxStat;
 	arch_ops->archSetTmrCal = MtfSetTmrCal;
@@ -13413,7 +13694,6 @@ static VOID mt7992_archOp_init(RTMP_ADAPTER *ad, RTMP_ARCH_OP *arch_ops)
 #ifdef DOT11_VHT_AC
 	arch_ops->archSetRtsSignalTA = mtf_asic_set_rts_signal_ta;
 #endif /*  DOT11_VHT_AC */
-	arch_ops->archTOPInit = MtfAsicTOPInit;
 	arch_ops->archSetTmrCR = MtSetTmrCRByFw;
 	arch_ops->archUpdateRxWCIDTable = MtAsicUpdateRxWCIDTableByFw;
 	arch_ops->archUpdateBASession = MtAsicUpdateBASessionOffloadByFw;
@@ -13426,16 +13706,10 @@ static VOID mt7992_archOp_init(RTMP_ADAPTER *ad, RTMP_ARCH_OP *arch_ops)
 	arch_ops->update_vlan_id = mt_asic_update_vlan_id_by_fw;
 	arch_ops->update_vlan_priority = mt_asic_update_vlan_priority_by_fw;
 #endif
-	arch_ops->rx_event_handler = mtf_rx_event_handler;
 	arch_ops->trans_rxd_into_rxblk = mt7992_trans_rxd_into_rxblk;
 #ifdef IGMP_SNOOP_SUPPORT
-#ifdef IGMP_SNOOPING_NON_OFFLOAD
-	arch_ops->archMcastEntryInsert = MulticastFilterTableInsertEntry;
-	arch_ops->archMcastEntryDelete = MulticastFilterTableDeleteEntry;
-#else
 	arch_ops->archMcastEntryInsert = HW_WA_MCAST_ENTRY_ADD;
 	arch_ops->archMcastEntryDelete = HW_WA_MCAST_ENTRY_DEL;
-#endif
 #ifdef IGMP_SNOOPING_DENY_LIST
 	arch_ops->archMcastEntryDenyList = HW_WA_MCAST_Deny_LIST;
 #endif
@@ -13453,13 +13727,15 @@ static VOID mt7992_archOp_init(RTMP_ADAPTER *ad, RTMP_ARCH_OP *arch_ops)
 	arch_ops->dump_rmac_info = mtb_dump_rmac_info;
 	arch_ops->dump_rx_info = mtb_dump_rxinfo;
 	arch_ops->dump_rmac_info_for_icverr = mtb_dump_rmac_info_for_ICVERR;
-	arch_ops->dump_txs = mtf_dump_txs;
 	arch_ops->rxv_handler = mtf_rxv_handler;
 	if (IS_HWIFI_INF(ad)) {
 		arch_ops->hw_tx = hwifi_tx_data;
 		arch_ops->mlme_hw_tx = hwifi_tx_mgmt;
 #ifdef ERR_RECOVERY
 		arch_ops->ser_handler = hwifi_ser_handler;
+#ifdef MTK_FE_RESET_RECOVER
+		arch_ops->get_wdma_related_tx_bus_info = hwifi_get_wdma_related_tx_bus_info;
+#endif
 #endif /* ERR_RECOVERY */
 	} else
 		MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
@@ -13493,6 +13769,7 @@ static VOID mt7992_archOp_init(RTMP_ADAPTER *ad, RTMP_ARCH_OP *arch_ops)
 	arch_ops->archReqReconfigRmLink = mtf_asic_reconfig_rm_link_req;
 	arch_ops->archSetReconfigTmr = mtf_asic_set_reconfig_tmr;
 	arch_ops->archUpdateEmlsrMgmt = ap_mgmt_emlsr_update;
+	arch_ops->archPeerMldInfoSet = mtf_asic_peer_mld_info_set;
 #endif /* DOT11_EHT_BE */
 #ifdef TXRX_STAT_SUPPORT
 	arch_ops->arch_get_mib_txrx_cnts = mt_asic_get_mib_txrx_cnts;
@@ -13522,7 +13799,6 @@ VOID mt7992_init(RTMP_ADAPTER *pAd)
 
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_DEBUG, "-->\n");
 	mt7992_mcs_nss_cap_init(MCS_NSS_CAP(pAd));
-	mt7992_chipOp_init(pAd, &mt7992_chip_op);
 	hc_register_chip_ops(ctrl, &mt7992_chip_op);
 	mt7992_archOp_init(pAd, arch_ops);
 	mt7992_chip_dbg_init(chip_dbg);
@@ -13556,6 +13832,7 @@ void mt7992_init_default(void *ph_dev_obj)
 
 	MTWF_PRINT("%s()-->\n", __func__);
 	mt7992_chipCap_init(ph_dev, &ph_dev->chip_cap);
+	mt7992_chipOp_init(ph_dev, &mt7992_chip_op);
 	ph_dev->edcca_region = EDCCA_REGION_NONE;
 	PD_SET_BAND_EN(ph_dev, (BAND0_ENABLED | BAND1_ENABLED | BAND2_ENABLED));
 	MTWF_PRINT("<--%s()\n", __func__);

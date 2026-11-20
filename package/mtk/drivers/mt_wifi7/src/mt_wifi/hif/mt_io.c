@@ -59,13 +59,8 @@ BOOLEAN mt_mac_cr_range_mapping(
 #if defined(_HIF_AXI)
 		mac_addr_hif > 0xffffff
 #else
-#if defined(MT7990) || defined(MT7992) || defined(MT7993)
 		/* CONN_INFRA address_in is 21 valid bits [20:0]*/
 		mac_addr_hif > 0x1fffff
-#else
-		/* PCIe address space is 20-bit wide */
-		mac_addr_hif > 0xfffff
-#endif /* MT7990 */
 #endif
 		) {
 		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_IO, DBG_LVL_ERROR,

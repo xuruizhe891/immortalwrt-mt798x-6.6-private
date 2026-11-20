@@ -18,6 +18,8 @@
 */
 #include "rt_config.h"
 #include "bss_mngr.h"
+#include "mlo_mgr.h"
+#include "common/static_id.h"
 
 struct bss_manager bss_mngr;
 
@@ -55,15 +57,15 @@ static void bss_idx_clear(u8 idx)
 		bss_mngr.bss_idx_bitmap[idx / 32]  &= ~(1 << (idx % 32));
 }
 
-static u8 bss_idx_aquire(void)
+static u8 bss_idx_acquire(void)
 {
 	u16 bssidx;
 
 	for (bssidx = 0; bssidx < BMGR_MAX_BSS_CNT; bssidx++) {
 		if (!bss_idx_assigned(bssidx)) {
 			bss_idx_set(bssidx);
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_WARN,
-					 ": found non-occupied bssidx:%d\n",
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+					 "found non-occupied bssidx:%d\n",
 					  bssidx);
 			break;
 		}
@@ -72,7 +74,7 @@ static u8 bss_idx_aquire(void)
 	if (!BMGR_VALID_BSS_IDX(bssidx))
 		bssidx = BMGR_INVALID_BSS_IDX;
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR, ": bssidx [%d]\n", bssidx);
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE, ": bssidx [%d]\n", bssidx);
 
 	return bssidx;
 }
@@ -85,14 +87,14 @@ static void bss_idx_bitmap_init(void)
 	/* allocate up to can contain BMGR_MAX_BSS_CNT */
 	map_size = ((BMGR_MAX_BSS_CNT + 31) / 32) * sizeof(u32);
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 			"map_size=%d\n", map_size);
 
 	os_alloc_mem(NULL, (u8 **)&bss_idx_bitmap, map_size);
 	if (bss_idx_bitmap == NULL) {
 		dump_stack();
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				 ": Allocate memory size:%d for bss_idx_bitmap failed!\n",
+				 "Allocate memory size:%d for bss_idx_bitmap failed!\n",
 				  map_size);
 		return;
 	}
@@ -105,7 +107,7 @@ static void bss_idx_bitmap_deinit(void)
 {
 	u32 *bss_idx_bitmap = bss_mngr.bss_idx_bitmap;
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR, "--->\n");
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE, "--->\n");
 
 	if (bss_idx_bitmap)
 		os_free_mem(bss_idx_bitmap);
@@ -141,97 +143,79 @@ static u8 get_tx_bss_idx(IN struct bmgr_entry *entry)
 }
 
 #ifdef DOT11_EHT_BE
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+#define MAX_MLD_GRP_NUM 128
+
+static int mld_idx_mapping_v1_init(void)
+{
+	if (bss_mngr.mld_grp_idx_mapping_v1) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			"mld_grp_idx_mapping_v1 already initialized\n");
+		return -EFAULT;
+	}
+
+	bss_mngr.mld_grp_idx_mapping_v1 = static_id_alloc(0);
+	if (!bss_mngr.mld_grp_idx_mapping_v1) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			"mld_grp_idx_mapping_v1 initialized failed\n");
+		return -EFAULT;
+	}
+
+	return NDIS_STATUS_SUCCESS;
+}
+
+static void mld_idx_mapping_v1_deinit(void)
+{
+	if (bss_mngr.mld_grp_idx_mapping_v1) {
+		static_id_free(bss_mngr.mld_grp_idx_mapping_v1);
+		bss_mngr.mld_grp_idx_mapping_v1 = NULL;
+	}
+}
+
+int mld_idx_mapping_v1_store(unsigned long id, void *data, void (*data_free_fn)(void *))
+{
+	int ret;
+
+	if (!bss_mngr.mld_grp_idx_mapping_v1) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			"mld_grp_idx_mapping_v1 not initialized, id:%lu data:%p\n", id, data);
+		return -EFAULT;
+	}
+
+	ret = static_id_store(bss_mngr.mld_grp_idx_mapping_v1, id, data, data_free_fn);
+	if (ret != 0) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+			"id:%lu already has data\n", id);
+	}
+
+	return ret;
+}
+
+void *mld_idx_mapping_v1_load(unsigned long id)
+{
+	if (!bss_mngr.mld_grp_idx_mapping_v1) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			"mld_grp_idx_mapping_v1 not initialized, id:%lu\n", id);
+		return NULL;
+	}
+	return static_id_load(bss_mngr.mld_grp_idx_mapping_v1, id);
+}
+
+int mld_idx_mapping_v1_erase(unsigned long id)
+{
+	if (!bss_mngr.mld_grp_idx_mapping_v1) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			"mld_grp_idx_mapping_v1 not initialized, id:%lu\n", id);
+		return -EINVAL;
+	}
+	return static_id_erase(bss_mngr.mld_grp_idx_mapping_v1, id);
+}
+#endif /* MLD_GROUP_ID_REMAPPING_V1 */
+
+
 static struct bss_mngr_event_ops *bmgr_event_ops_get(void)
 {
 	return bss_mngr.event_ops;
-}
-
-static bool mld_grp_assigned(u8 idx)
-{
-	if (bss_mngr.mld_grp_bitmap) {
-		if (bss_mngr.mld_grp_bitmap[idx / 32] & (1 << (idx % 32)))
-			return TRUE;
-	}
-
-	return FALSE;
-}
-
-static void mld_grp_set(u8 idx)
-{
-	if (bss_mngr.mld_grp_bitmap)
-		bss_mngr.mld_grp_bitmap[idx / 32] |= (1 << (idx % 32));
-}
-
-static void mld_grp_clear(u8 idx)
-{
-	if (bss_mngr.mld_grp_bitmap)
-		bss_mngr.mld_grp_bitmap[idx / 32]  &= ~(1 << (idx % 32));
-}
-
-/*
- * acquire mld_grp_idx from base (inclusive) to BMGR_MAX_MLD_GRP_CNT (exclusive)
- * base: shall be larger than zero.
- */
-static u8 mld_grp_aquire(u8 base)
-{
-	u16 mld_grp = BMGR_MAX_MLD_GRP_CNT;
-
-	if ((base == 0) || (base > BMGR_MAX_MLD_GRP_CNT))
-		goto err;
-
-	/* valid mld group starts from 1 */
-	for (mld_grp = base; mld_grp < BMGR_MAX_MLD_GRP_CNT; mld_grp++) {
-		if (!mld_grp_assigned(mld_grp)) {
-			mld_grp_set(mld_grp);
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_WARN,
-					 ": found non-occupied mld_grp:%d\n",
-					  mld_grp);
-			break;
-		}
-	}
-
-	if (!BMGR_VALID_MLD_GRP_IDX(mld_grp))
-		mld_grp = BMGR_INVALID_MLD_GRP;
-
-err:
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR, "mld_grp [%d]\n", mld_grp);
-	return mld_grp;
-}
-
-static void mld_grp_bitmap_init(void)
-{
-	u32 *mld_grp_bitmap = NULL;
-	u32 map_size = 0;
-
-	/* allocate up to can contain BMGR_MAX_MLD_GRP_CNT */
-	map_size = ((BMGR_MAX_MLD_GRP_CNT + 31) / 32) * sizeof(u32);
-
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			": map_size=%d\n", map_size);
-
-	os_alloc_mem(NULL, (u8 **)&mld_grp_bitmap, map_size);
-	if (mld_grp_bitmap == NULL) {
-		dump_stack();
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				 ": Allocate memory size:%d for mld_grp_bitmap failed!\n",
-				  map_size);
-		return;
-	}
-
-	os_zero_mem(mld_grp_bitmap, map_size);
-	bss_mngr.mld_grp_bitmap = mld_grp_bitmap;
-}
-
-static void mld_grp_bitmap_deinit(void)
-{
-	u32 *mld_grp_bitmap = bss_mngr.mld_grp_bitmap;
-
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR, "--->\n");
-
-	if (mld_grp_bitmap)
-		os_free_mem(mld_grp_bitmap);
-
-	bss_mngr.mld_grp_bitmap = NULL;
 }
 
 static void mld_sta_clear(u16 mld_sta_idx)
@@ -413,7 +397,8 @@ static bool alloc_bcn_appl_elem_per_sta_pf(struct bmgr_entry *entry)
 
 		os_zero_mem(per_sta_pf->buf, BSS_MNGR_MAX_PER_STA_PROFILE_LEN);
 		per_sta_pf->len = 0;
-		entry->csa.csa_offset_in_per_sta_pf[repting_link] = 0;
+		entry->csa.repted_csa_offset_in_per_sta_pf[repting_link] = 0;
+		entry->csa.repting_csa_offset_in_per_sta_pf[repting_link] = 0;
 
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 			"Allocate the per-sta-prf buffer[%p] for repted_link[%d] entry repting_link[%d]!\n",
@@ -438,7 +423,11 @@ static void free_bcn_appl_elem_per_sta_pf(struct bmgr_entry *entry)
 
 			entry->bcn_appl_elem_per_sta_pf[link].buf = NULL;
 			entry->bcn_appl_elem_per_sta_pf[link].len = 0;
-			entry->csa.csa_offset_in_per_sta_pf[link] = 0;
+			entry->csa.repted_csa_offset_in_per_sta_pf[link] = 0;
+			entry->csa.repted_csa_bss_idx[link] = 0;
+
+			entry->csa.repting_csa_offset_in_per_sta_pf[link] = 0;
+			entry->csa.repting_csa_bss_idx[link] = 0;
 		}
 	}
 }
@@ -447,7 +436,7 @@ static void clean_bcn_appl_elem_per_sta_pf(struct bmgr_entry *entry)
 {
 	u8 link;
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR, "\n");
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE, "\n");
 
 	for (link = 0; link < BSS_MNGR_MAX_BAND_NUM; link++) {
 		if (entry->bcn_appl_elem_per_sta_pf[link].buf) {
@@ -458,7 +447,8 @@ static void clean_bcn_appl_elem_per_sta_pf(struct bmgr_entry *entry)
 				link, entry->bcn_appl_elem_per_sta_pf[link].buf);
 
 			entry->bcn_appl_elem_per_sta_pf[link].len = 0;
-			entry->csa.csa_offset_in_per_sta_pf[link] = 0;
+			entry->csa.repted_csa_offset_in_per_sta_pf[link] = 0;
+			entry->csa.repted_csa_bss_idx[link] = 0;
 		}
 	}
 }
@@ -710,20 +700,31 @@ err:
 }
 #endif
 
-static struct bmgr_entry *get_bss_entry_by_netdev(
-	IN PNET_DEV pNetDev
-)
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+static void bss_mngr_con_mld_free(void *data)
+{
+	struct bmgr_mlo_dev *mld = data;
+
+	ASSERT(mld);
+
+	mld_free_reconfig_ml_ie(mld);
+	os_free_mem(mld);
+}
+#endif
+
+static struct bmgr_entry *get_bss_entry_by_wdev(
+	struct wifi_dev *wdev)
 {
 	struct bmgr_entry *entry = NULL;
 	int i;
 
-	if (!pNetDev)
+	if (!wdev)
 		return NULL;
 
 	for (i = 0; BMGR_VALID_BSS_IDX(i); i++) {
 		entry = bss_mngr.entry[i];
 
-		if (entry && (entry->pwdev == RtmpOsGetNetDevWdev(pNetDev)))
+		if (entry && (entry->pwdev == wdev))
 			return entry;
 	}
 
@@ -811,8 +812,8 @@ int bss_mngr_con_ie_update_mbss(struct bmgr_entry *entry)
 					(u16)(cap_info_ptr - tx_entry->mbss.tx_bcn.buf);
 
 				/* beacon multi link traffic ie offset */
-				tx_entry->mbss.bcn_mlt_offset[mbssid_idx] =
-					(u16)(mlt_ie_ptr - tx_entry->mbss.tx_bcn.buf);
+				tx_entry->mbss.bcn_mlt_offset[mbssid_idx] = entry->mlo_en ?
+					(u16)(mlt_ie_ptr - tx_entry->mbss.tx_bcn.buf) : 0;
 
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 						"\ttim offset(%d), mlt offset(%d), cap info offset(%d)\n",
@@ -881,7 +882,7 @@ static bool is_6g_rnr_required(
 	}
 
 #ifdef CONFIG_6G_SUPPORT
-	if (repting_entry->entry_info.rnr_6g_rule == RNR_REPORTING_NONE) {
+	if (repting_entry->entry_info.disc_param.rnr_6g_rule == RNR_REPORTING_NONE) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 			"[repting:%d, repted:%d] FALSE, config RNR NONE\n",
 			repting_entry->bss_idx, repted_entry->bss_idx);
@@ -1298,7 +1299,11 @@ static int bss_mngr_con_sync_ie(struct bmgr_entry *entry)
 	/* re-build ie for mlo group (always do update for parameter 'entry') */
 
 	/* When interface down, entry has left MLD. Shall use mld_grp to access MLD */
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 	mld = BMGR_VALID_MLD_GRP_IDX(mld_grp) ? GET_MLD_BY_GRP_IDX(mld_grp) : NULL;
+#endif
 	for (link = 0; link < BSS_MNGR_MAX_BAND_NUM; link++) {
 		u8 bss_idx_mld = BMGR_VALID_MLO_DEV(mld) ? mld->bss_idx_mld[link] : BMGR_INVALID_BSS_IDX;
 
@@ -1338,13 +1343,16 @@ static int bss_mngr_con_sync_ie(struct bmgr_entry *entry)
 	return NDIS_STATUS_SUCCESS;
 }
 
-static int bss_mngr_con_ie_update(IN PNET_DEV pNetDev)
+static int bss_mngr_con_ie_update(
+	struct wifi_dev *wdev)
 {
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 
+	if (wdev)
+		entry = get_bss_entry_by_wdev(wdev);
 	if (entry) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-			"if=%s, link_id=%d\n", RtmpOsGetNetDevName(pNetDev), entry->link_id);
+			"if=%s, link_id=%d\n", RtmpOsGetNetDevName(wdev->if_dev), entry->link_id);
 		return bss_mngr_con_sync_ie(entry);
 	}
 
@@ -1466,7 +1474,7 @@ int bss_mngr_con_ie_buf_alloc(struct bmgr_entry *entry)
 				entry->rnr_info.repting_rnr.buf);
 	}
 
-	if (entry->mlo_en) {
+	if (WMODE_CAP_BE(entry->entry_info.phy_mode)) {
 		u8 link;
 		struct ie *per_sta_pf;
 
@@ -1480,7 +1488,7 @@ int bss_mngr_con_ie_buf_alloc(struct bmgr_entry *entry)
 				goto err;
 			}
 		} else {
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 					"allocated (MLD:%p)\n", entry->rnr.buf);
 		}
 
@@ -1727,7 +1735,11 @@ static int tid_map_sanity(
 	u8 unmapped_tid = 0;
 
 	/* When interface down, entry has left MLD. Shall use mld_grp to access MLD */
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 	mld = BMGR_VALID_MLD_GRP_IDX(mld_grp) ? GET_MLD_BY_GRP_IDX(mld_grp) : NULL;
+#endif
 
 	/* mapped tid for mld group */
 	for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
@@ -1750,7 +1762,7 @@ static int tid_map_sanity(
 			if (BMGR_VALID_MLO_BSS_ENTRY(mld_entry)) {
 				if (unmapped_tid) {
 					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_WARN,
-							"\t[%d] tid_remap (0x%x)->(0x%x)\n", mld_entry->bss_idx,
+							"[%d] tid_remap (0x%x)->(0x%x)\n", mld_entry->bss_idx,
 							mld_entry->entry_info.tid_map,
 							(mld_entry->entry_info.tid_map | unmapped_tid));
 				}
@@ -1810,15 +1822,18 @@ static bool bss_mngr_is_mld_addr_used(
 
 	if (!addr) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"\tError: address is NULL\n");
+			"Error: address is NULL\n");
 		return TRUE;
 	}
 
 	for (i = 0; i < BMGR_MAX_MLD_GRP_CNT; i++) {
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		struct bmgr_mlo_dev *mld = mld_idx_mapping_v1_load(i);
+#else
 		struct bmgr_mlo_dev *mld = GET_MLD_BY_GRP_IDX(i);
-
+#endif
 		if (BMGR_VALID_MLO_DEV(mld) && MAC_ADDR_EQUAL(mld->mld_addr, addr)) {
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 				"T: addr(%pM) is the same as mld %d\n",
 				addr, i);
 			return TRUE;
@@ -1836,7 +1851,7 @@ static bool bss_mngr_is_link_addr_used(
 
 	if (!addr) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"\tError: address is NULL\n");
+			"Error: address is NULL\n");
 		return TRUE;
 	}
 
@@ -1927,7 +1942,11 @@ static int bss_mngr_con_mld_sync_ie(u8 mld_grp)
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 			": [%d]\n", mld_grp);
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 	mld = BMGR_VALID_MLD_GRP_IDX(mld_grp) ? GET_MLD_BY_GRP_IDX(mld_grp) : NULL;
+#endif
 	if (!BMGR_VALID_MLO_DEV(mld)) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 			"Fail: mld_grp %d invalid\n", mld_grp);
@@ -1954,167 +1973,221 @@ static int bss_mngr_con_mld_sync_ie(u8 mld_grp)
 }
 
 static int bss_mngr_con_mld_group_create(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	INOUT u8 *mld_grp,
 	IN u8 *mld_addr,
 	IN struct bmgr_mld_attr *mld_attr,
 	IN u8 mld_type
 )
 {
+	int ret = NDIS_STATUS_FAILURE;
 	u8 new_grp, old_grp = *mld_grp;
-	bool need_reassign = FALSE;
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bss_mngr_event_ops *event_ops = bmgr_event_ops_get();
 
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 		"===> mld_grp(%d), mld_addr(%pM)\n", old_grp, mld_addr);
 
 	if (!mld_addr) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"\tError: MLD address is NULL\n");
+			"Error: MLD address is NULL\n");
 		return NDIS_STATUS_FAILURE;
 	}
 
 	if (!mld_attr_sanity(mld_attr)) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"\tFail: MLD attr sanity fail\n");
+			"Fail: MLD attr sanity fail\n");
 		return NDIS_STATUS_INVALID_DATA;
 	}
 
-	/* MLD Group existed */
-	if (BMGR_VALID_MLD_GRP_IDX(old_grp)) {
-		mld = GET_MLD_BY_GRP_IDX(old_grp);
+	mutex_lock(&bss_mngr.op_mutex);
+
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	if (old_grp != 0) {
+		mld = mld_idx_mapping_v1_load(old_grp);
 		if (BMGR_VALID_MLO_DEV(mld)) {
 			switch (mld->mld_type) {
 			case BMGR_MLD_TYPE_MULTI:
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-					"\tmulti-link mld_grp(%d)(%pM) already exists\n",
+					"multi-link mld_grp(%d)(addr=%pM) already exists\n",
 					old_grp, mld->mld_addr);
+				/* set output mld_grp index */
+				*mld_grp = old_grp;
+				mutex_unlock(&bss_mngr.op_mutex);
 				return NDIS_STATUS_SUCCESS;
-
 			case BMGR_MLD_TYPE_SINGLE:
-				need_reassign = true;
-				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-					"\tNotice: existed single-link group %d, reassign grp\n\n",
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+					"Error: single-link group %u existed\n",
 					old_grp);
-				break;
-
+				ret = NDIS_STATUS_FAILURE;
+				goto err_index;
 			default:
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-					"\tunknown MLD type %d\n", mld->mld_type);
-				return NDIS_STATUS_INVALID_DATA;
+					"unknown MLD type %d\n", mld->mld_type);
+				ret = NDIS_STATUS_INVALID_DATA;
+				goto err_index;
 			}
 		}
+		new_grp = old_grp;
+	} else {
+		mld = NULL;
+		for (new_grp = MAX_MLD_NUM + 1;
+		     new_grp <= MAX_MLD_GRP_NUM;
+		     new_grp++) {
+			mld = mld_idx_mapping_v1_load(new_grp);
+			if (!mld)
+				break;
+		}
+		if (new_grp > MAX_MLD_GRP_NUM) {
+			ret = NDIS_STATUS_FAILURE;
+			goto err_index;
+		}
 	}
+#else
+	new_grp = mld_idx_mapping_acquire(old_grp);
+	if (!BMGR_VALID_MLD_GRP_IDX(new_grp)) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			"Fail: acquire index fail\n");
+		ret = NDIS_STATUS_FAILURE;
+		goto err_index;
+	}
+
+	/* MLD Group existed */
+	mld = GET_MLD_BY_GRP_IDX(new_grp);
+	if (BMGR_VALID_MLO_DEV(mld)) {
+		switch (mld->mld_type) {
+		case BMGR_MLD_TYPE_MULTI:
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+				"multi-link mld_grp(%d->%d)(addr=%pM) already exists\n",
+				old_grp, new_grp, mld->mld_addr);
+			/* set output mld_grp index */
+			*mld_grp = new_grp;
+			mutex_unlock(&bss_mngr.op_mutex);
+			return NDIS_STATUS_SUCCESS;
+
+		case BMGR_MLD_TYPE_SINGLE:
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+				"Error: input(%d) an existed single-link group %d\n",
+				old_grp, new_grp);
+			ret = NDIS_STATUS_FAILURE;
+			goto err_index;
+
+		default:
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+				"unknown MLD type %d\n", mld->mld_type);
+			ret = NDIS_STATUS_INVALID_DATA;
+			goto err_index;
+		}
+	}
+#endif /* MLD_GROUP_ID_REMAPPING_V1 */
 
 	/* spec sanity: MLD MAC address shall be unique among MLDs */
 	if (bss_mngr_is_mld_addr_used(mld_addr))
-		return NDIS_STATUS_FAILURE;
+		goto err;
 
 	/* design sanity: ML MLD MAC address is unique to any BSSIDs */
 	if ((mld_type == BMGR_MLD_TYPE_MULTI) && bss_mngr_is_link_addr_used(mld_addr))
-		return NDIS_STATUS_FAILURE;
+		goto err;
 
-	mutex_lock(&bss_mngr.op_mutex);
-
-	/* re-assign single-link mld group idx */
-	if ((old_grp == 0) || need_reassign) {
-		new_grp = mld_grp_aquire(BMGR_MAX_ML_MLD_CNT + 1);
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-			"\tOld id %d -> New id %d\n",
-			old_grp, new_grp);
-	} else
-		new_grp = old_grp;
-
-	if (BMGR_VALID_MLD_GRP_IDX(new_grp)) {
-		mld = GET_MLD_BY_GRP_IDX(new_grp);
-		if (BMGR_VALID_MLO_DEV(mld)) {
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				"\tFailed, mld_grp(%d) already exists\n", new_grp);
-			mutex_unlock(&bss_mngr.op_mutex);
-			return NDIS_STATUS_FAILURE;
-		}
-
-		/* if mld is NULL, allocate new mld */
-		if (!mld) {
-			os_alloc_mem(NULL, (u8 **)&mld, sizeof(struct bmgr_mlo_dev));
-
-			if (mld) {
-				bss_mngr.mld[new_grp] = mld;
-				mld_grp_set(new_grp);
-			} else {
-				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-						"\tmld alloc failed!!\n");
-				mld_grp_clear(new_grp);
-				mutex_unlock(&bss_mngr.op_mutex);
-				return NDIS_STATUS_FAILURE;
-			}
-		}
-
-		/* init mld */
-		if (mld) {
-			mld_grp_set(new_grp);
-			NdisZeroMemory(mld, sizeof(struct bmgr_mlo_dev));
-
-			/* acquire hw resources */
-			if (event_ops->bmgr_event_add_mld(pNetDev, new_grp,
-					mld_addr, mld_type) != NDIS_STATUS_SUCCESS) {
-				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-					"\tError: acquire hw rsc for mld failed (type:%d, grp:%d, addr:%pM)\n",
-					mld_type, new_grp, mld_addr);
-				mld_grp_clear(new_grp);
-				mutex_unlock(&bss_mngr.op_mutex);
-				return NDIS_STATUS_FAILURE;
-			}
-
-			mld->mld_grp = new_grp;
-			mld->mld_type = mld_type;
-			COPY_MAC_ADDR(mld->mld_addr, mld_addr);
-			bmgr_mld_reset(mld);
-			atomic_set(&mld->bmc_sn, 0);
-			bss_mngr_con_fill_attr_to_mld(mld, mld_attr);
-			mld->valid = TRUE;
-		}
-
-		*mld_grp = mld->mld_grp;
-
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-			"\tCreate mld_grp(%d->%d) w/ type(%d) addr(%pM) success\n",
-			old_grp, new_grp, mld->mld_type, mld_addr);
-
-	} else {
+	/* if mld is NULL, allocate new mld */
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	os_alloc_mem(NULL, (u8 **)&mld, sizeof(struct bmgr_mlo_dev));
+	if (!mld) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"\trequested mld_grp(%d) is invalid (%d)\n",
-			new_grp, BMGR_MAX_MLD_GRP_CNT);
-		mutex_unlock(&bss_mngr.op_mutex);
-		return NDIS_STATUS_FAILURE;
+				"Error: mld alloc failed!!\n");
+		goto err;
 	}
+
+	mld_idx_mapping_v1_store(new_grp, mld, bss_mngr_con_mld_free);
+#else
+	if (!mld) {
+		os_alloc_mem(NULL, (u8 **)&mld, sizeof(struct bmgr_mlo_dev));
+
+		if (!mld) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+					"Error: mld alloc failed!!\n");
+			goto err;
+		}
+
+		bss_mngr.mld[new_grp] = mld;
+	}
+#endif
+
+	/* init mld */
+	NdisZeroMemory(mld, sizeof(struct bmgr_mlo_dev));
+
+	/* acquire hw resources */
+	if (event_ops->bmgr_event_add_mld(wdev, new_grp,
+			mld_addr, mld_type) != NDIS_STATUS_SUCCESS) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			"Error: acquire hw rsc for mld failed (type:%d, grp:%d, addr:%pM)\n",
+			mld_type, new_grp, mld_addr);
+		goto err;
+	}
+
+	mld->mld_grp = new_grp;
+	mld->mld_type = mld_type;
+	COPY_MAC_ADDR(mld->mld_addr, mld_addr);
+	bmgr_mld_reset(mld);
+	atomic_set(&mld->bmc_sn, 0);
+	bss_mngr_con_fill_attr_to_mld(mld, mld_attr);
+	mld->valid = TRUE;
+
+	*mld_grp = mld->mld_grp;
+
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+		"Create mld_grp(%d) w/ type(%d) addr(%pM) success\n",
+		new_grp, mld->mld_type, mld_addr);
+#else
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+		"Create mld_grp(%d->%d) w/ type(%d) addr(%pM) success\n",
+		old_grp, new_grp, mld->mld_type, mld_addr);
+#endif
 
 	mutex_unlock(&bss_mngr.op_mutex);
 
 	return NDIS_STATUS_SUCCESS;
+
+err:
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld_idx_mapping_v1_erase(new_grp);
+#else
+	mld_idx_mapping_release(new_grp);
+#endif
+err_index:
+	mutex_unlock(&bss_mngr.op_mutex);
+	return ret;
 }
 
 static int bss_mngr_con_mld_group_destroy(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u8 mld_grp
 )
 {
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bss_mngr_event_ops *event_ops = bmgr_event_ops_get();
 
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
+
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 		"===> mld_grp(%d)\n", mld_grp);
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 	if (BMGR_VALID_MLD_GRP_IDX(mld_grp))
 		mld = GET_MLD_BY_GRP_IDX(mld_grp);
-
+#endif /* MLD_GROUP_ID_REMAPPING_V1 */
 	if (BMGR_VALID_MLO_DEV(mld)) {
 		mutex_lock(&bss_mngr.op_mutex);
 
 		if (mld->mld_link_cnt != 0) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				"\tmld_grp(%d) is not empty (link_cnt=%d), can not destroy.\n",
+				"mld_grp(%d) is not empty (link_cnt=%d), can not destroy.\n",
 				mld_grp, mld->mld_link_cnt);
 			mutex_unlock(&bss_mngr.op_mutex);
 			return NDIS_STATUS_FAILURE;
@@ -2123,10 +2196,10 @@ static int bss_mngr_con_mld_group_destroy(
 		mld->valid = FALSE;
 
 		/* release hw resources */
-		if (event_ops->bmgr_event_del_mld(pNetDev, mld_grp) != NDIS_STATUS_SUCCESS) {
+		if (event_ops->bmgr_event_del_mld(wdev, mld_grp) != NDIS_STATUS_SUCCESS) {
 			/* error if there is link in MLD */
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				"\tError: release hw rsc of mld failed (grp:%d)\n",
+				"Error: release hw rsc of mld failed (grp:%d)\n",
 				mld_grp);
 		}
 
@@ -2135,16 +2208,21 @@ static int bss_mngr_con_mld_group_destroy(
 
 		NdisZeroMemory(mld, sizeof(struct bmgr_mlo_dev));
 		bmgr_mld_reset(mld);
-		mld_grp_clear(mld_grp);
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		mld_idx_mapping_v1_erase(mld_grp);
+#else
+		mld_idx_mapping_release(mld_grp);
+		mld->mld_type = BMGR_MLD_TYPE_NONE;
 		/* set mld_grp index back after reset to zero */
 		mld->mld_grp = mld_grp;
+#endif
 		mutex_unlock(&bss_mngr.op_mutex);
 
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-			"\tDestroy mld_grp(%d) success\n", mld_grp);
+			"Destroy mld_grp(%d) success\n", mld_grp);
 	} else {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"\tmld_grp(%d) is not valid\n", mld_grp);
+			"mld_grp(%d) is not valid\n", mld_grp);
 		return NDIS_STATUS_FAILURE;
 	}
 
@@ -2233,8 +2311,12 @@ static int bss_mngr_con_mld_group_attr_set(
 		return NDIS_STATUS_INVALID_DATA;
 	}
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 	if (BMGR_VALID_MLD_GRP_IDX(mld_grp))
 		mld = GET_MLD_BY_GRP_IDX(mld_grp);
+#endif
 
 	if (BMGR_VALID_MLO_DEV(mld)) {
 		struct bmgr_entry *entry;
@@ -2278,7 +2360,7 @@ static int bss_mngr_con_mld_group_attr_set(
 				if (!BMGR_VALID_MLO_BSS_ENTRY(entry))
 					continue;
 
-				if (event_ops->bmgr_event_bss_attr_update(entry->pNetDev,
+				if (event_ops->bmgr_event_bss_attr_update(entry->pwdev,
 					&update_info, TRUE) != NDIS_STATUS_SUCCESS) {
 					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_WARN,
 						"Fail: update bss %s failed\n", RtmpOsGetNetDevName(entry->pNetDev));
@@ -2345,7 +2427,10 @@ static void bss_mngr_con_mld_get_tsf_offset(
 
 			os_zero_mem(tsf_diff, sizeof(tsf_diff));
 
-			wdev = RTMP_OS_NETDEV_GET_WDEV(repted_entry->pNetDev);
+			wdev = mt_os_net_dev_get_wdev(repted_entry->pNetDev);
+			if (!wdev)
+				continue;
+
 			AsicGetTsfDiffTime(wdev->sys_handle,
 				repted_entry->entry_info.hw_bss_index,
 				repting_entry->entry_info.hw_bss_index,
@@ -2370,7 +2455,7 @@ static void bss_mngr_con_mld_get_tsf_offset(
 }
 
 static int bss_mngr_con_mld_group_add_link(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u8 mld_grp
 )
 {
@@ -2381,36 +2466,57 @@ static int bss_mngr_con_mld_group_add_link(
 	struct bmgr_update_info update_info;
 	struct bss_mngr_event_ops *event_ops = bmgr_event_ops_get();
 
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 		"===> wdev(%s) requests to join mld_grp(%d)\n",
-		RtmpOsGetNetDevName(pNetDev), mld_grp);
+		RtmpOsGetNetDevName(wdev->if_dev), mld_grp);
 
 	/* check mld exists */
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp);
+	if (!mld) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			"mld(%d) do not exist!\n", mld_grp);
+		return NDIS_STATUS_FAILURE;
+	}
+#else
 	if (!BMGR_VALID_MLD_GRP_IDX(mld_grp) ||
 		!BMGR_VALID_MLO_DEV(GET_MLD_BY_GRP_IDX(mld_grp))) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"\tmld(%d) do not exist!\n", mld_grp);
+			"mld(%d) do not exist!\n", mld_grp);
 		return NDIS_STATUS_FAILURE;
 	}
+#endif
 
-	entry = get_bss_entry_by_netdev(pNetDev);
+	entry = get_bss_entry_by_wdev(wdev);
 	if (BMGR_VALID_BSS_ENTRY(entry)) {
 		/* sanity check: entry is not affiliated with any mld */
 		if (BMGR_VALID_MLO_DEV(entry->mld_ptr)) {
+			if (entry->entry_info.mld_grp == mld_grp) {
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+					"entry(%s) is already affiliated with mld(%d)\n",
+					RtmpOsGetNetDevName(wdev->if_dev),
+					entry->entry_info.mld_grp);
+				return NDIS_STATUS_SUCCESS;
+			}
+
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				"\tentry(%s) has already affiliated with mld_grp(%d)\n",
-				RtmpOsGetNetDevName(pNetDev), entry->entry_info.mld_grp);
-			/* TODO: success */
-			return NDIS_STATUS_SUCCESS;
+				"Error: entry(%s) already in mld(%d), can not add to mld(%d)\n",
+				RtmpOsGetNetDevName(wdev->if_dev),
+				entry->entry_info.mld_grp, mld_grp);
+			return NDIS_STATUS_FAILURE;
 		}
 
 		/* sanity check: entry w/ link_id do not collide in MLD */
 		bss_idx = entry->bss_idx;
 		link_id = entry->link_id;
+#ifndef MLD_GROUP_ID_REMAPPING_V1
 		mld = GET_MLD_BY_GRP_IDX(mld_grp);
+#endif
 		if (BMGR_VALID_BSS_IDX(mld->bss_idx_mld[link_id])) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				"\tbss_idx(%d) can not join mld, which is occupied by bss_idx(%d)\n",
+				"bss_idx(%d) can not join mld, which is occupied by bss_idx(%d)\n",
 				bss_idx, mld->bss_idx_mld[link_id]);
 			return NDIS_STATUS_FAILURE;
 		}
@@ -2419,7 +2525,7 @@ static int bss_mngr_con_mld_group_add_link(
 		/* sanity check: single link MLD can only have one link */
 		if ((mld->mld_type == BMGR_MLD_TYPE_SINGLE) && (mld->mld_link_cnt == 1)) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				"\tError: single-link MLD (%d) can not be joined anymore.\n",
+				"Error: single-link MLD (%d) can not be joined anymore.\n",
 				mld->mld_grp);
 			mutex_unlock(&bss_mngr.op_mutex);
 			return NDIS_STATUS_FAILURE;
@@ -2429,7 +2535,7 @@ static int bss_mngr_con_mld_group_add_link(
 		if ((mld->mld_type == BMGR_MLD_TYPE_SINGLE) &&
 			(!MAC_ADDR_EQUAL(entry->entry_info.bssid, mld->mld_addr))) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				"\tError: (single-link MLD) link addr(%pM) shall same as mld addr(%pM)\n",
+				"Error: (single-link MLD) link addr(%pM) shall same as mld addr(%pM)\n",
 				entry->entry_info.bssid, mld->mld_addr);
 			mutex_unlock(&bss_mngr.op_mutex);
 			return NDIS_STATUS_FAILURE;
@@ -2441,7 +2547,7 @@ static int bss_mngr_con_mld_group_add_link(
 			if ((mld->mld_ssid_len != entry->entry_info.ssid_len) ||
 				!NdisEqualMemory(mld->mld_ssid, entry->entry_info.ssid, mld->mld_ssid_len)) {
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-					"\tNotice: SSID(%s) of BSS is different from MLD SSID(%s)\n",
+					"Notice: SSID(%s) of BSS is different from MLD SSID(%s)\n",
 					entry->entry_info.ssid, mld->mld_ssid);
 				/* TODO: */
 				/*
@@ -2452,9 +2558,10 @@ static int bss_mngr_con_mld_group_add_link(
 		}
 
 		/* acquire hw resources */
-		if (event_ops->bmgr_event_mld_add_link(pNetDev, mld_grp) != NDIS_STATUS_SUCCESS) {
+		if (event_ops->bmgr_event_mld_add_link(
+			wdev, mld_grp) != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				"\tError: acquire hw rsc for link failed (grp:%d)\n", mld_grp);
+				"Error: acquire hw rsc for link failed (grp:%d)\n", mld_grp);
 			mutex_unlock(&bss_mngr.op_mutex);
 			return NDIS_STATUS_FAILURE;
 		}
@@ -2481,7 +2588,7 @@ static int bss_mngr_con_mld_group_add_link(
 
 		/* update to outside of BSS/MLD Manager */
 		bss_mngr_con_fill_update_info(mld, &update_info);
-		if (event_ops->bmgr_event_bss_attr_update(entry->pNetDev,
+		if (event_ops->bmgr_event_bss_attr_update(entry->pwdev,
 			&update_info, FALSE) != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_WARN,
 				"Fail: update bss %s in addlink failed\n",
@@ -2489,12 +2596,12 @@ static int bss_mngr_con_mld_group_add_link(
 		}
 
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-			"\tbss_idx(%d,%s) join mld_grp(%d) success\n",
-			bss_idx, RtmpOsGetNetDevName(pNetDev),
+			"bss_idx(%d,%s) join mld_grp(%d) success\n",
+			bss_idx, RtmpOsGetNetDevName(wdev->if_dev),
 			entry->entry_info.mld_grp);
 	} else {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"\tinvalid entry!\n");
+			"invalid entry!\n");
 		return NDIS_STATUS_FAILURE;
 	}
 
@@ -2503,8 +2610,7 @@ static int bss_mngr_con_mld_group_add_link(
 }
 
 static int bss_mngr_con_mld_group_del_link(
-	IN PNET_DEV pNetDev
-)
+	struct wifi_dev *wdev)
 {
 	u8 mld_grp;
 	u8 bss_idx;
@@ -2513,23 +2619,29 @@ static int bss_mngr_con_mld_group_del_link(
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bss_mngr_event_ops *event_ops = bmgr_event_ops_get();
 
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 		"===> wdev(%s) requests to leave mld_grp\n",
-		RtmpOsGetNetDevName(pNetDev));
+		RtmpOsGetNetDevName(wdev->if_dev));
 
-	entry = get_bss_entry_by_netdev(pNetDev);
+	entry = get_bss_entry_by_wdev(wdev);
 	if (entry) {
 		/* sanity check: entry is affiliated with a mld */
 		if (!BMGR_VALID_MLO_DEV(entry->mld_ptr)) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				"\tentry(%s) is not in any mld, (grp_idx:%d)\n",
-				RtmpOsGetNetDevName(pNetDev), entry->entry_info.mld_grp);
+				"entry(%s) is not in any mld, (grp_idx:%d)\n",
+				RtmpOsGetNetDevName(wdev->if_dev), entry->entry_info.mld_grp);
 			return NDIS_STATUS_SUCCESS;
 		}
 
 		mld_grp = entry->entry_info.mld_grp;
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 		if (BMGR_VALID_MLD_GRP_IDX(mld_grp))
 			mld = GET_MLD_BY_GRP_IDX(mld_grp);
+#endif
 
 		if (BMGR_VALID_MLO_DEV(mld)) {
 			bss_idx = entry->bss_idx;
@@ -2538,7 +2650,7 @@ static int bss_mngr_con_mld_group_del_link(
 			/* sanity check */
 			if (mld->bss_idx_mld[link_id] != bss_idx) {
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-					"\tError: link(%d) in mld(%d) is %d, not %d\n",
+					"Error: link(%d) in mld(%d) is %d, not %d\n",
 					link_id, mld_grp, mld->bss_idx_mld[link_id], bss_idx);
 				return NDIS_STATUS_FAILURE;
 			}
@@ -2549,14 +2661,18 @@ static int bss_mngr_con_mld_group_del_link(
 			mld->mld_link_cnt--;
 
 			/* leave mld: update mld info in entry */
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+			entry->mld_ptr = NULL;
+#else
 			entry->mld_ptr = GET_MLD_BY_GRP_IDX(BMGR_INVALID_MLD_GRP);
+#endif
 			entry->mlo_en = FALSE;
 			tid_map_sanity(entry);
 
 			/* release hw resources */
-			if (event_ops->bmgr_event_mld_del_link(pNetDev) != NDIS_STATUS_SUCCESS) {
+			if (event_ops->bmgr_event_mld_del_link(wdev) != NDIS_STATUS_SUCCESS) {
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-					"\tError: release hw rsc for link failed (grp:%d)\n", mld_grp);
+					"Error: release hw rsc for link failed (grp:%d)\n", mld_grp);
 				mutex_unlock(&bss_mngr.op_mutex);
 				return NDIS_STATUS_FAILURE;
 			}
@@ -2566,7 +2682,7 @@ static int bss_mngr_con_mld_group_del_link(
 					if (BMGR_VALID_BSS_IDX(mld->bss_idx_mld[link_id])) {
 						mld->bmc_bss_idx = mld->bss_idx_mld[link_id];
 						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-							"\tset bmc_bss=%d\n", mld->bmc_bss_idx);
+							"set bmc_bss=%d\n", mld->bmc_bss_idx);
 						break;
 					}
 				}
@@ -2574,18 +2690,18 @@ static int bss_mngr_con_mld_group_del_link(
 			mutex_unlock(&bss_mngr.op_mutex);
 
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-				"\tbss_idx(%d,%s) leave mld_grp(%d) success\n",
-				bss_idx, RtmpOsGetNetDevName(pNetDev),
+				"bss_idx(%d,%s) leave mld_grp(%d) success\n",
+				bss_idx, RtmpOsGetNetDevName(wdev->if_dev),
 				entry->entry_info.mld_grp);
 		} else {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				"\tmld(%d) not inited!\n", mld_grp);
+				"mld(%d) not inited!\n", mld_grp);
 			return NDIS_STATUS_FAILURE;
 		}
 
 	} else {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"\tentry not inited!\n");
+			"entry not inited!\n");
 		return NDIS_STATUS_FAILURE;
 	}
 
@@ -2602,55 +2718,31 @@ int bss_mngr_con_sync_mld_relation(struct bmgr_entry *entry)
 	struct bmgr_reg_info *reg_info = &entry->entry_info;
 
 	u8 mld_grp = reg_info->mld_grp;
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	struct bmgr_mlo_dev *mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 	struct bmgr_mlo_dev *mld = BMGR_VALID_MLD_GRP_IDX(mld_grp) ?
 		GET_MLD_BY_GRP_IDX(mld_grp) : NULL;
+#endif
 
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 			"[%d] link(%d), mlo_en(%d)\n",
 			bss_idx, link_id, mlo_en);
 
-	if (BMGR_VALID_MLO_BSS_ENTRY(entry)) {
-		/* if mld do not exist, create one */
-		if (!BMGR_VALID_MLO_DEV(mld)) {
-			struct bmgr_mld_attr mld_attr = {0};
-			u8 mld_type = BMGR_IS_ML_MLD_GRP_IDX(mld_grp) ?
-				BMGR_MLD_TYPE_MULTI : BMGR_MLD_TYPE_SINGLE;
-			/* mld_addr from user profile or BSSID directly */
-			/* MLD MAC addr of single-link MLD = single-link link MAC addr */
-			u8 *mld_addr = (BMGR_IS_ML_MLD_GRP_IDX(mld_grp) && reg_info->mld_addr_by_cfg) ?
-				reg_info->pf_mld_addr : reg_info->bssid;
-
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_WARN,
-				"Warn: %s create MLD\n", RtmpOsGetNetDevName(entry->pNetDev));
-
-			/* default configuration of MLD */
-			mld_attr.eml_caps.emlsr_supp = TRUE;
-			mld_attr.eml_caps.en = TRUE;
-			mld_attr.mld_caps.t2l_nego_supp = 1;
-			mld_attr.mld_caps.en = TRUE;
-
-			ret = bss_mngr_con_mld_group_create(entry->pNetDev,
-				&mld_grp, mld_addr, &mld_attr, mld_type);
-		}
-
+	if (BMGR_VALID_BSS_ENTRY(entry)) {
 		/* mld exists, entry joins to mld */
-		if (ret == NDIS_STATUS_SUCCESS)
-			ret = bss_mngr_con_mld_group_add_link(entry->pNetDev, mld_grp);
-
-		/* TODO: put change of mlo_en flag in add_link */
-		if (ret != NDIS_STATUS_SUCCESS)
-			entry->mlo_en = FALSE;
+		ret = bss_mngr_con_mld_group_add_link(entry->pwdev, mld_grp);
 	} else {
-		ret = bss_mngr_con_mld_group_del_link(entry->pNetDev);
+		ret = bss_mngr_con_mld_group_del_link(entry->pwdev);
 
-		/* TODO: if there is no entry in mld, delete mld */
+		/* if there is no entry in mld, destroy mld */
 		if (mld && mld->mld_link_cnt == 0)
-			ret = bss_mngr_con_mld_group_destroy(entry->pNetDev, mld_grp);
+			ret = bss_mngr_con_mld_group_destroy(entry->pwdev, mld_grp);
 	}
 
 	if (ret != NDIS_STATUS_SUCCESS)
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-				"\tError: fail to sync mld relation!!!\n");
+				"Error: fail to sync mld relation!!!\n");
 
 	return ret;
 }
@@ -2658,8 +2750,6 @@ int bss_mngr_con_sync_mld_relation(struct bmgr_entry *entry)
 static int bss_mngr_con_mld_reconfig_ie_op(
 	IN struct mld_reconfig_ie_op *ie_op)
 {
-	struct bmgr_mlo_dev *mld = BMGR_VALID_MLD_GRP_IDX(ie_op->mld_grp_idx) ?
-		GET_MLD_BY_GRP_IDX(ie_op->mld_grp_idx) : NULL;
 	struct mld_reconfig_ie_build_t *reconf_build;
 	struct mld_reconfig_ie_clean_t *reconf_clean;
 	struct mld_reconfig_ie_query_t *reconf_query;
@@ -2668,6 +2758,12 @@ static int bss_mngr_con_mld_reconfig_ie_op(
 	int ret = NDIS_STATUS_FAILURE;
 	u8 *f_buf, *pos, link;
 	u16 link_info_len;
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	struct bmgr_mlo_dev *mld = mld_idx_mapping_v1_load(ie_op->mld_grp_idx);
+#else
+	struct bmgr_mlo_dev *mld = BMGR_VALID_MLD_GRP_IDX(ie_op->mld_grp_idx) ?
+		GET_MLD_BY_GRP_IDX(ie_op->mld_grp_idx) : NULL;
+#endif
 
 	if (!BMGR_VALID_MLO_DEV(mld))
 		return ret;
@@ -2810,7 +2906,11 @@ int bss_mngr_con_mld_reconfig_peer_mld(
 	struct bmgr_mld_sta *mld_sta = NULL;
 	struct bss_mngr_event_ops *event_ops = bmgr_event_ops_get();
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp_idx);
+#else
 	mld = BMGR_VALID_MLD_GRP_IDX(mld_grp_idx) ? GET_MLD_BY_GRP_IDX(mld_grp_idx) : NULL;
+#endif
 	if (!BMGR_VALID_MLO_DEV(mld)) {
 		ret = -EINVAL;
 		goto err;
@@ -2827,6 +2927,89 @@ int bss_mngr_con_mld_reconfig_peer_mld(
 	}
 
 	return ret;
+err:
+	return ret;
+}
+
+int bss_mngr_con_mld_group_addr_set(
+	struct wifi_dev *wdev,
+	IN u8 mld_grp_idx,
+	IN u8 *mld_addr)
+{
+	int ret = 0;
+	u16 i = 0;
+	struct bmgr_mlo_dev *mld = NULL;
+	struct bmgr_mlo_dev mld2;
+	struct bmgr_entry *mbss_entry;
+	u8 bss_idx_mld;
+	u8 mld_grp_idx2;
+
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp_idx);
+#else
+	mld = BMGR_VALID_MLD_GRP_IDX(mld_grp_idx) ? GET_MLD_BY_GRP_IDX(mld_grp_idx) : NULL;
+#endif
+	if (!BMGR_VALID_MLO_DEV(mld)) {
+		ret = -EINVAL;
+		goto err;
+	}
+
+	if (mld->mld_type != BMGR_MLD_TYPE_MULTI) {
+		ret = -EINVAL;
+		goto err;
+	}
+
+	memcpy(&mld2, mld, sizeof(mld2));
+
+	for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
+		bss_idx_mld = mld2.bss_idx_mld[i];
+
+		mbss_entry = GET_BSS_ENTRY_BY_IDX(bss_idx_mld);
+		if (!BMGR_VALID_BSS_ENTRY(mbss_entry))
+			continue;
+
+		ret = bss_mngr_con_mld_group_del_link(mbss_entry->pwdev);
+		if (ret != NDIS_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+				"Error: del link failed, mld_grp_idx:%u wdev:%p\n",
+				mld_grp_idx, mbss_entry->pwdev);
+			return ret;
+		}
+	}
+	ret = bss_mngr_con_mld_group_destroy(wdev, mld_grp_idx);
+	if (ret != NDIS_STATUS_SUCCESS) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			"Error: destroy mld group failed, mld_grp_idx:%u\n",
+			mld_grp_idx);
+		return ret;
+	}
+
+	mld_grp_idx2 = mld_grp_idx;
+	ret = bss_mngr_con_mld_group_create(wdev, &mld_grp_idx2, mld_addr, &mld2.attr, BMGR_MLD_TYPE_MULTI);
+	if (ret != NDIS_STATUS_SUCCESS) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			"Error: create mld group failed, mld_grp_idx:%u\n",
+			mld_grp_idx2);
+		return ret;
+	}
+
+	for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
+		bss_idx_mld = mld2.bss_idx_mld[i];
+
+		mbss_entry = GET_BSS_ENTRY_BY_IDX(bss_idx_mld);
+		if (!BMGR_VALID_BSS_ENTRY(mbss_entry))
+			continue;
+
+		ret = bss_mngr_con_mld_group_add_link(mbss_entry->pwdev, mld_grp_idx);
+		if (ret != NDIS_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+				"Error: add link failed, mld_grp_idx:%u wdev:%p\n",
+				mld_grp_idx, mbss_entry->pwdev);
+			return ret;
+		}
+	}
+
+	return 0;
 err:
 	return ret;
 }
@@ -2908,7 +3091,7 @@ int bss_mngr_con_bcn_update(IN struct bmgr_entry *entry)
 			if (event_ops) {
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 						"\t->[%d]: %s\n", peer_entry->bss_idx, type_str[up_type]);
-				event_ops->bmgr_event_bcn_update(peer_entry->pNetDev);
+				event_ops->bmgr_event_bcn_update(peer_entry->pwdev);
 				ret = NDIS_STATUS_SUCCESS;
 			}
 		}
@@ -2917,17 +3100,18 @@ int bss_mngr_con_bcn_update(IN struct bmgr_entry *entry)
 	return ret;
 }
 
-int bss_mngr_con_sync_bcn_update(IN PNET_DEV pNetDev)
+int bss_mngr_con_sync_bcn_update(
+	struct wifi_dev *wdev)
 {
 	struct bmgr_entry *entry;
 
-	if (pNetDev == NULL) {
+	if (wdev == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 			"null invalid param\n");
 		return NDIS_STATUS_FAILURE;
 	}
 
-	entry = get_bss_entry_by_netdev(pNetDev);
+	entry = get_bss_entry_by_wdev(wdev);
 	if (entry == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 			"bss not found\n");
@@ -2944,12 +3128,13 @@ int bss_mngr_con_sync_entry(IN struct bmgr_entry *entry)
 	int ret = NDIS_STATUS_FAILURE;
 
 	if (entry) {
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR, "[%d]\n",
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE, "[%d]\n",
 				 entry->bss_idx);
 
 #ifdef DOT11_EHT_BE
 		/* sync mld relation */
-		bss_mngr_con_sync_mld_relation(entry);
+		if (entry->entry_info.mld_grp && WMODE_CAP_BE(entry->entry_info.phy_mode))
+			bss_mngr_con_sync_mld_relation(entry);
 #endif
 		/* re-build ie(s) */
 		bss_mngr_con_sync_ie(entry);
@@ -2971,7 +3156,7 @@ void *bss_mngr_get_pad_by_band_idx(u8 band_idx)
 		if (entry && entry->valid &&
 			entry->entry_info.dev_cfg_idx == band_idx) {
 			if (entry->pNetDev)
-				tmp_pad = RTMP_OS_NETDEV_GET_PRIV(entry->pNetDev);
+				tmp_pad = mt_os_net_dev_get_priv(entry->pNetDev);
 		}
 	}
 
@@ -3007,7 +3192,7 @@ static int bss_mngr_update_iob_disc(void)
 	u8 by_cfg, iob_type, iob_interval, iob_mode;
 	u16 phy_mode;
 	struct bmgr_entry *entry = NULL;
-	struct wifi_dev *wdev = NULL;
+	struct bss_mngr_event_ops *event_ops = bmgr_event_ops_get();
 
 	/*
 	 * 1. AP is operating in 6 GHz only
@@ -3020,7 +3205,6 @@ static int bss_mngr_update_iob_disc(void)
 	for (i = 0; i < BSS_MNGR_ENTRY_CNT; i++) {
 		entry = GET_BSS_ENTRY_BY_IDX(i);
 		if (BMGR_VALID_BSS_ENTRY(entry)) {
-			wdev = RtmpOsGetNetDevWdev(entry->pNetDev);
 
 			/* ignore non-tx BSSID */
 			if (entry->entry_info.dev_type == DEV_TYPE_AP_11VNT) {
@@ -3031,7 +3215,7 @@ static int bss_mngr_update_iob_disc(void)
 			}
 
 			/* ignore when configured by profile or user commands */
-			by_cfg = wlan_config_get_unsolicit_tx_by_cfg(wdev);
+			by_cfg = entry->entry_info.disc_param.iob_by_cfg;
 			if (by_cfg) {
 				MTWF_DBG(NULL, DBG_CAT_AP, CATAP_MBSS, DBG_LVL_INFO,
 					"\t[%s] iob dsc ignored by cfg\n", RtmpOsGetNetDevName(entry->pNetDev));
@@ -3050,8 +3234,8 @@ static int bss_mngr_update_iob_disc(void)
 				}
 
 				/* value from rtmp_read_6g_discov_cfg_from_file or user commands */
-				iob_interval = wlan_config_get_unsolicit_tx_tu(wdev);
-				iob_mode = wlan_config_get_unsolicit_tx_mode(wdev);
+				iob_interval = entry->entry_info.disc_param.iob_interval;
+				iob_mode = entry->entry_info.disc_param.iob_mode;
 				MTWF_DBG(NULL, DBG_CAT_AP, CATAP_MBSS, DBG_LVL_DEBUG,
 					"\t[%s] 6G: only:%d iob\n", RtmpOsGetNetDevName(entry->pNetDev),
 					bss_mngr_is_ap_6g_only());
@@ -3069,64 +3253,108 @@ static int bss_mngr_update_iob_disc(void)
 					RtmpOsGetNetDevName(entry->pNetDev),
 					iob_type, iob_interval, iob_mode);
 
-			in_band_discovery_update_oper(wdev, iob_type, iob_interval, iob_mode);
+			entry->entry_info.disc_param.iob_type = iob_type;
+			entry->entry_info.disc_param.iob_interval = iob_interval;
+			entry->entry_info.disc_param.iob_mode = iob_mode;
+
+			event_ops->bmgr_event_update_iob_disc(entry->pwdev,
+				&entry->entry_info.disc_param);
 		}
 	}
 
 	return NDIS_STATUS_SUCCESS;
 }
 
-NDIS_STATUS bss_mngr_con_update_oob_6g_disc(
-	IN PNET_DEV pNetDev,
-	IN u8 rnr_6g_rule)
+NDIS_STATUS bss_mngr_con_update_he_bss_discov(
+	IN struct wifi_dev *wdev,
+	IN u8 update_type,
+	IN struct bmgr_disc_param *disc_param)
 {
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
+	bool is_updated;
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-		"===> netdev(%s), rnr_6g_rule(%d)\n",
-		RtmpOsGetNetDevName(pNetDev), rnr_6g_rule);
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
+	entry = get_bss_entry_by_wdev(wdev);
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+		"===> netdev(%s)\n", RtmpOsGetNetDevName(wdev->if_dev));
 
 	if (BMGR_VALID_BSS_ENTRY(entry)) {
-		entry->entry_info.rnr_6g_rule = rnr_6g_rule;
-		bss_mngr_con_ie_update_rnr_for_6g(entry);
-		return NDIS_STATUS_SUCCESS;
+		switch (update_type) {
+		case BSS_IOB_DISCOV_UPDATE:
+			is_updated = (entry->entry_info.disc_param.iob_type
+				!= disc_param->iob_type) ? TRUE : FALSE;
+
+			entry->entry_info.disc_param.iob_by_cfg = disc_param->iob_by_cfg;
+			entry->entry_info.disc_param.iob_type = disc_param->iob_type;
+			entry->entry_info.disc_param.iob_interval = disc_param->iob_interval;
+			entry->entry_info.disc_param.iob_mode = disc_param->iob_mode;
+
+			if (is_updated) {
+				bss_mngr_con_sync_ie(entry);
+				return bss_mngr_con_bcn_update(entry);
+			}
+
+			return NDIS_STATUS_SUCCESS;
+
+		case BSS_OOB_DISCOV_UPDATE:
+			is_updated = (entry->entry_info.disc_param.rnr_6g_rule
+				!= disc_param->rnr_6g_rule) ? TRUE : FALSE;
+
+			entry->entry_info.disc_param.rnr_6g_rule = disc_param->rnr_6g_rule;
+
+			if (is_updated) {
+				bss_mngr_con_ie_update_rnr_for_6g(entry);
+				return bss_mngr_con_bcn_update(entry);
+			}
+
+			return NDIS_STATUS_SUCCESS;
+
+		default:
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+				"Unknown update type %d\n", update_type);
+			return NDIS_STATUS_FAILURE;
+		}
 	}
 
 	return NDIS_STATUS_FAILURE;
 }
 #endif
 static int bss_mngr_con_dev_reg(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct bmgr_reg_info *reg_info
 )
 {
 	bool is_exist = FALSE;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct repting_rnr_info *rnr_info = NULL;
 	u8 bss_idx = BMGR_INVALID_BSS_IDX;
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
+	entry = get_bss_entry_by_wdev(wdev);
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 			"===> netdev(%02d) (%s)\n",
-			RtmpOsGetNetIfIndex(pNetDev), RtmpOsGetNetDevName(pNetDev));
+			RtmpOsGetNetIfIndex(wdev->if_dev), RtmpOsGetNetDevName(wdev->if_dev));
 
 	if (entry) {
 		is_exist = TRUE;
 		bss_idx = entry->bss_idx;
-		entry->pNetDev = pNetDev;
+		entry->pNetDev = wdev->if_dev;
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_WARN, "\tentry exist!!\n");
 	}
 
 	if (!is_exist) {
 		/* assign new */
-		bss_idx = bss_idx_aquire();
+		bss_idx = bss_idx_acquire();
 		if (BMGR_VALID_BSS_IDX(bss_idx)) {
 			os_alloc_mem(NULL, (u8 **)&entry, sizeof(struct bmgr_entry));
 
 			if (entry) {
 				NdisZeroMemory(entry, sizeof(struct bmgr_entry));
-				entry->pNetDev = pNetDev;
+				entry->pNetDev = wdev->if_dev;
 				entry->bss_idx = bss_idx;
-				entry->pwdev = RtmpOsGetNetDevWdev(pNetDev);
+				entry->pwdev = wdev;
 				mutex_lock(&bss_mngr.op_mutex);
 				bss_mngr.entry[bss_idx] = entry;
 				BSS_MNGR_ENTRY_CNT++;
@@ -3158,12 +3386,6 @@ static int bss_mngr_con_dev_reg(
 	NdisZeroMemory(rnr_info->repting_bss_idx, sizeof(rnr_info->repting_bss_idx));
 	NdisZeroMemory(rnr_info->bss_idx_bitmap, sizeof(rnr_info->bss_idx_bitmap));
 
-	/* mlo */
-#ifdef DOT11_EHT_BE
-	if (entry->entry_info.mld_grp && WMODE_CAP_BE(entry->entry_info.phy_mode))
-		entry->mlo_en = TRUE;
-#endif
-
 	/* alloc ie(s) buffer */
 	if (bss_mngr_con_ie_buf_alloc(entry) != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
@@ -3182,7 +3404,7 @@ static int bss_mngr_con_dev_reg(
 	bss_mngr_update_iob_disc();
 #endif
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 			"<=== entry = %p(bss_idx_tx = %d) (dev_cnt = %d)\n",
 			entry, entry->bss_idx_tx, BSS_MNGR_ENTRY_CNT);
 
@@ -3203,19 +3425,19 @@ err:
 }
 
 static int bss_mngr_con_dev_dereg(
-	IN PNET_DEV pNetDev
-)
+	struct wifi_dev *wdev)
 {
 	struct bmgr_entry *entry = NULL;
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 			"===> netdev(%02d) (%s)\n",
-			RtmpOsGetNetIfIndex(pNetDev), RtmpOsGetNetDevName(pNetDev));
+			RtmpOsGetNetIfIndex(wdev->if_dev), RtmpOsGetNetDevName(wdev->if_dev));
 
-	entry = get_bss_entry_by_netdev(pNetDev);
+	entry = get_bss_entry_by_wdev(wdev);
 	if (entry) {
 		entry->valid = FALSE;
-		entry->mlo_en = FALSE;
 
 		/* sync entry for any change */
 		bss_mngr_con_sync_entry(entry);
@@ -3229,23 +3451,27 @@ static int bss_mngr_con_dev_dereg(
 				"\tentry not found!!\n");
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
 			"<=== %s:\n", __func__);
 
 	return NDIS_STATUS_SUCCESS;
 }
 
 int bss_mngr_con_dev_update(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct bmgr_reg_info *reg_info
 )
 {
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
+
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 			"===> netdev(%02d) (%s)\n",
-			RtmpOsGetNetIfIndex(pNetDev), RtmpOsGetNetDevName(pNetDev));
+			RtmpOsGetNetIfIndex(wdev->if_dev), RtmpOsGetNetDevName(wdev->if_dev));
 
+	entry = get_bss_entry_by_wdev(wdev);
 	if (entry) {
 		/* fill entry info */
 		NdisMoveMemory(&entry->entry_info, reg_info, sizeof(struct bmgr_reg_info));
@@ -3266,7 +3492,7 @@ int bss_mngr_con_dev_update(
 				"\tentry not found!!\n");
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
 			"<=== %s:\n", __func__);
 
 	return NDIS_STATUS_SUCCESS;
@@ -3294,14 +3520,17 @@ static int bss_mngr_ext_entry_init(void)
 	}
 
 #ifdef DOT11_EHT_BE
-	mld_grp_set(mld_grp_idx);
 	os_alloc_mem(NULL, (u8 **)&mld, sizeof(struct bmgr_mlo_dev));
 	if (mld) {
 		/* valid=FALSE */
 		NdisZeroMemory(mld, sizeof(struct bmgr_mlo_dev));
 		mld->mld_grp = mld_grp_idx;
 		bmgr_mld_reset(mld);
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		mld_idx_mapping_v1_store(mld_grp_idx, mld, bss_mngr_con_mld_free);
+#else
 		bss_mngr.mld[mld_grp_idx] = mld;
+#endif
 
 		entry->mld_ptr = mld;
 	} else {
@@ -3311,7 +3540,7 @@ static int bss_mngr_ext_entry_init(void)
 	}
 #endif
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 		"bss(%d), grp(%d)\n", bss_idx, mld_grp_idx);
 
 	return NDIS_STATUS_SUCCESS;
@@ -3330,14 +3559,18 @@ err:
 
 static int bss_mngr_con_init(void)
 {
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 			"inited = %d\n", bss_mngr.inited);
 
 	if (!bss_mngr.inited) {
 		os_zero_mem(&bss_mngr, sizeof(bss_mngr));
 		bss_idx_bitmap_init();
 #ifdef DOT11_EHT_BE
-		mld_grp_bitmap_init();
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		mld_idx_mapping_v1_init();
+#else
+		mld_idx_mapping_init();
+#endif /* MLD_GROUP_ID_REMAPPING_V1 */
 		mld_sta_init();
 		mld_twt_init(&bss_mngr.mlo_twt);
 #endif
@@ -3354,7 +3587,10 @@ static int bss_mngr_con_init(void)
 static int bss_mngr_con_deinit(void)
 {
 	struct bmgr_entry *entry = NULL;	/*, bmg_entry_tmp = NULL*/
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+#else
 	struct bmgr_mlo_dev *mld = NULL;
+#endif
 	struct bmgr_mld_sta *mld_sta = NULL;
 	int i, j;
 	u8 *sta_pf;
@@ -3371,7 +3607,8 @@ static int bss_mngr_con_deinit(void)
 		for (i = 0; i < dev_cnt; i++) {
 			entry = GET_BSS_ENTRY_BY_IDX(i);
 			if (entry) {
-				bss_mngr_con_dev_dereg(entry->pNetDev);
+				if (entry->valid)
+					bss_mngr_con_dev_dereg(entry->pwdev);
 				bss_mngr_con_ie_buf_free(entry);
 				os_free_mem(entry);
 				BSS_MNGR_ENTRY_CNT--;
@@ -3384,17 +3621,22 @@ static int bss_mngr_con_deinit(void)
 			bss_mngr.entry[BMGR_INVALID_BSS_IDX] = NULL;
 		}
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		for (i = 0; i < MAX_MLD_GRP_NUM; i++)
+			mld_idx_mapping_v1_erase(i);
+#else
 		/* free MLD */
 		for (i = 0; i < BMGR_MAX_MLD_GRP_CNT; i++) {
 			mld = GET_MLD_BY_GRP_IDX(i);
+
 			if (mld) {
-				// bss_mngr_con_mld_group_destroy(mld->mld_grp);
+				//bss_mngr_con_mld_group_destroy(mld->mld_grp);
 				mld_free_reconfig_ml_ie(mld);
 				os_free_mem(mld);
 				bss_mngr.mld[i] = NULL;
 			}
 		}
-
+#endif
 		/* free peer MLD */
 		for (i = 0; BMGR_VALID_MLD_STA(i); i++) {
 			mld_sta = GET_MLD_STA_BY_IDX(i);
@@ -3413,7 +3655,11 @@ static int bss_mngr_con_deinit(void)
 		if (BSS_MNGR_ENTRY_CNT == 0) {
 			bss_idx_bitmap_deinit();
 #ifdef DOT11_EHT_BE
-			mld_grp_bitmap_deinit();
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+			mld_idx_mapping_v1_deinit();
+#else
+			mld_idx_mapping_deinit();
+#endif /* MLD_GROUP_ID_REMAPPING_V1 */
 #endif
 			mutex_unlock(&bss_mngr.op_mutex);
 			mutex_init(&bss_mngr.op_mutex);
@@ -3450,7 +3696,18 @@ static int bss_mngr_con_info_show(u8 type)
 	u8 *str = NULL;
 	int i;
 
-	MTWF_PRINT("\n%s: type = %d\n", __func__, type);
+	MTWF_PRINT("%s: type = %d\n\n", __func__, type);
+
+	switch (type) {
+	case BMGR_INFO_MLD_IDX_MAPPING:
+#ifdef DOT11_EHT_BE
+		mld_idx_mapping_dump();
+		return NDIS_STATUS_SUCCESS;
+#endif
+	case BMGR_INFO:
+	default:
+		break;
+	}
 
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 		"\tbmg_entry ptr = %p, sizeof = %d\n",
@@ -3462,7 +3719,11 @@ static int bss_mngr_con_info_show(u8 type)
 
 	for (i = 0; i < BMGR_MAX_MLD_GRP_CNT; i++) {
 		int j;
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		struct bmgr_mlo_dev *mld = mld_idx_mapping_v1_load(i);
+#else
 		struct bmgr_mlo_dev *mld = GET_MLD_BY_GRP_IDX(i);
+#endif
 
 		if (mld) {
 			if (!mld->valid)
@@ -3559,12 +3820,18 @@ static int bss_mngr_con_info_show(u8 type)
 			os_free_mem(str);
 		}
 
-		MTWF_PRINT("\t\tAuthMode:%s, Cipher(P:%s/G:%s), 6G-RNR:%s\n",
+		MTWF_PRINT("\t\tAuthMode:%s, Cipher(P:%s/G:%s), MFPC=%d/MFPR=%d/RsnCap=%02x%02x, 6G-RNR:(%s)",
 			GetAuthModeStr(reg_info->auth_mode),
 			GetEncryModeStr(reg_info->PairwiseCipher),
 			GetEncryModeStr(reg_info->GroupCipher),
-			(reg_info->rnr_6g_rule < RNR_REPORTING_INVLD) ?
-				rnr_rule_str[reg_info->rnr_6g_rule] : "INVLD");
+			reg_info->MFPC, reg_info->MFPR, reg_info->RsnCap[0], reg_info->RsnCap[1],
+			(reg_info->disc_param.rnr_6g_rule < RNR_REPORTING_INVLD) ?
+				rnr_rule_str[reg_info->disc_param.rnr_6g_rule] : "INVLD");
+
+		MTWF_PRINT(", IOB:T(%d)/Tu(%d)/M(%d)\n",
+			reg_info->disc_param.iob_type,
+			reg_info->disc_param.iob_interval,
+			reg_info->disc_param.iob_mode);
 
 		MTWF_PRINT("\t\t[MNGR] TxIdx:[%d], 11beMldIdx:%d, LinkIdx:%d\n",
 			entry->bss_idx_tx,
@@ -3677,17 +3944,24 @@ static int bss_mngr_con_info_show(u8 type)
 
 #ifdef DOT11V_MBSSID_SUPPORT
 int bss_mngr_con_query_mbss_ie(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	struct mbss_query_info *mbss_info
 )
 {
 	int ret = NDIS_STATUS_FAILURE;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
-	struct mbss_info *mbss = &entry->mbss;
+	struct bmgr_entry *entry = NULL;
+	struct mbss_info *mbss = NULL;
 	bool is_non_tx_ml_probe = FALSE;
 #ifdef DOT11_EHT_BE
 	struct ml_ie_info *ml_info = NULL;
+#endif /* DOT11_EHT_BE */
 
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
+	entry = get_bss_entry_by_wdev(wdev);
+	if (entry)
+		mbss = &entry->mbss;
+#ifdef DOT11_EHT_BE
 	if (mbss_info->ml_ie) {
 		os_alloc_mem(NULL, (UCHAR **)&ml_info, sizeof(struct ml_ie_info));
 		if (!ml_info) {
@@ -3788,14 +4062,14 @@ end:
 #endif
 
 int bss_mngr_con_query_rnr_ie(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	OUT u8 *f_buf,
 	OUT u16 *f_len
 )
 {
 	int ret = NDIS_STATUS_FAILURE;
 	u16 ie_len = 0;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct rnr_nap_info *rnr_nap = NULL;
 	struct _EID_STRUCT *eid = NULL;
 	u8 *pos = f_buf;
@@ -3805,6 +4079,8 @@ int bss_mngr_con_query_rnr_ie(
 	u8 cur_nap_h_tbtt_cnt = 0;
 	struct neighbor_ap_info *cur_nap_h = NULL;
 
+	if (wdev)
+		entry = get_bss_entry_by_wdev(wdev);
 	if (entry) {
 		if ((entry->rnr.len || entry->rnr_info.repting_rnr.len) &&
 			entry->entry_info.single_rnr) {
@@ -3912,12 +4188,12 @@ int bss_mngr_con_query_rnr_ie(
 }
 
 bool bss_mngr_con_query_is_repted_ssid(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u32 short_ssid,
 	IN u8 *ssid,
 	IN u8 ssid_len)
 {
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_entry *repted_entry = NULL;
 	struct bmgr_reg_info *reg_info = NULL;
 	struct repting_rnr_info *rept = NULL;
@@ -3925,6 +4201,8 @@ bool bss_mngr_con_query_is_repted_ssid(
 	u8 i, repted_bss_idx;
 	u32 repted_short_ssid;
 
+	if (wdev)
+		entry = get_bss_entry_by_wdev(wdev);
 	if (!BMGR_VALID_BSS_ENTRY(entry))
 		return FALSE;
 
@@ -3954,21 +4232,27 @@ bool bss_mngr_con_query_is_repted_ssid(
 	return ret;
 }
 
-bool bss_mngr_con_query_is_mld_enabled(IN PNET_DEV pNetDev)
+bool bss_mngr_con_query_is_mld_enabled(
+	struct wifi_dev *wdev)
 {
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 
+	if (wdev)
+		entry = get_bss_entry_by_wdev(wdev);
 	return BMGR_VALID_MLO_BSS_ENTRY(entry);
 }
 
-bool bss_mngr_con_query_is_in_mlo_csa(IN PNET_DEV pNetDev)
+bool bss_mngr_con_query_is_in_mlo_csa(
+	struct wifi_dev *wdev)
 {
 	u8 i;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_entry *iob_entry;
-	struct wifi_dev *wdev = NULL;
+	struct wifi_dev *iob_wdev = NULL;
 	struct DOT11_H *pDot11h = NULL;
 
+	if (wdev)
+		entry = get_bss_entry_by_wdev(wdev);
 	if (!BMGR_VALID_BSS_ENTRY(entry)) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 			"Error: entry is NULL or invalid!\n");
@@ -3989,9 +4273,9 @@ bool bss_mngr_con_query_is_in_mlo_csa(IN PNET_DEV pNetDev)
 		if (!BMGR_VALID_MLO_BSS_ENTRY(iob_entry))
 			continue;
 
-		wdev = RtmpOsGetNetDevWdev(iob_entry->pNetDev);
-		if (wdev && wdev->pDot11_H) {
-			pDot11h = wdev->pDot11_H;
+		iob_wdev = mt_os_net_dev_get_wdev(iob_entry->pNetDev);
+		if (iob_wdev && iob_wdev->pDot11_H) {
+			pDot11h = iob_wdev->pDot11_H;
 			if (pDot11h->csa_ap_bitmap != 0) {
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 					"hw_bss(%d) in mlo_csa!\n", iob_entry->entry_info.hw_bss_index);
@@ -4050,10 +4334,14 @@ int bss_mngr_con_mld_query_netdev_by_link(
 	struct bmgr_entry *entry = NULL;
 	struct bmgr_mlo_dev *mld = NULL;
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(query_info->group_id);
+#else
 	if (!BMGR_VALID_MLD_GRP_IDX(query_info->group_id))
 		return NDIS_STATUS_FAILURE;
 
 	mld = GET_MLD_BY_GRP_IDX(query_info->group_id);
+#endif
 	if (!BMGR_VALID_MLO_DEV(mld))
 		return NDIS_STATUS_FAILURE;
 
@@ -4101,7 +4389,11 @@ static struct bmgr_mlo_dev *bss_mngr_con_mld_lookup(
 	struct bmgr_mlo_dev *mld;
 
 	for (i = 0; i < BMGR_MAX_MLD_GRP_CNT; i++) {
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+		mld = mld_idx_mapping_v1_load(i);
+#else
 		mld = GET_MLD_BY_GRP_IDX(i);
+#endif
 		if (BMGR_VALID_MLO_DEV(mld) && MAC_ADDR_EQUAL(mld->mld_addr, mld_addr)) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 				"MLD Found: grp(%d) (%pM)\n", mld->mld_grp, mld->mld_addr);
@@ -4121,8 +4413,12 @@ static int bss_mngr_con_mld_conn_query(
 	struct query_mld_sta *mld_sta_info;
 	int i;
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp_idx);
+#else
 	if (BMGR_VALID_MLD_GRP_IDX(mld_grp_idx))
 		mld = GET_MLD_BY_GRP_IDX(mld_grp_idx);
+#endif
 
 	if (!BMGR_VALID_MLO_DEV(mld))
 		return NDIS_STATUS_INVALID_DATA;
@@ -4167,13 +4463,13 @@ static u8 get_bss_idx_by_requested_dot11be_mld_id(
 }
 
 int bss_mngr_con_query_mld_info(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	OUT struct query_mld_info *mld_query
 )
 {
 	int ret = NDIS_STATUS_FAILURE;
-	struct bmgr_entry *entry;
-	u8 query_type = mld_query->query_type, bss_idx;
+	struct bmgr_entry *entry = NULL;
+	u8 query_type = mld_query->query_type, bss_idx, link_id;
 	struct bmgr_mlo_dev *mld = NULL;
 	struct ml_ie_info *ml_info = NULL;
 	struct bmgr_mld_sta *bmgr_sta;
@@ -4202,6 +4498,8 @@ int bss_mngr_con_query_mld_info(
 		if (BMGR_VALID_MLO_BSS_ENTRY(entry)) {
 			mld = entry->mld_ptr;
 			if (BMGR_VALID_MLO_DEV(mld)) {
+				mld_query->basic->mld_grp_idx = mld->mld_grp;
+				mld_query->basic->mld_type = mld->mld_type;
 				mld_query->basic->link_cnt = mld->mld_link_cnt;
 				mld_query->basic->link_id = entry->link_id;
 				COPY_MAC_ADDR(mld_query->basic->addr, mld->mld_addr);
@@ -4216,7 +4514,8 @@ int bss_mngr_con_query_mld_info(
 		break;
 	}
 
-	entry = get_bss_entry_by_netdev(pNetDev);
+	if (wdev)
+		entry = get_bss_entry_by_wdev(wdev);
 	if (entry == NULL)
 		goto end;
 
@@ -4225,6 +4524,7 @@ int bss_mngr_con_query_mld_info(
 		mld = entry->mld_ptr;
 		if (BMGR_VALID_MLO_DEV(mld)) {
 			mld_query->basic->mld_grp_idx = mld->mld_grp;
+			mld_query->basic->mld_type = mld->mld_type;
 			mld_query->basic->link_cnt = mld->mld_link_cnt;
 			mld_query->basic->link_id = entry->link_id;
 			COPY_MAC_ADDR(mld_query->basic->addr, mld->mld_addr);
@@ -4251,17 +4551,20 @@ int bss_mngr_con_query_mld_info(
 
 		f_buf = pos = mld_query->ie.f_buf + mld_query->ie.f_len;
 		pos = build_multi_link_appl_elem_per_sta_pf(entry, query_type, f_buf);
-		if (entry->csa.csa_offset_in_per_sta_pf[entry->link_id] != 0) {
-			mld_query->ie.csa_ie.csa_offset_in_ml_ie =
-				entry->csa.csa_offset_in_per_sta_pf[entry->link_id] + mld_query->ie.f_len;
-			mld_query->ie.csa_ie.csa_bss_idx = entry->csa.csa_bss_idx;
-		}
 
-		if (mld_query->ie.csa_ie.csa_offset_in_ml_ie != 0)
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-				"\tlink_id=%d, csa_offset_in_per_sta=%d, csa_offset_in_ml=%d\n",
-				entry->link_id, entry->csa.csa_offset_in_per_sta_pf[entry->link_id],
-				mld_query->ie.csa_ie.csa_offset_in_ml_ie);
+		for (link_id = 0; link_id < BSS_MNGR_MAX_BAND_NUM; link_id++) {
+			if (entry->csa.repting_csa_offset_in_per_sta_pf[link_id] != 0) {
+				mld_query->ie.csa_ie.csa_offset_in_ml_ie[link_id] =
+					entry->csa.repting_csa_offset_in_per_sta_pf[link_id] + mld_query->ie.f_len;
+				mld_query->ie.csa_ie.csa_bss_idx[link_id] = entry->csa.repting_csa_bss_idx[link_id];
+			}
+
+			if (mld_query->ie.csa_ie.csa_offset_in_ml_ie[link_id] != 0)
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+					"\tlink_id=%d, reported link_id=%d, csa_offset_in_per_sta=%d, csa_offset_in_ml=%d\n",
+					entry->link_id, link_id, entry->csa.repting_csa_offset_in_per_sta_pf[link_id],
+					mld_query->ie.csa_ie.csa_offset_in_ml_ie[link_id]);
+		}
 
 		ie_len = pos - f_buf;
 		mld_query->ie.f_len += ie_len;
@@ -4465,14 +4768,16 @@ end:
 }
 
 int bss_mngr_con_query_tid_to_link_map_ie(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	OUT u8 *f_buf,
 	OUT u16 *f_len
 )
 {
 	int ret = NDIS_STATUS_FAILURE;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 
+	if (wdev)
+		entry = get_bss_entry_by_wdev(wdev);
 	if (entry && entry->tid2lnk.buf) {
 		NdisMoveMemory(f_buf, entry->tid2lnk.buf, entry->tid2lnk.len);
 		*f_len = entry->tid2lnk.len;
@@ -4483,21 +4788,46 @@ int bss_mngr_con_query_tid_to_link_map_ie(
 }
 
 int bss_mngr_con_query_multi_link_traffic_ie(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	OUT u8 *f_buf,
 	OUT u16 *f_len
 )
 {
-	int ret = NDIS_STATUS_FAILURE;
+	struct bmgr_entry *entry = NULL;
+	struct _EID_STRUCT *eid = (struct _EID_STRUCT *)f_buf;
+	u8 *pos = f_buf;
+	u8 ie_len = 0;
 
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	if (!wdev)
+		goto err;
 
-	if (entry) {
+	entry = get_bss_entry_by_wdev(wdev);
+	if (!entry)
+		goto err;
+
+	if (entry->mlo_en) {
+		eid->Eid = IE_WLAN_EXTENSION;
+		eid->Octet[0] = EID_EXT_EHT_ML_TRAFFIC;
+		pos += sizeof(struct _EID_STRUCT);
+
+		/* control */
+		*(pos) = 0x00;
+		*(pos + 1) = 0x00;
+		pos += 2;
+
+		/* eid_length */
+		ie_len = pos - (u8 *)eid;
+		if (ie_len != 0)
+			eid->Len = (ie_len - 2);
+
+		*f_len = pos - f_buf;
+	} else
 		*f_len = 0;
-		ret = NDIS_STATUS_SUCCESS;
-	}
 
-	return ret;
+	return NDIS_STATUS_SUCCESS;
+err:
+	*f_len = 0;
+	return NDIS_STATUS_FAILURE;
 }
 
 
@@ -4575,7 +4905,8 @@ int bss_mngr_con_add_mld_sta(
 
 				event_ops = mld_entry->entry_info.event_ops;
 				if (event_ops) {
-					ret = event_ops->bmgr_event_mld_add_sta(mld_entry->pNetDev, &add_sta);
+					ret = event_ops->bmgr_event_mld_add_sta(
+							mld_entry->pwdev, &add_sta);
 					if (ret == NDIS_STATUS_SUCCESS) {
 						/* entry allocated success */
 						bmgr_sta->mld_link[link].priv_ptr = add_sta.add_link[link].priv_ptr;
@@ -4620,7 +4951,8 @@ int bss_mngr_con_add_mld_sta(
 
 				event_ops = mld_entry->entry_info.event_ops;
 				if (event_ops) {
-					ret = event_ops->bmgr_event_mld_add_sta(mld_entry->pNetDev, &add_sta);
+					ret = event_ops->bmgr_event_mld_add_sta(
+							mld_entry->pwdev, &add_sta);
 					if (ret == NDIS_STATUS_SUCCESS) {
 						/* entry allocated success */
 						bmgr_sta->mld_link[link].priv_ptr = add_sta.add_link[link].priv_ptr;
@@ -4732,16 +5064,15 @@ static int mld_assign_peer_str_bitmap(
 }
 
 int bss_mngr_con_mld_bss_linkup(
-	IN PNET_DEV pNetDev
-)
+	struct wifi_dev *wdev)
 {
 	struct bmgr_entry *entry = NULL;
 	struct bmgr_mlo_dev *mlo_dev = NULL;
 
-	if (!pNetDev)
+	if (!wdev)
 		return NDIS_STATUS_FAILURE;
 
-	entry = get_bss_entry_by_netdev(pNetDev);
+	entry = get_bss_entry_by_wdev(wdev);
 	if (!entry)
 		return NDIS_STATUS_FAILURE;
 
@@ -4757,16 +5088,15 @@ int bss_mngr_con_mld_bss_linkup(
 }
 
 int bss_mngr_con_mld_bss_linkdown(
-	IN PNET_DEV pNetDev
-)
+	struct wifi_dev *wdev)
 {
 	struct bmgr_entry *entry = NULL;
 	struct bmgr_mlo_dev *mlo_dev = NULL;
 
-	if (!pNetDev)
+	if (!wdev)
 		return NDIS_STATUS_FAILURE;
 
-	entry = get_bss_entry_by_netdev(pNetDev);
+	entry = get_bss_entry_by_wdev(wdev);
 	if (!entry)
 		return NDIS_STATUS_FAILURE;
 
@@ -4781,7 +5111,7 @@ int bss_mngr_con_mld_bss_linkdown(
 }
 
 int bss_mngr_con_mld_bmc_sn_qry(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	OUT u8 *mld,
 	OUT u8 *agent_bss,
 	OUT u16 *sn,
@@ -4793,10 +5123,10 @@ int bss_mngr_con_mld_bmc_sn_qry(
 	struct bmgr_entry *entry = NULL;
 	struct bmgr_mlo_dev *mlo_dev = NULL;
 
-	if (!pNetDev)
+	if (!wdev)
 		return NDIS_STATUS_FAILURE;
 
-	entry = get_bss_entry_by_netdev(pNetDev);
+	entry = get_bss_entry_by_wdev(wdev);
 	if (!entry)
 		return NDIS_STATUS_FAILURE;
 
@@ -4836,18 +5166,20 @@ int bss_mngr_con_mld_bmc_sn_qry(
 }
 
 int bss_mngr_con_mld_conn_req(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	struct mld_conn_req *mld_conn
 )
 {
 	int ret = NDIS_STATUS_FAILURE;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct ml_ie_info *ml_info = NULL;
 	struct tid2lnk_ie_info t2l_info = {0};
 	struct bmgr_mld_sta *bmgr_sta;
 	struct bmgr_mlo_dev *mld = NULL;
-	u16 i, mld_sta_idx;
+	u16 i, mld_sta_idx = 0;
 
+	if (wdev)
+		entry = get_bss_entry_by_wdev(wdev);
 	if (entry) {
 		if (!BMGR_VALID_MLO_BSS_ENTRY(entry)) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
@@ -4873,9 +5205,8 @@ int bss_mngr_con_mld_conn_req(
 			return ret;
 		}
 
-		if (mld_conn->t2l_ie) {
+		if (mld_conn->t2l_ie)
 			parse_tid_to_link_map_ie(mld_conn->t2l_ie, &t2l_info);
-		}
 
 		if (mld_conn->ml_ie) {
 			os_alloc_mem(NULL, (UCHAR **)&ml_info, sizeof(struct ml_ie_info));
@@ -4886,7 +5217,8 @@ int bss_mngr_con_mld_conn_req(
 				goto end;
 			}
 			NdisZeroMemory(ml_info, sizeof(struct ml_ie_info));
-			if (parse_multi_link_ie(mld_conn->ml_ie, mld_conn->ml_frag_info, ml_info) < 0) {
+			if (parse_multi_link_ie(mld_conn->ml_ie, mld_conn->ml_frag_info,
+						ml_info) < 0) {
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 					"Error: failed to parse multi link ie\n");
 				ret = NDIS_STATUS_FAILURE;
@@ -4895,7 +5227,6 @@ int bss_mngr_con_mld_conn_req(
 
 			/* protect mld sta index acquire */
 			mutex_lock(&bss_mngr.op_mutex);
-
 			/* acquire mld sta index */
 			COPY_MAC_ADDR(mld_conn->mld_addr, ml_info->mld_addr);
 			mld_sta_idx = mld_sta_acquire(ml_info->mld_addr,
@@ -4925,7 +5256,7 @@ int bss_mngr_con_mld_conn_req(
 
 					/* log the state of peer */
 					for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++)
-						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_DEBUG,
+						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_INFO,
 							"\tlink:%d, active:%d, MAC:%pM\n",
 							i, bmgr_sta->mld_link[i].active, bmgr_sta->mld_link[i].link_addr);
 
@@ -4957,7 +5288,7 @@ int bss_mngr_con_mld_conn_req(
 
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 				"idx(%d),mld(%pM),link(%pM)\n",
-				mld_sta_idx, ml_info->mld_addr,	mld_conn->link_addr);
+				mld_sta_idx, ml_info->mld_addr, mld_conn->link_addr);
 		}
 	} else {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR, "entry is NULL\n");
@@ -4971,12 +5302,12 @@ end:
 }
 
 int bss_mngr_con_mld_conn_act(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx
 )
 {
 	INT ret = NDIS_STATUS_FAILURE;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_entry *mld_entry;
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bmgr_mld_sta *bmgr_sta = NULL;
@@ -4984,6 +5315,8 @@ int bss_mngr_con_mld_conn_act(
 	struct mld_link_add add_link;
 	u8 link, mld_bss_idx;
 
+	if (wdev)
+		entry = get_bss_entry_by_wdev(wdev);
 	if (!entry)
 		goto end;
 
@@ -5017,7 +5350,8 @@ int bss_mngr_con_mld_conn_act(
 				if (event_ops) {
 					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 							"\tpEntry(%p)\n", add_link.priv_ptr);
-					ret = event_ops->bmgr_event_mld_conn_act(mld_entry->pNetDev, &add_link);
+					ret = event_ops->bmgr_event_mld_conn_act(
+							mld_entry->pwdev, &add_link);
 					if (ret != NDIS_STATUS_SUCCESS) {
 						/* mld conn act fail */
 						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
@@ -5154,11 +5488,52 @@ int bss_mngr_con_del_mld_sta(
 	int ret, Ret = NDIS_STATUS_SUCCESS;
 	u8 link;
 	struct bmgr_mld_link *mld_link = NULL;
+	u8 request_link_deleted = FALSE;
+	MAC_TABLE_ENTRY *pEntry = NULL, *setup_link_Entry = NULL;
+
+
+	/* Delete requested link first */
+	for (link = 0; link < BSS_MNGR_MAX_BAND_NUM; link++) {
+		ret = NDIS_STATUS_SUCCESS;
+		mld_link = &bmgr_sta->mld_link[link];
+		pEntry = (MAC_TABLE_ENTRY *)mld_link->priv_ptr;
+		if (pEntry && !pEntry->mlo.is_setup_link_entry) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
+			"Skip Non Setup Link (%pM) Del  temply (link idx: %d)\n", mld_link->link_addr, link);
+			continue;
+		}
+		if (mld_link->active)
+			ret = bss_mngr_con_del_mld_sta_link(mld_link, op);
+		else {
+			/* release resource if acquired previously */
+			if (mld_link->priv_ptr) {
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+					"W: L%d, R%d, addr(M:%pM, L:%pM)\n",
+					link, mld_link->requested, bmgr_sta->mld_addr, mld_link->link_addr);
+				ret = bss_mngr_con_del_mld_sta_link(mld_link, op);
+			}
+		}
+
+		if (ret == NDIS_STATUS_SUCCESS && request_link_deleted == FALSE) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
+			"Setup Link %d (%pM) Del suc, start to del non-setup link\n", link, mld_link->link_addr);
+			request_link_deleted = TRUE;
+		}
+	}
 
 	/* send del_sta event to active link */
 	for (link = 0; link < BSS_MNGR_MAX_BAND_NUM; link++) {
 		ret = NDIS_STATUS_SUCCESS;
 		mld_link = &bmgr_sta->mld_link[link];
+
+		setup_link_Entry = (MAC_TABLE_ENTRY *)mld_link->priv_ptr;
+		if (setup_link_Entry && (setup_link_Entry->mlo.is_setup_link_entry)
+			&& request_link_deleted) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
+			"Skip Setup Link (%pM) Del (link idx: %d)\n", mld_link->link_addr, link);
+			continue;
+		}
+
 		if (mld_link->active)
 			ret = bss_mngr_con_del_mld_sta_link(mld_link, op);
 		else {
@@ -5183,15 +5558,18 @@ int bss_mngr_con_del_mld_sta(
 }
 
 int bss_mngr_con_mld_disconn_op(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx,
 	IN u8 op
 )
 {
 	int ret = NDIS_STATUS_FAILURE;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_mld_sta *bmgr_sta;
 
+	mutex_lock(&bss_mngr.op_mutex);
+	if (wdev)
+		entry = get_bss_entry_by_wdev(wdev);
 	if (entry) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 				"[%d] mld_sta(%d), op(%d)\n",
@@ -5206,9 +5584,7 @@ int bss_mngr_con_mld_disconn_op(
 					ret = bss_mngr_con_del_mld_sta(bmgr_sta, op);
 					if ((ret == NDIS_STATUS_SUCCESS) &&
 						(op == MLD_DISC_OP_DEL_STA_N_ACT)) {
-						mutex_lock(&bss_mngr.op_mutex);
 						mld_sta_release(mld_sta_idx);
-						mutex_unlock(&bss_mngr.op_mutex);
 					}
 					break;
 				case MLD_DISC_OP_DEL_STA_LINK:
@@ -5227,11 +5603,12 @@ int bss_mngr_con_mld_disconn_op(
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR, "entry is NULL\n");
 	}
 
+	mutex_unlock(&bss_mngr.op_mutex);
 	return ret;
 }
 
 void bss_mngr_con_mld_add_sta_profile(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx,
 	IN u8 link_id,
 	IN u8 frame_mld_type,
@@ -5239,15 +5616,18 @@ void bss_mngr_con_mld_add_sta_profile(
 	IN u16 buf_len
 )
 {
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 
 	struct ie *sta_pf = NULL;
 	struct bmgr_mld_sta *bmgr_sta = NULL;
 	struct bmgr_mld_link *mld_link = NULL;
 
+	if (!wdev)
+		return;
+	entry = get_bss_entry_by_wdev(wdev);
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_INFO,
 		"wdev=%s, Pf(len=%d, lk=%d) for type (%d)\n",
-		entry ? RtmpOsGetNetDevName(pNetDev) : "N/A",
+		entry ? RtmpOsGetNetDevName(wdev->if_dev) : "N/A",
 		buf_len, link_id, frame_mld_type);
 
 	if ((buf_len != 0) && (buf_len < BSS_MNGR_MAX_STA_PROFILE_LEN)) {
@@ -5320,13 +5700,16 @@ void bss_mngr_con_mld_add_sta_profile(
 
 /* elmt_id_arr=NULL && id_arr_len==0 means remove the whole per_sta_prf */
 bool bss_mngr_con_mld_remove_sta_profile(
-	PNET_DEV pNetDev,
+	struct wifi_dev *wdev,
 	u8 frame_mld_type,
 	u8 *elmt_id_arr,
 	u16 id_arr_len)
 {
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 
+	if (!wdev)
+		return FALSE;
+	entry = get_bss_entry_by_wdev(wdev);
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_CONN, DBG_LVL_NOTICE,
 		"Remove elmt from STA Profile for %d type, bmgr_entry(%p).\n", frame_mld_type, entry);
 
@@ -5344,8 +5727,7 @@ bool bss_mngr_con_mld_remove_sta_profile(
 }
 
 void bss_mngr_con_sync_ml_probe_rsp_per_sta_profile(
-	IN PNET_DEV pNetDev
-)
+	struct wifi_dev *wdev)
 {
 	u8 link, bss_idx, mld_grp;
 	u8 repted_link, repting_link;
@@ -5353,7 +5735,7 @@ void bss_mngr_con_sync_ml_probe_rsp_per_sta_profile(
 	u8 *f_buf, *pos;
 	bool entry_rdy[BSS_MNGR_MAX_BAND_NUM] = {0};
 
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_entry *repting_entry;
 	struct bmgr_entry *repted_entry;
 	struct bmgr_mlo_dev *mld = NULL;
@@ -5361,6 +5743,8 @@ void bss_mngr_con_sync_ml_probe_rsp_per_sta_profile(
 	struct ie rsp_frm[BSS_MNGR_MAX_BAND_NUM];
 	struct ie *per_sta_pf = NULL;
 
+	if (wdev)
+		entry = get_bss_entry_by_wdev(wdev);
 	if (!entry) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 			"Error: entry is NULL!\n");
@@ -5368,9 +5752,13 @@ void bss_mngr_con_sync_ml_probe_rsp_per_sta_profile(
 	}
 
 	mld_grp = entry->entry_info.mld_grp;
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp);
+#else
 	mld = BMGR_VALID_MLD_GRP_IDX(mld_grp) ? GET_MLD_BY_GRP_IDX(mld_grp) : NULL;
+#endif
 	if (!BMGR_VALID_MLO_DEV(mld)) {
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 			"bss_idx (%d), mld grp invalid(%d)\n",
 			entry->bss_idx, entry->entry_info.mld_grp);
 		return;
@@ -5378,7 +5766,7 @@ void bss_mngr_con_sync_ml_probe_rsp_per_sta_profile(
 
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 		"%s(%s) sync probe rsp STA-Pf, mlo:%d, cnt:%d\n",
-		pNetDev->name, entry->valid ? "active" : "inactive",
+		mt_os_net_dev_get_name(wdev->if_dev), entry->valid ? "active" : "inactive",
 		entry->mlo_en, mld->mld_link_cnt);
 
 	if (!BMGR_VALID_MLO_BSS_ENTRY(entry)) {
@@ -5422,7 +5810,7 @@ void bss_mngr_con_sync_ml_probe_rsp_per_sta_profile(
 				}
 #endif
 				event_ops->bmgr_event_mld_query_probe_rsp_frame(
-					repting_entry->pNetDev, &rsp_frm[link]);
+					repting_entry->pwdev, &rsp_frm[link]);
 
 				if (rsp_frm[link].len == 0)
 					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
@@ -5490,13 +5878,14 @@ void bss_mngr_con_sync_ml_probe_rsp_per_sta_profile(
 
 				if (rsp_frm[repting_link].buf) {
 					event_ops->bmgr_event_mld_form_ml_probe_rsp_sta_pf(
-						repted_entry->pNetDev, &rsp_frm[repting_link], repting_link);
+						repted_entry->pwdev,
+						&rsp_frm[repting_link], repting_link);
 
 					if (!in_interrupt()) {
 						mutex_lock(&bss_mngr.op_mutex);
 						locked = TRUE;
 					} else {
-						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 							"In interrupt!\n");
 					}
 
@@ -5531,20 +5920,23 @@ void bss_mngr_con_sync_ml_probe_rsp_per_sta_profile(
 }
 
 void bss_mngr_con_mld_ba_ori_setup(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx,
 	IN u8 TID,
 	IN u16 TimeOut
 )
 {
 	u8 link;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_mld_sta *bmgr_sta = NULL;
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bmgr_mld_link *mld_link = NULL;
 	struct bss_mngr_event_ops *event_ops = NULL;
 	struct mld_ba_info ba_info;
 
+	if (!wdev)
+		return;
+	entry = get_bss_entry_by_wdev(wdev);
 	if (BMGR_VALID_MLD_STA(mld_sta_idx))
 		bmgr_sta = GET_MLD_STA_BY_IDX(mld_sta_idx);
 
@@ -5571,13 +5963,13 @@ void bss_mngr_con_mld_ba_ori_setup(
 			ba_info.TID = TID;
 			ba_info.TimeOut = TimeOut;
 			ba_info.priv_ptr = mld_link->priv_ptr;
-			event_ops->bmgr_event_mld_ba_ori_setup(entry->pNetDev, &ba_info);
+			event_ops->bmgr_event_mld_ba_ori_setup(entry->pwdev, &ba_info);
 		}
 	}
 }
 
 u8 bss_mngr_con_mld_ba_resrc_ori_add(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx,
 	IN u8 TID,
 	IN u16 ori_ba_wsize,
@@ -5586,13 +5978,16 @@ u8 bss_mngr_con_mld_ba_resrc_ori_add(
 )
 {
 	u8 link, ret = FALSE;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_mld_sta *bmgr_sta = NULL;
 	struct bmgr_mld_link *mld_link = NULL;
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bss_mngr_event_ops *event_ops = NULL;
 	struct mld_ba_info ba_info;
 
+	if (!wdev)
+		return ret;
+	entry = get_bss_entry_by_wdev(wdev);
 	if (BMGR_VALID_MLD_STA(mld_sta_idx))
 		bmgr_sta = GET_MLD_STA_BY_IDX(mld_sta_idx);
 
@@ -5621,7 +6016,7 @@ u8 bss_mngr_con_mld_ba_resrc_ori_add(
 			ba_info.amsdu_en = amsdu_en;
 			ba_info.TimeOut = TimeOut;
 			ba_info.priv_ptr = mld_link->priv_ptr;
-			ret = event_ops->bmgr_event_mld_ba_resrc_ori_add(entry->pNetDev, &ba_info);
+			ret = event_ops->bmgr_event_mld_ba_resrc_ori_add(entry->pwdev, &ba_info);
 			bmgr_sta->BAOriTID |= (1 << TID);
 		}
 	}
@@ -5630,7 +6025,7 @@ u8 bss_mngr_con_mld_ba_resrc_ori_add(
 }
 
 u8 bss_mngr_con_mld_ba_resrc_rec_add(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx,
 	IN u8 TID,
 	IN u16 TimeOut,
@@ -5639,13 +6034,16 @@ u8 bss_mngr_con_mld_ba_resrc_rec_add(
 )
 {
 	u8 link, ret = FALSE;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_mld_sta *bmgr_sta = NULL;
 	struct bmgr_mld_link *mld_link = NULL;
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bss_mngr_event_ops *event_ops = NULL;
 	struct mld_ba_info ba_info;
 
+	if (!wdev)
+		return ret;
+	entry = get_bss_entry_by_wdev(wdev);
 	if (BMGR_VALID_MLD_STA(mld_sta_idx))
 		bmgr_sta = GET_MLD_STA_BY_IDX(mld_sta_idx);
 
@@ -5674,7 +6072,7 @@ u8 bss_mngr_con_mld_ba_resrc_rec_add(
 			ba_info.BAWinSize = rec_ba_wsize;
 			ba_info.Seq = StartSeq;
 			ba_info.priv_ptr = mld_link->priv_ptr;
-			ret = event_ops->bmgr_event_mld_ba_resrc_rec_add(entry->pNetDev, &ba_info);
+			ret = event_ops->bmgr_event_mld_ba_resrc_rec_add(entry->pwdev, &ba_info);
 			bmgr_sta->BARecTID |= (1 << TID);
 		}
 	}
@@ -5683,20 +6081,23 @@ u8 bss_mngr_con_mld_ba_resrc_rec_add(
 }
 
 void bss_mngr_con_mld_ba_resrc_ori_del(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx,
 	IN u8 TID,
 	IN u8 bPassive
 )
 {
 	u8 link;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_mld_sta *bmgr_sta = NULL;
 	struct bmgr_mld_link *mld_link = NULL;
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bss_mngr_event_ops *event_ops = NULL;
 	struct mld_ba_info ba_info;
 
+	if (!wdev)
+		return;
+	entry = get_bss_entry_by_wdev(wdev);
 	if (BMGR_VALID_MLD_STA(mld_sta_idx))
 		bmgr_sta = GET_MLD_STA_BY_IDX(mld_sta_idx);
 
@@ -5723,27 +6124,30 @@ void bss_mngr_con_mld_ba_resrc_ori_del(
 			ba_info.TID = TID;
 			ba_info.bPassive = bPassive;
 			ba_info.priv_ptr = mld_link->priv_ptr;
-			event_ops->bmgr_event_mld_ba_resrc_ori_del(entry->pNetDev, &ba_info);
+			event_ops->bmgr_event_mld_ba_resrc_ori_del(entry->pwdev, &ba_info);
 			bmgr_sta->BAOriTID &= ~(1 << TID);
 		}
 	}
 }
 
 void bss_mngr_con_mld_ba_resrc_rec_del(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx,
 	IN u8 TID,
 	IN u8 bPassive
 )
 {
 	u8 link;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_mld_sta *bmgr_sta = NULL;
 	struct bmgr_mld_link *mld_link = NULL;
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bss_mngr_event_ops *event_ops = NULL;
 	struct mld_ba_info ba_info;
 
+	if (!wdev)
+		return;
+	entry = get_bss_entry_by_wdev(wdev);
 	if (BMGR_VALID_MLD_STA(mld_sta_idx))
 		bmgr_sta = GET_MLD_STA_BY_IDX(mld_sta_idx);
 
@@ -5770,14 +6174,14 @@ void bss_mngr_con_mld_ba_resrc_rec_del(
 			ba_info.TID = TID;
 			ba_info.bPassive = bPassive;
 			ba_info.priv_ptr = mld_link->priv_ptr;
-			event_ops->bmgr_event_mld_ba_resrc_rec_del(entry->pNetDev, &ba_info);
+			event_ops->bmgr_event_mld_ba_resrc_rec_del(entry->pwdev, &ba_info);
 			bmgr_sta->BARecTID &= ~(1 << TID);
 		}
 	}
 }
 
 void bss_mngr_con_mld_ba_add_to_asic(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx,
 	IN u8 TID,
 	IN u16 Seq,
@@ -5787,7 +6191,7 @@ void bss_mngr_con_mld_ba_add_to_asic(
 )
 {
 	u8 link, mld_bss_idx, TID_is_map;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_mld_sta *bmgr_sta = NULL;
 	struct bmgr_entry *mld_entry = NULL;
 	struct bmgr_mlo_dev *mld = NULL;
@@ -5795,6 +6199,9 @@ void bss_mngr_con_mld_ba_add_to_asic(
 	struct bss_mngr_event_ops *event_ops = NULL;
 	struct mld_ba_info ba_info;
 
+	if (!wdev)
+		return;
+	entry = get_bss_entry_by_wdev(wdev);
 	if (BMGR_VALID_MLD_STA(mld_sta_idx))
 		bmgr_sta = GET_MLD_STA_BY_IDX(mld_sta_idx);
 
@@ -5837,14 +6244,14 @@ void bss_mngr_con_mld_ba_add_to_asic(
 				ba_info.type = type;
 				ba_info.amsdu_en = amsdu_en;
 				ba_info.priv_ptr = mld_link->priv_ptr;
-				event_ops->bmgr_event_mld_ba_add_to_asic(mld_entry->pNetDev, &ba_info);
+				event_ops->bmgr_event_mld_ba_add_to_asic(mld_entry->pwdev, &ba_info);
 			}
 		}
 	}
 }
 
 void bss_mngr_con_mld_ba_del_from_asic(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx,
 	IN u8 TID,
 	IN int type,
@@ -5852,7 +6259,7 @@ void bss_mngr_con_mld_ba_del_from_asic(
 )
 {
 	u8 link, mld_bss_idx, TID_is_map;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_mld_sta *bmgr_sta = NULL;
 	struct bmgr_entry *mld_entry = NULL;
 	struct bmgr_mlo_dev *mld = NULL;
@@ -5860,6 +6267,9 @@ void bss_mngr_con_mld_ba_del_from_asic(
 	struct bss_mngr_event_ops *event_ops = NULL;
 	struct mld_ba_info ba_info;
 
+	if (!wdev)
+		return;
+	entry = get_bss_entry_by_wdev(wdev);
 	if (BMGR_VALID_MLD_STA(mld_sta_idx))
 		bmgr_sta = GET_MLD_STA_BY_IDX(mld_sta_idx);
 
@@ -5901,7 +6311,8 @@ void bss_mngr_con_mld_ba_del_from_asic(
 				ba_info.type = type;
 				ba_info.amsdu_en = amsdu_en;
 				ba_info.priv_ptr = mld_link->priv_ptr;
-				event_ops->bmgr_event_mld_ba_del_from_asic(mld_entry->pNetDev, &ba_info);
+				event_ops->bmgr_event_mld_ba_del_from_asic(
+							mld_entry->pwdev, &ba_info);
 			}
 		}
 	}
@@ -5969,21 +6380,23 @@ DECLARE_TIMER_FUNCTION(bss_mngr_con_twt_agg_timeout_exec);
 BUILD_TIMER_FUNCTION(bss_mngr_con_twt_agg_timeout_exec);
 
 void bss_mngr_con_mld_twt_action_frm_forward(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct _MLME_QUEUE_ELEM *elem
 )
 {
 	u8 link = 0;
 	u8 mld_bss_idx = 0;
-	struct bmgr_entry *master_bss_entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *master_bss_entry = NULL;
 	struct bmgr_entry *expected_bss_entry = NULL;
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bss_mngr_event_ops *event_ops = NULL;
 	struct _HEADER_802_11 *hdr = (struct _HEADER_802_11 *)&elem->Msg;
 
-	if (!pNetDev || !master_bss_entry || !elem || !hdr)
+	if (!wdev || !elem || !hdr)
 		return;
-
+	master_bss_entry = get_bss_entry_by_wdev(wdev);
+	if (!master_bss_entry)
+		return;
 	mld = master_bss_entry->mld_ptr;
 	if (!BMGR_VALID_MLO_DEV(mld)) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
@@ -6000,10 +6413,25 @@ void bss_mngr_con_mld_twt_action_frm_forward(
 		if (!expected_bss_entry)
 			continue;
 		if (MAC_ADDR_EQUAL(expected_bss_entry->entry_info.bssid, hdr->Addr3)) {
-			struct wifi_dev *wdev = RtmpOsGetNetDevWdev(expected_bss_entry->pNetDev);
-			struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
-			struct _MAC_TABLE_ENTRY *peer_entry = MacTableLookup2(ad, hdr->Addr2, wdev);
+			struct wifi_dev *wdev;
+			struct _RTMP_ADAPTER *ad;
+			struct _MAC_TABLE_ENTRY *peer_entry;
 
+			wdev = mt_os_net_dev_get_wdev(expected_bss_entry->pNetDev);
+			if (!wdev) {
+				MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
+					"fail. fail to find wdev\n");
+				continue;
+			}
+
+			ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+			if (!ad) {
+				MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
+					"fail. fail to find ad\n");
+				continue;
+			}
+
+			peer_entry = MacTableLookup2(ad, hdr->Addr2, wdev);
 			if (peer_entry) {
 				if (peer_entry->wdev == wdev) {
 					event_ops = expected_bss_entry->entry_info.event_ops;
@@ -6123,13 +6551,13 @@ static void action_frame_breakdown_with_linkid(
 }
 
 u8 bss_mngr_con_mld_twt_action_frm_breadown(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx,
 	IN struct _MLME_QUEUE_ELEM *elem
 )
 {
 	/* 1->N */
-	struct bmgr_entry *bss_entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *bss_entry = NULL;
 	struct bmgr_mld_sta *mld_sta = NULL;
 	struct mlo_itwt_ie *mlo_twt_ie = NULL;
 	struct _HEADER_802_11 *hdr = (struct _HEADER_802_11 *)&elem->Msg;
@@ -6144,6 +6572,8 @@ u8 bss_mngr_con_mld_twt_action_frm_breadown(
 	u16 linkid_bitmap = 0;
 	u8 linkid_bitmap_present = 0;
 
+	if (wdev)
+		bss_entry = get_bss_entry_by_wdev(wdev);
 	/* get mld_sta */
 	if (BMGR_VALID_MLD_STA(mld_sta_idx))
 		mld_sta = GET_MLD_STA_BY_IDX(mld_sta_idx);
@@ -6194,7 +6624,7 @@ u8 bss_mngr_con_mld_twt_action_frm_breadown(
 		mlo_twt_ie = (struct mlo_itwt_ie *)eid_ptr;
 		linkid_bitmap = mlo_twt_ie->linkid_bitmap;
 
-		action_frame_breakdown_with_linkid(pNetDev,
+		action_frame_breakdown_with_linkid(wdev->if_dev,
 			mld_sta_idx,
 			elem,
 			mld_sta,
@@ -6211,7 +6641,6 @@ u8 bss_mngr_con_mld_twt_action_frm_breadown(
 
 	/* start timer to check each breadown action frame form per MLME */
 	if (breakdown) {
-		struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
 		struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
 		struct bss_mlo_twt *mlo_twt = &bss_mngr.mlo_twt;
 		RALINK_TIMER_STRUCT *timer = &mlo_twt->agg_action_frame_timer;
@@ -6229,7 +6658,7 @@ u8 bss_mngr_con_mld_twt_action_frm_breadown(
 }
 
 void bss_mngr_con_mld_twt_action_frm_agg(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct frame_itwt_setup *itwt_setup_frame,
 	IN struct MLO_TWT_PRIV_T *priv
 )
@@ -6248,12 +6677,15 @@ void bss_mngr_con_mld_twt_action_frm_agg(
 	u8 *out_buffer = NULL;
 	u8 cnt = 0;
 
+	if (!wdev)
+		return;
+
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 		"(IN)A1=%pM,A2=%pM,A3=%pM from IF=%s\n",
 		itwt_setup_frame->hdr.Addr1,
 		itwt_setup_frame->hdr.Addr2,
 		itwt_setup_frame->hdr.Addr3,
-		pNetDev->name);
+		mt_os_net_dev_get_name(wdev->if_dev));
 
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 		"(IN)da/sa=%s,%s,da/sa=%d,%d,mld_sta_idx=%d,action_linkid=%d,linkid_bitmap=0x%x,all_linkid_bitmap=0x%x\n",
@@ -6309,7 +6741,7 @@ void bss_mngr_con_mld_twt_action_frm_agg(
 		struct bmgr_mld_sta *mld_sta = NULL;
 		struct bmgr_mld_link *mld_link = NULL;
 		struct _MAC_TABLE_ENTRY *peer_entry = NULL;
-		PNET_DEV temp_da_net_dev = NULL;
+		struct wifi_dev *tmp_da_wifi_dev = NULL;
 		struct MLO_ITWT_ELEMENT_T *temp_element_next = NULL;
 		u16 temp_all_linkid_bitmap = 0;
 		u16 temp_linkid_bitmap = 0;
@@ -6357,7 +6789,7 @@ void bss_mngr_con_mld_twt_action_frm_agg(
 				temp_all_linkid_bitmap = temp_priv->all_linkid_bitmap;
 				temp_linkid_bitmap = temp_priv->linkid_bitmap;
 				/* temp_da_net_dev = action link */
-				temp_da_net_dev = temp_priv->da_net_dev;
+				tmp_da_wifi_dev = mt_os_net_dev_get_wdev(temp_priv->da_net_dev);
 				MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 					"mld_sta_idx=%d, linkid_bitmap=0x%x, all_linkid_bitmap=0x%x, 0x%x\n",
 					mld_sta_idx, temp_linkid_bitmap, all_linkid_bitmap, temp_all_linkid_bitmap);
@@ -6400,8 +6832,10 @@ void bss_mngr_con_mld_twt_action_frm_agg(
 				/*dump_hex_content(out_buffer, len);*/
 
 				/* forward to action link = temp_da_net_dev to tx */
-				if (all_linkid_bitmap == temp_all_linkid_bitmap) {
-					struct bmgr_entry *bss_entry = get_bss_entry_by_netdev(temp_da_net_dev);
+				if (tmp_da_wifi_dev
+					&& all_linkid_bitmap == temp_all_linkid_bitmap) {
+					struct bmgr_entry *bss_entry = get_bss_entry_by_wdev(
+										tmp_da_wifi_dev);
 
 					/* A1=peer link addr in build_ie(peer_twt_setup_action) */
 					if (bss_entry) {
@@ -6410,7 +6844,8 @@ void bss_mngr_con_mld_twt_action_frm_agg(
 					}
 
 					if (event_ops) {
-						event_ops->bmgr_event_mld_twt_action_frm_agg(temp_da_net_dev,
+						event_ops->bmgr_event_mld_twt_action_frm_agg(
+							tmp_da_wifi_dev,
 							out_buffer,
 							(u16)len,
 							peer_entry,
@@ -6433,7 +6868,7 @@ done:
 }
 
 void bss_mngr_con_mld_twt_wait_ack_inform(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 mld_sta_idx,
 	IN u8 action_linkid,
 	IN u16 all_linkid_bitmap,
@@ -6442,7 +6877,7 @@ void bss_mngr_con_mld_twt_wait_ack_inform(
 {
 	u8 link = 0;
 	u8 mld_bss_idx = 0;
-	struct bmgr_entry *bss_entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *bss_entry = NULL;
 	struct bmgr_mld_sta *mld_sta = NULL;
 	struct bmgr_entry *mld_bss_entry = NULL;
 	struct bmgr_mlo_dev *mld = NULL;
@@ -6450,6 +6885,9 @@ void bss_mngr_con_mld_twt_wait_ack_inform(
 	struct bss_mngr_event_ops *event_ops = NULL;
 	struct _MAC_TABLE_ENTRY *peer_entry = NULL;
 
+	if (!wdev)
+		return;
+	bss_entry = get_bss_entry_by_wdev(wdev);
 	if (BMGR_VALID_MLD_STA(mld_sta_idx))
 		mld_sta = GET_MLD_STA_BY_IDX(mld_sta_idx);
 
@@ -6473,7 +6911,7 @@ void bss_mngr_con_mld_twt_wait_ack_inform(
 
 		if (mld_bss_entry && peer_entry) {
 			event_ops = mld_bss_entry->entry_info.event_ops;
-			event_ops->bmgr_event_mld_twt_wait_ack_inform(peer_entry->wdev->if_dev,
+			event_ops->bmgr_event_mld_twt_wait_ack_inform(peer_entry->wdev,
 				peer_entry, wait_ack_sts);
 		} else
 			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
@@ -6491,7 +6929,7 @@ void bss_mngr_con_mld_twt_wait_ack_inform(
 		if (mld_link->active && link != action_linkid && (all_linkid_bitmap & 1 << link)) {
 			if (mld_bss_entry && peer_entry) {
 				event_ops = mld_bss_entry->entry_info.event_ops;
-				event_ops->bmgr_event_mld_twt_wait_ack_inform(peer_entry->wdev->if_dev,
+				event_ops->bmgr_event_mld_twt_wait_ack_inform(peer_entry->wdev,
 					peer_entry, wait_ack_sts);
 			} else
 				MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_ERROR,
@@ -6503,7 +6941,7 @@ void bss_mngr_con_mld_twt_wait_ack_inform(
 
 #ifdef MWDS
 u8 bss_mngr_con_mwds_cap_sync(
-	IN PNET_DEV pNetDev,
+	struct wifi_dev *wdev,
 	u8 enable
 )
 {
@@ -6515,11 +6953,13 @@ u8 bss_mngr_con_mwds_cap_sync(
 	u8 bss_mld[BSS_MNGR_MAX_BAND_NUM];
 	u8 ret = 0;
 
-	bss_entry = get_bss_entry_by_netdev(pNetDev);
+	if (!wdev)
+		return ret;
+	bss_entry = get_bss_entry_by_wdev(wdev);
 	if (!bss_entry)
 		return ret;
 
-	if (BMGR_IS_ML_MLD_GRP_IDX(bss_entry->entry_info.mld_grp)) {
+	if (BMGR_VALID_MLO_BSS_ENTRY(bss_entry)) {
 		mld = bss_entry->mld_ptr;
 		if (!BMGR_VALID_MLO_DEV(mld)) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
@@ -6539,7 +6979,7 @@ u8 bss_mngr_con_mwds_cap_sync(
 				event_ops = peer_entry->entry_info.event_ops;
 				if (event_ops)
 					ret += event_ops->bmgr_event_mld_mwds_enable(
-						peer_entry->pNetDev, enable);
+						peer_entry->pwdev, enable);
 
 			}
 		}
@@ -6547,24 +6987,31 @@ u8 bss_mngr_con_mwds_cap_sync(
 		event_ops = bss_entry->entry_info.event_ops;
 		if (event_ops)
 			ret = event_ops->bmgr_event_mld_mwds_enable(
-							pNetDev, enable);
+							wdev, enable);
 	}
 
 	return ret;
 }
 #endif
 
-void bss_mngr_con_mld_critical_update(IN PNET_DEV pNetDev, IN u8 upd_scope, IN u8 reason)
+void bss_mngr_con_mld_critical_update(
+	IN struct wifi_dev *wdev, IN u8 upd_scope, IN u8 reason)
 {
 	u8 i, link, iob_upd_num = 0;
 	u8 peer_bss_idx;
 	u8 dev_type;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_entry *peer_entry, *iob_entry;
 	struct bmgr_entry *updated_entry[32] = {NULL};
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bss_mngr_event_ops *event_ops = bmgr_event_ops_get();
 	struct mld_crit_upd_info crit_upd_info;
+
+	if (!wdev)
+		return;
+	entry = get_bss_entry_by_wdev(wdev);
+	MTWF_DBG(NULL, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_INFO,
+		"upd_scope=%d, reason:%d\n", upd_scope, reason);
 
 	if (!BMGR_VALID_BSS_ENTRY(entry)) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
@@ -6614,7 +7061,8 @@ void bss_mngr_con_mld_critical_update(IN PNET_DEV pNetDev, IN u8 upd_scope, IN u
 		if (entry->bss_chg_cnt == 255)
 			entry->bss_chg_cnt = 0;
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
-			"[%s] update bss_chg_cnt to %d.\n", pNetDev->name, entry->bss_chg_cnt);
+			"[%s] update bss_chg_cnt to %d.\n",
+			mt_os_net_dev_get_name(wdev->if_dev), entry->bss_chg_cnt);
 		bss_mngr_con_sync_ie(entry);
 		updated_entry[iob_upd_num] = entry;
 		iob_upd_num++;
@@ -6631,7 +7079,8 @@ void bss_mngr_con_mld_critical_update(IN PNET_DEV pNetDev, IN u8 upd_scope, IN u
 	}
 
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
-			"trigger interface(%s), iob_upd_num(%d)\n", pNetDev->name, iob_upd_num);
+			"trigger interface(%s), iob_upd_num(%d)\n",
+			mt_os_net_dev_get_name(wdev->if_dev), iob_upd_num);
 
 	/* step 2. prepare BSS bitmap for trigger Critical Update Flag */
 	/* update all APs in the same AP MLD */
@@ -6702,7 +7151,7 @@ void bss_mngr_con_mld_critical_update(IN PNET_DEV pNetDev, IN u8 upd_scope, IN u
 				crit_upd_info.bypass_bcn_seq_bmap = crit_upd_info.bitmap;
 
 			event_ops->bmgr_event_mld_critical_update_bcn(
-				peer_entry->pNetDev, &crit_upd_info, reason);
+				peer_entry->pwdev, &crit_upd_info, reason);
 
 			/* reset bitmap after update bcn */
 			peer_entry->mbss.crit_upd_bitmap = 0;
@@ -6727,7 +7176,7 @@ void bss_mngr_con_mld_critical_update(IN PNET_DEV pNetDev, IN u8 upd_scope, IN u
 				crit_upd_info.bypass_bcn_seq_bmap = crit_upd_info.bitmap;
 
 			event_ops->bmgr_event_mld_critical_update_bcn(
-				peer_entry->pNetDev, &crit_upd_info, reason);
+				peer_entry->pwdev, &crit_upd_info, reason);
 
 			/* reset bitmap after update bcn */
 			peer_entry->mbss.crit_upd_bitmap = 0;
@@ -6735,7 +7184,8 @@ void bss_mngr_con_mld_critical_update(IN PNET_DEV pNetDev, IN u8 upd_scope, IN u
 	}
 }
 
-BOOLEAN bss_mngr_con_mld_critical_update_op_lock(IN PNET_DEV pNetDev, u8 lock_flag)
+BOOLEAN bss_mngr_con_mld_critical_update_op_lock(
+	struct wifi_dev *wdev, u8 lock_flag)
 {
 	u8 i, link, mld_bss_idx = 0, iob_upd_num = 0, traversal_iob_upd = 0;
 	u8 get_lock_result[BSS_MNGR_MAX_BAND_NUM];/*0:no op, 1:get lock, 2:get fail*/
@@ -6745,11 +7195,14 @@ BOOLEAN bss_mngr_con_mld_critical_update_op_lock(IN PNET_DEV pNetDev, u8 lock_fl
 	BOOLEAN final_result = TRUE, need_to_lock[BSS_MNGR_MAX_BAND_NUM];
 	u8 dev_type;
 	struct bmgr_entry *updated_entry[32] = {NULL};
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_entry *mld_entry, *iob_entry;
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bss_mngr_event_ops *event_ops = bmgr_event_ops_get();
 
+	if (!wdev)
+		return FALSE;
+	entry = get_bss_entry_by_wdev(wdev);
 	if (!BMGR_VALID_BSS_ENTRY(entry)) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BPCC, DBG_LVL_ERROR,
 			"\x1b[41mError: entry is NULL or invalid!\x1b[m\n\r");
@@ -6926,17 +7379,21 @@ mld_traversal:
 	return final_result;
 }
 
-void bss_mngr_con_mld_eml_op_update(IN PNET_DEV pNetDev, IN struct mld_eml_op *eml_op)
+void bss_mngr_con_mld_eml_op_update(
+	IN struct wifi_dev *wdev, IN struct mld_eml_op *eml_op)
 {
 	u8 link, mld_bss_idx;
 	bool valid_update = TRUE;
 	u16 mld_sta_idx = eml_op->mld_sta_idx;
-	struct bmgr_entry *entry = get_bss_entry_by_netdev(pNetDev);
+	struct bmgr_entry *entry = NULL;
 	struct bmgr_entry *mld_entry;
 	struct bmgr_mlo_dev *mld = NULL;
 	struct bmgr_mld_sta *bmgr_sta = NULL;
 	struct bss_mngr_event_ops *event_ops = NULL;
 
+	if (!wdev)
+		return;
+	entry = get_bss_entry_by_wdev(wdev);
 	if (BMGR_VALID_MLD_STA(mld_sta_idx))
 		bmgr_sta = GET_MLD_STA_BY_IDX(mld_sta_idx);
 
@@ -7001,7 +7458,7 @@ void bss_mngr_con_mld_eml_op_update(IN PNET_DEV pNetDev, IN struct mld_eml_op *e
 
 		event_ops = entry->entry_info.event_ops;
 		if (event_ops) {
-			event_ops->bmgr_event_mld_eml_op_update(entry->pNetDev, eml_op);
+			event_ops->bmgr_event_mld_eml_op_update(entry->pwdev, eml_op);
 		} else
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 				"Error: event_ops is not inited");
@@ -7097,7 +7554,11 @@ void bss_mngr_con_mld_tx_link_recomm(
 		return;
 	}
 
+#ifdef MLD_GROUP_ID_REMAPPING_V1
+	mld = mld_idx_mapping_v1_load(mld_grp_idx);
+#else
 	mld = GET_MLD_BY_GRP_IDX(mld_grp_idx);
+#endif
 	if (!BMGR_VALID_MLO_DEV(mld))
 		return;
 
@@ -7137,7 +7598,7 @@ void bss_mngr_con_mld_tx_link_recomm(
 		if (!BMGR_VALID_MLO_BSS_ENTRY(entry))
 			continue;
 
-		event_ops->bmgr_event_mld_tx_link_recomm(entry->pNetDev,
+		event_ops->bmgr_event_mld_tx_link_recomm(entry->pwdev,
 			link_recomm->reason_code, f_buf, buf_len);
 	}
 
@@ -7148,15 +7609,18 @@ err:
 
 #ifdef PRE_CFG_SUPPORT
 u16 pre_cfg_mld_sta_add(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct ml_ie_info *ml_info,
 	IN UCHAR * setup_link_addr
 )
 {
-	UINT16 mld_sta_idx;
-	struct bmgr_entry *bss_entry = get_bss_entry_by_netdev(pNetDev);
+	UINT16 mld_sta_idx = BMGR_MAX_MLD_STA_CNT;
+	struct bmgr_entry *bss_entry = NULL;
 	struct bmgr_mld_sta *bmgr_sta = NULL;
 
+	if (!wdev)
+		return mld_sta_idx;
+	bss_entry = get_bss_entry_by_wdev(wdev);
 	mld_sta_idx = mld_sta_acquire(ml_info->mld_addr, SUBTYPE_AUTH, setup_link_addr);
 
 	if (BMGR_VALID_MLO_BSS_ENTRY(bss_entry) && BMGR_VALID_MLD_STA(mld_sta_idx)) {
@@ -7261,41 +7725,9 @@ u16 pre_cfg_mld_ap_add(
 	for (i = 0; i < MLD_LINK_MAX; i++) {
 		pEntry = (MAC_TABLE_ENTRY *)peer->single_link[i].priv_ptr;
 		if (pEntry) {
-			struct mld_entry_t *mld_entry = NULL, *new_mld_entry = NULL;
-			struct mld_entry_ctrl_t *mld_entry_ctrl = mld_entry_ctrl_get();
-			struct hlist_head *head = NULL;
-			u8 hash_idx = MAC_ADDR_HASH_INDEX(peer->mld_addr);
-
-			spin_lock_bh(&mld_entry_ctrl->mld_entry_lock);
-			mld_entry = get_mld_entry_by_mac(peer->mld_addr);
-			if (mld_entry) {
-				new_mld_entry = create_mld_entry();
-				if (new_mld_entry) {
-					update_mld_entry_apcli(mld_entry, new_mld_entry, wdev, i, link_num, &flag_once, setup_wcid);
-					hlist_replace_rcu(&mld_entry->hlist, &new_mld_entry->hlist);
-					update_link_mld_entry(new_mld_entry);
-					mt_call_rcu(&mld_entry->rcu, free_mld_entry);
-				} else
-					MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_PRECFG, DBG_LVL_ERROR,
-						" create mld_entry Fail!\n");
-			} else {
-				mld_entry = create_mld_entry();
-				if (mld_entry) {
-					update_mld_entry_apcli(NULL, mld_entry, wdev, i, link_num, &flag_once, setup_wcid);
-					head = &mld_entry_ctrl->mld_hash[hash_idx];
-					hlist_add_head_rcu(&mld_entry->hlist, head);
-					update_link_mld_entry(mld_entry);
-				} else
-					MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_PRECFG, DBG_LVL_ERROR,
-						" create mld_entry Fail!\n");
-			}
-			spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
-
+			apcli_mld_entry_alloc(peer, wdev, i, link_num, &flag_once, setup_wcid);
 			fill_peer_mlo_info(peer, link_num, pEntry->wdev == set_up_link->wdev ? 1 : 0,
 				setup_wcid, &pEntry->mlo);
-
-			/*dump mlo information in mac table entry*/
-			bss_mngr_peer_integrity_check(pEntry);
 		}
 	}
 
@@ -7326,7 +7758,7 @@ struct bss_mngr_ops bmgr_ops = {
 	.bmgr_query_is_mld_wdev = bss_mngr_con_query_is_mld_enabled,
 	.bmgr_query_is_in_mlo_csa = bss_mngr_con_query_is_in_mlo_csa,
 #ifdef CONFIG_6G_SUPPORT
-	.bmgr_update_oob_6g_disc = bss_mngr_con_update_oob_6g_disc,
+	.bmgr_update_he_bss_discov = bss_mngr_con_update_he_bss_discov,
 #endif
 	.bmgr_query_netdev_by_band = bss_mngr_con_query_netdev_by_band,
 #ifdef DOT11_EHT_BE
@@ -7368,6 +7800,7 @@ struct bss_mngr_ops bmgr_ops = {
 	.bmgr_mld_bmc_sn_qry = bss_mngr_con_mld_bmc_sn_qry,
 	.bmgr_mld_tx_link_recomm = bss_mngr_con_mld_tx_link_recomm,
 	.bmgr_mld_reconfig_peer_mld = bss_mngr_con_mld_reconfig_peer_mld,
+	.bmgr_mld_group_addr_set = bss_mngr_con_mld_group_addr_set,
 #endif
 };
 

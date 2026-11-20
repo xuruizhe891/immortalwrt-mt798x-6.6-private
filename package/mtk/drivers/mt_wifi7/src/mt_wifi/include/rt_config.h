@@ -44,11 +44,6 @@
 #ifdef BAND_STEERING
 #include "band_steering/band_steering_def.h"
 #endif /* BAND_STEERING */
-
-#ifdef CCN67_BS_SUPPORT
-#include "band_steering/ccn67_bs_def.h"
-#endif
-
 /* #ifdef VOW_SUPPORT */
 /* VOW support */
 #include "ap_vow.h"
@@ -176,7 +171,6 @@
 #include "ate_agent.h"
 #include "ate.h"
 #include "mt_testmode.h"
-#include "testmode_common.h"
 #ifdef LINUX
 #include <linux/utsname.h>
 #endif
@@ -241,6 +235,10 @@
 #include "ftm/loc.h"
 #endif /* FTM_SUPPORT */
 
+#ifdef LP_SUPPORT
+#include "lp/lp.h"
+#endif /* LP_SUPPORT */
+
 
 #ifdef DOT11_N_SUPPORT
 #include "ht.h"
@@ -291,10 +289,6 @@
 #include "band_steering/band_steering.h"
 #endif /* BAND_STEERING */
 
-#ifdef CCN67_BS_SUPPORT
-#include "band_steering/ccn67_bs.h"
-#endif
-
 #ifdef WAPP_SUPPORT
 #include "wapp/wapp.h"
 #endif /* WAPP_SUPPORT */
@@ -338,12 +332,6 @@
 
 #if defined(CONFIG_HOTSPOT) || defined(CONFIG_PROXY_ARP)
 #include "hotspot.h"
-#endif
-
-#ifdef LINUX
-#ifdef CONFIG_TRACE_SUPPORT
-#include "os/trace.h"
-#endif
 #endif
 
 #include "tm.h"
@@ -390,11 +378,6 @@
 #include "fsm/fsm_assoc.h"
 #include "multi_hif.h"
 #include "misc_app.h"
-
-#ifdef RANDOM_PKT_GEN
-#include "mac_mt/dmac/dma_sch.h"
-#endif /* RANDOM_PKT_GEN */
-
 #include "log_time.h"
 
 #ifdef CFG_SUPPORT_FALCON_SR
@@ -402,6 +385,9 @@
 #include "sr_cmd.h"
 #endif /* CONFIG_AP_SUPPORT */
 #endif /* CFG_SUPPORT_FALCON_SR */
+
+#include "rro_cmd.h"
+#include "sdo_cmd.h"
 
 #ifdef CFG_SUPPORT_FALCON_PP
 #ifdef CONFIG_AP_SUPPORT
@@ -435,6 +421,9 @@
 #ifdef QOS_R1
 #include "qos.h"
 #endif
+#ifdef ZERO_HANDOFF_ROAMING
+#include "feature/zero_handoff_roaming/zero_handoff_roaming.h"
+#endif
 #ifdef CFG_SUPPORT_CSI
 #include <net/netlink.h>
 #include <net/genetlink.h>
@@ -447,6 +436,7 @@
 #endif /* PRE_CFG_SUPPORT */
 
 
+
 #ifdef LINUX
 #if !defined(fallthrough) && GCC_VERSION >= 70000
 # define fallthrough	__attribute__((fallthrough))
@@ -456,5 +446,9 @@
 #endif
 
 #include "ap_ch_prio.h"
+#include "op_class.h"
+
+
+#include "cmm_starv_dbg.h"
 
 #endif	/* __RT_CONFIG_H__ */

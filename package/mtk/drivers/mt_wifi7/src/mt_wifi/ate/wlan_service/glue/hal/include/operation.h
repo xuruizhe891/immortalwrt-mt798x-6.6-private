@@ -43,6 +43,7 @@ enum op_wlan_oid {
 	OP_WLAN_OID_GET_TEST_ICAP_MAX_DATA_LEN = 14,
 	OP_WLAN_OID_GET_TEST_ICAP_DATA = 15,
 	OP_WLAN_OID_RESET_RECAL_COUNT = 16,
+	OP_WLAN_OID_LIST_MODE = 17,
 	OP_WLAN_OID_NUM
 };
 
@@ -75,6 +76,7 @@ enum ENUM_PREK_DPD_OP {
 	PREK_DPD_5G_PROC = 4,
 	PREK_DPD_2G_PROC = 5,
 	PREK_DPD_6G_PROC = 6,
+	PREK_DPD_2G_EXT_PROC = 7,
 	PREK_DPD_OP_NUM
 };
 
@@ -309,6 +311,10 @@ enum ENUM_RF_AT_FUNCID {
 	RF_AT_FUNCID_SET_RU_INFO_2_PRESET_LENGTH_EXT = 208,
 	RF_AT_FUNCID_SET_TSSI_CH_OFFSET = 209,
 	RF_AT_FUNCID_SET_CVT_OFFSET = 210,
+
+	/* EHT TB dRU enable */
+	RF_AT_FUNCID_SET_EHTTB_DRU_ENABLE = 222,
+
 	RF_AT_FUNCID_SET_TMR_TOAE_CAL_RESTORE = 225,
 	RF_AT_FUNCID_GET_RX_SW_COUNT  = 226,
 
@@ -966,5 +972,12 @@ s_int32 mt_op_get_rx_sw_count(
 	struct test_wlan_info *winfos,
 	u_char band_idx,
 	u_int32 *rxed_slt_pkt_cnt);
+
+s_int32 mt_op_listmode_cmd(
+	struct test_wlan_info *winfos,
+	u_int8 *para,
+	u_int16 para_len,
+	uint32_t *rsp_len,
+	void *rsp_data);
 
 #endif /* __OPERATION_H__ */

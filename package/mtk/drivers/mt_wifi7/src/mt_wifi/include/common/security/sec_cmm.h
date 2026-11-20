@@ -26,8 +26,6 @@
 #define MAX_OCI_LEN 9
 #define MIN_OCI_LEN 6
 
-#define EID_EXT_OCI 54
-
 typedef enum _SEC_RSNIE_TYPE {
 	SEC_RSNIE_NONE,
 	SEC_RSNIE_WPA1_IE,
@@ -89,6 +87,7 @@ enum RSN_FIELD {
 	RSN_FIELD_EXTENSIBLE_ELE
 };
 
+#define HOSTAPD_AKM_DPP BIT(23)
 
 #define GET_SEC_AKM(_SecConfig)              ((_SecConfig)->AKMMap)
 #define CLEAR_SEC_AKM(_AKMMap)              (_AKMMap = 0x0)
@@ -153,7 +152,6 @@ enum RSN_FIELD {
 #define IS_AKM_FT_SAE_EXT(_AKMMap)          ((_AKMMap & (1 << SEC_AKM_FT_SAE_EXT)) > 0)
 #define IS_AKM_DPP_ONLY(_AKMMap)      (_AKMMap == (1 << SEC_AKM_DPP))
 
-
 #if defined(DOT11_SUITEB_SUPPORT) || defined(HOSTAPD_SUITEB_SUPPORT)
 #define IS_AKM_WPA3_192BIT(_AKMMap)	(IS_AKM_SUITEB_SHA384(_AKMMap))
 #define SET_AKM_WPA3_192BIT(_AKMMap)	SET_AKM_SUITEB_SHA384(_AKMMap)
@@ -189,6 +187,16 @@ enum RSN_FIELD {
 
 #define IS_AKM_WPA3PSK_ONLY(_AKMMap)                          (_AKMMap == (1 << SEC_AKM_SAE_SHA256))
 #define IS_AKM_WPA2PSK_ONLY(_AKMMap)                          (_AKMMap == (1 << SEC_AKM_WPA2PSK))
+#define IS_AKM_FORCE_PMF_REQUIRED(_AKMMap)                    ((_AKMMap == (1 << SEC_AKM_WPA2PSK_SHA256)) \
+															|| (_AKMMap == (1 << SEC_AKM_SAE_SHA256)) \
+															|| (_AKMMap == (1 << SEC_AKM_FT_SAE_SHA256)) \
+															|| (_AKMMap == (1 << SEC_AKM_SUITEB_SHA256)) \
+															|| (_AKMMap == (1 << SEC_AKM_SUITEB_SHA384)) \
+															|| (_AKMMap == (1 << SEC_AKM_FT_WPA2_SHA384)) \
+															|| (_AKMMap == (1 << SEC_AKM_OWE)) \
+															|| (_AKMMap == (1 << SEC_AKM_WPA3)) \
+															|| (_AKMMap == (1 << SEC_AKM_SAE_EXT)) \
+															|| (_AKMMap == (1 << SEC_AKM_FT_SAE_EXT)))
 
 #define IS_AKM_SAE(_AKMMap)     (IS_AKM_SAE_SHA256(_AKMMap)  \
 				|| IS_AKM_FT_SAE_SHA256(_AKMMap)  \
@@ -287,6 +295,8 @@ typedef enum _SEC_CIPHER_MODE {
 #define IS_CIPHER_CCMP256(_Cipher)      (((_Cipher) & (1 << SEC_CIPHER_CCMP256)) > 0)
 #define IS_CIPHER_GCMP128(_Cipher)     (((_Cipher) & (1 << SEC_CIPHER_GCMP128)) > 0)
 #define IS_CIPHER_GCMP256(_Cipher)     (((_Cipher) & (1 << SEC_CIPHER_GCMP256)) > 0)
+#define IS_CIPHER_CCMP_OR_GCMP(_Cipher)    (IS_CIPHER_CCMP128(_Cipher) || IS_CIPHER_CCMP256(_Cipher) \
+											|| IS_CIPHER_GCMP128(_Cipher) || IS_CIPHER_GCMP256(_Cipher))
 #define IS_CIPHER_BIP_CMAC128(_Cipher)     (((_Cipher) & (1 << SEC_CIPHER_BIP_CMAC128)) > 0)
 #define IS_CIPHER_BIP_CMAC256(_Cipher)     (((_Cipher) & (1 << SEC_CIPHER_BIP_CMAC256)) > 0)
 #define IS_CIPHER_BIP_GMAC128(_Cipher)     (((_Cipher) & (1 << SEC_CIPHER_BIP_GMAC128)) > 0)
@@ -342,6 +352,7 @@ typedef enum _SEC_CIPHER_MODE {
 								  || IS_AKM_WPA3PSK((_Entry)->SecConfig.AKMMap) \
 									|| IS_AKM_DPP((_Entry)->SecConfig.AKMMap) \
 								  || IS_AKM_FT_SAE_SHA256((_Entry)->SecConfig.AKMMap) \
+								  || IS_AKM_FT_SAE_EXT((_Entry)->SecConfig.AKMMap) \
 								  || IS_AKM_OWE((_Entry)->SecConfig.AKMMap))
 #endif /* DOT11R_FT_SUPPORT */
 
@@ -424,12 +435,13 @@ typedef struct _SECURITY_CONFIG {
 	UCHAR PTK[LEN_MAX_PTK]; /* 512 bits max, KCK(16)+KEK(16)+TK(32) */
 	UINT8 ptk_Reinstall;
 	UINT8 gtk_Reinstall;
+	UINT8 igtk_Reinstall;
 
 	/* for Txblk reference and tx_sw_encrypt() can use */
 	CIPHER_KEY SwPairwiseKey;
 #ifdef SW_CONNECT_SUPPORT
 #ifdef CONFIG_LINUX_CRYPTO
-	struct crypto_aead *tfm;
+	void *tfm;
 #endif /* CONFIG_LINUX_CRYPTO */
 #endif /* SW_CONNECT_SUPPORT */
 
@@ -448,6 +460,7 @@ typedef struct _SECURITY_CONFIG {
 	UCHAR GroupReKeyInstallCountDown; /*unit: second, Install key after 2 way completed or 1 seconds */
 #endif /*RT_CFG80211_SUPPORT*/
 	ULONG PMKCachePeriod;
+	BOOLEAN IsFirstKeyHandshake; /* Determine whether this is the first key handshake */
 
 	UINT8 key_deri_alg;
 
@@ -521,20 +534,13 @@ typedef struct _SECURITY_CONFIG {
 	UCHAR RSNE_EID[SEC_RSNIE_NUM][1];
 	UCHAR RSNE_Len[SEC_RSNIE_NUM];
 	UCHAR RSNE_Content[SEC_RSNIE_NUM][MAX_LEN_OF_RSNIE];
-#ifndef RT_CFG80211_SUPPORT
+	UCHAR auth_algo;
 	UCHAR BCN_RSNE_Len[SEC_RSNIE_NUM];
 	UCHAR BCN_RSNE_Content[SEC_RSNIE_NUM][MAX_LEN_OF_RSNIE];
-#endif /* RT_CFG80211_SUPPORT */
+#ifndef APCLI_CFG80211_SUPPORT
 	UCHAR rsnxe_content[MAX_LEN_OF_RSNXEIE];
+#endif
 	UCHAR rsnxe_len;
-
-#ifdef CFG_RSNO_SUPPORT
-	/* RSNE/RSNXE override IE */
-	UCHAR rsneo_content[MAX_LEN_OF_RSNIE];
-	UCHAR rsneo_len;
-	UCHAR rsnxeo_content[MAX_LEN_OF_RSNXEIE];
-	UCHAR rsnxeo_len;
-#endif /* CFG_RSNO_SUPPORT */
 
 	UCHAR LastGroupKeyId;
 	UCHAR LastGTK[LEN_MAX_GTK];

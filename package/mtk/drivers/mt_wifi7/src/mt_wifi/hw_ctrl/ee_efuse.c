@@ -68,12 +68,9 @@ UCHAR eFuseReadRegisters(PRTMP_ADAPTER pAd, UINT16 Offset, UINT16 Length, UINT16
 	UINT32 efuseDataOffset;
 	UINT32 data;
 	UINT32 efuse_ctrl_reg = EFUSE_CTRL;
-#ifdef MT_MAC
 
-	if (IS_HIF_TYPE(pAd, HIF_MT))
-		efuse_ctrl_reg = MT_EFUSE_CTRL;
+	efuse_ctrl_reg = MT_EFUSE_CTRL;
 
-#endif /* MT_MAC */
 	EFUSE_IO_READ32(pAd, efuse_ctrl_reg, &eFuseCtrlStruc.word);
 	/* Step0. Write 10-bit of address to EFSROM_AIN (0x580, bit25:bit16). The address must be 16-byte alignment.*/
 	/*Use the eeprom logical address and covert to address to block number*/
@@ -112,22 +109,11 @@ UCHAR eFuseReadRegisters(PRTMP_ADAPTER pAd, UINT16 Offset, UINT16 Length, UINT16
 		}
 		return 0x3f;
 	} else {
-#ifdef MT_MAC
+		if (!eFuseCtrlStruc.field.EFSROM_DOUT_VLD)
+			return 0x3f;
 
-		if (IS_HIF_TYPE(pAd, HIF_MT)) {
-			if (!eFuseCtrlStruc.field.EFSROM_DOUT_VLD)
-				return 0x3f;
-		}
-
-#endif /* MT_MAC */
 		/*Step4. Read 16-byte of data from EFUSE_DATA0-3 (0x590-0x59C)*/
-#ifdef MT_MAC
-
-		if (IS_HIF_TYPE(pAd, HIF_MT))
-			efuseDataOffset =  MT_EFUSE_RDATA0 + (Offset & 0xC);
-		else
-#endif /* MT_MAC */
-			efuseDataOffset =  EFUSE_DATA3 - (Offset & 0xC);
+		efuseDataOffset =  MT_EFUSE_RDATA0 + (Offset & 0xC);
 
 		/*data hold 4 bytes data.*/
 		/*In EFUSE_IO_READ32 will automatically execute 32-bytes swapping*/
@@ -162,12 +148,8 @@ VOID EfusePhysicalReadRegisters(PRTMP_ADAPTER pAd, UINT16 Offset,
 	UINT32 EfuseDataOffset;
 	UINT32 Data;
 	UINT32 EfuseCtrlReg = EFUSE_CTRL;
-#ifdef MT_MAC
 
-	if (IS_HIF_TYPE(pAd, HIF_MT))
-		EfuseCtrlReg = MT_EFUSE_CTRL;
-
-#endif /* MT_MAC */
+	EfuseCtrlReg = MT_EFUSE_CTRL;
 	EFUSE_IO_READ32(pAd, EfuseCtrlReg, &EfuseCtrlStruc.word);
 	/*Step0. Write 10-bit of address to EFSROM_AIN (0x580, bit25:bit16). The address must be 16-byte alignment.*/
 	EfuseCtrlStruc.field.EFSROM_AIN = Offset & 0xfff0;
@@ -203,16 +185,14 @@ VOID EfusePhysicalReadRegisters(PRTMP_ADAPTER pAd, UINT16 Offset,
 		EfuseCtrlStruc.field.EFSROM_DOUT_VLD);
 
 
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		if (!EfuseCtrlStruc.field.EFSROM_DOUT_VLD) {
-			for (Index = 0; Index < Length / 2; Index++)
-				*(pData + 2 * Index) = 0xffff;
+	if (!EfuseCtrlStruc.field.EFSROM_DOUT_VLD) {
+		for (Index = 0; Index < Length / 2; Index++)
+			*(pData + 2 * Index) = 0xffff;
 
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
-			"EfuseCtrlStruc.field.EFSROM_DOUT_VLD = %x\n",
-			EfuseCtrlStruc.field.EFSROM_DOUT_VLD);
-			return;
-		}
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+		"EfuseCtrlStruc.field.EFSROM_DOUT_VLD = %x\n",
+		EfuseCtrlStruc.field.EFSROM_DOUT_VLD);
+		return;
 	}
 
 	/*Step4. Read 16-byte of data from EFUSE_DATA0-3 (0x59C-0x590)*/
@@ -223,13 +203,7 @@ VOID EfusePhysicalReadRegisters(PRTMP_ADAPTER pAd, UINT16 Offset,
 	/*594:B A 9 8 */
 	/*598:7 6 5 4*/
 	/*59C:3 2 1 0*/
-#ifdef MT_MAC
-
-	if (IS_HIF_TYPE(pAd, HIF_MT))
-		EfuseDataOffset =  MT_EFUSE_RDATA0 + (Offset & 0xC);
-	else
-#endif /* MT_MAC */
-		EfuseDataOffset =  EFUSE_DATA3 - (Offset & 0xC);
+	EfuseDataOffset =  MT_EFUSE_RDATA0 + (Offset & 0xC);
 
 	EFUSE_IO_READ32(pAd, EfuseDataOffset, &Data);
 #ifdef CFG_BIG_ENDIAN
@@ -327,15 +301,10 @@ static VOID eFusePhysicalWriteRegisters(
 	UINT32 efuse_rdata = EFUSE_DATA3, efuse_wdata = EFUSE_DATA3;
 	UINT32	data, eFuseDataBuffer[4] = {0};
 	UINT32 efuse_ctrl_reg = EFUSE_CTRL;
-#ifdef MT_MAC
 
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		efuse_ctrl_reg = MT_EFUSE_CTRL;
-		efuse_rdata = MT_EFUSE_RDATA0;
-		efuse_wdata = MT_EFUSE_WDATA0;
-	}
-
-#endif /* MT_MAC */
+	efuse_ctrl_reg = MT_EFUSE_CTRL;
+	efuse_rdata = MT_EFUSE_RDATA0;
+	efuse_wdata = MT_EFUSE_WDATA0;
 	/*Step0. Write 16-byte of data to EFUSE_DATA0-3 (0x590-0x59C), where EFUSE_DATA0 is the LSB DW, EFUSE_DATA3 is the MSB DW.*/
 	/*read current values of 16-byte block	*/
 	EFUSE_IO_READ32(pAd, efuse_ctrl_reg,  &eFuseCtrlStruc.word);
@@ -367,13 +336,7 @@ static VOID eFusePhysicalWriteRegisters(
 
 	for (i = 0; i < 4; i++) {
 		EFUSE_IO_READ32(pAd, efuseDataOffset, (PUINT32) & eFuseDataBuffer[i]);
-#ifdef MT_MAC
-
-		if (IS_HIF_TYPE(pAd, HIF_MT))
-			efuseDataOffset += 4;
-		else
-#endif /* MT_MAC */
-			efuseDataOffset -= 4;
+		efuseDataOffset += 4;
 	}
 
 	/*Update the value, the offset is multiple of 2, length is 2*/
@@ -390,13 +353,7 @@ static VOID eFusePhysicalWriteRegisters(
 
 	for (i = 0; i < 4; i++) {
 		EFUSE_IO_WRITE32(pAd, efuseDataOffset, eFuseDataBuffer[i]);
-#ifdef MT_MAC
-
-		if (IS_HIF_TYPE(pAd, HIF_MT))
-			efuseDataOffset += 4;
-		else
-#endif /* MT_MAC */
-			efuseDataOffset -= 4;
+		efuseDataOffset += 4;
 	}
 
 	/*Step1. Write 10-bit of address to EFSROM_AIN (0x580, bit25:bit16). The address must be 16-byte alignment.*/
@@ -831,8 +788,8 @@ INT set_eFusedump_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 INT	set_eFuseLoadFromBin_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	RTMP_STRING *src;
-	RTMP_OS_FD				srcf;
-	RTMP_OS_FS_INFO			osfsInfo;
+	MT_OS_FD				srcf;
+	MT_OS_FS_INFO			osfsInfo;
 	INT						retval, memSize;
 	RTMP_STRING *buffer, *memPtr;
 	INT						TotalByte = 0;
@@ -862,8 +819,8 @@ INT	set_eFuseLoadFromBin_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		NdisMoveMemory(src, EEPROM_DEFULT_BIN_FILE, strlen(EEPROM_DEFULT_BIN_FILE));
 
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "FileName=%s\n", src);
-	RtmpOSFSInfoChange(&osfsInfo, TRUE);
-	srcf = RtmpOSFileOpen(src, O_RDONLY, 0);
+	os_fs_info_change(&osfsInfo, TRUE);
+	srcf = os_file_open(src, O_RDONLY, 0);
 
 	if (IS_FILE_OPEN_ERR(srcf)) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
@@ -872,7 +829,7 @@ INT	set_eFuseLoadFromBin_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		goto recoverFS;
 	} else {
 		/* The object must have a read method*/
-		while (RtmpOSFileRead(srcf, &buffer[TotalByte], 1) == 1) {
+		while (os_file_read(srcf, &buffer[TotalByte], 1) == 1) {
 			TotalByte++;
 
 			if (TotalByte > MAX_EEPROM_BIN_FILE_SIZE) {
@@ -884,14 +841,14 @@ INT	set_eFuseLoadFromBin_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			}
 		}
 
-		retval = RtmpOSFileClose(srcf);
+		retval = os_file_close(srcf);
 
 		if (retval)
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
 				"--> Error closing file %s\n", src);
 	}
 
-	RtmpOSFSInfoChange(&osfsInfo, FALSE);
+	os_fs_info_change(&osfsInfo, FALSE);
 
 	for (offset = 0; offset < TotalByte; offset += 16) {
 		if (memcmp(ptr, all_ff, 16)) {
@@ -918,11 +875,11 @@ INT	set_eFuseLoadFromBin_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 closeFile:
 
 	if (srcf)
-		if (RtmpOSFileClose(srcf) != 0)
+		if (os_file_close(srcf) != 0)
 			retval = FALSE;
 
 recoverFS:
-	RtmpOSFSInfoChange(&osfsInfo, FALSE);
+	os_fs_info_change(&osfsInfo, FALSE);
 
 	if (memPtr)
 		/*		kfree(memPtr);*/
@@ -985,8 +942,11 @@ INT rtmp_ee_write_to_efuse(
 	BOOL NeedWrite;
 	UCHAR	*buffer = NULL;
 	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
-
+	BOOL fIsValid = TRUE;
 	BOOL RFlockDown = FALSE;
+
+	if (cap->efuse_type == EFUSE_NA)
+		return TRUE;
 
 	/* Check RF lock down flag in Effuse column */
 	if ((!pAd->fgQAEffuseWriteBack))
@@ -1018,7 +978,14 @@ INT rtmp_ee_write_to_efuse(
 			MtCmdEfuseAccessRead(pAd, offset, &block[0], &isVaild);
 
 			for (index = 0; index < EFUSE_BLOCK_SIZE; index++) {
-				if (block[index] != ptr[index])
+				if (ops->write_efuse_field_valide) {
+					fIsValid = ops->write_efuse_field_valide(pAd, (offset + index));
+					if (!fIsValid)
+						MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+							"offset: %x is invalid now\n", (offset + index));
+				}
+
+				if (fIsValid && (block[index] != ptr[index]))
 					NeedWrite = TRUE;
 				else
 					continue;
@@ -1178,7 +1145,7 @@ INT eFuse_init(RTMP_ADAPTER *pAd)
 		PD_SET_USE_EFUSE(pAd->physical_dev, FALSE);
 		rtmp_ee_load_from_bin(pAd);
 		/* Forse to use BIN eeprom buffer mode */
-		RtmpChipOpsEepromHook(pAd, E2P_BIN_MODE);
+		RtmpChipOpsEepromHook(pAd->physical_dev, E2P_BIN_MODE);
 	} else
 		rtmp_ee_load_from_efuse(pAd);
 
@@ -1235,11 +1202,6 @@ VOID rtmp_ee_load_from_efuse(RTMP_ADAPTER *pAd)
 
 	for (i = 0; i < cap->EEPROM_DEFAULT_BIN_SIZE; i += 2) {
 		rtmp_ee_efuse_read16(pAd, i, &efuse_val);
-		if (i >= 0x1300 && i <= 0x1304){
-                	efuse_val = 0x2C2C;}
-		if (i ==0x1310){
-			efuse_val = 0x2a2a;
-		}
 		efuse_val = cpu2le16 (efuse_val);
 		NdisMoveMemory(&ph_dev->EEPROMImage[i], &efuse_val, 2);
 	}
@@ -1247,7 +1209,7 @@ VOID rtmp_ee_load_from_efuse(RTMP_ADAPTER *pAd)
 	pE2pCtrl->e2pCurMode = E2P_EFUSE_MODE;
 	pE2pCtrl->e2pSource = E2P_SRC_FROM_EFUSE;
 	/* Change to BIN eeprom buffer mode */
-	RtmpChipOpsEepromHook(pAd, E2P_BIN_MODE);
+	RtmpChipOpsEepromHook(pAd->physical_dev, E2P_BIN_MODE);
 }
 
 
@@ -1283,6 +1245,7 @@ INT set_eFuseWrite_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	USHORT data;
 	CHAR *value;
 	USHORT origin_data = 0;
+	struct _RTMP_CHIP_OP *chip_ops = hc_get_chip_ops(pAd->hdev_ctrl);
 
 	if (strlen(arg) != 7) { /* offset:data, acceptable format 0300:45 length 7 */
 		MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
@@ -1298,9 +1261,9 @@ INT set_eFuseWrite_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	}
 
 	offset = os_str_tol(value, 0, 16);
-	if (offset != 0x300) {
+	if (!chip_ops->write_efuse_field_valide(pAd, offset)) {
 		MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
-		"Only offset = 0x300 is available now.\n");
+		"offset: %x is invalid now\n", offset);
 		return FALSE;
 	}
 

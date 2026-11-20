@@ -32,6 +32,7 @@ VOID ht_cfg_init(struct ht_cfg *obj)
 	obj->ht_protect_en = TRUE;
 	obj->min_mpdu_start_space = INTERVAL_NO_RESTRICTION;
 	obj->amsdu_en = TRUE;
+	obj->amsdu_com = FALSE;
 	obj->ht40_intolerant = FALSE;
 	obj->mmps = MMPS_DISABLE;
 	obj->frag_thld = DEFAULT_FRAG_THLD;
@@ -39,8 +40,8 @@ VOID ht_cfg_init(struct ht_cfg *obj)
 	obj->pkt_thld = DEFAULT_RTS_PKT_THLD;
 	obj->ba_cfg.ba_decline = 0;
 	obj->ba_cfg.ba_enable = 1;
-	obj->ba_cfg.ba_tx_wsize = BA_WIN_SZ_64;
-	obj->ba_cfg.ba_rx_wsize = BA_WIN_SZ_64;
+	obj->ba_cfg.ba_tx_wsize = BA_WIN_SZ_1024;
+	obj->ba_cfg.ba_rx_wsize = BA_WIN_SZ_1024;
 }
 
 VOID ht_cfg_exit(struct ht_cfg *obj)
@@ -272,6 +273,15 @@ VOID wlan_config_set_amsdu_en(struct wifi_dev *wdev, UCHAR enable)
 		cfg->ht_conf.amsdu_en = enable;
 }
 
+VOID wlan_config_set_amsdu_com(struct wifi_dev *wdev, UCHAR enable)
+{
+	struct wlan_config *cfg = NULL;
+
+	cfg = (struct wlan_config *)wdev->wpf_cfg;
+	if (cfg)
+		cfg->ht_conf.amsdu_com = enable;
+}
+
 VOID wlan_config_set_frag_thld(struct wifi_dev *wdev, UINT32 frag_thld)
 {
 	struct wlan_config *cfg = NULL;
@@ -326,22 +336,31 @@ VOID wlan_config_set_ba_enable(struct wifi_dev *wdev, UINT8 en)
 		cfg->ht_conf.ba_cfg.ba_enable = en;
 }
 
-VOID wlan_config_set_ba_txrx_wsize(struct wifi_dev *wdev,
-		UINT16 tx_wsize, UINT16 rx_wsize, UINT16 max_ba_wsize)
+VOID wlan_config_set_ba_tx_wsize(struct wifi_dev *wdev,
+		UINT16 tx_wsize, UINT16 max_ba_wsize)
 {
 	struct wlan_config *cfg = NULL;
 	/* TX */
 	if ((tx_wsize == 0) || (tx_wsize > max_ba_wsize))
 		tx_wsize = max_ba_wsize;
+
+	cfg = (struct wlan_config *)wdev->wpf_cfg;
+	if (cfg)
+		cfg->ht_conf.ba_cfg.ba_tx_wsize = tx_wsize;
+}
+
+VOID wlan_config_set_ba_rx_wsize(struct wifi_dev *wdev,
+		UINT16 rx_wsize, UINT16 max_ba_wsize)
+{
+	struct wlan_config *cfg = NULL;
+
 	/* RX */
 	if ((rx_wsize == 0) || (rx_wsize > max_ba_wsize))
 		rx_wsize = max_ba_wsize;
 
 	cfg = (struct wlan_config *)wdev->wpf_cfg;
-	if (cfg) {
-		cfg->ht_conf.ba_cfg.ba_tx_wsize = tx_wsize;
+	if (cfg)
 		cfg->ht_conf.ba_cfg.ba_rx_wsize = rx_wsize;
-	}
 }
 
 /*
@@ -461,6 +480,15 @@ UCHAR wlan_config_get_amsdu_en(struct wifi_dev *wdev)
 
 	if (cfg)
 		return cfg->ht_conf.amsdu_en;
+	return 0;
+}
+
+UCHAR wlan_config_get_amsdu_com(struct wifi_dev *wdev)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+
+	if (cfg)
+		return cfg->ht_conf.amsdu_com;
 	return 0;
 }
 

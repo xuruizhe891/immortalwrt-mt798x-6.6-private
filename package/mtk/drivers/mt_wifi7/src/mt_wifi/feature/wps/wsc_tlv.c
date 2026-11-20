@@ -157,6 +157,7 @@ int AppendWSCTLV(USHORT index, OUT UCHAR *obuf,
 				 IN UCHAR *ibuf, IN USHORT varlen)
 {
 	USHORT len = 0, dataLen = 0, tag = cpu2be16(index);
+	USHORT idx = 0;
 
 	/*
 	*	The max len of WPS Vendor Extension is 1024B
@@ -164,8 +165,9 @@ int AppendWSCTLV(USHORT index, OUT UCHAR *obuf,
 	if (varlen != (USHORT)0)
 		dataLen = varlen;
 	else {
-		if (WSC_TLV_ENT(index) <= ((sizeof(wsc_tlv_0b) / sizeof(WSC_TLV_0B)) - 1))
-			dataLen = wsc_tlv_0b[WSC_TLV_ENT(index)].len;
+		idx = WSC_TLV_ENT(index);
+		if (idx <= ((sizeof(wsc_tlv_0b) / sizeof(WSC_TLV_0B)) - 1))
+			dataLen = wsc_tlv_0b[idx].len;
 	}
 
 	NdisMoveMemory(obuf, &tag, 2);

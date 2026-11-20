@@ -16,7 +16,6 @@
  ***************************************************************************
 
 */
-#ifndef RT_CFG80211_SUPPORT
 #include "rt_config.h"
 
 #ifdef DOT11_EHT_BE
@@ -222,5 +221,4 @@ u8 *build_mlo_bigtk_kde(
 	return (buf + 15 + bigtk_len);
 }
 #endif
-#endif /* RT_CFG80211_SUPPORT */
 #endif

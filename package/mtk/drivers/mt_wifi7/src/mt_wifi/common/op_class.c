@@ -66,6 +66,16 @@ typedef struct {
 	BEHAVIOR_LIMITS_SET behavior_limit_set; /* Behavior limits set */
 } REG_CLASS_HE_EHT, *PREG_CLASS_HE_EHT;
 
+
+struct REG_CLASS_GLOBAL {
+	UCHAR		global_class;		/* Global operating class */
+	START_FREQ	start_freq;			/* Channel starting frequency*/
+	UCHAR		spacing;			/* reference BW_XX*/
+	UCHAR		channel_set[60];	/* max 59 channels, use 0 as terminator */
+	UCHAR		center_ch_set[60];	/* max 59 channels, use 0 as terminator */
+	BEHAVIOR_LIMITS_SET behavior_limit_set; /* Behavior limits set */
+};
+
 #define OP_CLASS_81 81
 #define OP_CLASS_84 84
 #define OP_CLASS_115 115
@@ -76,9 +86,111 @@ typedef struct {
 #define OP_CLASS_135 135
 #define OP_CLASS_136 136
 #define OP_CLASS_137 137
+
+#define IS_20M_2G(__opclass) \
+	((__opclass) == 81 || (__opclass) == 82)
+
+#define IS_20M_5G(__opclass) \
+	((__opclass) == 115 || (__opclass) == 118 || (__opclass) == 121 \
+	|| (__opclass) == 124 || (__opclass) == 125)
+
+#define IS_20M_6G(__opclass) \
+	((__opclass) == 131 || (__opclass) == 136)
+
+#define IS_20M(__opclass) \
+	(IS_20M_2G(__opclass) || IS_20M_5G(__opclass) || IS_20M_6G(__opclass))
+
+
+#define IS_40M_2G_LOWER(__opclass) ((__opclass) == 83)
+
+#define IS_40M_2G_UPPER(__opclass) ((__opclass) == 84)
+
+#define IS_40M_5G_LOWER(__opclass) \
+	((__opclass) == 116 || (__opclass) == 119 || (__opclass) == 122 || (__opclass) == 126)
+
+#define IS_40M_5G_UPPER(__opclass) \
+	((__opclass) == 117 || (__opclass) == 120 || (__opclass) == 123 || (__opclass) == 127)
+
+#define IS_40M_6G(__opclass) ((__opclass) == 132)
+
 #define IS_40M(__opclass) \
-	((__opclass == 116) || (__opclass == 119) || (__opclass == 122) || (__opclass == 126) \
-	|| (__opclass == 117) || (__opclass == 120) || (__opclass == 123) || (__opclass == 127))
+	(IS_40M_2G_LOWER(__opclass) || IS_40M_2G_UPPER(__opclass) \
+	|| IS_40M_5G_LOWER(__opclass) || IS_40M_5G_UPPER(__opclass) \
+	|| IS_40M_6G(__opclass))
+
+#define IS_80M_5G(__opclass) \
+	((__opclass) == 128)
+
+#define IS_8080_5G(__opclass) \
+	((__opclass) == 130)
+
+#define IS_80M_6G(__opclass) \
+	((__opclass) == 133)
+
+#define IS_8080_6G(__opclass) \
+	((__opclass) == 135)
+
+#define IS_80M(__opclass) \
+	(IS_80M_5G(__opclass) || IS_80M_6G(__opclass))
+
+#define IS_8080(__opclass) \
+	(IS_8080_5G(__opclass) || IS_8080_6G(__opclass))
+
+#define IS_160M_5G(__opclass) ((__opclass) == 129)
+
+#define IS_160M_6G(__opclass) ((__opclass) == 134)
+
+#define IS_160M(__opclass) \
+	(IS_160M_5G(__opclass) || IS_160M_6G(__opclass))
+
+#define IS_320M(__opclass) ((__opclass) == 137)
+
+#define IS_2G_OPCLASS(__opclass) \
+	((__opclass) >= 81 && (__opclass) <= 84)
+
+#define IS_5G_OPCLASS(__opclass) \
+	((__opclass) >= 115 && (__opclass) <= 130)
+
+#ifdef DOT11_EHT_BE
+#define IS_6G_OPCLASS(__opclass) \
+	((__opclass) >= 131 && (__opclass) <= 137)
+#else
+#define IS_6G_OPCLASS(__opclass) \
+	((__opclass) >= 131 && (__opclass) <= 136)
+#endif
+
+
+static const UCHAR center_channels_40m_5ghz[] = {
+	38, 46, 54, 62,
+	102, 110, 118, 126, 134, 142,
+	151, 159, 167, 175
+};
+
+static const UCHAR center_channels_80m_5ghz[] = {
+	42, 58, 106, 122, 138, 155, 171
+};
+
+static const UCHAR center_channels_160m_5ghz[] = {
+	50, 114, 163
+};
+
+static const UCHAR center_channels_40m_6ghz[] = {
+	38, 46, 54, 62,
+	102, 110, 118, 126, 134, 142,
+	151, 159, 167, 175
+};
+
+static const UCHAR center_channels_80m_6ghz[] = {
+	7, 23, 39, 55, 71, 87, 103, 119,
+	135, 151, 167, 183, 199, 215
+};
+
+static const UCHAR center_channels_160m_6ghz[] = {
+	15, 47, 79, 111, 143, 175, 207
+};
+
+
+
 #ifdef MAP_R2
 #define TX_MAX_STREAM 4
 #define RX_MAX_STREAM 4
@@ -140,6 +252,62 @@ static const UCHAR wfa_ht_ch_ext_6G[] = {
 	225, EXTCHA_ABOVE, 229, EXTCHA_BELOW,
 	0, 0
 };
+
+/*
+	Table E-4 Global Operating classes( Only List 2.4G,5G,6G part)
+*/
+struct REG_CLASS_GLOBAL reg_class_global[] = {
+	{0, 0, 0, {0}, {0}, 0},			/* Invlid entry */
+	{81,  FREQ_2G407, BW_25,	{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+								12, 13, 0}, {0},									COMMON},
+	{82,  FREQ_2G414, BW_25,	{14, 0}, {0},										LICENSEEXEMPTBEHAVIOR },
+	{83,  FREQ_2G407, BW_40,	{1, 2, 3, 4, 5, 6, 7, 8, 9, 0}, {0},				PRIMARYCHANNELLOWERBEHAVIOR},
+	{84,  FREQ_2G407, BW_40,	{5, 6, 7, 8, 9, 10, 11, 12, 13, 0}, {0},			PRIMARYCHANNELUPPERBEHAVIOR},
+
+	{115, FREQ_5G00, BW_20,		{36, 40, 44, 48, 0}, {0},							USEEIRPFORVHTTXPOWENV},
+	{116, FREQ_5G00, BW_40,		{36, 44, 0}, {0},									PRIMARYCHANNELLOWERBEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{117, FREQ_5G00, BW_40,		{40, 48, 0}, {0},									PRIMARYCHANNELUPPERBEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{118, FREQ_5G00, BW_20,		{52, 56, 60, 64, 0}, {0},							DFS_50_100_BEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{119, FREQ_5G00, BW_40,		{52, 60, 0}, {0},									PRIMARYCHANNELLOWERBEHAVIOR | DFS_50_100_BEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{120, FREQ_5G00, BW_40,		{56, 64, 0}, {0},									PRIMARYCHANNELUPPERBEHAVIOR | DFS_50_100_BEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{121, FREQ_5G00, BW_20,		{100, 104, 108, 112, 116, 120, 124, 128,
+								132, 136, 140, 144, 0}, {0},						DFS_50_100_BEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{122, FREQ_5G00, BW_40,		{100, 108, 116, 124, 132, 140, 0}, {0},				PRIMARYCHANNELLOWERBEHAVIOR | DFS_50_100_BEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{123, FREQ_5G00, BW_40,		{104, 112, 120, 128, 136, 144, 0}, {0},				PRIMARYCHANNELUPPERBEHAVIOR | DFS_50_100_BEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{124, FREQ_5G00, BW_20,		{149, 153, 157, 161, 0}, {0},						NOMADICBEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{125, FREQ_5G00, BW_20,		{149, 153, 157, 161, 165, 169, 173, 177, 0}, {0},	LICENSEEXEMPTBEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{126, FREQ_5G00, BW_40,		{149, 157, 165, 173, 0}, {0},						PRIMARYCHANNELLOWERBEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{127, FREQ_5G00, BW_40,		{153, 161, 169, 177, 0}, {0},						PRIMARYCHANNELUPPERBEHAVIOR | USEEIRPFORVHTTXPOWENV},
+	{128, FREQ_5G00, BW_80,		{0}, {42, 58, 106, 122, 138, 155, 171, 0},			USEEIRPFORVHTTXPOWENV},
+	{129, FREQ_5G00, BW_160,	{0}, {50, 114, 163, 0},								USEEIRPFORVHTTXPOWENV},
+	{130, FREQ_5G00, BW_80,		{0}, {42, 58, 106, 122, 138, 155, 171, 0},			PLUS_80 | USEEIRPFORVHTTXPOWENV},
+
+	/* For 6G, the 20M op_class are 131 and 136. In table E4, the channels are in
+	 * the "channel_set" rather than the "cent_ch_set". However, to simplify the
+	 * code(since 20MHz channels are inherently their own center channels, the
+	 * channels are placed in the "cent_ch_set". if reg > 127 and reg <= 137, use
+	 * "cent_ch_set", else use channel_set.
+	 */
+	{131, FREQ_5G95, BW_20,		{0}, {1, 5, 9, 13, 17, 21, 25, 29, 33, 37,
+									  41, 45, 49, 53, 57, 61, 65, 69, 73, 77,
+									  81, 85, 89, 93, 97, 101, 105, 109, 113, 117,
+									  121, 125, 129, 133, 137, 141, 145, 149, 153, 157,
+									  161, 165, 169, 173, 177, 181, 185, 189, 193, 197,
+									  201, 205, 209, 213, 217, 221, 225, 229, 233, 0},							COMMON},
+	{132, FREQ_5G95, BW_40,		{0}, {3, 11, 19, 27, 35, 43, 51, 59, 67, 75,
+									  83, 91, 99, 107, 115, 123, 131, 139, 147, 155,
+									  163, 171, 179, 187, 195, 203, 211, 219, 227, 0},							COMMON},
+	{133, FREQ_5G95, BW_80,		{0}, {7, 23, 39, 55, 71, 87, 103, 119, 135, 151,
+									  167, 183, 199, 215, 0},													COMMON},
+	{134, FREQ_5G95, BW_160,	{0}, {15, 47, 79, 111, 143, 175, 207, 0},										COMMON},
+	{135, FREQ_5G95, BW_80,		{0}, {7, 23, 39, 55, 71, 87, 103, 119, 135, 151, 167, 183, 199, 215, 0},		PLUS_80},
+	{136, FREQ_5G925, BW_20,	{0}, {2},																		COMMON},
+#ifdef DOT11_EHT_BE
+	{137, FREQ_5G95, BW_320,	{0}, {31, 63, 95, 127, 159, 191, 0},											COMMON},
+#endif
+	{0, 0, 0, {0}, {0}, 0},			/* End */
+};
+
 /*
 	Table E-1?Operating classes in the United States  (11N)
 */
@@ -226,6 +394,10 @@ REG_CLASS reg_class_ce_support_ch144[] = {
 	{15,   0, FREQ_5G00,   BW_20, {172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 0},					ITS_NONMOBILE_OPERATIONS | ITS_MOBILE_OPERATIONS},
 	{16,   0, FREQ_5G00,   BW_20, {100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 0},						ITS_NONMOBILE_OPERATIONS | ITS_MOBILE_OPERATIONS},
 	{17, 125, FREQ_5G00,   BW_20, {149, 153, 157, 161, 165, 169, 0},												COMMON},
+	{25, 126, FREQ_5G00,   BW_40, {149, 157, 165, 173, 0},																	PRIMARYCHANNELLOWERBEHAVIOR},
+	{26, 126, FREQ_5G00,   BW_40, {149, 157, 165, 173, 0},																LICENSEEXEMPTBEHAVIOR | PRIMARYCHANNELLOWERBEHAVIOR},
+	{30, 127, FREQ_5G00,   BW_40, {153, 161, 169, 177, 0},																NOMADICBEHAVIOR | PRIMARYCHANNELUPPERBEHAVIOR},
+	{31, 127, FREQ_5G00,   BW_40, {153, 161, 169, 177, 0},																LICENSEEXEMPTBEHAVIOR | PRIMARYCHANNELUPPERBEHAVIOR},
 	{0, 0, 0, 0, {0}, 0}			/* end */
 };
 
@@ -365,6 +537,10 @@ REG_CLASS_VHT reg_class_vht_ce_support_ch144[] = {
 	{15,   0, FREQ_5G00,   BW_20, {172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 0}, {0},					ITS_NONMOBILE_OPERATIONS | ITS_MOBILE_OPERATIONS},
 	{16,   0, FREQ_5G00,   BW_20, {100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 0}, {0},						ITS_NONMOBILE_OPERATIONS | ITS_MOBILE_OPERATIONS},
 	{17, 125, FREQ_5G00,   BW_20, {149, 153, 157, 161, 165, 169, 0}, {0},												COMMON},
+	{25, 126, FREQ_5G00,   BW_40, {149, 157, 165, 173, 0}, {0},																	PRIMARYCHANNELLOWERBEHAVIOR},
+	{26, 126, FREQ_5G00,   BW_40, {149, 157, 165, 173, 0}, {0},																LICENSEEXEMPTBEHAVIOR | PRIMARYCHANNELLOWERBEHAVIOR},
+	{30, 127, FREQ_5G00,   BW_40, {153, 161, 169, 177, 0}, {0},																NOMADICBEHAVIOR | PRIMARYCHANNELUPPERBEHAVIOR},
+	{31, 127, FREQ_5G00,   BW_40, {153, 161, 169, 177, 0}, {0},															LICENSEEXEMPTBEHAVIOR | PRIMARYCHANNELUPPERBEHAVIOR},
 	{128, 128, FREQ_5G00,   BW_80, {0}, {42, 58, 106, 122, 138, 155, 0},												USEEIRPFORVHTTXPOWENV},
 	{129, 129, FREQ_5G00,   BW_160, {0}, {50, 114, 0},																	USEEIRPFORVHTTXPOWENV},
 	{130, 130, FREQ_5G00,   BW_80, {0}, {42, 58, 106, 122, 0},															PLUS_80 | USEEIRPFORVHTTXPOWENV},
@@ -549,6 +725,10 @@ REG_CLASS_HE_EHT reg_class_he_ce_support_ch144[] = {
 	{15,   0, FREQ_5G00,   BW_20, {172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183, 0}, {0},					ITS_NONMOBILE_OPERATIONS | ITS_MOBILE_OPERATIONS},
 	{16,   0, FREQ_5G00,   BW_20, {100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 0}, {0},						ITS_NONMOBILE_OPERATIONS | ITS_MOBILE_OPERATIONS},
 	{17, 125, FREQ_5G00,   BW_20, {149, 153, 157, 161, 165, 169, 0}, {0},												COMMON},
+	{25, 126, FREQ_5G00,   BW_40, {149, 157, 165, 173, 0}, {0},																	PRIMARYCHANNELLOWERBEHAVIOR},
+	{26, 126, FREQ_5G00,   BW_40, {149, 157, 165, 173, 0}, {0},																LICENSEEXEMPTBEHAVIOR | PRIMARYCHANNELLOWERBEHAVIOR},
+	{30, 127, FREQ_5G00,   BW_40, {153, 161, 169, 177, 0}, {0},																NOMADICBEHAVIOR | PRIMARYCHANNELUPPERBEHAVIOR},
+	{31, 127, FREQ_5G00,   BW_40, {153, 161, 169, 177, 0}, {0},															LICENSEEXEMPTBEHAVIOR | PRIMARYCHANNELUPPERBEHAVIOR},
 	{128, 128, FREQ_5G00,   BW_80, {0}, {42, 58, 106, 122, 138, 155, 0},															USEEIRPFORVHTTXPOWENV},
 	{129, 129, FREQ_5G00,   BW_160, {0}, {50, 114, 0},																	USEEIRPFORVHTTXPOWENV},
 	{130, 130, FREQ_5G00,   BW_80, {0}, {42, 58, 106, 122, 0},															PLUS_80 | USEEIRPFORVHTTXPOWENV},
@@ -992,44 +1172,313 @@ int get_cac_mode (IN PRTMP_ADAPTER pAd, IN PDFS_PARAM pDfsParam, struct wifi_dev
 	return DISABLE_CAC;
 }
 
-static UCHAR ChannelPreferredSanity(
-	IN PRTMP_ADAPTER pAd,
-	struct wifi_dev *wdev,
-	IN UCHAR channel,
-	IN UCHAR op_class);
-
-
-BOOLEAN wapp_CACAbandCheck_central_channel(IN PRTMP_ADAPTER pAd,
-					   UINT16 opclass,
-					   UINT16 center_freq, struct wifi_dev *wdev)
+static bool get_global_opclass_channel_range(
+	UINT16 opclass,
+	UINT16 ch,
+	UINT16 *min_ch,
+	UINT16 *max_ch,
+	UINT16 *ch_cnt,
+	UINT16 *bw)
 {
-	UCHAR chValid = 0;
-	PCH_DESC pChDesc = NULL;
+	bool is_center_ch = FALSE;
 
-	pChDesc = Country_Region_ChDesc_5GHZ[pAd->CommonCfg.CountryRegionForABand].pChDesc;
-
-	if (!(center_freq != 0 && ChannelPreferredSanity(pAd, wdev, center_freq, opclass) == 1)) {
-		return FALSE;
+	if (IS_6G_OPCLASS(opclass)) {
+		if (IS_320M(opclass)) {
+			*ch_cnt = 16;
+			*bw = BW_320;
+			is_center_ch = TRUE;
+		} else if (IS_160M_6G(opclass)) {
+			*ch_cnt = 8;
+			*bw = BW_160;
+			is_center_ch = TRUE;
+		} else if (IS_80M_6G(opclass) || IS_8080_6G(opclass)) {
+			*ch_cnt = 4;
+			*bw = BW_80;
+			is_center_ch = TRUE;
+		} else if (IS_40M_6G(opclass)) {
+			*ch_cnt = 2;
+			*bw = BW_40;
+			is_center_ch = TRUE;
+		} else if (IS_20M_6G(opclass)) {
+			*ch_cnt = 1;
+			*min_ch = *max_ch = ch;
+		}
+	} else if (IS_5G_OPCLASS(opclass)) {
+		if (IS_160M_5G(opclass)) {
+			*ch_cnt = 8;
+			*bw = BW_160;
+			is_center_ch = TRUE;
+		} else if (IS_80M_5G(opclass) || IS_8080_5G(opclass)) {
+			*ch_cnt = 4;
+			*bw = BW_80;
+			is_center_ch = TRUE;
+		} else if (IS_40M_5G_LOWER(opclass)) {
+			*ch_cnt = 2;
+			*min_ch = ch;
+			*max_ch = ch + 4;
+			*bw = BW_40;
+		} else if (IS_40M_5G_UPPER(opclass)) {
+			*ch_cnt = 2;
+			*min_ch = ch - 4;
+			*max_ch = ch;
+			*bw = BW_40;
+		} else if (IS_20M_5G(opclass)) {
+			*ch_cnt = 1;
+			*min_ch = *max_ch = ch;
+			*bw = BW_20;
+		}
+	} else if (IS_2G_OPCLASS(opclass)) {
+		if (IS_40M_2G_LOWER(opclass)) {
+			*ch_cnt = 5;
+			*min_ch = ch;
+			*max_ch = ch + 4;
+			*bw = BW_40;
+		} else if (IS_40M_2G_UPPER(opclass)) {
+			*ch_cnt = 5;
+			*min_ch = ch - 4;
+			*max_ch = ch;
+			*bw = BW_40;
+		} else if (IS_20M_2G(opclass)) {
+			*ch_cnt = 1;
+			*min_ch = *max_ch = ch;
+			*bw = BW_20;
+		}
 	}
 
-	while (pChDesc->FirstChannel) {
-		if ((center_freq >= pChDesc->FirstChannel) &&
-		    (center_freq < (pChDesc->FirstChannel + (4 * pChDesc->NumOfCh))) &&
-		    pChDesc->NumOfCh >= 4) {
-			if (opclass == OP_CLASS_129 && pChDesc->NumOfCh < 8) {
-				pChDesc++;
-				continue;
+	if (*ch_cnt == 0)
+		return FALSE;
+
+	if (is_center_ch) {
+		*min_ch = ch - (*ch_cnt / 2) * 4 + 2;
+		*max_ch = ch + (*ch_cnt / 2) * 4 - 2;
+	}
+
+	return TRUE;
+}
+
+struct REG_CLASS_GLOBAL *get_global_reg_class(
+	UINT16 opclass,
+	UINT16 ch)
+{
+	struct REG_CLASS_GLOBAL *reg_class = NULL;
+	int i = 0, class_idx = 0;
+	bool is_ch_in_opclass = FALSE;
+
+	do {
+		if (reg_class_global[class_idx].global_class == opclass) {
+			reg_class = &reg_class_global[class_idx];
+			i = 0;
+			while (reg_class->channel_set[i] != 0) {
+				if (ch == reg_class->channel_set[i])  {
+					is_ch_in_opclass = TRUE;
+					break;
+				}
+				i++;
 			}
-			chValid = 1;
+			i = 0;
+			while (reg_class->center_ch_set[i] != 0) {
+				if (ch == reg_class->center_ch_set[i])  {
+					is_ch_in_opclass = TRUE;
+					break;
+				}
+				i++;
+			}
 			break;
 		}
-		pChDesc++;
-	}
 
-	if (chValid)
+		class_idx++;
+	} while (reg_class_global[class_idx].global_class != 0);
+
+	if (reg_class == NULL || !is_ch_in_opclass)
+		return NULL;
+
+	return reg_class;
+}
+
+bool is_global_opclass_for_wdev(
+	struct wifi_dev *wdev,
+	UINT16 opclass)
+{
+	if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_24G &&
+		IS_2G_OPCLASS(opclass))
+		return TRUE;
+
+	if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G &&
+		IS_5G_OPCLASS(opclass))
+		return TRUE;
+
+	if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_6G &&
+		IS_6G_OPCLASS(opclass))
 		return TRUE;
 
 	return FALSE;
+}
+
+bool check_global_opclass_channel_available(
+	IN PRTMP_ADAPTER pAd,
+	struct wifi_dev *wdev,
+	UINT16 opclass,
+	UINT16 ch)
+{
+	CHANNEL_CTRL *pChCtrl = NULL;
+	struct REG_CLASS_GLOBAL *reg_class = NULL;
+	UINT16 ch_cnt = 0;
+	UINT16 min_ch = 0, max_ch = 0;
+	UINT16 bw = 0;
+	int i = 0;
+	UINT8 match_cnt = 0;
+	UINT32 exp_flag = 0;
+	bool chk_flag = TRUE;
+	UCHAR match_ch_list[20] = {0};
+#ifdef CONFIG_MAP_SUPPORT
+	UINT16 current_opr_bw = 0, opclass_bw = 0;
+#endif
+
+	if (ch == 0)
+		return FALSE;
+
+	if (pAd->hdev_ctrl == NULL)
+		return FALSE;
+
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	if (pChCtrl == NULL)
+		return FALSE;
+
+	if (!is_global_opclass_for_wdev(wdev, opclass)) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+			"op_class=%d is not match current band\n", opclass);
+		return FALSE;
+	}
+
+	reg_class = get_global_reg_class(opclass, ch);
+	if (reg_class == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+			"get_global_reg_class Failed op_class=%d ch=%d\n", opclass, ch);
+		return FALSE;
+	}
+
+	/* The check currently is not depend on global_reg_class table. */
+	if (!get_global_opclass_channel_range(opclass, ch, &min_ch, &max_ch, &ch_cnt, &bw)) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+			"get_global_opclass_channel_range Failed op_class=%d ch=%d\n", opclass, ch);
+		return FALSE;
+	}
+
+#ifdef CONFIG_MAP_SUPPORT
+	current_opr_bw = wlan_config_get_eht_bw(wdev);
+	opclass_bw = bw;
+#ifdef DOT11_EHT_BE
+	if (opclass_bw == BW_320)
+		opclass_bw = EHT_BW_320;
+#endif
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+		"check bw op_class=%d ch=%d bw=%d %d\n", opclass, ch, opclass_bw, current_opr_bw);
+	if (IS_MAP_TURNKEY_ENABLE(pAd) && opclass_bw > current_opr_bw)
+		return FALSE;
+#endif
+	switch (bw) {
+	case BW_40:
+		exp_flag = CHANNEL_40M_CAP;
+		break;
+	case BW_80:
+		exp_flag = CHANNEL_80M_CAP;
+		break;
+	case BW_160:
+		exp_flag = CHANNEL_160M_CAP;
+		break;
+	case BW_320:
+		exp_flag = CHANNEL_320M_CAP;
+		break;
+	default:
+		chk_flag = FALSE;
+		break;
+	}
+
+	for (i = 0; i < pChCtrl->ChListNum; i++) {
+		if (!(pChCtrl->ChList[i].Channel >= min_ch &&
+			pChCtrl->ChList[i].Channel <= max_ch))
+			continue;
+
+		if (chk_flag) {
+			/* FLAGS BW cap is already concern enable/capability/NOP/ch_prio */
+			if (!(pChCtrl->ChList[i].Flags | exp_flag))
+				continue;
+
+			match_ch_list[match_cnt] = pChCtrl->ChList[i].Channel;
+			match_cnt += 1;
+
+		} else {
+			match_ch_list[match_cnt] = pChCtrl->ChList[i].Channel;
+			match_cnt += 1;
+			break;
+		}
+	}
+	match_ch_list[match_cnt] = 0;
+
+	if (match_cnt == ch_cnt)
+		return TRUE;
+
+	return FALSE;
+}
+
+UCHAR get_global_opclass_channel_priority(
+	IN PRTMP_ADAPTER pAd,
+	struct wifi_dev *wdev,
+	UINT16 opclass,
+	UINT16 ch)
+{
+	CHANNEL_CTRL *pChCtrl = NULL;
+	struct REG_CLASS_GLOBAL *reg_class = NULL;
+	UINT16 ch_cnt = 0;
+	UINT16 min_ch = 0, max_ch = 0;
+	UINT16 bw = 0;
+	int i = 0;
+	UCHAR max_prio = 0, ch_prio = 0;
+
+	if (ch == 0)
+		return 0;
+
+	if (pAd->hdev_ctrl == NULL)
+		return 0;
+
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	if (pChCtrl == NULL)
+		return 0;
+
+	if (!is_global_opclass_for_wdev(wdev, opclass)) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+			"op_class=%d is not match current band\n", opclass);
+		return FALSE;
+	}
+
+	reg_class = get_global_reg_class(opclass, ch);
+	if (reg_class == NULL)
+		return FALSE;
+
+	if (!get_global_opclass_channel_range(opclass, ch, &min_ch, &max_ch, &ch_cnt, &bw))
+		return 0;
+
+	for (i = 0; i < pChCtrl->ChListNum; i++) {
+		if (!(pChCtrl->ChList[i].Channel >= min_ch &&
+			pChCtrl->ChList[i].Channel <= max_ch))
+			continue;
+
+		ch_prio = pChCtrl->ChList[i].Priority;
+		if (ch_prio == 0xFF)
+			max_prio = 0x0E;
+		else if (ch_prio > 0 && ch_prio < 15 &&
+				 (max_prio < ch_prio || max_prio == 0))
+			max_prio = ch_prio;
+	}
+
+	return max_prio;
+}
+
+BOOLEAN wapp_CACAbandCheck_central_channel(IN PRTMP_ADAPTER pAd,
+					   UINT16 opclass,
+					   UINT16 center_ch, struct wifi_dev *wdev)
+{
+	return check_global_opclass_channel_available(pAd, wdev, opclass, center_ch);
 
 }
 
@@ -1115,6 +1564,8 @@ void wapp_get_cac_cap(IN PRTMP_ADAPTER pAd,
 									if (pChCtrl->ChList[m].Channel ==
 										reg_class[i].center_freq[j] - 2) {
 										cac_cap->opcap[l].non_occupancy_remain[k] =
+											(pChCtrl->ChList[m].NonOccupancy == 0) ?
+											pChCtrl->ChList[m].NOPSaveForClear :
 											pChCtrl->ChList[m].NonOccupancy;
 										break;
 									}
@@ -1122,6 +1573,8 @@ void wapp_get_cac_cap(IN PRTMP_ADAPTER pAd,
 									if (pChCtrl->ChList[m].Channel ==
 										reg_class[i].channel_set[j]) {
 										cac_cap->opcap[l].non_occupancy_remain[k] =
+											(pChCtrl->ChList[m].NonOccupancy == 0) ?
+											pChCtrl->ChList[m].NOPSaveForClear :
 											pChCtrl->ChList[m].NonOccupancy;
 										break;
 									}
@@ -1217,14 +1670,18 @@ void wapp_get_cac_cap(IN PRTMP_ADAPTER pAd,
 							if (pChCtrl->ChList[m].Channel ==
 								reg_class[i].center_freq[j] - 2) {
 								cac_cap->opcap[l].non_occupancy_remain[k] =
-								pChCtrl->ChList[m].NonOccupancy;
+									(pChCtrl->ChList[m].NonOccupancy == 0) ?
+									pChCtrl->ChList[m].NOPSaveForClear :
+									pChCtrl->ChList[m].NonOccupancy;
 								break;
 							}
 						} else {
 							if (pChCtrl->ChList[m].Channel ==
 								reg_class[i].channel_set[j]) {
 								cac_cap->opcap[l].non_occupancy_remain[k] =
-								pChCtrl->ChList[m].NonOccupancy;
+									(pChCtrl->ChList[m].NonOccupancy == 0) ?
+									pChCtrl->ChList[m].NOPSaveForClear :
+									pChCtrl->ChList[m].NonOccupancy;
 								break;
 							}
 						}
@@ -1289,7 +1746,9 @@ void wapp_get_cac_cap(IN PRTMP_ADAPTER pAd,
 							if (pChCtrl->ChList[m].Channel ==
 								reg_class[i].channel_set[j]) {
 								cac_cap->opcap[l].non_occupancy_remain[k] =
-								pChCtrl->ChList[m].NonOccupancy;
+									(pChCtrl->ChList[m].NonOccupancy == 0) ?
+									pChCtrl->ChList[m].NOPSaveForClear :
+									pChCtrl->ChList[m].NonOccupancy;
 								break;
 							}
 						}
@@ -1526,6 +1985,89 @@ UCHAR get_regulatory_class(RTMP_ADAPTER *pAd, UCHAR Channel, USHORT PhyMode, str
 	/* ASSERT(regclass); */
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG, "regulatory class is %d\n", regclass);
 	return regclass;
+}
+
+BOOLEAN get_ch_by_global_class(
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	UCHAR op_class,
+	UCHAR *channel)
+{
+	int i = 1; /* skip Invlid entry */
+	PVOID reg_class_table = NULL;
+	USHORT phy_mode = wdev->PhyMode;
+
+	if (!channel) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "invliad data input.\n");
+		return FALSE;
+	}
+
+	reg_class_table = get_reg_table_by_country(pAd->CommonCfg.CountryCode, phy_mode);
+	if (!reg_class_table) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE, "no op class table\n");
+		return FALSE;
+	}
+
+#ifdef DOT11_EHT_BE
+	if (WMODE_CAP_BE(phy_mode)) {
+		PREG_CLASS_HE_EHT reg_class_eht = (PREG_CLASS_HE_EHT)reg_class_table;
+
+		do {
+			if (reg_class_eht[i].global_class == op_class) {
+				if (op_class > 127 && op_class < 138)
+					*channel = reg_class_eht[i].center_freq[0];
+				else
+					*channel = reg_class_eht[i].channel_set[0];
+				return TRUE;
+			}
+			i++;
+		} while (reg_class_eht[i].reg_class != 0);
+		return FALSE;
+	}
+#endif /* DOT11_EHT_BE */
+#ifdef DOT11_HE_AX
+	if (WMODE_CAP_AX(phy_mode)) {
+		PREG_CLASS_HE_EHT reg_class_he = (PREG_CLASS_HE_EHT)reg_class_table;
+
+		do {
+			if (reg_class_he[i].global_class == op_class) {
+				if (op_class > 127 && op_class < 138)
+					*channel = reg_class_he[i].center_freq[0];
+				else
+					*channel = reg_class_he[i].channel_set[0];
+				return TRUE;
+			}
+			i++;
+		} while (reg_class_he[i].reg_class != 0);
+		return FALSE;
+	}
+#endif /* DOT11_HE_AX */
+#ifdef DOT11_VHT_AC
+	if (WMODE_CAP_AC(phy_mode)) {
+		PREG_CLASS_VHT reg_class_vht = (PREG_CLASS_VHT)reg_class_table;
+
+		do {
+			if (reg_class_vht[i].global_class == op_class) {
+				*channel = reg_class_vht[i].channel_set[0];
+				return TRUE;
+			}
+			i++;
+		} while (reg_class_vht[i].reg_class != 0);
+		return FALSE;
+	}
+#endif /* DOT11_VHT_AC */
+	{
+		PREG_CLASS reg_class = (PREG_CLASS)reg_class_table;
+
+		do {
+			if (reg_class[i].global_class == op_class) {
+				*channel = reg_class[i].channel_set[0];
+				return TRUE;
+			}
+			i++;
+		} while (reg_class[i].reg_class != 0);
+	}
+	return FALSE;
 }
 
 INT get_operating_class_list(RTMP_ADAPTER *pAd, UCHAR Channel, USHORT PhyMode, struct wifi_dev *wdev, UCHAR *SuppClasslist, INT *Len)
@@ -2001,369 +2543,7 @@ VOID get_reg_class_list_for_6g(
 }
 
 #ifdef CONFIG_MAP_SUPPORT
-static UCHAR ChannelPreferredSanity_160M(
-	IN PRTMP_ADAPTER pAd,
-	struct wifi_dev *wdev,
-	IN UCHAR op_class1,
-	IN UCHAR op_class2,
-	IN UCHAR center_channel)
-{
-	int i, j, match = 0;
-	UCHAR *opChList1 = NULL, *opChList2 = NULL;
-	UCHAR opChListLen1, opChListLen2;
-	CHANNEL_CTRL *pChCtrl = NULL;
-	UCHAR diff = 0;
-
-	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
-
-	if (op_class1) {
-		opChList1 = get_channelset_by_reg_class(pAd, op_class1, wdev->PhyMode);
-		opChListLen1 = get_channel_set_num(opChList1);
-
-		for (i = 0; i < opChListLen1; i++) {
-			diff = ABS(opChList1[i], center_channel);
-			if (diff == 14 || diff == 10 || diff == 6 || diff == 2) {
-				for (j = 0; j < pChCtrl->ChListNum; j++) {
-					if (opChList1[i] == pChCtrl->ChList[j].Channel)
-						match++;
-				}
-			}
-		}
-	}
-
-	if (op_class2) {
-		opChList2 = get_channelset_by_reg_class(pAd, op_class2, wdev->PhyMode);
-		opChListLen2 = get_channel_set_num(opChList2);
-
-		for (i = 0; i < opChListLen2; i++) {
-			diff = ABS(opChList2[i], center_channel);
-			if (diff == 14 || diff == 10 || diff == 6 || diff == 2) {
-				for (j = 0; j < pChCtrl->ChListNum; j++) {
-					if (opChList2[i] == pChCtrl->ChList[j].Channel)
-						match++;
-				}
-			}
-		}
-	}
-
-	if (match == 8)
-		return 1;
-
-	return 0;
-}
-
-static UCHAR ChannelPreferredSanity_80M(
-	IN PRTMP_ADAPTER pAd,
-	struct wifi_dev *wdev,
-	IN UCHAR op_class,
-	IN UCHAR center_channel)
-{
-	int i, j, match = 0;
-	UCHAR *opChList = NULL;
-	UCHAR opChListLen;
-	CHANNEL_CTRL *pChCtrl = NULL;
-	UCHAR diff = 0;
-
-	opChList = get_channelset_by_reg_class(pAd, op_class, wdev->PhyMode);
-	opChListLen = get_channel_set_num(opChList);
-	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
-
-	for (i = 0; i < opChListLen; i++) {
-		diff = ABS(opChList[i], center_channel);
-		if (diff == 6 || diff == 2) {
-			for (j = 0; j < pChCtrl->ChListNum; j++) {
-				if (opChList[i] == pChCtrl->ChList[j].Channel)
-					match++;
-			}
-		}
-	}
-
-	if (match == 4)
-		return 1;
-
-	return 0;
-}
-#ifdef MAP_6E_SUPPORT
-static UCHAR ChannelPreferredSanity6g(
-	IN PRTMP_ADAPTER pAd,
-	struct wifi_dev *wdev,
-	IN UCHAR channel,
-	IN UCHAR op_class)
-{
-	int i, idx, prim_ch;
-	CHANNEL_CTRL *pChCtrl = NULL;
-	const UCHAR *ch_ext = NULL;
-	UCHAR ch_band = wlan_config_get_ch_band(wdev);
-	int ext_cha = wlan_operate_get_ext_cha(wdev);
-
-	if (ext_cha == EXTCHA_ABOVE)
-		prim_ch = channel - 2;
-	else
-		prim_ch = channel + 2;
-
-	if (ch_band == CMD_CH_BAND_6G)
-		ch_ext = wfa_ht_ch_ext_6G;
-
-	if (ch_ext == NULL) {
-		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
-		"get reg_class failed!\n");
-		return FALSE;
-	}
-
-	if (op_class == 132) {
-		idx = 0;
-
-		while (ch_ext[idx] != 0) {
-			if (ch_ext[idx] == prim_ch &&
-				IsValidChannel(pAd, GetExtCh(prim_ch, ch_ext[idx + 1]), wdev)) {
-				break;
-			}
-
-			idx += 2;
-		};
-
-		if (ch_ext[idx] == 0)
-			return 0;
-		else
-			return 1;
-	} else {
-		pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
-		for (i = 0; i < pChCtrl->ChListNum; i++) {
-			if (channel == pChCtrl->ChList[i].Channel)
-				return 1;
-		}
-	}
-
-	return 0;
-}
-#endif
-
-static UCHAR ChannelPreferredSanity(
-	IN PRTMP_ADAPTER pAd,
-	struct wifi_dev *wdev,
-	IN UCHAR channel,
-	IN UCHAR op_class)
-{
-	int i, idx;
-	CHANNEL_CTRL *pChCtrl = NULL;
-	const UCHAR *ch_ext = NULL;
-	UCHAR ch_band = wlan_config_get_ch_band(wdev);
-
-	if (ch_band == CMD_CH_BAND_5G)
-		ch_ext = wfa_ht_ch_ext;
-
-	if (op_class == 128) {
-		if (channel == 42)
-			return ChannelPreferredSanity_80M(pAd, wdev, 115, channel);
-		else if (channel == 58)
-			return ChannelPreferredSanity_80M(pAd, wdev, 118, channel);
-		else if (channel == 106)
-			return ChannelPreferredSanity_80M(pAd, wdev, 121, channel);
-		else if (channel == 122)
-			return ChannelPreferredSanity_80M(pAd, wdev, 121, channel);
-		else if (channel == 138)
-			return ChannelPreferredSanity_80M(pAd, wdev, 121, channel);
-		else if (channel == 155)
-			return ChannelPreferredSanity_80M(pAd, wdev, 125, channel);
-		else if (channel == 171)
-			return ChannelPreferredSanity_80M(pAd, wdev, 125, channel);
-	} else if (op_class == 129) {
-		if (channel == 50)
-			return ChannelPreferredSanity_160M(pAd, wdev, 115, 118, channel);
-		else if (channel == 114)
-			return ChannelPreferredSanity_160M(pAd, wdev, 121, 0, channel);
-		else if (channel == 163)
-			return ChannelPreferredSanity_160M(pAd, wdev, 125, 0, channel);
-	} else if (IS_40M(op_class) && ch_band == CMD_CH_BAND_5G) {
-		idx = 0;
-
-		while (ch_ext[idx] != 0) {
-			if (ch_ext[idx] == channel &&
-				IsValidChannel(pAd, GetExtCh(channel, ch_ext[idx + 1]), wdev)) {
-				break;
-			}
-
-			idx += 2;
-		};
-
-		if (ch_ext[idx] == 0)
-			return 0;
-		else
-			return 1;
-	} else {
-		pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
-		for (i = 0; i < pChCtrl->ChListNum; i++) {
-			if (channel == pChCtrl->ChList[i].Channel)
-				return 1;
-		}
-	}
-
-	return 0;
-}
-
-#ifdef MAP_6E_SUPPORT
-UCHAR map_set_op_class_info_6g(
-	PRTMP_ADAPTER pAd,
-	struct wifi_dev *wdev,
-	wdev_op_class_info_ext *op_class)
-{
-	UCHAR i = 0, j = 0, k = 0, op_index = 0, seen = 0;
-	UCHAR chnNum = 0;
-	UCHAR vht_bw;
-	UCHAR ht_bw;
-	UCHAR eht_bw;
-	USHORT PhyMode = wdev->PhyMode;
-	PREG_CLASS reg_class = NULL;
-	PREG_CLASS_VHT reg_class_vht = NULL;
-#if defined(DOT11_HE_AX) || defined(DOT11_EHT_BE)
-	PREG_CLASS_HE_EHT reg_class_he = NULL;
-	PCH_DESC pChDesc;
-	UCHAR chValid;
-	UCHAR center_freq;
-#endif /* DOT11_HE_AX */
-
-#if defined(DOT11_HE_AX) || defined(DOT11_EHT_BE)
-	if (WMODE_CAP_AX(PhyMode) || WMODE_CAP_BE(PhyMode))
-		reg_class_he = (PREG_CLASS_HE_EHT)get_reg_table_by_country(pAd->CommonCfg.CountryCode, PhyMode);
-	else
-#endif /* DOT11_HE_AX */
-		if (WMODE_CAP_AC(PhyMode))
-			reg_class_vht = (PREG_CLASS_VHT)get_reg_table_by_country(pAd->CommonCfg.CountryCode, PhyMode);
-		else if (WMODE_CAP_2G(PhyMode) || WMODE_CAP_5G(PhyMode))
-			reg_class = (PREG_CLASS)get_reg_table_by_country(pAd->CommonCfg.CountryCode, PhyMode);
-		else
-			return 0;
-
-	vht_bw = wlan_config_get_vht_bw(wdev);
-	ht_bw = wlan_config_get_ht_bw(wdev);
-	eht_bw = wlan_config_get_eht_bw(wdev);
-	for (i = 1;; i++) {
-		chnNum = 0;
-		seen = 0;
-#ifdef DOT11_HE_AX
-		if (!(WMODE_CAP_AX(PhyMode)))
-			break;
-
-		if (reg_class_he[i].reg_class == 0) {
-			/*End of Op Class Table Reached*/
-			break;
-		}
-		for (k = 0; k < op_index; k++) {
-			if (reg_class_he[i].global_class == op_class->opClassInfoExt[k].op_class) {
-				/*This is a duplicate entry in opclass list*/
-				seen = 1;
-				break;
-			}
-		}
-		if (seen)
-			continue;
-		if (eht_bw != EHT_BW_320 && reg_class_he[i].global_class == 137)
-			continue;
-
-		if (eht_bw < EHT_BW_160 && reg_class_he[i].global_class == 134)
-			continue;
-
-		if (eht_bw < EHT_BW_80 && reg_class_he[i].global_class == 133)
-			continue;
-
-		if (eht_bw < EHT_BW_2040 && reg_class_he[i].global_class == 132)
-			continue;
-		if (vht_bw != VHT_BW_160 && reg_class_he[i].global_class == 134)
-			continue;
-
-		if (vht_bw < VHT_BW_80 && reg_class_he[i].global_class == 133)
-			continue;
-
-		if (vht_bw != VHT_BW_8080 && reg_class_he[i].global_class == 135)
-			continue;
-
-		if (ht_bw != HT_BW_40 && reg_class_he[i].global_class == 132)
-			continue;
-
-		if ((reg_class_he[i].global_class >= 131 &&
-			reg_class_he[i].global_class <= 135)
-			|| reg_class_he[i].global_class == 137
-			){
-			op_class->opClassInfoExt[op_index].op_class = reg_class_he[i].global_class;
-			for (j = 0; j <= MAX_NUM_OF_CHANNELS; j++) {
-				if ((op_class->opClassInfoExt[op_index].op_class == 131 ||
-							op_class->opClassInfoExt[op_index].op_class == 132) && reg_class_he[i].center_freq[j] != 0) {
-					if (ChannelPreferredSanity6g(pAd, wdev, reg_class_he[i].center_freq[j],
-								reg_class_he[i].global_class)) {
-						op_class->opClassInfoExt[op_index].ch_list[chnNum] =
-							reg_class_he[i].center_freq[j];
 #ifdef MAP_VENDOR_SUPPORT
-						op_class->opClassInfoExt[op_index].ch_pref[chnNum] = 0xe;
-#endif /* MAP_VENDOR_SUPPORT */
-						chnNum++;
-					}
-				} else {
-					/*80Mhz centre frequencies*/
-					if (reg_class_he[i].center_freq[j] != 0) {
-						chValid = 0;
-						pChDesc = Country_Region_ChDesc_6GHZ[pAd->CommonCfg.CountryRegionForABand].pChDesc;
-						center_freq = reg_class_he[i].center_freq[j];
-						while (pChDesc->FirstChannel) {
-							if ((center_freq >= pChDesc->FirstChannel) &&
-								(center_freq < (pChDesc->FirstChannel + (4*pChDesc->NumOfCh)))) {
-								chValid = 1;
-								break;
-							}
-							pChDesc++;
-						}
-						if (chValid) {
-							op_class->opClassInfoExt[op_index].ch_list[chnNum] =
-								reg_class_he[i].center_freq[j];
-#ifdef MAP_VENDOR_SUPPORT
-						op_class->opClassInfoExt[op_index].ch_pref[chnNum] = 0xe;
-#endif /* MAP_VENDOR_SUPPORT */
-
-							chnNum++;
-						}
-					}
-				}
-			}
-		}
-#endif /* DOT11_HE_AX */
-		if (chnNum) {
-			op_class->opClassInfoExt[op_index].num_of_ch = chnNum;
-			op_index++;
-		}
-	}
-	return op_index;
-}
-
-#ifdef MAP_VENDOR_SUPPORT
-UCHAR get_max_prio_channel_list(IN PRTMP_ADAPTER pAd, UCHAR ch, UCHAR num_of_ch)
-{
-	UCHAR max_prio = 0, ch_prio = 0, i = 0;
-	UCHAR j = num_of_ch;
-	CHANNEL_CTRL *pChCtrl = NULL;
-
-	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
-	while (j) {
-		for (i = 0; i < pChCtrl->ChListNum; i++) {
-			if (pChCtrl->ChList[i].Channel == ch) {
-				ch_prio = pChCtrl->ChList[i].Priority;
-				if (ch_prio == 0xFF) {
-					max_prio = 0x0E;
-					MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-						"%s Priority not specified by USER", __func__);
-				} else if (ch_prio > 0 && ch_prio < 15 && ((max_prio < ch_prio) || (max_prio == 0))) {
-					max_prio = ch_prio;
-					MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-						"%s update max prio:%d", __func__, max_prio);
-				}
-			}
-		}
-
-		j = j - 1;
-		ch += 4;
-	}
-
-	return max_prio;
-}
-
 UCHAR is_40M_bw_disable(IN PRTMP_ADAPTER pAd)
 {
 	CHANNEL_CTRL *pChCtrl = NULL;
@@ -2384,30 +2564,216 @@ UCHAR is_40M_bw_disable(IN PRTMP_ADAPTER pAd)
 }
 #endif /* MAP_VENDOR_SUPPORT */
 
+#ifdef MAP_6E_SUPPORT
 UCHAR map_set_op_class_info(
 	PRTMP_ADAPTER pAd,
 	struct wifi_dev *wdev,
 	wdev_op_class_info_ext *op_class)
 {
-	UCHAR i = 0, j = 0, k = 0, op_index = 0, seen = 0;
-	UCHAR chnNum = 0;
-	UCHAR vht_bw = 0;
-	UCHAR ht_bw = 0;
-	UCHAR eht_bw = 0;
+	UCHAR i = 0, j = 0, k = 0;
+	UCHAR op_index = 0, seen = 0;
+	UCHAR chnNum = 0, maxChNum = 0;
 	USHORT PhyMode = wdev->PhyMode;
 	PREG_CLASS reg_class = NULL;
 	PREG_CLASS_VHT reg_class_vht = NULL;
+	UCHAR chValid;
+	UCHAR chk_ch = 0;
+	UCHAR chk_global_class = 0;
+	UCHAR chk_nonglobal_class = 0;
+	UCHAR vht_bw = 0;
+	UCHAR ht_bw = 0;
+	UCHAR eht_bw = 0;
 #if defined(DOT11_HE_AX) || defined(DOT11_EHT_BE)
 	PREG_CLASS_HE_EHT reg_class_he = NULL;
-	PCH_DESC pChDesc;
-	UCHAR chValid;
-	UCHAR center_freq;
 #ifdef MAP_VENDOR_SUPPORT
 	UCHAR bw_40M_disable = 0;
 	int max_priority = 0;
 #endif /* MAP_VENDOR_SUPPORT */
 #endif /* DOT11_HE_AX */
 
+#if defined(DOT11_HE_AX) || defined(DOT11_EHT_BE)
+	if (WMODE_CAP_AX(PhyMode))
+		reg_class_he = (PREG_CLASS_HE_EHT)get_reg_table_by_country(pAd->CommonCfg.CountryCode, PhyMode);
+	else if (WMODE_CAP_AC(PhyMode))
+#else
+	if (WMODE_CAP_AC(PhyMode))
+#endif /* DOT11_HE_AX */
+		reg_class_vht = (PREG_CLASS_VHT)get_reg_table_by_country(pAd->CommonCfg.CountryCode, PhyMode);
+	else if (WMODE_CAP_2G(PhyMode) || WMODE_CAP_5G(PhyMode))
+		reg_class = (PREG_CLASS)get_reg_table_by_country(pAd->CommonCfg.CountryCode, PhyMode);
+	else
+		return 0;
+
+	vht_bw = wlan_config_get_vht_bw(wdev);
+	ht_bw = wlan_config_get_ht_bw(wdev);
+	eht_bw = wlan_config_get_eht_bw(wdev);
+
+#if defined(DOT11_HE_AX) || defined(DOT11_EHT_BE)
+#ifdef MAP_VENDOR_SUPPORT
+	bw_40M_disable = is_40M_bw_disable(pAd);
+	op_class->is_40M_bw_disable = bw_40M_disable;
+#endif /* MAP_VENDOR_SUPPORT */
+#endif /* DOT11_HE_AX */
+
+	for (i = 1;; i++) {
+		seen = 0;
+#if defined(DOT11_HE_AX) || defined(DOT11_EHT_BE)
+		if (WMODE_CAP_AX(PhyMode)) {
+			chk_global_class = reg_class_he[i].global_class;
+			chk_nonglobal_class = reg_class_he[i].reg_class;
+		} else if (WMODE_CAP_AC(PhyMode)) {
+#else
+		if (WMODE_CAP_AC(PhyMode)) {
+#endif /* DOT11_HE_AX */
+			chk_global_class = reg_class_vht[i].global_class;
+			chk_nonglobal_class = reg_class_vht[i].reg_class;
+		} else if (WMODE_CAP_2G(PhyMode) || WMODE_CAP_5G(PhyMode)) {
+			chk_global_class = reg_class[i].global_class;
+			chk_nonglobal_class = reg_class[i].reg_class;
+		}
+
+		/*End of Op Class Table Reached*/
+		if (chk_nonglobal_class == 0)
+			break;
+
+		if (IS_6G_OPCLASS(chk_global_class))
+			maxChNum = 59;
+		else if (IS_2G_OPCLASS(chk_global_class) ||
+				 IS_5G_OPCLASS(chk_global_class))
+			maxChNum = 13;
+		else
+			continue;
+
+		for (k = 0; k < op_index; k++) {
+			if (chk_global_class == op_class->opClassInfoExt[k].op_class) {
+				/*This is a duplicate entry in opclass list*/
+				seen = 1;
+				break;
+			}
+		}
+
+		if (seen)
+			continue;
+
+		if (WMODE_CAP_BE(PhyMode)) {
+			if (eht_bw != EHT_BW_320 && IS_320M(chk_global_class))
+				continue;
+
+			if (eht_bw != EHT_BW_160 && IS_160M(chk_global_class))
+				continue;
+
+			if (eht_bw < EHT_BW_80 && IS_80M(chk_global_class))
+				continue;
+		} else {
+			if (vht_bw != VHT_BW_160 && IS_160M(chk_global_class))
+				continue;
+
+			if (vht_bw < VHT_BW_80 && IS_80M(chk_global_class))
+				continue;
+		}
+
+		if (vht_bw != VHT_BW_8080 && IS_8080(chk_global_class))
+			continue;
+
+		if (ht_bw != HT_BW_40 && IS_40M(chk_global_class))
+			continue;
+
+#ifdef MAP_VENDOR_SUPPORT
+		if (WMODE_CAP_5G(PhyMode) && bw_40M_disable &&
+			IS_40M(chk_global_class)) {
+			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+				"%s skip for 40 M opclass\n",  __func__);
+			continue;
+		}
+#endif /* MAP_VENDOR_SUPPORT */
+
+		if (!is_global_opclass_for_wdev(wdev, chk_global_class)) {
+			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+				"chk_nonglobal_class=%d chk_global_class=%d is not match current band\n",
+				chk_nonglobal_class, chk_global_class);
+			continue;
+		}
+
+		chnNum = 0;
+		op_class->opClassInfoExt[op_index].op_class = chk_global_class;
+
+		for (j = 0; j <= maxChNum; j++) {
+#ifdef DOT11_HE_AX
+			if (WMODE_CAP_AX(PhyMode)) {
+				if (chk_global_class <= OP_CLASS_127)
+					chk_ch = reg_class_he[i].channel_set[j];
+				else
+					chk_ch = reg_class_he[i].center_freq[j];
+			} else if (WMODE_CAP_AC(PhyMode)) {
+#else
+			if (WMODE_CAP_AC(PhyMode)) {
+#endif /* DOT11_HE_AX */
+				if (chk_global_class <= OP_CLASS_127)
+					chk_ch = reg_class_vht[i].channel_set[j];
+				else
+					chk_ch = reg_class_vht[i].center_freq[j];
+			} else
+				chk_ch = reg_class[i].channel_set[j];
+
+			if (chk_ch == 0)
+				break;
+
+			chValid = (UCHAR)check_global_opclass_channel_available(
+							pAd, wdev, chk_global_class, chk_ch);
+			if (chValid) {
+				op_class->opClassInfoExt[op_index].ch_list[chnNum] = chk_ch;
+#ifdef MAP_VENDOR_SUPPORT
+				max_priority = get_global_opclass_channel_priority(
+								pAd, wdev, chk_global_class, chk_ch);
+				op_class->opClassInfoExt[op_index].ch_pref[chnNum] = max_priority;
+#endif /* MAP_VENDOR_SUPPORT */
+				chnNum++;
+			}
+		}
+		if (chnNum) {
+			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"chk_nonglobal_class=%d chk_global_class=%d chnNum=%d, op_index=%d\n",
+			chk_nonglobal_class, chk_global_class, chnNum, op_index);
+			op_class->opClassInfoExt[op_index].num_of_ch = chnNum;
+			op_index++;
+		}
+	}
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"total_op_class = %d\n", op_index);
+	return op_index;
+}
+
+UCHAR map_set_op_class_info_6g(
+	PRTMP_ADAPTER pAd,
+	struct wifi_dev *wdev,
+	wdev_op_class_info_ext *op_class)
+{
+	return map_set_op_class_info(pAd, wdev, op_class);
+}
+#else
+UCHAR map_set_op_class_info(
+	PRTMP_ADAPTER pAd,
+	struct wifi_dev *wdev,
+	wdev_op_class_info *op_class)
+{
+	UCHAR i = 0, j = 0, k = 0;
+	UCHAR op_index = 0, seen = 0;
+	UCHAR chnNum = 0, maxChNum = 0;
+	USHORT PhyMode = wdev->PhyMode;
+	PREG_CLASS reg_class = NULL;
+	PREG_CLASS_VHT reg_class_vht = NULL;
+#ifdef DFS_CAC_R2
+	UCHAR chValid;
+#endif /* DFS_CAC_R2 */
+	UCHAR chk_ch = 0;
+	UCHAR chk_global_class = 0;
+	UCHAR chk_nonglobal_class = 0;
+	UCHAR vht_bw = 0;
+	UCHAR ht_bw = 0;
+	UCHAR eht_bw = 0;
+#if defined(DOT11_HE_AX) || defined(DOT11_EHT_BE)
+	PREG_CLASS_HE_EHT reg_class_he = NULL;
+#endif /* DOT11_HE_AX */
 
 #if defined(DOT11_HE_AX) || defined(DOT11_EHT_BE)
 	if (WMODE_CAP_AX(PhyMode)) {
@@ -2424,608 +2790,356 @@ UCHAR map_set_op_class_info(
 	vht_bw = wlan_config_get_vht_bw(wdev);
 	ht_bw = wlan_config_get_ht_bw(wdev);
 	eht_bw = wlan_config_get_eht_bw(wdev);
-#ifdef MAP_VENDOR_SUPPORT
-	bw_40M_disable = is_40M_bw_disable(pAd);
-#endif /* MAP_VENDOR_SUPPORT */
 
 	for (i = 1;; i++) {
-		chnNum = 0;
 		seen = 0;
-#ifdef DOT11_HE_AX
-		if (WMODE_CAP_AX(PhyMode)) {
-			if (reg_class_he[i].reg_class == 0) {
-				/*End of Op Class Table Reached*/
-				break;
-			}
-			for (k = 0; k < op_index; k++) {
-				if (reg_class_he[i].global_class == op_class->opClassInfoExt[k].op_class) {
-					/*This is a duplicate entry in opclass list*/
-					seen = 1;
-					break;
-				}
-			}
-			if (seen)
-				continue;
-
-			if (WMODE_CAP_BE(PhyMode)) {
-				if (eht_bw != EHT_BW_160 && reg_class_he[i].global_class == 129)
-					continue;
-
-				if (eht_bw < EHT_BW_80 && reg_class_he[i].global_class == 128)
-					continue;
-			} else {
-				if (vht_bw != VHT_BW_160 && reg_class_he[i].global_class == 129)
-					continue;
-				if (vht_bw < VHT_BW_80 && reg_class_he[i].global_class == 128)
-					continue;
-
-				if (vht_bw != VHT_BW_8080 && reg_class_he[i].global_class == 130)
-					continue;
-			}
-
-			if (ht_bw != HT_BW_40 && ((reg_class_he[i].global_class == 116) || (reg_class_he[i].global_class == 117) ||
-				(reg_class_he[i].global_class == 119) || (reg_class_he[i].global_class == 120) ||
-				(reg_class_he[i].global_class == 122) || (reg_class_he[i].global_class == 123) ||
-				(reg_class_he[i].global_class == 126) || (reg_class_he[i].global_class == 127) ||
-				(reg_class_he[i].global_class == 83) || (reg_class_he[i].global_class == 84)))
-				continue;
-
-			if ((reg_class_he[i].global_class >= OP_CLASS_81 &&
-				reg_class_he[i].global_class <= OP_CLASS_84) ||
-				(reg_class_he[i].global_class >= OP_CLASS_115 &&
-				reg_class_he[i].global_class <= OP_CLASS_130)){
-				op_class->opClassInfoExt[op_index].op_class = reg_class_he[i].global_class;
-				for (j = 0; j <= 14; j++) {
-					/*Check for 20Mhz and 40Mhz classes only, otherwise channel sanity will fail*/
-					if (op_class->opClassInfoExt[op_index].op_class <= OP_CLASS_127) {
-						if (reg_class_he[i].channel_set[j] != 0) {
-							if (ChannelPreferredSanity(pAd, wdev, reg_class_he[i].channel_set[j],
-								reg_class_he[i].global_class)) {
-								if ((UNII4BandSupport(pAd) == FALSE) &&
-									op_class->opClassInfoExt[op_index].op_class > OP_CLASS_125 &&
-									reg_class_he[i].channel_set[j] >= 163) {
-									continue;
-								}
-#ifdef MAP_VENDOR_SUPPORT
-							if (IS_40M(op_class->opClassInfoExt[op_index].op_class) && WMODE_CAP_5G(PhyMode) &&  bw_40M_disable) {
-								MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
-								"%s skip for 40 M opclass\n",  __func__);
-								op_class->is_40M_bw_disable = 1;
-								continue;
-							}
-#endif /* MAP_VENDOR_SUPPORT */
-								op_class->opClassInfoExt[op_index].ch_list[chnNum] =
-									reg_class_he[i].channel_set[j];
-#ifdef MAP_VENDOR_SUPPORT
-							if (WMODE_CAP_5G(PhyMode)) {
-								pChDesc = Country_Region_ChDesc_5GHZ[pAd->CommonCfg.CountryRegionForABand].pChDesc;
-								if (IS_40M(op_class->opClassInfoExt[op_index].op_class)) {
-								while(pChDesc->FirstChannel) {
-								if ((reg_class_he[i].channel_set[j] >= pChDesc->FirstChannel) &&
-									(reg_class_he[i].channel_set[j] < (pChDesc->FirstChannel + (4*pChDesc->NumOfCh)))) {
-									op_class->opClassInfoExt[op_index].ch_pref[chnNum] = get_max_prio_channel_list(pAd, reg_class_he[i].channel_set[j], 1);
-									MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-									"%s 40M opclass:%u prio:%u\n",  __func__, op_class->opClassInfoExt[op_index].op_class, get_max_prio_channel_list(pAd, reg_class_he[i].channel_set[j], 1));
-								}
-								pChDesc++;
-								}
-								} else {
-									op_class->opClassInfoExt[op_index].ch_pref[chnNum] = get_max_prio_channel_list(pAd, reg_class_he[i].channel_set[j], 1);
-									MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-									"%s 20M opclass:%u prio:%u\n",  __func__, op_class->opClassInfoExt[op_index].op_class, get_max_prio_channel_list(pAd, reg_class_he[i].channel_set[j], 1));
-								}
-
-							} else {
-								op_class->opClassInfoExt[op_index].ch_pref[chnNum] = 0x0e;
-							}
-#endif /* MAP_VENDOR_SUPPORT */
-								chnNum++;
-							}
-						}
-					} else {
-						/*80Mhz centre frequencies*/
-						if (reg_class_he[i].center_freq[j] != 0 && ChannelPreferredSanity(pAd, wdev,
-								reg_class_he[i].center_freq[j], reg_class_he[i].global_class)) {
-							chValid = 0;
-							pChDesc = Country_Region_ChDesc_5GHZ[pAd->CommonCfg.CountryRegionForABand].pChDesc;
-							center_freq = reg_class_he[i].center_freq[j];
-							while (pChDesc->FirstChannel) {
-								if ((center_freq >= pChDesc->FirstChannel) &&
-									(center_freq < (pChDesc->FirstChannel + (4*pChDesc->NumOfCh)))) {
-									if (op_class->opClassInfoExt[op_index].op_class == OP_CLASS_129 &&
-										pChDesc->NumOfCh < 8) {
-										pChDesc++;
-										continue;
-									}
-
-									chValid = 1;
-									break;
-								}
-								pChDesc++;
-							}
-							if ((UNII4BandSupport(pAd) == FALSE) && (center_freq >= 163) && (reg_class_he[i].global_class > OP_CLASS_125))
-								chValid = 0;
-							if (chValid) {
-								op_class->opClassInfoExt[op_index].ch_list[chnNum] =
-									reg_class_he[i].center_freq[j];
-#ifdef MAP_VENDOR_SUPPORT
-						if (WMODE_CAP_5G(PhyMode)) {
-							/* Primary channels */
-							pChDesc = Country_Region_ChDesc_5GHZ[pAd->CommonCfg.CountryRegionForABand].pChDesc;
-							while(pChDesc->FirstChannel) {
-							if ((reg_class_he[i].center_freq[j] >= pChDesc->FirstChannel) &&
-								(reg_class_he[i].center_freq[j] < (pChDesc->FirstChannel + (4*pChDesc->NumOfCh)))) {
-								max_priority = get_max_prio_channel_list(pAd, pChDesc->FirstChannel, pChDesc->NumOfCh);
-								if (max_priority > 14) {
-									MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-									"%s channel Case1 MAX PRIO GREATER THAN 14\n", __func__);
-									max_priority = 0;
-								}
-								op_class->opClassInfoExt[op_index].ch_pref[chnNum] = max_priority;
-								}
-								pChDesc++;
-							}
-
-						} else {
-									op_class->opClassInfoExt[op_index].ch_pref[chnNum] = 0x0e;
-						}
-						MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-						"%s channel pref Case 2:opclass:%d, ch:%d, max_prio:%d\n", __func__, op_class->opClassInfoExt[op_index].op_class, op_class->opClassInfoExt[op_index].ch_list[chnNum], max_priority);
-#endif /* MAP_VENDOR_SUPPORT */
-								chnNum++;
-							}
-						}
-					}
-				}
-			}
-		} else
-#endif /* DOT11_HE_AX */
-		if (WMODE_CAP_AC(PhyMode)) {
-			if (reg_class_vht[i].reg_class == 0) {
-				/*End of Op Class Table Reached*/
-				break;
-			}
-			for (k = 0; k < op_index; k++) {
-				if (reg_class_vht[i].global_class == op_class->opClassInfoExt[k].op_class) {
-					/*This is a duplicate entry in opclass list*/
-					seen = 1;
-					break;
-				}
-			}
-			if (seen)
-				continue;
-
-			if ((reg_class_vht[i].global_class >= OP_CLASS_81 &&
-				reg_class_vht[i].global_class <= OP_CLASS_84) ||
-				(reg_class_vht[i].global_class >= OP_CLASS_115 &&
-				reg_class_vht[i].global_class <= OP_CLASS_130)){
-				op_class->opClassInfoExt[op_index].op_class = reg_class_vht[i].global_class;
-				for (j = 0; j <= 14; j++) {
-					/*Check for 20Mhz and 40Mhz classes only, otherwise channel sanity will fail*/
-					if (op_class->opClassInfoExt[op_index].op_class <= OP_CLASS_127) {
-						if (reg_class_vht[i].channel_set[j] != 0) {
-							if (ChannelPreferredSanity(pAd, wdev,
-								reg_class_vht[i].channel_set[j], reg_class_vht[i].global_class)) {
-#ifdef MAP_VENDOR_SUPPORT
-						if (IS_40M(op_class->opClassInfoExt[op_index].op_class) && WMODE_CAP_5G(PhyMode) &&  bw_40M_disable) {
-								MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-								"%s skip for 40 M opclass\n",  __func__);
-								op_class->is_40M_bw_disable = 1;
-								continue;
-						}
-#endif /* MAP_VENDOR_SUPPORT */
-								op_class->opClassInfoExt[op_index].ch_list[chnNum] =
-									reg_class_vht[i].channel_set[j];
-#ifdef MAP_VENDOR_SUPPORT
-							if (WMODE_CAP_5G(PhyMode)) {
-								pChDesc = Country_Region_ChDesc_5GHZ[pAd->CommonCfg.CountryRegionForABand].pChDesc;
-								if (IS_40M(op_class->opClassInfoExt[op_index].op_class)) {
-								while (pChDesc->FirstChannel) {
-								if ((reg_class_vht[i].channel_set[j] >= pChDesc->FirstChannel) &&
-									(reg_class_vht[i].channel_set[j] < (pChDesc->FirstChannel + (4*pChDesc->NumOfCh)))) {
-									op_class->opClassInfoExt[op_index].ch_pref[chnNum] = get_max_prio_channel_list(pAd, reg_class_vht[i].channel_set[j], 1);
-								}
-									pChDesc++;
-								}
-								} else {
-									MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-										"%s 20 M opclass\n",  __func__);
-									op_class->opClassInfoExt[op_index].ch_pref[chnNum] = get_max_prio_channel_list(pAd, reg_class_vht[i].channel_set[j], pChDesc->NumOfCh);
-								}
-
-								pChDesc = Country_Region_ChDesc_5GHZ[pAd->CommonCfg.CountryRegionForABand].pChDesc;
-								op_class->opClassInfoExt[op_index].ch_pref[chnNum] = get_max_prio_channel_list(pAd, reg_class_vht[i].channel_set[j],  1);
-							} else {
-								op_class->opClassInfoExt[op_index].ch_pref[chnNum] = 0x0e;
-							}
-#endif /* MAP_VENDOR_SUPPORT */
-								chnNum++;
-							}
-						}
-					} else {
-						/*80Mhz centre frequencies*/
-						if (reg_class_vht[i].center_freq[j] != 0) {
-								op_class->opClassInfoExt[op_index].ch_list[chnNum] =
-									reg_class_vht[i].center_freq[j];
-#ifdef MAP_VENDOR_SUPPORT
-					if (WMODE_CAP_5G(PhyMode)) {
-						/* Primary channels */
-						pChDesc = Country_Region_ChDesc_5GHZ[pAd->CommonCfg.CountryRegionForABand].pChDesc;
-						if (IS_40M(op_class->opClassInfoExt[op_index].op_class)) {
-						while (pChDesc->FirstChannel) {
-							if ((reg_class_vht[i].channel_set[j] >= pChDesc->FirstChannel) &&
-								(reg_class_vht[i].channel_set[j] < (pChDesc->FirstChannel + (4*pChDesc->NumOfCh)))) {
-								op_class->opClassInfoExt[op_index].ch_pref[chnNum] = get_max_prio_channel_list(pAd, reg_class_vht[i].channel_set[j], pChDesc->NumOfCh);
-							}
-							pChDesc++;
-						}
-						} else {
-							op_class->opClassInfoExt[op_index].ch_pref[chnNum] = get_max_prio_channel_list(pAd, reg_class_vht[i].channel_set[j], pChDesc->NumOfCh);
-							MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-							"%s 20M CASE 2opclass:%u prio:%u\n",  __func__, op_class->opClassInfoExt[op_index].op_class, get_max_prio_channel_list(pAd, reg_class_vht[i].channel_set[j], 1));
-						}
-
-					} else {
-							op_class->opClassInfoExt[op_index].ch_pref[chnNum] = 0x0e;
-					}
-					MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-						"%s channel pref Case 2:opclass:%d, ch:%d, max_prio:%d\n", __func__, op_class->opClassInfoExt[op_index].op_class, op_class->opClassInfoExt[op_index].ch_list[chnNum], max_priority);
-#endif /* MAP_VENDOR_SUPPORT */
-								chnNum++;
-						}
-					}
-				}
-			}
-		} else if ((WMODE_CAP_2G(PhyMode) ||
-			WMODE_CAP_5G(PhyMode))) {
-			if (reg_class[i].reg_class == 0) {
-				break;
-			}
-			for (k = 0; k < op_index; k++) {
-				if (reg_class[i].global_class == op_class->opClassInfoExt[k].op_class) {
-					seen = 1;
-					break;
-				}
-			}
-			if (seen)
-				continue;
-
-			if ((reg_class[i].global_class >= OP_CLASS_115 &&
-				reg_class[i].global_class <= OP_CLASS_130) ||
-				(reg_class[i].global_class >= OP_CLASS_81 &&
-				reg_class[i].global_class <= OP_CLASS_84)){
-				op_class->opClassInfoExt[op_index].op_class = reg_class[i].global_class;
-				for (j = 0; j <= 14; j++) {
-					if (reg_class[i].channel_set[j] != 0) {
-						if (ChannelPreferredSanity(pAd, wdev,
-							reg_class[i].channel_set[j], reg_class[i].global_class)) {
-
-#ifdef MAP_VENDOR_SUPPORT
-					if (IS_40M(op_class->opClassInfoExt[op_index].op_class) && WMODE_CAP_5G(PhyMode) &&  bw_40M_disable) {
-						MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-						"%s skip for 40 M opclass\n",  __func__);
-						op_class->is_40M_bw_disable = 1;
-						continue;
-					}
-#endif /* MAP_VENDOR_SUPPORT */
-							op_class->opClassInfoExt[op_index].ch_list[chnNum] =
-								reg_class[i].channel_set[j];
-#ifdef MAP_VENDOR_SUPPORT
-				if (WMODE_CAP_5G(PhyMode)) {
-					/* Primary channels */
-					pChDesc = Country_Region_ChDesc_5GHZ[pAd->CommonCfg.CountryRegionForABand].pChDesc;
-					if (IS_40M(op_class->opClassInfoExt[op_index].op_class)) {
-					while (pChDesc->FirstChannel) {
-					if ((reg_class[i].channel_set[j] >= pChDesc->FirstChannel) &&
-						(reg_class[i].channel_set[j] < (pChDesc->FirstChannel + (4*pChDesc->NumOfCh)))) {
-						op_class->opClassInfoExt[op_index].ch_pref[chnNum] = get_max_prio_channel_list(pAd, reg_class[i].channel_set[j], 1);
-					}
-					pChDesc++;
-					}
-					} else {
-						max_priority = get_max_prio_channel_list(pAd,  reg_class[i].channel_set[j], 1);
-						if (max_priority > 14) {
-							MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-								"%s channel Case1 MAX PRIO GREATER THAN 14\n", __func__);
-							max_priority = 0;
-						}
-
-						 op_class->opClassInfoExt[op_index].ch_pref[chnNum] = max_priority;
-					}
-
-				} else {
-					op_class->opClassInfoExt[op_index].ch_pref[chnNum] = 0x0e;
-				}
-				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-					"%s channel pref Case 2:opclass:%d, ch:%d, max_prio:%d\n",  __func__, op_class->opClassInfoExt[op_index].op_class, op_class->opClassInfoExt[op_index].ch_list[chnNum], max_priority);
-#endif /* MAP_VENDOR_SUPPORT */
-							chnNum++;
-						}
-					}
-				}
-			}
-		}
-		if (chnNum) {
-			op_class->opClassInfoExt[op_index].num_of_ch = chnNum;
-			op_index++;
-		}
-	}
-	return op_index;
-}
-#else
-UCHAR map_set_op_class_info(
-	PRTMP_ADAPTER pAd,
-	struct wifi_dev *wdev,
-	wdev_op_class_info *op_class)
-{
-	UCHAR i = 0, j = 0, k = 0, op_index = 0, seen = 0;
-	UCHAR chnNum = 0;
-	UCHAR vht_bw = 0;
-	USHORT PhyMode = wdev->PhyMode;
-	PREG_CLASS reg_class = NULL;
-	PREG_CLASS_VHT reg_class_vht = NULL;
 #if defined(DOT11_HE_AX) || defined(DOT11_EHT_BE)
-	PREG_CLASS_HE_EHT reg_class_he_eht = NULL;
-	PCH_DESC pChDesc;
-	UCHAR chValid;
-	UCHAR center_freq;
-#ifdef DOT11_EHT_BE
-	UCHAR eht_bw = 0;
-#endif
-#endif /* DOT11_HE_AX || DOT11_EHT_BE*/
-
-#ifdef DOT11_EHT_BE
-	if (WMODE_CAP_BE(PhyMode)) {
-		reg_class_he_eht = (PREG_CLASS_HE_EHT)get_reg_table_by_country(pAd->CommonCfg.CountryCode, PhyMode);
-	} else
-#endif /* DOT11_EHT_BE */
-#ifdef DOT11_HE_AX
-	if (WMODE_CAP_AX(PhyMode)) {
-		reg_class_he_eht = (PREG_CLASS_HE_EHT)get_reg_table_by_country(pAd->CommonCfg.CountryCode, PhyMode);
-	} else
-#endif /* DOT11_HE_AX */
-	if (WMODE_CAP_AC(PhyMode)) {
-		reg_class_vht = (PREG_CLASS_VHT)get_reg_table_by_country(pAd->CommonCfg.CountryCode, PhyMode);
-	} else if (WMODE_CAP_2G(PhyMode) || WMODE_CAP_5G(PhyMode)) {
-		reg_class = (PREG_CLASS)get_reg_table_by_country(pAd->CommonCfg.CountryCode, PhyMode);
-	} else
-		return 0;
-
-	vht_bw = wlan_config_get_vht_bw(wdev);
-#ifdef DOT11_EHT_BE
-	eht_bw = wlan_config_get_eht_bw(wdev);
-#endif
-	for (i = 1;; i++) {
-		chnNum = 0;
-		seen = 0;
-#ifdef DOT11_EHT_BE
-		if (WMODE_CAP_BE(PhyMode)) {
-			if (reg_class_he_eht[i].reg_class == 0) {
-				/*End of Op Class Table Reached*/
-				break;
-			}
-			for (k = 0; k < op_index; k++) {
-				if (reg_class_he_eht[i].global_class == op_class->opClassInfo[k].op_class) {
-					/*This is a duplicate entry in opclass list*/
-					seen = 1;
-					break;
-				}
-			}
-			if (seen) {
-				continue;
-			}
-
-			if (vht_bw != VHT_BW_160 && reg_class_he_eht[i].global_class == 129)
-				continue;
-
-			if (vht_bw < VHT_BW_80 && reg_class_he_eht[i].global_class == 128)
-				continue;
-
-			if (eht_bw != rf_bw_2_eht_bw(reg_class_he_eht[i].spacing)) {
-				continue;
-			}
-
-			if ((reg_class_he_eht[i].start_freq >= OP_CLASS_81 ||
-				reg_class_he_eht[i].global_class <= OP_CLASS_84) ||
-				(reg_class_he_eht[i].global_class >= OP_CLASS_115 &&
-				reg_class_he_eht[i].global_class <= OP_CLASS_137)){
-				op_class->opClassInfo[op_index].op_class = reg_class_he_eht[i].global_class;
-				for (j = 0; j <= 14; j++) {
-					/*Check for 20Mhz and 40Mhz classes only, otherwise channel sanity will fail*/
-					if (op_class->opClassInfo[op_index].op_class <= OP_CLASS_127) {
-						if (reg_class_he_eht[i].channel_set[j] != 0) {
-						if (ChannelPreferredSanity(pAd, wdev, reg_class_he_eht[i].channel_set[j],
-							reg_class_he_eht[i].global_class)) {
-							if ((UNII4BandSupport(pAd) == FALSE) &&
-								op_class->opClassInfo[op_index].op_class > OP_CLASS_125 &&
-								reg_class_he_eht[i].channel_set[j] >= 163) {
-								continue;
-							}
-							op_class->opClassInfo[op_index].ch_list[chnNum] =
-								reg_class_he_eht[i].channel_set[j];
-							chnNum++;
-						}
-					}
-					} else {
-						/*80Mhz centre frequencies*/
-						if (reg_class_he_eht[i].center_freq[j] != 0) {
-							chValid = 0;
-							pChDesc = Country_Region_ChDesc_5GHZ[pAd->CommonCfg.CountryRegionForABand].pChDesc;
-							center_freq = reg_class_he_eht[i].center_freq[j];
-							while(pChDesc->FirstChannel) {
-								if ((center_freq >= pChDesc->FirstChannel) &&
-									(center_freq < (pChDesc->FirstChannel + (4*pChDesc->NumOfCh)))) {
-									if (op_class->opClassInfo[op_index].op_class == OP_CLASS_129 &&
-										pChDesc->NumOfCh < 8) {
-										pChDesc++;
-										continue;
-									}
-									chValid = 1;
-									break;
-								}
-								pChDesc++;
-							}
-							if ((UNII4BandSupport(pAd) == FALSE) &&
-								(center_freq >= 163) &&
-								(reg_class_he_eht[i].global_class > OP_CLASS_125))
-								chValid = 0;
-							if(chValid){
-								op_class->opClassInfo[op_index].ch_list[chnNum] =
-									reg_class_he_eht[i].center_freq[j];
-								chnNum++;
-							}
-						}
-					}
-				}
-			}
-		} else
-#endif /* DOT11_EHT_BE */
-#ifdef DOT11_HE_AX
 		if (WMODE_CAP_AX(PhyMode)) {
-			if (reg_class_he_eht[i].reg_class == 0) {
-				/*End of Op Class Table Reached*/
-				break;
-			}
-			for (k = 0; k < op_index; k++) {
-				if (reg_class_he_eht[i].global_class == op_class->opClassInfo[k].op_class) {
-					/*This is a duplicate entry in opclass list*/
-					seen = 1;
-					break;
-				}
-			}
-			if (seen) {
-				continue;
-			}
-
-			if (vht_bw != VHT_BW_160 && reg_class_he_eht[i].global_class == 129) {
-				continue;
-			}
-
-			if (vht_bw < VHT_BW_80 && reg_class_he_eht[i].global_class == 128) {
-				continue;
-			}
-			if ((reg_class_he_eht[i].global_class >= OP_CLASS_81 &&
-				reg_class_he_eht[i].global_class <= OP_CLASS_84) ||
-				(reg_class_he_eht[i].global_class >= OP_CLASS_115 &&
-				reg_class_he_eht[i].global_class <= OP_CLASS_130)){
-				op_class->opClassInfo[op_index].op_class = reg_class_he_eht[i].global_class;
-				for (j = 0; j <= 14; j++) {
-					/*Check for 20Mhz and 40Mhz classes only, otherwise channel sanity will fail*/
-					if (op_class->opClassInfo[op_index].op_class <= OP_CLASS_127) {
-						if (reg_class_he_eht[i].channel_set[j] != 0) {
-							if (ChannelPreferredSanity(pAd, wdev,
-								reg_class_he_eht[i].channel_set[j], reg_class_he_eht[i].global_class)) {
-								op_class->opClassInfo[op_index].ch_list[chnNum] =
-									reg_class_he_eht[i].channel_set[j];
-								chnNum++;
-							}
-						}
-					} else {
-						/*80Mhz centre frequencies*/
-						if (reg_class_he_eht[i].center_freq[j] != 0) {
-							chValid = 0;
-							pChDesc = Country_Region_ChDesc_5GHZ[pAd->CommonCfg.CountryRegionForABand].pChDesc;
-							center_freq = reg_class_he_eht[i].center_freq[j];
-							while(pChDesc->FirstChannel) {
-								if ((center_freq >= pChDesc->FirstChannel) &&
-									(center_freq < (pChDesc->FirstChannel + (4*pChDesc->NumOfCh)))) {
-									chValid = 1;
-									break;
-								}
-								pChDesc++;
-							}
-							if(chValid){
-								op_class->opClassInfo[op_index].ch_list[chnNum] =
-									reg_class_he_eht[i].center_freq[j];
-								chnNum++;
-							}
-						}
-					}
-				}
-			}
+			chk_global_class = reg_class_he[i].global_class;
+			chk_nonglobal_class = reg_class_he[i].reg_class;
 		} else
 #endif /* DOT11_HE_AX */
 		if (WMODE_CAP_AC(PhyMode)) {
-			if (reg_class_vht[i].reg_class == 0) {
-				/*End of Op Class Table Reached*/
+			chk_global_class = reg_class_vht[i].global_class;
+			chk_nonglobal_class = reg_class_vht[i].reg_class;
+		} else if (WMODE_CAP_2G(PhyMode) || WMODE_CAP_5G(PhyMode)) {
+			chk_global_class = reg_class[i].global_class;
+			chk_nonglobal_class = reg_class[i].reg_class;
+		}
+
+		if (chk_nonglobal_class == 0) {
+			/*End of Op Class Table Reached*/
+			break;
+		}
+
+		if (IS_2G_OPCLASS(chk_global_class) ||
+			IS_5G_OPCLASS(chk_global_class))
+			maxChNum = 13;
+		else
+			continue;
+
+		for (k = 0; k < op_index; k++) {
+			if (chk_global_class == op_class->opClassInfo[k].op_class) {
+				/*This is a duplicate entry in opclass list*/
+				seen = 1;
 				break;
-			}
-			for (k = 0; k < op_index; k++) {
-				if (reg_class_vht[i].global_class == op_class->opClassInfo[k].op_class) {
-					/*This is a duplicate entry in opclass list*/
-					seen = 1;
-					break;
-				}
-			}
-			if (seen) {
-				continue;
-			}
-			if ((reg_class_vht[i].global_class >= OP_CLASS_81 &&
-				reg_class_vht[i].global_class <= OP_CLASS_84) ||
-				(reg_class_vht[i].global_class >= OP_CLASS_115 &&
-				reg_class_vht[i].global_class <= OP_CLASS_130)){
-				op_class->opClassInfo[op_index].op_class = reg_class_vht[i].global_class;
-				for (j = 0; j <= 14; j++) {
-					/*Check for 20Mhz and 40Mhz classes only, otherwise channel sanity will fail*/
-					if (op_class->opClassInfo[op_index].op_class <= OP_CLASS_127) {
-						if (reg_class_vht[i].channel_set[j] != 0) {
-							if (ChannelPreferredSanity(pAd, wdev,
-								reg_class_vht[i].channel_set[j], reg_class_vht[i].global_class)) {
-								op_class->opClassInfo[op_index].ch_list[chnNum] =
-									reg_class_vht[i].channel_set[j];
-								chnNum++;
-							}
-						}
-					} else {
-						/*80Mhz centre frequencies*/
-						if (reg_class_vht[i].center_freq[j] != 0) {
-								op_class->opClassInfo[op_index].ch_list[chnNum] =
-									reg_class_vht[i].center_freq[j];
-								chnNum++;
-						}
-					}
-				}
-			}
-		} else if ((WMODE_CAP_2G(PhyMode) ||
-			WMODE_CAP_5G(PhyMode))) {
-			if (reg_class[i].reg_class == 0) {
-				break;
-			}
-			for (k = 0; k < op_index; k++) {
-				if (reg_class[i].global_class == op_class->opClassInfo[k].op_class) {
-					seen = 1;
-					break;
-				}
-			}
-			if (seen) {
-				continue;
-			}
-			if ((reg_class[i].global_class >= OP_CLASS_115 &&
-				reg_class[i].global_class <= OP_CLASS_130) ||
-				(reg_class[i].global_class >= OP_CLASS_81 &&
-				reg_class[i].global_class <= OP_CLASS_84)){
-				op_class->opClassInfo[op_index].op_class = reg_class[i].global_class;
-				for (j = 0; j <= 14; j++) {
-					if (reg_class[i].channel_set[j] != 0) {
-						if (ChannelPreferredSanity(pAd, wdev,
-							reg_class[i].channel_set[j], reg_class[i].global_class)) {
-							op_class->opClassInfo[op_index].ch_list[chnNum] =
-								reg_class[i].channel_set[j];
-							chnNum++;
-						}
-					}
-				}
 			}
 		}
+
+		if (seen)
+			continue;
+
+		if (WMODE_CAP_BE(PhyMode)) {
+			if (eht_bw != EHT_BW_160 && IS_160M(chk_global_class))
+				continue;
+
+			if (eht_bw < EHT_BW_80 && IS_80M(chk_global_class))
+				continue;
+		} else {
+			if (vht_bw != VHT_BW_160 && IS_160M(chk_global_class))
+				continue;
+
+			if (vht_bw < VHT_BW_80 && IS_80M(chk_global_class))
+				continue;
+		}
+
+		if (vht_bw != VHT_BW_8080 && IS_8080(chk_global_class))
+			continue;
+
+		if (ht_bw != HT_BW_40 && IS_40M(chk_global_class))
+			continue;
+
+#ifdef DFS_CAC_R2
+		if (!is_global_opclass_for_wdev(wdev, chk_global_class)) {
+			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+				"chk_nonglobal_class=%d chk_global_class=%d is not match current band\n",
+				chk_nonglobal_class, chk_global_class);
+			continue;
+		}
+#endif /* DFS_CAC_R2 */
+
+		chnNum = 0;
+		op_class->opClassInfo[op_index].op_class = chk_global_class;
+
+		for (j = 0; j <= maxChNum; j++) {
+#ifdef DOT11_HE_AX
+			if (WMODE_CAP_AX(PhyMode)) {
+				if (chk_global_class <= OP_CLASS_127)
+					chk_ch = reg_class_he[i].channel_set[j];
+				else
+					chk_ch = reg_class_he[i].center_freq[j];
+			} else if (WMODE_CAP_AC(PhyMode)) {
+#else
+			if (WMODE_CAP_AC(PhyMode)) {
+#endif /* DOT11_HE_AX */
+				if (chk_global_class <= OP_CLASS_127)
+					chk_ch = reg_class_vht[i].channel_set[j];
+				else
+					chk_ch = reg_class_vht[i].center_freq[j];
+			} else
+				chk_ch = reg_class[i].channel_set[j];
+
+			if (chk_ch == 0)
+				break;
+#ifdef DFS_CAC_R2
+			chValid = (UCHAR)check_global_opclass_channel_available(
+							pAd, wdev, chk_global_class, chk_ch);
+			if (chValid) {
+				op_class->opClassInfo[op_index].ch_list[chnNum] = chk_ch;
+				chnNum++;
+			}
+#endif /* DFS_CAC_R2 */
+		}
 		if (chnNum) {
+			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"chk_nonglobal_class=%d chk_global_class=%d chnNum=%d, op_index=%d\n",
+			chk_nonglobal_class, chk_global_class, chnNum, op_index);
 			op_class->opClassInfo[op_index].num_of_ch = chnNum;
 			op_index++;
 		}
 	}
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"total_op_class = %d\n", op_index);
 	return op_index;
 }
 #endif /* MAP_6E_SUPPORT */
 
+INT ShowGlobalOpCLassChInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+#ifdef DFS_CAC_R2
+	struct wifi_dev *wdev = NULL;
+	struct REG_CLASS_GLOBAL *reg_class = NULL;
+	INT i = 0, class_idx = 0;
+	UINT16 min = 0, max = 0, grp_ch_cnt = 0, grp_bw = 0;
+	bool rc = FALSE;
+
+	for (i = 0; i < WDEV_NUM_MAX; i++) {
+		if (pAd->wdev_list[i] && HcIsRadioAcq(pAd->wdev_list[i])) {
+			wdev = pAd->wdev_list[i];
+			break;
+		}
+	}
+
+	if (wdev == NULL)
+		return FALSE;
+
+	do {
+		i = 0;
+		reg_class = &reg_class_global[class_idx];
+		if (!is_global_opclass_for_wdev(wdev, reg_class->global_class)) {
+			class_idx++;
+			continue;
+		}
+		MTWF_PRINT("op_class=%-3d\n", reg_class->global_class);
+		while (reg_class->channel_set[i] != 0) {
+			rc = check_global_opclass_channel_available(
+					pAd, wdev,
+					reg_class->global_class,
+					reg_class->channel_set[i]);
+			get_global_opclass_channel_range(
+					reg_class->global_class,
+					reg_class->channel_set[i],
+					&min, &max, &grp_ch_cnt, &grp_bw);
+
+			MTWF_PRINT(" - channel_set[%d]=%d (%d-%d, cnt=%d, bw=%d), rc=%s\n",
+					i, reg_class->channel_set[i],
+					min, max, grp_ch_cnt, grp_bw,
+					rc == TRUE ? "TRUE":"FALSE");
+			i++;
+		}
+
+		i = 0;
+		while (reg_class->center_ch_set[i] != 0) {
+			rc = check_global_opclass_channel_available(
+					pAd, wdev,
+					reg_class->global_class,
+					reg_class->center_ch_set[i]);
+			get_global_opclass_channel_range(
+					reg_class->global_class,
+					reg_class->center_ch_set[i],
+					&min, &max, &grp_ch_cnt, &grp_bw);
+
+			MTWF_PRINT(" - center_ch_set[%d]=%d (%d-%d, cnt=%d, bw=%d), rc=%s\n",
+					i, reg_class->center_ch_set[i],
+					min, max, grp_ch_cnt, grp_bw,
+					rc == TRUE ? "TRUE":"FALSE");
+			i++;
+		}
+
+		class_idx++;
+		MTWF_PRINT("\n");
+	} while (reg_class_global[class_idx].global_class != 0);
+#endif /* DFS_CAC_R2 */
+
+	return TRUE;
+}
+
+#ifdef MAP_6E_SUPPORT
+INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+	struct wifi_dev *wdev = NULL;
+	wdev_op_class_info_ext *info = NULL;
+	int i = 0, j = 0, len = 0;
+	UCHAR *tmp_str = NULL;
+	UCHAR *pos = NULL;
+	UCHAR *end = NULL;
+	UCHAR vht_bw = 0;
+	UCHAR ht_bw = 0;
+	UCHAR eht_bw = 0;
+
+	for (i = 0; i < WDEV_NUM_MAX; i++) {
+		if (pAd->wdev_list[i] && HcIsRadioAcq(pAd->wdev_list[i])) {
+			wdev = pAd->wdev_list[i];
+			break;
+		}
+	}
+
+	if (wdev == NULL)
+		return FALSE;
+
+	vht_bw = wlan_config_get_vht_bw(wdev);
+	ht_bw = wlan_config_get_ht_bw(wdev);
+	eht_bw = wlan_config_get_eht_bw(wdev);
+
+	os_alloc_mem(NULL, (UCHAR **)&tmp_str, 1000);
+	os_alloc_mem(NULL, (UCHAR **)&info, sizeof(wdev_op_class_info_ext));
+
+	if (tmp_str == NULL || info == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "Memory allocation failed\n");
+		if (tmp_str != NULL)
+			os_free_mem(tmp_str);
+		if (info != NULL)
+			os_free_mem(info);
+		return FALSE;
+	}
+
+	memset(info, 0, sizeof(wdev_op_class_info_ext));
+
+	if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_24G ||
+		wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G ||
+		wlan_config_get_ch_band(wdev) == CMD_CH_BAND_6G)
+		info->num_of_op_class = map_set_op_class_info(pAd, wdev, info);
+
+	MTWF_PRINT("phy_mode=%x ht_bw=%d vht_bw=%d eht_bw=%d\n",
+				wdev->PhyMode, ht_bw, vht_bw, eht_bw);
+	MTWF_PRINT("num_of_op_class=%d, is_40M_bw_disable=%d\n",
+				info->num_of_op_class,
+				info->is_40M_bw_disable);
+	for (i = 0; i < info->num_of_op_class; i++) {
+		MTWF_PRINT("  op_class=%d, num_of_ch=%d\n",
+				info->opClassInfoExt[i].op_class,
+				info->opClassInfoExt[i].num_of_ch);
+		pos = tmp_str;
+		end = pos + 1000;
+		for (j = 0; j < info->opClassInfoExt[i].num_of_ch; j++) {
+			len = snprintf(pos, end-pos, "%3d,", info->opClassInfoExt[i].ch_list[j]);
+			if (os_snprintf_error(end-pos, len)) {
+				os_free_mem(tmp_str);
+				os_free_mem(info);
+				return FALSE;
+			}
+			pos += len;
+		}
+
+		if (j > 0)
+			pos--;
+
+		*pos = '\0';
+
+		MTWF_PRINT("  - ch_list:%s\n", tmp_str);
+
+		pos = tmp_str;
+		for (j = 0; j < info->opClassInfoExt[i].num_of_ch; j++) {
+			len = snprintf(pos, 1000, "%3d,", info->opClassInfoExt[i].ch_pref[j]);
+			if (os_snprintf_error(end-pos, len)) {
+				os_free_mem(tmp_str);
+				os_free_mem(info);
+				return FALSE;
+			}
+			pos += len;
+		}
+
+		if (j > 0) {
+			pos--;
+			*pos = '\0';
+		} else
+			*pos = '\0';
+		MTWF_PRINT("  - ch_pref:%s\n", tmp_str);
+	}
+
+	os_free_mem(tmp_str);
+	os_free_mem(info);
+	return TRUE;
+}
+#else
+INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+	struct wifi_dev *wdev = NULL;
+	wdev_op_class_info *info = NULL;
+	int i = 0, j = 0, len = 0;
+	UCHAR *tmp_str = NULL;
+	UCHAR *pos = NULL;
+	UCHAR *end = NULL;
+	UCHAR vht_bw = 0;
+	UCHAR ht_bw = 0;
+	UCHAR eht_bw = 0;
+
+	for (i = 0; i < WDEV_NUM_MAX; i++) {
+		if (pAd->wdev_list[i] && HcIsRadioAcq(pAd->wdev_list[i])) {
+			wdev = pAd->wdev_list[i];
+			break;
+		}
+	}
+
+	if (wdev == NULL)
+		return FALSE;
+
+	vht_bw = wlan_config_get_vht_bw(wdev);
+	ht_bw = wlan_config_get_ht_bw(wdev);
+	eht_bw = wlan_config_get_eht_bw(wdev);
+
+	os_alloc_mem(NULL, (UCHAR **)&tmp_str, 1000);
+	os_alloc_mem(NULL, (UCHAR **)&info, sizeof(wdev_op_class_info));
+
+	memset(info, 0, sizeof(wdev_op_class_info));
+
+	if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_24G ||
+		wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G)
+		info->num_of_op_class = map_set_op_class_info(pAd, wdev, info);
+
+
+	MTWF_PRINT("phy_mode=%x ht_bw=%d vht_bw=%d eht_bw=%d\n",
+				wdev->PhyMode, ht_bw, vht_bw, eht_bw);
+	MTWF_PRINT("num_of_op_class=%d\n", info->num_of_op_class);
+	for (i = 0; i < info->num_of_op_class; i++) {
+		MTWF_PRINT("  op_class=%d, num_of_ch=%d\n",
+				info->opClassInfo[i].op_class,
+				info->opClassInfo[i].num_of_ch);
+		pos = tmp_str;
+		end = pos + 1000;
+		for (j = 0; j < info->opClassInfo[i].num_of_ch; j++) {
+			len = snprintf(pos, end-pos, "%3d,", info->opClassInfo[i].ch_list[j]);
+			if (os_snprintf_error(end-pos, len)) {
+				os_free_mem(tmp_str);
+				os_free_mem(info);
+				return FALSE;
+			}
+			pos += len;
+		}
+
+		if (j > 0)
+			pos--;
+
+		*pos = '\0';
+
+		MTWF_PRINT("  - ch_list:%s\n", tmp_str);
+	}
+
+	os_free_mem(tmp_str);
+	os_free_mem(info);
+	return TRUE;
+}
+#endif /* MAP_6E_SUPPORT */
 #endif /* CONFIG_MAP_SUPPORT */
 
 #ifdef DOT11_HE_AX
@@ -3056,6 +3170,196 @@ BOOLEAN is_ru26_disable_channel(RTMP_ADAPTER *pAd, UCHAR Channel, USHORT PhyMode
 }
 
 #endif /* DOT11_HE_AX */
+
+VOID make_channel_usage_ie(
+	RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
+{
+	UCHAR ie_len = 0;
+	UCHAR channel;
+	BOOLEAN valid = FALSE;
+	UCHAR *ie_info;
+	struct ch_usage *ch_usage_info;
+
+	wdev->ch_usage_info.ie_len = 0;
+	if (wdev->ch_usage_info.mode == CH_USAGE_MODE_OFF)
+		return;
+
+	ch_usage_info = &wdev->ch_usage_info;
+	ie_info = &ch_usage_info->ie_info[0];
+	ie_info[ie_len] = EID_CHANNEL_USAGE;
+	ie_len += 2; /* update len later */
+	ie_info[ie_len] = ch_usage_info->mode;
+	ie_len++;
+	if (ch_usage_info->bw20_op_class
+		&& get_ch_by_global_class(pAd, wdev, ch_usage_info->bw20_op_class, &channel)) {
+		ie_info[ie_len] = ch_usage_info->bw20_op_class;
+		ie_len++;
+		/*
+		 * TGbeR2-4.59.1: Operating Class = 81 (2.4 GHz/20 MHz)
+		 * The channel number shall be device own channel setting.
+		 */
+		if (WMODE_CAP_2G(wdev->PhyMode))
+			ie_info[ie_len] = wdev->channel;
+		else
+			ie_info[ie_len] = channel;
+		ie_len++;
+		valid = TRUE;
+	}
+	if (ch_usage_info->bw40_op_class
+		&& get_ch_by_global_class(pAd, wdev, ch_usage_info->bw40_op_class, &channel)) {
+		ie_info[ie_len] = ch_usage_info->bw40_op_class;
+		ie_len++;
+		ie_info[ie_len] = channel;
+		ie_len++;
+		valid = TRUE;
+	}
+	if (ch_usage_info->bw80_op_class
+		&& get_ch_by_global_class(pAd, wdev, ch_usage_info->bw80_op_class, &channel)) {
+		ie_info[ie_len] = ch_usage_info->bw80_op_class;
+		ie_len++;
+		ie_info[ie_len] = channel;
+		ie_len++;
+		valid = TRUE;
+	}
+
+	if (valid) {
+		ie_info[1] = ie_len-2;
+		ch_usage_info->ie_len = ie_len;
+		hex_dump_with_cat_and_lvl("CH USAGE IE", ie_info, ie_len,
+			DBG_CAT_CHN, CATCHN_CHN, /*DBG_LVL_INFO*/DBG_LVL_NOTICE);
+	}
+}
+
+
 #endif /* DOT11_N_SUPPORT */
 
+/* not support oct now */
+VOID build_oci_common_field(
+	struct _RTMP_ADAPTER *ad,
+	struct wifi_dev *wdev,
+	unsigned char oct_support,
+	unsigned char *buf,
+	unsigned long *buf_len)
+{
+	/* Operating Class */
+	buf[0] = get_regulatory_class(ad, wdev->channel, wdev->PhyMode, wdev);
 
+	/* Primary Channel Number */
+	buf[1] = (wpa3_test_ctrl == 12) ? wpa3_test_ctrl2 : wdev->channel;
+
+	/* Frequency Segment 1 Channel Number */
+	buf[2] = wlan_operate_get_cen_ch_2(wdev);
+
+	*buf_len = 3;
+
+	if (oct_support)
+		; /* not support now */
+}
+
+VOID build_oci_ie(
+	struct _RTMP_ADAPTER *ad,
+	struct wifi_dev *wdev,
+	unsigned char *buf,
+	unsigned long *buf_len)
+{
+	ULONG len;
+
+	if (wdev == NULL)
+		return;
+
+	buf[0] = EID_EXTENSION;
+	buf[2] = EID_EXT_OCI;
+
+	build_oci_common_field(ad, wdev, FALSE, buf + 3, &len);
+	buf[1] = len + 1;
+	*buf_len = len + 3;
+
+	hex_dump_with_cat_and_lvl("oci ie", buf,
+		*buf_len, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_INFO);
+}
+
+UCHAR parse_oci_common_field(
+	struct _RTMP_ADAPTER *ad,
+	struct wifi_dev *wdev,
+	unsigned char oct_support,
+	unsigned char *buf,
+	unsigned long buf_len)
+{
+	UCHAR bw = wlan_operate_get_bw(wdev);
+	UCHAR spacing;
+
+	hex_dump_with_cat_and_lvl("peer oci", buf, buf_len, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_INFO);
+
+	if (buf_len < 3) {
+		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
+			"invalid oci len(%lu)\n",
+			buf_len);
+		return FALSE;
+	}
+
+	if (!is_channel_in_channelset_by_reg_class(ad, buf[0], wdev->PhyMode, wdev->channel)) {
+		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
+			"operating class(%d) check fail, chanel isn't in channel list\n",
+			buf[0]);
+		return FALSE;
+	}
+
+	if (get_spacing_by_reg_class(ad, buf[0], wdev->PhyMode, &spacing) == FALSE) {
+		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
+			"get reg_class table fail(op class = %d)\n",
+			buf[0]);
+		return FALSE;
+	}
+
+	if (bw > spacing) {
+		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
+			"bandwidth mismatch (peer: %d, our: %d)\n",
+			spacing, bw);
+		return FALSE;
+	}
+
+	if (buf[1] != wdev->channel) {
+		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
+			"primary ch(%d) check fail, primary ch(%d)\n",
+			buf[1], wdev->channel);
+		return FALSE;
+	}
+
+	if (buf[2] != wlan_operate_get_cen_ch_2(wdev)) {
+		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
+			"second central ch(%d) check fail, second central ch(%d)\n",
+			buf[2], wlan_operate_get_cen_ch_2(wdev));
+		return FALSE;
+	}
+
+	if (!oct_support && buf_len > 3) {
+		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
+			"oci field len is wrong\n");
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+UCHAR parse_oci_ie(
+	struct _RTMP_ADAPTER *ad,
+	struct wifi_dev *wdev,
+	unsigned char *buf,
+	unsigned long buf_len)
+{
+
+	if (buf_len < MIN_OCI_LEN) {
+		MTWF_DBG(ad, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR,
+				"buf_len(%lu) is less than min oci len\n", buf_len);
+		return FALSE;
+	}
+
+	if (buf[0] != EID_EXTENSION ||
+		buf[2] != EID_EXT_OCI) {
+		hex_dump_with_cat_and_lvl("oci_ie fail, peer oci ie", buf,
+			buf_len, DBG_CAT_SEC, CATSEC_OCV, DBG_LVL_ERROR);
+		return FALSE;
+	}
+
+	return parse_oci_common_field(ad, wdev, TRUE, buf + 3, buf[1] - 1);
+}

@@ -255,16 +255,6 @@ VOID wpf_init(struct _RTMP_ADAPTER *ad)
 		}
 
 #endif /*APCLI_SUPPORT*/
-#ifdef SNIFFER_SUPPORT
-		for (i = 0; i < MONITOR_MAX_DEV_NUM; i++) {
-			wdev = &ad->monitor_ctrl.wdev;
-			if (wpf_config_acquire(ad, wdev) < 0) {
-				MTWF_DBG(ad, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-					 "[ERROR] wdev_cfg is full!\n");
-				return;
-			}
-		}
-#endif
 
 	}
 #endif /*CONFIG_AP_SUPPORT*/

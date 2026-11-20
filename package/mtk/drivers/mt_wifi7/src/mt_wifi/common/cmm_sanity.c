@@ -295,14 +295,14 @@ BOOLEAN PeerAddBARspActionSanity(
 		MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_SANITY, DBG_LVL_ERROR,
 			"ADDBA Resp Ba Policy[%d] not support\n", pAddFrame->BaParm.BAPolicy);
 #ifdef DOT11_EHT_BE
-		mt_rcu_read_lock();
+		mt_os_lockless_enter(os_lockless_ctx_get());
 
 		if (IS_ENTRY_MLO(pEntry)) {
 			struct mld_entry_t *mld_entry;
 
-			mld_entry = rcu_dereference(pEntry->mld_entry);
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (!mld_entry) {
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				return FALSE;
 			}
 			ba_info = &mld_entry->ba_info;
@@ -311,7 +311,7 @@ BOOLEAN PeerAddBARspActionSanity(
 
 		ba_info->PolicyNotSupBitmap |= 1 << pAddFrame->BaParm.TID;
 #ifdef DOT11_EHT_BE
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 		return FALSE;
 	}
@@ -575,6 +575,7 @@ void parse_rnr_subelement(
 				tmp_ml_param.channel_band = WIFI_CH_BAND_5G;
 			else
 				tmp_ml_param.channel_band = WIFI_CH_BAND_2G;
+			tmp_ml_param.channel = nbr_ap_info->ch_num;
 
 			/*parse the tbtt inf cout */
 			tbtt_inf_cnt = ((nbr_ap_info->tbtt_info_hdr & DOT11_RNR_TBTT_INFO_HDR_TBTTINFO_CNT_MASK)
@@ -636,6 +637,7 @@ void parse_rnr_subelement(
 				tmp_ml_param.is_valid = 1;
 				tmp_ml_param.mld_id = tmp_val.ap_mld_id;
 				tmp_ml_param.link_id = tmp_val.link_id;
+				tmp_ml_param.link_disable_ind = tmp_val.dis_link_ind;
 				/*not insert the same ml_param_entry*/
 				if (search_rnr_ml_param_entry(bcn_ie->rnr_ml_parms, MAX_MLD_GROUP_NUM, &tmp_ml_param)) {
 					MTWF_DBG(pAd, DBG_CAT_PROTO, DBG_CAT_AP, DBG_LVL_INFO,
@@ -729,6 +731,7 @@ BOOLEAN PeerBeaconAndProbeRspSanity(
 	IN VOID * Msg,
 	IN ULONG MsgLen,
 	IN UCHAR  MsgChannel,
+	IN struct raw_rssi_info *rssi_info,
 	OUT BCN_IE_LIST * ie_list,
 	OUT USHORT *LengthVIE,
 	OUT PNDIS_802_11_VARIABLE_IEs pVIE,
@@ -776,8 +779,7 @@ BOOLEAN PeerBeaconAndProbeRspSanity(
 	INT OceNonOcePresentOldValue;
 #endif /* CONFIG_AP_SUPPORT */
 #endif /* OCE_SUPPORT */
-#ifdef RT_CFG80211_SUPPORT
-#endif
+	UINT remainBufferLen;
 
 	os_alloc_mem(NULL, &pPeerWscIe, 512);
 	if (pPeerWscIe == NULL) {
@@ -1520,6 +1522,15 @@ BOOLEAN PeerBeaconAndProbeRspSanity(
 				return FALSE;
 			}
 
+			/*parse t2lm ie*/
+			if (HAS_EHT_ML_T2LM_EXIST(ie_list->cmm_ies.ie_exists)) {
+				if (parse_tid_to_link_map_ie((UINT8 *)pEid, &ie_list->t2lm_info) < 0) {
+					if (pPeerWscIe)
+						os_free_mem(pPeerWscIe);
+					return FALSE;
+				}
+			}
+
 			/*parse reconfiguration ml ie for remove links*/
 			if (HAS_EHT_ML_RECONFIG_EXIST(ie_list->cmm_ies.ie_exists)) {
 				if (parse_multi_link_ie(ie_list->cmm_ies.ml_ie_2nd,
@@ -1609,8 +1620,8 @@ BOOLEAN PeerBeaconAndProbeRspSanity(
 
 		Sanity |= 0x4;
 	}
-
-	if (pPeerWscIe && (PeerWscIeLen > 0) && (PeerWscIeLen <= 512) && (bWscCheck == TRUE)) {
+	remainBufferLen = MAX_VIE_LEN - *LengthVIE;
+	if ((pPeerWscIe && (PeerWscIeLen > 0) && (PeerWscIeLen <= 512) && (bWscCheck == TRUE)) && ((PeerWscIeLen + 6) <= remainBufferLen)) {
 		UCHAR WscIe[] = {0xdd, 0x00, 0x00, 0x50, 0xF2, 0x04};
 
 		Ptr = (PUCHAR) pVIE;
@@ -1902,7 +1913,32 @@ UCHAR ChannelSanity(
 	return 0;
 }
 
-int FreqToChannel(IN USHORT freq)
+/*
+ * @freq : unit is MHZ
+ */
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+int frequency_to_channel(IN USHORT freq)
+{
+
+	if (freq == 0)
+		return 0;
+
+	if (freq < 2484)
+		return (freq - 2407) / 5;
+	else if (freq >= 4910 && freq <= 5000)
+		return (freq - 4000) / 5;
+	else if (freq <= 5950)
+		return (freq - 5000) / 5;
+	else if (freq <= 45000)
+		/* see 802.11ax D6.1 27.3.22.2 */
+		return (freq - 5950) / 5;
+	else
+		return 0;
+
+	return TRUE;
+}
+#else
+int frequency_to_channel(IN USHORT freq)
 {
 	/* see 802.11 17.3.8.3.2 and Annex J */
 	if (freq == 2484)
@@ -1921,6 +1957,7 @@ int FreqToChannel(IN USHORT freq)
 	else
 		return 0;
 }
+#endif
 
 BOOLEAN ChannelValidForFreqList(
 	IN RTMP_ADAPTER *pAd,
@@ -1933,7 +1970,7 @@ BOOLEAN ChannelValidForFreqList(
 		return TRUE;
 
 	for (i = 0; (i < pChCtrl->FreqListNum) && (pChCtrl->FreqListNum <= MAX_NUM_OF_CHANNELS); i++) {
-		if (channel == FreqToChannel(pChCtrl->FreqList[i]))
+		if (channel == frequency_to_channel(pChCtrl->FreqList[i]))
 			return TRUE;
 	}
 
@@ -2471,17 +2508,13 @@ BOOLEAN PeerProbeReqSanity(
 
 #endif
 			break;
-#if (defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING) || defined(WH_EVENT_NOTIFIER))
+#if (defined(BAND_STEERING) || defined(WH_EVENT_NOTIFIER))
 
 		case IE_HT_CAP:
 			if (parse_ht_cap_ie(eid_len)) {
-#if defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING)
-#ifdef CCN67_BS_SUPPORT
-				if (PD_GET_MESH_ENABLED(pAd->physical_dev))
-#else
-				if (pAd->ApCfg.BandSteering)
-#endif
-				{
+#ifdef BAND_STEERING
+
+				if (pAd->ApCfg.BandSteering) {
 					ProbeReqParam->IsHtSupport = TRUE;
 					ProbeReqParam->RxMCSBitmask = *(UINT32 *)(eid_data + 3);
 				}
@@ -2507,15 +2540,12 @@ BOOLEAN PeerProbeReqSanity(
 
 		case IE_VHT_CAP:
 			if (eid_len >= SIZE_OF_VHT_CAP_IE) {
-#if defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING)
-#ifdef CCN67_BS_SUPPORT
-				if (PD_GET_MESH_ENABLED(pAd->physical_dev))
-#else
-				if (pAd->ApCfg.BandSteering)
-#endif
-					ProbeReqParam->IsVhtSupport = TRUE;
-#endif
+#ifdef BAND_STEERING
 
+				if (pAd->ApCfg.BandSteering)
+					ProbeReqParam->IsVhtSupport = TRUE;
+
+#endif
 #ifdef WH_EVENT_NOTIFIER
 				NdisMoveMemory(&ie_lists->vht_cap, eid_data, eid_len);
 				SET_VHT_CAPS_EXIST(ie_lists->cmm_ies.ie_exists);

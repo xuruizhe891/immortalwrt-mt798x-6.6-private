@@ -938,9 +938,8 @@ VOID BackgroundChannelSwitchAnnouncementAction(
 	/* pAd->BgndScanCtrl.BgndScanStatMachine.CurrState = BGND_SCAN_IDLE; //For temporary */
 }
 
-NDIS_STATUS set_dfs_dedicated_rx_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
+INT set_dfs_dedicated_rx_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
-	NDIS_STATUS status = NDIS_STATUS_SUCCESS;
 	INT32 recv = 0;
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
@@ -951,7 +950,6 @@ NDIS_STATUS set_dfs_dedicated_rx_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg
 	UINT32 ch = 0, cen_ch = 0;
 	UINT32 bw = 0;
 #ifdef WIFI_UNIFIED_COMMAND
-	INT32 ret = 0;
 	struct _UNI_CMD_RDD_IPI_HIST_T uni_cmd_rdd_ipi_hist;
 #else
 	EXT_CMD_RDD_IPI_HIST_T cmd_rdd_ipi_hist;
@@ -1070,7 +1068,7 @@ NDIS_STATUS set_dfs_dedicated_rx_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg
 		uni_cmd_rdd_ipi_hist.ipi_hist_idx = RDD_SET_IPI_HIST_RESET;
 		uni_cmd_rdd_ipi_hist.set_val = 0;
 		uni_cmd_rdd_ipi_hist.band_idx = band_idx;
-		ret = UniCmdSetRddIpiHist(pAd, &uni_cmd_rdd_ipi_hist);
+		UniCmdSetRddIpiHist(pAd, &uni_cmd_rdd_ipi_hist);
 #else
 		/* Read clear below CR */
 		cmd_rdd_ipi_hist.ipi_hist_idx = RDD_SET_IPI_HIST_RESET;
@@ -1081,22 +1079,19 @@ NDIS_STATUS set_dfs_dedicated_rx_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg
 #endif
 		} else {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR, "Arg is Null\n");
-			status = NDIS_STATUS_FAILURE;
+			return FALSE;
 		}
 
-		return status;
+		return TRUE;
 }
 
-NDIS_STATUS set_dedicated_rx_hist_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
+INT set_dedicated_rx_hist_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
-
-	NDIS_STATUS status = NDIS_STATUS_SUCCESS;
 	UCHAR band_idx = 0;
 	INT32 recv = 0;
 	UINT32 thres = 0;
 	UINT32 period = 0;
 #ifdef WIFI_UNIFIED_COMMAND
-	INT32 ret = 0;
 	struct _UNI_CMD_RDD_IPI_HIST_T uni_cmd_rdd_ipi_hist;
 #else
 	EXT_CMD_RDD_IPI_HIST_T cmd_rdd_ipi_hist;
@@ -1143,7 +1138,7 @@ NDIS_STATUS set_dedicated_rx_hist_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * ar
 		uni_cmd_rdd_ipi_hist.ipi_hist_idx = RDD_SET_IPI_HIST_RESET;
 		uni_cmd_rdd_ipi_hist.set_val = 0;
 		uni_cmd_rdd_ipi_hist.band_idx = band_idx;
-		ret = UniCmdSetRddIpiHist(pAd, &uni_cmd_rdd_ipi_hist);
+		UniCmdSetRddIpiHist(pAd, &uni_cmd_rdd_ipi_hist);
 #else
 
 		/* clear histogram CR */
@@ -1157,10 +1152,10 @@ NDIS_STATUS set_dedicated_rx_hist_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * ar
 
 		} else {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR, "Arg is Null\n");
-			status = NDIS_STATUS_FAILURE;
+			return FALSE;
 		}
 
-		return status;
+		return TRUE;
 }
 
 #ifdef IPI_MAINRADIO_SCAN_SUPPORT
@@ -1415,7 +1410,7 @@ VOID mainRadio_rx_hist_scan_timeout_action(
 
 		if (self_idle_ratio <= threshold * INC_PRECISION) {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
-					"band[%d] - self_idle_ratio %llu%% < threshold %u%%\n",
+					"band[%d] - self_idle_ratio %llu%% < threshold %d%%\n",
 				event_rdd_ipi_hist.ucBandIdx, self_idle_ratio/INC_PRECISION, threshold/INC_PRECISION);
 
 			pAd->BgndScanCtrl.BgndScanStatMachine.CurrState = BGND_SCAN_IDLE;
@@ -1643,14 +1638,16 @@ static UCHAR dfs_pre_cac_get_next_detect_channel(IN PRTMP_ADAPTER pAd, IN struct
 		if (!pChCtrl->ChList[i].DfsReq)
 			continue;
 
-		if (pChCtrl->ChList[i].NonOccupancy)
+		if (pChCtrl->ChList[i].NonOccupancy  || pChCtrl->ChList[i].NOPSaveForClear)
 			continue;
 
 		if (wdev && pChCtrl->ChList[i].Channel == inband_ch)
 			continue;
 
-		if (DfsPrimToCent(pChCtrl->ChList[i].Channel, pDfsParam->band_bw)
-			== DfsPrimToCent(inband_ch, pDfsParam->band_bw))
+		if ((DfsPrimToCent(pChCtrl->ChList[i].Channel, pDfsParam->band_bw)
+			== DfsPrimToCent(inband_ch, pDfsParam->band_bw)) &&
+			(pChCtrl->ChList[i].cac_done_timestamp != 0 &&
+			pDfsParam->BW80DedicatedZWSupport == TRUE))
 			continue;
 
 		if (!(pChCtrl->ChList[i].Flags
@@ -1680,7 +1677,7 @@ VOID dfs_pre_cac_detect_next_channel(IN RTMP_ADAPTER * pAd, IN struct wifi_dev *
 {
 	DFS_PARAM *pDfsParam = &pAd->CommonCfg.DfsParameter;
 	ENUM_DFS_INB_CH_SWITCH_STAT_T *ch_stat = &pDfsParam->inband_ch_stat;
-	UCHAR band_idx = 0;
+	UCHAR band_idx = 0, ch_bw_cap = 0;
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "\n");
 	if (wdev) {
@@ -1698,6 +1695,10 @@ VOID dfs_pre_cac_detect_next_channel(IN RTMP_ADAPTER * pAd, IN struct wifi_dev *
 		next_ch = dfs_pre_cac_get_next_detect_channel(pAd, wdev);
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "next_ch=%d, out-bw=%d\n", next_ch, pDfsParam->OutBandBw);
 
+		if (next_ch == pDfsParam->OutBandCh && *ch_stat != DFS_INB_CH_INIT
+			&& pDfsParam->BW80DedicatedZWSupport == TRUE)
+			pDfsParam->OutBandCh = 0;
+
 		if (next_ch != 0) {
 
 			switch (*ch_stat) {
@@ -1711,13 +1712,32 @@ VOID dfs_pre_cac_detect_next_channel(IN RTMP_ADAPTER * pAd, IN struct wifi_dev *
 
 				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
 					"Fall into OUTB_CH_CAC.\n");
-				*ch_stat = DFS_INB_DFS_OUTB_CH_CAC;
+				UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC);
 				fallthrough;
 			case DFS_INB_DFS_OUTB_CH_CAC_DONE:
+				if (pDfsParam->BW80DedicatedZWSupport == TRUE) {
+					/*Use BW supported by channel and dedicated RX*/
+					ch_bw_cap = get_channel_bw_cap(wdev, next_ch);
+
+					if (DfsDedicatedCheckChBwValid(pAd, next_ch, ch_bw_cap, band_idx))
+						pDfsParam->pre_cac_BW = ch_bw_cap;
+					else if (DfsDedicatedCheckChBwValid(pAd, next_ch, pDfsParam->OutBandBw, band_idx))
+						pDfsParam->pre_cac_BW = pDfsParam->OutBandBw;
+					else
+						pDfsParam->pre_cac_BW = 0;
+
+					if (!RadarChannelCheck(pAd, next_ch) && ((pDfsParam->pre_cac_BW == BW_160) && IS_CH_BETWEEN(next_ch, 36, 64)))
+						pDfsParam->pre_cac_BW = BW_160;
+					else if (pDfsParam->BW80DedicatedZWSupport && pDfsParam->pre_cac_BW > BW_80)
+						pDfsParam->pre_cac_BW = BW_80;
+				}
+
 				DfsDedicatedOutBandSetChannel(pAd, next_ch, pDfsParam->pre_cac_BW, RDD_DEDICATED_RX);
 				return;
 
 			default:
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+					"ch_stat %d, can't enter pre CAC mode.\n", *ch_stat);
 				break;
 			}
 
@@ -1742,7 +1762,7 @@ VOID dfs_pre_cac_start_detect(IN RTMP_ADAPTER * pAd, IN struct wifi_dev *wdev)
 
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "*ch_stat=%d\n", *ch_stat);
 		if (*ch_stat == DFS_INB_CH_INIT) {
-			*ch_stat = DFS_INB_DFS_OUTB_CH_CAC;
+			UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC);
 			pAd->CommonCfg.DfsParameter.OutBandCh = 0;
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "*ch_stat=%d\n", *ch_stat);
 			dfs_pre_cac_detect_next_channel(pAd, wdev);
@@ -1790,19 +1810,19 @@ VOID DedicatedZeroWaitStartAction(
 #if (DFS_ZEROWAIT_DEFAULT_FLOW == 1)
 	switch (*ch_stat) {
 	case DFS_INB_CH_INIT:
-		*ch_stat = DFS_OUTB_CH_CAC;
+		UPDATE_INB_CH_STAT(ch_stat, DFS_OUTB_CH_CAC);
 		break;
 	case DFS_INB_CH_SWITCH_CH:
 	case DFS_INB_DFS_OUTB_CH_CAC:
 	case DFS_INB_DFS_OUTB_CH_CAC_DONE:
-		*ch_stat = DFS_INB_DFS_OUTB_CH_CAC;
+		UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC);
 		break;
 
 	default:
 		break;
 	}
 	// if (pAd->CommonCfg.DfsParameter.bOcacEnable == 0)
-	// *ch_stat = DFS_OUTB_CH_CAC;
+	// UPDATE_INB_CH_STAT(ch_stat, DFS_OUTB_CH_CAC);
 #endif
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE, "*ch_stat=%d\n", *ch_stat);
 }
@@ -1824,16 +1844,16 @@ VOID DedicatedZeroWaitRunningAction(
 		/* Do not pre-select DFS channel for dedicated RX */
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
 				 "Disable pre-select DFS channel, stop dedicated RX\n");
-		*ch_stat = DFS_INB_DFS_OUTB_CH_CAC_DONE;
+		UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC_DONE);
 		pDfsParam->OutBandCh = 0;
 		DedicatedZeroWaitStop(pAd, FALSE);
 		return;
 	}
 
-	if (pAd->CommonCfg.DfsParameter.SetChByCmd == TRUE) {
+	if (pDfsParam->SetChByCmd == TRUE) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
 		"Do not get new outband DFS channel for set channel flow\n");
-		pAd->CommonCfg.DfsParameter.SetChByCmd = FALSE; // init set channel flag
+		pDfsParam->SetChByCmd = FALSE; // init set channel flag
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
 		"Get new outband DFS channel\n");
@@ -1844,7 +1864,7 @@ VOID DedicatedZeroWaitRunningAction(
 	if (OutBandCh == 0) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
 			"No available outband Channel\n");
-		*ch_stat = DFS_INB_CH_INIT;
+		UPDATE_INB_CH_STAT(ch_stat, DFS_INB_CH_INIT);
 		DedicatedZeroWaitStop(pAd, FALSE);
 		return;
 	}
@@ -1856,7 +1876,7 @@ VOID DedicatedZeroWaitRunningAction(
 	/* Start out-band radar detection */
 	DfsDedicatedOutBandRDDStart(pAd);
 
-	if (pAd->CommonCfg.DfsParameter.bOcacEnable == 1)
+	if (pDfsParam->bOcacEnable == 1)
 		return;
 
 #if (DFS_ZEROWAIT_DEFAULT_FLOW == 1)
@@ -1866,9 +1886,9 @@ VOID DedicatedZeroWaitRunningAction(
 	case DFS_INB_DFS_OUTB_CH_CAC:
 	case DFS_INB_DFS_OUTB_CH_CAC_DONE:
 		/* set new outband DFS channel stat */
-		*ch_stat = DFS_INB_DFS_OUTB_CH_CAC;
-		if (pAd->CommonCfg.DfsParameter.SetOutBandChStat == OUTB_SET_CH_CAC_DONE)
-			pAd->CommonCfg.DfsParameter.SetOutBandChStat = OUTB_SET_CH_DEFAULT;
+		UPDATE_INB_CH_STAT(ch_stat, DFS_INB_DFS_OUTB_CH_CAC);
+		if (pDfsParam->SetOutBandChStat == OUTB_SET_CH_CAC_DONE)
+			UPDATE_OUTB_CH_STAT(&pDfsParam->SetOutBandChStat, OUTB_SET_CH_DEFAULT);
 		break;
 
 	default:
@@ -1963,7 +1983,7 @@ VOID dfs_zero_wait_ch_init_timeout(
 			pDfsParam->OutBandCh, BandIdx);
 
 		/* Assign DFS outband Channel to inband Channel */
-		*ch_stat = DFS_INB_CH_SWITCH_CH;
+		UPDATE_INB_CH_STAT(ch_stat, DFS_INB_CH_SWITCH_CH);
 
 		DfsDedicatedInBandSetChannel(pAd, pDfsParam->OutBandCh, pDfsParam->OutBandBw, FALSE, RddIdx);
 

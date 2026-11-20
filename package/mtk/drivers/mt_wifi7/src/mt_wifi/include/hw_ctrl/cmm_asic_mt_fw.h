@@ -62,6 +62,10 @@ INT32 MtAsicUpdateStaRecPsmByFw(
 	IN PRTMP_ADAPTER pAd,
 	IN UINT16 Wcid,
 	IN UINT8 Psm);
+INT32 MtAsicUpdateStaAckEnByFw(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN UINT16 Wcid,
+	IN BOOL AckEn);
 
 #ifdef HTC_DECRYPT_IOT
 /*
@@ -76,13 +80,6 @@ INT32 MtAsicUpdateStaRecAadOmByFw(
 VOID MtAsicDelWcidTabByFw(
 	IN struct _RTMP_ADAPTER *pAd,
 	IN UINT16 wcid_idx);
-
-#ifdef HTC_DECRYPT_IOT
-VOID MtAsicSetWcidAAD_OMByFw(
-	IN struct _RTMP_ADAPTER *pAd,
-	IN UINT16 wcid_idx,
-	IN UCHAR value);
-#endif /* HTC_DECRYPT_IOT */
 
 #if defined(MBSS_AS_WDS_AP_SUPPORT) || defined(APCLI_AS_WDS_STA_SUPPORT)
 VOID MtAsicSetWcid4Addr_HdrTransByFw(
@@ -118,10 +115,8 @@ VOID MtAsicGetTxTscByFw(
 	IN struct wifi_dev *wdev,
 	IN UINT32 pn_type_mask,
 	OUT UCHAR *pTxTsc);
-#ifdef ZERO_PKT_LOSS_SUPPORT
 UINT8 mtf_read_skip_tx(IN struct _RTMP_ADAPTER *pAd, UINT16 wcid);
 VOID mtf_update_skip_tx(IN struct _RTMP_ADAPTER *pAd, UINT16 wcid, UINT8 set);
-#endif
 
 VOID mt_wtbltlv_debug(struct _RTMP_ADAPTER *pAd,
 		      UINT16 u2Wcid,
@@ -143,6 +138,7 @@ INT MtAsicGetTsfTimeByFirmware(
 	UINT32 *high_part,
 	UINT32 *low_part,
 	UCHAR HwBssidIdx);
+
 
 INT MtAsicGetTsfDiffTime(
 	RTMP_ADAPTER *pAd,
@@ -176,6 +172,8 @@ VOID MtAsicEnableBssSyncByFw(
 VOID MtAsicSetEdcaParm(struct _RTMP_ADAPTER *pAd, UCHAR idx, UCHAR tx_mode, struct _EDCA_PARM *pEdcaParm);
 #ifdef WIFI_UNIFIED_COMMAND
 VOID MtAsicUniCmdSetEdcaParm(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR idx, UCHAR tx_mode, PEDCA_PARM pEdcaParm);
+INT MtAsicUniCmdSetTxCmdEDCA(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 idx, PEDCA_PARM pEdcaParm);
+INT MtAsicUniCmdSetPerStaWMM(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT16 wcid, UINT8 ac, UINT8 idx);
 #endif /* WIFI_UNIFIED_COMMAND */
 INT MtAsicSetWmmParam(RTMP_ADAPTER *pAd, UCHAR idx, UINT32 AcNum, UINT32 EdcaType, UINT32 EdcaValue);
 #ifdef WIFI_UNIFIED_COMMAND
@@ -184,11 +182,17 @@ INT MtAsicUniCmdSetWmmParam(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR idx,
 
 INT32 MtAsicSetLpi(struct _RTMP_ADAPTER *pAd, BOOLEAN Enable, UINT8 PsdLimit, UCHAR BandIdx);
 
-
 #ifdef TXRX_STAT_SUPPORT
 UINT32 mt_asic_get_mib_txrx_cnts(RTMP_ADAPTER *pAd, UINT8 ucBandIdx);
 UINT32 mt_asic_get_all_rate_cnts(RTMP_ADAPTER *pAd, UINT8 ucBandIdx, UINT8 ucDirection);
 UINT32 mt_asic_get_stbc_cnts(RTMP_ADAPTER *pAd, UINT8 ucBandIdx);
 UINT32 mt_asic_get_gi_cnts(RTMP_ADAPTER *pAd, UINT8 ucBandIdx);
 #endif /* TXRX_STAT_SUPPORT*/
+
+#ifdef FIPS_140_3_SUPPORT
+VOID MtAsicFipsSetTcBin(struct _RTMP_ADAPTER *pAd, UINT8 frag_num);
+VOID MtAsicFipsGetTcTrStatus(struct _RTMP_ADAPTER *pAd);
+VOID MtAsicFipsGetTr(struct _RTMP_ADAPTER *pAd, UINT8 frag_num);
+#endif /* FIPS_140_3_SUPPORT */
+
 #endif

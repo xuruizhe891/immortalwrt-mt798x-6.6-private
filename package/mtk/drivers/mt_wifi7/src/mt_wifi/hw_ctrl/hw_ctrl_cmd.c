@@ -199,7 +199,7 @@ VOID RTMP_GET_TEMPERATURE(RTMP_ADAPTER *pAd, UINT8 ucDbdcIdx, UINT32 *pTemperatu
 	os_zero_mem(&HwCtrlTxd, sizeof(HW_CTRL_TXD));
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "uBandIdx:%d\n", uBandIdx);
 	HW_CTRL_TXD_BASIC(pAd, HWCMD_TYPE_RADIO, HWCMD_ID_GET_TEMPERATURE, sizeof(UINT8), &uBandIdx, HwCtrlTxd);
-	HW_CTRL_TXD_RSP(pAd, sizeof(UINT32), pTemperature, 0, HwCtrlTxd);
+	HW_CTRL_TXD_RSP(pAd, sizeof(UINT32), pTemperature, MCU_CMD_TIMEOUT * 1000, HwCtrlTxd);
 	ret = HwCtrlEnqueueCmd(pAd, HwCtrlTxd);
 }
 
@@ -251,7 +251,7 @@ int HW_GET_TSF(
 
 	tsf_arg.ucHwBssidIndex = wdev->OmacIdx;
 	HW_CTRL_TXD_BASIC(ad, HWCMD_TYPE_RADIO, HWCMD_ID_GET_TSF, sizeof(tsf_arg), &tsf_arg, HwCtrlTxd);
-	HW_CTRL_TXD_RSP(ad, sizeof(UINT32)*2, current_tsf, 0, HwCtrlTxd);
+	HW_CTRL_TXD_RSP(ad, sizeof(UINT32)*2, current_tsf, MCU_CMD_TIMEOUT * 1000, HwCtrlTxd);
 
 	return HwCtrlEnqueueCmd(ad, HwCtrlTxd);
 }
@@ -417,6 +417,57 @@ VOID RTMP_UPDATE_RAW_COUNTER(PRTMP_ADAPTER pAd)
 	ret = HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_RADIO, HWCMD_ID_UPDATE_DAW_COUNTER, 0, NULL);
 }
 
+VOID RTMP_FLUSH_PS_STA_PLE(PRTMP_ADAPTER pAd, UINT16 pkt_thres, UINT8 band_map)
+{
+	struct _FLUSH_PS_STA_PLE flush_ps_sta_ple  = {0};
+	UINT32 ret;
+
+	flush_ps_sta_ple.u2PktThres = pkt_thres;
+	flush_ps_sta_ple.ucBandMap = band_map;
+
+	ret = HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_PS, HWCMD_ID_FLUSH_PS_STA_PLE, sizeof(struct _FLUSH_PS_STA_PLE),
+		&flush_ps_sta_ple);
+}
+
+VOID RTMP_FLUSH_PS_STA_PLE_NUM(PRTMP_ADAPTER pAd, UINT16 flush_num, UINT8 band_map)
+{
+	struct _FLUSH_PS_STA_PLE flush_ps_sta_ple  = {0};
+	UINT32 ret;
+
+	flush_ps_sta_ple.u2PktThres = flush_num;
+	flush_ps_sta_ple.ucBandMap = band_map;
+	ret = HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_PS, HWCMD_ID_FLUSH_PS_STA_PLE_NUM, sizeof(struct _FLUSH_PS_STA_PLE),
+			&flush_ps_sta_ple);
+}
+
+INT32 RTMP_GET_STA_IN_PS_CNT(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN UINT8 ucBandIdx,
+	IN BOOLEAN bWait,
+	OUT UINT16 *u2PsStaCnt)
+{
+	UINT32 ret;
+
+	if (bWait) {
+		HW_CTRL_TXD HwCtrlTxd;
+
+		if (!u2PsStaCnt)
+			return NDIS_STATUS_FAILURE;
+
+		os_zero_mem(&HwCtrlTxd, sizeof(HW_CTRL_TXD));
+		HW_CTRL_TXD_BASIC(pAd, HWCMD_TYPE_PS, HWCMD_ID_GET_STA_IN_PS_CNT,
+						sizeof(UINT8), &ucBandIdx, HwCtrlTxd);
+		HwCtrlTxd.pRespBuffer = u2PsStaCnt;
+		HwCtrlTxd.RespBufferLength = sizeof(UINT16);
+		ret = HwCtrlEnqueueCmd(pAd, HwCtrlTxd);
+	} else {
+		ret = HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_PS, HWCMD_ID_GET_STA_IN_PS_CNT,
+							sizeof(UINT8), &ucBandIdx);
+	}
+
+	return ret;
+}
+
 VOID RTMP_UPDATE_MIB_COUNTER(PRTMP_ADAPTER pAd)
 {
 	UINT32 ret;
@@ -457,6 +508,7 @@ VOID RTMP_UPDATE_CHANNEL_INFO(PRTMP_ADAPTER pAd, UCHAR ch_index)
 
 	ret = HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_RADIO, HWCMD_ID_UPDATE_CHANNEL_INFO, sizeof(UCHAR), (void *)&index);
 }
+
 VOID RTMP_SMART_CARRIER_SENSE(PRTMP_ADAPTER pAd)
 {
 	UINT32 ret;
@@ -688,7 +740,7 @@ int HW_SET_NT2LM(
 	return ret;
 }
 
-int HW_SET_RECONFIG_TMR(
+INT32 HW_SET_RECONFIG_TMR(
 	struct wifi_dev *wdev,
 	struct reconfig_set_tmr_t *reconfig_info
 )
@@ -705,7 +757,7 @@ int HW_SET_RECONFIG_TMR(
 
 	HW_CTRL_TXD_BASIC(ad, HWCMD_TYPE_RADIO, HWCMD_ID_RECONFIG_TMR,
 		sizeof(struct reconfig_set_tmr_t), reconfig_info, HwCtrlTxd);
-	HW_CTRL_TXD_RSP(ad, 0, NULL, 0, HwCtrlTxd);
+	HW_CTRL_TXD_RSP(ad, 0, NULL, MCU_CMD_TIMEOUT * 1000, HwCtrlTxd);
 
 	return HwCtrlEnqueueCmd(ad, HwCtrlTxd);
 }
@@ -729,6 +781,28 @@ int HW_REQ_RECONFIG_RM_LINK(
 		sizeof(struct reconfig_rm_link_req_t), req);
 
 	return ret;
+}
+
+INT32 HW_SET_PEER_MLD_INFO(
+	struct wifi_dev *wdev,
+	struct MT_PEER_MLD_SET_INFO *info
+)
+{
+	struct _RTMP_ADAPTER *ad = NULL;
+	HW_CTRL_TXD HwCtrlTxd = {0};
+
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
+
+	ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (!ad)
+		return NDIS_STATUS_FAILURE;
+
+	HW_CTRL_TXD_BASIC(ad, HWCMD_TYPE_WIFISYS, HWCMD_ID_WIFISYS_PEER_MLD_INFO,
+		sizeof(struct MT_PEER_MLD_SET_INFO), info, HwCtrlTxd);
+	HW_CTRL_TXD_RSP(ad, 0, NULL, MCU_CMD_TIMEOUT * 1000, HwCtrlTxd);
+
+	return HwCtrlEnqueueCmd(ad, HwCtrlTxd);
 }
 #endif
 
@@ -824,21 +898,13 @@ VOID RTMP_SET_STA_DWRR(PRTMP_ADAPTER pAd, MAC_TABLE_ENTRY *pEntry)
 		return;
 	}
 
-#ifdef VOW_SUPPORT
-	if (pAd->vow_cfg.en_bw_ctrl) {
-		if ((pAd->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG) &&
-			 (pAd->bss_group.bw_group_idx[pEntry->wdev->func_idx] < VOW_MAX_GROUP_NUM))
-			VoW.GroupIdx = pAd->bss_group.bw_group_idx[pEntry->wdev->func_idx];
-		else
-			VoW.GroupIdx = pAd->bss_group.group_idx[pEntry->wdev->func_idx];
-	}
-	else
-#endif
-		VoW.GroupIdx = pEntry->wdev->func_idx % pAd->max_bssgroup_num;
+	VoW.GroupIdx = pAd->bss_group.group_idx[pEntry->wdev->func_idx];
+
+	VoW.BW_GroupIdx = pAd->bss_group.bw_group_idx[pEntry->wdev->func_idx];
 
 	if ((pAd->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG) || (pAd->vow_cfg.en_bw_ctrl))
-		MTWF_PRINT("%s::GroupID:%u,func_idx:%u, func_tb_idx:%u,wcid:%u\n", __func__,
-			VoW.GroupIdx, pEntry->wdev->func_idx, pEntry->func_tb_idx, pEntry->wcid);
+		MTWF_PRINT("%s::[vow]GroupID:%u,BW_GroupIdx:%u,func_idx:%u, func_tb_idx:%u,wcid:%u\n", __func__,
+				VoW.GroupIdx, VoW.BW_GroupIdx, pEntry->wdev->func_idx, pEntry->func_tb_idx, pEntry->wcid);
 
 	VoW.WmmIdx = HcGetWmmIdx(pAd, pEntry->wdev);
 	HW_CTRL_TXD_BASIC(pAd, HWCMD_TYPE_RADIO, HWCMD_ID_SET_STA_DWRR, sizeof(MT_VOW_STA_GROUP), &VoW, HwCtrlTxd);
@@ -890,6 +956,31 @@ VOID RTMP_SET_UPDATE_RSSI(PRTMP_ADAPTER pAd)
 	ret = HwCtrlEnqueueCmd(pAd, HwCtrlTxd);
 }
 
+#ifdef LP_SUPPORT
+VOID RTMP_SET_UPDATE_1RPD(PRTMP_ADAPTER pAd, UINT8 On)
+{
+	UINT32 ret;
+	UINT8 ucOn = On;
+	HW_CTRL_TXD HwCtrlTxd;
+
+	/* config changed */
+	if (ucOn != GET_LP_1RPD_LAST_ON(pAd)) {
+		SET_LP_1RPD_LAST_ON(pAd, ucOn);
+
+		if (ucOn)
+			pAd->lp_1rpd_ctl.trig_on_cnt++;
+		else
+			pAd->lp_1rpd_ctl.trig_off_cnt++;
+	} else
+		return;
+
+	os_zero_mem(&HwCtrlTxd, sizeof(HW_CTRL_TXD));
+	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_APLP_1RPD, DBG_LVL_INFO,
+			 "LP :: !!!BN[%u] 1RPD [%s]!!!\n", pAd->band_idx, ucOn ? "ON" : "OFF");
+	HW_CTRL_TXD_BASIC(pAd, HWCMD_TYPE_RADIO, HWCMD_ID_SET_LP_1RPD, sizeof(UINT16), &ucOn, HwCtrlTxd);
+	ret = HwCtrlEnqueueCmd(pAd, HwCtrlTxd);
+}
+#endif /* LP_SUPPORT */
 
 #ifdef	ETSI_RX_BLOCKER_SUPPORT /* RX Blocker Solution */
 VOID RTMP_CHECK_RSSI(PRTMP_ADAPTER pAd)
@@ -1042,6 +1133,37 @@ VOID HW_SET_PART_WMM_PARAM(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 			part_wmm_cfg.edca_type, part_wmm_cfg.edca_value);
 	ret = HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_WMM, HWCMD_ID_PART_SET_WMM,
 							sizeof(struct _part_wmm_cfg), (VOID *)&part_wmm_cfg);
+}
+
+#ifdef CFG_SUPPORT_FALCON_MURU
+VOID HW_SET_MURU_DLUL_CTRL(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 DlUlBit, UINT8 En)
+{
+	CMD_MURU_SET_DLUL_VAL MuRuParam = {0};
+
+	MuRuParam.u1BandBssSelect = MURU_SET_DLUL_BY_BSS;
+	MuRuParam.u1Index = hc_get_bssidx(wdev);
+	MuRuParam.u1DlUlUpdList = 1 << DlUlBit;
+	MuRuParam.u1DlUlVal = En << DlUlBit;
+
+	HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_RADIO,
+			HWCMD_ID_SET_MURU_DLUL_CTRL,
+			sizeof(MuRuParam), (VOID *)&MuRuParam);
+}
+#endif
+
+VOID HW_SET_AGG_LIMIT_CTRL(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 Ac, UINT16 Cnt)
+{
+#ifdef WIFI_UNIFIED_COMMAND
+	UNI_CMD_BAND_CONFIG_AGG_AC_LIMIT_T AggAcLimitCfg = {0};
+
+	AggAcLimitCfg.ucWmmIdx = HcGetWmmIdx(pAd, wdev);
+	AggAcLimitCfg.ucAc = Ac;
+	AggAcLimitCfg.ucAggLimit = Cnt;
+
+	HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_RADIO,
+			HWCMD_ID_SET_AGG_LIMIT_CTRL,
+			sizeof(AggAcLimitCfg), (VOID *)&AggAcLimitCfg);
+#endif /* WIFI_UNIFIED_COMMAND */
 }
 
 #ifdef VOW_SUPPORT
@@ -1498,3 +1620,28 @@ VOID HW_VLAN_BMC_VLANTAG_SET(struct _RTMP_ADAPTER *pAd, UINT8 BssIndex, UINT16 W
 	HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_WIFISYS, HWCMD_ID_UPDATE_STARECVLAN, sizeof(struct VLAN_STA_REC), (VOID *)&vstarec);
 }
 #endif
+
+#ifdef FIPS_140_3_SUPPORT
+VOID HW_SET_FIPS_TC(struct _RTMP_ADAPTER *pAd, UINT8 frag_num)
+{
+	UINT32 ret;
+	UINT8 get_frag_num = frag_num;
+
+	ret = HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_SECURITY, HWCMD_ID_FIPS_SET_TC, sizeof(UINT8), (void *)&get_frag_num);
+}
+
+VOID HW_GET_FIPS_STATUS(struct _RTMP_ADAPTER *pAd)
+{
+	UINT32 ret;
+
+	ret = HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_SECURITY, HWCMD_ID_FIPS_GET_STATUS, 0, NULL);
+}
+
+VOID HW_GET_FIPS_TR(struct _RTMP_ADAPTER *pAd, UINT8 frag_num)
+{
+	UINT32 ret;
+	UINT8 get_frag_num = frag_num;
+
+	ret = HW_CTRL_BASIC_ENQ(pAd, HWCMD_TYPE_SECURITY, HWCMD_ID_FIPS_GET_TR, sizeof(UINT8), (void *)&get_frag_num);
+}
+#endif /* FIPS_140_3_SUPPORT */

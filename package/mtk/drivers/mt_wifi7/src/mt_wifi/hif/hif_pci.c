@@ -60,111 +60,6 @@ VOID dump_rxd_wed(RTMP_ADAPTER *pAd, RXD_STRUC *pRxD)
 				*dw3);
 }
 
-#ifdef CONFIG_WIFI_MSI_SUPPORT
-VOID pci_handle_msi_irq(int irq, void *hif_chip)
-{
-	struct pci_hif_chip *pci_hif_chip = (struct pci_hif_chip *)hif_chip;
-	UCHAR msi_message;
-	struct _PCI_HIF_T *pci_hif = pci_hif_chip->hif;
-	struct _RTMP_ADAPTER *pAd = RTMP_OS_NETDEV_GET_PRIV(pci_hif->net_dev);
-	struct _RTMP_CHIP_OP *chip_ops = hc_get_chip_ops(pAd->hdev_ctrl);
-	UINT32 value = DEFAULT_RID;
-
-	msi_message = irq - pci_hif_chip->first_irq;
-
-	if (msi_message >= ARRAY_SIZE(pAd->irq_num)) {
-		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_PCI, DBG_LVL_ERROR,
-		"Wrong MSI_IRQ number:%u\n", msi_message);
-		return;
-	}
-
-	if (pci_hif_chip->is_main == TRUE) {
-		pAd->irq_num[msi_message]++;
-
-		if (chip_ops->get_rid_value())
-			value = chip_ops->get_rid_value();
-		if (value != DEFAULT_RID) {
-			if (msi_message == MSI_IRQ2) {
-				pci_hif_chip->msi_isr_message3(pci_hif_chip);
-			} else if (msi_message == MSI_IRQ0 || msi_message == MSI_IRQ1 || msi_message == MSI_IRQ3 ||
-				msi_message == MSI_IRQ4 || msi_message == MSI_IRQ5 || msi_message == MSI_IRQ6) {
-				pci_hif_chip->isr(pci_hif_chip);
-			}
-		} else {
-			if (msi_message == MSI_IRQ3) {
-				pci_hif_chip->msi_isr_message3(pci_hif_chip);
-			} else if (msi_message == MSI_IRQ4) {
-				pci_hif_chip->msi_isr_message4(pci_hif_chip);
-			} else if (msi_message == MSI_IRQ7 || msi_message == MSI_IRQ0 || msi_message == MSI_IRQ1 ||
-				msi_message == MSI_IRQ2 || msi_message == MSI_IRQ5 || msi_message == MSI_IRQ6) {
-				pci_hif_chip->isr(pci_hif_chip);
-			}
-		}
-	} else {
-		pAd->irq_num_pcie1[msi_message]++;
-
-		if (msi_message == MSI_IRQ2) {
-			pci_hif_chip->msi_isr_message2_pcie1(pci_hif_chip);
-		} else if (msi_message == MSI_IRQ0 || msi_message == MSI_IRQ1 || msi_message == MSI_IRQ3) {
-			pci_hif_chip->isr(pci_hif_chip);
-		}
-	}
-}
-
-#endif
-
-/*
-*
-*/
-VOID pci_handle_irq(void *hif_chip)
-{
-	struct pci_hif_chip *pci_hif_chip = (struct pci_hif_chip *)hif_chip;
-
-	pci_hif_chip->isr(pci_hif_chip);
-}
-
-#ifdef MULTI_INTR_SUPPORT
-/*
-*
-*/
-VOID pci_handle_multi_irq(void *hif_chip)
-{
-	struct pci_hif_chip *pci_hif_chip = (struct pci_hif_chip *)hif_chip;
-
-	pci_hif_chip->multi_isr(pci_hif_chip);
-}
-
-/*
-*
-*/
-VOID pci_handle_multi_irq_2nd(void *hif_chip)
-{
-	struct pci_hif_chip *pci_hif_chip = (struct pci_hif_chip *)hif_chip;
-
-	pci_hif_chip->multi_isr_2nd(pci_hif_chip);
-}
-
-/*
-*
-*/
-VOID pci_handle_multi_irq_3rd(void *hif_chip)
-{
-	struct pci_hif_chip *pci_hif_chip = (struct pci_hif_chip *)hif_chip;
-
-	pci_hif_chip->multi_isr_3rd(pci_hif_chip);
-}
-
-/*
-*
-*/
-VOID pci_handle_multi_irq_4th(void *hif_chip)
-{
-	struct pci_hif_chip *pci_hif_chip = (struct pci_hif_chip *)hif_chip;
-
-	pci_hif_chip->multi_isr_4th(pci_hif_chip);
-}
-#endif
-
 /*
 *
 */
@@ -200,16 +95,6 @@ inline VOID pci_dec_resource_full_cnt(RTMP_ADAPTER *pAd, UINT8 resource_idx)
 	struct hif_pci_tx_ring *tx_ring = pci_get_tx_ring_by_ridx(hif, resource_idx);
 
 	tx_ring->tx_ring_full_cnt--;
-}
-/*
-*
-*/
-inline BOOLEAN pci_get_resource_state(RTMP_ADAPTER *pAd, UINT8 resource_idx)
-{
-	struct _PCI_HIF_T *hif = hc_get_hif_ctrl(pAd->hdev_ctrl);
-	struct hif_pci_tx_ring *tx_ring = pci_get_tx_ring_by_ridx(hif, resource_idx);
-
-	return test_bit(0, &tx_ring->tx_ring_state);
 }
 
 /*

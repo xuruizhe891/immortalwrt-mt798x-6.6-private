@@ -807,6 +807,204 @@ Set_RA_Debug_Proc(
 	return TRUE;
 }
 
+INT Set_Fixed_Rate_Per_AC_Reg_Proc(
+	IN	PRTMP_ADAPTER	pAd,
+	IN	RTMP_STRING * arg)
+{
+	UINT32 ret;
+	INT32 i4Recv = 0;
+	UINT32 u4WCID = 0, u4Mode = 0, u4Bw = 0, u4Mcs = 0, u4VhtNss = 0, u4SGI = 0;
+	UINT32 u4Preamble = 0, u4STBC = 0, u4LDPC = 0, u4SpeEn = 0, u4HeLtf = 0, u4AC = 0;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+	CMD_STAREC_AUTO_RATE_UPDATE_T rRaParam;
+	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
+
+	if (!arg)
+		goto Error;
+
+	i4Recv = sscanf(arg, "%d-%d-%d-%d-%d-%d-%d-%d-%d-%d-%d-%d",
+		&(u4WCID), &(u4Mode), &(u4Bw), &(u4Mcs), &(u4VhtNss), &(u4SGI),
+		&(u4Preamble), &(u4STBC), &(u4LDPC), &(u4SpeEn), &(u4HeLtf), &(u4AC));
+	MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_NOTICE,
+		"\n\t\tWCID = %d, Mode = %d, BW = %d, MCS = %d, VhtNss = %d, SGI = %d,\n"
+		"\t\tPreamble = %d, STBC = %d, LDPC = %d, SpeEn = %d, HeLtf = %d, AC = %d\n",
+		u4WCID, u4Mode, u4Bw, u4Mcs, u4VhtNss, u4SGI,
+		u4Preamble, u4STBC, u4LDPC, u4SpeEn, u4HeLtf, u4AC);
+
+	if (i4Recv != 12) {
+		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_WARN,
+			"Format Error!\n");
+		goto Error;
+	}
+
+	if (!VALID_UCAST_ENTRY_WCID(pAd, u4WCID)) {
+		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_WARN,
+			"WCID(%d) exceed MaxUcastEntryNum(%d)!\n",
+			u4WCID, GET_MAX_UCAST_NUM(pAd));
+		goto Error;
+	}
+
+	if (u4Mode != HW_CCK_MODE && u4Mode != HW_OFDM_MODE
+		&& u4Mode != HW_HTMIX_MODE && u4Mode != HW_VHT_MODE
+		&& u4Mode != HW_HE_SU_MODE && u4Mode != HW_EHT_MU) {
+		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_WARN,
+			"Unknown Mode(%d)!\n", u4Mode);
+		goto Error;
+	}
+
+	if (u4Bw > 4) {
+		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_WARN,
+			"Unknown Bw(%d)!\n", u4Bw);
+		goto Error;
+	}
+
+	if ((u4Mode == HW_CCK_MODE && u4Mcs > 3) ||
+		(u4Mode == HW_OFDM_MODE && u4Mcs > 7) ||
+		(u4Mode == HW_HTMIX_MODE && u4Mcs > 32) ||
+		(u4Mode == HW_VHT_MODE && u4Mcs > 9) ||
+		(u4Mode == HW_HE_SU_MODE && u4Mcs > 11) ||
+		(u4Mode == HW_EHT_MU && u4Mcs > 13)) {
+		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_WARN,
+			"Unknown Mode(%d)/MCS(%d)!\n", u4Mode, u4Mcs);
+		goto Error;
+	}
+
+	if (u4VhtNss > 4) {
+		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_WARN,
+			"Unknown VhtNss(%d)!\n", u4VhtNss);
+		goto Error;
+	}
+
+	RTMP_SEM_EVENT_WAIT(&pAd->AutoRateLock, ret);
+	pEntry = entry_get(pAd, u4WCID);
+	if (IS_ENTRY_NONE(pEntry) || (pEntry->Sst != SST_ASSOC)) {
+		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_WARN,
+			"STA(%d) not connect!\n", u4WCID);
+		RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+		return TRUE;
+	}
+
+	u4Preamble = (u4Preamble == 0) ? LONG_PREAMBLE : SHORT_PREAMBLE;
+	u4STBC = raStbcSettingCheck(u4STBC, u4Mode, u4Mcs, u4VhtNss, 0, 0);
+	u4LDPC = u4LDPC ? (HT_LDPC | VHT_LDPC | HE_LDPC) : 0;
+
+	pEntry->HTPhyMode.field.MODE = u4Mode;
+	pEntry->HTPhyMode.field.iTxBF = 0;
+	pEntry->HTPhyMode.field.eTxBF = 0;
+	pEntry->HTPhyMode.field.STBC = u4STBC ? 1 : 0;
+	pEntry->HTPhyMode.field.ShortGI = u4SGI ? 1 : 0;
+	pEntry->HTPhyMode.field.BW = u4Bw;
+	pEntry->HTPhyMode.field.ldpc = u4LDPC ? 1 : 0;
+#ifdef DOT11_N_SUPPORT
+#ifdef DOT11_VHT_AC
+	if (u4Mode == MODE_VHT || u4Mode == HW_HE_SU_MODE)
+		pEntry->HTPhyMode.field.MCS = (((u4VhtNss - 1) & 0x3) << 4) + u4Mcs;
+	else
+#endif /* DOT11_VHT_AC */
+#endif /* DOT11_N_SUPPORT */
+		pEntry->HTPhyMode.field.MCS = u4Mcs;
+
+	pEntry->LastTxRate = pEntry->HTPhyMode.word;
+	pAd->LastTxRate = pEntry->HTPhyMode.word;
+	pEntry->bAutoTxRateSwitch = FALSE;
+
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+	if (cap->fgRateAdaptFWOffload == TRUE) {
+		NdisZeroMemory(&rRaParam, sizeof(CMD_STAREC_AUTO_RATE_UPDATE_T));
+		rRaParam.FixedRateCfg.MODE = u4Mode;
+		rRaParam.FixedRateCfg.STBC = u4STBC;
+		rRaParam.FixedRateCfg.ShortGI = u4SGI;
+		rRaParam.FixedRateCfg.BW = u4Bw;
+		rRaParam.FixedRateCfg.ldpc = u4LDPC;
+		rRaParam.FixedRateCfg.MCS = u4Mcs;
+		rRaParam.FixedRateCfg.VhtNss = u4VhtNss;
+		rRaParam.FixedRateCfg.he_ltf = u4HeLtf;
+		rRaParam.FixedRateCfg.u1AC = u4AC;
+		rRaParam.ucShortPreamble = u4Preamble;
+		rRaParam.ucSpeEn = u4SpeEn;
+		rRaParam.u4Field = RA_PARAM_FIXED_RATE_AC_REG;
+		RAParamUpdate(pAd, pEntry, &rRaParam);
+	}
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
+	RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+
+	return TRUE;
+
+Error:
+	MTWF_PRINT("\niwpriv ra0 set FixedRatePerAcReg=");
+	MTWF_PRINT("[WICD]-[Mode]-[BW]-[MCS]-[VhtNss]-[SGI]");
+	MTWF_PRINT("[Preamble]-[STBC]-[LDPC]-[SPE_EN]-[HE_LTF]-[AC]\n");
+	MTWF_PRINT("[WCID] Wireless Client ID\n");
+	MTWF_PRINT("[Mode]CCK=0, OFDM=1, HT=2, VHT=4, HE_SU=8, EHT_SU=15\n");
+	MTWF_PRINT("[BW]BW20=0, BW40=1, BW80=2, BW160=3, BW320=4\n");
+	MTWF_PRINT("[MCS]CCK=0~4, OFDM=0~7, HT=0~32, VHT=0~9, HE=0~11, EHT=0~13\n");
+	MTWF_PRINT("[VhtNss]VHT/HE=1~4, Other=ignore\n");
+	MTWF_PRINT("[SGI]HT/VHT:Long=0, Short=7; HE:SGI/MGI/LGI=0/1/2\n");
+	MTWF_PRINT("[Preamble]Long=0, Short=1\n");
+	MTWF_PRINT("[STBC]Disable=0, Enable=1\n");
+	MTWF_PRINT("[LDPC]BCC=0, LDPC=1\n");
+	MTWF_PRINT("[SPE_EN]Disable=0, Enable=1\n");
+	MTWF_PRINT("[HE_LTF]1X=0, 2X=1, 4X=2\n");
+	MTWF_PRINT("[AC]AC0~3=0~3\n");
+
+	return FALSE;
+}
+
+INT Set_Fixed_Rate_Per_AC_UnReg_Proc(
+	IN	PRTMP_ADAPTER	pAd,
+	IN	RTMP_STRING * arg)
+{
+	UINT32 ret;
+	UINT32 u4WCID = 0;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+	CMD_STAREC_AUTO_RATE_UPDATE_T rRaParam;
+	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
+
+	if (!arg)
+		goto Error;
+
+	u4WCID = (UINT32)os_str_toul(arg, 0, 10);
+	MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_NOTICE, "WCID = %d\n", u4WCID);
+
+	if (!VALID_UCAST_ENTRY_WCID(pAd, u4WCID)) {
+		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_WARN,
+			"WCID(%d) exceed MaxUcastEntryNum(%d)!\n",
+			u4WCID, GET_MAX_UCAST_NUM(pAd));
+		goto Error;
+	}
+
+	RTMP_SEM_EVENT_WAIT(&pAd->AutoRateLock, ret);
+	pEntry = entry_get(pAd, u4WCID);
+	if (IS_ENTRY_NONE(pEntry) || (pEntry->Sst != SST_ASSOC)) {
+		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_WARN,
+			"STA(%d) not connect!\n", u4WCID);
+		RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+		return TRUE;
+	}
+
+	pEntry->bAutoTxRateSwitch = TRUE;
+
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+	if (cap->fgRateAdaptFWOffload == TRUE) {
+		NdisZeroMemory(&rRaParam, sizeof(CMD_STAREC_AUTO_RATE_UPDATE_T));
+		rRaParam.u4Field = RA_PARAM_FIXED_RATE_AC_UNREG;
+		RAParamUpdate(pAd, pEntry, &rRaParam);
+	}
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
+	RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+
+	return TRUE;
+
+Error:
+	MTWF_PRINT("iwpriv ra0 set FixedRatePerAcUnReg=[WCID]");
+	MTWF_PRINT("[WCID] Wireless Client ID\n");
+	return FALSE;
+}
+
 
 #define MAX_VHT_NSS_FIXED_RATE                  4
 #define FIXED_RATE_WO_STA_PARAM_LIST_MAX        10
@@ -1023,6 +1221,70 @@ INT Set_Fixed_HE_LT_F(
 	return fgStatus;
 }
 
+#ifdef RA_PER_STA_MAX_MCS
+INT Set_MaxMcs_update(
+	IN	PRTMP_ADAPTER	pAd,
+	IN	RTMP_STRING * arg)
+{
+	BOOLEAN fgStatus = TRUE;
+	UINT32 ret;
+	INT32 i4Recv = 0;
+	UINT32 u4WCID = 0;
+	UINT32 u4MaxMcs = 0;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+	CMD_STAREC_AUTO_RATE_UPDATE_T rRaParam;
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
+
+	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+
+	if (arg) {
+		do {
+			i4Recv = sscanf(arg, "%d-%d", &(u4WCID), &(u4MaxMcs));
+			MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_INFO,
+				"WCID = %d, MaxMCS = %d\n", u4WCID, u4MaxMcs);
+
+			if (i4Recv != 2) {
+				MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_ERROR,
+					"Format Error!\n");
+				fgStatus = FALSE;
+				break;
+			}
+
+			if (!VALID_UCAST_ENTRY_WCID(pAd, u4WCID)) {
+				MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_ERROR,
+					"WCID exceed pAd->MaxUcastEntryNum!\n");
+				fgStatus = FALSE;
+				break;
+			}
+
+			RTMP_SEM_EVENT_WAIT(&pAd->AutoRateLock, ret);
+			pEntry = entry_get(pAd, u4WCID);
+
+			if (IS_ENTRY_NONE(pEntry)) {
+				RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+				break;
+			}
+
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+			if (cap->fgRateAdaptFWOffload == TRUE) {
+				NdisZeroMemory(&rRaParam, sizeof(CMD_STAREC_AUTO_RATE_UPDATE_T));
+
+				rRaParam.FixedRateCfg.MaxMcs = (UINT_8)u4MaxMcs;
+				rRaParam.u4Field = RA_PARAM_MAX_MCS;
+				RAParamUpdate(pAd, pEntry, &rRaParam);
+			}
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
+
+			RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+		} while (0);
+	}
+
+	return fgStatus;
+}
+#endif
+
 INT Set_Fixed_Mcs_Update(
 	IN	PRTMP_ADAPTER	pAd,
 	IN	RTMP_STRING * arg)
@@ -1078,6 +1340,65 @@ INT Set_Fixed_Mcs_Update(
 #endif /* RACTRL_FW_OFFLOAD_SUPPORT */
 
 			RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+		} while (0);
+	}
+
+	return fgStatus;
+}
+
+INT Set_Fixed_Nss_Update(
+	IN	struct _RTMP_ADAPTER *pAd,
+	IN	RTMP_STRING *arg)
+{
+	BOOLEAN fgStatus = TRUE;
+	UINT32 ret, i;
+	INT32 i4Recv = 0;
+	UINT32 u4Nss = 0;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+	CMD_STAREC_AUTO_RATE_UPDATE_T rRaParam;
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
+	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+	struct mcs_nss_caps *nss_cap = MCS_NSS_CAP(pAd);
+
+	if (arg) {
+		do {
+			i4Recv = sscanf(arg, "%10u", &u4Nss);
+			if (i4Recv != 1) {
+				MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_ERROR,
+					"Format Error!\n");
+				fgStatus = FALSE;
+				break;
+			}
+			if ((u4Nss == 0) || (u4Nss > nss_cap->max_nss)) {
+				MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_ERROR,
+					"Wrong NSS = %d input! nss_cap->max_nss = %d\n",
+					u4Nss, nss_cap->max_nss);
+				fgStatus = FALSE;
+				break;
+			}
+			MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_INFO,
+					"NSS = %d\n", u4Nss);
+			for (i = 1; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
+				pEntry = entry_get(pAd, i);
+				if (IS_ENTRY_NONE(pEntry) ||
+					(pEntry->Sst != SST_ASSOC) ||
+					(pEntry->pAd != pAd))
+					continue;
+
+
+				RTMP_SEM_EVENT_WAIT(&pAd->AutoRateLock, ret);
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+				if (cap->fgRateAdaptFWOffload == TRUE) {
+					NdisZeroMemory(&rRaParam, sizeof(CMD_STAREC_AUTO_RATE_UPDATE_T));
+
+					rRaParam.FixedRateCfg.VhtNss = (UINT_8)u4Nss;
+					rRaParam.u4Field = RA_PARAM_VHTNSS_UPDATE;
+					RAParamUpdate(pAd, pEntry, &rRaParam);
+				}
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
+				RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+			}
 		} while (0);
 	}
 
@@ -2006,6 +2327,82 @@ INT Set_Fixed_Spe_Update(
 
 	return fgStatus;
 }
+
+
+INT Set_AutoRate_BW_Limited(
+	IN	PRTMP_ADAPTER	pAd,
+	IN	RTMP_STRING * arg)
+{
+	BOOLEAN fgStatus = TRUE;
+	UINT32 ret;
+	INT32 i4Recv = 0;
+	UINT32 u4WCID = 0, u4Max_BW = 0;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+	UINT8 peer_max_bw = BW_20;
+	UINT8 operating_bw = BW_20;
+	struct wifi_dev *wdev = NULL;
+	POS_COOKIE pObj = (POS_COOKIE)pAd->OS_Cookie;
+
+	wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
+
+	if (arg) {
+		do {
+			i4Recv = sscanf(arg, "%d-%d", &(u4WCID), &(u4Max_BW));
+			MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_INFO,
+			"WCID = %d, u4Max_BW = %d\n", u4WCID, u4Max_BW);
+
+			if (i4Recv != 2) {
+				MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_ERROR,
+					"Format Error!\n");
+				fgStatus = FALSE;
+				break;
+			}
+
+			if (!VALID_UCAST_ENTRY_WCID(pAd, u4WCID)) {
+				MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_ERROR,
+					"WCID exceed pAd->MaxUcastEntryNum!\n");
+				fgStatus = FALSE;
+				break;
+			}
+
+			RTMP_SEM_EVENT_WAIT(&pAd->AutoRateLock, ret);
+			pEntry = entry_get(pAd, u4WCID);
+
+			if (IS_ENTRY_NONE(pEntry)) {
+				RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+				break;
+			}
+
+			if ((IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry))
+				&& (pEntry->Sst != SST_ASSOC)) {
+				RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+				break;
+			}
+
+			peer_max_bw = get_peer_max_bw_cap(wdev, pEntry);
+			operating_bw = (peer_max_bw > u4Max_BW) ? u4Max_BW : peer_max_bw;
+
+			if (operating_bw == pEntry->RaEntry.MaxPhyCfg.BW) {
+				RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+				break;
+			}
+
+			pEntry->MaxHTPhyMode.field.BW = operating_bw;
+			pEntry->RaEntry.MaxPhyCfg.BW = operating_bw;
+			pEntry->operating_mode.ch_width = operating_bw;
+			pEntry->RaEntry.vhtOpModeChWidth = operating_bw;
+			pEntry->rStaRecBf.ucCBW = operating_bw;
+			pEntry->rStaRecBf.uciBfDBW = operating_bw;
+			StaRecBFUpdateAdjust(pAd, pEntry);
+			WifiSysRaInit(pAd, pEntry);
+			MTWF_PRINT("%s: operating_bw=%d\n", __func__, operating_bw);
+			RTMP_SEM_EVENT_UP(&pAd->AutoRateLock);
+		} while (0);
+	}
+
+	return fgStatus;
+}
+
 #endif /* MT_MAC */
 #else /* DBG */
 VOID snd_ra_fw_cmd(UINT32 ra_param, RTMP_ADAPTER *ad, UINT32 wcid, VOID *val)

@@ -39,6 +39,7 @@ enum tx_task_state {
  * @exit: tm resource exit
  * @schedule_task: schedule task to coressponding tm according to task type
  * @schedule_task_on: schedule task to coressponding tm and specific cpu according to task type
+ * @is_support_smp_async_call: check if smp async call is supported
  */
 struct tm_ops {
 	INT (*init)(struct _RTMP_ADAPTER *pAd);
@@ -46,6 +47,7 @@ struct tm_ops {
 	INT (*schedule_task)(struct _RTMP_ADAPTER *pAd, enum task_type type, UINT8 idx);
 	INT (*schedule_task_on)(struct _RTMP_ADAPTER *pAd, INT cpu, enum task_type type, UINT8 idx);
 	INT (*schedule_task_async_on)(struct _RTMP_ADAPTER *pAd, INT cpu, enum task_type type, uint8_t idx);
+	u8 (*is_support_smp_async_call)(void);
 } ____cacheline_aligned;
 
 INT tm_init(struct _RTMP_ADAPTER *pAd);

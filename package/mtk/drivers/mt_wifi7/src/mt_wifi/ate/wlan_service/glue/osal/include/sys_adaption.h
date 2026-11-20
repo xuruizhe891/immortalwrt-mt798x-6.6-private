@@ -84,7 +84,7 @@ typedef struct serv_os_task {
 	wait_queue_head_t kthread_q;
 	boolean kthread_running;
 } SERV_OS_TASK;
-typedef s_int32(*SERV_OS_TASK_CALLBACK) (u_long);
+typedef int(*SERV_OS_TASK_CALLBACK) (void *);
 
 /*gen4m wlan oid call back function*/
 typedef s_int32 (*wlan_oid_handler_t) (void *winfos,
@@ -364,7 +364,7 @@ void sys_ad_move_mem(void *dest, void *src, u_long length);
 s_int32 sys_ad_cmp_mem(void *dest, void *src, u_long length);
 s_int32 sys_ad_kill_os_task(struct serv_os_task *task);
 s_int32 sys_ad_attach_os_task(
-	struct serv_os_task *task, SERV_OS_TASK_CALLBACK fn, u_long arg);
+	struct serv_os_task *task, SERV_OS_TASK_CALLBACK fn, void *arg);
 s_int32 sys_ad_init_os_task(
 	struct serv_os_task *task, char *task_name,
 	void *priv_winfos, void *priv_configs);

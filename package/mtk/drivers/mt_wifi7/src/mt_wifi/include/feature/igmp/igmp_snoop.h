@@ -177,7 +177,7 @@ VOID IGMPSnooping(
 	IN PUCHAR pIpHeader,
 	IN PUCHAR pDataEnd,
 	IN MAC_TABLE_ENTRY *pEntry,
-	UINT16 Wcid);
+	IN struct _RX_BLK *pRxBlk);
 #ifdef A4_CONN
 /* Indicate if Specific Pkt is an IGMP query message*/
 BOOLEAN isIGMPquery(
@@ -204,7 +204,7 @@ VOID MLDSnooping(
 	IN PUCHAR pIpHeader,
 	IN PUCHAR pDataEnd,
 	IN MAC_TABLE_ENTRY *pEntry,
-	UINT16 Wcid);
+	IN struct _RX_BLK *pRxBlk);
 
 #ifdef A4_CONN
 /* Indicate if Specific Pkt is an MLD query message*/
@@ -242,8 +242,7 @@ VOID MulticastDLTableReset(IN PRTMP_ADAPTER pAd,
 #endif
 
 #if defined(RT_CFG80211_SUPPORT)
-INT Set_IgmpSn_Enable(RTMP_ADAPTER *pAd, UCHAR enable);
-int cfg80211_get_igmp_snoop_status(RTMP_ADAPTER *pAd, struct wiphy *wiphy);
+INT Set_IgmpSn_Enable(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR enable);
 INT Set_IgmpSn_Allow_Non_Memb_Enable(RTMP_ADAPTER *pAd, UCHAR enable);
 INT Set_IgmpSn_AddEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry);
 INT Set_IgmpSn_DelEntry(RTMP_ADAPTER *pAd, UCHAR *group_entry);
@@ -305,6 +304,14 @@ NDIS_STATUS IgmpPktClone(
 	PNDIS_PACKET pPacket,
 	INT IgmpPktInGroup,
 	PMULTICAST_FILTER_TABLE_ENTRY pGroupEntry,
+	UCHAR QueIdx,
+	UINT8 UserPriority,
+	PNET_DEV pNetDev);
+
+NDIS_STATUS IgmpMldPktClone(
+	PRTMP_ADAPTER pAd,
+	struct wifi_dev *wdev,
+	PNDIS_PACKET pPacket,
 	UCHAR QueIdx,
 	UINT8 UserPriority,
 	PNET_DEV pNetDev);

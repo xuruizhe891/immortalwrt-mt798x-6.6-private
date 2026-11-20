@@ -80,7 +80,6 @@ BOOLEAN IAPP_L2_Update_Frame_Send(RTMP_ADAPTER *pAd, UINT8 *mac, INT wdev_idx)
 
 	/* UCOS: update the built-in bridge, too (don't use gmac.xmit()) */
 	announce_802_3_packet(pAd, pNetBuf, OPMODE_AP);
-	IAPP_L2_UpdatePostCtrl(pAd, mac, wdev_idx);
 	return TRUE;
 } /* End of IAPP_L2_Update_Frame_Send */
 #endif /* IAPP_SUPPORT */
@@ -316,6 +315,7 @@ if (ie_list->ExtCapInfo.dot11MSCSActivated)
 				HAS_VHT_OP_EXIST(cmm_ies->ie_exists) ? &cmm_ies->vht_op : NULL,
 				(cmm_ies->operating_mode_len == 0) ? NULL :  &cmm_ies->operating_mode,
 				(peer_bw_by_opclass != BW_NUM) ? &peer_bw_by_opclass:NULL);
+			NdisMoveMemory(&pEntry->vht_cap_ie, &cmm_ies->vht_cap, sizeof(VHT_CAP_IE));
 		}
 		if (WMODE_CAP_AC(PhyMode) &&
 			RADIO_IN_ABAND(wdev) &&
@@ -366,7 +366,12 @@ if (ie_list->ExtCapInfo.dot11MSCSActivated)
 			(cmm_ies->ht_op.AddHtInfo.RecomWidth == 0)) {
 			pEntry->operating_mode.ch_width = 0;
 			pEntry->operating_mode.rx_nss_type = 0;
-			pEntry->operating_mode.rx_nss = (wlan_operate_get_rx_stream(wdev) - 1);
+			if (wlan_operate_get_rx_stream(wdev) > 0)
+				pEntry->operating_mode.rx_nss = (wlan_operate_get_rx_stream(wdev) - 1);
+			else
+				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
+				"Get RX stream fail: %d\n", wlan_operate_get_rx_stream(wdev));
+
 			pEntry->force_op_mode = TRUE;
 			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO,
 				"Special Peer's OperatingMode=>RxNssType: %d, RxNss: %d, ChBW: %d\n",
@@ -395,7 +400,7 @@ if (ie_list->ExtCapInfo.dot11MSCSActivated)
 		}
 		if(i != 0) {
 			i = i <= wlan_operate_get_tx_stream(wdev) ? i : wlan_operate_get_tx_stream(wdev);
-			pEntry->MaxHTPhyMode.field.MCS = ((i-1) << 4);
+			pEntry->MaxHTPhyMode.field.MCS = (((i - 1) & 0x3) << 4);
 		}
 		else {
 			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
@@ -488,7 +493,7 @@ if (ie_list->ExtCapInfo.dot11MSCSActivated)
 	pEntry->mfb0 = 0;
 	pEntry->mfb1 = 0;
 #endif	/* MFB_SUPPORT */
-	pEntry->freqOffsetValid = FALSE;
+
 #ifdef TXBF_SUPPORT
 
 	if (cap->FlgHwTxBfCap)
@@ -606,7 +611,13 @@ static USHORT APBuildAssociation
 		&& pEntry->FlgIs11bSta)
 		return MLME_ASSOC_REJ_DATA_RATE;
 #endif /* GN_MIXMODE_SUPPORT */
-
+	if (pEntry->FlgIs11bSta && (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_24G) && wdev->IsNoBMode
+		&& !HAS_HT_CAPS_EXIST(ie_list->cmm_ies.ie_exists) && !HAS_HE_CAPS_EXIST(ie_list->cmm_ies.ie_exists)
+		&& !HAS_EHT_CAPS_EXIST(ie_list->cmm_ies.ie_exists)) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_WARN,
+			"The STA only support b Mode, but the AP does not support b mode. MLME_ASSOC_REJ_DATA_RATE\n");
+		return MLME_ASSOC_REJ_DATA_RATE;
+	}
 #ifdef DOT11_N_SUPPORT
 
 	/* 11n only */
@@ -623,7 +634,6 @@ static USHORT APBuildAssociation
 		return MLME_ASSOC_REJ_DATA_RATE;
 
 #endif /* DOT11_VHT_AC */
-
 
 	if ((wdev->IsNoAGMode) && !WMODE_CAP_6G(wdev->PhyMode) &&
 		!HAS_HT_CAPS_EXIST(ie_list->cmm_ies.ie_exists)) {
@@ -671,6 +681,9 @@ static USHORT APBuildAssociation
 		return MLME_ASSOC_REJ_DATA_RATE;
 	}
 #endif /* DOT11_EHT_BE */
+
+
+
 
 #ifdef RATE_PRIOR_SUPPORT
 			if (pAd->LowRateCtrl.RatePrior) {
@@ -753,7 +766,8 @@ static USHORT APBuildAssociation
 #endif
 
 					if ((StatusCode == MLME_SUCCESS)
-						&& IS_AKM_WPA3PSK(pEntry->SecConfig.AKMMap)
+						&& (IS_AKM_SAE(pEntry->SecConfig.AKMMap)
+						&& (pEntry->SecConfig.auth_algo == AUTH_MODE_OPEN))
 						&& (is_rsne_pmkid_cache_match(ie_list->RSN_IE,
 							   ie_list->RSNIE_Len,
 							   PD_GET_PMKID_PTR(pAd->physical_dev),
@@ -1030,8 +1044,7 @@ BOOLEAN PeerAssocReqCmmSanity
 #ifdef DOT11R_FT_SUPPORT
 	if (pFtCfg && pFtCfg->update_sta_mac) {
 #ifdef RT_CFG80211_SUPPORT
-		nl80211_send_event_sta_link_mac(pAd->pCfg80211_CB->pCfg80211_Wdev->wiphy,
-				pAd->pCfg80211_CB->pCfg80211_Wdev,
+		nl80211_send_event_sta_link_mac(pAd,
 				&Fr->Hdr.Addr2[0],
 				MAC_ADDR_LEN);
 #endif /* RT_CFG80211_SUPPORT */
@@ -1142,7 +1155,7 @@ BOOLEAN PeerAssocReqCmmSanity
 			if (NdisEqualMemory(eid_ptr->Octet, wfa_oui, 3) &&
 				(eid_ptr->Octet[3] == WFA_CAPA_IE_OUI_TYPE) && (eid_ptr->Len >= 6)) {
 				ie_lists->DSCPPolicyEnable = eid_ptr->Octet[5] & 0x01;
-				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO,
 					"DSCPPolicyEnable = %d\n", ie_lists->DSCPPolicyEnable);
 			}
 #endif
@@ -1194,8 +1207,14 @@ BOOLEAN PeerAssocReqCmmSanity
 #endif
 			}
 #endif /* CONFIG_MAP_SUPPORT */
-#ifdef MWDS
 
+			if (NdisEqualMemory(APPLE_OUI, eid_ptr->Octet, 3)) {
+				pEntry->isIPhone = TRUE;
+				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_DEBUG,
+					"Peer is iPhone!\n");
+			}
+
+#ifdef MWDS
 			if (NdisEqualMemory(MTK_OUI, eid_ptr->Octet, 3)) {
 				if (MWDS_SUPPORT(eid_ptr->Octet[3])) {
 					pEntry->bSupportMWDS = TRUE;
@@ -1206,6 +1225,7 @@ BOOLEAN PeerAssocReqCmmSanity
 			}
 
 #endif /* MWDS */
+
 #ifdef WH_EVENT_NOTIFIER
 
 			if (pAd->ApCfg.EventNotifyCfg.CustomOUILen &&
@@ -1322,11 +1342,10 @@ BOOLEAN PeerAssocReqCmmSanity
 			}
 
 			check_vendor_ie(pAd, (UCHAR *)eid_ptr, &(ie_lists->cmm_ies.vendor_ie));
-
 #ifdef VHT_TXBF_2G_EPIGRAM_IE
-			if (ie_lists->vendor_ie.is_brcm_etxbf_2G
+			if (ie_lists->cmm_ies.vendor_ie.is_brcm_etxbf_2G
 					&& HAS_HT_CAPS_EXIST(ie_lists->cmm_ies.ie_exists)) {
-				if (WMODE_CAP_2G(wdev->PhyMode))
+				if (WMODE_CAP_2G(pEntry->wdev->PhyMode))
 					pEntry->rStaBfRecVendorUpdate.fgIsBrcm2GeTxBFIe = TRUE;
 				pEntry->rStaBfRecVendorUpdate.Nrow =
 					get_max_nss_by_htcap_ie_mcs(
@@ -1557,7 +1576,7 @@ BOOLEAN PeerAssocReqCmmSanity
 #endif /* DOT11_EHT_BE */
 
 			switch (*extension_id) {
-			case IE_EXTENSION_ID_ECDH:
+			case EID_EXT_ECDH:
 #if defined(CONFIG_OWE_SUPPORT) || defined(HOSTAPD_OWE_SUPPORT)
 			{
 				if (eid_ptr->Len > (sizeof(ie_lists->ecdh_ie) - 2)) {
@@ -1574,15 +1593,15 @@ BOOLEAN PeerAssocReqCmmSanity
 				break;
 
 #ifdef QOS_R1
-			case IE_EXTENSION_ID_MSCS_DESC:
+			case EID_EXT_MSCS_DESC:
 				ie_lists->has_mscs_req = QoS_parse_mscs_descriptor_ies(pAd, pEntry->wdev,
 								&ie_lists->Addr2[0], eid_ptr->Octet, eid_ptr->Len);
 				break;
 #endif
 #ifdef DOT11_HE_AX
-			case IE_EXTENSION_ID_HE_CAP:
+			case EID_EXT_HE_CAP:
 			fallthrough;
-			case IE_EXTENSION_ID_HE_6G_CAP:
+			case EID_EXT_HE_6G_CAP:
 				if (parse_he_assoc_req_ies((UINT8 *)eid_ptr, ie_lists) <= 0) {
 					MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
 						"IE_WLAN_EXTENSION: parsing HE related ies(%d) unexpected error\n", *extension_id);
@@ -1590,7 +1609,7 @@ BOOLEAN PeerAssocReqCmmSanity
 				break;
 #endif
 			default:
-				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_WARN,
 					"IE_WLAN_EXTENSION: no handler for extension_id:%d\n", *extension_id);
 				break;
 			}
@@ -1694,6 +1713,86 @@ void del_ppe_entry_by_roaming_detected(struct wifi_dev *wdev, unsigned char *add
 	}
 }
 #endif
+
+#ifdef HT_RESTRICT_MCS
+VOID ap_ht_rx_cap_assoc_req_action(
+	IN PRTMP_ADAPTER pAd,
+	IN struct wifi_dev *wdev
+)
+{
+	UCHAR j;
+	HT_CAPABILITY_IE *curr_ht_cap = (HT_CAPABILITY_IE *)wlan_operate_get_ht_cap(wdev);
+
+	if (!curr_ht_cap) {
+		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_IE_INFO, DBG_LVL_INFO,
+			"curr_ht_cap is null, return!\n");
+		return;
+	}
+
+	if (pAd->CommonCfg.APNSS && curr_ht_cap != NULL && pAd->CommonCfg.ApSingleRate == 1) {
+		curr_ht_cap->MCSSet[3] = 0x00;
+		curr_ht_cap->MCSSet[2] = 0x00;
+		curr_ht_cap->MCSSet[1] = 0x00;
+		curr_ht_cap->MCSSet[0] = 0x00;
+
+		switch (pAd->CommonCfg.APNSS) {
+		case 4:
+			if (pAd->CommonCfg.APMCS <= MCS_31)
+				curr_ht_cap->MCSSet[3] |= (1 << (pAd->CommonCfg.APMCS % 8));
+			break;
+
+		case 3:
+			if (pAd->CommonCfg.APMCS <= MCS_23)
+				curr_ht_cap->MCSSet[2] |= (1 << (pAd->CommonCfg.APMCS % 8));
+			break;
+
+		case 2:
+			if (pAd->CommonCfg.APMCS <= MCS_15)
+				curr_ht_cap->MCSSet[1] |= (1 << (pAd->CommonCfg.APMCS % 8));
+			break;
+
+		case 1:
+			if (pAd->CommonCfg.APMCS <= MCS_7)
+				curr_ht_cap->MCSSet[0] |= (1 << (pAd->CommonCfg.APMCS % 8));
+			break;
+		}
+	} else if (pAd->CommonCfg.APNSS && curr_ht_cap != NULL && pAd->CommonCfg.ApSingleRate != 1) {
+		curr_ht_cap->MCSSet[3] = 0x00;
+		curr_ht_cap->MCSSet[2] = 0x00;
+		curr_ht_cap->MCSSet[1] = 0x00;
+		curr_ht_cap->MCSSet[0] = 0x00;
+
+		switch (pAd->CommonCfg.APNSS) {
+		case 4:
+			if (pAd->CommonCfg.APMCS <= MCS_31)
+				for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+					curr_ht_cap->MCSSet[3] |= (1 << (j));
+			curr_ht_cap->MCSSet[2] = 0xFF;
+			curr_ht_cap->MCSSet[1] = 0xFF;
+			curr_ht_cap->MCSSet[0] = 0xFF;
+			break;
+		case 3:
+			if (pAd->CommonCfg.APMCS <= MCS_23)
+				for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+					curr_ht_cap->MCSSet[2] |= (1 << (j));
+			curr_ht_cap->MCSSet[1] = 0xFF;
+			curr_ht_cap->MCSSet[0] = 0xFF;
+			break;
+		case 2:
+			if (pAd->CommonCfg.APMCS <= MCS_15)
+				for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+					curr_ht_cap->MCSSet[1] |= (1 << (j));
+			curr_ht_cap->MCSSet[0] = 0xFF;
+			break;
+		case 1:
+			if (pAd->CommonCfg.APMCS <= MCS_7)
+				for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++)
+					curr_ht_cap->MCSSet[0] |= (1 << (j));
+		}
+	}
+}
+#endif /*HT_RESTRICT_MCS*/
+
 static VOID ap_cmm_peer_assoc_req_action(
 	IN PRTMP_ADAPTER pAd,
 	IN MLME_QUEUE_ELEM *Elem,
@@ -1802,7 +1901,6 @@ static VOID ap_cmm_peer_assoc_req_action(
 
 	NdisZeroMemory(FtInfoBuf, sizeof(FT_INFO));
 
-
 /* allocate memory */
 	os_alloc_mem(NULL, (UCHAR **)&rsnxe_ie, MAX_LEN_OF_RSNXEIE);
 
@@ -1814,9 +1912,8 @@ static VOID ap_cmm_peer_assoc_req_action(
 #endif /* WAPP_SUPPORT */
 		goto assoc_check;
 	}
-#endif /* DOT11R_FT_SUPPORT */
-
 	NdisZeroMemory(rsnxe_ie, MAX_LEN_OF_RSNXEIE);
+#endif /* DOT11R_FT_SUPPORT */
 
 	/* disallow new association */
 	if (pAd->ApCfg.BANClass3Data == TRUE) {
@@ -1844,21 +1941,8 @@ static VOID ap_cmm_peer_assoc_req_action(
 	if (!PeerAssocReqCmmSanity(pAd, isReassoc, Elem->Msg, Elem->MsgLen, ie_list))
 		goto LabelOK;
 
-#ifdef DOT11_EHT_BE
-	if (!PeerAssocReqMloCapSanity(pAd, isReassoc, Elem->Msg,
-			Elem->MsgLen, ie_list, is_mlo_setup_link))
-		goto LabelOK;
-#endif /* DOT11_EHT_BE */
-
-	if (isReassoc) {
-		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE,
-			"received re-assoc req from "MACSTR" %s ...\n",
-			MAC2STR(ie_list->Addr2), is_mlo_setup_link ? "" : "(NS)");
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE,
-			"received assoc req from "MACSTR" %s ...\n",
-			MAC2STR(ie_list->Addr2), is_mlo_setup_link ? "" : "(NS)");
-	}
+	if (!ie_list->rsnxe_ie_len)
+		check_rsnxe_install = FALSE;
 
 #if defined(CONFIG_MAP_SUPPORT)
 #ifdef MAP_R6
@@ -1903,8 +1987,67 @@ static VOID ap_cmm_peer_assoc_req_action(
 #endif /* CONFIG_MAP_SUPPORT */
 
 #ifdef DOT11_EHT_BE
+	if (!PeerAssocReqMloCapSanity(pAd, isReassoc, Elem->Msg,
+			Elem->MsgLen, ie_list, is_mlo_setup_link))
+		goto LabelOK;
+#endif /* DOT11_EHT_BE */
+
+	if (isReassoc) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE,
+			"received re-assoc req from "MACSTR" %s ...\n",
+			MAC2STR(ie_list->Addr2), is_mlo_setup_link ? "" : "(NS)");
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE,
+			"received assoc req from "MACSTR" %s ...\n",
+			MAC2STR(ie_list->Addr2), is_mlo_setup_link ? "" : "(NS)");
+	}
+#if defined(CONFIG_MAP_SUPPORT) && defined(EM_PLUS_SUPPORT) && defined(MAP_R6)
+	pEntry = MacTableLookup(pAd, ie_list->Addr2);
+	if (!pEntry) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
+				 "NoAuth MAC - "MACSTR"\n",
+				  MAC2STR(ie_list->Addr2));
+		goto LabelOK;
+	}
+
+	if (is_mlo_setup_link) {
+		if (MAC_ADDR_EQUAL(pEntry->current_assoc_mac, ZERO_MAC_ADDR)) {
+			NdisGetSystemUpTime(&pEntry->current_assoc_time);
+			memcpy(pEntry->current_assoc_mac, ie_list->Addr2, MAC_ADDR_LEN);
+		} else if (MAC_ADDR_EQUAL(pEntry->current_assoc_mac, ie_list->Addr2)) {
+			NdisGetSystemUpTime(&TNow);
+			if (TNow < (pEntry->current_assoc_time + (OS_HZ)))
+				goto LabelOK;
+			else
+				NdisGetSystemUpTime(&pEntry->current_assoc_time);
+		} else {
+			memcpy(pEntry->current_assoc_mac, ie_list->Addr2, MAC_ADDR_LEN);
+			NdisGetSystemUpTime(&pEntry->current_assoc_time);
+		}
+	} else {
+		memcpy(pEntry->current_assoc_mac, ZERO_MAC_ADDR, MAC_ADDR_LEN);
+		pEntry->current_assoc_time = 0;
+	}
+#endif /* CONFIG_MAP_SUPPORT EM_PLUS_SUPPORT MAP_R6*/
+	wdev = wdev_search_by_address(pAd, ie_list->Addr1);
+	if (wdev == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
+				 "Wrong Addr1 - "MACSTR"\n",
+				  MAC2STR(ie_list->Addr1));
+		goto LabelOK;
+	}
+
+#ifdef DOT11_EHT_BE
 	/* build multi-link connect request */
 	if (HAS_EHT_MLD_EXIST(ie_list->cmm_ies.ie_exists)) {
+		/* Spec Sanity Check: Each STA affiliated with an MLD shall be an EHT STA */
+		if (!HAS_EHT_CAPS_EXIST(ie_list->cmm_ies.ie_exists)) {
+			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
+				"Fail: MLO setup w/o EHT Cap (bss:%s, setup addr:%pM)\n",
+				RtmpOsGetNetDevName(wdev->if_dev), ie_list->Addr2);
+			goto LabelOK;
+		}
+
 		wdev = wdev_search_by_address(pAd, ie_list->Addr1);
 
 		if (wdev) {
@@ -1925,7 +2068,6 @@ static VOID ap_cmm_peer_assoc_req_action(
 #endif /* DOT11_EHT_BE */
 
 	pEntry = MacTableLookup(pAd, ie_list->Addr2);
-
 	if (!pEntry) {
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
 				 "NoAuth MAC - "MACSTR"\n",
@@ -1939,6 +2081,18 @@ static VOID ap_cmm_peer_assoc_req_action(
 				  pEntry->func_tb_idx);
 		goto LabelOK;
 	}
+
+	if (pEntry->wdev) {
+		if (pEntry->wdev != wdev) {
+			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
+					"Auth & assoc in different bssid, not allowed,auth: "MACSTR" - assoc: "MACSTR"\n",
+					MAC2STR(pEntry->wdev->if_addr), MAC2STR(ie_list->Addr1));
+			goto LabelOK;
+		}
+	} else {
+		goto LabelOK;
+	}
+
 #ifdef DOT11_EHT_BE
 #ifdef MWDS
 	if (pEntry->wdev) {
@@ -1948,6 +2102,26 @@ static VOID ap_cmm_peer_assoc_req_action(
 	}
 #endif
 #endif
+
+#ifdef A4_CONN
+	if (pAd->a4_arp_autorate) {
+		BOOLEAN is_A4 = FALSE;
+
+#ifdef CONFIG_MAP_SUPPORT
+		pEntry->DevPeerRole = ie_list->MAP_AttriValue;
+		if (IS_MAP_ENABLE(pAd) &&
+			(pEntry->wdev->MAPCfg.DevOwnRole & BIT(MAP_ROLE_BACKHAUL_BSS)) &&
+			(pEntry->DevPeerRole & BIT(MAP_ROLE_BACKHAUL_STA)))
+			is_A4 = TRUE;
+#endif
+#ifdef MWDS
+		if (pEntry->bSupportMWDS && pEntry->wdev->bSupportMWDS)
+			is_A4 = TRUE;
+#endif
+		HcSetPatchCondition(pAd, is_A4, pEntry->wcid);
+	}
+#endif
+
 #ifdef WARP_512_SUPPORT
 #if defined(MWDS) || defined(CONFIG_MAP_SUPPORT)
 	if (pAd->Warp512Support &&
@@ -1986,15 +2160,6 @@ static VOID ap_cmm_peer_assoc_req_action(
 	MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_DEBUG,
 			 "%s():pEntry->func_tb_idx=%d\n",
 			  __func__, pEntry->func_tb_idx);
-	wdev = wdev_search_by_address(pAd, ie_list->Addr1);
-
-	if (wdev == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
-				 "Wrong Addr1 - "MACSTR"\n",
-				  MAC2STR(ie_list->Addr1));
-		goto LabelOK;
-	}
-
 	/* Correct the pEntry member, when STA is ReAsso to AP  */
 	if (wdev->func_idx != pEntry->func_tb_idx) {
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
@@ -2029,6 +2194,7 @@ static VOID ap_cmm_peer_assoc_req_action(
 		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO,
 			 "%s(): Support rate follow AP's settings\n", __func__);
 	}
+
 	addht = wlan_operate_get_addht(wdev);
 
 	if (!OPSTATUS_TEST_FLAG_WDEV(wdev, fOP_AP_STATUS_MEDIA_STATE_CONNECTED)) {
@@ -2060,7 +2226,6 @@ static VOID ap_cmm_peer_assoc_req_action(
 	ie_info.wdev = wdev;
 
 #ifdef HTC_DECRYPT_IOT
-
 	if ((pEntry->HTC_ICVErrCnt)
 		|| (pEntry->HTC_AAD_OM_Force)
 		|| (pEntry->HTC_AAD_OM_CountDown)
@@ -2080,6 +2245,12 @@ static VOID ap_cmm_peer_assoc_req_action(
 #endif /* HTC_DECRYPT_IOT */
 	FlgIs11bSta = rate_is_11b_only(rate);
 
+#ifdef LP_SUPPORT
+	/* reset peer */
+	pEntry->rssi_1rpd_hit_cnt = 0;
+	pEntry->rssi_1rpd_triggered = 0;
+#endif /* LP_SUPPORT */
+
 #ifdef CONFIG_MAP_SUPPORT
 	MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_DEBUG,
 			"%s():IS_MAP_ENABLE(pAd)=%d IS_MAP_BS_ENABLE(pAd)=%d\n", __func__, IS_MAP_ENABLE(pAd), IS_MAP_BS_ENABLE(pAd));
@@ -2097,8 +2268,8 @@ static VOID ap_cmm_peer_assoc_req_action(
 			struct mld_entry_t *mld_entry = NULL;
 			int i = 0;
 
-			mt_rcu_read_lock();
-			mld_entry = rcu_dereference(pEntry->mld_entry);
+			mt_os_lockless_enter(os_lockless_ctx_get());
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (mld_entry) {
 				for (i = 0; i < MLD_LINK_MAX; i++) {
 					entry_ptr = mld_entry->link_entry[i];
@@ -2116,7 +2287,7 @@ static VOID ap_cmm_peer_assoc_req_action(
 				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
 				 "ERROR, mld_entry=NULL\n");
 
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 		} else {
 #endif  /* MTK_MLO_MAP_SUPPORT  && DOT11_EHT_BE */
 			NdisMoveMemory(pEntry->assoc_req_frame, Elem->Msg, pEntry->assoc_req_len);
@@ -2126,9 +2297,7 @@ static VOID ap_cmm_peer_assoc_req_action(
 	}
 #endif
 
-#ifdef GN_MIXMODE_SUPPORT
 	pEntry->FlgIs11bSta = FlgIs11bSta;
-#endif /*GN_MIXMODE_SUPPORT*/
 
 #ifdef MBO_SUPPORT
 	if (IS_MBO_ENABLE(wdev)) {
@@ -2198,8 +2367,20 @@ static VOID ap_cmm_peer_assoc_req_action(
 			"Accept RSSI: ===> %d, %d\n",
 			pAd->ApCfg.MBSSID[pEntry->func_tb_idx].AssocReqRssiThreshold, rssi);
 	}
-
-#if defined(RT_CFG80211_SUPPORT) && defined(HOSTAPD_PMKID_IN_DRIVER_SUPPORT)
+#if defined(RT_CFG80211_SUPPORT)
+	/* Update pEntry RSN */
+	sec_update_entry_rsn_ie(pEntry, ie_list);
+	if (ie_list->bWscCapable == TRUE && !pEntry->RSNIE_Len)
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO,
+			"For WPS connection do not validate RSN\n");
+	else
+		StatusCode = WPAValidateRSNIE(wdev, &pEntry->SecConfig, &pEntry->RSN_IE[0], pEntry->RSNIE_Len);
+	if (StatusCode != MLME_SUCCESS) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
+				"Update pEntry RSN failed, StatusCode:%d\n", StatusCode);
+		goto LabelOK;
+	} else
+#if defined(HOSTAPD_PMKID_IN_DRIVER_SUPPORT)
 	{
 		/*handle PMKID bug of iphone, sending PMKID even on phone reboot/forget AP*/
 		UINT8 pmkid_count = 0;
@@ -2209,7 +2390,8 @@ static VOID ap_cmm_peer_assoc_req_action(
 		if ((pPMKID != NULL) && (!IS_AKM_OWE(pEntry->SecConfig.AKMMap))) {
 			hex_dump_with_lvl("PMKID from AssocReq", pPMKID, LEN_PMKID, DBG_LVL_INFO);
 			if (NdisCmpMemory(pEntry->PmkidByHostapd, zeroPmkid, LEN_PMKID) &&
-				NdisCmpMemory(pPMKID, pEntry->PmkidByHostapd, LEN_PMKID)) {
+				NdisCmpMemory(pPMKID, pEntry->PmkidByHostapd, LEN_PMKID) &&
+				(pEntry->SecConfig.auth_algo == AUTH_MODE_OPEN)) {
 				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
 					"PMKID not match (pEntry->PmkidByHostapd is not equal to AssocReq->PMKID)!!\n");
 				hex_dump_with_cat_and_lvl("pEntry->PMKID", pEntry->PmkidByHostapd, LEN_PMKID, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO);
@@ -2242,12 +2424,15 @@ static VOID ap_cmm_peer_assoc_req_action(
 				if (!is_owe)
 					is_owe = IS_AKM_OWE(wdev->SecConfig_ext.AKMMap);
 #endif /* CFG_RSNO_SUPPORT */
-				if (IS_AKM_WPA3PSK(wdev->SecConfig.AKMMap)
+				if ((IS_AKM_SAE(pEntry->SecConfig.AKMMap)
+					&& (pEntry->SecConfig.auth_algo == AUTH_MODE_OPEN)
+#ifdef DOT11_EHT_BE
+					&& (!IS_ENTRY_MLO(pEntry) || (IS_ENTRY_MLO(pEntry) && pEntry->mlo.is_setup_link_entry)))
+#endif
 #ifdef MTK_MLO_MAP_SUPPORT
 					&& (!IS_MAP_ENABLE(pAd))
 #endif /* MTK_MLO_MAP_SUPPORT */
 					&& (!is_owe)
-					&& (!IS_AKM_FT_SAE(wdev->SecConfig.AKMMap))
 					&& is_rsne_pmkid_cache_match(ie_list->RSN_IE,
 					ie_list->RSNIE_Len,
 					PD_GET_PMKID_PTR(pAd->physical_dev),
@@ -2267,7 +2452,8 @@ static VOID ap_cmm_peer_assoc_req_action(
 		} else
 			MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO, "PMKID NULL\n");
 	}
-#endif /*RT_CFG80211_SUPPORT && HOSTAPD_PMKID_IN_DRIVER_SUPPORT*/
+#endif /*HOSTAPD_PMKID_IN_DRIVER_SUPPORT*/
+#endif /*RT_CFG80211_SUPPORT */
 
 #ifdef DOT11W_PMF_SUPPORT
 
@@ -2422,8 +2608,8 @@ static VOID ap_cmm_peer_assoc_req_action(
 					MAC_TABLE_ENTRY *entry_ptr = NULL;
 					struct mld_entry_t *mld_entry = NULL;
 
-					mt_rcu_read_lock();
-					mld_entry = rcu_dereference(pEntry->mld_entry);
+					mt_os_lockless_enter(os_lockless_ctx_get());
+					mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 					if (mld_entry) {
 						for (link_id = 0; link_id < MLD_LINK_MAX; link_id++) {
 							entry_ptr = mld_entry->link_entry[link_id];
@@ -2443,7 +2629,7 @@ static VOID ap_cmm_peer_assoc_req_action(
 						MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
 						 "ERROR, mld_entry=NULL\n");
 
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 				}
 #endif
 			} else
@@ -2473,6 +2659,13 @@ static VOID ap_cmm_peer_assoc_req_action(
 		APBuildAssociation() when 11N compile option is disabled.
 	*/
 	pEntry->RateLen = sum_rate_len;
+#ifdef LEGACY_RATES_AP
+	if (pAd->CommonCfg.ApSupRateLen >= 1) {
+		MaxSupportedRate = pAd->CommonCfg.ApRate[0];
+		pEntry->RateLen = pAd->CommonCfg.ApSupRateLen;
+	}
+#endif /*LEGACY_RATES_AP*/
+
 	RTMPSetSupportMCS(pAd,
 					  OPMODE_AP,
 					  pEntry,
@@ -2579,7 +2772,14 @@ static VOID ap_cmm_peer_assoc_req_action(
 
 	if (StatusCode == MLME_ASSOC_REJ_DATA_RATE)
 		RTMPSendWirelessEvent(pAd, IW_STA_MODE_EVENT_FLAG, pEntry->Addr, wdev->wdev_idx, 0);
+#ifdef ZERO_HANDOFF_ROAMING
+	if (wdev->is_vbss) {
+		WLAN_MR_TIM_BIT_SET_ZR(wdev, pEntry->Aid);
 
+		if (pEntry->is_vbss_entry)
+			goto assoc_post;
+	}
+#endif
 SendAssocResponse:
 
 	/* 3. send Association Response */
@@ -2603,6 +2803,8 @@ SendAssocResponse:
 	MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO,
 			 "%s - Send %s response (Status=%d)...\n",
 			  sAssoc, sAssoc, StatusCode);
+	if (StatusCode != MLME_SUCCESS)
+		record_connect_info(pAd, ie_list->Addr2, StatusCode, TRUE);
 	Aid |= 0xc000; /* 2 most significant bits should be ON */
 	SubType = isReassoc ? SUBTYPE_REASSOC_RSP : SUBTYPE_ASSOC_RSP;
 	CapabilityInfoForAssocResp = pMbss->CapabilityInfo; /*use AP's cability */
@@ -2624,9 +2826,24 @@ SendAssocResponse:
 	/* fail in ACL checking => send an Assoc-Fail resp. */
 	SupRateLen = rate->sup_rate_len;
 
+#ifdef LEGACY_RATES_AP
+	if (pAd->CommonCfg.ApSupRateLen >= 1) {
+		SupRateLen = pAd->CommonCfg.ApSupRateLen;
+		rate->sup_rate_len = pAd->CommonCfg.ApSupRateLen;
+		rate->ext_rate_len = pAd->CommonCfg.ApSupRateLen;
+		NdisMoveMemory(rate->sup_rate, pAd->CommonCfg.ApRate, pAd->CommonCfg.ApSupRateLen);
+		NdisMoveMemory(rate->ext_rate, pAd->CommonCfg.ApRate, pAd->CommonCfg.ApSupRateLen);
+	}
+#endif /*LEGACY_RATES_AP*/
+
 	/* TODO: need to check rate in support rate element, not number */
-	if (FlgIs11bSta == TRUE)
+	if (FlgIs11bSta == TRUE) {
 		SupRateLen = 4;
+#ifdef LEGACY_RATES_AP
+		if (pAd->CommonCfg.ApSupRateLen >= 1)
+			SupRateLen = pAd->CommonCfg.ApSupRateLen;
+#endif /*LEGACY_RATES_AP*/
+	}
 
 	if (bACLReject == TRUE || bAssocSkip
 #if defined(CONFIG_MAP_SUPPORT) && defined(MAP_BL_SUPPORT)
@@ -2784,7 +3001,11 @@ SendAssocResponse:
 		UCHAR rsnxe_ie_len = 0;
 
 		rsnxe_ie_len = build_rsnxe_ie(wdev, &wdev->SecConfig, rsnxe_ie);
-
+#ifdef CFG_RSNO_SUPPORT
+		/* MRSNO: Need to add RSNEX to assoc response if RSNEXO exists. */
+		if (rsnxe_ie_len == 0)
+			rsnxe_ie_len = build_rsnxe_ie(wdev, &wdev->SecConfig_ext, rsnxe_ie);
+#endif /* CFG_RSNO_SUPPORT */
 		if ((rsnxe_ie_len != 0 || wpa3_test_ctrl == 8) && FtInfoBuf->FtIeInfo.MICCtr.field.IECnt)
 			FtInfoBuf->FtIeInfo.MICCtr.field.rsnxe_used = 1;
 
@@ -2958,17 +3179,20 @@ SendAssocResponse:
 
 		/* HT capability in AssocRsp frame. */
 		if (HtEnable) {
-			ie_info.is_draft_n_type = FALSE;
-			ie_info.frame_buf = (UCHAR *)(pOutBuffer + FrameLen);
-			FrameLen += build_ht_ies(pAd, &ie_info);
-
-			if ((ie_list->cmm_ies.vendor_ie.ra_cap) == 0 || (pAd->bBroadComHT == TRUE)) {
-				ie_info.is_draft_n_type = TRUE;
+#ifdef HT_RESTRICT_MCS
+			ap_ht_rx_cap_assoc_req_action(pAd, wdev);
+#endif
+				ie_info.is_draft_n_type = FALSE;
 				ie_info.frame_buf = (UCHAR *)(pOutBuffer + FrameLen);
 				FrameLen += build_ht_ies(pAd, &ie_info);
 
+				if ((ie_list->cmm_ies.vendor_ie.ra_cap) == 0 || (pAd->bBroadComHT == TRUE)) {
+					ie_info.is_draft_n_type = TRUE;
+					ie_info.frame_buf = (UCHAR *)(pOutBuffer + FrameLen);
+					FrameLen += build_ht_ies(pAd, &ie_info);
+
+				}
 			}
-		}
 
 		/* BSS Max Idle Period element */
 		if (pMbss->max_idle_ie_en) {
@@ -2986,6 +3210,7 @@ SendAssocResponse:
 			vht_ie_info.channel = wdev->channel;
 			vht_ie_info.phy_mode = wdev->PhyMode;
 			vht_ie_info.wdev = wdev;
+			vht_ie_info.pEntry = pEntry;
 #if defined(TXBF_SUPPORT) && defined(VHT_TXBF_SUPPORT)
 			ucETxBfCap = wlan_config_get_etxbf(wdev);
 
@@ -2997,8 +3222,7 @@ SendAssocResponse:
 							  ie_list->cmm_ies.vht_cap.vht_cap.num_snd_dimension);
 #endif /* TXBF_SUPPORT && VHT_TXBF_SUPPORT */
 		if (HAS_VHT_CAPS_EXIST(ie_list->cmm_ies.ie_exists)
-			|| HAS_VHT_OP_EXIST(ie_list->cmm_ies.ie_exists)
-			|| !WMODE_CAP_2G(wdev->PhyMode))
+			|| HAS_VHT_OP_EXIST(ie_list->cmm_ies.ie_exists))
 			FrameLen += build_vht_ies(pAd, &vht_ie_info);
 #if defined(TXBF_SUPPORT) && defined(VHT_TXBF_SUPPORT)
 			wlan_config_set_etxbf(wdev, ucETxBfCap);
@@ -3083,7 +3307,7 @@ SendAssocResponse:
 #ifdef QOS_R2
 		if (pEntry->DSCPPolicyEnable != ie_list->DSCPPolicyEnable) {
 			pEntry->DSCPPolicyEnable = ie_list->DSCPPolicyEnable;
-			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO,
+			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
 				"%pM, DSCPPolicyEnable=%d\n", pEntry->Addr, pEntry->DSCPPolicyEnable);
 		}
 
@@ -3098,6 +3322,9 @@ SendAssocResponse:
 
 	ie_info.frame_buf = (UCHAR *)(pOutBuffer + FrameLen);
 	FrameLen += build_extended_cap_ie(pAd, &ie_info);
+	FrameLen += build_channel_usage_ie(pAd, wdev, pOutBuffer + FrameLen);
+	if (wdev->ch_usage_info.mode != CH_USAGE_MODE_OFF)
+		MakeCountryIe(pAd, wdev, &FrameLen, pOutBuffer);
 #ifdef CONFIG_DOT11V_WNM
 		/* #ifdef CONFIG_HOTSPOT_R2 Remove for WNM independance */
 		if (ie_list->ExtCapInfo.BssTransitionManmt == 1)
@@ -3128,9 +3355,18 @@ SendAssocResponse:
 	}
 #endif /* MBO_SUPPORT */
 
-#ifndef RT_CFG80211_SUPPORT
-#ifdef WSC_AP_SUPPORT
+#ifdef RT_CFG80211_SUPPORT
+	if (pEntry->bWscCapable && pAd->ApCfg.MBSSID[pEntry->apidx].AssocRespExtraIeLen) {
+		ULONG WscTmpLen = 0;
 
+		MakeOutgoingFrame(pOutBuffer + FrameLen, &WscTmpLen,
+				 pAd->ApCfg.MBSSID[pEntry->apidx].AssocRespExtraIeLen,
+				 pAd->ApCfg.MBSSID[pEntry->apidx].AssocRespExtraIe,
+				 END_OF_ARGS);
+		FrameLen += WscTmpLen;
+	}
+#else
+#ifdef WSC_AP_SUPPORT
 	if (pEntry->bWscCapable) {
 		UCHAR *pWscBuf = NULL, WscIeLen = 0;
 		ULONG WscTmpLen = 0;
@@ -3157,8 +3393,16 @@ SendAssocResponse:
 #endif /*OCE_FILS_SUPPORT */
 
 	if (check_rsnxe_install) {
+		INT len = 0;
 		if (wpa3_test_ctrl == 9) {
-			INT len = build_rsnxe_ie(wdev, &wdev->SecConfig, (UCHAR *)pOutBuffer + FrameLen);
+			len = build_rsnxe_ie(
+				wdev, &wdev->SecConfig, (UCHAR *)pOutBuffer + FrameLen);
+#ifdef CFG_RSNO_SUPPORT
+			/* MRSNO: Need to add RSNEX to assoc response if RSNEXO exists. */
+			if (len == 0)
+				len = build_rsnxe_ie(
+					wdev, &wdev->SecConfig_ext, (UCHAR *)pOutBuffer + FrameLen);
+#endif /* CFG_RSNO_SUPPORT */
 			if (len != 0) {
 				UCHAR cap;
 				UCHAR *buf = (UCHAR *)pOutBuffer + FrameLen;
@@ -3171,8 +3415,17 @@ SendAssocResponse:
 
 				FrameLen += len;
 			}
-		} else
-			FrameLen +=  build_rsnxe_ie(wdev, &wdev->SecConfig, (UCHAR *)pOutBuffer + FrameLen);
+		} else {
+			len =  build_rsnxe_ie(
+				wdev, &wdev->SecConfig, (UCHAR *)pOutBuffer + FrameLen);
+#ifdef CFG_RSNO_SUPPORT
+			/* MRSNO: Need to add RSNEX to assoc response if RSNEXO exists. */
+			if (len == 0)
+				len =  build_rsnxe_ie(
+					wdev, &wdev->SecConfig_ext, (UCHAR *)pOutBuffer + FrameLen);
+#endif /* CFG_RSNO_SUPPORT */
+			FrameLen += len;
+		}
 	}
 #ifndef RT_CFG80211_SUPPORT
 #ifdef CONFIG_OWE_SUPPORT
@@ -3325,6 +3578,28 @@ SendAssocResponse:
 				wdev, pOutBuffer, FrameLen, &ie_list->cmm_ies);
 	}
 
+	/* add MTK MLO V1 IE */
+	FrameLen += build_mtk_tlv1_vendor_ie(pAd, wdev, (pOutBuffer + FrameLen),
+		VIE_ASSOC_RESP, BIT(MEDIATEK_TLV1_TYPE4));
+#ifdef MLR_SUPPORT
+	if (pAd->CommonCfg.bMLREnable)
+		FrameLen += build_mtk_tlv1_vendor_ie(pAd, wdev, (pOutBuffer + FrameLen),
+			VIE_ASSOC_RESP, BIT(MEDIATEK_TLV1_TYPE1));
+#endif
+	/* add Ralink-specific IE here -
+	 * Byte0.b0=1 for aggregation, Byte0.b1=1 for piggy-back */
+	FrameLen += build_vendor_ie(pAd, wdev, (pOutBuffer + FrameLen), VIE_ASSOC_RESP);
+
+	/* add WMM IE here */
+	if (CLIENT_STATUS_TEST_FLAG(pEntry, fCLIENT_STATUS_WMM_CAPABLE)) {
+		ie_info.frame_buf = (UCHAR *)(pOutBuffer + FrameLen);
+		FrameLen += build_wmm_cap_ie(pAd, &ie_info);
+	}
+
+
+	/* PUT IEs here above to make sure Rsp frame is correctly built
+	 * because inheritance rule of Basic ML IE in 802.11be. */
+
 	/* EHT MLO non-setup link association */
 	if (Elem->Others) {
 		assoc_info = (struct eht_assoc_req_priv *)Elem->Others;
@@ -3368,16 +3643,16 @@ SendAssocResponse:
 
 				/* Basic variant Multi-Link element */
 				mac_bss = (struct mtk_mac_bss *)wdev->pHObj;
-				mt_rcu_read_lock();
-				mld_entry = rcu_dereference(pEntry->mld_entry);
+				mt_os_lockless_enter(os_lockless_ctx_get());
+				mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 				if (!mld_entry) {
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 					MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_ERROR,
 						"mld_entry is NULL\n");
 					goto assoc_check;
 				}
 				mld_sta_idx = mld_entry->mld_sta_idx;
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 
 				if ((mac_bss->if_cfg.mld_group_idx != 0) &&
 					(mac_bss->if_cfg.mld_group_idx != MLD_GROUP_NONE)) {
@@ -3424,23 +3699,11 @@ SendAssocResponse:
 		}
 #endif /* DOT11_EHT_BE */
 
-		/* add MTK MLO V1 IE */
-		FrameLen += build_mtk_tlv1_vendor_ie(pAd, wdev, (pOutBuffer + FrameLen),
-			VIE_ASSOC_RESP, BIT(MEDIATEK_TLV1_TYPE4));
-#ifdef MLR_SUPPORT
-		if (pAd->CommonCfg.bMLREnable)
-			FrameLen += build_mtk_tlv1_vendor_ie(pAd, wdev, (pOutBuffer + FrameLen),
-				VIE_ASSOC_RESP, BIT(MEDIATEK_TLV1_TYPE1));
-#endif
-		/* add Ralink-specific IE here -
-		 * Byte0.b0=1 for aggregation, Byte0.b1=1 for piggy-back */
-		FrameLen += build_vendor_ie(pAd, wdev, (pOutBuffer + FrameLen), VIE_ASSOC_RESP);
-
-		/* add WMM IE here */
-		if (CLIENT_STATUS_TEST_FLAG(pEntry, fCLIENT_STATUS_WMM_CAPABLE)) {
-			ie_info.frame_buf = (UCHAR *)(pOutBuffer + FrameLen);
-			FrameLen += build_wmm_cap_ie(pAd, &ie_info);
-		}
+		/* Do NOT put any IE in here because
+		 * inheritance rule of Basic ML IE in 802.11be.
+		 * If there is any IE needed to put in (Re)Assoc Rsp Frame,
+		 * put it before building ML IE to make sure Rsp frame is
+		 * correctly built */
 
 		if (isReassoc)
 			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE,
@@ -3450,6 +3713,10 @@ SendAssocResponse:
 			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE,
 				"send assoc resp to "MACSTR" (status=%d)...\n",
 				MAC2STR(ie_list->Addr2), StatusCode);
+
+		/* reset first key handshake flag for 4-way handshake */
+		if (StatusCode == MLME_SUCCESS)
+			pEntry->SecConfig.IsFirstKeyHandshake = TRUE;
 
 		os_alloc_mem(NULL, (UCHAR **)&assoc_resp_frame, FrameLen);
 		if (!assoc_resp_frame)
@@ -3473,7 +3740,7 @@ assoc_post:
 
 #ifdef DOT11W_PMF_SUPPORT
 
-	if (StatusCode == MLME_ASSOC_REJ_TEMPORARILY)
+	if ((StatusCode == MLME_ASSOC_REJ_TEMPORARILY) && is_mlo_setup_link)
 		PMF_MlmeSAQueryReq(pAd, pEntry);
 
 #endif /* DOT11W_PMF_SUPPORT */
@@ -3492,7 +3759,15 @@ assoc_post:
 				"connect action fail!!\n");
 			goto assoc_check;
 		}
-
+#ifdef ZERO_HANDOFF_ROAMING
+		if (pEntry->is_vbss_entry) {
+			if (tr_entry != NULL)
+				tr_entry->PortSecured = WPA_802_1X_PORT_SECURED;
+			WifiSysUpdatePortSecur(pAd, pEntry, NULL);
+			AsicUpdateStaAckEn(pAd, pEntry->wcid, FALSE);
+		} else
+			AsicUpdateStaAckEn(pAd, pEntry->wcid, TRUE);
+#endif
 #ifdef DOT11R_FT_SUPPORT
 		if ((pFtCfg != NULL) && (pFtCfg->FtCapFlag.Dot11rFtEnable)) {
 			struct _SECURITY_CONFIG *pSecConfig = &pEntry->SecConfig;
@@ -3573,6 +3848,27 @@ assoc_post:
 #endif
 	}
 
+	if (IS_ENTRY_CLIENT(pEntry)) {
+#ifdef LEGACY_RATES
+		if (pAd->CommonCfg.SupRateLen == 1) {
+			char part1[22];
+
+			os_zero_mem(part1, 22);
+			sprintf(part1, "%u-%d-1-%d-1-1-1-1-1-0", pEntry->wcid, pAd->CommonCfg.Mode, pAd->CommonCfg.Rate[0]);
+			Set_Fixed_Rate_Proc(pAd, part1);
+		}
+#endif /*LEGACY_RATES*/
+#ifdef HT_VHT_RESTRICT_MCS
+		if (pAd->CommonCfg.NssCap) {
+			char part1[22];
+
+			os_zero_mem(part1, 22);
+			sprintf(part1, "%u-2-1-%d-%d-1-1-1-1-0", pEntry->wcid, pAd->CommonCfg.RxMCSCap, pAd->CommonCfg.NssCap);
+			Set_Fixed_Rate_Proc(pAd, part1);
+		}
+#endif /*HT_VHT_RESTRICT_MCS*/
+	}
+
 	/* set up BA session */
 	if (StatusCode == MLME_SUCCESS
 #ifdef DOT11_EHT_BE
@@ -3589,6 +3885,7 @@ assoc_post:
 
 	/* In WPA or 802.1x mode, the port is not secured, otherwise is secued. */
 	if (!(IS_AKM_WPA_CAPABILITY_Entry(pEntry)
+		|| IS_AKM_PSK_Entry(pEntry)
 #ifdef DOT1X_SUPPORT
 		|| IS_IEEE8021X_Entry(wdev)
 #endif /* DOT1X_SUPPORT */
@@ -3598,8 +3895,13 @@ assoc_post:
 #ifdef WSC_INCLUDED
 		|| (pEntry->bWscCapable && IS_AKM_WPA_CAPABILITY_Entry(wdev))
 #endif /* WSC_INCLUDED */
-	   ))
+	   )) {
+#ifdef ZERO_HANDOFF_ROAMING
+		if (wdev->is_vbss && !pEntry->is_vbss_entry)
+			zr_hdo_rm_add_sta_event_to_daemon(pAd, wdev, pEntry);
+#endif
 		tr_entry->PortSecured = WPA_802_1X_PORT_SECURED;
+	}
 
 #ifdef WH_EVENT_NOTIFIER
 
@@ -3654,18 +3956,21 @@ assoc_post:
 #endif /* IAPP_SUPPORT */
 		/* ap_assoc_info_debugshow(pAd, isReassoc, pEntry, ie_list); */
 		/* send wireless event - for association */
+#ifdef ZERO_HANDOFF_ROAMING
+	if (!pEntry->is_vbss_entry)
+#endif
 		RTMPSendWirelessEvent(pAd, IW_ASSOC_EVENT_FLAG, pEntry->Addr, 0, 0);
 		/* This is a reassociation procedure */
 		pEntry->IsReassocSta = isReassoc;
 		ba_info = &pEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-		mt_rcu_read_lock();
+		mt_os_lockless_enter(os_lockless_ctx_get());
 
 		if (IS_ENTRY_MLO(pEntry) && pEntry->mlo.is_setup_link_entry) {
 			struct mld_entry_t *mld_entry;
 
-			mld_entry = rcu_dereference(pEntry->mld_entry);
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (mld_entry)
 				ba_info = &mld_entry->ba_info;
 		}
@@ -3675,16 +3980,11 @@ assoc_post:
 		ba_info->TxBitmap = 0;
 
 #ifdef DOT11_EHT_BE
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 
 		if (pEntry->MaxHTPhyMode.field.MODE >= MODE_HTMIX) {
 			CLIENT_STATUS_SET_FLAG(pEntry, fCLIENT_STATUS_WMM_CAPABLE);
-
-			if (WMODE_CAP_2G(wdev->PhyMode) &&
-				addht->AddHtInfo.ExtChanOffset &&
-				(ie_list->cmm_ies.ht_cap.HtCapInfo.ChannelWidth == BW_40))
-				SendBeaconRequest(pAd, pEntry->wcid);
 
 #ifdef DOT11_EHT_BE
 			if (!IS_ENTRY_MLO(pEntry) || pEntry->mlo.is_setup_link_entry)
@@ -3710,6 +4010,9 @@ assoc_post:
 					"SINGLE CFG: NOITFY ASSOCIATED, pEntry->bWscCapable:%d\n",
 					pEntry->bWscCapable);
 #ifdef RT_CFG80211_SUPPORT
+#ifdef ZERO_HANDOFF_ROAMING
+			if (pEntry->is_vbss_entry == FALSE) {
+#endif /*ZERO_HANDOFF_ROAMING*/
 #ifdef DOT11_EHT_BE
 				if (pEntry->mlo.mlo_en) {
 					/* Non-setup link req ie has no MLE ie */
@@ -3735,6 +4038,9 @@ assoc_post:
 							  0,
 							  NULL);
 #endif
+#ifdef ZERO_HANDOFF_ROAMING
+			}
+#endif/*ZERO_HANDOFF_ROAMING*/
 					if (IS_CIPHER_WEP(pEntry->SecConfig.PairwiseCipher)) {
 						ASIC_SEC_INFO *Info;
 
@@ -3751,7 +4057,7 @@ assoc_post:
 						Info->Operation = SEC_ASIC_ADD_PAIRWISE_KEY;
 						Info->Direction = SEC_ASIC_KEY_BOTH;
 						Info->Wcid = pEntry->wcid;
-						Info->BssIndex = pEntry->func_tb_idx;
+						Info->BssIndex = wdev->bss_info_argument.ucBssIndex;
 						Info->KeyIdx = pEntry->SecConfig.PairwiseKeyId;
 						Info->Cipher = pEntry->SecConfig.PairwiseCipher;
 						Info->KeyIdx = pEntry->SecConfig.PairwiseKeyId;
@@ -3792,7 +4098,8 @@ assoc_post:
 #endif
 
 
-				if (is_rsne_pmkid_cache_match(ie_list->RSN_IE,
+				if (pEntry->SecConfig.auth_algo == AUTH_MODE_OPEN &&
+					is_rsne_pmkid_cache_match(ie_list->RSN_IE,
 							      ie_list->RSNIE_Len,
 							      PD_GET_PMKID_PTR(pAd->physical_dev),
 							      own_mac,
@@ -3916,6 +4223,22 @@ assoc_post:
 #endif /* DOT1X_SUPPORT */
 #if defined(MWDS) || defined(CONFIG_BS_SUPPORT) || defined(CONFIG_MAP_SUPPORT) || defined(WAPP_SUPPORT) || defined(QOS_R1)
 #ifdef WAPP_SUPPORT
+#ifdef EM_PLUS_SUPPORT
+		if (!pEntry->mlo.mlo_en) {
+			/* update RSSI from assoc req */
+			pEntry->RssiSample.AvgRssi[0] = ConvertToRssi(pAd, &Elem->rssi_info, RSSI_IDX_0);
+			pEntry->RssiSample.AvgRssi[1] = ConvertToRssi(pAd, &Elem->rssi_info, RSSI_IDX_1);
+			pEntry->RssiSample.AvgRssi[2] = ConvertToRssi(pAd, &Elem->rssi_info, RSSI_IDX_2);
+			pEntry->RssiSample.AvgRssi[3] = ConvertToRssi(pAd, &Elem->rssi_info, RSSI_IDX_3);
+
+			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_SYNC, DBG_LVL_INFO,
+					"R0 %d R1 %d R2 %d R3 %d\n",
+					pEntry->RssiSample.AvgRssi[0],
+					pEntry->RssiSample.AvgRssi[1],
+					pEntry->RssiSample.AvgRssi[2],
+					pEntry->RssiSample.AvgRssi[3]);
+		}
+#endif /* EM_PLUS_SUPPORT */
 #if (defined(MTK_MLO_MAP_SUPPORT) && defined(DOT11_EHT_BE))
 		if (!pEntry->mlo.mlo_en)
 #endif
@@ -4017,7 +4340,6 @@ assoc_post:
 
 LabelOK:
 #ifdef RT_CFG80211_SUPPORT
-
 	if (pEntry && (StatusCode != MLME_SUCCESS) && (StatusCode != MLME_ASSOC_REJ_TEMPORARILY) && (StatusCode != MLME_INVALID_PMKID))
 		CFG80211_ApStaDelSendEvent(pAd, pEntry->Addr, wdev->if_dev);
 
@@ -4130,6 +4452,7 @@ static VOID ap_peer_disassoc_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 	MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE,
 			 "ASSOC - receive DIS-ASSOC(seq-%d) request from "MACSTR", reason=%d\n",
 			  SeqNum, MAC2STR(Addr2), Reason);
+	record_connect_info(pAd, Addr2, Reason, FALSE);
 	pEntry = MacTableLookup(pAd, Addr2);
 
 	if (pEntry == NULL)
@@ -4177,7 +4500,7 @@ static VOID ap_peer_disassoc_action(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 #ifdef WIFI_DIAG
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
 			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
-				DIAG_CONN_DEAUTH, REASON_DEAUTH_STA_LEAVING);
+				MT_DIAG_CONN_DEAUTH, REASON_DEAUTH_STA_LEAVING);
 #endif
 #ifdef CONN_FAIL_EVENT
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
@@ -4355,25 +4678,29 @@ VOID MbssKickOutStas(RTMP_ADAPTER *pAd, INT apidx, USHORT Reason)
 	INT i;
 	PMAC_TABLE_ENTRY pEntry;
 	struct wifi_dev *wdev = NULL;
-	wdev = &pAd->ApCfg.MBSSID[apidx].wdev;
+
+	if (apidx >= 0 && apidx < MAX_BEACON_NUM) {
+		wdev = &pAd->ApCfg.MBSSID[apidx].wdev;
 #ifdef MBO_SUPPORT
-	if (IS_MBO_ENABLE(wdev))
-		MboIndicateStaDisassocToDaemon(pAd, NULL, MBO_MSG_AP_TERMINATION);
+		if (IS_MBO_ENABLE(wdev))
+			MboIndicateStaDisassocToDaemon(pAd, NULL, MBO_MSG_AP_TERMINATION);
 #endif /* MBO_SUPPORT */
 
-	for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
-		pEntry = entry_get(pAd, i);
+		for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
+			pEntry = entry_get(pAd, i);
 
-		if (pEntry && IS_ENTRY_CLIENT(pEntry) && pEntry->wdev == wdev)
-			APMlmeKickOutSta(pAd, pEntry->Addr, pEntry->wcid, Reason);
-	}
+			if (pEntry && IS_ENTRY_CLIENT(pEntry) && pEntry->wdev == wdev)
+				APMlmeKickOutSta(pAd, pEntry->Addr, pEntry->wcid, Reason);
+		}
 
 	/* mbo wait for max 500ms and check all IsKeep is zero */
 #ifdef MBO_SUPPORT
-	if (IS_MBO_ENABLE(wdev))
-		MboWaitAllStaGone(pAd, apidx);
+		if (IS_MBO_ENABLE(wdev))
+			MboWaitAllStaGone(pAd, apidx);
 #endif /* MBO_SUPPORT */
-
+	} else
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR, "Invalid Apidx=%d\n",
+				 apidx);
 }
 
 
@@ -4423,10 +4750,7 @@ VOID APMlmeKickOutSta(RTMP_ADAPTER *pAd, UCHAR *pStaAddr, UINT16 Wcid, USHORT Re
 		if (IS_MAP_ENABLE(pAd) && IS_MAP_R2_ENABLE(pAd))
 			wapp_handle_sta_disassoc(pAd, Wcid, Reason);
 #endif
-
-		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE,
-			"ASSOC - MLME disassociates "MACSTR", reason=%d in dis-assoc req\n",
-			MAC2STR(pStaAddr), Reason);
+		record_connect_info(pAd, pStaAddr, Reason, FALSE);
 		MgtMacHeaderInit(pAd, &DisassocHdr, SUBTYPE_DISASSOC, 0, pStaAddr,
 						 pAd->ApCfg.MBSSID[ApIdx].wdev.if_addr,
 						 pAd->ApCfg.MBSSID[ApIdx].wdev.bssid);
@@ -4438,7 +4762,8 @@ VOID APMlmeKickOutSta(RTMP_ADAPTER *pAd, UCHAR *pStaAddr, UINT16 Wcid, USHORT Re
 		MlmeFreeMemory(pOutBuffer);
 #ifdef WIFI_DIAG
 		if (pEntry && IS_ENTRY_CLIENT(pEntry))
-			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr, DIAG_CONN_DEAUTH, Reason);
+			diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
+					MT_DIAG_CONN_DEAUTH, Reason);
 #endif
 #ifdef CONN_FAIL_EVENT
 		if (IS_ENTRY_CLIENT(pEntry))
@@ -4448,6 +4773,9 @@ VOID APMlmeKickOutSta(RTMP_ADAPTER *pAd, UCHAR *pStaAddr, UINT16 Wcid, USHORT Re
 				pEntry->Addr,
 				Reason);
 #endif
+		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE,
+			"ASSOC - MLME disassociates "MACSTR", reason=%d in dis-assoc req\n",
+			MAC2STR(pStaAddr), Reason);
 		MacTableDeleteEntry(pAd, Wcid, pStaAddr);
 
 #if defined(CONFIG_MAP_SUPPORT) && defined(WAPP_SUPPORT) && defined(CFG_SUPPORT_FALCON_SR)
@@ -4944,11 +5272,11 @@ VOID eht_ap_mlo_peer_non_setup_links_assoc_req(
 	struct _MAC_TABLE_ENTRY *mld_link_entry[MLD_LINK_MAX];
 	uint16_t mld_sta_idx;
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	if (pEntry->mlo.mlo_en)
-		mld_entry = rcu_dereference(pEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 	if (!mld_entry) {
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_ERROR,
 			"mld_entry is NULL\n");
 		return;
@@ -4958,7 +5286,7 @@ VOID eht_ap_mlo_peer_non_setup_links_assoc_req(
 		mld_link_entry[i] = mld_entry->link_entry[i];
 
 	mld_sta_idx = mld_entry->mld_sta_idx;
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	setup_link_id = pEntry->mlo.link_info.link_id;
 	if (!HAS_EHT_MLD_EXIST(cmm_ies->ie_exists)) {
@@ -4968,7 +5296,7 @@ VOID eht_ap_mlo_peer_non_setup_links_assoc_req(
 	}
 
 	link_assoc_done[setup_link_id] = TRUE;
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_INFO,
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_NOTICE,
 		"[setup link=%d]\n\t\t----- Start the non-setup link association -----\n", setup_link_id);
 
 	/* 1. collect non-setup link IEs information (address & length) */
@@ -5003,7 +5331,7 @@ VOID eht_ap_mlo_peer_non_setup_links_assoc_req(
 		}
 		ml_link = ml_info->link[non_setup_link_pEntry->mlo.link_info.link_id];
 
-		if (ml_link.active) {
+		if (ml_link.active && Elem) {
 			/* sync Sst from setup link to non-setup link */
 			non_setup_link_pEntry->Sst = setup_link_Sst;
 
@@ -5112,7 +5440,8 @@ VOID eht_ap_mlo_peer_non_setup_links_assoc_req(
 			if (assoc_info.buf)
 				MlmeFreeMemory((PVOID) assoc_info.buf);
 
-			if (assoc_info.non_setup_link_status != MLME_SUCCESS) {
+			if ((assoc_info.non_setup_link_status != MLME_SUCCESS)
+					&& (assoc_info.non_setup_link_status != MLME_ASSOC_REJ_TEMPORARILY)) {
 				/* Inform bssmngr to delete unsuccessful assoc non-setup link */
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_NOTICE,
 					"[link id=%d] Delete entry of unsuccess non-setup link(%pM)\n",
@@ -5143,14 +5472,13 @@ non_setup_assoc_fail:
 			i, link_assoc_done[i] ? "done" : "NG or w/o requested");
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_INFO,
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ASSOC, DBG_LVL_NOTICE,
 		"[setup link=%d]\n\t\t----- End of the non-setup link association -----\n",
 		setup_link_id);
 }
 
-BOOLEAN PeerAssocReqMloCapSanity
-(
-	RTMP_ADAPTER *pAd,
+BOOLEAN PeerAssocReqMloCapSanity(
+	struct _RTMP_ADAPTER *pAd,
 	BOOLEAN isReassoc,
 	VOID *Msg,
 	INT MsgLen,

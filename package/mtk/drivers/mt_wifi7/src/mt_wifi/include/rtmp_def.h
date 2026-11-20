@@ -192,7 +192,11 @@
 #ifdef IGMP_SNOOPING_OFFLOAD
 #define MAX_LEN_OF_MULTICAST_FILTER_TABLE 128
 #else
+#ifdef MT7993
+#define MAX_LEN_OF_MULTICAST_FILTER_TABLE 128
+#else
 #define MAX_LEN_OF_MULTICAST_FILTER_TABLE 512
+#endif /* MT7993 */
 #endif
 #define MULTICAST_WHITE_LIST_SIZE_MAX	20
 #define IGMP_DENY_TABLE_SIZE_MAX		32
@@ -202,7 +206,11 @@
 #ifdef IGMP_SNOOPING_OFFLOAD
 #define FREE_MEMBER_POOL_SIZE 128
 #else
+#ifdef MT7993
+#define FREE_MEMBER_POOL_SIZE 128
+#else
 #define FREE_MEMBER_POOL_SIZE 512
+#endif /* MT7993 */
 #endif
 #endif /* IGMP_SNOOP_SUPPORT */
 #endif /* CONFIG_AP_SUPPORT */
@@ -354,6 +362,8 @@ enum WIFI_MODE {
 
 /* first 6G channel number from RXD */
 #define CHANNEL_6G_BASE			181
+/* first 5G channel number from RXD */
+#define CHANNEL_5G_BASE			36
 
 /*define for DBDC chip support check*/
 #define IS_CAP_DBDC(_cap) \
@@ -636,7 +646,7 @@ enum PP_MU_OP {
 
 /* sanity check for apidx */
 #define MBSS_MR_APIDX_SANITY_CHECK(__pAd, apidx) \
-	{ if (!VALID_MBSS(__pAd, apidx)) { \
+	{ if (!((apidx < MAX_MBSSID_NUM(__pAd)) && (apidx < MAX_BEACON_NUM))) { \
 			MTWF_DBG(__pAd, DBG_CAT_AP, CATAP_MBSS, DBG_LVL_ERROR, "Error! apidx = %d > MAX_MBSSID_NUM!\n", apidx); \
 			apidx = MAIN_MBSSID; } }
 
@@ -783,16 +793,14 @@ enum PP_MU_OP {
 #define MAX_LEN_OF_BSS_TABLE             256 /* 64 */
 #endif
 #endif
-#if defined(MT7915) || defined(MT7986) || \
-	defined(MT7916) || defined(MT7981) || defined(MT7990) || defined(BELLWETHER) || \
-	defined(MT7992) || defined(MT7993)
+#ifdef MEMORY_SLIM
+#define MAX_REORDERING_MPDU_NUM			 512
+#else
 #ifdef IXIA_C50_MODE
 #define MAX_REORDERING_MPDU_NUM			 (512 * 16 * 3)
 #else
 #define MAX_REORDERING_MPDU_NUM			 (512 * 16 * 1)
 #endif
-#else
-#define MAX_REORDERING_MPDU_NUM			 512
 #endif
 #endif
 
@@ -847,7 +855,7 @@ enum nl_msg_id {
 /* Reason code definitions */
 #define REASON_RESERVED                 0
 #define REASON_UNSPECIFY                1
-#define REASON_NO_LONGER_VALID          2
+#define REASON_PREV_AUTH_INVALID        2
 #define REASON_DEAUTH_STA_LEAVING       3
 #define REASON_DISASSOC_INACTIVE        4
 #define REASON_DISASSPC_AP_UNABLE       5
@@ -879,6 +887,7 @@ enum nl_msg_id {
 #define REASON_QOS_MECH_SETUP_REQUIRED    38
 #define REASON_QOS_REQUEST_TIMEOUT        39
 #define REASON_QOS_CIPHER_NOT_SUPPORT     45
+#define REASON_INVALID_PMKID              49
 
 #ifdef MAP_R5
 #define REASON_AP_INITIATED               47
@@ -1048,17 +1057,6 @@ enum nl_msg_id {
 #define	IE_RSNXE                        244
 #define IE_RNR							201
 #define IE_WLAN_EXTENSION              255
-#define IE_EXTENSION_ID_ESP             11
-#define IE_EXTENSION_ID_ECDH            32
-#define IE_EXTENSION_ID_HE_CAP          35
-#define IE_EXTENSION_ID_MAX_CH_SWITCH_TIME          52
-#define IE_EXTENSION_ID_HE_6G_CAP       59
-#define IE_EXTENSION_ID_BW_IND		135
-#ifdef QOS_R1
-#define IE_QOS_R1_MAP_SET		254
-#define IE_EXTENSION_ID_MSCS_DESC       88
-#define IE_EXTENSION_ID_TCLAS_MASK      89
-#endif
 
 /* Extended RSN Capabilities */
 /* bits 0-3: Field length (n-1) */
@@ -1938,6 +1936,7 @@ enum {
 #define REGION_25_A_BAND                  25
 #define REGION_26_A_BAND                  26
 #define REGION_27_A_BAND                  27
+#define REGION_28_A_BAND                  28
 #define REGION_MAXIMUM_A_BAND             37
 
 #define REGION_0_A_BAND_6GHZ                0
@@ -1948,7 +1947,9 @@ enum {
 #define REGION_5_A_BAND_6GHZ                5
 #define REGION_6_A_BAND_6GHZ                6
 #define REGION_7_A_BAND_6GHZ                7
-#define REGION_MAXIMUM_A_BAND_6GHZ          7
+#define REGION_8_A_BAND_6GHZ                8
+#define REGION_9_A_BAND_6GHZ                9
+#define REGION_MAXIMUM_A_BAND_6GHZ          9
 
 #ifdef HW_COEXISTENCE_SUPPORT
 #endif /* HW_COEXISTENCE_SUPPORT */
@@ -2034,7 +2035,7 @@ enum {
 #define CHAN_NOP_MODE				3
 #define CHAN_MAX_MODE  CHAN_NOP_MODE
 
-#define MAX_CHANNEL_SWITCH_TIME		5000	/* Unit: TU (1024 microseconds) */
+#define MAX_CHANNEL_SWITCH_TIME		550	/* Unit: TU (1024 microseconds) */
 
 /*Driver defined cid for mapping status and command. */
 #define  SLEEPCID	0x11
@@ -2164,6 +2165,8 @@ typedef struct _WIFI_NODE_TYPE {
 #define IS_ENTRY_CLIWDS(_x)		CLIENT_STATUS_TEST_FLAG((_x), fCLIENT_STATUS_CLI_WDS)
 #endif /* CLIENT_WDS */
 
+
+
 #define IS_VALID_ENTRY(_x)		(((_x) != NULL) && ((_x)->EntryType != ENTRY_NONE))
 
 #define SET_ENTRY_NONE(_x)		((_x)->EntryType = ENTRY_NONE)
@@ -2239,7 +2242,11 @@ typedef struct _WIFI_NODE_TYPE {
 #define INF_ACT_MONITOR_DEV_NAME	"mon"
 #endif
 #endif
-#define INF_DISABLE_DEV_NAME		"bootless"
+#define INF_DISABLE_DEV_NAME_1		"bootless_1"
+#define INF_DISABLE_DEV_NAME_2		"bootless_2"
+#define INF_DISABLE_DEV_NAME_3		"bootless_3"
+
+
 
 
 /* WEP Key TYPE */
@@ -2380,7 +2387,36 @@ enum {
 	HIGHPRI_PING,
 	HIGHPRI_EAPOL,
 	HIGHPRI_MAX_TYPE,
+	HIGHPRI_DNS = 4,
+	HIGHPRI_MMPDU,
+	HIGHPRI_WAI,
+	HIGHPRI_PREAUTH,
+	HIGHPRI_USER_DEFINE0,
+	HIGHPRI_USER_DEFINE1,
+	HIGHPRI_ETHER_TYPE_USER_DEFINE0,
+	HIGHPRI_ETHER_TYPE_USER_DEFINE1,
+	HIGHPRI_HOST_PRI_PKT,
+	HIGHPRI_1905,
+	HIGHPRI_MAX_TYPE_SDO,
 };
+enum {
+	SDO_CP_TYPE_DHCP = 0,
+	SDO_CP_TYPE_ICMP,
+	SDO_CP_TYPE_DNS,
+	SDO_CP_TYPE_EAPOL,
+	SDO_CP_TYPE_ARP,
+	SDO_CP_TYPE_MMPDU,
+	SDO_CP_TYPE_WAI,
+	SDO_CP_TYPE_PREAUTH,
+	SDO_CP_TYPE_USER_DEFINE0,
+	SDO_CP_TYPE_USER_DEFINE1,
+	SDO_CP_TYPE_ETHER_TYPE_USER_DEFINE0,
+	SDO_CP_TYPE_ETHER_TYPE_USER_DEFINE1,
+	SDO_CP_TYPE_HOST_PRI_PKT,
+	SDO_CP_TYPE_1905,
+	SDO_CP_TYPE_MAX,
+};
+
 
 #ifdef CONFIG_RA_PHY_RATE_SUPPORT
 enum {
@@ -2393,6 +2429,7 @@ enum {
 	MGMT_MAX_TYPE,
 };
 
+#define EAP_RATE_DISABLE_SDO	-1
 #define EAP_RATE_DISABLE		0
 #define EAP_CCK					1
 #define EAP_OFDM				2
@@ -2546,7 +2583,7 @@ enum {
 #define RT_VLAN_8023_HEADER_COPY(__pAd, __VLAN_VID, __VLAN_Priority,		\
 								 __pHeader8023, __HdrLen, __pData, __TPID)	\
 {																			\
-	VLAN_8023_Header_Copy(__VLAN_VID, __VLAN_Priority,					\
+	mt_os_vlan_8023_header_copy(__VLAN_VID, __VLAN_Priority,					\
 						  __pHeader8023, __HdrLen, __pData,			\
 						  __TPID);					\
 }

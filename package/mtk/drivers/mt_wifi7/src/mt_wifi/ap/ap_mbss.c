@@ -49,10 +49,11 @@ extern struct wifi_dev_ops ap_wdev_ops;
 /*
  * create and initialize virtual network interfaces
  */
-VOID mbss_create_vif(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps, INT32 IdBss)
+VOID mbss_create_vif(
+	struct _RTMP_ADAPTER *pAd, struct mt_os_net_dev_op_hook *pNetDevOps, INT32 IdBss)
 {
 	PNET_DEV pDevNew;
-	RTMP_OS_NETDEV_OP_HOOK netDevHook;
+	struct mt_os_net_dev_op_hook netDevHook;
 	struct _RTMP_CHIP_CAP *cap = PD_GET_CHIP_CAP_PTR(pAd->physical_dev);
 	struct wifi_dev *wdev;
 	UINT32 MC_RowID = 0, IoctlIF = 0;
@@ -79,8 +80,8 @@ VOID mbss_create_vif(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps, INT3
 		return;
 	}
 
-	pDevNew = RtmpOSNetDevCreate(MC_RowID, &IoctlIF, INT_MBSSID, ifidx,
-					 sizeof(struct mt_dev_priv), final_name, autoSuffix);
+	pDevNew = os_net_dev_create(MC_RowID, &IoctlIF, INT_MBSSID, ifidx,
+					 sizeof(struct mt_net_dev_priv), final_name, autoSuffix);
 
 	if (pDevNew == NULL) {
 		pAd->ApCfg.BssidNum = IdBss; /* re-assign new MBSS number */
@@ -118,8 +119,8 @@ VOID mbss_create_vif(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps, INT3
 		return;
 	}
 
-	RTMP_OS_NETDEV_SET_PRIV(pDevNew, pAd);
-	RTMP_OS_NETDEV_SET_WDEV(pDevNew, wdev);
+	mt_os_net_dev_set_priv(pDevNew, pAd);
+	mt_os_net_dev_set_wdev(pDevNew, wdev);
 	/* init operation functions and flags */
 	NdisCopyMemory(&netDevHook, pNetDevOps, sizeof(netDevHook));
 	netDevHook.priv_flags = INT_MBSSID;
@@ -127,7 +128,6 @@ VOID mbss_create_vif(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps, INT3
 	netDevHook.wdev = wdev;
 	/* Init MAC address of virtual network interface */
 	NdisMoveMemory(&netDevHook.devAddr[0], &wdev->bssid[0], MAC_ADDR_LEN);
-
 #ifdef RT_CFG80211_SUPPORT
 	{
 		struct wireless_dev *pWdev;
@@ -150,6 +150,7 @@ VOID mbss_create_vif(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps, INT3
 		}
 	}
 #endif /* RT_CFG80211_SUPPORT */
+
 #ifdef CONFIG_MAP_SUPPORT
 		if (IS_MAP_TURNKEY_ENABLE(pAd)) {
 			if (wdev->wdev_type == WDEV_TYPE_AP)
@@ -158,13 +159,11 @@ VOID mbss_create_vif(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps, INT3
 #endif /* CONFIG_MAP_SUPPORT */
 
 	/* register this device to OS */
-	if (RtmpOSNetDevAttach(pAd->OpMode, pDevNew, &netDevHook) != NDIS_STATUS_SUCCESS) {
+	if (os_net_dev_attach(pAd, pDevNew, &netDevHook) != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_MBSS, DBG_LVL_ERROR,
 				 "create IF %d (%s) failed!!\n",
 				 IdBss, RTMP_OS_NETDEV_GET_DEVNAME(pDevNew));
 	}
-
-
 }
 
 /*
@@ -186,7 +185,7 @@ VOID mbss_create_vif(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps, INT3
  *      it will not work! You must rmmod rt2860ap.ko and lsmod rt2860ap.ko again.
  * ========================================================================
  */
-VOID MBSS_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
+VOID MBSS_Init(RTMP_ADAPTER *pAd, struct mt_os_net_dev_op_hook *pNetDevOps)
 {
 	INT32 IdBss, MaxNumBss;
 	UCHAR tx_stream;
@@ -232,6 +231,7 @@ VOID MBSS_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
 		mbss_create_vif(pAd, pNetDevOps, IdBss);
 #ifdef DOT11_EHT_BE
 		MBSS_Reconfig_Init(pAd, &pAd->ApCfg.MBSSID[IdBss]);
+		mutex_init(&pAd->ApCfg.MBSSID[IdBss].mld_mutex);
 #endif
 	}
 
@@ -284,9 +284,9 @@ VOID MBSS_Remove(RTMP_ADAPTER *pAd)
 #endif
 
 		if (wdev->if_dev) {
-			RtmpOSNetDevProtect(1);
+			mt_os_net_dev_protect(1);
 			RtmpOSNetDevDetach(wdev->if_dev);
-			RtmpOSNetDevProtect(0);
+			mt_os_net_dev_protect(0);
 			wdev_deinit(pAd, wdev);
 #ifndef RT_CFG80211_SUPPORT
 			RtmpOSNetDevFree(wdev->if_dev);
@@ -296,7 +296,7 @@ VOID MBSS_Remove(RTMP_ADAPTER *pAd)
 	}
 }
 #ifdef ACTION_MONITOR_SUPPORT
-VOID Action_Monitor_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
+VOID Action_Monitor_Init(RTMP_ADAPTER *pAd, struct mt_os_net_dev_op_hook *pNetDevOps)
 {
 	PNET_DEV new_dev_p = NULL;
 	INT idx = 0;
@@ -310,8 +310,8 @@ VOID Action_Monitor_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
 		return;
 	}
 	dev_name = get_dev_name_prefix(pAd, INT_ACT_MONITOR);
-	new_dev_p = RtmpOSNetDevCreate(MC_RowID, &IoctlIF, INT_ACT_MONITOR, idx,
-					sizeof(struct mt_dev_priv), dev_name, TRUE);
+	new_dev_p = os_net_dev_create(MC_RowID, &IoctlIF, INT_ACT_MONITOR, idx,
+					sizeof(struct mt_net_dev_priv), dev_name, TRUE);
 	if (!new_dev_p) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, DBG_SUBCAT_MISC, DBG_LVL_ERROR,
 				 "Create net_device for %s(%d) fail!\n", dev_name, idx);
@@ -320,14 +320,14 @@ VOID Action_Monitor_Init(RTMP_ADAPTER *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
 	wdev = &pAd->act_mon_wdev;
 	wdev->sys_handle = (void *)pAd;
 	wdev->if_dev = new_dev_p;
-	RTMP_OS_NETDEV_SET_PRIV(new_dev_p, pAd);
-	RTMP_OS_NETDEV_SET_WDEV(new_dev_p, wdev);
+	mt_os_net_dev_set_priv(new_dev_p, pAd);
+	mt_os_net_dev_set_wdev(new_dev_p, wdev);
 	COPY_MAC_ADDR(wdev->if_addr, pAd->CurrentAddress);
 	pNetDevOps->priv_flags = INT_ACT_MONITOR; /* we are virtual interface */
 	pNetDevOps->needProtcted = TRUE;
 	pNetDevOps->wdev = wdev;
 	NdisMoveMemory(pNetDevOps->devAddr, &wdev->if_addr[0], MAC_ADDR_LEN);
-	ret = RtmpOSNetDevAttach(pAd->OpMode, new_dev_p, pNetDevOps);
+	ret = os_net_dev_attach(pAd, new_dev_p, pNetDevOps);
 	if (ret == 0) {
 		pAd->bActionMonInit = TRUE;
 		pAd->bActionMonOn = FALSE;
@@ -340,9 +340,9 @@ VOID Action_Monitor_Remove(RTMP_ADAPTER *pAd)
 
 	wdev = &pAd->act_mon_wdev;
 	if (wdev->if_dev) {
-		RtmpOSNetDevProtect(1);
+		mt_os_net_dev_protect(1);
 		RtmpOSNetDevDetach(wdev->if_dev);
-		RtmpOSNetDevProtect(0);
+		mt_os_net_dev_protect(0);
 		wdev_idx_unreg(pAd, wdev);
 		RtmpOSNetDevFree(wdev->if_dev);
 		wdev->if_dev = NULL;
@@ -399,21 +399,17 @@ INT32 RT28xx_MBSS_IdxGet(RTMP_ADAPTER *pAd, PNET_DEV pDev)
 	return BssId;
 }
 
-#ifdef MT_MAC
 INT32 ext_mbss_hw_cr_enable(PNET_DEV pDev)
 {
 	PRTMP_ADAPTER pAd;
 	INT BssId;
 
-	pAd = RTMP_OS_NETDEV_GET_PRIV(pDev);
+	pAd = mt_os_net_dev_get_priv(pDev);
 	BssId = RT28xx_MBSS_IdxGet(pAd, pDev);
 	MTWF_DBG(NULL, DBG_CAT_AP, CATAP_MBSS, DBG_LVL_INFO, "#####BssId = %d\n", BssId);
 
 	if (BssId < 0)
 		return -1;
-
-	if (!IS_HIF_TYPE(pAd, HIF_MT))
-		return 0;
 
 	AsicSetExtMbssEnableCR(pAd, BssId, TRUE);/* enable rmac 0_1~0_15 bit */
 	AsicSetMbssHwCRSetting(pAd, BssId, TRUE);/* enable lp timing setting for 0_1~0_15 */
@@ -426,20 +422,16 @@ INT ext_mbss_hw_cr_disable(PNET_DEV pDev)
 	PRTMP_ADAPTER pAd;
 	INT BssId;
 
-	pAd = RTMP_OS_NETDEV_GET_PRIV(pDev);
+	pAd = mt_os_net_dev_get_priv(pDev);
 	BssId = RT28xx_MBSS_IdxGet(pAd, pDev);
 
 	if (BssId < 0)
 		return -1;
 
-	if (!IS_HIF_TYPE(pAd, HIF_MT))
-		return 0;
-
 	AsicSetMbssHwCRSetting(pAd, BssId, FALSE);
 	AsicSetExtMbssEnableCR(pAd, BssId, FALSE);
 	return 0;
 }
-#endif /* MT_MAC */
 
 #ifdef DOT11_EHT_BE
 static VOID MBSS_Reconfig_TO(
@@ -654,7 +646,7 @@ INT MBSS_Reconfig_flow_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		goto err;
 
 	obj = (POS_COOKIE) pAd->OS_Cookie;
-	if ((obj->ioctl_if < 0) || (obj->ioctl_if >= MAX_BEACON_NUM))
+	if (obj->ioctl_if >= MAX_BEACON_NUM)
 		goto err;
 
 	pMbss = &pAd->ApCfg.MBSSID[obj->ioctl_if];
@@ -689,7 +681,7 @@ INT MBSS_Reconfig_flow_info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		goto err;
 
 	obj = (POS_COOKIE) pAd->OS_Cookie;
-	if ((obj->ioctl_if < 0) || (obj->ioctl_if >= MAX_BEACON_NUM))
+	if (obj->ioctl_if >= MAX_BEACON_NUM)
 		goto err;
 
 	pMbss = &pAd->ApCfg.MBSSID[obj->ioctl_if];

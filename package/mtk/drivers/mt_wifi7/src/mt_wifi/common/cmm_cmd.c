@@ -307,7 +307,7 @@ static NTSTATUS BssTerminate(IN PRTMP_ADAPTER pAd, IN PCmdQElmt CMDQelmt)
 	/*
 	Inorder to pass MBO Cert 4.2.5.4, APUT should send out a DISASSOC frame when Termination timer times out
 	*/
-	MBO_Send_Disassoc(pAd, apidx, REASON_NO_LONGER_VALID);
+	MBO_Send_Disassoc(pAd, apidx, REASON_PREV_AUTH_INVALID);
 
 	APStop(pAd, &pAd->ApCfg.MBSSID[apidx], AP_BSS_OPER_BY_RF);
 	/* MlmeRadioOff(pAd, wdev); */
@@ -353,7 +353,6 @@ static NTSTATUS UpdteMaxRA(IN PRTMP_ADAPTER pAd, IN PCmdQElmt CMDQelmt)
 	return NDIS_STATUS_SUCCESS;
 }
 #endif /* RACTRL_LIMIT_MAX_PHY_RATE */
-
 
 
 static NTSTATUS ApSoftReStart(IN PRTMP_ADAPTER pAd, IN PCmdQElmt CMDQelmt)
@@ -655,6 +654,7 @@ static NTSTATUS MldApReconfigHandler(RTMP_ADAPTER *pAd, IN PCmdQElmt CMDQelmt)
 	COPY_MAC_ADDR(reconfig_to_info.mld_addr, reconfig_to_ctrl->aucMldAddr);
 	reconfig_to_info.fw_mld_idx = reconfig_to_ctrl->ucFwMldIdx;
 	reconfig_to_info.to_link_id_bmap = reconfig_to_ctrl->ucToLinkIdBmap;
+	reconfig_to_info.need_restore = FALSE;
 	for (link = 0; link < CFG_WIFI_RAM_BAND_NUM; link++) {
 		if (reconfig_to_ctrl->ucToLinkIdBmap & BIT(link))
 			reconfig_to_info.fw_bss_idx[link] = reconfig_to_ctrl->aucFwBssIdxLink[link];
@@ -741,6 +741,9 @@ static MT_CMD_TABL_T CMDHdlrTable[] = {
 	{CMDTHRED_DFS_CAC_TIMEOUT, DfsChannelSwitchTimeoutAction},
 	{CMDTHRED_DFS_RADAR_DETECTED_SW_CH, DfsSwitchChAfterRadarDetected},
 	{CMDTHRED_DFS_AP_RESTART, DfsAPRestart},
+#ifdef MT_DFS2_SUPPORT
+	{CMDTHRED_DFS_APPLY_PP_CSA, DfsApplyPpCsa},
+#endif /* MT_DFS2_SUPPORT */
 #endif
 #ifdef CONFIG_STA_SUPPORT
 	{CMDTHRED_STA_DEAUTH_ACT, sta_deauth_act_handle},
@@ -775,6 +778,7 @@ static MT_CMD_TABL_T CMDHdlrTable[] = {
 	{CMDTHREAD_LAST_BCN_TX_SWITCH_CHANNEL, LastBcnTxChannelSwitch},
 	{CMDTHREAD_DISABLE_ZERO_LOSS_STA_TRAFFIC, DisableZeroLossStaTraffic},
 #endif
+	{CMDTHREAD_APOverlapping_Scan, APOverlappingScan},
 	{CMDTHREAD_END_CMD_ID, NULL}
 };
 
@@ -922,27 +926,6 @@ NDIS_STATUS	 RtmpMgmtTaskInit(
 		return NDIS_STATUS_FAILURE;
 	}
 
-#ifdef RTMP_TIMER_TASK_SUPPORT
-	if (IS_ASIC_CAP(pAd, fASIC_CAP_MGMT_TIMER_TASK)) {
-		/* Creat TimerQ Thread, We need init timerQ related structure before create the timer thread. */
-		RtmpTimerQInit(pAd);
-		pTask = &pAd->timerTask;
-		ret = snprintf(task_name, TASK_NAME_LEN,
-			"RtmpTimerTask_%d%d", PD_GET_DEVICE_IDX(pAd->physical_dev), band_idx);
-		if (os_snprintf_error(TASK_NAME_LEN, ret))
-			MTWF_DBG(NULL, DBG_CAT_INIT, CATINIT_TASK, DBG_LVL_ERROR,
-				"(line.%d) snprintf error!\n", __LINE__);
-		MTWF_PRINT("%s(%d): task_name is %s\n", __func__, __LINE__, task_name);
-		RTMP_OS_TASK_INIT(pTask, task_name, pAd);
-		status = RtmpOSTaskAttach(pTask, RtmpTimerQThread, (ULONG)pTask);
-
-		if (status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_TASK, DBG_LVL_ERROR,
-					 KERN_WARNING "%s: unable to start RtmpTimerQThread\n", RTMP_OS_NETDEV_GET_DEVNAME(pAd->net_dev));
-			return NDIS_STATUS_FAILURE;
-		}
-	}
-#endif /*RTMP_TIMER_TASK_SUPPORT*/
 	/* WCNCR00034259: init CmdQ resources before run thread */
 	RtmpCmdQInit(pAd);
 	/* Creat Command Thread */
@@ -1010,19 +993,6 @@ VOID RtmpMgmtTaskExit(
 		NdisReleaseSpinLock(&pAd->CmdQLock);
 	}
 	/* We need clear timerQ related structure before exits of the timer thread. */
-#ifdef RTMP_TIMER_TASK_SUPPORT
-	if (IS_ASIC_CAP(pAd, fASIC_CAP_MGMT_TIMER_TASK)) {
-		RtmpTimerQExit(pAd);
-		/* Terminate timer thread */
-		pTask = &pAd->timerTask;
-		ret = RtmpOSTaskKill(pTask);
-
-		if (ret == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_TASK, DBG_LVL_ERROR,
-				"kill timer task failed!\n");
-		}
-	}
-#endif /*RTMP_TIMER_TASK_SUPPORT*/
 
 #ifdef WSC_INCLUDED
 	WscThreadExit(pAd);

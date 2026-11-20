@@ -34,22 +34,12 @@
 /*---------------------------------------------------------------------*/
 
 RTMP_STRING *mac = "";		/* default 00:00:00:00:00:00 */
-RTMP_STRING *mode = "";		/* supported mode: normal/ate/monitor;  default: normal */
-RTMP_STRING *hostname = "";	/* default CMPC */
 
-#if (KERNEL_VERSION(2, 6, 12) >= LINUX_VERSION_CODE)
-MODULE_PARM(mac, "s");
-MODULE_PARM(mode, "s");
-#else
 module_param(mac, charp, 0);
-module_param(mode, charp, 0);
-#endif
-MODULE_PARM_DESC(mac, "rt_wifi: wireless mac addr");
-MODULE_PARM_DESC(mode, "rt_wifi: wireless operation mode");
+MODULE_PARM_DESC(mac, "mt_wifi: wireless mac addr");
 
-#if !defined(PROPRIETARY_DRIVER_SUPPORT) || defined(CONFIG_DBG_OOM)
-MODULE_LICENSE("GPL");
-#else
+
+#ifndef __DEFINE_LICENSE__
 MODULE_LICENSE("Proprietary");
 #endif
 
@@ -64,26 +54,6 @@ int virtual_if_up_handler(VOID *dev);
 int virtual_if_down_handler(VOID *dev);
 
 /* private function prototype */
-INT rt28xx_send_packets(IN struct sk_buff *skb_p, IN struct net_device *net_dev);
-
-struct net_device_stats *RT28xx_get_ether_stats(struct net_device *net_dev);
-
-#if ((KERNEL_VERSION(2, 4, 23) <= LINUX_VERSION_CODE) && (KERNEL_VERSION(4, 20, 0) > LINUX_VERSION_CODE))
-static int rt_get_settings(struct net_device *dev, struct ethtool_cmd *cmd)
-{
-	struct iwreq req;
-
-	NdisZeroMemory(&req, sizeof(req));
-	rt28xx_ioctl(dev, (struct ifreq *)&req, SIOCGIWRATE);
-	cmd->speed = req.u.bitrate.value/1000000; /* The speed is Mbit/s */
-
-	return 0;
-}
-
-static const struct ethtool_ops rt_ethtool_ops = {
-	.get_settings = rt_get_settings,
-};
-#endif
 
 /*
  * ========================================================================
@@ -112,7 +82,7 @@ int main_virtual_if_close(IN struct net_device *net_dev)
 	MTWF_DBG(NULL, DBG_CAT_INTF, CATINTF_DOWN, DBG_LVL_INFO, "===> %s\n",
 		RTMP_OS_NETDEV_GET_DEVNAME(net_dev));
 
-	pAd = RTMP_OS_NETDEV_GET_PRIV(net_dev);
+	pAd = mt_os_net_dev_get_priv(net_dev);
 
 	if (pAd == NULL)
 		return 0;
@@ -155,6 +125,7 @@ int main_virtual_if_close(IN struct net_device *net_dev)
 int main_virtual_if_open(struct net_device *net_dev)
 {
 	VOID *pAd = NULL;
+	struct wifi_dev *wdev = NULL;
 
 	MTWF_DBG(NULL, DBG_CAT_INTF, CATINTF_UP, DBG_LVL_INFO, "===> %s\n",
 		RTMP_OS_NETDEV_GET_DEVNAME(net_dev));
@@ -181,6 +152,20 @@ int main_virtual_if_open(struct net_device *net_dev)
 		return -1;
 
 #endif /* IFUP_IN_PROBE */
+	wdev = wdev_search_by_netdev(pAd, net_dev);
+	if (wdev == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_INTF, CATINTF_UP, DBG_LVL_ERROR, "wdev fail!!!\n");
+		return -1;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_INTF, CATINTF_UP, DBG_LVL_INFO,
+		"dev=%s addr_assign_type=%d. if_addr=%pM\n", net_dev->name,
+		net_dev->addr_assign_type, wdev->if_addr);
+
+	/* Fix issue of "ethtool -P "command cannot get main interface's macaddr
+	 * due to not set dev perm address in probe process */
+	COPY_MAC_ADDR(net_dev->perm_addr, wdev->if_addr);
+
 	RT_MOD_INC_USE_COUNT();
 	RT_MOD_HNAT_REG(net_dev);
 	netif_start_queue(net_dev);
@@ -280,27 +265,6 @@ int mt_wifi_open(VOID *dev)
 
 	RTMP_DRIVER_MCU_SLEEP_CLEAR(pAd);
 	RTMP_DRIVER_OP_MODE_GET(pAd, &OpMode);
-#if WIRELESS_EXT >= 12
-
-	/*	if (RT_DEV_PRIV_FLAGS_GET(net_dev) == INT_MAIN) */
-	if (RTMP_DRIVER_MAIN_INF_CHECK(pAd, RT_DEV_PRIV_FLAGS_GET(net_dev)) == NDIS_STATUS_SUCCESS) {
-#ifdef CONFIG_APSTA_MIXED_SUPPORT
-#ifdef CONFIG_WIRELESS_EXT
-		if (OpMode == OPMODE_AP)
-			net_dev->wireless_handlers = (struct iw_handler_def *) &rt28xx_ap_iw_handler_def;
-#endif /* CONFIG_WIRELESS_EXT */
-
-#endif /* CONFIG_APSTA_MIXED_SUPPORT */
-#ifdef CONFIG_STA_SUPPORT
-#ifdef CONFIG_WIRELESS_EXT
-
-		if (OpMode == OPMODE_STA)
-			net_dev->wireless_handlers = (struct iw_handler_def *) &rt28xx_iw_handler_def;
-#endif /* CONFIG_WIRELESS_EXT */
-#endif /* CONFIG_STA_SUPPORT */
-	}
-
-#endif /* WIRELESS_EXT >= 12 */
 	/*system up hook point should before interrupt register*/
 #ifndef CONFIG_PROFILE_OFF
 #if defined(WHNAT_SUPPORT) || defined(MT7986) || defined(MT7916) || defined(MT7981)
@@ -325,7 +289,7 @@ int mt_wifi_open(VOID *dev)
 #endif
 
 	/* Chip & other init */
-	if (mt_wifi_init(pAd, mac, hostname) == FALSE)
+	if (mt_wifi_init(pAd) == FALSE)
 		goto err;
 #ifdef MBSS_SUPPORT
 	/*
@@ -335,7 +299,6 @@ int mt_wifi_open(VOID *dev)
 	 */
 	RT_CONFIG_IF_OPMODE_ON_AP(GET_OPMODE_FROM_PAD(pAd))
 	{
-		RT28xx_MBSS_Init(pAd, net_dev);
 	}
 #endif /* MBSS_SUPPORT */
 
@@ -346,17 +309,13 @@ int mt_wifi_open(VOID *dev)
 #endif /* IWCOMMAND_CFG80211_SUPPORT */
 	}
 #endif /* CONFIG_STA_SUPPORT */
-#ifdef SNIFFER_SUPPORT
-	RT28xx_Monitor_Init(pAd, net_dev);
-#endif /* SNIFFER_SUPPORT */
 #ifdef ACTION_MONITOR_SUPPORT
 	RT28xx_Action_Mon_Init(pAd, net_dev);
 #endif
-#ifdef LINUX
+
 #ifdef RT_CFG80211_SUPPORT
-	RTMP_DRIVER_CFG80211_START(pAd);
+	cfg80211_drv_start(pAd);
 #endif /* RT_CFG80211_SUPPORT */
-#endif /* LINUX */
 
 #ifdef CONFIG_WLAN_SERVICE
 	mt_service_init(pAd);
@@ -507,9 +466,6 @@ INT virtual_if_init_handler(VOID *dev)
 		retval = -1;
 		return retval;
 	}
-#if ((KERNEL_VERSION(2, 4, 23) <= LINUX_VERSION_CODE) && (KERNEL_VERSION(4, 20, 0) > LINUX_VERSION_CODE))
-	net_dev->ethtool_ops = &rt_ethtool_ops;
-#endif
 
 	if (VIRTUAL_IF_NUM(pAd) == 0) {
 		VIRTUAL_IF_INC(pAd);
@@ -552,104 +508,6 @@ INT virtual_if_deinit_handler(VOID *dev)
 	return retval;
 }
 
-PNET_DEV RtmpPhyNetDevInit(VOID *pAd, RTMP_OS_NETDEV_OP_HOOK *pNetDevHook)
-{
-	struct net_device *net_dev = NULL;
-	ULONG InfId = 0;
-	UINT32 OpMode;
-#if defined(CONFIG_CSO_SUPPORT)
-	UCHAR flg;
-#endif /* defined(CONFIG_CSO_SUPPORT) */
-	RTMP_DRIVER_MAIN_INF_GET(pAd, &InfId);
-	/*	net_dev = RtmpOSNetDevCreate(pAd, INT_MAIN, 0, sizeof(struct mt_dev_priv), INF_MAIN_DEV_NAME); */
-	RTMP_DRIVER_MAIN_INF_CREATE(pAd, &net_dev);
-
-	if (net_dev == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_INTF, CATINTF_UP, DBG_LVL_ERROR,
-				 "main physical net device creation failed!\n");
-		return NULL;
-	}
-
-	os_zero_mem((unsigned char *)pNetDevHook, sizeof(RTMP_OS_NETDEV_OP_HOOK));
-	pNetDevHook->open = main_virtual_if_open;
-	pNetDevHook->stop = main_virtual_if_close;
-	pNetDevHook->xmit = rt28xx_send_packets;
-#ifdef IKANOS_VX_1X0
-	pNetDevHook->xmit = IKANOS_DataFramesTx;
-#endif /* IKANOS_VX_1X0 */
-	pNetDevHook->ioctl = rt28xx_ioctl;
-	pNetDevHook->priv_flags = InfId; /*INT_MAIN; */
-	pNetDevHook->get_stats = RT28xx_get_ether_stats;
-	pNetDevHook->needProtcted = FALSE;
-#if (WIRELESS_EXT < 21) && (WIRELESS_EXT >= 12)
-	pNetDevHook->get_wstats = rt28xx_get_wireless_stats;
-#endif
-#ifdef HOSTAPD_MBSS_SUPPORT
-	pNetDevHook->set_mac_addr = rt28xx_change_mac;
-#endif /*HOSTAPD_MBSS_SUPPORT*/
-	RTMP_DRIVER_OP_MODE_GET(pAd, &OpMode);
-	/* put private data structure */
-	RTMP_OS_NETDEV_SET_PRIV(net_dev, pAd);
-
-	/* double-check if pAd is associated with the net_dev */
-	if (RTMP_OS_NETDEV_GET_PRIV(net_dev) == NULL) {
-		RtmpOSNetDevFree(net_dev);
-		return NULL;
-	}
-
-	RTMP_DRIVER_NET_DEV_SET(pAd, net_dev);
-#if (KERNEL_VERSION(2, 6, 24) > LINUX_VERSION_CODE)
-	SET_MODULE_OWNER(net_dev);
-#endif
-#ifdef CONFIG_CSO_SUPPORT
-	RTMP_DRIVER_ADAPTER_CSO_SUPPORT_TEST(pAd, &flg);
-
-	if (flg)
-		net_dev->features |= NETIF_F_HW_CSUM;
-
-#endif /* CONFIG_CSO_SUPPORT */
-	return net_dev;
-}
-
-
-VOID *RtmpNetEthConvertDevSearch(VOID *net_dev_, UCHAR *pData)
-{
-	struct net_device *pNetDev;
-#if (KERNEL_VERSION(2, 6, 24) <= LINUX_VERSION_CODE)
-#if (KERNEL_VERSION(2, 6, 26) <= LINUX_VERSION_CODE)
-	struct net_device *net_dev = (struct net_device *)net_dev_;
-	struct net *net;
-
-	net = dev_net(net_dev);
-	BUG_ON(!net);
-	for_each_netdev(net, pNetDev)
-#else
-	struct net *net;
-	struct net_device *net_dev = (struct net_device *)net_dev_;
-
-	BUG_ON(!net_dev->nd_net);
-	net = net_dev->nd_net;
-	for_each_netdev(net, pNetDev)
-#endif
-#else
-#if (KERNEL_VERSION(2, 6, 22) <= LINUX_VERSION_CODE)
-	for_each_netdev(pNetDev)
-#else
-
-	for (pNetDev = dev_base; pNetDev; pNetDev = pNetDev->next)
-#endif
-#endif
-	{
-		if ((pNetDev->type == ARPHRD_ETHER)
-			&& ether_addr_equal(pNetDev->dev_addr, &pData[6]))
-			break;
-	}
-
-	return (VOID *)pNetDev;
-}
-
-
-
 /*
  * ========================================================================
  * Routine Description:
@@ -669,13 +527,10 @@ VOID *RtmpNetEthConvertDevSearch(VOID *net_dev_, UCHAR *pData)
  */
 int rt28xx_packet_xmit(void *pkt)
 {
-	struct sk_buff *skb = (struct sk_buff *)pkt;
-	struct net_device *net_dev = skb->dev;
 	struct wifi_dev *wdev;
-	PNDIS_PACKET pPacket = (PNDIS_PACKET)skb;
 	int status = 0;
 
-	wdev = RTMP_OS_NETDEV_GET_WDEV(net_dev);
+	wdev = mt_os_pkt_get_wdev(pkt);
 	if (wdev == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_TX, CATTX_DATA, DBG_LVL_ERROR, "wdev is NULL!\n");
 		ASSERT(wdev);
@@ -683,8 +538,8 @@ int rt28xx_packet_xmit(void *pkt)
 	}
 
 
-	status = RTMPSendPackets((NDIS_HANDLE)wdev, (PPNDIS_PACKET) & pPacket, 1,
-						   skb->len, RtmpNetEthConvertDevSearch);
+	status = RTMPSendPackets((NDIS_HANDLE)wdev, (PPNDIS_PACKET) & pkt, 1,
+						   mt_os_get_pkt_len(pkt), mt_os_net_dev_eth_convert_search);
 	return status;
 }
 
@@ -704,143 +559,18 @@ int rt28xx_packet_xmit(void *pkt)
  *
  * ========================================================================
  */
-int rt28xx_send_packets(struct sk_buff *skb, struct net_device *ndev)
+int rt28xx_send_packets(PNDIS_PACKET pkt, void *ndev)
 {
-	os_zero_mem((PUCHAR)&skb->cb[CB_OFF], CB_LEN);
-	WLAN_HOOK_CALL(WLAN_HOOK_TX_OS_TO_DRIVER, NULL, skb);
+	mt_os_pkt_clear_info(pkt);
+	WLAN_HOOK_CALL(WLAN_HOOK_TX_OS_TO_DRIVER, NULL, pkt);
 
 	if (!(RTMP_OS_NETDEV_STATE_RUNNING(ndev))) {
-		RELEASE_NDIS_PACKET(NULL, (PNDIS_PACKET)skb, NDIS_STATUS_FAILURE);
+		RELEASE_NDIS_PACKET(NULL, pkt, NDIS_STATUS_FAILURE);
 		return 0;
 	}
 
-	MEM_DBG_PKT_ALLOC_INC(skb);
-	return rt28xx_packet_xmit(skb);
-}
-
-
-#if WIRELESS_EXT >= 12
-/* This function will be called when query /proc */
-struct iw_statistics *rt28xx_get_wireless_stats(struct net_device *net_dev)
-{
-	VOID *pAd = NULL;
-	struct iw_statistics *pStats;
-	RT_CMD_IW_STATS DrvIwStats, *pDrvIwStats = &DrvIwStats;
-
-	GET_PAD_FROM_NET_DEV(pAd, net_dev);
-	MTWF_DBG(NULL, DBG_CAT_INTF, CATINTF_CTRL, DBG_LVL_INFO, "--->\n");
-	os_zero_mem(pDrvIwStats, sizeof(*pDrvIwStats));
-	pDrvIwStats->priv_flags = RT_DEV_PRIV_FLAGS_GET(net_dev);
-	pDrvIwStats->dev_addr = (PUCHAR)net_dev->dev_addr;
-
-	if (RTMP_DRIVER_IW_STATS_GET(pAd, pDrvIwStats) != NDIS_STATUS_SUCCESS)
-		return NULL;
-
-	pStats = (struct iw_statistics *)(pDrvIwStats->pStats);
-	pStats->status = 0; /* Status - device dependent for now */
-
-	pStats->qual.updated = 1;     /* Flags to know if updated */
-#ifdef IW_QUAL_DBM
-	pStats->qual.updated |= IW_QUAL_DBM;	/* Level + Noise are dBm */
-#endif /* IW_QUAL_DBM */
-	pStats->qual.qual = pDrvIwStats->qual;
-	pStats->qual.level = pDrvIwStats->level;
-	pStats->qual.noise = pDrvIwStats->noise;
-	pStats->discard.nwid = 0;     /* Rx : Wrong nwid/essid */
-	pStats->miss.beacon = 0;      /* Missed beacons/superframe */
-	MTWF_DBG(NULL, DBG_CAT_INTF, CATINTF_CTRL, DBG_LVL_INFO, "<---\n");
-	return pStats;
-}
-#endif /* WIRELESS_EXT */
-
-
-INT rt28xx_ioctl(PNET_DEV net_dev, struct ifreq *rq, INT cmd)
-{
-	INT ret = 0;
-	struct wifi_dev *wdev;
-	struct wifi_dev_ops *ops;
-	VOID *pAd = NULL;
-
-	GET_PAD_FROM_NET_DEV(pAd, net_dev);
-	if (pAd == NULL)
-		return -ENETDOWN;
-
-	GET_WDEV_FROM_NET_DEV(wdev, net_dev);
-	if (wdev == NULL)
-		return -ENETDOWN;
-	ops = wdev->wdev_ops;
-
-	if (!ops)
-		return -ENETDOWN;
-
-	ASSERT(ops->ioctl);
-
-	if (ops->ioctl)
-		ret = ops->ioctl(net_dev, rq, cmd);
-	else
-		return -ENETDOWN;
-	return ret;
-}
-
-
-/*
- * ========================================================================
- *
- *  Routine Description:
- *	return ethernet statistics counter
- *
- *  Arguments:
- *	net_dev                     Pointer to net_device
- *
- *  Return Value:
- *	net_device_stats*
- * ========================================================================
- */
-struct net_device_stats *RT28xx_get_ether_stats(struct net_device *net_dev)
-{
-	VOID *pAd = NULL;
-	struct net_device_stats *pStats;
-
-	if (net_dev)
-		GET_PAD_FROM_NET_DEV(pAd, net_dev);
-
-	if (pAd) {
-		RT_CMD_STATS DrvStats, *pDrvStats = &DrvStats;
-		/* assign net device for RTMP_DRIVER_INF_STATS_GET() */
-		os_zero_mem(pDrvStats, sizeof(*pDrvStats));
-		pDrvStats->pNetDev = net_dev;
-		RTMP_DRIVER_INF_STATS_GET(pAd, pDrvStats);
-		if (pDrvStats->pStats == NULL)
-			return NULL;
-		pStats = (struct net_device_stats *)(pDrvStats->pStats);
-		pStats->rx_packets = pDrvStats->rx_packets;
-		pStats->tx_packets = pDrvStats->tx_packets;
-		pStats->rx_bytes = pDrvStats->rx_bytes;
-		pStats->tx_bytes = pDrvStats->tx_bytes;
-		pStats->rx_errors = pDrvStats->rx_errors;
-		pStats->tx_errors = pDrvStats->tx_errors;
-		pStats->rx_dropped = pDrvStats->rx_drop_count;
-		pStats->tx_dropped = pDrvStats->tx_drop_count;
-		pStats->multicast = pDrvStats->multicast;
-		pStats->collisions = pDrvStats->collisions;
-		pStats->rx_length_errors = 0;
-		pStats->rx_over_errors = pDrvStats->rx_over_errors;
-		pStats->rx_crc_errors = 0;/*pAd->WlanCounters.FCSErrorCount;     // recved pkt with crc error */
-		pStats->rx_frame_errors = pDrvStats->rx_frame_errors;
-		pStats->rx_fifo_errors = pDrvStats->rx_fifo_errors;
-		pStats->rx_missed_errors = 0;                                            /* receiver missed packet */
-		/* detailed tx_errors */
-		pStats->tx_aborted_errors = 0;
-		pStats->tx_carrier_errors = 0;
-		pStats->tx_fifo_errors = 0;
-		pStats->tx_heartbeat_errors = 0;
-		pStats->tx_window_errors = 0;
-		/* for cslip etc */
-		pStats->rx_compressed = 0;
-		pStats->tx_compressed = 0;
-		return pStats;
-	} else
-		return NULL;
+	MEM_DBG_PKT_ALLOC_INC(pkt);
+	return rt28xx_packet_xmit(pkt);
 }
 
 /*
@@ -857,11 +587,10 @@ struct net_device_stats *RT28xx_get_ether_stats(struct net_device *net_dev)
  * ========================================================================
  */
 #ifdef HOSTAPD_MBSS_SUPPORT
-int rt28xx_change_mac(struct net_device *dev, void *addr)
+int rt28xx_change_mac(void *dev, void *addr)
 {
 	VOID *pAd = NULL;
 	struct wifi_dev *wdev = NULL;
-	struct sockaddr *sa = addr;
 	int ret;
 	CHAR addr_str[18];
 
@@ -872,20 +601,16 @@ int rt28xx_change_mac(struct net_device *dev, void *addr)
 	if (!pAd)
 		return -EINVAL;
 
-	wdev = RtmpOsGetNetDevWdev(dev);
+	wdev = mt_os_net_dev_get_wdev(dev);
 	if (!wdev)
 		return -EINVAL;
 
 	if (wdev->if_up_down_state == TRUE)
 		return  -EBUSY;
 
-	ret = snprintf(addr_str, sizeof(addr_str), "%pM", sa->sa_data);
-	if (ret != 17)
+	ret = mt_os_net_dev_prepare_mac_change(dev, addr, addr_str);
+	if (ret)
 		return -EINVAL;
-
-	ret = eth_prepare_mac_addr_change(dev, addr);
-	if (ret < 0)
-		return ret;
 
 	if (wdev->wdev_type == WDEV_TYPE_AP) {
 		ret = RT_CfgSetMacAddress(pAd, addr_str, wdev->func_idx, OPMODE_AP);
@@ -904,10 +629,7 @@ int rt28xx_change_mac(struct net_device *dev, void *addr)
 		}
 	}
 
-	COPY_MAC_ADDR(wdev->if_addr, sa->sa_data);
-	COPY_MAC_ADDR(wdev->bssid, sa->sa_data);
-
-	eth_commit_mac_addr_change(dev, addr);
+	mt_os_net_dev_commit_mac_change(dev, addr, wdev->if_addr, wdev->bssid);
 
 	return 0;
 }
@@ -922,9 +644,6 @@ BOOLEAN RtmpPhyNetDevExit(VOID *pAd, PNET_DEV net_dev)
 	/* remove all WDS virtual interfaces. */
 	RT28xx_WDS_Remove(pAd);
 #endif /* WDS_SUPPORT */
-#ifdef SNIFFER_SUPPORT
-	RT28xx_Monitor_Remove(pAd);
-#endif	/* SNIFFER_SUPPORT */
 #ifdef ACTION_MONITOR_SUPPORT
 	RT28xx_Action_Mon_Remove(pAd);
 #endif
@@ -935,90 +654,18 @@ BOOLEAN RtmpPhyNetDevExit(VOID *pAd, PNET_DEV net_dev)
 #ifdef CONFIG_STA_SUPPORT
 	RT28xx_MSTA_Remove(pAd);
 #endif
-#ifdef INF_PPA_SUPPORT
-	RTMP_DRIVER_INF_PPA_EXIT(pAd);
-#endif /* INF_PPA_SUPPORT */
-
 	/* Unregister network device */
 	if (net_dev != NULL) {
 		MTWF_DBG(pAd, DBG_CAT_INTF, CATINTF_DOWN, DBG_LVL_ERROR,
 				 "RtmpOSNetDevDetach(): RtmpOSNetDeviceDetach(), dev->name=%s!\n", net_dev->name);
-		RtmpOSNetDevProtect(1);
+		mt_os_net_dev_protect(1);
 		RtmpOSNetDevDetach(net_dev);
-		RtmpOSNetDevProtect(0);
+		mt_os_net_dev_protect(0);
 #ifdef RT_CFG80211_SUPPORT
-		RTMP_DRIVER_80211_UNREGISTER(pAd, net_dev);
+		mt_cfg80211_unregister(net_dev);
 #endif /* RT_CFG80211_SUPPORT */
 	}
 
 	return TRUE;
 }
-
-
-#ifdef WDS_SUPPORT
-/* ========================================================================
- *  Routine Description:
- *	return ethernet statistics counter
- *
- *  Arguments:
- *	net_dev                     Pointer to net_device
- *
- *  Return Value:
- *	net_device_stats*
- * ========================================================================
- */
-struct net_device_stats *RT28xx_get_wds_ether_stats(
-	IN PNET_DEV net_dev)
-{
-	VOID *pAd = NULL;
-	/*	INT WDS_apidx = 0,index; */
-	struct net_device_stats *pStats;
-	RT_CMD_STATS WdsStats, *pWdsStats = &WdsStats;
-
-	os_zero_mem(pWdsStats, sizeof(*pWdsStats));
-	if (net_dev)
-		GET_PAD_FROM_NET_DEV(pAd, net_dev);
-
-	/*	if (RT_DEV_PRIV_FLAGS_GET(net_dev) == INT_WDS) */
-	{
-		if (pAd) {
-
-			pWdsStats->pNetDev = net_dev;
-
-			if (RTMP_COM_IoctlHandle(pAd, NULL, CMD_RTPRIV_IOCTL_WDS_STATS_GET,
-									 0, pWdsStats, RT_DEV_PRIV_FLAGS_GET(net_dev)) != NDIS_STATUS_SUCCESS)
-				return NULL;
-
-			pStats = (struct net_device_stats *)pWdsStats->pStats; /*pAd->stats; */
-			pStats->rx_packets = pWdsStats->rx_packets; /*pAd->WdsTab.WdsEntry[WDS_apidx].WdsCounter.ReceivedFragmentCount.QuadPart; */
-			pStats->tx_packets = pWdsStats->tx_packets; /*pAd->WdsTab.WdsEntry[WDS_apidx].WdsCounter.TransmittedFragmentCount.QuadPart; */
-			pStats->rx_bytes = pWdsStats->rx_bytes; /*pAd->WdsTab.WdsEntry[WDS_apidx].WdsCounter.ReceivedByteCount; */
-			pStats->tx_bytes = pWdsStats->tx_bytes; /*pAd->WdsTab.WdsEntry[WDS_apidx].WdsCounter.TransmittedByteCount; */
-			pStats->rx_errors = pWdsStats->rx_errors; /*pAd->WdsTab.WdsEntry[WDS_apidx].WdsCounter.RxErrorCount; */
-			pStats->tx_errors = pWdsStats->tx_errors; /*pAd->WdsTab.WdsEntry[WDS_apidx].WdsCounter.TxErrors; */
-			pStats->rx_dropped = 0;
-			pStats->tx_dropped = 0;
-			pStats->multicast = pWdsStats->multicast; /*pAd->WdsTab.WdsEntry[WDS_apidx].WdsCounter.MulticastReceivedFrameCount.QuadPart;   // multicast packets received */
-			pStats->collisions = pWdsStats->collisions; /* Collision packets */
-			pStats->rx_length_errors = 0;
-			pStats->rx_over_errors = pWdsStats->rx_over_errors; /*pAd->WdsTab.WdsEntry[WDS_apidx].WdsCounter.RxNoBuffer;                   // receiver ring buff overflow */
-			pStats->rx_crc_errors = 0;/*pAd->WlanCounters.FCSErrorCount;     // recved pkt with crc error */
-			pStats->rx_frame_errors = 0; /* recv'd frame alignment error */
-			pStats->rx_fifo_errors = pWdsStats->rx_fifo_errors; /*pAd->WdsTab.WdsEntry[WDS_apidx].WdsCounter.RxNoBuffer;                   // recv'r fifo overrun */
-			pStats->rx_missed_errors = 0;                                            /* receiver missed packet */
-			/* detailed tx_errors */
-			pStats->tx_aborted_errors = 0;
-			pStats->tx_carrier_errors = 0;
-			pStats->tx_fifo_errors = 0;
-			pStats->tx_heartbeat_errors = 0;
-			pStats->tx_window_errors = 0;
-			/* for cslip etc */
-			pStats->rx_compressed = 0;
-			pStats->tx_compressed = 0;
-			return pStats;
-		} else
-			return NULL;
-	}
-}
-#endif /* WDS_SUPPORT */
 

@@ -65,7 +65,6 @@
 #define MIN_CHANNEL_TIME            110       /* unit: msec, for dual band scan */
 #define MAX_CHANNEL_TIME            140       /* unit: msec, for single band scan */
 #define FAST_ACTIVE_SCAN_TIME	    30		  /* Active scan waiting for probe response time */
-
 struct _RTMP_ADAPTER;
 struct _PEER_PROBE_REQ_PARAM;
 struct sync_fsm_ops {
@@ -86,6 +85,7 @@ struct sync_fsm_ops {
 };
 
 #define WAIT_SCAN_STOP_TIME 1000 /* wait max to 1s for scan stop and restore */
+
 
 typedef struct _SCAN_INFO_ {
 	ULONG LastScanTime;	/* Record last scan time for issue BSSID_SCAN_LIST */
@@ -143,4 +143,7 @@ void mark_scan_end_on_wdev(struct _RTMP_ADAPTER *pAd);
 void force_scan_stop(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, UCHAR reason);
 NTSTATUS scan_stop_handle(PRTMP_ADAPTER pAd, PCmdQElmt CMDQelmt);
 VOID phy_update_channel_info(PRTMP_ADAPTER pAd, UCHAR ch_index);
+INT8 show_phy_channel_info(
+	struct _RTMP_ADAPTER *pAd,
+	RTMP_MIB_PAIR *RegReg);
 #endif /* __FSM_SYNC_H__ */

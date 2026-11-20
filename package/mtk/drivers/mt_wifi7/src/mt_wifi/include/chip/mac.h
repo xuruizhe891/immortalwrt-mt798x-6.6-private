@@ -79,6 +79,9 @@ enum {
 #define ETHER_TYPE_TDLS_MMPDU 0x890d
 #define ETH_TYPE_FASTROAMING	0x890d
 #define ETH_TYPE_1905  0x893A
+#ifdef FIPS_140_3_SUPPORT
+#define ETH_TYPE_FIPS	0x890e
+#endif /* FIPS_140_3_SUPPORT */
 
 #define ARP_PKT_LEN 28
 #define UDP_HDR_LEN 8
@@ -185,6 +188,7 @@ typedef struct _MAC_TX_INFO {
 #endif /* MT_MAC */
 	BOOLEAN IsAutoRate;
 	UCHAR tx_lifetime;
+	UCHAR tx_lifecnt;
 #ifdef DPP_SUPPORT
 	UINT16 seq_no;
 #endif /* DPP_SUPPORT */

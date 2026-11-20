@@ -168,17 +168,6 @@ typedef struct _PKT_TOKEN_CB {
 	UINT8 dbg;
 } PKT_TOKEN_CB;
 
-PNDIS_PACKET token_tx_deq(struct _RTMP_ADAPTER *pAd, struct token_tx_pkt_queue *que,
-									UINT16 token, UINT8 *type);
-UINT16 token_tx_enq(
-	struct _RTMP_ADAPTER *pAd,
-	struct token_tx_pkt_queue *que,
-	PNDIS_PACKET pkt,
-	UCHAR type,
-	UINT16 wcid,
-	NDIS_PHYSICAL_ADDRESS pkt_phy_addr,
-	size_t pkt_len);
-
 BOOLEAN token_tx_get_state(struct token_tx_pkt_queue *que);
 INT token_tx_set_state(struct token_tx_pkt_queue *que, BOOLEAN state);
 VOID token_tx_inc_full_cnt(struct token_tx_pkt_queue *que);
@@ -200,7 +189,5 @@ INT token_rx_dmad_lookup_pa(struct token_rx_pkt_queue *que, UINT32 *token_id, PN
 							PVOID *alloc_va, NDIS_PHYSICAL_ADDRESS alloc_pa);
 INT token_rx_dmad_update(struct token_rx_pkt_queue *que, UINT32 token_id, PNDIS_PACKET pkt,
 								ULONG alloc_size, PVOID alloc_va, NDIS_PHYSICAL_ADDRESS alloc_pa);
-INT token_deinit(PKT_TOKEN_CB **ppktTokenCb);
-INT token_init(VOID **ppktTokenCb, VOID *pAd);
 #endif
 

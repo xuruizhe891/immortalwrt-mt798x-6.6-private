@@ -27,35 +27,64 @@
 
 #ifdef RT_CFG80211_SUPPORT
 
+#define MTK_MAX_VENDOR_MSG_LEN 4095
+
 #ifdef CONFIG_AP_SUPPORT
-INT mtk_cfg80211_set_beacon_period(
-	struct _RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u16 bcn_int);
-INT mtk_cfg80211_set_dtim_period(
-	struct _RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 dtim_int);
-INT mtk_cfg80211_set_hide_ssid(
-	struct _RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 hide_en);
-INT mtk_cfg80211_set_mgmt_rx(
-	struct _RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 mgmt_rx_action);
-INT mtk_cfg80211_set_no_bcn(
-	struct _RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 no_bcn);
-INT mtk_cfg80211_set_11axonly(
-	struct _RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 enable);
-INT mtk_cfg80211_set_11beonly(
-	struct _RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 enable);
-INT mtk_cfg80211_set_no_agmode(
-	struct _RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 enable);
-INT mtk_cfg80211_set_no_nmode(
-	struct _RTMP_ADAPTER *pAd, u32 inf_idx, INT inf_type, u8 enable);
+
+int cfg80211_drv_vndr_set_ap_wireless(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+int cfg80211_drv_vndr_set_ap_rfeature(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+int cfg80211_drv_vndr_set_bss(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+int cfg80211_drv_vndr_set_radio(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+int cfg80211_drv_vndr_set_cosr_bcn_ie(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+int cfg80211_drv_vndr_get_bss_stats(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
 #endif /* CONFIG_AP_SUPPORT */
 
-#ifdef FTM_SUPPORT
-extern struct
-nla_policy SUBCMD_FTM_POLICY[];
+#if defined(APCLI_CFG80211_SUPPORT) && defined(SUPP_RANDOM_MAC_IN_DRIVER_SUPPORT)
+/* mac address policy, used by wpa_supplicant */
 
-int mtk_cfg80211_vndr_set_ftm_handler(
-	struct wiphy *wiphy, struct wireless_dev *wl_dev, const void *data, int len);
+int cfg80211_drv_vndr_set_mac_addr(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+int cfg80211_drv_vndr_set_seq_num(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+#endif /* defined(APCLI_CFG80211_SUPPORT) && defined(SUPP_RANDOM_MAC_IN_DRIVER_SUPPORT) */
+
+#ifdef FTM_SUPPORT
+int cfg80211_drv_vndr_set_ftm(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+int cfg80211_drv_vndr_get_ftm_stat(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
 VOID mtk_cfg80211_dump_ftm_parm(
 	struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
+VOID mtk_cfg80211_set_ftm_FTMR_timeout(
+	struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 FTMR_timeout);
+VOID mtk_cfg80211_set_non_asap_delay_time(
+	struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT16 non_asap_delay_time);
 VOID mtk_cfg80211_set_ftm_test_mode(
 	struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, INT enable);
 VOID mtk_cfg80211_set_ftm_enable(
@@ -94,14 +123,28 @@ VOID mtk_cfg80211_range_req_mc_after_scan(
 VOID mtk_cfg80211_range_req_mc(
 	struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, INT enable, UINT8 peer_num);
 
-extern struct
-nla_policy SUBCMD_FTM_STAT_POLICY[];
-
-int mtk_cfg80211_vndr_get_ftm_stat_handler(
-	struct wiphy *wiphy, struct wireless_dev *wdev, const void *data, int len);
 int mtk_cfg80211_vndr_get_ftm_stat_iSTA(
-	struct _RTMP_ADAPTER *pAd, POS_COOKIE pObj, RTMP_STRING *msg, int msg_buf_len, int value);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev, RTMP_STRING *msg, int msg_buf_len, int value);
 #endif /* FTM_SUPPORT */
+
+int cfg80211_drv_vndr_set_config(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+
+#ifdef CONFIG_MAP_SUPPORT
+int cfg80211_drv_vndr_easymesh(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	void *ctrl_data_);
+#endif /* CONFIG_MAP_SUPPORT */
+
+#ifdef DOT11_EHT_BE
+int mtk_cfg80211_reply_ap_mld(
+	struct bmgr_mlo_dev *mld,
+	struct mt_cfg80211_vndr_ctrl *ctrl_data);
+#endif /* DOT11_EHT_BE */
 
 #endif /* RT_CFG80211_SUPPORT */
 

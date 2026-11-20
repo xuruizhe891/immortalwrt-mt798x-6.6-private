@@ -156,7 +156,7 @@ struct BA_REC_ENTRY {
 #define WITHIN 3
 #define SURPASS 4
 	UCHAR TID;
-	UCHAR Session_id;
+	UINT16 Session_id;
 #define ADDBA_POSTPONE 1
 #define DELBA_POSTPONE 2
 	UCHAR Postpone_Action;
@@ -168,7 +168,7 @@ struct BA_REC_ENTRY {
 	UINT32 ba_rec_dbg_idx;
 	BOOLEAN CCMP_ICV_ERROR;
 	BOOLEAN HAS_ICV_ERROR;
-	ULONG RRO_RESET_CNT;
+	ULONG rro_reset_cnt;
 	ULONG icv_err_cnt;
 	ULONG flag_err_cnt;
 } ____cacheline_aligned;

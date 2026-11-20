@@ -128,7 +128,8 @@ BOOLEAN CFG80211DRV_OpsScanCheckStatus(
 		return FALSE;
 	}
 
-	if ((STA_STATUS_TEST_FLAG(pStaCfg, fSTA_STATUS_MEDIA_STATE_CONNECTED)) &&
+	if (pStaCfg &&
+		(STA_STATUS_TEST_FLAG(pStaCfg, fSTA_STATUS_MEDIA_STATE_CONNECTED)) &&
 		(IS_AKM_WPA_CAPABILITY(pStaCfg->wdev.SecConfig.AKMMap)) &&
 		(pAd->StaCfg[0].wdev.PortSecured == WPA_802_1X_PORT_NOT_SECURED)) {
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
@@ -136,7 +137,7 @@ BOOLEAN CFG80211DRV_OpsScanCheckStatus(
 		return FALSE;
 	}
 
-	if (pAd->StaCfg[0].wdev.cntl_machine.CurrState != CNTL_IDLE) {
+	if (pStaCfg && pAd->StaCfg[0].wdev.cntl_machine.CurrState != CNTL_IDLE) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 					"Cntl sta Machine not idle\n");
 		return FALSE;

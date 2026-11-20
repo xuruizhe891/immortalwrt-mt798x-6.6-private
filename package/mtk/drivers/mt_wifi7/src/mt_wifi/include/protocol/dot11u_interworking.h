@@ -110,7 +110,7 @@ enum DOT11U_ADVERTISMENT_PROTOCOL_ID {
 struct anqp_frame {
 	UINT16 info_id;
 	UINT16 length;
-	char variable[0];
+	char variable[];
 } __attribute__ ((packed));
 
 #endif /* __DOT11U_HOTSPOT_H__ */

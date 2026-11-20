@@ -32,7 +32,7 @@ enum ENUM_EPCS_ENTRY_STATUS_T {
 	EPCS_ENTRY_VALID = BIT(0)
 };
 
-struct GNU_PACKED EPCS_EDCA_PARAM_T {
+struct EPCS_EDCA_PARAM_T {
 	UINT_16		u2TxopLimit;
 	UINT_8		ucCWmin;
 	UINT_8		ucCWmax;
@@ -44,30 +44,34 @@ struct GNU_PACKED EPCS_EDCA_PARAM_T {
 	UINT_8		ucMuEdcaTimer;
 };
 
-struct GNU_PACKED EPCS_EDCA_ENTRY_T {
+struct EPCS_EDCA_ENTRY_T {
 	struct EPCS_EDCA_PARAM_T EdcaParam[4];
 	UINT_16 u2StatusFlag;
+	UINT_8  ucReserved[2];
 };
 
-struct GNU_PACKED EPCS_CMD_ENABLE_STA_T {
+struct EPCS_CMD_ENABLE_STA_T {
 	UINT_16		u2WlanIdx;
 	UINT_16		u2Idx;
 	BOOLEAN		fgEnable;
+	UINT_8          ucReserved[3];
 	struct EPCS_EDCA_ENTRY_T    EdcaSetting;
 };
 
-struct GNU_PACKED EPCS_CMD_QUERY_STA_T {
+struct EPCS_CMD_QUERY_STA_T {
 	UINT_16		u2WlanIdx;
+	UINT_8          ucReserved[2];
 };
 
-struct GNU_PACKED EPCS_EVENT_RESULT_T {
+struct EPCS_EVENT_RESULT_T {
 	UINT_32              u4Result;
 };
 
-struct GNU_PACKED EPCS_EVENT_QUERY_STA_T {
+struct EPCS_EVENT_QUERY_STA_T {
 	UINT_16              u2WlanIdx;
 	UINT_16              u2Idx;
 	BOOLEAN              fgEnable;
+	UINT_8               ucReserved[3];
 	struct EPCS_EDCA_ENTRY_T    EdcaSetting;
 };
 

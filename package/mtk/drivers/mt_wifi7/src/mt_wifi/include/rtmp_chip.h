@@ -34,14 +34,8 @@
 #include "hif/hif.h"
 #include "mac.h"
 #include "mcu/mcu.h"
-#if defined(MT7986) || defined(MT7916) || defined(MT7981) || defined(BELLWETHER) || \
-	defined(MT7990) || defined(MT7992) || defined(MT7993)
+
 #include "chip/common.h"
-#endif
-
-
-
-
 
 
 #ifdef MT7990
@@ -56,15 +50,8 @@
 #include "chip/mt7993.h"
 #endif
 
+
 #include "hw_ctrl/hw_init.h"
-
-
-/* P18 Firmware Version */
-#define P18_FW_VER_E1		0x00		/* P18 FW Ver E1	0x8A00, use E1 RAM IMAGE */
-#define IS_P18_FW_VER_E1(_pAd)		(((_pAd)->FWVersion & 0xff) == P18_FW_VER_E1)
-/* 0x6632 is for FPGA release v10 */
-#define IS_P18(_pAd)		(((_pAd)->ChipID & 0x0000ffff) == 0x00006632)
-/* End of P18 Firmware Version */
 
 /* MT7915 Firmware Version */
 #define MT7915_FW_VER_E1		0x00		/* MT7915 FW Ver E1	0x8A00 */
@@ -135,11 +122,17 @@
 #define IS_MT7993(_pAd)	(((_pAd)->ChipID & 0x0000ffff) == 0x00007993)
 /* End of MT7993 Firmware Version */
 
+/* BLACKHAWK Firmware Version */
+#define BLACKHAWK_FW_VER_E1		0x00
+#define IS_BLACKHAWK_FW_VER_E1(_pAd)		(((_pAd)->FWVersion & 0xff) == BLACKHAWK_FW_VER_E1)
+#define BLACKHAWK_E1 0x0000
+#define IS_BLACKHAWK(_pAd)	(((_pAd)->ChipID & 0x0000ffff) == 0x00007999)
+/* End of BLACKHAWK Firmware Version */
+
 #define IS_SUPPORT_ATE_TX_BY_TIME(_pAd) \
-	(IS_P18(_pAd) || \
-	 IS_MT7915(_pAd) || IS_MT7986(_pAd) || IS_MT7916(_pAd) || \
+	(IS_MT7915(_pAd) || IS_MT7986(_pAd) || IS_MT7916(_pAd) || \
 	 IS_MT7981(_pAd) || IS_BELLWETHER(_pAd) || IS_MT7990(_pAd) || \
-	 IS_MT7992(_pAd) || IS_MT7993(_pAd))
+	 IS_MT7992(_pAd) || IS_MT7993(_pAd) || IS_BLACKHAWK(_pAd))
 
 /* RT3592BC8 (WiFi + BT) */
 #define RT_REV_LT(_pAd, _chip, _rev)\

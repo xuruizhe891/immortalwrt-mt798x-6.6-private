@@ -34,7 +34,13 @@ static bool has_rsn_ie(struct bmgr_entry *entry)
 		return FALSE;
 	}
 
-	wdev = RTMP_OS_NETDEV_GET_WDEV(entry->pNetDev);
+	wdev = mt_os_net_dev_get_wdev(entry->pNetDev);
+	if (!wdev) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+		"get null wdev!!!\n");
+		return FALSE;
+	}
+
 	pSecConfig = &wdev->SecConfig;
 
 	if (pSecConfig->RSNE_Type[1] == SEC_RSNIE_WPA2_IE)
@@ -55,7 +61,13 @@ static bool has_rsnxe_ie(struct bmgr_entry *entry)
 		return FALSE;
 	}
 
-	wdev = RTMP_OS_NETDEV_GET_WDEV(entry->pNetDev);
+	wdev = mt_os_net_dev_get_wdev(entry->pNetDev);
+	if (!wdev) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+		"get null wdev!!!\n");
+		return FALSE;
+	}
+
 	pSecConfig = &wdev->SecConfig;
 
 	if (!IS_AKM_SAE(pSecConfig->AKMMap))
@@ -135,7 +147,13 @@ static u16 build_non_tx_bssid_rsnxe_ie(struct bmgr_entry *entry, u8 *f_buf)
 		return 0;
 	}
 
-	wdev = RTMP_OS_NETDEV_GET_WDEV(entry->pNetDev);
+	wdev = mt_os_net_dev_get_wdev(entry->pNetDev);
+	if (!wdev) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+		"get null wdev!!!\n");
+		return 0;
+	}
+
 	sec_cfg = &wdev->SecConfig;
 
 	/* remove it if any other authmode also use rsnxe */
@@ -179,7 +197,13 @@ static u16 build_non_tx_bssid_rsn_ie(struct bmgr_entry *entry, u8 *f_buf)
 		return 0;
 	}
 
-	wdev = RTMP_OS_NETDEV_GET_WDEV(entry->pNetDev);
+	wdev = mt_os_net_dev_get_wdev(entry->pNetDev);
+	if (!wdev) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+		"get null wdev!!!\n");
+		return 0;
+	}
+
 	pSecConfig = &wdev->SecConfig;
 
 	for (rsne_idx = 0; rsne_idx < SEC_RSNIE_NUM; rsne_idx++) {
@@ -213,7 +237,12 @@ static u8 *build_non_tx_bssid_wmm_cap_ie(struct bmgr_entry *entry, u8 *f_buf)
 		return pos;
 	}
 
-	wdev = RTMP_OS_NETDEV_GET_WDEV(entry->pNetDev);
+	wdev = mt_os_net_dev_get_wdev(entry->pNetDev);
+	if (!wdev) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+		"get null wdev!!!\n");
+		return pos;
+	}
 
 	if (!wdev->bWmmCapable)
 		return pos;
@@ -373,10 +402,10 @@ static u8 *build_non_tx_bssid_sub_ie(
 
 #ifdef DOT11_EHT_BE
 	/* include basic ml ie in MBSSID IE or not */
-	if (need_ml) {
+	if (need_ml)
 		pos = build_multi_link_ie(entry, pos, BMGR_MLD_BCN_COMMON, BMGR_MAX_MLD_STA_CNT);
-		pos = build_multi_link_traffic_ie(entry, pos, mlt_ie_ptr);
-	}
+
+	pos = build_multi_link_traffic_ie(entry, pos, mlt_ie_ptr);
 #endif
 
 	if (ad->CommonCfg.wifi_cert)
@@ -390,7 +419,16 @@ static u8 *build_non_tx_bssid_sub_ie(
 
 	/* check security is different from Tx-BSS, then add sub ie */
 	if (tx_entry) {
-		if (entry->entry_info.auth_mode != tx_entry->entry_info.auth_mode) {
+		if ((entry->entry_info.auth_mode != tx_entry->entry_info.auth_mode)
+			/* Extra Compare the RSN IE but in TKIP cases */
+			|| (entry->entry_info.PairwiseCipher != tx_entry->entry_info.PairwiseCipher)
+			|| (entry->entry_info.GroupCipher != tx_entry->entry_info.GroupCipher)
+			/* RSN Cap Need to compare */
+			|| !NdisEqualMemory(entry->entry_info.RsnCap, tx_entry->entry_info.RsnCap, 2)
+			/* PMF need to Compare */
+			|| (entry->entry_info.MFPC != tx_entry->entry_info.MFPC)
+			|| (entry->entry_info.MFPR != tx_entry->entry_info.MFPR)
+			) {
 			sub_ie_len = build_non_tx_bssid_rsn_ie(entry, pos);
 			pos += sub_ie_len;
 
@@ -496,7 +534,7 @@ u8 *build_rnr_ie(struct bmgr_entry *repting_entry, struct bmgr_entry *repted_ent
 	struct rnr_tbtt_info_bmap *bmap = NULL;
 	struct neighbor_ap_info nap_info = {0};
 	u16 tbtt_info_hdr = 0;
-	u8 *pos = f_buf;
+	u16 pos = 0;
 	u8 ie_len = 0;
 	u8 i;
 	u8 repted_band_idx = 0, repted_mbss_idx = 0;
@@ -532,11 +570,11 @@ u8 *build_rnr_ie(struct bmgr_entry *repting_entry, struct bmgr_entry *repted_ent
 	if (eid) {
 		/* EID per-reported bss */
 		eid->Eid = EID_REDUCED_NEIGHBOR_REPORT;
-		pos = &eid->Octet[0];
+		pos = offsetof(struct _EID_STRUCT, Octet);
 
 		/* NAP Info: TBTT Information Header */
 		SET_DOT11_RNR_TBTT_INFO_HDR_TYPE(tbtt_info_hdr, 0);
-		SET_DOT11_RNR_TBTT_INFO_HDR_FLT_NAP(tbtt_info_hdr, TRUE);
+		SET_DOT11_RNR_TBTT_INFO_HDR_FLT_NAP(tbtt_info_hdr, FALSE);
 		SET_DOT11_RNR_TBTT_INFO_HDR_CO_LOC_AP(tbtt_info_hdr, TRUE);
 		SET_DOT11_RNR_TBTT_INFO_HDR_TBTTINFO_CNT(tbtt_info_hdr,
 			(tbtt_info_cnt - 1));	/* minus one */
@@ -548,7 +586,7 @@ u8 *build_rnr_ie(struct bmgr_entry *repting_entry, struct bmgr_entry *repted_ent
 		nap_info.op_class = repted_entry->entry_info.op_class;
 		nap_info.ch_num = repted_entry->entry_info.channel;
 
-		NdisMoveMemory(pos, (u8 *)&nap_info, sizeof(nap_info));
+		NdisMoveMemory((u8 *)eid + pos, (u8 *)&nap_info, sizeof(nap_info));
 		pos += sizeof(nap_info);
 
 		/* TBTT Information - Neighbor AP TBTT Offset */
@@ -561,13 +599,13 @@ u8 *build_rnr_ie(struct bmgr_entry *repting_entry, struct bmgr_entry *repted_ent
 				(repting_entry->entry_info.mld_grp == repted_entry->entry_info.mld_grp))
 				offset = 100;
 
-			NdisMoveMemory(pos, &offset, sizeof(offset));
+			NdisMoveMemory((u8 *)eid + pos, &offset, sizeof(offset));
 			pos += sizeof(offset);
 		}
 
 		/* TBTT Information - BSSID */
 		if (bmap->bssid) {
-			COPY_MAC_ADDR(pos, repted_entry->entry_info.bssid);
+			COPY_MAC_ADDR((u8 *)eid + pos, repted_entry->entry_info.bssid);
 			pos += MAC_ADDR_LEN;
 		}
 
@@ -576,7 +614,7 @@ u8 *build_rnr_ie(struct bmgr_entry *repting_entry, struct bmgr_entry *repted_ent
 			u32 s_ssid = Crcbitbybitfast(repted_entry->entry_info.ssid, repted_entry->entry_info.ssid_len);
 
 			s_ssid = cpu_to_le32(s_ssid);
-			NdisMoveMemory(pos, &s_ssid, sizeof(s_ssid));
+			NdisMoveMemory((u8 *)eid + pos, &s_ssid, sizeof(s_ssid));
 			pos += sizeof(s_ssid);
 		}
 
@@ -605,7 +643,10 @@ u8 *build_rnr_ie(struct bmgr_entry *repting_entry, struct bmgr_entry *repted_ent
 				break;
 			}
 
-			NdisMoveMemory(pos, &bss_param, sizeof(bss_param));
+			if (repted_info->disc_param.iob_type == UNSOLICIT_TX_PROBE_RSP)
+				bss_param |= TBTT_INFO_BSS_PARAM_UNSOL_PROBE_RSP;
+
+			NdisMoveMemory((u8 *)eid + pos, &bss_param, sizeof(bss_param));
 			pos += sizeof(bss_param);
 		}
 
@@ -613,7 +654,7 @@ u8 *build_rnr_ie(struct bmgr_entry *repting_entry, struct bmgr_entry *repted_ent
 		if (bmap->psd_bw20) {
 			u8 psd_bw20 = 1;	/* temp value */
 
-			NdisMoveMemory(pos, &psd_bw20, sizeof(psd_bw20));
+			NdisMoveMemory((u8 *)eid + pos, &psd_bw20, sizeof(psd_bw20));
 			pos += sizeof(psd_bw20);
 		}
 
@@ -638,7 +679,7 @@ u8 *build_rnr_ie(struct bmgr_entry *repting_entry, struct bmgr_entry *repted_ent
 			SET_TBTT_INFO_MLD_PARAM_DLI(mld_param, dli);
 
 			mld_param = cpu_to_le32(mld_param);
-			NdisMoveMemory(pos, (u8 *)&mld_param, 3);
+			NdisMoveMemory((u8 *)eid + pos, (u8 *)&mld_param, 3);
 			pos += 3;
 		}
 #endif
@@ -647,13 +688,13 @@ u8 *build_rnr_ie(struct bmgr_entry *repting_entry, struct bmgr_entry *repted_ent
 			u8 dummy = 0;
 
 			for (i = 0; i < bmap->dummy; i++) {
-				NdisMoveMemory(pos, &dummy, sizeof(dummy));
+				NdisMoveMemory((u8 *)eid + pos, &dummy, sizeof(dummy));
 				pos += sizeof(dummy);
 			}
 		}
 
 		/* eid_length */
-		ie_len = pos - (u8 *)eid - 2;
+		ie_len = (pos >= 2) ? (pos - 2) : 0;
 		if (ie_len != 0)
 			eid->Len = ie_len;
 
@@ -680,7 +721,7 @@ u8 *build_rnr_ie(struct bmgr_entry *repting_entry, struct bmgr_entry *repted_ent
 	hex_dump_with_cat_and_lvl("RNR:", f_buf, ie_len + 2,
 		DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG);
 
-	return pos;
+	return (u8 *)eid + pos;
 }
 
 #ifdef DOT11_EHT_BE
@@ -700,9 +741,7 @@ u8 *build_multi_link_per_sta_profile(
 	u16 ie_len = 0;
 	u16 sta_ctrl = 0;
 	u16 sta_ctrl_pres = 0;
-#ifdef DOT11_BE_D12
 	u8 *pos_info_len;
-#endif
 	u8 repted_link_id = entry->link_id;
 	BOOLEAN b_tmp_buf = TRUE;
 
@@ -750,11 +789,9 @@ u8 *build_multi_link_per_sta_profile(
 	NdisMoveMemory(pos, (u8 *)&sta_ctrl, sizeof(sta_ctrl));
 	pos += sizeof(sta_ctrl);
 
-#ifdef DOT11_BE_D12
 	/* STA Info Length */
 	pos_info_len = pos;
 	pos++;
-#endif
 
 	/* MAC Address Present */
 	if (GET_DOT11BE_ML_PER_STA_CTRL_MAC_ADDR_PRES(sta_ctrl_pres)) {
@@ -809,12 +846,10 @@ u8 *build_multi_link_per_sta_profile(
 		pos++;
 	}
 
-#ifdef DOT11_BE_D12
 	/* STA Info Length */
 	*pos_info_len = (pos - pos_info_len);
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 			 "\tsta_info_len(%d)\n", *pos_info_len);
-#endif
 
 	/* STA Profile */
 	if (frame_mld_type == BMGR_MLD_ASSOC_RSP_COMPLETE_PROFILE) {
@@ -855,8 +890,11 @@ u8 *build_multi_link_per_sta_profile(
 	if (sta_profile && sta_profile->buf && sta_profile->len) {
 		if ((pos - f_buf + sta_profile->len) < BSS_MNGR_MAX_PER_STA_PROFILE_LEN) {
 			if (frame_mld_type == BMGR_MLD_APPL_ELEM_STA_PROFILE) {
-				entry->csa.csa_offset_in_per_sta_pf[repting_link_id] =
+				entry->csa.repted_csa_offset_in_per_sta_pf[repting_link_id] =
 					pos - f_buf + PER_STA_PROILE_CAP_INFO_SIZE;
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+					"Prepare csa.repted_csa_offset_in_per_sta_pf[repting_link_id](%d):%d\n",
+					repting_link_id, entry->csa.repted_csa_offset_in_per_sta_pf[repting_link_id]);
 				}
 			NdisMoveMemory(pos, sta_profile->buf, sta_profile->len);
 			pos += sta_profile->len;
@@ -900,10 +938,8 @@ u8 *build_multi_link_ie(struct bmgr_entry *entry, u8 *f_buf, u8 frame_mld_type, 
 	u8 link_id, ml_ctrl_type;
 	u16 present_bmap = 0;
 	bool is_repted;
-#ifdef DOT11_BE_D12
 	u8 *ptr_info_len;
 	u8 cmm_info_len = 0;
-#endif
 
 	if (!entry->mlo_en || !BMGR_VALID_MLO_DEV(mld)) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
@@ -926,10 +962,6 @@ u8 *build_multi_link_ie(struct bmgr_entry *entry, u8 *f_buf, u8 frame_mld_type, 
 			ml_ctrl_type = ML_CTRL_TYPE_BASIC;
 			break;
 
-		case BMGR_MLD_PROBE_REQ:
-			ml_ctrl_type = ML_CTRL_TYPE_PROBE_REQ;
-			break;
-
 		default:
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 				 "[%d] unknown frm_mld_type(%d) w/ mld_sta_idx(%d)\n",
@@ -948,10 +980,6 @@ u8 *build_multi_link_ie(struct bmgr_entry *entry, u8 *f_buf, u8 frame_mld_type, 
 		if (frame_mld_type == BMGR_MLD_AUTH_COMMON) {
 			/* Authentication frame w/ Basic variant */
 			present_bmap = 0;
-		} else if (ml_ctrl_type == ML_CTRL_TYPE_PROBE_REQ) {
-			/* Probe Request variant */
-			present_bmap =
-				DOT11BE_ML_BASIC_PRESENCE_MLD_ID;
 		} else {
 			/* Basic variant except in Authentication frame */
 			present_bmap =
@@ -973,12 +1001,10 @@ u8 *build_multi_link_ie(struct bmgr_entry *entry, u8 *f_buf, u8 frame_mld_type, 
 		NdisMoveMemory(pos, (u8 *)&mld_ctrl, sizeof(mld_ctrl));
 		pos += sizeof(mld_ctrl);
 
-#ifdef DOT11_BE_D12
 		/* Common Info - Common Info Length */
 		ptr_info_len = pos;
 		NdisMoveMemory(pos, &cmm_info_len, sizeof(cmm_info_len));
 		pos += sizeof(cmm_info_len);
-#endif
 
 		/* Common Info - MLD MAC Address */
 		COPY_MAC_ADDR(pos, mld->mld_addr);
@@ -1059,10 +1085,9 @@ u8 *build_multi_link_ie(struct bmgr_entry *entry, u8 *f_buf, u8 frame_mld_type, 
 			pos += sizeof(mld_caps);
 		}
 
-		/* Common Info - MLD ID */
+		/* Common Info - AP MLD ID */
 		if (present_bmap & DOT11BE_ML_BASIC_PRESENCE_MLD_ID) {
-			u8 mld_id = (ml_ctrl_type == ML_CTRL_TYPE_BASIC) ?
-				entry->entry_info.dot11v_mbssid_idx : entry->dot11be_mld_id;
+			u8 mld_id = entry->dot11be_mld_id;
 
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					 "\tmld_id(%d)\n", mld_id);
@@ -1070,13 +1095,31 @@ u8 *build_multi_link_ie(struct bmgr_entry *entry, u8 *f_buf, u8 frame_mld_type, 
 			pos += sizeof(mld_id);
 		}
 
-#ifdef DOT11_BE_D12
+		/* Common Info - Extended MLD Capabilities And Operations */
+		/*
+		if (present_bmap & DOT11BE_ML_BASIC_PRESENCE_EXT_MLD_CAPS_N_OP) {
+			u16 ext_mld_caps = 0;
+
+			SET_DOT11BE_ML_BASIC_CMM_EXT_MLD_CAP_OP_PARAM_UPD_SUP(ext_mld_caps, 0);
+			SET_DOT11BE_ML_BASIC_CMM_EXT_MLD_CAP_RECOMM_MAX_SIM_LINKS(ext_mld_caps, 0);
+			SET_DOT11BE_ML_BASIC_CMM_EXT_MLD_CAP_NSTR_STATUS_UPD_SUP(ext_mld_caps, 0);
+			SET_DOT11BE_ML_BASIC_CMM_EXT_MLD_CAP_EMLSR_EN_ON_ONE_LINK_SUP(
+				ext_mld_caps, 0);
+			SET_DOT11BE_ML_BASIC_CMM_EXT_MLD_CAP_BTM_MLD_RECOMM_SUP(ext_mld_caps, 0);
+
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+					 "\text_mld_caps(0x%x)\n", ext_mld_caps);
+			ext_mld_caps = cpu_to_le16(ext_mld_caps);
+			NdisMoveMemory(pos, &ext_mld_caps, sizeof(ext_mld_caps));
+			pos += sizeof(ext_mld_caps);
+		}
+		*/
+
 		/* Common Info - fill Common Info Length */
 		cmm_info_len = (u8)(pos - ptr_info_len);
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 				 "\tcmm_info_len(%d)\n", cmm_info_len);
 		*ptr_info_len = cmm_info_len;
-#endif
 
 		/* Link Info */
 		if (frame_mld_type == BMGR_MLD_ASSOC_RSP_COMPLETE_PROFILE &&
@@ -1182,7 +1225,7 @@ u8 *build_multi_link_probe_rsp_complete_per_sta_pf(
 				mld->bss_idx_mld[repted_link] : BMGR_INVALID_BSS_IDX;
 			if (BMGR_VALID_BSS_IDX(mld_bss_idx)) {
 				mld_entry = GET_BSS_ENTRY_BY_IDX(mld_bss_idx);
-				if (mld_entry && mld_entry->valid && mld_entry->mlo_en) {
+				if (BMGR_VALID_MLO_BSS_ENTRY(mld_entry)) {
 					/*
 					 * if peer transmits ML Probe Request by link 1:
 					 *  - [link 0 entry] deliver per_sta_pf[1] to [link 1].
@@ -1220,11 +1263,12 @@ u8 *build_multi_link_appl_elem_per_sta_pf(
 		"repting_entry->link_id=%d, query_type=%d\n",
 		repting_entry->link_id, query_type);
 
-	repting_entry->csa.csa_offset_in_per_sta_pf[repting_entry->link_id] = 0;
 	for (repted_link = 0; repted_link < BSS_MNGR_MAX_BAND_NUM; repted_link++) {
 
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 				"\trepted_link=%d\n", repted_link);
+
+		repting_entry->csa.repting_csa_offset_in_per_sta_pf[repted_link] = 0;
 
 		/* the reporting link do not need Per-STA Profile */
 		if (repted_link == repting_entry->link_id)
@@ -1236,7 +1280,7 @@ u8 *build_multi_link_appl_elem_per_sta_pf(
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"\trepted_link=%d\n", repted_link);
 			repted_entry = GET_BSS_ENTRY_BY_IDX(mld_bss_idx);
-			if (repted_entry && repted_entry->valid && repted_entry->mlo_en) {
+			if (BMGR_VALID_MLO_BSS_ENTRY(repted_entry)) {
 				/*
 				 * if peer transmits ML Probe Request by link 1:
 				 *  - [link 0 entry] deliver per_sta_pf[1] to [link 1].
@@ -1250,15 +1294,17 @@ u8 *build_multi_link_appl_elem_per_sta_pf(
 				if (per_sta_pf.buf && per_sta_pf.len) {
 					if (query_type == BMGR_QUERY_ML_IE_BCN) {
 						/* calculate csa offset */
-						repting_entry->csa.csa_offset_in_per_sta_pf[repting_entry->link_id] =
-							repted_entry->csa.csa_offset_in_per_sta_pf[repting_entry->link_id]
+						repting_entry->csa.repting_csa_offset_in_per_sta_pf[repted_entry->link_id] =
+							repted_entry->csa.repted_csa_offset_in_per_sta_pf[repting_entry->link_id]
 							+ (pos - f_buf);
-						repting_entry->csa.csa_bss_idx = repted_entry->entry_info.hw_bss_index;
+						repting_entry->csa.repting_csa_bss_idx[repted_entry->link_id] = repted_entry->entry_info.hw_bss_index;
 						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-							"csa_offset_in_per_sta_pf[%d]=%d, repting_entry->csa_bss_idx=%d\n",
+							"repting_entry[%d]->csa_offset_in_per_sta_pf[%d]=%d, repting_entry->csa_bss_idx[%d]=%d\n",
 							repting_entry->link_id,
-							repting_entry->csa.csa_offset_in_per_sta_pf[repting_entry->link_id],
-							repting_entry->csa.csa_bss_idx);
+							repted_entry->link_id,
+							repting_entry->csa.repting_csa_offset_in_per_sta_pf[repted_entry->link_id],
+							repted_entry->link_id,
+							repting_entry->csa.repting_csa_bss_idx[repted_entry->link_id]);
 					}
 					NdisMoveMemory(pos, per_sta_pf.buf, per_sta_pf.len);
 					pos += per_sta_pf.len;
@@ -1451,7 +1497,12 @@ bool build_reconfig_multi_link_ie(struct bmgr_mlo_dev *mld, struct mld_reconfig_
 
 u8 *build_multi_link_traffic_ie(struct bmgr_entry *entry, u8 *f_buf, u8 **mlt_ie_ptr)
 {
+	struct wifi_dev *wdev = NULL;
 	u8 *pos = f_buf;
+	u16 f_len = 0;
+
+	if (entry == NULL)
+		goto end;
 
 	if (!entry->mlo_en) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
@@ -1459,11 +1510,19 @@ u8 *build_multi_link_traffic_ie(struct bmgr_entry *entry, u8 *f_buf, u8 **mlt_ie
 		goto end;
 	}
 
+	wdev = mt_os_net_dev_get_wdev(entry->pNetDev);
+	if (!wdev)
+		goto end;
+
 	/* store multi link traffic ie offset */
 	if (f_buf && mlt_ie_ptr) {
 		*mlt_ie_ptr = pos;
+		f_len = bss_mngr_query_multi_link_traffic_ie(wdev, pos);
+		pos += f_len;
+
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
-			"mlt_ie_ptr(%p)\n", *mlt_ie_ptr);
+			"wdev(%s), ml_ie_len=%d, mlt_ie_ptr(%p)\n",
+			wdev->if_dev->name, f_len, *mlt_ie_ptr);
 	}
 
 end:
@@ -1490,7 +1549,7 @@ u8 *frag_multi_link_per_sta_profile(IN OUT u8 *per_sta_pf, IN OUT u16 *pf_len)
 	todo_len = *pf_len - (2 + MAX_LEN_OF_IE_DATA);
 	result_len = (2 + MAX_LEN_OF_IE_DATA);
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 		"[leading] buf_len=%d, eid->Len=%d, todo_len=%d, result_len=%d\n",
 		*pf_len, frag_eid->Len, todo_len, result_len);
 
@@ -1594,7 +1653,7 @@ u16 defrag_multi_link_per_sta_profile(u8 *per_sta_pf, u8 *ml_ie_end, u8 *pf_buf,
 		ie_len_all, done_len, result_len);
 	/* update new length of buffer (only reconstructed leading IE) */
 	*pf_len = result_len;
-	done_len = done_len - 2;
+	done_len -= 2;
 	return done_len;
 
 }
@@ -1604,9 +1663,9 @@ int parse_multi_link_per_sta_profile(u8 *per_sta_pf, u16 pf_len, struct ml_ie_in
 	struct _EID_STRUCT *eid = (struct _EID_STRUCT *)per_sta_pf;
 	u8 link_id;
 	struct ml_ie_link *ml_link;
-	u8 *pos;
+	u8 *pos, *sta_info_pos = NULL;
 	u16 sta_ctrl;
-	u16 total_len = 0;
+	u16 total_len = 0, parsed_sta_info_len = 0;
 
 	pos = per_sta_pf + 2;	/* Subelement ID and Length */
 
@@ -1631,6 +1690,9 @@ int parse_multi_link_per_sta_profile(u8 *per_sta_pf, u16 pf_len, struct ml_ie_in
 			ml_link->sta_ctrl = sta_ctrl;
 
 			if (ml_info->type == ML_CTRL_TYPE_BASIC) {
+				/* STA Info */
+				sta_info_pos = pos;
+
 				/* STA Info Length */
 				total_len += sizeof(ml_link->sta_info_len);
 				if (total_len > pf_len)
@@ -1740,6 +1802,9 @@ int parse_multi_link_per_sta_profile(u8 *per_sta_pf, u16 pf_len, struct ml_ie_in
 							 "\t bss_chg_cnt(%d)\n", bss_chg_cnt);
 				}
 			} else if (ml_info->type == ML_CTRL_TYPE_RECONFIG) {
+				/* STA Info */
+				sta_info_pos = pos;
+
 				/* STA Info Length */
 				total_len += sizeof(ml_link->sta_info_len);
 				if (total_len > pf_len)
@@ -1751,6 +1816,27 @@ int parse_multi_link_per_sta_profile(u8 *per_sta_pf, u16 pf_len, struct ml_ie_in
 
 				/*D3.0 reconfig type have no sta profile*/
 				return 0;
+			}
+
+			/* Those ML IE Types that contain STA Info field */
+			if (sta_info_pos) {
+				parsed_sta_info_len = pos - sta_info_pos;
+				if (parsed_sta_info_len > ml_link->sta_info_len) {
+					/* too many present bits set,
+					 * or too few subfields included in sta info */
+					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+						"Error: sta_info_len=%d invalid, sta_ctrl=0x%x, parsed_len=%d\n",
+						ml_link->sta_info_len, sta_ctrl, parsed_sta_info_len);
+					return -1;
+				} else if (parsed_sta_info_len < ml_link->sta_info_len) {
+					/* forward compatibility: skip the remaining info */
+					pos += (ml_link->sta_info_len - parsed_sta_info_len);
+
+					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+						"Notice: skip %d bytes, stainfo=%d, parsed=%d, stactrl=0x%x\n",
+						ml_link->sta_info_len - parsed_sta_info_len,
+						ml_link->sta_info_len, parsed_sta_info_len, sta_ctrl);
+				}
 			}
 
 			/* STA Profile */
@@ -1797,14 +1883,12 @@ int parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml_ie_
 {
 	struct _EID_STRUCT *eid = (struct _EID_STRUCT *)ml_ie;
 	u8 *pos = ml_ie;
-	u8 *ml_ie_end = NULL, *pf_pos = NULL, *sub_ie_buf = NULL;
-	u16 ml_ie_len = 0, sub_ie_len = 0;
-	u16 sub_ie_total_len = 0;
-	u16 mld_ctrl = 0;
+	u8 *ml_ie_end = NULL, *cmm_info_pos = NULL, *pf_pos = NULL, *sub_ie_buf = NULL;
+	u16 ml_ie_len = 0, parsed_cmm_info_len = 0, sub_ie_len = 0, sub_ie_total_len = 0;
+	u16 mld_ctrl = 0, present_bmap = 0;
 	struct _EID_STRUCT *sub_eid = NULL;
-	u16 present_bmap = 0;
-	int total_len = 0;
 	struct _EID_STRUCT *tmp_sub_eid = NULL;
+	int total_len = 0;
 
 	if (eid->Eid == IE_WLAN_EXTENSION) {
 		ml_ie_len = (frag_info && frag_info->is_frag) ? (frag_info->ie_len_defrag - 2) : eid->Len;
@@ -1836,12 +1920,14 @@ int parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml_ie_
 					"%s: type(%d), pres_bmap(0x%x), ml_ie_len(%d)\n",
 					__func__, ml_info->type, ml_info->pres_bmap, ml_ie_len);
 
-#ifdef DOT11_BE_D12
+			/* Common Info */
+			cmm_info_pos = pos;
+
 			/* Common Info - Common Info Length */
-			total_len += sizeof(ml_info->cmm_info_len);
-			if (total_len > ml_ie_len) {
+			if ((total_len + sizeof(ml_info->cmm_info_len)) > ml_ie_len) {
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-								"ML IE is abnormal total_len= %d, ml_ie_len =%d\n", total_len, ml_ie_len);
+					"ML IE is abnormal total_len=%lu, ml_ie_len=%d\n",
+					total_len + sizeof(ml_info->cmm_info_len), ml_ie_len);
 				NdisZeroMemory(ml_info, sizeof(struct ml_ie_info));
 				return -1;
 			}
@@ -1849,8 +1935,18 @@ int parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml_ie_
 			pos += sizeof(ml_info->cmm_info_len);
 
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
-					 "\tcmm_info_len(%d)\n", ml_info->cmm_info_len);
-#endif
+				"\tcmm_info_len(%d)\n", ml_info->cmm_info_len);
+
+			/* Common Info - Subfields after Common Info Length subfield */
+			if ((total_len + ml_info->cmm_info_len) > ml_ie_len) {
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+					"Error: cmm_info_len=%d is invalid, total_len=%d, ml_ie_len=%d\n",
+					ml_info->cmm_info_len, total_len, ml_ie_len);
+				NdisZeroMemory(ml_info, sizeof(struct ml_ie_info));
+				return -1;
+			}
+
+			total_len += sizeof(ml_info->cmm_info_len);
 			switch (ml_info->type) {
 			case ML_CTRL_TYPE_BASIC:
 				/* Common Info - MLD MAC Address */
@@ -1869,15 +1965,19 @@ int parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml_ie_
 
 				/* Common Info - Link ID Info */
 				if (present_bmap & DOT11BE_ML_BASIC_PRESENCE_LINK_ID) {
-					total_len += sizeof(ml_info->link_id);
+					u8 link_id_info;
+
+					total_len += sizeof(link_id_info);
 					if (total_len > ml_ie_len) {
 						MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 								"ML IE is abnormal total_len= %d, ml_ie_len =%d\n", total_len, ml_ie_len);
 						NdisZeroMemory(ml_info, sizeof(struct ml_ie_info));
 						return -1;
 					}
-					NdisMoveMemory(&ml_info->link_id, pos, sizeof(ml_info->link_id));
-					pos += sizeof(ml_info->link_id);
+
+					NdisMoveMemory(&link_id_info, pos, sizeof(link_id_info));
+					ml_info->link_id = GET_DOT11BE_ML_BASIC_CMM_LINK_ID(link_id_info);
+					pos += sizeof(link_id_info);
 
 					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 							 "\tlink_id(%d)\n", ml_info->link_id);
@@ -2021,6 +2121,25 @@ int parse_multi_link_ie(u8 *ml_ie, struct frag_ie_info *frag_info, struct ml_ie_
 			default:
 				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 					"Error: unknown ML IE type (%u)\n", ml_info->type);
+			}
+
+			parsed_cmm_info_len = pos - cmm_info_pos;
+			if (parsed_cmm_info_len > ml_info->cmm_info_len) {
+				/* too many bits set in bitmap,
+				 * or too few subfields included in cmm info */
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+					"Error: cmm_info_len=%d invalid, pres_bmap=0x%x, parsed_len=%d\n",
+					ml_info->cmm_info_len, present_bmap, parsed_cmm_info_len);
+				NdisZeroMemory(ml_info, sizeof(struct ml_ie_info));
+				return -1;
+			} else if (parsed_cmm_info_len < ml_info->cmm_info_len) {
+				/* forward compatibility: skip the remaining info */
+				pos += (ml_info->cmm_info_len - parsed_cmm_info_len);
+
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+					"Notice: skip %d bytes, cmm=%d, parsed=%d, bmap=0x%x\n",
+					ml_info->cmm_info_len - parsed_cmm_info_len,
+					ml_info->cmm_info_len, parsed_cmm_info_len, present_bmap);
 			}
 
 			hex_dump_with_cat_and_lvl("ML IE:", (u8 *)ml_ie, (pos - ml_ie),
@@ -2182,30 +2301,44 @@ u8 *build_tid_to_link_map_ie(struct bmgr_entry *entry, u8 *f_buf)
 	return pos;
 }
 
-u32 parse_tid_to_link_map_ie(u8 *t2l_ie, struct tid2lnk_ie_info *t2l_info)
+int parse_tid_to_link_map_ie(u8 *t2l_ie, struct tid2lnk_ie_info *t2l_info)
 {
 	struct _EID_STRUCT *eid = (struct _EID_STRUCT *)t2l_ie;
 	u8 *pos = t2l_ie;
+	u8 *end;
+	int ret = 0;
 	u8 t2l_ie_len = 0;
 	u16 t2l_ctrl = 0;
 	u16 link_map = 0;
 	u8 tid;
 	u8 link_id;
+	u8 mld_link_max;
+	u8 *tid_map;
 
 	if (eid->Eid != IE_WLAN_EXTENSION) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 				 "%s: incorrect eid(%d)\n", __func__, eid->Eid);
-		return 0;
+		ret = -1;
+		goto err;
 	}
 
 	t2l_ie_len = eid->Len;
 	if ((t2l_ie_len == 0) || (eid->Octet[0] != EID_EXT_EHT_TID2LNK_MAP)) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
 				 "%s: incorrect eid_ext(%d)\n", __func__, eid->Octet[0]);
-		return 0;
+		ret = -1;
+		goto err;
 	}
+	end = pos + 2 + t2l_ie_len;
 
+	if ((pos + sizeof(struct _EID_STRUCT) + sizeof(t2l_ctrl)) > end) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+				 "incorrect length\n");
+		ret = -1;
+		goto err;
+	}
 	pos += sizeof(struct _EID_STRUCT);
+
 	/* TID-To-Link Control */
 	NdisMoveMemory(&t2l_ctrl, (u8 *)pos, sizeof(t2l_ctrl));
 	t2l_ctrl = cpu_to_le16(t2l_ctrl);
@@ -2213,35 +2346,79 @@ u32 parse_tid_to_link_map_ie(u8 *t2l_ie, struct tid2lnk_ie_info *t2l_info)
 
 	t2l_info->ctrl_dir = GET_DOT11BE_TID2LNK_MAP_CTRL_DIR(t2l_ctrl);
 	t2l_info->ctrl_default = GET_DOT11BE_TID2LNK_MAP_CTRL_DEFAULT_LNK_MAP(t2l_ctrl);
+	t2l_info->ctrl_mst = GET_DOT11BE_TID2LNK_MAP_CTRL_MST(t2l_ctrl);
+	t2l_info->ctrl_ed = GET_DOT11BE_TID2LNK_MAP_CTRL_ED(t2l_ctrl);
+	t2l_info->ctrl_size = GET_DOT11BE_TID2LNK_MAP_CTRL_LINK_MAP_SIZE(t2l_ctrl);
 	t2l_info->ctrl_map_pres = GET_DOT11BE_TID2LNK_MAP_CTRL_LNK_MAP_PRES(t2l_ctrl);
 
+	if (t2l_info->ctrl_mst) {
+		if (pos + sizeof(t2l_info->mst_tsf) > end) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			 "incorrect length\n");
+			ret = -1;
+			goto err;
+		}
+		NdisMoveMemory(&t2l_info->mst_tsf, (u8 *)pos, sizeof(t2l_info->mst_tsf));
+		t2l_info->mst_tsf = cpu_to_le16(t2l_info->mst_tsf);
+		pos += sizeof(t2l_info->mst_tsf);
+	}
+	if (t2l_info->ctrl_ed) {
+		if (pos + 3 > end) {  /*expected duration is 3 octets defined by spec*/
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			 "incorrect length\n");
+			ret = -1;
+			goto err;
+		}
+		NdisMoveMemory(&t2l_info->ed_tsf, (u8 *)pos, 3);
+		t2l_info->ed_tsf = cpu_to_le32(t2l_info->ed_tsf);
+		pos += 3;
+	}
+
+	if (t2l_info->ctrl_map_pres != 0xff) { /*all of the tids need mapping to one link at least*/
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			 "incorrect mapping relationship\n");
+		ret = -1;
+		goto err;
+	}
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 			"%s: dir(%d), default(%d), map_pres(0x%x)\n", __func__,
 			t2l_info->ctrl_dir,
 			t2l_info->ctrl_default,
 			t2l_info->ctrl_map_pres);
 
-	/* Link Mapping Of TID 0 ~ 7 */
-	for (tid = 0; tid < MAX_TID_MAPPING_NUM; tid++) {
-		/* check link mapping present */
-		if (t2l_info->ctrl_map_pres & BIT(tid)) {
-			/* get link mapping of tid */
-			NdisMoveMemory(&link_map, (u8 *)pos, sizeof(link_map));
-			link_map = cpu_to_le16(link_map);
-			pos += sizeof(link_map);
-
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
-					 "\ttid(%d) link_map(0x%04x)\n", tid, link_map);
-
-			for (link_id = 0; link_id < BSS_MNGR_MAX_BAND_NUM; link_id++) {
-				if (link_map & BIT(link_id))
-					t2l_info->tid_map[link_id] |= BIT(tid);
-			}
-
-			if (pos >= (t2l_ie + 2 + t2l_ie_len))
-				break;
+	if (t2l_info->ctrl_size == 0) { /*2 octets*/
+		if ((pos + MAX_TID_MAPPING_NUM * 2) > end) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			 "incorrect length\n");
+			ret = -1;
+			goto err;
 		}
+		mld_link_max = MLD_LINK_MAX;
+	} else { /*1 octet*/
+		if ((pos + MAX_TID_MAPPING_NUM) > end) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			 "incorrect length\n");
+			ret = -1;
+			goto err;
+		}
+		mld_link_max = MLD_LINK_MAX / 2;
 	}
+
+	tid_map = &t2l_info->tid_map[0];
+	for (tid = 0 ; tid < MAX_TID_MAPPING_NUM; tid++) {
+		if (t2l_info->ctrl_size == 0) { /*2 octets*/
+			NdisMoveMemory(&link_map, pos, 2);
+			link_map = cpu_to_le16(link_map);
+			pos += 2;
+		} else { /*1 octet*/
+			NdisMoveMemory(&link_map, pos, 1);
+			pos += 1;
+		}
+		for (link_id = 0; link_id < mld_link_max; link_id++)
+			tid_map[link_id] |= ((link_map & (1 << link_id)) >> link_id) << tid;
+	}
+
+	t2l_info->state = TRUE;
 
 	for (link_id = 0; link_id < BSS_MNGR_MAX_BAND_NUM; link_id++) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
@@ -2249,8 +2426,16 @@ u32 parse_tid_to_link_map_ie(u8 *t2l_ie, struct tid2lnk_ie_info *t2l_info)
 	}
 	hex_dump_with_cat_and_lvl("T2L IE:", (u8 *)t2l_ie, (pos - t2l_ie),
 		DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG);
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+		"\t mst=%d, ed=%d, mst_tsf=%d, ed_tsf=%d, bcn_tsf=%d\n", t2l_info->ctrl_mst, t2l_info->ctrl_ed,
+		t2l_info->mst_tsf, t2l_info->ed_tsf, t2l_info->bcn_tsf);
 
 	return 0; //pos;
+
+err:
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			"error %d:\n", ret);
+	return ret;
 }
 
 u8 *build_aid_bitmap_ie(struct mld_link_recomm *link_recomm, u8 *f_buf)

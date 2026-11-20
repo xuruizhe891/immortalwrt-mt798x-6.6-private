@@ -110,10 +110,19 @@ PFTM_PEER_ENTRY FtmGetPidPendingNode(
 	IN PRTMP_ADAPTER    pAd,
 	IN UINT8    PID);
 
+BOOLEAN FtmReqCheckAnyinBurts(
+	IN PRTMP_ADAPTER		pAd,
+	IN struct wifi_dev		*wdev,
+	UINT8	*Addr);
+
 VOID FtmMgmtInit(
 	IN PRTMP_ADAPTER    pAd);
 
 VOID FtmMgmtInitByWdev(
+	IN PRTMP_ADAPTER	pAd);
+
+VOID
+FtmMgmtExitByWdev(
 	IN PRTMP_ADAPTER	pAd);
 
 VOID FtmMgmtExit(

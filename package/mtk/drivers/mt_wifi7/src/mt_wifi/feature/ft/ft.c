@@ -1566,7 +1566,7 @@ VOID FT_ConstructIGTKSubIe(
 	OUT	PFT_FTIE_INFO		pFtInfo)
 {
 	UINT8	igtk_len = LEN_AES_GTK;
-	UINT8	pad_len = 0;
+/*	UINT8	pad_len = 0;*/
 	UINT8	key_buf[LEN_AES_GTK];
 	UINT8	e_key_buf[24];
 	UINT8	key_len;
@@ -1576,7 +1576,7 @@ VOID FT_ConstructIGTKSubIe(
 	UINT16	key_idx;
 	PUINT8	igtk;
 	ULONG	TmpLen = 0;
-	UINT8	remainder;
+/*	UINT8	remainder;*/
 	UINT8	IPN[6];
 	struct wifi_dev *wdev = pEntry->wdev;
 
@@ -1595,7 +1595,7 @@ VOID FT_ConstructIGTKSubIe(
 	NdisMoveMemory(key_buf, igtk, igtk_len);
 	key_len = igtk_len;
 
-
+/* Logically dead code (DEADCODE), comment for record. @20240619
 	remainder = igtk_len & 0x07;
 	if (remainder != 0) {
 		INT	i;
@@ -1617,7 +1617,7 @@ VOID FT_ConstructIGTKSubIe(
 
 		key_len += pad_len;
 	}
-
+*/
 	/* Fill in the IPN field */
 	NdisMoveMemory(IPN, &wdev->SecConfig.PmfCfg.IPN[idx][0], LEN_WPA_TSC);
 
@@ -1645,7 +1645,7 @@ VOID FT_ConstructBIGTKSubIe(
 	OUT	PFT_FTIE_INFO		pFtInfo)
 {
 	UINT8	bigtk_len = LEN_AES_GTK;
-	UINT8	pad_len = 0;
+/*	UINT8	pad_len = 0;*/
 	UINT8	key_buf[LEN_AES_GTK];
 	UINT8	e_key_buf[24];
 	UINT8	key_len;
@@ -1655,7 +1655,7 @@ VOID FT_ConstructBIGTKSubIe(
 	UINT16	key_idx;
 	PUINT8	bigtk;
 	ULONG	TmpLen = 0;
-	UINT8	remainder;
+/*	UINT8	remainder;*/
 	UINT8	BIPN[6];
 	struct wifi_dev *wdev = pEntry->wdev;
 
@@ -1675,7 +1675,7 @@ VOID FT_ConstructBIGTKSubIe(
 	NdisMoveMemory(key_buf, bigtk, bigtk_len);
 	key_len = bigtk_len;
 
-
+/* Logically dead code (DEADCODE), comment for record. @20240619
 	remainder = bigtk_len & 0x07;
 	if (remainder != 0) {
 		INT	i;
@@ -1697,7 +1697,7 @@ VOID FT_ConstructBIGTKSubIe(
 
 		key_len += pad_len;
 	}
-
+*/
 	/* Fill in the BIPN field */
 	AsicGetTxTsc(pAd, wdev, TSC_TYPE_BIGTK_PN, BIPN);
 

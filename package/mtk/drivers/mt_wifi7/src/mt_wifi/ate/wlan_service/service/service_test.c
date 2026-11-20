@@ -184,8 +184,8 @@ static s_int32 mt_serv_init_op(struct test_operation *ops)
 	ops->op_set_manual_assoc = mt_op_set_manual_assoc;
 #endif
 	ops->op_get_chip_info = mt_op_get_chip_info;
+	ops->op_listmode_cmd = mt_op_listmode_cmd;
 	ops->op_get_rx_sw_count = mt_op_get_rx_sw_count;
-
 
 	return SERV_STATUS_SUCCESS;
 }
@@ -793,10 +793,25 @@ s_int32 mt_serv_set_channel(struct service_test *serv_test)
 		goto error3;
 	}
 
+/* if enable 5M_shift, ctrl_ch will be recalculate */
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+	if (configs->bw != TEST_BW_20 && configs->ch_band == 1) {
+		if (channel + ch_offset > 200)
+			configs->ctrl_ch = channel + ch_offset - 200;
+		else if (channel + ch_offset <= 0)
+			configs->ctrl_ch = channel + ch_offset + 200;
+		else
+			configs->ctrl_ch = channel + ch_offset;
+	}
+#endif /* NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT */
+
+
+#ifndef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
 	/* sanity check for channel parameter */
 	if (((channel + ch_offset) <= 0) ||
 		((channel - ch_offset) <= 0))
 		goto error;
+#endif
 
 	/* update test config info */
 	configs->pri_sel = pri_sel;
@@ -892,16 +907,6 @@ s_int32 mt_serv_set_rx_path(struct service_test *serv_test)
 			("%s: err=0x%08x\n", __func__, ret));
 
 	return ret;
-}
-
-s_int32 mt_serv_submit_tx(struct service_test *serv_test)
-{
-	return SERV_STATUS_SUCCESS;
-}
-
-s_int32 mt_serv_revert_tx(struct service_test *serv_test)
-{
-	return SERV_STATUS_SUCCESS;
 }
 
 s_int32 mt_serv_start_tx(struct service_test *serv_test)
@@ -1198,6 +1203,22 @@ s_int32 mt_serv_dpd_prek_2g(struct service_test *serv_test)
 
 	return ret;
 }
+
+s_int32 mt_serv_dpd_prek_2g_ext(struct service_test *serv_test)
+{
+	s_int32 ret = SERV_STATUS_SUCCESS;
+
+	ret = net_ad_dpd_prek(
+				serv_test->test_winfo,
+				PREK_DPD_2G_EXT_PROC);
+
+	if (ret)
+		SERV_LOG(SERV_DBG_CAT_TEST, SERV_DBG_LVL_ERROR,
+			("%s: err=0x%08x\n", __func__, ret));
+
+	return ret;
+}
+
 
 /*
  * [ 2020.08.11 ] :
@@ -4392,3 +4413,19 @@ s_int32 mt_serv_main(struct service_test *serv_test, u_int32 test_item)
 
 	return ret;
 }
+
+s_int32 mt_serv_listmode_cmd(struct service_test *serv_test,
+	u_int8 *para, u_int16 para_len, u_int32 *rsp_len, void *rsp_data)
+{
+	s_int32 ret = SERV_STATUS_SUCCESS;
+
+	ret = serv_test->test_op->op_listmode_cmd(
+		serv_test->test_winfo, para, para_len, rsp_len, rsp_data);
+
+	if (ret)
+		SERV_LOG(SERV_DBG_CAT_TEST, SERV_DBG_LVL_ERROR,
+			("%s: err=0x%08x\n", __func__, ret));
+
+	return ret;
+}
+

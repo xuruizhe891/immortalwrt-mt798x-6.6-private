@@ -186,7 +186,7 @@ INT set_pp_on_off_ctrl(IN PRTMP_ADAPTER pAd, UINT8 band_idx, UINT8 enable)
 		status = NDIS_STATUS_FAILURE;
 
 	if (status == NDIS_STATUS_SUCCESS)
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PP, DBG_LVL_WARN,
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PP, DBG_LVL_INFO,
 		"band(%d),enable(%d) success!\n", band_idx, enable);
 	else
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PP, DBG_LVL_ERROR,

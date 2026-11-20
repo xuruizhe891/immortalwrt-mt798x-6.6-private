@@ -456,7 +456,7 @@ BOOLEAN PeerAssocRspSanity(
 #endif /* DOT11_EHT_BE */
 
 			switch (*extension_id) {
-			case IE_EXTENSION_ID_ECDH:
+			case EID_EXT_ECDH:
 #ifdef CONFIG_OWE_SUPPORT
 			{
 				UCHAR *ext_ie_length = (UCHAR *)pEid + 1;
@@ -480,7 +480,7 @@ BOOLEAN PeerAssocRspSanity(
 			case EID_EXT_EHT_MULTI_LINK:
 			case EID_EXT_EHT_CAPS:
 			case EID_EXT_EHT_OP:
-				MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_ERROR,
+				MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_NOTICE,
 					"ASSOC RESP extension id: %d\n", *extension_id);
 				break;
 #endif

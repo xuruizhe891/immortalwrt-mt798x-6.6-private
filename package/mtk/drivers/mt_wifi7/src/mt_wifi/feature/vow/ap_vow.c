@@ -113,6 +113,85 @@ UINT32 vow_ampdu_cnt;
 UINT32 vow_interval;
 UINT32 vow_last_free_cnt;
 
+
+UINT8 vow_infra_bwcg_mapping(PRTMP_ADAPTER pad, MAC_TABLE_ENTRY *pEntry)
+{
+	UINT_8 new_group_id = 0;
+
+	new_group_id = pad->max_bssgroup_num - pEntry->wdev->func_idx - 1;
+
+	return new_group_id;
+}
+
+void vow_set_bwcg_for_sta(IN  PRTMP_ADAPTER pad, unsigned short sta_id, unsigned char group_id)
+{
+	MAC_TABLE_ENTRY *pEntry = NULL;
+	unsigned short idx;
+#ifdef WIFI_UNIFIED_COMMAND
+	RTMP_CHIP_CAP * pChipCap = hc_get_chip_cap(pad->hdev_ctrl);
+#endif /* WIFI_UNIFIED_COMMAND */
+	unsigned short start_idx, end_idx;
+	unsigned char bwcg_group_id;
+	unsigned int ret = 0;
+	unsigned char band_idx = 0;
+	PRTMP_ADAPTER pTargetAd = NULL;
+	/* default set to each station with its correspond bwcg when sta_id == 0 */
+	start_idx = 0;
+	end_idx = WTBL_MAX_NUM(pad) - 1;
+	bwcg_group_id = 0;
+
+	if (sta_id > 0) {
+		start_idx = sta_id;
+		end_idx = sta_id;
+		bwcg_group_id = group_id;
+	}
+
+	for (idx = start_idx; idx <= end_idx; idx++) {
+		pEntry = entry_get(pad, idx);
+		if (!pEntry)
+			continue;
+
+		if (IS_ENTRY_NONE(pEntry))
+			continue;
+
+		if (!pEntry->wdev)
+			continue;
+
+		band_idx = HcGetBandByWdev(pEntry->wdev);
+		pTargetAd = physical_device_get_mac_adapter_by_band(pad->physical_dev, band_idx);
+
+		if (!pTargetAd)
+			continue;
+
+		if (group_id == 0) {
+
+			if (pEntry->wdev->func_idx < 0 || pEntry->wdev->func_idx >= VOW_GROUP_TABLE_MAX)
+				continue;
+
+			bwcg_group_id = pTargetAd->bss_group.bw_group_idx[pEntry->wdev->func_idx];
+
+			if ((pEntry->wdev->wdev_type == WDEV_TYPE_STA) && (IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry)))
+				bwcg_group_id = vow_infra_bwcg_mapping(pad, pEntry);
+		}
+		/* set group for station */
+		pTargetAd->vow_sta_cfg[idx].bw_group = bwcg_group_id;
+
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+			"%s:band_idx:%u,wcid:%u,bw_group:%u,func_idx:%u\n", __func__, band_idx, idx, bwcg_group_id, pEntry->wdev->func_idx);
+
+#ifdef WIFI_UNIFIED_COMMAND
+		if (pChipCap->uni_cmd_support) {
+			/* update station bitmap */
+			ret = uni_cmd_vow_set_sta(pTargetAd, idx, ENUM_VOW_DRR_CTRL_FIELD_STA_BWC_GROUP);
+		} else
+#endif /* WIFI_UNIFIED_COMMAND */
+		{
+			ret = vow_set_sta(pTargetAd, idx, ENUM_VOW_DRR_CTRL_FIELD_STA_BWC_GROUP);
+		}
+
+	}
+}
+
 /* VOW internal commands */
 /***********************************************************/
 /*      EXT_CMD_ID_DRR_CTRL = 0x36                         */
@@ -1159,6 +1238,7 @@ void vow_variable_reset(PRTMP_ADAPTER pAd)
 {
 	int i;
 	UINT16 wtbl_max_num = hc_get_chip_wtbl_max_num(pAd);
+	struct physical_device *ph_dev = pAd->physical_dev;
 
 	/* RX airtime */
 	pAd->vow_rx_time_cfg.rx_time_en = TRUE;
@@ -1206,7 +1286,18 @@ void vow_variable_reset(PRTMP_ADAPTER pAd)
 		return;
 
 	/* VOW control */
+	pAd->vow_at_est.at_monitor_period = 100;
 	pAd->vow_cfg.en_bw_ctrl = FALSE;
+
+	if (ph_dev) {
+		UINT_32 idx = hc_get_hw_band_idx(pAd);
+
+		if (pAd->vow_cfg.en_bw_ctrl)
+			ph_dev->bw_en_mask |= (1 << idx);
+		else
+			ph_dev->bw_en_mask &= ~(1 << idx);
+	}
+
 	pAd->vow_cfg.en_bw_refill = TRUE;
 	pAd->vow_cfg.en_airtime_fairness = TRUE;
 	pAd->vow_cfg.en_txop_no_change_bss = TRUE;
@@ -1237,7 +1328,6 @@ void vow_variable_reset(PRTMP_ADAPTER pAd)
 		pAd->vow_bss_cfg[i].max_airtime_token = vow_convert_airtime_token(pAd, VOW_MAX, i);
 		pAd->vow_bss_cfg[i].bw_on = FALSE;
 		pAd->vow_bss_cfg[i].at_on = FALSE;
-		pAd->vow_bss_cfg[i].group_table_idx = VOW_GROUP_TABLE_MAX;
 	}
 
 	/* per station default configuration */
@@ -1247,6 +1337,7 @@ void vow_variable_reset(PRTMP_ADAPTER pAd)
 		pAd->vow_sta_cfg[i].dwrr_quantum[WMM_AC_VI] = VOW_STA_DWRR_IDX1; /* 3ms */
 		pAd->vow_sta_cfg[i].dwrr_quantum[WMM_AC_VO] = VOW_STA_DWRR_IDX0; /* 1.5ms */
 		pAd->vow_sta_cfg[i].group = 0;
+		pAd->vow_sta_cfg[i].bw_group = 0;
 		pAd->vow_sta_cfg[i].wmm_idx = VOW_WMM_SET0;
 		pAd->vow_sta_cfg[i].ac_change_rule = VOW_DEFAULT_AC;
 		pAd->vow_sta_cfg[i].paused = FALSE;
@@ -1502,9 +1593,23 @@ VOID vow_init_sta(PRTMP_ADAPTER pad)
 VOID vow_init_group(PRTMP_ADAPTER pad)
 {
 	BOOLEAN ret;
+	struct physical_device *ph_dev = NULL;
 #ifdef WIFI_UNIFIED_COMMAND
-	RTMP_CHIP_CAP *pChipCap = hc_get_chip_cap(pad->hdev_ctrl);
+	RTMP_CHIP_CAP * pChipCap = NULL;
 #endif /* WIFI_UNIFIED_COMMAND */
+
+	if (!pad)
+		return;
+
+#ifdef WIFI_UNIFIED_COMMAND
+	pChipCap = hc_get_chip_cap(pad->hdev_ctrl);
+
+	if (!pChipCap)
+		return;
+
+#endif /* WIFI_UNIFIED_COMMAND */
+
+	ph_dev = pad->physical_dev;
 
 	/* VOW is disabled, skip all setting */
 	if (vow_is_enabled(pad) == FALSE)
@@ -1539,10 +1644,32 @@ VOID vow_init_group(PRTMP_ADAPTER pad)
 		vow_set_group_DWRR_max_time(pad);
 	/*set Airtime estimator enable*/
 
-	if (pad->vow_cfg.en_bw_ctrl)
+	if (ph_dev && ph_dev->bw_en_mask)
 		pad->vow_at_est.at_estimator_en = TRUE;
 	else
 		pad->vow_at_est.at_estimator_en = FALSE;
+
+	/* configure airtime estimator */
+	if (pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCTRL) {
+		UINT_8 i;
+
+		for (i = 0; i < VOW_MAX_GROUP_NUM; i++) {
+#ifdef WIFI_UNIFIED_COMMAND
+			if (pChipCap->uni_cmd_support)
+				ret = uni_cmd_vow_set_at_estimator_group(pad,
+						ENUM_AT_PROC_EST_GROUP_RATIO_CTRL, i);
+			else
+#endif /* WIFI_UNIFIED_COMMAND */
+				ret = vow_set_at_estimator_group(pad,
+						ENUM_AT_PROC_EST_GROUP_RATIO_CTRL, i);
+		}
+	}
+#ifdef WIFI_UNIFIED_COMMAND
+	if (pChipCap->uni_cmd_support)
+		ret = uni_cmd_vow_set_at_estimator(pad, ENUM_AT_PROC_EST_MONITOR_PERIOD_CTRL);
+	else
+#endif /* WIFI_UNIFIED_COMMAND */
+		ret = vow_set_at_estimator(pad, ENUM_AT_PROC_EST_MONITOR_PERIOD_CTRL);
 
 #ifdef WIFI_UNIFIED_COMMAND
 	if (pChipCap->uni_cmd_support)
@@ -1642,21 +1769,12 @@ VOID vow_init_rx(PRTMP_ADAPTER pad)
 		return;
 	}
 
-	/* configure airtime estimator */
-	if (pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCTRL) {
-		for (i = 0; i < VOW_MAX_GROUP_NUM; i++) {
-#ifdef WIFI_UNIFIED_COMMAND
-			if (pChipCap->uni_cmd_support)
-				ret = uni_cmd_vow_set_at_estimator_group(pad, ENUM_AT_PROC_EST_GROUP_RATIO_CTRL, i);
-			else
-#endif /* WIFI_UNIFIED_COMMAND */
-				ret = vow_set_at_estimator_group(pad, ENUM_AT_PROC_EST_GROUP_RATIO_CTRL, i);
-			/* vow_set_at_estimator_group(pad, ENUM_AT_PROC_EST_GROUP_TO_BAND_MAPPING, i); */
-		}
-	}
-	if (ret != NDIS_STATUS_SUCCESS)
+
+	if (ret != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 		 "%s:Failed.\n", __func__);
+		return;
+	}
 }
 
 
@@ -1766,23 +1884,52 @@ VOID vow_mbss_init(PRTMP_ADAPTER pad, struct wifi_dev *wdev)
 {
 	UCHAR wmm_idx;
 
-	if (wdev && (wdev->wdev_type != WDEV_TYPE_REPEATER)) {
-		vow_mbss_grp_band_map(pad, wdev);
-		vow_mbss_wmm_map(pad, wdev);
-		wmm_idx = HcGetWmmIdx(pad, wdev);
+	if (!pad || !wdev) {
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR, "%s:NULL input pointer.\n", __func__);
+		return;
+	}
+
+	if (pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG) {
 
 		if (wdev->func_idx < 0 || wdev->func_idx >= VOW_GROUP_TABLE_MAX) {
 			MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR, "%s:Failed.\n", __func__);
 			return;
 		}
 
-		/* configure BCMC entry */
-		if ((pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG) && (pad->vow_cfg.en_bw_ctrl) &&
-			(pad->bss_group.bw_group_idx[wdev->func_idx] < VOW_GROUP_TABLE_MAX))
-			vow_set_client(pad, pad->bss_group.bw_group_idx[wdev->func_idx],
-							wdev->tr_tb_idx, wmm_idx);
+		if (wdev->wdev_idx)
+			pad->bss_group.group_idx[wdev->func_idx] = (UINT_8)(HW_BSSID_MAX + (wdev->OmacIdx - 1) % MAX_BEACON_NUM);
 		else
-			vow_set_client(pad, pad->bss_group.group_idx[wdev->func_idx], wdev->tr_tb_idx, wmm_idx);
+			pad->bss_group.group_idx[wdev->func_idx] = wdev->OmacIdx % HW_BSSID_MAX;
+
+		if (wdev->wdev_idx)
+			pad->bss_group.bw_group_idx[wdev->func_idx] = (wdev->OmacIdx) % VOW_MAX_GROUP_NUM;
+		else
+			pad->bss_group.bw_group_idx[wdev->func_idx] = 0;
+	} else {
+
+		if (wdev->func_idx < 0 || wdev->func_idx >= VOW_GROUP_TABLE_MAX) {
+			MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR, "%s:Failed..\n", __func__);
+			return;
+		}
+
+		pad->bss_group.group_idx[wdev->func_idx] = wdev->func_idx % pad->max_bssgroup_num;
+		pad->bss_group.bw_group_idx[wdev->func_idx] = pad->bss_group.group_idx[wdev->func_idx];
+	}
+
+	if (wdev->wdev_type != WDEV_TYPE_REPEATER) {
+		vow_mbss_grp_band_map(pad, wdev);
+		vow_mbss_wmm_map(pad, wdev);
+		wmm_idx = HcGetWmmIdx(pad, wdev);
+
+		if (wdev->func_idx < 0 || wdev->func_idx >= VOW_GROUP_TABLE_MAX) {
+			MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR, "%s:Failed...\n", __func__);
+			return;
+		}
+
+		/* configure BCMC entry */
+		vow_set_client(pad, pad->bss_group.group_idx[wdev->func_idx],
+				pad->bss_group.bw_group_idx[wdev->func_idx],
+				wdev->tr_tb_idx, wmm_idx);
 	}
 }
 
@@ -1806,7 +1953,19 @@ VOID vow_mbss_grp_band_map(PRTMP_ADAPTER pad, struct wifi_dev *wdev)
 	UCHAR func_idx;
 	UCHAR group_idx;
 #ifdef WIFI_UNIFIED_COMMAND
-	RTMP_CHIP_CAP *pChipCap = hc_get_chip_cap(pad->hdev_ctrl);
+	RTMP_CHIP_CAP * pChipCap;
+#endif /* WIFI_UNIFIED_COMMAND */
+
+	if (!pad)
+		return;
+
+	if (pad->vow_gen.VOW_GEN >= VOW_GEN_BESRA) {
+		MTWF_PRINT("%s not support for VOW_GEN:%d\n",
+				__func__, pad->vow_gen.VOW_GEN);
+		return; /* not support */
+	}
+#ifdef WIFI_UNIFIED_COMMAND
+	pChipCap = hc_get_chip_cap(pad->hdev_ctrl);
 #endif /* WIFI_UNIFIED_COMMAND */
 
 
@@ -1873,7 +2032,7 @@ UINT16 vow_convert_rate_token(PRTMP_ADAPTER pad, UINT8 type, UINT8 group_id)
 	}
 
 	MTWF_DBG(NULL, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
-			 "%s: period %dus, rate %u, token %u\n", __func__, period, rate, token);
+			 "%s: group %u, period %dus, rate %u, token %u\n", __func__, group_id, period, rate, token);
 	return token;
 }
 
@@ -1898,47 +2057,32 @@ UINT16 vow_convert_airtime_token(PRTMP_ADAPTER pad, UINT8 type, UINT8 group_id)
 	/* printk("%s: tmp %llu\n", __FUNCTION__, tmp); */
 	token = div64_u64(tmp, 100000000);
 	MTWF_DBG(NULL, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
-			 "%s: period %dus, ratio %u, available time %u, token %u\n", __func__, period, ratio, atime, token);
+			 "%s: group %u, period %dus, ratio %u, available time %u, token %u\n", __func__, group_id, period, ratio, atime, token);
 	return token;
 }
 
 
 /* add client(station) */
 
-VOID vow_set_client(PRTMP_ADAPTER pad, UINT8 group, UINT16 sta_id, UINT8 wmm_id)
+VOID vow_set_client(PRTMP_ADAPTER pad, UINT8 group, UINT8 bw_group, UINT16 sta_id, UINT8 wmm_id)
 {
 	BOOLEAN ret;
-	BOOLEAN fgSkipGroupSetting = FALSE;
 #ifdef WIFI_UNIFIED_COMMAND
 	RTMP_CHIP_CAP *pChipCap = hc_get_chip_cap(pad->hdev_ctrl);
 #endif /* WIFI_UNIFIED_COMMAND */
 
-	UINT_32 grp_opmode, set_all_opmode;
-
-	grp_opmode = ENUM_VOW_DRR_CTRL_FIELD_STA_BSS_GROUP;
-	set_all_opmode = ENUM_VOW_DRR_CTRL_FIELD_STA_ALL;
-
-	if (pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG) {
-		fgSkipGroupSetting = TRUE;
-
-		if ((pad->vow_cfg.en_bw_ctrl) && (group < VOW_MAX_GROUP_NUM) &&
-			(pad->vow_bss_cfg[group].group_table_idx < VOW_GROUP_TABLE_MAX)) {
-			grp_opmode = ENUM_VOW_DRR_CTRL_FIELD_STA_BWC_GROUP;
-			fgSkipGroupSetting = FALSE;
-		}
-		set_all_opmode = ENUM_VOW_DRR_CTRL_FIELD_STA_EXCLUDE_GROUP;
-	}
-
 	/* set group for station */
 	pad->vow_sta_cfg[sta_id].group = group;
+	pad->vow_sta_cfg[sta_id].bw_group = bw_group;
 	pad->vow_sta_cfg[sta_id].wmm_idx = wmm_id;
 #ifdef WIFI_UNIFIED_COMMAND
 	if (pChipCap->uni_cmd_support) {
 		/* update station bitmap */
 		/* don't change command sequence - STA_BSS_GROUP will refer to STA_ALL's old setting */
-		if (!fgSkipGroupSetting)
-			ret = uni_cmd_vow_set_sta(pad, sta_id, grp_opmode);
-		ret = uni_cmd_vow_set_sta(pad, sta_id, set_all_opmode);
+		ret = uni_cmd_vow_set_sta(pad, sta_id, ENUM_VOW_DRR_CTRL_FIELD_STA_ALL);
+		ret = uni_cmd_vow_set_sta(pad, sta_id, ENUM_VOW_DRR_CTRL_FIELD_STA_BSS_GROUP);
+		if (pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG)
+			ret = uni_cmd_vow_set_sta(pad, sta_id, ENUM_VOW_DRR_CTRL_FIELD_STA_BWC_GROUP);
 
 		/* set station pause status */
 		ret = uni_cmd_vow_set_sta(pad, sta_id, ENUM_VOW_DRR_CTRL_FIELD_STA_PAUSE_SETTING);
@@ -1947,9 +2091,10 @@ VOID vow_set_client(PRTMP_ADAPTER pad, UINT8 group, UINT16 sta_id, UINT8 wmm_id)
 	{
 		/* update station bitmap */
 		/* don't change command sequence - STA_BSS_GROUP will refer to STA_ALL's old setting */
-		if (!fgSkipGroupSetting)
-			ret = vow_set_sta(pad, sta_id, grp_opmode);
-		ret = vow_set_sta(pad, sta_id, set_all_opmode);
+		ret = vow_set_sta(pad, sta_id, ENUM_VOW_DRR_CTRL_FIELD_STA_ALL);
+		ret = vow_set_sta(pad, sta_id, ENUM_VOW_DRR_CTRL_FIELD_STA_BSS_GROUP);
+		if (pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG)
+			ret = vow_set_sta(pad, sta_id, ENUM_VOW_DRR_CTRL_FIELD_STA_BWC_GROUP);
 		/* set station pause status */
 		ret = vow_set_sta(pad, sta_id, ENUM_VOW_DRR_CTRL_FIELD_STA_PAUSE_SETTING);
 	}
@@ -2342,7 +2487,6 @@ INT set_vow_sta_pause(
 	return TRUE;
 }
 
-
 INT set_vow_sta_group(
 	IN  PRTMP_ADAPTER pad,
 	IN  RTMP_STRING * arg)
@@ -2358,13 +2502,29 @@ INT set_vow_sta_group(
 		if ((rv > 1) && (IS_WCID_VALID(pad, sta))) {
 			INT ret;
 
-			pad->vow_sta_cfg[sta].group = val;
+			pad->vow_sta_cfg[sta].bw_group = val;
 #ifdef WIFI_UNIFIED_COMMAND
-			if (pChipCap->uni_cmd_support)
-				ret = uni_cmd_vow_set_sta(pad, sta, ENUM_VOW_DRR_CTRL_FIELD_STA_BSS_GROUP);
-			else
+			if (pChipCap->uni_cmd_support) {
+				if (pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG) {
+					pad->vow_sta_cfg[sta].bw_group = val;
+					ret = uni_cmd_vow_set_sta(pad, sta, ENUM_VOW_DRR_CTRL_FIELD_STA_BWC_GROUP);
+				} else {
+					pad->vow_sta_cfg[sta].group = val;
+					pad->vow_sta_cfg[sta].bw_group = val;
+					ret = uni_cmd_vow_set_sta(pad, sta, ENUM_VOW_DRR_CTRL_FIELD_STA_BSS_GROUP);
+				}
+			} else {
 #endif /* WIFI_UNIFIED_COMMAND */
-				ret = vow_set_sta(pad, sta, ENUM_VOW_DRR_CTRL_FIELD_STA_BSS_GROUP);
+				if (pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG) {
+					pad->vow_sta_cfg[sta].bw_group = val;
+					ret = vow_set_sta(pad, sta, ENUM_VOW_DRR_CTRL_FIELD_STA_BWC_GROUP);
+				} else {
+					pad->vow_sta_cfg[sta].group = val;
+					pad->vow_sta_cfg[sta].bw_group = val;
+					ret = vow_set_sta(pad, sta, ENUM_VOW_DRR_CTRL_FIELD_STA_BSS_GROUP);
+				}
+			}
+
 			MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 					"sta %d group %u.\n", sta, val);
 
@@ -2402,7 +2562,14 @@ INT set_vow_bw_en(
 		if ((rv > 0)) {
 			INT ret;
 
+			idx = hc_get_hw_band_idx(pad);
+
 			pad->vow_cfg.en_bw_ctrl = val;
+
+			if (idx < CFG_WIFI_RAM_BAND_NUM) {
+				if ((pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG) && (pad->vow_cfg.en_bw_ctrl))
+					vow_set_bwcg_for_sta(pad, 0, 0);
+			}
 #ifdef WIFI_UNIFIED_COMMAND
 			if (pChipCap->uni_cmd_support)
 				ret = uni_cmd_vow_set_feature_all(pad);
@@ -2425,8 +2592,6 @@ INT set_vow_bw_en(
 				else
 #endif /* WIFI_UNIFIED_COMMAND */
 					vow_set_at_estimator(pad, ENUM_AT_PROC_EST_FEATURE_CTRL);
-
-			idx = hc_get_hw_band_idx(pad);
 
 			if (idx < CFG_WIFI_RAM_BAND_NUM) {
 				if (pad->vow_cfg.en_bw_ctrl)
@@ -2454,7 +2619,7 @@ INT mtk_cfg80211_set_vow_bw_en(IN PRTMP_ADAPTER pad, IN UCHAR vow_bw_en)
 
 	if (!(pad->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCTRL)) {
 		pad->vow_cfg.en_bw_ctrl = 0;
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 
 	pad->vow_cfg.en_bw_ctrl = vow_bw_en;
@@ -2473,12 +2638,12 @@ INT mtk_cfg80211_set_vow_bw_en(IN PRTMP_ADAPTER pad, IN UCHAR vow_bw_en)
 	else
 #endif /* WIFI_UNIFIED_COMMAND */
 		ret = vow_set_feature_all(pad);
-	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_NOTICE,
 		"%s: set %u.\n", __func__, vow_bw_en);
 	if (ret) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"%s: set command failed.\n", __func__);
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 
 	pad->vow_at_est.at_estimator_en = (vow_bw_en > 0) ? TRUE : FALSE;
@@ -2584,12 +2749,12 @@ INT mtk_cfg80211_set_vow_atf_en(
 	else
 #endif /* WIFI_UNIFIED_COMMAND */
 		ret = vow_set_feature_all(pad);
-	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_NOTICE,
 					"%s: set %u.\n", __func__, vow_atf_en);
 	if (ret) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"%s: set command failed.\n", __func__);
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	return 0;
 }
@@ -2796,120 +2961,135 @@ INT set_vow_mcli_schedule_en(
 	IN	PRTMP_ADAPTER pad,
 	IN	RTMP_STRING * arg)
 {
-	UINT32 val, rv;
+	UINT32 val;
 
-	if (arg) {
-		rv = sscanf(arg, "%d", &val);
-
-		if ((rv > 0)) {
-			pad->vow_cfg.mcli_schedule_en = val;
-			if (pad->vow_cfg.mcli_schedule_en)
-				MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-					"mcli schedule code enable.\n");
-			else
-				MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-					"mcli schedule code disable.\n");
-		} else
-			return FALSE;
-	} else
+	if (!arg)
 		return FALSE;
 
-	return TRUE;
+	val = (UINT32)os_str_tol(arg, 0, 10);
 
+	if (val > 0) {
+		pad->vow_cfg.mcli_schedule_en = TRUE;
+		MTWF_PRINT("mcli schedule code enable.\n");
+	} else {
+		pad->vow_cfg.mcli_schedule_en = FALSE;
+		MTWF_PRINT("mcli schedule code disable.\n");
+	}
+
+	return TRUE;
 }
 
-INT set_vow_mcli_schedule_parm(
+INT set_vow_mcli_schedule_param(
 	IN	PRTMP_ADAPTER pad,
 	IN	RTMP_STRING * arg)
 {
-	UINT32 rv, cmd, op1, op2, op3;
-	struct wifi_dev *wdev = NULL;
-	UINT ifIndex, if_type, bandidx = 0;
-	POS_COOKIE pObj = (POS_COOKIE) pad->OS_Cookie;
-
-	ifIndex = pObj->ioctl_if;
-	if_type = pObj->ioctl_if_type;
-
-	if (if_type == INT_MAIN || if_type == INT_MBSSID) {
-		if (ifIndex < MAX_BEACON_NUM)
-			wdev = &pad->ApCfg.MBSSID[ifIndex].wdev;
-		else
-			MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"invalid MBSS index %d\n", ifIndex);
-	} else if (if_type == INT_APCLI) {
-#ifdef CONFIG_STA_SUPPORT
-		if (ifIndex < MAX_MULTI_STA)
-			wdev = &pad->StaCfg[ifIndex].wdev;
-		else
-#endif /* CONFIG_STA_SUPPORT */
-			MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"invalid APCLI index %d\n", ifIndex);
-	} else if (if_type == INT_WDS) {
-#ifdef WDS_SUPPORT
-		if (ifIndex < MAX_WDS_ENTRY)
-			wdev = &pad->WdsTab.WdsEntry[ifIndex].wdev;
-		else
-			MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"invalid WDS index %d\n", ifIndex);
-#endif /* WDS_SUPPORT */
-	} else {
-		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO, "Unexpected if_type\n");
-		return FALSE;
-	}
-
-	if (!wdev) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-			"invalid, wdev is NULL\n");
-		return FALSE;
-	}
-
-	bandidx = HcGetBandByWdev(wdev);
+	UINT32 rv = 0, cmd = 0, mode = 0, param1 = 0, param2 = 0, param3 = 0;
+	UCHAR bandidx = hc_get_hw_band_idx(pad);
+	struct _VOW_MCLI_SCH_CFG_T *mcli_cfg = NULL;
 
 	/* sanity check for Band index */
-	if (bandidx >= CFG_WIFI_RAM_BAND_NUM)
+	if (bandidx >= MAX_BAND_NUM)
 		return FALSE;
 
-	if (arg) {
-		rv = sscanf(arg, "%u-%u-%u-%u", &cmd, &op1, &op2, &op3);
+	if (!arg)
+		goto err;
 
-		if (rv <= 0)
-			return FALSE;
+	rv = sscanf(arg, "%u-%u-%u-%u-%u", &mode, &cmd, &param1, &param2, &param3);
+	if (rv < 3)
+		goto err;
 
-		switch (cmd) {
-		case MCLI_TCP_CNT_TH:
-			pad->vow_cfg.mcli_sch_cfg.tcp_cnt_th = op1;
-			MTWF_PRINT("tcp_cnt_th=%u\n", pad->vow_cfg.mcli_sch_cfg.tcp_cnt_th);
-			break;
-		case MCLI_DL_WRR_ENABLE:
-			pad->vow_cfg.mcli_sch_cfg.dl_wrr_en = (op1 > 0);
-			MTWF_PRINT("band%u dl_wrr_en=%u\n", bandidx,
-				pad->vow_cfg.mcli_sch_cfg.dl_wrr_en);
-			break;
-		case MCLI_CWMIN_CWMAX_PARAM:
-			if (op1 == VOW_MCLI_DL_MODE) {
-				pad->vow_cfg.mcli_sch_cfg.cwmin[VOW_MCLI_DL_MODE] = op2;
-				pad->vow_cfg.mcli_sch_cfg.cwmax[VOW_MCLI_DL_MODE] = op3;
-				MTWF_PRINT("band%u, DL mode, cwmin:cwmax=%u:%u\n", bandidx,
-					pad->vow_cfg.mcli_sch_cfg.cwmin[VOW_MCLI_DL_MODE],
-					pad->vow_cfg.mcli_sch_cfg.cwmax[VOW_MCLI_DL_MODE]);
-			} else if (op1 == VOW_MCLI_UL_MODE) {
-				pad->vow_cfg.mcli_sch_cfg.cwmin[VOW_MCLI_UL_MODE] = op2;
-				pad->vow_cfg.mcli_sch_cfg.cwmax[VOW_MCLI_UL_MODE] = op3;
-				MTWF_PRINT("band%u, UL mode, cwmin:cwmax=%u:%u\n", bandidx,
-					pad->vow_cfg.mcli_sch_cfg.cwmin[VOW_MCLI_UL_MODE],
-					pad->vow_cfg.mcli_sch_cfg.cwmax[VOW_MCLI_UL_MODE]);
-			} else
-				MTWF_PRINT("mode%u not support now\n", op1);
-			break;
-		default:
-			MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"Invalid parameter combination, cmd:%d, op:%d\n", cmd, op1);
-			break;
-		}
-	} else
-		return FALSE;
+	if (mode >= VOW_TRAFFIC_MODE_MAX || cmd >= MCLI_MAX_PARAM)
+		goto err;
+
+	mcli_cfg = &pad->vow_cfg.mcli_sch_cfg;
+
+	switch (cmd) {
+	case MCLI_MURU_PARAM:
+		if (param1 > 0xF)
+			goto err;
+
+		mcli_cfg->muru[mode] = (UINT8)param1;
+		MTWF_PRINT("Band %u, %s mode, muru = 0x%x\n",
+			bandidx, (mode == VOW_MCLI_DL_MODE) ? "DL" : "UL", param1);
+		break;
+
+	case MCLI_SCH_ALGO_PARAM:
+		if (param1 > VOW_SCH_FOLLOW_HW || param2 > VOW_SCH_POL_WRR
+			|| param1 != param2)
+			goto err;
+
+		mcli_cfg->type[mode] = (UINT8)param1;
+		mcli_cfg->policy[mode] = (UINT8)param2;
+		MTWF_PRINT("Band %u, %s mode, %s\n",
+			bandidx, (mode == VOW_MCLI_DL_MODE) ? "DL" : "UL",
+			(param1 == VOW_SCH_FOLLOW_HW) ? "HW_WRR" : "SW_SRR");
+		break;
+
+	case MCLI_CW_AIFS_PARAM:
+		if (param1 > 0xF || param2 > 0xF || param1 < param2
+			|| param3 > 0xF || param3 == 0x0)
+			goto err;
+
+		mcli_cfg->cwmax[mode] = (UINT8)param1;
+		mcli_cfg->cwmin[mode] = (UINT8)param2;
+		mcli_cfg->aifs[mode] = (UINT8)param3;
+		MTWF_PRINT("Band %u, %s mode, cwmax/cwmin/aifs (%d/%d/%d)\n",
+			bandidx, (mode == VOW_MCLI_DL_MODE) ? "DL" : "UL",
+			param1, param2, param3);
+		break;
+
+	case MCLI_TXOP_PARAM:
+		if (param1 > 0xFFFF)
+			goto err;
+
+		mcli_cfg->txop[mode] = (UINT16)param1;
+		MTWF_PRINT("Band %u, %s mode, txop (0x%x)\n",
+			bandidx, (mode == VOW_MCLI_DL_MODE) ? "DL" : "UL", param1);
+		break;
+
+	case MCLI_AGG_PARAM:
+		if (param1 > 0xFFFF)
+			goto err;
+		mcli_cfg->agg[mode] = (UINT16)param1;
+		MTWF_PRINT("Band %u, %s mode, agg (%d)\n",
+			bandidx, (mode == VOW_MCLI_DL_MODE) ? "DL" : "UL", param1);
+
+		break;
+
+	default:
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+			"Invalid parameter combination, cmd: %d\n", cmd);
+		break;
+	}
 
 	return TRUE;
+
+err:
+	MTWF_PRINT("error input parameter!\n");
+	MTWF_PRINT("mwctl ra0 set vow_mcli_sch_parm=");
+	MTWF_PRINT("[mode]-[cmd]-[param1]-[param2]-[param3]\n");
+	MTWF_PRINT("[mode]: 0 - DL, 1 - UL\n");
+	MTWF_PRINT("[cmd]: 0~4, set mcli sch param\n");
+	MTWF_PRINT("\t[cmd]: 0, set muru param\n");
+	MTWF_PRINT("\t\t[param1]: 15 - bit[1111], enable MU/RU DL/UL\n");
+	MTWF_PRINT("\t\t[param1]: 14 - bit[1110], disabe RU DL\n");
+	MTWF_PRINT("\t\t[param1]: 10 - bit[1010], disabe MR/RU DL\n");
+
+	MTWF_PRINT("\t[cmd]: 1, set sch algo param\n");
+	MTWF_PRINT("\t\t[param1]: type (0 - SW, 1 - HW)\n");
+	MTWF_PRINT("\t\t[param2]: policy(0 - SRR, 1 - WRR)\n");
+
+	MTWF_PRINT("\t[cmd]: 2, set cw/aifs param\n");
+	MTWF_PRINT("\t\t[param1]: cwmax, 0~15\n");
+	MTWF_PRINT("\t\t[param2]: cwmin, 0~15, <= cwmax\n");
+	MTWF_PRINT("\t\t[param3]: aifs, 1~15\n");
+
+	MTWF_PRINT("\t[cmd]: 3, set txop param\n");
+	MTWF_PRINT("\t\t[param1]: txop, 128 - 0x80\n");
+
+	MTWF_PRINT("\t[cmd]: 4, set agg limit param\n");
+	MTWF_PRINT("\t\t[param1]: agg cnt\n");
+	return FALSE;
 }
 
 INT set_vow_sta_dwrr_quantum(
@@ -3033,8 +3213,7 @@ INT set_vow_airtime_ctrl_en(
 			INT ret;
 
 			pad->vow_bss_cfg[group].at_on = val;
-			pad->vow_bss_cfg[group].group_table_idx = group;
-			pad->bss_group.bw_group_idx[group] = group;
+
 #ifdef WIFI_UNIFIED_COMMAND
 			if (pChipCap->uni_cmd_support)
 				ret = uni_cmd_vow_set_feature_all(pad);
@@ -3078,13 +3257,12 @@ INT mtk_cfg80211_set_vow_atc_en(
 	struct physical_device *ph_dev = pad->physical_dev;
 
 	if (group >= VOW_MAX_GROUP_NUM) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"%s: set command failed. group(=%d)\n", __func__, group);
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	pad->vow_bss_cfg[group].at_on = en;
-	pad->vow_bss_cfg[group].group_table_idx = group;
-	pad->bss_group.bw_group_idx[group] = group;
+
 #ifdef WIFI_UNIFIED_COMMAND
 	if (pChipCap->uni_cmd_support)
 		ret = uni_cmd_vow_set_feature_all(pad);
@@ -3101,12 +3279,12 @@ INT mtk_cfg80211_set_vow_atc_en(
 			ph_dev->bw_group_at_on_mask[idx] &= ~(1 << group);
 	}
 
-	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_NOTICE,
 		"%s: set %u.\n", __func__, en);
 	if (ret) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"%s: set command failed.\n", __func__);
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	return 0;
 }
@@ -3174,9 +3352,9 @@ INT mtk_cfg80211_set_vow_bw_ctrl_en(
 	struct physical_device *ph_dev = pad->physical_dev;
 
 	if (group >= VOW_MAX_GROUP_NUM) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"%s: set command failed. group(=%d)\n", __func__, group);
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	pad->vow_bss_cfg[group].bw_on = en;
 #ifdef WIFI_UNIFIED_COMMAND
@@ -3195,13 +3373,13 @@ INT mtk_cfg80211_set_vow_bw_ctrl_en(
 			ph_dev->bw_group_bw_on_mask[idx] &= ~(1 << group);
 	}
 
-	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_NOTICE,
 		"%s: set %u.\n", __func__, en);
 
 	if (ret) {
 		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 			"%s: set command failed.\n", __func__);
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	return 0;
 }
@@ -3399,6 +3577,9 @@ INT set_vow_min_rate(
 	IN  RTMP_STRING * arg)
 {
 	UINT32 group, val, rv;
+#ifdef WIFI_UNIFIED_COMMAND
+	RTMP_CHIP_CAP * pChipCap = hc_get_chip_cap(pad->hdev_ctrl);
+#endif /* WIFI_UNIFIED_COMMAND */
 
 	if (arg) {
 		rv = sscanf(arg, "%d-%d", &group, &val);
@@ -3408,7 +3589,13 @@ INT set_vow_min_rate(
 
 			pad->vow_bss_cfg[group].min_rate = val;
 			pad->vow_bss_cfg[group].min_rate_token = vow_convert_rate_token(pad, VOW_MIN, group);
-			ret = vow_set_group(pad, group, ENUM_BSSGROUP_CTRL_MIN_RATE_TOKEN_CFG_ITEM);
+
+#ifdef WIFI_UNIFIED_COMMAND
+			if (pChipCap->uni_cmd_support)
+				ret = uni_cmd_vow_set_group(pad, group, ENUM_BSSGROUP_CTRL_MIN_RATE_TOKEN_CFG_ITEM);
+			else
+#endif /* WIFI_UNIFIED_COMMAND */
+				ret = vow_set_group(pad, group, ENUM_BSSGROUP_CTRL_MIN_RATE_TOKEN_CFG_ITEM);
 			MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 					"group %d set rate %u\n", group, val);
 
@@ -3437,9 +3624,9 @@ INT mtk_cfg80211_set_vow_min_rate(
 #endif /* WIFI_UNIFIED_COMMAND */
 
 	if (group >= VOW_MAX_GROUP_NUM) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"%s: set command failed. group(=%d)\n", __func__, group);
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	pad->vow_bss_cfg[group].min_rate = rate;
 	pad->vow_bss_cfg[group].min_rate_token = vow_convert_rate_token(pad, VOW_MIN, group);
@@ -3450,12 +3637,12 @@ INT mtk_cfg80211_set_vow_min_rate(
 #endif /* WIFI_UNIFIED_COMMAND */
 		ret = vow_set_group(pad, group, ENUM_BSSGROUP_CTRL_MIN_RATE_TOKEN_CFG_ITEM);
 
-	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_NOTICE,
 			"group %d set rate %u\n", group, rate);
 	if (ret) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"set command failed.\n");
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	return 0;
 }
@@ -3466,6 +3653,9 @@ INT set_vow_max_rate(
 	IN  RTMP_STRING * arg)
 {
 	UINT32 group, val, rv;
+#ifdef WIFI_UNIFIED_COMMAND
+	RTMP_CHIP_CAP * pChipCap = hc_get_chip_cap(pad->hdev_ctrl);
+#endif /* WIFI_UNIFIED_COMMAND */
 
 	if (arg) {
 		rv = sscanf(arg, "%d-%d", &group, &val);
@@ -3475,7 +3665,12 @@ INT set_vow_max_rate(
 
 			pad->vow_bss_cfg[group].max_rate = val;
 			pad->vow_bss_cfg[group].max_rate_token = vow_convert_rate_token(pad, VOW_MAX, group);
-			ret = vow_set_group(pad, group, ENUM_BSSGROUP_CTRL_MAX_RATE_TOKEN_CFG_ITEM);
+#ifdef WIFI_UNIFIED_COMMAND
+			if (pChipCap->uni_cmd_support)
+				ret = uni_cmd_vow_set_group(pad, group, ENUM_BSSGROUP_CTRL_MAX_RATE_TOKEN_CFG_ITEM);
+			else
+#endif /* WIFI_UNIFIED_COMMAND */
+				ret = vow_set_group(pad, group, ENUM_BSSGROUP_CTRL_MAX_RATE_TOKEN_CFG_ITEM);
 			MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 					"group %d set %u.\n", group, val);
 
@@ -3504,9 +3699,9 @@ INT mtk_cfg80211_set_vow_max_rate(
 #endif /* WIFI_UNIFIED_COMMAND */
 
 	if (group >= VOW_MAX_GROUP_NUM) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"%s: set command failed. group(=%d)\n", __func__, group);
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	pad->vow_bss_cfg[group].max_rate = rate;
 	pad->vow_bss_cfg[group].max_rate_token = vow_convert_rate_token(pad, VOW_MAX, group);
@@ -3517,12 +3712,12 @@ INT mtk_cfg80211_set_vow_max_rate(
 #endif /* WIFI_UNIFIED_COMMAND */
 		ret = vow_set_group(pad, group, ENUM_BSSGROUP_CTRL_MAX_RATE_TOKEN_CFG_ITEM);
 
-	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_NOTICE,
 			"group %d set rate %u\n", group, rate);
 	if (ret) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"set command failed.\n");
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	return 0;
 }
@@ -3586,9 +3781,9 @@ INT mtk_cfg80211_set_vow_min_ratio(
 #endif /* WIFI_UNIFIED_COMMAND */
 
 	if (group >= VOW_MAX_GROUP_NUM) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"%s: set command failed. group(=%d)\n", __func__, group);
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	pad->vow_bss_cfg[group].min_airtime_ratio = ratio;
 	pad->vow_bss_cfg[group].min_airtime_token = vow_convert_airtime_token(pad, VOW_MIN, group);
@@ -3600,9 +3795,9 @@ INT mtk_cfg80211_set_vow_min_ratio(
 		ret = vow_set_group(pad, group, ENUM_BSSGROUP_CTRL_MIN_AIRTIME_TOKEN_CFG_ITEM);
 
 	if (ret) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 				 "set group command failed.\n");
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 #ifdef WIFI_UNIFIED_COMMAND
 	if (pChipCap->uni_cmd_support)
@@ -3610,12 +3805,12 @@ INT mtk_cfg80211_set_vow_min_ratio(
 	else
 #endif /* WIFI_UNIFIED_COMMAND */
 		ret = vow_set_at_estimator_group(pad, ENUM_AT_PROC_EST_GROUP_RATIO_CTRL, group);
-	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_NOTICE,
 			"group %d set %u.\n", group, ratio);
 	if (ret) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"set command failed.\n");
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	return 0;
 }
@@ -3678,9 +3873,9 @@ INT mtk_cfg80211_set_vow_max_ratio(
 #endif /* WIFI_UNIFIED_COMMAND */
 
 	if (group >= VOW_MAX_GROUP_NUM) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"%s: set command failed. group(=%d)\n", __func__, group);
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	pad->vow_bss_cfg[group].max_airtime_ratio = ratio;
 	pad->vow_bss_cfg[group].max_airtime_token = vow_convert_airtime_token(pad, VOW_MAX, group);
@@ -3692,9 +3887,9 @@ INT mtk_cfg80211_set_vow_max_ratio(
 		ret = vow_set_group(pad, group, ENUM_BSSGROUP_CTRL_MAX_AIRTIME_TOKEN_CFG_ITEM);
 
 	if (ret) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 				 "set group command failed.\n");
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 #ifdef WIFI_UNIFIED_COMMAND
 	if (pChipCap->uni_cmd_support)
@@ -3702,12 +3897,12 @@ INT mtk_cfg80211_set_vow_max_ratio(
 	else
 #endif /* WIFI_UNIFIED_COMMAND */
 		ret = vow_set_at_estimator_group(pad, ENUM_AT_PROC_EST_GROUP_RATIO_CTRL, group);
-	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+	MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_NOTICE,
 			"group %d set %u.\n", group, ratio);
 	if (ret) {
-		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_WARN,
 			"set command failed.\n");
-		return -EFAULT;
+		return -RTMP_IO_EFAULT;
 	}
 	return 0;
 }
@@ -5781,7 +5976,6 @@ VOID vow_reset_watf(
 		}
 	}
 }
-
 
 INT show_vow_info(
 	IN  PRTMP_ADAPTER pAd,

@@ -36,7 +36,6 @@ typedef struct {
 
 /*HW related init*/
 INT32 WfMacInit(struct _RTMP_ADAPTER *pAd);
-INT32 WfEPROMInit(struct _RTMP_ADAPTER *pAd);
 INT32 WfPhyInit(struct _RTMP_ADAPTER *pAd);
 
 /*SW related init*/
@@ -48,7 +47,7 @@ INT32 WfSysCfgExit(struct _RTMP_ADAPTER *pAd);
 INT32 WfMcuSysInit(struct _RTMP_ADAPTER *pAd);
 INT32 WfMcuSysExit(struct _RTMP_ADAPTER *pAd);
 INT32 WfEPROMSysInit(
-	struct _RTMP_ADAPTER *pAd, BOOLEAN is_cal, UCHAR dbdc_mode);
+	struct _RTMP_ADAPTER *pAd, UCHAR dbdc_mode);
 INT32 WfEPROMSysExit(struct _RTMP_ADAPTER *pAd);
 
 /*Global*/

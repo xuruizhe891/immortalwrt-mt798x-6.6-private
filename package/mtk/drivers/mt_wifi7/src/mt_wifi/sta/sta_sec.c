@@ -408,7 +408,8 @@ VOID PaserSecurityIE(
 			 */
 			if (pEid->Len > (OUI_WFA_LEN+1)) {
 				if (NdisEqualMemory(pEid->Octet, wfa_oui, OUI_WFA_LEN)
-					&& (pEid->Octet[OUI_WFA_LEN] == OUI_WFA_RSNE_OVERRIDE)) {
+					&& (pEid->Octet[OUI_WFA_LEN] == OUI_WFA_RSNE_OVERRIDE
+					|| pEid->Octet[OUI_WFA_LEN] == OUI_WFA_RSNE_OVERRIDE_2)) {
 					UCHAR *ie_ptr = &pEid->Octet[0];
 
 					MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_RSNO, DBG_LVL_INFO,

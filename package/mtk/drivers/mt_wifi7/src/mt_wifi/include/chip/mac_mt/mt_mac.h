@@ -243,8 +243,8 @@ union mac_host_rpt_token_info {
 		struct {
 			UINT32	trasmit_delay:12;
 			UINT32	air_delay:12;
-			UINT32	tx_count:5;
-			UINT32	stat:1;
+			UINT32	tx_count:4;
+			UINT32	stat:2;
 			UINT32	h:1;
 			UINT32	pair:1;
 		} p0_h1;

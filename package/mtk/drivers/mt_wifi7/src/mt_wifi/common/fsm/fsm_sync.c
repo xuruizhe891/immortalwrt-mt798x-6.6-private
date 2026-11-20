@@ -288,6 +288,14 @@ static BOOLEAN sta_enqueue_join_probe_request(PRTMP_ADAPTER pAd, struct wifi_dev
 			SupRateLen = ASupRateLen;
 			ExtRateLen = 0;
 		}
+#ifdef LEGACY_RATES
+		if (pAd->CommonCfg.SupRateLen >= 1) {
+			pSupRate = rate->sup_rate;
+			SupRateLen = rate->sup_rate_len;
+			pExtRate = rate->ext_rate;
+			ExtRateLen = rate->ext_rate_len;
+		}
+#endif /*LEGACY_RATES*/
 
 		/* this ProbeRequest explicitly specify SSID to reduce unwanted ProbeResponse */
 		MakeOutgoingFrame(pOutBuffer,		&FrameLen,
@@ -870,7 +878,9 @@ static VOID sync_fsm_join_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 	struct wifi_dev *wdev = Elem->wdev;
 	struct legacy_rate *rate = &wdev->rate.legacy_rate;
 	struct legacy_rate *mlme_rate;
+#ifndef RT_CFG80211_SUPPORT
 	BSS_ENTRY *pBss = NULL;
+#endif
 	PSTA_ADMIN_CONFIG pStaCfg = GetStaCfgByWdev(pAd, wdev);
 	struct _MLME_AUX *mlmeAux = &pStaCfg->MlmeAux;
 	MAC_TABLE_ENTRY *pEntry = GetAssociatedAPByWdev(pAd, wdev);
@@ -904,12 +914,14 @@ static VOID sync_fsm_join_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 	}
 
 #ifdef DOT11_SAE_SUPPORT
+#ifndef RT_CFG80211_SUPPORT
 	if (Info->BssIdx != BSS_NOT_FOUND) {
 		pBss = &mlmeAux->SsidBssTab.BssEntry[Info->BssIdx];
 		NdisCopyMemory(Ssid, pBss->Ssid, pBss->SsidLen);
-	} else {
+	} else
+#endif
 		NdisCopyMemory(Ssid, Info->Ssid, Info->SsidLen);
-	}
+
 	pScanTab = get_scan_tab_by_wdev(pAd, wdev);
 	for (entryIdx = 0; entryIdx < pScanTab->BssNr; entryIdx++) {
 		pBssEntry = &pScanTab->BssEntry[entryIdx];
@@ -920,6 +932,7 @@ static VOID sync_fsm_join_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 		}
 	}
 #endif
+#ifndef RT_CFG80211_SUPPORT
 	if (Info->BssIdx != BSS_NOT_FOUND) {
 		pBss = &mlmeAux->SsidBssTab.BssEntry[Info->BssIdx];
 		/*ASSERT(pBss);*/
@@ -1015,7 +1028,9 @@ static VOID sync_fsm_join_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 
 #endif /* WSC_LED_SUPPORT */
 #endif /* WSC_STA_SUPPORT */
-	} else {
+	} else
+#endif /*RT_CFG80211_SUPPORT*/
+	{
 #ifdef APCLI_CONNECTION_TRIAL
 
 		if (pStaCfg->TrialCh == 0)
@@ -1030,11 +1045,24 @@ static VOID sync_fsm_join_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 		/*Assign Channel for APCLI*/
 		mlmeAux->Channel = wdev->channel;
 #endif /* APCLI_CONNECTION_TRIAL */
-		mlme_rate->sup_rate_len = rate->sup_rate_len;
-		NdisMoveMemory(mlme_rate->sup_rate, rate->sup_rate, rate->sup_rate_len);
-		/* Prepare the default value for extended rate */
-		mlme_rate->ext_rate_len = rate->ext_rate_len;
-		NdisMoveMemory(mlme_rate->ext_rate, rate->ext_rate, rate->ext_rate_len);
+
+#ifdef LEGACY_RATES
+		if (pAd->CommonCfg.SupRateLen >= 1) {
+			mlme_rate->sup_rate_len = pAd->CommonCfg.SupRateLen;
+			mlme_rate->ext_rate_len = pAd->CommonCfg.SupRateLen;
+			NdisMoveMemory(mlme_rate->sup_rate, pAd->CommonCfg.Rate, pAd->CommonCfg.SupRateLen);
+			NdisMoveMemory(mlme_rate->ext_rate, pAd->CommonCfg.Rate, pAd->CommonCfg.SupRateLen);
+		} else
+#endif /*LEGACY_RATES*/
+		{
+			mlme_rate->sup_rate_len = rate->sup_rate_len;
+			NdisMoveMemory(mlme_rate->sup_rate, rate->sup_rate, rate->sup_rate_len);
+
+			/* Prepare the default value for extended rate */
+			mlme_rate->ext_rate_len = rate->ext_rate_len;
+			NdisMoveMemory(mlme_rate->ext_rate, rate->ext_rate, rate->ext_rate_len);
+		}
+
 		NdisZeroMemory(mlmeAux->Bssid, MAC_ADDR_LEN);
 #ifdef CONFIG_OWE_SUPPORT
 		/*For 5.2.2  with OWE Test Plan v1.2, Marvel AP does not respond to probe req with OWE BSS' bssid.*/
@@ -1084,13 +1112,7 @@ static VOID sync_fsm_join_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 			else
 #endif /* (CONFIG_MAP_SUPPORT)*/
 			{
-				if (IS_MT7990(pAd) ||
-					IS_MT7992(pAd) ||
-					IS_MT7993(pAd))
-					SrSwitchToApCliMode(pAd, wdev, FALSE);
-				else
-					SrDisSrBfrConnected(pAd, wdev, FALSE);
-
+				SrSwitchToApCliMode(pAd, wdev, FALSE);
 				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_SYNC, DBG_LVL_DEBUG,
 					"SrDisSrBfrConnected - FALSE\n");
 			}
@@ -1098,23 +1120,28 @@ static VOID sync_fsm_join_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 #endif /* CFG_SUPPORT_FALCON_SR */
 
 	/* We can't send any Probe request frame to meet 802.11h. */
+#ifndef RT_CFG80211_SUPPORT
 	if ((scan_active_probe_disallowed(pAd, mlmeAux->Channel) == TRUE) &&
-		(Info->BssIdx != BSS_NOT_FOUND) && (pBss->Hidden == 0))
+		(Info->BssIdx != BSS_NOT_FOUND) && pBss && (pBss->Hidden == 0))
 		isGoingToJoin = TRUE;
-	else if (WMODE_CAP_6G(wdev->PhyMode)) {
-		if (mlmeAux->SsidLen == 0 && NdisEqualMemory(mlmeAux->Bssid, ZERO_MAC_ADDR, MAC_ADDR_LEN)) {
-			/* Cannot send probe request frame with BSSID is wild card in 6G mode */
-			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_SYNC, DBG_LVL_ERROR,
-				"Bssid in Probe request shall not be wild card in 6G. (Ssid=%s, Bssid="MACSTR")\n",
-				mlmeAux->Ssid, MAC2STR(mlmeAux->Bssid));
-			isGoingToJoin = FALSE;
-		} else if (sta_enqueue_join_probe_request(pAd, wdev) == TRUE) {
+	else
+#endif
+		if (WMODE_CAP_6G(wdev->PhyMode)) {
+			if (mlmeAux->SsidLen == 0 && NdisEqualMemory(mlmeAux->Bssid, ZERO_MAC_ADDR, MAC_ADDR_LEN)) {
+				/* Cannot send probe request with BSSID is wild card in 6G*/
+				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_SYNC, DBG_LVL_ERROR,
+					"Bssid in Probe request shall not be wild card in 6G. (Ssid=%s, Bssid="MACSTR")\n",
+					mlmeAux->Ssid, MAC2STR(mlmeAux->Bssid));
+				isGoingToJoin = FALSE;
+			} else if (sta_enqueue_join_probe_request(pAd, wdev) == TRUE) {
+				isGoingToJoin = TRUE;
+			}
+		} else if (sta_enqueue_join_probe_request(pAd, wdev) == TRUE)
 			isGoingToJoin = TRUE;
-		}
-	} else if (sta_enqueue_join_probe_request(pAd, wdev) == TRUE)
-		isGoingToJoin = TRUE;
 
+#ifndef RT_CFG80211_SUPPORT
 join_ret:
+#endif
 
 	/* CFG supplicant : following ops scan may encounter ctrl sate
 	* not back to idle when timer is not trigger, when sta_enqueue_join_probe_request()
@@ -1278,7 +1305,6 @@ static VOID sync_fsm_scan_timeout_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_E
 		if (ScanCtrl->state ==	OFFCHANNEL_SCAN_START) {
 			MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_SYNC, DBG_LVL_INFO,
 					"%s	pAd->ScanCtrl.CurrentGivenChan_Index = %d\n", __func__, ScanCtrl->CurrentGivenChan_Index);
-
 			/* Last channel to scan from list */
 			if ((ScanCtrl->Num_Of_Channels	- ScanCtrl->CurrentGivenChan_Index) == 1) {
 				MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_SYNC, DBG_LVL_INFO,
@@ -1320,6 +1346,9 @@ static VOID sync_fsm_scan_timeout_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_E
 #ifdef OFFCHANNEL_SCAN_FEATURE
 		UCHAR BandIdx = HcGetBandByWdev(wdev);
 #endif
+#ifdef ZERO_PKT_LOSS_SUPPORT
+		s64 time_diff;
+#endif /* ZERO_PKT_LOSS_SUPPORT */
 		/*
 			iwpriv set auto channel selection
 			update the current index of the channel
@@ -1332,10 +1361,15 @@ static VOID sync_fsm_scan_timeout_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_E
 			UpdateChannelInfo(pAd, pAd->ApCfg.current_channel_index, pAd->ApCfg.AutoChannelAlg, wdev);
 #ifdef ZERO_PKT_LOSS_SUPPORT
 			read_channel_stats(pAd, BandIdx, &(ScanCtrl->OffCannelScanStopStats));
-			pAd->ScanCtrl.ScanTimeEndMibEvent = ktime_get();
-			pAd->ScanCtrl.ScanTimeDiff =
-				ktime_to_ms(ktime_sub(pAd->ScanCtrl.ScanTimeEndMibEvent,
-				pAd->ScanCtrl.ScanTimeStartMibEvent)) + 1;
+			mt_get_time(&pAd->ScanCtrl.ScanTimeEndMibEvent);
+			mt_get_time_diff(
+				pAd->ScanCtrl.ScanTimeStartMibEvent,
+				pAd->ScanCtrl.ScanTimeEndMibEvent,
+				&time_diff);
+			if (time_diff <= 254 || time_diff > -128)
+				pAd->ScanCtrl.ScanTimeDiff += 1;
+			else
+				pAd->ScanCtrl.ScanTimeDiff = 255;
 			update_scan_channel_stats(pAd, BandIdx, ScanCtrl);
 #endif /*ZERO_PKT_LOSS_SUPPORT*/
 #ifdef OFFCHANNEL_SCAN_FEATURE
@@ -1351,11 +1385,15 @@ static VOID sync_fsm_scan_timeout_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_E
 				Rsp.data.channel_data.channel = pAd->ChannelInfo.ChannelNo;
 #ifdef ZERO_PKT_LOSS_SUPPORT
 				Rsp.data.channel_data.tx_time = pAd->ScanChnlStats.Tx_Time;
+#ifdef OLD_CHBUSY_TIME
 				Rsp.data.channel_data.rx_time = pAd->ScanChnlStats.Rx_Time;
 				if (pAd->ScanChnlStats.Obss_Time >= pAd->ScanCtrl.ScanTimeDiff * 1000)
 					Rsp.data.channel_data.obss_time = (pAd->ScanCtrl.ScanTimeDiff * 1000);
 				else
 					Rsp.data.channel_data.obss_time = pAd->ScanChnlStats.Obss_Time;
+#else
+				Rsp.data.channel_data.cca_time = pAd->ScanChnlStats.CCA_Time;
+#endif /* OLD_CHBUSY_TIME */
 				Rsp.data.channel_data.actual_measured_time = pAd->ScanCtrl.ScanTimeDiff;
 #else
 
@@ -1433,7 +1471,7 @@ static VOID sync_fsm_scan_timeout_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_E
 
 static VOID sync_fsm_scan_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 {
-	BOOLEAN Cancelled;
+	BOOLEAN Cancelled, at2lm_wait;
 	UCHAR Ssid[MAX_LEN_OF_SSID], SsidLen, BssType;
 	UCHAR ScanType = SCAN_TYPE_MAX;
 	USHORT Status = MLME_SUCCESS;
@@ -1445,6 +1483,10 @@ static VOID sync_fsm_scan_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 	UCHAR BssIdx = 0;
 	UCHAR bandIndex = 0;
 #endif /* CONFIG_AP_SUPPORT */
+#ifdef CONFIG_STA_SUPPORT
+	PSTA_ADMIN_CONFIG pStaCfg = NULL;
+#endif
+
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 		"SYNC - LAST_CH: %d, BAND: %d\n",
 		ScanInfo->LastScanChannel, ScanCtrl->BandIdx);
@@ -1473,9 +1515,8 @@ static VOID sync_fsm_scan_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 		Status = MLME_FAIL_NO_RESOURCE;
 		goto cntl_res_err;
 	}
-
-	phy_update_channel_info(pAd, Channel2Index(pAd, wdev->channel));
-	/*check if the interface is down*/
+		phy_update_channel_info(pAd, Channel2Index(pAd, wdev->channel));
+		/*check if the interface is down*/
 	if (wdev->MarkToClose) {
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 				 "SYNC - MlmeScanReqAction after interface close\n");
@@ -1535,25 +1576,25 @@ static VOID sync_fsm_scan_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 			/*disable fw log and host log at default when off-ch scan running*/
 			if (ScanCtrl->state == OFFCHANNEL_SCAN_START)
 				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_WARN,
-					"Disable fw and host log when off-ch starts!!\n");
+					"Disable fw log when off-ch starts!!\n");
 			else
 				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_WARN,
-					"Disable fw and host log when MAP scan starts!!\n");
+					"Disable fw log when MAP scan starts!!\n");
 
-			if (DebugLevel != DBG_LVL_OFF) {
-				ScanCtrl->dbg_lvl_ori = DebugLevel;
-				set_dbg_lvl_all(DBG_LVL_OFF);
-			} else
-				ScanCtrl->dbg_lvl_ori = 0xff;
+
+			if (strncmp(pAd->physical_dev->fw_log_ctrl.fw_log_arg, "0:0", 3)) {
 #ifdef WIFI_UNIFIED_COMMAND
-			if (cap->uni_cmd_support) {
-				MtUniCmdFwLog2Host(pAd, HOST2N9, 0);
-			} else
+				if (cap->uni_cmd_support) {
+					MtUniCmdFwLog2Host(pAd, HOST2N9, 0);
+				} else
 #endif
-				MtCmdFwLog2Host(pAd, 0, 0);
+					MtCmdFwLog2Host(pAd, 0, 0);
+			}
 		}
 #endif
 #ifdef CONFIG_AP_SUPPORT
+		at2lm_wait = FALSE;
+
 		/* Disable beacon tx for all BSS */
 		for (BssIdx = 0; BssIdx < pAd->ApCfg.BssidNum; BssIdx++) {
 			struct wifi_dev *pwdev = NULL;
@@ -1566,9 +1607,28 @@ static VOID sync_fsm_scan_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 			if (bandIndex != HcGetBandByWdev(pwdev))
 				continue;
 
-			if (pwdev->bAllowBeaconing)
+			if (pAd->OpMode == OPMODE_AP
+				&& SCAN_MODE_PSV(ScanType)
+				&& ScanCtrl->SyncFsm.CurrState == SYNC_FSM_IDLE
+				&& at2lm_for_scan_is_enabled()
+				&& at2lm_for_scan(pAd, pwdev, ScanCtrl)) {
+				if (!at2lm_wait) {
+					RTMP_OS_REINIT_COMPLETION(&wdev->at2lm_mst_expiry_complete);
+					at2lm_wait = TRUE;
+				}
+				continue;
+			}
+
+			if (pwdev->bAllowBeaconing) {
+				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_DEBUG,
+					"Disable BCN TX for scan, iface:%s\n", pwdev->if_dev->name);
 				UpdateBeaconHandler(pAd, pwdev, BCN_REASON(BCN_UPDATE_DISABLE_TX));
+			}
 		}
+
+		if (at2lm_wait)
+			RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&wdev->at2lm_mst_expiry_complete, 100);
+
 #endif /* CONFIG_AP_SUPPORT */
 
 #ifdef CONFIG_AP_SUPPORT
@@ -1590,27 +1650,53 @@ static VOID sync_fsm_scan_req_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM 
 		 *	  And should send an NULL data with turned PSM bit off to AP, when scan progress done
 		 */
 		if (wdev->wdev_type == WDEV_TYPE_STA) {
-			PSTA_ADMIN_CONFIG pStaCfg = GetStaCfgByWdev(pAd, wdev);
+			pStaCfg = GetStaCfgByWdev(pAd, wdev);
+		} else if (wdev->wdev_type == WDEV_TYPE_AP) {
+			struct wifi_dev *tdev = NULL;
+			UCHAR i = 0;
 
-			if (STA_STATUS_TEST_FLAG(pStaCfg, fSTA_STATUS_MEDIA_STATE_CONNECTED) && (INFRA_ON(pStaCfg))) {
-				MAC_TABLE_ENTRY *pEntry = GetAssociatedAPByWdev(pAd, &pStaCfg->wdev);
-
-				if (pStaCfg->PwrMgmt.bDoze) {
-					MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-						"H/W is in DOZE, wake up H/W before scanning\n");
-					RTMP_FORCE_WAKEUP(pAd, pStaCfg);
+			for (i = 0; i < WDEV_NUM_MAX; i++) {
+				tdev = pAd->wdev_list[i];
+				if (tdev == NULL || !tdev->if_up_down_state)
+					continue;
+				if (tdev->wdev_type == WDEV_TYPE_STA) {
+					pStaCfg = GetStaCfgByWdev(pAd, tdev);
+					break;
 				}
-
-				RTMPSendNullFrame(pAd,
-								  pEntry,
-								  pAd->CommonCfg.TxRate,
-								  (OPSTATUS_TEST_FLAG(pAd, fOP_STATUS_WMM_INUSED) ? TRUE : FALSE),
-								  PWR_SAVE);
-				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-						 "MlmeScanReqAction -- Send PSM Data frame for off channel RM, SCAN_IN_PROGRESS=%d!\n",
-						  RTMP_TEST_FLAG(pAd, fRTMP_ADAPTER_BSS_SCAN_IN_PROGRESS));
-				OS_WAIT(20);
 			}
+		}
+
+		if (pStaCfg != NULL &&
+			STA_STATUS_TEST_FLAG(pStaCfg, fSTA_STATUS_MEDIA_STATE_CONNECTED) &&
+			(INFRA_ON(pStaCfg))) {
+			MAC_TABLE_ENTRY *pEntry = GetAssociatedAPByWdev(pAd,
+				&pStaCfg->wdev);
+
+			if (pStaCfg->PwrMgmt.bDoze) {
+				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+					"H/W is in DOZE, wake up H/W before scanning\n");
+				RTMP_FORCE_WAKEUP(pAd, pStaCfg);
+			}
+
+			if (!pEntry) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
+					"pEntry shall not be NULL!\n");
+			} else {
+				if (!AsicReadSkipTx(pAd, pEntry->wcid)) {
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_WARN,
+						"Set Skip Tx for wcid:%d\n", pEntry->wcid);
+					AsicUpdateSkipTx(pAd, pEntry->wcid, 1);
+				}
+				RtmpEnqueueForceNullFrame(pAd, pEntry->Addr, pEntry->CurrTxRate,
+								pEntry->wcid, pEntry->func_tb_idx,
+								CLIENT_STATUS_TEST_FLAG(pEntry, fCLIENT_STATUS_WMM_CAPABLE),
+								TRUE, 0, PWR_SAVE);
+			}
+
+			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+				"MlmeScanReqAction -- Send PSM Data frame for off channel RM, SCAN_IN_PROGRESS=%d!\n",
+						RTMP_TEST_FLAG(pAd, fRTMP_ADAPTER_BSS_SCAN_IN_PROGRESS));
+			OS_WAIT(20);
 		}
 #endif
 
@@ -1808,7 +1894,7 @@ VOID sync_fsm_peer_response_scan_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 	pVIE->Length = 0;
 
 	if (PeerBeaconAndProbeRspSanity(pAd, wdev,
-									Elem->Msg, Elem->MsgLen, Elem->Channel,
+									Elem->Msg, Elem->MsgLen, Elem->Channel, &Elem->rssi_info,
 									ie_list, &LenVIE, pVIE, FALSE, FALSE)) {
 		ULONG Idx;
 		MAC_TABLE_ENTRY *pEntry = NULL;
@@ -1861,6 +1947,26 @@ VOID sync_fsm_peer_response_scan_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 			}
 		}
 #endif /* CONFIG_MAP_SUPPORT */
+#endif /* CONFIG_STA_SUPPORT */
+
+#ifdef CONFIG_STA_SUPPORT
+#ifdef RT_CFG80211_SUPPORT
+#ifdef SCAN_SUPPORT
+			if ((wdev->wdev_type == WDEV_TYPE_STA) && (pAd->CommonCfg.bIEEE80211H == 1)
+				&& RadarChannelCheck(pAd, ScanCtrl->Channel) && (wdev->FireProbe_on_DFS == FALSE)
+				&& CFG80211DRV_OpsScanRunning(pAd)) {
+				PSTA_ADMIN_CONFIG pApCliEntry = &pAd->StaCfg[wdev->func_idx];
+
+				wdev->FireProbe_on_DFS = TRUE;
+				if (pApCliEntry->CfgSsidLen > 0) {
+					scan_extra_probe_req(pAd, OPMODE_STA, SCAN_ACTIVE, wdev,
+										  pApCliEntry->CfgSsid, pApCliEntry->CfgSsidLen);
+				}
+				scan_extra_probe_req(pAd, OPMODE_STA, SCAN_ACTIVE, wdev,
+										  0, 0);
+			}
+#endif /* SCAN_SUPPORT */
+#endif /* RT_CFG80211_SUPPORT */
 #endif /* CONFIG_STA_SUPPORT */
 
 #ifdef WIFI_REGION32_HIDDEN_SSID_SUPPORT
@@ -2002,7 +2108,7 @@ VOID sync_fsm_peer_response_scan_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 		/* Check if this scan channel is the effeced channel */
 		if ( pStaCfg && (
 #ifdef APCLI_SUPPORT
-				 APCLI_IF_UP_CHECK(pAd, wdev->func_idx) ||
+				 (wdev->func_idx >= 0 && APCLI_IF_UP_CHECK(pAd, wdev->func_idx)) ||
 #endif /* APCLI_SUPPORT */
 #ifdef CONFIG_STA_SUPPORT
 				 INFRA_ON(pStaCfg) ||
@@ -2065,7 +2171,7 @@ VOID sync_fsm_peer_response_scan_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 				pBssEntry->MinSNR = -5;
 
 			NdisMoveMemory(pBssEntry->MacAddr, &ie_list->Addr2[0], MAC_ADDR_LEN);
-
+#ifndef APCLI_CFG80211_SUPPORT
 			if ((pFrame->Hdr.FC.SubType == SUBTYPE_PROBE_RSP) && (LenVIE != 0)) {
 				pBssEntry->VarIeFromProbeRspLen = 0;
 
@@ -2075,6 +2181,7 @@ VOID sync_fsm_peer_response_scan_action(struct _RTMP_ADAPTER *pAd, MLME_QUEUE_EL
 					RTMPMoveMemory(pBssEntry->pVarIeFromProbRsp, pVIE, LenVIE);
 				}
 			}
+#endif
 		}
 
 #ifdef RT_CFG80211_SUPPORT
@@ -2340,7 +2447,7 @@ static VOID sync_fsm_peer_response_idle_action(struct _RTMP_ADAPTER *pAd, MLME_Q
 	/* PeerBeaconAndProbeRspSanity() may overwrite ie_list->Channel if beacon or  probe resp contain IE_DS_PARM */
 	ie_list->Channel = Elem->Channel;
 
-	if (PeerBeaconAndProbeRspSanity(pAd, wdev, Elem->Msg, Elem->MsgLen, Elem->Channel,
+	if (PeerBeaconAndProbeRspSanity(pAd, wdev, Elem->Msg, Elem->MsgLen, Elem->Channel, &Elem->rssi_info,
 									ie_list, &LenVIE, pVIE, FALSE, FALSE) == FALSE)
 		goto LabelErr;
 #ifdef VENDOR10_CUSTOM_RSSI_FEATURE
@@ -2430,7 +2537,6 @@ static VOID sync_fsm_peer_response_join_action(struct _RTMP_ADAPTER *pAd, MLME_Q
 	struct _MLME_AUX *mlmeAux = &pStaCfg->MlmeAux;
 #endif
 
-
 	if (ScanCtrl->ScanReqwdev != wdev) {
 		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_SYNC, DBG_LVL_DEBUG,
 			"%s is not in JOIN state (wdev %s issued scan)!\n",
@@ -2459,7 +2565,7 @@ static VOID sync_fsm_peer_response_join_action(struct _RTMP_ADAPTER *pAd, MLME_Q
 
 	NdisZeroMemory(ie_list, sizeof(BCN_IE_LIST));
 
-	if (PeerBeaconAndProbeRspSanity(pAd, wdev, Elem->Msg, Elem->MsgLen, Elem->Channel,
+	if (PeerBeaconAndProbeRspSanity(pAd, wdev, Elem->Msg, Elem->MsgLen, Elem->Channel, &Elem->rssi_info,
 									ie_list, &LenVIE, pVIE, TRUE, FALSE) == FALSE)
 		goto LabelErr;
 #ifdef VENDOR10_CUSTOM_RSSI_FEATURE
@@ -2569,7 +2675,11 @@ static VOID sync_fsm_peer_response_join_action(struct _RTMP_ADAPTER *pAd, MLME_Q
 		}
 	}
 #endif
-
+	if (!MAC_ADDR_EQUAL(pStaCfg->CfgApCliBssid, ZERO_MAC_ADDR) &&
+			!MAC_ADDR_EQUAL(pStaCfg->CfgApCliBssid, ie_list->Addr2)) {
+		MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_ERROR, "ERROR: AP BSSID not equal CfgApCliBssid="MACSTR",  ie_list->Addr2="MACSTR"\n", MAC2STR(pStaCfg->CfgApCliBssid), MAC2STR(ie_list->Addr2));
+		goto LabelErr;
+	}
 	/*
 		BEACON from desired BSS/IBSS found. We should be able to decide most
 		BSS parameters here.
@@ -2605,9 +2715,14 @@ static VOID sync_fsm_peer_response_join_action(struct _RTMP_ADAPTER *pAd, MLME_Q
 		HAS_EHT_CAPS_EXIST(ie_list->cmm_ies.ie_exists) ?
 			SET_EHT_CAPS_EXIST(pStaCfg->MlmeAux.ie_exists) :
 			CLR_EHT_CAPS_EXIST(pStaCfg->MlmeAux.ie_exists);
+
+		if (!HAS_EHT_MLD_EXIST(ie_list->cmm_ies.ie_exists))
+			CLR_EHT_MLD_EXIST(pStaCfg->MlmeAux.ie_exists);
+
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_SYNC, DBG_LVL_INFO,
-			"RootAP EHT_CAP(%d)\n",
-			HAS_EHT_CAPS_EXIST(pStaCfg->MlmeAux.ie_exists) ? 1 : 0);
+			"RootAP EHT_CAP(%d), EHT_MLD(%d)\n",
+			HAS_EHT_CAPS_EXIST(pStaCfg->MlmeAux.ie_exists) ? 1 : 0,
+			HAS_EHT_MLD_EXIST(pStaCfg->MlmeAux.ie_exists) ? 1 : 0);
 
 		if (!IS_APCLI_DISABLE_MLO(wdev) && HAS_EHT_MLD_EXIST(ie_list->cmm_ies.ie_exists)
 #ifdef APCLI_CFG80211_SUPPORT

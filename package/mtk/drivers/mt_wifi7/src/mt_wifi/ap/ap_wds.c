@@ -413,8 +413,10 @@ MAC_TABLE_ENTRY *MacTableInsertWDSEntry(
 
 				pEntry->MmpsMode = MMPS_DISABLE;
 				ht_cap = (HT_CAPABILITY_IE *)wlan_operate_get_ht_cap(wdev);
-				NdisMoveMemory(&pEntry->HTCapability, ht_cap, sizeof(HT_CAPABILITY_IE));
-				has_ht_cap = TRUE;
+				if (ht_cap) {
+					NdisMoveMemory(&pEntry->HTCapability, ht_cap, sizeof(HT_CAPABILITY_IE));
+					has_ht_cap = TRUE;
+				}
 
 #ifdef TXBF_SUPPORT
 				if (bf_is_support(wdev) == FALSE) {
@@ -1349,7 +1351,6 @@ static struct wifi_dev_ops wds_wdev_ops = {
 	.find_cipher_algorithm = wds_find_cipher_algorithm,
 	.mac_entry_lookup = mac_entry_lookup,
 	.media_state_connected = media_state_connected,
-	.ioctl = rt28xx_ap_ioctl,
 	.open = wds_inf_open,
 	.close = wds_inf_close,
 	.linkup = wifi_sys_linkup,
@@ -1358,7 +1359,7 @@ static struct wifi_dev_ops wds_wdev_ops = {
 	.disconn_act = wifi_sys_disconn_act,
 };
 
-VOID WDS_Init(RTMP_ADAPTER *pAd, UCHAR band_idx, RTMP_OS_NETDEV_OP_HOOK *pNetDevOps)
+VOID WDS_Init(RTMP_ADAPTER *pAd, UCHAR band_idx, struct mt_os_net_dev_op_hook *pNetDevOps)
 {
 	INT if_idx = -1, count = 0, netdev_idx = 0;
 	PNET_DEV pWdsNetDev;
@@ -1408,8 +1409,8 @@ VOID WDS_Init(RTMP_ADAPTER *pAd, UCHAR band_idx, RTMP_OS_NETDEV_OP_HOOK *pNetDev
 				break;
 			}
 
-			pWdsNetDev = RtmpOSNetDevCreate(MC_RowID, &IoctlIF, INT_WDS, netdev_idx,
-							sizeof(struct mt_dev_priv), dev_name, TRUE);
+			pWdsNetDev = os_net_dev_create(MC_RowID, &IoctlIF, INT_WDS, netdev_idx,
+					sizeof(struct mt_net_dev_priv), dev_name, TRUE);
 
 
 			if (pWdsNetDev == NULL) {
@@ -1449,13 +1450,13 @@ VOID WDS_Init(RTMP_ADAPTER *pAd, UCHAR band_idx, RTMP_OS_NETDEV_OP_HOOK *pNetDev
 #endif /* CONFIG_RA_PHY_RATE_SUPPORT */
 
 			/* transfor RXBLK Addr1 according this adddress */
-			RTMP_OS_NETDEV_SET_PRIV(pWdsNetDev, pAd);
-			RTMP_OS_NETDEV_SET_WDEV(pWdsNetDev, wdev);
+			mt_os_net_dev_set_priv(pWdsNetDev, pAd);
+			mt_os_net_dev_set_wdev(pWdsNetDev, wdev);
 			pNetDevOps->priv_flags = INT_WDS;
 			pNetDevOps->needProtcted = TRUE;
 			pNetDevOps->wdev = wdev;
 			/* Register this device */
-			RtmpOSNetDevAttach(pAd->OpMode, pWdsNetDev, pNetDevOps);
+			os_net_dev_attach(pAd, pWdsNetDev, pNetDevOps);
 			WDS_ENTRY_SET_INITED(wds_entry->flag);
 		} else {
 			update_att_from_wdev(wdev, main_wdev);
@@ -1487,9 +1488,9 @@ VOID WDS_Remove(RTMP_ADAPTER *pAd)
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WDS, DBG_LVL_INFO, "index:%d\n", index);
 
 		if (wdev->if_dev) {
-			RtmpOSNetDevProtect(1);
+			mt_os_net_dev_protect(1);
 			RtmpOSNetDevDetach(wdev->if_dev);
-			RtmpOSNetDevProtect(0);
+			mt_os_net_dev_protect(0);
 			wdev_deinit(pAd, wdev);
 #ifndef RT_CFG80211_SUPPORT
 			RtmpOSNetDevFree(wdev->if_dev);
@@ -1502,42 +1503,6 @@ VOID WDS_Remove(RTMP_ADAPTER *pAd)
 
 	pAd->WdsTab.wds_num = 0;
 }
-
-
-BOOLEAN WDS_StatsGet(RTMP_ADAPTER *pAd, RT_CMD_STATS *pStats)
-{
-	INT WDS_apidx = 0, index;
-	RT_802_11_WDS_ENTRY *wds_entry;
-
-	for (index = 0; index < MAX_WDS_ENTRY; index++) {
-		if (pAd->WdsTab.WdsEntry[index].wdev.if_dev == pStats->pNetDev) {
-			WDS_apidx = index;
-			break;
-		}
-	}
-
-	if (index >= MAX_WDS_ENTRY) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_WDS, DBG_LVL_ERROR, "can not find wds I/F\n");
-		return FALSE;
-	}
-
-	wds_entry = &pAd->WdsTab.WdsEntry[WDS_apidx];
-	pStats->pStats = pAd->stats;
-	pStats->rx_packets = wds_entry->WdsCounter.ReceivedFragmentCount.QuadPart;
-	pStats->tx_packets = wds_entry->WdsCounter.TransmittedFragmentCount.QuadPart;
-	pStats->rx_bytes = wds_entry->WdsCounter.ReceivedByteCount;
-	pStats->tx_bytes = wds_entry->WdsCounter.TransmittedByteCount;
-	pStats->rx_errors = wds_entry->WdsCounter.RxErrorCount;
-	pStats->tx_errors = wds_entry->WdsCounter.TxErrors;
-	pStats->multicast = wds_entry->WdsCounter.MulticastReceivedFrameCount.QuadPart;   /* multicast packets received */
-	pStats->collisions = 0;  /* Collision packets */
-	pStats->rx_over_errors = wds_entry->WdsCounter.RxNoBuffer;                   /* receiver ring buff overflow */
-	pStats->rx_crc_errors = 0;/*pAd->WlanCounters.FCSErrorCount;     // recved pkt with crc error */
-	pStats->rx_frame_errors = 0; /* recv'd frame alignment error */
-	pStats->rx_fifo_errors = wds_entry->WdsCounter.RxNoBuffer;                   /* recv'r fifo overrun */
-	return TRUE;
-}
-
 
 /*
 * WDS_Open

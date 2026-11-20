@@ -31,6 +31,9 @@
 #define __DEBUG_H__
 
 
+#ifdef MTK_LINUX_MULDF_ALL_ON
+#include "os/rt_linux.h"
+#endif /* MTK_LINUX_MULDF_ALL_ON */
 /* */
 /*  Debug information verbosity: lower values indicate higher urgency */
 /* */
@@ -75,9 +78,9 @@
 #define DBG_CAT_INTF     26
 #define DBG_CAT_ANDLINK  27 /* ANDLINK related */
 #define DBG_CAT_CFG80211 28
-#define DBG_CAT_MLR	 29
-#define DBG_CAT_CCN67     30 /* CCN67 related */
-#define DBG_CAT_RSV2     31 /* reserved index for code development */
+#define DBG_CAT_MLR      29
+#define DBG_CAT_CCN67    30 /* CCN67 related */
+#define DBG_CAT_TDMA     31 /* TDMA related */
 #define DBG_CAT_MAX      31
 #define DBG_CAT_ALL      DBG_CAT_MISC
 #define DBG_CAT_EN_ALL_MASK 0xFFFFFFFFu
@@ -144,6 +147,7 @@
 #define CATFW_PHY		0x00001000u
 #define CATFW_EAP		0x00002000u /* Enterprise AP */
 #define CATFW_SDO		0x00004000u /* SDO config */
+#define CATFW_MCU		0x00008000u /* Mcu operation for FW CMD */
 
 /* Sub-Category of  DBG_CAT_HIF */
 #define CATHIF_PCI		0x00000002u
@@ -171,7 +175,11 @@
 #define CATAP_BMC_SN		0x00020000u /* BMC SN */
 #define CATAP_VOW		0x00040000u /* debug flag for VOW */
 #define CATAP_RECONF_FLOW		0x00080000u
-#define CATAP_BPCC		0x00100000u
+#define CATAP_BPCC			0x00100000u
+#define CATAP_ZR_HDO_RM	0x00200000u
+#define CATAP_APLP_CMM		0x00400000u
+#define CATAP_APLP_TPO		0x00800000u
+#define CATAP_APLP_1RPD	0x01000000u
 
 /* Sub-Category of  DBG_CAT_CLIENT */
 #define CATCLIENT_ADHOC		0x00000002u
@@ -346,7 +354,6 @@
 #define CATCCN67_RX     0x00000002u
 #define CATCCN67_TX     0x00000004u
 #define CATCCN67_CFG    0x00000008u
-#define CATCCN67_DSAE   0x00000010u
 
 /* SUb-Category of DBG_CAT_INTF */
 #define CATINTF_UP      0x00000002u	/* interface init, up */
@@ -363,12 +370,20 @@
 #define CATCFG80211_STA		0x00000004u
 #define CATCFG80211_CMM		0x00000008u
 #define CATCFG80211_INTF	0x00000010u
+#define CATCFG80211_VNDR	0x00000020u
 
 /* Sub-Category of  DBG_CAT_MLR */
 #define CATMLR_CFG		0x00000002u
 #define CATMLR_TX		0x00000004u
 #define CATMLR_FRAG		0x00000008u
 #define CATMLR_EVENT		0x00000010u
+
+/* Sub-Category of  DBG_CAT_TDMA */
+#define CATTDMA_CFG		0x00000002u
+#define CATTDMA_TX		0x00000004u
+#define CATTDMA_RX		0x00000008u
+#define CATTDMA_SCH		0x00000010u
+
 
 /***********************************************************************************
  *	Debugging and printing related definitions and prototypes
@@ -409,12 +424,38 @@ extern UINT32		DebugSubCategory[DBG_LVL_MAX + 1][32];
 #define HOST_HEXDUMP(pAd, str, va, size)
 #endif
 
+#ifdef MTK_LINUX_MULDF_ALL_ON
+
+#ifdef DBG_ENHANCE
+#define MTWF_DBG(pAd, Category, SubCategory, Level, ...)	\
+	do {	\
+		if (((0x1 << Category) & DebugCategory)	\
+			&& (SubCategory & DebugSubCategory[Level][Category])) {	\
+			mtwf_dbg_prt(pAd, Category, Level, __func__, __LINE__, ##__VA_ARGS__);\
+			MULDF_PRINT(MTK_MSG_INFO, MULDF_CAT_MTWF, NULL, mtwf_dbg_cat_name(Category), ##__VA_ARGS__); \
+		}	\
+	} while (0)
+
+
+#else
+#define MTWF_DBG(pAd, Category, SubCategory, Level, ...)	\
+	do {	\
+		if (((0x1 << Category) & DebugCategory)		\
+			&& (SubCategory & DebugSubCategory[Level][Category])) {	\
+			MTWF_PRINT(__VA_ARGS__);	\
+			MULDF_PRINT(MTK_MSG_INFO, MULDF_CAT_MTWF, NULL, NULL, ##__VA_ARGS__); \
+		}	\
+	} while (0)
+#endif
+
+#else /* MTK_LINUX_MULDF_ALL_ON */
+
 #ifdef DBG_ENHANCE
 #define MTWF_DBG(pAd, Category, SubCategory, Level, ...)	\
 	do {	\
 		if (((0x1 << Category) & DebugCategory)	\
 			&& (SubCategory & DebugSubCategory[Level][Category]))	\
-			mtwf_dbg_prt(pAd,Category,Level,__func__,__LINE__,##__VA_ARGS__);\
+			mtwf_dbg_prt(pAd, Category, Level, __func__, __LINE__, ##__VA_ARGS__);	\
 	} while (0)
 #else
 #define MTWF_DBG(pAd, Category, SubCategory, Level, ...)	\
@@ -424,6 +465,8 @@ extern UINT32		DebugSubCategory[DBG_LVL_MAX + 1][32];
 			MTWF_PRINT(__VA_ARGS__);	\
 	} while (0)
 #endif
+
+#endif /* MTK_LINUX_MULDF_ALL_ON */
 
 /* Printing log without prefix, NP: No prefix */
 #define MTWF_DBG_NP(Category, SubCategory, Level, ...)	\

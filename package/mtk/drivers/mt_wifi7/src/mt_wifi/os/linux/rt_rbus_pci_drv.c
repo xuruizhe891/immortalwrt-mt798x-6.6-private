@@ -36,7 +36,6 @@ INT RTPCICmdThread(
 	status = 0;
 	pTask = (RTMP_OS_TASK *)Context;
 	pAd = (PRTMP_ADAPTER)RTMP_OS_TASK_DATA_GET(pTask);
-	RtmpOSTaskCustomize(pTask);
 	NdisAcquireSpinLock(&pAd->CmdQLock);
 	pAd->CmdQ.CmdQState = RTMP_TASK_STAT_RUNNING;
 	CmdQState = pAd->CmdQ.CmdQState;
@@ -103,7 +102,6 @@ INT RTPCICmdThread(
 	 * of execution immediately upon a complete().
 	 */
 	MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_PCI, DBG_LVL_INFO, "<---RTPCICmdThread\n");
-	RtmpOSTaskNotifyToExit(pTask);
 	return 0;
 }
 

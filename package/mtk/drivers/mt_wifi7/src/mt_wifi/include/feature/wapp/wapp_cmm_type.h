@@ -65,7 +65,11 @@
 #define MAX_HE_MCS_LEN 12
 #define MAX_OP_CLASS 16
 #define MAX_LEN_OF_SSID 32
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+#define MAX_NUM_OF_CHANNELS		300
+#else
 #define MAX_NUM_OF_CHANNELS		59
+#endif
 #if (defined(MTK_MLO_MAP_SUPPORT) && defined(DOT11_EHT_BE))
 #define ASSOC_REQ_LEN	1024
 #else
@@ -233,6 +237,7 @@ typedef enum {
 	WAPP_CLI_ALL_LEAVE_EVENT,
 	WAPP_T2LM_RESPONSE_REPORT,
 	WAPP_SR_SUPPORT_MODE_RSP,
+	WAPP_SSID_CHANGE,
 } WAPP_EVENT_ID;
 
 typedef enum {
@@ -770,16 +775,43 @@ typedef struct GNU_PACKED _wdev_ap_config {
 	u8 rssi_steer;
 } wdev_ap_config;
 
+#ifdef REPORT_CH_TXPWR_SUPPORT
+struct GNU_PACKED ch_tx_pwr_limit {
+	u8 channel;
+	u8 pwrlimit;
+};
+#endif
+struct GNU_PACKED pwr_limit_ext {
+	u8	op_class;
+	u8	max_pwr;
+#ifdef REPORT_CH_TXPWR_SUPPORT
+	u8	ch_num;
+	struct ch_tx_pwr_limit ch_pwr[MAX_NUM_OF_CHANNELS];
+#endif
+};
+
+struct GNU_PACKED _wdev_tx_power_ext {
+	u8		num_of_op_class;
+	struct pwr_limit_ext tx_pwr_limit[MAX_OP_CLASS];
+	u16 tx_pwr;
+#ifdef REPORT_CH_TXPWR_SUPPORT
+	u8 band;
+	u8 tx_power_set;
+#endif
+};
+
 struct GNU_PACKED pwr_limit {
 	u8	op_class;
 	u8	max_pwr;
 };
+
 
 typedef struct GNU_PACKED _wdev_tx_power {
 	u8		num_of_op_class;
 	struct pwr_limit tx_pwr_limit[MAX_OP_CLASS];
 	u16 tx_pwr;
 } wdev_tx_power;
+
 
 /*Driver detects sta needed to steer*/
 typedef struct GNU_PACKED _wdev_steer_sta {
@@ -1468,6 +1500,7 @@ union GNU_PACKED wapp_event_data {
 	u8 eht_ch_change;
 	struct wapp_eht_operations_info eht_op_info;
 	u32 sr_support_mode;
+	NDIS_802_11_SSID SSID;	/* mandatory */
 };
 
 struct GNU_PACKED wapp_event {
@@ -1555,4 +1588,17 @@ typedef union GNU_PACKED _RRM_BSSID_INFO
 	} field;
 	u32 word;
 } RRM_BSSID_INFO, *PRRM_BSSID_INFO;
+
+#ifdef REPORT_CH_TXPWR_SUPPORT
+struct GNU_PACKED tx_pwr_limit {
+	u8 channel;
+	u8 pwrlimit[5];
+};
+
+struct GNU_PACKED _wdev_tx_power_limit {
+	u8 ch_num;
+	u8 resv[3];
+	struct tx_pwr_limit tx_pwr[59];
+};
+#endif
 #endif /* __WAPP_TYPES_H__ */

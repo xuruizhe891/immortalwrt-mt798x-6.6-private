@@ -1045,20 +1045,20 @@ int ccmp_init_iv_and_aad(u8 *hdr_ptr, u8 *pn, u8 *iv, u8 *aad)
 	return aad_len;
 }
 
-int ccmp_encrypt(struct crypto_aead *tfm, TX_BLK *pTxBlk, u8 *hdr_ptr, u8 *wifi_hdr)
+int ccmp_encrypt(void *tfm, TX_BLK *pTxBlk, u8 *hdr_ptr, u8 *wifi_hdr)
 {
 	u8 aad[30];
 	u8 iv[AES_BLOCK_SIZES];
 	int aad_len;
 	u8 iv_offset = 0;
-	size_t mic_len = mt_crypto_aead_authsize(tfm);
+	size_t mic_len = mt_os_crypto_aead_authsize(tfm);
 
 	iv_offset = ccmp_pn2hdr(pTxBlk->KeyIdx, pTxBlk->pKey->TxTsc, hdr_ptr);
 	hdr_ptr += iv_offset;
 	pTxBlk->MpduHeaderLen += iv_offset;
 
 	aad_len = ccmp_init_iv_and_aad(wifi_hdr, pTxBlk->pKey->TxTsc, iv, aad);
-	if (mt_aead_encrypt(tfm, iv, aad, aad_len, pTxBlk->pSrcBufData, pTxBlk->SrcBufLen, (pTxBlk->pSrcBufData + pTxBlk->SrcBufLen))) {
+	if (mt_os_crypto_aead_encrypt(tfm, iv, aad, aad_len, pTxBlk->pSrcBufData, pTxBlk->SrcBufLen, (pTxBlk->pSrcBufData + pTxBlk->SrcBufLen))) {
 		/* encryp error , drop */
 		return NDIS_STATUS_FAILURE;
 	}
@@ -1069,7 +1069,7 @@ int ccmp_encrypt(struct crypto_aead *tfm, TX_BLK *pTxBlk, u8 *hdr_ptr, u8 *wifi_
 	return NDIS_STATUS_SUCCESS;
 }
 
-int ccmp_decrypt(struct crypto_aead *tfm, RX_BLK *pRxBlk, u8 *pn, u8 *wifi_hdr)
+int ccmp_decrypt(void *tfm, RX_BLK *pRxBlk, u8 *pn, u8 *wifi_hdr)
 {
 	u8 aad[30];
 	u8 iv[AES_BLOCK_SIZES];
@@ -1077,12 +1077,12 @@ int ccmp_decrypt(struct crypto_aead *tfm, RX_BLK *pRxBlk, u8 *pn, u8 *wifi_hdr)
 	u8 iv_offset = 0;
 	u8 *hdr_ptr = pRxBlk->pData;
 	u16 data_len = pRxBlk->DataSize;
-	size_t mic_len = mt_crypto_aead_authsize(tfm);
+	size_t mic_len = mt_os_crypto_aead_authsize(tfm);
 
 	iv_offset = ccmp_hdr2pn(pn, hdr_ptr);
 	aad_len = ccmp_init_iv_and_aad(wifi_hdr, pn, iv, aad);
 
-	if (mt_aead_decrypt((struct crypto_aead *)tfm, iv, aad, aad_len, hdr_ptr + iv_offset, data_len - iv_offset - mic_len, hdr_ptr + data_len - mic_len))
+	if (mt_os_crypto_aead_decrypt(tfm, iv, aad, aad_len, hdr_ptr + iv_offset, data_len - iv_offset - mic_len, hdr_ptr + data_len - mic_len))
 		return NDIS_STATUS_FAILURE;
 
 	return NDIS_STATUS_SUCCESS;

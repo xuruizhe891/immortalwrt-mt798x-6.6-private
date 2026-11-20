@@ -38,6 +38,7 @@ VOID phy_cfg_init(struct phy_cfg *obj)
 	obj->fixed_mcs = 0xff;
 	obj->ul_mu_data_disable_rx = 1;
 	obj->er_su_rx_disable = 0;
+	obj->tx_retry_counter_mode = 0;
 }
 
 VOID phy_cfg_exit(struct phy_cfg *obj)
@@ -263,9 +264,34 @@ VOID wlan_config_set_fixed_mcs(struct wifi_dev *wdev, UINT8 fixed_mcs)
 	cfg->phy_conf.fixed_mcs = fixed_mcs;
 }
 
+VOID wlan_config_set_tx_retry_counter_mode(struct wifi_dev *wdev, UINT8 tx_retry_counter_mode)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+
+	if (!cfg) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "cfg NULL\n");
+		return;
+	}
+	cfg->phy_conf.tx_retry_counter_mode = tx_retry_counter_mode;
+
+}
+
+
 /*
 *Get
 */
+UINT8 wlan_config_get_tx_retry_counter_mode(struct wifi_dev *wdev)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+
+	if (!cfg) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "cfg NULL\n");
+		return 0;
+	}
+
+	return cfg->phy_conf.tx_retry_counter_mode;
+}
+
 UCHAR wlan_config_get_ch_band(struct wifi_dev *wdev)
 {
 	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;

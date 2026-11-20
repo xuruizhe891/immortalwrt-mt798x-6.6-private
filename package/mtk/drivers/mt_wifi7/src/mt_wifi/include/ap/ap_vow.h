@@ -90,16 +90,15 @@ enum VOW_FEATURE {
 #define VOW_SPL_STA_NUM			0
 #define VOW_SPL_STA_NUM_LIMIT		4
 
-/* Multi client WMM parameter, for multi-client balance/near-far test */
-#define DL_MULTI_CLIENT_CWMAX		0x6
-#define DL_MULTI_CLIENT_CWMIN		0x4
-#define UL_MULTI_CLIENT_CWMAX		0x6
-#define UL_MULTI_CLIENT_CWMIN		0x5
-
-/* mcli schedule iwpriv cmd */
-#define MCLI_TCP_CNT_TH		1
-#define MCLI_DL_WRR_ENABLE	2
-#define MCLI_CWMIN_CWMAX_PARAM	3
+/* mcli schedule debug cmd id */
+enum {
+	MCLI_MURU_PARAM = 0,
+	MCLI_SCH_ALGO_PARAM,
+	MCLI_CW_AIFS_PARAM,
+	MCLI_TXOP_PARAM,
+	MCLI_AGG_PARAM,
+	MCLI_MAX_PARAM
+};
 
 /* MACRO for status */
 #define VOW_IS_ENABLED(_pAd) ((_pAd != NULL) && \
@@ -222,7 +221,6 @@ typedef struct _VOW_BSS_USER_CFG_T {
 	UINT16  max_airtime_token; /* the amount of ceiling airtime token are filled periodically */
 
 	UINT8   band_idx;   /* belongs to which RF(Radio) band */
-	UINT8   group_table_idx;
 
 	BOOLEAN bw_on;   /* bandwidth control */
 	BOOLEAN at_on;   /* airtime control */
@@ -235,6 +233,8 @@ typedef struct _VOW_STA_USER_CFG_T {
 	UINT8       wmm_idx;    /* belongs to which WMM group */
 	UINT8       ac_change_rule; /* for dynamic AC changing. */
 	BOOLEAN     paused; /* if this station TX is paused. */
+	UINT8       bw_group;      /* belongs to which control bwc group */
+	UINT8       reserved[3];
 } VOW_STA_USER_CFG_T, *PBW_STA_USER_CFG_T;
 
 /* mcli traffic mode */
@@ -246,14 +246,17 @@ enum {
 
 /* for mcli param configure */
 typedef struct _VOW_MCLI_SCH_CFG_T {
-	UINT32	tcp_cnt_th;		/* used to distinguish tcp or udp pair */
-	USHORT	mcli_tcp_num;
-	BOOLEAN	dl_wrr_en;	/* enable DL wrr mechanism */
-	UINT8	sch_type;	/* record default sch_type */
-	UINT8	sch_policy;	/* record default sch_policy */
-	UINT8	schedule_cond_running;	/* mclisch running status */
-	UINT8	cwmin[VOW_TRAFFIC_MODE_MAX];	/* mcli shcedule DL/UL BE cwmin param */
-	UINT8	cwmax[VOW_TRAFFIC_MODE_MAX];	/* mcli shcedule DL/UL BE cwmax param */
+	UINT8 sch_status; /* mcli sch running status */
+	UINT8 sch_type; /* record default sch_type */
+	UINT8 sch_policy; /* record default sch_policy */
+	UINT8 muru[VOW_TRAFFIC_MODE_MAX]; /* mcli sch DL/UL muru param */
+	UINT8 type[VOW_TRAFFIC_MODE_MAX]; /* mcli sch DL/UL type param */
+	UINT8 policy[VOW_TRAFFIC_MODE_MAX]; /* mcli sch DL/UL policy param */
+	UINT8 cwmax[VOW_TRAFFIC_MODE_MAX]; /* mcli sch DL/UL BE cwmax param */
+	UINT8 cwmin[VOW_TRAFFIC_MODE_MAX]; /* mcli sch DL/UL BE cwmin param */
+	UINT8 aifs[VOW_TRAFFIC_MODE_MAX]; /* mcli sch DL/UL BE aifs param */
+	UINT16 txop[VOW_TRAFFIC_MODE_MAX]; /* mcli sch DL/UL txop param */
+	UINT16 agg[VOW_TRAFFIC_MODE_MAX]; /* mcli sch DL/UL agg param */
 } VOW_MCLI_SCH_CFG_T, *PVOW_MCLI_SCH_CFG_T;
 
 /* for control */
@@ -388,7 +391,7 @@ VOID vow_reset_dvt(struct _RTMP_ADAPTER *pad);
 INT vow_set_schedule_ctrl(struct _RTMP_ADAPTER *pad, UINT8 sch_type, UINT8 sch_policy);
 UINT16 vow_convert_rate_token(struct _RTMP_ADAPTER *pad, UINT8 type, UINT8 group_id);
 UINT16 vow_convert_airtime_token(struct _RTMP_ADAPTER *pad, UINT8 type, UINT8 group_id);
-VOID vow_set_client(struct _RTMP_ADAPTER *pad, UINT8 group, UINT16 sta_id, UINT8 wmm_id);
+VOID vow_set_client(struct _RTMP_ADAPTER *pad, UINT8 group, UINT8 bw_group, UINT16 sta_id, UINT8 wmm_id);
 VOID vow_group_band_map(struct _RTMP_ADAPTER *pad, UCHAR band_idx, UCHAR group_idx);
 VOID vow_mbss_grp_band_map(struct _RTMP_ADAPTER *pad, struct wifi_dev *wdev);
 VOID vow_mbss_wmm_map(struct _RTMP_ADAPTER *pad, struct wifi_dev *wdev);
@@ -487,7 +490,7 @@ INT set_vow_mcli_schedule_en(
 	IN	struct _RTMP_ADAPTER *pAd,
 	IN	RTMP_STRING * arg);
 
-INT set_vow_mcli_schedule_parm(
+INT set_vow_mcli_schedule_param(
 	IN	struct _RTMP_ADAPTER *pAd,
 	IN	RTMP_STRING * arg);
 

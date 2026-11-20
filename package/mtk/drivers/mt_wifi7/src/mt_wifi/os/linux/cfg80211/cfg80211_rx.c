@@ -37,7 +37,7 @@
  *******************************************************************************
  */
 
-#if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_SAE_SUPPORT) || defined(CCN67_SPLIT_MAC_SUPPORT)
+#if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_SAE_SUPPORT)
 BOOLEAN CFG80211_AuthReqHandler(
 	struct _RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, void *pData, AUTH_FRAME_INFO *auth_info)
 {
@@ -57,6 +57,23 @@ BOOLEAN CFG80211_AuthReqHandler(
 		MTWF_DBG(pAd, DBG_CAT_RX, CATRX_MGMT, DBG_LVL_ERROR, "%d, wdev is null\n", __LINE__);
 		return FALSE;
 	}
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 0, 0) <= CFG_CFG80211_VERSION)
+	/*hostapd-2.11 the auth sae confirm req, if the entry inserted should replace*/
+	/*the sa to the mld mac*/
+	if (auth_info->auth_alg == AUTH_MODE_SAE && auth_info->auth_seq == SAE_CONFIRM_SEQ) {
+		MAC_TABLE_ENTRY *pEntry = MacTableLookup(pAd, auth_info->addr2);
+
+		if (pEntry && pEntry->mlo.mlo_en) {
+			PFRAME_802_11 frame = (PFRAME_802_11)pRxBlk->pData;
+
+			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_INFO,
+			"replace setuplink addr(sa): "MACSTR" to mld mac:"MACSTR"\n",
+			MAC2STR(frame->Hdr.Addr2), MAC2STR(pEntry->mlo.mld_addr));
+			os_move_mem(frame->Hdr.Addr2, pEntry->mlo.mld_addr, MAC_ADDR_LEN);
+		}
+	}
+#endif
+
 #ifdef DOT11R_FT_SUPPORT
 	if (auth_info->auth_alg == AUTH_MODE_FT) {
 		PEID_STRUCT eid_ptr;
@@ -151,7 +168,7 @@ BOOLEAN CFG80211_AuthReqHandler(
 			RTMP_MLME_HANDLER(pAd);
 	}
 #endif /* DOT11R_FT_SUPPORT */
-#if defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING)
+#ifdef BAND_STEERING
 	NdisZeroMemory(&AuthReqHdr, sizeof(HEADER_802_11));
 	NdisCopyMemory((UCHAR *)&(AuthReqHdr.FC), pRxBlk->FC, sizeof(FRAME_CONTROL));
 	wdev = wdev_search_by_address(pAd, AuthReqHdr.Addr1);
@@ -159,12 +176,8 @@ BOOLEAN CFG80211_AuthReqHandler(
 		MTWF_DBG(pAd, DBG_CAT_RX, CATRX_MGMT, DBG_LVL_DEBUG, "wdev is null\n");
 		return FALSE;
 	}
-#ifdef CCN67_BS_SUPPORT
-	if (PD_GET_MESH_ENABLED(pAd->physical_dev))
-#else
-	if (pAd->ApCfg.BandSteering)
-#endif
-	{
+
+	if (pAd->ApCfg.BandSteering) {
 		BOOLEAN bBndStrgCheck;
 		ULONG MsgType = APMT2_PEER_AUTH_REQ;
 		MLME_QUEUE_ELEM *elem = NULL;
@@ -179,11 +192,7 @@ BOOLEAN CFG80211_AuthReqHandler(
 		os_zero_mem(elem, sizeof(MLME_QUEUE_ELEM));
 		elem->MsgType = MsgType;
 		NdisMoveMemory(elem->rssi_info.raw_rssi, pRxBlk->rx_signal.raw_rssi, 4);
-#ifdef CCN67_BS_SUPPORT
-		bBndStrgCheck = BS_CheckConnectionReq(pAd, wdev, auth_info->addr2, elem, NULL);
-#else
 		bBndStrgCheck = BndStrg_CheckConnectionReq(pAd, wdev, auth_info->addr2, elem, NULL);
-#endif
 
 		if (elem)
 			os_free_mem(elem);
@@ -193,7 +202,7 @@ BOOLEAN CFG80211_AuthReqHandler(
 			return FALSE;
 		}
 	}
-#endif /* (CCN67_BS_SUPPORT) || defined(BAND_STEERING) */
+#endif /* BAND_STEERING */
 	return TRUE;
 }
 #endif /* HOSTAPD_11R_SUPPORT */
@@ -211,7 +220,9 @@ static BOOLEAN CFG80211_ProbeReqHandler(
 	PNET_DEV pNetDev,
 	UINT32 freq)
 {
-#if defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING)
+	RSSI_SAMPLE rssi;
+	CHAR real_rssi;
+#ifdef BAND_STEERING
 	PEER_PROBE_REQ_PARAM * ProbeReqParam = NULL;
 
 	os_alloc_mem(NULL, (UCHAR **)&ProbeReqParam, sizeof(PEER_PROBE_REQ_PARAM));
@@ -221,12 +232,7 @@ static BOOLEAN CFG80211_ProbeReqHandler(
 		return FALSE;
 	}
 	os_zero_mem((PVOID) ProbeReqParam, sizeof(PEER_PROBE_REQ_PARAM));
-#ifdef CCN67_BS_SUPPORT
-	if (PD_GET_MESH_ENABLED(pAd->physical_dev))
-#else
-	if (pAd->ApCfg.BandSteering)
-#endif
-	{
+	if (pAd->ApCfg.BandSteering) {
 		if (PeerProbeReqSanity(pAd, (VOID *)pRxBlk->pData,
 			pRxBlk->DataSize, ProbeReqParam) == FALSE) {
 			MTWF_DBG(pAd, DBG_CAT_RX, CATRX_MGMT, DBG_LVL_ERROR,
@@ -236,6 +242,13 @@ static BOOLEAN CFG80211_ProbeReqHandler(
 		}
 	}
 #endif
+
+	rssi.AvgRssi[0] = pRxBlk->rx_signal.raw_rssi[0];
+	rssi.AvgRssi[1] = pRxBlk->rx_signal.raw_rssi[1];
+	rssi.AvgRssi[2] = pRxBlk->rx_signal.raw_rssi[2];
+	rssi.AvgRssi[3] = pRxBlk->rx_signal.raw_rssi[3];
+	real_rssi = RTMPAvgRssi(pAd, &rssi);
+
 	if (IS_BROADCAST_MAC_ADDR(pRxBlk->Addr1)) {
 		int apidx;
 		/*deliver broadcast frame to all virtual interface */
@@ -256,61 +269,49 @@ static BOOLEAN CFG80211_ProbeReqHandler(
 						"Device "MACSTR" ACL for wdev %s, block probe!!\n",
 						MAC2STR(pRxBlk->Addr2),
 						RtmpOsGetNetDevName(wdev->if_dev));
-#if defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING)
+#ifdef BAND_STEERING
 				os_free_mem(ProbeReqParam);
 #endif /* BAND_STEERING */
 				return TRUE;
 			}
 #endif /* EM_PLUS_SUPPORT */
 
-#if defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING)
+#ifdef BAND_STEERING
+			if (pAd->ApCfg.BandSteering) {
+				BOOLEAN bBndStrgCheck;
+				ULONG MsgType = APMT2_PEER_PROBE_REQ;
+				MLME_QUEUE_ELEM *elem = NULL;
 
-#ifdef CCN67_BS_SUPPORT
-		if (PD_GET_MESH_ENABLED(pAd->physical_dev))
-#else
-		if (pAd->ApCfg.BandSteering)
-#endif
-		{
-			BOOLEAN bBndStrgCheck;
-			ULONG MsgType = APMT2_PEER_PROBE_REQ;
-			MLME_QUEUE_ELEM *elem = NULL;
+				os_alloc_mem(NULL, (UCHAR **)&elem,
+					sizeof(MLME_QUEUE_ELEM));
 
-			os_alloc_mem(NULL, (UCHAR **)&elem,
-				sizeof(MLME_QUEUE_ELEM));
-			if (!elem) {
-				MTWF_DBG(pAd, DBG_CAT_RX, CATRX_MGMT,
-					DBG_LVL_ERROR,
-					"allocate elem memory fail\n");
-				os_free_mem(ProbeReqParam);
-				return FALSE;
-			}
-			os_zero_mem((PVOID) elem, sizeof(MLME_QUEUE_ELEM));
-			elem->MsgType = MsgType;
-			NdisMoveMemory(elem->rssi_info.raw_rssi,
-				pRxBlk->rx_signal.raw_rssi,
-				4);
-
-#ifdef CCN67_BS_SUPPORT
-			bBndStrgCheck = BS_CheckConnectionReq(pAd, wdev,
+				if (!elem) {
+					MTWF_DBG(pAd, DBG_CAT_RX, CATRX_MGMT,
+						DBG_LVL_ERROR,
+						"allocate elem memory fail\n");
+					os_free_mem(ProbeReqParam);
+					return FALSE;
+				}
+				os_zero_mem((PVOID) elem, sizeof(MLME_QUEUE_ELEM));
+				elem->MsgType = MsgType;
+				NdisMoveMemory(elem->rssi_info.raw_rssi,
+					pRxBlk->rx_signal.raw_rssi,
+					4);
+				bBndStrgCheck = BndStrg_CheckConnectionReq(pAd, wdev,
 					ProbeReqParam->Addr2, elem, ProbeReqParam);
-#else /*BAND_STEERING*/
-			bBndStrgCheck = BndStrg_CheckConnectionReq(pAd, wdev,
-								ProbeReqParam->Addr2, elem, ProbeReqParam);
-#endif
-			if (elem)
-				os_free_mem(elem);
-			if (bBndStrgCheck == FALSE) {
-				os_free_mem(ProbeReqParam);
-				return TRUE;
+				if (elem)
+					os_free_mem(elem);
+				if (bBndStrgCheck == FALSE) {
+					os_free_mem(ProbeReqParam);
+					return TRUE;
+				}
 			}
-		}
 
-#endif /* (CCN67_BS_SUPPORT) || defined(BAND_STEERING) */
-
+#endif /* BAND_STEERING */
 			CFG80211OS_RxMgmt(wdev->if_dev, freq,
-				pRxBlk->pData, pRxBlk->MPDUtotalByteCnt);
+				pRxBlk->pData, pRxBlk->MPDUtotalByteCnt, real_rssi);
 		}
-#if defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING)
+#ifdef BAND_STEERING
 		os_free_mem(ProbeReqParam);
 #endif /* BAND_STEERING */
 #ifdef DISABLE_HOSTAPD_PROBE_RESP
@@ -319,13 +320,8 @@ static BOOLEAN CFG80211_ProbeReqHandler(
 		return FALSE;
 #endif
 	} else {
-#if defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING)
-#ifdef CCN67_BS_SUPPORT
-		if (wdev && PD_GET_MESH_ENABLED(pAd->physical_dev))
-#else
-		if (wdev && pAd->ApCfg.BandSteering)
-#endif
-		{
+#ifdef BAND_STEERING
+		if (wdev && pAd->ApCfg.BandSteering) {
 			BOOLEAN bBndStrgCheck;
 			ULONG MsgType = APMT2_PEER_PROBE_REQ;
 			MLME_QUEUE_ELEM *elem = NULL;
@@ -341,13 +337,9 @@ static BOOLEAN CFG80211_ProbeReqHandler(
 			os_zero_mem((PVOID) elem, sizeof(MLME_QUEUE_ELEM));
 			elem->MsgType = MsgType;
 			NdisMoveMemory(elem->rssi_info.raw_rssi, pRxBlk->rx_signal.raw_rssi, 4);
-#ifdef CCN67_BS_SUPPORT
-			bBndStrgCheck = BS_CheckConnectionReq(pAd, wdev,
-					ProbeReqParam->Addr2, elem, ProbeReqParam);
-#else
 			bBndStrgCheck = BndStrg_CheckConnectionReq(pAd, wdev,
 					ProbeReqParam->Addr2, elem, ProbeReqParam);
-#endif
+
 			if (elem)
 				os_free_mem(elem);
 			if (bBndStrgCheck == FALSE) {
@@ -355,12 +347,12 @@ static BOOLEAN CFG80211_ProbeReqHandler(
 				return TRUE;
 			}
 		}
-#endif /* CCN67_BS_SUPPORT */
+#endif /* BAND_STEERING */
 
 		if (IS_MULTICAST_MAC_ADDR(pRxBlk->Addr1)) {
 			MTWF_DBG(pAd, DBG_CAT_RX, CATRX_MGMT, DBG_LVL_INFO,
 				"Invalid probe request frame!\n");
-#if defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING)
+#ifdef BAND_STEERING
 			os_free_mem(ProbeReqParam);
 #endif /* BAND_STEERING */
 			return TRUE; /*drop when received ProbeReq with A1=MULTICAST */
@@ -377,7 +369,7 @@ static BOOLEAN CFG80211_ProbeReqHandler(
 						"Device "MACSTR" ACL for wdev %s, block probe!!\n",
 						MAC2STR(pRxBlk->Addr2),
 						RtmpOsGetNetDevName(wdev->if_dev));
-#if defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING)
+#ifdef BAND_STEERING
 				os_free_mem(ProbeReqParam);
 #endif /* BAND_STEERING */
 				return TRUE;
@@ -385,9 +377,9 @@ static BOOLEAN CFG80211_ProbeReqHandler(
 		}
 #endif /* EM_PLUS_SUPPORT */
 
-		CFG80211OS_RxMgmt(pNetDev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt);
+		CFG80211OS_RxMgmt(pNetDev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt, real_rssi);
 
-#if defined(CCN67_BS_SUPPORT) || defined(BAND_STEERING)
+#ifdef BAND_STEERING
 		os_free_mem(ProbeReqParam);
 #endif /* BAND_STEERING */
 #ifdef DISABLE_HOSTAPD_PROBE_RESP
@@ -398,9 +390,88 @@ static BOOLEAN CFG80211_ProbeReqHandler(
 	}
 }
 
+BOOLEAN CFG80211_CheckSAQueryNeed(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN struct wifi_dev *wdev,
+	IN struct _AUTH_FRAME_INFO *auth_info)
+{
+	struct _MAC_TABLE_ENTRY *pEntry = NULL;
+	STA_TR_ENTRY *tr_entry = NULL;
+
+	pEntry = MacTableLookup(pAd, auth_info->addr2);
+
+	if (pEntry == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_INFO,
+			"[PMF] : pEntry not found!\n");
+		return FALSE;
+	}
+
+	tr_entry = tr_entry_get(pAd, pEntry->wcid);
+
+	if (pEntry->BTMSent &&
+		HcGetBandByWdev(wdev) != HcGetBandByWdev(pEntry->wdev)) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_ERROR,
+				"BandSteering STA Avoid SA Query\n");
+		return FALSE;
+	}
+
+	if ((pEntry->SecConfig.PmfCfg.UsePMFConnect == TRUE)
+			&& (tr_entry->PortSecured == WPA_802_1X_PORT_SECURED)
+			&& (auth_info->auth_alg != AUTH_MODE_FT) && (!wdev->FtCfg.FtCapFlag.Dot11rFtEnable)) {
+		HEADER_802_11 AuthHdr;
+		ULONG FrameLen = 0;
+		PUCHAR pOutBuffer = NULL;
+		NDIS_STATUS NStatus;
+		USHORT Alg = auth_info->auth_alg;
+		USHORT Seq = auth_info->auth_seq + 1;
+		USHORT StatusCode = MLME_ASSOC_REJ_TEMPORARILY;
+
+		NStatus = MlmeAllocateMemory(pAd, &pOutBuffer);
+		if (NStatus != NDIS_STATUS_SUCCESS)
+			return FALSE;
+
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_NOTICE,
+			"received auth req from "MACSTR" (alg=%d, seq=%d, status=%d)...\n",
+			MAC2STR(auth_info->addr2), Alg, auth_info->auth_seq, auth_info->auth_status);
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_NOTICE,
+			"send auth resp to "MACSTR" (alg=%d, seq=%d, status=%d)...\n",
+			MAC2STR(auth_info->addr2), Alg, Seq, MLME_ASSOC_REJ_TEMPORARILY);
+
+		MgtMacHeaderInit(pAd, &AuthHdr, SUBTYPE_AUTH, 0, auth_info->addr2,
+						 auth_info->addr1, auth_info->addr1);
+		MakeOutgoingFrame(pOutBuffer,				&FrameLen,
+						  sizeof(HEADER_802_11),	&AuthHdr,
+						  2,						&Alg,
+						  2,						&Seq,
+						  2,						&StatusCode,
+						  END_OF_ARGS);
+#ifdef DOT11_EHT_BE
+		/* build multi-link element */
+		if (HAS_EHT_MLD_EXIST(auth_info->cmm_ies.ie_exists))
+			FrameLen += eht_add_auth_rsp_ies(
+					wdev, pOutBuffer, FrameLen, &auth_info->cmm_ies);
+#endif /* DOT11_EHT_BE */
+		MiniportMMRequest(pAd, 0, pOutBuffer, FrameLen, NULL);
+		MlmeFreeMemory(pOutBuffer);
+		if (pEntry->SecConfig.PmfCfg.SAQueryStatus == SAQ_IDLE) {
+			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_ERROR,
+				"[PMF] : need to trigger SA Query\n");
+			PMF_MlmeSAQueryReq(pAd, pEntry);
+		} else if ((pEntry->SecConfig.PmfCfg.SAQueryStatus == SAQ_RETRY)
+				|| (pEntry->SecConfig.PmfCfg.SAQueryStatus == SAQ_SENDING)) {
+			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_INFO,
+				"[PMF] : in SA Query process...\n");
+		}
+		return TRUE;
+	}
+	return FALSE;
+}
+
+
 /*
 	Return:
-		TRUE - forward frames to upper layer
+		TRUE -  1. forward frames to upper layer
+				2. no forward since it is invalid
 		FALSE - forward frames to driver state machine
 */
 static BOOLEAN CFG80211_AuthHandle(
@@ -411,7 +482,7 @@ static BOOLEAN CFG80211_AuthHandle(
 	struct _CFG80211_CONTROL *pCfg80211_ctrl,
 	UINT32 freq)
 {
-#if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_SAE_SUPPORT)  || defined(HOSTAPD_OWE_SUPPORT) || defined(CCN67_SPLIT_MAC_SUPPORT)
+#if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_SAE_SUPPORT)  || defined(HOSTAPD_OWE_SUPPORT)
 	AUTH_FRAME_INFO *auth_info = &(pCfg80211_ctrl->auth_info);
 	struct ieee80211_mgmt *mgmt;
 
@@ -440,7 +511,7 @@ static BOOLEAN CFG80211_AuthHandle(
 				MAC2STR(auth_info->addr2), auth_info->auth_alg, auth_info->auth_seq,
 				auth_info->auth_status);
 			CFG80211OS_RxMgmt(wdev->if_dev, freq,
-				pRxBlk->pData, pRxBlk->MPDUtotalByteCnt);
+				pRxBlk->pData, pRxBlk->MPDUtotalByteCnt, 0);
 
 			if (!IS_SAE_COMMIT_STATUS_SUCCESS(auth_info->auth_status))
 				cntl_fsm_state_transition(wdev, CNTL_IDLE, __func__);
@@ -450,18 +521,23 @@ static BOOLEAN CFG80211_AuthHandle(
 		return FALSE;
 	}
 #endif /* APCLI_CFG80211_SUPPORT */
-	if ((auth_info->auth_alg == AUTH_MODE_FT)
-		|| (auth_info->auth_alg == AUTH_MODE_SAE)
-	) {
+
+	/* check if auth req is valid, if not, trigger SA Query */
+	if (wdev && CFG80211_CheckSAQueryNeed(pAd, wdev, auth_info))
+		return TRUE;
+
+	if (wdev && ((auth_info->auth_alg == AUTH_MODE_FT)
+		|| (auth_info->auth_alg == AUTH_MODE_SAE))) {
 		/* handle FT Auth or SAE Auth in hostapd */
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_NOTICE,
 			"[cfg80211] received auth from "MACSTR" (alg=%d, seq=%d, status=%d)...\n",
 			MAC2STR(auth_info->addr2), auth_info->auth_alg,
 			auth_info->auth_seq, auth_info->auth_status);
+			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_AUTH, DBG_LVL_INFO,
+				"auth_alg=%d, AKMMap=0x%x\n", auth_info->auth_alg, wdev->SecConfig.AKMMap);
 		CFG80211_AuthReqHandler(pAd, pRxBlk, (void *)pRxBlk->FC, auth_info);
-		if (auth_info->auth_alg == AUTH_MODE_SAE
-		)
-			CFG80211OS_RxMgmt(pNetDev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt);
+		if (auth_info->auth_alg == AUTH_MODE_SAE)
+			CFG80211OS_RxMgmt(pNetDev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt, 0);
 		return TRUE;
 	}
 	/* handle normal auth in driver */
@@ -474,7 +550,7 @@ static BOOLEAN CFG80211_AuthHandle(
 #endif /* CFG_RSNO_SUPPORT */
 			))
 		CFG80211OS_RxMgmt(
-			wdev->if_dev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt);
+			wdev->if_dev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt, 0);
 #endif
 	return FALSE;
 }
@@ -583,9 +659,9 @@ static BOOLEAN CFG80211_ActionHandle(
 		return FALSE;
 
 	if (wdev) {
-		CFG80211OS_RxMgmt(wdev->if_dev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt);
+		CFG80211OS_RxMgmt(wdev->if_dev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt, 0);
 	} else {
-		CFG80211OS_RxMgmt(pNetDev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt);
+		CFG80211OS_RxMgmt(pNetDev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt, 0);
 
 #ifdef APCLI_CFG80211_SUPPORT
 		/*Add it to support DPP R1 */
@@ -598,7 +674,7 @@ static BOOLEAN CFG80211_ActionHandle(
 
 				if (wdev->if_dev != NULL)
 					CFG80211OS_RxMgmt(wdev->if_dev, freq,
-						pRxBlk->pData, pRxBlk->MPDUtotalByteCnt);
+						pRxBlk->pData, pRxBlk->MPDUtotalByteCnt, 0);
 			}
 		}
 #endif /* APCLI_CFG80211_SUPPORT */
@@ -668,6 +744,7 @@ BOOLEAN CFG80211_CheckActionFrameTypeDpp(
 	struct dpp_gas_frame_list *gas_frame_tmp = NULL;
 	BOOLEAN isDppFrame = FALSE;
 	PP2P_PUBLIC_FRAME pFrame = (PP2P_PUBLIC_FRAME)pData;
+	BOOLEAN gas_frame_found = FALSE;
 
 	if ((pFrame->p80211Header.FC.SubType == SUBTYPE_ACTION) &&
 			(pFrame->Category == CATEGORY_PUBLIC)) {
@@ -766,6 +843,7 @@ BOOLEAN CFG80211_CheckActionFrameTypeDpp(
 					if (NdisEqualMemory(gas_frame->sta_mac, GASFrame->Hdr.Addr2, MAC_ADDR_LEN)) {
 						MTWF_DBG(NULL, DBG_CAT_RX, CATRX_MGMT, DBG_LVL_INFO,
 									"Found Matching Frame\n");
+						gas_frame_found = TRUE;
 						break;
 					}
 					}
@@ -777,7 +855,7 @@ BOOLEAN CFG80211_CheckActionFrameTypeDpp(
 				}
 
 
-				if (gas_frame == NULL) {
+				if (!gas_frame_found) {
 					MTWF_DBG(NULL, DBG_CAT_RX, CATRX_MGMT, DBG_LVL_ERROR,
 							"DPP Gas list with "MACSTR" not present\n", MAC2STR(GASFrame->Hdr.Addr2));
 					OS_SEM_UNLOCK(&pAd->gas_frame_list_lock);
@@ -825,6 +903,8 @@ BOOLEAN CFG80211_CheckActionFrameType(
 #if defined(MTK_HOSTAPD_SUPPORT) && defined(CONFIG_MAP_SUPPORT) && defined(MAP_R3)
 	BOOLEAN isDppFrame = FALSE;
 #endif /* MTK_HOSTAPD_SUPPORT && CONFIG_MAP_SUPPORT && MAP_R3 */
+	MAC_TABLE_ENTRY * pEntry;
+	PUCHAR BtmResponseData = NULL;
 
 	mgmt = (struct ieee80211_mgmt *)pData;
 
@@ -836,10 +916,10 @@ BOOLEAN CFG80211_CheckActionFrameType(
 
 			if (!mgmt->u.probe_resp.timestamp) {
 #if (KERNEL_VERSION(5, 0, 0) < LINUX_VERSION_CODE)
-				struct timespec64 tv;
+				mt_os_time64_t tv;
 
-				ktime_get_real_ts64(&tv);
-				mgmt->u.probe_resp.timestamp = (((UINT64) tv.tv_sec * 1000000000) + tv.tv_nsec)/1000;
+				mt_os_get_time64(&tv);
+				mgmt->u.probe_resp.timestamp = cpu_to_le64(ms_os_time64_to_ms(&tv));
 #else
 				struct timeval tv;
 
@@ -874,14 +954,12 @@ BOOLEAN CFG80211_CheckActionFrameType(
 		else if (ieee80211_is_action(mgmt->frame_control)) {
 			PP2P_PUBLIC_FRAME pFrame = (PP2P_PUBLIC_FRAME)pData;
 #ifdef HOSTAPD_11K_SUPPORT
-
 		if (mgmt->u.action.category == CATEGORY_RM &&
-			pFrame->Action == RRM_MEASURE_REP) {
+				pFrame->Action != RRM_MEASURE_REQ)
 			isP2pFrame = TRUE;
 			/* CFG80211_HandleP2pMgmtFrame is being used for sending all pkts
 			 * to upper layer, so isP2pFrame variable is being used
 			 */
-		}
 #endif
 
 #ifdef HOSTAPD_11R_SUPPORT
@@ -892,6 +970,15 @@ BOOLEAN CFG80211_CheckActionFrameType(
 #ifdef HOSTAPD_11V_BTM_SUPPORT
 		if (mgmt->u.action.category == CATEGORY_WNM) {
 			isP2pFrame = TRUE;
+
+		pEntry = MacTableLookup(pAd, mgmt->sa);
+		if (pEntry && pEntry->BTMSent &&
+				pFrame->Action == ACTION_BSS_TRANSITION_MANAGEMENT_RESPONSE) {
+			BtmResponseData = &pFrame->Action;
+			/* Reset BTMSent if BTM is not success */
+			if (BtmResponseData && (*((UINT8 *)BtmResponseData + 2) != 0))
+				pEntry->BTMSent = FALSE;
+		}
 #ifdef DBG
 			if (pFrame->Action == ACTION_BSS_TRANSITION_MANAGEMENT_REQUEST &&
 				NdisEqualMemory(preStr, "RX", 2))
@@ -1102,8 +1189,14 @@ BOOLEAN CFG80211_HandleMgmtFrame(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, UCHA
 	NdisCopyMemory(pHeader->Addr3, pRxBlk->Addr3, MAC_ADDR_LEN);
 	pHeader->Duration = pRxBlk->Duration;
 
-	MAP_CHANNEL_ID_TO_KHZ(pAd->LatchRfRegs.Channel, freq);
-	freq /= 1000;
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+	/* 5m shift not support get freq from rxd, so directly use the freq from wdev */
+	pWdev = &pAd->ApCfg.MBSSID[0].wdev;
+	freq = pWdev->prim_freq;
+#else
+	freq = channel_to_frequency(pAd->BandSel, pRxBlk->channel_freq);
+#endif
+
 	if (pWdev) {
 		pNetDev = pWdev->if_dev;
 		OpMode = pWdev->wdev_type == WDEV_TYPE_AP ? OPMODE_AP : OPMODE_STA;
@@ -1134,9 +1227,9 @@ BOOLEAN CFG80211_HandleMgmtFrame(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, UCHA
 	else if (pHeader->FC.SubType == SUBTYPE_DEAUTH || pHeader->FC.SubType == SUBTYPE_DISASSOC) {
 		if (pWdev) {
 			CFG80211OS_RxMgmt(
-				pWdev->if_dev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt);
+				pWdev->if_dev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt, 0);
 		} else {
-			CFG80211OS_RxMgmt(pNetDev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt);
+			CFG80211OS_RxMgmt(pNetDev, freq, pRxBlk->pData, pRxBlk->MPDUtotalByteCnt, 0);
 		}
 	}
 #endif

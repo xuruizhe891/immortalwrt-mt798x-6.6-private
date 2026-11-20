@@ -32,6 +32,9 @@ UINT16 nonerp_sta_num(struct _MAC_TABLE_ENTRY *peer, UCHAR peer_state)
 {
 	struct _BSS_STRUCT *mbss = MBSS_GET(peer->pMbss);
 
+	if (mbss == NULL)
+		return 0;
+
 	if ((peer->MaxHTPhyMode.field.MODE == MODE_CCK) && (peer->Sst == SST_ASSOC)) {
 		if (peer_state == PEER_JOIN)
 			mbss->conn_sta.nonerp_sta_cnt++;

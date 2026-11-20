@@ -283,7 +283,6 @@ static INT ge_schedule_tx_que(RTMP_ADAPTER *pAd, UINT8 idx)
 	UINT i;
 	UINT16 deq_wcid = 0;
 	struct tx_swq_fifo *fifo_swq;
-	uint32_t cpu_id, cpu_idx, cpu_num;
 
 	for (i = 0; i < WMM_NUM_OF_AC; i++) {
 		fifo_swq = PD_GET_QM_TX_SWQ(pAd->physical_dev, idx, i);
@@ -295,12 +294,9 @@ static INT ge_schedule_tx_que(RTMP_ADAPTER *pAd, UINT8 idx)
 
 	if ((deq_wcid != 0) || (PD_GET_QM_MGMT_SWQ_LEN(pAd->physical_dev, idx) > 0) ||
 		(PD_GET_QM_HIGH_PRI_SWQ_LEN(pAd->physical_dev) > 0)) {
-		cpu_id = smp_processor_id();
-		cpu_num = num_online_cpus();
-		cpu_idx = (cpu_id + 1) % cpu_num;
 
 		if (tm_ops->schedule_task_async_on)
-			tm_ops->schedule_task_async_on(pAd, cpu_idx, TX_DEQ_TASK, idx);
+			tm_ops->schedule_task_async_on(pAd, 0, TX_DEQ_TASK, idx);
 		else
 			tm_ops->schedule_task(pAd, TX_DEQ_TASK, idx);
 	}
@@ -975,21 +971,6 @@ static BOOLEAN check_amsdu_limit(RTMP_ADAPTER *pAd, struct _TX_BLK *tx_blk, PNDI
 	return FALSE;
 }
 
-#ifdef RANDOM_PKT_GEN
-static UINT32 randomvalueforqidx;
-static VOID random_write_resource_idx(RTMP_ADAPTER *pAd, struct _TX_BLK *pTxBlk)
-{
-	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-
-	if (RandomTxCtrl != 0) {
-		pTxBlk->lmac_qidx = randomvalueforqidx % (cap->qos.WmmHwNum * 4);
-		randomvalueforqidx += 7;
-		if (pTxBlk->lmac_qidx < cap->qos.WmmHwNum * 4)
-			pTxBlk->resource_idx = Qidmapping[pTxBlk->lmac_qidx];
-	}
-}
-#endif
-
 #ifdef CONFIG_TX_DELAY
 DECLARE_TIMER_FUNCTION(que_agg_timeout);
 
@@ -1284,9 +1265,6 @@ static INT32 ge_deq_high_prio_pkt(RTMP_ADAPTER *pAd, struct _TX_BLK *tx_blk)
 		wdev = wdev_search_by_pkt(pAd, pkt);
 		tx_blk->QueIdx = RTMP_GET_PACKET_QUEIDX(pkt);
 		tx_blk->resource_idx = hif_get_resource_idx(pAd->hdev_ctrl, wdev, TX_DATA_HIGH_PRIO, tx_blk->QueIdx);
-#ifdef RANDOM_PKT_GEN
-		random_write_resource_idx(pAd, tx_blk);
-#endif
 		wcid = RTMP_GET_PACKET_WCID(pkt);
 		tr_entry = tr_entry_get(pAd, wcid);
 		sta = tr_entry->mac_sta;
@@ -1433,19 +1411,19 @@ static INT32 ge_deq_mgmt_pkt(RTMP_ADAPTER *pAd, struct _TX_BLK *tx_blk)
 		}
 		tr_entry = tr_entry_get(pAd, wcid);
 #ifdef HWIFI_SUPPORT
-		mt_rcu_read_lock();
-		sta = tr_entry->mac_sta;
+		mt_os_lockless_enter(os_lockless_ctx_get());
+		sta = mt_os_lockless_access_pointer(os_lockless_ctx_get(), tr_entry->mac_sta);
 		if (!sta) {
-			bss = wdev->pHObj;
+			bss = mt_os_lockless_access_pointer(os_lockless_ctx_get(), wdev->pHObj);
 			if (!bss) {
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				RELEASE_NDIS_PACKET(pAd, get_mgmt_pkt(pAd), NDIS_STATUS_FAILURE);
 				continue;
 			}
 
-			sta = bss->bmc_sta;
+			sta = mt_os_lockless_access_pointer(os_lockless_ctx_get(), bss->bmc_sta);
 			if (!sta) {
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				RELEASE_NDIS_PACKET(pAd, get_mgmt_pkt(pAd), NDIS_STATUS_FAILURE);
 				continue;
 			}
@@ -1453,11 +1431,11 @@ static INT32 ge_deq_mgmt_pkt(RTMP_ADAPTER *pAd, struct _TX_BLK *tx_blk)
 
 		txq = sta->txq[MGMT_TXQ];
 		if (!mac_dev->ops->tx_check_resource(&mac_dev->hw, txq, TX_HIGHPRIO_RESOURCE)) {
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			return NDIS_STATUS_FAILURE;
 		}
 
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 #endif /* HWIFI_SUPPORT */
 
 		pkt = get_mgmt_pkt(pAd);

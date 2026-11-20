@@ -39,9 +39,9 @@ typedef enum {
 #define ESPI_VI	3
 
 INT	wapp_event_handle(
-	PRTMP_ADAPTER pAd,
-	struct wapp_req *req,
-	struct wireless_dev *nl_wdev);
+	struct _RTMP_ADAPTER *pAd,
+	struct wifi_dev *wdev,
+	struct wapp_req *req);
 
 INT wapp_send_ap_join_event(
 	PRTMP_ADAPTER pAd,
@@ -98,6 +98,11 @@ INT wapp_send_bss_state_change(
 );
 
 INT wapp_send_wdev_info_report(PRTMP_ADAPTER pAd, struct wifi_dev *wdev);
+
+INT wapp_send_ssid_change_rsp(
+		PRTMP_ADAPTER pAd,
+		struct wifi_dev *wdev,
+		u8 *ssid, UCHAR ssid_len);
 
 INT wapp_send_ch_change_rsp(
 	PRTMP_ADAPTER pAd,

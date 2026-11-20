@@ -178,6 +178,31 @@ BOOLEAN BeaconTransmitRequired(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 	return result;
 }
 
+/*
+    ==========================================================================
+    Description:
+	Used to check whether any wdev on the band can send Beancon.
+    return value
+	FALSE: mean no necessary.
+	TRUE: mean need to send Beacon on the band.
+    ==========================================================================
+*/
+BOOLEAN BeaconTransmitRequiredOnBand(RTMP_ADAPTER *pAd)
+{
+	int apidx = 0;
+	BSS_STRUCT *pMbss;
+
+	for (apidx = 0; apidx < pAd->ApCfg.BssidNum; apidx++) {
+		pMbss = &pAd->ApCfg.MBSSID[apidx];
+
+		if (WDEV_WITH_BCN_ABILITY(&pMbss->wdev)
+			&& BeaconTransmitRequired(pAd, &pMbss->wdev))
+			return TRUE;
+	}
+
+	return FALSE;
+}
+
 INT bcn_buf_init(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 {
 	NDIS_STATUS Status = NDIS_STATUS_SUCCESS;
@@ -208,13 +233,8 @@ INT bcn_buf_init(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 			return Status;
 	}
 
-#ifdef MT_MAC
-	if (IS_HIF_TYPE(pAd, HIF_MT))
-		bcn_info->bcn_state = BCN_TX_IDLE;
-#endif /* MT_MAC */
+	bcn_info->bcn_state = BCN_TX_IDLE;
 
-	/* init bpcc timer */
-	bcn_bpcc_init(pAd, wdev);
 
 	return Status;
 }
@@ -223,18 +243,13 @@ INT bcn_buf_deinit(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 {
 	BCN_BUF_STRUCT *bcn_info = &wdev->bcn_buf;
 
-#ifdef MT_MAC
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-
-		if (bcn_info->bcn_state != BCN_TX_IDLE) {
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR, "Bcn not in idle(%d) when try to free it!\n",
-					 bcn_info->bcn_state);
-		}
-
-		bcn_info->bcn_state = BCN_TX_UNINIT;
+	if (bcn_info->bcn_state != BCN_TX_IDLE) {
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+			"Bcn not in idle(%d) when try to free it!\n",
+			bcn_info->bcn_state);
 	}
 
-#endif /* MT_MAC */
+	bcn_info->bcn_state = BCN_TX_UNINIT;
 
 	if (bcn_info->BeaconPkt) {
 		OS_SEM_LOCK(&bcn_info->BcnContentLock);
@@ -267,7 +282,6 @@ UINT16 MakeBeacon(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BOOLEAN UpdateRoutin
 	UCHAR *pBeaconFrame, *tmac_info;
 	union _HTTRANSMIT_SETTING BeaconTransmit = {.word = 0};   /* MGMT frame PHY rate setting when operatin at HT rate. */
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-	UINT8 TXWISize = cap->TXWISize;
 	UINT8 tx_hw_hdr_len = cap->tx_hw_hdr_len;
 	USHORT PhyMode;
 	UCHAR *ptr = NULL;
@@ -282,16 +296,14 @@ UINT16 MakeBeacon(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BOOLEAN UpdateRoutin
 	OS_SEM_LOCK(&pbcn_buf->BcnContentLock);
 	tmac_info = (UCHAR *)GET_OS_PKT_DATAPTR(pbcn_buf->BeaconPkt);
 
-	if (IS_HIF_TYPE(pAd, HIF_MT))
-		pBeaconFrame = (UCHAR *)(tmac_info + tx_hw_hdr_len);
-	else
-		pBeaconFrame = (UCHAR *)(tmac_info + TXWISize);
+	pBeaconFrame = (UCHAR *)(tmac_info + tx_hw_hdr_len);
 
 	/* if (UpdateRoutine == FALSE) */
 	/* { */
 	/* not periodically update case, need take care Header and IE which is before TIM ie. */
 	FrameLen = ComposeBcnPktHead(pAd, wdev, pBeaconFrame);
 	pbcn_buf->tim_ie_offset = FrameLen;
+	pbcn_buf->mlt_ie_offset = 0;
 	/* } */
 	UpdatePos = pbcn_buf->tim_ie_offset;
 	PhyMode = wdev->PhyMode;
@@ -616,7 +628,7 @@ VOID MakeChSwitchAnnounceIEandExtend(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, U
 #ifdef DOT11_N_SUPPORT
 	/* Extended Channel Switch Announcement Element */
 	if (pComCfg->bExtChannelSwitchAnnouncement) {
-		HT_EXT_CHANNEL_SWITCH_ANNOUNCEMENT_IE HtExtChannelSwitchIe;
+		HT_EXT_CHANNEL_SWITCH_ANNOUNCEMENT_IE HtExtChannelSwitchIe = {0};
 
 		build_ext_channel_switch_ie(pAd, &HtExtChannelSwitchIe,
 									channel,
@@ -702,7 +714,7 @@ VOID MakeChSwitchAnnounceIEandExtend(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, U
 			switch (bw) {
 			case BW_40:
 				wb_info.new_ch_width = 0;
-				wb_info.center_freq_1 = vht_cent_ch_freq_40mhz(channel, VHT_BW_2040, ch_band);
+				wb_info.center_freq_1 = vht_cent_ch_freq_40mhz(wdev, channel, VHT_BW_2040, ch_band);
 				wb_info.center_freq_2 = 0;
 				break;
 
@@ -760,12 +772,20 @@ VOID MakeHTIe(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrameLen, UCHAR 
 	UCHAR HtLen, HtLen1;
 	COMMON_CONFIG *pComCfg = &pAd->CommonCfg;
 	/*UCHAR i; */
+#ifdef HT_RESTRICT_MCS
+	UCHAR j;
+#endif /*HT_RESTRICT_MCS*/
+
 	HT_CAPABILITY_IE HtCapabilityTmp;
 	HT_CAPABILITY_IE *ht_cap;
 #ifdef CFG_BIG_ENDIAN
 	ADD_HT_INFO_IE  addHTInfoTmp;
 #endif
 	ADD_HT_INFO_IE *addht = wlan_operate_get_addht(wdev);
+
+	if (!addht)
+		return;
+
 	/* add HT Capability IE */
 	HtLen = sizeof(HT_CAPABILITY_IE);
 	HtLen1 = sizeof(ADD_HT_INFO_IE);
@@ -777,7 +797,109 @@ VOID MakeHTIe(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrameLen, UCHAR 
 	if (ht_cap == NULL)
 		return;
 
-	wlan_operate_update_ht_cap(wdev);
+	wlan_operate_update_ht_bw_cap(wdev);
+
+#ifdef HE_TESTBED_SUPPORT
+	if (wdev->cert_force[CERT_FORCE_VHT_EXTNSS].is_set &&
+		(wdev->cert_force[CERT_FORCE_VHT_EXTNSS].value == 1))
+		addht->AddHtInfo2.CentFreq2 = wlan_operate_get_cen_ch_1(wdev);
+	else
+		addht->AddHtInfo2.CentFreq2 = 0;
+#endif /* HE_TESTBED_SUPPORT */
+
+#ifdef HT_RESTRICT_MCS
+	if (pAd->CommonCfg.APNSS) {
+		pComCfg->HtCapability.MCSSet[3] = 0x00;
+		pComCfg->HtCapability.MCSSet[2] = 0x00;
+		pComCfg->HtCapability.MCSSet[1] = 0x00;
+		pComCfg->HtCapability.MCSSet[0] = 0x00;
+		ht_cap->MCSSet[3] = 0x00;
+		ht_cap->MCSSet[2] = 0x00;
+		ht_cap->MCSSet[1] = 0x00;
+		ht_cap->MCSSet[0] = 0x00;
+
+		if (pAd->CommonCfg.ApSingleRate == 1) {
+			switch (pAd->CommonCfg.APNSS) {
+			case 4:
+				if (pAd->CommonCfg.APMCS <= MCS_31) {
+					pComCfg->HtCapability.MCSSet[3] |= (1 << (pAd->CommonCfg.APMCS % 8));
+					ht_cap->MCSSet[3] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				}
+				break;
+
+			case 3:
+				if (pAd->CommonCfg.APMCS <= MCS_23) {
+					pComCfg->HtCapability.MCSSet[2] |= (1 << (pAd->CommonCfg.APMCS % 8));
+					ht_cap->MCSSet[2] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				}
+				break;
+
+			case 2:
+				if (pAd->CommonCfg.APMCS <= MCS_15) {
+					pComCfg->HtCapability.MCSSet[1] |= (1 << (pAd->CommonCfg.APMCS % 8));
+					ht_cap->MCSSet[1] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				}
+				break;
+
+			case 1:
+				if (pAd->CommonCfg.APMCS <= MCS_7) {
+					pComCfg->HtCapability.MCSSet[0] |= (1 << (pAd->CommonCfg.APMCS % 8));
+					ht_cap->MCSSet[0] |= (1 << (pAd->CommonCfg.APMCS % 8));
+				}
+				break;
+			}
+		} else if (pAd->CommonCfg.ApSingleRate != 1)	{
+			switch (pAd->CommonCfg.APNSS) {
+			case 4:
+				if (pAd->CommonCfg.APMCS <= MCS_31) {
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++) {
+						pComCfg->HtCapability.MCSSet[3] |= (1 << (j));
+						ht_cap->MCSSet[3] |= (1 << (j));
+					}
+				}
+				pComCfg->HtCapability.MCSSet[2] = 0xFF;
+				pComCfg->HtCapability.MCSSet[1] = 0xFF;
+				pComCfg->HtCapability.MCSSet[0] = 0xFF;
+				ht_cap->MCSSet[2] = 0xFF;
+				ht_cap->MCSSet[1] = 0xFF;
+				ht_cap->MCSSet[0] = 0xFF;
+				break;
+
+			case 3:
+				if (pAd->CommonCfg.APMCS <= MCS_23) {
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++) {
+						pComCfg->HtCapability.MCSSet[2] |= (1 << (j));
+						ht_cap->MCSSet[2] |= (1 << (j));
+					}
+				}
+				pComCfg->HtCapability.MCSSet[1] = 0xFF;
+				pComCfg->HtCapability.MCSSet[0] = 0xFF;
+				ht_cap->MCSSet[1] = 0xFF;
+				ht_cap->MCSSet[0] = 0xFF;
+				break;
+
+			case 2:
+				if (pAd->CommonCfg.APMCS <= MCS_15) {
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++) {
+						pComCfg->HtCapability.MCSSet[1] |= (1 << (j));
+						ht_cap->MCSSet[1] |= (1 << (j));
+					}
+				}
+				pComCfg->HtCapability.MCSSet[0] = 0xFF;
+				ht_cap->MCSSet[0] = 0xFF;
+				break;
+
+			case 1:
+				if (pAd->CommonCfg.APMCS <= MCS_7) {
+					for (j = 0; j <= (pAd->CommonCfg.APMCS % 8); j++) {
+						pComCfg->HtCapability.MCSSet[0] |= (1 << (j));
+						ht_cap->MCSSet[0] |= (1 << (j));
+					}
+				}
+			}
+		}
+	}
+#endif /*HT_RESTRICT_MCS*/
 
 #ifndef CFG_BIG_ENDIAN
 	NdisMoveMemory(&HtCapabilityTmp, ht_cap, HtLen);
@@ -882,7 +1004,7 @@ VOID MakeCountryIe(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrameLen, U
 	ULONG TmpLen, TmpLen2 = 0;
 	UCHAR *TmpFrame = NULL;
 	UCHAR CountryIe = IE_COUNTRY;
-	UCHAR Environment = 0x20;
+	UCHAR Environment = OPERATING_CLASS_LOCAL;
 
 	if (pAd->CommonCfg.bCountryFlag ||
 		(WMODE_CAP_5G(wdev->PhyMode) && pAd->CommonCfg.bIEEE80211H == TRUE)
@@ -898,88 +1020,18 @@ VOID MakeCountryIe(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrameLen, U
 #ifdef EXT_BUILD_CHANNEL_LIST
 			BuildBeaconChList(pAd, wdev, TmpFrame, &TmpLen2);
 #else
-			if (WMODE_CAP_6G(wdev->PhyMode)) {
-				UINT i = 0;
-				UCHAR OpExtIdentifier = 0xFE;
-				UCHAR CoverageClass = 0;
-				UCHAR reg_class_value[5] = {0};
-
-				get_reg_class_list_for_6g(pAd, wdev->PhyMode, reg_class_value);
-
-				if (reg_class_value[0] == 0) {
-					MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
-							"reg_class is NULL !!!\n");
-					os_free_mem(TmpFrame);
-					return;
-				}
-
-				for (i = 0; reg_class_value[i] != 0; i++) {
-					MakeOutgoingFrame(TmpFrame + TmpLen2,
-							&TmpLen,
-							1,
-							&OpExtIdentifier,
-							1,
-							&reg_class_value[i],
-							1,
-							&CoverageClass,
-							END_OF_ARGS);
-					TmpLen2 += TmpLen;
-					if (i == 4)
-						break;
-				}
-			} else {
-				UINT i = 0;
-				PCH_DESC pChDesc = NULL;
-				UCHAR op_ht_bw = wlan_operate_get_ht_bw(wdev);
-				UCHAR MaxTxPower = GetCuntryMaxTxPwr(pAd, wdev->PhyMode, wdev, op_ht_bw);
-
-				MaxTxPower = MAX_TRANSMIT_POWER;
-				/* do not change sequence due to 6GHz might include AC/GN then confused */
-				if (WMODE_CAP_5G(wdev->PhyMode) || WMODE_CAP_6G(wdev->PhyMode)) {
-					if (pAd->CommonCfg.pChDesc5G != NULL)
-						pChDesc = (PCH_DESC)pAd->CommonCfg.pChDesc5G;
-					else
-						MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
-								 "pChDesc5G is NULL .\n");
-				}
-
-				if (!pChDesc && WMODE_CAP_2G(wdev->PhyMode)) {
-					if (pAd->CommonCfg.pChDesc2G != NULL)
-						pChDesc = (PCH_DESC)pAd->CommonCfg.pChDesc2G;
-					else
-						MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
-								 "pChDesc2G is NULL !!!\n");
-				}
-
-				if (pChDesc == NULL) {
-					MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
-							 "pChDesc is NULL !!!\n");
-					os_free_mem(TmpFrame);
-					return;
-				}
-
-				for (i = 0; pChDesc[i].FirstChannel != 0; i++) {
-					MakeOutgoingFrame(TmpFrame + TmpLen2,
-									  &TmpLen,
-									  1,
-									  &pChDesc[i].FirstChannel,
-									  1,
-									  &pChDesc[i].NumOfCh,
-									  1,
-									  &MaxTxPower,
-									  END_OF_ARGS);
-					TmpLen2 += TmpLen;
-				}
-			}
+			BuildCountryIEChList(pAd, wdev, TmpFrame, &TmpLen2);
 #endif /* EXT_BUILD_CHANNEL_LIST */
 #ifdef DOT11K_RRM_SUPPORT
 
 
 #endif /* DOT11K_RRM_SUPPORT */
+			if ((wdev->ch_usage_info.mode != CH_USAGE_MODE_OFF)
 #ifdef MBO_SUPPORT
-			if (IS_MBO_ENABLE(wdev))
-				Environment = MBO_AP_USE_GLOBAL_OPERATING_CLASS;
+				|| IS_MBO_ENABLE(wdev)
 #endif /* MBO_SUPPORT */
+				)
+				Environment = OPERATING_CLASS_GLOBAL;
 
 			/* need to do the padding bit check, and concatenate it */
 			if ((TmpLen2 % 2) == 0) {
@@ -1063,6 +1115,13 @@ VOID MakeExtSuppRateIe(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrameLe
 {
 	struct legacy_rate *rate = &wdev->rate.legacy_rate;
 
+#ifdef LEGACY_RATES_AP
+	if (pAd->CommonCfg.ApSupRateLen >= 1) {
+		wdev->rate.legacy_rate.ext_rate_len = pAd->CommonCfg.ApSupRateLen;
+		NdisMoveMemory(wdev->rate.legacy_rate.ext_rate, pAd->CommonCfg.ApRate, pAd->CommonCfg.ApSupRateLen);
+	}
+#endif /*LEGACY_RATES_AP*/
+
 	*pFrameLen += build_support_ext_rate_ie(wdev, rate->sup_rate_len,
 		rate->ext_rate, rate->ext_rate_len, pBeaconFrame + *pFrameLen);
 }
@@ -1126,7 +1185,6 @@ VOID MakePwrConstraintIe(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrame
 			const UINT8 txpwr_env_ie = IE_TPE;
 			UINT8 ie_len;
 			struct _tx_pwr_env_ie txpwr_env;
-			UCHAR ucBand = wlan_config_get_ch_band(wdev);
 
 			ie_len = build_txpwr_envelope(pAd, wdev, &txpwr_env);
 			MakeOutgoingFrame(pBeaconFrame + FrameLen, &TmpLen,
@@ -1136,11 +1194,8 @@ VOID MakePwrConstraintIe(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrame
 						END_OF_ARGS);
 			FrameLen += TmpLen;
 
-			if ((ucBand == CMD_CH_BAND_6G)
 #ifdef CONFIG_6G_AFC_SUPPORT
-				&& (pAd->CommonCfg.AfcDeviceType != AFC_STANDARD_POWER_DEVICE)
-#endif
-				) {
+			if (pAd->CommonCfg.AfcDeviceType != AFC_STANDARD_POWER_DEVICE) {
 				ie_len = build_txpwr_envelope_eirp_psd(pAd, wdev, &txpwr_env,
 					TX_PWR_INTERPRET_REG_CLIENT_EIRP_PSD, TX_PWR_CATEGORY_SUBORDINATE_DEV);
 				MakeOutgoingFrame(pBeaconFrame + FrameLen, &TmpLen,
@@ -1150,8 +1205,16 @@ VOID MakePwrConstraintIe(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrame
 							END_OF_ARGS);
 				FrameLen += TmpLen;
 			}
-#ifdef CONFIG_6G_AFC_SUPPORT
 			if (is_afc_in_run_state((struct _RTMP_ADAPTER *)wdev->sys_handle)) {
+				if (pAd->CommonCfg.TpeEirpEnable == TRUE) {
+					ie_len = build_txpwr_envelope_eirp(pAd, wdev, &txpwr_env);
+					MakeOutgoingFrame(pBeaconFrame + FrameLen, &TmpLen,
+							1, &txpwr_env_ie,
+							1, &ie_len,
+							ie_len, &txpwr_env,
+							END_OF_ARGS);
+					FrameLen += TmpLen;
+				}
 				if (pAd->CommonCfg.AfcDeviceType == AFC_LP_SP_COEX) {
 					ie_len = build_txpwr_envelope_eirp_psd(pAd, wdev, &txpwr_env,
 						TX_PWR_INTERPRET_ADDITIONAL_REG_CLIENT_EIRP_PSD, TX_PWR_CATEGORY_DEFAULT);
@@ -1162,14 +1225,6 @@ VOID MakePwrConstraintIe(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrame
 								END_OF_ARGS);
 					FrameLen += TmpLen;
 				}
-
-				ie_len = build_txpwr_envelope_eirp(pAd, wdev, &txpwr_env);
-				MakeOutgoingFrame(pBeaconFrame + FrameLen, &TmpLen,
-							1, &txpwr_env_ie,
-							1, &ie_len,
-							ie_len, &txpwr_env,
-							END_OF_ARGS);
-				FrameLen += TmpLen;
 			}
 #endif
 		}
@@ -1186,6 +1241,7 @@ VOID ComposeBcnPktTail(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrameLe
 #ifdef CONFIG_AP_SUPPORT
 	BSS_STRUCT *pMbss = NULL;
 	UCHAR apidx = 0;
+	UCHAR i = 0;
 	/* BOOLEAN HotSpotEnable = FALSE; */
 #ifdef A_BAND_SUPPORT
 	struct DOT11_H *pDot11h = wdev->pDot11_H;
@@ -1228,9 +1284,10 @@ VOID ComposeBcnPktTail(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrameLe
 		 /* init ie_offset */
 		wdev->bcn_buf.CsaIELocationInBeacon = 0;
 #ifdef DOT11_EHT_BE
-		wdev->bcn_buf.csa.ml_csa_ie_offset = 0;
-		wdev->bcn_buf.csa.ml_ie_offset = 0;
-
+		for (i = 0; i < ARRAY_SIZE(wdev->bcn_buf.csa.ml_csa_ie_offset); i++) {
+			wdev->bcn_buf.csa.ml_csa_ie_offset[i] = 0;
+			wdev->bcn_buf.csa.ml_ie_offset[i] = 0;
+		}
 		wdev->bcn_buf.reconf_info.num_offset = 0;
 #endif
 	}
@@ -1300,9 +1357,9 @@ VOID ComposeBcnPktTail(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrameLe
 	/* 7.3.2.27 Extended Capabilities IE */
 	vht_ie_info.frame_buf = (UCHAR *)(pBeaconFrame + FrameLen);
 	FrameLen += build_extended_cap_ie(pAd, &vht_ie_info);
+	FrameLen += build_channel_usage_ie(pAd, wdev, pBeaconFrame + FrameLen);
 
 #ifdef DOT11K_RRM_SUPPORT
-
 	if (IS_RRM_ENABLE(wdev)) {
 #ifdef QUIET_SUPPORT
 		PRRM_QUIET_CB pQuietCB = &pMbss->wdev.RrmCfg.QuietCB;
@@ -1404,30 +1461,44 @@ VOID ComposeBcnPktTail(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ULONG *pFrameLe
 		if (PD_CEHCK_MLO_V1_ENABLE(pAd->physical_dev)) {
 			UCHAR mtk_vendor_ie_tlv1_type = BIT(MEDIATEK_TLV1_TYPE4) | BIT(MEDIATEK_TLV1_TYPE2);
 
-			if (bcn)
-				wdev->bcn_buf.csa.ml_ie_offset = FrameLen;
+			if (bcn) {
+				for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
+					if (i < ARRAY_SIZE(wdev->bcn_buf.csa.ml_ie_offset))
+						wdev->bcn_buf.csa.ml_ie_offset[i] = FrameLen;
+				}
+			}
 			/* add MTK MLO V1 IE */
 			FrameLen += build_mtk_tlv1_vendor_ie(pAd, wdev, (pBeaconFrame + FrameLen), VIE_BEACON, mtk_vendor_ie_tlv1_type);
 		} else {
-			if (bcn)
-				wdev->bcn_buf.csa.ml_ie_offset = FrameLen;
+			if (bcn) {
+				for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
+					if (i < ARRAY_SIZE(wdev->bcn_buf.csa.ml_ie_offset))
+						wdev->bcn_buf.csa.ml_ie_offset[i] = FrameLen;
+				}
+			}
 			FrameLen += eht_add_beacon_ies(wdev, pBeaconFrame, FrameLen);
 			FrameLen += build_mtk_tlv1_vendor_ie(pAd, wdev, (pBeaconFrame + FrameLen),
 				VIE_BEACON, BIT(MEDIATEK_TLV1_TYPE4));
 		}
 
 		if (bcn) {
-			wdev->bcn_buf.csa.ml_csa_ie_offset = 0;
+			for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
+				if (i < ARRAY_SIZE(wdev->bcn_buf.csa.ml_csa_ie_offset))
+					wdev->bcn_buf.csa.ml_csa_ie_offset[i] = 0;
 
-			if (wdev->bcn_buf.csa.csa_ie_offset_in_ml) {
-				wdev->bcn_buf.csa.ml_csa_ie_offset = wdev->bcn_buf.csa.ml_ie_offset
-													+ wdev->bcn_buf.csa.csa_ie_offset_in_ml;
-				MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_EHT, DBG_LVL_NOTICE,
-					"ml_ie_offset(%d), csa_ie_offset_in_ml(%d), csa_bss_idx(%d).\n",
-					wdev->bcn_buf.csa.ml_ie_offset,
-					wdev->bcn_buf.csa.csa_ie_offset_in_ml,
-					wdev->bcn_buf.csa.csa_bss_idx);
+				if (i < ARRAY_SIZE(wdev->bcn_buf.csa.ml_csa_ie_offset) && wdev->bcn_buf.csa.csa_ie_offset_in_ml[i]) {
+					wdev->bcn_buf.csa.ml_csa_ie_offset[i] = wdev->bcn_buf.csa.ml_ie_offset[i]
+														+ wdev->bcn_buf.csa.csa_ie_offset_in_ml[i];
+					MTWF_DBG(NULL, DBG_CAT_AP, CATAP_BCN, DBG_LVL_NOTICE,
+						"ml_ie_offset(%d), csa_ie_offset_in_ml(%d), csa_bss_idx(%d).\n",
+						wdev->bcn_buf.csa.ml_ie_offset[i],
+						wdev->bcn_buf.csa.csa_ie_offset_in_ml[i],
+						wdev->bcn_buf.csa.csa_bss_idx[i]);
+				}
 			}
+
+			MTWF_DBG(NULL, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
+				"CSA IE offset = %d\n", wdev->bcn_buf.CsaIELocationInBeacon);
 		}
 	}
 #endif /* DOT11_EHT_BE */
@@ -1558,12 +1629,25 @@ VOID UpdateBeaconHandler(
 	struct wifi_dev *wdev,
 	BCN_UPDATE_REASON reason)
 {
-	struct DOT11_H *pDot11h = NULL;
 	BOOLEAN is_in_interrupt = FALSE;
+
+	if (!RTMP_TEST_FLAG(pAd, fRTMP_ADAPTER_SYSEM_READY)) {
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+				"pAd isn't fRTMP_ADAPTER_SYSEM_READY! (caller:%pS)\n",
+				 OS_TRACE);
+		return;
+	}
 
 	is_in_interrupt = in_interrupt() ? TRUE:FALSE;
 	if (!wdev) {
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR, "wdev = NULL, (caller:%pS)\n",
+				 OS_TRACE);
+		return;
+	}
+
+	if (wlan_operate_get_state(wdev) != WLAN_OPER_STATE_VALID) {
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_WARN,
+				"The wdev state isn't WLAN_OPER_STATE_VALID! (caller:%pS)\n",
 				 OS_TRACE);
 		return;
 	}
@@ -1618,27 +1702,10 @@ VOID UpdateBeaconHandler(
 	}
 
 	if (WDEV_BSS_STATE(wdev) < BSS_READY) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_WARN,
 				 "wdev(%d) bss not ready (state:%d, caller:%pS)!!\n",
 				 wdev->wdev_idx, WDEV_BSS_STATE(wdev), OS_TRACE);
 		goto end;
-	}
-
-	pDot11h = wdev->pDot11_H;
-	if (pDot11h) {
-		/* ignore non-CSA beacon update during CSA counting period */
-		if ((pDot11h->csa_ap_bitmap != 0
-#ifdef DOT11_EHT_BE
-			|| (bss_mngr_is_in_mlo_csa(wdev) && (!BCN_REASON_EQUAL(reason, BCN_UPDATE_INIT)))
-#endif
-			)
-			&& (!BCN_REASON_EQUAL(reason, BCN_UPDATE_CSA))
-		) {
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_NOTICE,
-					 "wdev(%d) CSA counting, ignore!! (caller:%pS, reason:%d)!!\n",
-					 wdev->wdev_idx, OS_TRACE, reason);
-			goto end;
-		}
 	}
 
 	if (BCN_REASON_EQUAL(reason, BCN_UPDATE_INIT)) {
@@ -1656,6 +1723,7 @@ VOID UpdateBeaconHandler(
 
 		wdev->bcn_buf.bBcnSntReq = TRUE;
 
+
 		/* record beacon active PeriodicRound */
 		if (pBcnCheckInfo->BcnInitedRnd == 0) {
 			pBcnCheckInfo->BcnInitedRnd = pAd->Mlme.PeriodicRound;
@@ -1672,6 +1740,8 @@ VOID UpdateBeaconHandler(
 					 wdev->wdev_idx, OS_TRACE, reason);
 			goto end;
 		}
+
+
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_NOTICE,
 				"BCN_UPDATE_ENABLE_TX, OmacIdx = %x (%s)\n",
 				wdev->OmacIdx, RtmpOsGetNetDevName(pAd->net_dev));
@@ -1697,7 +1767,9 @@ VOID UpdateBeaconHandler(
 	/* Get bpcc lock before legacy bcn update, the purpose is to prevent race
 		condition for bcn content update. If reason is BCN_UPDATE_CRIT_UPD,it
 		should get lock before calling UpdateBeaconHandler*/
-	if (BCN_REASON_EQUAL(reason, BCN_UPDATE_IE_CHG) && (wdev->BcnBPCC_Init)
+	if ((BCN_REASON_EQUAL(reason, BCN_UPDATE_IE_CHG)
+		|| BCN_REASON_EQUAL(reason, BCN_UPDATE_CSA))
+		&& (wdev->BcnBPCC_Init)
 		&& !IS_BCN_CRIT_UPD(reason)) {
 		bcn_bpcc_ct_switch(pAd, wdev, BCN_BPCC_LEGACY_BCN, reason);
 		return;
@@ -1979,7 +2051,7 @@ INT bcn_bpcc_dbg(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		goto err;
 
 	obj = (POS_COOKIE) pAd->OS_Cookie;
-	if ((obj->ioctl_if < 0) || (obj->ioctl_if >= MAX_BEACON_NUM))
+	if (obj->ioctl_if >= MAX_BEACON_NUM)
 		goto err;
 
 	bpcc_dbg_op = arg;
@@ -2486,8 +2558,7 @@ VOID UpdateBeaconHandler_BPCC(
 		if (!ret) {
 			RTMP_SEM_EVENT_UP(&wdev->BcnBPCC_op_lock);
 			OS_SEM_LOCK(&wdev->BcnBPCCLock);
-			if (ie_type < BCN_BPCC_MAX)
-				wdev->BcnBPCC_op_lock_refine_NG_per_IE_bitmap |= 1<<ie_type;
+			wdev->BcnBPCC_op_lock_refine_NG_per_IE_bitmap |= 1<<ie_type;
 			if ((wdev->BcnBPCC_log_on) || (wdev->BcnBPCC_MLD_log_flag[wdev->BcnBPCC_mld_grp_id]))
 				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_ERROR,
 					"\x1b[41m (%s)(orig:%s)ie_type=%d(%s). do not get bpcc op lock before calling %s. refine it \x1b[m\n\r",
@@ -3255,12 +3326,12 @@ static NTSTATUS _bcn_bpcc_ct_switch_handler(RTMP_ADAPTER *pAd, PCmdQElmt CMDQelm
 			if (switch_type == BCN_BPCC_EHTOP) {
 				if (bcn_bpcc_op_lock(pAd, wdev, TRUE, switch_type) == FALSE)
 					MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_INFO,
-						"EHTOP bcn_bpcc_op_lock fail!\n");
+						"%s: EHTOP bcn_bpcc_op_lock fail!\n", __func__);
 				UpdateBeaconHandler_BPCC(pAd, wdev, BCN_REASON(reason), BCN_BPCC_EHTOP, TRUE);
 			} else {
 				if (bcn_bpcc_op_lock(pAd, wdev, FALSE, switch_type) == FALSE)
 					MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_INFO,
-						"LEGACY_BCN bcn_bpcc_op_lock fail!\n");
+						"%s: LEGACY_BCN bcn_bpcc_op_lock fail!\n", __func__);
 				UpdateBeaconHandler_BPCC(pAd, wdev, BCN_REASON(reason), BCN_BPCC_LEGACY_BCN, TRUE);
 			}
 		}
@@ -3270,10 +3341,10 @@ static NTSTATUS _bcn_bpcc_ct_switch_handler(RTMP_ADAPTER *pAd, PCmdQElmt CMDQelm
 			BOOLEAN ret = TRUE;
 
 			if (bcn_bpcc_op_lock(pAd, wdev, TRUE, BCN_BPCC_CSA) == TRUE) {
-				if (!prepare_bpcc_csa(pAd))
+				if (!prepare_bpcc_csa(pAd, wdev))
 					bcn_bpcc_op_unlock(pAd, wdev, TRUE);
 			} else {
-				ret = prepare_bpcc_csa(pAd);
+				ret = prepare_bpcc_csa(pAd, wdev);
 				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_NOTICE,
 					"%s: bcn_bpcc_op_lock fail, ret=%d\n", __func__, ret);
 			}
@@ -3705,7 +3776,6 @@ static INT _bcn_bpcc_cmd_thread(ULONG context)
 	status = 0;
 	pTask = (RTMP_OS_TASK *)context;
 	pAd = (PRTMP_ADAPTER)RTMP_OS_TASK_DATA_GET(pTask);
-	RtmpOSTaskCustomize(pTask);
 	NdisAcquireSpinLock(&pAd->BPCC_CmdQLock);
 	pAd->BPCC_CmdQ.CmdQState = RTMP_TASK_STAT_RUNNING;
 	CmdQState = pAd->BPCC_CmdQ.CmdQState;
@@ -3773,7 +3843,6 @@ static INT _bcn_bpcc_cmd_thread(ULONG context)
 	 * of execution immediately upon a complete().
 	 */
 	MTWF_DBG(NULL, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_INFO, "\x1b[43m<---\x1b[m\n\r\n");
-	RtmpOSTaskNotifyToExit(pTask);
 
 	return 0;
 }
@@ -3856,7 +3925,7 @@ BOOLEAN UpdateBeaconProc(
 	BCN_BUF_STRUCT *pbcn_buf = NULL;
 
 	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
-			 "bMakeBeacon: %d\n", bMakeBeacon);
+			 "bMakeBeacon: %d, UpdateReason: %d\n", bMakeBeacon, UpdateReason);
 
 	if (wdev == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_BCN, DBG_LVL_ERROR,
@@ -3909,6 +3978,9 @@ INT BcnTimAdd(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *ptr)
 {
 	INT tim_len = 0;
 	UCHAR TimFirst, TimLast;
+#ifdef ZERO_HANDOFF_ROAMING
+	UCHAR i, *pTim;
+#endif
 
 	*ptr = IE_TIM;
 #ifdef MBSS_DTIM_SUPPORT
@@ -3918,16 +3990,36 @@ INT BcnTimAdd(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *ptr)
 	*(ptr + 2) = pAd->ApCfg.DtimCount;
 	*(ptr + 3) = pAd->ApCfg.DtimPeriod;
 #endif
+#ifdef ZERO_HANDOFF_ROAMING
+	if (wdev->is_vbss) {
 
-	/* find the smallest AID (PS mode) */
-	TimFirst = 0; /* record first TIM byte != 0x00 */
-	TimLast = 0;  /* record last  TIM byte != 0x00 */
+		/* find the smallest AID (PS mode) */
+		TimFirst = 124; /* record first TIM byte != 0x00 */
+		TimLast = 132;	/* record last	TIM byte != 0x00 */
+		pTim = wdev->TimBitmaps;
+		*(ptr + 1) = 3 + (TimLast - TimFirst + 1);
+		*(ptr + 4) = TimFirst;
+		for (i = 0; i < (TimLast - TimFirst + 1); i++) {
+			if (i < ARRAY_SIZE(wdev->TimBitmaps))
+				*(ptr + 5 + i) = pTim[i];
+		}
+		/* adjust BEACON length according to the new TIM */
+		tim_len = (2 + *(ptr + 1));
+		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO, "BB is vbss: tim_len = %d, TimFirst = %d, TimLast = %d\n", tim_len, TimFirst, TimLast);
+	} else
+#endif
+	{
+		/* find the smallest AID (PS mode) */
+		TimFirst = 0; /* record first TIM byte != 0x00 */
+		TimLast = 0;  /* record last  TIM byte != 0x00 */
 
-	*(ptr + 1) = 3 + (TimLast - TimFirst + 1); /* TIM IE length */
-	*(ptr + 4) = TimFirst;
+		*(ptr + 1) = 3 + (TimLast - TimFirst + 1); /* TIM IE length */
+		*(ptr + 4) = TimFirst;
 
-	/* adjust BEACON length according to the new TIM */
-	tim_len = (2 + *(ptr + 1));
+		/* adjust BEACON length according to the new TIM */
+		tim_len = (2 + *(ptr + 1));
+	}
+
 	return tim_len;
 }
 
@@ -4027,6 +4119,14 @@ ULONG ComposeBcnPktHead(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *pBeacon
 	  if wdev is AP, SupRateLen is global setting,
 	  shall check each's wdev setting to update SupportedRate.
 	*/
+
+#ifdef LEGACY_RATES_AP
+	if (pAd->CommonCfg.ApSupRateLen >= 1) {
+		wdev->rate.legacy_rate.sup_rate_len = pAd->CommonCfg.ApSupRateLen;
+		NdisMoveMemory(wdev->rate.legacy_rate.sup_rate, pAd->CommonCfg.ApRate, pAd->CommonCfg.ApSupRateLen);
+	}
+#endif /*LEGACY_RATES_AP*/
+
 	rate = &wdev->rate.legacy_rate;
 
 	FrameLen += build_support_rate_ie(wdev, rate->sup_rate, rate->sup_rate_len, pBeaconFrame + FrameLen);

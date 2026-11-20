@@ -537,6 +537,7 @@ INT Set_RRM_Selftest_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UINT Cmd = 0;
 	POS_COOKIE	pObj = (POS_COOKIE) pAd->OS_Cookie;
+	UCHAR ifIndex = pObj->ioctl_if;
 	PMAC_TABLE_ENTRY pEntry = NULL;
 	UCHAR StaAddr[MAC_ADDR_LEN] = {0x00, 0x0c, 0x43, 0x00, 0x00, 0x00};
 
@@ -544,7 +545,7 @@ INT Set_RRM_Selftest_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	switch (Cmd) {
 	case 1: /* insert a STA for RRM Beacon Report request testing. */
-		pEntry = MacTableInsertEntry(pAd, StaAddr, &pAd->ApCfg.MBSSID[pObj->ioctl_if].wdev, ENTRY_CLIENT, OPMODE_AP, TRUE, MLD_STA_NONE, NULL);
+		pEntry = MacTableInsertEntry(pAd, StaAddr, &pAd->ApCfg.MBSSID[ifIndex].wdev, ENTRY_CLIENT, OPMODE_AP, TRUE, MLD_STA_NONE, NULL);
 		if (pEntry) {
 			pEntry->Sst = SST_ASSOC;
 			pEntry->CapabilityInfo |= RRM_CAP_BIT;
@@ -850,6 +851,7 @@ VOID RRM_BeaconReportHandler(
 							 pRrmSubFrame->Oct,
 							 pRrmSubFrame->Length,
 							 pBcnRep->ChNumber,
+							 NULL,
 							 ie_list,
 							 &LenVIE,
 							 pVIE,
@@ -974,12 +976,11 @@ BOOLEAN RRM_PeerMeasureRepAction(
 				"DialogToken is non-zere, check DialogToken!\n");
 
 #ifdef RT_CFG80211_SUPPORT
-		MAP_CHANNEL_ID_TO_KHZ(pAd->LatchRfRegs.Channel, freq);
-		freq /= 1000;
+		freq = channel_to_frequency(pAd->BandSel, pAd->LatchRfRegs.Channel);
 
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_RRM, DBG_LVL_INFO,
 			"CFG80211OS_RxMgmt!\n");
-		CFG80211OS_RxMgmt(pAd->net_dev, freq, Elem->Msg, Elem->MsgLen);
+		CFG80211OS_RxMgmt(pAd->net_dev, freq, Elem->Msg, Elem->MsgLen, 0);
 		return FALSE;
 #else
 		pDialogEntry = MeasureReqLookUp(pAd, DialogToken, BCN_MEASURE_REQ);
@@ -999,11 +1000,10 @@ BOOLEAN RRM_PeerMeasureRepAction(
 				"DialogToken is zere, MeasurementToken is non-zero, check MeasurementToken!\n");
 
 #ifdef RT_CFG80211_SUPPORT
-			MAP_CHANNEL_ID_TO_KHZ(pAd->LatchRfRegs.Channel, freq);
-			freq /= 1000;
+			freq = channel_to_frequency(pAd->BandSel, pAd->LatchRfRegs.Channel);
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_RRM, DBG_LVL_INFO,
 				"CFG80211OS_RxMgmt!\n");
-			CFG80211OS_RxMgmt(pAd->net_dev, freq, Elem->Msg, Elem->MsgLen);
+			CFG80211OS_RxMgmt(pAd->net_dev, freq, Elem->Msg, Elem->MsgLen, 0);
 			return FALSE;
 #else
 			pDialogEntry = MeasureReqLookUp(pAd, pFramePtr[2], BCN_MEASURE_REQ);
@@ -1109,6 +1109,7 @@ len_error:
 #endif
 }
 
+#ifndef MEMORY_SLIM
 int rrm_MsgHandle(PRTMP_ADAPTER pAd, RTMP_IOCTL_INPUT_STRUCT *wrq)
 {
 	p_rrm_command_t p_rrm_command = NULL;
@@ -1180,6 +1181,8 @@ int rrm_MsgHandle(PRTMP_ADAPTER pAd, RTMP_IOCTL_INPUT_STRUCT *wrq)
 	os_free_mem(p_rrm_command);
 	return status;
 }
+#endif /* MEMORY_SLIM */
+
 VOID APUpdateBeaconFrame(RTMP_ADAPTER *pAd, INT apidx);
 VOID ApUpdateCapabilityAndErpIe(RTMP_ADAPTER *pAd, struct _BSS_STRUCT *mbss);
 

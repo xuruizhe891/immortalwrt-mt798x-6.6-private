@@ -110,12 +110,17 @@ static struct physical_device_workq_item *physical_device_workq_get_data(
  * @param work Pointer to the `work_struct` structure representing the work to be handled
  */
 static void physical_device_workq_handle(
-	struct work_struct *work)
+	void *ph_dev_)
 {
-	struct physical_device *ph_dev = container_of(
-			work, struct physical_device, ph_dev_work.work);
+	struct physical_device *ph_dev = (struct physical_device *)ph_dev_;
 	struct physical_device_workq_item *data;
 	u32 count = 0;
+
+	if (!ph_dev) {
+		MTWF_DBG(NULL, DBG_CAT_INIT, CATINIT_TASK, DBG_LVL_ERROR,
+			"No ph_dev\n");
+		return;
+	}
 
 	while ((count < MAX_HANDLE_COUNT) &&
 		((data = physical_device_workq_get_data(ph_dev, &ph_dev->ph_dev_work_list)) != NULL)) {
@@ -179,16 +184,11 @@ void physical_device_workq_init(
 {
 	struct physical_device *ph_dev = (struct physical_device *)physical_dev;
 
-	ph_dev->ph_dev_wq = mt_create_workqueue("ph_dev_wq");
-	if (ph_dev->ph_dev_wq == NULL) {
-		MTWF_PRINT("%s(): No memory for workqueue\n", __func__);
-		return;
-	}
 	NdisAllocateSpinLock(ph_dev, &ph_dev->ph_dev_wq_lock);
 	OS_SEM_LOCK(&ph_dev->ph_dev_wq_lock);
 	initList(&ph_dev->ph_dev_work_list);
 	OS_SEM_UNLOCK(&ph_dev->ph_dev_wq_lock);
-	mt_init_delayed_work(&ph_dev->ph_dev_work, physical_device_workq_handle);
+	mt_device_init_work(ph_dev, ph_dev->device_idx, physical_device_workq_handle);
 }
 
 /**
@@ -205,15 +205,11 @@ void physical_device_workq_exit(
 {
 	struct physical_device *ph_dev = (struct physical_device *)physical_dev;
 
-	if (ph_dev->ph_dev_wq) {
-		mt_flush_workqueue(ph_dev->ph_dev_wq);
-		mt_destroy_workqueue(ph_dev->ph_dev_wq);
-		ph_dev->ph_dev_wq = NULL;
-		OS_SEM_LOCK(&ph_dev->ph_dev_wq_lock);
-		physical_device_workq_clear_list(&ph_dev->ph_dev_work_list);
-		OS_SEM_UNLOCK(&ph_dev->ph_dev_wq_lock);
-		NdisFreeSpinLock(&ph_dev->ph_dev_wq_lock);
-	}
+	mt_device_clean_work(ph_dev->device_idx);
+	OS_SEM_LOCK(&ph_dev->ph_dev_wq_lock);
+	physical_device_workq_clear_list(&ph_dev->ph_dev_work_list);
+	OS_SEM_UNLOCK(&ph_dev->ph_dev_wq_lock);
+	NdisFreeSpinLock(&ph_dev->ph_dev_wq_lock);
 }
 
 /**
@@ -270,12 +266,6 @@ void physical_device_workq_add_job(
 	struct physical_device_workq_item *item;
 	u32 item_size;
 
-	if (ph_dev->ph_dev_wq == NULL) {
-		MTWF_DBG(NULL, DBG_CAT_INIT, CATINIT_TASK, DBG_LVL_INFO,
-				 "no workqueue.....\n");
-		return;
-	}
-
 	item_size = sizeof(struct physical_device_workq_item) + data_len;
 	os_alloc_mem(NULL, (UCHAR **)&item, item_size);
 	if (item) {
@@ -291,7 +281,7 @@ void physical_device_workq_add_job(
 		OS_SEM_UNLOCK(&ph_dev->ph_dev_wq_lock);
 	}
 	if (schedule_now == TRUE)
-		mt_queue_delayed_work(ph_dev->ph_dev_wq, &ph_dev->ph_dev_work, 0);
+		mt_add_delayed_work(ph_dev->device_idx, 0);
 }
 
 /**

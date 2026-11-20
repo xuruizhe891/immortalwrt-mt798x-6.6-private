@@ -29,8 +29,6 @@
 #ifndef __CRYPT_HMAC_H__
 #define __CRYPT_HMAC_H__
 
-#ifndef RT_CFG80211_SUPPORT
-
 #include "rtmp_type.h"
 #ifndef IN
 #define IN
@@ -120,5 +118,4 @@ VOID RT_HMAC_MD5(
 	IN UINT MACLen);
 #endif /* MD5_SUPPORT */
 
-#endif /* RT_CFG80211_SUPPORT*/
 #endif /* __CRYPT_HMAC_H__ */

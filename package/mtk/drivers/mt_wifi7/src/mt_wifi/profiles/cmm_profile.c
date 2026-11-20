@@ -154,11 +154,80 @@ INT RTMPGetKeyParameter(
 	return TRUE;
 }
 
-#ifndef CONFIG_PROFILE_OFF
 #ifdef TCSUPPORT_NPU_WIFI_OFFLOAD
 unsigned char glb_npu_en_node = 1;
 EXPORT_SYMBOL(glb_npu_en_node);
 #endif
+
+#ifndef CONFIG_PROFILE_OFF
+
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+static VOID RTMPFrequencyCfg(RTMP_ADAPTER *pAd, RTMP_STRING *Buffer)
+{
+	struct wifi_dev *wdev;
+	CHANNEL_CTRL *pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	struct Chan_Config *pChCfg = NULL;
+	RTMP_STRING *center_str, *prim_str;
+	UINT16 center_freq, prim_freq, prim_ch;
+#ifdef CONFIG_AP_SUPPORT
+	UINT32 j = 0;
+#endif
+
+
+	center_str = Buffer;
+	prim_str = rtstrchr(center_str, ':');
+	if (prim_str) {
+		*prim_str = 0;
+		prim_str++;
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "parse param fail %s!\n", Buffer);
+	}
+
+	center_freq = (UINT16) os_str_tol(center_str, 0, 10);
+	prim_freq = (UINT16) os_str_tol(prim_str, 0, 10);
+	prim_ch = frequency_to_channel(prim_freq);
+
+
+	if (!pChCtrl) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "can't find pChCtrl !\n");
+		return;
+	}
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+	     "dat parse: center_freq=%d, prim_freq=%d, prim_ch=%d!\n", center_freq, prim_freq, prim_ch);
+
+	pChCfg = &pChCtrl->ch_cfg;
+
+#ifdef CONFIG_AP_SUPPORT
+	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
+		pChCfg->boot_chan = prim_ch;
+
+		for (j = 0; j < pAd->ApCfg.BssidNum; j++) {
+			wdev = &pAd->ApCfg.MBSSID[j].wdev;
+			/*only when AutoChannelSelect enabled, ACS will run*/
+			if (prim_ch == 0) {
+				if (pAd->ApCfg.bAutoChannelAtBootup) {
+					wdev->channel = 0;
+					wdev->prim_freq = 0;
+					wdev->center_freq = 0;
+				} else
+					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_WARN,
+						"AutoChannelSelect is invalid for ACS, use default channel %d\n", wdev->channel);
+			} else {
+				wdev->channel = prim_ch;
+				wdev->prim_freq = prim_freq;
+				wdev->center_freq = center_freq;
+			}
+		}
+#ifdef BW_VENDOR10_CUSTOM_FEATURE
+		SET_APCLI_SYNC_PEER_DEAUTH_ENBL(pAd, FALSE);
+#endif
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
+			"channel=%d, center_freq=%d, prim_freq=%d\n", prim_ch, center_freq, prim_freq);
+	}
+#endif /* CONFIG_AP_SUPPORT */
+}
+#else
 
 static UCHAR GetDefaultChannel(struct wifi_dev *wdev)
 {
@@ -247,6 +316,7 @@ static VOID RTMPChannelCfg(RTMP_ADAPTER *pAd, RTMP_STRING *Buffer)
 	}
 #endif /*CONFIG_STA_SUPPORT*/
 }
+#endif
 
 
 #ifdef MULTI_INTR_SUPPORT
@@ -350,7 +420,7 @@ static VOID RTMPWirelessModeCfg(RTMP_ADAPTER *pAd, RTMP_STRING *Buffer)
 		else
 			wlan_config_set_he6g_op_present(wdev, 0);
 #endif /* #ifdef DOT11_HE_AX */
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
 			"Init: BSS%d PhyMode=%d\n", i, wdev->PhyMode);
 
 #endif /* CONFIG_AP_SUPPORT */
@@ -1088,7 +1158,7 @@ static void rtmp_read_ap_client_from_file(
 
 			if (wdev) {
 				wlan_config_set_mu_dl_mimo(wdev, mu_dl_mimo);
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 						"APCLI[%d] ApCliMuMimoDlEnable = %d\n", i, mu_dl_mimo);
 			}
 		}
@@ -1107,7 +1177,7 @@ static void rtmp_read_ap_client_from_file(
 
 			if (wdev) {
 				wlan_config_set_mu_ul_mimo(wdev, mu_ul_mimo);
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 						"APCLI[%d] ApCliMuMimoUlEnable = %d\n", i, mu_ul_mimo);
 			}
 		}
@@ -1892,6 +1962,55 @@ static VOID read_he_max_ampdu_length_exponent(struct _RTMP_ADAPTER *pAd, RTMP_ST
 	}
 }
 
+static VOID read_he_extra_config(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf, RTMP_STRING *buf)
+{
+	struct wifi_dev *wdev = NULL;
+	RTMP_STRING *macptr = NULL;
+	INT i;
+	UINT8 max_mcs = 0;
+#ifdef HE_TESTBED_SUPPORT
+	INT32 para_num = 0;
+	UINT32 type = 0, value = 0;
+#endif /* HE_TESTBED_SUPPORT */
+
+	if (RTMPGetKeyParameter("HE_MaxMcs", tmpbuf, 128, buf, TRUE)) {
+		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr;
+				macptr = rstrtok(NULL, ";"), i++) {
+			max_mcs = os_str_tol(macptr, 0, 10);
+			wdev = get_curr_wdev(pAd, i);
+			if (wdev)
+				wlan_config_set_he_max_mcs(wdev, max_mcs);
+			else
+				break;
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
+					"HE_MaxMcs = %d\n", max_mcs);
+		}
+	}
+
+#ifdef HE_TESTBED_SUPPORT
+	if (RTMPGetKeyParameter("CertForceCap", tmpbuf, 128, buf, TRUE)) {
+		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr;
+				macptr = rstrtok(NULL, ";"), i++) {
+			para_num = sscanf(macptr, "%d-%d", &type, &value);
+			if (para_num < 2) {
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+						"Format Error!\n");
+				continue;
+			}
+			wdev = &pAd->ApCfg.MBSSID[PF_TO_BSS_IDX(pAd, i)].wdev;
+			if (wdev && (type < CERT_FORCE_MAX_NUM)) {
+				wdev->cert_force[type].is_set = TRUE;
+				wdev->cert_force[type].value = value;
+
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
+					"wdev_idx = %d, type = %d, value = %d\n",
+					wdev->wdev_idx, type, value);
+			}
+		}
+	}
+#endif /* HE_TESTBED_SUPPORT */
+}
+
 static VOID read_he_param_from_file(struct _RTMP_ADAPTER *pAd,
 		RTMP_STRING *tmpbuf, RTMP_STRING *buf)
 {
@@ -1907,6 +2026,7 @@ static VOID read_he_param_from_file(struct _RTMP_ADAPTER *pAd,
 	read_ofdma_direction(pAd, tmpbuf, buf);
 	read_vht_1024qam_support(pAd, tmpbuf, buf);
 	read_he_max_ampdu_length_exponent(pAd, tmpbuf, buf);
+	read_he_extra_config(pAd, tmpbuf, buf);
 }
 #endif
 
@@ -2152,6 +2272,26 @@ static VOID read_amsdu_enable(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf, RT
 	}
 }
 
+static VOID read_amsdu_compatibility(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf, RTMP_STRING *buf)
+{
+	struct wifi_dev *wdev = NULL;
+	RTMP_STRING *macptr = NULL;
+	UCHAR amsdu_com = 0;
+	INT i = 0;
+
+	if (RTMPGetKeyParameter("AMSDU_COM", tmpbuf, PER_BSS_SIZE_2(pAd), buf, TRUE)) {
+		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr; macptr = rstrtok(NULL, ";"), i++) {
+			amsdu_com = os_str_tol(macptr, 0, 10);
+
+			wdev = get_curr_wdev(pAd, i);
+			if (wdev)
+				wlan_config_set_amsdu_com(wdev, amsdu_com);
+			else
+				break;
+		}
+	}
+}
+
 static VOID read_amsdu_num(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf, RTMP_STRING *buf)
 {
 	struct wifi_dev *wdev = NULL;
@@ -2255,11 +2395,11 @@ static VOID read_ba_related(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf, RTMP
 			wdev = get_curr_wdev(pAd, i);
 			if (wdev) {
 				max_ba_wsize = ba_get_default_max_ba_wsize(wdev, pAd);
-				wlan_config_set_ba_txrx_wsize(wdev, val, val, max_ba_wsize);
+				wlan_config_set_ba_tx_wsize(wdev, val, max_ba_wsize);
 			} else
 				break;
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-					"HT_BAWinSize: wdev[%d]: (TX=%d, RX=%d), max_ba_wsize=%u\n", i, val, val, max_ba_wsize);
+					"HT_BAWinSize: wdev[%d]: (TX=%d), max_ba_wsize=%u\n", i, val, max_ba_wsize);
 		}
 	}
 }
@@ -2419,6 +2559,8 @@ static VOID read_ht_param_from_file(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpb
 	read_40M_intolerant(pAd, tmpbuf, buf);
 	/* Tx A-MSUD */
 	read_amsdu_enable(pAd, tmpbuf, buf);
+	/* A-MSDU compatibility */
+	read_amsdu_compatibility(pAd, tmpbuf, buf);
 	/* A-MSDU Number */
 	read_amsdu_num(pAd, tmpbuf, buf);
 	/* MMPS */
@@ -2809,7 +2951,7 @@ static VOID read_ht_param_from_file(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpb
 			case 6:
 				pAd->CommonCfg.Dot11OBssScanActivityThre = ObssScanValue;	/* Unit : percentage*/
 				MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-					"OBSSScanParam for Dot11BssWidthChanTranDelayFactor=%d\n",
+					"OBSSScanParam for Dot11OBssScanActivityThre=%d\n",
 					ObssScanValue);
 				break;
 			}
@@ -4218,30 +4360,6 @@ inline void RTMPSetSTACipherSuites(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, NDI
 
 #endif /* CONFIG_STA_SUPPORT */
 
-
-void RTMPSetCountryCode(RTMP_ADAPTER *pAd, RTMP_STRING *CountryCode)
-{
-	if (strlen(CountryCode) == 2) {
-		NdisMoveMemory(pAd->CommonCfg.CountryCode, CountryCode, 2);
-		pAd->CommonCfg.CountryCode[2] = ' ';
-#ifdef CONFIG_STA_SUPPORT
-#ifdef EXT_BUILD_CHANNEL_LIST
-		IF_DEV_CONFIG_OPMODE_ON_STA(pAd)
-		NdisMoveMemory(pAd->StaCfg[0].StaOriCountryCode, CountryCode, 2);
-#endif /* EXT_BUILD_CHANNEL_LIST */
-#endif /* CONFIG_STA_SUPPORT */
-
-		pAd->CommonCfg.bCountryFlag = TRUE;
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
-			"CountryCode(%s) is invalid, length!=2.\n", CountryCode);
-		pAd->CommonCfg.bCountryFlag = FALSE;
-	}
-
-	MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-		"CountryCode=%s\n", pAd->CommonCfg.CountryCode);
-}
-
 #ifdef DOT11_EHT_BE
 void rtmp_set_pp_black_list(RTMP_ADAPTER *pAd, RTMP_STRING *CountryCode, UINT8 member)
 {
@@ -4719,9 +4837,9 @@ void rtmp_read_ackcts_timeout_parms_from_file(
 
 	/*init the value, then will not set. keep CR default value*/
 	pAd->CommonCfg.ack_cts_enable = FALSE;
-	pAd->CommonCfg.cck_timeout = DEFALT_TMAC_CDTR_VALUE;
-	pAd->CommonCfg.ofdm_timeout = DEFALT_TMAC_ODTR_VALUE;
-	pAd->CommonCfg.ofdma_timeout = DEFALT_TMAC_OMDTR_VALUE;
+	pAd->CommonCfg.cck_timeout = DEFAULT_TMAC_CDTR_VALUE;
+	pAd->CommonCfg.ofdm_timeout = DEFAULT_TMAC_ODTR_VALUE;
+	pAd->CommonCfg.ofdma_timeout = DEFAULT_TMAC_OMDTR_VALUE;
 	pAd->CommonCfg.distance = INVALID_DISTANCE;
 
 	if (RTMPGetKeyParameter("ACK_CTS_TOUT_EN", tmpbuf, 256, pBuffer, FALSE)) {
@@ -4896,47 +5014,49 @@ void rtmp_read_quick_channel_switch_parms_from_file(
 	}
 }
 
+#ifdef CONFIG_CPE_SUPPORT
+void rtmp_read_powerBackoff_parms_from_file(
+		IN RTMP_ADAPTER *pAd,
+		IN RTMP_STRING *tmpbuf,
+		IN RTMP_STRING *pBuffer)
+{
+	long value = 0;
+
+	if (RTMPGetKeyParameter("AmplifierPowerBackoff", tmpbuf, 32, pBuffer, TRUE)) {
+		if (kstrtol(tmpbuf, 10, &value))
+			MTWF_PRINT("%s: read value failed(=%s)\n", __func__, tmpbuf);
+		else {
+			pAd->CommonCfg.powerBackoff = (INT8)value;
+			MTWF_PRINT("%s: powerBackoff = %d\n",
+				__func__, pAd->CommonCfg.powerBackoff);
+		}
+	}
+}
+#endif
+
 #ifdef WIFI_MD_COEX_SUPPORT
 static void rtmp_read_coex_param_from_file(
 	RTMP_ADAPTER *pAd,
 	RTMP_STRING *tmpbuf,
 	RTMP_STRING *buffer)
 {
-	UINT16 powerBackoff;
-	BOOLEAN idcState;
+	MTWF_DBG(pAd, DBG_CAT_COEX, CATCFG_PROFILE, DBG_LVL_NOTICE, "\n");
 
-	// IDC State parameter
 	if (RTMPGetKeyParameter("IdcState", tmpbuf, 32, buffer, TRUE)) {
-		idcState = (BOOLEAN)os_str_tol(tmpbuf, 0, 10);
-		if (idcState != 0 && idcState != 1)
-			MTWF_DBG(pAd, DBG_CAT_COEX, CATCFG_PROFILE, DBG_LVL_ERROR,
-				 "input parameter[IdcState=%d] incorrect! It should be 0 or 1\n", idcState);
-		else {
-			pAd->idcState = idcState;
-			MTWF_DBG(pAd, DBG_CAT_COEX, CATCFG_PROFILE, DBG_LVL_NOTICE,
-				"IdcState set to %s.\n", pAd->idcState ? "Enable" : "Disable");
-		}
-	}
+		UINT_32 idc_state = os_str_tol(tmpbuf, 0, 10);
 
-	// Amplifier Power Backoff parameter
-	if (RTMPGetKeyParameter("AmplifierPowerBackoff", tmpbuf, 32, buffer, TRUE)) {
-		if (kstrtou16(tmpbuf, 10, &powerBackoff))
+		if (idc_state != 0 && idc_state != 1) {
 			MTWF_DBG(pAd, DBG_CAT_COEX, CATCFG_PROFILE, DBG_LVL_ERROR,
-				"input parameter[AmplifierPowerBackoff=%s] incorrect!\n", tmpbuf);
-		else {
-			if (powerBackoff == 0)
-				MTWF_DBG(pAd, DBG_CAT_COEX, CATCFG_PROFILE, DBG_LVL_ERROR,
-					"AmplifierPowerBackoff can not set to 0.\n");
-			else {
-				pAd->CommonCfg.powerBackoff = powerBackoff;
-				MTWF_DBG(pAd, DBG_CAT_COEX, CATCFG_PROFILE, DBG_LVL_NOTICE,
-					"AmplifierPowerBackoff set to %d.\n", powerBackoff);
-			}
+				 "input parameter[IdcState=%d] incorrect!\n", idc_state);
+			return;
 		}
+
+		pAd->idcState = idc_state;
+		MTWF_DBG(pAd, DBG_CAT_COEX, CATCFG_PROFILE, DBG_LVL_NOTICE,
+			"IDC state set to %s.\n", pAd->idcState?"Enable":"Disable");
 	}
 }
 #endif
-
 #ifdef VLAN_SUPPORT
 static VOID readProfileVlanIDWdev(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf, RTMP_STRING *buf)
 {
@@ -5062,13 +5182,24 @@ NDIS_STATUS	RTMPSetProfileParameters(
 	long readvalue;
 	INT ret = 0;
 #endif /* CONFIG_AP_SUPPORT */
+	CHANNEL_CTRL *pChCtrl;
+	USHORT Phymode = 0;
+
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	Phymode = HcGetRadioPhyModeByBandIdx(pAd);
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_NOTICE,
+		"CACMemoEn= %d, ChCtrlChListStat= %d, WMODE_CAP_5G %d\n",
+		pAd->CommonCfg.DfsParameter.CACMemoEn,
+		hc_check_ChCtrlChListStat(pChCtrl, CH_LIST_STATE_DONE),
+		WMODE_CAP_5G(Phymode));
 
 	os_alloc_mem(NULL, (UCHAR **)&tmpbuf, MAX_PARAM_BUFFER_SIZE);
 	if (tmpbuf == NULL)
 		return NDIS_STATUS_FAILURE;
 
-	/* If profile parameter is set, channel lists of HW bands need to be reset*/
-	hc_init_ChCtrl(pAd);
+	// /* If profile parameter is set, channel lists of HW bands need to be reset*/
+	// hc_init_ChCtrl(pAd);
 
 #ifdef CONFIG_AP_SUPPORT
 	/* If profile parameter is set, ACS parameters of HW bands need to be reset*/
@@ -5437,11 +5568,24 @@ NDIS_STATUS	RTMPSetProfileParameters(
 			pAd->CommonCfg.DfsParameter.DisableDfsCal = DisableDfsCal;
 		}
 
+		if (RTMPGetKeyParameter("Dfs128BitsHWPBEnable", tmpbuf, 25, pBuffer, TRUE)) {
+			UINT_32 Dfs128BitsHWPBEnable = os_str_tol(tmpbuf, 0, 10);
+
+			pAd->CommonCfg.DfsParameter.bDfs128BitsHWPBEnable = Dfs128BitsHWPBEnable;
+		}
+
 		if (RTMPGetKeyParameter("DfsEnable", tmpbuf, 25, pBuffer, TRUE)) {
 			UINT_32 DfsEnable = os_str_tol(tmpbuf, 0, 10);
 
 			pAd->CommonCfg.DfsParameter.bDfsEnable = DfsEnable;
 		}
+#ifdef MT_DFS2_SUPPORT
+		if (RTMPGetKeyParameter("DfsPpEnable", tmpbuf, 25, pBuffer, TRUE)) {
+			UINT_32 DfsPpEnable = os_str_tol(tmpbuf, 0, 10);
+
+			pAd->CommonCfg.DfsParameter.bDfsPpEnable = DfsPpEnable;
+		}
+#endif /* MT_DFS2_SUPPORT */
 #ifdef MT_BAND4_DFS_SUPPORT /*302502*/
 		if (RTMPGetKeyParameter("Band4DfsEnable", tmpbuf, 25, pBuffer, TRUE)) {
 			UINT_32 Band4DfsEnable = os_str_tol(tmpbuf, 0, 10);
@@ -5497,8 +5641,14 @@ NDIS_STATUS	RTMPSetProfileParameters(
 			acs_set_partial_scan_ch_num(pAd, tmpbuf);
 		if (RTMPGetKeyParameter("ACSChUtilThr", tmpbuf, 10, pBuffer, TRUE))
 			acs_set_ch_util_thr(pAd, tmpbuf);
+		if (RTMPGetKeyParameter("ACSIceChUtilThr", tmpbuf, 10, pBuffer, TRUE))
+			acs_set_ch_ice_ch_util_thr(pAd, tmpbuf);
+		if (RTMPGetKeyParameter("ACSMaxACSTimes", tmpbuf, 10, pBuffer, TRUE))
+			acs_set_max_acs_times(pAd, tmpbuf);
 		if (RTMPGetKeyParameter("ACSStaNumThr", tmpbuf, 10, pBuffer, TRUE))
 			acs_set_sta_num_thr(pAd, tmpbuf);
+		if (RTMPGetKeyParameter("ACSSwChThr", tmpbuf, 10, pBuffer, TRUE))
+			acs_set_switch_thr(pAd, tmpbuf);
 #ifdef CONFIG_6G_SUPPORT
 		if (RTMPGetKeyParameter("PSC_ACS", tmpbuf, 10, pBuffer, TRUE))
 			auto_ch_select_PSC_cfg(pAd, tmpbuf);
@@ -5533,6 +5683,57 @@ NDIS_STATUS	RTMPSetProfileParameters(
 #endif
 #endif/* CONFIG_AP_SUPPORT */
 
+#ifdef LP_SUPPORT
+		/* PST Ctrl */
+		if (RTMPGetKeyParameter("LpPst", tmpbuf, 10, pBuffer, TRUE)) {
+			if (os_str_tol(tmpbuf, 0, 10) != 0)  /* Enable */
+				pAd->bPST = TRUE;
+			else
+				pAd->bPST = FALSE; /* Disable */
+		}
+
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+			"LpPst=%d\n", pAd->bPST);
+
+		/* TPO Ctrl */
+		if (RTMPGetKeyParameter("PbTpo", tmpbuf, 24, pBuffer, TRUE)) {
+			pAd->pb_tpo_enable = (u8)os_str_tol(tmpbuf, 0, 10);
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				"PbTpo=%x\n", pAd->pb_tpo_enable);
+		}
+
+		if (RTMPGetKeyParameter("LpTpo", tmpbuf, 24, pBuffer, TRUE)) {
+			pAd->lp_tpo_enable = (u8)os_str_tol(tmpbuf, 0, 10);
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				"LpTpo=%x\n", pAd->lp_tpo_enable);
+		}
+
+		if (RTMPGetKeyParameter("MinTxTpo", tmpbuf, 24, pBuffer, TRUE)) {
+			pAd->mintx_tpo_enable = (u8)os_str_tol(tmpbuf, 0, 10);
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				"MinTxTpo=%x\n", pAd->mintx_tpo_enable);
+		}
+
+		/* 1RPD Ctrl */
+		if (RTMPGetKeyParameter("Lp1RPD_mode", tmpbuf, 24, pBuffer, TRUE)) {
+			pAd->lp_1rpd_ctl.mode = (u8)os_str_tol(tmpbuf, 0, 10);
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				"Lp1RPD_mode=%x\n", pAd->lp_1rpd_ctl.mode);
+		}
+
+		if (RTMPGetKeyParameter("Lp1RPD_RSSI_TH", tmpbuf, 24, pBuffer, TRUE)) {
+			pAd->lp_1rpd_ctl.rssi_th = (int)os_str_tol(tmpbuf, 0, 10);
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				"Lp1RPD_RSSI_TH=%d\n", pAd->lp_1rpd_ctl.rssi_th);
+		}
+
+		if (RTMPGetKeyParameter("Lp1RPD_DeferTime", tmpbuf, 128, pBuffer, TRUE)) {
+			pAd->lp_1rpd_ctl.defer_time = (u16)os_str_tol(tmpbuf, 0, 10);
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				"Lp1RPD_DeferTime=%u\n", pAd->lp_1rpd_ctl.defer_time);
+		}
+#endif /* LP_SUPPORT */
+
 		/* Channel Group */
 		if (RTMPGetKeyParameter("ChannelGrp", tmpbuf, 25, pBuffer, TRUE))
 			MTSetChGrp(pAd, tmpbuf);
@@ -5547,9 +5748,14 @@ NDIS_STATUS	RTMPSetProfileParameters(
 		} else
 			pAd->CommonCfg.bIEEE80211H = FALSE;
 
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+		if (RTMPGetKeyParameter("Frequency", tmpbuf, 128, pBuffer, TRUE))
+			RTMPFrequencyCfg(pAd, tmpbuf);
+#else
 		/*Channel*/
 		if (RTMPGetKeyParameter("Channel", tmpbuf, 128, pBuffer, TRUE))
 			RTMPChannelCfg(pAd, tmpbuf);
+#endif
 
 		/* EtherTrafficBand */
 		if (RTMPGetKeyParameter("EtherTrafficBand", tmpbuf, 10, pBuffer, TRUE)) {
@@ -5595,26 +5801,13 @@ NDIS_STATUS	RTMPSetProfileParameters(
 #endif /*DBDC_ONE_BAND_SUPPORT*/
 
 		/*BeaconPeriod*/
-		if (RTMPGetKeyParameter("BeaconPeriod", tmpbuf, PER_BSS_SIZE_5(pAd), pBuffer, TRUE)) {
-			UCHAR i_counter = 0;
-			CHAR *remain_buf;
-			RTMP_STRING *pa_buf = tmpbuf;
-			USHORT bcn_val;
+		if (RTMPGetKeyParameter("BeaconPeriod", tmpbuf, 10, pBuffer, TRUE)) {
+			USHORT bcn_val = (USHORT) os_str_tol(tmpbuf, 0, 10);
 
-			do {
-				if (i_counter >= CFG_WIFI_RAM_BAND_NUM)
-					break;
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-					"BeaconPeriod:tmpbuf=%s\n", pa_buf);
-				bcn_val = (USHORT) os_str_tol(pa_buf, (CHAR **)&remain_buf, 10);
-				/* The acceptable is 20~1000 ms. Refer to WiFi test plan. */
-				if (bcn_val >= 20 && bcn_val <= 1000)
-					pAd->CommonCfg.BeaconPeriod = bcn_val;
-				else
-					pAd->CommonCfg.BeaconPeriod = 100;	/* Default value*/
-				pa_buf = &remain_buf[1];
-				i_counter++;
-			} while (remain_buf[0] == ';');
+			if (bcn_val >= 20 && bcn_val <= 1000)
+				pAd->CommonCfg.BeaconPeriod = bcn_val;
+			else
+				pAd->CommonCfg.BeaconPeriod = 100;	/* Default value*/
 #ifdef APCLI_CONNECTION_TRIAL
 			pAd->CommonCfg.BeaconPeriod = 200;
 #endif /* APCLI_CONNECTION_TRIAL */
@@ -5628,7 +5821,7 @@ NDIS_STATUS	RTMPSetProfileParameters(
 #ifdef CONFIG_DOT11V_WNM
 			WNM_ReadParametersFromFile(pAd, tmpbuf, pBuffer);
 #endif
-
+			rtmp_read_channel_usage_setting(pAd, tmpbuf, pBuffer);
 			/*DtimPeriod*/
 			if (RTMPGetKeyParameter("DtimPeriod", tmpbuf, 128, pBuffer, TRUE)) {
 				/* apply per-BSSs setting */
@@ -5858,6 +6051,28 @@ NDIS_STATUS	RTMPSetProfileParameters(
 				hc_get_hw_band_idx(pAd), pAd->CommonCfg.SKUenable);
 		}
 
+		/* Power Supply Unit TxPower SKU limit */
+		if (RTMPGetKeyParameter("PsuSkuEnable", tmpbuf, 32, pBuffer, TRUE)) {
+			/* parameter parsing */
+			if (kstrtol(tmpbuf, 10, &readvalue))
+				MTWF_PRINT("%s: read value failed(=%s)\n", __func__, tmpbuf);
+			else
+				pAd->CommonCfg.PsuSkuEnable = readvalue;
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
+				"[PsuSkuEnable] BAND%d: %d\n",
+				hc_get_hw_band_idx(pAd), pAd->CommonCfg.PsuSkuEnable);
+		}
+
+		/* Power Supply Unit Tbl index */
+		if (RTMPGetKeyParameter("PsuSkuTableIdx", tmpbuf, 32, pBuffer, TRUE)) {
+			/* parameter parsing */
+			if (kstrtol(tmpbuf, 10, &readvalue))
+				MTWF_PRINT("%s: read value failed(=%s)\n", __func__, tmpbuf);
+			else
+				pAd->CommonCfg.PsuSkuTableIdx = readvalue;
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
+				"[PsuSkuTableIdx]: %d\n", pAd->CommonCfg.PsuSkuTableIdx);
+		}
 #endif /*SINGLE_SKU_V2 */
 
 		/* TxPower SKU DUP PATCH*/
@@ -6173,6 +6388,9 @@ NDIS_STATUS	RTMPSetProfileParameters(
 					if (i >= pAd->ApCfg.BssidNum)
 						break;
 
+					if (os_str_tol(macptr, 0, 10) != 0) /*Enable*/
+						pAd->ApCfg.MBSSID[PF_TO_BSS_IDX(pAd, i)].IsolateInterStaTraffic = TRUE;
+					else /*Disable*/
 						pAd->ApCfg.MBSSID[PF_TO_BSS_IDX(pAd, i)].IsolateInterStaTraffic = FALSE;
 
 					MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
@@ -6200,7 +6418,7 @@ NDIS_STATUS	RTMPSetProfileParameters(
 			/*NoForwardingBTNBSSID*/
 			if (RTMPGetKeyParameter("NoForwardingBTNBSSID", tmpbuf, 10, pBuffer, TRUE)) {
 				if (os_str_tol(tmpbuf, 0, 10) != 0) /*Enable*/
-					pAd->ApCfg.IsolateInterStaTrafficBTNBSSID = FALSE;
+					pAd->ApCfg.IsolateInterStaTrafficBTNBSSID = TRUE;
 				else /*Disable*/
 					pAd->ApCfg.IsolateInterStaTrafficBTNBSSID = FALSE;
 
@@ -6300,94 +6518,7 @@ NDIS_STATUS	RTMPSetProfileParameters(
 			if (RTMPGetKeyParameter("DfsDedicatedZeroWait", tmpbuf, 25, pBuffer, TRUE)) {
 				UCHAR DfsDedicatedZeroWait = (UCHAR) simple_strtol(tmpbuf, 0, 10);
 
-
-#if ((RDD_PROJECT_TYPE_2 == 1) || (RDD_2_SUPPORTED == 1))
-				switch (DfsDedicatedZeroWait) {
-				case DFS_DEDICATED_ZERO_WAIT_DISABLED:
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
-					break;
-
-				case DFS_DEDICATED_ZERO_WAIT_ENABLED:
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
-					break;
-
-				case DFS_DEDICATED_ZERO_WAIT_DEFAULT_FLOW_ENABLED:
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = TRUE;
-					break;
-
-				case DFS_DEDICATED_ZERO_WAIT_DNMC:
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
-					pAd->CommonCfg.DfsParameter.ucDisTm = TRUE;
-					break;
-
-				case DFS_DEDICATED_ZERO_WAIT_BW80_ENABLE:
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
-					pAd->CommonCfg.DfsParameter.BW80DedicatedZWSupport = TRUE;
-					break;
-
-				case DFS_SWBASED_ZERO_WAIT_BW160_ENABLE:
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = TRUE;
-					break;
-
-				default:
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
-					break;
-				}
-
-#else
-				if (!pAd->CommonCfg.dbdc_mode) {
-					switch (DfsDedicatedZeroWait) {
-					case DFS_DEDICATED_ZERO_WAIT_DISABLED:
-						pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
-						pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
-						break;
-
-					case DFS_DEDICATED_ZERO_WAIT_ENABLED:
-						pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
-						pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
-						break;
-
-					case DFS_DEDICATED_ZERO_WAIT_DEFAULT_FLOW_ENABLED:
-						pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
-						pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = TRUE;
-						break;
-
-					case DFS_SWBASED_ZERO_WAIT_BW160_ENABLE:
-						pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = TRUE;
-						pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = TRUE;
-						break;
-
-					default:
-						pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
-						pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
-						break;
-					}
-				} else {
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitSupport = FALSE;
-					pAd->CommonCfg.DfsParameter.bDedicatedZeroWaitDefault = FALSE;
-				}
-
-#endif
-#ifdef DFS_VENDOR10_CUSTOM_FEATURE
-				if (DfsDedicatedZeroWait == 4)
-					pAd->CommonCfg.DfsParameter.bDFSV10Support = TRUE;
-				else
-					pAd->CommonCfg.DfsParameter.bDFSV10Support = FALSE;
-#endif
-#ifdef DFS_ADJ_BW_ZERO_WAIT
-				if ((DfsDedicatedZeroWait == DFS_SWBASED_ZERO_WAIT_BW160_ENABLE) &&
-					(pAd->CommonCfg.DfsParameter.bDfsEnable))
-					pAd->CommonCfg.DfsParameter.BW160ZeroWaitSupport = TRUE;
-				else
-					pAd->CommonCfg.DfsParameter.BW160ZeroWaitSupport = FALSE;
-#endif
+				dfs_set_dedicated_zero_wait(pAd, DfsDedicatedZeroWait);
 			}
 			if (RTMPGetKeyParameter("DfsZeroWaitDefault", tmpbuf, 25, pBuffer, TRUE)) {
 				UCHAR DfsZeroWaitDefault = (UCHAR) simple_strtol(tmpbuf, 0, 10);
@@ -6406,31 +6537,9 @@ NDIS_STATUS	RTMPSetProfileParameters(
 					pAd->CommonCfg.DfsParameter.ZeroWaitBandidx = 1;
 					break;
 				}
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
 					"DfsZeroWaitBandidx=%d\n",
 					pAd->CommonCfg.DfsParameter.ZeroWaitBandidx);
-			}
-
-			if (RTMPGetKeyParameter("DfsTargetCh", tmpbuf, 25, pBuffer, TRUE)) {
-				UCHAR Channel = 0, Bw = 0;
-				USHORT CacValue = 0;
-				for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr && (i < 3);
-					macptr = rstrtok(NULL, ";"), i++) {
-					switch (i) {
-					case 0:
-						Channel = simple_strtol(macptr, 0, 10);
-						break;
-					case 1:
-						Bw = simple_strtol(macptr, 0, 10);
-						break;
-					case 2:
-						CacValue = simple_strtol(macptr, 0, 10);
-						break;
-					default:
-						break;
-					}
-				}
-				ZeroWait_DFS_Pre_Assign_Next_Target_Channel(pAd, Channel, Bw, CacValue);
 			}
 
 			/*CACMemoEn*/
@@ -6440,7 +6549,7 @@ NDIS_STATUS	RTMPSetProfileParameters(
 				else
 					pAd->CommonCfg.DfsParameter.CACMemoEn = FALSE;
 
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 					"CACMemoEn=%d\n",
 					pAd->CommonCfg.DfsParameter.CACMemoEn);
 			}
@@ -6452,10 +6561,13 @@ NDIS_STATUS	RTMPSetProfileParameters(
 				else
 					pAd->CommonCfg.DfsParameter.bPreCacEn = FALSE;
 
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 					"DfsPreCac=%d\n",
 					pAd->CommonCfg.DfsParameter.bPreCacEn);
 			}
+
+			if (RTMPGetKeyParameter("DfsTargetCh", tmpbuf, 25, pBuffer, TRUE))
+				dfs_set_target_ch(pAd, tmpbuf);
 
 			if (RTMPGetKeyParameter("DfsChSelPrefer", tmpbuf, 25, pBuffer, TRUE)) {
 				if (kstrtol(tmpbuf, 10, &readvalue) == 0) {
@@ -6817,6 +6929,7 @@ NDIS_STATUS	RTMPSetProfileParameters(
 						 IS_SUPPORT_MT_DFS(pAd),
 						 IS_SUPPORT_MT_ZEROWAIT_DFS(pAd));
 #endif
+					pAd->CommonCfg.CSAEnable = FALSE;
 				}
 			} else
 				MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
@@ -6826,36 +6939,34 @@ NDIS_STATUS	RTMPSetProfileParameters(
 				"IEEE80211H=%d\n", pAd->CommonCfg.bIEEE80211H);
 		}
 
+		/*CSAEnable*/
+		if (RTMPGetKeyParameter("CSAEnable", tmpbuf, 128, pBuffer, TRUE)) {
+			if (os_str_tol(tmpbuf, 0, 10) != 0) /*Enable*/
+				pAd->CommonCfg.CSAEnable = TRUE;
+			else /*Disable*/
+				pAd->CommonCfg.CSAEnable = FALSE;
+		} else {
+			struct wifi_dev *wdev = NULL;
+			UCHAR Index, ch_band = CMD_CH_BAND_24G;
+
+			for (Index = 0; Index < WDEV_NUM_MAX; Index++) {
+				wdev = pAd->wdev_list[Index];
+				if (wdev) {
+					ch_band = wlan_config_get_ch_band(wdev);
+					break;
+				}
+			}
+			if (ch_band == CMD_CH_BAND_24G)
+				pAd->CommonCfg.CSAEnable = FALSE;
+			else
+				pAd->CommonCfg.CSAEnable = TRUE;
+		}
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+			"CSAEnable = %d\n", pAd->CommonCfg.CSAEnable);
+
 		/*RDRegion*/
 		if (RTMPGetKeyParameter("RDRegion", tmpbuf, 128, pBuffer, TRUE)) {
-			if ((strncmp(tmpbuf, "JAP_W53", 7) == 0) || (strncmp(tmpbuf, "jap_w53", 7) == 0)) {
-				pAd->CommonCfg.RDDurRegion = JAP_W53;
-				/*pRadarDetect->DfsSessionTime = 15;*/
-			} else if ((strncmp(tmpbuf, "JAP_W56", 7) == 0) || (strncmp(tmpbuf, "jap_w56", 7) == 0)) {
-				pAd->CommonCfg.RDDurRegion = JAP_W56;
-				/*pRadarDetect->DfsSessionTime = 13;*/
-			} else if ((strncmp(tmpbuf, "JAP", 3) == 0) || (strncmp(tmpbuf, "jap", 3) == 0)) {
-				pAd->CommonCfg.RDDurRegion = JAP;
-				/*pRadarDetect->DfsSessionTime = 5;*/
-			} else  if ((strncmp(tmpbuf, "FCC", 3) == 0) || (strncmp(tmpbuf, "fcc", 3) == 0)) {
-				pAd->CommonCfg.RDDurRegion = FCC;
-				/*pRadarDetect->DfsSessionTime = 5;*/
-			} else if ((strncmp(tmpbuf, "CE", 2) == 0) || (strncmp(tmpbuf, "ce", 2) == 0)) {
-				pAd->CommonCfg.RDDurRegion = CE;
-				/*pRadarDetect->DfsSessionTime = 13;*/
-			} else if ((strncmp(tmpbuf, "KR", 2) == 0) || (strncmp(tmpbuf, "kr", 2) == 0)) {
-				pAd->CommonCfg.RDDurRegion = KR;
-				/*pRadarDetect->DfsSessionTime = 13;*/
-			} else if ((strncmp(tmpbuf, "BAND4", 5) == 0) || (strncmp(tmpbuf, "band4", 5) == 0)) {
-				pAd->CommonCfg.RDDurRegion = BAND4;
-				/*pRadarDetect->DfsSessionTime = 13;*/
-			} else {
-				pAd->CommonCfg.RDDurRegion = CE;
-				/*pRadarDetect->DfsSessionTime = 13;*/
-			}
-
-			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-				"RDRegion=%d\n", pAd->CommonCfg.RDDurRegion);
+			set_radar_detect_region(pAd, tmpbuf);
 		} else {
 			pAd->CommonCfg.RDDurRegion = CE;
 			/*pRadarDetect->DfsSessionTime = 13;*/
@@ -6978,6 +7089,7 @@ NDIS_STATUS	RTMPSetProfileParameters(
 				"DppEnable=%d\n", pAd->bDppEnable);
 		}
 #endif /* DPP_SUPPORT */
+
 #ifdef CONFIG_AP_SUPPORT
 		IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
 			/*Access Control List*/
@@ -7875,27 +7987,6 @@ NDIS_STATUS	RTMPSetProfileParameters(
 			Set_MO_FalseCCATh_Proc(pAd, tmpbuf);
 
 #endif /* MICROWAVE_OVEN_SUPPORT */
-#ifdef CONFIG_STA_SUPPORT
-#ifdef SNIFFER_SUPPORT
-
-		if (RTMPGetKeyParameter("SnifferType", tmpbuf, 10, pBuffer, TRUE)) {
-			pAd->sniffer_ctl.sniffer_type = os_str_tol(tmpbuf, 0, 10);
-			set_sniffer_mode(pAd->StaCfg[0].wdev.if_dev, pAd->sniffer_ctl.sniffer_type);
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-				"SnifferType = %d\n", pAd->sniffer_ctl.sniffer_type);
-		}
-
-#endif /* SNIFFER_SUPPORT */
-#endif /* CONFIG_STA_SUPPORT */
-
-		if (RTMPGetKeyParameter("PS_RETRIEVE", tmpbuf, 10, pBuffer, TRUE)) {
-			long PS_RETRIEVE;
-
-			PS_RETRIEVE = os_str_tol(tmpbuf, 0, 10);
-			pAd->bPS_Retrieve = PS_RETRIEVE;
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-				"PS_RETRIEVE = %lx\n", PS_RETRIEVE);
-		}
 
 #ifdef FW_DUMP_SUPPORT
 
@@ -8043,6 +8134,9 @@ NDIS_STATUS	RTMPSetProfileParameters(
 	rtmp_read_mlme_multiqueue_parms_from_file(pAd, tmpbuf, pBuffer);
 #endif
 	rtmp_read_quick_channel_switch_parms_from_file(pAd, tmpbuf, pBuffer);
+#ifdef CONFIG_CPE_SUPPORT
+	rtmp_read_powerBackoff_parms_from_file(pAd, tmpbuf, pBuffer);
+#endif
 #ifdef PEAK_ENHANCE
 	read_peak_adjust_cfg_from_file(pAd, tmpbuf, pBuffer);
 #endif /* PEAK_ENHANCE */
@@ -8066,24 +8160,6 @@ NDIS_STATUS	RTMPSetProfileParameters(
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 			"LpiEn = %d\n", pAd->CommonCfg.LpiEn);
 	}
-#ifdef MLR_SUPPORT
-	if (RTMPGetKeyParameter("MLREnable", tmpbuf, 32, pBuffer, TRUE)) {
-		/* 0 : not support; 1 : MLR support */
-		pAd->CommonCfg.bMLREnable = os_str_tol(tmpbuf, 0, 10);
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-				"MLREnable = %d\n", pAd->CommonCfg.bMLREnable);
-	}
-
-	if (RTMPGetKeyParameter("MLRVersion", tmpbuf, 32, pBuffer, TRUE)) {
-		/* 2 : MLR v2 support */
-		if (os_str_tol(tmpbuf, 0, 10) == 2)
-			pAd->CommonCfg.MLRVersion = MLR_MODE_MLR_V2;
-		else
-			pAd->CommonCfg.MLRVersion = MLR_MODE_MLR_V1;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
-				"MLRVersion = %d\n", pAd->CommonCfg.MLRVersion);
-	}
-#endif /* MLR_SUPPORT */
 #ifdef DFS_SLAVE_SUPPORT
 	if (RTMPGetKeyParameter("DfsSlaveEn", tmpbuf, 10, pBuffer, TRUE)) {
 		pAd->slave_ctrl.enable = os_str_tol(tmpbuf, 0, 10) > 0 ? 1 : 0;
@@ -8143,6 +8219,142 @@ NDIS_STATUS	RTMPSetProfileParameters(
 		ParseForbidBW40(pAd, tmpbuf);
 	}
 
+	/*ch ops time cost record*/
+	if (RTMPGetKeyParameter("ch_ops_record_lvl", tmpbuf, 10, pBuffer, TRUE)) {
+
+		struct Channel_Ops_Time *pChOpTime = NULL;
+
+		if (pAd->hdev_ctrl) {
+			pChOpTime = hc_get_channel_op_time(pAd->hdev_ctrl);
+
+			if (pChOpTime) {
+				pChOpTime->ch_ops_record_lvl =
+					os_str_tol(tmpbuf, 0, 10);
+
+				if (pChOpTime->ch_ops_record_lvl)
+					pChOpTime->is_ch_switch_record_on = TRUE;
+
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+					"ch_ops_record_lvl=%d\n",
+					pChOpTime->ch_ops_record_lvl);
+
+			} else {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+					"(caller:%pS), pChOpTime is NULL.\n",
+					OS_TRACE);
+			}
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+				"(caller:%pS), pAd->hdev_ctrl is NULL.\n",
+				OS_TRACE);
+		}
+	}
+
+	/******Intlgnt ACS******/
+	/*get Performance evaluation aspects*/
+	if (RTMPGetKeyParameter("ACSTXPowerCons", tmpbuf, 10, pBuffer, TRUE)) {
+		/*1-cnsdr, 0-not cnsdr*/
+		struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = NULL;
+
+		if (HcGetAutoChCtrl(pAd)) {
+			pAutoChSelCtrl = &HcGetAutoChCtrl(pAd)->AutoChSelCtrl;
+			if (pAutoChSelCtrl) {
+				pAutoChSelCtrl->TXPowerCons = os_str_tol(tmpbuf, 0, 10);
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+					"ACSTXPowerCons%d\n",
+					pAutoChSelCtrl->TXPowerCons);
+			} else {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+					"(caller:%pS), pAutoChSelCtrl is NULL.\n",
+					OS_TRACE);
+			}
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+					"(caller:%pS), AutoChSelCtrl is NULL.\n",
+					OS_TRACE);
+		}
+	}
+
+	/*Intlgnt ACS ratios*/
+	if (RTMPGetKeyParameter("ACSDataRateWt", tmpbuf, 10, pBuffer, TRUE)) {
+		/*1-cnsdr, 0-not cnsdr*/
+		struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = NULL;
+
+		if (HcGetAutoChCtrl(pAd)) {
+			pAutoChSelCtrl = &HcGetAutoChCtrl(pAd)->AutoChSelCtrl;
+			if (pAutoChSelCtrl) {
+				pAutoChSelCtrl->DataRateWeight = os_str_tol(tmpbuf, 0, 10);
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+					"ACSDataRateWeight=%d\n",
+					pAutoChSelCtrl->DataRateWeight);
+			} else {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+					"(caller:%pS), pAutoChSelCtrl is NULL.\n",
+					OS_TRACE);
+			}
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+					"(caller:%pS), AutoChSelCtrl is NULL.\n",
+					OS_TRACE);
+		}
+	}
+
+	if (RTMPGetKeyParameter("ACSPrioWt", tmpbuf, 10, pBuffer, TRUE)) {
+		/*1-cnsdr, 0-not cnsdr*/
+		struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = NULL;
+
+		if (HcGetAutoChCtrl(pAd)) {
+			pAutoChSelCtrl = &HcGetAutoChCtrl(pAd)->AutoChSelCtrl;
+			if (pAutoChSelCtrl) {
+				pAutoChSelCtrl->PrioWeight = os_str_tol(tmpbuf, 0, 10);
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_NOTICE,
+					"ACSPrioWt=%d\n",
+					pAutoChSelCtrl->PrioWeight);
+			} else {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+					"(caller:%pS), pAutoChSelCtrl is NULL.\n",
+					OS_TRACE);
+			}
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+					"(caller:%pS), AutoChSelCtrl is NULL.\n",
+					OS_TRACE);
+		}
+	}
+
+
+	if (RTMPGetKeyParameter("bhbss", tmpbuf, 32, pBuffer, FALSE)) {
+		struct wifi_dev *wdev = NULL;
+
+		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr; macptr = rstrtok(NULL, ";"), i++) {
+			if (i < pAd->ApCfg.BssidNum) {
+				UCHAR bhbss_enable = os_str_tol(macptr, 0, 10);
+
+				wdev = &pAd->ApCfg.MBSSID[i].wdev;
+				if (bhbss_enable) {
+					wdev->MAPCfg.DevOwnRole |= BIT(MAP_ROLE_BACKHAUL_BSS);
+					pAd->bh_bss_wdev = wdev;
+				} else
+					wdev->MAPCfg.DevOwnRole &= ~BIT(MAP_ROLE_BACKHAUL_BSS);
+			}
+		}
+	}
+
+	if (RTMPGetKeyParameter("fhbss", tmpbuf, 32, pBuffer, FALSE)) {
+		struct wifi_dev *wdev = NULL;
+
+		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr; macptr = rstrtok(NULL, ";"), i++) {
+			if (i < pAd->ApCfg.BssidNum) {
+				UCHAR fhbss_enable = os_str_tol(macptr, 0, 10);
+
+				wdev =	&pAd->ApCfg.MBSSID[i].wdev;
+				if (fhbss_enable)
+					wdev->MAPCfg.DevOwnRole |= BIT(MAP_ROLE_FRONTHAUL_BSS);
+				else
+					wdev->MAPCfg.DevOwnRole &= ~BIT(MAP_ROLE_FRONTHAUL_BSS);
+			}
+		}
+	}
 	} while (0);
 
 	os_free_mem(tmpbuf);
@@ -8285,7 +8497,7 @@ void rtmp_read_cp_parms_from_file(IN	PRTMP_ADAPTER pAd, char *tmpbuf, char *buff
 	/* for enable/disable */
 	if (RTMPGetKeyParameter("CP_SUPPORT", tmpbuf, 128, buffer, TRUE) && (strlen(tmpbuf) > 0)) {
 		pAd->cp_support =  os_str_tol(tmpbuf, 0, 10);
-		pAd->cp_support_off_by_qos_map = TRUE;
+		pAd->cp_support_profile = pAd->cp_support;
 		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 			"CP_SUPPORT --> %d\n", pAd->cp_support);
 	}
@@ -8810,6 +9022,14 @@ NDIS_STATUS rtmp_read_physical_device_parms(
 		MTWF_PRINT("E2pAccessMode=%d\n", ph_dev->E2pAccessMode);
 	}
 
+	/* UnifiedCountryConfig */
+	if (RTMPGetKeyParameter("UnifiedCountryConfig", tmpbuf, 25, pBuffer, TRUE)) {
+		UCHAR value = (UCHAR) os_str_tol(tmpbuf, 0, 10);
+
+		PD_SET_UNIFIED_COUNTRY_CONFIG(ph_dev, value);
+		MTWF_PRINT("UnifiedCountryConfig=%d\n", ph_dev->UnifiedCountryConfig);
+	}
+
 #ifdef TCSUPPORT_NPU_WIFI_OFFLOAD
 	glb_npu_en_node = 1;
 	if (RTMPGetKeyParameter("NPU_EN", tmpbuf, 25, pBuffer, TRUE)) {
@@ -9139,6 +9359,37 @@ NDIS_STATUS rtmp_read_physical_device_parms(
 		MTWF_PRINT("%s: EDCCARegion:%d\n", __func__, ph_dev->edcca_region);
 	}
 
+#ifdef LP_SUPPORT
+	/* AP Low Power : PCIL1ss On/Off */
+	if (RTMPGetKeyParameter("PciL1ss", tmpbuf, 10, pBuffer, TRUE)) {
+		ph_dev->pci_l1ss_enable = (u8)os_str_tol(tmpbuf, 0, 10);
+		MTWF_PRINT("%s: PciL1ss:%d\n", __func__, ph_dev->pci_l1ss_enable);
+	}
+
+	/* AP Low Power : WIFI Part LP function in F/W , ex 1RPD, etc... */
+	if (RTMPGetKeyParameter("LpOption", tmpbuf, 10, pBuffer, TRUE)) {
+		RTMP_STRING *arg = ph_dev->lp_option_ctrl.option_raw_arg;
+		RTMP_STRING *arg_profile = ph_dev->lp_option_ctrl.profile_option_raw_arg;
+
+		INT	arg_len;
+
+		arg_len = strlen(tmpbuf);
+		if (arg_len) {
+			strlcpy(arg, tmpbuf, arg_len + 1);
+
+			/* also keep profiles */
+			strlcpy(arg_profile, tmpbuf, arg_len + 1);
+			MTWF_PRINT("%s: LpOption=%s, arg_len=%d\n", __func__, arg, arg_len);
+		}
+	}
+
+	/* TPO Enable : On/Off */
+	if (RTMPGetKeyParameter("TpoEn", tmpbuf, 10, pBuffer, TRUE)) {
+		ph_dev->tpt_option_ctrl.tpo_enable = (u8)os_str_tol(tmpbuf, 0, 10);
+		MTWF_PRINT("%s: TpoEn=%d\n", __func__,  ph_dev->tpt_option_ctrl.tpo_enable);
+	}
+#endif /* LP_SUPPORT */
+
 	os_free_mem(tmpbuf);
 	return NDIS_STATUS_SUCCESS;
 }
@@ -9215,7 +9466,6 @@ NDIS_STATUS	RTMPReadParametersHook(RTMP_ADAPTER *pAd)
 	}
 
 	retval = RTMPSetProfileParameters(pAd, buffer);
-
 
 	os_free_mem(buffer);
 

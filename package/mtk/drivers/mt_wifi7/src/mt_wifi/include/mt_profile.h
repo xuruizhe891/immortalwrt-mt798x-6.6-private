@@ -163,6 +163,10 @@ void WNM_ReadParametersFromFile(
         RTMP_STRING *tmpbuf,
         RTMP_STRING *buffer);
 #endif /* CONFIG_DOT11V_WNM */
+void rtmp_read_channel_usage_setting(
+	IN PRTMP_ADAPTER pAd,
+	RTMP_STRING *tmpbuf,
+	RTMP_STRING *buffer);
 #endif /* CONFIG_AP_SUPPORT */
 
 #ifdef CONFIG_STA_SUPPORT

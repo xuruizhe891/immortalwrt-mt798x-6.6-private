@@ -65,6 +65,9 @@ u32
 physical_device_get_mac_list_by_chip_hw_id(
 	u32 chip_id, u32 hw_id, struct _RTMP_ADAPTER **ret_pAd_list);
 
+u32
+physical_device_get_hw_dev_first_up_pad_list(struct _RTMP_ADAPTER **ret_pAd_list);
+
 struct _RTMP_ADAPTER *
 physical_device_get_first_mac_adapter(void *physical_dev);
 

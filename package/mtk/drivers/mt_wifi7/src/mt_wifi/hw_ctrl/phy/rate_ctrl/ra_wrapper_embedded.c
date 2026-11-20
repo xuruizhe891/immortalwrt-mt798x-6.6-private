@@ -284,6 +284,7 @@ raWrapperEntrySet(
 	pRaEntry->MaxPhyCfg.STBC = pEntry->MaxHTPhyMode.field.STBC;
 	pRaEntry->MaxPhyCfg.ShortGI = pEntry->MaxHTPhyMode.field.ShortGI;
 	pRaEntry->MaxPhyCfg.BW = pEntry->MaxHTPhyMode.field.BW;
+	pRaEntry->vhtOpModeChWidth = pEntry->MaxHTPhyMode.field.BW;
 	/* will not sync with VHT cap ? honor operating_mode first */
 	pEntry->MaxHTPhyMode.field.ldpc = pEntry->operating_mode.no_ldpc ? 0 : 1;
 	pRaEntry->MaxPhyCfg.ldpc = pEntry->MaxHTPhyMode.field.ldpc;
@@ -783,16 +784,9 @@ APMlmeDynamicTxRateSwitching(
 		if (RTMPCheckEntryEnableAutoRateSwitch(pAd, pEntry) == FALSE)
 			continue;
 
-#ifdef MT_MAC
 #if defined(RATE_ADAPT_AGBS_SUPPORT)
-
-		if (IS_HIF_TYPE(pAd, HIF_MT)) {
 			DynamicTxRateSwitchingAdaptMT(pAd, (UINT_8)i);
-			continue;
-		}
-
 #endif /* defined(RATE_ADAPT_AGBS_SUPPORT) */
-#endif /* MT_MAC */
 	}
 	pAd->fgThermalProtectToggle = FALSE;
 
@@ -857,18 +851,15 @@ APQuickResponeForRateUpExec(
 #endif /* WDS_SUPPORT */
 #ifdef MT_MAC
 #if defined(RATE_ADAPT_AGBS_SUPPORT)
-
-		if (IS_HIF_TYPE(pAd, HIF_MT)) {
-			QuickResponeForRateAdaptMT(pAd, (UINT_8)i);
-			continue;
-		}
-
+		QuickResponeForRateAdaptMT(pAd, (UINT_8)i);
 #endif /* defined(RATE_ADAPT_AGBS_SUPPORT) */
 #endif /* MT_MAC */
 
-		/* Do nothing if this entry didn't change */
+/*
+		// Do nothing if this entry didn't change
 		if (pEntry->LastSecTxRateChangeAction == RATE_NO_CHANGE)
 			continue;
+*/
 	}
 }
 #endif /* CONFIG_AP_SUPPORT */
@@ -929,16 +920,9 @@ VOID MlmeDynamicTxRateSwitching(
 		if (RTMPCheckEntryEnableAutoRateSwitch(pAd, pEntry) == FALSE)
 			continue;
 
-#ifdef MT_MAC
 #if defined(RATE_ADAPT_AGBS_SUPPORT)
-
-		if (IS_HIF_TYPE(pAd, HIF_MT)) {
-			DynamicTxRateSwitchingAdaptMT(pAd, (UINT_8)i);
-			continue;
-		}
-
+		DynamicTxRateSwitchingAdaptMT(pAd, (UINT_8)i);
 #endif /* defined(RATE_ADAPT_AGBS_SUPPORT) */
-#endif /* MT_MAC */
 	}
 	pAd->fgThermalProtectToggle = FALSE;
 
@@ -983,24 +967,62 @@ StaQuickResponeForRateUpExec(
 		if (RTMPCheckEntryEnableAutoRateSwitch(pAd, pEntry) == FALSE)
 			continue;
 
-#ifdef MT_MAC
 #if defined(RATE_ADAPT_AGBS_SUPPORT)
-
-		if (IS_HIF_TYPE(pAd, HIF_MT)) {
-			QuickResponeForRateAdaptMT(pAd, (UINT_8)i);
-			continue;
-		}
-
+		QuickResponeForRateAdaptMT(pAd, (UINT_8)i);
 #endif /* defined(RATE_ADAPT_AGBS_SUPPORT) */
-#endif /* MT_MAC */
 
-		/* Do nothing if this entry didn't change */
+/*
+		// Do nothing if this entry didn't change
 		if (pEntry->LastSecTxRateChangeAction == RATE_NO_CHANGE)
 			continue;
+*/
 	}
 }
 #endif /* CONFIG_STA_SUPPORT */
 
+#ifdef HT_VHT_RESTRICT_MCS
+VOID HTRxCapSupport(
+	IN PRTMP_ADAPTER pAd,
+	IN HT_CAPABILITY_IE *pHtCapability
+)
+{
+	UCHAR nss, mcs, i, j;
+	UCHAR nss_support, mcs_support;
+
+	pAd->CommonCfg.RxMCSCap = 0;
+	pAd->CommonCfg.NssCap = 0;
+	nss_support = 0;
+	mcs_support = 0;
+	nss = 0;
+	mcs = 0;
+	for (i = 0; i < 4; i++) {
+		if (pHtCapability->MCSSet[i] != 0) {
+			nss_support++;
+			nss = i + 1;
+
+			if (nss_support > 1)
+				break;
+			mcs_support = 0;
+
+			for (j = 0; j < 8; j++) {
+				if (pHtCapability->MCSSet[i] & (1 << j)) {
+					mcs_support++;
+					mcs = ((i * 8) + (j));
+				}
+				if (mcs_support > 1)
+					break;
+			}
+			if (mcs_support > 1)
+				break;
+		}
+	}
+
+	if (nss_support == 1 && mcs_support == 1) {
+		pAd->CommonCfg.RxMCSCap = mcs;
+		pAd->CommonCfg.NssCap = nss;
+	}
+}
+#endif /*HT_VHT_RESTRICT_MCS*/
 
 /*----------------------------------------------------------------------------*/
 /*!
@@ -1055,14 +1077,77 @@ VOID RTMPSetSupportMCS(
 		}
 	}
 
+
+	if (IS_ENTRY_CLIENT(pEntry)) {
+#ifdef LEGACY_RATES
+		pAd->CommonCfg.SupRateLen = 0;
+		os_zero_mem(pAd->CommonCfg.Rate, MAX_LEN_OF_SUPPORTED_RATES);
+		if (rate->sup_rate_len == 1) {
+			pAd->CommonCfg.SupRateLen = 1;
+			switch (rate->sup_rate[0]) {
+			case 108:
+				pAd->CommonCfg.Rate[0] = 7;
+				pAd->CommonCfg.Mode = 1;
+				break;
+			case 96:
+				pAd->CommonCfg.Rate[0] = 6;
+				pAd->CommonCfg.Mode = 1;
+				break;
+			case 72:
+				pAd->CommonCfg.Rate[0] = 5;
+				pAd->CommonCfg.Mode = 1;
+				break;
+			case 48:
+				pAd->CommonCfg.Rate[0] = 4;
+				pAd->CommonCfg.Mode = 1;
+				break;
+			case 36:
+				pAd->CommonCfg.Rate[0] = 3;
+				pAd->CommonCfg.Mode = 1;
+				break;
+			case 24:
+				pAd->CommonCfg.Rate[0] = 2;
+				pAd->CommonCfg.Mode = 1;
+				break;
+			case 18:
+				pAd->CommonCfg.Rate[0] = 1;
+				pAd->CommonCfg.Mode = 1;
+				break;
+			case 12:
+				pAd->CommonCfg.Rate[0] = 0;
+				pAd->CommonCfg.Mode = 1;
+				break;
+			case 22:
+				pAd->CommonCfg.Rate[0] = 3;
+				pAd->CommonCfg.Mode = 0;
+				break;
+			case 11:
+				pAd->CommonCfg.Rate[0] = 2;
+				pAd->CommonCfg.Mode = 0;
+				break;
+			case 4:
+				pAd->CommonCfg.Rate[0] = 1;
+				pAd->CommonCfg.Mode = 0;
+				break;
+			case 2:
+				pAd->CommonCfg.Rate[0] = 0;
+				pAd->CommonCfg.Mode = 0;
+				break;
+			}
+		}
+#endif /*LEGACY_RATES*/
+	}
+
 	if (ext_rate_len > 0) {
 		if ((sup_rate_len + ext_rate_len) <= MAX_LEN_OF_SUPPORTED_RATES) {
 			if (sup_rate_len < MAX_LEN_OF_SUPPORTED_RATES)
 				os_move_mem(&sum_rate[sup_rate_len], ext_rate, ext_rate_len);
 			sum_rate_len += ext_rate_len;
 		} else {
-			os_move_mem(&sum_rate[sup_rate_len], ext_rate, MAX_LEN_OF_SUPPORTED_RATES - sup_rate_len);
-			sum_rate_len = MAX_LEN_OF_SUPPORTED_RATES;
+			if (sup_rate_len < MAX_LEN_OF_SUPPORTED_RATES) {
+				os_move_mem(&sum_rate[sup_rate_len], ext_rate, MAX_LEN_OF_SUPPORTED_RATES - sup_rate_len);
+				sum_rate_len = MAX_LEN_OF_SUPPORTED_RATES;
+			}
 		}
 	}
 
@@ -1194,6 +1279,11 @@ VOID RTMPSetSupportMCS(
 				pEntry->SupportRateMode |= SUPPORT_HT_MODE;
 			}
 		}
+
+#ifdef HT_VHT_RESTRICT_MCS
+		if (IS_ENTRY_CLIENT(pEntry))
+			HTRxCapSupport(pAd, pHtCapability);
+#endif
 
 #ifdef DOT11_VHT_AC
 

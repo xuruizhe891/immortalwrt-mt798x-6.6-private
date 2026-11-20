@@ -28,6 +28,8 @@
 #include "rt_config.h"
 #include "action.h"
 
+extern INT update_bw_config(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 new_bw);
+
 UINT8 GetRegulatoryMaxTxPwr(RTMP_ADAPTER *pAd, UINT8 channel, struct wifi_dev *wdev)
 {
 	ULONG ChIdx;
@@ -1461,7 +1463,7 @@ VOID NotifyChSwAnnToPeerAPs(
 static VOID StartDFSProcedure(RTMP_ADAPTER *pAd, UCHAR Channel, UINT8 ChSwMode)
 {
 	/* start DFS procedure*/
-	pAd->Dot11_H.ChannelMode = CHAN_SWITCHING_MODE;
+	UPDATE_CH_MODE(&pAd->Dot11_H.ChannelMode, CHAN_SWITCHING_MODE);
 	pAd->Dot11_H.CSCount = 0;
 }
 
@@ -2053,6 +2055,12 @@ static VOID PeerTpcRepAction(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 VOID PeerSpectrumAction(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 {
 	UCHAR	Action = Elem->Msg[LENGTH_802_11 + 1];
+#ifdef CONFIG_RCSA_SUPPORT
+	UINT_8 idx;
+	ULONG nop_value = 1800;
+	BOOLEAN target_ch_dfsband = FALSE;
+	UINT_8 target_ch, target_bw = 0;
+#endif
 
 	if (pAd->CommonCfg.bIEEE80211H != TRUE)
 		return;
@@ -2065,7 +2073,12 @@ VOID PeerSpectrumAction(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 		break;
 
 	case SPEC_MRP:
-		PeerMeasureReportAction(pAd, Elem);
+#ifdef EM_PLUS_SUPPORT
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"Not handled for EM PLUS!\n");
+#else
+	PeerMeasureReportAction(pAd, Elem);
+#endif /* EM_PLUS_SUPPORT  */
 		break;
 #ifdef TPC_SUPPORT
 
@@ -2117,13 +2130,19 @@ VOID PeerSpectrumAction(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 		}
 
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
-#ifndef EM_PLUS_SUPPORT
+#ifdef EM_PLUS_SUPPORT
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+				"AP handle CSA action frame sent by client For RCSA handling WCID=%d.\n", Elem->Wcid);
+#elif defined(CONFIG_RCSA_SUPPORT)
+			if (!pAd->CommonCfg.DfsParameter.bRCSAEn) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+					"AP ignore CSA action frame sent by client WCID=%d.\n", Elem->Wcid);
+				return;
+			}
+#else
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 				"AP ignore CSA action frame sent by client WCID=%d.\n", Elem->Wcid);
 			return;
-#else
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
-				"AP handle CSA action frame sent by client For RCSA handling WCID=%d.\n", Elem->Wcid);
 #endif
 		}
 
@@ -2146,6 +2165,13 @@ VOID PeerSpectrumAction(RTMP_ADAPTER *pAd, MLME_QUEUE_ELEM *Elem)
 		}
 #ifdef CONFIG_RCSA_SUPPORT
 		pAd->CommonCfg.DfsParameter.fSendRCSA = TRUE;
+
+		target_ch_dfsband = RadarChannelCheck(pAd, wdev->channel);
+		target_ch = wdev->channel;
+		target_bw = wlan_operate_get_bw(wdev);
+
+		for (idx = 0; idx < CFG_WIFI_RAM_BAND_NUM; idx++)
+			DfsSetNonOccupancy(pAd, idx, target_ch, target_bw, target_ch_dfsband, nop_value);
 #endif
 		ChannelSwitchAction(pAd, &CsaInfo);
 
@@ -2648,8 +2674,16 @@ INT apcli_peer_csa_sanity(
 	MLME_QUEUE_ELEM * Elem,
 	CSA_IE_INFO *CsaInfo)
 {
-	UCHAR action, IE_ID, IE_Len, Length = 0, status = FALSE;
+	UCHAR action, status = FALSE;
+	UCHAR extension_id = 0;
+	PEID_STRUCT pEid;
+	ULONG Length = 0;
 
+	if (Elem == NULL)
+		return FALSE;
+
+	if (Elem->MsgLen <= LENGTH_802_11 + 2)
+		return FALSE;
 	action = Elem->Msg[LENGTH_802_11 + 1];
 
 	if (action != SPEC_CHANNEL_SWITCH)
@@ -2657,42 +2691,78 @@ INT apcli_peer_csa_sanity(
 
 	Length = LENGTH_802_11 + 2;
 
-	while ((Length + 1) < Elem->MsgLen) {
-		IE_ID = Elem->Msg[Length];
-		IE_Len = Elem->Msg[Length+1];
-		if (((Length + IE_Len + 2) > 255) || ((Length + IE_Len + 2) > Elem->MsgLen))
-			break;
-		switch (IE_ID) {
+	pEid = (PEID_STRUCT)&Elem->Msg[Length];
+	while ((Length + 2 + pEid->Len) <= Elem->MsgLen) {
+		switch (pEid->Eid) {
 		case IE_CHANNEL_SWITCH_ANNOUNCEMENT:
-			if (IE_Len >= sizeof(CH_SW_ANN_INFO)) {
-				RTMPMoveMemory(&CsaInfo->ChSwAnnIE, &Elem->Msg[Length+2], sizeof(CH_SW_ANN_INFO));
-				status = TRUE;
+			if (pEid->Len != sizeof(CH_SW_ANN_INFO)) {
+				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+					"Invalid IE Len=%d\n", pEid->Len);
+				break;
 			}
+			RTMPMoveMemory(&CsaInfo->ChSwAnnIE, pEid->Octet, sizeof(CH_SW_ANN_INFO));
+			status = TRUE;
 		break;
 
 		case IE_SECONDARY_CH_OFFSET:
-			if (IE_Len >= sizeof(UCHAR))
-				CsaInfo->SChOffIE.SecondaryChannelOffset = Elem->Msg[Length+2];
+			if (pEid->Len != sizeof(UCHAR)) {
+				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+					"Invalid IE Len=%d\n", pEid->Len);
+				break;
+			}
+			CsaInfo->SChOffIE.SecondaryChannelOffset = pEid->Octet[0];
 		break;
 
 		case IE_EXT_CHANNEL_SWITCH_ANNOUNCEMENT:
-			if (IE_Len >= sizeof(EXT_CH_SW_ANN_INFO)) {
-				RTMPMoveMemory(&CsaInfo->ExtChSwAnnIE, &Elem->Msg[Length+2], sizeof(EXT_CH_SW_ANN_INFO));
-				status = TRUE;
+			if (pEid->Len != sizeof(EXT_CH_SW_ANN_INFO)) {
+				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+					"Invalid IE Len=%d\n", pEid->Len);
+				break;
 			}
+			RTMPMoveMemory(
+				&CsaInfo->ExtChSwAnnIE, pEid->Octet, sizeof(EXT_CH_SW_ANN_INFO));
+			status = TRUE;
 		break;
 
 		case IE_WIDE_BW_CH_SWITCH:
-			if (IE_Len >= sizeof(WIDE_BW_CH_SWITCH_ELEMENT))
-				RTMPMoveMemory(&CsaInfo->wb_info, &Elem->Msg[Length+2], sizeof(WIDE_BW_CH_SWITCH_ELEMENT));
+			if (pEid->Len != sizeof(WIDE_BW_CH_SWITCH_ELEMENT)) {
+				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+					"Invalid IE Len=%d\n", pEid->Len);
+				break;
+			}
+			RTMPMoveMemory(
+				&CsaInfo->wb_info, pEid->Octet, sizeof(WIDE_BW_CH_SWITCH_ELEMENT));
+		break;
+
+		case EID_EXTENSION:
+			/*parse EXTENSION EID*/
+			extension_id = pEid->Octet[0];
+			switch (extension_id) {
+			case EID_EXT_BW_IND:
+				if ((pEid->Len - 1) <= sizeof(struct BW_IND_IE))
+					RTMPMoveMemory(
+						&CsaInfo->bw_ind_ie,
+						&pEid->Octet[1], pEid->Len - 1);
+			break;
+
+			default:
+				MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+					"Unknown IE=%d\n", pEid->Eid);
+			break;
+			}
 		break;
 
 		default:
 			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
-				"Unknown IE=%d\n", IE_ID);
+				"Unknown IE=%d\n", pEid->Eid);
 		break;
 		}
-		Length += IE_Len + 2;
+
+		if (pEid->Eid == IE_CH_SWITCH_WRAPPER)
+			Length += 2;
+		else
+			Length += pEid->Len + 2;
+		pEid = (PEID_STRUCT)&Elem->Msg[Length];
 	}
 
 	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
@@ -2719,6 +2789,11 @@ VOID ChannelSwitchAction(
 	struct DOT11_H *pDot11h = NULL;
 	struct _MAC_TABLE_ENTRY *entry = entry_get(pAd, CsaInfo->wcid);
 	struct wifi_dev *wdev = entry->wdev;
+	INT err_code = 0;
+	UCHAR CsaInfo_bw = 0, opr_bw = 0;
+	UCHAR CsaExtChan_6g = EXTCHA_NONE;
+	UCHAR OprExtChan_6g = EXTCHA_NONE;
+	BOOLEAN bExtChan_Change_6g = FALSE, bChange = FALSE;
 
 	if (ChannelSwitchSanityCheck(pAd, CsaInfo->wcid, CsaInfo->ChSwAnnIE.Channel, CsaInfo->SChOffIE.SecondaryChannelOffset) == FALSE) {
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
@@ -2736,13 +2811,56 @@ VOID ChannelSwitchAction(
 		return;
 	}
 
-	if ((pAd->CommonCfg.bIEEE80211H == 1) &&
+	// cal bw from CSA
+	if (CsaInfo->wb_info.new_ch_width == 0) {
+		if (CsaInfo->wb_info.center_freq_1 && CsaInfo->wb_info.center_freq_1 != CsaInfo->ChSwAnnIE.Channel)
+			CsaInfo_bw = BW_40;
+		else
+			CsaInfo_bw = BW_20;
+	} else if (CsaInfo->wb_info.new_ch_width == 1 && CsaInfo->wb_info.center_freq_1) {
+		if (CsaInfo->wb_info.center_freq_2)
+			CsaInfo_bw = BW_160;
+		else
+			CsaInfo_bw = BW_80;
+	} else if (CsaInfo->wb_info.new_ch_width == 4 || CsaInfo->bw_ind_ie.control == 4) {
+		CsaInfo_bw = BW_320;
+	}
+
+	/*add opclass check for 2G CSA*/
+	if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_24G) {
+		UCHAR new_op_class = CsaInfo->ExtChSwAnnIE.RegClass;
+
+		if ((CsaInfo_bw == BW_20) && ((new_op_class == 83) || (new_op_class == 84))) {
+			CsaInfo_bw = BW_40;
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+				"CsaInfo_bw adjust to:%d due to new_op_class:%d\n!!\n", CsaInfo_bw, new_op_class);
+		} else if ((CsaInfo_bw == BW_40) && (new_op_class == 81)) {
+			CsaInfo_bw = BW_20;
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
+				"CsaInfo_bw adjust to:%d due to new_op_class:%d\n!!\n", CsaInfo_bw, new_op_class);
+		}
+	}
+
+	opr_bw = wlan_operate_get_bw(wdev);
+	OprExtChan_6g = wlan_operate_get_ext_cha(wdev);
+
+	if (CsaInfo->bw_ind_ie.control == 4) {
+		if (CsaInfo->bw_ind_ie.ccfs0 > CsaInfo->bw_ind_ie.ccfs1)
+			CsaExtChan_6g = EXTCHA_BELOW;
+		else
+			CsaExtChan_6g = EXTCHA_ABOVE;
+	}
+
+	if ((wlan_config_get_ch_band(wdev) == CMD_CH_BAND_6G) && (OprExtChan_6g != CsaExtChan_6g))
+		bExtChan_Change_6g = TRUE;
+
+	if ((pAd->CommonCfg.bIEEE80211H && pAd->CommonCfg.CSAEnable) &&
 		CsaInfo->ChSwAnnIE.Channel != 0 &&
-		wdev->channel != CsaInfo->ChSwAnnIE.Channel &&
+		(wdev->channel != CsaInfo->ChSwAnnIE.Channel || opr_bw != CsaInfo_bw || bExtChan_Change_6g) &&
 		pDot11h->ChannelMode != CHAN_SWITCHING_MODE) {
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
-			"[APCLI] Following root AP to switch channel to ch%u\n",
-					CsaInfo->ChSwAnnIE.Channel);
+			"[APCLI] Following root AP to switch channel to ch%u or switch bandwidth to BW%u\n",
+					CsaInfo->ChSwAnnIE.Channel, CsaInfo_bw);
 
 		/*To do set channel for PEER CSA, need TakeChannelOpCharge first*/
 		if (!TakeChannelOpCharge(pAd, wdev, CH_OP_OWNER_PEER_CSA, FALSE)) {
@@ -2776,7 +2894,39 @@ VOID ChannelSwitchAction(
 #if defined(WAPP_SUPPORT) && defined(CONFIG_MAP_SUPPORT)
 		wapp_send_csa_event(pAd, RtmpOsGetNetIfIndex(wdev->if_dev), CsaInfo->ChSwAnnIE.Channel);
 #endif
-		rtmp_set_channel(pAd, wdev, CsaInfo->ChSwAnnIE.Channel);
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+				"update bw, opr_bw = %d, CsaInfo_bw = %d\n", opr_bw, CsaInfo_bw);
+		if (bExtChan_Change_6g) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+				"extChan_6g = %d, update ht_ext_chan\n", CsaExtChan_6g);
+			update_ht_extchan_cfg(pAd, CsaExtChan_6g, &bChange);
+			if (bChange)
+				apply_ht_extchan_cfg(pAd);
+		}
+
+		err_code = update_bw_config(pAd, wdev, (UINT32)CsaInfo_bw);
+		if (err_code) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+				"update bw failed!\n");
+			if (pAd->ApCfg.set_ch_async_flag == FALSE)
+				ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_PEER_CSA);
+			return;
+		}
+
+		if (wdev->channel != CsaInfo->ChSwAnnIE.Channel)
+			rtmp_set_channel(pAd, wdev, CsaInfo->ChSwAnnIE.Channel);
+		else if (opr_bw != CsaInfo_bw) {
+			//set new bw
+			err_code = apply_bw_cfg(pAd, wdev);
+			if (err_code) {
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+					"Apply bw failed!\n");
+				if (pAd->ApCfg.set_ch_async_flag == FALSE)
+					ReleaseChannelOpCharge(pAd, wdev, CH_OP_OWNER_PEER_CSA);
+				return;
+			}
+		}
 
 		/*if no need CSA, just release ChannelOpCharge here*/
 		if (pAd->ApCfg.set_ch_async_flag == FALSE)

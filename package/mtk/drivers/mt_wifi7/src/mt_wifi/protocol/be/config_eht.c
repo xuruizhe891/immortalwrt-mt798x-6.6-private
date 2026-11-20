@@ -22,6 +22,7 @@
 void eht_cfg_init(struct eht_cfg *obj)
 {
 	obj->nsep_priority_access_enable = FALSE;
+	obj->nsep_unsolicited_epcs_response = FALSE;
 	obj->eht_om_ctrl_enable = TRUE;
 	obj->txop_sharing_trigger_enable = TRUE;
 	obj->bw = EHT_BW_80;
@@ -89,6 +90,22 @@ void wlan_config_set_nsep_priority_access(
 	MTWF_PRINT("%s: cfg nsep_priority_access_enable = %d\n",
 		__func__,
 		cfg->eht_conf.nsep_priority_access_enable);
+}
+
+void wlan_config_set_nsep_unsolicited_response(
+	struct wifi_dev *wdev, u8 nsep_unsolicited_rsp)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+
+	if (!cfg) {
+		MTWF_PRINT("%s: cfg NULL\n", __func__);
+		return;
+	}
+
+	cfg->eht_conf.nsep_unsolicited_epcs_response = nsep_unsolicited_rsp;
+	MTWF_PRINT("%s: cfg nsep_unsolicited_epcs_response = %d\n",
+		__func__,
+		cfg->eht_conf.nsep_unsolicited_epcs_response);
 }
 
 void wlan_config_set_eht_om_ctrl(
@@ -528,6 +545,22 @@ void wlan_config_set_extra_eht_ltf_disable(
 		cfg->eht_conf.extra_eht_ltf_disable);
 }
 
+void wlan_config_set_extra_eht_ltf(
+	struct wifi_dev *wdev, u8 value)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+
+	if (!cfg) {
+		MTWF_PRINT("%s: cfg NULL\n", __func__);
+		return;
+	}
+
+	cfg->eht_conf.extra_eht_ltf = value;
+	MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_INFO,
+		"%s: cfg extra_eht_ltf = %d\n", __func__,
+		cfg->eht_conf.extra_eht_ltf);
+}
+
 void wlan_config_set_eht_csa_dis_subch_bitmap(
 	struct wifi_dev *wdev, u16 bit_map)
 {
@@ -577,6 +610,25 @@ void wlan_config_set_t2lm_nego_support(
 		cfg->eht_conf.t2lm_nego_support);
 }
 
+void wlan_config_set_crit_upd_mode(
+	struct wifi_dev *wdev,
+	u8 crit_upd_mode)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+
+	if (!cfg) {
+		MTWF_PRINT("%s: cfg NULL\n", __func__);
+		return;
+	}
+
+	cfg->eht_conf.crit_upd_mode = crit_upd_mode;
+	/*
+	MTWF_PRINT("%s: cfg crit_upd_mode = %d\n",
+		__func__,
+		cfg->eht_conf.crit_upd_mode);
+	*/
+}
+
 /*
  * GET function
  */
@@ -604,6 +656,20 @@ u8 wlan_config_get_nsep_priority_access(
 
 	return cfg->eht_conf.nsep_priority_access_enable;
 }
+
+u8 wlan_config_get_nsep_unsolicited_epcs_rsp(
+	struct wifi_dev *wdev)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+
+	if (!cfg) {
+		MTWF_PRINT("%s: cfg NULL\n", __func__);
+		return 0;
+	}
+
+	return cfg->eht_conf.nsep_unsolicited_epcs_response;
+}
+
 
 u8 wlan_config_get_eht_om_ctrl(
 	struct wifi_dev *wdev)
@@ -942,6 +1008,19 @@ u8 wlan_config_get_t2lm_nego_support(
 	return cfg->eht_conf.t2lm_nego_support;
 }
 
+u8 wlan_config_get_crit_upd_mode(
+	struct wifi_dev *wdev)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+
+	if (!cfg) {
+		MTWF_PRINT("%s: cfg NULL\n", __func__);
+		return 0;
+	}
+
+	return cfg->eht_conf.crit_upd_mode;
+}
+
 VOID wlan_config_set_pp_dl_ofdma(struct wifi_dev *wdev, UINT8 enable)
 {
 	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
@@ -1097,5 +1176,17 @@ u8 wlan_config_get_extra_eht_ltf_disable(
 	return cfg->eht_conf.extra_eht_ltf_disable;
 }
 
+u8 wlan_config_get_extra_eht_ltf(
+	struct wifi_dev *wdev)
+{
+	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+
+	if (!cfg) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR, "cfg NULL\n");
+		return 0;
+	}
+
+	return cfg->eht_conf.extra_eht_ltf;
+}
 #endif /* DOT11_EHT_BE */
 

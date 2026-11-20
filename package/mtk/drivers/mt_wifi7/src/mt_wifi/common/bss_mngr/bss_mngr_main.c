@@ -23,52 +23,57 @@
 extern struct bss_mngr_ops bmgr_ops;
 
 NDIS_STATUS bss_mngr_event_bcn_update(
-	IN PNET_DEV pNetDev
-)
+	struct wifi_dev *wdev)
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	struct _RTMP_ADAPTER *ad = NULL;
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
-			"wdev(%d)\n", wdev->wdev_idx);
+	if (wdev && WDEV_BSS_STATE(wdev) == BSS_READY && WDEV_WITH_BCN_ABILITY(wdev)) {
+		ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+				"wdev(%d)\n", wdev->wdev_idx);
 
-	/* re-sync beacon */
-	UpdateBeaconHandler(ad, wdev, BCN_REASON(BCN_UPDATE_BMGR));
+		/* re-sync beacon */
+		UpdateBeaconHandler(ad, wdev, BCN_REASON(BCN_UPDATE_BMGR));
 
-	return NDIS_STATUS_SUCCESS;
+		return NDIS_STATUS_SUCCESS;
+	}
+	return NDIS_STATUS_FAILURE;
 }
 
 NDIS_STATUS bss_mngr_event_bss_attr_update(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct bmgr_update_info *update_info,
 	IN bool update_bcn
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (wdev) {
+		struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
 
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-			"===> %s\n", RtmpOsGetNetDevName(pNetDev));
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+				"===> %s\n", RtmpOsGetNetDevName(wdev->if_dev));
 
-	wlan_config_set_t2lm_nego_support(wdev, update_info->mld_attr.mld_caps.t2l_nego_supp);
+		wlan_config_set_t2lm_nego_support(
+			wdev, update_info->mld_attr.mld_caps.t2l_nego_supp);
 
-	/* EML Capabilities */
-	if (update_info->mld_attr.eml_caps.emlsr_supp)
-		wlan_config_set_emlsr_mr(wdev, EMLSR);
-	else if (update_info->mld_attr.eml_caps.emlmr_supp)
-		wlan_config_set_emlsr_mr(wdev, EMLMR);
-	else
-		wlan_config_set_emlsr_mr(wdev, EML_DISABLE);
+		/* EML Capabilities */
+		if (update_info->mld_attr.eml_caps.emlsr_supp)
+			wlan_config_set_emlsr_mr(wdev, EMLSR);
+		else if (update_info->mld_attr.eml_caps.emlmr_supp)
+			wlan_config_set_emlsr_mr(wdev, EMLMR);
+		else
+			wlan_config_set_emlsr_mr(wdev, EML_DISABLE);
 
-	wlan_config_set_trans_to(wdev, update_info->mld_attr.eml_caps.trans_to);
-	wlan_config_set_eml_omn_en(wdev, update_info->mld_attr.eml_caps.eml_omn_en);
+		wlan_config_set_trans_to(wdev, update_info->mld_attr.eml_caps.trans_to);
+		wlan_config_set_eml_omn_en(wdev, update_info->mld_attr.eml_caps.eml_omn_en);
 
-	if (update_bcn) {
-		/* Update beacons for new IEs */
-		UpdateBeaconHandler(ad, wdev, BCN_REASON(BCN_UPDATE_BMGR));
+		if (update_bcn) {
+			/* Update beacons for new IEs */
+			UpdateBeaconHandler(ad, wdev, BCN_REASON(BCN_UPDATE_BMGR));
+		}
+
+		return NDIS_STATUS_SUCCESS;
 	}
-
-	return NDIS_STATUS_SUCCESS;
+	return NDIS_STATUS_FAILURE;
 }
 
 u8 *bss_mngr_event_ie_fragment(
@@ -80,193 +85,106 @@ u8 *bss_mngr_event_ie_fragment(
 	return pos;
 }
 
+#ifdef CONFIG_6G_SUPPORT
+u8 bss_mngr_event_update_iob_disc(
+	struct wifi_dev *wdev, struct bmgr_disc_param *disc_param)
+{
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
+
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+		"iob type %d, interval %d, mode %d\n",
+		disc_param->iob_type, disc_param->iob_interval, disc_param->iob_mode);
+	return in_band_discovery_update_oper(wdev,
+		disc_param->iob_type, disc_param->iob_interval, disc_param->iob_mode);
+}
+#endif /* CONFIG_6G_SUPPORT */
+
 #ifdef DOT11_EHT_BE
 NDIS_STATUS bss_mngr_event_add_mld(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u8 mld_grp,
 	IN u8 *mld_addr,
 	IN u8 mld_type
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (wdev) {
+		struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
 
-	mld_type = ap_mld_type_trans(mld_type);
+		mld_type = ap_mld_type_trans(mld_type);
 
-	if (HcAcquireMldRsc(ad, mld_type, mld_grp, mld_addr) != HC_STATUS_OK) {
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"Error: acquire hw rsc failed (type:%d, grp:%d, addr:%pM)\n",
-			mld_type, mld_grp, mld_addr);
+		if (HcAcquireMldRsc(ad, mld_type, mld_grp, mld_addr) != HC_STATUS_OK) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+				"Error: acquire hw rsc failed (type:%d, grp:%d, addr:%pM)\n",
+				mld_type, mld_grp, mld_addr);
 
-		return NDIS_STATUS_FAILURE;
+			return NDIS_STATUS_FAILURE;
+		}
+
+		return NDIS_STATUS_SUCCESS;
 	}
-
-	return NDIS_STATUS_SUCCESS;
+	return NDIS_STATUS_FAILURE;
 }
 
 NDIS_STATUS bss_mngr_event_del_mld(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u8 mld_grp
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (wdev) {
+		struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
 
-	if (HcReleaseMldRsc(ad, mld_grp) != HC_STATUS_OK) {
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"Error: release hw rsc failed (grp:%d)\n", mld_grp);
+		if (HcReleaseMldRsc(ad, mld_grp) != HC_STATUS_OK) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+				"Error: release hw rsc failed (grp:%d)\n", mld_grp);
 
-		return NDIS_STATUS_FAILURE;
+			return NDIS_STATUS_FAILURE;
+		}
+
+		return NDIS_STATUS_SUCCESS;
 	}
-
-	return NDIS_STATUS_SUCCESS;
+	return NDIS_STATUS_FAILURE;
 }
 
 NDIS_STATUS bss_mngr_event_mld_add_link(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u8 mld_grp
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (wdev) {
+		struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
 
-	if (HcAcquireMldLinkRsc(ad, wdev, mld_grp) != HC_STATUS_OK) {
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"Error: acquire hw rsc failed (if:%s, grp:%d)\n",
-			RtmpOsGetNetDevName(pNetDev), mld_grp);
+		if (HcAcquireMldLinkRsc(ad, wdev, mld_grp) != HC_STATUS_OK) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+				"Error: acquire hw rsc failed (if:%s, grp:%d)\n",
+				RtmpOsGetNetDevName(wdev->if_dev), mld_grp);
 
-		return NDIS_STATUS_FAILURE;
+			return NDIS_STATUS_FAILURE;
+		}
+
+		return NDIS_STATUS_SUCCESS;
 	}
-
-	return NDIS_STATUS_SUCCESS;
+	return NDIS_STATUS_FAILURE;
 }
 
 NDIS_STATUS bss_mngr_event_mld_del_link(
-	IN PNET_DEV pNetDev
+	IN struct wifi_dev *wdev
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (wdev) {
+		struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
 
-	if (HcReleaseMldLinkRsc(ad, wdev) != HC_STATUS_OK) {
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"Error: release hw rsc failed (if:%s)\n",
-			RtmpOsGetNetDevName(pNetDev));
+		if (HcReleaseMldLinkRsc(ad, wdev) != HC_STATUS_OK) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+				"Error: release hw rsc failed (if:%s)\n",
+				RtmpOsGetNetDevName(wdev->if_dev));
 
-		return NDIS_STATUS_FAILURE;
+			return NDIS_STATUS_FAILURE;
+		}
+
+		return NDIS_STATUS_SUCCESS;
 	}
-
-	return NDIS_STATUS_SUCCESS;
-}
-
-int bss_mngr_peer_integrity_check(struct _MAC_TABLE_ENTRY *entry)
-{
-	struct _MAC_TABLE_ENTRY *link_entry = NULL;
-	struct mld_entry_t *mld_entry = NULL;
-	struct mld_entry_t mld_entry_info;
-	struct eht_link_t *link_info = NULL;
-	u8 i = 0;
-	u8 bss_idx = 0;
-	int ret = 0;
-
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
-		"caller=%pS\n", OS_TRACE);
-
-	if (!entry) {
-		ret = -EINVAL;
-		goto err;
-	}
-
-	mt_rcu_read_lock();
-	if (entry->mlo.mlo_en)
-		mld_entry = rcu_dereference(entry->mld_entry);
-	if (!mld_entry) {
-		mt_rcu_read_unlock();
-		ret = -EEXIST;
-		goto err;
-	}
-
-	os_move_mem(&mld_entry_info, mld_entry, sizeof(struct mld_entry_t));
-	mt_rcu_read_unlock();
-
-	for (i = 0; i < MLD_LINK_MAX; i++) {
-		link_entry = (struct _MAC_TABLE_ENTRY *)mld_entry_info.link_entry[i];
-		if (!link_entry)
-			continue;
-		bss_idx = link_entry->wdev->bss_info_argument.ucBssIndex;
-
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
-			"StaRec(link_id=%d,pEntry=%p,wcid=%d,bss_idx=%d)\n",
-			i, link_entry, link_entry->wcid, bss_idx);
-
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
-			" mlo: mlo_en=%d,is_setup_link_entry=%d\n",
-			link_entry->mlo.mlo_en,
-			link_entry->mlo.is_setup_link_entry);
-
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
-			" mld_info: vld=%d,nsep=%d,emlmr=0x%x,emlsr=0x%x,eml_cap=0x%x,mld_sta_idx=%d\n",
-			mld_entry_info.valid,
-			mld_entry_info.nsep,
-			mld_entry_info.emlmr,
-			mld_entry_info.emlsr,
-			mld_entry_info.eml_cap,
-			mld_entry_info.mld_sta_idx);
-
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
-			" mld_info: addr=%pM,setup_link_wcid=%d,link_num=%d,str[0x%x,0x%x,0x%x]\n",
-			mld_entry_info.addr,
-			mld_entry_info.setup_link_wcid,
-			mld_entry_info.link_num,
-			mld_entry_info.str_map[0], mld_entry_info.str_map[1], mld_entry_info.str_map[2]);
-
-		link_info = &link_entry->mlo.link_info;
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
-			" link_info: link_id=%d,tid_dl=0x%x,tid_ul=0x%x\n",
-			link_info->link_id,
-			link_info->tid_map_dl,
-			link_info->tid_map_ul);
-
-		if (i != link_info->link_id)
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
-				" link_id(%d,%d) error\n", i, link_info->link_id);
-	}
-
-	return ret;
-err:
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
-		"ret=%d\n", ret);
-	return ret;
-}
-
-int bss_mngr_check_last_peer(
-	IN struct mld_sta_add *add_sta,
-	IN struct _MAC_TABLE_ENTRY *link_entry
-)
-{
-	struct mld_link_add *add_link = NULL;
-	u8 total_link_cnt = add_sta->total_link_cnt;
-	u8 total_active_cnt = 0;
-	u8 i = 0;
-
-	for (i = 0; i < MLD_LINK_MAX; i++) {
-		if (i >= BSS_MNGR_MAX_BAND_NUM)
-			continue;
-		add_link = &add_sta->add_link[i];
-		if (add_link->active && add_link->priv_ptr)
-			total_active_cnt++;
-	}
-
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
-		"total_link_cnt=%d, total_active_cnt=%d\n",
-		total_link_cnt, total_active_cnt);
-
-	if (total_link_cnt == total_active_cnt) {
-		if (link_entry)
-			bss_mngr_peer_integrity_check(link_entry);
-	}
-
-	return NDIS_STATUS_SUCCESS;
+	return NDIS_STATUS_FAILURE;
 }
 
 int bss_mngr_fill_peer_mlo_info(
@@ -319,15 +237,19 @@ err:
 }
 
 NDIS_STATUS bss_mngr_event_add_sta(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct mld_sta_add *add_sta
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	struct _RTMP_ADAPTER *ad = NULL;
 	struct mld_link_add *add_link;
 	MAC_TABLE_ENTRY *pEntry = NULL;
 
+	if (!wdev)
+		return NDIS_STATUS_FAILURE;
+	ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (!ad)
+		return NDIS_STATUS_FAILURE;
 	add_link = &add_sta->add_link[add_sta->link_id];
 
 	/* add station */
@@ -399,47 +321,11 @@ NDIS_STATUS bss_mngr_event_add_sta(
 		}
 
 		if (pEntry) {
-			struct mld_entry_t *mld_entry = NULL, *new_mld_entry = NULL;
-			struct mld_entry_ctrl_t *mld_entry_ctrl = mld_entry_ctrl_get();
-			struct hlist_head *head = NULL;
-			u8 hash_idx = MAC_ADDR_HASH_INDEX(add_sta->mld_addr);
-
 			add_link->priv_ptr = (void *)pEntry;
 
 			bss_mngr_fill_peer_mlo_info(add_sta, &pEntry->mlo);
-
-			spin_lock_bh(&mld_entry_ctrl->mld_entry_lock);
-			mld_entry = get_mld_entry_by_mac(add_sta->mld_addr);
-			if (mld_entry) {
-				new_mld_entry = create_mld_entry();
-				if (new_mld_entry) {
-					update_mld_entry(mld_entry, new_mld_entry, pEntry, add_sta);
-					hlist_replace_rcu(&mld_entry->hlist, &new_mld_entry->hlist);
-					update_link_mld_entry(new_mld_entry);
-					mt_call_rcu(&mld_entry->rcu, free_mld_entry);
-				} else {
-					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
-						" create mld_entry Fail!\n");
-					spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
-					return NDIS_STATUS_FAILURE;
-				}
-			} else {
-				mld_entry = create_mld_entry();
-				if (mld_entry) {
-					update_mld_entry(NULL, mld_entry, pEntry, add_sta);
-					head = &mld_entry_ctrl->mld_hash[hash_idx];
-					hlist_add_head_rcu(&mld_entry->hlist, head);
-					update_link_mld_entry(mld_entry);
-				} else {
-					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
-						" create mld_entry Fail!\n");
-					spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
-					return NDIS_STATUS_FAILURE;
-				}
-			}
-			spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
-
-			bss_mngr_check_last_peer(add_sta, pEntry);
+			if (mld_entry_alloc(pEntry, add_sta))
+				return NDIS_STATUS_FAILURE;
 		}
 	}
 
@@ -447,25 +333,27 @@ NDIS_STATUS bss_mngr_event_add_sta(
 }
 
 NDIS_STATUS bss_mngr_event_conn_act(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct mld_link_add *add_link
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	MAC_TABLE_ENTRY *pEntry = NULL;
+	if (wdev) {
+		MAC_TABLE_ENTRY *pEntry = NULL;
 
-	/* do conn action */
-	if (add_link->active) {
-		pEntry = add_link->priv_ptr;
-		if (pEntry) {
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-				"update link%d (%pM) starec\n",
-				pEntry->mlo.link_info.link_id, pEntry->Addr);
-			wdev->wdev_ops->conn_act(wdev, pEntry);
+		/* do conn action */
+		if (add_link->active) {
+			pEntry = add_link->priv_ptr;
+			if (pEntry) {
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+					"update link%d (%pM) starec\n",
+					pEntry->mlo.link_info.link_id, pEntry->Addr);
+				wdev->wdev_ops->conn_act(wdev, pEntry);
+			}
 		}
-	}
 
-	return NDIS_STATUS_SUCCESS;
+		return NDIS_STATUS_SUCCESS;
+	}
+	return NDIS_STATUS_FAILURE;
 }
 
 NDIS_STATUS bss_mngr_event_del_sta(
@@ -478,7 +366,7 @@ NDIS_STATUS bss_mngr_event_del_sta(
 	if (pEntry) {
 		ad = pEntry->pAd;
 		if (ad) {
-			_MacTableDeleteEntry(ad, pEntry->wcid, pEntry->Addr);
+			_MacTableDeleteEntry(ad, pEntry->wcid, pEntry->Addr, NO_FLAG);
 			/* init mlo_en */
 			pEntry->mlo.mlo_en = 0;
 		} else {
@@ -532,30 +420,30 @@ NDIS_STATUS bss_mngr_event_disconn_act(
 }
 
 void bss_mngr_event_query_probe_rsp_frame(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	OUT struct ie *rsp_frm
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
 	struct buffer_wrapper rsp_buf = {0};
 
-	eht_mlo_query_link_probe_rsp_frame(wdev, &rsp_buf);
+	if (wdev)
+		eht_mlo_query_link_probe_rsp_frame(wdev, &rsp_buf);
 	rsp_frm->buf = rsp_buf.buf;
 	rsp_frm->len = rsp_buf.buf_len;
 
 }
 
 void bss_mngr_event_form_ml_probe_rsp_sta_pf(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct ie *repting_rsp_frm,
 	IN u8 repting_link_id
 )
 {
 	NDIS_STATUS status;
-
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
 	struct buffer_wrapper repting_rsp_buf = {0}, repted_rsp_buf = {0};
 
+	if (!wdev)
+		return;
 	/* get the probe response frame of reported link */
 	eht_mlo_query_link_probe_rsp_frame(wdev, &repted_rsp_buf);
 
@@ -594,61 +482,66 @@ err:
 }
 
 void bss_mngr_event_ba_ori_setup(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct mld_ba_info *ba_info
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
-	MAC_TABLE_ENTRY *pEntry = ba_info->priv_ptr;
+	if (wdev) {
+		struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+		MAC_TABLE_ENTRY *pEntry = ba_info->priv_ptr;
 
-	if (pEntry)
-		ba_ori_session_start(pAd, pEntry->wcid, ba_info->TID);
+		if (pEntry)
+			ba_ori_session_start(pAd, pEntry->wcid, ba_info->TID);
+	}
 
 }
 
 u8 bss_mngr_event_ba_resrc_ori_add(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct mld_ba_info *ba_info
 )
 {
 	int ret = FALSE;
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	struct _RTMP_ADAPTER *pAd = NULL;
 	MAC_TABLE_ENTRY *pEntry = ba_info->priv_ptr;
 
-	if (pEntry)
+	if (wdev)
+		pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+
+	if (pEntry && pAd)
 		ret = ba_resrc_ori_add(pAd, pEntry->wcid, ba_info->TID, ba_info->BAWinSize, ba_info->amsdu_en, ba_info->TimeOut);
 
 	return ret;
 }
 
 u8 bss_mngr_event_ba_resrc_rec_add(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct mld_ba_info *ba_info
 )
 {
 	int ret = FALSE;
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	struct _RTMP_ADAPTER *pAd = NULL;
 	MAC_TABLE_ENTRY *pEntry = ba_info->priv_ptr;
 
-	if (pEntry)
+	if (wdev)
+		pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (pEntry && pAd)
 		ret = ba_resrc_rec_add(pAd, pEntry->wcid, ba_info->TID, ba_info->TimeOut, ba_info->Seq, ba_info->BAWinSize);
 
 	return ret;
 }
 
 void bss_mngr_event_ba_resrc_ori_del(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct mld_ba_info *ba_info
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	struct _RTMP_ADAPTER *pAd = NULL;
 	MAC_TABLE_ENTRY *pEntry = ba_info->priv_ptr;
 
-	if (pEntry) {
+	if (wdev)
+		pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (pEntry && pAd) {
 		ba_resrc_ori_del(pAd, pEntry->wcid, ba_info->TID);
 
 		if (!ba_info->bPassive)
@@ -658,42 +551,45 @@ void bss_mngr_event_ba_resrc_ori_del(
 }
 
 void bss_mngr_event_ba_resrc_rec_del(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct mld_ba_info *ba_info
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	struct _RTMP_ADAPTER *pAd = NULL;
 	MAC_TABLE_ENTRY *pEntry = ba_info->priv_ptr;
 
-	if (pEntry)
+	if (wdev)
+		pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (pEntry && pAd)
 		ba_resrc_rec_del(pAd, pEntry->wcid, ba_info->TID);
 }
 
 void bss_mngr_event_ba_add_to_asic(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct mld_ba_info *ba_info
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	struct _RTMP_ADAPTER *pAd = NULL;
 	MAC_TABLE_ENTRY *pEntry = ba_info->priv_ptr;
 
-	if (pEntry)
+	if (wdev)
+		pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (pEntry && pAd)
 		RTMP_ADD_BA_SESSION_TO_ASIC(pAd, pEntry->wcid, ba_info->TID,
 			ba_info->Seq, ba_info->BAWinSize, ba_info->type, ba_info->amsdu_en);
 }
 
 void bss_mngr_event_ba_del_from_asic(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct mld_ba_info *ba_info
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	struct _RTMP_ADAPTER *pAd = NULL;
 	MAC_TABLE_ENTRY *pEntry = ba_info->priv_ptr;
 
-	if (pEntry)
+	if (wdev)
+		pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (pEntry && pAd)
 		RTMP_DEL_BA_SESSION_FROM_ASIC(pAd, pEntry->wcid, ba_info->TID, ba_info->type, ba_info->amsdu_en);
 }
 
@@ -826,7 +722,7 @@ u8 bss_mngr_event_twt_action_frm_breadown(
 }
 
 void bss_mngr_event_twt_action_frm_agg(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev_,
 	IN u8 *out_buffer,
 	IN u16 len,
 	IN struct _MAC_TABLE_ENTRY *peer_entry,
@@ -863,15 +759,16 @@ void bss_mngr_event_twt_action_frm_agg(
 
 
 void bss_mngr_event_mld_twt_wait_ack_inform(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev_,
 	IN struct _MAC_TABLE_ENTRY *peer_entry,
 	IN u8 wait_ack_sts
 )
 {
-	if (pNetDev && peer_entry) {
+	if (wdev_ && peer_entry) {
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 			"IF=%s,wdev_idx=%d,wcid=%d,wait_ack_sts=%d\n",
-			pNetDev->name, peer_entry->wdev->wdev_idx,
+			mt_os_net_dev_get_name(wdev_->if_dev),
+			peer_entry->wdev->wdev_idx,
 			peer_entry->wcid, wait_ack_sts);
 		twt_wait_ack_inform(peer_entry->wdev, peer_entry->wcid, wait_ack_sts);
 	}
@@ -879,11 +776,10 @@ void bss_mngr_event_mld_twt_wait_ack_inform(
 
 #ifdef MWDS
 int bss_mbgr_event_mld_mwds_enable(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	u8 enable
 )
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
 	struct _RTMP_ADAPTER *ad;
 	u8 if_idx = 0;
 
@@ -903,24 +799,25 @@ int bss_mbgr_event_mld_mwds_enable(
 #endif
 
 void bss_mngr_event_mld_critical_update_bcn(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct mld_crit_upd_info *info,
 	IN u8 reason)
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (wdev) {
+		struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
 
-	MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
-		"[%s] bitmap: 0x%x, bypass_bmap: 0x%x, reason=0x%x\n",
-		wdev->if_dev->name, info->bitmap, info->bypass_bcn_seq_bmap, reason);
+		MTWF_DBG(ad, DBG_CAT_AP, CATAP_BPCC, DBG_LVL_INFO,
+			"[%s] bitmap: 0x%x, bypass_bmap: 0x%x, reason=0x%x\n",
+			wdev->if_dev->name, info->bitmap, info->bypass_bcn_seq_bmap, reason);
 
-	wdev->bcn_buf.cu_info.crit_upd_bitmap = info->bitmap;
-	if (ad->CommonCfg.wifi_cert)
-		wdev->bcn_buf.cu_info.bypass_bcn_seq_bmap = info->bypass_bcn_seq_bmap;
-	wdev->bcn_buf.cu_info.crit_upd_flag = TRUE;
+		wdev->bcn_buf.cu_info.crit_upd_bitmap = info->bitmap;
+		if (ad->CommonCfg.wifi_cert)
+			wdev->bcn_buf.cu_info.bypass_bcn_seq_bmap = info->bypass_bcn_seq_bmap;
+		wdev->bcn_buf.cu_info.crit_upd_flag = TRUE;
 
-	/* Set Critical update Flag (high bit[6]) + Original reason (Low bits[5:0]) */
-	UpdateBeaconHandler(ad, wdev, (BCN_UPDATE_REASON)BCN_SET_CRIT_UPD(reason));
+		/* Set Critical update Flag (high bit[6]) + Original reason (Low bits[5:0]) */
+		UpdateBeaconHandler(ad, wdev, (BCN_UPDATE_REASON)BCN_SET_CRIT_UPD(reason));
+	}
 }
 
 u8 bss_mngr_event_mld_critical_update_op_lock(
@@ -929,9 +826,14 @@ u8 bss_mngr_event_mld_critical_update_op_lock(
 	IN u8 mld_id)
 {
 	u8 status = 1;
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	struct wifi_dev *wdev = mt_os_net_dev_get_wdev(pNetDev);
+	struct _RTMP_ADAPTER *ad;
 
+	if (!wdev) {
+		status = 0;
+		return status;
+	}
+	ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
 	MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_BPCC, DBG_LVL_DEBUG,
 		"[%s] lock: 0x%x\n", wdev->if_dev->name, lock);
 
@@ -950,138 +852,145 @@ u8 bss_mngr_event_mld_critical_update_op_lock(
 }
 
 void bss_mngr_event_mld_eml_op_update(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN struct mld_eml_op *eml_op)
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
-	struct _RTMP_ARCH_OP *arch_ops = hc_get_arch_ops(ad->hdev_ctrl);
-	struct _MAC_TABLE_ENTRY *pEntry = eml_op->priv_ptr;
-	struct mld_entry_t mld_entry = {0};
-	struct _STA_REC_CTRL_T sta_rec_ctrl = {0};
+	if (wdev) {
+		struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+		struct _RTMP_ARCH_OP *arch_ops = hc_get_arch_ops(ad->hdev_ctrl);
+		struct _MAC_TABLE_ENTRY *pEntry = eml_op->priv_ptr;
+		struct mld_entry_t mld_entry = {0};
+		struct _STA_REC_CTRL_T sta_rec_ctrl = {0};
 
-	if (arch_ops->archUpdateEMLOp) {
-		u8 *pOutBuffer = NULL;
-		u32 eml_control = 0, eml_ctrl_len = 1;
-		ULONG FrameLen;
-		struct eht_prot_action_frame eml_op_act;
+		if (arch_ops->archUpdateEMLOp) {
+			u8 *pOutBuffer = NULL;
+			u32 eml_control = 0, eml_ctrl_len = 1;
+			ULONG FrameLen;
+			struct eht_prot_action_frame eml_op_act;
 
-		if (!pEntry)
-			return;
-
-		/* update values */
-		if (pEntry->mlo.mlo_en) {
-			mld_entry.emlsr = eml_op->eml_link_bmap;
-			mld_entry_fill_fields(pEntry->mlo.mld_addr, &mld_entry,
-				MLD_ENTRY_FIELD_FLAGS_EMLSR);
-		}
-
-		pEntry->EmlsrBitmap = eml_op->eml_link_bmap;
-
-		/* update StaRec */
-		sta_rec_ctrl.WlanIdx = pEntry->wcid;
-		arch_ops->archUpdateEMLOp(ad, &sta_rec_ctrl);
-
-		/* send response */
-		if (eml_op->eml_omn_en) {
-			if (MlmeAllocateMemory(ad, &pOutBuffer) != NDIS_STATUS_SUCCESS) {
-				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-					"Error: allocate memory failed\n");
+			if (!pEntry)
 				return;
+
+			/* update values */
+			if (pEntry->mlo.mlo_en) {
+				mld_entry.emlsr = eml_op->eml_link_bmap;
+				mld_entry_fill_fields(pEntry->mlo.mld_addr, &mld_entry,
+					MLD_ENTRY_FIELD_FLAGS_EMLSR);
 			}
 
-			ActHeaderInit(ad, &(eml_op_act.Hdr), pEntry->Addr, wdev->if_addr, wdev->bssid);
-			eml_op_act.category = CATEGORY_PROTECTED_EHT;
-			eml_op_act.prot_eht_action = EHT_PROT_ACT_EML_OP_NOTIF;
+			pEntry->EmlsrBitmap = eml_op->eml_link_bmap;
 
-			if (pOutBuffer) {
-				SET_DOT11BE_EML_CTRL_EMLSR_MODE(eml_control, eml_op->emlsr_en);
-				SET_DOT11BE_EML_CTRL_EMLMR_MODE(eml_control, eml_op->emlmr_en);
-				if (eml_op->emlsr_en || eml_op->emlmr_en) {
-					SET_DOT11BE_EML_CTRL_EMLSR_LINK_BMAP(eml_control,
-						cpu_to_le16(eml_op->eml_link_bmap));
+			/* update StaRec */
+			sta_rec_ctrl.WlanIdx = pEntry->wcid;
+			arch_ops->archUpdateEMLOp(ad, &sta_rec_ctrl);
 
-					eml_ctrl_len += sizeof(eml_op->eml_link_bmap);
+			/* send response */
+			if (eml_op->eml_omn_en) {
+				if (MlmeAllocateMemory(ad, &pOutBuffer) != NDIS_STATUS_SUCCESS) {
+					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+						"Error: allocate memory failed\n");
+					return;
 				}
 
-				MakeOutgoingFrame(pOutBuffer, &FrameLen,
-								  sizeof(struct eht_prot_action_frame), &eml_op_act,
-								  sizeof(eml_op->dialog_token), &eml_op->dialog_token,
-								  eml_ctrl_len, &eml_control,
-								  END_OF_ARGS);
+				ActHeaderInit(ad, &(eml_op_act.Hdr),
+					pEntry->Addr, wdev->if_addr, wdev->bssid);
+				eml_op_act.category = CATEGORY_PROTECTED_EHT;
+				eml_op_act.prot_eht_action = EHT_PROT_ACT_EML_OP_NOTIF;
 
-				MiniportMMRequest(ad, QID_AC_BE, pOutBuffer, FrameLen, NULL);
+				if (pOutBuffer) {
+					SET_DOT11BE_EML_CTRL_EMLSR_MODE(
+						eml_control, eml_op->emlsr_en);
+					SET_DOT11BE_EML_CTRL_EMLMR_MODE(
+						eml_control, eml_op->emlmr_en);
+					if (eml_op->emlsr_en || eml_op->emlmr_en) {
+						SET_DOT11BE_EML_CTRL_EMLSR_LINK_BMAP(eml_control,
+							cpu_to_le16(eml_op->eml_link_bmap));
 
-				MlmeFreeMemory(pOutBuffer);
+						eml_ctrl_len += sizeof(eml_op->eml_link_bmap);
+					}
 
-				MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+					MakeOutgoingFrame(pOutBuffer, &FrameLen,
+						sizeof(struct eht_prot_action_frame), &eml_op_act,
+						sizeof(eml_op->dialog_token), &eml_op->dialog_token,
+						eml_ctrl_len, &eml_control,
+						END_OF_ARGS);
+
+					MiniportMMRequest(ad, QID_AC_BE, pOutBuffer, FrameLen, NULL);
+
+					MlmeFreeMemory(pOutBuffer);
+
+					MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 					"Response EML OMN w/ token(%d) en(%d), bmap(0x%x) len(%d)\n",
-					eml_op->dialog_token, eml_op->emlsr_en, eml_op->eml_link_bmap, eml_ctrl_len);
+					eml_op->dialog_token, eml_op->emlsr_en,
+					eml_op->eml_link_bmap, eml_ctrl_len);
+				}
+			} else {
+				MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+					"Do not Response EML OMN\n");
 			}
 		} else {
-			MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-				"Do not Response EML OMN\n");
+			MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_WARN,
+				"UpdateEMLOp not supported\n");
 		}
-	} else {
-		MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_WARN,
-			"UpdateEMLOp not supported\n");
 	}
 }
 
 void bss_mngr_event_tx_link_recomm(
-	IN PNET_DEV pNetDev,
+	IN struct wifi_dev *wdev,
 	IN u16 reason_code,
 	IN u8 *buf,
 	IN u16 buf_len)
 {
-	struct wifi_dev *wdev = RtmpOsGetNetDevWdev(pNetDev);
-	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
+	if (wdev) {
+		struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)wdev->sys_handle;
 
-	u8 *pOutBuffer = NULL;
-	ULONG FrameLen;
-	struct eht_prot_action_frame link_recomm_act;
-	PHEADER_802_11 pHdr80211;
+		u8 *pOutBuffer = NULL;
+		ULONG FrameLen;
+		struct eht_prot_action_frame link_recomm_act;
+		PHEADER_802_11 pHdr80211;
 
-	if (!buf || !buf_len) {
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"(Error) empty buffer %d\n", buf_len);
-		return;
-	}
+		if (!buf || !buf_len) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+				"(Error) empty buffer %d\n", buf_len);
+			return;
+		}
 
-	if (MlmeAllocateMemory(ad, &pOutBuffer) != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-			"(Error) allocate memory failed\n");
-		return;
-	}
+		if (MlmeAllocateMemory(ad, &pOutBuffer) != NDIS_STATUS_SUCCESS) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+				"(Error) allocate memory failed\n");
+			return;
+		}
 
-	if (pOutBuffer) {
-		pHdr80211 = &(link_recomm_act.Hdr);
-		NdisZeroMemory(pHdr80211, sizeof(HEADER_802_11));
-		pHdr80211->FC.Type = FC_TYPE_MGMT;
-		pHdr80211->FC.SubType = SUBTYPE_ACTION_NO_ACK;
-		COPY_MAC_ADDR(pHdr80211->Addr1, BROADCAST_ADDR);
-		COPY_MAC_ADDR(pHdr80211->Addr2, wdev->if_addr);
-		COPY_MAC_ADDR(pHdr80211->Addr3, wdev->bssid);
+		if (pOutBuffer) {
+			pHdr80211 = &(link_recomm_act.Hdr);
+			NdisZeroMemory(pHdr80211, sizeof(HEADER_802_11));
+			pHdr80211->FC.Type = FC_TYPE_MGMT;
+			pHdr80211->FC.SubType = SUBTYPE_ACTION_NO_ACK;
+			COPY_MAC_ADDR(pHdr80211->Addr1, BROADCAST_ADDR);
+			COPY_MAC_ADDR(pHdr80211->Addr2, wdev->if_addr);
+			COPY_MAC_ADDR(pHdr80211->Addr3, wdev->bssid);
 
-		link_recomm_act.category = CATEGORY_PROTECTED_EHT;
-		link_recomm_act.prot_eht_action = EHT_PROT_ACT_LINK_RECOMM;
-		reason_code = cpu_to_le16(reason_code);
+			link_recomm_act.category = CATEGORY_PROTECTED_EHT;
+			link_recomm_act.prot_eht_action = EHT_PROT_ACT_LINK_RECOMM;
+			reason_code = cpu_to_le16(reason_code);
 
-		MakeOutgoingFrame(pOutBuffer, &FrameLen,
-						  sizeof(struct eht_prot_action_frame), &link_recomm_act,
-						  sizeof(reason_code), &reason_code,
-						  buf_len, buf,
-						  END_OF_ARGS);
+			MakeOutgoingFrame(pOutBuffer, &FrameLen,
+				sizeof(struct eht_prot_action_frame), &link_recomm_act,
+				sizeof(reason_code), &reason_code,
+				buf_len, buf,
+				END_OF_ARGS);
 
-		hex_dump_always("LR Frame", pOutBuffer, FrameLen);
+			hex_dump_always("LR Frame", pOutBuffer, FrameLen);
 
-		MiniportMMRequest(ad, QID_AC_BE, pOutBuffer, FrameLen, NULL);
+			MiniportMMRequest(ad, QID_AC_BE, pOutBuffer, FrameLen, NULL);
 
-		MlmeFreeMemory(pOutBuffer);
+			MlmeFreeMemory(pOutBuffer);
 
-		MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-			"(%s) TX Link Recomm w/ reason(%d) buf_len(%d)\n",
-			RtmpOsGetNetDevName(pNetDev), cpu_to_le16(reason_code), buf_len);
+			MTWF_DBG(ad, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
+				"(%s) TX Link Recomm w/ reason(%d) buf_len(%d)\n",
+				RtmpOsGetNetDevName(wdev->if_dev),
+				cpu_to_le16(reason_code), buf_len);
+		}
 	}
 }
 
@@ -1119,15 +1028,15 @@ int bss_mngr_reconfig_sta_setup_link_set(
 	/*assign new setup link by link_id*/
 	link_id = ffs(available_link_id_bmap) - 1;
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(mld_addr);
 	if (!mld_entry) {
 		ret = -EINVAL;
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		goto err;
 	}
 	pEntry = (struct _MAC_TABLE_ENTRY *)mld_entry->link_entry[link_id];
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	if (!pEntry) {
 		ret = -EINVAL;
@@ -1189,10 +1098,10 @@ int bss_mngr_reconfig_available_link_find(
 	struct eht_link_t *link_info = NULL;
 	struct mld_entry_t *mld_entry = NULL;
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(mld_addr);
 	if (!mld_entry) {
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		ret = -EEXIST;
 		goto err;
 	}
@@ -1217,7 +1126,7 @@ int bss_mngr_reconfig_available_link_find(
 			*available_link_id_bitmap |= BIT(link_id);
 	}
 
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	return ret;
 err:
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_RECONFIG, DBG_LVL_ERROR,
@@ -1276,7 +1185,7 @@ int bss_mngr_event_mld_reconfig(
 			cntl_disconnect_request(last_setup_link_entry->wdev,
 				CNTL_DEAUTH,
 				last_setup_link_entry->Addr,
-				REASON_NO_LONGER_VALID);
+				REASON_DEAUTH_STA_LEAVING);
 		}
 	}
 
@@ -1291,6 +1200,9 @@ struct bss_mngr_event_ops bmgr_event_ops = {
 	.bmgr_event_bcn_update = bss_mngr_event_bcn_update,
 	.bmgr_event_bss_attr_update = bss_mngr_event_bss_attr_update,
 	.bmgr_event_ie_fragment = bss_mngr_event_ie_fragment,
+#ifdef CONFIG_6G_SUPPORT
+	.bmgr_event_update_iob_disc = bss_mngr_event_update_iob_disc,
+#endif
 #ifdef DOT11_EHT_BE
 	.bmgr_event_add_mld = bss_mngr_event_add_mld,
 	.bmgr_event_del_mld = bss_mngr_event_del_mld,
@@ -1352,8 +1264,6 @@ NDIS_STATUS bss_mngr_fill_bss_info(
 #endif
 	PSECURITY_CONFIG pSecConfig = &wdev->SecConfig;
 	u8 band_idx = 0;
-	ULONG sys_time;
-
 	u8 dot11v_mbssid_idx = 0;
 	if (wdev) {
 #ifdef CONFIG_AP_SUPPORT
@@ -1383,8 +1293,6 @@ NDIS_STATUS bss_mngr_fill_bss_info(
 			reg_info->dev_type = DEV_TYPE_AP_COH;
 		else {
 			reg_info->dev_type = DEV_TYPE_AP_LEGACY;
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-					"dev_type UNDEFINED\n");
 		}
 
 		reg_info->max_bssid_indicator =
@@ -1399,7 +1307,11 @@ NDIS_STATUS bss_mngr_fill_bss_info(
 	reg_info->hw_bss_index			= wdev->bss_info_argument.ucBssIndex;
 #ifdef CONFIG_AP_SUPPORT
 #ifdef CONFIG_6G_SUPPORT
-	reg_info->rnr_6g_rule			= wlan_config_get_rnr_in_probe_rsp(wdev);
+	reg_info->disc_param.iob_by_cfg = wlan_config_get_unsolicit_tx_by_cfg(wdev);
+	reg_info->disc_param.iob_type = wlan_operate_get_unsolicit_tx_type(wdev);
+	reg_info->disc_param.iob_interval = wlan_operate_get_unsolicit_tx_tu(wdev);
+	reg_info->disc_param.iob_mode = wlan_operate_get_unsolicit_tx_mode(wdev);
+	reg_info->disc_param.rnr_6g_rule = wlan_config_get_rnr_in_probe_rsp(wdev);
 #endif /* CONFIG_6G_SUPPORT */
 	reg_info->single_rnr			= ad->CommonCfg.single_rnr;
 	reg_info->bcn_interval			= ad->CommonCfg.BeaconPeriod;
@@ -1421,9 +1333,6 @@ NDIS_STATUS bss_mngr_fill_bss_info(
 		reg_info->mld_grp			= pMbss->mld_grp_idx;
 		reg_info->tid_map			= pMbss->tid_mapping;
 		reg_info->dev_cfg_idx		= get_dev_config_idx(ad);
-		reg_info->mld_addr_by_cfg	= pMbss->mld_addr_by_cfg;
-		if (reg_info->mld_addr_by_cfg)
-			COPY_MAC_ADDR(reg_info->pf_mld_addr, pMbss->pf_mld_addr);
 #endif
 	}
 #endif
@@ -1436,15 +1345,18 @@ NDIS_STATUS bss_mngr_fill_bss_info(
 	reg_info->auth_mode			= GET_SEC_AKM(pSecConfig);
 	reg_info->PairwiseCipher	= GET_PAIRWISE_CIPHER(pSecConfig);
 	reg_info->GroupCipher		= GET_GROUP_CIPHER(pSecConfig);
-
-	/* device register time info */
-	NdisGetSystemUpTime(&sys_time);
-	reg_info->reg_time = jiffies_to_usecs(sys_time);
-	HW_GET_TSF(wdev, reg_info->reg_hw_tsf);
+	/* pmf & RsnCap */
+#ifdef DOT11W_PMF_SUPPORT
+	reg_info->MFPC			= pSecConfig->PmfCfg.MFPC;
+	reg_info->MFPR			= pSecConfig->PmfCfg.MFPR;
+#endif
+#ifdef DISABLE_HOSTAPD_BEACON
+	reg_info->RsnCap[0]		= pSecConfig->RsnCap[0];
+	reg_info->RsnCap[1]		= pSecConfig->RsnCap[1];
+#endif /* DISABLE_HOSTAPD_BEACON */
 
 	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
-		"phymode=%d, reg_time=%u, hw_tsf=%lu\n", reg_info->phy_mode, reg_info->reg_time,
-		(UINT64)reg_info->reg_hw_tsf[0] + ((UINT64)reg_info->reg_hw_tsf[1] << 32));
+		"phymode=%d, mld_grp=%d\n", reg_info->phy_mode, reg_info->mld_grp);
 
 	/* event handler (bmgr->drv) */
 	reg_info->event_ops			= &bmgr_event_ops;
@@ -1478,10 +1390,10 @@ NDIS_STATUS bss_mngr_dev_reg(
 
 	if (wdev) {
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 					"wdev(%d)\n", wdev->wdev_idx);
 			bss_mngr_fill_bss_info(wdev, &dev_reg_info);
-			ret = bmgr_ops.bmgr_bss_reg(wdev->if_dev, &dev_reg_info);
+			ret = bmgr_ops.bmgr_bss_reg(wdev, &dev_reg_info);
 		}
 	}
 
@@ -1496,12 +1408,12 @@ NDIS_STATUS bss_mngr_dev_dereg(
 
 	if (wdev) {
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 					"wdev(%d)\n", wdev->wdev_idx);
 #ifdef DOT11V_MBSSID_SUPPORT
 			mbss_11v_group_remove((struct _RTMP_ADAPTER *)wdev->sys_handle, wdev);
 #endif /* DOT11V_MBSSID_SUPPORT */
-			ret = bmgr_ops.bmgr_bss_dereg(wdev->if_dev);
+			ret = bmgr_ops.bmgr_bss_dereg(wdev);
 		}
 	}
 
@@ -1518,10 +1430,10 @@ NDIS_STATUS bss_mngr_dev_update(struct wifi_dev *wdev)
 	if (wdev) {
 		if (wdev->wdev_type == WDEV_TYPE_AP &&
 			WDEV_BSS_STATE(wdev) >= BSS_READY) {
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 					"wdev(%d)\n", wdev->wdev_idx);
 			bss_mngr_fill_bss_info(wdev, &dev_reg_info);
-			ret = bmgr_ops.bmgr_bss_update(wdev->if_dev, &dev_reg_info);
+			ret = bmgr_ops.bmgr_bss_update(wdev, &dev_reg_info);
 		}
 	}
 
@@ -1536,7 +1448,7 @@ NDIS_STATUS bss_mngr_ie_update(struct wifi_dev *wdev)
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
 
-			return bmgr_ops.bmgr_ie_update(wdev->if_dev);
+			return bmgr_ops.bmgr_ie_update(wdev);
 		}
 	}
 	return NDIS_STATUS_FAILURE;
@@ -1549,7 +1461,7 @@ void bss_mngr_sync_bcn_update(struct wifi_dev *wdev)
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_NOTICE,
 					"wdev(%d)\n", wdev->wdev_idx);
 
-			bmgr_ops.bmgr_sync_bcn_update(wdev->if_dev);
+			bmgr_ops.bmgr_sync_bcn_update(wdev);
 		}
 	}
 }
@@ -1578,7 +1490,7 @@ u16 bss_mngr_query_mbssid_ie(struct wifi_dev *wdev, struct mbss_query_info *mbss
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
 					"wdev(%d), is_probe(%d)\n",
 					wdev->wdev_idx, mbss_info->is_probe_rsp);
-			ret = bmgr_ops.bmgr_query_mbss_info(wdev->if_dev, mbss_info);
+			ret = bmgr_ops.bmgr_query_mbss_info(wdev, mbss_info);
 		}
 	}
 
@@ -1605,7 +1517,7 @@ u16 bss_mngr_query_rnr_ie(struct wifi_dev *wdev, u8 *f_buf)
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
 					"wdev(%d)\n", wdev->wdev_idx);
-			ret = bmgr_ops.bmgr_query_rnr_info(wdev->if_dev, f_buf, &f_len);
+			ret = bmgr_ops.bmgr_query_rnr_info(wdev, f_buf, &f_len);
 		}
 	}
 
@@ -1627,7 +1539,7 @@ bool bss_mngr_query_is_repted_ssid(struct wifi_dev *wdev, u32 short_ssid, u8 *ss
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
 					"wdev(%d)\n", wdev->wdev_idx);
-			return bmgr_ops.bmgr_query_is_repted_ssid(wdev->if_dev, short_ssid, ssid, ssid_len);
+			return bmgr_ops.bmgr_query_is_repted_ssid(wdev, short_ssid, ssid, ssid_len);
 		}
 	}
 
@@ -1635,15 +1547,29 @@ bool bss_mngr_query_is_repted_ssid(struct wifi_dev *wdev, u32 short_ssid, u8 *ss
 }
 
 #ifdef CONFIG_6G_SUPPORT
-NDIS_STATUS bss_mngr_update_oob_6g_disc(struct wifi_dev *wdev, u8 rnr_6g_rule)
+/**
+ * API that update the parameters of in-of-band/out-of-band discovery for HE-capable BSS.
+ *
+ * @wdev: HE-capable BSS
+ * @update_type: indicate iob (BSS_IOB_DISCOV_UPDATE) or oob (BSS_OOB_DISCOV_UPDATE)
+ */
+NDIS_STATUS bss_mngr_update_he_bss_discov(struct wifi_dev *wdev, u8 update_type)
 {
 	int ret = NDIS_STATUS_FAILURE;
+	struct bmgr_disc_param disc_param = {0};
 
 	if (wdev) {
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
-					"wdev(%d)\n", wdev->wdev_idx);
-			ret = bmgr_ops.bmgr_update_oob_6g_disc(wdev->if_dev, rnr_6g_rule);
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+					"wdev(%d), update %d\n", wdev->wdev_idx, update_type);
+
+			disc_param.iob_by_cfg = wlan_config_get_unsolicit_tx_by_cfg(wdev);
+			disc_param.iob_type = wlan_operate_get_unsolicit_tx_type(wdev);
+			disc_param.iob_interval = wlan_operate_get_unsolicit_tx_tu(wdev);
+			disc_param.iob_mode = wlan_operate_get_unsolicit_tx_mode(wdev);
+			disc_param.rnr_6g_rule = wlan_config_get_rnr_in_probe_rsp(wdev);
+
+			ret = bmgr_ops.bmgr_update_he_bss_discov(wdev, update_type, &disc_param);
 		}
 	}
 
@@ -1660,7 +1586,7 @@ struct wifi_dev *bss_mngr_query_wdev_by_band(u8 band)
 	bmgr_ops.bmgr_query_netdev_by_band(&query_info);
 
 	if (query_info.pNetDev)
-		return RtmpOsGetNetDevWdev(query_info.pNetDev);
+		return mt_os_net_dev_get_wdev(query_info.pNetDev);
 
 	return NULL;
 }
@@ -1743,9 +1669,17 @@ NDIS_STATUS bss_mngr_mld_group_create(
 	struct bmgr_mld_attr mld_attr = {0};
 
 	bss_mngr_fill_mld_attr(mld_param, &mld_attr);
-	ret = bmgr_ops.bmgr_mld_group_create(wdev->if_dev, mld_grp, mld_addr, &mld_attr, mld_type);
+	ret = bmgr_ops.bmgr_mld_group_create(wdev, mld_grp, mld_addr, &mld_attr, mld_type);
 
 	return ret;
+}
+
+NDIS_STATUS bss_mngr_mld_group_addr_set(
+	struct wifi_dev *wdev,
+	u8 mld_grp,
+	u8 *mld_addr)
+{
+	return bmgr_ops.bmgr_mld_group_addr_set(wdev, mld_grp, mld_addr);
 }
 
 /**
@@ -1759,7 +1693,7 @@ NDIS_STATUS bss_mngr_mld_group_destroy(
 {
 	int ret;
 
-	ret = bmgr_ops.bmgr_mld_group_destroy(wdev->if_dev, mld_grp);
+	ret = bmgr_ops.bmgr_mld_group_destroy(wdev, mld_grp);
 
 	return ret;
 }
@@ -1796,7 +1730,7 @@ NDIS_STATUS bss_mngr_mld_group_add_link(struct wifi_dev *wdev, u8 mld_grp)
 	if (mld_grp) {
 		if (wdev) {
 			if (wdev->wdev_type == WDEV_TYPE_AP)
-				ret = bmgr_ops.bmgr_mld_group_add_link(wdev->if_dev, mld_grp);
+				ret = bmgr_ops.bmgr_mld_group_add_link(wdev, mld_grp);
 		}
 	} else
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_ERROR,
@@ -1816,7 +1750,7 @@ NDIS_STATUS bss_mngr_mld_group_del_link(struct wifi_dev *wdev)
 
 	if (wdev) {
 		if (wdev->wdev_type == WDEV_TYPE_AP)
-			ret = bmgr_ops.bmgr_mld_group_del_link(wdev->if_dev);
+			ret = bmgr_ops.bmgr_mld_group_del_link(wdev);
 	}
 
 	return ret;
@@ -1830,7 +1764,7 @@ u16 bss_mngr_query_mld_info(struct wifi_dev *wdev, struct query_mld_info *mld_qu
 		if (wdev->wdev_type == WDEV_TYPE_AP)
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
 					"wdev(%d)\n", wdev->wdev_idx);
-		ret = bmgr_ops.bmgr_query_mld_info(wdev->if_dev, mld_query);
+		ret = bmgr_ops.bmgr_query_mld_info(wdev, mld_query);
 	} else {
 		/* queries that do not need dev */
 		switch (mld_query->query_type) {
@@ -1872,7 +1806,7 @@ u16 bss_mngr_query_tid_to_link_ie(struct wifi_dev *wdev, u8 *f_buf)
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
 					"wdev(%d)\n", wdev->wdev_idx);
-			ret = bmgr_ops.bmgr_query_tid_to_link_info(wdev->if_dev, f_buf, &f_len);
+			ret = bmgr_ops.bmgr_query_tid_to_link_info(wdev, f_buf, &f_len);
 		}
 	}
 
@@ -1888,26 +1822,18 @@ u16 bss_mngr_query_tid_to_link_ie(struct wifi_dev *wdev, u8 *f_buf)
 	return f_len;
 }
 
-u16 bss_mngr_query_multi_link_traffic_ie(struct wifi_dev *wdev, u8 *f_buf_hdr, u8 *f_buf)
+u16 bss_mngr_query_multi_link_traffic_ie(struct wifi_dev *wdev, u8 *f_buf)
 {
 	int ret = NDIS_STATUS_FAILURE;
 	u16 f_len;
 
 	if (wdev) {
-		if (wdev->wdev_type == WDEV_TYPE_AP) {
-			ret = bmgr_ops.bmgr_query_multi_link_traffic_ie(wdev->if_dev, f_buf, &f_len);
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
-				"wdev(%s),len=%d,ret=%d\n", wdev->if_dev->name, f_len, ret);
-		}
+		if (wdev->wdev_type == WDEV_TYPE_AP)
+			ret = bmgr_ops.bmgr_query_multi_link_traffic_ie(wdev, f_buf, &f_len);
 	}
 
 	if (ret != NDIS_STATUS_SUCCESS)
 		return 0;
-
-	wdev->bcn_buf.mlt_ie_offset = f_buf - f_buf_hdr;
-
-	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG,
-		"\tmlt len=%d, mlt_ie_offset=%d\n", f_len, wdev->bcn_buf.mlt_ie_offset);
 
 	hex_dump_with_cat_and_lvl("MLT_IE:", f_buf, f_len,
 		DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_DEBUG);
@@ -1988,7 +1914,7 @@ struct wifi_dev *bss_mngr_query_group_wdev_by_link(u8 group_id, u8 link_id)
 	bmgr_ops.bmgr_mld_query_netdev_by_link(&query_info);
 
 	if (query_info.pNetDev)
-		return RtmpOsGetNetDevWdev(query_info.pNetDev);
+		return mt_os_net_dev_get_wdev(query_info.pNetDev);
 	else
 		return NULL;
 }
@@ -2001,7 +1927,7 @@ bool bss_mngr_is_wdev_in_mlo_group(struct wifi_dev *wdev)
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
 
-		return bmgr_ops.bmgr_query_is_mld_wdev(wdev->if_dev);
+		return bmgr_ops.bmgr_query_is_mld_wdev(wdev);
 	}
 
 	return FALSE;
@@ -2015,7 +1941,7 @@ bool bss_mngr_is_in_mlo_csa(struct wifi_dev *wdev)
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
 
-		return bmgr_ops.bmgr_query_is_in_mlo_csa(wdev->if_dev);
+		return bmgr_ops.bmgr_query_is_in_mlo_csa(wdev);
 	}
 
 	return FALSE;
@@ -2031,7 +1957,7 @@ u16 bss_mngr_mld_bss_linkup(
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
 
-			ret = bmgr_ops.bmgr_mld_bss_linkup(wdev->if_dev);
+			ret = bmgr_ops.bmgr_mld_bss_linkup(wdev);
 		}
 	}
 
@@ -2048,7 +1974,7 @@ u16 bss_mngr_mld_bss_linkdown(
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
 
-			ret = bmgr_ops.bmgr_mld_bss_linkdown(wdev->if_dev);
+			ret = bmgr_ops.bmgr_mld_bss_linkdown(wdev);
 		}
 	}
 
@@ -2070,14 +1996,14 @@ u16 bss_mngr_mld_bmc_sn_qry(
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 				"wdev(%d)\n", wdev->wdev_idx);
 
-		ret = bmgr_ops.bmgr_mld_bmc_sn_qry(wdev->if_dev, mld, agent_bss, sn, if_dev_list);
+		ret = bmgr_ops.bmgr_mld_bmc_sn_qry(wdev, mld, agent_bss, sn, if_dev_list);
 		if (ret == NDIS_STATUS_SUCCESS) {
 			if (*agent_bss) {
 				for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
 					wdev_list[i] = NULL;
 					if (!if_dev_list[i])
 						continue;
-					wdev_list[i] =  RTMP_OS_NETDEV_GET_WDEV(if_dev_list[i]);
+					wdev_list[i] =  mt_os_net_dev_get_wdev(if_dev_list[i]);
 				}
 			}
 		}
@@ -2095,7 +2021,7 @@ u16 bss_mngr_mld_conn_req(struct wifi_dev *wdev, struct mld_conn_req *mld_conn)
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
 
-			ret = bmgr_ops.bmgr_mld_conn_req(wdev->if_dev, mld_conn);
+			ret = bmgr_ops.bmgr_mld_conn_req(wdev, mld_conn);
 		}
 	}
 
@@ -2111,7 +2037,7 @@ u16 bss_mngr_mld_conn_act(struct wifi_dev *wdev, u16 mld_sta_idx)
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
 
-			ret = bmgr_ops.bmgr_mld_conn_act(wdev->if_dev, mld_sta_idx);
+			ret = bmgr_ops.bmgr_mld_conn_act(wdev, mld_sta_idx);
 		}
 	}
 
@@ -2127,7 +2053,7 @@ u16 bss_mngr_mld_disconn_op(struct wifi_dev *wdev, u16 mld_sta_idx, u8 op)
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d), op(%d)\n", wdev->wdev_idx, op);
 
-			ret = bmgr_ops.bmgr_mld_disconn_op(wdev->if_dev, mld_sta_idx, op);
+			ret = bmgr_ops.bmgr_mld_disconn_op(wdev, mld_sta_idx, op);
 		}
 	}
 
@@ -2252,7 +2178,7 @@ void bss_mngr_mld_add_sta_profile(
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
 
-			bmgr_ops.bmgr_mld_add_sta_profile(wdev->if_dev,
+			bmgr_ops.bmgr_mld_add_sta_profile(wdev,
 				mld_sta_idx, link_id, frame_mld_type, buf, buf_len);
 		}
 	}
@@ -2270,7 +2196,7 @@ bool bss_mngr_mld_remove_sta_profile(
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
 
-			return bmgr_ops.bmgr_mld_remove_sta_profile(wdev->if_dev,
+			return bmgr_ops.bmgr_mld_remove_sta_profile(wdev,
 				frame_mld_type, elmt_id_arr, id_arr_len);
 		}
 	}
@@ -2285,7 +2211,7 @@ void bss_mngr_mld_sync_ml_probe_rsp(struct wifi_dev *wdev)
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
 
-			bmgr_ops.bmgr_mld_sync_ml_probe_rsp_per_sta_profile(wdev->if_dev);
+			bmgr_ops.bmgr_mld_sync_ml_probe_rsp_per_sta_profile(wdev);
 		}
 	}
 }
@@ -2301,7 +2227,7 @@ void bss_mngr_mld_ba_ori_setup(
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
-			bmgr_ops.bmgr_mld_ba_ori_setup(wdev->if_dev, mld_sta_idx, TID, TimeOut);
+			bmgr_ops.bmgr_mld_ba_ori_setup(wdev, mld_sta_idx, TID, TimeOut);
 		}
 	}
 }
@@ -2321,7 +2247,7 @@ u8 bss_mngr_mld_ba_resrc_ori_add(
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
-			ret = bmgr_ops.bmgr_mld_ba_resrc_ori_add(wdev->if_dev, mld_sta_idx, TID, ori_ba_wsize, amsdu_en, TimeOut);
+			ret = bmgr_ops.bmgr_mld_ba_resrc_ori_add(wdev, mld_sta_idx, TID, ori_ba_wsize, amsdu_en, TimeOut);
 		}
 	}
 
@@ -2343,7 +2269,7 @@ u8 bss_mngr_mld_ba_resrc_rec_add(
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
-			ret = bmgr_ops.bmgr_mld_ba_resrc_rec_add(wdev->if_dev, mld_sta_idx, TID, TimeOut, StartSeq, rec_ba_wsize);
+			ret = bmgr_ops.bmgr_mld_ba_resrc_rec_add(wdev, mld_sta_idx, TID, TimeOut, StartSeq, rec_ba_wsize);
 		}
 	}
 
@@ -2361,7 +2287,7 @@ void bss_mngr_mld_ba_resrc_ori_del(
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
-			bmgr_ops.bmgr_mld_ba_resrc_ori_del(wdev->if_dev, mld_sta_idx, TID, bPassive);
+			bmgr_ops.bmgr_mld_ba_resrc_ori_del(wdev, mld_sta_idx, TID, bPassive);
 		}
 	}
 }
@@ -2377,7 +2303,7 @@ void bss_mngr_mld_ba_resrc_rec_del(
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
-			bmgr_ops.bmgr_mld_ba_resrc_rec_del(wdev->if_dev, mld_sta_idx, TID, bPassive);
+			bmgr_ops.bmgr_mld_ba_resrc_rec_del(wdev, mld_sta_idx, TID, bPassive);
 		}
 	}
 }
@@ -2396,7 +2322,7 @@ void bss_mngr_mld_ba_add_to_asic(
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
-			bmgr_ops.bmgr_mld_ba_add_to_asic(wdev->if_dev, mld_sta_idx, TID, Seq, BAWinSize, type, amsdu_en);
+			bmgr_ops.bmgr_mld_ba_add_to_asic(wdev, mld_sta_idx, TID, Seq, BAWinSize, type, amsdu_en);
 		}
 	}
 }
@@ -2413,7 +2339,7 @@ void bss_mngr_mld_ba_del_from_asic(
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
-			bmgr_ops.bmgr_mld_ba_del_from_asic(wdev->if_dev, mld_sta_idx, TID, type, amsdu_en);
+			bmgr_ops.bmgr_mld_ba_del_from_asic(wdev, mld_sta_idx, TID, type, amsdu_en);
 		}
 	}
 }
@@ -2433,7 +2359,7 @@ void bss_mngr_mld_twt_action_frm_forward(
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 				"master link=%s\n", wdev->if_dev->name);
-			bmgr_ops.bmgr_mld_forward_action_to_link(wdev->if_dev, elem);
+			bmgr_ops.bmgr_mld_forward_action_to_link(wdev, elem);
 		}
 	}
 }
@@ -2454,19 +2380,20 @@ u8 bss_mngr_mld_twt_action_frm_breadown(
 	wdev = peer_entry->wdev;
 
 	if (peer_entry->mlo.mlo_en) {
-		mt_rcu_read_lock();
+		mt_os_lockless_enter(os_lockless_ctx_get());
 		mld_entry = get_mld_entry_by_mac(peer_entry->mlo.mld_addr);
 		if (mld_entry) {
 			mlo_entry_exist = TRUE;
 			mld_sta_idx = mld_entry->mld_sta_idx;
 		}
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 
 		if (mlo_entry_exist && wdev) {
 			if (wdev->wdev_type == WDEV_TYPE_AP) {
 				MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 					"IF=%s,wdev_idx=%d\n", wdev->if_dev->name, wdev->wdev_idx);
-				breakdown = bmgr_ops.bmgr_mld_breakdown_action_frame(wdev->if_dev, mld_sta_idx, elem);
+				breakdown = bmgr_ops.bmgr_mld_breakdown_action_frame(
+							wdev, mld_sta_idx, elem);
 			}
 		}
 	}
@@ -2487,7 +2414,7 @@ void bss_mngr_mld_twt_action_frm_agg(
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 				"IF=%s,wdev_idx=%d\n", wdev->if_dev->name, wdev->wdev_idx);
-			bmgr_ops.bmgr_mld_aggregate_action_frame(wdev->if_dev, itwt_setup_frame, priv);
+			bmgr_ops.bmgr_mld_aggregate_action_frame(wdev, itwt_setup_frame, priv);
 		}
 	}
 }
@@ -2506,7 +2433,7 @@ void bss_mngr_mld_twt_wait_ack_inform(
 				"IF=%s,wdev_idx=%d,mld_sta_idx=%d,action_linkid=%d,all_linkid_bitmap=0x%x,wait_ack_sts=%d\n",
 				wdev->if_dev->name, wdev->wdev_idx, mld_sta_idx,
 				action_linkid, all_linkid_bitmap, wait_ack_sts);
-			bmgr_ops.bmgr_mld_twt_wait_ack_inform(wdev->if_dev,
+			bmgr_ops.bmgr_mld_twt_wait_ack_inform(wdev,
 				mld_sta_idx, action_linkid, all_linkid_bitmap, wait_ack_sts);
 		}
 	}
@@ -2520,7 +2447,7 @@ u8 bss_mngr_mld_mwds_enable(struct wifi_dev *wdev, u8 enable)
 			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 				"IF=%s,wdev_idx=%d\n",
 				wdev->if_dev->name, wdev->wdev_idx);
-			return bmgr_ops.bmgr_mld_mwds_cap_sync(wdev->if_dev, enable);
+			return bmgr_ops.bmgr_mld_mwds_cap_sync(wdev, enable);
 		}
 	}
 
@@ -2533,9 +2460,9 @@ void bss_mngr_mld_critical_update_trigger(struct wifi_dev *wdev, u8 upd_scope, u
 {
 	if (wdev) {
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
-			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
+			MTWF_DBG(NULL, DBG_CAT_AP, CATAP_BCN, DBG_LVL_INFO,
 				"(caller:%pS), wdev_idx:%d , bcn_reason=%x\n", OS_TRACE, wdev->wdev_idx, bcn_reason);
-			bmgr_ops.bmgr_mld_critical_update_trigger(wdev->if_dev, upd_scope, bcn_reason);
+			bmgr_ops.bmgr_mld_critical_update_trigger(wdev, upd_scope, bcn_reason);
 		}
 	}
 }
@@ -2548,7 +2475,7 @@ BOOLEAN bss_mngr_mld_critical_update_op_lock(struct wifi_dev *wdev, u8 lock_flag
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BPCC, DBG_LVL_INFO,
 				"wdev_idx:%d lock_flag:%d,(caller:%pS\n", wdev->wdev_idx, lock_flag, OS_TRACE);
-			status = bmgr_ops.bmgr_mld_critical_update_op_lock(wdev->if_dev, lock_flag);
+			status = bmgr_ops.bmgr_mld_critical_update_op_lock(wdev, lock_flag);
 		}
 	}
 	return status;
@@ -2561,7 +2488,7 @@ void bss_mngr_mld_eml_op_update(struct wifi_dev *wdev, struct mld_eml_op *eml_op
 		if (wdev->wdev_type == WDEV_TYPE_AP) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_BMGR, DBG_LVL_INFO,
 					"wdev(%d)\n", wdev->wdev_idx);
-			bmgr_ops.bmgr_mld_eml_op_update(wdev->if_dev, eml_op);
+			bmgr_ops.bmgr_mld_eml_op_update(wdev, eml_op);
 		}
 	}
 }

@@ -250,7 +250,7 @@ VOID ApCliPeerCsaAction(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BCN_IE_LIST *i
 
 VOID APCli_Init(
 	IN RTMP_ADAPTER *pAd,
-	IN RTMP_OS_NETDEV_OP_HOOK * pNetDevOps);
+	IN struct mt_os_net_dev_op_hook *pNetDevOps);
 
 BOOLEAN ApCli_Open(RTMP_ADAPTER *pAd, PNET_DEV dev_p);
 BOOLEAN ApCli_Close(RTMP_ADAPTER *pAd, PNET_DEV dev_p);
@@ -268,6 +268,7 @@ extern INT Set_ApCli_Bssid_Proc(
 	IN  PRTMP_ADAPTER pAd,
 	IN	RTMP_STRING * arg);
 
+#ifndef RT_CFG80211_SUPPORT
 BOOLEAN ApCliAutoConnectExec(
 	IN  PRTMP_ADAPTER   pAd,
 	IN struct wifi_dev *wdev);
@@ -275,6 +276,7 @@ BOOLEAN ApCliAutoConnectExec(
 VOID ApCliSwitchCandidateAP(
 	IN PRTMP_ADAPTER pAd,
 	IN struct wifi_dev *wdev);
+#endif
 
 #ifdef APCLI_AUTO_BW_TMP /* should be removed after apcli auto-bw is applied */
 BOOLEAN ApCliAutoConnectBWAdjust(

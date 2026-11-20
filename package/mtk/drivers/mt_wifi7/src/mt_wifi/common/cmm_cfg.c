@@ -3,7 +3,7 @@
  *
  * This software/firmware and related documentation ("MediaTek Software") are
  * protected under relevant copyright laws.
- * The information contained herein is confidential and proprietary to
+ * The information contained herein is confidential and proprietary to-
  * MediaTek Inc. and/or its licensors.
  * Except as otherwise provided in the applicable licensing terms with
  * MediaTek Inc. and/or its licensors, any reproduction, modification, use or
@@ -38,7 +38,11 @@
 #define MSG_LEN 2048
 static BOOLEAN RT_isLegalCmdBeforeInfUp(RTMP_STRING *SetCmd);
 RTMP_STRING *wdev_type2str(int type);
-BOOLEAN g_fgCommand;
+/*0:not dump log;
+  1:dump log & for DATA_TXPWR_CTRL
+  2: DATA_TXPWR_CTRL Only.
+*/
+UINT8 g_fgCommand;
 #ifdef DATA_TXPWR_CTRL
 UINT8 g_u1MinPwrlimit[MAX_BAND_NUM];
 UINT8 g_u1MinPwrlimitperRate[MAX_BAND_NUM][DATA_TXPOWER_MAX_BW_NUM][DATA_TXPOWER_MAX_MCS_NUM];
@@ -104,12 +108,12 @@ char *get_phymode_str(int Mode)
 	if (Mode >= MODE_CCK && Mode <= MODE_EHT_MU)
 		return phy_mode_str[Mode];
 	else
-		return "N/A";
+		return "NA";
 }
 
 char *get_gi_str(int mode, int gi)
 {
-	if (mode < MODE_HTMIX)
+	if (mode < MODE_HTMIX || mode == MODE_UNKNOWN)
 		return "NA";
 
 	switch(gi) {
@@ -225,7 +229,7 @@ VOID CfgSetFreqList(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	for (i = 0; (i < pChCtrl->FreqListNum) && (pChCtrl->FreqListNum <= MAX_NUM_OF_CHANNELS); i++) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 			"Freq = %d, channel = %d\n", pChCtrl->FreqList[i],
-			FreqToChannel(pChCtrl->FreqList[i]));
+			frequency_to_channel(pChCtrl->FreqList[i]));
 	}
 }
 
@@ -458,12 +462,6 @@ static USHORT CFG_WMODE_MAP[] = {
 
 static RTMP_STRING *BAND_STR[] = {"Invalid", "2.4G", "5G", "2.4G/5G"};
 static RTMP_STRING *WMODE_STR[] = {"", "A", "B", "G", "gN", "aN", "AC", "ax_24g", "ax_5g", "ax_6g", "be_24g", "be_5g", "be_6g"};
-char iee80211_str[PHY_MODE_MAX][IFNAMSIZ] = {"IEEE 802.11bg", "IEEE 802.11b", "IEEE 802.11a", "IEEE 802.11abg",
-"IEEE 802.11g", "IEEE 802.11abgn", "IEEE 802.11n",  "IEEE 802.11gn","IEEE 802.11an","IEEE 802.11bgn",
-"IEEE 802.11agn", "IEEE 802.11n", "IEEE 802.11nabg", "IEEE 802.11nag", "IEEE 802.11acan", "IEEE 802.11acan",
-"IEEE 802.11ax", "IEEE 802.11ax", "IEEE 802.11ax", "IEEE 802.11ax", "IEEE 802.11ax", "IEEE 802.11ax",
-"IEEE 802.11be", "IEEE 802.11be", "IEEE 802.11be", "IEEE 802.11be", "IEEE 802.11be", "IEEE 802.11be"};
-
 
 UCHAR *wmode_2_str(USHORT wmode)
 {
@@ -1014,124 +1012,8 @@ INT	RT_CfgSetWscPinCode(
 }
 #endif /* WSC_INCLUDED */
 
-/*
-========================================================================
-Routine Description:
-	Handler for CMD_RTPRIV_IOCTL_STA_SIOCGIWNAME.
-
-Arguments:
-	pAd				- WLAN control block pointer
-	*pData			- the communication data pointer
-	Data			- the communication data
-
-Return Value:
-	NDIS_STATUS_SUCCESS or NDIS_STATUS_FAILURE
-
-Note:
-========================================================================
-*/
-INT RtmpIoctl_rt_ioctl_giwname(
-	IN	RTMP_ADAPTER			*pAd,
-	IN	VOID *pData,
-	IN	ULONG					Data)
-{
-	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
-	UCHAR CurOpMode = OPMODE_AP;
-	int ret;
-	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
-
-	if (CurOpMode == OPMODE_AP) {
-		if (wdev && wmode_2_cfgmode(wdev->PhyMode) < PHY_MODE_MAX) {
-			RT_802_11_PHY_MODE cfg_mode = wmode_2_cfgmode(wdev->PhyMode);
-
-			ret = snprintf(pData, Data, "%s", iee80211_str[cfg_mode]);
-			if (os_snprintf_error(Data, ret)) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_INTF, DBG_LVL_ERROR,
-					": snprintf error!\n");
-				return NDIS_STATUS_FAILURE;
-			}
-		} else {
-			strlcpy(pData, "RTWIFI SoftAP", strlen("RTWIFI SoftAP") + 1);
-		}
-	}
-	return NDIS_STATUS_SUCCESS;
-}
-
 VOID rtmp_chip_prepare(RTMP_ADAPTER *pAd)
 {
-}
-
-extern struct wifi_dev_ops ap_wdev_ops;
-extern struct wifi_dev_ops sta_wdev_ops;
-
-static VOID rtmp_netdev_set(RTMP_ADAPTER *pAd, PNET_DEV net_dev)
-{
-	struct wifi_dev *wdev = NULL;
-	INT32 ret = 0;
-	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
-
-	/* set main net_dev */
-	pAd->net_dev = net_dev;
-#ifdef CONFIG_AP_SUPPORT
-
-	if (pAd->OpMode == OPMODE_AP) {
-		BSS_STRUCT *pMbss;
-
-		pMbss = &pAd->ApCfg.MBSSID[MAIN_MBSSID];
-		ASSERT(pMbss);
-		wdev = &pAd->ApCfg.MBSSID[MAIN_MBSSID].wdev;
-		RTMP_OS_NETDEV_SET_WDEV(net_dev, wdev);
-		ret = wdev_init(pAd, wdev, WDEV_TYPE_AP, net_dev, MAIN_MBSSID, (VOID *)pMbss, (VOID *)pAd);
-
-		if (!ret) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_INTF, DBG_LVL_ERROR,
-				"Assign wdev idx for %s failed, free net device!\n",
-				RTMP_OS_NETDEV_GET_DEVNAME(pAd->net_dev));
-			RtmpOSNetDevFree(pAd->net_dev);
-			return;
-		}
-
-		ret = wdev_ops_register(wdev, WDEV_TYPE_AP, &ap_wdev_ops,
-					cap->qos.wmm_detect_method);
-
-		if (!ret) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_INTF, DBG_LVL_ERROR,
-				 "register wdev_ops %s failed, free net device!\n",
-				 RTMP_OS_NETDEV_GET_DEVNAME(pAd->net_dev));
-			RtmpOSNetDevFree(pAd->net_dev);
-			return;
-		}
-	}
-
-#endif /* CONFIG_AP_SUPPORT */
-#ifdef CONFIG_STA_SUPPORT
-
-	if (pAd->OpMode == OPMODE_STA) {
-		wdev = &pAd->StaCfg[MAIN_MSTA_ID].wdev;
-		RTMP_OS_NETDEV_SET_WDEV(net_dev, wdev);
-		ret = wdev_init(pAd, wdev, WDEV_TYPE_STA, net_dev, MAIN_MSTA_ID, (VOID *)&pAd->StaCfg[MAIN_MSTA_ID], (VOID *)pAd);
-
-		if (!ret) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_INTF, DBG_LVL_ERROR,
-				"Assign wdev idx for %s failed, free net device!\n",
-				RTMP_OS_NETDEV_GET_DEVNAME(pAd->net_dev));
-			RtmpOSNetDevFree(pAd->net_dev);
-			return;
-		}
-
-		ret = wdev_ops_register(wdev, WDEV_TYPE_STA, &sta_wdev_ops,
-					cap->qos.wmm_detect_method);
-
-		if (!ret) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_INTF, DBG_LVL_ERROR,
-				 "register wdev_ops %s failed, free net device!\n",
-				 RTMP_OS_NETDEV_GET_DEVNAME(pAd->net_dev));
-			RtmpOSNetDevFree(pAd->net_dev);
-			return;
-		}
-	}
-
-#endif /* CONFIG_STA_SUPPORT */
 }
 
 INT RTMP_COM_IoctlHandle(
@@ -1146,7 +1028,6 @@ INT RTMP_COM_IoctlHandle(
 	POS_COOKIE pObj = (POS_COOKIE)pAd->OS_Cookie;
 	INT Status = NDIS_STATUS_SUCCESS, i;
 	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
-	CHANNEL_CTRL *pChCtrl;
 #ifdef CONFIG_STA_SUPPORT
 	PSTA_ADMIN_CONFIG pStaCfg = NULL;
 
@@ -1174,11 +1055,26 @@ INT RTMP_COM_IoctlHandle(
 	break;
 #endif /* APCLI_CFG80211_SUPPORT */
 
-	case CMD_RTPRIV_IOCTL_NETDEV_SET: {
-		rtmp_netdev_set(pAd, pData);
-		break;
-	}
+#ifdef DYNAMIC_VLAN_SUPPORT
+	case CMD_RTPRIV_IOCTL_BIND_VLAN: {
+		MAC_TABLE_ENTRY *pEntry = (MAC_TABLE_ENTRY *)pData;
 
+		pEntry->vlan_id = (UINT32)Data;
+#ifdef WHNAT_SUPPORT
+		if (PD_GET_WHNAT_ENABLE(pAd->physical_dev)) {
+			STA_TR_ENTRY *tr_entry;
+			struct _STA_REC_CTRL_T *strec;
+
+			tr_entry = tr_entry_get(pAd, pEntry->wcid);
+			strec = &tr_entry->StaRec;
+			strec->EnableFeature = 0;
+			strec->EnableFeature |= STA_REC_TX_PROC_FEATURE;
+			AsicStaRecUpdate(pAd, strec);
+		}
+#endif
+	}
+	break;
+#endif
 	case CMD_RTPRIV_IOCTL_OPMODE_GET:
 		/* get Operation Mode */
 		*(UINT32 *)pData = pAd->OpMode;
@@ -1190,10 +1086,6 @@ INT RTMP_COM_IoctlHandle(
 		RT_CMD_WAIT_QUEUE_LIST *pList = (RT_CMD_WAIT_QUEUE_LIST *)pData;
 
 		pList->pMlmeTask = &pAd->mlmeTask;
-#ifdef RTMP_TIMER_TASK_SUPPORT
-		if (IS_ASIC_CAP(pAd, fASIC_CAP_MGMT_TIMER_TASK))
-			pList->pTimerTask = &pAd->timerTask;
-#endif /* RTMP_TIMER_TASK_SUPPORT */
 		pList->pCmdQTask = &pAd->cmdQTask;
 #ifdef WSC_INCLUDED
 		pList->pWscTask = &pAd->wscTask;
@@ -1371,28 +1263,6 @@ INT RTMP_COM_IoctlHandle(
 			*(ULONG *)pData = wdev->channel;
 
 		break;
-#ifdef SNIFFER_SUPPORT
-
-	case CMD_RTPRIV_IOCTL_SNIFF_INIT:
-		Monitor_Init(pAd, pData);
-		break;
-
-	case CMD_RTPRIV_IOCTL_SNIFF_OPEN:
-		if (Monitor_Open(pAd, pData) != TRUE)
-			return NDIS_STATUS_FAILURE;
-
-		break;
-
-	case CMD_RTPRIV_IOCTL_SNIFF_CLOSE:
-		if (Monitor_Close(pAd, pData) != TRUE)
-			return NDIS_STATUS_FAILURE;
-
-		break;
-
-	case CMD_RTPRIV_IOCTL_SNIFF_REMOVE:
-		Monitor_Remove(pAd);
-		break;
-#endif /*SNIFFER_SUPPORT*/
 
 #ifdef ACTION_MONITOR_SUPPORT
 		case CMD_RTPRIV_IOCTL_ACTION_MON_INIT:
@@ -1410,54 +1280,7 @@ INT RTMP_COM_IoctlHandle(
 		Action_Monitor_Remove(pAd);
 		break;
 #endif
-	case CMD_RTPRIV_IOCTL_BEACON_UPDATE:
-		/* update all beacon contents */
-#ifdef CONFIG_AP_SUPPORT
-		/* TODO: Carter, the oid seems been obsoleted. */
-		UpdateBeaconHandler(
-			pAd,
-			get_default_wdev(pAd),
-			BCN_REASON(BCN_UPDATE_ALL_AP_RENEW));
-#endif /* CONFIG_AP_SUPPORT */
-		break;
 
-	case CMD_RTPRIV_IOCTL_RXPATH_GET:
-		/* get the number of rx path */
-		*(ULONG *)pData = pAd->Antenna.field.RxPath;
-		break;
-
-	case CMD_RTPRIV_IOCTL_CHAN_LIST_NUM_GET:
-		pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
-		*(ULONG *)pData = pChCtrl->ChListNum;
-		break;
-
-	case CMD_RTPRIV_IOCTL_CHAN_LIST_GET: {
-		UINT32 i;
-		UCHAR *pChannel = (UCHAR *)pData;
-		pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
-
-		for (i = 1; i <= pChCtrl->ChListNum; i++) {
-			*pChannel = pChCtrl->ChList[i - 1].Channel;
-			pChannel++;
-		}
-	}
-	break;
-
-	case CMD_RTPRIV_IOCTL_FREQ_LIST_GET: {
-		UINT32 i;
-		UINT32 *pFreq = (UINT32 *)pData;
-		UINT32 m;
-
-		pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
-
-		for (i = 1; i <= pChCtrl->ChListNum; i++) {
-			m = 2412000;
-			MAP_CHANNEL_ID_TO_KHZ(pChCtrl->ChList[i - 1].Channel, m);
-			(*pFreq) = m;
-			pFreq++;
-		}
-	}
-	break;
 #ifdef EXT_BUILD_CHANNEL_LIST
 
 	case CMD_RTPRIV_SET_PRECONFIG_VALUE:
@@ -1543,18 +1366,6 @@ INT RTMP_COM_IoctlHandle(
 		rtmp_chip_prepare(pAd);
 	}
 	break;
-#ifdef RT_CFG80211_SUPPORT
-
-	case CMD_RTPRIV_IOCTL_CFG80211_CFG_START:
-		if (wdev)
-			RT_CFG80211_REINIT(pAd, wdev);
-
-#ifndef DISABLE_HOSTAPD_BEACON
-		RT_CFG80211_CRDA_REG_RULE_APPLY(pAd);
-#endif
-
-		break;
-#endif /* RT_CFG80211_SUPPORT */
 
 	case CMD_RTPRIV_IOCTL_VIRTUAL_INF_UP:
 		/* interface up */
@@ -1614,147 +1425,6 @@ INT RTMP_COM_IoctlHandle(
 		/* get current interface type */
 		*(ULONG *)pData = pAd->infType;
 		break;
-
-	case CMD_RTPRIV_IOCTL_INF_STATS_GET:
-		/* get statistics */
-	{
-		RT_CMD_STATS *pStats = (RT_CMD_STATS *)pData;
-
-		pStats->pStats = pAd->stats;
-
-		if (pAd->OpMode == OPMODE_STA) {
-			pStats->rx_packets = pAd->WlanCounters.ReceivedFragmentCount.QuadPart;
-			pStats->tx_packets = pAd->WlanCounters.TransmittedFragmentCount.QuadPart;
-			pStats->rx_bytes = pAd->RalinkCounters.ReceivedByteCount;
-			pStats->tx_bytes = pAd->RalinkCounters.TransmittedByteCount;
-			pStats->rx_errors = pAd->Counters8023.RxErrors;
-			pStats->tx_errors = pAd->Counters8023.TxErrors;
-			pStats->multicast = pAd->WlanCounters.MulticastReceivedFrameCount.QuadPart;   /* multicast packets received*/
-			pStats->collisions = 0;  /* Collision packets*/
-			pStats->rx_over_errors = pAd->Counters8023.RxNoBuffer;				   /* receiver ring buff overflow*/
-			pStats->rx_crc_errors = 0;/*pAd->WlanCounters.FCSErrorCount;	  recved pkt with crc error*/
-			pStats->rx_frame_errors = 0; /* recv'd frame alignment error*/
-			pStats->rx_fifo_errors = pAd->Counters8023.RxNoBuffer;				   /* recv'r fifo overrun*/
-		}
-
-#ifdef CONFIG_AP_SUPPORT
-		else if (pAd->OpMode == OPMODE_AP) {
-			INT index;
-			BOOLEAN found_it = FALSE;
-			INT stat_db_source;
-
-			for (index = 0; index < MAX_MBSSID_NUM(pAd); index++) {
-				if (pAd->ApCfg.MBSSID[index].wdev.if_dev == (PNET_DEV)(pStats->pNetDev)) {
-					found_it = TRUE;
-					stat_db_source = 0;
-					break;
-				}
-#ifdef CONFIG_VLAN_GTK_SUPPORT
-				else if (CFG80211_MatchVlandev(&pAd->ApCfg.MBSSID[index].wdev, (PNET_DEV)pStats->pNetDev)) {
-					found_it = TRUE;
-					stat_db_source = 0;
-					break;
-				}
-#endif
-			}
-#ifdef CONFIG_STA_SUPPORT
-			if (found_it == FALSE) {
-				index = 0;
-				if (pAd->StaCfg[index].wdev.if_dev == (PNET_DEV)(pStats->pNetDev)) {
-					found_it = TRUE;
-					stat_db_source = 1;
-				}
-			}
-#endif /* CONFIG_STA_SUPPORT */
-#ifdef APCLI_SUPPORT
-
-			if (found_it == FALSE) {
-				for (index = 0; index < pAd->ApCfg.ApCliNum; index++) {
-					if (pAd->StaCfg[index].wdev.if_dev == (PNET_DEV)(pStats->pNetDev)) {
-						found_it = TRUE;
-						stat_db_source = 1;
-						break;
-					}
-				}
-			}
-
-#endif
-
-			if (found_it == FALSE) {
-				/* reset counters */
-				pStats->rx_packets = 0;
-				pStats->tx_packets = 0;
-				pStats->rx_bytes = 0;
-				pStats->tx_bytes = 0;
-				pStats->rx_errors = 0;
-				pStats->tx_errors = 0;
-				pStats->multicast = 0;   /* multicast packets received*/
-				pStats->collisions = 0;  /* Collision packets*/
-				pStats->rx_drop_count = 0;/* recevier drop packets*/
-				pStats->tx_drop_count = 0;/* transmit drop packets*/
-				pStats->rx_over_errors = 0; /* receiver ring buff overflow*/
-				pStats->rx_crc_errors = 0; /* recved pkt with crc error*/
-				pStats->rx_frame_errors = 0; /* recv'd frame alignment error*/
-				pStats->rx_fifo_errors = 0; /* recv'r fifo overrun*/
-				MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_INTF, DBG_LVL_ERROR,
-					"CMD_RTPRIV_IOCTL_INF_STATS_GET: can not find mbss I/F\n");
-				return NDIS_STATUS_FAILURE;
-			}
-			if (stat_db_source == 0) {
-				pStats->rx_packets = pAd->ApCfg.MBSSID[index].RxCount;
-				pStats->tx_packets = pAd->ApCfg.MBSSID[index].TxCount;
-				pStats->rx_bytes = pAd->ApCfg.MBSSID[index].ReceivedByteCount;
-				pStats->tx_bytes = pAd->ApCfg.MBSSID[index].TransmittedByteCount;
-				pStats->rx_errors = pAd->ApCfg.MBSSID[index].RxErrorCount;
-				pStats->tx_errors = pAd->ApCfg.MBSSID[index].TxErrorCount;
-				pStats->rx_drop_count = pAd->ApCfg.MBSSID[index].RxDropCount;
-				pStats->tx_drop_count = pAd->ApCfg.MBSSID[index].TxDropCount;
-				pStats->multicast = pAd->ApCfg.MBSSID[index].mcPktsRx; /* multicast packets received */
-				pStats->collisions = 0;  /* Collision packets*/
-				pStats->rx_over_errors = 0;				   /* receiver ring buff overflow*/
-				pStats->rx_crc_errors = 0;/* recved pkt with crc error*/
-				pStats->rx_frame_errors = 0;          /* recv'd frame alignment error*/
-				pStats->rx_fifo_errors = 0;                   /* recv'r fifo overrun*/
-			} else if (stat_db_source == 1) {
-#ifdef CONFIG_STA_SUPPORT
-				pStats->rx_packets = pAd->StaCfg[index].StaStatistic.RxCount;
-				pStats->tx_packets = pAd->StaCfg[index].StaStatistic.TxCount;
-				pStats->rx_bytes = pAd->StaCfg[index].StaStatistic.ReceivedByteCount;
-				pStats->tx_bytes = pAd->StaCfg[index].StaStatistic.TransmittedByteCount;
-				pStats->rx_errors = pAd->StaCfg[index].StaStatistic.RxErrorCount;
-				pStats->tx_errors = pAd->StaCfg[index].StaStatistic.TxErrorCount;
-				pStats->rx_drop_count = pAd->StaCfg[index].StaStatistic.RxDropCount;
-				pStats->tx_drop_count = pAd->StaCfg[index].StaStatistic.TxDropCount;
-				pStats->multicast = pAd->StaCfg[index].StaStatistic.mcPktsRx; /* multicast packets received */
-				pStats->collisions = 0; /* Collision packets*/
-				pStats->rx_over_errors = 0; /* receiver ring buff overflow*/
-				pStats->rx_crc_errors = 0;/* recved pkt with crc error*/
-				pStats->rx_frame_errors = 0; /* recv'd frame alignment error*/
-				pStats->rx_fifo_errors = 0;
-#endif /* CONFIG_STA_SUPPORT */
-#ifdef APCLI_SUPPORT
-				pStats->rx_packets = pAd->StaCfg[index].StaStatistic.RxCount;
-				pStats->tx_packets = pAd->StaCfg[index].StaStatistic.TxCount;
-				pStats->rx_bytes = pAd->StaCfg[index].StaStatistic.ReceivedByteCount;
-				pStats->tx_bytes = pAd->StaCfg[index].StaStatistic.TransmittedByteCount;
-				pStats->rx_errors = pAd->StaCfg[index].StaStatistic.RxErrorCount;
-				pStats->tx_errors = pAd->StaCfg[index].StaStatistic.TxErrorCount;
-				pStats->rx_drop_count = pAd->StaCfg[index].StaStatistic.RxDropCount;
-				pStats->tx_drop_count = pAd->StaCfg[index].StaStatistic.TxDropCount;
-				pStats->multicast = pAd->StaCfg[index].StaStatistic.mcPktsRx; /* multicast packets received */
-				pStats->collisions = 0; /* Collision packets*/
-				pStats->rx_over_errors = 0; /* receiver ring buff overflow*/
-				pStats->rx_crc_errors = 0;/* recved pkt with crc error*/
-				pStats->rx_frame_errors = 0; /* recv'd frame alignment error*/
-				pStats->rx_fifo_errors = 0; /* recv'r fifo overrun*/
-#endif
-			}
-
-		}
-
-#endif
-	}
-	break;
 
 	case CMD_RTPRIV_IOCTL_INF_IW_STATUS_GET:
 
@@ -1889,96 +1559,7 @@ INT RTMP_COM_IoctlHandle(
 	case CMD_RTPRIV_IOCTL_WDS_REMOVE:
 		WDS_Remove(pAd);
 		break;
-
-	case CMD_RTPRIV_IOCTL_WDS_STATS_GET:
-		if (Data == INT_WDS) {
-			if (WDS_StatsGet(pAd, pData) != TRUE)
-				return NDIS_STATUS_FAILURE;
-		} else
-			return NDIS_STATUS_FAILURE;
-
-		break;
 #endif /* WDS_SUPPORT */
-
-#ifdef CONFIG_ATE
-	/* Note: temp for wlan_service/original coexistence */
-#ifdef CONFIG_WLAN_SERVICE
-	case (CMD_RTPRIV_IOCTL_COMMON)CMD_RTPRIV_IOCTL_ATE: {
-		struct hqa_frame *hqa_frame;
-		struct hqa_frame_ctrl local_hqa;
-
-		os_alloc_mem_suspend(pAd, (UCHAR **)&hqa_frame, sizeof(*hqa_frame));
-
-		if (!hqa_frame) {
-			Status = -ENOMEM;
-			break;
-		}
-
-		NdisZeroMemory(hqa_frame, sizeof(*hqa_frame));
-		Status = copy_from_user((PUCHAR)hqa_frame, wrq->u.data.pointer, wrq->u.data.length);
-
-		if (Status)	{
-			Status = -EFAULT;
-			goto IOCTL_TEST_ERROR;
-		}
-
-		/* 0 means eth type hqa frame*/
-		local_hqa.type = 0;
-		local_hqa.hqa_frame_eth = hqa_frame;
-		Status = mt_agent_hqa_cmd_handler(&pAd->serv, (struct hqa_frame_ctrl *)&local_hqa);
-
-		/* Update cmd_frame length */
-		if (OS_NTOHS((hqa_frame)->length) > SERV_IOCTLBUFF) {
-			Status = -EFAULT;
-			goto IOCTL_TEST_ERROR;
-		}
-		wrq->u.data.length = sizeof((hqa_frame)->magic_no) + sizeof((hqa_frame)->type)
-					+ sizeof((hqa_frame)->id) + sizeof((hqa_frame)->length)
-					+ sizeof((hqa_frame)->sequence) + OS_NTOHS((hqa_frame)->length);
-		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_DEBUG,
-			"wrq->u.data.length=%d, usr_addr=%p, hqa_addr=%p\n",
-			wrq->u.data.length, wrq->u.data.pointer, hqa_frame);
-
-		/* Feedback as soon as we can to avoid QA timeout */
-		if (copy_to_user(wrq->u.data.pointer, (UCHAR *)hqa_frame, wrq->u.data.length)) {
-			MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
-				"copy_to_user() fail\n");
-			Status = -EFAULT;
-			goto IOCTL_TEST_ERROR;
-		}
-
-		/* TODO: Check sanity */
-IOCTL_TEST_ERROR:
-		os_free_mem(hqa_frame);
-	}
-	break;
-#else
-	case (CMD_RTPRIV_IOCTL_COMMON)CMD_RTPRIV_IOCTL_ATE: {
-		struct _HQA_CMD_FRAME *HqaCmdFrame;
-
-		os_alloc_mem_suspend(pAd, (UCHAR **)&HqaCmdFrame, sizeof(*HqaCmdFrame));
-
-		if (!HqaCmdFrame) {
-			Status = -ENOMEM;
-			break;
-		}
-
-		NdisZeroMemory(HqaCmdFrame, sizeof(*HqaCmdFrame));
-		Status = copy_from_user((PUCHAR)HqaCmdFrame, wrq->u.data.pointer, wrq->u.data.length);
-
-		if (Status)	{
-			Status = -EFAULT;
-			goto IOCTL_ATE_ERROR;
-		}
-
-		Status = HQA_CMDHandler(pAd, wrq, HqaCmdFrame);
-		/* TODO: Check sanity */
-IOCTL_ATE_ERROR:
-		os_free_mem(HqaCmdFrame);
-	}
-	break;
-#endif /* CONFIG_WLAN_SERVICE */
-#endif /* CONFIG_ATE */
 
 #ifdef CONFIG_WLAN_SERVICE
 	case CMD_RTPRIV_IOCTL_TESTENGINE: {
@@ -2016,6 +1597,7 @@ IOCTL_ATE_ERROR:
 		union _HTTRANSMIT_SETTING HtPhyMode;
 #ifdef DOT11_HE_AX
 		HE_TRANSMIT_SETTING HePhyMode;
+		UCHAR gi = 0;
 #endif
 		UINT8 BW;
 		UINT8 Antenna = 0;
@@ -2026,6 +1608,7 @@ IOCTL_ATE_ERROR:
 		MAC_TABLE_ENTRY	*pEntry = NULL;
 #endif /* APCLI_SUPPORT */
 		INT ifIndex = pObj->ioctl_if;
+		struct mcs_nss_caps *mcs_nss = MCS_NSS_CAP(pAd);
 
 #ifdef APCLI_SUPPORT
 		if (pRate->priv_flags == INT_APCLI) {
@@ -2139,10 +1722,11 @@ IOCTL_ATE_ERROR:
 			Antenna = wlan_config_get_eht_tx_nss(wdev);
 			BW =  wlan_operate_get_eht_bw(wdev);
 			MCS = 13;
+			gi = wlan_config_get_he_gi(wdev);
 
-			RtmpDrvMaxRateGet(pAd, MODE_EHT, FIXED_GI_08_US,
+			RtmpDrvMaxRateGet(pAd, MODE_EHT, gi,
 				  BW, MCS,
-				  Antenna,
+				  min(Antenna, mcs_nss->max_nss),
 				  &pRate->BitRate);
 			break;
 		}
@@ -2195,9 +1779,6 @@ IOCTL_ATE_ERROR:
 	break;
 #endif /* CONFIG_AP_SUPPORT */
 
-	case CMD_RTPRIV_IOCTL_SIOCGIWNAME:
-		RtmpIoctl_rt_ioctl_giwname(pAd, pData, Data);
-		break;
 #ifdef CONFIG_CSO_SUPPORT
 
 	case CMD_RTPRIV_IOCTL_ADAPTER_CSO_SUPPORT_TEST:
@@ -2992,11 +2573,6 @@ INT setTmrEnableProc(
 		return FALSE;
 	}
 
-	if (!IS_HIF_TYPE(pAd, HIF_MT)) {
-		MTWF_PRINT("chipcap is not HIF_MT\n");
-		return FALSE;
-	}
-
 	TmrCtrl(pAd, (UCHAR)enable, cap->TmrHwVer);
 	return TRUE;
 }
@@ -3669,6 +3245,28 @@ INT set_host_dump_offset(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 }
 
+INT set_txfree_ctrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+	UINT32 TxfreeCtrl = 0;
+
+	MTWF_PRINT(":%s: arg = %s\n", __func__, arg);
+
+	if (arg == NULL) {
+		MTWF_PRINT(" Invalid parameters\n");
+		return FALSE;
+	}
+
+	TxfreeCtrl = os_str_toul(arg, 0, 10);
+
+	pAd->physical_dev->txfree_ctrl = TxfreeCtrl;
+	MTWF_PRINT("Txfree Ctrl = %u\n", TxfreeCtrl);
+
+	if (TxfreeCtrl == 0)
+		MTWF_PRINT("Txfree Disable to log parser\n");
+
+	return TRUE;
+}
+
 #endif /* FW_LOG_DUMP */
 INT set_isr_cmd(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
@@ -3788,6 +3386,10 @@ INT set_rts_cfg(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #define SER_USER_CMD_L4_RRO_LEAK_RECOVER		(309)
 
 
+#ifdef MTK_FE_RESET_RECOVER
+#define SER_FE_CASE3_FORCE_L1_FAIL		(990)
+#endif
+
 INT set_time_sync_trigger(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 #ifdef LINUX
@@ -3795,7 +3397,7 @@ INT set_time_sync_trigger(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT32 second = 0;
 	UINT32 usecond = 0;
 #if (KERNEL_VERSION(5, 0, 0) <= LINUX_VERSION_CODE)
-	struct timespec64 time = { .tv_sec = 0, .tv_nsec = 0 };
+	mt_os_time64_t time = { .tv_sec = 0, .tv_nsec = 0 };
 #else
 	struct timeval time;
 #endif
@@ -3813,7 +3415,7 @@ INT set_time_sync_trigger(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("Format: iwpriv ra0 set time_sync=[second]-[usecond]\n");
 
 #if (KERNEL_VERSION(5, 0, 0) <= LINUX_VERSION_CODE)
-		ktime_get_real_ts64(&time);
+		mt_os_get_time64(&time);
 		second = (unsigned int)time.tv_sec;
 		usecond = (unsigned int)time.tv_nsec/1000;
 #else
@@ -3846,6 +3448,9 @@ INT set_ser(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
 #endif /* WIFI_UNIFIED_COMMAND */
 	UINT8 band_idx;
+
+#ifdef MTK_FE_RESET_RECOVER
+#endif
 
 	if (arg == NULL)
 		goto ser_usage;
@@ -4013,6 +3618,9 @@ INT set_ser(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif /* WIFI_UNIFIED_COMMAND */
 			CmdExtSER(pAd, SER_ACTION_RECOVER, SER_SET_L4_RRO_LEAK_RECOVER, band_idx);
 		break;
+
+#ifdef MTK_FE_RESET_RECOVER
+#endif
 
 	default:
 		goto ser_usage;
@@ -4919,7 +4527,7 @@ INT UNI_Set_SCSEnable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return NDIS_STATUS_FAILURE;
 
 	wdev = &pAd->ApCfg.MBSSID[apidx].wdev;
-	BandIdx = HcGetBandByWdev(wdev);
+	BandIdx = hc_get_hw_band_idx(pAd);
 
 	/* prepare command message */
 	memset(&pParamCtrl, 0, sizeof(UNI_CMD_SCS_PARAM_T));
@@ -5122,678 +4730,6 @@ INT UNI_GetScsGloAddr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif /* WIFI_UNIFIED_COMMAND */
 #endif /* SMART_CARRIER_SENSE_SUPPORT */
 
-#ifdef SWACI_MECHANISM
-INT32 Set_LNATestMode_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
-{
-	INT32 Ret = TRUE;
-	INT8 recv = 0;
-	UINT32 u4TestMode = 0;
-
-#ifndef WIFI_UNIFIED_COMMAND
-	UINT32 u4SubCmd = SWLNA_TESTMODE;
-
-	struct cmd_msg *msg = NULL;
-	struct _CMD_ATTRIBUTE attr = {0};
-
-	if (!IS_MT7915(pAd)) {
-		Ret = FALSE;
-		goto error;
-	}
-#endif
-
-	if (arg) {
-		recv = sscanf(arg, "%u", &(u4TestMode));
-
-		if (recv != 1) {
-			MTWF_PRINT("Format Error! Please enter in the following format\n"
-					"TestModeEnable\n");
-			return TRUE;
-		}
-		MTWF_PRINT("TestModeEnble = %d\n", u4TestMode);
-	} else
-		return FALSE;
-
-#ifdef WIFI_UNIFIED_COMMAND
-	Ret = UniCmdSetSwlnaTestMode(pAd, u4TestMode);
-#else
-	/* Allocate memory for msg */
-	msg = AndesAllocCmdMsg(pAd, sizeof(u4SubCmd) + sizeof(u4TestMode));
-
-	if (!msg) {
-		Ret = FALSE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, EXT_CID);
-	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_RLM_SWLNA_ACI_CTRL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
-	AndesInitCmdMsg(msg, attr);
-
-#ifdef CFG_BIG_ENDIAN
-		u4TestMode = cpu2le32(u4TestMode);
-#endif
-	AndesAppendCmdMsg(msg, (char *)&u4SubCmd, sizeof(u4SubCmd));
-	AndesAppendCmdMsg(msg, (char *)&u4TestMode, sizeof(u4TestMode));
-	AndesSendCmdMsg(pAd, msg);
-
-error:
-	MTWF_PRINT("%s:(Ret = %d_\n", __func__, Ret);
-
-#endif
-	return Ret;
-}
-
-INT32 Set_LNATimer_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
-{
-	INT32 Ret = TRUE;
-	INT8 recv = 0;
-	UINT32 u4DbdcIdx, u4Enable;
-
-#ifndef WIFI_UNIFIED_COMMAND
-	UINT32 u4SubCmd = SWLNA_TIMER_START;
-	struct cmd_msg *msg = NULL;
-	EXT_CMD_LNA_TIMER_ENABLE rLnaTimer = {0};
-	struct _CMD_ATTRIBUTE attr = {0};
-
-	if (!IS_MT7915(pAd)) {
-		Ret = FALSE;
-		goto error;
-	}
-#endif
-
-	if (arg) {
-		recv = sscanf(arg, "%u-%u",
-							&(u4DbdcIdx), &(u4Enable));
-
-		if (recv != 2) {
-			MTWF_PRINT("Format Error! Please enter in the following format\n"
-					"DbdcIdx-Enable\n");
-			return TRUE;
-		}
-		MTWF_PRINT("DbdcIdx = %u\nEnable = %u\n",
-					u4DbdcIdx, u4Enable);
-	MTWF_PRINT("%s:", __func__);
-	}
-
-	else
-		return FALSE;
-
-#ifdef WIFI_UNIFIED_COMMAND
-	Ret = UniCmdSwlnaTimerCtrl(pAd, (UINT8)u4DbdcIdx, (UINT8)u4Enable);
-#else
-	rLnaTimer.u1DbdcIdx = (UINT8)u4DbdcIdx;
-	rLnaTimer.fgEnable = (BOOLEAN)u4Enable;
-
-	/* Allocate memory for msg */
-	msg = AndesAllocCmdMsg(pAd, sizeof(u4SubCmd) + sizeof(rLnaTimer));
-
-	if (!msg) {
-		Ret = FALSE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, EXT_CID);
-	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_RLM_SWLNA_ACI_CTRL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
-	AndesInitCmdMsg(msg, attr);
-
-#ifdef CFG_BIG_ENDIAN
-		rLnaTimer = cpu2le32(rLnaTimer);
-#endif
-	AndesAppendCmdMsg(msg, (char *)&u4SubCmd, sizeof(u4SubCmd));
-	AndesAppendCmdMsg(msg, (char *)&rLnaTimer, sizeof(rLnaTimer));
-	AndesSendCmdMsg(pAd, msg);
-
-error:
-	MTWF_PRINT("%s:(Ret = %d_\n", __func__, Ret);
-
-#endif
-	return Ret;
-}
-
-INT32 Set_LNAEnable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
-{
-	INT32 Ret = TRUE;
-	INT8 recv = 0;
-	UINT32 u4Enable;
-
-#ifndef WIFI_UNIFIED_COMMAND
-	UINT32 u4SubCmd = SWLNA_ENABLE;
-	struct cmd_msg *msg = NULL;
-	UINT8 u1LnaEnable = 0;
-	struct _CMD_ATTRIBUTE attr = {0};
-
-	if (!IS_MT7915(pAd)) {
-		Ret = FALSE;
-		goto error;
-	}
-#endif
-
-	if (arg) {
-		recv = sscanf(arg, "%u", &(u4Enable));
-
-		if (recv != 1) {
-			MTWF_PRINT("Format Error! Please enter in the following format\n"
-					"Enable\n");
-			return TRUE;
-		}
-		MTWF_PRINT("SWLNA Enable = %u\n",
-					u4Enable);
-	MTWF_PRINT("%s:", __func__);
-	}
-
-	else
-		return FALSE;
-
-#ifdef WIFI_UNIFIED_COMMAND
-	Ret = UniCmdSwlnaEnable(pAd, (UINT8)u4Enable);
-#else
-
-	u1LnaEnable = (UINT8)u4Enable;
-
-	/* Allocate memory for msg */
-	msg = AndesAllocCmdMsg(pAd, sizeof(u4SubCmd) + sizeof(u1LnaEnable));
-
-	if (!msg) {
-		Ret = FALSE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, EXT_CID);
-	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_RLM_SWLNA_ACI_CTRL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
-	AndesInitCmdMsg(msg, attr);
-
-	AndesAppendCmdMsg(msg, (char *)&u4SubCmd, sizeof(u4SubCmd));
-	AndesAppendCmdMsg(msg, (char *)&u1LnaEnable, sizeof(u1LnaEnable));
-	AndesSendCmdMsg(pAd, msg);
-
-error:
-	MTWF_PRINT("%s:(Ret = %d_\n", __func__, Ret);
-
-#endif
-	return Ret;
-}
-
-INT32 Set_LNAThreshConfig_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
-{
-	INT32 Ret = TRUE;
-	INT8 recv = 0;
-	UINT32 u4Threshold = 0;
-
-#ifndef WIFI_UNIFIED_COMMAND
-	UINT32 u4SubCmd = SWLNA_THRESH_CONFIG;
-	struct cmd_msg *msg = NULL;
-	struct _CMD_ATTRIBUTE attr = {0};
-
-	if (!IS_MT7915(pAd)) {
-		Ret = FALSE;
-		goto error;
-	}
-#endif
-
-	if (arg) {
-		recv = sscanf(arg, "%u", &(u4Threshold));
-
-		if (recv != 1) {
-			MTWF_PRINT("Format Error! Please enter in the following format\n"
-					"Threshold\n");
-			return TRUE;
-		}
-		MTWF_PRINT("Threshold = %u\n",
-					u4Threshold);
-	}
-
-	else
-		return FALSE;
-
-#ifdef WIFI_UNIFIED_COMMAND
-	Ret = UniCmdSetSwlnaThresh(pAd, u4Threshold);
-#else
-
-	/* Allocate memory for msg */
-	msg = AndesAllocCmdMsg(pAd, sizeof(u4SubCmd) + sizeof(u4Threshold));
-
-	if (!msg) {
-		Ret = FALSE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, EXT_CID);
-	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_RLM_SWLNA_ACI_CTRL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
-	AndesInitCmdMsg(msg, attr);
-
-	AndesAppendCmdMsg(msg, (char *)&u4SubCmd, sizeof(u4SubCmd));
-	AndesAppendCmdMsg(msg, (char *)&u4Threshold, sizeof(u4Threshold));
-	AndesSendCmdMsg(pAd, msg);
-
-error:
-	MTWF_PRINT("%s:Ret = %d\n", __func__, Ret);
-
-#endif
-	return Ret;
-}
-
-
-INT32 Set_LNACondition_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
-{
-	INT32 Ret = TRUE;
-	INT8 recv = 0;
-	UINT32 u4Swcr0 = 0, u4Swcr1 = 0, u4Swcr2 = 0;
-	INT32 i4Swcr4 = 0;
-
-#ifndef WIFI_UNIFIED_COMMAND
-	UINT32 u4SubCmd = SWLNA_CONDITION_PARAM;
-	struct cmd_msg *msg = NULL;
-	EXT_CMD_SWCR_PARAMS rSwCrParam = {0};
-	struct _CMD_ATTRIBUTE attr = {0};
-
-	if (!IS_MT7915(pAd)) {
-		Ret = FALSE;
-		goto error;
-	}
-#endif
-
-	if (arg) {
-		recv = sscanf(arg, "%u-%u-%u-%d",
-							&(u4Swcr0), &(u4Swcr1), &(u4Swcr2), &(i4Swcr4));
-
-		if (recv != 4) {
-			MTWF_PRINT("Format Error! Please enter in the following format\n"
-					"Swcr0-Swcr1-Swcr2-Swcr4\n");
-			return TRUE;
-		}
-		MTWF_PRINT("iSwcr0 = %u\niSwcr1 = %u\niSwcr2 = %u\ni4Swcr4 = %d\n",
-					 u4Swcr0, u4Swcr1, u4Swcr2, i4Swcr4);
-	}
-
-	else
-		return FALSE;
-
-#ifdef WIFI_UNIFIED_COMMAND
-	Ret = UniCmdSetSwlnaCondition(pAd, (UINT8)u4Swcr0, (UINT8)u4Swcr1, (UINT8)u4Swcr2, (INT8)i4Swcr4);
-#else
-	rSwCrParam.u1SWCR0 = (UINT8)u4Swcr0;
-	rSwCrParam.u1SWCR1 = (UINT8)u4Swcr1;
-	rSwCrParam.u1SWCR2 = (UINT8)u4Swcr2;
-	rSwCrParam.i1SWCR4 = (INT8)i4Swcr4;
-
-	/* Allocate memory for msg */
-	msg = AndesAllocCmdMsg(pAd, sizeof(u4SubCmd) + sizeof(rSwCrParam));
-
-	if (!msg) {
-		Ret = FALSE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, EXT_CID);
-	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_RLM_SWLNA_ACI_CTRL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
-	AndesInitCmdMsg(msg, attr);
-
-#ifdef CFG_BIG_ENDIAN
-		rSwCrParam = cpu2le32(rSwCrParam);
-#endif
-	AndesAppendCmdMsg(msg, (char *)&u4SubCmd, sizeof(u4SubCmd));
-	AndesAppendCmdMsg(msg, (char *)&rSwCrParam, sizeof(rSwCrParam));
-	AndesSendCmdMsg(pAd, msg);
-
-error:
-	MTWF_PRINT("%s:(Ret = %d_\n", __func__, Ret);
-
-#endif
-	return Ret;
-}
-
-INT32 Set_LNADenseParam_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
-{
-	INT32 Ret = TRUE;
-	INT32 recv = 0, i1MaxRcpi = 0, i1MinSubRssi = 0;
-	UINT32 u1ReadCount = 0, u1MinDenseCount = 0, u1MaxDenseCount = 0, u1DenseCRValue = 0;
-
-#ifndef WIFI_UNIFIED_COMMAND
-	UINT32 u4SubCmd = SWLNA_DENSE_PARAMS;
-	struct cmd_msg *msg = NULL;
-	EXT_CMD_DENSE_LNA_PARAM rSwCrParam = {0};
-	struct _CMD_ATTRIBUTE attr = {0};
-
-	if (!IS_MT7915(pAd)) {
-		Ret = FALSE;
-		goto error;
-	}
-#endif
-
-	if (arg) {
-		recv = sscanf(arg, "%d-%d-%u-%u-%u-%u",
-							&(i1MaxRcpi), &(i1MinSubRssi), &(u1ReadCount), &(u1MinDenseCount), (&u1MaxDenseCount), (&u1DenseCRValue));
-
-		if (recv != 6) {
-			MTWF_PRINT("Format Error! Please enter in the following format\n"
-					"i1MaxRcpi-i1MinSubRssi-u1ReadCount-u1MinDenseCount-u1MaxDenseCount-u1DenseCRValue\n");
-			return TRUE;
-		}
-		MTWF_PRINT("i1MaxRcpi = %d\ni1MinSubRssi = %d\nu1ReadCount = %u\n",
-			i1MaxRcpi, i1MinSubRssi, u1ReadCount);
-		MTWF_PRINT("u1MinDenseCount = %u\nu1MaxDenseCount = %u\nu1DenseCRValue = 0x%X\n",
-			u1MinDenseCount, u1MaxDenseCount, u1DenseCRValue);
-		MTWF_PRINT("%s:", __func__);
-	}
-
-	else
-		return FALSE;
-
-#ifdef WIFI_UNIFIED_COMMAND
-	Ret = UniCmdSetSwlnaDenseParam(pAd, (INT8)i1MaxRcpi, (INT8)i1MinSubRssi, (UINT8)u1ReadCount,
-				(UINT8)u1MinDenseCount, (UINT8)u1MaxDenseCount, (UINT8)u1DenseCRValue);
-#else
-	rSwCrParam.i1MaxRcpi = (INT8)i1MaxRcpi;
-	rSwCrParam.i1MinSubRssi = (INT8)i1MinSubRssi;
-	rSwCrParam.u1ReadCount = (UINT8)u1ReadCount;
-	rSwCrParam.u1MinDenseCount = (UINT8)u1MinDenseCount;
-	rSwCrParam.u1MaxDenseCount = (UINT8)u1MaxDenseCount;
-	rSwCrParam.u1DenseCRValue = (UINT8)u1DenseCRValue;
-
-	/* Allocate memory for msg */
-	msg = AndesAllocCmdMsg(pAd, sizeof(u4SubCmd) + sizeof(rSwCrParam));
-
-	if (!msg) {
-		Ret = FALSE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, EXT_CID);
-	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_RLM_SWLNA_ACI_CTRL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
-	AndesInitCmdMsg(msg, attr);
-
-#ifdef CFG_BIG_ENDIAN
-		rSwCrParam = cpu2le32(rSwCrParam);
-#endif
-	AndesAppendCmdMsg(msg, (char *)&u4SubCmd, sizeof(u4SubCmd));
-	AndesAppendCmdMsg(msg, (char *)&rSwCrParam, sizeof(rSwCrParam));
-	AndesSendCmdMsg(pAd, msg);
-
-error:
-	MTWF_PRINT("%s:(Ret = %d_\n", __func__, Ret);
-
-#endif
-	return Ret;
-}
-
-INT32 Set_LNATable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
-{
-	INT32 Ret = TRUE;
-	INT8 recv = 0;
-	UINT32  u4PhyBw = 0;
-	INT32   i4LnaIdx4 = 0, i4LnaIdx3 = 0;
-	INT32   i4LnaIdx2 = 0, i4LnaIdx1 = 0, i4LnaIdx0 = 0;
-
-#ifndef WIFI_UNIFIED_COMMAND
-	UINT32 u4SubCmd = SWLNA_LNA_TABLE_PARAM;
-	struct cmd_msg *msg = NULL;
-	EXT_CMD_LNA_TABLE_PARAMS rLnaTableParam = {0};
-	struct _CMD_ATTRIBUTE attr = {0};
-
-	if (!IS_MT7915(pAd)) {
-		Ret = FALSE;
-		goto error;
-	}
-#endif
-
-	if (arg) {
-		recv = sscanf(arg, "%u-%d-%d-%d-%d-%d",
-							&(u4PhyBw), &(i4LnaIdx4), &(i4LnaIdx3),
-							&(i4LnaIdx2), &(i4LnaIdx1), &(i4LnaIdx0));
-
-		if (recv != 6) {
-			MTWF_PRINT("Format Error! Please enter in the following format\n"
-					"PhyBw-LnaIdx4Rssi-LnaIdx3Rssi-"
-					"LnaIdx2Rssi-LnaIdx1Rssi-LnaIdx0Rssi\n");
-			return TRUE;
-		}
-		MTWF_PRINT("PhyBw = %u\nLnaIdx4Rssi = %d\nLnaIdx3Rssi = %d\n"
-					"LnaIdx2Rssi = %d\nLnaIdx1Rssi = %d\nLnaIdx0Rssi = %d\n",
-					 u4PhyBw, i4LnaIdx4, i4LnaIdx3,
-					i4LnaIdx2, i4LnaIdx1, i4LnaIdx0);
-	} else
-		return FALSE;
-
-#ifdef WIFI_UNIFIED_COMMAND
-	Ret = UniCmdSetSwlnaTable(pAd, (UINT8)u4PhyBw, (INT8)i4LnaIdx0, (INT8)i4LnaIdx1,
-				(INT8)i4LnaIdx2, (INT8)i4LnaIdx3, (INT8)i4LnaIdx4);
-#else
-	rLnaTableParam.u1PhyBw = (UINT8)u4PhyBw;
-	rLnaTableParam.i1LnaParam[4] = (INT8)i4LnaIdx4;
-	rLnaTableParam.i1LnaParam[3] = (INT8)i4LnaIdx3;
-	rLnaTableParam.i1LnaParam[2] = (INT8)i4LnaIdx2;
-	rLnaTableParam.i1LnaParam[1] = (INT8)i4LnaIdx1;
-	rLnaTableParam.i1LnaParam[0] = (INT8)i4LnaIdx0;
-
-	/* Allocate memory for msg */
-	msg = AndesAllocCmdMsg(pAd, sizeof(u4SubCmd) + sizeof(rLnaTableParam));
-
-	if (!msg) {
-		Ret = FALSE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, EXT_CID);
-	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_RLM_SWLNA_ACI_CTRL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
-	AndesInitCmdMsg(msg, attr);
-
-#ifdef CFG_BIG_ENDIAN
-	rLnaTableParam = cpu2le32(rLnaTableParam);
-#endif
-	AndesAppendCmdMsg(msg, (char *)&u4SubCmd, sizeof(u4SubCmd));
-	AndesAppendCmdMsg(msg, (char *)&rLnaTableParam, sizeof(rLnaTableParam));
-	AndesSendCmdMsg(pAd, msg);
-
-error:
-	MTWF_PRINT("%s:(Ret = %d_\n", __func__, Ret);
-
-#endif
-	return Ret;
-}
-
-INT32 SetRcpiTestMode(IN PVOID SystemSpecific1,
-	IN PVOID FunctionContext,
-	IN PVOID SystemSpecific2,
-	IN PVOID SystemSpecific3)
-{
-	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)FunctionContext;
-	INT32 ret = TRUE;
-	RX_STATISTIC_RXV *rx_stat;
-	UINT8 u1BandIdx = 0, u1AntIdx = 0, u1MaxAntenna = 4, u1MaxBand = 2;
-	EXT_CMD_SET_RCPI_TEST rRcpiTest;
-	struct _RTMP_ADAPTER *mac_ad = NULL;
-#ifndef WIFI_UNIFIED_COMMAND
-	UINT32 u4SubCmd = SWLNA_RCPI_TESTMODE;
-	struct cmd_msg *msg = NULL;
-	struct _CMD_ATTRIBUTE attr = {0};
-
-	msg = AndesAllocCmdMsg(pAd, sizeof(u4SubCmd) + sizeof(EXT_CMD_SET_RCPI_TEST));
-
-	if (!msg) {
-		ret = NDIS_STATUS_RESOURCES;
-		goto error;
-	}
-#endif
-
-	memset(&rRcpiTest, 0x00, sizeof(struct _EXT_CMD_SET_RCPI_TEST));
-
-	for (u1BandIdx = 0; u1BandIdx < u1MaxBand; u1BandIdx++) {
-		mac_ad = physical_device_get_mac_adapter_by_band(pAd->physical_dev, u1BandIdx);
-		if (!mac_ad)
-			continue;
-		rx_stat = &mac_ad->rx_stat_rxv;
-
-		for (u1AntIdx = 0; u1AntIdx < u1MaxAntenna; u1AntIdx++)
-			rRcpiTest.au2Rcpi[u1BandIdx][u1AntIdx] = rx_stat->RCPI[u1AntIdx];
-	}
-
-#ifdef WIFI_UNIFIED_COMMAND
-	ret = UniCmdSetTestModeRcpi(pAd, (UINT8 *)&rRcpiTest);
-#else
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, EXT_CID);
-	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_RLM_SWLNA_ACI_CTRL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
-	AndesInitCmdMsg(msg, attr);
-
-#ifdef CFG_BIG_ENDIAN
-		rRcpiTest = cpu2le32(rRcpiTest);
-#endif
-	AndesAppendCmdMsg(msg, (char *)&u4SubCmd, sizeof(u4SubCmd));
-	AndesAppendCmdMsg(msg, (char *)&rRcpiTest, sizeof(rRcpiTest));
-	AndesSendCmdMsg(pAd, msg);
-
-error:
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_DEBUG,
-			 ":(ret = %d)\n", ret);
-#endif
-	return ret;
-}
-
-INT32 Set_LNAGain_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
-{
-	INT32 Ret = TRUE;
-	INT8 recv = 0;
-	INT32   i4AdcSetPointAci = 0, i4MaxRfGain = 0;
-	INT32   i4AdcSetPointAAciBw20 = 0, i4AdcSetPointAAciBw40 = 0, i4AdcSetPointAAciBw80 = 0;
-	INT32   i4AdcSetPointWanted = 0, i4FarGainBoundLong = 0;
-	INT32   i4RfdgcSetPointAci = 0, i4MaxTotalGain = 0;
-	INT32   i4RfdgcSetPointWanted = 0, i4FarGainBoundShort = 0;
-	EXT_CMD_LNA_GAIN_ADJUST_PARAMS rGainAdjustParam = {0};
-
-#ifndef WIFI_UNIFIED_COMMAND
-	UINT32 u4SubCmd = SWLNA_GAIN_ADJUST_PARAM;
-	struct cmd_msg *msg = NULL;
-	struct _CMD_ATTRIBUTE attr = {0};
-
-	if (!IS_MT7915(pAd)) {
-		Ret = FALSE;
-		goto error;
-	}
-#endif
-
-	if (arg) {
-		recv = sscanf(arg, "%d-%d-%d-%d-%d-%d-%d-%d-%d-%d-%d",
-							&(i4AdcSetPointAci), &(i4AdcSetPointAAciBw20), &(i4AdcSetPointAAciBw40),
-							&(i4AdcSetPointAAciBw80), &(i4AdcSetPointWanted), &(i4MaxRfGain),
-							&(i4RfdgcSetPointAci), &(i4RfdgcSetPointWanted), &(i4MaxTotalGain),
-							&(i4FarGainBoundLong), &(i4FarGainBoundShort));
-
-		if (recv != 11) {
-			MTWF_PRINT("Format Error! Please enter in the following format\n"
-				"AdcSetPointAci-AdcSetPointAAciBw20-AdcSetPointAAciBw40-AdcSetPointAAciBw80-AdcSetPointWanted-MaxRfGain-"
-				"RfdgcSetPointAci-RfdgcSetPointWanted-MaxTotalGain-FarGainBoundLong-FarGainBoundShort\n");
-
-			return TRUE;
-		}
-		MTWF_PRINT(
-			"AdcSetPointAci = %d\nAdcSetPointAAciBw20 = %d\nAdcSetPointAAciBw40 = %d\n"
-			"AdcSetPointAAciBw80 = %d\nAdcSetPointWanted = %d\nMaxRfGain = %d\n"
-			"RfdgcSetPointAci = %d\nRfdgcSetPointWanted = %d\nMaxTotalGain = %d\n"
-			"FarGainBoundLong = %d\nFarGainBoundShort=%d\n",
-			i4AdcSetPointAci, i4AdcSetPointAAciBw20, i4AdcSetPointAAciBw40,
-			i4AdcSetPointAAciBw80, i4AdcSetPointWanted, i4MaxRfGain,
-			i4RfdgcSetPointAci, i4RfdgcSetPointWanted, i4MaxTotalGain,
-			i4FarGainBoundLong, i4FarGainBoundShort);
-	MTWF_PRINT("%s:", __func__);
-	}
-
-	else
-		return FALSE;
-
-	rGainAdjustParam.i1AdcSetPointAci = (INT8)i4AdcSetPointAci;
-	rGainAdjustParam.i1AdcSetPointAAciBw20 = (INT8)i4AdcSetPointAAciBw20;
-	rGainAdjustParam.i1AdcSetPointAAciBw40 = (INT8)i4AdcSetPointAAciBw40;
-	rGainAdjustParam.i1AdcSetPointAAciBw80 = (INT8)i4AdcSetPointAAciBw80;
-	rGainAdjustParam.i1AdcSetPointWanted = (INT8)i4AdcSetPointWanted;
-	rGainAdjustParam.i1MaxRfGain = (INT8)i4MaxRfGain;
-	rGainAdjustParam.i1RfdgcSetPointAci = (INT8)i4RfdgcSetPointAci;
-	rGainAdjustParam.i1RfdgcSetPointWanted = (INT8)i4RfdgcSetPointWanted;
-	rGainAdjustParam.i1MaxTotalGain = (INT8)i4MaxTotalGain;
-	rGainAdjustParam.i1FarGainBoundLong = (INT8)i4FarGainBoundLong;
-	rGainAdjustParam.i1FarGainBoundShort = (INT8)i4FarGainBoundShort;
-
-#ifdef WIFI_UNIFIED_COMMAND
-	Ret = UniCmdSetSwaciGain(pAd, (UINT8 *)&rGainAdjustParam);
-#else
-	/* Allocate memory for msg */
-	msg = AndesAllocCmdMsg(pAd, sizeof(u4SubCmd) + sizeof(rGainAdjustParam));
-
-	if (!msg) {
-		Ret = FALSE;
-		goto error;
-	}
-
-	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
-	SET_CMD_ATTR_TYPE(attr, EXT_CID);
-	SET_CMD_ATTR_EXT_TYPE(attr, EXT_CMD_ID_RLM_SWLNA_ACI_CTRL);
-	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_CMD_SET_AND_RETRY);
-	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 0);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, 0);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, NULL);
-	SET_CMD_ATTR_RSP_HANDLER(attr, NULL);
-	AndesInitCmdMsg(msg, attr);
-
-#ifdef CFG_BIG_ENDIAN
-	rGainAdjustParam = cpu2le32(rGainAdjustParam);
-#endif
-	AndesAppendCmdMsg(msg, (char *)&u4SubCmd, sizeof(u4SubCmd));
-	AndesAppendCmdMsg(msg, (char *)&rGainAdjustParam, sizeof(rGainAdjustParam));
-	AndesSendCmdMsg(pAd, msg);
-
-error:
-	MTWF_PRINT("%s:(Ret = %d_\n", __func__, Ret);
-
-#endif
-	return Ret;
-}
-#endif
 INT32 EnableNF(RTMP_ADAPTER *pAd, UINT8 isEnable, UINT8 u1TimeOut, UINT8 u1Count, UINT8 u1EventCount)
 {
 	INT32 Ret = TRUE;
@@ -6109,9 +5045,6 @@ INT SetSKUCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	INT	 status = TRUE;
 	UINT8   ucBandIdx = 0;
 	struct  wifi_dev *wdev;
-#ifdef CONFIG_ATE
-	struct _ATE_CTRL  *ATECtrl = &(pAd->ATECtrl);
-#endif /* CONFIG_ATE */
 
 #ifdef CONFIG_AP_SUPPORT
 	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
@@ -6177,17 +5110,101 @@ INT SetSKUCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	pAd->CommonCfg.SKUenable = tx_pwr_sku_en;
 #endif /* SINGLE_SKU_V2 */
 
-#ifdef CONFIG_ATE
-	/* Update SKU Status in ATECTRL Structure */
-	ATECtrl->tx_pwr_sku_en = tx_pwr_sku_en;
-#endif /* CONFIG_ATE */
+#ifdef CONFIG_WLAN_SERVICE
+	/* Update SKU enable in test_config Structure */
+	TESTMODE_SET_PARAM(pAd, 0, tx_pwr_sku_en, tx_pwr_sku_en);
+#endif /* CONFIG_WLAN_SERVICE */
 
 #ifdef SINGLE_SKU_V2
-	return TxPowerSKUCtrl(pAd, tx_pwr_sku_en, ucBandIdx);
+	return TxPowerSKUCtrl(pAd, SINGLE_SKU_ON_OFF(pAd), ucBandIdx);
 #else
 	return TRUE;
 #endif /* SINGLE_SKU_V2 */
 }
+
+INT SetPsuSKUCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+	UINT8   i;
+	CHAR	*value = 0;
+	BOOLEAN psu_sku_en = FALSE;
+	INT	 status = TRUE;
+	UINT8   ucBandIdx = 0;
+	struct  wifi_dev *wdev;
+	long val = 0;
+
+#ifdef CONFIG_AP_SUPPORT
+	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
+		POS_COOKIE  pObj = (POS_COOKIE) pAd->OS_Cookie;
+		UCHAR	   apidx = pObj->ioctl_if;
+
+		/* obtain Band index */
+		if (apidx >= pAd->ApCfg.BssidNum)
+			return FALSE;
+
+		wdev = &pAd->ApCfg.MBSSID[apidx].wdev;
+		ucBandIdx = HcGetBandByWdev(wdev);
+	}
+#endif /* CONFIG_AP_SUPPORT */
+#ifdef CONFIG_STA_SUPPORT
+	IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
+		wdev = &pAd->StaCfg[0].wdev;
+		ucBandIdx = HcGetBandByWdev(wdev);
+	}
+#endif /* CONFIG_STA_SUPPORT */
+	MTWF_PRINT("%s: ucBandIdx = %d\n", __func__, ucBandIdx);
+
+	/* sanity check for Band index */
+	if (ucBandIdx >= CFG_WIFI_RAM_BAND_NUM)
+		return FALSE;
+
+	/* sanity check for input parameter format */
+	if (!arg) {
+		MTWF_PRINT("No parameters!!\n");
+		return FALSE;
+	}
+
+	if (strlen(arg) != 1) {
+		MTWF_PRINT("Wrong parameter format!!\n");
+		MTWF_PRINT("Please use input format like X (X = 0,1)!!\n");
+		return FALSE;
+	}
+
+	/* parameter parsing */
+	for (i = 0, value = rstrtok(arg, ":"); value; value = rstrtok(NULL, ":"), i++) {
+		switch (i) {
+		case 0:
+			if (kstrtol(arg, 10, &val) == 0)
+				psu_sku_en = (val) ? TRUE : FALSE;
+			else
+				MTWF_PRINT("set wrong parameters\n");
+			break;
+
+		default:
+			status = FALSE;
+			MTWF_PRINT("set wrong parameters\n");
+			break;
+		}
+	}
+
+	/* sanity check for input parameter */
+	if ((psu_sku_en != FALSE) && (psu_sku_en != TRUE)) {
+		MTWF_PRINT("Please input 1(Enable) or 0(Disable)!!\n");
+		return FALSE;
+	}
+
+	MTWF_PRINT("%s: PsuSkuEnable: %d\n", __func__, psu_sku_en);
+	/* Update Profile Info for SKU */
+#ifdef SINGLE_SKU_V2
+	pAd->CommonCfg.PsuSkuEnable = psu_sku_en;
+#endif /* SINGLE_SKU_V2 */
+
+#ifdef SINGLE_SKU_V2
+	return TxPowerSKUCtrl(pAd, SINGLE_SKU_ON_OFF(pAd), ucBandIdx);
+#else
+	return TRUE;
+#endif /* SINGLE_SKU_V2 */
+}
+
 
 INT SetPercentageCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
@@ -6279,7 +5296,7 @@ INT SetPowerDropCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT8	ucPowerDrop = 0;
 	UINT8   ucBandIdx = 0;
 #ifdef MGMT_TXPWR_CTRL
-	INT	 status;
+	INT	 status = 0;
 	struct  wifi_dev *wdev;
 	BSS_STRUCT *pMbss = NULL;
 #endif
@@ -6729,9 +5746,7 @@ INT SetTxPowerInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	MTWF_PRINT("%s: BandIdx: %d, ucTxPowerInfoCatg: %d\n",
 		__func__, ucBandIdx, ucTxPowerInfoCatg);
-#ifdef MGMT_TXPWR_CTRL
-	g_fgCommand = TRUE;
-#endif
+	g_fgCommand = 1;
 	return TxPowerShowInfo(pAd, ucTxPowerInfoCatg, ucBandIdx);
 
 error:
@@ -6739,10 +5754,12 @@ error:
 	MTWF_PRINT("iwpriv <interface> set TxPowerInfo=[param1]\n");
 	MTWF_PRINT("	param1: Tx Power Info Category (0~3)\n");
 	MTWF_PRINT("			0: Tx Power Basic Info\n");
-	MTWF_PRINT("			1: Backup Power Table\n");
-	MTWF_PRINT("			2: Tx Power Rate Power Info\n");
+	MTWF_PRINT("			1: BF Backoff Power Table\n");
+	MTWF_PRINT("			2: Per Rate Power Info. min(eeprom, sku1)\n");
 	MTWF_PRINT("			3: Thermal Compensation Table\n");
 	MTWF_PRINT("			4: TXV/BBP Power Value (per packet)\n");
+	MTWF_PRINT("			5: Single SKU Table: sku1 from fw\n");
+	MTWF_PRINT("			6: Legacy OFDM duplicate Table\n");
 
 	return FALSE;
 }
@@ -6800,10 +5817,39 @@ INT SetTOAECtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 INT SetSKUInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT status = TRUE;
+	UINT8 i;
+	CHAR *value = 0;
+	UINT16 channel = 0;
 #ifdef SINGLE_SKU_V2
+	RTMP_CHIP_CAP * cap = hc_get_chip_cap(pAd->hdev_ctrl);
+#endif
+
+	/* parameter parsing */
+	for (i = 0, value = rstrtok(arg, ":"); value; value = rstrtok(NULL, ":"), i++) {
+		switch (i) {
+		case 0:
+			channel = (UINT16)os_str_tol(value, 0, 10);
+			break;
+
+		default:
+			break;
+		}
+	}
+
+#ifdef SINGLE_SKU_V2
+	MTWF_PRINT("\033[1;36m Power_Limit Table, min(eeprom, sku1)\033[0m\n");
 	/* print out Sku table info */
-	if (NDIS_STATUS_SUCCESS != MtShowPwrLimitTable(pAd, POWER_LIMIT_TABLE_TYPE_SKU, DBG_LVL_OFF))
+	if (MtShowPwrLimitTable(pAd, POWER_LIMIT_TABLE_TYPE_SKU, channel, 0) != NDIS_STATUS_SUCCESS)
 		status = SKU_FAIL;
+
+	/* print out Dup table info */
+	if (cap->power_ctrl_cap & fPWR_CTRL_CAP_LG_OFDM_DUP) {
+		MTWF_PRINT("\033[1;36mLegacy OFDM Duplicate Table\033[0m\n");
+		if (MtShowPwrLimitTable(pAd, POWER_LIMIT_TABLE_TYPE_LG_OFDM_DUP, channel, 0)
+			!= NDIS_STATUS_SUCCESS)
+			status = SKU_FAIL;
+	}
+
 #endif /* SINGLE_SKU_V2 */
 	return status;
 }
@@ -6811,9 +5857,24 @@ INT SetSKUInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 INT SetBFBackoffInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT status = TRUE;
+	UINT8 i;
+	CHAR *value = 0;
+	UINT16 channel = 0;
+
+	/* parameter parsing */
+	for (i = 0, value = rstrtok(arg, ":"); value; value = rstrtok(NULL, ":"), i++) {
+		switch (i) {
+		case 0:
+			channel = (UINT16)os_str_tol(value, 0, 10);
+			break;
+
+		default:
+			break;
+		}
+	}
 #ifdef SINGLE_SKU_V2
 	/* print out Backoff table info */
-	if (NDIS_STATUS_SUCCESS != MtShowPwrLimitTable(pAd, POWER_LIMIT_TABLE_TYPE_BACKOFF, DBG_LVL_OFF))
+	if (MtShowPwrLimitTable(pAd, POWER_LIMIT_TABLE_TYPE_BACKOFF, channel, 0) != NDIS_STATUS_SUCCESS)
 		status = SKU_FAIL;
 #endif /* SINGLE_SKU_V2 */
 	return status;
@@ -7125,7 +6186,7 @@ INT Set_AMPDU_Retry_Count(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return FALSE;
 	}
 	wdev->bAMPDURetrynum = count;
-	MtCmdCr4Set(pAd, WA_SET_AMPDU_RETRY_COUNT, (UINT32)bss_idx, count);
+	MtCmdCr4Set(pAd, WA_SET_OPTION_PER_BSS_RETRY, (UINT32)bss_idx, count);
 	if (count == AMPDU_MAX_REMAIN_TX_COUNT)
 		MTWF_PRINT("%s(): Unlimited retry!\n", __func__);
 	else if (count == 0)
@@ -7447,7 +6508,7 @@ PCHAR get_fname_for_fw_ratbl (RTMP_ADAPTER *pAd, UINT8 TblType)
 
 INT read_fw_ratbl_from_file(RTMP_ADAPTER *pAd, UINT8 BandIdx, UINT8 TblType, UINT8 CmdTblIndex)
 {
-	RTMP_OS_FD_EXT srcf;
+	MT_OS_FD_EXT srcf;
 	ULONG buf_size = MAX_INI_BUFFER_SIZE;
 	CHAR *fname = NULL, *buf = NULL;
 	INT table_updated = 0, retval = FALSE;
@@ -7459,7 +6520,7 @@ INT read_fw_ratbl_from_file(RTMP_ADAPTER *pAd, UINT8 BandIdx, UINT8 TblType, UIN
 
 	MTWF_PRINT("file \"%s\"!\n", fname);
 
-	os_file_open(fname, (RTMP_OS_FD_EXT *)&srcf, O_RDONLY, 0);
+	os_file_open_ext(fname, (MT_OS_FD_EXT *)&srcf, O_RDONLY, 0);
 
 	if (srcf.Status) {
 		MTWF_PRINT("Open file \"%s\" failed!\n", fname);
@@ -7473,7 +6534,7 @@ INT read_fw_ratbl_from_file(RTMP_ADAPTER *pAd, UINT8 BandIdx, UINT8 TblType, UIN
 
 	os_zero_mem(buf, buf_size);
 
-	retval = os_file_read(srcf, buf, MAX_INI_BUFFER_SIZE - 1);
+	retval = os_file_read_ext(srcf, buf, MAX_INI_BUFFER_SIZE - 1);
 
 	if (retval <= 0) {
 		MTWF_PRINT("Read file \"%s\" failed(errCode=%d)!\n", fname, retval);
@@ -7498,7 +6559,7 @@ close_file:
 	if (buf)
 		os_free_mem(buf);
 
-	if (os_file_close(srcf) != 0) {
+	if (os_file_close_ext(srcf) != 0) {
 		retval = FALSE;
 		MTWF_PRINT("Close file \"%s\" failed(errCode=%d)!\n", fname, retval);
 	}
@@ -8778,9 +7839,7 @@ UINT8 GetMaxBasePwr(RTMP_ADAPTER *pAd, UINT8 BandIdx)
 	if (pAd->ApCfg.MaxBaseTxPwr == 0) {
 		/* Get max base power (per band) */
 		pAd->ApCfg.data_pwr_cmd_flag = TRUE;
-#ifdef MGMT_TXPWR_CTRL
-		g_fgCommand = TRUE;
-#endif
+		g_fgCommand = 2;
 		MtCmdTxPwrShowInfo(pAd, TXPOWER_ALL_RATE_POWER_INFO, BandIdx);
 		ret = RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&pAd->ApCfg.get_tx_pwr_aync_done, ((50 * 100 * OS_HZ) / 1000));/*Wait 5s.*/
 		if (ret)
@@ -8924,9 +7983,7 @@ INT update_data_frame_power(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, MAC_TABLE_
 
 	/* Get max base power (per band) */
 	pAd->ApCfg.data_pwr_cmd_flag = TRUE;
-#ifdef MGMT_TXPWR_CTRL
-	g_fgCommand = TRUE;
-#endif
+	g_fgCommand = 2;
 	MtCmdTxPwrShowInfo(pAd, TXPOWER_ALL_RATE_POWER_INFO, BandIdx);
 	ret = RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&pAd->ApCfg.get_tx_pwr_aync_done, ((50 * 100 * OS_HZ) / 1000));/*Wait 5s.*/
 	if (ret)
@@ -9008,9 +8065,7 @@ INT show_data_frame_power(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (u4value == 0) {
 		pAd->ApCfg.data_pwr_cmd_flag = TRUE;
-#ifdef MGMT_TXPWR_CTRL
-		g_fgCommand = TRUE;
-#endif
+		g_fgCommand = 2;
 		MtCmdTxPwrShowInfo(pAd, TXPOWER_ALL_RATE_POWER_INFO, BandIdx);
 		ret = RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&pAd->ApCfg.get_tx_pwr_aync_done, ((50 * 100 * OS_HZ) / 1000));/*Wait 5s.*/
 		if (ret)
@@ -10358,6 +9413,79 @@ INT Set_MibBucket_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 }
 
+INT Set_PsFlush_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+	RTMP_STRING *str1  = NULL;
+	RTMP_STRING *str2  = NULL;
+	RTMP_STRING *str3  = NULL;
+	UCHAR PsFlushPeriod;
+	UINT16 PsFlushSTAThreshold;
+	UCHAR PsFlushTokenThreshold;
+	UCHAR PsFlushPLEThreshold;
+
+	MTWF_PRINT("%s(): before [Period]-[STAThld]-[TokenThld]-[PLEThld] = %d-%d-%d-%d\n",
+		__func__, pAd->Mlme.PsFlushPeriod,
+		pAd->Mlme.PsFlushSTAThreshold,
+		pAd->Mlme.PsFlushTokenThreshold,
+		pAd->Mlme.PsFlushPLEThreshold);
+	if (arg == NULL || strlen(arg) == 0)
+		return FALSE;
+	str1 = strsep(&arg, "-");
+	str2 = strsep(&arg, "-");
+	str3 = strsep(&arg, "-");
+	if (str1 == NULL || str2 == NULL || str3 == NULL || arg == NULL)
+		return FALSE;
+	PsFlushPeriod = os_str_tol(str1, 0, 10);
+	PsFlushSTAThreshold = os_str_tol(str2, 0, 10);
+	PsFlushTokenThreshold = os_str_tol(str3, 0, 10);
+	PsFlushPLEThreshold = os_str_tol(arg, 0, 10);
+	pAd->Mlme.PsFlushPeriod = PsFlushPeriod;
+	pAd->Mlme.PsFlushSTAThreshold = PsFlushSTAThreshold;
+	pAd->Mlme.PsFlushTokenThreshold = PsFlushTokenThreshold;
+	pAd->Mlme.PsFlushPLEThreshold = PsFlushPLEThreshold;
+	MTWF_PRINT("%s(): after [Period]-[STAThld]-[TokenThld]-[PLEThld] = %d-%d-%d-%d\n",
+		__func__, pAd->Mlme.PsFlushPeriod,
+		pAd->Mlme.PsFlushSTAThreshold,
+		pAd->Mlme.PsFlushTokenThreshold,
+		pAd->Mlme.PsFlushPLEThreshold);
+
+	return TRUE;
+}
+
+INT Set_PsFlushNum_Porc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+	UINT16 ps_flush_num = 64;
+	UINT BandIdx;
+
+	if (pAd == NULL || arg == NULL || strlen(arg) == 0)
+		return FALSE;
+
+	ps_flush_num = os_str_tol(arg, 0, 10);
+	if (ps_flush_num == 0) {
+		MTWF_PRINT("%s(): ps flush num can't be 0!\n", __func__);
+		return FALSE;
+	}
+
+	MTWF_PRINT("%s(): before [PsFlushNum] = %d\n", __func__, pAd->Mlme.PsFlushPLENum);
+	pAd->Mlme.PsFlushPLENum = ps_flush_num;
+	BandIdx = hc_get_hw_band_idx(pAd);
+	switch (BandIdx) {
+	case 0:
+		RTMP_FLUSH_PS_STA_PLE_NUM(pAd, ps_flush_num, 0x1);
+		break;
+	case 1:
+		RTMP_FLUSH_PS_STA_PLE_NUM(pAd, ps_flush_num, 0x2);
+		break;
+	case 2:
+		RTMP_FLUSH_PS_STA_PLE_NUM(pAd, ps_flush_num, 0x4);
+		break;
+	default:
+		break;
+	}
+	MTWF_PRINT("%s(): after [PsFlushNum] = %d", __func__, pAd->Mlme.PsFlushPLENum);
+	return TRUE;
+}
+
 #ifdef PKT_BUDGET_CTRL_SUPPORT
 INT Set_PBC_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
@@ -11592,6 +10720,125 @@ INT Set_APTxop_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return success;
 }
 
+INT Set_TxCmdEDCA_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+	INT i4Recv = 0, ret = NDIS_STATUS_SUCCESS;
+	UCHAR idx, cwmin, cwmax, aifs;
+	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
+	struct wifi_dev *wdev = NULL;
+	struct _EDCA_PARM EdcaParm = {0};
+
+	if (!arg)
+		goto Error;
+
+	i4Recv = sscanf(arg, "%hhu-%hhu-%hhu-%hhu", &(idx), &(cwmin), &(cwmax), &(aifs));
+	if (i4Recv != 4)
+		goto Error;
+
+	wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
+	if (!wdev) {
+		MTWF_PRINT("wdev is null!\n");
+		goto Error;
+	}
+
+	if (idx > 7) {//EDCA Table Index (0~7)
+		MTWF_PRINT("invalid idx(%d)!\n", idx);
+		goto Error;
+	}
+
+	if (cwmin > 0xF || cwmax > 0xF || cwmin > cwmax) {
+		MTWF_PRINT("invalid cwmin/cwmax(%d/%d)!\n", cwmin, cwmax);
+		goto Error;
+	}
+	if (aifs <= 0x0 || aifs > 0xF) {
+		MTWF_PRINT("invalid aifs(%d)!\n", aifs);
+		goto Error;
+	}
+
+	EdcaParm.bValid = TRUE;
+	EdcaParm.Cwmin[0] = cwmin;
+	EdcaParm.Cwmax[0] = cwmax;
+	EdcaParm.Aifsn[0] = aifs;
+
+#ifdef WIFI_UNIFIED_COMMAND
+	ret = AsicSetTxCmdEDCA(pAd, wdev, idx, &EdcaParm);
+	if (ret == NDIS_STATUS_SUCCESS) {
+		MTWF_PRINT("Set TxCmd EDCA setting, idx(%d): cwmin/cwmax/aifs = %d/%d/%d\n",
+			idx, cwmin, cwmax, aifs);
+		return TRUE;
+	}
+#endif /* WIFI_UNIFIED_COMMAND */
+
+Error:
+	MTWF_PRINT("error input parameter!\n");
+	MTWF_PRINT("iwpriv/mwctl ra0 set TxCmdEDCA=[idx]-[cwmin]-[cwmax]-[aifs]\n");
+	MTWF_PRINT("[idx]: 0~7, TxCmd EDCA Table Index\n");
+	MTWF_PRINT("[cwmin]: 0~15\n");
+	MTWF_PRINT("[cwmax]: 0~15, should >= cwmin\n");
+	MTWF_PRINT("[aifs]: 1~15\n");
+	return FALSE;
+}
+
+INT Set_PerStaWmm_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+{
+	INT i4Recv = 0, ret = NDIS_STATUS_SUCCESS;
+	UINT16 wcid;
+	UCHAR ac, idx;
+	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
+	struct wifi_dev *wdev = NULL;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+
+	if (!arg)
+		goto Error;
+
+	i4Recv = sscanf(arg, "%hu-%hhu-%hhu", &(wcid), &(ac), &(idx));
+	if (i4Recv != 3)
+		goto Error;
+
+	wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
+	if (!wdev) {
+		MTWF_PRINT("wdev is null!\n");
+		goto Error;
+	}
+
+	if (wcid == 0 || !VALID_UCAST_ENTRY_WCID(pAd, wcid)) {
+		MTWF_PRINT("invalid wcid(%d)!\n", wcid);
+		goto Error;
+	}
+	pEntry = entry_get(pAd, wcid);
+	if (!pEntry || (pEntry->Sst != SST_ASSOC)) {
+		MTWF_PRINT("STA(%d) is not connected!\n", wcid);
+		goto Error;
+	}
+
+	if (ac >= WMM_NUM_OF_AC) {
+		MTWF_PRINT("invalid ac(%d)!\n", ac);
+		goto Error;
+	}
+
+	if (idx > 7) {//EDCA Table Index (0~7)
+		MTWF_PRINT("invalid idx(%d) > 7, means disable EDCA setting!\n", idx);
+		idx = 0x8;//invalid index
+	}
+
+#ifdef WIFI_UNIFIED_COMMAND
+	ret = AsicSetPerStaWmm(pAd, wdev, wcid, ac, idx);
+	if (ret == NDIS_STATUS_SUCCESS) {
+		MTWF_PRINT("Set Per STA(%d) AC(%d) WMM setting (EDCA idx = %d).\n",
+			wcid, ac, idx);
+		return TRUE;
+	}
+#endif /* WIFI_UNIFIED_COMMAND */
+
+Error:
+	MTWF_PRINT("error input parameter!\n");
+	MTWF_PRINT("iwpriv/mwctl ra0 set PerStaWmm=[wcid]-[ac]-[idx]\n");
+	MTWF_PRINT("[wcid]: 1-STA1\n");
+	MTWF_PRINT("[ac]: 0~3, AC0/1/2/3\n");
+	MTWF_PRINT("[idx]: 0~7, > 7 means disable EDCA setting.\n");
+	return FALSE;
+}
+
 #ifdef RT_CFG80211_SUPPORT
 /* format : iwpriv [interface] set mbo_ch_pref=[channel]-[preference]-[reason code]
  *  * sample : iwpriv ra0 set mbo_ch_pref=48-0-2
@@ -11647,288 +10894,7 @@ INT mtk_cfg80211_Set_mbo_npc_Proc(
 	return TRUE;
 }
 #endif
-
-INT mtk_cfg80211_Set_APAifsn_Proc(RTMP_ADAPTER *pAd, UCHAR *aifsn_value)
-{
-	UCHAR i;
-	UCHAR wmm_idx = 0;
-	UCHAR ac_index;
-	UCHAR success = 0;
-	struct wifi_dev *wdev = NULL;
-	EDCA_PARM *wmm_edca_param = NULL;
-#ifdef CONFIG_AP_SUPPORT
-	POS_COOKIE	pObj = (POS_COOKIE)pAd->OS_Cookie;
-	UINT ap_idx = pObj->ioctl_if;
-
-	if (ap_idx >= MAX_BEACON_NUM) {
-		MTWF_PRINT("invalid mbss id(%d)\n", ap_idx);
-		return -EFAULT;
-	}
-	wdev = &pAd->ApCfg.MBSSID[ap_idx].wdev;
 #endif
-	if (wdev == NULL) {
-		MTWF_PRINT("wdev is NULL\n");
-		return -EFAULT;
-	}
-	wmm_idx = HcGetWmmIdx(pAd, wdev);
-	wmm_edca_param = hwifi_get_edca(pAd, wdev);
-
-	for (i = 0; i < WMM_NUM_OF_AC; i++) {
-		if ((aifsn_value[i] < 1) || (aifsn_value[i] > 15)) {
-			MTWF_PRINT(
-			"APAifsn[%d]=%d is invalid, APAifsn should be configured from 1 to 15\n",
-			i, aifsn_value[i]);
-			return -EFAULT;
-		}
-	}
-
-	MTWF_PRINT("start to configure APAifsn\n");
-	for (i = 0; i < WMM_NUM_OF_AC; i++) {
-		pAd->CommonCfg.APEdcaParm[wdev->EdcaIdx].Aifsn[i] = aifsn_value[i];
-		if (wmm_edca_param)
-			wmm_edca_param->Aifsn[i] = aifsn_value[i];
-		MTWF_PRINT("APAifsn[%d]=%d\n", i, pAd->CommonCfg.APEdcaParm[wdev->EdcaIdx].Aifsn[i]);
-		ac_index = ac_queue[i];
-#ifdef WIFI_UNIFIED_COMMAND
-		if (AsicSetWmmParam(pAd, wdev, wmm_idx, i, WMM_PARAM_AIFSN, aifsn_value[i]) == NDIS_STATUS_FAILURE)
-#else
-		if (AsicSetWmmParam(pAd, wmm_idx, ac_index, WMM_PARAM_AIFSN, aifsn_value[i]) == NDIS_STATUS_FAILURE)
-#endif /* WIFI_UNIFIED_COMMAND */
-		{
-			success = -EFAULT;
-			MTWF_PRINT("fails to set APAifsn[%d]\n", i);
-		}
-	}
-
-	return success;
-}
-
-INT mtk_cfg80211_Set_APCwmin_Proc(RTMP_ADAPTER *pAd, UCHAR *cwmin_value)
-{
-	UCHAR i;
-	UCHAR wmm_idx = 0;
-	UCHAR ac_index;
-	UCHAR success = 0;
-	struct wifi_dev *wdev = NULL;
-	EDCA_PARM *wmm_edca_param = NULL;
-#ifdef CONFIG_AP_SUPPORT
-	POS_COOKIE	pObj = (POS_COOKIE)pAd->OS_Cookie;
-	UINT ap_idx = pObj->ioctl_if;
-
-	if (ap_idx >= MAX_BEACON_NUM) {
-		MTWF_PRINT("invalid mbss id(%d)\n", ap_idx);
-		return -EFAULT;
-	}
-	wdev = &pAd->ApCfg.MBSSID[ap_idx].wdev;
-#endif
-	if (wdev == NULL) {
-		MTWF_PRINT("wdev is NULL\n");
-		return -EFAULT;
-	}
-	wmm_idx = HcGetWmmIdx(pAd, wdev);
-	wmm_edca_param = hwifi_get_edca(pAd, wdev);
-
-	for (i = 0; i < WMM_NUM_OF_AC; i++) {
-		if ((cwmin_value[i] > 16)) {
-			MTWF_PRINT("APCwmin[%d]=%d is invalid, APCwmin should not be over 16\n",
-				i, cwmin_value[i]);
-			return -EFAULT;
-		}
-	}
-
-	MTWF_PRINT("start to configure APCwmin\n");
-	for (i = 0; i < WMM_NUM_OF_AC; i++) {
-		pAd->CommonCfg.APEdcaParm[wdev->EdcaIdx].Cwmin[i] = cwmin_value[i];
-		if (wmm_edca_param)
-			wmm_edca_param->Cwmin[i] = cwmin_value[i];
-		MTWF_PRINT("APCwmin[%d]=%d\n", i, pAd->CommonCfg.APEdcaParm[wdev->EdcaIdx].Cwmin[i]);
-		ac_index = ac_queue[i];
-#ifdef WIFI_UNIFIED_COMMAND
-		if (AsicSetWmmParam(pAd, wdev, wmm_idx, i, WMM_PARAM_CWMIN, cwmin_value[i]) == NDIS_STATUS_FAILURE)
-#else
-		if (AsicSetWmmParam(pAd, wmm_idx, ac_index, WMM_PARAM_CWMIN, cwmin_value[i]) == NDIS_STATUS_FAILURE)
-#endif /* WIFI_UNIFIED_COMMAND */
-		{
-			success = -EFAULT;
-			MTWF_PRINT("fails to set APCwmin[%d]\n", i);
-		}
-	}
-
-	return success;
-}
-
-INT mtk_cfg80211_Set_APCwmax_Proc(RTMP_ADAPTER *pAd, UCHAR *cwmax_value)
-{
-	UCHAR i;
-	UCHAR wmm_idx = 0;
-	UCHAR ac_index;
-	UCHAR success = 0;
-	struct wifi_dev *wdev = NULL;
-	EDCA_PARM *wmm_edca_param = NULL;
-#ifdef CONFIG_AP_SUPPORT
-	POS_COOKIE	pObj = (POS_COOKIE)pAd->OS_Cookie;
-	UINT ap_idx = pObj->ioctl_if;
-
-	if (ap_idx >= MAX_BEACON_NUM) {
-		MTWF_PRINT("invalid mbss id(%d)\n", ap_idx);
-		return -EFAULT;
-	}
-	wdev = &pAd->ApCfg.MBSSID[ap_idx].wdev;
-#endif
-	if (wdev == NULL) {
-		MTWF_PRINT("wdev is NULL\n");
-		return -EFAULT;
-	}
-	wmm_idx = HcGetWmmIdx(pAd, wdev);
-	wmm_edca_param = hwifi_get_edca(pAd, wdev);
-
-	for (i = 0; i < WMM_NUM_OF_AC; i++) {
-		if ((cwmax_value[i] > 16)) {
-			MTWF_PRINT("APCwmax[%d]=%d is invalid, APCwmax should not be over 16\n",
-				i, cwmax_value[i]);
-			return -EFAULT;
-		}
-	}
-
-	MTWF_PRINT("start to configure APCwmax\n");
-	for (i = 0; i < WMM_NUM_OF_AC; i++) {
-		pAd->CommonCfg.APEdcaParm[wdev->EdcaIdx].Cwmax[i] = cwmax_value[i];
-		if (wmm_edca_param)
-			wmm_edca_param->Cwmax[i] = cwmax_value[i];
-		MTWF_PRINT("APCwmax[%d]=%d\n", i, pAd->CommonCfg.APEdcaParm[wdev->EdcaIdx].Cwmax[i]);
-		ac_index = ac_queue[i];
-#ifdef WIFI_UNIFIED_COMMAND
-		if (AsicSetWmmParam(pAd, wdev, wmm_idx, i, WMM_PARAM_CWMAX, cwmax_value[i]) == NDIS_STATUS_FAILURE)
-#else
-		if (AsicSetWmmParam(pAd, wmm_idx, ac_index, WMM_PARAM_CWMAX, cwmax_value[i]) == NDIS_STATUS_FAILURE)
-#endif /* WIFI_UNIFIED_COMMAND */
-		{
-			success = -EFAULT;
-			MTWF_PRINT("fails to set APCwmax[%d]\n", i);
-		}
-	}
-
-	return success;
-}
-
-INT mtk_cfg80211_Set_APTxop_Proc(RTMP_ADAPTER *pAd, UCHAR *txop_value)
-{
-	UCHAR i;
-	UCHAR wmm_idx = 0;
-	UCHAR ac_index;
-	UCHAR success = 0;
-	struct wifi_dev *wdev = NULL;
-	EDCA_PARM *wmm_edca_param = NULL;
-#ifdef CONFIG_AP_SUPPORT
-	POS_COOKIE	pObj = (POS_COOKIE)pAd->OS_Cookie;
-	UINT ap_idx = pObj->ioctl_if;
-
-	if (ap_idx >= MAX_BEACON_NUM) {
-		MTWF_PRINT("invalid mbss id(%d)\n", ap_idx);
-		return -EFAULT;
-	}
-	wdev = &pAd->ApCfg.MBSSID[ap_idx].wdev;
-#endif
-	if (wdev == NULL) {
-		MTWF_PRINT("wdev is NULL\n");
-		return -EFAULT;
-	}
-	wmm_idx = HcGetWmmIdx(pAd, wdev);
-	wmm_edca_param = hwifi_get_edca(pAd, wdev);
-
-	MTWF_PRINT("start to configure APTxop\n");
-	for (i = 0; i < WMM_NUM_OF_AC; i++) {
-		pAd->CommonCfg.APEdcaParm[wdev->EdcaIdx].Txop[i] = txop_value[i];
-		if (wmm_edca_param)
-			wmm_edca_param->Txop[i] = txop_value[i];
-		MTWF_PRINT("APTxop[%d]=%d\n", i, pAd->CommonCfg.APEdcaParm[wdev->EdcaIdx].Txop[i]);
-		ac_index = ac_queue[i];
-#ifdef WIFI_UNIFIED_COMMAND
-		if (AsicSetWmmParam(pAd, wdev, wmm_idx, i, WMM_PARAM_TXOP, txop_value[i]) == NDIS_STATUS_FAILURE)
-#else
-		if (AsicSetWmmParam(pAd, wmm_idx, ac_index, WMM_PARAM_TXOP, txop_value[i]) == NDIS_STATUS_FAILURE)
-#endif /* WIFI_UNIFIED_COMMAND */
-		{
-			success = -EFAULT;
-			MTWF_PRINT("fails to set APTxop[%d]\n", i);
-		}
-	}
-
-	return success;
-}
-
-INT mtk_cfg80211_get_wmm_cap_status(RTMP_ADAPTER *pAd, struct wiphy *wiphy)
-{
-	struct sk_buff *skb;
-	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
-	UCHAR apidx = pObj->ioctl_if;
-	struct wifi_dev *wdev = NULL;
-	UINT8 status;
-
-	if (apidx >= pAd->ApCfg.BssidNum)
-		return -EINVAL;
-
-	wdev = &pAd->ApCfg.MBSSID[apidx].wdev;
-	if (!wdev)
-		return -EINVAL;
-
-	status = wdev->bWmmCapable;
-
-	skb = cfg80211_vendor_cmd_alloc_reply_skb(wiphy, 2);
-	if (!skb) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_MBSS, DBG_LVL_ERROR,
-			"fail to allocate reply msg\n");
-		return -EINVAL;
-	}
-
-	if (nla_put_u8(skb, MTK_NL80211_VENDOR_ATTR_WMM_AP_CAP_INFO, status)) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_MBSS, DBG_LVL_ERROR,
-			"fail to put nla to skb\n");
-		kfree_skb(skb);
-		return -EINVAL;
-	}
-
-	if (mt_cfg80211_vendor_cmd_reply(skb)) {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_MBSS, DBG_LVL_ERROR,
-			"reply msg failed\n");
-		return -EINVAL;
-	}
-
-	return 0;
-}
-
-INT mtk_cfg80211_set_wmm_cap(RTMP_ADAPTER *pAd, BOOLEAN bWmmCapable)
-{
-	POS_COOKIE	pObj = (POS_COOKIE)pAd->OS_Cookie;
-	struct wifi_dev *wdev;
-	UINT ifIndex = pObj->ioctl_if;
-
-	if (ifIndex >= MAX_BEACON_NUM) {
-		MTWF_PRINT("invalid ioctl_if %d\n", ifIndex);
-		return -EINVAL;
-	}
-
-	wdev = &pAd->ApCfg.MBSSID[ifIndex].wdev;
-
-	if (bWmmCapable == 1)
-		wdev->bWmmCapable = TRUE;
-	else if (bWmmCapable == 0)
-		wdev->bWmmCapable = FALSE;
-	else
-		return -EINVAL;  /*Invalid argument */
-
-	pAd->ApCfg.MBSSID[ifIndex].bWmmCapableOrg =
-		pAd->ApCfg.MBSSID[ifIndex].wdev.bWmmCapable;
-
-#ifdef DOT11_N_SUPPORT
-	/*Sync with the HT relate info. In N mode, we should re-enable it */
-	SetCommonHtVht(pAd, wdev);
-#endif /* DOT11_N_SUPPORT */
-	MTWF_PRINT("IF(ra%d) (bWmmCapable=%d)\n", ifIndex, wdev->bWmmCapable);
-	return 0;
-}
-
-#endif/*RT_CFG80211_SUPPORT*/
 
 #ifdef MGMT_TXPWR_CTRL
 /* Tx pwr offset in 0.5db unit*/
@@ -12278,6 +11244,12 @@ INT Antenna_Control_Init(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 {
 	struct mcs_nss_caps *nss_cap = MCS_NSS_CAP(pAd);
 
+	if (!pAd->bAntennaSetAPEnable)
+		return FALSE;
+
+	MTWF_PRINT("pAd->TxStream = %d, pAd->RxStream = %d\n",
+			 pAd->TxStream, pAd->RxStream);
+
 	MTWF_PRINT("nss_cap->max_nss = %d, nss_cap->max_path =(tx:%d /rx:%d)!!\n",
 			 nss_cap->max_nss, nss_cap->max_path[0], nss_cap->max_path[1]);
 
@@ -12490,7 +11462,8 @@ INT set_apclimacaddress(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	pObj = (POS_COOKIE) pAd->OS_Cookie;
 
-	if (pObj->ioctl_if_type != INT_APCLI)
+	if (pObj->ioctl_if_type != INT_APCLI
+		|| pObj->ioctl_if >= MAX_MULTI_STA)
 		return FALSE;
 
 	ifIndex = pObj->ioctl_if;
@@ -12878,7 +11851,7 @@ INT set_ack_timeout_cr(RTMP_ADAPTER *pAd, UINT32 type, UINT32 timeout)
 		else
 #endif /* WIFI_UNIFIED_COMMAND */
 			CmdExtCmdCfgUpdate(pAd, wdev, CFGINFO_ACK_CTS_FEATURE, &ExtCmdAckCtsfg);
-		MTWF_PRINT("Value of %d(0: CCK_ACK_TOUT, 1: OFDM_ACK_TOUT, 2: OFDMA_ACK_TOUT) set = %d!!\n", ExtCmdAckCtsfg.u1Type, ExtCmdAckCtsfg.u4TimeoutValue);
+		MTWF_PRINT("Type %d, Tout Value = %d!!\n", ExtCmdAckCtsfg.u1Type, ExtCmdAckCtsfg.u4TimeoutValue);
 	}
 	return TRUE;
 }
@@ -12892,14 +11865,8 @@ INT set_ack_timeout_mode_byband(
 	RTMP_CHIP_OP *chip_ops = hc_get_chip_ops(pAd->hdev_ctrl);
 	INT ret;
 
-	if ((timeout > MAX_ACK_TIMEOUT)) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"CTS/ACK Timeout Range should between [0xFFFF:0]!!\n");
-		return FALSE;
-	}
-
 	if (pAd->CommonCfg.ack_cts_enable == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
 			"ERROR! BAND%u, ack_cts_enable=%u, CTS/ACK FEATURE is not enable!!\n",
 			 bandidx, pAd->CommonCfg.ack_cts_enable);
 		return FALSE;
@@ -12956,11 +11923,10 @@ INT32 set_cck_ofdm_ofdma_tout (RTMP_ADAPTER *pAd, UINT32 timeout, ACK_TIMEOUT_MO
 	return TRUE;
 }
 
-
 INT32 set_datcfg_ack_cts_timeout (RTMP_ADAPTER *pAd)
 {
 	UCHAR idx = 0;
-	UINT32 value = 0;
+	UINT32 value = 0, bCCKTimeout = 0, bOFDMTimeout = 0, bOFDMATimeout = 0;
 
 	if (NULL == pAd) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
@@ -12971,21 +11937,48 @@ INT32 set_datcfg_ack_cts_timeout (RTMP_ADAPTER *pAd)
 
 	idx = hc_get_hw_band_idx(pAd);
 
+	if (pAd->CommonCfg.ack_cts_enable == FALSE) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+			"ERROR! BAND%u, ack_cts_enable=%u, CTS/ACK FEATURE is not enable!!\n",
+			 idx, pAd->CommonCfg.ack_cts_enable);
+		return FALSE;
+	}
+
 	if (pAd->CommonCfg.distance > 0) {
 		value = pAd->CommonCfg.distance;
-		value = value*2/LIGHT_SPEED;
+		value = (value / LIGHT_SPEED * 2) & MAX_ACK_TIMEOUT;
 
-		if (TRUE != set_ack_timeout_mode_byband(pAd,
-			value, idx, ACK_ALL_TIME_OUT)) {
+		bCCKTimeout = DEFAULT_TMAC_CDTR_VALUE;
+		bCCKTimeout += (value << 16) | value;
+		if (set_ack_timeout_mode_byband(pAd,
+			bCCKTimeout, idx, CCK_TIME_OUT) != TRUE) {
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"DAT config band(%u) Distance Fail!\n",
+			"DAT config band(%u) Distance CCK Timeout Fail!\n",
+			 idx);
+		}
+
+		bOFDMTimeout = DEFAULT_TMAC_ODTR_VALUE;
+		bOFDMTimeout += (value << 16) | value;
+		if (set_ack_timeout_mode_byband(pAd,
+			bOFDMTimeout, idx, OFDM_TIME_OUT) != TRUE) {
+			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
+			"DAT config band(%u) Distance OFDM Timeout Fail!\n",
+			 idx);
+		}
+
+		bOFDMATimeout = DEFAULT_TMAC_OMDTR_VALUE;
+		bOFDMATimeout += (value << 16) | value;
+		if (set_ack_timeout_mode_byband(pAd,
+			bOFDMATimeout, idx, OFDMA_TIME_OUT) != TRUE) {
+			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
+			"DAT config band(%u) Distance OFDMA Timeout Fail!\n",
 			 idx);
 		}
 	} else {
 		if (pAd->CommonCfg.cck_timeout > 0) {
 			value = pAd->CommonCfg.cck_timeout;
-			if (TRUE != set_ack_timeout_mode_byband(pAd,
-				value, idx, CCK_TIME_OUT)) {
+			if (set_ack_timeout_mode_byband(pAd,
+				value, idx, CCK_TIME_OUT) != TRUE) {
 				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
 				"DAT config band(%u) cck_timeout Fail!\n",
 				idx);
@@ -12995,8 +11988,8 @@ INT32 set_datcfg_ack_cts_timeout (RTMP_ADAPTER *pAd)
 		if (pAd->CommonCfg.ofdm_timeout > 0) {
 			value = pAd->CommonCfg.ofdm_timeout;
 
-			if (TRUE != set_ack_timeout_mode_byband(pAd,
-				value, idx, OFDM_TIME_OUT)) {
+			if (set_ack_timeout_mode_byband(pAd,
+				value, idx, OFDM_TIME_OUT) != TRUE) {
 				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
 				"DAT config band(%u) ofdm_timeout Fail!\n",
 				idx);
@@ -13006,8 +11999,8 @@ INT32 set_datcfg_ack_cts_timeout (RTMP_ADAPTER *pAd)
 		if (pAd->CommonCfg.ofdma_timeout > 0) {
 			value = pAd->CommonCfg.ofdma_timeout;
 
-			if (TRUE != set_ack_timeout_mode_byband(pAd,
-				value, idx, OFDMA_TIME_OUT)) {
+			if (set_ack_timeout_mode_byband(pAd,
+				value, idx, OFDMA_TIME_OUT) != TRUE) {
 				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
 				"DAT config band(%u) ofdma_timeout Fail!\n",
 				idx);
@@ -13019,10 +12012,13 @@ INT32 set_datcfg_ack_cts_timeout (RTMP_ADAPTER *pAd)
 
 }
 
-
 INT set_dst2acktimeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	UINT32 bTimeout = 0, distance = 0;
+	UINT32 distance = 0, bTimeout = 0;
+	UINT32 bCckCCAtout = 0, bCckMDRDYtout = 0;
+	UINT32 bOfdmCCAtout = 0, bOfdmMDRDYtout = 0;
+	UINT32 bOfdmaCCAtout = 0, bOfdmaMDRDYtout = 0;
+	UINT32 bCCKTimeout = 0, bOFDMTimeout = 0, bOFDMATimeout = 0;
 
 	if (arg == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
@@ -13034,18 +12030,62 @@ INT set_dst2acktimeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	distance = os_str_tol(arg, 0, 10);
 
 	/* Calculate, timeout=((distance/speed of light)*2) */
-	bTimeout = distance/LIGHT_SPEED;
-	bTimeout *= 2;
+	bTimeout = distance / LIGHT_SPEED * 2;
+	if (bTimeout > MAX_ACK_TIMEOUT) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+			"Distance is too long, not support!\n");
+		return FALSE;
+	}
 
-	if ((bTimeout <= 0) || (bTimeout > MAX_ACK_TIMEOUT)) {
+	/* Calculate timeout = Suggest Value + (distance / speed of light) * 2
+	*  FOR CCK
+	*	CCA timeout value = PIFS + margin = 30 + 18 = 48us
+	*	MDRDY timeout value = SIFS + DeSIG + margin = 10 + 192 + 29 = 231us
+	*  FOR LG-OFDM
+	*	CCA timeout value = PIFS + margin = 25 + 5 = 30us
+	*	MDRDY timeout value = SIFS + DeSIG + margin = 16 + 24 + 20 = 60us
+	*
+	*  We can use TMAC_CDTR/ODTR/OMDTR default CR + distance timeout value.
+	*/
+	bCckCCAtout = (DEFAULT_TMAC_CDTR_VALUE >> 16) + bTimeout;
+	bCckMDRDYtout = (DEFAULT_TMAC_CDTR_VALUE & MAX_ACK_TIMEOUT) + bTimeout;
+	bOfdmCCAtout = (DEFAULT_TMAC_ODTR_VALUE >> 16) + bTimeout;
+	bOfdmMDRDYtout = (DEFAULT_TMAC_ODTR_VALUE & MAX_ACK_TIMEOUT) + bTimeout;
+	bOfdmaCCAtout = (DEFAULT_TMAC_OMDTR_VALUE >> 16) + bTimeout;
+	bOfdmaMDRDYtout = (DEFAULT_TMAC_OMDTR_VALUE & MAX_ACK_TIMEOUT) + bTimeout;
+
+	if ((bCckCCAtout <= 0 || bCckCCAtout > MAX_ACK_TIMEOUT)
+		|| (bCckMDRDYtout <= 0 || bCckMDRDYtout > MAX_ACK_TIMEOUT)
+		|| (bOfdmCCAtout <= 0 || bOfdmCCAtout > MAX_ACK_TIMEOUT)
+		|| (bOfdmMDRDYtout <= 0 || bOfdmMDRDYtout > MAX_ACK_TIMEOUT)
+		|| (bOfdmaCCAtout <= 0 || bOfdmaCCAtout > MAX_ACK_TIMEOUT)
+		|| (bOfdmaMDRDYtout <= 0 || bOfdmaMDRDYtout > MAX_ACK_TIMEOUT)) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
 			"CTS/ACK Timeout Range should between [0xFFFF:0)!!\n");
 		return FALSE;
 	}
 
-	if (FALSE == set_cck_ofdm_ofdma_tout(pAd, bTimeout, ACK_ALL_TIME_OUT)) {
+	bCCKTimeout = DEFAULT_TMAC_CDTR_VALUE;
+	bCCKTimeout += (bTimeout << 16) | bTimeout;
+	if (set_cck_ofdm_ofdma_tout(pAd, bCCKTimeout, CCK_TIME_OUT) == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"SET CTS/ACK Timeout Fail!!\n");
+			"SET CTS/ACK CCK Timeout Fail!!\n");
+		return FALSE;
+	}
+
+	bOFDMTimeout = DEFAULT_TMAC_ODTR_VALUE;
+	bOFDMTimeout += (bTimeout << 16) | bTimeout;
+	if (set_cck_ofdm_ofdma_tout(pAd, bOFDMTimeout, OFDM_TIME_OUT) == FALSE) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
+			"SET CTS/ACK OFDM Timeout Fail!!\n");
+		return FALSE;
+	}
+
+	bOFDMATimeout = DEFAULT_TMAC_OMDTR_VALUE;
+	bOFDMATimeout += (bTimeout << 16) | bTimeout;
+	if (set_cck_ofdm_ofdma_tout(pAd, bOFDMATimeout, OFDMA_TIME_OUT) == FALSE) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
+			"SET CTS/ACK OFDMA Timeout Fail!!\n");
 		return FALSE;
 	}
 
@@ -13053,31 +12093,6 @@ INT set_dst2acktimeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			"SET CTS/ACK Timeout SUCCESS!!\n");
 	return TRUE;
 }
-
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_dst2acktimeout(RTMP_ADAPTER *pAd, UINT distance)
-{
-	UINT32 bTimeout = 0;
-	UCHAR band_idx = hc_get_hw_band_idx(pAd);
-
-	bTimeout = distance / LIGHT_SPEED;
-	bTimeout *= 2;
-	if ((bTimeout <= 0) || (bTimeout > MAX_ACK_TIMEOUT)) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"CTS/ACK Timeout Range should between [0xFFFF:0)!!\n");
-		return -EINVAL;
-	}
-
-	if (set_ack_timeout_mode_byband(pAd, bTimeout, band_idx, ACK_ALL_TIME_OUT) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"SET CTS/ACK Timeout Fail!!\n");
-		return -EFAULT;
-	}
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_NOTICE,
-			"SET CTS/ACK Timeout SUCCESS!!\n");
-	return 0;
-}
-#endif
 
 INT set_ackcts_timeout_enable_porc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
@@ -13120,26 +12135,10 @@ INT set_ackcts_timeout_enable_porc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 }
 
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_ackcts_tout_en(RTMP_ADAPTER *pAd, UCHAR ackcts_tout_en)
-{
-	if (pAd) {
-		pAd->CommonCfg.ack_cts_enable = (ackcts_tout_en == 0 ? FALSE : TRUE);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_NOTICE,
-			"ACK_CTS_TOUT: %s\n",
-			ackcts_tout_en == 0 ? "DISABLE" : "ENABLE");
-	} else {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"invalid null input: pAd=%p;!!\n", pAd);
-		return -EFAULT;
-	}
-	return 0;
-}
-#endif
-
 INT set_cck_ack_timeout_porc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UINT32 bTimeout = 0;
+	UINT16 bCCAtout = 0, bMDRDYtout = 0;
 
 	if (NULL == pAd) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
@@ -13150,13 +12149,16 @@ INT set_cck_ack_timeout_porc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	bTimeout = os_str_tol(arg, 0, 10);
 
-	if ((bTimeout <= 0) || (bTimeout > MAX_ACK_TIMEOUT)) {
+	bCCAtout = (bTimeout >> 16) & MAX_ACK_TIMEOUT;
+	bMDRDYtout = bTimeout & MAX_ACK_TIMEOUT;
+	if ((bCCAtout <= 0 || bCCAtout > MAX_ACK_TIMEOUT)
+		|| (bMDRDYtout <= 0 || bMDRDYtout > MAX_ACK_TIMEOUT)) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"CTS/ACK Timeout Range [0xFFFF:0)!!\n");
+			"CTS/ACK Timeout Range should between [0xFFFF:0)!!\n");
 		return FALSE;
 	}
 
-	if (FALSE == set_cck_ofdm_ofdma_tout(pAd, bTimeout, CCK_TIME_OUT)) {
+	if (set_cck_ofdm_ofdma_tout(pAd, bTimeout, CCK_TIME_OUT) == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
 			"SET CTS/ACK Timeout Fail!!\n");
 		return FALSE;
@@ -13166,32 +12168,11 @@ INT set_cck_ack_timeout_porc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			"SET CCK CTS/ACK Timeout SUCCESS!!\n");
 	return TRUE;
 }
-
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_cck_ack_tout(RTMP_ADAPTER *pAd, UINT cck_ack_tout)
-{
-	UCHAR band_idx = hc_get_hw_band_idx(pAd);
-
-	if ((cck_ack_tout <= 0) || (cck_ack_tout > MAX_ACK_TIMEOUT)) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"CTS/ACK Timeout Range [0xFFFF:0)!!\n");
-		return -EINVAL;
-	}
-	if (set_ack_timeout_mode_byband(pAd, cck_ack_tout, band_idx, CCK_TIME_OUT) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"SET CTS/ACK Timeout Fail!!\n");
-		return -EFAULT;
-	}
-
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_NOTICE,
-			"SET CCK CTS/ACK Timeout SUCCESS!!\n");
-	return 0;
-}
-#endif
 
 INT set_ofdm_ack_timeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UINT32 bTimeout = 0;
+	UINT16 bCCAtout = 0, bMDRDYtout = 0;
 
 	if (NULL == pAd) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
@@ -13202,13 +12183,16 @@ INT set_ofdm_ack_timeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	bTimeout = os_str_tol(arg, 0, 10);
 
-	if ((bTimeout <= 0) || (bTimeout > MAX_ACK_TIMEOUT)) {
+	bCCAtout = (bTimeout >> 16) & MAX_ACK_TIMEOUT;
+	bMDRDYtout = bTimeout & MAX_ACK_TIMEOUT;
+	if ((bCCAtout <= 0 || bCCAtout > MAX_ACK_TIMEOUT)
+		|| (bMDRDYtout <= 0 || bMDRDYtout > MAX_ACK_TIMEOUT)) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"CTS/ACK Timeout Range [0xFFFF:0)!!\n");
+			"CTS/ACK Timeout Range should between [0xFFFF:0)!!\n");
 		return FALSE;
 	}
 
-	if (FALSE == set_cck_ofdm_ofdma_tout(pAd, bTimeout, OFDM_TIME_OUT)) {
+	if (set_cck_ofdm_ofdma_tout(pAd, bTimeout, OFDM_TIME_OUT) == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
 			"SET CTS/ACK Timeout Fail!!\n");
 		return FALSE;
@@ -13218,32 +12202,11 @@ INT set_ofdm_ack_timeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			"SET OFDM CTS/ACK Timeout SUCCESS!!\n");
 	return TRUE;
 }
-
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_ofdm_ack_tout(RTMP_ADAPTER *pAd, UINT ofdm_ack_tout)
-{
-	UCHAR band_idx = hc_get_hw_band_idx(pAd);
-
-	if ((ofdm_ack_tout <= 0) || (ofdm_ack_tout > MAX_ACK_TIMEOUT)) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"CTS/ACK Timeout Range [0xFFFF:0)!!\n");
-		return -EINVAL;
-	}
-	if (set_ack_timeout_mode_byband(pAd, ofdm_ack_tout, band_idx, OFDM_TIME_OUT) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"SET CTS/ACK Timeout Fail!!\n");
-		return -EFAULT;
-	}
-
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_NOTICE,
-			"SET OFDM CTS/ACK Timeout SUCCESS!!\n");
-	return 0;
-}
-#endif
 
 INT set_ofdma_ack_timeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UINT32  bTimeout = 0;
+	UINT16 bCCAtout = 0, bMDRDYtout = 0;
 
 	if (NULL == pAd) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
@@ -13254,13 +12217,16 @@ INT set_ofdma_ack_timeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	bTimeout = os_str_tol(arg, 0, 10);
 
-	if ((bTimeout <= 0) || (bTimeout > MAX_ACK_TIMEOUT)) {
+	bCCAtout = (bTimeout >> 16) & MAX_ACK_TIMEOUT;
+	bMDRDYtout = bTimeout & MAX_ACK_TIMEOUT;
+	if ((bCCAtout <= 0 || bCCAtout > MAX_ACK_TIMEOUT)
+		|| (bMDRDYtout <= 0 || bMDRDYtout > MAX_ACK_TIMEOUT)) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"CTS/ACK Timeout Range [0xFFFF:0)!!\n");
+			"CTS/ACK Timeout Range should between [0xFFFF:0)!!\n");
 		return FALSE;
 	}
 
-	if (FALSE == set_cck_ofdm_ofdma_tout(pAd, bTimeout, OFDMA_TIME_OUT)) {
+	if (set_cck_ofdm_ofdma_tout(pAd, bTimeout, OFDMA_TIME_OUT) == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
 			"SET CTS/ACK Timeout Fail!!\n");
 		return FALSE;
@@ -13270,28 +12236,6 @@ INT set_ofdma_ack_timeout_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			"SET OFDMA CTS/ACK Timeout SUCCESS!!\n");
 	return TRUE;
 }
-
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_ofdma_ack_tout(RTMP_ADAPTER *pAd, UINT ofdma_ack_tout)
-{
-	UCHAR band_idx = hc_get_hw_band_idx(pAd);
-
-	if ((ofdma_ack_tout <= 0) || (ofdma_ack_tout > MAX_ACK_TIMEOUT)) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"CTS/ACK Timeout Range [0xFFFF:0)!!\n");
-		return -EINVAL;
-	}
-	if (set_ack_timeout_mode_byband(pAd, ofdma_ack_tout, band_idx, OFDMA_TIME_OUT) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
-			"SET CTS/ACK Timeout Fail!!\n");
-		return -EFAULT;
-	}
-
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_NOTICE,
-			"SET OFDMA CTS/ACK Timeout SUCCESS!!\n");
-	return 0;
-}
-#endif
 #endif/*ACK_CTS_TIMEOUT_SUPPORT*/
 
 INT SetRtsThenCtsRetryCnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -13745,7 +12689,7 @@ INT mtk_cfg80211_set_txpwr_info(RTMP_ADAPTER *pAd, UCHAR ucTxPowerInfoCatg)
 	}
 	MTWF_PRINT("%s: BandIdx: %d, ucTxPowerInfoCatg: %d\n",
 		__func__, ucBandIdx, ucTxPowerInfoCatg);
-	g_fgCommand = TRUE;
+	g_fgCommand = 1;
 	return TxPowerShowInfo(pAd, ucTxPowerInfoCatg, ucBandIdx);
 error:
 	return FALSE;
@@ -13944,17 +12888,112 @@ INT mtk_cfg80211_set_sku_ctrl(RTMP_ADAPTER *pAd, UCHAR tx_pwr_sku_en)
 	ATECtrl->tx_pwr_sku_en = tx_pwr_sku_en;
 #endif /* CONFIG_ATE */
 #ifdef SINGLE_SKU_V2
-	return TxPowerSKUCtrl(pAd, tx_pwr_sku_en, ucBandIdx);
+	return TxPowerSKUCtrl(pAd, SINGLE_SKU_ON_OFF(pAd), ucBandIdx);
 #else
 	return TRUE;
 #endif /* SINGLE_SKU_V2 */
 }
+
+INT mtk_cfg80211_set_psu_sku_ctrl(RTMP_ADAPTER *pAd, UCHAR psu_sku_en)
+{
+	UINT8   ucBandIdx = 0;
+	struct  wifi_dev *wdev;
+
+#ifdef CONFIG_AP_SUPPORT
+	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
+		POS_COOKIE  pObj = (POS_COOKIE) pAd->OS_Cookie;
+		UCHAR	   apidx = pObj->ioctl_if;
+
+		/* obtain Band index */
+		if (apidx >= pAd->ApCfg.BssidNum)
+			return FALSE;
+
+		wdev = &pAd->ApCfg.MBSSID[apidx].wdev;
+		ucBandIdx = HcGetBandByWdev(wdev);
+	}
+#endif /* CONFIG_AP_SUPPORT */
+#ifdef CONFIG_STA_SUPPORT
+	IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
+		wdev = &pAd->StaCfg[0].wdev;
+		ucBandIdx = HcGetBandByWdev(wdev);
+	}
+#endif /* CONFIG_STA_SUPPORT */
+	MTWF_PRINT("%s: ucBandIdx = %d\n", __func__, ucBandIdx);
+	/* sanity check for Band index */
+	if (ucBandIdx >= CFG_WIFI_RAM_BAND_NUM)
+		return FALSE;
+	/* sanity check for input parameter */
+	if ((psu_sku_en != FALSE) && (psu_sku_en != TRUE)) {
+		MTWF_PRINT("Please input 1(Enable) or 0(Disable)!!\n");
+		return FALSE;
+	}
+	MTWF_PRINT("%s: PsuSkuEnable: %d\n", __func__, psu_sku_en);
+	/* Update Profile Info for SKU */
+#ifdef SINGLE_SKU_V2
+	pAd->CommonCfg.PsuSkuEnable = psu_sku_en;
+#endif /* SINGLE_SKU_V2 */
+
+#ifdef CONFIG_WLAN_SERVICE
+	/* Update SKU Status level in test_config Structure */
+	TESTMODE_SET_PARAM(pAd, 0, tx_pwr_sku_en, psu_sku_en);
+#endif /* CONFIG_WLAN_SERVICE */
+
+#ifdef SINGLE_SKU_V2
+	return TxPowerSKUCtrl(pAd, SINGLE_SKU_ON_OFF(pAd), ucBandIdx);
+#else
+	return TRUE;
+#endif /* SINGLE_SKU_V2 */
+}
+
+
+INT mtk_cfg80211_set_psu_sku_tbl_idx(RTMP_ADAPTER *pAd, UCHAR psu_sku_tbl_idx)
+{
+	UINT8   ucBandIdx = 0;
+	struct  wifi_dev *wdev;
+
+#ifdef CONFIG_AP_SUPPORT
+	IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
+		POS_COOKIE  pObj = (POS_COOKIE) pAd->OS_Cookie;
+		UCHAR	   apidx = pObj->ioctl_if;
+
+		/* obtain Band index */
+		if (apidx >= pAd->ApCfg.BssidNum)
+			return FALSE;
+
+		wdev = &pAd->ApCfg.MBSSID[apidx].wdev;
+		ucBandIdx = HcGetBandByWdev(wdev);
+	}
+#endif /* CONFIG_AP_SUPPORT */
+#ifdef CONFIG_STA_SUPPORT
+	IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
+		wdev = &pAd->StaCfg[0].wdev;
+		ucBandIdx = HcGetBandByWdev(wdev);
+	}
+#endif /* CONFIG_STA_SUPPORT */
+	MTWF_PRINT("%s: ucBandIdx = %d\n", __func__, ucBandIdx);
+	/* sanity check for Band index */
+	if (ucBandIdx >= CFG_WIFI_RAM_BAND_NUM)
+		return FALSE;
+	/* sanity check for input parameter */
+	if (psu_sku_tbl_idx >= MAX_SKU_TABLE_NUM) {
+		MTWF_PRINT("Please input index less then %d !!\n", MAX_SKU_TABLE_NUM);
+		return FALSE;
+	}
+	MTWF_PRINT("%s: PsuSkuTableIdx: %d\n", __func__, psu_sku_tbl_idx);
+	/* Update Profile Info for SKU */
+
+	pAd->CommonCfg.PsuSkuTableIdx = psu_sku_tbl_idx;
+
+	return TRUE;
+}
+
+
 INT mtk_cfg80211_set_sku_info(RTMP_ADAPTER *pAd)
 {
 	INT status = TRUE;
 #ifdef SINGLE_SKU_V2
 	/* print out Sku table info */
-	if (MtShowPwrLimitTable(pAd, POWER_LIMIT_TABLE_TYPE_SKU, 0) != NDIS_STATUS_SUCCESS)
+	if (MtShowPwrLimitTable(pAd, POWER_LIMIT_TABLE_TYPE_SKU, 0, 0) != NDIS_STATUS_SUCCESS)
 		status = SKU_FAIL;
 #endif /* SINGLE_SKU_V2 */
 	return status;
@@ -14083,16 +13122,7 @@ INT Get_Radio_Statistics(IN RTMP_ADAPTER * pAd,	OUT struct wifi_radio_stats *pSt
 
 	{
 		txCount = pAd->WlanCounters.TransmittedFragmentCount.u.LowPart;
-#if defined(MT7915) || defined(BELLWETHER) || defined(MT7990) || defined(MT7992) || defined(MT7993)
-		if (IS_MT7915(pAd) ||
-			IS_BELLWETHER(pAd) ||
-			IS_MT7990(pAd) ||
-			IS_MT7992(pAd) ||
-			IS_MT7993(pAd)) {
-			rxCount = (ULONG)pAd->WlanCounters.RxMpduCount.QuadPart;
-		} else
-#endif
-			rxCount = pAd->WlanCounters.ReceivedFragmentCount.QuadPart;
+		rxCount = (ULONG)pAd->WlanCounters.RxMpduCount.QuadPart;
 	}
 
 	txBytes = pAd->WlanCounters.TxTotByteCount.QuadPart;
@@ -14102,21 +13132,8 @@ INT Get_Radio_Statistics(IN RTMP_ADAPTER * pAd,	OUT struct wifi_radio_stats *pSt
 		"txBytes:%ld, rxBytes:%ld, TxCount:%ld, RxCount:%ld, chipid=%x\n",
 		txBytes, rxBytes, txCount, rxCount, pAd->ChipID);
 
-#if defined(MT7915) || defined(BELLWETHER) || defined(MT7990) || defined(MT7992) || defined(MT7993)
-	if (IS_MT7915(pAd) ||
-		IS_BELLWETHER(pAd) ||
-		IS_MT7990(pAd) ||
-		IS_MT7992(pAd) ||
-		IS_MT7993(pAd)) {
-		pStat->DiscardPacketsReceived = pAd->WlanCounters.RxFifoFullCount.u.LowPart;
-		pStat->ErrorsReceived = pAd->WlanCounters.RxFcsErrorCount.u.LowPart;
-	} else
-#endif
-	{
-		pStat->DiscardPacketsReceived = pAd->Counters8023.RxNoBuffer;
-		pStat->ErrorsReceived = pAd->WlanCounters.FCSErrorCount.u.LowPart;
-	}
-
+	pStat->DiscardPacketsReceived = pAd->WlanCounters.RxFifoFullCount.u.LowPart;
+	pStat->ErrorsReceived = pAd->WlanCounters.RxFcsErrorCount.u.LowPart;
 	pStat->PacketsSent = txCount;
 	pStat->PacketsReceived = rxCount;
 	pStat->BytesSent = txBytes;
@@ -14529,38 +13546,34 @@ VOID CalStaTxLatency(IN PMAC_TABLE_ENTRY pEntry, IN UINT32 transmitDelay, IN UIN
 	if (pEntry->tx_latency_max == 0) {
 		pEntry->tx_latency_min = transmitDelay;
 		pEntry->tx_latency_max = transmitDelay;
-		pEntry->tx_latency_avg = transmitDelay;
 	} else {
 		if (transmitDelay > 0) {
 			if (pEntry->tx_latency_min > transmitDelay)
 				pEntry->tx_latency_min = transmitDelay;
 			if (pEntry->tx_latency_max < transmitDelay)
 				pEntry->tx_latency_max = transmitDelay;
-			pEntry->tx_latency_avg =
-				(transmitDelay + pEntry->tx_latency_avg) / 2;
 		}
 	}
+	pEntry->tx_latency_avg += transmitDelay;
 
 #ifdef EAP_ENHANCE_STATS_SUPPORT
 	/* AirTime */
 	if (pEntry->air_latency_max == 0) {
 		pEntry->air_latency_min = airDelay;
 		pEntry->air_latency_max = airDelay;
-		pEntry->air_latency_avg = airDelay;
 	} else {
 		if (airDelay > 0) {
 			if (pEntry->air_latency_min > airDelay)
 				pEntry->air_latency_min = airDelay;
 			if (pEntry->air_latency_max < airDelay)
 				pEntry->air_latency_max = airDelay;
-			pEntry->air_latency_avg =
-				(airDelay + pEntry->air_latency_avg) / 2;
 		}
 	}
+	pEntry->air_latency_avg += airDelay;
+
 	/* TxCount */
 	if (pEntry->tx_cnt_max == 0) {
-		pEntry->tx_cnt_max = txCnt;
-		pEntry->tx_cnt_max = txCnt;
+		pEntry->tx_cnt_min = txCnt;
 		pEntry->tx_cnt_max = txCnt;
 	} else {
 		if (txCnt > 0) {
@@ -14568,12 +13581,26 @@ VOID CalStaTxLatency(IN PMAC_TABLE_ENTRY pEntry, IN UINT32 transmitDelay, IN UIN
 				pEntry->tx_cnt_min = txCnt;
 			if (pEntry->tx_cnt_max < txCnt)
 				pEntry->tx_cnt_max = txCnt;
-			pEntry->tx_cnt_avg =
-				(txCnt + pEntry->tx_cnt_avg) / 2;
 		}
 	}
+	pEntry->tx_cnt_avg += txCnt;
 #endif /* EAP_ENHANCE_STATS_SUPPORT */
 
+	/* PKT Cnt under different air delay */
+	if (airDelay < 15)
+		pEntry->tx_pkt_hist[airDelay]++;
+	else
+		pEntry->tx_pkt_hist[15]++;
+
+	if (txCnt <= 0xF) {
+		/* PKT Cnt of Retry x, MPDU Base */
+		pEntry->tx_pkt_ret[txCnt]++;
+
+		/* Avg Latency of Retry X PKT */
+		pEntry->tx_pkt_ret_dly_avg[txCnt] += transmitDelay;
+	}
+
+	pEntry->tx_pkt_num++;
 }
 #endif /* EAP_STATS_SUPPORT */
 

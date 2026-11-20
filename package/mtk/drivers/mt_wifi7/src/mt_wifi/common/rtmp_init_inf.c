@@ -47,7 +47,7 @@ INT rtmp_cfg_exit(RTMP_ADAPTER *pAd)
 }
 
 
-INT rtmp_cfg_init(RTMP_ADAPTER *pAd, RTMP_STRING *pHostName)
+INT rtmp_cfg_init(RTMP_ADAPTER *pAd)
 {
 #ifndef CONFIG_PROFILE_OFF
 	NDIS_STATUS status;
@@ -124,15 +124,11 @@ static INT rtmp_sys_exit(RTMP_ADAPTER *pAd)
 	RTMP_CLEAR_FLAG(pAd, fRTMP_ADAPTER_INTERRUPT_REGISTER_TO_OS);
 	bcn_bpcc_TaskExit(pAd);
 	RtmpMgmtTaskExit(pAd);
-#ifdef RTMP_TIMER_TASK_SUPPORT
-	if (IS_ASIC_CAP(pAd, fASIC_CAP_MGMT_TIMER_TASK))
-		NdisFreeSpinLock(&pAd->TimerQLock);
-#endif
 	return TRUE;
 }
 
 
-static INT rtmp_sys_init(RTMP_ADAPTER *pAd, RTMP_STRING *pHostName)
+static INT rtmp_sys_init(RTMP_ADAPTER *pAd)
 {
 	NDIS_STATUS status;
 
@@ -156,7 +152,7 @@ static INT rtmp_sys_init(RTMP_ADAPTER *pAd, RTMP_STRING *pHostName)
 		goto err1;
 
 	/* Initialize pAd->StaCfg[], pAd->ApCfg, pAd->CommonCfg to manufacture default*/
-	if (rtmp_cfg_init(pAd, pHostName) != TRUE) {
+	if (rtmp_cfg_init(pAd) != TRUE) {
 		MTWF_PRINT("%s: suggest to use l1profile. add l1profile.dat to /etc/wireless/.\n",
 			__func__);
 		goto err2;
@@ -200,6 +196,7 @@ static INT rtmp_sys_init(RTMP_ADAPTER *pAd, RTMP_STRING *pHostName)
 #ifdef ERR_RECOVERY
 	pAd->ErrRecoveryCtl.ad = pAd;
 #endif /* ERR_RECOVERY */
+
 
 	return TRUE;
 err2:
@@ -339,7 +336,7 @@ int mt_service_init(struct _RTMP_ADAPTER *ad)
 	serv_test->test_winfo->e2p_access_mode = PD_GET_E2P_ACCESS_MODE(ad->physical_dev);
 	if (PD_GET_E2P_ACCESS_MODE(ad->physical_dev) == E2P_FLASH_MODE
 		|| PD_GET_E2P_ACCESS_MODE(ad->physical_dev) == E2P_BIN_MODE)
-		chip_cap->efuse_size = get_dev_eeprom_size(ad);
+		chip_cap->efuse_size = get_dev_eeprom_size(ad->physical_dev);
 
 	os_move_mem(&serv_test->test_winfo->chip_cap.spe_map_list,
 			&cap->spe_map_list, sizeof(cap->spe_map_list));
@@ -347,6 +344,8 @@ int mt_service_init(struct _RTMP_ADAPTER *ad)
 		MCS_NSS_CAP(ad), sizeof(struct serv_mcs_nss_caps));
 	os_move_mem(&serv_test->test_winfo->chip_cap.qos,
 		&cap->qos, sizeof(struct qos_caps));
+	os_zero_mem(&serv_test->test_config,
+		sizeof(struct test_configuration));
 
 	ret = mt_agent_init_service(serv);
 	if (ret != SERV_STATUS_SUCCESS) {
@@ -402,8 +401,24 @@ int mt_service_close(struct _RTMP_ADAPTER *ad)
 
 #define ESTIMATE_INTFACE_SPD(_value_) ((_value_<<2)/5)
 #endif
+
+int wo_rxcnt_init(RTMP_ADAPTER *pAd)
+{
+	os_alloc_mem(pAd, (UCHAR **)&pAd->wo_rxcnt,
+		sizeof(struct wo_rx_total_cnt) * NUM_OF_TID * MAX_LEN_OF_MAC_TABLE);
+
+	if (!pAd->wo_rxcnt) {
+		MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_INTF, DBG_LVL_ERROR,
+		     "Allocate Fail\n");
+		return FALSE;
+	}
+
+	os_zero_mem(pAd->wo_rxcnt, sizeof(struct wo_rx_total_cnt) * NUM_OF_TID * MAX_LEN_OF_MAC_TABLE);
+	return TRUE;
+}
+
 /*rename from rt28xx_init*/
-int mt_wifi_init(VOID *pAdSrc, RTMP_STRING *pDefaultMac, RTMP_STRING *pHostName)
+int mt_wifi_init(VOID *pAdSrc)
 {
 	RTMP_ADAPTER *pAd = (RTMP_ADAPTER *)pAdSrc;
 	NDIS_STATUS Status;
@@ -443,13 +458,15 @@ int mt_wifi_init(VOID *pAdSrc, RTMP_STRING *pDefaultMac, RTMP_STRING *pHostName)
 
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
+	chip_update_chip_cap(pAd);
+
 	asic_show_mac_info(pAd);
 
 	/* reset Adapter flags */
 	RTMP_CLEAR_FLAGS(pAd);
 
 	/*for software system initialize*/
-	if (rtmp_sys_init(pAd, pHostName) != TRUE)
+	if (rtmp_sys_init(pAd) != TRUE)
 		goto err2;
 
 	Status = hw_start(pAd);
@@ -476,16 +493,6 @@ int mt_wifi_init(VOID *pAdSrc, RTMP_STRING *pDefaultMac, RTMP_STRING *pHostName)
 	/* Send LED Setting to MCU */
 	RTMPInitLEDMode(pAd);
 #endif /* LED_CONTROL_SUPPORT */
-#ifdef WIN_NDIS
-
-	/* Patch cardbus controller if EEPROM said so. */
-	if (pAd->bTest1 == FALSE)
-		RTMPPatchCardBus(pAd);
-
-#endif /* WIN_NDIS */
-#ifdef IKANOS_VX_1X0
-	VR_IKANOS_FP_Init(pAd->ApCfg.BssidNum, pAd->PermanentAddress);
-#endif /* IKANOS_VX_1X0 */
 	/* Microsoft HCT require driver send a disconnect event after driver initialization.*/
 	/* STA_STATUS_CLEAR_FLAG(pStaCfg, fSTA_STATUS_MEDIA_STATE_CONNECTED); */
 	OPSTATUS_CLEAR_FLAG(pAd, fOP_AP_STATUS_MEDIA_STATE_CONNECTED);
@@ -496,7 +503,6 @@ int mt_wifi_init(VOID *pAdSrc, RTMP_STRING *pDefaultMac, RTMP_STRING *pHostName)
 		MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_INTF, DBG_LVL_ERROR,
 			"beanform init fail!!\n");
 #endif
-
 
 #ifdef SMART_CARRIER_SENSE_SUPPORT
 	SCS_init(pAd);
@@ -550,6 +556,8 @@ int mt_wifi_init(VOID *pAdSrc, RTMP_STRING *pDefaultMac, RTMP_STRING *pHostName)
 		set_interface_speed(pAd, IfaceSpeed);
 #endif
 #endif
+
+
 	/*SW prepare done, enable system ready*/
 	mt_sys_ready(pAd);
 #ifdef DYNAMIC_VGA_SUPPORT
@@ -559,9 +567,6 @@ int mt_wifi_init(VOID *pAdSrc, RTMP_STRING *pDefaultMac, RTMP_STRING *pHostName)
 
 #endif /* DYNAMIC_VGA_SUPPORT */
 
-#ifdef UAPSD_SUPPORT
-	UAPSD_Init(pAd);
-#endif /* UAPSD_SUPPORT */
 	/* assign function pointers*/
 #ifdef MAT_SUPPORT
 	/* init function pointers, used in OS_ABL */
@@ -596,17 +601,22 @@ int mt_wifi_init(VOID *pAdSrc, RTMP_STRING *pDefaultMac, RTMP_STRING *pHostName)
 
 	HeraInitStbcPriority(pAd);
 #ifdef ACK_CTS_TIMEOUT_SUPPORT
-	if (TRUE != set_datcfg_ack_cts_timeout(pAd)) {
-		MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_INTF, DBG_LVL_ERROR,
-			"ERROR! DAT CONFIG ACK Fail!!\n");
-	}
+	set_datcfg_ack_cts_timeout(pAd);
 #endif/*ACK_CTS_TIMEOUT_SUPPORT*/
 
 	if (pAd->CommonCfg.bUseVhtRateFor2g)
 		MtCmdSetUseVhtRateFor2G(pAd);
 
-	if (pAd->CommonCfg.vht_1024_qam)
+	if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_5G) {
+		MTWF_DBG(pAd, DBG_CAT_INIT, CATINIT_INTF, DBG_LVL_NOTICE,
+			"set Vht1024QamSupport for 5G!!!\n");
 		MtCmdSetVht1024QamSupport(pAd);
+	}
+
+	if (!(cap->hw_rro_en && (cap->asic_caps & fASIC_CAP_HW_RRO))) {
+		if (wo_rxcnt_init(pAd) == FALSE)
+			goto err3;
+	}
 
 	return TRUE;
 err3:
@@ -726,10 +736,10 @@ VOID RTMPDrvOpen(VOID *pAdSrc)
 	}
 
 	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_OFFLOAD)) {
-		for (i = 0; i < 16; i++) {
-			MtCmdCr4Set(pAd, WA_SET_OPTION_MPDU_RETRY_LIMIT, i, 0);
+		for (i = 0; i < TxQ_AC_NUM; i++) {
+			MtCmdCr4Set(pAd, WA_SET_OPTION_PER_AC_RETRY, i, 0);
 			if (pAd->retrylimit[i] > 0) {
-				MtCmdCr4Set(pAd, WA_SET_OPTION_MPDU_RETRY_LIMIT, i, pAd->retrylimit[i]);
+				MtCmdCr4Set(pAd, WA_SET_OPTION_PER_AC_RETRY, i, pAd->retrylimit[i]);
 			}
 		}
 	}
@@ -771,6 +781,7 @@ VOID RTMPDrvClose(VOID *pAdSrc, VOID *net_dev)
 	BSS_STRUCT *mbss = NULL;
 	PDL_LIST ap_probe_rsp_vendor_ie_list = NULL;
 	UINT32 ie_count;
+	UINT32 i = 0;
 #endif /* CUSTOMER_VENDOR_IE_SUPPORT */
 #ifdef CONFIG_STA_SUPPORT
 	PSTA_ADMIN_CONFIG pStaCfg = NULL;
@@ -801,14 +812,12 @@ VOID RTMPDrvClose(VOID *pAdSrc, VOID *net_dev)
 #endif /* RTMP_MAC_PCI */
 	}
 #endif /* CONFIG_STA_SUPPORT */
-#ifdef MT_MAC
+
 	/* clear extend bss mac address */
 	NdisZeroMemory(pAd->ExtendMBssAddr, sizeof(pAd->ExtendMBssAddr));
 	NdisZeroMemory(pAd->ApcliAddr, sizeof(pAd->ApcliAddr));
 
-	if (IS_HIF_TYPE(pAd, HIF_MT))
-#endif /* MT_MAC */
-		RTMP_SET_FLAG(pAd, fRTMP_ADAPTER_HALT_IN_PROGRESS);
+	RTMP_SET_FLAG(pAd, fRTMP_ADAPTER_HALT_IN_PROGRESS);
 
 #ifdef CONFIG_AP_SUPPORT
 	for (j = 0; j < pAd->ApCfg.BssidNum; j++) {
@@ -856,7 +865,6 @@ VOID RTMPDrvClose(VOID *pAdSrc, VOID *net_dev)
 		apcli_vendor_ie->length = 0;
 	}
 #endif /* APCLI_SUPPORT */
-	UINT32 i = 0;
 
 	for (i = 0; i < pAd->ScanCtrl.ScanTab.BssNr; i++) {
 		if (pAd->ScanCtrl.ScanTab.BssEntry[i].CustomerBssEntry.vendor_ie.pointer != NULL) {
@@ -977,6 +985,7 @@ VOID RTMPDrvClose(VOID *pAdSrc, VOID *net_dev)
 #ifdef SINGLE_SKU_V2
 	RTMPResetSkuParam(pAd);
 	RTMPResetBackOffParam(pAd);
+	RTMPResetLgOfdmDupParam(pAd);
 #endif
 
 	/* tm exit */
@@ -1017,10 +1026,6 @@ VOID RTMPDrvClose(VOID *pAdSrc, VOID *net_dev)
 	/* WCNCR00034259: moved from RTMP{Reset, free}TxRxRingMemory() */
 	NdisFreeSpinLock(&pAd->CmdQLock);
 	NdisFreeSpinLock(&pAd->BPCC_CmdQLock);
-#ifdef RTMP_TIMER_TASK_SUPPORT
-	if (IS_ASIC_CAP(pAd, fASIC_CAP_MGMT_TIMER_TASK))
-		NdisFreeSpinLock(&pAd->TimerQLock);
-#endif /* RTMP_TIMER_TASK_SUPPORT */
 	/* Close Hw ctrl*/
 	HwCtrlExit(pAd);
 	RTMP_CLEAR_FLAG(pAd, fRTMP_ADAPTER_START_UP);
@@ -1064,9 +1069,6 @@ VOID RTMPDrvClose(VOID *pAdSrc, VOID *net_dev)
 	if (hwifi_get_inf_num(pAd) == 0) {
 		struct physical_device *ph_dev = pAd->physical_dev;
 
-		if (ph_dev->EEPROMImage)
-			os_free_mem(ph_dev->EEPROMImage);
-		ph_dev->EEPROMImage = NULL;
 #ifndef RT_CFG80211_SUPPORT
 #ifdef DOT11_SAE_SUPPORT
 		big_integer_lock_deinit();
@@ -1123,12 +1125,14 @@ VOID RTMPDrvClose(VOID *pAdSrc, VOID *net_dev)
 #ifdef WF_RESET_SUPPORT
 	ser_mngr_free_event_cb();
 #endif
+
+
 }
 
-PNET_DEV RtmpPhyNetDevMainCreate(VOID *pAdSrc)
+void *RtmpPhyNetDevMainCreate(VOID *pAdSrc)
 {
 	RTMP_ADAPTER *pAd = (RTMP_ADAPTER *)pAdSrc;
-	PNET_DEV pDevNew;
+	void *pDevNew;
 	UINT32 MC_RowID = 0, IoctlIF = 0;
 	char *dev_name;
 
@@ -1136,8 +1140,8 @@ PNET_DEV RtmpPhyNetDevMainCreate(VOID *pAdSrc)
 	if (!dev_name)
 		return NULL;
 
-	pDevNew = RtmpOSNetDevCreate((INT32)MC_RowID, (UINT32 *)&IoctlIF,
-					 INT_MAIN, 0, sizeof(struct mt_dev_priv), dev_name, FALSE);
+	pDevNew = os_net_dev_create((INT32)MC_RowID, (UINT32 *)&IoctlIF,
+				INT_MAIN, 0, sizeof(struct mt_net_dev_priv), dev_name, FALSE);
 #ifdef RT_CFG80211_SUPPORT
 #if defined(IWCOMMAND_CFG80211_SUPPORT) || defined(HOSTAPD_MBSS_SUPPORT)
 	if (pDevNew) {
@@ -1159,41 +1163,41 @@ static void WriteConfToDatFile(RTMP_ADAPTER *pAd)
 {
 	char	*cfgData = 0, *offset = 0;
 	RTMP_STRING *fileName = NULL, *pTempStr = NULL;
-	RTMP_OS_FD file_r, file_w;
-	RTMP_OS_FS_INFO osFSInfo;
+	MT_OS_FD file_r, file_w;
+	MT_OS_FS_INFO osFSInfo;
 	LONG rv, fileLen = 0;
 	int ret;
 
 	MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO, "----->\n");
 		fileName = STA_PROFILE_PATH;
 
-	RtmpOSFSInfoChange(&osFSInfo, TRUE);
-	file_r = RtmpOSFileOpen(fileName, O_RDONLY, 0);
+	os_fs_info_change(&osFSInfo, TRUE);
+	file_r = os_file_open(fileName, O_RDONLY, 0);
 
 	if (IS_FILE_OPEN_ERR(file_r)) {
 		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 			"-->1) Error opening file %s\n", fileName);
-		RtmpOSFSInfoChange(&osFSInfo, FALSE);
+		os_fs_info_change(&osFSInfo, FALSE);
 		return;
 	} else {
 		char tempStr[64] = {0};
 
-		while ((rv = RtmpOSFileRead(file_r, tempStr, 64)) > 0)
+		while ((rv = os_file_read(file_r, tempStr, 64)) > 0)
 			fileLen += rv;
 
 		os_alloc_mem(NULL, (UCHAR **)&cfgData, fileLen);
 
 		if (cfgData == NULL) {
-			RtmpOSFileClose(file_r);
+			os_file_close(file_r);
 			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 				"CfgData mem alloc fail. (fileLen = %ld)\n", fileLen);
 			goto out;
 		}
 
 		NdisZeroMemory(cfgData, fileLen);
-		RtmpOSFileSeek(file_r, 0);
-		rv = RtmpOSFileRead(file_r, (RTMP_STRING *)cfgData, fileLen);
-		RtmpOSFileClose(file_r);
+		os_file_seek(file_r, 0);
+		rv = os_file_read(file_r, (RTMP_STRING *)cfgData, fileLen);
+		os_file_close(file_r);
 
 		if (rv != fileLen) {
 			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
@@ -1202,20 +1206,20 @@ static void WriteConfToDatFile(RTMP_ADAPTER *pAd)
 		}
 	}
 
-	file_w = RtmpOSFileOpen(fileName, O_WRONLY | O_TRUNC, 0);
+	file_w = os_file_open(fileName, O_WRONLY | O_TRUNC, 0);
 
 	if (IS_FILE_OPEN_ERR(file_w))
 		goto WriteFileOpenErr;
 	else {
 		offset = (PCHAR) rtstrstr((RTMP_STRING *) cfgData, "Default\n");
 		offset += strlen("Default\n");
-		RtmpOSFileWrite(file_w, (RTMP_STRING *)cfgData, (int)(offset - cfgData));
+		os_file_write(file_w, (RTMP_STRING *)cfgData, (int)(offset - cfgData));
 		os_alloc_mem(NULL, (UCHAR **)&pTempStr, 512);
 
 		if (!pTempStr) {
 			MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 				"pTempStr mem alloc fail. (512)\n");
-			RtmpOSFileClose(file_w);
+			os_file_close(file_w);
 			goto WriteErr;
 		}
 
@@ -1309,13 +1313,13 @@ static void WriteConfToDatFile(RTMP_ADAPTER *pAd)
 					}
 				}
 
-				RtmpOSFileWrite(file_w, pTempStr, strlen(pTempStr));
-				RtmpOSFileWrite(file_w, "\n", 1);
+				os_file_write(file_w, pTempStr, strlen(pTempStr));
+				os_file_write(file_w, "\n", 1);
 			} else
 				break;
 		}
 
-		RtmpOSFileClose(file_w);
+		os_file_close(file_w);
 	}
 
 WriteErr:
@@ -1330,7 +1334,7 @@ WriteFileOpenErr:
 		os_free_mem(cfgData);
 
 out:
-	RtmpOSFSInfoChange(&osFSInfo, FALSE);
+	os_fs_info_change(&osFSInfo, FALSE);
 	MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO, "<-----\n");
 	return;
 }
@@ -1358,10 +1362,8 @@ INT write_dat_file_thread(
 		return 0;
 	}
 
-	RtmpOSTaskCustomize(pTask);
 	/* Update ssid, auth mode and encr type to DAT file */
 	WriteConfToDatFile(pAd);
-	RtmpOSTaskNotifyToExit(pTask);
 	return 0;
 }
 

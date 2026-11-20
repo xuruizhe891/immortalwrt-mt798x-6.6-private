@@ -48,6 +48,9 @@ struct freq_oper {
 	UCHAR prim_ch;
 	UCHAR cen_ch_1;
 	UCHAR cen_ch_2;
+	UINT32 prim_freq;
+	UINT32 center_freq1;
+	UINT32 center_freq2;
 	UCHAR rx_stream;
 	UCHAR ap_bw;
 	UCHAR ap_cen_ch;
@@ -280,6 +283,10 @@ UCHAR wlan_config_get_bw(struct wifi_dev *wdev);
 * Operate GET
 */
 struct _ADD_HT_INFO_IE *wlan_operate_get_addht(struct wifi_dev *wdev);
+UCHAR wlan_get_target_bw(
+	struct wifi_dev *wdev,
+	UCHAR channel,
+	UCHAR config_bw);
 UCHAR wlan_operate_get_bw(struct wifi_dev *wdev);
 UCHAR wlan_operate_get_ht_bw(struct wifi_dev *wdev);
 UCHAR wlan_operate_get_ht_stbc(struct wifi_dev *wdev);
@@ -366,6 +373,7 @@ INT32 wlan_operate_set_eht_bw(struct wifi_dev *wdev, UCHAR eht_bw);
  */
 VOID wlan_operate_update_ht_stbc(struct wifi_dev *wdev, UCHAR use_stbc);
 VOID wlan_operate_update_ht_cap(struct wifi_dev *wdev);
+VOID wlan_operate_update_ht_bw_cap(struct wifi_dev *wdev);
 /*
  *
  */

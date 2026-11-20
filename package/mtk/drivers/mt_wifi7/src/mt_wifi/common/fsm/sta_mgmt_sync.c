@@ -106,20 +106,20 @@ static BOOLEAN sta_rx_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 			(IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry))) {
 #ifdef CONFIG_MAP_SUPPORT
 			if (IS_MAP_ENABLE(pAd) && (wdev->channel == bcn_ie_list->Channel)) {
-				pStaCfg->ApcliInfStat.ApCliRcvBeaconTime = pAd->Mlme.Now32;
+				NdisGetSystemUpTime(&pStaCfg->ApcliInfStat.ApCliRcvBeaconTime);
 #ifdef DOT11_EHT_BE
 				sta_mld_update_rx_bcn_time(&pStaCfg->wdev, ML_APC_BCN_RX_TIME);
 #endif/*DOT11_EHT_BE*/
 				if (pDot11h && pDot11h->ChChangeCSA)
 					pDot11h->ChChangeCSA = FALSE;
 			} else if (!IS_MAP_ENABLE(pAd)) {
-				pStaCfg->ApcliInfStat.ApCliRcvBeaconTime = pAd->Mlme.Now32;
+				NdisGetSystemUpTime(&pStaCfg->ApcliInfStat.ApCliRcvBeaconTime);
 #ifdef DOT11_EHT_BE
 				sta_mld_update_rx_bcn_time(&pStaCfg->wdev, ML_APC_BCN_RX_TIME);
 #endif/*DOT11_EHT_BE*/
 			}
 #else
-			pStaCfg->ApcliInfStat.ApCliRcvBeaconTime = pAd->Mlme.Now32;
+			NdisGetSystemUpTime(&pStaCfg->ApcliInfStat.ApCliRcvBeaconTime);
 #ifdef DOT11_EHT_BE
 			sta_mld_update_rx_bcn_time(&pStaCfg->wdev, ML_APC_BCN_RX_TIME);
 #endif/*DOT11_EHT_BE*/
@@ -221,6 +221,11 @@ static BOOLEAN sta_rx_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 
 		if (SSID_EQUAL(pStaCfg->CfgSsid, pStaCfg->CfgSsidLen, bcn_ie_list->Ssid, bcn_ie_list->SsidLen))
 			sta_mld_link_change_handle(pAd, wdev, pEntry->wcid, bcn_ie_list);
+		if (SSID_EQUAL(pStaCfg->Ssid, pStaCfg->SsidLen, bcn_ie_list->Ssid, bcn_ie_list->SsidLen)) {
+			if (at2lm_mld_sta_handle(pAd, wdev, pEntry->wcid, bcn_ie_list) < 0)
+				MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_T2LM, DBG_LVL_INFO,
+					"T2LM handle fail\n");
+		}
 #endif
 	}
 
@@ -236,6 +241,7 @@ static BOOLEAN sta_rx_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 
 #endif /* DOT11_N_SUPPORT */
 	/* Housekeeping "SsidBssTab" table for later-on ROAMing usage. */
+#ifndef RT_CFG80211_SUPPORT
 	Bssidx = BssTableSearchWithSSID(&pStaCfg->MlmeAux.SsidBssTab, bcn_ie_list->Bssid,
 									bcn_ie_list->Ssid, bcn_ie_list->SsidLen, bcn_ie_list->Channel);
 
@@ -253,7 +259,7 @@ static BOOLEAN sta_rx_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 			NdisMoveMemory(pBssEntry->MacAddr, bcn_ie_list->Addr2, MAC_ADDR_LEN);
 		}
 	}
-
+#endif
 	/* Update ScanTab */
 	Bssidx = BssTableSearch(ScanTab, bcn_ie_list->Bssid, bcn_ie_list->Channel);
 
@@ -390,7 +396,7 @@ static BOOLEAN sta_rx_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 			eht_update_peer_dscb_info(wdev, pEntry, &bcn_ie_list->cmm_ies);
 #endif
 
-		if ((pAd->CommonCfg.bIEEE80211H == 1) &&
+		if ((pAd->CommonCfg.bIEEE80211H == 1) && (pAd->CommonCfg.CSAEnable) &&
 			(bcn_ie_list->NewChannel != 0) &&
 			(bcn_ie_list->Channel != bcn_ie_list->NewChannel)
 #ifdef CONFIG_MAP_SUPPORT
@@ -637,8 +643,7 @@ static BOOLEAN sta_rx_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 		/* MT7636 STA Legacy PS (PS-POLL) and WMM PS is offload to FW */
 #else
 
-		if ((INFRA_ON(pStaCfg) && (RtmpPktPmBitCheck(pAd, pStaCfg) == TRUE)) ||
-			(pAd->CommonCfg.bAPSDForcePowerSave)) {
+		if ((INFRA_ON(pStaCfg) && (RtmpPktPmBitCheck(pAd, pStaCfg) == TRUE))) {
 			/*
 				 1. AP has backlogged unicast-to-me frame, stay AWAKE, send PSPOLL
 				 2. AP has backlogged broadcast/multicast frame and we want those frames, stay AWAKE
@@ -647,16 +652,6 @@ static BOOLEAN sta_rx_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 				 5. otherwise, put PHY back to sleep to save battery.
 			*/
 			if (bcn_ie_list->MessageToMe) {
-#ifdef UAPSD_SUPPORT
-				if (pStaCfg->wdev.UapsdInfo.bAPSDCapable &&
-					pAd->CommonCfg.APEdcaParm[0].bAPSDCapable &&
-					pAd->CommonCfg.bAPSDAC_BE &&
-					pAd->CommonCfg.bAPSDAC_BK &&
-					pAd->CommonCfg.bAPSDAC_VI &&
-					pAd->CommonCfg.bAPSDAC_VO) {
-					pAd->CommonCfg.bNeedSendTriggerFrame = TRUE;
-				} else
-#endif /* UAPSD_SUPPORT */
 				{
 					if (pStaCfg->WindowsBatteryPowerMode == Ndis802_11PowerModeFast_PSP) {
 						MAC_TABLE_ENTRY *pEntry = GetAssociatedAPByWdev(pAd, &pStaCfg->wdev);
@@ -741,7 +736,6 @@ static BOOLEAN sta_probe_response_xmit(struct _RTMP_ADAPTER *pAd,
 	BOOLEAN	  Privacy;
 	USHORT		  CapabilityInfo;
 	struct _build_ie_info ie_info = {0};
-	ADD_HT_INFO_IE *addht;
 	PSTA_ADMIN_CONFIG pStaCfg = GetStaCfgByWdev(pAd, wdev);
 	struct legacy_rate *rate = &pStaCfg->StaActive.rate;
 
@@ -750,7 +744,6 @@ static BOOLEAN sta_probe_response_xmit(struct _RTMP_ADAPTER *pAd,
 	if (!pStaCfg)
 		return FALSE;
 
-	addht = wlan_operate_get_addht(wdev);
 	ie_info.frame_subtype = SUBTYPE_PROBE_RSP;
 	ie_info.channel = wdev->channel;
 	ie_info.phy_mode = wdev->PhyMode;
@@ -1413,7 +1406,9 @@ static BOOLEAN sta_join_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 							pStaCfg->MlmeAux.sae_conn_type = pInBss->sae_conn_type;
 #endif
 							pStaCfg->MlmeAux.rsnxe_len = pInBss->rsnxe_len;
+#ifndef APCLI_CFG80211_SUPPORT
 							NdisMoveMemory(pStaCfg->MlmeAux.rsnxe_content, pInBss->rsnxe_content, pInBss->rsnxe_len);
+#endif
 						}
 					}
 #ifdef CONFIG_MAP_SUPPORT
@@ -1423,19 +1418,16 @@ static BOOLEAN sta_join_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 						IS_AKM_OWE(pEntry_SecConfig->AKMMap) ||
 						IS_AKM_OPEN(pEntry_SecConfig->AKMMap))) || !IS_MAP_ENABLE(pAd)) {
 #endif
+						/* Set MFPC/MFPR according to the AKM setting */
 						if (IS_AKM_WPA3PSK(pProfile_SecConfig->AKMMap) ||
 						IS_AKM_WPA3_192BIT(pProfile_SecConfig->AKMMap) ||
 						IS_AKM_WPA3(pProfile_SecConfig->AKMMap) ||
-						IS_AKM_OWE(pProfile_SecConfig->AKMMap)) {
-						/* if use WPA3/WPA3PSK/OWE, force to PMF connect */
-						pProfile_SecConfig->PmfCfg.MFPC = TRUE;
-							if (IS_AKM_WPA2PSK_ONLY(pEntry_SecConfig->AKMMap)) {
-							/*If AP is WPA2PSK only, set MFP Required to 0 to support both MFP capable/noncapable AP*/
-								pProfile_SecConfig->PmfCfg.MFPR = FALSE;
-							}
-							else
-								pProfile_SecConfig->PmfCfg.MFPR = TRUE;
-						}
+						IS_AKM_OWE(pProfile_SecConfig->AKMMap))
+							pProfile_SecConfig->PmfCfg.MFPC = TRUE;
+						if (IS_AKM_FORCE_PMF_REQUIRED(pEntry_SecConfig->AKMMap))
+							pProfile_SecConfig->PmfCfg.MFPR = TRUE;
+						else
+							pProfile_SecConfig->PmfCfg.MFPR = FALSE;
 
 						if (IS_AKM_OPEN(pProfile_SecConfig->AKMMap)) {
 						/* if use OPEN security, force disable PMF flags */
@@ -1448,11 +1440,10 @@ static BOOLEAN sta_join_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 
 					if (((pProfile_SecConfig->PmfCfg.MFPR) && (RsnCap.field.MFPC == FALSE))
 						|| ((pProfile_SecConfig->PmfCfg.MFPC == FALSE) && (RsnCap.field.MFPR))) {
-						MTWF_DBG(pAd,
-							DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
-							"PMF fail: peer MFPR = %d, MFPC = %d\n",
+						MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_PMF, DBG_LVL_ERROR,
+							" PMF fail: peer MFPR = %d, MFPC = %d\n",
 							RsnCap.field.MFPR, RsnCap.field.MFPC);
-						return FALSE; /* None matched*/
+						return FALSE; /* None matched */
 					}
 
 					if ((pProfile_SecConfig->PmfCfg.MFPC) && (RsnCap.field.MFPC)) {
@@ -1579,6 +1570,9 @@ static BOOLEAN sta_join_peer_response_updated(struct _RTMP_ADAPTER *pAd,
 			pStaCfg->StaActive.SupportedPhyInfo.bHtEnable = TRUE;
 
 			cfg_ht_bw = ie_list->cmm_ies.ht_cap.HtCapInfo.ChannelWidth;
+			if (ie_list->cmm_ies.ht_op.AddHtInfo.RecomWidth != cfg_ht_bw)
+				cfg_ht_bw = ie_list->cmm_ies.ht_op.AddHtInfo.RecomWidth;
+
 			if (cfg_ht_bw) {
 				wlan_operate_set_ht_bw(wdev, BW_40, wlan_operate_get_ext_cha(wdev));
 				pStaCfg->StaActive.SupportedPhyInfo.bw = BW_40;

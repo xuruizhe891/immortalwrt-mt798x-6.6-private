@@ -16,7 +16,6 @@
 #include "bss_mngr.h"
 
 #ifdef DOT11_EHT_BE
-#ifndef RT_CFG80211_SUPPORT
 int build_mlo_kde(
 	IN u8 data_type,
 	IN struct _MAC_TABLE_ENTRY *entry,
@@ -31,18 +30,18 @@ int build_mlo_kde(
 	struct mld_entry_t *mld_entry = NULL;
 	struct _MAC_TABLE_ENTRY *tmp_entry_ptr[MLD_LINK_MAX];
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 	if (!mld_entry) {
 		MTWF_DBG(entry->pAd, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_ERROR,
 			"mld_entry=NULL\n");
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return -1;
 	}
 	for (link_index = 0; link_index < MLD_LINK_MAX; link_index++)
 		tmp_entry_ptr[link_index] = mld_entry->link_entry[link_index];
 
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	if (is_all_link)
 		entry_ptr = tmp_entry_ptr[i];
@@ -94,6 +93,7 @@ next:
 	return 0;
 }
 
+#ifndef RT_CFG80211_SUPPORT
 int parse_all_mlo_link_kde(
 	IN struct _MAC_TABLE_ENTRY *entry,
 	IN u8 **mlo_kde,
@@ -108,18 +108,18 @@ int parse_all_mlo_link_kde(
 	struct mld_entry_t *mld_entry = NULL;
 	struct _MAC_TABLE_ENTRY *tmp_entry_ptr[MLD_LINK_MAX];
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 	if (!mld_entry) {
 		MTWF_DBG(entry->pAd, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_ERROR,
 			"mld_entry=NULL\n");
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return -1;
 	}
 	for (link_index = 0; link_index < MLD_LINK_MAX; link_index++)
 		tmp_entry_ptr[link_index] = mld_entry->link_entry[link_index];
 
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	for (i = 0; i < mlo_kde_num; i++) {
 		kde_ptr = (KDE_HDR *) mlo_kde[i];
@@ -181,16 +181,16 @@ int parse_all_mlo_gtk_kde(
 			return -1;
 		}
 
-		mt_rcu_read_lock();
+		mt_os_lockless_enter(os_lockless_ctx_get());
 		mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 		if (!mld_entry) {
 			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_ERROR,
 			"ERROR, mld_entry=NULL\n");
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			return -1;
 		}
 		entry_ptr = mld_entry->link_entry[link_id];
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 
 		if (!entry_ptr || !entry_ptr->wdev) {
 			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_ERROR,
@@ -231,22 +231,23 @@ int mlo_install_key(
 	struct _MAC_TABLE_ENTRY *entry_ptr;
 	struct mld_entry_t *mld_entry = NULL;
 	struct _MAC_TABLE_ENTRY *tmp_entry_ptr[MLD_LINK_MAX];
+	struct wifi_dev *wdev;
 	u8 i = 0, link_index = 0;
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 
 	if (!mld_entry) {
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_ERROR,
 		"ERROR, mld_entry=NULL\n");
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return -1;
 	}
 
 	for (link_index = 0; link_index < MLD_LINK_MAX; link_index++)
 		tmp_entry_ptr[link_index] = mld_entry->link_entry[link_index];
 
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	if (IS_CIPHER_TKIP(pInfo->Cipher))
 		pKey->KeyLen = LEN_TKIP_TK;
@@ -292,17 +293,51 @@ int mlo_install_key(
 		entry_ptr = tmp_entry_ptr[i++];
 		if (!entry_ptr)
 			continue;
-
-		pInfo->Wcid = entry_ptr->wcid;
-		pInfo->BssIndex = entry_ptr->func_tb_idx;
-		os_move_mem(pInfo->PeerAddr, entry_ptr->Addr, MAC_ADDR_LEN);
-		hex_dump("PTK:", pInfo->Key.Key, 32);
-		MTWF_DBG(entry_ptr->pAd, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_INFO,
-					"install key for wcid = %d\n",
+		wdev = entry_ptr->wdev;
+		if (pInfo->Operation == SEC_ASIC_ADD_PAIRWISE_KEY) {
+			pInfo->Wcid = entry_ptr->wcid;
+			pInfo->BssIndex = wdev->bss_info_argument.ucBssIndex;
+			os_move_mem(pInfo->PeerAddr, entry_ptr->Addr, MAC_ADDR_LEN);
+			hex_dump("PTK:", pInfo->Key.Key, 32);
+			MTWF_DBG(entry_ptr->pAd, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_INFO,
+					"install PTK for wcid = %d\n",
 					entry_ptr->wcid);
+			HW_ADDREMOVE_KEYTABLE(entry_ptr->pAd, pInfo);
+			RtmpusecDelay(5000);/*delay 5ms for updating key*/
+		} else if (pInfo->Operation == SEC_ASIC_ADD_GROUP_KEY) {
 
-		HW_ADDREMOVE_KEYTABLE(entry_ptr->pAd, pInfo);
-		RtmpusecDelay(5000);/*delay 5ms for updating key*/
+			if (pInfo->IGTKKeyLen) {
+				pInfo->BssIndex = wdev->bss_info_argument.ucBssIndex;
+				os_move_mem(pInfo->PeerAddr, BROADCAST_ADDR, MAC_ADDR_LEN);
+				hex_dump("IGTK:", pInfo->Key.Key, LEN_BIP128_IGTK);
+				MTWF_DBG(entry_ptr->pAd, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_INFO,
+						"install IGTK for wcid = %d\n",
+						pInfo->Wcid);
+				HW_ADDREMOVE_KEYTABLE(entry_ptr->pAd, pInfo);
+				RtmpusecDelay(5000);/*delay 5ms for updating key*/
+			} else if (pInfo->bigtk_key_len) {
+				pInfo->BssIndex = wdev->bss_info_argument.ucBssIndex;
+				os_move_mem(pInfo->PeerAddr, BROADCAST_ADDR, MAC_ADDR_LEN);
+				hex_dump("BigTK:", pInfo->Key.Key, LEN_BIP128_IGTK);
+				MTWF_DBG(entry_ptr->pAd, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_INFO,
+						"install BigTK for wcid = %d\n",
+						pInfo->Wcid);
+				HW_ADDREMOVE_KEYTABLE(entry_ptr->pAd, pInfo);
+				RtmpusecDelay(5000);/*delay 5ms for updating key*/
+
+			} else {
+				pInfo->BssIndex = wdev->bss_info_argument.ucBssIndex;
+				os_move_mem(pInfo->PeerAddr, BROADCAST_ADDR, MAC_ADDR_LEN);
+				hex_dump("GTK:", pInfo->Key.Key, LEN_MAX_GTK);
+				MTWF_DBG(entry_ptr->pAd, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_INFO,
+						"install GTK for wcid = %d\n",
+						pInfo->Wcid);
+				HW_ADDREMOVE_KEYTABLE(entry_ptr->pAd, pInfo);
+				RtmpusecDelay(5000);/*delay 5ms for updating key*/
+			}
+
+		}
+
 	} while (i < MLD_LINK_MAX);
 
 	return 0;
@@ -319,18 +354,18 @@ int mlo_update_port_secure(
 	struct mld_entry_t *mld_entry = NULL;
 	struct _MAC_TABLE_ENTRY *tmp_entry_ptr[MLD_LINK_MAX];
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 	if (!mld_entry) {
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_ERROR,
 			"ERROR, mld_entry=NULL\n");
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return -1;
 	}
 
 	for (link_index = 0; link_index < MLD_LINK_MAX; link_index++)
 		tmp_entry_ptr[link_index] = mld_entry->link_entry[link_index];
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	do {
 		entry_ptr = tmp_entry_ptr[i++];
@@ -377,18 +412,18 @@ int mlo_install_group_key(
 		return -1;
 	}
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 	if (!mld_entry) {
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_MLO, DBG_LVL_ERROR,
 		"ERROR, mld_entry=NULL\n");
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return -1;
 	}
 
 	for (idx = 0; idx < MLD_LINK_MAX; idx++)
 		tmp_entry_ptr[idx] = mld_entry->link_entry[idx];
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	for (idx = 0; idx < MLD_LINK_MAX; idx++) {
 		entry_ptr = tmp_entry_ptr[idx];

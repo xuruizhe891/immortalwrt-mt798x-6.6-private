@@ -142,7 +142,7 @@ INT sta_send_mlme_pkt(RTMP_ADAPTER *pAd, PNDIS_PACKET pkt, struct wifi_dev *wdev
 	pHeader_802_11 = (HEADER_802_11 *)(pSrcBufVA + tx_hw_hdr_len);
 	RTMP_SET_PACKET_WCID(pkt, sta_mlme_search_wcid(pAd, pHeader_802_11->Addr1, pHeader_802_11->Addr2, pkt));
 
-	if (in_altx_filter_list(pHeader_802_11)
+	if (in_altx_filter_list(pAd, pHeader_802_11)
 		&& (pHeader_802_11->FC.Type == FC_TYPE_MGMT)
 		) {
 		if (!(RTMP_GET_PACKET_TXTYPE(pkt) == TX_ATE_FRAME))
@@ -151,6 +151,11 @@ INT sta_send_mlme_pkt(RTMP_ADAPTER *pAd, PNDIS_PACKET pkt, struct wifi_dev *wdev
 
 	if  (is_data_queue) {
 		RTMP_SET_PACKET_MGMT_PKT_DATA_QUE(pkt, 1);
+	}
+
+	if (((q_idx & FORCE_USE_ALTX_FLAG) == FORCE_USE_ALTX_FLAG)) {
+		RTMP_SET_PACKET_TYPE(pkt, TX_ALTX);
+		q_idx &= (~FORCE_USE_ALTX_FLAG);
 	}
 
 	ret = qm_ops->enq_mgmtq_pkt(pAd, wdev, pkt);
@@ -251,7 +256,8 @@ VOID sta_build_cache_802_11_header(RTMP_ADAPTER *pAd, struct _TX_BLK *pTxBlk, UC
 		if (!MAC_ADDR_EQUAL((pTxBlk->pSrcBufHeader + MAC_ADDR_LEN), pAd->CurrentAddress)) {
 			wifi_hdr->FC.FrDs = 1;
 			/* ADDR4 = SA */
-			COPY_MAC_ADDR(&wifi_hdr->Octet[0], pTxBlk->pSrcBufHeader + MAC_ADDR_LEN);
+			COPY_MAC_ADDR((UINT8 *)wifi_hdr + offsetof(HEADER_802_11, Octet),
+				pTxBlk->pSrcBufHeader + MAC_ADDR_LEN);
 			pTxBlk->wifi_hdr_len += MAC_ADDR_LEN;
 		}
 
@@ -260,11 +266,7 @@ VOID sta_build_cache_802_11_header(RTMP_ADAPTER *pAd, struct _TX_BLK *pTxBlk, UC
 
 	pStaCfg = GetStaCfgByWdev(pAd, tr_entry->wdev);
 
-	if (pAd->CommonCfg.bAPSDForcePowerSave)
-		wifi_hdr->FC.PwrMgmt = PWR_SAVE;
-	else
-		wifi_hdr->FC.PwrMgmt = (RtmpPktPmBitCheck(pAd, pStaCfg) == TRUE);
-
+	wifi_hdr->FC.PwrMgmt = (RtmpPktPmBitCheck(pAd, pStaCfg) == TRUE);
 
 	pTxBlk->dot11_type = wifi_hdr->FC.Type;
 	pTxBlk->dot11_subtype = wifi_hdr->FC.SubType;
@@ -329,7 +331,8 @@ VOID sta_build_802_11_header(RTMP_ADAPTER *pAd, struct _TX_BLK *pTxBlk)
 #ifdef CLIENT_WDS
 		if (!MAC_ADDR_EQUAL((pTxBlk->pSrcBufHeader + MAC_ADDR_LEN), tr_entry->wdev->if_addr)) {
 			wifi_hdr->FC.FrDs = 1;
-			COPY_MAC_ADDR(&wifi_hdr->Octet[0], pTxBlk->pSrcBufHeader + MAC_ADDR_LEN);/* ADDR4 = SA */
+			COPY_MAC_ADDR((UINT8 *)wifi_hdr + offsetof(HEADER_802_11, Octet),
+				pTxBlk->pSrcBufHeader + MAC_ADDR_LEN);/* ADDR4 = SA */
 			pTxBlk->wifi_hdr_len += MAC_ADDR_LEN;
 		}
 #endif /* CLIENT_WDS */
@@ -351,10 +354,7 @@ VOID sta_build_802_11_header(RTMP_ADAPTER *pAd, struct _TX_BLK *pTxBlk)
 	if (!IS_CIPHER_NONE(pTxBlk->CipherAlg))
 		wifi_hdr->FC.Wep = 1;
 
-	if (pAd->CommonCfg.bAPSDForcePowerSave)
-		wifi_hdr->FC.PwrMgmt = PWR_SAVE;
-	else
-		wifi_hdr->FC.PwrMgmt = (RtmpPktPmBitCheck(pAd, pStaCfg) == TRUE);
+	wifi_hdr->FC.PwrMgmt = (RtmpPktPmBitCheck(pAd, pStaCfg) == TRUE);
 
 	/* build QOS Control bytes */
 	if (TX_BLK_TEST_FLAG(pTxBlk, fTX_bWMM)) {
@@ -417,14 +417,14 @@ INT sta_ieee_802_3_data_rx(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _RX_
 			if (IS_ENTRY_MLO(pEntry)) {
 				struct mld_entry_t *mld_entry;
 
-				mt_rcu_read_lock();
-				mld_entry = rcu_dereference(pEntry->mld_entry);
+				mt_os_lockless_enter(os_lockless_ctx_get());
+				mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 				if (!mld_entry) {
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 					return FALSE;
 				}
 				Idx = mld_entry->ba_info.RecWcidArray[pRxBlk->TID];
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 			}
 #endif /* DOT11_EHT_BE */
 
@@ -535,14 +535,14 @@ INT sta_ieee_802_11_data_rx(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _RX
 			if (IS_ENTRY_MLO(pEntry)) {
 				struct mld_entry_t *mld_entry;
 
-				mt_rcu_read_lock();
-				mld_entry = rcu_dereference(pEntry->mld_entry);
+				mt_os_lockless_enter(os_lockless_ctx_get());
+				mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 				if (!mld_entry) {
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 					return FALSE;
 				}
 				Idx = mld_entry->ba_info.RecWcidArray[pRxBlk->TID];
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 			}
 #endif /* DOT11_EHT_BE */
 
@@ -619,67 +619,6 @@ INT sta_ieee_802_11_data_rx(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _RX
 	}
 
 	pRxBlk->pData = pData;
-#if defined(SOFT_ENCRYPT)
-
-	/* Use software to decrypt the encrypted frame if necessary.
-	 *   If a received "encrypted" unicast packet(its WEP bit as 1)
-	 *   and it's passed to driver with "Decrypted" marked as 0 in RxInfo.
-	 */
-	if (!IS_HIF_TYPE(pAd, HIF_MT)) {
-		if ((pFmeCtrl->Wep == 1) && (pRxInfo->Decrypted == 0)) {
-#ifdef HDR_TRANS_SUPPORT
-
-			if (RX_BLK_TEST_FLAG(pRxBlk, fRX_HDR_TRANS)) {
-				UCHAR wdev_idx = RTMP_GET_PACKET_WDEV(pRxBlk->pRxPacket);
-
-				status = RTMPSoftDecryptionAction(pAd,
-												  pRxBlk->FC,
-												  UserPriority,
-												  &pEntry->PairwiseKey,
-												  wdev_idx,
-												  pRxBlk->pTransData + 14,
-												  &(pRxBlk->TransDataSize));
-			} else
-#endif /* HDR_TRANS_SUPPORT */
-			{
-				CIPHER_KEY *pSwKey = &pEntry->PairwiseKey;
-
-				if (IS_ENTRY_PEER_AP(pEntry)) {
-					pSwKey = RTMPSwCipherKeySelection(pAd,
-													  pRxBlk->pData, pRxBlk,
-													  pEntry);
-
-					/* Cipher key table selection */
-					if (!pSwKey) {
-						MTWF_DBG(NULL, DBG_CAT_RX,
-						CATRX_802_11D, DBG_LVL_DEBUG,
-						"No valid cipher key for SW decryption!!!\n");
-						RELEASE_NDIS_PACKET(pAd, pRxBlk->pRxPacket, NDIS_STATUS_FAILURE);
-						return;
-					}
-				}
-
-				status = RTMPSoftDecryptionAction(pAd,
-												  pRxBlk->FC,
-												  UserPriority,
-												  pSwKey,
-												  wdev_idx,
-												  pRxBlk->pData,
-												  &(pRxBlk->DataSize));
-			}
-
-			if (status != NDIS_STATUS_SUCCESS) {
-				RELEASE_NDIS_PACKET(pAd, pRxBlk->pRxPacket, NDIS_STATUS_FAILURE);
-				return;
-			}
-
-			/* Record the Decrypted bit as 1 */
-			pRxInfo->Decrypted = 1;
-		}
-	}
-
-#endif /* SOFT_ENCRYPT */
-
 	/* Case I  Process Broadcast & Multicast data frame */
 	MTWF_DBG(NULL, DBG_CAT_RX, CATRX_802_11D, DBG_LVL_DEBUG,
 	"pRxInfo->Bcast=%d,pRxInfo->Mcast=%d,pRxBlk->Flags=0x%x,fRX_AP/STA/ADHOC=0x%x/0x%x/0x%x\n",
@@ -724,14 +663,12 @@ INT sta_ieee_802_11_data_rx(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _RX
 #else
 #endif /* STA_LP_PHASE_2_SUPPORT */
 		pEntry->LastRxRate = (ULONG)(pRxBlk->rx_rate.word);
-#ifdef TXBF_SUPPORT
 
 		if (pRxBlk->rx_rate.field.ShortGI)
 			pEntry->OneSecRxSGICount++;
 		else
 			pEntry->OneSecRxLGICount++;
 
-#endif /* TXBF_SUPPORT */
 #ifdef DBG_DIAGNOSE
 
 		if (pAd->DiagStruct.inited) {
@@ -758,8 +695,6 @@ INT sta_ieee_802_11_data_rx(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _RX
 #endif /* XLINK_SUPPORT */
 	wdev->LastSNR0 = (UCHAR)(pRxBlk->rx_signal.raw_snr[0]);
 	wdev->LastSNR1 = (UCHAR)(pRxBlk->rx_signal.raw_snr[1]);
-	pEntry->freqOffset = (CHAR)(pRxBlk->rx_signal.freq_offset);
-	pEntry->freqOffsetValid = TRUE;
 
 	if ((pRxBlk->FN != 0) || (pFmeCtrl->MoreFrag != 0)) {
 		bFragment = TRUE;
@@ -1340,11 +1275,16 @@ BOOLEAN sta_fill_non_offload_tx_blk(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, st
 		if (IS_WCID_VALID(pAd, pTxBlk->Wcid))
 			pTxBlk->pMacEntry = entry_get(pAd, pTxBlk->Wcid);
 
-		pTxBlk->pTransmit = &pTxBlk->pMacEntry->HTPhyMode;
 		pMacEntry = pTxBlk->pMacEntry;
+
+		if (!pMacEntry)
+			MTWF_DBG(NULL, DBG_CAT_TX, CATTX_DATA, DBG_LVL_DEBUG,
+				"Err!! pMacEntry is NULL!!\n");
+		else
+			pTxBlk->pTransmit = &pTxBlk->pMacEntry->HTPhyMode;
 #ifdef MULTI_WMM_SUPPORT
 
-		if (IS_ENTRY_PEER_AP(pMacEntry))
+		if (pMacEntry && IS_ENTRY_PEER_AP(pMacEntry))
 			pTxBlk->QueIdx = EDCA_WMM1_AC0_PIPE;
 
 #endif /* MULTI_WMM_SUPPORT */
@@ -1395,7 +1335,8 @@ BOOLEAN sta_fill_non_offload_tx_blk(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, st
 					}
 
 					/* For each tx packet, update our MAT convert engine databases.*/
-					donglePkt = (PNDIS_PACKET)MATEngineTxHandle(pAd, pPacket, 0, pTxBlk->pMacEntry->EntryType);
+					if (pTxBlk->pMacEntry)
+						donglePkt = (PNDIS_PACKET)MATEngineTxHandle(pAd, pPacket, 0, pTxBlk->pMacEntry->EntryType);
 
 					if (donglePkt) {
 						RELEASE_NDIS_PACKET(pAd, pPacket, NDIS_STATUS_SUCCESS);
@@ -1415,19 +1356,18 @@ BOOLEAN sta_fill_non_offload_tx_blk(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, st
 
 				/* If support WMM, enable it.*/
 				if (OPSTATUS_TEST_FLAG(pAd, fOP_STATUS_WMM_INUSED) &&
+					pMacEntry &&
 					CLIENT_STATUS_TEST_FLAG(pMacEntry, fCLIENT_STATUS_WMM_CAPABLE))
 					TX_BLK_SET_FLAG(pTxBlk, fTX_bWMM);
 			}
 		}
 
 		if (pTxBlk->TxFrameType == TX_LEGACY_FRAME) {
-			if (((RTMP_GET_PACKET_LOWRATE(pPacket))
-#ifdef UAPSD_SUPPORT
-				 && (!(pMacEntry && (pMacEntry->bAPSDFlagSPStart)))
-#endif /* UAPSD_SUPPORT */
-				) ||
-				((pAd->OpMode == OPMODE_AP) && (pMacEntry->MaxHTPhyMode.field.MODE == MODE_CCK) && (pMacEntry->MaxHTPhyMode.field.MCS == RATE_1))
-			   ) {
+			if (RTMP_GET_PACKET_LOWRATE(pPacket) ||
+				((pMacEntry != NULL) &&
+				 (pAd->OpMode == OPMODE_AP) &&
+				 (pMacEntry->MaxHTPhyMode.field.MODE == MODE_CCK) &&
+				 (pMacEntry->MaxHTPhyMode.field.MCS == RATE_1))) {
 				/* Specific packet, i.e., bDHCPFrame, bEAPOLFrame, bWAIFrame, need force low rate. */
 				tmp_entry = entry_get(pAd, MCAST_WCID_TO_REMOVE);
 				pTxBlk->pTransmit = &tmp_entry->HTPhyMode;
@@ -1442,26 +1382,13 @@ BOOLEAN sta_fill_non_offload_tx_blk(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, st
 					TX_BLK_CLEAR_FLAG(pTxBlk, fTX_bWMM);
 			}
 
-			if (!pMacEntry)
-				MTWF_DBG(NULL, DBG_CAT_TX, CATTX_DATA, DBG_LVL_DEBUG,
-					"Err!! pMacEntry is NULL!!\n");
-
 			if (RTMP_GET_PACKET_MOREDATA(pPacket))
 				TX_BLK_SET_FLAG(pTxBlk, fTX_bMoreData);
 
-#ifdef UAPSD_SUPPORT
-
-			if (RTMP_GET_PACKET_EOSP(pPacket))
-				TX_BLK_SET_FLAG(pTxBlk, fTX_bWMM_UAPSD_EOSP);
-
-#endif /* UAPSD_SUPPORT */
 		} else if (pTxBlk->TxFrameType == TX_FRAG_FRAME)
 			TX_BLK_SET_FLAG(pTxBlk, fTX_bAllowFrag);
 
-		if (!pMacEntry)
-			MTWF_DBG(NULL, DBG_CAT_TX, CATTX_DATA, DBG_LVL_DEBUG,
-				"Err!! pMacEntry is NULL!!\n");
-		else
+		if (pMacEntry)
 			pMacEntry->DebugTxCount++;
 	}
 
@@ -1611,8 +1538,7 @@ INT sta_mlme_mgmtq_tx(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _TX_BLK *
 				 INFRA_ON(sta_cfg) &&
 				 RTMP_TEST_FLAG(pAd, fRTMP_ADAPTER_BSS_SCAN_IN_PROGRESS)) {
 			/* We are in scan progress, just let the PwrMgmt bit keep as it orginally should be */
-		} else
-			pHeader_802_11->FC.PwrMgmt = pAd->CommonCfg.bAPSDForcePowerSave;
+		}
 	}
 
 	bInsertTimestamp = FALSE;
@@ -1899,10 +1825,9 @@ INT sta_mlme_dataq_tx(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _TX_BLK *
 	/* Data-Null packets alse pass through MMRequest in RT2860, however, we hope control the psm bit to pass APSD*/
 	if (pHeader_802_11->FC.Type != FC_TYPE_DATA) {
 		if ((pHeader_802_11->FC.SubType == SUBTYPE_PROBE_REQ) ||
-			!(pStaCfg->wdev.UapsdInfo.bAPSDCapable && pAd->CommonCfg.APEdcaParm[0].bAPSDCapable))
+			!(pStaCfg->wdev.UapsdInfo.bAPSDCapable &&
+			  pAd->CommonCfg.APEdcaParm[0].bAPSDCapable))
 			pHeader_802_11->FC.PwrMgmt = PWR_ACTIVE;
-		else
-			pHeader_802_11->FC.PwrMgmt = pAd->CommonCfg.bAPSDForcePowerSave;
 	}
 
 	bInsertTimestamp = FALSE;
@@ -2375,7 +2300,6 @@ struct wifi_dev_ops sta_wdev_ops = {
 	.find_cipher_algorithm = sta_find_cipher_algorithm,
 	.mac_entry_lookup = sta_mac_entry_lookup,
 	.media_state_connected = sta_media_state_connected,
-	.ioctl = rt28xx_sta_ioctl,
 	.open = sta_inf_open,
 	.close = sta_inf_close,
 	.linkup = wifi_sys_linkup,

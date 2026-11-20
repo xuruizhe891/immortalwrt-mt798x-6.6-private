@@ -79,6 +79,8 @@ static u16 auACTailDropMaxThldTBTC[HWRED_MAX_BN_NUM][AC_NUM] = {
 };
 */
 
+LARGE_INTEGER red_sdo_drop[HWRED_MAX_SDO_DROP_CNT_STA_NUM][HWRED_MAX_SDO_DROP_REASON] = {0};
+
 static INT32 red_cmd_cr4_set(
 	struct _RTMP_ADAPTER *pAd, UINT32 arg0, UINT32 u4ExtSize, PUINT8 pExtData);
 
@@ -748,11 +750,6 @@ static INT32 red_cmd_cr4_set(
 	struct _EXT_CMD_CR4_SET_T  CmdCr4SetSet;
 	struct _CMD_ATTRIBUTE attr = {0};
 
-#ifdef WIFI_UNIFIED_COMMAND
-	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY))
-		return UniCmdSetSdo(pAd, arg0, 0, 0, u4ExtSize, pExtData);
-#endif /* WIFI_UNIFIED_COMMAND */
-
 	msg = AndesAllocCmdMsg(pAd, sizeof(CmdCr4SetSet) + u4ExtSize);
 
 	if (!msg) {
@@ -800,14 +797,19 @@ static BOOLEAN acm_send_cmd(
 	u4ExtSize = sizeof(struct red_cmd_header);
 	u4ExtSize += sizeof(struct red_cmd_admctrl_config);
 
+	if (pr_red_param == NULL)
+		goto error_acm;
+
+	prRedCtrl = (struct red_ctrl *)pr_red_param;
+
+	u4ExtSize += sizeof(struct admctrl_sta_ext) * HWRED_MAX_CONFIG_STA_NUM;
+
 	os_alloc_mem(pAd, (PUCHAR *)&param, u4ExtSize);
 
 	if (param == NULL)
 		goto error_acm;
 
 	os_zero_mem(param, u4ExtSize);
-
-	prRedCtrl = (struct red_ctrl *)pr_red_param;
 
 	param_config = (struct red_cmd_admctrl_config *)(param + sizeof(struct red_cmd_header));
 
@@ -841,9 +843,15 @@ static BOOLEAN acm_send_cmd(
 	param_header->ucCmdVer = 0;
 	param_header->u2CmdLen = u4ExtSize;
 
-	red_cmd_cr4_set(pAd, WA_SET_OPTION_RED_SETTING_CMD, u4ExtSize, (PUINT_8)param);
+#ifdef WIFI_UNIFIED_COMMAND
+	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY))
+		ret = UniCmdSetSdoRedSetting(pAd, param);
+	else
+#endif /* WIFI_UNIFIED_COMMAND */
+	{
+		ret = red_cmd_cr4_set(pAd, WA_SET_OPTION_RED_SETTING_CMD, u4ExtSize, (PUINT_8)param);
+	}
 	os_free_mem(param);
-	ret = TRUE;
 
 	MTWF_DBG(pAd, DBG_CAT_TX, CATTX_RED, DBG_LVL_ERROR,
 			 "(ret = %d, size = %d)\n", ret, u4ExtSize);
@@ -878,7 +886,7 @@ static int acm_cmd_help(struct _RTMP_ADAPTER *pAd)
 			"red_config=7 [dump setting]\n");
 
 	MTWF_DBG(pAd, DBG_CAT_TX, CATTX_RED, DBG_LVL_ERROR,
-			"red_config=8-[mld_id]-[red disable=1,enable=0]-[red rate shift]-[red rate shift apply=1,not=0]\n");
+			"red_config=8-[mld_id]-[red disable=1,enable=0]-[red rate shift]-[red rate shift apply=1,not=0]-[udp len check]-[vo drop idx]-[vo idx apply]-[vi drop idx]-[vi idx apply]\n");
 
 	MTWF_DBG(pAd, DBG_CAT_TX, CATTX_RED, DBG_LVL_ERROR,
 			"red_config=9-[mld_id1=0:dump all]-[mld_idN]-[1:reset,0:keep] {dump drop count}\n");
@@ -988,7 +996,24 @@ static int acm_dump_drop(struct _RTMP_ADAPTER *pAd, UINT_16 mld_id1, UINT_16 mld
 
 		if ((idx >= mld_s) && (idx <= mld_e)) {
 			left_buf_size = sizeof(buf) - pos;
-			ret_val = snprintf(buf + pos, left_buf_size,
+			if (idx < HWRED_MAX_SDO_DROP_CNT_STA_NUM) {
+				ret_val = snprintf(buf + pos, left_buf_size,
+					"[STA%04u:band%u,%08llu/%08llu:[R0=%08llu,R5=%08llu R8=%08llu R9=%08llu R11=%08llu]/%08llu,{%08llu,%08llu,%08llu,%08llu]",
+					idx, band,
+					pEntry->mpdu_mac_drop.QuadPart,
+					pEntry->msdu_sdo_drop.QuadPart,
+					red_sdo_drop[idx][0].QuadPart,
+					red_sdo_drop[idx][5].QuadPart,
+					red_sdo_drop[idx][8].QuadPart,
+					red_sdo_drop[idx][9].QuadPart,
+					red_sdo_drop[idx][11].QuadPart,
+					pEntry->msdu_tot_txcnt.QuadPart,
+					pEntry->msdu_tot_txcnt_per_ac[0].QuadPart,
+					pEntry->msdu_tot_txcnt_per_ac[1].QuadPart,
+					pEntry->msdu_tot_txcnt_per_ac[2].QuadPart,
+					pEntry->msdu_tot_txcnt_per_ac[3].QuadPart);
+			} else {
+				ret_val = snprintf(buf + pos, left_buf_size,
 					"[STA%04u:band%u,%08llu/%08llu/%08llu,{%08llu,%08llu,%08llu,%08llu]",
 					idx, band, pEntry->mpdu_mac_drop.QuadPart,
 					pEntry->msdu_sdo_drop.QuadPart,
@@ -997,6 +1022,7 @@ static int acm_dump_drop(struct _RTMP_ADAPTER *pAd, UINT_16 mld_id1, UINT_16 mld
 					pEntry->msdu_tot_txcnt_per_ac[1].QuadPart,
 					pEntry->msdu_tot_txcnt_per_ac[2].QuadPart,
 					pEntry->msdu_tot_txcnt_per_ac[3].QuadPart);
+			}
 
 			if (os_snprintf_error(left_buf_size, ret_val)) {
 				MTWF_DBG(pAd, DBG_CAT_TX, CATTX_RED, DBG_LVL_ERROR,
@@ -1026,6 +1052,12 @@ static int acm_dump_drop(struct _RTMP_ADAPTER *pAd, UINT_16 mld_id1, UINT_16 mld
 		}
 
 		if (fgReset) {
+			if (idx < HWRED_MAX_SDO_DROP_CNT_STA_NUM) {
+				int i;
+
+				for (i = 0; i < HWRED_MAX_SDO_DROP_REASON; i++)
+					red_sdo_drop[idx][i].QuadPart = 0;
+			}
 			pEntry->mpdu_mac_drop.QuadPart = 0;
 			pEntry->msdu_sdo_drop.QuadPart = 0;
 			pEntry->msdu_tot_txcnt.QuadPart = 0;
@@ -1078,9 +1110,11 @@ void acm_tx_cnt_update(
 	u8 qid,
 	u16 wcid,
 	u32 txcnt,
-	u32 stat)
+	u32 stat,
+	u16 tx_delay)
 {
 	PMAC_TABLE_ENTRY pEntry = NULL;
+	u8 drop_reason = 0;
 
 	pEntry = entry_get(pAd, wcid);
 
@@ -1090,6 +1124,9 @@ void acm_tx_cnt_update(
 	if (stat == 2) {
 		pEntry->msdu_sdo_drop.QuadPart += txcnt;
 		pEntry->msdu_sdo_drop_per_ac[qid % AC_NUM].QuadPart += txcnt;
+		drop_reason = tx_delay & 0x01F;
+		if ((wcid < HWRED_MAX_SDO_DROP_CNT_STA_NUM) && (drop_reason < HWRED_MAX_SDO_DROP_REASON))
+			red_sdo_drop[wcid][drop_reason].QuadPart += txcnt;
 	}
 
 	if (stat == 1) {//hw drop
@@ -1114,17 +1151,34 @@ static int acm_config_sta_cmd(struct _RTMP_ADAPTER *pAd, struct red_cmd_admctrl_
 		}
 	}
 
+	param_config->padding0[0] |= 0x1;
+
 	param_config->sta_config_cnt = red_ctrl->sta_config_cnt;
 
 	for (idx = 0; idx < red_ctrl->sta_config_cnt; idx++) {
 		param_config->sta_ctrl[idx].fgDisable = red_ctrl->sta_ctrl[idx].fgDisable;
 		param_config->sta_ctrl[idx].ucRateShift = red_ctrl->sta_ctrl[idx].ucRateShift;
 		param_config->sta_ctrl[idx].fgRateShiftDeRef = red_ctrl->sta_ctrl[idx].fgRateShiftDeRef;
+
+		param_config->sta_ctrl_ext[idx].fgUdpLenChk = red_ctrl->sta_ctrl_ext[idx].fgUdpLenChk;
+
+		param_config->sta_ctrl_ext[idx].ucVODropIdx = red_ctrl->sta_ctrl_ext[idx].ucVODropIdx;
+		param_config->sta_ctrl_ext[idx].fgVODropIdx = red_ctrl->sta_ctrl_ext[idx].fgVODropIdx;
+
+		param_config->sta_ctrl_ext[idx].ucVIDropIdx = red_ctrl->sta_ctrl_ext[idx].ucVIDropIdx;
+		param_config->sta_ctrl_ext[idx].fgVIDropIdx = red_ctrl->sta_ctrl_ext[idx].fgVIDropIdx;
+
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_RED, DBG_LVL_WARN,
-			"idx:%u,red_dis:%u,rate_shift=0x%x,rate_deref:%u,sta_config_cnt=%u\n",
+			"idx:%u,red_dis:%u,rate_shift=0x%x,rate_deref:%u,UdpLenChk:%u,VOIdx:%u,fgVOIdx:%u,VIIdx:%u,fgVIIdx:%u,sta_config_cnt:%u\n",
 			idx, param_config->sta_ctrl[idx].fgDisable,
 			param_config->sta_ctrl[idx].ucRateShift,
-			param_config->sta_ctrl[idx].fgRateShiftDeRef, param_config->sta_config_cnt);
+			param_config->sta_ctrl[idx].fgRateShiftDeRef,
+			param_config->sta_ctrl_ext[idx].fgUdpLenChk,
+			param_config->sta_ctrl_ext[idx].ucVODropIdx,
+			param_config->sta_ctrl_ext[idx].fgVODropIdx,
+			param_config->sta_ctrl_ext[idx].ucVIDropIdx,
+			param_config->sta_ctrl_ext[idx].fgVIDropIdx,
+			param_config->sta_config_cnt);
 	}
 
 	acm_reset_sta_ctrl(pAd);
@@ -1149,7 +1203,8 @@ static int acm_reset_sta_ctrl(struct _RTMP_ADAPTER *pAd)
 
 static int acm_config_sta(struct _RTMP_ADAPTER *pAd, char *arg_sta)
 {
-	unsigned int wcid = 0, red_dis, rate_shift, rate_shift_apply;
+	unsigned int wcid = 0, red_dis = 0, rate_shift = 0, rate_shift_apply = 0;
+	unsigned int udp_len_chk = 0, vo_drop_idx = 0, vi_drop_idx = 0, vo_drop_idx_apply = 0, vi_drop_idx_apply = 0;
 	struct red_ctrl *red_ctrl = PD_GET_RED_CTRL_PTR(pAd->physical_dev);
 	unsigned char idx = 0;
 	int rv;
@@ -1165,7 +1220,8 @@ static int acm_config_sta(struct _RTMP_ADAPTER *pAd, char *arg_sta)
 	wcid = 0;
 	red_dis = rate_shift = rate_shift_apply = 0;
 
-	rv = sscanf(arg_sta, "%u-%u-%u-%u", &wcid, &red_dis, &rate_shift, &rate_shift_apply);
+	rv = sscanf(arg_sta, "%u-%u-%u-%u-%u-%u-%u-%u-%u", &wcid, &red_dis, &rate_shift, &rate_shift_apply, &udp_len_chk, &vo_drop_idx,
+			&vo_drop_idx_apply, &vi_drop_idx, &vi_drop_idx_apply);
 	if (rv < 0)
 		goto error;
 
@@ -1175,16 +1231,29 @@ static int acm_config_sta(struct _RTMP_ADAPTER *pAd, char *arg_sta)
 	red_ctrl->sta_ctrl[idx].ucRateShift = rate_shift & 0x0F;
 	red_ctrl->sta_ctrl[idx].fgRateShiftDeRef = rate_shift_apply ? 0 : 1;
 
+	red_ctrl->sta_ctrl_ext[idx].fgUdpLenChk = udp_len_chk ? 1 : 0;
+	red_ctrl->sta_ctrl_ext[idx].ucVODropIdx = vo_drop_idx & 0x0F;
+	red_ctrl->sta_ctrl_ext[idx].fgVODropIdx = vo_drop_idx_apply ? 1 : 0;
+	red_ctrl->sta_ctrl_ext[idx].ucVIDropIdx = vi_drop_idx & 0x0F;
+	red_ctrl->sta_ctrl_ext[idx].fgVIDropIdx = vi_drop_idx_apply ? 1 : 0;
+
 	if (!(red_ctrl->sta_config_bitmap[wcid >> 5] & BIT(wcid & 0x1F))) {
 		red_ctrl->sta_config_cnt++;
 		red_ctrl->sta_config_bitmap[wcid >> 5] |= BIT(wcid & 0x1F);
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_TX, CATTX_RED, DBG_LVL_WARN,
-		"OK,sta%u,idx:%u,red_dis:%u,rate_shift=0x%x,rate_deref:%u,sta_config_cnt=%u\n",
-		wcid, idx, red_ctrl->sta_ctrl[idx].fgDisable, red_ctrl->sta_ctrl[idx].ucRateShift,
-		red_ctrl->sta_ctrl[idx].fgRateShiftDeRef, red_ctrl->sta_config_cnt);
-
+		"OK,sta%u,idx:%u,red_dis:%u,rate_shift=0x%x",
+		wcid, idx, red_ctrl->sta_ctrl[idx].fgDisable, red_ctrl->sta_ctrl[idx].ucRateShift);
+	MTWF_DBG(pAd, DBG_CAT_TX, CATTX_RED, DBG_LVL_WARN,
+		",rate_deref:%u,UdpLenChk:%u,vo_idx:0x%x,(apply=%u)",
+		red_ctrl->sta_ctrl[idx].fgRateShiftDeRef,
+		red_ctrl->sta_ctrl_ext[idx].fgUdpLenChk,
+		red_ctrl->sta_ctrl_ext[idx].ucVODropIdx, red_ctrl->sta_ctrl_ext[idx].fgVODropIdx);
+	MTWF_DBG(pAd, DBG_CAT_TX, CATTX_RED, DBG_LVL_WARN,
+		",vi_idx:0x%x,(apply=%u),sta_config_cnt=%u\n",
+		red_ctrl->sta_ctrl_ext[idx].ucVIDropIdx, red_ctrl->sta_ctrl_ext[idx].fgVIDropIdx,
+		red_ctrl->sta_config_cnt);
 	return 0;
 error:
 	MTWF_DBG(pAd, DBG_CAT_TX, CATTX_RED, DBG_LVL_WARN,
@@ -1272,3 +1341,4 @@ static int acm_init(struct _RTMP_ADAPTER *pAd)
 }
 
 #endif /* CFG_RED_SUPPORT */
+

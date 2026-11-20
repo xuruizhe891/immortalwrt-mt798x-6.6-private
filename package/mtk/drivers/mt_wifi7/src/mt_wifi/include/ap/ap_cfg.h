@@ -3,14 +3,6 @@
 
 #include "cfg80211/cfg80211.h"
 
-INT RTMPAPPrivIoctlSet(
-	IN RTMP_ADAPTER * pAd,
-	IN RTMP_IOCTL_INPUT_STRUCT * pIoctlCmdStr);
-
-INT RTMPAPPrivIoctlShow(
-	IN RTMP_ADAPTER *pAd,
-	IN RTMP_IOCTL_INPUT_STRUCT * pIoctlCmdStr);
-
 #ifdef VENDOR_FEATURE6_SUPPORT
 VOID RTMPAPGetAssoMacTable(
 	IN RTMP_ADAPTER * pAd,
@@ -54,14 +46,6 @@ VOID RTMPIoctlStatistics(
 INT RTMPIoctlRXStatistics(
 	IN RTMP_ADAPTER * pAd,
 	IN RTMP_IOCTL_INPUT_STRUCT * wrq);
-
-VOID RTMPIoctlGetMacTableStaInfo(
-        IN PRTMP_ADAPTER pAd,
-	IN RTMP_IOCTL_INPUT_STRUCT * wrq);
-
-VOID RTMPAPIoctlE2PROM(
-	IN  PRTMP_ADAPTER   pAdapter,
-	IN  RTMP_IOCTL_INPUT_STRUCT * wrq);
 
 INT RTMPPhyState(
 	IN RTMP_ADAPTER * pAd,
@@ -186,10 +170,6 @@ INT Set_QosMap(
 #endif
 INT	set_bss_max_idle_period_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_bss_max_idle_period_proc(IN PRTMP_ADAPTER pAd, IN unsigned int idle_period);
-#endif /* RT_CFG80211_SUPPORT */
-
 VOID restart_ap(void *wdev_obj);
 
 #ifdef CHANNEL_SWITCH_MONITOR_CONFIG
@@ -301,13 +281,20 @@ struct apcfg_parameters {
 	UCHAR HeOmiUlMuDataDisableRx;
 	UCHAR HeErSuRxDisable;
 	UINT8 wifi_cert;
+#ifdef MLR_SUPPORT
+	BOOLEAN bMLREnable;
+	UINT8 MLRVersion;
+#endif
 };
 INT Set_Quick_Channel_Switch_En_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+INT Set_Frequency_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+#endif
 #ifdef CONFIG_AP_SUPPORT
 VOID ap_update_rf_ch_for_mbss(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, struct freq_oper *OperCh);
 void ap_phy_rrm_init_byRf(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
 #endif
-VOID MacTableResetNonMapWdev(RTMP_ADAPTER *pAd, struct wifi_dev *wdev);
+VOID MacTableResetNonMapWdev(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BOOLEAN is_delete_mlo);
 #ifdef CONFIG_MAP_SUPPORT
 INT Set_Bh_Bss_Proc(
 	PRTMP_ADAPTER pAd,
@@ -389,6 +376,7 @@ INT ch_switch_monitor_cancel(IN PRTMP_ADAPTER pAd, struct wifi_dev *pwdev);
 
 INT show_bss_mngr_info(PRTMP_ADAPTER pAd, char *arg);
 INT show_bss_tidmap_info(PRTMP_ADAPTER pAd, char *arg);
+INT show_mld_entry_info(PRTMP_ADAPTER pAd, char *arg);
 #ifdef CONFIG_AP_SUPPORT
 #ifdef DOT11_EHT_BE
 INT set_trigger_crit_upd_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -401,6 +389,7 @@ INT set_fgi_and_ltf_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT show_fgi_and_ltf_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_fgi_and_ltf_profile(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT32 value);
 #endif
+INT set_fixed_ltf_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
 #ifdef CONFIG_RA_PHY_RATE_SUPPORT
 INT set_mgmt_rate_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg);
@@ -473,25 +462,6 @@ VOID Send_WNM_Notify_Req_toAP(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev);
 #endif
 #endif
 
-#ifdef AIR_MONITOR
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_set_monitor_enable(RTMP_ADAPTER * pAd, UCHAR monitor_enable);
-INT mtk_cfg80211_set_monitor_rule(RTMP_ADAPTER *pAd, UCHAR *rx_rule);
-INT mtk_cfg80211_set_monitor_target(RTMP_ADAPTER *pAd, UCHAR *mac_addr);
-INT mtk_cfg80211_set_monitor_index(RTMP_ADAPTER	*pAd, UCHAR mnt_idx);
-INT mtk_cfg80211_set_monitor_clear(RTMP_ADAPTER	*pAd);
-INT mtk_cfg80211_set_monitor_sta_index(RTMP_ADAPTER *pAd,
-	struct mnt_sta *req_sta);
-INT mtk_cfg80211_set_monitor_max_pkt_cnt(IN RTMP_ADAPTER *pAd, UINT32 max_pkt);
-INT mtk_cfg80211_get_air_mnt_result(
-		IN RTMP_ADAPTER *pAd,
-		IN struct wiphy *wiphy,
-		IN struct wireless_dev *wl_dev,
-		IN const void *cmd,
-		IN int cmd_len);
-#endif /*RT_CFG80211_SUPPORT*/
-#endif /* AIR_MONITOR */
-
 #ifdef VLAN_SUPPORT
 #ifdef RT_CFG80211_SUPPORT
 INT mtk_cfg80211_Set_VLANEn_Proc(RTMP_ADAPTER *pAd, UCHAR vlan_en);
@@ -502,9 +472,6 @@ INT mtk_cfg80211_Set_VLAN_Policy_Proc(RTMP_ADAPTER *pAd, UINT32 vlan_dir, UINT32
 #endif /*RT_CFG80211_SUPPORT*/
 #endif /*VLAN_SUPPORT*/
 
-#ifdef RT_CFG80211_SUPPORT
-INT mtk_cfg80211_Set_AP_ASSOC_REQ_RSSI_THRESHOLD(RTMP_ADAPTER *pAd, CHAR rssi);
-#endif /*RT_CFG80211_SUPPORT*/
 INT set_Monitor_max_pkt_cnt_app(IN RTMP_ADAPTER * pAd, IN RTMP_STRING * arg);
 INT set_testmdoe_en_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT set_tx_null_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
@@ -523,6 +490,27 @@ INT set_assoc_record_proc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 
 INT Set_StationKeepAlive(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 INT Show_StationKeepAlive(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+
+#ifdef FIPS_140_3_SUPPORT
+/* ========== FIPS 140-3 related ========== */
+#define FIPS_TC_BIN_FILE_PATH "/etc/wireless/mediatek/fips.bin"
+#define FIPS_TR_BIN_FILE_PATH "/etc/wireless/mediatek/fips-tr.bin"
+
+/* Status code definitions */
+#define FIPS_STATUS_WAITING		0
+#define FIPS_STATUS_RECEIVING	1
+#define FIPS_STATUS_RECEIVED	2
+#define FIPS_STATUS_SEC_START	3
+#define FIPS_STATUS_SEC_FINISH	4
+#define FIPS_STATUS_MISSING		5
+#define FIPS_STATUS_FAIL		6
+
+#define FIPS_GET_TC_STATUS	0
+#define FIPS_GET_TR_STATUS	1
+
+INT	Get_FIPS_Status_Proc(struct _RTMP_ADAPTER *pAd, UINT8 status_type);
+INT	Get_FIPS_TR_Bin_Proc(struct _RTMP_ADAPTER *pAd);
+#endif /* FIPS_140_3_SUPPORT */
 
 #ifdef TXRX_STAT_SUPPORT
 INT Get_Rfdisable_cnts(RTMP_ADAPTER *pAd);

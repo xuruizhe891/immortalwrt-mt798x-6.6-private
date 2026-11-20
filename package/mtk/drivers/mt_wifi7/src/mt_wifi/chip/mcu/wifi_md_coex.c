@@ -38,25 +38,6 @@ static VOID update_idc_state(RTMP_ADAPTER *pAd)
 	}
 }
 
-INT Set_Idc_TxPwrBackOff(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
-{
-	UINT16 maxTxPwrLimit;
-
-	MTWF_DBG(pAd, DBG_CAT_COEX, CATCOEX_MD, DBG_LVL_NOTICE, "\n");
-	if (arg == NULL || strlen(arg) == 0)
-		return FALSE;
-
-	maxTxPwrLimit = os_str_tol(arg, 0, 10);
-	if (maxTxPwrLimit == 0) {
-		MTWF_PRINT("Wrong param input.\n");
-		return FALSE;
-	}
-
-	MtCmdIdcSetTxPwrLimit(pAd, maxTxPwrLimit);
-	MTWF_PRINT("Set maxTxPwrLimit to %d.\n", maxTxPwrLimit);
-	return TRUE;
-}
-
 /* Set IDC state: 1: enable, 0: disable. */
 INT Set_Idc_State(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {

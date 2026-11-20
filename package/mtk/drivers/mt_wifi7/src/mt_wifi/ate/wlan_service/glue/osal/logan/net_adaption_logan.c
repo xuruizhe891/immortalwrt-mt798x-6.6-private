@@ -575,9 +575,9 @@ static s_int32 net_ad_thread_get_band_idx(
 	return -1;
 }
 
-static s_int32 net_ad_thread(u_long context)
+static int net_ad_thread(void *context)
 {
-	s_int32 ret = SERV_STATUS_SUCCESS;
+	int ret = SERV_STATUS_SUCCESS;
 	struct serv_os_task *task = (SERV_OS_TASK *) context;
 	struct test_wlan_info *winfos = NULL;
 	struct test_configuration *configs = NULL;
@@ -1342,7 +1342,7 @@ s_int32 net_ad_init_thread(
 			ret = sys_ad_attach_os_task(
 				&g_test_thread[thread_idx].task,
 				net_ad_thread,
-				(ULONG)&g_test_thread[thread_idx].task);
+				(void *)&g_test_thread[thread_idx].task);
 
 			if (!RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT
 				(&g_test_thread[thread_idx].cmd_done,
@@ -2240,8 +2240,7 @@ s_int32 net_ad_apply_wtbl(
 		}
 
 #if defined(DOT11_VHT_AC)
-		if (IS_HIF_TYPE(ad, HIF_MT))
-			RAInit(ad, entry);
+		RAInit(ad, entry);
 #endif
 
 		if (phy_info->phy_mode <= MODE_VHT)
@@ -2638,11 +2637,7 @@ s_int32 net_ad_compose_pkt(
 
 #ifdef CFG_BIG_ENDIAN
 	RTMPFrameEndianChange(ad, (pu_char) pheader, DIR_WRITE, FALSE);
-#ifdef MT_MAC
-	if (IS_HIF_TYPE(ad, HIF_MT))
-		MTMacInfoEndianChange(ad, tmac_info, TYPE_TMACINFO,
-					sizeof(TMAC_TXD_L));
-#endif
+	MTMacInfoEndianChange(ad, tmac_info, TYPE_TMACINFO, sizeof(TMAC_TXD_L));
 #endif
 
 	return ret;
@@ -2895,42 +2890,15 @@ s_int32 net_ad_rx_done_handle(
 {
 	s_int32 ret = SERV_STATUS_SUCCESS;
 	RTMP_ADAPTER *ad = NULL;
-	struct service_test *serv_test;
 	RX_BLK *rxblk = (RX_BLK *)rx_blk;
 	u_char band_idx;
-	u_int32 chfreq0 = 0, chfreq1 = 0;
-	u_int32 bn0_cr_addr = RMAC_CHFREQ0;
-	u_int32 bn1_cr_addr = RMAC_CHFREQ1;
 
 	/* Get adapter from jedi driver first */
 	GET_PAD_FROM_NET_DEV(ad, winfos->net_dev);
 	if (ad == NULL)
 		return SERV_STATUS_OSAL_NET_INVALID_PAD;
 
-	if (IS_MT7915(ad) || IS_MT7986(ad) || IS_MT7916(ad) || IS_MT7981(ad) ||
-		IS_MT7990(ad) || IS_MT7992(ad) || IS_MT7993(ad))
-		band_idx = rxblk->band;
-	else {
-		MAC_IO_READ32(ad->hdev_ctrl, bn0_cr_addr, &chfreq0);
-		MAC_IO_READ32(ad->hdev_ctrl, bn1_cr_addr, &chfreq1);
-
-		/* Note: shall not use ad here */
-		serv_test = (struct service_test *)ad->serv.serv_handle;
-
-		/* RX packet counter calculate by chfreq of RXD */
-		if (rxblk->channel_freq == chfreq0)
-			band_idx = TEST_BAND0;
-		else if (rxblk->channel_freq == chfreq1)
-			band_idx = TEST_BAND1;
-		else {
-			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
-				"wrong chfreq!!\n"
-				 "\tRXD.ch_freq=%u, chfreq0=%u, chfreq1=%u\n",
-				rxblk->channel_freq,
-				chfreq0, chfreq1);
-			return SERV_STATUS_OSAL_NET_INVALID_PARAM;
-		}
-	}
+	band_idx = rxblk->band;
 
 	return ret;
 }
@@ -3036,7 +3004,7 @@ s_int32 net_ad_get_band_mode(
 		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
 				"BELLWETHER band_idx=%d, band_type=%d\n",
 				band_idx, *band_type);
-	} else if (IS_MT7990(ad)) {
+	} else if (IS_MT7990(ad) || IS_MT7993(ad)) {
 		ad = net_ad_multi_inf_get_pAd_by_Band(winfos, band_idx);
 		if (ad != NULL)
 			*band_type = band_sel[ad->BandSel];
@@ -3044,8 +3012,7 @@ s_int32 net_ad_get_band_mode(
 			*band_type = TEST_BAND_TYPE_UNUSE;
 
 		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
-				"MT7990 band_idx=%d, band_type=%d\n",
-				band_idx, *band_type);
+				"band_idx=%d, band_type=%d\n", band_idx, *band_type);
 	} else if (IS_MT7992(ad)) {
 #if defined(MT7992_SKU_BE3600SDB)
 		if (band_idx == TEST_BAND0)
@@ -3064,17 +3031,6 @@ s_int32 net_ad_get_band_mode(
 #endif
 		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
 				"MT7992 band_idx=%d, band_type=%d\n",
-				band_idx, *band_type);
-	} else if (IS_MT7993(ad)) {
-		if (band_idx == TEST_BAND0)
-			*band_type = TEST_BAND_TYPE_2_4G;
-		else if (band_idx == TEST_BAND1)
-			*band_type = TEST_BAND_TYPE_5G_6G;
-		else
-			*band_type = TEST_BAND_TYPE_UNUSE;
-
-		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
-				"MT7993 band_idx=%d, band_type=%d\n",
 				band_idx, *band_type);
 	}
 
@@ -3765,6 +3721,8 @@ s_int32 net_ad_set_ibf_phase_comp(
 
 	/* Get adapter from jedi driver first */
 	GET_PAD_FROM_NET_DEV(ad, winfos->net_dev);
+	if (ad == NULL)
+		return SERV_STATUS_OSAL_NET_INVALID_PAD;
 
 	ret = CmdITxBfPhaseComp(
 				ad,
@@ -3789,6 +3747,8 @@ s_int32 net_ad_set_txbf_profile_tag_read(
 
 	/* Get adapter from jedi driver first */
 	GET_PAD_FROM_NET_DEV(ad, winfos->net_dev);
+	if (ad == NULL)
+		return SERV_STATUS_OSAL_NET_INVALID_PAD;
 
 	ret = TxBfProfileTagRead(ad, pf_idx, fg_bfer);
 
@@ -3806,6 +3766,8 @@ s_int32 net_ad_set_txbf_profile_tag_mcs_thrd(
 
 	/* Get adapter from jedi driver first */
 	GET_PAD_FROM_NET_DEV(ad, winfos->net_dev);
+	if (ad == NULL)
+		return SERV_STATUS_OSAL_NET_INVALID_PAD;
 
 #ifndef DOT11_HE_AX
 	TxBfProfileTag_McsThd(&ad->rPfmuTag2,
@@ -3826,6 +3788,8 @@ s_int32 net_ad_set_sta_rec_bf_update(
 
 	/* Get adapter from jedi driver first */
 	GET_PAD_FROM_NET_DEV(ad, winfos->net_dev);
+	if (ad == NULL)
+		return SERV_STATUS_OSAL_NET_INVALID_PAD;
 
 	ret = Set_StaRecBfUpdate(ad, arg);
 
@@ -3843,6 +3807,8 @@ s_int32 net_ad_set_sta_rec_bf_read(
 
 	/* Get adapter from jedi driver first */
 	GET_PAD_FROM_NET_DEV(ad, winfos->net_dev);
+	if (ad == NULL)
+		return SERV_STATUS_OSAL_NET_INVALID_PAD;
 
 	ret = Set_StaRecBfRead(ad, arg);
 
@@ -3893,6 +3859,8 @@ s_int32 mt_ad_set_txbf_profile_data_write_20m_all(
 
 	/* Get adapter from jedi driver first */
 	GET_PAD_FROM_NET_DEV(ad, winfos->net_dev);
+	if (ad == NULL)
+		return SERV_STATUS_OSAL_NET_INVALID_PAD;
 
 	if (TxBfProfileDataFormatTranslate(ad, data, profile_data) == FALSE)
 		ret = SERV_STATUS_AGENT_FAIL;
@@ -3918,6 +3886,8 @@ s_int32 mt_ad_set_txbf_profile_data_write_20m_all_5x5(
 
 	/* Get adapter from jedi driver first */
 	GET_PAD_FROM_NET_DEV(ad, winfos->net_dev);
+	if (ad == NULL)
+		return SERV_STATUS_OSAL_NET_INVALID_PAD;
 
 	if (TxBfProfileDataFormatTranslate_5x5(ad, data, profile_data) == FALSE)
 		ret = SERV_STATUS_AGENT_FAIL;
@@ -4512,6 +4482,7 @@ s_int32 net_ad_rf_test_cb(
 	static int total;
 	boolean test_done = FALSE;
 	struct _RTMP_CHIP_CAP *cap;
+	struct physical_device *ph_dev = NULL;
 
 	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_INFO,
 		"\n");
@@ -4521,17 +4492,16 @@ s_int32 net_ad_rf_test_cb(
 	if (ad == NULL)
 		return SERV_STATUS_OSAL_NET_INVALID_PAD;
 
-	if (IS_MT7986(ad) ||
-		IS_MT7990(ad) ||
-		IS_MT7992(ad) ||
-		IS_MT7993(ad))
-		cap = hc_get_chip_cap(ad->hdev_ctrl);
-	else
-		cap = NULL;
+	ph_dev = (struct physical_device *)ad->physical_dev;
+	if (ph_dev == NULL)
+		return SERV_STATUS_OSAL_NET_INVALID_PAD;
+
+	cap = hc_get_chip_cap(ad->hdev_ctrl);
+
 	result->u4FuncIndex = le2cpu32(result->u4FuncIndex);
 	evt_type = result->u4FuncIndex;
 
-	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_INFO,
 		"evt_type %d\n", evt_type);
 
 	switch (evt_type) {
@@ -4605,14 +4575,10 @@ s_int32 net_ad_rf_test_cb(
 		u_int32 *cal_log = NULL;
 		s_int32 ret = SERV_STATUS_SUCCESS;
 
-		if (IS_MT7915(ad) || IS_MT7916(ad) || IS_MT7986(ad) ||
-			IS_MT7981(ad) || IS_MT7990(ad) || IS_MT7992(ad) ||
-			IS_MT7993(ad)) {
-			ret = sys_ad_alloc_mem((UCHAR **)&cal_log, 6000);
-			if (ret) {
-						MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
-							"allocated memory fail!\n");
-					}
+		ret = sys_ad_alloc_mem((UCHAR **)&cal_log, 6000);
+		if (ret) {
+			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
+				"allocated memory fail!\n");
 		}
 
 		data->u4CalIndex = le2cpu32(data->u4CalIndex);
@@ -4640,16 +4606,13 @@ s_int32 net_ad_rf_test_cb(
 		if ((cal_type == CAL_ALL) && (total == CAL_ALL_LEN))
 			test_done = TRUE;
 
-		if (((IS_MT7915(ad) || IS_MT7916(ad) || IS_MT7986(ad) ||
-			IS_MT7981(ad) || IS_MT7990(ad) || IS_MT7992(ad) ||
-			IS_MT7993(ad))) &&
-			((cal_type == TX_DNL_CAL) ||
+		if ((cal_type == TX_DNL_CAL) ||
 			 (cal_type == TX_TSSI_CAL_2G) ||
 			 (cal_type == TX_TSSI_CAL_5G) ||
 			 (cal_type == PRE_CAL) ||
 			 ((cal_type & TX_DPD_FLATNESS_CAL) ==
 			TX_DPD_FLATNESS_CAL) ||
-			 (cal_type == RX_GAIN_CAL))) {
+			 (cal_type == RX_GAIN_CAL)) {
 			for (i = 0; i < len; i++) {
 				dump_tmp[i] = le2cpu32(dump_tmp[i]);
 				/* tempory enable for verify*/
@@ -4691,97 +4654,90 @@ s_int32 net_ad_rf_test_cb(
 			}
 		}
 
-		if (IS_MT7915(ad) || IS_MT7916(ad) || IS_MT7986(ad) ||
-			IS_MT7981(ad) || IS_MT7990(ad) || IS_MT7992(ad) ||
-			IS_MT7993(ad)) {
+		{
 			if (cal_type == TX_DNL_CAL) {
 				u_int16 tmp_len = len * sizeof(u_int32);
 
 				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_INFO,
 				"[cal_type][DNL]Ofst = 0x%x, len=%d\n\n",
-				ad->DnlCalOfst, tmp_len);
+				ph_dev->DnlCalOfst, tmp_len);
 
-				memcpy(ad->TxDnlCal + ad->DnlCalOfst,
+				memcpy(ph_dev->TxDnlCal + ph_dev->DnlCalOfst,
 					cal_log, tmp_len);
-				ad->DnlCalOfst += tmp_len;
+				ph_dev->DnlCalOfst += tmp_len;
 			} else if (cal_type == TX_TSSI_CAL_2G) {
 				u_int16 tmp_len = len * sizeof(u_int32);
 
 				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_INFO,
 				"[cal_type][TSSI-2G]Ofst = 0x%x, len=%d\n\n",
-				ad->TssiCal2GOfst, tmp_len);
+				ph_dev->TssiCal2GOfst, tmp_len);
 
-				memcpy(ad->TssiCal2G + ad->TssiCal2GOfst,
+				memcpy(ph_dev->TssiCal2G + ph_dev->TssiCal2GOfst,
 					cal_log, tmp_len);
-				ad->TssiCal2GOfst += tmp_len;
+				ad->physical_dev->TssiCal2GOfst += tmp_len;
 			} else if (cal_type == TX_TSSI_CAL_5G) {
 				u_int16 tmp_len = len * sizeof(u_int32);
 
 				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_INFO,
 				"[cal_type][TSSI-5G]Ofst = 0x%x, len=%d\n\n",
-				ad->TssiCal5GOfst, tmp_len);
+				ph_dev->TssiCal5GOfst, tmp_len);
 
-				memcpy(ad->TssiCal5G + ad->TssiCal5GOfst,
+				memcpy(ph_dev->TssiCal5G + ph_dev->TssiCal5GOfst,
 					cal_log, tmp_len);
-				ad->TssiCal5GOfst += tmp_len;
+				ph_dev->TssiCal5GOfst += tmp_len;
 			} else if (cal_type == RX_GAIN_CAL) {
 				u_int16 tmp_len = len * sizeof(u_int32);
 
 				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_INFO,
 				"[cal_type][RXGainCal]Ofst = 0x%x, len=%d\n\n",
-				ad->RXGainCalOfst, tmp_len);
+				ph_dev->RXGainCalOfst, tmp_len);
 
-#if defined(MT7990) || defined(MT7992) || defined(MT7993)
-				if (IS_MT7990(ad) || IS_MT7992(ad) || IS_MT7993(ad)) {
-					/*Ignore idle EEprom */
-					if (ad->RXGainCalOfst == 320) { //max data from fw to driver
-						u_int16 ofst = RX_GAIN_CAL_EERPOM_6G_WF0_GP10_WF1_GP_13_OFSET + 1;
-						u_int16 ofst2 = RX_GAIN_CAL_EERPOM_6G_WF1_GP14_WF3_GP_13_OFSET + 1;
-						u_int16 ofst_IDLE = RX_GAIN_CAL_EERPOM_IDLE_OFSET + 1;
-						/* ofst 0x1970~ 0x19DF*/
-						memcpy(ad->RXGainCal + ad->RXGainCalOfst,
-						cal_log, ofst);
-						/* ofst 0x1AAF~ 0x1A0F*/
-						memcpy(ad->RXGainCal +
-						ad->RXGainCalOfst +
-						ofst + ofst_IDLE,
-						((u_int8 *)cal_log + ofst + ofst_IDLE), ofst2);
-					} else {
-						memcpy(ad->RXGainCal + ad->RXGainCalOfst,
-						cal_log, tmp_len);
-					}
-				} else
-#endif
-				memcpy(ad->RXGainCal + ad->RXGainCalOfst,
-						cal_log, tmp_len);
-				ad->RXGainCalOfst += tmp_len;
+				/*Ignore idle EEprom */
+				if (ph_dev->RXGainCalOfst == 320) {
+					//max data from fw to driver
+					u_int16 ofst = RX_GAIN_CAL_EERPOM_6G_WF0_GP10_WF1_GP_13_OFSET + 1;
+					u_int16 ofst2 = RX_GAIN_CAL_EERPOM_6G_WF1_GP14_WF3_GP_13_OFSET + 1;
+					u_int16 ofst_IDLE = RX_GAIN_CAL_EERPOM_IDLE_OFSET + 1;
+					/* ofst 0x1970~ 0x19DF*/
+					memcpy(ph_dev->RXGainCal + ph_dev->RXGainCalOfst,
+					cal_log, ofst);
+					/* ofst 0x1AAF~ 0x1A0F*/
+					memcpy(ph_dev->RXGainCal +
+					ph_dev->RXGainCalOfst +
+					ofst + ofst_IDLE,
+					((u_int8 *)cal_log + ofst + ofst_IDLE), ofst2);
+				} else {
+					memcpy(ph_dev->RXGainCal + ph_dev->RXGainCalOfst,
+					cal_log, tmp_len);
 				}
-//#ifdef PRE_CAL_MT7915_SUPPORT
+				ph_dev->RXGainCalOfst += tmp_len;
+			}
+
 #if defined(PRE_CAL_MT7915_SUPPORT) || defined(PRE_CAL_MT7986_SUPPORT) || \
 	defined(PRE_CAL_MT7916_SUPPORT) || defined(PRE_CAL_MT7981_SUPPORT) || \
 	defined(PRE_CAL_MT7990_SUPPORT) || defined(PRE_CAL_MT7992_SUPPORT) || \
-	defined(PRE_CAL_MT7993_SUPPORT)
-		if (ad->bPreCalMode) {
+	defined(PRE_CAL_MT7993_SUPPORT) || defined(PRE_CAL_BLACKHAWK_SUPPORT)
+		if (ph_dev->bPreCalMode) {
 			if (cal_type == PRE_CAL) {
 			u_int16 tmp_len = len * sizeof(u_int32);
 
-			memcpy(ad->PreCalImage + ad->PreCalOfst,
+			memcpy(ph_dev->PreCalImage + ph_dev->PreCalOfst,
 			cal_log, tmp_len);
-			ad->PreCalOfst += tmp_len;
+			ph_dev->PreCalOfst += tmp_len;
 
 			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE,
 			DBG_LVL_INFO,
 			"[cal_type][GROUP][0x%p] GroupCalOfst=%d,cal_log=%x, len=%d\n",
-			ad->PreCalImage, ad->PreCalOfst, *cal_log, tmp_len);
+			ph_dev->PreCalImage, ph_dev->PreCalOfst, *cal_log, tmp_len);
 
-			memcpy(ad->PreCalImageInfo, &(ad->PreCalOfst),
+			memcpy(ph_dev->PreCalImageInfo, &(ph_dev->PreCalOfst),
 			sizeof(UINT32));
 			} else if ((cal_type & TX_DPD_FLATNESS_CAL) ==
 			TX_DPD_FLATNESS_CAL) {
 			u_int16 tmp_len = len * sizeof(u_int32);
 #if defined(PRE_CAL_MT7986_SUPPORT) || defined(PRE_CAL_MT7981_SUPPORT) || \
 	defined(PRE_CAL_MT7990_SUPPORT) || defined(PRE_CAL_MT7992_SUPPORT) || \
-	defined(PRE_CAL_MT7993_SUPPORT)
+	defined(PRE_CAL_MT7993_SUPPORT) || defined(PRE_CAL_BLACKHAWK_SUPPORT)
 			u_int32 tmp_eeprom_ofst = 0;
 			struct _prek_ee_info *chip_prek = NULL;
 
@@ -4791,7 +4747,8 @@ s_int32 net_ad_rf_test_cb(
 				IS_MT7986(ad) ||
 				IS_MT7990(ad) ||
 				IS_MT7992(ad) ||
-				IS_MT7993(ad)) {
+				IS_MT7993(ad) ||
+				IS_BLACKHAWK(ad)) {
 				if (cal_type ==
 				TX_DPD_FLATNESS_CAL) {
 					tmp_eeprom_ofst =
@@ -4807,25 +4764,25 @@ s_int32 net_ad_rf_test_cb(
 					tmp_eeprom_ofst =
 					chip_prek->dpd_flash_offset_a6_begin;
 				}
-				memcpy(ad->TxDPDImage +
-				tmp_eeprom_ofst + ad->TxDPDOfst,
+				memcpy(ph_dev->TxDPDImage +
+				tmp_eeprom_ofst + ph_dev->TxDPDOfst,
 				cal_log, tmp_len);
-				ad->TxDPDOfst += tmp_len;
+				ph_dev->TxDPDOfst += tmp_len;
 				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE,
 				DBG_LVL_INFO,
 			"[cal_type][%d][0x%p] TxDPDofset=%x, cal_log=%x, len=%d\n",
-			cal_type, ad->TxDPDImage, ad->TxDPDOfst, *cal_log, tmp_len);
+			cal_type, ph_dev->TxDPDImage, ph_dev->TxDPDOfst, *cal_log, tmp_len);
 			} else
 #endif /* defined(PRE_CAL_MT7986_SUPPORT) || defined(PRE_CAL_MT7981_SUPPORT) || */
 /* defined(PRE_CAL_MT7990_SUPPORT) || defined(PRE_CAL_MT7992_SUPPORT) || defined(PRE_CAL_MT7993_SUPPORT) */
 			{
-				memcpy(ad->TxDPDImage + ad->TxDPDOfst,
+				memcpy(ph_dev->TxDPDImage + ph_dev->TxDPDOfst,
 				cal_log, tmp_len);
-				ad->TxDPDOfst += tmp_len;
+				ph_dev->TxDPDOfst += tmp_len;
 				MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE,
 				DBG_LVL_INFO,
 			"[cal_type][TX_DPD][0x%p] TxDPDofset=%x, len=%d\n",
-			ad->TxDPDImage, ad->TxDPDOfst, tmp_len);
+			ph_dev->TxDPDImage, ph_dev->TxDPDOfst, tmp_len);
 			}
 			}
 		}
@@ -5156,12 +5113,12 @@ s_int32 net_ad_set_test_mode_dnlk(
 
 	ATECtrl = &(ad->ATECtrl);
 
-	ad->DnlCalOfst = 0;
+	ad->physical_dev->DnlCalOfst = 0;
 
 	if (band_idx == 0)
-		ad->TssiCal2GOfst = 0;
+		ad->physical_dev->TssiCal2GOfst = 0;
 	else
-		ad->TssiCal5GOfst = 0;
+		ad->physical_dev->TssiCal5GOfst = 0;
 
 	if (chip_ops->test_mode_dnlk)
 		ret = chip_ops->test_mode_dnlk(ad, band_idx);
@@ -5343,4 +5300,64 @@ void *net_ad_multi_inf_get_pAd_by_Band(
 	ad = physical_device_get_mac_adapter_by_band(ad->physical_dev, band_idx);
 
 	return ad;
+}
+
+s_int32 net_ad_ch_band_validation(
+	struct test_wlan_info *winfos,
+	u_int8 band_idx, u_int16 ch_band)
+{
+	RTMP_ADAPTER *ad = NULL;
+	UINT16 BandSel = 0;
+
+	/* Get adapter from jedi driver first */
+	GET_PAD_FROM_NET_DEV(ad, winfos->net_dev);
+
+	ad = physical_device_get_mac_adapter_by_band(ad->physical_dev, band_idx);
+
+	if (ad == NULL)
+		return SERV_STATUS_OSAL_NET_INVALID_PAD;
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"band_idx:%d, ch_band:%d, BandSel:%d\n", band_idx, ch_band, ad->BandSel);
+
+	BandSel = ad->BandSel;
+
+	if (BandSel == BAND_SELECT_2G)
+		return ((ch_band  == 0) ?
+			SERV_STATUS_SUCCESS : SERV_STATUS_OSAL_NET_INVALID_PAD);
+	else if (BandSel == BAND_SELECT_5G || BandSel == BAND_SELECT_5GHIGH ||
+			ad->BandSel == BAND_SELECT_5GHIGH)
+		return ((ch_band  == 1) ?
+			SERV_STATUS_SUCCESS : SERV_STATUS_OSAL_NET_INVALID_PAD);
+	else if (BandSel == BAND_SELECT_6G || BandSel == BAND_SELECT_6GLOW ||
+			BandSel == BAND_SELECT_6GHIGH)
+		return ((ch_band  == 2) ?
+			SERV_STATUS_SUCCESS : SERV_STATUS_OSAL_NET_INVALID_PAD);
+
+	return SERV_STATUS_OSAL_NET_INVALID_PAD;
+}
+
+s_int32 net_ad_set_listmode_cmd(
+	struct test_wlan_info *winfos,
+	u_int8 *data, u_int16 len, u_int32 *rsp_data, u_int32 *rsp_len)
+{
+	s_int32 ret = SERV_STATUS_SUCCESS;
+	RTMP_ADAPTER *ad = NULL;
+
+	/* Get adapter from jedi driver first */
+	GET_PAD_FROM_NET_DEV(ad, winfos->net_dev);
+	if (ad == NULL)
+		return SERV_STATUS_OSAL_NET_INVALID_PAD;
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"%s(%d)\n", __func__, __LINE__);
+
+	ret = MtCmdTestModeListMode(ad, data, len, rsp_data, rsp_len);
+	if (ret)
+		ret = SERV_STATUS_OSAL_NET_FAIL_SEND_FWCMD;
+
+	MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
+		"%s(%d) rsp_len=%d\n", __func__, __LINE__, *rsp_len);
+
+	return ret;
 }

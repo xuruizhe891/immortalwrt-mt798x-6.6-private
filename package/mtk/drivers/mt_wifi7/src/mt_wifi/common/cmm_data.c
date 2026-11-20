@@ -32,7 +32,7 @@
 
 #ifdef IXIA_C50_MODE
 #endif
-
+#include <net/arp.h>
 #ifdef MAP_R3
 #include "map.h"
 #endif
@@ -191,11 +191,8 @@ VOID remove_vlan_tag(RTMP_ADAPTER *pAd, PNDIS_PACKET pkt)
 	pSrcBuf = GET_OS_PKT_DATAPTR(pkt);
 	ASSERT(pSrcBuf);
 	NdisMoveMemory(GET_OS_PKT_DATAPTR(pkt) + LENGTH_802_1Q, GET_OS_PKT_DATAPTR(pkt), LENGTH_802_3_NO_TYPE);
-	RtmpOsSkbPullRcsum(RTPKT_TO_OSPKT(pkt), LENGTH_802_1Q);
-	RtmpOsSkbResetMacHeader(RTPKT_TO_OSPKT(pkt));
-	RtmpOsSkbResetNetworkHeader(RTPKT_TO_OSPKT(pkt));
-	RtmpOsSkbResetTransportHeader(RTPKT_TO_OSPKT(pkt));
-	RtmpOsSkbResetMacLen(RTPKT_TO_OSPKT(pkt));
+	mt_os_pkt_pull_rcsum(RTPKT_TO_OSPKT(pkt), LENGTH_802_1Q);
+	mt_os_pkt_reset(RTPKT_TO_OSPKT(pkt), TRUE);
 	skb->vlan_tci = 0;
 }
 
@@ -226,9 +223,7 @@ VOID rebuild_802_11_eapol_frm(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 		hdr_len += 6; /*SNAP*/
 
 	skb_push(pRxBlk->pRxPacket, hdr_len - LENGTH_802_3_NO_TYPE);
-	RtmpOsSkbResetNetworkHeader(pRxBlk->pRxPacket);
-	RtmpOsSkbResetTransportHeader(pRxBlk->pRxPacket);
-	RtmpOsSkbResetMacLen(pRxBlk->pRxPacket);
+	mt_os_pkt_reset(pRxBlk->pRxPacket, FALSE);
 
 	pRxBlk->pData = GET_OS_PKT_DATAPTR(pRxBlk->pRxPacket);
 	pRxBlk->DataSize += (hdr_len - LENGTH_802_3_NO_TYPE);
@@ -271,11 +266,8 @@ static inline VOID RtmpOsRemoveVLANTag(RTMP_ADAPTER *pAd, PNDIS_PACKET pkt)
 	pSrcBuf = GET_OS_PKT_DATAPTR(pkt);
 	ASSERT(pSrcBuf);
 	memmove(GET_OS_PKT_DATAPTR(pkt) + VLAN_LEN, GET_OS_PKT_DATAPTR(pkt), extra_field_offset);
-	RtmpOsSkbPullRcsum(RTPKT_TO_OSPKT(pkt), 4);
-	RtmpOsSkbResetMacHeader(RTPKT_TO_OSPKT(pkt));
-	RtmpOsSkbResetNetworkHeader(RTPKT_TO_OSPKT(pkt));
-	RtmpOsSkbResetTransportHeader(RTPKT_TO_OSPKT(pkt));
-	RtmpOsSkbResetMacLen(RTPKT_TO_OSPKT(pkt));
+	mt_os_pkt_pull_rcsum(RTPKT_TO_OSPKT(pkt), 4);
+	mt_os_pkt_reset(RTPKT_TO_OSPKT(pkt), TRUE);
 }
 
 BOOLEAN check_copy_pkt_needed(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, PNDIS_PACKET pkt)
@@ -535,12 +527,11 @@ VOID dump_rxblk(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 	hex_dump_always("RawData", &pRxBlk->hw_rx_info[0], RXD_SIZE);
 	MTWF_PRINT("\tData Pointer info:\n");
 
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		MTWF_PRINT("\t\trmac_info=0x%p\n", pRxBlk->rmac_info);
-		asic_dump_rmac_info(pAd, pRxBlk->rmac_info);
-	}
+	MTWF_PRINT("\t\trmac_info=0x%p\n", pRxBlk->rmac_info);
+	asic_dump_rmac_info(pAd, pRxBlk->rmac_info);
 
 	MTWF_PRINT("\t\tpRxPacket=0x%p, MPDUtotalByteCnt=%d\n", pRxBlk->pRxPacket, pRxBlk->MPDUtotalByteCnt);
+	MTWF_PRINT("\t\tRxMode=%d,MCS=%d\n", pRxBlk->rx_rate.field.MODE, pRxBlk->rx_rate.field.MCS);
 	MTWF_PRINT("\t\tpData=0x%p\n", pRxBlk->pData);
 	MTWF_PRINT("\t\tDataSize=%d\n", pRxBlk->DataSize);
 	MTWF_PRINT("\t\tFlags=0x%x\n", pRxBlk->Flags);
@@ -743,10 +734,18 @@ static BOOLEAN check_rx_pkt_pn_allowed(RTMP_ADAPTER *pAd, struct _RX_BLK *rx_blk
 		return TRUE;
 
 	if ((pFmeCtrl->Wep == 1) && RX_BLK_TEST_ERR_FLAG(rx_blk, fRX_ERR_PN_CHK_FAIL)) {
-		MTWF_DBG(pAd, DBG_CAT_RX, CATRX_SEC_RX, DBG_LVL_WARN,
-			"Drop PN check fail PKT, wcid=%d UC=%d TID=%u SN=%u PN=%llx\n",
-			rx_blk->wcid, !(rx_blk->pRxInfo->Mcast || rx_blk->pRxInfo->Bcast),
-			rx_blk->TID, rx_blk->SN, rx_blk->CCMP_PN);
+
+		if (pEntry->PNChkFailCnt == 0 || rx_blk->CCMP_PN != pEntry->LastRxPN) {
+			pEntry->LastRxPN = rx_blk->CCMP_PN;
+			MTWF_DBG(pAd, DBG_CAT_RX, CATRX_SEC_RX, DBG_LVL_WARN,
+				"Drop PN check fail PKT, wcid=%d UC=%d TID=%u SN=%u PN=%llx\n",
+				rx_blk->wcid, !(rx_blk->pRxInfo->Mcast || rx_blk->pRxInfo->Bcast),
+				rx_blk->TID, rx_blk->SN, rx_blk->CCMP_PN);
+
+			if (pEntry->PNChkFailCnt <= 3)
+				dump_rxblk(pAd, rx_blk);
+		}
+
 		pEntry->PNChkFailCnt++;
 		isAllow = FALSE;
 	}
@@ -957,6 +956,10 @@ NDIS_STATUS MiniportMMRequest(RTMP_ADAPTER *pAd, UCHAR QueIdx, UCHAR *pData, UIN
 	struct tr_counter *tr_cnt = &pAd->tr_ctl.tr_cnt;
 	struct _RTMP_CHIP_CAP *cap = PD_GET_CHIP_CAP_PTR(pAd->physical_dev);
 	UINT_8 pid = 0;
+#ifdef ZERO_HANDOFF_ROAMING
+	MAC_TABLE_ENTRY * pEntry = NULL;
+	UCHAR mbss_idx = MAIN_MBSSID;
+#endif
 
 #ifdef WF_RESET_SUPPORT
 	if (PD_GET_WF_RESET_IN_PROGRESS(pAd->physical_dev) == TRUE)
@@ -978,6 +981,19 @@ NDIS_STATUS MiniportMMRequest(RTMP_ADAPTER *pAd, UCHAR QueIdx, UCHAR *pData, UIN
 	}
 
 	wdev = wdev_search_by_address(pAd, pHead->Addr2);
+#ifdef ZERO_HANDOFF_ROAMING
+	pEntry = MacTableLookup(pAd, pHead->Addr1);
+	mbss_idx = get_apidx_by_addr(pAd, pHead->Addr2);
+
+	if (wdev->is_vbss && ((pEntry && pEntry->is_vbss_entry) || !ApCheckAccessControlList(pAd, pHead->Addr1, mbss_idx))) {
+		RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_FAILURE);
+		tr_cnt->tx_vbss_mgmt_drop_cnt++;
+			MTWF_DBG(pAd, DBG_CAT_TX, CATTX_MGMT, DBG_LVL_ERROR,
+			"entry is vbss, do not allowed tx\n");
+		return NDIS_STATUS_FAILURE;
+	}
+
+#endif
 
 	if (wdev) {
 		ops = wdev->wdev_ops;
@@ -1000,6 +1016,7 @@ NDIS_STATUS MiniportMMRequest(RTMP_ADAPTER *pAd, UCHAR QueIdx, UCHAR *pData, UIN
 		// assign PID and add {PID, Callback} to queue
 		Status = TxsInsertCbEntry(pAd, Callback, &pid);
 		if (Status != NDIS_STATUS_SUCCESS) {
+			RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_FAILURE);
 			MTWF_DBG(pAd, DBG_CAT_TX, CATTX_MGMT, DBG_LVL_ERROR,
 				"(error:: Txs Callback List full)\n");
 			return NDIS_STATUS_FAILURE;
@@ -1142,7 +1159,7 @@ static BOOLEAN do_pkt_tmac_ctrl(RTMP_ADAPTER *pAd, PNDIS_PACKET pkt,  struct _TX
 
 	if (ret) {
 		TX_BLK_SET_FLAG(tx_blk, fTX_CT_WithTxD);
-		TX_BLK_SET_FLAG(tx_blk, fTX_bPerPkt);
+		TX_BLK_SET_FLAG2(tx_blk, fTX_bPerPkt);
 	}
 
 	return ret;
@@ -1183,12 +1200,12 @@ UINT16 tx_pkt_classification(RTMP_ADAPTER *pAd, PNDIS_PACKET pkt, struct _TX_BLK
 	ba_info = &pMacEntry->ba_info;
 
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 
 	if (IS_ENTRY_MLO(pMacEntry)) {
 		struct mld_entry_t *mld_entry;
 
-		mld_entry = rcu_dereference(pMacEntry->mld_entry);
+		mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pMacEntry->mld_entry);
 		if (!mld_entry)
 			goto end;
 
@@ -1245,7 +1262,7 @@ UINT16 tx_pkt_classification(RTMP_ADAPTER *pAd, PNDIS_PACKET pkt, struct _TX_BLK
 
 end:
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 #endif
 	return TxFrameType;
 }
@@ -1350,37 +1367,6 @@ INT send_data_pkt(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, PNDIS_PACKET pkt)
 	}
 
 	pkt_va = RTMP_GET_PKT_SRC_VA(pkt);
-
-	if (MAC_ADDR_IS_GROUP(pkt_va)) {
-		UINT8 mld = 0;
-		UINT8 agent_bss = 0;
-		struct wifi_dev *wdev_list[BSS_MNGR_MAX_BAND_NUM] = {NULL};
-		PNDIS_PACKET pkt_list[BSS_MNGR_MAX_BAND_NUM] = {NULL};
-
-		ap_group_frame_sn(pAd, wdev, pkt, &mld, &agent_bss, wdev_list, pkt_list);
-
-		if (mld) {
-			if (agent_bss) {
-				UINT8 i = 0;
-				struct _RTMP_ADAPTER *target_ad = NULL;
-				struct wifi_dev *target_wdev = NULL;
-				PNDIS_PACKET target_pkt = NULL;
-
-				for (i = 0; i < BSS_MNGR_MAX_BAND_NUM; i++) {
-					target_wdev = wdev_list[i];
-					target_pkt = pkt_list[i];
-					if (!target_wdev || !target_pkt)
-						continue;
-					target_ad = target_wdev->sys_handle;
-					ret = send_data_pkt_exec(target_ad, target_wdev, target_pkt);
-				}
-			} else {
-				RELEASE_NDIS_PACKET(pAd, pkt, NDIS_STATUS_SUCCESS);
-			}
-
-			return ret;
-		}
-	}
 
 	ret = send_data_pkt_exec(pAd, wdev, pkt);
 
@@ -1567,6 +1553,43 @@ BOOLEAN is_bridge_spanning_tree_proto(IN PNDIS_PACKET	 pPacket)
 
 	return TRUE;
 }
+
+BOOLEAN is_pkt_1905_mac_addr(IN PNDIS_PACKET pPacket)
+{
+	UINT8 pkt_1905_mac_addr[MAC_ADDR_LEN] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
+	UINT8 dest_addr[MAC_ADDR_LEN];
+	UCHAR *pSrcBuf;
+
+	pSrcBuf = GET_OS_PKT_DATAPTR(pPacket);
+	if (pSrcBuf == NULL)
+		return FALSE;
+
+	COPY_MAC_ADDR(dest_addr, pSrcBuf);
+
+	if (!MAC_ADDR_EQUAL(dest_addr, pkt_1905_mac_addr))
+		return FALSE;
+
+	return TRUE;
+}
+
+BOOLEAN is_nearest_bridge_group_mac_addr(IN PNDIS_PACKET pPacket)
+{
+	UINT8 nearest_bridge_group_mac[MAC_ADDR_LEN] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e};
+	UINT8 dest_addr[MAC_ADDR_LEN];
+	UCHAR *pSrcBuf;
+
+	pSrcBuf = GET_OS_PKT_DATAPTR(pPacket);
+	if (pSrcBuf == NULL)
+		return FALSE;
+
+	COPY_MAC_ADDR(dest_addr, pSrcBuf);
+
+	if (!MAC_ADDR_EQUAL(dest_addr, nearest_bridge_group_mac))
+		return FALSE;
+
+	return TRUE;
+}
+
 /*
 	Check the Ethernet Frame type, and set RTMP_SET_PACKET_SPECIFIC flags
 	Here we set the PACKET_SPECIFIC flags(LLC, VLAN, DHCP/ARP, EAPOL).
@@ -1594,7 +1617,7 @@ BOOLEAN RTMPCheckEtherType(
 		return FALSE;
 	}
 	RTMP_SET_PACKET_SPECIFIC(pPacket, 0);
-	RTMPSetPacketDestType(pPacket);
+	mt_os_pkt_set_dest_type(pPacket);
 	/* get Ethernet protocol field */
 	TypeLen = (pSrcBuf[12] << 8) | pSrcBuf[13];
 
@@ -1775,6 +1798,7 @@ BOOLEAN RTMPCheckEtherType(
 				MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DATA, DBG_LVL_DEBUG,
 					"Ipv4 tcp pkt\n");
 #endif
+
 			RTMP_SET_PACKET_TCP(pPacket, 1);
 			break;
 		}
@@ -1854,9 +1878,6 @@ BOOLEAN RTMPCheckEtherType(
 				}
 			}
 #endif
-#if defined(HOSTAPD_HS_R2_SUPPORT) || defined(CONFIG_PROXY_ARP)
-			RTMP_SET_PACKET_IPv6(pPacket, 1);
-#endif /* HOSTAPD_HS_R2_SUPPORT */
 		}
 		/*
 			Check if DHCPv6 Packet, and Convert group-address DHCP
@@ -1980,7 +2001,7 @@ BOOLEAN RTMPExpandPacketForSwEncrypt(
 			ex_tail = LEN_CCMP_MIC;
 
 	ex_tail = (NumberOfFrag * ex_tail);
-	pTxBlk->pPacket = ExpandPacket(pAd, pTxBlk->pPacket, ex_head, ex_tail);
+	pTxBlk->pPacket = mt_os_expand_pkt(pTxBlk->pPacket, ex_head, ex_tail);
 
 	if (pTxBlk->pPacket == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_SEC_TX, DBG_LVL_ERROR,
@@ -2268,17 +2289,11 @@ VOID enable_tx_burst(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 	if (wdev == NULL)
 		return;
 
-#ifdef MT_MAC
-
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_TXOP, DBG_LVL_INFO,
-				 "%s, prio=%d, level=0x%x, <caller: %pS>\n",
-				  __func__, prio, level,
-				  __builtin_return_address(0));
-		HW_SET_TX_BURST(pAd, wdev, ac_type, prio, level, 1);
-	}
-
-#endif /* MT_MAC */
+	MTWF_DBG(pAd, DBG_CAT_TX, CATTX_TXOP, DBG_LVL_INFO,
+			 "%s, prio=%d, level=0x%x, <caller: %pS>\n",
+			  __func__, prio, level,
+			  __builtin_return_address(0));
+	HW_SET_TX_BURST(pAd, wdev, ac_type, prio, level, 1);
 }
 
 VOID disable_tx_burst(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
@@ -2287,17 +2302,11 @@ VOID disable_tx_burst(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 	if (wdev == NULL)
 		return;
 
-#ifdef MT_MAC
-
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_TXOP, DBG_LVL_INFO,
-				 "%s, prio=%d, level=0x%x, <caller: %pS>\n",
-				  __func__, prio, level,
-				  __builtin_return_address(0));
-		HW_SET_TX_BURST(pAd, wdev, ac_type, prio, level, 0);
-	}
-
-#endif /* MT_MAC */
+	MTWF_DBG(pAd, DBG_CAT_TX, CATTX_TXOP, DBG_LVL_INFO,
+			 "%s, prio=%d, level=0x%x, <caller: %pS>\n",
+			  __func__, prio, level,
+			  __builtin_return_address(0));
+	HW_SET_TX_BURST(pAd, wdev, ac_type, prio, level, 0);
 }
 
 UINT8 query_tx_burst_prio(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
@@ -2307,19 +2316,17 @@ UINT8 query_tx_burst_prio(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 
 	if (wdev == NULL)
 		return prio;
-#ifdef MT_MAC
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		prio_bitmap = wdev->bss_info_argument.prio_bitmap;
-		for (i = 0; i < MAX_PRIO_NUM; i++) {
-			if (prio_bitmap & (1 << i))
-				prio = i;
-		}
-		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_TXOP, DBG_LVL_INFO,
-				"%s, curr: prio=%d, txop=0x%x, <caller: %pS>\n",
-				__func__, prio, wdev->bss_info_argument.txop_level[prio],
-				__builtin_return_address(0));
+
+	prio_bitmap = wdev->bss_info_argument.prio_bitmap;
+	for (i = 0; i < MAX_PRIO_NUM; i++) {
+		if (prio_bitmap & (1 << i))
+			prio = i;
 	}
-#endif /* MT_MAC */
+	MTWF_DBG(pAd, DBG_CAT_TX, CATTX_TXOP, DBG_LVL_INFO,
+			"%s, curr: prio=%d, txop=0x%x, <caller: %pS>\n",
+			__func__, prio, wdev->bss_info_argument.txop_level[prio],
+			__builtin_return_address(0));
+
 	return prio;
 }
 
@@ -2514,7 +2521,12 @@ UINT32 Get_My_Tx_AirTime_MAP(
 	IN	PRTMP_ADAPTER	pAd,
 	IN      UCHAR                 BandIdx)
 {
-	return pAd->OneSecMibBucket.MyAjustTxAirTime;
+	struct wifi_dev *pwdev = &pAd->ApCfg.MBSSID[0].wdev;
+
+	if (WMODE_CAP_6G(pwdev->PhyMode))
+		return pAd->OneSecMibBucket.MyAjustTxAirTime;
+	else
+		return pAd->OneSecMibBucket.MyMac2phyTxTime;
 }
 
 UINT32 Get_My_Rx_AirTime_MAP(
@@ -2841,6 +2853,174 @@ VOID indicate_amsdu_pkt(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, UCHAR wdev_id
 	nMSDU = deaggregate_amsdu_announce(pAd, pRxBlk->pRxPacket, pRxBlk->pData, pRxBlk->DataSize, pRxBlk->OpMode);
 }
 
+#ifdef DOT11_EHT_BE
+/**
+* sta_mld_rx_chk_duplicate_bmc_frame() - poll interface infos
+* @pAd:	wifi adapter.
+* @pRxBlk: rxblk infos.
+*
+* For dot11be d4.0: 10.3.2.14.3 Receiver requirements
+* An MLD shall implement RC16 in Table 10-6 (Receiver caches) maintained
+* by theMLD to discard duplicate group addressed Data that are delivered
+* from the associated MLD. A duplicated group addressed Data frame
+* received on any link shall be discarded. The method used to handle the
+* sequence number wrap around for duplicate detection is implementation
+* specific.
+*
+* return:  0  success, other fail
+*/
+INT sta_mld_rx_chk_duplicate_bmc_frame(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
+{
+	FRAME_CONTROL *pFmeCtrl = NULL;
+	UINT16 wcid = 0;
+	struct seq_ctrl_t *seq_ctrl = NULL;
+	INT sn = 0;
+	struct _MAC_TABLE_ENTRY *entry = NULL;
+	struct mld_entry_ext_t *mld_entry_ext = NULL;
+
+	if (pRxBlk == NULL || pAd == NULL)
+		return NDIS_STATUS_FAILURE;
+
+	if (pRxBlk->Addr2 == NULL)
+		return NDIS_STATUS_FAILURE;
+
+	pFmeCtrl = (FRAME_CONTROL *)pRxBlk->FC;
+	if (pFmeCtrl == NULL)
+		return NDIS_STATUS_FAILURE;
+
+	/* check if AMPDU frame ignore it, since AMPDU wil handle reorder */
+	if (RX_BLK_TEST_FLAG(pRxBlk, fRX_AMPDU))
+		return NDIS_STATUS_SUCCESS;
+
+	/* check is valid sta entry */
+	wcid = pRxBlk->wcid;
+	if (!IS_WCID_VALID(pAd, wcid))
+		return NDIS_STATUS_SUCCESS;
+
+	sn = pRxBlk->SN;
+	/*only mlo entry should check it*/
+	entry = MacTableLookup(pAd, pRxBlk->Addr2);
+	if (entry == NULL)
+		return NDIS_STATUS_SUCCESS;
+	if (!IS_ENTRY_MLO(entry))
+		return NDIS_STATUS_SUCCESS;
+
+	if (!mld_entry_ext_get(entry, &mld_entry_ext))
+		seq_ctrl = &mld_entry_ext->tr_entry.seq_ctrl;
+	else
+		return NDIS_STATUS_SUCCESS;
+
+	if (!pFmeCtrl->Retry && seq_ctrl->cacheBmcSn != sn) {
+		seq_ctrl->cacheBmcSn = sn;
+		MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_INFO,
+		"pFrameCtrl->Retry=%d, cachebmcSn=%d, sn=%d\n",
+		pFmeCtrl->Retry, seq_ctrl->cacheBmcSn, sn);
+		return NDIS_STATUS_SUCCESS;
+	}
+
+	/* Middle/End of fragment */
+	if (pRxBlk->FN && pRxBlk->FN != pAd->FragFrame.LastFrag)
+		return NDIS_STATUS_SUCCESS;
+
+	MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_INFO,
+		"pFrameCtrl->Retry=%d, cachebmcSn=%d, sn=%d\n",
+		pFmeCtrl->Retry, seq_ctrl->cacheBmcSn, sn);
+	/* is duplicate frame, should return failed */
+	return NDIS_STATUS_FAILURE;
+}
+
+/**
+* sta_mld_rx_chk_duplicate_bmc_frame() - poll interface infos
+* @pAd:	wifi adapter.
+* @pRxBlk: rxblk infos.
+* @pOSPkt: skb buffer
+*
+* For dot11be d4.0: 10.3.2.14.3 Receiver requirements
+* An MLD shall implement RC16 in Table 10-6 (Receiver caches) maintained
+* by theMLD to discard duplicate group addressed Data that are delivered
+* from the associated MLD. A duplicated group addressed Data frame
+* received on any link shall be discarded. The method used to handle the
+* sequence number wrap around for duplicate detection is implementation
+* specific.
+* For mediatek design, only the setuplink is in the bridge, any link rx
+* bmc should do the seq check and forward to the setup net dev.
+*
+* return:  void
+*/
+void sta_mld_rx_bmc_check_forward(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, struct sk_buff *pOSPkt)
+{
+	UCHAR *da = NULL;
+	struct wifi_dev *setup_wdev = NULL, *wdev = NULL;
+	struct _RTMP_ADAPTER *pad = NULL;
+	MAC_TABLE_ENTRY *setup_entry = NULL;
+	MAC_TABLE_ENTRY *pEntry = NULL;
+	FRAME_CONTROL *fc = NULL;
+
+	if (pAd == NULL || pRxBlk == NULL || pOSPkt == NULL) {
+		if (pOSPkt)
+			pOSPkt->dev = NULL;
+		return;
+	}
+
+	fc = (FRAME_CONTROL *)pRxBlk->FC;
+	if (fc == NULL) {
+		pOSPkt->dev = NULL;
+		return;
+	}
+
+	/*data*/
+	if (fc->FrDs == 1) {
+		/*apcli rx the bmcast*/
+		if (pRxBlk->Addr1 && pRxBlk->Addr2 &&
+			(pRxBlk->pRxInfo->Bcast || pRxBlk->pRxInfo->Mcast)) {
+			da = pRxBlk->Addr1;
+			pEntry = MacTableLookup(pAd, pRxBlk->Addr2);
+			if (pEntry && pEntry->wdev && IS_BROADCAST_MAC_ADDR(da)
+				&& pEntry->wdev->wdev_type == WDEV_TYPE_STA &&
+				pEntry->mlo.mlo_en && pEntry->wdev->mld_dev) {
+				wdev = pEntry->wdev;
+				setup_wdev = get_sta_mld_setup_wdev(wdev->mld_dev);
+				if (setup_wdev == NULL) {
+					pOSPkt->dev = NULL;
+					return;
+				}
+				pad = (PRTMP_ADAPTER)setup_wdev->sys_handle;
+				if (pad == NULL) {
+					pOSPkt->dev = NULL;
+					return;
+				}
+				/*check duplicate*/
+				if (sta_mld_rx_chk_duplicate_bmc_frame(pAd, pRxBlk) == NDIS_STATUS_FAILURE) {
+					MTWF_DBG(pAd, DBG_CAT_RX, CATRX_802_3D, DBG_LVL_INFO,
+					"pentry(%pM), wdev if addr(%pM).setup_wdev if addr(%pM) Drop it\n",
+					pEntry->Addr, wdev->if_addr, setup_wdev->if_addr);
+					pOSPkt->dev = NULL;
+					return;
+				}
+				setup_entry = GetAssociatedAPByWdev(pad, setup_wdev);
+				if (setup_entry == NULL) {
+					pOSPkt->dev = NULL;
+					return;
+				}
+				/* covert link to setuplink */
+				MTWF_DBG(pAd, DBG_CAT_RX, CATRX_802_3D, DBG_LVL_INFO,
+				"old:pentry(%pM), wdev if addr(%pM).setup_wdev if addr(%pM)\n",
+				pEntry->Addr, wdev->if_addr, setup_wdev->if_addr);
+				pEntry = setup_entry;
+				pRxBlk->wcid = setup_entry->wcid;
+				pOSPkt->dev = setup_wdev->if_dev;
+				pAd = setup_wdev->sys_handle;
+				RTMP_SET_PACKET_WCID(pRxBlk->pRxPacket, pRxBlk->wcid);
+				MTWF_DBG(pAd, DBG_CAT_RX, CATRX_802_3D, DBG_LVL_INFO,
+				"new:pentry(%pM), wdev if addr(%pM).setup_wdev if addr(%pM)\n",
+				pEntry->Addr, wdev->if_addr, setup_wdev->if_addr);
+			}
+		}
+	}
+}
+#endif
+
+
 VOID announce_or_forward_802_3_pkt(
 	RTMP_ADAPTER *pAd,
 	PNDIS_PACKET pPacket,
@@ -2972,6 +3152,9 @@ VOID indicate_802_3_pkt(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, UCHAR wdev_id
 {
 	struct sk_buff *pOSPkt = RTPKT_TO_OSPKT(pRxBlk->pRxPacket);
 	struct tr_counter *tr_cnt = &pAd->tr_ctl.tr_cnt;
+	struct wifi_dev *wdev = wdev_search_by_idx(pAd, wdev_idx);
+	RTMP_ADAPTER *ad = pAd;
+
 #if defined(CONFIG_AP_SUPPORT) && defined(MAC_REPEATER_SUPPORT)
 	PNDIS_PACKET pRxPacket = pRxBlk->pRxPacket;
 #endif
@@ -3043,12 +3226,39 @@ VOID indicate_802_3_pkt(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, UCHAR wdev_id
 	}
 #endif /* CONFIG_AP_SUPPORT */
 	pOSPkt->dev = get_netdev_from_bssid(pAd, wdev_idx);
+#ifdef DOT11_EHT_BE
+	sta_mld_rx_bmc_check_forward(pAd, pRxBlk, pOSPkt);
+#endif /*DOT11_EHT_BE*/
+
 	if (pOSPkt->dev == NULL) {
 		tr_cnt->rx_to_os_drop++;
 		RELEASE_NDIS_PACKET(pAd, pRxBlk->pRxPacket, NDIS_STATUS_FAILURE);
 	} else {
 		SET_OS_PKT_DATATAIL(pOSPkt, pOSPkt->len);
-		announce_or_forward_802_3_pkt(pAd, pRxBlk->pRxPacket, wdev_search_by_idx(pAd, wdev_idx), pAd->OpMode);
+
+#ifdef IGMP_SNOOP_SUPPORT
+#ifdef DOT11_EHT_BE
+		if (bss_mngr_is_wdev_in_mlo_group(wdev) && (wdev->IgmpSnoopEnable)) {
+			struct query_mld_ap_basic bss_mld_info_basic = {0};
+
+			bss_mngr_query_mld_ap_basic(wdev, &bss_mld_info_basic);
+			if (bss_mld_info_basic.agent_bss_wdev) {
+				struct wifi_dev *agent_bss = bss_mld_info_basic.agent_bss_wdev;
+
+				IN RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)agent_bss->sys_handle;
+
+				if (pRxBlk->isIgmporMld) {
+					SET_OS_PKT_NETDEV((PNDIS_PACKET)pRxBlk->pRxPacket, agent_bss->if_dev);
+					ad = (struct _RTMP_ADAPTER *)agent_bss->sys_handle;
+					wdev = agent_bss;
+					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_IGMP, DBG_LVL_INFO, "agent(%s) bss to OS\n", wdev->if_dev->name);
+				}
+			}
+		}
+#endif /* DOT11_EHT_BE */
+#endif /* IGMP_SNOOP_SUPPORT */
+
+		announce_or_forward_802_3_pkt(ad, pRxBlk->pRxPacket, wdev, ad->OpMode);
 	}
 }
 
@@ -3244,18 +3454,41 @@ VOID indicate_802_11_pkt(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, UCHAR wdev_i
 
 		peer_entry =  MacTableLookup(pAd, pRxBlk->Addr2);
 
+		pPktHdr = GET_OS_PKT_DATAPTR(pRxPacket);
+		proto_type = OS_NTOHS(get_unaligned((PUINT16)(pPktHdr + 12)));
+		if (proto_type == ETH_TYPE_EAPOL) {
+			RESET_FRAGFRAME(pAd->FragFrame);
+		}
+
+#ifdef ZERO_HANDOFF_ROAMING
+		if (proto_type == ETH_TYPE_EAPOL) {
+			if (peer_entry->zero_handoff_grouopkey_send_flag) {
+				BOOLEAN Cancelled;
+				PHANDSHAKE_PROFILE pHandshake4Way  = NULL;
+
+				pHandshake4Way = &peer_entry->SecConfig.Handshake;
+				peer_entry->zero_handoff_grouopkey_send_flag = 0;
+				RTMPCancelTimer(&pHandshake4Way->MsgRetryTimer, &Cancelled);
+				MTWF_DBG(NULL, DBG_CAT_RX, CATRX_802_11D, DBG_LVL_NOTICE,
+					"rx group m2 for zero handoff\n");
+				RELEASE_NDIS_PACKET(pAd, pRxPacket, NDIS_STATUS_FAILURE);
+				return;
+			}
+		}
+#endif /*ZERO_HANDOFF_ROAMING*/
+
 		if (peer_entry && peer_entry->mlo.mlo_en) {
-			mt_rcu_read_lock();
-			mld_entry = rcu_dereference(peer_entry->mld_entry);
+			mt_os_lockless_enter(os_lockless_ctx_get());
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), peer_entry->mld_entry);
 			if (!mld_entry) {
 				MTWF_DBG(NULL, DBG_CAT_RX, CATRX_802_11D, DBG_LVL_ERROR,
 					"ERROR, mld_entry=NULL\n");
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				return;
 			}
 
 			setup_entry = entry_get(pAd, mld_entry->setup_link_wcid);
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 
 			if (setup_entry && setup_entry->mlo.mlo_en) {
 				pPktHdr = GET_OS_PKT_DATAPTR(pRxPacket);
@@ -3277,7 +3510,12 @@ VOID indicate_802_11_pkt(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, UCHAR wdev_i
 							MAC2STR(src_addr), MAC2STR(dst_addr), MAC2STR(setup_entry->Addr),
 							MAC2STR(setup_entry->wdev->if_addr));
 						COPY_MAC_ADDR(dst_addr, setup_entry->wdev->if_addr);
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
+						 /*here sa use the sta mld mac*/
+						 COPY_MAC_ADDR(src_addr, setup_entry->mlo.mld_addr);
+#else
 						COPY_MAC_ADDR(src_addr, setup_entry->Addr);
+#endif
 						MTWF_DBG(pAd, DBG_CAT_RX, CATRX_SEC_RX, DBG_LVL_INFO,
 							"fix org SA: "MACSTR",	DA: "MACSTR", setup_entry:"MACSTR",setup_entry wdev:"MACSTR"\n",
 							MAC2STR(src_addr), MAC2STR(dst_addr), MAC2STR(setup_entry->Addr),
@@ -3336,12 +3574,7 @@ VOID de_fragment_data_pkt(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 	struct tr_counter *tr_cnt = &pAd->tr_ctl.tr_cnt;
 
 	/* TODO: shiang-MT7603, fix me for this function work in MT series chips */
-#ifdef MT_MAC
-
-	if (IS_HIF_TYPE(pAd, HIF_MT))
-		RXWISize = 0;
-
-#endif /* MT_MAC */
+	RXWISize = 0;
 	HeaderRoom = pData - pRxBlk->FC;
 
 	if (pRxBlk->FN == 0)
@@ -3468,7 +3701,7 @@ done:
 	if (bReassDone) {
 		PNDIS_PACKET pNewFragPacket;
 		/* allocate a new packet buffer for fragment*/
-		pNewFragPacket = RTMP_AllocateFragPacketBuffer(pAd, RX_BUFFER_NORMSIZE);
+		pNewFragPacket = mt_os_alloc_frag_pkt_buf(pAd, RX_BUFFER_NORMSIZE);
 #ifdef TXRX_STAT_SUPPORT
 		INC_COUNTER64(pAd->WlanCounters.RxFragmentationCount);
 #endif /* TXRX_STAT_SUPPORT */
@@ -3931,7 +4164,10 @@ VOID dev_rx_mgmt_frm(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 		hex_dump("MGMT ???", pRxBlk->FC, pRxBlk->DataSize);
 		goto done;
 	}
-
+#ifdef ZERO_HANDOFF_ROAMING
+	if (pEntry && pEntry->wdev && (pEntry->is_vbss_entry))
+		goto done;
+#endif
 	/* check if duplicate frame, ignore it and then drop */
 	if (rx_chk_duplicate_mgmt_frame(pAd, pRxBlk) == NDIS_STATUS_FAILURE)
 		goto done;
@@ -4111,10 +4347,8 @@ VOID dev_rx_ctrl_frm(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 
 	case SUBTYPE_BLOCK_ACK_REQ: {
 		FRAME_BA_REQ *bar = (FRAME_BA_REQ *)FC;
-#ifdef MT_MAC
 
-		if ((IS_HIF_TYPE(pAd, HIF_MT)) &&
-			(pRxBlk->wcid == WCID_NO_MATCHED(pAd))) {
+		if (pRxBlk->wcid == WCID_NO_MATCHED(pAd)) {
 #ifdef MAC_REPEATER_SUPPORT
 			REPEATER_CLIENT_ENTRY *pReptEntry = NULL;
 #endif /* MAC_REPEATER_SUPPORT */
@@ -4159,7 +4393,6 @@ VOID dev_rx_ctrl_frm(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 			}
 		}
 
-#endif /* MT_MAC */
 		bar_process(pAd, pRxBlk->wcid, (pRxBlk->MPDUtotalByteCnt),
 					(PFRAME_BA_REQ)FC);
 
@@ -4183,9 +4416,8 @@ VOID dev_rx_ctrl_frm(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 		USHORT Aid = pRxBlk->Duration & 0x3fff;
 		PUCHAR pAddr = pRxBlk->Addr2;
 		MAC_TABLE_ENTRY *pEntry = NULL;
-#ifdef MT_MAC
-		if ((IS_HIF_TYPE(pAd, HIF_MT)) &&
-			(pRxBlk->wcid == WCID_NO_MATCHED(pAd))) {
+
+		if (pRxBlk->wcid == WCID_NO_MATCHED(pAd)) {
 
 			UCHAR wdev_idx;
 			struct wifi_dev *wdev;
@@ -4206,8 +4438,6 @@ VOID dev_rx_ctrl_frm(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 					"Cannot found WCID of PS-Poll packet!\n");
 			}
 		}
-
-#endif /* MT_MAC */
 
 		/* printk("dev_rx_ctrl_frm0 SUBTYPE_PS_POLL pRxBlk->wcid: %x pEntry->wcid:%x\n",pRxBlk->wcid,pEntry->wcid); */
 		if (VALID_UCAST_ENTRY_WCID(pAd, pRxBlk->wcid)) {
@@ -4235,11 +4465,8 @@ VOID dev_rx_ctrl_frm(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 		UCHAR *ptr, *ra, *ta;
 		BA_CONTROL *ba_ctrl;
 
-#ifdef SNIFFER_SUPPORT
-		if (!MONITOR_ON(pAd))
-#endif /* SNIFFER_SUPPORT */
-			MTWF_DBG(pAd, DBG_CAT_RX, CATRX_CTRL, DBG_LVL_INFO,
-					":BlockAck From WCID:%d\n", pRxBlk->wcid);
+		MTWF_DBG(pAd, DBG_CAT_RX, CATRX_CTRL, DBG_LVL_INFO,
+				":BlockAck From WCID:%d\n", pRxBlk->wcid);
 
 		ptr = (UCHAR *)pRxBlk->FC;
 		ptr += 4;
@@ -4250,9 +4477,6 @@ VOID dev_rx_ctrl_frm(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 		ba_ctrl = (BA_CONTROL *)ptr;
 		ptr += sizeof(BA_CONTROL);
 
-#ifdef SNIFFER_SUPPORT
-		if (!MONITOR_ON(pAd))
-#endif /* SNIFFER_SUPPORT */
 		{
 			MTWF_DBG(pAd, DBG_CAT_RX, CATRX_CTRL, DBG_LVL_INFO,
 				"\tRA="MACSTR", TA="MACSTR"\n",
@@ -4267,22 +4491,16 @@ VOID dev_rx_ctrl_frm(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 
 			ba_seq = (BASEQ_CONTROL *)ptr;
 
-#ifdef SNIFFER_SUPPORT
-			if (!MONITOR_ON(pAd))
-#endif /* SNIFFER_SUPPORT */
-				MTWF_DBG(pAd, DBG_CAT_RX, CATRX_CTRL, DBG_LVL_INFO,
-					"\tBA StartingSeqCtrl:StartSeq=%d, FragNum=%d\n",
-					ba_seq->field.StartSeq, ba_seq->field.FragNum);
+			MTWF_DBG(pAd, DBG_CAT_RX, CATRX_CTRL, DBG_LVL_INFO,
+				"\tBA StartingSeqCtrl:StartSeq=%d, FragNum=%d\n",
+				ba_seq->field.StartSeq, ba_seq->field.FragNum);
 
 			ptr += sizeof(BASEQ_CONTROL);
 
-#ifdef SNIFFER_SUPPORT
-			if (!MONITOR_ON(pAd))
-#endif /* SNIFFER_SUPPORT */
-				MTWF_DBG(pAd, DBG_CAT_RX, CATRX_CTRL, DBG_LVL_INFO,
-					"\tBA Bitmap:%02x:%02x:%02x:%02x:%02x:%02x:%02x:%02x\n",
-					*ptr, *(ptr + 1), *(ptr + 2), *(ptr + 3),
-					*(ptr + 4), *(ptr + 5), *(ptr + 6), *(ptr + 7));
+			MTWF_DBG(pAd, DBG_CAT_RX, CATRX_CTRL, DBG_LVL_INFO,
+				"\tBA Bitmap:%02x:%02x:%02x:%02x:%02x:%02x:%02x:%02x\n",
+				*ptr, *(ptr + 1), *(ptr + 2), *(ptr + 3),
+				*(ptr + 4), *(ptr + 5), *(ptr + 6), *(ptr + 7));
 
 		}
 	}
@@ -4366,7 +4584,7 @@ const UCHAR non_robust_action_filter_list[] = {
 	CATEGORY_UNPROT_S1G,
 	CATEGORY_HE,
 	CATEGORY_EHT,
-	CATEGORY_VENDOR_SPECIFIC_WFD
+	CATEGORY_VENDOR_SPECIFIC_WFD,
 };
 
 static INT chk_rx_group_addressed_non_robust_action(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
@@ -4412,8 +4630,6 @@ static INT rtmp_chk_rx_err(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 	FC = (FRAME_CONTROL *)pRxBlk->FC;
 	pRxInfo = pRxBlk->pRxInfo;
 
-#ifdef MT_MAC
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
 		if (RX_BLK_TEST_FLAG(pRxBlk, fRX_ICV_ERR)) {
 #ifdef WIFI_DIAG
 			/* WEP + open, wrong passowrd can association success, but rx data error */
@@ -4424,7 +4640,7 @@ static INT rtmp_chk_rx_err(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 				if (pEntry && IS_ENTRY_CLIENT(pEntry)
 					&& (IS_CIPHER_WEP(pEntry->SecConfig.PairwiseCipher)))
 					diag_conn_error(pAd, pEntry->func_tb_idx, pEntry->Addr,
-						DIAG_CONN_AUTH_FAIL, REASON_DECRYPTION_FAIL);
+						MT_DIAG_CONN_AUTH_FAIL, REASON_DECRYPTION_FAIL);
 			}
 #endif
 #ifdef CONN_FAIL_EVENT
@@ -4699,9 +4915,7 @@ static INT rtmp_chk_rx_err(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk)
 		}
 
 #endif /* HTC_DECRYPT_IOT */
-	}
 
-#endif /* MT_MAC */
 #ifdef CONFIG_CSO_SUPPORT
 #ifdef CSO_TEST_SUPPORT
 	if (IS_ASIC_CAP(pAd, fASIC_CAP_CSO)
@@ -4962,6 +5176,7 @@ INT sta_rx_pkt_allow(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _RX_BLK *p
 		return FALSE;
 #endif /* CONFIG_STA_SUPPORT */
 
+
 	if ((pFmeCtrl->FrDs == 1) && (pFmeCtrl->ToDs == 1)) {
 #ifdef APCLI_AS_WDS_STA_SUPPORT
 		if (IS_ENTRY_PEER_AP(pEntry)) {
@@ -5132,37 +5347,7 @@ INT sta_rx_pkt_allow(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _RX_BLK *p
 #endif /* CONFIG_STA_SUPPORT || APCLI_SUPPORT */
 
 	pAd->RalinkCounters.RxCountSinceLastNULL++;
-#ifdef UAPSD_SUPPORT
 
-	if (wdev->UapsdInfo.bAPSDCapable
-		&& pAd->CommonCfg.APEdcaParm[0].bAPSDCapable
-		&& (pFmeCtrl->SubType & 0x08)) {
-		UCHAR *pData;
-		MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_DEBUG, "bAPSDCapable\n");
-		/* Qos bit 4 */
-		pData = pRxBlk->FC + LENGTH_802_11;
-
-		if ((*pData >> 4) & 0x01) {
-			{
-				MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_DEBUG,
-					"RxDone- Rcv EOSP frame, driver may fall into sleep\n");
-				pAd->CommonCfg.bInServicePeriod = FALSE;
-#ifdef CONFIG_STA_SUPPORT
-
-				/* Force driver to fall into sleep mode when rcv EOSP frame */
-				if (!pStaCfg->PwrMgmt.bDoze)
-					RTMP_SLEEP_FORCE_AUTO_WAKEUP(pAd, pStaCfg);
-
-#endif /* CONFIG_STA_SUPPORT */
-			}
-		}
-
-		if ((pFmeCtrl->MoreData) && (pAd->CommonCfg.bInServicePeriod))
-			MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_INFO,
-				"MoreData bit=1, Sending trigger frm again\n");
-	}
-
-#endif /* UAPSD_SUPPORT */
 	/* Drop NULL, CF-ACK(no data), CF-POLL(no data), and CF-ACK+CF-POLL(no data) data frame */
 	if ((pFmeCtrl->SubType & 0x04)) { /* bit 2 : no DATA */
 		MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_DEBUG,
@@ -5177,7 +5362,6 @@ INT sta_rx_pkt_allow(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _RX_BLK *p
 		(IS_ENTRY_PEER_AP(pEntry) || (IS_ENTRY_REPEATER(pEntry)))) {
 
 		if ((pFmeCtrl->FrDs == 1) && (pFmeCtrl->ToDs == 0)) {
-			ULONG Now32;
 			UCHAR ifidx = pStaCfg->wdev.func_idx;
 
 			if (ifidx < pAd->MSTANum) {
@@ -5189,9 +5373,7 @@ INT sta_rx_pkt_allow(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _RX_BLK *p
 					"invalid sta entry id(%d)\n", ifidx);
 				return FALSE;
 			}
-
-			NdisGetSystemUpTime(&Now32);
-			pStaCfg->ApcliInfStat.ApCliRcvBeaconTime = Now32;
+			NdisGetSystemUpTime(&pStaCfg->ApcliInfStat.ApCliRcvBeaconTime);
 #ifdef DOT11_EHT_BE
 			sta_mld_update_rx_bcn_time(&pStaCfg->wdev, ML_APC_BCN_RX_TIME);
 #endif/*DOT11_EHT_BE*/
@@ -5285,7 +5467,7 @@ INT sta_rx_pkt_allow(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct _RX_BLK *p
 	if (pStaCfg->BssType == BSS_INFRA) {
 		/* Infrastructure mode, check address 2 for BSSID */
 		if (!RTMPEqualMemory(pRxBlk->Addr2, pStaCfg->MlmeAux.Bssid, 6)) {
-			MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_ERROR,
+			MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_INFO,
 				"Infra-No my BSSID(Peer=>"MACSTR", My=>"MACSTR")!\n",
 				MAC2STR(pRxBlk->Addr2), MAC2STR(pStaCfg->MlmeAux.Bssid));
 			return FALSE; /* Receive frame not my BSSID */
@@ -5421,18 +5603,26 @@ VOID rx_data_frm_announce(
 			if ((pEntry->wdev->wdev_type == WDEV_TYPE_AP || pEntry->wdev->wdev_type == WDEV_TYPE_GO) &&
 					IS_ENTRY_CLIENT(pEntry) && (pEntry->PrivacyFilter == Ndis802_11PrivFilter8021xWEP)) {
 				/*
-				   If	1) no any EAP frame is received within 5 sec and
+				   If
+				   1) no any EAP frame is received within 5 sec and
 				   2) an encrypted non-EAP frame from peer associated STA is received,
 				   AP would send de-authentication to this STA.
 				 */
 				if (FC != NULL && FC->Wep &&
 						pEntry->StaConnectTime > 5 && pEntry->SecConfig.Handshake.WpaState < AS_AUTHENTICATION2) {
-					MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_WARN,
-						"==> De-Auth this STA("MACSTR")\n",
-						MAC2STR(pEntry->Addr));
-					MlmeDeAuthAction(pAd, pEntry, REASON_NO_LONGER_VALID, FALSE);
-				}
+					USHORT reason = REASON_DEAUTH_STA_LEAVING;
 
+					if (IS_AKM_PSK_Entry(pEntry))
+						reason = REASON_4_WAY_TIMEOUT;
+#ifdef DOT1X_SUPPORT
+					else if (IS_AKM_1X_Entry(pEntry) || IS_IEEE8021X_Entry(wdev))
+						reason = REASON_8021X_AUTH_FAIL;
+					MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_WARN,
+						"==> De-Auth this STA("MACSTR"), reason=%d\n",
+						MAC2STR(pEntry->Addr), reason);
+					MlmeDeAuthAction(pAd, pEntry, reason, FALSE);
+				}
+#endif /* DOT1X_SUPPORT */
 				RELEASE_NDIS_PACKET(pAd, pRxBlk->pRxPacket, NDIS_STATUS_FAILURE);
 				return;
 			}
@@ -5461,7 +5651,6 @@ VOID rx_data_frm_announce(
 			}
 #endif /* CONFIG_STA_SUPPORT */
 #if defined(CONFIG_HOTSPOT) || defined(CONFIG_PROXY_ARP)
-
 			if (IS_ENTRY_CLIENT(pEntry) && mbss && (mbss->HotSpotCtrl.HotSpotEnable
 #ifdef HOSTAPD_HS_R3_SUPPORT
 						|| mbss->osu_enable
@@ -5774,19 +5963,30 @@ INT rx_chk_duplicate_frame(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk, struct wif
 #endif /* SW_CONNECT_SUPPORT */
 
 	if (RX_BLK_TEST_FLAG(pRxBlk, fRX_AMSDU)) {
-		if ((amsdu_non_ampdu_sanity(pAd, sn, pRxBlk->AmsduState,
-			seq_ctrl->previous_sn[up], seq_ctrl->previous_amsdu_state[up]))
-			|| (pRxBlk->AmsduState == FINAL_AMSDU_FORMAT)) {
+		UCHAR ret_success = 0;
+
+		/* Update cacheSN to previous_sn if AMSDU missing occurred */
+		if (amsdu_non_ampdu_sanity(pAd, sn, pRxBlk->AmsduState,
+			seq_ctrl->previous_sn[up], seq_ctrl->previous_amsdu_state[up])) {
 			seq_ctrl->cacheSn[up] =  seq_ctrl->previous_sn[up];
 		}
 
+		/* Record SN & amsdu_state for next time */
 		seq_ctrl->previous_amsdu_state[up] = pRxBlk->AmsduState;
 		seq_ctrl->previous_sn[up] = sn;
 
 		if (!pFmeCtrl->Retry || seq_ctrl->cacheSn[up] != sn)
+			ret_success = 1;
+
+		/* Update cacheSN to SN at final amsdu */
+		if (pRxBlk->AmsduState == FINAL_AMSDU_FORMAT)
+			seq_ctrl->cacheSn[up] = sn;
+
+		if (ret_success)
 			return NDIS_STATUS_SUCCESS;
 	} else {
 		if (!pFmeCtrl->Retry || seq_ctrl->cacheSn[up] != sn) {
+			/* Update cacheSN */
 			seq_ctrl->cacheSn[up] = sn;
 			return NDIS_STATUS_SUCCESS;
 		}
@@ -5852,6 +6052,21 @@ VOID rx_802_3_data_frm_announce(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, stru
 	struct tr_counter *tr_cnt = &pAd->tr_ctl.tr_cnt;
 	FRAME_CONTROL *FC = (FRAME_CONTROL *)pRxBlk->FC;
 
+	if (pEntry && pEntry->Sst == SST_ASSOC) {
+		BOOLEAN eth_frame = FALSE;
+		UCHAR *pData = pRxBlk->pData;
+		UINT data_len = pRxBlk->DataSize;
+		UCHAR wdev_idx = wdev->wdev_idx;
+		STA_TR_ENTRY *tr_entry = tr_entry_get(pAd, pRxBlk->wcid);
+
+		if (tr_entry && (tr_entry->PortSecured != WPA_802_1X_PORT_SECURED)) {
+			if (!RTMPCheckWPAframe(pAd, pEntry, pData, data_len, wdev_idx, eth_frame)) {
+				RELEASE_NDIS_PACKET(pAd, pRxBlk->pRxPacket, NDIS_STATUS_FAILURE);
+				return;
+			}
+		}
+	}
+
 	if (RX_BLK_TEST_FLAG(pRxBlk, fRX_CM) && FC   &&	(FC->Type == FC_TYPE_DATA)) {
 		MTWF_DBG(pAd, DBG_CAT_RX, CATRX_802_3D, DBG_LVL_ERROR,
 			"CM,	wcid=%d\n", pRxBlk->wcid);
@@ -5864,8 +6079,8 @@ VOID rx_802_3_data_frm_announce(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, stru
 		return;
 	}
 #if defined(CONFIG_HOTSPOT) || defined(CONFIG_PROXY_ARP)
-
-	if (IS_ENTRY_CLIENT(pEntry)
+	if (pEntry
+		&& IS_ENTRY_CLIENT(pEntry)
 		&& (pEntry->pMbss)
 		&& (MBSS_GET(pEntry->pMbss)->HotSpotCtrl.HotSpotEnable
 #ifdef HOSTAPD_HS_R3_SUPPORT
@@ -5979,7 +6194,12 @@ static MAC_TABLE_ENTRY *check_rx_pkt_allowed(RTMP_ADAPTER *pAd, struct _RX_BLK *
 
 	if (pEntry && pEntry->wdev) {
 		struct wifi_dev_ops *ops = pEntry->wdev->wdev_ops;
-
+#ifdef ZERO_HANDOFF_ROAMING
+		if (pEntry->is_vbss_entry) {
+			tr_cnt->rx_vbss_entry_drop_cnt++;
+			return NULL;
+		}
+#endif
 		if (ops->rx_pkt_allowed) {
 			if (!ops->rx_pkt_allowed(pAd, pEntry->wdev, rx_blk)) {
 				MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_INFO,
@@ -6187,24 +6407,13 @@ NDIS_STATUS header_packet_process(
 {
 	struct tr_counter *tr_cnt = &pAd->tr_ctl.tr_cnt;
 
-#ifdef MT_MAC
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		if ((pRxBlk->DataSize == 0) && (pRxPacket)) {
-			MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_INFO,
-				"Packet Length is zero!\n");
-			tr_cnt->rx_invalid_small_pkt_drop++;
-			return NDIS_STATUS_INVALID_DATA;
-		}
+	if ((pRxBlk->DataSize == 0) && (pRxPacket)) {
+		MTWF_DBG(pAd, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_INFO,
+			"Packet Length is zero!\n");
+		tr_cnt->rx_invalid_small_pkt_drop++;
+		return NDIS_STATUS_INVALID_DATA;
 	}
-#endif /* MT_MAC */
-#ifdef CONFIG_STA_SUPPORT
-#ifdef SNIFFER_SUPPORT
 
-	if (MONITOR_ON(pAd) && pAd->monitor_ctrl.CurrentMonitorMode == MONITOR_MODE_REGULAR_RX)
-		return NDIS_STATUS_SUCCESS;
-
-#endif /* SNIFFER_SUPPORT */
-#endif /* CONFIG_STA_SUPPORT */
 #ifdef DBG_CTRL_SUPPORT
 #ifdef INCLUDE_DEBUG_QUEUE
 
@@ -6241,7 +6450,8 @@ NDIS_STATUS header_packet_process(
 		struct service_test *serv_test;
 		serv_test = (struct service_test *)(pAd->serv.serv_handle);
 
-		net_ad_rx_done_handle(serv_test->test_winfo, (VOID *)pRxBlk);
+		if (serv_test == NULL || net_ad_rx_done_handle(serv_test->test_winfo, (VOID *)pRxBlk) != SERV_STATUS_SUCCESS)
+			return NDIS_STATUS_FAILURE;
 		return NDIS_STATUS_SUCCESS;
 	}
 #endif /* CONFIG_WLAN_SERVICE */
@@ -6254,7 +6464,6 @@ NDIS_STATUS header_packet_process(
 	if (rtmp_chk_rx_err(pAd, pRxBlk) != NDIS_STATUS_SUCCESS) {
 		BOOLEAN bDump = TRUE;
 		pAd->Counters8023.RxErrors++;
-
 		/* Filter out the temporary No Key case ICV Error :
 		* to prevent host flooding log stuck the system
 		* ex: "wpa_cli -i apcli0 reasso"
@@ -6320,10 +6529,6 @@ NDIS_STATUS rx_packet_process(
 	MAC_TABLE_ENTRY *pEntry = NULL;
 #endif/*RATE_PRIOR_SUPPORT*/
 
-#ifdef SNIFFER_SUPPORT
-	struct wifi_dev *wdev;
-	UCHAR wdev_idx = RTMP_GET_PACKET_WDEV(pRxPacket);
-#endif /* SNIFFER_SUPPORT */
 	enum pkt_type {
 		_802_3_data,
 		_802_3_eapol,
@@ -6343,44 +6548,6 @@ NDIS_STATUS rx_packet_process(
 	}
 
 #endif /* CONFIG_ATE */
-#ifdef SNIFFER_SUPPORT
-
-	if (MONITOR_ON(pAd) && pAd->monitor_ctrl.CurrentMonitorMode == MONITOR_MODE_FULL) {
-		PNDIS_PACKET	pClonePacket;
-		PNDIS_PACKET    pTmpRxPacket;
-
-		if (pAd->monitor_ctrl.FrameType == FC_TYPE_RSVED ||
-			pAd->monitor_ctrl.FrameType == FC->Type) {
-			if (!pAd->monitor_ctrl.MacFilterOn || (pAd->monitor_ctrl.MacFilterOn &&
-				((pRxBlk->Addr1 && MAC_ADDR_EQUAL(pAd->monitor_ctrl.MacFilterAddr, pRxBlk->Addr1)) ||
-				(pRxBlk->Addr2 && MAC_ADDR_EQUAL(pAd->monitor_ctrl.MacFilterAddr, pRxBlk->Addr2)) ||
-				(pRxBlk->Addr3 && MAC_ADDR_EQUAL(pAd->monitor_ctrl.MacFilterAddr, pRxBlk->Addr3)) ||
-				(pRxBlk->Addr4 && MAC_ADDR_EQUAL(pAd->monitor_ctrl.MacFilterAddr, pRxBlk->Addr4))))) {
-				wdev = pAd->wdev_list[wdev_idx];
-				pTmpRxPacket = pRxBlk->pRxPacket;
-				pClonePacket = ClonePacket(MONITOR_ON(pAd), wdev->if_dev, pRxBlk->pRxPacket,
-							pRxBlk->pData, pRxBlk->DataSize);
-				pRxBlk->pRxPacket = pClonePacket;
-				STA_MonPktSend(pAd, pRxBlk);
-				pRxBlk->pRxPacket = pTmpRxPacket;
-			}
-		}
-	}
-	if (MONITOR_ON(pAd) && pAd->monitor_ctrl.CurrentMonitorMode == MONITOR_MODE_REGULAR_RX) {
-		if (pAd->monitor_ctrl.FrameType == FC_TYPE_RSVED ||
-				pAd->monitor_ctrl.FrameType == FC->Type) {
-			if (!pAd->monitor_ctrl.MacFilterOn || (pAd->monitor_ctrl.MacFilterOn &&
-				((pRxBlk->Addr1 && MAC_ADDR_EQUAL(pAd->monitor_ctrl.MacFilterAddr, pRxBlk->Addr1)) ||
-				(pRxBlk->Addr2 && MAC_ADDR_EQUAL(pAd->monitor_ctrl.MacFilterAddr, pRxBlk->Addr2)) ||
-				(pRxBlk->Addr3 && MAC_ADDR_EQUAL(pAd->monitor_ctrl.MacFilterAddr, pRxBlk->Addr3)) ||
-				(pRxBlk->Addr4 && MAC_ADDR_EQUAL(pAd->monitor_ctrl.MacFilterAddr, pRxBlk->Addr4))))) {
-				STA_MonPktSend(pAd, pRxBlk);
-				return NDIS_STATUS_SUCCESS;
-			}
-		}
-	}
-
-#endif /* SNIFFER_SUPPORT */
 
 	if (FC == NULL) {
 		tr_cnt->rx_invalid_pkt_drop++;
@@ -6397,6 +6564,16 @@ NDIS_STATUS rx_packet_process(
 		}
 	}
 #endif/*RATE_PRIOR_SUPPORT*/
+
+#ifdef TXRX_STAT_SUPPORT
+	if (IS_WCID_VALID(pAd, pRxBlk->wcid)) {
+		MAC_TABLE_ENTRY *pEntry_RX = NULL;
+
+		pEntry_RX = entry_get(pAd, pRxBlk->wcid);
+		if ((pEntry_RX != NULL) && IS_ENTRY_CLIENT(pEntry_RX) && FC->Retry)
+			INC_COUNTER64(pEntry_RX->RxRetryPktCount);
+	}
+#endif /* TXRX_STAT_SUPPORT*/
 
 	switch (FC->Type) {
 	case FC_TYPE_DATA:
@@ -6428,6 +6605,7 @@ NDIS_STATUS rx_packet_process(
 			RELEASE_NDIS_PACKET(pAd, pRxPacket, NDIS_STATUS_FAILURE);
 			return NDIS_STATUS_SUCCESS;
 		}
+
 		if (header_packet_process(pAd, pRxPacket, pRxBlk) != NDIS_STATUS_SUCCESS) {
 			tr_cnt->rx_invalid_pkt_drop++;
 			RELEASE_NDIS_PACKET(pAd, pRxPacket, NDIS_STATUS_FAILURE);
@@ -6629,6 +6807,18 @@ INT wdev_tx_pkts(NDIS_HANDLE dev_hnd, PPNDIS_PACKET pkt_list, UINT pkt_cnt, stru
 
 	for (Index = 0; Index < pkt_cnt; Index++) {
 		pPacket = pkt_list[Index];
+		/* packet is from wifi, not from os, so do a4 send and send data*/
+		if (RTMP_GET_PACKET_WIFI_FORWARD(pPacket)) {
+#ifdef A4_CONN
+			UCHAR *pSrcBufVA = GET_OS_PKT_DATAPTR(pPacket);
+
+			if (MAC_ADDR_IS_GROUP(pSrcBufVA) && !is1905_LLDPMacAddr(pSrcBufVA))
+				a4_send_clone_pkt(pAd, wdev->func_idx, pPacket);
+
+#endif
+			send_data_pkt(pAd, wdev, pPacket);
+			continue;
+		}
 
 		MEM_DBG_PKT_RECORD(pPacket, 1<<0);
 		if (RTMP_TEST_FLAG(pAd, fRTMP_ADAPTER_HALT_IN_PROGRESS)
@@ -6681,6 +6871,24 @@ INT wdev_tx_pkts(NDIS_HANDLE dev_hnd, PPNDIS_PACKET pkt_list, UINT pkt_cnt, stru
 			WIFI HNAT need to learn packets going to which interface from skb cb setting.
 			@20150325
 		*/
+
+#ifdef TCSUPPORT_CPU_AN7552
+#ifdef TCSUPPORT_NPU_WIFI_OFFLOAD
+	/* AN7563 HWNAT(PPE) support bc pkt */
+	if (ra_sw_nat_hook_tx && MAC_ADDR_IS_GROUP(GET_OS_PKT_DATAPTR(pPacket))) {
+		struct port_info wifi_info;
+
+		memset(&wifi_info, 0, sizeof(struct port_info));
+		wifi_info.magic = FOE_MAGIC_WLAN_7615;
+
+		if (ra_sw_nat_hook_tx(pPacket, &wifi_info, wifi_info.magic) == 0) {
+			RELEASE_NDIS_PACKET(pAd, pPacket, NDIS_STATUS_FAILURE);
+			tr_cnt->tx_forbid_drop++;
+			continue;
+		}
+	}
+#endif
+#endif
 #ifdef CONFIG_FAST_NAT_SUPPORT
 		if ((ra_sw_nat_hook_tx != NULL)
 #ifdef WHNAT_SUPPORT
@@ -6728,9 +6936,10 @@ INT wdev_tx_pkts(NDIS_HANDLE dev_hnd, PPNDIS_PACKET pkt_list, UINT pkt_cnt, stru
 #endif /* RT_CFG80211_SUPPORT */
 #else
 			UCHAR *pSrcBufVA = GET_OS_PKT_DATAPTR(pPacket);
+
 			if (wdev->wdev_type == WDEV_TYPE_AP) {
-				if (MAC_ADDR_IS_GROUP(pSrcBufVA))
-					a4_send_clone_pkt(pAd, wdev->func_idx, pPacket, NULL);
+				if (MAC_ADDR_IS_GROUP(pSrcBufVA) && !is1905_LLDPMacAddr(pSrcBufVA))
+					a4_send_clone_pkt(pAd, wdev->func_idx, pPacket);
 			}
 #ifdef DOT11_EHT_BE
 			else if ((wdev->wdev_type == WDEV_TYPE_STA) && (wdev->func_idx >= 0)) {
@@ -7560,3 +7769,301 @@ void wifi_txrx_parmtrs_dump(RTMP_ADAPTER *pAd)
 }
 
 #endif
+
+#ifdef FIPS_140_3_SUPPORT
+NDIS_STATUS FIPS_Frame_Send(RTMP_ADAPTER *pAd, UINT8 cmd, UINT8 msg)
+{
+	struct _RT_FIPS_ETH_HEADER Hdr8023, *pHdr8023 = &Hdr8023;
+	struct _RT_FIPS_HEADER FipsHdr, *pFipsHdr = &FipsHdr;
+	NDIS_PACKET *pPktComm;
+	UINT32 FrameLen = sizeof(struct _RT_FIPS_HEADER);
+	UCHAR apidx = BSS0;
+
+	if ((cmd == CMD_FIPS_TC_DRV_TO_DAEMON_RSP)
+			|| (cmd == CMD_FIPS_TC_DRV_TO_DAEMON_STATUS)
+			|| (cmd == CMD_FIPS_TC_FW_TO_DAEMON_STATUS)
+			|| (cmd == CMD_FIPS_TR_FW_TO_DAEMON_RSP)
+			|| (cmd == CMD_FIPS_TR_DRV_TO_DAEMON_RSP))
+		FrameLen += sizeof(struct _RT_FIPS_COMM);
+	else if (cmd == CMD_FIPS_TR_DRV_TO_DAEMON_FRAG)
+		FrameLen += sizeof(struct _RT_FIPS_SEND_TC_TR);
+	else {
+		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+			"[fips 140-3] Invalid cmd (%d)!\n", cmd);
+		return NDIS_STATUS_FAILURE;
+	}
+
+	/* init */
+	pPktComm = mt_os_net_pkt_alloc(pAd, LENGTH_802_3 + FrameLen);
+	if (pPktComm == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+			"[fips 140-3] Allocate FIPS pkt buf fail!\n");
+		return NDIS_STATUS_FAILURE;
+	}
+
+	/* make up 802.3 header */
+	NdisZeroMemory(pHdr8023, sizeof(struct _RT_FIPS_ETH_HEADER));
+	NdisMoveMemory(pHdr8023->DA, pAd->ApCfg.MBSSID[apidx].wdev.bssid, MAC_ADDR_LEN);
+	NdisZeroMemory(pHdr8023->SA, ETH_ALEN);
+	pHdr8023->SA[5] = 0x01;
+	pHdr8023->Len = OS_NTOHS(ETH_TYPE_FIPS);
+	SET_OS_PKT_NETDEV(pPktComm, pAd->ApCfg.MBSSID[apidx].wdev.if_dev);
+	OS_PKT_RESERVE(RTPKT_TO_OSPKT(pPktComm), 2); /* 16 byte align the IP header */
+	NdisMoveMemory(OS_PKT_TAIL_BUF_EXTEND(RTPKT_TO_OSPKT(pPktComm), LENGTH_802_3),
+				   pHdr8023, LENGTH_802_3);
+
+	/* make up FIPS header */
+	NdisZeroMemory(pFipsHdr, sizeof(struct _RT_FIPS_HEADER));
+	pFipsHdr->command = cmd;
+	pFipsHdr->length = FrameLen;
+	NdisMoveMemory(OS_PKT_TAIL_BUF_EXTEND(RTPKT_TO_OSPKT(pPktComm), sizeof(struct _RT_FIPS_HEADER)),
+				   pFipsHdr, sizeof(struct _RT_FIPS_HEADER));
+
+	if ((cmd == CMD_FIPS_TC_DRV_TO_DAEMON_RSP)
+			|| (cmd == CMD_FIPS_TC_DRV_TO_DAEMON_STATUS)
+			|| (cmd == CMD_FIPS_TC_FW_TO_DAEMON_STATUS)
+			|| (cmd == CMD_FIPS_TR_FW_TO_DAEMON_RSP)
+			|| (cmd == CMD_FIPS_TR_DRV_TO_DAEMON_RSP)) {
+		struct _RT_FIPS_COMM FipsComm, *pFipsComm = &FipsComm;
+
+		/* make up RSP/STATUS frame */
+		NdisZeroMemory(pFipsComm, sizeof(struct _RT_FIPS_COMM));
+		pFipsComm->status = msg;
+		pFipsComm->fipsStatus = pAd->physical_dev->fips_status;
+		NdisCopyMemory(pFipsComm->fileName, pAd->physical_dev->FipsTcInfo.fileName, FIPS_TC_MAX_PATH_LEN);
+		if ((cmd == CMD_FIPS_TR_FW_TO_DAEMON_RSP)
+				|| (cmd == CMD_FIPS_TR_DRV_TO_DAEMON_RSP)) { /* fill TR info */
+			pFipsComm->totalFragNum = pAd->physical_dev->FipsTrInfo.frag_total_num;
+			pFipsComm->totalTcTrLen = pAd->physical_dev->FipsTrInfo.result_total_len;
+		} else { /* fill TC info */
+			pFipsComm->totalFragNum = pAd->physical_dev->FipsTcInfo.frag_total_num;
+			pFipsComm->totalTcTrLen = pAd->physical_dev->FipsTcInfo.f_size;
+		}
+		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] Cmd=%d, TotalFragNum=%d, TotalLen=%d\n",
+				cmd, pFipsComm->totalFragNum, pFipsComm->totalTcTrLen);
+		NdisMoveMemory(OS_PKT_TAIL_BUF_EXTEND(RTPKT_TO_OSPKT(pPktComm), sizeof(struct _RT_FIPS_COMM)),
+					   pFipsComm, sizeof(struct _RT_FIPS_COMM));
+		hex_dump_with_cat_and_lvl("pPktComm", GET_OS_PKT_DATAPTR(pPktComm),
+			LENGTH_802_3 + FrameLen, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_DEBUG);
+		announce_802_3_packet(pAd, pPktComm, OPMODE_AP);
+	} else if (cmd == CMD_FIPS_TR_DRV_TO_DAEMON_FRAG) {
+		struct _FIPS_TR_info *pFipsTrInfo = &(pAd->physical_dev->FipsTrInfo);
+		struct _RT_FIPS_SEND_TC_TR *pFipsTr;
+
+		/* init */
+		os_alloc_mem(pAd, (UCHAR **) &pFipsTr, sizeof(struct _RT_FIPS_SEND_TC_TR));
+		NdisZeroMemory(pFipsTr, sizeof(struct _RT_FIPS_SEND_TC_TR));
+
+		/* fill TR info and frag content */
+		pFipsTr->fragNum = pFipsTrInfo->frag_num;
+		pFipsTr->totalFragNum = pFipsTrInfo->frag_total_num;
+		pFipsTr->totalTcTrLen = pFipsTrInfo->result_total_len;
+		if (pFipsTrInfo->frag_num != pFipsTrInfo->frag_total_num)
+			pFipsTr->tctrLen = FIPS_TR_MAX_FRAG_LEN;
+		else
+			pFipsTr->tctrLen = pFipsTrInfo->result_total_len - pFipsTrInfo->offset;
+
+		if ((pFipsTr->fragNum == 0) || (pFipsTr->totalFragNum == 0)
+				|| (pFipsTr->tctrLen == 0) || (pFipsTr->totalTcTrLen == 0)) {
+			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] FragNum=%d/%d, FragLen=%d/%d, offset=%d (Error!)\n",
+				pFipsTr->fragNum, pFipsTr->totalFragNum, pFipsTr->tctrLen, pFipsTr->totalTcTrLen, pFipsTrInfo->offset);
+		} else {
+			MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] FragNum=%d/%d, FragLen=%d/%d, offset=%d\n",
+				pFipsTr->fragNum, pFipsTr->totalFragNum, pFipsTr->tctrLen, pFipsTr->totalTcTrLen, pFipsTrInfo->offset);
+			NdisMoveMemory(&(pFipsTr->buf[0]), &(pFipsTrInfo->tr_content[pFipsTrInfo->offset]), pFipsTr->tctrLen);
+		}
+
+		NdisMoveMemory(OS_PKT_TAIL_BUF_EXTEND(RTPKT_TO_OSPKT(pPktComm), sizeof(struct _RT_FIPS_SEND_TC_TR)),
+			pFipsTr, sizeof(struct _RT_FIPS_SEND_TC_TR));
+		hex_dump_with_cat_and_lvl("pPktComm", GET_OS_PKT_DATAPTR(pPktComm),
+			LENGTH_802_3 + FrameLen, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_DEBUG);
+		announce_802_3_packet(pAd, pPktComm, OPMODE_AP);
+		pFipsTrInfo->offset += pFipsTr->tctrLen;
+		os_free_mem(pFipsTr);
+	}
+
+	return NDIS_STATUS_SUCCESS;
+}
+
+NDIS_STATUS rx_data_from_mtkfipsd(
+				RTMP_ADAPTER *pAd,
+				PUCHAR pData,
+				USHORT dataLen)
+{
+	struct _RT_FIPS_HEADER *pFipsHdr = NULL;
+	struct _FIPS_TC_info *pFipsTcInfo = &(pAd->physical_dev->FipsTcInfo);
+	struct _FIPS_TR_info *pFipsTrInfo = &(pAd->physical_dev->FipsTrInfo);
+
+	pFipsHdr = (struct _RT_FIPS_HEADER *)pData;
+	if (pFipsHdr->command == CMD_FIPS_TC_DAEMON_TO_DRV_REQ) {
+		struct _RT_FIPS_COMM *pFipsReq = NULL;
+
+		/* init */
+		NdisZeroMemory(pFipsTcInfo, sizeof(struct _FIPS_TC_info));
+		NdisZeroMemory(pFipsTrInfo, sizeof(struct _FIPS_TR_info));
+		pAd->physical_dev->fips_status = 0;
+
+		/* get TC info */
+		pFipsReq = (struct _RT_FIPS_COMM *)(pData + sizeof(struct _RT_FIPS_HEADER));
+		NdisMoveMemory(pFipsTcInfo->fileName, pFipsReq->fileName, FIPS_TC_MAX_PATH_LEN);
+		pFipsTcInfo->frag_total_num = pFipsReq->totalFragNum;
+		pFipsTcInfo->f_size = pFipsReq->totalTcTrLen;
+		pFipsTcInfo->frag_num_rx = 1;
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+			"[fips 140-3] TC Req, status=%d, file name=%s, total frag num=%d, total TC len=%d\n",
+			pFipsReq->status, pFipsReq->fileName, pFipsReq->totalFragNum, pFipsReq->totalTcTrLen);
+
+		/* send RSP with STATUS_FIPS_SUCCESS to daemon */
+		if (FIPS_Frame_Send(pAd, CMD_FIPS_TC_DRV_TO_DAEMON_RSP, STATUS_FIPS_SUCCESS) == NDIS_STATUS_FAILURE) {
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+				"[fips 140-3] send TC RSP to mtkfipsd fail!\n");
+			goto ErrorExit;
+		} else
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] send TC RSP to mtkfipsd!\n");
+	} else if (pFipsHdr->command == CMD_FIPS_TC_DAEMON_TO_DRV_FRAG) {
+		struct _RT_FIPS_SEND_TC_TR *pFipsTC = NULL;
+
+		pFipsTC = (struct _RT_FIPS_SEND_TC_TR *)(pData + sizeof(struct _RT_FIPS_HEADER));
+		/* check TC frag order */
+		if (pFipsTcInfo->frag_num_rx != pFipsTC->fragNum) {
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+				"[fips 140-3] invalid frag order, daemon/drv=%d/%d\n",
+				pFipsTC->fragNum, pFipsTcInfo->frag_num_rx);
+			/* send STATUS with STATUS_FIPS_FAIL to daemon */
+			FIPS_Frame_Send(pAd, CMD_FIPS_TC_DRV_TO_DAEMON_STATUS, STATUS_FIPS_FAIL);
+			goto ErrorExit;
+		}
+
+		/* get TC */
+		NdisMoveMemory(&(pFipsTcInfo->tc_content[pFipsTcInfo->tc_offset_rx]), pFipsTC->buf, pFipsTC->tctrLen);
+		hex_dump_with_cat_and_lvl("[fips 140-3] TC frag (drv rx)",
+			&(pFipsTcInfo->tc_content[pFipsTcInfo->tc_offset_rx]), pFipsTC->tctrLen,
+			DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_DEBUG);
+		pFipsTcInfo->tc_offset_rx += pFipsTC->tctrLen;
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+			"[fips 140-3] fips TC: frag num=%d/%d, TC len=%d/%d\n",
+			pFipsTC->fragNum, pFipsTC->totalFragNum, pFipsTC->tctrLen, pFipsTC->totalTcTrLen);
+
+		/* send TC to FW */
+		pFipsTcInfo->frag_num = pFipsTcInfo->frag_num_rx;
+		HW_SET_FIPS_TC(pAd, pFipsTcInfo->frag_num);
+
+		/* send STATUS with STATUS_FIPS_SUCCESS to daemon */
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+			"[fips 140-3] Send TC frag#%d status to mtkfipsd!\n", pFipsTcInfo->frag_num_rx);
+		FIPS_Frame_Send(pAd, CMD_FIPS_TC_DRV_TO_DAEMON_STATUS, STATUS_FIPS_SUCCESS);
+		if (pFipsTC->fragNum != pFipsTcInfo->frag_total_num)
+			pFipsTcInfo->frag_num_rx++;
+	} else if (pFipsHdr->command == CMD_FIPS_TC_DAEMON_TO_FW_REQ) {
+		INT ret;
+
+		/* Get TC status from FW */
+		ret = Get_FIPS_Status_Proc(pAd, FIPS_GET_TC_STATUS);
+		if (ret == FALSE) {
+			/* send TC STATUS with STATUS_FIPS_FAIL to daemon */
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] Set TC Bin to FW fail!\n");
+			FIPS_Frame_Send(pAd, CMD_FIPS_TC_FW_TO_DAEMON_STATUS, STATUS_FIPS_FAIL);
+			goto ErrorExit;
+		} else {
+			/* send TC STATUS with STATUS_FIPS_SUCCESS to daemon */
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] Send TC Bin to FW success!\n");
+			FIPS_Frame_Send(pAd, CMD_FIPS_TC_FW_TO_DAEMON_STATUS, STATUS_FIPS_SUCCESS);
+		}
+	} else if (pFipsHdr->command == CMD_FIPS_TR_DAEMON_TO_FW_INFO) {
+		INT ret;
+
+		/* Get TR status from FW */
+		ret = Get_FIPS_Status_Proc(pAd, FIPS_GET_TR_STATUS);
+		if (ret == FALSE) {
+			/* send TR STATUS with STATUS_FIPS_FAIL to daemon */
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] Get TR INFO from FW fail!\n");
+			FIPS_Frame_Send(pAd, CMD_FIPS_TR_FW_TO_DAEMON_RSP, STATUS_FIPS_FAIL);
+			goto ErrorExit;
+		} else {
+			/* send TR STATUS with STATUS_FIPS_SUCCESS to daemon */
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] Get TR INFO from FW success!\n");
+			FIPS_Frame_Send(pAd, CMD_FIPS_TR_FW_TO_DAEMON_RSP, STATUS_FIPS_SUCCESS);
+			Get_FIPS_TR_Bin_Proc(pAd);
+		}
+	} else if (pFipsHdr->command == CMD_FIPS_TR_DAEMON_TO_DRV_INFO) {
+		if (pFipsTrInfo->get_tr_frag_done == pFipsTrInfo->frag_total_num) {
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] Get TR done\n");
+			hex_dump_with_cat_and_lvl("[fips 140-3] TR Bin", pFipsTrInfo->tr_content, pFipsTrInfo->result_total_len,
+			DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_DEBUG);
+			FIPS_Frame_Send(pAd, CMD_FIPS_TR_DRV_TO_DAEMON_RSP, STATUS_FIPS_SUCCESS);
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] Get TR not finished (get = %d, total = %d)\n",
+				pFipsTrInfo->get_tr_frag_done, pFipsTrInfo->frag_total_num);
+			FIPS_Frame_Send(pAd, CMD_FIPS_TR_DRV_TO_DAEMON_RSP, STATUS_FIPS_FAIL);
+		}
+	} else if (pFipsHdr->command == CMD_FIPS_TR_DAEMON_TO_DRV_REQ) {
+		struct _RT_FIPS_COMM *pFipsReq = NULL;
+
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+			"[fips 140-3] Rcv TR REQ from mtkfipsd!\n");
+		pFipsReq = (struct _RT_FIPS_COMM *)(pData + sizeof(struct _RT_FIPS_HEADER));
+		if (pFipsReq->status == STATUS_FIPS_SUCCESS) {
+			UCHAR idx;
+
+			/* send TR to daemon */
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] send TR to mtkfipsd\n");
+			pFipsTrInfo->offset = 0;
+			for (idx = 1; idx <= pFipsTrInfo->frag_total_num; idx++) {
+				pFipsTrInfo->frag_num = idx;
+				FIPS_Frame_Send(pAd, CMD_FIPS_TR_DRV_TO_DAEMON_FRAG, STATUS_FIPS_SUCCESS);
+			}
+		} else {
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+				"[fips 140-3] TR REQ from mtkfipsd is fail!\n");
+			goto ErrorExit;
+		}
+	} else if (pFipsHdr->command == CMD_FIPS_TR_DAEMON_TO_DRV_STATUS) {
+		struct _RT_FIPS_COMM *pFipsStatus = NULL;
+
+		pFipsStatus = (struct _RT_FIPS_COMM *)(pData + sizeof(struct _RT_FIPS_HEADER));
+		if (pFipsStatus->status == STATUS_FIPS_SUCCESS) {
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_NOTICE,
+				"[fips 140-3] TR STATUS from mtkfipsd is SUCCESS\n");
+		} else
+			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+				"[fips 140-3] TR STATUS from mtkfipsd is FAIL\n");
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+			"[fips 140-3] unknown command (%d)!\n", pFipsHdr->command);
+		goto ErrorExit;
+	}
+
+	return NDIS_STATUS_SUCCESS;
+
+ErrorExit:
+	return NDIS_STATUS_FAILURE;
+}
+#endif /* FIPS_140_3_SUPPORT */
+
+void trigger_garp_for_sta(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, unsigned char *sta_mac)
+{
+	struct sk_buff *skb = NULL;
+
+	skb = arp_create(ARPOP_REQUEST, ETH_P_ARP, 0xffffffff, wdev->if_dev,
+				0, BROADCAST_ADDR, sta_mac, ZERO_MAC_ADDR);
+	if (skb) {
+		MTWF_DBG(pAd, DBG_CAT_MISC, DBG_SUBCAT_MISC, DBG_LVL_NOTICE,
+			"garp create success for sta("MACSTR") connected to bss-%s("MACSTR")\n",
+			MAC2STR(sta_mac), wdev->if_dev->name, MAC2STR(wdev->if_addr));
+		eth_type_trans(skb, skb->dev);
+		netif_receive_skb(skb);
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_MISC, DBG_SUBCAT_MISC, DBG_LVL_ERROR, "garp create fail\n");
+	}
+}

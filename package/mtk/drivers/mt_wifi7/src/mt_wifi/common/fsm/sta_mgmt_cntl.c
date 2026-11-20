@@ -96,11 +96,13 @@ static VOID JoinParmFill(
 	IN struct wifi_dev *wdev,
 	IN ULONG BssIdx);
 
+#ifndef RT_CFG80211_SUPPORT
 static VOID StartParmFill(
 	IN PRTMP_ADAPTER pAd,
 	IN OUT MLME_START_REQ_STRUCT *StartReq,
 	IN CHAR Ssid[],
 	IN UCHAR SsidLen);
+#endif
 
 static VOID AuthParmFill(
 	IN PRTMP_ADAPTER pAd,
@@ -177,10 +179,11 @@ static VOID join_iterate_by_cfg(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 		}
 
 #endif /* DOT11W_PMF_SUPPORT */
-
+#ifndef RT_CFG80211_SUPPORT
 		if ((pApCliEntry->ApCliAutoConnectRunning == TRUE) &&
 			(pApCliEntry->ApCliAutoConnectType != TRIGGER_SCAN_BY_DRIVER))
 			ApCliSwitchCandidateAP(pAd, &pApCliEntry->wdev);
+#endif
 
 		return;
 	}
@@ -241,6 +244,7 @@ static VOID join_iterate_by_cfg(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 static VOID sta_cntl_disconnect_proc(
 	VOID *elem_obj);
 
+#ifndef RT_CFG80211_SUPPORT
 static VOID sta_cntl_priv_disconnect(
 	STA_ADMIN_CONFIG *sta_cfg,
 	enum _CNTL_DISCONNECT_TYPE type,
@@ -263,6 +267,7 @@ static VOID sta_cntl_priv_disconnect(
 		os_free_mem(Elem);
 	}
 }
+#endif
 
 static VOID sta_sync_ext_ch(
 	IN struct _RTMP_ADAPTER *pAd,
@@ -326,7 +331,7 @@ static BOOLEAN sta_sync_channel(
 		/*need delete the STA of MBSS in APCLI side */
 		if (tdev && HcIsRadioAcq(tdev)
 			&& (tdev->wdev_type == WDEV_TYPE_AP))
-			MacTableResetNonMapWdev(pAd, tdev);
+			MacTableResetNonMapWdev(pAd, tdev, TRUE);
 	}
 
 	/*set channel*/
@@ -565,7 +570,7 @@ static VOID sta_cntl_connect_by_cfg(
 		&JoinReq, ifIndex, wdev, FALSE, NULL);
 }
 
-
+#ifndef RT_CFG80211_SUPPORT
 static VOID sta_cntl_connect_by_ssid(
 	struct wifi_dev *wdev,
 	UCHAR data_len,
@@ -1006,7 +1011,6 @@ static VOID sta_cntl_connect_by_bssid(
 	}
 }
 
-#ifndef RT_CFG80211_SUPPORT
 static VOID sta_cntl_connect_roaming_proc(
 	struct wifi_dev *wdev)
 {
@@ -1082,6 +1086,7 @@ static VOID sta_cntl_connect_proc(
 	pAd = (RTMP_ADAPTER *)wdev->sys_handle;
 
 	switch (cntl_conn->conn_type) {
+#ifndef RT_CFG80211_SUPPORT
 	case CNTL_CONNECT_BY_SSID:
 		sta_cntl_connect_by_ssid(wdev, cntl_conn->data_len, cntl_conn->data);
 		break;
@@ -1091,10 +1096,9 @@ static VOID sta_cntl_connect_proc(
 		break;
 
 	case CNTL_CONNECT_ROAMING_REQ:
-#ifndef RT_CFG80211_SUPPORT
 		sta_cntl_connect_roaming_proc(wdev);
-#endif /* RT_CFG80211_SUPPORT */
 		break;
+#endif /* RT_CFG80211_SUPPORT */
 
 	case CNTL_CONNECT_BY_CFG:
 		sta_cntl_connect_by_cfg(wdev);
@@ -1587,21 +1591,19 @@ static VOID sta_cntl_auth2_conf(
 			pStaCfg->MlmeAux.BssIdx++;
 
 			if (wdev->wdev_type == WDEV_TYPE_STA) {
-				if (IF_COMBO_HAVE_AP_STA(pAd)) {
-						join_iterate_by_cfg(pAd, wdev);
-				} else {
-					/*let wpa_supplicant take action on auth fail, instead of driver*/
+				/*let wpa_supplicant take action on auth fail, instead of driver*/
 #if defined(RT_CFG80211_SUPPORT) && !defined(CFG80211_BYPASS)
 #ifdef APCLI_CFG80211_SUPPORT
-					if (IS_WPA_SUPPLICANT_UP(pStaCfg))
-						CFG80211_CONN_RESULT_INFORM(pAd,
-							pStaCfg->MlmeAux.Bssid, wdev->func_idx,
-							NULL, 0, NULL, 0, Reason);
+				if (IS_WPA_SUPPLICANT_UP(pStaCfg))
+					CFG80211_CONN_RESULT_INFORM(pAd,
+						pStaCfg->MlmeAux.Bssid, wdev->func_idx,
+						NULL, 0, NULL, 0, Reason);
+				else
+					join_iterate_by_cfg(pAd, wdev);
 #endif /* APCLI_CFG80211_SUPPORT */
 #else
-					IterateOnBssTab(pAd, wdev);
+				IterateOnBssTab(pAd, wdev);
 #endif /*RT_CFG80211_SUPPORT*/
-				}
 			}
 		}
 	}
@@ -2077,17 +2079,17 @@ VOID CntlWscIterate(RTMP_ADAPTER *pAd, PSTA_ADMIN_CONFIG pStaCfg)
 
 VOID LinkUp_Infra(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEntry, UCHAR *tmpWscSsid, UCHAR tmpWscSsidLen, UINT link_up_type, MLME_QUEUE_ELEM *Elem)
 {
-	BOOLEAN Cancelled;
+	BOOLEAN Cancelled = TRUE;
 	UCHAR	BROADCAST_ADDR[MAC_ADDR_LEN] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 	PSTA_ADMIN_CONFIG pStaCfg = NULL;
 	STA_TR_ENTRY *tr_entry;
 	USHORT ifIndex = 0;
 	struct _SECURITY_CONFIG *pProfile_SecConfig = NULL;
 	struct _SECURITY_CONFIG *pEntry_SecConfig = NULL;
+	struct tx_rx_ctl *tr_ctl = &pAd->tr_ctl;
 #ifdef WSC_INCLUDED
 	BOOLEAN do_wsc_now = FALSE;
 #endif /* WSC_INCLUDED */
-	Cancelled = TRUE;
 
 	if (!wdev)
 		return;
@@ -2185,18 +2187,12 @@ VOID LinkUp_Infra(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEn
 	NdisAcquireSpinLock(pAd->MacTabLock);
 	tr_entry->PortSecured = wdev->PortSecured;
 	NdisReleaseSpinLock(pAd->MacTabLock);
-#ifdef MT_MAC
-
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		if (pStaCfg->MlmeAux.APEdcaParm.bValid) {
-			pEntry->bACMBit[WMM_AC_BK] = pStaCfg->MlmeAux.APEdcaParm.bACM[WMM_AC_BK];
-			pEntry->bACMBit[WMM_AC_BE] = pStaCfg->MlmeAux.APEdcaParm.bACM[WMM_AC_BE];
-			pEntry->bACMBit[WMM_AC_VI] = pStaCfg->MlmeAux.APEdcaParm.bACM[WMM_AC_VI];
-			pEntry->bACMBit[WMM_AC_VO] = pStaCfg->MlmeAux.APEdcaParm.bACM[WMM_AC_VO];
-		}
+	if (pStaCfg->MlmeAux.APEdcaParm.bValid) {
+		pEntry->bACMBit[WMM_AC_BK] = pStaCfg->MlmeAux.APEdcaParm.bACM[WMM_AC_BK];
+		pEntry->bACMBit[WMM_AC_BE] = pStaCfg->MlmeAux.APEdcaParm.bACM[WMM_AC_BE];
+		pEntry->bACMBit[WMM_AC_VI] = pStaCfg->MlmeAux.APEdcaParm.bACM[WMM_AC_VI];
+		pEntry->bACMBit[WMM_AC_VO] = pStaCfg->MlmeAux.APEdcaParm.bACM[WMM_AC_VO];
 	}
-
-#endif /* MT_MAC */
 
 
 	if (IF_COMBO_HAVE_AP_STA(pAd)) {
@@ -2293,9 +2289,7 @@ VOID LinkUp_Infra(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEn
 			NdisMoveMemory(pStaCfg->Ssid, pStaCfg->MlmeAux.Ssid, pStaCfg->SsidLen);
 			NdisGetSystemUpTime(&pStaCfg->ApcliInfStat.ApCliLinkUpTime);
 #ifdef RT_CFG80211_SUPPORT
-#if (KERNEL_VERSION(5, 3, 0) <= LINUX_VERSION_CODE)
-			pEntry->assoc_at = mt_ktime_get_boottime_ns();
-#endif
+			mt_get_boottime_ns(&pEntry->assoc_at);
 #endif
 		}
 		pProfile_SecConfig = &wdev->SecConfig;
@@ -2467,6 +2461,10 @@ VOID LinkUp_Infra(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEn
 	/* Use main sta's phy cap */
 	if (wdev_do_conn_act(&pStaCfg->wdev, pEntry) != TRUE)
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_ERROR, " connect fail!!\n");
+
+
+	if (tr_ctl->en_ba_iot_test)
+		ba_ori_session_start(pAd, pEntry->wcid, 5);
 #ifdef MWDS
 #ifdef DOT11_EHT_BE
 	if (pStaCfg->MlmeAux.bSupportMWDS && pStaCfg->wdev.bSupportMWDS)
@@ -2504,6 +2502,7 @@ VOID LinkUp_Infra(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, MAC_TABLE_ENTRY *pEn
 
 #endif /*WAPP_SUPPORT*/
 #endif /* CONFIG_MAP_SUPPORT */
+
 
 #ifdef WH_EVENT_NOTIFIER
 	if ((result == TRUE) && pEntry &&
@@ -2681,7 +2680,6 @@ VOID LinkUp(RTMP_ADAPTER *pAd, UCHAR BssType, struct wifi_dev *wdev, UINT link_u
 	UCHAR tmpWscSsidLen = 0;
 	PSTA_ADMIN_CONFIG pStaCfg = GetStaCfgByWdev(pAd, wdev);
 	UCHAR BandIdx;
-	ADD_HT_INFO_IE *addht;
 	struct DOT11_H *pDot11h = NULL;
 	SCAN_INFO *ScanInfo = &wdev->ScanInfo;
 	UINT8 TxPath = pAd->Antenna.field.TxPath;
@@ -2768,10 +2766,6 @@ VOID LinkUp(RTMP_ADAPTER *pAd, UCHAR BssType, struct wifi_dev *wdev, UINT link_u
 #endif /* MAC_REPEATER_SUPPORT */
 		pEntry = GetAssociatedAPByWdev(pAd, wdev);
 
-	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_ERROR,
-			"pEntry(%d): 0x%p, mac: %pM\n",
-			pEntry->wcid, pEntry, pEntry->Addr);
-
 	if (pEntry == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_ERROR,
 			"wdev(type=%d,func_idx=%d),pEntry=NULL,return!\n",
@@ -2779,7 +2773,10 @@ VOID LinkUp(RTMP_ADAPTER *pAd, UCHAR BssType, struct wifi_dev *wdev, UINT link_u
 		return;
 	}
 
-	addht = wlan_operate_get_addht(wdev);
+	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_NOTICE,
+			"pEntry(%d): 0x%p, mac: %pM\n",
+			pEntry->wcid, pEntry, pEntry->Addr);
+
 	tr_entry = tr_entry_get(pAd, pEntry->wcid);
 	/*
 		ASSOC - DisassocTimeoutAction
@@ -2812,11 +2809,11 @@ VOID LinkUp(RTMP_ADAPTER *pAd, UCHAR BssType, struct wifi_dev *wdev, UINT link_u
 	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_INFO,
 		"!!!%s LINK UP !!!\n",
 		(BssType == BSS_ADHOC ? "ADHOC" : "Infra"));
-	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_WARN,
+	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_NOTICE,
 		"!!! LINK UP !!! wdev(name=%s,type=%d,func_idx=%d,PortSecured=%d%d)\n",
 		wdev->if_dev->name, wdev->wdev_type, wdev->func_idx,
 		tr_entry->PortSecured, wdev->PortSecured);
-	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_WARN,
+	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_NOTICE,
 		"BssType=%d, AID=%d, ssid=%s, Channel=%d, CentralChannel = %d\n",
 		BssType, pStaCfg->StaActive.Aid, pStaCfg->Ssid, wdev->channel,
 		wlan_operate_get_cen_ch_1(wdev));
@@ -2826,9 +2823,8 @@ VOID LinkUp(RTMP_ADAPTER *pAd, UCHAR BssType, struct wifi_dev *wdev, UINT link_u
 		wdev->PortSecured && pDot11h->ChChangeCSA && pEntry->SecConfig.ocv_support)
 		PMF_MlmeSAQueryReq(pAd, pEntry);
 #endif /*DOT11W_PMF_SUPPORT */
-
-	pStaCfg->ApcliInfStat.ApCliRcvBeaconTime = pAd->Mlme.Now32;
 	NdisGetSystemUpTime(&Now);
+	pStaCfg->ApcliInfStat.ApCliRcvBeaconTime = Now;
 #ifdef DOT11_EHT_BE
 	sta_mld_update_rx_bcn_time(&pStaCfg->wdev, ML_APC_BCN_RX_TIME);
 #endif/*DOT11_EHT_BE*/
@@ -2865,7 +2861,7 @@ VOID LinkUp(RTMP_ADAPTER *pAd, UCHAR BssType, struct wifi_dev *wdev, UINT link_u
 		MlmeSetTxPreamble(pAd, Rt802_11PreambleShort);
 	}
 
-	pDot11h->ChannelMode = CHAN_NORMAL_MODE;
+	UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NORMAL_MODE);
 
 	LinkUp_Infra(pAd, wdev, pEntry, tmpWscSsid, tmpWscSsidLen, link_up_type, Elem);
 
@@ -2947,36 +2943,56 @@ VOID LinkUp(RTMP_ADAPTER *pAd, UCHAR BssType, struct wifi_dev *wdev, UINT link_u
 		bDoTxRateSwitch = TRUE;
 
 	NdisReleaseSpinLock(pAd->MacTabLock);
-#ifdef MT_MAC
 
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		if (bDoTxRateSwitch == TRUE)
-			pEntry->bAutoTxRateSwitch = TRUE;
-		else {
-			pEntry->bAutoTxRateSwitch = FALSE;
+	if (bDoTxRateSwitch == TRUE)
+		pEntry->bAutoTxRateSwitch = TRUE;
+	else {
+		pEntry->bAutoTxRateSwitch = FALSE;
 
-			if (pEntry->HTPhyMode.field.MODE >= MODE_VHT) {
-				pEntry->HTPhyMode.field.MCS = wdev->DesiredTransmitSetting.field.MCS +
-											  ((wlan_operate_get_tx_stream(wdev) - 1) << 4);
-			}
+		if (pEntry->HTPhyMode.field.MODE >= MODE_VHT) {
+			pEntry->HTPhyMode.field.MCS = wdev->DesiredTransmitSetting.field.MCS +
+										  ((wlan_operate_get_tx_stream(wdev) - 1) << 4);
 		}
-
-#ifdef DOT11_EHT_BE
-		if (wdev->wdev_type == WDEV_TYPE_STA)
-			sta_mld_ra_init(pAd, wdev, pEntry);
-#else
-		chip_ra_init(pAd, pEntry);
-#endif
-#ifdef TXBF_SUPPORT
-		/* Check whether disable/enable BF souding timer for STA mode only */
-		MTWF_DBG(NULL, DBG_CAT_BF, CATBF_SOUND, DBG_LVL_DEBUG, "Enable BF SND Timer\n");
-		IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
-			mt_BfSoundingAdjust(pAd, STATE_CONNECTED, wdev);
-		}
-#endif /* TXBF_SUPPORT */
 	}
 
-#endif /* MT_MAC */
+#ifdef DOT11_EHT_BE
+	if (wdev->wdev_type == WDEV_TYPE_STA)
+		sta_mld_ra_init(pAd, wdev, pEntry);
+#else
+	chip_ra_init(pAd, pEntry);
+#endif
+#ifdef TXBF_SUPPORT
+	/* Check whether disable/enable BF souding timer for STA mode only */
+	MTWF_DBG(NULL, DBG_CAT_BF, CATBF_SOUND, DBG_LVL_DEBUG, "Enable BF SND Timer\n");
+	IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
+		mt_BfSoundingAdjust(pAd, STATE_CONNECTED, wdev);
+	}
+#endif /* TXBF_SUPPORT */
+
+	if (IS_ENTRY_PEER_AP(pEntry)) {
+#ifdef LEGACY_RATES_AP
+		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_ASSOC, DBG_LVL_INFO,
+				 "pAd->CommonCfg.ApSupRateLen: %d, pAd->CommonCfg.ApMode: %d\n", pAd->CommonCfg.ApSupRateLen, pAd->CommonCfg.ApMode);
+
+		if (pAd->CommonCfg.ApSupRateLen == 1) {
+			char part1[22];
+
+			os_zero_mem(part1, 22);
+			sprintf(part1, "%u-%d-1-%d-1-1-1-1-1-0", pEntry->wcid, pAd->CommonCfg.ApMode, pAd->CommonCfg.ApRate[0]);
+			Set_Fixed_Rate_Proc(pAd, part1);
+		}
+#endif /*LEGACY_RATES_AP*/
+#ifdef HT_RESTRICT_MCS
+		if (pAd->CommonCfg.APNSS) {
+			char part1[22];
+
+			os_zero_mem(part1, 22);
+			sprintf(part1, "%u-2-1-%d-%d-1-1-1-1-0", pEntry->wcid, pAd->CommonCfg.APMCS, pAd->CommonCfg.APNSS);
+			Set_Fixed_Rate_Proc(pAd, part1);
+		}
+#endif /*HT_RESTRICT_MCS*/
+	}
+
 	/*  Let Link Status Page display first initial rate. */
 	pAd->LastTxRate = (USHORT) (pEntry->HTPhyMode.word);
 	AsicSetTxStream(pAd, TxPath, OPMODE_STA, TRUE, BandIdx);
@@ -3074,13 +3090,11 @@ VOID LinkUp(RTMP_ADAPTER *pAd, UCHAR BssType, struct wifi_dev *wdev, UINT link_u
 
 #ifdef MAP_R5
 	/*write CR4 for DSCP user prio and flag*/
-	if (pStaCfg->dscp_pri_map_enable) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_NOTICE,
-			"set dscp mapping for %s(%s), pStaCfg->wdev.func_idx:%d(%d)\n",
-			pStaCfg->wdev.if_dev->name, wdev->if_dev->name,
-			pStaCfg->wdev.func_idx, wdev->func_idx);
-		MtCmdSetDscpPri(pAd, pStaCfg->wdev.func_idx, INT_APCLI);
-	}
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_NOTICE,
+		"set dscp mapping for %s(%s), pStaCfg->wdev.func_idx:%d(%d)\n",
+		pStaCfg->wdev.if_dev->name, wdev->if_dev->name,
+		pStaCfg->wdev.func_idx, wdev->func_idx);
+	MtCmdSetDscpPri(pAd, pStaCfg->wdev.func_idx, INT_APCLI);
 #endif /* MAP_R5 */
 
 #ifdef MTFWD
@@ -3195,10 +3209,7 @@ INT LinkDown_Infra(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BOOLEAN ReqByAP, ML
 
 #endif /* EXT_BUILD_CHANNEL_LIST */
 #ifdef RACTRL_FW_OFFLOAD_SUPPORT
-
-	if (IS_HIF_TYPE(pAd, HIF_MT))
-		pEntry->RaEntry.fgRaValid = FALSE;
-
+	pEntry->RaEntry.fgRaValid = FALSE;
 #endif
 
 	if (IF_COMBO_HAVE_AP_STA(pAd)) {
@@ -3307,38 +3318,29 @@ INT LinkDown_Infra(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, BOOLEAN ReqByAP, ML
 VOID ApCliCheckConConnectivity(RTMP_ADAPTER *pAd, PSTA_ADMIN_CONFIG pApCliEntry, BCN_IE_LIST *ie_list)
 {
 	struct _vendor_ie_cap *vendor_ie = &ie_list->vendor_ie;
-	UINT32 TotalLen = 0;
-	UCHAR *msg;
 	struct wifi_dev *wdev;
-	struct wapp_event *event;
+	struct wapp_event event;
 	wdev = &pApCliEntry->wdev;
 
 	if (!IS_MAP_TURNKEY_ENABLE(pAd))
 		return;
 
 	if (pApCliEntry->last_controller_connectivity != vendor_ie->map_info.connectivity_to_controller) {
-#ifdef MTK_MLO_MAP_SUPPORT
-		TotalLen = sizeof(CHAR) * 3 + sizeof(struct map_vendor_ie) + sizeof(UINT32);
-#else
-		TotalLen = sizeof(CHAR) * 2 + sizeof(struct map_vendor_ie) + sizeof(UINT32);
-#endif
-		os_alloc_mem(NULL, (PUCHAR *)&msg, TotalLen);
-		if (msg == NULL) {
+		NdisZeroMemory(&event, sizeof(event));
+		event.event_id = WAPP_MAP_VENDOR_IE;
+		event.ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
+		if (sizeof(struct map_vendor_ie) < (sizeof(event) - 8)) {
+			NdisCopyMemory(&event.data, &vendor_ie->map_info, sizeof(struct map_vendor_ie));
+			wapp_send_wapp_qry_rsp(pAd, &event);
+			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
+						"send connectivity change event to user space %u %u\n",
+						pApCliEntry->last_controller_connectivity,
+						vendor_ie->map_info.connectivity_to_controller);
+			pApCliEntry->last_controller_connectivity = vendor_ie->map_info.connectivity_to_controller;
+		} else
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-					"failed to allocate memory\n");
-			return;
-		}
-		event = (struct wapp_event *)msg;
-		event->event_id = WAPP_MAP_VENDOR_IE;
-		event->ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
-		NdisCopyMemory(&event->data, &vendor_ie->map_info, sizeof(struct map_vendor_ie));
-		wapp_send_wapp_qry_rsp(pAd, event);
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_INFO,
-					"send connectivity change event to user space %u %u\n",
-					pApCliEntry->last_controller_connectivity,
-					vendor_ie->map_info.connectivity_to_controller);
-		pApCliEntry->last_controller_connectivity = vendor_ie->map_info.connectivity_to_controller;
-		os_free_mem((PUCHAR)msg);
+				"failed to send event to wapp, data len=%zu is too large.\n",
+				sizeof(struct map_vendor_ie));
 	}
 }
 #else
@@ -3736,12 +3738,17 @@ VOID IterateOnBssTab(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 #endif /* CONFIG_STA_ADHOC_SUPPORT */
 	MLME_JOIN_REQ_STRUCT JoinReq;
 	ULONG BssIdx;
+#ifndef RT_CFG80211_SUPPORT
 	BSS_ENTRY *pInBss = NULL;
+#endif
 	PSTA_ADMIN_CONFIG pStaCfg = GetStaCfgByWdev(pAd, wdev);
 	BSS_TABLE *ScanTab = get_scan_tab_by_wdev(pAd, wdev);
 #ifdef DFS_SLAVE_SUPPORT
+#ifndef RT_CFG80211_SUPPORT
 	UCHAR ch = 0;
 #endif
+#endif
+
 
 	ASSERT(pStaCfg);
 
@@ -3755,6 +3762,8 @@ VOID IterateOnBssTab(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 	BssIdx = pStaCfg->MlmeAux.BssIdx;
 
 #ifdef DFS_SLAVE_SUPPORT
+#ifndef RT_CFG80211_SUPPORT
+
 	/* On RDD apcli can try next BSS on same channel */
 	/* Skip connection to BSS on NOP channel */
 	if (SLAVE_MODE_EN(pAd)) {
@@ -3767,11 +3776,13 @@ VOID IterateOnBssTab(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 				break;
 		}
 	}
+#endif
 #endif /* DFS_SLAVE_SUPPORT */
 
 	os_zero_mem(&JoinReq, sizeof(JoinReq));
 #ifdef CONFIG_STA_ADHOC_SUPPORT
 	if (pStaCfg->BssType == BSS_ADHOC) {
+#ifndef RT_CFG80211_SUPPORT
 		if (BssIdx < pStaCfg->MlmeAux.SsidBssTab.BssNr) {
 			pInBss = &pStaCfg->MlmeAux.SsidBssTab.BssEntry[BssIdx];
 			MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_INFO,
@@ -3793,7 +3804,7 @@ VOID IterateOnBssTab(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 #endif /* WSC_STA_SUPPORT */
 			return;
 		}
-
+#endif
 		{
 			MLME_START_REQ_STRUCT StartReq;
 
@@ -3807,6 +3818,7 @@ VOID IterateOnBssTab(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 		}
 	} else
 #endif /* CONFIG_STA_ADHOC_SUPPORT */
+#ifndef RT_CFG80211_SUPPORT
 			if ((BssIdx < pStaCfg->MlmeAux.SsidBssTab.BssNr) &&
 			   (pStaCfg->BssType == BSS_INFRA)) {
 		pInBss = &pStaCfg->MlmeAux.SsidBssTab.BssEntry[BssIdx];
@@ -3889,7 +3901,10 @@ VOID IterateOnBssTab(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 		MlmeEnqueueWithWdev(pAd, SYNC_FSM, SYNC_FSM_JOIN_REQ,
 							sizeof(MLME_JOIN_REQ_STRUCT), &JoinReq, 0, wdev, FALSE, NULL);
 		cntl_fsm_state_transition(wdev, CNTL_WAIT_SYNC, __func__);
-	} else {
+	} else
+#endif
+	{
+
 		/* no more BSS */
 		MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_INFO,
 				 "CNTL - All roaming failed, restore to channel %d, Total BSS[%02d]\n",
@@ -3900,10 +3915,13 @@ VOID IterateOnBssTab(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 		else
 #endif
 		{
+#ifndef RT_CFG80211_SUPPORT
+
 			pStaCfg->MlmeAux.SsidBssTab.BssNr = 0;
 			BssTableDeleteEntry(ScanTab,
 								pStaCfg->MlmeAux.SsidBssTab.BssEntry[0].Bssid,
 								pStaCfg->MlmeAux.SsidBssTab.BssEntry[0].Channel);
+#endif
 		}
 
 		cntl_fsm_state_transition(wdev, CNTL_IDLE, __func__);
@@ -4001,7 +4019,10 @@ static VOID JoinParmFill(
 		BSS_TABLE *ScanTab = get_scan_tab_by_wdev(pAd, &pApCliEntry->wdev);
 		ULONG bss_idx;
 
-		bss_idx = BssSsidTableSearchBySSID(ScanTab, (PCHAR)pApCliEntry->CfgSsid, pApCliEntry->CfgSsidLen);
+		if (!MAC_ADDR_EQUAL(pApCliEntry->CfgApCliBssid, ZERO_MAC_ADDR))
+			bss_idx = BssSsidTableSearchByBSSID(ScanTab, pApCliEntry->CfgApCliBssid);
+		else
+			bss_idx = BssSsidTableSearchBySSID(ScanTab, (PCHAR)pApCliEntry->CfgSsid, pApCliEntry->CfgSsidLen);
 		if (bss_idx != BSS_NOT_FOUND && bss_idx < MAX_LEN_OF_BSS_TABLE) {
 			if (IS_AKM_OWE(ScanTab->BssEntry[bss_idx].AKMMap) ||
 				(IS_AKM_WPA3PSK(ScanTab->BssEntry[bss_idx].AKMMap) &&
@@ -4029,6 +4050,7 @@ static VOID JoinParmFill(
 
 	==========================================================================
 */
+#ifndef RT_CFG80211_SUPPORT
 static VOID StartParmFill(
 	IN PRTMP_ADAPTER pAd,
 	IN OUT MLME_START_REQ_STRUCT *StartReq,
@@ -4043,7 +4065,7 @@ static VOID StartParmFill(
 	NdisMoveMemory(StartReq->Ssid, Ssid, SsidLen);
 	StartReq->SsidLen = SsidLen;
 }
-
+#endif
 /*
 	==========================================================================
 	Description:
@@ -4142,11 +4164,23 @@ VOID AdjustChannelRelatedValue(
 	UCHAR vht_bw = VHT_BW_2040;
 #endif /* DOT11_VHT_AC */
 	PSTA_ADMIN_CONFIG pStaCfg = GetStaCfgByWdev(pAd, wdev);
+	struct Ch_Op_Info *pChOpInfo = NULL;
 
 	ASSERT(pStaCfg);
 	os_zero_mem(&cfg, sizeof(cfg));
 	if (!pStaCfg)
 		return;
+	if (pAd->hdev_ctrl == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				 "hdev_ctrl is NULL\n");
+		return;
+	}
+	pChOpInfo = hc_get_ch_op_info(pAd->hdev_ctrl);
+	if (pChOpInfo == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_WARN,
+				 "pChOpInfo is NULL\n");
+		return;
+	}
 
 #ifdef DOT11_EHT_BE
 	if (WMODE_CAP_BE(wdev->PhyMode)) {
@@ -4208,7 +4242,18 @@ VOID AdjustChannelRelatedValue(
 	cfg.vht_bw = vht_bw;
 	cfg.cen_ch_2 = wlan_operate_get_cen_ch_2(wdev);
 	cfg.ch_band = wlan_operate_get_ch_band(wdev);
+	cfg.ap_bw = vht_bw == 0 ? ht_bw : vht_bw_2_rf_bw(vht_bw);
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+		"prim_ch=%d, ht_bw=%d, ext_cha=%d, vht_bw=%d,\n", wdev->channel, ht_bw, ext_cha, vht_bw);
+	/*record target channel and bw*/
+	pChOpInfo->target_ch = wdev->channel;
+
+	pChOpInfo->target_bw = wlan_get_target_bw(wdev, pChOpInfo->target_ch, cfg.ap_bw);
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+		"target ch = %d, target bw = %d\n", pChOpInfo->target_ch, pChOpInfo->target_bw);
+	pAd->CommonCfg.DfsParameter.ZwAdjBwFlag = FALSE;
 	wlan_operate_set_phy(wdev, &cfg);
+
 	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_CNTL, DBG_LVL_INFO,
 			 " RF-Ch=%d, CtrlCh=%d, CentralCh=%d, CentralCh2=%d, BW=%d\n",
 			  pAd->LatchRfRegs.Channel,

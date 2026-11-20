@@ -170,31 +170,6 @@ VOID MtAsicDelWcidTabByFw(
 
 #ifdef HTC_DECRYPT_IOT
 /*
-	Old Chip PATH (ex: MT7615 / MT7622 ) :
-*/
-VOID MtAsicSetWcidAAD_OMByFw(
-	IN PRTMP_ADAPTER pAd,
-	IN UINT16 wcid_idx,
-	IN UCHAR value)
-{
-	UINT32 mask = 0xfffffff7;
-	UINT32 val;
-
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_INFO,
-		"wcid_idx(%d), value(%d)\n", wcid_idx, value);
-
-	if (value) {
-		val = 0x8;
-		WtblDwSet(pAd, wcid_idx, 1, 2, mask, val);
-	} else {
-		val = 0x0;
-		WtblDwSet(pAd, wcid_idx, 1, 2, mask, val);
-	}
-
-	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_INFO, "<---\n");
-}
-
-/*
 	CONNAC F/W CMD PATH:
 */
 INT32 MtAsicUpdateStaRecAadOmByFw(
@@ -237,6 +212,35 @@ INT32 MtAsicUpdateStaRecPsmByFw(
 
 	return ret;
 }
+INT32 MtAsicUpdateStaAckEnByFw(
+	IN struct _RTMP_ADAPTER *pAd,
+	IN UINT16 Wcid,
+	IN BOOL AckEn)
+{
+
+#ifdef WIFI_UNIFIED_COMMAND
+	struct _RTMP_CHIP_CAP *pChipCap = hc_get_chip_cap(pAd->hdev_ctrl);
+	STA_REC_CFG_T StaCfg;
+	struct _MAC_TABLE_ENTRY *entry = NULL;
+
+	entry = entry_get(pAd, Wcid);
+
+	if (IS_ENTRY_NONE(entry) || !entry->wdev)
+		return NDIS_STATUS_FAILURE;
+
+	if (pChipCap->uni_cmd_support) {
+		StaCfg.MuarIdx = entry->wdev->OmacIdx;
+		StaCfg.ucBssIndex = entry->wdev->bss_info_argument.ucBssIndex;
+		StaCfg.u2WlanIdx = Wcid;
+		StaCfg.pEntry = entry;
+		return  UniCmdSetRecSetAckEn(pAd, &StaCfg, AckEn);
+	}
+#endif /* WIFI_UNIFIED_COMMAND */
+
+	return NDIS_STATUS_FAILURE;
+}
+
+
 
 #if defined(MBSS_AS_WDS_AP_SUPPORT) || defined(APCLI_AS_WDS_STA_SUPPORT)
 VOID MtAsicSetWcid4Addr_HdrTransByFw(
@@ -617,7 +621,7 @@ VOID MtAsicUpdateBASessionByWtblTlv(RTMP_ADAPTER *pAd, MT_BA_CTRL_T BaCtrl)
 		}
 	} else {
 		if (BaCtrl.isAdd) {
-			INT idx = 0;
+			UINT8 idx = 0;
 			/* Clear WTBL2. SN: Direct Updating */
 			rWtblBa.u2Sn = BaCtrl.Sn;
 
@@ -630,7 +634,7 @@ VOID MtAsicUpdateBASessionByWtblTlv(RTMP_ADAPTER *pAd, MT_BA_CTRL_T BaCtrl)
 			};
 
 			if (ba_range[idx] > BaCtrl.BaWinSize)
-				idx--;
+				idx = ((idx > 0) ? (idx - 1) : 0);
 
 			/* Clear BA_WIN_SIZE and set new value to it */
 			rWtblBa.ucBaWinSizeIdx = idx;
@@ -908,10 +912,9 @@ VOID MtAsicGetTxTscByFw(
 	}
 }
 
-#ifdef ZERO_PKT_LOSS_SUPPORT
 UINT8 mtf_read_skip_tx(IN struct _RTMP_ADAPTER *pAd, UINT16 wcid)
 {
-	struct _UNI_EVENT_WTBL_SKIP_TX_STATUS_RESULT_T SkipTxStatus;
+	struct _UNI_EVENT_WTBL_SKIP_TX_STATUS_RESULT_T SkipTxStatus = {0};
 
 	UniCmdWcidSkipTx(pAd, wcid, WTBL_OPERATION_QUERY, 0, (UINT32 *) &SkipTxStatus);
 	return SkipTxStatus.fgWtblSkipTXEnable;
@@ -921,7 +924,6 @@ VOID mtf_update_skip_tx(IN struct _RTMP_ADAPTER *pAd, UINT16 wcid, UINT8 set)
 {
 	UniCmdWcidSkipTx(pAd, wcid, WTBL_OPERATION_SET, set, NULL);
 }
-#endif
 
 VOID mt_wtbltlv_debug(RTMP_ADAPTER *pAd, UINT16 u2Wcid, UCHAR ucCmdId, UCHAR ucAtion, union _wtbl_debug_u *debug_u)
 {
@@ -1453,6 +1455,7 @@ INT MtAsicUniCmdSetWmmParam(
 	}
 
 	os_zero_mem(&EdcaParam, sizeof(MT_EDCA_CTRL_T));
+	EdcaParam.u8EnableFeature = 1 << UNI_CMD_EDCA_AC_PARM;
 	EdcaParam.ucTotalNum = 1;
 	EdcaParam.ucAction = EDCA_ACT_SET;
 	pAcParam = &EdcaParam.rAcParam[0];
@@ -1528,6 +1531,7 @@ VOID MtAsicUniCmdSetEdcaParm(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR idx
 	os_zero_mem(&EdcaParam, sizeof(MT_EDCA_CTRL_T));
 
 	if ((pEdcaParm != NULL) && (pEdcaParm->bValid != FALSE)) {
+		EdcaParam.u8EnableFeature = 1 << UNI_CMD_EDCA_AC_PARM;
 		EdcaParam.ucTotalNum = CMD_EDCA_AC_MAX;
 		EdcaParam.ucTxModeValid = TRUE;
 		EdcaParam.ucTxMode = tx_mode;
@@ -1545,6 +1549,42 @@ VOID MtAsicUniCmdSetEdcaParm(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR idx
 
 	MtUniCmdEdcaParameterSet(pAd, wdev, &EdcaParam);
 }
+INT MtAsicUniCmdSetTxCmdEDCA(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT8 idx, PEDCA_PARM pEdcaParm)
+{
+	MT_EDCA_CTRL_T EdcaParam;
+	P_TX_AC_PARAM_T pAcParam;
+
+	os_zero_mem(&EdcaParam, sizeof(MT_EDCA_CTRL_T));
+
+	if ((pEdcaParm != NULL) && (pEdcaParm->bValid != FALSE)) {
+		EdcaParam.u8EnableFeature = 1 << UNI_CMD_EDCA_TXCMD_EDCA_TBL;
+		EdcaParam.ucTotalNum = 1;
+		EdcaParam.ucEdcaTblIdx = idx;
+
+		pAcParam = &EdcaParam.rAcParam[0];
+		pAcParam->ucAifs = pEdcaParm->Aifsn[0];
+		pAcParam->ucWinMin = pEdcaParm->Cwmin[0];
+		pAcParam->u2WinMax = pEdcaParm->Cwmax[0];
+	}
+
+	return MtUniCmdEdcaParameterSet(pAd, wdev, &EdcaParam);
+}
+
+INT MtAsicUniCmdSetPerStaWMM(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT16 wcid, UINT8 ac, UINT8 idx)
+{
+	MT_EDCA_CTRL_T EdcaParam;
+
+	os_zero_mem(&EdcaParam, sizeof(MT_EDCA_CTRL_T));
+
+	EdcaParam.u8EnableFeature = 1 << UNI_CMD_EDCA_SU_DL_TXCMD;
+	EdcaParam.ucTotalNum = 1;
+	EdcaParam.u2WlanIdx = wcid;
+	EdcaParam.ucAc = ac;
+	EdcaParam.ucEdcaTblIdx = idx;
+
+	return MtUniCmdEdcaParameterSet(pAd, wdev, &EdcaParam);
+}
+
 #endif /* WIFI_UNIFIED_COMMAND */
 
 INT MtAsicGetTsfTimeByFirmware(
@@ -1919,11 +1959,18 @@ INT32 mtf_asic_reconfig_rm_link_req(
 	return UniCmdMldReconfigRmLinkReq(pAd, req);
 }
 
-INT mtf_asic_set_reconfig_tmr(
+INT32 mtf_asic_set_reconfig_tmr(
 	RTMP_ADAPTER *pAd,
 	struct RECONFIG_SET_TMR_CTRL_T *reconfig_ctrl)
 {
 	return UniCmdMldReconfigTmr(pAd, reconfig_ctrl);
+}
+
+INT32 mtf_asic_peer_mld_info_set(
+	struct _RTMP_ADAPTER *pAd,
+	struct CMD_PEER_MLD_INFO_CTRL_T *ctrl)
+{
+	return UniCmdPeerMldInfoSet(pAd, ctrl);
 }
 #endif /* DOT11_EHT_BE */
 
@@ -2207,3 +2254,40 @@ UINT32 mt_asic_get_gi_cnts(RTMP_ADAPTER *pAd, UINT8 ucBandIdx)
 
 #endif /* TXRX_STAT_SUPPORT*/
 
+
+#ifdef FIPS_140_3_SUPPORT
+VOID MtAsicFipsSetTcBin(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 frag_num)
+{
+#ifdef WIFI_UNIFIED_COMMAND
+	UniCmdFipsSetTcBin(pAd, frag_num);
+#else
+	MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+		"Cannot set FIPS TC Bin without unified command!\n");
+#endif /* WIFI_UNIFIED_COMMAND */
+}
+
+VOID MtAsicFipsGetTcTrStatus(
+	struct _RTMP_ADAPTER *pAd)
+{
+#ifdef WIFI_UNIFIED_COMMAND
+	UniCmdFipsGetTcTrStatus(pAd);
+#else
+	MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+		"Cannot get FIPS TC/TR status without unified command!\n");
+#endif /* WIFI_UNIFIED_COMMAND */
+}
+
+VOID MtAsicFipsGetTr(
+	struct _RTMP_ADAPTER *pAd,
+	UINT8 frag_num)
+{
+#ifdef WIFI_UNIFIED_COMMAND
+	UniCmdFipsGetTr(pAd, frag_num);
+#else
+	MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_FIPS, DBG_LVL_ERROR,
+		"Cannot get FIPS TR without unified command!\n");
+#endif /* WIFI_UNIFIED_COMMAND */
+}
+#endif /* FIPS_140_3_SUPPORT */

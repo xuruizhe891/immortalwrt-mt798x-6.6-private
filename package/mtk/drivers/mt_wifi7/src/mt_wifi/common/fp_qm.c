@@ -58,7 +58,9 @@ static INT32 fp_tx_flow_block(RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 			if (wdev_block == wdev)
 				return ret;
 		}
-		RTMP_OS_NETDEV_STOP_QUEUE(wdev->if_dev);
+		ASSERT(wdev->if_dev);
+		if (wdev->if_dev)
+			RTMP_OS_NETDEV_STOP_QUEUE(wdev->if_dev);
 		tr_cnt->net_if_stop_cnt++;
 		DlListAddTail(&flow_ctl->TxBlockDevList[q_idx], &wdev->tx_block_list);
 		set_bit(state, &flow_ctl->TxFlowBlockState[q_idx]);
@@ -72,7 +74,9 @@ static INT32 fp_tx_flow_block(RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 					break;
 
 				DlListDel(&wdev_block->tx_block_list);
-				RTMP_OS_NETDEV_WAKE_QUEUE(wdev_block->if_dev);
+				ASSERT(wdev_block->if_dev);
+				if (wdev_block->if_dev)
+					RTMP_OS_NETDEV_WAKE_QUEUE(wdev_block->if_dev);
 			}
 		}
 	}
@@ -539,18 +543,18 @@ VOID fp_hwifi_tx_pkt_deq_func(RTMP_ADAPTER *pAd, UINT8 idx)
 			}
 
 			tr_entry = tr_entry_get(pAd, wcid);
-			mt_rcu_read_lock();
-			sta = tr_entry->mac_sta;
-			if (is_mgmt) {
+			mt_os_lockless_enter(os_lockless_ctx_get());
+			sta = mt_os_lockless_access_pointer(os_lockless_ctx_get(), tr_entry->mac_sta);
+			if (is_mgmt && !RTMP_GET_PACKET_EAPOL(pkt)) {
 				if (!sta) {
-					bss = wdev->pHObj;
+					bss = mt_os_lockless_access_pointer(os_lockless_ctx_get(), wdev->pHObj);
 					if (bss)
-						sta = bss->bmc_sta;
+						sta = mt_os_lockless_access_pointer(os_lockless_ctx_get(), bss->bmc_sta);
 
 					if (!sta) {
 						tr_cnt->tx_invalid_mgmt_drop++;
 						error = true;
-						goto error;
+						goto lockless_unlock;
 					}
 				}
 
@@ -559,7 +563,7 @@ VOID fp_hwifi_tx_pkt_deq_func(RTMP_ADAPTER *pAd, UINT8 idx)
 				if (!sta) {
 					tr_cnt->tx_invalid_data_drop++;
 					error = true;
-					goto error;
+					goto lockless_unlock;
 				}
 
 				tx_blk->QueIdx = RTMP_GET_PACKET_QUEIDX(pkt);
@@ -573,7 +577,7 @@ VOID fp_hwifi_tx_pkt_deq_func(RTMP_ADAPTER *pAd, UINT8 idx)
 			}
 
 			if (!mac_dev->ops->tx_check_resource(&mac_dev->hw, txq, tx_blk->TxResourceType)) {
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				switch (tx_blk->TxResourceType) {
 				case TX_LEGACY_RESOURCE:
 					legacy_resource = false;
@@ -601,9 +605,10 @@ VOID fp_hwifi_tx_pkt_deq_func(RTMP_ADAPTER *pAd, UINT8 idx)
 			error = true;
 			goto error;
 		}
-error:
-		mt_rcu_read_unlock();
 
+lockless_unlock:
+		mt_os_lockless_exit(os_lockless_ctx_get());
+error:
 		if (is_mgmt)
 			pkt = fp_get_tx_mgmt_element(pAd, idx);
 #ifdef HIGH_PRIO_QUEUE_SUPPORT
@@ -650,7 +655,8 @@ error:
 		tx_blk->pPacket = pkt;
 		InsertTailQueue(&tx_blk->TxPacketList, PACKET_TO_QUEUE_ENTRY(pkt));
 		tx_blk->TxFrameType = tx_pkt_classification(pAd, tx_blk->pPacket, tx_blk);
-		if (tx_blk->TxFrameType == TX_AMSDU_FRAME)
+		if (tx_blk->TxFrameType == TX_AMSDU_FRAME &&
+				IS_ASIC_CAP(pAd, fASIC_CAP_TX_HDR_TRANS))
 			tx_blk->TxFrameType = TX_LEGACY_FRAME;
 		tx_blk->Wcid = wcid;
 		tx_blk->pMacEntry = entry_get(pAd, wcid);
@@ -659,7 +665,12 @@ error:
 			tx_blk->sn = RTMP_GET_PACKET_SN(pkt);
 			TX_BLK_SET_FLAG2(tx_blk, fTX_bSnVld);
 		}
-
+#ifdef CONFIG_VLAN_GTK_SUPPORT
+		if (RTMP_GET_PACKET_VLANGTK(pkt))
+			TX_BLK_SET_FLAG2(tx_blk, fTX_bVlanGtk);
+#endif
+		if (RTMP_GET_PACKET_ARP(pkt))
+			TX_BLK_SET_FLAG2(tx_blk, fTX_bArp);
 		wdev_ops = wdev->wdev_ops;
 		ret = wdev_ops->tx_pkt_handle(pAd, wdev, tx_blk);
 
@@ -753,7 +764,6 @@ INT32 fp_enq_dataq_pkt(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, PNDIS_PACKET pk
 	INT32 cpu_id;
 	struct fp_qm *qm_parm = (struct fp_qm *)PD_GET_QM_PARM(pAd->physical_dev);
 	UINT32 data_qm_number;
-	UINT32 cpu_idx, cpu_num;
 
 	if (wlan_operate_get_state(wdev) != WLAN_OPER_STATE_VALID) {
 		tr_cnt->wlan_state_non_valid_drop++;
@@ -768,7 +778,7 @@ INT32 fp_enq_dataq_pkt(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, PNDIS_PACKET pk
 		data_qm_number = PD_GET_QM_FP_BMC_SWQ_LEN(pAd->physical_dev, idx) +
 						PD_GET_QM_FP_POST_BMC_SWQ_LEN(pAd->physical_dev, idx);
 
-		if (data_qm_number >= qm_parm->max_data_que_num) {
+		if (data_qm_number >= qm_parm->max_bmc_que_num) {
 			OS_SPIN_UNLOCK_BH(PD_GET_QM_FP_BMC_SWQ_LOCK(pAd->physical_dev, idx));
 			tm_ops->schedule_task(pAd, TX_DEQ_TASK, idx);
 			goto error;
@@ -836,11 +846,8 @@ INT32 fp_enq_dataq_pkt(RTMP_ADAPTER *pAd, struct wifi_dev *wdev, PNDIS_PACKET pk
 	if (IS_EXPECTED_LENGTH(pAd, GET_OS_PKT_LEN(pkt)))
 		pAd->tx_cnt.tx_pkt_enq_cnt[cpu_id]++;
 #endif
-	if (tm_ops->schedule_task_async_on) {
-		cpu_num = num_online_cpus();
-		cpu_idx = (cpu_id + 1) % cpu_num;
-		tm_ops->schedule_task_async_on(pAd, cpu_idx, TX_DEQ_TASK, idx);
-	}
+	if (tm_ops->is_support_smp_async_call && tm_ops->is_support_smp_async_call())
+		tm_ops->schedule_task_async_on(pAd, cpu_id, TX_DEQ_TASK, idx);
 	else
 		tm_ops->schedule_task(pAd, TX_DEQ_TASK, idx);
 
@@ -864,12 +871,15 @@ static INT fp_qm_init_physical_dev(VOID *ph_dev)
 
 	/* init qm parameter */
 	qm_parm = PD_GET_QM_PARM(ph_dev);
-#ifdef EXPERIMENTAL_FEATURES
+#ifdef TX_CROSS_CPU_QUEUE_PROCESS
 	qm_parm->max_data_que_num = 8192;
 	qm_parm->max_tx_process_cnt = 512;
 #else
 	qm_parm->max_data_que_num = 4096;
 	qm_parm->max_tx_process_cnt = 8192;
+#endif
+#ifdef IGMP_SNOOPING_OFFLOAD
+	qm_parm->max_bmc_que_num = 1024;
 #endif
 	qm_parm->max_mgmt_que_num = 512;
 	qm_parm->extra_reserved_que_num = 1024;

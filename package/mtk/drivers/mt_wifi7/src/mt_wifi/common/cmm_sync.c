@@ -24,6 +24,7 @@
 	--------	----------		----------------------------------------------
 	John Chang	2004-09-01      modified for rt2561/2661
 */
+
 #include "rt_config.h"
 
 
@@ -37,6 +38,13 @@ extern UINT16 const Country_Region_GroupNum_5GHZ;
 extern COUNTRY_REGION_CH_DESC Country_Region_ChDesc_6GHZ[];
 extern UINT16 const Country_Region_GroupNum_6GHZ;
 
+/* dfs range*/
+CH_DESC Radar_ChDesc[] = {
+	{50, 0, 5250, 5350, CHANNEL_DEFAULT_PROP}, /* the second parm is unvaild */
+	{94, 0, 5470, 5725, CHANNEL_DEFAULT_PROP}, /* the second parm is unvaild */
+	{}
+};
+
 /*
 	==========================================================================
 	Description:
@@ -49,6 +57,225 @@ extern UINT16 const Country_Region_GroupNum_6GHZ;
 
 	==========================================================================
  */
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+VOID GetFreqRange(UINT32 freq, UCHAR bw, UINT32 *startfreq, UINT32 *endfreq)
+{
+	UCHAR offset = 0;
+
+	switch (bw) {
+	case BW_20:
+		offset = 10;
+		break;
+	case BW_40:
+		offset = 20;
+		break;
+	case BW_80:
+		offset = 40;
+		break;
+	case BW_160:
+		offset = 80;
+		break;
+	case BW_320:
+		offset = 160;
+		break;
+	default:
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
+			"bw=%d not support", bw);
+		return;
+	}
+
+	*startfreq = freq - offset;
+	*endfreq = freq + offset;
+}
+BOOLEAN ChannelGroupCheck(RTMP_ADAPTER *pAd, UCHAR bw, UINT32 frequency)
+{
+	PCH_DESC pChDesc;
+	BOOLEAN ret = FALSE;
+	UINT32 StartFreq = 0, EndFreq = 0, i = 0;
+	CHANNEL_CTRL *pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+
+	if (!pChCtrl) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
+		"ERROR: %s's pChCtrl is NULL !\n", __func__);
+		return FALSE;
+	}
+
+	if (IS_BAND_2G(pAd->BandSel))
+		pChDesc = (PCH_DESC)pAd->CommonCfg.pChDesc2G;
+	else
+		pChDesc = (PCH_DESC)pAd->CommonCfg.pChDesc5G;
+
+	if (pChDesc == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR, "ChDesc is NULL");
+		return FALSE;
+	}
+
+
+
+	GetFreqRange(frequency, bw, &StartFreq, &EndFreq);
+
+
+	/* judge BW cap valid*/
+	while (pChDesc->FirstChannel) {
+		if (StartFreq >= pChDesc->StartFreq && EndFreq <= pChDesc->EndFreq) {
+			ret = TRUE;
+			break;
+		}
+		pChDesc++;
+	}
+
+	if (!ret)
+		return ret;
+
+	/* judge all frequency is valid */
+	for (i = 0; i < pChCtrl->ChListNum; i++) {
+		if (pChCtrl->ChList[i].frequency < StartFreq && pChCtrl->ChList[i].frequency > EndFreq)
+			continue;
+
+		if (pChCtrl->ChList[i].NonOccupancy != 0 || pChCtrl->ChList[i].NOPSaveForClear != 0) {
+			ret = FALSE;
+			break;
+		}
+	}
+
+	return ret;
+}
+
+static BOOLEAN channnel_desc_init(struct _RTMP_ADAPTER *pAd, struct _CHANNEL_CTRL *pChCtrl)
+{
+	UINT8 idx = 0, RegionIdx = 0;
+
+	switch (pAd->BandSel) {
+	case BAND_SELECT_BAND_2G:
+		for (idx = 0; idx < Country_Region_GroupNum_2GHZ; idx++) {
+			if ((pAd->CommonCfg.CountryRegion & 0x7f) == Country_Region_ChDesc_2GHZ[idx].RegionIndex) {
+				pAd->CommonCfg.pChDesc2G = (PUCHAR)Country_Region_ChDesc_2GHZ[idx].pChDesc;
+				RegionIdx = Country_Region_ChDesc_2GHZ[idx].RegionIndex;
+				break;
+			}
+		}
+#ifdef RT_CFG80211_SUPPORT
+		if (CFG80211OS_UpdateRegRuleByRegionIdx(pAd->pCfg80211_CB,
+					pAd->CommonCfg.pChDesc2G, NULL, NULL) != 0)
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
+					"Update RegRule failed!\n");
+#endif /* RT_CFG80211_SUPPORT */
+		break;
+
+		/*5G*/
+	case BAND_SELECT_BAND_5G:
+	case BAND_SELECT_BAND_5G_LOW:
+	case BAND_SELECT_BAND_5G_HIGH:
+		for (idx = 0; idx < Country_Region_GroupNum_5GHZ; idx++) {
+			if ((pAd->CommonCfg.CountryRegionForABand & 0x7f) == Country_Region_ChDesc_5GHZ[idx].RegionIndex) {
+				pAd->CommonCfg.pChDesc5G = (PUCHAR)Country_Region_ChDesc_5GHZ[idx].pChDesc;
+				RegionIdx = Country_Region_ChDesc_5GHZ[idx].RegionIndex;
+				break;
+			}
+		}
+#ifdef RT_CFG80211_SUPPORT
+		if (CFG80211OS_UpdateRegRuleByRegionIdx(pAd->pCfg80211_CB,
+					NULL, pAd->CommonCfg.pChDesc5G, NULL) != 0)
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
+					"Update RegRule failed!\n");
+#endif /* RT_CFG80211_SUPPORT */
+		break;
+		/*6G*/
+	case BAND_SELECT_BAND_6G:
+	case BAND_SELECT_BAND_6G_LOW:
+	case BAND_SELECT_BAND_6G_HIGH:
+		for (idx = 0; idx < Country_Region_GroupNum_6GHZ; idx++) {
+			if ((pAd->CommonCfg.CountryRegionForABand & 0x7f) == Country_Region_ChDesc_6GHZ[idx].RegionIndex) {
+				pAd->CommonCfg.pChDesc5G = (PUCHAR)Country_Region_ChDesc_6GHZ[idx].pChDesc;
+				RegionIdx = Country_Region_ChDesc_6GHZ[idx].RegionIndex;
+				break;
+			}
+		}
+#ifdef RT_CFG80211_SUPPORT
+		if (CFG80211OS_UpdateRegRuleByRegionIdx(pAd->pCfg80211_CB,
+					NULL, NULL, pAd->CommonCfg.pChDesc5G) != 0)
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
+					"Update RegRule failed!\n");
+#endif /* RT_CFG80211_SUPPORT */
+		break;
+	default:
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
+				"band(%d) not match", pAd->BandSel);
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+static UCHAR _build_channel_list(RTMP_ADAPTER *pAd, CHANNEL_CTRL *pChCtrl)
+{
+	UINT32 ChIdx = 0, startFreq = 0, endFreq = 0, lastEndFreq = 0, tmpFreq = 0;
+	PCH_DESC pChDesc, pRadarChDesc;
+
+
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO, "--->\n");
+
+	channnel_desc_init(pAd, pChCtrl);
+
+	if (IS_BAND_2G(pAd->BandSel))
+		pChDesc = (PCH_DESC)pAd->CommonCfg.pChDesc2G;
+	else
+		pChDesc = (PCH_DESC)pAd->CommonCfg.pChDesc5G;
+
+	if (!pChDesc) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR, "pChDesc is null");
+		goto done;
+	}
+
+	ChIdx = 0;
+	/* build freq list by desc*/
+	while (pChDesc->FirstChannel) {
+		startFreq = pChDesc->StartFreq;
+		endFreq = pChDesc->EndFreq;
+
+		for (tmpFreq = startFreq+10; tmpFreq <= endFreq-10 ; tmpFreq = tmpFreq + 5) {
+			if (ChIdx > MAX_NUM_OF_CHANNELS)
+				break;
+
+			/* update frequency */
+			pChCtrl->ChList[ChIdx].Channel = frequency_to_channel(tmpFreq);
+			pChCtrl->ChList[ChIdx].frequency = tmpFreq;
+
+			pChCtrl->ChList[ChIdx].Flags = pChDesc->ChannelProp;
+
+			/* dfs channel */
+			pRadarChDesc = Radar_ChDesc;
+			while (pRadarChDesc->FirstChannel) {
+				if (tmpFreq > pRadarChDesc->StartFreq && tmpFreq < pRadarChDesc->EndFreq) {
+					pChCtrl->ChList[ChIdx].DfsReq = TRUE;
+					break;
+				}
+
+				pRadarChDesc++;
+			}
+
+			/* update max pwr*/
+			if (!strncmp((RTMP_STRING *)pAd->CommonCfg.CountryCode, "CN", 2))
+				pChCtrl->ChList[ChIdx].MaxTxPwr = pAd->MaxTxPwr;/*for CN*/
+			else
+				pChCtrl->ChList[ChIdx].MaxTxPwr = 20;
+
+			ChIdx++;
+		}
+
+		if (ChIdx > MAX_NUM_OF_CHANNELS)
+			break;
+
+		lastEndFreq = endFreq;
+		pChDesc++;
+	}
+
+	pChCtrl->ChListNum = ChIdx;
+
+done:
+	return ChIdx;
+}
+#else
 static UCHAR BuildChannelListFor2G(RTMP_ADAPTER *pAd, CHANNEL_CTRL *pChCtrl, USHORT PhyMode)
 {
 	UCHAR ChIdx, ChIdx_TxPwr, num = 0;
@@ -74,6 +301,14 @@ static UCHAR BuildChannelListFor2G(RTMP_ADAPTER *pAd, CHANNEL_CTRL *pChCtrl, USH
 			"CountryRegion=%d not support", pAd->CommonCfg.CountryRegion);
 		goto done;
 	}
+
+#ifdef RT_CFG80211_SUPPORT
+	if (PD_GET_UNIFIED_COUNTRY_CONFIG(pAd->physical_dev)) {
+		num = CFG80211OS_SyncChCtrlFromIEEE80211Channels(pAd, pChCtrl, IEEE80211_BAND_2GHZ);
+		if (num > 0)
+			goto done;
+	}
+#endif
 
 	if (num > 0) {
 		UCHAR ch_valid_idx = 0;
@@ -187,6 +422,14 @@ static UCHAR BuildChannelListFor5G(RTMP_ADAPTER *pAd, CHANNEL_CTRL *pChCtrl, USH
 			pAd->CommonCfg.CountryRegionForABand);
 		goto done;
 	}
+
+#ifdef RT_CFG80211_SUPPORT
+	if (PD_GET_UNIFIED_COUNTRY_CONFIG(pAd->physical_dev)) {
+		num = CFG80211OS_SyncChCtrlFromIEEE80211Channels(pAd, pChCtrl, IEEE80211_BAND_5GHZ);
+		if (num > 0)
+			goto done;
+	}
+#endif
 
 	if (num > 0) {
 		UCHAR ch_valid_idx = 0;
@@ -391,6 +634,14 @@ static UCHAR build_ch_list_for_6G(RTMP_ADAPTER *pAd, CHANNEL_CTRL *pChCtrl, UCHA
 		goto done;
 	}
 
+#ifdef RT_CFG80211_SUPPORT
+	if (PD_GET_UNIFIED_COUNTRY_CONFIG(pAd->physical_dev)) {
+		ch_num = CFG80211OS_SyncChCtrlFromIEEE80211Channels(pAd, pChCtrl, IEEE80211_BAND_6GHZ);
+		if (ch_num > 0)
+			goto done;
+	}
+#endif
+
 	if (ch_num == 0) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 			"ch_num=%d ch list is empty",
@@ -456,7 +707,7 @@ static UCHAR build_ch_list_for_6G(RTMP_ADAPTER *pAd, CHANNEL_CTRL *pChCtrl, UCHA
 done:
 	return ch_num;
 }
-
+#endif
 
 #if defined(CONFIG_STA_SUPPORT)
 static bool Set_Diff_Bw(RTMP_ADAPTER *pAd, UINT16 wcid, UCHAR bw, UCHAR ext_ch)
@@ -504,27 +755,19 @@ static bool Set_Diff_Bw(RTMP_ADAPTER *pAd, UINT16 wcid, UCHAR bw, UCHAR ext_ch)
 
 static VOID channel_related_info_backup(
 	struct _RTMP_ADAPTER *pAd,
-	struct _CH_PRIO_INFO *pChPrio,
-	unsigned char *MaxChPrioBackup,
-	unsigned char *powner)
+	struct _CHANNEL_CTRL *origChCtrl,
+	struct _CHANNEL_CTRL *BackUpChCtrl)
 {
-	CHANNEL_CTRL *pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 	UCHAR ChIdx;
 
-	if (pChCtrl == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
-			"ERROR: %s's pChCtrl is NULL !\n", __func__);
-		return;
-	}
-
-	if (pChCtrl->ChListNum > MAX_NUM_OF_CHANNELS) {
+	if (origChCtrl->ChListNum > MAX_NUM_OF_CHANNELS) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 			"ChListNum = %d, out of [0-%d] range.\n",
-			pChCtrl->ChListNum, MAX_NUM_OF_CHANNELS);
+			origChCtrl->ChListNum, MAX_NUM_OF_CHANNELS);
 		return;
 	}
 
-	if (pChCtrl->ChListNum == 0) {
+	if (origChCtrl->ChListNum == 0) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_WARN,
 			"ChListNum = 0, no need to backup, update from cfg.\n");
 		return;
@@ -532,114 +775,65 @@ static VOID channel_related_info_backup(
 
 	/*Storing data*/
 	/*get lock,to avoid being interrupted by other processes*/
-	NdisAcquireSpinLock(&pChCtrl->ChPrioOpLock);
+	NdisAcquireSpinLock(&origChCtrl->ChPrioOpLock);
 
-	pChPrio->ch_num = pChCtrl->ChListNum;
-	*powner = pChCtrl->CurChPrioOpOwner;
-	*MaxChPrioBackup = pChCtrl->MaxChPrio;
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+	os_move_mem(BackUpChCtrl, origChCtrl, sizeof(struct _CHANNEL_CTRL));
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 			"=================================================\n");
-	for (ChIdx = 0; ChIdx < pChCtrl->ChListNum; ChIdx++) {
-		pChPrio->ch_list[ChIdx].channel = pChCtrl->ChList[ChIdx].Channel;
-		pChPrio->ch_list[ChIdx].priority = pChCtrl->ChList[ChIdx].Priority;
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-			"channel = %d, priority = %d.\n", pChPrio->ch_list[ChIdx].channel,
-			pChPrio->ch_list[ChIdx].priority);
+	for (ChIdx = 0; ChIdx < BackUpChCtrl->ChListNum; ChIdx++) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"channel = %d, priority = %d, cac done timestamp = %lu.\n",
+			BackUpChCtrl->ChList[ChIdx].Channel,
+			BackUpChCtrl->ChList[ChIdx].Priority,
+			BackUpChCtrl->ChList[ChIdx].cac_done_timestamp);
 	}
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-			"owner is %d\n", *powner);
+			"owner is %d\n", BackUpChCtrl->CurChPrioOpOwner);
 
 	/*unlock channel priority operation lock*/
-	NdisReleaseSpinLock(&pChCtrl->ChPrioOpLock);
+	NdisReleaseSpinLock(&origChCtrl->ChPrioOpLock);
 
 	#ifdef MT_DFS_SUPPORT
 	/*back up NOP list*/
 	Nop_List_Backup(pAd);
 	#endif
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 		"=================================================\n");
 }
 
 static VOID channel_related_info_restore(
 	struct _RTMP_ADAPTER *pAd,
-	struct _CH_PRIO_INFO *pChPrio,
-	UCHAR MaxChPrioBackup,
-	UCHAR owner)
+	struct _CHANNEL_CTRL *CurrentChCtrl,
+	struct _CHANNEL_CTRL *BackUpChCtrl)
 {
-	CHANNEL_CTRL *pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
-	UCHAR ChIdx, DFSBackupChIdx;
+	UCHAR ChIdx, BackUpChCtrlChIdx, DFSBackupChIdx;
 	NOP_LIST *pNopList = (NOP_LIST *)pAd->NopListBk;
 
-	if (pChCtrl == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
-			"ERROR: %s's pChCtrl is NULL !\n", __func__);
+	if (CurrentChCtrl->ChListNum > MAX_NUM_OF_CHANNELS
+		|| CurrentChCtrl->ChListNum == 0) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+			"ChListNum = %d, out of (0-%d] range.\n",
+			CurrentChCtrl->ChListNum, MAX_NUM_OF_CHANNELS);
 		return;
 	}
 
-	if (pChCtrl->ChListNum > MAX_NUM_OF_CHANNELS) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
-			"ChListNum = %d, out of [0-%d] range.\n",
-			pChCtrl->ChListNum, MAX_NUM_OF_CHANNELS);
-		return;
-	}
 
-	if (pChCtrl->ChListNum == 0) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-			"ChListNum = 0, no need to restore, update from cfg.\n");
-		if (!LoadCfgChprio(pChCtrl))
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
-				"load cfg channel priority failed!\n");
-		return;
-	}
-
-	if (pChCtrl->ChListNum != pChPrio->ch_num) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-			"ChList has been changed, no need to restore, update from cfg.\n");
-		if (!LoadCfgChprio(pChCtrl))
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
-				"load cfg channel priority failed!\n");
-		return;
-	}
-
-	/*get lock,to avoid being interrupted by other processes*/
-	NdisAcquireSpinLock(&pChCtrl->ChPrioOpLock);
-
-	if (pChCtrl->NeedResetToCfgChPrio) {
-		/*unlock channel priority operation lock*/
-		NdisReleaseSpinLock(&pChCtrl->ChPrioOpLock);
-
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-			"flag needresettocfgchprio is set, update from cfg.\n");
-		if (!LoadCfgChprio(pChCtrl))
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
-				"load cfg channel priority failed!\n");
-		return;
-	}
-
-	/* Restore channel related info */
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-		"-----------------------------\n");
-	for (ChIdx = 0; ChIdx < pChCtrl->ChListNum; ChIdx++) {
-		if (pChPrio->ch_list[ChIdx].channel != pChCtrl->ChList[ChIdx].Channel) {
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-				"current channel no match with backup channel, update from cfg.\n");
-			NdisReleaseSpinLock(&pChCtrl->ChPrioOpLock);
-			if (!LoadCfgChprio(pChCtrl))
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
-					"load cfg channel priority failed!\n");
-			return;
+	for (ChIdx = 0; ChIdx < CurrentChCtrl->ChListNum; ChIdx++) {
+		for (BackUpChCtrlChIdx = 0;
+			BackUpChCtrlChIdx < BackUpChCtrl->ChListNum; BackUpChCtrlChIdx++) {
+			if (CurrentChCtrl->ChList[ChIdx].Channel
+				== BackUpChCtrl->ChList[BackUpChCtrlChIdx].Channel) {
+				/*restore Pre CAC info*/
+				if (BackUpChCtrl->ChList[BackUpChCtrlChIdx].Flags & CHANNEL_CAC_DONE) {
+					CurrentChCtrl->ChList[ChIdx].Flags |= CHANNEL_CAC_DONE;
+					CurrentChCtrl->ChList[ChIdx].cac_done_timestamp
+						= BackUpChCtrl->ChList[BackUpChCtrlChIdx].cac_done_timestamp;
+				}
+			}
 		}
-
-		pChCtrl->ChList[ChIdx].Channel = pChPrio->ch_list[ChIdx].channel;
-		pChCtrl->ChList[ChIdx].Priority = pChPrio->ch_list[ChIdx].priority;
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-				"channel %d, priority %d\n", pChCtrl->ChList[ChIdx].Channel, pChCtrl->ChList[ChIdx].Priority);
 	}
-	pChCtrl->MaxChPrio = MaxChPrioBackup;
-	pChCtrl->CurChPrioOpOwner = owner;
-	/*unlock channel priority operation lock*/
-	NdisReleaseSpinLock(&pChCtrl->ChPrioOpLock);
 
 	/*restore NOP*/
 	if (pAd->NopListBk) {
@@ -648,19 +842,27 @@ static VOID channel_related_info_restore(
 						"pNopList->ChListNum invalid.\n");
 			os_free_mem(pAd->NopListBk);
 			pAd->NopListBk = NULL;
-		return;
-	}
+			return;
+		}
 
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "Sync NopList count:%d\n", pNopList->ChListNum);
 		for (DFSBackupChIdx = 0; DFSBackupChIdx < pNopList->ChListNum; DFSBackupChIdx++) {
-			for (ChIdx = 0; ChIdx < pChCtrl->ChListNum; ChIdx++) {
-				if (pChCtrl->ChList[ChIdx].Channel == pNopList->DfsChList[DFSBackupChIdx].Channel) {
-					pChCtrl->ChList[ChIdx].NonOccupancy = pNopList->DfsChList[DFSBackupChIdx].NonOccupancy;
-					pChCtrl->ChList[ChIdx].NOPClrCnt = pNopList->DfsChList[DFSBackupChIdx].NOPClrCnt;
-					pChCtrl->ChList[ChIdx].NOPSetByBw = pNopList->DfsChList[DFSBackupChIdx].NOPSetByBw;
-					pChCtrl->ChList[ChIdx].NOPSaveForClear = pNopList->DfsChList[DFSBackupChIdx].NOPSaveForClear;
-					pChCtrl->ChList[ChIdx].SupportBwBitMap = pNopList->DfsChList[DFSBackupChIdx].SupportBwBitMap;
-					pChCtrl->ChList[ChIdx].IsOutBandCacDone = pNopList->DfsChList[DFSBackupChIdx].IsOutBandCacDone;
+			for (ChIdx = 0; ChIdx < CurrentChCtrl->ChListNum; ChIdx++) {
+				if (CurrentChCtrl->ChList[ChIdx].Channel == pNopList->DfsChList[DFSBackupChIdx].Channel) {
+					CurrentChCtrl->ChList[ChIdx].NonOccupancy = pNopList->DfsChList[DFSBackupChIdx].NonOccupancy;
+					CurrentChCtrl->ChList[ChIdx].NOPClrCnt = pNopList->DfsChList[DFSBackupChIdx].NOPClrCnt;
+					CurrentChCtrl->ChList[ChIdx].NOPSetByBw = pNopList->DfsChList[DFSBackupChIdx].NOPSetByBw;
+					CurrentChCtrl->ChList[ChIdx].NOPSaveForClear = pNopList->DfsChList[DFSBackupChIdx].NOPSaveForClear;
+					CurrentChCtrl->ChList[ChIdx].SupportBwBitMap = pNopList->DfsChList[DFSBackupChIdx].SupportBwBitMap;
+					CurrentChCtrl->ChList[ChIdx].IsOutBandCacDone = pNopList->DfsChList[DFSBackupChIdx].IsOutBandCacDone;
+#ifdef MT_DFS2_SUPPORT
+					if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
+						CurrentChCtrl->ChList[ChIdx].Sub20PPBitmap.Bw80BitmapValid = pNopList->DfsChList[DFSBackupChIdx].Sub20PPBitmap.Bw80BitmapValid;
+						CurrentChCtrl->ChList[ChIdx].Sub20PPBitmap.Bw80Bitmap = pNopList->DfsChList[DFSBackupChIdx].Sub20PPBitmap.Bw80Bitmap;
+						CurrentChCtrl->ChList[ChIdx].Sub20PPBitmap.Bw160BitmapValid = pNopList->DfsChList[DFSBackupChIdx].Sub20PPBitmap.Bw160BitmapValid;
+						CurrentChCtrl->ChList[ChIdx].Sub20PPBitmap.Bw160Bitmap  = pNopList->DfsChList[DFSBackupChIdx].Sub20PPBitmap.Bw160Bitmap;
+					}
+#endif /* MT_DFS2_SUPPORT */
 				}
 			}
 		}
@@ -668,17 +870,65 @@ static VOID channel_related_info_restore(
 		os_free_mem(pAd->NopListBk);
 		pAd->NopListBk = NULL;
 	}
+
+	if (CurrentChCtrl->ChListNum != BackUpChCtrl->ChListNum) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"ChList has been changed, no need to restore, update from cfg.\n");
+		if (!LoadCfgChprio(CurrentChCtrl))
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+				"load cfg channel priority failed!\n");
+		return;
+	}
+
+	/*get lock,to avoid being interrupted by other processes*/
+	NdisAcquireSpinLock(&CurrentChCtrl->ChPrioOpLock);
+	/* Restore channel related info */
+	CurrentChCtrl->MaxChPrio = BackUpChCtrl->MaxChPrio;
+	CurrentChCtrl->CurChPrioOpOwner = BackUpChCtrl->CurChPrioOpOwner;
+	if (CurrentChCtrl->NeedResetToCfgChPrio) {
+		/*unlock channel priority operation lock*/
+		NdisReleaseSpinLock(&CurrentChCtrl->ChPrioOpLock);
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+			"flag needresettocfgchprio is set, update from cfg.\n");
+		if (!LoadCfgChprio(CurrentChCtrl))
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+				"load cfg channel priority failed!\n");
+		return;
+	}
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+		"-----------------------------\n");
+	for (ChIdx = 0; ChIdx < CurrentChCtrl->ChListNum; ChIdx++) {
+		if (CurrentChCtrl->ChList[ChIdx].Channel != BackUpChCtrl->ChList[ChIdx].Channel) {
+			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+				"current channel no match with backup channel, update from cfg.\n");
+			NdisReleaseSpinLock(&CurrentChCtrl->ChPrioOpLock);
+			if (!LoadCfgChprio(CurrentChCtrl))
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR,
+					"load cfg channel priority failed!\n");
+			return;
+		}
+
+		CurrentChCtrl->ChList[ChIdx].Priority = BackUpChCtrl->ChList[ChIdx].Priority;
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
+				"channel %d, priority %d\n", CurrentChCtrl->ChList[ChIdx].Channel, CurrentChCtrl->ChList[ChIdx].Priority);
+	}
+
+	/*unlock channel priority operation lock*/
+	NdisReleaseSpinLock(&CurrentChCtrl->ChPrioOpLock);
 }
+
+
 
 VOID BuildChannelList(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 {
-	UCHAR ChIdx = 0, MaxChPrioBackup = 0, OwnerBackup = 0;
-	struct _CH_PRIO_INFO ChPrioInfo = {0};
+	UCHAR ChIdx = 0;
 	/*Get Band index from wdev*/
 	UCHAR BandIdx = HcGetBandByWdev(wdev);
 	USHORT PhyMode = wdev->PhyMode;
 	/* Get channel ctrl address */
 	CHANNEL_CTRL *pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	struct _CHANNEL_CTRL *pChCtrlBackUp = NULL;
 
 	if (!pChCtrl) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
@@ -687,7 +937,8 @@ VOID BuildChannelList(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_NOTICE,
-		"BandIdx = %d, PhyMode = %d\n", BandIdx, PhyMode);
+		"BandIdx = %d, PhyMode = %d, ch num %d\n",
+			BandIdx, PhyMode, pChCtrl->ChListNum);
 
 #ifdef WIFI_MD_COEX_SUPPORT
 	if (pAd->LteSafeChCtrl.bEnabled && !pAd->LteSafeChCtrl.bQueryLteDone) {
@@ -698,13 +949,21 @@ VOID BuildChannelList(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 
 	/* Check state of channel list */
 	if (hc_check_ChCtrlChListStat(pChCtrl, CH_LIST_STATE_DONE)) {
-		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 			"BandIdx %d, channel list is already DONE\n", BandIdx);
 		return;
 	}
 
+	os_alloc_mem(NULL, (UCHAR **)&pChCtrlBackUp, sizeof(struct _CHANNEL_CTRL));
+	if (!pChCtrlBackUp) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_WARN,
+			"Fail to alloc memory for pChCtrlBackUp\n");
+		return;
+	}
+	os_zero_mem(pChCtrlBackUp, sizeof(struct _CHANNEL_CTRL));
+
 	/* Backup channel related information */
-	channel_related_info_backup(pAd, &ChPrioInfo, &MaxChPrioBackup, &OwnerBackup);
+	channel_related_info_backup(pAd, pChCtrl, pChCtrlBackUp);
 
 	/* Initialize channel list*/
 	os_zero_mem(pChCtrl->ChList, MAX_NUM_OF_CHANNELS * sizeof(CHANNEL_TX_POWER));
@@ -712,21 +971,43 @@ VOID BuildChannelList(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 
 	/* Build channel list based on PhyMode */
 	/* do not change sequence due to 6GHz might include AC/GN then confused */
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+	_build_channel_list(pAd, pChCtrl);
+#else
 	if (WMODE_CAP_6G(PhyMode))
 		build_ch_list_for_6G(pAd, pChCtrl, PhyMode);
 	else if (WMODE_CAP_2G(PhyMode))
 		BuildChannelListFor2G(pAd, pChCtrl, PhyMode);
 	else if (WMODE_CAP_5G(PhyMode))
 		BuildChannelListFor5G(pAd, pChCtrl, PhyMode);
+#endif
 
 	/*restore channel related info*/
-	channel_related_info_restore(pAd, &ChPrioInfo, MaxChPrioBackup, OwnerBackup);
+	channel_related_info_restore(pAd, pChCtrl, pChCtrlBackUp);
+	os_free_mem(pChCtrlBackUp);
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_NOTICE,
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
 		"BandIdx = %d, PhyMode = %d, ChListNum = %d:\n",
 		BandIdx, PhyMode, pChCtrl->ChListNum);
 
 	/* Build Channel CAP, should after get ChListNum */
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+	for (ChIdx = 0; ChIdx < pChCtrl->ChListNum; ChIdx++) {
+		if (ChannelGroupCheck(pAd, BW_40, pChCtrl->ChList[ChIdx].frequency))
+			hc_set_ChCtrlFlags_CAP(pChCtrl, CHANNEL_40M_CAP, ChIdx);
+
+		if (ChannelGroupCheck(pAd, BW_80, pChCtrl->ChList[ChIdx].frequency))
+			hc_set_ChCtrlFlags_CAP(pChCtrl, CHANNEL_80M_CAP, ChIdx);
+
+		if (ChannelGroupCheck(pAd, BW_160, pChCtrl->ChList[ChIdx].frequency))
+			hc_set_ChCtrlFlags_CAP(pChCtrl, CHANNEL_160M_CAP, ChIdx);
+
+
+		if (IS_BAND_6G(pAd->BandSel) && ChannelGroupCheck(pAd, BW_320, pChCtrl->ChList[ChIdx].frequency))
+			hc_set_ChCtrlFlags_CAP(pChCtrl, CHANNEL_320M_CAP, ChIdx);
+
+	}
+#else
 #ifdef DOT11_N_SUPPORT
 
 	for (ChIdx = 0; ChIdx < pChCtrl->ChListNum; ChIdx++) {
@@ -747,17 +1028,18 @@ VOID BuildChannelList(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 #endif /* #ifdef DOT11_EHT_BE */
 	}
 #endif /* DOT11_N_SUPPORT */
+#endif
 
 	if (WMODE_CAP_6G(PhyMode)) {
-		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 			"CountryCode(6G)=%d, RFIC=%d, support %d channels\n",
 			pAd->CommonCfg.CountryRegion, pAd->RfIcType, pChCtrl->ChListNum);
 	} else if (WMODE_CAP_2G(PhyMode)) {
-		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 			"CountryCode(2.4G)=%d, RFIC=%d, support %d channels\n",
 			pAd->CommonCfg.CountryRegion, pAd->RfIcType, pChCtrl->ChListNum);
 	} else if (WMODE_CAP_5G(PhyMode)) {
-		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 			"CountryCode(5G)=%d, RFIC=%d, support %d channels\n",
 			pAd->CommonCfg.CountryRegionForABand, pAd->RfIcType, pChCtrl->ChListNum);
 	}
@@ -772,11 +1054,11 @@ VOID BuildChannelList(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 #endif
 	/* Set state of channel list*/
 	hc_set_ChCtrlChListStat(pChCtrl, CH_LIST_STATE_DONE);
-	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 		"%s() SupportedChannelList (ChCtrlStat = DONE):\n", __func__);
 
 	for (ChIdx = 0; ChIdx < pChCtrl->ChListNum; ChIdx++) {
-		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 			"\tChannel # %d: Pwr0/1 = %d/%d, Flags = %x\n ",
 			pChCtrl->ChList[ChIdx].Channel,
 			pChCtrl->ChList[ChIdx].Power,
@@ -974,7 +1256,7 @@ CHAR ConvertToRssi(RTMP_ADAPTER *pAd, struct raw_rssi_info *rssi_info, UCHAR rss
 	if (rssi_idx >= pAd->Antenna.field.RxPath)
 		return -99;
 
-	rssi_idx = min(rssi_idx, (UCHAR)(sizeof(rssi_info->raw_rssi) / sizeof(CHAR)));
+	rssi_idx = min(rssi_idx, (UCHAR)((sizeof(rssi_info->raw_rssi) / sizeof(CHAR)) - 1));
 	rssi = rssi_info->raw_rssi[rssi_idx];
 
 	if (rssi == 0)
@@ -1326,6 +1608,11 @@ BOOLEAN AdjustBwToSyncAp(RTMP_ADAPTER *pAd, BCN_IE_LIST *ie_list, struct wifi_de
 			else if ((op_vht_bw == VHT_BW_160) ||
 					(op_vht_bw == VHT_BW_8080))
 				prev_operating_bw = 3; /*80_80,160Mhz*/
+
+			/* Get Channel Bandwidth capability */
+			channel_bw_cap = get_channel_bw_cap(wdev, wdev->channel);
+			current_operating_bw = min(channel_bw_cap, current_operating_bw);
+
 #ifdef BW_VENDOR10_CUSTOM_FEATURE
 			if ((prev_operating_bw != current_operating_bw) ||
 				(pwdev && (softap_prev_op_bw != current_operating_bw)))
@@ -1336,8 +1623,6 @@ BOOLEAN AdjustBwToSyncAp(RTMP_ADAPTER *pAd, BCN_IE_LIST *ie_list, struct wifi_de
 			if (prev_operating_bw != current_operating_bw)
 #endif
 			{
-				/* Get Channel Bandwidth capability */
-				channel_bw_cap = get_channel_bw_cap(&pStaCfg->wdev, pStaCfg->wdev.channel);
 				MTWF_DBG(pAd, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO,
 					"SYNC - Peer AP Changed VHT BW[old:new] = [%u:%u], HT BW[old:new] = [%u:%u]\n",
 					prev_operating_bw,
@@ -1356,20 +1641,26 @@ BOOLEAN AdjustBwToSyncAp(RTMP_ADAPTER *pAd, BCN_IE_LIST *ie_list, struct wifi_de
 				 */
 				if ((cfg_ht_bw >= cmm_ies->ht_op.AddHtInfo.RecomWidth) ||
 					(cfg_ht_bw >= cmm_ies->ht_cap.HtCapInfo.ChannelWidth)) {
+					UCHAR new_ht_bw;
+					UCHAR new_ext_ch;
+
 					if (cmm_ies->ht_op.AddHtInfo.RecomWidth > cmm_ies->ht_cap.HtCapInfo.ChannelWidth) {
-						wlan_operate_set_ht_bw(wdev, cmm_ies->ht_cap.HtCapInfo.ChannelWidth, EXTCHA_NONE);
-						pEntry->HTPhyMode.field.BW = cmm_ies->ht_cap.HtCapInfo.ChannelWidth;
+						new_ht_bw = cmm_ies->ht_cap.HtCapInfo.ChannelWidth;
+						new_ext_ch = EXTCHA_NONE;
 					} else {
-						wlan_operate_set_ht_bw(wdev, pStaCfg->MlmeAux.AddHtInfo.AddHtInfo.RecomWidth,
-						pStaCfg->MlmeAux.AddHtInfo.AddHtInfo.ExtChanOffset);
-						pEntry->HTPhyMode.field.BW = pStaCfg->MlmeAux.AddHtInfo.AddHtInfo.RecomWidth;
+						new_ht_bw = pStaCfg->MlmeAux.AddHtInfo.AddHtInfo.RecomWidth;
+						new_ext_ch = pStaCfg->MlmeAux.AddHtInfo.AddHtInfo.ExtChanOffset;
+					}
+
+					if (new_ht_bw != op_ht_bw) {
+						wlan_operate_set_ht_bw(wdev, new_ht_bw, new_ext_ch);
+						pEntry->HTPhyMode.field.BW = new_ht_bw;
 					}
 				}
 
 			/* If IE VHT BW is 80, then need to check our prim channel has support for 80 in that region */
 			/* 80 MHz operation is prevented in CE and JAP for channel 132~144 */
-			if (cfg_vht_bw >= AP_Operting_BW)
-				wlan_operate_set_vht_bw(&pStaCfg->wdev, AP_Operting_BW);
+			wlan_operate_set_vht_bw(&pStaCfg->wdev, rf_bw_2_vht_bw(current_operating_bw));
 
 			/**
 			 * It is seen that as a part of change in BW notification some AP
@@ -1621,7 +1912,58 @@ VOID BuildEffectedChannelList(
 
 #endif /* DOT11N_DRAFT3 */
 #endif /* DOT11_N_SUPPORT */
+#ifdef NON_WIFI_FREQ_5MHZ_SHIFT_SUPPORT
+UCHAR get_bw_cap_by_frequency(struct wifi_dev *wdev, UINT32 freq)
+{
+	BOOLEAN find = FALSE;
+	UCHAR i;
+	UCHAR cap = BW_20;
+	UINT flag;
+	struct _RTMP_ADAPTER *ad = wdev->sys_handle;
+	CHANNEL_CTRL *pChCtrl = NULL;
 
+	if (!ad) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
+			"%s's PAd is null\n", __func__);
+			return cap;
+	}
+
+	pChCtrl = hc_get_channel_ctrl(ad->hdev_ctrl);
+
+	if (!pChCtrl) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
+			"%s can't find pChCtrl\n", __func__);
+		return cap;
+	}
+
+
+	for (i = 0; (i < pChCtrl->ChListNum) && (i < MAX_NUM_OF_CHANNELS); i++) {
+		if (freq == pChCtrl->ChList[i].frequency && IsValidFreq(ad, freq)) {
+			find = TRUE;
+			flag = pChCtrl->ChList[i].Flags;
+			break;
+		}
+	}
+
+	if (find) {
+		if (flag & CHANNEL_320M_CAP)
+			cap = BW_320;
+		else if (flag & CHANNEL_160M_CAP)
+			cap = BW_160;
+		else if (flag & CHANNEL_80M_CAP)
+			cap = BW_80;
+		else if ((flag & CHANNEL_40M_CAP))
+			cap = BW_40;
+		else
+			cap = BW_20;
+	} else {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
+						"not find valid freq %d, isvalid(%d)\n", freq, IsValidFreq(ad, freq));
+	}
+
+	return cap;
+}
+#endif
 UCHAR get_channel_bw_cap(struct wifi_dev *wdev, UCHAR channel)
 {
 	BOOLEAN find = FALSE;

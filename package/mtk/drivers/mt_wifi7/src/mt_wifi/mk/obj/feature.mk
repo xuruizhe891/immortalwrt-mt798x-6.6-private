@@ -18,7 +18,11 @@ include $(TOP_DIR)/feature/red/rules.mk
 include $(TOP_DIR)/feature/cosr/rules.mk
 include $(TOP_DIR)/feature/mbss_11v/rules.mk
 include $(TOP_DIR)/feature/t2lm/rules.mk
+include $(TOP_DIR)/feature/lp/rules.mk
 ifeq ($(CONFIG_FTM_SUPPORT), y)
 include $(TOP_DIR)/feature/ftm/rules.mk
 endif
 include $(TOP_DIR)/feature/mlr/rules.mk
+ifeq ($(CONFIG_TDMA_SUPPORT), y)
+include $(TOP_DIR)/feature/tdma/rules.mk
+endif

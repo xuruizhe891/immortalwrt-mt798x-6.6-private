@@ -77,7 +77,7 @@ VOID WscOnOff(
 
 VOID WscAddEntryToAclList(
 	IN  PRTMP_ADAPTER pAd,
-	IN  INT	ApIdx,
+	IN  UINT8	ApIdx,
 	IN  PUCHAR pMacAddr)
 {
 	PRT_802_11_ACL	pACL = NULL;

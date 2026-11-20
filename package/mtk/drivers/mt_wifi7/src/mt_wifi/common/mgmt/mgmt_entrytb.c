@@ -26,7 +26,11 @@
 #include <rt_config.h>
 #ifdef VOW_SUPPORT
 #include <ap_vow.h>
+
+extern UINT8 vow_infra_bwcg_mapping(PRTMP_ADAPTER pad, MAC_TABLE_ENTRY * pEntry);
+
 #endif /* VOW_SUPPORT */
+
 
 static BOOLEAN aid_is_assigned(struct _aid_info *aid_info, UINT16 aid)
 {
@@ -126,8 +130,8 @@ VOID TRTableEntryDump(RTMP_ADAPTER *pAd, INT tr_idx, const RTMP_STRING *caller, 
 	MTWF_PRINT("\tAddr="MACSTR"\n", MAC2STR(tr_entry->Addr));
 	MTWF_PRINT("\tBSSID="MACSTR"\n", MAC2STR(tr_entry->bssid));
 	MTWF_PRINT("\tFlags\n");
-	MTWF_PRINT("\t\tbIAmBadAtheros=%d, isCached=%d, PortSecured=%d, PsMode=%d, LockEntryTx=%d\n",
-			 tr_entry->bIAmBadAtheros, tr_entry->isCached, tr_entry->PortSecured, tr_entry->PsMode, tr_entry->LockEntryTx);
+	MTWF_PRINT("\t\tisCached=%d, PortSecured=%d, PsMode=%d, LockEntryTx=%d\n",
+			 tr_entry->isCached, tr_entry->PortSecured, tr_entry->PsMode, tr_entry->LockEntryTx);
 	MTWF_PRINT("\tTxRx Characters\n");
 #ifdef SW_CONNECT_SUPPORT
 	/* Tx debug Cnts */
@@ -231,14 +235,10 @@ VOID TRTableInsertEntry(RTMP_ADAPTER *pAd, UINT16 wcid, MAC_TABLE_ENTRY *pEntry)
 		NdisMoveMemory(tr_entry->Addr, pEntry->Addr, MAC_ADDR_LEN);
 		seq_ctrl_init(&tr_entry->seq_ctrl);
 
-#ifdef MT_MAC
-		if (IS_HIF_TYPE(pAd, HIF_MT)) {
-			if (tr_entry->wdev)
-				tr_entry->OmacIdx = pEntry->wdev->OmacIdx;
-			else
-				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR, "wdev == NULL\n");
-		}
-#endif /* MT_MAC */
+		if (tr_entry->wdev)
+			tr_entry->OmacIdx = pEntry->wdev->OmacIdx;
+		else
+			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR, "wdev == NULL\n");
 		tr_entry->PsMode = PWR_ACTIVE;
 		tr_entry->isCached = FALSE;
 		tr_entry->PortSecured = WPA_802_1X_PORT_NOT_SECURED;
@@ -263,14 +263,13 @@ VOID TRTableInsertEntry(RTMP_ADAPTER *pAd, UINT16 wcid, MAC_TABLE_ENTRY *pEntry)
 		tr_entry->NoDataIdleCount = 0;
 		tr_entry->ContinueTxFailCnt = 0;
 		tr_entry->LockEntryTx = FALSE;
-		tr_entry->TimeStamp_toTxRing = 0;
 		tr_entry->PsDeQWaitCnt = 0;
 		NdisMoveMemory(tr_entry->bssid, pEntry->wdev->bssid, MAC_ADDR_LEN);
 	}
 }
 
 
-VOID TRTableInsertMcastEntry(RTMP_ADAPTER *pAd, UINT16 hw_wcid, struct wifi_dev *wdev)
+VOID TRTableInsertMcastEntry(RTMP_ADAPTER *pAd, UINT16 hw_wcid, struct wifi_dev *wdev, BOOLEAN isVlan)
 {
 	struct _STA_TR_ENTRY *tr_entry = NULL;
 	INT qidx;
@@ -278,12 +277,13 @@ VOID TRTableInsertMcastEntry(RTMP_ADAPTER *pAd, UINT16 hw_wcid, struct wifi_dev 
 
 	if (!IS_WCID_VALID(pAd, wdev->tr_tb_idx))
 		return;
-
-	tr_entry = tr_entry_get(pAd, wdev->tr_tb_idx);
+	if (isVlan)
+		tr_entry = tr_entry_get(pAd, hw_wcid);
+	else
+		tr_entry = tr_entry_get(pAd, wdev->tr_tb_idx);
 
 	if (!tr_entry)
 		return;
-
 	if ((wdev->func_idx) < 0)
 		return;
 
@@ -311,16 +311,11 @@ VOID TRTableInsertMcastEntry(RTMP_ADAPTER *pAd, UINT16 hw_wcid, struct wifi_dev 
 	tr_entry->PsQIdleCount = 0;
 	tr_entry->enq_cap = TRUE;
 	tr_entry->deq_cap = TRUE;
-#ifdef MT_MAC
 
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		if (tr_entry->wdev)
-			tr_entry->OmacIdx = wdev->OmacIdx;
-		else
-			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR, "wdev == NULL\n");
-	}
-
-#endif /* MT_MAC */
+	if (tr_entry->wdev)
+		tr_entry->OmacIdx = wdev->OmacIdx;
+	else
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR, "wdev == NULL\n");
 	/*
 	    Carter check,
 	    if Mcast pkt will reference the bssid field for do something?
@@ -341,7 +336,7 @@ VOID TRTableInsertMcastEntry(RTMP_ADAPTER *pAd, UINT16 hw_wcid, struct wifi_dev 
 	}
 }
 
-VOID MgmtTableSetMcastEntry(RTMP_ADAPTER *pAd, UINT16 hw_wcid, struct wifi_dev *wdev)
+VOID MgmtTableSetMcastEntry(RTMP_ADAPTER *pAd, UINT16 hw_wcid, struct wifi_dev *wdev, BOOLEAN isVlan)
 {
 	MAC_TABLE_ENTRY *pEntry = NULL;
 #ifdef CONFIG_6G_SUPPORT
@@ -350,8 +345,10 @@ VOID MgmtTableSetMcastEntry(RTMP_ADAPTER *pAd, UINT16 hw_wcid, struct wifi_dev *
 
 	if (!IS_WCID_VALID_ONLY_HW(pAd, hw_wcid))
 		return;
-
-	pEntry = entry_get(pAd, wdev->tr_tb_idx);
+	if (isVlan)
+		pEntry = entry_get(pAd, hw_wcid);
+	else
+		pEntry = entry_get(pAd, wdev->tr_tb_idx);
 	pEntry->pAd = pAd;
 	NdisAcquireSpinLock(pAd->MacTabLock);
 	pEntry->EntryType = ENTRY_CAT_MCAST;
@@ -375,7 +372,7 @@ VOID MgmtTableSetMcastEntry(RTMP_ADAPTER *pAd, UINT16 hw_wcid, struct wifi_dev *
 		pEntry->MaxHTPhyMode.field.BW = BW_80;
 #endif /* CONFIG_6G_SUPPORT */
 	if (hw_wcid)
-		TRTableInsertMcastEntry(pAd, hw_wcid, wdev);
+		TRTableInsertMcastEntry(pAd, hw_wcid, wdev, isVlan);
 }
 
 
@@ -484,6 +481,11 @@ MAC_TABLE_ENTRY *MacTableLookupForTx(RTMP_ADAPTER *pAd, UCHAR *pAddr, struct wif
 	UINT16 seek_cnt = 0;
 #ifdef DOT11_EHT_BE
 	struct mld_entry_t *mld_entry = NULL;
+	BSS_STRUCT *pMbss = NULL;
+	UCHAR group_id = 0;
+	UCHAR link_id = 0;
+	struct wifi_dev *wdev_mlo = NULL;
+	RTMP_ADAPTER *pAd_mlo = NULL;
 #endif
 
 	HashIdx = MAC_ADDR_HASH_INDEX(pAddr);
@@ -505,10 +507,10 @@ MAC_TABLE_ENTRY *MacTableLookupForTx(RTMP_ADAPTER *pAd, UCHAR *pAddr, struct wif
 		}
 	}
 #ifdef DOT11_EHT_BE
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	if (pEntry) {
 		if (pEntry->mlo.mlo_en) {
-			mld_entry = rcu_dereference(pEntry->mld_entry);
+			mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 			if (mld_entry && mld_entry->valid)
 				pEntry = mld_entry_link_select(mld_entry);
 		}
@@ -517,7 +519,59 @@ MAC_TABLE_ENTRY *MacTableLookupForTx(RTMP_ADAPTER *pAd, UCHAR *pAddr, struct wif
 		if (mld_entry && mld_entry->valid)
 			pEntry = mld_entry_link_select(mld_entry);
 	}
-	mt_rcu_read_unlock();
+
+	/* for mld ap[ra0 rai0] connect legacy sta with 5g link,
+	 and if now agentbss is ra0.
+	 case1:ap rx sta igmp report and send to os
+	 with agentbss(ra0), brlan ping sta,ping pkt will arrived at
+	 wifi driver in ra0,but ra0 do not maintain sta info,
+	 so check this mlo ap other bss to find sta info.
+
+	 case2:when sta send other pkt(non igmp report) to ap,ap will send
+	 pkt to os with connecting bss(rai0),so next ping pkt from os will
+	 arrived at wifi driver in rai0.
+
+	 so this code is added for case1. for mld ap, search this mld
+	 all wdev not only in current wdev*/
+	if (!pEntry && wdev && bss_mngr_is_wdev_in_mlo_group(wdev)) {
+		pMbss = &pAd->ApCfg.MBSSID[wdev->func_idx];
+		group_id = pMbss->mld_grp_idx;
+		for (link_id = 0; link_id < BSS_MNGR_MAX_BAND_NUM; link_id++) {
+			wdev_mlo = bss_mngr_query_group_wdev_by_link(group_id, link_id);
+			if (wdev_mlo == NULL)
+				continue;
+			pAd_mlo = wdev_mlo->sys_handle;
+
+			if (!VALID_MBSS(pAd_mlo, wdev_mlo->func_idx))
+				break;
+			if (wdev_mlo == wdev)
+				continue;
+
+			HashIdx = MAC_ADDR_HASH_INDEX(pAddr);
+			pSearchEntry = pAd_mlo->MacTab->Hash[HashIdx];
+
+			while (pSearchEntry && !IS_ENTRY_NONE(pSearchEntry)) {
+				if ((!wdev_mlo || pSearchEntry->wdev == wdev_mlo) && MAC_ADDR_EQUAL(pSearchEntry->Addr, pAddr)) {
+					pEntry = pSearchEntry;
+					break;
+				}
+				pSearchEntry = pSearchEntry->pNext;
+				seek_cnt++;
+
+				if (seek_cnt >= WTBL_MAX_NUM(pAd_mlo)) {
+					MTWF_DBG(pAd_mlo, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR,
+							"!!ERROR!! ("MACSTR"), seek_cnt(%d)\n",
+						MAC2STR(pAddr), seek_cnt);
+					break;
+				}
+			}
+			if (pEntry)
+				break;
+		}
+	}
+
+	mt_os_lockless_exit(os_lockless_ctx_get());
+
 #endif /* DOT11_EHT_BE */
 
 	return pEntry;
@@ -793,31 +847,26 @@ BOOLEAN StaUpdateMacTableEntry(
 	pEntry->mfb0 = 0;
 	pEntry->mfb1 = 0;
 #endif /* MFB_SUPPORT */
-	pEntry->freqOffsetValid = FALSE;
+
 #if defined(TXBF_SUPPORT) && defined(MT_MAC)
 	mt_WrapTxBFInit(pAd, pEntry, ie_list, supportsETxBf);
 #endif /* defined(TXBF_SUPPORT) && defined(MT_MAC) */
-#ifdef MT_MAC
 
-	if (IS_HIF_TYPE(pAd, HIF_MT)) {
-		if (wdev->bAutoTxRateSwitch == TRUE)
-			pEntry->bAutoTxRateSwitch = TRUE;
-		else {
-			pEntry->HTPhyMode.field.MCS = wdev->HTPhyMode.field.MCS;
-			pEntry->HTPhyMode.field.MODE = wdev->HTPhyMode.field.MODE;
-			pEntry->bAutoTxRateSwitch = FALSE;
+	if (wdev->bAutoTxRateSwitch == TRUE)
+		pEntry->bAutoTxRateSwitch = TRUE;
+	else {
+		pEntry->HTPhyMode.field.MCS = wdev->HTPhyMode.field.MCS;
+		pEntry->HTPhyMode.field.MODE = wdev->HTPhyMode.field.MODE;
+		pEntry->bAutoTxRateSwitch = FALSE;
 
-			if (pEntry->HTPhyMode.field.MODE >= MODE_VHT) {
-				pEntry->HTPhyMode.field.MCS = wdev->DesiredTransmitSetting.field.MCS +
-											  ((wlan_operate_get_tx_stream(wdev) - 1) << 4);
-			}
-
-			/* If the legacy mode is set, overwrite the transmit setting of this entry. */
-			RTMPUpdateLegacyTxSetting((UCHAR)wdev->DesiredTransmitSetting.field.FixedTxMode, pEntry);
+		if (pEntry->HTPhyMode.field.MODE >= MODE_VHT) {
+			pEntry->HTPhyMode.field.MCS = wdev->DesiredTransmitSetting.field.MCS +
+										  ((wlan_operate_get_tx_stream(wdev) - 1) << 4);
 		}
-	}
 
-#endif /* MT_MAC */
+		/* If the legacy mode is set, overwrite the transmit setting of this entry. */
+		RTMPUpdateLegacyTxSetting((UCHAR)wdev->DesiredTransmitSetting.field.FixedTxMode, pEntry);
+	}
 
 	pEntry->Sst = SST_ASSOC;
 	pEntry->AuthState = AS_AUTH_OPEN;
@@ -885,10 +934,10 @@ INT MacTableResetEntry(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, BOOLEAN clean
 	UINT8 i;
 	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_DEBUG,
 		"(caller:%pS)======\n", OS_TRACE);
+	RTMPCancelTimer(&pSecConfig->Handshake.MsgRetryTimer, &Cancelled);
 #ifndef RT_CFG80211_SUPPORT
 	RTMPCancelTimer(&pSecConfig->StartFor4WayTimer, &Cancelled);
 	RTMPCancelTimer(&pSecConfig->StartFor2WayTimer, &Cancelled);
-	RTMPCancelTimer(&pSecConfig->Handshake.MsgRetryTimer, &Cancelled);
 #endif /*RT_CFG80211_SUPPORT*/
 #ifdef QOS_R1
 #ifdef MSCS_PROPRIETARY
@@ -896,6 +945,8 @@ INT MacTableResetEntry(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, BOOLEAN clean
 	RTMPCancelTimer(&pEntry->DABSRetryTimer, &Cancelled);
 #endif
 #endif
+
+
 #ifdef DOT11W_PMF_SUPPORT
 	RTMPCancelTimer(&pSecConfig->PmfCfg.SAQueryTimer, &Cancelled);
 	RTMPCancelTimer(&pSecConfig->PmfCfg.SAQueryConfirmTimer, &Cancelled);
@@ -906,13 +957,14 @@ INT MacTableResetEntry(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry, BOOLEAN clean
 #ifdef SW_CONNECT_SUPPORT
 #ifdef CONFIG_LINUX_CRYPTO
 	if (pSecConfig->tfm) {
-		mt_aead_key_free(pSecConfig->tfm);
+		mt_os_crypto_aead_key_free(pSecConfig->tfm);
 		pSecConfig->tfm = NULL;
 	}
 #endif /* CONFIG_LINUX_CRYPTO */
 #endif /* SW_CONNECT_SUPPORT */
 
-	NdisZeroMemory(&pEntry->EntryType, sizeof(MAC_TABLE_ENTRY)-sizeof(STA_TR_ENTRY));
+	NdisZeroMemory((UINT8 *)pEntry + offsetof(MAC_TABLE_ENTRY, EntryType),
+		sizeof(*pEntry) - offsetof(MAC_TABLE_ENTRY, EntryType));
 
 	if (clean == TRUE) {
 		pEntry->MaxSupportedRate = RATE_11;
@@ -937,14 +989,16 @@ void vow_set_bss_group(PRTMP_ADAPTER pAd, MAC_TABLE_ENTRY *pEntry)
 
 			if (pAd->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG
 				&& (pEntry->wdev->func_idx) >= 0) {
-				UINT_8 new_group_id = pAd->max_bssgroup_num - pEntry->wdev->func_idx - 1;
+				UINT_8 new_group_id = 0;
 
 				orig_group_id = pAd->bss_group.bw_group_idx[pEntry->wdev->func_idx];
 
+				new_group_id = vow_infra_bwcg_mapping(pAd, pEntry);
+
 				pAd->bss_group.bw_group_idx[pEntry->wdev->func_idx] = new_group_id;
 
-				pAd->vow_bss_cfg[new_group_id].group_table_idx = pEntry->wdev->func_idx;
 				RTMP_SET_STA_DWRR(pAd, pEntry);
+
 				pAd->bss_group.bw_group_idx[pEntry->wdev->func_idx] = orig_group_id;
 			} else {
 				if (pAd->vow_cfg.en_bw_ctrl) {
@@ -978,7 +1032,7 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 
 	BOOLEAN is_apcli = FALSE;
 	UINT16 i;
-	MAC_TABLE_ENTRY *pEntry = NULL, *pCurrEntry;
+	MAC_TABLE_ENTRY *pEntry = NULL, *pCurrEntry, *pSearchEntry;
 	struct _STA_TR_ENTRY *tr_entry = NULL;
 	/* ASIC_SEC_INFO Info = {0}; */
 #ifdef CONFIG_STA_SUPPORT
@@ -994,6 +1048,15 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 		"MacTab->Size full, Size=%d, Max=%d\n", pAd->MacTab->Size, GET_MAX_UCAST_NUM(pAd));
 		return NULL;
 	}
+	if (!wdev)
+		return NULL;
+	mutex_lock(&wdev->op_mutex);
+	if (WDEV_BSS_STATE(wdev) != BSS_READY && wdev->wdev_type == WDEV_TYPE_AP) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR,
+		"Return NULL, wdev state(%d) is not BSS_READY\n", WDEV_BSS_STATE(wdev));
+		mutex_unlock(&wdev->op_mutex);
+		return NULL;
+	}
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	if((ent_type == ENTRY_INFRA) && (OpMode == OPMODE_STA))
 		is_apcli = TRUE;
@@ -1001,6 +1064,7 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 	if (i == WCID_INVALID) {
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR,
 		"Entry full!\n");
+		mutex_unlock(&wdev->op_mutex);
 		return NULL;
 	}
 
@@ -1010,7 +1074,15 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 
 	/* allocate one MAC entry*/
 	NdisAcquireSpinLock(pAd->MacTabLock);
-
+	pSearchEntry = MacTableLookup(pAd, pAddr);
+	if (pSearchEntry) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR,
+		"Return NULL, Sta already exist in mactable, addr="MACSTR", pEntry=%p\n", pAddr, pSearchEntry);
+		NdisReleaseSpinLock(pAd->MacTabLock);
+		HcReleaseUcastWcid(pAd, wdev, i);
+		mutex_unlock(&wdev->op_mutex);
+		return NULL;
+	}
 	pEntry = entry_get(pAd, i);
 	tr_entry = tr_entry_get(pAd, i);
 	/* pick up the first available vacancy*/
@@ -1020,11 +1092,21 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 		pEntry->wdev = wdev;
 		pEntry->wcid = i;
 		pEntry->func_tb_idx = wdev->func_idx;
-		pEntry->bIAmBadAtheros = FALSE;
 		pEntry->pAd = pAd;
 		pEntry->CMTimerRunning = FALSE;
 		pEntry->agg_err_flag = FALSE;
 		pEntry->winsize_limit = 0xF;
+
+#ifdef LP_SUPPORT
+		/* reset */
+		pEntry->rssi_1rpd_hit_cnt = 0;
+		pEntry->rssi_1rpd_triggered = 0;
+#endif /* LP_SUPPORT */
+
+#if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_WPA3_SUPPORT)
+		pEntry->ie_list = NULL;
+#endif
+
 #ifdef CONFIG_FAST_NAT_SUPPORT
 		if (!PD_GET_WHNAT_ENABLE(pAd->physical_dev))
 			pEntry->ForceSwPath = FORCE_SW_PATH_ALL;
@@ -1038,10 +1120,10 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 #endif
 		if (OpMode != OPMODE_ATE) {
 			struct _SECURITY_CONFIG *pSecConfig = &pEntry->SecConfig;
+			RTMPInitTimer(pAd, &pSecConfig->Handshake.MsgRetryTimer, GET_TIMER_FUNCTION(WPAHandshakeMsgRetryExec), pEntry, FALSE);
 #ifndef RT_CFG80211_SUPPORT
 			RTMPInitTimer(pAd, &pSecConfig->StartFor4WayTimer, GET_TIMER_FUNCTION(WPAStartFor4WayExec), pEntry, FALSE);
 			RTMPInitTimer(pAd, &pSecConfig->StartFor2WayTimer, GET_TIMER_FUNCTION(WPAStartFor2WayExec), pEntry, FALSE);
-			RTMPInitTimer(pAd, &pSecConfig->Handshake.MsgRetryTimer, GET_TIMER_FUNCTION(WPAHandshakeMsgRetryExec), pEntry, FALSE);
 #endif /* RT_CFG80211_SUPPORT */
 #ifdef DOT11W_PMF_SUPPORT
 			RTMPInitTimer(pAd, &pSecConfig->PmfCfg.SAQueryTimer, GET_TIMER_FUNCTION(PMF_SAQueryTimeOut), pEntry, FALSE);
@@ -1064,6 +1146,7 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR,
 				"allocate AID fail!\n");
 			HcReleaseUcastWcid(pAd, wdev, i);
+			mutex_unlock(&wdev->op_mutex);
 			return NULL;
 		}
 		pEntry->CapabilityInfo = 0;
@@ -1074,15 +1157,14 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 #ifdef WDS_SUPPORT
 		pEntry->LockEntryTx = FALSE;
 #endif /* WDS_SUPPORT */
-		pEntry->TimeStamp_toTxRing = 0;
 		tr_entry->PsMode = PWR_ACTIVE;
 		tr_entry->NoDataIdleCount = 0;
 		tr_entry->ContinueTxFailCnt = 0;
 		tr_entry->LockEntryTx = FALSE;
-		tr_entry->TimeStamp_toTxRing = 0;
 		tr_entry->PsDeQWaitCnt = 0;
 		pEntry->SecConfig.pmkid = NULL;
 		pEntry->SecConfig.pmk_cache = NULL;
+		pEntry->SecConfig.auth_algo = 0;
 #ifdef RACTRL_FW_OFFLOAD_SUPPORT
 		pEntry->bTxPktChk = FALSE;
 		pEntry->TotalTxSuccessCnt = 0;
@@ -1095,12 +1177,13 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 #ifdef CONFIG_MAP_SUPPORT
 		pEntry->MAP_Enqueue_single = 0;
 #endif
-
 		do {
 #ifdef CONFIG_STA_SUPPORT
 			pEntry->IsRekeyGTK = FALSE;
 			pEntry->IsRekeyIGTK = FALSE;
 			pEntry->IsRekeyBIGTK = FALSE;
+			/* reset first key handshake flag for 4-way handshake */
+			pEntry->SecConfig.IsFirstKeyHandshake = TRUE;
 			if (ent_type == ENTRY_INFRA) {
 				SET_ENTRY_AP(pEntry);
 				COPY_MAC_ADDR(pEntry->bssid, pAddr);
@@ -1192,6 +1275,7 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 					MacTableResetEntry(pAd, pEntry, CleanAll);
 					NdisReleaseSpinLock(pAd->MacTabLock);
 					HcReleaseUcastWcid(pAd, wdev, i);
+					mutex_unlock(&wdev->op_mutex);
 					return NULL;
 				}
 
@@ -1204,6 +1288,7 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 					MacTableResetEntry(pAd, pEntry, CleanAll);
 					NdisReleaseSpinLock(pAd->MacTabLock);
 					HcReleaseUcastWcid(pAd, wdev, i);
+					mutex_unlock(&wdev->op_mutex);
 					return NULL;
 				}
 
@@ -1215,6 +1300,7 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 					MacTableResetEntry(pAd, pEntry, CleanAll);
 					NdisReleaseSpinLock(pAd->MacTabLock);
 					HcReleaseUcastWcid(pAd, wdev, i);
+					mutex_unlock(&wdev->op_mutex);
 					return NULL;
 				}
 
@@ -1225,6 +1311,7 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 					MacTableResetEntry(pAd, pEntry, CleanAll);
 					NdisReleaseSpinLock(pAd->MacTabLock);
 					HcReleaseUcastWcid(pAd, wdev, i);
+					mutex_unlock(&wdev->op_mutex);
 					return NULL;
 				}
 
@@ -1248,7 +1335,8 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 
 				if ((IS_AKM_OPEN(wdev->SecConfig.AKMMap))
 					|| (IS_SECURITY_OPEN_WEP(&wdev->SecConfig))
-					|| (IS_AKM_SHARED(wdev->SecConfig.AKMMap)))
+					|| (IS_AKM_SHARED(wdev->SecConfig.AKMMap))
+					|| (IS_AKM_AUTOSWITCH(pEntry->SecConfig.AKMMap)))
 					pEntry->SecConfig.Handshake.WpaState = AS_NOTUSE;
 				else
 					pEntry->SecConfig.Handshake.WpaState = AS_INITIALIZE;
@@ -1258,9 +1346,6 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 				pEntry->StaIdleTimeout = mbss->max_idle_period;
 				pAd->ApCfg.MBSSID[pEntry->func_tb_idx].StaCount++;
 				pAd->ApCfg.EntryClientCount++;
-#ifdef CCN67_BS_SUPPORT
-				pAd->MacTab->ClientCount++;
-#endif
 				if (pAd->ApCfg.BandMaxStaNum != 0)
 					pAd->ApCfg.perBandStaCount++;
 #ifdef VOW_SUPPORT
@@ -1271,9 +1356,16 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 						set_vow_watf_sta_dwrr(pAd, &pEntry->Addr[0], pEntry->wcid);
 				}
 
-				if ((pAd->vow_cfg.en_bw_ctrl) || vow_watf_is_enabled(pAd) ||
-					(!(pAd->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG))) {
-					RTMP_SET_STA_DWRR(pAd, pEntry);
+				if (pAd->vow_gen.VOW_GEN >= VOW_GEN_BESRA) {
+					struct physical_device *ph_dev = pAd->physical_dev;
+
+					if ((ph_dev && ph_dev->bw_en_mask) || vow_watf_is_enabled(pAd))
+						RTMP_SET_STA_DWRR(pAd, pEntry);
+				} else {
+					if ((pAd->vow_cfg.en_bw_ctrl) || vow_watf_is_enabled(pAd) ||
+						(!(pAd->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG))) {
+						RTMP_SET_STA_DWRR(pAd, pEntry);
+					}
 				}
 #else
 				if (!(pAd->vow_gen.VOW_FEATURE & VOW_FEATURE_BWCG))
@@ -1321,9 +1413,7 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 		/* Ralink WDS doesn't support any power saving.*/
 		if (IS_ENTRY_CLIENT(pEntry)) {
 			/* init U-APSD enhancement related parameters */
-			MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_INFO,
-				"INIT UAPSD MR ENTRY");
-			UAPSD_MR_ENTRY_INIT(pEntry);
+			pEntry->MaxSPLength = 0;
 		}
 
 #endif /* UAPSD_SUPPORT */
@@ -1399,6 +1489,7 @@ MAC_TABLE_ENTRY *MacTableInsertEntry(
 	}
 
 	NdisReleaseSpinLock(pAd->MacTabLock);
+	mutex_unlock(&wdev->op_mutex);
 	if (pEntry)
 		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_INFO,
 			"End for wcid %d =====\n", pEntry->wcid);
@@ -1425,39 +1516,8 @@ INT32 MacTableDelEntryFromHash(RTMP_ADAPTER *pAd, MAC_TABLE_ENTRY *pEntry)
 	}
 
 #ifdef DOT11_EHT_BE
-	if (pEntry->mlo.mlo_en) {
-		struct mld_entry_t *mld_entry = NULL, *new_mld_entry = NULL;
-		struct mld_entry_ctrl_t *mld_entry_ctrl = mld_entry_ctrl_get();
-		u8 link_id = 0;
-
-		spin_lock_bh(&mld_entry_ctrl->mld_entry_lock);
-		/*how to get mld_addr*/
-		mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
-
-		if (mld_entry) {
-			if (mld_entry->link_num <= 1) {
-				remove_link_mld_entry(pEntry);
-				hlist_del_rcu(&mld_entry->hlist);
-				mt_call_rcu(&mld_entry->rcu, free_mld_entry);
-			} else {
-				new_mld_entry = create_mld_entry();
-				if (new_mld_entry) {
-					os_move_mem(new_mld_entry, mld_entry, sizeof(struct mld_entry_t));
-					link_id = pEntry->mlo.link_info.link_id;
-					new_mld_entry->link_entry[link_id] = NULL;
-					new_mld_entry->link_num--;
-
-					remove_link_mld_entry(pEntry);
-					update_link_mld_entry(new_mld_entry);
-					hlist_replace_rcu(&mld_entry->hlist, &new_mld_entry->hlist);
-					mt_call_rcu(&mld_entry->rcu, free_mld_entry);
-				} else
-					MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
-						" create mld_entry Fail!\n");
-			}
-		}
-		spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
-	}
+	if (pEntry->mlo.mlo_en)
+		mld_entry_relase(pEntry);
 #endif /* DOT11_EHT_BE */
 
 	/* update Hash list*/
@@ -1503,12 +1563,6 @@ static VOID mac_entry_disconn_act(struct _RTMP_ADAPTER *pAd, struct _MAC_TABLE_E
 
 	if (!wdev)
 		return;
-
-#ifdef DOT11_HE_AX
-#ifdef WIFI_TWT_SUPPORT
-	twt_resource_release_at_link_down(wdev, pEntry->wcid);
-#endif /* WIFI_TWT_SUPPORT */
-#endif /* DOT11_HE_AX */
 
 	/* Set port secure to NOT_SECURED here to avoid race condition with ba_ori_session_start */
 	tr_entry = tr_entry_get(pAd, pEntry->tr_tb_idx);
@@ -1599,17 +1653,17 @@ uint8_t MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAddr
 		if (pEntry->mlo.mlo_en) {
 			if (pEntry->wdev && pEntry->wdev->wdev_type == WDEV_TYPE_AP) {
 				pEntry->mlo_join = FALSE;
-				mt_rcu_read_lock();
+				mt_os_lockless_enter(os_lockless_ctx_get());
 				mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
 				if (mld_entry)
 					mld_sta_idx = mld_entry->mld_sta_idx;
 				else {
 					MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR,
 						"mld_entry=NULL, fail\n");
-					mt_rcu_read_unlock();
+					mt_os_lockless_exit(os_lockless_ctx_get());
 					return FALSE;
 				}
-				mt_rcu_read_unlock();
+				mt_os_lockless_exit(os_lockless_ctx_get());
 				/* Inform bss_mgr to delete all mld pEntries */
 				bss_mngr_mld_disconn_op(
 					pEntry->wdev,
@@ -1629,12 +1683,21 @@ uint8_t MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAddr
 	pEntry->IsRekeyGTK = FALSE;
 	pEntry->IsRekeyIGTK = FALSE;
 	pEntry->IsRekeyBIGTK = FALSE;
+	/* reset first key handshake flag for 4-way handshake */
+	pEntry->SecConfig.IsFirstKeyHandshake = TRUE;
 #endif /* CONFIG_STA_SUPPORT */
-
-	return _MacTableDeleteEntry(realpAd, wcid, pAddr);
+#ifdef ZERO_HANDOFF_ROAMING
+	if (pEntry->wdev->is_vbss) {
+		WLAN_MR_TIM_BIT_CLEAR_ZR(pEntry->wdev, pEntry->Aid);
+		if (!pEntry->is_vbss_entry)
+			zr_hdo_rm_delete_sta_event_to_daemon(pAd, pEntry->wdev, pEntry);
+	}
+#endif
+	pEntry->BTMSent = FALSE;
+	return _MacTableDeleteEntry(realpAd, wcid, pAddr, NO_FLAG);
 }
 
-uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAddr)
+uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAddr, UINT32 fDelete)
 {
 	MAC_TABLE_ENTRY *pEntry;
 	STA_TR_ENTRY *tr_entry;
@@ -1649,6 +1712,10 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 #ifdef CONFIG_AP_SUPPORT
 #if defined(RT_CFG80211_SUPPORT) || defined(MBO_SUPPORT) || defined(WAPP_SUPPORT)
 	UCHAR TmpAddrForIndicate[MAC_ADDR_LEN] = {0};
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
+	UCHAR indicate_mld_addr[MAC_ADDR_LEN] = {0};
+#endif
+
 #endif
 #if defined(RT_CFG80211_SUPPORT) || defined(MBO_SUPPORT)
 	BOOLEAN bIndicateSendEvent = FALSE;
@@ -1665,9 +1732,12 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 		return FALSE;
 
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
-
 	pEntry = entry_get(pAd, wcid);
 	tr_entry = tr_entry_get(pAd, wcid);
+	wdev = pEntry->wdev;
+#ifdef CONFIG_AP_SUPPORT
+	mbss = &pAd->ApCfg.MBSSID[pEntry->func_tb_idx];
+#endif /*CONFIG_AP_SUPPORT*/
 
 	pEntry->ht_ie_flag = FALSE;
 	pEntry->vht_ie_flag = FALSE;
@@ -1677,19 +1747,23 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 		return FALSE;
 #endif /* PRE_CFG_SUPPORT */
 
-	/*disconnect first*/
-	mac_entry_disconn_act(pAd, pEntry);
+	/*disconnect first, MLO level context */
+	if (!IS_MLO_LR_DEL_LINK(fDelete))
+		mac_entry_disconn_act(pAd, pEntry);
+
+	/* Legacy sta or MLO Link level context */
+#ifdef DOT11_HE_AX
+#ifdef WIFI_TWT_SUPPORT
+	if (wdev)
+		twt_resource_release_at_link_down(wdev, pEntry->wcid);
+#endif /* WIFI_TWT_SUPPORT */
+#endif /* DOT11_HE_AX */
 
 	NdisAcquireSpinLock(pAd->MacTabLock);
 
-	if (pEntry &&
-	    !IS_ENTRY_NONE(pEntry) &&
-	    /** #256STA, we would like to recycle the entry idx 0 to use.
-	     *  the line should be removed once the the index 0 has been recycled done.
-	     */
-	    !IS_ENTRY_MCAST(pEntry)) {
+	if (!IS_ENTRY_NONE(pEntry) && !IS_ENTRY_MCAST(pEntry)) {
 #ifdef DABS_QOS
-		delete_qos_param_tbl_by_wlan_idx(pAd, pEntry->wcid, pEntry->wdev);
+		delete_qos_param_tbl_by_wlan_idx(pAd, pEntry->wcid, wdev);
 #endif
 #ifdef QOS_R1
 #ifdef MSCS_PROPRIETARY
@@ -1700,9 +1774,6 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 		RTMPReleaseTimer(&pEntry->DABSRetryTimer, &Cancelled);
 #endif
 #endif
-#ifdef CONFIG_AP_SUPPORT
-		mbss = &pAd->ApCfg.MBSSID[pEntry->func_tb_idx];
-#endif /*CONFIG_AP_SUPPORT*/
 #ifdef BAND_STEERING
 		if ((pAd->ApCfg.BandSteering) && IS_ENTRY_CLIENT(pEntry) && IS_VALID_MAC(pEntry->Addr))
 			BndStrg_UpdateEntry(pAd, pEntry, NULL, FALSE);
@@ -1713,19 +1784,18 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 #if defined(CONFIG_MAP_SUPPORT) && defined(A4_CONN)
 		if (IS_MAP_ENABLE(pAd)) {
 #if (defined(MTK_MLO_MAP_SUPPORT) && defined(DOT11_EHT_BE))
-			if (pEntry->mlo.mlo_en)
+			if (IS_ENTRY_MLO(pEntry))
 				map_a4_mlo_peer_disable(pAd, NULL, pEntry, TRUE);
 			else
 #endif
 				map_a4_peer_disable(pAd, pEntry, TRUE);
 		}
 #endif
-		/*get wdev*/
-		wdev = pEntry->wdev;
+
 
 #ifdef MTFWD
-		if (pEntry->wdev)
-			if_dev = pEntry->wdev->if_dev;
+		if (wdev)
+			if_dev = wdev->if_dev;
 #ifdef MAC_REPEATER_SUPPORT
 		else if ((pEntry->wdev == NULL) && IS_ENTRY_REPEATER(pEntry))
 			if_dev = repeater_get_apcli_ifdev(pAd, pEntry);
@@ -1743,21 +1813,36 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 #ifdef PRE_CFG_SUPPORT
 		pEntry->sta_force_keep = FALSE;
 #endif /* PRE_CFG_SUPPORT */
+#ifdef CONFIG_VLAN_GTK_SUPPORT
+		pEntry->vlan_id = 0;
+#endif
+#ifdef A4_CONN
+		pEntry->roaming_entry = FALSE;
+#endif
 
 		if (MAC_ADDR_EQUAL(pEntry->Addr, pAddr)) {
+			bDeleteEntry = TRUE;
+			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_NOTICE,
+				"Del Sta:"MACSTR", Wcid %d\n", MAC2STR(pAddr), wcid);
 
+			/* MLO level context */
+			if (!IS_MLO_LR_DEL_LINK(fDelete)) {
 #if defined(CONFIG_AP_SUPPORT) && (defined(CONFIG_DOT11V_WNM) || defined(CONFIG_PROXY_ARP))
-
-			if (pAd->ApCfg.MBSSID[pEntry->func_tb_idx].WNMCtrl.ProxyARPEnable) {
-				RemoveIPv4ProxyARPEntry(pAd, mbss, pEntry->Addr, 0);
-				RemoveIPv6ProxyARPEntry(pAd, mbss, pEntry->Addr);
+				if (pAd->ApCfg.MBSSID[pEntry->func_tb_idx].WNMCtrl.ProxyARPEnable) {
+					RemoveIPv4ProxyARPEntry(pAd, mbss, pEntry->Addr, 0);
+					RemoveIPv6ProxyARPEntry(pAd, mbss, pEntry->Addr);
+				}
+#endif
 			}
 
+		/* Legacy sta or MLO Link level context */
+
+#if defined(CONFIG_AP_SUPPORT) && (defined(CONFIG_DOT11V_WNM) || defined(CONFIG_PROXY_ARP))
 #if defined(CONFIG_HOTSPOT_R2) || defined(CONFIG_DOT11V_WNM)
 			pEntry->IsKeep = 0;
 #endif /* CONFIG_HOTSPOT_R2 */
 #endif
-			bDeleteEntry = TRUE;
+
 #ifdef CUSTOMISED_MGMT_TRANS_SUPPORT
 			CFG80211_APStaDelSendVendorEvent(pAd, (VOID *)pEntry, NULL, 0);
 #endif
@@ -1786,16 +1871,7 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 #ifdef IGMP_SNOOP_SUPPORT
 				IgmpGroupDelMembers(pAd, (PUCHAR)pEntry->Addr, wdev, pEntry->wcid);
 #endif /* IGMP_SNOOP_SUPPORT */
-				if (pAd->ApCfg.MBSSID[pEntry->func_tb_idx].StaCount > 0)
-					pAd->ApCfg.MBSSID[pEntry->func_tb_idx].StaCount--;
-				if (pAd->ApCfg.EntryClientCount > 0)
-					pAd->ApCfg.EntryClientCount--;
-				if (pAd->ApCfg.perBandStaCount > 0)
-					pAd->ApCfg.perBandStaCount--;
-#ifdef CCN67_BS_SUPPORT
-				if (pAd->MacTab->ClientCount > 0)
-					pAd->MacTab->ClientCount--;
-#endif
+
 #ifdef MAC_REPEATER_SUPPORT
 				if (pEntry->ProxySta) {
 					RepeaterDisconnectRootAP(pAd,
@@ -1804,9 +1880,36 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 					pEntry->ProxySta = NULL;
 				}
 #endif /* MAC_REPEATER_SUPPORT */
-			}
 
+#ifdef WSC_AP_SUPPORT
+				{
+					PWSC_CTRL	pWscControl = &mbss->wdev.WscControl;
+
+					if (MAC_ADDR_EQUAL(pEntry->Addr, pWscControl->EntryAddr)) {
+					/*
+					Some WPS Client will send dis-assoc close to WSC_DONE.
+					If AP misses WSC_DONE, WPS Client still sends dis-assoc to AP.
+					Do not cancel timer if WscState is WSC_STATE_WAIT_DONE.
+					*/
+						if ((pWscControl->EapolTimerRunning == TRUE) &&
+							(pWscControl->WscState != WSC_STATE_WAIT_DONE)) {
+							RTMPCancelTimer(&pWscControl->EapolTimer, &Cancelled);
+							pWscControl->EapolTimerRunning = FALSE;
+							pWscControl->EapMsgRunning = FALSE;
+							NdisZeroMemory(&(pWscControl->EntryAddr[0]), MAC_ADDR_LEN);
+						}
+					}
+					pEntry->Receive_EapolStart_EapRspId = 0;
+					pEntry->bWscCapable = FALSE;
+#ifdef WH_EVENT_NOTIFIER
+					pEntry->tx_state.CurrentState = WHC_STA_STATE_IDLE;
+					pEntry->rx_state.CurrentState = WHC_STA_STATE_IDLE;
+#endif /* WH_EVENT_NOTIFIER */
+				}
+#endif /* WSC_AP_SUPPORT */
+			}
 #endif /* CONFIG_AP_SUPPORT */
+
 			MacTableDelEntryFromHash(pAd, pEntry);
 #ifdef CONFIG_AP_SUPPORT
 			APCleanupPsQueue(pAd, &tr_entry->ps_queue); /* return all NDIS packet in PSQ*/
@@ -1814,24 +1917,23 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 			/* clean delay queue */
 			APCleanupQueue(pAd, &tr_entry->delay_queue, &tr_entry->delay_queue_lock);
 			TRTableResetEntry(pAd, wcid);
-#ifdef UAPSD_SUPPORT
-#ifdef CONFIG_AP_SUPPORT
-			UAPSD_MR_ENTRY_RESET(pAd, pEntry);
-#endif /* CONFIG_AP_SUPPORT */
-
+			if (pEntry->ie_list && !pEntry->res_enable) {
+				os_free_mem(pEntry->ie_list);
+				pEntry->ie_list = NULL;
+			}
 #ifdef MAC_REPEATER_SUPPORT
 			pEntry->pReptCli = NULL;
 #endif
-#endif /* UAPSD_SUPPORT */
+			/* SecConfig reset */
 			{
 				struct _SECURITY_CONFIG *pSecConfig = &pEntry->SecConfig;
+				RTMPCancelTimer(&pSecConfig->Handshake.MsgRetryTimer, &Cancelled);
+				RTMPReleaseTimer(&pSecConfig->Handshake.MsgRetryTimer, &Cancelled);
 #ifndef RT_CFG80211_SUPPORT
 				RTMPCancelTimer(&pSecConfig->StartFor4WayTimer, &Cancelled);
 				RTMPCancelTimer(&pSecConfig->StartFor2WayTimer, &Cancelled);
-				RTMPCancelTimer(&pSecConfig->Handshake.MsgRetryTimer, &Cancelled);
 				RTMPReleaseTimer(&pSecConfig->StartFor4WayTimer, &Cancelled);
 				RTMPReleaseTimer(&pSecConfig->StartFor2WayTimer, &Cancelled);
-				RTMPReleaseTimer(&pSecConfig->Handshake.MsgRetryTimer, &Cancelled);
 #endif /*RT_CFG80211_SUPPORT*/
 #ifdef DOT11W_PMF_SUPPORT
 				RTMPCancelTimer(&pSecConfig->PmfCfg.SAQueryTimer, &Cancelled);
@@ -1842,46 +1944,23 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 #ifdef SW_CONNECT_SUPPORT
 #ifdef CONFIG_LINUX_CRYPTO
 				if (pSecConfig->tfm) {
-					mt_aead_key_free(pSecConfig->tfm);
+					mt_os_crypto_aead_key_free(pSecConfig->tfm);
 					pSecConfig->tfm = NULL;
 				}
 #endif /* CONFIG_LINUX_CRYPTO */
 #endif /* SW_CONNECT_SUPPORT */
 			}
-#ifdef CONFIG_AP_SUPPORT
-#ifdef WSC_AP_SUPPORT
 
-			if (IS_ENTRY_CLIENT(pEntry)) {
-				PWSC_CTRL	pWscControl = &mbss->wdev.WscControl;
-
-				if (MAC_ADDR_EQUAL(pEntry->Addr, pWscControl->EntryAddr)) {
-					/*
-					Some WPS Client will send dis-assoc close to WSC_DONE.
-					If AP misses WSC_DONE, WPS Client still sends dis-assoc to AP.
-					Do not cancel timer if WscState is WSC_STATE_WAIT_DONE.
-					*/
-					if ((pWscControl->EapolTimerRunning == TRUE) &&
-						(pWscControl->WscState != WSC_STATE_WAIT_DONE)) {
-						RTMPCancelTimer(&pWscControl->EapolTimer, &Cancelled);
-						pWscControl->EapolTimerRunning = FALSE;
-						pWscControl->EapMsgRunning = FALSE;
-						NdisZeroMemory(&(pWscControl->EntryAddr[0]), MAC_ADDR_LEN);
-					}
-				}
-
-				pEntry->Receive_EapolStart_EapRspId = 0;
-				pEntry->bWscCapable = FALSE;
-#ifdef WH_EVENT_NOTIFIER
-		pEntry->tx_state.CurrentState = WHC_STA_STATE_IDLE;
-		pEntry->rx_state.CurrentState = WHC_STA_STATE_IDLE;
-#endif /* WH_EVENT_NOTIFIER */
-			}
-
-#endif /* WSC_AP_SUPPORT */
-#endif /* CONFIG_AP_SUPPORT */
 #ifdef CONFIG_AP_SUPPORT
 #if defined(RT_CFG80211_SUPPORT) || defined(MBO_SUPPORT) || defined(WAPP_SUPPORT)
 			COPY_MAC_ADDR(TmpAddrForIndicate, pEntry->Addr);
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
+			if (IS_ENTRY_MLO(pEntry)) {
+				COPY_MAC_ADDR(indicate_mld_addr, pEntry->mlo.mld_addr);
+				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_INFO,
+					"save mld_mac: ("MACSTR")\n", indicate_mld_addr);
+			}
+#endif
 #endif
 #if defined(RT_CFG80211_SUPPORT) || defined(MBO_SUPPORT)
 			bIndicateSendEvent = TRUE;
@@ -1891,15 +1970,17 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 			/* NdisZeroMemory(pEntry, sizeof(MAC_TABLE_ENTRY)); */
 			NdisZeroMemory(pEntry->Addr, MAC_ADDR_LEN);
 
+			if (pAd->ApCfg.MBSSID[pEntry->func_tb_idx].StaCount > 0)
+				pAd->ApCfg.MBSSID[pEntry->func_tb_idx].StaCount--;
+			if (pAd->ApCfg.EntryClientCount > 0)
+				pAd->ApCfg.EntryClientCount--;
+			if (pAd->ApCfg.perBandStaCount > 0)
+				pAd->ApCfg.perBandStaCount--;
+
 			pAd->MacTab->Size--;
 			MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_INFO, "MacTableDeleteEntry1 - Total= %d\n", pAd->MacTab->Size);
 		} else {
 			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_WARN, "\n Impossible Wcid = %d !!!!!\n", wcid);
-#ifdef CONFIG_AP_SUPPORT
-#if defined(RT_CFG80211_SUPPORT) || defined(MBO_SUPPORT)
-			bIndicateSendEvent = FALSE;
-#endif /* defined(RT_CFG80211_SUPPORT) || defined(MBO_SUPPORT) */
-#endif /* CONFIG_AP_SUPPORT */
 		}
 
 #ifdef CONFIG_AP_SUPPORT
@@ -1907,64 +1988,79 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 #endif /* CONFIG_AP_SUPPORT */
 	}
 
-	/*update tx burst, must after unlock pAd->MacTabLock*/
-	/* rtmp_tx_burst_set(pAd); */
-
 	if (bDeleteEntry) {
-		/* Assign again to fix coverity issue (CID: 686248). */
-		wdev = pEntry->wdev;
-
-		if (pAd->FragFrame.wcid == wcid) {
-			MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR,
-				"\n Clear Wcid = %d FragBuffer !!!!!\n", wcid);
-			RESET_FRAGFRAME(pAd->FragFrame);
-		}
-
-		aid_clear(&pAd->aid_info, pEntry->Aid);
+		/* MLO level context */
+		if (!IS_MLO_LR_DEL_LINK(fDelete)) {
+			/* Fragment process */
+			if (pAd->FragFrame.wcid == wcid) {
+				MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR,
+					"\n Clear Wcid = %d FragBuffer !!!!!\n", wcid);
+				RESET_FRAGFRAME(pAd->FragFrame);
+			}
+			aid_clear(&pAd->aid_info, pEntry->Aid);
 #ifdef CONFIG_AP_SUPPORT
-		/*
-		* move CFG80211_ApStaDelSendEvent here after the entry & hash are deleted ,
-		* to prevent removing the same hash twice
-		*/
+			/*
+			* move CFG80211_ApStaDelSendEvent here after the entry & hash are deleted ,
+			* to prevent removing the same hash twice
+			*/
 #ifdef RT_CFG80211_SUPPORT
-
-
-		if (bIndicateSendEvent && pEntry && !IS_ENTRY_NONE(pEntry) && IS_ENTRY_CLIENT(pEntry)) {
-			if (wdev && RTMP_CFG80211_HOSTAPD_ON(pAd)
+			if (bIndicateSendEvent && !IS_ENTRY_NONE(pEntry) && IS_ENTRY_CLIENT(pEntry)) {
+				if (wdev && RTMP_CFG80211_HOSTAPD_ON(pAd)
 #ifdef DOT11_EHT_BE
-				&& !wdev->do_not_send_sta_del_event_flag
+					&& !wdev->do_not_send_sta_del_event_flag
 #endif
-				)
-				CFG80211_ApStaDelSendEvent(pAd, TmpAddrForIndicate, wdev->if_dev);
-		}
-
+					)
+#if defined(HOSTAPD_STA_MLD_MAC) && defined(CFG_CFG80211_VERSION) && (KERNEL_VERSION(6, 1, 0) <= CFG_CFG80211_VERSION)
+					{
+						MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_INFO,
+						"[%s][%d]: send mld_mac("MACSTR") (caller: (%pS)).\n",
+						__func__, __LINE__, MAC2STR(indicate_mld_addr), OS_TRACE);
+#ifdef ZERO_HANDOFF_ROAMING
+					if (!pEntry->is_vbss_entry)
+#endif
+						CFG80211_ApStaDelSendEvent(pAd, indicate_mld_addr, wdev->if_dev);
+					}
+#endif
+#ifdef ZERO_HANDOFF_ROAMING
+				if (!pEntry->is_vbss_entry)
+#endif
+					CFG80211_ApStaDelSendEvent(pAd, TmpAddrForIndicate, wdev->if_dev);
+			}
 #endif /* RT_CFG80211_SUPPORT */
 
 #ifdef MBO_SUPPORT
-		/* mbo - indicate daemon to remve this sta */
-		if (wdev && IS_MBO_ENABLE(wdev)) {
-			MBO_EVENT_STA_DISASSOC evt_sta_disassoc;
-			pEntry->is_mbo_bndstr_sta = 0;
-			COPY_MAC_ADDR(evt_sta_disassoc.mac_addr, TmpAddrForIndicate);
-			MboIndicateStaDisassocToDaemon(pAd, &evt_sta_disassoc, MBO_MSG_REMOVE_STA);
-		}
+			/* Mbo - indicate daemon to remve this sta */
+			if (wdev && IS_MBO_ENABLE(wdev)) {
+				MBO_EVENT_STA_DISASSOC evt_sta_disassoc;
+
+				pEntry->is_mbo_bndstr_sta = 0;
+				COPY_MAC_ADDR(evt_sta_disassoc.mac_addr, TmpAddrForIndicate);
+				MboIndicateStaDisassocToDaemon(pAd, &evt_sta_disassoc, MBO_MSG_REMOVE_STA);
+			}
 #endif /* MBO_SUPPORT */
+
 #ifdef WAPP_SUPPORT
 #ifdef CONFIG_MAP_SUPPORT
-		if (pAd->disconnect_all_sta != 0) {
-/*optimizing events to daemon when all the stations are disconnected from the driver*/
-			if (IS_ENTRY_CLIENT(pEntry) && wdev && wdev->if_dev && pAd->disconnect_all_sta == 1) {
-				wapp_send_cli_all_leave_event(pAd, RtmpOsGetNetIfIndex(wdev->if_dev), TmpAddrForIndicate, pEntry);
-				pAd->disconnect_all_sta = 2;
-			}
-		} else {
+			if (pAd->disconnect_all_sta != 0) {
+				/*optimizing events to daemon when all the stations are disconnected from the driver*/
+				if (IS_ENTRY_CLIENT(pEntry) && wdev && wdev->if_dev && pAd->disconnect_all_sta == 1) {
+					wapp_send_cli_all_leave_event(pAd, RtmpOsGetNetIfIndex(wdev->if_dev), TmpAddrForIndicate, pEntry);
+					pAd->disconnect_all_sta = 2;
+				}
+			} else {
 #endif
-			if (IS_ENTRY_CLIENT(pEntry) && wdev && wdev->if_dev)
-				wapp_send_cli_leave_event(pAd, RtmpOsGetNetIfIndex(wdev->if_dev), TmpAddrForIndicate, pEntry);
+				if (IS_ENTRY_CLIENT(pEntry) && wdev && wdev->if_dev)
+					wapp_send_cli_leave_event(pAd, RtmpOsGetNetIfIndex(wdev->if_dev), TmpAddrForIndicate, pEntry);
 #ifdef CONFIG_MAP_SUPPORT
-		}
+			}
 #endif
 #endif /* WAPP_SUPPORT */
+		}
+
+	/* Legacy sta or MLO Link level context */
+#ifdef R1KH_HARD_RETRY
+			RTMP_OS_EXIT_COMPLETION(&pEntry->ack_r1kh);
+#endif /* R1KH_HARD_RETRY */
 
 		if (IS_ENTRY_CLIENT(pEntry)
 			&& wdev
@@ -1972,37 +2068,29 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 			&& wdev->wdev_type != WDEV_TYPE_ATE_STA)
 			nonerp_sta_num(pEntry, PEER_LEAVE);
 #endif /* CONFIG_AP_SUPPORT */
-		if (wdev) {
-			/* ASSERT(wdev->client_num); */
-			if (wdev->client_num)
-				wdev->client_num--;
-		}
 
-#ifdef R1KH_HARD_RETRY
-		RTMP_OS_EXIT_COMPLETION(&pEntry->ack_r1kh);
-#endif /* R1KH_HARD_RETRY */
-		/* invalidate the entry */
+		if (wdev && wdev->client_num)
+			wdev->client_num--;
+
+		/* Invalidate the entry */
+		aid_clear(&pAd->aid_info, pEntry->Aid);
 #ifdef DOT11_EHT_BE
 		NdisZeroMemory(pEntry->mlo.mld_addr, MAC_ADDR_LEN);
 #endif /* DOT11_EHT_BE */
 		SET_ENTRY_NONE(pEntry);
 		pEntry->EntryDelState = ENTRY_STATE_NONE;
+
+		/* Actions after entry invalidated here */
 #ifdef GREENAP_SUPPORT
 		/* Doing the greeap check after removing the entry */
 		greenap_check_peer_connection_at_link_up_down(pAd, wdev);
 #endif /* GREENAP_SUPPORT */
 	}
-#ifdef CONFIG_VLAN_GTK_SUPPORT
-	pEntry->vlan_id = 0;
-#endif
 	NdisReleaseSpinLock(pAd->MacTabLock);
 
 	/* release ucast wcid, avoid doing in spinlock section */
-	if (bDeleteEntry)
-		HcReleaseUcastWcid(pAd, pEntry->wdev, wcid);
-
-	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_NOTICE,
-		"Del Sta:"MACSTR", Wcid %d del=%d\n", MAC2STR(pAddr), wcid, bDeleteEntry);
+	if (bDeleteEntry && wdev)
+		HcReleaseUcastWcid(pAd, wdev, wcid);
 
 	/*Reset operating mode when no Sta.*/
 #ifdef DOT11_N_SUPPORT
@@ -2020,13 +2108,11 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 			continue;
 
 		addht = wlan_operate_get_addht(wdev);
-		addht->AddHtInfo2.OperaionMode = 0;
+		if (addht)
+			addht->AddHtInfo2.OperaionMode = 0;
 	}
 #endif /* DOT11_N_SUPPORT */
 
-#ifdef A4_CONN
-	pEntry->roaming_entry = FALSE;
-#endif
 	return TRUE;
 }
 
@@ -2074,7 +2160,7 @@ VOID MacTableResetWdev(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 						return;
 					}
 
-					Reason = REASON_NO_LONGER_VALID;
+					Reason = REASON_DEAUTH_STA_LEAVING;
 					MTWF_DBG(NULL, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_WARN,
 						"Send DeAuth (Reason=%d) to "MACSTR"\n", Reason, MAC2STR(pMacEntry->Addr));
 					MgtMacHeaderInit(pAd, &DeAuthHdr, SUBTYPE_DEAUTH, 0, pMacEntry->Addr,
@@ -2160,11 +2246,11 @@ VOID MacTableReset(RTMP_ADAPTER *pAd)
 						return;
 					}
 
-					Reason = REASON_NO_LONGER_VALID;
+					Reason = REASON_DEAUTH_STA_LEAVING;
 #ifdef WIFI_DIAG
 					if (pMacEntry && IS_ENTRY_CLIENT(pMacEntry))
 						diag_conn_error(pAd, pMacEntry->func_tb_idx, pMacEntry->Addr,
-							DIAG_CONN_DEAUTH, Reason);
+							MT_DIAG_CONN_DEAUTH, Reason);
 #endif
 #ifdef CONN_FAIL_EVENT
 					if (IS_ENTRY_CLIENT(pMacEntry))
@@ -2512,6 +2598,15 @@ UINT16 _entrytb_aid_aquire(struct _aid_info *aid_info)
 uint16_t entrytb_aid_aquire(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, uint32_t ent_type, uint16_t mld_sta_idx)
 {
 	uint16_t aid = 0;
+	struct _aid_info *aid_info = &pAd->aid_info;
+
+#ifdef ZERO_HANDOFF_ROAMING
+	if (wdev->is_vbss) {
+		if (wdev->zf_aid_info.aid_bitmap == NULL)
+			return INVALID_AID;
+		aid_info = &wdev->zf_aid_info;
+	}
+#endif
 
 	if (ent_type == ENTRY_CLIENT) {
 #ifdef DOT11_EHT_BE
@@ -2519,9 +2614,9 @@ uint16_t entrytb_aid_aquire(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ui
 			aid = bss_mngr_query_mld_sta_aid(wdev, mld_sta_idx);
 		else
 #endif /* DOT11_EHT_BE */
-			aid = _entrytb_aid_aquire(&pAd->aid_info);
+			aid = _entrytb_aid_aquire(aid_info);
 	} else
-		aid = _entrytb_aid_aquire(&pAd->aid_info);
+		aid = _entrytb_aid_aquire(aid_info);
 
 	MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_INFO,
 		"ent_type=%d,mld_sta_idx=%d,aid=%d\n",
@@ -2545,6 +2640,10 @@ INT show_aid_info(struct _RTMP_ADAPTER *ad, RTMP_STRING *arg)
 	}
 
 	aid_dump(aid_info);
+
+#ifdef ZERO_HANDOFF_ROAMING
+	show_zf_aid_info(ad);
+#endif
 
 	return TRUE;
 }
@@ -3597,16 +3696,16 @@ static int _entrytb_mlo_sync(struct _MAC_TABLE_ENTRY *entry, uint8_t main_cat, u
 	struct mld_entry_t mld_entry_info;
 
 	if (entry->mlo.mlo_en) {
-		mt_rcu_read_lock();
+		mt_os_lockless_enter(os_lockless_ctx_get());
 		mld_entry = get_mld_entry_by_mac(entry->mlo.mld_addr);
 		if (!mld_entry) {
-			mt_rcu_read_unlock();
+			mt_os_lockless_exit(os_lockless_ctx_get());
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
 				"mld_entry is NULL\n");
 			return FALSE;
 		}
 		os_move_mem(&mld_entry_info, mld_entry, sizeof(struct mld_entry_t));
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 
 		switch (main_cat) {
 		case ENTRY_SYNC_MAIN_SETUPLINK_CONN_MLD_LEVEL:
@@ -3706,14 +3805,14 @@ int mld_entry_ext_get(struct _MAC_TABLE_ENTRY *entry, struct mld_entry_ext_t **m
 	if (!entry)
 		return NDIS_STATUS_FAILURE;
 
-	mt_rcu_read_lock();
-	mld_entry = rcu_dereference(entry->mld_entry);
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), entry->mld_entry);
 	if (!mld_entry) {
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return NDIS_STATUS_FAILURE;
 	}
 	*mld_entry_ext = mld_entry_ext_get_by_idx(entry->pAd, mld_entry->mld_sta_idx);
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	return  (*mld_entry_ext == NULL) ?
 		NDIS_STATUS_FAILURE : NDIS_STATUS_SUCCESS;
@@ -3740,9 +3839,11 @@ void mld_entry_exit(void)
 	spin_lock_bh(&mld_entry_ctrl->mld_entry_lock);
 	for (i = 0; i < HASH_TABLE_SIZE; i++) {
 		head = &mld_entry_ctrl->mld_hash[i];
-		hlist_for_each_entry_rcu(mld_entry, head, hlist) {
-			hlist_del_rcu(&mld_entry->hlist);
-			mt_call_rcu(&mld_entry->rcu, free_mld_entry);
+		mt_os_lockless_hlist_for_each_entry(mld_entry, head, hlist) {
+			mt_os_lockless_hlist_del(&mld_entry->hlist);
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+				"prepare to free mld_entry=%p\n", mld_entry);
+			mt_os_lockless_call(os_lockless_ctx_get(), free_mld_entry, &mld_entry->lockless_data);
 		}
 	}
 	spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
@@ -3758,7 +3859,7 @@ struct mld_entry_t *get_mld_entry_by_mac(u8 *addr)
 
 	head = &mld_entry_ctrl->mld_hash[hash_idx];
 
-	hlist_for_each_entry_rcu(mld_entry, head, hlist) {
+	mt_os_lockless_hlist_for_each_entry(mld_entry, head, hlist) {
 		if (MAC_ADDR_EQUAL(mld_entry->addr, addr))
 			break;
 	}
@@ -3777,7 +3878,11 @@ struct mld_entry_t *create_mld_entry(void)
 	return mld_entry;
 }
 
-void update_mld_entry(struct mld_entry_t *old_mld_entry, struct mld_entry_t *new_mld_entry, struct _MAC_TABLE_ENTRY *pEntry, struct mld_sta_add *add_sta)
+void update_mld_entry(
+	struct mld_entry_t *old_mld_entry,
+	struct mld_entry_t *new_mld_entry,
+	struct _MAC_TABLE_ENTRY *pEntry,
+	struct mld_sta_add *add_sta)
 {
 	u8 link_id;
 	struct mld_link_add *add_link, *tmp_add_link;
@@ -3798,9 +3903,9 @@ void update_mld_entry(struct mld_entry_t *old_mld_entry, struct mld_entry_t *new
 	if (add_link->is_setup_link) {
 		u16 mld_sta_idx = add_sta->mld_sta_idx;
 
-		if (ad && BMGR_VALID_MLD_STA(mld_sta_idx)) {
+		/* initialize mld_entry_ext */
+		if (ad && BMGR_VALID_MLD_STA(mld_sta_idx))
 			mld_entry_ext_init(ad, mld_sta_idx);
-		}
 
 		COPY_MAC_ADDR(new_mld_entry->addr, add_sta->mld_addr);
 		new_mld_entry->mld_sta_idx = add_sta->mld_sta_idx;
@@ -3830,6 +3935,15 @@ void update_mld_entry(struct mld_entry_t *old_mld_entry, struct mld_entry_t *new
 			new_mld_entry->link_num++;
 		}
 	}
+
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+		"old=%p, new=%p, [0,1,2]=(%p,%p,%p), num=%d, caller=%pS\n",
+		old_mld_entry, new_mld_entry,
+		new_mld_entry->link_entry[0],
+		new_mld_entry->link_entry[1],
+		new_mld_entry->link_entry[2],
+		new_mld_entry->link_num,
+		OS_TRACE);
 }
 
 void update_link_mld_entry(struct mld_entry_t *mld_entry)
@@ -3841,9 +3955,13 @@ void update_link_mld_entry(struct mld_entry_t *mld_entry)
 		return;
 
 	for (i = 0; i < MLD_LINK_MAX; i++) {
-		pEntry = (struct _MAC_TABLE_ENTRY *)mld_entry->link_entry[i];
-		if (pEntry)
-			rcu_assign_pointer(pEntry->mld_entry, mld_entry);
+		pEntry = mld_entry->link_entry[i];
+		if (pEntry) {
+			mt_os_lockless_update_pointer(os_lockless_ctx_get(), pEntry->mld_entry, mld_entry);
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+				"id=%d, pEntry=%p, wcid=%d, pEntry->mld_entry=%p, caller=%pS\n",
+				i, pEntry, pEntry->wcid, mld_entry, OS_TRACE);
+		}
 	}
 }
 
@@ -3851,7 +3969,10 @@ void remove_link_mld_entry(struct _MAC_TABLE_ENTRY *pEntry)
 {
 	if (!pEntry)
 		return;
-	rcu_assign_pointer(pEntry->mld_entry, NULL);
+	mt_os_lockless_update_pointer(os_lockless_ctx_get(), pEntry->mld_entry, NULL);
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+		"pEntry=%p, wcid=%d, pEntry->mld_entry=NULL, caller=%pS\n",
+		pEntry, pEntry->wcid, OS_TRACE);
 }
 
 
@@ -3904,16 +4025,95 @@ void update_mld_entry_apcli(
 
 	if (pEntry->wdev == set_up_link->wdev)
 		new_mld_entry->setup_link_id = pEntry->mlo.link_info.link_id;
+
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+		"old=%p, new=%p, [0,1,2]=(%p,%p,%p), num=%d, caller=%pS\n",
+		old_mld_entry, new_mld_entry,
+		new_mld_entry->link_entry[0],
+		new_mld_entry->link_entry[1],
+		new_mld_entry->link_entry[2],
+		new_mld_entry->link_num,
+		OS_TRACE);
 }
 
-void free_mld_entry(struct rcu_head *head)
+void free_mld_entry(void *_data)
 {
-	struct mld_entry_t *mld_entry = container_of(head, struct mld_entry_t, rcu);
+	struct mt_os_lockless_data *data;
+	struct mld_entry_t *mld_entry;
+
+	data = mt_os_lockless_data_get(_data);
+	mld_entry = container_of(data, struct mld_entry_t, lockless_data);
+
+	MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+		"mld_entry=%p\n",
+		mld_entry);
 
 	kfree(mld_entry);
 }
 
-void mld_update_roaming_entry(IN RTMP_ADAPTER * pAd,
+static int _mld_entry_dump(struct mld_entry_t *mld_entry)
+{
+	struct _MAC_TABLE_ENTRY *entry = NULL;
+	struct _MAC_TABLE_ENTRY *any_entry = NULL;
+	struct peer_mld peer_mld_hw_info = {0};
+	u8 i = 0;
+	u16 pri = WCID_INVALID;
+	u16 sec = WCID_INVALID;
+
+	if (!mld_entry)
+		return -EINVAL;
+
+	MTWF_PRINT("- sta_mld=%pM, idx=%d, num=%d\n",
+		mld_entry->addr, mld_entry->mld_sta_idx, mld_entry->link_num);
+	for (i = 0; i < MLD_LINK_MAX; i++) {
+		entry = (struct _MAC_TABLE_ENTRY *)mld_entry->link_entry[i];
+		if (!entry)
+			continue;
+		any_entry = entry;
+		MTWF_PRINT("\t    L[%d]=%pM, str=0x%x, entry=%p, wcid=%d\n",
+			i, entry->Addr, mld_entry->str_map[i], entry, entry->wcid);
+	}
+
+	if (any_entry) {
+		if (!hc_get_peer_mld(any_entry->wdev->sys_handle,
+			any_entry->wcid, &peer_mld_hw_info)) {
+			pri = peer_mld_hw_info.mld_primary_idx;
+			sec = peer_mld_hw_info.mld_secondary_idx;
+		}
+	}
+
+	MTWF_PRINT("\t    setup(id=%d, wcid=%d), pri=%d, sec=%d\n",
+		mld_entry->setup_link_id, mld_entry->setup_link_wcid,
+		pri, sec);
+
+	MTWF_PRINT("\t    eml_cap=0x%x, emlmr=0x%x, emlsr=0x%x, nsep=0x%x\n",
+		mld_entry->eml_cap, mld_entry->emlmr, mld_entry->emlsr, mld_entry->nsep);
+
+	return 0;
+}
+
+int mld_entry_dump(void)
+{
+	struct mld_entry_ctrl_t *mld_entry_ctrl = mld_entry_ctrl_get();
+	struct mld_entry_t *mld_entry = NULL;
+	struct hlist_head *head = NULL;
+	u16 i = 0;
+
+	mt_os_lockless_enter(os_lockless_ctx_get());
+
+	for (i = 0; i < HASH_TABLE_SIZE; i++) {
+		head = &mld_entry_ctrl->mld_hash[i];
+		mt_os_lockless_hlist_for_each_entry(mld_entry, head, hlist) {
+			_mld_entry_dump(mld_entry);
+		}
+	}
+
+	mt_os_lockless_exit(os_lockless_ctx_get());
+
+	return 0;
+}
+
+void mld_update_roaming_entry(struct _RTMP_ADAPTER *pAd,
 	struct _MAC_TABLE_ENTRY *moved_entry,
 	struct _MAC_TABLE_ENTRY *a4_entry)
 {
@@ -3926,7 +4126,7 @@ void mld_update_roaming_entry(IN RTMP_ADAPTER * pAd,
 	if (!moved_entry->mlo.mlo_en)
 		return;
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(moved_entry->mlo.mld_addr);
 	if (mld_entry) {
 		for (i = 0; i < MLD_LINK_MAX; i++) {
@@ -3940,7 +4140,143 @@ void mld_update_roaming_entry(IN RTMP_ADAPTER * pAd,
 #endif
 		}
 	}
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
+}
+
+/* apcli: allocate mld_entry and add link to mld_entry */
+int apcli_mld_entry_alloc(
+	struct peer_mld_entry *peer,
+	struct wifi_dev *wdev,
+	uint8_t index,
+	uint8_t link_num,
+	uint8_t *flag_once,
+	uint16_t setup_wcid)
+{
+	struct mld_entry_t *mld_entry = NULL, *new_mld_entry = NULL;
+	struct mld_entry_ctrl_t *mld_entry_ctrl = mld_entry_ctrl_get();
+	struct hlist_head *head = NULL;
+	u8 hash_idx = MAC_ADDR_HASH_INDEX(peer->mld_addr);
+
+	spin_lock_bh(&mld_entry_ctrl->mld_entry_lock);
+	mld_entry = get_mld_entry_by_mac(peer->mld_addr);
+	if (mld_entry) {
+		new_mld_entry = create_mld_entry();
+		if (new_mld_entry) {
+			update_mld_entry_apcli(mld_entry, new_mld_entry, wdev, index, link_num, flag_once, setup_wcid);
+			mt_os_lockless_hlist_replace(&mld_entry->hlist, &new_mld_entry->hlist);
+			update_link_mld_entry(new_mld_entry);
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+				"prepare to free mld_entry=%p\n", mld_entry);
+			mt_os_lockless_call(os_lockless_ctx_get(), free_mld_entry, &mld_entry->lockless_data);
+		} else
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
+				" create mld_entry Fail!\n");
+	} else {
+		mld_entry = create_mld_entry();
+		if (mld_entry) {
+			update_mld_entry_apcli(NULL, mld_entry, wdev, index, link_num, flag_once, setup_wcid);
+			head = &mld_entry_ctrl->mld_hash[hash_idx];
+			mt_os_lockless_hlist_add_head(&mld_entry->hlist, head);
+			update_link_mld_entry(mld_entry);
+		} else
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
+				" create mld_entry Fail!\n");
+	}
+	spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
+
+	return NDIS_STATUS_SUCCESS;
+}
+
+/* allocate mld_entry and add link to mld_entry */
+int mld_entry_alloc(struct _MAC_TABLE_ENTRY *pEntry, struct mld_sta_add *add_sta)
+{
+	struct mld_entry_t *mld_entry = NULL, *new_mld_entry = NULL;
+	struct mld_entry_ctrl_t *mld_entry_ctrl = mld_entry_ctrl_get();
+	struct hlist_head *head = NULL;
+	u8 hash_idx = MAC_ADDR_HASH_INDEX(add_sta->mld_addr);
+
+	spin_lock_bh(&mld_entry_ctrl->mld_entry_lock);
+	mld_entry = get_mld_entry_by_mac(add_sta->mld_addr);
+	if (mld_entry) {
+		new_mld_entry = create_mld_entry();
+		if (new_mld_entry) {
+			update_mld_entry(mld_entry, new_mld_entry, pEntry, add_sta);
+			mt_os_lockless_hlist_replace(&mld_entry->hlist, &new_mld_entry->hlist);
+			update_link_mld_entry(new_mld_entry);
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+				"prepare to free mld_entry=%p\n", mld_entry);
+			mt_os_lockless_call(os_lockless_ctx_get(), free_mld_entry, &mld_entry->lockless_data);
+		} else {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
+				" create mld_entry Fail!\n");
+			spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
+			return NDIS_STATUS_FAILURE;
+		}
+	} else {
+		mld_entry = create_mld_entry();
+		if (mld_entry) {
+			update_mld_entry(NULL, mld_entry, pEntry, add_sta);
+			head = &mld_entry_ctrl->mld_hash[hash_idx];
+			mt_os_lockless_hlist_add_head(&mld_entry->hlist, head);
+			update_link_mld_entry(mld_entry);
+		} else {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
+				" create mld_entry Fail!\n");
+			spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
+			return NDIS_STATUS_FAILURE;
+		}
+	}
+	spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
+
+	return NDIS_STATUS_SUCCESS;
+}
+
+/* remove link from mld_entry and relase mld_entry finally */
+int mld_entry_relase(struct _MAC_TABLE_ENTRY *pEntry)
+{
+	struct mld_entry_t *mld_entry = NULL, *new_mld_entry = NULL;
+	struct mld_entry_ctrl_t *mld_entry_ctrl = mld_entry_ctrl_get();
+	u8 link_id = 0;
+
+	spin_lock_bh(&mld_entry_ctrl->mld_entry_lock);
+	/*how to get mld_addr*/
+	mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
+
+	if (mld_entry) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+			"mld_entry=%p, pEntry=%p, wcid=%d, num=%d\n",
+			mld_entry, pEntry, pEntry->wcid, mld_entry->link_num);
+
+		if (mld_entry->link_num <= 1) {
+			remove_link_mld_entry(pEntry);
+			mt_os_lockless_hlist_del(&mld_entry->hlist);
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+				"prepare to free mld_entry=%p\n", mld_entry);
+			mt_os_lockless_call(os_lockless_ctx_get(), free_mld_entry, &mld_entry->lockless_data);
+		} else {
+			new_mld_entry = create_mld_entry();
+			if (new_mld_entry) {
+				os_move_mem(new_mld_entry, mld_entry, sizeof(struct mld_entry_t));
+				link_id = pEntry->mlo.link_info.link_id;
+				new_mld_entry->link_entry[link_id] = NULL;
+				new_mld_entry->link_num--;
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+					"old=%p, new=%p, caller=%pS\n",
+					mld_entry, new_mld_entry, OS_TRACE);
+				remove_link_mld_entry(pEntry);
+				update_link_mld_entry(new_mld_entry);
+				mt_os_lockless_hlist_replace(&mld_entry->hlist, &new_mld_entry->hlist);
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+					"prepare to free mld_entry=%p\n", mld_entry);
+				mt_os_lockless_call(os_lockless_ctx_get(), free_mld_entry, &mld_entry->lockless_data);
+			} else
+				MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
+					" create mld_entry Fail!\n");
+		}
+	}
+	spin_unlock_bh(&mld_entry_ctrl->mld_entry_lock);
+
+	return NDIS_STATUS_SUCCESS;
 }
 
 int mld_entry_fill_fields(u8 *addr, struct mld_entry_t *mld_entry, UINT32 flags)
@@ -3966,10 +4302,14 @@ int mld_entry_fill_fields(u8 *addr, struct mld_entry_t *mld_entry, UINT32 flags)
 				new_mld_entry->setup_link_wcid = mld_entry->setup_link_wcid;
 			if (flags & MLD_ENTRY_FIELD_FLAGS_SETUP_LINK_ID)
 				new_mld_entry->setup_link_id = mld_entry->setup_link_id;
-
-			hlist_replace_rcu(&old_mld_entry->hlist, &new_mld_entry->hlist);
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+				"old=%p, new=%p, caller=%pS\n",
+				old_mld_entry, new_mld_entry, OS_TRACE);
+			mt_os_lockless_hlist_replace(&old_mld_entry->hlist, &new_mld_entry->hlist);
 			update_link_mld_entry(new_mld_entry);
-			mt_call_rcu(&old_mld_entry->rcu, free_mld_entry);
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_INFO,
+				"prepare to free mld_entry=%p\n", mld_entry);
+			mt_os_lockless_call(os_lockless_ctx_get(), free_mld_entry, &old_mld_entry->lockless_data);
 		} else {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
 				" create mld_entry Fail!\n");
@@ -4036,13 +4376,13 @@ BOOLEAN is_mld_link_entry_on_traffic(struct _MAC_TABLE_ENTRY *pEntry)
 	if (!pEntry || !(pEntry->mlo.mlo_en))
 		return FALSE;
 
-	mt_rcu_read_lock();
-	mld_entry = rcu_dereference(pEntry->mld_entry);
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 
 	if (!mld_entry) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATSEC_MLO, DBG_LVL_ERROR,
 		"[%d]: ERROR, mld_entry=NULL\n", __LINE__);
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return FALSE;
 	}
 
@@ -4068,7 +4408,7 @@ BOOLEAN is_mld_link_entry_on_traffic(struct _MAC_TABLE_ENTRY *pEntry)
 			return TRUE;
 	} while ((i < MLD_LINK_MAX) &&
 			(link_cnt < mld_entry->link_num));
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	return FALSE;
 }
@@ -4085,7 +4425,7 @@ BOOLEAN mld_entry_match_to_source_addr(struct _MAC_TABLE_ENTRY *pEntry, u8 *sa)
 	if (!pEntry->mlo.mlo_en)
 		return match;
 
-	mt_rcu_read_lock();
+	mt_os_lockless_enter(os_lockless_ctx_get());
 	mld_entry = get_mld_entry_by_mac(pEntry->mlo.mld_addr);
 	if (mld_entry) {
 		for (i = 0; i < MLD_LINK_MAX; i++) {
@@ -4098,25 +4438,50 @@ BOOLEAN mld_entry_match_to_source_addr(struct _MAC_TABLE_ENTRY *pEntry, u8 *sa)
 			}
 		}
 	}
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 	return match;
 }
 
-void MacTableAuthReqClearMloEntry(struct _RTMP_ADAPTER *pAd, UCHAR *link_addr, BOOLEAN is_mlo_auth)
+void MacTableAuthReqClearMloEntry(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UCHAR *link_addr, u8 *ml_ie, BOOLEAN is_mlo_auth)
 {
-	struct _MAC_TABLE_ENTRY *pEntry;
+	struct _MAC_TABLE_ENTRY *pLinkEntry, *pMldEntry;
+	struct ml_ie_info *ml_info = NULL;
 
-	/* sanity the peer's mlo-capability if peer existing */
-	pEntry = MacTableLookup(pAd, link_addr);
-	if (pEntry && IS_ENTRY_CLIENT(pEntry)) {
+	/* sanity the peer's mlo-capability if peer existing, we need to check
+	1, link addr 2, mld addr if is_mlo_auth */
+	pLinkEntry = MacTableLookupForTx(pAd, link_addr, NULL);
+	if (pLinkEntry && IS_ENTRY_CLIENT(pLinkEntry)) {
 		/* (mlo -> non-mlo/mlo) || (non-mlo -> mlo) */
-		if (IS_ENTRY_MLO(pEntry) || is_mlo_auth) {
+		if (IS_ENTRY_MLO(pLinkEntry) || is_mlo_auth) {
 			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
 				"clear peers, mac=%pM, wcid=%d, is_mlo=%d, request_mlo=%d\n",
-				pEntry->Addr, pEntry->wcid, IS_ENTRY_MLO(pEntry), is_mlo_auth);
-			MacTableDeleteEntry(pAd, pEntry->wcid, pEntry->Addr);
+				pLinkEntry->Addr, pLinkEntry->wcid, IS_ENTRY_MLO(pLinkEntry), is_mlo_auth);
+			MacTableDeleteEntry(pAd, pLinkEntry->wcid, pLinkEntry->Addr);
 		}
 	}
+
+	if (ml_ie && is_mlo_auth) {
+		os_alloc_mem(NULL, (UCHAR **)&ml_info, sizeof(struct ml_ie_info));
+		if (!ml_info) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
+				"failed to allocate memory for parsing ML IE\n");
+			goto end;
+		}
+		NdisZeroMemory(ml_info, sizeof(struct ml_ie_info));
+		eht_parse_multi_link_ie(wdev, ml_ie, NULL, ml_info);
+
+		pMldEntry = MacTableLookupForTx(pAd, ml_info->mld_addr, NULL);
+		/*is_mlo_auth, but has pEntry of this mld address, so clear it*/
+		if (pMldEntry && IS_ENTRY_CLIENT(pMldEntry)) {
+			MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_ENTRY, DBG_LVL_ERROR,
+				"clear non mlo peers, mac=%pM, wcid=%d, is_mlo=%d, request_mlo=%d\n",
+				pMldEntry->Addr, pMldEntry->wcid, IS_ENTRY_MLO(pMldEntry), is_mlo_auth);
+			MacTableDeleteEntry(pAd, pMldEntry->wcid, pMldEntry->Addr);
+		}
+	}
+end:
+	if (ml_info)
+		os_free_mem(ml_info);
 }
 
 
@@ -4132,13 +4497,13 @@ BOOLEAN check_mld_link_entry_per_times(struct _MAC_TABLE_ENTRY *pEntry)
 	if (!pEntry || !(pEntry->mlo.mlo_en))
 		return FALSE;
 
-	mt_rcu_read_lock();
-	mld_entry = rcu_dereference(pEntry->mld_entry);
+	mt_os_lockless_enter(os_lockless_ctx_get());
+	mld_entry = mt_os_lockless_access_pointer(os_lockless_ctx_get(), pEntry->mld_entry);
 
 	if (!mld_entry) {
 		MTWF_DBG(NULL, DBG_CAT_MLO, CATSEC_MLO, DBG_LVL_ERROR,
 		"(%s)[%d]: ERROR, mld_entry=NULL\n", __func__, __LINE__);
-		mt_rcu_read_unlock();
+		mt_os_lockless_exit(os_lockless_ctx_get());
 		return FALSE;
 	}
 
@@ -4157,7 +4522,7 @@ BOOLEAN check_mld_link_entry_per_times(struct _MAC_TABLE_ENTRY *pEntry)
 
 	} while ((i < MLD_LINK_MAX) &&
 			(link_cnt < mld_entry->link_num));
-	mt_rcu_read_unlock();
+	mt_os_lockless_exit(os_lockless_ctx_get());
 
 	if (per_err_times_total >= txm_thres.per_err_total &&
 		contd_fail_cnt_total >= txm_thres.tx_contd_fail_total)
@@ -4222,14 +4587,14 @@ void entry_table_init(struct physical_device *device)
 	MTWF_PRINT("%s: PD_GET_HW_WTBL_MAX(device)=%u\n",
 		__func__, PD_GET_HW_WTBL_MAX(device));
 
-	device->mac_table.Content =
-		vmalloc(sizeof(struct _MAC_TABLE_ENTRY) * PD_GET_HW_WTBL_MAX(device));
+	os_alloc_vmem(NULL, (UCHAR **) &(device->mac_table.Content),
+		sizeof(struct _MAC_TABLE_ENTRY) * PD_GET_HW_WTBL_MAX(device));
 #ifdef DOT11_EHT_BE
-	device->mac_table.mld_entry_ext =
-		vmalloc(sizeof(struct mld_entry_ext_t) * MLD_STA_MAX_NUM);
+	os_alloc_vmem(NULL, (UCHAR **) &(device->mac_table.mld_entry_ext),
+		sizeof(struct mld_entry_ext_t) * MLD_STA_MAX_NUM);
 #endif /*DOT11_EHT_BE*/
-	device->RxRateResultPair =
-		vmalloc(sizeof(struct _PHY_STATE_RX_RATE_PAIR) * PD_GET_HW_WTBL_MAX(device));
+	os_alloc_vmem(NULL, (UCHAR **) &(device->RxRateResultPair),
+		sizeof(struct _PHY_STATE_RX_RATE_PAIR) * PD_GET_HW_WTBL_MAX(device));
 
 	ASSERT(device->mac_table.Content);
 #ifdef DOT11_EHT_BE
@@ -4253,13 +4618,13 @@ void entry_table_init(struct physical_device *device)
 void entry_table_deinit(struct physical_device *device)
 {
 	if (device->mac_table.Content)
-		vfree(device->mac_table.Content);
+		os_free_vmem(device->mac_table.Content);
 #ifdef DOT11_EHT_BE
 	if (device->mac_table.mld_entry_ext)
-		vfree(device->mac_table.mld_entry_ext);
+		os_free_vmem(device->mac_table.mld_entry_ext);
 #endif /*DOT11_EHT_BE*/
 	if (device->RxRateResultPair)
-		vfree(device->RxRateResultPair);
+		os_free_vmem(device->RxRateResultPair);
 }
 
 void pause_bitmap_init(struct physical_device *device)
@@ -4274,11 +4639,13 @@ void pause_bitmap_init(struct physical_device *device)
 	device->pause_bitmap.twt_pause = NULL;
 
 	/* 4 ACs */
-	device->pause_bitmap.pause = vmalloc(band_num * sizeof(UINT32 *));
+	os_alloc_vmem(NULL, (UCHAR **) &(device->pause_bitmap.pause),
+		band_num * sizeof(UINT32 *));
 	if (!device->pause_bitmap.pause)
 		goto err;
 	for (i = 0; i < band_num; i++) {
-		device->pause_bitmap.pause[i] = vmalloc(all_ac * sizeof(UINT32));
+		os_alloc_vmem(NULL, (UCHAR **) &(device->pause_bitmap.pause[i]),
+			all_ac * sizeof(UINT32));
 		if (!device->pause_bitmap.pause[i])
 			goto err;
 		os_zero_mem(device->pause_bitmap.pause[i],
@@ -4286,11 +4653,13 @@ void pause_bitmap_init(struct physical_device *device)
 	}
 
 	/* TWT */
-	device->pause_bitmap.twt_pause = vmalloc(band_num * sizeof(UINT32 *));
+	os_alloc_vmem(NULL, (UCHAR **) &(device->pause_bitmap.twt_pause),
+		band_num * sizeof(UINT32 *));
 	if (!device->pause_bitmap.twt_pause)
 		goto err;
 	for (i = 0; i < band_num; i++) {
-		device->pause_bitmap.twt_pause[i] = vmalloc(twt * sizeof(UINT32));
+		os_alloc_vmem(NULL, (UCHAR **) &(device->pause_bitmap.twt_pause[i]),
+			twt * sizeof(UINT32));
 		if (!device->pause_bitmap.twt_pause[i])
 			goto err;
 		os_zero_mem(device->pause_bitmap.twt_pause[i],
@@ -4315,19 +4684,19 @@ err:
 	for (i = 0; i < band_num; i++) {
 		if (device->pause_bitmap.pause
 				&& device->pause_bitmap.pause[i])
-			vfree(device->pause_bitmap.pause[i]);
+			os_free_vmem(device->pause_bitmap.pause[i]);
 	}
 	if (device->pause_bitmap.pause)
-		vfree(device->pause_bitmap.pause);
+		os_free_vmem(device->pause_bitmap.pause);
 
 	/* TWT */
 	for (i = 0; i < band_num; i++) {
 		if (device->pause_bitmap.twt_pause
 				&& device->pause_bitmap.twt_pause[i])
-			vfree(device->pause_bitmap.twt_pause[i]);
+			os_free_vmem(device->pause_bitmap.twt_pause[i]);
 	}
 	if (device->pause_bitmap.twt_pause)
-		vfree(device->pause_bitmap.twt_pause);
+		os_free_vmem(device->pause_bitmap.twt_pause);
 
 
 }
@@ -4340,16 +4709,17 @@ void pause_bitmap_deinit(struct physical_device *device)
 	/* 4 ACs */
 	for (i = 0; i < band_num; i++) {
 		if (device->pause_bitmap.pause[i])
-			vfree(device->pause_bitmap.pause[i]);
+			os_free_vmem(device->pause_bitmap.pause[i]);
 	}
 	if (device->pause_bitmap.pause)
-		vfree(device->pause_bitmap.pause);
+		os_free_vmem(device->pause_bitmap.pause);
 
 	/* TWT */
 	for (i = 0; i < band_num; i++) {
 		if (device->pause_bitmap.twt_pause[i])
-			vfree(device->pause_bitmap.twt_pause[i]);
+			os_free_vmem(device->pause_bitmap.twt_pause[i]);
 	}
 	if (device->pause_bitmap.twt_pause)
-		vfree(device->pause_bitmap.twt_pause);
+		os_free_vmem(device->pause_bitmap.twt_pause);
 }
+

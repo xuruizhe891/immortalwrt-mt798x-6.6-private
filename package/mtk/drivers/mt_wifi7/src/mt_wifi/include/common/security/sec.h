@@ -228,33 +228,6 @@ UINT parse_rsnxe_ie(
 	IN UCHAR rsnxe_ie_len,
 	IN UCHAR need_copy);
 
-VOID build_oci_common_field(
-	IN struct _RTMP_ADAPTER *ad,
-	IN struct wifi_dev *wdev,
-	IN UCHAR oct_support,
-	OUT UCHAR *buf,
-	OUT ULONG *buf_len);
-
-VOID build_oci_ie(
-	IN struct _RTMP_ADAPTER *ad,
-	IN struct wifi_dev *wdev,
-	OUT UCHAR *buf,
-	OUT ULONG *buf_len);
-
-UCHAR parse_oci_common_field(
-	IN struct _RTMP_ADAPTER *ad,
-	IN struct wifi_dev *wdev,
-	IN UCHAR oct_support,
-	IN UCHAR *buf,
-	IN ULONG buf_len);
-
-UCHAR parse_oci_ie(
-	IN struct _RTMP_ADAPTER *ad,
-	IN struct wifi_dev *wdev,
-	IN UCHAR *buf,
-	IN ULONG buf_len);
-
-
 INT set_wpa3_test(
 	IN RTMP_ADAPTER *ad, RTMP_STRING *arg);
 
@@ -262,7 +235,6 @@ INT set_transition_disable(
 	IN struct _RTMP_ADAPTER *ad,
 	IN RTMP_STRING *arg);
 
-#ifndef RT_CFG80211_SUPPORT
 #ifdef DOT11_EHT_BE
 u8 *build_mlo_link_kde(
 	IN struct _MAC_TABLE_ENTRY *entry,
@@ -300,7 +272,6 @@ u8 *build_mlo_bigtk_kde(
 	OUT ULONG * offset);
 #endif
 #endif
-#endif /* RT_CFG80211_SUPPORT */
 
 #ifdef CONFIG_AP_SUPPORT
 /* ========================================
@@ -410,5 +381,9 @@ INT show_bcn_prot_dbg_info(
 void sec_update_entry_rsn_ie(
 	struct _MAC_TABLE_ENTRY *entry,
 	struct _IE_lists *ie_list);
+void sec_update_sae_cap(
+	UINT8 h2e_only,
+	UINT8 sae_pk,
+	struct sae_capability *sae_cap);
 
 #endif

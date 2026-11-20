@@ -38,16 +38,12 @@
 #include <linux/ctype.h>
 #include <linux/vmalloc.h>
 
+
 #include <linux/wireless.h>
 #include <net/iw_handler.h>
 #if defined(CONFIG_CSO_SUPPORT)
 #include <net/ip6_checksum.h>
 #endif /* defined(CONFIG_CSO_SUPPORT) */
-
-#ifdef INF_PPA_SUPPORT
-#include <net/ifx_ppa_api.h>
-#include <net/ifx_ppa_hook.h>
-#endif /* INF_PPA_SUPPORT */
 
 /* load firmware */
 #define __KERNEL_SYSCALLS__
@@ -105,8 +101,6 @@
 
 #include <linux/firmware.h>
 
-#include "os/mt_linux.h"
-
 #ifdef KTHREAD_SUPPORT
 #if LINUX_VERSION_CODE < KERNEL_VERSION(2, 6, 4)
 #error "This kerne version doesn't support kthread!!"
@@ -143,7 +137,7 @@ typedef struct usb_ctrlrequest devctrlrequest;
 #define DEFAULT_PROFILE_PATH0        "/etc/Wireless/RT2860AP/RT2860AP.dat"
 #define DEFAULT_PROFILE_PATH1        "/etc/Wireless/iNIC/iNIC_ap.dat"
 #ifndef AP_DRIVER_VERSION
-#define AP_DRIVER_VERSION	"8.2.1.4"
+#define AP_DRIVER_VERSION	"8.3.1.2"
 #endif
 #ifndef STA_DRIVER_VERSION
 #define STA_DRIVER_VERSION           "8.1.1.0"
@@ -152,14 +146,6 @@ typedef struct usb_ctrlrequest devctrlrequest;
 #ifdef WAPP_SUPPORT
 #define WAPP_SUPPORT_VERSION         "v5.0.0.0"
 #endif /* WAPP_SUPPORT */
-
-#ifdef CONFIG_STA_SUPPORT
-extern const struct iw_handler_def rt28xx_iw_handler_def;
-#endif /* CONFIG_STA_SUPPORT */
-
-#ifdef CONFIG_APSTA_MIXED_SUPPORT
-extern	const struct iw_handler_def rt28xx_ap_iw_handler_def;
-#endif /* CONFIG_APSTA_MIXED_SUPPORT */
 
 /***********************************************************************************
  *	Compiler related definitions
@@ -257,12 +243,6 @@ typedef int (*HARD_START_XMIT_FUNC)(struct sk_buff *skb, struct net_device *net_
 #endif /*CONFIG_FAST_NAT_SUPPORT*/
 
 
-#if WIRELESS_EXT >= 12
-/* This function will be called when query /proc */
-struct iw_statistics *rt28xx_get_wireless_stats(
-	IN struct net_device *net_dev);
-#endif
-
 
 /***********************************************************************************
  *	Network related constant definitions
@@ -331,89 +311,12 @@ enum {
 
 
 /***********************************************************************************
- *	OS file operation related data structure definitions
- ***********************************************************************************/
-typedef struct file *RTMP_OS_FD;
-
-typedef struct _OS_FS_INFO_ {
-	int				fsuid;
-	int				fsgid;
-	// mm_segment_t	fs;
-} OS_FS_INFO;
-
-typedef struct _RTMP_OS_FD {
-	RTMP_OS_FD fsFd;
-	OS_FS_INFO fsInfo;
-	INT Status;
-	UINT32 fsize;
-} RTMP_OS_FD_EXT;
-
-#define IS_FILE_OPEN_ERR(_fd)	((_fd == NULL) || IS_ERR((_fd)))
-
-
-/***********************************************************************************
  *	OS semaphore related data structure and definitions
  ***********************************************************************************/
-typedef struct os_lock  {
-	spinlock_t	lock;
-	unsigned long	flags;
-} OS_LOCK;
-
-typedef struct workqueue_struct    OS_WORKQUEUE_STRUCT;
-typedef struct delayed_work        OS_DELAYED_WORK;
 typedef struct completion OS_EVENT;
 typedef NDIS_PACKET OS_PACKET;
 typedef NDIS_PHYSICAL_ADDRESS OS_PHYSICAL_ADDRESS;
 
-
-typedef spinlock_t			OS_NDIS_SPIN_LOCK;
-
-/* */
-/*  spin_lock enhanced for Nested spin lock */
-/* */
-#define OS_NdisAllocateSpinLock(__lock)			\
-	spin_lock_init((spinlock_t *)(__lock))
-
-#define OS_NdisFreeSpinLock(lock)				\
-	do {} while (0)
-
-
-#define OS_SEM_LOCK(__lock)						\
-	spin_lock_bh((spinlock_t *)(__lock))
-
-#define OS_SEM_UNLOCK(__lock)					\
-	spin_unlock_bh((spinlock_t *)(__lock))
-
-
-/* sample, use semaphore lock to replace IRQ lock, 2007/11/15 */
-#ifdef MULTI_CORE_SUPPORT
-#define OS_IRQ_LOCK(__lock, __irqflags)			\
-	{													\
-		__irqflags = 0;									\
-		spin_lock_irqsave((spinlock_t *)(__lock), __irqflags);			\
-	}
-
-#define OS_IRQ_UNLOCK(__lock, __irqflag)			\
-	spin_unlock_irqrestore((spinlock_t *)(__lock), __irqflag)
-#else
-#define OS_IRQ_LOCK(__lock, __irqflags)			\
-	{												\
-		__irqflags = 0;								\
-		spin_lock_bh((spinlock_t *)(__lock));		\
-	}
-
-#define OS_IRQ_UNLOCK(__lock, __irqflag)		\
-	spin_unlock_bh((spinlock_t *)(__lock))
-
-#endif /* MULTI_CORE_SUPPORT // */
-#define OS_INT_LOCK(__lock, __irqflags)			\
-	spin_lock_irqsave((spinlock_t *)__lock, __irqflags)
-
-#define OS_INT_UNLOCK(__lock, __irqflag)		\
-	spin_unlock_irqrestore((spinlock_t *)(__lock), ((unsigned long)__irqflag))
-
-#define OS_NdisAcquireSpinLock		OS_SEM_LOCK
-#define OS_NdisReleaseSpinLock		OS_SEM_UNLOCK
 
 #ifndef wait_event_interruptible_timeout
 #define __wait_event_interruptible_timeout(wq, condition, ret) \
@@ -537,9 +440,9 @@ typedef spinlock_t			OS_NDIS_SPIN_LOCK;
 #define RT_GET_OS_PID(_x, _y)
 #else /* else CONFIG_PREEMPT_RCU */
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0))
-#define RT_GET_OS_PID(_x, _y)		do {mt_rcu_read_lock(); _x = current->thread_pid; mt_rcu_read_unlock(); } while (0)
+#define RT_GET_OS_PID(_x, _y)		do {mt_os_lockless_enter(os_lockless_ctx_get()); _x = current->thread_pid; mt_os_lockless_exit(os_lockless_ctx_get()); } while (0)
 #else
-#define RT_GET_OS_PID(_x, _y)		do {mt_rcu_read_lock(); _x = current->pids[PIDTYPE_PID].pid; mt_rcu_read_unlock(); } while (0)
+#define RT_GET_OS_PID(_x, _y)		do {mt_os_lockless_enter(os_lockless_ctx_get()); _x = current->pids[PIDTYPE_PID].pid; mt_os_lockless_exit(os_lockless_ctx_get()); } while (0)
 #endif
 #endif /* CONFIG_PREEMPT_RCU */
 #define RTMP_GET_OS_PID(_a, _b)			RT_GET_OS_PID(_a, _b)
@@ -561,6 +464,7 @@ typedef spinlock_t			OS_NDIS_SPIN_LOCK;
 
 typedef int (*cast_fn)(void *);
 typedef INT (*RTMP_OS_TASK_CALLBACK)(ULONG);
+typedef void (*RTMP_OS_SMP_CALLBACK)(void *);
 
 #ifdef WORKQUEUE_BH
 typedef struct work_struct OS_NET_TASK_STRUCT;
@@ -581,6 +485,28 @@ typedef struct timer_list	OS_TIMER;
 typedef void (*TIMER_FUNCTION)(struct timer_list *);
 #else
 typedef void (*TIMER_FUNCTION)(unsigned long);
+#endif
+
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4,19,0))
+#define BUILD_TIMER_FUNCTION(_func) \
+void rtmp_timer_##_func(struct timer_list *_timer) \
+{ \
+	PRALINK_TIMER_STRUCT	pTimer = from_timer(pTimer,_timer,TimerObj); \
+ \
+	_func(NULL, (PVOID) pTimer->cookie, NULL, pTimer); \
+	if (pTimer->Repeat) \
+		mt_os_add_timer(&pTimer->TimerObj, pTimer->TimerValue); \
+}
+#else
+#define BUILD_TIMER_FUNCTION(_func) \
+void rtmp_timer_##_func(unsigned long data) \
+{ \
+	PRALINK_TIMER_STRUCT	pTimer = (PRALINK_TIMER_STRUCT) data; \
+ \
+	_func(NULL, (PVOID) pTimer->cookie, NULL, pTimer); \
+	if (pTimer->Repeat) \
+		mt_os_add_timer(&pTimer->TimerObj, pTimer->TimerValue); \
+}
 #endif
 
 #define OS_WAIT(_time) \
@@ -643,10 +569,6 @@ struct os_cookie {
 
 #if defined(RTMP_MAC_PCI) || defined(RTMP_MAC_USB)
 
-#ifdef UAPSD_SUPPORT
-	RTMP_NET_TASK_STRUCT uapsd_eosp_sent_task;
-#endif /* UAPSD_SUPPORT */
-
 #endif
 
 	RTMP_OS_PID			apd_pid; /*802.1x daemon pid */
@@ -658,8 +580,8 @@ struct os_cookie {
 	unsigned long			IappPid_nr;
 #endif /* IAPP_SUPPORT */
 #endif /* CONFIG_AP_SUPPORT */
-	INT						ioctl_if_type;
-	INT					ioctl_if;
+	UINT						ioctl_if_type;
+	UINT					ioctl_if;
 	struct _SECURITY_CONFIG *pSecConfig;
 #ifdef FW_DUMP_SUPPORT
 	struct proc_dir_entry *proc_fwdump_dir;
@@ -717,60 +639,6 @@ typedef struct os_cookie	*POS_COOKIE;
 /***********************************************************************************
  * Device DMA Access related definitions and data structures.
  **********************************************************************************/
-ra_dma_addr_t linux_pci_map_single(void *handle, void *ptr, size_t size, int sd_idx, int direction);
-void linux_pci_unmap_single(void *handle, ra_dma_addr_t dma_addr, size_t size, int direction);
-
-#define PCI_MAP_SINGLE_DEV(_pAd, _ptr, _size, _sd_idx, _dir)				\
-	linux_pci_map_single(((POS_COOKIE)(_pAd->OS_Cookie))->pDev, _ptr, _size, _sd_idx, _dir)
-
-#define PCI_DMA_MAPPING_ERROR(_handle, _ptr)	\
-	dma_mapping_error(&((struct pci_dev *)(_handle))->dev, _ptr)
-
-#define PCI_UNMAP_SINGLE(_pAd, _ptr, _size, _dir)						\
-	linux_pci_unmap_single(((POS_COOKIE)(_pAd->OS_Cookie))->pDev, _ptr, _size, _dir)
-
-#define PCI_ALLOC_CONSISTENT(_pci_dev, _size, _ptr) \
-	pci_alloc_consistent(_pci_dev, _size, _ptr)
-
-#define PCI_FREE_CONSISTENT(_pci_dev, _size, _virtual_addr, _physical_addr) \
-	pci_free_consistent(_pci_dev, _size, _virtual_addr, _physical_addr)
-
-#if !defined(CONFIG_WIFI_PAGE_ALLOC_SKB) && !defined(CONFIG_WIFI_SLAB_ALLOC_SKB)
-#if (KERNEL_VERSION(3, 5, 0) <= LINUX_VERSION_CODE) && defined(CONFIG_MT7621_ASIC)
-#define CONFIG_WIFI_SLAB_ALLOC_SKB
-#else
-#define CONFIG_WIFI_PAGE_ALLOC_SKB
-#endif
-#else
-#define CONFIG_WIFI_PAGE_ALLOC_SKB
-#endif
-
-#ifdef CONFIG_WIFI_PAGE_ALLOC_SKB
-#define DEV_ALLOC_SKB(_Pkt, _length)		\
-	do {\
-		_Pkt = dev_alloc_skb(_length);				\
-		if (_Pkt != NULL) {	\
-			MEM_DBG_PKT_ALLOC_INC(_Pkt);		\
-		};	\
-	} while (0)
-#else	/* CONFIG_WIFI_PAGE_ALLOC_SKB */
-#ifndef NET_SKB_PAD
-#define NET_SKB_PAD	32
-#endif
-#define DEV_ALLOC_SKB(_Pkt, _length)		\
-	do {\
-		_Pkt = alloc_skb(_length + NET_SKB_PAD, GFP_ATOMIC);		\
-		if (_Pkt != NULL) {							\
-			skb_reserve(_Pkt, NET_SKB_PAD);		\
-			MEM_DBG_PKT_ALLOC_INC(_Pkt);	\
-		};	\
-	} while (0)
-#endif
-
-#if (KERNEL_VERSION(3, 5, 0) <= LINUX_VERSION_CODE)
-#define CONFIG_WIFI_BUILD_SKB
-#define CONFIG_WIFI_PREFETCH_RXDATA
-#endif
 
 #if (KERNEL_VERSION(4, 4, 0) <= LINUX_VERSION_CODE)
 #define CONFIG_DBG_QDISC
@@ -780,7 +648,6 @@ void linux_pci_unmap_single(void *handle, ra_dma_addr_t dma_addr, size_t size, i
 #define OS_PAGE_REF(_p) atomic_read(&_p->_count)
 #endif
 #endif
-
 
 #ifdef SNIFFER_RADIOTAP_SUPPORT
 #define SKB_BUF_HEADROOM_RSV	128 /* max radiotap length */
@@ -793,45 +660,6 @@ void linux_pci_unmap_single(void *handle, ra_dma_addr_t dma_addr, size_t size, i
 #define SKB_BUF_HEADTAIL_RSV	(SKB_BUF_HEADROOM_RSV + SKB_BUF_TAILROOM_RSV)
 /* Need to do below miniume size protect for build_skb method, to avoid DATAABORT issue. */
 #define SKB_BUF_MINIMUN_SIZE	(1984)
-
-
-#ifdef CONFIG_WIFI_BUILD_SKB
-#define DEV_ALLOC_FRAG(_Pkt, _length)		\
-	do {\
-		_Pkt = netdev_alloc_frag(_length);\
-		if (_Pkt != NULL) {	\
-			MEM_DBG_PKT_ALLOC_INC_SIZE(_Pkt,_length);		\
-		};	\
-	} while (0)
-
-#define DEV_FREE_FRAG_BUF(_Pkt)		\
-	do {\
-		if (_Pkt != NULL) {	\
-			MEM_DBG_PKT_FREE_INC(_Pkt);		\
-			put_page(virt_to_head_page(_Pkt));	\
-		};	\
-	} while (0)
-
-#define DEV_BUILD_SKB(_Pkt, data_ptr, _length)				\
-	do {\
-		if ((_length) == 0) {	\
-			_Pkt = build_skb(data_ptr, 0);	\
-		} else {								\
-			_Pkt = build_skb(data_ptr, (_length));\
-		};	\
-	} while (0)
-
-#define DEV_SKB_PTR_ADJUST(_Pkt, _length, _buf_ptr, _buf_pad)		\
-	do {\
-		if (_Pkt != NULL) {						\
-			MEM_DBG_PKT_FREE_INC(_buf_ptr);		\
-			skb_reserve((_Pkt), (SKB_BUF_HEADROOM_RSV) + _buf_pad);	\
-			skb_put((_Pkt), (_length));		\
-			MEM_DBG_PKT_ALLOC_INC(_Pkt);		\
-		};	\
-	} while (0)
-
-#endif /* CONFIG_WIFI_BUILD_SKB */
 
 /*
  * ULONG
@@ -876,7 +704,7 @@ void linux_pci_unmap_single(void *handle, ra_dma_addr_t dma_addr, size_t size, i
 #define PKTSRC_NDIS             0x7f
 #define PKTSRC_DRIVER           0x0f
 
-#define RTMP_OS_NETDEV_STATE_RUNNING(_pNetDev)	((_pNetDev)->flags & IFF_UP)
+#define RTMP_OS_NETDEV_STATE_RUNNING(_pNetDev)	(mt_os_net_dev_is_up(_pNetDev) == TRUE)
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 29)
 #define _RTMP_OS_NETDEV_GET_PRIV(_pNetDev)		(NULL /*(_pNetDev)->ml_priv*/)
@@ -884,7 +712,6 @@ void linux_pci_unmap_single(void *handle, ra_dma_addr_t dma_addr, size_t size, i
 #define _RTMP_OS_NETDEV_GET_PRIV(_pNetDev)		((_pNetDev)->priv)
 #endif
 
-#define RTMP_OS_NETDEV_GET_DEVNAME(_pNetDev)	((_pNetDev)->name)
 #define RTMP_OS_NETDEV_GET_PHYADDR(_pNetDev)	((_pNetDev)->dev_addr)
 
 /* Get & Set NETDEV interface hardware type */
@@ -1041,25 +868,20 @@ void linux_pci_unmap_single(void *handle, ra_dma_addr_t dma_addr, size_t size, i
 /***********************************************************************************
  *	Other function prototypes definitions
  ***********************************************************************************/
-
-#if (LINUX_VERSION_CODE  >= KERNEL_VERSION(3, 8, 0))
-#define os_random32 get_random_u32
-#else /* LINUX_VERSION_CODE >= KERNEL_VERSION(3,8,0) */
-#define os_random32 random32
-#endif /* LINUX_VERSION_CODE < KERNEL_VERSION(3,8,0) */
-
-
 #ifdef CONFIG_FAST_NAT_SUPPORT
 extern int (*ra_sw_nat_hook_tx)(struct sk_buff *skb, int gmac_no);
 extern int (*ra_sw_nat_hook_rx)(struct sk_buff *skb);
 extern void (*ppe_dev_register_hook) (VOID  *dev);
 extern void (*ppe_dev_unregister_hook) (VOID  *dev);
 extern int (*ppe_del_entry_by_mac)(unsigned char *mac);
+#ifdef MTK_FE_RESET_RECOVER
+extern void (*ra_sw_nat_clear_bind_entries)(void);
+#endif /* MTK_FE_RESET_RECOVER */
 
 #endif /*CONFIG_FAST_NAT_SUPPORT*/
 
 void RTMP_GetCurrentSystemTime(LARGE_INTEGER *time);
-int rt28xx_packet_xmit(VOID *skb);
+int rt28xx_packet_xmit(VOID *pkt);
 
 
 #if LINUX_VERSION_CODE <= 0x20402	/* Red Hat 7.1 */
@@ -1114,11 +936,10 @@ rt2860_multi_interrupt_4th(int irq, void *dev_instance, struct pt_regs *regs);
 
 #endif /* RTMP_MAC_PCI */
 
-INT rt28xx_ioctl(PNET_DEV net_dev, struct ifreq *rq, INT cmd);
-int rt28xx_send_packets(struct sk_buff *skb, struct net_device *ndev);
+int rt28xx_send_packets(PNDIS_PACKET pkt, void *ndev);
 
 #ifdef HOSTAPD_MBSS_SUPPORT
-int rt28xx_change_mac(struct net_device *dev, void *addr);
+int rt28xx_change_mac(void *dev, void *addr);
 #endif /*HOSTAPD_MBSS_SUPPORT*/
 
 extern int ra_mtd_write(int num, loff_t to, size_t len, const u_char *buf);
@@ -1126,9 +947,9 @@ extern int ra_mtd_read(int num, loff_t from, size_t len, u_char *buf);
 
 
 #define GET_PAD_FROM_NET_DEV(_pAd, _net_dev)						\
-	(_pAd = RTMP_OS_NETDEV_GET_PRIV(_net_dev))
+	(_pAd = mt_os_net_dev_get_priv(_net_dev))
 #define GET_WDEV_FROM_NET_DEV(_wdev, _net_dev)	\
-	(_wdev = RTMP_OS_NETDEV_GET_WDEV(_net_dev))
+	(_wdev = mt_os_net_dev_get_wdev(_net_dev))
 
 
 /*#ifdef RTMP_USB_SUPPORT */
@@ -1322,8 +1143,6 @@ FILL_BULK_URB(pUrb, pUsb_Dev,	\
 #endif /* CONFIG_ATE */
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 31)
-INT RtmpOSNetDevOpsAlloc(
-	IN PVOID * pNetDevOps);
 void RtmpOSNetDevOpsFree(PNET_DEV pNetDev);
 #endif
 
@@ -1430,23 +1249,6 @@ VOID starv_timeout_log_basic(struct starv_log_entry *entry);
 
 #endif /*DBG_STARVATION*/
 
-struct os_idr_mgmt {
-	NDIS_SPIN_LOCK lock;
-	struct idr id;
-	u32 cnt;
-	int high;
-	int low;
-};
-
-int os_idrm_init(struct os_idr_mgmt *idrm, u32 low, u32 high);
-void os_idrm_exit(struct os_idr_mgmt *idrm);
-int os_idr_register(struct os_idr_mgmt *idrm, u32 *idx, void *data);
-void os_idr_unregister(struct os_idr_mgmt *idrm, u32 idx);
-#define os_idr_for_each_entry(_idrm, _entry, _id) \
-	idr_for_each_entry(&(_idrm)->id, _entry, _id)
-#define os_idr_for_each_entry_continue(_idrm, _entry, _id) \
-	idr_for_each_entry_continue(&(_idrm)->id, _entry, _id)
-
 #ifdef CONFIG_DBG_QDISC
 void os_system_tx_queue_dump(PNET_DEV dev);
 #endif /*CONFIG_DBG_QDISC*/
@@ -1454,5 +1256,9 @@ void os_system_tx_queue_dump(PNET_DEV dev);
 
 VOID os_module_init(VOID);
 VOID os_module_exit(VOID);
+
+void net_interface_down(IN struct net_device *net_dev);
+void net_interface_up(IN struct net_device *net_dev);
+
 
 #endif /* __RT_LINUX_H__ */

@@ -67,6 +67,7 @@ void read_channel_stats(RTMP_ADAPTER *pAd, UINT8 BandIdx, void *ChStat)
 	RTMP_MIB_PAIR Reg[UNI_CMD_MIB_MAX_PAIR];
 	P_MT_MIB_COUNTER_STAT pChStat = (P_MT_MIB_COUNTER_STAT)ChStat;
 
+#ifdef OLD_CHBUSY_TIME
 	Reg[0].Counter = UNI_CMD_RMAC_CNT_OBSS_AIRTIME;/* RMAC.AIRTIME14 OBSS Air time */
 	Reg[1].Counter = UNI_CMD_MIB_CNT_TX_DUR_CNT;/* M0SDR36 TX Air time */
 	Reg[2].Counter = UNI_CMD_MIB_CNT_RX_DUR_CNT;/* M0SDR37 RX Air time */
@@ -86,14 +87,28 @@ void read_channel_stats(RTMP_ADAPTER *pAd, UINT8 BandIdx, void *ChStat)
 	pChStat->PCcaTimeAcc[BandIdx] = (UINT32)(Reg[5].Value);
 	pChStat->MyMac2PhyTxTimeAcc[BandIdx] = (UINT32)(Reg[6].Value);
 	pChStat->BACountAcc[BandIdx] = (UINT32)(Reg[7].Value);
+#else
+	Reg[0].Counter = UNI_CMD_MIB_CNT_TX_DUR_CNT;/* M0SDR36 TX Air time */
+	Reg[1].Counter = UNI_CMD_MIB_CNT_CCA_TIME;
+
+	UniCmdMib(pAd, BandIdx, Reg, 2);
+
+	pChStat->MyTxAirtimeAcc[BandIdx] = (UINT32)(Reg[0].Value);
+	pChStat->CcaTimeAcc[BandIdx] = (UINT32)(Reg[1].Value);
+#endif /* OLD_CHBUSY_TIME */
 }
 
 void update_scan_channel_stats(RTMP_ADAPTER *pAd, UINT8 BandIdx, SCAN_CTRL *ScanCtrl)
 {
+#ifdef OLD_CHBUSY_TIME
 	UINT32	OBSSAirtime, MyTxAirtime, MyRxAirtime, PCCA_Time, MyTx2Airtime, BACount;
 	UINT32 ChBusyTime;
 	UINT64	BATime;
+#else
+	UINT32 ChBusyTime, CCA_Time, MyTxAirtime;
+#endif /* OLD_CHBUSY_TIME */
 
+#ifdef OLD_CHBUSY_TIME
 	//OBSS Air time
 	OBSSAirtime = diffu32(ScanCtrl->OffCannelScanStopStats.ObssAirtimeAcc[BandIdx],
 					ScanCtrl->OffCannelScanStartStats.ObssAirtimeAcc[BandIdx]);
@@ -158,6 +173,25 @@ void update_scan_channel_stats(RTMP_ADAPTER *pAd, UINT8 BandIdx, SCAN_CTRL *Scan
 		pAd->ChannelInfo.chanbusytime[pAd->ApCfg.current_channel_index],
 		pAd->ScanChnlStats.Rx_Time, pAd->ScanChnlStats.PCCA_Time,
 		pAd->ScanChnlStats.Obss_Time);
+#else
+	/* CCA time */
+	CCA_Time = diffu32(ScanCtrl->OffCannelScanStopStats.CcaTimeAcc[BandIdx],
+				ScanCtrl->OffCannelScanStartStats.CcaTimeAcc[BandIdx]);
+	pAd->ScanChnlStats.CCA_Time = CCA_Time;
+
+	/*My Tx Air time */
+	MyTxAirtime = diffu32(ScanCtrl->OffCannelScanStopStats.MyTxAirtimeAcc[BandIdx],
+					ScanCtrl->OffCannelScanStartStats.MyTxAirtimeAcc[BandIdx]);
+	pAd->ScanChnlStats.Tx_Time = MyTxAirtime;
+
+	ChBusyTime = MyTxAirtime + CCA_Time;
+	pAd->ChannelInfo.chanbusytime[pAd->ApCfg.current_channel_index] = ChBusyTime;
+
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		"ChannelBusyTime: %u Tx-Time: %u CCA Time: %u\n",
+		pAd->ChannelInfo.chanbusytime[pAd->ApCfg.current_channel_index],
+		pAd->ScanChnlStats.Tx_Time, pAd->ScanChnlStats.CCA_Time);
+#endif /* OLD_CHBUSY_TIME */
 }
 #endif /*ZERO_PKT_LOSS_SUPPORT*/
 
@@ -213,16 +247,17 @@ INT scan_ch_restore(RTMP_ADAPTER *pAd, UCHAR OpMode, struct wifi_dev *pwdev)
 		ch = wlan_operate_get_prim_ch(wdev);
 #endif
 	/*restore to original channel*/
-	if (WMODE_CAP_2G(wdev->PhyMode) && pAd->CommonCfg.need_fallback == 1) {
+	if (WMODE_CAP_2G(wdev->PhyMode) && pAd->CommonCfg.Bss2040NeedFallBack == 1) {
 		ht_bw = wlan_operate_get_ht_bw(wdev);
 		ext_cha = wlan_operate_get_ext_cha(wdev);
 	}
+	/*For adjusting bw when scan restore*/
+	wdev->bRestore = TRUE;
 
 	if (ch != 0)
 		wlan_operate_set_prim_ch(wdev, ch);
-	if (WMODE_CAP_2G(wdev->PhyMode) && pAd->CommonCfg.need_fallback == 1) {
+	if (WMODE_CAP_2G(wdev->PhyMode) && pAd->CommonCfg.Bss2040NeedFallBack == 1)
 		wlan_operate_set_ht_bw(wdev, ht_bw, ext_cha);
-	}
 	ch = wlan_operate_get_cen_ch_1(wdev);
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_WARN, "End of SCAN(TYPE: %d, BandIdx: %d), restore to BW(%d) channel %d, Total BSS[%02d]\n",
 			 ScanType, ScanCtrl->BandIdx, wlan_operate_get_bw(wdev), ch, ScanTab->BssNr);
@@ -265,7 +300,7 @@ INT scan_ch_restore(RTMP_ADAPTER *pAd, UCHAR OpMode, struct wifi_dev *pwdev)
 		if (pDot11h->InServiceMonitorCount) {
 			struct wifi_dev *apWdev = NULL;
 
-			pDot11h->ChannelMode = CHAN_NORMAL_MODE;
+			UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NORMAL_MODE);
 			/* Enable beacon tx for all BSS */
 			for (BssIdx = 0; BssIdx < MaxNumBss; BssIdx++) {
 				apWdev = &pAd->ApCfg.MBSSID[BssIdx].wdev;
@@ -276,7 +311,7 @@ INT scan_ch_restore(RTMP_ADAPTER *pAd, UCHAR OpMode, struct wifi_dev *pwdev)
 					UpdateBeaconHandler(pAd, apWdev, BCN_REASON(BCN_UPDATE_ENABLE_TX));
 			}
 		} else
-			pDot11h->ChannelMode = CHAN_SILENCE_MODE;
+			UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_SILENCE_MODE);
 	} else {
 		struct wifi_dev *apWdev = NULL;
 
@@ -328,22 +363,30 @@ INT scan_ch_restore(RTMP_ADAPTER *pAd, UCHAR OpMode, struct wifi_dev *pwdev)
 		if (STA_STATUS_TEST_FLAG(pStaCfg, fSTA_STATUS_MEDIA_STATE_CONNECTED) && (INFRA_ON(pStaCfg))) {
 			MAC_TABLE_ENTRY *pEntry = GetAssociatedAPByWdev(pAd, &pStaCfg->wdev);
 
-			RTMPSendNullFrame(pAd,
-							  pEntry,
-							  pAd->CommonCfg.TxRate,
-							  (OPSTATUS_TEST_FLAG(pAd, fOP_STATUS_WMM_INUSED) ? TRUE : FALSE),
-							  pAd->CommonCfg.bAPSDForcePowerSave ? PWR_SAVE : pStaCfg->PwrMgmt.Psm);
-			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO, "Send null frame\n");
+			if (pEntry) {
+				RtmpEnqueueForceNullFrame(pAd, pEntry->Addr, pEntry->CurrTxRate,
+								pEntry->wcid, pEntry->func_tb_idx,
+								CLIENT_STATUS_TEST_FLAG(pEntry, fCLIENT_STATUS_WMM_CAPABLE), TRUE, 0,
+								pStaCfg->PwrMgmt.Psm);
+				OS_WAIT(20);
+				if (AsicReadSkipTx(pAd, pEntry->wcid)) {
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_WARN,
+						"Reset Skip Tx for wcid:%d\n", pEntry->wcid);
+					AsicUpdateSkipTx(pAd, pEntry->wcid, 0);
+				}
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+					"Send null frame\n");
+			}
 		}
 #ifdef APCLI_AUTO_CONNECT_SUPPORT
-
+#ifndef RT_CFG80211_SUPPORT
 		if (pStaCfg && (pStaCfg->ApCliAutoConnectRunning == TRUE) &&
 			(ScanCtrl->PartialScan.bScanning == FALSE)) {
 			if (!ApCliAutoConnectExec(pAd, pwdev))
 				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 				"Fail to switch channel for ApCliAutoConnect!!!\n");
 		}
-
+#endif
 #endif /* APCLI_AUTO_CONNECT_SUPPORT */
 #ifdef APCLI_SUPPORT
 #ifdef WSC_AP_SUPPORT
@@ -401,6 +444,46 @@ INT scan_ch_restore(RTMP_ADAPTER *pAd, UCHAR OpMode, struct wifi_dev *pwdev)
 			(ScanInfo->bImprovedScan)) {	/* it is scan pending*/
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_WARN, "bFastRoamingScan ~~~ Get back to send data ~~~\n");
 		}
+	}  else {
+		struct wifi_dev *tdev = NULL;
+		UCHAR i = 0;
+		PSTA_ADMIN_CONFIG pStaCfg = NULL;
+
+		for (i = 0; i < WDEV_NUM_MAX; i++) {
+			tdev = pAd->wdev_list[i];
+			if (tdev == NULL || !tdev->if_up_down_state)
+				continue;
+			if (tdev->wdev_type == WDEV_TYPE_STA) {
+				pStaCfg = GetStaCfgByWdev(pAd, tdev);
+				break;
+			}
+		}
+
+		/*
+		To prevent data lost.
+		Send an NULL data with turned PSM bit on to current associated AP before SCAN
+		progress. Now, we need to send an NULL data with turned PSM bit off to AP,
+		when scan progress done
+		*/
+		if (pStaCfg &&
+			STA_STATUS_TEST_FLAG(pStaCfg, fSTA_STATUS_MEDIA_STATE_CONNECTED) && (INFRA_ON(pStaCfg))) {
+			MAC_TABLE_ENTRY *pEntry = GetAssociatedAPByWdev(pAd, &pStaCfg->wdev);
+
+			if (pEntry) {
+				RtmpEnqueueForceNullFrame(pAd, pEntry->Addr, pEntry->CurrTxRate,
+								pEntry->wcid, pEntry->func_tb_idx,
+								CLIENT_STATUS_TEST_FLAG(pEntry, fCLIENT_STATUS_WMM_CAPABLE), TRUE, 0,
+								pStaCfg->PwrMgmt.Psm);
+				OS_WAIT(20);
+				if (AsicReadSkipTx(pAd, pEntry->wcid)) {
+					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_WARN,
+						"Reset Skip Tx for wcid:%d\n", pEntry->wcid);
+					AsicUpdateSkipTx(pAd, pEntry->wcid, 0);
+				}
+				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+					"Send null frame\n");
+			}
+		}
 	}
 
 #endif /* CONFIG_STA_SUPPORT */
@@ -450,7 +533,7 @@ INT ch_switch_monitor_scan_ch_restore(RTMP_ADAPTER *pAd, UCHAR OpMode, struct wi
 			if (pDot11h->InServiceMonitorCount) {
 				struct wifi_dev *apWdev = NULL;
 
-				pDot11h->ChannelMode = CHAN_NORMAL_MODE;
+				UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_NORMAL_MODE);
 				/* Enable beacon tx for target BSS */
 				for (BssIdx = 0; BssIdx < MaxNumBss; BssIdx++) {
 					apWdev = &pAd->ApCfg.MBSSID[BssIdx].wdev;
@@ -463,7 +546,7 @@ INT ch_switch_monitor_scan_ch_restore(RTMP_ADAPTER *pAd, UCHAR OpMode, struct wi
 						UpdateBeaconHandler(pAd, apWdev, BCN_REASON(BCN_UPDATE_ENABLE_TX));
 				}
 			} else
-				pDot11h->ChannelMode = CHAN_SILENCE_MODE;
+				UPDATE_CH_MODE(&pDot11h->ChannelMode, CHAN_SILENCE_MODE);
 		} else {
 			struct wifi_dev *apWdev = NULL;
 
@@ -605,11 +688,14 @@ static INT scan_active(RTMP_ADAPTER *pAd, UCHAR OpMode, UCHAR ScanType, struct w
 	}
 #endif /* MBO_SUPPORT */
 #ifdef DOT11_EHT_BE
-	ie_info.frame_buf = (UCHAR *)(frm_buf + FrameLen);
-	FrameLen += eht_add_probe_req_ies(wdev, ie_info.frame_buf);
+	/*Add MLO IE in probe request if not use Wildcard SSID*/
+	if (ScanCtrl->SsidLen != 0) {
+		ie_info.frame_buf = (UCHAR *)(frm_buf + FrameLen);
+		FrameLen += eht_add_probe_req_ies(wdev, ie_info.frame_buf);
 
-	/* add MTK MLO IE depends on config */
-	FrameLen += build_mtk_tlv1_vendor_ie(pAd, wdev, (frm_buf + FrameLen), VIE_PROBE_REQ, BIT(MEDIATEK_TLV1_TYPE4));
+		/* add MTK MLO IE depends on config */
+		FrameLen += build_mtk_tlv1_vendor_ie(pAd, wdev, (frm_buf + FrameLen), VIE_PROBE_REQ, BIT(MEDIATEK_TLV1_TYPE4));
+	}
 #endif /*DOT11_EHT_BE*/
 
 #ifdef CUSTOMER_VENDOR_IE_SUPPORT
@@ -709,25 +795,6 @@ static BOOLEAN scan_type_stay_time_checker(
 		return FALSE;
 	}
 
-	if (ScanCtrl->Usr_dwell.isActive) {
-		stay_time = (ScanCtrl->Channel > 14) ? (ScanCtrl->Usr_dwell.dwell_t_5g) : (ScanCtrl->Usr_dwell.dwell_t_2g);
-		if (stay_time)
-			goto set_stay_time;
-	}
-	/* We need to shorten active scan time in order for WZC connect issue */
-	/* Chnage the channel scan time for CISCO stuff based on its IAPP announcement */
-	if (*ScanType == FAST_SCAN_ACTIVE)
-		stay_time = FAST_ACTIVE_SCAN_TIME;
-	else { /* must be SCAN_PASSIVE or SCAN_ACTIVE*/
-		if (WMODE_CAP_2G(wdev->PhyMode) &&
-			WMODE_CAP_5G(wdev->PhyMode)) {
-			if (ScanCtrl->Channel > 14)
-				stay_time = ScanTimeIn5gChannel;
-			else
-				stay_time = MIN_CHANNEL_TIME;
-			} else
-				stay_time = MAX_CHANNEL_TIME;
-	}
 
 #ifdef CONFIG_STA_SUPPORT
 #ifdef RT_CFG80211_SUPPORT
@@ -736,23 +803,16 @@ static BOOLEAN scan_type_stay_time_checker(
 	/* Since the Channel List is from Upper layer */
 	if (CFG80211DRV_OpsScanRunning(pAd) &&
 		(pAd->cfg80211_ctrl.Cfg80211ChanListLen == 1) &&
-		(wdev->wdev_type == WDEV_TYPE_P2P_DEVICE))
+		(wdev->wdev_type == WDEV_TYPE_P2P_DEVICE)) {
 		stay_time = 500;
+		goto set_stay_time;
+	}
 
 #endif /* RT_CFG80211_SUPPORT */
 #endif /* CONFIG_STA_SUPPORT */
-#ifdef CONFIG_AP_SUPPORT
-#ifdef OFFCHANNEL_SCAN_FEATURE
-	if (ScanCtrl->state == OFFCHANNEL_SCAN_START) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-			"offchannel scan setting stay time current state = %d\n", ScanCtrl->state);
-		stay_time = ScanCtrl->ScanTime[ScanCtrl->CurrentGivenChan_Index];
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
-				"stay time configured of channel index = %d time = %d\n",
-				ScanCtrl->CurrentGivenChan_Index, stay_time);
-	}
-#endif
-#endif
+
+
+
 #ifdef OFFCHANNEL_SCAN_FEATURE
 	ScanCtrl->OffChScan = TRUE;
 	ScanCtrl->OffChScan_Ongoing = TRUE;
@@ -763,10 +823,17 @@ static BOOLEAN scan_type_stay_time_checker(
 #else /* WIFI_UNIFIED_COMMAND */
 		RTMP_MIB_PAIR Reg[1];
 #endif /* !WIFI_UNIFIED_COMMAND */
-#ifdef OFFCHANNEL_SCAN_FEATURE
+
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+			"offchannel scan setting stay time current state = %d\n", ScanCtrl->state);
+		stay_time = ScanCtrl->ScanTime[ScanCtrl->CurrentGivenChan_Index];
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+				"stay time configured of channel index = %d time = %d\n",
+				ScanCtrl->CurrentGivenChan_Index, stay_time);
+
 		if (bScanPassive)
 			*ScanType = ScanCtrl->Offchan_Scan_Type[ScanCtrl->CurrentGivenChan_Index];
-#endif
+
 		NdisZeroMemory(Reg, sizeof(Reg));
 #ifdef WIFI_UNIFIED_COMMAND
 		if (cap->uni_cmd_support) {
@@ -780,28 +847,53 @@ static BOOLEAN scan_type_stay_time_checker(
 			MtCmdMultipleMibRegAccessRead(pAd, band_idx, Reg, 1);
 		}
 		pAutoChCtrl->AutoChSelCtrl.pre_pcca_time = Reg[0].Value;
-		ScanCtrl->ScanTimeActualStart = mt_ktime_get();
+		mt_get_time(&ScanCtrl->ScanTimeActualStart);
 #ifdef ZERO_PKT_LOSS_SUPPORT
 		/*read channel stats initial reading*/
-		pAd->ScanCtrl.ScanTimeStartMibEvent = ktime_get();
+		mt_get_time(&pAd->ScanCtrl.ScanTimeStartMibEvent);
 		read_channel_stats(pAd, band_idx, &(ScanCtrl->OffCannelScanStartStats));
 #endif
 		pAutoChCtrl->AutoChSelCtrl.pre_cca_nav_tx_time = AsicGetCCACnt(pAd, band_idx);
+		goto set_stay_time;
 	}
 #endif
-		phy_update_channel_info(pAd, Channel2Index(pAd, ScanCtrl->Channel));
-		/*enable getting NF, read CR per 20ms, 2 counts, about 40ms*/
-#ifdef WIFI_UNIFIED_COMMAND
-		UniCmdSetNoiseFloorControl(pAd, UNI_CMD_NF_INFO, 1, 20, 2, 0);
-#else
-		EnableNF(pAd, 1, 20, 2, 0);
+
+	if (ScanCtrl->ScanTime[0]
+#ifdef OFFCHANNEL_SCAN_FEATURE
+	 && ScanCtrl->state != OFFCHANNEL_SCAN_START
 #endif
+	 ) {
+		stay_time = ScanCtrl->ScanTime[0];
+		goto set_stay_time;
+	}
+
+	/* We need to shorten active scan time in order for WZC connect issue */
+	/* Change the channel scan time based on its IAPP announcement */
+	if (*ScanType == FAST_SCAN_ACTIVE)
+		stay_time = FAST_ACTIVE_SCAN_TIME;
+	else { /* must be SCAN_PASSIVE or SCAN_ACTIVE*/
+		if (WMODE_CAP_2G(wdev->PhyMode) &&
+			WMODE_CAP_5G(wdev->PhyMode)) {
+			if (ScanCtrl->Channel > 14)
+				stay_time = ScanTimeIn5gChannel;
+			else
+				stay_time = MIN_CHANNEL_TIME;
+			} else
+				stay_time = MAX_CHANNEL_TIME;
+	}
 
 set_stay_time:
-	if (ScanCtrl->ScanTime[0])
-		stay_time = ScanCtrl->ScanTime[0];
+	phy_update_channel_info(pAd, Channel2Index(pAd, ScanCtrl->Channel));
+
+	/*enable getting NF, read CR per 20ms, 2 counts, about 40ms*/
+#ifdef WIFI_UNIFIED_COMMAND
+	UniCmdSetNoiseFloorControl(pAd, UNI_CMD_NF_INFO, 1, 20, 2, 0);
+#else
+	EnableNF(pAd, 1, 20, 2, 0);
+#endif
 
 	RTMPSetTimer(sc_timer, stay_time);
+
 	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO, "SYNC - stay_time:%d\n", stay_time);
 	return TRUE;
 
@@ -836,9 +928,11 @@ BOOLEAN scan_active_probe_disallowed(RTMP_ADAPTER *pAd, UCHAR channel)
 {
 	BOOLEAN bScanPassive = FALSE;
 
+	/*for dfs ch, allow to probe for supplicant connection via active scan*/
 	if (channel > 14) {
 		if ((pAd->CommonCfg.bIEEE80211H == 1) &&
-			RadarChannelCheck(pAd, channel))
+			RadarChannelCheck(pAd, channel) &&
+			!(CFG80211DRV_OpsScanRunning(pAd) && pAd->ScanCtrl.SsidLen != 0))
 			bScanPassive = TRUE;
 	}
 
@@ -984,18 +1078,18 @@ BOOLEAN scan_next_channel(
 #ifdef WIFI_UNIFIED_COMMAND
 			struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
 #endif
-			/*resume fw log and host log when APCLI scan ends*/
-			if (ScanCtrl->dbg_lvl_ori != 0xff)
-				set_dbg_lvl_all(ScanCtrl->dbg_lvl_ori);
+			/*resume fw log when APCLI scan ends*/
+			if (strncmp(pAd->physical_dev->fw_log_ctrl.fw_log_arg, "0:0", 3)) {
 #ifdef WIFI_UNIFIED_COMMAND
-			if (cap->uni_cmd_support) {
-				MtUniCmdFwLog2Host(pAd, HOST2N9, 1);
-			} else
+				if (cap->uni_cmd_support) {
+					MtUniCmdFwLog2Host(pAd, HOST2N9, 1);
+				} else
 #endif
-				MtCmdFwLog2Host(pAd, 0, 1);
-			ScanCtrl->dbg_lvl_ori = 0xff;
+					MtCmdFwLog2Host(pAd, 0, 1);
+			}
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_NOTICE,
-				"Resume fw and host log after APCLI scan done!!\n");
+				"Resume fw log after APCLI scan done!!\n");
+			pAd->MsMibBucket.Enabled = TRUE;
 		}
 #endif
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO, "Scan complete for band %d channel:%d pending:%d \n",
@@ -1016,11 +1110,15 @@ BOOLEAN scan_next_channel(
 			Rsp.data.channel_data.channel = pAd->ChannelInfo.ChannelNo;
 #ifdef ZERO_PKT_LOSS_SUPPORT
 			Rsp.data.channel_data.tx_time = pAd->ScanChnlStats.Tx_Time;
+#ifdef OLD_CHBUSY_TIME
 			Rsp.data.channel_data.rx_time = pAd->ScanChnlStats.Rx_Time;
 			if (pAd->ScanChnlStats.Obss_Time >= pAd->ScanCtrl.ScanTimeDiff * 1000)
 				Rsp.data.channel_data.obss_time = (pAd->ScanCtrl.ScanTimeDiff * 1000);
 			else
 				Rsp.data.channel_data.obss_time = pAd->ScanChnlStats.Obss_Time;
+#else
+			Rsp.data.channel_data.cca_time = pAd->ScanChnlStats.CCA_Time;
+#endif /* OLD_CHBUSY_TIME */
 			Rsp.data.channel_data.actual_measured_time = pAd->ScanCtrl.ScanTimeDiff;
 #else
 			Rsp.data.channel_data.tx_time = pAd->ChannelInfo.ChStats.Tx_Time;
@@ -1050,18 +1148,17 @@ BOOLEAN scan_next_channel(
 			ScanCtrl->ScanTime[ScanCtrl->CurrentGivenChan_Index] = 0;
 			ScanCtrl->state = OFFCHANNEL_SCAN_INVALID;
 			ScanCtrl->Num_Of_Channels = 0;
-			/*resume fw log and host log when off-ch scan ends*/
-			if (ScanCtrl->dbg_lvl_ori != 0xff)
-				set_dbg_lvl_all(ScanCtrl->dbg_lvl_ori);
+			/*resume fw log when off-ch scan ends*/
+			if (strncmp(pAd->physical_dev->fw_log_ctrl.fw_log_arg, "0:0", 3)) {
 #ifdef WIFI_UNIFIED_COMMAND
-			if (cap->uni_cmd_support) {
-				MtUniCmdFwLog2Host(pAd, HOST2N9, 1);
-			} else
+				if (cap->uni_cmd_support) {
+					MtUniCmdFwLog2Host(pAd, HOST2N9, 1);
+				} else
 #endif
-				MtCmdFwLog2Host(pAd, 0, 1);
-			ScanCtrl->dbg_lvl_ori = 0xff;
+					MtCmdFwLog2Host(pAd, 0, 1);
+			}
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_WARN,
-				"Resume fw and host log after off-ch scan done!!\n");
+				"Resume fw log after off-ch scan done!!\n");
 #ifdef CONFIG_MAP_SUPPORT
 			if (IS_MAP_ENABLE(pAd))
 				memset(ScanCtrl->ScanGivenChannel, 0, MAX_AWAY_CHANNEL);
@@ -1112,6 +1209,7 @@ BOOLEAN scan_next_channel(
 						"Performing Scan Without changing BW\n");
 					wdev->restore_channel = wlan_operate_get_prim_ch(wdev);
 					wlan_operate_set_prim_ch(wdev, ScanCtrl->Channel);
+					UpdatePreACSInfo(pAd, wdev);
 				} else
 #endif
 				{
@@ -1124,6 +1222,7 @@ BOOLEAN scan_next_channel(
 							 "Radio Resource not available on ch%d\n", ScanCtrl->Channel);
 						return FALSE;
 					}
+					UpdatePreACSInfo(pAd, wdev);
 				}
 			} else
 #endif
@@ -1135,13 +1234,20 @@ BOOLEAN scan_next_channel(
 						 "Radio Resource not available on ch%d\n", ScanCtrl->Channel);
 					return FALSE;
 				}
+				UpdatePreACSInfo(pAd, wdev);
 			}
 		}
-
 		if (scan_type_stay_time_checker(pAd, wdev, &ScanType) == FALSE) {
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR, "Incorrect ScanType!\n");
 			return FALSE;
 		}
+#ifdef CONFIG_STA_SUPPORT
+#ifdef RT_CFG80211_SUPPORT
+#ifdef SCAN_SUPPORT
+		wdev->FireProbe_on_DFS = FALSE;
+#endif /* SCAN_SUPPORT */
+#endif /* RT_CFG80211_SUPPORT */
+#endif /* CONFIG_STA_SUPPORT */
 
 #ifdef APCLI_SUPPORT
 #ifdef CONFIG_MAP_SUPPORT
@@ -1571,7 +1677,7 @@ VOID ScanParmFill(
 	IN UCHAR ScanType)
 {
 	NdisZeroMemory(ScanReq->Ssid, MAX_LEN_OF_SSID);
-	ScanReq->SsidLen = (SsidLen > MAX_LEN_OF_SSID) ? MAX_LEN_OF_SSID : SsidLen;
+	ScanReq->SsidLen = (UINT8)((SsidLen > MAX_LEN_OF_SSID) ? MAX_LEN_OF_SSID : SsidLen);
 	NdisMoveMemory(ScanReq->Ssid, Ssid, ScanReq->SsidLen);
 	ScanReq->BssType = BssType;
 	ScanReq->ScanType = ScanType;
@@ -1583,7 +1689,7 @@ void wait_scan_stop(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_NOTICE,
 					"Stop scan for wdev %d\n", wdev->BssIdx);
 		RTMP_OS_REINIT_COMPLETION(&wdev->ScanInfo.scan_complete);
-		if (!RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&wdev->ScanInfo.scan_complete, WAIT_SCAN_STOP_TIME))
+		if (!RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&wdev->ScanInfo.scan_complete, RTMPMsecsToJiffies(WAIT_SCAN_STOP_TIME)))
 			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_NOTICE,
 				"wait scan timeout for wdev %d!!!\n", wdev->BssIdx);
 	}
@@ -1831,11 +1937,11 @@ INT RTMPIoctlQueryScanResult(
 }
 #endif /* CUSTOMER_VENDOR_IE_SUPPORT */
 #ifdef RT_CFG80211_SUPPORT
-static void update_survey_active_time(PRTMP_ADAPTER pAd, ktime_t time, UCHAR ch_idx)
+static void update_survey_active_time(PRTMP_ADAPTER pAd, mt_os_time_t time, UCHAR ch_idx)
 {
 	if (ch_idx >= MAX_NUM_OF_CHANNELS + 1)
 		return;
-	pAd->ScanCtrl.active_time[ch_idx] += ktime_to_us(ktime_sub(time,
+	pAd->ScanCtrl.active_time[ch_idx] += mt_os_time_to_us(mt_os_time_sub(time,
 						  pAd->ScanCtrl.survey_time));
 	pAd->ScanCtrl.survey_time = time;
 }
@@ -1853,9 +1959,8 @@ VOID phy_update_channel_info(
 	RTMP_MIB_PAIR Reg[7];
 #endif /* !WIFI_UNIFIED_COMMAND */
 #ifdef RT_CFG80211_SUPPORT
-	ktime_t cur_time;
+	mt_os_time_t cur_time;
 #endif
-
 	if (ch_index >= MAX_NUM_OF_CHANNELS + 1)
 		return;
 	NdisZeroMemory(Reg, sizeof(Reg));
@@ -1895,9 +2000,34 @@ VOID phy_update_channel_info(
 	pAd->ScanCtrl.pre_busytime = Reg[0].Value + Reg[1].Value + Reg[2].Value + Reg[3].Value;
 	pAd->ScanCtrl.ch_AvgNF[ch_index] = pAd->noise_floor;
 #ifdef RT_CFG80211_SUPPORT
-	cur_time = mt_ktime_get();
+	mt_get_time(&cur_time);
 	update_survey_active_time(pAd, cur_time, ch_index);
 #endif
+
+}
+
+INT8 show_phy_channel_info(
+	struct _RTMP_ADAPTER *pAd,
+	RTMP_MIB_PAIR *Reg)
+{
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		"==========phy channel info==========\n");
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		"obss time: %llu\n", Reg[0].Value);
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		"tx air time: %llu\n", Reg[1].Value);
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		"rx air time: %llu\n", Reg[2].Value);
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		"non wifi time: %llu\n", Reg[3].Value);
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		"cca nav tx time: %llu\n", Reg[4].Value);
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		"pcca time: %llu\n", Reg[5].Value);
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		"full pcca time: %llu\n", Reg[6].Value);
+	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
+		"====================================\n");
+	return TRUE;
 }
 #endif /* SCAN_SUPPORT */
-

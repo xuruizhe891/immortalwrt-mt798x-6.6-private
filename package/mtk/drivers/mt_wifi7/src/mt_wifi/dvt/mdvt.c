@@ -182,6 +182,10 @@ const MDVT_MODULE_UPDATE_T arMdvtModuleUpdateTable[] = {
 	{MDVT_MODULE_BF,					"beamform"},
 	{MDVT_MODULE_RLM_CMM,                                   "rlmcmm"},
 	{MDVT_MODULE_UMAC_CFG,					"umaccfg"},
+	{MDVT_MODULE_MLO_AGC,					"mloagc"},
+	{MDVT_MODULE_TPUT,					"thput"},
+	{MDVT_MODULE_PRMBPUNC_TXD,				"prmbpunctxd"},
+	{MDVT_MODULE_MLO_RA,					"mlora"},
 	{MDVT_MODULE_MAX,						"all"}
 };
 size_t u4MdvtModuleUpdateTableSize = sizeof(arMdvtModuleUpdateTable) / sizeof(MDVT_MODULE_UPDATE_T);
