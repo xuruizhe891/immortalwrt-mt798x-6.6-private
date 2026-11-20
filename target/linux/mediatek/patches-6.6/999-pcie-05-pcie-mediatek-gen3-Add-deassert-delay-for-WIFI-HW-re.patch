@@ -1,0 +1,67 @@
+From 4d83e35d26f74e3321fc4820efdeba2879b65e7e Mon Sep 17 00:00:00 2001
+From: Jianguo Zhang <jianguo.zhang@mediatek.com>
+Date: Thu, 25 Dec 2025 16:28:46 +0800
+Subject: [PATCH] pcie: mediatek-gen3: Add deassert delay for WIFI HW reset
+
+# ECR 变更索引:
+# - ECR-v11-010: 复位流补丁组的 deassert 延时(与 03/04 及 mt7987a.dtsi 极性配套)
+# 来源: mtk-openwrt-feeds 24.10 同名补丁; 当前形态来源提交
+#        fd89ee1028e4328a0340cedb9558c66971f6e146 (2026-01-06,
+#        [kernel-6.6][pcie][mt7988][PATCH 1/2, Update PCIE wifi-hw-reset mechanism and fix mt7988d wifi-reset]),
+#        初次引入 21b63859d418bc59e87f7a7ad883383f9d6ec696 (2025-12-26,
+#        [kernel-6.6][pcie][mt7988][Add WIFI HW reset deassert delay]),
+#        对齐快照头 c58bfb6bc8462ac51adc59d6ed6b9dbd7781f3a2。
+#        补丁主体与 24.10 版一致(2026-11-21 diff 实测)。
+#        首行 From 4d83e35d... 是 MTK 原始 git 的 format-patch 提交 id, 不是 feeds 仓提交。
+# reason: 新增 wifi_deassert_delay_ms 字段与 DTS 属性 wifi-deassert-msleep 读取,
+#        WiFi 复位拉低(deassert)后补一次 msleep 再放行 PCIe 检测, 防射频芯片
+#        冷启动阶段复位释放过快导致 PCIe 链路不稳。
+
+[Description]
+Add deassert delay for WIFI HW reset.
+
+[Release-log]
+N/A
+
+Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
+---
+ drivers/pci/controller/pcie-mediatek-gen3.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+--- a/drivers/pci/controller/pcie-mediatek-gen3.c
++++ b/drivers/pci/controller/pcie-mediatek-gen3.c
+@@ -162,6 +162,7 @@ struct mtk_pcie_irq {
+  * @max_link_width: PCIe slot max supported link width
+  * @wifi_reset: reset pin for WIFI chip
+  * @wifi_reset_delay_ms: delaty time for WIFI chip reset
++ * @wifi_deassert_delay_ms: delaty time after WIFI chip reset
+  * @irq: PCIe controller interrupt number
+  * @num_irqs: PCIe irqs count
+  * @irqs: PCIe controller interrupts information
+@@ -188,6 +189,7 @@ struct mtk_gen3_pcie {
+ 
+ 	struct gpio_desc *wifi_reset;
+ 	u32 wifi_reset_delay_ms;
++	u32 wifi_deassert_delay_ms;
+ 
+ 	int irq;
+ 	int num_irqs;
+@@ -454,6 +456,7 @@ static int mtk_pcie_startup_port(struct
+ 		gpiod_set_value_cansleep(pcie->wifi_reset, 1);
+ 		msleep(pcie->wifi_reset_delay_ms);
+ 		gpiod_set_value_cansleep(pcie->wifi_reset, 0);
++		msleep(pcie->wifi_deassert_delay_ms);
+ 	}
+ 
+ 	/* Assert all reset signals */
+@@ -1114,6 +1117,10 @@ static int mtk_pcie_parse_port(struct mt
+ 		}
+ 	}
+ 
++	pcie->wifi_deassert_delay_ms = 0;
++	of_property_read_u32(dev->of_node, "wifi-deassert-msleep",
++			     &pcie->wifi_deassert_delay_ms);
++
+ 	return 0;
+ }
+ 

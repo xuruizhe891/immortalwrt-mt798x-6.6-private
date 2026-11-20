@@ -1,0 +1,47 @@
+From: MediaTek Inc.
+Subject: [PATCH] pci: pcie-mediatek-gen3: adjust WIFI HW reset flow
+
+# ECR 变更索引:
+# - ECR-v11-010: 复位流补丁组的允许外部控制与 IS_ERR_OR_NULL 判据修正(与 03/05 及 mt7987a.dtsi 极性配套)
+# 来源: mtk-openwrt-feeds 24.10 同名补丁; 来源提交
+#        fd89ee1028e4328a0340cedb9558c66971f6e146 (2026-01-06,
+#        [kernel-6.6][pcie][mt7988][PATCH 1/2, Update PCIE wifi-hw-reset mechanism and fix mt7988d wifi-reset]),
+#        对齐快照头 c58bfb6bc8462ac51adc59d6ed6b9dbd7781f3a2。
+#        补丁主体与 24.10 版一致(2026-11-21 diff 实测)。
+# reason: startup 侧 wifi_reset 判空由指针非空判断改 IS_ERR_OR_NULL,
+#        防 devm_gpiod_get_optional 失败返回 ERR_PTR 时被当有效指针解引用;
+#        parse 侧对 -EBUSY 单独放行(打 "WiFi reset GPIO source is external" 警告后不返回错误),
+#        允许复位 GPIO 被外部模块占用时本口 probe 继续, 双 PCIe 口才能都探测成功。
+---
+--- a/drivers/pci/controller/pcie-mediatek-gen3.c
++++ b/drivers/pci/controller/pcie-mediatek-gen3.c
+@@ -450,7 +450,7 @@ static int mtk_pcie_startup_port(struct
+ 	val |= PCIE_DISABLE_DVFSRC_VLT_REQ;
+ 	writel_relaxed(val, pcie->base + PCIE_MISC_CTRL_REG);
+ 
+-	if (pcie->wifi_reset) {
++	if (!IS_ERR_OR_NULL(pcie->wifi_reset)) {
+ 		gpiod_set_value_cansleep(pcie->wifi_reset, 1);
+ 		msleep(pcie->wifi_reset_delay_ms);
+ 		gpiod_set_value_cansleep(pcie->wifi_reset, 0);
+@@ -1099,10 +1099,18 @@ static int mtk_pcie_parse_port(struct mt
+ 							   GPIOD_OUT_LOW);
+ 		if (IS_ERR(pcie->wifi_reset)) {
+ 			ret = PTR_ERR(pcie->wifi_reset);
+-			if (ret != -EPROBE_DEFER)
++
++			/* Allow other modules to control the WiFi reset GPIO */
++			if (ret == -EBUSY) {
++				dev_warn(dev,
++					"WiFi reset GPIO source is external\n");
++			} else if (ret != -EPROBE_DEFER) {
+ 				dev_err(dev,
+ 					"failed to request WIFI reset gpio\n");
+-			return ret;
++				return ret;
++			} else {
++				return ret;
++			}
+ 		}
+ 	}
+ 

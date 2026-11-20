@@ -4,6 +4,11 @@
  * Author: Sam.Shih <sam.shih@mediatek.com>
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-010: wifi-reset-gpios 极性对齐 mtk-openwrt-feeds 新复位时序 (GPIO_ACTIVE_LOW)
+ */
+
 /dts-v1/;
 #include <dt-bindings/leds/common.h>
 #include "mt7987.dtsi"
@@ -40,7 +45,8 @@
 &pcie0 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&pcie0_pins>;
-	wifi-reset-gpios = <&pio 38 GPIO_ACTIVE_HIGH>;
+	/* ECR-v11-010: 极性改 ACTIVE_LOW, 对齐 999-pcie-03 新版硬件复位时序要求 */
+	wifi-reset-gpios = <&pio 38 GPIO_ACTIVE_LOW>;
         wifi-reset-msleep = <1000>;
 	status = "okay";
 };

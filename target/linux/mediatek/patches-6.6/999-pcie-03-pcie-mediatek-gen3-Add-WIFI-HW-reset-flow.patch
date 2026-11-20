@@ -10,6 +10,20 @@ Add WIFI HW reset before PCIe host detects EP device for reboot.
 NA
 
 Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
+
+# ECR 变更索引:
+# - ECR-v11-010: PCIe host 检测 EP 前对 WiFi 芯片打硬件复位脉冲, 与 04/05 及 mt7987a.dtsi 极性配套
+# 来源: mtk-openwrt-feeds 24.10 同名补丁; 当前形态来源提交
+#        fd89ee1028e4328a0340cedb9558c66971f6e146 (2026-01-06,
+#        [kernel-6.6][pcie][mt7988][PATCH 1/2, Update PCIE wifi-hw-reset mechanism and fix mt7988d wifi-reset]),
+#        更早形态 bf4a818348bc749669ee639e607b00c5bb223d61 (2025-01-03),
+#        对齐快照头 c58bfb6bc8462ac51adc59d6ed6b9dbd7781f3a2。
+#        补丁主体与 24.10 版逐字一致(2026-11-21 diff 实测, 差异 0 行)。
+#        首行 From 47baf08ae... 是 MTK 原始 git 的 format-patch 提交 id, 不是 feeds 仓提交。
+# reason: PCIe host 检测 EP 设备之前对 WiFi 芯片打硬件复位脉冲--读 DTS 属性
+#        wifi-reset-msleep 得脉宽, 取名为 "wifi-reset" 的 gpiod(可选), 拉高、
+#        msleep 脉宽、拉低, 之后才进入 Assert reset signals; 不加这段时
+#        重启场景 host 检测 EP 与 WiFi 芯片复位时序耦合, 探测顺序不固定。
 ---
  drivers/pci/controller/pcie-mediatek-gen3.c | 29 +++++++++++++++++++++
  1 file changed, 29 insertions(+)
@@ -52,20 +66,20 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  	int irq;
  	int num_irqs;
  	struct mtk_pcie_irq *irqs;
-@@ -447,6 +455,12 @@ static int mtk_pcie_startup_port(struct
- 	val |= PCIE_MAC_RSTB | PCIE_PHY_RSTB | PCIE_BRG_RSTB | PCIE_PE_RSTB;
- 	writel_relaxed(val, pcie->base + PCIE_RST_CTRL_REG);
+@@ -442,6 +450,12 @@ static int mtk_pcie_startup_port(struct
+ 	val |= PCIE_DISABLE_DVFSRC_VLT_REQ;
+ 	writel_relaxed(val, pcie->base + PCIE_MISC_CTRL_REG);
  
 +	if (pcie->wifi_reset) {
-+		gpiod_set_value_cansleep(pcie->wifi_reset, 0);
-+	msleep(pcie->wifi_reset_delay_ms);printk("start wifi reset");
 +		gpiod_set_value_cansleep(pcie->wifi_reset, 1);
++		msleep(pcie->wifi_reset_delay_ms);
++		gpiod_set_value_cansleep(pcie->wifi_reset, 0);
 +	}
 +
- 	/*
- 	 * Described in PCIe CEM specification sections 2.2 (PERST# Signal)
- 	 * and 2.2.1 (Initial Power-Up (G3 to S0)).
-@@ -1078,6 +1092,21 @@ static int mtk_pcie_parse_port(struct mt
+ 	/* Assert all reset signals */
+ 	val = readl_relaxed(pcie->base + PCIE_RST_CTRL_REG);
+ 	val |= PCIE_MAC_RSTB | PCIE_PHY_RSTB | PCIE_BRG_RSTB | PCIE_PE_RSTB;
+@@ -1078,6 +1092,20 @@ static int mtk_pcie_parse_port(struct mt
  		return ret;
  	}
  
@@ -81,7 +95,6 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
 +					"failed to request WIFI reset gpio\n");
 +			return ret;
 +		}
-+
 +	}
 +
  	return 0;
