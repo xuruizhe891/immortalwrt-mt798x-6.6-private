@@ -10,10 +10,25 @@ Add PCIe IRQ affinity support.
 N/A
 
 Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
+
+# ECR 变更索引:
+# - ECR-v11-009: PCIe MSI 中断按四组使能寄存器分组, 支持中断亲和性与按组屏蔽
+# 来源: mtk-openwrt-feeds 24.10 同名补丁; 来源提交
+#        bf4a818348bc749669ee639e607b00c5bb223d61 (2025-01-03,
+#        [openwrt-24][common][pcie][Update pcie driver for Filogic SoC support]),
+#        对齐快照头 c58bfb6bc8462ac51adc59d6ed6b9dbd7781f3a2。
+#        补丁主体与 24.10 版逐字一致(2026-11-21 diff 实测, 差异 0 行)。
+#        首行 From 9193e345... 是 MTK 原始 git 的 format-patch 提交 id, 不是 feeds 仓提交。
+# reason: PCIe MSI 中断按四组使能寄存器分组(group0 合并收所有 MSI、group1 每个 MSI 独立中断、
+#        group_binding 绑定全部组, 见 enum mtk_msi_group_type), mtk_msi_set 的 enable 与
+#        saved_irq_state 按组展开, 使中断亲和性与按组屏蔽可用; PCIE_MSI_SET 各组使能偏移
+#        0x0c、0x1c0、0x1e0 由硬件寄存器布局决定。
 ---
  drivers/pci/controller/pcie-mediatek-gen3.c | 270 ++++++++++++++++++--
  1 file changed, 242 insertions(+), 28 deletions(-)
 
+diff --git a/drivers/pci/controller/pcie-mediatek-gen3.c b/drivers/pci/controller/pcie-mediatek-gen3.c
+index e7e92d1..49bb70f 100644
 --- a/drivers/pci/controller/pcie-mediatek-gen3.c
 +++ b/drivers/pci/controller/pcie-mediatek-gen3.c
 @@ -52,6 +52,7 @@
@@ -38,10 +53,11 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  
  #define PCIE_MSI_SET_ADDR_HI_BASE	0xc80
  #define PCIE_MSI_SET_ADDR_HI_OFFSET	0x04
-@@ -101,15 +109,41 @@
+@@ -100,16 +108,42 @@
+ #define PCIE_ATR_TLP_TYPE_MEM		PCIE_ATR_TLP_TYPE(0)
  #define PCIE_ATR_TLP_TYPE_IO		PCIE_ATR_TLP_TYPE(2)
  
- /**
++/**
 + * enum mtk_msi_group_type - PCIe controller MSI group type
 + * @group0_merge_msi: all MSI are merged to group0
 + * @group1_direct_msi: all MSI have independent IRQs via group1
@@ -53,7 +69,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
 +	group_binding_msi,
 +};
 +
-+/**
+ /**
   * struct mtk_msi_set - MSI information for each set
   * @base: IO mapped register base
 + * @enable: IO mapped enable register address
@@ -113,7 +129,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  	struct mutex lock;
  	DECLARE_BITMAP(msi_irq_in_use, PCIE_MSI_IRQS_NUM);
  };
-@@ -327,14 +367,23 @@ static int mtk_pcie_set_trans_table(stru
+@@ -327,14 +367,23 @@ static int mtk_pcie_set_trans_table(struct mtk_gen3_pcie *pcie,
  
  static void mtk_pcie_enable_msi(struct mtk_gen3_pcie *pcie)
  {
@@ -139,7 +155,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  		msi_set->msg_addr = pcie->reg_base + PCIE_MSI_SET_BASE_REG +
  				    i * PCIE_MSI_SET_OFFSET;
  
-@@ -462,10 +511,53 @@ static int mtk_pcie_startup_port(struct
+@@ -462,10 +511,53 @@ static int mtk_pcie_startup_port(struct mtk_gen3_pcie *pcie)
  	return 0;
  }
  
@@ -195,7 +211,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  }
  
  static void mtk_pcie_msi_irq_mask(struct irq_data *data)
-@@ -522,15 +614,19 @@ static void mtk_msi_bottom_irq_mask(stru
+@@ -522,15 +614,19 @@ static void mtk_msi_bottom_irq_mask(struct irq_data *data)
  {
  	struct mtk_msi_set *msi_set = irq_data_get_irq_chip_data(data);
  	struct mtk_gen3_pcie *pcie = data->domain->host_data;
@@ -217,7 +233,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  	raw_spin_unlock_irqrestore(&pcie->irq_lock, flags);
  }
  
-@@ -538,15 +634,19 @@ static void mtk_msi_bottom_irq_unmask(st
+@@ -538,15 +634,19 @@ static void mtk_msi_bottom_irq_unmask(struct irq_data *data)
  {
  	struct mtk_msi_set *msi_set = irq_data_get_irq_chip_data(data);
  	struct mtk_gen3_pcie *pcie = data->domain->host_data;
@@ -239,7 +255,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  	raw_spin_unlock_irqrestore(&pcie->irq_lock, flags);
  }
  
-@@ -555,7 +655,7 @@ static struct irq_chip mtk_msi_bottom_ir
+@@ -555,7 +655,7 @@ static struct irq_chip mtk_msi_bottom_irq_chip = {
  	.irq_mask		= mtk_msi_bottom_irq_mask,
  	.irq_unmask		= mtk_msi_bottom_irq_unmask,
  	.irq_compose_msi_msg	= mtk_compose_msi_msg,
@@ -248,7 +264,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  	.name			= "MSI",
  };
  
-@@ -652,11 +752,28 @@ static void mtk_intx_eoi(struct irq_data
+@@ -652,11 +752,28 @@ static void mtk_intx_eoi(struct irq_data *data)
  	writel_relaxed(BIT(hwirq), pcie->base + PCIE_INT_STATUS_REG);
  }
  
@@ -278,7 +294,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  	.name			= "INTx",
  };
  
-@@ -730,7 +847,10 @@ out_put_node:
+@@ -730,7 +847,10 @@ static int mtk_pcie_init_irq_domains(struct mtk_gen3_pcie *pcie)
  
  static void mtk_pcie_irq_teardown(struct mtk_gen3_pcie *pcie)
  {
@@ -290,7 +306,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  
  	if (pcie->intx_domain)
  		irq_domain_remove(pcie->intx_domain);
-@@ -741,16 +861,26 @@ static void mtk_pcie_irq_teardown(struct
+@@ -741,16 +861,26 @@ static void mtk_pcie_irq_teardown(struct mtk_gen3_pcie *pcie)
  	if (pcie->msi_bottom_domain)
  		irq_domain_remove(pcie->msi_bottom_domain);
  
@@ -320,7 +336,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  
  	do {
  		msi_status = readl_relaxed(msi_set->base +
-@@ -781,22 +911,91 @@ static void mtk_pcie_irq_handler(struct
+@@ -781,22 +911,91 @@ static void mtk_pcie_irq_handler(struct irq_desc *desc)
  		generic_handle_domain_irq(pcie->intx_domain,
  					  irq_bit - PCIE_INTX_SHIFT);
  
@@ -333,8 +349,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
 +		for_each_set_bit_from(irq_bit, &status, PCIE_MSI_SET_NUM +
 +				      PCIE_MSI_SHIFT) {
 +			mtk_pcie_msi_handler(desc, irq_bit - PCIE_MSI_SHIFT);
- 
--		writel_relaxed(BIT(irq_bit), pcie->base + PCIE_INT_STATUS_REG);
++
 +			writel_relaxed(BIT(irq_bit), pcie->base +
 +				       PCIE_INT_STATUS_REG);
 +		}
@@ -342,7 +357,8 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
 +		for (irq_bit = PCIE_MSI_SHIFT; irq_bit < (PCIE_MSI_SET_NUM +
 +		     PCIE_MSI_SHIFT); irq_bit++) {
 +			mtk_pcie_msi_handler(desc, irq_bit - PCIE_MSI_SHIFT);
-+
+ 
+-		writel_relaxed(BIT(irq_bit), pcie->base + PCIE_INT_STATUS_REG);
 +			writel_relaxed(BIT(irq_bit), pcie->base +
 +				       PCIE_INT_STATUS_REG);
 +		}
@@ -418,7 +434,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  
  	err = mtk_pcie_init_irq_domains(pcie);
  	if (err)
-@@ -806,7 +1005,14 @@ static int mtk_pcie_setup_irq(struct mtk
+@@ -806,7 +1005,14 @@ static int mtk_pcie_setup_irq(struct mtk_gen3_pcie *pcie)
  	if (pcie->irq < 0)
  		return pcie->irq;
  
@@ -434,7 +450,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  
  	return 0;
  }
-@@ -866,6 +1072,12 @@ static int mtk_pcie_parse_port(struct mt
+@@ -866,6 +1072,12 @@ static int mtk_pcie_parse_port(struct mtk_gen3_pcie *pcie)
  	if (pcie->max_link_width < 0)
  		dev_err(dev, "failed to get max link width\n");
  
@@ -447,7 +463,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  	return 0;
  }
  
-@@ -1016,7 +1228,7 @@ static void mtk_pcie_remove(struct platf
+@@ -1016,7 +1228,7 @@ static void mtk_pcie_remove(struct platform_device *pdev)
  
  static void mtk_pcie_irq_save(struct mtk_gen3_pcie *pcie)
  {
@@ -456,7 +472,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  
  	raw_spin_lock(&pcie->irq_lock);
  
-@@ -1025,8 +1237,9 @@ static void mtk_pcie_irq_save(struct mtk
+@@ -1025,8 +1237,9 @@ static void mtk_pcie_irq_save(struct mtk_gen3_pcie *pcie)
  	for (i = 0; i < PCIE_MSI_SET_NUM; i++) {
  		struct mtk_msi_set *msi_set = &pcie->msi_sets[i];
  
@@ -468,7 +484,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  	}
  
  	raw_spin_unlock(&pcie->irq_lock);
-@@ -1034,7 +1247,7 @@ static void mtk_pcie_irq_save(struct mtk
+@@ -1034,7 +1247,7 @@ static void mtk_pcie_irq_save(struct mtk_gen3_pcie *pcie)
  
  static void mtk_pcie_irq_restore(struct mtk_gen3_pcie *pcie)
  {
@@ -477,7 +493,7 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  
  	raw_spin_lock(&pcie->irq_lock);
  
-@@ -1043,8 +1256,9 @@ static void mtk_pcie_irq_restore(struct
+@@ -1043,8 +1256,9 @@ static void mtk_pcie_irq_restore(struct mtk_gen3_pcie *pcie)
  	for (i = 0; i < PCIE_MSI_SET_NUM; i++) {
  		struct mtk_msi_set *msi_set = &pcie->msi_sets[i];
  
@@ -489,3 +505,6 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
  	}
  
  	raw_spin_unlock(&pcie->irq_lock);
+-- 
+2.46.0
+
