@@ -995,6 +995,8 @@ define U-Boot/mt7988_rfb-sd
   DEPENDS:=+trusted-firmware-a-mt7988-sdmmc-comb
 endef
 
+# ECR-v11-017: UBOOT_TARGETS 补 7dr7230-v2 条目 —— DUMP 按此白名单生成 Kconfig 符号,
+# 缺行则符号不生成, .config 的 =y 被 defconfig 砍掉, u-boot 包不构建而引导产物靠缓存假成功
 UBOOT_TARGETS := \
 	mt7620_mt7530_rfb \
 	mt7620_rfb \
@@ -1072,6 +1074,7 @@ UBOOT_TARGETS := \
 	mt7988_bananapi_bpi-r4-poe-emmc \
 	mt7988_bananapi_bpi-r4-poe-sdmmc \
 	mt7988_bananapi_bpi-r4-poe-snand \
+	mt7988_tplink_tl-7dr7230-v2 \
 	mt7988_rfb-spim-nand \
 	mt7988_rfb-snand \
 	mt7988_rfb-nor \
