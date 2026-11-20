@@ -28,38 +28,48 @@ Signed-off-by: Bo-Cun Chen <bc-bocun.chen@mediatek.com>
  static int mtk_free_dev(struct mtk_eth *eth)
  {
  	int i;
-@@ -5671,6 +5677,15 @@ static int mtk_probe(struct platform_dev
+@@ -5710,6 +5710,20 @@
  		}
  	}
  
 +	/* we run 2 devices on the same DMA ring so we need a dummy device
 +	 * for NAPI to work
 +	 */
-+	init_dummy_netdev(&eth->dummy_dev);
-+	eth->dummy_dev.threaded = 1;
-+	strcpy(eth->dummy_dev.name, "mtk_eth");
-+	netif_napi_add(&eth->dummy_dev, &eth->tx_napi, mtk_napi_tx);
-+	netif_napi_add(&eth->dummy_dev, &eth->rx_napi, mtk_napi_rx);
++	eth->dummy_dev = alloc_netdev_dummy(0);
++	if (!eth->dummy_dev) {
++		err = -ENOMEM;
++		dev_err(eth->dev, "failed to allocated dummy device\n");
++		goto err_deinit_ppe;
++	}
++	eth->dummy_dev->threaded = 1;
++	strcpy(eth->dummy_dev->name, "mtk_eth");
++	netif_napi_add(eth->dummy_dev, &eth->tx_napi, mtk_napi_tx);
++	netif_napi_add(eth->dummy_dev, &eth->rx_napi, mtk_napi_rx);
 +
  	for (i = 0; i < MTK_MAX_DEVS; i++) {
  		if (!eth->netdev[i])
  			continue;
-@@ -5685,15 +5700,6 @@ static int mtk_probe(struct platform_dev
+@@ -5723,20 +5737,6 @@
+ 				   "mediatek frame engine at 0x%08lx, irq %d\n",
  				   eth->netdev[i]->base_addr, eth->irq[0]);
  	}
- 
+-
 -	/* we run 2 devices on the same DMA ring so we need a dummy device
 -	 * for NAPI to work
 -	 */
--	init_dummy_netdev(&eth->dummy_dev);
--	eth->dummy_dev.threaded = 1;
--	strcpy(eth->dummy_dev.name, "mtk_eth");
--	netif_napi_add(&eth->dummy_dev, &eth->tx_napi, mtk_napi_tx);
--	netif_napi_add(&eth->dummy_dev, &eth->rx_napi, mtk_napi_rx);
--
+-	eth->dummy_dev = alloc_netdev_dummy(0);
+-	if (!eth->dummy_dev) {
+-		err = -ENOMEM;
+-		dev_err(eth->dev, "failed to allocated dummy device\n");
+-		goto err_unreg_netdev;
+-	}
+-	eth->dummy_dev->threaded = 1;
+-	strcpy(eth->dummy_dev->name, "mtk_eth");
+-	netif_napi_add(eth->dummy_dev, &eth->tx_napi, mtk_napi_tx);
+-	netif_napi_add(eth->dummy_dev, &eth->rx_napi, mtk_napi_rx);
+ 
  	mtketh_debugfs_init(eth);
  	debug_proc_init(eth);
- 
 @@ -5704,6 +5710,7 @@ static int mtk_probe(struct platform_dev
  	return 0;
  
