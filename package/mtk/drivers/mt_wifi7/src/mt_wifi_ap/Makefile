@@ -37,6 +37,9 @@ endif
 ifeq ($(CONFIG_FIRST_IF_MT7993),y)
 CHIPSET = mt7993
 endif
+ifeq ($(CONFIG_FIRST_IF_BLACKHAWK),y)
+CHIPSET = blackhawk
+endif
 
 # WM RAM TYPE
 #WM_RAM - mobile | rebb
@@ -93,14 +96,6 @@ include $(TOP_DIR)/mk/obj/dvt.mk
 include $(TOP_DIR)/mk/obj/profiles.mk
 
 ccflags-y += $(WFLAGS)
-ccflags-y += -Wno-error=misleading-indentation
-ccflags-y += -Wno-error=attribute-warning
-ccflags-y += -Wno-error=enum-conversion
-ccflags-y += -Wno-error=enum-int-mismatch
-ccflags-y += -Wno-error=cast-function-type
-ccflags-y += -Wno-error=implicit-fallthrough
-ccflags-y += -Wno-error=discarded-qualifiers
-
 ifeq ($(CONFIG_CFG80211_SUPPORT),y)
     GLOBAL_INCLUDES_NL80211 = include/uapi/linux/mtk_nl80211_inc
     ccflags-y += -I$(GLOBAL_INCLUDES_NL80211)
@@ -132,6 +127,10 @@ ifeq ($(CONFIG_CAL_BIN_FILE_SUPPORT),y)
     ccflags-y += -DCAL_BIN_FILE_SUPPORT
 endif
 
+ifeq ($(CONFIG_ICVERR_RESET_RRO),y)
+    ccflags-y += -DICVERR_RESET_RRO
+endif
+
 
 ifeq ($(CONFIG_RTMP_TEMPERATURE_TX_ALC),y)
     ccflags-y += -DRTMP_TEMPERATURE_TX_ALC
@@ -153,9 +152,10 @@ ccflags-y += -DHOSTAPD_PMKID_IN_DRIVER_SUPPORT
 endif
 endif
 
-ccflags-y += -DMTK_FE_RESET_RECOVER
-
 ccflags-y += -DHTC_DECRYPT_IOT
+ifeq ($(CONFIG_MEDIATEK_NETSYS_V3),y)
+ccflags-y += -DMTK_FE_RESET_RECOVER
+endif
 
 ccflags-y += -Inet/nat
 #ccflags-y += -DDBG_STARVATION
@@ -240,6 +240,7 @@ $(MOD_NAME)-objs := \
 	$(obj_dvt)\
 	$(obj_profiles)
 endif
+
 
 #
 #  openWRT
