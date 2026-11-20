@@ -25,7 +25,7 @@
 #ifdef WED_PAO_SUPPORT
 #include "regs/reg_v3/pao_hw.h"
 #endif
-#include <stdarg.h>
+#include <linux/stdarg.h>
 #include "mcu/warp_woif.h"
 #include "mcu/warp_wo.h"
 #include "warp_meminfo_list.h"
@@ -182,7 +182,7 @@ wdma_proc_show(struct seq_file *seq, void *v)
 static int
 wdma_proc_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, wdma_proc_show, PDE_DATA(file_inode(file)));
+	return single_open(file, wdma_proc_show, pde_data(file_inode(file)));
 }
 
 /*
@@ -196,7 +196,7 @@ wdma_proc_write(struct file *file, const char __user *buff,
 	char value[64] = {0};
 	char *end;
 	char choice;
-	struct wdma_entry *wdma = (struct wdma_entry *)PDE_DATA(file_inode(file));
+	struct wdma_entry *wdma = (struct wdma_entry *)pde_data(file_inode(file));
 
 	if (buff && !copy_from_user(value, buff, len1)) {
 		choice = warp_str_tol(value, &end, 10);
@@ -282,7 +282,7 @@ warp_proc_handle(struct seq_file *seq, struct warp_entry *entry)
 static int
 wed_proc_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, wed_proc_show, PDE_DATA(file_inode(file)));
+	return single_open(file, wed_proc_show, pde_data(file_inode(file)));
 }
 
 /*
@@ -295,7 +295,7 @@ wed_proc_write(struct file *file, const char __user *buff,
 	char value[64] = {0};
 	char *end;
 	char choice;
-	struct wed_entry *wed = (struct wed_entry *)PDE_DATA(file_inode(file));
+	struct wed_entry *wed = (struct wed_entry *)pde_data(file_inode(file));
 
 	if (buff && !copy_from_user(value, buff, len1)) {
 		choice = warp_str_tol(value, &end, 10);
@@ -340,7 +340,7 @@ warp_proc_cr_show(struct seq_file *seq, void *v)
 static int
 warp_proc_cr_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_cr_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_cr_show, pde_data(file_inode(file)));
 }
 
 /*
@@ -359,7 +359,7 @@ warp_proc_cr_write(struct file *file, const char __user *buff,
 	char *s = value;
 	unsigned long addr;
 	u32 cr_value = 0;
-	struct warp_entry *warp = (struct warp_entry *)PDE_DATA(file_inode(file));
+	struct warp_entry *warp = (struct warp_entry *)pde_data(file_inode(file));
 
 	if (buff && !copy_from_user(value, buff, len1)) {
 		token = strsep(&s, " ");
@@ -434,7 +434,7 @@ warp_proc_ctrl_show(struct seq_file *seq, void *v)
 static int
 warp_proc_ctrl_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_ctrl_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_ctrl_show, pde_data(file_inode(file)));
 }
 
 /*
@@ -451,7 +451,7 @@ warp_proc_ctrl_write(struct file *file, const char __user *buff,
 	char is_true;
 	char type;
 	char *s = value;
-	struct warp_entry *warp = (struct warp_entry *)PDE_DATA(file_inode(file));
+	struct warp_entry *warp = (struct warp_entry *)pde_data(file_inode(file));
 
 	if (buff && !copy_from_user(value, buff, len1)) {
 		token = strsep(&s, " ");
@@ -499,7 +499,7 @@ warp_proc_trace_show(struct seq_file *seq, void *v)
 static int
 warp_proc_trace_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_trace_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_trace_show, pde_data(file_inode(file)));
 }
 
 /*
@@ -516,7 +516,7 @@ warp_proc_trace_write(struct file *file, const char __user *buff,
 	char *token;
 	char *s = value;
 	unsigned int tmp;
-	struct warp_ctrl *ctrl = (struct warp_ctrl *)PDE_DATA(file_inode(file));
+	struct warp_ctrl *ctrl = (struct warp_ctrl *)pde_data(file_inode(file));
 	struct warp_cputracer *tracer = &ctrl->bus.tracer;
 
 	if (buff && !copy_from_user(value, buff, len1)) {
@@ -624,7 +624,7 @@ warp_proc_conf_show(struct seq_file *seq, void *v)
 static int
 warp_proc_conf_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_conf_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_conf_show, pde_data(file_inode(file)));
 }
 
 /*
@@ -642,7 +642,7 @@ warp_proc_conf_write(struct file *file, const char __user *buff,
 	char *token;
 	char *s = value;
 	unsigned int tmp;
-	struct warp_ctrl *ctrl = (struct warp_ctrl *)PDE_DATA(file_inode(file));
+	struct warp_ctrl *ctrl = (struct warp_ctrl *)pde_data(file_inode(file));
 
 	if (buff && !copy_from_user(value, buff, len1)) {
 		token = strsep(&s, ":");
@@ -797,7 +797,7 @@ warp_proc_state_show(struct seq_file *seq, void *v)
 static int
 warp_proc_state_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_state_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_state_show, pde_data(file_inode(file)));
 }
 
 /*
@@ -811,7 +811,7 @@ warp_proc_state_write(struct file *file, const char __user *buff,
 	char value[64];
 	char *end;
 	char log;
-	struct warp_entry *warp = (struct warp_entry *)PDE_DATA(file_inode(file));
+	struct warp_entry *warp = (struct warp_entry *)pde_data(file_inode(file));
 
 	if (buff && !copy_from_user(value, buff, len1)) {
 		log = warp_str_tol(value, &end, 10);
@@ -849,7 +849,7 @@ warp_proc_cfg_show(struct seq_file *seq, void *v)
 static int
 warp_proc_cfg_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_cfg_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_cfg_show, pde_data(file_inode(file)));
 }
 
 /*
@@ -870,7 +870,7 @@ warp_proc_tx_show(struct seq_file *seq, void *v)
 static int
 warp_proc_tx_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_tx_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_tx_show, pde_data(file_inode(file)));
 }
 
 /*
@@ -891,7 +891,7 @@ warp_proc_rx_show(struct seq_file *seq, void *v)
 static int
 warp_proc_rx_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_rx_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_rx_show, pde_data(file_inode(file)));
 }
 
 
@@ -931,7 +931,7 @@ warp_proc_rxbm_show(struct seq_file *seq, void *v)
 static int
 rxbm_proc_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_rxbm_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_rxbm_show, pde_data(file_inode(file)));
 }
 
 #ifdef WED_RX_HW_RRO_2_0
@@ -966,7 +966,7 @@ wo_ee_proc_show(struct seq_file *seq, void *v)
 static int
 wo_ee_proc_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, wo_ee_proc_show, PDE_DATA(file_inode(file)));
+	return single_open(file, wo_ee_proc_show, pde_data(file_inode(file)));
 }
 
 
@@ -1030,14 +1030,14 @@ wo_proc_show(struct seq_file *seq, void *v)
 static int
 wo_proc_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, wo_proc_show, PDE_DATA(file_inode(file)));
+	return single_open(file, wo_proc_show, pde_data(file_inode(file)));
 }
 
 static ssize_t
 wo_proc_write(struct file *file, const char __user *usr_buff, size_t len1, loff_t *ppos)
 {
 	u8 *buffer = NULL, *type = NULL, *sub_str = NULL, *input[11] = {0};
-	struct warp_entry *warp = (struct warp_entry *)PDE_DATA(file_inode(file));
+	struct warp_entry *warp = (struct warp_entry *)pde_data(file_inode(file));
 	int scan_num = 0, input_idx = 0, input_total = 0;
 	struct warp_msg_cmd cmd = {0};
 	u8 sendmsg_buf[128] = {0};
@@ -1622,7 +1622,7 @@ warp_proc_pao_show(struct seq_file *seq, void *data)
 static int
 warp_proc_pao_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_pao_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_pao_show, pde_data(file_inode(file)));
 }
 
 #ifdef HAVE_PROC_OPS
@@ -1655,7 +1655,7 @@ warp_proc_rtqm_show(struct seq_file *seq, void *data)
 static int
 warp_proc_rtqm_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_rtqm_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_rtqm_show, pde_data(file_inode(file)));
 }
 
 #ifdef HAVE_PROC_OPS
@@ -1688,7 +1688,7 @@ warp_proc_rro_show(struct seq_file *seq, void *data)
 static int
 warp_proc_rro_open(struct inode *inode, struct file *file)
 {
-	return single_open(file, warp_proc_rro_show, PDE_DATA(file_inode(file)));
+	return single_open(file, warp_proc_rro_show, pde_data(file_inode(file)));
 }
 
 #ifdef HAVE_PROC_OPS
