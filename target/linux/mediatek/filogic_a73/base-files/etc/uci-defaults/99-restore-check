@@ -1,0 +1,64 @@
+#!/bin/sh
+# TL-7DR7230 v2: post-sysupgrade config integrity check (ECR-v11-035)
+# ECR 变更索引:
+# - ECR-v11-035: 升级后配置完整性检查(wireless/network/dat MAC/SSH 密钥四面)
+# Runs once on first boot after firmware upgrade
+
+LOGFILE="/tmp/config-restore-errors.log"
+ERRORS=0
+
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOGFILE"; }
+
+# Check wireless config
+[ -f /etc/config/wireless ] || { log "MISSING: /etc/config/wireless"; ERRORS=$((ERRORS+1)); }
+
+# Check each wifi-iface has essential fields
+uci -q show wireless | grep "wifi-iface" | while read line; do
+	section=$(echo "$line" | cut -d= -f1 | cut -d. -f1-2)
+	encryption=$(uci -q get "${section}.encryption" 2>/dev/null)
+	ssid=$(uci -q get "${section}.ssid" 2>/dev/null)
+	key=$(uci -q get "${section}.key" 2>/dev/null)
+
+	# sae-mixed or psk must have a key
+	case "$encryption" in
+		sae-mixed*|psk*|sae*)
+			if [ -z "$key" ] || [ "$key" = "12345678" ]; then
+				log "WARNING: ${section} encryption=$encryption but key is empty/default"
+			fi
+			;;
+	esac
+
+	[ -n "$ssid" ] || log "WARNING: ${section} SSID is empty"
+done
+
+# Check network config
+uci -q show network | grep -q "lan" || { log "MISSING: network.lan config"; ERRORS=$((ERRORS+1)); }
+
+# Check dat files have valid MAC (not all zeros)
+for dat in /etc/wireless/mediatek/mt7992.b0.dat /etc/wireless/mediatek/mt7992.b1.dat; do
+	if [ -f "$dat" ]; then
+		mac=$(grep "^MacAddress=" "$dat" 2>/dev/null | cut -d= -f2)
+		case "$mac" in
+			""|"00:00:00:00:00:00"|"FF:FF:FF:FF:FF:FF")
+				log "ERROR: $dat MacAddress=$mac (invalid)"
+				ERRORS=$((ERRORS+1))
+				;;
+		esac
+	else
+		log "WARNING: $dat not found"
+	fi
+done
+
+# Check SSH host keys exist (for consistent fingerprints across upgrades)
+[ -f /etc/dropbear/dropbear_rsa_host_key ] || log "WARNING: SSH RSA host key missing"
+[ -f /etc/dropbear/dropbear_ed25519_host_key ] || log "WARNING: SSH ED25519 host key missing"
+
+if [ $ERRORS -gt 0 ]; then
+	log "CONFIG RESTORE: $ERRORS error(s) found. Check /etc/config/wireless and dat files."
+	logger -t cfg-restore -p daemon.err "Config restore check: $ERRORS error(s)"
+else
+	log "CONFIG RESTORE: OK, all checks passed."
+	logger -t cfg-restore -p daemon.info "Config restore check: OK"
+fi
+
+exit 0

@@ -1,0 +1,7 @@
+# TL-7DR7230 v2: files to preserve during sysupgrade
+# ECR 变更索引:
+# - ECR-v11-035: sysupgrade 升级保留清单(/etc/wireless/mediatek/ 等关键路径)
+/etc/wireless/mediatek/
+/etc/wireless/l1profile.dat
+/etc/dropbear/
+/root/
