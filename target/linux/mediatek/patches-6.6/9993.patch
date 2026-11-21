@@ -1,9 +1,23 @@
---- a/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
-+++ b/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
-@@ -13,6 +13,15 @@
+# ECR 变更索引:
+# - ECR-v11-023: DTS 补丁的固化内容并入 files-6.6 的 mt7988a.dtsi(本件已固化)
+# 来源: padavanonly 上游分支 mt798x-mt799x-6.6-mtwifi 同名补丁
+#        最后修改 4fa5245af9069c4259ac90e74701f8b6759c86c5 (2026-07-23, mediatek: refresh patches),
+#        初次引入 1e976b57f81e41d578771a994f1abd7915eb00c6 (2025-08-26, mt_wifi:add mt7987 and mt7992 support)。
+# 与上游的三项实质差异(取舍见 reason):
+#        1. wmcpu_emi 的 reg 尺寸: 上游 0x0(无效值), 本仓 0x00100000(1 MB)
+#        2. ethsys 的 compatible: 上游只有 "syscon", 本仓加 "simple-mfd"
+#        3. 补丁头格式与 hunk 行号偏移
+# reason: wmcpu_emi 的 reg 为 0 时保留内存区长度为 0, wocpu 取不到可用内存;
+#        ethsys 加 "simple-mfd" 是为了让 ethsysrst 这个 reset-controller 子节点能被 mfd 挂载。
+# 状态: 已固化, 补丁文件保留作历史, series 注释区登记已固化。
+diff -u -r a/arch/arm64/boot/dts/mediatek/mt7988a.dtsi b/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
+--- a/arch/arm64/boot/dts/mediatek/mt7988a.dtsi	2025-07-02 01:09:25.192002459 +0800
++++ b/arch/arm64/boot/dts/mediatek/mt7988a.dtsi	2025-07-05 00:04:21.642001693 +0800
+@@ -12,6 +12,15 @@
+ #include <dt-bindings/pinctrl/mt65xx.h>
  #include <dt-bindings/reset/mediatek,mt7988-resets.h>
  #include <dt-bindings/thermal/thermal.h>
- 
++
 +#include <dt-bindings/reset/ti-syscon.h>		
 +			
 +		
@@ -12,11 +26,10 @@
 +			
 +		
 +		
-+
+ 
  /* TOPRGU resets */
  #define MT7988_TOPRGU_SGMII0_GRST		1
- #define MT7988_TOPRGU_SGMII1_GRST		2
-@@ -197,6 +206,86 @@
+@@ -193,6 +202,86 @@
  		regulator-always-on;
  	};
  
@@ -103,7 +116,7 @@
  	reserved-memory {
  		ranges;
  		#address-cells = <2>;
-@@ -208,31 +297,36 @@
+@@ -204,31 +293,36 @@
  			no-map;
  		};
  
@@ -112,7 +125,7 @@
 +		wmcpu_emi: wmcpu-reserved@50000000 {
 +			compatible = "mediatek,wmcpu-reserved";
  			no-map;
-+			reg = <0 0x50000000 0 0x0>;
++			reg = <0 0x50000000 0 0x00100000>;
  		};
 -
 -		wo_emi0: wo-emi@4f600000 {
@@ -154,7 +167,7 @@
  	};
  
  	gsw: gsw@15020000 {
-@@ -828,6 +922,22 @@
+@@ -824,6 +918,22 @@
  			status = "disabled";
  		};
  
@@ -177,7 +190,7 @@
  		spi0: spi@11007000 {
  			compatible = "mediatek,ipm-spi-quad", "mediatek,spi-ipm";
  			reg = <0 0x11007000 0 0x100>;
-@@ -1264,56 +1374,22 @@
+@@ -1260,56 +1370,22 @@
  		};
  
  		ethsys: syscon@15000000 {
@@ -186,7 +199,7 @@
 +		#address-cells = <1>;
 +		#size-cells = <1>;
 +		compatible = "mediatek,mt7988-ethsys",
-+			     "syscon";
++			     "syscon", "simple-mfd";
 +		reg = <0 0x15000000 0 0x1000>;
  			#clock-cells = <1>;
  			#reset-cells = <1>;
@@ -247,7 +260,7 @@
  		switch: switch@15020000 {
  			compatible = "mediatek,mt7988-switch";
  			reg = <0 0x15020000 0 0x8000>;
-@@ -1549,7 +1625,7 @@
+@@ -1545,7 +1621,7 @@
  						 <&apmixedsys CLK_APMIXED_SGMPLL>;
  			mediatek,ethsys = <&ethsys>;
  			mediatek,infracfg = <&topmisc>;
@@ -256,7 +269,7 @@
  			#address-cells = <1>;
  			#size-cells = <0>;
  
-@@ -1623,72 +1699,7 @@
+@@ -1619,72 +1695,7 @@
  		       ext-devices-prefix = "usb","wwan","rmnet","eth3","eth4","phy";
                 };
  
