@@ -13,6 +13,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-040: set_hnat_mtbl 的 index>=0x10 分支写错低位寄存器, 混合成员 mc_port 改按位或
+ * - ECR-v11-041: mcast_entry_get 的空项分支跳过指针自增, 改为按 i 下标访问
  */
 
 #include <net/sock.h>
@@ -29,19 +30,23 @@ static int mcast_entry_get(u16 vlan_id, u32 dst_mac)
 {
 	int index = -1;
 	u8 i;
-	struct ppe_mcast_group *p = hnat_priv->pmcast->mtbl;
+	struct ppe_mcast_group *p;
 	u8 max = hnat_priv->pmcast->max_entry;
 
+	/* ECR-v11-041: 原实现用 p++ 递进指针, 遇到空项时 continue 跳过自增,
+	 * 此后 i 与 p 相差一格; 改为按 i 取下标, 消除错位。空项不再参与同组
+	 * 比对, 避免空项 memset 后的 vid 与 mac_hi 零值被误判为命中 */
 	for (i = 0; i < max; i++) {
-		if ((index == -1) && (!p->valid)) {
-			index = i; /*get the first unused entry index*/
+		p = &hnat_priv->pmcast->mtbl[i];
+		if (!p->valid) {
+			if (index == -1)
+				index = i; /*get the first unused entry index*/
 			continue;
 		}
 		if ((p->vid == vlan_id) && (p->mac_hi == dst_mac)) {
 			index = i;
 			break;
 		}
-		p++;
 	}
 	if (index == -1)
 		pr_info("%s:group table is full\n", __func__);
