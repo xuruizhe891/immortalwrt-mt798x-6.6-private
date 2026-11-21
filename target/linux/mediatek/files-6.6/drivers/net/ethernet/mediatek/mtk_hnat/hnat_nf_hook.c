@@ -11,6 +11,11 @@
  *   Copyright (C) 2016-2017 John Crispin <blogic@openwrt.org>
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-038: ppd_dev 与 g_ppdev 在全部候选分支同步赋值, 注销清空与注册回填, 判决打印加判空
+ */
+
 #include <linux/netfilter_bridge.h>
 #include <linux/netfilter_ipv6.h>
 #include <linux/of.h>
@@ -344,6 +349,13 @@ static void gmac_ppe_fwd_enable(struct net_device *dev)
 void ppd_dev_setting(void)
 {
 	struct net_device *br_dev;
+	/* ECR-v11-038: 第一候选是 DTS 的 mtketh-ppd 属性设备, 命中时两个指针
+	 * 同时指向它, 省掉一次重复查找 */
+	br_dev = __dev_get_by_name(&init_net, hnat_priv->ppd);
+	if (br_dev && (br_dev->flags & IFF_UP) && netif_carrier_ok(br_dev)) {
+		ppd_dev = br_dev;
+		hnat_priv->g_ppdev = br_dev;
+	} else {
 	br_dev = __dev_get_by_name(&init_net, "br-lan");
         if (br_dev) {
                 struct net_device *dev;
@@ -361,33 +373,45 @@ void ppd_dev_setting(void)
        	br_dev = __dev_get_by_name(&init_net, "eth2");
         if (br_dev){
         if (br_dev->flags & IFF_UP){
-		if (netif_carrier_ok(br_dev))
+		if (netif_carrier_ok(br_dev)) {
+			ppd_dev = __dev_get_by_name(&init_net, "eth2");
 			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth2");
+		}
                 }
 		}
 		br_dev = __dev_get_by_name(&init_net, "hnat");
         if (br_dev){
         if (br_dev->flags & IFF_UP){
-		if (netif_carrier_ok(br_dev))
-                hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "hnat");
+		if (netif_carrier_ok(br_dev)) {
+			ppd_dev = __dev_get_by_name(&init_net, "hnat");
+			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "hnat");
+		}
                 }
 		}
         br_dev = __dev_get_by_name(&init_net, "eth1");
         if (br_dev){
         if (br_dev->flags & IFF_UP){
-		if (netif_carrier_ok(br_dev))
-                hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth1");
+		if (netif_carrier_ok(br_dev)) {
+			ppd_dev = __dev_get_by_name(&init_net, "eth1");
+			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth1");
+		}
                 }
 		}
 		br_dev = __dev_get_by_name(&init_net, "eth0");
         if (br_dev){
         if (br_dev->flags & IFF_UP){
-		if (netif_carrier_ok(br_dev))
-                hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth0");
+		if (netif_carrier_ok(br_dev)) {
+			ppd_dev = __dev_get_by_name(&init_net, "eth0");
+			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth0");
+		}
                 }
 		}
-	pr_info("%s : now rx dev: %s, tx dev: %s\n", 
-		__func__, hnat_priv->g_ppdev->name, ppd_dev->name);
+	}
+	if (hnat_priv->g_ppdev && ppd_dev)
+		pr_info("%s : now rx dev: %s, tx dev: %s\n",
+			__func__, hnat_priv->g_ppdev->name, ppd_dev->name);
+	else
+		pr_info("%s : g_ppdev or ppd_dev is NULL\n", __func__);
 }
 
 int nf_hnat_netdevice_event(struct notifier_block *unused, unsigned long event,
@@ -440,6 +464,12 @@ int nf_hnat_netdevice_event(struct notifier_block *unused, unsigned long event,
 		if (hnat_priv->g_ppdev == dev) {
 			hnat_priv->g_ppdev = NULL;
 		}
+		/* ECR-v11-038: 与 g_ppdev 对称清空 ppd_dev。注意本分支是
+		 * 先 ppd_dev_setting() 重新选择、后判等清空, 所以只有重新选择
+		 * 仍落回同一设备时才置 NULL; 重新选择选中别的设备属自动回落 */
+		if (ppd_dev == dev) {
+			ppd_dev = NULL;
+		}
 		if (hnat_priv->g_wandev == dev) {
 			hnat_priv->g_wandev = NULL;
 			dev_put(dev);
@@ -450,6 +480,8 @@ int nf_hnat_netdevice_event(struct notifier_block *unused, unsigned long event,
 		ppd_dev_setting();
 		if (IS_PPD(dev) && !hnat_priv->g_ppdev)
 			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, hnat_priv->ppd);
+		if (IS_PPD(dev) && !ppd_dev)
+			ppd_dev = __dev_get_by_name(&init_net, hnat_priv->ppd);
 		if (IS_WAN(dev) && !hnat_priv->g_wandev)
 			hnat_priv->g_wandev = __dev_get_by_name(&init_net, hnat_priv->wan);
 
@@ -1260,8 +1292,12 @@ mtk_hnat_br_nf_local_in(void *priv, struct sk_buff *skb,
 	/* packets from external devices -> xxx ,step 1 , learning stage & bound stage*/
 	if ((skb_hnat_iface(skb) == FOE_MAGIC_EXT) && !is_from_extge(skb) &&
 	    !is_multicast_ether_addr(eth_hdr(skb)->h_dest)) {
+		/* ECR-v11-038: 与 ppd_dev_setting 同口径回填两个指针, 保持
+		 * ppd_dev 与 g_ppdev 指向同一设备; 本路径只用 g_ppdev */
 		if (!hnat_priv->g_ppdev)
 			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, hnat_priv->ppd);
+		if (!ppd_dev)
+			ppd_dev = __dev_get_by_name(&init_net, hnat_priv->ppd);
 
 		if (!do_hnat_ext_to_ge(skb, state->in, __func__))
 			return NF_STOLEN;
