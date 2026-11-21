@@ -15,7 +15,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-037: hnat_disable_hook 补 ppe_dev_register_hook 与 ppe_dev_unregister_hook 置 NULL
- * - ECR-v10-038: 引入 mtk_crypto_offloadable 导出符号供 crypto-eip 模块调用
+ * - ECR-v11-008: 引入 mtk_crypto_offloadable 导出符号供 crypto-eip 模块调用
  */
 
 #include <linux/dma-mapping.h>
@@ -59,7 +59,7 @@ EXPORT_SYMBOL(ppe_dev_unregister_hook);
 int (*hnat_set_wdma_pse_port_state)(u32 wdma_idx, bool up) = NULL;
 EXPORT_SYMBOL(hnat_set_wdma_pse_port_state);
 
-bool (*mtk_crypto_offloadable)(struct sk_buff *skb) = NULL;	/* ECR-v10-038: crypto-eip offloadable 判断钩子 */
+bool (*mtk_crypto_offloadable)(struct sk_buff *skb) = NULL;	/* ECR-v11-008: crypto-eip offloadable 判断钩子, 写入方在 crypto-eip 的 init.c */
 EXPORT_SYMBOL(mtk_crypto_offloadable);
 
 static void hnat_sma_build_entry(struct timer_list *t)
