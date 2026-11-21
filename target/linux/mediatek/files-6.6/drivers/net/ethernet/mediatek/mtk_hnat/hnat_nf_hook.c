@@ -14,6 +14,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-038: ppd_dev 与 g_ppdev 在全部候选分支同步赋值, 注销清空与注册回填, 判决打印加判空
+ * - ECR-v11-039: MAP-E 快速转发路径补 ppd_dev 回填与 g_ppdev 判空守卫
  */
 
 #include <linux/netfilter_bridge.h>
@@ -903,6 +904,14 @@ unsigned int do_hnat_mape_w2l_fast(struct sk_buff *skb, const struct net_device 
 		__vlan_hwaccel_put_tag(skb, htons(ETH_P_8021Q), VLAN_CFI_MASK | (in->ifindex & VLAN_VID_MASK));
 		if (!hnat_priv->g_ppdev)
 			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, hnat_priv->ppd);
+		if (!ppd_dev)
+			ppd_dev = __dev_get_by_name(&init_net, hnat_priv->ppd);
+		/* ECR-v11-039: g_ppdev 为 NULL 时直接落 dev_queue_xmit 会让
+		 * skb->dev 为空, 在内核里崩; 这四行是本路径唯一的守卫 */
+		if (!hnat_priv->g_ppdev) {
+			trace_printk("%s: g_ppdev is NULL\n", __func__);
+			return -1;
+		}
 
 		skb->dev = hnat_priv->g_ppdev;
 		skb->protocol = htons(ETH_P_IP);
