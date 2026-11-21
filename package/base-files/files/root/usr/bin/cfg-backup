@@ -1,0 +1,53 @@
+#!/bin/sh
+# TL-7DR7230 v2: one-click config backup (ECR-v11-033)
+# ECR 变更索引:
+# - ECR-v11-033: 配置备份工具流程加固与存在性过滤
+# Usage: cfg-backup                    (backup to /tmp/backup-config-YYYYMMDD-HHMMSS.tar.gz)
+#        cfg-backup user@host:/path/   (backup locally first, then copy to remote)
+#
+# 改后迁移记录(甄别底稿 6.3 修法):原版 DEST 变量身兼 tar 输出名与 scp 目标两职,
+# scp 形态参数时 tar 把备份写成名为 scp 字符串的本地怪文件(备份本体已坏),
+# 且 scp "$DEST" "$DEST" 源目标同参数(复制粘贴错误)传输必败。本版:备份固定写
+# 本地路径,参数只作 scp 目标,tar 成功后才 scp 本地文件到远程。
+
+DEST="$1"
+LOCAL="/tmp/backup-config-$(date +%Y%m%d-%H%M%S).tar.gz"
+
+BACKUP_PATHS="
+/etc/config/
+/etc/wireless/mediatek/
+/etc/wireless/l1profile.dat
+/etc/dropbear/
+/etc/sysupgrade.conf
+/etc/rc.local
+/etc/crontabs/
+/root/
+"
+
+echo "Backing up config to: $LOCAL"
+EXIST_PATHS=""
+for p in $BACKUP_PATHS; do
+	[ -e "$p" ] && EXIST_PATHS="$EXIST_PATHS $p"
+done
+tar czf "$LOCAL" $EXIST_PATHS 2>/dev/null
+
+if [ $? -eq 0 ]; then
+	SIZE=$(du -h "$LOCAL" | cut -f1)
+	echo "OK: $LOCAL ($SIZE)"
+
+	# If argument looks like an scp target (contains @ or :), copy the local backup there
+	if [ -n "$DEST" ]; then
+		case "$DEST" in
+			*@*:*|*:*)
+				echo "Copying to $DEST..."
+				scp "$LOCAL" "$DEST" && echo "Transfer OK" || echo "Transfer FAILED"
+				;;
+			*)
+				echo "Note: argument is not an scp target, backup stays at $LOCAL"
+				;;
+		esac
+	fi
+else
+	echo "FAILED: could not create backup"
+	exit 1
+fi
