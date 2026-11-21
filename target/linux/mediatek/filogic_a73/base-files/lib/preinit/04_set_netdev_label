@@ -1,3 +1,6 @@
+# ECR 变更索引:
+# - ECR-v11-030: preinit 阶段新增按 openwrt,netdev-name 属性循环改名网卡
+
 set_netdev_labels() {
 	local dir
 	local label
@@ -6,6 +9,15 @@ set_netdev_labels() {
 	for dir in /sys/class/net/*; do
 		[ -r "$dir/of_node/label" ] || continue
 		read -r label < "$dir/of_node/label"
+		netdev="${dir##*/}"
+		[ "$netdev" = "$label" ] && continue
+		ip link set "$netdev" name "$label"
+	done
+
+	# ECR-v11-030: 遍历 openwrt,netdev-name 属性改名, 使 gmac1 命名为 wan
+	for dir in /sys/class/net/*; do
+		[ -r "$dir/of_node/openwrt,netdev-name" ] || continue
+		read -r label < "$dir/of_node/openwrt,netdev-name"
 		netdev="${dir##*/}"
 		[ "$netdev" = "$label" ] && continue
 		ip link set "$netdev" name "$label"
