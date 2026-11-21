@@ -1,7 +1,7 @@
 # OpenWrt quilt series 文件：本文件存在时构建只应用列出的补丁（include/quilt.mk 的 PatchDir/Default series 分支），# 开头行为注释
 # 维护纪律（必读）：往本目录新增补丁必须在本文件登记一行，否则构建静默不生效；目录里存在但不在本文件列出的补丁不生效
-# 固化登记（2026-11-01，ECR-v10.0-033）：以下补丁文件保留在目录但已不生效，其改动内容已并入 files-6.6 源文件，
-# 原因是 KPATCH 用 patch -f 打补丁，若让已固化内容的补丁重复应用会被反向删除（reversed + force 反向），
+# 固化登记（2026-11-01）：以下补丁文件保留在目录但已不生效，其改动内容已并入 files-6.6 源文件，
+# 原因是 KPATCH 用 patch -f 打补丁，已固化内容若重复应用会判 FAILED 并中断构建（不反向改写文件，见本目录 AGENTS.md 第 3 节），
 # 上游 padavanonly 若刷新这些补丁，处置流程见 docs/06-device/0605-设备-内核补丁清单.md
 #
 # [已固化] 999-2000-arm64-dts-mt7988-move-phys-to-sgmiipcs-and-usxgmiisy.patch -- 内容已固化进 files-6.6/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
@@ -11,7 +11,7 @@
 # [已固化] 9992-dsa-exthnat-fix.patch -- dtsi 四 hunk 已固化进 mt7988a.dtsi；pcie 两 hunk 拆为 9992-pcie-mediatek-gen3-shutdown-fix.patch 继续生效
 # [已固化] 9993.patch -- 内容已固化进 files-6.6/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
 #
-# 生效补丁清单（331 件 = 原 336 件减 6 件已固化加 1 件拆分新增）：
+# 生效补丁清单(件数以 grep -cE '^[^#]' series 现取; 2026-11-19 实测 329; 本行旧算式 331 = 原 336 减 6 已固化加 1 拆分新增已过期, 后续增删未同步):
 0101-add-mtk-wifi-utility-rbus.patch
 100-dts-update-mt7622-rfb1.patch
 101-dts-update-mt7629-rfb.patch
