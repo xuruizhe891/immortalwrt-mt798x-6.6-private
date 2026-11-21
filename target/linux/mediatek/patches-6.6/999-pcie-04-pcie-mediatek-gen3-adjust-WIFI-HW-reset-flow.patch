@@ -7,7 +7,6 @@ Subject: [PATCH] pci: pcie-mediatek-gen3: adjust WIFI HW reset flow
 #        fd89ee1028e4328a0340cedb9558c66971f6e146 (2026-01-06,
 #        [kernel-6.6][pcie][mt7988][PATCH 1/2, Update PCIE wifi-hw-reset mechanism and fix mt7988d wifi-reset]),
 #        对齐快照头 c58bfb6bc8462ac51adc59d6ed6b9dbd7781f3a2。
-#        补丁主体与 24.10 版一致(2026-11-21 diff 实测)。
 # reason: startup 侧 wifi_reset 判空由指针非空判断改 IS_ERR_OR_NULL,
 #        防 devm_gpiod_get_optional 失败返回 ERR_PTR 时被当有效指针解引用;
 #        parse 侧对 -EBUSY 单独放行(打 "WiFi reset GPIO source is external" 警告后不返回错误),

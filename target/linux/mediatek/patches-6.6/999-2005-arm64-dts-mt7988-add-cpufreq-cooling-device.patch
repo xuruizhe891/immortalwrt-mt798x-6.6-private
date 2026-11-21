@@ -3,6 +3,13 @@ From: Mason Chang <mason-cw.chang@mediatek.com>
 Date: Fri, 27 Jun 2025 18:07:24 +0800
 Subject: [PATCH] arm64: dts: mt7988: add cpufreq cooling device
 
+# ECR 变更索引:
+# - ECR-v11-023: DTS 补丁的固化内容并入 files-6.6 的 mt7988a.dtsi 与 mt7988d-rfb.dts(本件已固化)
+# reason: cpu0 至 cpu3 加 #cooling-cells, thermal 加 cpu_trip_active_hot 与 cpu-active-hot
+#        cooling-map。缺少这一段时 CPU 温度到 117 度没有降频手段, 只有 fan 档位可调;
+#        有这一段才走动态调频。rfb 侧那 10 行是让 mt7988d 参考板继承同一套 cooling 映射。
+# 状态: 已固化, 补丁文件保留作历史, series 注释区登记已固化。
+
 ---
  arch/arm64/boot/dts/mediatek/mt7988a.dtsi    | 19 +++++++++++++++++++
  arch/arm64/boot/dts/mediatek/mt7988d-rfb.dts | 10 ++++++++++

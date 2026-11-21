@@ -17,8 +17,6 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
 #        bf4a818348bc749669ee639e607b00c5bb223d61 (2025-01-03,
 #        [openwrt-24][common][pcie][Update pcie driver for Filogic SoC support]),
 #        对齐快照头 c58bfb6bc8462ac51adc59d6ed6b9dbd7781f3a2。
-#        补丁主体与 24.10 版逐字一致(2026-11-21 diff 实测, 差异 0 行)。
-#        首行 From 9193e345... 是 MTK 原始 git 的 format-patch 提交 id, 不是 feeds 仓提交。
 # reason: PCIe MSI 中断按四组使能寄存器分组(group0 合并收所有 MSI、group1 每个 MSI 独立中断、
 #        group_binding 绑定全部组, 见 enum mtk_msi_group_type), mtk_msi_set 的 enable 与
 #        saved_irq_state 按组展开, 使中断亲和性与按组屏蔽可用; PCIE_MSI_SET 各组使能偏移

@@ -1,3 +1,16 @@
+# ECR 变更索引:
+# - ECR-v11-023: DTS 补丁的固化内容并入 files-6.6 的 mt7988a.dtsi(本件设备树侧四 hunk, 已固化)
+# - ECR-v11-022: 本件内核驱动侧两 hunk 已拆出为 9992-pcie-mediatek-gen3-shutdown-fix.patch 继续生效
+# 来源: padavanonly 上游分支 mt798x-mt799x-6.6-mtwifi 同名补丁
+#        最后修改 4fa5245af9069c4259ac90e74701f8b6759c86c5 (2026-07-23, mediatek: refresh patches),
+#        shutdown 内容提交 0018c2854687e5b208deeb3bb25281460751071a (2026-05-27, mediatek: wire up MTK PCIe shutdown callback),
+#        中间修改 14a5fa869460dcc3964ca507d34d4692e645d390 (2025-09-09, Update),
+#        初次引入 1e976b57f81e41d578771a994f1abd7915eb00c6 (2025-08-26, mt_wifi:add mt7987 and mt7992 support)。
+# reason: 设备树侧 pcie0 至 pcie3 各删一个时钟(CLK_TOP_PEXTP_P*_SEL 与 clock-names 里的 pextp_clk,
+#        共四 hunk)。原形态多引用一个 pextp_clk 时钟位, 与 6.6.159 的 pcie-mediatek-gen3 驱动
+#        时钟清单不匹配, probe 阶段取时钟失败。
+# 状态: dtsi 四 hunk 已固化, 补丁文件保留作历史, series 注释区登记已固化。
+
 --- a/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
 @@ -1006,10 +1006,9 @@

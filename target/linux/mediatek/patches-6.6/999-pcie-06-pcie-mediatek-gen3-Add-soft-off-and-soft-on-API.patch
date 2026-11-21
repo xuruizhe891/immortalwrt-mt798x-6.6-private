@@ -16,14 +16,9 @@ Signed-off-by: Jianguo Zhang <jianguo.zhang@mediatek.com>
 # 来源: mtk-openwrt-feeds 24.10 同名补丁; 来源提交
 #        首次提交 afef68a6df2b7743010efc3749aaad9c733e4c95 (2024-11-16, MTK 原始 git),
 #        在 feeds 24.10 内的当前形态见快照头 c58bfb6bc8462ac51adc59d6ed6b9dbd7781f3a2。
-#        补丁主体与 24.10 版一致, 差异为 4 处 hunk 行号偏移(2026-11-21 diff 实测:
-#        @@ -202 变 -200、@@ -271 变 -269、@@ -279 变 -277、@@ -1322 变 -1308),
-#        行号差异来自本仓 series 应用序与上游不同, 补丁内容逐字一致, 属 offset 成功常态。
-#        首行 From afef68a6d... 是 MTK 原始 git 的 format-patch 提交 id, 不是 feeds 仓提交。
 # reason: 提供 mtk_pcie_soft_off 与配套 soft on: 结构体加 soft_off 标志,
 #        链路软关闭期间 mtk_pcie_config_read/write 命中该标志直接返回 0,
-#        不再下发配置空间 TLP--防访问已关闭的链路导致挂起;
-#        ECR-v10 体系中本件原名 999-pcie-04, 与复位流改动无内容交集, 重放时改名 06 后移。
+#        不再下发配置空间 TLP--防访问已关闭的链路导致挂起。
 ---
  drivers/pci/controller/pcie-mediatek-gen3.c | 99 +++++++++++++++++++++
  1 file changed, 99 insertions(+)

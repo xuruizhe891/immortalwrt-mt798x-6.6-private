@@ -4,6 +4,13 @@ Date: Tue, 4 Mar 2025 19:35:14 +0800
 Subject: [PATCH 2/2] cpufreq: mt7988: enable using efuse calibration data for
  adjusting cpu volt
 
+# ECR 变更索引:
+# - ECR-v11-023: DTS 补丁的固化内容并入 files-6.6 的 mt7988a.dtsi(本件已固化)
+# reason: cpu0 至 cpu3 加 nvmem-cells 与 nvmem-cell-names = "calibration-data", 指向
+#        efuse 里的 cpufreq_calibration。不接这段时 cpufreq 用标称电压曲线, 每颗芯片的
+#        实际电压偏差不参与调节。
+# 状态: 已固化, 补丁文件保留作历史, series 注释区登记已固化。
+
 ---
  arch/arm64/boot/dts/mediatek/mt7988a.dtsi | 8 ++++++++
  1 file changed, 8 insertions(+)

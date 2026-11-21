@@ -1,3 +1,12 @@
+# 补丁来源: padavanonly 上游分支 mt798x-mt799x-6.6-mtwifi 同名补丁
+#        最后修改 4fa5245af9069c4259ac90e74701f8b6759c86c5 (2026-07-23, mediatek: refresh patches),
+#        内容引入 5c0509775c4152e1e00672a17e65ddae7a99bfe0 (2025-11-26, hnat:fix fdb error with ppe pingpong)。
+# 内容: mtk_eth_soc.c 在 sent_ppd 分支给 skb 置 mark = 0x78681415;
+#        net/bridge/br_input.c 的 br_fdb_update 判据加 (skb->mark != 0x78681415),
+#        使这类帧不写入桥 FDB(防 ext-hnat 重定向帧被桥学习成假 FDB 项)。
+# 关联: 本件与 9996-ext-hnat.patch、9998-dsa.patch 是一条链(本件是链条末端的桥学习过滤),
+#        与 9999-reset.patch 同一引入提交(5c0509775c)。
+
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 @@ -2660,6 +2660,7 @@ static int mtk_poll_rx(struct napi_struc

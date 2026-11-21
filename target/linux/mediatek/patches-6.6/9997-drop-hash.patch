@@ -1,3 +1,10 @@
+# 补丁来源: padavanonly 上游分支 mt798x-mt799x-6.6-mtwifi 同名补丁
+#        最后修改 4fa5245af9069c4259ac90e74701f8b6759c86c5 (2026-07-23, mediatek: refresh patches),
+#        初次引入 1e976b57f81e41d578771a994f1abd7915eb00c6 (2025-08-26, mt_wifi:add mt7987 and mt7992 support)。
+# 内容: mtk_poll_rx 里两处 skb_set_hash 调用的判据由 "hash != MTK_RXD5/RXD4_FOE_ENTRY"
+#        改为 if (0) -- 即不再据 flow entry hash 给 skb 设置 L4 hash(两分支都不设)。
+# 关联: 改的是 9996-ext-hnat.patch 同一函数 mtk_poll_rx 的另一位置, 叠打顺序影响 hunk 偏移。
+
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 @@ -2588,23 +2588,23 @@ static int mtk_poll_rx(struct napi_struc

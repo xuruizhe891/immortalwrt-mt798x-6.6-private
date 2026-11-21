@@ -1,3 +1,8 @@
+# 补丁来源: padavanonly 上游分支 mt798x-mt799x-6.6-mtwifi 同名补丁
+#        最后修改 4fa5245af9069c4259ac90e74701f8b6759c86c5 (2026-07-23, mediatek: refresh patches),
+#        初次引入 c8ad16d28d663ae62a9abc96955f709627ebebfd (2025-06-20, mediatek sdk:add kernel files)。
+# 内容: include/uapi/linux/wireless.h 的 iw_param.value 与 iw_range.bitrate 由 __s32 改 __u64。
+
 --- a/include/uapi/linux/wireless.h
 +++ b/include/uapi/linux/wireless.h
 @@ -678,7 +678,7 @@

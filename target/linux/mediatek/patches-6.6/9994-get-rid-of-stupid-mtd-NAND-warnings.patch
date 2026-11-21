@@ -1,3 +1,9 @@
+# 补丁来源: padavanonly 上游分支 mt798x-mt799x-6.6-mtwifi 同名补丁
+#        最后修改 4fa5245af9069c4259ac90e74701f8b6759c86c5 (2026-07-23, mediatek: refresh patches),
+#        内容引入 1e976b57f81e41d578771a994f1abd7915eb00c6 (2025-08-26, mt_wifi:add mt7987 and mt7992 support)。
+# 内容: 删除 mtdblock_ro.c 与 mtdblock.c 各一处"MTD device is NAND, consider using UBI"的
+#        pr_warn_ratelimited 警告打印。
+
 --- a/drivers/mtd/mtdblock_ro.c
 +++ b/drivers/mtd/mtdblock_ro.c
 @@ -48,10 +48,6 @@ static void mtdblock_add_mtd(struct mtd_

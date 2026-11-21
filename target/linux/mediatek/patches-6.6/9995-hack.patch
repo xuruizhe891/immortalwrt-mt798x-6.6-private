@@ -1,3 +1,10 @@
+# 补丁来源: padavanonly 上游分支 mt798x-mt799x-6.6-mtwifi 同名补丁
+#        最后修改 4fa5245af9069c4259ac90e74701f8b6759c86c5 (2026-07-23, mediatek: refresh patches),
+#        内容引入 0bedc7a606a6476bb52f517d1f39ec20008bcbd4 (2025-12-09, mt7988:add tl-7dr device)。
+# 内容: drivers/net/phy/Makefile 把 air_en8811h 单文件改为 air_en8811 主文件加
+#        air_en8811h_main/air_en8811h_api 两对象(air_en8811-y 展开); drivers/usb/serial/option.c
+#        新增 GosunCn GM800 下载模式与 rmnet/EAP 及 T&W RNDIS/QMI/MBIM/ECM 设备 ID。
+
 --- a/drivers/net/phy/Makefile
 +++ b/drivers/net/phy/Makefile
 @@ -52,7 +52,8 @@ obj-$(CONFIG_ADIN1100_PHY)	+= adin1100.o

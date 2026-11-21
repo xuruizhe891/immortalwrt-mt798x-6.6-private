@@ -1,3 +1,11 @@
+# 补丁来源: padavanonly 上游分支 mt798x-mt799x-6.6-mtwifi 同名补丁
+#        最后修改 4fa5245af9069c4259ac90e74701f8b6759c86c5 (2026-07-23, mediatek: refresh patches),
+#        内容引入 5c0509775c4152e1e00672a17e65ddae7a99bfe0 (2025-11-26, hnat:fix fdb error with ppe pingpong)。
+# 内容: mtk_eth_dbg.c 的 debugfs reset 命令扩展--include mtk_eth_reset.h,
+#        case 1 置 eth->reset.event = MTK_FE_START_RESET 再调度 pending_work,
+#        case 2 置 force 标志, 新增 case 3(后续行见 diff)。
+# 关联: 与 99999-hnat-extdevice-fix-fdberr.patch 同一引入提交(5c0509775c), 两件同批进入上游。
+
 --- a/drivers/net/ethernet/mediatek/mtk_eth_dbg.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_dbg.c
 @@ -29,6 +29,7 @@

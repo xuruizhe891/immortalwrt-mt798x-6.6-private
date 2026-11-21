@@ -11,8 +11,6 @@ Subject: [PATCH] 999-2733-add-netlink-support-for-dsa
 #        初次引入 524c2835ef61475fce116856eddf1273c8c1da52 (2024-12-25,
 #        [kernel-6.6][common][switch][Add netlink support for switch utility]),
 #        对齐快照头 c58bfb6bc8462ac51adc59d6ed6b9dbd7781f3a2。
-#        补丁主体与 24.10 版逐字一致(2026-11-21 diff 实测, 差异 0 行)。
-#        首行 From 4be5d58b... 是 MTK 原始 git 的 format-patch 提交 id, 不是 feeds 仓库提交。
 # reason: 原补丁为多文件分散组织, 本形态是 mtk 维护的合并模块组织(mt7530-dsa 复合模块,
 #        mt7530.o 加 mt7530_nl.o), 功能等价, 消除与上游比对时的无关差异。
 

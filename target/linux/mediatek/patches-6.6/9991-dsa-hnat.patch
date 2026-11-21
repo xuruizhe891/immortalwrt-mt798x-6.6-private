@@ -1,3 +1,13 @@
+# ECR 变更索引:
+# - ECR-v11-023: DTS 补丁的固化内容并入 files-6.6 的 mt7988a.dtsi(本件为 hnat 节点注入, 已固化)
+# 来源: padavanonly 上游分支 mt798x-mt799x-6.6-mtwifi 同名补丁
+#        最后修改 4fa5245af9069c4259ac90e74701f8b6759c86c5 (2026-07-23, mediatek: refresh patches),
+#        内容引入 1e976b57f81e41d578771a994f1abd7915eb00c6 (2025-08-26, mt_wifi:add mt7987 and mt7992 support)。
+# reason: 设备树注入 hnat 节点(hnat@15000000, compatible mediatek,mtk-hnat_v5), 含
+#        mtketh-wan/lan/lan2/max-gmac/ppe-num 与 ext-devices-prefix 属性; 不注入则 hnat 驱动
+#        probe 找不到节点, 硬件卸载与 v1.dts 的 &hnat 覆盖都无法解析。
+# 状态: 已固化, 补丁文件保留作历史, series 注释区登记已固化。
+
 --- a/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
 +++ b/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
 @@ -1614,6 +1614,19 @@

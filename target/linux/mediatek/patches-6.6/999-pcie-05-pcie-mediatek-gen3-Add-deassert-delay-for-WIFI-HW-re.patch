@@ -11,8 +11,6 @@ Subject: [PATCH] pcie: mediatek-gen3: Add deassert delay for WIFI HW reset
 #        初次引入 21b63859d418bc59e87f7a7ad883383f9d6ec696 (2025-12-26,
 #        [kernel-6.6][pcie][mt7988][Add WIFI HW reset deassert delay]),
 #        对齐快照头 c58bfb6bc8462ac51adc59d6ed6b9dbd7781f3a2。
-#        补丁主体与 24.10 版一致(2026-11-21 diff 实测)。
-#        首行 From 4d83e35d... 是 MTK 原始 git 的 format-patch 提交 id, 不是 feeds 仓提交。
 # reason: 新增 wifi_deassert_delay_ms 字段与 DTS 属性 wifi-deassert-msleep 读取,
 #        WiFi 复位拉低(deassert)后补一次 msleep 再放行 PCIe 检测, 防射频芯片
 #        冷启动阶段复位释放过快导致 PCIe 链路不稳。

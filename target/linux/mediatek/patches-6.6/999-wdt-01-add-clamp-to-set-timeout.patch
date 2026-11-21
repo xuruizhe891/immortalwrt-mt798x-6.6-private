@@ -7,7 +7,6 @@ Subject: [PATCH] watchdog: mtk_wdt: add clamp to set_timeout
 #        37a694b727669240c9f331102fdf9811e5a7ac54 (2025-11-25,
 #        [kernel-5.4/6.6/6.12][common][watchdog][mtk_wdt: Clamp timeout settings for hardware]),
 #        对齐快照头 c58bfb6bc8462ac51adc59d6ed6b9dbd7781f3a2。
-#        补丁主体与 24.10 版逐字一致(2026-11-21 diff 实测), 本仓另加补丁头与 ECR 标记。
 # reason: WDT_LENGTH 寄存器位宽限制最大超时周期, 上层请求 timeout 超过 max_hw_heartbeat_ms 时
 #        (timeout - pretimeout) << 6 无符号溢出, 写入寄存器的计数值变小, 设备意外提前超时死机。
 
