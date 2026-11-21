@@ -3,7 +3,10 @@
  * Copyright (C) 2024 MediaTek Inc.
  * Author: Sam.Shih <sam.shih@mediatek.com>
  */
-
+/*
+ * ECR 变更索引:
+ * - ECR-v11-023: DTS 补丁的固化内容并入本文件(配置 cpu_thermal 温控设备映射 cpu0-cpu2)
+ */
 /dts-v1/;
 #include "mt7988a-rfb.dts"
 
@@ -41,6 +44,17 @@
 			label = "wps";
 			linux,code = <KEY_WPS_BUTTON>;
 			gpios = <&pio 14 GPIO_ACTIVE_LOW>;
+		};
+	};
+};
+
+/* ECR-v11-023: 配置 cpu_thermal 温控设备映射 (cpu0-cpu2) */
+&cpu_thermal {
+	cooling-maps {
+		cpu-active-hot {
+			cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+					 <&cpu1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+					 <&cpu2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 		};
 	};
 };
