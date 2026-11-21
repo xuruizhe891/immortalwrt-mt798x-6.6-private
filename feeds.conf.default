@@ -1,4 +1,6 @@
-src-git packages https://github.com/immortalwrt/packages.git;openwrt-24.10
-src-git luci https://github.com/immortalwrt/luci.git;openwrt-24.10
-src-git routing https://github.com/openwrt/routing.git;openwrt-24.10
-src-git telephony https://github.com/openwrt/telephony.git;openwrt-24.10
+# ECR 变更索引:
+# - ECR-v11-042: feeds.conf.default 四行源地址由浮动分支锁定为验证 commit 哈希（旧号 ECR-v10-041）
+src-git packages https://github.com/immortalwrt/packages.git^68e61d7001247807a0e15d17902b4169bbfc1104
+src-git luci https://github.com/immortalwrt/luci.git^d72e293e6fd698af75510b9018fb7e154ae219cc
+src-git routing https://github.com/openwrt/routing.git^00619bc7bc60d8b67ecc490121e45298b122cd6e
+src-git telephony https://github.com/openwrt/telephony.git^695f4f4a733dfaf10922d24bf9dbdfd509b8a6d4
