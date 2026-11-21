@@ -14,6 +14,7 @@
 
 /*
  * ECR 变更索引:
+ * - ECR-v11-037: hnat_disable_hook 补 ppe_dev_register_hook 与 ppe_dev_unregister_hook 置 NULL
  * - ECR-v10-038: 引入 mtk_crypto_offloadable 导出符号供 crypto-eip 模块调用
  */
 
@@ -694,6 +695,11 @@ int hnat_disable_hook(void)
 	hnat_get_wdma_tx_port = NULL;
 	hnat_get_wdma_rx_port = NULL;
 	hnat_set_wdma_pse_port_state = NULL;
+	/* ECR-v11-037: 补上两个设备注册钩子的置 NULL。WiFi 侧的 RT_MOD_HNAT_REG
+	 * 与 RT_MOD_HNAT_DEREG 宏只判指针非 NULL 就调用, 不防悬垂; 不置 NULL 的话
+	 * HNAT 卸载后这两个指针仍指向已卸载模块的代码 */
+	ppe_dev_register_hook = NULL;
+	ppe_dev_unregister_hook = NULL;
 	hnat_unregister_nf_hooks();
 
 	for (i = 0; i < CFG_PPE_NUM; i++) {
