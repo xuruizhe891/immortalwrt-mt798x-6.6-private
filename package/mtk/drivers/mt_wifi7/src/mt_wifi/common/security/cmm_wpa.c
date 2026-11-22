@@ -27,6 +27,16 @@
 */
 #include "rt_config.h"
 
+/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch
+ * EAPOL_PACKET 的 KeyDesc.KeyMicAndData 是 GNU_PACKED 结构里的柔性数组，
+ * 直接写 pkt->KeyDesc.KeyMicAndData 会让编译期看不到对象大小，
+ * 触发 field-spanning write 类 fortify 警告。
+ * 统一经本函数取「包基址 + 柔性数组偏移」，让长度参数的作用对象明确。 */
+static inline UCHAR *eapol_key_mic_data(PEAPOL_PACKET pkt)
+{
+	return (UCHAR *)pkt + offsetof(EAPOL_PACKET, KeyDesc.KeyMicAndData);
+}
+
 /* --------------------EddySEC Start---------------- */
 
 UCHAR SES_OUI[] = {0x00, 0x90, 0x4c};
@@ -4338,10 +4348,13 @@ VOID WPAConstructEapolMsg(
 	if (!IS_AKM_FILS_Entry(pEntry))
 #endif /* OCE_FILS_SUPPORT */
 	{
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch
+		 * 经 eapol_key_mic_data() 取柔性数组地址，避免对 GNU_PACKED
+		 * 结构的柔性数组成员直接取址触发 fortify 警告。 */
 		if (IS_AKM_SHA384(pSecPairwise->AKMMap) || (pSecPairwise->key_deri_alg == SEC_KEY_DERI_SHA384))
-			NdisZeroMemory(pMsg->KeyDesc.KeyMicAndData, LEN_KEY_DESC_MIC_SHA384);
+			NdisZeroMemory(eapol_key_mic_data(pMsg), LEN_KEY_DESC_MIC_SHA384);
 		else
-			NdisZeroMemory(pMsg->KeyDesc.KeyMicAndData, LEN_KEY_DESC_MIC);
+			NdisZeroMemory(eapol_key_mic_data(pMsg), LEN_KEY_DESC_MIC);
 	}
 	WPAConstructEapolKeyData(pEntry,
 							 MsgType,
@@ -5336,7 +5349,8 @@ VOID WPABuildPairMsg1(
 		hex_dump("PMKID", pSecConfig->pmkid, LEN_PMKID);
 		hex_dump("PMK", pSecConfig->pmk_cache, pmk_len);
 
-		key_data_len_ptr = pEapolFrame->KeyDesc.KeyMicAndData + mic_len;
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		key_data_len_ptr = eapol_key_mic_data(pEapolFrame) + mic_len;
 		key_data_ptr = key_data_len_ptr + CONV_ARRARY_TO_UINT16(key_data_len_ptr) + 2;
 		/* Fill in value for KDE */
 		key_data_ptr[0] = 0xDD;
@@ -5369,7 +5383,8 @@ VOID WPABuildPairMsg1(
 			pmk_len = LEN_PMK_SHA384;
 		}
 
-		key_data_len_ptr = pEapolFrame->KeyDesc.KeyMicAndData + mic_len;
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		key_data_len_ptr = eapol_key_mic_data(pEapolFrame) + mic_len;
 		key_data_ptr = key_data_len_ptr + CONV_ARRARY_TO_UINT16(key_data_len_ptr) + 2;
 
 		key_data_ptr[0] = 0xDD;

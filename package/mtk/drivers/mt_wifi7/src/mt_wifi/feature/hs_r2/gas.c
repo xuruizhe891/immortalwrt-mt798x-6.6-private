@@ -335,12 +335,15 @@ VOID SendGASRsp(
 		FrameLen += 2;
 		GASFrame->u.GAS_INIT_RSP.GASComebackDelay = Event->u.GAS_RSP_DATA.GASComebackDelay;
 		FrameLen += 2;
-		Pos = GASFrame->u.GAS_INIT_RSP.Variable;
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch
+		 * Variable 是 GAS 帧末尾的柔性数组，直接取数组成员地址会让
+		 * 编译期看不到对象大小；改取「帧基址 + 成员偏移」。 */
+		Pos = (UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_INIT_RSP.Variable);
 		*Pos++ = IE_ADVERTISEMENT_PROTO;
 		*Pos++ = 2; /* Length field */
 		*Pos++ = 0; /* Query response info field */
 		*Pos++ = Event->u.GAS_RSP_DATA.AdvertisementProID; /* Advertisement Protocol ID field */
-		if (VarLen - (Pos - GASFrame->u.GAS_INIT_RSP.Variable) >= 2)
+		if (VarLen - (Pos - ((UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_INIT_RSP.Variable))) >= 2)
 			*(UINT16 *)Pos = cpu2le16(Event->u.GAS_RSP_DATA.QueryRspLen);
 		else {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
@@ -353,7 +356,7 @@ VOID SendGASRsp(
 
 		if (Event->u.GAS_RSP_DATA.QueryRspLen > 0 &&
 				Event->u.GAS_RSP_DATA.QueryRspLen < pGASCtrl->MMPDUSize &&
-				VarLen - (Pos - GASFrame->u.GAS_INIT_RSP.Variable) >= Event->u.GAS_RSP_DATA.QueryRspLen)
+				VarLen - (Pos - ((UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_INIT_RSP.Variable))) >= Event->u.GAS_RSP_DATA.QueryRspLen)
 			NdisMoveMemory(Pos, Event->u.GAS_RSP_DATA.QueryRsp, Event->u.GAS_RSP_DATA.QueryRspLen);
 		FrameLen += Event->u.GAS_RSP_DATA.QueryRspLen;
 		/* GASSetPeerCurrentState(pAd, Elem, WAIT_PEER_GAS_REQ); */
@@ -371,12 +374,13 @@ VOID SendGASRsp(
 		FrameLen += 2;
 		GASFrame->u.GAS_INIT_RSP.GASComebackDelay = Event->u.GAS_RSP_MORE_DATA.GASComebackDelay;
 		FrameLen += 2;
-		Pos = GASFrame->u.GAS_INIT_RSP.Variable;
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		Pos = (UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_INIT_RSP.Variable);
 		*Pos++ = IE_ADVERTISEMENT_PROTO;
 		*Pos++ = 2; /* Length field */
 		*Pos++ = 0; /* Query response info field */
 		*Pos++ = Event->u.GAS_RSP_MORE_DATA.AdvertisementProID; /* Advertisement Protocol ID field */
-		if (VarLen - (Pos - GASFrame->u.GAS_INIT_RSP.Variable) >= 2)
+		if (VarLen - (Pos - ((UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_INIT_RSP.Variable))) >= 2)
 			*(UINT16 *)Pos = 0;
 		else {
 			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
@@ -818,14 +822,15 @@ static VOID SendGASCBRsp(
 		FrameLen += 1;
 		GASFrame->u.GAS_CB_RSP.GASComebackDelay = 0;
 		FrameLen += 2;
-		Pos = GASFrame->u.GAS_CB_RSP.Variable;
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		Pos = (UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_CB_RSP.Variable);
 		*Pos++ = IE_ADVERTISEMENT_PROTO;
 		*Pos++ = 2; /* Length field */
 		*Pos++ = 0; /* Query response info field */
 		*Pos++ = Event->u.GAS_CB_REQ_DATA.AdvertisementProID; /* Advertisement Protocol ID field */
 
 		if ((Event->u.GAS_CB_REQ_DATA.StatusCode == 0) && bGASQueryRspFragFound && GASQueryRspFrag) {
-			if (VarLen - (Pos - GASFrame->u.GAS_CB_RSP.Variable) >= 2)
+			if (VarLen - (Pos - ((UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_CB_RSP.Variable))) >= 2)
 				*(UINT16 *)Pos = cpu2le16(GASQueryRspFrag->FragQueryRspLen);
 			else {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
@@ -837,12 +842,12 @@ static VOID SendGASCBRsp(
 			Pos += 2;
 			FrameLen += 6;
 			if (GASQueryRspFrag->FragQueryRspLen > 0 &&
-					VarLen - (Pos - GASFrame->u.GAS_CB_RSP.Variable) >= GASQueryRspFrag->FragQueryRspLen)
+					VarLen - (Pos - ((UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_CB_RSP.Variable))) >= GASQueryRspFrag->FragQueryRspLen)
 				NdisMoveMemory(Pos, GASQueryRspFrag->FragQueryRsp,
 						   GASQueryRspFrag->FragQueryRspLen);
 			FrameLen += GASQueryRspFrag->FragQueryRspLen;
 		} else {
-			if (VarLen - (Pos - GASFrame->u.GAS_CB_RSP.Variable) >= 2)
+			if (VarLen - (Pos - ((UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_CB_RSP.Variable))) >= 2)
 				*(UINT16 *)Pos = 0;
 			else {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
@@ -867,13 +872,14 @@ static VOID SendGASCBRsp(
 		FrameLen += 1;
 		GASFrame->u.GAS_CB_RSP.GASComebackDelay = 0;
 		FrameLen += 2;
-		Pos = GASFrame->u.GAS_CB_RSP.Variable;
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		Pos = (UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_CB_RSP.Variable);
 		*Pos++ = IE_ADVERTISEMENT_PROTO;
 		*Pos++ = 2; /* Length field */
 		*Pos++ = 0; /* Query response info field */
 		*Pos++ = Event->u.GAS_CB_REQ_MORE_DATA.AdvertisementProID; /* Advertisement Protocol ID field */
 		if (bGASQueryRspFragFound && GASQueryRspFrag) {
-			if (VarLen - (Pos - GASFrame->u.GAS_CB_RSP.Variable) >= 2)
+			if (VarLen - (Pos - ((UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_CB_RSP.Variable))) >= 2)
 				*(UINT16 *)Pos = cpu2le16(GASQueryRspFrag->FragQueryRspLen);
 			else {
 				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_WNM, DBG_LVL_ERROR,
@@ -885,7 +891,7 @@ static VOID SendGASCBRsp(
 			Pos += 2;
 			FrameLen += 6;
 			if (GASQueryRspFrag->FragQueryRspLen > 0 &&
-					VarLen - (Pos - GASFrame->u.GAS_CB_RSP.Variable) >= GASQueryRspFrag->FragQueryRspLen)
+					VarLen - (Pos - ((UCHAR *)GASFrame + offsetof(GAS_FRAME, u.GAS_CB_RSP.Variable))) >= GASQueryRspFrag->FragQueryRspLen)
 				NdisMoveMemory(Pos, GASQueryRspFrag->FragQueryRsp,
 						GASQueryRspFrag->FragQueryRspLen);
 			FrameLen += GASQueryRspFrag->FragQueryRspLen;

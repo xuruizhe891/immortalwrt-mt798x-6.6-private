@@ -92,6 +92,18 @@ static inline s_int32 _sys_ad_kill_os_task(struct serv_os_task *task)
 	return ret;
 }
 
+/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch
+ * kthread_run 的第一个形参类型是 int (*)(void *)，
+ * 而调用方传入的是 SERV_OS_TASK_CALLBACK 经 (cast_fn) 强转后的指针。
+ * 强转后的指针与 kthread_create 的原型不匹配，编译期做不了类型检查。
+ * 这里加一层包装：把回调与其参数存进 task，由本函数按正确原型转调。 */
+static int _sys_ad_task_thread(void *data)
+{
+	struct serv_os_task *task = data;
+
+	return task->kthread_fn(task->kthread_arg);
+}
+
 static inline s_int32 _sys_ad_attach_os_task(
 	IN struct serv_os_task *task, IN SERV_OS_TASK_CALLBACK fn,
 	IN void *arg)
@@ -108,7 +120,12 @@ static inline s_int32 _sys_ad_attach_os_task(
 		goto done;
 	}
 
-	task->kthread_task = kthread_run((cast_fn) fn, (void *)arg,
+	/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch
+	 * 回调与其参数先存入 task，由 _sys_ad_task_thread 按 kthread_run
+	 * 的原型转调，不再把 (cast_fn) 强转后的指针直接交给 kthread_create。 */
+	task->kthread_fn = fn;
+	task->kthread_arg = arg;
+	task->kthread_task = kthread_run(_sys_ad_task_thread, task,
 					task->task_name);
 
 	if (IS_ERR(task->kthread_task)) {

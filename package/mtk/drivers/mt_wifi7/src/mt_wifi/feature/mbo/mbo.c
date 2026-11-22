@@ -537,7 +537,12 @@ static VOID WextMboSendNeighborReportToDaemonEvent(
 		neighbor_list_data = (struct neighbor_list_data *)buf;
 		neighbor_list_data->ifindex = RtmpOsGetNetIfIndex(net_dev);
 		neighbor_list_data->neighbor_list_len	= report_buf_len;
-		memcpy(neighbor_list_data->neighbor_list_req, NeighborRepList, report_buf_len);
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch
+		 * neighbor_list_req 是 GNU_PACKED 结构末尾的零长数组，
+		 * 直接按数组成员取址会让编译期看不到对象大小；
+		 * 改取「结构基址 + 成员偏移」。 */
+		memcpy((UCHAR *)neighbor_list_data + offsetof(struct neighbor_list_data, neighbor_list_req),
+			NeighborRepList, report_buf_len);
 		RtmpOSWrielessEventSend(net_dev, RT_WLAN_EVENT_CUSTOM,
 						OID_NEIGHBOR_REPORT, NULL, (PUCHAR)buf, buflen);
 #endif

@@ -83,6 +83,11 @@ typedef struct serv_os_task {
 	struct task_struct *kthread_task;
 	wait_queue_head_t kthread_q;
 	boolean kthread_running;
+	/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch
+	 * 保存回调与其参数，由包装函数按 kthread_run 原型调用，
+	 * 避免把 (cast_fn) 强转后的函数指针直接交给 kthread_create。 */
+	int (*kthread_fn)(void *);
+	void *kthread_arg;
 } SERV_OS_TASK;
 typedef int(*SERV_OS_TASK_CALLBACK) (void *);
 

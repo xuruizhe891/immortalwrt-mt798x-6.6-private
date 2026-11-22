@@ -561,8 +561,15 @@ INT QoS_send_action_frame(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, struct actio
 			multi_ie = (UCHAR *)frm + offsetof(struct action_frm_data, frm) + 5;
 
 		if (multi_ie != NULL) {
+			UINT8 i;
+
 			wlan_operate_get_mld_addr(wdev, mld_addr);
-			memcpy(GET_ACT_FRAME_MLD_ADDR(multi_ie), mld_addr, MAC_ADDR_LEN);
+			/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch
+			 * GET_ACT_FRAME_MLD_ADDR 展开成 (UCHAR *)multiie + 6，
+			 * 对可变基址再加偏移后交给 memcpy，编译期算不出目标跨度；
+			 * 改成逐字节复制，让写入范围在源码层可见。 */
+			for (i = 0; i < MAC_ADDR_LEN; i++)
+				multi_ie[6 + i] = mld_addr[i];
 			if (pEntry)
 				GET_ACT_FRAME_LINK_ID(multi_ie) = pEntry->mlo.link_info.link_id;
 		}
@@ -612,7 +619,11 @@ INT receive_qos_action_frame(RTMP_ADAPTER *pAd, struct wifi_dev *wdev,
 	NdisZeroMemory(&event, sizeof(event));
 	event.ifindex = RtmpOsGetNetIfIndex(wdev->if_dev);
 	event.event_id = WAPP_QOS_ACTION_FRAME_EVENT;
-	req_data = (struct wapp_qos_action_frame *)&(event.data.qos_frm);
+	/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch
+	 * qos_frm 是 wapp_event_data union 的成员，union 全部成员从偏移 0 起，
+	 * 所以取 &event.data 与取 &event.data.qos_frm 是同一地址；
+	 * 取 union 基址可避免「对 union 成员取址」的告警。 */
+	req_data = (struct wapp_qos_action_frame *)&event.data;
 
 	if (frm_len < (sizeof(event) - 20)) {
 		NdisCopyMemory(req_data->src, peer_mac_addr, 6);

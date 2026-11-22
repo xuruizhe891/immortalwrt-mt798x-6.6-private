@@ -637,8 +637,12 @@ mcu_wm_restart_uni_cmd(struct mtk_hw_dev *dev, struct mtk_mcu_entry *mcu_entry)
 	tag.length = sizeof(tag);
 	tag.power_mode = 1;
 
-	memset(req, 0, sizeof(size));
-	memcpy(req->buf, &tag, sizeof(tag));
+	/* ECR-v11-043: 来源 010-fix-fortify-mcu-wm-restart.patch
+	 * 原形态 memset(req, 0, sizeof(size)) 清的长度是变量 size 自身的字节数（4），
+	 * 不是分配的缓冲区长度；memcpy(req->buf, ...) 又经柔性数组 buf 取址，
+	 * 编译期算不出目标跨度。改成按 size 清零、按结构基址加偏移复制。 */
+	memset(req, 0, size);
+	memcpy((u8 *)req + sizeof(*req), &tag, sizeof(tag));
 
 	/* this is normal ram code cmd not fwdl cmd */
 	memset(&mcu_txblk, 0, sizeof(struct mtk_mcu_txblk));

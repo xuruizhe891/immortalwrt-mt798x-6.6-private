@@ -859,7 +859,7 @@ INT rt28xx_ap_ioctl(void *net_dev_obj, void *data_obj, int cmd) /* snowpin for a
 		wrqin->u.txpower.fixed = 0;/* Hardware should not use auto select */
 		break;
 	}
-		case SIOCGIWRANGE:	/*Get range of parameters */
+	case SIOCGIWRANGE:	/*Get range of parameters */
 		if (wrqin->u.data.pointer) {
 #if (KERNEL_VERSION(5, 4, 0) > LINUX_VERSION_CODE)
                         if (access_ok(VERIFY_WRITE, wrqin->u.data.pointer, sizeof(struct iw_range)) != TRUE)
@@ -897,6 +897,11 @@ INT rt28xx_ap_ioctl(void *net_dev_obj, void *data_obj, int cmd) /* snowpin for a
                         }
 			break;
 		}
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch
+		 * 原形态在 if 块内 break 之后没有 case 层级的 break：
+		 * wrqin->u.data.pointer 为 NULL 时会落进下一个 case SIOCGIWRETRY，
+		 * Status 被改写成 RTMP_IO_EOPNOTSUPP。这里补 case 级别的 break。 */
+		break;
 	case SIOCGIWRETRY:	/*get retry limits and lifetime */
 	case SIOCSIWRETRY:	/*set retry limits and lifetime */
 		Status = RTMP_IO_EOPNOTSUPP;

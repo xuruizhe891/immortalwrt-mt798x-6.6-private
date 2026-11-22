@@ -315,15 +315,18 @@ static BN_ULONG *bn_expand_internal(const BIGNUM *b, int words)
 		case 3:
 			A[2] = B[2];
 
-		/* fall thru */
+			/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+			fallthrough;
 		case 2:
 			A[1] = B[1];
 
-		/* fall thru */
+			/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+			fallthrough;
 		case 1:
 			A[0] = B[0];
 
-		/* fall thru */
+			/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+			fallthrough;
 		case 0:
 			/* Without the "case 0" some old optimizers got this wrong. */
 			;
@@ -432,15 +435,18 @@ BIGNUM *BN_copy(BIGNUM *a, const BIGNUM *b)
 	case 3:
 		A[2] = B[2];
 
-	/* fall thru */
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 	case 2:
 		A[1] = B[1];
 
-	/* fall thru */
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 	case 1:
 		A[0] = B[0];
 
-	/* fall thru */
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 	case 0:
 		;
 	}
@@ -955,33 +961,52 @@ void BN_consttime_swap(BN_ULONG condition, BIGNUM *a, BIGNUM *b, int nwords)
 		for (i = 10; i < nwords; i++)
 			BN_CONSTTIME_SWAP(i);
 
-	/* Fallthrough */
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 	case 10:
-		BN_CONSTTIME_SWAP(9);   /* Fallthrough */
+		BN_CONSTTIME_SWAP(9);
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 
 	case 9:
-		BN_CONSTTIME_SWAP(8);   /* Fallthrough */
+		BN_CONSTTIME_SWAP(8);
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 
 	case 8:
-		BN_CONSTTIME_SWAP(7);   /* Fallthrough */
+		BN_CONSTTIME_SWAP(7);
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 
 	case 7:
-		BN_CONSTTIME_SWAP(6);   /* Fallthrough */
+		BN_CONSTTIME_SWAP(6);
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 
 	case 6:
-		BN_CONSTTIME_SWAP(5);   /* Fallthrough */
+		BN_CONSTTIME_SWAP(5);
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 
 	case 5:
-		BN_CONSTTIME_SWAP(4);   /* Fallthrough */
+		BN_CONSTTIME_SWAP(4);
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 
 	case 4:
-		BN_CONSTTIME_SWAP(3);   /* Fallthrough */
+		BN_CONSTTIME_SWAP(3);
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 
 	case 3:
-		BN_CONSTTIME_SWAP(2);   /* Fallthrough */
+		BN_CONSTTIME_SWAP(2);
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 
 	case 2:
-		BN_CONSTTIME_SWAP(1);   /* Fallthrough */
+		BN_CONSTTIME_SWAP(1);
+		/* ECR-v11-043: 来源 970-fix-linux-6.6-fortify-warnings.patch */
+		fallthrough;
 
 	case 1:
 		BN_CONSTTIME_SWAP(0);
