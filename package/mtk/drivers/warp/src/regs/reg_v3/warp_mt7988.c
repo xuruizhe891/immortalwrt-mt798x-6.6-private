@@ -14,6 +14,11 @@
 	warp_mt7988.c
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-049: warp_wo_reset 的 default 分支增加 return 退出并判空 ioremap（旧号 ECR-v10-040；本件为存档副本，编译源 mt_wifi7/src/warp_driver/warp/ 尚无此修复）
+ */
+
 #include <warp.h>
 #include <warp_hw.h>
 #include <linux/proc_fs.h>
@@ -95,6 +100,13 @@ warp_wo_reset(u8 wed_idx)
 		break;
 	default:
 		warp_dbg(WARP_DBG_ERR, "%s(): wrong wed_idx=%d!\n", __func__, wed_idx);
+		/* ECR-v11-049: default 分支增加 return 退出, 防落入后方 readl((void*)0) 崩溃 */
+		return;
+	}
+
+	if (!addr) {
+		warp_dbg(WARP_DBG_ERR, "%s(): ioremap failed, wed_idx=%d!\n", __func__, wed_idx);
+		return;
 	}
 
 	value = readl((void *)addr);
