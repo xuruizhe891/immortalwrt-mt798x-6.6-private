@@ -12,6 +12,11 @@
  *
  ***************************************************************************/
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-050: 新增 RtmpOsPktNatMagicTagInvalid 定义, 并给 RtmpOsPktNatMagicTag 补 headroom 守卫
+ */
+
 #include "rtmp_comm.h"
 #include "rt_os_util.h"
 #include "security/dot11i_wpa.h"
@@ -997,8 +1002,24 @@ PNDIS_PACKET RtmpOsPktIappMakeUp(
 #ifdef CONFIG_FAST_NAT_SUPPORT
 VOID RtmpOsPktNatMagicTag(PNDIS_PACKET pNetPkt)
 {
-	FOE_MAGIC_TAG(RTPKT_TO_OSPKT(pNetPkt)) = FOE_MAGIC_WLAN;
+	struct sk_buff *pRxPkt = RTPKT_TO_OSPKT(pNetPkt);
+
+	if (IS_SPACE_AVAILABLE_HEAD(pRxPkt))
+		FOE_MAGIC_TAG(pRxPkt) = FOE_MAGIC_WLAN;
 }
+#ifdef WHNAT_SUPPORT
+/* WHNAT 硬件路径下, 非 RX_PPE_VALID 的包不进入 mtk_sw_nat_hook_rx, 缓冲复用时
+ * skb->head 偏移 14 处的 MAGIC_TAG_PROTECT 仍保留上一次写入的 HNAT_MAGIC_TAG。
+ * 下游 is_magic_tag_valid 判同一处位域, 判定成立, 该软件包因此被当作已通过 PPE
+ * 处理的包。这里置 0, 使该判定不成立。 */
+VOID RtmpOsPktNatMagicTagInvalid(PNDIS_PACKET pNetPkt)
+{
+	struct sk_buff *pRxPkt = RTPKT_TO_OSPKT(pNetPkt);
+
+	if (IS_SPACE_AVAILABLE_HEAD(pRxPkt))
+		FOE_TAG_PROTECT(pRxPkt) = 0;
+}
+#endif /*WHNAT_SUPPORT*/
 #endif /*CONFIG_FAST_NAT_SUPPORT*/
 
 inline int OS_TEST_BIT(int bit, ULONG *flags)

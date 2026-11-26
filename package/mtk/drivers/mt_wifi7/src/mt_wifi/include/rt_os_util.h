@@ -16,6 +16,11 @@
 
 ***************************************************************************/
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-050: 补 RtmpOsPktNatMagicTagInvalid 声明, WHNAT 硬件路径下非 RX_PPE_VALID 的包据此把 MAGIC_TAG_PROTECT 位域置 0
+ */
+
 #ifndef __RT_OS_UTIL_H__
 #define __RT_OS_UTIL_H__
 
@@ -160,6 +165,9 @@ VOID RtmpOsPktInfPpaSend(PNDIS_PACKET pNetPkt);
 VOID RtmpOsPktRcvHandle(PNDIS_PACKET pNetPkt, VOID *napi);
 #ifdef CONFIG_FAST_NAT_SUPPORT
 VOID RtmpOsPktNatMagicTag(PNDIS_PACKET pNetPkt);
+#ifdef WHNAT_SUPPORT
+VOID RtmpOsPktNatMagicTagInvalid(PNDIS_PACKET pNetPkt);
+#endif
 #endif /*CONFIG_FAST_NAT_SUPPORT*/
 VOID RtmpOsPktInit(PNDIS_PACKET pNetPkt, PNET_DEV pNetDev, UCHAR *buf, USHORT len);
 

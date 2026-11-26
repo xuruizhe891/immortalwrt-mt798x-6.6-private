@@ -23,6 +23,11 @@
     ---------    ----------    ----------------------------------------------
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-050: announce_802_3_packet 的 WHNAT 硬件路径补 else 分支, 非 RX_PPE_VALID 的包清 MAGIC_TAG_PROTECT
+ */
+
 #include "rt_config.h"
 
 /* We assume the s1 is a sting, s2 is a memory space with 6 bytes.
@@ -449,6 +454,11 @@ void announce_802_3_packet(
 				if (RTMP_GET_PACKET_TYPE(pRxPkt)
 						== RX_PPE_VALID)
 					ra_sw_nat_hook_rx(pRxPkt);
+#ifdef WHNAT_SUPPORT
+				else
+					/* 非 RX_PPE_VALID: 置 0 MAGIC_TAG_PROTECT, 使 is_magic_tag_valid 不成立 */
+					RtmpOsPktNatMagicTagInvalid(pRxPkt);
+#endif
 				RtmpOsPktRcvHandle(pRxPkt, napi);
 			}
 
