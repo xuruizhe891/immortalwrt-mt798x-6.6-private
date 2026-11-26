@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause */
 /* Copyright (C) 2024 MediaTek Inc. */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-055: mt_os_static_id_free 的 return 补分号
+ */
+
 
 #include <linux/kernel.h>
 #include <linux/module.h>
@@ -233,8 +238,10 @@ void mt_os_static_id_free(void *static_id)
 {
 	struct xarray *xa = (struct xarray *)static_id;
 
+	/* ECR-v11-055: return 后必须带分号。缺分号时下一语句被吸入返回表达式, NULL 路径反而执行
+	 * xa_destroy(NULL), 非空路径跳过 xa_destroy 只释放缓存对象, xarray 内部节点泄漏 */
 	if (!xa)
-		return
+		return;
 
 	xa_destroy(xa);
 	kmem_cache_free(mt_os_static_id_cache, xa);
