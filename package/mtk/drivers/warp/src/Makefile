@@ -4,7 +4,7 @@ ifeq ($(CONFIG_WARP_DBG_SUPPORT), y)
 ccflags-y += -DCONFIG_WARP_DBG_SUPPORT
 endif
 
-# ECR-v11-049: 改为严格跟随 .config 的 CONFIG_MTK_MEMORY_SHRINK 开关（旧号 ECR-v10-045；本件为存档副本，不参与编译）。
+# ECR-v11-049: 改为严格跟随 .config 的 CONFIG_MTK_MEMORY_SHRINK 开关（本件为存档副本，不参与编译；编译源 mt_wifi7/src/warp_driver/warp/Makefile 已按同一开关改写）。
 # 原写法无条件定义 MEMORY_SHRINK, 使 .config 里该开关的关闭状态不生效。
 ifeq ($(CONFIG_MTK_MEMORY_SHRINK), y)
 ccflags-y += -DMEMORY_SHRINK

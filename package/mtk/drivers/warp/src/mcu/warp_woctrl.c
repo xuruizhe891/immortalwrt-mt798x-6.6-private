@@ -16,7 +16,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-049: WOCPU 复位路径成对释放 reset 与 node 并加 1 秒超时防挂死（旧号 ECR-v10-040；本件为存档副本，编译源 mt_wifi7/src/warp_driver/warp/ 尚无此修复）
+ * - ECR-v11-049: WOCPU 复位路径成对释放 reset 与 node 并加 1 秒超时防挂死（编译源 mt_wifi7/src/warp_driver/warp/ 已含同一改动）
  */
 
 #include "warp.h"
