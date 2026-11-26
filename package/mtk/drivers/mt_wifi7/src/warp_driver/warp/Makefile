@@ -1,4 +1,16 @@
-ccflags-y += $(MODULE_FLAGS) -Inet/nat -I$(PKG_BUILD_DIR)../warp -I$(PKG_BUILD_DIR)../warp/mcu -DCONFIG_WARP_VERSION=$(CONFIG_WARP_VERSION)
+# ECR-v11-052: warp 的 include 路径改用 Kbuild 的 $(src), 不再依赖包框架变量.
+# - $(src) 是 Kbuild 给出的本次 M= 调用的源码目录; -I$(src) 与 -I$(src)/mcu 在 warp 独立包
+#   与 mt_wifi7 包内两种构建布局下都指向实际存在的源码树.
+# - 不用 -I$(PKG_BUILD_DIR)../warp: $(PKG_BUILD_DIR) 是 OpenWrt 包框架的变量, 子 Kbuild 里
+#   为空, 该 -I 于是以 make -C 的目录(内核源码目录)为基准解析, 落在内核源码目录的兄弟目录
+#   warp, 即 warp 独立包时代的构建目录; warp 迁入本包后该目录不再创建.
+# - #include <warp.h> 这类尖括号形式不在被包含文件的同目录查找, 只能由 -I 提供;
+#   缺少这条 -I 时编译失败.
+# - 不写 $(MODULE_FLAGS): 它在 mt_wifi_ap/Makefile 内赋值并 export, 只对那一次 make 生效;
+#   warp 是 Build/Compile 里另一次独立的 make 调用, 环境不继承, 该变量展开为空.
+# - 保留 -Inet/nat: 被引用的 ra_nat.h 由内核构建自带的 -I./include 提供, 该开关无消费者;
+#   删除不改变编译结果, 保留与 20250613 交付形态一致.
+ccflags-y += -Inet/nat -I$(src) -I$(src)/mcu -DCONFIG_WARP_VERSION=$(CONFIG_WARP_VERSION)
 
 ifeq ($(CONFIG_WARP_DBG_SUPPORT), y)
 ccflags-y += -DCONFIG_WARP_DBG_SUPPORT
