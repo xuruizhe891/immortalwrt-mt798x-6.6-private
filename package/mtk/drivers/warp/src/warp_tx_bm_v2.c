@@ -24,6 +24,37 @@ dump_pkt_info(struct wed_buf_res *res)
 {
 }
 
+void
+wed_tx_bm_dma_cb_chk_pkt_pa(struct wed_tx_bm *bm, struct warp_dma_cb *dma_cb)
+{
+	u32 i, j, found = 0;
+	dma_addr_t pkt_pa;
+	struct warp_bm_txdmad *txd;
+	bool isfound;
+
+	for (i = 0; i < bm->pkt_num + 1; i++) {
+		isfound = false;
+		txd = dma_cb[i].alloc_va;
+		pkt_pa = txd->sdp0 & PARTIAL_TXDMAD_SDP0_L_MASK;
+		pkt_pa |= (dma_addr_t)(txd->token & PARTIAL_TXDMAD_SDP0_H_MASK)
+				<< WARP_DMA_ADDR_H_SHIFT;
+
+		for (j = 0; j < bm->pkt_num; j++) {
+			if (pkt_pa == dma_cb[j].pkt_pa) {
+				isfound = true;
+				found++;
+				break;
+			}
+		}
+
+		if (!isfound)
+			warp_dbg(WARP_DBG_ERR, "%s(): idx = %u pkt_pa = %pad not found\n",
+				__func__, i, &pkt_pa);
+	}
+
+	warp_dbg(WARP_DBG_ERR, "%s(): Total = %u, found = %u\n", __func__, bm->pkt_num, found);
+}
+
 static int
 wed_tx_bm_dma_cb_init(struct platform_device *pdev,
 			struct wed_tx_bm *bm,

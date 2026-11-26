@@ -179,13 +179,13 @@ wifi_tx_tuple_add(struct wifi_entry *wifi, u8 idx, u8 *tx_info, u32 wdma_rx_port
 				/*Bssidx*/
 				FOE_BSS_ID_TAIL(skb) = info->bssidx;
 #ifdef WED_PAO_SUPPORT
-				FOE_USR_INFO(skb) = info->usr_info;
-				FOE_TID(skb) = info->tid;
-				FOE_IS_FIXEDRATE(skb) = info->is_fixedrate;
-				FOE_IS_PRIOR(skb) = info->is_prior;
-				FOE_IS_SP(skb) = info->is_sp;
-				FOE_HF(skb) = info->hf;
-				FOE_AMSDU(skb) = info->amsdu_en;
+				FOE_USR_INFO_TAIL(skb) = info->usr_info;
+				FOE_TID_TAIL(skb) = info->tid;
+				FOE_IS_FIXEDRATE_TAIL(skb) = info->is_fixedrate;
+				FOE_IS_PRIOR_TAIL(skb) = info->is_prior;
+				FOE_IS_SP_TAIL(skb) = info->is_sp;
+				FOE_HF_TAIL(skb) = info->hf;
+				FOE_AMSDU_TAIL(skb) = info->amsdu_en;
 #endif
 
 			}
