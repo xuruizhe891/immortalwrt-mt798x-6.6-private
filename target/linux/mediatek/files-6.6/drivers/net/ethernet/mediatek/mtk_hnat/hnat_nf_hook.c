@@ -15,6 +15,7 @@
  * ECR 变更索引:
  * - ECR-v11-038: ppd_dev 与 g_ppdev 在全部候选分支同步赋值, 注销清空与注册回填, 判决打印加判空
  * - ECR-v11-039: MAP-E 快速转发路径补 ppd_dev 回填与 g_ppdev 判空守卫
+ * - ECR-v11-051: conntrack 的 keepalive 判定补 headroom 守卫; sw_nat_hook_rx 在 headroom 不足时直接返回
  */
 
 #include <linux/netfilter_bridge.h>
@@ -1081,8 +1082,11 @@ mtk_hnat_nf_conntrack(void *priv, struct sk_buff *skb,
 {
 	if (!skb)
 		goto drop;
-	
-	if (unlikely(skb_hnat_reason(skb) == HIT_BIND_KEEPALIVE_DUP_OLD_HDR))
+
+	/* skb_hnat_reason 解引用 skb->head; headroom 不足时该处是包体真实数据,
+	 * 读到的 reason 不可信, 可能把普通包误判为 keepalive 副本。 */
+	if (IS_SPACE_AVAILABLE_HEAD(skb) && is_magic_tag_valid(skb) &&
+	    unlikely(skb_hnat_reason(skb) == HIT_BIND_KEEPALIVE_DUP_OLD_HDR))
 		{
 		if (hnat_priv->data->per_flow_accounting && hnat_priv->nf_stat_en)
 			mtk_hnat_nf_update(skb);}
@@ -2602,7 +2606,12 @@ int mtk_sw_nat_hook_tx(struct sk_buff *skb, int gmac_no)
 
 int mtk_sw_nat_hook_rx(struct sk_buff *skb)
 {
-	if (!IS_SPACE_AVAILABLE_HEAD(skb) || !FROM_WED(skb)) {
+	/* headroom 不足时 skb->head 开头是包体真实数据, 写该处会覆盖包体字节;
+	 * 也不能读 iface 判定来源。直接返回, 不做任何元数据读写。 */
+	if (!IS_SPACE_AVAILABLE_HEAD(skb))
+		return NF_ACCEPT;
+
+	if (!FROM_WED(skb)) {
 		skb_hnat_magic_tag(skb) = 0;
 		return NF_ACCEPT;
 	}

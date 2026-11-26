@@ -11,6 +11,11 @@
  *   Copyright (C) 2016-2017 John Crispin <blogic@openwrt.org>
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-051: is_magic_tag_valid 加 headroom 守卫, headroom 不足时不读 skb->head 私有元数据
+ */
+
 #ifndef NF_HNAT_MTK_H
 #define NF_HNAT_MTK_H
 
@@ -135,7 +140,12 @@ struct hnat_desc {
 #define clr_from_extge(skb) (HNAT_SKB_CB2(skb)->magic = 0x0)
 #define set_to_ppe(skb) (HNAT_SKB_CB2(skb)->magic = 0x78681415)
 #define is_from_extge(skb) (HNAT_SKB_CB2(skb)->magic == 0x78786688)
-#define is_magic_tag_valid(skb) (skb_hnat_magic_tag(skb) == HNAT_MAGIC_TAG)
+/*
+ * headroom 不足 FOE_INFO_LEN 时 skb->head 开头是包体真实数据, 不是 HNAT 私有元数据。
+ * 直接读该处会把包体字节当成 magic tag, 判定结果不可信。先判 headroom 再读位域。
+ */
+#define is_magic_tag_valid(skb) \
+	(IS_SPACE_AVAILABLE_HEAD(skb) && skb_hnat_magic_tag(skb) == HNAT_MAGIC_TAG)
 #define set_from_mape(skb) (HNAT_SKB_CB2(skb)->magic = 0x78787788)
 #define is_from_mape(skb) (HNAT_SKB_CB2(skb)->magic == 0x78787788)
 #define is_unreserved_port(hdr)						       \
