@@ -1,4 +1,4 @@
-# ECR-v10.0-023 重构:choice 单选项形态改为双开关(lookaside 默认开,inline 默认关防数据链半开黑洞)
+# ECR-v11-008 重构:choice 单选项形态改为双开关(lookaside 默认开,inline 默认关防数据链半开黑洞)
 menu "Crypto Offload Configuration"
 	depends on PACKAGE_kmod-crypto-eip
 

@@ -16,7 +16,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-049: warp_wo_reset 的 default 分支增加 return 退出并判空 ioremap（编译源 mt_wifi7/src/warp_driver/warp/ 已含同一改动）
+ * - ECR-v11-049: warp_wo_reset 的 default 分支提前返回并判空 ioremap 结果, 防未映射地址被读写
  */
 
 #include <warp.h>
@@ -100,7 +100,7 @@ warp_wo_reset(u8 wed_idx)
 		break;
 	default:
 		warp_dbg(WARP_DBG_ERR, "%s(): wrong wed_idx=%d!\n", __func__, wed_idx);
-		/* ECR-v11-049: default 分支增加 return 退出, 防落入后方 readl((void*)0) 崩溃 */
+		/* ECR-v11-049: 不提前返回会落到下方的 readl, addr 为 0 时解引用空指针 */
 		return;
 	}
 

@@ -7,8 +7,8 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v10-038: netsys_init 错误路径补齐 of_node_put(fe_mem) 消除引用计数泄漏
- * - ECR-v10-038: netsys 共享内存传输引入 100ms 超时保护防关中断死循环
+ * - ECR-v11-008: netsys_init 错误路径补 of_node_put(fe_mem) 消除引用计数泄漏
+ * - ECR-v11-008: netsys 共享内存传输引入 100ms 超时保护防关中断死循环
  */
 
 #include <linux/bitfield.h>
@@ -111,7 +111,7 @@ static inline void mtk_pce_fe_mem_start(enum fe_mem_cmd cmd)
 		   FIELD_PREP(GLO_MEM_CTRL_CMD_MASK, cmd));
 }
 
-/* ECR-v10-038: 增加 100ms 超时轮询上限, 防硬件状态位未清致关中断死锁 */
+/* ECR-v11-008: 增加 100ms 超时轮询上限, 防硬件状态位未清致关中断死锁 */
 static inline int mtk_pce_fe_mem_wait_transfer_done(void)
 {
 	int retry = 10000;
@@ -141,7 +141,7 @@ static int mtk_pce_fe_mem_write(enum fe_mem_type type, u32 *raw_data, u32 idx)
 
 	mtk_pce_fe_mem_start(FE_MEM_CMD_WRITE);
 
-	ret = mtk_pce_fe_mem_wait_transfer_done(); /* ECR-v10.0-040 */
+	ret = mtk_pce_fe_mem_wait_transfer_done(); /* ECR-v11-008 */
 	if (ret)
 		PCE_ERR("%s: fe mem write timeout on idx %u!\n", __func__, idx);
 
@@ -162,7 +162,7 @@ static int mtk_pce_fe_mem_read(enum fe_mem_type type, u32 *raw_data, u32 idx)
 
 	mtk_pce_fe_mem_start(FE_MEM_CMD_READ);
 
-	ret = mtk_pce_fe_mem_wait_transfer_done(); /* ECR-v10.0-040 */
+	ret = mtk_pce_fe_mem_wait_transfer_done(); /* ECR-v11-008 */
 	if (ret) {
 		PCE_ERR("%s: fe mem read timeout on idx %u!\n", __func__, idx);
 	} else {

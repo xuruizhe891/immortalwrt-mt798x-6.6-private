@@ -7,7 +7,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-044: nf 钩子注册与注销按 CONFIG_CRYPTO_OFFLOAD_INLINE 与 CONFIG_NET_MEDIATEK_HNAT 双条件门控（旧号 ECR-v10-064）
+ * - ECR-v11-044: nf 钩子注册与注销按 CONFIG_CRYPTO_OFFLOAD_INLINE 与 CONFIG_NET_MEDIATEK_HNAT 两个条件同时成立才编入
  */
 
 #include <linux/netfilter.h>

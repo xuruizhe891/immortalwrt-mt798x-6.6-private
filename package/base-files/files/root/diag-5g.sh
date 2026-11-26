@@ -1,15 +1,15 @@
 #!/bin/sh
 # ECR 变更索引:
 # - ECR-v11-032: 5GHz 诊断脚本, dat 路径用 /etc/wireless/mediatek/(旧 Ralink 路径下文件不存在)
-# - ECR-v11-032: 六条 iwpriv show 在 20250613 基线全部不可用, 改用 iwinfo 标准段与 dat 文件读取
+# - ECR-v11-032: iwpriv show 在 20250613 基线全部不可用, 改用 iwinfo 标准段与 dat 文件读取
 #
 # 5GHz 诊断脚本, 保存到路由器执行
 # 用法: sh /root/diag-5g.sh
 #
 # 为什么不再用 iwpriv:
-#   20250613 基线把 WEXT 注册搬到 wifi_osal 层, 私有顶层命令表只剩 7 条
-#   (set/phystate/get_site_survey/get_driverinfo/get_ba_table/stat/rx), show 不在其中;
-#   同时私有命令号因门控常量从 KERNEL_VERSION(8,5,0) 改成 KERNEL_VERSION(6,5,0)
+#   20250613 基线把 WEXT 注册搬到 wifi_osal 层, 私有顶层命令表只剩
+#   set/phystate/get_site_survey/get_driverinfo/get_ba_table/stat/rx, show 不在其中;
+#   同时私有命令号因版本分界常量从 KERNEL_VERSION(8,5,0) 改成 KERNEL_VERSION(6,5,0)
 #   而搬进 SIOCDEVPRIVATE 段(0x89F0 起), 该段要求驱动实现 ndo_siocdevprivate, 两代驱动都没实现。
 #   因此 iwpriv rai0 show <子命令> 在本基线的两条路径上都不通:
 #   命令名查不到(用户态被拒), 号码发出去也返回 -EOPNOTSUPP(内核态被拒)。

@@ -1,7 +1,7 @@
 #!/usr/bin/env lua
 
 -- ECR 变更索引:
--- - ECR-v11-047: 清理 dat2uci 与 uci2dat 死函数及死代码库 shuci.lua（旧号 ECR-v10-037）
+-- - ECR-v11-047: 清理 dat2uci 与 uci2dat 死函数及死代码库 shuci.lua
 --[[
  * A lua library to manipulate mtk's wifi driver. used in luci-app-mtk.
  *

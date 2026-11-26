@@ -16,7 +16,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-049: WOCPU 复位路径成对释放 reset 与 node 并加 1 秒超时防挂死
+ * - ECR-v11-049: WOCPU 复位路径所有出口统一在 out 标签释放 reset 控制对象与 node 引用, 等待 assert 生效的轮询加轮次上限
  */
 
 #include "warp.h"
@@ -251,7 +251,7 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 
 	warp_dbg(WARP_DBG_OFF, "%s(): wait for wocpu assert\n", __func__);
 
-	/* ECR-v11-049: 增加 1 秒超时轮询, 避免硬件状态未就绪时 do-while 死循环 */
+	/* ECR-v11-049: 轮询加轮次上限, 防 reset 控制器状态不就绪时无限等待 */
 	{
 		int retry = 0;
 
@@ -285,7 +285,7 @@ static int warp_woctrl_reset_wocpu(struct warp_entry *warp)
 
 	ret = WARP_OK_STATUS;
 
-out: /* ECR-v11-049: 统一出口成对释放 reset_control_put 与 of_node_put */
+out:
 	reset_control_put(rst_warp);
 	of_node_put(node);
 	return ret;

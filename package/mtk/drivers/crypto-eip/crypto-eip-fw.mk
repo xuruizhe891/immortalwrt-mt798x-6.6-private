@@ -6,7 +6,7 @@
 #         Ren-Ting Wang <ren-ting.wang@mediatek.com>
 
 # Configure for crypto firmware makefile
-# ECR-v10.0-023 lookaside 解耦:固件包依赖由 inline 开关放宽为 kmod-crypto-eip
+# ECR-v11-008: 固件包依赖由 inline 开关放宽为 kmod-crypto-eip, lookaside 形态下固件仍随本包安装
 EIP_PKGS+= \
 	crypto-eip-inline-fw
 

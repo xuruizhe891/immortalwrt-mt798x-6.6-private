@@ -6,7 +6,7 @@
 #         Ren-Ting Wang <ren-ting.wang@mediatek.com>
 
 # Configure for crypto-eip top makefile
-# ECR-v10.0-023 lookaside 解耦:MTK_CRYPTO_EIP_INLINE 与 LOOKASIDE 传递随 kmod-crypto-eip 生效
+# ECR-v11-008 lookaside 解耦:MTK_CRYPTO_EIP_INLINE 与 LOOKASIDE 传递随 kmod-crypto-eip 生效
 EIP_KERNEL_PKGS+= \
 	crypto-eip \
 	crypto-eip-inline \
@@ -26,8 +26,8 @@ EXTRA_KCONFIG+= \
 	CONFIG_CRYPTO_OFFLOAD_INLINE_FLOWBLOCK=$(CONFIG_CRYPTO_OFFLOAD_INLINE_FLOWBLOCK)
 endif
 
-# include 路径与模式开关解耦(ECR-v10.0-024):init.c/debugfs.c/crypto_hook.c 无条件
-# include mtk_eth_soc.h 与 pce 头,lookaside 形态(CRYPTO_OFFLOAD_INLINE=n)同样需要
+# ECR-v11-008: include 路径不再随模式开关变化. init.c/debugfs.c/crypto_hook.c 三个单元无条件编入,
+# 它们分别引用 mtk_eth_soc.h 与 pce 头, lookaside 形态(CRYPTO_OFFLOAD_INLINE=n)同样需要
 EXTRA_CFLAGS+= \
 	-I$(LINUX_DIR)/drivers/net/ethernet/mediatek/ \
 	-I$(KERNEL_BUILD_DIR)/pce/inc/

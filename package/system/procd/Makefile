@@ -49,7 +49,7 @@ endef
 define Package/procd
   $(call Package/procd/Default)
   VARIANT:=default
-  CONFLICTS:=procd-selinux # ECR-v11-047: 删 DEFAULT_VARIANT:=1 对齐 24.10 变体互斥机制（旧号 ECR-v10-037）
+  CONFLICTS:=procd-selinux # ECR-v11-047: 删 DEFAULT_VARIANT:=1 对齐 24.10 变体互斥机制
 endef
 
 define Package/procd-selinux

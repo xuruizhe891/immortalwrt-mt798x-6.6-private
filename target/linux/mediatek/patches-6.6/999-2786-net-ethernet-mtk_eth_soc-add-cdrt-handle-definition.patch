@@ -4,7 +4,7 @@ Date: Tue, 28 Oct 2026 00:00:00 +0800
 Subject: [PATCH] net: ethernet: mtk_eth_soc: add cdrt handle definition
 
 # ECR 变更索引:
-# - ECR-v10-038: 引入 mtk_crypto_set_dec_secpath 导出符号定义
+# - ECR-v11-008: 引入 mtk_crypto_set_dec_secpath 导出符号定义
 
 Add the mtk_crypto_set_dec_secpath function pointer definition and
 EXPORT_SYMBOL in mtk_eth_soc.c, plus the extern declaration in

@@ -7,7 +7,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v10-038: 统一改置错误码后经 unlock 标签统一解锁出口, 消除持锁返回死锁隐患
+ * - ECR-v11-008: 统一改置错误码后经 unlock 标签统一解锁出口, 消除持锁返回死锁隐患
  */
 
 #include <linux/bitmap.h>
@@ -152,7 +152,7 @@ struct cdrt_entry *mtk_pce_cdrt_entry_find(u32 cdrt_idx)
 		cdrt = &cdrt_hw.enc_tbl[idx];
 	}
 
-unlock: /* ECR-v10-038: 统一解锁出口, 释放 cdrt_hw.lock */
+unlock: /* ECR-v11-008: 统一解锁出口, 释放 cdrt_hw.lock */
 	spin_unlock_irqrestore(&cdrt_hw.lock, flag);
 
 	return cdrt;

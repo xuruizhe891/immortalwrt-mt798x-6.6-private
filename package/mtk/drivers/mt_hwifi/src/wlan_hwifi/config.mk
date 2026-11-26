@@ -4,7 +4,8 @@ CONFIG_HWIFI=m
 #HWIFI Features
 CONFIG_HWIFI_HE_SUPPORT=n
 CONFIG_HWIFI_SW_AMSDU=n
-# ECR-v11-048: 默认值改为 n, 使 .config 的 CONFIG_MTK_HWIFI_MEM_SHRINK 成为唯一开关（旧号 ECR-v10-045：本件为存档副本，编译源早已是 n）。
+# ECR-v11-048: 默认值改为 n, 使 .config 的 CONFIG_MTK_HWIFI_MEM_SHRINK 成为唯一开关.
+# 本件为存档副本, 不参与编译; 编译源 mt_wifi7/src/wlan_hwifi/config.mk 早已是 n.
 CONFIG_HWIFI_MEM_SHRINK=n
 
 #HWIFI DBG
