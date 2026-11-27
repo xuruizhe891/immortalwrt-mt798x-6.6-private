@@ -22,6 +22,10 @@
 	Who		When			What
 	--------	----------		----------------------------------------------
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-056: _MacTableDeleteEntry 入口补零地址早退, 防重复删除已清零表项
+ */
 
 #include <rt_config.h>
 #ifdef VOW_SUPPORT
@@ -1730,6 +1734,16 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 
 	if (!wcid || !(VALID_UCAST_ENTRY_WCID(pAd, wcid)))
 		return FALSE;
+
+	/* ECR-v11-056: 本函数是内部直调入口, 不经过 MacTableDeleteEntry 的零地址拦截. 删除路径会把
+	 * pEntry->Addr 清零, 之后同一条链路再以全零地址进入时, MAC_ADDR_EQUAL 两侧全零相等, 会重复
+	 * 进入删除体(调用方传的就是 pEntry->Addr). 重复删除在 hwifi_remove_sta 侧幂等返回, 不构成
+	 * double free, 但每次打一条 notice 日志. 补与 MacTableDeleteEntry 同条件的零地址早退 */
+	if (MAC_ADDR_EQUAL(pAddr, ZERO_MAC_ADDR)) {
+		MTWF_DBG(pAd, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_NOTICE,
+			"Del Sta:"MACSTR"???, zero addr, do nothing here\n", MAC2STR(pAddr));
+		return FALSE;
+	}
 
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	pEntry = entry_get(pAd, wcid);
