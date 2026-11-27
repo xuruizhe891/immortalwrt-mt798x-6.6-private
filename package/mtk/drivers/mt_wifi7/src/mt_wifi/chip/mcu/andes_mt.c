@@ -51,6 +51,9 @@
 #define DCM_EN                              (1 << DCM_SHITF)
 #define TX_BW_SHIFT                         13
 #define TX_BW_MASK                          0x3
+/* ECR-v11-063: getTxBw 的返回值直接作为 ExtEventGetRuRaInfo 里 bw[] 的下标,
+ * 末项 UnKnown 承接该数组项数之外的返回值. 该常量与 bw[] 的项数必须同步修改. */
+#define BW_STR_UNKNOWN_IDX                  4
 
 static VOID EventExtCmdResult(struct cmd_msg *msg, char *Data, UINT16 Len)
 {
@@ -513,6 +516,16 @@ VOID ExtEventWifiSpectrumUnSolicitIQDataHandler(
 				"\x1b[31m Packet out of order: Pkt num %d, EventCnt %d\x1b[m\n",
 				 pSpectrumEvent->u4PktNum, pAd->SpectrumEventCnt);
 		return;
+	}
+
+	/* ECR-v11-063: u4DataLen 由固件给, 下面的读循环以其为循环上界, u4Data 的项数
+	 * 不参与判据, 越界时读越过数组尾. 在循环之前截断到数组项数; 形参 Length 是
+	 * 事件缓冲区尺寸, 本函数不使用它做判据. */
+	if (pSpectrumEvent->u4DataLen > ARRAY_SIZE(pSpectrumEvent->u4Data)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			"invalid data len %u (> %zu)\n",
+			pSpectrumEvent->u4DataLen, ARRAY_SIZE(pSpectrumEvent->u4Data));
+		pSpectrumEvent->u4DataLen = ARRAY_SIZE(pSpectrumEvent->u4Data);
 	}
 
 	if (pSpectrumEvent->u4DataLen != 0) {
@@ -1205,6 +1218,17 @@ VOID ExtEventPhyIcsUnSolicitDataHandler(
 	       u4WifiSysTimes,
 	       pIcsEvent->u4DataLen);
 
+
+	/* ECR-v11-063: u4DataLen 由固件给, 下面的原地写循环以其为循环上界, u4Data 的项数
+	 * 不参与判据; 越界时原地写越过数组尾. 随后的 msg_len 与拷贝长度都按 u4DataLen
+	 * 计算, 越界值还会让 UINT16 的 msg_len 回绕, 分配尺寸小于拷贝长度.
+	 * 在写循环之前截断到数组项数, 使写循环、msg_len 与拷贝几处上界一致. */
+	if (pIcsEvent->u4DataLen > ARRAY_SIZE(pIcsEvent->u4Data)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			"invalid data len %u (> %zu)\n",
+			pIcsEvent->u4DataLen, ARRAY_SIZE(pIcsEvent->u4Data));
+		pIcsEvent->u4DataLen = ARRAY_SIZE(pIcsEvent->u4Data);
+	}
 
 	/* Print ICap data to console for debugging purpose */
 	for (Idxz = 0; Idxz < pIcsEvent->u4DataLen; Idxz++) {
@@ -1969,6 +1993,15 @@ VOID EventThermalProtDutyNotify(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 {
 	struct _EXT_EVENT_THERMAL_PROTECT_DUTY_NOTIFY *event_buf = NULL;
 
+	/* ECR-v11-063: 本函数把 Data 直接按结构体解引用, 读最远的 temp 与 act_type;
+	 * Length 是事件载荷尺寸, 小于结构体时上述读取落在载荷之外. */
+	if (Length < sizeof(struct _EXT_EVENT_THERMAL_PROTECT_DUTY_NOTIFY)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			"invalid length %u (< %zu)\n", Length,
+			sizeof(struct _EXT_EVENT_THERMAL_PROTECT_DUTY_NOTIFY));
+		return;
+	}
+
 	/* update event buffer pointer */
 	event_buf = (struct _EXT_EVENT_THERMAL_PROTECT_DUTY_NOTIFY *)Data;
 
@@ -1995,6 +2028,14 @@ VOID EventThermalRadioNotify(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 {
 	struct _EXT_EVENT_THERMAL_PROTECT_RADIO_NOTIFY *event_buf = NULL;
 
+	/* ECR-v11-063: 同 EventThermalProtDutyNotify, Data 按结构体解引用且 Length 无判据. */
+	if (Length < sizeof(struct _EXT_EVENT_THERMAL_PROTECT_RADIO_NOTIFY)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			"invalid length %u (< %zu)\n", Length,
+			sizeof(struct _EXT_EVENT_THERMAL_PROTECT_RADIO_NOTIFY));
+		return;
+	}
+
 	/* update event buffer pointer */
 	event_buf = (struct _EXT_EVENT_THERMAL_PROTECT_RADIO_NOTIFY *)Data;
 
@@ -2016,6 +2057,16 @@ VOID EventThermalProtInfo(RTMP_ADAPTER *pAd, char *Data, UINT16 Len)
 {
 	struct _EXT_EVENT_THERMAL_PROTECT_MECH_INFO *event_buf = NULL;
 	UINT8 prot_type = 0;
+
+	/* ECR-v11-063: 本函数形参是 Len(UINT16, char *Data), 与同族其余函数的
+	 * Length(UINT32) 不同名不同类型; 校验用 Len 本名. 结构体是定长, Data 按它
+	 * 解引用全部字段, Len 小于结构体时读取落在载荷之外. */
+	if (Len < sizeof(struct _EXT_EVENT_THERMAL_PROTECT_MECH_INFO)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			"invalid length %u (< %zu)\n", Len,
+			sizeof(struct _EXT_EVENT_THERMAL_PROTECT_MECH_INFO));
+		return;
+	}
 
 	/* update event buffer pointer */
 	event_buf = (struct _EXT_EVENT_THERMAL_PROTECT_MECH_INFO *) Data;
@@ -2050,6 +2101,15 @@ VOID EventThermalProtDutyInfo(
 	struct _EXT_EVENT_THERMAL_PROTECT_DUTY_INFO *event_buf = NULL;
 
 	MTWF_PRINT("%s\n", __func__);
+
+	/* ECR-v11-063: 同 EventThermalProtInfo, 形参是 Len(UINT16); 结构体定长,
+	 * duty0 至 duty3 全读, Len 小于结构体时读取落在载荷之外. */
+	if (Len < sizeof(struct _EXT_EVENT_THERMAL_PROTECT_DUTY_INFO)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			"invalid length %u (< %zu)\n", Len,
+			sizeof(struct _EXT_EVENT_THERMAL_PROTECT_DUTY_INFO));
+		return;
+	}
 
 	/* update event buffer pointer */
 	event_buf = (struct _EXT_EVENT_THERMAL_PROTECT_DUTY_INFO *) Data;
@@ -2127,6 +2187,17 @@ VOID EventThermalProtectInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 
 	/* Get pointer of Event Info Structure */
 	prEventThermalProtectInfo = (P_EXT_EVENT_THERMAL_PROT_ITEM_INFO_T)Data;
+
+	/* ECR-v11-063: u1AvrgPeriod 由固件给, 下面的 u2AvrgPeriod[] 下标取值为
+	 * 固件字段; 数组项数是 WH_TX_AVG_ADMIN_PERIOD_NUM. 越界时改用默认项
+	 * (64us), 使后面的打印都继续执行, 不丢弃整段诊断输出. */
+	if (prEventThermalProtectInfo->u1AvrgPeriod >= WH_TX_AVG_ADMIN_PERIOD_NUM) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			"invalid avg period %u (>= %u)\n",
+			prEventThermalProtectInfo->u1AvrgPeriod,
+			WH_TX_AVG_ADMIN_PERIOD_NUM);
+		prEventThermalProtectInfo->u1AvrgPeriod = WH_TX_AVG_ADMIN_PERIOD_64US;
+	}
 
 	/* copy ThermalProt Item Info to Event Info */
 	MTWF_PRINT("\n==================================================================================\n");
@@ -2722,6 +2793,18 @@ static VOID ExtEventGetAllStaStats(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length
 		P_EXT_EVENT_TX_STAT_RESULT_T prEventExtCmdResult = (P_EXT_EVENT_TX_STAT_RESULT_T)Data;
 
 		prEventExtCmdResult->u2StaNum = le2cpu16(prEventExtCmdResult->u2StaNum);
+		/* ECR-v11-063: u2StaNum 由固件给, 直接做 rTxStatResult 的循环上界;
+		 * 大于数组项数时循环越界读条目的 u2WlanIdx 与计数. 按数组项数截断. */
+		if (prEventExtCmdResult->u2StaNum >
+			ARRAY_SIZE(prEventExtCmdResult->rTxStatResult)) {
+			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+				"invalid sta num %u (> %zu)\n",
+				prEventExtCmdResult->u2StaNum,
+				ARRAY_SIZE(prEventExtCmdResult->rTxStatResult));
+			prEventExtCmdResult->u2StaNum =
+				ARRAY_SIZE(prEventExtCmdResult->rTxStatResult);
+		}
+
 		for (Idx = 0; Idx < prEventExtCmdResult->u2StaNum; Idx++) {
 			P_EXT_EVENT_ONE_TX_STAT_T rTxStatResult = &prEventExtCmdResult->rTxStatResult[Idx];
 
@@ -2764,6 +2847,19 @@ static VOID ExtEventGetAllStaStats(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length
 	{
 		int k;
 		P_EXT_EVENT_TXRX_AIRTIME_INFO_T prEventExtCmdResult = (P_EXT_EVENT_TXRX_AIRTIME_INFO_T)Data;
+
+		/* ECR-v11-063: u2StaNum 由固件给, 直接做 rTxRxAirTimeStat 的循环上界;
+		 * 大于数组项数时循环越界读条目. 按数组项数截断. 本分支不受
+		 * EAP_STATS_SUPPORT 控制, 本判据只覆盖本分支的循环. */
+		if (prEventExtCmdResult->u2StaNum >
+			ARRAY_SIZE(prEventExtCmdResult->rTxRxAirTimeStat)) {
+			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+				"invalid sta num %u (> %zu)\n",
+				prEventExtCmdResult->u2StaNum,
+				ARRAY_SIZE(prEventExtCmdResult->rTxRxAirTimeStat));
+			prEventExtCmdResult->u2StaNum =
+				ARRAY_SIZE(prEventExtCmdResult->rTxRxAirTimeStat);
+		}
 
 		for (Idx = 0; Idx < prEventExtCmdResult->u2StaNum; Idx++) {
 			pEntry = entry_get(
@@ -2943,7 +3039,16 @@ static UINT_8 getTxMcs(TX_MODE_RATE eTxRate)
 
 static UINT_8 getTxBw(TX_MODE_RATE eTxRate, UINT_8 u1MaxBw)
 {
-	return u1MaxBw - ((eTxRate >> TX_BW_SHIFT) & TX_BW_MASK);
+	INT32 bw_idx = (INT32)u1MaxBw - (INT32)((eTxRate >> TX_BW_SHIFT) & TX_BW_MASK);
+
+	/* ECR-v11-063: bw_idx 直接作为 ExtEventGetRuRaInfo 里 bw[] 的下标, 合法范围
+	 * 0 至 BW160 项对应值. u1MaxBw 取 8080、320、10、5、BOTH、25、242TONE 等带宽枚举值时
+	 * 原样参与减法, 结果为负时按 UINT_8 回绕成极大值; bw[] 之外的内存被当作字符串指针
+	 * 交给 MTWF_PRINT. 这里统一落到 bw[] 的 UnKnown 项. */
+	if ((bw_idx < 0) || (bw_idx >= BW_STR_UNKNOWN_IDX))
+		return BW_STR_UNKNOWN_IDX;
+
+	return (UINT_8)bw_idx;
 }
 
 static UINT_8 getTone(UINT16 u2RuIdx)
@@ -2971,7 +3076,7 @@ static VOID ExtEventGetRuRaInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	UINT8  u1MaxBw = 0;
 	CHAR * phyMode[10] = {"CCK", "OFDM", "HT-MIX", "HT-GF", "VHT", "HE-SU", "HE-EXT-SU", "HE-TB", "HE-MU", "UnKnown"};
 	CHAR * dcm[2] = {"", "DCM"};
-	CHAR * bw[4] = {"BW20", "BW40", "BW80", "BW160"};
+	CHAR * bw[5] = {"BW20", "BW40", "BW80", "BW160", "UnKnown"};
 	CHAR * tone[5] = {"996-tone", "484-tone", "242-tone", "<106-tone", "UnKnown"};
 	PMAC_TABLE_ENTRY pEntry;
 
@@ -4122,6 +4227,18 @@ static VOID HandleSeqNonZeroNormalEvents(VOID *physical_dev,
 	struct MCU_CTRL *ctl = PD_GET_MCU_CTRL_PTR(pAd->physical_dev);
 	unsigned long flags = 0;
 
+	/* ECR-v11-063: 与 UniEventUnsolicitMainHandler 同族. 入口宏把畸形长度饱和成 0
+	 * 之后, 应答长度校验退化为"只要有载荷"或必然不成立, 现场看不到固件上报了
+	 * 畸形长度. 这里补一条判据, 用固件上报的原始 length 而不是饱和后的值:
+	 * 饱和后的 0 也可能是合法的只有头无载荷的事件. 告警只打印, 不改变流程. */
+	if (GET_EVENT_FW_RXD_LENGTH(event_rxd) < sizeof(EVENT_RXD)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_MCU, DBG_LVL_ERROR,
+			"malformed event length %u (< %zu), eid=0x%x, seq_num=%u\n",
+			GET_EVENT_FW_RXD_LENGTH(event_rxd), sizeof(EVENT_RXD),
+			GET_EVENT_FW_RXD_EID(event_rxd),
+			GET_EVENT_FW_RXD_SEQ_NUM(event_rxd));
+	}
+
 	peerSeq = GetEventFwRxdSequenceNumber(event_rxd);
 	GetMCUCtrlAckQueueSpinLock(&ctl, &flags);
 	DlListForEachSafe(msg, msg_tmp, &ctl->ackq, struct cmd_msg, list) {
@@ -4280,6 +4397,15 @@ VOID EventThermalSensorTaskResp(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 {
 	P_EXT_EVENT_THERMAL_SENSOR_TASK_RESPONSE_T  prEventTheralSensorTaskResp;
 
+	/* ECR-v11-063: Data 按结构体解引用, 读最远的 u4FuncPtr; Length 小于结构体时
+	 * 上述读取落在载荷之外. */
+	if (Length < sizeof(EXT_EVENT_THERMAL_SENSOR_TASK_RESPONSE_T)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			"invalid length %u (< %zu)\n", Length,
+			sizeof(EXT_EVENT_THERMAL_SENSOR_TASK_RESPONSE_T));
+		return;
+	}
+
 	prEventTheralSensorTaskResp = (P_EXT_EVENT_THERMAL_SENSOR_TASK_RESPONSE_T)Data;
 
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "result fp: #%x\n", prEventTheralSensorTaskResp->u4FuncPtr);
@@ -4297,7 +4423,28 @@ VOID EventThermalSensorShowInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	P_EXT_EVENT_THERMAL_SENSOR_ITEM_INFO_T  prEventTheralSensorItem;
 	UINT8 u1ThermalItemIdx;
 
+	/* ECR-v11-063: 载荷允许只带部分项, 因此这里只校验定长头部分
+	 * (u1ThermalCategory 至 u1SensorThHigh); 后面 arThermoItems 的循环上界
+	 * u1ThermoTaskNum 由下方截断按数组项数处理, 两条判据各自覆盖一段. */
+	if (Length < offsetof(EXT_EVENT_THERMAL_SENSOR_ITEM_INFO_T, arThermoItems)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			"invalid length %u (< %zu)\n", Length,
+			offsetof(EXT_EVENT_THERMAL_SENSOR_ITEM_INFO_T, arThermoItems));
+		return;
+	}
+
 	prEventTheralSensorItem = (P_EXT_EVENT_THERMAL_SENSOR_ITEM_INFO_T)Data;
+
+	/* ECR-v11-063: u1ThermoTaskNum 由固件给, 直接做 arThermoItems 的循环上界;
+	 * 大于数组项数时循环越界读. 按数组项数截断. */
+	if (prEventTheralSensorItem->u1ThermoTaskNum > ARRAY_SIZE(prEventTheralSensorItem->arThermoItems)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			"invalid thermal task num %u (> %zu)\n",
+			prEventTheralSensorItem->u1ThermoTaskNum,
+			ARRAY_SIZE(prEventTheralSensorItem->arThermoItems));
+		prEventTheralSensorItem->u1ThermoTaskNum =
+			ARRAY_SIZE(prEventTheralSensorItem->arThermoItems);
+	}
 
 	MTWF_PRINT("Thermal Task Num: %d\n\n", prEventTheralSensorItem->u1ThermoTaskNum);
 

@@ -992,7 +992,19 @@ static NTSTATUS HwCtrlAllStaStats(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 static NTSTATUS HwCtrlSetBaRec(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 {
 	MT_BA_CTRL_T *pSetBaRec = (MT_BA_CTRL_T *)CMDQelmt->buffer;
-	struct _MAC_TABLE_ENTRY *entry = entry_get(pAd, pSetBaRec->Wcid);
+	struct _MAC_TABLE_ENTRY *entry;
+	/* ECR-v11-063: entry_get 只做 &MacTab->Content[wcid], 不判越界; 本函数随后又把
+	 * entry->Addr 交给 chip_do_extra_action. AsicUpdateBASession 内虽已补同一处
+	 * 校验, 但它的返回值在本函数未被使用, 挡不住下面这次 entry_get 与
+	 * entry->Addr 的取用, 所以本函数自己判. */
+	if (!IS_WCID_VALID(pAd, pSetBaRec->Wcid)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_CMD_CTRL, DBG_LVL_ERROR,
+			"invalid wcid %u (>= %u)\n",
+			pSetBaRec->Wcid, WTBL_MAX_NUM(pAd));
+		return NDIS_STATUS_INVALID_DATA;
+	}
+
+	entry = entry_get(pAd, pSetBaRec->Wcid);
 
 	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_CMD_CTRL, DBG_LVL_INFO, "CmdThread\n");
 	AsicUpdateBASession(pAd, pSetBaRec->Wcid, pSetBaRec->Tid, pSetBaRec->Sn, pSetBaRec->BaWinSize, pSetBaRec->isAdd,

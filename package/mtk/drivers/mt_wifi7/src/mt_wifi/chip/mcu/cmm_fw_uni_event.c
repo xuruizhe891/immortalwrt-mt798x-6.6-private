@@ -14,6 +14,12 @@
 	cmm_fw_uni_event.c
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-063: 事件载荷长度判界(短载荷下的饱和表达式)与固件可控字段进入
+ *   host 数组与表项访问前的判界
+ */
+
 #ifdef WIFI_UNIFIED_COMMAND
 #include "rt_config.h"
 #include "epcs_cmm.h"
@@ -138,6 +144,11 @@ VOID UniCmdStaRecRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 			/* CMD / Event WCID is HW View */
 			UINT_16 hw_wcid = StaRecCfg->u2WlanIdx;
 			MAC_TABLE_ENTRY *pEntry = entry_get(pAd, hw_wcid);
+
+			/* ECR-v11-063: hw_wcid 由固件给, entry_get 只算地址不解引用;
+			 * 但后面的 pEntry->sta_rec_valid 赋值会写越界内存, 所以在此先拦. */
+			if (!IS_WCID_VALID(pAd, hw_wcid))
+				return;
 
 #ifdef SW_CONNECT_SUPPORT
 			if (hc_is_sw_sta_enable(pAd)) {
@@ -307,7 +318,7 @@ VOID UniEventFwLog2HostHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, 
 		return;
 	}
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -376,7 +387,7 @@ VOID UniEventStaRecUnsolicitHandler(
 	UNI_EVENT_STAREC_T *sta_rec = (P_UNI_EVENT_STAREC_T)pData;
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -442,7 +453,7 @@ VOID UniEventAccessRegHandler(struct cmd_msg *msg, char *payload, UINT16 payload
 	struct _RTMP_REG_PAIR *RegPair = (struct _RTMP_REG_PAIR *)msg->attr.rsp.wb_buf_in_calbk;
 	struct _MT_RF_REG_PAIR *RfRegPair = (struct _MT_RF_REG_PAIR *)msg->attr.rsp.wb_buf_in_calbk;
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -493,7 +504,7 @@ VOID UniEventSmeshInfoRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_SMESH_INFO_T);
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -660,7 +671,7 @@ VOID UniEventIECountDownHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length,
 	P_UNI_EVENT_IE_COUNTDOWN_T pEventHdr = (P_UNI_EVENT_IE_COUNTDOWN_T)pData;
 	struct _RTMP_ADAPTER *pAd = NULL;
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO, "\n");
@@ -755,7 +766,7 @@ VOID UniEventAssertDumpHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, 
 	P_UNI_EVENT_ASSERT_DUMP_T pEventHdr = (P_UNI_EVENT_ASSERT_DUMP_T)pData;
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -859,7 +870,7 @@ VOID UniEventBeaconTimeoutHandler(VOID *physical_dev, UINT8 *pData, UINT32 Lengt
 	P_UNI_EVENT_BEACON_TIMEOUT_T pEventHdr = (P_UNI_EVENT_BEACON_TIMEOUT_T)pData;
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -958,6 +969,17 @@ static VOID UniEventMultiClientPSInfoProc(
 		return;
 	}
 	u2StaCnt = le2cpu32(TlvData->u2StaCnt);
+
+	/* ECR-v11-063: u2StaCnt 由固件给, 原形态直接做 u2StaPsInfo 的循环上界,
+	 * 大于数组项数时循环越过数组读 tag 之外的内存. 按数组项数截断, 与 ALL_STA
+	 * 各解析入口对 u2StaNum 的处理同一做法. u2StaCnt 由 32 位取值截断到 16 位,
+	 * 最大值在 UINT16 范围内, 截断可用. */
+	if (u2StaCnt > ARRAY_SIZE(TlvData->u2StaPsInfo)) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_STAREC, DBG_LVL_ERROR,
+			"invalid sta cnt %u (> %zu)\n",
+			u2StaCnt, ARRAY_SIZE(TlvData->u2StaPsInfo));
+		u2StaCnt = ARRAY_SIZE(TlvData->u2StaPsInfo);
+	}
 
 	for (i = 0; i < u2StaCnt; i++) {
 		u2StaPsInfo = le2cpu32(TlvData->u2StaPsInfo[i]);
@@ -1102,7 +1124,7 @@ VOID UniEventPSSyncHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, EVEN
 	P_UNI_EVENT_PS_SYNC_T pEventHdr = (P_UNI_EVENT_PS_SYNC_T)pData;
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1150,7 +1172,7 @@ VOID UniEventECCCalHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, EVEN
 	UINT32 fixed_len = sizeof(UNI_EVENT_ECC_CAL_T);
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1218,7 +1240,7 @@ VOID UniEventRDDReportHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, E
 	struct wifi_dev *wdev = NULL;
 	P_UNI_EVENT_RDD_SEND_PULSE_T TlvData;
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 	TlvData = (void *)(P_UNI_EVENT_RDD_SEND_PULSE_T)tag;
 
@@ -1342,7 +1364,7 @@ VOID UniEventIDCHandler(VOID *physical_dev, UINT8 *pData, UINT32 Length, EVENT_R
 	UINT32 fixed_len = sizeof(struct _UNI_EVENT_IDC_T);
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1381,7 +1403,7 @@ VOID UniEventIDCRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT32 fixed_len = sizeof(struct _UNI_EVENT_IDC_T);
 	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)msg->priv;
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1566,7 +1588,7 @@ VOID UniEventSERHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_SER_T);
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1632,7 +1654,7 @@ VOID UniEventMACInfoHandler(struct cmd_msg *msg, char *payload, UINT16 payload_l
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_MAC_IFNO_T);
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1665,7 +1687,7 @@ VOID UniEventTxCmdDbgHandler(struct cmd_msg *msg, char *payload, UINT16 payload_
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_TXCMD_CTRL_T);
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -1834,7 +1856,7 @@ VOID UniEventBandConfigHandler(struct cmd_msg *msg, char *payload, UINT16 payloa
 	UINT32 event_fail_loop_cnt = 0;
 	UINT8 band_idx = 0;
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 	band_idx = ((struct UNI_EVENT_BAND_CONFIG_T *)(payload))->ucBand;
 
@@ -1892,7 +1914,7 @@ VOID UniEventMibHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 total_tag_cnt = 0, hit_tag_cnt = 0, input_tag_cnt = 0;
 	UINT32 u4Tmp = 0;
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 	/* use first buffer for sanity input tag */
 	input_tag_cnt = pMibResult[0].Counter;
@@ -1958,7 +1980,7 @@ VOID UniEventSCSHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_SCS_T);
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -2502,7 +2524,7 @@ VOID UniEventTPCHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_TPC_T);
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -2746,6 +2768,14 @@ void uni_event_rro_status(
 		return;
 	}
 
+	/* ECR-v11-063: tid 由固件给, 直接用作 RecWcidArray 的下标. 本函数是独立入口,
+	 * 同文件 uni_event_rro_del_chk 内已有同族校验, 这里按本入口自己的判据补齐. */
+	if (tid >= NUM_OF_TID) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
+			"invalid tid(=%d)\n", tid);
+		return;
+	}
+
 	pEntry = entry_get(ad, wcid);
 	idx = pEntry->ba_info.RecWcidArray[tid];
 
@@ -2825,6 +2855,19 @@ VOID uni_event_rro_del_chk(
 
 	if (hc_init_rro_addr_elem_by_seid(ad, prUniEventRRODelChk->u2Seid))
 		RTMP_FREE_RRO_SETBL(ad, prUniEventRRODelChk->u2Seid);
+
+	/* ECR-v11-063: ucTid 由固件给, 直接用作 RecWcidArray(NUM_OF_TID) 下标. */
+	if (prUniEventRRODelChk->ucTid >= NUM_OF_TID) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
+			"invalid Tid %d\n", prUniEventRRODelChk->ucTid);
+		return;
+	}
+
+	/* ECR-v11-063: u2MldId 由固件给, 越界时后面的 IS_VALID_ENTRY 判不出. */
+	if (!IS_WCID_VALID(ad, prUniEventRRODelChk->u2MldId)) {
+		reclaim_ba_rec_session_by_seid(ad, prUniEventRRODelChk->u2Seid, prUniEventRRODelChk->ucTid);
+		return;
+	}
 
 	pEntry = entry_get(ad, prUniEventRRODelChk->u2MldId);
 
@@ -3012,6 +3055,10 @@ VOID uni_event_mlr_fsm_update(
 	if (prUniEventMlrFsmUpdate->ucMlrMode != MLR_MODE_MLR_V2)
 		return;
 
+	/* ECR-v11-063: u2WlanIdx 由固件给, 越界时后面的 pEntry->Sst 读越界内存. */
+	if (!IS_WCID_VALID(pAd, prUniEventMlrFsmUpdate->u2WlanIdx))
+		return;
+
 	pEntry = entry_get(pAd, prUniEventMlrFsmUpdate->u2WlanIdx);
 	if (pEntry->Sst == SST_ASSOC &&
 		pEntry->MlrMode == MLR_MODE_MLR_V2) {
@@ -3145,6 +3192,8 @@ VOID UniEventSpectrumGetData(
 
 	tags_len = Length - fixed_len;
 
+	/* ECR-v11-063: 分派只在本循环一处. 循环结束后 tag 已被 TAG_FOR_EACH 的步进推进到
+	 * 载荷末尾之外, 再按 tag 分派是越界读, 且会把同一份数据重复入队. */
 	TAG_FOR_EACH(tag, tags_len, offset) {
 		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 			"Tag(%d, %d)\n",
@@ -3167,14 +3216,6 @@ VOID UniEventSpectrumGetData(
 				 TAG_ID(tag));
 			break;
 		}
-	}
-
-	switch (*tag) {
-	case UNI_EVENT_ID_SPECTRUM_DATA:
-		RTEnqueueInternalCmd(pAd, CMDTHRED_WIFISPECTRUM_DUMP_RAW_DATA, (VOID *)tag, tags_len);
-		break;
-	default:
-		break;
 	}
 }
 
@@ -3788,6 +3829,40 @@ VOID UniEventBFCtrlFbRptDbgInfoHandle(
 	MTWF_PRINT("\n");
 }
 
+/* ECR-v11-063: BF 事件家族的各子函数把 tag 指针直接按自己的结构体解引用, 不看 tag 长度.
+ * 这里按 tag id 给出最小可处理长度, 由 UniEventBFHandleEvent 在分派前统一校验.
+ * 只列固定头部分: 载荷为"固定头 + 变长尾"的 tag 取各自的 BASIC 结构体尺寸,
+ * 尾部的越界由子函数自己的循环上界负责.
+ * 未知 tag 返回 0(交 default 分支的既有失败计数逻辑处理), 避免把未知 tag 拦成"长度不足". */
+static UINT16 uni_event_bf_tag_min_len(UINT16 u2TagId)
+{
+	switch (u2TagId) {
+	case UNI_EVENT_BF_STAREC:
+		return sizeof(struct UNI_EVENT_BF_STA_REC);
+	case UNI_EVENT_BF_TXSND_INFO:
+		return sizeof(struct UNI_EVENT_BF_SND_INFO_BASIC);
+	case UNI_EVENT_BF_FBK_INFO:
+		return sizeof(struct UNI_EVENT_TXBF_FBK_INFO_BASIC);
+	case UNI_EVENT_BF_PFMU_TAG:
+		return sizeof(struct UNI_EVENT_BF_PFMU_TAG_READ);
+	case UNI_EVENT_BF_PFMU_DATA:
+		return sizeof(struct UNI_EVENT_BF_PFMU_DATA_READ);
+	case UNI_EVENT_BF_CAL_PHASE:
+		/* 相位上报有两个版本, 尺寸相同, 因此一个判据覆盖两个版本. */
+		return sizeof(struct UNI_EVENT_IBF_PHASE_INFO);
+	case UNI_EVENT_BF_PLY_INFO:
+		return sizeof(struct UNI_EVENT_BF_PLY_INFORM);
+	case UNI_EVENT_BF_METRIC_INFO:
+		return sizeof(struct UNI_EVENT_BF_METRIC);
+	case UNI_EVENT_BF_TXCMD_CFG_INFO:
+		return sizeof(struct UNI_EVENT_BF_TXCMD_CFG_INFORM);
+	case UNI_EVENT_BF_SND_CNT_INFO:
+		return sizeof(struct UNI_EVENT_BF_SND_CNT_INFORM_BASIC);
+	default:
+		return 0;
+	}
+}
+
 void UniEventBFHandleEvent(
 	VOID *physical_dev,
 	UINT8  *pData,
@@ -3799,6 +3874,7 @@ void UniEventBFHandleEvent(
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_BF);
 	UINT32 event_fail_loop_cnt = 0;
+	UINT16 u2TagMinLen = 0;
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
 	if (Length < fixed_len) {
@@ -3814,6 +3890,17 @@ void UniEventBFHandleEvent(
 		MTWF_DBG(NULL, DBG_CAT_BF, CATBF_IWCMD, DBG_LVL_DEBUG,
 			"Tag(%d, %d)\n",
 			TAG_ID(tag), TAG_LEN(tag));
+
+		/* ECR-v11-063: tag 长度小于该 tag 所需的最小结构体尺寸时, 子函数会越过 tag 末尾
+		 * 读内存. 这里先挡掉并记一条错误日志, 不进入 switch. */
+		u2TagMinLen = uni_event_bf_tag_min_len(TAG_ID(tag));
+		if (TAG_LEN(tag) < u2TagMinLen) {
+			MTWF_DBG(NULL, DBG_CAT_BF, CATBF_IWCMD, DBG_LVL_ERROR,
+				"tag %d length %d < min %d, skip\n",
+				TAG_ID(tag), TAG_LEN(tag), u2TagMinLen);
+			continue;
+		}
+
 		switch (TAG_ID(tag)) {
 		case UNI_EVENT_BF_STAREC:
 			UniEventBfStaRecHandle(pAd, tag);
@@ -3880,6 +3967,11 @@ static VOID UniEventGBand256QamProbeResult(RTMP_ADAPTER *pAd,
 	if (Data != NULL) {
 		pResult = (struct UNI_EVENT_RA_G_BAND_256QAM_PROBE_RESULT_T *)(Data);
 		u2WlanIdx = WCID_GET_H_L(pResult->u1WlanIdxHnVer, pResult->u1WlanIdxL);
+
+		/* ECR-v11-063: 编号由固件拼装, 越界时 IS_ENTRY_NONE 判的是越界内存里的值. */
+		if (!IS_WCID_VALID(pAd, u2WlanIdx))
+			return;
+
 		pEntry = entry_get(pAd, u2WlanIdx);
 
 		if (IS_ENTRY_NONE(pEntry)) {
@@ -3929,6 +4021,9 @@ static VOID UniEventGBand256QamProbeResult(RTMP_ADAPTER *pAd,
 #define DCM_EN                              (1 << DCM_SHITF)
 #define TX_BW_SHIFT                         13
 #define TX_BW_MASK                          0x7
+/* ECR-v11-063: getTxBw 的返回值直接作为 UniEventGetRuRaInfo 里 bw[] 的下标,
+ * 末项 UnKnown 承接该数组项数之外的返回值. 该常量与 bw[] 的项数必须同步修改. */
+#define BW_STR_UNKNOWN_IDX                  5
 
 static UINT_8 getTxNss(TX_MODE_RATE eTxRate)
 {
@@ -3981,14 +4076,24 @@ static UINT_8 getTxMcs(TX_MODE_RATE eTxRate)
 
 static UINT_8 getTxBw(TX_MODE_RATE eTxRate, UINT_8 u1MaxBw)
 {
-	UINT8 bw_mapping = u1MaxBw;
+	INT32 bw_mapping = u1MaxBw;
+	INT32 bw_idx;
 
 	if (u1MaxBw == BW_320)
 		bw_mapping = 4;
 	else if (u1MaxBw == BW_8080)
 		bw_mapping = BW_160;
 
-	return bw_mapping - ((eTxRate >> TX_BW_SHIFT) & TX_BW_MASK);
+	bw_idx = bw_mapping - (INT32)((eTxRate >> TX_BW_SHIFT) & TX_BW_MASK);
+
+	/* ECR-v11-063: bw_idx 直接作为 UniEventGetRuRaInfo 里 bw[] 的下标, 合法范围
+	 * 0 至 BW320 项对应值. 带宽枚举含 10、5、BOTH、25、242TONE 等项时原样参与减法,
+	 * eTxRate 的 BW 位段大于 bw_mapping 时结果为负, 按 UINT_8 回绕成极大值;
+	 * bw[] 之外的内存被当作字符串指针交给 MTWF_PRINT. 这里统一落到 bw[] 的 UnKnown 项. */
+	if ((bw_idx < 0) || (bw_idx >= BW_STR_UNKNOWN_IDX))
+		return BW_STR_UNKNOWN_IDX;
+
+	return (UINT_8)bw_idx;
 }
 
 static UINT_8 getTone(UINT16 u2RuIdx)
@@ -4019,7 +4124,7 @@ static VOID UniEventGetRuRaInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 		"EHT", "EHT-EXT-SU", "EHT-TB", "EHT-MU",
 		"UnKnown"};
 	CHAR * dcm[2] = {"", "DCM"};
-	CHAR * bw[5] = {"BW20", "BW40", "BW80", "BW160", "BW320"};
+	CHAR * bw[6] = {"BW20", "BW40", "BW80", "BW160", "BW320", "UnKnown"};
 	CHAR * tone[5] = {"996-tone", "484-tone", "242-tone", "<106-tone", "UnKnown"};
 	PMAC_TABLE_ENTRY pEntry;
 
@@ -4028,6 +4133,10 @@ static VOID UniEventGetRuRaInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	u2RuIdx	    = CmdRuRaInfo->u2RuIdx;
 	u2Direction = CmdRuRaInfo->u2Direction;
 	u2DumpGroup = CmdRuRaInfo->u2DumpGroup;
+
+	/* ECR-v11-063: u2WlanIdx 由固件给, 越界时 MaxHTPhyMode 读越界内存. */
+	if (!IS_WCID_VALID(pAd, u2WlanIdx))
+		return;
 
 	pEntry = entry_get(pAd, u2WlanIdx);
 	u1MaxBw = pEntry->MaxHTPhyMode.field.BW;
@@ -5348,7 +5457,17 @@ VOID UniEventCSIHandler(
 
 	pAd = physical_device_get_mac_adapter_by_band(physical_dev, pEventHdr->band_idx);
 
-	tags_len = Length - fixed_len;
+	/* ECR-v11-063: band_idx 校验只挡住大于 BAND2 的值, 但取适配器仍可能返回空
+	 * (该 band 的适配器尚未注册或已下线). 原实现在这里不判空, 直接把 NULL 传给
+	 * UniEventCSIDataProc, 后者第一句 prCSIInfo = &pAd->rCSIInfo 即解引用, 必然崩溃.
+	 * 与同文件其他 handler 的形态一致: 为空打一条错误日志并丢弃该事件(CSI 是统计类, 不影响状态机). */
+	if (pAd == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CSI, DBG_LVL_ERROR,
+			"pAd null, band idx = %d\n", pEventHdr->band_idx);
+		return;
+	}
+
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -5466,7 +5585,7 @@ VOID UniEventSCSAHandler(
 	UINT32 fixed_len = sizeof(struct _UNI_EVENT_SCSA_T);
 	struct _RTMP_ADAPTER *pAd = NULL;
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -5744,7 +5863,7 @@ VOID UniEventStaticPpHandler(
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_DSCB_T);
 	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -5802,6 +5921,10 @@ static void UniEventLocDone(
 		"ucSeqNum=%hhd\n", locDone->ucSeqNum);
 
 	/* get pEntry */
+	/* ECR-v11-063: wcid 来自事件头, 越界时 entry_get 仍返回非空地址, 那句 if (!pEntry) 判不出. */
+	if (!IS_WCID_VALID(pAd, wcid))
+		return;
+
 	pEntry = entry_get(pAd, wcid);
 	if (!pEntry) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR,
@@ -6165,7 +6288,7 @@ VOID UniEventLocUnsolicitHandler(
 	struct _RTMP_ADAPTER *pAd;
 	struct wifi_dev *wdev;
 
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	pAd = physical_device_get_mac_adapter_by_band(physical_dev, pEventHdr->ucBandIndex);
@@ -6272,7 +6395,7 @@ VOID UniEventLocHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	struct _UNI_EVENT_ID_LOCATION_T *pEventHdr = (struct _UNI_EVENT_ID_LOCATION_T *)payload;
 	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)msg->priv;
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_INFO,
@@ -6401,7 +6524,7 @@ VOID UniEventMldUnsolicitHandler(
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_MLD_T);
 
 	fixed = pData;
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -7076,14 +7199,17 @@ static VOID uni_event_state_tx_rate_info(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 
 {
 	struct UNI_EVENT_STATE_TX_RATE_T *prEventTxRate = NULL;
 	UINT8 tx_rate = 0, tx_nsts = 0, tx_mode = 0;
-	CHAR str[6][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE"};
+	/* ECR-v11-063: 末项是 UnKnown, 承接固件给的越界 mode 值. 与 rx_rate_info 的同一张表保持同形态. */
+	CHAR str[7][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE", "UnKnown"};
 	CHAR tx_mode_str[20];
 
 	prEventTxRate = (struct UNI_EVENT_STATE_TX_RATE_T *)Data;
 	tx_rate = prEventTxRate->u1TxRate;
 	tx_mode = prEventTxRate->u1TxMode;
 	tx_nsts = prEventTxRate->u1TxNsts;
-	os_move_mem(tx_mode_str, *(str + tx_mode), 20);
+	/* ECR-v11-063: tx_mode 由固件给(UINT_8, 0 至 255), 原形态直接 str + tx_mode 取地址
+	 * 再 memcpy 20 字节, 大于 5 时是越界读. 这里钳到 UnKnown 项. */
+	os_move_mem(tx_mode_str, *(str + (tx_mode < 6 ? tx_mode : 6)), 20);
 
 	MTWF_DBG(NULL, DBG_CAT_TX, CATTX_TMAC, DBG_LVL_DEBUG,
 				"tx rate: %s(%dNss M%d)\n", tx_mode_str, tx_nsts, tx_rate);
@@ -7093,14 +7219,16 @@ static VOID uni_event_state_rx_rate_info(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 
 {
 	struct UNI_EVENT_STATE_RX_RATE_T *prEventRxRate = NULL;
 	UINT8 rx_rate = 0, rx_nsts = 0, rx_mode = 0;
-	CHAR str[6][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE"};
+	/* ECR-v11-063: 末项是 UnKnown, 承接固件给的越界 mode 值. */
+	CHAR str[7][20] = {"CCK", "OFDM", "HT Mix-Mode", "HT Green-Field", "VHT", "HE", "UnKnown"};
 	CHAR rx_mode_str[20];
 
 	prEventRxRate = (struct UNI_EVENT_STATE_RX_RATE_T *)Data;
 	rx_rate = prEventRxRate->u1RxRate;
 	rx_mode = prEventRxRate->u1RxMode;
 	rx_nsts = prEventRxRate->u1RxNsts;
-	os_move_mem(rx_mode_str, *(str + rx_mode), 20);
+	/* ECR-v11-063: 同 tx_rate_info 的越界读, 钳到 UnKnown 项. */
+	os_move_mem(rx_mode_str, *(str + (rx_mode < 6 ? rx_mode : 6)), 20);
 
 	MTWF_DBG(NULL, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_DEBUG,
 				"trigger-based\n");
@@ -7119,6 +7247,17 @@ static VOID uni_event_state_rx_stat_info(
 	UINT32 Idx;
 	UCHAR concurrent_bands = PD_GET_BAND_NUM(physical_dev);
 	struct UNI_EVENT_STATE_RX_STAT_PER_BAND_T *prRxStatResult = NULL;
+
+	/* ECR-v11-063: arRxStatResult 的项数是固件上报结构的定长项数, 而循环上界取的是
+	 * host 侧的 PD_GET_BAND_NUM(physical_dev). 两个值来源不同: band_num 大于数组项数时
+	 * 循环越过 arRxStatResult 读结构之外的内存. 这里按数组项数截断并在越界时打一条告警
+	 * (它说明 host 配置与该事件结构不匹配, 属需要现场可见的异常). */
+	if (concurrent_bands > ARRAY_SIZE(prEvent->arRxStatResult)) {
+		MTWF_DBG(NULL, DBG_CAT_RX, CATRX_RXINFO, DBG_LVL_ERROR,
+			"band num %u > rx stat array size %zu\n",
+			concurrent_bands, ARRAY_SIZE(prEvent->arRxStatResult));
+		concurrent_bands = ARRAY_SIZE(prEvent->arRxStatResult);
+	}
 
 	for (Idx = 0; Idx < concurrent_bands; Idx++) {
 		prRxStatResult = (struct UNI_EVENT_STATE_RX_STAT_PER_BAND_T *)&prEvent->arRxStatResult[Idx];
@@ -7696,7 +7835,8 @@ static VOID uni_event_parse_all_sta_tx_rate(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TX_RATE_T *)Data;
 
-	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
+	/* ECR-v11-063: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
+	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx);
 		if (pEntry && pEntry->wdev &&  IS_ENTRY_CLIENT(pEntry) && pEntry->Sst == SST_ASSOC) {
 			/*For TX rate*/
@@ -7904,7 +8044,8 @@ static VOID uni_event_parse_all_sta_txrx_adm_stat(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TXRX_ADM_STAT_T *)Data;
 
-	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
+	/* ECR-v11-063: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
+	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) ||
@@ -8027,7 +8168,8 @@ static VOID uni_event_parse_all_sta_txrx_air_time(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TXRX_AIR_TIME_T *)Data;
 
-	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
+	/* ECR-v11-063: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
+	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx);
 		if (pEntry && pEntry->wdev &&  IS_ENTRY_CLIENT(pEntry) && pEntry->Sst == SST_ASSOC) {
 			for (k = 0; k < 4; k++) {
@@ -8081,7 +8223,8 @@ static VOID uni_event_parse_all_sta_trx_msdu_count(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_T *)Data;
 
-	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
+	/* ECR-v11-063: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
+	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)
@@ -8276,6 +8419,9 @@ static VOID uni_event_parse_all_sta_rx_mpdu_count(
 	prEventResult = (struct UNI_EVENT_ALL_STA_RX_MPDU_COUNT_T *)Data;
 
 	for (Idx = 0; Idx < StaNum; Idx++) {
+		/* ECR-v11-063: 逐条拦截越界编号. */
+		if (!IS_WCID_VALID(pAd, prEventResult->rRxMpduCountResult[Idx].u2WlanIdx))
+			continue;
 		pEntry = entry_get(pAd, prEventResult->rRxMpduCountResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)
@@ -8409,7 +8555,8 @@ static VOID uni_event_parse_all_sta_data_tx_retry_count(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_T *)Data;
 
-	for (Idx = 0; (VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx) && Idx < StaNum); Idx++) {
+	/* ECR-v11-063: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
+	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx); Idx++) {
 		pEntry = entry_get(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)) && pEntry->Sst == SST_ASSOC) {
@@ -8476,33 +8623,40 @@ VOID UniEventAllStaUnsolicitHandler(
 
 	switch (tlv->u2Tag) {
 	case UNI_EVENT_ALL_STA_TX_RATE:
-		uni_event_parse_all_sta_tx_rate(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_tx_rate(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TX_RATE_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TX_STAT:
-		uni_event_parse_all_sta_tx_stat(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_tx_stat(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TX_STAT_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TXRX_ADM_STAT:
-		uni_event_parse_all_sta_txrx_adm_stat(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_txrx_adm_stat(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TXRX_AIR_TIME:
-		uni_event_parse_all_sta_txrx_air_time(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_txrx_air_time(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TXRX_AIR_TIME_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 
 	case UNI_EVENT_ALL_STA_TRX_MSDU_COUNT:
-		uni_event_parse_all_sta_trx_msdu_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_trx_msdu_count(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 	case UNI_EVENT_ALL_STA_RX_MPDU_COUNT:
-		uni_event_parse_all_sta_rx_mpdu_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_rx_mpdu_count(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_RX_MPDU_COUNT_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 	case UNI_EVENT_ALL_STA_TX_STAT_MODE:
 		uni_event_parse_all_sta_tx_stat_mode(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
 		break;
 #if defined(TXRX_STAT_SUPPORT) || defined(TR181_SUPPORT)
 	case UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT:
-		uni_event_parse_all_sta_data_tx_retry_count(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_data_tx_retry_count(pAd, &(tlv->au1AllStaContent[0]),
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_PER_EVENT), (tags_len - sizeof(*tlv)));
 		break;
 #endif /* TXRX_STAT_SUPPORT */
 
@@ -8556,7 +8710,7 @@ VOID UniEventBssInfoUnsolicitHandler(
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_BSSINFO_T);
 
 	fixed = pData;
-	tags_len = Length - fixed_len;
+	tags_len = ((Length > fixed_len) && (Length <= USHRT_MAX)) ? (Length - fixed_len) : 0;
 	tag = pData + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -8646,6 +8800,17 @@ VOID UniEventUnsolicitMainHandler(VOID *physical_dev, PNDIS_PACKET net_pkt)
 	EVENT_RXD *event_rxd = (EVENT_RXD *)GET_OS_PKT_DATAPTR(net_pkt);
 	UINT8 eid = GET_EVENT_FW_RXD_EID(event_rxd);
 	ULONG len = GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN(event_rxd);
+
+	/* ECR-v11-063: 入口宏把畸形长度饱和成 0 之后, 事件被静默当作空载荷处理,
+	 * 现场看不到固件上报了畸形长度. 这里补一条判据: 固件上报的原始 length
+	 * 小于 EVENT_RXD 的固定头长度时打一条告警. 判据用原始 length 而不是饱和后的
+	 * len: len 为 0 也可能是合法的只有头无载荷的事件. */
+	if (GET_EVENT_FW_RXD_LENGTH(event_rxd) < sizeof(EVENT_RXD)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_MCU, DBG_LVL_ERROR,
+			"malformed event length %u (< %zu), eid=0x%x, seq_num=%u\n",
+			GET_EVENT_FW_RXD_LENGTH(event_rxd), sizeof(EVENT_RXD), eid,
+			GET_EVENT_FW_RXD_SEQ_NUM(event_rxd));
+	}
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_MCU, DBG_LVL_INFO,
 				 "seq_num=%d, eid=0x%x, len=%lu\n",
@@ -9170,7 +9335,7 @@ VOID UniEventVowHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_VOW_T);
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -9554,7 +9719,7 @@ VOID UniEventNicCapHandler(struct cmd_msg *msg, char *payload, UINT16 payload_le
 	UINT32 event_fail_loop_cnt = 0;
 	struct _RTMP_ADAPTER *ad = (struct _RTMP_ADAPTER *)msg->priv;
 
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -9760,7 +9925,7 @@ VOID UniEventMldHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_MLD_T);
 
 	fixed = payload;
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -9870,7 +10035,7 @@ VOID UniEventFipsHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_FIPS_T);
 
 	fixed = payload;
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {
@@ -9978,7 +10143,7 @@ VOID UniEventTPOHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_ID_TPT_T);
 
 	fixed = payload;
-	tags_len = payload_len - fixed_len;
+	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
 	TAG_FOR_EACH(tag, tags_len, offset) {

@@ -57,8 +57,13 @@
 	(GET_OS_PKT_DATAPTR(net_pkt) + sizeof(EVENT_RXD))
 
 
+/* ECR-v11-063: 补下界校验. 原形态是裸减法, 固件上报的 length 小于 sizeof(EVENT_RXD) 时
+ * 在无符号域回绕成极大值, 下游使用点的 `Length < fixed_len` 早退判据与
+ * tags_len 裸减法全部被污染, 应答长度校验的比较恒真或恒假.
+ * 饱和成 0 之后, 上述下游判据全部按"空载荷"处理, 与真实 length 等于 sizeof(EVENT_RXD) 同语义. */
 #define GET_EVENT_HDR_ADD_PAYLOAD_TOTAL_LEN(event_rxd) \
-	(((EVENT_RXD *)(event_rxd))->fw_rxd_0.field.length - sizeof(EVENT_RXD))
+	((((EVENT_RXD *)(event_rxd))->fw_rxd_0.field.length > sizeof(EVENT_RXD)) \
+	 ? (((EVENT_RXD *)(event_rxd))->fw_rxd_0.field.length - sizeof(EVENT_RXD)) : 0)
 
 
 struct _RTMP_ADAPTER;
