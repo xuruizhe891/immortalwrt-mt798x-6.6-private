@@ -14,6 +14,10 @@
  ***************************************************************************
 
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-065: CCK 速率统计分支补索引取值范围注释(判据订正落档, 无逻辑改动)
+ */
 
 #include "rt_config.h"
 #include "mac_mt/fmac/mt_fmac.h"
@@ -1842,6 +1846,11 @@ INT32 mtf_trans_rxd_into_rxblk(RTMP_ADAPTER *pAd, struct _RX_BLK *rx_blk, PNDIS_
 
 		switch (rx_mode) {
 		case MODE_CCK:
+			/* ECR-v11-065: 本分支的各下标表达式都落在 cck[] 的项数内, 判据见下.
+			 * 上一步 rx_rate &= BITS(0,2) 把 rx_rate 限制在 0 至 7, 外层守卫再挡掉 7,
+			 * 所以实取 0 至 6. (rx_rate & BITS(0,1)) - 1 在低 2 位为 0 时按 uint32_t
+			 * 无符号回绕成 0xFFFFFFFF, 再加 4 回绕成 3; 其余取值 1 至 3 得 0 至 2,
+			 * 加上偏移 4 后为 4 至 6. BIT2 与 none_type.h 的参数化 BIT(n) 不同源. */
 			rx_rate = rx_rate & BITS(0, 2);
 
 			if (rx_rate < ARRAY_SIZE(mpdu_cnt->cck)) {

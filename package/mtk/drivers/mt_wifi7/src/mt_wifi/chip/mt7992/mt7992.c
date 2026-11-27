@@ -319,7 +319,7 @@ uint16_t MT7992_DNL_CAL_ABAND_BW20_FREQ[] = {
 uint16_t MT7992_DNL_CAL_BW20_FREQ[] = {
 	2412, 2442, 2472,
 	4960, 5060, 5180, 5240, 5260, 5320, 5340, 5480,
-	5500, 5560, 5580, 5640, 660, 5720, 5785, 5845};
+	5500, 5560, 5580, 5640, 5660, 5720, 5785, 5845};
 
 uint16_t MT7992_DNL_CAL_GBAND_BW20_CH[] = {1, 7, 13};
 uint16_t MT7992_DNL_CAL_ABAND_BW20_CH[] = {
@@ -6044,6 +6044,8 @@ VOID mt7992_ibf_phase_comp(IN PRTMP_ADAPTER pAd,
 }
 
 
+VOID mt7992_ibf_phase_free_mem(IN PRTMP_ADAPTER pAd);
+
 VOID mt7992_ibf_phase_cal_init(IN PRTMP_ADAPTER pAd)
 {
 	UINT_8 u1IbfCalPhaseStructLenG0 = 0;
@@ -6072,13 +6074,18 @@ VOID mt7992_ibf_phase_cal_init(IN PRTMP_ADAPTER pAd)
 	u1IbfCalPhaseStructLenG0 = sizeof(struct MT7992_IBF_PHASE_G0_T);
 	u1IbfCalPhaseStructLenGx = sizeof(struct MT7992_IBF_PHASE_Gx_T);
 
-	/* Free memory allocated by iBF phase calibration */
-	iBFPhaseFreeMem(pAd);
+	/* ECR-v11-065: 分配前的释放改为覆盖 ad 与 ad1 的完整释放.
+	 * 原形态调用的通用版只释放 pAd 单侧指针, 而下面的分配写 ad 与 ad1 各自的
+	 * G0 与 Gx, 被覆盖的旧块泄漏. */
+	mt7992_ibf_phase_free_mem(pAd);
 
 	os_alloc_mem(ad, (PUCHAR *)&ad->piBfPhaseG0, u1IbfCalPhaseStructLenG0);
-	os_alloc_mem(ad, (PUCHAR *)&ad->piBfPhaseGx, u1IbfCalPhaseStructLenGx * 8);
+	/* ECR-v11-065: 分配组数与清零、EEPROM 全组写入的组数保持一致.
+	 * 原形态分配的组数少于清零与写入的组数, 超出分配区的部分是确定的堆越界写;
+	 * 本改动使分配、清零、写入的组数相同. */
+	os_alloc_mem(ad, (PUCHAR *)&ad->piBfPhaseGx, u1IbfCalPhaseStructLenGx * 12);
 	os_alloc_mem(ad1, (PUCHAR *)&ad1->piBfPhaseG0, u1IbfCalPhaseStructLenG0);
-	os_alloc_mem(ad1, (PUCHAR *)&ad1->piBfPhaseGx, u1IbfCalPhaseStructLenGx * 8);
+	os_alloc_mem(ad1, (PUCHAR *)&ad1->piBfPhaseGx, u1IbfCalPhaseStructLenGx * 12);
 
 	if ((ad->piBfPhaseG0 == NULL) || (ad->piBfPhaseGx == NULL)
 		|| (ad1->piBfPhaseG0 == NULL) || (ad1->piBfPhaseGx == NULL)) {
@@ -6179,6 +6186,15 @@ VOID mt7992_ibf_phase_cal_e2p_update(IN PRTMP_ADAPTER pAd,
 
 	switch (ucUpdateAllTye) {
 	case IBF_PHASE_ONE_GROUP_UPDATE:
+		/* ECR-v11-065: ucGroup 由 ATE 命令参数(index)给出, 下面直接用作
+		 * au2Mt7992IBfCalEEPROMOffset[] 的下标, 非 GROUP_0 时还按 (ucGroup-1)*组长度
+		 * 偏移读写相位缓冲. 原形态无上界校验, ucGroup 大于偏移表项数时越界读偏移表
+		 * 且越界读写堆缓冲. 上界取偏移表项数, 允许 0 至最后一项(与 GROUP_0 至 GROUP_12 对齐). */
+		if (ucGroup >= ARRAY_SIZE(au2Mt7992IBfCalEEPROMOffset)) {
+			MTWF_PRINT("%s invalid group(%d) >= %zu\n", __func__, ucGroup,
+				ARRAY_SIZE(au2Mt7992IBfCalEEPROMOffset));
+			break;
+		}
 		ucGroupIdx = ucGroup - 1;
 		ucEndLoop  = 0;
 
@@ -6390,6 +6406,13 @@ VOID mt7992_ibf_phase_cal_e2p_update(IN PRTMP_ADAPTER pAd,
 		break;
 
 	default:
+		/* ECR-v11-065: 同一组上界校验, default 分支同样按 ucGroupIdx 索引相位缓冲.
+		 * 本分支没有 GROUP_0 的特例(该特例只在 IBF_PHASE_ONE_GROUP_UPDATE 里), ucGroup 为 0 时
+		 * ucGroupIdx 下溢回绕成该类型的最大值, 同样越界, 因此下界也一并拦. */
+		if ((ucGroup == 0) || (ucGroup >= ARRAY_SIZE(au2Mt7992IBfCalEEPROMOffset))) {
+			MTWF_PRINT("%s invalid group(%d)\n", __func__, ucGroup);
+			break;
+		}
 		ucGroupIdx = ucGroup - 1;
 		ucEndLoop  = 0;
 
@@ -13240,6 +13263,11 @@ static INT32 mt7992_trans_rxd_into_rxblk(
 
 		switch (rx_mode) {
 		case MODE_CCK:
+			/* ECR-v11-065: 本分支的各下标表达式都落在 cck[] 的项数内, 判据见下.
+			 * 上一步 rx_rate &= BITS(0,2) 把 rx_rate 限制在 0 至 7, 外层守卫再挡掉 7,
+			 * 所以实取 0 至 6. (rx_rate & BITS(0,1)) - 1 在低 2 位为 0 时按 uint32_t
+			 * 无符号回绕成 0xFFFFFFFF, 再加 4 回绕成 3; 其余取值 1 至 3 得 0 至 2,
+			 * 加上偏移 4 后为 4 至 6. BIT2 与 none_type.h 的参数化 BIT(n) 不同源. */
 			rx_rate = rx_rate & BITS(0, 2);
 
 			if (rx_rate < ARRAY_SIZE(mpdu_cnt->cck)) {
