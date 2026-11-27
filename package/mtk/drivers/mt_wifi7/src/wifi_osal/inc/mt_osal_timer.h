@@ -2,6 +2,13 @@
 /* Copyright (C) 2024 MediaTek Inc. */
 #ifndef __MT_OSAL_TIMER_H_
 #define __MT_OSAL_TIMER_H_
+/*
+ * ECR 变更索引:
+ * - ECR-v11-059: 引入 <linux/version.h>. 下面的 TIMER_FUNCTION 形态按
+ *   LINUX_VERSION_CODE / KERNEL_VERSION 分叉. 这是本头对外契约的一部分: 引入本头即
+ *   获得版本宏可见性, 引用该 typedef 的翻译单元不需要自行再引入 version.h.
+ */
+#include <linux/version.h>
 #include <linux/ktime.h>
 #include <linux/timekeeping.h>
 #include <linux/rtc.h>

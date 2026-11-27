@@ -1,5 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause */
 /* Copyright (C) 2024 MediaTek Inc. */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-059: 引入 <linux/version.h>. 本文件的版本判据用 KERNEL_VERSION 与
+ *   LINUX_VERSION_CODE, 两者由 include/generated/uapi/linux/version.h 提供, 而该头
+ *   不被任何已引入的内核头连锁带入; 缺它时判据在 -Werror=undef 下中断编译.
+ */
+#include <linux/version.h>
 #include <linux/netdevice.h>
 #include <linux/types.h>
 #include <linux/proc_fs.h>

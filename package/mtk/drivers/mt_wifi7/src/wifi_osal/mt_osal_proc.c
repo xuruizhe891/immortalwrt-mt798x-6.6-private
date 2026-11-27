@@ -1,6 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause */
 /* Copyright (C) 2024 MediaTek Inc. */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-059: 引入 <linux/version.h>. 本文件的 proc 入口按 KERNEL_VERSION 分叉
+ *   (5.17 前后的 proc_ops 与 file_operations 两套), 该宏由 include/generated/uapi/
+ *   linux/version.h 提供, 不被任何已引入的内核头连锁带入.
+ */
+#include <linux/version.h>
 #include <linux/netdevice.h>
 #include <linux/types.h>
 #include <linux/proc_fs.h>
