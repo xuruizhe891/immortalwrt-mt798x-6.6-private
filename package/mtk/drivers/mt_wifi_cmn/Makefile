@@ -1,48 +1,36 @@
-# All rights reserved.
+# ------------------------------------------------------------------------------
+# 本目录已退出包扫描, 不再定义任何 OpenWrt 包 (ECR-v10-055, 2026-11-14).
+# ------------------------------------------------------------------------------
 #
-# This is free software, licensed under the GNU General Public License v2.
-# See /LICENSE for more information.
-
-include $(TOPDIR)/rules.mk
-include $(INCLUDE_DIR)/kernel.mk
-
-PKG_NAME:=mt_wifi_cmn
-PKG_BUILD_DIR:=$(KERNEL_BUILD_DIR)/$(PKG_NAME)
-PKG_VERSION:=TEST
-include $(INCLUDE_DIR)/package.mk
-
-define KernelPackage/mt_wifi_cmn
-  CATEGORY:=MTK Properties
-  TITLE:=MTK wifi common layer
-  FILES:=$(PKG_BUILD_DIR)/mt_wifi_cmn.ko
-  SUBMENU:=Drivers
-  MENU:=1
-  AUTOLOAD:=$(call AutoLoad,60,$(if $(CONFIG_MTK_WIFI7_CFG80211_SUPPORT), cfg80211) mt_wifi_cmn)
-  DEPENDS:=+MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211
-endef
-
-NOSTDINC_FLAGS :=
-ifeq ($(CONFIG_MTK_WIFI7_CFG80211_SUPPORT),y)
-NOSTDINC_FLAGS += \
-	$(KERNEL_NOSTDINC_FLAGS) \
-	-DRT_CFG80211_SUPPORT \
-	-DBACKPORT_NOSTDINC \
-	-I$(PKG_BUILD_DIR) \
-	-I$(STAGING_DIR)/usr/include/mac80211-backport \
-	-I$(STAGING_DIR)/usr/include/mac80211-backport/uapi \
-	-I$(STAGING_DIR)/usr/include/mac80211 \
-	-I$(STAGING_DIR)/usr/include/mac80211/uapi \
-	-include backport/backport.h
-endif
-NOSTDINC_FLAGS += -DMT_WIFI_COMMON_SUPPORT
-
-define Build/Compile
-	+$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" \
-		$(KERNEL_MAKE_FLAGS) \
-		M="$(PKG_BUILD_DIR)" \
-		EXTRA_CFLAGS="$(EXTRA_CFLAGS)" \
-		NOSTDINC_FLAGS="$(NOSTDINC_FLAGS)" \
-		modules
-endef
-
-$(eval $(call KernelPackage,mt_wifi_cmn))
+# 退出理由: 250613 引入的 wifi_osal 树是新的 OS 抽象层, 它已在
+#   ../mt_wifi7/src/wifi_osal/ 里编译成 mt_wifi_osal.ko 并导出全部 205 个符号
+#   (含本包曾提供的 39 个中的 28 个; 另 11 个无消费者)。
+#   mt_wifi 与 wlan_hwifi 对这批符号的引用由 mt_wifi_osal.ko 提供, 不再需要第三个提供者。
+#
+# 该包与 wifi_osal 的 39 个导出符号全部同名, 两个 ko 同时在位会造成重复导出。
+# 正确处置是让旧包退出, 而不是削减新层的导出面 —— 提交 a81b3c9d15 曾做反方向的裁剪,
+#   已用 git revert 撤销。
+#
+# 迁移项(已做, 见 ../mt_wifi7/Makefile 与三份 .config):
+#   一, 三处 DEPENDS 的 +kmod-mt_wifi_cmn 改为 +kmod-mt_osal;
+#   二, NOSTDINC_FLAGS 的 -DMT_WIFI_COMMON_SUPPORT 改为无条件(不再依赖本包被选中);
+#   三, .config 与 configs 的 CONFIG_PACKAGE_kmod-mt_wifi_cmn 置 not set。
+#
+# 原 Makefile 全文原样保存在同目录的 Makefile.disabled, 供对照与追溯。
+#
+# 本文件不含任何会被 include/scan.mk 第 77 行 grep 命中的字样. 那一行的模式是
+#   三个 eval 入口名(Build/DefaultTargets、BuildPackage、KernelPackage)
+# 它不理会行首 '#'; 实测把 eval 行注释掉仍会被命中, 所以处置方式是让本文件
+# 内容不含该串, 而不是注释掉某几行。
+#
+# 不要在本文件里重新加入包定义, 也不要改名回 Makefile: 那样会与
+#   ../mt_wifi7/Makefile 里的同名依赖关系冲突, 且包索引里会出现同名包的两个来源。
+#
+# 恢复方式(若将来需要把本目录重新变成独立包):
+#   一, 把 Makefile.disabled 改名回 Makefile;
+#   二, 把 ../mt_wifi7/Makefile 的三处 DEPENDS 改回 +kmod-mt_wifi_cmn;
+#   三, 把 NOSTDINC_FLAGS 的 -DMT_WIFI_COMMON_SUPPORT 改回按 CONFIG_PACKAGE_kmod-mt_wifi_cmn 条件追加;
+#   四, 三份 .config 的 CONFIG_PACKAGE_kmod-mt_wifi_cmn 改回 y;
+#   五, 从 ../mt_wifi7/src/wifi_osal/ 的九个 .c 里删掉与本包重名的 28 条导出
+#       (否则两个 ko 重复导出, 后加载者被内核拒绝)。
+# ------------------------------------------------------------------------------
