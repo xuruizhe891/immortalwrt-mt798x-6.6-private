@@ -25,6 +25,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-056: _MacTableDeleteEntry 入口补零地址早退, 防重复删除已清零表项
+ * - ECR-v11-057: ie_list 释放补 HOSTAPD 宏条件编译保护
  */
 
 #include <rt_config.h>
@@ -1931,10 +1932,13 @@ uint8_t _MacTableDeleteEntry(struct _RTMP_ADAPTER *pAd, USHORT wcid, UCHAR *pAdd
 			/* clean delay queue */
 			APCleanupQueue(pAd, &tr_entry->delay_queue, &tr_entry->delay_queue_lock);
 			TRTableResetEntry(pAd, wcid);
+			/* ECR-v11-057: 与 ie_list 赋值处同条件, 宏未定义时结构体成员不存在 */
+#if defined(HOSTAPD_11R_SUPPORT) || defined(HOSTAPD_WPA3_SUPPORT)
 			if (pEntry->ie_list && !pEntry->res_enable) {
 				os_free_mem(pEntry->ie_list);
 				pEntry->ie_list = NULL;
 			}
+#endif
 #ifdef MAC_REPEATER_SUPPORT
 			pEntry->pReptCli = NULL;
 #endif
