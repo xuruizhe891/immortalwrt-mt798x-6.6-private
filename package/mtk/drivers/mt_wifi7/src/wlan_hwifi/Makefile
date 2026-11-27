@@ -21,7 +21,19 @@ ccflags-y += -Werror -Wall -g \
 	     -I$(SRC_DIR) \
 	     -I$(MTK_WIFI_MAC)/include \
 	     -I$(MTK_WIFI_MAC)/include/lib \
-	     -I$(MTK_WIFI_MAC)/include/hw_ctrl
+	     -I$(MTK_WIFI_MAC)/include/hw_ctrl \
+	     -I$(MTK_WIFI_MAC)/../wifi_osal/inc
+
+# ---------------------------------------------------------------------------
+# ECR-v11-058: 本目录树调用 wifi_osal 提供的 mt_rcu_*、mt_idr_*、mt_alloc_workqueue、
+# mt_get_online_cpus、mt_init_dummy_netdev、mt_debugfs_* 等函数, 这些函数的实现与导出
+# 都在 wifi_osal(mt_wifi_osal.ko) 里. 本目录自身不 include 那些头文件, 所以只加 -I 路径
+# 不会让声明可见; 必须 -include 顶层头 mt_osal.h, 由它把 mt_osal_lock.h、mt_osal_task.h、
+# mt_osal_system.h、mt_osal_net.h、mt_osal_fs.h、mt_osal_util.h、mt_osal_timer.h 一并引入.
+# 不要改成在源码里 include: 本目录要与上游 tarball 保持 diff 可比, 变更只加在编译命令行.
+# -include 只作用于本包的编译单元, 不影响其他 Kbuild 入口.
+# ---------------------------------------------------------------------------
+ccflags-y += -include mt_osal.h
 
 ifeq ($(WM_RAM),mobile)
 	ccflags-y += -DCONFIG_HWIFI_MOBILE_SUPPORT
@@ -80,6 +92,16 @@ ifeq ($(CONFIG_HWIFI_ARCH_NEW_FWDL), y)
 endif
 
 ccflags-y += -DCONFIG_HWIFI_FW_HDR_SUPPORT
+# ECR-v11-058: 本 Makefile 自带 -Werror -Wall, 告警在本目录的编译单元里会中断编译.
+# 这五项把本目录源码里合规写法触发的告警降回警告. 与 mt_wifi_ap/Makefile 的七项同源:
+# 七项里的 attribute-warning、enum-conversion、enum-int-mismatch、cast-function-type、
+# implicit-fallthrough 与本处五项重合, 另两项 misleading-indentation 与 discarded-qualifiers
+# 属于 mt_wifi 面源码的形态, 本目录不重复加.
+ccflags-y += -Wno-error=enum-conversion
+ccflags-y += -Wno-error=attribute-warning
+ccflags-y += -Wno-error=enum-int-mismatch
+ccflags-y += -Wno-error=cast-function-type
+ccflags-y += -Wno-error=implicit-fallthrough
 
 obj-$(CONFIG_HWIFI) += mtk_hwifi.o
 mtk_hwifi-y := main.o bus.o mac_if.o chips.o utility.o

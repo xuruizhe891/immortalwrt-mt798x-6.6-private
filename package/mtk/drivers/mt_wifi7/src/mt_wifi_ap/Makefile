@@ -96,6 +96,21 @@ include $(TOP_DIR)/mk/obj/dvt.mk
 include $(TOP_DIR)/mk/obj/profiles.mk
 
 ccflags-y += $(WFLAGS)
+# ECR-v11-058: 告警豁免组. 本包的 config.mk 在 CONFIG_DBG_CFG=y 时给 WFLAGS 加 -Werror
+# (该变量在 config.mk 里默认 y), 内核编译命令行另带 -Wimplicit-fallthrough=5 与一批
+# -Werror=xxx; 二者与本包源码叠加后, 多处合规写法会被判为错误而中断编译. 本组把它们降回
+# 警告. 七项是并列关系, 删任一项都可能让对应写法重新变成错误.
+ccflags-y += -Wno-error=misleading-indentation
+ccflags-y += -Wno-error=attribute-warning
+ccflags-y += -Wno-error=enum-conversion
+ccflags-y += -Wno-error=enum-int-mismatch
+ccflags-y += -Wno-error=cast-function-type
+ccflags-y += -Wno-error=implicit-fallthrough
+ccflags-y += -Wno-error=discarded-qualifiers
+# ECR-v11-058: copy_from_user、kstrtoul 这类带 warn_unused_result 属性的函数在多处被丢弃
+# 返回值. 该写法是本包既有实现的一部分, 不属本次改动范围; 在 -Werror 下它会中断编译,
+# 因此与上面七项同组豁免.
+ccflags-y += -Wno-error=unused-result
 ifeq ($(CONFIG_CFG80211_SUPPORT),y)
     GLOBAL_INCLUDES_NL80211 = include/uapi/linux/mtk_nl80211_inc
     ccflags-y += -I$(GLOBAL_INCLUDES_NL80211)

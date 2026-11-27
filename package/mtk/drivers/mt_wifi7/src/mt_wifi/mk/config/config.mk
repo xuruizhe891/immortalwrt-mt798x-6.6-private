@@ -44,11 +44,12 @@ WFLAGS += -I$(TOP_DIR)/include/common -I$(TOP_DIR)/include/hw_ctrl -I$(TOP_DIR)/
 WFLAGS += -I$(TOP_DIR)/include/sta -I$(TOP_DIR)/include/dvt -I$(TOP_DIR)/include/feature
 WFLAGS += -I$(TOP_DIR)/include/protocol -I$(TOP_DIR)/include/os -I$(TOP_DIR)/dvt/include
 WFLAGS += -I$(TOP_DIR)/include/feature/cosr
-ifeq ($(CONFIG_NATIVE_CFG),y)
+# ECR-v11-058: osal 头路径. $(TOP_DIR) 在 mt_wifi_ap/Makefile 里指向 ../mt_wifi, 所以
+# $(TOP_DIR)/../wifi_osal/inc 解析到 src/wifi_osal/inc, 这是本仓唯一的 osal 头目录.
+# 上游源码包按 CONFIG_NATIVE_CFG 分两条: 一条是下面的路径, 另一条
+# $(TOP_DIR)/../../mt_wifi_osal/inc 对应 osal 包与驱动包在源码包内并列的目录结构.
+# 本仓把 wifi_osal 放在 src/ 下与 mt_wifi 同级, 后者不存在, 因此不保留 else 分支.
 WFLAGS += -I$(TOP_DIR)/../wifi_osal/inc
-else
-WFLAGS += -I$(TOP_DIR)/../../mt_wifi_osal/inc
-endif
 WFLAGS += -Wall -Wstrict-prototypes -Wno-trigraphs -Wno-date-time
 WFLAGS += -DENHANCED_STAT_DISPLAY
 WFLAGS += -DRTMP_EFUSE_SUPPORT -DWMM_SUPPORT
