@@ -5,6 +5,11 @@
  * - ECR-v11-059: 引入 <linux/version.h>. 本文件的版本判据用 KERNEL_VERSION 与
  *   LINUX_VERSION_CODE, 两者由 include/generated/uapi/linux/version.h 提供, 而该头
  *   不被任何已引入的内核头连锁带入; 缺它时判据在 -Werror=undef 下中断编译.
+ * - ECR-v11-062: genl 接收路径三处. (1) 策略表把 CSI_ATTR_REPORT_MSG 约束为
+ *   NLA_NUL_STRING 且 .len = 31, 拷贝源由 na->nla_len 改为 nla_len(na);
+ *   原形态下拷贝长度含 4 字节 NLA 头, 用户态可让写入溢出栈上 32 字节缓冲.
+ *   (2) dev_get_by_name 取得的引用在三条返回路径上补 dev_put.
+ *   (3) 回调返回值不再丢弃, 按原值透传给用户态.
  */
 #include <linux/version.h>
 #include <linux/netdevice.h>
@@ -22,7 +27,10 @@
 
 /*csi policy*/
 static struct nla_policy csi_genl_policy[CSI_ATTR_MAX + 1] = {
-	[CSI_ATTR_REPORT_MSG] = { .type = NLA_STRING },
+/* ECR-v11-062: 收窄为 NLA_NUL_STRING 并限定 payload 上界 31. 原 NLA_STRING 无 .len,
+ * 内核只校验属性长度 >= 1, 用户态可让下文的拷贝溢出 32 字节栈缓冲; 改为 NUL 结尾字符串
+ * 且 payload <= 31 后, 拷贝长度 payload <= 31 且末字节为 \0, 与缓冲容量匹配. */
+	[CSI_ATTR_REPORT_MSG] = { .type = NLA_NUL_STRING, .len = 31 },
 };
 
 /*csi ops init*/
@@ -121,7 +129,9 @@ int mt_csi_genl_recv_doit(struct sk_buff *skb_temp, struct genl_info *info)
 		return -EINVAL;
 	}
 
-	memmove(cmd_msg, (char *)nla_data(na), na->nla_len);
+	/* ECR-v11-062: 拷贝源由 na->nla_len 改为 nla_len(na). na->nla_len 含 4 字节 NLA 头,
+	 * 用户态可让写入越过 cmd_msg 的 32 字节容量; nla_len() 只取 payload, 与策略表上界对应. */
+	memmove(cmd_msg, (char *)nla_data(na), nla_len(na));
 	MT_DEBUG_INFO("csi nl get msg from usr space: %s .\n", cmd_msg);
 
 	/*msg ex: rax0-pkt, rax0-pkt-n, rax0-chain-n, rax0-chain-0, rax0-auto-interval*/
@@ -148,25 +158,31 @@ int mt_csi_genl_recv_doit(struct sk_buff *skb_temp, struct genl_info *info)
 		return -EFAULT;
 	}
 
+	/* ECR-v11-062: dev_get_by_name 返回持有引用的 net_device, 三条返回路径都要释放. */
 	if (!netif_running(dev)) {
 		MT_DEBUG_TRACE("net dev(%s) is not running.\n", dev->name);
+		dev_put(dev);
 		return -EFAULT;
 	}
 
 	net_priv_info = (struct mt_net_dev_priv *)netdev_priv((struct net_device *)dev);
-	if (!net_priv_info)
+	if (!net_priv_info || !net_priv_info->ioctl) {
+		dev_put(dev);
 		return -ENETDOWN;
-	if (!net_priv_info->ioctl)
-		return -ENETDOWN;
+	}
 	pIoctlConfig->net_dev = dev;
 	pIoctlConfig->priv_flags = mt_os_net_dev_get_priv_flags(dev);
 	pIoctlConfig->cmd = MT_IO_CSI_DOIT;
 	pIoctlConfig->data = (void *)info;
 	pIoctlConfig->data_len = sizeof(struct genl_info);
 	pIoctlConfig->name = req_type;
+	/* ECR-v11-062: 回调返回值原先被丢弃、函数无条件返回 0, 调用方看到的永远是成功.
+	 * 这里按回调返回的原值透传: 该回调的错误码不是内核标准 errno 域, 用户态与驱动同源,
+	 * 原样透传比新加一层映射表更少引入猜测. */
 	ret = net_priv_info->ioctl(dev, pIoctlConfig);
+	dev_put(dev);
 
-	return 0;
+	return ret;
 }
 
 int mt_make_common_info(struct sk_buff *nl_skb, struct CSI_DATA_T *tmp_csi_data, void *msginfo)
