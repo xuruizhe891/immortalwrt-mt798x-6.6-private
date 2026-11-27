@@ -2507,6 +2507,14 @@ VOID RRM_PeerMeasureReqAction(
 		IN PRTMP_ADAPTER pAd,
 		IN MLME_QUEUE_ELEM *Elem)
 {
+/* ECR-v11-061: 本函数的 MIN 与内核 include/linux/minmax.h 的同名宏冲突. 内核版取小,
+ * 本地版取大(名字与实际行为相反). 保留本地版是为了让本函数的 BSS 匹配结果与适配前
+ * 完全一致: 取大会把两个 SSID 中较长者的字节数作为比较长度, 只有较长长度内的字节全部
+ * 相同才判匹配; 换成内核版取小后, 两个 SSID 仅前缀相同即判匹配, 会让不同 SSID 的 BSS
+ * 进入上报列表. 两版都不是长度全等判据; 是否改成先比长度再比内容, 属独立的行为修正,
+ * 不在本笔范围内.
+ */
+#undef MIN
 #define MIN(_x, _y) ((_x) > (_y) ? (_x) : (_y))
 	MEASURE_REQ_INFO MeasureReqInfo;
 	RRM_BEACON_REQ_INFO BcnReq;

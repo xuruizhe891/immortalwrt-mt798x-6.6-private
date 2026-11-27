@@ -107,8 +107,16 @@ enum
 	ACL_POLICY_ALLOW	= 2				/* allow traffic from MAC */
 };
 
+/* ECR-v11-061: 本头的 MIN/MAX 与内核 include/linux/minmax.h 的同名宏冲突(该头经内核
+ * 头链进入引用本头的编译单元). 守卫让内核版胜出; 两版语义相同(取小/取大), 本头的使用点
+ * 换成内核版不改变行为.
+ */
+#ifndef MIN
 #define MIN(a, b)					((a) < (b) ? (a) : (b))
+#endif
+#ifndef MAX
 #define MAX(a, b)					((a) > (b) ? (a) : (b))
+#endif
 
 #define SETBIT(a,i)					((a)[(i) >> 3] |= 1 << ((i) & (NBBY - 1)))
 #define CLRBIT(a,i)					((a)[(i) >> 3] &= ~(1 << ((i) & (NBBY - 1))))

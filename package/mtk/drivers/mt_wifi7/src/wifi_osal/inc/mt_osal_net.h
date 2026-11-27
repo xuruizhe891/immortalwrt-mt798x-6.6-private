@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause */
 /* Copyright (C) 2024 MediaTek Inc. */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-061: mt_init_dummy_netdev 的声明改为返回 void, 与 6.6.159 的
+ *   init_dummy_netdev 返回类型及本函数的实现一致.
+ */
 
 #ifndef __MT_OSAL_NET_H_
 #define __MT_OSAL_NET_H_
@@ -122,6 +127,7 @@ int mt_os_net_dev_register(
 	unsigned char backport);
 unsigned int mt_os_net_dev_get_iw_stats_size(void);
 
-int mt_init_dummy_netdev(struct net_device *dev);
+/* ECR-v11-061: 与 6.6.159 的 init_dummy_netdev 返回类型一致, 也与实现一致 */
+void mt_init_dummy_netdev(struct net_device *dev);
 
 #endif /* __MT_OSAL_NET_H_ */

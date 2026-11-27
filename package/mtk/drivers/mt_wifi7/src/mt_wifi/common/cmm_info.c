@@ -39,7 +39,13 @@
 #endif
 
 #define MCAST_WCID_TO_REMOVE 0 /* Pat: TODO */
+/* ECR-v11-061: 本文件的 MIN 与内核 include/linux/minmax.h 的 MIN 同名(该头经 rt_config.h
+ * 的内核头链进入本单元). 守卫让内核版胜出, 避免重定义; 本文件两处用点都是整数取小,
+ * 与内核版语义一致, 换成内核版不改变行为.
+ */
+#ifndef MIN
 #define MIN(a, b)					((a) < (b) ? (a) : (b))
+#endif
 INT UNII4BandSupportRegions[] = {25, 26};
 INT MCSMappingRateTable[] = {
 	2,  4, 11, 22, 12,  18,  24,  36, 48,  72,  96, 108, 109, 110, 111, 112,/* CCK and OFDM */

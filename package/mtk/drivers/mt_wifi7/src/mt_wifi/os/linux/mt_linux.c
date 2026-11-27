@@ -28,6 +28,14 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-061: mt_init_dummy_netdev 的实现改为返回 void, 与 6.6.159 的
+ *   init_dummy_netdev 返回类型一致. 注意: 本文件在当前构建里不参与编译 — 它的同名
+ *   函数只经 mt_wifi/include/os/mt_linux.h 的声明被 mt_wifi_osal 的实现覆盖,
+ *   本处改动是为保持同一符号的四处声明与定义文本一致, 不改变产物.
+ */
+
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/errno.h>
@@ -210,9 +218,11 @@ void *mt_devm_kzalloc(struct device *dev, size_t size, gfp_t gfp)
 EXPORT_SYMBOL(mt_devm_kzalloc);
 
 
-int mt_init_dummy_netdev(struct net_device *dev)
+/* ECR-v11-061: init_dummy_netdev 在 6.6.159 返回 void, 本函数原先 return 它的返回值.
+ * 本文件当前不参与编译(见文件头索引块), 本处改 void 是为文本一致. */
+void mt_init_dummy_netdev(struct net_device *dev)
 {
-	return init_dummy_netdev(dev);
+	init_dummy_netdev(dev);
 }
 EXPORT_SYMBOL(mt_init_dummy_netdev);
 

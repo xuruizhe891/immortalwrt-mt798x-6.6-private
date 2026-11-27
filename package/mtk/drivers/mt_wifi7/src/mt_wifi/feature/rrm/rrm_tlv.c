@@ -980,6 +980,11 @@ VOID RRM_EnqueueNeighborRep(
 	IN PCHAR pSsid,
 	IN UINT8 SsidLen)
 {
+/* ECR-v11-061: 与 rrm.c 的 RRM_PeerMeasureReqAction 同一问题. 内核版取小, 本地版取大;
+ * 保留本地版是为了让本函数的 SSID 匹配保持与适配前一致的行为(取长比较). 两版都不是
+ * 长度全等判据, 改成先比长度属独立的行为修正, 不在本笔范围内.
+ */
+#undef MIN
 #define MIN(_x, _y) ((_x) > (_y) ? (_x) : (_y))
 	UINT loop;
 	HEADER_802_11 ActHdr;

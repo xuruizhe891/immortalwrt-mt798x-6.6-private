@@ -1,6 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause */
 /* Copyright (C) 2024 MediaTek Inc. */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-061: mt_init_dummy_netdev 的返回类型改为 void. 6.6.159 的
+ *   init_dummy_netdev 返回 void, 本函数原先 return 它的返回值, 在 -Werror=return-type
+ *   下中断编译; 本函数的所有调用点都不使用返回值, 故改 void 不影响调用方.
+ */
+
 #include <linux/kernel.h>
 #include <linux/version.h>
 #include <linux/module.h>
@@ -697,9 +704,11 @@ unsigned int mt_os_net_dev_get_iw_stats_size(void)
 EXPORT_SYMBOL(mt_os_net_dev_get_iw_stats_size);
 
 
-int mt_init_dummy_netdev(struct net_device *dev)
+/* ECR-v11-061: 6.6.159 的 init_dummy_netdev 返回 void, 本函数原先 return 它的返回值.
+ * 那是 -Werror=return-type 的直接触发点, 且本函数所有调用点都不使用返回值. */
+void mt_init_dummy_netdev(struct net_device *dev)
 {
-	return init_dummy_netdev(dev);
+	init_dummy_netdev(dev);
 }
 EXPORT_SYMBOL(mt_init_dummy_netdev);
 

@@ -36,23 +36,39 @@
 #endif /* CONFIG_MULDF_HELPER */
 #include "os/mt_linux.h"
 
+/* ECR-v11-061: 内核 6.6.159 的 include/linux/bitfield.h 定义 __bf_shf, 与本文件同名.
+ * 两者语义相同(都取最低置位位的序号), 用 #ifndef 守卫让内核版胜出, 避免重定义.
+ * field_prep / field_get 在内核侧对应的是大写形态 FIELD_PREP / FIELD_GET, 名字不同,
+ * 守卫只在将来内核引入同名小写宏时起作用.
+ * SET_FIELD / GET_FIELD 是本树自有的两参数拼接宏(第二个参数名加 _SHIFT / _MASK 后缀),
+ * 与内核同名宏不同参(内核那对只在 include/linux/qed/qed_if.h, 不在本树 include 链上);
+ * 先 #undef 再定义, 保证本树调用点按本地形态展开, 将来该头被间接引入时也不改变展开.
+ */
+#ifndef __bf_shf
 #define __bf_shf(x) (__builtin_ffsll(x) - 1)
+#endif
 
+#ifndef field_prep
 #define field_prep(_mask, _val)						\
 	({								\
 		((typeof(_mask))(_val) << __bf_shf(_mask)) & (_mask);	\
 	})
+#endif
 
+#ifndef field_get
 #define field_get(_mask, _reg)						\
 	({								\
 		(typeof(_mask))(((_reg) & (_mask)) >> __bf_shf(_mask));	\
 	})
+#endif
 
+#undef SET_FIELD
 #define SET_FIELD(_field, _val)	\
 	({	\
 		(((_val) << (_field##_SHIFT)) & (_field##_MASK));	\
 	})
 
+#undef GET_FIELD
 #define GET_FIELD(_field, _reg)	\
 	({	\
 		(((_reg) & (_field##_MASK)) >> (_field##_SHIFT));	\
