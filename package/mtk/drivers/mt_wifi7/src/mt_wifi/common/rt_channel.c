@@ -1,12 +1,17 @@
 /*
-
-*/
+ * ECR 变更索引:
+ * - ECR-v11-067: MAX_TRANSMIT_POWER 定义移入本文件. 原定义在 bcn.c 的条件编译块内,
+ *   属该文件编译单元局部; 本文件的 BuildCountryIEChList 在不含 cfg80211 的分支引用它,
+ *   预处理不跨编译单元, 原形态是未声明标识符.
+ */
 #include "rt_config.h"
 #include "mgmt/be_internal.h"
 #include "hdev_ctrl.h"
 #ifdef TR181_SUPPORT
 #include "hdev/hdev_basic.h"
 #endif
+
+#define MAX_TRANSMIT_POWER 30
 
 CH_DESC Country_Region0_ChDesc_2GHZ[] = {
 	{1, 11, 2402, 2472, CHANNEL_DEFAULT_PROP},
