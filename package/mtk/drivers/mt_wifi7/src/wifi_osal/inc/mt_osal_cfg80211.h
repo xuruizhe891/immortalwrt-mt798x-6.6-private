@@ -1,7 +1,30 @@
 /* SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause */
 /* Copyright (C) 2024 MediaTek Inc. */
+
+/*
+ * ECR 变更索引:
+ * - ECR-v11-060: MTK_CMD_STA_IOCTL_PMA_SA_FLUSH / _REMOVE / _ADD 三个宏与
+ *   struct mt_priv_pmksa_info 移到 cfg80211 条件编译块之外. mt_wifi/sta/sta_cfg.c 与
+ *   mt_wifi/include/sta/sta_cfg.h 无条件使用该类型与这三个宏, 定义留在条件块内会在
+ *   CFG80211_SUPPORT 未定义时让参数表里的 struct 变成隐式声明(在 -Werror 下报
+ *   declared inside parameter list). 仍在条件的: mt_priv_pmkid 及其后的 cfg80211
+ *   专属声明, 它们只在 os/linux/cfg80211 目录使用.
+ */
+
 #ifndef __MT_OSAL_CFG80211_H_
 #define __MT_OSAL_CFG80211_H_
+
+#include <linux/types.h>
+
+#define MTK_CMD_STA_IOCTL_PMA_SA_FLUSH		0x01
+#define MTK_CMD_STA_IOCTL_PMA_SA_REMOVE		0x02
+#define MTK_CMD_STA_IOCTL_PMA_SA_ADD		0x03
+struct mt_priv_pmksa_info {
+	u32 Cmd;
+	u8 *pBssid;
+	u8 *pPmkid;
+	void *pNetDev;
+};
 
 #ifdef CFG80211_SUPPORT
 #include <linux/version.h>
@@ -529,16 +552,6 @@ struct mt_priv_pmkid {
 	u8 pmkid[MTK_LEN_PMKID];
 	u8 AddRemove;	/*1- Add, 0- Remove*/
 	int akmp;	/* AKM protocol */
-};
-
-#define MTK_CMD_STA_IOCTL_PMA_SA_FLUSH		0x01
-#define MTK_CMD_STA_IOCTL_PMA_SA_REMOVE		0x02
-#define MTK_CMD_STA_IOCTL_PMA_SA_ADD		0x03
-struct mt_priv_pmksa_info {
-	u32 Cmd;
-	u8 *pBssid;
-	u8 *pPmkid;
-	void *pNetDev;
 };
 
 enum nl80211_band mt_cfg80211_get_nl80211_band(unsigned short phy_mode);

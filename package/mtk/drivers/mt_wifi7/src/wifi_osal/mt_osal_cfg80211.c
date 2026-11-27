@@ -1,6 +1,15 @@
 /* SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause */
 /* Copyright (C) 2024 MediaTek Inc. */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-060: mt_zero_mac_addr 的定义移到 cfg80211 条件编译块之外, 并在 include 区
+ *   无条件引入 mt_osal_type.h. 该符号是通用的全零 MAC 常量, 不具备 cfg80211 语义;
+ *   mt_osal_diag.c 无条件引用它, 定义留在条件块内会在 CFG80211_SUPPORT 未定义时
+ *   使该引用取不到定义(modpost 报 undefined). MT_MAC_ADDR_LEN 由 mt_osal_type.h 提供,
+ *   不能依赖 mt_osal_cfg80211.h 的条件 include 传递.
+ */
+
 
 #include <linux/kernel.h>
 #include <linux/version.h>
@@ -29,6 +38,11 @@
 #include <mt_osal_cfg80211.h>
 #include <mt_osal_cfg80211_vndr.h>
 #include <mt_osal_module.h>
+#include <mt_osal_type.h>
+
+/* ECR-v11-060: 定义不随 cfg80211 条件编译块走. mt_osal_diag.c 无条件引用它, 定义若留在
+ * 条件块内, CFG80211_SUPPORT 未定义时引用取不到定义. 该符号是通用全零 MAC 常量. */
+unsigned char mt_zero_mac_addr[MT_MAC_ADDR_LEN]  = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 #ifdef CFG80211_SUPPORT
 
@@ -37,8 +51,6 @@
 #endif
 
 #define MSEC_TO_SEC(_msec)		((_msec) / MSEC_PER_SEC)
-
-unsigned char mt_zero_mac_addr[MT_MAC_ADDR_LEN]  = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 static u16 mtk_vht_high_rate_bw80[3][4] = {
 	{292, 585, 877, 1170},
