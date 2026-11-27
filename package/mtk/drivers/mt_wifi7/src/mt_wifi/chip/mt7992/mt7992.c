@@ -912,52 +912,12 @@ BOOLEAN mt7992_write_efuse_field_valide(RTMP_ADAPTER *pAd, UINT32 ee_offset)
 
 static UINT32 mt7992_get_sku_decision(RTMP_ADAPTER *ad)
 {
-	UINT32 sku_type = MT7992_SKU_INVALID;
-	UINT32 adie_num = MT7992_ADIE_MULTI;
-	UINT32 adie_type = 0;
-	UINT32 chip_id = 0;
-	UINT16 value = 0;
+	/* ECR-v11-066: 固化 SKU 为本板对应型号. strap 动态判定会偶发落进其它
+	 * SKU 分支, 导致射频参数按错误 SKU 选表; 因此不再按 strap 动态判定. */
+	UINT32 sku_type = MT7992_SKU_BE7200_MT7975_MT7979;
 
-	RTMP_IO_READ32(ad->hdev_ctrl, MT7992_CBTOP_GPIO_ADIE_STRAP_ADDR, &adie_num);
-
-	adie_num = (adie_num & MT7992_CBTOP_GPIO_ADIE_NUM_STRAP_MASK) >>
-		MT7992_CBTOP_GPIO_ADIE_NUM_STRAP_SHIF;
-
-	if (adie_num == MT7992_ADIE_SINGLE) {
-		UniCmdRFRegAccessRead(ad, ADIE0_RFIDX, CHIP_ID_OFFSET, &chip_id);
-		rtmp_ee_efuse_read16(ad, 0x470, &value);
-		if ((chip_id == MT7976C_CHIP_ID) || (chip_id == MT7976C_HL_CHIP_ID) ||
-			(chip_id == MT7976C_PS_CHIP_ID) || (value == 0xc)) {
-			sku_type = MT7992_SKU_BE5040_MT7976C;
-			MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE5040-7976C\033[0m\n", sku_type);
-		} else {
-			sku_type = MT7992_SKU_BE5040_MT7976DA;
-			MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE5040-7976DA\033[0m\n", sku_type);
-		}
-	} else {
-		RTMP_IO_READ32(ad->hdev_ctrl, MT7992_CBTOP_GPIO_ADIE_STRAP_ADDR, &adie_type);
-		adie_type = (adie_type & MT7992_CBTOP_GPIO_ADIE_COMBATION_STRAP_MASK) >>
-			MT7992_CBTOP_GPIO_ADIE_COMBATION_STRAP_SHIF;
-		if (adie_type == MT7992_ADIE_78_79) {
-			sku_type = MT7992_SKU_BE6500_MT7978_MT7979;
-			MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE6500-7978-7979\033[0m\n", sku_type);
-		} else if (adie_type == MT7992_ADIE_75_7779) {
-			UniCmdRFRegAccessRead(ad, ADIE1_RFIDX, CHIP_ID_OFFSET, &chip_id);
-			chip_id = (chip_id & ADIE1_CHIP_ID_MASK);
-			if (chip_id == MT7979_CHIP_ID) {
-				sku_type = MT7992_SKU_BE7200_MT7975_MT7979;
-				MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE7200-7975-7979\033[0m\n",
-					sku_type);
-			} else {
-				sku_type = MT7992_SKU_BE7200_MT7975_MT7977;
-				MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE7200-7975-7977\033[0m\n",
-					sku_type);
-			}
-		} else if (adie_type == MT7992_ADIE_76_77) {
-			sku_type = MT7992_SKU_BE7200_MT7976G_MT7977;
-			MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE7200-7976G-7977\033[0m\n", sku_type);
-		}
-	}
+	MTWF_PRINT("\033[1;33mSKU: #%d.MT7992-BE7200-7975-7979 (forced for TL-7DR7230 v2)\033[0m\n",
+		sku_type);
 	return sku_type;
 }
 
@@ -13448,6 +13408,41 @@ static VOID mt7922_update_chip_cap(RTMP_ADAPTER *pAd)
 		chip_cap->phy_caps |= fPHY_CAP_TXIBF_HE_EHT;
 }
 
+/*
+ * ECR-v11-066: iwpriv pwrinfo 读真实功率.
+ * 数据路径: g_fgCommand=TRUE -> data_pwr_cmd_flag=TRUE -> MtCmdTxPwrShowInfo 发功率查询命令
+ * -> 固件响应触发响应处理器(打印功率表并 complete) -> 本地超时保护.
+ * 发送返回与等待返回分成 INT32 与 ULONG 两个变量: 共用同一变量时发送返回的负值
+ * 会被当成无符号的超时值, 表现为误报超时.
+ * 各失败路径都要复位 g_fgCommand 与 data_pwr_cmd_flag: 固件未响应时响应处理器不会执行,
+ * 不复位会让这两个全局标志污染后续查询.
+ */
+static VOID mt7992_show_pwr_info(struct _RTMP_ADAPTER *pAd)
+{
+	struct _RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(pAd->hdev_ctrl);
+	INT32 send_ret;
+	ULONG wait_ret;
+	int band;
+
+	for (band = 0; band < chip_cap->band_cnt; band++) {
+		g_fgCommand = TRUE;
+		pAd->ApCfg.data_pwr_cmd_flag = TRUE;
+		send_ret = MtCmdTxPwrShowInfo(pAd, TXPOWER_ALL_RATE_POWER_INFO, (UINT8)band);
+		if (send_ret != 0) {
+			pAd->ApCfg.data_pwr_cmd_flag = FALSE;
+			g_fgCommand = FALSE;
+			MTWF_PRINT("show_pwr_info: band %d send failed (ret=%d)\n", band, send_ret);
+			continue;
+		}
+		wait_ret = RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&pAd->ApCfg.get_tx_pwr_aync_done,
+						      ((50 * 100 * OS_HZ) / 1000)); /* 5 秒 */
+		pAd->ApCfg.data_pwr_cmd_flag = FALSE;
+		g_fgCommand = FALSE;
+		if (!wait_ret)
+			MTWF_PRINT("show_pwr_info: band %d query timeout (firmware no response)\n", band);
+	}
+}
+
 static struct _RTMP_CHIP_OP mt7992_chip_op = { 0 };
 
 static VOID mt7992_chipOp_init(
@@ -13479,7 +13474,7 @@ static VOID mt7992_chipOp_init(
 	chip_op->AsicWOWDisable = MT76xxAndesWOWDisable;
 	/* chip_op->.AsicWOWInit = MT76xxAndesWOWInit, */
 #endif /* MT_WOW_SUPPORT */
-	chip_op->show_pwr_info = NULL;
+	chip_op->show_pwr_info = mt7992_show_pwr_info;
 	chip_op->bufferModeCmdFill = bufferModeCmdFill;
 	chip_op->MtCmdTx = MtCmdSendMsg;
 	chip_op->HeraStbcPriorityCtrl   = CmdHeraStbcPriorityCtrl;
