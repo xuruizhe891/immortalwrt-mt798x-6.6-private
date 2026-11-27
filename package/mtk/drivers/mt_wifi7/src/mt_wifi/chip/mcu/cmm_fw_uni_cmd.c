@@ -9230,6 +9230,10 @@ INT32 UniCmdWsysConfig(struct _RTMP_ADAPTER *pAd, struct UNI_CMD_WSYS_CFG_PARAM_
 					Ret = chip_cmd_tx(pAd, msg);
 				} else {
 					Ret = call_fw_cmd_notifieriers(WO_CMD_FW_LOG_CTRL, pAd, msg->net_pkt);
+					/* ECR-v11-064: AndesFreeCmdMsg 只释放 retry_pkt 与 msg 自身,
+					 * 不释放 msg->net_pkt. notify chain 只把载荷复制进 warp_msg,
+					 * 不接管 net_pkt, 因此这里按 hwifi_mcu_tx 的既有形态先释放 net_pkt. */
+					RTMPFreeNdisPacket(pAd, msg->net_pkt);
 					AndesFreeCmdMsg(msg);
 				}
 			} else {

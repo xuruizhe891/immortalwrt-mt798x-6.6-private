@@ -3445,6 +3445,11 @@ INT32 MtCmdFwLog2Host(RTMP_ADAPTER *pAd, UINT8 McuDest, UINT8 FWLog2HostCtrl)
 		Ret = chip_cmd_tx(pAd, msg);
 	else {
 		Ret = call_fw_cmd_notifieriers(WO_CMD_FW_LOG_CTRL, pAd, msg->net_pkt);
+		/* ECR-v11-064: AndesFreeCmdMsg 只释放 retry_pkt 与 msg 自身, 不释放
+		 * msg->net_pkt. 走 notify chain 的路径把载荷交给 warp_msg_send_cmd 复制后
+		 * 不再持有 net_pkt, 因此这里按 hwifi_mcu_tx 的既有形态先释放 net_pkt
+		 * 再释放 msg; 原形态每次调用都会泄漏报文. */
+		RTMPFreeNdisPacket(pAd, msg->net_pkt);
 		AndesFreeCmdMsg(msg);
 	}
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
@@ -12896,6 +12901,10 @@ INT32 mt_cmd_wo_query(RTMP_ADAPTER *pAd, UINT32 option, UINT32 param0, UINT32 pa
 	MtAndesAppendCmdMsg(msg, (char *)&cmd_wo_query, sizeof(cmd_wo_query));
 
 	ret = call_fw_cmd_notifieriers(option, pAd, msg->net_pkt);
+	/* ECR-v11-064: AndesFreeCmdMsg 只释放 retry_pkt 与 msg 自身, 不释放 msg->net_pkt.
+	 * notify chain 只把载荷复制进 warp_msg, 不接管 net_pkt, 因此这里按 hwifi_mcu_tx
+	 * 的既有形态先释放 net_pkt. */
+	RTMPFreeNdisPacket(pAd, msg->net_pkt);
 	AndesFreeCmdMsg(msg);
 	MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
 		"option = %d (ret = %d)\n", option, ret);

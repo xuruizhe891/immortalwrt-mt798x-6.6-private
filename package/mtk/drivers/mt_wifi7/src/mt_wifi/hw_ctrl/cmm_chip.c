@@ -56,7 +56,18 @@ INT32 chip_cmd_tx(struct _RTMP_ADAPTER *ad, struct cmd_msg *msg)
 
 	if (ops->MtCmdTx)
 		return ops->MtCmdTx(ad, msg);
-	return 0;
+
+	/* ECR-v11-064: MtCmdTx 未注册时原形态返回 0 且不释放 msg. 返回 0 表示成功,
+	 * 而命令实际未发出(调用方看到成功), 同时 net_pkt 与 msg 都无人释放.
+	 * 按"本函数消费 msg"处理而不是让调用方释放: 调用点依赖 chip_cmd_tx 消费 msg,
+	 * error 标签里调 MtAndesFreeCmdMsg 的点释放的都是刚分配、尚未交给
+	 * 本函数的 msg, 不构成本分支的下游. 因此在这里按 AndesForceFreeCmdMsg 释放并
+	 * 返回失败: 该函数同时释放 net_pkt 与 msg, 与 AndesSendCmdMsg 的钩子缺失分支
+	 * 同形态. 触发面是芯片 ops 表尚未登记完成的早期初始化窗口. */
+	MTWF_DBG(ad, DBG_CAT_HW, CATHW_CMD_CTRL, DBG_LVL_ERROR,
+		"no MtCmdTx hook, drop cmd type 0x%x\n", msg->attr.type);
+	AndesForceFreeCmdMsg(msg);
+	return NDIS_STATUS_FAILURE;
 }
 
 BOOLEAN chip_eeprom_read16(struct _RTMP_ADAPTER *ad, UINT32 offset, USHORT *value)

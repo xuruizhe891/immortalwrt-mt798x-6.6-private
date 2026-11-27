@@ -11,6 +11,13 @@
  * or in part, shall be strictly prohibited.
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-064: 命令与报文路径的资源所有权, iBF 释放函数按同组指针配对判空
+ * - ECR-v11-065: 频段校准表频率值修正, iBF 相位缓冲分配尺寸与组号上界, CCK 速率统计分支的判据落档
+ * - ECR-v11-066: SKU 识别策略固化为本板型号, show_pwr_info 固件查询实现
+ */
+
 #ifdef MT7992
 
 #include "rt_config.h"
@@ -6418,16 +6425,31 @@ VOID mt7992_ibf_phase_free_mem(IN PRTMP_ADAPTER pAd)
 	ad1 = pAd;
 #endif
 
+	/* ECR-v11-064: 释放块与判空条件按同一组指针配对, 并在释放后置 NULL.
+	 * 原形态: Group 0 块用 piBfPhaseG0 判空却释放 G0 与 Gx; Group 1~8 块用 piBfPhaseGx 判空
+	 * 却释放 G0 与 Gx. 判据与释放对象错位: 另一个指针非空而判据指针为空时泄漏,
+	 * 判据指针非空而另一个为空时对空指针调用 os_free_mem. CONFIG_WLAN_SERVICE 未定义时
+	 * ad 与 ad1 指向同一适配器, Group 0 块释放后 Group 1~8 块再次释放已释放的指针,
+	 * 是确定性的二次释放. 释放后置 NULL 还消除了重复进入本函数时的二次释放
+	 * (ATE 相位命令的失败路径会调本函数). */
     /* Group 0 */
 	if (ad->piBfPhaseG0 != NULL) {
 		os_free_mem(ad->piBfPhaseG0);
+		ad->piBfPhaseG0 = NULL;
+	}
+	if (ad->piBfPhaseGx != NULL) {
 		os_free_mem(ad->piBfPhaseGx);
+		ad->piBfPhaseGx = NULL;
 	}
 
 	/* Group 1 ~ 8 */
-	if (ad1->piBfPhaseGx != NULL) {
+	if (ad1->piBfPhaseG0 != NULL) {
 		os_free_mem(ad1->piBfPhaseG0);
+		ad1->piBfPhaseG0 = NULL;
+	}
+	if (ad1->piBfPhaseGx != NULL) {
 		os_free_mem(ad1->piBfPhaseGx);
+		ad1->piBfPhaseGx = NULL;
 	}
 }
 
