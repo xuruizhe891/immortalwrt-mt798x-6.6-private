@@ -1,6 +1,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-073: 无线高级配置项在界面侧补齐
+ * - ECR-v11-076: 删除无承载点的 RADIUS 入口
  */
 'use strict';
 'require view';
@@ -1692,53 +1693,6 @@ return view.extend({
 
 					encr.value(crypto_modes[i][0], '%s (%s)'.format(crypto_modes[i][1], security_level));
 				}
-
-
-				o = ss.taboption('encryption', form.Value, 'auth_server', _('Radius-Authentication-Server'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'host(0)';
-
-				o = ss.taboption('encryption', form.Value, 'auth_port', _('Radius-Authentication-Port'), _('Default %d').format(1812));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'port';
-
-				o = ss.taboption('encryption', form.Value, 'auth_secret', _('Radius-Authentication-Secret'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.password = true;
-
-				o = ss.taboption('encryption', form.Value, 'acct_server', _('Radius-Accounting-Server'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'host(0)';
-
-				o = ss.taboption('encryption', form.Value, 'acct_port', _('Radius-Accounting-Port'), _('Default %d').format(1813));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'port';
-
-				o = ss.taboption('encryption', form.Value, 'acct_secret', _('Radius-Accounting-Secret'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.password = true;
-
-				o = ss.taboption('encryption', form.Value, 'dae_client', _('DAE-Client'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'host(0)';
-
-				o = ss.taboption('encryption', form.Value, 'dae_port', _('DAE-Port'), _('Default %d').format(3799));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.datatype = 'port';
-
-				o = ss.taboption('encryption', form.Value, 'dae_secret', _('DAE-Secret'));
-				add_dependency_permutations(o, { mode: ['ap', 'ap-wds'], encryption: ['wpa', 'wpa2', 'wpa3', 'wpa3-mixed'] });
-				o.rmempty = true;
-				o.password = true;
-
 
 				o = ss.taboption('encryption', form.Value, '_wpa_key', _('Key'));
 				o.depends('encryption', 'psk');
