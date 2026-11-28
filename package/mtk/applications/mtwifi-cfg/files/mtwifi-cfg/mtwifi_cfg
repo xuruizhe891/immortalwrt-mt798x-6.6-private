@@ -18,6 +18,7 @@
 --[[
  * ECR 变更索引:
  * - ECR-v11-070: 业务失败分支改以非零退出码结束, 供 netifd 判定
+ * - ECR-v11-071: 固定延时改为按状态轮询
 ]]
 
 local cjson = require "cjson"
@@ -233,7 +234,7 @@ function mtwifi_up(devname, cfg, restore_vifs, is_dbdc)
         if not is_dbdc_inited(dbdc_main_ifname) then
             nixio.syslog("info", "mtwifi-cfg: dbdc card init...")
             ifup(dbdc_main_ifname)
-            utils.sleep(1)
+            utils.wait_for_iface_state(dbdc_main_ifname, true, 3, 0.2)
             ifdown(dbdc_main_ifname)
         end
 
@@ -298,7 +299,11 @@ function mtwifi_reinstall()
     --os.execute("rmmod mt7915_mt_wifi")
     os.execute("rmmod mt_wifi")
 
-    utils.sleep(2)
+    if not utils.wait_for_module_unloaded("mt_wifi", 10, 0.2) then
+        nixio.syslog("warning", "mtwifi-cfg: mt_wifi module still loaded after rmmod")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mt_wifi module unloaded OK")
+    end
 
     nixio.syslog("info", "mtwifi-cfg: reload mtwifi module...")
 
@@ -309,7 +314,22 @@ function mtwifi_reinstall()
     --os.execute("modprobe mtfwd")
     --os.execute("modprobe mt_whnat")
 
-    utils.sleep(1)
+    if not utils.wait_for_module_loaded("mt_wifi", 10, 0.2) then
+        nixio.syslog("warning", "mtwifi-cfg: mt_wifi module not loaded after modprobe")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mt_wifi module loaded OK")
+    end
+
+    if not utils.wait_for_module_loaded("mtk_warp", 10, 0.2) then
+        nixio.syslog("warning", "mtwifi-cfg: mtk_warp module not loaded after modprobe")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mtk_warp module loaded OK")
+    end
+    if not utils.wait_for_module_loaded("mtk_warp_proxy", 10, 0.2) then
+        nixio.syslog("warning", "mtwifi-cfg: mtk_warp_proxy module not loaded after modprobe")
+    else
+        nixio.syslog("info", "mtwifi-cfg: mtk_warp_proxy module loaded OK")
+    end
 end
 
 function __exec_iwpriv_cmd(ifname, key, val)
