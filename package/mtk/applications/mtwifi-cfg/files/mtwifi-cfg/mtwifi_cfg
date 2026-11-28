@@ -22,6 +22,7 @@
  * - ECR-v11-072: 同芯片双频设备的重启范围按数据变更类型收窄
  * - ECR-v11-073: 无线高级配置项写入 dat
  * - ECR-v11-074: 配置写入改为可判定成败并中止
+ * - ECR-v11-075: BssidNum 按实际 AP 数写入
 ]]
 
 local cjson = require "cjson"
@@ -458,8 +459,11 @@ function mtwifi_cfg_setup(argv)
         nixio.syslog("err", "mtwifi-cfg: only support one apcli vif!")
     end
 
-        dats.BssidNum = 4
-    
+    if bssid_num > 0 then
+        dats.BssidNum = bssid_num
+    else
+        dats.BssidNum = 1
+    end
 
     -- setup wireless mode
     if type(cfg.config.htmode) ~= type("") then
