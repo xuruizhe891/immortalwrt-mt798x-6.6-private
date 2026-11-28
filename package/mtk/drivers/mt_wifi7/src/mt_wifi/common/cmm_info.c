@@ -10,6 +10,10 @@
  * disclosure of MediaTek Software, and information contained herein, in whole
  * or in part, shall be strictly prohibited.
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-069: 计数打印行补 ba_err_tid_invalid 字段
+ */
 /****************************************************************************
  ****************************************************************************
 
@@ -14804,6 +14808,7 @@ static VOID show_counter_info(RTMP_ADAPTER *pAd, UINT32 en_rx_profiling)
 	MTWF_PRINT ("\trx_to_os_drop = %d\n", tr_cnt->rx_to_os_drop);
 	MTWF_PRINT ("\trx_pn_mismatch = %d\n", tr_cnt->rx_pn_mismatch);
 	MTWF_PRINT ("\tba_err_wcid_invalid = %d\n", tr_cnt->ba_err_wcid_invalid);
+	MTWF_PRINT ("\tba_err_tid_invalid = %d\n", tr_cnt->ba_err_tid_invalid);
 	MTWF_PRINT ("\tba_drop_unknown = %d\n", tr_cnt->ba_drop_unknown);
 	MTWF_PRINT ("\tba_err_old = %d\n", tr_cnt->ba_err_old);
 	MTWF_PRINT ("\tba_err_dup1 = %d\n", tr_cnt->ba_err_dup1);

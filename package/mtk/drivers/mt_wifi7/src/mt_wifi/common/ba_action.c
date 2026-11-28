@@ -11,6 +11,11 @@
  * or in part, shall be strictly prohibited.
 */
 /*
+ * ECR 变更索引:
+ * - ECR-v11-069: BA 重排路径的判界补齐. 会话表回收与添加入口补 Tid 范围校验,
+ *   数据帧重排入口补 TID 判据(超出 BA 会话范围的 TID 不进入重排序, 直接上交)
+ */
+/*
  ***************************************************************************
  ***************************************************************************
 
@@ -203,6 +208,10 @@ VOID reclaim_ba_rec_session_by_seid(RTMP_ADAPTER *pAd, UINT_16 Seid, UINT_8 Tid)
 	MAC_TABLE_ENTRY *pEntry;
 	struct BA_INFO *ba_info;
 	int index = 1;
+
+	/* ECR-v11-069: Tid 由固件事件字段直达, 下面用作 RecWcidArray 的下标. */
+	if (Tid >= NUM_OF_TID)
+		return;
 
 	if (Seid == 0)
 		return;
@@ -2249,6 +2258,15 @@ BOOLEAN ba_resrc_rec_add(
 	uint16_t mld_sta_idx = 0;
 #endif
 
+	/* ECR-v11-069: tid 是固件事件字段 prUniEventRxAddBa->ucTid 的直达实参, 上界在此拦住:
+	 * 它随后被用于 RecWcidArray 的索引并存入表项的 TID, 回收路径再用该 TID 做同一数组
+	 * 下标与位移. */
+	if (tid >= NUM_OF_TID) {
+		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
+			"invalid tid %u (>= %u)\n", tid, NUM_OF_TID);
+		return FALSE;
+	}
+
 	pEntry = entry_get(pAd, wcid);
 	if (!IS_VALID_ENTRY(pEntry)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
@@ -3487,6 +3505,16 @@ VOID ba_reorder(RTMP_ADAPTER *pAd, struct _RX_BLK *rx_blk, UCHAR wdev_idx)
 
 	if (VALID_UCAST_ENTRY_WCID(pAd, rx_blk->wcid)) {
 		UINT16 idx;
+
+		/* ECR-v11-069: TID 来自 802.11 帧头, 取值 0 至 15, 而 RecWcidArray 的项数是
+		 * NUM_OF_TID. 超出该范围的 TID 不属于任何 BA 会话, 按无 BA 上下文直接上交,
+		 * 语义与 idx == 0(会话已拆除)的分支相同, 不丢弃合法流量; 判据放在各
+		 * 读取路径(Rx 与 MLO)之前, 一次覆盖. */
+		if (rx_blk->TID >= NUM_OF_TID) {
+			tr_cnt->ba_err_tid_invalid++;
+			indicate_rx_pkt(pAd, rx_blk, wdev_idx);
+			return;
+		}
 
 		pEntry = entry_get(pAd, rx_blk->wcid);
 		idx = pEntry->ba_info.RecWcidArray[rx_blk->TID];

@@ -10,6 +10,10 @@
  * disclosure of MediaTek Software, and information contained herein, in whole
  * or in part, shall be strictly prohibited.
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-069: tr_counter 补 ba_err_tid_invalid 计数字段
+ */
 /***************************************************************************
  ***************************************************************************
 
@@ -442,6 +446,7 @@ struct tr_counter {
 	UINT32 rx_to_os_drop;
 	UINT32 rx_pn_mismatch;
 	UINT32 ba_err_wcid_invalid;
+	UINT32 ba_err_tid_invalid;
 	UINT32 ba_drop_unknown;
 	UINT32 ba_err_old;
 	UINT32 ba_err_dup1;
