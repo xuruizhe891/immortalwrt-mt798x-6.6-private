@@ -2,6 +2,9 @@
 #
 # Copyright (c) 2023, hanwckf <hanwckf@vip.qq.com>
 #
+# ECR 变更索引:
+# - ECR-v11-070: 配置写入失败时向 netifd 上报 setup 失败
+
 
 . /lib/netifd/netifd-wireless.sh
 
@@ -111,7 +114,12 @@ drv_mtwifi_setup() {
 	APCLI_IDX=0
 	for_each_interface sta mtwifi_vif_sta_set_data
 
-	json_dump | /sbin/mtwifi_cfg setup
+	# ECR-v11-070: json_dump 与 mtwifi_cfg 同处一条管道，退出码取最后一条命令。
+	if ! json_dump | /sbin/mtwifi_cfg setup; then
+		wireless_setup_failed "MTWIFI_CFG_SETUP_FAILED"
+		lock -u "$LOCK_FILE"
+		return 1
+	fi
 
 	for_each_interface ap mtwifi_vif_ap_config
 	for_each_interface sta mtwifi_vif_sta_config

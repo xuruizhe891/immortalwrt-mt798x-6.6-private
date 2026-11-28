@@ -15,6 +15,11 @@
  * GNU General Public License for more details.
 ]]
 
+--[[
+ * ECR 变更索引:
+ * - ECR-v11-070: 业务失败分支改以非零退出码结束, 供 netifd 判定
+]]
+
 local cjson = require "cjson"
 local inspect = require "inspect"
 local nixio = require "nixio"
@@ -218,7 +223,12 @@ function mtwifi_up(devname, cfg, restore_vifs, is_dbdc)
 
     if is_dbdc then
         local dbdc_main_dev = dev.INDEX .. "_1_1"
-        local dbdc_main_ifname = l1dat.devname_ridx[dbdc_main_dev].main_ifname
+        local dbdc_main = l1dat.devname_ridx[dbdc_main_dev]
+        if not dbdc_main then
+            nixio.syslog("err", "mtwifi-cfg: dbdc main dev " .. dbdc_main_dev .. " not found")
+            os.exit(1) -- ECR-v11-070
+        end
+        local dbdc_main_ifname = dbdc_main.main_ifname
 
         if not is_dbdc_inited(dbdc_main_ifname) then
             nixio.syslog("info", "mtwifi-cfg: dbdc card init...")
@@ -372,14 +382,17 @@ function mtwifi_cfg_setup(argv)
     local devname = cfg.device
     local dev = l1dat.devname_ridx[devname]
 
-    if not dev then return end
+    if not dev then
+        nixio.syslog("err", "mtwifi-cfg: device " .. tostring(devname) .. " not found!")
+        os.exit(1) -- ECR-v11-070
+    end
 
     local profile = dev.profile_path
 
     local dats = load_profile(profile)
     if not dats then
         nixio.syslog("err", "mtwifi-cfg: profile ".. profile .. "open failed")
-        return
+        os.exit(1) -- ECR-v11-070
     end
     local dats_orig = load_profile(profile)
 
@@ -387,11 +400,11 @@ function mtwifi_cfg_setup(argv)
 
     if vif_num == 0 then
         nixio.syslog("err", "mtwifi-cfg: not valid vif found!")
-        return
+        os.exit(1) -- ECR-v11-070
     end
     if bssid_num > defs.max_mbssid then
         nixio.syslog("err", "mtwifi-cfg: too many vifs!")
-        return
+        os.exit(1) -- ECR-v11-070
     end
     if apcli_num > 1 then
         nixio.syslog("err", "mtwifi-cfg: only support one apcli vif!")
@@ -403,7 +416,7 @@ function mtwifi_cfg_setup(argv)
     -- setup wireless mode
     if type(cfg.config.htmode) ~= type("") then
         nixio.syslog("err", "mtwifi-cfg: invalid htmode!")
-        return
+        os.exit(1) -- ECR-v11-070
     end
 
     local WirelessMode
@@ -433,14 +446,14 @@ function mtwifi_cfg_setup(argv)
 
     if not WirelessMode then
         nixio.syslog("err", "mtwifi-cfg: invalid wireless mode!")
-        return
+        os.exit(1) -- ECR-v11-070
     end
 
     -- setup bandwidth
     local bw = string.match(cfg.config.htmode, "%d+")
     if not bw then
         nixio.syslog("err", "mtwifi-cfg: invalid bandwidth!")
-        return
+        os.exit(1) -- ECR-v11-070
     end
 
     -- default bw is 20MHz
@@ -503,11 +516,17 @@ function mtwifi_cfg_setup(argv)
 
     -- setup other dev cfgs
     if type(cfg.config.country) == type("") and #cfg.config.country == 2 then
+        -- ECR-v11-070: 未登记的国家码查表会得到 nil，直接索引会让整次 setup 崩溃。
+        local country_region = defs.countryRegions[cfg.config.country]
+        if not country_region then
+            nixio.syslog("err", "mtwifi-cfg: unknown country code " .. tostring(cfg.config.country))
+            os.exit(1) -- ECR-v11-070
+        end
         dats.CountryCode = cfg.config.country
         if cfg.config.band == "2g" then
-            dats.CountryRegion = defs.countryRegions[cfg.config.country][1]
+            dats.CountryRegion = country_region[1]
         elseif cfg.config.band == "5g" or cfg.config.band == "6g" then
-            dats.CountryRegionABand = defs.countryRegions[cfg.config.country][2]
+            dats.CountryRegionABand = country_region[2]
         end
     end
 
@@ -691,7 +710,7 @@ function mtwifi_cfg_setup(argv)
         if cfg_diff[v] ~= nil then
             if utils.exists("/sys/module/mt_wifi") == false then
                 nixio.syslog("err", "mtwifi-cfg: mtwifi module is build-in, please reboot the device!")
-                return
+                os.exit(1) -- ECR-v11-070
             end
             reinstall_wifidrv = true
         end
@@ -765,20 +784,35 @@ function mtwifi_cfg_down(devname)
     end
 end
 
+function show_usage()
+    print("Usage: mtwifi_cfg setup <json> | down <devname> | help")
+    print("  setup <json>  Apply wireless configuration from JSON on stdin")
+    print("  down <devname> Bring down wireless device (e.g. MT7992_1_1)")
+    print("  help           Show this usage")
+end
+
 local action = {
+    ["help"] = show_usage,
+
     ["down"] = function(devname)
         mtwifi_cfg_down(devname)
     end,
 
     ["setup"] = function()
         local argv = io.read()
-        if #argv > 0 then
+        if argv and #argv > 0 then
             mtwifi_cfg_setup(argv)
+        else
+            nixio.syslog("err", "mtwifi-cfg: empty input for setup!")
+            os.exit(1) -- ECR-v11-070
         end
     end
 }
 
-if #arg == 1 then
+if #arg == 0 or not action[arg[1]] then
+    show_usage()
+    os.exit(1) -- ECR-v11-070
+elseif #arg == 1 then
     action[arg[1]]()
 elseif #arg == 2 then
     action[arg[1]](arg[2])
