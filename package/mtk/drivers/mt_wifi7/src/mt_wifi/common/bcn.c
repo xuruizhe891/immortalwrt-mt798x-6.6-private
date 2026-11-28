@@ -10,6 +10,10 @@
  * disclosure of MediaTek Software, and information contained herein, in whole
  * or in part, shall be strictly prohibited.
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-067: MAX_TRANSMIT_POWER 定义移出本文件(移入 rt_channel.c 与唯一引用点同文件)
+ */
 /****************************************************************************
 ****************************************************************************
 

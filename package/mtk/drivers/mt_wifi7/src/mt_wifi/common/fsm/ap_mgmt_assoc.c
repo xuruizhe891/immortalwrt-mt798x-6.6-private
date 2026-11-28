@@ -10,6 +10,10 @@
  * disclosure of MediaTek Software, and information contained herein, in whole
  * or in part, shall be strictly prohibited.
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-068: PMKID 缓存取用前补 auth_algo 判据, 只对 Open 认证成功的关联使用缓存
+ */
 /****************************************************************************
  ****************************************************************************
 

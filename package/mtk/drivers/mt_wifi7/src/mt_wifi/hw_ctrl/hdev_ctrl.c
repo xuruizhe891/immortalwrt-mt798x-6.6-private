@@ -11,6 +11,10 @@
  * or in part, shall be strictly prohibited.
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-064: AndesSendCmdMsg 的钩子缺失分支补命令消息释放
+ */
 #include "rt_config.h"
 #include "hdev/hdev.h"
 /*
