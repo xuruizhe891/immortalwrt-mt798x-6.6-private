@@ -19,6 +19,7 @@
  * ECR 变更索引:
  * - ECR-v11-070: 业务失败分支改以非零退出码结束, 供 netifd 判定
  * - ECR-v11-071: 固定延时改为按状态轮询
+ * - ECR-v11-072: 同芯片双频设备的重启范围按数据变更类型收窄
 ]]
 
 local cjson = require "cjson"
@@ -78,6 +79,20 @@ function diff_cfg(cfg1, cfg2)
     end
 
     return diff
+end
+
+-- 同芯片双频设备共享同一颗射频，两者 INDEX 与 mainidx 相同。ECR-v11-072。
+function is_dbdc_dev(dev)
+    if not dev then
+        return false
+    end
+    local cnt = 0
+    for _, d in pairs(l1dat.devname_ridx) do
+        if d.INDEX == dev.INDEX and d.mainidx == dev.mainidx then
+            cnt = cnt + 1
+        end
+    end
+    return cnt > 1
 end
 
 function vif_status(ifname)
@@ -736,7 +751,7 @@ function mtwifi_cfg_setup(argv)
         end
     end
 
-    if string.find(profile, "dbdc") then
+    if is_dbdc_dev(dev) then
         if reinstall_wifidrv then
             for k, _ in pairs(l1dat.devname_ridx) do
                 mtwifi_down(k)
@@ -748,14 +763,28 @@ function mtwifi_cfg_setup(argv)
                 if k == devname then
                     mtwifi_up(k, cfg, nil, true)
                 else
-                    os.execute("/sbin/wifi up " .. k) -- TODO: may cause deadlock
+                    nixio.syslog("info", "mtwifi-cfg: defer wifi up for " .. k)
+                    os.execute("rm -f /tmp/mtwifi-defer-" .. k .. ".log /tmp/mtwifi-defer-" .. k .. ".failed")
+                    os.execute("( timeout 30 lock -w /tmp/mtwifi.lock && /sbin/wifi up " .. k .. " && rm -f /tmp/mtwifi-defer-" .. k .. ".failed ) >/tmp/mtwifi-defer-" .. k .. ".log 2>&1 || touch /tmp/mtwifi-defer-" .. k .. ".failed &")
                 end
             end
         else
             local restore_vifs = {}
             local restart_other_dbdc_dev = false
+            -- cfg_diff is non-empty but no driver reinstall needed.
+            -- Only cascade to sibling devices when chip-level shared keys
+            -- (BeaconPeriod, WHNAT) change. Band-specific changes (SSID, key,
+            -- channel, etc.) do not require restarting the sibling band.
+            -- set_chip_cfg() already syncs chip_cfgs to sibling dats on disk,
+            -- so the sibling picks up new values on its own next restart.
+            -- WHNAT is also in reinstall_cfgs (triggers driver reload instead).
             if next(cfg_diff) ~= nil then
-                restart_other_dbdc_dev = true
+                for _, chip_cfg in pairs(defs.chip_cfgs) do
+                    if cfg_diff[chip_cfg[1]] ~= nil then
+                        restart_other_dbdc_dev = true
+                        break
+                    end
+                end
             end
 
             if restart_other_dbdc_dev then
@@ -777,8 +806,24 @@ function mtwifi_cfg_setup(argv)
                     end
                 end
             else
-                mtwifi_down(devname)
-                mtwifi_up(devname, cfg, nil, true)
+                -- cfg_diff is empty and no driver reinstall needed.
+                -- If the device is already up, skip the down/up cycle to avoid
+                -- kicking all clients (2.4G jitter). Otherwise, restore from
+                -- a failed or stopped state.
+                local dev_already_up = false
+                for _,vif in ipairs(string.split(utils.read_pipe("ls /sys/class/net"), "\n")) do
+                    if vif_status(vif) == "up" and vif_in_dev(vif, dev) then
+                        dev_already_up = true
+                        break
+                    end
+                end
+                if dev_already_up then
+                    nixio.syslog("info", "mtwifi-cfg: device already up, skip restart for "..devname)
+                else
+                    nixio.syslog("info", "mtwifi-cfg: device not up, restarting "..devname)
+                    mtwifi_down(devname)
+                    mtwifi_up(devname, cfg, nil, true)
+                end
             end
         end
     else
