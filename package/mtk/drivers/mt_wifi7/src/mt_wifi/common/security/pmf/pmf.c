@@ -1350,10 +1350,12 @@ INT PMF_EncapBIPAction(
 	   Bits 12 - 15 are reserved and set to 0 on transmission and ignored on reception.
 	   The IGTK Key ID is either 4 or 5. The remaining Key IDs are reserved. */
 	pMMIE->KeyID[0] = pPmfCfg->IGTK_KeyIdx;
-	NdisMoveMemory(pMMIE->IPN, &pPmfCfg->IPN[idx][0], LEN_WPA_TSC);
 	/* The transmitter shall insert a monotonically increasing non-neg-
 	   ative integer into the MMIE IPN field. */
+	/* ECR-v11-068: 先递增后复制. 反过来写时, 本帧携带的是上一帧递增后的值,
+	 * 首帧取到初始值, 且每次复制的都是已被用过的序数. */
 	INC_TX_TSC(pPmfCfg->IPN[idx], LEN_WPA_TSC);
+	NdisMoveMemory(pMMIE->IPN, &pPmfCfg->IPN[idx][0], LEN_WPA_TSC);
 	/* Compute AAD  */
 #ifdef CFG_BIG_ENDIAN
 

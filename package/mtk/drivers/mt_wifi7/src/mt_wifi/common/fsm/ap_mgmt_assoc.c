@@ -4196,7 +4196,10 @@ assoc_post:
 				}
 #endif
 
-				if (is_rsne_pmkid_cache_match(ie_list->RSN_IE,
+				/* ECR-v11-068: 与 IS_AKM_PSK_Entry 分支的 PMKID 判据同形态, 只对 Open
+				 * 认证成功的关联使用 PMKID 缓存; 其它认证算法不在此路径取缓存. */
+				if (pEntry->SecConfig.auth_algo == AUTH_MODE_OPEN &&
+					is_rsne_pmkid_cache_match(ie_list->RSN_IE,
 							      ie_list->RSNIE_Len,
 							      PD_GET_PMKID_PTR(pAd->physical_dev),
 							      own_mac,
