@@ -20,6 +20,7 @@
  * - ECR-v11-070: 业务失败分支改以非零退出码结束, 供 netifd 判定
  * - ECR-v11-071: 固定延时改为按状态轮询
  * - ECR-v11-072: 同芯片双频设备的重启范围按数据变更类型收窄
+ * - ECR-v11-073: 无线高级配置项写入 dat
 ]]
 
 local cjson = require "cjson"
@@ -533,8 +534,18 @@ function mtwifi_cfg_setup(argv)
             dats.ApCliBssid = v.config.bssid or ""
             dats.MACRepeaterEn = (v.config.bssid and v.config.bssid ~= "") and 1 or 0
             dats.ApcliMacAddress = v.config.macaddr or (dats.MacAddress_Default or "")
-            dats.ApCliAuthMode = defs.enc2dat[v.config.encryption][1]
-            dats.ApCliEncrypType = defs.enc2dat[v.config.encryption][2]
+            -- 空值保护：用户在 LuCI 选了 enc2dat 表未覆盖的 encryption+cipher 组合
+            -- (例如 sae+tkip，WPA3 规范不允许 TKIP) 时，回退到 OPEN 并写日志告警，
+            -- 避免 Lua 在 defs.enc2dat[...][1] 处 nil index 崩溃，导致整张 dat 写不下去。
+            -- 与 AP 路径 (700+ 行) 同等保护。
+            local apcli_enc_map = defs.enc2dat[v.config.encryption]
+            if not apcli_enc_map then
+                utils.log2file("mtwifi-cfg: apcli unknown encryption '" ..
+                    tostring(v.config.encryption) .. "', fallback to OPEN")
+                apcli_enc_map = defs.enc2dat["none"]
+            end
+            dats.ApCliAuthMode = apcli_enc_map[1]
+            dats.ApCliEncrypType = apcli_enc_map[2]
             dats.ApCliWPAPSK = v.config.key or ""
 
             if dats.ApCliAuthMode == "OWE" or dats.ApCliAuthMode == "WPA3PSK" then
@@ -595,10 +606,31 @@ function mtwifi_cfg_setup(argv)
         dats.ITxBfEn = 0
     end
 
-    if (is_ax_mode(cfg) or is_be_mode(cfg)) and cfg.config.twt then
-        dats.TWTSupport = cfg.config.twt
+    if (is_ax_mode(cfg) or is_be_mode(cfg)) then
+        -- 界面 TWT 控件的第一项文案是 Disable（空值），LuCI 的 rmempty 使未选值的
+        -- 键不进 uci，Lua 侧即为 nil。模板 TWTSupport=3 表示 ITWT 与 BTWT 同时支持，
+        -- 该值不在界面选项内。若此处不显式写 0，用户看到 Disable 而实际 TWT 全开。
+        if cfg.config.twt and cfg.config.twt ~= "" then
+            dats.TWTSupport = cfg.config.twt
+        else
+            dats.TWTSupport = 0
+        end
+        if cfg.config.sr_enable ~= nil then
+            dats.SREnable = cfg2dat(cfg.config.sr_enable)
+        end
     else
         dats.TWTSupport = 0
+        dats.SREnable = 0
+    end
+
+    -- 基础服务集颜色 (BSS Color)，仅在 UCI 显式给出 1..63 时覆盖 dat。
+    -- UCI he_bss_color 取值 1..63：写入 dat 的 BSSColorValue。
+    -- 留空 / 0 / 非数字：不覆盖 dat，dat 模板默认 255（驱动 auto），
+    -- 驱动会在 1..63 之间自选；与闭源 5.2/5.3 默认行为一致。
+    -- 字段名与实机闭源固件、netifd mtwifi.sh 的 config_add_int 保持一致。
+    local bsscolor = tonumber(cfg.config.he_bss_color)
+    if bsscolor and bsscolor >= 1 and bsscolor <= 63 then
+        dats.BSSColorValue = bsscolor
     end
 
     -- reset vif cfgs to default
@@ -606,6 +638,36 @@ function mtwifi_cfg_setup(argv)
         dats[k] = ""
         for i = 1, bssid_num do
             dats[k] = utils.token_set(dats[k], i, v)
+        end
+    end
+
+    -- device-level PHY overrides (set after vif_cfgs reset to override defaults)
+    if cfg.config.gi ~= nil then
+        dats.HT_GI = tostring(cfg.config.gi)
+    end
+    -- 布尔键必须经 cfg2dat 转成 1/0（ECR-v11-073）。netifd 的 config_add_boolean
+    -- 使这几个键在 Lua 里是 boolean：tostring 得到 "true"/"false"，驱动 kstrtol
+    -- 读成 0；boolean 原值直接进 datconf 的 merge 会触发 invalid key 错误。
+    if cfg.config.ldpc ~= nil then
+        local v = cfg2dat(cfg.config.ldpc)
+        dats.HT_LDPC = v
+        dats.VHT_LDPC = v
+    end
+    if cfg.config.stbc ~= nil then
+        local v = cfg2dat(cfg.config.stbc)
+        dats.HT_STBC = v
+        dats.VHT_STBC = v
+    end
+    if cfg.config.igmp ~= nil then
+        dats.IgmpSnEnable = cfg2dat(cfg.config.igmp)
+    end
+    if cfg.config.legacy_rates ~= nil then
+        if cfg.config.legacy_rates == "ac" then
+            dats.BasicRate = 48
+        elseif cfg.config.legacy_rates == "n" then
+            dats.BasicRate = 16
+        else
+            dats.BasicRate = 15
         end
     end
 
@@ -649,7 +711,7 @@ function mtwifi_cfg_setup(argv)
         if v.config.mode == "ap" then
             set_idx_dat(dats, apidx, "SSID", v.config.ssid)
             set_idx_dat(dats, apidx, "WPAPSK", v.config.key or "")
-            set_dat(dats, apidx, "NoForwarding", 0)
+            set_dat(dats, apidx, "NoForwarding", v.config.isolate and 1 or 0)
             set_dat(dats, apidx, "HideSSID", v.config.hidden)
             set_dat(dats, apidx, "MldGroup", v.config.mlo)
             if not v.config.mlo then
@@ -713,9 +775,18 @@ function mtwifi_cfg_setup(argv)
                 set_idx_dat(dats, apidx-1, "AccessControlList", maclist)
             end
 
-            local authmode = defs.enc2dat[v.config.encryption][1]
+            -- 空值保护 (nil-guard)：用户在 LuCI 选了未覆盖的 encryption+cipher 组合
+            -- (例如 sae+tkip，WPA3 规范不允许 TKIP) 时，回退到 OPEN 并写日志告警，
+            -- 避免 Lua 在 defs.enc2dat[...][1] 处 nil index 崩溃，导致整张 dat 写不下去。
+            local enc_map = defs.enc2dat[v.config.encryption]
+            if not enc_map then
+                utils.log2file("mtwifi-cfg: unknown encryption '" ..
+                    tostring(v.config.encryption) .. "', fallback to OPEN")
+                enc_map = defs.enc2dat["none"]
+            end
+            local authmode = enc_map[1]
             set_dat(dats, apidx, "AuthMode", authmode)
-            set_dat(dats, apidx, "EncrypType", defs.enc2dat[v.config.encryption][2])
+            set_dat(dats, apidx, "EncrypType", enc_map[2])
 
             if authmode == "OWE" or authmode == "WPA3PSK" then
                 set_dat(dats, apidx, "PMFMFPC", 1)
@@ -725,6 +796,29 @@ function mtwifi_cfg_setup(argv)
                 set_dat(dats, apidx, "PMFMFPC", 1)
                 set_dat(dats, apidx, "PMFMFPR", 0)
                 set_dat(dats, apidx, "PMFSHA256", 0)
+            end
+
+            -- explicit PMF override from UCI (overrides authmode defaults)
+            if v.config.pmf and v.config.pmf ~= "" then
+                local pmf_val = tonumber(v.config.pmf)
+                if authmode == "WPA2PSKWPA3PSK" then
+                    -- WPA2/WPA3 过渡混合模式按 802.11-2020 规范必须为 PMF Capable (MFPC=1, MFPR=0), 严禁设为 Required=1 破坏 WPA2 兼容性 (ECR-v11-073)
+                    set_dat(dats, apidx, "PMFMFPC", 1)
+                    set_dat(dats, apidx, "PMFMFPR", 0)
+                elseif authmode == "OWE" or authmode == "WPA3PSK" then
+                    -- 纯 WPA3/OWE 规范强制 PMF Required (MFPC=1, MFPR=1)
+                    set_dat(dats, apidx, "PMFMFPC", 1)
+                    set_dat(dats, apidx, "PMFMFPR", 1)
+                elseif pmf_val == 0 then
+                    set_dat(dats, apidx, "PMFMFPC", 0)
+                    set_dat(dats, apidx, "PMFMFPR", 0)
+                elseif pmf_val == 1 then
+                    set_dat(dats, apidx, "PMFMFPC", 1)
+                    set_dat(dats, apidx, "PMFMFPR", 0)
+                elseif pmf_val == 2 then
+                    set_dat(dats, apidx, "PMFMFPC", 1)
+                    set_dat(dats, apidx, "PMFMFPR", 1)
+                end
             end
 
             if not (authmode == "OPEN" or authmode == "OWE") then
