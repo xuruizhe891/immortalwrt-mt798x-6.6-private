@@ -10,6 +10,10 @@
  *   原形态下拷贝长度含 4 字节 NLA 头, 用户态可让写入溢出栈上 32 字节缓冲.
  *   (2) dev_get_by_name 取得的引用在三条返回路径上补 dev_put.
  *   (3) 回调返回值不再丢弃, 按原值透传给用户态.
+ * - ECR-v11-078: 回覆目标由整块 struct genl_info 改为 struct CSI_REPLY_DEST
+ *   (发送序号、发件端口号、网络命名空间三项). net 引用的取得与释放收敛到本文件导出的
+ *   mt_csi_reply_dest_set / mt_csi_reply_dest_clear, 因为调用方模块的许可不能引用
+ *   GPL-only 的 __put_net. 详见 mt_osal_csi.h 的结构体说明.
  */
 #include <linux/version.h>
 #include <linux/netdevice.h>
@@ -268,12 +272,12 @@ int mt_append_specific_info(struct sk_buff *nl_skb, struct CSI_DATA_T *tmp_csi_d
 
 
 
-PNDIS_PACKET mt_make_csi_nlmsg_fragment(struct CSI_DATA_T *tmp_csi_data, void *info, void *msginfo)
+PNDIS_PACKET mt_make_csi_nlmsg_fragment(struct CSI_DATA_T *tmp_csi_data,
+					const struct CSI_REPLY_DEST *dest, void *msginfo)
 {
 	void *msg_header = NULL;
 	void *tmp_attr = NULL;
 	struct sk_buff *nl_skb = NULL;
-	struct genl_info *reply_info = (struct genl_info *)info;
 	struct csi_msg_Info *pmsginfo = (struct csi_msg_Info *)msginfo;
 	u32 pkt_total_chain = 0;
 	u32 pkt_chain_idx = 0;
@@ -330,7 +334,10 @@ PNDIS_PACKET mt_make_csi_nlmsg_fragment(struct CSI_DATA_T *tmp_csi_data, void *i
 			nlmsg_free(nl_skb);
 			continue;
 		} else {
-			if (genlmsg_reply(nl_skb, reply_info)) {
+			/* ECR-v11-078: 回覆只用到网络命名空间与发件端口号两项,
+			 * 从 CSI_REPLY_DEST 取, 不再按 struct genl_info 整块传入.
+			 */
+			if (genlmsg_unicast(dest->net, nl_skb, dest->snd_portid)) {
 				MT_DEBUG_ERROR("genlmsg_reply fail!\n");
 				break;
 			}
@@ -349,11 +356,10 @@ out:
 }
 EXPORT_SYMBOL(mt_make_csi_nlmsg_fragment);
 
-int mt_send_msg_reply(void *info, int attrtype, char *cmd_msg)
+int mt_send_msg_reply(const struct CSI_REPLY_DEST *dest, int attrtype, char *cmd_msg)
 {
 	struct sk_buff *skb = NULL;
 	void *msg_head = NULL;
-	struct genl_info *nlinfo = info;
 
 	skb = genlmsg_new(NLMSG_GOODSIZE, GFP_KERNEL);
 
@@ -363,7 +369,7 @@ int mt_send_msg_reply(void *info, int attrtype, char *cmd_msg)
 		return -1;
 	}
 
-	msg_head = genlmsg_put(skb, 0, nlinfo->snd_seq + 1, &csi_genl_family, 0, CSI_OPS_REPORT);
+	msg_head = genlmsg_put(skb, 0, dest->snd_seq + 1, &csi_genl_family, 0, CSI_OPS_REPORT);
 
 	if (!msg_head) {
 		MT_DEBUG_ERROR(
@@ -381,7 +387,8 @@ int mt_send_msg_reply(void *info, int attrtype, char *cmd_msg)
 
 	genlmsg_end(skb, msg_head);
 
-	if (genlmsg_reply(skb, nlinfo)) {
+	/* ECR-v11-078: 与 mt_make_csi_nlmsg_fragment 同一改动, 目的与端口号从 CSI_REPLY_DEST 取. */
+	if (genlmsg_unicast(dest->net, skb, dest->snd_portid)) {
 		MT_DEBUG_ERROR("genl reply status fail!!!\n");
 		return -1;
 	}
@@ -389,6 +396,38 @@ int mt_send_msg_reply(void *info, int attrtype, char *cmd_msg)
 	return 0;
 }
 EXPORT_SYMBOL(mt_send_msg_reply);
+
+/*
+ * ECR-v11-078: 见 mt_osal_csi.h 的说明. get_net 与 put_net 在本模块的许可下引用,
+ * 调用方模块据此间接使用, 不必自行引用 GPL-only 符号.
+ */
+void mt_csi_reply_dest_set(struct CSI_REPLY_DEST *dest, const struct genl_info *info)
+{
+	if (!dest)
+		return;
+
+	mt_csi_reply_dest_clear(dest);
+
+	if (!info)
+		return;
+
+	dest->snd_seq = info->snd_seq;
+	dest->snd_portid = info->snd_portid;
+	dest->net = get_net(genl_info_net(info));
+}
+EXPORT_SYMBOL(mt_csi_reply_dest_set);
+
+void mt_csi_reply_dest_clear(struct CSI_REPLY_DEST *dest)
+{
+	if (!dest)
+		return;
+
+	if (dest->net) {
+		put_net(dest->net);
+		dest->net = NULL;
+	}
+}
+EXPORT_SYMBOL(mt_csi_reply_dest_clear);
 
 
 int mtk_csi_genl_register(void)

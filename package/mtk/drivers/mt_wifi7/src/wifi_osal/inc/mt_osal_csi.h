@@ -156,9 +156,28 @@ struct CSI_DATA_T {
 
 typedef void *PNDIS_PACKET;
 
+/*
+ * ECR-v11-078: netlink 回覆目标. 本结构只保留回覆所需的发送序号、发件端口号与
+ * 网络命名空间三项; 按 sizeof(struct genl_info) 整块写入会覆盖本结构之后的其他成员.
+ */
+struct CSI_REPLY_DEST {
+	u32 snd_seq;
+	u32 snd_portid;
+	struct net *net;
+};
+
+/* ECR-v11-078: get_net 与 put_net 只能在本模块(Dual BSD/GPL)内引用.
+ * 调用方 mt_wifi.ko 的 MODULE_LICENSE 是 Proprietary, 直接引用 put_net 会撞
+ * EXPORT_SYMBOL_GPL 的 __put_net, 链接期被 modpost 拒绝; 故对外只提供这两个
+ * 按结构体操作的函数, 调用方经它们间接使用网络命名空间引用.
+ */
+void mt_csi_reply_dest_set(struct CSI_REPLY_DEST *dest, const struct genl_info *info);
+void mt_csi_reply_dest_clear(struct CSI_REPLY_DEST *dest);
+
 int mt_csi_genl_recv_doit(struct sk_buff *skb_temp, struct genl_info *info);
-PNDIS_PACKET mt_make_csi_nlmsg_fragment(struct CSI_DATA_T *tmp_csi_data, void *info, void *msginfo);
-int mt_send_msg_reply(void *info, int attrtype, char *cmd_msg);
+PNDIS_PACKET mt_make_csi_nlmsg_fragment(struct CSI_DATA_T *tmp_csi_data,
+					const struct CSI_REPLY_DEST *dest, void *msginfo);
+int mt_send_msg_reply(const struct CSI_REPLY_DEST *dest, int attrtype, char *cmd_msg);
 int mtk_csi_genl_register(void);
 int mtk_csi_genl_unregister(void);
 void *mt_csi_proc_create(void *csi_proc_dir, char *data_name, void *data, int type);

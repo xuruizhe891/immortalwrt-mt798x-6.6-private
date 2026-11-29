@@ -134,6 +134,10 @@
 #include <linux/netlink.h>
 #include <net/genetlink.h>
 #include <linux/socket.h>
+/* ECR-v11-078: struct CSI_REPLY_DEST 由本头提供. 该头自带 include guard,
+ * 不反向引用本文件; 显式列出是为免依赖其它头的展开顺序.
+ */
+#include <mt_osal_csi.h>
 #endif
 
 
@@ -6171,7 +6175,11 @@ struct CSI_INFO_T {
 	/*used by netlink auto report*/
 	RALINK_TIMER_STRUCT csi_report_timer;
 	UINT_32 report_interval;
-	void *peer_info; /*store peer info and reply later*/
+	/* ECR-v11-078: 本字段承载 netlink 回覆的去向. 写入长度必须取
+	 * sizeof(struct CSI_REPLY_DEST); 按 sizeof(struct genl_info) 整块拷入
+	 * 会越过本字段之后的其他成员.
+	 */
+	struct CSI_REPLY_DEST peer_dest;
 	/*used by filter mode -- timestamp filter*/
 	UINT_32 usr_offset;	/*to filter data with specific TS => unit:us*/
 	UINT_32 cur_TS;	/*store current ts in the pkt*/

@@ -23,6 +23,11 @@
 	Who         When          What
 	--------    ----------    ----------------------------------------------
 */
+
+/*
+ * ECR 变更索引:
+ * - ECR-v11-078: CSI 自动上报存下的网络命名空间引用, 必须先停定时器再释放; 初值由 osal 侧置空
+ */
 #include	"rt_config.h"
 
 #ifdef ZERO_PKT_LOSS_SUPPORT
@@ -2144,6 +2149,10 @@ VOID csi_support_init(RTMP_ADAPTER *pAd)
 	NdisAllocateSpinLock(pAd, &pAd->rCSIInfo.CSIStaListLock);
 	/*init csi sta list*/
 	DlListInit(&pAd->rCSIInfo.CSIStaList);
+	/* ECR-v11-078: peer_dest 承载 net 引用, 初值必须为空, 否则 deinit 会误 put.
+	 * 用 osal 侧的 clear 置空, get_net/put_net 不在本模块引用.
+	 */
+	mt_csi_reply_dest_clear(&pAd->rCSIInfo.peer_dest);
 	/* init proc fs*/
 	csi_proc_init(pAd);
 	/* init csi timer for nlmsg report*/
@@ -2160,9 +2169,13 @@ VOID csi_support_deinit(RTMP_ADAPTER *pAd)
 
 	prCSIInfo = &pAd->rCSIInfo;
 
-	/* release csi timer*/
+	/* ECR-v11-078: 定时器停止之后先把自动上报保存的 net 引用还回去.
+	 * 顺序必须先停定时器再 clear, 否则回调可能拿着已释放的 net 发消息.
+	 */
 	RTMPCancelTimer(&prCSIInfo->csi_report_timer, &Cancelled);
 	RTMPReleaseTimer(&prCSIInfo->csi_report_timer, &Cancelled);
+
+	mt_csi_reply_dest_clear(&prCSIInfo->peer_dest);
 
 	/*clear the list*/
 	NdisAcquireSpinLock(&prCSIInfo->CSIStaListLock);

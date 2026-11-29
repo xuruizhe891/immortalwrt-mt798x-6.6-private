@@ -15,6 +15,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-050: 新增 RtmpOsPktNatMagicTagInvalid 定义, 并给 RtmpOsPktNatMagicTag 补 headroom 守卫
+ * - ECR-v11-078: CSI 自动上报的回覆目标改为 struct CSI_REPLY_DEST, 同步路径在栈上构造
  */
 
 #include "rtmp_comm.h"
@@ -1167,7 +1168,10 @@ VOID csi_report_timer_handle(
 
 	prCSIInfo = &pAd->rCSIInfo;
 
-	nl_skb = make_csi_nlmsg_fragment(pAd, &prCSIInfo->peer_info, FALSE);
+	/* ECR-v11-078: 回覆目标改为 peer_dest. 本函数是定时器回调, 跑在异步上下文,
+	 * peer_dest.net 的引用由写入方持有(取得与释放在 osal 模块内), 这里只读不取不放.
+	 */
+	nl_skb = make_csi_nlmsg_fragment(pAd, &prCSIInfo->peer_dest, FALSE);
 
 	if (!nl_skb) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CSI, DBG_LVL_ERROR,
@@ -1184,7 +1188,10 @@ int csi_genl_recv_doit(
 {
 	char *req_type = (char *)ioctl_cfg->name; /*chain or pkt*/
 	PNET_DEV dev = ioctl_cfg->net_dev;
-	void *info = ioctl_cfg->data;
+	/* ECR-v11-078: ioctl_cfg->data 由 CSI genl 接收路径以 struct genl_info * 传入;
+	 * 这里按类型使用, 只取回覆所需的字段, 不按长度整块拷贝.
+	 */
+	struct genl_info *info = (struct genl_info *)ioctl_cfg->data;
 	UINT32 recvd_dump_num = 0;
 	PRTMP_ADAPTER pAd = NULL;
 	char cmd_msg[32] = {0};
@@ -1194,6 +1201,8 @@ int csi_genl_recv_doit(
 	char *temp_str = NULL;
 	u32 report_interval = 0;
 	PNDIS_PACKET nl_skb = NULL;
+	/* ECR-v11-078: 同步路径的回覆目标. 只在栈上存活, 不取 net 引用. */
+	struct CSI_REPLY_DEST reply_dest = {0};
 	int ret = 0;
 
 	req_type = rstrtok(req_type, "-");
@@ -1239,6 +1248,13 @@ int csi_genl_recv_doit(
 
 	prCSIInfo = &pAd->rCSIInfo;
 
+	/* ECR-v11-078: 本函数是同步路径(genl doit), 调用返回后即离开;
+	 * 回覆目标在栈上构造, 不取 net 引用, 因此 struct 与本函数同生命周期.
+	 */
+	reply_dest.snd_seq = info->snd_seq;
+	reply_dest.snd_portid = info->snd_portid;
+	reply_dest.net = genl_info_net(info);
+
 	/*step2: send our status: used buffer*/
 	/*step2:  Or start reporting csi data*/
 	/*TBD: put make_csi_nlmsg_complete(pAd) as 3rd op*/
@@ -1252,7 +1268,7 @@ int csi_genl_recv_doit(
 			return -EFAULT;
 		}
 
-		mt_send_msg_reply(info, CSI_ATTR_REPORT_MSG, cmd_msg);
+		mt_send_msg_reply(&reply_dest, CSI_ATTR_REPORT_MSG, cmd_msg);
 	} else if ((!strcmp(req_type, "chain")) && (recvd_dump_num != 0)) {
 		/*user request/ pkt total chain num/ left chains after fix*/
 		/*select the less num to send pkt.*/
@@ -1260,7 +1276,7 @@ int csi_genl_recv_doit(
 		usr_loop_cnt = recvd_dump_num;
 
 		while (usr_loop_cnt > 0) {
-			nl_skb = make_csi_nlmsg_fragment(pAd, info, FALSE);
+			nl_skb = make_csi_nlmsg_fragment(pAd, &reply_dest, FALSE);
 
 			if (!nl_skb) {
 				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CSI, DBG_LVL_ERROR,
@@ -1274,7 +1290,7 @@ int csi_genl_recv_doit(
 		usr_loop_cnt = recvd_dump_num;
 
 		while (usr_loop_cnt > 0) {
-			nl_skb = make_csi_nlmsg_fragment(pAd, info, TRUE);
+			nl_skb = make_csi_nlmsg_fragment(pAd, &reply_dest, TRUE);
 
 			if (!nl_skb) {
 				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CSI, DBG_LVL_ERROR,
@@ -1287,7 +1303,12 @@ int csi_genl_recv_doit(
 		BOOLEAN Cancelled;
 
 		prCSIInfo->report_interval = report_interval;
-		os_move_mem(&prCSIInfo->peer_info, info, ioctl_cfg->data_len);
+
+		/* ECR-v11-078: 按 ioctl_cfg->data_len 整块拷入会越界写结构体之后的成员;
+		 * 改由 osal 侧的 set 函数只写回覆目标三项并取 net 引用:
+		 * 引用的取得与释放在 osal 模块内完成, 本模块的许可不引用 GPL-only 符号.
+		 */
+		mt_csi_reply_dest_set(&prCSIInfo->peer_dest, info);
 
 		if (!report_interval) {
 			RTMPCancelTimer(&prCSIInfo->csi_report_timer, &Cancelled);
