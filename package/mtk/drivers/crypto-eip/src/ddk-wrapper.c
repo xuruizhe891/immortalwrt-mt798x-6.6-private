@@ -6,6 +6,11 @@
  *         Ren-Ting Wang <ren-ting.wang@mediatek.com>
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-080: PEC 四环各自使用独立的重试预算, 初始化与去初始化失败时按已就位环数回退
+ */
+
 #include <crypto/aes.h>
 #include <crypto/ctr.h>
 #include <crypto/hash.h>
@@ -2107,12 +2112,16 @@ error_ret:
 	return sa_host_addr.p;
 }
 
+/* ECR-v11-080: 每个 PEC 环各用一份独立的重试预算, 任一环初始化失败时按已初始化
+ * 的环数逆序去初始化, 并回退 PCL-DTL 与 PCL.
+ * PEC_Init 返回 PEC_STATUS_BUSY 时才是可重试的忙状态; 其余非 OK 值为硬错误,
+ * 继续重试只会重复打日志.
+ */
 int mtk_ddk_pec_init(void)
 {
 	PEC_InitBlock_t pec_init_blk = {0, 0, false};
 	PEC_Capabilities_t pec_cap;
 	PEC_Status_t pec_sta;
-	u32 i = MTK_EIP197_INLINE_NOF_TRIES;
 	u32 j;
 #ifdef PEC_PCL_EIP197
 	PCL_Status_t pcl_sta;
@@ -2122,47 +2131,58 @@ int mtk_ddk_pec_init(void)
 	pcl_sta = PCL_Init(PCL_INTERFACE_ID, 1);
 	if (pcl_sta != PCL_STATUS_OK) {
 		CRYPTO_ERR("PCL could not be initialized, error=%d\n", pcl_sta);
-		return 0;
+		return -EIO;
 	}
 
 	pcl_sta = PCL_DTL_Init(PCL_INTERFACE_ID);
 	if (pcl_sta != PCL_STATUS_OK) {
 		CRYPTO_ERR("PCL-DTL could not be initialized, error=%d\n", pcl_sta);
-		return -1;
+		PCL_UnInit(PCL_INTERFACE_ID);
+		return -EIO;
 	}
 #endif
 	for (j = 0; j < PEC_MAX_INTERFACE_NUM; j++) {
+		u32 i = MTK_EIP197_INLINE_NOF_TRIES;
+
 		while (i) {
 			pec_sta = PEC_Init(j, &pec_init_blk);
 			if (pec_sta == PEC_STATUS_OK) {
 				CRYPTO_INFO("PEC_INIT interface %d ok!\n", j);
 				break;
-			} else if (pec_sta != PEC_STATUS_OK && pec_sta != PEC_STATUS_BUSY) {
-				return pec_sta;
+			} else if (pec_sta != PEC_STATUS_BUSY) {
+				CRYPTO_ERR("PEC_INIT interface %d failed: %d\n",
+					   j, pec_sta);
+				goto err_rings;
 			}
 
 			mdelay(MTK_EIP197_INLINE_RETRY_DELAY_MS);
 			i--;
 		}
-	}
 
-	if (!i) {
-		CRYPTO_ERR("PEC could not be initialized: %d\n", pec_sta);
-		return pec_sta;
+		if (!i) {
+			CRYPTO_ERR("PEC could not be initialized: %d\n", pec_sta);
+			goto err_rings;
+		}
 	}
 
 	pec_sta = PEC_Capabilities_Get(&pec_cap);
 	if (pec_sta != PEC_STATUS_OK) {
 		CRYPTO_ERR("PEC capability could not be obtained: %d\n", pec_sta);
-#ifdef PEC_PCL_EIP197
-		PCL_UnInit(PCL_INTERFACE_ID);
-#endif
-		return pec_sta;
+		goto err_rings;
 	}
 
 	CRYPTO_INFO("PEC Capabilities: %s\n", pec_cap.szTextDescription);
 
 	return 0;
+
+err_rings:
+	while (j)
+		PEC_UnInit(--j);
+#ifdef PEC_PCL_EIP197
+	PCL_DTL_UnInit(PCL_INTERFACE_ID);
+	PCL_UnInit(PCL_INTERFACE_ID);
+#endif
+	return -EIO;
 }
 
 void mtk_ddk_pec_deinit(void)
@@ -2172,6 +2192,10 @@ void mtk_ddk_pec_deinit(void)
 	int j;
 
 	for (j = 0; j < PEC_MAX_INTERFACE_NUM; j++) {
+		/* ECR-v11-080: 每个环各用一份独立的重试预算. 预算放在循环外时, 前一个环
+		 * 重试耗尽会让后续环一次 PEC_UnInit 都不执行, 硬件侧留下未去初始化的环.
+		 */
+		LoopCounter = MTK_EIP197_INLINE_NOF_TRIES;
 		while (LoopCounter > 0) {
 			PEC_Status = PEC_UnInit(j);
 			if (PEC_Status == PEC_STATUS_OK)
