@@ -6,6 +6,11 @@
  *         Ren-Ting Wang <ren-ting.wang@mediatek.com>
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-077: lookaside 形态下算法注册的失败不再被静默丢弃, 注册不完整即中止模块载入
+ */
+
 #include <linux/module.h>
 #include <linux/netdevice.h>
 #include <linux/of.h>
@@ -526,7 +531,15 @@ static int __init mtk_crypto_eip_init(void)
 	mtk_crypto_debugfs_init();
 
 #if defined(CONFIG_CRYPTO_MTK_DDK_LOOKASIDE)
-	mtk_crypto_register_algorithms(priv);
+	/* ECR-v11-077: 算法注册失败必须让模块载入失败. 该函数在任一算法注册失败时
+	 * 已回滚先前注册项并返回错误码; 丢弃返回值会让部分算法未注册的模块以成功
+	 * 状态留在内核里, 用户态看到 crypto-eip 就绪而实际加速面缺失.
+	 */
+	ret = mtk_crypto_register_algorithms(priv);
+	if (ret) {
+		CRYPTO_ERR("crypto-eip register algorithms failed: %d\n", ret);
+		goto err_algs;
+	}
 #endif /* CONFIG_CRYPTO_MTK_DDK_LOOKASIDE */
 
 #if defined(CONFIG_MTK_TOPS_CAPWAP_DTLS)
@@ -535,7 +548,28 @@ static int __init mtk_crypto_eip_init(void)
 
 	CRYPTO_INFO("crypto-eip init done\n");
 
+	/* ECR-v11-044 的既定形态: nf 钩子注册失败只记录不阻断载入, 因此这里固定返回 0,
+	 * 不把 mtk_crypto_register_nf_hooks 的返回值上传. 会阻断载入的只有算法注册失败,
+	 * 它走上面的 err_algs 路径.
+	 */
+	return 0;
+
+#if defined(CONFIG_CRYPTO_MTK_DDK_LOOKASIDE)
+err_algs:
+	/* ECR-v11-077: 内核在 init 返回负值时走 free_module 而不调用 module_exit,
+	 * 因此这条失败路径必须自行按 exit 的逆序回退已就位的资源, 否则 debugfs 目录、
+	 * 已注册的 nf 钩子与 EIP197 的强制开时钟会留在内核里.
+	 * 顺序与 mtk_crypto_eip_exit 相反: 算法注册未完成, 故不调用 unregister_algorithms.
+	 */
+	mtk_crypto_debugfs_exit();
+#if defined(CONFIG_CRYPTO_OFFLOAD_INLINE)
+	mtk_crypto_xfrm_offload_deinit(mcrypto.eth);
+#endif /* CONFIG_CRYPTO_OFFLOAD_INLINE */
+	mtk_crypto_unregister_nf_hooks();
+	mtk_crypto_eip_hw_deinit();
+
 	return ret;
+#endif /* CONFIG_CRYPTO_MTK_DDK_LOOKASIDE */
 }
 
 static void __exit mtk_crypto_eip_exit(void)
