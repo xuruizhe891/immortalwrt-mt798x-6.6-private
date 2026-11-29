@@ -9,9 +9,9 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-077: lookaside 形态下算法注册的失败不再被静默丢弃, 注册不完整即中止模块载入
- * - ECR-v11-080: PEC 初始化的返回值上传给载入路径, 失败时回退强制开时钟
- * - ECR-v11-081: lookaside 四环工作队列在模块卸载与载入失败时销毁
- * - ECR-v11-082: of_find_device_by_node 取得的 platform device 引用成对归还
+ * - ECR-v11-081: PEC 初始化的返回值上传给载入路径, 失败时回退强制开时钟
+ * - ECR-v11-082: lookaside 四环工作队列在模块卸载与载入失败时销毁
+ * - ECR-v11-083: of_find_device_by_node 取得的 platform device 引用成对归还
  */
 
 #include <linux/module.h>
@@ -54,7 +54,7 @@ struct mtk_crypto mcrypto;
 struct device *crypto_dev;
 struct mtk_crypto_priv *priv;
 
-/* ECR-v11-082: of_find_device_by_node 取得的 device 引用. 成功路径留至模块卸载时
+/* ECR-v11-083: of_find_device_by_node 取得的 device 引用. 成功路径留至模块卸载时
  * 归还, 使 crypto_dev 与 mcrypto.eth 在整个模块存活期内有引用保护; 失败路径由
  * mtk_crypto_eip_dts_deinit 归还.
  */
@@ -167,7 +167,7 @@ static void mtk_crypto_lookaside_ring_release(int ring)
 	priv->mtk_eip_ring[ring].workqueue = NULL;
 }
 
-/* ECR-v11-081: 工作队列必须先于 PEC 去初始化销毁. 内核的 destroy_workqueue
+/* ECR-v11-082: 工作队列必须先于 PEC 去初始化销毁. 内核的 destroy_workqueue
  * 会先排空已进入执行队列的工作再释放队列对象, 故在途请求得以完成后才关闭环.
  * cancel_work_sync 保证销毁开始后不再有新的请求进入处理函数.
  */
@@ -249,7 +249,7 @@ static int __init mtk_crypto_lookaside_data_init(struct platform_device *pdev)
 	return 0;
 
 err_rings:
-	/* ECR-v11-081: 回退上界取已成功建立的环数. 命名检查失败与队列创建失败时
+	/* ECR-v11-082: 回退上界取已成功建立的环数. 命名检查失败与队列创建失败时
 	 * 当前环尚未建立队列, 中断号检查失败时当前环的队列已建立.
 	 */
 	while (created)
@@ -493,7 +493,7 @@ static int __init mtk_crypto_ppe_num_dts_init(struct platform_device *pdev)
 	return 0;
 }
 
-/* ECR-v11-082: 归还 of_find_device_by_node 取得的 device 引用. 与
+/* ECR-v11-083: 归还 of_find_device_by_node 取得的 device 引用. 与
  * mtk_crypto_eip_dts_init 的成功路径成对: 失败路径由 dts_init 的错误出口调用,
  * 成功路径由 mtk_crypto_eip_exit 调用.
  * devm_ioremap 与 devm_platform_ioremap_resource 的映射归平台设备所有, 不在此释放:
@@ -570,7 +570,7 @@ err_dts:
 	return ret;
 }
 
-/* ECR-v11-080: mtk_ddk_pec_init 的返回值上传给 mtk_crypto_eip_init, 使 PEC 初始化
+/* ECR-v11-081: mtk_ddk_pec_init 的返回值上传给 mtk_crypto_eip_init, 使 PEC 初始化
  * 失败时模块载入失败而不是以成功状态留在内核里. 内核在 init 返回负值时走
  * free_module 而不调用 module_exit, 故这条失败路径必须在本函数内回退强制开时钟.
  */
@@ -663,7 +663,7 @@ err_algs:
 	 * 因此这条失败路径必须自行按 exit 的逆序回退已就位的资源, 否则 debugfs 目录、
 	 * 已注册的 nf 钩子与 EIP197 的强制开时钟会留在内核里.
 	 * 顺序与 mtk_crypto_eip_exit 相反: 算法注册未完成, 故不调用 unregister_algorithms.
-	 * ECR-v11-081: 工作队列先于 PEC 去初始化销毁; ECR-v11-082: device 引用最后归还.
+	 * ECR-v11-082: 工作队列先于 PEC 去初始化销毁; ECR-v11-083: device 引用最后归还.
 	 */
 	mtk_crypto_debugfs_exit();
 #if defined(CONFIG_CRYPTO_OFFLOAD_INLINE)
@@ -687,7 +687,7 @@ static void __exit mtk_crypto_eip_exit(void)
 
 #if defined(CONFIG_CRYPTO_MTK_DDK_LOOKASIDE)
 	mtk_crypto_unregister_algorithms();
-	/* ECR-v11-081: 算法已注销, 不再有新的请求进入队列; 队列必须在 PEC 去初始化
+	/* ECR-v11-082: 算法已注销, 不再有新的请求进入队列; 队列必须在 PEC 去初始化
 	 * 之前销毁, 否则在途请求会访问已去初始化的环.
 	 */
 	mtk_crypto_lookaside_data_exit();
@@ -701,7 +701,7 @@ static void __exit mtk_crypto_eip_exit(void)
 	mtk_crypto_unregister_nf_hooks();
 	mtk_crypto_eip_hw_deinit();
 
-	/* ECR-v11-082: 归还两个 platform device 的引用. 这一步必须留在最后: 前面各步
+	/* ECR-v11-083: 归还两个 platform device 的引用. 这一步必须留在最后: 前面各步
 	 * 仍会读 crypto_dev 与 mcrypto.eth.
 	 */
 	mtk_crypto_eip_dts_deinit();
