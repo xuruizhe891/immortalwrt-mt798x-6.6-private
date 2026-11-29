@@ -21,6 +21,7 @@
  * - ECR-v11-071: 固定延时改为按状态轮询
  * - ECR-v11-072: 同芯片双频设备的重启范围按数据变更类型收窄
  * - ECR-v11-073: 无线高级配置项写入 dat
+ * - ECR-v11-074: 配置写入改为可判定成败并中止
 ]]
 
 local cjson = require "cjson"
@@ -52,16 +53,24 @@ function load_profile(path)
     return cfgs
 end
 
+-- ECR-v11-074: 写失败必须能被调用方判定，否则后续重启会按未写入的旧值操作。
 function save_profile(cfgs, path)
     if not cfgs then
-        return
+        return false
     end
 
     local datobj = datconf.openfile(path)
+    if not datobj then
+        return false
+    end
+
     datobj:merge(cfgs)
-    datobj:close(true)
+    local ok = datobj:commit()
+    datobj:close()
 
     os.execute("sync")
+
+    return ok == 0
 end
 
 function diff_cfg(cfg1, cfg2)
@@ -404,7 +413,10 @@ function set_chip_cfg(cfg, dats)
                     dat_key = j[1]
                     set_dev_dat(dev_dats, dat_key, dats[dat_key])
                 end
-                save_profile(dev_dats, v.profile_path)
+                -- ECR-v11-074: 兄弟设备写失败只记日志，不中止主设备流程。
+                if not save_profile(dev_dats, v.profile_path) then
+                    nixio.syslog("err", "mtwifi-cfg: write sibling profile " .. v.profile_path .. " failed")
+                end
             end
         end
     end
@@ -833,7 +845,11 @@ function mtwifi_cfg_setup(argv)
     local cfg_diff = diff_cfg(dats_orig, dats)
     utils.log2file("diff = " .. inspect(cfg_diff))
 
-    save_profile(dats, profile)
+    -- ECR-v11-074: 写失败必须中止，否则后续重启会按未写入的旧值操作。
+    if not save_profile(dats, profile) then
+        nixio.syslog("err", "mtwifi-cfg: write profile " .. profile .. " failed")
+        os.exit(1)
+    end
 
     for _,v in pairs(defs.reinstall_cfgs) do
         if cfg_diff[v] ~= nil then
