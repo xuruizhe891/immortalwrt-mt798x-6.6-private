@@ -9,6 +9,9 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-077: lookaside 形态下算法注册的失败不再被静默丢弃, 注册不完整即中止模块载入
+ * - ECR-v11-080: PEC 初始化的返回值上传给载入路径, 失败时回退强制开时钟
+ * - ECR-v11-081: lookaside 四环工作队列在模块卸载与载入失败时销毁
+ * - ECR-v11-082: of_find_device_by_node 取得的 platform device 引用成对归还
  */
 
 #include <linux/module.h>
@@ -50,6 +53,13 @@
 struct mtk_crypto mcrypto;
 struct device *crypto_dev;
 struct mtk_crypto_priv *priv;
+
+/* ECR-v11-082: of_find_device_by_node 取得的 device 引用. 成功路径留至模块卸载时
+ * 归还, 使 crypto_dev 与 mcrypto.eth 在整个模块存活期内有引用保护; 失败路径由
+ * mtk_crypto_eip_dts_deinit 归还.
+ */
+static struct platform_device *crypto_pdev_ref;
+static struct platform_device *eth_pdev_ref;
 
 #if defined(CONFIG_CRYPTO_MTK_DDK_LOOKASIDE)
 static struct mtk_crypto_alg_template *mtk_crypto_algs[] = {
@@ -150,10 +160,38 @@ static void mtk_crypto_unregister_algorithms(void)
 	}
 }
 
+static void mtk_crypto_lookaside_ring_release(int ring)
+{
+	cancel_work_sync(&priv->mtk_eip_ring[ring].work_data.work);
+	destroy_workqueue(priv->mtk_eip_ring[ring].workqueue);
+	priv->mtk_eip_ring[ring].workqueue = NULL;
+}
+
+/* ECR-v11-081: 工作队列必须先于 PEC 去初始化销毁. 内核的 destroy_workqueue
+ * 会先排空已进入执行队列的工作再释放队列对象, 故在途请求得以完成后才关闭环.
+ * cancel_work_sync 保证销毁开始后不再有新的请求进入处理函数.
+ */
+static void mtk_crypto_lookaside_data_exit(void)
+{
+	int i;
+
+	if (!priv || !priv->mtk_eip_ring)
+		return;
+
+	for (i = PEC_MAX_INTERFACE_NUM - 1; i >= 0; i--) {
+		if (!priv->mtk_eip_ring[i].workqueue)
+			continue;
+
+		mtk_crypto_lookaside_ring_release(i);
+	}
+}
+
 static int __init mtk_crypto_lookaside_data_init(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
+	int created = 0;
 	int i;
+	int ret;
 
 	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
 	if (!priv)
@@ -176,11 +214,16 @@ static int __init mtk_crypto_lookaside_data_init(struct platform_device *pdev)
 		priv->mtk_eip_ring[i].work_data.ring = i;
 		INIT_WORK(&priv->mtk_eip_ring[i].work_data.work, mtk_crypto_dequeue_work);
 
-		if (snprintf(wq_name, 17, "mtk_crypto_work%d", i) >= 17)
-			return -EINVAL;
+		if (snprintf(wq_name, 17, "mtk_crypto_work%d", i) >= 17) {
+			ret = -EINVAL;
+			goto err_rings;
+		}
 		priv->mtk_eip_ring[i].workqueue = create_singlethread_workqueue(wq_name);
-		if (!priv->mtk_eip_ring[i].workqueue)
-			return -ENOMEM;
+		if (!priv->mtk_eip_ring[i].workqueue) {
+			ret = -ENOMEM;
+			goto err_rings;
+		}
+		created = i + 1;
 
 		crypto_init_queue(&priv->mtk_eip_ring[i].queue, EIP197_DEFAULT_RING_SIZE);
 		INIT_LIST_HEAD(&priv->mtk_eip_ring[i].list);
@@ -189,17 +232,30 @@ static int __init mtk_crypto_lookaside_data_init(struct platform_device *pdev)
 		spin_lock_init(&priv->mtk_eip_ring[i].queue_lock);
 
 		// setup irq affinity
-		if (snprintf(irq_name, 6, "ring%d", i) >= 6)
-			return -EINVAL;
+		if (snprintf(irq_name, 6, "ring%d", i) >= 6) {
+			ret = -EINVAL;
+			goto err_rings;
+		}
 		irq = platform_get_irq_byname(pdev,  irq_name);
-		if (irq < 0)
-			return irq;
+		if (irq < 0) {
+			ret = irq;
+			goto err_rings;
+		}
 
 		cpu = cpumask_local_spread(i, NUMA_NO_NODE);
 		irq_set_affinity_hint(irq, get_cpu_mask(cpu));
 	}
 
 	return 0;
+
+err_rings:
+	/* ECR-v11-081: 回退上界取已成功建立的环数. 命名检查失败与队列创建失败时
+	 * 当前环尚未建立队列, 中断号检查失败时当前环的队列已建立.
+	 */
+	while (created)
+		mtk_crypto_lookaside_ring_release(--created);
+
+	return ret;
 };
 
 #endif /* CONFIG_CRYPTO_MTK_DDK_LOOKASIDE */
@@ -382,23 +438,28 @@ static int __init mtk_crypto_eth_dts_init(struct platform_device *pdev)
 
 	if (!eth_pdev->dev.driver) {
 		ret = -EFAULT;
-		goto out;
+		goto put_dev;
 	}
 
 	if (of_address_to_resource(eth_node, 0, &res)) {
 		ret = -ENXIO;
-		goto out;
+		goto put_dev;
 	}
 
 	mcrypto.eth_base = devm_ioremap(&pdev->dev,
 					res.start, resource_size(&res));
 	if (!mcrypto.eth_base) {
 		ret = -ENOMEM;
-		goto out;
+		goto put_dev;
 	}
 
 	mcrypto.eth = platform_get_drvdata(eth_pdev);
+	eth_pdev_ref = eth_pdev;
 
+	return 0;
+
+put_dev:
+	put_device(&eth_pdev->dev);
 out:
 	of_node_put(eth_node);
 
@@ -432,6 +493,28 @@ static int __init mtk_crypto_ppe_num_dts_init(struct platform_device *pdev)
 	return 0;
 }
 
+/* ECR-v11-082: 归还 of_find_device_by_node 取得的 device 引用. 与
+ * mtk_crypto_eip_dts_init 的成功路径成对: 失败路径由 dts_init 的错误出口调用,
+ * 成功路径由 mtk_crypto_eip_exit 调用.
+ * devm_ioremap 与 devm_platform_ioremap_resource 的映射归平台设备所有, 不在此释放:
+ * put_device 只减一份引用, 不触发 device_release.
+ * 工作队列的销毁由调用方按逆序自行安排, 不在此函数内隐式完成.
+ */
+static void mtk_crypto_eip_dts_deinit(void)
+{
+	if (eth_pdev_ref) {
+		put_device(&eth_pdev_ref->dev);
+		eth_pdev_ref = NULL;
+	}
+
+	if (crypto_pdev_ref) {
+		put_device(&crypto_pdev_ref->dev);
+		crypto_pdev_ref = NULL;
+	}
+
+	crypto_dev = NULL;
+}
+
 static int __init mtk_crypto_eip_dts_init(void)
 {
 	struct platform_device *crypto_pdev;
@@ -443,15 +526,17 @@ static int __init mtk_crypto_eip_dts_init(void)
 		return -ENODEV;
 
 	crypto_pdev = of_find_device_by_node(crypto_node);
-	if (!crypto_pdev) {
-		ret = -ENODEV;
-		goto out;
-	}
+	of_node_put(crypto_node);
+	if (!crypto_pdev)
+		return -ENODEV;
+
+	/* 引用一经取得即登记, 使 mtk_crypto_eip_dts_deinit 成为唯一归还点 */
+	crypto_pdev_ref = crypto_pdev;
 
 	/* check crypto platform device is ready */
 	if (!crypto_pdev->dev.driver) {
 		ret = -EFAULT;
-		goto out;
+		goto err_dts;
 	}
 
 	crypto_dev = &crypto_pdev->dev;
@@ -460,38 +545,52 @@ static int __init mtk_crypto_eip_dts_init(void)
 	if (IS_ERR(mcrypto.crypto_base)) {
 		CRYPTO_ERR("Failed to get resource, please remove all ddk drivers\n");
 		ret = -ENOMEM;
-		goto out;
+		goto err_dts;
 	}
 
 	ret = mtk_crypto_eth_dts_init(crypto_pdev);
 	if (ret)
-		goto out;
+		goto err_dts;
 
 	ret = mtk_crypto_ppe_num_dts_init(crypto_pdev);
 	if (ret)
-		goto out;
+		goto err_dts;
 
 #if defined(CONFIG_CRYPTO_MTK_DDK_LOOKASIDE)
 	ret = mtk_crypto_lookaside_data_init(crypto_pdev);
 	if (ret)
-		goto out;
+		goto err_dts;
 #endif /* CONFIG_CRYPTO_MTK_DDK_LOOKASIDE */
 
-out:
-	of_node_put(crypto_node);
+	return 0;
+
+err_dts:
+	mtk_crypto_eip_dts_deinit();
 
 	return ret;
 }
 
+/* ECR-v11-080: mtk_ddk_pec_init 的返回值上传给 mtk_crypto_eip_init, 使 PEC 初始化
+ * 失败时模块载入失败而不是以成功状态留在内核里. 内核在 init 返回负值时走
+ * free_module 而不调用 module_exit, 故这条失败路径必须在本函数内回退强制开时钟.
+ */
 static int __init mtk_crypto_eip_hw_init(void)
 {
+	int ret;
+
 	crypto_eip_write(EIP197_FORCE_CLK_ON, 0xffffffff);
 
 	crypto_eip_write(EIP197_FORCE_CLK_ON2, 0xffffffff);
 
 	/* TODO: adjust AXI burst? */
 
-	mtk_ddk_pec_init();
+	ret = mtk_ddk_pec_init();
+	if (ret) {
+		CRYPTO_ERR("crypto-eip pec init failed: %d\n", ret);
+		crypto_eip_write(EIP197_FORCE_CLK_ON, 0);
+		crypto_eip_write(EIP197_FORCE_CLK_ON2, 0);
+		return ret;
+	}
 
 	return 0;
 }
@@ -518,6 +617,10 @@ static int __init mtk_crypto_eip_init(void)
 	ret = mtk_crypto_eip_hw_init();
 	if (ret) {
 		CRYPTO_ERR("crypto-eip hw init failed: %d\n", ret);
+#if defined(CONFIG_CRYPTO_MTK_DDK_LOOKASIDE)
+		mtk_crypto_lookaside_data_exit();
+#endif /* CONFIG_CRYPTO_MTK_DDK_LOOKASIDE */
+		mtk_crypto_eip_dts_deinit();
 		return ret;
 	}
 
@@ -560,13 +663,16 @@ err_algs:
 	 * 因此这条失败路径必须自行按 exit 的逆序回退已就位的资源, 否则 debugfs 目录、
 	 * 已注册的 nf 钩子与 EIP197 的强制开时钟会留在内核里.
 	 * 顺序与 mtk_crypto_eip_exit 相反: 算法注册未完成, 故不调用 unregister_algorithms.
+	 * ECR-v11-081: 工作队列先于 PEC 去初始化销毁; ECR-v11-082: device 引用最后归还.
 	 */
 	mtk_crypto_debugfs_exit();
 #if defined(CONFIG_CRYPTO_OFFLOAD_INLINE)
 	mtk_crypto_xfrm_offload_deinit(mcrypto.eth);
 #endif /* CONFIG_CRYPTO_OFFLOAD_INLINE */
 	mtk_crypto_unregister_nf_hooks();
+	mtk_crypto_lookaside_data_exit();
 	mtk_crypto_eip_hw_deinit();
+	mtk_crypto_eip_dts_deinit();
 
 	return ret;
 #endif /* CONFIG_CRYPTO_MTK_DDK_LOOKASIDE */
@@ -581,6 +687,10 @@ static void __exit mtk_crypto_eip_exit(void)
 
 #if defined(CONFIG_CRYPTO_MTK_DDK_LOOKASIDE)
 	mtk_crypto_unregister_algorithms();
+	/* ECR-v11-081: 算法已注销, 不再有新的请求进入队列; 队列必须在 PEC 去初始化
+	 * 之前销毁, 否则在途请求会访问已去初始化的环.
+	 */
+	mtk_crypto_lookaside_data_exit();
 #endif /* CONFIG_CRYPTO_MTK_DDK_LOOKASIDE */
 
 	mtk_crypto_debugfs_exit();
@@ -591,6 +701,10 @@ static void __exit mtk_crypto_eip_exit(void)
 	mtk_crypto_unregister_nf_hooks();
 	mtk_crypto_eip_hw_deinit();
 
+	/* ECR-v11-082: 归还两个 platform device 的引用. 这一步必须留在最后: 前面各步
+	 * 仍会读 crypto_dev 与 mcrypto.eth.
+	 */
+	mtk_crypto_eip_dts_deinit();
 }
 
 module_init(mtk_crypto_eip_init);
