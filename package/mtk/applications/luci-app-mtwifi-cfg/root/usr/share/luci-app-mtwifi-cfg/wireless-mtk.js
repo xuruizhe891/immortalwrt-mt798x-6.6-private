@@ -2,6 +2,7 @@
  * ECR 变更索引:
  * - ECR-v11-073: 无线高级配置项在界面侧补齐
  * - ECR-v11-076: 删除无承载点的 RADIUS 入口
+ * - ECR-v11-079: 同芯片双频的第二频段页面把芯片级共享键标为无效
  */
 'use strict';
 'require view';
@@ -1073,9 +1074,15 @@ return view.extend({
 
 					var is_dbdc_main = uci.get('wireless', radioNet.getWifiDeviceName(), 'dbdc_main') == '1';
 
-					/* ECR-v11-073: 无线硬件加速开关对所有设备可见，写 chip 级共享键 */
+					/* ECR-v11-073: 无线硬件加速开关对所有设备可见，写芯片级共享键 */
+					/* ECR-v11-079: 同芯片双频时该键只在主频段（dbdc_main）页面写入 dat，
+					 * 第二频段的设置不写入任何 dat（set_chip_cfg 以 dbdc_main 判据提前返回）。
+					 * 控件保持可见以保证两个频段页面形态一致，并在非主频段页面标注无效。
+					 */
 					o = ss.taboption('advanced', form.Flag, 'whnat', _('Wireless HWNAT'));
 					o.default = o.enabled;
+					if (!is_dbdc_main)
+						o.description = _('此设备为同芯片双频，该开关仅在其主频段设备页生效；本页的设置不会写入配置。');
 
 					if (is_dbdc_main)
 					{
