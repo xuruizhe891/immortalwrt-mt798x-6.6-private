@@ -14,6 +14,11 @@
  * GNU General Public License for more details.
 ]]
 
+--[[
+ * ECR 变更索引:
+ * - ECR-v11-073: 补齐加密组合到 AuthMode 与 EncrypType 的映射, 并把 BSS Color 加入重载判定清单
+]]
+
 local mtwifi_defs = {}
 
 mtwifi_defs.max_mbssid = 16
@@ -100,7 +105,7 @@ mtwifi_defs.chip_cfgs = {
 }
 
 mtwifi_defs.reinstall_cfgs = {
-    "BssidNum", "WHNAT", "E2pAccessMode",
+    "BssidNum", "WHNAT", "E2pAccessMode", "BSSColorValue",
     "HT_RxStream", "HT_TxStream", "WdsEnable"
 }
 
@@ -112,19 +117,29 @@ mtwifi_defs.iwpriv_ap_cfgs = {
 
 mtwifi_defs.enc2dat = {
     -- enc = AuthMode, EncrypType
+    -- 加密与 PMF 的对应关系见 ECR-v11-073
     ["none"] = {"OPEN", "NONE"},
     ["sae"] = {"WPA3PSK", "AES"},
+    ["sae+ccmp"] = {"WPA3PSK", "AES"},
+    ["sae+aes"] = {"WPA3PSK", "AES"}, -- ECR-v11-073
     ["sae+gcmp256"] = {"WPA3PSK", "GCMP256"},
+    ["sae+ccmp256"] = {"WPA3PSK", "CCMP256"},
     ["sae-mixed"] = {"WPA2PSKWPA3PSK", "AES"},
+    ["sae-mixed+ccmp"] = {"WPA2PSKWPA3PSK", "AES"},
+    ["sae-mixed+aes"] = {"WPA2PSKWPA3PSK", "AES"}, -- ECR-v11-073
+    ["sae-mixed+gcmp256"] = {"WPA2PSKWPA3PSK", "GCMP256"},
+    ["sae-mixed+ccmp256"] = {"WPA2PSKWPA3PSK", "CCMP256"},
     ["psk2+tkip+ccmp"] = {"WPA2PSK", "TKIPAES"},
     ["psk2+tkip+aes"] = {"WPA2PSK", "TKIPAES"},
     ["psk2+tkip"] = {"WPA2PSK", "TKIP"},
     ["psk2+ccmp"] = {"WPA2PSK", "AES"},
     ["psk2+aes"] = {"WPA2PSK", "AES"},
+    ["psk2+gcmp256"] = {"WPA2PSK", "GCMP256"},
+    ["psk2+ccmp256"] = {"WPA2PSK", "CCMP256"},
     ["psk2"] = {"WPA2PSK", "AES"},
-    ["psk+tkip+ccmp"] = {"WPAPSK", "AES"},
-    ["psk+tkip+aes"] = {"WPAPSK", "AES"},
-    ["psk+tkip"] = {"WPAPSK", "AES"},
+    ["psk+tkip+ccmp"] = {"WPAPSK", "TKIPAES"},
+    ["psk+tkip+aes"] = {"WPAPSK", "TKIPAES"},
+    ["psk+tkip"] = {"WPAPSK", "TKIP"},
     ["psk+ccmp"] = {"WPAPSK", "AES"},
     ["psk+aes"] = {"WPAPSK", "AES"},
     ["psk"] = {"WPAPSK", "AES"},
@@ -133,8 +148,14 @@ mtwifi_defs.enc2dat = {
     ["psk-mixed+tkip"] = {"WPAPSKWPA2PSK", "TKIP"},
     ["psk-mixed+ccmp"] = {"WPAPSKWPA2PSK", "AES"},
     ["psk-mixed+aes"] = {"WPAPSKWPA2PSK", "AES"},
+    ["psk-mixed+gcmp256"] = {"WPAPSKWPA2PSK", "GCMP256"},
+    ["psk-mixed+ccmp256"] = {"WPAPSKWPA2PSK", "CCMP256"},
     ["psk-mixed"] = {"WPAPSKWPA2PSK", "AES"},
     ["owe"] = {"OWE", "AES"},
+    ["owe+ccmp"] = {"OWE", "AES"}, -- ECR-v11-073
+    ["owe+aes"] = {"OWE", "AES"}, -- ECR-v11-073
+    ["owe+gcmp256"] = {"OWE", "GCMP256"},
+    ["owe+ccmp256"] = {"OWE", "CCMP256"},
 }
 
 mtwifi_defs.countryRegions = {
