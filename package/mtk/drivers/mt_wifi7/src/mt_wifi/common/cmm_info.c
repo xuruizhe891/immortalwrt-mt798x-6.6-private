@@ -13,6 +13,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-069: 计数打印行补 ba_err_tid_invalid 字段
+ * - ECR-v11-093: TxCCKStreamCtrl 的上界按流数校验, 校验通过后把流数下发固件
  */
 /****************************************************************************
  ****************************************************************************
@@ -21810,11 +21811,17 @@ INT TxCCKStreamCtrl(
 	if (!u1CCKTxStream)
 		u1CCKTxStream = 1;
 
-	/* sanity check for input parameter range */
-	if (u1CCKTxStream >= WF_NUM) {
+	/* ECR-v11-093: u1CCKTxStream 是流数(取值 1~4), 不是流序号; 上界因此含 4.
+	 */
+	if (u1CCKTxStream > WF_NUM) {
 		MTWF_PRINT("set wrong parameters\n");
 		return FALSE;
 	}
+
+	/* ECR-v11-093: 该命令不等固件回执, 本侧无法判定固件是否接受该值.
+	 */
+	if (MtCmdTxCCKStream(pAd, u1CCKTxStream, ucBandIdx) == RETURN_STATUS_TRUE)
+		fgStatus = TRUE;
 
 	return fgStatus;
 }

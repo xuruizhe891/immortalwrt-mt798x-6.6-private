@@ -22,6 +22,10 @@
 	---------	----------	----------------------------------------------
 */
 
+/* ECR 变更索引:
+ * - ECR-v11-093: SetCCKTxStream 的上界判据改按流数取值
+ */
+
 #include "rt_config.h"
 #include "mac_mt/fmac/mt_fmac.h"
 #ifdef TR181_SUPPORT
@@ -5621,8 +5625,9 @@ INT SetCCKTxStream(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		}
 	}
 
-	/* sanity check for input parameter range */
-	if (u1CCKTxStream >= WF_NUM || !u1CCKTxStream) {
+	/* ECR-v11-093: u1CCKTxStream 是流数(取值 1~4), 不是流序号; 上界因此含 4.
+	 */
+	if (u1CCKTxStream > WF_NUM || !u1CCKTxStream) {
 		MTWF_PRINT("set wrong parameters\n");
 		MTWF_PRINT("EX. iwpriv <interface> set CCKTxStream=1 (1~4)\n");
 		return FALSE;
