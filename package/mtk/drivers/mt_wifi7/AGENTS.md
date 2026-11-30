@@ -13,8 +13,8 @@
 - `src/mt_wifi_ap/`: 现役的 Kbuild 入口. 目录里只有 `Makefile` 一个文件, 它靠 `TOP_DIR := ../mt_wifi` 把 `src/mt_wifi/` 的全部源码组织进 `obj-$(CONFIG_MT_WIFI) += mt_wifi.o`, 产出 `mt_wifi.ko`. 因此 `src/mt_wifi/` 是被它 include 进来的源码库, 没有独立顶层 Makefile, 不构成独立入口.
 - `src/mt_wifi/`: 不参与独立编译. 它是 `mt_wifi_ap/Makefile` 的源码库, 通过 `include $(TOP_DIR)/mk/config/config.mk` 与逐条 `include $(TOP_DIR)/mk/obj/<名字>.mk` 参与链接(条目数量与名字按 `grep -n 'mk/obj' mt_wifi_ap/Makefile` 与 `ls -1 mk/obj/` 现取; 两个命令的结果不必相等 —— 目录里可能有一件不被该入口引用). 里面还有少量工具(`tools/bin2h.c` 等)是编译期 host 工具, 不是目标模块的一部分.
 - `src/wlan_hwifi/`: 第二个 Kbuild 入口(迁移完成后). 有独立顶层 Makefile, 产出 `mtk_hwifi.ko`、`mtk_pci.ko`、`mtk_wed.ko`、`connac_if.ko`、各芯片 ko 与各 dbg ko. 机制见 `src/wlan_hwifi/AGENTS.md`.
-  **序的声明**: 本文件用两个不同的序, 不要混读. 「第 N 个 Kbuild 入口」按"包内有独立顶层 Makefile 的子目录"计数; 「第 N 条 `M=`」按 `Build/Compile` 里 recipe 的执行顺序计数(`wifi_osal` → `mt_wifi_ap` → `warp_driver/warp` → `wlan_hwifi`, 位置 `mt_wifi7/Makefile:1005`/`:1012`/`:1021`/`:1029`). **本目录是第二个入口、第四条 `M=`.**
-- `src/wifi_osal/`: 第三个 Kbuild 入口(按入口序; 按 `M=` 序是第一条, `mt_wifi7/Makefile:1005`). 产出 `mt_wifi_osal.ko`, 是 20250613 的 OS 抽象层; 先于其余入口编译, 符号被 `mt_wifi_ap` 与 `wlan_hwifi` 引用(见 2.2 与 3.2).
+  **序的声明**: 本文件用两个不同的序, 不要混读. 「第 N 个 Kbuild 入口」按"包内有独立顶层 Makefile 的子目录"计数; 「第 N 条 `M=`」按 `Build/Compile` 里 recipe 的执行顺序计数(顺序是 `wifi_osal` → `mt_wifi_ap` → `warp_driver/warp` → `wlan_hwifi`, 行号现取 `grep -n 'M=' mt_wifi7/Makefile`). **本目录(wlan_hwifi)按入口序是第二个、按 `M=` 序排在 warp 之后.**
+- `src/wifi_osal/`: 第三个 Kbuild 入口(按入口序; 按 `M=` 序排最前, 行号现取). 产出 `mt_wifi_osal.ko`, 是 20250613 的 OS 抽象层; 先于其余入口编译, 符号被 `mt_wifi_ap` 与 `wlan_hwifi` 引用(见 2.2 与 3.2).
 - `src/bin/`: 不编译. 是固件二进制库(各芯片各 SKU 的 MCU/ROM patch/PHY bin), 由 install 段按配置复制到 `lib/firmware/`.
 - `src/warp_driver/warp/`: 第四个 Kbuild 入口(按入口序; 按 `M=` 序在 `mt_wifi_ap` 之后、`wlan_hwifi` 之前, 位置用 `grep -n 'M=' mt_wifi7/Makefile` 现取). warp 驱动自 ECR-v11-054 迁入本包(源码为本包树内副本), 产出 `mtk_warp.ko` 与 WOCPU 三件 bin. 符号依赖(取证方法见 3.1): 它的导出被 `wlan_hwifi` 的 `mtk_wed.ko` 引用(数目用 `nm -u` 与 `warp_driver/warp/Module.symvers` 取交集现取), 自身只引用内核侧符号; 因此它编译在 `wlan_hwifi` 之前, 不是"与其前入口无符号依赖". `../warp/` 独立包退出包扫描.
 
@@ -43,9 +43,9 @@
 
 无 `series` 时按 `ls | sort` 的字典序应用. 因此重编补丁编号时要确认没有两个 patch 改同一个文件的同一区域; 有重叠时顺序会影响结果.
 
-`patches/` 里现存补丁的前缀形态：本目录 2026-11-26 实测只剩 `972-fix-PeerProbeReqSanity.patch` 一件，它的三个 `+++` 行都是 `b/mt_wifi/...`（改 `mt_wifi/` 下文件）。历史上一度同时存在 `a/mt_wifi/...` 与 `a/wlan_hwifi/...` 两种前缀（如已删除的 `010-fix-fortify-mcu-wm-restart.patch` 改 `wlan_hwifi/mcu/mcu_wm.c`），那正是"一棵源码树两个 Kbuild 入口"的体现。判断当前形态不要凭本句：用 `grep -n '^+++' patches/*.patch` 现取。
+`patches/` 里现存补丁的前缀形态：本目录 现存补丁只剩 `972-fix-PeerProbeReqSanity.patch` 一件(清单用 `ls patches/` 现取),它的 `+++` 行都是 `b/mt_wifi/...`（改 `mt_wifi/` 下文件）。历史上一度同时存在 `a/mt_wifi/...` 与 `a/wlan_hwifi/...` 两种前缀（如已删除的 `010-fix-fortify-mcu-wm-restart.patch` 改 `wlan_hwifi/mcu/mcu_wm.c`），那正是"一棵源码树两个 Kbuild 入口"的体现。判断当前形态不要凭本句：用 `grep -n '^+++' patches/*.patch` 现取。
 
-`010-fix-fortify-mcu-wm-restart.patch` 的处置已经终结：`ECR-v11-043`（提交 `8f637fe5fa`，2026-11-22）把它的唯一 hunk 并入源码后删除了补丁文件。源码树 `wlan_hwifi/mcu/mcu_wm.c:640-643` 是 `/* ECR-v11-043: 来源 010-fix-fortify-mcu-wm-restart.patch ... */` 四行注释，`:644` 已是修正后的 `memset(req, 0, size)`、`:645` 是 `memcpy((u8 *)req + sizeof(*req), &tag, sizeof(tag))`。因此**"在源码树 grep 不到修正后的写法"这条判据已失效**——现在源码树与构建树在这一处形态相同，判据改为比对两侧该函数的 md5 或逐行文本。
+`010-fix-fortify-mcu-wm-restart.patch` 的处置已经终结：`ECR-v11-043` 把它的唯一 hunk 并入源码后删除了补丁文件。源码树 `wlan_hwifi/mcu/mcu_wm.c` 里是 `/* ECR-v11-043: 来源 010-fix-fortify-mcu-wm-restart.patch ... */` 注释，其后是修正后的 `memset(req, 0, size)` 与 `memcpy((u8 *)req + sizeof(*req), &tag, sizeof(tag))`（行号现取）。因此**"在源码树 grep 不到修正后的写法"这条判据已失效**——现在源码树与构建树在这一处形态相同，判据改为比对两侧该函数的 md5 或逐行文本。
 
 2.4 `config.in` 的可见性条件. 本文件首行是 `if PACKAGE_kmod-mt_wifi7`, 末行是 `endif #PACKAGE_kmod-mt_wifi7#`. 类似地每个 `KernelPackage/*/config` 段都 source 一份 `config.in`. 合并外部 `config.in` 内容时, 首行条件与内部条目里的 `depends on PACKAGE_kmod-<某包>` 是两层独立叠加, 可见性由两者取交集. 判错: 只改首行条件, 以为内部条目全部跟着变.
 
@@ -69,7 +69,7 @@
 
 4.3 补丁只在构建树生效. 源码树是未打补丁形态. 在 `src/` 里 grep 不到补丁新增的内容是正常形态, 不是缺陷.
 
-2026-11-26 实测的对照方法（`972-fix-PeerProbeReqSanity.patch` 的三个 hunk）: 补丁新增的独有变量 `ie_scan`(hunk 1) 在源码树 `cmm_sanity.c` 零命中、在构建树同一文件 5 处命中; 补丁新增的注释 `some clients place vendor IEs first` 源码树 0、构建树 1; hunk 2 的 `DBG_LVL_WARN` 在构建树 `fsm_sync.c` 1 处。**判据必须取补丁里才出现的字符串**（新增的变量名或注释），不要用"某函数名在源码树有就说明补丁已打"这种判法——函数名在两侧都有, 区分不了打没打补丁。
+对照方法（`972-fix-PeerProbeReqSanity.patch` 的各 hunk）: 补丁新增的独有变量 `ie_scan`(hunk 1) 在源码树 `cmm_sanity.c` 零命中、在构建树同一文件有命中; 补丁新增的注释 `some clients place vendor IEs first` 源码树零命中、构建树有命中; hunk 2 的 `DBG_LVL_WARN` 在构建树 `fsm_sync.c` 有命中。**判据必须取补丁里才出现的字符串**（新增的变量名或注释），不要用"某函数名在源码树有就说明补丁已打"这种判法——函数名在两侧都有, 区分不了打没打补丁。
 
 4.4 判"某文件是否参与编译"的最终判据是构建树里的 `.o` 与 `.o.cmd`, 不是 `src/` 里有没有该 `.c`, 也不是 `obj-m` 清单写了什么. `.o.cmd` 还有第二个用途: 它的依赖清单记着编译器实际打开的每个头文件绝对路径, 这是"某份同名头文件用的是哪一份"的唯一直接证据.
 
@@ -98,7 +98,7 @@
 
 **行号必须标树别**：该文件在构建树与源码树各有一份。两份的形态要当次核（`md5sum` 两侧对比），不要假定相同也不要假定不同。判"哪一份是当次编译输入"用构建树，判"当前源码形态"用源码树；引用行号前用 `grep -n` 现取。
 
-2026-11-26 实测（复跑入口）：两份 `wc -l` 都是 4744、`md5sum` 都是 `537d9b9a6b2f382c4a3a976552d76dc9`、`SecConfig.auth_algo = 0` 在两侧都是 `:1171`。
+对照方法(复跑入口): 两侧的 `wc -l`、`md5sum` 同值, `SecConfig.auth_algo = 0` 的行号两侧一致(数值与行号现取)。
 
 两个判据的覆盖范围不同, 不能互相替代: `IS_WCID_VALID` 判的是总表项数(`WTBL_MAX_NUM` → `PD_GET_HW_WTBL_MAX`), `VALID_UCAST_ENTRY_WCID` 判的是 ucast 段项数(`GET_MAX_UCAST_NUM` → `PD_GET_HW_UCAST_WTBL_MAX`). 两者的数值来自 `chip_cap` 里两个不同字段(`wtbl_max_entries` 与 `wtbl_ucast_entries`), 都由 `hc_set_chip_wtbl_num`(`src/mt_wifi/hw_ctrl/hdev_ctrl.c`)的两个形参分别写入; 本构建的写入点是 `src/mt_wifi/chip/mt7992/mt7992.c` 的 mactbl 调整函数, 其中 `max` 形参来自 `get_max_uwtbl_num(hw, TRUE)`(含 bcast 段)、`ucast` 形参来自同一函数的 `FALSE` 分支(纯 unicast 段). 需要哪一层由用途决定 —— 走 BC/MC 段的逻辑必须用总表判据, 只处理单播 STA 的逻辑用 ucast 判据 —— 但**任何从固件事件、ATE 命令或上层命令拿到的 wcid 在使用前必须自己判**, 因为整条链上的上游入口未必判过.
 
@@ -124,9 +124,9 @@
 
 4.11 名字像 Hook 的函数, 先查调用点再信它的作用.
 
-本目录有实例: `src/mt_wifi/chip/mcu/mcu.c` 的 `ChipOpsMCUHook` 给 `RTMP_CHIP_OP` 的 **5 个**成员赋了非 NULL 实现(`FwInit`、`FwExit`、`MtCmdTx`、`MCUCtrlInit`、`MCUCtrlExit`, 赋值行 `mcu.c:48-52`), 而在 `src/` 全树**没有调用点** —— `grep -rn 'ChipOpsMCUHook' src/` 只命中定义(`mcu.c:43`)与声明(`mcu.h:70`)两行. 后果: 其中四个 MCU 成员(`FwInit`、`FwExit`、`MCUCtrlInit`、`MCUCtrlExit`)运行期仍为零初始化; **`MtCmdTx` 不受影响**, 它另有三个芯片侧的独立赋值点(`chip/mt7992/mt7992.c:13483`、`chip/mt7993/mt7993.c:13125`、`chip/mt7990/mt7990.c:12858`, 均赋 `MtCmdSendMsg`), 消费点在 `hw_ctrl/cmm_chip.c:57-58` 且带判空. 判「某成员是否零初始化」必须逐个查它的全部赋值点, 不能因为共用同一个赋值函数就一起判.
+本目录有实例: `src/mt_wifi/chip/mcu/mcu.c` 的 `ChipOpsMCUHook` 给 `RTMP_CHIP_OP` 的成员 `FwInit`、`FwExit`、`MtCmdTx`、`MCUCtrlInit`、`MCUCtrlExit` 赋了非 NULL 实现(赋值行号现取), 而在 `src/` 全树**没有调用点** —— `grep -rn 'ChipOpsMCUHook' src/` 只命中定义与声明. 后果: 其中 `FwInit`、`FwExit`、`MCUCtrlInit`、`MCUCtrlExit` 运行期仍为零初始化; **`MtCmdTx` 不受影响**, 它另有芯片侧的独立赋值点(`chip/mt7992/mt7992.c`、`chip/mt7993/mt7993.c`、`chip/mt7990/mt7990.c` 均赋 `MtCmdSendMsg`, 行号现取), 消费点在 `hw_ctrl/cmm_chip.c` 且带判空. 判「某成员是否零初始化」必须逐个查它的全部赋值点, 不能因为共用同一个赋值函数就一起判.
 
-这四条的消费面要分开看, 不能笼统说"消费点全不可达": `FwInit` 的消费链起点 `WfMcuSysInit` 与 `FwExit` 的起点 `WfMcuSysExit` 在 `src` 全树**零调用点**(只有定义与 `hw_init.h` 里的声明); `MCUCtrlExit` 经 `MCUSysExit` ← `WfMcuSysExit` 同样不可达; **但 `MCUCtrlInit` 有一个在用路径** —— `src/mt_wifi/common/mlme.c:4820` 调 `MTMlmeLpExit`(该函数在 `#ifdef RTMP_MAC_PCI` 内, 定义 `hw_ctrl/cmm_chip_mt.c:106`), 其函数体首句(`:112`)就是 `MCU_CTRL_INIT(pAd)`; `MCU_CTRL_INIT` 宏定义在 `include/hw_ctrl/cmm_chip.h:1490`. 该路径存在, 只是成员为 NULL 所以在判空处跳过.
+这四条的消费面要分开看, 不能笼统说"消费点全不可达": `FwInit` 的消费链起点 `WfMcuSysInit` 与 `FwExit` 的起点 `WfMcuSysExit` 在 `src` 全树**零调用点**(只有定义与 `hw_init.h` 里的声明); `MCUCtrlExit` 经 `MCUSysExit` ← `WfMcuSysExit` 同样不可达; **但 `MCUCtrlInit` 有一个在用路径** —— `src/mt_wifi/common/mlme.c` 调 `MTMlmeLpExit`(该函数在 `#ifdef RTMP_MAC_PCI` 内, 定义在 `hw_ctrl/cmm_chip_mt.c`), 其函数体首句就是 `MCU_CTRL_INIT(pAd)`; `MCU_CTRL_INIT` 宏定义在 `include/hw_ctrl/cmm_chip.h`(行号均现取). 该路径存在, 只是成员为 NULL 所以在判空处跳过.
 
 判错: 看到 `pChipOps->FwInit = hif_mcu_fw_init` 这样的赋值就断言"固件下载入口已挂上". 正确的判法三步: 赋值点是否存在、赋值所在函数是否有调用点、消费点是否带判空. 第一与第二条都成立才算挂上; 只有第一条时, 结论是"源码写了、运行期没接".
 
@@ -134,7 +134,7 @@
 
 4.12 同一份 EEPROM 镜像里可能有两套偏移: 驱动宏指向的一段与文档分析的一段不是同一段.
 
-本目录有实例: `mt_wifi/include/chip/mt7992.h` 的四个 EEPROM 偏移宏(`:172-175`: `TSSI_CAL_2G_EEPROM_OFST 0x308`、`TSSI_CAL_5G_EEPROM_OFST 0x380`、`TX_DNL_CAL_EEPROM_OFST 0xAFC`、`RX_GAIN_CAL_EEPROM_OFST 0x1830`; 尺寸 `:168-169`: `TSSI_CAL_2G_SIZE (9*4)`、`TSSI_CAL_5G_SIZE (48*4)`)分别是 TSSI 2G、TSSI 5G、TX_DNL、RX Gain 四区的起点; 而 `docs/06-device/0697`(0802 仓)分析的 TSSI 温度补偿区、per-channel delta、per-rate TX delta、per-chain gain 四区用的是另一组偏移. 用本机 factory 镜像逐段核对(2026-11-26 复跑, 镜像 `tmp/历史包/9.10/ImmortalWrt.mtd2.factory.bin` 4194304 字节 md5 `dbe337fb74c7d9e06ca8abe01159c09b`): **驱动宏指向的 TSSI 2G(0x308, 36 字节)、TSSI 5G(0x380, 192 字节)、RX Gain(0x1830, 64 字节)三区非零字节数都是 0**; `TX_DNL`(0xAFC, 632 字节)非零 12; 0697 那组四区非零数分别是 146/230、172/176、38/256、618/692. 复跑脚本 `/tmp/20261126-94-eeprom-offset-check.py`(非永久保留; 重建方法: 按本节列出的偏移与尺寸切段统计非零字节). 完整数值见 0802 的 `docs/06-device/0697` 十三节与 `tmp/ai-sessions/20261118-源码问题处理底稿.md` 第十三节, 本文件按第 6.4 节不展开.
+本目录有实例: `mt_wifi/include/chip/mt7992.h` 的 EEPROM 偏移宏(行号现取: `TSSI_CAL_2G_EEPROM_OFST 0x308`、`TSSI_CAL_5G_EEPROM_OFST 0x380`、`TX_DNL_CAL_EEPROM_OFST 0xAFC`、`RX_GAIN_CAL_EEPROM_OFST 0x1830`; 尺寸(行号现取): `TSSI_CAL_2G_SIZE (9*4)`、`TSSI_CAL_5G_SIZE (48*4)`)分别是 TSSI 2G、TSSI 5G、TX_DNL、RX Gain 四区的起点; 而 `docs/06-device/0697`(0802 仓)分析的 TSSI 温度补偿区、per-channel delta、per-rate TX delta、per-chain gain 四区用的是另一组偏移. 用本机 factory 镜像逐段核对(复跑, 镜像 `tmp/历史包/9.10/ImmortalWrt.mtd2.factory.bin` 4194304 字节 md5 `dbe337fb74c7d9e06ca8abe01159c09b`): **驱动宏指向的 TSSI 2G(0x308, 36 字节)、TSSI 5G(0x380, 192 字节)、RX Gain(0x1830, 64 字节)三区非零字节数都是 0**; `TX_DNL`(0xAFC, 632 字节)非零 12; 0697 那组四区非零数分别是 146/230、172/176、38/256、618/692. 复跑脚本 `/tmp/20261126-94-eeprom-offset-check.py`(非永久保留; 重建方法: 按本节列出的偏移与尺寸切段统计非零字节). 完整数值见 0802 的 `docs/06-device/0697` 十三节与 `tmp/ai-sessions/20261118-源码问题处理底稿.md` 第十三节, 本文件按第 6.4 节不展开.
 
 这意味着两件事必须分开取证, 不能相互替代:
 - "驱动宏写的是哪个偏移" —— 看头文件的宏定义, 是源码事实;
@@ -144,17 +144,17 @@
 
 4.13 EEPROM 提取与 MAC 分配的链路形态(e2p 文件从哪来、MAC 由谁给).
 
-e2p 文件(`/lib/firmware/e2p`)在本仓**只有一个生效的生成脚本**：`files/wifi_e2p.init`（装成 `/etc/init.d/wifi_e2p`，`START=07`）。`files/` 下另有一件 `wifi_e2p_sdb.init`，只在 `CONFIG_MTK_WIFI7_SEL_DUAL_BAND_SUPPORT=y` 时覆盖安装（`Makefile:1117-1121`），本构建该选项 `is not set`（`.config:5634`），故不生效。判据：`find package -name 'wifi_e2p*'`、`grep -n 'wifi_e2p' mt_wifi7/Makefile`、`grep -n 'CONFIG_MTK_WIFI7_SEL_DUAL_BAND_SUPPORT' .config` 三个命令当次取；`85_wifi_e2p` 与 `10-mt7992-e2p` 这两个文件名在代码面（`package/`、`target/` 下除本文件外的全部文件）零命中（2026-11-26 实测）。复跑命令要把本文件排除在外 —— 本句本身就含这两个名字，`grep -rn` 全仓会命中本行，那是自指不是证据。`ECR-v11-036`（`dd157847b3`）的提交说明写明初版三件合并成这一件及依据（`START=07` 早于 boot 的 `START=10`，WiFi 模块由 boot 里的 `/sbin/kmodloader` 触发，故 e2p 在驱动起来之前已就位）。
+e2p 文件(`/lib/firmware/e2p`)在本仓**只有一个生效的生成脚本**：`files/wifi_e2p.init`（装成 `/etc/init.d/wifi_e2p`，`START=07`）。`files/` 下另有一件 `wifi_e2p_sdb.init`，只在 `CONFIG_MTK_WIFI7_SEL_DUAL_BAND_SUPPORT=y` 时覆盖安装（`Makefile 的 install 段, 行号现取`），本构建该选项 `is not set`（`.config 取值现取`），故不生效。判据：`find package -name 'wifi_e2p*'`、`grep -n 'wifi_e2p' mt_wifi7/Makefile`、`grep -n 'CONFIG_MTK_WIFI7_SEL_DUAL_BAND_SUPPORT' .config` 三条命令现取；`85_wifi_e2p` 与 `10-mt7992-e2p` 这两个文件名在代码面（`package/`、`target/` 下除本文件外的全部文件）零命中。复跑命令要把本文件排除在外 —— 本句本身就含这两个名字，`grep -rn` 全仓会命中本行，那是自指不是证据。`ECR-v11-036`的提交说明写明初版三件合并成这一件及依据（`START=07` 早于 boot 的 `START=10`，WiFi 模块由 boot 里的 `/sbin/kmodloader` 触发，故 e2p 在驱动起来之前已就位）。
 
 提取公式是 `head -c (offset+size)` 按字节读 factory 分区，offset/size 取自 `l1profile.dat` 的 `INDEX0_EEPROM_name`/`_offset`/`_size`（缺省 `e2p`/`0x0`/`0x15c800`），带尺寸校验（短读即删 `$FW.tmp` 不交付）。
 
-本构建 `-DPROPRIETARY_DRIVER_SUPPORT` 成立——来源是 `src/mt_wifi/mk/config/config.mk:61` 的 `WFLAGS += -DMT_WIFI_MODULE -DPROPRIETARY_DRIVER_SUPPORT`（无条件），产物证据是 `hw_ctrl/.ee_flash.o.cmd` 命令行里该宏命中 1 次。因此 `ee_flash.c` 走 `flash_bin_read`（`:37` 定义、`:60` 绑定 `flash_read`）读 e2p 文件填充 EEPROMImage，不读 MTD（`:103` 的 `ra_mtd_read_nm` 分支在 `#ifdef` 内被预处理删除）。
+本构建 `-DPROPRIETARY_DRIVER_SUPPORT` 成立——来源是 `src/mt_wifi/mk/config/config.mk` 的 `WFLAGS += -DMT_WIFI_MODULE -DPROPRIETARY_DRIVER_SUPPORT`（无条件），产物证据是 `hw_ctrl/.ee_flash.o.cmd` 命令行里该宏命中 1 次。因此 `ee_flash.c` 走 `flash_bin_read`(定义与 `flash_read` 绑定的行号现取)读 e2p 文件填充 EEPROMImage，不读 MTD(行号现取, `ra_mtd_read_nm` 分支在 `#ifdef` 内被预处理删除）。
 
-WiFi MAC **不经 e2p 补写**(历史: 早期版本曾向 e2p 0x04/0x0a 写 MAC, 实现写成十六进制文本而非字节, 写坏 MAC 致 rai0 起不来, 后整块撤销). 正解是 dat 链路: `02_network` 从 factory 0x1e001c 提取真 MAC 写 dat 的 `MacAddress_Default`, `mtwifi_cfg` 转写为 `MacAddress`, 驱动侧 `NICReadEEPROMParameters`(`eeprom.c:490`)三级覆盖——dat 的 MacAddress 优先(`bLocalAdminMAC` 置位, `eeprom.c:567`)→ 模块参数 → EEPROM 0x04/0x0a 回退(该两位是 MTK 模板默认值, 产线未覆写).
+WiFi MAC **不经 e2p 补写**(历史: 早期版本曾向 e2p 0x04/0x0a 写 MAC, 实现写成十六进制文本而非字节, 写坏 MAC 致 rai0 起不来, 后整块撤销). 正解是 dat 链路: `02_network` 从 factory 0x1e001c 提取真 MAC 写 dat 的 `MacAddress_Default`, `mtwifi_cfg` 转写为 `MacAddress`, 驱动侧 `NICReadEEPROMParameters`(`eeprom.c`)三级覆盖——dat 的 MacAddress 优先(`bLocalAdminMAC` 置位, 行号现取)→ 模块参数 → EEPROM 0x04/0x0a 回退(该两位是 MTK 模板默认值, 产线未覆写).
 
 **两个机型的 MAC 偏移不同, 不可互抄**: 7230 是 band0=label+2、band1=label+3(网口占 +0/+1); 7299 才是 +0/+2. `MAC_ADDR_ADJACENT_CHK`(**配置面无条件开**: `src/mt_wifi/mk/config/config_ap.mk` 的 `WFLAGS += -DMAC_ADDR_ADJACENT_CHK`, 不受任何 `ifeq` 条件控制; 产物证据 `hw_ctrl/.eeprom.o.cmd` 命令行里该宏存在)在最高 band 初始化末尾比较相邻 band MAC 末字节高 4 位, 相同即打印告警(`eeprom.c` 的 `#ifdef MAC_ADDR_ADJACENT_CHK` 块, 行号现取)——两 band 的 MAC 由 label 加连续值派生时该告警属预期, 不表示异常. 本设备的依据见 `target/linux/mediatek/filogic_a73/base-files/etc/board.d/02_network` 的 `ECR-v11-036` 注释段.
 
-判错: 看 e2p 里 0x04/0x0a 是 MTK 默认 MAC 就以为提取丢了真 MAC(真 MAC 在 factory 0x1e001c 的 M1CT 块, 由 dat 链路消费); 以为 WiFi MAC 走 dts nvmem(7230 的 WiFi 节点只挂 `eeprom_factory_0` 整镜像, MAC cell 只挂 gmac0/gmac1); 把 7299 的偏移表当 7230 的. iBF 相位校准区(0xC00 起, G0 至 G12)的偏移表是 `au2Mt7992IBfCalEEPROMOffset[13]`(`mt7992.c:6087` 定义), ATE 写回面, 上界校验在 `:6155` 与 `:6374`(两处都是 `ARRAY_SIZE` 比较). 判据: `grep -n 'au2Mt7992IBfCalEEPROMOffset' src/mt_wifi/chip/mt7992/mt7992.c` 现取全部消费点(2026-11-26 实测 11 处), 不要只凭 `:6087` 与 `:6155` 两个数字.
+判错: 看 e2p 里 0x04/0x0a 是 MTK 默认 MAC 就以为提取丢了真 MAC(真 MAC 在 factory 0x1e001c 的 M1CT 块, 由 dat 链路消费); 以为 WiFi MAC 走 dts nvmem(7230 的 WiFi 节点只挂 `eeprom_factory_0` 整镜像, MAC cell 只挂 gmac0/gmac1); 把 7299 的偏移表当 7230 的. iBF 相位校准区(0xC00 起, G0 至 G12)的偏移表是 `au2Mt7992IBfCalEEPROMOffset[13]`(`mt7992.c` 定义, 行号现取), ATE 写回面, 上界校验处都是 `ARRAY_SIZE` 比较(行号现取). 判据: `grep -n 'au2Mt7992IBfCalEEPROMOffset' src/mt_wifi/chip/mt7992/mt7992.c` 现取全部消费点, 不要只凭写死的行号.
 
 ## 5. 待验证登记
 
