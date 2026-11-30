@@ -13,6 +13,13 @@
 	Module Name: wifi_offload
 	warp_fwdl.c
 */
+
+/*
+ * ECR 变更索引:
+ * - ECR-v11-092: warp_fw_init 的固件名缓冲区容量取自 WARP_CHIP_SET 的编译期长度,
+ *   固件名拼接改为有界写入.
+ */
+
 #include "warp.h"
 #include "warp_hw.h"
 #include <linux/firmware.h>
@@ -20,6 +27,17 @@
 #define WOCPU_DATA_DEV_NODE "mediatek,wocpu_data"
 #define WOCPU_BOOT_DEV_NODE "mediatek,wocpu_boot"
 #define FW_DL_TIMEOUT		((3000 * HZ)/1000)	/* system ticks -- 100 ms*/
+
+/*
+ * WARP_CHIP_SET 由 Makefile 以字符串字面量传入, sizeof 得字符数加结尾零.
+ * 未传入时给 1, 使函数仍能编过并走 err_out;
+ * 传入时 chip_name 的容量随芯片名长度自动确定.
+ */
+#ifdef WARP_CHIP_SET
+#define WARP_FW_CHIP_NAME_MAX	sizeof(WARP_CHIP_SET)
+#else
+#define WARP_FW_CHIP_NAME_MAX	1
+#endif
 
 struct fw_dl_buf {
 	u8 *img_ptr;
@@ -178,31 +196,32 @@ static int warp_fw_init(struct warp_entry *warp)
 {
 	const struct firmware *fw_entry;
 	int ret = -1;
-	int print_ret = 0;
 	struct platform_device *pdev = warp->wed.pdev;
 	struct warp_fwdl_ctrl *ctrl = &warp->woif.fwdl_ctrl;
-	char bin_name[100] = {0}, chip_name[7] = {0};
+	char chip_name[WARP_FW_CHIP_NAME_MAX] = {0};
+	/* 预留量按格式串的最坏展开算, 改动格式串时须同步这里的增量 */
+	char bin_name[WARP_FW_CHIP_NAME_MAX + 32] = {0};
 
 #ifdef WARP_CHIP_SET
-	print_ret = snprintf(chip_name, strlen(WARP_CHIP_SET)+1, "%s", WARP_CHIP_SET);
-	if (print_ret)
-		warp_dbg(WARP_DBG_ERR, "%s:print error\n", __func__);
+	u32 chip_len = strlen(WARP_CHIP_SET);
+	u32 name_len;
 
-	if (warp->wed.ver == 2 && warp->wed.sub_ver == 0 ) {
-		memcpy(bin_name, chip_name, strlen(WARP_CHIP_SET));
-		print_ret = snprintf(&bin_name[strlen(WARP_CHIP_SET)],
-				sizeof(bin_name)-strlen(WARP_CHIP_SET),
-				"_WOCPU%d_RAM_CODE_release.bin", warp->idx);
-		if (print_ret)
-			warp_dbg(WARP_DBG_ERR, "%s:print error\n", __func__);
+	memcpy(chip_name, WARP_CHIP_SET, chip_len);
+
+	if (warp->wed.ver == 2 && warp->wed.sub_ver == 0) {
+		name_len = chip_len;
+		memcpy(bin_name, chip_name, name_len);
 	} else {
-		memcpy(bin_name, &chip_name[2], strlen(WARP_CHIP_SET)-2);
-		print_ret = snprintf(&bin_name[(strlen(WARP_CHIP_SET)-2)],
-				sizeof(bin_name)-strlen(WARP_CHIP_SET)-2,
-				"_WOCPU%d_RAM_CODE_release.bin", warp->idx);
-		if (print_ret)
-			warp_dbg(WARP_DBG_ERR, "%s:print error\n", __func__);
+		/* 跳过芯片名前两个字符, 例如 mt7988 取 7988;
+		 * 芯片名不足三字符时无法拼出有效固件名, 走 err_out */
+		if (chip_len <= 2)
+			goto err_out;
+		name_len = chip_len - 2;
+		memcpy(bin_name, &chip_name[2], name_len);
 	}
+
+	snprintf(&bin_name[name_len], sizeof(bin_name) - name_len,
+		 "_WOCPU%d_RAM_CODE_release.bin", warp->idx);
 #else
 	goto err_out;
 #endif
