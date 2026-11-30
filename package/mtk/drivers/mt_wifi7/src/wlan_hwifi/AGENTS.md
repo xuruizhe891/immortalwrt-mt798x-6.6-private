@@ -60,6 +60,23 @@
 启用后, 上层包的 `Build/Compile` 里有复制/拼接步骤, 把变体改成无后缀的正式文件名. 两侧形态(数字随基线变化, 按本行命令现取): 构建树 `mt_wifi/include/hw_ctrl/mcu_hdr/` 的 `.h` 件数与源码树同名目录的件数、其中无后缀件与带后缀变体的分布, 用 `ls -1 <目录> | wc -l` 与逐件文件名后缀形态现取, 不要凭本节数字. 无后缀件不必然是"简单去后缀"得来——有的已是正式名形态原样复制, 不走 recipe 改名.
 **并非所有无后缀文件都是"简单去后缀"**：判据是上层 `../../Makefile` 的 `Build/Compile/mt7992` 与 `Build/Compile/mt7990` 两段(行号现取), 不要假定统一去后缀。核对方法(脚本逐件 md5 对照两侧同名文件): 大部分件与源码树同名同 md5(原样复制), 少数件是 recipe 生成的新名, 都在 mt7992 侧, 取自带后缀变体——实例: `WIFI_RAM_CODE_MT7992_1_1.h` 的内容等于 `WIFI_RAM_CODE_MT7992_idx_1_1_.h` 而不等于 `WIFI_RAM_CODE_MT7992_1_1_.h`, 原因是 `.config` 的 `CONFIG_MTK_WIFI7_FW_LOG_TYPE="idx_log"` 命中 `../../Makefile` 的 `idx_log` 分支。源码树里本就没有的只有 recipe 生成的那几件; `WIFI_MT7993_*` 的无后缀件在源码树里已是正式名形态, 属原样复制, 不是 recipe 生成。
 
+3.6 `MT_WIFI_COMMON_SUPPORT` 的消费点不在本目录树内, 而在被引入的 `mt_wifi/include/os/mt_linux.h`.
+
+本目录的 `core.h` 与 `utility.h` 都 `#include "os/mt_linux.h"`(行号现取 `grep -n 'os/mt_linux.h' core.h utility.h`). 该头按 `MT_WIFI_COMMON_SUPPORT` 分成两支:
+
+- 定义时给出 `mt_debugfs_*`、`mt_init_dummy_netdev`、`mt_get_online_cpus`、`mt_put_online_cpus`、`mt_unregister_oom_notifier` 的函数声明, 实现在 `mt_wifi_osal.ko` 并以裸 `EXPORT_SYMBOL` 导出;
+- 未定义时走 `#else` 分支, 把 `mt_debugfs_*` 宏映射为裸 `debugfs_*`, 把 `mt_init_dummy_netdev` 宏映射为 `init_dummy_netdev`.
+
+因此**在本目录里 `grep -rn MT_WIFI_COMMON_SUPPORT .` 零命中不构成"该宏无消费点"的证据**, 该判据的检索范围取错了: 消费点在被 include 进来的头里, 不在本目录内.
+
+为什么这个宏必须定义: 内核侧的 `debugfs_*` 与 `init_dummy_netdev` 都是 `EXPORT_SYMBOL_GPL`. 本目录产出的模块引用 proprietary 模块 `mt_wifi` 的符号后会继承 `TAINT_PROPRIETARY_MODULE`; 内核 `kernel/module/main.c` 的 `resolve_symbol` 用 `gplok = !(mod->taints & (1 << TAINT_PROPRIETARY_MODULE))` 决定能否解析 GPL-only 符号, 于是这些符号在加载期逐个报 `Unknown symbol`, 模块加载失败, 且 modpost 阶段不会报错(它只看 `MODULE_LICENSE` 字符串, 本目录全树是 `Dual BSD/GPL`, 判为兼容). 走声明分支后调用的是 osal 的裸导出封装, 不受 GPL-only 限制.
+
+判据:`grep -n` 于 `../../Makefile` 找 `NOSTDINC_FLAGS` 的赋值与第四条 `M=` 的命令行; 本目录 `Makefile` 里应当有一条无条件的 `ccflags-y += -DMT_WIFI_COMMON_SUPPORT`(行号现取). 最终判据是目标文件 `.o.cmd` 命令行里该宏存在, 以及该 ko 的 `nm -u` 里没有裸 `debugfs_*` 与 `init_dummy_netdev`.
+
+判错: 只把 `-DMT_WIFI_COMMON_SUPPORT` 加到上层的 `NOSTDINC_FLAGS`(那条只作用于 `mt_wifi_ap` 入口); 只加到 `KCFLAGS` 而 `CONFIG_MTK_WIFI7_OSAL_SUPPORT` 未选(那个分支不产生宏); 在本目录 grep 不到宏名就断言该宏无消费点.
+
+风险面:`tools/mt7992_dbg.c` 与另外三个 `tools/*_dbg.c` 里的 `mt_debugfs_create_file_unsafe` 在 `#ifdef HW_DBG` 内, 而 osal 没有该函数的封装与声明. `HW_DBG` 在本构建未定义, 故当前不触发; 一旦有人定义它, 定义 `MT_WIFI_COMMON_SUPPORT` 后会立即产生未解析符号.
+
 ## 4. 动手前必读
 
 4.1 先确认改的是哪一份副本(见 1.2), 再动手. 两份已分叉, 只有 mt_wifi7 版那一份参与编译.

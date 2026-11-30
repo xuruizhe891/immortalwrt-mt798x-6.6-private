@@ -35,6 +35,19 @@ ccflags-y += -Werror -Wall -g \
 # ---------------------------------------------------------------------------
 ccflags-y += -include mt_osal.h
 
+# ---------------------------------------------------------------------------
+# ECR-v11-084: 本目录的编译单元经 core.h 与 utility.h 引入
+# mt_wifi/include/os/mt_linux.h, 该头按 MT_WIFI_COMMON_SUPPORT 分成两支: 定义时给出
+# mt_debugfs_* 等函数声明, 未定义时走 #else 分支, 把 mt_debugfs_* 宏映射为裸 debugfs_*.
+# 内核侧的 debugfs_* 是 EXPORT_SYMBOL_GPL; 本目录产出的模块引用了 proprietary 模块
+# mt_wifi 的符号后继承 taint, 内核在解析其未定义符号时按非 GPL 模块处理, GPL-only 符号
+# 拒绝解析, 加载时逐个报 Unknown symbol. mt_wifi_osal.ko 以裸 EXPORT_SYMBOL 导出同名的
+# mt_* 封装, 走声明分支才能取到这些封装.
+# 该宏的消费点在引入的 mt_linux.h 内, 不在本目录树内 —— 判断它是否生效的唯一依据是
+# 目标文件 .o.cmd 命令行里的 -D 全集, 不是在本目录里能否 grep 到宏名.
+# ---------------------------------------------------------------------------
+ccflags-y += -DMT_WIFI_COMMON_SUPPORT
+
 ifeq ($(WM_RAM),mobile)
 	ccflags-y += -DCONFIG_HWIFI_MOBILE_SUPPORT
 else
