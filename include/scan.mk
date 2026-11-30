@@ -1,3 +1,7 @@
+#
+# ECR 变更索引:
+# - ECR-v11-091: 包扫描缓存的过期判据覆盖构建框架全部 .mk 与 feed 内全部 .mk
+#
 include $(TOPDIR)/include/verbose.mk
 include $(TOPDIR)/rules.mk
 TMP_DIR:=$(TOPDIR)/tmp
@@ -21,10 +25,16 @@ endef
 ifeq ($(SCAN_NAME),target)
   SCAN_DEPS=image/Makefile profiles/*.mk $(TOPDIR)/include/kernel*.mk $(TOPDIR)/include/target.mk image/*.mk
 else
-  SCAN_DEPS=$(TOPDIR)/include/package*.mk
-ifneq ($(call feedname,$(SCAN_DIR)),)
-  SCAN_DEPS += $(TOPDIR)/feeds/$(call feedname,$(SCAN_DIR))/*.mk
-endif
+  # ECR-v11-091: 过期判据须覆盖包 Makefile 可能 include 的任意 .mk; 被 include 的文件后出现
+  # 或更新时若缓存不重建, 该包在包索引里只剩 Source-Makefile 而缺 Package 条目,
+  # 后果是产物缺该包而编译全程不报错.
+  # feeds 一侧用 find 而非通配符: 被 include 的 feed 模块多数在二级以上目录 (语言类包的
+  # python3-package.mk 一类), 通配符只到一级目录会漏. 用 := 使 find 只在定义时执行一次,
+  # 否则依赖行按每个包的规则展开, 每个包都要跑一次 find.
+  # find 排除 feeds/*.tmp: 那是扫描自身每次生成的产物, 纳入依赖会让扫描触发自身过期.
+  SCAN_DEPS:=$(wildcard $(TOPDIR)/include/*.mk) \
+    $(shell find $(TOPDIR)/feeds -type f -name '*.mk' \
+      -not -path '$(TOPDIR)/feeds/*.tmp/*' 2>/dev/null)
 endif
 
 ifeq ($(IS_TTY),1)
