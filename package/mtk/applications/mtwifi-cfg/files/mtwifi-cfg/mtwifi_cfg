@@ -23,6 +23,7 @@
  * - ECR-v11-073: 无线高级配置项写入 dat, 其中逐 wdev 的键按 AP 数写多值
  * - ECR-v11-074: 配置写入改为可判定成败并中止
  * - ECR-v11-075: BssidNum 按实际 AP 数写入
+ * - ECR-v11-087: band 与 htmode 缺省时按设备在本芯片内的 band 序取默认值, 不再中止
 ]]
 
 local cjson = require "cjson"
@@ -466,6 +467,32 @@ function mtwifi_cfg_setup(argv)
     end
 
     -- setup wireless mode
+    -- ECR-v11-087: band 与 htmode 缺省时按设备在本芯片内的 band 序取默认值, 不再中止.
+    -- netifd 侧 config_add_string 未设置的字符串项不会出现在下发的 JSON 里, 故未配置
+    -- 这两项的频段必然走到 type(nil) ~= type("") 分支; 该分支原先直接退出, 使该频段
+    -- 整体不可用. 设备段缺失 band 时, 本芯片内的 band 序由 l1profile 的 subidx 给出
+    -- (subidx 1 为 2.4G, 2 为 5G); detect_mtwifi 生成配置时对这两段的判据与此一致.
+    local band = cfg.config.band
+    if not band then
+        local subidx = tonumber(dev.subidx)
+        if subidx == 1 then
+            band = "2g"
+        elseif subidx == 2 then
+            band = "5g"
+        elseif subidx == 3 then
+            band = "6g"
+        end
+        cfg.config.band = band
+    end
+
+    if type(cfg.config.htmode) ~= type("") then
+        local band_default = {
+            ["2g"] = "EHT40",
+            ["5g"] = "EHT160",
+            ["6g"] = "EHT160",
+        }
+        cfg.config.htmode = band_default[band]
+    end
     if type(cfg.config.htmode) ~= type("") then
         nixio.syslog("err", "mtwifi-cfg: invalid htmode!")
         os.exit(1) -- ECR-v11-070
