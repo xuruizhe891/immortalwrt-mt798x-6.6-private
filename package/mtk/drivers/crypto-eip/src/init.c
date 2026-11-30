@@ -10,7 +10,7 @@
  * ECR 变更索引:
  * - ECR-v11-077: lookaside 形态下算法注册的失败不再被静默丢弃, 注册不完整即中止模块载入
  * - ECR-v11-081: PEC 初始化的返回值上传给载入路径, 失败时回退强制开时钟
- * - ECR-v11-082: lookaside 四环工作队列在模块卸载与载入失败时销毁
+ * - ECR-v11-082: lookaside 各环工作队列在模块卸载与载入失败时销毁
  * - ECR-v11-083: of_find_device_by_node 取得的 platform device 引用成对归还
  */
 
@@ -167,9 +167,9 @@ static void mtk_crypto_lookaside_ring_release(int ring)
 	priv->mtk_eip_ring[ring].workqueue = NULL;
 }
 
-/* ECR-v11-082: 工作队列必须先于 PEC 去初始化销毁. 内核的 destroy_workqueue
- * 会先排空已进入执行队列的工作再释放队列对象, 故在途请求得以完成后才关闭环.
- * cancel_work_sync 保证销毁开始后不再有新的请求进入处理函数.
+/* ECR-v11-082: 逐环释放本模块建立的工作队列. destroy_workqueue 会先排空已进入
+ * 执行队列的工作再释放队列对象, cancel_work_sync 保证销毁开始后不再有新的请求
+ * 进入处理函数.
  */
 static void mtk_crypto_lookaside_data_exit(void)
 {
@@ -530,7 +530,6 @@ static int __init mtk_crypto_eip_dts_init(void)
 	if (!crypto_pdev)
 		return -ENODEV;
 
-	/* 引用一经取得即登记, 使 mtk_crypto_eip_dts_deinit 成为唯一归还点 */
 	crypto_pdev_ref = crypto_pdev;
 
 	/* check crypto platform device is ready */
@@ -570,9 +569,9 @@ err_dts:
 	return ret;
 }
 
-/* ECR-v11-081: mtk_ddk_pec_init 的返回值上传给 mtk_crypto_eip_init, 使 PEC 初始化
- * 失败时模块载入失败而不是以成功状态留在内核里. 内核在 init 返回负值时走
- * free_module 而不调用 module_exit, 故这条失败路径必须在本函数内回退强制开时钟.
+/* ECR-v11-081: mtk_ddk_pec_init 返回 PEC_STATUS_BUSY 之外的错误或重试耗尽时,
+ * 把两处强制开时钟写回 0 后返回该错误码. 内核在 init 返回负值时走 free_module
+ * 而不调用 module_exit, 故时钟回退只能在本函数内完成.
  */
 static int __init mtk_crypto_eip_hw_init(void)
 {
