@@ -40,3 +40,5 @@ git-src
 *.tags
 .clangd
 .clangd/**
+/.kimicode/**
+/.kimi-code
