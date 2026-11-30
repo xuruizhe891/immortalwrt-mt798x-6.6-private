@@ -20,7 +20,7 @@
  * - ECR-v11-070: 业务失败分支改以非零退出码结束, 供 netifd 判定
  * - ECR-v11-071: 固定延时改为按状态轮询
  * - ECR-v11-072: 同芯片双频设备的重启范围按数据变更类型收窄
- * - ECR-v11-073: 无线高级配置项写入 dat
+ * - ECR-v11-073: 无线高级配置项写入 dat, 其中逐 wdev 的键按 AP 数写多值
 ]]
 
 local cjson = require "cjson"
@@ -642,24 +642,39 @@ function mtwifi_cfg_setup(argv)
     end
 
     -- device-level PHY overrides (set after vif_cfgs reset to override defaults)
+    -- ECR-v11-073: 以下六个逐 wdev 的键在驱动侧按 ";" 取第 i 项写第 i 个 wdev,
+    -- 单值形态只有第 0 个 BSS 拿到设定, 其余 BSS 保持重置循环填入的模板默认值.
+    -- cfg2dat 对 nil 返回 nil; token_set 收到 nil 会直接返回 nil, 令整键变成 nil
+    -- (等于删键), 故先判 nil 再按 bssid_num 拼多值.
+    local function set_multi(key, v)
+        if v == nil then
+            return
+        end
+        local s = ""
+        for i = 1, bssid_num do
+            s = utils.token_set(s, i, v)
+        end
+        dats[key] = s
+    end
+
     if cfg.config.gi ~= nil then
-        dats.HT_GI = tostring(cfg.config.gi)
+        set_multi("HT_GI", tostring(cfg.config.gi))
     end
     -- 布尔键必须经 cfg2dat 转成 1/0（ECR-v11-073）。netifd 的 config_add_boolean
     -- 使这几个键在 Lua 里是 boolean：tostring 得到 "true"/"false"，驱动 kstrtol
     -- 读成 0；boolean 原值直接进 datconf 的 merge 会触发 invalid key 错误。
     if cfg.config.ldpc ~= nil then
         local v = cfg2dat(cfg.config.ldpc)
-        dats.HT_LDPC = v
-        dats.VHT_LDPC = v
+        set_multi("HT_LDPC", v)
+        set_multi("VHT_LDPC", v)
     end
     if cfg.config.stbc ~= nil then
         local v = cfg2dat(cfg.config.stbc)
-        dats.HT_STBC = v
-        dats.VHT_STBC = v
+        set_multi("HT_STBC", v)
+        set_multi("VHT_STBC", v)
     end
     if cfg.config.igmp ~= nil then
-        dats.IgmpSnEnable = cfg2dat(cfg.config.igmp)
+        set_multi("IgmpSnEnable", cfg2dat(cfg.config.igmp))
     end
     if cfg.config.legacy_rates ~= nil then
         if cfg.config.legacy_rates == "ac" then
