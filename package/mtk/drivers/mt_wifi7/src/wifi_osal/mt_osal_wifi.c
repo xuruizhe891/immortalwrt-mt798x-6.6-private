@@ -1,6 +1,14 @@
 /* SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause */
 /* Copyright (C) 2024 MediaTek Inc. */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-086: 补 ndo_siocdevprivate 转发. 内核自 5.15 起把私有 ioctl 从
+ *   ndo_do_ioctl 迁到 ndo_siocdevprivate, 6.6 内核仅在 ARPHRD_IEEE802154 上仍走
+ *   ndo_do_ioctl; 本模块只注册 ndo_do_ioctl, 用户态 iwpriv set 到 SIOCDEVPRIVATE
+ *   段时内核走 dev_siocdevprivate 并因该回调缺失返回 -EOPNOTSUPP.
+ */
+
 #include <linux/kernel.h>
 #include <linux/version.h>
 #include <linux/module.h>
@@ -167,6 +175,23 @@ int mt_os_wifi_ioctl(struct net_device *net_dev, struct ifreq *rq, int cmd)
 	return status;
 }
 EXPORT_SYMBOL(mt_os_wifi_ioctl);
+
+#if (KERNEL_VERSION(5, 15, 0) <= LINUX_VERSION_CODE)
+/*
+ * ECR-v11-086: ndo_siocdevprivate 的转发层.
+ * 内核 dev_siocdevprivate 把用户态的 ifr_data 作为独立参数 data 传入, 而
+ * mt_os_wifi_ioctl 的实现体从 ifr->ifr_data (与 struct iwreq 的 u.data.pointer
+ * 同址) 取指针. 两者的值在内核 dev_ioctl 的调用路径上相同, 此处仍显式写回,
+ * 以便 compat 调用等 ifr 内容与 data 不一致的分支也能取到正确指针.
+ */
+int mt_os_wifi_ioctl_siocdevprivate(struct net_device *net_dev,
+	struct ifreq *ifr, void __user *data, int cmd)
+{
+	ifr->ifr_data = (char __user *)data;
+	return mt_os_wifi_ioctl(net_dev, ifr, cmd);
+}
+EXPORT_SYMBOL(mt_os_wifi_ioctl_siocdevprivate);
+#endif /* KERNEL_VERSION(5, 15, 0) */
 
 DECLARE_SUB_MODULE_INIT(mt_osal_wifi_init)
 {

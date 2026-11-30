@@ -6,6 +6,8 @@
  * - ECR-v11-061: mt_init_dummy_netdev 的返回类型改为 void. 6.6.159 的
  *   init_dummy_netdev 返回 void, 本函数原先 return 它的返回值, 在 -Werror=return-type
  *   下中断编译; 本函数的所有调用点都不使用返回值, 故改 void 不影响调用方.
+ * - ECR-v11-086: 注册 ndo_siocdevprivate 转发层. 6.6 内核把 SIOCDEVPRIVATE 段
+ *   交给该回调, 只注册 ndo_do_ioctl 会让内核在该段返回 -EOPNOTSUPP.
  */
 
 #include <linux/kernel.h>
@@ -640,6 +642,14 @@ int mt_os_net_dev_register(
 		net_dev_ops->ndo_start_xmit =
 			(MT_OS_HARD_START_XMIT_FN)(net_dev_op_hook->xmit);
 		net_dev_ops->ndo_do_ioctl = mt_os_wifi_ioctl;
+#if (KERNEL_VERSION(5, 15, 0) <= LINUX_VERSION_CODE)
+		/*
+		 * ECR-v11-086: 6.6 内核把 SIOCDEVPRIVATE 段交给 ndo_siocdevprivate,
+		 * 只注册 ndo_do_ioctl 会让该段一律返回 -EOPNOTSUPP. 两个回调同时注册,
+		 * 各内核版本按自己的路径取用.
+		 */
+		net_dev_ops->ndo_siocdevprivate = mt_os_wifi_ioctl_siocdevprivate;
+#endif /* KERNEL_VERSION(5, 15, 0) */
 		if (net_dev_op_hook->set_mac_addr)
 			net_dev_ops->ndo_set_mac_address = net_dev_op_hook->set_mac_addr;
 		net_dev_ops->ndo_get_stats = mt_os_net_dev_get_ether_stats;

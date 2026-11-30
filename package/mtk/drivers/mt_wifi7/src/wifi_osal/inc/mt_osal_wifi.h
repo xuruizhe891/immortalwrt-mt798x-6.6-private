@@ -1,7 +1,15 @@
 /* SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause */
 /* Copyright (C) 2024 MediaTek Inc. */
+
+/*
+ * ECR 变更索引:
+ * - ECR-v11-086: 私有 ioctl 在 ndo_siocdevprivate 入口上的转发层
+ */
+
 #ifndef __MT_OSAL_WIFI_H_
 #define __MT_OSAL_WIFI_H_
+
+#include <linux/version.h>
 
 #define MAX_CMD_DATA_LEN 2048
 
@@ -44,5 +52,16 @@ struct mt_os_wifi_ioctl_cmd_cfg {
 };
 
 int mt_os_wifi_ioctl(struct net_device *net_dev, struct ifreq *rq, int cmd);
+
+#if (KERNEL_VERSION(5, 15, 0) <= LINUX_VERSION_CODE)
+/*
+ * ECR-v11-086: 内核自 5.15 起新增 ndo_siocdevprivate, 并把 SIOCDEVPRIVATE 段的
+ * 私有 ioctl 交给它; 6.6 内核只在 ARPHRD_IEEE802154 上仍走 ndo_do_ioctl. 本函数
+ * 是该回调的转发层, 把内核传入的 data 指针放回 ifr->ifr_data 后转调
+ * mt_os_wifi_ioctl, 使实现体不必区分两个回调入口.
+ */
+int mt_os_wifi_ioctl_siocdevprivate(struct net_device *net_dev,
+	struct ifreq *ifr, void __user *data, int cmd);
+#endif /* KERNEL_VERSION(5, 15, 0) */
 
 #endif /* __MT_OSAL_WIFI_H_ */
