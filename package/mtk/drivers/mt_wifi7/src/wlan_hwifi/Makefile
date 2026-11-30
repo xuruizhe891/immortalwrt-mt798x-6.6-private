@@ -104,7 +104,16 @@ ifeq ($(CONFIG_HWIFI_ARCH_NEW_FWDL), y)
 	ccflags-y += -DCONFIG_HWIFI_ARCH_NEW_FWDL
 endif
 
-ccflags-y += -DCONFIG_HWIFI_FW_HDR_SUPPORT
+# ECR 变更索引:
+# - ECR-v11-088: mcu_hdr 的 _1_1 家族五个头文件重新生成为与
+#   src/bin/mt7992/rebb 下 .bin 同代，消除编译期嵌入旧代固件的问题。
+# - ECR-v11-089: 与上一条配套。删除下面这行 -DCONFIG_HWIFI_FW_HDR_SUPPORT 即关闭
+#   HEADER_METHOD 路径：mcu.c 的 mcu_entry->applied_method 取 BIN_METHOD，
+#   fw 与 rom_patch 走 request_firmware，运行期从 /lib/firmware 读取 .bin。
+#   前提是 install 段把固件装进 /lib/firmware（install 行勿删）。
+#   保留 HEADER_METHOD 的本意是编译期嵌入、不依赖运行期文件存在；
+#   但嵌入数组与 src/bin 下的 .bin 不同代，二者必须同代，故改为运行期单一来源。
+# ccflags-y += -DCONFIG_HWIFI_FW_HDR_SUPPORT
 # ECR-v11-058: 本 Makefile 自带 -Werror -Wall, 告警在本目录的编译单元里会中断编译.
 # 这五项把本目录源码里合规写法触发的告警降回警告. 与 mt_wifi_ap/Makefile 的七项同源:
 # 七项里的 attribute-warning、enum-conversion、enum-int-mismatch、cast-function-type、
