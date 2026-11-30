@@ -23,6 +23,12 @@
     ---------    ----------    ----------------------------------------------
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-085: l1profile 属性表里映射到 l1set_profile_path 的那一项以 init_path 为名,
+ *   使 init_path 与 profile_path 各自归属其消费方
+ */
+
 #include "rt_config.h"
 #include "l1profile.h"
 
@@ -438,8 +444,16 @@ static NDIS_STATUS l1set_bf_sku_path(
 	return retVal;
 }
 
+/*
+ * ECR-v11-085: 映射到 l1set_profile_path 的那一项的名字不可改为 profile_path.
+ * l1profile.dat 的 init_path 与 profile_path 各有消费方: init_path 由该项写入
+ * l1profile[dev_idx].profile_path, 再由 get_dev_profile_path 交给物理设备级 profile
+ * 读取; profile_path 由用户态按分号拆成各 band 的 dat 路径. 名字若改为 profile_path,
+ * init_path 行失去 handler 被静默忽略, 而 profile_path 的含分号复合串被整串写入同一
+ * 字段, request_firmware 必失败, 各 band 的 dat 路径随之不再派生.
+ */
 static struct l1profile_attribute_t l1profile_attributes[] = {
-	{ {"profile_path"},    0,           l1set_profile_path},
+	{ {"init_path"},    0,           l1set_profile_path},
 	{ {"EEPROM_name"},     0,           l1set_eeprom_bin},
 	{ {"EEPROM_offset"},   0,           l1set_eeprom_offset},
 	{ {"EEPROM_size"},     0,           l1set_eeprom_size},
