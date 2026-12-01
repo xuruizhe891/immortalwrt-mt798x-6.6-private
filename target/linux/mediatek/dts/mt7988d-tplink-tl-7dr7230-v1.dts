@@ -12,6 +12,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-015: 重构 TL-7DR7230v1/v2 独立 DTS 并固化硬件配置
+ * - ECR-v11-095: GSW PHY 的 LED 补 label, 使 LED 类设备名带上端口后缀
  */
 
 /dts-v1/;
@@ -143,6 +144,7 @@
 
 &gsw_phy0_led0 {
 	color = <LED_COLOR_ID_GREEN>;
+	label = "green:lan4";
 	status = "okay";
 };
 
@@ -153,6 +155,7 @@
 
 &gsw_phy1_led0 {
 	color = <LED_COLOR_ID_GREEN>;
+	label = "green:lan3";
 	status = "okay";
 };
 
@@ -163,6 +166,7 @@
 
 &gsw_phy2_led0 {
 	color = <LED_COLOR_ID_GREEN>;
+	label = "green:lan2";
 	status = "okay";
 };
 
@@ -173,6 +177,7 @@
 
 &gsw_phy3_led0 {
 	color = <LED_COLOR_ID_GREEN>;
+	label = "green:lan1";
 	status = "okay";
 };
 
@@ -268,6 +273,7 @@
 
 &i2p5gbe_led0 {
 	color = <LED_COLOR_ID_GREEN>;
+	label = "green:wan";
 	function = LED_FUNCTION_WAN;
 	status = "okay";
 };
