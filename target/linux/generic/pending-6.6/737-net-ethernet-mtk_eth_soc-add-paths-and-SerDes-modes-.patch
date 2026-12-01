@@ -490,9 +490,9 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
  	.mac_finish = mtk_mac_finish,
  	.mac_link_down = mtk_mac_link_down,
  	.mac_link_up = mtk_mac_link_up,
-@@ -3438,6 +3579,9 @@ static int mtk_open(struct net_device *d
- 	struct mtk_mac *target_mac;
- 	int i, err, mtu, ppe_num;
+@@ -3421,6 +3562,9 @@ static int mtk_open(struct net_device *d
+ 
+ 	ppe_num = eth->soc->ppe_num;
  
 +	if (mac->pextp)
 +		phy_power_on(mac->pextp);

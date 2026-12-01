@@ -16,6 +16,10 @@ to keep track on the assigned PPE unit.
 Signed-off-by: Elad Yifee <eladwf@gmail.com>
 Link: https://lore.kernel.org/r/20240607082155.20021-1-eladwf@gmail.com
 Signed-off-by: Jakub Kicinski <kuba@kernel.org>
+
+# ECR 变更索引:
+# - ECR-v11-094: 恢复 ppe_num 的赋值, 使多 PPE 分流链不在编译期被折叠
+#   (本号同时承载 hnat.c 的 GDM 转发目标改覆盖式写字段; 两处各自独立可工作, 合起来消除对写入时序的依赖)
 ---
  drivers/net/ethernet/mediatek/mtk_eth_soc.c   | 112 +++++++++++-------
  drivers/net/ethernet/mediatek/mtk_eth_soc.h   |   8 +-
@@ -134,17 +138,21 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
  }
  
  
-@@ -3397,7 +3398,8 @@ static int mtk_open(struct net_device *d
+@@ -3397,7 +3398,12 @@ static int mtk_open(struct net_device *d
  {
++	/* ECR-v11-094: 本函数首部必须保留 ppe_num 的赋值, 删去则 ppe_num 未初始化,
++	 * 多 PPE 分流链在编译期被折叠, 按 ppe_num 与 id 分流的三分支退化为单路径 */
  	struct mtk_mac *mac = netdev_priv(dev);
  	struct mtk_eth *eth = mac->hw;
 -	int i, err, mtu;
 +	struct mtk_mac *target_mac;
 +	int i, err, mtu, ppe_num;
++
++	ppe_num = eth->soc->ppe_num;
  
  	err = phylink_of_phy_connect(mac->phylink, mac->of_node, 0);
  	if (err) {
-@@ -3421,9 +3423,29 @@ static int mtk_open(struct net_device *d
+@@ -3421,9 +3427,29 @@ static int mtk_open(struct net_device *d
  		for (i = 0; i < ARRAY_SIZE(eth->ppe); i++)
  			mtk_ppe_start(eth->ppe[i]);
  
@@ -177,7 +185,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
  
  		mtu = mtk_max_gmac_mtu(eth);
  		for (i = 0; i < ARRAY_SIZE(eth->ppe); i++)
-@@ -3434,9 +3456,9 @@ static int mtk_open(struct net_device *d
+@@ -3434,9 +3460,9 @@ static int mtk_open(struct net_device *d
  		mtk_tx_irq_enable(eth, MTK_TX_DONE_INT);
  		mtk_rx_irq_enable(eth, soc->rx.irq_done_mask);
  		refcount_set(&eth->dma_refcnt, 1);
@@ -189,7 +197,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
  
  	phylink_start(mac->phylink);
  	netif_tx_start_all_queues(dev);
-@@ -3513,7 +3535,8 @@ static int mtk_stop(struct net_device *d
+@@ -3513,7 +3539,8 @@ static int mtk_stop(struct net_device *d
  	if (!refcount_dec_and_test(&eth->dma_refcnt))
  		return 0;
  
@@ -199,7 +207,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
  
  	mtk_tx_irq_disable(eth, MTK_TX_DONE_INT);
  	mtk_rx_irq_disable(eth, eth->soc->rx.irq_done_mask);
-@@ -5026,23 +5049,24 @@ static int mtk_probe(struct platform_dev
+@@ -5026,23 +5053,24 @@ static int mtk_probe(struct platform_dev
  	}
  
  	if (eth->soc->offload_version) {
@@ -232,7 +240,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
  	}
  
  	for (i = 0; i < MTK_MAX_DEVS; i++) {
-@@ -5153,6 +5177,7 @@ static const struct mtk_soc_data mt7621_
+@@ -5153,6 +5181,7 @@ static const struct mtk_soc_data mt7621_
  	.required_pctl = false,
  	.version = 1,
  	.offload_version = 1,
@@ -240,7 +248,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
  	.hash_offset = 2,
  	.foe_entry_size = MTK_FOE_ENTRY_V1_SIZE,
  	.tx = {
-@@ -5181,6 +5206,7 @@ static const struct mtk_soc_data mt7622_
+@@ -5181,6 +5210,7 @@ static const struct mtk_soc_data mt7622_
  	.required_pctl = false,
  	.version = 1,
  	.offload_version = 2,
@@ -248,7 +256,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
  	.hash_offset = 2,
  	.has_accounting = true,
  	.foe_entry_size = MTK_FOE_ENTRY_V1_SIZE,
-@@ -5209,6 +5235,7 @@ static const struct mtk_soc_data mt7623_
+@@ -5209,6 +5239,7 @@ static const struct mtk_soc_data mt7623_
  	.required_pctl = true,
  	.version = 1,
  	.offload_version = 1,
@@ -256,7 +264,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
  	.hash_offset = 2,
  	.foe_entry_size = MTK_FOE_ENTRY_V1_SIZE,
  	.disable_pll_modes = true,
-@@ -5264,6 +5291,7 @@ static const struct mtk_soc_data mt7981_
+@@ -5264,6 +5295,7 @@ static const struct mtk_soc_data mt7981_
  	.required_pctl = false,
  	.version = 2,
  	.offload_version = 2,
@@ -264,7 +272,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
  	.hash_offset = 4,
  	.has_accounting = true,
  	.foe_entry_size = MTK_FOE_ENTRY_V2_SIZE,
-@@ -5293,6 +5321,7 @@ static const struct mtk_soc_data mt7986_
+@@ -5293,6 +5325,7 @@ static const struct mtk_soc_data mt7986_
  	.required_pctl = false,
  	.version = 2,
  	.offload_version = 2,
@@ -272,7 +280,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
  	.hash_offset = 4,
  	.has_accounting = true,
  	.foe_entry_size = MTK_FOE_ENTRY_V2_SIZE,
-@@ -5322,6 +5351,7 @@ static const struct mtk_soc_data mt7988_
+@@ -5322,6 +5355,7 @@ static const struct mtk_soc_data mt7988_
  	.required_pctl = false,
  	.version = 3,
  	.offload_version = 2,

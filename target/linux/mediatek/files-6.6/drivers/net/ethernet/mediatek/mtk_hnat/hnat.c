@@ -16,6 +16,7 @@
  * ECR 变更索引:
  * - ECR-v11-037: hnat_disable_hook 补 ppe_dev_register_hook 与 ppe_dev_unregister_hook 置 NULL
  * - ECR-v11-008: 引入 mtk_crypto_offloadable 导出符号供 crypto-eip 模块调用
+ * - ECR-v11-094: GDM 转发目标改为覆盖式写字段, 不用按位或叠加
  */
 
 #include <linux/dma-mapping.h>
@@ -196,14 +197,17 @@ void set_gmac_ppe_fwd(int id, int enable)
 
 	if (enable) {
 #if defined(CONFIG_MEDIATEK_NETSYS_V2) || defined(CONFIG_MEDIATEK_NETSYS_V3)
+		/* ECR-v11-094: 转发目标为四位字段, 必须覆盖写. 按位或会在低 16 位已有其他转发目标时
+		 * 叠加出非预期值: 0x3333 与 0x4444 相或得 0x7777, 而 0x7777 恰等于 MTK_GDMA_DROP_ALL,
+		 * 现象是入方向帧在 GDM 层被丢弃 */
 		if (CFG_PPE_NUM >= 3 && id == NR_GMAC3_PORT)
-			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE2);
+			cr_set_field(reg, GDM_ALL_FRC_MASK, BITS_GDM_ALL_FRC_P_PPE2);
 		else if (CFG_PPE_NUM >= 2 && id == NR_GMAC2_PORT)
-			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE1);
+			cr_set_field(reg, GDM_ALL_FRC_MASK, BITS_GDM_ALL_FRC_P_PPE1);
 		else
-			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE);
+			cr_set_field(reg, GDM_ALL_FRC_MASK, BITS_GDM_ALL_FRC_P_PPE);
 #else
-		cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE);
+		cr_set_field(reg, GDM_ALL_FRC_MASK, BITS_GDM_ALL_FRC_P_PPE);
 #endif
 		return;
 	}
