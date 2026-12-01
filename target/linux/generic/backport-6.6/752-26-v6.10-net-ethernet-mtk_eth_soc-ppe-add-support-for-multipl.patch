@@ -19,7 +19,7 @@ Signed-off-by: Jakub Kicinski <kuba@kernel.org>
 
 # ECR 变更索引:
 # - ECR-v11-094: 恢复 ppe_num 的赋值, 使多 PPE 分流链不在编译期被折叠
-#   (本号同时承载 hnat.c 的 GDM 转发目标改覆盖式写字段, 两处改动必须进入同一固件)
+#   (本号同时承载 hnat.c 的 GDM 转发目标改覆盖式写字段; 两处各自独立可工作, 合起来消除对写入时序的依赖)
 ---
  drivers/net/ethernet/mediatek/mtk_eth_soc.c   | 112 +++++++++++-------
  drivers/net/ethernet/mediatek/mtk_eth_soc.h   |   8 +-
