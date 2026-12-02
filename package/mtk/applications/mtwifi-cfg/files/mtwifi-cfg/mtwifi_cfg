@@ -18,7 +18,7 @@
 --[[
  * ECR 变更索引:
  * - ECR-v11-070: 业务失败分支与无效输入以 os.exit(1) 结束并向 netifd 上报失败, 补充 apcli_num > 1 退出, load_profile 判空, 接口键空洞遍历与禁用 sta 过滤及校验前置
- * - ECR-v11-071: 固定延时改为按状态轮询
+ * - ECR-v11-071: 固定延时改为按状态轮询; 二次提交在 mtk_wed 已加载时跳过模块重载, 配置生效改由接口计数归零后重新打开首个接口完成
  * - ECR-v11-072: 同芯片双频设备的重启范围按数据变更类型收窄
  * - ECR-v11-073: 无线高级配置项写入 dat, 其中逐 wdev 的键按 AP 数写多值
  * - ECR-v11-074: 配置写入改为可判定成败并中止
@@ -296,7 +296,14 @@ function mtwifi_up(devname, cfg, restore_vifs, is_dbdc)
         if not is_dbdc_inited(dbdc_main_ifname) then
             nixio.syslog("info", "mtwifi-cfg: dbdc card init...")
             ifup(dbdc_main_ifname)
-            utils.wait_for_iface_state(dbdc_main_ifname, true, 3, 0.2)
+            -- ECR-v11-071: 该等待不产生额外延时。ifconfig up 经 SIOCSIFFLAGS 同步执行到驱动的
+            -- 打开回调, 内核在该回调成功后才置 IFF_UP, 故 ifconfig 返回时状态检查第一次即通过。
+            -- 保留它的作用是在 ifup 失败（打开回调返回非零、IFF_UP 未置位）时记一条告警, 而不是
+            -- 无声地继续执行 ifdown。等待有上界, 超时后照常 ifdown, 不改变主流程。
+            if not utils.wait_for_iface_state(dbdc_main_ifname, true, 3, 0.2) then
+                nixio.syslog("warning", "mtwifi-cfg: dbdc main interface " .. dbdc_main_ifname ..
+                    " not up within timeout, continuing")
+            end
             ifdown(dbdc_main_ifname)
         end
 
@@ -358,7 +365,25 @@ function mtwifi_down(devname, cfg)
     return reset_vifs
 end
 
+-- ECR-v11-071: 重载无线驱动模块。本函数在 mtk_wed 已加载时不做模块操作。
+--
+-- 判据取 mtk_wed 是否已加载。该模块由 wlan_hwifi 侧在启动时加载, 其存在表示无线模块之间
+-- 的引用关系已建立: mt_wifi 被 mtk_hwifi 持有, mtk_warp 被 mtk_wed 持有。此时对这两者
+-- 执行 rmmod 均返回 EBUSY, 下方的卸载与装载序列无法完成, 等待只会耗尽超时。
+--
+-- 该情形下的配置生效由调用点的 mtwifi_down 与 mtwifi_up 完成: down 关闭该频段的全部虚拟
+-- 接口使其计数归零, up 再次走到接口打开路径时驱动重读 profile。故本函数在该情形不做模块
+-- 操作, 只记说明性日志说明跳过原因。
+--
+-- 判据的限度: mtk_wed 未加载不等于上述引用关系不存在, 也可能该模块未编入本构建。此时本
+-- 函数走下方原序列, 行为与改动前一致, 不引入新的失败路径。
 function mtwifi_reinstall()
+    if utils.exists("/sys/module/mtk_wed") then
+        nixio.syslog("info", "mtwifi-cfg: mtk_wed present, skip module reload; " ..
+            "profile is re-read when mtwifi_up opens the first interface")
+        return
+    end
+
     nixio.syslog("info", "mtwifi-cfg: unload mtwifi module...")
 
     --os.execute("rmmod mt_whnat")
