@@ -17,7 +17,7 @@
 
 --[[
  * ECR 变更索引:
- * - ECR-v11-070: 业务失败分支改以非零退出码结束, 供 netifd 判定
+ * - ECR-v11-070: 业务失败分支与无效输入以 os.exit(1) 结束并向 netifd 上报失败, 补充 apcli_num > 1 退出, load_profile 判空, 接口键空洞遍历与禁用 sta 过滤及校验前置
  * - ECR-v11-071: 固定延时改为按状态轮询
  * - ECR-v11-072: 同芯片双频设备的重启范围按数据变更类型收窄
  * - ECR-v11-073: 无线高级配置项写入 dat, 其中逐 wdev 的键按 AP 数写多值
@@ -43,15 +43,15 @@ function string:split(sep)
     return fields
 end
 
+-- ECR-v11-070: datconf.openfile 打开失败返回 nil, 此处同步返回 nil 供调用方判空退出, 避免拿空表继续写盘.
 function load_profile(path)
-    local cfgs = {}
-
-    cfgobj = datconf.openfile(path)
-    if cfgobj then
-        cfgs = cfgobj:getall()
-        cfgobj:close()
+    local cfgobj = datconf.openfile(path)
+    if not cfgobj then
+        return nil
     end
 
+    local cfgs = cfgobj:getall()
+    cfgobj:close()
     return cfgs
 end
 
@@ -210,17 +210,46 @@ function is_be_mode(cfg)
     return false
 end
 
+-- ECR-v11-070: 按数字键升序收集接口表键名, 避免按连续下标拼接在 netifd 跳过禁用
+-- network 造成表键空洞时索引 nil 崩溃, 并使 sta 遍历顺序确定.
+function sorted_interface_keys(cfg)
+    local keys = {}
+    if type(cfg) == "table" and type(cfg.interfaces) == "table" then
+        for k, _ in pairs(cfg.interfaces) do
+            table.insert(keys, k)
+        end
+        table.sort(keys, function(a, b)
+            local na, nb = tonumber(a), tonumber(b)
+            if na and nb then
+                return na < nb
+            end
+            return tostring(a) < tostring(b)
+        end)
+    end
+    return keys
+end
+
+-- ECR-v11-070: 统计接口表数目并分拆用途, 调用方不可混用:
+--   vif_num    接口表条目总数, 用作接口表判空
+--   ap_num     AP 模式条目数 (含 disabled, 与 netifd 接口序号分配保持一致), 用作 BssidNum 与多值键上界
+--   apcli_num  未禁用的 sta 模式条目数, 用作单实例校验与 sta 写入匹配
 function vif_count(cfg)
     local vif_num = 0
     local ap_num = 0
     local apcli_num = 0
 
-    for k,v in pairs(cfg.interfaces) do
+    if type(cfg) ~= "table" or type(cfg.interfaces) ~= "table" then
+        return vif_num, ap_num, apcli_num
+    end
+
+    for _, v in pairs(cfg.interfaces) do
         vif_num = vif_num + 1
-        if v.config.mode == "ap" then
-            ap_num = ap_num + 1
-        elseif v.config.mode == "sta" then
-            apcli_num = apcli_num + 1
+        if type(v) == "table" and type(v.config) == "table" then
+            if v.config.mode == "ap" then
+                ap_num = ap_num + 1
+            elseif v.config.mode == "sta" and not v.config.disabled then
+                apcli_num = apcli_num + 1
+            end
         end
     end
 
@@ -230,10 +259,9 @@ end
 function mtwifi_cfg_foreach_vif(cfg, mode, func)
     if cfg == nil or func == nil then return end
 
-    local vif_num,_,_ = vif_count(cfg)
-    for idx=0,vif_num-1 do
-        local v = cfg.interfaces[string.format("%d", idx)]
-        if v.config.mode and v.config.mode == mode then
+    for _, idx in ipairs(sorted_interface_keys(cfg)) do
+        local v = cfg.interfaces[idx]
+        if type(v) == "table" and type(v.config) == "table" and v.config.mode and v.config.mode == mode then
             func(v)
         end
     end
@@ -245,9 +273,16 @@ function __apcli_auto_connect(ifname)
 end
 
 function mtwifi_up(devname, cfg, restore_vifs, is_dbdc)
-    nixio.syslog("info", "mtwifi-cfg: start "..devname)
+    nixio.syslog("info", "mtwifi-cfg: start " .. tostring(devname))
+    if not l1dat or not l1dat.devname_ridx then
+        nixio.syslog("err", "mtwifi-cfg: l1profile not loaded")
+        os.exit(1) -- ECR-v11-070
+    end
     local dev = l1dat.devname_ridx[devname]
-    if not dev then return end
+    if not dev then
+        nixio.syslog("err", "mtwifi-cfg: device " .. tostring(devname) .. " not found!")
+        os.exit(1) -- ECR-v11-070
+    end
 
     if is_dbdc then
         local dbdc_main_dev = dev.INDEX .. "_1_1"
@@ -298,11 +333,18 @@ function mtwifi_up(devname, cfg, restore_vifs, is_dbdc)
 end
 
 function mtwifi_down(devname, cfg)
-    nixio.syslog("info", "mtwifi-cfg: stop "..devname)
+    nixio.syslog("info", "mtwifi-cfg: stop " .. tostring(devname))
+    if not l1dat or not l1dat.devname_ridx then
+        nixio.syslog("err", "mtwifi-cfg: l1profile not loaded")
+        os.exit(1) -- ECR-v11-070
+    end
     local dev = l1dat.devname_ridx[devname]
     local reset_vifs = {}
 
-    if not dev then return end
+    if not dev then
+        nixio.syslog("err", "mtwifi-cfg: device " .. tostring(devname) .. " not found!")
+        os.exit(1) -- ECR-v11-070
+    end
 
     for _,vif in ipairs(string.split(utils.read_pipe("ls /sys/class/net"), "\n")) do
         if (vif_status(vif) == "up" and vif_in_dev(vif, dev)) then
@@ -410,7 +452,9 @@ function set_chip_cfg(cfg, dats)
         v.INDEX == l1dat.devname_ridx[cfg.device].INDEX and 
         v.mainidx == l1dat.devname_ridx[cfg.device].mainidx then        
             dev_dats = load_profile(v.profile_path)
-            if dev_dats then
+            if not dev_dats then
+                nixio.syslog("err", "mtwifi-cfg: profile " .. tostring(v.profile_path) .. " open failed")
+            else
                 for _,j in pairs(defs.chip_cfgs) do
                     dat_key = j[1]
                     set_dev_dat(dev_dats, dat_key, dats[dat_key])
@@ -425,9 +469,18 @@ function set_chip_cfg(cfg, dats)
 end
 
 function mtwifi_cfg_setup(argv)
-    local cfg = cjson.decode(argv)
+    local ok, cfg = pcall(cjson.decode, argv)
+    if not ok or type(cfg) ~= "table" or type(cfg.config) ~= "table" then
+        nixio.syslog("err", "mtwifi-cfg: invalid json input")
+        os.exit(1) -- ECR-v11-070
+    end
 
     utils.log2file("input = " .. inspect(cfg))
+
+    if not l1dat or not l1dat.devname_ridx then
+        nixio.syslog("err", "mtwifi-cfg: l1profile not loaded")
+        os.exit(1) -- ECR-v11-070
+    end
 
     local devname = cfg.device
     local dev = l1dat.devname_ridx[devname]
@@ -441,10 +494,14 @@ function mtwifi_cfg_setup(argv)
 
     local dats = load_profile(profile)
     if not dats then
-        nixio.syslog("err", "mtwifi-cfg: profile ".. profile .. "open failed")
+        nixio.syslog("err", "mtwifi-cfg: profile " .. tostring(profile) .. " open failed")
         os.exit(1) -- ECR-v11-070
     end
     local dats_orig = load_profile(profile)
+    if not dats_orig then
+        nixio.syslog("err", "mtwifi-cfg: profile " .. tostring(profile) .. " open failed")
+        os.exit(1) -- ECR-v11-070
+    end
 
     local vif_num, bssid_num, apcli_num = vif_count(cfg)
 
@@ -456,8 +513,11 @@ function mtwifi_cfg_setup(argv)
         nixio.syslog("err", "mtwifi-cfg: too many vifs!")
         os.exit(1) -- ECR-v11-070
     end
+    -- ECR-v11-070: 驱动只支持单个 sta 接口, 下方 sta 循环匹配首项后即退出,
+    -- 未禁用的 sta 接口多于限制时若不报错, 其余接口的配置会被静默丢弃.
     if apcli_num > 1 then
-        nixio.syslog("err", "mtwifi-cfg: only support one apcli vif!")
+        nixio.syslog("err", "mtwifi-cfg: " .. apcli_num .. " enabled sta vifs configured, only one is supported")
+        os.exit(1) -- ECR-v11-070
     end
 
     if bssid_num > 0 then
@@ -568,11 +628,10 @@ function mtwifi_cfg_setup(argv)
     dats.ApCliPMFMFPR = 0
     dats.ApCliPMFSHA256 = 0
 
-    for _,v in pairs(cfg.interfaces) do
-        if v.config.mode == "sta" then
-            if not v.config.disabled then
-                dats.ApCliEnable = 1
-            end
+    for _, idx in ipairs(sorted_interface_keys(cfg)) do
+        local v = cfg.interfaces[idx]
+        if type(v) == "table" and type(v.config) == "table" and v.config.mode == "sta" and not v.config.disabled then
+            dats.ApCliEnable = 1
             dats.ApCliSsid = v.config.ssid or ""
             dats.ApCliBssid = v.config.bssid or ""
             dats.MACRepeaterEn = (v.config.bssid and v.config.bssid ~= "") and 1 or 0
@@ -600,12 +659,10 @@ function mtwifi_cfg_setup(argv)
         end
     end
 
-    -- setup chip cfgs
-    set_chip_cfg(cfg, dats)
-
+    -- ECR-v11-070: 国家码校验及赋值置于 set_chip_cfg 之前, 避免校验失败退出时已向同芯片另一频段写盘.
     -- setup other dev cfgs
     if type(cfg.config.country) == type("") and #cfg.config.country == 2 then
-        -- ECR-v11-070: 未登记的国家码查表会得到 nil，直接索引会让整次 setup 崩溃。
+        -- ECR-v11-070: 未登记的国家码查表会得到 nil, 直接索引会让整次 setup 崩溃.
         local country_region = defs.countryRegions[cfg.config.country]
         if not country_region then
             nixio.syslog("err", "mtwifi-cfg: unknown country code " .. tostring(cfg.config.country))
@@ -618,6 +675,9 @@ function mtwifi_cfg_setup(argv)
             dats.CountryRegionABand = country_region[2]
         end
     end
+
+    -- setup chip cfgs
+    set_chip_cfg(cfg, dats)
 
     if cfg.config.channel == "auto" then
         dats.AutoChannelSelect = 3
@@ -764,9 +824,9 @@ function mtwifi_cfg_setup(argv)
 
     -- setup vif cfgs
     local apidx = 1
-    for idx = 0,vif_num-1 do
-        v = cfg.interfaces[string.format("%d", idx)]
-        if v.config.mode == "ap" then
+    for _, idx in ipairs(sorted_interface_keys(cfg)) do
+        local v = cfg.interfaces[idx]
+        if type(v) == "table" and type(v.config) == "table" and v.config.mode == "ap" then
             set_idx_dat(dats, apidx, "SSID", v.config.ssid)
             set_idx_dat(dats, apidx, "WPAPSK", v.config.key or "")
             set_dat(dats, apidx, "NoForwarding", v.config.isolate and 1 or 0)
@@ -774,7 +834,7 @@ function mtwifi_cfg_setup(argv)
             set_dat(dats, apidx, "MldGroup", v.config.mlo)
             if not v.config.mlo then
                 set_dat(dats, apidx, "MldGroup", "0")
-                if idx == 0 then
+                if tonumber(idx) == 0 then
                     dats.MacAddress = v.config.macaddr or (dats.MacAddress_Default or "")
                 else
                     set_idx_dat(dats, apidx, "MacAddress", v.config.macaddr or (dats.MacAddress_Default or ""))
@@ -995,6 +1055,10 @@ function mtwifi_cfg_down(devname)
     if devname then
         mtwifi_down(devname)
     else
+        if not l1dat or not l1dat.devname_ridx then
+            nixio.syslog("err", "mtwifi-cfg: l1profile not loaded")
+            os.exit(1) -- ECR-v11-070
+        end
         for k, _ in pairs(l1dat.devname_ridx) do
             mtwifi_down(k)
         end
@@ -1033,4 +1097,7 @@ elseif #arg == 1 then
     action[arg[1]]()
 elseif #arg == 2 then
     action[arg[1]](arg[2])
+else
+    show_usage()
+    os.exit(1) -- ECR-v11-070
 end

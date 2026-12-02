@@ -3,7 +3,7 @@
 # Copyright (c) 2023, hanwckf <hanwckf@vip.qq.com>
 #
 # ECR 变更索引:
-# - ECR-v11-070: 配置写入失败时向 netifd 上报 setup 失败
+# - ECR-v11-070: 配置写入失败时向 netifd 上报 setup 失败, 并过滤禁用 sta 接口
 # - ECR-v11-073: 新增配置项在 netifd 侧的声明
 
 . /lib/netifd/netifd-wireless.sh
@@ -85,8 +85,15 @@ mtwifi_vif_ap_set_data() {
 
 mtwifi_vif_sta_set_data() {
 	local ifname=""
+	local disabled=""
 
-	if [ ! $APCLI_IDX -gt $MTWIFI_MAX_APCLI_IDX ]; then
+	if json_select config >/dev/null 2>&1; then
+		json_get_var disabled disabled
+		json_select ..
+	fi
+
+	# ECR-v11-070: 过滤禁用 sta, 避免其占用唯一 apcli 接口名而导致已启用的 sta 缺失接口名.
+	if [ "$disabled" != "1" ] && [ ! $APCLI_IDX -gt $MTWIFI_MAX_APCLI_IDX ]; then
 		ifname="${MTWIFI_APCLI_IF_PREFIX}${APCLI_IDX}"
 		APCLI_IDX=$((APCLI_IDX+1))
 	fi
