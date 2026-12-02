@@ -2,7 +2,7 @@
 
 --[[
  * ECR 变更索引:
- * - ECR-v11-071: 固定延时改为按状态轮询
+ * - ECR-v11-071: 固定延时改为按状态轮询; 二次提交补充各等待条件的用途与判据说明
 ]]
 
 local mtwifi_utils = {}
@@ -88,7 +88,8 @@ function mtwifi_utils.token_get(str, n, v)
     return tmp[tonumber(n)] or v
 end
 
--- ECR-v11-071
+-- ECR-v11-071: 重复调用 check_fn 直到其为真或累计等待达到 timeout, 供模块是否加载、
+-- 模块是否卸载、接口是否出现、接口 up 位是否与期望一致这些等待条件共用。
 function mtwifi_utils.wait_for_condition(check_fn, timeout, interval)
     timeout = timeout or 10
     interval = interval or 0.2
@@ -135,13 +136,17 @@ function mtwifi_utils.wait_for_iface_state(ifname, up, timeout, interval)
             flags = tonumber(fp:read("*l")) or 0
             fp:close()
         end
+        -- ECR-v11-071: /sys/class/net/<接口>/flags 的 bit0 是 IFF_UP, 故按位与 1 判 up,
+        -- 不读 operstate, 也不以接口存在与否代替。
         local is_up = flags % 2 == 1
-        -- ECR-v11-071
+        -- ECR-v11-071: up 为真时等接口变为 up, 为假时等接口变为 down。
         if up then return is_up else return not is_up end
     end, timeout, interval)
 end
 
 function mtwifi_utils.sleep(s)
+    -- ECR-v11-071: os.clock 返回进程占用的处理器时间, 不是实际经过的时间, 以它做等待上界
+    -- 会在进程被调度出去时提前结束、在被抢占时无限延长。nanosleep 按实际时间挂起本进程。
     local sec = math.floor(s)
     local nsec = math.floor((s - sec) * 1e9)
     nixio.nanosleep(sec, nsec)
