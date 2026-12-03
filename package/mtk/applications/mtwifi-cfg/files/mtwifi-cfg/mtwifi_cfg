@@ -20,7 +20,7 @@
  * - ECR-v11-070: 业务失败分支与无效输入以 os.exit(1) 结束并向 netifd 上报失败, 补充 apcli_num > 1 退出, load_profile 判空, 接口键空洞遍历与禁用 sta 过滤及校验前置
  * - ECR-v11-071: 固定延时改为按状态轮询; 二次提交在 mtk_wed 已加载时跳过模块重载, 配置生效改由接口计数归零后重新打开首个接口完成
  * - ECR-v11-072: 同芯片双频的重启范围按数据变更类型收窄; 二次提交删去延迟启动的 timeout 与只等不持的 lock -w, 并补全无变化判据
- * - ECR-v11-073: 无线高级配置项写入 dat, 其中逐 wdev 的键按 AP 数写多值
+ * - ECR-v11-073: 无线高级配置项写入 dat, 其中逐 wdev 的键按 AP 数写多值; 二次提交补写 VHT_SGI, 并把 he_bss_color 的 0 与空分别写为关闭与自动
  * - ECR-v11-074: 配置写入改为可判定成败并中止
  * - ECR-v11-075: BssidNum 按实际 AP 数写入
  * - ECR-v11-087: band 与 htmode 缺省时按设备在本芯片内的 band 序取默认值, 不再中止
@@ -661,10 +661,10 @@ function mtwifi_cfg_setup(argv)
             dats.ApCliBssid = v.config.bssid or ""
             dats.MACRepeaterEn = (v.config.bssid and v.config.bssid ~= "") and 1 or 0
             dats.ApcliMacAddress = v.config.macaddr or (dats.MacAddress_Default or "")
-            -- 空值保护：用户在 LuCI 选了 enc2dat 表未覆盖的 encryption+cipher 组合
+            -- ECR-v11-073: 空值保护：用户在 LuCI 选了 enc2dat 表未覆盖的 encryption+cipher 组合
             -- (例如 sae+tkip，WPA3 规范不允许 TKIP) 时，回退到 OPEN 并写日志告警，
             -- 避免 Lua 在 defs.enc2dat[...][1] 处 nil index 崩溃，导致整张 dat 写不下去。
-            -- 与 AP 路径 (700+ 行) 同等保护。
+            -- AP 路径的同类保护见本函数内 AP 接口的遍历段。
             local apcli_enc_map = defs.enc2dat[v.config.encryption]
             if not apcli_enc_map then
                 utils.log2file("mtwifi-cfg: apcli unknown encryption '" ..
@@ -735,7 +735,7 @@ function mtwifi_cfg_setup(argv)
     end
 
     if (is_ax_mode(cfg) or is_be_mode(cfg)) then
-        -- 界面 TWT 控件的第一项文案是 Disable（空值），LuCI 的 rmempty 使未选值的
+        -- ECR-v11-073: 界面 TWT 控件的第一项文案是 Disable（空值），LuCI 的 rmempty 使未选值的
         -- 键不进 uci，Lua 侧即为 nil。模板 TWTSupport=3 表示 ITWT 与 BTWT 同时支持，
         -- 该值不在界面选项内。若此处不显式写 0，用户看到 Disable 而实际 TWT 全开。
         if cfg.config.twt and cfg.config.twt ~= "" then
@@ -751,14 +751,17 @@ function mtwifi_cfg_setup(argv)
         dats.SREnable = 0
     end
 
-    -- 基础服务集颜色 (BSS Color)，仅在 UCI 显式给出 1..63 时覆盖 dat。
-    -- UCI he_bss_color 取值 1..63：写入 dat 的 BSSColorValue。
-    -- 留空 / 0 / 非数字：不覆盖 dat，dat 模板默认 255（驱动 auto），
-    -- 驱动会在 1..63 之间自选；与闭源 5.2/5.3 默认行为一致。
-    -- 字段名与实机闭源固件、netifd mtwifi.sh 的 config_add_int 保持一致。
+    -- ECR-v11-073: 基础服务集颜色 (BSS Color)。dat 是就地 merge, 不写该键等于保留
+    -- 历史值, 故三种输入都必须显式写入: 1..63 为手动值, 0 为关闭, 空与非数字为
+    -- 自动选色 255。驱动侧 bss_color_profile_enable 与 rtmp.h 的字段注释一致:
+    -- 0 关闭、255 自动、254 全 MBSS 自动、1..63 手动; 界面只提供 1..63、0 与空三档。
     local bsscolor = tonumber(cfg.config.he_bss_color)
     if bsscolor and bsscolor >= 1 and bsscolor <= 63 then
         dats.BSSColorValue = bsscolor
+    elseif bsscolor == 0 then
+        dats.BSSColorValue = 0
+    else
+        dats.BSSColorValue = 255
     end
 
     -- reset vif cfgs to default
@@ -785,10 +788,14 @@ function mtwifi_cfg_setup(argv)
         dats[key] = s
     end
 
+    -- ECR-v11-073: gi 同时写 HT_GI 与 VHT_SGI。两者都是逐 wdev 的多值键, 由驱动在
+    -- 各自的读点独立消费; 只写前者时 VHT 侧保持上方重置循环填入的默认值, 用户
+    -- 选定的保护间隔在 VHT 侧不生效。
     if cfg.config.gi ~= nil then
         set_multi("HT_GI", tostring(cfg.config.gi))
+        set_multi("VHT_SGI", tostring(cfg.config.gi))
     end
-    -- 布尔键必须经 cfg2dat 转成 1/0（ECR-v11-073）。netifd 的 config_add_boolean
+    -- ECR-v11-073: 布尔键必须经 cfg2dat 转成 1/0。netifd 的 config_add_boolean
     -- 使这几个键在 Lua 里是 boolean：tostring 得到 "true"/"false"，驱动 kstrtol
     -- 读成 0；boolean 原值直接进 datconf 的 merge 会触发 invalid key 错误。
     if cfg.config.ldpc ~= nil then
@@ -854,6 +861,9 @@ function mtwifi_cfg_setup(argv)
         if type(v) == "table" and type(v.config) == "table" and v.config.mode == "ap" then
             set_idx_dat(dats, apidx, "SSID", v.config.ssid)
             set_idx_dat(dats, apidx, "WPAPSK", v.config.key or "")
+            -- ECR-v11-073: NoForwarding 由 isolate 决定。该键另有来源：netifd 的
+            -- _wireless_set_brsnoop_isolation 在 isolate 未设置且 multicast_to_unicast
+            -- 或 proxy_arp 为正时注入 1。写入方与该键同名，故此处读到的值不必然来自界面。
             set_dat(dats, apidx, "NoForwarding", v.config.isolate and 1 or 0)
             set_dat(dats, apidx, "HideSSID", v.config.hidden)
             set_dat(dats, apidx, "MldGroup", v.config.mlo)
@@ -918,7 +928,7 @@ function mtwifi_cfg_setup(argv)
                 set_idx_dat(dats, apidx-1, "AccessControlList", maclist)
             end
 
-            -- 空值保护 (nil-guard)：用户在 LuCI 选了未覆盖的 encryption+cipher 组合
+            -- ECR-v11-073: 空值保护 (nil-guard)：用户在 LuCI 选了未覆盖的 encryption+cipher 组合
             -- (例如 sae+tkip，WPA3 规范不允许 TKIP) 时，回退到 OPEN 并写日志告警，
             -- 避免 Lua 在 defs.enc2dat[...][1] 处 nil index 崩溃，导致整张 dat 写不下去。
             local enc_map = defs.enc2dat[v.config.encryption]
@@ -945,7 +955,7 @@ function mtwifi_cfg_setup(argv)
             if v.config.pmf and v.config.pmf ~= "" then
                 local pmf_val = tonumber(v.config.pmf)
                 if authmode == "WPA2PSKWPA3PSK" then
-                    -- WPA2/WPA3 过渡混合模式按 802.11-2020 规范必须为 PMF Capable (MFPC=1, MFPR=0), 严禁设为 Required=1 破坏 WPA2 兼容性 (ECR-v11-073)
+                    -- ECR-v11-073: WPA2/WPA3 过渡混合模式按 802.11-2020 规范必须为 PMF Capable (MFPC=1, MFPR=0), 严禁设为 Required=1 破坏 WPA2 兼容性
                     set_dat(dats, apidx, "PMFMFPC", 1)
                     set_dat(dats, apidx, "PMFMFPR", 0)
                 elseif authmode == "OWE" or authmode == "WPA3PSK" then
