@@ -21,7 +21,7 @@
  * - ECR-v11-071: 固定延时改为按状态轮询; 二次提交在 mtk_wed 已加载时跳过模块重载, 配置生效改由接口计数归零后重新打开首个接口完成
  * - ECR-v11-072: 同芯片双频的重启范围按数据变更类型收窄; 二次提交删去延迟启动的 timeout 与只等不持的 lock -w, 并补全无变化判据
  * - ECR-v11-073: 无线高级配置项写入 dat, 其中逐 wdev 的键按 AP 数写多值; 二次提交补写 VHT_SGI, 并把 he_bss_color 的 0 与空分别写为关闭与自动
- * - ECR-v11-074: 配置写入改为可判定成败并中止
+ * - ECR-v11-074: 配置写入改为可判定成败并中止; 二次提交在写失败时按原始字节回滚
  * - ECR-v11-075: BssidNum 按实际 AP 数写入
  * - ECR-v11-087: band 与 htmode 缺省时按设备在本芯片内的 band 序取默认值, 不再中止
 ]]
@@ -55,9 +55,35 @@ function load_profile(path)
     return cfgs
 end
 
--- ECR-v11-074: 写失败必须能被调用方判定，否则后续重启会按未写入的旧值操作。
+-- ECR-v11-074: 下面两个辅助函数与 save_profile 完成写入与失败回滚;
+-- 成功返回 true,失败返回 false,调用方须中止。
+local function read_file_bytes(path)
+    local fp = io.open(path, "rb")
+    if not fp then
+        return nil
+    end
+    local data = fp:read("*a")
+    fp:close()
+    return data
+end
+
+local function write_file_bytes(path, data)
+    local fp = io.open(path, "wb")
+    if not fp then
+        return false
+    end
+    local ok = fp:write(data)
+    local closed = fp:close()
+    return ok and closed
+end
+
 function save_profile(cfgs, path)
     if not cfgs then
+        return false
+    end
+
+    local baseline = read_file_bytes(path)
+    if baseline == nil then
         return false
     end
 
@@ -72,7 +98,25 @@ function save_profile(cfgs, path)
 
     os.execute("sync")
 
-    return ok == 0
+    if ok ~= 0 then -- ECR-v11-074
+        local tmp = path .. ".mtwifi-restore"
+        local restored = write_file_bytes(tmp, baseline)
+        if restored then
+            local renamed, err = os.rename(tmp, path)
+            if renamed then
+                os.execute("sync")
+                return false
+            end
+            nixio.syslog("err", "mtwifi-cfg: restore " .. path .. " failed (" ..
+                tostring(err) .. "), original content kept at " .. tmp)
+            return false
+        end
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: restore " .. path .. " failed, baseline not written")
+        return false
+    end
+
+    return true
 end
 
 function diff_cfg(cfg1, cfg2)
@@ -484,9 +528,12 @@ function set_chip_cfg(cfg, dats)
                     dat_key = j[1]
                     set_dev_dat(dev_dats, dat_key, dats[dat_key])
                 end
-                -- ECR-v11-074: 兄弟设备写失败只记日志，不中止主设备流程。
+                -- ECR-v11-074: 同芯片另一频段的 profile 写入失败只记日志并继续，不中止 setup。
+                -- 与当前频段 profile 的处置不同：当前频段失败必须中止，因为后续生效控制以它为
+                -- 操作对象；另一频段写入的只是芯片级键的副本，其失败不影响当前频段的本次写入，
+                -- 但两频段的芯片级键会不一致，直到下一次成功 setup 覆盖。
                 if not save_profile(dev_dats, v.profile_path) then
-                    nixio.syslog("err", "mtwifi-cfg: write sibling profile " .. v.profile_path .. " failed")
+                    nixio.syslog("err", "mtwifi-cfg: profile " .. v.profile_path .. " write failed")
                 end
             end
         end
@@ -986,9 +1033,10 @@ function mtwifi_cfg_setup(argv)
     local cfg_diff = diff_cfg(dats_orig, dats)
     utils.log2file("diff = " .. inspect(cfg_diff))
 
-    -- ECR-v11-074: 写失败必须中止，否则后续重启会按未写入的旧值操作。
+    -- ECR-v11-074: 写入失败必须中止,否则后续重启会按未写入的旧值操作。
+    -- 回滚失败时文件可能保持损坏,下一次 setup 会以损坏内容为现值读入。
     if not save_profile(dats, profile) then
-        nixio.syslog("err", "mtwifi-cfg: write profile " .. profile .. " failed")
+        nixio.syslog("err", "mtwifi-cfg: profile " .. profile .. " write failed, aborted")
         os.exit(1)
     end
 
@@ -1002,6 +1050,8 @@ function mtwifi_cfg_setup(argv)
         end
     end
 
+    -- ECR-v11-072: 同芯片双频的判据。按 INDEX 与 mainidx 相同判定属同一颗芯片，
+    -- 不按 profile 路径的字样判定。本判据决定重启范围取一个频段还是两个频段。
     if is_dbdc_dev(dev) then
         if reinstall_wifidrv then
             for k, _ in pairs(l1dat.devname_ridx) do
