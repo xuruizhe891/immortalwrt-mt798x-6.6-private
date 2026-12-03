@@ -1096,9 +1096,12 @@ return view.extend({
 					o.datatype = 'range(1,100)';
 					o.placeholder = 100;
 
+					/* ECR-v11-073: 本段控件为本编号新增。这些键在驱动侧有读点,
+					 * 缺少界面入口时用户无法设定其值。dat 侧写入见 mtwifi_cfg。
+					 */
 					o = ss.taboption('advanced', form.Value, 'he_bss_color',
 						_('BSS Color'),
-						_('BSS Color (1..63). Empty or 0 lets driver auto-select (255). Field name matches stock firmware and netifd config_add_int.'));
+						_('BSS Color (1..63). Empty lets driver auto-select (255); 0 disables BSS Color. Field name matches stock firmware and netifd config_add_int.'));
 					o.datatype = 'or("",range(0,63))';
 					o.rmempty = true;
 
@@ -1497,7 +1500,7 @@ return view.extend({
 					if (value == 'wpa' || value == 'wpa2' || value == 'wpa3' || value == 'wpa3-mixed')
 						uci.unset('wireless', section_id, 'key');
 
-					if (co.isActive(section_id) && e && (c == 'tkip' || c == 'ccmp' || c == 'ccmp256' || c == 'tkip+ccmp' || c == 'gcmp256'))
+					if (co.isActive(section_id) && e && (c == 'tkip' || c == 'ccmp' || c == 'ccmp256' || c == 'tkip+ccmp' || c == 'gcmp256')) /* ECR-v11-073: 补 ccmp256 与 gcmp256 后缀 */
 						e += '+' + c;
 
 					uci.set('wireless', section_id, 'encryption', e);
@@ -1684,7 +1687,7 @@ return view.extend({
 						crypto_modes.push(['psk', 'WPA-PSK', 12]);
 						if (ifmode == 'ap') {
 							crypto_modes.push(['psk-mixed', 'WPA-PSK/WPA2-PSK Mixed Mode', 22]);
-							crypto_modes.push(['sae-mixed', 'WPA2-PSK/WPA3-SAE Mixed Mode', 30]);
+							crypto_modes.push(['sae-mixed', 'WPA2-PSK/WPA3-SAE Mixed Mode', 30]); /* ECR-v11-073 */
 						}
 					}
 				}
