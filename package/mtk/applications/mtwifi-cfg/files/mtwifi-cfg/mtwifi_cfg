@@ -22,7 +22,7 @@
  * - ECR-v11-072: 同芯片双频的重启范围按数据变更类型收窄; 二次提交删去延迟启动的 timeout 与只等不持的 lock -w, 并补全无变化判据
  * - ECR-v11-073: 无线高级配置项写入 dat, 其中逐 wdev 的键按 AP 数写多值; 二次提交补写 VHT_SGI, 并把 he_bss_color 的 0 与空分别写为关闭与自动
  * - ECR-v11-074: 配置写入改为可判定成败并中止; 二次提交在写失败时按原始字节回滚
- * - ECR-v11-075: BssidNum 按实际 AP 数写入
+ * - ECR-v11-075: BssidNum 按 netifd 下发的 AP 条目数写入
  * - ECR-v11-087: band 与 htmode 缺省时按设备在本芯片内的 band 序取默认值, 不再中止
 ]]
 
@@ -592,6 +592,11 @@ function mtwifi_cfg_setup(argv)
         os.exit(1) -- ECR-v11-070
     end
 
+    -- ECR-v11-075: BssidNum 取 netifd 下发的 AP 条目数。界面禁用的 AP 仍由 netifd
+    -- 分配虚拟接口序号，脚本也仍为它写入 SSID1..SSIDN，故计数含它。驱动按该值自
+    -- SSID1 起循环读取，脚本对每个 AP 条目各写一个 SSID，两侧条数一致；dat 缺某个
+    -- SSID 键时驱动保持该 BSS 既有的 SSID，不置空也不报错。AP 数为 0 时写 1：该值
+    -- 为 0 会使驱动对 SSID 键族的读取一次都不执行。
     if bssid_num > 0 then
         dats.BssidNum = bssid_num
     else
