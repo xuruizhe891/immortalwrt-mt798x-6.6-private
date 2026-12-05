@@ -24,7 +24,8 @@
  * - ECR-v11-074: 配置写入改为可判定成败并中止; 二次提交在写失败时按原始字节回滚
  * - ECR-v11-075: BssidNum 按 netifd 下发的 AP 条目数写入
  * - ECR-v11-087: band 与 htmode 缺省时按设备在本芯片内的 band 序取默认值, 不再中止
- * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写裸键; 补写 HeLdpc; BasicRate 的 ac 档改 0x150; MACRepeaterEn 改为注释保留; 接口表键序按 netifd 字符串序对齐
+ * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写裸键; 补写 HeLdpc; BasicRate 的 ac 档改 0x150; MACRepeaterEn 曾改为注释保留; 接口表键序按 netifd 字符串序对齐
+ * - ECR-v11-097: setup 执行生命周期统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 世代门槛按基础速率与 VHT 能力实现, 仅 n 档覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段收敛上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧
 ]]
 
 local cjson = require "cjson"
@@ -57,7 +58,7 @@ function load_profile(path)
 end
 
 -- ECR-v11-074: 下面两个辅助函数与 save_profile 完成写入与失败回滚;
--- 成功返回 true,失败返回 false,调用方须中止。
+-- 成功返回 true 与写前基线字节, 失败返回 false, 调用方须中止。
 local function read_file_bytes(path)
     local fp = io.open(path, "rb")
     if not fp then
@@ -76,6 +77,27 @@ local function write_file_bytes(path, data)
     local ok = fp:write(data)
     local closed = fp:close()
     return ok and closed
+end
+
+-- ECR-v11-097: 按原始字节回滚单个 profile, 供本文件保存与跨频段同步共用。
+local function restore_profile(path, baseline)
+    if baseline == nil then
+        return false
+    end
+    local tmp = path .. ".mtwifi-restore"
+    if not write_file_bytes(tmp, baseline) then
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: restore " .. path .. " failed, baseline not written")
+        return false
+    end
+    local renamed, err = os.rename(tmp, path)
+    if not renamed then
+        nixio.syslog("err", "mtwifi-cfg: restore " .. path .. " failed (" ..
+            tostring(err) .. "), original content kept at " .. tmp)
+        return false
+    end
+    os.execute("sync")
+    return true
 end
 
 function save_profile(cfgs, path)
@@ -100,24 +122,11 @@ function save_profile(cfgs, path)
     os.execute("sync")
 
     if ok ~= 0 then -- ECR-v11-074
-        local tmp = path .. ".mtwifi-restore"
-        local restored = write_file_bytes(tmp, baseline)
-        if restored then
-            local renamed, err = os.rename(tmp, path)
-            if renamed then
-                os.execute("sync")
-                return false
-            end
-            nixio.syslog("err", "mtwifi-cfg: restore " .. path .. " failed (" ..
-                tostring(err) .. "), original content kept at " .. tmp)
-            return false
-        end
-        os.remove(tmp)
-        nixio.syslog("err", "mtwifi-cfg: restore " .. path .. " failed, baseline not written")
+        restore_profile(path, baseline)
         return false
     end
 
-    return true
+    return true, baseline
 end
 
 function diff_cfg(cfg1, cfg2)
@@ -152,6 +161,15 @@ function is_dbdc_dev(dev)
     return cnt > 1
 end
 
+-- ECR-v11-097: 芯片族判据。l1profile 的 INDEX0 值是型号字符串 (例如 MT7992);
+-- 799x 使用精简键集, 其他芯片沿用完整键集以兼容本仓之外的旧驱动构建。
+function is_mt799x(dev)
+    if not dev or type(dev.INDEX) ~= "string" then
+        return false
+    end
+    return string.match(dev.INDEX, "^MT799") ~= nil
+end
+
 function vif_status(ifname)
     local flags = tonumber(utils.read_pipe("cat /sys/class/net/"..ifname.."/flags 2>/dev/null")) or 0
     if flags%2 == 1 then
@@ -160,26 +178,71 @@ function vif_status(ifname)
     return "down"
 end
 
+-- ECR-v11-097: 接口不存在或读取失败时命令输出为空串; 空串不表示 MAC 已就绪,
+-- 若按非全零判据视为已初始化, 会跳过 dbdc 主接口的初始化段。
 function is_dbdc_inited(ifname)
     local mac = utils.trim(utils.read_pipe("cat /sys/class/net/"..ifname.."/address 2>/dev/null"))
-    if mac and mac ~= "00:00:00:00:00:00" then
+    if mac and mac ~= "" and mac ~= "00:00:00:00:00:00" then
         return true
     end
     return false
 end
 
+-- ECR-v11-097: htmode 到 dat 带宽键的映射。EHT 带宽由 EHT_ApBw 单独控制,
+-- 与 HT_BW、VHT_BW 的取值枚举不同; 2.4G 上限 40M, 5G 上限 160M, 320M 仅 6G 有效。
+function bandwidth_dat(band, htmode)
+    local bw = tonumber(string.match(htmode, "%d+"))
+    if not bw then
+        return nil
+    end
+    local band_max_bw = { ["2g"] = 40, ["5g"] = 160, ["6g"] = 320 }
+    local max_bw = band_max_bw[band]
+    if max_bw and bw > max_bw then
+        nixio.syslog("warning", "mtwifi-cfg: bandwidth " .. bw .. "M exceeds " ..
+            band .. " limit, capped to " .. max_bw .. "M")
+        bw = max_bw
+    end
+    local eht_bw_map = { [20] = 0, [40] = 1, [80] = 2, [160] = 3, [320] = 4 }
+    if not eht_bw_map[bw] then
+        return nil
+    end
+    local ret = { HT_BW = 0, VHT_BW = 0, EHT_ApBw = eht_bw_map[bw] }
+    if bw == 40 then
+        ret.HT_BW = 1
+    elseif bw == 80 then
+        ret.HT_BW = 1
+        ret.VHT_BW = 1
+    elseif bw >= 160 then
+        ret.HT_BW = 1
+        ret.VHT_BW = 2
+    end
+    return ret
+end
+
 function ifup(ifname)
     if ifname and #ifname > 0 then
-        os.execute("ifconfig "..ifname.." up")
-        nixio.syslog("info", "mtwifi-cfg: ifconfig up "..ifname)
+        local ret = os.execute("ifconfig "..ifname.." up")
+        if ret ~= 0 then
+            nixio.syslog("err", "mtwifi-cfg: ifconfig up "..ifname.." failed")
+        else
+            nixio.syslog("info", "mtwifi-cfg: ifconfig up "..ifname)
+        end
+        return ret == 0
     end
+    return false
 end
 
 function ifdown(ifname)
     if ifname and #ifname > 0 then
-        os.execute("ifconfig "..ifname.." down")
-        nixio.syslog("info", "mtwifi-cfg: ifconfig down "..ifname)
+        local ret = os.execute("ifconfig "..ifname.." down")
+        if ret ~= 0 then
+            nixio.syslog("err", "mtwifi-cfg: ifconfig down "..ifname.." failed")
+        else
+            nixio.syslog("info", "mtwifi-cfg: ifconfig down "..ifname)
+        end
+        return ret == 0
     end
+    return false
 end
 
 function cfg2dat(cfg)
@@ -416,61 +479,74 @@ end
 -- 接口使其计数归零, up 再次走到接口打开路径时驱动重读 profile。故本函数在该情形不做模块
 -- 操作, 只记说明性日志说明跳过原因。
 --
--- 判据的限度: mtk_wed 未加载不等于上述引用关系不存在, 也可能该模块未编入本构建。此时本
--- 函数走下方原序列, 行为与改动前一致, 不引入新的失败路径。
+-- 判据的限度: mtk_wed 未加载不等于上述引用关系不存在, 也可能该模块未加载。此时本
+-- 函数走下方原序列, 并对 rmmod、modprobe 与等待结果逐项判定。
 function mtwifi_reinstall()
     if utils.exists("/sys/module/mtk_wed") then
         nixio.syslog("info", "mtwifi-cfg: mtk_wed present, skip module reload; " ..
             "profile is re-read when mtwifi_up opens the first interface")
-        return
+        return true
     end
 
     nixio.syslog("info", "mtwifi-cfg: unload mtwifi module...")
 
-    --os.execute("rmmod mt_whnat")
-    --os.execute("rmmod mtfwd")
-    os.execute("rmmod mtk_warp_proxy")
-    os.execute("rmmod mtk_warp")
-    --os.execute("rmmod mt7915_mt_wifi")
-    os.execute("rmmod mt_wifi")
+    -- ECR-v11-097: rmmod 的返回值必须检查。卸载失败后继续 modprobe 会让 mt_wifi 仍处于
+    -- 已加载状态, 后续 wait_for_module_loaded 立即成功, 把未卸载误判为已加载。
+    local unload_failed = false
+    local unload_list = { "mtk_warp_proxy", "mtk_warp", "mt_wifi" }
+    for _, mod in ipairs(unload_list) do
+        -- ECR-v11-097: 运行时未加载的模块不执行 rmmod, 否则必然失败并误标重载失败。
+        if utils.exists("/sys/module/" .. mod) and os.execute("rmmod " .. mod) ~= 0 then
+            nixio.syslog("err", "mtwifi-cfg: rmmod " .. mod .. " failed")
+            unload_failed = true
+        end
+    end
 
     if not utils.wait_for_module_unloaded("mt_wifi", 10, 0.2) then
-        nixio.syslog("warning", "mtwifi-cfg: mt_wifi module still loaded after rmmod")
+        nixio.syslog("err", "mtwifi-cfg: mt_wifi still loaded after rmmod")
+        unload_failed = true
     else
         nixio.syslog("info", "mtwifi-cfg: mt_wifi module unloaded OK")
     end
 
     nixio.syslog("info", "mtwifi-cfg: reload mtwifi module...")
 
-    os.execute("modprobe mt_wifi")
-    --os.execute("modprobe mt7915_mt_wifi")
-    os.execute("modprobe mtk_warp")
-    os.execute("modprobe mtk_warp_proxy")
-    --os.execute("modprobe mtfwd")
-    --os.execute("modprobe mt_whnat")
-
-    if not utils.wait_for_module_loaded("mt_wifi", 10, 0.2) then
-        nixio.syslog("warning", "mtwifi-cfg: mt_wifi module not loaded after modprobe")
-    else
-        nixio.syslog("info", "mtwifi-cfg: mt_wifi module loaded OK")
+    local load_failed = false
+    local load_list = { "mt_wifi", "mtk_warp", "mtk_warp_proxy" }
+    local loaded = {}
+    for _, mod in ipairs(load_list) do
+        -- ECR-v11-097: 只装载当前不存在的模块; 已存在的模块不重复 modprobe。
+        if not utils.exists("/sys/module/" .. mod) then
+            if os.execute("modprobe " .. mod) ~= 0 then
+                nixio.syslog("err", "mtwifi-cfg: modprobe " .. mod .. " failed")
+                load_failed = true
+            else
+                loaded[#loaded+1] = mod
+            end
+        end
     end
 
-    if not utils.wait_for_module_loaded("mtk_warp", 10, 0.2) then
-        nixio.syslog("warning", "mtwifi-cfg: mtk_warp module not loaded after modprobe")
-    else
-        nixio.syslog("info", "mtwifi-cfg: mtk_warp module loaded OK")
+    -- 只等待实际发起装载的模块, 避免对未加载的模块空等。
+    for _, mod in ipairs(loaded) do
+        if not utils.wait_for_module_loaded(mod, 10, 0.2) then
+            nixio.syslog("err", "mtwifi-cfg: " .. mod .. " not loaded after modprobe")
+            load_failed = true
+        else
+            nixio.syslog("info", "mtwifi-cfg: " .. mod .. " module loaded OK")
+        end
     end
-    if not utils.wait_for_module_loaded("mtk_warp_proxy", 10, 0.2) then
-        nixio.syslog("warning", "mtwifi-cfg: mtk_warp_proxy module not loaded after modprobe")
-    else
-        nixio.syslog("info", "mtwifi-cfg: mtk_warp_proxy module loaded OK")
-    end
+
+    return not (unload_failed or load_failed)
 end
 
 function __exec_iwpriv_cmd(ifname, key, val)
     local cmd = string.format("iwpriv %s set %s=%s", ifname, key, tostring(val))
     nixio.syslog("info", "mtwifi-cfg: iwpriv cmd: "..cmd)
-    os.execute(cmd)
+    local ret = os.execute(cmd)
+    if ret ~= 0 then
+        nixio.syslog("err", "mtwifi-cfg: iwpriv set " .. key .. " on " .. ifname .. " failed")
+    end
+    return ret == 0
 end
 
 function mtwifi_cfg_iwpriv_hook(cfg)
@@ -495,11 +571,15 @@ function mtwifi_cfg_iwpriv_hook(cfg)
 end
 
 function set_chip_cfg(cfg, dats)
-    local dev_dats
     local uci
     local dat_key
 
-    if not cfg.config.dbdc_main then return end
+    -- ECR-v11-097: netifd 的 config_add_boolean 正常路径发布尔值。此处显式判真, 避免
+    -- 数字 0 与非空字符串 "0" 在 Lua 中为真值而误入芯片级写入分支。
+    local dbdc_main = cfg.config.dbdc_main
+    if dbdc_main ~= true and dbdc_main ~= 1 and dbdc_main ~= "1" then
+        return
+    end
 
     for k,v in pairs(defs.chip_cfgs) do
         uci = k
@@ -512,29 +592,47 @@ function set_chip_cfg(cfg, dats)
         set_dev_dat(dats, dat_key, cfg.config[uci])
     end
 
-    -- setup other dev cfg
+    -- ECR-v11-097: 只收集同芯片另一频段, 写入延后到当前频段保存成功之后。
+    local other_devs = {}
     for k,v in pairs(l1dat.devname_ridx) do
-        if k ~= cfg.device and 
-        v.INDEX == l1dat.devname_ridx[cfg.device].INDEX and 
-        v.mainidx == l1dat.devname_ridx[cfg.device].mainidx then        
-            dev_dats = load_profile(v.profile_path)
-            if not dev_dats then
-                nixio.syslog("err", "mtwifi-cfg: profile " .. tostring(v.profile_path) .. " open failed")
-            else
-                for _,j in pairs(defs.chip_cfgs) do
-                    dat_key = j[1]
-                    set_dev_dat(dev_dats, dat_key, dats[dat_key])
-                end
-                -- ECR-v11-074: 同芯片另一频段的 profile 写入失败只记日志并继续，不中止 setup。
-                -- 与当前频段 profile 的处置不同：当前频段失败必须中止，因为后续生效控制以它为
-                -- 操作对象；另一频段写入的只是芯片级键的副本，其失败不影响当前频段的本次写入，
-                -- 但两频段的芯片级键会不一致，直到下一次成功 setup 覆盖。
-                if not save_profile(dev_dats, v.profile_path) then
-                    nixio.syslog("err", "mtwifi-cfg: profile " .. v.profile_path .. " write failed")
-                end
-            end
+        if k ~= cfg.device and
+        v.INDEX == l1dat.devname_ridx[cfg.device].INDEX and
+        v.mainidx == l1dat.devname_ridx[cfg.device].mainidx then
+            other_devs[#other_devs+1] = v
         end
     end
+    return other_devs
+end
+
+-- ECR-v11-097: 当前频段保存成功后再同步同芯片另一频段的芯片级键。任一文件写入失败时,
+-- 回滚已写入的其余频段并返回 false, 由调用方回滚当前频段后中止。
+function sync_chip_cfg(dats, other_devs)
+    local written = {}
+
+    for _, v in ipairs(other_devs) do
+        local dev_dats = load_profile(v.profile_path)
+        if not dev_dats then
+            nixio.syslog("err", "mtwifi-cfg: profile " .. tostring(v.profile_path) .. " open failed")
+            for _, item in ipairs(written) do
+                restore_profile(item.path, item.baseline)
+            end
+            return false
+        end
+        for _, j in pairs(defs.chip_cfgs) do
+            set_dev_dat(dev_dats, j[1], dats[j[1]])
+        end
+        local saved, baseline = save_profile(dev_dats, v.profile_path)
+        if not saved then
+            nixio.syslog("err", "mtwifi-cfg: profile " .. v.profile_path .. " write failed")
+            for _, item in ipairs(written) do
+                restore_profile(item.path, item.baseline)
+            end
+            return false
+        end
+        written[#written+1] = { path = v.profile_path, baseline = baseline }
+    end
+
+    return true
 end
 
 function mtwifi_cfg_setup(argv)
@@ -544,7 +642,7 @@ function mtwifi_cfg_setup(argv)
         os.exit(1) -- ECR-v11-070
     end
 
-    utils.log2file("input = " .. inspect(cfg))
+    utils.log2file("input = " .. inspect(utils.redact(cfg)))
 
     if not l1dat or not l1dat.devname_ridx then
         nixio.syslog("err", "mtwifi-cfg: l1profile not loaded")
@@ -558,6 +656,8 @@ function mtwifi_cfg_setup(argv)
         nixio.syslog("err", "mtwifi-cfg: device " .. tostring(devname) .. " not found!")
         os.exit(1) -- ECR-v11-070
     end
+
+    local is_799x = is_mt799x(dev)
 
     local profile = dev.profile_path
 
@@ -632,6 +732,18 @@ function mtwifi_cfg_setup(argv)
         os.exit(1) -- ECR-v11-070
     end
 
+    -- ECR-v11-097: legacy_rates 是该频段的世代门槛; all 或未设置时不设门槛,
+    -- 模式完全由 htmode 决定。旧值迁移: 2.4G 的 ac 映射为 g (原语义是基础速率 336,
+    -- 不覆盖模式); 6G 的 n/ac 映射为 ax。
+    local legacy_rates = cfg.config.legacy_rates
+    if cfg.config.band == "2g" and legacy_rates == "ac" then
+        legacy_rates = "g"
+    elseif cfg.config.band == "6g" and (legacy_rates == "n" or legacy_rates == "ac") then
+        legacy_rates = "ax"
+    end
+    local gen_table = defs.phy_generations[cfg.config.band]
+    local gen = gen_table and gen_table[legacy_rates]
+
     local WirelessMode
 
     if cfg.config.band == "2g" then
@@ -656,6 +768,11 @@ function mtwifi_cfg_setup(argv)
         end
     end
 
+    -- ECR-v11-097: n 档没有拒绝低世代的驱动键, 以 PHY 模式把上限压到 n;
+    -- g/ac/ax/be 档只设基础速率或 VHT 门槛, 不覆盖 htmode 决定的上限。
+    if gen and gen.mode then
+        WirelessMode = gen.mode
+    end
 
     if not WirelessMode then
         nixio.syslog("err", "mtwifi-cfg: invalid wireless mode!")
@@ -663,31 +780,25 @@ function mtwifi_cfg_setup(argv)
     end
 
     -- setup bandwidth
-    local bw = string.match(cfg.config.htmode, "%d+")
-    if not bw then
+    -- ECR-v11-097: 带宽映射与频段上限由 bandwidth_dat 统一给出, 避免多处重复枚举。
+    local bwdat = bandwidth_dat(cfg.config.band, cfg.config.htmode)
+    if not bwdat then
         nixio.syslog("err", "mtwifi-cfg: invalid bandwidth!")
         os.exit(1) -- ECR-v11-070
     end
-
-    -- default bw is 20MHz
     -- ECR-v11-096: VHT_BW 在驱动读点的第 1 项会传播到全部 BSS, 保持单值写入。
-    dats.HT_BW = 0
-    dats.VHT_BW = 0
+    dats.HT_BW = bwdat.HT_BW
+    dats.VHT_BW = bwdat.VHT_BW
+    -- ECR-v11-097: EHT 带宽由 EHT_ApBw 单独控制, 不写时驱动保留 dat 模板值。
+    dats.EHT_ApBw = bwdat.EHT_ApBw
 
-    if bw == "40" then
-        dats.HT_BW = 1
-        dats.VHT_BW = 0
-        if cfg.config.noscan ~= nil and cfg.config.noscan == "1" then
-            dats.HT_BSSCoexistence = 0
-        else
-            dats.HT_BSSCoexistence = 1
-        end
-    elseif bw == "80" then
-        dats.HT_BW = 1
-        dats.VHT_BW = 1
-    elseif bw == "160" then
-        dats.HT_BW = 1
-        dats.VHT_BW = 2
+    -- ECR-v11-097: 每次 setup 都写该键, 避免从 40M 切到更宽频宽后保留旧的共存开关。
+    if bwdat.HT_BW == 1 and bwdat.VHT_BW == 0 and tostring(cfg.config.noscan) == "1" then
+        dats.HT_BSSCoexistence = 0
+    elseif bwdat.HT_BW == 1 and bwdat.VHT_BW == 0 then
+        dats.HT_BSSCoexistence = 1
+    else
+        dats.HT_BSSCoexistence = 0
     end
 
     -- setup apcli
@@ -695,7 +806,10 @@ function mtwifi_cfg_setup(argv)
     dats.ApCliSsid = ""
     dats.ApCliBssid = ""
     -- ECR-v11-096: 读点位于 MAC_REPEATER_SUPPORT 条件编译内。
-    -- dats.MACRepeaterEn = 0
+    -- ECR-v11-097: 799x 跳过该键, 其他芯片保留旧写入。
+    if not is_799x then
+        dats.MACRepeaterEn = 0
+    end
     dats.ApcliMacAddress = ""
     dats.ApCliAuthMode = ""
     dats.ApCliEncrypType = ""
@@ -711,7 +825,10 @@ function mtwifi_cfg_setup(argv)
             dats.ApCliSsid = v.config.ssid or ""
             dats.ApCliBssid = v.config.bssid or ""
             -- ECR-v11-096: 同上。
-            -- dats.MACRepeaterEn = (v.config.bssid and v.config.bssid ~= "") and 1 or 0
+            -- ECR-v11-097: 799x 跳过该键, 其他芯片保留旧写入。
+            if not is_799x then
+                dats.MACRepeaterEn = (v.config.bssid and v.config.bssid ~= "") and 1 or 0
+            end
             dats.ApcliMacAddress = v.config.macaddr or (dats.MacAddress_Default or "")
             -- ECR-v11-073: 空值保护：用户在 LuCI 选了 enc2dat 表未覆盖的 encryption+cipher 组合
             -- (例如 sae+tkip，WPA3 规范不允许 TKIP) 时，回退到 OPEN 并写日志告警，
@@ -754,14 +871,19 @@ function mtwifi_cfg_setup(argv)
     end
 
     -- setup chip cfgs
-    set_chip_cfg(cfg, dats)
+    -- ECR-v11-097: 返回值是同芯片另一频段的设备表, 写入延后到当前频段保存成功之后。
+    local other_devs = set_chip_cfg(cfg, dats)
 
-    if cfg.config.channel == "auto" then
+    -- ECR-v11-097: channel 缺失或为空串时按自动信道写入。界面把自动信道写为 "auto";
+    -- 若缺失时走固定信道分支, AutoChannelSelect=0 与空 Channel 组合会让驱动读到空值
+    -- 而保持初值, 该频段的信道不受该配置控制。
+    local channel = cfg.config.channel
+    if not channel or channel == "" or channel == "auto" then
         dats.AutoChannelSelect = 3
         dats.Channel = 0
     else
         dats.AutoChannelSelect = 0
-        dats.Channel = cfg.config.channel
+        dats.Channel = channel
     end
 
     if cfg.config.txpower and cfg.config.txpower < 100 then
@@ -817,10 +939,13 @@ function mtwifi_cfg_setup(argv)
     end
 
     -- reset vif cfgs to default
+    -- ECR-v11-097: 799x 跳过无读点键; 其他芯片保留完整键集。
     for k,v in pairs(defs.vif_cfgs) do
-        dats[k] = ""
-        for i = 1, bssid_num do
-            dats[k] = utils.token_set(dats[k], i, v)
+        if not (is_799x and defs.vif_cfgs_799x_exclude[k]) then
+            dats[k] = ""
+            for i = 1, bssid_num do
+                dats[k] = utils.token_set(dats[k], i, v)
+            end
         end
     end
 
@@ -868,16 +993,14 @@ function mtwifi_cfg_setup(argv)
     if cfg.config.igmp ~= nil then
         set_multi("IgmpSnEnable", cfg2dat(cfg.config.igmp))
     end
-    -- ECR-v11-096: BasicRate 是基础速率集位图, 不是速率上限。ac 写 0x150
-    -- (6/12/24M), 与驱动在 5G 与 6G 分支清低 4 位后 |= 0x150 的结果一致。
-    if cfg.config.legacy_rates ~= nil then
-        if cfg.config.legacy_rates == "ac" then
-            dats.BasicRate = 336
-        elseif cfg.config.legacy_rates == "n" then
-            dats.BasicRate = 16
-        else
-            dats.BasicRate = 15
-        end
+    -- ECR-v11-096: BasicRate 是基础速率集位图, 不是速率上限。
+    -- ECR-v11-097: 世代门槛存在时按其 basic_rate 写入; all 与未设置写 15,
+    -- 使缺省值显式落盘, 不保留上一次的 336。
+    dats.VHT_DisallowNonVHT = gen and gen.disallow_non_vht or 0
+    if gen then
+        dats.BasicRate = gen.basic_rate
+    else
+        dats.BasicRate = 15
     end
 
     for k,v in pairs(defs.vif_cfgs_idx) do
@@ -1046,16 +1169,28 @@ function mtwifi_cfg_setup(argv)
 
     local reinstall_wifidrv = false
     local cfg_diff = diff_cfg(dats_orig, dats)
-    utils.log2file("diff = " .. inspect(cfg_diff))
+    utils.log2file("diff = " .. inspect(utils.redact(cfg_diff)))
 
     -- ECR-v11-074: 写入失败必须中止,否则后续重启会按未写入的旧值操作。
     -- 回滚失败时文件可能保持损坏,下一次 setup 会以损坏内容为现值读入。
-    if not save_profile(dats, profile) then
+    -- ECR-v11-097: 当前频段保存成功后再写同芯片另一频段; 另一频段失败时按基线
+    -- 回滚当前频段并中止, 使两频段的芯片级键保持同一版本。
+    local saved, baseline = save_profile(dats, profile)
+    if not saved then
         nixio.syslog("err", "mtwifi-cfg: profile " .. profile .. " write failed, aborted")
         os.exit(1)
     end
+    if other_devs then
+        if not sync_chip_cfg(dats, other_devs) then
+            restore_profile(profile, baseline)
+            nixio.syslog("err", "mtwifi-cfg: chip cfg sync failed, aborted")
+            os.exit(1)
+        end
+    end
 
-    for _,v in pairs(defs.reinstall_cfgs) do
+    -- ECR-v11-097: 799x 用精简清单, 其他芯片用完整清单。
+    local reinstall_cfgs = is_799x and defs.reinstall_cfgs_799x or defs.reinstall_cfgs
+    for _,v in pairs(reinstall_cfgs) do
         if cfg_diff[v] ~= nil then
             if utils.exists("/sys/module/mt_wifi") == false then
                 nixio.syslog("err", "mtwifi-cfg: mtwifi module is build-in, please reboot the device!")
@@ -1073,7 +1208,9 @@ function mtwifi_cfg_setup(argv)
                 mtwifi_down(k)
             end
 
-            mtwifi_reinstall()
+            if not mtwifi_reinstall() then
+                nixio.syslog("err", "mtwifi-cfg: module reload failed, configuration may not take effect")
+            end
 
             for k, _ in pairs(l1dat.devname_ridx) do
                 if k == devname then
@@ -1148,7 +1285,9 @@ function mtwifi_cfg_setup(argv)
         mtwifi_down(devname)
 
         if reinstall_wifidrv then
-            mtwifi_reinstall()
+            if not mtwifi_reinstall() then
+                nixio.syslog("err", "mtwifi-cfg: module reload failed, configuration may not take effect")
+            end
         end
 
         mtwifi_up(devname, cfg)

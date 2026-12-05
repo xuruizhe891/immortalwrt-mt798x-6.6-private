@@ -3,6 +3,7 @@
 --[[
  * ECR 变更索引:
  * - ECR-v11-071: 固定延时改为按状态轮询; 二次提交补充各等待条件的用途与判据说明
+ * - ECR-v11-097: 日志写入前对敏感字段脱敏; 日志文件权限收紧为 0600
 ]]
 
 local mtwifi_utils = {}
@@ -152,10 +153,48 @@ function mtwifi_utils.sleep(s)
     nixio.nanosleep(sec, nsec)
 end
 
+-- ECR-v11-097: 写日志前按字段名替换口令类值, 避免完整配置进入 /tmp/mtwifi.log。
+local redact_keys = {
+    key = true,
+    password = true,
+    passphrase = true,
+    secret = true,
+    psk = true,
+}
+
+local function is_sensitive_key(k)
+    local name = string.lower(k)
+    if redact_keys[name] then
+        return true
+    end
+    return name:match("^wpapsk") ~= nil
+        or name:match("wpapsk$") ~= nil
+        or name:match("radius_key") ~= nil
+end
+
+function mtwifi_utils.redact(value)
+    if type(value) ~= "table" then
+        return value
+    end
+    local out = {}
+    for k, v in pairs(value) do
+        if type(k) == "string" and is_sensitive_key(k) then
+            out[k] = "***"
+        else
+            out[k] = mtwifi_utils.redact(v)
+        end
+    end
+    return out
+end
+
 function mtwifi_utils.log2file(str)
-    logfile = io.open(mtwifi_logfile, "a")
+    local logfile = nixio.open(mtwifi_logfile, "a", 384) -- 0600
+    if not logfile then
+        return
+    end
     logfile:write(os.date("%H:%M:%S", os.time()) .. " " .. str .. "\n")
     logfile:close()
+    nixio.fs.chmod(mtwifi_logfile, 384) -- 0600, 覆盖已存在文件的旧权限
 end
 
 return mtwifi_utils

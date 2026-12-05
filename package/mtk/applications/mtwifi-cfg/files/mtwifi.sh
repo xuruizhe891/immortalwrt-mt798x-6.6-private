@@ -7,7 +7,8 @@ append DRIVERS "mtwifi"
 
 detect_mtwifi() {
 	local idx ifname
-	local band htmode htbsscoex ssid dbdc_main
+	# ECR-v11-097: channel 纳入局部变量; 6g 分支补 auto, 避免空串进入 uci。
+	local band htmode htbsscoex ssid dbdc_main channel
 	if [ -d "/sys/module/mt_wifi" ]; then
 		dev_list="$(l1util list)"
 		for dev in $dev_list; do
@@ -37,6 +38,7 @@ detect_mtwifi() {
 					htmode="EHT160"
 					htbsscoex="0"
 					ssid="ImmortalWrt-6G"
+					channel="auto"
 				fi
 
 				uci -q batch <<-EOF
