@@ -2,25 +2,42 @@
 #
 # Copyright (C) 2023, hanwckf <hanwckf@vip.qq.com>
 #
+# ECR 变更索引:
+# - ECR-v11-097: channel 纳入局部变量并在 6G 分支补自动信道默认值; 循环初始化局部状态并处理单频无 subidx 分支
 
 append DRIVERS "mtwifi"
 
 detect_mtwifi() {
 	local idx ifname
-	local band htmode htbsscoex ssid dbdc_main
+	# ECR-v11-097: channel 纳入局部变量; 6g 分支补 auto, 避免空串进入 uci。
+	local band htmode htbsscoex ssid dbdc_main channel
 	if [ -d "/sys/module/mt_wifi" ]; then
 		dev_list="$(l1util list)"
 		for dev in $dev_list; do
 			config_get type ${dev} type
 			[ "$type" = "mtwifi" ] || {
+				# ECR-v11-097: 每轮重置循环变量并在 subidx 为空 (单频非 DBDC) 时视作主频段。
+				band=""
+				htmode=""
+				htbsscoex=""
+				ssid=""
+				channel=""
 				ifname="$(l1util get ${dev} main_ifname)"
 
 				idx="$(l1util get ${dev} subidx)"
-				[ $idx -eq 1 ] && dbdc_main="1" || dbdc_main="0"
+				if [ -z "$idx" ] || [ "$idx" -eq 1 ]; then
+					dbdc_main="1"
+				else
+					dbdc_main="0"
+				fi
 
 				band="$(l1util get ${dev} band)"
 				if [ -z "$band" ] || [ "$band" = "nil" ]; then
-					[ $idx -eq 1 ] && band="2g" || band="5g"
+					if [ -z "$idx" ] || [ "$idx" -eq 1 ]; then
+						band="2g"
+					else
+						band="5g"
+					fi
 				fi
 
 				if [ "$band" = "2g" ]; then
@@ -37,6 +54,7 @@ detect_mtwifi() {
 					htmode="EHT160"
 					htbsscoex="0"
 					ssid="ImmortalWrt-6G"
+					channel="auto"
 				fi
 
 				uci -q batch <<-EOF
