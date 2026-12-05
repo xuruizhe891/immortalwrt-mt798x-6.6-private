@@ -24,6 +24,7 @@
  * - ECR-v11-074: 配置写入改为可判定成败并中止; 二次提交在写失败时按原始字节回滚
  * - ECR-v11-075: BssidNum 按 netifd 下发的 AP 条目数写入
  * - ECR-v11-087: band 与 htmode 缺省时按设备在本芯片内的 band 序取默认值, 不再中止
+ * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写裸键; 补写 HeLdpc; BasicRate 的 ac 档改 0x150; MACRepeaterEn 改为注释保留; 接口表键序按 netifd 字符串序对齐
 ]]
 
 local cjson = require "cjson"
@@ -201,15 +202,12 @@ function set_dat(dats, apidx, dat, cfg)
     end
 end
 
+-- ECR-v11-096: 调用方按驱动读点索引传值。驱动侧 AccessPolicy 与
+-- AccessControlList 从 0 起读, SSID 与 WPAPSK 从 1 起读,
+-- MacAddress 的第 1 个 BSS 读裸键、其余从 1 起读。
 function set_idx_dat(dats, apidx, dat, cfg)
     if cfg ~= nil then
-        local key
-        if apidx == 0 then
-            key = dat
-        else
-            key = dat .. tostring(apidx)
-        end
-        dats[key] = cfg
+        dats[dat .. tostring(apidx)] = cfg
     end
 end
 
@@ -254,8 +252,11 @@ function is_be_mode(cfg)
     return false
 end
 
--- ECR-v11-070: 按数字键升序收集接口表键名, 避免按连续下标拼接在 netifd 跳过禁用
--- network 造成表键空洞时索引 nil 崩溃, 并使 sta 遍历顺序确定.
+-- ECR-v11-070: 收集接口表键名, 避免按连续下标拼接在 netifd 跳过禁用 network
+-- 造成表键空洞时索引 nil 崩溃, 并使 sta 遍历顺序确定.
+-- ECR-v11-096: netifd 的 interfaces 是 AVL 树, 按 avl_strcmp 字符串序生成 JSON 键;
+-- mtwifi.sh 的 for_each_interface 按该序分配 AP_IDX。键名跨位数时数值序与 netifd
+-- 顺序不一致, 会使 AP_IDX 与 dat 的 BSS 序号错位。
 function sorted_interface_keys(cfg)
     local keys = {}
     if type(cfg) == "table" and type(cfg.interfaces) == "table" then
@@ -263,10 +264,6 @@ function sorted_interface_keys(cfg)
             table.insert(keys, k)
         end
         table.sort(keys, function(a, b)
-            local na, nb = tonumber(a), tonumber(b)
-            if na and nb then
-                return na < nb
-            end
             return tostring(a) < tostring(b)
         end)
     end
@@ -275,7 +272,7 @@ end
 
 -- ECR-v11-070: 统计接口表数目并分拆用途, 调用方不可混用:
 --   vif_num    接口表条目总数, 用作接口表判空
---   ap_num     AP 模式条目数 (含 disabled, 与 netifd 接口序号分配保持一致), 用作 BssidNum 与多值键上界
+--   ap_num     AP 模式条目数 (netifd 下发前已剔除绑定 network 未启用的接口, uci 接口自身的 disabled 仍下发), 用作 BssidNum 与多值键上界
 --   apcli_num  未禁用的 sta 模式条目数, 用作单实例校验与 sta 写入匹配
 function vif_count(cfg)
     local vif_num = 0
@@ -673,6 +670,7 @@ function mtwifi_cfg_setup(argv)
     end
 
     -- default bw is 20MHz
+    -- ECR-v11-096: VHT_BW 在驱动读点的第 1 项会传播到全部 BSS, 保持单值写入。
     dats.HT_BW = 0
     dats.VHT_BW = 0
 
@@ -696,7 +694,8 @@ function mtwifi_cfg_setup(argv)
     dats.ApCliEnable = 0
     dats.ApCliSsid = ""
     dats.ApCliBssid = ""
-    dats.MACRepeaterEn = 0
+    -- ECR-v11-096: 读点位于 MAC_REPEATER_SUPPORT 条件编译内。
+    -- dats.MACRepeaterEn = 0
     dats.ApcliMacAddress = ""
     dats.ApCliAuthMode = ""
     dats.ApCliEncrypType = ""
@@ -711,7 +710,8 @@ function mtwifi_cfg_setup(argv)
             dats.ApCliEnable = 1
             dats.ApCliSsid = v.config.ssid or ""
             dats.ApCliBssid = v.config.bssid or ""
-            dats.MACRepeaterEn = (v.config.bssid and v.config.bssid ~= "") and 1 or 0
+            -- ECR-v11-096: 同上。
+            -- dats.MACRepeaterEn = (v.config.bssid and v.config.bssid ~= "") and 1 or 0
             dats.ApcliMacAddress = v.config.macaddr or (dats.MacAddress_Default or "")
             -- ECR-v11-073: 空值保护：用户在 LuCI 选了 enc2dat 表未覆盖的 encryption+cipher 组合
             -- (例如 sae+tkip，WPA3 规范不允许 TKIP) 时，回退到 OPEN 并写日志告警，
@@ -850,10 +850,15 @@ function mtwifi_cfg_setup(argv)
     -- ECR-v11-073: 布尔键必须经 cfg2dat 转成 1/0。netifd 的 config_add_boolean
     -- 使这几个键在 Lua 里是 boolean：tostring 得到 "true"/"false"，驱动 kstrtol
     -- 读成 0；boolean 原值直接进 datconf 的 merge 会触发 invalid key 错误。
+    -- ECR-v11-096: HeLdpc 的读点在 DOT11_HE_AX 内, 缺键时保留 he_cfg_init 的默认 1;
+    -- 用户选择关闭时须显式写入, 否则驱动保持默认 1。
     if cfg.config.ldpc ~= nil then
         local v = cfg2dat(cfg.config.ldpc)
         set_multi("HT_LDPC", v)
         set_multi("VHT_LDPC", v)
+        set_multi("HeLdpc", v)
+    else
+        set_multi("HeLdpc", 1)
     end
     if cfg.config.stbc ~= nil then
         local v = cfg2dat(cfg.config.stbc)
@@ -863,9 +868,11 @@ function mtwifi_cfg_setup(argv)
     if cfg.config.igmp ~= nil then
         set_multi("IgmpSnEnable", cfg2dat(cfg.config.igmp))
     end
+    -- ECR-v11-096: BasicRate 是基础速率集位图, 不是速率上限。ac 写 0x150
+    -- (6/12/24M), 与驱动在 5G 与 6G 分支清低 4 位后 |= 0x150 的结果一致。
     if cfg.config.legacy_rates ~= nil then
         if cfg.config.legacy_rates == "ac" then
-            dats.BasicRate = 48
+            dats.BasicRate = 336
         elseif cfg.config.legacy_rates == "n" then
             dats.BasicRate = 16
         else
@@ -921,10 +928,13 @@ function mtwifi_cfg_setup(argv)
             set_dat(dats, apidx, "MldGroup", v.config.mlo)
             if not v.config.mlo then
                 set_dat(dats, apidx, "MldGroup", "0")
-                if tonumber(idx) == 0 then
-                    dats.MacAddress = v.config.macaddr or (dats.MacAddress_Default or "")
+                -- ECR-v11-096: 驱动第 1 个 BSS 读裸键 MacAddress, 第 i+1 个 BSS 读 MacAddressi。
+                -- 判据用 AP 序号而非接口表键, 接口表键不从 0 起时首个 BSS 仍写裸键。
+                local macaddr = v.config.macaddr or (dats.MacAddress_Default or "")
+                if apidx == 1 then
+                    dats.MacAddress = macaddr
                 else
-                    set_idx_dat(dats, apidx, "MacAddress", v.config.macaddr or (dats.MacAddress_Default or ""))
+                    set_idx_dat(dats, apidx-1, "MacAddress", macaddr)
                 end
             else
                 set_dat(dats, apidx, "MldGroup", "1")
