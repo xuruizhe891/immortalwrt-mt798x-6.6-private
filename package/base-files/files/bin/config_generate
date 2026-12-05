@@ -4,7 +4,50 @@ CFG=/etc/board.json
 
 . /usr/share/libubox/jshn.sh
 
+# ECR-v11-095: 保留配置升级时 board.json 的 LED sysfs 已更新, 而 /etc/config/system
+# 的 led 段不重建; load_led 按旧 sysfs 找不到实体后静默跳过。此处按 name 匹配
+# system 的 led 段并只同步 sysfs, 不建段、不删段、不动其他字段。匿名与命名 section
+# 两种形态都要处理, 因历史配置可能并存。
+sync_led_sysfs() {
+	local key name sysfs section
+	local sections changed=0
+
+	json_init
+	json_load "$(cat $CFG)"
+	json_get_keys keys led
+	[ -n "$keys" ] || return 0
+
+	sections="$(uci -q show system | grep '=led$' | cut -d. -f2 | cut -d= -f1)"
+	[ -n "$sections" ] || return 0
+
+	for key in $keys; do
+		json_select led
+		json_select "$key"
+		json_get_vars name sysfs
+		json_select ..
+		json_select ..
+
+		[ -n "$name" ] && [ -n "$sysfs" ] || continue
+
+		for section in $sections; do
+			[ "$(uci -q get system.$section.name)" = "$name" ] || continue
+			[ "$(uci -q get system.$section.sysfs)" = "$sysfs" ] && continue
+			uci -q set system.$section.sysfs="$sysfs"
+			changed=1
+		done
+	done
+
+	[ "$changed" = 1 ] && uci -q commit system
+	return 0
+}
+
 [ -s $CFG ] || /bin/board_detect || exit 1
+[ -s /etc/config/system ] && {
+	_oldumask="$(umask)"
+	umask 077
+	sync_led_sysfs
+	umask "$_oldumask"
+}
 [ -s /etc/config/network -a -s /etc/config/system ] && exit 0
 
 generate_bridge() {
