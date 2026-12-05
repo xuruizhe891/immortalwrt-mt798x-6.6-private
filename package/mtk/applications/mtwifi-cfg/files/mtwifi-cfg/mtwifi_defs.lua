@@ -17,6 +17,7 @@
 --[[
  * ECR 变更索引:
  * - ECR-v11-073: 补齐加密组合到 AuthMode 与 EncrypType 的映射, 并把 BSS Color 加入重载判定清单
+ * - ECR-v11-096: 无驱动读取点的 TxRate、Key1Type 至 Key4Type 与 Wapiifname 改为注释保留
 ]]
 
 local mtwifi_defs = {}
@@ -34,17 +35,19 @@ mtwifi_defs.vif_cfgs = {
     ["RekeyInterval"] = "3600",
     ["DefaultKeyID"] = "1",
     ["IEEE8021X"] = "0",
-    ["Key1Type"] = "0",
-    ["Key2Type"] = "0",
-    ["Key3Type"] = "0",
-    ["Key4Type"] = "0",
+    -- ECR-v11-096: 本仓驱动无以下四键的读取点。
+    -- ["Key1Type"] = "0",
+    -- ["Key2Type"] = "0",
+    -- ["Key3Type"] = "0",
+    -- ["Key4Type"] = "0",
     ["PMKCachePeriod"] = "10",
     ["PreAuth"] = "0",
     ["RADIUS_Port"] = "1812",
     ["RADIUS_Server"] = "0",
     ["RekeyMethod"] = "DISABLE",
     ["session_timeout_interval"] = "0",
-    ["Wapiifname"] = "",
+    -- ECR-v11-096: 本仓驱动无读取点。
+    -- ["Wapiifname"] = "",
     ["HideSSID"] = "0",
     ["WirelessMode"] = "",
     ["NoForwarding"] = "0",
@@ -78,7 +81,8 @@ mtwifi_defs.vif_cfgs = {
     ["DLSCapable"] = "0",
     ["WdsEnable"] = "0",
     ["WscConfMode"] = "0",
-    ["TxRate"] = "0",
+    -- ECR-v11-096: 本仓驱动无读取点。
+    -- ["TxRate"] = "0",
     ["DtimPeriod"] = "1",
 }
 
