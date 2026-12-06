@@ -351,6 +351,9 @@ static void gmac_ppe_fwd_enable(struct net_device *dev)
 void ppd_dev_setting(void)
 {
 	struct net_device *br_dev;
+	struct net_device *tx_cand = NULL;
+	static struct net_device *last_rx_dev;
+	static struct net_device *last_tx_dev;
 
 	/* ECR-v11-103: g_ppdev 是把帧送入 PPE 的设备; ppd_dev 是 PPE 送回 CPU
 	 * 后重新注入的设备, 必须是 br-lan 成员, 否则帧进入 IP 栈后按目的 MAC
@@ -360,18 +363,29 @@ void ppd_dev_setting(void)
 	if (br_dev && (br_dev->flags & IFF_UP) && netif_carrier_ok(br_dev))
 		hnat_priv->g_ppdev = br_dev;
 
+	/* ECR-v11-103: PPE 回送帧的源 MAC 属于以太网侧, 优先注入非无线桥成员,
+	 * 避免把源 MAC 学到无线口的转发表; 只有无线成员可用时才回退到无线成员。
+	 */
 	br_dev = __dev_get_by_name(&init_net, "br-lan");
 	if (br_dev) {
 		struct net_device *dev;
 		struct list_head *pos;
 
 		netdev_for_each_lower_dev(br_dev, dev, pos) {
-			if ((dev->flags & IFF_UP) && netif_carrier_ok(dev)) {
-				ppd_dev = __dev_get_by_name(&init_net, dev->name);
+			if (!(dev->flags & IFF_UP) || !netif_carrier_ok(dev))
+				continue;
+			if (!tx_cand)
+				tx_cand = dev;
+			if (!get_wifi_hook_if_index_from_dev(dev)) {
+				tx_cand = dev;
 				break;
 			}
 		}
 	}
+	if (tx_cand)
+		ppd_dev = __dev_get_by_name(&init_net, tx_cand->name);
+	else
+		ppd_dev = NULL;
 
 	if (!hnat_priv->g_ppdev) {
 		br_dev = __dev_get_by_name(&init_net, "eth2");
@@ -391,11 +405,18 @@ void ppd_dev_setting(void)
 			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth0");
 	}
 
-	if (hnat_priv->g_ppdev && ppd_dev)
-		pr_info("%s : now rx dev: %s, tx dev: %s\n",
-			__func__, hnat_priv->g_ppdev->name, ppd_dev->name);
-	else
-		pr_info("%s : g_ppdev or ppd_dev is NULL\n", __func__);
+	/* ECR-v11-103: 每次 netdevice 事件都会进入本函数, 只在指针变化时打印,
+	 * 避免启动与网络事件期间重复输出。
+	 */
+	if (hnat_priv->g_ppdev != last_rx_dev || ppd_dev != last_tx_dev) {
+		if (hnat_priv->g_ppdev && ppd_dev)
+			pr_info("%s : now rx dev: %s, tx dev: %s\n",
+				__func__, hnat_priv->g_ppdev->name, ppd_dev->name);
+		else
+			pr_info("%s : g_ppdev or ppd_dev is NULL\n", __func__);
+		last_rx_dev = hnat_priv->g_ppdev;
+		last_tx_dev = ppd_dev;
+	}
 }
 
 int nf_hnat_netdevice_event(struct notifier_block *unused, unsigned long event,
@@ -430,6 +451,10 @@ int nf_hnat_netdevice_event(struct notifier_block *unused, unsigned long event,
 		foe_clear_ethdev_bind_entries(dev);
 		break;
 		
+	case NETDEV_CHANGEUPPER:
+		/* ECR-v11-103: 桥成员加入或移出后重新选择 ppd_dev */
+		ppd_dev_setting();
+		break;
 	case NETDEV_GOING_DOWN:
 		ppd_dev_setting();
 		if (!get_wifi_hook_if_index_from_dev(dev))
@@ -453,10 +478,9 @@ int nf_hnat_netdevice_event(struct notifier_block *unused, unsigned long event,
 		if (ppd_dev == dev) {
 			ppd_dev = NULL;
 		}
-		if (hnat_priv->g_wandev == dev) {
+		/* ECR-v11-104: g_wandev 改为不持引用, 注销时只置空, 不再 dev_put */
+		if (hnat_priv->g_wandev == dev)
 			hnat_priv->g_wandev = NULL;
-			dev_put(dev);
-		}
 
 		break;
 	case NETDEV_REGISTER:

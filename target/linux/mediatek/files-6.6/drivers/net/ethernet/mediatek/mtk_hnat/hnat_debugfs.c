@@ -11,6 +11,11 @@
  *   Copyright (C) 2016-2017 John Crispin <blogic@openwrt.org>
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-104: ppd_dev 调试写入口改为不持引用, g_ppdev 只保存查找结果
+ */
+
 #include <linux/kernel.h>
 #include <linux/slab.h>
 #include <linux/dma-mapping.h>
@@ -2150,11 +2155,10 @@ static ssize_t hnat_ppd_if_write(struct file *file, const char __user *buffer,
 
 	tmp = buf;
 	p = strsep(&tmp, "\n\r ");
-	dev = dev_get_by_name(&init_net, p);
+	dev = __dev_get_by_name(&init_net, p);
 
 	if (dev) {
-		if (hnat_priv->g_ppdev)
-			dev_put(hnat_priv->g_ppdev);
+		/* ECR-v11-104: g_ppdev 不持引用, 直接替换查找结果 */
 		hnat_priv->g_ppdev = dev;
 
 		strncpy(hnat_priv->ppd, p, IFNAMSIZ - 1);
