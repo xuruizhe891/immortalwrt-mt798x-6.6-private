@@ -19,6 +19,7 @@
  * - ECR-v11-073: 补齐加密组合到 AuthMode 与 EncrypType 的映射, 并把 BSS Color 加入重载判定清单
  * - ECR-v11-096: 无驱动读取点的 TxRate、Key1Type 至 Key4Type 与 Wapiifname 曾改为注释保留
  * - ECR-v11-097: 按芯片选择 dat 键集: 799x 排除无读点键并精简重载清单, 其他芯片保留完整键集; 最低 802.11 标准按基础速率与 VHT 能力给出, 仅 n 选项覆盖 PHY 模式; 二次提交订正注释用词
+ * - ECR-v11-098: 802.11 标准对照表改用 n_only 与 ac_min, 与旧值 n/ac 区分, 使旧值迁移逻辑不改写用户新选择
 ]]
 
 local mtwifi_defs = {}
@@ -135,20 +136,21 @@ mtwifi_defs.reinstall_cfgs = {
 -- 驱动没有「拒绝全部低版本、保留全部高版本」的通用键, 可用条件只有两种:
 -- 基础速率集写入 6/12/24M 使 11b 无法关联, 或 VHT_DisallowNonVHT 拒绝无 VHT 能力的 STA。
 -- 设置限制的选项不覆盖 WirelessMode, 上限仍由 htmode 决定;
--- n 选项没有对应的拒绝键, 以 PHY 模式把上限压到 n, 即「仅 n」。
+-- n_only 选项没有对应的拒绝键, 以 PHY 模式把上限压到 n, 即「仅 n」。
 -- all 与未设置不在表中, 表示不设置限制, WirelessMode 完全由 htmode 决定。
+-- ECR-v11-098: 「仅 n」与「最低 802.11ac」使用 n_only 与 ac_min, 与旧版本的同名值区分。
 mtwifi_defs.phy_generations = {
     ["2g"] = {
-        ["g"]  = { basic_rate = 336 },
-        ["n"]  = { mode = 6,  basic_rate = 336 },
-        ["ax"] = { basic_rate = 336 },
-        ["be"] = { basic_rate = 336 },
+        ["g"]      = { basic_rate = 336 },
+        ["n_only"] = { mode = 6,  basic_rate = 336 },
+        ["ax"]     = { basic_rate = 336 },
+        ["be"]     = { basic_rate = 336 },
     },
     ["5g"] = {
-        ["n"]  = { mode = 11, basic_rate = 336 },
-        ["ac"] = { basic_rate = 336, disallow_non_vht = 1 },
-        ["ax"] = { basic_rate = 336, disallow_non_vht = 1 },
-        ["be"] = { basic_rate = 336, disallow_non_vht = 1 },
+        ["n_only"] = { mode = 11, basic_rate = 336 },
+        ["ac_min"] = { basic_rate = 336, disallow_non_vht = 1 },
+        ["ax"]     = { basic_rate = 336, disallow_non_vht = 1 },
+        ["be"]     = { basic_rate = 336, disallow_non_vht = 1 },
     },
     ["6g"] = {
         ["ax"] = { basic_rate = 336, disallow_non_vht = 0 },

@@ -4,6 +4,7 @@
 #
 # ECR 变更索引:
 # - ECR-v11-097: channel 纳入局部变量并在 6G 分支补自动信道默认值; 二次提交循环初始化局部状态并处理单频无 subidx 分支
+# - ECR-v11-098: 补充第三频段 6G 缺省推断并为默认接口写 multicast_to_unicast=0
 
 append DRIVERS "mtwifi"
 
@@ -33,8 +34,11 @@ detect_mtwifi() {
 
 				band="$(l1util get ${dev} band)"
 				if [ -z "$band" ] || [ "$band" = "nil" ]; then
+					# ECR-v11-098: 与 mtwifi_cfg 的 subidx 缺省映射保持一致, 覆盖第三个频段的 6G 分支。
 					if [ -z "$idx" ] || [ "$idx" -eq 1 ]; then
 						band="2g"
+					elif [ "$idx" -eq 3 ]; then
+						band="6g"
 					else
 						band="5g"
 					fi
@@ -57,6 +61,8 @@ detect_mtwifi() {
 					channel="auto"
 				fi
 
+				# ECR-v11-098: mtwifi 的 netifd 面不消费 multicast_to_unicast; 写 0 使通用层的
+				# brsnoop 规则不据此注入 isolate。驱动的组播转单播由 dat 的 IgmpSnEnable 控制。
 				uci -q batch <<-EOF
 					set wireless.${dev}=wifi-device
 					set wireless.${dev}.type=mtwifi
@@ -77,6 +83,7 @@ detect_mtwifi() {
 					set wireless.default_${dev}.mode=ap
 					set wireless.default_${dev}.ssid=${ssid}
 					set wireless.default_${dev}.encryption=none
+					set wireless.default_${dev}.multicast_to_unicast=0
 EOF
 				uci -q commit wireless
 			}

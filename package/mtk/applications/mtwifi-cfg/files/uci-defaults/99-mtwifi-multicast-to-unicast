@@ -1,0 +1,33 @@
+#!/bin/sh
+#
+# ECR-v11-098: mtwifi 的 netifd 面不消费 multicast_to_unicast。netifd 的
+# _wireless_set_brsnoop_isolation 在未声明该键时按默认 1 处理并注入 isolate=1,
+# 使界面关闭客户端隔离的写入不生效。驱动的组播转单播由 dat 的 IgmpSnEnable 控制,
+# 与本键无关。为升级前已存在的接口补写 0; 新接口由 detect_mtwifi 与界面写入。
+
+[ -f /etc/config/wireless ] || exit 0
+
+. /lib/functions.sh
+
+changed=0
+
+fix_mtwifi_iface() {
+	local section="$1"
+	local device type current
+
+	config_get device "$section" device
+	config_get type "$device" type
+	[ "$type" = "mtwifi" ] || return 0
+
+	config_get current "$section" multicast_to_unicast
+	[ -n "$current" ] && return 0
+
+	uci -q set "wireless.$section.multicast_to_unicast=0"
+	changed=1
+}
+
+config_load wireless
+config_foreach fix_mtwifi_iface wifi-iface
+
+[ "$changed" = "1" ] && uci -q commit wireless
+exit 0

@@ -1,6 +1,9 @@
 #
 # This is free software, licensed under the GNU General Public License v2.
 #
+# ECR 变更索引:
+# - ECR-v11-098: 安装 multicast_to_unicast 与 legacy_rates 迁移脚本到 /etc/uci-defaults
+#
 
 include $(TOPDIR)/rules.mk
 
@@ -27,6 +30,7 @@ define Package/mtwifi-cfg/install
 	$(INSTALL_DIR) $(1)/lib/netifd/wireless/ $(1)/lib/wifi/
 
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/net/
+	$(INSTALL_DIR) $(1)/etc/uci-defaults
 
 	$(INSTALL_BIN) ./files/netifd/mtwifi.sh $(1)/lib/netifd/wireless/
 	$(INSTALL_BIN) ./files/mtwifi.sh $(1)/lib/wifi/
@@ -38,6 +42,8 @@ define Package/mtwifi-cfg/install
 	$(LN) l1util $(1)/sbin/l1dat
 	$(INSTALL_BIN) ./files/l1util/l1dat_parser.lua $(1)/usr/lib/lua/
 	$(INSTALL_DATA) ./files/hotplug/10-mtwifi-detect $(1)/etc/hotplug.d/net/
+	$(INSTALL_BIN) ./files/uci-defaults/99-mtwifi-multicast-to-unicast $(1)/etc/uci-defaults/
+	$(INSTALL_BIN) ./files/uci-defaults/99-mtwifi-legacy-rates $(1)/etc/uci-defaults/
 endef
 
 $(eval $(call BuildPackage,mtwifi-cfg))

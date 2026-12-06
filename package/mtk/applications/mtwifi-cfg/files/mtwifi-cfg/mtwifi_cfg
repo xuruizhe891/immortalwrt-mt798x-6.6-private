@@ -26,6 +26,7 @@
  * - ECR-v11-087: band 与 htmode 缺省时按设备在本芯片内的 band 序取默认值, 不再中止
  * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写无后缀键名; 补写 HeLdpc; BasicRate 的 ac 选项改 0x150; MACRepeaterEn 曾改为注释保留; 接口表键序与 netifd 字符串序一致; 二次提交订正注释用词
  * - ECR-v11-097: setup 执行流程统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 最低 802.11 标准按基础速率与 VHT 能力实现, 仅 n 选项覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段限制上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧; 二次提交限制仅 n 选项带宽并订正注释用词
+ * - ECR-v11-098: 旧选项值 n/ac 按旧实现效果迁移为 g/all/ax; 802.11 标准对照表改用 n_only 与 ac_min 以免迁移改写新选择; mu_beamformer 缺键按开启, sr_enable 缺键按关闭写 0
 ]]
 
 local cjson = require "cjson"
@@ -733,11 +734,14 @@ function mtwifi_cfg_setup(argv)
     end
 
     -- ECR-v11-097: legacy_rates 是该频段允许接入的最低 802.11 标准; all 或未设置时不限制,
-    -- 模式完全由 htmode 决定。旧值迁移: 2.4G 的 ac 映射为 g (原语义是基础速率 336,
-    -- 不覆盖模式); 6G 的 n/ac 映射为 ax。
+    -- 模式完全由 htmode 决定。旧值按旧实现的实际效果迁移, 不按旧文案迁移;
+    -- 5G 的旧值被驱动强制为基础速率 0x150, 不拒绝任何 802.11 标准。
+    -- ECR-v11-098: 新选项值使用 n_only 与 ac_min, 不在下列迁移条件内, 故迁移只作用于旧值。
     local legacy_rates = cfg.config.legacy_rates
-    if cfg.config.band == "2g" and legacy_rates == "ac" then
+    if cfg.config.band == "2g" and (legacy_rates == "n" or legacy_rates == "ac") then
         legacy_rates = "g"
+    elseif cfg.config.band == "5g" and (legacy_rates == "n" or legacy_rates == "ac") then
+        legacy_rates = "all"
     elseif cfg.config.band == "6g" and (legacy_rates == "n" or legacy_rates == "ac") then
         legacy_rates = "ax"
     end
@@ -768,8 +772,8 @@ function mtwifi_cfg_setup(argv)
         end
     end
 
-    -- ECR-v11-097: n 选项没有拒绝更低 802.11 标准的驱动键, 以 PHY 模式把上限压到 n;
-    -- g/ac/ax/be 选项只设基础速率或 VHT 最低标准, 不覆盖 htmode 决定的上限。
+    -- ECR-v11-098: n_only 选项没有拒绝更低 802.11 标准的驱动键, 以 PHY 模式把上限压到 n;
+    -- g/ac_min/ax/be 选项只设基础速率或 VHT 最低标准, 不覆盖 htmode 决定的上限。
     if gen and gen.mode then
         WirelessMode = gen.mode
     end
@@ -786,7 +790,7 @@ function mtwifi_cfg_setup(argv)
         nixio.syslog("err", "mtwifi-cfg: invalid bandwidth!")
         os.exit(1) -- ECR-v11-070
     end
-    -- ECR-v11-097: n 选项以 PHY 模式把上限压到 n, 带宽同步限制在 40M 及以下,
+    -- ECR-v11-097: n_only 选项(ECR-v11-098 前为 n)以 PHY 模式把上限压到 n, 带宽同步限制在 40M 及以下,
     -- 避免 EHT/VHT 带宽与仅 n 的模式并存。
     if gen and gen.mode then
         local n_bw = tonumber(string.match(cfg.config.htmode, "%d+")) or 20
@@ -901,7 +905,8 @@ function mtwifi_cfg_setup(argv)
         dats.TxPower = 100
     end
 
-    if cfg.config.mu_beamformer then
+    -- ECR-v11-098: detect_mtwifi 默认写 1; 缺键按产品默认开启处理, 仅显式 false 关闭。
+    if cfg.config.mu_beamformer ~= false then
         dats.ETxBfEnCond = 1
         if dats.ApCliEnable == 1 then
             dats.MUTxRxEnable = 3
@@ -924,9 +929,8 @@ function mtwifi_cfg_setup(argv)
         else
             dats.TWTSupport = 0
         end
-        if cfg.config.sr_enable ~= nil then
-            dats.SREnable = cfg2dat(cfg.config.sr_enable)
-        end
+        -- ECR-v11-098: 界面关闭写 0; 缺键(旧配置或删除键)同样按关闭写 0, 避免 dat 保留旧值。
+        dats.SREnable = cfg2dat(cfg.config.sr_enable or false)
     else
         dats.TWTSupport = 0
         dats.SREnable = 0
