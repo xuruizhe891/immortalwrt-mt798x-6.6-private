@@ -13,6 +13,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-063: HwCtrlSetBaRec 补 wcid 判界
+ * - ECR-v11-100: HwCtrlGetStaSnr 校验响应缓冲与长度, 只复制单路 SNR
  */
 /*
  ***************************************************************************
@@ -2367,12 +2368,15 @@ static NTSTATUS HwCtrlGetStaSnr(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)
 	RTMP_CHIP_CAP * cap = NULL;
 #endif
 
+	if (!CMDQelmt->RspBuffer || CMDQelmt->RspBufferLen != sizeof(snr[0]))
+		return NDIS_STATUS_INVALID_DATA;
+
 #ifdef WIFI_UNIFIED_COMMAND
 	cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	if (cap->uni_cmd_support)
 		UniCmdPerStaGetSNR(pAd, uwcid, snr);
 #endif /* WIFI_UNIFIED_COMMAND */
-	os_move_mem(CMDQelmt->RspBuffer, snr, CMDQelmt->RspBufferLen);
+	os_move_mem(CMDQelmt->RspBuffer, &snr[0], sizeof(snr[0]));
 	return NDIS_STATUS_SUCCESS;
 }
 static NTSTATUS HwCtrlUpdateChannelInfo(RTMP_ADAPTER *pAd, HwCmdQElmt *CMDQelmt)

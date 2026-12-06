@@ -18,6 +18,10 @@
     Abstract:
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: show 默认设置输出改按剩余长度判截断, 越界前退出
+ */
 
 #include "rt_config.h"
 #include "ap_autoChSel.h"
@@ -7004,54 +7008,54 @@ static VOID show_acs_default_settings(RTMP_STRING *arg)
 	char *p = arg;
 
 	ret = snprintf(p, len, "==================================\n");
-	if (ret < 0)
+	if (os_snprintf_error(len, ret))
 		return;
 	p += ret;
 	len -= ret;
 
 	ret = snprintf(p, len, "default settings for acs:\n");
-	if (ret < 0)
+	if (os_snprintf_error(len, ret))
 		return;
 	p += ret;
 	len -= ret;
 
 	ret = snprintf(p, len, "ACSCheckTime: %d, ChUtilThr: %d, StaNumThr: %d\n",
 		PERIODIC_ACS_CH_CHK_TIME, PERIODIC_ACS_CH_UTIL_RATIO_THR, PERIODIC_ACS_CH_STA_NUM_THR);
-	if (ret < 0)
+	if (os_snprintf_error(len, ret))
 		return;
 	p += ret;
 	len -= ret;
 
 	ret = snprintf(p, len, "ACSChStat: %d, RestoreDwell: %d, ScanningDwell: %d\n",
 		DEFAULT_ACS_CH_STAT, DEFAULT_ACS_RESTORE_DWELL, DEFAULT_ACS_SCANNING_DWELL);
-	if (ret < 0)
+	if (os_snprintf_error(len, ret))
 		return;
 	p += ret;
 	len -= ret;
 
 	ret = snprintf(p, len, "AutoChannelAlg: %d, ACSMaxACSTimes: %d, ACSSwChThr: %d\n",
 		DEFAULT_ACS_AUTO_CHANNEL_ALG, DEFAULT_ACS_MAX_ACS_TIMES, DEFAULT_ACS_SW_CH_THR);
-	if (ret < 0)
+	if (os_snprintf_error(len, ret))
 		return;
 	p += ret;
 	len -= ret;
 
 	ret = snprintf(p, len, "PSC_ACS: %d, AutoChannelSkipListNum: %d, Channel_priority: %d\n",
 		DEFAULT_ACS_PSC_ACS, DEFAULT_ACS_SKIP_LIST_NUM, CHAN_PRIO_UNSPECIFIED);
-	if (ret < 0)
+	if (os_snprintf_error(len, ret))
 		return;
 	p += ret;
 	len -= ret;
 
 	ret = snprintf(p, len, "TXPowerCons: %d, DataRateWeight: %d, PrioWeight: %d\n",
 		DEFAULT_ACS_TX_POWER_CONS, DEFAULT_ACS_DATA_RATE_WEIGHT, DEFAULT_ACS_PRIO_WEIGHT);
-	if (ret < 0)
+	if (os_snprintf_error(len, ret))
 		return;
 	p += ret;
 	len -= ret;
 
 	ret = snprintf(p, len, "==================================\n");
-	if (ret < 0)
+	if (os_snprintf_error(len, ret))
 		return;
 	p += ret;
 	len -= ret;
@@ -7158,6 +7162,9 @@ INT show_acs_debug_proc(
 	}
 
 	show_acs_default_settings(arg);
+	/* ECR-v11-100: 该函数把默认设置写入入参缓冲, 不回显则用户看不到 */
+	if (arg)
+		MTWF_PRINT("%s", arg);
 
 	return TRUE;
 }

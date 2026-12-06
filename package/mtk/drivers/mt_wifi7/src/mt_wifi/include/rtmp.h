@@ -10,6 +10,10 @@
  * disclosure of MediaTek Software, and information contained herein, in whole
  * or in part, shall be strictly prohibited.
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: assoclist 实现函数声明
+ */
 /****************************************************************************
  ***************************************************************************
 
@@ -10773,6 +10777,9 @@ INT Set_WscVendorPinCode_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg);
 #ifdef WSC_AP_SUPPORT
 VOID RTMPIoctlSetWSCOOB(IN RTMP_ADAPTER *pAd);
 #endif
+
+/* ECR-v11-100: assoclist */
+INT RTMPIoctlGetMacTableStaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_IOCTL_INPUT_STRUCT *wrq);
 
 /* */
 /* prototype in wsc.c */
