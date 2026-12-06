@@ -24,7 +24,7 @@
  * - ECR-v11-074: 配置写入改为可判定成败并中止; 二次提交在写失败时按原始字节回滚
  * - ECR-v11-075: BssidNum 按 netifd 下发的 AP 条目数写入
  * - ECR-v11-087: band 与 htmode 缺省时按设备在本芯片内的 band 序取默认值, 不再中止
- * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写裸键; 补写 HeLdpc; BasicRate 的 ac 档改 0x150; MACRepeaterEn 曾改为注释保留; 接口表键序按 netifd 字符串序对齐
+ * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写无后缀键名; 补写 HeLdpc; BasicRate 的 ac 选项改 0x150; MACRepeaterEn 曾改为注释保留; 接口表键序与 netifd 字符串序一致; 二次提交订正注释用词
  * - ECR-v11-097: setup 执行生命周期统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 世代门槛按基础速率与 VHT 能力实现, 仅 n 档覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段收敛上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧
 ]]
 
@@ -267,7 +267,7 @@ end
 
 -- ECR-v11-096: 调用方按驱动读点索引传值。驱动侧 AccessPolicy 与
 -- AccessControlList 从 0 起读, SSID 与 WPAPSK 从 1 起读,
--- MacAddress 的第 1 个 BSS 读裸键、其余从 1 起读。
+-- MacAddress 的第 1 个 BSS 读无后缀键名、其余从 1 起读。
 function set_idx_dat(dats, apidx, dat, cfg)
     if cfg ~= nil then
         dats[dat .. tostring(apidx)] = cfg
@@ -1051,8 +1051,8 @@ function mtwifi_cfg_setup(argv)
             set_dat(dats, apidx, "MldGroup", v.config.mlo)
             if not v.config.mlo then
                 set_dat(dats, apidx, "MldGroup", "0")
-                -- ECR-v11-096: 驱动第 1 个 BSS 读裸键 MacAddress, 第 i+1 个 BSS 读 MacAddressi。
-                -- 判据用 AP 序号而非接口表键, 接口表键不从 0 起时首个 BSS 仍写裸键。
+                -- ECR-v11-096: 驱动第 1 个 BSS 读无后缀键名 MacAddress, 第 i+1 个 BSS 读 MacAddressi。
+                -- 判据用 AP 序号而非接口表键, 接口表键不从 0 起时首个 BSS 仍写无后缀键名。
                 local macaddr = v.config.macaddr or (dats.MacAddress_Default or "")
                 if apidx == 1 then
                     dats.MacAddress = macaddr
