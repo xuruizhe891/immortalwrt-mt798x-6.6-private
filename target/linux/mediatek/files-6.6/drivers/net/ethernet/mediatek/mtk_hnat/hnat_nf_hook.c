@@ -13,9 +13,9 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-038: ppd_dev 与 g_ppdev 在全部候选分支同步赋值, 注销清空与注册回填, 判决打印加判空
- * - ECR-v11-039: MAP-E 快速转发路径补 ppd_dev 回填与 g_ppdev 判空守卫
+ * - ECR-v11-039: MAP-E 快速转发路径的 g_ppdev 判空守卫
  * - ECR-v11-051: conntrack 的 keepalive 判定补 headroom 守卫; sw_nat_hook_rx 在 headroom 不足时直接返回
+ * - ECR-v11-103: ppd_dev 选择 br-lan 成员并在注销时清空, g_ppdev 选择 PPE 设备; 桥成员变化时重选并优先非无线成员, 打印仅在指针变化时输出; 本机出向帧不再进入 PPE
  */
 
 #include <linux/netfilter_bridge.h>
@@ -351,69 +351,72 @@ static void gmac_ppe_fwd_enable(struct net_device *dev)
 void ppd_dev_setting(void)
 {
 	struct net_device *br_dev;
-	/* ECR-v11-038: 第一候选是 DTS 的 mtketh-ppd 属性设备, 命中时两个指针
-	 * 同时指向它, 省掉一次重复查找 */
+	struct net_device *tx_cand = NULL;
+	static struct net_device *last_rx_dev;
+	static struct net_device *last_tx_dev;
+
+	/* ECR-v11-103: g_ppdev 是把帧送入 PPE 的设备; ppd_dev 是 PPE 送回 CPU
+	 * 后重新注入的设备, 必须是 br-lan 成员, 否则帧进入 IP 栈后按目的 MAC
+	 * 丢弃。两个指针语义不同, 不能合并为同一次选择。
+	 */
 	br_dev = __dev_get_by_name(&init_net, hnat_priv->ppd);
-	if (br_dev && (br_dev->flags & IFF_UP) && netif_carrier_ok(br_dev)) {
-		ppd_dev = br_dev;
+	if (br_dev && (br_dev->flags & IFF_UP) && netif_carrier_ok(br_dev))
 		hnat_priv->g_ppdev = br_dev;
-	} else {
+
+	/* ECR-v11-103: PPE 回送帧的源 MAC 属于以太网侧, 优先注入非无线桥成员,
+	 * 避免把源 MAC 学到无线口的转发表; 只有无线成员可用时才回退到无线成员。
+	 */
 	br_dev = __dev_get_by_name(&init_net, "br-lan");
-        if (br_dev) {
-                struct net_device *dev;
-                struct list_head *pos;
-                netdev_for_each_lower_dev(br_dev, dev, pos) {
-                        if (dev->flags & IFF_UP) {
-                            if (netif_carrier_ok(dev)){
-                                ppd_dev = __dev_get_by_name(&init_net, dev->name);
-                                hnat_priv->g_ppdev = __dev_get_by_name(&init_net, dev->name);
-                                break;
-                                        }
-                                }
-                        }
-                } 
-       	br_dev = __dev_get_by_name(&init_net, "eth2");
-        if (br_dev){
-        if (br_dev->flags & IFF_UP){
-		if (netif_carrier_ok(br_dev)) {
-			ppd_dev = __dev_get_by_name(&init_net, "eth2");
-			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth2");
-		}
-                }
-		}
-		br_dev = __dev_get_by_name(&init_net, "hnat");
-        if (br_dev){
-        if (br_dev->flags & IFF_UP){
-		if (netif_carrier_ok(br_dev)) {
-			ppd_dev = __dev_get_by_name(&init_net, "hnat");
-			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "hnat");
-		}
-                }
-		}
-        br_dev = __dev_get_by_name(&init_net, "eth1");
-        if (br_dev){
-        if (br_dev->flags & IFF_UP){
-		if (netif_carrier_ok(br_dev)) {
-			ppd_dev = __dev_get_by_name(&init_net, "eth1");
-			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth1");
-		}
-                }
-		}
-		br_dev = __dev_get_by_name(&init_net, "eth0");
-        if (br_dev){
-        if (br_dev->flags & IFF_UP){
-		if (netif_carrier_ok(br_dev)) {
-			ppd_dev = __dev_get_by_name(&init_net, "eth0");
-			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth0");
-		}
-                }
+	if (br_dev) {
+		struct net_device *dev;
+		struct list_head *pos;
+
+		netdev_for_each_lower_dev(br_dev, dev, pos) {
+			if (!(dev->flags & IFF_UP) || !netif_carrier_ok(dev))
+				continue;
+			if (!tx_cand)
+				tx_cand = dev;
+			if (!get_wifi_hook_if_index_from_dev(dev)) {
+				tx_cand = dev;
+				break;
+			}
 		}
 	}
-	if (hnat_priv->g_ppdev && ppd_dev)
-		pr_info("%s : now rx dev: %s, tx dev: %s\n",
-			__func__, hnat_priv->g_ppdev->name, ppd_dev->name);
+	if (tx_cand)
+		ppd_dev = __dev_get_by_name(&init_net, tx_cand->name);
 	else
-		pr_info("%s : g_ppdev or ppd_dev is NULL\n", __func__);
+		ppd_dev = NULL;
+
+	if (!hnat_priv->g_ppdev) {
+		br_dev = __dev_get_by_name(&init_net, "eth2");
+		if (br_dev && (br_dev->flags & IFF_UP) && netif_carrier_ok(br_dev))
+			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth2");
+
+		br_dev = __dev_get_by_name(&init_net, "hnat");
+		if (br_dev && (br_dev->flags & IFF_UP) && netif_carrier_ok(br_dev))
+			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "hnat");
+
+		br_dev = __dev_get_by_name(&init_net, "eth1");
+		if (br_dev && (br_dev->flags & IFF_UP) && netif_carrier_ok(br_dev))
+			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth1");
+
+		br_dev = __dev_get_by_name(&init_net, "eth0");
+		if (br_dev && (br_dev->flags & IFF_UP) && netif_carrier_ok(br_dev))
+			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, "eth0");
+	}
+
+	/* ECR-v11-103: 每次 netdevice 事件都会进入本函数, 只在指针变化时打印,
+	 * 避免启动与网络事件期间重复输出。
+	 */
+	if (hnat_priv->g_ppdev != last_rx_dev || ppd_dev != last_tx_dev) {
+		if (hnat_priv->g_ppdev && ppd_dev)
+			pr_info("%s : now rx dev: %s, tx dev: %s\n",
+				__func__, hnat_priv->g_ppdev->name, ppd_dev->name);
+		else
+			pr_info("%s : g_ppdev or ppd_dev is NULL\n", __func__);
+		last_rx_dev = hnat_priv->g_ppdev;
+		last_tx_dev = ppd_dev;
+	}
 }
 
 int nf_hnat_netdevice_event(struct notifier_block *unused, unsigned long event,
@@ -448,6 +451,10 @@ int nf_hnat_netdevice_event(struct notifier_block *unused, unsigned long event,
 		foe_clear_ethdev_bind_entries(dev);
 		break;
 		
+	case NETDEV_CHANGEUPPER:
+		/* ECR-v11-103: 桥成员加入或移出后重新选择 ppd_dev */
+		ppd_dev_setting();
+		break;
 	case NETDEV_GOING_DOWN:
 		ppd_dev_setting();
 		if (!get_wifi_hook_if_index_from_dev(dev))
@@ -466,24 +473,20 @@ int nf_hnat_netdevice_event(struct notifier_block *unused, unsigned long event,
 		if (hnat_priv->g_ppdev == dev) {
 			hnat_priv->g_ppdev = NULL;
 		}
-		/* ECR-v11-038: 与 g_ppdev 对称清空 ppd_dev。注意本分支是
-		 * 先 ppd_dev_setting() 重新选择、后判等清空, 所以只有重新选择
-		 * 仍落回同一设备时才置 NULL; 重新选择选中别的设备属自动回落 */
+		/* ECR-v11-103: 与 g_ppdev 对称清空 ppd_dev。本分支先
+		 * ppd_dev_setting() 重新选择、后判等清空, 顺序不可调换 */
 		if (ppd_dev == dev) {
 			ppd_dev = NULL;
 		}
-		if (hnat_priv->g_wandev == dev) {
+		/* ECR-v11-104: g_wandev 改为不持引用, 注销时只置空, 不再 dev_put */
+		if (hnat_priv->g_wandev == dev)
 			hnat_priv->g_wandev = NULL;
-			dev_put(dev);
-		}
 
 		break;
 	case NETDEV_REGISTER:
 		ppd_dev_setting();
 		if (IS_PPD(dev) && !hnat_priv->g_ppdev)
 			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, hnat_priv->ppd);
-		if (IS_PPD(dev) && !ppd_dev)
-			ppd_dev = __dev_get_by_name(&init_net, hnat_priv->ppd);
 		if (IS_WAN(dev) && !hnat_priv->g_wandev)
 			hnat_priv->g_wandev = __dev_get_by_name(&init_net, hnat_priv->wan);
 
@@ -905,8 +908,6 @@ unsigned int do_hnat_mape_w2l_fast(struct sk_buff *skb, const struct net_device 
 		__vlan_hwaccel_put_tag(skb, htons(ETH_P_8021Q), VLAN_CFI_MASK | (in->ifindex & VLAN_VID_MASK));
 		if (!hnat_priv->g_ppdev)
 			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, hnat_priv->ppd);
-		if (!ppd_dev)
-			ppd_dev = __dev_get_by_name(&init_net, hnat_priv->ppd);
 		/* ECR-v11-039: g_ppdev 为 NULL 时直接落 dev_queue_xmit 会让
 		 * skb->dev 为空, 在内核里崩; 这四行是本路径唯一的守卫 */
 		if (!hnat_priv->g_ppdev) {
@@ -992,44 +993,6 @@ static unsigned int is_ppe_support_type(struct sk_buff *skb)
 	}
 
 	return 0;
-}
-
-static unsigned int do_hnat_cpu_to_ge(struct sk_buff *skb)
-{
-	if (unlikely(skb_shinfo(skb)->frag_list))
-                return -1;
-        if (unlikely(skb_headroom(skb) < (FOE_INFO_LEN + ETH_HLEN))) {
-                if(unlikely(skb_cow(skb, FOE_INFO_LEN + ETH_HLEN)))
-                return -1;
-        }
-
-	skb_hnat_alg(skb) = 0;
-	skb_hnat_magic_tag(skb) = HNAT_MAGIC_TAG;
-	skb_hnat_filled(skb) = 0;
-
-	if (unlikely(!is_ppe_support_type(skb))) {
-                skb_hnat_alg(skb) = 1;
-                return -1;
-        }
-        if (hnat_priv->g_ppdev && hnat_priv->g_ppdev->flags & IFF_UP) {
-                u16 vlan_id = 0;
-                skb_set_network_header(skb, 0);
-                skb_push(skb, ETH_HLEN);
-		set_to_ppe(skb);
-                vlan_id = skb_vlan_tag_get_id(skb);
-                if (unlikely(vlan_id)) {
-                        skb = vlan_insert_tag(skb, skb->vlan_proto, skb->vlan_tci);
-                        if (!skb)
-                                return -1;
-                }
-
-                /*set where we come from */
-                __vlan_hwaccel_put_tag(skb, htons(ETH_P_8021Q), VLAN_CFI_MASK | (1234 & VLAN_VID_MASK));
-                skb->dev = hnat_priv->g_ppdev;
-                dev_queue_xmit(skb);
-     		return 0;
-        }
-	return -1;
 }
 
 static void mtk_hnat_nf_update(struct sk_buff *skb)
@@ -1305,12 +1268,9 @@ mtk_hnat_br_nf_local_in(void *priv, struct sk_buff *skb,
 	/* packets from external devices -> xxx ,step 1 , learning stage & bound stage*/
 	if ((skb_hnat_iface(skb) == FOE_MAGIC_EXT) && !is_from_extge(skb) &&
 	    !is_multicast_ether_addr(eth_hdr(skb)->h_dest)) {
-		/* ECR-v11-038: 与 ppd_dev_setting 同口径回填两个指针, 保持
-		 * ppd_dev 与 g_ppdev 指向同一设备; 本路径只用 g_ppdev */
+		/* ECR-v11-103: 本路径只用 g_ppdev; ppd_dev 由 ppd_dev_setting 选择桥成员。 */
 		if (!hnat_priv->g_ppdev)
 			hnat_priv->g_ppdev = __dev_get_by_name(&init_net, hnat_priv->ppd);
-		if (!ppd_dev)
-			ppd_dev = __dev_get_by_name(&init_net, hnat_priv->ppd);
 
 		if (!do_hnat_ext_to_ge(skb, state->in, __func__))
 			return NF_STOLEN;
@@ -3336,12 +3296,10 @@ mtk_hnat_br_nf_local_out(void *priv, struct sk_buff *skb,
 	if (!skb)
 		goto drop;
 	
-	if ((!strncmp(state->out->name, "ra",2)) && !is_from_extge(skb) && !( FROM_GE_PPD(skb) || FROM_GE_LAN(skb) ||
-		   FROM_GE_WAN(skb) || FROM_WED(skb) || FROM_EXT(skb) ||FROM_GE_VIRTUAL(skb))){
-                if (!do_hnat_cpu_to_ge(skb))
-                        return NF_STOLEN; 
-        }
-
+	/* ECR-v11-103: 本机出向帧不进入 PPE, 由 bridge 直接转发; 仅 PPE 送回
+	 * CPU 的帧继续执行下游 magic 检查与 post_routing。本设备 WHNAT 启用时
+	 * 该 hook 位于 NF_BR_POST_ROUTING。
+	 */
 	if (!is_magic_tag_valid(skb))
 		return NF_ACCEPT;
 
