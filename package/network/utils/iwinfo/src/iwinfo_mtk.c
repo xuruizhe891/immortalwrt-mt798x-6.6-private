@@ -13,6 +13,7 @@ static inline int mtk_ioctl(const char *ifname, int cmd, struct iwreq *wrq)
 
 static const char *mtk_dev2phy(const char *devname)
 {
+	static char phy_buf[IFNAMSIZ];
 	const char *phy = NULL;
 	struct uci_section *s;
 
@@ -22,12 +23,18 @@ static const char *mtk_dev2phy(const char *devname)
 	s = iwinfo_uci_get_radio(devname, "mtwifi");
 	if (!s)
 		goto out;
-	
+
 	phy = uci_lookup_option_string(uci_ctx, s, "phy");
+	if (phy) {
+		strncpy(phy_buf, phy, IFNAMSIZ - 1);
+		phy_buf[IFNAMSIZ - 1] = '\0';
+	}
 
 out:
+	/* ECR-v11-099: uci 释放后原返回的 phy 指向已释放内存; 改为先复制到
+	 * 静态缓冲再释放, 调用者在同一次调用内立即使用该缓冲。 */
 	iwinfo_uci_free();
-	return phy;
+	return phy ? phy_buf : NULL;
 }
 
 static int mtk_probe(const char *dev)
@@ -656,9 +663,17 @@ static int mtk_get_freqlist(const char *dev, char *buf, int *len)
 
 		for (i = 0; i < range.num_frequency; i++)
 		{
+			/* ECR-v11-105: band 与 flags 原未赋值, 用户态读到栈上
+			 * 残留值, freqlist 显示 60 GHz 与全部 NO_* 能力位 */
+			memset(&entry, 0, sizeof(entry));
 			entry.mhz        = range.freq[i].m;
 			entry.channel    = range.freq[i].i;
+			entry.band       = (entry.mhz < 3000) ? IWINFO_BAND_24 :
+					   (entry.mhz < 5925) ? IWINFO_BAND_5 :
+					   (entry.mhz < 7125) ? IWINFO_BAND_6 :
+							      IWINFO_BAND_60;
 			entry.restricted = 0;
+			entry.flags      = 0;
 
 			memcpy(&buf[bl], &entry, sizeof(struct iwinfo_freqlist_entry));
 			bl += sizeof(struct iwinfo_freqlist_entry);
