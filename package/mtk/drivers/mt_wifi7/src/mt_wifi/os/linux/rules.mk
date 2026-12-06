@@ -1,6 +1,10 @@
+# ECR 变更索引:
+# - ECR-v11-100: 旧 WEXT 入口恢复, 编入 ap_ioctl.o
+
 LINUX_OS_PATH := $(PARENT_DIR)/os/linux
 
 obj_os += \
+	$(LINUX_OS_PATH)/ap_ioctl.o\
 	$(LINUX_OS_PATH)/diag.o\
 	$(LINUX_OS_PATH)/mt_fwdump.o\
 	$(LINUX_OS_PATH)/multi_main_dev.o\

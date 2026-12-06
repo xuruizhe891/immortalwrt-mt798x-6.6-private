@@ -1,3 +1,8 @@
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: 补 CMD_RTPRIV_IOCTL_SET_WSCOOB
+ */
+
 #ifndef __RTMP_CMD_H__
 #define __RTMP_CMD_H__
 
@@ -101,6 +106,7 @@ enum {
 typedef enum _CMD_RTPRIV_IOCTL_AP {
 
 	/* general */
+	CMD_RTPRIV_IOCTL_SET_WSCOOB = 0x0001,
 	CMD_RTPRIV_IOCTL_GSITESURVEY = 0x0002,
 	CMD_RTPRIV_IOCTL_STATISTICS,
 	CMD_MTPRIV_IOCTL_RD,
@@ -144,6 +150,7 @@ typedef enum _CMD_RTPRIV_IOCTL_AP {
 	/* Phy State commands */
 	CMD_RTPRIV_IOCTL_PHY_STATE,
 	CMD_RTPRIV_IOCTL_TESTENGINE,
+	CMD_RTPRIV_IOCTL_GET_MAC_TABLE_STRUCT, /* ECR-v11-100: assoclist */
 
 	/* can not exceed 0x5000 */
 } CMD_RTPRIV_IOCTL_AP;

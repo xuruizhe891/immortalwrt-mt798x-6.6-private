@@ -4,6 +4,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-086: 私有 ioctl 在 ndo_siocdevprivate 入口上的转发层
+ * - ECR-v11-100: 旧 WEXT 入口恢复, 白名单命令经 MT_IO_RAW_IOCTL 转调
  */
 
 #ifndef __MT_OSAL_WIFI_H_
@@ -34,7 +35,9 @@ enum mt_io_cmd {
 	MT_IO_PROC,
 	MT_IO_CFG80211_OPS,
 	MT_IO_DIAG,
-	MT_IO_CMM_GENL
+	MT_IO_CMM_GENL,
+	/* ECR-v11-100: 两模块共享的命令号, 只追加, 不改既有值 */
+	MT_IO_RAW_IOCTL
 };
 
 struct mt_os_wifi_ioctl_cmd_cfg {

@@ -12,6 +12,12 @@
 
 ***************************************************************************/
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: 新增 MT_IO_RAW_IOCTL, 把白名单命令转给旧 WEXT 入口;
+ *   wdev 为空时不进入旧入口, 以免沿用上一次调用的接口索引
+ */
+
 #include "rt_config.h"
 #include "rtmp_comm.h"
 #include "rt_os_util.h"
@@ -1162,6 +1168,18 @@ INT os_ioctl(void *net_dev, void *ioctl_cfg_)
 		return -RTMP_IO_ENETDOWN;
 
 	GET_WDEV_FROM_NET_DEV(wdev, net_dev);
+	if (ioctl_cfg->cmd == MT_IO_RAW_IOCTL) {
+		/*
+		 * ECR-v11-100: 私有命令依赖 prepare 写入的 ioctl_if; wdev 为空时
+		 * 不进入旧入口, 以免沿用上一次调用留下的 ioctl_if 与 ioctl_if_type.
+		 */
+		if (!wdev)
+			return -RTMP_IO_ENETDOWN;
+		if (os_ioctl_prepare(mac_ad, wdev, ioctl_cfg->priv_flags))
+			return -RTMP_IO_ENETDOWN;
+		return rt28xx_ap_ioctl(net_dev, ioctl_cfg->data,
+				       ioctl_cfg->s_int_val);
+	}
 	if (wdev == NULL)
 		return -RTMP_IO_ENETDOWN;
 
@@ -1276,7 +1294,7 @@ INT os_ioctl(void *net_dev, void *ioctl_cfg_)
 			ret = -RTMP_IO_ENETDOWN;
 			break;
 		}
-		os_priv_ioctl_sSet(mac_ad, wdev, ioctl_cfg);
+		ret = os_priv_ioctl_sSet(mac_ad, wdev, ioctl_cfg);
 		break;
 #ifdef RT_CFG80211_SUPPORT
 	case MT_IO_CFG80211_INIT:

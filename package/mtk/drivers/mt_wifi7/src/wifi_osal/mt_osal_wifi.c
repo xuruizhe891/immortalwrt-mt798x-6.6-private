@@ -7,6 +7,7 @@
  *   ndo_do_ioctl 迁到 ndo_siocdevprivate, 6.6 内核仅在 ARPHRD_IEEE802154 上仍走
  *   ndo_do_ioctl; 本模块只注册 ndo_do_ioctl, 用户态 iwpriv set 到 SIOCDEVPRIVATE
  *   段时内核走 dev_siocdevprivate 并因该回调缺失返回 -EOPNOTSUPP.
+ * - ECR-v11-100: 旧 WEXT 入口恢复, 白名单命令经 MT_IO_RAW_IOCTL 转调.
  */
 
 #include <linux/kernel.h>
@@ -35,6 +36,31 @@
 #include <mt_osal_module.h>
 
 #define MT_INT_APCLI	0x0400
+
+/* ECR-v11-100: 白名单转调; 全量转调会让 SIOCSIWESSID 等未实现命令假成功 */
+static int mt_os_wifi_ioctl_is_raw_cmd(int cmd)
+{
+	switch (cmd) {
+	case SIOCGIWRANGE:
+	case RT_PRIV_IOCTL:
+	case MT_PRIV_IOCTL_EXT:
+	case MT_PRIV_IOCTL_PHY_STATE:
+	case MT_PRIV_IOCTL_GSITESURVEY:
+#if (KERNEL_VERSION(6, 5, 0) <= LINUX_VERSION_CODE)
+	case MT_PRIV_IOCTL_QUERY_BATABLE:
+	case MT_PRIV_IOCTL_STATISTICS:
+#endif
+	case MT_PRIV_IOCTL_RX_STATISTICS:
+	case MT_PRIV_IOCTL_SET_WSCOOB:
+#if (KERNEL_VERSION(6, 5, 0) <= LINUX_VERSION_CODE)
+	case 0x8BED: /* ECR-v11-100: iwinfo 的 GSITESURVEY 旧号 */
+	case 0x8BFF: /* ECR-v11-100: iwinfo 的 GET_MAC_TABLE_STRUCT 旧号 */
+#endif
+		return 1;
+	default:
+		return 0;
+	}
+}
 
 int mt_os_wifi_ioctl(struct net_device *net_dev, struct ifreq *rq, int cmd)
 {
@@ -168,7 +194,14 @@ int mt_os_wifi_ioctl(struct net_device *net_dev, struct ifreq *rq, int cmd)
 		kfree(pIoctlConfig->data);
 		break;
 	default:
-		status = -EOPNOTSUPP;
+		if (mt_os_wifi_ioctl_is_raw_cmd(cmd)) {
+			pIoctlConfig->cmd = MT_IO_RAW_IOCTL;
+			pIoctlConfig->data = rq;
+			pIoctlConfig->s_int_val = cmd;
+			status = priv_info->ioctl((void *)net_dev, pIoctlConfig);
+		} else {
+			status = -EOPNOTSUPP;
+		}
 		break;
 	}
 

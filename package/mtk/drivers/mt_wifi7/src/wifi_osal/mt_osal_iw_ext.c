@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause */
 /* Copyright (C) 2024 MediaTek Inc. */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: 私有命令表补 set_wsc_oob
+ */
 
 #include <linux/kernel.h>
 #include <linux/module.h>
@@ -384,6 +388,11 @@ struct iw_priv_args mt_iw_priv_tab[] = {
 		MT_PRIV_IOCTL_RX_STATISTICS,
 		IW_PRIV_TYPE_CHAR | 1024, IW_PRIV_TYPE_CHAR | 1024,
 		"rx"
+	},
+	{
+		MT_PRIV_IOCTL_SET_WSCOOB,
+		IW_PRIV_TYPE_CHAR | 1024, IW_PRIV_TYPE_CHAR | 1024,
+		"set_wsc_oob"
 	},
 };
 #endif /* CONFIG_WEXT_PRIV */

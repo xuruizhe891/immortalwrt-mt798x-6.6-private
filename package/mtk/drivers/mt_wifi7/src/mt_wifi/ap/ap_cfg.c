@@ -24,6 +24,12 @@
     ---------    ----------    ----------------------------------------------
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: 旧 WEXT 入口恢复: 补 SET_WSCOOB 与 GET_MAC_TABLE_STRUCT 分派,
+ *   security_type 移出 CONFIG_HOTSPOT 并改填位图, SET_WSCOOB 与安全查询补索引判界
+ */
+
 #include "rt_config.h"
 #include "mac_mt/fmac/mt_fmac.h"
 
@@ -9698,6 +9704,56 @@ INT RTMPAPQueryInformation(
 #endif /* REPEATER_TX_RX_STATISTIC */
 #endif /* APCLI_SUPPORT */
 
+	case OID_802_11_SECURITY_TYPE: {
+		PUCHAR pType;
+		struct security_type *SecurityType;
+
+		os_alloc_mem(NULL, &pType, sizeof(*SecurityType));
+		if (pType == NULL) {
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+					"Fail to allocate memory!\n");
+			Status = -ENOMEM;
+			break;
+		}
+		SecurityType = (struct security_type *)pType;
+
+		if (pObj->ioctl_if_type == INT_APCLI) {
+#ifdef APCLI_SUPPORT
+			if (ifIndex < 0 || ifIndex >= MAX_APCLI_NUM) {
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "error index\n");
+				os_free_mem(pType);
+				Status = -EINVAL;
+				return Status;
+			}
+			SecurityType->auth_mode = pAd->StaCfg[ifIndex].wdev.SecConfig.AKMMap;
+			SecurityType->encryp_type = pAd->StaCfg[ifIndex].wdev.SecConfig.PairwiseCipher;
+#else
+			os_free_mem(pType);
+			Status = -EOPNOTSUPP;
+			return Status;
+#endif
+		} else {
+			if (!VALID_MBSS(pAd, ifIndex)) {
+				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "error index\n");
+				os_free_mem(pType);
+				Status = -EINVAL;
+				return Status;
+			}
+			SecurityType->auth_mode = pAd->ApCfg.MBSSID[ifIndex].wdev.SecConfig.AKMMap;
+			SecurityType->encryp_type = pAd->ApCfg.MBSSID[ifIndex].wdev.SecConfig.PairwiseCipher;
+		}
+		SecurityType->ifindex = ifIndex;
+		wrq->u.data.length = sizeof(*SecurityType);
+		if (copy_to_user(wrq->u.data.pointer, pType, sizeof(*SecurityType))) {
+			Status = -EFAULT;
+			os_free_mem(pType);
+			break;
+		}
+		Status = 0;
+		os_free_mem(pType);
+	}
+	break;
+
 	case OID_802_11_ACL_LIST:
 		if (!VALID_MBSS(pAd, ifIndex)) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "error index\n");
@@ -9769,36 +9825,6 @@ INT RTMPAPQueryInformation(
 	}
 	break;
 #endif
-
-	case OID_802_11_SECURITY_TYPE: {
-		BSS_STRUCT *pMbss;
-		PUCHAR pType;
-		struct security_type *SecurityType;
-
-		if (!VALID_MBSS(pAd, ifIndex)) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "error index\n");
-			Status = -EINVAL;
-			return FALSE;
-		}
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_INFO,
-				 "Query:OID_802_11_SECURITY_TYPE\n");
-		os_alloc_mem(NULL, &pType, sizeof(*SecurityType));
-		if (pType == NULL) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-					"Fail to allocate memory!\n");
-			Status = -ENOMEM;
-		} else {
-			SecurityType = (struct security_type *)pType;
-			pMbss = &pAd->ApCfg.MBSSID[ifIndex];
-			SecurityType->ifindex = ifIndex;
-			SecurityType->auth_mode = SecAuthModeNewToOld(pMbss->wdev.SecConfig.AKMMap);
-			SecurityType->encryp_type = SecEncryModeNewToOld(pMbss->wdev.SecConfig.PairwiseCipher);
-			wrq->u.data.length = sizeof(*SecurityType);
-			Status = copy_to_user(wrq->u.data.pointer, pType, sizeof(*SecurityType));
-			os_free_mem(pType);
-		}
-	}
-	break;
 
 	case OID_802_11_HS_BSSID: {
 		BSS_STRUCT *pMbss;
@@ -21260,16 +21286,19 @@ VOID RTMPIoctlSetWSCOOB(
 	UCHAR       apidx = pObj->ioctl_if;
 	int ret;
 
-	pObj->pSecConfig = &pAd->ApCfg.MBSSID[apidx].wdev.SecConfig;
 #ifdef APCLI_SUPPORT
-
 	if (pObj->ioctl_if_type == INT_APCLI) {
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
 				 "IF(apcli%d) Ap Client doesn't need this command.\n", apidx);
 		return;
 	}
-
 #endif /* APCLI_SUPPORT */
+	if (apidx >= MAX_BEACON_NUM || apidx >= MAX_MBSSID_NUM(pAd)) {
+		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_ERROR,
+			 "invalid AP index %d\n", apidx);
+		return;
+	}
+	pObj->pSecConfig = &pAd->ApCfg.MBSSID[apidx].wdev.SecConfig;
 #ifdef WSC_V2_SUPPORT
     Set_WscSetupLock_Proc(pAd, "0");
 #endif
@@ -24199,6 +24228,16 @@ INT RTMP_AP_IoctlHandle(
 				Status = RTMPAPQueryInformation(pAd, wrq, (INT)subcmd);
 		}
 
+		break;
+
+#ifdef WSC_AP_SUPPORT
+	case CMD_RTPRIV_IOCTL_SET_WSCOOB:
+		RTMPIoctlSetWSCOOB(pAd);
+		break;
+#endif /* WSC_AP_SUPPORT */
+
+	case CMD_RTPRIV_IOCTL_GET_MAC_TABLE_STRUCT:
+		Status = RTMPIoctlGetMacTableStaInfo(pAd, wrq);
 		break;
 
 #if defined(AP_SCAN_SUPPORT) || defined(CONFIG_STA_SUPPORT)

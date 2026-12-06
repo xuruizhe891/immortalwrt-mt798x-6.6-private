@@ -14,6 +14,8 @@
  * ECR 变更索引:
  * - ECR-v11-069: 计数打印行补 ba_err_tid_invalid 字段
  * - ECR-v11-093: TxCCKStreamCtrl 的上界按流数校验, 校验通过后把流数下发固件
+ * - ECR-v11-100: 搬入 assoclist 的固定布局结构, 速率与 MLO 地址按 iwinfo 契约上报,
+ *   并订正站点调查拼接的字符串缓冲区容量
  */
 /****************************************************************************
  ****************************************************************************
@@ -6880,8 +6882,13 @@ VOID RTMPCommSiteSurveyData(
 	}
 	/*SSID*/
 	NdisZeroMemory(Ssid, sizeof(Ssid));
+	{
+		UINT8 ssid_len = pBss->SsidLen;
 
-	NdisMoveMemory(Ssid, pBss->Ssid, pBss->SsidLen);
+		if (ssid_len > MAX_LEN_OF_SSID)
+			ssid_len = MAX_LEN_OF_SSID;
+		NdisMoveMemory(Ssid, pBss->Ssid, ssid_len);
+	}
 
 	LeftBufSize = MsgLen - strlen(msg);
 	ret = snprintf(msg + strlen(msg), LeftBufSize, "%-33s ", Ssid);
@@ -6905,10 +6912,10 @@ VOID RTMPCommSiteSurveyData(
 		return;
 	}
 	/*Security*/
-	RTMPZeroMemory(SecurityStr, 32);
-	LeftBufSize = MsgLen - strlen(msg);
-	ret = snprintf(SecurityStr, LeftBufSize, "%s/%s", GetAuthModeStr(pBss->AKMMap), GetEncryModeStr(pBss->PairwiseCipher));
-	if (os_snprintf_error(LeftBufSize, ret)) {
+	RTMPZeroMemory(SecurityStr, sizeof(SecurityStr));
+	ret = snprintf(SecurityStr, sizeof(SecurityStr), "%s/%s",
+			GetAuthModeStr(pBss->AKMMap), GetEncryModeStr(pBss->PairwiseCipher));
+	if (ret < 0) {
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 					"Snprintf failed!\n");
 		return;
@@ -7980,6 +7987,357 @@ USHORT RTMPGetLastTxRate(PRTMP_ADAPTER pAd, MAC_TABLE_ENTRY *pEntry)
 	lastTxRate.word = pEntry->HTPhyMode.word;
 #endif /* RACTRL_FW_OFFLOAD_SUPPORT */
 	return lastTxRate.word;
+}
+
+/*
+ * ECR-v11-100: assoclist 的用户态结构按旧树固定布局输出,
+ * 与 iwinfo 的 RT_802_11_MAC_TABLE 逐字段一致.
+ */
+union _HTTRANSMIT_SETTING_FIX {
+	struct {
+		UINT32 MCS:6;
+		UINT32 ldpc:1;
+		UINT32 BW:4;
+		UINT32 ShortGI:2;
+		UINT32 STBC:1;
+		UINT32 eTxBF:1;
+		UINT32 iTxBF:1;
+		UINT32 MODE:4;
+		UINT32 Nss:4;
+		UINT32 padding:8;
+	} field;
+	UINT32 word;
+};
+
+typedef struct _RT_802_11_MAC_ENTRY_FIX {
+	UCHAR ApIdx;
+	UCHAR Addr[MAC_ADDR_LEN];
+	UINT16 Aid;
+	UCHAR Psm;		/* 0:PWR_ACTIVE, 1:PWR_SAVE */
+	UCHAR MimoPs;		/* 0:MMPS_STATIC, 1:MMPS_DYNAMIC, 3:MMPS_Enabled */
+	CHAR AvgRssi0;
+	CHAR AvgRssi1;
+	CHAR AvgRssi2;
+	CHAR AvgRssi3;
+	UINT8 AvgSnr;
+	UINT32 ConnectedTime;
+	union _HTTRANSMIT_SETTING_FIX TxRate;
+	union _HTTRANSMIT_SETTING_FIX LastRxRate;
+	SHORT StreamSnr[3];
+	SHORT SoundingRespSnr[3];
+	UINT32 InactiveTime;
+	UINT32 EncryMode;
+	UINT32 AuthMode;
+	UINT32 TxPackets;
+	UINT32 RxPackets;
+	UINT64 TxBytes;
+	UINT64 RxBytes;
+} RT_802_11_MAC_ENTRY_FIX, *PRT_802_11_MAC_ENTRY_FIX;
+
+typedef struct _RT_802_11_MAC_TABLE_FIX {
+	ULONG Num;
+	RT_802_11_MAC_ENTRY_FIX Entry[544];
+} RT_802_11_MAC_TABLE_FIX, *PRT_802_11_MAC_TABLE_FIX;
+
+/*
+ * ECR-v11-100: MODE 字段只有 4 位, MODE_UNKNOWN(255) 写入后被截断为 15
+ * (MODE_EHT_MU), 故用固件未使用的 12 表示未知速率; iwinfo 对该值按 HE
+ * 分支计算最小速率, 不会回落到 1M CCK.
+ */
+#define MODE_RATE_UNKNOWN_FIX 12
+
+/* ECR-v11-100: 固件上报的模式编码为 0..11 与 13..15, 12 与 16 以上无效. */
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+static BOOLEAN mtk_rate_mode_valid(UINT8 mode)
+{
+	return (mode <= MODE_HE_MU) ||
+		(mode >= MODE_EHT_ER_SU && mode <= MODE_EHT_MU);
+}
+
+/*
+ * ECR-v11-100: 固件 TX/RX 速率事件的 BW 取 0..4, 依次为 20/40/80/160/320MHz;
+ * 用户态 ABI 的 BW 取 oid_bw 编码(320MHz 为 7). 2.4GHz 与 5GHz 分别拒绝
+ * 该频段不可能出现的带宽, 避免链路重分配后残留的跨频段值被上报.
+ */
+static BOOLEAN mtk_rate_map_bw_for_wdev(struct wifi_dev *wdev, UINT8 raw_bw, UINT8 *out_bw)
+{
+	UINT8 mapped_bw;
+	UINT8 ch_band;
+
+	if (!out_bw)
+		return FALSE;
+
+	if (raw_bw <= 3)
+		mapped_bw = raw_bw;
+	else if (raw_bw == 4)
+		mapped_bw = BW_320;
+	else
+		return FALSE;
+
+	if (wdev) {
+		ch_band = wlan_config_get_ch_band(wdev);
+		if (ch_band == CMD_CH_BAND_24G && mapped_bw > BW_40)
+			return FALSE;
+		if (ch_band == CMD_CH_BAND_5G && mapped_bw == BW_320)
+			return FALSE;
+	}
+
+	*out_bw = mapped_bw;
+	return TRUE;
+}
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
+
+UINT32 RTMPGetLastTxRate_FIX(PRTMP_ADAPTER pAd, MAC_TABLE_ENTRY *pEntry)
+{
+	union _HTTRANSMIT_SETTING_FIX lastTxRate;
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+	EXT_EVENT_TX_STATISTIC_RESULT_T rTxStatResult;
+	UINT8 raw_mode;
+	UINT8 raw_bw;
+	UINT8 raw_mcs;
+	UINT8 raw_nss;
+	UINT8 mapped_bw;
+#endif
+	os_zero_mem(&lastTxRate, sizeof(union _HTTRANSMIT_SETTING_FIX));
+	lastTxRate.field.MODE = MODE_RATE_UNKNOWN_FIX;
+
+	if (!pEntry || !pEntry->wdev)
+		return lastTxRate.word;
+
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+	os_zero_mem(&rTxStatResult, sizeof(EXT_EVENT_TX_STATISTIC_RESULT_T));
+	MtCmdGetTxStatistic(pAd, GET_TX_STAT_ENTRY_TX_RATE, 0, pEntry->wcid, &rTxStatResult);
+	raw_mode = rTxStatResult.rEntryTxRate.MODE;
+	raw_bw = rTxStatResult.rEntryTxRate.BW;
+	raw_mcs = rTxStatResult.rEntryTxRate.MCS;
+	raw_nss = rTxStatResult.rEntryTxRate.VhtNss;
+	if (!mtk_rate_mode_valid(raw_mode) ||
+		!mtk_rate_map_bw_for_wdev(pEntry->wdev, raw_bw, &mapped_bw))
+		return lastTxRate.word;
+	if (raw_mode == MODE_CCK && raw_mcs == 0 && raw_bw == 0 && raw_nss == 0 &&
+		pEntry->TxPackets.QuadPart == 0)
+		return lastTxRate.word;
+	if (raw_mode >= MODE_VHT) {
+		if (raw_nss == 0)
+			return lastTxRate.word;
+		if (raw_nss > 4)
+			raw_nss = 4;
+		lastTxRate.field.MCS = (((raw_nss - 1) & 0x3) << 4) | (raw_mcs & 0x0F);
+	} else if (raw_mode == MODE_OFDM) {
+		lastTxRate.field.MCS = getLegacyOFDMMCSIndex(raw_mcs & 0x0F) & 0x3F;
+	} else {
+		lastTxRate.field.MCS = raw_mcs & 0x3F;
+	}
+	lastTxRate.field.MODE = raw_mode;
+	lastTxRate.field.BW = mapped_bw;
+	lastTxRate.field.ldpc = rTxStatResult.rEntryTxRate.ldpc ? 1 : 0;
+	if (raw_mode >= MODE_HE)
+		lastTxRate.field.ShortGI = rTxStatResult.rEntryTxRate.ShortGI;
+	else
+		lastTxRate.field.ShortGI = (rTxStatResult.rEntryTxRate.ShortGI == 1) ? 1 : 0;
+	lastTxRate.field.STBC = rTxStatResult.rEntryTxRate.STBC ? 1 : 0;
+#else
+	{
+		/*
+		 * ECR-v11-100: HTPhyMode 的位域为 ShortGI:1 与 MODE:3,
+		 * 与用户态 ABI 的 ShortGI:2 与 MODE:4 不同, 逐字段复制以免位错位.
+		 */
+		union _HTTRANSMIT_SETTING src;
+
+		src.word = pEntry->HTPhyMode.word;
+		if ((src.field.MODE == MODE_CCK) && (src.field.MCS == 0) &&
+			(src.field.BW == 0) && (pEntry->TxPackets.QuadPart == 0))
+			return lastTxRate.word;
+		lastTxRate.field.MCS = src.field.MCS;
+		lastTxRate.field.ldpc = src.field.ldpc;
+		lastTxRate.field.BW = src.field.BW;
+		lastTxRate.field.ShortGI = src.field.ShortGI;
+		lastTxRate.field.STBC = src.field.STBC;
+		lastTxRate.field.eTxBF = src.field.eTxBF;
+		lastTxRate.field.iTxBF = src.field.iTxBF;
+		lastTxRate.field.MODE = src.field.MODE;
+	}
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
+	return lastTxRate.word;
+}
+
+UINT32 RTMPGetLastRxRate(PRTMP_ADAPTER pAd, MAC_TABLE_ENTRY *pEntry)
+{
+	union _HTTRANSMIT_SETTING_FIX lastRxRate;
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+	UCHAR ucBand;
+	EXT_EVENT_PHY_STATE_RX_RATE rRxStatResult;
+	UINT8 raw_mode;
+	UINT8 raw_bw;
+	UINT8 raw_mcs;
+	UINT8 raw_nsts;
+	UINT8 mapped_bw;
+#endif
+	os_zero_mem(&lastRxRate, sizeof(union _HTTRANSMIT_SETTING_FIX));
+	lastRxRate.field.MODE = MODE_RATE_UNKNOWN_FIX;
+
+	if (!pEntry || !pEntry->wdev)
+		return lastRxRate.word;
+
+#ifdef RACTRL_FW_OFFLOAD_SUPPORT
+	ucBand = HcGetBandByWdev(pEntry->wdev);
+	os_zero_mem(&rRxStatResult, sizeof(EXT_EVENT_PHY_STATE_RX_RATE));
+	MtCmdPhyGetRxRate(pAd, CMD_PHY_STATE_CONTENTION_RX_PHYRATE, ucBand, pEntry->wcid, (UINT32 *)&rRxStatResult);
+	raw_mode = rRxStatResult.u1RxMode;
+	raw_bw = rRxStatResult.u1BW;
+	raw_mcs = rRxStatResult.u1RxRate;
+	raw_nsts = rRxStatResult.u1RxNsts;
+	if (!mtk_rate_mode_valid(raw_mode) ||
+		!mtk_rate_map_bw_for_wdev(pEntry->wdev, raw_bw, &mapped_bw))
+		return lastRxRate.word;
+	if (raw_mode == MODE_CCK && raw_mcs == 0 && raw_bw == 0 &&
+		pEntry->RxPackets.QuadPart == 0)
+		return lastRxRate.word;
+	lastRxRate.field.MODE = raw_mode;
+	lastRxRate.field.BW = mapped_bw;
+	lastRxRate.field.ldpc = rRxStatResult.u1Coding ? 1 : 0;
+	if (raw_mode >= MODE_HE)
+		lastRxRate.field.ShortGI = rRxStatResult.u1Gi;
+	else
+		lastRxRate.field.ShortGI = (rRxStatResult.u1Gi == 1) ? 1 : 0;
+	lastRxRate.field.STBC = rRxStatResult.u1Stbc ? 1 : 0;
+	if (raw_mode >= MODE_VHT)
+		lastRxRate.field.MCS = ((raw_nsts & 0x3) << 4) | (raw_mcs & 0x0F);
+	else if (raw_mode == MODE_OFDM)
+		lastRxRate.field.MCS = getLegacyOFDMMCSIndex(raw_mcs & 0x0F) & 0x3F;
+	else
+		lastRxRate.field.MCS = raw_mcs & 0x3F;
+#else
+	{
+		/*
+		 * ECR-v11-100: LastRxRate 保存的是 HT 位域布局, 与用户态
+		 * ABI 的 HE 位域布局不同, 逐字段复制以免 STBC 与 MODE 错位.
+		 */
+		union _HTTRANSMIT_SETTING src;
+
+		src.word = pEntry->LastRxRate;
+		if ((src.field.MODE == MODE_CCK) && (src.field.MCS == 0) &&
+			(src.field.BW == 0) && (pEntry->RxPackets.QuadPart == 0))
+			return lastRxRate.word;
+		lastRxRate.field.MCS = src.field.MCS;
+		lastRxRate.field.ldpc = src.field.ldpc;
+		lastRxRate.field.BW = src.field.BW;
+		lastRxRate.field.ShortGI = src.field.ShortGI;
+		lastRxRate.field.STBC = src.field.STBC;
+		lastRxRate.field.eTxBF = src.field.eTxBF;
+		lastRxRate.field.iTxBF = src.field.iTxBF;
+		lastRxRate.field.MODE = src.field.MODE;
+	}
+#endif /* RACTRL_FW_OFFLOAD_SUPPORT */
+	return lastRxRate.word;
+}
+
+/* ECR-v11-100: 用户缓冲区必须能容纳固定布局的整表, 否则 copy_to_user 会越过用户传入的长度. */
+static INT RTMPValidateMacTableStaInfoRequest(RTMP_IOCTL_INPUT_STRUCT *wrq)
+{
+	if (!wrq || !wrq->u.data.pointer)
+		return -EFAULT;
+	if (wrq->u.data.length < sizeof(RT_802_11_MAC_TABLE_FIX))
+		return -E2BIG;
+	return 0;
+}
+
+INT RTMPIoctlGetMacTableStaInfo(
+	IN PRTMP_ADAPTER pAd,
+	IN RTMP_IOCTL_INPUT_STRUCT *wrq)
+{
+	UINT8 u1Snr[4];
+	INT i, rssi_len;
+	BOOLEAN need_send;
+	RT_802_11_MAC_TABLE_FIX *pMacTab = NULL;
+	PRT_802_11_MAC_ENTRY_FIX pDst;
+	PMAC_TABLE_ENTRY pEntry;
+	CHAR rssi[4];
+	INT Status = 0;
+
+	Status = RTMPValidateMacTableStaInfoRequest(wrq);
+	if (Status != 0)
+		return Status;
+
+	os_alloc_mem(NULL, (UCHAR **)&pMacTab, sizeof(RT_802_11_MAC_TABLE_FIX));
+
+	if (pMacTab == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "Allocate memory fail!!!\n");
+		return -ENOMEM;
+	}
+
+	NdisZeroMemory(pMacTab, sizeof(RT_802_11_MAC_TABLE_FIX));
+
+	rssi_len = MCS_NSS_CAP(pAd)->max_path[MAX_PATH_RX];
+	if (rssi_len > (int)(sizeof(rssi) / sizeof(rssi[0])))
+		rssi_len = sizeof(rssi) / sizeof(rssi[0]);
+
+	for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i); i++) {
+		pEntry = entry_get(pAd, i);
+		need_send = FALSE;
+		NdisZeroMemory(u1Snr, sizeof(u1Snr));
+		rssi[0] = -127;
+		rssi[1] = -127;
+		rssi[2] = -127;
+		rssi[3] = -127;
+
+		if (pEntry->wdev != NULL && pEntry->wdev->if_dev != NULL) {
+			if (!strcmp(wrq->ifr_ifrn.ifrn_name, pEntry->wdev->if_dev->name))
+				need_send = TRUE;
+			else
+				need_send = FALSE;
+		}
+
+		if (((IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry))
+			&& (pEntry->Sst == SST_ASSOC) && (need_send == TRUE)) ||
+			(IS_ENTRY_WDS(pEntry) && (need_send == TRUE))) {
+			pDst = &pMacTab->Entry[pMacTab->Num];
+			pDst->ApIdx = pEntry->func_tb_idx;
+#ifdef DOT11_EHT_BE
+			if (IS_ENTRY_MLO(pEntry) &&
+				!NdisEqualMemory(pEntry->mlo.mld_addr, ZERO_MAC_ADDR, MAC_ADDR_LEN))
+				COPY_MAC_ADDR(pDst->Addr, pEntry->mlo.mld_addr);
+			else
+#endif
+				COPY_MAC_ADDR(pDst->Addr, &pEntry->Addr);
+			pDst->Aid = (USHORT)pEntry->Aid;
+			pDst->Psm = pEntry->PsMode;
+#ifdef DOT11_N_SUPPORT
+			pDst->MimoPs = pEntry->MmpsMode;
+#endif /* DOT11_N_SUPPORT */
+			rtmp_get_rssi(pAd, pEntry->wcid, rssi, rssi_len);
+			pDst->AvgRssi0 = rssi[0];
+			pDst->AvgRssi1 = rssi[1];
+			pDst->AvgRssi2 = rssi[2];
+			pDst->AvgRssi3 = rssi[3];
+			UniCmdPerStaGetSNR(pAd, pEntry->wcid, u1Snr);
+			pDst->AvgSnr = u1Snr[0];
+			pDst->ConnectedTime = pEntry->StaConnectTime;
+			pDst->TxRate.word = RTMPGetLastTxRate_FIX(pAd, pEntry);
+			pDst->LastRxRate.word = RTMPGetLastRxRate(pAd, pEntry);
+			pDst->EncryMode = pEntry->SecConfig.PairwiseCipher;
+			pDst->AuthMode = pEntry->SecConfig.AKMMap;
+			pDst->TxBytes = (UINT64)pEntry->TxBytes;
+			pDst->RxBytes = (UINT64)pEntry->RxBytes;
+			pDst->TxPackets = (UINT32)pEntry->TxPackets.QuadPart;
+			pDst->RxPackets = (UINT32)pEntry->RxPackets.QuadPart;
+			pDst->InactiveTime = (pEntry->StaIdleTimeout >= pEntry->NoDataIdleCount) ?
+				(UINT32)(pEntry->StaIdleTimeout - pEntry->NoDataIdleCount) : 0; /* 单位 ms */
+			pMacTab->Num += 1;
+			if (pMacTab->Num >= 544)
+				break;
+		}
+	}
+
+	wrq->u.data.length = sizeof(RT_802_11_MAC_TABLE_FIX);
+
+	if (copy_to_user(wrq->u.data.pointer, pMacTab, wrq->u.data.length)) {
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_INFO, "copy_to_user() fail\n");
+		Status = -EFAULT;
+	}
+
+	os_free_mem(pMacTab);
+	return Status;
 }
 
 INT Set_DynamicAGG_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
