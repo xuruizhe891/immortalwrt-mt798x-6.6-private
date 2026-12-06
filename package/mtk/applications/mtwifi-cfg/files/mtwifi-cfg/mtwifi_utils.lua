@@ -188,13 +188,13 @@ function mtwifi_utils.redact(value)
 end
 
 function mtwifi_utils.log2file(str)
-    local logfile = nixio.open(mtwifi_logfile, "a", 384) -- 0600
+    local logfile = nixio.open(mtwifi_logfile, "a", 600) -- 0600
     if not logfile then
         return
     end
     logfile:write(os.date("%H:%M:%S", os.time()) .. " " .. str .. "\n")
     logfile:close()
-    nixio.fs.chmod(mtwifi_logfile, 384) -- 0600, 覆盖已存在文件的旧权限
+    nixio.fs.chmod(mtwifi_logfile, 600) -- 0600, 覆盖已存在文件的旧权限
 end
 
 return mtwifi_utils
