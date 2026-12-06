@@ -285,7 +285,11 @@ static void fill_rate_info(HTTRANSMIT_SETTING HTSetting, struct iwinfo_rate_entr
 	uint8_t mode = HTSetting.field.MODE;
 	uint8_t bw = HTSetting.field.BW;
 	uint8_t short_gi = HTSetting.field.ShortGI;
-	uint8_t dcm = HTSetting.field.MCS & 0x10 ? 1 : 0;
+	/*
+	 * 用户态 ABI 的 MCS 高 2 位承载 NSS, 不是 DCM; 以该位判断 DCM
+	 * 会把 NSS 为 2 与 4 的链路误标为 DCM, 故 DCM 固定按不支持上报.
+	 */
+	uint8_t dcm = 0;
 
 	re->is_eht = 0;
 	re->is_he = 0;
