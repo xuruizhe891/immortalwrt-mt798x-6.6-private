@@ -16,6 +16,7 @@
  * - ECR-v11-038: ppd_dev 与 g_ppdev 在全部候选分支同步赋值, 注销清空与注册回填, 判决打印加判空
  * - ECR-v11-039: MAP-E 快速转发路径补 ppd_dev 回填与 g_ppdev 判空守卫
  * - ECR-v11-051: conntrack 的 keepalive 判定补 headroom 守卫; sw_nat_hook_rx 在 headroom 不足时直接返回
+ * - ECR-v11-102: 本机出向 bridge hook 仅对非无线出口执行 CPU 到 GE 重定向, 无线出口交由 bridge 正常转发
  */
 
 #include <linux/netfilter_bridge.h>
@@ -3336,7 +3337,10 @@ mtk_hnat_br_nf_local_out(void *priv, struct sk_buff *skb,
 	if (!skb)
 		goto drop;
 	
-	if ((!strncmp(state->out->name, "ra",2)) && !is_from_extge(skb) && !( FROM_GE_PPD(skb) || FROM_GE_LAN(skb) ||
+	/* ECR-v11-102: 本机发往无线接口的帧出口为 ra*, 交由 bridge 正常转发;
+	 * 出口为非无线设备时才交给 do_hnat_cpu_to_ge 走 PPE 卸载路径.
+	 */
+	if ((strncmp(state->out->name, "ra", 2)) && !is_from_extge(skb) && !( FROM_GE_PPD(skb) || FROM_GE_LAN(skb) ||
 		   FROM_GE_WAN(skb) || FROM_WED(skb) || FROM_EXT(skb) ||FROM_GE_VIRTUAL(skb))){
                 if (!do_hnat_cpu_to_ge(skb))
                         return NF_STOLEN; 
