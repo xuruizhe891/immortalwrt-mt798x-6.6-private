@@ -4,6 +4,7 @@
 #
 # ECR 变更索引:
 # - ECR-v11-097: channel 纳入局部变量并在 6G 分支补自动信道默认值; 循环初始化局部状态并处理单频无 subidx 分支
+# - ECR-v11-098: 补充第三频段 6G 缺省推断; 为默认接口写 client_isolate=0, 撤销 multicast_to_unicast 写入并补 uci 写入与提交失败日志
 
 append DRIVERS "mtwifi"
 
@@ -33,8 +34,11 @@ detect_mtwifi() {
 
 				band="$(l1util get ${dev} band)"
 				if [ -z "$band" ] || [ "$band" = "nil" ]; then
+					# ECR-v11-098: 与 mtwifi_cfg 的 subidx 缺省映射保持一致, 覆盖第三个频段的 6G 分支。
 					if [ -z "$idx" ] || [ "$idx" -eq 1 ]; then
 						band="2g"
+					elif [ "$idx" -eq 3 ]; then
+						band="6g"
 					else
 						band="5g"
 					fi
@@ -57,6 +61,8 @@ detect_mtwifi() {
 					channel="auto"
 				fi
 
+				# ECR-v11-098: 默认关闭客户端隔离; client_isolate 是驱动专用键,
+				# 与 netifd 的 bridge 端口 isolate 解耦, 不再写 multicast_to_unicast。
 				uci -q batch <<-EOF
 					set wireless.${dev}=wifi-device
 					set wireless.${dev}.type=mtwifi
@@ -77,8 +83,13 @@ detect_mtwifi() {
 					set wireless.default_${dev}.mode=ap
 					set wireless.default_${dev}.ssid=${ssid}
 					set wireless.default_${dev}.encryption=none
+					set wireless.default_${dev}.client_isolate=0
 EOF
-				uci -q commit wireless
+				if [ $? -ne 0 ]; then
+					logger -t mtwifi "detect: write wireless config failed"
+					return 0
+				fi
+				uci -q commit wireless || logger -t mtwifi "detect: commit wireless failed"
 			}
 		done
 	fi

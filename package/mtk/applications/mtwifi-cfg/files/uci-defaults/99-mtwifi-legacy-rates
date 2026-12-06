@@ -1,0 +1,56 @@
+#!/bin/sh
+#
+# ECR-v11-098: 升级保留配置时把 wifi-device 中旧选项值 n/ac 按旧实现实际效果
+# 一次性迁移为 g/all/ax, 避免未进入 LuCI 保存时旧值长期留存。
+# 依赖前提: /etc/config/wireless 与 /lib/functions.sh 已就绪; 仅当段内缺失
+# band 时调用 l1util 或按 hwmode 推断, 二者均不可判定时跳过。
+
+[ -f /etc/config/wireless ] || exit 0
+
+. /lib/functions.sh
+
+changed=0
+
+migrate_mtwifi_legacy_rates() {
+	local section="$1"
+	local type rates band subidx hwmode target
+
+	config_get type "$section" type
+	[ "$type" = "mtwifi" ] || return 0
+
+	config_get rates "$section" legacy_rates
+	[ "$rates" = "n" ] || [ "$rates" = "ac" ] || return 0
+
+	config_get band "$section" band
+	if [ -z "$band" ] && command -v l1util >/dev/null 2>&1; then
+		subidx="$(l1util get "$section" subidx 2>/dev/null)"
+		case "$subidx" in
+			1) band="2g" ;;
+			2) band="5g" ;;
+			3) band="6g" ;;
+		esac
+	fi
+	if [ -z "$band" ]; then
+		config_get hwmode "$section" hwmode
+		case "$hwmode" in
+			*a*) band="5g" ;;
+			*g*|*b*) band="2g" ;;
+		esac
+	fi
+
+	case "$band" in
+		2g) target="g" ;;
+		5g) target="all" ;;
+		6g) target="ax" ;;
+		*) return 0 ;;
+	esac
+
+	uci -q set "wireless.$section.legacy_rates=$target"
+	changed=1
+}
+
+config_load wireless
+config_foreach migrate_mtwifi_legacy_rates wifi-device
+
+[ "$changed" = "1" ] && uci -q commit wireless
+exit 0

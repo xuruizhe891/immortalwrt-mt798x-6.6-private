@@ -1,0 +1,57 @@
+#!/bin/sh
+#
+# ECR-v11-098: 客户端隔离键迁移与旧键清理。文件名沿用历史安装名, 内容含写入与提交失败日志
+# 改为围绕 client_isolate:
+# - 旧配置的 isolate 值迁移到 client_isolate, 保持用户既有选择;
+# - 删除旧 isolate 键, 使 netifd 的 bridge 端口隔离恢复按 multicast_to_unicast 的默认行为;
+# - 删除 098 曾写入 vif 层但未被消费的 multicast_to_unicast 键。
+# 驱动按 netifd 协议脚本声明的 client_isolate 写 NoForwarding, 不再读取通用层注入的 isolate。
+
+[ -f /etc/config/wireless ] || exit 0
+
+. /lib/functions.sh
+
+changed=0
+
+fix_mtwifi_iface() {
+	local section="$1"
+	local device type current old mtou
+
+	config_get device "$section" device
+	config_get type "$device" type
+	[ "$type" = "mtwifi" ] || return 0
+
+	config_get current "$section" client_isolate
+	config_get old "$section" isolate
+	if [ -z "$current" ] && [ -n "$old" ]; then
+		if uci -q set "wireless.$section.client_isolate=$old"; then
+			changed=1
+		else
+			logger -t mtwifi "client-isolate migration: set failed for $section"
+		fi
+	fi
+	if [ -n "$old" ]; then
+		if uci -q delete "wireless.$section.isolate"; then
+			changed=1
+		else
+			logger -t mtwifi "client-isolate migration: delete isolate failed for $section"
+		fi
+	fi
+
+	config_get mtou "$section" multicast_to_unicast
+	if [ -n "$mtou" ]; then
+		if uci -q delete "wireless.$section.multicast_to_unicast"; then
+			changed=1
+		else
+			logger -t mtwifi "client-isolate migration: delete multicast_to_unicast failed for $section"
+		fi
+	fi
+}
+
+config_load wireless
+config_foreach fix_mtwifi_iface wifi-iface
+
+if [ "$changed" = "1" ] && ! uci -q commit wireless; then
+	logger -t mtwifi "client-isolate migration: commit wireless failed"
+fi
+exit 0
