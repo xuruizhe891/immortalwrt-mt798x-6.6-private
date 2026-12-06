@@ -17,6 +17,7 @@
  * - ECR-v11-037: hnat_disable_hook 补 ppe_dev_register_hook 与 ppe_dev_unregister_hook 置 NULL
  * - ECR-v11-008: 引入 mtk_crypto_offloadable 导出符号供 crypto-eip 模块调用
  * - ECR-v11-094: GDM 转发目标改为覆盖式写字段, 不用按位或叠加
+ * - ECR-v11-104: g_ppdev 与 g_wandev 改为不持引用, 注销与释放时只置空
  */
 
 #include <linux/dma-mapping.h>
@@ -464,8 +465,11 @@ static int hnat_hw_init(u32 ppe_id)
 		cr_set_field(hnat_priv->ppe_base[ppe_id] + PPE_MIB_CAH_CTRL, MIB_CAH_EN, 1);
 	}
 
-	hnat_priv->g_ppdev = dev_get_by_name(&init_net, hnat_priv->ppd);
-	hnat_priv->g_wandev = dev_get_by_name(&init_net, hnat_priv->wan);
+	/* ECR-v11-104: 不持引用, 只保存查找结果; 设备注销时由 notifier 置空。
+	 * hnat_hw_init 按 PPE 调用多次, 持引用会重复增加引用计数而释放只一次。
+	 */
+	hnat_priv->g_ppdev = __dev_get_by_name(&init_net, hnat_priv->ppd);
+	hnat_priv->g_wandev = __dev_get_by_name(&init_net, hnat_priv->wan);
 
 	dev_info(hnat_priv->dev, "PPE%d hwnat start\n", ppe_id);
 
@@ -646,11 +650,9 @@ static void hnat_release_netdev(void)
 		kfree(ext_entry);
 	}
 
-	if (hnat_priv->g_ppdev)
-		dev_put(hnat_priv->g_ppdev);
-
-	if (hnat_priv->g_wandev)
-		dev_put(hnat_priv->g_wandev);
+	/* ECR-v11-104: g_ppdev 与 g_wandev 不持引用, 释放时只置空 */
+	hnat_priv->g_ppdev = NULL;
+	hnat_priv->g_wandev = NULL;
 }
 
 static struct notifier_block nf_hnat_netdevice_nb __read_mostly = {
