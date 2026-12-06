@@ -25,7 +25,7 @@
  * - ECR-v11-075: BssidNum 按 netifd 下发的 AP 条目数写入
  * - ECR-v11-087: band 与 htmode 缺省时按设备在本芯片内的 band 序取默认值, 不再中止
  * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写无后缀键名; 补写 HeLdpc; BasicRate 的 ac 选项改 0x150; MACRepeaterEn 曾改为注释保留; 接口表键序与 netifd 字符串序一致; 二次提交订正注释用词
- * - ECR-v11-097: setup 执行生命周期统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 世代门槛按基础速率与 VHT 能力实现, 仅 n 档覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段收敛上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧
+ * - ECR-v11-097: setup 执行流程统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 最低 802.11 标准按基础速率与 VHT 能力实现, 仅 n 选项覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段限制上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧; 二次提交限制仅 n 选项带宽并订正注释用词
 ]]
 
 local cjson = require "cjson"
@@ -732,7 +732,7 @@ function mtwifi_cfg_setup(argv)
         os.exit(1) -- ECR-v11-070
     end
 
-    -- ECR-v11-097: legacy_rates 是该频段的世代门槛; all 或未设置时不设门槛,
+    -- ECR-v11-097: legacy_rates 是该频段允许接入的最低 802.11 标准; all 或未设置时不限制,
     -- 模式完全由 htmode 决定。旧值迁移: 2.4G 的 ac 映射为 g (原语义是基础速率 336,
     -- 不覆盖模式); 6G 的 n/ac 映射为 ax。
     local legacy_rates = cfg.config.legacy_rates
@@ -768,8 +768,8 @@ function mtwifi_cfg_setup(argv)
         end
     end
 
-    -- ECR-v11-097: n 档没有拒绝低世代的驱动键, 以 PHY 模式把上限压到 n;
-    -- g/ac/ax/be 档只设基础速率或 VHT 门槛, 不覆盖 htmode 决定的上限。
+    -- ECR-v11-097: n 选项没有拒绝更低 802.11 标准的驱动键, 以 PHY 模式把上限压到 n;
+    -- g/ac/ax/be 选项只设基础速率或 VHT 最低标准, 不覆盖 htmode 决定的上限。
     if gen and gen.mode then
         WirelessMode = gen.mode
     end
@@ -785,6 +785,13 @@ function mtwifi_cfg_setup(argv)
     if not bwdat then
         nixio.syslog("err", "mtwifi-cfg: invalid bandwidth!")
         os.exit(1) -- ECR-v11-070
+    end
+    -- ECR-v11-097: n 选项以 PHY 模式把上限压到 n, 带宽同步限制在 40M 及以下,
+    -- 避免 EHT/VHT 带宽与仅 n 的模式并存。
+    if gen and gen.mode then
+        local n_bw = tonumber(string.match(cfg.config.htmode, "%d+")) or 20
+        bwdat.VHT_BW = 0
+        bwdat.EHT_ApBw = (n_bw >= 40) and 1 or 0
     end
     -- ECR-v11-096: VHT_BW 在驱动读点的第 1 项会传播到全部 BSS, 保持单值写入。
     dats.HT_BW = bwdat.HT_BW
@@ -928,7 +935,7 @@ function mtwifi_cfg_setup(argv)
     -- ECR-v11-073: 基础服务集颜色 (BSS Color)。dat 是就地 merge, 不写该键等于保留
     -- 历史值, 故三种输入都必须显式写入: 1..63 为手动值, 0 为关闭, 空与非数字为
     -- 自动选色 255。驱动侧 bss_color_profile_enable 与 rtmp.h 的字段注释一致:
-    -- 0 关闭、255 自动、254 全 MBSS 自动、1..63 手动; 界面只提供 1..63、0 与空三档。
+    -- 0 关闭、255 自动、254 全 MBSS 自动、1..63 手动; 界面只提供 1..63、0 与空三种取值。
     local bsscolor = tonumber(cfg.config.he_bss_color)
     if bsscolor and bsscolor >= 1 and bsscolor <= 63 then
         dats.BSSColorValue = bsscolor
@@ -994,8 +1001,8 @@ function mtwifi_cfg_setup(argv)
         set_multi("IgmpSnEnable", cfg2dat(cfg.config.igmp))
     end
     -- ECR-v11-096: BasicRate 是基础速率集位图, 不是速率上限。
-    -- ECR-v11-097: 世代门槛存在时按其 basic_rate 写入; all 与未设置写 15,
-    -- 使缺省值显式落盘, 不保留上一次的 336。
+    -- ECR-v11-097: 最低 802.11 标准存在时按其 basic_rate 写入; all 与未设置写 15,
+    -- 使缺省值显式写入, 不保留上一次的 336。
     dats.VHT_DisallowNonVHT = gen and gen.disallow_non_vht or 0
     if gen then
         dats.BasicRate = gen.basic_rate
@@ -1222,7 +1229,7 @@ function mtwifi_cfg_setup(argv)
                     -- 该 applet, 以其作链首会使 && 链在第一个词即断, 另一频段永不执行 up。
                     -- 串首不用 lock -w: 该形态阻塞等到锁空闲后立即释放, 只在等到的那一刻有效,
                     -- 不能为随后的命令提供持锁保护, 放在本串起不到互斥作用。
-                    -- 本串与另一频段的 setup 不会并发写同一张 dat, 由以下机制保证: netifd 按
+                    -- 本串与另一频段的 setup 不会并发写同一张 dat, 由以下条件保证: netifd 按
                     -- serialize 属性把无线 setup 与 teardown 脚本串行执行, 同一时刻只有一个
                     -- 脚本在跑; 且 drv_mtwifi_setup 在启动 mtwifi_cfg 之前取得 /tmp/mtwifi.lock,
                     -- 直到本进程结束才释放, 另一频段的 setup 会在该锁上等待。

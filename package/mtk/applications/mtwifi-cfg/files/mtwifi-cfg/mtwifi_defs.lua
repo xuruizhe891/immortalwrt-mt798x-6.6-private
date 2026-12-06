@@ -18,7 +18,7 @@
  * ECR 变更索引:
  * - ECR-v11-073: 补齐加密组合到 AuthMode 与 EncrypType 的映射, 并把 BSS Color 加入重载判定清单
  * - ECR-v11-096: 无驱动读取点的 TxRate、Key1Type 至 Key4Type 与 Wapiifname 曾改为注释保留
- * - ECR-v11-097: 按芯片选择 dat 键集: 799x 排除无读点键并精简重载清单, 其他芯片保留完整键集; 世代门槛按基础速率与 VHT 能力给出, 仅 n 档覆盖 PHY 模式
+ * - ECR-v11-097: 按芯片选择 dat 键集: 799x 排除无读点键并精简重载清单, 其他芯片保留完整键集; 最低 802.11 标准按基础速率与 VHT 能力给出, 仅 n 选项覆盖 PHY 模式; 二次提交订正注释用词
 ]]
 
 local mtwifi_defs = {}
@@ -130,13 +130,13 @@ mtwifi_defs.reinstall_cfgs = {
     "HT_RxStream", "HT_TxStream", "WdsEnable"
 }
 
--- ECR-v11-097: 按频段的世代门槛。basic_rate 是基础速率位图; disallow_non_vht
--- 写入 VHT_DisallowNonVHT; mode 只在驱动没有其他门槛键时覆盖 WirelessMode。
--- 驱动没有「拒绝全部低世代、保留全部高世代」的通用键, 可用门槛只有两种:
+-- ECR-v11-097: 按频段的最低 802.11 标准。basic_rate 是基础速率位图; disallow_non_vht
+-- 写入 VHT_DisallowNonVHT; mode 只在驱动没有其他限制键时覆盖 WirelessMode。
+-- 驱动没有「拒绝全部低版本、保留全部高版本」的通用键, 可用条件只有两种:
 -- 基础速率集写入 6/12/24M 使 11b 无法关联, 或 VHT_DisallowNonVHT 拒绝无 VHT 能力的 STA。
--- 2.4G 的 g/ax/be 与 5G 的 ac/ax/be 只设门槛, 不覆盖 WirelessMode, 上限仍由 htmode 决定;
--- n 档没有对应的拒绝键, 以 PHY 模式把上限压到 n, 即「仅 n」。
--- all 与未设置不在表中, 表示不限制门槛, WirelessMode 完全由 htmode 决定。
+-- 设置限制的选项不覆盖 WirelessMode, 上限仍由 htmode 决定;
+-- n 选项没有对应的拒绝键, 以 PHY 模式把上限压到 n, 即「仅 n」。
+-- all 与未设置不在表中, 表示不设置限制, WirelessMode 完全由 htmode 决定。
 mtwifi_defs.phy_generations = {
     ["2g"] = {
         ["g"]  = { basic_rate = 336 },
