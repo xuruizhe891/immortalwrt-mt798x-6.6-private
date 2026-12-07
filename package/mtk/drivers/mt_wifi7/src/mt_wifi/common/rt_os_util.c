@@ -1055,6 +1055,17 @@ static int os_priv_ioctl_sSet(
 		value = strchr(this_char, '=');
 		if (value != NULL)
 			*value++ = 0;
+
+		/* ECR-v11-100: help 提示须在无值跳过判据之前处理,
+		 * 否则 set help 与 set -help 会被当作无值参数丢弃 */
+		if (rtstrcasecmp(this_char, "help") == TRUE ||
+			rtstrcasecmp(this_char, "-help") == TRUE) {
+			has_cmd = TRUE;
+			MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+				"set 子命令按 set <键>=<值> 使用, 可用键见 dat 与文档\n");
+			break;
+		}
+
 		if (!value
 #ifdef WSC_AP_SUPPORT
 			&& (
@@ -1067,11 +1078,6 @@ static int os_priv_ioctl_sSet(
 			continue;
 
 		has_cmd = TRUE;
-		if (rtstrcasecmp(this_char, "help") == TRUE) {
-			MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
-				"set 子命令按 set <键>=<值> 使用, 可用键见 dat 与文档\n");
-			break;
-		}
 		for (PRTMP_PRIVATE_AP_SET_PROC = RTMP_PRIVATE_AP_SUPPORT_PROC;
 			PRTMP_PRIVATE_AP_SET_PROC->name; PRTMP_PRIVATE_AP_SET_PROC++) {
 			if (rtstrcasecmp(this_char, PRTMP_PRIVATE_AP_SET_PROC->name) == TRUE) {
