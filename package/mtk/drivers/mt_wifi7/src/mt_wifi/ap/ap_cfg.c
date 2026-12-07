@@ -30,7 +30,8 @@
  *   security_type 移出 CONFIG_HOTSPOT 并改填位图, SET_WSCOOB 与安全查询补索引判界;
  *   PHY_STATE 入口与帮助输出改用 copy_from_user/copy_to_user 访问用户缓冲;
  *   qdisc_dump 入口在 if_dev 为空时提前返回, 不再解引用空指针;
- *   at2lm_for_channel 改用 printk 输出, 不再向入参缓冲写入
+ *   at2lm_for_channel 改用 printk 输出, 不再向入参缓冲写入;
+ *   highprirate 的逗号分段循环在写栈数组前判 HIGHPRI_MAX_TYPE_SDO 上界
  */
 
 #include "rt_config.h"
@@ -22595,6 +22596,10 @@ INT set_high_pri_rate_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				goto Error;
 			i4Recv = sscanf(argTmp, "%d-%d-%d-%d-%d", &(ratetype), &(phymode), &(mcs), &(autorate), &(band_mlo));
 			if (i4Recv != 5)
+				goto Error;
+			/* ECR-v11-100: 逗号分段数由用户输入决定, 栈数组只有 HIGHPRI_MAX_TYPE_SDO 项,
+			 * 写数组前先判上界, 超界按参数错误退出 */
+			if (i >= HIGHPRI_MAX_TYPE_SDO)
 				goto Error;
 			sdo_fixed_rate[i].ratetype = ratetype;
 			sdo_fixed_rate[i]._FRIDX_.field.phymode = phymode;

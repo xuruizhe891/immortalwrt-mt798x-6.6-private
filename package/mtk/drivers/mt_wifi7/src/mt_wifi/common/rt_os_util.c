@@ -18,8 +18,8 @@
  *   wdev 为空时不进入旧入口, 以免沿用上一次调用的接口索引;
  *   SET_PRIV 空数据返回 -EINVAL, 不再把无参数 set 当成功;
  *   SHOW 经 MT_IO_SHOW 复用 AP SHOW 表分发, 展示函数使用独立内核缓冲;
- *   SHOW 路径拒绝写 efuse、写文件、调试动作与写固件 WTBL 表的子命令,
- *   并要求调用者具备 CAP_NET_ADMIN
+ *   SHOW 路径拒绝写 efuse、写文件、调试动作、写固件 WTBL 表与
+ *   结果写入入参缓冲而不打印的子命令, 并要求调用者具备 CAP_NET_ADMIN
  */
 
 #include "rt_config.h"
@@ -1107,7 +1107,7 @@ static int os_priv_ioctl_sSet(
 }
 
 /* ECR-v11-100: show 入口暂不开放的子命令: 写 efuse、写文件、调试动作、写固件 WTBL 表;
- * apcfginfo 与三个 Dfs 显示项把结果写入入参缓冲而不打印, 在 WEXT 路径下无法回显,
+ * apcfginfo 与四个 Dfs 显示项把结果写入入参缓冲而不打印, 在 WEXT 路径下无法回显,
  * 故暂不开放 */
 static BOOLEAN os_priv_show_cmd_is_blocked(RTMP_STRING *name)
 {
@@ -1118,6 +1118,7 @@ static BOOLEAN os_priv_show_cmd_is_blocked(RTMP_STRING *name)
 		"wtbltlv",
 		"ATERXSTAT",
 		"apcfginfo",
+		"DfsChInfo",
 		"DfsNOPOfChList",
 		"DfsChGrpInfo",
 		"DfsParams",
