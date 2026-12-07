@@ -17,8 +17,9 @@
  * - ECR-v11-100: 新增 MT_IO_RAW_IOCTL, 把白名单命令转给旧 WEXT 入口;
  *   wdev 为空时不进入旧入口, 以免沿用上一次调用的接口索引;
  *   SET_PRIV 空数据返回 -EINVAL, 不再把无参数 set 当成功;
- *   SHOW 经 MT_IO_SHOW 复用 AP SHOW 表分发;
- *   SHOW 路径拒绝写 efuse、写文件、调试动作与写固件 WTBL 表的子命令
+ *   SHOW 经 MT_IO_SHOW 复用 AP SHOW 表分发, 展示函数使用独立内核缓冲;
+ *   SHOW 路径拒绝写 efuse、写文件、调试动作与写固件 WTBL 表的子命令,
+ *   并要求调用者具备 CAP_NET_ADMIN
  */
 
 #include "rt_config.h"
@@ -1030,8 +1031,10 @@ static int os_priv_ioctl_sSet(
 	INT Status = NDIS_STATUS_SUCCESS;
 	UCHAR *tmp = NULL, *buf = ioctl_cfg->data;
 	char *dev_name = ioctl_cfg->name;
+	BOOLEAN has_cmd = FALSE;
 
-	/* ECR-v11-100: 无参数的 set 没有可匹配的子命令, 返回失败而非假成功. */
+	/* ECR-v11-100: 无参数的 set 没有可匹配的子命令, 返回失败而非假成功;
+	 * iwpriv 无参数时把长度置 1 且缓冲仅含终止符, 故空数据与仅终止符都按失败处理. */
 	if (!buf || ioctl_cfg->data_len == 0)
 		return -EINVAL;
 
@@ -1063,6 +1066,12 @@ static int os_priv_ioctl_sSet(
 		   )
 			continue;
 
+		has_cmd = TRUE;
+		if (rtstrcasecmp(this_char, "help") == TRUE) {
+			MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+				"set 子命令按 set <键>=<值> 使用, 可用键见 dat 与文档\n");
+			break;
+		}
 		for (PRTMP_PRIVATE_AP_SET_PROC = RTMP_PRIVATE_AP_SUPPORT_PROC;
 			PRTMP_PRIVATE_AP_SET_PROC->name; PRTMP_PRIVATE_AP_SET_PROC++) {
 			if (rtstrcasecmp(this_char, PRTMP_PRIVATE_AP_SET_PROC->name) == TRUE) {
@@ -1085,11 +1094,15 @@ static int os_priv_ioctl_sSet(
 		}
 	}
 
+	if (!has_cmd)
+		return -EINVAL;
+
 	return Status;
 }
 
-/* ECR-v11-100: show 入口暂不开放的子命令: 写 efuse、写文件、调试动作、写固件 WTBL 表,
- * 以及把入参缓冲当展示缓冲写入的 ATE 显示项 */
+/* ECR-v11-100: show 入口暂不开放的子命令: 写 efuse、写文件、调试动作、写固件 WTBL 表;
+ * apcfginfo 与三个 Dfs 显示项把结果写入入参缓冲而不打印, 在 WEXT 路径下无法回显,
+ * 故暂不开放 */
 static BOOLEAN os_priv_show_cmd_is_blocked(RTMP_STRING *name)
 {
 	RTMP_STRING *blocked[] = {
@@ -1098,6 +1111,10 @@ static BOOLEAN os_priv_show_cmd_is_blocked(RTMP_STRING *name)
 		"fw_sim_section",
 		"wtbltlv",
 		"ATERXSTAT",
+		"apcfginfo",
+		"DfsNOPOfChList",
+		"DfsChGrpInfo",
+		"DfsParams",
 	};
 	int i;
 
@@ -1109,7 +1126,27 @@ static BOOLEAN os_priv_show_cmd_is_blocked(RTMP_STRING *name)
 	return FALSE;
 }
 
-/* ECR-v11-100: show 子命令分发, 数据已由 osal 层复制到内核缓冲 */
+/* ECR-v11-100: show 帮助, 列出 show 路径开放的子命令; 输出走内核日志, 由 dmesg 查看 */
+static void os_priv_show_print_help(struct _RTMP_ADAPTER *mac_ad)
+{
+	struct PRIVATE_SHOW_PROC *pShowProc;
+	int total = 0;
+
+	MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+		"show available subcommands (excluded items are not listed):\n");
+	for (pShowProc = RTMP_PRIVATE_AP_SHOW_SUPPORT_PROC; pShowProc->name; pShowProc++) {
+		if (os_priv_show_cmd_is_blocked(pShowProc->name))
+			continue;
+		MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR, "  %s\n", pShowProc->name);
+		total++;
+	}
+	MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR, "total %d subcommands\n", total);
+}
+
+/* ECR-v11-100: show 子命令分发, 数据已由 osal 层复制到内核缓冲;
+ * 处理函数会把入参当展示缓冲写入, 故另备与 vendor 展示缓冲同尺寸的内核缓冲,
+ * 不以子命令字符串所在缓冲充任展示缓冲; 用局部游标遍历 AP SHOW 表,
+ * 不与 cfg80211 路径共用全局游标 */
 static int os_priv_ioctl_sShow(
 	struct _RTMP_ADAPTER *mac_ad,
 	struct wifi_dev *wdev,
@@ -1118,12 +1155,24 @@ static int os_priv_ioctl_sShow(
 	RTMP_STRING *this_char, *value = NULL;
 	INT Status = NDIS_STATUS_SUCCESS;
 	UCHAR *tmp = NULL, *buf = ioctl_cfg->data;
+	RTMP_STRING *show_arg = NULL;
+	struct PRIVATE_SHOW_PROC *pShowProc;
+	UINT32 arg_len;
 
 	if (!buf || ioctl_cfg->data_len == 0)
 		return -EINVAL;
 
 	buf[ioctl_cfg->data_len] = 0;
 	tmp = buf;
+
+	if (buf[0] == 0) {
+		os_priv_show_print_help(mac_ad);
+		return NDIS_STATUS_SUCCESS;
+	}
+
+	if (os_alloc_mem(mac_ad, (UCHAR **)&show_arg,
+			 MTK_NL80211_VENDOR_SUBCMD_VENDOR_SHOW_BUFFER_SIZE) != NDIS_STATUS_SUCCESS)
+		return -ENOMEM;
 
 	while ((this_char = strsep((char **)&tmp, ",")) != NULL) {
 		if (!*this_char)
@@ -1138,6 +1187,12 @@ static int os_priv_ioctl_sShow(
 				value = NULL;
 		}
 
+		if (rtstrcasecmp(this_char, "help") == TRUE ||
+			rtstrcasecmp(this_char, "-help") == TRUE) {
+			os_priv_show_print_help(mac_ad);
+			continue;
+		}
+
 		if (os_priv_show_cmd_is_blocked(this_char)) {
 			Status = -EOPNOTSUPP;
 			MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
@@ -1146,17 +1201,24 @@ static int os_priv_ioctl_sShow(
 			break;
 		}
 
-		for (PRTMP_PRIVATE_AP_SHOW_PROC = RTMP_PRIVATE_AP_SHOW_SUPPORT_PROC;
-			 PRTMP_PRIVATE_AP_SHOW_PROC->name; PRTMP_PRIVATE_AP_SHOW_PROC++) {
-			if (rtstrcasecmp(this_char, PRTMP_PRIVATE_AP_SHOW_PROC->name) == TRUE) {
-				if (!PRTMP_PRIVATE_AP_SHOW_PROC->set_proc(mac_ad, value))
+		for (pShowProc = RTMP_PRIVATE_AP_SHOW_SUPPORT_PROC;
+			 pShowProc->name; pShowProc++) {
+			if (rtstrcasecmp(this_char, pShowProc->name) == TRUE) {
+				os_zero_mem(show_arg, MTK_NL80211_VENDOR_SUBCMD_VENDOR_SHOW_BUFFER_SIZE);
+				if (value) {
+					arg_len = strlen(value);
+					if (arg_len >= MTK_NL80211_VENDOR_SUBCMD_VENDOR_SHOW_BUFFER_SIZE)
+						arg_len = MTK_NL80211_VENDOR_SUBCMD_VENDOR_SHOW_BUFFER_SIZE - 1;
+					os_move_mem(show_arg, value, arg_len);
+				}
+				if (!pShowProc->set_proc(mac_ad, show_arg))
 					Status = -EINVAL;
 
 				break;
 			}
 		}
 
-		if (PRTMP_PRIVATE_AP_SHOW_PROC->name == NULL) {
+		if (pShowProc->name == NULL) {
 			Status = -EINVAL;
 			MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 				"IOCTL::(iwpriv) Command not Support [%s=%s]\n", this_char, value);
@@ -1165,6 +1227,7 @@ static int os_priv_ioctl_sShow(
 		}
 	}
 
+	os_free_mem(show_arg);
 	return Status;
 }
 

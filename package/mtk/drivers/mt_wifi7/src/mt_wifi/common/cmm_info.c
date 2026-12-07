@@ -15,7 +15,8 @@
  * - ECR-v11-069: 计数打印行补 ba_err_tid_invalid 字段
  * - ECR-v11-093: TxCCKStreamCtrl 的上界按流数校验, 校验通过后把流数下发固件
  * - ECR-v11-100: 搬入 assoclist 的固定布局结构, 速率与 MLO 地址按 iwinfo 契约上报,
- *   并订正站点调查拼接的字符串缓冲区容量;
+ *   并订正站点调查拼接的字符串缓冲区容量; wtbl 与 wtbl_mlo_omac 的空参数
+ *   按无参数处理, 不枚举 WTBL 条目;
  *   站点表打印对 pEntry->wdev 判空, 空 wdev 条目不再解引用
  */
 /****************************************************************************
@@ -13884,14 +13885,14 @@ INT show_wtbl_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	asic_dump_wtbl_base_info(pAd);
 
-	if (arg == NULL)
+	if (arg == NULL || strlen(arg) == 0)
 		return TRUE;
 
 	MTWF_PRINT("%s(): arg=%s\n", __func__, (arg == NULL ? "" : arg));
 
 	if (strlen(arg)) {
 		idx = os_str_toul(arg, NULL, 10);
-		if (idx >= WTBL_MAX_NUM(pAd)) {
+		if (idx < 0 || idx >= WTBL_MAX_NUM(pAd)) {
 			MTWF_PRINT("invalid wcid %d, range 0-%d\n", idx, WTBL_MAX_NUM(pAd) - 1);
 			return FALSE;
 		}
@@ -13921,14 +13922,14 @@ INT show_wtbl_mlo_omac_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	struct _RTMP_CHIP_DBG *chip_dbg = hc_get_chip_dbg(ctrl);
 	INT idx = -1;
 
-	if (arg == NULL)
+	if (arg == NULL || strlen(arg) == 0)
 		return TRUE;
 
 	MTWF_PRINT("%s(): arg=%s\n", __func__, (arg == NULL ? "" : arg));
 
 	if (strlen(arg)) {
 		idx = os_str_toul(arg, NULL, 10);
-		if (idx >= WTBL_MAX_NUM(pAd)) {
+		if (idx < 0 || idx >= WTBL_MAX_NUM(pAd)) {
 			MTWF_PRINT("invalid wcid %d, range 0-%d\n", idx, WTBL_MAX_NUM(pAd) - 1);
 			return FALSE;
 		}

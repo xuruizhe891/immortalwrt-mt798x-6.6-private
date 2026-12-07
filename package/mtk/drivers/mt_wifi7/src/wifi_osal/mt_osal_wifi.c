@@ -7,10 +7,12 @@
  *   ndo_do_ioctl 迁到 ndo_siocdevprivate, 6.6 内核仅在 ARPHRD_IEEE802154 上仍走
  *   ndo_do_ioctl; 本模块只注册 ndo_do_ioctl, 用户态 iwpriv set 到 SIOCDEVPRIVATE
  *   段时内核走 dev_siocdevprivate 并因该回调缺失返回 -EOPNOTSUPP.
- * - ECR-v11-100: 旧 WEXT 入口恢复, 白名单命令经 MT_IO_RAW_IOCTL 转调; show 经 MT_IO_SHOW 转调.
+ * - ECR-v11-100: 旧 WEXT 入口恢复, 白名单命令经 MT_IO_RAW_IOCTL 转调; show 经 MT_IO_SHOW 转调,
+ *   并在 osal 层要求 CAP_NET_ADMIN.
  */
 
 #include <linux/kernel.h>
+#include <linux/capability.h>
 #include <linux/version.h>
 #include <linux/module.h>
 #include <linux/errno.h>
@@ -194,7 +196,13 @@ int mt_os_wifi_ioctl(struct net_device *net_dev, struct ifreq *rq, int cmd)
 		kfree(pIoctlConfig->data);
 		break;
 	case MT_PRIV_IOCTL_SHOW:
-		/* ECR-v11-100: 旧 show 入口, 参数为整段子命令字符串, 复制到内核缓冲后交给功能层 */
+		/* ECR-v11-100: 旧 show 入口, 参数为整段子命令字符串, 复制到内核缓冲后交给功能层;
+		 * show 的奇数命令号不受 wext_permission_check 的 CAP_NET_ADMIN 约束,
+		 * 故在此显式要求管理权限, 避免本地非特权进程进入展示函数 */
+		if (!capable(CAP_NET_ADMIN)) {
+			status = -EPERM;
+			break;
+		}
 		pIoctlConfig->cmd = MT_IO_SHOW;
 		pIoctlConfig->subcmd = 0;
 #if (KERNEL_VERSION(5, 0, 0) > LINUX_VERSION_CODE)

@@ -56,7 +56,7 @@ enum {
 
 #endif
 
-/* ECR-v11-100: 旧 WEXT 私有段的 show 命令, 与驱动 rt_os.h 的 RTPRIV_IOCTL_SHOW 同值 */
+/* ECR-v11-100: show 沿用旧实现的 WEXT 私有段第 0x11 号; 旧入口随 sta_ioctl.c 退出编译 */
 #define MT_PRIV_IOCTL_SHOW		(SIOCIWFIRSTPRIV + 0x11)
 
 struct mt_os_iw_stats {
