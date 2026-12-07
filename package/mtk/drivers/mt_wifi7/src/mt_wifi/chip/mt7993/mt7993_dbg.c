@@ -11,6 +11,11 @@
  * or in part, shall be strictly prohibited.
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: CCA 查询打印完成后按成功返回, 避免分发层把已执行完的查询判为失败
+ */
+
 #ifdef MT7993
 
 #include "rt_config.h"
@@ -1099,7 +1104,8 @@ static INT32 chip_show_cca_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	MTWF_PRINT("-- CCA Prim: %d, SE20: %d, SEC40: %d\n",
 			  ((val & (1 << 14)) >> 14), ((val & (1 << 6)) >> 6),
 			  ((val & (1 << 5)) >> 5));
-	return 0;
+	/* ECR-v11-100: 本函数已完成寄存器读取与打印, 返回 0 会被 show 分发判为失败 */
+	return TRUE;
 }
 
 static INT32 chip_set_cca_en(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
@@ -6065,8 +6071,8 @@ static BOOLEAN _readable_check(struct _RTMP_ADAPTER *pAd, UINT32 option)
 			RTMP_IO_WRITE32(pAd->hdev_ctrl, 0x18023000, tmp_macVal);
 			RTMP_IO_READ32(pAd->hdev_ctrl, 0x18023000, &macVal);
 
-			if (macVal & BIT(1)) { /* 0x1802_3000[1] �conn_infra off bus clock (should be 1'b1 if clock exist) */
-				if (macVal & BIT(2)) { /*0x1802_3000[2] �osc clock (should be 1'b1 if clock exist) */
+			if (macVal & BIT(1)) { /* 0x1802_3000[1]  conn_infra off bus clock (should be 1'b1 if clock exist) */
+				if (macVal & BIT(2)) { /*0x1802_3000[2]  osc clock (should be 1'b1 if clock exist) */
 					AP2CONN_INFRA_OFF_BUS_CLK_OK = TRUE;
 					break;
 				}
@@ -6098,7 +6104,7 @@ static BOOLEAN _readable_check(struct _RTMP_ADAPTER *pAd, UINT32 option)
 	if (option & READ_CHECK_AP2WF) { /* AP2WF] readable step2.3, check OK? */
 		/*
 			2. Check conn2wf sleep protect
-			 � �- 0x1804_F304[26] (sleep protect enable ready), should be 1'b0
+			    - 0x1804_F304[26] (sleep protect enable ready), should be 1'b0
 			3. Read WF IP version
 			  - Read 0x184B_0010 = 0x03060100
 		*/

@@ -17,7 +17,8 @@
  * - ECR-v11-100: 搬入 assoclist 的固定布局结构, 速率与 MLO 地址按 iwinfo 契约上报,
  *   并订正站点调查拼接的字符串缓冲区容量; wtbl 与 wtbl_mlo_omac 的空参数
  *   按无参数处理, 不枚举 WTBL 条目;
- *   站点表打印对 pEntry->wdev 判空, 空 wdev 条目不再解引用
+ *   站点表打印对 pEntry->wdev 判空, 空 wdev 条目不再解引用;
+ *   能力缺失的芯片调试回调改为提示后按成功返回
  */
 /****************************************************************************
  ****************************************************************************
@@ -13749,8 +13750,10 @@ INT Show_PSTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("Dump MacTable entries info, EntType=0x%x\n", ent_type);
 	if (chip_dbg->dump_ps_table)
 		return chip_dbg->dump_ps_table(pAd->hdev_ctrl, ent_type, FALSE);
-	else
-		return FALSE;
+
+	/* ECR-v11-100: 本芯片未实现 dump_ps_table, 提示后按成功返回, 避免把能力缺失误报为参数错误 */
+	MTWF_PRINT("%s: dump_ps_table is not supported on this chip\n", __func__);
+	return TRUE;
 }
 
 INT Show_BaTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -14232,8 +14235,10 @@ INT32 ShowArbInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (chip_dbg->show_arb_info)
 		return chip_dbg->show_arb_info(pAd->hdev_ctrl, arg);
-	else
-		return FALSE;
+
+	/* ECR-v11-100: 本芯片未实现 show_arb_info, 提示后按成功返回, 避免把能力缺失误报为参数错误 */
+	MTWF_PRINT("%s: show_arb_info is not supported on this chip\n", __func__);
+	return TRUE;
 }
 
 INT ShowManualTxOP(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -14295,13 +14300,16 @@ INT32 ShowPseData(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (chip_dbg->show_pse_data)
 		return chip_dbg->show_pse_data(pAd->hdev_ctrl, StartFID, FrameNums);
-	else
-		return FALSE;
+
+	/* ECR-v11-100: 本芯片未实现 show_pse_data, 提示后按成功返回, 避免把能力缺失误报为参数错误 */
+	MTWF_PRINT("%s: show_pse_data is not supported on this chip\n", __func__);
+	return TRUE;
 
 error:
+	/* ECR-v11-100: 参数不足时只打印用法, 按成功返回; 用户看到用法提示即已达成目的 */
 	MTWF_PRINT("param = %s not correct\n", arg);
 	MTWF_PRINT("iwpriv ra0 show psedata=startfid,framenums\n");
-	return 0;
+	return TRUE;
 }
 
 INT ShowPLEInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -16447,8 +16455,10 @@ INT show_txvinfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (chip_dbg->show_txv_info)
 		return chip_dbg->show_txv_info(pAd->hdev_ctrl, arg);
-	else
-		return FALSE;
+
+	/* ECR-v11-100: 本芯片未实现 show_txv_info, 提示后按成功返回, 避免把能力缺失误报为参数错误 */
+	MTWF_PRINT("%s: show_txv_info is not supported on this chip\n", __func__);
+	return TRUE;
 }
 #endif
 

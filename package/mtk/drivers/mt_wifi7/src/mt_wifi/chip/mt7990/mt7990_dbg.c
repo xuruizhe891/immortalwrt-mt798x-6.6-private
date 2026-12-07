@@ -11,6 +11,11 @@
  * or in part, shall be strictly prohibited.
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: CCA 查询打印完成后按成功返回, 避免分发层把已执行完的查询判为失败
+ */
+
 #ifdef MT7990
 
 #include "rt_config.h"
@@ -1146,7 +1151,8 @@ static INT32 chip_show_cca_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	MTWF_PRINT("-- CCA Prim: %d, SE20: %d, SEC40: %d\n",
 			  ((val & (1 << 14)) >> 14), ((val & (1 << 6)) >> 6),
 			  ((val & (1 << 5)) >> 5));
-	return 0;
+	/* ECR-v11-100: 本函数已完成寄存器读取与打印, 返回 0 会被 show 分发判为失败 */
+	return TRUE;
 }
 
 static INT32 chip_set_cca_en(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
