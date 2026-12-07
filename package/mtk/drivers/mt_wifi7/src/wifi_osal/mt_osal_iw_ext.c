@@ -3,7 +3,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-100: 私有命令表补 set_wsc_oob
+ * - ECR-v11-100: 私有命令表补 set_wsc_oob 与 show 入口
  */
 
 #include <linux/kernel.h>
@@ -358,6 +358,12 @@ struct iw_priv_args mt_iw_priv_tab[] = {
 		/* larger size specific to allow 64 ACL MAC addresses to be set up all at once. */
 		IW_PRIV_TYPE_CHAR | 1536, 0,
 		"set"
+	},
+	{
+		/* ECR-v11-100: 旧 WEXT 私有段的 show 入口, 参数为整段子命令字符串 */
+		MT_PRIV_IOCTL_SHOW,
+		IW_PRIV_TYPE_CHAR | 1024, 0,
+		"show"
 	},
 	{
 		MT_PRIV_IOCTL_PHY_STATE,

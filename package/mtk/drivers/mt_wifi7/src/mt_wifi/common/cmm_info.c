@@ -15,7 +15,8 @@
  * - ECR-v11-069: 计数打印行补 ba_err_tid_invalid 字段
  * - ECR-v11-093: TxCCKStreamCtrl 的上界按流数校验, 校验通过后把流数下发固件
  * - ECR-v11-100: 搬入 assoclist 的固定布局结构, 速率与 MLO 地址按 iwinfo 契约上报,
- *   并订正站点调查拼接的字符串缓冲区容量
+ *   并订正站点调查拼接的字符串缓冲区容量;
+ *   站点表打印对 pEntry->wdev 判空, 空 wdev 条目不再解引用
  */
 /****************************************************************************
  ****************************************************************************
@@ -12618,7 +12619,7 @@ INT  get_mac_entry_trx_statistics(PMAC_TABLE_ENTRY pEntry, UCHAR *tx_phymode,
 	UINT32 RawData;
 	UINT32 lastTxRate;
 	UINT32 lastRxRate = pEntry->LastRxRate;
-	UCHAR ucBand = HcGetBandByWdev(pEntry->wdev);
+	UCHAR ucBand = pEntry->wdev ? HcGetBandByWdev(pEntry->wdev) : 0;
 	ULONG DataRate, DataRate_r;
 	struct _RTMP_ADAPTER *pAd;
 	UINT32 MaxConnectedNum;
@@ -13017,8 +13018,8 @@ static INT dump_mac_table(RTMP_ADAPTER *pAd, UINT32 ent_type, BOOLEAN bReptCli)
 #ifdef DOT11_N_SUPPORT
 		MTWF_PRINT("%-7d", (int)pEntry->MmpsMode);
 #endif /* DOT11_N_SUPPORT */
-		ad = pEntry->wdev->sys_handle;
-		rssi_len = MCS_NSS_CAP(ad)->max_path[MAX_PATH_RX];
+		ad = pEntry->wdev ? pEntry->wdev->sys_handle : NULL;
+		rssi_len = ad ? MCS_NSS_CAP(ad)->max_path[MAX_PATH_RX] : 0;
 		rtmp_get_rssi(pAd, pEntry->wcid, rssi, rssi_len);
 		ret = 0;
 		for (j = 0; j < 4; j++) {
@@ -13060,7 +13061,7 @@ static INT dump_mac_table(RTMP_ADAPTER *pAd, UINT32 ent_type, BOOLEAN bReptCli)
 			UINT32 RawData;
 			UINT32 lastTxRate;
 			UINT32 lastRxRate = pEntry->LastRxRate;
-			UCHAR ucBand = HcGetBandByWdev(pEntry->wdev);
+			UCHAR ucBand = pEntry->wdev ? HcGetBandByWdev(pEntry->wdev) : 0;
 
 			EXT_EVENT_TX_STATISTIC_RESULT_T rTxStatResult;
 			EXT_EVENT_PHY_STATE_RX_RATE rRxStatResult;
@@ -13431,7 +13432,7 @@ static INT dump_mac_table(RTMP_ADAPTER *pAd, UINT32 ent_type, BOOLEAN bReptCli)
 		MTWF_PRINT(" HTC_ICVErr:%d", pEntry->HTC_ICVErrCnt);
 		MTWF_PRINT(" HTC_AAD_OM_Force:%s", pEntry->HTC_AAD_OM_Force ? "YES" : "NO");
 #endif /* HTC_DECRYPT_IOT */
-		MTWF_PRINT(" wdev:%d", (int)pEntry->wdev->wdev_idx);
+		MTWF_PRINT(" wdev:%d", pEntry->wdev ? (int)pEntry->wdev->wdev_idx : -1);
 		MTWF_PRINT(" i/btwt=%d,0x%.2x/%d,0x%.8x\n",
 			IS_STA_SUPPORT_TWT(pEntry), GET_PEER_ITWT_FID_BITMAP(pEntry),
 			IS_STA_SUPPORT_BTWT(pEntry), GET_PEER_BTWT_ID_BITMAP(pEntry));
@@ -13890,6 +13891,10 @@ INT show_wtbl_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (strlen(arg)) {
 		idx = os_str_toul(arg, NULL, 10);
+		if (idx >= WTBL_MAX_NUM(pAd)) {
+			MTWF_PRINT("invalid wcid %d, range 0-%d\n", idx, WTBL_MAX_NUM(pAd) - 1);
+			return FALSE;
+		}
 		start = end = idx;
 	} else {
 		start = 0;
@@ -13921,12 +13926,18 @@ INT show_wtbl_mlo_omac_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	MTWF_PRINT("%s(): arg=%s\n", __func__, (arg == NULL ? "" : arg));
 
-	if (strlen(arg))
+	if (strlen(arg)) {
 		idx = os_str_toul(arg, NULL, 10);
+		if (idx >= WTBL_MAX_NUM(pAd)) {
+			MTWF_PRINT("invalid wcid %d, range 0-%d\n", idx, WTBL_MAX_NUM(pAd) - 1);
+			return FALSE;
+		}
+	}
 
 	MTWF_PRINT("Dump WTBL entries info idx=%d\n", idx);
 
-	chip_dbg->dump_wtbl_mlo_omac(pAd, idx);
+	if (chip_dbg->dump_wtbl_mlo_omac)
+		chip_dbg->dump_wtbl_mlo_omac(pAd, idx);
 
 	return TRUE;
 }
@@ -15075,7 +15086,8 @@ static VOID show_counter_info(RTMP_ADAPTER *pAd, UINT32 en_rx_profiling)
 			OS_SPIN_LOCK_BH(PD_GET_QM_FP_SWQ_LOCK(pAd->physical_dev, que_idx));
 			DlListForEach(wdev_block, &flow_ctl->TxBlockDevList[que_idx], struct wifi_dev, tx_block_list) {
 				if (wdev_block)
-					MTWF_PRINT ("\t\t(%s is stopped)\n", wdev_block->if_dev->name);
+					MTWF_PRINT ("\t\t(%s is stopped)\n",
+						wdev_block->if_dev ? wdev_block->if_dev->name : "N/A");
 			}
 			OS_SPIN_UNLOCK_BH(PD_GET_QM_FP_SWQ_LOCK(pAd->physical_dev, que_idx));
 		}
@@ -23288,7 +23300,7 @@ INT get_sta_rate_info(
 			UINT32 RawData;
 			UINT32 lastTxRate;
 			UINT32 lastRxRate = pEntry->LastRxRate;
-			UCHAR ucBand = HcGetBandByWdev(pEntry->wdev);
+			UCHAR ucBand = pEntry->wdev ? HcGetBandByWdev(pEntry->wdev) : 0;
 
 			EXT_EVENT_TX_STATISTIC_RESULT_T rTxStatResult;
 			EXT_EVENT_PHY_STATE_RX_RATE rRxStatResult;
@@ -24111,10 +24123,10 @@ INT Show_mldRec_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	MldRecIdx = os_str_tol(arg, 0, 10);
 
-	if (MldRecIdx > MAX_MLO_MGMT_SUPPORT_MLD_NUM) {
-		MTWF_PRINT("MldRecIdx should not be greater than %d\n",
+	if (MldRecIdx >= MAX_MLO_MGMT_SUPPORT_MLD_NUM) {
+		MTWF_PRINT("MldRecIdx should be less than %d\n",
 			MAX_MLO_MGMT_SUPPORT_MLD_NUM);
-		Status = NDIS_STATUS_FAILURE;
+		return FALSE;
 	}
 
 	MTWF_PRINT("MldRecIdx=%d\n",

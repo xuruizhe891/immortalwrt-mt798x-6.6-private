@@ -3,7 +3,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-100: 6.6 私有 ioctl 枚举与驱动 rt_os.h 同序同号
+ * - ECR-v11-100: 6.6 私有 ioctl 枚举与驱动 rt_os.h 同序同号; show 宏使用 WEXT 私有段号
  */
 
 #ifndef __MT_OSAL_WIRELESS_EXT_H_
@@ -55,6 +55,9 @@ enum {
 };
 
 #endif
+
+/* ECR-v11-100: 旧 WEXT 私有段的 show 命令, 与驱动 rt_os.h 的 RTPRIV_IOCTL_SHOW 同值 */
+#define MT_PRIV_IOCTL_SHOW		(SIOCIWFIRSTPRIV + 0x11)
 
 struct mt_os_iw_stats {
 	void *stats;		/* point to pAd->iw_stats */

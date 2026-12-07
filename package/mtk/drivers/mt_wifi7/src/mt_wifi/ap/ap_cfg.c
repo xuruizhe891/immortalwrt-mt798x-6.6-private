@@ -27,7 +27,10 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-100: 旧 WEXT 入口恢复: 补 SET_WSCOOB 与 GET_MAC_TABLE_STRUCT 分派,
- *   security_type 移出 CONFIG_HOTSPOT 并改填位图, SET_WSCOOB 与安全查询补索引判界
+ *   security_type 移出 CONFIG_HOTSPOT 并改填位图, SET_WSCOOB 与安全查询补索引判界;
+ *   PHY_STATE 入口与帮助输出改用 copy_from_user/copy_to_user 访问用户缓冲;
+ *   qdisc_dump 入口在 if_dev 为空时提前返回, 不再解引用空指针;
+ *   at2lm_for_channel 改用 printk 输出, 不再向入参缓冲写入
  */
 
 #include "rt_config.h"
@@ -2735,13 +2738,9 @@ INT Show_ScanTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT show_at2lm_for_channel(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	if (arg) {
-		int ret = snprintf(arg, 4094, "at2lm for scan:%s,  at2lm_for channel switch:%s\n",
-			at2lm_for_scan_is_enabled() ? "enabled" : "disabled",
-			at2lm_for_ch_switch_is_enabled() ? "enabled" : "disabled");
-		if (ret < 0)
-			return FALSE;
-	}
+	MTWF_PRINT("at2lm for scan:%s,  at2lm_for channel switch:%s\n",
+		at2lm_for_scan_is_enabled() ? "enabled" : "disabled",
+		at2lm_for_ch_switch_is_enabled() ? "enabled" : "disabled");
 
 	return TRUE;
 }
@@ -3344,13 +3343,24 @@ UINT16 iwprivPhyStatHelp(char *src, UINT16 limitLen)
 }
 void showPhyStatHelpMsg(RTMP_IOCTL_INPUT_STRUCT *pIoctlCmdStr, UINT16 (*handler)(char *, UINT16))
 {
-	char *msg = pIoctlCmdStr->u.data.pointer;
+	char msg[IWPRIV_HELP_MSG_LINE_SIZE * 4];
 	UINT16 len = 0;
+	UINT16 copy_len = 0;
 
-	len = handler(msg, IWPRIV_HELP_MSG_SIZE);
+	/* ECR-v11-100: 帮助文本先写内核缓冲, 再用 copy_to_user 复制, 不在内核直接写用户指针. */
+	os_zero_mem(msg, sizeof(msg));
+	len = handler(msg, sizeof(msg));
 	if (len == 0)
 		return;
-	pIoctlCmdStr->u.data.length = len;
+
+	copy_len = len;
+	/* iwpriv 无参数时把 u.data.length 置 1 只表示没有输入参数, 不代表用户缓冲只有 1 字节;
+	 * 该工具的私有命令缓冲为 4096 字节, 帮助文本长度另受本函数内核缓冲限制. */
+	if (copy_len == 0 || !pIoctlCmdStr->u.data.pointer)
+		return;
+	if (copy_to_user(pIoctlCmdStr->u.data.pointer, msg, copy_len))
+		return;
+	pIoctlCmdStr->u.data.length = copy_len;
 }
 
 #ifdef VENDOR_FEATURE6_SUPPORT
@@ -11426,9 +11436,16 @@ INT RTMPPhyState(
 	int i, phyStateIdx = 0;
 
 	/* iwpriv cmd set u.data.length=1,u.data.pointer="\0" when user does not assign input param */
-	if (pIoctlCmdStr->u.data.length == 1 && *pIoctlCmdStr->u.data.pointer == '\0') {
-		showPhyStatHelpMsg(pIoctlCmdStr, iwprivPhyStatHelp);
-		return Status;
+	if (pIoctlCmdStr->u.data.length == 1) {
+		RTMP_STRING first_char = 0;
+
+		/* ECR-v11-100: 用户指针不能在内核直接解引用; 先取首字节再判空参数. */
+		if (copy_from_user(&first_char, pIoctlCmdStr->u.data.pointer, 1))
+			return -EFAULT;
+		if (first_char == '\0') {
+			showPhyStatHelpMsg(pIoctlCmdStr, iwprivPhyStatHelp);
+			return Status;
+		}
 	}
 	os_alloc_mem(NULL, (UCHAR **)&buf, pIoctlCmdStr->u.data.length + 1);
 
@@ -11788,10 +11805,14 @@ INT set_qiscdump_proc(
 		return FALSE;
 
 	ndev = wdev->if_dev;
+	if (!ndev) {
+		MTWF_PRINT("wdev=%p, idx=%d, dev=NULL\n", wdev, wdev->wdev_idx);
+		return FALSE;
+	}
 	MTWF_PRINT("wdev=%p, idx=%d, dev=%p, %s\n", wdev, wdev->wdev_idx, ndev, ndev->name);
 #ifdef CONFIG_DBG_QDISC
 
-	if (wdev && wdev->func_dev)
+	if (wdev->func_dev)
 		os_system_tx_queue_dump(ndev);
 
 #endif
@@ -18412,6 +18433,8 @@ INT RTMPIoctlRXStatistics(
 		Status = -EINVAL;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
 				 "IOCTL::(iwpriv) Command not Support [%s = %s]\n", this_char, value);
+		/* ECR-v11-100: 裸 rx 缺子参数时给出可用子命令, 避免与链路故障混淆. */
+		MTWF_PRINT("available rx subcommands: stat, vector\n");
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_INFO, "<-----------------\n");

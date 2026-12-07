@@ -15,7 +15,10 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-100: 新增 MT_IO_RAW_IOCTL, 把白名单命令转给旧 WEXT 入口;
- *   wdev 为空时不进入旧入口, 以免沿用上一次调用的接口索引
+ *   wdev 为空时不进入旧入口, 以免沿用上一次调用的接口索引;
+ *   SET_PRIV 空数据返回 -EINVAL, 不再把无参数 set 当成功;
+ *   SHOW 经 MT_IO_SHOW 复用 AP SHOW 表分发;
+ *   SHOW 路径拒绝写 efuse、写文件、调试动作与写固件 WTBL 表的子命令
  */
 
 #include "rt_config.h"
@@ -1028,6 +1031,10 @@ static int os_priv_ioctl_sSet(
 	UCHAR *tmp = NULL, *buf = ioctl_cfg->data;
 	char *dev_name = ioctl_cfg->name;
 
+	/* ECR-v11-100: 无参数的 set 没有可匹配的子命令, 返回失败而非假成功. */
+	if (!buf || ioctl_cfg->data_len == 0)
+		return -EINVAL;
+
 	/* Play safe - take care of a situation in which user-space didn't NULL terminate */
 	if (buf) {
 		buf[ioctl_cfg->data_len] = 0;
@@ -1074,6 +1081,86 @@ static int os_priv_ioctl_sSet(
 			MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 				"IOCTL::(iwpriv) Command not Support [%s=%s]\n", this_char,
 				value);
+			break;
+		}
+	}
+
+	return Status;
+}
+
+/* ECR-v11-100: show 入口暂不开放的子命令: 写 efuse、写文件、调试动作、写固件 WTBL 表,
+ * 以及把入参缓冲当展示缓冲写入的 ATE 显示项 */
+static BOOLEAN os_priv_show_cmd_is_blocked(RTMP_STRING *name)
+{
+	RTMP_STRING *blocked[] = {
+		"UpdateEfuse",
+		"hwifi_dbg_cmd",
+		"fw_sim_section",
+		"wtbltlv",
+		"ATERXSTAT",
+	};
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(blocked); i++) {
+		if (rtstrcasecmp(name, blocked[i]) == TRUE)
+			return TRUE;
+	}
+
+	return FALSE;
+}
+
+/* ECR-v11-100: show 子命令分发, 数据已由 osal 层复制到内核缓冲 */
+static int os_priv_ioctl_sShow(
+	struct _RTMP_ADAPTER *mac_ad,
+	struct wifi_dev *wdev,
+	struct mt_os_wifi_ioctl_cmd_cfg *ioctl_cfg)
+{
+	RTMP_STRING *this_char, *value = NULL;
+	INT Status = NDIS_STATUS_SUCCESS;
+	UCHAR *tmp = NULL, *buf = ioctl_cfg->data;
+
+	if (!buf || ioctl_cfg->data_len == 0)
+		return -EINVAL;
+
+	buf[ioctl_cfg->data_len] = 0;
+	tmp = buf;
+
+	while ((this_char = strsep((char **)&tmp, ",")) != NULL) {
+		if (!*this_char)
+			continue;
+
+		value = strchr(this_char, '=');
+		if (value != NULL) {
+			if (strlen(value) > 1) {
+				*value = 0;
+				value++;
+			} else
+				value = NULL;
+		}
+
+		if (os_priv_show_cmd_is_blocked(this_char)) {
+			Status = -EOPNOTSUPP;
+			MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+				"show subcommand %s is not opened on show path\n", this_char);
+
+			break;
+		}
+
+		for (PRTMP_PRIVATE_AP_SHOW_PROC = RTMP_PRIVATE_AP_SHOW_SUPPORT_PROC;
+			 PRTMP_PRIVATE_AP_SHOW_PROC->name; PRTMP_PRIVATE_AP_SHOW_PROC++) {
+			if (rtstrcasecmp(this_char, PRTMP_PRIVATE_AP_SHOW_PROC->name) == TRUE) {
+				if (!PRTMP_PRIVATE_AP_SHOW_PROC->set_proc(mac_ad, value))
+					Status = -EINVAL;
+
+				break;
+			}
+		}
+
+		if (PRTMP_PRIVATE_AP_SHOW_PROC->name == NULL) {
+			Status = -EINVAL;
+			MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+				"IOCTL::(iwpriv) Command not Support [%s=%s]\n", this_char, value);
+
 			break;
 		}
 	}
@@ -1295,6 +1382,16 @@ INT os_ioctl(void *net_dev, void *ioctl_cfg_)
 			break;
 		}
 		ret = os_priv_ioctl_sSet(mac_ad, wdev, ioctl_cfg);
+		break;
+	case MT_IO_SHOW:
+		/* ECR-v11-100: show 与 set 走同一生命周期检查, 接口未起时不进入功能层 */
+		if (wdev->if_up_down_state == FALSE) {
+			MTWF_DBG(mac_ad, DBG_CAT_INTF, CATINTF_CTRL, DBG_LVL_ERROR,
+				"interface is down, cmd [%x] return!!!\n", ioctl_cfg->cmd);
+			ret = -RTMP_IO_ENETDOWN;
+			break;
+		}
+		ret = os_priv_ioctl_sShow(mac_ad, wdev, ioctl_cfg);
 		break;
 #ifdef RT_CFG80211_SUPPORT
 	case MT_IO_CFG80211_INIT:
