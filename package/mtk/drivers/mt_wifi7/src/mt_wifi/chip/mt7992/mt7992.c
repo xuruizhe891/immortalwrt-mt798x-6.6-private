@@ -15,7 +15,7 @@
  * ECR 变更索引:
  * - ECR-v11-064: 命令与报文路径的资源所有权, iBF 释放函数按同组指针配对判空
  * - ECR-v11-065: 频段校准表频率值修正, iBF 相位缓冲分配尺寸与组号上界, CCK 速率统计分支的判据落档
- * - ECR-v11-066: SKU 识别策略固化为本板型号, show_pwr_info 固件查询实现
+ * - ECR-v11-066: SKU 识别策略固化为本板型号; show_pwr_info 按当前接口所属频段查询真实功率
  */
 
 #ifdef MT7992
@@ -13409,7 +13409,8 @@ static VOID mt7922_update_chip_cap(RTMP_ADAPTER *pAd)
 }
 
 /*
- * ECR-v11-066: iwpriv pwrinfo 读真实功率.
+ * ECR-v11-066: iwpriv pwrinfo 读真实功率; 查询频段取当前接口所属 band,
+ * 不再遍历全部 band; rai0 (5GHz) 只返回 5GHz 功率表.
  * 数据路径: g_fgCommand=TRUE -> data_pwr_cmd_flag=TRUE -> MtCmdTxPwrShowInfo 发功率查询命令
  * -> 固件响应触发响应处理器(打印功率表并 complete) -> 本地超时保护.
  * 发送返回与等待返回分成 INT32 与 ULONG 两个变量: 共用同一变量时发送返回的负值
@@ -13419,28 +13420,25 @@ static VOID mt7922_update_chip_cap(RTMP_ADAPTER *pAd)
  */
 static VOID mt7992_show_pwr_info(struct _RTMP_ADAPTER *pAd)
 {
-	struct _RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	INT32 send_ret;
 	ULONG wait_ret;
-	int band;
+	UINT8 band = hc_get_hw_band_idx(pAd);
 
-	for (band = 0; band < chip_cap->band_cnt; band++) {
-		g_fgCommand = TRUE;
-		pAd->ApCfg.data_pwr_cmd_flag = TRUE;
-		send_ret = MtCmdTxPwrShowInfo(pAd, TXPOWER_ALL_RATE_POWER_INFO, (UINT8)band);
-		if (send_ret != 0) {
-			pAd->ApCfg.data_pwr_cmd_flag = FALSE;
-			g_fgCommand = FALSE;
-			MTWF_PRINT("show_pwr_info: band %d send failed (ret=%d)\n", band, send_ret);
-			continue;
-		}
-		wait_ret = RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&pAd->ApCfg.get_tx_pwr_aync_done,
-						      ((50 * 100 * OS_HZ) / 1000)); /* 5 秒 */
+	g_fgCommand = TRUE;
+	pAd->ApCfg.data_pwr_cmd_flag = TRUE;
+	send_ret = MtCmdTxPwrShowInfo(pAd, TXPOWER_ALL_RATE_POWER_INFO, band);
+	if (send_ret != 0) {
 		pAd->ApCfg.data_pwr_cmd_flag = FALSE;
 		g_fgCommand = FALSE;
-		if (!wait_ret)
-			MTWF_PRINT("show_pwr_info: band %d query timeout (firmware no response)\n", band);
+		MTWF_PRINT("show_pwr_info: band %d send failed (ret=%d)\n", band, send_ret);
+		return;
 	}
+	wait_ret = RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&pAd->ApCfg.get_tx_pwr_aync_done,
+						      ((50 * 100 * OS_HZ) / 1000)); /* 5 秒 */
+	pAd->ApCfg.data_pwr_cmd_flag = FALSE;
+	g_fgCommand = FALSE;
+	if (!wait_ret)
+		MTWF_PRINT("show_pwr_info: band %d query timeout (firmware no response)\n", band);
 }
 
 static struct _RTMP_CHIP_OP mt7992_chip_op = { 0 };
