@@ -16,7 +16,7 @@
  * ECR 变更索引:
  * - ECR-v11-100: 新增 MT_IO_RAW_IOCTL, 把白名单命令转给旧 WEXT 入口;
  *   wdev 为空时不进入旧入口, 以免沿用上一次调用的接口索引;
- *   SET_PRIV 空数据返回 -EINVAL, 不再把无参数 set 当成功;
+ *   无参数 set 打印用法提示并返回成功, 不再静默报错或假成功;
  *   SHOW 经 MT_IO_SHOW 复用 AP SHOW 表分发, 展示函数使用独立内核缓冲;
  *   SHOW 路径拒绝写 efuse、写文件、调试动作、写固件 WTBL 表与
  *   结果写入入参缓冲而不打印的子命令, 并要求调用者具备 CAP_NET_ADMIN
@@ -1022,6 +1022,13 @@ static int os_ioctl_get_ether_stats(
 	return NDIS_STATUS_SUCCESS;
 }
 
+/* ECR-v11-100: set 用法提示, 无参数调用与 help 子命令共用 */
+static void os_priv_set_print_help(struct _RTMP_ADAPTER *mac_ad)
+{
+	MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+		"set 子命令按 set <键>=<值> 使用, 可用键见 dat 与文档\n");
+}
+
 static int os_priv_ioctl_sSet(
 	struct _RTMP_ADAPTER *mac_ad,
 	struct wifi_dev *wdev,
@@ -1033,10 +1040,12 @@ static int os_priv_ioctl_sSet(
 	char *dev_name = ioctl_cfg->name;
 	BOOLEAN has_cmd = FALSE;
 
-	/* ECR-v11-100: 无参数的 set 没有可匹配的子命令, 返回失败而非假成功;
-	 * iwpriv 无参数时把长度置 1 且缓冲仅含终止符, 故空数据与仅终止符都按失败处理. */
-	if (!buf || ioctl_cfg->data_len == 0)
-		return -EINVAL;
+	/* ECR-v11-100: 无参数的 set 没有可匹配的子命令, 打印用法提示而非静默报错;
+	 * iwpriv 无参数时把长度置 1 且缓冲仅含终止符, 故空数据与仅终止符都按无参数处理. */
+	if (!buf || ioctl_cfg->data_len == 0 || buf[0] == 0) {
+		os_priv_set_print_help(mac_ad);
+		return NDIS_STATUS_SUCCESS;
+	}
 
 	/* Play safe - take care of a situation in which user-space didn't NULL terminate */
 	if (buf) {
@@ -1061,8 +1070,7 @@ static int os_priv_ioctl_sSet(
 		if (rtstrcasecmp(this_char, "help") == TRUE ||
 			rtstrcasecmp(this_char, "-help") == TRUE) {
 			has_cmd = TRUE;
-			MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
-				"set 子命令按 set <键>=<值> 使用, 可用键见 dat 与文档\n");
+			os_priv_set_print_help(mac_ad);
 			break;
 		}
 
