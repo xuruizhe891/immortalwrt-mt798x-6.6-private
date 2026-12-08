@@ -26,7 +26,7 @@
  * - ECR-v11-087: band 与 htmode 缺省时按设备在本芯片内的 band 序取默认值, 不再中止
  * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写无后缀键名; 补写 HeLdpc; BasicRate 的 ac 选项改 0x150; MACRepeaterEn 曾改为注释保留; 接口表键序与 netifd 字符串序一致; 二次提交订正注释用词
  * - ECR-v11-097: setup 执行流程统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 最低 802.11 标准按基础速率与 VHT 能力实现, 仅 n 选项覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段限制上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧; 二次提交限制仅 n 选项带宽并订正注释用词
- * - ECR-v11-098: 旧选项值 n/ac 按旧实现效果迁移为 g/all/ax; 802.11 标准对照表改用 n_only 与 ac_min 以免迁移改写新选择; mu_beamformer 缺键按开启, sr_enable 缺键按关闭写 0
+ * - ECR-v11-098: 旧选项值 n/ac 按旧实现效果迁移为 g/all/ax; 802.11 标准对照表改用 n_only 与 ac_min 以免迁移改写新选择; mu_beamformer 缺键按开启, sr_enable 缺键按关闭写 0; 二次提交统一布尔配置判据, 经 cfg2dat 归一后按数值判定, 修正数字 0 与非空字符串 "0" 在 Lua 中为真导致的误写入
 ]]
 
 local cjson = require "cjson"
@@ -254,6 +254,13 @@ function cfg2dat(cfg)
     end
 end
 
+-- ECR-v11-098: netifd 的 config_add_boolean 在多数路径发布尔值, 也存在数字 0/1 与字符串形态;
+-- Lua 中数字 0 与非空字符串 "0" 均为真值, "未设置"与"关闭"必须分开判定。
+-- 判据先经 cfg2dat 归一为 1/0 再按数值比较: 缺键为 nil, 按未开启处理。
+function cfg_is_on(cfg)
+    return tonumber(cfg2dat(cfg)) == 1
+end
+
 function set_dev_dat(dats, dat, cfg)
     if cfg ~= nil then
         dats[dat] = cfg2dat(cfg)
@@ -352,7 +359,7 @@ function vif_count(cfg)
         if type(v) == "table" and type(v.config) == "table" then
             if v.config.mode == "ap" then
                 ap_num = ap_num + 1
-            elseif v.config.mode == "sta" and not v.config.disabled then
+            elseif v.config.mode == "sta" and not cfg_is_on(v.config.disabled) then
                 apcli_num = apcli_num + 1
             end
         end
@@ -433,7 +440,7 @@ function mtwifi_up(devname, cfg, restore_vifs, is_dbdc)
     end
 
     local start_vif = function(v)
-        if (not v.config.disabled) and v.mtwifi_ifname then
+        if (not cfg_is_on(v.config.disabled)) and v.mtwifi_ifname then
             local vif = v.mtwifi_ifname
             nixio.syslog("info", "mtwifi-cfg: up vif: "..vif)
             ifup(vif)
@@ -552,7 +559,7 @@ end
 
 function mtwifi_cfg_iwpriv_hook(cfg)
     local ap_hook = function(v)
-        if (not v.config.disabled) and v.mtwifi_ifname then
+        if (not cfg_is_on(v.config.disabled)) and v.mtwifi_ifname then
             local vif = v.mtwifi_ifname
             for k, j in pairs(defs.iwpriv_ap_cfgs) do
                 __exec_iwpriv_cmd(vif, j[1], v.config[k] or j[2])
@@ -561,7 +568,7 @@ function mtwifi_cfg_iwpriv_hook(cfg)
     end
 
     local apcli_hook = function(v)
-        if (not v.config.disabled) and v.mtwifi_ifname then
+        if (not cfg_is_on(v.config.disabled)) and v.mtwifi_ifname then
             local vif = v.mtwifi_ifname
             __apcli_auto_connect(vif)
         end
@@ -831,7 +838,7 @@ function mtwifi_cfg_setup(argv)
 
     for _, idx in ipairs(sorted_interface_keys(cfg)) do
         local v = cfg.interfaces[idx]
-        if type(v) == "table" and type(v.config) == "table" and v.config.mode == "sta" and not v.config.disabled then
+        if type(v) == "table" and type(v.config) == "table" and v.config.mode == "sta" and not cfg_is_on(v.config.disabled) then
             dats.ApCliEnable = 1
             dats.ApCliSsid = v.config.ssid or ""
             dats.ApCliBssid = v.config.bssid or ""
@@ -905,8 +912,10 @@ function mtwifi_cfg_setup(argv)
         dats.TxPower = 100
     end
 
-    -- ECR-v11-098: detect_mtwifi 默认写 1; 缺键按产品默认开启处理, 仅显式 false 关闭。
-    if cfg.config.mu_beamformer ~= false then
+    -- ECR-v11-098: detect_mtwifi 默认写 1; 缺键按产品默认开启处理。
+    -- ECR-v11-098: 缺键与显式关闭分开判定; 数字 0、false 与字符串 "0" 均按关闭。
+    local mu_beamformer = cfg2dat(cfg.config.mu_beamformer)
+    if mu_beamformer == nil or tonumber(mu_beamformer) == 1 then
         dats.ETxBfEnCond = 1
         if dats.ApCliEnable == 1 then
             dats.MUTxRxEnable = 3
@@ -1057,10 +1066,12 @@ function mtwifi_cfg_setup(argv)
             -- ECR-v11-073: NoForwarding 由 isolate 决定。该键另有来源：netifd 的
             -- _wireless_set_brsnoop_isolation 在 isolate 未设置且 multicast_to_unicast
             -- 或 proxy_arp 为正时注入 1。写入方与该键同名，故此处读到的值不必然来自界面。
-            set_dat(dats, apidx, "NoForwarding", v.config.isolate and 1 or 0)
+            -- ECR-v11-098: 按归一后的数值判定, 数字 0 与字符串 "0" 不再被当作开启
+            set_dat(dats, apidx, "NoForwarding", cfg_is_on(v.config.isolate) and 1 or 0)
             set_dat(dats, apidx, "HideSSID", v.config.hidden)
             set_dat(dats, apidx, "MldGroup", v.config.mlo)
-            if not v.config.mlo then
+            -- ECR-v11-098: 数字 0 在 Lua 中为真, 原 not 判据把显式关闭当作启用; 按归一后的数值判定
+            if not cfg_is_on(v.config.mlo) then
                 set_dat(dats, apidx, "MldGroup", "0")
                 -- ECR-v11-096: 驱动第 1 个 BSS 读无后缀键名 MacAddress, 第 i+1 个 BSS 读 MacAddressi。
                 -- 判据用 AP 序号而非接口表键, 接口表键不从 0 起时首个 BSS 仍写无后缀键名。
@@ -1086,14 +1097,14 @@ function mtwifi_cfg_setup(argv)
             set_dat(dats, apidx, "WNMEnable", v.config.bss_transition)
 
             if is_be_mode(cfg) then
-                set_dat(dats, apidx, "PpMuMimoDlEnable", not v.config.mumimo_dl and 0 or 1)
-                set_dat(dats, apidx, "PpMuMimoUlEnable", not v.config.mumimo_ul and 0 or 1)
+                set_dat(dats, apidx, "PpMuMimoDlEnable", cfg_is_on(v.config.mumimo_dl) and 1 or 0)
+                set_dat(dats, apidx, "PpMuMimoUlEnable", cfg_is_on(v.config.mumimo_ul) and 1 or 0)
                 set_dat(dats, apidx, "PpOfdmaDlEnable", v.config.ofdma_dl)
                 set_dat(dats, apidx, "PpOfdmaUlEnable", v.config.ofdma_ul)
                 set_dat(dats, apidx, "HT_BAWinSize", 1024)
             elseif is_ax_mode(cfg) then
-                set_dat(dats, apidx, "MuMimoDlEnable", not v.config.mumimo_dl and 0 or 1)
-                set_dat(dats, apidx, "MuMimoUlEnable", not v.config.mumimo_ul and 0 or 1)
+                set_dat(dats, apidx, "MuMimoDlEnable", cfg_is_on(v.config.mumimo_dl) and 1 or 0)
+                set_dat(dats, apidx, "MuMimoUlEnable", cfg_is_on(v.config.mumimo_ul) and 1 or 0)
                 set_dat(dats, apidx, "MuOfdmaDlEnable", v.config.ofdma_dl)
                 set_dat(dats, apidx, "MuOfdmaUlEnable", v.config.ofdma_ul)
                 set_dat(dats, apidx, "HT_BAWinSize", 256)
