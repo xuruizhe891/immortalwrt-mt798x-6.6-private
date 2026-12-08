@@ -17,7 +17,8 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-063: 事件载荷长度判界(短载荷下的饱和表达式)与固件可控字段进入
- *   host 数组与表项访问前的判界
+ *   host 数组与表项访问前的判界; 二次提交把 TLV 头纳入载荷判据,
+ *   全 STA 统计事件按载荷截断项数并逐项遍历无效编号
  * - ECR-v11-100: SNR 事件的空指针、载荷长度与 TLV 标签校验
  */
 
@@ -4475,39 +4476,40 @@ VOID UniEventThermalUnsolicitHandler(
 	event = (struct UNI_EVENT_THERMAL_T *)pData;
 	tlv = (struct _UNI_EVENT_THERMAL_RSP_T *) &(event->au1TlvBuffer[0]);
 
-	if (Length < fixed_len) {
+	/* ECR-v11-063: TLV 头本身也须在载荷内, 否则 u2Tag 与后续字段读出事件之外. */
+	if (Length < fixed_len + sizeof(*tlv)) {
 		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
 			"invalid length = %d\n",
 			Length);
 		return;
 	}
 
-	tags_len = Length - fixed_len;
+	tags_len = Length - fixed_len - sizeof(*tlv);
 
 	switch (tlv->u2Tag) {
 
 	case UNI_THERMAL_EVENT_THERMAL_SENSOR_BASIC_INFO:
-		EventThermalSensorShowInfo(pAd, &(tlv->aucBuffer[0]), (tags_len - sizeof(*tlv)));
+		EventThermalSensorShowInfo(pAd, &(tlv->aucBuffer[0]), tags_len);
 		break;
 
 	case UNI_THERMAL_EVENT_THERMAL_SENSOR_TASK_RESPONSE:
-		EventThermalSensorTaskResp(pAd, &(tlv->aucBuffer[0]), (tags_len - sizeof(*tlv)));
+		EventThermalSensorTaskResp(pAd, &(tlv->aucBuffer[0]), tags_len);
 		break;
 
 	case UNI_THERMAL_EVENT_THERMAL_PROTECT_MECH_INFO:
-		EventThermalProtInfo(pAd, &(tlv->aucBuffer[0]), (tags_len - sizeof(*tlv)));
+		EventThermalProtInfo(pAd, &(tlv->aucBuffer[0]), tags_len);
 		break;
 
 	case UNI_THERMAL_EVENT_THERMAL_PROTECT_DUTY_INFO:
-		EventThermalProtDutyInfo(pAd, &(tlv->aucBuffer[0]), (tags_len - sizeof(*tlv)));
+		EventThermalProtDutyInfo(pAd, &(tlv->aucBuffer[0]), tags_len);
 		break;
 
 	case UNI_THERMAL_EVENT_THERMAL_PROTECT_DUTY_UPDATE:
-		EventThermalProtDutyNotify(pAd, &(tlv->aucBuffer[0]), (tags_len - sizeof(*tlv)));
+		EventThermalProtDutyNotify(pAd, &(tlv->aucBuffer[0]), tags_len);
 		break;
 
 	case UNI_THERMAL_EVENT_THERMAL_PROTECT_RADIO_UPDATE:
-		EventThermalRadioNotify(pAd, &(tlv->aucBuffer[0]), (tags_len - sizeof(*tlv)));
+		EventThermalRadioNotify(pAd, &(tlv->aucBuffer[0]), tags_len);
 		break;
 
 	default:
@@ -7811,19 +7813,20 @@ VOID UniEventPerStaUnsolicitHandler(
 	event = (struct UNI_EVENT_PER_STA_INFO_T *)pData;
 	tlv = (struct UNI_EVENT_PER_STA_INFO_COMMON_T *) &(event->au1TlvBuffer[0]);
 
-	if (Length < fixed_len) {
+	/* ECR-v11-063: TLV 头本身也须在载荷内, 否则 u2Tag 与后续字段读出事件之外. */
+	if (Length < fixed_len + sizeof(*tlv)) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
 			"invalid length = %d\n",
 			Length);
 		return;
 	}
 
-	tags_len = Length - fixed_len;
+	tags_len = Length - fixed_len - sizeof(*tlv);
 
 	switch (tlv->u2Tag) {
 	case UNI_EVENT_PER_STA_TX_CNT:
 #ifdef RACTRL_FW_OFFLOAD_SUPPORT
-		uni_event_parse_per_sta_update_txcnt(pAd, &(tlv->au1PerStaContent[0]), (tags_len - sizeof(*tlv)));
+		uni_event_parse_per_sta_update_txcnt(pAd, &(tlv->au1PerStaContent[0]), tags_len);
 #endif /*RACTRL_FW_OFFLOAD_SUPPORT*/
 		break;
 
@@ -7853,9 +7856,18 @@ static VOID uni_event_parse_all_sta_tx_rate(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TX_RATE_T *)Data;
 
-	/* ECR-v11-063: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
-	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx); Idx++) {
-		pEntry = entry_get(pAd, prEventResult->arTxRateResult[Idx].u2WlanIdx);
+	/* ECR-v11-063: 载荷可容纳的项数少于上报项数时按载荷截断;
+	 * 逐项遍历并对无效编号 continue, 无效项不终止其余项的处理. */
+	if (StaNum > Length / sizeof(struct UNI_EVENT_ONE_STA_TX_RATE_T))
+		StaNum = (UINT16)(Length / sizeof(struct UNI_EVENT_ONE_STA_TX_RATE_T));
+
+	for (Idx = 0; Idx < StaNum; Idx++) {
+		UINT16 wcid = le2cpu16(prEventResult->arTxRateResult[Idx].u2WlanIdx);
+
+		if (!VALID_UCAST_ENTRY_WCID(pAd, wcid))
+			continue;
+
+		pEntry = entry_get(pAd, wcid);
 		if (pEntry && pEntry->wdev &&  IS_ENTRY_CLIENT(pEntry) && pEntry->Sst == SST_ASSOC) {
 			/*For TX rate*/
 			LastTxRate.word = LastRxRate.word = 0;
@@ -7984,6 +7996,10 @@ static VOID uni_event_parse_all_sta_tx_stat(
 	UINT32 u4TotalTxCount = 0;
 	UINT32 u4TotalTxFailCount = 0;
 
+	/* ECR-v11-063: 载荷可容纳的项数少于上报项数时按载荷截断. */
+	if (StaNum > Length / sizeof(struct UNI_EVENT_ONE_STA_TX_STAT_T))
+		StaNum = (UINT16)(Length / sizeof(struct UNI_EVENT_ONE_STA_TX_STAT_T));
+
 	for (Idx = 0; Idx < StaNum; Idx++) {
 		struct UNI_EVENT_ONE_STA_TX_STAT_T *prTxStatResult = (struct UNI_EVENT_ONE_STA_TX_STAT_T *)&prEventResult->arTxStatResult[Idx];
 
@@ -8062,9 +8078,18 @@ static VOID uni_event_parse_all_sta_txrx_adm_stat(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TXRX_ADM_STAT_T *)Data;
 
-	/* ECR-v11-063: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
-	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx); Idx++) {
-		pEntry = entry_get(pAd, prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx);
+	/* ECR-v11-063: 载荷可容纳的项数少于上报项数时按载荷截断;
+	 * 逐项遍历并对无效编号 continue, 无效项不终止其余项的处理. */
+	if (StaNum > Length / sizeof(struct UNI_EVENT_ONE_STA_TXRX_ADM_STAT_T))
+		StaNum = (UINT16)(Length / sizeof(struct UNI_EVENT_ONE_STA_TXRX_ADM_STAT_T));
+
+	for (Idx = 0; Idx < StaNum; Idx++) {
+		UINT16 wcid = le2cpu16(prEventResult->arTxRxAdmStatResult[Idx].u2WlanIdx);
+
+		if (!VALID_UCAST_ENTRY_WCID(pAd, wcid))
+			continue;
+
+		pEntry = entry_get(pAd, wcid);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) ||
 			IS_ENTRY_PEER_AP(pEntry) || IS_ENTRY_REPEATER(pEntry)) && pEntry->Sst == SST_ASSOC) {
@@ -8186,9 +8211,18 @@ static VOID uni_event_parse_all_sta_txrx_air_time(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TXRX_AIR_TIME_T *)Data;
 
-	/* ECR-v11-063: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
-	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx); Idx++) {
-		pEntry = entry_get(pAd, prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx);
+	/* ECR-v11-063: 载荷可容纳的项数少于上报项数时按载荷截断;
+	 * 逐项遍历并对无效编号 continue, 无效项不终止其余项的处理. */
+	if (StaNum > Length / sizeof(struct UNI_EVENT_ONE_STA_TXRX_AIR_TIME_T))
+		StaNum = (UINT16)(Length / sizeof(struct UNI_EVENT_ONE_STA_TXRX_AIR_TIME_T));
+
+	for (Idx = 0; Idx < StaNum; Idx++) {
+		UINT16 wcid = le2cpu16(prEventResult->arTxRxAirTimeResult[Idx].u2WlanIdx);
+
+		if (!VALID_UCAST_ENTRY_WCID(pAd, wcid))
+			continue;
+
+		pEntry = entry_get(pAd, wcid);
 		if (pEntry && pEntry->wdev &&  IS_ENTRY_CLIENT(pEntry) && pEntry->Sst == SST_ASSOC) {
 			for (k = 0; k < 4; k++) {
 				if (pEntry->TxRxTime[k][0] - pEntry->wrapArTxRxTime[k][0] > prEventResult->arTxRxAirTimeResult[Idx].au4WtblRxTime[k]/1000) {
@@ -8241,9 +8275,18 @@ static VOID uni_event_parse_all_sta_trx_msdu_count(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_T *)Data;
 
-	/* ECR-v11-063: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
-	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx); Idx++) {
-		pEntry = entry_get(pAd, prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx);
+	/* ECR-v11-063: 载荷可容纳的项数少于上报项数时按载荷截断;
+	 * 逐项遍历并对无效编号 continue, 无效项不终止其余项的处理. */
+	if (StaNum > Length / sizeof(struct UNI_EVENT_ONE_STA_TRX_MSDU_COUNT_T))
+		StaNum = (UINT16)(Length / sizeof(struct UNI_EVENT_ONE_STA_TRX_MSDU_COUNT_T));
+
+	for (Idx = 0; Idx < StaNum; Idx++) {
+		UINT16 wcid = le2cpu16(prEventResult->arTRxMsduCountResult[Idx].u2WlanIdx);
+
+		if (!VALID_UCAST_ENTRY_WCID(pAd, wcid))
+			continue;
+
+		pEntry = entry_get(pAd, wcid);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)
 			|| IS_ENTRY_REPEATER(pEntry)) && pEntry->Sst == SST_ASSOC) {
@@ -8436,6 +8479,10 @@ static VOID uni_event_parse_all_sta_rx_mpdu_count(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_RX_MPDU_COUNT_T *)Data;
 
+	/* ECR-v11-063: 载荷可容纳的项数少于上报项数时按载荷截断. */
+	if (StaNum > Length / sizeof(struct UNI_EVENT_ONE_STA_RX_MPDU_COUNT_T))
+		StaNum = (UINT16)(Length / sizeof(struct UNI_EVENT_ONE_STA_RX_MPDU_COUNT_T));
+
 	for (Idx = 0; Idx < StaNum; Idx++) {
 		/* ECR-v11-063: 逐条拦截越界编号. */
 		if (!IS_WCID_VALID(pAd, prEventResult->rRxMpduCountResult[Idx].u2WlanIdx))
@@ -8573,9 +8620,18 @@ static VOID uni_event_parse_all_sta_data_tx_retry_count(
 
 	prEventResult = (struct UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_T *)Data;
 
-	/* ECR-v11-063: 下标前置短路, Idx 最大到 StaNum-1, 不会读到第 StaNum 个元素. */
-	for (Idx = 0; Idx < StaNum && VALID_UCAST_ENTRY_WCID(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx); Idx++) {
-		pEntry = entry_get(pAd, prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx);
+	/* ECR-v11-063: 载荷可容纳的项数少于上报项数时按载荷截断;
+	 * 逐项遍历并对无效编号 continue, 无效项不终止其余项的处理. */
+	if (StaNum > Length / sizeof(struct UNI_EVENT_ONE_STA_DATA_TX_RETRY_COUNT_T))
+		StaNum = (UINT16)(Length / sizeof(struct UNI_EVENT_ONE_STA_DATA_TX_RETRY_COUNT_T));
+
+	for (Idx = 0; Idx < StaNum; Idx++) {
+		UINT16 wcid = le2cpu16(prEventResult->arDataTxRetryCountResult[Idx].u2WlanIdx);
+
+		if (!VALID_UCAST_ENTRY_WCID(pAd, wcid))
+			continue;
+
+		pEntry = entry_get(pAd, wcid);
 
 		if (pEntry && pEntry->wdev && (IS_ENTRY_CLIENT(pEntry) || IS_ENTRY_PEER_AP(pEntry)) && pEntry->Sst == SST_ASSOC) {
 			struct UNI_EVENT_ONE_STA_DATA_TX_RETRY_COUNT_T *prDataTxRetryCountResult =
@@ -8613,6 +8669,10 @@ static VOID uni_event_parse_all_sta_tx_stat_mode(
 {
 	struct UNI_EVENT_ALL_STA_TX_STAT_MODE_T *prEventResult = NULL;
 
+	/* ECR-v11-063: 载荷不足以覆盖模式结构时直接返回, 不读 TLV 末尾之外. */
+	if (Length < sizeof(struct UNI_EVENT_ALL_STA_TX_STAT_MODE_T))
+		return;
+
 	prEventResult = (struct UNI_EVENT_ALL_STA_TX_STAT_MODE_T *)Data;
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO, "u1TxStatMode =%d\n",
 	  prEventResult->u1TxStatMode);
@@ -8630,51 +8690,52 @@ VOID UniEventAllStaUnsolicitHandler(
 	UINT32 tags_len;
 	UINT32 fixed_len = sizeof(*event);
 
-	if (Length < fixed_len) {
+	/* ECR-v11-063: TLV 头本身也须在载荷内, 否则 u2Tag 与后续字段读出事件之外. */
+	if (Length < fixed_len + sizeof(*tlv)) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
 			"invalid length = %d\n",
 			Length);
 		return;
 	}
 
-	tags_len = Length - fixed_len;
+	tags_len = Length - fixed_len - sizeof(*tlv);
 
 	switch (tlv->u2Tag) {
 	case UNI_EVENT_ALL_STA_TX_RATE:
 		uni_event_parse_all_sta_tx_rate(pAd, &(tlv->au1AllStaContent[0]),
-			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TX_RATE_PER_EVENT), (tags_len - sizeof(*tlv)));
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TX_RATE_PER_EVENT), tags_len);
 		break;
 
 	case UNI_EVENT_ALL_STA_TX_STAT:
 		uni_event_parse_all_sta_tx_stat(pAd, &(tlv->au1AllStaContent[0]),
-			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TX_STAT_PER_EVENT), (tags_len - sizeof(*tlv)));
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TX_STAT_PER_EVENT), tags_len);
 		break;
 
 	case UNI_EVENT_ALL_STA_TXRX_ADM_STAT:
 		uni_event_parse_all_sta_txrx_adm_stat(pAd, &(tlv->au1AllStaContent[0]),
-			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT), (tags_len - sizeof(*tlv)));
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TXRX_ADM_STAT_PER_EVENT), tags_len);
 		break;
 
 	case UNI_EVENT_ALL_STA_TXRX_AIR_TIME:
 		uni_event_parse_all_sta_txrx_air_time(pAd, &(tlv->au1AllStaContent[0]),
-			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TXRX_AIR_TIME_PER_EVENT), (tags_len - sizeof(*tlv)));
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TXRX_AIR_TIME_PER_EVENT), tags_len);
 		break;
 
 	case UNI_EVENT_ALL_STA_TRX_MSDU_COUNT:
 		uni_event_parse_all_sta_trx_msdu_count(pAd, &(tlv->au1AllStaContent[0]),
-			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_PER_EVENT), (tags_len - sizeof(*tlv)));
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_TRX_MSDU_COUNT_PER_EVENT), tags_len);
 		break;
 	case UNI_EVENT_ALL_STA_RX_MPDU_COUNT:
 		uni_event_parse_all_sta_rx_mpdu_count(pAd, &(tlv->au1AllStaContent[0]),
-			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_RX_MPDU_COUNT_PER_EVENT), (tags_len - sizeof(*tlv)));
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_RX_MPDU_COUNT_PER_EVENT), tags_len);
 		break;
 	case UNI_EVENT_ALL_STA_TX_STAT_MODE:
-		uni_event_parse_all_sta_tx_stat_mode(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), (tags_len - sizeof(*tlv)));
+		uni_event_parse_all_sta_tx_stat_mode(pAd, &(tlv->au1AllStaContent[0]), le2cpu16(tlv->u2StaNum), tags_len);
 		break;
 #if defined(TXRX_STAT_SUPPORT) || defined(TR181_SUPPORT)
 	case UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT:
 		uni_event_parse_all_sta_data_tx_retry_count(pAd, &(tlv->au1AllStaContent[0]),
-			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_PER_EVENT), (tags_len - sizeof(*tlv)));
+			min_t(UINT16, le2cpu16(tlv->u2StaNum), UNI_EVENT_ALL_STA_DATA_TX_RETRY_COUNT_PER_EVENT), tags_len);
 		break;
 #endif /* TXRX_STAT_SUPPORT */
 
