@@ -1490,17 +1490,10 @@ return view.extend({
 					o.depends('mode', 'ap');
 					o.default = o.enabled;
 
-					o = ss.taboption('advanced', form.Flag, 'isolate', _('Isolate Clients'), _('Prevents client-to-client communication'));
-					/* ECR-v11-098: mtwifi 的 netifd 面不消费 multicast_to_unicast; 保存 isolate 时同时写 0,
-					 * 使 netifd 的 brsnoop 规则不把该键的默认值 1 当作开启而注入 isolate=1。
-					 * 驱动的组播转单播由 dat 的 IgmpSnEnable 控制, 与本键无关。 */
-					var isolate_write = o.write;
-					o.write = function(section_id, value) {
-						isolate_write.call(this, section_id, value);
-						uci.set('wireless', this.ucisection || section_id, 'multicast_to_unicast', '0');
-					};
-					/* ECR-v11-098: Flag 关闭值等于 default 时 parse 走 remove 而不走 write,
-					 * 上面的 write 覆盖不会执行; 置 rmempty=false 使关闭也走 write 并同步该键。 */
+					/* ECR-v11-098: 第三次提交改用 client_isolate 专用键, 与 netifd 注入的
+					 * bridge 端口隔离 isolate 解耦; 不再同步 multicast_to_unicast。 */
+					o = ss.taboption('advanced', form.Flag, 'client_isolate', _('Isolate Clients'), _('Prevents client-to-client communication'));
+					o.default = o.disabled;
 					o.rmempty = false;
 					o.depends('mode', 'ap');
 
@@ -2399,10 +2392,6 @@ return view.extend({
 					uci.set('wireless', section_id, 'device', radioDev.getName());
 					uci.set('wireless', section_id, 'mode', (bss.mode == 'Ad-Hoc') ? 'adhoc' : 'sta');
 				}
-				/* ECR-v11-098: 扫描入网新建或启用 mtwifi 接口时同步置 multicast_to_unicast=0,
-				 * 防止通用层在接口接入桥接网络时注入 isolate=1。 */
-				if (hwtype == 'mtwifi')
-					uci.set('wireless', section_id, 'multicast_to_unicast', '0');
 				uci.set('wireless', section_id, 'network', nameval);
 
 				if (bss.ssid != null) {
@@ -2578,10 +2567,6 @@ return view.extend({
 			uci.set('wireless', section_id, 'mode', 'ap');
 			uci.set('wireless', section_id, 'ssid', 'ImmortalWrt');
 			uci.set('wireless', section_id, 'encryption', 'none');
-			/* ECR-v11-098: 新增 mtwifi AP 接口初始即置 multicast_to_unicast=0,
-			 * 防止 netifd 通用层按缺省 1 注入 isolate=1。 */
-			if (hwtype == 'mtwifi')
-				uci.set('wireless', section_id, 'multicast_to_unicast', '0');
 
 			this.addedSection = section_id;
 			return this.renderMoreOptionsModal(section_id);

@@ -2,7 +2,7 @@
 # This is free software, licensed under the GNU General Public License v2.
 #
 # ECR 变更索引:
-# - ECR-v11-098: 安装 multicast_to_unicast 与 legacy_rates 迁移脚本到 /etc/uci-defaults
+# - ECR-v11-098: 安装客户端隔离键迁移与 legacy_rates 迁移脚本到 /etc/uci-defaults
 #
 
 include $(TOPDIR)/rules.mk

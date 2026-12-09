@@ -5,7 +5,7 @@
 # ECR 变更索引:
 # - ECR-v11-070: 配置写入失败时向 netifd 上报 setup 失败, 并过滤禁用 sta 接口
 # - ECR-v11-073: 新增配置项在 netifd 侧的声明
-# - ECR-v11-098: 声明 multicast_to_unicast, 使通用层按 uci 值决定是否注入 isolate
+# - ECR-v11-098: 接口布尔键声明; 第三次提交声明 client_isolate 并移除 isolate 与 multicast_to_unicast, 使通用层注入的 bridge 端口隔离不进入驱动判定
 
 . /lib/netifd/netifd-wireless.sh
 
@@ -25,7 +25,7 @@ drv_mtwifi_init_device_config() {
 
 drv_mtwifi_init_iface_config() {
 	config_add_string 'ssid:string' macfilter bssid kicklow assocthres 'macaddr:macaddr'
-	config_add_boolean mlo wmm hidden isolate multicast_to_unicast ieee80211k bss_transition
+	config_add_boolean mlo wmm hidden client_isolate ieee80211k bss_transition
 	config_add_int wpa_group_rekey frag rts dtim_period pmf
 	config_add_array 'maclist:list(macaddr)'
 	config_add_boolean mumimo_dl mumimo_ul ofdma_dl ofdma_ul amsdu autoba uapsd
