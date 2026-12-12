@@ -12,6 +12,11 @@
  * GNU General Public License for more details.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-104: 999-3067 的 pinctrl 状态名复制并入源码, 改用 strscpy 按目标缓冲区长度
+ */
+
 #include <linux/interrupt.h>
 #include <linux/irq.h>
 #include <linux/irqdomain.h>
@@ -150,7 +155,7 @@ rbus_pa_lan_config(struct platform_device *pdev, unsigned int devfn, unsigned ch
 		return ret;
 	}
 
-	strncpy(state, "state_epa", sizeof("state_epa"));
+	strscpy(state, "state_epa", sizeof(state));
 
 	s = pinctrl_lookup_state(p, state);
 

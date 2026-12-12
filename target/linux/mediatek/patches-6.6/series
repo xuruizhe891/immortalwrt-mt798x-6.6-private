@@ -10,6 +10,7 @@
 # [已固化] 9991-dsa-hnat.patch -- 内容已固化进 files-6.6/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
 # [已固化] 9992-dsa-exthnat-fix.patch -- dtsi 四 hunk 已固化进 mt7988a.dtsi；pcie 两 hunk 拆为 9992-pcie-mediatek-gen3-shutdown-fix.patch 继续生效
 # [已固化] 9993.patch -- 内容已固化进 files-6.6/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
+# [已固化] 999-3067-net-ethernet-mediatek-fix-build-warnings.patch -- 内容已固化进 files-6.6 的 mtk_eth_dbg.c、mtk_hnat/hnat_nf_hook.c 与 wifi_utility/pci_mediatek_rbus.c
 #
 # 生效补丁清单(件数以 grep -cE '^[^#]' series 现取; 2026-11-19 实测 329; 本行旧算式 331 = 原 336 减 6 已固化加 1 拆分新增已过期, 后续增删未同步):
 0101-add-mtk-wifi-utility-rbus.patch
@@ -303,7 +304,6 @@
 999-3064-net-ethernet-mtk_wed-add-WDMA-disable-flow-to-WiFi-L.patch
 999-3065-refactor-mtk_wed_irq_get-to-avoid-wed-status-false-a.patch
 999-3066-Refactor-wed-amsdu-init-value.patch
-999-3067-net-ethernet-mediatek-fix-build-warnings.patch
 999-4100-mtk-tunnel-offload-support.patch
 999-clk-01-clk-mediatek-add-mt7987-clock-drivers-support.patch
 999-clk-01-clk-mediatek-mt7988-mark-some-clks-as-critical.patch
