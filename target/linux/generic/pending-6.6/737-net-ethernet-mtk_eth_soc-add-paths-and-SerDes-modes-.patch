@@ -17,6 +17,9 @@ LynxI PCS for 1000Base-X, 2500Base-X and Cisco SGMII PCS interface
 modes.
 
 Signed-off-by: Daniel Golle <daniel@makrotopia.org>
+
+# ECR 变更索引:
+# - ECR-v11-094: mtk_open 的 hunk 上下文同步为 752-26 恢复 ppe_num 赋值后的形态
 ---
  drivers/net/ethernet/mediatek/mtk_eth_path.c | 122 +++++++-
  drivers/net/ethernet/mediatek/mtk_eth_soc.c  | 292 +++++++++++++++++--
@@ -490,9 +493,9 @@ Signed-off-by: Daniel Golle <daniel@makrotopia.org>
  	.mac_finish = mtk_mac_finish,
  	.mac_link_down = mtk_mac_link_down,
  	.mac_link_up = mtk_mac_link_up,
-@@ -3438,6 +3579,9 @@ static int mtk_open(struct net_device *d
- 	struct mtk_mac *target_mac;
- 	int i, err, mtu, ppe_num;
+@@ -3421,6 +3562,9 @@ static int mtk_open(struct net_device *d
+ 
+ 	ppe_num = eth->soc->ppe_num;
  
 +	if (mac->pextp)
 +		phy_power_on(mac->pextp);
