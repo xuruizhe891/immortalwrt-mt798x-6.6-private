@@ -12,6 +12,11 @@
 
 ***************************************************************************/
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: 旧 WEXT 入口恢复所需的状态与速率查询映射
+ */
+
 #ifndef __RT_OS_NET_H__
 #define __RT_OS_NET_H__
 
@@ -353,8 +358,14 @@ VOID RTMP_CFG80211_AllVirtualIF_Remove(
 #define RTMP_DRIVER_VIRTUAL_INF_NUM_GET(__pAd, __pIfNum)					\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_VIRTUAL_INF_GET, 0, __pIfNum, 0)
 
+#define RTMP_DRIVER_CHANNEL_GET(__pAd, __pInfId, __Channel)							\
+	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_SIOCGIWFREQ, 0, __Channel, __pInfId)
+
 #define RTMP_DRIVER_IOCTL_SANITY_CHECK(__pAd, __SetCmd)								\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_SANITY_CHECK, 0, __SetCmd, 0)
+
+#define RTMP_DRIVER_BITRATE_GET(__pAd, __pBitRate)							\
+	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_SIOCGIWRATE, 0, __pBitRate, 0)
 
 #define RTMP_DRIVER_MAIN_INF_CREATE(__pAd, __ppNetDev)						\
 	RTMP_COM_IoctlHandle(__pAd, NULL, CMD_RTPRIV_IOCTL_INF_MAIN_CREATE, 0, __ppNetDev, 0)

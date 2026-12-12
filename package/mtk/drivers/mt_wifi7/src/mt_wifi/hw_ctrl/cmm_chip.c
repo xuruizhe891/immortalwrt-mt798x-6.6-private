@@ -13,6 +13,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-064: chip_cmd_tx 的钩子缺失分支补命令消息释放与失败返回
+ * - ECR-v11-100: 功率查询包装在回调执行后按成功返回, 避免 show 分发把已执行完的查询判为失败
  */
 /*
  ***************************************************************************
@@ -389,10 +390,14 @@ INT chip_show_pwr_info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
 
-	if (ops->show_pwr_info)
+	if (ops->show_pwr_info) {
 		ops->show_pwr_info(pAd);
+	} else {
+		MTWF_PRINT("%s: show_pwr_info is not supported on this chip\n", __func__);
+	}
 
-	return 0;
+	/* ECR-v11-100: 查询或能力提示已完成, 返回 0 会被 show 分发判为失败 */
+	return TRUE;
 }
 
 INT chip_update_ampdu_raw_counters(RTMP_ADAPTER *pAd, UCHAR BandIdx)

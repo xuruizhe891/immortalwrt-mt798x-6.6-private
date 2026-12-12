@@ -23,6 +23,13 @@
     Who          When          What
     ---------    ----------    ----------------------------------------------
 */
+
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: 旧 WEXT 入口恢复: 删除新树缺失的命令分支与对应表项,
+ *   分派返回值写入 Status
+ */
+
 /*#include "rt_config.h" */
 #include "rtmp_comm.h"
 #include "rt_os_util.h"
@@ -260,56 +267,6 @@ static const struct iw_ioctl_description ap_standard_ioctl[] = {
 	},
 };
 
-/*
- * @return: frequency, unit is MHZ
- */
-static UINT32 channel_to_frequency(UINT8 band, UINT16 channel)
-{
-	UINT32 freq = 0;
-
-	switch (band) {
-		/*for 2G*/
-	case BAND_SELECT_BAND_2G:
-		if (channel == 14)
-			freq = 2484;
-		else if (channel < 14)
-			freq = (channel * 5 + 2407);
-		else
-			return FALSE;
-		break;
-
-		/*5G*/
-	case BAND_SELECT_BAND_5G:
-	case BAND_SELECT_BAND_5G_LOW:
-	case BAND_SELECT_BAND_5G_HIGH:
-		if (channel >= 182 && channel <= 196)
-			freq = (channel * 5 + 4000);
-		else
-			freq = (channel * 5 + 5000);
-		break;
-		/*6G*/
-	case BAND_SELECT_BAND_6G:
-	case BAND_SELECT_BAND_6G_LOW:
-	case BAND_SELECT_BAND_6G_HIGH:
-		if (channel == 2)
-			freq = 5935;
-		else if (channel <= 233)
-			freq = (channel * 5 + 5950);
-		else
-			goto err;
-		break;
-	default:
-		goto err;
-
-	}
-	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
-	"freq %d, channel num %d, band %d\n",
-	freq, channel, band);
-
-	return freq;
-err:
-	return 0;
-}
 static const unsigned int ap_standard_ioctl_num = ARRAY_SIZE(ap_standard_ioctl);
 
 #ifndef NO_MTK_WEXT_PRIV
@@ -500,7 +457,7 @@ static iw_handler ap_priv_handler[] = {
 	ap_iw_handler,	/* RT_PRIV_IOCTL_EXT = SIOCIWFIRSTPRIV + 0x0e */
 	ap_iw_handler,	/* RTPRIV_IOCTL_GET_MAC_TABLE = SIOCIWFIRSTPRIV + 0x0f */
 	ap_iw_handler,	/* RTPRIV_IOCTL_STATIC_WEP_COPY = SIOCIWFIRSTPRIV + 0x10 */
-	ap_iw_handler,	/* RTPRIV_IOCTL_SHOW = SIOCIWFIRSTPRIV + 0x11 */
+	ap_iw_handler,	/* SIOCIWFIRSTPRIV + 0x11 */
 	ap_iw_handler,	/* RTPRIV_IOCTL_WSC_PROFILE = SIOCIWFIRSTPRIV + 0x12 */
 	ap_iw_handler,	/* RTPRIV_IOCTL_RF = SIOCIWFIRSTPRIV + 0x13 */
 	ap_iw_handler,	/* RTPRIV_IOCTL_SET_WSC_PROFILE_U32_ITEM = SIOCIWFIRSTPRIV + 0x14 */
@@ -532,11 +489,6 @@ struct iw_priv_args ap_priv_tab[] = {
 		"set"
 	},
 	{
-		RTPRIV_IOCTL_SHOW,
-		IW_PRIV_TYPE_CHAR | 1024, 0,
-		"show"
-	},
-	{
 		RTPRIV_IOCTL_PHY_STATE,
 		IW_PRIV_TYPE_CHAR | 1024, IW_PRIV_TYPE_CHAR | 1024,
 		"phystate"
@@ -555,11 +507,6 @@ struct iw_priv_args ap_priv_tab[] = {
 		RTPRIV_IOCTL_GET_DRIVER_INFO,
 		IW_PRIV_TYPE_CHAR | 1024, IW_PRIV_TYPE_CHAR | 1024,
 		"get_driverinfo"
-	},
-	{
-		RTPRIV_IOCTL_E2P,
-		IW_PRIV_TYPE_CHAR | 1024, IW_PRIV_TYPE_CHAR | 1024,
-		"e2p"
 	},
 #if defined(DBG)
 	{
@@ -624,9 +571,6 @@ const struct iw_handler_def rt28xx_ap_iw_handler_def = {
 	.num_private_args = ARRAY_SIZE(ap_priv_tab),
 #endif /* CONFIG_WEXT_PRIV */
 #endif /* CONFIG_MTK_WEXT_PRIV */
-#if IW_HANDLER_VERSION >= 7
-	.get_wireless_stats = rt28xx_get_wireless_stats,
-#endif
 };
 #endif /* CONFIG_APSTA_MIXED_SUPPORT */
 
@@ -664,7 +608,8 @@ INT rt28xx_ap_ioctl(void *net_dev_obj, void *data_obj, int cmd) /* snowpin for a
 	org_len = wrq->u.data.length;
 	pIoctlConfig->Status = 0;
 	pIoctlConfig->net_dev = net_dev;
-	pIoctlConfig->wdev = RTMP_OS_NETDEV_GET_WDEV(net_dev);
+	GET_WDEV_FROM_NET_DEV(wdev, net_dev);
+	pIoctlConfig->wdev = wdev;
 	pIoctlConfig->priv_flags = RT_DEV_PRIV_FLAGS_GET(net_dev);
 	if (wrqin->u.data.length)
 	pIoctlConfig->pCmdData = wrqin->u.data.pointer;
@@ -694,10 +639,6 @@ INT rt28xx_ap_ioctl(void *net_dev_obj, void *data_obj, int cmd) /* snowpin for a
 #ifdef WCX_SUPPORT
 #else
 
-	case RTPRIV_IOCTL_ATE: {
-		RTMP_COM_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_ATE, 0, wrqin->ifr_name, 0);
-	}
-	break;
 	case RTPRIV_IOCTL_TESTENGINE: {
 	    RTMP_COM_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_TESTENGINE, 0, wrqin->ifr_name, 0);
 	    wrqin->u.data.length = wrq->u.data.length;
@@ -976,56 +917,31 @@ INT rt28xx_ap_ioctl(void *net_dev_obj, void *data_obj, int cmd) /* snowpin for a
 	}
 	break;
 
-	case RTPRIV_IOCTL_SHOW: {
-		wdev = pIoctlConfig->wdev;
-
-		if ((wdev != NULL) && (wdev->if_up_down_state == FALSE)) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
-				"interface is down, cmd [%x] return!!!\n", cmd);
-			return -ENETDOWN;
-		}
-#if (KERNEL_VERSION(5, 0, 0) > LINUX_VERSION_CODE)
-		if (access_ok(VERIFY_READ, wrqin->u.data.pointer, wrqin->u.data.length) == TRUE) {
-#else
-		if (access_ok(wrqin->u.data.pointer, wrqin->u.data.length) == TRUE) {
-#endif
-#ifdef RT_CFG80211_SUPPORT
-			MTWF_PRINT("\n\n*********************** WARNING ***********************\n"
-				"iwpriv/ioctl will be phase out after 2022/4/E [RTPRIV_IOCTL_SHOW=SIOCIWFIRSTPRIV + 0x11].\n"
-				"If you see this message, it means the command needs to be be replaced with correct NL80211_CMD_ID.\n"
-				"caller pid: %d, caller name:%.15s\n\n", current->pid, current->comm);
-
-#endif
-			Status = RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_SHOW, 0, NULL, 0);
-		}
-	}
-	break;
-
 	case RTPRIV_IOCTL_PHY_STATE: {
 #if (KERNEL_VERSION(5, 0, 0) > LINUX_VERSION_CODE)
 		if (access_ok(VERIFY_READ, wrqin->u.data.pointer, wrqin->u.data.length) == TRUE)
 #else
-		if (access_ok(wrqin->u.data.pointer, sizeof(ap_priv_tab)) != TRUE)
+		if (access_ok(wrqin->u.data.pointer, wrqin->u.data.length) == TRUE)
 #endif
 			Status = RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_PHY_STATE, 0, NULL, 0);
 	}
 	break;
 
 #ifdef WSC_AP_SUPPORT
-
 	case RTPRIV_IOCTL_SET_WSCOOB:
-		RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_SET_WSCOOB, 0, NULL, 0);
+		Status = RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_SET_WSCOOB, 0, NULL, 0);
 		break;
-#endif/*WSC_AP_SUPPORT*/
-	       /* modified by Red@Ralink, 2009/09/30 */
-        case RTPRIV_IOCTL_GET_MAC_TABLE_STRUCT:
-               RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_GET_MAC_TABLE_STRUCT, 0, NULL, 0);
-               break;
-               /* end of modification */
+#endif /* WSC_AP_SUPPORT */
 
+	case 0x8BFF: /* ECR-v11-100: iwinfo 的 GET_MAC_TABLE_STRUCT 旧号 */
+		Status = RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_GET_MAC_TABLE_STRUCT, 0, NULL, 0);
+		break;
 
 #ifdef AP_SCAN_SUPPORT
 
+#if (KERNEL_VERSION(6, 5, 0) <= LINUX_VERSION_CODE)
+	case 0x8BED: /* ECR-v11-100: iwinfo 的 GSITESURVEY 旧号, 与 0x89F2 同处理 */
+#endif
 	case RTPRIV_IOCTL_GSITESURVEY:
 		wdev = pIoctlConfig->wdev;
 		wrq->u.data.flags = wrqin->u.data.flags;
@@ -1035,40 +951,37 @@ INT rt28xx_ap_ioctl(void *net_dev_obj, void *data_obj, int cmd) /* snowpin for a
 			return -ENETDOWN;
 		}
 		printk("iwinfo signal is coming");
-		RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_GSITESURVEY, 0, NULL, 0);
+		Status = RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_GSITESURVEY, 0, NULL, 0);
 		break;
 #endif /* AP_SCAN_SUPPORT */
 
 	case RTPRIV_IOCTL_STATISTICS:
-		RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_STATISTICS, 0, NULL, 0);
+		Status = RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_STATISTICS, 0, NULL, 0);
 		break;
 
 	case MTPRIV_IOCTL_RD:
-		RTMP_AP_IoctlHandle(pAd, wrq, CMD_MTPRIV_IOCTL_RD, 0, NULL, 0);
+		Status = RTMP_AP_IoctlHandle(pAd, wrq, CMD_MTPRIV_IOCTL_RD, 0, NULL, 0);
 		break;
 
 	case RTPRIV_IOCTL_RX_STATISTICS:
-		RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_RX_STATISTICS, 0, NULL, 0);
+		Status = RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_RX_STATISTICS, 0, NULL, 0);
 		break;
 #ifdef WSC_AP_SUPPORT
 
 	case RTPRIV_IOCTL_WSC_PROFILE:
-		RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_WSC_PROFILE, 0, NULL, 0);
+		Status = RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_WSC_PROFILE, 0, NULL, 0);
 		break;
 #endif /* WSC_AP_SUPPORT */
 #ifdef DOT11_N_SUPPORT
 
 	case RTPRIV_IOCTL_QUERY_BATABLE:
-		RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_QUERY_BATABLE, 0, NULL, 0);
+		Status = RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_QUERY_BATABLE, 0, NULL, 0);
 		break;
 #endif /* DOT11_N_SUPPORT */
 
-	case RTPRIV_IOCTL_E2P:
-		RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_E2P, 0, NULL, 0);
-		break;
 #if defined(DBG)
 	case RTPRIV_IOCTL_MAC:
-		RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_MAC, 0, NULL, 0);
+		Status = RTMP_AP_IoctlHandle(pAd, wrq, CMD_RTPRIV_IOCTL_MAC, 0, NULL, 0);
 		break;
 #endif /* defined(DBG) */
 
@@ -1087,7 +1000,9 @@ INT rt28xx_ap_ioctl(void *net_dev_obj, void *data_obj, int cmd) /* snowpin for a
 
 LabelExit:
 
-	if (Status != 0) {
+	if (Status == NDIS_STATUS_FAILURE) {
+		Status = -EINVAL;
+	} else if (Status != 0) {
 		RT_CMD_STATUS_TRANSLATE(Status);
 	} else {
 		/*

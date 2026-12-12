@@ -25,6 +25,11 @@
 	Snowpin Lee 07-05-17        Do modifications and Add APIs for AP Client
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: WscPin 入口对 AP 与 APCLI 接口索引做范围校验, 越界时返回错误
+ */
+
 #include    "rt_config.h"
 
 #ifdef WSC_INCLUDED
@@ -12131,6 +12136,10 @@ INT WscApShowPin(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		PWSC_CTRL pWscControl;
 		UCHAR idx_2;
 
+		if (inf_idx >= MAX_MULTI_STA) {
+			MTWF_PRINT("invalid apcli index %d\n", inf_idx);
+			return FALSE;
+		}
 		bFromApCli = TRUE;
 		pWscControl = &pAd->StaCfg[inf_idx].wdev.WscControl;
 		MTWF_PRINT("IF(apcli%d) WPS Information:\n", inf_idx);
@@ -12161,6 +12170,10 @@ INT WscApShowPin(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	} else
 #endif /* APCLI_SUPPORT */
 	{
+		if (inf_idx >= MAX_MBSSID_NUM(pAd)) {
+			MTWF_PRINT("invalid mbss index %d\n", inf_idx);
+			return FALSE;
+		}
 		bFromApCli = FALSE;
 		MTWF_DBG(NULL, DBG_CAT_SEC, CATSEC_WPS, DBG_LVL_INFO,
 				 "IF(ra%d) WPS Information:\n", inf_idx);

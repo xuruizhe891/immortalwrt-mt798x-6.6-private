@@ -10,6 +10,13 @@
  * disclosure of MediaTek Software, and information contained herein, in whole
  * or in part, shall be strictly prohibited.
 */
+
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: show_vow_sta_conf 的优先级与 DWRR 量子索引加范围判断,
+ *   避免 set 写入越界取值后显示时越界读; set_vow_sta_ac_priority 的取值上限
+ *   收到枚举最后一项
+ */
 /*
  ***************************************************************************
  ***************************************************************************
@@ -3437,7 +3444,7 @@ INT set_vow_sta_ac_priority(
 	if (arg) {
 		rv = sscanf(arg, "%d-%d", &sta, &val);
 
-		if ((rv > 1) && (IS_WCID_VALID(pad, sta)) && (val < 4)) {
+		if ((rv > 1) && (IS_WCID_VALID(pad, sta)) && (val <= VOW_HIGH_AC_TO_BK)) {
 			BOOLEAN ret;
 			/* set AC change rule */
 			pad->vow_sta_cfg[sta].ac_change_rule = val;
@@ -5110,25 +5117,33 @@ INT show_vow_sta_conf(
 				"Group --> %u\n", pAd->vow_sta_cfg[sta].group);
 			/* priority */
 			pri = pAd->vow_sta_cfg[sta].ac_change_rule;
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"Priority --> %s(%u)\n", pri_str[pri], pri);
+			if (pri < ARRAY_SIZE(pri_str))
+				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+					"Priority --> %s(%u)\n", pri_str[pri], pri);
+			else
+				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+					"Priority --> Unknown(%u)\n", pri);
 			/* airtime quantum for AC */
 			q = pAd->vow_sta_cfg[sta].dwrr_quantum[WMM_AC_BK];
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 				"Ac0 --> %uus(%u)\n",
-				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8), q);
+				(q < VOW_MAX_STA_DWRR_NUM) ?
+				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8) : 0, q);
 			q = pAd->vow_sta_cfg[sta].dwrr_quantum[WMM_AC_BE];
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 				"Ac1 --> %uus(%u)\n",
-				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8), q);
+				(q < VOW_MAX_STA_DWRR_NUM) ?
+				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8) : 0, q);
 			q = pAd->vow_sta_cfg[sta].dwrr_quantum[WMM_AC_VI];
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 				"Ac2 --> %uus(%u)\n",
-				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8), q);
+				(q < VOW_MAX_STA_DWRR_NUM) ?
+				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8) : 0, q);
 			q = pAd->vow_sta_cfg[sta].dwrr_quantum[WMM_AC_VO];
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 				"Ac3 --> %uus(%u)\n",
-				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8), q);
+				(q < VOW_MAX_STA_DWRR_NUM) ?
+				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8) : 0, q);
 		} else
 			return FALSE;
 	} else
