@@ -76,6 +76,16 @@
  * -ssusb1: usb@11200000 (u2 port and u3 port)
  */
 
+&pcie0 {
+	slot0: pcie@0,0 {
+		reg = <0x0000 0 0 0 0>;
+
+		mt7996@0,0 {
+			option_type = <2>;
+		};
+	};
+};
+
 &pcie1 {
 	status = "disabled";
 };
