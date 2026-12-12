@@ -16,7 +16,7 @@
  * - ECR-v11-038: ppd_dev 与 g_ppdev 的设备选择、注入与引用生命周期; 本机出向帧不进入 PPE
  * - ECR-v11-039: MAP-E 快速转发路径的 g_ppdev 判空守卫
  * - ECR-v11-051: conntrack 的 keepalive 判定补 headroom 守卫; sw_nat_hook_rx 在 headroom 不足时直接返回
- * - ECR-v11-104: 999-3067 的 foe_entry 复制并入源码, 改用 offsetof 与整结构体界供 FORTIFY 判界
+ * - ECR-v11-104: foe_entry 复制按 offsetof 与整结构体界供 FORTIFY 判界
  */
 
 #include <linux/netfilter_bridge.h>

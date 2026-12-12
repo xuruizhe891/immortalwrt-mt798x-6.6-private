@@ -14,7 +14,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-104: 999-3067 的 pinctrl 状态名复制并入源码, 改用 strscpy 按目标缓冲区长度
+ * - ECR-v11-104: pinctrl 状态名复制按目标缓冲区长度
  */
 
 #include <linux/interrupt.h>

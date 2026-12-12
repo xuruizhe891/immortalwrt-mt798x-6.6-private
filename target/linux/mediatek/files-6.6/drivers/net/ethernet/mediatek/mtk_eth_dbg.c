@@ -17,7 +17,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-104: 999-3067 的 QDMA 队列上界修复并入源码, 循环上限改用 MTK_QDMA_NUM_QUEUES
+ * - ECR-v11-104: QDMA 调试输出循环按 MTK_QDMA_NUM_QUEUES 上界
  * - ECR-v11-106: debugfs reset 命令按 reset.event 区分启动复位与停止流量
  */
 
