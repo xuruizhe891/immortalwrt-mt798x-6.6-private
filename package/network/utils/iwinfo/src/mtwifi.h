@@ -1,6 +1,10 @@
 #ifndef __MTWIFI_H
 #define __MTWIFI_H
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-102: 补 get_rate_eht 声明
+ */
 #include "iwinfo.h"
 
 #define USHORT  unsigned short
@@ -303,6 +307,7 @@ typedef enum _SEC_AKM_MODE {
 
 void getRate(HTTRANSMIT_SETTING HTSetting, ULONG *fLastTxRxRate);
 void get_rate_he(UINT8 mcs, UINT8 bw, UINT8 nss, UINT8 dcm, ULONG *last_tx_rate);
+void get_rate_eht(UINT8 mcs, UINT8 bw, UINT8 nss, UINT8 dcm, ULONG *last_tx_rate); /* ECR-v11-102: 补声明, 定义在 iwinfo_mtk_rate.c */
 UINT32 cck_to_mcs(UINT32 mcs);
 
 int mtk_get_id_by_l1util(const char *dev, struct iwinfo_hardware_id *id);
