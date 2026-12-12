@@ -11,6 +11,11 @@
  *   Copyright (C) 2016-2017 John Crispin <blogic@openwrt.org>
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-038: g_ppdev 调试写入口改为持引用, 替换时释放旧引用并与通知链串行
+ */
+
 #include <linux/kernel.h>
 #include <linux/slab.h>
 #include <linux/dma-mapping.h>
@@ -912,6 +917,7 @@ void mtk_ppe_dev_hook(const char *name, int toggle)
 		} else {
 			mtk_ppe_dev_unregister_hook(dev);
 		}
+		dev_put(dev);
 	}
 	return;
 }
@@ -2138,7 +2144,7 @@ static ssize_t hnat_ppd_if_write(struct file *file, const char __user *buffer,
 				 size_t count, loff_t *data)
 {
 	char buf[IFNAMSIZ];
-	struct net_device *dev;
+	struct net_device *dev, *old;
 	char *p, *tmp;
 
 	if (count >= IFNAMSIZ)
@@ -2150,18 +2156,22 @@ static ssize_t hnat_ppd_if_write(struct file *file, const char __user *buffer,
 
 	tmp = buf;
 	p = strsep(&tmp, "\n\r ");
+	rtnl_lock();
 	dev = dev_get_by_name(&init_net, p);
 
 	if (dev) {
-		if (hnat_priv->g_ppdev)
-			dev_put(hnat_priv->g_ppdev);
+		/* ECR-v11-038: g_ppdev 持引用; 替换与 notifier 的 RTNL 写点串行 */
+		old = hnat_priv->g_ppdev;
 		hnat_priv->g_ppdev = dev;
+		if (old)
+			dev_put(old);
 
 		strncpy(hnat_priv->ppd, p, IFNAMSIZ - 1);
 		pr_info("hnat_priv ppd = %s\n", hnat_priv->ppd);
 	} else {
 		pr_info("no such device!\n");
 	}
+	rtnl_unlock();
 
 	return count;
 }
