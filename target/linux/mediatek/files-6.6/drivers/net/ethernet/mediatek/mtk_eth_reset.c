@@ -4,6 +4,11 @@
  * Author: Henry Yen <henry.yen@mediatek.com>
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-106: 注册 netdevice 通知链的初始化入口, 供 mtk_probe 调用
+ */
+
 #include <linux/regmap.h>
 #include "mtk_eth_soc.h"
 #include "mtk_eth_reset.h"
@@ -85,4 +90,14 @@ int mtk_eth_netdevice_event(struct notifier_block *n, unsigned long event, void 
 	}
 
 	return NOTIFY_DONE;
+}
+
+int mtk_eth_netdevice_event_init(struct mtk_eth *eth)
+{
+	g_eth = eth;
+
+	eth->reset.netdevice_notifier.notifier_call = mtk_eth_netdevice_event;
+	register_netdevice_notifier(&eth->reset.netdevice_notifier);
+
+	return 0;
 }
