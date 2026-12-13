@@ -20,6 +20,7 @@
  * - ECR-v11-096: 无驱动读取点的 TxRate、Key1Type 至 Key4Type 与 Wapiifname 改为注释保留
  * - ECR-v11-097: 按芯片选择 dat 键集: 799x 排除无读点键并精简重载清单, 其他芯片保留完整键集; 最低 802.11 标准按基础速率与 VHT 能力给出, 仅 n 选项覆盖 PHY 模式
  * - ECR-v11-098: 802.11 标准对照表改用 n_only 与 ac_min, 与旧值 n/ac 区分, 使旧值迁移逻辑不改写用户新选择
+ * - ECR-v11-099: WdsEnable 移出逐 BSS 键表, 改由 setup 按频段单值写入
 ]]
 
 local mtwifi_defs = {}
@@ -27,6 +28,8 @@ local mtwifi_defs = {}
 mtwifi_defs.max_mbssid = 16
 mtwifi_defs.max_acl_entry = 129
 
+-- ECR-v11-099: WdsEnable 是频段级单值读点, 驱动用 kstrtol 解析整串; 它不是逐 BSS 键,
+-- 写入在 mtwifi_cfg 的重置循环之后单独完成, 不要加回本表。
 mtwifi_defs.vif_cfgs = {
     -- dat cfg = default val
     ["AuthMode"] = "OPEN",
@@ -79,7 +82,6 @@ mtwifi_defs.vif_cfgs = {
     ["PpOfdmaDlEnable"] = "1",
     ["PpOfdmaUlEnable"] = "1",
     ["DLSCapable"] = "0",
-    ["WdsEnable"] = "0",
     ["WscConfMode"] = "0",
     ["TxRate"] = "0",
     ["DtimPeriod"] = "1",
@@ -121,7 +123,7 @@ mtwifi_defs.chip_cfgs = {
 -- ECR-v11-097: 799x 的重载判定只保留满足以下判据的键: 驱动在 band 级 dat 读取、
 -- 脚本有写入路径、值随用户操作变化且需要整模块重建。WHNAT 的读点在物理设备级 dat,
 -- 写入 band 级不生效; E2pAccessMode、HT_RxStream、HT_TxStream 无脚本写入路径;
--- WdsEnable 由 vif_cfgs 固定写 0。其他芯片沿用完整清单, 不按 799x 的读点裁剪。
+-- WdsEnable 由 mtwifi_cfg 单独写单值 0 (ECR-v11-099), 不随用户操作变化。其他芯片沿用完整清单, 不按 799x 的读点裁剪。
 mtwifi_defs.reinstall_cfgs_799x = {
     "BssidNum", "BSSColorValue", "WirelessMode"
 }

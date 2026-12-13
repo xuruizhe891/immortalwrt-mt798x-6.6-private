@@ -27,6 +27,7 @@
  * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写无后缀键名; 补写 HeLdpc; BasicRate 的 ac 选项改 0x150; MACRepeaterEn 改为注释保留; 接口表键序与 netifd 字符串序一致
  * - ECR-v11-097: setup 执行流程统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 最低 802.11 标准按基础速率与 VHT 能力实现, 仅 n 选项覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段限制上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧
  * - ECR-v11-098: 旧选项值 n/ac 按旧实现效果迁移为 g/all/ax; 802.11 标准对照表改用 n_only 与 ac_min 以免迁移改写新选择; mu_beamformer 缺键按开启, sr_enable 缺键按关闭写 0; 统一布尔配置判据, 经 cfg2dat 归一后按数值判定, 修正数字 0 与非空字符串 "0" 在 Lua 中为真导致的误写入; 显式 cfg2dat 对 nil 与 table 返回 nil 并令 cfg_is_on 局部取值判空, 避免缺键时 tonumber 收到 0 个实参报错; 同笔将客户端隔离改用 client_isolate 独立键, netifd 注入的 isolate 不再参与驱动判定, 撤销 multicast_to_unicast 写入(该键不进入注入判据, 但会关闭 bridge 端口的组播转单播与 hairpin), 补 uci 写入与提交失败日志
+ * - ECR-v11-099: 芯片分界收敛为策略表, WdsEnable 改为按频段单值写入
 ]]
 
 local cjson = require "cjson"
@@ -673,6 +674,21 @@ function mtwifi_cfg_setup(argv)
 
     local is_799x = is_mt799x(dev)
 
+    -- ECR-v11-099: 芯片分界收敛为策略表。四处分界点改为查表, 键的写入值与写入条件不变。
+    local chip_strategy = {
+        mt799x = {
+            mac_repeater = false,
+            vif_cfgs_exclude = defs.vif_cfgs_799x_exclude,
+            reinstall_cfgs = defs.reinstall_cfgs_799x,
+        },
+        legacy = {
+            mac_repeater = true,
+            vif_cfgs_exclude = {},
+            reinstall_cfgs = defs.reinstall_cfgs,
+        },
+    }
+    local strategy = chip_strategy[is_799x and "mt799x" or "legacy"]
+
     local profile = dev.profile_path
 
     local dats = load_profile(profile)
@@ -831,7 +847,7 @@ function mtwifi_cfg_setup(argv)
     dats.ApCliBssid = ""
     -- ECR-v11-096: 读点位于 MAC_REPEATER_SUPPORT 条件编译内。
     -- ECR-v11-097: 799x 跳过该键, 其他芯片保留旧写入。
-    if not is_799x then
+    if strategy.mac_repeater then
         dats.MACRepeaterEn = 0
     end
     dats.ApcliMacAddress = ""
@@ -850,7 +866,7 @@ function mtwifi_cfg_setup(argv)
             dats.ApCliBssid = v.config.bssid or ""
             -- ECR-v11-096: 同上。
             -- ECR-v11-097: 799x 跳过该键, 其他芯片保留旧写入。
-            if not is_799x then
+            if strategy.mac_repeater then
                 dats.MACRepeaterEn = (v.config.bssid and v.config.bssid ~= "") and 1 or 0
             end
             dats.ApcliMacAddress = v.config.macaddr or (dats.MacAddress_Default or "")
@@ -966,13 +982,17 @@ function mtwifi_cfg_setup(argv)
     -- reset vif cfgs to default
     -- ECR-v11-097: 799x 跳过无读点键; 其他芯片保留完整键集。
     for k,v in pairs(defs.vif_cfgs) do
-        if not (is_799x and defs.vif_cfgs_799x_exclude[k]) then
+        if not strategy.vif_cfgs_exclude[k] then
             dats[k] = ""
             for i = 1, bssid_num do
                 dats[k] = utils.token_set(dats[k], i, v)
             end
         end
     end
+
+    -- ECR-v11-099: WdsEnable 是频段级单值读点, rtmp_read_wds_from_file 用 kstrtol 解析整串;
+    -- 分号串会使解析失败并令驱动保留原模式。此处显式写 WDS_DISABLE_MODE(0), 写入形态与读点一致。
+    dats.WdsEnable = "0"
 
     -- device-level PHY overrides (set after vif_cfgs reset to override defaults)
     -- ECR-v11-073: 以下六个逐 wdev 的键在驱动侧按 ";" 取第 i 项写第 i 个 wdev,
@@ -1218,7 +1238,7 @@ function mtwifi_cfg_setup(argv)
     end
 
     -- ECR-v11-097: 799x 用精简清单, 其他芯片用完整清单。
-    local reinstall_cfgs = is_799x and defs.reinstall_cfgs_799x or defs.reinstall_cfgs
+    local reinstall_cfgs = strategy.reinstall_cfgs
     for _,v in pairs(reinstall_cfgs) do
         if cfg_diff[v] ~= nil then
             if utils.exists("/sys/module/mt_wifi") == false then
