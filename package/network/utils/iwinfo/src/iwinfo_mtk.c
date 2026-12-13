@@ -1,6 +1,6 @@
 /*
  * ECR 变更索引:
- * - ECR-v11-102: mtk_dev2phy 返回缓冲、freqlist 的 band 与 flags 初始化、EHT DCM 判据修正
+ * - ECR-v11-102: mtk_dev2phy 返回缓冲、freqlist 初始化、EHT DCM 判据修正、scanlist 字段补全与 SSID 边界修正、signal/quality 无数据源返回 -1、hwmodelist/htmodelist 的 band 释放后使用、survey/lookup_phy/phy_path 补齐与 6G 分支、assoclist/scanlist/freqlist 缓冲边界截断、htmode 未知带宽默认值、assoclist 输出清零与 noise 钳制、设备名长度检查与 ifreq 清零
  */
 #include <inttypes.h>
 #include "iwinfo.h"
@@ -21,6 +21,10 @@ static const char *mtk_dev2phy(const char *devname)
 	const char *phy = NULL;
 	struct uci_section *s;
 
+	/* ECR-v11-102: 设备名缺失或超过接口名上限时直接拒绝, 防止 ifr_name 无终止符. */
+	if (!devname || strlen(devname) >= IFNAMSIZ)
+		return NULL;
+
 	if (strstr(devname,"ra") || strstr(devname,"apcli"))
 		return devname;
 
@@ -35,16 +39,48 @@ static const char *mtk_dev2phy(const char *devname)
 	}
 
 out:
-	/* ECR-v11-102: uci 释放后原返回的 phy 指向已释放内存; 改为先复制到
-	 * 静态缓冲再释放, 调用者在同一次调用内立即使用该缓冲。 */
+	/* ECR-v11-102: 释放 uci 上下文前把 phy 复制到静态缓冲;
+	 * 调用者须在同一次调用内立即使用该缓冲。 */
 	iwinfo_uci_free();
 	return phy ? phy_buf : NULL;
+}
+
+/*
+ * ECR-v11-102: 在释放 uci 上下文前读取 band 选项并复制到调用者缓冲;
+ * 传 uci 段名时使用.
+ */
+static int mtk_uci_get_band(const char *dev, char *band, size_t len)
+{
+	struct uci_section *s;
+	const char *opt;
+	int found = 0;
+
+	if (!band || !len)
+		return -1;
+
+	band[0] = '\0';
+
+	s = iwinfo_uci_get_radio(dev, "mtwifi");
+	if (s) {
+		opt = uci_lookup_option_string(uci_ctx, s, "band");
+		if (opt) {
+			snprintf(band, len, "%s", opt);
+			found = 1;
+		}
+	}
+
+	iwinfo_uci_free();
+	return found ? 0 : -1;
 }
 
 static int mtk_probe(const char *dev)
 {
 	const char *phy = NULL;
 	struct uci_section *s;
+
+	/* ECR-v11-102: 设备名缺失或超过接口名上限时直接拒绝, 防止 ifr_name 无终止符. */
+	if (!dev || strlen(dev) >= IFNAMSIZ)
+		return false;
 
 	if (strstr(dev,"ra") || strstr(dev,"apcli"))
 		return true;
@@ -71,8 +107,9 @@ static void mtk_close(void)
 
 static int mtk_is_ifup(const char *ifname)
 {
-	struct ifreq ifr;
+	struct ifreq ifr = {};
 
+	/* ECR-v11-102: 先清零 ifreq, 避免接口名达到上限时缺少终止符. */
 	strncpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
 
 	if (iwinfo_ioctl(SIOCGIFFLAGS, &ifr) >= 0)
@@ -269,7 +306,8 @@ static int mtk_get_txpower(const char *dev, int *buf)
 
 static int mtk_get_signal(const char *dev, int *buf)
 {
-	return mtk_get_txpower(dev, buf);
+	/* ECR-v11-102: 接口级接收信号无可用读点, 不得返回发射功率。 */
+	return -1;
 }
 
 static int mtk_get_noise(const char *dev, int *buf)
@@ -279,14 +317,13 @@ static int mtk_get_noise(const char *dev, int *buf)
 
 static int mtk_get_quality(const char *dev, int *buf)
 {
-	*buf = 100;
-	return 0;
+	/* ECR-v11-102: 接口级链路质量无可用读点, 不得返回固定值。 */
+	return -1;
 }
 
 static int mtk_get_quality_max(const char *dev, int *buf)
 {
-	*buf = 100;
-	return 0;
+	return -1;
 }
 
 static void fill_rate_info(HTTRANSMIT_SETTING HTSetting, struct iwinfo_rate_entry *re,
@@ -445,14 +482,30 @@ static int mtk_get_assoclist(const char *dev, char *buf, int *len)
 
 	*len = 0;
 
+	if (table->Num > MAX_NUMBER_OF_MAC)
+		table->Num = MAX_NUMBER_OF_MAC;
+
 	for (i = 0; i < table->Num; i++) {
 		RT_802_11_MAC_ENTRY *pe = &(table->Entry[i]);
 		struct iwinfo_assoclist_entry *e = (struct iwinfo_assoclist_entry *)buf + i;
 
+		/* ECR-v11-102: 调用方缓冲按 IWINFO_BUFSIZE 约定, 超出时截断. */
+		if (*len + sizeof(struct iwinfo_assoclist_entry) > IWINFO_BUFSIZE)
+			break;
+
+		/* ECR-v11-102: 每条输出结构先清零再填; noise 钳制到 int8 下界. */
+		memset(e, 0, sizeof(*e));
+
 		memcpy(e->mac, pe->Addr, 6);
 		e->signal = pe->AvgRssi0;
 		e->signal_avg = pe->AvgRssi0;
-		e->noise = pe->AvgRssi0 - pe->AvgSnr;
+		{
+			int noise = pe->AvgRssi0 - pe->AvgSnr;
+
+			if (noise < -128)
+				noise = -128;
+			e->noise = (int8_t)noise;
+		}
 		e->inactive = pe->InactiveTime;
 		e->connected_time = pe->ConnectedTime;
 		e->rx_packets = pe->RxPackets;
@@ -487,16 +540,64 @@ static int mtk_get_scanlist_dump(const char *ifname, int index, char *data, size
 }
 
 enum {
+	SCAN_DATA_NO,
 	SCAN_DATA_CH,
 	SCAN_DATA_SSID,
 	SCAN_DATA_BSSID,
 	SCAN_DATA_SECURITY,
-	SCAN_DATA_RSSI,
 	SCAN_DATA_SIG,
+	SCAN_DATA_WMODE,
+	SCAN_DATA_EXTCH,
+	SCAN_DATA_MAXBW,
 	SCAN_DATA_NT,
 	SCAN_DATA_SSID_LEN,
 	SCAN_DATA_MAX
 };
+
+/* ECR-v11-102: 数据行列宽以驱动 RTMPCommSiteSurveyData 的格式串为准;
+ * 表头列宽与数据行不一致, 不用于偏移计算。 */
+static const unsigned int mtk_scan_widths[SCAN_DATA_MAX] = {
+	[SCAN_DATA_NO] = 4,
+	[SCAN_DATA_CH] = 4,
+	[SCAN_DATA_SSID] = 34,
+	[SCAN_DATA_BSSID] = 20,
+	[SCAN_DATA_SECURITY] = 23,
+	[SCAN_DATA_SIG] = 9,
+	[SCAN_DATA_WMODE] = 11,
+	[SCAN_DATA_EXTCH] = 7,
+	[SCAN_DATA_MAXBW] = 5,
+	[SCAN_DATA_NT] = 3,
+	[SCAN_DATA_SSID_LEN] = 9,
+};
+
+/* ECR-v11-102: 按驱动 Rssi_Quality 的分段函数反推 dBm, 避免把百分比当 dBm。 */
+static int mtk_quality_to_rssi(int quality)
+{
+	int rssi;
+	int q;
+
+	if (quality >= 100)
+		return -50;
+
+	if (quality <= 0)
+		return -95;
+
+	if (quality >= 24) {
+		for (rssi = -80; rssi <= -51; rssi++) {
+			q = 24 + ((rssi + 80) * 26) / 10;
+			if (q >= quality)
+				return rssi;
+		}
+	} else {
+		for (rssi = -90; rssi < -80; rssi++) {
+			q = ((rssi + 90) * 26) / 10;
+			if (q >= quality)
+				return rssi;
+		}
+	}
+
+	return -95;
+}
 
 static int mtk_get_scanlist(const char *dev, char *buf, int *len)
 {
@@ -507,6 +608,13 @@ static int mtk_get_scanlist(const char *dev, char *buf, int *len)
 	char cmd[128];
 	int index = 0;
 	int total = -1;
+	int retry = 0;
+	int col;
+	int off;
+	int fi;
+	struct iw_range range;
+	struct iwreq range_wrq = {};
+	int have_range = 0;
 	char *pos;
 	const char *ifname;
 
@@ -514,57 +622,99 @@ static int mtk_get_scanlist(const char *dev, char *buf, int *len)
 	if (!ifname)
 		return -1;
 
+	/* ECR-v11-102: 频率表按信道补 band 与 mhz, 供 rpcd 与 Channel Analysis 使用。 */
+	memset(&range, 0, sizeof(range));
+	range_wrq.u.data.pointer = (caddr_t)&range;
+	range_wrq.u.data.length = sizeof(range);
+	range_wrq.u.data.flags = 0;
+	if (mtk_ioctl(ifname, SIOCGIWRANGE, &range_wrq) >= 0)
+		have_range = 1;
+
 	*len = 0;
+
+	off = 0;
+	for (col = 0; col < SCAN_DATA_MAX; col++) {
+		offsets[col] = off;
+		off += mtk_scan_widths[col];
+	}
 
 	if ((data = (char *)malloc(data_len)) == NULL)
 		return -1;
 
 	sprintf(cmd, "iwpriv %s set SiteSurvey=", ifname);
-	system(cmd);
-
-	sleep(5);
+	/* ECR-v11-102: iwpriv 触发失败时直接返回, 不进入 dump 轮询. */
+	if (system(cmd) != 0) {
+		free(data);
+		return -1;
+	}
 
 	while (1) {
 		memset(data, 0, data_len);
-		if (mtk_get_scanlist_dump(ifname, index, data, sizeof(data))) {
+		if (mtk_get_scanlist_dump(ifname, index, data, data_len)) {
 			free(data);
 			return -1;
 		}
 
-		//printf("%s\n", data);
+		/* ECR-v11-102: 扫描未完成时驱动返回 No BssInfo, 按状态轮询。 */
+		if (!strncmp(data, "No BssInfo", 10)) {
+			if (retry++ < 10) {
+				sleep(1);
+				continue;
+			}
+			free(data);
+			*len = 0;
+			return 0;
+		}
 
 		sscanf(data, "\nTotal=%d", &total);
 
 		strtok(data, "\n");
 		pos = strtok(NULL, "\n");
 
-		offsets[SCAN_DATA_CH] = strstr(pos, "Ch ") - pos;
-		offsets[SCAN_DATA_SSID] = strstr(pos, "SSID ") - pos;
-		offsets[SCAN_DATA_BSSID] = strstr(pos, "BSSID ") - pos;
-		offsets[SCAN_DATA_SECURITY] = strstr(pos, "Security ") - pos;
-		offsets[SCAN_DATA_RSSI] = strstr(pos, "Rssi") - pos;
-		offsets[SCAN_DATA_SIG] = strstr(pos, "Siganl") - pos;
-		offsets[SCAN_DATA_NT] = strstr(pos, "NT") - pos;
-		offsets[SCAN_DATA_SSID_LEN] = strstr(pos, "SSID_Len") - pos;
+		if (!pos || !strstr(pos, "Ch ") || !strstr(pos, "SSID ") ||
+		    !strstr(pos, "BSSID ") || !strstr(pos, "Security ") ||
+		    !strstr(pos, "Siganl") || !strstr(pos, "ExtCH") ||
+		    !strstr(pos, "NT") || !strstr(pos, "SSID_Len")) {
+			free(data);
+			return -1;
+		}
 
 		while (1) {
-			struct iwinfo_crypto_entry *crypto = &e->crypto;
+			struct iwinfo_crypto_entry *crypto;
 			const char *security;
-			uint8_t *mac = e->mac;
-			int ssid_len;
+			const char *nt;
+			uint8_t *mac;
+			int ssid_len = 0;
+			char security_buf[64];
 
 			pos = strtok(NULL, "\n");
 			if (!pos)
 				break;
 
-			sscanf(pos, "%d", &index);
+			sscanf(pos + offsets[SCAN_DATA_NO], "%d", &index);
 
-			if (strncmp(pos + offsets[SCAN_DATA_NT], "In", 2))
+			nt = pos + offsets[SCAN_DATA_NT];
+			while (*nt == ' ')
+				nt++;
+			if (strncmp(nt, "In", 2))
 				continue;
+
+			/* ECR-v11-102: 先清结构体再填字段。 */
+			memset(e, 0, sizeof(*e));
+			crypto = &e->crypto;
+			mac = e->mac;
 
 			security = pos + offsets[SCAN_DATA_SECURITY];
+			/* ECR-v11-102: 只在 Security 列宽内判断, 不扫描到后续列. */
+			snprintf(security_buf, sizeof(security_buf), "%.*s",
+				 (int)mtk_scan_widths[SCAN_DATA_SECURITY], security);
+			security = security_buf;
 			if (!strstr(security, "PSK") && !strstr(security, "OPEN") && !strstr(security, "OWE"))
 				continue;
+
+			/* ECR-v11-102: 调用方缓冲按 IWINFO_BUFSIZE 约定, 超出时截断. */
+			if (*len + sizeof(struct iwinfo_scanlist_entry) > IWINFO_BUFSIZE)
+				break;
 
 			memset(crypto, 0, sizeof(struct iwinfo_crypto_entry));
 
@@ -615,15 +765,65 @@ static int mtk_get_scanlist(const char *dev, char *buf, int *len)
 			e->mode = IWINFO_OPMODE_MASTER;
 
 			sscanf(pos + offsets[SCAN_DATA_CH], "%"SCNu8, &e->channel);
-			sscanf(pos + offsets[SCAN_DATA_RSSI], "%"SCNu8, &e->signal);
 			sscanf(pos + offsets[SCAN_DATA_SIG], "%"SCNu8, &e->quality);
+			e->signal = (uint8_t)(256 + mtk_quality_to_rssi(e->quality));
 			e->quality_max = 100;
+
+			/* ECR-v11-102: 按信道补频率与频段; 频率表未命中时按信道范围回退。 */
+			if (have_range) {
+				for (fi = 0; fi < range.num_frequency; fi++) {
+					if (range.freq[fi].i == e->channel) {
+						e->mhz = range.freq[fi].m;
+						break;
+					}
+				}
+			}
+			if (e->mhz) {
+				e->band = (e->mhz < 3000) ? IWINFO_BAND_24 :
+					  (e->mhz < 5925) ? IWINFO_BAND_5 :
+					  (e->mhz < 7125) ? IWINFO_BAND_6 : IWINFO_BAND_60;
+			} else {
+				e->band = (e->channel <= 14) ? IWINFO_BAND_24 : IWINFO_BAND_5;
+				if (e->channel <= 14)
+					e->mhz = (e->channel == 14) ? 2484 : (2407 + e->channel * 5);
+				else if (e->channel >= 182 && e->channel <= 196)
+					e->mhz = 4000 + e->channel * 5;
+				else
+					e->mhz = 5000 + e->channel * 5;
+			}
+
+			/* ECR-v11-102: ExtCH 与 MaxBW 只填 HT 20/40; 更高带宽需驱动中心频率。 */
+			{
+				const char *extch = pos + offsets[SCAN_DATA_EXTCH];
+				int maxbw = 0;
+
+				while (*extch == ' ')
+					extch++;
+				if (!strncmp(extch, "ABOVE", 5))
+					e->ht_chan_info.secondary_chan_off = 1;
+				else if (!strncmp(extch, "BELOW", 5))
+					e->ht_chan_info.secondary_chan_off = 3;
+				else
+					e->ht_chan_info.secondary_chan_off = 0;
+
+				sscanf(pos + offsets[SCAN_DATA_MAXBW], "%d", &maxbw);
+				if (maxbw == 20 || maxbw == 40) {
+					e->ht_chan_info.primary_chan = e->channel;
+					e->ht_chan_info.chan_width = (maxbw == 40) ? 1 : 0;
+				}
+			}
 
 			sscanf(pos + offsets[SCAN_DATA_BSSID], "%02"SCNx8":%02"SCNx8":%02"SCNx8":%02"SCNx8":%02"SCNx8":%02"SCNx8"",
 				mac + 0, mac + 1, mac + 2, mac + 3, mac + 4, mac + 5);
 
+			/* ECR-v11-102: SSID 长度按用户态缓冲上限钳制后再复制. */
 			sscanf(pos + offsets[SCAN_DATA_SSID_LEN], "%d", &ssid_len);
+			if (ssid_len < 0)
+				ssid_len = 0;
+			if (ssid_len > IWINFO_ESSID_MAX_SIZE)
+				ssid_len = IWINFO_ESSID_MAX_SIZE;
 			memcpy(e->ssid, pos + offsets[SCAN_DATA_SSID], ssid_len);
+			e->ssid[ssid_len] = '\0';
 
 			*len += sizeof(struct iwinfo_scanlist_entry);
 			e++;
@@ -644,7 +844,7 @@ static int mtk_get_scanlist(const char *dev, char *buf, int *len)
 
 static int mtk_get_freqlist(const char *dev, char *buf, int *len)
 {
-	struct iwreq wrq;
+	struct iwreq wrq = {};
 	struct iw_range range;
 	struct iwinfo_freqlist_entry entry;
 	const char* ifname;
@@ -657,6 +857,8 @@ static int mtk_get_freqlist(const char *dev, char *buf, int *len)
 	if (!mtk_is_ifup(ifname))
 		return -1;
 
+	memset(&range, 0, sizeof(range));
+
 	wrq.u.data.pointer = (caddr_t) &range;
 	wrq.u.data.length  = sizeof(struct iw_range);
 	wrq.u.data.flags   = 0;
@@ -667,8 +869,7 @@ static int mtk_get_freqlist(const char *dev, char *buf, int *len)
 
 		for (i = 0; i < range.num_frequency; i++)
 		{
-			/* ECR-v11-102: band 与 flags 原未赋值, 用户态读到栈上
-			 * 残留值, freqlist 显示 60 GHz 与全部 NO_* 能力位 */
+			/* ECR-v11-102: band 与 flags 按频率填值, 避免用户态读到未赋值字段。 */
 			memset(&entry, 0, sizeof(entry));
 			entry.mhz        = range.freq[i].m;
 			entry.channel    = range.freq[i].i;
@@ -678,6 +879,10 @@ static int mtk_get_freqlist(const char *dev, char *buf, int *len)
 							      IWINFO_BAND_60;
 			entry.restricted = 0;
 			entry.flags      = 0;
+
+			/* ECR-v11-102: 调用方缓冲按 IWINFO_BUFSIZE 约定, 超出时截断. */
+			if (bl + sizeof(struct iwinfo_freqlist_entry) > IWINFO_BUFSIZE)
+				break;
 
 			memcpy(&buf[bl], &entry, sizeof(struct iwinfo_freqlist_entry));
 			bl += sizeof(struct iwinfo_freqlist_entry);
@@ -732,27 +937,20 @@ static int mtk_get_hwmodelist(const char *dev, int *buf)
 	const char *ifname;
 	char chans[IWINFO_BUFSIZE] = { 0 };
 	struct iwinfo_freqlist_entry *e = NULL;
-	struct uci_section *s;
-	const char* band = NULL;
+	char band[8] = { 0 };
 	int len = 0;
 
 	*buf = 0;
 
 	/* get hwmode base on uci band config */
-	s = iwinfo_uci_get_radio(dev, "mtwifi");
-	if (!s)
-		goto uciout;
-	
-	band = uci_lookup_option_string(uci_ctx, s, "band");
-
-uciout:
-	iwinfo_uci_free();
-
-	if (band) {
+	if (!mtk_uci_get_band(dev, band, sizeof(band)) && band[0]) {
 		if (!strcmp(band,"2g"))
 			*buf = (IWINFO_80211_N | IWINFO_80211_AX | IWINFO_80211_BE);
 		else if (!strcmp(band,"5g"))
 			*buf = (IWINFO_80211_AC | IWINFO_80211_AX | IWINFO_80211_BE);
+		else if (!strcmp(band,"6g"))
+			/* ECR-v11-102: 6G 分支按 AX 与 BE 上报, 未实测. */
+			*buf = (IWINFO_80211_AX | IWINFO_80211_BE);
 		return 0;
 	}
 
@@ -786,29 +984,24 @@ static int mtk_get_htmodelist(const char *dev, int *buf)
 	const char *ifname;
 	char chans[IWINFO_BUFSIZE] = { 0 };
 	struct iwinfo_freqlist_entry *e = NULL;
-	struct uci_section *s;
-	const char* band = NULL;
+	char band[8] = { 0 };
 	int len = 0;
 
 	*buf = 0;
 
 	/* get htmode base on uci band config */
-	s = iwinfo_uci_get_radio(dev, "mtwifi");
-	if (!s)
-		goto uciout;
-	
-	band = uci_lookup_option_string(uci_ctx, s, "band");
-
-uciout:
-	iwinfo_uci_free();
-
-	if (band) {
+	if (!mtk_uci_get_band(dev, band, sizeof(band)) && band[0]) {
 		if (!strcmp(band,"2g"))
 			*buf = (IWINFO_HTMODE_HT20 | IWINFO_HTMODE_HT40 | IWINFO_HTMODE_HE20 | IWINFO_HTMODE_HE40 | IWINFO_HTMODE_EHT20 | IWINFO_HTMODE_EHT40);
 		else if (!strcmp(band,"5g"))
 			*buf = (IWINFO_HTMODE_VHT20 | IWINFO_HTMODE_VHT40 | IWINFO_HTMODE_VHT80 | IWINFO_HTMODE_VHT160
 			| IWINFO_HTMODE_HE20 | IWINFO_HTMODE_HE40 | IWINFO_HTMODE_HE80 | IWINFO_HTMODE_HE160
 			| IWINFO_HTMODE_EHT20 | IWINFO_HTMODE_EHT40 | IWINFO_HTMODE_EHT80 | IWINFO_HTMODE_EHT160);
+		else if (!strcmp(band,"6g"))
+			/* ECR-v11-102: 6G 分支按 HE 与 EHT 位图上报, 含 EHT320, 未实测. */
+			*buf = (IWINFO_HTMODE_HE20 | IWINFO_HTMODE_HE40 | IWINFO_HTMODE_HE80 | IWINFO_HTMODE_HE160
+			| IWINFO_HTMODE_EHT20 | IWINFO_HTMODE_EHT40 | IWINFO_HTMODE_EHT80 | IWINFO_HTMODE_EHT160
+			| IWINFO_HTMODE_EHT320);
 		return 0;
 	}
 
@@ -845,6 +1038,9 @@ static int mtk_get_htmode(const char *dev, int *buf)
 	struct iwreq wrq;
 	unsigned char bw = 0;
 	unsigned long wmode = 0;
+
+	/* ECR-v11-102: 带宽值未覆盖时按 NOHT 上报, 避免返回成功但输出未赋值. */
+	*buf = IWINFO_HTMODE_NOHT;
 
 	ifname = mtk_dev2phy(dev);
 	if (!ifname)
@@ -1009,6 +1205,40 @@ static int mtk_get_phyname(const char *dev, char *buf)
 	return 0;
 }
 
+/*
+ * ECR-v11-102: 补 lookup_phy, 使 CLI 的 phyname 子命令与 rpcd 的 phyname
+ * 方法可以通过 uci 段名解析到接口名. mtk_dev2phy 返回静态缓冲, 本函数在
+ * 同一次调用内复制到调用者缓冲.
+ */
+static int mtk_lookup_phy(const char *section, char *buf)
+{
+	const char *phy;
+
+	phy = mtk_dev2phy(section);
+	if (!phy)
+		return -1;
+
+	snprintf(buf, IFNAMSIZ, "%s", phy);
+	return 0;
+}
+
+/* ECR-v11-102: MTK 接口没有 nl80211 wiphy 的 sysfs 路径. */
+static int mtk_get_phy_path(const char *phyname, const char **path)
+{
+	(void)phyname;
+	(void)path;
+	return -1;
+}
+
+/* ECR-v11-102: 后端没有信道占用数据源; 返回失败, 避免 rpcd 直接调用空指针. */
+static int mtk_get_survey(const char *dev, char *buf, int *len)
+{
+	(void)dev;
+	(void)buf;
+	(void)len;
+	return -1;
+}
+
 static int mtk_get_mbssid_support(const char *dev, int *buf)
 {
 	*buf = 1;
@@ -1083,7 +1313,8 @@ static int mtk_get_hardware_id(const char *dev, char *buf)
 	memset(id, 0, sizeof(*id));
 
 	ret = iwinfo_hardware_id_from_mtd(id);
-	if (ret != 0)
+	/* ECR-v11-102: mtd 路径在标识不匹配时返回成功但未填 id, 全 0 视为未取得。 */
+	if (ret != 0 || (!id->vendor_id && !id->device_id))
 		ret = mtk_get_hardware_id_from_l1profile(id);
 
 	return ret;
@@ -1150,10 +1381,13 @@ const struct iwinfo_ops mtk_ops = {
 	.bssid            = mtk_get_bssid,
 	.country          = mtk_get_country,
 	.countrylist      = mtk_get_countrylist,
+	.survey           = mtk_get_survey,
 	.hardware_id      = mtk_get_hardware_id,
 	.hardware_name    = mtk_get_hardware_name,
 	.encryption       = mtk_get_encryption,
 	.phyname          = mtk_get_phyname,
+	.lookup_phy       = mtk_lookup_phy,
+	.phy_path         = mtk_get_phy_path,
 	.assoclist        = mtk_get_assoclist,
 	.txpwrlist        = mtk_get_txpwrlist,
 	.scanlist         = mtk_get_scanlist,

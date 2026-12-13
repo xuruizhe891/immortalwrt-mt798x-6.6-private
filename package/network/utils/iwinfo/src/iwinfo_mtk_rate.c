@@ -1,3 +1,7 @@
+/*
+ * ECR 变更索引:
+ * - ECR-v11-102: 对齐驱动 cmm_info.c 的 getRate, 补 VHT MCS10/11 的速率修正
+ */
 #include "mtwifi.h"
 
 #define MAX_NUM_HE_BANDWIDTHS 4
@@ -505,6 +509,10 @@ void getRate(HTTRANSMIT_SETTING HTSetting, ULONG *fLastTxRxRate)
 						 ((UCHAR)HTSetting.field.ShortGI * 192) +
 						 ((UCHAR)MCS);
 		}
+
+		/* ECR-v11-102: VHT MCS10/11 的速率表索引减 2 并按 10/8 补偿, 与驱动 getRate 一致. */
+		if (MCS > 9)
+			rate_index = rate_index - 2;
 	} else {
 		if (HTSetting.field.MODE >= MODE_HTMIX) {
 			MCS = HTSetting.field.MCS;
@@ -536,6 +544,10 @@ void getRate(HTTRANSMIT_SETTING HTSetting, ULONG *fLastTxRxRate)
 		value = (MCSMappingRateTable[rate_index] * 5) / 10;
 	else
 		value =  MCSMappingRateTable[rate_index];
+
+	/* ECR-v11-102: VHT MCS10/11 的速率按 10/8 补偿, 与驱动 getRate 一致. */
+	if (MCS > 9)
+		value = (value * 10) / 8;
 
 	if (HTSetting.field.MODE >= MODE_HTMIX && HTSetting.field.MODE < MODE_VHT)
 		value *= Antenna;
