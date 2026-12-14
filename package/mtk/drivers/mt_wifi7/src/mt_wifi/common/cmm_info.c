@@ -22,6 +22,7 @@
  * - ECR-v11-111: partial_mib_info 无参或无效参数返回失败并输出用法提示
  * - ECR-v11-112: show sysinfo 内存统计避免 UINT16 截断与无符号下溢
  * - ECR-v11-114: show driverinfo 移除写 /tmp/log/FW_version.txt 的副作用
+ * - ECR-v11-115: wtbl_stat 无设备表转储实现时提示不支持
  */
 /****************************************************************************
  ****************************************************************************
@@ -21391,7 +21392,8 @@ INT show_timer_list(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT show_wtbl_state(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	HcWtblRecDump(pAd);
+	/* ECR-v11-115: HcWtblRecDump 为空实现, 明确提示不支持, 保持成功返回 */
+	MTWF_PRINT("%s: wtbl_stat is not supported on this chip\n", __func__);
 	return TRUE;
 }
 

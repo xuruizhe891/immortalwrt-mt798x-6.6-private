@@ -25,6 +25,11 @@
 	--------    ----------    ----------------------------------------------
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-115: greenapinfo 输出改用 MTWF_PRINT, 默认调试级别下可见
+ */
+
 #include "rt_config.h"
 
 #ifdef GREENAP_SUPPORT
@@ -765,6 +770,8 @@ VOID greenap_show(RTMP_ADAPTER *ad)
 	UCHAR band_idx = hc_get_hw_band_idx(ad);
 	struct greenap_ctrl *greenap = &ad->ApCfg.greenap;
 
+	/* ECR-v11-115: show greenapinfo 的输出不依赖调试级别 */
+
 	if (!greenap || (band_idx == INVALID_WIFI_RAM_BAND_NUM))
 		return;
 
@@ -774,7 +781,7 @@ VOID greenap_show(RTMP_ADAPTER *ad)
 		if (!wdev)
 			continue;
 
-		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_GREENAP, DBG_LVL_INFO,
+		MTWF_PRINT(
 				 "\tband(%d), wdev[%d], type(0x%x), up(%d)\n",
 				  HcGetBandByWdev(wdev),
 				  i,
@@ -783,7 +790,7 @@ VOID greenap_show(RTMP_ADAPTER *ad)
 	}
 
 	RTMP_SPIN_LOCK(&greenap->lock);
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_GREENAP, DBG_LVL_INFO,
+	MTWF_PRINT(
 			 "\tGREENAP::greenap_cap(%d), greenap_allow(%d), greeap_suspend(%x), dbdc_mode(%d)\n",
 			  greenap_get_capability(ad),
 			  greenap_get_allow_status(ad),
@@ -791,7 +798,7 @@ VOID greenap_show(RTMP_ADAPTER *ad)
 			  ad->CommonCfg.dbdc_mode);
 	RTMP_SPIN_UNLOCK(&greenap->lock);
 	MAC_IO_READ32(ad->hdev_ctrl, ((band_idx == 0) ? RMAC_RMCR : RMAC_RMCR_BAND_1), &value);
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_GREENAP, DBG_LVL_INFO,
+	MTWF_PRINT(
 			 "\tGREENAP::band_idx(%d), greenap_active(%d)\n",
 			  band_idx,
 			  IsHcGreenAPActive(ad));

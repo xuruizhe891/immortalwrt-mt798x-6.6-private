@@ -16,6 +16,7 @@
  * - ECR-v11-100: CCA 查询与 TMAC/AGG 查询完成后按成功返回, 避免分发层把已执行完的查询判为失败;
  *   AGG 文本拼接失败的分支按失败返回
  * - ECR-v11-114: CCA 查询修改寄存器前保存原值, 读取结束后恢复
+ * - ECR-v11-115: drrinfo 无芯片实现时提示不支持
  */
 
 #ifdef MT7992
@@ -1763,6 +1764,8 @@ static VOID chip_get_sta_pause(RTMP_ADAPTER *pAd, UINT32 *sta_pause)
 
 static INT32 chip_show_drr_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 {
+	/* ECR-v11-115: 本芯片未实现 drrinfo 输出, 明确提示不支持并保持成功返回 */
+	MTWF_PRINT("%s: drrinfo is not supported on this chip\n", __func__);
 	return TRUE;
 }
 
