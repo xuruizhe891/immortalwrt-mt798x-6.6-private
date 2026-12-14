@@ -4,7 +4,7 @@
  * - ECR-v11-076: 删除无承载点的 RADIUS 入口
  * - ECR-v11-079: 同芯片双频的第二频段页面把芯片级共享键标为无效（该控件已由 ECR-v11-099 删除）
  * - ECR-v11-098: 界面按频段约束 802.11 标准选项、htmode 带宽与频段选择, 并按旧实现效果迁移旧值
- * - ECR-v11-099: 删除无效的 WHNAT 开关, 修正 TWT 与 40MHz 共存文案, 限制 MAC 列表条数, 补充 MLO 地址与 EHT 说明, 维持 mtwifi 企业模式不开放, Mu-MIMO 与 OFDMA 控件按设备 htmode 过滤
+ * - ECR-v11-099: 删除无效的 WHNAT 开关, 修正 TWT 与 40MHz 共存文案, 限制 MAC 列表条数, 补充 MLO 地址与 EHT 说明, 维持 mtwifi 企业模式不开放, Mu-MIMO 与 OFDMA 控件按设备 htmode 过滤, 禁用态保存保留五个依赖 _freq 的控件键, 能力列表缺少既有 htmode 时保留原值
  */
 'use strict';
 'require view';
@@ -655,8 +655,13 @@ var CBIWifiFrequencyValue = form.Value.extend({
 
 		this.toggleWifiBand(elem);
 
-		/* ECR-v11-098: 过滤后原 htmode 可能不在选项内, 此时回落到第一项, 不留下空选择框。 */
-		if (htval && bwdt.querySelector('option[value="' + htval + '"]'))
+		/* ECR-v11-099: 能力列表缺少既有 htmode (如 5G 位图未报 N 与 HT) 时追加原值选项并选中,
+		 * 使 formvalue 与 cfgvalue 相等, 保存不改写用户未改动的 htmode。 */
+		if (htval && !bwdt.querySelector('option[value="' + htval + '"]')) {
+			bwdt.add(E('option', { value: htval }, [ htval ]));
+			bwdt.parentNode.style.display = '';
+		}
+		if (htval)
 			bwdt.value = htval;
 		else if (bwdt.options.length > 0)
 			bwdt.selectedIndex = 0;
