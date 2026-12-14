@@ -122,8 +122,8 @@
 - `devices.txt` 的名称表由 `0001` 补丁加入 MT7990/MT7992 条目；Hardware 名称显示依赖该表与 id 匹配。
 
 4.8 能力位图与静态表：
-- `hwmodelist` 先按 uci `band` 返回固定位图：2.4G 为 N|AX|BE（缺 B/G），5G 为 AC|AX|BE（缺 A/N），6G 为 AX|BE（代码已补，未实测）。uci 不命中时回退 `freqlist`，只看第一个条目 `channel <= 14` 判 2.4G，否则 5G；回退路径不区分 6G。
-- `htmodelist` 同样两条路径；2.4G 与 5G 返回固定位图，5G 不含 EHT320；6G 为 HE/EHT 位图（含 EHT320，代码已补，未实测）。
+- `hwmodelist`/`htmodelist` 先按 uci `band` 返回固定位图，uci 不命中时回退 `freqlist`，只看第一个条目 `channel <= 14` 判 2.4G，否则 5G；回退路径不区分 6G。界面与脚本的模式、宽度选项以这两条路径的位图为数据源。
+- 核对界面选项前先核对两条路径的位图与驱动能力集合是否一致；驱动侧判据为 `cmm_cfg.c` 的 `CFG_WMODE_MAP` 与 `wmode_valid_and_correct` 按 `PHY_CAP_N`、`PHY_CAP_AC`、`PHY_CAP_AX`、`PHY_CAP_BE` 的裁剪。位图与驱动能力不一致时，界面会回落并可能改写用户既有 htmode；这条链路属界面缺陷，由 `luci-app-mtwifi-cfg` 侧修正。
 - `htmode` 按带宽与 PHY mode 映射，含 EHT320 case；带宽 switch 只覆盖 20/40/80/8080/160/320，未覆盖的带宽值按 NOHT 上报；设备实际返回取决于驱动 `OID_802_11_BW` 与 PHY mode，不以 `htmodelist` 代替。
 - `countrylist` 是静态表，驱动没有列表接口；CLI 以 `IWINFO_ISO3166_NAMES` 全表匹配静态表条目，输出只列静态表中存在的国家。条目数现取，不写死。
 - `txpwrlist` 恒返回 -1；CLI 输出 `No TX power information available`，界面功率下拉只有 driver default。`txpower_offset` 与 `frequency_offset` 是 `*buf=0; return -1` 的桩，CLI 显示 unknown。
@@ -180,7 +180,7 @@
 
 剩余缺口：
 1. `txpwrlist` 返回 -1，界面功率下拉只有 driver default；
-2. `hwmodelist` 2.4G 缺 B/G，5G 缺 A/N；补全会让界面 Legacy 可选，而 `mtwifi_cfg` 的空 `htmode` 会使 `bandwidth_dat` 返回 nil 并退出，属跨包联动，暂不补；
+2. 能力位图未包含的标准不提供对应界面选项；补入 Legacy 相关位（`a`/`b`/`g`）会让界面 Legacy 可选，而 `mtwifi_cfg` 的空 `htmode` 会使 `bandwidth_dat` 返回 nil 并退出，属跨包联动，暂不补；
 3. `assoclist` 的 expected throughput（`thr`）无数据源，结构清零后输出 0；
 4. `countrylist` 是静态表，驱动无列表接口；
 5. `noise`、`center_chan`、`txpower_offset`、`frequency_offset` 无数据源或为桩；

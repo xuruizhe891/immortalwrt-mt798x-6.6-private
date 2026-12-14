@@ -1,6 +1,6 @@
 /*
  * ECR 变更索引:
- * - ECR-v11-102: mtk_dev2phy 返回缓冲、freqlist 初始化、EHT DCM 判据修正、scanlist 字段补全与 SSID 边界修正、signal/quality 无数据源返回 -1、hwmodelist/htmodelist 的 band 释放后使用、survey/lookup_phy/phy_path 补齐与 6G 分支、assoclist/scanlist/freqlist 缓冲边界截断、htmode 未知带宽默认值、assoclist 输出清零与 noise 钳制、设备名长度检查与 ifreq 清零
+ * - ECR-v11-102: mtk_dev2phy 返回缓冲、freqlist 初始化、EHT DCM 判据修正、scanlist 字段补全与 SSID 边界修正、signal/quality 无数据源返回 -1、hwmodelist/htmodelist 的 band 释放后使用、survey/lookup_phy/phy_path 补齐与 6G 分支、hwmodelist/htmodelist 的 5G 能力位图补 N 与 HT20/HT40、assoclist/scanlist/freqlist 缓冲边界截断、htmode 未知带宽默认值、assoclist 输出清零与 noise 钳制、设备名长度检查与 ifreq 清零
  */
 #include <inttypes.h>
 #include "iwinfo.h"
@@ -947,7 +947,8 @@ static int mtk_get_hwmodelist(const char *dev, int *buf)
 		if (!strcmp(band,"2g"))
 			*buf = (IWINFO_80211_N | IWINFO_80211_AX | IWINFO_80211_BE);
 		else if (!strcmp(band,"5g"))
-			*buf = (IWINFO_80211_AC | IWINFO_80211_AX | IWINFO_80211_BE);
+			/* ECR-v11-102: 5G 驱动含 WMODE_AN 且 PHY_CAP_HT 成立, 能力位图补 N. */
+			*buf = (IWINFO_80211_N | IWINFO_80211_AC | IWINFO_80211_AX | IWINFO_80211_BE);
 		else if (!strcmp(band,"6g"))
 			/* ECR-v11-102: 6G 分支按 AX 与 BE 上报, 未实测. */
 			*buf = (IWINFO_80211_AX | IWINFO_80211_BE);
@@ -969,7 +970,8 @@ static int mtk_get_hwmodelist(const char *dev, int *buf)
 			}
 			else //5Ghz
 			{
-				*buf = (IWINFO_80211_AC | IWINFO_80211_AX | IWINFO_80211_BE);
+				/* ECR-v11-102: 5G 能力位图含 N, 与驱动 WMODE_AN 一致. */
+				*buf = (IWINFO_80211_N | IWINFO_80211_AC | IWINFO_80211_AX | IWINFO_80211_BE);
 			}
 		}
 
@@ -994,7 +996,9 @@ static int mtk_get_htmodelist(const char *dev, int *buf)
 		if (!strcmp(band,"2g"))
 			*buf = (IWINFO_HTMODE_HT20 | IWINFO_HTMODE_HT40 | IWINFO_HTMODE_HE20 | IWINFO_HTMODE_HE40 | IWINFO_HTMODE_EHT20 | IWINFO_HTMODE_EHT40);
 		else if (!strcmp(band,"5g"))
-			*buf = (IWINFO_HTMODE_VHT20 | IWINFO_HTMODE_VHT40 | IWINFO_HTMODE_VHT80 | IWINFO_HTMODE_VHT160
+			/* ECR-v11-102: 5G 支持 802.11n, htmodelist 补 HT20 与 HT40. */
+			*buf = (IWINFO_HTMODE_HT20 | IWINFO_HTMODE_HT40
+			| IWINFO_HTMODE_VHT20 | IWINFO_HTMODE_VHT40 | IWINFO_HTMODE_VHT80 | IWINFO_HTMODE_VHT160
 			| IWINFO_HTMODE_HE20 | IWINFO_HTMODE_HE40 | IWINFO_HTMODE_HE80 | IWINFO_HTMODE_HE160
 			| IWINFO_HTMODE_EHT20 | IWINFO_HTMODE_EHT40 | IWINFO_HTMODE_EHT80 | IWINFO_HTMODE_EHT160);
 		else if (!strcmp(band,"6g"))
@@ -1020,7 +1024,8 @@ static int mtk_get_htmodelist(const char *dev, int *buf)
 			}
 			else //5Ghz
 			{
-				*buf = (IWINFO_HTMODE_VHT20 | IWINFO_HTMODE_VHT40 | IWINFO_HTMODE_VHT80 | IWINFO_HTMODE_VHT160
+				/* ECR-v11-102: 5G 支持 802.11n, htmodelist 补 HT20 与 HT40. */
+				*buf = (IWINFO_HTMODE_HT20 | IWINFO_HTMODE_HT40 | IWINFO_HTMODE_VHT20 | IWINFO_HTMODE_VHT40 | IWINFO_HTMODE_VHT80 | IWINFO_HTMODE_VHT160
 				| IWINFO_HTMODE_HE20 | IWINFO_HTMODE_HE40 | IWINFO_HTMODE_HE80 | IWINFO_HTMODE_HE160
 				| IWINFO_HTMODE_EHT20 | IWINFO_HTMODE_EHT40 | IWINFO_HTMODE_EHT80 | IWINFO_HTMODE_EHT160);
 			}
