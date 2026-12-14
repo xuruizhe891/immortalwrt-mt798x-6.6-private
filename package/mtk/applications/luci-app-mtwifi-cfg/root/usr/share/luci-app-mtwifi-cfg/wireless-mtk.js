@@ -1265,6 +1265,7 @@ return view.extend({
 					o.default = o.disabled;
 					/* ECR-v11-098: 关闭时写 0 而非删除键, 避免脚本按缺键跳过写入而保留 dat 旧值。 */
 					o.rmempty = false;
+					o.retain = isDisabled;
 
 					/* ECR-v11-098: 选项按 band 给出; n_only 选项受驱动能力限制为仅 802.11n,
 					 * 旧值按旧实现的实际效果迁移, 具体映射见下方 cfgvalue。 */
@@ -1638,18 +1639,22 @@ return view.extend({
 					o = ss.taboption('advanced', form.Flag, 'mumimo_dl', _('MU-MIMO DL'), _('需在设备页开启 MU-MIMO 波束成形；关闭时驱动会把该值归零。'));
 					add_dep_he_be_iface(o, radioNet.getWifiDeviceName());
 					o.default = o.disabled;
+					o.retain = isDisabled;
 
 					o = ss.taboption('advanced', form.Flag, 'mumimo_ul', _('MU-MIMO UL'));
 					add_dep_he_be_iface(o, radioNet.getWifiDeviceName());
 					o.default = o.disabled;
+					o.retain = isDisabled;
 
 					o = ss.taboption('advanced', form.Flag, 'ofdma_dl', _('OFDMA DL'));
 					add_dep_he_be_iface(o, radioNet.getWifiDeviceName());
 					o.default = o.enabled;
+					o.retain = isDisabled;
 
 					o = ss.taboption('advanced', form.Flag, 'ofdma_ul', _('OFDMA UL'));
 					add_dep_he_be_iface(o, radioNet.getWifiDeviceName());
 					o.default = o.enabled;
+					o.retain = isDisabled;
 
 					o = ss.taboption('advanced', form.Flag, 'amsdu', _('A-MSDU'));
 					o.depends('mode', 'ap');
