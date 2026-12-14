@@ -33,6 +33,9 @@
  *   at2lm_for_channel 改用 printk 输出, 不再向入参缓冲写入;
  *   highprirate 的逗号分段循环在写栈数组前判 HIGHPRI_MAX_TYPE_SDO 上界;
  *   SHOW 统计按统一命令路径的活跃字段取值, 能力缺失的子命令改为提示后返回成功
+ * - ECR-v11-110: show 空串参数判据修复与 highprirate 非 SDO 遍历上界修正:
+ *   eap_stats 无参输出用法提示, mgmtrate 与 highprirate 无参显示全部类型;
+ *   highprirate 非 SDO 分支按 HIGHPRI_MAX_TYPE 遍历, 显式越界参数保持报错
  */
 
 #include "rt_config.h"
@@ -15778,7 +15781,8 @@ INT Show_Eap_Stats_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT64 avg_latency = 0, avg_cnt = 0;
 #endif /* EAP_ENHANCE_STATS_SUPPORT */
 
-	if (arg == NULL) {
+	/* ECR-v11-110: show 分发无值参数时传非 NULL 空串, 需同时判空串 */
+	if (arg == NULL || strlen(arg) == 0) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
 				"Please enter in the format \"iwpriv <inf_name> show eap_stats=<sta wcid>\"\n");
 		return TRUE;
@@ -22676,7 +22680,8 @@ INT show_mgmtrate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		return FALSE;
 	}
 
-	if (arg != NULL)
+	/* ECR-v11-110: show 分发无值参数时传非 NULL 空串, 空串保持 0xFF 显示全部类型 */
+	if (arg != NULL && strlen(arg) > 0)
 		ratetype = os_str_tol(arg, 0, 10);
 
 	MTWF_PRINT("Mgmt Rate Enable = %x, ratetype = %x\n\n", wdev->eap.eap_mgmrate_en, ratetype);
@@ -23038,7 +23043,8 @@ INT show_high_pri_rate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	bandIdx = HcGetBandByWdev(wdev);
 
-	if (arg != NULL)
+	/* ECR-v11-110: show 分发无值参数时传非 NULL 空串, 空串保持 0xFF 显示全部类型 */
+	if (arg != NULL && strlen(arg) > 0)
 		ratetype = os_str_tol(arg, 0, 10);
 	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY))
 		MTWF_PRINT("ratetype = %x\n\n", ratetype);
@@ -23125,7 +23131,13 @@ INT show_high_pri_rate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		}
 	} else {
-		for (i = HIGHPRI_ARP; i < HIGHPRI_MAX_TYPE_SDO; i++) {
+		/* ECR-v11-110: 非 SDO 分支只支持 HIGHPRI_MAX_TYPE 个类型, 上界改该值使
+		 * 空串 0xFF 遍历全部类型; 显式越界参数保持原报错 */
+		if (ratetype != 0xFF && ratetype >= HIGHPRI_MAX_TYPE) {
+			MTWF_PRINT("error mgmt rate type!\n");
+			return FALSE;
+		}
+		for (i = HIGHPRI_ARP; i < HIGHPRI_MAX_TYPE; i++) {
 			if (ratetype != 0xFF && i != ratetype)
 				continue;
 
