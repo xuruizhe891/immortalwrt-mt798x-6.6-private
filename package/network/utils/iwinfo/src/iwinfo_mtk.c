@@ -1,6 +1,6 @@
 /*
  * ECR 变更索引:
- * - ECR-v11-102: mtk_dev2phy 返回缓冲、freqlist 初始化、EHT DCM 判据修正、scanlist 字段补全与 SSID 边界修正、signal/quality 无数据源返回 -1、hwmodelist/htmodelist 的 band 释放后使用、survey/lookup_phy/phy_path 补齐与 6G 分支、hwmodelist/htmodelist 的 5G 能力位图补 N 与 HT20/HT40、assoclist/scanlist/freqlist 缓冲边界截断、htmode 未知带宽默认值、assoclist 输出清零与 noise 钳制、设备名长度检查与 ifreq 清零
+ * - ECR-v11-102: mtk_dev2phy 返回缓冲、freqlist 初始化、EHT DCM 判据修正、scanlist 字段补全与 SSID 边界修正、signal/quality 无数据源返回 -1、hwmodelist/htmodelist 的 band 释放后使用、survey/lookup_phy/phy_path 补齐与 6G 分支、hwmodelist/htmodelist 的 5G 能力位图补 N 与 HT20/HT40、hwmodelist/htmodelist 的 freqlist 回退分支补 6G 判定、assoclist/scanlist/freqlist 缓冲边界截断、htmode 未知带宽默认值、assoclist 输出清零与 noise 钳制、设备名长度检查与 ifreq 清零
  */
 #include <inttypes.h>
 #include "iwinfo.h"
@@ -964,7 +964,12 @@ static int mtk_get_hwmodelist(const char *dev, int *buf)
 	{
 		for (e = (struct iwinfo_freqlist_entry *)chans; e->channel; e++ )
 		{
-			if (e->channel <= 14 ) //2.4Ghz
+			/* ECR-v11-102: 6G 信道号与 2.4G 信道号重叠, 回退路径按 freqlist 的 mhz 分档判频段. */
+			if (e->band == IWINFO_BAND_6)
+			{
+				*buf = (IWINFO_80211_AX | IWINFO_80211_BE);
+			}
+			else if (e->channel <= 14 ) //2.4Ghz
 			{
 				*buf = (IWINFO_80211_N | IWINFO_80211_AX | IWINFO_80211_BE);
 			}
@@ -1018,7 +1023,14 @@ static int mtk_get_htmodelist(const char *dev, int *buf)
 	{
 		for (e = (struct iwinfo_freqlist_entry *)chans; e->channel; e++ )
 		{
-			if (e->channel <= 14 ) //2.4Ghz
+			/* ECR-v11-102: 6G 信道号与 2.4G 信道号重叠, 回退路径按 freqlist 的 mhz 分档判频段. */
+			if (e->band == IWINFO_BAND_6)
+			{
+				*buf = (IWINFO_HTMODE_HE20 | IWINFO_HTMODE_HE40 | IWINFO_HTMODE_HE80 | IWINFO_HTMODE_HE160
+				| IWINFO_HTMODE_EHT20 | IWINFO_HTMODE_EHT40 | IWINFO_HTMODE_EHT80 | IWINFO_HTMODE_EHT160
+				| IWINFO_HTMODE_EHT320);
+			}
+			else if (e->channel <= 14 ) //2.4Ghz
 			{
 				*buf = (IWINFO_HTMODE_HT20 | IWINFO_HTMODE_HT40 | IWINFO_HTMODE_HE20 | IWINFO_HTMODE_HE40 | IWINFO_HTMODE_EHT20 | IWINFO_HTMODE_EHT40);
 			}

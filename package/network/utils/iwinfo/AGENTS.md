@@ -122,7 +122,7 @@
 - `devices.txt` 的名称表由 `0001` 补丁加入 MT7990/MT7992 条目；Hardware 名称显示依赖该表与 id 匹配。
 
 4.8 能力位图与静态表：
-- `hwmodelist`/`htmodelist` 先按 uci `band` 返回固定位图，uci 不命中时回退 `freqlist`，只看第一个条目 `channel <= 14` 判 2.4G，否则 5G；回退路径不区分 6G。界面与脚本的模式、宽度选项以这两条路径的位图为数据源。
+- `hwmodelist`/`htmodelist` 先按 uci 段名的 `band` 选项返回固定位图（`2g`、`5g`、`6g` 分支）；uci 不命中时回退 `freqlist`，按 `mtk_get_freqlist` 以 mhz 分档填写的 `band` 判 `IWINFO_BAND_6`，命中时返回与 uci `6g` 分支相同的 6G 位图，其余按 `channel <= 14` 区分 2.4G 与 5G。界面与脚本的模式、宽度选项以这两条路径的位图为数据源。
 - 核对界面选项前先核对两条路径的位图与驱动能力集合是否一致；驱动侧判据为 `cmm_cfg.c` 的 `CFG_WMODE_MAP` 与 `wmode_valid_and_correct` 按 `PHY_CAP_N`、`PHY_CAP_AC`、`PHY_CAP_AX`、`PHY_CAP_BE` 的裁剪。位图与驱动能力不一致时，界面会回落并可能改写用户既有 htmode；这条链路属界面缺陷，由 `luci-app-mtwifi-cfg` 侧修正。
 - `htmode` 按带宽与 PHY mode 映射，含 EHT320 case；带宽 switch 只覆盖 20/40/80/8080/160/320，未覆盖的带宽值按 NOHT 上报；设备实际返回取决于驱动 `OID_802_11_BW` 与 PHY mode，不以 `htmodelist` 代替。
 - `countrylist` 是静态表，驱动没有列表接口；CLI 以 `IWINFO_ISO3166_NAMES` 全表匹配静态表条目，输出只列静态表中存在的国家。条目数现取，不写死。
@@ -156,7 +156,7 @@
 
 5.13 rpcd 方法面：方法表存在不等于后端实现存在；`mtk_ops` 的 survey/lookup_phy/phy_path 已补齐，但 survey 与 phy_path 是失败桩、lookup_phy 只做段名解析。survey 返回空回复不等于驱动支持信道占用统计；见 5.17。
 
-5.14 6G 与三频：`hwmodelist`/`htmodelist` 已补 6G 分支（AX|BE 与 HE/EHT 位图），但无三频设备实测；`hwmodelist`/`htmodelist` 的 `freqlist` 回退只按 `channel <= 14` 区分 2.4G 与 5G，6G 信道按该阈值落入 2.4G 或 5G 分支，`mtk_get_frequency` 的 `5000 + channel * 5` 换算也不适用于 6G 信道编号；`htmodelist` 的 6G 位图已含 EHT320，`hwmodelist` 的 802.11 标准位图无法表达 EHT320，`htmode` 另有 EHT320 case。本设备是 DBDC 双频，不触发；三频或 6G 设备触发。
+5.14 6G 与三频：`hwmodelist`/`htmodelist` 的 6G 位图由 uci `band=6g` 分支与 `freqlist` 回退分支给出：`hwmodelist` 为 AX|BE，`htmodelist` 为 HE20/HE40/HE80/HE160 与 EHT20/EHT40/EHT80/EHT160/EHT320；`freqlist` 回退按 `mtk_get_freqlist` 以 mhz 分档填写的 `band` 判 `IWINFO_BAND_6`（6G 信道号 1 至 14 与 2.4G 重叠，不能按信道号判 6G）。`mtk_get_frequency` 按信道号换算（`2407 + channel * 5`、`4000 + channel * 5` 或 `5000 + channel * 5`），驱动 `SIOCGIWFREQ` 的 `.m` 只回填信道号，6G 信道编号不适用该换算；`hwmodelist` 的 802.11 标准位图无法表达 EHT320，`htmode` 另有 EHT320 case。三频或 6G 设备触发，本设备是 DBDC 双频，不触发。
 
 5.15 速率表：`iwinfo_mtk_rate.c` 的 HE/EHT/VHT 表是厂商表；表内存在与相邻值不连续的数值，在回驱动 `cmm_info.c` 的同名表核对前，不得判笔误，也不得与标准表直接对齐或自行修正。`getRate` 必须与驱动同名实现逐项对照：VHT MCS10/11 在取值前索引减 2、取值后按 10/8 补偿；HE 与 EHT 表在同一带宽与流数位置可能不同，不能相互替代。
 
@@ -185,7 +185,7 @@
 4. `countrylist` 是静态表，驱动无列表接口；
 5. `noise`、`center_chan`、`txpower_offset`、`frequency_offset` 无数据源或为桩；
 6. `survey` 无信道占用数据源，只有失败桩；rpcd 在失败桩返回 -1 时不发送回复，返回形态为空回复；
-7. 6G 的 `freqlist` 回退路径不适用（回退只按 `channel <= 14` 区分 2.4G 与 5G，6G 信道按该阈值落入 2.4G 或 5G 分支）；`hwmodelist` 的 802.11 标准位图不含 EHT320，`htmodelist` 的 6G 位图已含 EHT320 但未实测；
+7. `hwmodelist` 的 802.11 标准位图无法表达 EHT320；6G 与 2.4G 的信道号 1 至 14 重叠，`freqlist` 回退按 `mtk_get_freqlist` 以 mhz 分档填写的 `band` 判 `IWINFO_BAND_6`，不能按信道号判 6G；
 8. `phy_path` 无 sysfs 路径，只有失败桩；
 9. `assoclist` 的 `rx_bytes`/`tx_bytes` 在驱动 MAC 表里可能为 0，`signal_avg` 只取 `AvgRssi0`；
 10. `IS_AKM_WPA3PSK` 未覆盖 `SAE_EXT`，当前路径不触发；
