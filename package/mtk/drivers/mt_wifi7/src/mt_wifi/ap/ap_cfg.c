@@ -36,6 +36,8 @@
  * - ECR-v11-110: show 空串参数判据修复与 highprirate 非 SDO 遍历上界修正:
  *   eap_stats 无参输出用法提示, mgmtrate 与 highprirate 无参显示全部类型;
  *   highprirate 非 SDO 分支按 HIGHPRI_MAX_TYPE 遍历, 显式越界参数保持报错
+ * - ECR-v11-114: show_mgmtrate 与 show_high_pri_rate 的 CCK 掩码改用局部副本,
+ *   不再修改运行配置与全局固定速率表
  */
 
 #include "rt_config.h"
@@ -22668,7 +22670,7 @@ Error:
 
 INT show_mgmtrate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
-	union _HTTRANSMIT_SETTING *transmit;
+	union _HTTRANSMIT_SETTING *transmit, transmit_view;
 	struct wifi_dev *wdev = NULL;
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	UCHAR i, ratetype = 0xFF, str[10] = {"\0"};
@@ -22721,16 +22723,18 @@ INT show_mgmtrate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		}
 
 		transmit = &wdev->eap.mgmphymode[i];
+		/* ECR-v11-114: CCK 掩码只用于显示, 在局部副本上处理, 不改运行配置 */
+		transmit_view = *transmit;
 
 		MTWF_PRINT("RateType = %d-%s\n", i, str);
-		MTWF_PRINT("%s Transmit = %x\n", str, transmit->word);
-		if (transmit->field.MODE == MODE_CCK) {
+		MTWF_PRINT("%s Transmit = %x\n", str, transmit_view.word);
+		if (transmit_view.field.MODE == MODE_CCK) {
 			MTWF_PRINT("Enable %s Preamble\n",
-					(transmit->field.MCS & 0x4) ? "Short" : "Long");
-			transmit->field.MCS &= 0x3;
+					(transmit_view.field.MCS & 0x4) ? "Short" : "Long");
+			transmit_view.field.MCS &= 0x3;
 		}
 		MTWF_PRINT("%s PhyMode = %d, Mcs = %d, BW = %d\n\n", str,
-			transmit->field.MODE + 1, transmit->field.MCS, transmit->field.BW);
+			transmit_view.field.MODE + 1, transmit_view.field.MCS, transmit_view.field.BW);
 	}
 
 	return TRUE;
@@ -23028,7 +23032,8 @@ Error:
 
 INT show_high_pri_rate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
-	union _HTTRANSMIT_SETTING *transmit;
+	union _HTTRANSMIT_SETTING *transmit, transmit_view;
+	struct SDO_Fixed_Rate fixed_rate;
 	struct wifi_dev *wdev = NULL;
 	UCHAR bandIdx;
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
@@ -23119,14 +23124,16 @@ INT show_high_pri_rate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					(sdo_fixed_rate_global[bandIdx][i].band_mlo & 0x1) ?
 					"mlo group" : "one band");
 			else {
-				if (sdo_fixed_rate_global[bandIdx][i]._FRIDX_.field.phymode == MODE_CCK) {
+				/* ECR-v11-114: CCK 掩码只用于显示, 在局部副本上处理, 不改全局固定速率表 */
+				fixed_rate = sdo_fixed_rate_global[bandIdx][i];
+				if (fixed_rate._FRIDX_.field.phymode == MODE_CCK) {
 					MTWF_PRINT("%s Preamble\n",
-						(sdo_fixed_rate_global[bandIdx][i]._FRIDX_.field.mcs & 0x4) ? "Short" : "Long");
-					sdo_fixed_rate_global[bandIdx][i]._FRIDX_.field.mcs &= 0x3;
+						(fixed_rate._FRIDX_.field.mcs & 0x4) ? "Short" : "Long");
+					fixed_rate._FRIDX_.field.mcs &= 0x3;
 				}
 				MTWF_PRINT("%s:last time set fixedrate PhyMode=%d,Mcs=%d,in %s\n",
-					str, sdo_fixed_rate_global[bandIdx][i]._FRIDX_.field.phymode + 1, sdo_fixed_rate_global[bandIdx][i]._FRIDX_.field.mcs,
-					(sdo_fixed_rate_global[bandIdx][i].band_mlo & 0x1) ?
+					str, fixed_rate._FRIDX_.field.phymode + 1, fixed_rate._FRIDX_.field.mcs,
+					(fixed_rate.band_mlo & 0x1) ?
 					"mlo group" : "one band");
 			}
 		}
@@ -23165,16 +23172,18 @@ INT show_high_pri_rate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 
 			transmit = &wdev->eap.hpriphymode[i];
+			/* ECR-v11-114: CCK 掩码只用于显示, 在局部副本上处理, 不改运行配置 */
+			transmit_view = *transmit;
 
 			MTWF_PRINT("RateType = %d-%s\n", i, str);
-			MTWF_PRINT("%s Transmit = %x\n", str, transmit->word);
-			if (transmit->field.MODE == MODE_CCK) {
+			MTWF_PRINT("%s Transmit = %x\n", str, transmit_view.word);
+			if (transmit_view.field.MODE == MODE_CCK) {
 				MTWF_PRINT("Enable %s Preamble\n",
-						(transmit->field.MCS & 0x4) ? "Short" : "Long");
-				transmit->field.MCS &= 0x3;
+						(transmit_view.field.MCS & 0x4) ? "Short" : "Long");
+				transmit_view.field.MCS &= 0x3;
 			}
 			MTWF_PRINT("%s PhyMode = %d, Mcs = %d, BW = %d\n\n", str,
-				transmit->field.MODE + 1, transmit->field.MCS, transmit->field.BW);
+				transmit_view.field.MODE + 1, transmit_view.field.MCS, transmit_view.field.BW);
 		}
 	}
 

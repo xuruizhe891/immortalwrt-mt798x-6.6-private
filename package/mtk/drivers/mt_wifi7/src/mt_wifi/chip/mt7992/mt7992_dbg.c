@@ -15,6 +15,7 @@
  * ECR 变更索引:
  * - ECR-v11-100: CCA 查询与 TMAC/AGG 查询完成后按成功返回, 避免分发层把已执行完的查询判为失败;
  *   AGG 文本拼接失败的分支按失败返回
+ * - ECR-v11-114: CCA 查询修改寄存器前保存原值, 读取结束后恢复
  */
 
 #ifdef MT7992
@@ -1084,12 +1085,18 @@ static INT32 chip_show_protect_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 static INT32 chip_show_cca_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 {
 	UINT32 val = 0;
+	UINT32 orig_debug_cr = 0;
+	UINT32 orig_wf_off_2c = 0, orig_wf_14 = 0, orig_wf_18 = 0, orig_wf_4c = 0;
 	RTMP_ADAPTER *pAd = ctrl->priv;
 
-	MAC_IO_READ32(pAd->hdev_ctrl, RMAC_DEBUG_CR, &val);
-	val |= (1 << 31); /* For Band0 */
+	MAC_IO_READ32(pAd->hdev_ctrl, RMAC_DEBUG_CR, &orig_debug_cr);
+	val = orig_debug_cr | (1 << 31); /* For Band0 */
 	MAC_IO_WRITE32(pAd->hdev_ctrl, RMAC_DEBUG_CR, val);
 	/* Debug CR */
+	MAC_IO_READ32(pAd->hdev_ctrl, (WF_CFG_OFF_BASE + 0x2c), &orig_wf_off_2c);
+	MAC_IO_READ32(pAd->hdev_ctrl, (WF_CFG_BASE + 0x14), &orig_wf_14);
+	MAC_IO_READ32(pAd->hdev_ctrl, (WF_CFG_BASE + 0x18), &orig_wf_18);
+	MAC_IO_READ32(pAd->hdev_ctrl, (WF_CFG_BASE + 0x4c), &orig_wf_4c);
 	MAC_IO_WRITE32(pAd->hdev_ctrl, (WF_CFG_OFF_BASE + 0x2c), 0xf);
 	MAC_IO_WRITE32(pAd->hdev_ctrl, (WF_CFG_BASE + 0x14), 0x1f);
 	MAC_IO_WRITE32(pAd->hdev_ctrl, (WF_CFG_BASE + 0x18), 0x06060606);
@@ -1107,6 +1114,12 @@ static INT32 chip_show_cca_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	MTWF_PRINT("-- CCA Prim: %d, SE20: %d, SEC40: %d\n",
 			  ((val & (1 << 14)) >> 14), ((val & (1 << 6)) >> 6),
 			  ((val & (1 << 5)) >> 5));
+	/* ECR-v11-114: 恢复进入前的 RMAC_DEBUG_CR 与 WF_CFG 寄存器值 */
+	MAC_IO_WRITE32(pAd->hdev_ctrl, RMAC_DEBUG_CR, orig_debug_cr);
+	MAC_IO_WRITE32(pAd->hdev_ctrl, (WF_CFG_OFF_BASE + 0x2c), orig_wf_off_2c);
+	MAC_IO_WRITE32(pAd->hdev_ctrl, (WF_CFG_BASE + 0x14), orig_wf_14);
+	MAC_IO_WRITE32(pAd->hdev_ctrl, (WF_CFG_BASE + 0x18), orig_wf_18);
+	MAC_IO_WRITE32(pAd->hdev_ctrl, (WF_CFG_BASE + 0x4c), orig_wf_4c);
 	/* ECR-v11-100: 本函数已完成寄存器读取与打印, 返回 0 会被 show 分发判为失败 */
 	return TRUE;
 }

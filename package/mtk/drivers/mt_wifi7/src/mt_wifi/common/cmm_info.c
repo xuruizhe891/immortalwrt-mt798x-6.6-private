@@ -21,6 +21,7 @@
  *   能力缺失的芯片调试回调改为提示后按成功返回
  * - ECR-v11-111: partial_mib_info 无参或无效参数返回失败并输出用法提示
  * - ECR-v11-112: show sysinfo 内存统计避免 UINT16 截断与无符号下溢
+ * - ECR-v11-114: show driverinfo 移除写 /tmp/log/FW_version.txt 的副作用
  */
 /****************************************************************************
  ****************************************************************************
@@ -447,33 +448,7 @@ extern void os_system_tx_queue_dump(PNET_DEV dev);
 static UINT32 debug_lvl = DBG_LVL_OFF;
 static UINT32 debug_cat = DBG_CAT_ALL;
 
-static VOID fw_ram_ver_to_file(char *ramVerStr)
-{
-	char *filePath = "/tmp/log/FW_version.txt";
-	MT_OS_FD_EXT srcf;
-	INT8 Ret;
-
-	os_file_open_ext(filePath, (MT_OS_FD_EXT *)&srcf, O_WRONLY|O_CREAT|O_TRUNC, 0);
-	if (srcf.Status) {
-		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_DEBUG,
-			"Open file \"%s\" failed!\n", filePath);
-		return;
-	}
-
-	Ret = os_file_write_ext(srcf, ramVerStr, strlen(ramVerStr));
-	if (Ret) {
-		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_DEBUG,
-			"Write file \"%s\" failed! Ret=%d\n",
-			filePath, Ret);
-	}
-
-	Ret = os_file_close_ext(srcf);
-	if (Ret) {
-		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_DEBUG,
-			"Close file \"%s\" failed! Ret=%d\n",
-			filePath, Ret);
-	}
-}
+/* ECR-v11-114: 不再向 /tmp/log/FW_version.txt 写入固件版本, 该文件在本仓无读取方 */
 
 /*
     ==========================================================================
@@ -509,7 +484,6 @@ INT show_driverinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #else
 	hwifi_get_fw_info(pAd, WM_CPU, fw_ver, build_date, fw_ver_long);
 	MTWF_PRINT("WM - FW ver: %s, build date: %s\n", fw_ver, build_date);
-	fw_ram_ver_to_file(fw_ver_long);
 	hwifi_get_fw_info(pAd, WA_CPU, fw_ver, build_date, fw_ver_long);
 	MTWF_PRINT("WA - FW ver: %s, build date: %s\n", fw_ver, build_date);
 	hwifi_get_fw_info(pAd, DSP_CPU, fw_ver, build_date, fw_ver_long);
