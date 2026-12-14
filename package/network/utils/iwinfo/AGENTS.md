@@ -110,9 +110,9 @@
 
 4.6 标准 WEXT 与私有 OID：
 - SIOCGIWMODE 的 `.mode` 取值 1/2/3/6 映射 AdHoc/Client/Master/Monitor。
-- SIOCGIWFREQ 的 `.freq.m` 在 MTK 驱动是**信道号**，不是 MHz；`mtk_get_channel` 直接返回它，`mtk_get_frequency` 由信道号换算。把它当 MHz 会导致 channel 与 frequency 同时错。
+- SIOCGIWFREQ 的 `.freq.m` 在 MTK 驱动是**信道号**，不是 MHz；`mtk_get_channel` 直接返回它。`mtk_get_frequency` 先取该信道号，再以 `SIOCGIWRANGE` 频率表首项 mhz 判接口频段：首项 mhz 落在 5925 至 7124 区间判为 6G，按 6G 公式换算（channel 2 为 5935，channel <= 233 为 `channel * 5 + 5950`，其余返回失败）；判为非 6G 或频率表不可用时按 2.4G/5G/4.9G 信道号公式换算。把它当 MHz 会导致 channel 与 frequency 同时错。
 - SIOCGIWRATE 的 `.u.bitrate.value` 是 bps；`mtk_get_bitrate` 除以 1000 后返回 kbps；CLI 再除以 1000 显示 MBit/s；rpcd 原样输出 kbps。
-- SIOCGIWRANGE 的 `range.freq[i].m` 是 MHz、`.i` 是信道号；`freqlist` 与 `frequency` 是两条独立路径，不能互相代替。
+- SIOCGIWRANGE 的 `range.freq[i].m` 是 MHz、`.i` 是信道号；该表受 UAPI `IW_MAX_FREQUENCIES` 上限约束，超出项不返回。`freqlist` 按表项逐项输出并按 mhz 分档填 `band`；`mtk_get_frequency` 只用表首项 mhz 判 6G 频段，2.4G 与 5G 仍按信道号公式换算，不按表项查值。
 - `RT_PRIV_IOCTL` + `OID_802_11_COUNTRYCODE` 回填 4 字节，用户态只取前 2 字节；`OID_802_11_BW` 与 `RT_OID_802_11_PHY_MODE` 共同决定 htmode；`OID_802_11_SECURITY_TYPE` 回填 `security_info` 的三个 32 位字段。
 - `mtk_get_freqlist`、`mtk_get_htmode`、`mtk_get_encryption` 在源码层自带接口 up 检查；`0002` 补丁又在 `mtk_ioctl` 层统一短路一次。接口 down 时返回失败属预期，不代表驱动损坏。
 
@@ -156,7 +156,7 @@
 
 5.13 rpcd 方法面：方法表存在不等于后端实现存在；`mtk_ops` 的 survey/lookup_phy/phy_path 已补齐，但 survey 与 phy_path 是失败桩、lookup_phy 只做段名解析。survey 返回空回复不等于驱动支持信道占用统计；见 5.17。
 
-5.14 6G 与三频：`hwmodelist`/`htmodelist` 的 6G 位图由 uci `band=6g` 分支与 `freqlist` 回退分支给出：`hwmodelist` 为 AX|BE，`htmodelist` 为 HE20/HE40/HE80/HE160 与 EHT20/EHT40/EHT80/EHT160/EHT320；`freqlist` 回退按 `mtk_get_freqlist` 以 mhz 分档填写的 `band` 判 `IWINFO_BAND_6`（6G 信道号 1 至 14 与 2.4G 重叠，不能按信道号判 6G）。`mtk_get_frequency` 按信道号换算（`2407 + channel * 5`、`4000 + channel * 5` 或 `5000 + channel * 5`），驱动 `SIOCGIWFREQ` 的 `.m` 只回填信道号，6G 信道编号不适用该换算；`hwmodelist` 的 802.11 标准位图无法表达 EHT320，`htmode` 另有 EHT320 case。三频或 6G 设备触发，本设备是 DBDC 双频，不触发。
+5.14 6G 与三频：`hwmodelist`/`htmodelist` 的 6G 位图由 uci `band=6g` 分支与 `freqlist` 回退分支给出：`hwmodelist` 为 AX|BE，`htmodelist` 为 HE20/HE40/HE80/HE160 与 EHT20/EHT40/EHT80/EHT160/EHT320；`freqlist` 回退按 `mtk_get_freqlist` 以 mhz 分档填写的 `band` 判 `IWINFO_BAND_6`（6G 信道号 1 至 14 与 2.4G 重叠，不能按信道号判 6G）。6G 接口的频段判据是 `SIOCGIWRANGE` 频率表首项 mhz 落在 5925 至 7124 区间（`num_frequency` 为 0 或首项 m 为 0 时不判 6G）；`mtk_get_frequency` 用它判频段后，6G 按驱动 `channel_to_frequency` 的 6G 分支换算（channel 2 为 5935，channel <= 233 为 `channel * 5 + 5950`，其余返回失败，不回退 5G 公式），非 6G 或频率表不可用时按 2.4G/5G/4.9G 信道号公式换算；`mtk_get_scanlist` 主路径按频率表查 mhz 后分档（含 6G），表项未命中且表首项判为 6G 时置 `IWINFO_BAND_6` 并按同一 6G 公式填 `mhz`（公式返回 0 时 `mhz` 保持 0），否则按 `channel <= 14` 判 2.4G 并按 2.4G/4.9G/5G 公式回退。`SIOCGIWRANGE` 受 UAPI `IW_MAX_FREQUENCIES` 上限约束，6G 信道数可超过该上限，高信道不在频率表内；频率表不可用（含接口 down 被 `0002` 补丁拦截）时上述 6G 判据不生效并回退到 2.4G/5G 信道号判据。`hwmodelist` 的 802.11 标准位图无法表达 EHT320，`htmode` 另有 EHT320 case。三频或 6G 设备触发，本设备是 DBDC 双频，不触发。
 
 5.15 速率表：`iwinfo_mtk_rate.c` 的 HE/EHT/VHT 表是厂商表；表内存在与相邻值不连续的数值，在回驱动 `cmm_info.c` 的同名表核对前，不得判笔误，也不得与标准表直接对齐或自行修正。`getRate` 必须与驱动同名实现逐项对照：VHT MCS10/11 在取值前索引减 2、取值后按 10/8 补偿；HE 与 EHT 表在同一带宽与流数位置可能不同，不能相互替代。
 
@@ -171,12 +171,13 @@
 2. `mtk_get_freqlist` 每项清零并填 band/flags，ioctl 前清零 range；
 3. `fill_rate_info` 不再以 MCS 高位推断 DCM；
 4. `mtk_get_signal`、`mtk_get_quality`、`mtk_get_quality_max` 无数据源时返回 -1，界面显示 unknown；
-5. `mtk_get_scanlist` 按数据行宽度表解析，补 band/mhz、HT 20/40、signal 反推、SSID 钳制与结构体清零；检查 iwpriv 触发返回值；Security 判断限制在列宽内；
+5. `mtk_get_scanlist` 按数据行宽度表解析，补 band/mhz、HT 20/40、signal 反推、SSID 钳制与结构体清零；频率表未命中时按表首项判 6G 频段并填 `IWINFO_BAND_6` 与 6G mhz（ECR-v11-102）；检查 iwpriv 触发返回值；Security 判断限制在列宽内；
 6. `mtk_get_assoclist`、`mtk_get_scanlist`、`mtk_get_freqlist` 按调用方 `IWINFO_BUFSIZE` 约定截断输出，`assoclist` 的 `Num` 截到 `MAX_NUMBER_OF_MAC`；
 7. `mtk_get_hardware_id` 在 mtd 返回成功但 id 全 0 时回退 l1profile；
 8. `mtk_ops` 补 `survey`（失败桩）、`lookup_phy`（段名解析）、`phy_path`（失败桩）；
 9. `hwmodelist`/`htmodelist` 补 6G 分支（未实测）；
-10. `mtk_get_htmode` 未覆盖带宽按 NOHT 上报；`mtk_get_assoclist` 每条清零并钳制 noise；`mtk_dev2phy`/`mtk_probe` 拒绝超长设备名，`mtk_is_ifup` 清零 ifreq；`getRate` 补 VHT MCS10/11 修正。
+10. `mtk_get_htmode` 未覆盖带宽按 NOHT 上报；`mtk_get_assoclist` 每条清零并钳制 noise；`mtk_dev2phy`/`mtk_probe` 拒绝超长设备名，`mtk_is_ifup` 清零 ifreq；`getRate` 补 VHT MCS10/11 修正；
+11. `mtk_get_frequency` 按 `SIOCGIWRANGE` 表首项判 6G 频段，6G 信道按驱动 `channel_to_frequency` 的 6G 公式换算，无法换算时返回失败（ECR-v11-102）；
 
 剩余缺口：
 1. `txpwrlist` 返回 -1，界面功率下拉只有 driver default；
@@ -185,7 +186,7 @@
 4. `countrylist` 是静态表，驱动无列表接口；
 5. `noise`、`center_chan`、`txpower_offset`、`frequency_offset` 无数据源或为桩；
 6. `survey` 无信道占用数据源，只有失败桩；rpcd 在失败桩返回 -1 时不发送回复，返回形态为空回复；
-7. `hwmodelist` 的 802.11 标准位图无法表达 EHT320；6G 与 2.4G 的信道号 1 至 14 重叠，`freqlist` 回退按 `mtk_get_freqlist` 以 mhz 分档填写的 `band` 判 `IWINFO_BAND_6`，不能按信道号判 6G；
+7. `hwmodelist` 的 802.11 标准位图无法表达 EHT320；6G 与 2.4G 的信道号 1 至 14 重叠，`freqlist` 回退按 `mtk_get_freqlist` 以 mhz 分档填写的 `band` 判 `IWINFO_BAND_6`，`mtk_get_frequency` 与 `mtk_get_scanlist` 的 6G 判据按 `SIOCGIWRANGE` 表首项 mhz，不能按信道号判 6G；频率表不可用时回退现有 2.4G/5G 判据（ECR-v11-102）；
 8. `phy_path` 无 sysfs 路径，只有失败桩；
 9. `assoclist` 的 `rx_bytes`/`tx_bytes` 在驱动 MAC 表里可能为 0，`signal_avg` 只取 `AvgRssi0`；
 10. `IS_AKM_WPA3PSK` 未覆盖 `SAE_EXT`，当前路径不触发；

@@ -1,6 +1,6 @@
 /*
  * ECR 变更索引:
- * - ECR-v11-102: mtk_dev2phy 返回缓冲、freqlist 初始化、EHT DCM 判据修正、scanlist 字段补全与 SSID 边界修正、signal/quality 无数据源返回 -1、hwmodelist/htmodelist 的 band 释放后使用、survey/lookup_phy/phy_path 补齐与 6G 分支、hwmodelist/htmodelist 的 5G 能力位图补 N 与 HT20/HT40、hwmodelist/htmodelist 的 freqlist 回退分支补 6G 判定、assoclist/scanlist/freqlist 缓冲边界截断、htmode 未知带宽默认值、assoclist 输出清零与 noise 钳制、设备名长度检查与 ifreq 清零
+ * - ECR-v11-102: mtk_dev2phy 返回缓冲、freqlist 初始化、EHT DCM 判据修正、scanlist 字段补全与 SSID 边界修正、signal/quality 无数据源返回 -1、hwmodelist/htmodelist 的 band 释放后使用、survey/lookup_phy/phy_path 补齐与 6G 分支、hwmodelist/htmodelist 的 5G 能力位图补 N 与 HT20/HT40、hwmodelist/htmodelist 的 freqlist 回退分支补 6G 判定、mtk_get_frequency 与 mtk_get_scanlist 的 6G 频段判定与信道换算、assoclist/scanlist/freqlist 缓冲边界截断、htmode 未知带宽默认值、assoclist 输出清零与 noise 钳制、设备名长度检查与 ifreq 清零
  */
 #include <inttypes.h>
 #include "iwinfo.h"
@@ -249,10 +249,37 @@ static int mtk_get_center_chan2(const char *dev, int *buf)
 	return -1;
 }
 
+/* ECR-v11-102: SIOCGIWRANGE 的频率表按当前接口频段生成, 首项 mhz 可判 6G;
+ * 表项数受 IW_MAX_FREQUENCIES 上限约束, 6G 信道数可超出该上限, 首项判定不受影响;
+ * num_frequency 为 0 或首项 m 为 0 时不判 6G. */
+static int mtk_range_is_6g(const struct iw_range *range)
+{
+	if (!range || range->num_frequency == 0)
+		return 0;
+
+	return (range->freq[0].m >= 5925 && range->freq[0].m < 7125);
+}
+
+/* ECR-v11-102: 6G 信道换算与驱动 channel_to_frequency 的 6G 分支一致;
+ * 6G 信道 1 至 14 与 2.4G 信道号重叠, 不能按信道号区间判频段. */
+static int mtk_6g_channel_to_mhz(int channel)
+{
+	if (channel == 2)
+		return 5935;
+
+	if (channel > 0 && channel <= 233)
+		return channel * 5 + 5950;
+
+	return 0;
+}
+
 static int mtk_get_frequency(const char *dev, int *buf)
 {
 	int channel;
+	int freq;
 	struct iwreq wrq;
+	struct iw_range range;
+	struct iwreq range_wrq = {};
 	const char *ifname;
 
 	ifname = mtk_dev2phy(dev);
@@ -265,6 +292,20 @@ static int mtk_get_frequency(const char *dev, int *buf)
 
 		if (channel <= 0)
 			return -1;
+
+		/* ECR-v11-102: 6G 信道号与 2.4G/5G 重叠, 按 SIOCGIWRANGE 表首项判频段;
+		 * 判为 6G 但公式无法换算时返回失败, 不回退到 5G 公式. */
+		memset(&range, 0, sizeof(range));
+		range_wrq.u.data.pointer = (caddr_t)&range;
+		range_wrq.u.data.length = sizeof(range);
+		range_wrq.u.data.flags = 0;
+		if (mtk_ioctl(ifname, SIOCGIWRANGE, &range_wrq) >= 0 && mtk_range_is_6g(&range)) {
+			freq = mtk_6g_channel_to_mhz(channel);
+			if (!freq)
+				return -1;
+			*buf = freq;
+			return 0;
+		}
 
 		if (channel > 14) {
 			if (channel >= 182 && channel <= 196)
@@ -281,7 +322,6 @@ static int mtk_get_frequency(const char *dev, int *buf)
 	}
 
 	return -1;
-	
 }
 
 static int mtk_get_txpower(const char *dev, int *buf)
@@ -769,7 +809,7 @@ static int mtk_get_scanlist(const char *dev, char *buf, int *len)
 			e->signal = (uint8_t)(256 + mtk_quality_to_rssi(e->quality));
 			e->quality_max = 100;
 
-			/* ECR-v11-102: 按信道补频率与频段; 频率表未命中时按信道范围回退。 */
+			/* ECR-v11-102: 按信道补频率与频段; 频率表未命中时按接口频段回退。 */
 			if (have_range) {
 				for (fi = 0; fi < range.num_frequency; fi++) {
 					if (range.freq[fi].i == e->channel) {
@@ -782,6 +822,11 @@ static int mtk_get_scanlist(const char *dev, char *buf, int *len)
 				e->band = (e->mhz < 3000) ? IWINFO_BAND_24 :
 					  (e->mhz < 5925) ? IWINFO_BAND_5 :
 					  (e->mhz < 7125) ? IWINFO_BAND_6 : IWINFO_BAND_60;
+			} else if (have_range && mtk_range_is_6g(&range)) {
+				/* ECR-v11-102: 频率表项数受 IW_MAX_FREQUENCIES 上限, 6G 高信道不在表内;
+				 * 首项判为 6G 时按 6G 公式回退, 6G 信道号与 2.4G/5G 重叠不能按信道号判频段. */
+				e->band = IWINFO_BAND_6;
+				e->mhz = mtk_6g_channel_to_mhz(e->channel);
 			} else {
 				e->band = (e->channel <= 14) ? IWINFO_BAND_24 : IWINFO_BAND_5;
 				if (e->channel <= 14)
