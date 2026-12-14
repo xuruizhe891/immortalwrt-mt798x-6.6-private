@@ -2,7 +2,7 @@
 
 > 本文件只放「进场时不带上就会系统性走错」的内容。通用方法论见 0802 文档保管仓（`/mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353`）的 `docs/SYSTEM.md` 与 `docs/01-rules.md`；本仓根目录没有 `docs/`。
 > 本文件不写会随代码基线与 `.config` 变化的数值（文件条数、键条目数、函数行号、版本号、Hash），需要时按第 2 节命令现取。引用任何历史文档的结论前，先按第 4 节复核。
-> 界面层在同级 `../luci-app-mtwifi-cfg/`；反向读取层在 `../../network/utils/iwinfo/`。三个目录共同构成一次配置保存的完整链路，只改其中一处必然产生「界面显示已改、设备行为未改」或「脚本写了、界面无法设置」的断裂。
+> 界面层在同级 `../luci-app-mtwifi-cfg/`；反向读取层在 `../../../network/utils/iwinfo/`。三个目录共同构成一次配置保存的完整链路，只改其中一处必然产生「界面显示已改、设备行为未改」或「脚本写了、界面无法设置」的断裂。
 
 **文档时效义务**：本文件及其中引用的文档，若与当次代码、构建产物或实机读数不符，即属过期。发现过期时，先向使用者说明过期处与当次证据，再重新阅读对应代码与产物，更新本文件及相关文档。修改后不提交，但必须修正；不得以「历史记录」「上次已验证」为由保留过期内容。
 
@@ -94,6 +94,8 @@ find build_dir/*/mtwifi-cfg-*/  -name mtwifi_cfg
 
 3.12 产品语义不是缺陷。`MldGroup=0` 是单链路 MLD，不是「关闭 MLO」；`TWTSupport` 的 1/2/3 是 ITWT/BTWT/两者；`legacy_rates` 的选项表达的是「最低准入标准」，不是速率上限；`MacAddress` 两源皆空写空串与「保留旧值」各有语义；`country` 为空保留旧 dat 值。`MldGroup` 不在每次重置的键表内，dat 可残留历史多值（例如两值而 `BssidNum` 为 1）；驱动按 `i >= BssidNum` 截断，残留无害，但 `BssidNum` 增大后旧值会进入新 BSS。判错：凭「看起来不一致」就改语义；把界面文案的旧表述当成驱动契约。
 
+3.13 单行长度上限。驱动读 profile 时把整行原样拷入 2048 字节的临时缓冲且不判长度，整行超过 2047 字节即越界写；`datconf` 写盘同样不截断，配置面写入的值长度是唯一防线。`AccessControlList%d` 的键名最长 19 字符，每条 MAC 连分隔符占 18 字节，条数上限为 112；驱动的 ACL 数组容量 129 是另一口径，不能当作可写入条数。判错：把数组容量当写入上限；只按条数判定而不按字节判定（uci 手工写入超长单条时条数上限挡不住）。
+
 ## 4. 改动前必读：生命周期四问与跨层清单
 
 4.1 动任何一处之前，先走完从写入端到消费端的整条链路，逐环回答四问：这一环谁写入、谁读取、失败路径是什么、失败能否观测。本仓没有自动化测试兜底，编译通过只证明文件被装进了包，不证明行为正确；缺陷只在实机或脚本行为对照中暴露。
@@ -113,7 +115,7 @@ find build_dir/*/mtwifi-cfg-*/  -name mtwifi_cfg
 - 新增芯片差异优先落到策略表与键表；不要把芯片名判断散进 AP 循环或写盘段。
 
 4.4 界面与反向读取的联动（改键前必查）：
-- 界面能提供哪些取值由 `iwinfo` 的返回值决定：`freqlist` 决定信道列表（标准 WEXT `SIOCGIWRANGE`，当前可用）；`hwmodelist` 按 uci `band` 返回位图（2.4G 缺 `B`/`G`、5G 缺 `A`/`N`，影响 `htmode` 与模式回落）；`countrylist` 是静态表（与脚本的 `countryRegions` 条目集合当前一致，但 region 值只在脚本表里）；`txpowerlist` 是空实现。`iwinfo <接口> htmode` 返回驱动实际支持的带宽枚举，与 `hwmodelist` 是两条路径（前者读驱动带宽与 PHY mode，后者按 uci `band` 返回固定位图）；界面选项过滤与模式回落以两者的交集为准。
+- 界面能提供哪些取值由 `iwinfo` 的返回值决定：`freqlist` 决定信道列表（标准 WEXT `SIOCGIWRANGE`，当前可用）；`hwmodelist` 按 uci `band` 返回位图（2.4G 缺 `B`/`G`、5G 缺 `A`/`N`，影响 `htmode` 与模式回落）；`countrylist` 是静态表（与脚本的 `countryRegions` 条目集合当前一致，但 region 值只在脚本表里）；`txpowerlist` 是空实现。`iwinfo <接口> htmode` 因 CLI 按首字母分派实际执行 `htmodelist`，与 `iwinfo <接口> htmodelist` 输出相同，返回 HT 模式位图（优先按 uci `band` 返回固定位图，uci 不命中时回退 `freqlist`）；后端 `mtk_get_htmode` 另读驱动 `OID_802_11_BW` 与 `RT_OID_802_11_PHY_MODE`，只返回当前带宽对应的单个 `IWINFO_HTMODE_*`，由 `iwinfo info` 的 HT Mode 行展示，不能当作支持带宽列表。界面选项过滤与模式回落以 `iwinfo info` 的 `hwmodes`/`htmodes` 位图为数据源。
 - `mtk_dev2phy` 对含 `ra`/`apcli` 的接口名直接返回，对其他名字查 uci `phy`；返回前先复制到静态缓冲再释放 uci，调用者必须在同一次调用内使用。
 - 改界面选项、默认值、带宽过滤、国家码列表时，先确认 `iwinfo` 的返回值形态；界面能选而脚本不认的值会让 setup 在查表处退出。
 - 界面文件安装时覆盖为全局 `wireless.js`，同时通过 `sed` 就地修改 `network.js` 的设备名正则；mac80211 路径共用同一文件，改控件时必须保留 `hwtype != 'mtwifi'` 分支的既有行为。

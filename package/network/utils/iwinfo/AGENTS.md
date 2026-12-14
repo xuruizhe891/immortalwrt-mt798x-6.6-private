@@ -1,7 +1,7 @@
 # iwinfo 目录工作准则
 
 > 本文件只放「进场时不带上就会系统性走错」的内容。通用方法论见 0802 文档保管仓（`/mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353`）的 `docs/SYSTEM.md` 与 `docs/01-rules.md`；798x 仓根目录没有 `docs/`。
-> 本目录是上游 `iwinfo.git` 源码加本地 `src/` 附加文件与 `patches/` 补丁，不是完整源码树；界面层在同级 `../luci-app-mtwifi-cfg/`，配置面在 `package/mtk/applications/mtwifi-cfg/`，rpcd 插件源码在 rpcd 包内，三者都不在本目录。
+> 本目录是上游 `iwinfo.git` 源码加本地 `src/` 附加文件与 `patches/` 补丁，不是完整源码树；界面层在 `package/mtk/applications/luci-app-mtwifi-cfg/`，配置面在 `package/mtk/applications/mtwifi-cfg/`，rpcd 插件源码在 rpcd 包内，三者都不在本目录。
 > 本文件不写会随代码基线变化的值（文件条数、行号、结构体大小、版本号、Hash、实测条数）；需要时按第 2 节与第 4 节的命令现取。引用任何历史文档的结论前先按第 5 节复核。
 
 **文档时效义务**：本文件及其中引用的文档，若与当次代码、构建产物或实机读数不符，即属过期。发现过期时，先向使用者说明过期处与当次证据，再重新阅读对应代码与产物，更新本文件及相关文档。修改后不提交，但必须修正；不得以「历史记录」「上次已验证」为由保留过期内容。
@@ -156,7 +156,7 @@
 
 5.13 rpcd 方法面：方法表存在不等于后端实现存在；`mtk_ops` 的 survey/lookup_phy/phy_path 已补齐，但 survey 与 phy_path 是失败桩、lookup_phy 只做段名解析。survey 返回空回复不等于驱动支持信道占用统计；见 5.17。
 
-5.14 6G 与三频：`hwmodelist`/`htmodelist` 已补 6G 分支（AX|BE 与 HE/EHT 位图），但无三频设备实测；`freqlist` 回退按 `5000 + channel * 5` 对 6G 信道编号不适用；EHT320 只有 `htmode` 的 case，能力位图不含。本设备是 DBDC 双频，不触发；三频或 6G 设备触发。
+5.14 6G 与三频：`hwmodelist`/`htmodelist` 已补 6G 分支（AX|BE 与 HE/EHT 位图），但无三频设备实测；`hwmodelist`/`htmodelist` 的 `freqlist` 回退只按 `channel <= 14` 区分 2.4G 与 5G，6G 信道按该阈值落入 2.4G 或 5G 分支，`mtk_get_frequency` 的 `5000 + channel * 5` 换算也不适用于 6G 信道编号；`htmodelist` 的 6G 位图已含 EHT320，`hwmodelist` 的 802.11 标准位图无法表达 EHT320，`htmode` 另有 EHT320 case。本设备是 DBDC 双频，不触发；三频或 6G 设备触发。
 
 5.15 速率表：`iwinfo_mtk_rate.c` 的 HE/EHT/VHT 表是厂商表；表内存在与相邻值不连续的数值，在回驱动 `cmm_info.c` 的同名表核对前，不得判笔误，也不得与标准表直接对齐或自行修正。`getRate` 必须与驱动同名实现逐项对照：VHT MCS10/11 在取值前索引减 2、取值后按 10/8 补偿；HE 与 EHT 表在同一带宽与流数位置可能不同，不能相互替代。
 
@@ -185,7 +185,7 @@
 4. `countrylist` 是静态表，驱动无列表接口；
 5. `noise`、`center_chan`、`txpower_offset`、`frequency_offset` 无数据源或为桩；
 6. `survey` 无信道占用数据源，只有失败桩；rpcd 在失败桩返回 -1 时不发送回复，返回形态为空回复；
-7. 6G 的 `freqlist` 回退路径不适用，EHT320 能力位图未上报；
+7. 6G 的 `freqlist` 回退路径不适用（回退只按 `channel <= 14` 区分 2.4G 与 5G，6G 信道按该阈值落入 2.4G 或 5G 分支）；`hwmodelist` 的 802.11 标准位图不含 EHT320，`htmodelist` 的 6G 位图已含 EHT320 但未实测；
 8. `phy_path` 无 sysfs 路径，只有失败桩；
 9. `assoclist` 的 `rx_bytes`/`tx_bytes` 在驱动 MAC 表里可能为 0，`signal_avg` 只取 `AvgRssi0`；
 10. `IS_AKM_WPA3PSK` 未覆盖 `SAE_EXT`，当前路径不触发；
