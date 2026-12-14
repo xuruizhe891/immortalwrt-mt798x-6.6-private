@@ -150,8 +150,8 @@ function l1dat_parser.load_l1_profile(path)
                  })
     --local nixio = require("nixio")
     local chipset_num = {}
-    local dir = io.popen("ls /etc/wireless/")
-    if not dir then return end
+    -- ECR-v11-099: 原实现在此执行 io.popen("ls /etc/wireless/") 且不读不关;
+    -- 该输出在后续逻辑中没有使用, 删除后不影响解析结果, 也不再留下未关闭的管道句柄与 ls 子进程。
     local fd = io.open(path, "r")
     if not fd then return end
 
@@ -173,11 +173,16 @@ function l1dat_parser.load_l1_profile(path)
                     devs[k1][k2] = v or ""
                 else
                     k1 = string.match(k, "INDEX(%d+)")
-                    k1 = tonumber(k1) + 1
-                    devs[k1]["INDEX"] = v
+                    -- ECR-v11-099: 带等号但不以 INDEX 开头的行不属于设备表; tonumber(nil) 返回 nil,
+                    -- 原实现对 nil 做加法会在解析阶段抛出 Lua 错误, 使整份 profile 不可用。
+                    -- 已安装的 l1profile 只有 INDEX 键且首行 Default 不含等号, 故本分支只防御手工修改。
+                    if k1 then
+                        k1 = tonumber(k1) + 1
+                        devs[k1]["INDEX"] = v
 
-                    chipset_num[v] = (not chipset_num[v] and 1) or chipset_num[v] + 1
-                    devs[k1]["mainidx"] = chipset_num[v]
+                        chipset_num[v] = (not chipset_num[v] and 1) or chipset_num[v] + 1
+                        devs[k1]["mainidx"] = chipset_num[v]
+                    end
                 end
             --else
             --    nixio.syslog("warning", "skip line without '=' "..line)

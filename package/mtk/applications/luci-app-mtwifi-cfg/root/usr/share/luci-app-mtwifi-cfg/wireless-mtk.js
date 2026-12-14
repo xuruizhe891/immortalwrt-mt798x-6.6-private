@@ -4,7 +4,7 @@
  * - ECR-v11-076: 删除无承载点的 RADIUS 入口
  * - ECR-v11-079: 同芯片双频的第二频段页面把芯片级共享键标为无效（该控件已由 ECR-v11-099 删除）
  * - ECR-v11-098: 界面按频段约束 802.11 标准选项、htmode 带宽与频段选择, 并按旧实现效果迁移旧值
- * - ECR-v11-099: 删除无效的 WHNAT 开关, 修正 TWT 与 40MHz 共存文案, 限制 MAC 列表条数, 补充 MLO 地址与 EHT 说明, 维持 mtwifi 企业模式不开放
+ * - ECR-v11-099: 删除无效的 WHNAT 开关, 修正 TWT 与 40MHz 共存文案, 限制 MAC 列表条数, 补充 MLO 地址与 EHT 说明, 维持 mtwifi 企业模式不开放, Mu-MIMO 与 OFDMA 控件按设备 htmode 过滤
  */
 'use strict';
 'require view';
@@ -342,6 +342,19 @@ function add_dep_be_feature(o) {
 	o.depends({'_freq': 'EHT80', '!contains': true});
 	o.depends({'_freq': 'EHT160', '!contains': true});
 	o.depends({'_freq': 'EHT320', '!contains': true});
+}
+
+/* ECR-v11-099: 接口页的 Mu-MIMO 与 OFDMA 控件依赖设备页的 htmode, 而 _freq 位于设备段,
+ * 接口段内必须用 configname.sectionid.optionname 的点号形式引用。脚本只在 HE/EHT 分支写
+ * 这些键, 故每个依赖项同时要求 mode=ap 与对应 htmode; 多项之间为 OR, 合起来即 AP 且 HE/EHT。 */
+function add_dep_he_be_iface(o, devname) {
+	var htmodes = ['HE20', 'HE40', 'HE80', 'HE160', 'EHT20', 'EHT40', 'EHT80', 'EHT160', 'EHT320'];
+
+	for (var i = 0; i < htmodes.length; i++) {
+		var dep = { mode: 'ap', '!contains': true };
+		dep['wireless.' + devname + '._freq'] = htmodes[i];
+		o.depends(dep);
+	}
 }
 
 /* ECR-v11-099: 驱动读 profile 时把整行原样拷入 2048 字节的临时缓冲且不判长度, 整行须不超过
@@ -1620,20 +1633,22 @@ return view.extend({
 					o.datatype = 'range(1,255)';
 					o.depends('mode', 'ap');
 
+					/* ECR-v11-099: 脚本只在 HE/EHT 分支写 MuMimo/PpMuMimo 与 Ofdma 键,
+					 * 11n/ac 模式这些控件改动不进入 dat; 控件按设备页 htmode 过滤。 */
 					o = ss.taboption('advanced', form.Flag, 'mumimo_dl', _('MU-MIMO DL'), _('需在设备页开启 MU-MIMO 波束成形；关闭时驱动会把该值归零。'));
-					o.depends('mode', 'ap');
+					add_dep_he_be_iface(o, radioNet.getWifiDeviceName());
 					o.default = o.disabled;
 
 					o = ss.taboption('advanced', form.Flag, 'mumimo_ul', _('MU-MIMO UL'));
-					o.depends('mode', 'ap');
+					add_dep_he_be_iface(o, radioNet.getWifiDeviceName());
 					o.default = o.disabled;
 
 					o = ss.taboption('advanced', form.Flag, 'ofdma_dl', _('OFDMA DL'));
-					o.depends('mode', 'ap');
+					add_dep_he_be_iface(o, radioNet.getWifiDeviceName());
 					o.default = o.enabled;
 
 					o = ss.taboption('advanced', form.Flag, 'ofdma_ul', _('OFDMA UL'));
-					o.depends('mode', 'ap');
+					add_dep_he_be_iface(o, radioNet.getWifiDeviceName());
 					o.default = o.enabled;
 
 					o = ss.taboption('advanced', form.Flag, 'amsdu', _('A-MSDU'));

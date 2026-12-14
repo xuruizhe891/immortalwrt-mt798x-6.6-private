@@ -4,6 +4,8 @@
 # This is free software, licensed under the GNU General Public License v2.
 # See /LICENSE for more information.
 #
+# ECR 变更索引:
+# - ECR-v11-099: BE3600SDB 的 profile 安装路径按实际目录名 BE3600SBD 引用
 
 include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/version.mk
@@ -140,6 +142,7 @@ define Package/wifi-profile/install
 	fi
 endef
 
+# ECR-v11-099: SKU 值为 BE3600SDB, 源码目录名为 BE3600SBD, 末两位顺序不同; 安装路径按实际目录名。
 define Package/wifi-dats/install
 	$(INSTALL_DIR) $(1)/etc/wireless/mediatek/
 
@@ -165,7 +168,7 @@ ifneq ($(CONFIG_MTK_WIFI7_PROFILING_SUPPORT),y)
 	# Example combination Kite.
 	if [ "$$(CONFIG_first_card_name)" = "MT7992" -o "$$(CONFIG_second_card_name)" = "MT7992" ] ; then \
 		if [ "$$(CONFIG_MTK_WIFI7_SKU_TYPE)" = "BE3600SDB" ] ; then \
-			$(INSTALL_DATA) ./files/mt7992/BE3600SDB/* $(1)/etc/wireless/mediatek/; \
+			$(INSTALL_DATA) ./files/mt7992/BE3600SBD/* $(1)/etc/wireless/mediatek/; \
 			cp $(1)/etc/wireless/mediatek/l1profile.dat $(1)/etc/wireless/l1profile_3.dat ; \
 			sed -i "s/mt7992.1.dat/mt7992.1_3.dat/" $(1)/etc/wireless/l1profile_3.dat; \
 			sed -i "s/EEPROM_offset="0x0"/EEPROM_offset="0x4000"/" $(1)/etc/wireless/l1profile_3.dat; \

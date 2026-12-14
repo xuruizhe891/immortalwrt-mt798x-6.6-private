@@ -97,7 +97,9 @@ local action = {
         local band_num = l1parser.MAX_NUM_DBDC_BAND
         local dbdc_if
         local count = 0
-        for k, v in pairs(l1dat) do
+        -- ECR-v11-099: l1dat 同时包含 ifname_ridx 与 devname_ridx 两个字符串键表; pairs 会把它们
+        -- 当作设备项计入序号, 使 idx2if 的计数随遍历顺序变化。设备表是连续数值数组, 只遍历该部分。
+        for k, v in ipairs(l1dat) do
             -- check if last dbdc exists
             dbdc_if = l1parser.token_get(v.main_ifname, band_num, nil)
             if dbdc_if then
@@ -133,12 +135,20 @@ local action = {
 }
 
 
-if #arg == 0 then
+-- ECR-v11-099: 未定义的子命令原先直接索引 action 表并调用 nil, 会输出 Lua 栈回溯且退出码为 1;
+-- 参数多于三个时原先静默不执行。两种情况统一改为打印用法并以非零码退出, 便于调用方判定。
+local handler = action[arg[1]]
+
+if #arg == 0 or not handler then
     show_usage()
+    os.exit(1)
 elseif #arg == 1 then
-    action[arg[1]]()
+    handler()
 elseif #arg == 2 then
-    action[arg[1]](arg[2])
+    handler(arg[2])
 elseif #arg == 3 then
-    action[arg[1]](arg[2], arg[3])
+    handler(arg[2], arg[3])
+else
+    show_usage()
+    os.exit(1)
 end

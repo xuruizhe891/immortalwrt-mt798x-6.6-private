@@ -1,5 +1,10 @@
 msgid ""
-msgstr "Content-Type: text/plain; charset=UTF-8\n"
+msgstr ""
+"Project-Id-Version: luci-app-mtwifi-cfg\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh_Hans\n"
 
 msgid "Target Wake Time"
 msgstr "目标唤醒时间（TWT）"
@@ -46,8 +51,9 @@ msgstr "MAC 地址"
 msgid "driver default (%s)"
 msgstr "驱动默认（%s）"
 
+# ECR-v11-099: 该串用于 macaddr 空选项, 表示不覆盖驱动默认 MAC。
 msgid "no override"
-msgstr "非绕过"
+msgstr "不覆盖"
 
 msgid "Enables The 802.11k standard provides information to discover the best available access point"
 msgstr "启用 802.11k 自动寻找发现最佳可用接入点的信息"

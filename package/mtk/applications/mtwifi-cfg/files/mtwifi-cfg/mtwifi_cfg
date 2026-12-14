@@ -27,7 +27,7 @@
  * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写无后缀键名; 补写 HeLdpc; BasicRate 的 ac 选项改 0x150; MACRepeaterEn 改为注释保留; 接口表键序与 netifd 字符串序一致
  * - ECR-v11-097: setup 执行流程统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 最低 802.11 标准按基础速率与 VHT 能力实现, 仅 n 选项覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段限制上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧
  * - ECR-v11-098: 旧选项值 n/ac 按旧实现效果迁移为 g/all/ax; 802.11 标准对照表改用 n_only 与 ac_min 以免迁移改写新选择; mu_beamformer 缺键按开启, sr_enable 缺键按关闭写 0; 统一布尔配置判据, 经 cfg2dat 归一后按数值判定, 修正数字 0 与非空字符串 "0" 在 Lua 中为真导致的误写入; 显式 cfg2dat 对 nil 与 table 返回 nil 并令 cfg_is_on 局部取值判空, 避免缺键时 tonumber 收到 0 个实参报错; 同笔将客户端隔离改用 client_isolate 独立键, netifd 注入的 isolate 不再参与驱动判定, 撤销 multicast_to_unicast 写入(该键不进入注入判据, 但会关闭 bridge 端口的组播转单播与 hairpin), 补 uci 写入与提交失败日志
- * - ECR-v11-099: 芯片分界收敛为策略表; 十键在共享路径按芯片分叉, 非 799x 冻结上游行为; MLO 开启时仍写 link MAC 且不写 MldAddr; noscan 按归一布尔判定; WdsEnable 改为按频段单值写入; ACL 条数与字节上限按驱动整行缓冲取值, 超限截断记 syslog
+ * - ECR-v11-099: 芯片分界收敛为策略表; 十键在共享路径按芯片分叉, 非 799x 冻结上游行为; MLO 开启时仍写 link MAC 且不写 MldAddr; noscan 按归一布尔判定; WdsEnable 改为按频段单值写入; ACL 条数与字节上限按驱动整行缓冲取值, 超限截断记 syslog; 写盘改临时文件提交后原子替换并逐键回读, merge 前拒绝非字符串与非数字值, 空 profile 按读取失败处理; 未知加密回退 OPEN 同步记 syslog
 ]]
 
 local cjson = require "cjson"
@@ -48,6 +48,8 @@ function string:split(sep)
 end
 
 -- ECR-v11-070: datconf.openfile 打开失败返回 nil, 此处同步返回 nil 供调用方判空退出, 避免拿空表继续写盘.
+-- ECR-v11-099: 文件存在但无任何键时 getall 返回空表; 空表继续执行会写出一份缺少模板键的
+-- profile 且无任何日志, 故按读取失败处理, 由调用方中止 setup。
 function load_profile(path)
     local cfgobj = datconf.openfile(path)
     if not cfgobj then
@@ -56,6 +58,11 @@ function load_profile(path)
 
     local cfgs = cfgobj:getall()
     cfgobj:close()
+
+    if type(cfgs) ~= "table" or next(cfgs) == nil then
+        nixio.syslog("err", "mtwifi-cfg: profile " .. tostring(path) .. " is empty")
+        return nil
+    end
     return cfgs
 end
 
@@ -107,13 +114,39 @@ function save_profile(cfgs, path)
         return false
     end
 
+    -- ECR-v11-099: datconf 的 merge 只接受字符串与数字 (lua_isstring 对 number 为真);
+    -- 布尔、表等值会走到 continue 分支且未弹栈, 下一轮 lua_next 以残留值作键并报 invalid key。
+    -- 进入 merge 前拒绝非法值, 把不可预期的 Lua 错误变成可判定的写入失败。
+    for k, v in pairs(cfgs) do
+        local t = type(v)
+        if t ~= "string" and t ~= "number" then
+            nixio.syslog("err", "mtwifi-cfg: invalid value type " .. t ..
+                " for key " .. tostring(k) .. " in profile " .. tostring(path))
+            return false
+        end
+    end
+
     local baseline = read_file_bytes(path)
     if baseline == nil then
+        nixio.syslog("err", "mtwifi-cfg: read " .. tostring(path) .. " failed")
         return false
     end
 
-    local datobj = datconf.openfile(path)
+    -- ECR-v11-099: 写临时文件并提交, 成功后用 rename 原子替换。原实现直接在目标文件上
+    -- truncate 再写, 掉电或写入失败会留下被截断的 profile; kvc_commit 在 ftruncate 失败时
+    -- 又返回 0, 原返回值判据无法识别该假成功。
+    local tmp = path .. ".mtwifi-new"
+    os.remove(tmp)
+    if not write_file_bytes(tmp, baseline) then
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: write temp profile " .. tmp .. " failed")
+        return false
+    end
+
+    local datobj = datconf.openfile(tmp)
     if not datobj then
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: open temp profile " .. tmp .. " failed")
         return false
     end
 
@@ -121,13 +154,51 @@ function save_profile(cfgs, path)
     local ok = datobj:commit()
     datobj:close()
 
-    os.execute("sync")
-
     if ok ~= 0 then -- ECR-v11-074
-        restore_profile(path, baseline)
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: commit temp profile " .. tmp .. " failed")
         return false
     end
 
+    -- ECR-v11-099: 提交返回 0 不能证明每个键已落盘。逐键回读临时文件的首次出现值,
+    -- 与驱动 RTMPGetKeyParameter 的读取语义一致; 任一不一致即丢弃临时文件, 目标文件保持原内容。
+    local checkobj = datconf.openfile(tmp)
+    if not checkobj then
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: verify open temp profile " .. tmp .. " failed")
+        return false
+    end
+    local bad_key
+    for k, v in pairs(cfgs) do
+        local written = checkobj:get(k)
+        local want = tostring(v)
+        -- ECR-v11-099: datconf 对不在 dat_nostrip_list 内的键会去掉首尾空格与制表符;
+        -- 比较时按同一规则归一, 避免把该归一当成写入失败。SSID 类键保留原值, 首轮比较即命中。
+        local trimmed = want:gsub("^[ \t]+", ""):gsub("[ \t]+$", "")
+        local got = written and tostring(written)
+        if got ~= want and got ~= trimmed then
+            bad_key = k
+            break
+        end
+    end
+    checkobj:close()
+
+    if bad_key then
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: verify key " .. tostring(bad_key) ..
+            " in " .. tmp .. " failed, original profile kept")
+        return false
+    end
+
+    local renamed, err = os.rename(tmp, path)
+    if not renamed then
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: rename " .. tmp .. " to " .. path ..
+            " failed (" .. tostring(err) .. ")")
+        return false
+    end
+
+    os.execute("sync")
     return true, baseline
 end
 
@@ -895,6 +966,10 @@ function mtwifi_cfg_setup(argv)
             if not apcli_enc_map then
                 utils.log2file("mtwifi-cfg: apcli unknown encryption '" ..
                     tostring(v.config.encryption) .. "', fallback to OPEN")
+                -- ECR-v11-099: 未知加密回退 OPEN 是安全相关的降级, log2file 只写 0600 调试文件,
+                -- 同条消息进入 syslog 后才能从 logread 发现。
+                nixio.syslog("warning", "mtwifi-cfg: apcli unknown encryption '" ..
+                    tostring(v.config.encryption) .. "', fallback to OPEN")
                 apcli_enc_map = defs.enc2dat["none"]
             end
             dats.ApCliAuthMode = apcli_enc_map[1]
@@ -1237,6 +1312,9 @@ function mtwifi_cfg_setup(argv)
             local enc_map = defs.enc2dat[v.config.encryption]
             if not enc_map then
                 utils.log2file("mtwifi-cfg: unknown encryption '" ..
+                    tostring(v.config.encryption) .. "', fallback to OPEN")
+                -- ECR-v11-099: 与 apcli 分支一致, 未知加密回退 OPEN 同时进入 syslog。
+                nixio.syslog("warning", "mtwifi-cfg: unknown encryption '" ..
                     tostring(v.config.encryption) .. "', fallback to OPEN")
                 enc_map = defs.enc2dat["none"]
             end
