@@ -2,8 +2,9 @@
  * ECR 变更索引:
  * - ECR-v11-073: 无线高级配置项在界面侧补齐
  * - ECR-v11-076: 删除无承载点的 RADIUS 入口
- * - ECR-v11-079: 同芯片双频的第二频段页面把芯片级共享键标为无效
+ * - ECR-v11-079: 同芯片双频的第二频段页面把芯片级共享键标为无效（该控件已由 ECR-v11-099 删除）
  * - ECR-v11-098: 界面按频段约束 802.11 标准选项、htmode 带宽与频段选择, 并按旧实现效果迁移旧值
+ * - ECR-v11-099: 删除无效的 WHNAT 开关, 修正 TWT 与 40MHz 共存文案, 限制 MAC 列表条数, 补充 MLO 地址与 EHT 说明, 维持 mtwifi 企业模式不开放
  */
 'use strict';
 'require view';
@@ -342,6 +343,70 @@ function add_dep_be_feature(o) {
 	o.depends({'_freq': 'EHT160', '!contains': true});
 	o.depends({'_freq': 'EHT320', '!contains': true});
 }
+
+/* ECR-v11-099: 驱动读 profile 时把整行原样拷入 2048 字节的临时缓冲且不判长度, 整行须不超过
+ * 2047 字节; AccessControlList%d 的键名最长 19 字符, 每条 MAC 连分隔符占 18 字节, 上限为 112 条。
+ * 驱动的 ACL 数组容量 129 大于该值, 界面按整行缓冲取值, 避免读 profile 时越界写。
+ * 该数值与 mtwifi_defs.lua 的 max_acl_entry 各自定义, 驱动或脚本变更时须同步。 */
+var MAX_ACL_LIST_ENTRIES = 112;
+
+var CBIWifiAclList = form.DynamicList.extend({
+	acl_limit: MAX_ACL_LIST_ENTRIES,
+
+	renderWidget: function(section_id, option_index, cfgvalue) {
+		var widget = form.DynamicList.prototype.renderWidget.apply(this, [section_id, option_index, cfgvalue]);
+		var inst = dom.findClassInstance(widget);
+		var limit = this.acl_limit;
+
+		var update = function() {
+			var count = widget.querySelectorAll('.item').length;
+			var message = _('MAC 列表最多 %d 条，当前 %d 条；超出时无法保存。').format(limit, count);
+
+			if (count > limit) {
+				widget.classList.add('cbi-input-invalid');
+				widget.setAttribute('data-tooltip', message);
+				widget.setAttribute('data-tooltip-style', 'error');
+
+				if (inst) {
+					inst.validState = false;
+					inst.validationError = message;
+				}
+			}
+			else {
+				widget.classList.remove('cbi-input-invalid');
+				widget.removeAttribute('data-tooltip');
+				widget.removeAttribute('data-tooltip-style');
+
+				if (inst) {
+					inst.validState = true;
+					inst.validationError = '';
+				}
+			}
+		};
+
+		/* ECR-v11-099: DynamicList 基类的 validate 取根节点的 value, 计数不可用;
+		 * 改为监听条目增删事件, 按 .item 数量维护控件实例的校验状态。 */
+		widget.addEventListener('cbi-dynlist-change', update);
+		update();
+
+		return widget;
+	},
+
+	parse: function(section_id) {
+		/* ECR-v11-099: 保存时再判一次, 保证监听未触发或状态被重置时也不会静默截断;
+		 * 控件因 macfilter 依赖隐藏时不参与保存, 不能按残留条目阻止无关保存。 */
+		if (this.isActive(section_id)) {
+			var values = form.DynamicList.prototype.formvalue.apply(this, [section_id]);
+
+			if (Array.isArray(values) && values.length > this.acl_limit) {
+				return Promise.reject(new TypeError(
+					_('MAC 列表最多 %d 条，当前 %d 条。').format(this.acl_limit, values.length)));
+			}
+		}
+
+		return form.DynamicList.prototype.parse.apply(this, [section_id]);
+	}
+});
 
 var CBIWifiFrequencyValue = form.Value.extend({
 	callFrequencyList: rpc.declare({
@@ -1061,6 +1126,7 @@ return view.extend({
 
 				if (hwtype == 'mac80211') {
 					o = ss.taboption('general', form.Flag, 'legacy_rates', _('Allow legacy 802.11b rates'), _('Legacy or badly behaving devices may require legacy 802.11b rates to interoperate. Airtime efficiency may be significantly reduced where these are used. It is recommended to not allow 802.11b rates where possible.'));
+					/* ECR-v11-099: _freq 的 formvalue 是 [htmode, band, channel] 数组, 依赖须用包含判断。 */
 					o.depends({'_freq': '2g', '!contains': true});
 
 					o = ss.taboption('general', CBIWifiTxPowerValue, 'txpower', _('Maximum transmit power'), _('Specifies the maximum transmit power the wireless radio may use. Depending on regulatory requirements and wireless usage, the actual transmit power may be reduced by the driver.'));
@@ -1108,7 +1174,11 @@ return view.extend({
 					o.wifiNetwork = radioNet;
 
 					if (!isDisabled) {
-						o = ss.taboption('advanced', form.Flag, 'noscan', _('Force 40MHz mode'), _('Always use 40MHz channels even if the secondary channel overlaps. Using this option does not comply with IEEE 802.11n-2009!'));
+						/* ECR-v11-099: 脚本按 noscan 控制 HT_BSSCoexistence: 2.4G 40M 且 noscan=1 时
+						 * 写 0, 否则 40M 写 1; 驱动 bBssCoexEnable=0 时不执行 20/40 共存回退。 */
+						o = ss.taboption('advanced', form.Flag, 'noscan', _('Force 40MHz mode'), _('强制使用 40MHz 带宽，即使次信道与邻近 BSS 重叠；启用后驱动不再执行 20/40 BSS 共存回退（次信道重叠时保持 40MHz），不符合 IEEE 802.11n-2009。'));
+						/* ECR-v11-099: _freq 的 formvalue 是 [htmode, band, channel] 数组, 依赖须用包含判断;
+						 * 精确比较 isEqual(数组, "2g") 恒为假, 控件不会显示。 */
 						o.depends({'_freq': '2g', '!contains': true});
 						o.default = o.disabled;
 						o.rmempty = false;
@@ -1121,27 +1191,23 @@ return view.extend({
 						o.default = o.enabled;
 						o.rmempty = false;
 
-						o = ss.taboption('advanced', form.ListValue, 'twt', _('Target Wake Time'), _('按驱动位图选择 TWT 类型：1 为单播 TWT（ITWT），2 为广播 TWT（BTWT），3 为两者同时支持。'));
+						/* ECR-v11-099: 驱动 twt.h 的 TWTSupport 位图 1 为个体 TWT(ITWT)、
+						 * 2 为广播 TWT(BTWT)、3 为两者; ITWT 是 Individual TWT, 不是单播数据语义。 */
+						o = ss.taboption('advanced', form.ListValue, 'twt', _('Target Wake Time'), _('按驱动位图选择 TWT 类型：1 为个体 TWT（ITWT），2 为广播 TWT（BTWT），3 为两者同时支持；留空表示关闭。'));
 						add_dep_he_feature(o);
 						add_dep_be_feature(o);
 						o.value('', _('Disable'));
-						o.value('1', _('单播 TWT（ITWT）'));
+						o.value('1', _('个体 TWT（ITWT）'));
 						o.value('2', _('广播 TWT（BTWT）'));
-						o.value('3', _('单播与广播（ITWT + BTWT）'));
+						o.value('3', _('个体与广播（ITWT + BTWT）'));
 					}
 
 					var is_dbdc_main = uci.get('wireless', radioNet.getWifiDeviceName(), 'dbdc_main') == '1';
 
-					/* ECR-v11-073: 无线硬件加速开关对所有设备可见，写芯片级共享键 */
-					/* ECR-v11-079: 同芯片双频时该键只在主频段（dbdc_main）页面写入 dat，
-					 * 第二频段的设置不写入任何 dat（set_chip_cfg 以 dbdc_main 判据提前返回）。
-					 * 控件保持可见以保证两个频段页面形态一致，并在非主频段页面标注无效。
+					/* ECR-v11-099: WHNAT 的读点在物理设备级 profile 的 rtmp_read_physical_device_parms
+					 * 内, 脚本写入的是 band 级 dat; 界面开关在任一频段都不生效, 故此处不再提供控件。
+					 * 运行期 cfg80211 的 WHNAT 命令依赖 cfg80211 私有命令支持, 未启用时不能作为替代入口。
 					 */
-					o = ss.taboption('advanced', form.Flag, 'whnat', _('Wireless HWNAT'));
-					o.default = o.enabled;
-					if (!is_dbdc_main)
-						o.description = _('此设备为同芯片双频，该开关仅在其主频段设备页生效；本页的设置不会写入配置。');
-
 					if (is_dbdc_main)
 					{
 						o = ss.taboption('advanced', form.Value, 'beacon_int', _('Beacon Interval'));
@@ -1464,7 +1530,9 @@ return view.extend({
 					o.value('allow', _('Allow listed only'));
 					o.value('deny', _('Allow all except listed'));
 
-					o = ss.taboption('macfilter', form.DynamicList, 'maclist', _('MAC-List'));
+					/* ECR-v11-099: mtwifi 分支使用带条数校验的列表; mac80211 分支的 hostapd 上限不同, 保持原控件。 */
+					o = ss.taboption('macfilter', CBIWifiAclList, 'maclist', _('MAC-List'),
+						_('受驱动读取配置的单行长度限制，最多 %d 条；超过 %d 条时无法保存。').format(MAX_ACL_LIST_ENTRIES, MAX_ACL_LIST_ENTRIES));
 					o.datatype = 'macaddr';
 					o.retain = true;
 					o.depends('macfilter', 'allow');
@@ -1482,7 +1550,9 @@ return view.extend({
 					o = ss.taboption('general', form.Flag, 'hidden', _('Hide <abbr title="Extended Service Set Identifier">ESSID</abbr>'), _('Where the ESSID is hidden, clients may fail to roam and airtime efficiency may be significantly reduced.'));
 					o.depends('mode', 'ap');
 
-					o = ss.taboption('general', form.Flag, 'mlo', _('Enable MLO'));
+					/* ECR-v11-099: 驱动只在 WMODE_CAP_BE 下调用 eht_ap_mld_create, 非 EHT 时创建失败并回退单链路;
+					 * 控件保持可见, 使已开启 MLO 的用户仍可关闭。MldGroup=0 是单链路 MLD, 不是退出 MLD。 */
+					o = ss.taboption('general', form.Flag, 'mlo', _('Enable MLO'), _('需要 802.11be（EHT）模式；非 EHT 模式下驱动无法创建多链路组，开关不生效。启用后本接口加入多链路组；关闭后为单链路 MLD，并非退出 MLD。'));
 					o.depends('mode', 'ap');
 					o.default = o.disabled;
 
@@ -1498,7 +1568,9 @@ return view.extend({
 					o.depends('mode', 'ap');
 
 					var macaddr = uci.get('wireless', radioNet.getName(), 'macaddr');
-					o = ss.taboption('advanced', form.Value, 'macaddr', _('MAC address'), _('覆盖默认 MAC 地址；可用地址范围可能受驱动限制。启用 MLO 时该值不写入 dat；关闭 MLO 后生效。'));
+					/* ECR-v11-099: 脚本在 MLO 开启时写 MacAddress 作为链路 MAC; 驱动以 wdev->if_addr
+					 * 派生 MLD 地址, MldAddr 不由界面设置。 */
+					o = ss.taboption('advanced', form.Value, 'macaddr', _('MAC address'), _('覆盖默认 MAC 地址；可用地址范围可能受驱动限制。该值是链路的 MAC（link MAC）；启用 MLO 时驱动以链路 MAC 派生多链路设备（MLD）地址，MLD 地址不能在此单独指定。'));
 					o.value('', _('driver default (%s)').format(!macaddr ? radioNet.getActiveBSSID() : _('no override')));
 					o.datatype = "or(macaddr)";
 					o.depends('mode', 'ap');
@@ -1791,6 +1863,9 @@ return view.extend({
 					crypto_modes.push(['wep-shared', _('WEP Shared Key'),         10]);
 				}
 				else if (hwtype == 'mtwifi') {
+					/* ECR-v11-099: mtwifi 不列出 WPA/WPA2/WPA3 企业模式: 驱动虽有 DOT1X 与 RADIUS 读点,
+					 * 但开放企业模式还需要 enc2dat 的企业映射、RADIUS 键的写盘路径与 8021xd 承载,
+					 * 缺任一项时选项会落到 OPEN 或被默认值覆盖。 */
 					crypto_modes.push(['sae', 'WPA3-SAE', 31]);
 					crypto_modes.push(['owe', 'OWE', 1]);
 					if (band != '6g') {
