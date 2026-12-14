@@ -27,7 +27,7 @@
  * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写无后缀键名; 补写 HeLdpc; BasicRate 的 ac 选项改 0x150; MACRepeaterEn 改为注释保留; 接口表键序与 netifd 字符串序一致
  * - ECR-v11-097: setup 执行流程统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 最低 802.11 标准按基础速率与 VHT 能力实现, 仅 n 选项覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段限制上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧
  * - ECR-v11-098: 旧选项值 n/ac 按旧实现效果迁移为 g/all/ax; 802.11 标准对照表改用 n_only 与 ac_min 以免迁移改写新选择; mu_beamformer 缺键按开启, sr_enable 缺键按关闭写 0; 统一布尔配置判据, 经 cfg2dat 归一后按数值判定, 修正数字 0 与非空字符串 "0" 在 Lua 中为真导致的误写入; 显式 cfg2dat 对 nil 与 table 返回 nil 并令 cfg_is_on 局部取值判空, 避免缺键时 tonumber 收到 0 个实参报错; 同笔将客户端隔离改用 client_isolate 独立键, netifd 注入的 isolate 不再参与驱动判定, 撤销 multicast_to_unicast 写入(该键不进入注入判据, 但会关闭 bridge 端口的组播转单播与 hairpin), 补 uci 写入与提交失败日志
- * - ECR-v11-099: 芯片分界收敛为策略表; 十键在共享路径按芯片分叉, 非 799x 冻结上游行为; MLO 开启时仍写 link MAC 且不写 MldAddr; noscan 按归一布尔判定; WdsEnable 改为按频段单值写入; ACL 条数与字节上限按驱动整行缓冲取值
+ * - ECR-v11-099: 芯片分界收敛为策略表; 十键在共享路径按芯片分叉, 非 799x 冻结上游行为; MLO 开启时仍写 link MAC 且不写 MldAddr; noscan 按归一布尔判定; WdsEnable 改为按频段单值写入; ACL 条数与字节上限按驱动整行缓冲取值, 超限截断记 syslog
 ]]
 
 local cjson = require "cjson"
@@ -1199,9 +1199,12 @@ function mtwifi_cfg_setup(argv)
             end
 
             if v.config.maclist then
+                local maclist_in = v.config.maclist
                 local maclist = ""
-                for i, v in ipairs(v.config.maclist) do
+                local dropped = 0
+                for i, v in ipairs(maclist_in) do
                     if i > defs.max_acl_entry then
+                        dropped = #maclist_in - defs.max_acl_entry
                         break
                     end
                     -- ECR-v11-099: 条数之外再按字节判定。驱动读 profile 时把整行原样拷入
@@ -1209,6 +1212,7 @@ function mtwifi_cfg_setup(argv)
                     local entry = tostring(v)
                     local sep = (#maclist > 0) and 1 or 0
                     if #maclist + sep + #entry > defs.max_acl_value_len then
+                        dropped = #maclist_in - i + 1
                         break
                     end
                     if sep == 1 then
@@ -1216,6 +1220,13 @@ function mtwifi_cfg_setup(argv)
                     else
                         maclist = entry
                     end
+                end
+                -- ECR-v11-099: 截断必须留痕。界面在控件可见时拒绝保存, 隐藏时与手工写 uci
+                -- 仍可超限; 用户看到的 uci 条数与写入 dat 的条数会不一致, 无日志时无从判断。
+                if dropped > 0 then
+                    nixio.syslog("warning", "mtwifi-cfg: acl list truncated on ap " .. apidx ..
+                        ", dropped " .. dropped .. " entries (limit " .. defs.max_acl_entry ..
+                        " entries / " .. defs.max_acl_value_len .. " bytes)")
                 end
                 set_idx_dat(dats, apidx-1, "AccessControlList", maclist)
             end
