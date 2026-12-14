@@ -1,3 +1,7 @@
+/*
+ * ECR 变更索引:
+ * - ECR-v11-113: LIST_HEADER 条目计数改 16 位, 避免超过 255 时回绕
+ */
 #ifndef __LINK_LIST_H__
 #define __LINK_LIST_H__
 
@@ -9,7 +13,8 @@ typedef struct _RT_LIST_ENTRY {
 typedef struct _LIST_HEADER {
 	RT_LIST_ENTRY *pHead;
 	RT_LIST_ENTRY *pTail;
-	unsigned char size;
+	/* ECR-v11-113: 条目计数上限 65535, 避免 8 位回绕 */
+	unsigned short size;
 } LIST_HEADER, *PLIST_HEADER;
 
 static inline void initList(LIST_HEADER *pList)
