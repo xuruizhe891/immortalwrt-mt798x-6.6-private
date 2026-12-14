@@ -4,6 +4,8 @@
 > 上层包机制见 `../../AGENTS.md`(即 `package/mtk/drivers/mt_wifi7/AGENTS.md`); 正在被并入的相邻包见 `../../../mt_hwifi/AGENTS.md`.
 > 本文件不写具体文件条数、符号条数、行号, 那些量随代码基线与 `.config` 变化. 需要时按第 2 节现取.
 
+**文档时效义务**：本文件及其中引用的文档，若与当次代码、构建产物或实机读数不符，即属过期。发现过期时，先向使用者说明过期处与当次证据，再重新阅读对应代码与产物，更新本文件及相关文档。修改后不提交，但必须修正；不得以「历史记录」「上次已验证」为由保留过期内容。
+
 ## 1. 本目录是什么, 不是什么
 
 1.1 本目录是 MTK Hwifi 抽象层的完整源码树, 一个 Kbuild 外部模块入口. 它的顶层 `Makefile` 是 Kbuild 的 `M=` 目标, 决定哪些源文件参与编译、产哪些 ko.
@@ -52,11 +54,11 @@
 
 判错: 只改 `config.mk` 就期待生效(会被命令行覆盖); 只改上层 Makefile 就期待生效(会被 `config.mk` 覆盖, 若上层没有传该变量); 看到 `config.mk` 是 `n` 就断言该宏不生效(上层命令行可能传了 `y` 或 `m`).
 
-3.4 固件头文件的 8 处引用全部在条件编译块内. `chips/mt7992/mt7992.c` 与 `chips/mt7990/mt7990.c` 各四处 `#include "mcu_hdr/WIFI_*.h"`, 全部包在 `#ifdef CONFIG_HWIFI_FW_HDR_SUPPORT` 里(`mt7992.c` 与 `mt7990.c` 均为先 `#ifdef` 后四个 include 再 `#endif`, 行号现取 `grep -n 'CONFIG_HWIFI_FW_HDR_SUPPORT' <文件>`). 该宏未定义时这 8 个 include 在预处理阶段被物理删除, 不会报找不到文件. 因此"上层包有没有把 `mcu_hdr` 的头文件准备好"这个问题, 只在 `CONFIG_HWIFI_FW_HDR_SUPPORT=y` 时才需要回答. 判"某构建是否定义该宏", 直接查目标文件 `.o.cmd` 的 `-D` 全集, 不要从源码或 `.config` 推; 本构建该宏是定义的(`chips/mt7992/.mt7992.o.cmd` 的 savedcmd 里有 `-DCONFIG_HWIFI_FW_HDR_SUPPORT`, 需要时复跑核对).
+3.4 固件头文件的 8 处引用全部在条件编译块内. `chips/mt7992/mt7992.c` 与 `chips/mt7990/mt7990.c` 各四处 `#include "mcu_hdr/WIFI_*.h"`, 全部包在 `#ifdef CONFIG_HWIFI_FW_HDR_SUPPORT` 里(`mt7992.c` 与 `mt7990.c` 均为先 `#ifdef` 后四个 include 再 `#endif`, 行号现取 `grep -n 'CONFIG_HWIFI_FW_HDR_SUPPORT' <文件>`). 该宏未定义时这 8 个 include 在预处理阶段被物理删除, 不会报找不到文件. 因此"上层包有没有把 `mcu_hdr` 的头文件准备好"这个问题, 只在 `CONFIG_HWIFI_FW_HDR_SUPPORT=y` 时才需要回答.
 
-判错: 看到 include 路径 `mcu_hdr/...` 就以为这些头文件必须在本目录里存在.
+判错: 看到 include 路径 `mcu_hdr/...` 就以为这些头文件必须在本目录里存在; 或从源码与 `.config` 推断该宏已定义——本目录 `Makefile` 的对应 `ccflags-y` 行已注释(ECR-v11-089 关闭编译期嵌入, 固件改走运行期 `.bin` 读取), 当前构建的三个同名 `.mt7992.o.cmd` 均无该宏. 判"某构建是否定义该宏"只看目标文件 `.o.cmd` 的 `-D` 全集.
 
-3.5 `../mt_wifi/include/hw_ctrl/mcu_hdr/` 的内容与 `CONFIG_HWIFI_FW_HDR_SUPPORT` 是配套的. **该宏在本构建由本目录 `Makefile` 的无条件 `ccflags-y += -DCONFIG_HWIFI_FW_HDR_SUPPORT` 行提供(行号现取), 与 `MTK_HWIFI_C_FLAGS` 无关** —— 后者的对应条目在 `../../Makefile` 的 `MTK_HWIFI_C_FLAGS` 清单(行号现取), 条件是 `ifeq ($(CONFIG_MTK_HWIFI_FW_HDR_SUPPORT),y)`, 而 `.config` 里该 Kconfig 项 `is not set`, 故那一条不产生. 判据: 目标文件 `.o.cmd` 命令行里该宏的形态是 `-DCONFIG_HWIFI_FW_HDR_SUPPORT`(不带 `=y`), 与本目录 `Makefile` 的写法一致; 带 `=y` 的写法只可能出现于 `MTK_HWIFI_C_FLAGS` 生效的构建.
+3.5 `../mt_wifi/include/hw_ctrl/mcu_hdr/` 的内容与 `CONFIG_HWIFI_FW_HDR_SUPPORT` 是配套的. 该宏有两条可能的来源, 当前都不产生: 本目录 `Makefile` 的 `ccflags-y += -DCONFIG_HWIFI_FW_HDR_SUPPORT` 行已注释; `../../Makefile` 的 `MTK_HWIFI_C_FLAGS` 对应条目条件是 `ifeq ($(CONFIG_MTK_HWIFI_FW_HDR_SUPPORT),y)`(行号现取), 而 `.config` 里该 Kconfig 项 `is not set`. 判据: 目标文件 `.o.cmd` 命令行里该宏的形态区分来源——不带 `=y` 的写法来自本目录 Makefile, 带 `=y` 的写法来自 `MTK_HWIFI_C_FLAGS` 生效的构建.
 启用后, 上层包的 `Build/Compile` 里有复制/拼接步骤, 把变体改成无后缀的正式文件名. 两侧形态(数字随基线变化, 按本行命令现取): 构建树 `mt_wifi/include/hw_ctrl/mcu_hdr/` 的 `.h` 件数与源码树同名目录的件数、其中无后缀件与带后缀变体的分布, 用 `ls -1 <目录> | wc -l` 与逐件文件名后缀形态现取, 不要凭本节数字. 无后缀件不必然是"简单去后缀"得来——有的已是正式名形态原样复制, 不走 recipe 改名.
 **并非所有无后缀文件都是"简单去后缀"**：判据是上层 `../../Makefile` 的 `Build/Compile/mt7992` 与 `Build/Compile/mt7990` 两段(行号现取), 不要假定统一去后缀。核对方法(脚本逐件 md5 对照两侧同名文件): 大部分件与源码树同名同 md5(原样复制), 少数件是 recipe 生成的新名, 都在 mt7992 侧, 取自带后缀变体——实例: `WIFI_RAM_CODE_MT7992_1_1.h` 的内容等于 `WIFI_RAM_CODE_MT7992_idx_1_1_.h` 而不等于 `WIFI_RAM_CODE_MT7992_1_1_.h`, 原因是 `.config` 的 `CONFIG_MTK_WIFI7_FW_LOG_TYPE="idx_log"` 命中 `../../Makefile` 的 `idx_log` 分支。源码树里本就没有的只有 recipe 生成的那几件; `WIFI_MT7993_*` 的无后缀件在源码树里已是正式名形态, 属原样复制, 不是 recipe 生成。
 

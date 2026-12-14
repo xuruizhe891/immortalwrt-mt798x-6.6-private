@@ -2,6 +2,8 @@
 
 > 本目录是板级设备树源文件(OpenWrt 的 `dts/` 约定目录), 构建产物是 dtb. 改动本目录任何文件前读本文件. 补丁与 files 层的机制见 `target/linux/mediatek/patches-6.6/AGENTS.md`; EEPROM 与 MAC 链路见 `package/mtk/drivers/mt_wifi7/AGENTS.md` 4.13; 板级设备树的 ECR 记录见 0802 仓 `docs/06-device/0601`.
 
+**文档时效义务**：本文件及其中引用的文档，若与当次代码、构建产物或实机读数不符，即属过期。发现过期时，先向使用者说明过期处与当次证据，再重新阅读对应代码与产物，更新本文件及相关文档。修改后不提交，但必须修正；不得以「历史记录」「上次已验证」为由保留过期内容。
+
 ## 1. 三件板级 dts 与自包含架构
 
 本目录的 7230 系列是三件: `mt7988d-tplink-tl-7dr7230-v1.dts`、`-v2.dts`、`-rev1.0-sp2.dts`. 架构是自包含两层:
@@ -14,11 +16,11 @@
 
 ## 2. 硬件配置面(v1/v2 固化的五项与消费方)
 
-- **hnat 节点**覆盖 `mtketh-ppd=eth0`、`mtketh-wan=wan`——`hnat.c` probe 读取(`dev_get_by_name` 实质消费); `mtketh-lan/lan2` 只被读入存字符串, 无下游功能消费.
-- **pcie0**: `reset-gpios`、`max-link-width = 2`、`wifi-reset-msleep`(复位脉冲宽度). wifi-reset-gpios 极性必须与 999-pcie-03 的 gpiod 电平约定一致(ACTIVE_LOW 下 GPIOD_OUT_LOW 初值对应物理低-高-低脉冲).
+- **hnat 节点**: 判错: 以为 `mtketh-lan`/`lan2` 只读入存字符串、无下游消费——`IS_LAN`/`IS_LAN2` 宏在转发与多播路径使用这两个字段. 本板只覆盖 `mtketh-wan=wan` 与 `mtketh-ppd=eth0`(lan/lan2 沿用 `mt7988a.dtsi`); `mtketh-wan` 缺失即 probe 失败, `ppd` 是 PPD 设备选择链的第一候选.
+- **pcie0**: 判错: 把 999-pcie-03/04/05 的 `wifi-reset-msleep`/`wifi-reset-gpios`/`wifi-deassert-msleep` 脉冲机制当成本板配置——本板未使用这三属性(补丁内 ECR-v11-010 注释标明该机制与 `mt7987a.dtsi` 配套). 本板复位走 `reset-gpios`(GPIO 7, ACTIVE_LOW)与 `pcie0_pins`, 链路宽度靠 `max-link-width = 2`; 将来启用脉冲机制时极性须与补丁的 gpiod 约定一致.
 - **RT5190A PMIC** 保持轮询形态(中断行注释保留).
 - **nvmem**: gmac0/gmac1 挂 `macaddr_factory_1e001c` 的 cell 0/1(以太网 MAC 走内核标准 nvmem 机制); WiFi 节点只挂 `eeprom_factory_0`(整镜像), **WiFi MAC 不走 dts**——由 `02_network` 提取 factory 0x1e001c 写 dat 链路(mt_wifi7/AGENTS.md 4.13).
-- **reg 区间防重叠**: eth 第二区间 0x15400000 长度只能到 0x200000(收在 0x15600000 与 crypto 起点相接), 上游原值 0x380000 会让 crypto-safexcel probe 返回 -EBUSY(历史修复 798x 提交 49b0e01689).
+- **reg 区间防重叠**: eth 第二区间 0x15400000 长度只能到 0x200000(收在 0x15600000 与 crypto 起点相接), 上游原值 0x380000 会让 crypto-safexcel probe 返回 -EBUSY(历史修复见提交 49b0e01689).
 
 ## 3. 双板差异(v1 与 v2 不要混)
 

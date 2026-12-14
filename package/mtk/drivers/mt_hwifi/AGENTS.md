@@ -3,6 +3,8 @@
 > 本文件只放"进场时不带上就会系统性走错"的内容. 通用方法论见 0802 文档保管仓的 `docs/SYSTEM.md` 与 `docs/01-rules.md`. 注意 0802 是另一个 git 仓库, 本仓(798x)根目录下没有 `docs/`, 不要在本仓找这两个文件.
 > 本文件不写具体文件条数、符号条数、行号. 那些量随代码基线与 `.config` 变化, 抄进文档必然过期. 需要时按第 2 节现取.
 
+**文档时效义务**：本文件及其中引用的文档，若与当次代码、构建产物或实机读数不符，即属过期。发现过期时，先向使用者说明过期处与当次证据，再重新阅读对应代码与产物，更新本文件及相关文档。修改后不提交，但必须修正；不得以「历史记录」「上次已验证」为由保留过期内容。
+
 ## 1. 当前状态: 已退出包扫描, 编译职责已迁入 mt_wifi7
 
 1.1 本目录已不参与编译. 本目录的 `Makefile` 已改写为一份说明壳文件(行数按 `wc -l` 现取, 内容不含任何会被 `include/scan.mk` 命中的字样), 原文全文另存为同目录 `Makefile.disabled`(行数按 `wc -l` 现取, sha256 与原文件一致). 这意味着本目录**不在包扫描的 FILELIST 里**, 原有的 `KernelPackage` 定义不再由本目录负责, 全部由 `../mt_wifi7/Makefile` 提供, 并在同一个 `Build/Compile` 里编译. 该文件还定义 `mt_wifi7`(本包自身)、`warp`(ECR-v11-054 迁入)、`mt_osal`(20250613 换源后的 OS 抽象层); 定义清单按名字现取用 `grep -n -oE 'call KernelPackage,[a-z0-9_-]+' ../mt_wifi7/Makefile`.
@@ -48,7 +50,7 @@
 
 3.3 符号收集缺口是本目录退出编译前的形态, 现已在 `../mt_wifi7` 修复. 本目录原来 `PKG_EXTMOD_SUBDIRS` 保持默认值 `.`, `M=` 指向子目录, 收集钩子读包根那份不存在的 `Module.symvers`, 产出 `symvers/mt_hwifi.symvers` 为空. `../mt_wifi7/Makefile` 现在把全部 `M=` 子目录显式写进 `PKG_EXTMOD_SUBDIRS := mt_wifi_ap wlan_hwifi wifi_osal warp_driver/warp`, 新形态下该缺口不存在. 这条保留在此是为了提醒: 判断"某包导出对其他包可见与否"必须对比 `symvers/<包名>.symvers` 的行数与子目录 `Module.symvers` 行数之和. 只写部分子目录会让人以为未列出的 `M=` 目录的符号不被收集——实际都已被收集, 这正是 `mt_wifi7.symvers` 行数等于各 `M=` 目录 `Module.symvers` 行数之和的原因（具体行数现取, 不写死）。
 
-3.4 补丁只在构建树生效, 且本目录 `patches/` 现在不参与任何编译. 原来的 `010-fix-fortify-mcu-wm-restart.patch` 内容已由 `ECR-v11-043` 并入 `../mt_wifi7/src/wlan_hwifi/mcu/mcu_wm.c`, 补丁文件已从 `../mt_wifi7/patches/` 删除(该目录现只有 `972-fix-PeerProbeReqSanity.patch`). 本目录 `patches/` 保留原文件作对照, 改它不产生任何效果.
+3.4 补丁只在构建树生效, 且本目录 `patches/` 现在不参与任何编译. 原来的 `010-fix-fortify-mcu-wm-restart.patch` 内容已由 `ECR-v11-043` 并入 `../mt_wifi7/src/wlan_hwifi/mcu/mcu_wm.c`, 补丁文件已从 `../mt_wifi7/patches/` 删除(现存清单用 `ls` 现取). 本目录 `patches/` 保留原文件作对照, 改它不产生任何效果.
 
 3.5 旧结论一律待重验. 归档文档、旧分析、本文件上一版、甚至自己刚写的标注, 都按未验证处理. 本仓库有大量"看起来对"的历史产出.
 

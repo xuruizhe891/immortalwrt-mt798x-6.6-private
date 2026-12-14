@@ -2,22 +2,24 @@
 
 > 本目录是 MT7988 内核补丁体系的生效层: 构建时本目录的补丁按 series 依次叠打在内核树上, 直接决定 drivers/net/ethernet/mediatek/ 等内核源码的最终形态. 改动本目录任何文件(补丁, series, 本文件)前读本文件. 补丁清单与固化史在 0802 仓 `docs/06-device/0605-设备-内核补丁清单.md`; 缺陷形态与验证判据在 `docs/05-research/0537-ECR缺陷形态与防御面手册.md`; 加密补丁面在 `docs/05-research/0538-加密栈移植形态与25.12基线差异.md`.
 
+**文档时效义务**：本文件及其中引用的文档，若与当次代码、构建产物或实机读数不符，即属过期。发现过期时，先向使用者说明过期处与当次证据，再重新阅读对应代码与产物，更新本文件及相关文档。修改后不提交，但必须修正；不得以「历史记录」「上次已验证」为由保留过期内容。
+
 ## 1. 内核源码面的构成(构建时发生了什么)
 
-内核树的最终形态 = vanilla 6.6.159 + 三层 files 覆盖 + 四层补丁叠打, 顺序不可换. 依据 include/quilt.mk 的 Kernel/Patch/Default(94-106 行):
+内核树的最终形态 = vanilla 6.6(版本串取 include/kernel-6.6 的 LINUX_VERSION-6.6) + 三层 files 覆盖 + 四层补丁叠打, 顺序不可换. 依据 include/quilt.mk 的 Kernel/Patch/Default(94-106 行):
 
 1. **files 三层覆盖**(先于补丁, quilt.mk:93 的 kernel_files 依次 $(CP)):
-   - `target/linux/generic/files/`(84 件; GENERIC_FILES_DIR 是 `files` 与 `files-$(KERNEL_PATCHVER)` 双目录 wildcard, include/target.mk:182, 本仓 generic/files-6.6 不存在故只有一层)
-   - `target/linux/mediatek/files/`(128 件)
-   - `target/linux/mediatek/files-6.6/`(199 件; FILES_DIR 同为双目录 wildcard, include/kernel.mk:51)
+   - `target/linux/generic/files/`(件数现取; GENERIC_FILES_DIR 是 `files` 与 `files-$(KERNEL_PATCHVER)` 双目录 wildcard, include/target.mk:182, 本仓 generic/files-6.6 不存在故只有一层)
+   - `target/linux/mediatek/files/`(件数现取)
+   - `target/linux/mediatek/files-6.6/`(件数现取; FILES_DIR 同为双目录 wildcard, include/kernel.mk:51)
    覆盖顺序 generic 先, mediatek 的 files 先于 files-6.6(同名时后者生效). **files 优先级高于补丁**--固化机制的基础.
 2. **四层补丁叠打**(quilt.mk:102-105 依次调 PatchDir):
-   - `target/linux/generic/backport-6.6/`(390 件, 文件名 glob 字典序)
-   - `target/linux/generic/pending-6.6/`(149 件)
-   - `target/linux/generic/hack-6.6/`(51 件)
-   - 本目录(磁盘 .patch 335 件, series 生效 329 件)
+   - `target/linux/generic/backport-6.6/`(件数现取, 文件名 glob 字典序)
+   - `target/linux/generic/pending-6.6/`(件数现取)
+   - `target/linux/generic/hack-6.6/`(件数现取)
+   - 本目录(磁盘 .patch 件数与 series 生效件数用第 2 节的命令现取)
    generic 三层目录名带 `-$(KERNEL_PATCHVER)` 后缀(target.mk:179-181), 内核版本升级时四层与 files 的取值跟着版本走.
-   件数的复跑命令与口径: `find <目录> -type f | wc -l` 得 files 三层与 generic 三层的件数; `ls -1 *.patch | wc -l` 得本目录磁盘件数; `wc -l series` / `grep -c '^#' series` / `grep -cE '^[^#]' series` 得 series 的总行、注释行、生效行. 六个数字与本节观测值不一致时以当次复跑为准, 并同步 0802 的 `docs/06-device/0605`(两处计数口径必须一致).
+   件数的复跑命令与口径: `find <目录> -type f | wc -l` 得 files 三层与 generic 三层的件数; `ls -1 *.patch | wc -l` 得本目录磁盘件数; `wc -l series` / `grep -c '^#' series` / `grep -cE '^[^#]' series` 得 series 的总行、注释行、生效行. 当次复跑与 0605 记录不一致时以当次复跑为准, 并同步 0802 的 `docs/06-device/0605`(两处计数口径必须一致).
 
 补丁应用的执行体是 `scripts/patch-kernel.sh`(KPATCH, rules.mk:300): 逐件 `${uncomp} 文件 | patch -f -p1 -d 目标树`; **任何一件失败立即 exit 1, 构建中断(零容错)**; glob 会跳过子目录; `-f` 是 force(不询问), 遇到内容已应用的补丁判 FAILED 并以退出码 1 结束(不反向, 见第 3 节).
 
@@ -25,19 +27,19 @@
 
 - 本目录存在 series 文件时, 构建**只应用 series 列出的补丁**; 磁盘上存在但不在 series 的补丁静默不生效(构建不报错, 产物缺内容). 新增补丁必须在 series 登记一行.
 - PatchDir/Default 的分支(quilt.mk:61-71): 目录有非空 series 则 `filter_series | xargs -n1 KPATCH`(逐件, 每件单独调用); 无 series 则整目录 glob 交给 KPATCH. filter_series 的语义(quilt.mk:44-46)是 sed 去掉 `#` 注释段再过滤出含字母数字的行--注释行与空行都不打. 无 series 的整目录 glob 会把 series 文件本身当补丁打入, 所以有 series 的目录必须走 series 分支(本目录正是如此); generic 三层没有 series, 目录内只有补丁文件, 走 glob 安全.
-- series 的行序就是应用序. 重号前缀的两件按行序先后打(现有六组重号: 999-2700/2701/2702/2730/2746/2747 各两件异题, 加密面那件一律在前).
+- series 的行序就是应用序. 重号前缀的两件按行序先后打(重号组清单用 `ls -1 *.patch` 现取, 判据是同前缀但主题不同; 加密面那件一律在前).
 
 **计数口径与现取命令**(件数是观测值不是定值, 引用前现取):
 
-| 数 | 现取命令 | 观测值(2026-11-19) |
-|---|---|---|
-| 本目录 .patch 件数 | `ls -1 *.patch \| wc -l` | 335 |
-| series 总行 / 注释 / 生效 | `wc -l series` / `grep -c '^#' series` / `grep -cE '^[^#]' series` | 343 / 14 / 329 |
-| generic 三层 | `find target/linux/generic/backport-6.6 -type f \| wc -l` 等 | 390 / 149 / 51 |
-| 三层 files | `find <目录> -type f \| wc -l` | 84 / 128 / 199 |
-| 已固化件 | series 注释区 `# [已固化]` 行 | 6 |
+| 数 | 现取命令 |
+|---|---|
+| 本目录 .patch 件数 | `ls -1 *.patch \| wc -l` |
+| series 总行 / 注释 / 生效 | `wc -l series` / `grep -c '^#' series` / `grep -cE '^[^#]' series` |
+| generic 三层 | `find target/linux/generic/backport-6.6 -type f \| wc -l` 等 |
+| 三层 files | `find <目录> -type f \| wc -l` |
+| 已固化件 | series 注释区 `# [已固化]` 行 |
 
-对账恒等式: 343 = 14 + 329; 329 + 6 = 335. 两个式子对不上就说明 series 与磁盘脱节.
+对账恒等式(用当次读数代入): series 总行 = 注释行 + 生效行; 生效行 + 已固化件 = 磁盘 .patch 件数. 两个式子对不上就说明 series 与磁盘脱节.
 
 ## 3. 固化机制(六件已固化)
 
@@ -60,24 +62,24 @@
 
 ## 4. 叠打面与"读哪份源码"
 
-- `mtk_eth_soc.c` 被 45 件补丁叠打、`mtk_eth_soc.h` 被 35 件, 且它们**不在 files-6.6**(vanilla 有, MTK 全用补丁改). 判"某件是否真的改 mtk_eth_soc.c"要看补丁 `+++ b/` 行是不是真在 diff 头里, 不能只 grep 文件名(999-2745 文件名不含 mtk_eth_soc 却命中正文模式, 是反例).
-- 叠打面**不固化**: 固化需要把 vanilla 加 45 补丁的 6000 行最终形态整文件放进 files, 上游 refresh 这些补丁时 diff 对照会从补丁文件级恶化到源文件级, 内核小版本升级的冲突面也变大. 固化仅限 dts 小面.
+- `mtk_eth_soc.c` 与 `mtk_eth_soc.h` 被多件补丁叠打(件数用 `grep -l` 现取), 且它们**不在 files-6.6**(vanilla 有, MTK 全用补丁改). 判"某件是否真的改 mtk_eth_soc.c"要看补丁 `+++ b/` 行是不是真在 diff 头里, 不能只 grep 文件名(999-2745 文件名不含 mtk_eth_soc 却命中正文模式, 是反例).
+- 叠打面**不固化**: 固化需要把 vanilla 叠加全部补丁后的整文件最终形态放进 files, 上游 refresh 这些补丁时 diff 对照会从补丁文件级恶化到源文件级, 内核小版本升级的冲突面也变大. 固化仅限 dts 小面.
 - **"读 files 源码等于读编译源"按文件逐个判, 不按目录推广**: mt7988a.dtsi 成立(改它的补丁只有已固化六件, 两树零差异); `mtk_hnat/hnat_nf_hook.c` 不成立(999-3067 继续叠打 4 处, 构建树 = files 版本加那 4 处). 同一判据在不同文件上结论可以相反.
-- vanilla 6.6.94 与 6.6.159 的 arch/arm64/boot/dts/mediatek/ 都是 105 个文件且零个 mt7988*(mt7988 主线支持在 6.7+): mt7988a.dtsi 完全由本仓库控制, 这是 dts 固化没有上源基线风险的事实基础.
+- vanilla 6.6 各小版本的 arch/arm64/boot/dts/mediatek/ 目录零个 mt7988*(mt7988 主线支持在 6.7+): mt7988a.dtsi 完全由本仓库控制, 这是 dts 固化没有上源基线风险的事实基础. 判据: 在 vanilla 源码树的该目录下 `find -name 'mt7988*'` 零命中.
 
 ## 5. 验证方法(改补丁或 files 后必跑)
 
 **本地模拟**(判据 (a) 补丁干净应用的唯一可行路径; 本机没有历史 build.log):
 
-1. 复制 `/mnt/sda3/linux-6.6.159-vanilla` 到 /tmp(基底版本必须等于 include/kernel-6.6 的 LINUX_VERSION-6.6; 用旧版本做基底会得到假阳性--补丁在旧基线上"成功"是 offset/fuzz 命中的错位, 真实上下文在新基线).
+1. 取一份 vanilla 源码复制到 /tmp(基底版本必须等于 include/kernel-6.6 的 LINUX_VERSION-6.6; 用旧版本做基底会得到假阳性--补丁在旧基线上"成功"是 offset/fuzz 命中的错位, 真实上下文在新基线).
 2. 三层 files 依次覆盖进模拟树(generic/files -> mediatek/files -> mediatek/files-6.6).
 3. 四层补丁按序真打(backport -> pending -> hack -> 本目录 series), 与 KPATCH 同语义 `patch -f -p1`; 不要用 dry-run 代替真打(dry-run 不暴露 reversed 反向行为).
 4. 与构建树 diff -r 对照: 共有文件零差异是源码面一致的判据; Only in 构建树应全是编译产物与生成物(arm64 crypto 的 *-core.S 是 perlasm 生成物, Makefile 的 clean-files 行自证).
 5. 固化类改动用**两遍对跑**验收: 改动前模拟一遍, 改动后模拟一遍, 两个模拟树 diff -r 必须零差异(等价搬移的判据).
 
-**真实编译流对照**(防模拟与真实不一致): `make target/linux/clean && make target/linux/compile V=s` 重打全链, 从日志提取每件补丁的 Applying 段与 Hunk 状态, 与模拟记录逐件对照. 已实证一次: 919 件文件名序列与状态(offset/fuzz 分布)逐位一致.
+**真实编译流对照**(防模拟与真实不一致): `make target/linux/clean && make target/linux/compile V=s` 重打全链, 从日志提取每件补丁的 Applying 段与 Hunk 状态, 与模拟记录逐件对照. 已实证一次: 补丁文件名序列与状态(offset/fuzz 分布)逐位一致.
 
-**判读口径**: offset/fuzz 成功是常态(上游基线漂移), FAILED/Reversed 才是故障. 判补丁的改动行是否已进入构建树, 要用构建树目标文件的形态与补丁 `+` 行逐字比对, 不要对 vanilla 单件 dry-run(叠打面单件干跑的 offset 数字是假象). reversed 判定靠"反向匹配"(所有 `+` 行与上下文按序在目标文件里), 但 `-f` 下即使判出 reversed 也只是 FAILED 并中断构建, 不反向改写文件(2026-11-21 用四种输入构造实测).
+**判读口径**: offset/fuzz 成功是常态(上游基线漂移), FAILED/Reversed 才是故障. 判补丁的改动行是否已进入构建树, 要用构建树目标文件的形态与补丁 `+` 行逐字比对, 不要对 vanilla 单件 dry-run(叠打面单件干跑的 offset 数字是假象). reversed 判定靠"反向匹配"(所有 `+` 行与上下文按序在目标文件里), 但 `-f` 下即使判出 reversed 也只是 FAILED 并中断构建, 不反向改写文件(用四种输入构造实测).
 
 ## 6. 硬约束
 
@@ -91,7 +93,7 @@
 
 - `series` -- 生效清单加注释区(已固化登记, 维护纪律注释). 本目录唯一的开关.
 - `AGENTS.md` -- 本文件.
-- `*.patch` -- 335 件补丁; 文件名前缀 999-xxx 是 MTK SDK 形态编号, 100-499 是上游编号系; 重号前缀六组见第 2 节.
+- `*.patch` -- 补丁文件(件数现取); 文件名前缀 999-xxx 是 MTK SDK 形态编号, 100-499 是上游编号系; 重号组的判据见第 2 节.
 - 已固化六件 -- 文件保留只作历史, series 注释区登记.
 
 ## 8. 与其他文档的分工

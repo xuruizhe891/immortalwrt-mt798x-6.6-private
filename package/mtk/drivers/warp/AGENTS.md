@@ -2,9 +2,11 @@
 
 > 本文件只放"进场时不带上就会系统性走错"的内容。通用方法论在 0802 文档保管仓(`/mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353`)的 `docs/SYSTEM.md` 与 `docs/01-rules.md`。0802 是另一个 git 仓库，本仓(798x)根目录下没有 `docs/`，不要在本仓找这两个文件。
 
+**文档时效义务**：本文件及其中引用的文档，若与当次代码、构建产物或实机读数不符，即属过期。发现过期时，先向使用者说明过期处与当次证据，再重新阅读对应代码与产物，更新本文件及相关文档。修改后不提交，但必须修正；不得以「历史记录」「上次已验证」为由保留过期内容。
+
 ## 1. 本目录已退出包扫描
 
-1.1 本目录的 `Makefile` 是一份说明壳文件（内容不含 `include/scan.mk` 第 72 行定义的扫描模式 `GREP_STRING=(Build/DefaultTargets|BuildPackage|KernelPackage)`，也不含第 77 行那条 `find … -name Makefile | xargs grep -aHE 'call $(GREP_STRING)'` 管线的命中串），原文全文保存在同目录 `Makefile.disabled`。**本目录不在包扫描的 FILELIST 里**，不定义任何 OpenWrt 包。引用该模式时写清是定义行（第 72 行）还是使用行（第 77 行），两者不是同一位置。
+1.1 本目录的 `Makefile` 是一份说明壳文件（内容不含 `include/scan.mk` 定义行的扫描模式 `GREP_STRING=(Build/DefaultTargets|BuildPackage|KernelPackage)`，也不含使用行那条 `find … -name Makefile | xargs grep -aHE 'call $(GREP_STRING)'` 管线的命中串），原文全文保存在同目录 `Makefile.disabled`。**本目录不在包扫描的 FILELIST 里**，不定义任何 OpenWrt 包。引用该模式时写清是定义行还是使用行，两者不是同一位置；行号以当次 `grep -n 'GREP_STRING' include/scan.mk` 现取。
 
 1.2 warp 驱动统一由 `../mt_wifi7/` 包编译，源码用 `../mt_wifi7/src/warp_driver/warp/` 这一份，不用本目录 `src/` 那份旧基线。`mt_wifi7/Makefile` 的 `Build/Compile` 有指向该子目录的 `M=` 行（四条 `M=` 的顺序是 `wifi_osal`、`mt_wifi_ap`、`warp`、`wlan_hwifi`；行号现取 `grep -n 'M=' mt_wifi7/Makefile`）。`KernelPackage/warp` 定义（`FILES`、`AUTOLOAD`、`DEPENDS`）也迁在 `mt_wifi7/Makefile` 里，Kconfig 条目在 `../mt_wifi7/config.warp.in`。
 这个顺序决定编译先后：`warp` 在 `wlan_hwifi` **之前**编译，因为 `wlan_hwifi` 的 `mtk_wed.ko` 引用 warp 的导出。把次序写反会让人以为依赖方向相反。
@@ -22,11 +24,11 @@
 ## 3. 符号依赖方向
 
 3.1 `warp` 的导出被 `wlan_hwifi` 的 `mtk_wed.ko` 引用（数目现取，口径：`nm -u mtk_wed.ko` 的未定义符号与 `warp_driver/warp/Module.symvers` 的导出取交集），因此它在 `Build/Compile` 里排在 `wlan_hwifi` 之前。`warp` 自身只引用内核侧符号，**不引用前两条（`wifi_osal` 与 `mt_wifi_ap`）的导出**（`mtk_warp.ko` 的 `nm -u` 与这两份 `Module.symvers` 交集为空；第四条 `wlan_hwifi` 在它之后编译，物理上不可引用，不必列入这一条）。
-复跑方法：取 `nm -u` 与 `Module.symvers` 两份全量后做集合交集，不要凭历史数字。仓内曾有三种互不相同的写法（本文件、`mt_wifi7/Makefile` 的注释、某次提交信息），只有实测交集可信。
+复跑方法：取 `nm -u` 与 `Module.symvers` 两份全量后做集合交集，不要凭历史数字。仓内曾有三种互不相同的写法（本文件、`mt_wifi7/Makefile` 的注释、某次提交信息各一种），只有实测交集可信。
 
 3.2 命令行赋值的 `KBUILD_EXTRA_SYMBOLS` 会覆盖 `M=` 目录内 Makefile 的 `+=`，不是叠加。因此传给 Kbuild 的必须是完整清单。
 
-3.3 历史教训: warp 迁入时沿用"前三条不引用 warp"的错误断言，导致 `mtk_wed.ko` 报一批 `warp_*` 符号 undefined（该内容由 `ECR-v11-054` 一并带入）。改依赖关系后必须按 `.o.cmd` 与 `Module.symvers` 重新取证，不沿用任何既有断言。当时报的符号数取决于当时的提交状态，无法复现；能确认的是「当时报了一批、修复后不再出现」。
+3.3 历史教训: warp 迁入时沿用「前三条不引用 warp」的错误断言，导致 `mtk_wed.ko` 报一批 `warp_*` 符号 undefined（该内容由 `ECR-v11-054` 一并带入）。改依赖关系后必须按 `.o.cmd` 与 `Module.symvers` 重新取证，不沿用任何既有断言。符号数取决于当时的提交状态，不可复现；可确认的是「当时报了一批、修复后不再出现」。
 
 ## 4. 恢复为独立包的步骤（若将来需要）
 
