@@ -205,8 +205,10 @@ mediatek_setup_macs()
 		local b1dat="$(l1dat if2dat rai0)"
 
 		local b0mac="$(macaddr_add $label_mac 0)"
+		sed -i '/^MacAddress_Default=/d' ${b0dat} 2>/dev/null
 		echo "MacAddress_Default=$b0mac" >> ${b0dat}
 		local b1mac="$(macaddr_add $label_mac 2)"
+		sed -i '/^MacAddress_Default=/d' ${b1dat} 2>/dev/null
 		echo "MacAddress_Default=$b1mac" >> ${b1dat}
 		;;
 	# ECR-v11-036: TL-7DR7230 WiFi MAC 分配
@@ -216,6 +218,9 @@ mediatek_setup_macs()
 	# 注: 两个 band 的 MAC 末字节相邻(加 2 与加 3), 驱动 eeprom.c 的 MAC ADDR ADJACENT
 	# 启发式会因此打印一行告警; 该告警在本机型上属预期(它判定的是末字节高 4 位相同),
 	# 实测本机 MAC 末字节 0x97 加 2/3 得 0x99/0x9a 落在同一 0x9 段, 必然触发, 不表示产线异常
+	# ECR-v11-099: 写入改为幂等。先删去同名行再追加, 使每次启动后 dat 中该键只有一行;
+	# 原追加写法每次启动累积一行, datconf 的 merge 只覆盖首个匹配且不删重复行,
+	# 脚本 getall 取末个而驱动 RTMPGetKeyParameter 取首个, 值不同时两者分歧。
 	tplink,tl-7dr7230-v1|\
 	tplink,tl-7dr7230-v2)
 		label_mac=$(mtd_get_mac_binary factory 0x1e001c)
@@ -224,9 +229,15 @@ mediatek_setup_macs()
 
 		if [ -n "$label_mac" ]; then
 			local b0mac="$(macaddr_add $label_mac 2)"
-			[ -n "$b0dat" ] && echo "MacAddress_Default=$b0mac" >> "$b0dat"
+			if [ -n "$b0dat" ]; then
+				sed -i '/^MacAddress_Default=/d' "$b0dat" 2>/dev/null
+				echo "MacAddress_Default=$b0mac" >> "$b0dat"
+			fi
 			local b1mac="$(macaddr_add $label_mac 3)"
-			[ -n "$b1dat" ] && echo "MacAddress_Default=$b1mac" >> "$b1dat"
+			if [ -n "$b1dat" ]; then
+				sed -i '/^MacAddress_Default=/d' "$b1dat" 2>/dev/null
+				echo "MacAddress_Default=$b1mac" >> "$b1dat"
+			fi
 		fi
 		;;
 esac
