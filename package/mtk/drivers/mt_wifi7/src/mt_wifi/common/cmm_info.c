@@ -19,6 +19,7 @@
  *   按无参数处理, 不枚举 WTBL 条目;
  *   站点表打印对 pEntry->wdev 判空, 空 wdev 条目不再解引用;
  *   能力缺失的芯片调试回调改为提示后按成功返回
+ * - ECR-v11-111: partial_mib_info 无参或无效参数返回失败并输出用法提示
  */
 /****************************************************************************
  ****************************************************************************
@@ -13682,8 +13683,9 @@ INT Show_Mib_Info_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 #ifdef CONFIG_AP_SUPPORT
 err:
-	MTWF_PRINT("invalid input, should be enable of disable show mib\n");
-	return TRUE;
+	/* ECR-v11-111: 无参或无效参数没有统计数据, 返回 FALSE 由 show 分发映射为 -EINVAL */
+	MTWF_PRINT("invalid input, usage: show partial_mib_info=0|1\n");
+	return FALSE;
 #endif /* CONFIG_AP_SUPPORT */
 }
 
