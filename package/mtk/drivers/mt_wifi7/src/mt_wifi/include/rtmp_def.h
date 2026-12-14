@@ -29,6 +29,11 @@
 #ifndef __RTMP_DEF_H__
 #define __RTMP_DEF_H__
 
+/*
+ * ECR 变更索引：
+ * - ECR-v11-109：缓冲容量宏的注释改为写机制与约束，不再写具体条数
+ */
+
 #include "oid.h"
 #include "kvr_def.h"
 #include "oid_struct.h"
@@ -1994,9 +1999,9 @@ enum {
 #else
 #define MAX_INI_BUFFER_SIZE              32768
 #endif
-#define MAX_PARAM_BUFFER_SIZE		(2048)	/* enough for ACL (18*64) */
-/*18 : the length of Mac address acceptable format "01:02:03:04:05:06;") */
-/*64 : MAX_NUM_OF_ACL_LIST */
+/* 读取 dat 整行（键名、等号与值）时的临时缓冲容量；整行连同终止符不得超出该值。
+ * 单行长度由写入方负责限制，读取方按本宏判定超长并拒绝。 */
+#define MAX_PARAM_BUFFER_SIZE		(2048)
 
 #ifdef CFG_BIG_ENDIAN
 #define DIR_READ                    0

@@ -25,6 +25,7 @@
  * ECR 变更索引：
  * - ECR-v11-107：读取 dat 整行前判定长度，超长行按未配置处理，不越过临时缓冲边界写入
  * - ECR-v11-108：复制进定长数组前判定长度，SSID 按分号切出的某一段或 UUID 值超长时不再越过数组边界写入
+ * - ECR-v11-109：写 dat 的两个函数改为不参与编译，保留原文并写明启用前需补的判据
  */
 
 #include "rt_config.h"
@@ -516,6 +517,7 @@ VOID edcca_mode_set_cfg(RTMP_ADAPTER *pAd, RTMP_STRING *buffer)
 	}
 }
 
+#if 0	/* ECR-v11-109：写 dat 的函数，启用前需先补剩余长度下溢与无行尾换行两处判据 */
 /*
     ========================================================================
 
@@ -638,6 +640,7 @@ INT RTMPSetKeyParameter(
 	RTMPAddKeyParameter(key, value, destsize, buffer);
 	return TRUE;
 }
+#endif	/* ECR-v11-109 */
 
 /*
     ========================================================================
