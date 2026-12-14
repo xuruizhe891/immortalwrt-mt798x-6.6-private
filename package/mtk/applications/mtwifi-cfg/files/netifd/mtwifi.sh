@@ -6,6 +6,7 @@
 # - ECR-v11-070: 配置写入失败时向 netifd 上报 setup 失败, 并过滤禁用 sta 接口
 # - ECR-v11-073: 新增配置项在 netifd 侧的声明
 # - ECR-v11-098: 接口布尔键声明; 声明 client_isolate 并移除 isolate 与 multicast_to_unicast, 使通用层注入的 isolate 不进入驱动判定
+# - ECR-v11-099: 补声明设备级 noscan, 使 detect_mtwifi 写入的 Force 40MHz 默认值进入 setup 输入; 删去失效的 whnat 声明
 
 . /lib/netifd/netifd-wireless.sh
 
@@ -19,7 +20,7 @@ MTWIFI_CFG_IFNAME_KEY="mtwifi_ifname"
 
 drv_mtwifi_init_device_config() {
 	config_add_int txpower beacon_int he_bss_color gi
-	config_add_boolean mu_beamformer dbdc_main whnat ldpc stbc igmp sr_enable
+	config_add_boolean mu_beamformer dbdc_main ldpc stbc igmp sr_enable noscan
 	config_add_string country twt legacy_rates
 }
 

@@ -27,7 +27,7 @@
  * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写无后缀键名; 补写 HeLdpc; BasicRate 的 ac 选项改 0x150; MACRepeaterEn 改为注释保留; 接口表键序与 netifd 字符串序一致
  * - ECR-v11-097: setup 执行流程统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 最低 802.11 标准按基础速率与 VHT 能力实现, 仅 n 选项覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段限制上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧
  * - ECR-v11-098: 旧选项值 n/ac 按旧实现效果迁移为 g/all/ax; 802.11 标准对照表改用 n_only 与 ac_min 以免迁移改写新选择; mu_beamformer 缺键按开启, sr_enable 缺键按关闭写 0; 统一布尔配置判据, 经 cfg2dat 归一后按数值判定, 修正数字 0 与非空字符串 "0" 在 Lua 中为真导致的误写入; 显式 cfg2dat 对 nil 与 table 返回 nil 并令 cfg_is_on 局部取值判空, 避免缺键时 tonumber 收到 0 个实参报错; 同笔将客户端隔离改用 client_isolate 独立键, netifd 注入的 isolate 不再参与驱动判定, 撤销 multicast_to_unicast 写入(该键不进入注入判据, 但会关闭 bridge 端口的组播转单播与 hairpin), 补 uci 写入与提交失败日志
- * - ECR-v11-099: 芯片分界收敛为策略表, WdsEnable 改为按频段单值写入
+ * - ECR-v11-099: 芯片分界收敛为策略表; 十键在共享路径按芯片分叉, 非 799x 冻结上游行为; MLO 开启时仍写 link MAC 且不写 MldAddr; noscan 按归一布尔判定; WdsEnable 改为按频段单值写入; ACL 条数与字节上限按驱动整行缓冲取值
 ]]
 
 local cjson = require "cjson"
@@ -674,17 +674,23 @@ function mtwifi_cfg_setup(argv)
 
     local is_799x = is_mt799x(dev)
 
-    -- ECR-v11-099: 芯片分界收敛为策略表。四处分界点改为查表, 键的写入值与写入条件不变。
+    -- ECR-v11-099: 芯片分界收敛为策略表。legacy_key_freeze 为真时, 下列十键保持
+    -- 非 799x 的上游历史行为, 各写入点据此选择上游表达式或 799x 现行逻辑:
+    -- HeLdpc, VHT_DisallowNonVHT, BSSColorValue, BssidNum, EHT_ApBw,
+    -- HT_GI, IgmpSnEnable, SREnable, TWTSupport, VHT_SGI。
+    -- 新增芯片差异落在本表, 不要新增散落的芯片名判断。
     local chip_strategy = {
         mt799x = {
             mac_repeater = false,
             vif_cfgs_exclude = defs.vif_cfgs_799x_exclude,
             reinstall_cfgs = defs.reinstall_cfgs_799x,
+            legacy_key_freeze = false,
         },
         legacy = {
             mac_repeater = true,
             vif_cfgs_exclude = {},
             reinstall_cfgs = defs.reinstall_cfgs,
+            legacy_key_freeze = true,
         },
     }
     local strategy = chip_strategy[is_799x and "mt799x" or "legacy"]
@@ -724,7 +730,11 @@ function mtwifi_cfg_setup(argv)
     -- SSID1 起循环读取，脚本对每个 AP 条目各写一个 SSID，两侧条数一致；dat 缺某个
     -- SSID 键时驱动保持该 BSS 既有的 SSID，不置空也不报错。AP 数为 0 时写 1：该值
     -- 为 0 会使驱动对 SSID 键族的读取一次都不执行。
-    if bssid_num > 0 then
+    -- ECR-v11-099: 非 799x 保持上游固定写 4 的历史行为; 799x 按实际条目数写入。
+    -- legacy 的固定值小于实际 AP 数时, 超出该值的 SSID 键不被驱动读取, 属冻结范围。
+    if strategy.legacy_key_freeze then
+        dats.BssidNum = 4
+    elseif bssid_num > 0 then
         dats.BssidNum = bssid_num
     else
         dats.BssidNum = 1
@@ -830,10 +840,17 @@ function mtwifi_cfg_setup(argv)
     dats.HT_BW = bwdat.HT_BW
     dats.VHT_BW = bwdat.VHT_BW
     -- ECR-v11-097: EHT 带宽由 EHT_ApBw 单独控制, 不写时驱动保留 dat 模板值。
-    dats.EHT_ApBw = bwdat.EHT_ApBw
+    -- ECR-v11-099: 非 799x 保持上游不写该键的行为, 模板值保留。
+    if not strategy.legacy_key_freeze then
+        dats.EHT_ApBw = bwdat.EHT_ApBw
+    end
 
     -- ECR-v11-097: 每次 setup 都写该键, 避免从 40M 切到更宽频宽后保留旧的共存开关。
-    if bwdat.HT_BW == 1 and bwdat.VHT_BW == 0 and tostring(cfg.config.noscan) == "1" then
+    -- ECR-v11-099: noscan 经 netifd 的 config_add_boolean 声明后可能为布尔值,
+    -- 统一由 cfg_is_on 归一判定; 空串与非 "1" 字符串均按未开启处理。
+    -- 驱动侧该键只服务 2.4G 的 20/40 共存: noscan 开启表示强制 40M, 关闭共存扫描;
+    -- 脚本在所有频段的 40M 形态都按同一表达式写值。
+    if bwdat.HT_BW == 1 and bwdat.VHT_BW == 0 and cfg_is_on(cfg.config.noscan) then
         dats.HT_BSSCoexistence = 0
     elseif bwdat.HT_BW == 1 and bwdat.VHT_BW == 0 then
         dats.HT_BSSCoexistence = 1
@@ -950,7 +967,15 @@ function mtwifi_cfg_setup(argv)
         dats.ITxBfEn = 0
     end
 
-    if (is_ax_mode(cfg) or is_be_mode(cfg)) then
+    -- ECR-v11-099: 非 799x 保持上游判定: ax/be 模式下 twt 为真时写原值 (空串在 Lua 中为真,
+    -- 上游据此把空串写入 dat), 其余写 0; SREnable 上游无写入路径, 不写, dat 保留原值。
+    if strategy.legacy_key_freeze then
+        if (is_ax_mode(cfg) or is_be_mode(cfg)) and cfg.config.twt then
+            dats.TWTSupport = cfg.config.twt
+        else
+            dats.TWTSupport = 0
+        end
+    elseif (is_ax_mode(cfg) or is_be_mode(cfg)) then
         -- ECR-v11-073: 界面 TWT 控件的第一项文案是 Disable（空值），LuCI 的 rmempty 使未选值的
         -- 键不进 uci，Lua 侧即为 nil。模板 TWTSupport=3 表示 ITWT 与 BTWT 同时支持，
         -- 该值不在界面选项内。若此处不显式写 0，用户看到 Disable 而实际 TWT 全开。
@@ -966,17 +991,20 @@ function mtwifi_cfg_setup(argv)
         dats.SREnable = 0
     end
 
-    -- ECR-v11-073: 基础服务集颜色 (BSS Color)。dat 是就地 merge, 不写该键等于保留
-    -- 历史值, 故三种输入都必须显式写入: 1..63 为手动值, 0 为关闭, 空与非数字为
-    -- 自动选色 255。驱动侧 bss_color_profile_enable 与 rtmp.h 的字段注释一致:
-    -- 0 关闭、255 自动、254 全 MBSS 自动、1..63 手动; 界面只提供 1..63、0 与空三种取值。
-    local bsscolor = tonumber(cfg.config.he_bss_color)
-    if bsscolor and bsscolor >= 1 and bsscolor <= 63 then
-        dats.BSSColorValue = bsscolor
-    elseif bsscolor == 0 then
-        dats.BSSColorValue = 0
-    else
-        dats.BSSColorValue = 255
+    -- ECR-v11-099: 非 799x 保持上游不写该键的行为, dat 模板值保留。
+    if not strategy.legacy_key_freeze then
+        -- ECR-v11-073: 基础服务集颜色 (BSS Color)。dat 是就地 merge, 不写该键等于保留
+        -- 历史值, 故三种输入都必须显式写入: 1..63 为手动值, 0 为关闭, 空与非数字为
+        -- 自动选色 255。驱动侧 bss_color_profile_enable 与 rtmp.h 的字段注释一致:
+        -- 0 关闭、255 自动、254 全 MBSS 自动、1..63 手动; 界面只提供 1..63、0 与空三种取值。
+        local bsscolor = tonumber(cfg.config.he_bss_color)
+        if bsscolor and bsscolor >= 1 and bsscolor <= 63 then
+            dats.BSSColorValue = bsscolor
+        elseif bsscolor == 0 then
+            dats.BSSColorValue = 0
+        else
+            dats.BSSColorValue = 255
+        end
     end
 
     -- reset vif cfgs to default
@@ -1013,7 +1041,8 @@ function mtwifi_cfg_setup(argv)
     -- ECR-v11-073: gi 同时写 HT_GI 与 VHT_SGI。两者都是逐 wdev 的多值键, 由驱动在
     -- 各自的读点独立消费; 只写前者时 VHT 侧保持上方重置循环填入的默认值, 用户
     -- 选定的保护间隔在 VHT 侧不生效。
-    if cfg.config.gi ~= nil then
+    -- ECR-v11-099: 非 799x 保持上游不按 gi 写入的行为, 两键保留重置循环写入的默认值 1。
+    if not strategy.legacy_key_freeze and cfg.config.gi ~= nil then
         set_multi("HT_GI", tostring(cfg.config.gi))
         set_multi("VHT_SGI", tostring(cfg.config.gi))
     end
@@ -1022,12 +1051,16 @@ function mtwifi_cfg_setup(argv)
     -- 读成 0；boolean 原值直接进 datconf 的 merge 会触发 invalid key 错误。
     -- ECR-v11-096: HeLdpc 的读点在 DOT11_HE_AX 内, 缺键时保留 he_cfg_init 的默认 1;
     -- 用户选择关闭时须显式写入, 否则驱动保持默认 1。
+    -- ECR-v11-099: HeLdpc 的上述写入仅对 799x; 非 799x 保持上游不写该键的行为,
+    -- HT_LDPC 与 VHT_LDPC 的写入不属十键冻结范围, 两代共用。
     if cfg.config.ldpc ~= nil then
         local v = cfg2dat(cfg.config.ldpc)
         set_multi("HT_LDPC", v)
         set_multi("VHT_LDPC", v)
-        set_multi("HeLdpc", v)
-    else
+        if not strategy.legacy_key_freeze then
+            set_multi("HeLdpc", v)
+        end
+    elseif not strategy.legacy_key_freeze then
         set_multi("HeLdpc", 1)
     end
     if cfg.config.stbc ~= nil then
@@ -1035,13 +1068,18 @@ function mtwifi_cfg_setup(argv)
         set_multi("HT_STBC", v)
         set_multi("VHT_STBC", v)
     end
-    if cfg.config.igmp ~= nil then
+    -- ECR-v11-099: IgmpSnEnable 仅对 799x 按 igmp 键写入; 非 799x 保持上游不写,
+    -- 由重置循环填入默认值 0。
+    if not strategy.legacy_key_freeze and cfg.config.igmp ~= nil then
         set_multi("IgmpSnEnable", cfg2dat(cfg.config.igmp))
     end
     -- ECR-v11-096: BasicRate 是基础速率集位图, 不是速率上限。
     -- ECR-v11-097: 最低 802.11 标准存在时按其 basic_rate 写入; all 与未设置写 15,
     -- 使缺省值显式写入, 不保留上一次的 336。
-    dats.VHT_DisallowNonVHT = gen and gen.disallow_non_vht or 0
+    -- ECR-v11-099: VHT_DisallowNonVHT 仅对 799x 写入; 非 799x 保持上游不写该键的行为。
+    if not strategy.legacy_key_freeze then
+        dats.VHT_DisallowNonVHT = gen and gen.disallow_non_vht or 0
+    end
     if gen then
         dats.BasicRate = gen.basic_rate
     else
@@ -1098,18 +1136,31 @@ function mtwifi_cfg_setup(argv)
             set_dat(dats, apidx, "NoForwarding", cfg_is_on(v.config.client_isolate) and 1 or 0)
             set_dat(dats, apidx, "HideSSID", v.config.hidden)
             -- ECR-v11-098: 数字 0 在 Lua 中为真, 原 not 判据把显式关闭当作启用; 按归一后的数值判定
-            if not cfg_is_on(v.config.mlo) then
-                set_dat(dats, apidx, "MldGroup", "0")
-                -- ECR-v11-096: 驱动第 1 个 BSS 读无后缀键名 MacAddress, 第 i+1 个 BSS 读 MacAddressi。
-                -- 判据用 AP 序号而非接口表键, 接口表键不从 0 起时首个 BSS 仍写无后缀键名。
-                local macaddr = v.config.macaddr or (dats.MacAddress_Default or "")
+            set_dat(dats, apidx, "MldGroup", cfg_is_on(v.config.mlo) and "1" or "0")
+            -- ECR-v11-096: 驱动第 1 个 BSS 读无后缀键名 MacAddress, 第 i+1 个 BSS 读 MacAddressi。
+            -- 判据用 AP 序号而非接口表键, 接口表键不从 0 起时首个 BSS 仍写无后缀键名。
+            -- ECR-v11-099: 799x 的 MLD 地址由驱动按 MldAddr{grp} -> 地址搜索 -> 各链路
+            -- wdev->bssid 的顺序定址, 脚本只写 link MAC 且不写 MldAddr; MLO 开启时同样写
+            -- link MAC。用户设置 macaddr 时逐 BSS 写用户值; 未设置时仅首个 BSS 写板级
+            -- MacAddress_Default, 其余 BSS 不写, 留驱动派生唯一地址, 避免多 AP 写同一 MAC。
+            -- 非 799x 保持上游行为: MLO 开启时不写 link MAC; 未设置 macaddr 时每个 AP 都用
+            -- MacAddress_Default, 允许同值。
+            local macaddr
+            if strategy.legacy_key_freeze then
+                if not cfg_is_on(v.config.mlo) then
+                    macaddr = v.config.macaddr or (dats.MacAddress_Default or "")
+                end
+            elseif v.config.macaddr and v.config.macaddr ~= "" then
+                macaddr = v.config.macaddr
+            elseif apidx == 1 then
+                macaddr = dats.MacAddress_Default or ""
+            end
+            if macaddr ~= nil then
                 if apidx == 1 then
                     dats.MacAddress = macaddr
                 else
                     set_idx_dat(dats, apidx-1, "MacAddress", macaddr)
                 end
-            else
-                set_dat(dats, apidx, "MldGroup", "1")
             end
             set_dat(dats, apidx, "WmmCapable", v.config.wmm)
             set_dat(dats, apidx, "RRMEnable", v.config.ieee80211k)
@@ -1150,13 +1201,20 @@ function mtwifi_cfg_setup(argv)
             if v.config.maclist then
                 local maclist = ""
                 for i, v in ipairs(v.config.maclist) do
-                    if i > defs.max_acl_entry then 
+                    if i > defs.max_acl_entry then
                         break
                     end
-                    if #maclist > 0 then
-                        maclist = maclist .. ";" .. v
+                    -- ECR-v11-099: 条数之外再按字节判定。驱动读 profile 时把整行原样拷入
+                    -- 固定缓冲且不判长度, uci 手工写入超长项时条数上限挡不住越界写。
+                    local entry = tostring(v)
+                    local sep = (#maclist > 0) and 1 or 0
+                    if #maclist + sep + #entry > defs.max_acl_value_len then
+                        break
+                    end
+                    if sep == 1 then
+                        maclist = maclist .. ";" .. entry
                     else
-                        maclist = v
+                        maclist = entry
                     end
                 end
                 set_idx_dat(dats, apidx-1, "AccessControlList", maclist)
