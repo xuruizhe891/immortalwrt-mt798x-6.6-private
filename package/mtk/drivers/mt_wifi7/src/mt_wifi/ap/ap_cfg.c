@@ -38,6 +38,7 @@
  *   highprirate 非 SDO 分支按 HIGHPRI_MAX_TYPE 遍历, 显式越界参数保持报错
  * - ECR-v11-114: show_mgmtrate 与 show_high_pri_rate 的 CCK 掩码改用局部副本,
  *   不再修改运行配置与全局固定速率表
+ * - ECR-v11-116: 统计输出字段修正: 总错误计数去重 MIC, 字段名拼写与含义修正
  */
 
 #include "rt_config.h"
@@ -15053,7 +15054,7 @@ INT Show_Radio_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("TxDataPacketByte    = %lld\n", tx_bytes_sum);
 	MTWF_PRINT("RxDataPacketCnt     = %lld\n", ctrl->rdev.pRadioCtrl->RxDataPacketCount.QuadPart);
 	MTWF_PRINT("RxDataPacketByte    = %lld\n", ctrl->rdev.pRadioCtrl->RxDataPacketByte.QuadPart);
-	MTWF_PRINT("TxMgmtPacketCnt     = %lld\n", ctrl->rdev.pRadioCtrl->TxMgmtPacketCount.QuadPart);
+	MTWF_PRINT("TxMgmtPacketCnt(uc) = %lld\n", ctrl->rdev.pRadioCtrl->TxMgmtPacketCount.QuadPart);
 	MTWF_PRINT("RxMgmtPacketCnt     = %lld\n", ctrl->rdev.pRadioCtrl->RxMgmtPacketCount.QuadPart);
 	MTWF_PRINT("TxBcnPacketCnt      = %lld\n", TxBcnCount);
 	MTWF_PRINT("ucPktsTx            = %lld\n", ctrl->rdev.pRadioCtrl->TxUnicastDataPacket.QuadPart);
@@ -15063,10 +15064,10 @@ INT Show_Radio_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("ChannelUtilization  = %u\n", pAd->Ch_BusyTime_11k);
 	MTWF_PRINT("RxCRCErrorCount     = %lld\n", ctrl->rdev.pRadioCtrl->RxCRCErrorCount.QuadPart);
 	MTWF_PRINT("RxMICErrorCount     = %lld\n", ctrl->rdev.pRadioCtrl->RxMICErrorCount.QuadPart);
-	MTWF_PRINT("RxDecyptionErrorCnt = %lld\n", ctrl->rdev.pRadioCtrl->RxDecryptionErrorCount.QuadPart);
+	MTWF_PRINT("RxDecryptionErrorCnt = %lld\n", ctrl->rdev.pRadioCtrl->RxDecryptionErrorCount.QuadPart);
+	/* ECR-v11-116: 总错误计数去掉重复累加的 RxMICErrorCount */
 	MTWF_PRINT("RxTotalErrorCnt     = %lld\n",
 		(ctrl->rdev.pRadioCtrl->RxDecryptionErrorCount.QuadPart
-		+ ctrl->rdev.pRadioCtrl->RxMICErrorCount.QuadPart
 		+ ctrl->rdev.pRadioCtrl->RxMICErrorCount.QuadPart
 		+ ctrl->rdev.pRadioCtrl->RxCRCErrorCount.QuadPart));
 	MTWF_PRINT("ThroughPut(TX Kbps)	= %lld\n",
@@ -15182,7 +15183,8 @@ INT Show_Radio_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("RxPhy2MacLenMismatchCount = %lld\n", RxPhy2MacLenMismatchCount);
 	MTWF_PRINT("-------------------Crypto-------------------------\n");
 	MTWF_PRINT("RxDecryptionSuccessCount = %lld\n", pAd->WlanCounters.RxDecryptionSuccessCount.QuadPart);
-	MTWF_PRINT("RxWepExcludeCount  = %lld\n",
+	/* ECR-v11-116: 原标签名与取值不符, 改为解密错误与 MIC 错误之和的准确名称 */
+	MTWF_PRINT("RxDecryptAndMicErrCnt = %lld\n",
 		ctrl->rdev.pRadioCtrl->RxDecryptionErrorCount.QuadPart + ctrl->rdev.pRadioCtrl->RxMICErrorCount.QuadPart);
 	MTWF_PRINT("RxTkipDecErrCount  = %lld\n", pAd->WlanCounters.RxTkipDecErrCount.QuadPart);
 	MTWF_PRINT("RxCcmpDecErrCount  = %lld\n", pAd->WlanCounters.RxCcmpDecErrCount.QuadPart);
