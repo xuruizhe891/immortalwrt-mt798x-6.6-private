@@ -20,6 +20,7 @@
  *   站点表打印对 pEntry->wdev 判空, 空 wdev 条目不再解引用;
  *   能力缺失的芯片调试回调改为提示后按成功返回
  * - ECR-v11-111: partial_mib_info 无参或无效参数返回失败并输出用法提示
+ * - ECR-v11-112: show sysinfo 内存统计避免 UINT16 截断与无符号下溢
  */
 /****************************************************************************
  ****************************************************************************
@@ -14825,7 +14826,8 @@ RTMP_STRING *wdev_type2str(int type)
 INT show_sysinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT idx;
-	UINT32 total_size = 0, cntr_size;
+	size_t total_size = 0;
+	UINT32 cntr_size;
 	struct wifi_dev *wdev;
 	UCHAR ext_cha;
 #ifdef CONFIG_STA_SUPPORT
@@ -14910,8 +14912,9 @@ INT show_sysinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("\t\tpAd = \t\t%zu bytes\n\n", sizeof(*pAd));
 	MTWF_PRINT("\t\t\tCommonCfg = \t%zu bytes\n", sizeof(pAd->CommonCfg));
 	if (pAd->physical_dev) {
-		MTWF_PRINT("PD_GET_HW_WTBL_MAX(device)=%u, sizeof(struct _MAC_TABLE_ENTRY)=%u, Total Entry Size=%u \n",
-			PD_GET_HW_WTBL_MAX(pAd->physical_dev), (UINT16)(sizeof(struct _MAC_TABLE_ENTRY)), (UINT16)(sizeof(struct _MAC_TABLE_ENTRY) * PD_GET_HW_WTBL_MAX(pAd->physical_dev)));
+		/* ECR-v11-112: 按 size_t 输出, 避免乘积被 UINT16 截断 */
+		MTWF_PRINT("PD_GET_HW_WTBL_MAX(device)=%u, sizeof(struct _MAC_TABLE_ENTRY)=%zu, Total Entry Size=%zu \n",
+			PD_GET_HW_WTBL_MAX(pAd->physical_dev), sizeof(struct _MAC_TABLE_ENTRY), sizeof(struct _MAC_TABLE_ENTRY) * (size_t)PD_GET_HW_WTBL_MAX(pAd->physical_dev));
 	}
 	total_size += sizeof(pAd->CommonCfg);
 #ifdef CONFIG_AP_SUPPORT
@@ -14936,8 +14939,8 @@ INT show_sysinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		cntr_size += tx_ring->desc_ring.AllocSize;
 		cntr_size += tx_ring->buf_space.AllocSize;
 	}
-	MTWF_PRINT("\t\t\tTxRing = \t%d bytes\n", cntr_size);
-	total_size += cntr_size;
+	MTWF_PRINT("\t\t\tTxRing = \t%u bytes\n", cntr_size);
+	/* ECR-v11-112: TxRing/RxRing 为动态分配, 不计入 sizeof(*pAd) 的成员合计 */
 	cntr_size = 0;
 	for (idx = 0; idx < hif->rx_res_num; idx++) {
 		struct hif_pci_rx_ring *rx_ring = pci_get_rx_ring_by_ridx(hif, idx);
@@ -14945,8 +14948,7 @@ INT show_sysinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		for (idx2 = 0; idx2 < rx_ring->ring_size; idx2++)
 			cntr_size += rx_ring->Cell[idx2].DmaBuf.AllocSize;
 	}
-	MTWF_PRINT("\t\t\tRxRing = \t%d bytes\n", cntr_size);
-	total_size += cntr_size;
+	MTWF_PRINT("\t\t\tRxRing = \t%u bytes\n", cntr_size);
 }
 #endif /* RTMP_MAC_PCI */
 	MTWF_PRINT("\t\t\tMlme = \t%zu bytes\n", sizeof(pAd->Mlme));
@@ -14955,23 +14957,31 @@ INT show_sysinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("\t\t\tMlmeAux = \t%zu bytes\n", sizeof(pStaCfg->MlmeAux));
 	total_size += sizeof(pStaCfg->MlmeAux);
 #endif /* CONFIG_STA_SUPPORT */
+	/* ECR-v11-112: MacTab 为动态分配对象, 不计入 sizeof(*pAd) 的成员合计 */
 	MTWF_PRINT("\t\t\tMacTab = \t%zu bytes\n", sizeof(*pAd->MacTab));
-	total_size += sizeof(pAd->MacTab);
-	MTWF_PRINT("\t\t\tBA Control = \t%zu bytes\n", sizeof(pAd->physical_dev->ba_ctl));
-	total_size += sizeof(pAd->physical_dev->ba_ctl);
+	if (pAd->physical_dev) {
+		/* ECR-v11-112: ba_ctl 位于动态分配的 physical_dev, 不计入 sizeof(*pAd) 的成员合计 */
+		MTWF_PRINT("\t\t\tBA Control = \t%zu bytes\n", sizeof(pAd->physical_dev->ba_ctl));
+	}
 	cntr_size = sizeof(pAd->Counters8023) + sizeof(pAd->WlanCounters) +
 				sizeof(pAd->RalinkCounters) + /* sizeof(pAd->DrsCounters) */ +
 				sizeof(pAd->PrivateInfo);
-	MTWF_PRINT("\t\t\tCounter** = \t%d bytes\n", cntr_size);
+	MTWF_PRINT("\t\t\tCounter** = \t%u bytes\n", cntr_size);
 	total_size += cntr_size;
 #ifdef CONFIG_STA_SUPPORT
 #if defined(AP_SCAN_SUPPORT) || defined(CONFIG_STA_SUPPORT)
-	MTWF_PRINT("\t\t\tScanTab = \t%zu bytes\n", sizeof(ScanTab));
-	total_size += sizeof(ScanTab);
+	/* ECR-v11-112: ScanTab 是 pAd->ScanCtrl 的成员, 按表结构大小而非指针大小统计 */
+	MTWF_PRINT("\t\t\tScanTab = \t%zu bytes\n", sizeof(*ScanTab));
+	total_size += sizeof(*ScanTab);
 #endif
 #endif
-	MTWF_PRINT("\tsize> Total = \t\t%d bytes, Others = %zu bytes\n\n",
+	/* ECR-v11-112: 成员合计不应超过 sizeof(*pAd), 超出时打印 N/A 避免无符号下溢 */
+	if (sizeof(*pAd) >= total_size)
+		MTWF_PRINT("\tsize> Total = \t\t%zu bytes, Others = %zu bytes\n\n",
 			 total_size, sizeof(*pAd) - total_size);
+	else
+		MTWF_PRINT("\tsize> Total = \t\t%zu bytes, Others = N/A (sizeof(*pAd)=%zu bytes)\n\n",
+			 total_size, sizeof(*pAd));
 	return TRUE;
 }
 
