@@ -20,6 +20,8 @@
  *   SHOW 经 MT_IO_SHOW 复用 AP SHOW 表分发, 展示函数使用独立内核缓冲;
  *   SHOW 路径拒绝写 efuse、写文件、调试动作、写固件 WTBL 表与
  *   结果写入入参缓冲而不打印的子命令, 并要求调用者具备 CAP_NET_ADMIN
+ * - ECR-v11-122: os_ioctl 增加适配器级互斥锁, 串行化 ioctl 处理并保护共享的
+ *   ioctl_if/ioctl_if_type/pSecConfig 上下文; os_free_mac_ad 销毁该锁
  */
 
 #include "rt_config.h"
@@ -1314,11 +1316,14 @@ VOID os_free_mac_ad(VOID *pAdSrc)
 	physical_device_remove_mac_adapter(ph_dev->hw_dev, pAd);
 	RtmpOsVfree(pAd);
 
-	if (os_cookie)
+	if (os_cookie) {
+		/* ECR-v11-122: 适配器释放前销毁 ioctl 串行化锁 */
+		mutex_destroy(&os_cookie->ioctl_lock);
 		os_free_mem(os_cookie);
+	}
 }
 
-INT os_ioctl(void *net_dev, void *ioctl_cfg_)
+static INT os_ioctl_unlocked(void *net_dev, void *ioctl_cfg_)
 {
 	struct mt_os_wifi_ioctl_cmd_cfg *ioctl_cfg = (struct mt_os_wifi_ioctl_cmd_cfg *)ioctl_cfg_;
 	INT ret = 0;
@@ -1501,6 +1506,35 @@ INT os_ioctl(void *net_dev, void *ioctl_cfg_)
 		ret = -RTMP_IO_EOPNOTSUPP;
 		break;
 	}
+	return ret;
+}
+
+/*
+ * ECR-v11-122: 适配器级串行化入口. os_ioctl_prepare 写入的 ioctl_if、ioctl_if_type
+ * 与 pSecConfig 属于共享 cookie 字段, 并发 ioctl 会在长耗时 show 输出期间覆盖这些
+ * 字段; 在单次 ioctl 处理期间持锁, 使上下文从 prepare 到处理完成保持不变.
+ */
+INT os_ioctl(void *net_dev, void *ioctl_cfg_)
+{
+	struct mt_os_wifi_ioctl_cmd_cfg *ioctl_cfg = (struct mt_os_wifi_ioctl_cmd_cfg *)ioctl_cfg_;
+	struct _RTMP_ADAPTER *mac_ad = NULL;
+	POS_COOKIE pObj = NULL;
+	INT ret;
+
+	if (!ioctl_cfg)
+		return -RTMP_IO_EFAULT;
+
+	GET_PAD_FROM_NET_DEV(mac_ad, net_dev);
+	if (mac_ad == NULL)
+		return -RTMP_IO_ENETDOWN;
+
+	pObj = (POS_COOKIE)mac_ad->OS_Cookie;
+	if (pObj == NULL)
+		return -RTMP_IO_ENETDOWN;
+
+	mutex_lock(&pObj->ioctl_lock);
+	ret = os_ioctl_unlocked(net_dev, ioctl_cfg_);
+	mutex_unlock(&pObj->ioctl_lock);
 	return ret;
 }
 
