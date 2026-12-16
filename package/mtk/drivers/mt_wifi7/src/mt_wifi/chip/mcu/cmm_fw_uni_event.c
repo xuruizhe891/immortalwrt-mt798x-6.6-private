@@ -21,7 +21,8 @@
  *   全 STA 统计事件按载荷截断项数并逐项遍历无效编号
  * - ECR-v11-100: SNR 事件的空指针、载荷长度与 TLV 标签校验
  * - ECR-v11-117: EEPROM 与 EFUSE 统一命令响应按 TLV 头、期望标签、TLV 剩余
- *   长度与目标缓冲容量判界, EFUSE 各命令使用独立响应入口
+ *   长度与目标缓冲容量判界, EFUSE 各命令使用独立响应入口; 第 2 次提交校验
+ *   TAG_LEN 覆盖头部且不超过剩余长度, 并仅按声明长度交给处理函数
  */
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -2058,6 +2059,8 @@ void UniEventEepromAccessWrite(
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_EEPROM_CONTROL);
 	UINT32 tags_len;
+	UINT32 required_len = offsetof(struct UNI_EVENT_EEPROM_ACCESS_T, u4Valid) +
+			      sizeof(((struct UNI_EVENT_EEPROM_ACCESS_T *)0)->u4Valid);
 	struct UNI_EVENT_EEPROM_ACCESS_T *pCmdAccessEeprom;
 
 	if (payload_len < fixed_len + sizeof(struct TAG_HDR)) {
@@ -2069,12 +2072,14 @@ void UniEventEepromAccessWrite(
 	tags_len = payload_len - fixed_len;
 	tag = (UINT8 *)payload + fixed_len;
 
-	/* ECR-v11-117: 写响应须携带 EEPROM_ACCESS 标签并覆盖到 u4Valid 字段 */
+	/* ECR-v11-117: TLV 声明长度须覆盖 u4Valid 且不超过剩余长度 */
 	if (TAG_ID(tag) != UNI_EVENT_EEPROM_ACCESS ||
-	    tags_len < offsetof(struct UNI_EVENT_EEPROM_ACCESS_T, u4Valid) +
-		       sizeof(pCmdAccessEeprom->u4Valid)) {
+	    TAG_LEN(tag) < sizeof(struct TAG_HDR) ||
+	    TAG_LEN(tag) > tags_len ||
+	    TAG_LEN(tag) < required_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
-			"invalid event tag = %u, length = %u\n", TAG_ID(tag), tags_len);
+			"invalid event tag = %u, length = %u, remaining = %u\n",
+			TAG_ID(tag), TAG_LEN(tag), tags_len);
 		return;
 	}
 
@@ -2096,6 +2101,7 @@ void UniEventEepromHandleEvent(
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_EEPROM_CONTROL);
 	UINT16 u2Tag = 0;
+	UINT16 u2TlvLen = 0;
 
 	if (payload_len < fixed_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
@@ -2113,10 +2119,17 @@ void UniEventEepromHandleEvent(
 		return;
 	}
 	u2Tag = TAG_ID(tag);
+	u2TlvLen = TAG_LEN(tag);
+	/* ECR-v11-117: 声明长度须覆盖头部且不超出剩余字节 */
+	if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid tlv length = %u, remaining = %u\n", u2TlvLen, tags_len);
+		return;
+	}
 
 	switch (u2Tag) {
 	case UNI_EVENT_EEPROM_ACCESS:
-		UniEventEepromAccessRead(msg, (char *)tag, (UINT16)tags_len);
+		UniEventEepromAccessRead(msg, (char *)tag, u2TlvLen);
 		break;
 
 	default:
@@ -2320,6 +2333,8 @@ void UniEventEfuseAccessWrite(
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_EFUSE_CONTROL);
 	UINT32 tags_len;
+	UINT32 required_len = offsetof(struct UNI_EVENT_EFUSE_ACCESS_T, u4Valid) +
+			      sizeof(((struct UNI_EVENT_EFUSE_ACCESS_T *)0)->u4Valid);
 	struct UNI_EVENT_EFUSE_ACCESS_T *pCmdAccessEfuse;
 
 	if (payload_len < fixed_len + sizeof(struct TAG_HDR)) {
@@ -2331,12 +2346,14 @@ void UniEventEfuseAccessWrite(
 	tags_len = payload_len - fixed_len;
 	tag = (UINT8 *)payload + fixed_len;
 
-	/* ECR-v11-117: 写响应须携带 EFUSE_ACCESS 标签并覆盖到 u4Valid 字段 */
+	/* ECR-v11-117: TLV 声明长度须覆盖 u4Valid 且不超过剩余长度 */
 	if (TAG_ID(tag) != UNI_EVENT_EFUSE_ACCESS ||
-	    tags_len < offsetof(struct UNI_EVENT_EFUSE_ACCESS_T, u4Valid) +
-		       sizeof(pCmdAccessEfuse->u4Valid)) {
+	    TAG_LEN(tag) < sizeof(struct TAG_HDR) ||
+	    TAG_LEN(tag) > tags_len ||
+	    TAG_LEN(tag) < required_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
-			"invalid event tag = %u, length = %u\n", TAG_ID(tag), tags_len);
+			"invalid event tag = %u, length = %u, remaining = %u\n",
+			TAG_ID(tag), TAG_LEN(tag), tags_len);
 		return;
 	}
 
@@ -2355,6 +2372,7 @@ static void UniEventEfuseTlvRspHandle(struct cmd_msg *msg, char *payload, UINT16
 	UINT32 tags_len;
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_EFUSE_CONTROL);
+	UINT16 u2TlvLen;
 
 	if (!pfnHandler) {
 		return;
@@ -2381,7 +2399,15 @@ static void UniEventEfuseTlvRspHandle(struct cmd_msg *msg, char *payload, UINT16
 		return;
 	}
 
-	pfnHandler(msg, (char *)tag, (UINT16)tags_len);
+	/* ECR-v11-117: 声明长度须覆盖头部且不超出剩余字节, 处理函数只读取本 TLV */
+	u2TlvLen = TAG_LEN(tag);
+	if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid tlv length = %u, remaining = %u\n", u2TlvLen, tags_len);
+		return;
+	}
+
+	pfnHandler(msg, (char *)tag, u2TlvLen);
 }
 
 void UniEventEfuseAccessReadHandleEvent(
@@ -2420,6 +2446,7 @@ void UniEventEfuseHandleEventV2(
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_EFUSE_CONTROL);
 	UINT16 u2Tag = 0;
+	UINT16 u2TlvLen = 0;
 
 	if (payload_len < fixed_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
@@ -2437,11 +2464,18 @@ void UniEventEfuseHandleEventV2(
 		return;
 	}
 	u2Tag = TAG_ID(tag);
+	u2TlvLen = TAG_LEN(tag);
+	/* ECR-v11-117: 声明长度须覆盖头部且不超出剩余字节 */
+	if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid tlv length = %u, remaining = %u\n", u2TlvLen, tags_len);
+		return;
+	}
 
 	switch (u2Tag) {
 	case UNI_EVENT_EFUSE_FREE_BLOCK:
 		/* support multi bank on v2 */
-		UniEventFreeBlockCountV2(msg, (char *)tag, (UINT16)tags_len);
+		UniEventFreeBlockCountV2(msg, (char *)tag, u2TlvLen);
 		break;
 
 	default:
