@@ -15,6 +15,7 @@
  * ECR 变更索引:
  * - ECR-v11-100: CCA 查询与 TMAC/AGG 查询完成后按成功返回, 避免分发层把已执行完的查询判为失败;
  *   AGG 文本拼接失败的分支按失败返回
+ * - ECR-v11-114: ShowPcLpHistory 写调试选择寄存器前保存原值并在读取结束后恢复
  * - ECR-v11-126: chip_dump_mib_info 按参数选择 band; chip_show_bcn_info 移除空参调用
  *   Show_Mib_Info_Proc 产生的用法错误输出
  */
@@ -4403,6 +4404,7 @@ VOID ShowPcLpHistory(RTMP_ADAPTER *pAd, uint8_t fgIsExp, UINT mcu_type, UINT cou
 {
 	UINT32 i, offset = 0;
 	UINT32 macVal = 0, macVal_1 = 0;
+	UINT32 dbgout_sel = 0, pc_log_sel = 0;
 	ULONG  now = 0;
 
 	if (mcu_type == WA_LOG_OUTPUT) {
@@ -4414,6 +4416,12 @@ VOID ShowPcLpHistory(RTMP_ADAPTER *pAd, uint8_t fgIsExp, UINT mcu_type, UINT cou
 	}
 
 	MTWF_PRINT("\x1b[32m%s log output\x1b[0m\n", (mcu_type == WA_LOG_OUTPUT) ? "WA" : "WM");
+
+	/* ECR-v11-114: 写调试选择寄存器前保存原值, 读取结束后恢复 */
+	HW_IO_READ32(pAd->hdev_ctrl, CONN_DBG_CTL_WF_MCU_DBGOUT_SEL_WF_MCU_DBGOUT_SEL_ADDR,
+		&dbgout_sel);
+	HW_IO_READ32(pAd->hdev_ctrl, CONN_DBG_CTL_WF_MCU_DBG_PC_LOG_SEL_WF_MCU_DBG_PC_LOG_SEL_ADDR,
+		&pc_log_sel);
 
 	/* PC log */
 	NdisGetSystemUpTime(&now);
@@ -4486,6 +4494,12 @@ VOID ShowPcLpHistory(RTMP_ADAPTER *pAd, uint8_t fgIsExp, UINT mcu_type, UINT cou
 			+ offset, &macVal);
 		MTWF_PRINT("LR log(%d)=0x%x\n", i, macVal);
 	}
+
+	/* ECR-v11-114: 恢复调试选择寄存器原值 */
+	HW_IO_WRITE32(pAd->hdev_ctrl, CONN_DBG_CTL_WF_MCU_DBGOUT_SEL_WF_MCU_DBGOUT_SEL_ADDR,
+		dbgout_sel);
+	HW_IO_WRITE32(pAd->hdev_ctrl, CONN_DBG_CTL_WF_MCU_DBG_PC_LOG_SEL_WF_MCU_DBG_PC_LOG_SEL_ADDR,
+		pc_log_sel);
 }
 
 #define CORE_DUMP_INFO_BASE (0x41F080)

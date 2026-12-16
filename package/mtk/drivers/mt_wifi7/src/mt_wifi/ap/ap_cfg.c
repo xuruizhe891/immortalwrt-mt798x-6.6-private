@@ -38,7 +38,7 @@
  *   highprirate 非 SDO 分支按 HIGHPRI_MAX_TYPE 遍历, 显式越界参数保持报错;
  *   show_high_pri_rate 的 snprintf 长度与错误判据统一为 sizeof(str)
  * - ECR-v11-114: show_mgmtrate 与 show_high_pri_rate 的 CCK 掩码改用局部副本,
- *   不再修改运行配置与全局固定速率表
+ *   不再修改运行配置与全局固定速率表; show vlaninfo 不再清零 VLAN 丢弃计数
  * - ECR-v11-116: 统计输出字段修正: 总错误计数去重 MIC, 字段名拼写与含义修正
  * - ECR-v11-121: show 与私有 ioctl 返回值语义修复: 统计/站点调查/BA 表三条接口
  *   改返回 INT 并把失败状态传回分发处; Show_FTConfig_Proc 接口越界返回失败
@@ -12786,8 +12786,7 @@ VOID get_vlan_conf_by_wdev(struct wifi_dev *wdev)
 	MTWF_PRINT("VLANPolicy(Rx)=%d\n", wdev->VLAN_Policy[RX_VLAN]);
 	MTWF_PRINT("VLANTxdrop=%d\n", wdev->VLANTxdrop);
 	MTWF_PRINT("VLANRxdrop=%d\n", wdev->VLANRxdrop);
-	wdev->VLANTxdrop = 0;
-	wdev->VLANRxdrop = 0;
+	/* ECR-v11-114: show vlaninfo 为只读查询, 不再清零丢弃计数 */
 }
 INT Show_VLAN_Info_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {

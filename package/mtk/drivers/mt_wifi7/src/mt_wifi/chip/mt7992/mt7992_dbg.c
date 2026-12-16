@@ -15,7 +15,9 @@
  * ECR 变更索引:
  * - ECR-v11-100: CCA 查询与 TMAC/AGG 查询完成后按成功返回, 避免分发层把已执行完的查询判为失败;
  *   AGG 文本拼接失败的分支按失败返回
- * - ECR-v11-114: CCA 查询修改寄存器前保存原值, 读取结束后恢复
+ * - ECR-v11-114: CCA 查询修改寄存器前保存原值, 读取结束后恢复;
+ *   ShowPcLpHistory 写调试选择寄存器前保存原值并在读取结束后恢复;
+ *   show wfdma_dump 打开文件补 O_TRUNC 与 filp_close
  * - ECR-v11-115: drrinfo 无芯片实现时提示不支持
  * - ECR-v11-126: chip_dump_mib_info 按参数选择 band; chip_show_bcn_info 移除空参调用
  *   Show_Mib_Info_Proc 产生的用法错误输出
@@ -4729,6 +4731,7 @@ VOID ShowPcLpHistory(RTMP_ADAPTER *pAd, uint8_t fgIsExp, UINT mcu_type, UINT cou
 {
 	UINT32 i;
 	UINT32 macVal = 0;
+	UINT32 dbgout_sel = 0, pc_log_sel = 0, gpr_log_sel = 0;
 
 	if (mcu_type == WA_LOG_OUTPUT)
 		macVal = WA_LOG_OUTPUT;
@@ -4736,6 +4739,14 @@ VOID ShowPcLpHistory(RTMP_ADAPTER *pAd, uint8_t fgIsExp, UINT mcu_type, UINT cou
 		macVal = WM_LOG_OUTPUT;
 
 	MTWF_PRINT("\x1b[32m%s log output\x1b[0m\n", (mcu_type == WA_LOG_OUTPUT) ? "WA" : "WM");
+
+	/* ECR-v11-114: 写调试选择寄存器前保存原值, 读取结束后恢复 */
+	HW_IO_READ32(pAd->hdev_ctrl,
+	CONN_DBG_CTL_WF_MCU_DBGOUT_SEL_WF_MCU_DBGOUT_SEL_ADDR, &dbgout_sel);
+	HW_IO_READ32(pAd->hdev_ctrl,
+	CONN_DBG_CTL_WF_MCU_DBG_PC_LOG_SEL_WF_MCU_DBG_PC_LOG_SEL_ADDR, &pc_log_sel);
+	HW_IO_READ32(pAd->hdev_ctrl,
+	CONN_DBG_CTL_WF_MCU_DBG_GPR_LOG_SEL_WF_MCU_DBG_GPR_LOG_SEL_ADDR, &gpr_log_sel);
 
 	//0:WM_LOG_OUTPUT 1:WA_LOG_OUTPUT
 	HW_IO_WRITE32(pAd->hdev_ctrl,
@@ -4781,6 +4792,14 @@ VOID ShowPcLpHistory(RTMP_ADAPTER *pAd, uint8_t fgIsExp, UINT mcu_type, UINT cou
 		CONN_DBG_CTL_WF_MCU_GPR_BUS_DBGOUT_LOG_WF_MCU_GPR_BUS_DBGOUT_LOG_ADDR, &macVal);
 		MTWF_PRINT("LR log(%d)=0x%x\n", i, macVal);
 	}
+
+	/* ECR-v11-114: 恢复调试选择寄存器原值 */
+	HW_IO_WRITE32(pAd->hdev_ctrl,
+	CONN_DBG_CTL_WF_MCU_DBGOUT_SEL_WF_MCU_DBGOUT_SEL_ADDR, dbgout_sel);
+	HW_IO_WRITE32(pAd->hdev_ctrl,
+	CONN_DBG_CTL_WF_MCU_DBG_PC_LOG_SEL_WF_MCU_DBG_PC_LOG_SEL_ADDR, pc_log_sel);
+	HW_IO_WRITE32(pAd->hdev_ctrl,
+	CONN_DBG_CTL_WF_MCU_DBG_GPR_LOG_SEL_WF_MCU_DBG_GPR_LOG_SEL_ADDR, gpr_log_sel);
 }
 
 static INT32 chip_show_fw_debg_info(struct _RTMP_ADAPTER *pAd, UINT cpu_type)
@@ -4859,7 +4878,7 @@ static INT32 chip_show_wfdma_info(struct _RTMP_ADAPTER *pAd)
 	}
 
 	/* open file */
-	file_w = filp_open(fileName, O_WRONLY | O_CREAT, 0);
+	file_w = filp_open(fileName, O_WRONLY | O_CREAT | O_TRUNC, 0);
 
 	if (IS_ERR(file_w)) {
 		MTWF_PRINT("-->2) %s: Error %ld opening %s\n", __func__,
@@ -4867,8 +4886,10 @@ static INT32 chip_show_wfdma_info(struct _RTMP_ADAPTER *pAd)
 	} else {
 		if (file_w->f_op)
 			file_w->f_pos = 0;
-		else
+		else {
+			filp_close(file_w, NULL);
 			goto  done;
+		}
 
 	//HOST_DMA
 	wfdma_block_dump(pAd, WF_WFDMA_HOST_DMA0_CBTOP_TXDMAD_0_ADDR,
@@ -4883,6 +4904,8 @@ static INT32 chip_show_wfdma_info(struct _RTMP_ADAPTER *pAd)
 	WF_WFDMA_MEM_DMA_WPDMA_RX_RING3_BKRS_CTRL2_ADDR, file_w);
 
 	MTWF_PRINT("%s write done\n", fileName);
+	/* ECR-v11-114: 转储完成后关闭文件, 避免每次调用泄漏文件引用 */
+	filp_close(file_w, NULL);
 	}
 
 done:
