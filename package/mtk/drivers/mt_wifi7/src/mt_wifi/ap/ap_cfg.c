@@ -42,6 +42,8 @@
  * - ECR-v11-121: show 与私有 ioctl 返回值语义修复: 统计/站点调查/BA 表三条接口
  *   改返回 INT 并把失败状态传回分发处; Show_FTConfig_Proc 接口越界返回失败
  * - ECR-v11-122: Show_Sat_Proc 的 BSS 段头改用实际 netdev 名, 无 if_dev 时回退原格式
+ * - ECR-v11-123: 统计命令在统一命令路径改用固件一秒统计字段(OneSecRxBytes 与
+ *   one_sec_rx_pkts), 删除无更新点的发送侧 AMPDU 与 TxAMSDU 打印, 并注明字节与包来源
  */
 
 #include "rt_config.h"
@@ -7538,13 +7540,22 @@ INT andlink_get_stainfos(RTMP_ADAPTER *pAd, INT apidx, RTMP_IOCTL_INPUT_STRUCT	*
 				sta_info->item[sta_info->sta_cnt].RxRate = rx_rate_info.legacy;
 
 				/*Rate_rt*/
-				#ifdef TXRX_STAT_SUPPORT
-				sta_info->item[sta_info->sta_cnt].TxRate_rt = pEnt->TxDataPacketByte1SecValue.QuadPart;
-				sta_info->item[sta_info->sta_cnt].RxRate_rt = pEnt->RxDataPacketByte1SecValue.QuadPart;
-				#else/*TXRX_STAT_SUPPORT*/
-				sta_info->item[sta_info->sta_cnt].TxRate_rt = pEnt->OneSecTxBytes;
-				sta_info->item[sta_info->sta_cnt].RxRate_rt = pEnt->OneSecRxBytes;
-				#endif/*NO-TXRX_STAT_SUPPORT*/
+				/* ECR-v11-123: 统一命令路径取固件事件更新的 1 秒字节字段 */
+#if defined(WIFI_UNIFIED_COMMAND)
+				if (hc_get_chip_cap(pAd->hdev_ctrl)->uni_cmd_support) {
+					sta_info->item[sta_info->sta_cnt].TxRate_rt = pEnt->OneSecTxBytes;
+					sta_info->item[sta_info->sta_cnt].RxRate_rt = pEnt->OneSecRxBytes;
+				} else
+#endif
+				{
+#ifdef TXRX_STAT_SUPPORT
+					sta_info->item[sta_info->sta_cnt].TxRate_rt = pEnt->TxDataPacketByte1SecValue.QuadPart;
+					sta_info->item[sta_info->sta_cnt].RxRate_rt = pEnt->RxDataPacketByte1SecValue.QuadPart;
+#else/*TXRX_STAT_SUPPORT*/
+					sta_info->item[sta_info->sta_cnt].TxRate_rt = pEnt->OneSecTxBytes;
+					sta_info->item[sta_info->sta_cnt].RxRate_rt = pEnt->OneSecRxBytes;
+#endif/*NO-TXRX_STAT_SUPPORT*/
+				}
 				sta_info->sta_cnt++;
 				MTWF_DBG(pAd, DBG_CAT_ANDLINK, CATANDLINK_CFG, DBG_LVL_INFO,
 					"\n sta_cnt: %d\n", sta_info->sta_cnt);
@@ -14945,7 +14956,7 @@ INT Show_Radio_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	INT64 RxBeaconCnt, RxPhy2MacLenMismatchCount, TxBaCnt, RTSSuccessCount, RxFifoFullCount;
 	INT64 RxDelimiterFailCount, RxOutOfRangeCount, RxFilterDropMpduCount, RxFcsErrorCount;
 	INT64 RxMpduCount, RxMpduInAmpduCount, RxFcsOkCount, TxBcnCount;
-	INT64 tx_pkts_sum = 0, tx_bytes_sum = 0, tx_1s_bytes_sum = 0;
+	INT64 tx_pkts_sum = 0, tx_bytes_sum = 0, tx_1s_bytes_sum = 0, rx_1s_bytes_sum = 0;
 	BOOLEAN uni_cmd = FALSE;
 	UINT16 sta_idx;
 
@@ -15044,6 +15055,7 @@ INT Show_Radio_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				tx_pkts_sum += pSta->mpdu_attempts.QuadPart;
 				tx_bytes_sum += (INT64)pSta->TxBytes;
 				tx_1s_bytes_sum += (INT64)pSta->OneSecTxBytes;
+				rx_1s_bytes_sum += (INT64)pSta->OneSecRxBytes;
 			}
 		}
 	} else {
@@ -15075,8 +15087,10 @@ INT Show_Radio_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		+ ctrl->rdev.pRadioCtrl->RxCRCErrorCount.QuadPart));
 	MTWF_PRINT("ThroughPut(TX Kbps)	= %lld\n",
 		(tx_1s_bytes_sum >> 7));
+	/* ECR-v11-123: 统一命令路径的 1 秒 RX 字节取固件 ADM 事件的 OneSecRxBytes 汇总 */
 	MTWF_PRINT("ThroughPut(RX Kbps)	= %lld\n",
-		(ctrl->rdev.pRadioCtrl->LastSecRxByte.QuadPart >> 7));
+		((uni_cmd ? rx_1s_bytes_sum : ctrl->rdev.pRadioCtrl->LastSecRxByte.QuadPart) >> 7));
+	MTWF_PRINT("Note: TxDataPacketCnt=MPDU attempts sum; TxDataPacketByte=ADM TxBytes sum; TxUnicastCnt=WlanCounters MSDU count\n");
 	MTWF_PRINT("PER(pct from start)	= %u\n", ctrl->rdev.pRadioCtrl->TotalPER);
 	MTWF_PRINT("Total PER(Last Sec)	= %u\n", ctrl->rdev.pRadioCtrl->Last1SecPER);
 	MTWF_PRINT("Data				BK		BE		VI		VO\n");
@@ -15401,7 +15415,7 @@ INT Show_Bss_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 													pMbss->stat_bss.Last1TxCnt);
 	}
 	for (Bss_Idx = 0 ; (Bss_Idx < pAd->ApCfg.BssidNum) && VALID_MBSS(pAd, Bss_Idx) ; Bss_Idx++) {
-		INT64 bss_tx_pkts = 0, bss_tx_bytes = 0, bss_tx_1s_bytes = 0;
+		INT64 bss_tx_pkts = 0, bss_tx_bytes = 0, bss_tx_1s_bytes = 0, bss_rx_1s_bytes = 0;
 		BOOLEAN uni_cmd = FALSE;
 		UINT16 sta_idx;
 
@@ -15420,6 +15434,7 @@ INT Show_Bss_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 					bss_tx_pkts += pSta->mpdu_attempts.QuadPart;
 					bss_tx_bytes += (INT64)pSta->TxBytes;
 					bss_tx_1s_bytes += (INT64)pSta->OneSecTxBytes;
+					bss_rx_1s_bytes += (INT64)pSta->OneSecRxBytes;
 				}
 			}
 		} else {
@@ -15445,7 +15460,10 @@ INT Show_Bss_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("TxDroppedPacketCnt  = %lld\n", pMbss->stat_bss.TxPacketDroppedCount.QuadPart);
 		MTWF_PRINT("RxDroppedPacketCnt  = %lld\n", pMbss->stat_bss.RxPacketDroppedCount.QuadPart);
 		MTWF_PRINT("AverageTXRate(Kbps) = %lld\n", (bss_tx_1s_bytes >> 7));
-		MTWF_PRINT("AverageRXRate(Kbps) = %lld\n", (pMbss->stat_bss.LastSecRxBytes.QuadPart >> 7));
+		/* ECR-v11-123: 统一命令路径的 1 秒 RX 字节取固件 OneSecRxBytes 汇总 */
+		MTWF_PRINT("AverageRXRate(Kbps) = %lld\n",
+			((uni_cmd ? bss_rx_1s_bytes : pMbss->stat_bss.LastSecRxBytes.QuadPart) >> 7));
+		MTWF_PRINT("Note: TxDataPacketCnt=MPDU attempts sum; TxDataPacketByte=ADM TxBytes sum\n");
 		MTWF_PRINT("PER (pcnt)          = %d\n", pMbss->stat_bss.Last1SecPER);
 		MTWF_PRINT("TxRetriedPktCnt     = %lld\n", pMbss->stat_bss.TxRetriedPacketCount.QuadPart);
 		MTWF_PRINT("RxMICErrorCount     = %lld\n", pMbss->stat_bss.RxMICErrorCount.QuadPart);
@@ -15516,7 +15534,7 @@ INT Show_Sta_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			UCHAR phy_mode_r, rate_r, bw_r, stbc_r;
 			UINT32 lastRxRate;
 			INT64 tx_pkts = 0, tx_bytes = 0, tx_succ = 0;
-			INT64 tx_1s_pkts = 0, tx_1s_bytes = 0;
+			INT64 tx_1s_pkts = 0, tx_1s_bytes = 0, rx_1s_pkts = 0, rx_1s_bytes = 0;
 			UINT32 tx_per = 0;
 			BOOLEAN tx_from_uni_cmd = FALSE;
 #ifdef RACTRL_FW_OFFLOAD_SUPPORT
@@ -15543,6 +15561,9 @@ INT Show_Sta_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 					(pEntry->mpdu_attempts.QuadPart - pEntry->mpdu_retries.QuadPart) : 0;
 				tx_1s_pkts = (INT64)pEntry->one_sec_tx_mpdu_pkts;
 				tx_1s_bytes = (INT64)pEntry->OneSecTxBytes;
+				/* ECR-v11-123: 1 秒 RX 统计取固件事件更新的字段, 避免恒零 */
+				rx_1s_pkts = (INT64)pEntry->one_sec_rx_pkts;
+				rx_1s_bytes = (INT64)pEntry->OneSecRxBytes;
 				tx_per = pEntry->tx_per;
 			} else {
 				tx_pkts = pEntry->TxDataPacketCount.QuadPart;
@@ -15550,6 +15571,8 @@ INT Show_Sta_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				tx_succ = (INT64)pEntry->TxSuccessByWtbl;
 				tx_1s_pkts = pEntry->TxDataPacketCount1SecValue.QuadPart;
 				tx_1s_bytes = pEntry->TxDataPacketByte1SecValue.QuadPart;
+				rx_1s_pkts = pEntry->RxDataPacketCount1SecValue.QuadPart;
+				rx_1s_bytes = pEntry->RxDataPacketByte1SecValue.QuadPart;
 				tx_per = pEntry->LastOneSecPER;
 			}
 			MtCmdGetTxStatistic(pAd, GET_TX_STAT_ENTRY_TX_RATE, 0/*Don't Care*/, pEntry->wcid, &rTxStatResult);
@@ -15692,11 +15715,12 @@ INT Show_Sta_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			MTWF_PRINT("TxMgmtPacketCnt     = %lld\n", pEntry->TxMgmtPacketCount.QuadPart);
 			MTWF_PRINT("RxMgmtPacketCnt     = %lld\n", pEntry->RxMgmtPacketCount.QuadPart);
 			MTWF_PRINT("LastSecTxPackets    = %lld\n", tx_1s_pkts);
-			MTWF_PRINT("LastSecRxPackets    = %lld\n", pEntry->RxDataPacketCount1SecValue.QuadPart);
+			MTWF_PRINT("LastSecRxPackets    = %lld\n", rx_1s_pkts);
 			MTWF_PRINT("LastSecTxBytes      = %lld\n", tx_1s_bytes);
-			MTWF_PRINT("LastSecRxBytes      = %lld\n", pEntry->RxDataPacketByte1SecValue.QuadPart);
+			MTWF_PRINT("LastSecRxBytes      = %lld\n", rx_1s_bytes);
 			MTWF_PRINT("AverageTXRate(Kbps) = %lld\n", (tx_1s_bytes >> 7));
-			MTWF_PRINT("AverageRXRate(Kbps) = %lld\n", (pEntry->RxDataPacketByte1SecValue.QuadPart >> 7));
+			MTWF_PRINT("AverageRXRate(Kbps) = %lld\n", (rx_1s_bytes >> 7));
+			MTWF_PRINT("Note: TxDataPacketCnt=mpdu_attempts; TxDataPacketByte=ADM TxBytes; RxDataPacketCnt/Byte=host RX counters\n");
 			MTWF_PRINT("Bandwidth(TX/RX)    = %s / %s\n", get_bw_str_stainfo(bw, BW_FROM_TXRX_INFO), get_bw_str_stainfo(bw_r, BW_FROM_TXRX_INFO));
 			MTWF_PRINT("STBC(TX/RX)         = %d / %d\n", stbc, stbc_r);
 			MTWF_PRINT("LastTXDataRate(Mbps)= %lu\n", DataRate_Tx);
@@ -16633,11 +16657,8 @@ INT Show_Sat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #ifdef DOT11_N_SUPPORT
 	MTWF_PRINT("\n===Some 11n statistics variables:\n");
 	/* Some 11n statistics variables */
-	MTWF_PRINT("TxAMSDUCount = %ld\n", (ULONG)pAd->RalinkCounters.TxAMSDUCount.u.LowPart);
+	/* ECR-v11-123: 发送侧 TxAMSDUCount 与三项 AMPDU 计数无更新点, 不再打印恒零值 */
 	MTWF_PRINT("RxAMSDUCount = %ld\n", (ULONG)pAd->RalinkCounters.RxAMSDUCount.u.LowPart);
-	MTWF_PRINT("TransmittedAMPDUCount = %ld\n", (ULONG)pAd->RalinkCounters.TransmittedAMPDUCount.u.LowPart);
-	MTWF_PRINT("TransmittedMPDUsInAMPDUCount = %ld\n", (ULONG)pAd->RalinkCounters.TransmittedMPDUsInAMPDUCount.u.LowPart);
-	MTWF_PRINT("TransmittedOctetsInAMPDUCount = %ld\n", (ULONG)pAd->RalinkCounters.TransmittedOctetsInAMPDUCount.u.LowPart);
 	MTWF_PRINT("MPDUInReceivedAMPDUCount = %ld\n", (ULONG)pAd->RalinkCounters.MPDUInReceivedAMPDUCount.u.LowPart);
 #ifdef DOT11N_DRAFT3
 	MTWF_PRINT("fAnyStaFortyIntolerant=%d\n", pAd->MacTab->fAnyStaFortyIntolerant);
@@ -16658,6 +16679,8 @@ INT Show_Sat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			MTWF_PRINT("Packets Sent = %ld\n", pAd->ApCfg.MBSSID[apidx].TxCount);
 			MTWF_PRINT("Bytes Received = %ld\n", pAd->ApCfg.MBSSID[apidx].ReceivedByteCount);
 			MTWF_PRINT("Byte Sent = %ld\n", pAd->ApCfg.MBSSID[apidx].TransmittedByteCount);
+			/* ECR-v11-123: 注明包计数与字节计数来自不同固件事件 */
+			MTWF_PRINT("Note: Packets Received/Sent from TRX_MSDU_COUNT event; Bytes from ADM_STAT event\n");
 			MTWF_PRINT("Error Packets Received = %ld\n", pAd->ApCfg.MBSSID[apidx].RxErrorCount);
 			MTWF_PRINT("Drop Received Packets = %ld\n", pAd->ApCfg.MBSSID[apidx].RxDropCount);
 			MTWF_PRINT("Error Packets Sent = %ld\n", pAd->ApCfg.MBSSID[apidx].TxErrorCount);
