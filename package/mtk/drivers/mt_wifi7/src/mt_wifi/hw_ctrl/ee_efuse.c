@@ -22,6 +22,12 @@
 	--------    ----------    ----------------------------------------------
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: show_efuseinfo_proc 按 16 字节块单次读取后展开 8 个 16 位值,
+ *   消除同一块内逐字重复读取
+ */
+
 #ifdef RTMP_EFUSE_SUPPORT
 
 #include	"rt_config.h"
@@ -1295,6 +1301,8 @@ INT show_efuseinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UCHAR   index;
 	USHORT offset = 0;
 	USHORT value = 0;
+	UCHAR   block[EFUSE_BLOCK_SIZE];
+	UINT    isVaild = 0;
 #if defined(MT7990)
 	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
 	UINT32 sku = 0;
@@ -1311,12 +1319,15 @@ INT show_efuseinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	for (; offset < length; offset += EFUSE_BLOCK_SIZE) {
 		MTWF_PRINT("offset 0x%04x: ", offset);
 
+		/* ECR-v11-120: 每块只读取一次, 块内 8 个 16 位值从同一响应展开 */
+		NdisZeroMemory(block, sizeof(block));
+		isVaild = 0;
+		MtCmdEfuseAccessRead(pAd, offset, &block[0], &isVaild);
+
 		for (index = 0; index < EFUSE_BLOCK_SIZE; index += 2) {
-			BOOLEAN NotValid;
+			value = (block[index] | (block[index + 1] << 8));
 
-			NotValid = rtmp_ee_efuse_read16(pAd, offset + index, &value);
-
-			if (NotValid)
+			if (!isVaild)
 				value = 0xffff;
 
 			MTWF_PRINT("%02x %02x ", value & 0xFF, (value >> 8) & 0xFF);

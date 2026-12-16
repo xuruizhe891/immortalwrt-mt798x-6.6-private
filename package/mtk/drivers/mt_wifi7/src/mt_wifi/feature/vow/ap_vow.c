@@ -16,6 +16,8 @@
  * - ECR-v11-100: show_vow_sta_conf 的优先级与 DWRR 量子索引加范围判断,
  *   避免 set 写入越界取值后显示时越界读; set_vow_sta_ac_priority 的取值上限
  *   收到枚举最后一项
+ * - ECR-v11-120: show_vow_all_sta_conf 仅输出已关联客户端 STA, 避免对未使用
+ *   表项逐项打印导致命令超时
  */
 /*
  ***************************************************************************
@@ -5159,14 +5161,23 @@ INT show_vow_all_sta_conf(
 	UINT32 i;
 	UINT16 wtbl_max_num = hc_get_chip_wtbl_max_num(pAd);
 	INT ret = 0;
+	MAC_TABLE_ENTRY *pEntry;
 
 	for (i = 0; i < wtbl_max_num; i++) {
 		CHAR str[4];
 
+		/* ECR-v11-120: 仅输出已关联客户端 STA, 避免对未使用表项逐项打印 */
+		pEntry = entry_get(pAd, i);
+		if (!IS_VALID_ENTRY(pEntry) || !IS_ENTRY_CLIENT(pEntry) ||
+		    (pEntry->Sst != SST_ASSOC))
+			continue;
+
 		ret = snprintf(str, sizeof(str), "%d", i);
-		if (os_snprintf_error(sizeof(str), ret))
+		if (os_snprintf_error(sizeof(str), ret)) {
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 				"snprintf error!\n");
+			continue;
+		}
 		show_vow_sta_conf(pAd, str);
 	}
 
