@@ -23,6 +23,7 @@
  * - ECR-v11-112: show sysinfo 内存统计避免 UINT16 截断与无符号下溢
  * - ECR-v11-114: show driverinfo 移除写 /tmp/log/FW_version.txt 的副作用
  * - ECR-v11-115: wtbl_stat 无设备表转储实现时提示不支持
+ * - ECR-v11-117: show e2p 参数的 dump 长度限制在本地缓冲容量内
  */
 /****************************************************************************
  ****************************************************************************
@@ -23228,6 +23229,12 @@ INT32 show_e2p_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		pch = strsep(&arg, "-");
 		if (pch != NULL)
 			dump_size = os_str_tol(pch, 0, 10);
+	}
+
+	/* ECR-v11-117: dump_size 同时用于响应复制与本地打印, 不得超过本地缓冲容量 */
+	if (dump_size > MAX_EEPROM_BUFFER_SIZE) {
+		MTWF_PRINT("invalid size %d, max %d\n", dump_size, MAX_EEPROM_BUFFER_SIZE);
+		return FALSE;
 	}
 
 	MTWF_PRINT("\x1b[1;33m %s: eeprom_type=%d, offset=%d, size=%d\x1b[m \n",

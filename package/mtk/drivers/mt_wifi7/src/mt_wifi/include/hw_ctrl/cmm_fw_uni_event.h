@@ -3,6 +3,11 @@
  * Copyright (c) 2019 MediaTek Inc
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-117: EFUSE 命令专属响应入口声明
+ */
+
 
 
 #ifndef _CMM_FW_UNI_EVENT_H
@@ -4279,7 +4284,18 @@ void UniEventEepromAccessWrite(
 	char   *payload,
 	UINT16 payload_len);
 
-void UniEventEffuseHandleEvent(
+/* ECR-v11-117: EFUSE 命令专属响应入口, 各自只接受对应响应标签 */
+void UniEventEfuseAccessReadHandleEvent(
+	struct cmd_msg *msg,
+	char   *payload,
+	UINT16 payload_len);
+
+void UniEventEfuseFreeBlockHandleEvent(
+	struct cmd_msg *msg,
+	char   *payload,
+	UINT16 payload_len);
+
+void UniEventEfuseBufferReadHandleEvent(
 	struct cmd_msg *msg,
 	char   *payload,
 	UINT16 payload_len);

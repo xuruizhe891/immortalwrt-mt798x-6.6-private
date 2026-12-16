@@ -18,6 +18,8 @@
  * ECR 变更索引:
  * - ECR-v11-063: UniCmdStaRecBaUpdate 入口补 tid 与 WlanIdx 上界校验
  * - ECR-v11-064: 命令与报文路径的资源所有权, notify chain 分支释放 net_pkt
+ * - ECR-v11-117: EEPROM 与 EFUSE 统一命令的请求长度校验, EFUSE 各命令注册
+ *   独立响应入口并携带目标缓冲与容量
  */
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -14084,9 +14086,16 @@ INT32 UniCmdEepromAccessRead(
 	prCmdAccessEeprom = (struct UNI_CMD_ACCESS_EEPROM *) pNextHeadBuf;
 	prCmdAccessEeprom->u2Tag = cpu2le16(UNI_CMD_ID_EEPROM_ACCESS);
 	prCmdAccessEeprom->u2Length = cpu2le16(sizeof(struct UNI_CMD_ACCESS_EEPROM));
+	/* ECR-v11-117: 请求读取长度不得超过命令 TLV 的 aucData 容量 */
+	if (DataLen > sizeof(prCmdAccessEeprom->aucData)) {
+		Ret = NDIS_STATUS_INVALID_DATA;
+		goto error;
+	}
 	os_zero_mem(&eepromAccessData, sizeof(eepromAccessData));
 	eepromAccessData.pValue = (PUSHORT)pData;
 	eepromAccessData.pIsValid = pIsValid;
+	/* ECR-v11-117: 记录调用方目标缓冲字节数, 响应侧按此限制复制长度 */
+	eepromAccessData.u4BufLen = DataLen;
 	prCmdAccessEeprom->u4Address = offset;
 	prCmdAccessEeprom->u4DataLen = DataLen;
 
@@ -14156,6 +14165,11 @@ INT32 UniCmdEepromAccessWrite(
 	prCmdAccessEeprom = (struct UNI_CMD_ACCESS_EEPROM *) pNextHeadBuf;
 	prCmdAccessEeprom->u2Tag = cpu2le16(UNI_CMD_ID_EEPROM_ACCESS);
 	prCmdAccessEeprom->u2Length = cpu2le16(sizeof(struct UNI_CMD_ACCESS_EEPROM));
+	/* ECR-v11-117: 写请求数据长度不得超过命令 TLV 的 aucData 容量 */
+	if (DataLen > sizeof(prCmdAccessEeprom->aucData)) {
+		Ret = NDIS_STATUS_INVALID_DATA;
+		goto error;
+	}
 	os_move_mem(&(prCmdAccessEeprom->aucData[0]), &(pData[0]), DataLen);
 	prCmdAccessEeprom->u4Address = offset;
 	prCmdAccessEeprom->u4DataLen = DataLen;
@@ -14246,7 +14260,8 @@ INT32 UniCmdEfuseAccessRead(
 	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, &efuseAccessData);
 	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_QUERY_AND_WAIT_RETRY_RSP);
 	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_EFUSE_ACCESS_T));
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniEventEffuseHandleEvent);
+	/* ECR-v11-117: 本命令专属响应入口, 只接受 EFUSE_ACCESS 标签 */
+	SET_CMD_ATTR_RSP_HANDLER(attr, UniEventEfuseAccessReadHandleEvent);
 
 	AndesInitCmdMsg(msg, attr);
 	msg->seq = AndesGetCmdMsgSeq(pAd);
@@ -14408,7 +14423,8 @@ INT32 UniCmdEfuseFreeBlockCount(
 	} else if (Version == 1) {
 		SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_QUERY_AND_WAIT_RETRY_RSP);
 		SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_EFUSE_FREE_BLOCK_T));
-		SET_CMD_ATTR_RSP_HANDLER(attr, UniEventEffuseHandleEvent);
+		/* ECR-v11-117: Version 1 使用自由块专属入口, 回调缓冲为 V1 结果结构 */
+		SET_CMD_ATTR_RSP_HANDLER(attr, UniEventEfuseFreeBlockHandleEvent);
 	} else if (Version == 2) {
 		SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_QUERY_AND_WAIT_RETRY_RSP);
 		SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_EFUSE_FREE_BLOCK_T)
@@ -14572,6 +14588,12 @@ INT32 UniCmdEfusBufferModeGet(
 	UINT8  *pTempBuf = NULL;
 	UINT8  *pNextHeadBuf = NULL;
 	struct UNI_CMD_EFUSE_BUFFER_MODE_READ *prUniCmdTlv;
+	EFUSE_BUFFER_MODE_READ_DATA_T bufferReadData;
+
+	/* ECR-v11-117: 回调上下文携带目标缓冲与容量, 响应侧按容量限制复制长度 */
+	os_zero_mem(&bufferReadData, sizeof(bufferReadData));
+	bufferReadData.pBuffer = epprom_content;
+	bufferReadData.u2BufLen = dump_size;
 
 	/* Step 1: Count maximum buffer size from per TLV */
 	u4ComCmdSize = sizeof(struct UNI_CMD_EFUSE_CONTROL);
@@ -14618,10 +14640,11 @@ INT32 UniCmdEfusBufferModeGet(
 	SET_CMD_ATTR_MCU_DEST(attr, HOST2N9);
 	SET_CMD_ATTR_TYPE(attr, UNI_CMD_ID_EFUSE_CONTROL);
 	SET_CMD_ATTR_RSP_WAIT_MS_TIME(attr, 60000);
-	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, epprom_content);
+	SET_CMD_ATTR_RSP_WB_BUF_IN_CALBK(attr, &bufferReadData);
 	SET_CMD_ATTR_CTRL_FLAGS(attr, INIT_LEN_VAR_UNI_CMD_QUERY_AND_WAIT_RETRY_RSP);
-	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_EFUSE_BUFFER_MODE_READ_T) + prUniCmdTlv->u2Count);
-	SET_CMD_ATTR_RSP_HANDLER(attr, UniEventEffuseHandleEvent);
+	SET_CMD_ATTR_RSP_EXPECT_SIZE(attr, sizeof(struct UNI_EVENT_EFUSE_BUFFER_MODE_READ_T) + dump_size);
+	/* ECR-v11-117: 专属响应入口配合 &bufferReadData 校验 u2Count 与目标容量 */
+	SET_CMD_ATTR_RSP_HANDLER(attr, UniEventEfuseBufferReadHandleEvent);
 
 	AndesInitCmdMsg(msg, attr);
 	msg->seq = AndesGetCmdMsgSeq(pAd);

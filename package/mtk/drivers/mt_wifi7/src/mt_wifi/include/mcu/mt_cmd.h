@@ -24,6 +24,11 @@
 	--------    ----------    ----------------------------------------------
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-117: EEPROM 与 EFUSE 响应回调结构携带目标缓冲长度或容量
+ */
+
 #ifndef __MT_CMD_H__
 #define __MT_CMD_H__
 
@@ -4766,9 +4771,14 @@ enum {
 
 #define EEPROM_BUFFER_MODE_DATA_LIMIT (0x400)
 
+/*
+ * ECR-v11-117: u4BufLen 为调用方目标缓冲区字节数, 响应回调按此限制
+ * 固件返回的 u4DataLen.
+ */
 struct EEPROM_ACCESS_DATA_T {
 	PUINT pIsValid;
 	PUSHORT pValue;
+	UINT32 u4BufLen;
 };
 
 typedef struct GNU_PACKED _CMD_ACCESS_EFUSE_T {
@@ -4781,6 +4791,12 @@ typedef struct _EFUSE_ACCESS_DATA_T {
 	PUINT pIsValid;
 	PUSHORT pValue;
 } EFUSE_ACCESS_DATA_T;
+
+/* ECR-v11-117: EFUSE 缓冲读回调的目标缓冲与容量, 响应侧按此限制 u2Count 复制长度 */
+typedef struct _EFUSE_BUFFER_MODE_READ_DATA_T {
+	UINT8 *pBuffer;
+	UINT16 u2BufLen;
+} EFUSE_BUFFER_MODE_READ_DATA_T;
 
 typedef struct GNU_PACKED _EXT_CMD_EFUSE_FREE_BLOCK_T {
     UINT8   ucGetFreeBlock;
