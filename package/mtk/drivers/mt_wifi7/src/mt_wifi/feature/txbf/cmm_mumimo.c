@@ -45,6 +45,11 @@
  * (ICC).
  * ******************************************************************************
  */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-125: MU-MIMO 调试命令检查 AndesSendCmdMsg 返回状态,
+ *   处理函数失败时不再返回成功; HQA 辅助函数返回实际发送状态
+ */
 
 #include "rt_config.h"
 
@@ -178,7 +183,8 @@ INT SetMuStaParamProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(CMD_MU_SET_STA_PARAM));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d_\n", Ret);
@@ -233,7 +239,7 @@ hqa_wifi_test_mu_set_sta_gid_and_up(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d_\n", Ret);

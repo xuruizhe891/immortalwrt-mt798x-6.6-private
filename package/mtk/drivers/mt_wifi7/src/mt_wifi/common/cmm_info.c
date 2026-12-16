@@ -28,6 +28,7 @@
  *   copy_to_user 结果
  * - ECR-v11-124: show_i2ce2pinfo_proc 检测固件回传的 00-ff 循环测试数据,
  *   发现即打印无有效数据提示并返回失败, 不再输出 1536 行伪数据
+ * - ECR-v11-125: ShowWifiInterruptCntProc 检查固件查询结果, 失败时返回失败且不打印伪 0
  */
 /****************************************************************************
  ****************************************************************************
@@ -20006,18 +20007,26 @@ INT32 ShowWifiInterruptCntProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT32 WifiIntMask = 0xF;
 	UCHAR BandIdx;
 	UINT32 WifiIntIdx;
-
-	os_zero_mem(WifiIntCnt, sizeof(WifiIntCnt));
+	INT32 ret;
+	INT32 status = TRUE;
 
 	for (BandIdx = 0; BandIdx < CFG_WIFI_RAM_BAND_NUM; BandIdx++) {
-		MtCmdGetWifiInterruptCnt(pAd, BandIdx, WifiIntMaxNum, WifiIntMask, WifiIntCnt);
+		os_zero_mem(WifiIntCnt, sizeof(WifiIntCnt));
+		ret = MtCmdGetWifiInterruptCnt(pAd, BandIdx, WifiIntMaxNum, WifiIntMask, WifiIntCnt);
+		/* ECR-v11-125: 固件命令超时时 WifiIntCnt 保持零值, 不能当作有效计数打印 */
+		if (ret != NDIS_STATUS_SUCCESS) {
+			MTWF_PRINT("Band %u: get wifi interrupt counter failed (ret = %d)\n",
+				   BandIdx, ret);
+			status = FALSE;
+			continue;
+		}
 
 		for (WifiIntIdx = 0; WifiIntIdx < WifiIntMaxNum; WifiIntIdx++)
 			MTWF_PRINT ("Band %u:%s = %u\n", BandIdx, WifiIntDesc[WifiIntIdx],
 					 WifiIntCnt[WifiIntIdx]);
 	}
 
-	return TRUE;
+	return status;
 }
 
 #ifdef BACKGROUND_SCAN_SUPPORT
