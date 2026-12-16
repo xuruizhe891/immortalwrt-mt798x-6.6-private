@@ -35,7 +35,8 @@
  *   SHOW 统计按统一命令路径的活跃字段取值, 能力缺失的子命令改为提示后返回成功
  * - ECR-v11-110: show 空串参数判据修复与 highprirate 非 SDO 遍历上界修正:
  *   eap_stats 无参输出用法提示, mgmtrate 与 highprirate 无参显示全部类型;
- *   highprirate 非 SDO 分支按 HIGHPRI_MAX_TYPE 遍历, 显式越界参数保持报错
+ *   highprirate 非 SDO 分支按 HIGHPRI_MAX_TYPE 遍历, 显式越界参数保持报错;
+ *   show_high_pri_rate 的 snprintf 长度与错误判据统一为 sizeof(str)
  * - ECR-v11-114: show_mgmtrate 与 show_high_pri_rate 的 CCK 掩码改用局部副本,
  *   不再修改运行配置与全局固定速率表
  * - ECR-v11-116: 统计输出字段修正: 总错误计数去重 MIC, 字段名拼写与含义修正
@@ -23105,59 +23106,61 @@ INT show_high_pri_rate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		MTWF_PRINT("HighPri Rate Enable = %x, ratetype = %x\n\n", wdev->eap.eap_hprirate_en, ratetype);
 
 
+	/* ECR-v11-110: snprintf 长度与 os_snprintf_error 判据统一使用 sizeof(str);
+	 * SDO 分支仅在 fASIC_CAP_MCU_SDO_ONLY 置位(MT7993)时执行 */
 	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_SDO_ONLY)) {
 		for (i = HIGHPRI_ARP; i < HIGHPRI_MAX_TYPE_SDO; i++) {
 			if (ratetype != 0xFF && i != ratetype)
 				continue;
 			switch (i) {
 			case HIGHPRI_ARP:
-				ret = snprintf(str, 10, "%s", "ARP");
+				ret = snprintf(str, sizeof(str), "%s", "ARP");
 				break;
 			case HIGHPRI_DHCP:
-				ret = snprintf(str, 10, "%s", "DHCP");
+				ret = snprintf(str, sizeof(str), "%s", "DHCP");
 				break;
 			case HIGHPRI_PING:
-				ret = snprintf(str, 10, "%s", "PING");
+				ret = snprintf(str, sizeof(str), "%s", "PING");
 				break;
 			case HIGHPRI_EAPOL:
-				ret = snprintf(str, 10, "%s", "EAPOL");
+				ret = snprintf(str, sizeof(str), "%s", "EAPOL");
 				break;
 			case HIGHPRI_DNS:
-				ret = snprintf(str, 10, "%s", "DNS");
+				ret = snprintf(str, sizeof(str), "%s", "DNS");
 				break;
 			case HIGHPRI_MMPDU:
-				ret = snprintf(str, 10, "%s", "MMPDU");
+				ret = snprintf(str, sizeof(str), "%s", "MMPDU");
 				break;
 			case HIGHPRI_WAI:
-				ret = snprintf(str, 10, "%s", "WAI");
+				ret = snprintf(str, sizeof(str), "%s", "WAI");
 				break;
 			case HIGHPRI_PREAUTH:
-				ret = snprintf(str, 10, "%s", "PREAUTH");
+				ret = snprintf(str, sizeof(str), "%s", "PREAUTH");
 				break;
 			case HIGHPRI_USER_DEFINE0:
-				ret = snprintf(str, 20, "%s", "USER_DEFINE0");
+				ret = snprintf(str, sizeof(str), "%s", "USER_DEFINE0");
 				break;
 			case HIGHPRI_USER_DEFINE1:
-				ret = snprintf(str, 20, "%s", "USER_DEFINE1");
+				ret = snprintf(str, sizeof(str), "%s", "USER_DEFINE1");
 				break;
 			case HIGHPRI_ETHER_TYPE_USER_DEFINE0:
-				ret = snprintf(str, 25, "%s", "ETHER_TYPE_USER_DEFINE0");
+				ret = snprintf(str, sizeof(str), "%s", "ETHER_TYPE_USER_DEFINE0");
 				break;
 			case HIGHPRI_ETHER_TYPE_USER_DEFINE1:
-				ret = snprintf(str, 25, "%s", "ETHER_TYPE_USER_DEFINE1");
+				ret = snprintf(str, sizeof(str), "%s", "ETHER_TYPE_USER_DEFINE1");
 				break;
 			case HIGHPRI_HOST_PRI_PKT:
-				ret = snprintf(str, 20, "%s", "HOST_PRI_PKT");
+				ret = snprintf(str, sizeof(str), "%s", "HOST_PRI_PKT");
 				break;
 			case HIGHPRI_1905:
-				ret = snprintf(str, 10, "%s", "1905");
+				ret = snprintf(str, sizeof(str), "%s", "1905");
 				break;
 			default:
 				MTWF_PRINT("error highpri rate type!\n");
 				return FALSE;
 			}
 
-			if (os_snprintf_error(25, ret)) {
+			if (os_snprintf_error(sizeof(str), ret)) {
 				MTWF_PRINT("%s: snprintf error!\n", __func__);
 				return FALSE;
 			}
@@ -23198,23 +23201,23 @@ INT show_high_pri_rate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 			switch (i) {
 			case HIGHPRI_ARP:
-				ret = snprintf(str, 10, "%s", "ARP");
+				ret = snprintf(str, sizeof(str), "%s", "ARP");
 				break;
 			case HIGHPRI_DHCP:
-				ret = snprintf(str, 10, "%s", "DHCP");
+				ret = snprintf(str, sizeof(str), "%s", "DHCP");
 				break;
 			case HIGHPRI_PING:
-				ret = snprintf(str, 10, "%s", "PING");
+				ret = snprintf(str, sizeof(str), "%s", "PING");
 				break;
 			case HIGHPRI_EAPOL:
-				ret = snprintf(str, 10, "%s", "EAPOL");
+				ret = snprintf(str, sizeof(str), "%s", "EAPOL");
 				break;
 			default:
 				MTWF_PRINT("error mgmt rate type!\n");
 				return FALSE;
 			}
 
-			if (os_snprintf_error(10, ret)) {
+			if (os_snprintf_error(sizeof(str), ret)) {
 				MTWF_PRINT("%s: snprintf error!\n", __func__);
 				return FALSE;
 			}
