@@ -26,6 +26,8 @@
  * - ECR-v11-117: show e2p 参数的 dump 长度限制在本地缓冲容量内
  * - ECR-v11-121: RTMPIoctlGetSiteSurvey 改返回 INT, 各失败分支返回错误码并传回
  *   copy_to_user 结果
+ * - ECR-v11-124: show_i2ce2pinfo_proc 检测固件回传的 00-ff 循环测试数据,
+ *   发现即打印无有效数据提示并返回失败, 不再输出 1536 行伪数据
  */
 /****************************************************************************
  ****************************************************************************
@@ -19609,10 +19611,46 @@ INT show_i2ce2pinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	USHORT offset = 0;
 	UCHAR value[EFUSE_BLOCK_SIZE];
 	UINT isVaild = 0;
+	UCHAR preview[EFUSE_BLOCK_SIZE * 16];
+	UINT preview_len = 0;
 
 	UNUSED(Arg);
 
-	for (; offset < length; offset += EFUSE_BLOCK_SIZE) {
+	/* ECR-v11-124: 先缓冲前 256 字节, 识别固件回传的 00-ff 循环测试数据 */
+	if (length >= sizeof(preview)) {
+		UINT idx;
+		BOOLEAN cyclic = TRUE;
+
+		for (offset = 0; offset < sizeof(preview); offset += EFUSE_BLOCK_SIZE) {
+			os_fill_mem(value, EFUSE_BLOCK_SIZE, 0);
+			UniCmdEepromAccessRead(pAd, offset, value, &isVaild, EFUSE_BLOCK_SIZE);
+			if (isVaild <= 0)
+				os_fill_mem(value, EFUSE_BLOCK_SIZE, 0xff);
+			os_move_mem(&preview[offset], value, EFUSE_BLOCK_SIZE);
+		}
+		for (idx = 0; idx < sizeof(preview); idx++) {
+			if (preview[idx] != (UCHAR)idx) {
+				cyclic = FALSE;
+				break;
+			}
+		}
+		if (cyclic) {
+			MTWF_PRINT("i2ce2pinfo: firmware returns cyclic 0x00-0xff test pattern, no valid EEPROM data\n");
+			return FALSE;
+		}
+		for (offset = 0; offset < sizeof(preview); offset += EFUSE_BLOCK_SIZE) {
+			MTWF_PRINT("offset 0x%04x: ", offset);
+			MTWF_PRINT("%02x %02x %02x %02x %02x %02x %02x %02x ",
+				preview[offset], preview[offset + 1], preview[offset + 2], preview[offset + 3],
+				preview[offset + 4], preview[offset + 5], preview[offset + 6], preview[offset + 7]);
+			MTWF_PRINT("%02x %02x %02x %02x %02x %02x %02x %02x\n",
+				preview[offset + 8], preview[offset + 9], preview[offset + 10], preview[offset + 11],
+				preview[offset + 12], preview[offset + 13], preview[offset + 14], preview[offset + 15]);
+		}
+		preview_len = sizeof(preview);
+	}
+
+	for (offset = preview_len; offset < length; offset += EFUSE_BLOCK_SIZE) {
 		MTWF_PRINT("offset 0x%04x: ", offset);
 		os_fill_mem(value, EFUSE_BLOCK_SIZE, 0);
 		UniCmdEepromAccessRead(pAd, offset, value, &isVaild, EFUSE_BLOCK_SIZE);
