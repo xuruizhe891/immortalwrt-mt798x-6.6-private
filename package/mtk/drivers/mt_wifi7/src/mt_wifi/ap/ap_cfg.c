@@ -39,6 +39,8 @@
  * - ECR-v11-114: show_mgmtrate 与 show_high_pri_rate 的 CCK 掩码改用局部副本,
  *   不再修改运行配置与全局固定速率表
  * - ECR-v11-116: 统计输出字段修正: 总错误计数去重 MIC, 字段名拼写与含义修正
+ * - ECR-v11-121: show 与私有 ioctl 返回值语义修复: 统计/站点调查/BA 表三条接口
+ *   改返回 INT 并把失败状态传回分发处; Show_FTConfig_Proc 接口越界返回失败
  */
 
 #include "rt_config.h"
@@ -17996,9 +17998,9 @@ int RTMPGetStatisticsStr(RTMP_ADAPTER *pAd, POS_COOKIE pObj, RTMP_STRING *msg, i
 }
 #endif
 
-VOID RTMPIoctlStatistics(RTMP_ADAPTER *pAd, RTMP_IOCTL_INPUT_STRUCT *wrq)
+INT RTMPIoctlStatistics(RTMP_ADAPTER *pAd, RTMP_IOCTL_INPUT_STRUCT *wrq)
 {
-	INT Status;
+	INT Status = -EINVAL;
 	RTMP_STRING *msg;
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
@@ -18027,11 +18029,11 @@ VOID RTMPIoctlStatistics(RTMP_ADAPTER *pAd, RTMP_IOCTL_INPUT_STRUCT *wrq)
 	os_alloc_mem(pAd, (UCHAR **)&msg, msg_len);
 
 	if (msg == NULL)
-		return;
+		return -ENOMEM;
 
 	if (wdev == NULL) {
 		os_free_mem(msg);
-		return;
+		return -EINVAL;
 	}
 
 	ucBand = HcGetBandByWdev(wdev);
@@ -18093,6 +18095,7 @@ VOID RTMPIoctlStatistics(RTMP_ADAPTER *pAd, RTMP_IOCTL_INPUT_STRUCT *wrq)
 
 	if (pu4SensorResult == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "Alloc memory failed\n");
+		Status = -ENOMEM;
 		goto done;
 	}
 
@@ -18546,12 +18549,17 @@ VOID RTMPIoctlStatistics(RTMP_ADAPTER *pAd, RTMP_IOCTL_INPUT_STRUCT *wrq)
 
 	/* Copy the information into the user buffer */
 	wrq->u.data.length = strlen(msg);
-	Status = copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length);
+	/* ECR-v11-121: 返回拷贝状态, 失败由 ioctl 分发判为错误 */
+	if (copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length))
+		Status = -EFAULT;
+	else
+		Status = NDIS_STATUS_SUCCESS;
 done:
 	os_free_mem(msg);
 #if defined(TXBF_SUPPORT) && defined(ENHANCED_STAT_DISPLAY)
 #endif /* defined(TXBF_SUPPORT) && defined(ENHANCED_STAT_DISPLAY) */
 	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_INFO, "<==RTMPIoctlStatistics\n");
+	return Status;
 }
 
 INT RTMPIoctlRXStatistics(
@@ -18631,7 +18639,7 @@ INT RTMPIoctlRXStatistics(
 			3.) UI needs to prepare at least 4096bytes to get the results
     ==========================================================================
 */
-VOID RTMPIoctlQueryBaTable(
+INT RTMPIoctlQueryBaTable(
 	IN	PRTMP_ADAPTER	pAd,
 	IN	RTMP_IOCTL_INPUT_STRUCT	 *wrq)
 {
@@ -18639,10 +18647,11 @@ VOID RTMPIoctlQueryBaTable(
 	UINT16	TotalEntry, i, j, index;
 	QUERYBA_TABLE		*BAT;
 	struct ba_control *ba_ctl = PD_GET_BA_CTRL_PTR(pAd->physical_dev);
+	INT Status = NDIS_STATUS_SUCCESS;
 
 	os_alloc_vmem(NULL, (UCHAR **) &(BAT), sizeof(QUERYBA_TABLE));
 	if (BAT == NULL)
-		return;
+		return -ENOMEM;
 
 	RTMPZeroMemory(BAT, sizeof(QUERYBA_TABLE));
 	TotalEntry = pAd->MacTab->Size;
@@ -18745,10 +18754,14 @@ VOID RTMPIoctlQueryBaTable(
 
 	wrq->u.data.length = sizeof(QUERYBA_TABLE);
 
-	if (copy_to_user(wrq->u.data.pointer, BAT, wrq->u.data.length))
+	/* ECR-v11-121: 返回用户拷贝状态, 失败由 ioctl 分发判为错误 */
+	if (copy_to_user(wrq->u.data.pointer, BAT, wrq->u.data.length)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR, "copy_to_user() fail\n");
+		Status = -EFAULT;
+	}
 
 	os_free_vmem(BAT);
+	return Status;
 }
 #endif /* DOT11_N_SUPPORT */
 
@@ -24456,12 +24469,12 @@ INT RTMP_AP_IoctlHandle(
 #if defined(AP_SCAN_SUPPORT) || defined(CONFIG_STA_SUPPORT)
 
 	case CMD_RTPRIV_IOCTL_GSITESURVEY:
-		RTMPIoctlGetSiteSurvey(pAd, wrq);
+		Status = RTMPIoctlGetSiteSurvey(pAd, wrq);
 		break;
 #endif /* AP_SCAN_SUPPORT */
 
 	case CMD_RTPRIV_IOCTL_STATISTICS:
-		RTMPIoctlStatistics(pAd, wrq);
+		Status = RTMPIoctlStatistics(pAd, wrq);
 		break;
 
 	case CMD_MTPRIV_IOCTL_RD:
@@ -24480,7 +24493,7 @@ INT RTMP_AP_IoctlHandle(
 #ifdef DOT11_N_SUPPORT
 
 	case CMD_RTPRIV_IOCTL_QUERY_BATABLE:
-		RTMPIoctlQueryBaTable(pAd, wrq);
+		Status = RTMPIoctlQueryBaTable(pAd, wrq);
 		break;
 #endif /* DOT11_N_SUPPORT */
 

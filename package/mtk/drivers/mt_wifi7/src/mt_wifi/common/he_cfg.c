@@ -47,6 +47,12 @@
  * (ICC).
  * ***********************************************************************
  */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: send_cmd_msg 记录实际 AndesSendCmdMsg 结果; txcmd set/show
+ *   处理函数按分发约定返回 TRUE/FALSE, 不再把 STATUS_SUCCESS(0) 当失败或把
+ *   STATUS_UNSUCCESSFUL(1) 当成功
+ */
 #include "rt_config.h"
 
 #ifdef CFG_SUPPORT_FALCON_TXCMD_DBG
@@ -278,7 +284,8 @@ INT send_cmd_msg(RTMP_ADAPTER *pAd, UINT8 *cmd_data, UINT8 *rsp_payload)
 	AndesInitCmdMsg(msg, attr);
 	AndesAppendCmdMsg(msg, (char *) cmd_data,
 			cmd_ctrl_len + cmd_ctrl->data_len);
-	AndesSendCmdMsg(pAd, msg);
+	/* ECR-v11-121: 记录实际发送结果, 由调用处理函数转换成 TRUE/FALSE 返回 */
+	ret = AndesSendCmdMsg(pAd, msg);
 end:
 	os_free_mem(rsp_payload);
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
@@ -367,6 +374,7 @@ VOID set_txcmd_entry_idx(struct EXT_CMD_TXCMD_DBG_CTRL *cmd_ctrl, RTMP_STRING *a
 
 }
 
+/* ECR-v11-121: txcmd set/show 处理函数统一按分发约定返回 TRUE 成功, FALSE 失败 */
 INT set_txcmd_dbg_enable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT32 ret = STATUS_SUCCESS;
@@ -402,7 +410,7 @@ INT set_txcmd_dbg_enable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_dbg_clear(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -434,7 +442,7 @@ INT set_txcmd_dbg_clear(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_dbg_muru_algo_disable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -471,7 +479,7 @@ INT set_txcmd_dbg_muru_algo_disable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_dbg_ra_algo_enable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -508,7 +516,7 @@ INT set_txcmd_dbg_ra_algo_enable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_dbg_dl_ul_tp(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -545,7 +553,7 @@ INT set_txcmd_dbg_dl_ul_tp(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_dbg_send_trig(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -582,7 +590,7 @@ INT set_txcmd_dbg_send_trig(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_sxn_global(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -631,7 +639,7 @@ INT set_txcmd_sxn_global(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_DEBUG,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_sxn_protect(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -684,7 +692,7 @@ INT set_txcmd_sxn_protect(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_sxn_protect_ruinfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -732,7 +740,7 @@ release:
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_sxn_txdata(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -780,7 +788,7 @@ INT set_txcmd_sxn_txdata(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_sxn_txdata_rualloc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -828,7 +836,7 @@ release:
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_sxn_txdata_userinfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -916,7 +924,7 @@ release:
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_sxn_trigdata(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -971,7 +979,7 @@ INT set_txcmd_sxn_trigdata(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_sxn_trigdata_rualloc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1019,7 +1027,7 @@ release:
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_sxn_trigdata_user_ackinfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1082,7 +1090,7 @@ release:
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_tf_txd(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1120,7 +1128,7 @@ end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
 
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_tf_basic(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1158,7 +1166,7 @@ INT set_txcmd_tf_basic(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_tf_basic_user(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1211,7 +1219,7 @@ release:
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 void set_dw_usage(int mode)
@@ -1369,7 +1377,7 @@ INT set_txcmd_sxn_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT set_txcmd_sxn_user_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1549,7 +1557,7 @@ INT set_txcmd_sxn_user_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT show_txcmd_dbg_status(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1577,7 +1585,7 @@ INT show_txcmd_dbg_status(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT show_txcmd_sxn_global(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1613,7 +1621,7 @@ INT show_txcmd_sxn_global(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT show_txcmd_sxn_protect(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1649,7 +1657,7 @@ INT show_txcmd_sxn_protect(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT show_txcmd_sxn_txdata(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1685,7 +1693,7 @@ INT show_txcmd_sxn_txdata(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT show_txcmd_sxn_trigdata(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1721,7 +1729,7 @@ INT show_txcmd_sxn_trigdata(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT show_txcmd_sw_fid(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1757,7 +1765,7 @@ INT show_txcmd_sw_fid(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT show_txcmd_sw_fid_txd(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1793,7 +1801,7 @@ INT show_txcmd_sw_fid_txd(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT show_txcmd_tf_txd(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1829,7 +1837,7 @@ INT show_txcmd_tf_txd(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT show_txcmd_tf_basic(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1865,7 +1873,7 @@ INT show_txcmd_tf_basic(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 end:
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
-	return ret;
+	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 #endif /* CFG_SUPPORT_FALCON_TXCMD_DBG */

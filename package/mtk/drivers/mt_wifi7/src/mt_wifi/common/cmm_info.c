@@ -24,6 +24,8 @@
  * - ECR-v11-114: show driverinfo 移除写 /tmp/log/FW_version.txt 的副作用
  * - ECR-v11-115: wtbl_stat 无设备表转储实现时提示不支持
  * - ECR-v11-117: show e2p 参数的 dump 长度限制在本地缓冲容量内
+ * - ECR-v11-121: RTMPIoctlGetSiteSurvey 改返回 INT, 各失败分支返回错误码并传回
+ *   copy_to_user 结果
  */
 /****************************************************************************
  ****************************************************************************
@@ -7568,7 +7570,8 @@ ERROR:
 
 #endif
 
-VOID RTMPIoctlGetSiteSurvey(
+/* ECR-v11-121: 改返回 INT, 各失败路径向 ioctl 分发返回错误码 */
+INT RTMPIoctlGetSiteSurvey(
 	IN	PRTMP_ADAPTER	pAdapter,
 	IN	RTMP_IOCTL_INPUT_STRUCT	 *wrq)
 {
@@ -7590,7 +7593,7 @@ VOID RTMPIoctlGetSiteSurvey(
 	if (wdev == NULL) {
 		MTWF_DBG(pAdapter, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 			"wdev is null! IfIdx: %d.\n", IfIdx);
-		return;
+		return -EINVAL;
 	}
 
 #ifdef CONFIG_STA_SUPPORT
@@ -7605,14 +7608,14 @@ VOID RTMPIoctlGetSiteSurvey(
 	if (!this_char) {
 		MTWF_DBG(pAdapter, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 			"Allocate memory fail!!!\n");
-		return;
+		return -ENOMEM;
 	}
 
 	if (copy_from_user(this_char, wrq->u.data.pointer, wrq->u.data.length)) {
 		MTWF_DBG(pAdapter, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 			"copy_from_user() fail!!!\n");
 		os_free_mem(this_char);
-		return;
+		return -EFAULT;
 	}
 	this_char[wrq->u.data.length] = 0;
 
@@ -7634,7 +7637,7 @@ VOID RTMPIoctlGetSiteSurvey(
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 			"RTMPIoctlGetSiteSurvey - msg memory alloc fail.\n");
 		os_free_mem(this_char);
-		return;
+		return -ENOMEM;
 	}
 
 	memset(msg, 0, TotalLen);
@@ -7648,13 +7651,17 @@ VOID RTMPIoctlGetSiteSurvey(
 			goto ERROR;
 		}
 		wrq->u.data.length = strlen(msg);
-		Status = copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length);
+		/* ECR-v11-121: 返回用户拷贝状态, 失败不再当作成功 */
+		if (copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length))
+			Status = -EFAULT;
+		else
+			Status = 0;
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 			"RTMPIoctlGetSiteSurvey - wrq->u.data.length = %d\n",
 				 wrq->u.data.length);
 		os_free_mem(this_char);
 		os_free_mem((PUCHAR)msg);
-		return;
+		return Status;
 	}
 
 	if (bss_start_idx > (ScanTab->BssNr - 1)) {
@@ -7667,13 +7674,16 @@ VOID RTMPIoctlGetSiteSurvey(
 			goto ERROR;
 		}
 		wrq->u.data.length = strlen(msg);
-		Status = copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length);
+		if (copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length))
+			Status = -EFAULT;
+		else
+			Status = 0;
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 			"wrq->u.data.length = %d\n",
 			wrq->u.data.length);
 		os_free_mem((PUCHAR)msg);
 		os_free_mem(this_char);
-		return;
+		return Status;
 	}
 
 	Status = snprintf(msg, TotalLen, "%s", "\n");
@@ -7930,17 +7940,21 @@ VOID RTMPIoctlGetSiteSurvey(
 	}
 #endif /* CONFIG_STA_SUPPORT */
 	wrq->u.data.length = strlen(msg);
-	Status = copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length);
+	if (copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length))
+		Status = -EFAULT;
+	else
+		Status = 0;
 	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 		"wrq->u.data.length = %d\n",
 		wrq->u.data.length);
 	os_free_mem((PUCHAR)msg);
 	os_free_mem(this_char);
-	return;
+	return Status;
 ERROR:
+	Status = -EINVAL;
 	os_free_mem((PUCHAR)msg);
 	os_free_mem(this_char);
-	return;
+	return Status;
 }
 #endif
 

@@ -23,6 +23,13 @@
     --------    ----------    ----------------------------------------------
     Fonchi Wu   12-19-2008
  */
+
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: Show_FTConfig_Proc 在接口索引越界时返回 FALSE,
+ *   使 show 分发按失败处理
+ */
+
 #ifdef DOT11R_FT_SUPPORT
 
 #include "rt_config.h"
@@ -3478,8 +3485,10 @@ INT	Show_FTConfig_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	ULONG Now;
 	PFT_R1HK_ENTRY pEntry;
 
-	if (apidx >= pAd->ApCfg.BssidNum || apidx < 0)
-		return -1;
+	if (apidx >= pAd->ApCfg.BssidNum || apidx < 0) {
+		/* ECR-v11-121: show 分发以零/非零判成败, 越界须返回 FALSE */
+		return FALSE;
+	}
 
 	pFtCfg = &pAd->ApCfg.MBSSID[apidx].wdev.FtCfg;
 	MTWF_PRINT("MDID=%c%c\n", pFtCfg->FtMdId[0], pFtCfg->FtMdId[1]);
