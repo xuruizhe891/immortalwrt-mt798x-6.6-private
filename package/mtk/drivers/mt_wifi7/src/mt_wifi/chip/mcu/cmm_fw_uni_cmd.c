@@ -20,6 +20,7 @@
  * - ECR-v11-064: 命令与报文路径的资源所有权, notify chain 分支释放 net_pkt
  * - ECR-v11-117: EEPROM 与 EFUSE 统一命令的请求长度校验, EFUSE 各命令注册
  *   独立响应入口并携带目标缓冲与容量
+ * - ECR-v11-115: UniCmdGetRuRaInfo 与 UniCmdGetMuRaInfo 参数不足时返回失败并打印用法
  */
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -14696,15 +14697,15 @@ INT32 UniCmdGetRuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	PCHAR pDumpGroup = NULL;
 
 	if (!arg) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "Null Parameters\n");
-		return FALSE;
+		MTWF_PRINT("usage: iwpriv <if> show RuRainfo=<wlanIdx>-<ruIdx>-<direction>-<dumpGroup>\n");
+		return NDIS_STATUS_INVALID_DATA;
 	}
 
 	pch = strsep(&arg, "-");
 	if (pch != NULL)
 		pWlanIdx = pch;
 	else {
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;
 		goto error;
 	}
 
@@ -14712,7 +14713,7 @@ INT32 UniCmdGetRuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	if  (pch != NULL)
 		pRuIdx = pch;
 	else {
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;
 		goto error;
 	}
 
@@ -14720,7 +14721,7 @@ INT32 UniCmdGetRuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	if (pch != NULL)
 		pDirection = pch;
 	else {
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;
 		goto error;
 	}
 
@@ -14728,7 +14729,7 @@ INT32 UniCmdGetRuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	if (pch != NULL)
 		pDumpGroup = pch;
 	else {
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;
 		goto error;
 	}
 
@@ -14798,6 +14799,10 @@ INT32 UniCmdGetRuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 error:
 	if (pTempBuf)
 		os_free_mem(pTempBuf);
+
+	/* ECR-v11-115: 参数不足时返回非成功状态并给出用法, 不再把 Ret=0 当成功 */
+	if (Ret == NDIS_STATUS_INVALID_DATA)
+		MTWF_PRINT("usage: iwpriv <if> show RuRainfo=<wlanIdx>-<ruIdx>-<direction>-<dumpGroup>\n");
 
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 			"ret = %d)\n", Ret);
@@ -15423,15 +15428,15 @@ INT32 UniCmdGetMuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	PCHAR pDumpGroup = NULL;
 
 	if (!arg) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "Null Parameters\n");
-		return FALSE;
+		MTWF_PRINT("usage: iwpriv <if> show MuRainfo=<muGroupIdx>-<userIdx>-<direction>-<dumpGroup>\n");
+		return NDIS_STATUS_INVALID_DATA;
 	}
 
 	pch = strsep(&arg, "-");
 	if (pch != NULL)
 		pMuGroupIdx = pch;
 	else {
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;
 		goto error;
 	}
 
@@ -15439,7 +15444,7 @@ INT32 UniCmdGetMuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	if  (pch != NULL)
 		pUserIdx = pch;
 	else {
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;
 		goto error;
 	}
 
@@ -15447,7 +15452,7 @@ INT32 UniCmdGetMuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	if (pch != NULL)
 		pDirection = pch;
 	else {
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;
 		goto error;
 	}
 
@@ -15455,7 +15460,7 @@ INT32 UniCmdGetMuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	if (pch != NULL)
 		pDumpGroup = pch;
 	else {
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;
 		goto error;
 	}
 
@@ -15523,6 +15528,10 @@ INT32 UniCmdGetMuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 error:
 	if (pTempBuf)
 		os_free_mem(pTempBuf);
+
+	/* ECR-v11-115: 参数不足时返回非成功状态并给出用法, 不再把 Ret=0 当成功 */
+	if (Ret == NDIS_STATUS_INVALID_DATA)
+		MTWF_PRINT("usage: iwpriv <if> show MuRainfo=<muGroupIdx>-<userIdx>-<direction>-<dumpGroup>\n");
 
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 			"ret = %d)\n", Ret);

@@ -16,6 +16,7 @@
  * - ECR-v11-064: 命令与报文路径的资源所有权, iBF 释放函数按同组指针配对判空
  * - ECR-v11-065: 频段校准表频率值修正, iBF 相位缓冲分配尺寸与组号上界, CCK 速率统计分支的判据落档
  * - ECR-v11-066: SKU 识别策略固化为本板型号; show_pwr_info 按当前接口所属频段查询真实功率
+ * - ECR-v11-115: show_mumimo_algorithm_monitor 空参数或未知参数打印用法
  */
 
 #ifdef MT7992
@@ -10250,6 +10251,8 @@ static VOID show_mumimo_algorithm_monitor(struct _RTMP_ADAPTER *pAd, RTMP_STRING
 			break;
 
 	default:
+			/* ECR-v11-115: 空参数或未知参数打印用法, 不再静默成功 */
+			MTWF_PRINT("usage: iwpriv ra0 show mura_algorithm_monitor=1|4\n");
 			break;
 	}
 }

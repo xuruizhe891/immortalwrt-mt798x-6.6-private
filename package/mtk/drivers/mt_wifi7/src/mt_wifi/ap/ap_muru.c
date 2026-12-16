@@ -18,6 +18,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-125: 检查 AndesSendCmdMsg 返回状态, show 与 set 处理函数失败时不再返回成功
+ * - ECR-v11-115: get_mum 参数校验与 get_muedca 无参数只读打印
  */
 #include "rt_config.h"
 #ifdef CFG_SUPPORT_FALCON_MURU
@@ -1855,8 +1856,14 @@ INT ShowMuruMumCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
 #endif /* WIFI_UNIFIED_COMMAND */
 
+	if (arg == NULL || strlen(arg) == 0) {
+		MTWF_PRINT("usage: iwpriv ra0 show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n");
+		return FALSE;
+	}
+
 	subType = strsep((char **)&cur, "-");
-	if (!subType) {
+	if (!subType || strlen(subType) == 0) {
+		MTWF_PRINT("usage: iwpriv ra0 show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n");
 		Ret = 0;
 		goto error;
 	}
@@ -1871,12 +1878,16 @@ INT ShowMuruMumCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	} else if (strncmp(subType, "ultid", strlen(subType)) == 0) {
 		cmd = MU_MIMO_GET_UL_TID_TABLE;
 	} else {
+		MTWF_PRINT("usage: iwpriv ra0 show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n");
 		Ret = 0;
 		goto error;
 	}
 	idxStr = strsep((char **)&cur, "-");
-	if (idxStr == NULL)
+	if (idxStr == NULL) {
+		MTWF_PRINT("usage: iwpriv ra0 show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n");
+		Ret = 0;
 		goto error;
+	}
 	index = simple_strtol(idxStr, NULL, 10);
 #ifdef CFG_BIG_ENDIAN
 	index = cpu2le16(index);
@@ -2109,11 +2120,15 @@ INT ShowMuruMuEdcaParam(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT32 Ret = TRUE;
 
-	if (os_str_tol(arg, 0, 10) > 0)
-		pAd->CommonCfg.bShowMuEdcaParam = TRUE;
-	else
-		pAd->CommonCfg.bShowMuEdcaParam = FALSE;
+	/* ECR-v11-115: 无参数时只打印当前状态, 不修改运行标志; 带参数时按原语义设置 */
+	if (arg != NULL && strlen(arg) > 0) {
+		if (os_str_tol(arg, 0, 10) > 0)
+			pAd->CommonCfg.bShowMuEdcaParam = TRUE;
+		else
+			pAd->CommonCfg.bShowMuEdcaParam = FALSE;
+	}
 
+	MTWF_PRINT("bShowMuEdcaParam = %d\n", pAd->CommonCfg.bShowMuEdcaParam);
 	return Ret;
 }
 

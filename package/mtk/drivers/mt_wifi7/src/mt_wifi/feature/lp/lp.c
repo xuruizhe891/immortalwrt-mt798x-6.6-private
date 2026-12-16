@@ -20,6 +20,10 @@
     Support AP Low Power function.
 
 ***************************************************************************/
+/*
+ * ECR 变更索引:
+ * - ECR-v11-115: show_1rpd_info_band 在不支持 1RPD 能力时打印明确提示
+ */
 
 #ifdef LP_SUPPORT
 
@@ -598,8 +602,10 @@ int show_1rpd_info_band(RTMP_ADAPTER *ad, RTMP_STRING *arg)
 	CHAR avgRssi0 = 0;
 	UINT16 idx;
 
-	if (!IS_LP_CAP(ad, WF_1RPD_PHY))
+	if (!IS_LP_CAP(ad, WF_1RPD_PHY)) {
+		MTWF_PRINT("1rpdinfo is not supported on this chip\n");
 		return TRUE;
+	}
 
 	/* 1RPD Ctrl Setting */
 	MTWF_PRINT("Lp1RPD_mode: %x\n", ad->lp_1rpd_ctl.mode);

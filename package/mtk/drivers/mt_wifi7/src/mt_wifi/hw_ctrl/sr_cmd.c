@@ -17,6 +17,10 @@
 	Module Name:
 	sr_cmd.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-115: ShowSrMeshTopoLock 与 ShowSrMeshStaModeRptLock 改用用户可见打印
+ */
 #include "rt_config.h"
 /*For HWITS00021718*/
 #include "mac_mt/fmac/mt_fmac.h"
@@ -7628,8 +7632,7 @@ INT ShowSrMeshTopoLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	else
 		return FALSE;
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_INFO,
-		"BandIdx:%u, SrMeshTopoLock=%u\n",
+	MTWF_PRINT("BandIdx:%u, SrMeshTopoLock=%u\n",
 		u1BandIdx, pAd->SrMeshTopoLock);
 
 	return Status;
@@ -7902,8 +7905,7 @@ INT ShowSrMeshStaModeRptLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	INT Status = TRUE;
 	UINT_8 u1BandIdx = hc_get_hw_band_idx(pAd);
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_INFO,
-		"BandIdx:%u, StaModeRptUnLock=%u\n",
+	MTWF_PRINT("BandIdx:%u, StaModeRptUnLock=%u\n",
 		u1BandIdx, pAd->StaModeRptUnLock);
 
 	return Status;

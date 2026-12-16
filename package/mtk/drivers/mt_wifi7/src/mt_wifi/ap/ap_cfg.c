@@ -39,6 +39,7 @@
  *   show_high_pri_rate 的 snprintf 长度与错误判据统一为 sizeof(str)
  * - ECR-v11-114: show_mgmtrate 与 show_high_pri_rate 的 CCK 掩码改用局部副本,
  *   不再修改运行配置与全局固定速率表; show vlaninfo 不再清零 VLAN 丢弃计数
+ * - ECR-v11-115: bus_dbg 无芯片回调时提示不支持; mldentry 与 pmkid_info 无条目时打印空表提示
  * - ECR-v11-116: 统计输出字段修正: 总错误计数去重 MIC, 字段名拼写与含义修正
  * - ECR-v11-121: show 与私有 ioctl 返回值语义修复: 统计/站点调查/BA 表三条接口
  *   改返回 INT 并把失败状态传回分发处; Show_FTConfig_Proc 接口越界返回失败
@@ -16817,9 +16818,13 @@ INT Show_BUS_DBG_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	struct _RTMP_CHIP_DBG *chip_dbg = hc_get_chip_dbg(pAd->hdev_ctrl);
 
-	if (chip_dbg->show_bus_dbg_info)
+	if (chip_dbg->show_bus_dbg_info) {
 		chip_dbg->show_bus_dbg_info(pAd);
+		return TRUE;
+	}
 
+	/* ECR-v11-115: 本芯片无 show_bus_dbg_info 回调, 明确提示不支持并保持成功返回 */
+	MTWF_PRINT("bus_dbg is not supported on this chip\n");
 	return TRUE;
 }
 
@@ -22509,6 +22514,7 @@ INT	Set_DeletePMKID_Proc(RTMP_ADAPTER *pAd,
 INT	show_pmkid_info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT32 i = 0;
+	INT32 entry_cnt = 0;
 	struct _NDIS_AP_802_11_PMKID *pmkid_cache;
 
 	pmkid_cache = PD_GET_PMKID_PTR(pAd->physical_dev);
@@ -22521,8 +22527,13 @@ INT	show_pmkid_info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				i, MAC2STR(pBssInfo->own_mac), MAC2STR(pBssInfo->peer_mac),
 				pBssInfo->is_ft, pBssInfo->is_mlo_connect);
 			hex_dump_always("PMKID:", pBssInfo->PMKID, LEN_PMKID);
+			entry_cnt++;
 		}
 	}
+
+	/* ECR-v11-115: 缓存无有效条目时打印明确提示, 避免静默成功 */
+	if (entry_cnt == 0)
+		MTWF_PRINT("PMKID cache is empty\n");
 
 	return TRUE;
 }
