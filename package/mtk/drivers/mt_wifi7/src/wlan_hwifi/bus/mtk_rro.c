@@ -28,6 +28,11 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-118: PCIe RX DMA 描述符长度与分片页边界判界
+ */
+
 #include <linux/interrupt.h>
 #include <linux/version.h>
 #include <linux/delay.h>
@@ -1028,8 +1033,28 @@ static int rro_ind_cmd_process_buffer_page(struct pci_trans *trans,
 				if (!rx_info.pkt)
 					goto next_page_chk;
 
+				/* ECR-v11-118: sdl 超过队列接收缓冲容量时丢弃当前分片 */
+				if (rx_info.len > rq->rx_buf_size) {
+					dev_err(to_device(trans),
+						"%s(): invalid frag len %u, buf size %u\n",
+						__func__, (unsigned int)rx_info.len,
+						(unsigned int)rq->rx_buf_size);
+					put_page(virt_to_head_page(rx_info.pkt));
+					if (rq->rx_frag_head) {
+						dev_kfree_skb_any(rq->rx_frag_head);
+						rq->rx_frag_head = NULL;
+					}
+					goto next_page_chk;
+				}
+
 				if (rq->rx_frag_head) {
-					pci_dma_gather_frag(trans, rq, &rx_info);
+					if (pci_dma_gather_frag(trans, rq, &rx_info)) {
+						/* ECR-v11-118: 分片未挂接, 释放当前页与已聚合 skb */
+						put_page(virt_to_head_page(rx_info.pkt));
+						dev_kfree_skb_any(rq->rx_frag_head);
+						rq->rx_frag_head = NULL;
+						goto next_page_chk;
+					}
 
 					skb = rq->rx_frag_head;
 					info = (struct mtk_bus_rx_info *) skb->cb;
@@ -1222,8 +1247,28 @@ static int rro_rxdmad_c_process(struct pci_trans *trans,
 		if (!rx_info.pkt)
 			goto next;
 
+		/* ECR-v11-118: sdl0 超过队列接收缓冲容量时丢弃当前分片 */
+		if (rx_info.len > rq->rx_buf_size) {
+			dev_err(to_device(trans),
+				"%s(): invalid frag len %u, buf size %u\n",
+				__func__, (unsigned int)rx_info.len,
+				(unsigned int)rq->rx_buf_size);
+			put_page(virt_to_head_page(rx_info.pkt));
+			if (rq->rx_frag_head) {
+				dev_kfree_skb_any(rq->rx_frag_head);
+				rq->rx_frag_head = NULL;
+			}
+			goto next;
+		}
+
 		if (rq->rx_frag_head) {
-			pci_dma_gather_frag(trans, rq, &rx_info);
+			if (pci_dma_gather_frag(trans, rq, &rx_info)) {
+				/* ECR-v11-118: 分片未挂接, 释放当前页与已聚合 skb */
+				put_page(virt_to_head_page(rx_info.pkt));
+				dev_kfree_skb_any(rq->rx_frag_head);
+				rq->rx_frag_head = NULL;
+				goto next;
+			}
 
 			skb = rq->rx_frag_head;
 			info = (struct mtk_bus_rx_info *) skb->cb;
