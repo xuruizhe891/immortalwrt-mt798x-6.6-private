@@ -44,7 +44,7 @@ find build_dir/*/mtwifi-cfg-*/  -name mtwifi_cfg
 2.3 是否生效。三类读数并用：
 - dat 的实际值：`grep -nE "^(键名)=" /etc/wireless/mediatek/*.dat`。判错：以界面显示值代替 dat 值；以脚本内存里的表代替写盘结果。
 - 驱动与接口状态：`iwinfo <接口> info`（标准 WEXT 段，当前可用）、`iwinfo <接口> assoclist`（当前可用，需驱动侧命令号有 case）、`iwinfo <接口> freqlist`、`iwinfo <接口> htmode`、`iwinfo <接口> country`；`/sys/class/net/<接口>/flags`、`/sys/class/net/<接口>/address`；`logread` 中 `netifd-mtwifi` 与 `mtwifi-cfg` 标签。
-- 界面与反向读取：`iwpriv` 的 `set` 命令是否可达（当前构建的私有命令号落段与 `ndo_siocdevprivate` 相关，`set` 可达不代表 `show` 的其他子命令可达）；`txpowerlist` 是空实现，界面功率下拉只有 `driver default`；`hwmodelist` 的 2.4G 缺 `B`/`G`、5G 缺 `A`/`N`，界面模式回落依赖这些返回值。
+- 界面与反向读取：`iwpriv` 的 `set` 命令是否可达（当前构建的私有命令号落段与 `ndo_siocdevprivate` 相关，`set` 可达不代表 `show` 的其他子命令可达）；`txpowerlist` 是空实现，界面功率下拉只有 `driver default`；`hwmodelist` 按 uci band 返回能力位图，位图缺失项会使对应模式不在界面出现，界面模式回落依赖这些返回值；2.4G 不报 `B`/`G`，5G 的 `IWINFO_80211_A` 受 Legacy 依赖约束（补 `A` 会使 `legacy_rates` 的 Legacy 选项成立并改变界面行为，见 0601 的 ECR-v11-102 条目），判据以 `iwinfo` 源码与 0601 为准。
 
 判错：看到 `iwinfo` 某个子命令返回 `Unknown command` 就断言驱动异常——先确认该子命令在当前 `iwinfo` 版本里是否存在；旧文档记录的「`assoclist`/`htmode`/`country` 失效」在当前固件已不成立（实机可用），文档结论必须当次重验。
 
@@ -68,7 +68,7 @@ find build_dir/*/mtwifi-cfg-*/  -name mtwifi_cfg
 3.4 布尔与多返回值。`config_add_boolean` 的正常路径发布尔值，但防御面也可能出现数字 `0/1` 或字符串 `"0"`；Lua 中数字 0 与非空字符串 `"0"` 都是真值，直接用 `if cfg.config.x then` 会把显式关闭当开启。所有布尔判据先经 `cfg2dat` 归一，再按数值判定。
 `cfg2dat` 在三个分支之外必须显式 `return nil`：Lua 5.1 中函数无 `return` 时返回 0 个值，作为 `tonumber` 的末位实参会被展开为 0 个实参并抛 `bad argument #1 to 'tonumber' (value expected)`；`cfg_is_on` 必须用局部变量取值再判空。历史事故：二次修复写成 `tonumber(cfg2dat(cfg))`，缺键时任何一次 setup 都在该处崩溃，两设备 setup 失败并 down。
 
-3.5 布尔或 table 值直接进 `datconf` 的 `merge` 会触发 `invalid key to 'next'`。`datconf_merge` 在值不是字符串时 `continue` 前未弹栈，下一轮 `lua_next` 以残留值作键。判错：把 `true`/`false` 原样放进写盘表；以为「Lua 里能存就能进 dat」。正确形态是先经 `cfg2dat` 转成 `1`/`0` 或字符串，再交给 `merge`。
+3.5 布尔或 table 值直接进 `datconf` 的 `merge` 会触发 `invalid key to 'next'`。`datconf_merge` 在值不是字符串时 `continue` 前未弹栈，下一轮 `lua_next` 以残留值作键。`save_profile` 在进入 merge 前逐项检查写盘表，遇到非字符串且非数字值即记 syslog 并返回失败；该校验只拒绝非法值，不做类型转换。正确形态仍是先经 `cfg2dat` 转成 `1`/`0` 或字符串，再交给 `merge`。
 
 3.6 索引基准至少三套，不能混用：
 - `AccessPolicy%d`、`AccessControlList%d` 从 0 起，循环上界 `BssidNum`，读前 `os_zero_mem` 清空 ACL。
@@ -115,19 +115,23 @@ find build_dir/*/mtwifi-cfg-*/  -name mtwifi_cfg
 - 新增芯片差异优先落到策略表与键表；不要把芯片名判断散进 AP 循环或写盘段。
 
 4.4 界面与反向读取的联动（改键前必查）：
-- 界面能提供哪些取值由 `iwinfo` 的返回值决定：`freqlist` 决定信道列表（标准 WEXT `SIOCGIWRANGE`，当前可用）；`hwmodelist` 按 uci `band` 返回位图（2.4G 缺 `B`/`G`、5G 缺 `A`/`N`，影响 `htmode` 与模式回落）；`countrylist` 是静态表（与脚本的 `countryRegions` 条目集合当前一致，但 region 值只在脚本表里）；`txpowerlist` 是空实现。`iwinfo <接口> htmode` 因 CLI 按首字母分派实际执行 `htmodelist`，与 `iwinfo <接口> htmodelist` 输出相同，返回 HT 模式位图（优先按 uci `band` 返回固定位图，uci 不命中时回退 `freqlist`）；后端 `mtk_get_htmode` 另读驱动 `OID_802_11_BW` 与 `RT_OID_802_11_PHY_MODE`，只返回当前带宽对应的单个 `IWINFO_HTMODE_*`，由 `iwinfo info` 的 HT Mode 行展示，不能当作支持带宽列表。界面选项过滤与模式回落以 `iwinfo info` 的 `hwmodes`/`htmodes` 位图为数据源。
+- 界面能提供哪些取值由 `iwinfo` 的返回值决定：`freqlist` 决定信道列表（标准 WEXT `SIOCGIWRANGE`，当前可用）；`hwmodelist` 按 uci `band` 返回能力位图（位图决定可选模式与 `htmode` 选项，影响 `htmode` 与模式回落；2.4G 不报 `B`/`G`，5G 报 `N` 与 `HT20`/`HT40`；5G 的 `IWINFO_80211_A` 受 Legacy 依赖约束，补 `A` 会改变 `legacy_rates` 的 Legacy 选项行为，详情见 0601 的 ECR-v11-102 条目）；`countrylist` 是静态表（与脚本的 `countryRegions` 条目集合当前一致，但 region 值只在脚本表里）；`txpowerlist` 是空实现。`iwinfo <接口> htmode` 因 CLI 按首字母分派实际执行 `htmodelist`，与 `iwinfo <接口> htmodelist` 输出相同，返回 HT 模式位图（优先按 uci `band` 返回固定位图，uci 不命中时回退 `freqlist`）；后端 `mtk_get_htmode` 另读驱动 `OID_802_11_BW` 与 `RT_OID_802_11_PHY_MODE`，只返回当前带宽对应的单个 `IWINFO_HTMODE_*`，由 `iwinfo info` 的 HT Mode 行展示，不能当作支持带宽列表。界面选项过滤与模式回落以 `iwinfo info` 的 `hwmodes`/`htmodes` 位图为数据源。
 - `mtk_dev2phy` 对含 `ra`/`apcli` 的接口名直接返回，对其他名字查 uci `phy`；返回前先复制到静态缓冲再释放 uci，调用者必须在同一次调用内使用。
 - 改界面选项、默认值、带宽过滤、国家码列表时，先确认 `iwinfo` 的返回值形态；界面能选而脚本不认的值会让 setup 在查表处退出。
 - 界面文件安装时覆盖为全局 `wireless.js`，同时通过 `sed` 就地修改 `network.js` 的设备名正则；mac80211 路径共用同一文件，改控件时必须保留 `hwtype != 'mtwifi'` 分支的既有行为。
+- 5G 的 `htmode` 为 `HT20`/`HT40` 时，`mtwifi_cfg` 写 `WirelessMode=8`（`PHY_11AN_MIXED`），驱动不构造 VHT IE 且 `VHT_DisallowNonVHT` 不生效；界面保存时据此拒绝 `legacy_rates` 的 `ac_min`/`ax`/`be`，该组合校验必须读取 `_freq` 的当前表单值，不能读取 `parse` 写入前的 `uci.get` 旧值。
+- 依赖 `_freq` 的控件在依赖不成立时会被 `form.js` 的 `parse` 删除 uci 键（`retain` 默认假），会因 `htmode` 切到 HT/VHT 或禁用状态丢失用户设置；这类控件必须显式设置 `o.retain = true`。
 
 4.5 写盘与失败路径：
 - 当前频段 `save_profile` 失败即中止；同芯片另一频段在当前频段保存成功后再同步，任一失败按基线回滚已写文件并中止。
 - `restore_profile` 写临时文件失败或重命名失败时保留 `.mtwifi-restore` 并记 syslog；回滚自身失败时文件可能保持损坏。
-- `datconf` 的 `kvc_commit` 在 `ftruncate` 失败时返回 0（假成功），`save_profile` 的返回值判据不会触发回滚。这是外部包缺陷，本仓不维护其源码；写入前读基线、写入后核对实际值仍是唯一防线。
-- 失败出口：JSON 非法、`l1profile` 未加载、设备名不存在、profile 打开失败、vif 数为 0、`BssidNum` 超限、启用的 sta 多于 1 个、`htmode` 非法、`WirelessMode` 非法、带宽非法、国家码未登记、写盘失败、跨频段同步失败、`mt_wifi` 内建需重启，每一种都要有退出码与日志。
+- `save_profile` 先在目标同目录写临时文件 `.mtwifi-new`，在临时文件上 merge 与 commit，逐键回读首次出现值一致后才 `rename` 覆盖目标。提交失败、回读不一致或 rename 失败都只删除临时文件，目标保持原内容。
+- `datconf` 的 `kvc_commit` 在 `ftruncate` 失败时返回 0（假成功），这是外部包缺陷，本仓不维护其源码；`save_profile` 的回读核验覆盖该路径，外部写入仍需写入前读基线、写入后核对实际值。
+- 密钥类键（`WPAPSK`、`WPAPSK%d`、`ApCliWPAPSK`、`ApCliWPAPSK%d`）由 `datconf` 的 `dat_nostrip_list` 保留首尾空格，驱动以 `bTrimSpace = FALSE` 读取；修改 `datconf` 补丁或 `save_profile` 的回读归一规则时须同步，`RADIUS_Key` 不在该清单内。
+- 失败出口：JSON 非法、`l1profile` 未加载、设备名不存在、profile 打开失败、profile 为空、vif 数为 0、`BssidNum` 超限、启用的 sta 多于 1 个、`htmode` 非法、`WirelessMode` 非法、带宽非法、国家码未登记、写盘失败、跨频段同步失败、`mt_wifi` 内建需重启，每一种都要有退出码与日志。
 
 4.6 可观测性：
-- 新增写入或新分支要能在 `logread` 与 `/tmp/mtwifi.log` 里区分。`nixio.syslog` 记错误与关键状态；输入与 diff 只写 `/tmp/mtwifi.log`，不进入 syslog。
+- 新增写入或新分支要能在 `logread` 与 `/tmp/mtwifi.log` 里区分。`nixio.syslog` 记错误与关键状态；输入与 diff 只写 `/tmp/mtwifi.log`。未知加密回退 OPEN 与写盘失败属安全或持久化事件，同时写 syslog。
 - uci 写入失败会静默：`uci -q` 抑制输出，必须检查退出码并记日志；`detect_mtwifi`、两个 `uci-defaults` 与界面覆盖安装脚本各有自己的失败出口。
 - 驱动缺键保留旧值时不产生日志；界面保存成功而 netifd setup 失败时界面无提示。这两处是当前观测盲区，改动涉及它们时要在交付说明里写「如何观测」，不能默认有日志。
 
