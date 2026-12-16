@@ -27,7 +27,7 @@
  * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写无后缀键名; 补写 HeLdpc; BasicRate 的 ac 选项改 0x150; MACRepeaterEn 改为注释保留; 接口表键序与 netifd 字符串序一致
  * - ECR-v11-097: setup 执行流程统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 最低 802.11 标准按基础速率与 VHT 能力实现, 仅 n 选项覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段限制上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧
  * - ECR-v11-098: 旧选项值 n/ac 按旧实现效果迁移为 g/all/ax; 802.11 标准对照表改用 n_only 与 ac_min 以免迁移改写新选择; mu_beamformer 缺键按开启, sr_enable 缺键按关闭写 0; 统一布尔配置判据, 经 cfg2dat 归一后按数值判定, 修正数字 0 与非空字符串 "0" 在 Lua 中为真导致的误写入; 显式 cfg2dat 对 nil 与 table 返回 nil 并令 cfg_is_on 局部取值判空, 避免缺键时 tonumber 收到 0 个实参报错; 同笔将客户端隔离改用 client_isolate 独立键, netifd 注入的 isolate 不再参与驱动判定, 撤销 multicast_to_unicast 写入(该键不进入注入判据, 但会关闭 bridge 端口的组播转单播与 hairpin), 补 uci 写入与提交失败日志
- * - ECR-v11-099: 芯片分界收敛为策略表; 十键在共享路径按芯片分叉, 非 799x 冻结上游行为; MLO 开启时仍写 link MAC 且不写 MldAddr; noscan 按归一布尔判定; WdsEnable 改为按频段单值写入; ACL 条数与字节上限按驱动整行缓冲取值, 超限截断记 syslog; 写盘改临时文件提交后原子替换并逐键回读, merge 前拒绝非字符串与非数字值, 空 profile 按读取失败处理; 未知加密回退 OPEN 同步记 syslog; 非 dbdc 分支仅 799x 在配置无变化且设备已运行时跳过重启, 非 799x 保持无条件 down/up; 重启日志按配置变化与设备未运行分别记录
+ * - ECR-v11-099: 芯片分界收敛为策略表并按 799x 精简键集与重载清单; 写盘改为临时文件提交后原子替换并逐键回读; ACL、MLO、noscan、WdsEnable 等键按驱动读点的索引与长度归一; 未知加密回退与截断留痕; band 缺省或非法时按 l1profile 的 band 键与 subidx 回退, 5G 的 HT20/HT40 写 PHY_11AN_MIXED 使广播帧不携带 VHT 能力
 ]]
 
 local cjson = require "cjson"
@@ -132,9 +132,8 @@ function save_profile(cfgs, path)
         return false
     end
 
-    -- ECR-v11-099: 写临时文件并提交, 成功后用 rename 原子替换。原实现直接在目标文件上
-    -- truncate 再写, 掉电或写入失败会留下被截断的 profile; kvc_commit 在 ftruncate 失败时
-    -- 又返回 0, 原返回值判据无法识别该假成功。
+    -- ECR-v11-099: 写临时文件并提交, 成功后用 rename 原子替换, 目标文件在提交完成前保持原内容;
+    -- kvc_commit 在 ftruncate 失败时仍返回 0, 该返回值不能作为落盘判据。
     local tmp = path .. ".mtwifi-new"
     os.remove(tmp)
     if not write_file_bytes(tmp, baseline) then
@@ -173,7 +172,8 @@ function save_profile(cfgs, path)
         local written = checkobj:get(k)
         local want = tostring(v)
         -- ECR-v11-099: datconf 对不在 dat_nostrip_list 内的键会去掉首尾空格与制表符;
-        -- 比较时按同一规则归一, 避免把该归一当成写入失败。SSID 类键保留原值, 首轮比较即命中。
+        -- 比较时按同一规则归一, 避免把该归一当成写入失败。清单内的 SSID 与密钥类键按原值
+        -- 写入, 首轮比较即命中。
         local trimmed = want:gsub("^[ \t]+", ""):gsub("[ \t]+$", "")
         local got = written and tostring(written)
         if got ~= want and got ~= trimmed then
@@ -396,6 +396,18 @@ function is_be_mode(cfg)
         return false
     end
     if string.sub(cfg.config.htmode,1,3) == "EHT" then
+        return true
+    end
+    return false
+end
+
+-- ECR-v11-099: HT20 与 HT40 的前两个字符为 HT; HE20 起的 ax 模式前两个字符为 HE,
+-- VHT20 起的 ac 模式前两个字符为 VH, 均不会误命中。
+function is_ht_mode(cfg)
+    if not cfg.config.htmode then
+        return false
+    end
+    if string.sub(cfg.config.htmode,1,2) == "HT" then
         return true
     end
     return false
@@ -818,17 +830,26 @@ function mtwifi_cfg_setup(argv)
     -- 整体不可用. 设备段缺失 band 时, 本芯片内的 band 序由 l1profile 的 subidx 给出
     -- (subidx 1 为 2.4G, 2 为 5G); detect_mtwifi 生成配置时对这两段的判据与此一致.
     local band = cfg.config.band
-    if not band then
-        local subidx = tonumber(dev.subidx)
-        if subidx == 1 then
-            band = "2g"
-        elseif subidx == 2 then
-            band = "5g"
-        elseif subidx == 3 then
-            band = "6g"
+    if band ~= "2g" and band ~= "5g" and band ~= "6g" then
+        -- ECR-v11-099: 只接受 2g/5g/6g 三个合法值; 缺键、空串与未登记值都进入回退。
+        -- l1dat_parser 把 INDEX<n>_band 解析进设备表; 非 dbdc 设备的反向
+        -- 索引项没有 subidx(该字段只在 dbdc 分支生成), 单频 profile 只能由该键给出频段,
+        -- 否则 band 保持原值并在 htmode 或 WirelessMode 判据处以 os.exit(1) 结束 setup。
+        local l1_band = dev.band
+        if l1_band == "2g" or l1_band == "5g" or l1_band == "6g" then
+            band = l1_band
+        else
+            local subidx = tonumber(dev.subidx)
+            if subidx == 1 then
+                band = "2g"
+            elseif subidx == 2 then
+                band = "5g"
+            elseif subidx == 3 then
+                band = "6g"
+            end
         end
-        cfg.config.band = band
     end
+    cfg.config.band = band
 
     if type(cfg.config.htmode) ~= type("") then
         local band_default = {
@@ -873,6 +894,13 @@ function mtwifi_cfg_setup(argv)
             WirelessMode = 17 -- PHY_11AX_5G
         elseif is_be_mode(cfg) then
             WirelessMode = 23 -- PHY_11BE_5G
+        elseif is_ht_mode(cfg) then
+            -- ECR-v11-099: htmode 为 HT20/HT40 时上限是 802.11n, 写 PHY_11AN_MIXED(8) 使
+            -- 驱动的 PhyMode 为 WMODE_A|WMODE_AN, 不含 WMODE_AC; 构造 VHT IE 与执行
+            -- VHT_DisallowNonVHT 都以 WMODE_CAP_AC 为前提, 故 Beacon 不再广播 VHT 能力。
+            -- 与 2.4G 的 PHY_11BGN_MIXED(9) 保留 b/g 的做法对称; 「仅 n」由 legacy_rates
+            -- 的 n_only 选项以 PHY_11N_5G(11) 提供, htmode 不重复承担该语义。
+            WirelessMode = 8  -- PHY_11AN_MIXED
         end
     elseif cfg.config.band == "6g" then
         if is_ax_mode(cfg) then
@@ -886,6 +914,14 @@ function mtwifi_cfg_setup(argv)
     -- g/ac_min/ax/be 选项只设基础速率或 VHT 最低标准, 不覆盖 htmode 决定的上限。
     if gen and gen.mode then
         WirelessMode = gen.mode
+    end
+
+    -- ECR-v11-099: 驱动只在 AP 的 PhyMode 含 WMODE_AC 时执行 VHT_DisallowNonVHT
+    -- (ap_mgmt_assoc.c 的关联检查以 WMODE_CAP_AC 与 5G 为前提); htmode 为 HT20/HT40 时
+    -- 5G 写 PHY_11AN_MIXED, 此时 ac_min/ax/be 要求的最低标准不会生效, 只剩基础速率集。
+    if WirelessMode == 8 and gen and gen.disallow_non_vht then
+        nixio.syslog("warning", "mtwifi-cfg: legacy_rates requires VHT but htmode is HT, " ..
+            "VHT_DisallowNonVHT is not enforced by the driver")
     end
 
     if not WirelessMode then

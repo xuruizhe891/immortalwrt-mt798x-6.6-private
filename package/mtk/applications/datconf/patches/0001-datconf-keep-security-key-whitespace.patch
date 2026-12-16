@@ -1,0 +1,51 @@
+From: immortalwrt-mt798x maintainers
+Subject: [PATCH] datconf: keep leading and trailing whitespace of security keys
+
+ECR 变更索引:
+- ECR-v11-099: 密钥类键按原始字节写入 dat，与驱动读取约定一致
+
+驱动在 profiles/sec_profile.c 以 bTrimSpace = FALSE 读取 WPAPSK%d、WPAPSK、
+ApCliWPAPSK 与 ApCliWPAPSK%d，并在 RTMPGetKeyParameter 的注释中写明安全密钥
+相关参数不得去除空格。datconf 的 overwrite_key 与 create_key 对不在
+dat_nostrip_list 内的键执行 ltrim 与 rtrim_len，使界面输入的首尾空格在写盘时
+丢失；mtwifi_cfg 的 save_profile 按同一规则归一回读，不报错，口令与用户输入
+不一致。
+
+RADIUS_Key 不纳入：驱动以 bTrimSpace = TRUE 读取该键。
+
+--- a/datconf/libdatconf.c
++++ b/datconf/libdatconf.c
+@@ -33,6 +33,31 @@ const char *dat_nostrip_list[] = {
+ 	"SSID14",
+ 	"SSID15",
+ 	"SSID16",
+ 	"ApCliSsid",
++	/* ECR-v11-099: 驱动以 bTrimSpace 为 FALSE 读取 WPAPSK%d、WPAPSK、ApCliWPAPSK
++	 * 与 ApCliWPAPSK%d; 此处若按默认规则去除首尾空白, 写入 dat 的密钥将与用户输入
++	 * 的密钥不一致。 */
++	"WPAPSK",
++	"WPAPSK1",
++	"WPAPSK2",
++	"WPAPSK3",
++	"WPAPSK4",
++	"WPAPSK5",
++	"WPAPSK6",
++	"WPAPSK7",
++	"WPAPSK8",
++	"WPAPSK9",
++	"WPAPSK10",
++	"WPAPSK11",
++	"WPAPSK12",
++	"WPAPSK13",
++	"WPAPSK14",
++	"WPAPSK15",
++	"WPAPSK16",
++	"ApCliWPAPSK",
++	"ApCliWPAPSK1",
++	"ApCliWPAPSK2",
++	"ApCliWPAPSK3",
++	"ApCliWPAPSK4",
+ 	NULL
+ };
+-- 
+2.34.1
