@@ -16,6 +16,10 @@
  ***************************************************************************
 
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-126: 未找到 SER 时间日志记录时改为信息级日志, 不再输出错误级 ser_cb not found
+ */
 #include "rt_config.h"
 #include "ser_mngr.h"
 #ifdef MT7990
@@ -714,8 +718,10 @@ void ser_dump_timelog(
 		return;
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_ERROR,
-		"ser_cb not found\n");
+	/* ECR-v11-126: 未发生 SER 时没有 ser_cb 属正常状态, 改为信息级日志 */
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+		"no SER timing log record for chip_id=0x%x hw_id=%u level=%u\n",
+		chip_id, hw_id, ser_lv);
 }
 
 VOID ser_l1_timeout(PVOID SystemSpecific1, PVOID FunctionContext,
