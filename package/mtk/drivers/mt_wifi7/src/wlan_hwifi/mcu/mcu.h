@@ -28,6 +28,11 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-118: MCU 响应长度与响应缓冲容量判界
+ */
+
 #ifndef __MTK_MCU_H
 #define __MTK_MCU_H
 
@@ -191,7 +196,7 @@ struct uni_event_cmd_result {
  * struct mtk_mcu_resp - MCU response format
  *
  * @param rx_data: point to rx response data buffer
- * @param rx_len: length of rx response data
+ * @param rx_len: input as response buffer capacity; on success, rewritten to actual response length (ECR-v11-118)
  * @param seq: sequence number for related to tx command
  */
 struct mtk_mcu_resp {

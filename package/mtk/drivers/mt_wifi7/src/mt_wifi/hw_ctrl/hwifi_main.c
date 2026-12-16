@@ -11,6 +11,11 @@
  * or in part, shall be strictly prohibited.
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-118: 为等待响应的统一命令传入响应缓冲容量
+ */
+
 #include "rt_config.h"
 #include "hdev/hdev.h"
 #include "os/hwifi_main.h"
@@ -1437,6 +1442,7 @@ hwifi_mcu_tx(struct _RTMP_ADAPTER *ad, struct cmd_msg *msg)
 	struct sk_buff *skb;
 	char *buf = NULL;
 	int ret = NDIS_STATUS_SUCCESS;
+	UINT32 rx_buf_size = 2048;
 	struct mtk_mac_mcu_msg mcu_msg = {0};
 
 	if (msg == NULL || msg->net_pkt == NULL)
@@ -1467,7 +1473,7 @@ hwifi_mcu_tx(struct _RTMP_ADAPTER *ad, struct cmd_msg *msg)
 #endif /* WIFI_UNIFIED_COMMAND */
 
 	/*TxPowerInfo show all rate power, the pkt length is 1262 for bellwether.*/
-	os_alloc_mem(NULL, (UCHAR **)&buf, 2048);
+	os_alloc_mem(NULL, (UCHAR **)&buf, rx_buf_size);
 	if (buf == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_ERROR,
 			"can not allocate buf[1024]\n");
@@ -1484,6 +1490,8 @@ hwifi_mcu_tx(struct _RTMP_ADAPTER *ad, struct cmd_msg *msg)
 #endif /* WIFI_UNIFIED_COMMAND */
 
 	mcu_msg.rx_data = buf;
+	/* ECR-v11-118: 等待响应的命令以 rx_len 表达响应缓冲容量, 非等待命令保持 0 */
+	mcu_msg.rx_len = mcu_msg.is_wait ? rx_buf_size : 0;
 
 	ret = mcu_dest_trans(attr->mcu_dest, &mcu_msg.dest);
 
