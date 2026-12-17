@@ -22,7 +22,8 @@
  * - ECR-v11-100: SNR 事件的空指针、载荷长度与 TLV 标签校验
  * - ECR-v11-117: EEPROM 与 EFUSE 统一命令响应按 TLV 头、期望标签、TLV 剩余
  *   长度与目标缓冲容量判界, EFUSE 各命令使用独立响应入口; 第 2 次提交校验
- *   TAG_LEN 覆盖头部且不超过剩余长度, 并仅按声明长度交给处理函数
+ *   TAG_LEN 覆盖头部且不超过剩余长度, 并仅按声明长度交给处理函数; 固件响应
+ *   TAG_LEN 为 0(未填)时按剩余长度处理
  * - ECR-v11-126: 固件日志 TLV 长度校验与文本/二进制区分打印, 避免无界 %s 输出乱码
  */
 
@@ -2103,6 +2104,7 @@ void UniEventEepromAccessWrite(
 	UINT32 tags_len;
 	UINT32 required_len = offsetof(struct UNI_EVENT_EEPROM_ACCESS_T, u4Valid) +
 			      sizeof(((struct UNI_EVENT_EEPROM_ACCESS_T *)0)->u4Valid);
+	UINT16 u2TlvLen = 0;
 	struct UNI_EVENT_EEPROM_ACCESS_T *pCmdAccessEeprom;
 
 	if (payload_len < fixed_len + sizeof(struct TAG_HDR)) {
@@ -2114,14 +2116,19 @@ void UniEventEepromAccessWrite(
 	tags_len = payload_len - fixed_len;
 	tag = (UINT8 *)payload + fixed_len;
 
+	/* ECR-v11-117: 固件响应 TAG_LEN 为 0(未填)时按剩余长度使用, 非 0 时校验声明长度 */
+	u2TlvLen = TAG_LEN(tag);
+	if (u2TlvLen == 0)
+		u2TlvLen = (UINT16)tags_len;
+
 	/* ECR-v11-117: TLV 声明长度须覆盖 u4Valid 且不超过剩余长度 */
 	if (TAG_ID(tag) != UNI_EVENT_EEPROM_ACCESS ||
-	    TAG_LEN(tag) < sizeof(struct TAG_HDR) ||
-	    TAG_LEN(tag) > tags_len ||
-	    TAG_LEN(tag) < required_len) {
+	    (UINT32)u2TlvLen < sizeof(struct TAG_HDR) ||
+	    (UINT32)u2TlvLen > tags_len ||
+	    (UINT32)u2TlvLen < required_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
 			"invalid event tag = %u, length = %u, remaining = %u\n",
-			TAG_ID(tag), TAG_LEN(tag), tags_len);
+			TAG_ID(tag), u2TlvLen, tags_len);
 		return;
 	}
 
@@ -2162,8 +2169,10 @@ void UniEventEepromHandleEvent(
 	}
 	u2Tag = TAG_ID(tag);
 	u2TlvLen = TAG_LEN(tag);
-	/* ECR-v11-117: 声明长度须覆盖头部且不超出剩余字节 */
-	if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
+	/* ECR-v11-117: 固件响应 TAG_LEN 为 0(未填)时按剩余长度使用, 非 0 时校验声明长度 */
+	if (u2TlvLen == 0)
+		u2TlvLen = (UINT16)tags_len;
+	else if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
 			"invalid tlv length = %u, remaining = %u\n", u2TlvLen, tags_len);
 		return;
@@ -2377,6 +2386,7 @@ void UniEventEfuseAccessWrite(
 	UINT32 tags_len;
 	UINT32 required_len = offsetof(struct UNI_EVENT_EFUSE_ACCESS_T, u4Valid) +
 			      sizeof(((struct UNI_EVENT_EFUSE_ACCESS_T *)0)->u4Valid);
+	UINT16 u2TlvLen = 0;
 	struct UNI_EVENT_EFUSE_ACCESS_T *pCmdAccessEfuse;
 
 	if (payload_len < fixed_len + sizeof(struct TAG_HDR)) {
@@ -2388,14 +2398,19 @@ void UniEventEfuseAccessWrite(
 	tags_len = payload_len - fixed_len;
 	tag = (UINT8 *)payload + fixed_len;
 
+	/* ECR-v11-117: 固件响应 TAG_LEN 为 0(未填)时按剩余长度使用, 非 0 时校验声明长度 */
+	u2TlvLen = TAG_LEN(tag);
+	if (u2TlvLen == 0)
+		u2TlvLen = (UINT16)tags_len;
+
 	/* ECR-v11-117: TLV 声明长度须覆盖 u4Valid 且不超过剩余长度 */
 	if (TAG_ID(tag) != UNI_EVENT_EFUSE_ACCESS ||
-	    TAG_LEN(tag) < sizeof(struct TAG_HDR) ||
-	    TAG_LEN(tag) > tags_len ||
-	    TAG_LEN(tag) < required_len) {
+	    (UINT32)u2TlvLen < sizeof(struct TAG_HDR) ||
+	    (UINT32)u2TlvLen > tags_len ||
+	    (UINT32)u2TlvLen < required_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
 			"invalid event tag = %u, length = %u, remaining = %u\n",
-			TAG_ID(tag), TAG_LEN(tag), tags_len);
+			TAG_ID(tag), u2TlvLen, tags_len);
 		return;
 	}
 
@@ -2441,9 +2456,11 @@ static void UniEventEfuseTlvRspHandle(struct cmd_msg *msg, char *payload, UINT16
 		return;
 	}
 
-	/* ECR-v11-117: 声明长度须覆盖头部且不超出剩余字节, 处理函数只读取本 TLV */
+	/* ECR-v11-117: 固件响应 TAG_LEN 为 0(未填)时按剩余长度使用, 非 0 时校验声明长度 */
 	u2TlvLen = TAG_LEN(tag);
-	if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
+	if (u2TlvLen == 0)
+		u2TlvLen = (UINT16)tags_len;
+	else if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
 			"invalid tlv length = %u, remaining = %u\n", u2TlvLen, tags_len);
 		return;
@@ -2507,8 +2524,10 @@ void UniEventEfuseHandleEventV2(
 	}
 	u2Tag = TAG_ID(tag);
 	u2TlvLen = TAG_LEN(tag);
-	/* ECR-v11-117: 声明长度须覆盖头部且不超出剩余字节 */
-	if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
+	/* ECR-v11-117: 固件响应 TAG_LEN 为 0(未填)时按剩余长度使用, 非 0 时校验声明长度 */
+	if (u2TlvLen == 0)
+		u2TlvLen = (UINT16)tags_len;
+	else if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
 			"invalid tlv length = %u, remaining = %u\n", u2TlvLen, tags_len);
 		return;
