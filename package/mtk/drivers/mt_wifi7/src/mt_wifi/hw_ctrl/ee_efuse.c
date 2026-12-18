@@ -24,6 +24,7 @@
 
 /*
  * ECR 变更索引:
+ * - ECR-v11-117: 按固件 u4Valid 非 0 表示有效修正读取结果日志的条件, 返回值语义不变
  * - ECR-v11-120: show_efuseinfo_proc 按 16 字节块单次读取后展开 8 个 16 位值,
  *   消除同一块内逐字重复读取
  */
@@ -906,13 +907,15 @@ BOOLEAN rtmp_ee_efuse_read16(RTMP_ADAPTER *pAd, UINT32 Offset, UINT16 *pValue)
 	if (index <= 14)
 		*pValue = (block[index] | (block[index + 1] << 8));
 
-	if (isVaild) {
+	/* ECR-v11-117: 固件 u4Valid 非 0 表示有效, 0 表示无效; 本函数返回 TRUE
+	 * 表示该块无效(check_valid 按 NotValid 使用), 只在无效时打印提示日志. */
+	if (!isVaild) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_DEBUG,
 				 "Not found valid block for this offset (%x)\n",
 				  Offset);
-		return FALSE;
-	} else
 		return TRUE;
+	} else
+		return FALSE;
 }
 
 int rtmp_ee_efuse_write16(
