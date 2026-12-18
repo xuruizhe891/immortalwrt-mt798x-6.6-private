@@ -8,6 +8,8 @@
  *   下中断编译; 本函数的所有调用点都不使用返回值, 故改 void 不影响调用方.
  * - ECR-v11-086: 注册 ndo_siocdevprivate 转发层. 6.6 内核把 SIOCDEVPRIVATE 段
  *   交给该回调, 只注册 ndo_do_ioctl 会让内核在该段返回 -EOPNOTSUPP.
+ * - ECR-v11-127: net_device_ops 内嵌 netdev 私有区并随 netdev 释放;
+ *   注销与释放路径清空驱动回调指针; BACKPORT_NOSTDINC 分支移除 priv_destructor
  */
 
 #include <linux/kernel.h>
@@ -71,14 +73,6 @@ static void mt_os_net_dev_alloc(
 		*new_dev_p = new_dev;
 	else
 		*new_dev_p = NULL;
-}
-
-static void mt_os_net_dev_ops_alloc(void **net_dev_ops)
-{
-	*net_dev_ops = (void *)vmalloc(sizeof(struct net_device_ops));
-
-	if (*net_dev_ops)
-		memset(*net_dev_ops, 0, sizeof(struct net_device_ops));
 }
 
 static bool mt_os_net_dev_request_name(
@@ -151,22 +145,6 @@ static bool mt_os_net_dev_request_name(
 		return false;
 	}
 }
-
-#ifdef BACKPORT_NOSTDINC
-static void mt_os_net_dev_ops_free(struct net_device *net_dev)
-{
-	void *net_dev_ops = NULL;
-
-	if (net_dev == NULL) {
-		MT_DEBUG_TRACE("pNetDev is NULL!\n");
-		return;
-	}
-
-	net_dev_ops = (void *)net_dev->netdev_ops;
-	if (net_dev_ops)
-		vfree(net_dev_ops);
-}
-#endif /* BACKPORT_NOSTDINC */
 
 static int mt_os_net_dev_main_if_open(
 	struct net_device *net_dev)
@@ -495,17 +473,27 @@ EXPORT_SYMBOL(mt_os_net_dev_get_if_idx);
 void mt_os_net_dev_free(void *net_dev)
 {
 	struct net_device *dev = (struct net_device *)net_dev;
-	void *tmp_ptr;
+	struct mt_net_dev_priv *priv_info;
 
 	if (net_dev == NULL) {
 		MT_DEBUG_TRACE("net_dev is NULL!\n");
 		return;
 	}
 
-	tmp_ptr = (void *)dev->netdev_ops;
+	/* ECR-v11-127: 清除指向驱动模块的回调；统计路径（如读取 /proc/net/dev
+	 * 调用 ndo_get_stats）访问时 mt_os_net_dev_get_ether_stats 返回 net_device
+	 * 自身统计，不调用已卸载模块。 */
+	priv_info = (struct mt_net_dev_priv *)netdev_priv(dev);
+	if (priv_info) {
+		priv_info->ioctl = NULL;
+		priv_info->init = NULL;
+		priv_info->uninit = NULL;
+	}
+
+	/* ECR-v11-127: net_device_ops 与 netdev 私有区同块分配并随 netdev 释放；
+	 * free_netdev 在 NETREG_UNREGISTERING 状态只设置 needs_free_netdev 并延迟释放，
+	 * 若在 free_netdev 返回后单独释放 ops，netdev 引用尚未归零时 ops 会被提前释放。 */
 	free_netdev(dev);
-	if (tmp_ptr)
-		vfree(tmp_ptr);
 }
 EXPORT_SYMBOL(mt_os_net_dev_free);
 
@@ -538,22 +526,19 @@ void *mt_os_net_dev_create(
 {
 	struct net_device_ops *net_dev_ops = NULL;
 	struct net_device *net_dev = NULL;
+	int ops_offset = ALIGN(priv_mem_size, __alignof__(struct net_device_ops));
+	int alloc_size = ops_offset + sizeof(struct net_device_ops);
 	bool status;
 
-	/* allocate a new network device */
-	mt_os_net_dev_alloc(&net_dev, priv_mem_size);
+	/* ECR-v11-127: net_device_ops 放在私有区尾部，随 netdev 整块分配与释放；
+	 * 偏移按结构对齐，避免与调用方私有数据重叠。 */
+	mt_os_net_dev_alloc(&net_dev, alloc_size);
 	if (!net_dev) {
 		MT_DEBUG_TRACE("Allocate network device fail (%s)...\n", name_prefix);
 		return NULL;
 	}
-	mt_os_net_dev_ops_alloc((void **)&net_dev_ops);
-
-	if (!net_dev_ops) {
-		MT_DEBUG_TRACE("Allocate net device ops fail!\n");
-		mt_os_net_dev_free(net_dev);
-		return NULL;
-	}
-	MT_DEBUG_TRACE("Allocate net device ops success!\n");
+	net_dev_ops = (struct net_device_ops *)((char *)netdev_priv(net_dev) + ops_offset);
+	memset(net_dev_ops, 0, sizeof(*net_dev_ops));
 	net_dev->netdev_ops = net_dev_ops;
 
 	/* find a available interface name, max 32 interfaces */
@@ -586,6 +571,11 @@ void mt_os_net_dev_detach(void *net_dev_, enum net_dev_mode unused)
 	struct mt_net_dev_priv *priv_info = NULL;
 
 	priv_info = (struct mt_net_dev_priv *)netdev_priv((struct net_device *)net_dev);
+
+	/* ECR-v11-127: 在注销前清除统计回调；并发读取 /proc/net/dev 时
+	 * ndo_get_stats 返回 net_device 自身统计，不调用卸载中的驱动回调。
+	 * init/uninit 在 mt_os_net_dev_free 清理。 */
+	priv_info->ioctl = NULL;
 
 	MT_DEBUG_TRACE("register mode(=%d)\n", priv_info->register_mode);
 	switch(priv_info->register_mode) {
@@ -679,7 +669,8 @@ int mt_os_net_dev_register(
       		return -EPERM;
 #ifdef BACKPORT_NOSTDINC
 		net_dev->needs_free_netdev = true;
-		net_dev->priv_destructor = mt_os_net_dev_ops_free;
+		/* ECR-v11-127: 定义 BACKPORT_NOSTDINC 时编入；net_device_ops 内嵌
+		 * 私有区随 netdev 释放，不需要 priv_destructor。 */
 		if (rtnl_locked) {
 			ret = cfg80211_register_netdevice(net_dev);
 		} else {

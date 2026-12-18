@@ -31,6 +31,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-118: 透传 MCU 响应缓冲容量到响应复制路径
+ * - ECR-v11-127: 接口实现记录模块所有者, 设备存在期间由 core 持有该模块引用
  */
 
 #include <linux/etherdevice.h>
@@ -1722,6 +1723,8 @@ connac_if_auto_fwdl(struct mtk_hw_dev *dev)
 
 static struct mtk_interface connac_if = {
 	.type = MTK_INTERFACE_CONNAC,
+	/* ECR-v11-127: 设备存在期间由 core 持有本模块引用，接口模块在设备释放前无法卸载 */
+	.owner = THIS_MODULE,
 	.ops = {
 		.alloc_device = connac_if_alloc_device,
 		.free_device = connac_if_free_device,
