@@ -3,6 +3,9 @@
 # This is free software, licensed under the GNU General Public License v2.
 # See /LICENSE for more information.
 
+# ECR 变更索引:
+# - ECR-v11-119: Build/Compile 的四条 Kbuild 调用加 + 前缀, 使嵌套 make 继承 jobserver 并行度
+
 include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/kernel.mk
 
@@ -997,16 +1000,18 @@ endef
 #   NOSTDINC_FLAGS 是 cfg80211 backport 的头文件与 -nostdinc 开关, 这两条入口
 #   不使用 backport. 当前 cfg80211 未启用时传了也是空; 一旦启用, 传入的
 #   -nostdinc 与 -include backport/backport.h 会给它们引入不必要的编译前提.
+# ECR-v11-119: 四条 $(MAKE) 前加 + 前缀, 嵌套 make 才能继承 jobserver 的文件描述符;
+#   缺 + 时子 make 报 jobserver unavailable 并退化为 -j1.
 define Build/Compile
 	$(Build/Compile/mt7990)
 	$(Build/Compile/mt7992)
-	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
+	+$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
 		$(KERNEL_MAKE_FLAGS) \
 		M="$(PKG_BUILD_DIR)/wifi_osal" \
 		LINUX_DIR="$(KERNEL_BUILD_DIR)" \
 	 	KCFLAGS="$(KCFLAGS)" \
 		modules
-	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
+	+$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
 		$(KERNEL_MAKE_FLAGS) \
 		KBUILD_EXTRA_SYMBOLS="$(filter-out $(PKG_SYMVERS_DIR)/mt_wifi7.symvers,$(wildcard $(PKG_SYMVERS_DIR)/*.symvers)) $(PKG_BUILD_DIR)/wifi_osal/Module.symvers" \
 		M="$(PKG_BUILD_DIR)/mt_wifi_ap" \
@@ -1015,7 +1020,7 @@ define Build/Compile
 		NOSTDINC_FLAGS="$(NOSTDINC_FLAGS)" \
 	 	KCFLAGS="$(KCFLAGS)" \
 		modules
-	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
+	+$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
 		$(KERNEL_MAKE_FLAGS) \
 		KBUILD_EXTRA_SYMBOLS="$(wildcard $(PKG_SYMVERS_DIR)/*.symvers)" \
 		M="$(PKG_BUILD_DIR)/warp_driver/warp" \
@@ -1023,7 +1028,7 @@ define Build/Compile
 		$(foreach c, $(WARP_PKG_KCONFIG),$(if $(CONFIG_$c),CONFIG_$(c)=$(CONFIG_$(c)))) \
 	 	KCFLAGS="$(KCFLAGS)" \
 		modules
-	$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
+	+$(MAKE) $(PKG_JOBS) -C "$(LINUX_DIR)" V=1 \
 		$(KERNEL_MAKE_FLAGS) \
 		KBUILD_EXTRA_SYMBOLS="$(filter-out $(PKG_SYMVERS_DIR)/mt_wifi7.symvers,$(wildcard $(PKG_SYMVERS_DIR)/*.symvers)) $(PKG_BUILD_DIR)/wifi_osal/Module.symvers $(PKG_BUILD_DIR)/mt_wifi_ap/Module.symvers $(PKG_BUILD_DIR)/warp_driver/warp/Module.symvers" \
 		M="$(PKG_BUILD_DIR)/wlan_hwifi" \
