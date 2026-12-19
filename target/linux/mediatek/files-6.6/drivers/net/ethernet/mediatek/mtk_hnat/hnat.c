@@ -17,6 +17,7 @@
  * - ECR-v11-037: hnat_disable_hook 补 ppe_dev_register_hook 与 ppe_dev_unregister_hook 置 NULL
  * - ECR-v11-008: 引入 mtk_crypto_offloadable 导出符号供 crypto-eip 模块调用
  * - ECR-v11-094: GDM 转发目标改为覆盖式写字段, 不用按位或叠加
+ * - ECR-v11-038: g_ppdev、g_wandev 与 ppd_dev 持引用, 注销与释放时配对释放
  */
 
 #include <linux/dma-mapping.h>
@@ -34,6 +35,9 @@
 #include "hnat.h"
 
 struct mtk_hnat *hnat_priv;
+/* ECR-v11-038: PPE 回送帧注入设备的全局指针, 定义并导出在 mtk_eth_soc.c,
+ * 写点在 hnat_nf_hook.c 的 ppd_dev_setting, 卸载时由 hnat_release_netdev 释放。 */
+extern struct net_device *ppd_dev;
 static struct socket *_hnat_roam_sock;
 static struct work_struct _hnat_roam_work;
 
@@ -464,8 +468,9 @@ static int hnat_hw_init(u32 ppe_id)
 		cr_set_field(hnat_priv->ppe_base[ppe_id] + PPE_MIB_CAH_CTRL, MIB_CAH_EN, 1);
 	}
 
-	hnat_priv->g_ppdev = dev_get_by_name(&init_net, hnat_priv->ppd);
-	hnat_priv->g_wandev = dev_get_by_name(&init_net, hnat_priv->wan);
+	/* ECR-v11-038: g_ppdev 与 g_wandev 由 ppd_dev_setting 在 netdevice 事件中
+	 * 获取并持引用。hnat_hw_init 在 probe 与 warm init 各按 PPE 调用一次,
+	 * 在此获取会重复增加引用计数, 且 probe 路径不持 RTNL。 */
 
 	dev_info(hnat_priv->dev, "PPE%d hwnat start\n", ppe_id);
 
@@ -646,11 +651,17 @@ static void hnat_release_netdev(void)
 		kfree(ext_entry);
 	}
 
+	/* ECR-v11-038: 三个指针持引用, 与获取点配对释放后置空。ppd_dev 是
+	 * mtk_eth_soc 定义并导出的全局, mtk_hnat 卸载后其 RX 侧仍读取它。 */
 	if (hnat_priv->g_ppdev)
 		dev_put(hnat_priv->g_ppdev);
-
 	if (hnat_priv->g_wandev)
 		dev_put(hnat_priv->g_wandev);
+	if (ppd_dev)
+		dev_put(ppd_dev);
+	hnat_priv->g_ppdev = NULL;
+	hnat_priv->g_wandev = NULL;
+	ppd_dev = NULL;
 }
 
 static struct notifier_block nf_hnat_netdevice_nb __read_mostly = {
