@@ -1,11 +1,15 @@
+# ECR 变更索引:
+# - ECR-v11-103: mtk_poll_rx 的 sent_ppd 每轮复位, 避免同批普通帧被误改为 ppd_dev
 # 补丁来源: padavanonly 上游分支 mt798x-mt799x-6.6-mtwifi 同名补丁
 #        最后修改 4fa5245af9069c4259ac90e74701f8b6759c86c5 (2026-07-23, mediatek: refresh patches),
 #        中间修改 512b342ad0b53dd87dfb18dd5d214a4ce684e529 (2025-11-10, usb:add mt5700 support),
 #        初次引入 1e976b57f81e41d578771a994f1abd7915eb00c6 (2025-08-26, mt_wifi:add mt7987 and mt7992 support)。
 # 内容: mtk_eth_soc.c 加全局 struct net_device *ppd_dev 与 EXPORT_SYMBOL,
-#        mtk_poll_rx 的 sent_ppd 分支把 mac 改 0、skb->dev 改由 ppd_dev 决定并加判空
+#        mtk_poll_rx 的 sent_ppd 分支每轮复位、把 mac 改 0、skb->dev 改由 ppd_dev 决定并加判空
 #        (接在 9996 的 sent_ppd 之后); drivers/usb/serial/option.c 加 TDTECH_VENDOR_ID
 #        0x3466 的五个接口 ID。
+#        sent_ppd 在 9996 中是函数级变量且从不复位, 一个强制上送帧会把同批后续普通帧
+#        误改为 ppd_dev 并带 ext-hnat mark; 本件在判定前复位。
 # 关联: 本件与 9996-ext-hnat.patch、99999-hnat-extdevice-fix-fdberr.patch 是一条链。
 
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
@@ -20,9 +24,10 @@
  static int mtk_msg_level = -1;
  module_param_named(msg_level, mtk_msg_level, int, 0);
  MODULE_PARM_DESC(msg_level, "Message level (-1=defaults,0=none,...,16=all)");
-@@ -2489,11 +2490,11 @@ static int mtk_poll_rx(struct napi_struc
+@@ -2489,11 +2490,12 @@ static int mtk_poll_rx(struct napi_struc
  		}
  
++		sent_ppd = 0;
  		if ( (mac == 4) || ((FIELD_GET(MTK_RXD5_PPE_CPU_REASON, trxd.rxd5)) == HIT_BIND_FORCE_TO_CPU)) 
 -			
 -		{
