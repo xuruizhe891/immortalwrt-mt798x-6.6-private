@@ -23,6 +23,7 @@
 
 /*
  * ECR 变更索引：
+ * - ECR-v11-107：读取 dat 整行前判定长度，超长行按未配置处理，不越过临时缓冲边界写入
  * - ECR-v11-096：恢复 dat 的 DBDC_MODE 读取并写入 CommonCfg.dbdc_mode/eDBDC_mode；
  *   TWTSupport、TWTInfoFrame 仅在 dat 给出多个频段值时按 wdev 频段选择第二项，
  *   避免单值 dat 读取未初始化的数组项；RTSThreshold、HT_MIMOPSMode 按 dat 是否含分号
@@ -132,6 +133,16 @@ INT RTMPGetKeyParameter(
 		end_ptr = start_ptr + strlen(start_ptr);
 
 	if (end_ptr < start_ptr) {
+		os_free_mem((PUCHAR)pMemBuf);
+		return FALSE;
+	}
+
+	/* temp_buf2 只有 MAX_PARAM_BUFFER_SIZE 字节，整行连同终止符不得超出该容量；
+	 * 超长行按未配置处理，避免越过缓冲边界写入，并把截断内容当成有效值 */
+	if ((end_ptr - start_ptr) >= MAX_PARAM_BUFFER_SIZE) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"profile line too long: key=%s len=%d max=%d\n",
+			key, (INT)(end_ptr - start_ptr), MAX_PARAM_BUFFER_SIZE - 1);
 		os_free_mem((PUCHAR)pMemBuf);
 		return FALSE;
 	}
@@ -710,6 +721,17 @@ INT RTMPGetKeyParameterWithOffset(
 		end_ptr = start_ptr + strlen(start_ptr);
 
 	if (end_ptr < start_ptr) {
+		os_free_mem((PUCHAR)temp_buf1);
+		os_free_mem((PUCHAR)temp_buf2);
+		return FALSE;
+	}
+
+	/* 两个缓冲各只有 MAX_PARAM_BUFFER_SIZE 字节；判定放在写回读取位置之前，
+	 * 超长行既不越过缓冲边界写入，也不把该行的行尾位置写回调用方 */
+	if ((end_ptr - start_ptr) >= MAX_PARAM_BUFFER_SIZE) {
+		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+			"profile line too long: key=%s len=%d max=%d\n",
+			key, (INT)(end_ptr - start_ptr), MAX_PARAM_BUFFER_SIZE - 1);
 		os_free_mem((PUCHAR)temp_buf1);
 		os_free_mem((PUCHAR)temp_buf2);
 		return FALSE;
