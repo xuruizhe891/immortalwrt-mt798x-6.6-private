@@ -1,0 +1,24 @@
+ECR 变更索引:
+- ECR-v11-102: survey 失败时关闭 results 数组、发送空数组回复并调用 rpc_iwinfo_close; 接口打开失败与其他方法一致直接返回错误码
+
+--- a/iwinfo.c
++++ b/iwinfo.c
+@@ -616,10 +616,17 @@
+ 
+ 	rv = rpc_iwinfo_open(msg);
+ 
++	if (rv)
++		return rv;
++
+ 	c = blobmsg_open_array(&buf, "results");
+ 
+-	if (rv || iw->survey(ifname, res, &len) || len < 0)
++	if (iw->survey(ifname, res, &len) || len < 0) {
++		blobmsg_close_array(&buf, c);
++		ubus_send_reply(ctx, req, buf.head);
++		rpc_iwinfo_close();
+ 		return UBUS_STATUS_OK;
++	}
+ 
+ 	for (i = 0; i < len; i += sizeof(struct iwinfo_survey_entry)) {
+ 		e = (struct iwinfo_survey_entry *)&res[i];

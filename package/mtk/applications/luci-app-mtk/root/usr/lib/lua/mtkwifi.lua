@@ -2,6 +2,7 @@
 
 -- ECR 变更索引:
 -- - ECR-v11-047: 清理 dat2uci 与 uci2dat 死函数及死代码库 shuci.lua
+-- - ECR-v11-102: 扫描结果 Security 列宽按表头 Security 到 Signal 间距解析, 间距不可用时回退 37 字符列宽默认偏移; 旧驱动表头缺 BW 列时 SSID_Len、WPS、NT、OWETranIe 解析偏移加 5 个字符; 表头必需列缺失时跳过数据行, WPS 列缺失时按空串处理
 --[[
  * A lua library to manipulate mtk's wifi driver. used in luci-app-mtk.
  *
@@ -1513,9 +1514,11 @@ function mtkwifi.scan_ap(vifname)
     local total_index = 0
     local ap_list = {}
     local xx = {}
+    local header_ok = false
     local tmp
 
     while (1) do
+        header_ok = false
         for i, line in ipairs(mtkwifi.__lines(scan_result)) do
             local is_mac_addr_present = string.match(line, "%s+%x%x:%x%x:%x%x:%x%x:%x%x:%x%x%s+")
             -- If the line does not contain any MAC address and length is greater than 40 bytes,
@@ -1526,26 +1529,44 @@ function mtkwifi.scan_ap(vifname)
             end
 
             if #line>40 and not is_mac_addr_present then
+                xx = {}
                 xx.Ch = {string.find(line, "Ch "),3}
                 xx.SSID = {string.find(line, "SSID "),32}
-                local fidx = string.find(line, "SSID_Len")
-                if fidx then
-                    xx.SSID_len = {fidx,2}
-                end
                 xx.BSSID = {string.find(line, "BSSID "),17}
-                xx.Security = {string.find(line, "Security "),22}
+                -- ECR-v11-102: 表头含 Security 与 Signal 时按两者间距确定 Security 列宽; 间距不可用时保留 37 字符列宽的默认偏移.
+                xx.Security = {string.find(line, "Security "),36}
                 xx.Signal = {string.find(line, "Sig%a%al"),4}
+                if xx.Security[1] and xx.Signal[1] and xx.Signal[1] > xx.Security[1] then
+                    xx.Security[2] = xx.Signal[1] - xx.Security[1] - 1
+                end
                 xx.Mode = {string.find(line, "W-Mode"),5}
                 xx.ExtCh = {string.find(line, "ExtCH"),6}
-                xx.WPS = {string.find(line, "WPS"),3}
-                xx.NT = {string.find(line, "NT"),2}
-                fidx = string.find(line, "OWETranIe")
+                -- ECR-v11-102: 旧驱动表头缺少 BW 列, 数据行始终含 5 字符宽的 MaxBW 列; 表头无 BW 列时其后字段的解析偏移加 5 个字符.
+                local col_shift = string.find(line, "BW") and 0 or 5
+                local fidx = string.find(line, "SSID_Len")
                 if fidx then
-                    xx.OWETranIe = {fidx,9}
+                    xx.SSID_len = {fidx + col_shift,2}
                 end
+                local wps_pos = string.find(line, "WPS")
+                if wps_pos then
+                    xx.WPS = {wps_pos + col_shift,3}
+                end
+                local nt_pos = string.find(line, "NT")
+                if nt_pos then
+                    xx.NT = {nt_pos + col_shift,2}
+                end
+                local owetranie_pos = string.find(line, "OWETranIe")
+                if owetranie_pos then
+                    xx.OWETranIe = {owetranie_pos + col_shift,9}
+                end
+                header_ok = xx.Ch[1] ~= nil and xx.SSID[1] ~= nil and
+                    xx.BSSID[1] ~= nil and xx.Security[1] ~= nil and
+                    xx.Signal[1] ~= nil and xx.Mode[1] ~= nil and
+                    xx.ExtCh[1] ~= nil and xx.NT ~= nil and xx.NT[1] ~= nil
+                -- ECR-v11-102: 表头必需列齐全才解析数据行; WPS 为可选列, 缺失时按空串输出.
             end
 
-            if #line>40 and is_mac_addr_present then
+            if #line>40 and is_mac_addr_present and header_ok then
                 tmp = {}
                 tmp.channel = mtkwifi.__trim(string.sub(line, xx.Ch[1], xx.Ch[1]+xx.Ch[2]))
                 if xx.SSID_len then
@@ -1571,7 +1592,11 @@ function mtkwifi.scan_ap(vifname)
                 tmp.rssi = mtkwifi.__trim(string.sub(line, xx.Signal[1], xx.Signal[1]+xx.Signal[2]))
                 tmp.extch = mtkwifi.__trim(string.sub(line, xx.ExtCh[1], xx.ExtCh[1]+xx.ExtCh[2]))
                 tmp.mode = mtkwifi.__trim(string.sub(line, xx.Mode[1], xx.Mode[1]+xx.Mode[2]))
-                tmp.wps = mtkwifi.__trim(string.sub(line, xx.WPS[1], xx.WPS[1]+xx.WPS[2]))
+                if xx.WPS and xx.WPS[1] then
+                    tmp.wps = mtkwifi.__trim(string.sub(line, xx.WPS[1], xx.WPS[1]+xx.WPS[2]))
+                else
+                    tmp.wps = ""
+                end
                 tmp.nt = mtkwifi.__trim(string.sub(line, xx.NT[1], xx.NT[1]+xx.NT[2]))
                 if xx.OWETranIe then
                     tmp.OWETranIe = mtkwifi.__trim(string.sub(line, xx.OWETranIe[1], xx.OWETranIe[1]+xx.OWETranIe[2]))

@@ -15,6 +15,11 @@
 
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-102: WHNAT 与 MCU offload 同时成立时在提前返回前更新主机每 STA 发送计数,
+ *   供 RTMPIoctlGetMacTableStaInfo 在固件 ADM 字节为 0 时回退
+ */
 #include "rt_config.h"
 #ifdef TXRX_STAT_SUPPORT
 #include "hdev/hdev_basic.h"
@@ -175,6 +180,33 @@ static VOID ap_tx_ok_update(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, str
 #endif /* TR181_SUPPORT */
 	}
 
+	/* ECR-v11-102: WHNAT 与 MCU offload 同时成立时本函数在下方提前返回;
+	 * 固件 ADM 事件更新 TxBytes、RxBytes、OneSecTxBytes 与 OneSecRxBytes,
+	 * 不更新主机 TxDataPacketByte; 每 STA 主机发送计数在此维护,
+	 * 供 RTMPIoctlGetMacTableStaInfo 在固件字节为 0 时回退. */
+#ifdef TXRX_STAT_SUPPORT
+	if (wdev != NULL) {
+		RTMPGetUserPriority(ad, txblk->pPacket, wdev, &pUserPriority, &QIdx);
+		if ((entry && (IS_ENTRY_CLIENT(entry) || IS_ENTRY_PEER_AP(entry))) && (entry->Sst == SST_ASSOC) &&
+			QIdx < ARRAY_SIZE(entry->TxDataPacketCountPerAC)) {
+			/*increase unicast packet count per station*/
+			INC_COUNTER64(entry->TxDataPacketCount);
+			INC_COUNTER64(entry->TxDataPacketCountPerAC[QIdx]);
+			if (mbss) {
+				INC_COUNTER64(mbss->stat_bss.TxDataPacketCount);
+				INC_COUNTER64(mbss->stat_bss.TxDataPacketCountPerAC[QIdx]);
+				mbss->stat_bss.TxDataPacketByte.QuadPart += txblk->SrcBufLen;
+				mbss->stat_bss.TxDataPayloadByte.QuadPart += (txblk->SrcBufLen - 14);
+				mbss->stat_bss.LastPktStaWcid = txblk->Wcid;
+			}
+			INC_COUNTER64(ctrl->rdev.pRadioCtrl->TxDataPacketCount);
+			INC_COUNTER64(ctrl->rdev.pRadioCtrl->TxDataPacketCountPerAC[QIdx]);
+			entry->TxDataPacketByte.QuadPart += txblk->SrcBufLen;
+			ctrl->rdev.pRadioCtrl->TxDataPacketByte.QuadPart += txblk->SrcBufLen;
+		}
+	}
+#endif /* TXRX_STAT_SUPPORT */
+
 #ifdef WHNAT_SUPPORT
 	/*if WHNAT enable, query from CR4 and then update it*/
 	if (PD_GET_WHNAT_ENABLE(ad->physical_dev) && (IS_ASIC_CAP(ad, fASIC_CAP_MCU_OFFLOAD)))
@@ -202,28 +234,6 @@ static VOID ap_tx_ok_update(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, str
 		if (entry->Sst == SST_ASSOC)
 			ad->TxTotalByteCnt += txblk->SrcBufLen;
 	}
-#ifdef TXRX_STAT_SUPPORT
-	if (wdev != NULL) {
-		RTMPGetUserPriority(ad, txblk->pPacket, wdev, &pUserPriority, &QIdx);
-		if ((entry && (IS_ENTRY_CLIENT(entry) || IS_ENTRY_PEER_AP(entry))) && (entry->Sst == SST_ASSOC) &&
-			QIdx < ARRAY_SIZE(entry->TxDataPacketCountPerAC)) {
-			/*increase unicast packet count per station*/
-			INC_COUNTER64(entry->TxDataPacketCount);
-			INC_COUNTER64(entry->TxDataPacketCountPerAC[QIdx]);
-			if (mbss) {
-				INC_COUNTER64(mbss->stat_bss.TxDataPacketCount);
-				INC_COUNTER64(mbss->stat_bss.TxDataPacketCountPerAC[QIdx]);
-				mbss->stat_bss.TxDataPacketByte.QuadPart += txblk->SrcBufLen;
-				mbss->stat_bss.TxDataPayloadByte.QuadPart += (txblk->SrcBufLen - 14);
-				mbss->stat_bss.LastPktStaWcid = txblk->Wcid;
-			}
-			INC_COUNTER64(ctrl->rdev.pRadioCtrl->TxDataPacketCount);
-			INC_COUNTER64(ctrl->rdev.pRadioCtrl->TxDataPacketCountPerAC[QIdx]);
-			entry->TxDataPacketByte.QuadPart += txblk->SrcBufLen;
-			ctrl->rdev.pRadioCtrl->TxDataPacketByte.QuadPart += txblk->SrcBufLen;
-		}
-	}
-#endif /* TXRX_STAT_SUPPORT */
 
 #ifdef WDS_SUPPORT
 
