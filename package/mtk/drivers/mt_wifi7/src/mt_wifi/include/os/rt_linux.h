@@ -12,6 +12,12 @@
 
 ***************************************************************************/
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-112: os_cookie 增加 ioctl_lock, 供 os_ioctl 串行化并保护共享的
+ *   ioctl_if/ioctl_if_type/pSecConfig 上下文
+ */
+
 #ifndef __RT_LINUX_H__
 #define __RT_LINUX_H__
 
@@ -19,6 +25,7 @@
 #include <linux/version.h>
 #include <linux/kernel.h>
 #include <linux/spinlock.h>
+#include <linux/mutex.h>
 #include <linux/init.h>
 #include <linux/string.h>
 #include <linux/timer.h>
@@ -583,6 +590,8 @@ struct os_cookie {
 	UINT						ioctl_if_type;
 	UINT					ioctl_if;
 	struct _SECURITY_CONFIG *pSecConfig;
+	/* ECR-v11-112: 串行化 os_ioctl 处理, 保护上述共享接口上下文 */
+	struct mutex			ioctl_lock;
 #ifdef FW_DUMP_SUPPORT
 	struct proc_dir_entry *proc_fwdump_dir;
 	struct proc_dir_entry *proc_fwdump_file;

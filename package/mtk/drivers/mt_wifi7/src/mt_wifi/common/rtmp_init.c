@@ -27,6 +27,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-078: CSI 自动上报存下的网络命名空间引用, 必须先停定时器再释放; 初值由 osal 侧置空
+ * - ECR-v11-112: 适配器分配时初始化 os_cookie 的 ioctl_lock
  */
 #include	"rt_config.h"
 
@@ -89,6 +90,8 @@ NDIS_STATUS RTMPAllocAdapterBlock(VOID *handle, VOID **ppAdapter, INT type)
 			initList(&pAd->RscAtomicMemList);
 			pAd->OS_Cookie = handle;
 			((POS_COOKIE)(handle))->pAd_va = (LONG)pAd;
+			/* ECR-v11-112: 初始化适配器级 ioctl 串行化锁 */
+			mutex_init(&((POS_COOKIE)handle)->ioctl_lock);
 		}
 
 		MTWF_PRINT("\n\n=== pAd = %p, size = %zu ===\n\n", pAd,	sizeof(RTMP_ADAPTER));

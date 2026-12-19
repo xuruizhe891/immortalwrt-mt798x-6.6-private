@@ -45,6 +45,7 @@
  *   改返回 INT 并把失败状态传回分发处; Show_FTConfig_Proc 接口越界返回失败
  *   统计命令在统一命令路径改用固件一秒统计字段(OneSecRxBytes 与
  *   one_sec_rx_pkts), 删除无更新点的发送侧 AMPDU 与 TxAMSDU 打印, 并注明字节与包来源
+ * - ECR-v11-112: Show_Sat_Proc 的 BSS 段头改用实际 netdev 名, 无 if_dev 时回退原格式
  */
 
 #include "rt_config.h"
@@ -16668,7 +16669,13 @@ INT Show_Sat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		int apidx;
 
 		for (apidx = 0; (apidx < pAd->ApCfg.BssidNum) && VALID_MBSS(pAd, apidx); apidx++) {
-			MTWF_PRINT("-- IF-ra%d --\n", apidx);
+			struct wifi_dev *wdev = &pAd->ApCfg.MBSSID[apidx].wdev;
+
+			/* ECR-v11-112: 输出实际 netdev 名, if_dev 为空时保留原 BSS 序号格式 */
+			if (wdev->if_dev)
+				MTWF_PRINT("-- %s --\n", wdev->if_dev->name);
+			else
+				MTWF_PRINT("-- IF-ra%d --\n", apidx);
 			MTWF_PRINT("Packets Received = %ld\n", pAd->ApCfg.MBSSID[apidx].RxCount);
 			MTWF_PRINT("Packets Sent = %ld\n", pAd->ApCfg.MBSSID[apidx].TxCount);
 			MTWF_PRINT("Bytes Received = %ld\n", pAd->ApCfg.MBSSID[apidx].ReceivedByteCount);
@@ -16718,7 +16725,10 @@ INT Show_Sat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			}
 
 #endif /* WSC_INCLUDED */
-			MTWF_PRINT("-- IF-ra%d end --\n", apidx);
+			if (wdev->if_dev)
+				MTWF_PRINT("-- %s end --\n", wdev->if_dev->name);
+			else
+				MTWF_PRINT("-- IF-ra%d end --\n", apidx);
 		}
 	}
 	{
