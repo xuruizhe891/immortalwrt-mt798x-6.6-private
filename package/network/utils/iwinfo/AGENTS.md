@@ -22,7 +22,7 @@
 
 1.1 文件角色：
 - `Makefile`：包定义、上游源码版本与 hash、`BACKENDS`、ABI 版本；版本类取值现取，不写死。
-- `patches/0001-support-mt798x.patch`：MTK 后端接线的唯一入口。它向构建树 `Makefile` 加入 `-DUSE_MTK` 与 `iwinfo_mtk.o iwinfo_mtk_rate.o`，向 `include/iwinfo.h` 加入 `mtk_ops` 声明与速率字段，向 `iwinfo_lib.c` 的 `backends[]` 加入 `mtk_ops`，向 CLI 与 Lua 绑定加入 mtk 方法，并修改 `iwinfo_utils.c` 的 mtd 标识读取（入口清零输出结构、读取长度校验与未识别标识时保留原 mmap 路径）。
+- `patches/0001-support-mt798x.patch`：MTK 后端接线的唯一入口。它向构建树 `Makefile` 加入 `-DUSE_MTK` 与 `iwinfo_mtk.o iwinfo_mtk_rate.o`，向 `include/iwinfo.h` 加入 `mtk_ops` 声明与速率字段，向 `iwinfo_lib.c` 的 `backends[]` 加入 `mtk_ops`，向 CLI 与 Lua 绑定加入 mtk 方法，并修改 `iwinfo_utils.c` 的 mtd 标识读取（入口清零输出结构、按行解析 `/proc/mtd`、按小端与字节交换值识别芯片标识、读取长度校验与未识别标识时关闭句柄返回 -1）。
 - `patches/0002-skip-ioctl-ifdown.patch`：只在构建树生效，改 `mtk_ioctl`，命令不是 `SIOCGIFFLAGS` 且接口未 up 时直接返回 -1。
 - `patches/0003-fix-cli-unknown-display.patch`：只在构建树生效，改 `iwinfo_cli.c` 的 `format_hwmodes` 与 `print_hwmodes`、`print_htmode`，查询失败或位图为空时输出 `unknown`，不把 -1 传入位图解析；失败路径返回 `unknown` 字面量而不向 `format_hwmodes` 的静态缓冲写入该串，避免同一进程后续成功调用继承 `unknown` 前缀（上游 `iwinfo_format_hwmodes` 在空位图返回前仍会把 `buf + 6` 清零）。
 - `patches/100-multi_radio.patch`：只改 nl80211 后端与 `api/nl80211.h`，与 mtk 后端无关。判断 mtk 行为时不得用它推断。
@@ -121,7 +121,7 @@
 - `mtk_get_freqlist`、`mtk_get_htmode`、`mtk_get_encryption` 在源码层自带接口 up 检查；`0002` 补丁又在 `mtk_ioctl` 层统一短路一次。接口 down 时返回失败属预期，不代表驱动损坏。
 
 4.7 硬件标识：
-- `0001` 补丁的 `iwinfo_hardware_id_from_mtd` 入口先清零输出结构；要求前 2 字节完整读入并校验读取长度，识别到 4 个设备标识时填 id 并返回 0；未识别时 `lseek` 后走原 mmap 路径解析 AR531X/AR5416/Rt3xxx/MT76 标识，结束时关闭 fd，按 `id->vendor_id && id->device_id` 返回 0 或 -1。
+- `0001` 补丁的 `iwinfo_hardware_id_from_mtd` 入口先清零输出结构；按行解析 `/proc/mtd` 选择 `boardconfig`/`EEPROM`/`factory`/`Factory` 分区；要求前 2 字节完整读入并校验读取长度，按小端读取值 `0x7992/0x7990/0x7981/0x7986` 与字节交换值 `0x9279/0x9079/0x8179/0x8679` 识别芯片标识并填 id 返回 0；未识别时关闭句柄返回 -1，不再执行旧芯片 mmap 全段扫描。
 - `mtk_get_hardware_id` 以「返回非 0 或 id 全 0」回退 l1profile 的 `INDEX0`；l1profile 路径与键名现取，匹配芯片名后填 vendor 0x14c3 与对应 device id。
 - `devices.txt` 的名称表由 `0001` 补丁加入 MT7990/MT7992 条目；Hardware 名称显示依赖该表与 id 匹配。
 
@@ -154,7 +154,7 @@
 
 5.10 源码、构建树、设备库三处不同：源码是未打补丁形态；构建树是补丁态；设备库是替换或刷机时的一份。源码与构建树差异只应是 `0002`；设备库用 sha256 对照；包级 clean 重编后重新取 mtime 与 sha256。
 
-5.11 mtd 标识路径：`0001` 补丁在入口清零输出结构，要求前 2 字节完整读入并校验长度，识别到 4 个设备标识时写入 id 并返回 0；未识别标识时保留原 mmap 解析路径，无命中时返回 -1，并将 `vendor_id` 与 `device_id` 置 0；mmap 路径结束关闭 fd。`mtk_get_hardware_id` 在 mtd 返回非 0 或 id 全 0 时回退 l1profile；其他调用方使用 `iwinfo_hardware_id_from_mtd` 时，返回 0 即表示 id 已写入且 `compatible` 为空串。
+5.11 mtd 标识路径：`0001` 补丁在入口清零输出结构，按行解析 `/proc/mtd`，要求前 2 字节完整读入并校验长度，按小端读取值 `0x7992/0x7990/0x7981/0x7986` 与字节交换值 `0x9279/0x9079/0x8179/0x8679` 识别 4 个设备标识时写入 id 并返回 0；未识别标识时关闭 fd 并返回 -1，不再保留 mmap 解析路径。`mtk_get_hardware_id` 在 mtd 返回非 0 或 id 全 0 时回退 l1profile；其他调用方使用 `iwinfo_hardware_id_from_mtd` 时，返回 0 即表示 id 已写入且 `compatible` 为空串。
 
 5.12 单位：`SIOCGIWFREQ` 的 `.m` 是信道号；bitrate op 返回 kbps；txpower 是 dBm；scan 的 quality 是百分比，signal 是反推值。混用单位会同时错两个字段。
 
