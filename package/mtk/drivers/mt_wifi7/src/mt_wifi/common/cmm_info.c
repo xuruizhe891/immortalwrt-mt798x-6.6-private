@@ -19,6 +19,15 @@
  *   按无参数处理, 不枚举 WTBL 条目;
  *   站点表打印对 pEntry->wdev 判空, 空 wdev 条目不再解引用;
  *   能力缺失的芯片调试回调改为提示后按成功返回
+ * - ECR-v11-110: partial_mib_info 无参或无效参数返回失败并输出用法提示
+ *   show sysinfo 内存统计避免 UINT16 截断与无符号下溢
+ *   show driverinfo 移除写 /tmp/log/FW_version.txt 的副作用
+ *   wtbl_stat 无设备表转储实现时提示不支持
+ *   RTMPIoctlGetSiteSurvey 改返回 INT, 各失败分支返回错误码并传回
+ *   copy_to_user 结果
+ *   show_i2ce2pinfo_proc 检测固件回传的 00-ff 循环测试数据,
+ *   发现即打印无有效数据提示并返回失败, 不再输出 1536 行伪数据
+ *   ShowWifiInterruptCntProc 检查固件查询结果, 失败时返回失败且不打印伪 0
  * - ECR-v11-102: RTMPIoctlGetMacTableStaInfo 的 AvgSnr 取最强有效 RSSI 链对应值,
  *   与 iwinfo 关联列表的 signal/noise 取链口径配对; 字节计数在固件事件值为 0 时
  *   回退主机统计; RTMPCommSiteSurveyData 的 Security 列宽固定为 37 并在超宽时截断,
@@ -453,33 +462,7 @@ extern void os_system_tx_queue_dump(PNET_DEV dev);
 static UINT32 debug_lvl = DBG_LVL_OFF;
 static UINT32 debug_cat = DBG_CAT_ALL;
 
-static VOID fw_ram_ver_to_file(char *ramVerStr)
-{
-	char *filePath = "/tmp/log/FW_version.txt";
-	MT_OS_FD_EXT srcf;
-	INT8 Ret;
-
-	os_file_open_ext(filePath, (MT_OS_FD_EXT *)&srcf, O_WRONLY|O_CREAT|O_TRUNC, 0);
-	if (srcf.Status) {
-		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_DEBUG,
-			"Open file \"%s\" failed!\n", filePath);
-		return;
-	}
-
-	Ret = os_file_write_ext(srcf, ramVerStr, strlen(ramVerStr));
-	if (Ret) {
-		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_DEBUG,
-			"Write file \"%s\" failed! Ret=%d\n",
-			filePath, Ret);
-	}
-
-	Ret = os_file_close_ext(srcf);
-	if (Ret) {
-		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_DEBUG,
-			"Close file \"%s\" failed! Ret=%d\n",
-			filePath, Ret);
-	}
-}
+/* ECR-v11-110: 不再向 /tmp/log/FW_version.txt 写入固件版本, 该文件在本仓无读取方 */
 
 /*
     ==========================================================================
@@ -515,7 +498,6 @@ INT show_driverinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #else
 	hwifi_get_fw_info(pAd, WM_CPU, fw_ver, build_date, fw_ver_long);
 	MTWF_PRINT("WM - FW ver: %s, build date: %s\n", fw_ver, build_date);
-	fw_ram_ver_to_file(fw_ver_long);
 	hwifi_get_fw_info(pAd, WA_CPU, fw_ver, build_date, fw_ver_long);
 	MTWF_PRINT("WA - FW ver: %s, build date: %s\n", fw_ver, build_date);
 	hwifi_get_fw_info(pAd, DSP_CPU, fw_ver, build_date, fw_ver_long);
@@ -7601,7 +7583,8 @@ ERROR:
 
 #endif
 
-VOID RTMPIoctlGetSiteSurvey(
+/* ECR-v11-110: 改返回 INT, 各失败路径向 ioctl 分发返回错误码 */
+INT RTMPIoctlGetSiteSurvey(
 	IN	PRTMP_ADAPTER	pAdapter,
 	IN	RTMP_IOCTL_INPUT_STRUCT	 *wrq)
 {
@@ -7623,7 +7606,7 @@ VOID RTMPIoctlGetSiteSurvey(
 	if (wdev == NULL) {
 		MTWF_DBG(pAdapter, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 			"wdev is null! IfIdx: %d.\n", IfIdx);
-		return;
+		return -EINVAL;
 	}
 
 #ifdef CONFIG_STA_SUPPORT
@@ -7638,14 +7621,14 @@ VOID RTMPIoctlGetSiteSurvey(
 	if (!this_char) {
 		MTWF_DBG(pAdapter, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 			"Allocate memory fail!!!\n");
-		return;
+		return -ENOMEM;
 	}
 
 	if (copy_from_user(this_char, wrq->u.data.pointer, wrq->u.data.length)) {
 		MTWF_DBG(pAdapter, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 			"copy_from_user() fail!!!\n");
 		os_free_mem(this_char);
-		return;
+		return -EFAULT;
 	}
 	this_char[wrq->u.data.length] = 0;
 
@@ -7667,7 +7650,7 @@ VOID RTMPIoctlGetSiteSurvey(
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 			"RTMPIoctlGetSiteSurvey - msg memory alloc fail.\n");
 		os_free_mem(this_char);
-		return;
+		return -ENOMEM;
 	}
 
 	memset(msg, 0, TotalLen);
@@ -7681,13 +7664,17 @@ VOID RTMPIoctlGetSiteSurvey(
 			goto ERROR;
 		}
 		wrq->u.data.length = strlen(msg);
-		Status = copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length);
+		/* ECR-v11-110: 返回用户拷贝状态, 失败不再当作成功 */
+		if (copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length))
+			Status = -EFAULT;
+		else
+			Status = 0;
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 			"RTMPIoctlGetSiteSurvey - wrq->u.data.length = %d\n",
 				 wrq->u.data.length);
 		os_free_mem(this_char);
 		os_free_mem((PUCHAR)msg);
-		return;
+		return Status;
 	}
 
 	if (bss_start_idx > (ScanTab->BssNr - 1)) {
@@ -7700,13 +7687,16 @@ VOID RTMPIoctlGetSiteSurvey(
 			goto ERROR;
 		}
 		wrq->u.data.length = strlen(msg);
-		Status = copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length);
+		if (copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length))
+			Status = -EFAULT;
+		else
+			Status = 0;
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 			"wrq->u.data.length = %d\n",
 			wrq->u.data.length);
 		os_free_mem((PUCHAR)msg);
 		os_free_mem(this_char);
-		return;
+		return Status;
 	}
 
 	Status = snprintf(msg, TotalLen, "%s", "\n");
@@ -7964,17 +7954,21 @@ VOID RTMPIoctlGetSiteSurvey(
 	}
 #endif /* CONFIG_STA_SUPPORT */
 	wrq->u.data.length = strlen(msg);
-	Status = copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length);
+	if (copy_to_user(wrq->u.data.pointer, msg, wrq->u.data.length))
+		Status = -EFAULT;
+	else
+		Status = 0;
 	MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO,
 		"wrq->u.data.length = %d\n",
 		wrq->u.data.length);
 	os_free_mem((PUCHAR)msg);
 	os_free_mem(this_char);
-	return;
+	return Status;
 ERROR:
+	Status = -EINVAL;
 	os_free_mem((PUCHAR)msg);
 	os_free_mem(this_char);
-	return;
+	return Status;
 }
 #endif
 
@@ -13719,8 +13713,9 @@ INT Show_Mib_Info_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 #ifdef CONFIG_AP_SUPPORT
 err:
-	MTWF_PRINT("invalid input, should be enable of disable show mib\n");
-	return TRUE;
+	/* ECR-v11-110: 无参或无效参数没有统计数据, 返回 FALSE 由 show 分发映射为 -EINVAL */
+	MTWF_PRINT("invalid input, usage: show partial_mib_info=0|1\n");
+	return FALSE;
 #endif /* CONFIG_AP_SUPPORT */
 }
 
@@ -14860,7 +14855,8 @@ RTMP_STRING *wdev_type2str(int type)
 INT show_sysinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT idx;
-	UINT32 total_size = 0, cntr_size;
+	size_t total_size = 0;
+	UINT32 cntr_size;
 	struct wifi_dev *wdev;
 	UCHAR ext_cha;
 #ifdef CONFIG_STA_SUPPORT
@@ -14945,8 +14941,9 @@ INT show_sysinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("\t\tpAd = \t\t%zu bytes\n\n", sizeof(*pAd));
 	MTWF_PRINT("\t\t\tCommonCfg = \t%zu bytes\n", sizeof(pAd->CommonCfg));
 	if (pAd->physical_dev) {
-		MTWF_PRINT("PD_GET_HW_WTBL_MAX(device)=%u, sizeof(struct _MAC_TABLE_ENTRY)=%u, Total Entry Size=%u \n",
-			PD_GET_HW_WTBL_MAX(pAd->physical_dev), (UINT16)(sizeof(struct _MAC_TABLE_ENTRY)), (UINT16)(sizeof(struct _MAC_TABLE_ENTRY) * PD_GET_HW_WTBL_MAX(pAd->physical_dev)));
+		/* ECR-v11-110: 按 size_t 输出, 避免乘积被 UINT16 截断 */
+		MTWF_PRINT("PD_GET_HW_WTBL_MAX(device)=%u, sizeof(struct _MAC_TABLE_ENTRY)=%zu, Total Entry Size=%zu \n",
+			PD_GET_HW_WTBL_MAX(pAd->physical_dev), sizeof(struct _MAC_TABLE_ENTRY), sizeof(struct _MAC_TABLE_ENTRY) * (size_t)PD_GET_HW_WTBL_MAX(pAd->physical_dev));
 	}
 	total_size += sizeof(pAd->CommonCfg);
 #ifdef CONFIG_AP_SUPPORT
@@ -14971,8 +14968,8 @@ INT show_sysinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		cntr_size += tx_ring->desc_ring.AllocSize;
 		cntr_size += tx_ring->buf_space.AllocSize;
 	}
-	MTWF_PRINT("\t\t\tTxRing = \t%d bytes\n", cntr_size);
-	total_size += cntr_size;
+	MTWF_PRINT("\t\t\tTxRing = \t%u bytes\n", cntr_size);
+	/* ECR-v11-110: TxRing/RxRing 为动态分配, 不计入 sizeof(*pAd) 的成员合计 */
 	cntr_size = 0;
 	for (idx = 0; idx < hif->rx_res_num; idx++) {
 		struct hif_pci_rx_ring *rx_ring = pci_get_rx_ring_by_ridx(hif, idx);
@@ -14980,8 +14977,7 @@ INT show_sysinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		for (idx2 = 0; idx2 < rx_ring->ring_size; idx2++)
 			cntr_size += rx_ring->Cell[idx2].DmaBuf.AllocSize;
 	}
-	MTWF_PRINT("\t\t\tRxRing = \t%d bytes\n", cntr_size);
-	total_size += cntr_size;
+	MTWF_PRINT("\t\t\tRxRing = \t%u bytes\n", cntr_size);
 }
 #endif /* RTMP_MAC_PCI */
 	MTWF_PRINT("\t\t\tMlme = \t%zu bytes\n", sizeof(pAd->Mlme));
@@ -14990,23 +14986,31 @@ INT show_sysinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("\t\t\tMlmeAux = \t%zu bytes\n", sizeof(pStaCfg->MlmeAux));
 	total_size += sizeof(pStaCfg->MlmeAux);
 #endif /* CONFIG_STA_SUPPORT */
+	/* ECR-v11-110: MacTab 为动态分配对象, 不计入 sizeof(*pAd) 的成员合计 */
 	MTWF_PRINT("\t\t\tMacTab = \t%zu bytes\n", sizeof(*pAd->MacTab));
-	total_size += sizeof(pAd->MacTab);
-	MTWF_PRINT("\t\t\tBA Control = \t%zu bytes\n", sizeof(pAd->physical_dev->ba_ctl));
-	total_size += sizeof(pAd->physical_dev->ba_ctl);
+	if (pAd->physical_dev) {
+		/* ECR-v11-110: ba_ctl 位于动态分配的 physical_dev, 不计入 sizeof(*pAd) 的成员合计 */
+		MTWF_PRINT("\t\t\tBA Control = \t%zu bytes\n", sizeof(pAd->physical_dev->ba_ctl));
+	}
 	cntr_size = sizeof(pAd->Counters8023) + sizeof(pAd->WlanCounters) +
 				sizeof(pAd->RalinkCounters) + /* sizeof(pAd->DrsCounters) */ +
 				sizeof(pAd->PrivateInfo);
-	MTWF_PRINT("\t\t\tCounter** = \t%d bytes\n", cntr_size);
+	MTWF_PRINT("\t\t\tCounter** = \t%u bytes\n", cntr_size);
 	total_size += cntr_size;
 #ifdef CONFIG_STA_SUPPORT
 #if defined(AP_SCAN_SUPPORT) || defined(CONFIG_STA_SUPPORT)
-	MTWF_PRINT("\t\t\tScanTab = \t%zu bytes\n", sizeof(ScanTab));
-	total_size += sizeof(ScanTab);
+	/* ECR-v11-110: ScanTab 是 pAd->ScanCtrl 的成员, 按表结构大小而非指针大小统计 */
+	MTWF_PRINT("\t\t\tScanTab = \t%zu bytes\n", sizeof(*ScanTab));
+	total_size += sizeof(*ScanTab);
 #endif
 #endif
-	MTWF_PRINT("\tsize> Total = \t\t%d bytes, Others = %zu bytes\n\n",
+	/* ECR-v11-110: 成员合计不应超过 sizeof(*pAd), 超出时打印 N/A 避免无符号下溢 */
+	if (sizeof(*pAd) >= total_size)
+		MTWF_PRINT("\tsize> Total = \t\t%zu bytes, Others = %zu bytes\n\n",
 			 total_size, sizeof(*pAd) - total_size);
+	else
+		MTWF_PRINT("\tsize> Total = \t\t%zu bytes, Others = N/A (sizeof(*pAd)=%zu bytes)\n\n",
+			 total_size, sizeof(*pAd));
 	return TRUE;
 }
 
@@ -19644,10 +19648,46 @@ INT show_i2ce2pinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	USHORT offset = 0;
 	UCHAR value[EFUSE_BLOCK_SIZE];
 	UINT isVaild = 0;
+	UCHAR preview[EFUSE_BLOCK_SIZE * 16];
+	UINT preview_len = 0;
 
 	UNUSED(Arg);
 
-	for (; offset < length; offset += EFUSE_BLOCK_SIZE) {
+	/* ECR-v11-110: 先缓冲前 256 字节, 识别固件回传的 00-ff 循环测试数据 */
+	if (length >= sizeof(preview)) {
+		UINT idx;
+		BOOLEAN cyclic = TRUE;
+
+		for (offset = 0; offset < sizeof(preview); offset += EFUSE_BLOCK_SIZE) {
+			os_fill_mem(value, EFUSE_BLOCK_SIZE, 0);
+			UniCmdEepromAccessRead(pAd, offset, value, &isVaild, EFUSE_BLOCK_SIZE);
+			if (isVaild <= 0)
+				os_fill_mem(value, EFUSE_BLOCK_SIZE, 0xff);
+			os_move_mem(&preview[offset], value, EFUSE_BLOCK_SIZE);
+		}
+		for (idx = 0; idx < sizeof(preview); idx++) {
+			if (preview[idx] != (UCHAR)idx) {
+				cyclic = FALSE;
+				break;
+			}
+		}
+		if (cyclic) {
+			MTWF_PRINT("i2ce2pinfo: firmware returns cyclic 0x00-0xff test pattern, no valid EEPROM data\n");
+			return FALSE;
+		}
+		for (offset = 0; offset < sizeof(preview); offset += EFUSE_BLOCK_SIZE) {
+			MTWF_PRINT("offset 0x%04x: ", offset);
+			MTWF_PRINT("%02x %02x %02x %02x %02x %02x %02x %02x ",
+				preview[offset], preview[offset + 1], preview[offset + 2], preview[offset + 3],
+				preview[offset + 4], preview[offset + 5], preview[offset + 6], preview[offset + 7]);
+			MTWF_PRINT("%02x %02x %02x %02x %02x %02x %02x %02x\n",
+				preview[offset + 8], preview[offset + 9], preview[offset + 10], preview[offset + 11],
+				preview[offset + 12], preview[offset + 13], preview[offset + 14], preview[offset + 15]);
+		}
+		preview_len = sizeof(preview);
+	}
+
+	for (offset = preview_len; offset < length; offset += EFUSE_BLOCK_SIZE) {
 		MTWF_PRINT("offset 0x%04x: ", offset);
 		os_fill_mem(value, EFUSE_BLOCK_SIZE, 0);
 		UniCmdEepromAccessRead(pAd, offset, value, &isVaild, EFUSE_BLOCK_SIZE);
@@ -20003,18 +20043,26 @@ INT32 ShowWifiInterruptCntProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT32 WifiIntMask = 0xF;
 	UCHAR BandIdx;
 	UINT32 WifiIntIdx;
-
-	os_zero_mem(WifiIntCnt, sizeof(WifiIntCnt));
+	INT32 ret;
+	INT32 status = TRUE;
 
 	for (BandIdx = 0; BandIdx < CFG_WIFI_RAM_BAND_NUM; BandIdx++) {
-		MtCmdGetWifiInterruptCnt(pAd, BandIdx, WifiIntMaxNum, WifiIntMask, WifiIntCnt);
+		os_zero_mem(WifiIntCnt, sizeof(WifiIntCnt));
+		ret = MtCmdGetWifiInterruptCnt(pAd, BandIdx, WifiIntMaxNum, WifiIntMask, WifiIntCnt);
+		/* ECR-v11-110: 固件命令超时时 WifiIntCnt 保持零值, 不能当作有效计数打印 */
+		if (ret != NDIS_STATUS_SUCCESS) {
+			MTWF_PRINT("Band %u: get wifi interrupt counter failed (ret = %d)\n",
+				   BandIdx, ret);
+			status = FALSE;
+			continue;
+		}
 
 		for (WifiIntIdx = 0; WifiIntIdx < WifiIntMaxNum; WifiIntIdx++)
 			MTWF_PRINT ("Band %u:%s = %u\n", BandIdx, WifiIntDesc[WifiIntIdx],
 					 WifiIntCnt[WifiIntIdx]);
 	}
 
-	return TRUE;
+	return status;
 }
 
 #ifdef BACKGROUND_SCAN_SUPPORT
@@ -21442,7 +21490,8 @@ INT show_timer_list(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT show_wtbl_state(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	HcWtblRecDump(pAd);
+	/* ECR-v11-110: HcWtblRecDump 为空实现, 明确提示不支持, 保持成功返回 */
+	MTWF_PRINT("%s: wtbl_stat is not supported on this chip\n", __func__);
 	return TRUE;
 }
 

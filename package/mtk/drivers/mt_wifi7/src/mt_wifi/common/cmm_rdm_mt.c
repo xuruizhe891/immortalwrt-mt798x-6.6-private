@@ -14,6 +14,10 @@
 	Module Name:
 	cmm_rdm_mt.c//Jelly20140123
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-110: Show_available_BwCh_Proc 与 DfsProvideAvailableChList 输出改为用户可见打印
+ */
 
 #ifdef MT_DFS_SUPPORT
 /* Remember add RDM compiler flag - Shihwei20141104 */
@@ -11007,7 +11011,8 @@ INT Show_available_BwCh_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UCHAR band_idx;
 
 	for (band_idx = 0; band_idx < CFG_WIFI_RAM_BAND_NUM; band_idx++) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "band_idx: %d\n", band_idx);
+		/* ECR-v11-110: 原输出为 DBG_LVL_INFO 被默认等级过滤, 改为用户可见打印 */
+		MTWF_PRINT("Band %d:\n", band_idx);
 		DfsProvideAvailableChList(pAd, band_idx);
 	}
 
@@ -11178,20 +11183,22 @@ VOID DfsProvideAvailableChList(
 			pDfsParam->dfs_ch_grp.AvailableBwChIdx[bw_idx][ch_idx] = 0xff;
 	}
 
-	if (pAd->Dot11_H.ChannelMode == CHAN_SWITCHING_MODE)
+	if (pAd->Dot11_H.ChannelMode == CHAN_SWITCHING_MODE) {
+		MTWF_PRINT("Band %u: channel switching in progress, no available channel list\n",
+			band_idx);
 		return;
+	}
 
 	DfsBwChQueryAllList(pAd, BW_80, pDfsParam, TRUE, band_idx);
 
 	for (bw_idx = 0; bw_idx < DFS_AVAILABLE_LIST_BW_NUM; bw_idx++) {
 
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO, "Bw: %d\n", bw_idx);
+		MTWF_PRINT("Bw: %d\n", bw_idx);
 
 		for (ch_idx = 0; ch_idx < DFS_AVAILABLE_LIST_CH_NUM; ch_idx++) {
 			if (pDfsParam->dfs_ch_grp.AvailableBwChIdx[bw_idx][ch_idx] != 0xff) {
 				idx = pDfsParam->dfs_ch_grp.AvailableBwChIdx[bw_idx][ch_idx];
-				MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_INFO,
-				"ChannelList[%d], Ch %d, RadarHitCnt: %d\n",
+				MTWF_PRINT("ChannelList[%d], Ch %d, RadarHitCnt: %d\n",
 				idx, pChCtrl->ChList[idx].Channel,
 				pChCtrl->ChList[idx].NOPClrCnt);
 			}

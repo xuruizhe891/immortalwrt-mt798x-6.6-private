@@ -1,3 +1,8 @@
+/*
+ * ECR 变更索引:
+ * - ECR-v11-110: show_sae_info_proc 在 pwd_id_ptr 为空时不再解引用并打印 null
+ */
+
 #ifndef RT_CFG80211_SUPPORT
 #if defined(DOT11_SAE_SUPPORT) || defined(SUPP_SAE_SUPPORT)
 #include "rt_config.h"
@@ -89,8 +94,15 @@ INT show_sae_info_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			 (pSaeIns->same_mac_ins != NULL),
 			 pSaeIns->sae_retry_timer.State);
 
-		MTWF_PRINT("\tconnect_type=%d, is_pwd_id_only = %d, removable = %d, pwd_id = %s\n",
-			 pSaeIns->connect_type, pSaeIns->is_pwd_id_only, pSaeIns->removable, pSaeIns->pwd_id_ptr->pwd_id);
+		/* ECR-v11-110: pwd_id_ptr 未绑定密码标识时为 NULL, 直接解引用会输出 (efault) */
+		if (pSaeIns->pwd_id_ptr != NULL)
+			MTWF_PRINT("\tconnect_type=%d, is_pwd_id_only = %d, removable = %d, pwd_id = %s\n",
+				 pSaeIns->connect_type, pSaeIns->is_pwd_id_only,
+				 pSaeIns->removable, pSaeIns->pwd_id_ptr->pwd_id);
+		else
+			MTWF_PRINT("\tconnect_type=%d, is_pwd_id_only = %d, removable = %d, pwd_id = null\n",
+				 pSaeIns->connect_type, pSaeIns->is_pwd_id_only,
+				 pSaeIns->removable);
 
 		if (pSaeIns->valid && pSaeIns->pParentSaeCfg == NULL)
 			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_SAE, DBG_LVL_ERROR,

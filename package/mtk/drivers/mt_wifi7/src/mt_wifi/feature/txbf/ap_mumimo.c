@@ -52,6 +52,11 @@
  * (ICC).
  * ******************************************************************************
  */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-110: MU-MIMO 与 HQA 调试命令检查 AndesSendCmdMsg 返回状态,
+ *   show 与 set 处理函数失败时不再返回成功; HQA 辅助函数返回实际发送状态
+ */
 #include "rt_config.h"
 #ifdef CFG_SUPPORT_MU_MIMO
 /* For debugging, Not for ATE */
@@ -139,7 +144,8 @@ INT SetMuProfileProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -189,7 +195,8 @@ INT ShowMuProfileProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *) &cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *) &index, sizeof(index));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -497,7 +504,8 @@ INT SetGroupTblEntryProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -549,7 +557,8 @@ INT ShowGroupTblEntryProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&index, sizeof(index));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -689,7 +698,8 @@ INT SetClusterTblEntryProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, DBG_LVL_DEBUG, "msg is sent\n");
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
@@ -743,7 +753,8 @@ INT ShowClusterTblEntryProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *) &cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *) &index, sizeof(index));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -792,7 +803,8 @@ INT SetMuEnableProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *) &cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *) &value, sizeof(value));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -827,7 +839,8 @@ INT ShowMuEnableProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *) &cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -899,7 +912,8 @@ INT SetGroupUserThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -934,7 +948,8 @@ INT ShowGroupUserThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -982,7 +997,8 @@ INT SetCalculateInitMCSProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *) &cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *) &index, sizeof(index));
-	Ret = AndesSendCmdMsg(pAd, msg);
+	/* ECR-v11-110: 本函数返回值供 set 分发判真假, 不能直接返回 0 成功状态 */
+	Ret = (AndesSendCmdMsg(pAd, msg) == NDIS_STATUS_SUCCESS) ? TRUE : FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1055,7 +1071,8 @@ INT SetGroupNssThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1089,7 +1106,8 @@ INT ShowGroupNssThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1138,7 +1156,8 @@ INT SetTxReqMinTimeProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1173,7 +1192,8 @@ INT ShowTxReqMinTimeProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1231,7 +1251,8 @@ INT ShowCalcInitMCSProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&index, sizeof(index));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1282,7 +1303,8 @@ INT SetSuNssCheckProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1324,7 +1346,8 @@ INT ShowSuNssCheckProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1406,7 +1429,8 @@ INT SetTriggerGIDMgmtFrameProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1442,7 +1466,8 @@ INT SetTriggerSndProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1490,7 +1515,8 @@ INT SetMuNdpDeltaTxPwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1536,7 +1562,8 @@ INT SetTriggerBbpProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1581,7 +1608,8 @@ INT SetTriggerGroupProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, DBG_LVL_DEBUG,
 			 "(Ret = %d\n", Ret);
@@ -1620,7 +1648,8 @@ INT SetTriggerDegroupProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1747,7 +1776,8 @@ INT SetTriggerMuTxProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1794,7 +1824,8 @@ INT SetTxopDefaultProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1835,7 +1866,8 @@ INT ShowTxopDefaultProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1882,7 +1914,8 @@ INT SetSuLossThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1923,7 +1956,8 @@ INT ShowSuLossThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -1970,7 +2004,8 @@ INT SetMuGainThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -2011,7 +2046,8 @@ INT ShowMuGainThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -2058,7 +2094,8 @@ INT SetSecondaryAcPolicyProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -2099,7 +2136,8 @@ INT ShowSecondaryAcPolicyProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *) &cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -2146,7 +2184,8 @@ INT SetGroupTblDmcsMaskProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -2187,7 +2226,8 @@ INT ShowGroupTblDmcsMaskProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -2234,7 +2274,8 @@ INT SetMaxGroupSearchCntProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -2275,7 +2316,8 @@ INT ShowMaxGroupSearchCntProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -2326,7 +2368,8 @@ INT ShowMuProfileTxStsCntProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
+		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "(Ret = %d\n", Ret);
@@ -2655,7 +2698,7 @@ hqa_wifi_test_mu_cal_init_mcs(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -2748,7 +2791,7 @@ hqa_wifi_test_mu_get_init_mcs(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -2822,7 +2865,7 @@ hqa_wifi_test_mu_cal_lq(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -2885,7 +2928,7 @@ hqa_wifi_test_su_cal_lq(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -2975,7 +3018,7 @@ hqa_wifi_test_su_get_lq(
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *) &cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -3116,7 +3159,7 @@ hqa_wifi_test_mu_get_lq(
 	cmd = cpu2le32(cmd);
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -3160,7 +3203,7 @@ hqa_wifi_test_snr_offset_set(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -3205,7 +3248,7 @@ hqa_wifi_test_mu_set_zero_nss(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -3251,7 +3294,7 @@ hqa_wifi_test_mu_speed_up_lq(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -3381,7 +3424,7 @@ hqa_wifi_test_mu_table_set(
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (ptr->type == SU) ? (char *)pSuParam : (char *)pMuParam,
 		(ptr->type == SU) ? (sizeof(*pSuParam)) : (sizeof(*pMuParam)));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	if (pSuParam)
 		os_free_mem(pSuParam);
@@ -3472,7 +3515,7 @@ hqa_wifi_test_mu_group_set(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -3581,7 +3624,7 @@ hqa_wifi_test_mu_get_qd(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -3626,7 +3669,7 @@ hqa_wifi_test_mu_set_enable(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);
@@ -3701,7 +3744,7 @@ hqa_wifi_test_mu_trigger_mu_tx(
 #endif
 	AndesAppendCmdMsg(msg, (char *)&cmd, sizeof(cmd));
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
-	AndesSendCmdMsg(pAd, msg);
+	Ret = AndesSendCmdMsg(pAd, msg);
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 		"Ret=%d\n", Ret);

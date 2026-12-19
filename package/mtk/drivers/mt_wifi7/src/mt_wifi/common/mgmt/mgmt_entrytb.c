@@ -26,6 +26,7 @@
  * ECR 变更索引:
  * - ECR-v11-056: _MacTableDeleteEntry 入口补零地址早退, 防重复删除已清零表项
  * - ECR-v11-057: ie_list 释放补 HOSTAPD 宏条件编译保护
+ * - ECR-v11-110: mld_entry_dump 哈希表为空时打印明确提示
  */
 
 #include <rt_config.h>
@@ -4116,6 +4117,7 @@ int mld_entry_dump(void)
 	struct mld_entry_t *mld_entry = NULL;
 	struct hlist_head *head = NULL;
 	u16 i = 0;
+	u16 entry_cnt = 0;
 
 	mt_os_lockless_enter(os_lockless_ctx_get());
 
@@ -4123,10 +4125,15 @@ int mld_entry_dump(void)
 		head = &mld_entry_ctrl->mld_hash[i];
 		mt_os_lockless_hlist_for_each_entry(mld_entry, head, hlist) {
 			_mld_entry_dump(mld_entry);
+			entry_cnt++;
 		}
 	}
 
 	mt_os_lockless_exit(os_lockless_ctx_get());
+
+	/* ECR-v11-110: 哈希表为空时打印明确提示, 避免静默成功 */
+	if (entry_cnt == 0)
+		MTWF_PRINT("MLD entry table is empty\n");
 
 	return 0;
 }

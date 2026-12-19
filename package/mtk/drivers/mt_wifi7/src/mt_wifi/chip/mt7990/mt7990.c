@@ -11,6 +11,11 @@
  * or in part, shall be strictly prohibited.
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-110: show_mumimo_algorithm_monitor 空参数或未知参数打印用法
+ */
+
 #ifdef MT7990
 
 #include "rt_config.h"
@@ -9332,6 +9337,8 @@ static VOID show_mumimo_algorithm_monitor(struct _RTMP_ADAPTER *pAd, RTMP_STRING
 			break;
 
 	default:
+			/* ECR-v11-110: 空参数或未知参数打印用法, 不再静默成功 */
+			MTWF_PRINT("usage: iwpriv ra0 show mura_algorithm_monitor=1|4\n");
 			break;
 	}
 }

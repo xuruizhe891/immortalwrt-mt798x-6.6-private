@@ -16,6 +16,10 @@
 	Module Name:
 	dabs_qos.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-110: Show_qos_dabs_table_Proc 输出改为用户可见打印并在空表时提示
+ */
 
 #include "rt_config.h"
 #include "mcu/mt_cmd.h"
@@ -1425,6 +1429,7 @@ void dabs_active_qos_by_ipaddr(PRTMP_ADAPTER pAd,  NDIS_PACKET *pkt)
 INT Show_qos_dabs_table_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT i;
+	UINT32 entry_cnt = 0;
 	struct qos_param_rec *pqos_param;
 	UCHAR ip_dest[4];
 	UCHAR ip_src[4];
@@ -1437,18 +1442,21 @@ INT Show_qos_dabs_table_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		if (pqos_param->in_use) {
 			memcpy(ip_dest, &pqos_param->ip_dest, 4);
 			memcpy(ip_src, &pqos_param->ip_src, 4);
-			MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_INFO,
-				"[%d]sta_mac:" MACSTR "\ndescip: %d.%d.%d.%d, sourceip: %d.%d.%d.%d\n",
+			MTWF_PRINT("[%d]sta_mac:" MACSTR "\ndescip: %d.%d.%d.%d, sourceip: %d.%d.%d.%d\n",
 				i, MAC2STR(pEntry->Addr), ip_dest[0], ip_dest[1], ip_dest[2], ip_dest[3],
 				ip_src[0], ip_src[1], ip_src[2], ip_src[3]);
-			MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_INFO,
-					"descport:%d, srcport:%d, UP=%d, delay_req=%d\n",
+			MTWF_PRINT("descport:%d, srcport:%d, UP=%d, delay_req=%d\n",
 					pqos_param->dport, pqos_param->sport,
 					 pqos_param->priority, pqos_param->delay_req);
-
+			entry_cnt++;
 		}
 		OS_SPIN_UNLOCK_BH(&qos_param_table_lock);
 	}
+
+	/* ECR-v11-110: 表项为空时打印明确提示, 避免静默成功 */
+	if (entry_cnt == 0)
+		MTWF_PRINT("qos_dabs_table is empty\n");
+
 	return TRUE;
 }
 #ifdef WIFI_UNIFIED_COMMAND

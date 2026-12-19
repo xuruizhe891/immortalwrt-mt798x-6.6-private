@@ -1,6 +1,11 @@
 #ifndef __AP_CFG_H__
 #define __AP_CFG_H__
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-110: RTMPIoctlStatistics 与 RTMPIoctlQueryBaTable 改返回 INT 状态
+ */
+
 #include "cfg80211/cfg80211.h"
 
 #ifdef VENDOR_FEATURE6_SUPPORT
@@ -39,7 +44,7 @@ INT RTMPAPQueryInformation(
 	IN	OUT	RTMP_IOCTL_INPUT_STRUCT * rq,
 	IN	INT                 cmd);
 
-VOID RTMPIoctlStatistics(
+INT RTMPIoctlStatistics(
 	IN PRTMP_ADAPTER pAd,
 	IN RTMP_IOCTL_INPUT_STRUCT * wrq);
 
@@ -99,7 +104,7 @@ VOID RTMPIoctlGetWscRegsDynInfo(
 #endif /* WSC_AP_SUPPORT */
 
 #ifdef DOT11_N_SUPPORT
-VOID RTMPIoctlQueryBaTable(
+INT RTMPIoctlQueryBaTable(
 	IN	PRTMP_ADAPTER	pAd,
 	IN	RTMP_IOCTL_INPUT_STRUCT * wrq);
 #endif /* DOT11_N_SUPPORT */

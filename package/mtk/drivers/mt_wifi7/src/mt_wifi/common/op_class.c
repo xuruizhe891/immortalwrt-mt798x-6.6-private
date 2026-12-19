@@ -1,3 +1,7 @@
+/*
+ * ECR 变更索引:
+ * - ECR-v11-110: DFS_CAC_R2 未启用时 opclass_ch_info 提示不支持
+ */
 #ifdef DOT11_N_SUPPORT
 #include "rt_config.h"
 
@@ -2969,6 +2973,9 @@ INT ShowGlobalOpCLassChInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		class_idx++;
 		MTWF_PRINT("\n");
 	} while (reg_class_global[class_idx].global_class != 0);
+#else
+	/* ECR-v11-110: 本构建未启用 DFS_CAC_R2, 明确提示不支持 */
+	MTWF_PRINT("%s: opclass_ch_info is not supported on this chip\n", __func__);
 #endif /* DFS_CAC_R2 */
 
 	return TRUE;

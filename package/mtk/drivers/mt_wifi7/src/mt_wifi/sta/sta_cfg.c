@@ -25,6 +25,11 @@
     --------    ----------    ----------------------------------------------
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-110: STA 侧站点调查分发传回 RTMPIoctlGetSiteSurvey 的返回状态
+ */
+
 #include	"rt_config.h"
 
 
@@ -8221,7 +8226,8 @@ INT RTMP_STA_IoctlHandle(
 #endif
 
 	case CMD_RTPRIV_IOCTL_SITESURVEY_GET:
-		RTMPIoctlGetSiteSurvey(pAd, pRequest);
+		/* ECR-v11-110: 传回站点调查接口的返回状态 */
+		Status = RTMPIoctlGetSiteSurvey(pAd, pRequest);
 		break;
 
 #ifdef DBG

@@ -17,6 +17,10 @@
 	Module Name:
 	misc_app.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-110: show_wifi_cap_list 的能力位图改用用户可见打印, 并输出 adv_feature_cap_list
+ */
 
 #include "rt_config.h"
 #include "misc_app.h"
@@ -148,8 +152,7 @@ static void print_wifi_chip_cap(struct _RTMP_ADAPTER *ad)
 	struct wifi_feature_support_list_query *wifi_cap = &ad->wifi_cap_list;
 	UINT32	*chip_cap_list = &wifi_cap->chip_cap_list;
 
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_DEBUG,
-		"chip_cap:0x%08x\n", *chip_cap_list);
+	MTWF_PRINT("chip_cap:0x%08x\n", *chip_cap_list);
 }
 
 static void print_wifi_sec_cap(struct _RTMP_ADAPTER *ad)
@@ -157,13 +160,14 @@ static void print_wifi_sec_cap(struct _RTMP_ADAPTER *ad)
 	struct wifi_feature_support_list_query *wifi_cap = &ad->wifi_cap_list;
 	UINT32	*sec_cap_list = &wifi_cap->sec_cap_list;
 
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_DEBUG,
-		"sec_cap:0x%08x\n", *sec_cap_list);
+	MTWF_PRINT("sec_cap:0x%08x\n", *sec_cap_list);
 }
 
 static void print_wifi_feature_cap(struct _RTMP_ADAPTER *ad)
 {
+	struct wifi_feature_support_list_query *wifi_cap = &ad->wifi_cap_list;
 
+	MTWF_PRINT("adv_feature_cap:0x%08x\n", wifi_cap->adv_feature_cap_list);
 }
 
 INT show_wifi_cap_list(struct _RTMP_ADAPTER *ad, char *arg)

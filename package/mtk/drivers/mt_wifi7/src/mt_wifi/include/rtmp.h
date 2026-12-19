@@ -13,6 +13,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-100: assoclist 实现函数声明
+ * - ECR-v11-110: RTMPIoctlGetSiteSurvey 改返回 INT 状态
  */
 /****************************************************************************
  ***************************************************************************
@@ -12146,7 +12147,7 @@ VOID Update_Snr_Sample(
 VOID de_fragment_data_pkt(RTMP_ADAPTER *pAd, struct _RX_BLK *pRxBlk);
 
 #if defined(AP_SCAN_SUPPORT) || defined(CONFIG_STA_SUPPORT)
-VOID RTMPIoctlGetSiteSurvey(
+INT RTMPIoctlGetSiteSurvey(
 	IN	RTMP_ADAPTER *pAd,
 	IN	RTMP_IOCTL_INPUT_STRUCT *wrq);
 #endif
