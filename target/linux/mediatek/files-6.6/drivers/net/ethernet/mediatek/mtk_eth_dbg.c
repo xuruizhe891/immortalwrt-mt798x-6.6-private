@@ -18,6 +18,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-104: QDMA 调试输出循环按 MTK_QDMA_NUM_QUEUES 上界
+ * - ECR-v11-106: debugfs reset 命令按 reset.event 区分启动复位与停止流量
  */
 
 #include <linux/trace_seq.h>
@@ -34,6 +35,7 @@
 
 #include "mtk_eth_soc.h"
 #include "mtk_eth_dbg.h"
+#include "mtk_eth_reset.h"
 #include "mtk_wed_regs.h"
 
 enum mt753x_presence {
@@ -800,12 +802,22 @@ static ssize_t mtketh_debugfs_reset(struct file *file, const char __user *ptr,
 		break;
 	case 1:
 		if (atomic_read(&eth->reset.force) && !test_bit(MTK_RESETTING, &eth->state))
+		{
+			eth->reset.event = MTK_FE_START_RESET;
 			schedule_work(&eth->pending_work);
+		}
 		else
 			pr_info(" stat:disable\n");
 		break;
 	case 2:
 		atomic_set(&eth->reset.force, 1);
+		break;
+	case 3:
+		if (atomic_read(&eth->reset.force) && !test_bit(MTK_RESETTING, &eth->state)) {
+			eth->reset.event = MTK_FE_STOP_TRAFFIC;
+			schedule_work(&eth->pending_work);
+		} else
+			pr_info(" stat:disable\n");
 		break;
 	default:
 		pr_info("Usage: echo [level] > /sys/kernel/debug/mtketh/reset\n");
@@ -813,6 +825,7 @@ static ssize_t mtketh_debugfs_reset(struct file *file, const char __user *ptr,
 		pr_info("		0	disable FE force reset\n");
 		pr_info("		1	trigger FE and WDMA force reset\n");
 		pr_info("		2	enable FE force reset\n");
+		pr_info("		3	trigger FE force reset\n");
 		break;
 	}
 

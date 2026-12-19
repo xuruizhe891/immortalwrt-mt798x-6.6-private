@@ -4,6 +4,11 @@
  * Copyright (C) 2024 Christian Marangi <ansuelsmth@gmail.com>
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-106: 导出 an8855 寄存器与 PHY 读写接口供 netlink 与 proc 调试使用
+ */
+
 #ifndef __AN8855_H
 #define __AN8855_H
 
@@ -779,5 +784,14 @@ struct an8855_priv {
 
 	bool phy_require_calib;
 };
+
+u32 an8855_read(struct an8855_priv *priv, u32 reg);
+void an8855_write(struct an8855_priv *priv, u32 reg, u32 val);
+int an8855_phy_cl22_read(struct an8855_priv *priv, int port, int regnum);
+int an8855_phy_cl22_write(struct an8855_priv *priv, int port, int regnum,
+	u16 val);
+int an8855_phy_cl45_read(struct an8855_priv *priv, int port, int devad, int regnum);
+int an8855_phy_cl45_write(struct an8855_priv *priv, int port, int devad, int regnum,
+	u16 val);
 
 #endif /* __AN8855_H */
