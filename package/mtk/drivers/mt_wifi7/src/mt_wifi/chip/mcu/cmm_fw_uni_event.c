@@ -24,6 +24,7 @@
  *   长度与目标缓冲容量判界, EFUSE 各命令使用独立响应入口; 第 2 次提交校验
  *   TAG_LEN 覆盖头部且不超过剩余长度, 并仅按声明长度交给处理函数; 固件响应
  *   TAG_LEN 为 0(未填)时按剩余长度处理
+ * - ECR-v11-114: 固件日志 TLV 长度校验与文本/二进制区分打印, 避免无界 %s 输出乱码
  */
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -226,15 +227,53 @@ VOID UniCmdStaRecRsp(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	}
 }
 
+static VOID UniEventFwLogPrintMsg(struct _RTMP_ADAPTER *pAd, const char *tag,
+				UCHAR *dev_name, P_UNI_EVENT_FW_LOG_FORMAT_T TlvData,
+				UINT16 u2MsgSize)
+{
+	UINT16 i;
+	BOOLEAN printable = TRUE;
+	UINT16 print_len = (u2MsgSize > 160) ? 160 : u2MsgSize;
+
+	for (i = 0; i < u2MsgSize; i++) {
+		UCHAR c = TlvData->acMsg[i];
+
+		if (c == 0)
+			break;
+		if ((c < 0x20 && c != '\t' && c != '\n' && c != '\r') || c >= 0x7f) {
+			printable = FALSE;
+			break;
+		}
+	}
+
+	if (printable) {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			"%s LOG(%s): %.*s%s\n", tag, dev_name, (int)print_len,
+			TlvData->acMsg, (u2MsgSize > print_len) ? "..." : "");
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
+			"%s LOG(%s): non-text message fmt=%u len=%u\n",
+			tag, dev_name, TlvData->ucMsgFmt, u2MsgSize);
+	}
+}
+
 static VOID UniEventFwLogFormatProc(struct _RTMP_ADAPTER *pAd, P_UNI_EVENT_FW_LOG_FORMAT_T TlvData, EVENT_RXD *event_rxd)
 {
 	UCHAR *dev_name = NULL;
 	UCHAR empty_name[] = " ";
-	UINT16 u2MsgSize = (le2cpu16(TlvData->u2Length) - sizeof(UNI_EVENT_FW_LOG_FORMAT_T));
+	UINT16 u2TlvLen = le2cpu16(TlvData->u2Length);
+	UINT16 u2MsgSize;
 #ifdef FW_LOG_DUMP
 	PFW_LOG_CTRL FwLogCtrl = &(pAd->physical_dev->fw_log_ctrl);
 	UINT16 *serialID = &(FwLogCtrl->fw_log_serialID_count);
 #endif
+
+	if (u2TlvLen < sizeof(UNI_EVENT_FW_LOG_FORMAT_T)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			"invalid fw log tlv length %u\n", u2TlvLen);
+		return;
+	}
+	u2MsgSize = u2TlvLen - sizeof(UNI_EVENT_FW_LOG_FORMAT_T);
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_DEBUG, "s2d_index = 0x%x\n",
 				event_rxd->fw_rxd_2.field.s2d_index);
@@ -247,7 +286,6 @@ static VOID UniEventFwLogFormatProc(struct _RTMP_ADAPTER *pAd, P_UNI_EVENT_FW_LO
 		if (event_rxd->fw_rxd_2.field.s2d_index == N92HOST) {
 	#ifdef FW_LOG_DUMP
 			P_FW_BIN_LOG_HDR_T log_hdr = (P_FW_BIN_LOG_HDR_T)TlvData->acMsg;
-
 			if (le2cpu32(log_hdr->u4MagicNum) == FW_BIN_LOG_MAGIC_NUM) {
 				log_hdr->u2SerialID = (*serialID)++;
 				if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_STORAGE)
@@ -269,18 +307,14 @@ static VOID UniEventFwLogFormatProc(struct _RTMP_ADAPTER *pAd, P_UNI_EVENT_FW_LO
 	#endif /* FW_LOG_DUMP */
 	#ifdef PRE_CAL_TRX_SET1_SUPPORT
 				if (pAd->KtoFlashDebug)
-					MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
-						"(%s): %s", dev_name, TlvData->acMsg);
+					UniEventFwLogPrintMsg(pAd, "N9", dev_name, TlvData, u2MsgSize);
 				else
 	#endif /*PRE_CAL_TRX_SET1_SUPPORT*/
-					MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
-						"N9 LOG(%s): %s\n", dev_name, TlvData->acMsg);
+					UniEventFwLogPrintMsg(pAd, "N9", dev_name, TlvData, u2MsgSize);
 		} else if (event_rxd->fw_rxd_2.field.s2d_index == CR42HOST) {
-			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
-				"CR4 LOG(%s): %s\n", dev_name, TlvData->acMsg);
+			UniEventFwLogPrintMsg(pAd, "CR4", dev_name, TlvData, u2MsgSize);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
-				"unknown MCU LOG(%s): %s", dev_name, TlvData->acMsg);
+			UniEventFwLogPrintMsg(pAd, "unknown MCU", dev_name, TlvData, u2MsgSize);
 		}
 	}
 }
@@ -289,7 +323,15 @@ static VOID UniEventFwLogMemoryProc(struct _RTMP_ADAPTER *pAd, P_UNI_EVENT_FW_LO
 {
 	PFW_LOG_CTRL FwLogCtrl = &(pAd->physical_dev->fw_log_ctrl);
 	struct FW_IDX_LOG_CTRL *fw_idx_log_ctrl = &(pAd->physical_dev->fw_idx_log_ctrl);
-	UINT16 u2MsgSize = (le2cpu16(TlvData->u2Length) - sizeof(UNI_EVENT_FW_LOG_FORMAT_T));
+	UINT16 u2TlvLen = le2cpu16(TlvData->u2Length);
+	UINT16 u2MsgSize;
+
+	if (u2TlvLen < sizeof(UNI_EVENT_FW_LOG_FORMAT_T)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			"invalid fw log memory tlv length %u\n", u2TlvLen);
+		return;
+	}
+	u2MsgSize = u2TlvLen - sizeof(UNI_EVENT_FW_LOG_FORMAT_T);
 
 	if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_CONNSYS) {
 		if (FwLogCtrl->wmcpu_log_type & FW_LOG_2_HOST_CTRL_2_HOST_STORAGE)

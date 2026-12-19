@@ -16,6 +16,8 @@
  * - ECR-v11-100: CCA 查询与 TMAC/AGG 查询完成后按成功返回, 避免分发层把已执行完的查询判为失败;
  *   AGG 文本拼接失败的分支按失败返回
  * - ECR-v11-110: ShowPcLpHistory 写调试选择寄存器前保存原值并在读取结束后恢复
+ * - ECR-v11-114: chip_dump_mib_info 按参数选择 band; chip_show_bcn_info 移除空参调用
+ *   Show_Mib_Info_Proc 产生的用法错误输出
  */
 
 #ifdef MT7990
@@ -553,7 +555,10 @@ static INT32 chip_dump_mib_info(
 	PBCN_CHECK_INFO_STRUC pBcnCheckInfo = NULL;
 #endif /* CONFIG_AP_SUPPORT */
 
+	/* ECR-v11-114: 参数指定 band 时按参数选择, 空串保持当前适配器 band */
 	band_idx = hc_get_hw_band_idx(pAd);
+	if (arg != NULL && strlen(arg) > 0)
+		band_idx = os_str_toul(arg, 0, 10);
 #ifdef CONFIG_AP_SUPPORT
 	pBcnCheckInfo = &pAd->BcnCheckInfo;
 #endif /* CONFIG_AP_SUPPORT */
@@ -1426,9 +1431,7 @@ static VOID chip_show_bcn_info(struct hdev_ctrl *ctrl, UCHAR bandidx)
 	UINT32 idx;
 	UINT32 band_offset = 0x10000 * bandidx;
 
-	Show_Mib_Info_Proc(pAd, "");
-	MTWF_PRINT("\n");
-
+	/* ECR-v11-114: Show_Mib_Info_Proc 的空参调用会输出用法错误, bcninfo 的 MIB 由 show_mib_proc 输出 */
 	show_mib_proc(pAd, (bandidx == DBDC_BAND0) ? "0" : "1");
 	MTWF_PRINT("\n");
 

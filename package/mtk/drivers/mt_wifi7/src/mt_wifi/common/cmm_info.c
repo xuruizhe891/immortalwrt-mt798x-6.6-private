@@ -29,6 +29,8 @@
  *   发现即打印无有效数据提示并返回失败, 不再输出 1536 行伪数据
  *   ShowWifiInterruptCntProc 检查固件查询结果, 失败时返回失败且不打印伪 0
  * - ECR-v11-117: show e2p 参数的 dump 长度限制在本地缓冲容量内
+ * - ECR-v11-114: ShowSerProc2 检查 SER 查询命令返回值, 查询失败时返回失败;
+ *   ShowBcnProc 空参数按当前接口所属 band 选择
  * - ECR-v11-102: RTMPIoctlGetMacTableStaInfo 的 AvgSnr 取最强有效 RSSI 链对应值,
  *   与 iwinfo 关联列表的 signal/noise 取链口径配对; 字节计数在固件事件值为 0 时
  *   回退主机统计; RTMPCommSiteSurveyData 的 Security 列宽固定为 37 并在超宽时截断,
@@ -23046,6 +23048,8 @@ INT32 ShowSerProc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT32 ShowSerProc2(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
+	INT32 ret;
+	INT32 status = TRUE;
 #ifdef WIFI_UNIFIED_COMMAND
 	RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
 #endif /* WIFI_UNIFIED_COMMAND */
@@ -23066,10 +23070,16 @@ INT32 ShowSerProc2(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* We will get more info from FW */
 #ifdef WIFI_UNIFIED_COMMAND
 	if (cap->uni_cmd_support)
-		UniCmdSER(pAd, UNI_SER_ACTION_SET_QUERY, 0, DBDC_BAND0);
+		ret = UniCmdSER(pAd, UNI_SER_ACTION_SET_QUERY, 0, DBDC_BAND0);
 	else
 #endif /* WIFI_UNIFIED_COMMAND */
-		CmdExtSER(pAd, SER_ACTION_QUERY, 0, DBDC_BAND0);
+		ret = CmdExtSER(pAd, SER_ACTION_QUERY, 0, DBDC_BAND0);
+
+	/* ECR-v11-114: 固件 SER 查询失败时返回失败, 不再无条件返回成功 */
+	if (ret != NDIS_STATUS_SUCCESS) {
+		MTWF_PRINT("SER query failed (ret = %d)\n", ret);
+		status = FALSE;
+	}
 
 #ifdef WF_RESET_SUPPORT
 	/* log wf reset status */
@@ -23083,7 +23093,7 @@ INT32 ShowSerProc2(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	mtk_check_wifi_busy_stat(0);
 	mtk_check_wifi_busy_stat(1);
 #endif
-	return TRUE;
+	return status;
 }
 
 #endif
@@ -23092,11 +23102,17 @@ INT32 ShowBcnProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 #ifdef CONFIG_AP_SUPPORT
 	UINT32 band_idx = 0;
+	UINT32 cur_band = hc_get_hw_band_idx(pAd);
 	struct _RTMP_CHIP_DBG *chip_dbg = hc_get_chip_dbg(pAd->hdev_ctrl);
 
 	for (band_idx = 0; band_idx < CFG_WIFI_RAM_BAND_NUM; band_idx++) {
-		if (arg != NULL && band_idx != os_str_toul(arg, 0, 10))
+		/* ECR-v11-114: 空串按当前接口所属 band 选择, 不再把空串解析为 band 0 */
+		if (arg != NULL && strlen(arg) > 0) {
+			if (band_idx != os_str_toul(arg, 0, 10))
+				continue;
+		} else if (band_idx != cur_band) {
 			continue;
+		}
 
 		MTWF_PRINT("%s, Band %d\n", __func__, band_idx);
 		MTWF_PRINT("===============================\n");
