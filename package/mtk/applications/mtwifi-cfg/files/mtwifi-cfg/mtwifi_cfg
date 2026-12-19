@@ -27,6 +27,7 @@
  * - ECR-v11-096: dat 键名后缀按驱动读点索引基准拼接; MacAddress 首 BSS 写无后缀键名; 补写 HeLdpc; BasicRate 的 ac 选项改 0x150; MACRepeaterEn 改为注释保留; 接口表键序与 netifd 字符串序一致
  * - ECR-v11-097: setup 执行流程统一: 按芯片选择 dat 键集(799x 排除无读点键, 其他芯片保留完整键集); 最低 802.11 标准按基础速率与 VHT 能力实现, 仅 n 选项覆盖 PHY 模式; EHT_ApBw 按带宽写入并按频段限制上限; BasicRate 缺省显式写 15; channel 缺省按自动信道; dbdc 初始化判空; dbdc_main 显式判真; 跨频段写入失败中止; 模块重载只处理已加载模块; 日志脱敏与权限收紧
  * - ECR-v11-098: 旧选项值 n/ac 按旧实现效果迁移为 g/all/ax; 802.11 标准对照表改用 n_only 与 ac_min 以免迁移改写新选择; mu_beamformer 缺键按开启, sr_enable 缺键按关闭写 0; 统一布尔配置判据, 经 cfg2dat 归一后按数值判定, 修正数字 0 与非空字符串 "0" 在 Lua 中为真导致的误写入; 显式 cfg2dat 对 nil 与 table 返回 nil 并令 cfg_is_on 局部取值判空, 避免缺键时 tonumber 收到 0 个实参报错; 同笔将客户端隔离改用 client_isolate 独立键, netifd 注入的 isolate 不再参与驱动判定, 撤销 multicast_to_unicast 写入(该键不进入注入判据, 但会关闭 bridge 端口的组播转单播与 hairpin), 补 uci 写入与提交失败日志
+ * - ECR-v11-099: 芯片分界收敛为策略表并按 799x 精简键集与重载清单; 写盘改为临时文件提交后原子替换并逐键回读; ACL、MLO、noscan、WdsEnable 等键按驱动读点的索引与长度归一; 未知加密回退与截断留痕; band 缺省或非法时按 l1profile 的 band 键与 subidx 回退, 5G 的 HT20/HT40 写 PHY_11AN_MIXED 使广播帧不携带 VHT 能力
 ]]
 
 local cjson = require "cjson"
@@ -47,6 +48,8 @@ function string:split(sep)
 end
 
 -- ECR-v11-070: datconf.openfile 打开失败返回 nil, 此处同步返回 nil 供调用方判空退出, 避免拿空表继续写盘.
+-- ECR-v11-099: 文件存在但无任何键时 getall 返回空表; 空表继续执行会写出一份缺少模板键的
+-- profile 且无任何日志, 故按读取失败处理, 由调用方中止 setup。
 function load_profile(path)
     local cfgobj = datconf.openfile(path)
     if not cfgobj then
@@ -55,6 +58,11 @@ function load_profile(path)
 
     local cfgs = cfgobj:getall()
     cfgobj:close()
+
+    if type(cfgs) ~= "table" or next(cfgs) == nil then
+        nixio.syslog("err", "mtwifi-cfg: profile " .. tostring(path) .. " is empty")
+        return nil
+    end
     return cfgs
 end
 
@@ -106,13 +114,38 @@ function save_profile(cfgs, path)
         return false
     end
 
+    -- ECR-v11-099: datconf 的 merge 只接受字符串与数字 (lua_isstring 对 number 为真);
+    -- 布尔、表等值会走到 continue 分支且未弹栈, 下一轮 lua_next 以残留值作键并报 invalid key。
+    -- 进入 merge 前拒绝非法值, 把不可预期的 Lua 错误变成可判定的写入失败。
+    for k, v in pairs(cfgs) do
+        local t = type(v)
+        if t ~= "string" and t ~= "number" then
+            nixio.syslog("err", "mtwifi-cfg: invalid value type " .. t ..
+                " for key " .. tostring(k) .. " in profile " .. tostring(path))
+            return false
+        end
+    end
+
     local baseline = read_file_bytes(path)
     if baseline == nil then
+        nixio.syslog("err", "mtwifi-cfg: read " .. tostring(path) .. " failed")
         return false
     end
 
-    local datobj = datconf.openfile(path)
+    -- ECR-v11-099: 写临时文件并提交, 成功后用 rename 原子替换, 目标文件在提交完成前保持原内容;
+    -- kvc_commit 在 ftruncate 失败时仍返回 0, 该返回值不能作为落盘判据。
+    local tmp = path .. ".mtwifi-new"
+    os.remove(tmp)
+    if not write_file_bytes(tmp, baseline) then
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: write temp profile " .. tmp .. " failed")
+        return false
+    end
+
+    local datobj = datconf.openfile(tmp)
     if not datobj then
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: open temp profile " .. tmp .. " failed")
         return false
     end
 
@@ -120,13 +153,52 @@ function save_profile(cfgs, path)
     local ok = datobj:commit()
     datobj:close()
 
-    os.execute("sync")
-
     if ok ~= 0 then -- ECR-v11-074
-        restore_profile(path, baseline)
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: commit temp profile " .. tmp .. " failed")
         return false
     end
 
+    -- ECR-v11-099: 提交返回 0 不能证明每个键已落盘。逐键回读临时文件的首次出现值,
+    -- 与驱动 RTMPGetKeyParameter 的读取语义一致; 任一不一致即丢弃临时文件, 目标文件保持原内容。
+    local checkobj = datconf.openfile(tmp)
+    if not checkobj then
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: verify open temp profile " .. tmp .. " failed")
+        return false
+    end
+    local bad_key
+    for k, v in pairs(cfgs) do
+        local written = checkobj:get(k)
+        local want = tostring(v)
+        -- ECR-v11-099: datconf 对不在 dat_nostrip_list 内的键会去掉首尾空格与制表符;
+        -- 比较时按同一规则归一, 避免把该归一当成写入失败。清单内的 SSID 与密钥类键按原值
+        -- 写入, 首轮比较即命中。
+        local trimmed = want:gsub("^[ \t]+", ""):gsub("[ \t]+$", "")
+        local got = written and tostring(written)
+        if got ~= want and got ~= trimmed then
+            bad_key = k
+            break
+        end
+    end
+    checkobj:close()
+
+    if bad_key then
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: verify key " .. tostring(bad_key) ..
+            " in " .. tmp .. " failed, original profile kept")
+        return false
+    end
+
+    local renamed, err = os.rename(tmp, path)
+    if not renamed then
+        os.remove(tmp)
+        nixio.syslog("err", "mtwifi-cfg: rename " .. tmp .. " to " .. path ..
+            " failed (" .. tostring(err) .. ")")
+        return false
+    end
+
+    os.execute("sync")
     return true, baseline
 end
 
@@ -324,6 +396,18 @@ function is_be_mode(cfg)
         return false
     end
     if string.sub(cfg.config.htmode,1,3) == "EHT" then
+        return true
+    end
+    return false
+end
+
+-- ECR-v11-099: HT20 与 HT40 的前两个字符为 HT; HE20 起的 ax 模式前两个字符为 HE,
+-- VHT20 起的 ac 模式前两个字符为 VH, 均不会误命中。
+function is_ht_mode(cfg)
+    if not cfg.config.htmode then
+        return false
+    end
+    if string.sub(cfg.config.htmode,1,2) == "HT" then
         return true
     end
     return false
@@ -673,6 +757,27 @@ function mtwifi_cfg_setup(argv)
 
     local is_799x = is_mt799x(dev)
 
+    -- ECR-v11-099: 芯片分界收敛为策略表。legacy_key_freeze 为真时, 下列十键保持
+    -- 非 799x 的上游历史行为, 各写入点据此选择上游表达式或 799x 现行逻辑:
+    -- HeLdpc, VHT_DisallowNonVHT, BSSColorValue, BssidNum, EHT_ApBw,
+    -- HT_GI, IgmpSnEnable, SREnable, TWTSupport, VHT_SGI。
+    -- 新增芯片差异落在本表, 不要新增散落的芯片名判断。
+    local chip_strategy = {
+        mt799x = {
+            mac_repeater = false,
+            vif_cfgs_exclude = defs.vif_cfgs_799x_exclude,
+            reinstall_cfgs = defs.reinstall_cfgs_799x,
+            legacy_key_freeze = false,
+        },
+        legacy = {
+            mac_repeater = true,
+            vif_cfgs_exclude = {},
+            reinstall_cfgs = defs.reinstall_cfgs,
+            legacy_key_freeze = true,
+        },
+    }
+    local strategy = chip_strategy[is_799x and "mt799x" or "legacy"]
+
     local profile = dev.profile_path
 
     local dats = load_profile(profile)
@@ -708,7 +813,11 @@ function mtwifi_cfg_setup(argv)
     -- SSID1 起循环读取，脚本对每个 AP 条目各写一个 SSID，两侧条数一致；dat 缺某个
     -- SSID 键时驱动保持该 BSS 既有的 SSID，不置空也不报错。AP 数为 0 时写 1：该值
     -- 为 0 会使驱动对 SSID 键族的读取一次都不执行。
-    if bssid_num > 0 then
+    -- ECR-v11-099: 非 799x 保持上游固定写 4 的历史行为; 799x 按实际条目数写入。
+    -- legacy 的固定值小于实际 AP 数时, 超出该值的 SSID 键不被驱动读取, 属冻结范围。
+    if strategy.legacy_key_freeze then
+        dats.BssidNum = 4
+    elseif bssid_num > 0 then
         dats.BssidNum = bssid_num
     else
         dats.BssidNum = 1
@@ -721,17 +830,26 @@ function mtwifi_cfg_setup(argv)
     -- 整体不可用. 设备段缺失 band 时, 本芯片内的 band 序由 l1profile 的 subidx 给出
     -- (subidx 1 为 2.4G, 2 为 5G); detect_mtwifi 生成配置时对这两段的判据与此一致.
     local band = cfg.config.band
-    if not band then
-        local subidx = tonumber(dev.subidx)
-        if subidx == 1 then
-            band = "2g"
-        elseif subidx == 2 then
-            band = "5g"
-        elseif subidx == 3 then
-            band = "6g"
+    if band ~= "2g" and band ~= "5g" and band ~= "6g" then
+        -- ECR-v11-099: 只接受 2g/5g/6g 三个合法值; 缺键、空串与未登记值都进入回退。
+        -- l1dat_parser 把 INDEX<n>_band 解析进设备表; 非 dbdc 设备的反向
+        -- 索引项没有 subidx(该字段只在 dbdc 分支生成), 单频 profile 只能由该键给出频段,
+        -- 否则 band 保持原值并在 htmode 或 WirelessMode 判据处以 os.exit(1) 结束 setup。
+        local l1_band = dev.band
+        if l1_band == "2g" or l1_band == "5g" or l1_band == "6g" then
+            band = l1_band
+        else
+            local subidx = tonumber(dev.subidx)
+            if subidx == 1 then
+                band = "2g"
+            elseif subidx == 2 then
+                band = "5g"
+            elseif subidx == 3 then
+                band = "6g"
+            end
         end
-        cfg.config.band = band
     end
+    cfg.config.band = band
 
     if type(cfg.config.htmode) ~= type("") then
         local band_default = {
@@ -776,6 +894,13 @@ function mtwifi_cfg_setup(argv)
             WirelessMode = 17 -- PHY_11AX_5G
         elseif is_be_mode(cfg) then
             WirelessMode = 23 -- PHY_11BE_5G
+        elseif is_ht_mode(cfg) then
+            -- ECR-v11-099: htmode 为 HT20/HT40 时上限是 802.11n, 写 PHY_11AN_MIXED(8) 使
+            -- 驱动的 PhyMode 为 WMODE_A|WMODE_AN, 不含 WMODE_AC; 构造 VHT IE 与执行
+            -- VHT_DisallowNonVHT 都以 WMODE_CAP_AC 为前提, 故 Beacon 不再广播 VHT 能力。
+            -- 与 2.4G 的 PHY_11BGN_MIXED(9) 保留 b/g 的做法对称; 「仅 n」由 legacy_rates
+            -- 的 n_only 选项以 PHY_11N_5G(11) 提供, htmode 不重复承担该语义。
+            WirelessMode = 8  -- PHY_11AN_MIXED
         end
     elseif cfg.config.band == "6g" then
         if is_ax_mode(cfg) then
@@ -789,6 +914,14 @@ function mtwifi_cfg_setup(argv)
     -- g/ac_min/ax/be 选项只设基础速率或 VHT 最低标准, 不覆盖 htmode 决定的上限。
     if gen and gen.mode then
         WirelessMode = gen.mode
+    end
+
+    -- ECR-v11-099: 驱动只在 AP 的 PhyMode 含 WMODE_AC 时执行 VHT_DisallowNonVHT
+    -- (ap_mgmt_assoc.c 的关联检查以 WMODE_CAP_AC 与 5G 为前提); htmode 为 HT20/HT40 时
+    -- 5G 写 PHY_11AN_MIXED, 此时 ac_min/ax/be 要求的最低标准不会生效, 只剩基础速率集。
+    if WirelessMode == 8 and gen and gen.disallow_non_vht then
+        nixio.syslog("warning", "mtwifi-cfg: legacy_rates requires VHT but htmode is HT, " ..
+            "VHT_DisallowNonVHT is not enforced by the driver")
     end
 
     if not WirelessMode then
@@ -814,10 +947,17 @@ function mtwifi_cfg_setup(argv)
     dats.HT_BW = bwdat.HT_BW
     dats.VHT_BW = bwdat.VHT_BW
     -- ECR-v11-097: EHT 带宽由 EHT_ApBw 单独控制, 不写时驱动保留 dat 模板值。
-    dats.EHT_ApBw = bwdat.EHT_ApBw
+    -- ECR-v11-099: 非 799x 保持上游不写该键的行为, 模板值保留。
+    if not strategy.legacy_key_freeze then
+        dats.EHT_ApBw = bwdat.EHT_ApBw
+    end
 
     -- ECR-v11-097: 每次 setup 都写该键, 避免从 40M 切到更宽频宽后保留旧的共存开关。
-    if bwdat.HT_BW == 1 and bwdat.VHT_BW == 0 and tostring(cfg.config.noscan) == "1" then
+    -- ECR-v11-099: noscan 经 netifd 的 config_add_boolean 声明后可能为布尔值,
+    -- 统一由 cfg_is_on 归一判定; 空串与非 "1" 字符串均按未开启处理。
+    -- 驱动侧该键只服务 2.4G 的 20/40 共存: noscan 开启表示强制 40M, 关闭共存扫描;
+    -- 脚本在所有频段的 40M 形态都按同一表达式写值。
+    if bwdat.HT_BW == 1 and bwdat.VHT_BW == 0 and cfg_is_on(cfg.config.noscan) then
         dats.HT_BSSCoexistence = 0
     elseif bwdat.HT_BW == 1 and bwdat.VHT_BW == 0 then
         dats.HT_BSSCoexistence = 1
@@ -831,7 +971,7 @@ function mtwifi_cfg_setup(argv)
     dats.ApCliBssid = ""
     -- ECR-v11-096: 读点位于 MAC_REPEATER_SUPPORT 条件编译内。
     -- ECR-v11-097: 799x 跳过该键, 其他芯片保留旧写入。
-    if not is_799x then
+    if strategy.mac_repeater then
         dats.MACRepeaterEn = 0
     end
     dats.ApcliMacAddress = ""
@@ -850,7 +990,7 @@ function mtwifi_cfg_setup(argv)
             dats.ApCliBssid = v.config.bssid or ""
             -- ECR-v11-096: 同上。
             -- ECR-v11-097: 799x 跳过该键, 其他芯片保留旧写入。
-            if not is_799x then
+            if strategy.mac_repeater then
                 dats.MACRepeaterEn = (v.config.bssid and v.config.bssid ~= "") and 1 or 0
             end
             dats.ApcliMacAddress = v.config.macaddr or (dats.MacAddress_Default or "")
@@ -861,6 +1001,10 @@ function mtwifi_cfg_setup(argv)
             local apcli_enc_map = defs.enc2dat[v.config.encryption]
             if not apcli_enc_map then
                 utils.log2file("mtwifi-cfg: apcli unknown encryption '" ..
+                    tostring(v.config.encryption) .. "', fallback to OPEN")
+                -- ECR-v11-099: 未知加密回退 OPEN 是安全相关的降级, log2file 只写 0600 调试文件,
+                -- 同条消息进入 syslog 后才能从 logread 发现。
+                nixio.syslog("warning", "mtwifi-cfg: apcli unknown encryption '" ..
                     tostring(v.config.encryption) .. "', fallback to OPEN")
                 apcli_enc_map = defs.enc2dat["none"]
             end
@@ -934,7 +1078,15 @@ function mtwifi_cfg_setup(argv)
         dats.ITxBfEn = 0
     end
 
-    if (is_ax_mode(cfg) or is_be_mode(cfg)) then
+    -- ECR-v11-099: 非 799x 保持上游判定: ax/be 模式下 twt 为真时写原值 (空串在 Lua 中为真,
+    -- 上游据此把空串写入 dat), 其余写 0; SREnable 上游无写入路径, 不写, dat 保留原值。
+    if strategy.legacy_key_freeze then
+        if (is_ax_mode(cfg) or is_be_mode(cfg)) and cfg.config.twt then
+            dats.TWTSupport = cfg.config.twt
+        else
+            dats.TWTSupport = 0
+        end
+    elseif (is_ax_mode(cfg) or is_be_mode(cfg)) then
         -- ECR-v11-073: 界面 TWT 控件的第一项文案是 Disable（空值），LuCI 的 rmempty 使未选值的
         -- 键不进 uci，Lua 侧即为 nil。模板 TWTSupport=3 表示 ITWT 与 BTWT 同时支持，
         -- 该值不在界面选项内。若此处不显式写 0，用户看到 Disable 而实际 TWT 全开。
@@ -950,29 +1102,36 @@ function mtwifi_cfg_setup(argv)
         dats.SREnable = 0
     end
 
-    -- ECR-v11-073: 基础服务集颜色 (BSS Color)。dat 是就地 merge, 不写该键等于保留
-    -- 历史值, 故三种输入都必须显式写入: 1..63 为手动值, 0 为关闭, 空与非数字为
-    -- 自动选色 255。驱动侧 bss_color_profile_enable 与 rtmp.h 的字段注释一致:
-    -- 0 关闭、255 自动、254 全 MBSS 自动、1..63 手动; 界面只提供 1..63、0 与空三种取值。
-    local bsscolor = tonumber(cfg.config.he_bss_color)
-    if bsscolor and bsscolor >= 1 and bsscolor <= 63 then
-        dats.BSSColorValue = bsscolor
-    elseif bsscolor == 0 then
-        dats.BSSColorValue = 0
-    else
-        dats.BSSColorValue = 255
+    -- ECR-v11-099: 非 799x 保持上游不写该键的行为, dat 模板值保留。
+    if not strategy.legacy_key_freeze then
+        -- ECR-v11-073: 基础服务集颜色 (BSS Color)。dat 是就地 merge, 不写该键等于保留
+        -- 历史值, 故三种输入都必须显式写入: 1..63 为手动值, 0 为关闭, 空与非数字为
+        -- 自动选色 255。驱动侧 bss_color_profile_enable 与 rtmp.h 的字段注释一致:
+        -- 0 关闭、255 自动、254 全 MBSS 自动、1..63 手动; 界面只提供 1..63、0 与空三种取值。
+        local bsscolor = tonumber(cfg.config.he_bss_color)
+        if bsscolor and bsscolor >= 1 and bsscolor <= 63 then
+            dats.BSSColorValue = bsscolor
+        elseif bsscolor == 0 then
+            dats.BSSColorValue = 0
+        else
+            dats.BSSColorValue = 255
+        end
     end
 
     -- reset vif cfgs to default
     -- ECR-v11-097: 799x 跳过无读点键; 其他芯片保留完整键集。
     for k,v in pairs(defs.vif_cfgs) do
-        if not (is_799x and defs.vif_cfgs_799x_exclude[k]) then
+        if not strategy.vif_cfgs_exclude[k] then
             dats[k] = ""
             for i = 1, bssid_num do
                 dats[k] = utils.token_set(dats[k], i, v)
             end
         end
     end
+
+    -- ECR-v11-099: WdsEnable 是频段级单值读点, rtmp_read_wds_from_file 用 kstrtol 解析整串;
+    -- 分号串会使解析失败并令驱动保留原模式。此处显式写 WDS_DISABLE_MODE(0), 写入形态与读点一致。
+    dats.WdsEnable = "0"
 
     -- device-level PHY overrides (set after vif_cfgs reset to override defaults)
     -- ECR-v11-073: 以下六个逐 wdev 的键在驱动侧按 ";" 取第 i 项写第 i 个 wdev,
@@ -993,7 +1152,8 @@ function mtwifi_cfg_setup(argv)
     -- ECR-v11-073: gi 同时写 HT_GI 与 VHT_SGI。两者都是逐 wdev 的多值键, 由驱动在
     -- 各自的读点独立消费; 只写前者时 VHT 侧保持上方重置循环填入的默认值, 用户
     -- 选定的保护间隔在 VHT 侧不生效。
-    if cfg.config.gi ~= nil then
+    -- ECR-v11-099: 非 799x 保持上游不按 gi 写入的行为, 两键保留重置循环写入的默认值 1。
+    if not strategy.legacy_key_freeze and cfg.config.gi ~= nil then
         set_multi("HT_GI", tostring(cfg.config.gi))
         set_multi("VHT_SGI", tostring(cfg.config.gi))
     end
@@ -1002,12 +1162,16 @@ function mtwifi_cfg_setup(argv)
     -- 读成 0；boolean 原值直接进 datconf 的 merge 会触发 invalid key 错误。
     -- ECR-v11-096: HeLdpc 的读点在 DOT11_HE_AX 内, 缺键时保留 he_cfg_init 的默认 1;
     -- 用户选择关闭时须显式写入, 否则驱动保持默认 1。
+    -- ECR-v11-099: HeLdpc 的上述写入仅对 799x; 非 799x 保持上游不写该键的行为,
+    -- HT_LDPC 与 VHT_LDPC 的写入不属十键冻结范围, 两代共用。
     if cfg.config.ldpc ~= nil then
         local v = cfg2dat(cfg.config.ldpc)
         set_multi("HT_LDPC", v)
         set_multi("VHT_LDPC", v)
-        set_multi("HeLdpc", v)
-    else
+        if not strategy.legacy_key_freeze then
+            set_multi("HeLdpc", v)
+        end
+    elseif not strategy.legacy_key_freeze then
         set_multi("HeLdpc", 1)
     end
     if cfg.config.stbc ~= nil then
@@ -1015,13 +1179,18 @@ function mtwifi_cfg_setup(argv)
         set_multi("HT_STBC", v)
         set_multi("VHT_STBC", v)
     end
-    if cfg.config.igmp ~= nil then
+    -- ECR-v11-099: IgmpSnEnable 仅对 799x 按 igmp 键写入; 非 799x 保持上游不写,
+    -- 由重置循环填入默认值 0。
+    if not strategy.legacy_key_freeze and cfg.config.igmp ~= nil then
         set_multi("IgmpSnEnable", cfg2dat(cfg.config.igmp))
     end
     -- ECR-v11-096: BasicRate 是基础速率集位图, 不是速率上限。
     -- ECR-v11-097: 最低 802.11 标准存在时按其 basic_rate 写入; all 与未设置写 15,
     -- 使缺省值显式写入, 不保留上一次的 336。
-    dats.VHT_DisallowNonVHT = gen and gen.disallow_non_vht or 0
+    -- ECR-v11-099: VHT_DisallowNonVHT 仅对 799x 写入; 非 799x 保持上游不写该键的行为。
+    if not strategy.legacy_key_freeze then
+        dats.VHT_DisallowNonVHT = gen and gen.disallow_non_vht or 0
+    end
     if gen then
         dats.BasicRate = gen.basic_rate
     else
@@ -1078,18 +1247,31 @@ function mtwifi_cfg_setup(argv)
             set_dat(dats, apidx, "NoForwarding", cfg_is_on(v.config.client_isolate) and 1 or 0)
             set_dat(dats, apidx, "HideSSID", v.config.hidden)
             -- ECR-v11-098: 数字 0 在 Lua 中为真, 原 not 判据把显式关闭当作启用; 按归一后的数值判定
-            if not cfg_is_on(v.config.mlo) then
-                set_dat(dats, apidx, "MldGroup", "0")
-                -- ECR-v11-096: 驱动第 1 个 BSS 读无后缀键名 MacAddress, 第 i+1 个 BSS 读 MacAddressi。
-                -- 判据用 AP 序号而非接口表键, 接口表键不从 0 起时首个 BSS 仍写无后缀键名。
-                local macaddr = v.config.macaddr or (dats.MacAddress_Default or "")
+            set_dat(dats, apidx, "MldGroup", cfg_is_on(v.config.mlo) and "1" or "0")
+            -- ECR-v11-096: 驱动第 1 个 BSS 读无后缀键名 MacAddress, 第 i+1 个 BSS 读 MacAddressi。
+            -- 判据用 AP 序号而非接口表键, 接口表键不从 0 起时首个 BSS 仍写无后缀键名。
+            -- ECR-v11-099: 799x 的 MLD 地址由驱动按 MldAddr{grp} -> 地址搜索 -> 各链路
+            -- wdev->bssid 的顺序定址, 脚本只写 link MAC 且不写 MldAddr; MLO 开启时同样写
+            -- link MAC。用户设置 macaddr 时逐 BSS 写用户值; 未设置时仅首个 BSS 写板级
+            -- MacAddress_Default, 其余 BSS 不写, 留驱动派生唯一地址, 避免多 AP 写同一 MAC。
+            -- 非 799x 保持上游行为: MLO 开启时不写 link MAC; 未设置 macaddr 时每个 AP 都用
+            -- MacAddress_Default, 允许同值。
+            local macaddr
+            if strategy.legacy_key_freeze then
+                if not cfg_is_on(v.config.mlo) then
+                    macaddr = v.config.macaddr or (dats.MacAddress_Default or "")
+                end
+            elseif v.config.macaddr and v.config.macaddr ~= "" then
+                macaddr = v.config.macaddr
+            elseif apidx == 1 then
+                macaddr = dats.MacAddress_Default or ""
+            end
+            if macaddr ~= nil then
                 if apidx == 1 then
                     dats.MacAddress = macaddr
                 else
                     set_idx_dat(dats, apidx-1, "MacAddress", macaddr)
                 end
-            else
-                set_dat(dats, apidx, "MldGroup", "1")
             end
             set_dat(dats, apidx, "WmmCapable", v.config.wmm)
             set_dat(dats, apidx, "RRMEnable", v.config.ieee80211k)
@@ -1128,16 +1310,34 @@ function mtwifi_cfg_setup(argv)
             end
 
             if v.config.maclist then
+                local maclist_in = v.config.maclist
                 local maclist = ""
-                for i, v in ipairs(v.config.maclist) do
-                    if i > defs.max_acl_entry then 
+                local dropped = 0
+                for i, v in ipairs(maclist_in) do
+                    if i > defs.max_acl_entry then
+                        dropped = #maclist_in - defs.max_acl_entry
                         break
                     end
-                    if #maclist > 0 then
-                        maclist = maclist .. ";" .. v
-                    else
-                        maclist = v
+                    -- ECR-v11-099: 条数之外再按字节判定。驱动读 profile 时把整行原样拷入
+                    -- 固定缓冲且不判长度, uci 手工写入超长项时条数上限挡不住越界写。
+                    local entry = tostring(v)
+                    local sep = (#maclist > 0) and 1 or 0
+                    if #maclist + sep + #entry > defs.max_acl_value_len then
+                        dropped = #maclist_in - i + 1
+                        break
                     end
+                    if sep == 1 then
+                        maclist = maclist .. ";" .. entry
+                    else
+                        maclist = entry
+                    end
+                end
+                -- ECR-v11-099: 截断必须留痕。界面在控件可见时拒绝保存, 隐藏时与手工写 uci
+                -- 仍可超限; 用户看到的 uci 条数与写入 dat 的条数会不一致, 无日志时无从判断。
+                if dropped > 0 then
+                    nixio.syslog("warning", "mtwifi-cfg: acl list truncated on ap " .. apidx ..
+                        ", dropped " .. dropped .. " entries (limit " .. defs.max_acl_entry ..
+                        " entries / " .. defs.max_acl_value_len .. " bytes)")
                 end
                 set_idx_dat(dats, apidx-1, "AccessControlList", maclist)
             end
@@ -1148,6 +1348,9 @@ function mtwifi_cfg_setup(argv)
             local enc_map = defs.enc2dat[v.config.encryption]
             if not enc_map then
                 utils.log2file("mtwifi-cfg: unknown encryption '" ..
+                    tostring(v.config.encryption) .. "', fallback to OPEN")
+                -- ECR-v11-099: 与 apcli 分支一致, 未知加密回退 OPEN 同时进入 syslog。
+                nixio.syslog("warning", "mtwifi-cfg: unknown encryption '" ..
                     tostring(v.config.encryption) .. "', fallback to OPEN")
                 enc_map = defs.enc2dat["none"]
             end
@@ -1218,7 +1421,7 @@ function mtwifi_cfg_setup(argv)
     end
 
     -- ECR-v11-097: 799x 用精简清单, 其他芯片用完整清单。
-    local reinstall_cfgs = is_799x and defs.reinstall_cfgs_799x or defs.reinstall_cfgs
+    local reinstall_cfgs = strategy.reinstall_cfgs
     for _,v in pairs(reinstall_cfgs) do
         if cfg_diff[v] ~= nil then
             if utils.exists("/sys/module/mt_wifi") == false then
@@ -1304,22 +1507,41 @@ function mtwifi_cfg_setup(argv)
                 if next(cfg_diff) == nil and dev_already_up then
                     nixio.syslog("info", "mtwifi-cfg: device already up, skip restart for "..devname)
                 else
-                    nixio.syslog("info", "mtwifi-cfg: device not up, restarting "..devname)
+                    -- ECR-v11-099: 设备已运行但配置有变化时仍重启; 按设备是否已运行分别记录
+                    -- 重启原因, 避免把配置变化重启记成设备未运行。
+                    local restart_reason = dev_already_up and "config changed" or "device not up"
+                    nixio.syslog("info", "mtwifi-cfg: "..restart_reason..", restarting "..devname)
                     mtwifi_down(devname)
                     mtwifi_up(devname, cfg, nil, true)
                 end
             end
         end
     else
-        mtwifi_down(devname)
-
-        if reinstall_wifidrv then
-            if not mtwifi_reinstall() then
-                nixio.syslog("err", "mtwifi-cfg: module reload failed, configuration may not take effect")
+        -- ECR-v11-099: 非 799x 保持上游无条件 down/up 的冻结行为; 799x 在配置无变化且设备
+        -- 已在运行时跳过重启, 避免断开已连接客户端, 判据与同芯片双频分支一致。
+        local skip_restart = false
+        if not strategy.legacy_key_freeze and next(cfg_diff) == nil then
+            for _,vif in ipairs(string.split(utils.read_pipe("ls /sys/class/net"), "\n")) do
+                if vif_status(vif) == "up" and vif_in_dev(vif, dev) then
+                    skip_restart = true
+                    break
+                end
             end
         end
 
-        mtwifi_up(devname, cfg)
+        if skip_restart then
+            nixio.syslog("info", "mtwifi-cfg: device already up, skip restart for "..devname)
+        else
+            mtwifi_down(devname)
+
+            if reinstall_wifidrv then
+                if not mtwifi_reinstall() then
+                    nixio.syslog("err", "mtwifi-cfg: module reload failed, configuration may not take effect")
+                end
+            end
+
+            mtwifi_up(devname, cfg)
+        end
     end
 
     mtwifi_cfg_iwpriv_hook(cfg)

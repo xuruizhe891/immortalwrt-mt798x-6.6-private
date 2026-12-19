@@ -5,12 +5,17 @@
 # See /LICENSE for more information.
 #
 
+#
+# ECR 变更索引:
+# - ECR-v11-099: patches/0001 使密钥类键按原始字节写入 dat
+#
+
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=datconf
 PKG_REVISION:=757f9679
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_REVISION).tar.bz2
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_USE_NINJA:=0
 
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)

@@ -1,5 +1,10 @@
 msgid ""
-msgstr "Content-Type: text/plain; charset=UTF-8\n"
+msgstr ""
+"Project-Id-Version: luci-app-mtwifi-cfg\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh_Hans\n"
 
 msgid "Target Wake Time"
 msgstr "目标唤醒时间（TWT）"
@@ -31,9 +36,6 @@ msgstr "弱信号剔除阈值"
 msgid "Station associate threshold"
 msgstr "弱信号接入阈值"
 
-msgid "Wireless HWNAT"
-msgstr "无线硬件加速"
-
 msgid "Wireless configuration error"
 msgstr "无线网络设置错误"
 
@@ -43,14 +45,12 @@ msgstr "至少需要保留1个MBSSID"
 msgid "Enable MLO"
 msgstr "启用MLO"
 
-msgid "MAC Address"
-msgstr "MAC 地址"
-
 msgid "driver default (%s)"
 msgstr "驱动默认（%s）"
 
+# ECR-v11-099: 该串用于 macaddr 空选项, 表示不覆盖驱动默认 MAC。
 msgid "no override"
-msgstr "非绕过"
+msgstr "不覆盖"
 
 msgid "Enables The 802.11k standard provides information to discover the best available access point"
 msgstr "启用 802.11k 自动寻找发现最佳可用接入点的信息"
@@ -60,3 +60,135 @@ msgstr "BSS 颜色"
 
 msgid "BSS Color (1..63). Empty lets driver auto-select (255); 0 disables BSS Color. Field name matches stock firmware and netifd config_add_int."
 msgstr "BSS 颜色(1..63);留空由驱动自动选色(255),0 表示关闭"
+
+msgid "The MAC list allows at most %d entries, currently %d; exceeding the limit cannot be saved."
+msgstr "MAC 列表最多 %d 条，当前 %d 条；超出时无法保存。"
+
+msgid "The MAC list allows at most %d entries, currently %d."
+msgstr "MAC 列表最多 %d 条，当前 %d 条。"
+
+msgid "Limited by the driver single-line configuration buffer: at most %d entries; more than %d entries cannot be saved."
+msgstr "受驱动读取配置的单行长度限制，最多 %d 条；超过 %d 条时无法保存。"
+
+msgid "Off"
+msgstr "关闭"
+
+msgid "Leave empty to keep the existing country code in dat; the driver has no separate entry to restore the factory default."
+msgstr "留空表示不修改 dat 中现有的国家码；驱动没有恢复出厂默认值的独立入口。"
+
+msgid "Force 40 MHz bandwidth even if the secondary channel overlaps with neighboring BSSs; when enabled, the driver skips the 20/40 BSS coexistence fallback (keeps 40 MHz when the secondary channel overlaps), which does not comply with IEEE 802.11n-2009."
+msgstr "强制使用 40MHz 带宽，即使次信道与邻近 BSS 重叠；启用后驱动不再执行 20/40 BSS 共存回退（次信道重叠时保持 40MHz），不符合 IEEE 802.11n-2009。"
+
+msgid "MU-MIMO beamforming"
+msgstr "MU-MIMO 波束赋形"
+
+msgid "Select the TWT type according to the driver bitmap: 1 = individual TWT (ITWT), 2 = broadcast TWT (BTWT), 3 = both; empty disables TWT."
+msgstr "按驱动位图选择 TWT 类型：1 为个体 TWT（ITWT），2 为广播 TWT（BTWT），3 为两者同时支持；留空表示关闭。"
+
+msgid "Individual TWT (ITWT)"
+msgstr "个体 TWT（ITWT）"
+
+msgid "Broadcast TWT (BTWT)"
+msgstr "广播 TWT（BTWT）"
+
+msgid "Individual and broadcast (ITWT + BTWT)"
+msgstr "个体与广播（ITWT + BTWT）"
+
+msgid "Guard interval"
+msgstr "保护间隔"
+
+msgid "Long (800ns)"
+msgstr "长（800ns）"
+
+msgid "Short (400ns) - higher throughput"
+msgstr "短（400ns，吞吐量更高）"
+
+msgid "LDPC coding"
+msgstr "LDPC 编码"
+
+msgid "Space-time block coding (STBC)"
+msgstr "空时块编码（STBC）"
+
+msgid "IGMP snooping"
+msgstr "IGMP 侦听"
+
+msgid "Spatial reuse"
+msgstr "空间复用"
+
+msgid "Reduce transmit power when same-channel transmissions from neighboring APs are detected, allowing concurrent transmission instead of waiting for an idle channel and improving spectrum efficiency in dense deployments (802.11ax/be)."
+msgstr "检测到邻居 AP 同信道传输时降低本机发射功率，允许同时传输而非等待信道空闲，提升密集部署环境的频谱利用率（802.11ax/be）。"
+
+msgid "Minimum 802.11 standard"
+msgstr "最低 802.11 标准"
+
+msgid "Select the minimum 802.11 standard allowed on this band. Only the 802.11n-only option is limited by driver capability, restricting bandwidth to 40 MHz or below; other options keep the upper limit determined by htmode and reject lower 802.11 standards as described."
+msgstr "选择该频段允许接入的最低 802.11 标准。仅 802.11n 选项受驱动能力限制，带宽限制在 40MHz 及以下；其余选项保留 htmode 决定的上限，并按选项说明拒绝更低版本的 802.11 标准接入。"
+
+msgid "Unrestricted"
+msgstr "不限制"
+
+msgid "802.11g minimum (reject 11b, allow n/ax/be)"
+msgstr "最低 802.11g（拒绝 11b，保留 n/ax/be）"
+
+msgid "802.11n only (does not accept 11b/11g or 11ax/be; bandwidth limited to 40 MHz or below)"
+msgstr "仅 802.11n（不支持 11b/11g 及 11ax/be，带宽限制在 40MHz 及以下）"
+
+msgid "802.11ax (lowest accepted 11g, mixed mode)"
+msgstr "802.11ax（实际最低 11g，混合模式）"
+
+msgid "802.11be (lowest accepted 11g, mixed mode)"
+msgstr "802.11be（实际最低 11g，混合模式）"
+
+msgid "802.11n only (does not accept 11a or 11ac/ax/be; bandwidth limited to 40 MHz or below)"
+msgstr "仅 802.11n（不支持 11a 及 11ac/ax/be，带宽限制在 40MHz 及以下）"
+
+msgid "802.11ac minimum (reject 11a/11n, allow ax/be)"
+msgstr "最低 802.11ac（拒绝 11a/11n，保留 ax/be）"
+
+msgid "802.11ax (lowest accepted 11ac, mixed mode)"
+msgstr "802.11ax（实际最低 11ac，混合模式）"
+
+msgid "802.11be (lowest accepted 11ac, mixed mode)"
+msgstr "802.11be（实际最低 11ac，混合模式）"
+
+msgid "802.11be (lowest accepted 11ax, mixed mode)"
+msgstr "802.11be（实际最低 11ax，混合模式）"
+
+msgid "The current band mode is 802.11n, so the minimum 802.11 standard cannot be higher than 802.11n. Select 'Unrestricted' or '802.11n only', or change Mode to AC or higher."
+msgstr "当前频段的模式为 802.11n，最低 802.11 标准不能高于 802.11n。请改选「不限制」或「仅 802.11n」，或把模式改为 802.11ac 及以上。"
+
+msgid "Requires 802.11be (EHT) mode; in non-EHT modes the driver cannot create a multi-link group and the switch has no effect. When enabled, this interface joins the multi-link group; when disabled, it becomes a single-link MLD rather than leaving MLD."
+msgstr "需要 802.11be（EHT）模式；非 EHT 模式下驱动无法创建多链路组，开关不生效。启用后本接口加入多链路组；关闭后为单链路 MLD，并非退出 MLD。"
+
+msgid "Override the default MAC address; the usable address range may be restricted by the driver. This value is the link MAC; when MLO is enabled, the driver derives the Multi-Link Device (MLD) address from the link MAC, and the MLD address cannot be set separately here."
+msgstr "覆盖默认 MAC 地址；可用地址范围可能受驱动限制。该值是链路的 MAC（link MAC）；启用 MLO 时驱动以链路 MAC 派生多链路设备（MLD）地址，MLD 地址不能在此单独指定。"
+
+msgid "Seconds. The driver accepts 10 seconds or more; values below 10 use the default 3600 seconds."
+msgstr "秒。驱动接受 10 秒及以上；小于 10 按默认 3600 秒处理。"
+
+msgid "The driver accepts 256 to 2346 bytes; odd values are rounded down to even, and values out of range use 2346."
+msgstr "驱动接受 256 至 2346 字节；奇数向下取偶，超出范围按 2346 处理。"
+
+msgid "Requires MU-MIMO beamforming to be enabled on the device page; when disabled, the driver clears this value."
+msgstr "需在设备页开启 MU-MIMO 波束赋形；关闭时驱动会把该值归零。"
+
+msgid "Management frame protection (PMF)"
+msgstr "管理帧保护（PMF）"
+
+msgid "Auto (follow encryption mode)"
+msgstr "自动（跟随加密模式）"
+
+msgid "Optional (advertise support, not required)"
+msgstr "可选（声明支持但不强制）"
+
+msgid "Required (reject devices without PMF)"
+msgstr "强制（拒绝不支持 PMF 的设备）"
+
+msgid "802.11w management frame protection. Mandatory for WPA3-SAE and OWE; fixed to optional for WPA2/WPA3 mixed mode (for WPA2 compatibility); freely configurable for WPA2-PSK."
+msgstr "802.11w 管理帧保护。WPA3-SAE 与 OWE 强制启用；WPA2/WPA3 混合模式固定为可选（保障 WPA2 兼容性）；纯 WPA2-PSK 可自由配置。"
+
+msgid "Hide <abbr title=\"Extended Service Set Identifier\">ESSID</abbr>"
+msgstr "隐藏 <abbr title=\"Extended Service Set Identifier\">ESSID</abbr>"
+
+msgid "Where the ESSID is hidden, clients may fail to roam and airtime efficiency may be significantly reduced."
+msgstr "当隐藏 ESSID 时，客户端可能无法漫游，且空口效率可能显著降低。"

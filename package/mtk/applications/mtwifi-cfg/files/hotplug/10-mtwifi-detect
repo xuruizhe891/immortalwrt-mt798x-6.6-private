@@ -1,6 +1,16 @@
 #!/bin/sh
 
-[ "${ACTION}" = "add" ] && [ "${INTERFACE%%[0-9]}" = "ra" ] &&  {
+[ "${ACTION}" = "add" ] || exit 0
+
+# ECR-v11-099: 原判据 ${INTERFACE%%[0-9]} 只剥离一位数字: ra0 至 ra9 得 ra, ra10 得 ra1,
+# rai0 得 rai, 因此 ra10 及以上与 5G/6G 主接口都不触发。主接口前缀为 ra、rai、rax
+# （见各 l1profile 的 main_ifname）, 改按首个数字前的完整前缀判定。
+case "${INTERFACE%%[0-9]*}" in
+	ra|rai|rax) ;;
+	*) exit 0 ;;
+esac
+
+{
 	if [ ! -f /etc/config/wireless ]; then
 		need_up=1
 	fi
