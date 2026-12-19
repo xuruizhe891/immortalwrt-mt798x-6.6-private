@@ -11,6 +11,12 @@
 # [已固化] 9992-dsa-exthnat-fix.patch -- dtsi 四 hunk 已固化进 mt7988a.dtsi；pcie 两 hunk 拆为 9992-pcie-mediatek-gen3-shutdown-fix.patch 继续生效
 # [已固化] 9993.patch -- 内容已固化进 files-6.6/arch/arm64/boot/dts/mediatek/mt7988a.dtsi
 # [已固化] 999-3067-net-ethernet-mediatek-fix-build-warnings.patch -- 内容已固化进 files-6.6 的 mtk_eth_dbg.c、mtk_hnat/hnat_nf_hook.c 与 wifi_utility/pci_mediatek_rbus.c
+# [已固化] 863-arm64-dts-mt7986-add-sound-wm8960.patch -- 内容已固化进 files-6.6/arch/arm64/boot/dts/mediatek/mt7986a-rfb-spim-nand.dts
+# [已固化] 999-2001-arm64-dts-mt7988-aqr-10gphy-disable-eee.patch -- 内容已固化进 files-6.6 的 mt7988a-rfb-eth1-aqr.dtso、eth1-cux3410.dtso、eth2-aqr.dtso、eth2-cux3410.dtso
+# [已固化] 999-2002-arm64-dts-mt7988-increase-mdc-for-aqr-10gphy.patch -- 内容已固化进 files-6.6 的四个 aqr/cux dtso 与 mt7988a-rfb.dts
+# [已固化] 999-2003-arm64-dts-mt7988-use-software-reset-for-aqr-10gphy.patch -- 内容已固化进 files-6.6 的四个 aqr/cux dtso
+# [已固化] 999-2004-arm64-dts-mt7988-fix-typo-for-the-LAN-and-WAN-MAC-address.patch -- 内容已固化进 files-6.6/arch/arm64/boot/dts/mediatek/mt7988a-rfb-spim-nand-factory.dtso
+# [已固化] 999-3057-dts-88d-option-type-2-support.patch -- 内容已固化进 files-6.6/arch/arm64/boot/dts/mediatek/mt7988d-rfb.dts
 #
 # 生效补丁清单(件数以 grep -cE '^[^#]' series 现取; 2026-11-19 实测 329; 本行旧算式 331 = 原 336 减 6 已固化加 1 拆分新增已过期, 后续增删未同步):
 0101-add-mtk-wifi-utility-rbus.patch
@@ -121,7 +127,6 @@
 860-v6.7-09-ASoC-mediatek-mt7986-add-sample-rate-checker.patch
 861-pending-10-ASoC-mediatek-mt7986-silence-error-in-case-of-EPROBE.patch
 862-arm64-dts-mt7986-add-afe.patch
-863-arm64-dts-mt7986-add-sound-wm8960.patch
 864-arm64-dts-mt7986-add-sound-overlay-for-bpi-r3.patch
 900-dts-mt7622-bpi-r64-aliases-for-dtoverlay.patch
 901-arm-add-cmdline-override.patch
@@ -163,10 +168,6 @@
 999-1721-v6.13-net-phy-2p5g-eee-backport-net-phy-fix-phy_ethtool_set_eee-incorrectly-enabling.patch
 999-1722-v6.14-net-phy-2p5g-eee-backport-net-phylib-eee-cleanups.patch
 999-1723-v6.10-net-phy-sfp-allow-use-2500base-X-for-2500base-T-modules.patch
-999-2001-arm64-dts-mt7988-aqr-10gphy-disable-eee.patch
-999-2002-arm64-dts-mt7988-increase-mdc-for-aqr-10gphy.patch
-999-2003-arm64-dts-mt7988-use-software-reset-for-aqr-10gphy.patch
-999-2004-arm64-dts-mt7988-fix-typo-for-the-LAN-and-WAN-MAC-address.patch
 999-2100-thermal-mediatek-add-mt7988-lvts-support.patch
 999-2101-thermal-mediatek-add-mt7987-lvts-support.patch
 999-2133-pwm-mediatek-add-longer-period-support.patch
@@ -295,7 +296,6 @@
 999-3054-Fix-reinsert-wifi-module-cause-memory-leak-issue.patch
 999-3055-Fix-Eagle-mlo-tx-T.P-too-low-issue.patch
 999-3056-mtk-wed-add-mt7992-hw-path-support.patch
-999-3057-dts-88d-option-type-2-support.patch
 999-3058-mtk-wed-add-hwpath-wmm-support.patch
 999-3059-extended-wed-debugfs.patch
 999-3060-Refactor-RRO_RX_D_DRV-init-flow.patch
