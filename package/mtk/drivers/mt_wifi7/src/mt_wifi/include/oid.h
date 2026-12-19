@@ -11,6 +11,10 @@
  * or in part, shall be strictly prohibited.
 */
 /*
+ * ECR 变更索引:
+ * - ECR-v11-100: security_type 改为 12 字节位图结构
+ */
+/*
  ***************************************************************************
  ***************************************************************************
 
@@ -1701,8 +1705,8 @@ struct proxy_arp_entry {
 
 struct security_type {
 	UINT32 ifindex;
-	UINT8 auth_mode;
-	UINT8 encryp_type;
+	UINT32 auth_mode;	/* ECR-v11-100: AKM 位图, 与 iwinfo 的 security_info 对齐 */
+	UINT32 encryp_type;	/* ECR-v11-100: PairwiseCipher 位图 */
 };
 
 struct wnm_req_data {

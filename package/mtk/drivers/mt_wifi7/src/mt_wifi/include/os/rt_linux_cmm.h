@@ -24,6 +24,10 @@
     ---------    ----------    ----------------------------------------------
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: 旧 WEXT 入口恢复所需的网卡私有字段映射
+ */
 
 #ifndef __RT_LINUX_CMM_H__
 #define __RT_LINUX_CMM_H__
@@ -185,6 +189,10 @@ typedef struct completion RTMP_OS_COMPLETION;
 #define RtmpHashListAddBefore(n, h) hlist_add_before(n, h)
 #define RtmpHashListForEach(p, h, m) hlist_for_each_entry(p, h, m)
 #define RtmpHashListForEachSafe(p, n, h, m) hlist_for_each_entry_safe(p, n, h, m)
+
+/* ECR-v11-100: 映射到 osal 导出函数, 不解析其内部结构; 未编入本构建的 sta_ioctl.c 旧副本沿用 WDEV 映射 */
+#define RTMP_OS_NETDEV_GET_WDEV		mt_os_net_dev_get_wdev
+#define RT_DEV_PRIV_FLAGS_GET		mt_os_net_dev_get_priv_flags
 
 #endif /* __RT_LINUX_CMM_H__ */
 

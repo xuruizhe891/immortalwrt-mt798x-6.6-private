@@ -11,6 +11,12 @@
  * or in part, shall be strictly prohibited.
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-100: CCA 查询与 TMAC/AGG 查询完成后按成功返回, 避免分发层把已执行完的查询判为失败;
+ *   AGG 文本拼接失败的分支按失败返回
+ */
+
 #ifdef MT7990
 
 #include "rt_config.h"
@@ -243,7 +249,8 @@ static INT32 chip_show_tmac_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	MTWF_PRINT("SLOT Time, Band1 (unit: 1us) = %d\n", GET_ICR_SLOT_TIME(Value));
 	RTMP_IO_READ32(pAd->hdev_ctrl, TMAC_ATCR, &Value);
 	MTWF_PRINT("Aggregation Timeout (unit: 50ns) = 0x%x\n", GET_AGG_TOUT(Value));
-	return 0;
+	/* ECR-v11-100: 本函数已完成寄存器读取与打印, 返回 0 会被 show 分发判为失败 */
+	return TRUE;
 }
 
 static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
@@ -279,7 +286,7 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 			band_offset = IP1_BN0_WF_AGG_TOP_BASE - BN0_WF_AGG_TOP_BASE;
 			break;
 		default:
-			return 0;
+			return FALSE;
 		}
 
 		MTWF_PRINT("Band %d AGG Status\n", band_idx);
@@ -329,7 +336,7 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 			band_offset = IP1_BN0_WF_MIB_TOP_BASE - BN0_WF_MIB_TOP_BASE;
 			break;
 		default:
-			return 0;
+			return FALSE;
 		}
 
 		MTWF_PRINT("===AMPDU Related Counters===\n");
@@ -400,7 +407,7 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 		ret = snprintf(full_str, sizeof(full_str), "%13s ", "Tx Agg Range:");
 		if (os_snprintf_error(sizeof(full_str), ret)) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-			return 1;
+			return FALSE;
 		}
 
 		for (row_idx = 0; row_idx < 4; row_idx++) {
@@ -411,13 +418,13 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 					ret = snprintf(partial_str, sizeof(partial_str), "%d", agg_rang_sel[idx]);
 					if (os_snprintf_error(sizeof(partial_str), ret)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-						return 1;
+						return FALSE;
 					}
 				} else {
 					ret = snprintf(partial_str, sizeof(partial_str), "%d~%d", start_range, agg_rang_sel[idx]);
 					if (os_snprintf_error(sizeof(partial_str), ret)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-						return 1;
+						return FALSE;
 					}
 				}
 
@@ -425,7 +432,7 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 				ret = snprintf(full_str + strlen(full_str), sizeof(full_str) - strlen(full_str), "%-11s ", partial_str);
 				if (ret < 0 || strlen(full_str) >= sizeof(full_str)) {
 					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-					return 1;
+					return FALSE;
 				}
 			}
 
@@ -443,13 +450,13 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 						"Burst ratio:");
 					if (os_snprintf_error(sizeof(full_str), ret)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-						return 1;
+						return FALSE;
 					}
 				} else {
 					ret = snprintf(full_str, sizeof(full_str), "%13s ", "");
 					if (os_snprintf_error(sizeof(full_str), ret)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-						return 1;
+						return FALSE;
 					}
 				}
 
@@ -460,13 +467,13 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 						div64_u64(count, total_burst));
 					if (os_snprintf_error(sizeof(partial_str), ret)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-						return 1;
+						return FALSE;
 					}
 					ret = snprintf(full_str + strlen(full_str), sizeof(full_str) - strlen(full_str),
 						"%-11s ", partial_str);
 					if (ret < 0 || strlen(full_str) >= sizeof(full_str)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-						return 1;
+						return FALSE;
 					}
 				}
 
@@ -477,13 +484,13 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 						"MDPU ratio:");
 					if (os_snprintf_error(sizeof(full_str), ret)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-						return 1;
+						return FALSE;
 					}
 				} else {
 					ret = snprintf(full_str, sizeof(full_str), "%13s ", "");
 					if (os_snprintf_error(sizeof(full_str), ret)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-						return 1;
+						return FALSE;
 					}
 				}
 
@@ -494,13 +501,13 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 						div64_u64(count, total_ampdu));
 					if (os_snprintf_error(sizeof(partial_str), ret)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-						return 1;
+						return FALSE;
 					}
 					ret = snprintf(full_str + strlen(full_str), sizeof(full_str) - strlen(full_str),
 						"%-11s ", partial_str);
 					if (ret < 0 || strlen(full_str) >= sizeof(full_str)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-						return 1;
+						return FALSE;
 					}
 				}
 
@@ -510,13 +517,14 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 			ret = snprintf(full_str, sizeof(full_str), "%13s ", "");
 			if (os_snprintf_error(sizeof(full_str), ret)) {
 				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
-				return 1;
+				return FALSE;
 			}
 		}
 #ifndef CONFIG_AP_SUPPORT
 	}
 #endif
-	return 0;
+	/* ECR-v11-100: 查询完成后按成功返回, 返回 0 会被 show 分发判为失败 */
+	return TRUE;
 }
 
 static INT32 chip_dump_mib_info(
@@ -1146,7 +1154,8 @@ static INT32 chip_show_cca_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	MTWF_PRINT("-- CCA Prim: %d, SE20: %d, SEC40: %d\n",
 			  ((val & (1 << 14)) >> 14), ((val & (1 << 6)) >> 6),
 			  ((val & (1 << 5)) >> 5));
-	return 0;
+	/* ECR-v11-100: 本函数已完成寄存器读取与打印, 返回 0 会被 show 分发判为失败 */
+	return TRUE;
 }
 
 static INT32 chip_set_cca_en(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
