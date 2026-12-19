@@ -8,7 +8,8 @@
  *   mtk_get_frequency 与 scanlist 支持 6G 判定与信道换算, htmode 未知带宽按 NOHT 上报;
  *   assoclist 输出清零, 按最强有效链输出 signal 并以同链 SNR 计算 noise, DCM 从驱动 ABI 独立位读取;
  *   signal/quality 无数据源返回 -1, 加密映射补充 WPA2/WPA3 与 SAE/FT-SAE/SUITEB AKM 并清零输出;
- *   提供 lookup_phy 与 survey/phy_path 失败桩; mtd 标识读取失败或 id 全 0 时回退 l1profile
+ *   提供 lookup_phy 与 survey/phy_path 失败桩; mtd 标识读取失败或 id 全 0 时回退 l1profile;
+ *   硬件标识按进程生命周期缓存, 避免每次查询重读 mtd 与 l1profile
  */
 #include <errno.h>
 #include <inttypes.h>
@@ -1477,16 +1478,28 @@ static int mtk_get_hardware_id_from_l1profile(struct iwinfo_hardware_id *id)
 static int mtk_get_hardware_id(const char *dev, char *buf)
 {
 	struct iwinfo_hardware_id *id = (struct iwinfo_hardware_id *)buf;
+	static struct iwinfo_hardware_id cached_id;
+	static int cached;
+	static int cached_ret;
 	int ret = 0;
 
-	memset(id, 0, sizeof(*id));
+	/* ECR-v11-102: 硬件标识在一次进程生命周期内不变, 缓存 mtd 与 l1profile 的读取结果;
+	 * 未缓存时每次查询都会 open /dev/mtdblockN 后 mmap 映射并扫描整段 factory 分区,
+	 * 关闭句柄后块设备页缓存被回收, 后续查询仍从闪存重读整段分区;
+	 * rpc_luci_get_iwinfo 对每个接口与 radio 查询 hardware_id 与 hardware_name,
+	 * 多数界面加载与轮询都会反复触发. */
+	if (!cached) {
+		memset(&cached_id, 0, sizeof(cached_id));
+		cached_ret = iwinfo_hardware_id_from_mtd(&cached_id);
+		/* ECR-v11-102: mtd 返回非 0 或 id 全 0 时回退 l1profile;
+		 * 0001 补丁在未识别标识时继续走 mmap 解析路径, 无命中返回 -1. */
+		if (cached_ret != 0 || (!cached_id.vendor_id && !cached_id.device_id))
+			cached_ret = mtk_get_hardware_id_from_l1profile(&cached_id);
+		cached = 1;
+	}
 
-	ret = iwinfo_hardware_id_from_mtd(id);
-	/* ECR-v11-102: mtd 返回非 0 或 id 全 0 时回退 l1profile;
-	 * 0001 补丁在未识别标识时继续走 mmap 解析路径, 无命中返回 -1. */
-	if (ret != 0 || (!id->vendor_id && !id->device_id))
-		ret = mtk_get_hardware_id_from_l1profile(id);
-
+	memcpy(id, &cached_id, sizeof(*id));
+	ret = cached_ret;
 	return ret;
 }
 
