@@ -20,6 +20,10 @@
  *   host 数组与表项访问前的判界; 二次提交把 TLV 头纳入载荷判据,
  *   全 STA 统计事件按载荷截断项数并逐项遍历无效编号
  * - ECR-v11-100: SNR 事件的空指针、载荷长度与 TLV 标签校验
+ * - ECR-v11-117: EEPROM 与 EFUSE 统一命令响应按 TLV 头、期望标签、TLV 剩余
+ *   长度与目标缓冲容量判界, EFUSE 各命令使用独立响应入口; 第 2 次提交校验
+ *   TAG_LEN 覆盖头部且不超过剩余长度, 并仅按声明长度交给处理函数; 固件响应
+ *   TAG_LEN 为 0(未填)时按剩余长度处理
  */
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -2008,6 +2012,34 @@ VOID UniEventEepromAccessRead(struct cmd_msg *msg, char *Data, UINT16 Len)
 {
 	struct UNI_EVENT_EEPROM_ACCESS_T *pCmdAccessEeprom = (struct UNI_EVENT_EEPROM_ACCESS_T *)Data;
 	struct EEPROM_ACCESS_DATA_T *pEepromValue = NULL;
+	UINT32 u4FixedLen = (UINT32)offsetof(struct UNI_EVENT_EEPROM_ACCESS_T, aucData);
+	UINT32 u4DataLen = 0;
+
+	pEepromValue = (struct EEPROM_ACCESS_DATA_T *)msg->attr.rsp.wb_buf_in_calbk;
+	if (!pEepromValue || !pEepromValue->pIsValid || !pEepromValue->pValue) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid callback buffer\n");
+		return;
+	}
+
+	/* ECR-v11-117: 数据长度受 TLV 剩余字节数与调用方缓冲容量双向限制 */
+	if (Len < u4FixedLen) {
+		*pEepromValue->pIsValid = 0;
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid length = %d\n", Len);
+		return;
+	}
+
+	u4DataLen = le2cpu32(pCmdAccessEeprom->u4DataLen);
+	if (u4DataLen > (UINT32)sizeof(pCmdAccessEeprom->aucData) ||
+		u4DataLen > (UINT32)(Len - u4FixedLen) ||
+		u4DataLen > pEepromValue->u4BufLen) {
+		*pEepromValue->pIsValid = 0;
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid data length: %u, tlv len: %d, buf len: %u\n",
+			u4DataLen, Len, pEepromValue->u4BufLen);
+		return;
+	}
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_DEBUG,
 			"\n");
@@ -2015,10 +2047,9 @@ VOID UniEventEepromAccessRead(struct cmd_msg *msg, char *Data, UINT16 Len)
 			"Address:%x,IsValied:%x\n",
 			  le2cpu32(pCmdAccessEeprom->u4Address),
 			  le2cpu32(pCmdAccessEeprom->u4Valid));
-	pEepromValue = (struct EEPROM_ACCESS_DATA_T *)msg->attr.rsp.wb_buf_in_calbk;
 	*pEepromValue->pIsValid = le2cpu32(pCmdAccessEeprom->u4Valid);
 	os_move_mem(&pEepromValue->pValue[0],
-				&pCmdAccessEeprom->aucData[0], pCmdAccessEeprom->u4DataLen);
+				&pCmdAccessEeprom->aucData[0], u4DataLen);
 }
 
 void UniEventEepromAccessWrite(
@@ -2028,15 +2059,36 @@ void UniEventEepromAccessWrite(
 {
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_EEPROM_CONTROL);
+	UINT32 tags_len;
+	UINT32 required_len = offsetof(struct UNI_EVENT_EEPROM_ACCESS_T, u4Valid) +
+			      sizeof(((struct UNI_EVENT_EEPROM_ACCESS_T *)0)->u4Valid);
+	UINT16 u2TlvLen = 0;
 	struct UNI_EVENT_EEPROM_ACCESS_T *pCmdAccessEeprom;
 
-	if (payload_len < fixed_len) {
+	if (payload_len < fixed_len + sizeof(struct TAG_HDR)) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
 			"invalid length = %d\n", payload_len);
 		return;
 	}
 
+	tags_len = payload_len - fixed_len;
 	tag = (UINT8 *)payload + fixed_len;
+
+	/* ECR-v11-117: 固件响应 TAG_LEN 为 0(未填)时按剩余长度使用, 非 0 时校验声明长度 */
+	u2TlvLen = TAG_LEN(tag);
+	if (u2TlvLen == 0)
+		u2TlvLen = (UINT16)tags_len;
+
+	/* ECR-v11-117: TLV 声明长度须覆盖 u4Valid 且不超过剩余长度 */
+	if (TAG_ID(tag) != UNI_EVENT_EEPROM_ACCESS ||
+	    (UINT32)u2TlvLen < sizeof(struct TAG_HDR) ||
+	    (UINT32)u2TlvLen > tags_len ||
+	    (UINT32)u2TlvLen < required_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid event tag = %u, length = %u, remaining = %u\n",
+			TAG_ID(tag), u2TlvLen, tags_len);
+		return;
+	}
 
 	pCmdAccessEeprom = (struct UNI_EVENT_EEPROM_ACCESS_T *)tag;
 
@@ -2055,6 +2107,8 @@ void UniEventEepromHandleEvent(
 	UINT32 tags_len;
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_EEPROM_CONTROL);
+	UINT16 u2Tag = 0;
+	UINT16 u2TlvLen = 0;
 
 	if (payload_len < fixed_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
@@ -2065,14 +2119,31 @@ void UniEventEepromHandleEvent(
 	tags_len = payload_len - fixed_len;
 	tag = (UINT8 *)payload + fixed_len;
 
-	switch (*tag) {
+	/* ECR-v11-117: TLV 头需完整可读, 按 16 位标签全值分发 */
+	if (tags_len < sizeof(struct TAG_HDR)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid tlv length = %u\n", tags_len);
+		return;
+	}
+	u2Tag = TAG_ID(tag);
+	u2TlvLen = TAG_LEN(tag);
+	/* ECR-v11-117: 固件响应 TAG_LEN 为 0(未填)时按剩余长度使用, 非 0 时校验声明长度 */
+	if (u2TlvLen == 0)
+		u2TlvLen = (UINT16)tags_len;
+	else if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid tlv length = %u, remaining = %u\n", u2TlvLen, tags_len);
+		return;
+	}
+
+	switch (u2Tag) {
 	case UNI_EVENT_EEPROM_ACCESS:
-		UniEventEepromAccessRead(msg, tag, tags_len);
+		UniEventEepromAccessRead(msg, (char *)tag, u2TlvLen);
 		break;
 
 	default:
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_DEBUG,
-			"invalid event tag = %d\n", *tag);
+			"invalid event tag = %d\n", u2Tag);
 		break;
 	}
 }
@@ -2082,6 +2153,22 @@ VOID UniEventEfuseAccessRead(struct cmd_msg *msg, char *Data, UINT16 Len)
 {
 	struct UNI_EVENT_EFUSE_ACCESS_T *pCmdAccessEfuse = (struct UNI_EVENT_EFUSE_ACCESS_T *)Data;
 	EFUSE_ACCESS_DATA_T *pEfuseValue = NULL;
+	UINT32 u4FixedLen = (UINT32)offsetof(struct UNI_EVENT_EFUSE_ACCESS_T, aucData);
+
+	pEfuseValue = (EFUSE_ACCESS_DATA_T *)msg->attr.rsp.wb_buf_in_calbk;
+	if (!pEfuseValue || !pEfuseValue->pIsValid || !pEfuseValue->pValue) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid callback buffer\n");
+		return;
+	}
+
+	/* ECR-v11-117: 响应需覆盖固定头与固定读取块 */
+	if (Len < u4FixedLen + EFUSE_BLOCK_SIZE) {
+		*pEfuseValue->pIsValid = 0;
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid length = %d\n", Len);
+		return;
+	}
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_DEBUG,
 			"\n");
@@ -2089,7 +2176,6 @@ VOID UniEventEfuseAccessRead(struct cmd_msg *msg, char *Data, UINT16 Len)
 			"Address:%x,IsValied:%x\n",
 			  le2cpu32(pCmdAccessEfuse->u4Address),
 			  le2cpu32(pCmdAccessEfuse->u4Valid));
-	pEfuseValue = (EFUSE_ACCESS_DATA_T *)msg->attr.rsp.wb_buf_in_calbk;
 	*pEfuseValue->pIsValid = le2cpu32(pCmdAccessEfuse->u4Valid);
 	os_move_mem(&pEfuseValue->pValue[0],
 				&pCmdAccessEfuse->aucData[0], EFUSE_BLOCK_SIZE);
@@ -2099,6 +2185,21 @@ VOID UniEventFreeBlockCount(struct cmd_msg *msg, char *Data, UINT16 Len)
 {
 	struct UNI_EVENT_EFUSE_FREE_BLOCK_T *pCmdEfuseFreeBlockCount = (struct UNI_EVENT_EFUSE_FREE_BLOCK_T *)Data;
 	EXT_EVENT_EFUSE_FREE_BLOCK_V1_T *pEfuseFreeCount = NULL;
+	UINT32 u4FixedLen = sizeof(struct UNI_EVENT_EFUSE_FREE_BLOCK_T);
+
+	/* ECR-v11-117: 响应需覆盖固定头, 回调缓冲缺失时不写入 */
+	if (Len < u4FixedLen) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_INFO,
+			"invalid length = %d\n", Len);
+		return;
+	}
+
+	pEfuseFreeCount = (EXT_EVENT_EFUSE_FREE_BLOCK_V1_T *)msg->attr.rsp.wb_buf_in_calbk;
+	if (!pEfuseFreeCount) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_INFO,
+			"invalid callback buffer\n");
+		return;
+	}
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_DEBUG,
 			"\n");
@@ -2107,7 +2208,6 @@ VOID UniEventFreeBlockCount(struct cmd_msg *msg, char *Data, UINT16 Len)
 			  (pCmdEfuseFreeBlockCount->ucGetFreeBlock),
 			  (pCmdEfuseFreeBlockCount->ucTotalBlockNum));
 
-	pEfuseFreeCount = (EXT_EVENT_EFUSE_FREE_BLOCK_V1_T *)msg->attr.rsp.wb_buf_in_calbk;
 	pEfuseFreeCount->ucFreeBlockNum = pCmdEfuseFreeBlockCount->ucGetFreeBlock;
 	pEfuseFreeCount->ucTotalBlockNum = pCmdEfuseFreeBlockCount->ucTotalBlockNum;
 }
@@ -2115,10 +2215,40 @@ VOID UniEventFreeBlockCount(struct cmd_msg *msg, char *Data, UINT16 Len)
 VOID UniEventFreeBlockCountV2(struct cmd_msg *msg, char *Data, UINT16 Len)
 {
 	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)msg->priv;
-	struct _RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+	struct _RTMP_CHIP_CAP *cap = NULL;
 	struct UNI_EVENT_EFUSE_FREE_BLOCK_T *pCmdEfuseFreeBlockCount = (struct UNI_EVENT_EFUSE_FREE_BLOCK_T *)Data;
 	struct _EXT_EVENT_EFUSE_FREE_BLOCK_V2_T *pEfuseFreeCount = NULL;
+	UINT32 u4FixedLen = sizeof(struct UNI_EVENT_EFUSE_FREE_BLOCK_T);
+	UINT32 u4NeedLen = 0;
 	int i = 0;
+
+	if (!pAd || !pAd->hdev_ctrl) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_INFO,
+			"invalid adapter\n");
+		return;
+	}
+
+	cap = hc_get_chip_cap(pAd->hdev_ctrl);
+	if (!cap) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_INFO,
+			"invalid chip cap\n");
+		return;
+	}
+
+	/* ECR-v11-117: V2 响应每 bank 对应一个固定长度项 */
+	u4NeedLen = u4FixedLen * (UINT32)cap->efuse_total_bank_num;
+	if (Len < u4NeedLen) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_INFO,
+			"invalid length = %d, need %u\n", Len, u4NeedLen);
+		return;
+	}
+
+	pEfuseFreeCount = (struct _EXT_EVENT_EFUSE_FREE_BLOCK_V2_T *)msg->attr.rsp.wb_buf_in_calbk;
+	if (!pEfuseFreeCount) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_INFO,
+			"invalid callback buffer\n");
+		return;
+	}
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_COUNTER_INFO, DBG_LVL_DEBUG,
 			"\n");
@@ -2126,8 +2256,6 @@ VOID UniEventFreeBlockCountV2(struct cmd_msg *msg, char *Data, UINT16 Len)
 			"ucGetFreeBlock:%d,ucTotalBlockNum:%d\n",
 			  (pCmdEfuseFreeBlockCount->ucGetFreeBlock),
 			  (pCmdEfuseFreeBlockCount->ucTotalBlockNum));
-
-	pEfuseFreeCount = (struct _EXT_EVENT_EFUSE_FREE_BLOCK_V2_T *)msg->attr.rsp.wb_buf_in_calbk;
 
 	for (i = 0; i < cap->efuse_total_bank_num; i++) {
 		pEfuseFreeCount[i].ucFreeBlockNum = pCmdEfuseFreeBlockCount[i].ucGetFreeBlock;
@@ -2146,7 +2274,24 @@ VOID UniEventEfuseBufferRDRsp(struct cmd_msg *msg, char *Data, UINT16 Len)
 {
 	int i = 0;
 	struct UNI_EVENT_EFUSE_BUFFER_MODE_READ_T *UniEventResult = (struct UNI_EVENT_EFUSE_BUFFER_MODE_READ_T *)Data;
-	CHAR *pEepromData =	(CHAR *)msg->attr.rsp.wb_buf_in_calbk;
+	EFUSE_BUFFER_MODE_READ_DATA_T *pReadData = (EFUSE_BUFFER_MODE_READ_DATA_T *)msg->attr.rsp.wb_buf_in_calbk;
+	CHAR *pEepromData;
+	UINT32 u4FixedLen = sizeof(struct UNI_EVENT_EFUSE_BUFFER_MODE_READ_T);
+
+	/* ECR-v11-117: 回调上下文缺失时不读取固件数据, u2Count 受 TLV 剩余与目标容量限制 */
+	if (!pReadData || !pReadData->pBuffer) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid callback buffer\n");
+		return;
+	}
+
+	if (Len < u4FixedLen) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid length = %d\n", Len);
+		return;
+	}
+
+	pEepromData = (CHAR *)pReadData->pBuffer;
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_DEBUG,
 			"Len = 0x%x\n", Len);
@@ -2160,10 +2305,20 @@ VOID UniEventEfuseBufferRDRsp(struct cmd_msg *msg, char *Data, UINT16 Len)
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_DEBUG,
 			"UniEventResult->u2Offset = 0x%x\n",
 			  UniEventResult->u2Offset);
-	UniEventResult->u2Count = le2cpu32(UniEventResult->u2Count);
+	UniEventResult->u2Count = le2cpu16(UniEventResult->u2Count);
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_DEBUG,
 			"UniEventResult->u4Count = 0x%x\n",
 			  UniEventResult->u2Count);
+
+	if ((UINT32)UniEventResult->u2Count > (UINT32)(Len - u4FixedLen) ||
+	    (UINT32)UniEventResult->u2Count > (UINT32)pReadData->u2BufLen) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid count = %u, tlv len: %d, buf len: %u\n",
+			(UINT32)UniEventResult->u2Count, Len,
+			(UINT32)pReadData->u2BufLen);
+		return;
+	}
+
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_DEBUG, "EEProm Content: 0x%p\n\r",
 			 &UniEventResult->BinContent[i]);
 	for (i = 0; i < UniEventResult->u2Count; i++) {
@@ -2186,15 +2341,36 @@ void UniEventEfuseAccessWrite(
 {
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_EFUSE_CONTROL);
+	UINT32 tags_len;
+	UINT32 required_len = offsetof(struct UNI_EVENT_EFUSE_ACCESS_T, u4Valid) +
+			      sizeof(((struct UNI_EVENT_EFUSE_ACCESS_T *)0)->u4Valid);
+	UINT16 u2TlvLen = 0;
 	struct UNI_EVENT_EFUSE_ACCESS_T *pCmdAccessEfuse;
 
-	if (payload_len < fixed_len) {
+	if (payload_len < fixed_len + sizeof(struct TAG_HDR)) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
 			"invalid length = %d\n", payload_len);
 		return;
 	}
 
+	tags_len = payload_len - fixed_len;
 	tag = (UINT8 *)payload + fixed_len;
+
+	/* ECR-v11-117: 固件响应 TAG_LEN 为 0(未填)时按剩余长度使用, 非 0 时校验声明长度 */
+	u2TlvLen = TAG_LEN(tag);
+	if (u2TlvLen == 0)
+		u2TlvLen = (UINT16)tags_len;
+
+	/* ECR-v11-117: TLV 声明长度须覆盖 u4Valid 且不超过剩余长度 */
+	if (TAG_ID(tag) != UNI_EVENT_EFUSE_ACCESS ||
+	    (UINT32)u2TlvLen < sizeof(struct TAG_HDR) ||
+	    (UINT32)u2TlvLen > tags_len ||
+	    (UINT32)u2TlvLen < required_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid event tag = %u, length = %u, remaining = %u\n",
+			TAG_ID(tag), u2TlvLen, tags_len);
+		return;
+	}
 
 	pCmdAccessEfuse = (struct UNI_EVENT_EFUSE_ACCESS_T *)tag;
 
@@ -2204,14 +2380,18 @@ void UniEventEfuseAccessWrite(
 			  le2cpu32(pCmdAccessEfuse->u4Address), le2cpu32(pCmdAccessEfuse->u4Valid));
 }
 
-void UniEventEffuseHandleEvent(
-	struct cmd_msg *msg,
-	char  *payload,
-	UINT16 payload_len)
+/* ECR-v11-117: 各命令使用独立入口并校验期望标签, 避免按其它命令的结构解释回调缓冲 */
+static void UniEventEfuseTlvRspHandle(struct cmd_msg *msg, char *payload, UINT16 payload_len,
+	UINT16 u2ExpectedTag, void (*pfnHandler)(struct cmd_msg *, char *, UINT16))
 {
 	UINT32 tags_len;
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_EFUSE_CONTROL);
+	UINT16 u2TlvLen;
+
+	if (!pfnHandler) {
+		return;
+	}
 
 	if (payload_len < fixed_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
@@ -2222,24 +2402,56 @@ void UniEventEffuseHandleEvent(
 	tags_len = payload_len - fixed_len;
 	tag = (UINT8 *)payload + fixed_len;
 
-	switch (*tag) {
-	case UNI_EVENT_EFUSE_ACCESS:
-		UniEventEfuseAccessRead(msg, tag, tags_len);
-		break;
-
-	case UNI_EVENT_EFUSE_FREE_BLOCK:
-		UniEventFreeBlockCount(msg, tag, tags_len);
-		break;
-
-	case UNI_EVENT_EFUSE_BUFFER_MODE_READ:
-		UniEventEfuseBufferRDRsp(msg, tag, tags_len);
-		break;
-
-	default:
-		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_DEBUG,
-			"invalid event tag = %d\n", *tag);
-		break;
+	if (tags_len < sizeof(struct TAG_HDR)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid tlv length = %u\n", tags_len);
+		return;
 	}
+
+	if (TAG_ID(tag) != u2ExpectedTag) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid event tag = %u, expect = %u\n", TAG_ID(tag), u2ExpectedTag);
+		return;
+	}
+
+	/* ECR-v11-117: 固件响应 TAG_LEN 为 0(未填)时按剩余长度使用, 非 0 时校验声明长度 */
+	u2TlvLen = TAG_LEN(tag);
+	if (u2TlvLen == 0)
+		u2TlvLen = (UINT16)tags_len;
+	else if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid tlv length = %u, remaining = %u\n", u2TlvLen, tags_len);
+		return;
+	}
+
+	pfnHandler(msg, (char *)tag, u2TlvLen);
+}
+
+void UniEventEfuseAccessReadHandleEvent(
+	struct cmd_msg *msg,
+	char  *payload,
+	UINT16 payload_len)
+{
+	UniEventEfuseTlvRspHandle(msg, payload, payload_len,
+		UNI_EVENT_EFUSE_ACCESS, UniEventEfuseAccessRead);
+}
+
+void UniEventEfuseFreeBlockHandleEvent(
+	struct cmd_msg *msg,
+	char  *payload,
+	UINT16 payload_len)
+{
+	UniEventEfuseTlvRspHandle(msg, payload, payload_len,
+		UNI_EVENT_EFUSE_FREE_BLOCK, UniEventFreeBlockCount);
+}
+
+void UniEventEfuseBufferReadHandleEvent(
+	struct cmd_msg *msg,
+	char  *payload,
+	UINT16 payload_len)
+{
+	UniEventEfuseTlvRspHandle(msg, payload, payload_len,
+		UNI_EVENT_EFUSE_BUFFER_MODE_READ, UniEventEfuseBufferRDRsp);
 }
 
 void UniEventEfuseHandleEventV2(
@@ -2250,6 +2462,8 @@ void UniEventEfuseHandleEventV2(
 	UINT32 tags_len;
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_EFUSE_CONTROL);
+	UINT16 u2Tag = 0;
+	UINT16 u2TlvLen = 0;
 
 	if (payload_len < fixed_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
@@ -2260,15 +2474,32 @@ void UniEventEfuseHandleEventV2(
 	tags_len = payload_len - fixed_len;
 	tag = (UINT8 *)payload + fixed_len;
 
-	switch (*tag) {
+	/* ECR-v11-117: TLV 头需完整可读, 按 16 位标签全值分发 */
+	if (tags_len < sizeof(struct TAG_HDR)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid tlv length = %u\n", tags_len);
+		return;
+	}
+	u2Tag = TAG_ID(tag);
+	u2TlvLen = TAG_LEN(tag);
+	/* ECR-v11-117: 固件响应 TAG_LEN 为 0(未填)时按剩余长度使用, 非 0 时校验声明长度 */
+	if (u2TlvLen == 0)
+		u2TlvLen = (UINT16)tags_len;
+	else if ((UINT32)u2TlvLen < sizeof(struct TAG_HDR) || (UINT32)u2TlvLen > tags_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_INFO,
+			"invalid tlv length = %u, remaining = %u\n", u2TlvLen, tags_len);
+		return;
+	}
+
+	switch (u2Tag) {
 	case UNI_EVENT_EFUSE_FREE_BLOCK:
 		/* support multi bank on v2 */
-		UniEventFreeBlockCountV2(msg, tag, tags_len);
+		UniEventFreeBlockCountV2(msg, (char *)tag, u2TlvLen);
 		break;
 
 	default:
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_EFUSE, DBG_LVL_DEBUG,
-			"invalid event tag = %d\n", *tag);
+			"invalid event tag = %d\n", u2Tag);
 		break;
 	}
 }

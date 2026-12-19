@@ -25,6 +25,11 @@
 	--------    ----------    ----------------------------------------------
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-117: 按固件 u4Valid 非 0 表示有效修正读取结果日志的条件, 返回值语义不变
+ */
+
 
 #include	"rt_config.h"
 
@@ -124,13 +129,15 @@ BOOLEAN rtmp_ee_i2c_eeprom_read16(struct _RTMP_ADAPTER *pAd, UINT32 Offset, USHO
 
 	*pValue = (block[0] | (block[1] << 8));
 
-	if (isVaild) {
+	/* ECR-v11-117: 固件 u4Valid 非 0 表示有效, 0 表示无效; 本函数返回 TRUE
+	 * 表示该块无效, 只在无效时打印提示日志. */
+	if (!isVaild) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_DEBUG,
 				 "Not found valid block for this offset (%x)\n",
 				  Offset);
-		return FALSE;
-	} else
 		return TRUE;
+	} else
+		return FALSE;
 
 }
 int rtmp_ee_i2c_eeprom_write16(struct _RTMP_ADAPTER *pAd, UINT32 Offset, USHORT data)

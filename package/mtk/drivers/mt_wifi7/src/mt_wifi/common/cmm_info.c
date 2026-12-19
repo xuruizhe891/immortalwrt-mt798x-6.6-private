@@ -28,6 +28,7 @@
  *   show_i2ce2pinfo_proc 检测固件回传的 00-ff 循环测试数据,
  *   发现即打印无有效数据提示并返回失败, 不再输出 1536 行伪数据
  *   ShowWifiInterruptCntProc 检查固件查询结果, 失败时返回失败且不打印伪 0
+ * - ECR-v11-117: show e2p 参数的 dump 长度限制在本地缓冲容量内
  * - ECR-v11-102: RTMPIoctlGetMacTableStaInfo 的 AvgSnr 取最强有效 RSSI 链对应值,
  *   与 iwinfo 关联列表的 signal/noise 取链口径配对; 字节计数在固件事件值为 0 时
  *   回退主机统计; RTMPCommSiteSurveyData 的 Security 列宽固定为 37 并在超宽时截断,
@@ -23326,6 +23327,12 @@ INT32 show_e2p_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		pch = strsep(&arg, "-");
 		if (pch != NULL)
 			dump_size = os_str_tol(pch, 0, 10);
+	}
+
+	/* ECR-v11-117: dump_size 同时用于响应复制与本地打印, 不得超过本地缓冲容量 */
+	if (dump_size > MAX_EEPROM_BUFFER_SIZE) {
+		MTWF_PRINT("invalid size %d, max %d\n", dump_size, MAX_EEPROM_BUFFER_SIZE);
+		return FALSE;
 	}
 
 	MTWF_PRINT("\x1b[1;33m %s: eeprom_type=%d, offset=%d, size=%d\x1b[m \n",
