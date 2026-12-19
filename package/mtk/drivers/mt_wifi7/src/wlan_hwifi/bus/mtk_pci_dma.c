@@ -28,6 +28,11 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-118: PCIe RX DMA 描述符长度与分片页边界判界
+ */
+
 #include <linux/interrupt.h>
 #include <linux/version.h>
 #include "mac_ops.h"
@@ -1609,22 +1614,47 @@ pci_dma_dequeue(struct pci_trans *trans,
 	return pci_dma_get_buf(trans, q, idx, rx_info);
 }
 
-void
+/* ECR-v11-118: 返回 0 表示分片已挂接, 非 0 表示分片未消费且调用方需释放 rx_info->pkt */
+int
 pci_dma_gather_frag(struct pci_trans *trans, struct pci_rx_queue *rq,
 				struct mtk_bus_rx_info *rx_info)
 {
 	struct sk_buff *skb = rq->rx_frag_head;
 	struct skb_shared_info *shinfo = skb_shinfo(skb);
 	int nr_frags = shinfo->nr_frags;
+	struct page *page;
+	int offset;
 
-	if (nr_frags < ARRAY_SIZE(shinfo->frags)) {
-		struct page *page = virt_to_head_page(rx_info->pkt);
-		int offset = rx_info->pkt - page_address(page) + SKB_HEADROOM_RSV;
-
-		skb_add_rx_frag(skb, nr_frags,
-				page, offset, rx_info->len,
-				rx_pkt_total_size(rq->rx_buf_size));
+	if (rx_info->len > rq->rx_buf_size) {
+		dev_err(to_device(trans),
+			"%s(): invalid frag len %u, buf size %u\n",
+			__func__, (unsigned int)rx_info->len,
+			(unsigned int)rq->rx_buf_size);
+		return -EINVAL;
 	}
+
+	if (nr_frags >= ARRAY_SIZE(shinfo->frags)) {
+		dev_err(to_device(trans),
+			"%s(): frag table full, len %u\n",
+			__func__, (unsigned int)rx_info->len);
+		return -ENOSPC;
+	}
+
+	page = virt_to_head_page(rx_info->pkt);
+	offset = rx_info->pkt - page_address(page) + SKB_HEADROOM_RSV;
+	if (offset < 0 ||
+	    (unsigned long)offset + rx_info->len > page_size(page)) {
+		dev_err(to_device(trans),
+			"%s(): invalid frag offset %d, len %u, page size %lu\n",
+			__func__, offset, (unsigned int)rx_info->len,
+			page_size(page));
+		return -EINVAL;
+	}
+
+	skb_add_rx_frag(skb, nr_frags,
+			page, offset, rx_info->len,
+			rx_pkt_total_size(rq->rx_buf_size));
+	return 0;
 }
 
 int
@@ -1670,8 +1700,30 @@ pci_dma_rx_process(struct pci_trans *trans, struct pci_queue *q, int budget)
 			continue;
 		}
 
+		/* ECR-v11-118: SDL0 为 14 位, 超过队列接收缓冲容量时丢弃当前帧 */
+		if (rx_info.len > rq->rx_buf_size) {
+			dev_err(to_device(trans),
+				"%s(): invalid rx len %u, buf size %u\n",
+				__func__, (unsigned int)rx_info.len,
+				(unsigned int)rq->rx_buf_size);
+			put_page(virt_to_head_page(rx_info.pkt));
+			if (rq->rx_frag_head) {
+				dev_kfree_skb_any(rq->rx_frag_head);
+				rq->rx_frag_head = NULL;
+			}
+			done++;
+			continue;
+		}
+
 		if (rq->rx_frag_head) {
-			pci_dma_gather_frag(trans, rq, &rx_info);
+			if (pci_dma_gather_frag(trans, rq, &rx_info)) {
+				/* ECR-v11-118: 分片未挂接, 释放当前页与已聚合 skb */
+				put_page(virt_to_head_page(rx_info.pkt));
+				dev_kfree_skb_any(rq->rx_frag_head);
+				rq->rx_frag_head = NULL;
+				done++;
+				continue;
+			}
 
 			if (rx_info.more)
 				continue;

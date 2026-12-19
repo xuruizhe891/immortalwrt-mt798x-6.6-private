@@ -28,6 +28,11 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-118: MCU 响应长度与响应缓冲容量判界, 事件帧长度与结果头校验
+ */
+
 #include <linux/kernel.h>
 #include <linux/firmware.h>
 #include "mcu.h"
@@ -60,11 +65,18 @@ mcu_get_response(struct mtk_hw_dev *dev,
 static int
 mcu_write_back_resp(struct mtk_mcu_resp *rx_info, struct mtk_mcu_resp *resp)
 {
-	if (resp && resp->rx_data) {
-		resp->rx_len = rx_info->rx_len;
-		resp->seq = rx_info->seq;
+	if (!resp || !resp->rx_data)
+		return 0;
+
+	/* ECR-v11-118: resp->rx_len 为调用方目标缓冲容量, rx_info->rx_len 为实际响应长度 */
+	if (rx_info->rx_len < 0 || rx_info->rx_len > resp->rx_len ||
+	    (rx_info->rx_len > 0 && !rx_info->rx_data))
+		return -EINVAL;
+
+	resp->seq = rx_info->seq;
+	resp->rx_len = rx_info->rx_len;
+	if (rx_info->rx_len > 0)
 		memcpy(resp->rx_data, rx_info->rx_data, rx_info->rx_len);
-	}
 	return 0;
 }
 
@@ -91,15 +103,25 @@ mcu_parse_response(struct mtk_hw_dev *dev,
 		return -EAGAIN;
 
 	result = (struct uni_event_cmd_result *)rx_info.rx_data;
-	if (result &&
-		mcu_txblk->uni_cmd &&
-		mcu_txblk->action == MCU_ACT_SET &&
-		mcu_txblk->ack &&
-		mcu_txblk->cmd != result->cid)
-		return -EAGAIN;
+	if (mcu_txblk->uni_cmd &&
+	    mcu_txblk->action == MCU_ACT_SET &&
+	    mcu_txblk->ack) {
+		/* ECR-v11-118: 需要匹配 cid 的响应至少覆盖结果头, 避免越界读取 */
+		if (!result || rx_info.rx_len < (int)sizeof(*result)) {
+			dev_err(dev->dev, "%s(): invalid response len %d, result hdr %d\n",
+				__func__, rx_info.rx_len, (int)sizeof(*result));
+			return -EINVAL;
+		}
+		if (mcu_txblk->cmd != result->cid)
+			return -EAGAIN;
+	}
 
-	if (mcu_write_back_resp(&rx_info, mcu_txblk->resp))
+	if (mcu_write_back_resp(&rx_info, mcu_txblk->resp)) {
+		dev_err(dev->dev, "%s(): invalid response len %d, buffer cap %d\n",
+			__func__, rx_info.rx_len,
+			mcu_txblk->resp ? mcu_txblk->resp->rx_len : 0);
 		return -EINVAL;
+	}
 
 	return ret;
 }
@@ -236,6 +258,16 @@ mtk_mcu_rx_event(struct mtk_hw_dev *dev, struct sk_buff *skb, u32 mcu_type)
 
 	if (!mcu_entry || mcu_entry->state == MCU_STATE_NONE)
 		return -EINVAL;
+
+	/* ECR-v11-118: 事件帧必须覆盖接收描述符与 mcu_rxd 头, 否则 rx 与 rx_prepare 会越界读取 */
+	if (skb->len < mcu_entry->rx_ignore_sz ||
+	    skb->len - mcu_entry->rx_ignore_sz < mcu_entry->mcu_rxd_sz) {
+		dev_err(dev->dev, "%s(): invalid event len %u, ignore %u, rxd %u\n",
+			__func__, skb->len, mcu_entry->rx_ignore_sz,
+			mcu_entry->mcu_rxd_sz);
+		dev_kfree_skb(skb);
+		return -EINVAL;
+	}
 
 	skb_pull(skb, mcu_entry->rx_ignore_sz);
 	rx_data.skb = skb;

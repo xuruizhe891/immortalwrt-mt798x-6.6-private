@@ -28,6 +28,11 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-118: PCIe RX DMA 描述符长度与分片页边界判界
+ */
+
 #ifndef __MTK_PCI_DMA_H
 #define __MTK_PCI_DMA_H
 
@@ -710,7 +715,8 @@ extern void pci_dma_init_rx_data_queue(
 	struct pci_trans *trans, struct pci_rx_queue *rq);
 extern void pci_dma_exit_rx_data_queue(
 	struct pci_trans *trans, struct pci_rx_queue *rq);
-extern void pci_dma_gather_frag(
+/* ECR-v11-118: 返回 0 表示分片已挂接, 非 0 表示分片未消费且调用方需释放 rx_info->pkt */
+extern int pci_dma_gather_frag(
 	struct pci_trans *trans, struct pci_rx_queue *rq,
 	struct mtk_bus_rx_info *rx_info);
 extern inline size_t rx_pkt_total_size(size_t dma_buf_size);

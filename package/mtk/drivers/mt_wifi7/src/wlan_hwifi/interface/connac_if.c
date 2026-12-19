@@ -28,6 +28,11 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-118: 透传 MCU 响应缓冲容量到响应复制路径
+ */
+
 #include <linux/etherdevice.h>
 #include <linux/platform_device.h>
 #include <linux/kernel.h>
@@ -257,7 +262,8 @@ connac_to_mcu_txblk(struct mtk_mcu_txblk *mcu_txblk, struct mtk_mac_mcu_msg *mcu
 	mcu_txblk->frag_total_num = mcu_msg->frag_total_num;
 	mcu_txblk->timeout = mcu_msg->timeout;
 	resp->rx_data = mcu_msg->rx_data;
-	resp->rx_len = 0;
+	/* ECR-v11-118: 调用方给出的 rx_len 为响应缓冲容量, 交由 mcu 框架限制复制长度 */
+	resp->rx_len = mcu_msg->rx_len;
 	ret = connac_to_mcu_dest(mcu_msg->dest, &mcu_txblk->dest);
 	if (ret)
 		goto err;
@@ -295,7 +301,7 @@ connac_if_mcu_tx(struct mtk_mac_hw *hw, struct mtk_mac_mcu_msg *mcu_msg)
 	int ret;
 	struct mtk_hw_phy *hw_phy = hw->priv;
 	struct mtk_hw_dev *hw_dev = hw_phy->hw_dev;
-	struct mtk_mcu_resp resp;
+	struct mtk_mcu_resp resp = {0};
 	struct mtk_mcu_txblk mcu_txblk = {0};
 
 	ret = connac_to_mcu_txblk(&mcu_txblk, mcu_msg, &resp);
@@ -312,14 +318,21 @@ connac_if_mcu_tx(struct mtk_mac_hw *hw, struct mtk_mac_mcu_msg *mcu_msg)
 		__func__, mcu_txblk.frag_num, mcu_txblk.frag_total_num,
 		mcu_txblk.uni_cmd);
 
-	if (ret)
+	if (ret) {
+		/* ECR-v11-118: 参数转换失败时 rx_len 保持 0, 不暴露容量值 */
+		mcu_msg->rx_len = 0;
 		goto out;
+	}
 
 	ret = mtk_hdev_tx_cmd(hw_dev, &mcu_txblk);
 
 	mtk_dbg(MTK_MCU, "%s(): resp %p, res_len :%d, ret: %d\n",
 		__func__, resp.rx_data, resp.rx_len, ret);
-	mcu_msg->rx_len = resp.rx_len;
+	/* ECR-v11-118: 失败或非等待命令 rx_len 保持 0, 等待响应成功时回写实际长度 */
+	if (ret || !mcu_txblk.wait_resp)
+		mcu_msg->rx_len = 0;
+	else
+		mcu_msg->rx_len = resp.rx_len;
 out:
 	return ret;
 }
