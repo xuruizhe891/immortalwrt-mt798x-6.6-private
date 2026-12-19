@@ -44,7 +44,7 @@ find build_dir/*/mtwifi-cfg-*/  -name mtwifi_cfg
 2.3 是否生效。三类读数并用：
 - dat 的实际值：`grep -nE "^(键名)=" /etc/wireless/mediatek/*.dat`。判错：以界面显示值代替 dat 值；以脚本内存里的表代替写盘结果。
 - 驱动与接口状态：`iwinfo <接口> info`（标准 WEXT 段，当前可用）、`iwinfo <接口> assoclist`（当前可用，需驱动侧命令号有 case）、`iwinfo <接口> freqlist`、`iwinfo <接口> htmode`、`iwinfo <接口> country`；`/sys/class/net/<接口>/flags`、`/sys/class/net/<接口>/address`；`logread` 中 `netifd-mtwifi` 与 `mtwifi-cfg` 标签。
-- 界面与反向读取：`iwpriv` 的 `set` 命令是否可达（当前构建的私有命令号落段与 `ndo_siocdevprivate` 相关，`set` 可达不代表 `show` 的其他子命令可达）；`txpowerlist` 是空实现，界面功率下拉只有 `driver default`；`hwmodelist` 按 uci band 返回能力位图，位图缺失项会使对应模式不在界面出现，界面模式回落依赖这些返回值；2.4G 不报 `B`/`G`，5G 的 `IWINFO_80211_A` 受 Legacy 依赖约束（补 `A` 会使 `legacy_rates` 的 Legacy 选项成立并改变界面行为，见 0601 的 ECR-v11-102 条目），判据以 `iwinfo` 源码与 0601 为准。
+- 界面与反向读取：`iwpriv` 的 `set` 命令是否可达（当前构建的私有命令号落段与 `ndo_siocdevprivate` 相关，`set` 可达不代表 `show` 的其他子命令可达）；`txpowerlist` 是空实现，界面功率下拉只有 `driver default`；`hwmodelist` 按 uci band 返回能力位图，位图缺失项会使对应模式不在界面出现，界面模式回落依赖这些返回值；2.4G 不报 `B`/`G`，5G 的 `IWINFO_80211_A` 受 Legacy 依赖约束（增加 `A` 位会使 `legacy_rates` 的 Legacy 选项成立并改变界面行为，见 0601 的 ECR-v11-102 条目），判据以 `iwinfo` 源码与 0601 为准。
 
 判错：看到 `iwinfo` 某个子命令返回 `Unknown command` 就断言驱动异常——先确认该子命令在当前 `iwinfo` 版本里是否存在；旧文档记录的「`assoclist`/`htmode`/`country` 失效」在当前固件已不成立（实机可用），文档结论必须当次重验。
 
@@ -115,7 +115,7 @@ find build_dir/*/mtwifi-cfg-*/  -name mtwifi_cfg
 - 新增芯片差异优先落到策略表与键表；不要把芯片名判断散进 AP 循环或写盘段。
 
 4.4 界面与反向读取的联动（改键前必查）：
-- 界面能提供哪些取值由 `iwinfo` 的返回值决定：`freqlist` 决定信道列表（标准 WEXT `SIOCGIWRANGE`，当前可用）；`hwmodelist` 按 uci `band` 返回能力位图（位图决定可选模式与 `htmode` 选项，影响 `htmode` 与模式回落；2.4G 不报 `B`/`G`，5G 报 `N` 与 `HT20`/`HT40`；5G 的 `IWINFO_80211_A` 受 Legacy 依赖约束，补 `A` 会改变 `legacy_rates` 的 Legacy 选项行为，详情见 0601 的 ECR-v11-102 条目）；`countrylist` 是静态表（与脚本的 `countryRegions` 条目集合当前一致，但 region 值只在脚本表里）；`txpowerlist` 是空实现。`iwinfo <接口> htmode` 因 CLI 按首字母分派实际执行 `htmodelist`，与 `iwinfo <接口> htmodelist` 输出相同，返回 HT 模式位图（优先按 uci `band` 返回固定位图，uci 不命中时回退 `freqlist`）；后端 `mtk_get_htmode` 另读驱动 `OID_802_11_BW` 与 `RT_OID_802_11_PHY_MODE`，只返回当前带宽对应的单个 `IWINFO_HTMODE_*`，由 `iwinfo info` 的 HT Mode 行展示，不能当作支持带宽列表。界面选项过滤与模式回落以 `iwinfo info` 的 `hwmodes`/`htmodes` 位图为数据源。
+- 界面能提供哪些取值由 `iwinfo` 的返回值决定：`freqlist` 决定信道列表（标准 WEXT `SIOCGIWRANGE`，当前可用）；`hwmodelist` 按 uci `band` 返回能力位图（位图决定可选模式与 `htmode` 选项，影响 `htmode` 与模式回落；2.4G 不报 `B`/`G`，5G 报 `N` 与 `HT20`/`HT40`；5G 的 `IWINFO_80211_A` 受 Legacy 依赖约束，增加 `A` 位会改变 `legacy_rates` 的 Legacy 选项行为，详情见 0601 的 ECR-v11-102 条目）；`countrylist` 是静态表（与脚本的 `countryRegions` 条目集合当前一致，但 region 值只在脚本表里）；`txpowerlist` 是空实现。`iwinfo <接口> htmode` 因 CLI 按首字母分派实际执行 `htmodelist`，与 `iwinfo <接口> htmodelist` 输出相同，返回 HT 模式位图（优先按 uci `band` 返回固定位图，uci 不命中时回退 `freqlist`）；后端 `mtk_get_htmode` 另读驱动 `OID_802_11_BW` 与 `RT_OID_802_11_PHY_MODE`，只返回当前带宽对应的单个 `IWINFO_HTMODE_*`，由 `iwinfo info` 的 HT Mode 行展示，不能当作支持带宽列表。界面选项过滤与模式回落以 `iwinfo info` 的 `hwmodes`/`htmodes` 位图为数据源。
 - `mtk_dev2phy` 对含 `ra`/`apcli` 的接口名直接返回，对其他名字查 uci `phy`；返回前先复制到静态缓冲再释放 uci，调用者必须在同一次调用内使用。
 - 改界面选项、默认值、带宽过滤、国家码列表时，先确认 `iwinfo` 的返回值形态；界面能选而脚本不认的值会让 setup 在查表处退出。
 - 界面文件安装时覆盖为全局 `wireless.js`，同时通过 `sed` 就地修改 `network.js` 的设备名正则；mac80211 路径共用同一文件，改控件时必须保留 `hwtype != 'mtwifi'` 分支的既有行为。
