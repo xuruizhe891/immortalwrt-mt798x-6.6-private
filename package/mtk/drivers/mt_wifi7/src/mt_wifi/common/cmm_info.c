@@ -19,6 +19,13 @@
  *   按无参数处理, 不枚举 WTBL 条目;
  *   站点表打印对 pEntry->wdev 判空, 空 wdev 条目不再解引用;
  *   能力缺失的芯片调试回调改为提示后按成功返回
+ * - ECR-v11-102: RTMPIoctlGetMacTableStaInfo 的 AvgSnr 取最强有效 RSSI 链对应值,
+ *   与 iwinfo 关联列表的 signal/noise 取链口径配对; 字节计数在固件事件值为 0 时
+ *   回退主机统计; RTMPCommSiteSurveyData 的 Security 列宽固定为 37 并在超宽时截断,
+ *   同步更新扫描行长度上限 LINE_LEN、cfg80211 扫描表头列宽与 ioctl 扫描表头的 BW 列;
+ *   固定速率结构增加独立 dcm 位, 发送与接收速率从 HE/EHT MCS 的 bit4 取 DCM;
+ *   MCSMappingRateTable 修正 VHT160 3SS 行的 MCS8 与 MCS9 项, 避免后续表项错位;
+ *   修正 VHT 80MHz 3SS MCS6 与 HE 80MHz 4SS MCS7 表项
  */
 /****************************************************************************
  ****************************************************************************
@@ -80,16 +87,17 @@ INT MCSMappingRateTable[] = {
 	40,	81,	121, 162, 243, 324, 364, 405, 486, 540,  607,   675,  /*3ss mcs 0~11*/
 	54,	108, 162, 216, 324, 432, 486, 540, 648, 720,  810,  900,  /*4ss mcs 0~11*/
 
-	/*for 11ac:80 Mhz 800ns GI*/
+	/*for 11ac:80 Mhz 800ns GI*/ /* ECR-v11-102: 修正 80MHz 3SS MCS6 表项 */
 	29,	58,	87,	117, 175, 234, 263, 292, 351, 390,  439,  487, /*1ss mcs 0~11*/
 	58,	117, 175, 243, 351, 468, 526, 585, 702, 780,  877,  975,  /*2ss mcs 0~11*/
-	87,	175, 263, 351, 526, 702, 0,	877, 1053, 1170,  1316,  1462,  /*3ss mcs 0~11*/
+	87,	175, 263, 351, 526, 702, 789,	877, 1053, 1170,  1316,  1462,  /*3ss mcs 0~11*/
 	117, 234, 351, 468, 702, 936, 1053, 1170, 1404, 1560,  1755,  1950,  /*4ss mcs 0~11*/
 
 	/*for 11ac:160 Mhz 800ns GI*/
 	58,	117, 175, 234, 351, 468, 526, 585, 702, 780,  877,  975,  /*1ss mcs 0~11*/
 	117, 234, 351, 468, 702, 936, 1053, 1170, 1404, 1560,  1755,  1959,  /*2ss mcs 0~11*/
-	175, 351, 526, 702, 1053, 1404, 1579, 1755, 2160, 2632,  2925,  /*3ss mcs 0~11*/
+	/* ECR-v11-102: 160MHz 800ns 3SS 的 MCS0-11 共 12 项, 缺项会错位后续表项. */
+	175, 351, 526, 702, 1053, 1404, 1579, 1755, 2106, 2340, 2632,  2925,  /*3ss mcs 0~11*/
 	234, 468, 702, 936, 1404, 1872, 2106, 2340, 2808, 3120,  3510,  3900,  /*4ss mcs 0~11*/
 
 	/*for 11ac:20 Mhz 400ns GI*/
@@ -104,10 +112,10 @@ INT MCSMappingRateTable[] = {
 	45,	90,	135, 180, 270, 360,  405, 450, 540, 600,  675,  750,  /*3ss mcs 0~11*/
 	60,	120, 180, 240, 360, 480,  540, 600, 720, 800,  900,  1000,  /*4ss mcs 0~11*/
 
-	/*for 11ac:80 Mhz 400ns GI*/
+	/*for 11ac:80 Mhz 400ns GI*/ /* ECR-v11-102: 修正 80MHz 3SS MCS6 表项 */
 	32,	65,	97,	130, 195, 260,  292, 325, 390, 433,  487,  542,  /*1ss mcs 0~11*/
 	65,	130, 195, 260, 390, 520,  585, 650, 780, 866,  975,  1063,  /*2ss mcs 0~11*/
-	97,	195, 292, 390, 585, 780,  0,	 975, 1170, 1300,  1462,  1625,  /*3ss mcs 0~11*/
+	97,	195, 292, 390, 585, 780, 877,	 975, 1170, 1300,  1462,  1625,  /*3ss mcs 0~11*/
 	130, 260, 390, 520, 780, 1040,	1170, 1300, 1560, 1733,  1950,  2167,  /*4ss mcs 0~11*/
 
 	/*for 11ac:160 Mhz 400ns GI*/
@@ -359,7 +367,7 @@ UINT16 he_mcs_phyrate_mapping_table[MAX_NUM_HE_BANDWIDTHS][MAX_NUM_HE_SPATIAL_ST
 			 864,
 			 1152,
 			 1297,
-			 1141,
+			 1441, /* ECR-v11-102: 修正 HE 80MHz 4SS MCS7 表项 */
 			 1729,
 			 1921,
 			 2161,
@@ -6715,12 +6723,13 @@ RTMP_STRING *GetAuthMode(CHAR auth)
     ==========================================================================
 */
 /*
- * Max string length of site survey data = 140
- * 140 = No (4) + Channel (4) + SSID (33) + Bssid (20) + Security (23) + Signal (9) +
- *       WiressMode (11) + ExtCh (7) + MaxBW (5) + NetworkType (3) + SSID_LEN (8) + BcnRept (10) +
- *		 MWDSCap (8)
+ * ECR-v11-102: RTMPCommSiteSurveyData 的 Security 列宽为 37;
+ * 主列上界 = No(4) + Channel(4) + SSID(34) + BSSID(20) + Security(37) + Signal(9) +
+ *            WMode(11) + ExtCH(7) + MaxBW(5) + NT(3) + SSID_LEN(9) = 143;
+ * 表头追加 BcnRept(10) 与 MWDSCap(8) 后上界为 161, 数据行对应列更窄;
+ * LINE_LEN 取 161, WPS/DPID、DOT11R 与 TR181 列宽由 max_len 另行累加, 供分页判断.
  */
-#define	LINE_LEN	145
+#define	LINE_LEN	161
 
 #ifdef CONFIG_STA_SUPPORT
 #ifdef WSC_STA_SUPPORT
@@ -6870,7 +6879,7 @@ VOID RTMPCommSiteSurveyData(
 	UINT        Rssi_Quality = 0;
 	NDIS_802_11_NETWORK_TYPE    wireless_mode;
 	CHAR		Ssid[100] = {0};
-	RTMP_STRING SecurityStr[32] = {0};
+	RTMP_STRING SecurityStr[40] = {0};
 	INT ret;
 	UINT LeftBufSize;
 	UCHAR max_bw;
@@ -6924,7 +6933,8 @@ VOID RTMPCommSiteSurveyData(
 		return;
 	}
 	LeftBufSize = MsgLen - strlen(msg);
-	ret = snprintf(msg + strlen(msg), LeftBufSize, "%-23s", SecurityStr);
+	/* ECR-v11-102: Security 列宽固定为 37, 超宽按 37 字符截断以免后续列偏移. */
+	ret = snprintf(msg + strlen(msg), LeftBufSize, "%-37.37s", SecurityStr);
 	if (os_snprintf_error(LeftBufSize, ret)) {
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 					"Snprintf failed!\n");
@@ -7241,10 +7251,11 @@ INT mtk_cfg80211_get_scan_result(
 					"Snprintf failed!\n");
 		goto ERROR;
 	}
+	/* ECR-v11-102: cfg80211 扫描表头同步 Security 列宽为 37, 与 RTMPCommSiteSurveyData 一致. */
 #ifdef CUSTOMER_MAXBITRATE_SUPPORT
 	LeftBufSize = TotalLen - strlen(msg);
 	Status = snprintf(msg + strlen(msg), LeftBufSize,
-	"%-4s%-4s%-34s%-20s%-23s%-9s%-11s%-7s%-3s%-8s%-16s\n",
+	"%-4s%-4s%-34s%-20s%-37s%-9s%-11s%-7s%-3s%-8s%-16s\n",
 	"No", "Ch", "SSID", "BSSID", "Security", "Siganl(%)", "W-Mode", " ExtCH", " NT",
 	" SSID_Len", "MaxBitRate");
 	if (os_snprintf_error(LeftBufSize, Status)) {
@@ -7255,7 +7266,7 @@ INT mtk_cfg80211_get_scan_result(
 #else
 	LeftBufSize = TotalLen - strlen(msg);
 	Status = snprintf(msg + strlen(msg), LeftBufSize,
-	"%-4s%-4s%-34s%-20s%-23s%-9s%-11s%-7s%-5s%-3s%-8s\n",
+	"%-4s%-4s%-34s%-20s%-37s%-9s%-11s%-7s%-5s%-3s%-8s\n",
 	"No", "Ch", "SSID", "BSSID", "Security", "Siganl(%)", "W-Mode", " ExtCH",
 	"BW", " NT", " SSID_Len");
 	if (os_snprintf_error(LeftBufSize, Status)) {
@@ -7719,10 +7730,11 @@ VOID RTMPIoctlGetSiteSurvey(
 		goto ERROR;
 	}
 	LeftBufSize = TotalLen - strlen(msg);
+	/* ECR-v11-102: 表头补充 BW 列, 与 RTMPCommSiteSurveyData 的 MaxBW 数据列对齐. */
 	Status = snprintf(msg + strlen(msg), LeftBufSize,
-			"%-4s%-4s%-34s%-20s%-23s%-9s%-11s%-7s%-3s%-8s\n",
+			"%-4s%-4s%-34s%-20s%-37s%-9s%-11s%-7s%-5s%-3s%-8s\n",
 			"No", "Ch", "SSID", "BSSID", "Security", "Siganl(%)",
-			"W-Mode", " ExtCH", " NT", " SSID_Len");
+			"W-Mode", " ExtCH", "BW", " NT", " SSID_Len");
 	if (os_snprintf_error(LeftBufSize, Status)) {
 		MTWF_DBG(pAdapter, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
 					"Snprintf failed!\n");
@@ -8006,8 +8018,9 @@ union _HTTRANSMIT_SETTING_FIX {
 		UINT32 eTxBF:1;
 		UINT32 iTxBF:1;
 		UINT32 MODE:4;
-		UINT32 Nss:4;
-		UINT32 padding:8;
+		/* ECR-v11-102: HE/EHT DCM 独立位, 与用户态 HTTRANSMIT_SETTING 的 dcm 位对齐. */
+		UINT32 dcm:1;
+		UINT32 padding:11;
 	} field;
 	UINT32 word;
 };
@@ -8138,6 +8151,8 @@ UINT32 RTMPGetLastTxRate_FIX(PRTMP_ADAPTER pAd, MAC_TABLE_ENTRY *pEntry)
 		lastTxRate.field.ShortGI = rTxStatResult.rEntryTxRate.ShortGI;
 	else
 		lastTxRate.field.ShortGI = (rTxStatResult.rEntryTxRate.ShortGI == 1) ? 1 : 0;
+	/* ECR-v11-102: HE/EHT 的发送速率 MCS bit4 表示 DCM, 写入独立 dcm 位. */
+	lastTxRate.field.dcm = (raw_mode >= MODE_HE && (raw_mcs & 0x10)) ? 1 : 0;
 	lastTxRate.field.STBC = rTxStatResult.rEntryTxRate.STBC ? 1 : 0;
 #else
 	{
@@ -8204,6 +8219,8 @@ UINT32 RTMPGetLastRxRate(PRTMP_ADAPTER pAd, MAC_TABLE_ENTRY *pEntry)
 	else
 		lastRxRate.field.ShortGI = (rRxStatResult.u1Gi == 1) ? 1 : 0;
 	lastRxRate.field.STBC = rRxStatResult.u1Stbc ? 1 : 0;
+	/* ECR-v11-102: HE/EHT 的接收速率 MCS bit4 表示 DCM, 写入独立 dcm 位. */
+	lastRxRate.field.dcm = (raw_mode >= MODE_HE && (raw_mcs & 0x10)) ? 1 : 0;
 	if (raw_mode >= MODE_VHT)
 		lastRxRate.field.MCS = ((raw_nsts & 0x3) << 4) | (raw_mcs & 0x0F);
 	else if (raw_mode == MODE_OFDM)
@@ -8314,7 +8331,20 @@ INT RTMPIoctlGetMacTableStaInfo(
 			pDst->AvgRssi2 = rssi[2];
 			pDst->AvgRssi3 = rssi[3];
 			UniCmdPerStaGetSNR(pAd, pEntry->wcid, u1Snr);
-			pDst->AvgSnr = u1Snr[0];
+			{
+				int best = 0;
+				int c;
+
+				/* ECR-v11-102: 记录最强有效 RSSI 链对应的 SNR,
+				 * 与 iwinfo 关联列表的 signal/noise 取链口径配对. */
+				for (c = 1; c < rssi_len; c++) {
+					if (rssi[c] > -127 && rssi[c] < 0 &&
+					    (rssi[best] <= -127 || rssi[best] >= 0 ||
+					     rssi[c] > rssi[best]))
+						best = c;
+				}
+				pDst->AvgSnr = u1Snr[best];
+			}
 			pDst->ConnectedTime = pEntry->StaConnectTime;
 			pDst->TxRate.word = RTMPGetLastTxRate_FIX(pAd, pEntry);
 			pDst->LastRxRate.word = RTMPGetLastRxRate(pAd, pEntry);
@@ -8322,6 +8352,13 @@ INT RTMPIoctlGetMacTableStaInfo(
 			pDst->AuthMode = pEntry->SecConfig.AKMMap;
 			pDst->TxBytes = (UINT64)pEntry->TxBytes;
 			pDst->RxBytes = (UINT64)pEntry->RxBytes;
+			/* ECR-v11-102: 固件 ADM 统计未给出字节数时回退主机统计;
+			 * 主机每 STA TxDataPacketByte 在 ap_tx_ok_update 的 WHNAT 与 MCU offload
+			 * 提前返回前维护; 固件 ADM 事件的每 STA 覆盖范围与 TxBytes 部分累计以固件值为准. */
+			if (pDst->TxBytes == 0)
+				pDst->TxBytes = (UINT64)pEntry->TxDataPacketByte.QuadPart;
+			if (pDst->RxBytes == 0)
+				pDst->RxBytes = (UINT64)pEntry->RxDataPacketByte.QuadPart;
 			pDst->TxPackets = (UINT32)pEntry->TxPackets.QuadPart;
 			pDst->RxPackets = (UINT32)pEntry->RxPackets.QuadPart;
 			pDst->InactiveTime = (pEntry->StaIdleTimeout >= pEntry->NoDataIdleCount) ?

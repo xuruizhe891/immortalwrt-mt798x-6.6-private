@@ -1,6 +1,10 @@
 #ifndef __MTWIFI_H
 #define __MTWIFI_H
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-102: 声明 get_rate_eht, 补充 SEC_AKM 枚举与 IS_AKM_WPA3PSK 的 SAE_EXT 判定, HTTRANSMIT_SETTING 增加独立 dcm 位
+ */
 #include "iwinfo.h"
 
 #define USHORT  unsigned short
@@ -24,6 +28,8 @@ typedef union _HTTRANSMIT_SETTING_FIX {
 		unsigned short eTxBF:1;
 		unsigned short iTxBF:1;
 		unsigned short MODE:4;
+		/* ECR-v11-102: 与驱动 _HTTRANSMIT_SETTING_FIX 的 dcm 位对齐, 不占用 MCS 的 NSS 位. */
+		unsigned short dcm:1;
 	} field;
 	unsigned int word;
 } HTTRANSMIT_SETTING, *PHTTRANSMIT_SETTING;
@@ -272,6 +278,10 @@ typedef enum _SEC_AKM_MODE {
 	SEC_AKM_FILS_SHA256,
 	SEC_AKM_FILS_SHA384,
 	SEC_AKM_WPA3, /* WPA3(ent) = WPA2(ent) + PMF MFPR=1 => WPA3 code flow is same as WPA2, the usage of SEC_AKM_WPA3 is to force pmf on */
+	/* ECR-v11-102: 枚举顺序与驱动 sec_cmm.h 在 CONFIG_HOTSPOT_R3 未定义时一致. */
+	SEC_AKM_DPP,
+	SEC_AKM_SAE_EXT,
+	SEC_AKM_FT_SAE_EXT,
 	SEC_AKM_MAX /* Not a real mode, defined as upper bound */
 } SEC_AKM_MODE;
 
@@ -294,7 +304,12 @@ typedef enum _SEC_AKM_MODE {
 #define IS_AKM_SUITEB_SHA384(_AKMMap)          ((_AKMMap & (1 << SEC_AKM_SUITEB_SHA384)) > 0)
 #define IS_AKM_FT_WPA2_SHA384(_AKMMap)      ((_AKMMap & (1 << SEC_AKM_FT_WPA2_SHA384)) > 0)
 #define IS_AKM_WPA3(_AKMMap)	 ((_AKMMap & (1 << SEC_AKM_WPA3)) > 0)
-#define IS_AKM_WPA3PSK(_AKMMap) (IS_AKM_SAE_SHA256(_AKMMap))
+/* ECR-v11-102: 驱动在 CONFIG_HOTSPOT_R3 定义时于 WPA3 之后插入 SEC_AKM_OSEN,
+ * 枚举位号随之后移, 用户态须同步调整. */
+#define IS_AKM_DPP(_AKMMap) ((_AKMMap & (1 << SEC_AKM_DPP)) > 0)
+#define IS_AKM_SAE_EXT(_AKMMap) ((_AKMMap & (1 << SEC_AKM_SAE_EXT)) > 0)
+#define IS_AKM_FT_SAE_EXT(_AKMMap) ((_AKMMap & (1 << SEC_AKM_FT_SAE_EXT)) > 0)
+#define IS_AKM_WPA3PSK(_AKMMap) (IS_AKM_SAE_SHA256(_AKMMap) || IS_AKM_SAE_EXT(_AKMMap))
 #define IS_AKM_WPA3_192BIT(_AKMMap)	(IS_AKM_SUITEB_SHA384(_AKMMap))
 #define IS_AKM_OWE(_AKMMap) ((_AKMMap & (1 << SEC_AKM_OWE)) > 0)
 
@@ -303,6 +318,7 @@ typedef enum _SEC_AKM_MODE {
 
 void getRate(HTTRANSMIT_SETTING HTSetting, ULONG *fLastTxRxRate);
 void get_rate_he(UINT8 mcs, UINT8 bw, UINT8 nss, UINT8 dcm, ULONG *last_tx_rate);
+void get_rate_eht(UINT8 mcs, UINT8 bw, UINT8 nss, UINT8 dcm, ULONG *last_tx_rate); /* ECR-v11-102: get_rate_eht 定义在 iwinfo_mtk_rate.c */
 UINT32 cck_to_mcs(UINT32 mcs);
 
 int mtk_get_id_by_l1util(const char *dev, struct iwinfo_hardware_id *id);

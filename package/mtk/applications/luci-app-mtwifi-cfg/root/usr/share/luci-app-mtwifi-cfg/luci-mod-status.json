@@ -110,7 +110,7 @@
 		},
 		"depends": {
 			"acl": [ "luci-mod-status-channel_analysis" ],
-			"uci": { "wireless": { "@wifi-device": { "type": "mac80211" } } }
+			"uci": { "wireless": { "@wifi-device": true } }
 		}
 	},
 

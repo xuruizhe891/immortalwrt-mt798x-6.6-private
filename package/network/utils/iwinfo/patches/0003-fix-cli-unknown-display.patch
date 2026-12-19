@@ -1,0 +1,36 @@
+ECR 变更索引:
+- ECR-v11-102: htmode 与 hwmodelist 查询失败或位图为空时返回 unknown, 不把 -1 传入位图解析, 失败输出不向位图静态缓冲写入 unknown 字面量
+
+--- a/iwinfo_cli.c
++++ b/iwinfo_cli.c
+@@ -275,9 +275,9 @@
+ static char * format_hwmodes(int modes)
+ {
+ 	static char buf[32] = "802.11";
+ 
+ 	if (iwinfo_format_hwmodes(modes, buf + 6, sizeof(buf) - 6) < 1)
+-		snprintf(buf, sizeof(buf), "unknown");
++		return "unknown";
+ 
+ 	return buf;
+ }
+@@ -592,7 +592,7 @@
+ {
+ 	int modes;
+ 	if (iw->hwmodelist(ifname, &modes))
+-		modes = -1;
++		return "unknown";
+ 
+ 	return format_hwmodes(modes);
+ }
+@@ -600,9 +600,9 @@
+ static const char *print_htmode(const struct iwinfo_ops *iw, const char *ifname)
+ {
+ 	int mode;
+ 	const char *name;
+ 	if (iw->htmode(ifname, &mode))
+-		mode = -1;
++		return "unknown";
+ 
+ 	name = iwinfo_htmode_name(mode);
+ 	if (name)
