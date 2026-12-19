@@ -24,6 +24,7 @@
 /*
  * ECR 变更索引：
  * - ECR-v11-107：读取 dat 整行前判定长度，超长行按未配置处理，不越过临时缓冲边界写入
+ * - ECR-v11-108：复制进定长数组前判定长度，SSID 按分号切出的某一段或 UUID 值超长时不再越过数组边界写入
  * - ECR-v11-096：恢复 dat 的 DBDC_MODE 读取并写入 CommonCfg.dbdc_mode/eDBDC_mode；
  *   TWTSupport、TWTInfoFrame 仅在 dat 给出多个频段值时按 wdev 频段选择第二项，
  *   避免单值 dat 读取未初始化的数组项；RTSThreshold、HT_MIMOPSMode 按 dat 是否含分号
@@ -5524,6 +5525,18 @@ NDIS_STATUS	RTMPSetProfileParameters(
 								else
 									break;
 
+								/* Ssid 数组只有 MAX_LEN_OF_SSID + 1 字节，写入的 SSID 连同终止符不得超出该容量；
+								 * 按分号切出的某一段超长时，把该接口的 SSID 置空并记日志，
+								 * 避免越过数组边界写入同一结构体的相邻字段，也避免沿用上一次生效的 SSID */
+								if (strlen(macptr) > MAX_LEN_OF_SSID) {
+									MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
+										"SSID too long: len=%d max=%d\n",
+										(INT)strlen(macptr), MAX_LEN_OF_SSID);
+									pAd->ApCfg.MBSSID[PF_TO_BSS_IDX(pAd, apidx)].Ssid[0] = '\0';
+									pAd->ApCfg.MBSSID[PF_TO_BSS_IDX(pAd, apidx)].SsidLen = 0;
+									continue;
+								}
+
 								NdisMoveMemory(pAd->ApCfg.MBSSID[PF_TO_BSS_IDX(pAd, apidx)].Ssid, macptr, strlen(macptr));
 								pAd->ApCfg.MBSSID[PF_TO_BSS_IDX(pAd, apidx)].Ssid[strlen(macptr)] = '\0';
 								pAd->ApCfg.MBSSID[PF_TO_BSS_IDX(pAd, apidx)].SsidLen = strlen((RTMP_STRING *)pAd->ApCfg.MBSSID[PF_TO_BSS_IDX(pAd, apidx)].Ssid);
@@ -7403,8 +7416,11 @@ NDIS_STATUS	RTMPSetProfileParameters(
 					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_ERROR,
 							"snprintf error!\n");
 
-				if (RTMPGetKeyParameter(tok_str, tmpbuf, 40, pBuffer, FALSE)) {
+				if (RTMPGetKeyParameter(tok_str, tmpbuf, UUID_LEN_STR, pBuffer, FALSE)) {
+					/* Wsc_Uuid_Str 只有 UUID_LEN_STR 字节；读取时按数组容量截断，
+					 * 复制后补终止符，避免后续按字符串打印时读越界 */
 					NdisMoveMemory(&pWpsCtrl->Wsc_Uuid_Str[0], tmpbuf, strlen(tmpbuf));
+					pWpsCtrl->Wsc_Uuid_Str[strlen(tmpbuf)] = '\0';
 					MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 						"UUID_Str[%d]=%s\n", i + 1, pWpsCtrl->Wsc_Uuid_Str);
 				}
