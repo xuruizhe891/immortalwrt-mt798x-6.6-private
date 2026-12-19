@@ -28,6 +28,11 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-127: chip 清理仅在 bus driver 注销成功后删除条目并释放内存
+ */
+
 #include "chips.h"
 #include "bus.h"
 #include "main.h"
@@ -171,7 +176,10 @@ static void
 mtk_chip_clear(struct mtk_chip_mgmt *chip_mgmt, struct mtk_chip *chip)
 {
 	if (chip) {
-		mtk_bus_unregister_chip(chip);
+		/* ECR-v11-127: drv_unregister 失败时底层驱动仍可能引用私有驱动区
+		 * （chip 尾部 priv_drv），不能删除条目并释放 chip 内存。 */
+		if (mtk_bus_unregister_chip(chip))
+			return;
 		mtk_idr_entry_unregister(&chip_mgmt->idrm, &chip->sid);
 		kfree(chip);
 	}

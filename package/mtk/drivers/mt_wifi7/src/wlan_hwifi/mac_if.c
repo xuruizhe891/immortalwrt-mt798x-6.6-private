@@ -28,6 +28,11 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-127: 分配设备时取得接口实现模块引用, 失败时归还
+ */
+
 #include "mac_if.h"
 #include "main.h"
 #include "hw_ops.h"
@@ -203,9 +208,17 @@ mtk_interface_alloc_device(struct device *pdev, struct mtk_chip *chip)
 	if (!inf)
 		goto err;
 
-	dev = inf->ops.alloc_device(drv, pdev, sz);
-	if (!dev)
+	/* ECR-v11-127: 设备存在期间持有接口实现模块引用，
+	 * 防止接口模块在设备仍存在时卸载导致 inf_ops 指向已卸载地址。 */
+	if (inf->owner && !try_module_get(inf->owner))
 		goto err;
+
+	dev = inf->ops.alloc_device(drv, pdev, sz);
+	if (!dev) {
+		if (inf->owner)
+			module_put(inf->owner);
+		goto err;
+	}
 
 	dev->inf_ops = &inf->ops;
 	return dev;

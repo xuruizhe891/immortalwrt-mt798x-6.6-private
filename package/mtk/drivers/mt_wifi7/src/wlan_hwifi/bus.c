@@ -28,6 +28,14 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-127: bus driver 注销前注销其芯片驱动并清理 sub_drv 引用;
+ *   mtk_bus_register_chip 失败时清空 chip->bus_drv;
+ *   mtk_bus_unregister_chip 使用已保存的 bus driver, 成功时清空 chip->bus_drv 并传播 drv_unregister 返回值;
+ *   mtk_bus_unregister_trans 仅在 master trans 上注销 hwifi 设备
+ */
+
 #include "bus.h"
 #include "main.h"
 #include "hw_ops.h"
@@ -836,7 +844,10 @@ mtk_bus_unregister_trans(void *trans)
 	struct mtk_bus_trans *bus_trans = to_bus_trans(trans);
 	struct mtk_bus_trans *master = bus_trans->master;
 
-	if (master)
+	/* ECR-v11-127: 同一 hwifi 设备的 master 与 slave trans 共用设备对象，
+	 * 设备注销只在 master trans 上执行；slave 的 master 指向 master，
+	 * 在 slave 上调用会与 master 重复注销同一设备。 */
+	if (master == bus_trans)
 		mtk_hwifi_unregister_device(master);
 
 	mtk_bus_trans_degroup(trans);
@@ -891,13 +902,59 @@ int
 mtk_bus_driver_unregister(struct mtk_bus_driver *bus_drv)
 {
 	struct mtk_bus_mgmt *bus_mgmt = mtk_hwifi_get_bus_mgmt();
+	struct mtk_chip_mgmt *chip_mgmt = mtk_hwifi_get_chip_mgmt();
+	struct mtk_bus_driver *cur_drv;
+	struct mtk_chip *chip;
+	u32 id;
 	int ret;
 
 	ret = mtk_bus_driver_sanity(bus_drv);
 	if (ret)
 		goto err;
 
+	/* ECR-v11-127: bus driver 退出时先注销仍由它注册的芯片驱动。
+	 * 多级 bus（如 WED 指向 PCI）下真实驱动注册在 sub_drv；若只删除本项
+	 * 而不先注销芯片驱动，后续芯片注销无法通过 bus_type 查到驱动，
+	 * 真实驱动不会注销，设备与 netdev 保留在系统中。 */
+	mutex_lock(&chip_mgmt->mutex);
+	mtk_idr_for_each_entry(&chip_mgmt->idrm, chip, id) {
+		struct mtk_bus_driver *drv = chip->bus_drv;
+		int depth = 0;
+
+		while (drv && depth++ < MTK_BUS_NUM) {
+			if (drv == bus_drv) {
+				int ret_unreg = mtk_bus_unregister_chip(chip);
+
+				if (ret_unreg)
+					pr_err("%s(): unregister chip %d failed, ret = %d\n",
+					       __func__, chip->sid.idx, ret_unreg);
+				break;
+			}
+			drv = drv->sub_drv;
+		}
+	}
+	mutex_unlock(&chip_mgmt->mutex);
+
+	/* ECR-v11-127: 断开其它已注册 bus driver 对本项的 sub_drv 指针，
+	 * 避免本模块卸载后上层 bus 注销时调用已卸载模块的函数指针。 */
+	mtk_idr_for_each_entry(&bus_mgmt->driver, cur_drv, id) {
+		struct mtk_bus_driver *drv;
+		int depth = 0;
+
+		if (cur_drv == bus_drv)
+			continue;
+		drv = cur_drv;
+		while (drv && drv->sub_drv && depth++ < MTK_BUS_NUM) {
+			if (drv->sub_drv == bus_drv) {
+				drv->sub_drv = NULL;
+				break;
+			}
+			drv = drv->sub_drv;
+		}
+	}
+
 	mtk_idr_entry_unregister(&bus_mgmt->driver, &bus_drv->sid);
+	bus_drv->sub_drv = NULL;
 	return 0;
 err:
 	return -EINVAL;
@@ -935,21 +992,31 @@ mtk_bus_register_chip(struct mtk_chip *chip)
 		goto err;
 	return 0;
 err:
+	/* ECR-v11-127: 驱动注册失败时清空已保存的 bus driver，
+	 * 避免清理路径调用未注册成功的 drv_unregister，或保留指向未注册驱动的引用。 */
+	chip->bus_drv = NULL;
 	return -EINVAL;
 }
 
 int
 mtk_bus_unregister_chip(struct mtk_chip *chip)
 {
-	struct mtk_bus_cfg *bus_cfg = &chip->drv->bus_cfg;
-	struct mtk_bus_driver *bus_drv = mtk_bus_driver_get(bus_cfg->bus_type);
+	struct mtk_bus_driver *bus_drv = chip->bus_drv;
+	int ret;
 
 	if (!bus_drv)
-		return -EINVAL;
+		return 0;
 
-	bus_drv->ops.drv_unregister((void *) chip->bus_drv, (void *) chip->priv_drv);
-	chip->bus_drv = NULL;
-	return 0;
+	/* ECR-v11-127: 使用注册时保存的 bus driver，不经 bus_type 重新查表；
+	 * 顶层 bus driver 被移除后按 bus_type 查表会取不到真实驱动，注销会被跳过。
+	 * 成功时清空 chip->bus_drv；失败时保留，调用方据此不释放芯片内存。 */
+	if (!bus_drv->ops.drv_unregister)
+		return -EOPNOTSUPP;
+
+	ret = bus_drv->ops.drv_unregister((void *)bus_drv, (void *)chip->priv_drv);
+	if (!ret)
+		chip->bus_drv = NULL;
+	return ret;
 }
 
 /**

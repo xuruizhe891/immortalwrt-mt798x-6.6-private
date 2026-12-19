@@ -79,6 +79,8 @@
 
 风险面:`tools/mt7992_dbg.c` 与另外三个 `tools/*_dbg.c` 里的 `mt_debugfs_create_file_unsafe` 在 `#ifdef HW_DBG` 内, 而 osal 没有该函数的封装与声明. `HW_DBG` 在本构建未定义, 故当前不触发; 一旦有人定义它, 定义 `MT_WIFI_COMMON_SUPPORT` 后会立即产生未解析符号.
 
+3.7 模块与 netdev 生命周期（ECR-v11-127）：`mtk_interface_alloc_device` 在设备分配时对接口实现的 `owner` 执行 `try_module_get`；`mtk_interface_free_device` 在调用 `free_device` 前清空 `dev->inf_ops`、调用后执行 `module_put`，接口模块不能早于其设备卸载。`mtk_bus_driver_unregister` 在移除 bus driver 前注销 `chip->bus_drv` 的 `sub_drv` 链包含它的芯片驱动，并断开其它 bus driver 的 `sub_drv` 引用；`mtk_bus_register_chip` 失败时清空 `chip->bus_drv`；`mtk_bus_unregister_chip` 使用注册时保存的 `chip->bus_drv`，成功时清空并传播 `drv_unregister` 返回值，失败时保留该引用；`mtk_chip_clear` 仅在注销成功后释放芯片内存。`net_device_ops` 放在 netdev 私有区尾部并随 netdev 释放，`mt_os_net_dev_detach` 清空 `ioctl`，`mt_os_net_dev_free` 清空 `ioctl`/`init`/`uninit`；`mtk_bus_unregister_trans` 仅由 master trans 注销设备；`MSTA_Remove` 的非 APSTA 分支逐个清理 net_device 并清除 `ApCliInit`。判错：以为接口实现模块可在设备仍存在时卸载，或在 `free_netdev` 之后单独 `vfree` net_device_ops，或在 `free_device` 返回后访问 `dev->inf_ops`。
+
 ## 4. 动手前必读
 
 4.1 先确认改的是哪一份副本(见 1.2), 再动手. 两份已分叉, 只有 mt_wifi7 版那一份参与编译.

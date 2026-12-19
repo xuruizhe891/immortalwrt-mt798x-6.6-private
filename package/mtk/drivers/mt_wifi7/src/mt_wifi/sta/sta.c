@@ -25,6 +25,11 @@
 	--------	----------		----------------------------------------------
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-127: MSTA_Remove 的非 APSTA 分支逐个检查并清理 net_device 与 ApCliInit
+ */
+
 #include "rt_config.h"
 
 /* Initialize STA and the MAIN STA interface. */
@@ -412,7 +417,6 @@ VOID MSTA_Remove(RTMP_ADAPTER *pAd)
 {
 	struct wifi_dev *wdev = NULL;
 	UINT IdSta = 0;
-	PSTA_ADMIN_CONFIG pStaCfg = NULL;
 
 	if (!pAd)
 		return;
@@ -441,21 +445,21 @@ VOID MSTA_Remove(RTMP_ADAPTER *pAd)
 	{
 		for (IdSta = 0; IdSta < MAX_MULTI_STA; IdSta++) {
 			wdev = &pAd->StaCfg[IdSta].wdev;
-			pStaCfg = &pAd->StaCfg[IdSta];
 
-			if (pStaCfg)
-				return;
+			/* ECR-v11-127: 逐个检查接口，存在 net_device 时注销并释放，
+			 * 不存在时跳过；该循环不能提前返回，否则其余 STA net_device 不会注销。 */
+			if (!wdev->if_dev)
+				continue;
 
-			if (wdev->if_dev) {
-				mt_os_net_dev_protect(1);
-				RtmpOSNetDevDetach(wdev->if_dev);
-				mt_os_net_dev_protect(0);
-				wdev_deinit(pAd, wdev);
+			mt_os_net_dev_protect(1);
+			RtmpOSNetDevDetach(wdev->if_dev);
+			mt_os_net_dev_protect(0);
+			wdev_deinit(pAd, wdev);
 #ifndef RT_CFG80211_SUPPORT
-				RtmpOSNetDevFree(wdev->if_dev);
+			RtmpOSNetDevFree(wdev->if_dev);
 #endif
-				wdev->if_dev = NULL;
-			}
+			pAd->StaCfg[IdSta].ApcliInfStat.ApCliInit = FALSE;
+			wdev->if_dev = NULL;
 		}
 	}
 

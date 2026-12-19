@@ -28,10 +28,17 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-127: 接口实现模块在设备生命周期内由 owner 引用保持加载,
+ *   释放设备前清空 inf_ops 并在调用 free_device 后归还该引用; 注销与释放入口判空
+ */
+
 #ifndef __MTK_INTERFACE_H
 #define __MTK_INTERFACE_H
 
 #include <linux/netdevice.h>
+#include <linux/module.h>
 #include "core.h"
 #include "mac_ops.h"
 
@@ -85,11 +92,14 @@ struct mtk_interface_ops {
  * struct mtk_interface - a MAC interface information
  *
  * @param type MAC interface type
+ * @param owner 接口实现模块，设备存在期间由 core 持有该引用
  * @param ops MAC interface callback functions see @mtk_interface_ops.
  * @param debugfs_dir MAC interface related debugfs
  */
 struct mtk_interface {
 	u8 type;
+	/* ECR-v11-127: 接口实现模块，设备存在期间由 core 持有该引用 */
+	struct module *owner;
 	struct mtk_interface_ops ops;
 	struct dentry *debugfs_dir;
 };
@@ -268,9 +278,25 @@ mtk_interface_add_phy(struct mtk_hw_dev *dev, struct mtk_hw_phy **hw_phy)
 static inline int
 mtk_interface_free_device(struct mtk_hw_dev *dev)
 {
-	if (dev->inf_ops->free_device)
-		return dev->inf_ops->free_device(dev);
-	return -EOPNOTSUPP;
+	struct mtk_interface *inf;
+	struct mtk_interface_ops *ops;
+	int ret = -EOPNOTSUPP;
+
+	/* ECR-v11-127: 接口实现模块在设备存在期间由 core 持有该引用；
+	 * connac_if_free_device 经 mtk_mac_free_hw 同步释放包含 dev 的分配块，
+	 * 因此先保存 ops 与 inf、清空 dev->inf_ops，再调用 free_device；
+	 * 调用返回后不再访问 dev，最后归还模块引用。 */
+	if (!dev->inf_ops)
+		return -EINVAL;
+
+	ops = dev->inf_ops;
+	inf = container_of(ops, struct mtk_interface, ops);
+	dev->inf_ops = NULL;
+	if (ops->free_device)
+		ret = ops->free_device(dev);
+	if (inf->owner)
+		module_put(inf->owner);
+	return ret;
 }
 
 /*
@@ -299,6 +325,9 @@ err:
 static inline int
 mtk_interface_unregister_device(struct mtk_hw_dev *dev)
 {
+	/* ECR-v11-127: 设备释放流程已清空 inf_ops 时，注销入口判空返回。 */
+	if (!dev->inf_ops)
+		return -EINVAL;
 	if (dev->inf_ops->unregister_device)
 		return dev->inf_ops->unregister_device(dev);
 
