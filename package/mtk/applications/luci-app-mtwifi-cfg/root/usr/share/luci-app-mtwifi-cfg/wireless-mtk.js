@@ -3,6 +3,7 @@
  * - ECR-v11-073: 无线高级配置项在界面侧补齐
  * - ECR-v11-076: 删除无承载点的 RADIUS 入口
  * - ECR-v11-079: 同芯片双频的第二频段页面把芯片级共享键标为无效
+ * - ECR-v11-098: 界面按频段约束 802.11 标准选项、htmode 带宽与频段选择, 并按旧实现效果迁移旧值
  */
 'use strict';
 'require view';
@@ -476,16 +477,52 @@ var CBIWifiFrequencyValue = form.Value.extend({
 
 	toggleWifiHTMode: function(elem) {
 		var mode = elem.querySelector('.mode');
+		var band = elem.querySelector('.band');
 		var bwdt = elem.querySelector('.htmode');
+		var vals = this.htmodes[mode.value];
+		var prev = bwdt.value;
 
-		this.setValues(bwdt, this.htmodes[mode.value]);
+		/* ECR-v11-098: htmode 选项按频段带宽上限过滤, 上限与 mtwifi_cfg 的
+		 * bandwidth_dat 限制规则一致; 只按选项值过滤, 不改动文案与依赖关系。 */
+		if (vals && band && band.value) {
+			var limit = { '2g': 40, '5g': 160, '6g': 320 }[band.value];
+
+			if (limit) {
+				var filtered = [];
+
+				for (var i = 0; i < vals.length; i += 3) {
+					var width = parseInt(String(vals[i]).replace(/^[A-Z]+/, ''), 10);
+					if (!width || width <= limit)
+						filtered.push(vals[i], vals[i+1], vals[i+2]);
+				}
+				vals = filtered;
+			}
+		}
+		this.setValues(bwdt, vals);
+
+		/* 过滤改变选项列表后不能沿用旧索引; 按值恢复, 原值不在新选项内时取第一项。 */
+		if (prev && bwdt.querySelector('option[value="' + prev + '"]'))
+			bwdt.value = prev;
+		else if (bwdt.options.length > 0)
+			bwdt.selectedIndex = 0;
 	},
 
 	toggleWifiBand: function(elem) {
 		var mode = elem.querySelector('.mode');
 		var band = elem.querySelector('.band');
+		var prev = band.value;
 
 		this.setValues(band, this.bands[mode.value]);
+
+		/* ECR-v11-098: setValues 重建选项后 selectedIndex 回到 0; 按值恢复当前频段,
+		 * 避免 5G/6G 设备页面显示成列表第一项。 */
+		if (prev && band.querySelector('option[value="' + prev + '"]'))
+			band.value = prev;
+		else if (band.options.length > 0)
+			band.selectedIndex = 0;
+
+		/* ECR-v11-098: band 变化后按新频段重设 htmode 选项, 只保留该频段支持的带宽。 */
+		this.toggleWifiHTMode(elem);
 		this.toggleWifiChannel(elem);
 
 		this.map.checkDepends();
@@ -510,33 +547,42 @@ var CBIWifiFrequencyValue = form.Value.extend({
 
 		this.setValues(mode, this.modes);
 
+		var mval = '';
 		if (/EHT20|EHT40|EHT80|EHT160|EHT320/.test(htval))
-			mode.value = 'be';
+			mval = 'be';
 		else if (/HE20|HE40|HE80|HE160/.test(htval))
-			mode.value = 'ax';
+			mval = 'ax';
 		else if (/VHT20|VHT40|VHT80|VHT160/.test(htval))
-			mode.value = 'ac';
+			mval = 'ac';
 		else if (/HT20|HT40/.test(htval))
-			mode.value = 'n';
-		else
-			mode.value = '';
+			mval = 'n';
+
+		/* ECR-v11-098: 选中模式不存在于当前能力列表时 (如 htmode 缺失或 5G 配置 HT20/HT40),
+		 * 回落到有效选项, 避免 mode 变空导致宽度下拉变成 '-' 或缺失 6G 频段选项。 */
+		if (mode.querySelector('option[value="' + mval + '"]'))
+			mode.value = mval;
+		else if (mode.options.length > 0)
+			mode.selectedIndex = mval ? 0 : (mode.options.length - 1);
 
 		this.toggleWifiMode(elem);
 
-		if (hwval != null) {
-			this.useBandOption = false;
-
-			band.value = /a/.test(hwval) ? '5g': '2g';
-		}
-		else {
-			this.useBandOption = true;
-
+		/* ECR-v11-098: mtwifi 优先按 band 展示频段, 避免 hwmode 与 band 同时存在时
+		 * 显示与实际配置不一致; band 缺失时按 hwmode 推导。 */
+		if (uci.get('wireless', section_id, 'type') == 'mtwifi')
+			band.value = bandval || (/a/.test(hwval || '') ? '5g' : '2g');
+		else if (hwval != null)
+			band.value = /a/.test(hwval) ? '5g' : '2g';
+		else
 			band.value = bandval;
-		}
 
 		this.toggleWifiBand(elem);
 
-		bwdt.value = htval;
+		/* ECR-v11-098: 过滤后原 htmode 可能不在选项内, 此时回落到第一项, 不留下空选择框。 */
+		if (htval && bwdt.querySelector('option[value="' + htval + '"]'))
+			bwdt.value = htval;
+		else if (bwdt.options.length > 0)
+			bwdt.selectedIndex = 0;
+
 		chan.value = chval || (chan.options[0] ? chan.options[0].value : 'auto');
 
 		return elem;
@@ -561,7 +607,8 @@ var CBIWifiFrequencyValue = form.Value.extend({
 					'class': 'band',
 					'style': 'width:auto',
 					'change': L.bind(this.toggleWifiBand, this, elem),
-					'disabled': (this.disabled != null) ? this.disabled : this.map.readonly
+					'disabled': (this.disabled != null) ? this.disabled :
+						(this.map.readonly || uci.get('wireless', section_id, 'type') == 'mtwifi')
 				})
 			]),
 			E('label', { 'style': 'float:left; margin-right:3px' }, [
@@ -589,9 +636,11 @@ var CBIWifiFrequencyValue = form.Value.extend({
 	},
 
 	cfgvalue: function(section_id) {
+		var bandval = uci.get('wireless', section_id, 'band');
+		var hwval = uci.get('wireless', section_id, 'hwmode');
 		return [
 		    uci.get('wireless', section_id, 'htmode'),
-		    uci.get('wireless', section_id, 'hwmode') || uci.get('wireless', section_id, 'band'),
+		    (uci.get('wireless', section_id, 'type') == 'mtwifi') ? (bandval || hwval) : (hwval || bandval),
 		    uci.get('wireless', section_id, 'channel')
 		];
 	},
@@ -661,9 +710,10 @@ var CBIWifiCountryValue = form.Value.extend({
 
 	load: function(section_id) {
 		return this.callCountryList(section_id).then(L.bind(function(countrylist) {
-			if (Array.isArray(countrylist) && countrylist.length > 0) {
-				this.value('', _('driver default'));
+			/* ECR-v11-098: 空选项始终提供, 使驱动未返回国家码列表时也能清空已有值。 */
+			this.value('', _('driver default'));
 
+			if (Array.isArray(countrylist)) {
 				for (var i = 0; i < countrylist.length; i++)
 					this.value(countrylist[i].iso3166, '%s - %s'.format(countrylist[i].iso3166, countrylist[i].country));
 			}
@@ -976,6 +1026,10 @@ return view.extend({
 			return network.getWifiNetwork(s.section).then(function(radioNet) {
 				var hwtype = uci.get('wireless', radioNet.getWifiDeviceName(), 'type');
 				var band = uci.get('wireless', radioNet.getWifiDeviceName(), 'band');
+
+				/* ECR-v11-098: band 缺失的旧配置按 hwmode 推断; 6G 仍由 detect_mtwifi 写入的 band 决定。 */
+				if (!band)
+					band = /a/.test(uci.get('wireless', radioNet.getWifiDeviceName(), 'hwmode') || '') ? '5g' : '2g';
 				var ifmode = radioNet.getMode();
 				var o, ss;
 
@@ -1048,7 +1102,9 @@ return view.extend({
 					o.rmempty = true;
 				}
 				else if (hwtype == 'mtwifi') {
-					o = ss.taboption('advanced', CBIWifiCountryValue, 'country', _('Country Code'));
+					/* ECR-v11-098: 脚本在 country 为空时不写 dat, 驱动保留现有国家码;
+					 * 文案不得把它表述为恢复出厂默认。 */
+					o = ss.taboption('advanced', CBIWifiCountryValue, 'country', _('Country Code'), _('留空表示不修改 dat 中现有的国家码；驱动没有恢复出厂默认值的独立入口。'));
 					o.wifiNetwork = radioNet;
 
 					if (!isDisabled) {
@@ -1061,15 +1117,17 @@ return view.extend({
 						add_dep_he_feature(o);
 						add_dep_vht_feature(o);
 						add_dep_be_feature(o);
-						o.default = o.disabled;
+						/* ECR-v11-098: 与 detect_mtwifi 的产品默认一致。 */
+						o.default = o.enabled;
 						o.rmempty = false;
 
-						o = ss.taboption('advanced', form.ListValue, 'twt', _('Target Wake Time'));
+						o = ss.taboption('advanced', form.ListValue, 'twt', _('Target Wake Time'), _('按驱动位图选择 TWT 类型：1 为单播 TWT（ITWT），2 为广播 TWT（BTWT），3 为两者同时支持。'));
 						add_dep_he_feature(o);
 						add_dep_be_feature(o);
 						o.value('', _('Disable'));
-						o.value('1', _('Enable'));
-						o.value('2', _('Force'));
+						o.value('1', _('单播 TWT（ITWT）'));
+						o.value('2', _('广播 TWT（BTWT）'));
+						o.value('3', _('单播与广播（ITWT + BTWT）'));
 					}
 
 					var is_dbdc_main = uci.get('wireless', radioNet.getWifiDeviceName(), 'dbdc_main') == '1';
@@ -1088,7 +1146,8 @@ return view.extend({
 					{
 						o = ss.taboption('advanced', form.Value, 'beacon_int', _('Beacon Interval'));
 						o.optional = true;
-						o.datatype = 'range(20,999)';
+						/* ECR-v11-098: 与 RTMPSetProfileParameters 的 BeaconPeriod 边界一致。 */
+						o.datatype = 'range(20,1000)';
 						o.placeholder = 100;
 					}
 
@@ -1120,13 +1179,59 @@ return view.extend({
 					o.default = o.disabled;
 
 					o = ss.taboption('advanced', form.Flag, 'sr_enable', _('空间复用（Spatial Reuse）'), _('检测到邻居AP同信道传输时降低本机发射功率，允许同时传输而非等待信道空闲，提升密集部署环境的频谱利用率（802.11ax/be）。'));
-					o.default = o.enabled;
+					/* ECR-v11-098: 脚本仅在 HE/EHT 模式写入 SREnable, 其余模式写 0;
+					 * 控件只在脚本保留该值的模式下显示, 默认关闭与驱动初值一致。 */
+					add_dep_he_feature(o);
+					add_dep_be_feature(o);
+					o.default = o.disabled;
+					/* ECR-v11-098: 关闭时写 0 而非删除键, 避免脚本按缺键跳过写入而保留 dat 旧值。 */
+					o.rmempty = false;
 
-					o = ss.taboption('advanced', form.ListValue, 'legacy_rates', _('最低支持速率（Minimum supported rate）'), _('排除低于所选协议的基础速率，仅允许所选协议及以上速率。2.4G 选 n 可排除 802.11b 的低速 CCK 速率（1/2/5.5/11Mbps），选 ac 进一步提高门槛。'));
-					o.value('all', _('无限制（All rates）'));
-					o.value('n', _('最低 802.11n（802.11n minimum）'));
-					o.value('ac', _('最低 802.11ac（802.11ac minimum）'));
-					o.default = 'all';
+					/* ECR-v11-098: 选项按 band 给出; n_only 选项受驱动能力限制为仅 802.11n,
+					 * 旧值按旧实现的实际效果迁移, 具体映射见下方 cfgvalue。 */
+					o = ss.taboption('advanced', form.ListValue, 'legacy_rates', _('最低 802.11 标准（Minimum 802.11 standard）'), _('选择该频段允许接入的最低 802.11 标准。仅 802.11n 选项受驱动能力限制，带宽限制在 40M 及以下；其余选项保留 htmode 决定的上限，并按选项说明拒绝更低版本的 802.11 标准接入。'));
+					var gen_opts = {
+						'2g': [
+							['all', _('不限制（All generations）')],
+							['g', _('最低 802.11g（拒绝 11b，保留 n/ax/be）')],
+							['n_only', _('仅 802.11n（不支持 11g 及更高版本，带宽限制在 40M 及以下）')],
+							['ax', _('802.11ax（实际最低 11g，混合模式）')],
+							['be', _('802.11be（实际最低 11g，混合模式）')]
+						],
+						'5g': [
+							['all', _('不限制（All generations）')],
+							['n_only', _('仅 802.11n（不支持 11a 及 11ac/ax/be，带宽限制在 40M 及以下）')],
+							['ac_min', _('最低 802.11ac（拒绝 11a/11n，保留 ax/be）')],
+							['ax', _('802.11ax（实际最低 11ac，混合模式）')],
+							['be', _('802.11be（实际最低 11ac，混合模式）')]
+						],
+						'6g': [
+							['all', _('不限制（All generations）')],
+							['ax', _('802.11ax')],
+							['be', _('802.11be（实际最低 11ax，混合模式）')]
+						]
+					};
+					var gen_list = gen_opts[band] || gen_opts['2g'];
+					for (var gi = 0; gi < gen_list.length; gi++)
+						o.value(gen_list[gi][0], gen_list[gi][1]);
+					o.default = gen_list[0][0];
+					o.cfgvalue = function(section_id) {
+						var v = uci.get('wireless', section_id, 'legacy_rates');
+						if (!v) return 'all';
+						/* ECR-v11-098: 旧值按旧实现的实际效果迁移, 不按旧文案迁移:
+						 * 2.4G 与 6G 按基础速率设置最低标准, 5G 的旧值被驱动强制为基础速率 0x150、
+						 * 不拒绝任何 802.11 标准。n_only 与 ac_min 不在迁移条件内, 迁移只作用于旧值。 */
+						if (band == '2g' && (v == 'n' || v == 'ac')) return 'g';
+						if (band == '5g' && (v == 'n' || v == 'ac')) return 'all';
+						if (band == '6g' && (v == 'n' || v == 'ac')) return 'ax';
+						return v;
+					};
+					/* ECR-v11-098: cfgvalue 只改显示值, parse 在显示值与存储值相等时不写;
+					 * 仅在当前 uci 原值为旧值 n 或 ac 时置 forcewrite, 使保存时一次性写回迁移结果,
+					 * 不对未设置该键的正常配置无条件写入 all。 */
+					var raw_rates = uci.get('wireless', radioNet.getWifiDeviceName(), 'legacy_rates');
+					if (raw_rates == 'n' || raw_rates == 'ac')
+						o.forcewrite = true;
 				}
 
 				o = s.option(form.SectionValue, '_device', form.NamedSection, radioNet.getName(), 'wifi-iface', _('Interface Configuration'));
@@ -1385,11 +1490,15 @@ return view.extend({
 					o.depends('mode', 'ap');
 					o.default = o.enabled;
 
-					o = ss.taboption('advanced', form.Flag, 'isolate', _('Isolate Clients'), _('Prevents client-to-client communication'));
+					/* ECR-v11-098: 客户端隔离改用 client_isolate 专用键, 与 netifd 注入的
+					 * bridge 端口隔离 isolate 解耦; 不再同步 multicast_to_unicast。 */
+					o = ss.taboption('advanced', form.Flag, 'client_isolate', _('Isolate Clients'), _('Prevents client-to-client communication'));
+					o.default = o.disabled;
+					o.rmempty = false;
 					o.depends('mode', 'ap');
 
 					var macaddr = uci.get('wireless', radioNet.getName(), 'macaddr');
-					o = ss.taboption('advanced', form.Value, 'macaddr', _('MAC address'), _('Override default MAC address - the range of usable addresses might be limited by the driver'));
+					o = ss.taboption('advanced', form.Value, 'macaddr', _('MAC address'), _('覆盖默认 MAC 地址；可用地址范围可能受驱动限制。启用 MLO 时该值不写入 dat；关闭 MLO 后生效。'));
 					o.value('', _('driver default (%s)').format(!macaddr ? radioNet.getActiveBSSID() : _('no override')));
 					o.datatype = "or(macaddr)";
 					o.depends('mode', 'ap');
@@ -1403,10 +1512,11 @@ return view.extend({
 					o.depends('mode', 'ap');
 					o.rmempty = true;
 
-					o = ss.taboption('advanced', form.Value, 'wpa_group_rekey', _('Time interval for rekeying GTK'), _('sec'));
+					o = ss.taboption('advanced', form.Value, 'wpa_group_rekey', _('Time interval for rekeying GTK'), _('秒。驱动接受 10 秒及以上；小于 10 按默认 3600 秒处理。'));
+					/* ECR-v11-098: 与 ReadWPAParameterFromFile 的 RekeyInterval 边界一致。 */
 					o.optional    = true;
 					o.placeholder = 3600;
-					o.datatype    = 'uinteger';
+					o.datatype    = 'or("",range(10,67108862))';
 					o.depends('mode', 'ap');
 
 					o = ss.taboption('advanced', form.Value, 'kicklow', _('Kick low RSSI station threshold'), _('dBm'));
@@ -1421,8 +1531,9 @@ return view.extend({
 					o.datatype    = 'range(-100,0)';
 					o.depends('mode', 'ap');
 
-					o = ss.taboption('advanced', form.Value, 'frag', _('Fragmentation Threshold'));
-					o.datatype = 'min(256)';
+					o = ss.taboption('advanced', form.Value, 'frag', _('Fragmentation Threshold'), _('驱动接受 256 至 2346 字节；奇数向下取偶，超出范围按 2346 处理。'));
+					/* ECR-v11-098: 与 read_frag_thld_from_file 的边界一致。 */
+					o.datatype = 'or("",range(256,2346))';
 					o.depends('mode', 'ap');
 					o.placeholder = 2346;
 
@@ -1437,7 +1548,7 @@ return view.extend({
 					o.datatype = 'range(1,255)';
 					o.depends('mode', 'ap');
 
-					o = ss.taboption('advanced', form.Flag, 'mumimo_dl', _('MU-MIMO DL'));
+					o = ss.taboption('advanced', form.Flag, 'mumimo_dl', _('MU-MIMO DL'), _('需在设备页开启 MU-MIMO 波束成形；关闭时驱动会把该值归零。'));
 					o.depends('mode', 'ap');
 					o.default = o.disabled;
 
