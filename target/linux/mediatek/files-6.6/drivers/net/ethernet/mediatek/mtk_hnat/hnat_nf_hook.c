@@ -16,6 +16,7 @@
  * - ECR-v11-038: ppd_dev 与 g_ppdev 的设备选择、注入与引用生命周期; 本机出向帧不进入 PPE
  * - ECR-v11-039: MAP-E 快速转发路径的 g_ppdev 判空守卫
  * - ECR-v11-051: conntrack 的 keepalive 判定补 headroom 守卫; sw_nat_hook_rx 在 headroom 不足时直接返回
+ * - ECR-v11-104: foe_entry 复制按 offsetof 与整结构体界供 FORTIFY 判界
  */
 
 #include <linux/netfilter_bridge.h>
@@ -32,6 +33,7 @@
 #include <net/udp.h>
 #include <net/netfilter/nf_conntrack.h>
 #include <net/netfilter/nf_conntrack_acct.h>
+#include <linux/stddef.h>
 
 #include "nf_hnat_mtk.h"
 #include "hnat.h"
@@ -1571,6 +1573,15 @@ static struct ethhdr *get_ipv6_ipip_ethhdr(struct sk_buff *skb,
 	return eth;
 }
 
+static void hnat_copy_foe_info(struct foe_entry *dst,
+			       const struct foe_entry *src)
+{
+	size_t offset = offsetof(struct foe_entry, ipv6_hnapt.ipv6_sip0);
+
+	memcpy((u8 *)dst + offset, (const u8 *)src + offset,
+	       sizeof(*dst) - offset);
+}
+
 static unsigned int skb_to_hnat_info(struct sk_buff *skb,
 				     const struct net_device *dev,
 				     struct foe_entry *foe,
@@ -2251,8 +2262,7 @@ static unsigned int skb_to_hnat_info(struct sk_buff *skb,
 	/* Before entry enter BIND state, write other fields first,
 	 * prevent racing with hardware accesses.
 	 */
-	memcpy(&(foe->ipv6_hnapt.ipv6_sip0), &(entry.ipv6_hnapt.ipv6_sip0),
-		       sizeof(struct foe_entry) - sizeof(entry.bfib1));
+	hnat_copy_foe_info(foe, &entry);
 	/* We must ensure all info has been updated before set to hw */
 	wmb();
 	/* After other fields have been written, write info1 to BIND the entry */
@@ -2532,8 +2542,7 @@ int mtk_sw_nat_hook_tx(struct sk_buff *skb, int gmac_no)
 	/* Before entry enter BIND state, write other fields first,
          * prevent racing with hardware accesses.
          */
-	memcpy(&(hw_entry->ipv6_hnapt.ipv6_sip0), &(entry.ipv6_hnapt.ipv6_sip0),
-		       sizeof(struct foe_entry) - sizeof(entry.bfib1));
+	hnat_copy_foe_info(hw_entry, &entry);
         /* We must ensure all info has been updated before set to hw */
         wmb();
         /* After other fields have been writtefn, write info1 to BIND the entry */

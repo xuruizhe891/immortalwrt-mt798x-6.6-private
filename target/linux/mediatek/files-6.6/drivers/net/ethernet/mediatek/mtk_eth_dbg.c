@@ -15,6 +15,11 @@
  *   Copyright (C) 2013-2016 Michael Lee <igvtee@gmail.com>
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-104: QDMA 调试输出循环按 MTK_QDMA_NUM_QUEUES 上界
+ */
+
 #include <linux/trace_seq.h>
 #include <linux/seq_file.h>
 #include <linux/proc_fs.h>
@@ -69,7 +74,7 @@ static int qdma_pppq_show(struct seq_file *m, void *v)
 	int i;
 
 	seq_puts(m, "Usage of the QDMA PPPQ for the HW path:\n");
-	for (i = 0; i < 64; i++)
+	for (i = 0; i < MTK_QDMA_NUM_QUEUES; i++)
 		seq_printf(m, "qdma_txq%d:	%5d Mbps %8d refcnt\n",
 			   i, eth->qdma_shaper.speed[i],
 			   atomic_read(&eth->qdma_shaper.refcnt[i]));
