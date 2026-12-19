@@ -21,6 +21,14 @@
     ---------    ----------    ----------------------------------------------
  */
 
+/*
+ * ECR 变更索引：
+ * - ECR-v11-096：恢复 dat 的 DBDC_MODE 读取并写入 CommonCfg.dbdc_mode/eDBDC_mode；
+ *   TWTSupport、TWTInfoFrame 仅在 dat 给出多个频段值时按 wdev 频段选择第二项，
+ *   避免单值 dat 读取未初始化的数组项；RTSThreshold、HT_MIMOPSMode 按 dat 是否含分号
+ *   切换单值或多值处理
+ */
+
 #include "rt_config.h"
 #include "hdev/hdev.h"
 
@@ -1316,7 +1324,9 @@ static VOID read_rts_len_thld_from_file(struct _RTMP_ADAPTER *pAd, RTMP_STRING *
 
 
 	if (RTMPGetKeyParameter("RTSThreshold", tmpbuf, PER_BSS_SIZE_5(pAd), buf, FALSE)) {
-		if (pAd->CommonCfg.dbdc_mode) {
+		/* ECR-v11-096: 是否单值由 dat 是否含分号决定, 不再依赖 dbdc_mode;
+		 * AP 模式单值应用到全部 BSS, 多值按 BSS 序号逐项设置. */
+		if (rtstrchr(tmpbuf, ';') != NULL) {
 			for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr; macptr = rstrtok(NULL, ";"), i++) {
 				rts_thld = (UINT32)os_str_tol(macptr, 0, 10);
 				if ((rts_thld > MAX_RTS_THRESHOLD) || (rts_thld < 1))
@@ -2324,6 +2334,10 @@ static VOID read_mmps(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf, RTMP_STRIN
 	INT i = 0, idx = 0;
 
 	if (RTMPGetKeyParameter("HT_MIMOPSMode", tmpbuf, 25, buf, TRUE)) {
+		/* ECR-v11-096: 单值 dat 对所有 BSS 生效; 多值 dat 仍按 band_order_check
+		 * 的频段顺序逐项匹配. */
+		BOOLEAN single = (rtstrchr(tmpbuf, ';') == NULL);
+
 		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr; macptr = rstrtok(NULL, ";"), i++) {
 			if (i > CFG_WIFI_RAM_BAND_NUM)
 				break;
@@ -2335,7 +2349,7 @@ static VOID read_mmps(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf, RTMP_STRIN
 			IF_DEV_CONFIG_OPMODE_ON_AP(pAd) {
 				for (idx = 0; idx < pAd->ApCfg.BssidNum; idx++) {
 					wdev = &pAd->ApCfg.MBSSID[PF_TO_BSS_IDX(pAd, idx)].wdev;
-					if (band_order_check(pAd, wdev, i))
+					if (single || band_order_check(pAd, wdev, i))
 						wlan_config_set_mmps(wdev, mmps);
 				}
 			}
@@ -2344,7 +2358,7 @@ static VOID read_mmps(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpbuf, RTMP_STRIN
 			IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
 				for (idx = 0; idx < MAX_MULTI_STA; idx++) {
 					wdev = &pAd->StaCfg[idx].wdev;
-					if (band_order_check(pAd, wdev, i))
+					if (single || band_order_check(pAd, wdev, i))
 						wlan_config_set_mmps(wdev, mmps);
 				}
 			}
@@ -2746,13 +2760,14 @@ static VOID read_ht_param_from_file(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpb
 	if (RTMPGetKeyParameter("TWTSupport", tmpbuf, 128, buf, TRUE)) {
 		struct wifi_dev *wdev;
 		RTMP_STRING *macptr = NULL;
-		UINT i, twt_support[CFG_WIFI_RAM_BAND_NUM];
+		UINT i, twt_cnt = 0, twt_support[CFG_WIFI_RAM_BAND_NUM] = {0};
 #ifdef BCN_EXTCAP_VAR_LEN
 		long cfg_mode;
 #endif /* BCN_EXTCAP_VAR_LEN */
 		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr; macptr = rstrtok(NULL, ";"), i++) {
 			if (i < CFG_WIFI_RAM_BAND_NUM) {
 				twt_support[i] = os_str_tol(macptr, 0, 10);
+				twt_cnt = i + 1;
 #ifdef CONFIG_STA_SUPPORT
 				IF_DEV_CONFIG_OPMODE_ON_STA(pAd) {
 					if (i < MAX_MULTI_STA) {
@@ -2781,12 +2796,11 @@ static VOID read_ht_param_from_file(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpb
 						"Dereference null return value\n");
 					return;
 				}
-				if (pAd->CommonCfg.dbdc_mode) {
-					if (WMODE_CAP_5G(wdev->PhyMode))
-						BandIdx = DBDC_BAND1;
-					else
-						BandIdx = DBDC_BAND0;
-				}
+				/* ECR-v11-096: 单值 dat 只填 twt_support[0], 只有明确给出多个
+				 * 频段值时才按 wdev 频段选择第二项, 避免读取未初始化的项. */
+				if (pAd->CommonCfg.dbdc_mode && twt_cnt > 1 &&
+					WMODE_CAP_5G(wdev->PhyMode))
+					BandIdx = DBDC_BAND1;
 #ifdef BCN_EXTCAP_VAR_LEN
 				if (twt_support[BandIdx] == 0) {
 					wdev->BcnExtCapLen = EXT_CAP_COM_LENGTH;
@@ -2823,10 +2837,11 @@ static VOID read_ht_param_from_file(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpb
 
 	if (RTMPGetKeyParameter("TWTInfoFrame", tmpbuf, 128, buf, TRUE)) {
 		RTMP_STRING *macptr = NULL;
-		UINT i, twt_info_frame[CFG_WIFI_RAM_BAND_NUM];
+		UINT i, twt_info_cnt = 0, twt_info_frame[CFG_WIFI_RAM_BAND_NUM] = {0};
 		for (i = 0, macptr = rstrtok(tmpbuf, ";"); macptr; macptr = rstrtok(NULL, ";"), i++) {
 			if (i < CFG_WIFI_RAM_BAND_NUM) {
 				twt_info_frame[i] = os_str_tol(macptr, 0, 10);
+				twt_info_cnt = i + 1;
 #ifdef CONFIG_STA_SUPPORT
 #endif /* CONFIG_STA_SUPPORT */
 			} else
@@ -2839,12 +2854,10 @@ static VOID read_ht_param_from_file(struct _RTMP_ADAPTER *pAd, RTMP_STRING *tmpb
 				UCHAR BandIdx = DBDC_BAND0;
 				wdev = get_curr_wdev(pAd, i);
 				if (wdev) {
-					if (pAd->CommonCfg.dbdc_mode) {
-						if (WMODE_CAP_5G(wdev->PhyMode))
-							BandIdx = DBDC_BAND1;
-						else
-							BandIdx = DBDC_BAND0;
-					}
+					/* ECR-v11-096: 同 TWTSupport, 单值 dat 只取第 0 项. */
+					if (pAd->CommonCfg.dbdc_mode && twt_info_cnt > 1 &&
+						WMODE_CAP_5G(wdev->PhyMode))
+						BandIdx = DBDC_BAND1;
 					wlan_config_set_he_twt_info_frame(wdev, twt_info_frame[BandIdx]);
 					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
 						"%d:%s TWTInfoFrame = %d\n", i,
@@ -5263,6 +5276,19 @@ NDIS_STATUS	RTMPSetProfileParameters(
 			}
 		}
 #endif /* CONFIG_AP_SUPPORT */
+		/* ECR-v11-096: 运行期 DBDC 模式来自 dat 的 DBDC_MODE, 0 为单频独立 band,
+		 * 非 0 为 DBDC 双频组合; 须在依赖 dbdc_mode/eDBDC_mode 的 ChannelGrp、VHT_BW、
+		 * TWTSupport、TWTInfoFrame、HT_MIMOPSMode 与 PPEnable 解析之前赋值. */
+		if (RTMPGetKeyParameter("DBDC_MODE", tmpbuf, 25, pBuffer, TRUE)) {
+			UINT dbdc_mode = (UINT) os_str_tol(tmpbuf, 0, 10);
+
+			pAd->CommonCfg.dbdc_mode = (dbdc_mode > 0) ? TRUE : FALSE;
+			pAd->CommonCfg.eDBDC_mode = (ENUM_DBDC_MODE) dbdc_mode;
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_PROFILE, DBG_LVL_INFO,
+				"DBDC_MODE=%u, dbdc_mode=%d, eDBDC_mode=%d\n",
+				dbdc_mode, pAd->CommonCfg.dbdc_mode,
+				pAd->CommonCfg.eDBDC_mode);
+		}
 		if (RTMPGetKeyParameter("RROSupport", tmpbuf, 25, pBuffer, TRUE))
 			cap->hw_rro_en = (UCHAR) os_str_tol(tmpbuf, 0, 10);
 		else
