@@ -4,6 +4,8 @@
 > 本文件不写会随代码基线与 `.config` 变化的值（文件条数、符号条数、行号）。需要时按第 2 节现取。
 > 下游目录(源码子目录)的机制见 `src/wlan_hwifi/AGENTS.md`; 已合并退出扫描的旧包历史形态见 `../mt_hwifi/AGENTS.md`.
 
+**文档时效义务**：本文件及其中引用的文档，若与当次代码、构建产物或实机读数不符，即属过期。发现过期时，先向使用者说明过期处与当次证据，再重新阅读对应代码与产物，更新本文件及相关文档。修改后不提交，但必须修正；不得以「历史记录」「上次已验证」为由保留过期内容。
+
 ## 1. 结构认知: 一棵源码树, 多个 Kbuild 入口, 一个 OpenWrt 包
 
 1.1 本目录是 OpenWrt 内核包, `PKG_NAME` 为 `mt_wifi7`, `PKG_BUILD_DIR` 为 `$(KERNEL_BUILD_DIR)/mt_wifi7`. 它的 `src/` 是完整的 MTK 无线驱动源码树, 提交进 git, `PKG_SOURCE` 为空, 因此源码准备方式是 `include/package-defaults.mk` 的 `Build/Prepare/Default`: 把 `src/` 整份复制进 `PKG_BUILD_DIR`, 然后打 `patches/`.
@@ -134,7 +136,7 @@
 
 4.12 同一份 EEPROM 镜像里可能有两套偏移: 驱动宏指向的一段与文档分析的一段不是同一段.
 
-本目录有实例: `mt_wifi/include/chip/mt7992.h` 的 EEPROM 偏移宏(行号现取: `TSSI_CAL_2G_EEPROM_OFST 0x308`、`TSSI_CAL_5G_EEPROM_OFST 0x380`、`TX_DNL_CAL_EEPROM_OFST 0xAFC`、`RX_GAIN_CAL_EEPROM_OFST 0x1830`; 尺寸(行号现取): `TSSI_CAL_2G_SIZE (9*4)`、`TSSI_CAL_5G_SIZE (48*4)`)分别是 TSSI 2G、TSSI 5G、TX_DNL、RX Gain 四区的起点; 而 `docs/06-device/0697`(0802 仓)分析的 TSSI 温度补偿区、per-channel delta、per-rate TX delta、per-chain gain 四区用的是另一组偏移. 用本机 factory 镜像逐段核对(复跑, 镜像 `tmp/历史包/9.10/ImmortalWrt.mtd2.factory.bin` 4194304 字节 md5 `dbe337fb74c7d9e06ca8abe01159c09b`): **驱动宏指向的 TSSI 2G(0x308, 36 字节)、TSSI 5G(0x380, 192 字节)、RX Gain(0x1830, 64 字节)三区非零字节数都是 0**; `TX_DNL`(0xAFC, 632 字节)非零 12; 0697 那组四区非零数分别是 146/230、172/176、38/256、618/692. 复跑脚本 `/tmp/20261126-94-eeprom-offset-check.py`(非永久保留; 重建方法: 按本节列出的偏移与尺寸切段统计非零字节). 完整数值见 0802 的 `docs/06-device/0697` 十三节与 `tmp/ai-sessions/20261118-源码问题处理底稿.md` 第十三节, 本文件按第 6.4 节不展开.
+本目录有实例: `mt_wifi/include/chip/mt7992.h` 的 EEPROM 偏移宏(行号现取: `TSSI_CAL_2G_EEPROM_OFST` 0x308、`TSSI_CAL_5G_EEPROM_OFST` 0x380、`TX_DNL_CAL_EEPROM_OFST` 0xAFC、`RX_GAIN_CAL_EEPROM_OFST` 0x1830; 尺寸: `TSSI_CAL_2G_SIZE (9*4)`、`TSSI_CAL_5G_SIZE (48*4)`)分别是 TSSI 2G、TSSI 5G、TX_DNL、RX Gain 四区的起点; 而 `docs/06-device/0697`(0802 仓)分析的 TSSI 温度补偿区、per-channel delta、per-rate TX delta、per-chain gain 四区用的是另一组偏移. 用本机 factory 镜像逐段核对(重建方法: 按本节偏移与尺寸切段统计非零字节): **驱动宏指向的 TSSI 2G、TSSI 5G 与 RX Gain 三区非零字节数为 0**, `TX_DNL` 仅少量非零; 0697 那组四区均有数据. 完整数值见 `docs/06-device/0697` 十三节, 本文件按第 6.4 节不展开.
 
 这意味着两件事必须分开取证, 不能相互替代:
 - "驱动宏写的是哪个偏移" —— 看头文件的宏定义, 是源码事实;

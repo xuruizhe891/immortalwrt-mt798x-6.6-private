@@ -3,6 +3,8 @@
 > 本文件只放「进场时不带上就会系统性走错」的内容。通用方法论见 0802 文档保管仓（`/mnt/sda3/0621V2-mt798x-6.6-mtwifi-auto-20260802-230353`）的 `docs/SYSTEM.md` 与 `docs/01-rules.md`。0802 是另一个 git 仓库，本仓（798x）根目录下没有 `docs/`。
 > 本文件不写会随后续改动变化的数值（文件条数、行号）。确需给出时，同时给观测时点与复跑命令。
 
+**文档时效义务**：本文件及其中引用的文档，若与当次代码、构建产物或实机读数不符，即属过期。发现过期时，先向使用者说明过期处与当次证据，再重新阅读对应代码与产物，更新本文件及相关文档。修改后不提交，但必须修正；不得以「历史记录」「上次已验证」为由保留过期内容。
+
 ## 1. 本目录在两种形态下的角色
 
 1.1 本包是 MTK Packet Classification Engine 驱动，提供按 IP 协议、目的地址、L4 头或数据匹配入向包并重定向到不同硬件卸载引擎（tunnel offload 与 inline crypto offload）的能力。
@@ -13,7 +15,7 @@
 
 1.3 即使本包不被选中，它的 `src/inc/` 仍被使用：`../crypto-eip/Makefile` 的 `Build/Prepare` 会把 `src/inc/*` 复制到 `$(KERNEL_BUILD_DIR)/pce/inc/`。改 `src/inc/` 的后果会跨到 `crypto-eip` 包。
 
-复制范围是 `src/inc/*` 下的整个 `pce/` 子目录（八件头文件），不是 `src/inc/` 顶层——`src/inc/` 下的目录结构是 `src/inc/pce/*.h`，因此复制后路径为 `pce/inc/pce/*.h`，与 `#include <pce/netsys.h>` 的写法一致。
+复制范围是 `src/inc/*` 下的整个 `pce/` 子目录（件数以当次 `find package/mtk/drivers/pce/src/inc -type f` 现取），不是 `src/inc/` 顶层——`src/inc/` 下的目录结构是 `src/inc/pce/*.h`，因此复制后路径为 `pce/inc/pce/*.h`，与 `#include <pce/netsys.h>` 的写法一致。
 
 复跑命令：`find package/mtk/drivers/pce/src/inc -type f` 与 `find build_dir -maxdepth 3 -type d -name pce`，先取构建树那份 pce 目录的实际路径（不同 `.config` 下 target 目录名不同），再 `find <该路径> -type f` 列出副本，两份清单应一一对应。不要用 `find $(find ...)` 的命令替换写法——本环境的 hook 拦命令替换。
 
@@ -38,11 +40,11 @@
 
 这条判据成立的依据是「三个不带配置变量的编译单元都 include pce 头」，与 xfrm 路径无关：`../crypto-eip/src/init.c` 的 `#include <pce/netsys.h>`、`../crypto-eip/src/debugfs.c` 与 `../crypto-eip/src/crypto_hook.c` 的 `#include <pce/cdrt.h>`，这三个文件都在 `../crypto-eip/src/Makefile` 的 `crypto-eip-inline-y +=` 无条件清单里；而 `xfrm-offload.o` 在 lookaside 形态下不产生（`crypto-eip-inline-$(CONFIG_CRYPTO_XFRM_OFFLOAD_MTK_PCE) += xfrm-offload.o` 这条不命中）。所以 lookaside 下「pce 头被用到」的证据只能从这三个不带配置变量的单元取，不能从 `xfrm-offload.c` 取。
 
-3.3 本包 `EXTRA_CFLAGS+= -Wall -Werror`（`Makefile:22`）。上游 `src/cdrt.c` 与 `src/netsys.c` 的历史缺陷（自旋锁临界区内直接 return、轮询无超时上限、错误退出漏 `of_node_put`）已在 `ECR-v11-008` 修过。
+3.3 本包 `EXTRA_CFLAGS+= -Wall -Werror`（包 `Makefile` 的该行，行号现取）。上游 `src/cdrt.c` 与 `src/netsys.c` 曾修过三类缺陷（自旋锁临界区内直接 return、轮询无超时上限、错误退出漏 `of_node_put`，`ECR-v11-008`）。
 
-改这两个文件前先在源码里定位该编号的注释处（`grep -rn 'ECR-v11-008' src/`），并核实当前文本里各处修法是否仍在。「同一包内修复被后续换源覆盖」的形态在 `mt_wifi` 树已实测到过，不能假定还在。不要按 0601 的节号去找——那份清单的功能节会重排，节号不是稳定坐标。
+改这两个文件前先在源码里定位 `ECR-v11-008` 的注释处（`grep -rn 'ECR-v11-008' src/`），并核实当前文本里各处修法是否仍在，不能假定还在。不要按 0601 的节号去找，那份清单的功能节会重排，节号不是稳定坐标。
 
-核对（命令同上）：两个文件的文件头索引块、`src/netsys.c` 的 100ms 超时注释与 `src/cdrt.c` 的 `unlock:` 统一出口注释都在。
+核对（命令同上）：两个文件的文件头索引块、`src/netsys.c` 的超时注释与 `src/cdrt.c` 的 `unlock:` 统一出口注释是否仍在，以当次 `grep` 结果为准。
 
 ## 4. 本目录的证据陷阱
 
@@ -50,7 +52,7 @@
 
 4.2 `EXTRA_KCONFIG` 与 `EXTRA_CFLAGS` 的展开把 `=m` 变成 `=1`。`Makefile` 的 `EXTRA_KCONFIG+= CONFIG_MTK_PCE=m` 与随后的两行 `patsubst`(行号现取)先把 `%=m` 剥成 `CONFIG_MTK_PCE`，再改写成 `-DCONFIG_MTK_PCE=1`。`=1` 不是 `=m`：在 `#if CONFIG_X` 与 `#ifdef CONFIG_X` 两种判法下语义不同，后者只看是否定义、前者看值。判宏传入形态时查目标文件 `.o.cmd` 的 `-D` 全集，不要从 `EXTRA_KCONFIG` 的值推断。
 
-4.3 `-Wall -Werror`（`Makefile:22`）使任何新增的未使用变量、类型不匹配直接编译失败。这不是风格问题，是任何告警即失败的强制关卡：`../crypto-eip/AGENTS.md` 1.4 记了同一机制在那边的一次实际后果（`ECR-v11-044` 的第一版被 `-Werror=unused-variable` 拒绝编译，条件编译必须同时包住定义处与使用处）。
+4.3 `-Wall -Werror`（包 `Makefile` 的该行，行号现取）使任何新增的未使用变量、类型不匹配直接编译失败。这不是风格问题，是任何告警即失败的强制关卡：条件编译必须同时包住定义处与使用处，只包调用点会被 `-Werror=unused-variable` 拒绝编译（`ECR-v11-044` 第一版即如此；同一机制在 `../crypto-eip/AGENTS.md` 1.4 也记一处）。
 
 ## 5. 交付要求
 
