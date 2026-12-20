@@ -28,6 +28,12 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-122: 降低 MT7992 TX/RX BM 包缓冲默认值至 16384，slave 项保留原值；
+ *   WED_TX_BM_INIT_PTR 的 SW_TAIL_IDX 取 tx_bm.pkt_num
+ */
+
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/firmware.h>
@@ -1695,9 +1701,12 @@ static int __init mtk_chip_mt7992_init(void)
 		mt7992_rebb_hw_res.rro_free_pool_tk_nums = 0;
 		mt7992_rebb_hw_res.ext_tx_tk_nums_master = 16384; /* TKID num */
 		mt7992_rebb_hw_res.ext_tx_tk_nums_slave = 16384;
-		mt7992_rebb_hw_res.ext_rx_tk_nums_master = 24576; /* RXBM buffer num */
+		/* ECR-v11-122: 非 option 2 分支的 TX/RX BM 包缓冲默认值设为 16384 包 */
+		mt7992_rebb_hw_res.ext_rx_tk_nums_master = 16384; /* RXBM buffer num */
+		/* ECR-v11-122: slave 项保留原值，避免影响使用 slave 的配置 */
 		mt7992_rebb_hw_res.ext_rx_tk_nums_slave = 8192;
-		mt7992_rebb_hw_res.ext_tx_buf_nums_master = 32768; /* TXBM buffer num */
+		/* ECR-v11-122: TX BM 包数决定 WED_TX_BM_INIT_PTR 的 SW_TAIL_IDX（取 tx_bm.pkt_num） */
+		mt7992_rebb_hw_res.ext_tx_buf_nums_master = 16384; /* TXBM buffer num */
 		mt7992_rebb_hw_res.ext_tx_buf_nums_slave = 32768;
 		mt7992_rebb_hw_radio_cap[0].max_tx_tk_nums = 4096 + MT7992_SW_TX_BMC_TOKEN_NUM;
 		mt7992_rebb_hw_radio_cap[1].max_tx_tk_nums = 4096 + MT7992_SW_TX_BMC_TOKEN_NUM;
