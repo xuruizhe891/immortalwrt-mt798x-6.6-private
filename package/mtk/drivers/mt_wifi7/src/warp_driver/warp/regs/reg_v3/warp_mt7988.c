@@ -17,6 +17,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-049: warp_wo_reset 的 default 分支提前返回并判空 ioremap 结果, 防未映射地址被读写
+ * - ECR-v11-120: warp_wed_rro_init 节点缺失返回错误并释放节点引用
  */
 
 #include <warp.h>
@@ -176,7 +177,7 @@ warp_wed_rro_init(struct wed_entry *wed)
 	struct wed_rro_ctrl *rro_ctrl = &wed->res_ctrl.rx_ctrl.rro_ctrl;
 	struct warp_entry *warp = wed->warp;
 	struct wifi_hw *hw = &warp->wifi.hw;
-	struct device_node *node = of_find_compatible_node(NULL, NULL, WOCPU_DLM_DEV_NODE);
+	struct device_node *node = NULL;
 	struct resource res;
 	int rc = 0;
 	u32 len = 0;
@@ -190,6 +191,12 @@ warp_wed_rro_init(struct wed_entry *wed)
 	rro_ctrl->miod_desc_base_mcu_view = WOCPU_MCU_VIEW_MIOD_BASE_ADDR;
 
 	/* get MID/MOD from device tree */
+	/* ECR-v11-120: 节点缺失返回错误, 读取完成后释放节点引用 */
+	node = of_find_compatible_node(NULL, NULL, WOCPU_DLM_DEV_NODE);
+	if (!node) {
+		warp_dbg(WARP_DBG_ERR, "%s(): %s not found\n", __func__, WOCPU_DLM_DEV_NODE);
+		return -1;
+	}
 	rc = of_address_to_resource(node, warp->idx, &res);
 	if (rc)
 		goto err0;
@@ -208,9 +215,11 @@ warp_wed_rro_init(struct wed_entry *wed)
 	rro_ctrl->rro_que_base = rro_ctrl->rro_que.alloc_va;
 	rro_ctrl->rro_que_base_pa = rro_ctrl->rro_que.alloc_pa;
 
+	of_node_put(node);
 	return 0;
 
 err0:
+	of_node_put(node);
 	return -1;
 }
 #endif /* WED_RX_D_SUPPORT */

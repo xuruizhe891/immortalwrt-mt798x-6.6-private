@@ -11,6 +11,10 @@
  ***************************************************************************
 
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: WO 总线/环/异常日志生命周期修复, 未加锁路径返回, 发送长度校验, 接收长度上限与日志长度限制, fwdl 失败清理与 rxcnt 长度校验
+ */
 #include "warp.h"
 #include "warp_wo.h"
 #include "warp_fwdl.h"
@@ -99,6 +103,14 @@ static int tx_dma_cb_init(
 
 	if (unlikely(dma_mapping_error(&pdev->dev, dma_cb->pkt_pa))){
 		warp_dbg(WARP_DBG_ERR, "%s(): dma map for bus fail!\n", __func__);
+		/* ECR-v11-120: 映射失败时回收包缓冲 */
+#ifdef WED_MEM_LEAK_DBG
+		pkt_free_mem((void *)dma_cb->pkt);
+#endif
+		page_frag_free(dma_cb->pkt);
+		dma_cb->pkt = NULL;
+		dma_cb->pkt_va = NULL;
+		dma_cb->pkt_pa = 0;
 		goto err;
 	}
 
@@ -159,7 +171,16 @@ static int tx_ring_init(struct woif_bus *bus, struct wo_ring_ctrl *tx_ctrl)
 	}
 
 	for (i = 0 ; i < ring_len; i++) {
-		tx_dma_cb_init(bus, desc, i, &tx_ring->cell[i]);
+		if (tx_dma_cb_init(bus, desc, i, &tx_ring->cell[i]) < 0) {
+			/* ECR-v11-120: 失败时清理已初始化 cell 与 desc */
+			warp_dbg(WARP_DBG_ERR, "%s(): init tx dma cb fail\n", __func__);
+			while (i > 0) {
+				i--;
+				tx_dma_cb_exit(bus, &tx_ring->cell[i]);
+			}
+			warp_dma_buf_free(bus->pdev, desc);
+			return -1;
+		}
 	}
 	return 0;
 }
@@ -218,6 +239,14 @@ static int rx_dma_cb_init(
 
 	if (unlikely(dma_mapping_error(&pdev->dev, dma_cb->pkt_pa))){
 		warp_dbg(WARP_DBG_ERR, "%s(): dma map for bus fail!\n", __func__);
+		/* ECR-v11-120: 映射失败时回收包缓冲 */
+#ifdef WED_MEM_LEAK_DBG
+		pkt_free_mem((void *)dma_cb->pkt);
+#endif
+		page_frag_free(dma_cb->pkt);
+		dma_cb->pkt = NULL;
+		dma_cb->pkt_va = NULL;
+		dma_cb->pkt_pa = 0;
 		goto err;
 	}
 #else
@@ -291,7 +320,16 @@ static int rx_ring_init(struct woif_bus *bus, struct wo_ring_ctrl *rx_ctrl)
 	}
 
 	for (i = 0 ; i < ring_len; i++) {
-		rx_dma_cb_init(bus, desc, i, &rx_ring->cell[i]);
+		if (rx_dma_cb_init(bus, desc, i, &rx_ring->cell[i]) < 0) {
+			/* ECR-v11-120: 失败时清理已初始化 cell 与 desc */
+			warp_dbg(WARP_DBG_ERR, "%s(): init rx dma cb fail\n", __func__);
+			while (i > 0) {
+				i--;
+				rx_dma_cb_exit(bus, &rx_ring->cell[i]);
+			}
+			warp_dma_buf_free(bus->pdev, desc);
+			return -1;
+		}
 	}
 	return 0;
 }
@@ -312,10 +350,20 @@ static void rx_ring_exit(
 }
 
 
-static void bus_ring_init(struct woif_bus *bus)
+static int bus_ring_init(struct woif_bus *bus)
 {
-	tx_ring_init(bus, &bus->tx_ring);
-	rx_ring_init(bus, &bus->rx_ring);
+	int ret;
+
+	/* ECR-v11-120: 检查并传播 ring 初始化失败 */
+	ret = tx_ring_init(bus, &bus->tx_ring);
+	if (ret)
+		return ret;
+	ret = rx_ring_init(bus, &bus->rx_ring);
+	if (ret) {
+		tx_ring_exit(bus, &bus->tx_ring);
+		return ret;
+	}
+	return 0;
 }
 
 
@@ -370,16 +418,23 @@ static void bus_rx_task(unsigned long data)
 
 	if (!bus->hw) {
 		warp_dbg(WARP_DBG_INF, "%s(): hw unregister do nothing!\n", __func__);
-		goto end;
+		/* ECR-v11-120: 未加锁路径直接返回, 避免未持锁解锁 */
+		return;
 	}
 
 	if(bus->check_excpetion(bus) == true) {
 		warp_dbg(WARP_DBG_ERR, "%s(): Error: wo excpetion\n", __func__);
 
-		dma_unmap_single(&bus->pdev->dev, woif->wo_exp_ctrl.phys,
-			woif->wo_exp_ctrl.log_size, DMA_FROM_DEVICE);
+		if (woif->wo_exp_ctrl.phys) {
+			/* ECR-v11-120: 仅对已映射的异常日志解除映射, 解除后清零物理地址防止退出时重复解除 */
+			dma_unmap_single(&bus->pdev->dev, woif->wo_exp_ctrl.phys,
+				woif->wo_exp_ctrl.log_size, DMA_FROM_DEVICE);
+			woif->wo_exp_ctrl.phys = 0;
+		}
 		if (woif->wo_exp_ctrl.log != NULL) {
-			warp_dbg(WARP_DBG_ERR, "%s(): wo dump\n%s\n", __func__, (u8*) woif->wo_exp_ctrl.log);
+			/* ECR-v11-120: 异常日志由固件写入, 按缓冲区长度限长输出, 避免无 NUL 时越界读取 */
+			warp_dbg(WARP_DBG_ERR, "%s(): wo dump\n%.*s\n", __func__,
+				(int)woif->wo_exp_ctrl.log_size, (char *)woif->wo_exp_ctrl.log);
 		}
 #if defined(CONFIG_MTK_AEE_FEATURE)
 		aee_kernel_exception("wed_wo", "wed_wo exception happen\nDetail in SYS_WO_DUMP file\nCRDISPATCH_KEY:WED/WOCPU\n");
@@ -415,7 +470,13 @@ static void bus_rx_task(unsigned long data)
 			dma_unmap_single(&bus->pdev->dev, dma_cb->pkt_pa, dma_cb->pkt_size, DMA_FROM_DEVICE);
 			msg = (u8 *) rx_ring->cell[cidx].pkt_va;
 			msg_len = (ctrl & WED_CTL_SD_LEN0) >> WED_CTL_SD_LEN0_SHIFT;
-			warp_cmd_process_wo_ring(woif->idx, msg, msg_len);
+			/* ECR-v11-120: 接收长度不得超过接收缓冲容量 */
+			if (msg_len > rx_ctrl->pkt_len) {
+				warp_dbg(WARP_DBG_ERR, "%s(): invalid msg_len:%u pkt_len:%u\n",
+					 __func__, msg_len, rx_ctrl->pkt_len);
+			} else {
+				warp_cmd_process_wo_ring(woif->idx, msg, msg_len);
+			}
 
 			/*clear ddone and description*/
 			WRITE_ONCE(rxd->ctrl, 0);
@@ -509,41 +570,82 @@ static irqreturn_t woif_bus_isr(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
-static void woif_bus_init(struct woif_entry *woif,
+static int woif_bus_init(struct woif_entry *woif,
 	struct platform_device *pdev, unsigned long trig_flag)
 {
 	struct woif_bus *bus = &woif->bus;
+	int ret;
 
 	ccif_bus_register(bus);
 	bus->pdev = pdev;
-	bus->init(&woif->bus, woif->idx, (void *) woif_bus_isr, trig_flag);
-	bus_ring_init(bus);
+	ret = bus->init(bus, woif->idx, (void *) woif_bus_isr, trig_flag);
+	if (ret) {
+		warp_dbg(WARP_DBG_ERR, "%s(): bus init fail\n", __func__);
+		/* ECR-v11-120: 初始化失败清理回调与硬件指针 */
+		bus->hw = NULL;
+		bus->exit = NULL;
+		return ret;
+	}
+	ret = bus_ring_init(bus);
+	if (ret) {
+		warp_dbg(WARP_DBG_ERR, "%s(): bus ring init fail\n", __func__);
+		/* ECR-v11-120: ring 初始化失败时清理 ring 缓存并释放 bus */
+		bus_ring_exit(bus);
+		if (bus->exit)
+			bus->exit(bus);
+		bus->exit = NULL;
+		bus->hw = NULL;
+		return ret;
+	}
 	warp_woif_bus_init_hw(bus);
 	tasklet_init(&bus->rx_task, bus_rx_task, (unsigned long)woif);
+	return 0;
 }
 
 static void woif_bus_exit(struct woif_entry *woif)
 {
 	struct woif_bus *bus = &woif->bus;
 
+	/* ECR-v11-120: 可重复退出, 清理后置空回调与 tasklet */
 	if (bus->exit) {
 		bus->exit(bus);
+		bus->exit = NULL;
 	}
-	tasklet_kill(&bus->rx_task);
+	if (bus->rx_task.func) {
+		tasklet_kill(&bus->rx_task);
+		bus->rx_task.func = NULL;
+	}
 	bus_ring_exit(bus);
+	bus->hw = NULL;
 }
 
 int woif_bus_tx(u8 idx, u8 *msg, u32 msg_len)
 {
 	struct warp_entry *warp = warp_entry_get_by_idx(idx);
-	struct woif_bus *bus = &warp->woif.bus;
-	struct wo_ring_ctrl *tx_ctrl = &bus->tx_ring;
-	struct warp_bus_ring *tx_ring  = &tx_ctrl->ring;
+	struct woif_bus *bus;
+	struct wo_ring_ctrl *tx_ctrl;
+	struct warp_bus_ring *tx_ring;
 	struct warp_dma_cb *dma_cb;
 	struct bus_dmad *txd;
 	u32 ctrl = 0;
 	int res_idx;
 	int ret = 0;
+
+	/* ECR-v11-120: 总线未初始化时拒绝发送 */
+	if (!warp)
+		return -1;
+	bus = &warp->woif.bus;
+	if (!bus->hw || !bus->kickout)
+		return -1;
+	tx_ctrl = &bus->tx_ring;
+	tx_ring = &tx_ctrl->ring;
+
+	/* ECR-v11-120: 校验消息长度不超过发送缓冲容量 */
+	if (msg_len > tx_ctrl->pkt_len) {
+		warp_dbg(WARP_DBG_ERR, "%s(): msg_len:%u exceeds pkt_len:%u\n",
+			 __func__, msg_len, tx_ctrl->pkt_len);
+		return -1;
+	}
 
 	spin_lock(&tx_ctrl->lock);
 	res_idx = warp_woif_bus_get_tx_res(bus);
@@ -583,7 +685,10 @@ err:
 
 void wo_log_handle(char *msg, u16 msg_len, void *user_data)
 {
-	warp_dbg(WARP_DBG_OFF, " [WO LOG]: %s(): %s\n", __func__, msg);
+	/* ECR-v11-120: 按消息长度限长输出, 避免无 NUL 时越界读取 */
+	if (!msg)
+		return;
+	warp_dbg(WARP_DBG_OFF, " [WO LOG]: %s(): %.*s\n", __func__, (int)msg_len, msg);
 }
 
 void wo_profiling_statistic(struct profiling_statistic_t *record, u32 value, u8 lvl_bound)
@@ -652,14 +757,20 @@ void wo_rxcnt_update_handle(char *msg, u16 msg_len, void *user_data)
 	struct warp_entry *warp = (struct warp_entry *)user_data;
 	struct wo_cmd_rxcnt_t *r_cnt = NULL;
 	u32 count = 0;
-	u8 report_idx = 0;
+	u32 report_idx = 0;
 
-	if (msg == NULL) {
-		warp_dbg(WARP_DBG_ERR, "%s(): msg is NULL\n", __func__);
+	if (msg == NULL || msg_len < sizeof(u32)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): invalid msg_len:%u\n", __func__, msg_len);
 		return;
 	}
 
 	count = *(u32 *)msg;
+	/* ECR-v11-120: 校验 count 与消息长度边界 */
+	if (count > (msg_len - sizeof(u32)) / sizeof(struct wo_cmd_rxcnt_t)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): invalid count:%u msg_len:%u\n",
+			 __func__, count, msg_len);
+		return;
+	}
 	r_cnt = (struct wo_cmd_rxcnt_t *)((u32 *)msg+1);
 	warp_dbg(WARP_DBG_LOU, "%s(): report count:%d\n", __func__, count);
 
@@ -697,6 +808,10 @@ static void wo_exception_init(struct woif_entry *woif)
 		exp_ctrl->log_size, DMA_FROM_DEVICE);
 	if (unlikely(dma_mapping_error(&bus->pdev->dev, exp_ctrl->phys))) {
 		warp_dbg(WARP_DBG_ERR, "%s(): dma map error\n", __func__);
+		/* ECR-v11-120: 映射失败清理已分配 log 与 phys */
+		warp_os_free_mem(exp_ctrl->log);
+		exp_ctrl->log = NULL;
+		exp_ctrl->phys = 0;
 		return;
 	}
 
@@ -723,6 +838,8 @@ static void wo_exception_exit(struct woif_entry *woif)
 	if (exp_ctrl->phys) {
 		dma_unmap_single(&bus->pdev->dev, exp_ctrl->phys,
 			exp_ctrl->log_size, DMA_FROM_DEVICE);
+		/* ECR-v11-120: 解除映射后清零物理地址, 支持重复退出 */
+		exp_ctrl->phys = 0;
 	}
 	if(exp_ctrl->log) {
 		warp_os_free_mem(exp_ctrl->log);
@@ -740,12 +857,21 @@ int32_t woif_init(struct warp_entry *warp, struct warp_bus *bus)
 	woif->idx = warp->idx;
 
 	/*initial AP side wo bus for communication before fwdl*/
-	woif_bus_init(woif, warp->pdev, bus->trig_flag);
+	ret = woif_bus_init(woif, warp->pdev, bus->trig_flag);
+	if (ret) {
+		warp_dbg(WARP_DBG_ERR, "%s(): woif_bus_init fail\n", __func__);
+		/* ECR-v11-120: 总线初始化失败返回错误 */
+		ctrl->status = WO_FWDL_FAIL;
+		return -1;
+	}
 	/* wo fwdl */
 	ret = warp_fwdl(warp);
 
 	if (ret < 0) {
 		ctrl->status = WO_FWDL_FAIL;
+		/* ECR-v11-120: 固件下载失败时清理 fwdl 与总线 */
+		warp_fwdl_clear(warp);
+		woif_bus_exit(woif);
 		return -1;
 	} else if (ret == WARP_ALREADY_DONE_STATUS) {
 		/* enable wo */
@@ -765,6 +891,11 @@ int32_t woif_init(struct warp_entry *warp, struct warp_bus *bus)
 
 void woif_exit(struct woif_entry *woif)
 {
+	struct warp_entry *warp = warp_entry_get_by_idx(woif->idx);
+
+	/* ECR-v11-120: 释放 fwdl 资源后清理总线与异常日志 */
+	if (warp)
+		warp_fwdl_clear(warp);
 	woif_bus_exit(woif);
 	if (woif->fwdl_ctrl.status == WO_FWDL_FAIL) {
 		warp_dbg(WARP_DBG_OFF, "%s WO FWDL fail:(status:%d):\n", __func__, WO_FWDL_FAIL);

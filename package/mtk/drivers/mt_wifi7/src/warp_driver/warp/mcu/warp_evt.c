@@ -13,6 +13,10 @@
 	Module Name: warp event handler
 	warp_evt.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: 事件消息先判头长度; 事件队列退出加锁摘链释放
+ */
 
 #include "warp_evt.h"
 #include "warp_msg.h"
@@ -171,12 +175,18 @@ void warp_evt_handle_event(
 	u8 wed_idx, unsigned char *msg, u32 msg_len) {
 
 	struct warp_cmd_header *hdr = (struct warp_cmd_header *)msg;
-
-	int evt_msg_len = msg_len - sizeof(struct warp_cmd_header);
-	unsigned char *evt_msg = (evt_msg_len > 0) ?
-		msg + sizeof(struct warp_cmd_header) : NULL;
-
+	int evt_msg_len;
+	unsigned char *evt_msg;
 	struct warp_evt_hdlr_queue *hdlr_queue;
+
+	/* ECR-v11-120: 先判消息头长度, 防止越界读取 hdr 字段 */
+	if (msg_len < sizeof(struct warp_cmd_header)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): invalid msg_len:%u\n", __func__, msg_len);
+		return;
+	}
+	evt_msg_len = msg_len - sizeof(struct warp_cmd_header);
+	evt_msg = (evt_msg_len > 0) ?
+		msg + sizeof(struct warp_cmd_header) : NULL;
 
 	hdlr_queue = get_warp_evt_hdlr_queue(MODULE_ID_WO, wed_idx);
 	if (hdlr_queue == NULL) {
@@ -219,6 +229,8 @@ int warp_evt_hdlr_queue_init(u8 wed_idx) {
 int warp_evt_hdlr_queue_deinit(u8 wed_idx) {
 
 	struct warp_evt_hdlr_queue *hdlr_queue = NULL;
+	struct warp_evt_hdlr_node *node = NULL;
+	struct warp_evt_hdlr_node *next = NULL;
 	int to_id;
 
 	warp_dbg(WARP_DBG_INF, "%s(), wed_idx: %d\n", __func__, wed_idx);
@@ -230,14 +242,19 @@ int warp_evt_hdlr_queue_deinit(u8 wed_idx) {
 			return WARP_FAIL_STATUS;
 		}
 
-		// Remove each entity
-		while (hdlr_queue->size > 0) {
-			warp_evt_hdlr_node_deq_and_delete(hdlr_queue, hdlr_queue->head);
-		}
-
+		/* ECR-v11-120: 加锁摘链并清空队列, 锁外释放残留事件节点 */
+		spin_lock_bh(&hdlr_queue->q_lock);
+		node = hdlr_queue->head;
 		hdlr_queue->head = NULL;
 		hdlr_queue->size = 0;
 		hdlr_queue->state = MSG_Q_UNKNOWN;
+		spin_unlock_bh(&hdlr_queue->q_lock);
+
+		while (node) {
+			next = node->next;
+			warp_os_free_mem(node);
+			node = next;
+		}
 	}
 	warp_dbg(WARP_DBG_INF, "%s(), done\n", __func__);
 

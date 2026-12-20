@@ -18,6 +18,7 @@
  * ECR 变更索引:
  * - ECR-v11-092: warp_fw_init 的固件名缓冲区容量取自 WARP_CHIP_SET 的编译期长度,
  *   固件名拼接改为有界写入.
+ * - ECR-v11-120: 固件镜像 tailer/region 长度校验, 请求/释放配对与 region 初始化/清理失败处理, device node 引用释放, fwdl_clear 判空, 固件准备失败返回错误
  */
 
 #include "warp.h"
@@ -101,9 +102,17 @@ static int get_region_info(struct fwdl_region *region, const char *compat, u8 dt
 		"res.start = 0x%llx, shared:%d\n",
 		__func__, rc, dts_idx, region->base_addr, region->size,
 		region->base_addr_pa, region->shared);
+		/* ECR-v11-120: 释放 device node 引用 */
+		of_node_put(node);
 		return -1;
 	}
 	region->base_addr = ioremap(res.start, resource_size(&res));
+	/* ECR-v11-120: ioremap 失败返回错误, 由调用方清理已映射 region */
+	if (!region->base_addr) {
+		warp_dbg(WARP_DBG_ERR, "%s(): ioremap fail\n", __func__);
+		of_node_put(node);
+		return -1;
+	}
 	region->base_addr_pa = res.start;
 	region->size = resource_size(&res);
 	of_property_read_u32_index(node, "shared", 0, &region->shared);
@@ -114,7 +123,26 @@ static int get_region_info(struct fwdl_region *region, const char *compat, u8 dt
 		__func__, dts_idx, region->base_addr, region->size,
 		region->base_addr_pa, region->shared);
 
+	/* ECR-v11-120: 释放 device node 引用 */
+	of_node_put(node);
 	return 0;
+}
+
+static void warp_fwdl_unmap_regions(struct warp_fwdl_ctrl *ctrl)
+{
+	int i;
+
+	/* ECR-v11-120: 初始化失败时释放已建立的 iomap */
+	for (i = 0; i < MAX_REGION_SIZE; i++) {
+		if (ctrl->region[i].base_addr) {
+			iounmap(ctrl->region[i].base_addr);
+			ctrl->region[i].base_addr = NULL;
+		}
+	}
+	if (ctrl->boot_setting.base_addr) {
+		iounmap(ctrl->boot_setting.base_addr);
+		ctrl->boot_setting.base_addr = NULL;
+	}
 }
 
 static int warp_fwdl_ctrl_init_mcu_mode(struct warp_fwdl_ctrl *ctrl, u8 wed_idx)
@@ -128,25 +156,30 @@ static int warp_fwdl_ctrl_init_mcu_mode(struct warp_fwdl_ctrl *ctrl, u8 wed_idx)
 	ret = get_region_info(&ctrl->region[0], warp_get_wo_emi_node(wed_idx), 0);
 	if (ret) {
 		warp_dbg(WARP_DBG_OFF, "warp_get_wo_emi_node fail\n");
-		return ret;
+		goto err;
 	}
 
 	ret = get_region_info(&ctrl->region[1], warp_get_wo_ilm_node(wed_idx), dts_idx);
 	if (ret) {
 		warp_dbg(WARP_DBG_OFF, "warp_get_wo_ilm_node fail\n");
-		return ret;
+		goto err;
 	}
 
 	ret = get_region_info(&ctrl->region[2], WOCPU_DATA_DEV_NODE, 0);
 	if (ret) {
 		warp_dbg(WARP_DBG_OFF, "WOCPU_DATA_DEV_NODE fail\n");
-		return ret;
+		goto err;
 	}
 
 	ret = get_region_info(&ctrl->boot_setting, WOCPU_BOOT_DEV_NODE, wed_idx);
-	if (ret)
+	if (ret) {
 		warp_dbg(WARP_DBG_OFF, "WOCPU_BOOT_DEV_NODE fail\n");
+		goto err;
+	}
 
+	return 0;
+err:
+	warp_fwdl_unmap_regions(ctrl);
 	return ret;
 }
 
@@ -268,6 +301,9 @@ static int warp_fw_init(struct warp_entry *warp)
 	} else {
 		warp_dbg(WARP_DBG_ERR,
 			"%s:allocate memory for firmware failed!\n", __func__);
+		/* ECR-v11-120: kmalloc 失败时释放已获取的固件 */
+		if (ctrl->bin_mode == WO_FW_BIN)
+			release_firmware(fw_entry);
 		goto err_out;
 	}
 
@@ -286,6 +322,10 @@ static int warp_fwdl_mcu_mode(struct warp_fwdl_ctrl *ctrl, struct wed_entry *wed
 	warp_dbg(WARP_DBG_INF, "%s(): mcu mode, need fwdl\n", __func__);
 
 	if (warp_fw_init(wed->warp) == 0) {
+		if (ctrl->bin_size < FW_V3_COMMON_TAILER_SIZE) {
+			warp_dbg(WARP_DBG_ERR, "%s(): invalid bin size:%u\n", __func__, ctrl->bin_size);
+			goto err;
+		}
 		img_ptr_tail = ctrl->bin_ptr + ctrl->bin_size;
 
 		img_ptr = img_ptr_tail - FW_V3_COMMON_TAILER_SIZE;
@@ -301,6 +341,14 @@ static int warp_fwdl_mcu_mode(struct warp_fwdl_ctrl *ctrl, struct wed_entry *wed
 		img_get_32bit(&fw_info->crc, &img_ptr, 1);
 
 		num_of_region = fw_info->num_of_region;
+		/* ECR-v11-120: 校验 region 数量与镜像尾部空间 */
+		if (num_of_region == 0 || num_of_region > MAX_REGION_SIZE ||
+		    ctrl->bin_size < FW_V3_COMMON_TAILER_SIZE +
+				     num_of_region * FW_V3_REGION_TAILER_SIZE) {
+			warp_dbg(WARP_DBG_ERR, "%s(): invalid region num:%u or bin size:%u\n",
+				 __func__, num_of_region, ctrl->bin_size);
+			goto err;
+		}
 
 		warp_dbg(WARP_DBG_OFF, "########## WO Firmware ##########\n");
 		warp_dbg(WARP_DBG_OFF, "Chip ID: 0x%04x\n", fw_info->chip_id);
@@ -345,9 +393,17 @@ static int warp_fwdl_mcu_mode(struct warp_fwdl_ctrl *ctrl, struct wed_entry *wed
 
 			if (dl_len > MAX_FWDL_SIZE) {
 				warp_dbg(WARP_DBG_ERR, "\terror:wrong fwdl size:%d\n", dl_len);
-				return -1;
+				goto err;
 			}
 			img_get_8bit(&dl_feature_set, &img_ptr, 1);
+
+			/* ECR-v11-120: 防止越界读取镜像, 先判 offset 防止减法下溢 */
+			if (offset > ctrl->bin_size ||
+			    dl_len > ctrl->bin_size - offset) {
+				warp_dbg(WARP_DBG_ERR, "\terror:fwdl size:%u offset:%u bin_size:%u\n",
+					 dl_len, offset, ctrl->bin_size);
+				goto err;
+			}
 
 			for (j = 0; j < MAX_REGION_SIZE; j++) {
 				region = &ctrl->region[j];
@@ -355,6 +411,12 @@ static int warp_fwdl_mcu_mode(struct warp_fwdl_ctrl *ctrl, struct wed_entry *wed
 				if (!region->base_addr) {
 					break;
 				} else if (dl_addr == region->base_addr_pa) {
+					/* ECR-v11-120: 校验目标 region 容量 */
+					if (dl_len > region->size) {
+						warp_dbg(WARP_DBG_ERR, "\terror:fwdl size:%u region size:%u\n",
+							 dl_len, region->size);
+						goto err;
+					}
 					if (!region->shared) {
 						memcpy(region->base_addr, ctrl->bin_ptr + offset, dl_len);
 					} else {
@@ -378,10 +440,21 @@ static int warp_fwdl_mcu_mode(struct warp_fwdl_ctrl *ctrl, struct wed_entry *wed
 
 		warp_fwdl_write_start_address(ctrl, ctrl->region[0].base_addr_pa, wed_idx);
 		warp_fwdl_reset(ctrl, 1, wed_idx);
-	} else
+	} else {
+		/* ECR-v11-120: 固件准备失败时走统一失败出口, 释放 region 映射并返回错误 */
 		warp_dbg(WARP_DBG_ERR, "[%s]Prepare firmware failed!\n", __func__);
+		goto err;
+	}
 	
 	return 0;
+err:
+	/* ECR-v11-120: 失败时释放固件缓冲并解除 region 映射 */
+	if (ctrl->bin_ptr) {
+		kfree(ctrl->bin_ptr);
+		ctrl->bin_ptr = NULL;
+	}
+	warp_fwdl_unmap_regions(ctrl);
+	return -1;
 }
 
 static int warp_fwdl_host_mode(struct warp_fwdl_ctrl *ctrl, struct wed_entry *wed, u8 wed_idx)
@@ -471,10 +544,12 @@ static int warp_fwdl_done_check_host_mode(struct warp_fwdl_ctrl *ctrl) {
 }
 
 static int warp_fwdl_clear_mcu_mode(struct warp_fwdl_ctrl *ctrl) {
-	if (ctrl->boot_setting.base_addr) {
-		iounmap(ctrl->boot_setting.base_addr);
+	/* ECR-v11-120: 清理残留固件缓冲与 region 映射 */
+	if (ctrl->bin_ptr) {
+		kfree(ctrl->bin_ptr);
+		ctrl->bin_ptr = NULL;
 	}
-	ctrl->boot_setting.base_addr = NULL;
+	warp_fwdl_unmap_regions(ctrl);
 	return 0;
 }
 
@@ -562,6 +637,9 @@ int warp_fwdl_clear(struct warp_entry *warp)
 	struct woif_entry *woif = &warp->woif;
 	struct warp_fwdl_ctrl *ctrl = &woif->fwdl_ctrl;
 
+	/* ECR-v11-120: fwdl_ops 未初始化时跳过 */
+	if (!fwdl_ops)
+		return 0;
 	return fwdl_ops->fwdl_clear(ctrl);
 }
 

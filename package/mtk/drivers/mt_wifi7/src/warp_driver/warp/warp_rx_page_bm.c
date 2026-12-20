@@ -11,6 +11,10 @@
  ***************************************************************************
 
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: RX page BM 分配/映射/释放配对与失败清理
+ */
 
 #include "wed.h"
 #include "warp_bm.h"
@@ -61,6 +65,10 @@ wed_rx_page_bm_dma_cb_init(struct platform_device *pdev,
 
 		if (idx < bm->page_num) {
 			pkt = page_frag_alloc(&bm->rx_page, dma_cb->pkt_size, GFP_ATOMIC);
+			if (!pkt) {
+				warp_dbg(WARP_DBG_ERR, "%s(): allocate pkt fail!\n", __func__);
+				return -1;
+			}
 #ifdef WED_MEM_LEAK_DBG
 			pkt_alloc_mem((dma_cb->pkt_size), (void *)pkt, __builtin_return_address(0));
 #endif	/* WED_MEM_LEAK_DBG */
@@ -69,6 +77,18 @@ wed_rx_page_bm_dma_cb_init(struct platform_device *pdev,
 			dma_cb->pkt_va = (unsigned char *)pkt;
 			dma_cb->pkt_pa = dma_map_single(&wdev->dev, dma_cb->pkt_va,
 						dma_cb->pkt_size, DMA_FROM_DEVICE);
+			if (unlikely(dma_mapping_error(&wdev->dev, dma_cb->pkt_pa))) {
+				/* ECR-v11-120: 映射失败时回收包缓冲 */
+				warp_dbg(WARP_DBG_ERR, "%s(): dma map fail\n", __func__);
+#ifdef WED_MEM_LEAK_DBG
+				pkt_free_mem(pkt);
+#endif
+				page_frag_free(pkt);
+				dma_cb->pkt = NULL;
+				dma_cb->pkt_va = NULL;
+				dma_cb->pkt_pa = 0;
+				return -1;
+			}
 			rxd = (struct warp_bm_rxdmad *)dma_cb->alloc_va;
 			/* Set SDP0_L to DW0 */
 			WRITE_ONCE(rxd->sdp0, (dma_cb->pkt_pa & PARTIAL_RXDMAD_SDP0_L_MASK));
@@ -163,6 +183,11 @@ wed_exit_msdu_page_hash(struct wed_rx_page_bm *bm)
 }
 
 
+static void wed_rx_page_bm_ring_exit(struct wed_entry *wed,
+				     struct warp_rx_ring *ring,
+				     u32 ring_len,
+				     struct warp_dma_buf *desc);
+
 static int
 wed_rx_page_bm_ring_init(
 	struct wed_entry *wed,
@@ -186,13 +211,22 @@ wed_rx_page_bm_ring_init(
 	ring->cell = vmalloc(len);
 	if (!ring->cell) {
 		warp_dbg(WARP_DBG_ERR, "%s(): allocate ring->cell faild\n", __func__);
+		/* ECR-v11-120: cell 分配失败释放 desc */
+		warp_dma_buf_free(wed->pdev, desc);
 		return -ENOMEM;
 	}
+	/* ECR-v11-120: 初始化 cell 数组, 便于失败路径安全退出 */
+	memset(ring->cell, 0, len);
 
 	wed_init_msdu_page_hash(bm);
 
-	for (i = 0; i < bm->ring_len; i++)
-		wed_rx_page_bm_dma_cb_init(wed->pdev, bm, desc, i, &ring->cell[i]);
+	for (i = 0; i < bm->ring_len; i++) {
+		if (wed_rx_page_bm_dma_cb_init(wed->pdev, bm, desc, i, &ring->cell[i]) < 0) {
+			warp_dbg(WARP_DBG_ERR, "%s(): init rx page bm dma cb fail\n", __func__);
+			wed_rx_page_bm_ring_exit(wed, ring, bm->ring_len, desc);
+			return -1;
+		}
+	}
 
 	return 0;
 }
@@ -209,7 +243,8 @@ wed_rx_page_bm_dma_cb_exit(struct wed_entry *wed, struct wed_rx_page_bm *bm,
 {
 	struct pci_dev *wdev = bm->hif_dev;
 
-	if (idx < bm->page_num) {
+	/* ECR-v11-120: 仅释放已初始化并完成映射的 cell */
+	if (idx < bm->page_num && dma_cb->pkt && dma_cb->pkt_pa) {
 #ifdef WED_MEM_LEAK_DBG
 		pkt_free_mem((void *)dma_cb->pkt);
 #endif	/* WED_MEM_LEAK_DBG */
@@ -234,11 +269,12 @@ wed_rx_page_bm_ring_exit(
 	struct wed_rx_page_bm *bm = &rx_ctrl->page_bm;
 	u32 i;
 
-	wed_exit_msdu_page_hash(bm);
-
-	for (i = 0; i < ring_len; i++)
-		wed_rx_page_bm_dma_cb_exit(wed, bm, i, &ring->cell[i]);
-
+	/* ECR-v11-120: ring->cell 可能未分配, 判空后释放 desc; page hash 在 cell 分配后才初始化 */
+	if (ring->cell) {
+		wed_exit_msdu_page_hash(bm);
+		for (i = 0; i < ring_len; i++)
+			wed_rx_page_bm_dma_cb_exit(wed, bm, i, &ring->cell[i]);
+	}
 
 	if (bm->rx_page.va) {
 		struct page *page;
@@ -247,7 +283,10 @@ wed_rx_page_bm_ring_exit(
 		memset(&bm->rx_page, 0, sizeof(bm->rx_page));
 	}
 
-	vfree(ring->cell);
+	if (ring->cell) {
+		vfree(ring->cell);
+		ring->cell = NULL;
+	}
 	warp_dma_buf_free(wed->pdev, desc);
 }
 
@@ -283,6 +322,8 @@ wed_rx_page_bm_init(struct wed_entry *wed, struct wifi_hw *hw)
 	bm->page_num = 8192;
 	bm->rx_page_size = 0x80; // 128 bytes
 	bm->hif_dev = hw->hif_dev;
+	/* ECR-v11-120: 初始化 page hash 锁 */
+	spin_lock_init(&bm->lock);
 
 	warp_os_alloc_mem((unsigned char **)&bm->desc,
 		sizeof(struct warp_dma_buf), GFP_ATOMIC);

@@ -13,6 +13,10 @@
 	Module Name: wifi_offload
 	warp.h
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: struct warp_entry 增加独立 name 缓冲
+ */
 
 #ifndef _WARP_H
 #define _WARP_H
@@ -55,6 +59,7 @@ struct warp_entry {
 	u8 idx;
 	u8 slot_id;
 	struct wifi_entry wifi;
+	char name[MAX_NAME_SIZE]; /* ECR-v11-120: 每个 entry 独立的 platform driver 名称缓冲 */
 	struct platform_driver pdriver;
 	struct wdma_entry wdma;
 	struct wed_entry wed;

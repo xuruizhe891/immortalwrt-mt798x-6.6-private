@@ -13,6 +13,10 @@
 	Module Name: warp
 	warp.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: 非 V2 不初始化 V2 专用 rxbm 默认值; DTS 节点按 idx 映射并释放节点引用; 注册名称独立缓冲与失败回滚; probe 失败路径清理与 hif_txd/module_init 返回值检查; DTS 节点缺失或数量为 0 时 ctrl 初始化失败
+ */
 
 /*Main module of WHNAT, use to for register hook function and probe for wifi chip*/
 
@@ -426,8 +430,14 @@ warp_probe(struct platform_device *pdev)
 	wifi = &warp->wifi;
 	hw = &wifi->hw;
 
-	if (warp_set_dma_mask(pdev, hw))
+	if (warp_set_dma_mask(pdev, hw)) {
+		/* ECR-v11-120: 失败时释放消息队列与 pdev 绑定 */
+#ifdef WED_RX_HW_RRO_2_0
+		warp_msg_deinit(warp->idx);
+#endif
+		warp_entry_release_pdev(warp);
 		return -1;
+	}
 
 	/*build sw base cr mirror mapping */
 	warp_mtable_build_hw(warp);
@@ -435,7 +445,15 @@ warp_probe(struct platform_device *pdev)
 	wed = &warp->wed;
 	wed->warp = warp;
 	wed->sw_conf = &warp->sw_conf;
-	wed_init(pdev, warp->idx, wed);
+	/* ECR-v11-120: wed 初始化失败时清理消息队列与 pdev 绑定 */
+	if (wed_init(pdev, warp->idx, wed)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): wed_init fail\n", __func__);
+#ifdef WED_RX_HW_RRO_2_0
+		warp_msg_deinit(warp->idx);
+#endif
+		warp_entry_release_pdev(warp);
+		return -1;
+	}
 	wed_entry_proc_init(warp, wed);
 #ifdef WED_RX_D_SUPPORT
 	rxbm_proc_init(warp, wed);
@@ -444,7 +462,21 @@ warp_probe(struct platform_device *pdev)
 	wdma = &warp->wdma;
 	wdma->warp = warp;
 	wdma->sw_conf = &warp->sw_conf;
-	wdma_init(pdev, warp->idx, wdma, wed->ver);
+	/* ECR-v11-120: wdma 初始化失败时清理已初始化资源 */
+	if (wdma_init(pdev, warp->idx, wdma, wed->ver)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): wdma_init fail\n", __func__);
+		wdma_exit(pdev, wdma);
+#ifdef WED_RX_D_SUPPORT
+		rxbm_proc_exit(warp, wed);
+#endif
+		wed_entry_proc_exit(warp, wed);
+		wed_exit(pdev, wed);
+#ifdef WED_RX_HW_RRO_2_0
+		warp_msg_deinit(warp->idx);
+#endif
+		warp_entry_release_pdev(warp);
+		return -1;
+	}
 	wdma_entry_proc_init(warp, wdma);
 #ifdef WED_INTER_AGENT_SUPPORT
 	/*request irq*/
@@ -562,15 +594,21 @@ warp_get_swconf_from_dts(struct sw_conf_t *sw_conf, u8 wed_idx)
 	u32 num = 0;
 	const char *enable = NULL;
 
-	if (wed_idx == 0)
+	/* ECR-v11-120: 按 idx 0/1/2 映射 WED0/WED1/WED2 节点 */
+	if (wed_idx == WARP_WED0)
 		node = of_find_compatible_node(NULL, NULL, WED0_DEV_NODE);
-	else
+	else if (wed_idx == WARP_WED1)
 		node = of_find_compatible_node(NULL, NULL, WED1_DEV_NODE);
+	else if (wed_idx == WARP_WED2)
+		node = of_find_compatible_node(NULL, NULL, WED2_DEV_NODE);
+	else
+		return -1;
 
 	if (!node) {
 		warp_dbg(WARP_DBG_INF,
 				 "%s: can't found node of %s from dts, use default!\n",
-				 __func__, (wed_idx) ? WED1_DEV_NODE : WED0_DEV_NODE);
+				 __func__, (wed_idx == WARP_WED0) ? WED0_DEV_NODE :
+				 (wed_idx == WARP_WED1) ? WED1_DEV_NODE : WED2_DEV_NODE);
 		return -1;
 	}
 
@@ -730,6 +768,8 @@ warp_get_swconf_from_dts(struct sw_conf_t *sw_conf, u8 wed_idx)
 		sw_conf->rxbm.max_group = num;
 	}
 
+	/* ECR-v11-120: 读取完成后释放 device node 引用 */
+	of_node_put(node);
 	return 0;
 }
 
@@ -759,10 +799,11 @@ warp_entry_init(struct warp_entry *warp, u32 idx)
 #ifdef WED_HW_RX_SUPPORT
 	/* 256MB solution, WFDMA ring as 1536 entry */
 	//sw_conf->rxbm.enable = true;
-	sw_conf->rxbm.vld_group = 26;
 	sw_conf->tx_wdma_ring_depth = WDMA_RX_BM_RING_SIZE;
 #endif
 #ifdef WED_DYNAMIC_RXBM_SUPPORT
+	/* ECR-v11-120: 非 V2 版本不定义 WED_DYNAMIC_RXBM_SUPPORT, 26/96 为 V2 专用默认值 */
+	sw_conf->rxbm.vld_group = 26;
 	/* 256MB solution, WFDMA ring as 1536 entry, minus 1 */
 	sw_conf->rxbm.alt_quota = WED_DYNBM_LOW_GRP;
 	//sw_conf->rxbm.buf_low = sw_conf->rxbm.vld_group - WED_DYNBM_LOW_GRP;
@@ -772,9 +813,9 @@ warp_entry_init(struct warp_entry *warp, u32 idx)
 	/* half budget occupied */
 	sw_conf->rxbm.budget_refill_watermark = WED_DYNBM_LOW_GRP*2;
 	sw_conf->rxbm.recycle_postponed = 2;
-#endif
 	/* 256MB solution, 12288 tokens then equal to 96 groups */
 	sw_conf->rxbm.max_group = 96;
+#endif
 	warp_get_swconf_from_dts(sw_conf, idx);
 
 	return 0;
@@ -804,6 +845,12 @@ warp_ctrl_init(struct warp_ctrl *warp_ctrl)
 
 	if (warp_ctrl->warp_num > WED_MAX_NUM) {
 		warp_dbg(WARP_DBG_ERR, "%s(): Error: wed_get_entry_num is more than %d\n", __func__, WED_MAX_NUM);
+		return -1;
+	}
+
+	/* ECR-v11-120: 节点缺失或 wed_num 为 0 时初始化失败 */
+	if (!warp_ctrl->warp_num) {
+		warp_dbg(WARP_DBG_ERR, "%s(): Error: wed_get_entry_num is zero\n", __func__);
 		return -1;
 	}
 
@@ -1091,7 +1138,6 @@ warp_register_client(struct wifi_hw *hw, struct wifi_ops *ops)
 	struct platform_driver *pdriver;
 	struct wifi_entry *wifi = to_wifi_entry(hw);
 	struct warp_entry *warp = to_warp_entry(wifi);
-	static char name[MAX_NAME_SIZE] = "";
 
 	if (!warp) {
 		warp_dbg(WARP_DBG_OFF,
@@ -1102,22 +1148,40 @@ warp_register_client(struct wifi_hw *hw, struct wifi_ops *ops)
 	/*assign wifi ops*/
 	wifi->ops = ops;
 	/*assign & create a pdriver*/
-	ret = snprintf(name, sizeof(name), "%s%d", WHNAT_PLATFORM_DEV_NAME,
+	ret = snprintf(warp->name, sizeof(warp->name), "%s%d", WHNAT_PLATFORM_DEV_NAME,
 			warp_ctrl->warp_driver_idx++);
 
-	if (ret < 0)
+	if (ret < 0 || ret >= (int)sizeof(warp->name)) {
+		/* ECR-v11-120: 名称生成失败时回滚 entry */
+		warp_entry_release(warp);
 		goto err;
+	}
 
 	pdriver = &warp->pdriver;
 	pdriver->probe = warp_probe;
 	pdriver->remove = warp_remove;
-	pdriver->driver.name = name;
+	/* ECR-v11-120: 每个 entry 使用独立名称缓冲, 避免多次注册覆盖 */
+	pdriver->driver.name = warp->name;
 	pdriver->driver.owner = THIS_MODULE;
 	pdriver->driver.of_match_table = warp_of_ids[warp->idx];
-	warp_entry_proc_init(warp_ctrl, warp);
+	/* ECR-v11-120: proc 初始化失败时回滚 entry */
+	if (warp_entry_proc_init(warp_ctrl, warp)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): warp_entry_proc_init fail\n", __func__);
+		warp_entry_release(warp);
+		goto err;
+	}
 	warp_increase_ref();
 
-	return platform_driver_register(pdriver);
+	/* ECR-v11-120: platform driver 注册失败时回滚 proc 与引用 */
+	ret = platform_driver_register(pdriver);
+	if (ret) {
+		warp_dbg(WARP_DBG_ERR, "%s(): platform_driver_register fail: %d\n", __func__, ret);
+		warp_entry_proc_exit(warp_ctrl, warp);
+		warp_decrease_ref();
+		warp_entry_release(warp);
+		goto err;
+	}
+	return 0;
 err:
 	return -1;
 }
@@ -1222,7 +1286,10 @@ warp_ring_init(void *priv_data)
 #endif
 
 #ifdef WED_HIF_TXD_SUPPORT
-	hif_txd_init(wed);
+	/* ECR-v11-120: hif_txd_init 失败时返回错误, 跳过后续初始化 */
+	ret = hif_txd_init(wed);
+	if (ret)
+		goto end;
 	hif_txd_init_hw(wed, wifi);
 #endif
 #ifdef WED_PAO_SUPPORT
@@ -1732,11 +1799,35 @@ static int __init warp_module_init(void)
 	memset(warp_ctrl, 0, sizeof(struct warp_ctrl));
 	spin_lock_init(&warp_ctrl->warp_lock);
 	/*register proc*/
-	warp_ctrl_proc_init(warp_ctrl);
+	/* ECR-v11-120: 初始化失败时清理已创建资源 */
+	if (warp_ctrl_proc_init(warp_ctrl)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): warp_ctrl_proc_init fail\n", __func__);
+#ifdef WED_MEM_LEAK_DBG
+		MemInfoListExit();
+#endif
+		return -1;
+	}
 	/*initial warp driver and check */
-	warp_ctrl_init(warp_ctrl);
+	/* ECR-v11-120: 初始化失败时清理已创建资源 */
+	if (warp_ctrl_init(warp_ctrl)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): warp_ctrl_init fail\n", __func__);
+		warp_ctrl_proc_exit(warp_ctrl);
+#ifdef WED_MEM_LEAK_DBG
+		MemInfoListExit();
+#endif
+		return -1;
+	}
 	/*initial pci cr mirror cfg*/
-	bus_config_init(&warp_ctrl->bus);
+	/* ECR-v11-120: 初始化失败时清理已创建资源 */
+	if (bus_config_init(&warp_ctrl->bus)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): bus_config_init fail\n", __func__);
+		warp_ctrl_exit(warp_ctrl);
+		warp_ctrl_proc_exit(warp_ctrl);
+#ifdef WED_MEM_LEAK_DBG
+		MemInfoListExit();
+#endif
+		return -1;
+	}
 #ifdef WED_RX_D_SUPPORT
 	for (i = 0; i < warp_ctrl->warp_num; i++) {
 		struct warp_entry *entry = &warp_ctrl->entry[i];

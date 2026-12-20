@@ -11,6 +11,10 @@
  ***************************************************************************
 
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: RX BM 包缓冲分配/映射/释放配对与失败清理
+ */
 
 #include "wed.h"
 #include "warp_bm.h"
@@ -22,6 +26,13 @@
 static void
 wed_rx_bm_dma_cb_exit(struct wed_entry *wed, struct warp_dma_cb *dma_cb)
 {
+	struct wed_rx_bm_res *res = &wed->res_ctrl.rx_ctrl.res;
+	struct pci_dev *wdev = res->hif_dev;
+
+	/* ECR-v11-120: 退出时解除每包 DMA 映射, 使用与映射一致的 hif_dev */
+	if (wdev && dma_cb->pkt_pa && dma_cb->pkt_va)
+		dma_unmap_single(&wdev->dev, dma_cb->pkt_pa,
+				 dma_cb->pkt_size, DMA_FROM_DEVICE);
 	memset(dma_cb, 0, sizeof(struct warp_dma_cb));
 }
 
@@ -60,12 +71,16 @@ wed_rx_bm_ring_exit(
 
 	if (!ring->cell) {
 		warp_dbg(WARP_DBG_ERR, "%s(): ring->cell is null return\n", __func__);
+		/* ECR-v11-120: cell 未分配时仍需释放 desc */
+		if (desc->alloc_va)
+			warp_dma_buf_free(wed->pdev, desc);
 		return;
 	}
 
 	for (i = 0; i < ring_len; i++) {
+	/* ECR-v11-120: 仅释放已分配包缓冲 */
 #ifdef WED_MEM_LEAK_DBG
-		if (i < res->pkt_num)
+		if (i < res->pkt_num && ring->cell[i].pkt)
 			pkt_free_mem(ring->cell[i].pkt);
 #endif /* WED_MEM_LEAK_DBG */
 		wed_rx_bm_dma_cb_exit(wed, &ring->cell[i]);
@@ -81,6 +96,7 @@ wed_rx_bm_ring_exit(
 	}
 
 	vfree(ring->cell);
+	ring->cell = NULL;
 	warp_dma_buf_free(wed->pdev, desc);
 }
 
@@ -125,6 +141,10 @@ wed_rx_bm_dma_cb_init(struct platform_device *pdev,
 						SKB_DATA_ALIGN(SKB_BUF_HEADROOM_RSV + dma_cb->pkt_size)
 						+ SKB_DATA_ALIGN(SKB_BUF_TAILROOM_RSV), GFP_ATOMIC);
 #endif
+			if (!pkt) {
+				warp_dbg(WARP_DBG_ERR, "%s(): allocate pkt fail!\n", __func__);
+				return -1;
+			}
 			dma_cb->pkt = (struct sk_buff *)(pkt);
 #ifdef WED_MEM_LEAK_DBG
 			pkt_alloc_mem((SKB_DATA_ALIGN(SKB_BUF_HEADROOM_RSV + dma_cb->pkt_size)
@@ -136,6 +156,18 @@ wed_rx_bm_dma_cb_init(struct platform_device *pdev,
 
 			dma_cb->pkt_pa = dma_map_single(&wdev->dev, dma_cb->pkt_va, dma_cb->pkt_size,
 							DMA_FROM_DEVICE);
+			if (unlikely(dma_mapping_error(&wdev->dev, dma_cb->pkt_pa))) {
+				/* ECR-v11-120: 映射失败时回收包缓冲 */
+				warp_dbg(WARP_DBG_ERR, "%s(): dma map fail\n", __func__);
+#ifdef WED_MEM_LEAK_DBG
+				pkt_free_mem(pkt);
+#endif
+				page_frag_free(pkt);
+				dma_cb->pkt = NULL;
+				dma_cb->pkt_va = NULL;
+				dma_cb->pkt_pa = 0;
+				return -1;
+			}
 
 			/* advance to next ring descriptor address */
 			rxd = (struct warp_bm_rxdmad *)dma_cb->alloc_va;
@@ -183,11 +215,19 @@ wed_rx_bm_ring_init(
 
 	if (!ring->cell) {
 		warp_dbg(WARP_DBG_ERR, "%s(): allocate ring->cell faild\n", __func__);
+		warp_dma_buf_free(wed->pdev, desc);
 		return ret;
 	}
+	/* ECR-v11-120: 初始化 cell 数组, 便于失败路径安全退出 */
+	memset(ring->cell, 0, len);
 
-	for (i = 0; i < res->ring_len; i++)
-		wed_rx_bm_dma_cb_init(wed->pdev, res, desc, i, &ring->cell[i]);
+	for (i = 0; i < res->ring_len; i++) {
+		if (wed_rx_bm_dma_cb_init(wed->pdev, res, desc, i, &ring->cell[i]) < 0) {
+			warp_dbg(WARP_DBG_ERR, "%s(): init rx bm dma cb fail\n", __func__);
+			wed_rx_bm_ring_exit(wed, ring, res->ring_len, desc);
+			return -1;
+		}
+	}
 
 	ring->head = NULL;
 

@@ -16,6 +16,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-115: 引入 warp_meminfo_list.h, 支持 WED_MEM_LEAK_DBG 下记录与查询 WED 内存分配
+ * - ECR-v11-120: proc ring_id/idx 与 PAO wcid 范围校验; ring 退出对 cell/spare 基址判空; ring/hif_txd/ser 初始化失败清理与退出判空; DTS 节点引用释放与 warp_wed_rro_init 返回值检查; wed_init/wed_exit ioremap 与失败清理
  */
 #include <linux/pci.h>
 #include "wed.h"
@@ -234,19 +235,23 @@ static void
 wed_tx_ring_exit(struct wed_entry *entry, struct wed_tx_ctrl *tx_ctrl)
 {
 	struct wed_tx_ring_ctrl *ring_ctrl = &tx_ctrl->ring_ctrl;
-	u32 len;
 	u8 i;
 
-	len = sizeof(struct warp_ring) * ring_ctrl->ring_num;
+	/* ECR-v11-120: 判空并置空, 避免失败路径或重复退出访问空指针 */
+	if (ring_ctrl->ring && ring_ctrl->desc) {
+		for (i = 0; i < ring_ctrl->ring_num; i++)
+			tx_ring_exit(entry, &ring_ctrl->ring[i], &ring_ctrl->desc[i]);
+	}
 
-	/*free skb in ring*/
-	for (i = 0; i < ring_ctrl->ring_num; i++)
-		tx_ring_exit(entry, &ring_ctrl->ring[i], &ring_ctrl->desc[i]);
-
-	/*free wed tx ring*/
-	warp_os_free_mem(ring_ctrl->ring);
-	/*free desc*/
-	warp_os_free_mem(ring_ctrl->desc);
+	if (ring_ctrl->ring) {
+		warp_os_free_mem(ring_ctrl->ring);
+		ring_ctrl->ring = NULL;
+	}
+	if (ring_ctrl->desc) {
+		warp_os_free_mem(ring_ctrl->desc);
+		ring_ctrl->desc = NULL;
+	}
+	ring_ctrl->ring_num = 0;
 }
 
 /*
@@ -336,6 +341,9 @@ rx_ring_hw_desc_base_spare_exit(struct wed_entry *entry, struct warp_rx_ring *ri
 #endif	/* WED_MEM_LEAK_DBG */
 
 	dma_free_coherent(&pdev->dev, size, ring->hw_desc_base_va, ring->hw_desc_base_pa);
+	/* ECR-v11-120: 释放后清空 spare 基址, 避免失败路径重复释放 */
+	ring->hw_desc_base_va = NULL;
+	ring->hw_desc_base_pa = 0;
 }
 
 static int
@@ -443,13 +451,16 @@ rx_ring_exit(
 {
 	u32 i;
 
-	for (i = 0; i < ring_len; i++)
-		rx_dma_cb_exit(entry, &ring->cell[i]);
-
-	warp_os_free_mem(ring->cell);
+	/* ECR-v11-120: cell 未分配时跳过遍历, spare 基址未分配时跳过释放 */
+	if (ring->cell) {
+		for (i = 0; i < ring_len; i++)
+			rx_dma_cb_exit(entry, &ring->cell[i]);
+		warp_os_free_mem(ring->cell);
+		ring->cell = NULL;
+	}
 	warp_dma_buf_free(entry->pdev, desc);
 
-	if (ring->spare)
+	if (ring->spare && ring->hw_desc_base_va)
 		rx_ring_hw_desc_base_spare_exit(entry, ring);
 }
 
@@ -551,14 +562,22 @@ wed_rx_ring_exit(struct wed_entry *entry, struct wed_rx_ctrl *rx_ctrl)
 	struct wed_rx_ring_ctrl *ring_ctrl = &rx_ctrl->ring_ctrl;
 	u8 i;
 
-	for (i = 0; i < ring_ctrl->ring_num; i++)
-		rx_ring_exit(entry, &ring_ctrl->ring[i],
-			    ring_ctrl->ring[i].ring_lens, &ring_ctrl->desc[i]);
+	/* ECR-v11-120: 判空并置空 */
+	if (ring_ctrl->ring && ring_ctrl->desc) {
+		for (i = 0; i < ring_ctrl->ring_num; i++)
+			rx_ring_exit(entry, &ring_ctrl->ring[i],
+				    ring_ctrl->ring[i].ring_lens, &ring_ctrl->desc[i]);
+	}
 
-	/*free wed rx ring*/
-	warp_os_free_mem(ring_ctrl->ring);
-	/*free desc*/
-	warp_os_free_mem(ring_ctrl->desc);
+	if (ring_ctrl->ring) {
+		warp_os_free_mem(ring_ctrl->ring);
+		ring_ctrl->ring = NULL;
+	}
+	if (ring_ctrl->desc) {
+		warp_os_free_mem(ring_ctrl->desc);
+		ring_ctrl->desc = NULL;
+	}
+	ring_ctrl->ring_num = 0;
 }
 
 static int
@@ -648,18 +667,27 @@ wed_rx_rro_data_ring_exit(struct wed_entry *entry, struct wed_rx_ctrl *rx_ctrl)
 	struct warp_dma_buf *desc;
 	int i;
 
-	for (i = 0; i < ring_ctrl->ring_num; i++) {
-		ring = &ring_ctrl->ring[i];
-		desc = &ring_ctrl->desc[i];
+	if (ring_ctrl->ring && ring_ctrl->desc) {
+		for (i = 0; i < ring_ctrl->ring_num; i++) {
+			ring = &ring_ctrl->ring[i];
+			desc = &ring_ctrl->desc[i];
 
-		if (ring->spare) {
-			warp_dma_buf_free(entry->pdev, desc);
-			rx_ring_hw_desc_base_spare_exit(entry, ring);
+			if (ring->spare) {
+				warp_dma_buf_free(entry->pdev, desc);
+				rx_ring_hw_desc_base_spare_exit(entry, ring);
+			}
 		}
 	}
 
-	warp_os_free_mem(ring_ctrl->ring);
-	warp_os_free_mem(ring_ctrl->desc);
+	if (ring_ctrl->ring) {
+		warp_os_free_mem(ring_ctrl->ring);
+		ring_ctrl->ring = NULL;
+	}
+	if (ring_ctrl->desc) {
+		warp_os_free_mem(ring_ctrl->desc);
+		ring_ctrl->desc = NULL;
+	}
+	ring_ctrl->ring_num = 0;
 }
 
 int
@@ -747,10 +775,18 @@ err_spare_init:
 		rx_ring_hw_desc_base_spare_exit(entry, ring);
 	}
 
-	warp_os_free_mem(ring_ctrl->ring);
+	/* ECR-v11-120: 失败释放后置空, 避免 wed_ring_exit 重复释放 */
+	if (ring_ctrl->ring) {
+		warp_os_free_mem(ring_ctrl->ring);
+		ring_ctrl->ring = NULL;
+	}
 err_ring_alloc:
-	warp_os_free_mem(ring_ctrl->desc);
+	if (ring_ctrl->desc) {
+		warp_os_free_mem(ring_ctrl->desc);
+		ring_ctrl->desc = NULL;
+	}
 err_desc_alloc:
+	ring_ctrl->ring_num = 0;
 	return -1;
 }
 #endif
@@ -765,18 +801,27 @@ wed_rx_rro_page_ring_exit(struct wed_entry *entry, struct wed_rx_ctrl *rx_ctrl)
 	struct warp_dma_buf *desc;
 	int i;
 
-	for (i = 0; i < ring_ctrl->ring_num; i++) {
-		ring = &ring_ctrl->ring[i];
-		desc = &ring_ctrl->desc[i];
+	if (ring_ctrl->ring && ring_ctrl->desc) {
+		for (i = 0; i < ring_ctrl->ring_num; i++) {
+			ring = &ring_ctrl->ring[i];
+			desc = &ring_ctrl->desc[i];
 
-		if (ring->spare) {
-			warp_dma_buf_free(entry->pdev, desc);
-			rx_ring_hw_desc_base_spare_exit(entry, ring);
+			if (ring->spare) {
+				warp_dma_buf_free(entry->pdev, desc);
+				rx_ring_hw_desc_base_spare_exit(entry, ring);
+			}
 		}
 	}
 
-	warp_os_free_mem(ring_ctrl->ring);
-	warp_os_free_mem(ring_ctrl->desc);
+	if (ring_ctrl->ring) {
+		warp_os_free_mem(ring_ctrl->ring);
+		ring_ctrl->ring = NULL;
+	}
+	if (ring_ctrl->desc) {
+		warp_os_free_mem(ring_ctrl->desc);
+		ring_ctrl->desc = NULL;
+	}
+	ring_ctrl->ring_num = 0;
 }
 
 int
@@ -863,10 +908,18 @@ err_spare_init:
 		rx_ring_hw_desc_base_spare_exit(entry, ring);
 	}
 
-	warp_os_free_mem(ring_ctrl->ring);
+	/* ECR-v11-120: 失败释放后置空, 避免 wed_ring_exit 重复释放 */
+	if (ring_ctrl->ring) {
+		warp_os_free_mem(ring_ctrl->ring);
+		ring_ctrl->ring = NULL;
+	}
 err_ring_alloc:
-	warp_os_free_mem(ring_ctrl->desc);
+	if (ring_ctrl->desc) {
+		warp_os_free_mem(ring_ctrl->desc);
+		ring_ctrl->desc = NULL;
+	}
 err_desc_alloc:
+	ring_ctrl->ring_num = 0;
 	return -1;
 }
 
@@ -875,7 +928,16 @@ wed_rx_rro_ind_cmd_ring_exit(struct wed_entry *entry, struct wed_rx_ctrl *rx_ctr
 {
 	struct wed_rx_ring_ctrl *ring_ctrl = &rx_ctrl->rro_ind_cmd_ring_ctrl;
 
-	warp_os_free_mem(ring_ctrl->ring);
+	/* ECR-v11-120: 判空并置空 */
+	if (ring_ctrl->ring) {
+		warp_os_free_mem(ring_ctrl->ring);
+		ring_ctrl->ring = NULL;
+	}
+	if (ring_ctrl->desc) {
+		warp_os_free_mem(ring_ctrl->desc);
+		ring_ctrl->desc = NULL;
+	}
+	ring_ctrl->ring_num = 0;
 }
 
 int
@@ -932,8 +994,16 @@ wed_rx_rro_3_1_ring_exit(struct wed_entry *entry, struct wed_rx_ctrl *rx_ctrl)
 {
 	struct wed_rx_ring_ctrl *ring_ctrl = &rx_ctrl->rro_3_1_ring_ctrl;
 
-	warp_os_free_mem(ring_ctrl->ring);
-	warp_os_free_mem(ring_ctrl->desc);
+	/* ECR-v11-120: 判空并置空 */
+	if (ring_ctrl->ring) {
+		warp_os_free_mem(ring_ctrl->ring);
+		ring_ctrl->ring = NULL;
+	}
+	if (ring_ctrl->desc) {
+		warp_os_free_mem(ring_ctrl->desc);
+		ring_ctrl->desc = NULL;
+	}
+	ring_ctrl->ring_num = 0;
 }
 
 int
@@ -986,8 +1056,14 @@ wed_rx_rro_3_1_ring_init(struct wed_entry *entry,
 
 	return 0;
 err_ring_alloc:
-	warp_os_free_mem(ring_ctrl->desc);
+	/* ECR-v11-120: 失败释放后置空, 避免 wed_ring_exit 重复释放 */
+	if (ring_ctrl->desc) {
+		warp_os_free_mem(ring_ctrl->desc);
+		ring_ctrl->desc = NULL;
+	}
+	ring_ctrl->ring_num = 0;
 err_desc_alloc:
+	ring_ctrl->ring_num = 0;
 	return -ENOMEM;
 }
 #endif /* WED_RX_HW_RRO_3_1 */
@@ -1048,6 +1124,8 @@ err_alloc:
 		free_pages((unsigned long)hif_txd_ctrl->hif_txd_addr[i], 4);
 	}
 
+	/* ECR-v11-120: 失败后清零计数, 避免 hif_txd_exit 重复释放未分配段 */
+	hif_txd_ctrl->hif_txd_segment_nums = 0;
 	return -ENOMEM;
 }
 
@@ -1070,6 +1148,8 @@ hif_txd_exit(struct wed_entry *wed)
 #endif
 		free_pages((unsigned long)hif_txd_ctrl->hif_txd_addr[i], 4);
 	}
+	/* ECR-v11-120: 清零计数, 防止重复退出再次释放 */
+	hif_txd_ctrl->hif_txd_segment_nums = 0;
 };
 
 #endif
@@ -1077,6 +1157,8 @@ hif_txd_exit(struct wed_entry *wed)
 /*
 *
 */
+static void wed_ring_exit(struct wed_entry *entry);
+
 static int
 wed_ring_init(struct wed_entry *entry)
 {
@@ -1094,27 +1176,45 @@ wed_ring_init(struct wed_entry *entry)
 #endif /* WED_RX_D_SUPPORT */
 	int ret = 0;
 
-	wed_tx_ring_init(entry, tx_ctrl);
+	ret = wed_tx_ring_init(entry, tx_ctrl);
+	if (ret)
+		goto err;
 #ifdef WED_RX_D_SUPPORT
 #ifdef WED_RX_HW_RRO_2_0
-	wed_rx_ring_init(entry, rx_ctrl);
+	ret = wed_rx_ring_init(entry, rx_ctrl);
+	if (ret)
+		goto err;
 #endif
 #if defined(WED_RX_HW_RRO_3_0) || defined(WED_RX_HW_RRO_3_1)
-	if (wifi_cap_rro_3_0 || wifi_cap_rro_3_1)
-		wed_rx_rro_data_ring_init(entry, rx_ctrl);
+	if (wifi_cap_rro_3_0 || wifi_cap_rro_3_1) {
+		ret = wed_rx_rro_data_ring_init(entry, rx_ctrl);
+		if (ret)
+			goto err;
+	}
 #endif
 #ifdef WED_RX_HW_RRO_3_0
 	if (wifi_cap_rro_3_0) {
-		wed_rx_rro_page_ring_init(entry, rx_ctrl);
-		wed_rx_rro_ind_cmd_ring_init(entry, rx_ctrl);
+		ret = wed_rx_rro_page_ring_init(entry, rx_ctrl);
+		if (ret)
+			goto err;
+		ret = wed_rx_rro_ind_cmd_ring_init(entry, rx_ctrl);
+		if (ret)
+			goto err;
 	}
 #endif
 #ifdef WED_RX_HW_RRO_3_1
-	if (wifi_cap_rro_3_1)
-		wed_rx_rro_3_1_ring_init(entry, rx_ctrl);
+	if (wifi_cap_rro_3_1) {
+		ret = wed_rx_rro_3_1_ring_init(entry, rx_ctrl);
+		if (ret)
+			goto err;
+	}
 #endif /* WED_RX_HW_RRO_3_1 */
 #endif /* WED_RX_D_SUPPORT */
 
+	return 0;
+err:
+	/* ECR-v11-120: 失败时清理已初始化的 ring */
+	wed_ring_exit(entry);
 	return ret;
 }
 
@@ -1251,6 +1351,11 @@ wed_init(struct platform_device *pdev, u8 idx, struct wed_entry *wed)
 	irq = platform_get_irq(pdev, TO_RES_IDX(idx));
 	base_addr = (unsigned long)devm_ioremap(&pdev->dev, res->start,
 						resource_size(res));
+	/* ECR-v11-120: ioremap 失败返回错误 */
+	if (!base_addr) {
+		warp_dbg(WARP_DBG_ERR, "%s(): ioremap fail\n", __func__);
+		return -ENOMEM;
+	}
 	warp_dbg(WARP_DBG_OFF,
 		 "%s(%d): res_start = %pa[p], size = %x, irq=%d,base_addr=0x%lx\n",
 		 __func__, idx, &res->start, (u32)resource_size(res), irq, base_addr);
@@ -1258,19 +1363,33 @@ wed_init(struct platform_device *pdev, u8 idx, struct wed_entry *wed)
 	wed->pdev = pdev;
 	wed->irq = irq;
 	wed->cr_base_addr = res->start;
+	/* ECR-v11-120: wed->warp 为空时释放已映射地址并返回错误 */
+	if (!wed->warp) {
+		warp_dbg(WARP_DBG_ERR, "%s(): wed->warp is NULL\n", __func__);
+		devm_iounmap(&pdev->dev, (void *)wed->base_addr);
+		wed->base_addr = 0;
+		return -1;
+	}
 	/*initial wed hw cap for related decision*/
 	warp_conf_hwcap(wed);
 	/*allocate ring first*/
-	wed_ring_init(wed);
+	/* ECR-v11-120: ring 初始化失败时释放已初始化资源 */
+	if (wed_ring_init(wed)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): wed_ring_init fail\n", __func__);
+		wed_exit(pdev, wed);
+		return -1;
+	}
 	/*assign tx ring to ad*/
-	if (wed->warp)
-		warp = (struct warp_entry *)wed->warp;
-	else
-		goto err;
+	warp = (struct warp_entry *)wed->warp;
 
 #ifdef WED_RX_D_SUPPORT
 #ifdef WED_RX_HW_RRO_2_0
-	warp_wed_rro_init(wed);
+	/* ECR-v11-120: RRO 初始化失败时释放已初始化资源 */
+	if (warp_wed_rro_init(wed)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): warp_wed_rro_init fail\n", __func__);
+		wed_exit(pdev, wed);
+		return -1;
+	}
 #endif
 #endif
 
@@ -1278,10 +1397,14 @@ wed_init(struct platform_device *pdev, u8 idx, struct wed_entry *wed)
 	if(IS_WED_HW_CAP(wed, WED_HW_CAP_DYN_TXBM))
 		regist_dl_dybm_task(wed);
 #endif	/* WED_DYNAMIC_TXBM_SUPPORT */
-	wed_ser_init(wed);
+	/* ECR-v11-120: SER 线程初始化失败时释放已初始化资源 */
+	if (wed_ser_init(wed)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): wed_ser_init fail\n", __func__);
+		wed_exit(pdev, wed);
+		return -1;
+	}
 	ret = 0;
 
-err:
 	return ret;
 }
 
@@ -1308,7 +1431,11 @@ wed_exit(struct platform_device *pdev, struct wed_entry *wed)
 #endif	/* WED_DYNAMIC_TXBM_SUPPORT */
 
 	/*assign to pdev*/
-	devm_iounmap(&pdev->dev, (void *)wed->base_addr);
+	/* ECR-v11-120: 判空后 unmap, 避免失败路径重复 unmap */
+	if (wed->base_addr) {
+		devm_iounmap(&pdev->dev, (void *)wed->base_addr);
+		wed->base_addr = 0;
+	}
 	memset(wed, 0, sizeof(*wed));
 }
 
@@ -1321,13 +1448,20 @@ wed_get_entry_num(void)
 	struct device_node *node = NULL;
 	u32 num = 0;
 
+	/* ECR-v11-120: 节点缺失返回 0, 读取后释放节点引用 */
 	node = of_find_compatible_node(NULL, NULL, WED_DEV_NODE);
-
-	if (of_property_read_u32_index(node, "wed_num", 0, &num)) {
-		warp_dbg(WARP_DBG_ERR, "%s(): get WED number from DTS fail!!\n", __func__);
+	if (!node) {
+		warp_dbg(WARP_DBG_ERR, "%s(): %s not found\n", __func__, WED_DEV_NODE);
 		return 0;
 	}
 
+	if (of_property_read_u32_index(node, "wed_num", 0, &num)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): get WED number from DTS fail!!\n", __func__);
+		of_node_put(node);
+		return 0;
+	}
+
+	of_node_put(node);
 	return num;
 }
 
@@ -1340,13 +1474,19 @@ wed_get_slot_map(unsigned int idx)
 	struct device_node *node = NULL;
 	u32 num = 0;
 
+	/* ECR-v11-120: 节点缺失使用默认值, 读取后释放节点引用 */
 	node = of_find_compatible_node(NULL, NULL, TO_NODE(idx));
-
-	if (of_property_read_u32_index(node, "pci_slot_map", TO_RES_IDX(idx), &num)) {
-		warp_dbg(WARP_DBG_OFF, "%s(): get wed slot from DTS fail!!\n", __func__);
-		warp_dbg(WARP_DBG_OFF, "%s(): assign default value: (0->1), (1->2)!!\n",
-			 __func__);
+	if (!node) {
+		warp_dbg(WARP_DBG_OFF, "%s(): %s not found\n", __func__, TO_NODE(idx));
 		num = (idx == 0) ? 1 : 2;
+	} else {
+		if (of_property_read_u32_index(node, "pci_slot_map", TO_RES_IDX(idx), &num)) {
+			warp_dbg(WARP_DBG_OFF, "%s(): get wed slot from DTS fail!!\n", __func__);
+			warp_dbg(WARP_DBG_OFF, "%s(): assign default value: (0->1), (1->2)!!\n",
+				 __func__);
+			num = (idx == 0) ? 1 : 2;
+		}
+		of_node_put(node);
 	}
 	warp_dbg(WARP_DBG_OFF,
 		 "%s(): assign slot_id:%d for entry: %d!\n", __func__, num, idx);
@@ -1429,7 +1569,6 @@ wed_proc_handle(struct wed_entry *wed, char choice, char *arg)
 	u32 i;
 	char *str;
 	char *end;
-	u8 idx = 0;
 #ifdef WED_PAO_SUPPORT
 	u8 amsdu_num = 0;
 	u16 wcid = 0;
@@ -1457,6 +1596,8 @@ wed_proc_handle(struct wed_entry *wed, char choice, char *arg)
 		break;
 #endif
 	case WED_PROC_TX_RING_CELL: {
+		u32 ring_id;
+
 		str = strsep(&arg, " ");
 		if (str == NULL)
 			break;
@@ -1464,13 +1605,21 @@ wed_proc_handle(struct wed_entry *wed, char choice, char *arg)
 		str = strsep(&arg, " ");
 		if (str == NULL)
 			break;
-		idx =  warp_str_tol(str, &end, 10);
+		ring_id =  warp_str_tol(str, &end, 10);
 
 		str = strsep(&arg, " ");
 		if (str == NULL)
 			break;
 		i =  warp_str_tol(str, &end, 16);
-		dump_tx_ring_raw(wed, idx, i);
+		/* ECR-v11-120: 校验 ring_id 与 cell idx 范围 */
+		if (ring_id >= wed->res_ctrl.tx_ctrl.ring_ctrl.ring_num ||
+		    i >= wed->res_ctrl.tx_ctrl.ring_ctrl.ring[ring_id].ring_lens ||
+		    i >= WED_TX_RING_SIZE) {
+			warp_dbg(WARP_DBG_ERR, "%s(): invalid ring_id:%u idx:%u\n",
+				 __func__, ring_id, i);
+			break;
+		}
+		dump_tx_ring_raw(wed, (u8)ring_id, i);
 	}
 	break;
 
@@ -1648,6 +1797,11 @@ wed_proc_handle(struct wed_entry *wed, char choice, char *arg)
 			break;
 
 		wcid =  warp_str_tol(str, &end, 10);
+		/* ECR-v11-120: PAO wcid 为 12 位字段 */
+		if (wcid > 0xFFF) {
+			warp_dbg(WARP_DBG_ERR, "%s(): invalid wcid:%u\n", __func__, wcid);
+			break;
+		}
 
 		warp_dbg(WARP_DBG_OFF, "WED_PROC_PAO_WCID_STAT!: wcid:%d\n", wcid);
 		warp_pao_get_sta_info(wed, wcid, &pao_cr_value);
@@ -1669,6 +1823,11 @@ wed_proc_handle(struct wed_entry *wed, char choice, char *arg)
 			if (str == NULL)
 				break;
 			wcid =	warp_str_tol(str, &end, 10);
+			/* ECR-v11-120: PAO wcid 为 12 位字段 */
+			if (wcid > 0xFFF) {
+				warp_dbg(WARP_DBG_ERR, "%s(): invalid wcid:%u\n", __func__, wcid);
+				break;
+			}
 
 			str = strsep(&arg, " ");
 			if (str == NULL)

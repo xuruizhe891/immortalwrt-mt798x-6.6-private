@@ -13,6 +13,10 @@
 	Module Name: wifi_offload
 	warp_cmd.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: 消息长度先判界再读取命令头字段
+ */
 #include "warp_cmd.h"
 #include "warp_msg.h"
 /*wo interface*/
@@ -22,13 +26,14 @@ static int warp_cmd_sanity(unsigned char *msg, u32 msg_len)
 {
 	struct warp_cmd_header *hdr = (struct warp_cmd_header *)msg;
 
-	if (hdr->ver != 0) {
-		warp_dbg(WARP_DBG_OFF, "%s(): ver(%d) should be zero \n", __func__, hdr->ver);
+	/* ECR-v11-120: 先判长度再读取 hdr 字段 */
+	if (msg_len < sizeof(struct warp_cmd_header)) {
+		warp_dbg(WARP_DBG_OFF, "%s(): msg_len(%d) \n", __func__, msg_len);
 		return WARP_INVALID_PARA_STATUS;
 	}
 
-	if (msg_len < sizeof(struct warp_cmd_header)) {
-		warp_dbg(WARP_DBG_OFF, "%s(): msg_len(%d) \n", __func__, msg_len);
+	if (hdr->ver != 0) {
+		warp_dbg(WARP_DBG_OFF, "%s(): ver(%d) should be zero \n", __func__, hdr->ver);
 		return WARP_INVALID_PARA_STATUS;
 	}
 
@@ -72,6 +77,12 @@ int warp_cmd_process_wo_ring(u8 wed_idx, unsigned char *msg, u32 msg_len)
 int warp_cmd_process_msg(u8 wed_idx, unsigned char *msg, u32 msg_len) {
 
 	struct warp_cmd_header *hdr = (struct warp_cmd_header *)msg;
+
+	/* ECR-v11-120: 先判长度再访问 hdr 字段 */
+	if (msg_len < sizeof(struct warp_cmd_header)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): invalid msg_len:%u\n", __func__, msg_len);
+		return WARP_INVALID_LENGTH_STATUS;
+	}
 
 	// ko mode: wo -> warp
 	if (WARP_CMD_FLAG_IS_FROM_TO_WO(hdr)) {

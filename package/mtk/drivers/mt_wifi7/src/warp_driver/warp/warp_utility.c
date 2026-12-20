@@ -13,7 +13,10 @@
 	Module Name: wifi_offload
 	warp_basic.c
 */
-
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: MemInfoList 生命周期修复, 删除 PktInfoList 死结构与 pktalctotal 输出
+ */
 
 #include "warp_utility.h"
 #include "warp_meminfo_list.h"
@@ -22,7 +25,6 @@
 
 static char warp_log_level = WARP_DBG_ERR;
 MEM_INFO_LIST MemInfoList;
-MEM_INFO_LIST PktInfoList;
 
 /*
 *
@@ -114,9 +116,9 @@ void
 warp_dump_mem()
 {
 	u32 memalctotal = ShowMemAllocInfo();
-	u32 pktalctotal = ShowPktAllocInfo();
 
-	warp_dbg(WARP_DBG_OFF, "memalctotal:%d pktalctotal:%d\n", memalctotal, pktalctotal);
+	/* ECR-v11-120: PktInfoList 无写入点, 删除 pktalctotal 输出 */
+	warp_dbg(WARP_DBG_OFF, "memalctotal:%d\n", memalctotal);
 }
 
 /*
@@ -239,7 +241,6 @@ wifi_dbdc_support(void *warp)
 void MemInfoListInital(void)
 {
 	MIListInit(&MemInfoList);
-	MIListInit(&PktInfoList);
 }
 
 u32 ShowMemAllocInfo(void)
@@ -256,30 +257,18 @@ u32 ShowMemAllocInfo(void)
 	return MemInfoList.EntryNumber;
 }
 
-u32 ShowPktAllocInfo(void)
-{
-#ifdef WED_MEM_LEAK_DBG
-	warp_dbg(WARP_DBG_OFF,
-			 "Show Packet Allocated Memory Info:\n");
-	ShowMIList(&PktInfoList);
-#endif	/* WED_MEM_LEAK_DBG */
-	return PktInfoList.EntryNumber;
-}
-
 void MemInfoListExit(void)
 {
-	u32 memalctotal, pktalctotal;
+	u32 memalctotal;
 
 	memalctotal = ShowMemAllocInfo();
-	pktalctotal = ShowPktAllocInfo();
 
-	if ((memalctotal != 0) || (pktalctotal != 0)) {
+	if (memalctotal != 0) {
 		warp_dbg(WARP_DBG_OFF,
 				 "Error: Memory leak!!\n");
 	}
 
 	MIListExit(&MemInfoList);
-	MIListExit(&PktInfoList);
 }
 
 int warp_os_alloc_mem(

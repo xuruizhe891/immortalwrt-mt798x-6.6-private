@@ -14,11 +14,17 @@
 	warp_ccif.c
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: ccif_init 节点引用释放与映射、中断、注册失败清理及中断映射释放
+ */
+
 #include "warp_utility.h"
 #include "warp.h"
 #include "warp_wo.h"
 #include "warp_ccif.h"
 #include "warp_meminfo_list.h"
+#include <linux/irqdomain.h>
 
 #define AP2WOCCIF_DEV_NODE "mediatek,ap2woccif"
 
@@ -81,7 +87,16 @@ static int ccif_init(struct woif_bus *bus, u8 idx,
 	}
 
 	ccif->base_addr = (unsigned long)of_iomap(node, idx);
+	if (!ccif->base_addr) {
+		/* ECR-v11-120: 映射失败时释放节点引用与 ccif */
+		warp_dbg(WARP_DBG_ERR, "%s(): of_iomap fail\n", __func__);
+		goto err;
+	}
 	ccif->irq = irq_of_parse_and_map(node, idx);
+	if (!ccif->irq) {
+		warp_dbg(WARP_DBG_ERR, "%s(): irq_of_parse_and_map fail\n", __func__);
+		goto err;
+	}
 
 	warp_dbg(WARP_DBG_INF, "%s(): ccif: %p, addr: %lx, irq:%d, idx:%d!\n",
 		__func__, ccif, ccif->base_addr, ccif->irq, idx);
@@ -94,14 +109,25 @@ static int ccif_init(struct woif_bus *bus, u8 idx,
 		trig_flag, "ccif_wo_isr", bus)) {
 		warp_dbg(WARP_DBG_ERR, "%s(): register irq: %d for ccif fail!\n",
 			 __func__, ccif->irq);
+		/* ECR-v11-120: 注册失败时释放映射与 ccif */
+		goto err;
 	}
 
 	warp_dbg(WARP_DBG_INF, "%s(): enable isr!\n", __func__);
 	warp_ccif_isr_ctrl(ccif, true);
-
+	/* ECR-v11-120: 初始化成功后释放节点引用 */
+	of_node_put(node);
 	return 0;
 err:
+	/* ECR-v11-120: 失败路径释放节点引用、中断映射、映射与 ccif */
+	if (node)
+		of_node_put(node);
 	if (ccif) {
+		/* ECR-v11-120: 释放 irq_of_parse_and_map 建立的映射 */
+		if (ccif->irq)
+			irq_dispose_mapping(ccif->irq);
+		if (ccif->base_addr)
+			iounmap((void *)ccif->base_addr);
 		warp_os_free_mem(ccif);
 		bus->hw = NULL;
 	}
@@ -148,6 +174,9 @@ static void ccif_exit(struct woif_bus *bus)
 		warp_ccif_isr_ctrl(ccif, false);
 		disable_irq(ccif->irq);
 		free_irq(ccif->irq, bus);
+		/* ECR-v11-120: 释放 irq_of_parse_and_map 建立的映射 */
+		if (ccif->irq)
+			irq_dispose_mapping(ccif->irq);
 		if (ccif->base_addr)
 			iounmap((void *)ccif->base_addr);
 		warp_os_free_mem(ccif);

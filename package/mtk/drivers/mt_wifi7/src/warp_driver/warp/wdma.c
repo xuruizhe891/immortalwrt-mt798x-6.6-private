@@ -13,6 +13,10 @@
 	Module Name: wifi_offload
 	wdma.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: wdma proc 的 ring_id/idx 范围校验; wdma_exit iounmap 判空; wdma_init 节点缺失、映射失败与 device node 引用释放
+ */
 #include "warp.h"
 #include "wdma.h"
 #include "warp_hw.h"
@@ -421,15 +425,28 @@ wdma_init(struct platform_device *pdev, u8 idx, struct wdma_entry *wdma, u8 ver)
 	int ret = 0;
 
 	node = of_find_compatible_node(NULL, NULL, WDMA_DEV_NODE);
-	ret = of_address_to_resource(node, idx, &res);
-	if (ret)
+	/* ECR-v11-120: 节点不存在时返回错误 */
+	if (!node) {
+		warp_dbg(WARP_DBG_ERR, "%s(): %s not found\n", __func__, WDMA_DEV_NODE);
 		return -ENODEV;
+	}
+	ret = of_address_to_resource(node, idx, &res);
+	if (ret) {
+		of_node_put(node);
+		return -ENODEV;
+	}
 
 	warp_dbg(WARP_DBG_INF, "%s(): get node=%p\n", __func__, &node);
 
 	/* get wdma physical addr and ioremap addr */
 	wdma->base_phy_addr = res.start;
 	wdma->base_addr = (unsigned long)of_iomap(node, idx);
+	if (!wdma->base_addr) {
+		/* ECR-v11-120: of_iomap 失败返回错误, 由调用方走 wdma_exit */
+		warp_dbg(WARP_DBG_ERR, "%s(): of_iomap fail\n", __func__);
+		of_node_put(node);
+		return -ENOMEM;
+	}
 	wdma->pdev = pdev;
 	warp_dbg(WARP_DBG_INF, "%s(): wdma(%d) base_addr=0x%lx, base_phy_addr=0x%lx\n",
 		__func__, idx, wdma->base_addr, wdma->base_phy_addr);
@@ -442,12 +459,15 @@ wdma_init(struct platform_device *pdev, u8 idx, struct wdma_entry *wdma, u8 ver)
 		warp_dbg(WARP_DBG_ERR,
 			"%s(): Unexpected error %d from getting wdma port with idx %u\n",
 			__func__, ret, idx);
+		of_node_put(node);
 		return ret;
 	}
 
 	/* initial wdma ring resource */
 	wdma_ring_init(wdma);
 
+	/* ECR-v11-120: 释放 device node 引用 */
+	of_node_put(node);
 	return 0;
 }
 
@@ -461,7 +481,11 @@ wdma_exit(struct platform_device *pdev, struct wdma_entry *wdma)
 		/*remove ring & token buffer*/
 		wdma_ring_exit(wdma);
 
-		iounmap((void *)wdma->base_addr);
+		/* ECR-v11-120: 判空后 iounmap */
+		if (wdma->base_addr) {
+			iounmap((void *)wdma->base_addr);
+			wdma->base_addr = 0;
+		}
 		memset(wdma, 0, sizeof(*wdma));
 	}
 
@@ -477,7 +501,7 @@ wdma_proc_handle(struct wdma_entry *wdma, char choice, char *arg)
 	unsigned int i;
 	char *str;
 	char *end;
-	unsigned char idx;
+	u32 idx;
 
 	switch (choice) {
 	case WDMA_PROC_BASIC:
@@ -498,7 +522,14 @@ wdma_proc_handle(struct wdma_entry *wdma, char choice, char *arg)
 		if (str == NULL)
 			break;
 		i =  warp_str_tol(str, &end, 16);
-		dump_rx_ring_raw(wdma, idx, i);
+		/* ECR-v11-120: 校验 ring_id 与 cell idx 范围 */
+		if (idx >= wdma->res_ctrl.rx_ctrl.rx_ring_ctrl.ring_num ||
+		    i >= wdma->res_ctrl.rx_ctrl.rx_ring_ctrl.ring_len) {
+			warp_dbg(WARP_DBG_ERR, "%s(): invalid ring_id:%u idx:%u\n",
+				 __func__, idx, i);
+			break;
+		}
+		dump_rx_ring_raw(wdma, (u8)idx, i);
 	}
 	break;
 

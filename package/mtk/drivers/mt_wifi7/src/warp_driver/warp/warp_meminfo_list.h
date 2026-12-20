@@ -15,7 +15,8 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-115: 声明 warp_utility.c 定义的 MemInfoList 与 PktInfoList
+ * - ECR-v11-115: 声明 warp_utility.c 定义的 MemInfoList（PktInfoList 已由 ECR-v11-120 删除）
+ * - ECR-v11-120: GetEntryFromFreeList/MIListInit 分配失败处理, MIListRemove 原始大小字段与空池防护, 删除 PktInfoList 声明
  */
 #ifndef __MEMINFO_LIST_H__
 #define __MEMINFO_LIST_H__
@@ -42,6 +43,7 @@ typedef struct _MEM_INFO_LIST_ENTRY {
 		DL_LIST mList;
 		DL_LIST cList;
 		u32 MemSize;
+		u32 OrgMemSize; /* ECR-v11-120: 单条分配原始大小, 聚合节点 MemSize 累加时保持不变 */
 		u32 cnt;
 		void *pMemAddr;
 		void *pCaller;
@@ -77,9 +79,8 @@ typedef struct _MEM_INFO_LIST {
 	FREE_LIST_POOL *pFreeEntrylist;
 } MEM_INFO_LIST;
 
-/* ECR-v11-115: 定义在 warp_utility.c, 供 wed.c 等其他翻译单元引用 */
+/* ECR-v11-115: 定义在 warp_utility.c, 供 wed.c 等其他翻译单元引用; ECR-v11-120 删除 PktInfoList */
 extern MEM_INFO_LIST MemInfoList;
-extern MEM_INFO_LIST PktInfoList;
 
 enum {
 	SHOW_PCALLER_INFO,
@@ -108,6 +109,10 @@ static inline MEM_INFO_LIST_ENTRY *GetEntryFromFreeList(MEM_INFO_LIST *MIList)
 	unsigned long IrqFlags = 0;
 	u32 i;
 
+	/* ECR-v11-120: 空指针防护与分配失败返回 NULL */
+	if (!pFreeEntrylist)
+		return NULL;
+
 	spin_lock_irqsave((spinlock_t *)&pFreeEntrylist->Lock, IrqFlags);
 
 	if (DlListEmpty(&pFreeEntrylist->head.mList)) {
@@ -117,11 +122,12 @@ static inline MEM_INFO_LIST_ENTRY *GetEntryFromFreeList(MEM_INFO_LIST *MIList)
 		Pool = kmalloc(sizeof(MEM_INFO_LIST_POOL), GFP_ATOMIC);
 		if (Pool == NULL) {
 			warp_dbg(WARP_DBG_ERR, "%s: alloc fail, please check memory\n", __func__);
-		} else {
-			pFreepool = &pFreeEntrylist->Poolhead;
-			DlListAdd(&pFreepool->List, &Pool->List);
-			pheadEntry = &pFreeEntrylist->head;
+			spin_unlock_irqrestore((spinlock_t *)&pFreeEntrylist->Lock, (unsigned long)IrqFlags);
+			return NULL;
 		}
+		pFreepool = &pFreeEntrylist->Poolhead;
+		DlListAdd(&pFreepool->List, &Pool->List);
+		pheadEntry = &pFreeEntrylist->head;
 		for (i = 0; i < POOL_ENTRY_NUMBER; i++) {
 			pEntry = &Pool->Entry[i];
 			DlListAdd(&pheadEntry->mList, &pEntry->mList);
@@ -205,20 +211,20 @@ static inline void MIListInit(MEM_INFO_LIST *MIList)
 		MEM_INFO_LIST_ENTRY *pEntry = 0;
 		MEM_INFO_LIST_ENTRY *newEntry = 0;
 
-		Pool = kmalloc(sizeof(MEM_INFO_LIST_POOL), 0);
+		/* ECR-v11-120: 分配失败时跳过池与条目初始化 */
+		Pool = kmalloc(sizeof(MEM_INFO_LIST_POOL), GFP_KERNEL);
 		if (Pool == NULL) {
 			warp_dbg(WARP_DBG_ERR, "%s: alloc fail, please check memory\n", __func__);
 		} else {
 			pFreepool = &FreeEntrylist.Poolhead;
 			DlListAdd(&pFreepool->List, &Pool->List);
 			pEntry = &FreeEntrylist.head;
+			for (i = 0; i < POOL_ENTRY_NUMBER; i++) {
+				newEntry = &Pool->Entry[i];
+				DlListAdd(&pEntry->mList, &newEntry->mList);
+			}
+			FreeEntrylist.EntryNumber += POOL_ENTRY_NUMBER;
 		}
-		for (i = 0; i < POOL_ENTRY_NUMBER; i++) {
-			newEntry = &Pool->Entry[i];
-			DlListAdd(&pEntry->mList, &newEntry->mList);
-		}
-
-		FreeEntrylist.EntryNumber += POOL_ENTRY_NUMBER;
 	}
 
 	MIList->pFreeEntrylist = &FreeEntrylist;
@@ -260,6 +266,7 @@ static inline void MIListAddHead(MEM_INFO_LIST *MIList, u32 Size, void *pMemAddr
 	}
 
 	pEntry->MemSize = Size;
+	pEntry->OrgMemSize = Size;
 	pEntry->pMemAddr = pMemAddr;
 	pEntry->pCaller = pCaller;
 	pheadEntry = &MIList->pHead[Index];
@@ -303,6 +310,10 @@ static inline MEM_INFO_LIST_ENTRY *MIListRemove(MEM_INFO_LIST *MIList, void *pMe
 	FREE_LIST_POOL *pFreeEntrylist = MIList->pFreeEntrylist;
 	int find = 0;
 
+	/* ECR-v11-120: 空池防护 */
+	if (!pFreeEntrylist)
+		return NULL;
+
 	spin_lock_irqsave((spinlock_t *)&MIList->Lock, IrqFlags);
 	DlListForEachSafe(pEntry, pTmpEntry, &MIList->pHead[Index].mList,
 						MEM_INFO_LIST_ENTRY, mList) {
@@ -328,14 +339,15 @@ static inline MEM_INFO_LIST_ENTRY *MIListRemove(MEM_INFO_LIST *MIList, void *pMe
 					if (pCalEntry == pEntry &&
 							pEntry->cnt > 1 &&
 							pCalEntryNext) {
-						MIList->CurAlcSize -= pCalEntryNext->MemSize;
+						/* ECR-v11-120: 按原始大小扣减, 剩余聚合大小为原聚合总大小减被删条目原始大小 */
+						MIList->CurAlcSize -= pEntry->OrgMemSize;
 						pCalEntryNext->cnt = pCalEntry->cnt - 1;
 						pCalEntryNext->MemSize =
-							pEntry->MemSize - pCalEntryNext->MemSize;
+							pEntry->MemSize - pEntry->OrgMemSize;
 					} else {
-						MIList->CurAlcSize -= pEntry->MemSize;
+						MIList->CurAlcSize -= pEntry->OrgMemSize;
 						pCalEntry->cnt--;
-						pCalEntry->MemSize -= pEntry->MemSize;
+						pCalEntry->MemSize -= pEntry->OrgMemSize;
 					}
 					DlListDel(&pEntry->cList);
 					break;
@@ -375,7 +387,6 @@ static inline void ShowMIList(MEM_INFO_LIST *MIList)
 }
 void MemInfoListInital(void);
 u32 ShowMemAllocInfo(void);
-u32 ShowPktAllocInfo(void);
 void MemInfoListExit(void);
 int warp_os_alloc_mem(unsigned char **mem, unsigned long size, u32 gfp);
 void pkt_alloc_mem(unsigned long size, unsigned char *mem, void *pCaller);

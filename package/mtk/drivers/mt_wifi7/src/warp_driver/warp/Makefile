@@ -1,3 +1,6 @@
+# ECR 变更索引:
+# - ECR-v11-052: include 路径改用 Kbuild 的 $(src)
+# - ECR-v11-120: CONFIG_MTK_MEMORY_SHRINK 与 CONFIG_WARP_MEMORY_LEAK_DBG 消费面说明
 # ECR-v11-052: warp 的 include 路径改用 Kbuild 的 $(src), 不再依赖包框架变量.
 # - $(src) 是 Kbuild 给出的本次 M= 调用的源码目录; -I$(src) 与 -I$(src)/mcu 在 warp 独立包
 #   与 mt_wifi7 包内两种构建布局下都指向实际存在的源码树.
@@ -16,10 +19,19 @@ ifeq ($(CONFIG_WARP_DBG_SUPPORT), y)
 ccflags-y += -DCONFIG_WARP_DBG_SUPPORT
 endif
 
+# CONFIG_MTK_MEMORY_SHRINK：MEMORY_SHRINK 只在 CONFIG_WARP_VERSION 为 1 或 2 时
+# 编入的 warp_tx_bm.c 中有消费点（wed->ver >= 2 且 txbm.enable 为 false 时把
+# bm_max_grp 由 MAX_GROUP_SIZE 降为 bm_vld_grp，缩小 des_buf/fbuf 的 DMA 缓冲）；
+# CONFIG_WARP_VERSION 为 3 与 3_1 时编入的 warp_tx_bm_v2.c、warp_rx_bm.c、
+# warp_rx_page_bm.c，以及 3_2 时编入的 warp_rx_page_bm.c，均不消费该宏，开启
+# 本选项不缩小缓冲。mt_hif_pci.h 的 pci_free_fw_ring_mem 只有声明且无调用点，
+# 不产生内存收益。
 ifeq ($(CONFIG_MTK_MEMORY_SHRINK), y)
 ccflags-y += -DMEMORY_SHRINK
 endif
 
+# ECR-v11-120: CONFIG_WARP_MEMORY_LEAK_DBG 仅生成 -DMEM_LEAK_DBG；源码无独立
+# MEM_LEAK_DBG 消费点，内存跟踪实际由 warp_cfg.h 的 CFG_WED_MEM_LEAK_DBG 控制。
 ifeq ($(CONFIG_WARP_MEMORY_LEAK_DBG), y)
 ccflags-y += -DMEM_LEAK_DBG
 endif

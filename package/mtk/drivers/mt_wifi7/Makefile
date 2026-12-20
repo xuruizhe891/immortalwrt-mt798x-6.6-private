@@ -6,6 +6,7 @@
 # ECR 变更索引:
 # - ECR-v11-115: SYSDVT 配置键由 WIFI_SYSDVT 改为 SYSDVT, 与 Kconfig 符号及源码消费变量对齐
 # - ECR-v11-119: Build/Compile 的四条 Kbuild 调用加 + 前缀, 使嵌套 make 继承 jobserver 并行度
+# - ECR-v11-120: 修正 warp 源基线与 M= 序数注释
 
 include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/kernel.mk
@@ -26,7 +27,7 @@ PKG_BUILD_DIR:=$(KERNEL_BUILD_DIR)/$(PKG_NAME)
 #                         connac_if.ko / 各芯片 ko 与 dbg ko.
 #   src/wifi_osal/        第三个入口, 产出 mt_wifi_osal.ko (20250613 的 OS 抽象层).
 #   src/warp_driver/warp/ 第四个入口, 产出 mtk_warp.ko 与 WOCPU 三件 bin
-#                         (20250613 树内副本, 独立 warp 包退出扫描).
+#                         (以 20250613 独立 warp 包为基线的树内副本, 本地修复见各 ECR; ECR-v11-120 修正表述; 独立 warp 包退出扫描).
 # 不参与编译的: src/mt_wifi/ (无顶层 Makefile, 由 mt_wifi_ap 带入), src/bin/ (固件二进制库).
 #
 # 上游形态是 mt_wifi7 与 mt_hwifi 两个包共用一个 PKG_BUILD_DIR (靠
@@ -455,10 +456,11 @@ KCFLAGS += $(if $(CONFIG_MTK_WIFI7_OSAL_SUPPORT), -DMT_WIFI_COMMON_SUPPORT -DMT_
 # ==============================================================================
 
 # warp 迁入本包(2026-11-14 决定: 与 mt_wifi、wifi_osal、wlan_hwifi 统一由本包编译).
+# ECR-v11-120: 修正 warp 源基线与 M= 序数注释.
 # 包名仍为 warp, 因此 .config 的 CONFIG_PACKAGE_kmod-warp=y 与 config.in 首行
-# PACKAGE_kmod-warp 都不需要改. 源码用 src/warp_driver/warp 这份(与 250613 主包
-# 内嵌副本零差异), 不再用 ../warp/src 那份旧基线(与 250613 独立 warp 包差 8 个文件).
-# FILES 的路径带 warp_driver/warp 中缀, 因为第四条 M= 指向该子目录, ko 落在子目录下.
+# PACKAGE_kmod-warp 都不需要改. 源码用 src/warp_driver/warp 这份(以 20250613 独立
+# warp 包为基线, 本地修复见各 ECR), 不再用 ../warp/src 那份旧基线.
+# FILES 的路径带 warp_driver/warp 中缀, 因为该 M= 指向该子目录, ko 落在子目录下.
 define KernelPackage/warp
 	CATEGORY:=MTK Properties
 	TITLE:=MTK warp driver
@@ -475,7 +477,8 @@ endef
 
 # WOCPU 固件安装: 迁自退出扫描前的 ../warp/Makefile, 唯一改动是 bin 路径
 # 从 $(PKG_BUILD_DIR)/bin 改为 $(PKG_BUILD_DIR)/warp_driver/warp/bin
-# (第四条 M= 指向该子目录, 源码与 bin 随 Prepare 拷进同名子路径).
+# ECR-v11-120: 修正 M= 序数注释.
+# (该 M= 指向该子目录, 源码与 bin 随 Prepare 拷进同名子路径).
 ifeq ($(CONFIG_WED_HW_RRO_SUPPORT), y)
 define KernelPackage/warp/install
 	$(INSTALL_DIR) $(1)/lib/firmware
@@ -979,7 +982,8 @@ endef
 #
 # 为什么要四条: mt_wifi 树对 osal 符号的引用在树内既无函数体也无 static inline 实现,
 # 只能由 wifi_osal 提供; wlan_hwifi 同理; warp 独立成条是
-# ECR-v11-054 把 warp 驱动迁入本包的结果(源码 src/warp_driver/warp, 与 20250613 零差异副本).
+# ECR-v11-120: 修正 warp 源基线表述.
+# ECR-v11-054 把 warp 驱动迁入本包的结果(源码 src/warp_driver/warp, 以 20250613 独立 warp 包为基线, 本地修复见各 ECR).
 #
 # 第二条(mt_wifi_ap)与第四条(wlan_hwifi)的 KBUILD_EXTRA_SYMBOLS 必须显式带前序 M= 目录的
 # Module.symvers 字面路径:

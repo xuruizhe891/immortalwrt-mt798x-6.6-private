@@ -13,6 +13,10 @@
 	Module Name: warp
 	warp_proc.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: proc 写接口长度、参数边界与错误返回校验; conf 在非 V2 版本拒绝写入; 文案修正; proc 初始化失败返回与名称长度校验
+ */
 #include <linux/ctype.h>
 #include <linux/uaccess.h>
 #include <linux/proc_fs.h>
@@ -198,11 +202,17 @@ wdma_proc_write(struct file *file, const char __user *buff,
 	char choice;
 	struct wdma_entry *wdma = (struct wdma_entry *)pde_data(file_inode(file));
 
-	if (buff && !copy_from_user(value, buff, len1)) {
-		choice = warp_str_tol(value, &end, 10);
-		warp_dbg(WARP_DBG_OFF, "%s(): Choice=%d\n", __func__, choice);
-		wdma_proc_handle(wdma, choice, value);
-	}
+	if (!buff)
+		return -EINVAL;
+	if (len1 == 0 || len1 >= sizeof(value))
+		return -EINVAL;
+	if (copy_from_user(value, buff, len1))
+		return -EFAULT;
+	/* ECR-v11-120: 写长度必须落在缓冲内并保证 NUL 结尾 */
+	value[len1] = '\0';
+	choice = warp_str_tol(value, &end, 10);
+	warp_dbg(WARP_DBG_OFF, "%s(): Choice=%d\n", __func__, choice);
+	wdma_proc_handle(wdma, choice, value);
 
 	return len1;
 }
@@ -297,11 +307,17 @@ wed_proc_write(struct file *file, const char __user *buff,
 	char choice;
 	struct wed_entry *wed = (struct wed_entry *)pde_data(file_inode(file));
 
-	if (buff && !copy_from_user(value, buff, len1)) {
-		choice = warp_str_tol(value, &end, 10);
-		warp_dbg(WARP_DBG_OFF, "%s(): Choice=%d\n", __func__, choice);
-		wed_proc_handle(wed, choice, value);
-	}
+	if (!buff)
+		return -EINVAL;
+	if (len1 == 0 || len1 >= sizeof(value))
+		return -EINVAL;
+	if (copy_from_user(value, buff, len1))
+		return -EFAULT;
+	/* ECR-v11-120: 写长度必须落在缓冲内并保证 NUL 结尾 */
+	value[len1] = '\0';
+	choice = warp_str_tol(value, &end, 10);
+	warp_dbg(WARP_DBG_OFF, "%s(): Choice=%d\n", __func__, choice);
+	wed_proc_handle(wed, choice, value);
 
 	return len1;
 }
@@ -351,7 +367,7 @@ warp_proc_cr_write(struct file *file, const char __user *buff,
 		   size_t len1, loff_t *ppos)
 
 {
-	char value[64];
+	char value[64] = {0};
 	char *end;
 	char *token;
 	char is_write;
@@ -361,16 +377,33 @@ warp_proc_cr_write(struct file *file, const char __user *buff,
 	u32 cr_value = 0;
 	struct warp_entry *warp = (struct warp_entry *)pde_data(file_inode(file));
 
-	if (buff && !copy_from_user(value, buff, len1)) {
+	if (!buff)
+		return -EINVAL;
+	if (len1 == 0 || len1 >= sizeof(value))
+		return -EINVAL;
+	if (copy_from_user(value, buff, len1))
+		return -EFAULT;
+	/* ECR-v11-120: 写长度必须落在缓冲内并保证 NUL 结尾 */
+	value[len1] = '\0';
+	{
+		/* ECR-v11-120: 参数不足返回错误 */
 		token = strsep(&s, " ");
+		if (!token)
+			return -EINVAL;
 		type = warp_str_tol(token, &end, 10);
 		token = strsep(&s, " ");
+		if (!token)
+			return -EINVAL;
 		is_write = warp_str_tol(token, &end, 10);
 		token = strsep(&s, " ");
+		if (!token)
+			return -EINVAL;
 		addr = warp_str_tol(token, &end, 16);
 
 		if (is_write) {
 			token = strsep(&s, " ");
+			if (!token)
+				return -EINVAL;
 			cr_value = warp_str_tol(token, &end, 16);
 		}
 
@@ -445,7 +478,7 @@ warp_proc_ctrl_write(struct file *file, const char __user *buff,
 		     size_t len1, loff_t *ppos)
 
 {
-	char value[64];
+	char value[64] = {0};
 	char *end;
 	char *token;
 	char is_true;
@@ -453,10 +486,23 @@ warp_proc_ctrl_write(struct file *file, const char __user *buff,
 	char *s = value;
 	struct warp_entry *warp = (struct warp_entry *)pde_data(file_inode(file));
 
-	if (buff && !copy_from_user(value, buff, len1)) {
+	if (!buff)
+		return -EINVAL;
+	if (len1 == 0 || len1 >= sizeof(value))
+		return -EINVAL;
+	if (copy_from_user(value, buff, len1))
+		return -EFAULT;
+	/* ECR-v11-120: 写长度必须落在缓冲内并保证 NUL 结尾 */
+	value[len1] = '\0';
+	{
+		/* ECR-v11-120: 参数不足返回错误 */
 		token = strsep(&s, " ");
+		if (!token)
+			return -EINVAL;
 		type = warp_str_tol(token, &end, 10);
 		token = strsep(&s, " ");
+		if (!token)
+			return -EINVAL;
 		is_true = warp_str_tol(token, &end, 10);
 
 		warp_proc_ctrl_handle(warp, type, is_true);
@@ -510,7 +556,7 @@ warp_proc_trace_write(struct file *file, const char __user *buff,
 		      size_t len1, loff_t *ppos)
 
 {
-	char value[64];
+	char value[64] = {0};
 	char *end;
 	char choice;
 	char *token;
@@ -519,10 +565,23 @@ warp_proc_trace_write(struct file *file, const char __user *buff,
 	struct warp_ctrl *ctrl = (struct warp_ctrl *)pde_data(file_inode(file));
 	struct warp_cputracer *tracer = &ctrl->bus.tracer;
 
-	if (buff && !copy_from_user(value, buff, len1)) {
+	if (!buff)
+		return -EINVAL;
+	if (len1 == 0 || len1 >= sizeof(value))
+		return -EINVAL;
+	if (copy_from_user(value, buff, len1))
+		return -EFAULT;
+	/* ECR-v11-120: 写长度必须落在缓冲内并保证 NUL 结尾 */
+	value[len1] = '\0';
+	{
+		/* ECR-v11-120: 参数不足返回错误 */
 		token = strsep(&s, " ");
+		if (!token)
+			return -EINVAL;
 		choice = warp_str_tol(token, &end, 10);
 		token = strsep(&s, " ");
+		if (!token)
+			return -EINVAL;
 
 		switch (choice) {
 		case WHNAT_TRACE_EN:
@@ -579,9 +638,10 @@ warp_proc_conf_show(struct seq_file *seq, void *v)
 			seq_printf(seq, "\t\tExtend/Shrink quota: %d\n", sw_conf->txbm.alt_quota);
 			seq_printf(seq, "\t\tBuffer low threshold: %d\n", sw_conf->txbm.buf_low);
 			seq_printf(seq, "\t\tBuffer high threshold: %d\n", sw_conf->txbm.buf_high);
-			seq_printf(seq, "\t\tBudge refill watermark: %d\n",
+			/* ECR-v11-120: 预算水位与上限文案修正 */
+			seq_printf(seq, "\t\tBudget refill watermark: %d\n",
 				sw_conf->txbm.budget_refill_watermark);
-			seq_printf(seq, "\t\tBudge limit: %d (Dynamically applied)\n",
+			seq_printf(seq, "\t\tBudget limit: %d (Dynamically applied)\n",
 				sw_conf->txbm.budget_limit);
 		}
 		seq_printf(seq, "\t[ RXBM ]\n");
@@ -597,9 +657,9 @@ warp_proc_conf_show(struct seq_file *seq, void *v)
 			seq_printf(seq, "\t\tExtend/Shrink quota: %d\n", sw_conf->rxbm.alt_quota);
 			seq_printf(seq, "\t\tBuffer low threshold: %d\n", sw_conf->rxbm.buf_low);
 			seq_printf(seq, "\t\tBuffer high threshold: %d\n", sw_conf->rxbm.buf_high);
-			seq_printf(seq, "\t\tBudge refill watermark: %d\n",
+			seq_printf(seq, "\t\tBudget refill watermark: %d\n",
 				sw_conf->rxbm.budget_refill_watermark);
-			seq_printf(seq, "\t\tBudge limit: %d (Dynamically applied)\n",
+			seq_printf(seq, "\t\tBudget limit: %d (Dynamically applied)\n",
 				sw_conf->rxbm.budget_limit);
 			seq_printf(seq, "\t\tRecycle postponed: %d (Dynamically applied)\n",
 				sw_conf->rxbm.recycle_postponed);
@@ -635,7 +695,12 @@ warp_proc_conf_write(struct file *file, const char __user *buff,
 		      size_t len1, loff_t *ppos)
 
 {
-	char value[64];
+#ifndef CONFIG_WARP_V2
+	/* ECR-v11-120: 非 V2 版本没有运行时动态 BM 机制, conf 写入不生效, 拒绝写入 */
+	warp_dbg(WARP_DBG_OFF, "%s(): runtime conf change is only supported by WARP V2\n", __func__);
+	return -EOPNOTSUPP;
+#else
+	char value[64] = {0};
 	char *end;
 	u8 choice = 0, warp_idx = 0, bm = 0;
 	int ret = 0;
@@ -644,7 +709,15 @@ warp_proc_conf_write(struct file *file, const char __user *buff,
 	unsigned int tmp;
 	struct warp_ctrl *ctrl = (struct warp_ctrl *)pde_data(file_inode(file));
 
-	if (buff && !copy_from_user(value, buff, len1)) {
+	if (!buff)
+		return -EINVAL;
+	if (len1 == 0 || len1 >= sizeof(value))
+		return -EINVAL;
+	if (copy_from_user(value, buff, len1))
+		return -EFAULT;
+	/* ECR-v11-120: 写长度必须落在缓冲内并保证 NUL 结尾 */
+	value[len1] = '\0';
+	{
 		token = strsep(&s, ":");
 		if (token)
 			warp_idx = warp_str_tol(token, &end, 10);
@@ -668,6 +741,9 @@ warp_proc_conf_write(struct file *file, const char __user *buff,
 				struct dybm_conf_t *dybm_conf = NULL;
 				u8 bm_str[3] = "TX";
 
+				/* ECR-v11-120: 缺少取值时跳过解析, 避免空指针解引用 */
+				if (!s)
+					goto err_out;
 				tmp = warp_str_tol(s, &end, 10);
 
 				if (bm == 0)
@@ -716,16 +792,16 @@ warp_proc_conf_write(struct file *file, const char __user *buff,
 					break;
 				case WARP_DYBM_BUDGE_REFILL_MARK:
 					if (tmp >= dybm_conf->budget_limit) {
-						warp_dbg(WARP_DBG_OFF, "%sBM budge refill watermark should not exceed budget limit! Force as %d\n",
+						warp_dbg(WARP_DBG_OFF, "%sBM budget refill watermark should not exceed budget limit! Force as %d\n",
 							 bm_str, dybm_conf->budget_limit/2);
 						tmp = dybm_conf->budget_limit/2;
 					}
-					warp_dbg(WARP_DBG_OFF, "%sBM budge refill watermark change from %d to %d\n",
+					warp_dbg(WARP_DBG_OFF, "%sBM budget refill watermark change from %d to %d\n",
 							 bm_str, dybm_conf->budget_refill_watermark, tmp);
 					dybm_conf->budget_refill_watermark = tmp;
 					break;
 				case WARP_DYBM_BUDGE_LMT:
-					warp_dbg(WARP_DBG_OFF, "%sBM budge change from %d to %d\n",
+					warp_dbg(WARP_DBG_OFF, "%sBM budget change from %d to %d\n",
 							 bm_str, dybm_conf->budget_limit, tmp);
 					dybm_conf->budget_limit = tmp;
 					break;
@@ -767,6 +843,7 @@ warp_proc_conf_write(struct file *file, const char __user *buff,
 
 err_out:
 	return len1;
+#endif
 }
 
 
@@ -808,12 +885,20 @@ warp_proc_state_write(struct file *file, const char __user *buff,
 		      size_t len1, loff_t *ppos)
 
 {
-	char value[64];
+	char value[64] = {0};
 	char *end;
 	char log;
 	struct warp_entry *warp = (struct warp_entry *)pde_data(file_inode(file));
 
-	if (buff && !copy_from_user(value, buff, len1)) {
+	if (!buff)
+		return -EINVAL;
+	if (len1 == 0 || len1 >= sizeof(value))
+		return -EINVAL;
+	if (copy_from_user(value, buff, len1))
+		return -EFAULT;
+	/* ECR-v11-120: 写长度必须落在缓冲内并保证 NUL 结尾 */
+	value[len1] = '\0';
+	{
 		log = warp_str_tol(value, &end, 10);
 
 		switch (log) {
@@ -903,10 +988,18 @@ rxbm_proc_write(struct file *file, const char __user *buff,
 	char buffer[64] = {0};
 	int num, idx1;
 
-	if (buff && !copy_from_user(buffer, buff, len1)) {
+	if (!buff)
+		return -EINVAL;
+	if (len1 == 0 || len1 >= sizeof(buffer))
+		return -EINVAL;
+	if (copy_from_user(buffer, buff, len1))
+		return -EFAULT;
+	/* ECR-v11-120: 写长度必须落在缓冲内并校验解析结果 */
+	buffer[len1] = '\0';
+	{
 		num = sscanf(buffer, "%d", &idx1);
-		if (num < 0)
-			return -1;
+		if (num != 1)
+			return -EINVAL;
 		warp_dbg(WARP_DBG_OFF, "rxbm_proc_write= %d\n", num);
 		proc_settings.rxbm_idx = idx1;
 	}
@@ -1033,6 +1126,8 @@ wo_proc_open(struct inode *inode, struct file *file)
 	return single_open(file, wo_proc_show, pde_data(file_inode(file)));
 }
 
+#define WARP_WO_PROC_MAX_LEN 4096 /* ECR-v11-120: wo proc 写缓冲上限 */
+
 static ssize_t
 wo_proc_write(struct file *file, const char __user *usr_buff, size_t len1, loff_t *ppos)
 {
@@ -1043,13 +1138,22 @@ wo_proc_write(struct file *file, const char __user *usr_buff, size_t len1, loff_
 	u8 sendmsg_buf[128] = {0};
 	struct wo_cmd_query *query = (struct wo_cmd_query *)sendmsg_buf;
 	int ret = -1;
+	int err = 0;
+
+	/* ECR-v11-120: 限制写长度并处理零长度、末尾换行与参数个数上限, 解析、复制或分配失败返回错误码 */
+	if (!usr_buff)
+		return -EINVAL;
+	if (len1 == 0 || len1 > WARP_WO_PROC_MAX_LEN)
+		return -EINVAL;
 
 	warp_os_alloc_mem((unsigned char **)&buffer, len1+1, GFP_ATOMIC);
 
-	if (buffer && usr_buff) {
+	if (buffer) {
 		memset(buffer, 0, len1+1);
 		if (!copy_from_user(buffer, usr_buff, len1)) {
-			buffer[len1-1] = '\0';		/* forcedly replace "new line" character as termenation character */
+			buffer[len1] = '\0';
+			if (buffer[len1 - 1] == '\n')
+				buffer[len1 - 1] = '\0';
 			warp_dbg(WARP_DBG_INF, "(%s) buffer = %s\n", __func__, buffer);
 
 			for (sub_str = strtok(buffer, " "); sub_str && input_idx < 11; sub_str = strtok(NULL, " "), input_idx++, input_total++) {
@@ -1088,16 +1192,24 @@ wo_proc_write(struct file *file, const char __user *usr_buff, size_t len1, loff_
 					goto error;
 				} else {
 					warp_dbg(WARP_DBG_OFF, "(%s) unknown comand string(%s)!\n", __func__, type);
+					err = -EINVAL;
 					goto error;
 				}
 			} else if (input_total > 1) {
+				if (input_total > 3) {
+					warp_dbg(WARP_DBG_OFF, "(%s) too many arguments(%d)\n",
+						 __func__, input_total);
+					err = -EINVAL;
+					goto error;
+				}
 				cmd.msg_len = sizeof(struct wo_cmd_query);
 
-				for (input_idx = 1 ; input_idx < input_total ; input_idx++) {
+				for (input_idx = 1 ; input_idx < input_total && input_idx <= 2 ; input_idx++) {
 					scan_num = sscanf(input[input_idx], "%d", &query->query_arg0+(input_idx-1));
 
 					if (scan_num < 1) {
 						warp_dbg(WARP_DBG_OFF, "(%s) require more input!\n", __func__);
+						err = -EINVAL;
 						goto error;
 					}
 				}
@@ -1118,6 +1230,7 @@ wo_proc_write(struct file *file, const char __user *usr_buff, size_t len1, loff_
 					if (strstr(input[1], ",")) {
 						//TBD
 						warp_dbg(WARP_DBG_OFF, "parameter = %s\n", input[1]);
+						err = -EINVAL;
 						goto error;
 					} else {
 						cmd.param.cmd_id = WO_CMD_PROF_CTRL;
@@ -1126,10 +1239,12 @@ wo_proc_write(struct file *file, const char __user *usr_buff, size_t len1, loff_
 					cmd.param.cmd_id = WO_CMD_RXCNT_CTRL;
 				} else {
 					warp_dbg(WARP_DBG_OFF, "(%s) unknown comand string(%s)!\n", __func__, type);
+					err = -EINVAL;
 					goto error;
 				}
 			} else {
 				warp_dbg(WARP_DBG_OFF, "(%s) malformed input!\n", __func__);
+				err = -EINVAL;
 				goto error;
 			}
 			cmd.msg = sendmsg_buf;
@@ -1150,9 +1265,12 @@ wo_proc_write(struct file *file, const char __user *usr_buff, size_t len1, loff_
 			warp_dbg(WARP_DBG_OFF, "(%s) done\n", __func__);
 		} else {
 			warp_dbg(WARP_DBG_OFF, "(%s) copy_from_user failed!\n", __func__);
+			err = -EFAULT;
+			goto error;
 		}
 	} else {
 		warp_dbg(WARP_DBG_OFF, "(%s) buffer allocated failed!\n", __func__);
+		err = -ENOMEM;
 		goto error;
 	}
 
@@ -1165,7 +1283,7 @@ error:
 		buffer = NULL;
 	}
 
-	return len1;
+	return err ? err : (ssize_t)len1;
 }
 #endif
 #endif /*WED_RX_HW_RRO_2_0*/
@@ -1722,10 +1840,15 @@ warp_entry_proc_init(struct warp_ctrl *warp_ctrl, struct warp_entry *warp)
 	memset(&proc_settings, 0, sizeof(struct proc_global));
 
 	ret = snprintf(name, sizeof(name), "%s%d", PROC_WHNAT_DIR, warp->idx);
-	if (ret < 0)
+	if (ret < 0 || ret >= (int)sizeof(name))
 		return -1;
 	proc = proc_mkdir(name, root);
 	warp->proc = (void *)proc;
+	/* ECR-v11-120: proc 目录创建失败返回错误 */
+	if (!proc) {
+		warp_dbg(WARP_DBG_ERR, "create %s failed!!!\n", name);
+		return -1;
+	}
 	proc = proc_create_data(PROC_STAT_DIR, 0, warp->proc, &proc_warp_stat_fops,
 				warp);
 
@@ -1836,6 +1959,23 @@ err_proc_cr:
 	remove_proc_entry(PROC_STAT_DIR, warp->proc);
 err_proc_stat:
 	remove_proc_entry(name, root);
+	/* ECR-v11-120: 清理已删除项的指针, 避免失败后残留悬空 */
+	warp->proc = NULL;
+	warp->proc_stat = NULL;
+	warp->proc_cr = NULL;
+	warp->proc_cfg = NULL;
+	warp->proc_tx = NULL;
+	warp->proc_rx = NULL;
+	warp->proc_ctrl = NULL;
+#ifdef WED_PAO_SUPPORT
+	warp->proc_pao = NULL;
+#endif
+#if defined(WED_RX_HW_RRO_3_0) || defined(WED_RX_HW_RRO_3_1)
+	warp->proc_rtqm = NULL;
+#endif
+#ifdef WED_RX_HW_RRO_3_0
+	warp->proc_rro = NULL;
+#endif
 	return -1;
 }
 
@@ -1907,7 +2047,8 @@ warp_entry_proc_exit(struct warp_ctrl *warp_ctrl, struct warp_entry *warp)
 #endif
 
 	ret = snprintf(name, sizeof(name), "%s%d", PROC_WHNAT_DIR, warp->idx);
-	if (ret < 0)
+	/* ECR-v11-120: 名称长度校验与初始化一致 */
+	if (ret < 0 || ret >= (int)sizeof(name))
 		return;
 
 	if (proc) {
@@ -1951,8 +2092,14 @@ warp_ctrl_proc_init(struct warp_ctrl *warp_ctrl)
 	warp_dbg(WARP_DBG_OFF, "create %s ok!!!\n", PROC_ROOT_DIR);
 	return 0;
 err1:
-	remove_proc_entry(PROC_ROOT_DIR, warp_ctrl->proc);
-	return 0;
+	/* ECR-v11-120: 清理已创建的 trace/root 并返回失败 */
+	if (warp_ctrl->proc_trace) {
+		remove_proc_entry(PROC_TRACE_DIR, warp_ctrl->proc);
+		warp_ctrl->proc_trace = NULL;
+	}
+	remove_proc_entry(PROC_ROOT_DIR, NULL);
+	warp_ctrl->proc = NULL;
+	return -1;
 }
 
 /*

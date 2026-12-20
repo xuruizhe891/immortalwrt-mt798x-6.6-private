@@ -11,6 +11,10 @@
  ***************************************************************************
 
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: TX BM idr_alloc/DMA 映射失败清理与 cell 数组初始化
+ */
 
 #include "wed.h"
 #include "warp_bm.h"
@@ -87,11 +91,36 @@ wed_tx_bm_dma_cb_init(struct platform_device *pdev,
 			pkt_alloc_mem(dma_cb->pkt_size, (void *)pkt, __builtin_return_address(0));
 #endif	/* WED_MEM_LEAK_DBG */
 			skb_id = idr_alloc(&bm->id, pkt, 0, bm->pkt_num, GFP_ATOMIC);
+			if (skb_id < 0) {
+				/* ECR-v11-120: idr_alloc 失败清理已分配的包缓冲 */
+				warp_dbg(WARP_DBG_ERR, "%s(): idr_alloc fail:%d\n", __func__, skb_id);
+#ifdef WED_MEM_LEAK_DBG
+				pkt_free_mem(pkt);
+#endif
+				page_frag_free(pkt);
+				dma_cb->pkt = NULL;
+				dma_cb->pkt_va = NULL;
+				dma_cb->pkt_pa = 0;
+				return -1;
+			}
 
 			dma_cb->pkt = (struct sk_buff *)(pkt);
 			dma_cb->pkt_va = (unsigned char *)pkt;
 			dma_cb->pkt_pa = dma_map_single(&wdev->dev, dma_cb->pkt_va,
 						dma_cb->pkt_size, DMA_TO_DEVICE);
+			if (unlikely(dma_mapping_error(&wdev->dev, dma_cb->pkt_pa))) {
+				/* ECR-v11-120: DMA 映射失败时回收 idr 与包缓冲 */
+				warp_dbg(WARP_DBG_ERR, "%s(): dma map fail\n", __func__);
+				idr_remove(&bm->id, skb_id);
+#ifdef WED_MEM_LEAK_DBG
+				pkt_free_mem(pkt);
+#endif
+				page_frag_free(pkt);
+				dma_cb->pkt = NULL;
+				dma_cb->pkt_va = NULL;
+				dma_cb->pkt_pa = 0;
+				return -1;
+			}
 
 			txd = (struct warp_bm_txdmad *)dma_cb->alloc_va;
 			WRITE_ONCE(txd->sdp0, (dma_cb->pkt_pa & PARTIAL_TXDMAD_SDP0_L_MASK));
@@ -137,6 +166,8 @@ wed_tx_bm_ring_init(
 		warp_dbg(WARP_DBG_ERR, "%s(): allocate ring->cell faild\n", __func__);
 		return -ENOMEM;
 	}
+	/* ECR-v11-120: 初始化 cell 数组, 便于失败路径安全退出 */
+	memset(ring->cell, 0, len);
 
 	for (i = 0; i < bm->ring_len; i++) {
 		if (wed_tx_bm_dma_cb_init(wed->pdev, bm, desc, i, &ring->cell[i]) < 0) {

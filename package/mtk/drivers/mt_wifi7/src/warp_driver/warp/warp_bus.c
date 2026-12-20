@@ -13,6 +13,10 @@
 	Module Name: warp
 	warp_hif.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: bus 配置缓冲分配失败清理与释放判空
+ */
 
 #include "warp_bus.h"
 #include "warp_hw.h"
@@ -89,22 +93,36 @@ bus_config_init(struct warp_bus *bus)
 {
 	u32 size = 0;
 
-	/* allocate memory according to warp number */
+	/* ECR-v11-120: 分配失败清理已分配缓冲并返回错误 */
 	size = sizeof(void *) * bus->warp_num;
-	warp_os_alloc_mem((unsigned char **)&bus->base_addr, size, GFP_ATOMIC);
+	if (warp_os_alloc_mem((unsigned char **)&bus->base_addr, size, GFP_ATOMIC) ||
+	    !bus->base_addr)
+		goto err;
 	memset(bus->base_addr, 0, size);
 	size = sizeof(u32) * bus->warp_num;
-	warp_os_alloc_mem((unsigned char **)&bus->pcie_base, size, GFP_ATOMIC);
+	if (warp_os_alloc_mem((unsigned char **)&bus->pcie_base, size, GFP_ATOMIC) ||
+	    !bus->pcie_base)
+		goto err;
 	memset(bus->pcie_base, 0, size);
-	warp_os_alloc_mem((unsigned char **)&bus->pcie_ints, size, GFP_ATOMIC);
+	if (warp_os_alloc_mem((unsigned char **)&bus->pcie_ints, size, GFP_ATOMIC) ||
+	    !bus->pcie_ints)
+		goto err;
 	memset(bus->pcie_ints, 0, size);
-	warp_os_alloc_mem((unsigned char **)&bus->pcie_intm, size, GFP_ATOMIC);
+	if (warp_os_alloc_mem((unsigned char **)&bus->pcie_intm, size, GFP_ATOMIC) ||
+	    !bus->pcie_intm)
+		goto err;
 	memset(bus->pcie_intm, 0, size);
-	warp_os_alloc_mem((unsigned char **)&bus->pcie_msis, size, GFP_ATOMIC);
+	if (warp_os_alloc_mem((unsigned char **)&bus->pcie_msis, size, GFP_ATOMIC) ||
+	    !bus->pcie_msis)
+		goto err;
 	memset(bus->pcie_msis, 0, size);
-	warp_os_alloc_mem((unsigned char **)&bus->pcie_msim, size, GFP_ATOMIC);
+	if (warp_os_alloc_mem((unsigned char **)&bus->pcie_msim, size, GFP_ATOMIC) ||
+	    !bus->pcie_msim)
+		goto err;
 	memset(bus->pcie_msim, 0, size);
-	warp_os_alloc_mem((unsigned char **)&bus->wpdma_base, size, GFP_ATOMIC);
+	if (warp_os_alloc_mem((unsigned char **)&bus->wpdma_base, size, GFP_ATOMIC) ||
+	    !bus->wpdma_base)
+		goto err;
 	memset(bus->wpdma_base, 0, size);
 
 	bus_setup(bus);
@@ -113,6 +131,9 @@ bus_config_init(struct warp_bus *bus)
 #endif /*WARP_CPU_TRACER*/
 
 	return 0;
+err:
+	bus_config_exit(bus);
+	return -1;
 }
 
 /*
@@ -129,13 +150,21 @@ bus_config_exit(struct warp_bus *bus)
 #endif
 
 	/* free memory */
-	warp_os_free_mem(bus->wpdma_base);
-	warp_os_free_mem(bus->pcie_msim);
-	warp_os_free_mem(bus->pcie_msis);
-	warp_os_free_mem(bus->pcie_intm);
-	warp_os_free_mem(bus->pcie_ints);
-	warp_os_free_mem(bus->pcie_base);
-	warp_os_free_mem(bus->base_addr);
+	/* ECR-v11-120: 释放前判空, 避免部分初始化释放空指针 */
+	if (bus->wpdma_base)
+		warp_os_free_mem(bus->wpdma_base);
+	if (bus->pcie_msim)
+		warp_os_free_mem(bus->pcie_msim);
+	if (bus->pcie_msis)
+		warp_os_free_mem(bus->pcie_msis);
+	if (bus->pcie_intm)
+		warp_os_free_mem(bus->pcie_intm);
+	if (bus->pcie_ints)
+		warp_os_free_mem(bus->pcie_ints);
+	if (bus->pcie_base)
+		warp_os_free_mem(bus->pcie_base);
+	if (bus->base_addr)
+		warp_os_free_mem(bus->base_addr);
 
 	bus_remove(bus);
 

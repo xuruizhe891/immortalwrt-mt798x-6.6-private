@@ -13,6 +13,10 @@
 	Module Name: wifi_offload
 	warp_hw.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: (BM size) 打印改用 tx_bm.pkt_num
+ */
 #include <warp.h>
 #include <warp_hw.h>
 #include <warp_utility.h>
@@ -4800,7 +4804,8 @@ warp_procinfo_dump_cfg_hw(struct warp_entry *warp, struct seq_file *seq)
 	dump_io(seq, wed, "WED_TX_BM_BASE", WED_TX_BM_BASE);
 	warp_io_read32(wed, WED_TX_BM_CTRL, &bm_size);
 	dump_string(seq, "WED_TX_BM_CTRL\t:%x\n", bm_size);
-	dump_string(seq, "(BM size\t:%d packets)\n", (bm_size & 0x1ff)*wed->res_ctrl.tx_ctrl.res.bm_grp_sz);
+	/* ECR-v11-120: v3 实际包数在 tx_bm.pkt_num, res.bm_grp_sz/res.pkt_num 未赋值 */
+	dump_string(seq, "(BM size\t:%d packets)\n", wed->res_ctrl.tx_ctrl.tx_bm.pkt_num);
 	dump_io(seq, wed, "WED_TX_BM_STS", WED_TX_BM_STS);
 	dump_io(seq, wed, "WED_TX_BM_DYN_TH", WED_TX_BM_DYN_TH);
 	dump_io(seq, wed, "WED_TX_BM_RECYC", WED_TX_BM_RECYC);

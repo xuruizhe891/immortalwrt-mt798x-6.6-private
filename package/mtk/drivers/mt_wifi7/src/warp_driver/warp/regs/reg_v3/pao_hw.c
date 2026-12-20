@@ -13,7 +13,10 @@
  pao_hw.c (pao hw hal)
 
 */
-
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: PAO wcid 按硬件字段宽度 12 位校验
+ */
 #include <warp.h>
 #include <warp_hw.h>
 #include <regs/reg_v3/pao_hw.h>
@@ -124,6 +127,12 @@ warp_pao_get_sta_info(struct wed_entry *wed, u16 wcid, u32 *pao_cr_value)
 {
 	u32 set_cr_value = 0;
 
+	/* ECR-v11-120: wcid 字段为 12 位 */
+	if (wcid > 0xFFF) {
+		warp_dbg(WARP_DBG_ERR, "%s(): invalid wcid:%u\n", __func__, wcid);
+		return;
+	}
+
 	set_cr_value |= (wcid << WED_PAO_STA_INFO_SET_NUMBER_SHFT);
 	warp_io_write32(wed, WED_PAO_STA_INFO_SET_OFFSET, set_cr_value);
 
@@ -143,6 +152,12 @@ warp_pao_set_sta_info(struct wed_entry *wed, u16 wcid,
 	struct warp_entry *warp = (struct warp_entry *)wed->warp;
 	struct wifi_entry *wifi;
 	struct wifi_hw *hw;
+
+	/* ECR-v11-120: wcid 字段为 12 位 */
+	if (wcid > 0xFFF) {
+		warp_dbg(WARP_DBG_ERR, "%s(): invalid wcid:%u\n", __func__, wcid);
+		return -EINVAL;
+	}
 
 	wifi = &warp->wifi;
 	hw = &wifi->hw;

@@ -13,6 +13,10 @@
     Module Name: wifi_offload
     warp_msg.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: 消息队列退出释放残留与等待队列退出加锁摘链; 响应长度下界; 发送长度防溢出与日志修正; 线程创建失败、停止判空与线程启动日志; 等待节点释放覆盖 uni_id 回绕
+ */
 #include "warp.h"
 #include "warp_wo.h"
 #include "warp_msg.h"
@@ -57,12 +61,25 @@ static int warp_msg_queue_init(struct msg_queue *msg_q)
 
 static int warp_msg_queue_deinit(struct msg_queue *msg_q)
 {
+	struct msg_element *msg_ins = NULL;
+	struct msg_element *next = NULL;
+
+	/* ECR-v11-120: 摘链后释放残留 msg_ins 与 msg */
 	spin_lock(&msg_q->msg_lock);
+	msg_ins = msg_q->head;
 	msg_q->head = NULL;
 	msg_q->tail = NULL;
 	msg_q->size = 0;
 	msg_q->state = MSG_Q_UNKNOWN;
 	spin_unlock(&msg_q->msg_lock);
+
+	while (msg_ins) {
+		next = msg_ins->next;
+		if (msg_ins->msg)
+			warp_os_free_mem(msg_ins->msg);
+		warp_os_free_mem(msg_ins);
+		msg_ins = next;
+	}
 
 	return 0;
 }
@@ -159,12 +176,13 @@ static int warp_msg_receive(u8 id, u8 wed_idx, struct msg_element **msg_ret)
 	if (ctrl == NULL)
 		return -1;
 
-	warp_dbg(WARP_DBG_LOU, "%s(),wait,%s,%ld,%d\n", __func__,  thread_name[id], (long)ctrl->kthread_task->pid, ctrl->thread_running);
+	/* ECR-v11-120: 线程启动阶段 kthread_task 可能尚未赋值, 使用 current->pid */
+	warp_dbg(WARP_DBG_LOU, "%s(),wait,%s,%ld,%d\n", __func__,  thread_name[id], (long)current->pid, ctrl->thread_running);
 
 	wait_event_interruptible(ctrl->kthread_q, ctrl->thread_running ||
 				 kthread_should_stop());
 
-	warp_dbg(WARP_DBG_OFF, "%s(),go,%s,%ld,%d\n", __func__,  thread_name[id], (long)ctrl->kthread_task->pid, ctrl->thread_running);
+	warp_dbg(WARP_DBG_OFF, "%s(),go,%s,%ld,%d\n", __func__,  thread_name[id], (long)current->pid, ctrl->thread_running);
 
 	if (kthread_should_stop())
 		return -1;
@@ -242,6 +260,12 @@ int warp_msg_send_by_msg_q(u8 to_id, u8 wed_idx, unsigned char *msg, u32 msg_len
 
 	if (ctrl == NULL) {
 		warp_dbg(WARP_DBG_INF, "%s(): ctrl is null, to_id:%d, wed_idx:%d\n", __func__, to_id, wed_idx);
+		return -1;
+	}
+	/* ECR-v11-120: 线程未创建时拒绝入队 */
+	if (!ctrl->kthread_task || IS_ERR(ctrl->kthread_task)) {
+		warp_dbg(WARP_DBG_INF, "%s(): kthread_task is invalid, to_id:%d, wed_idx:%d\n",
+			__func__, to_id, wed_idx);
 		return -1;
 	}
 
@@ -468,7 +492,8 @@ static int warp_msg_send_cmd_with_header(
 {
 
 	u16 header_len = sizeof(struct warp_cmd_header);
-	u16 sendmsg_len = header_len + msg_cmd->msg_len;
+	/* ECR-v11-120: 先按剩余容量判断, 避免加法溢出绕过长度检查 */
+	u32 sendmsg_len = 0;
 	int result;
 	u8 *sendmsg_buf;
 	struct warp_cmd_header *cmd_header;
@@ -479,15 +504,17 @@ static int warp_msg_send_cmd_with_header(
 
 	cmd_header = (struct warp_cmd_header *)sendmsg_buf;
 
+	/* ECR-v11-120: 日志使用缓冲上限 */
 	warp_dbg(WARP_DBG_INF, "%s(), uni_id:%d, msg_len:%d, header_len:%d, sendmsg_buf:%d\n",
-		__func__, uni_id, msg_cmd->msg_len, header_len, (u32)sizeof(sendmsg_buf));
+		__func__, uni_id, msg_cmd->msg_len, header_len, WARP_MSG_MAX_BUFFER_LEN);
 
-	if (sendmsg_len > WARP_MSG_MAX_BUFFER_LEN) {
+	if (msg_cmd->msg_len > (u32)(WARP_MSG_MAX_BUFFER_LEN - header_len)) {
 		warp_dbg(WARP_DBG_ERR, "%s(), invaid length, msg_len:%d, header_len:%d, sendmsg_buf:%d\n",
-			__func__, msg_cmd->msg_len, header_len, (u32)sizeof(sendmsg_buf));
+			__func__, msg_cmd->msg_len, header_len, WARP_MSG_MAX_BUFFER_LEN);
 		result = WARP_INVALID_LENGTH_STATUS;
 		goto end;
 	}
+	sendmsg_len = (u32)header_len + msg_cmd->msg_len;
 
 	/* header */
 	memset(cmd_header, 0, header_len);
@@ -587,8 +614,16 @@ void warp_msg_handle_rsp(u8 wed_idx, u8 from_id, unsigned char *msg, u32 msg_len
 	struct warp_msg_wait_node *node;
 	struct warp_cmd_header *hdr = (struct warp_cmd_header *)msg;
 
-	int rsp_msg_len = msg_len - sizeof(struct warp_cmd_header);
-	unsigned char *rsp_msg = (rsp_msg_len > 0) ?
+	int rsp_msg_len;
+	unsigned char *rsp_msg;
+
+	/* ECR-v11-120: 先判消息头长度, 防止越界读取 hdr 字段 */
+	if (msg_len < sizeof(struct warp_cmd_header)) {
+		warp_dbg(WARP_DBG_ERR, "%s(): invalid msg_len:%u\n", __func__, msg_len);
+		return;
+	}
+	rsp_msg_len = msg_len - sizeof(struct warp_cmd_header);
+	rsp_msg = (rsp_msg_len > 0) ?
 		msg + sizeof(struct warp_cmd_header) : NULL;
 
 	wait_queue = get_warp_msg_wait_queue(from_id, wed_idx);
@@ -673,14 +708,13 @@ static void warp_msg_wait_queue_deinit(u8 wed_idx) {
 		if (wait_queue == NULL) {
 			warp_dbg(WARP_DBG_ERR, "%s(), wait_queue is NULL\n", __func__);
 		} else {
-			// Remove each entity
-			while (wait_queue->size > 0)
-				warp_msg_wait_node_deq(wait_queue, wait_queue->head);
-
+			/* ECR-v11-120: 加锁摘链并清空等待队列; 节点由 warp_msg_send_cmd 分配并释放 */
+			spin_lock_bh(&wait_queue->wait_lock);
 			wait_queue->head = NULL;
 			wait_queue->size = 0;
 			wait_queue->current_uni_id = 0;
 			wait_queue->state = MSG_Q_UNKNOWN;
+			spin_unlock_bh(&wait_queue->wait_lock);
 		}
 	}
 }
@@ -705,6 +739,14 @@ int warp_msg_register(u8 id, u8 wed_idx, void *cmd_event_process)
 	init_waitqueue_head(&ctrl->kthread_q);
 	ctrl->cmd_event_process = cmd_event_process;
 	ctrl->kthread_task = kthread_run(warp_msg_process, (void *)ctrl, thread_name[id]);
+	if (IS_ERR(ctrl->kthread_task)) {
+		/* ECR-v11-120: 线程创建失败时清理任务指针与队列状态 */
+		warp_dbg(WARP_DBG_ERR, "%s(): kthread_run fail\n", __func__);
+		ctrl->kthread_task = NULL;
+		ctrl->thread_running = 0;
+		warp_msg_queue_deinit(&ctrl->msg_q);
+		return -1;
+	}
 
 	warp_dbg(WARP_DBG_OFF, "%s():%s,pid,%ld,id,%d,wed_idx,%d\n", __func__,thread_name[id], (long)ctrl->kthread_task->pid, id,
 		wed_idx);
@@ -722,7 +764,11 @@ int warp_msg_unregister(u8 id, u8 wed_idx)
 	if (ctrl == NULL)
 		return -1;
 
-	kthread_stop(ctrl->kthread_task);
+	/* ECR-v11-120: 线程未创建或创建失败时跳过 kthread_stop */
+	if (ctrl->kthread_task && !IS_ERR(ctrl->kthread_task)) {
+		kthread_stop(ctrl->kthread_task);
+		ctrl->kthread_task = NULL;
+	}
 
 	warp_msg_queue_deinit(&ctrl->msg_q);
 
@@ -805,14 +851,16 @@ int warp_msg_send_cmd(u8 wed_idx, struct warp_msg_cmd *msg_cmd)
 		warp_dbg(WARP_DBG_OFF, "%s(): cmd_id:%d send failed!\n",
 				 __func__, msg_cmd->param.cmd_id);
 
-		if (uni_id) {
+		/* ECR-v11-120: 按节点指针判断, uni_id 回绕到 0 时仍需摘链与释放 */
+		if (node) {
 			warp_msg_get_wait_node_by_uni_id(wait_queue, uni_id);
 			warp_msg_wait_node_deinit(node);
 		}
 		goto end;
 	}
 
-	if (uni_id) {
+	/* ECR-v11-120: 按节点指针判断, uni_id 回绕到 0 时仍需等待与释放 */
+	if (node) {
 		// wait and get response.
 		ret = warp_msg_wait_rsp(msg_cmd, node);
 

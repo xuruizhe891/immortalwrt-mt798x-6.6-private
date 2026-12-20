@@ -15,6 +15,10 @@
 */
 
 /*ser detect related file*/
+/*
+ * ECR 变更索引:
+ * - ECR-v11-120: SER dump 标签修正; wed_ser_init 返回 kthread_create 错误码; wed_ser_exit 判空
+ */
 #include <linux/kthread.h>
 
 #include "warp.h"
@@ -327,7 +331,8 @@ wed_ser_dump(struct wed_entry *wed)
 		 state->wdma_rx1_recycle_mib);
 	warp_dbg(WARP_DBG_INF, "wpdma_tx_drv_state\t:%d\n", state->wpdma_stat);
 	warp_dbg(WARP_DBG_INF, "wpdma_tx_drv_tx0_mib\t:%d\n", state->wpdma_tx0_mib);
-	warp_dbg(WARP_DBG_INF, "wpdma_tx_drv_tx0_mib\t:%d\n", state->wpdma_tx1_mib);
+	/* ECR-v11-120: 实际读取 state->wpdma_tx1_mib, 修正标签 */
+	warp_dbg(WARP_DBG_INF, "wpdma_tx_drv_tx1_mib\t:%d\n", state->wpdma_tx1_mib);
 	warp_dbg(WARP_DBG_INF, "bm_tx_state\t\t:%d\n", state->bm_tx_stat);
 	warp_dbg(WARP_DBG_INF, "txfree_to_bm_mib\t:%d\n", state->txfree_to_bm_mib);
 	warp_dbg(WARP_DBG_INF, "txbm_to_wdma_mib\t:%d\n", state->txbm_to_wdma_mib);
@@ -346,12 +351,16 @@ wed_ser_init(struct wed_entry *wed)
 	struct wed_ser_ctrl *ser_ctrl = &wed->ser_ctrl;
 	struct warp_entry *warp = wed->warp;
 
+	/* ECR-v11-120: 校验线程名长度并返回 kthread_create 错误码 */
 	ret = snprintf(name, sizeof(name), "%s%d", WED_THREAD_NAME, warp->idx);
-	if (ret < 0)
+	if (ret < 0 || ret >= (int)sizeof(name)) {
+		ret = -EINVAL;
 		goto err;
+	}
 
 	ser_ctrl->ser_task = kthread_create(wed_ser_task, wed, name);
 	if (IS_ERR(ser_ctrl->ser_task)) {
+		ret = PTR_ERR(ser_ctrl->ser_task);
 		ser_ctrl->ser_task = NULL;
 		goto err;
 	}
@@ -383,7 +392,11 @@ wed_ser_exit(struct wed_entry *wed)
 {
 	struct wed_ser_ctrl *ser_ctrl = &wed->ser_ctrl;
 
-	kthread_stop(ser_ctrl->ser_task);
+	/* ECR-v11-120: 线程未创建成功时跳过 kthread_stop */
+	if (ser_ctrl->ser_task) {
+		kthread_stop(ser_ctrl->ser_task);
+		ser_ctrl->ser_task = NULL;
+	}
 	spin_lock_init(&ser_ctrl->ser_lock);
 	memset(&ser_ctrl->state, 0, sizeof(ser_ctrl->state));
 }
