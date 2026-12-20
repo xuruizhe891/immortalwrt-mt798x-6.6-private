@@ -38,6 +38,9 @@
  *   固定速率结构增加独立 dcm 位, 发送与接收速率从 HE/EHT MCS 的 bit4 取 DCM;
  *   MCSMappingRateTable 修正 VHT160 3SS 行的 MCS8 与 MCS9 项, 避免后续表项错位;
  *   修正 VHT 80MHz 3SS MCS6 与 HE 80MHz 4SS MCS7 表项
+ * - ECR-v11-116: show tpinfo 帮助补齐 DBG_LVL 级别并按实际分支列 Host option;
+ *   show trinfo 跳过 HWIFI_SUPPORT 下的空 TxRing/RxRing 表、按侧分配 TX/RX 缓冲并把计数改十进制;
+ *   Show_MibBucket_Proc 的 PD/MDRDY 计数改十进制; ShowSerProc 状态码附状态名
  */
 /****************************************************************************
  ****************************************************************************
@@ -15554,19 +15557,21 @@ static VOID show_debug_info(RTMP_ADAPTER *pAd, UINT32 param0, UINT32 param1)
 
 static VOID show_tpinfo_host_usage(RTMP_ADAPTER *pAd)
 {
+	/* ECR-v11-116: Host option usage 按 show_tpinfo_host 实际分支列出 0/1/4/5 */
 	MTWF_PRINT ("Host option usage:\n");
 	MTWF_PRINT ("\t0: help\n");
 	MTWF_PRINT ("\t1: debug info\n");
-	MTWF_PRINT ("\t2: tx free notify host info\n");
-	MTWF_PRINT ("\t3: wfdma info\n");
 	MTWF_PRINT ("\t4: counter info\n");
+	MTWF_PRINT ("\t5: rx pps info\n");
 
 	MTWF_PRINT ("Host debug info usage:\n");
+	/* ECR-v11-116: 按 debug.h 的 DBG_LVL 枚举补齐 NOTICE 与 DEBUG */
 	MTWF_PRINT ("\t0: DBG_LVL_OFF\n");
 	MTWF_PRINT ("\t1: DBG_LVL_ERROR\n");
 	MTWF_PRINT ("\t2: DBG_LVL_WARN\n");
-	MTWF_PRINT ("\t3: DBG_LVL_INFO\n");
+	MTWF_PRINT ("\t3: DBG_LVL_NOTICE\n");
 	MTWF_PRINT ("\t4: DBG_LVL_INFO\n");
+	MTWF_PRINT ("\t5: DBG_LVL_DEBUG\n");
 }
 
 static VOID show_pps_info(RTMP_ADAPTER *pAd)
@@ -15876,7 +15881,9 @@ INT show_trinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT
 			("=================================================\n");
 
-	if (IS_RBUS_INF(pAd) || IS_PCI_INF(pAd) || IS_HWIFI_INF(pAd)) {
+	/* ECR-v11-116: HWIFI_SUPPORT 下资源数为 0 时跳过空的 TxRing/RxRing 表 */
+	if ((IS_RBUS_INF(pAd) || IS_PCI_INF(pAd) || IS_HWIFI_INF(pAd)) &&
+	    (num_of_tx_ring > 0 || num_of_rx_ring > 0)) {
 		UINT32 *tbase = NULL, *tcnt = NULL, *tcidx = NULL,
 			*tdidx = NULL, *Buf_TXRingOps = NULL;
 		UINT32 *rbase = NULL, *rcnt = NULL, *rcidx = NULL,
@@ -15891,28 +15898,35 @@ INT show_trinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			return TRUE;
 
 #endif /* ERR_RECOVERY */
-		os_alloc_mem(NULL, (UCHAR **)&Buf_TXRingOps, 4*num_of_tx_ring*sizeof(UINT32));
-		if (Buf_TXRingOps == NULL)
-			return FALSE;
+		/* ECR-v11-116: 按侧分配 TX/RX 缓冲, 单侧资源数为 0 时不调用 0 字节分配 */
+		if (num_of_tx_ring > 0) {
+			os_alloc_mem(NULL, (UCHAR **)&Buf_TXRingOps,
+				     4 * num_of_tx_ring * sizeof(UINT32));
+			if (Buf_TXRingOps == NULL)
+				return FALSE;
 
-		os_alloc_mem(NULL, (UCHAR **)&Buf_RXRingOps, 4*num_of_rx_ring*sizeof(UINT32));
-		if (Buf_RXRingOps == NULL) {
-			os_free_mem(Buf_TXRingOps);
-			return FALSE;
+			os_zero_mem(Buf_TXRingOps, 4 * num_of_tx_ring * sizeof(UINT32));
+			tbase = &Buf_TXRingOps[0];
+			tcnt = &Buf_TXRingOps[num_of_tx_ring];
+			tcidx = &Buf_TXRingOps[num_of_tx_ring * 2];
+			tdidx = &Buf_TXRingOps[num_of_tx_ring * 3];
 		}
 
-		os_zero_mem(Buf_TXRingOps, 4*num_of_tx_ring*sizeof(UINT32));
-		os_zero_mem(Buf_RXRingOps, 4*num_of_rx_ring*sizeof(UINT32));
-		tbase = &Buf_TXRingOps[0];
-		tcnt = &Buf_TXRingOps[num_of_tx_ring];
-		tcidx = &Buf_TXRingOps[num_of_tx_ring*2];
+		if (num_of_rx_ring > 0) {
+			os_alloc_mem(NULL, (UCHAR **)&Buf_RXRingOps,
+				     4 * num_of_rx_ring * sizeof(UINT32));
+			if (Buf_RXRingOps == NULL) {
+				if (Buf_TXRingOps)
+					os_free_mem(Buf_TXRingOps);
+				return FALSE;
+			}
 
-		tdidx = &Buf_TXRingOps[num_of_tx_ring*3];
-		rbase = &Buf_RXRingOps[0];
-		rcnt = &Buf_RXRingOps[num_of_rx_ring];
-		rcidx = &Buf_RXRingOps[num_of_rx_ring*2];
-
-		rdidx = &Buf_RXRingOps[num_of_rx_ring*3];
+			os_zero_mem(Buf_RXRingOps, 4 * num_of_rx_ring * sizeof(UINT32));
+			rbase = &Buf_RXRingOps[0];
+			rcnt = &Buf_RXRingOps[num_of_rx_ring];
+			rcidx = &Buf_RXRingOps[num_of_rx_ring * 2];
+			rdidx = &Buf_RXRingOps[num_of_rx_ring * 3];
+		}
 
 		for (idx = 0; idx < TxHwRingNum; idx++) {
 			tx_ring = pci_get_tx_ring_by_ridx(hif, idx);
@@ -15930,9 +15944,11 @@ INT show_trinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			HIF_IO_READ32(pAd->hdev_ctrl, rx_ring->hw_didx_addr, &rdidx[idx]);
 		}
 
-		MTWF_PRINT ("TxRing Configuration\n");
-		MTWF_PRINT ("%4s %8s %8s %10s %6s %6s %6s %6s %6s\n",
-				"Idx", "Attr", "Reg", "Base", "Cnt", "CIDX", "DIDX", "QCnt", "FreeCnt");
+		if (TxHwRingNum > 0) {
+			MTWF_PRINT ("TxRing Configuration\n");
+			MTWF_PRINT ("%4s %8s %8s %10s %8s %8s %8s %8s %8s\n",
+					"Idx", "Attr", "Reg", "Base", "Cnt", "CIDX", "DIDX", "QCnt", "FreeCnt");
+		}
 
 		for (idx = 0; idx < TxHwRingNum; idx++) {
 			UINT32 queue_cnt, free_cnt;
@@ -15942,7 +15958,7 @@ INT show_trinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			free_cnt = hif_get_tx_resource_free_num(pAd->hdev_ctrl, idx);
 
 			MTWF_PRINT
-				("%4d %8s %8x %10x %6x %6x %6x %6x %6x\n",
+				("%4d %8s %8x %10x %8u %8x %8x %8u %8u\n",
 				idx,
 				(tx_ring->ring_attr == HIF_TX_DATA) ? "DATA" :
 				(tx_ring->ring_attr == HIF_TX_CMD) ? "CMD" :
@@ -15952,9 +15968,11 @@ INT show_trinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				tcnt[idx], tcidx[idx], tdidx[idx], queue_cnt, free_cnt);
 		}
 
-		MTWF_PRINT ("RxRing Configuration\n");
-		MTWF_PRINT ("%4s %8s %8s %10s %6s %6s %6s %6s\n",
-				"Idx", "Attr", "Reg", "Base", "Cnt", "CIDX", "DIDX", "QCnt");
+		if (RxHwRingNum > 0) {
+			MTWF_PRINT ("RxRing Configuration\n");
+			MTWF_PRINT ("%4s %8s %8s %10s %8s %8s %8s %8s\n",
+					"Idx", "Attr", "Reg", "Base", "Cnt", "CIDX", "DIDX", "QCnt");
+		}
 
 		for (idx = 0; idx < RxHwRingNum; idx++) {
 			UINT32 queue_cnt;
@@ -15963,15 +15981,17 @@ INT show_trinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			queue_cnt = (rdidx[idx] > rcidx[idx]) ? (rdidx[idx] - rcidx[idx] - 1) : (rdidx[idx] - rcidx[idx] + rcnt[idx] - 1);
 
 			MTWF_PRINT
-				("%4d %8s %8x %10x %6x %6x %6x %6x\n",
+				("%4d %8s %8x %10x %8u %8x %8x %8u\n",
 				idx,
 				(rx_ring->ring_attr == HIF_RX_DATA) ? "DATA" :
 				(rx_ring->ring_attr == HIF_RX_EVENT) ? "EVENT" : "UN",
 				rx_ring->hw_desc_base, rbase[idx],
 				rcnt[idx], rcidx[idx], rdidx[idx], queue_cnt);
 		}
-		os_free_mem(Buf_TXRingOps);
-		os_free_mem(Buf_RXRingOps);
+		if (Buf_TXRingOps)
+			os_free_mem(Buf_TXRingOps);
+		if (Buf_RXRingOps)
+			os_free_mem(Buf_RXRingOps);
 	}
 
 #endif /* defined(RTMP_PCI_SUPPORT) || defined(RTMP_RBUS_SUPPORT) */
@@ -22897,8 +22917,9 @@ INT Show_MibBucket_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("My Rx Air Time = %u\n", pAd->OneSecMibBucket.MyRxAirtime);
 		MTWF_PRINT("EDCCA Time = %u\n", pAd->OneSecMibBucket.EDCCAtime);
 		if (!IS_MT7915(pAd)) {
-			MTWF_PRINT("PD count = %x\n", pAd->OneSecMibBucket.PdCount);
-			MTWF_PRINT("MDRDY Count = %x\n", pAd->OneSecMibBucket.MdrdyCount);
+			/* ECR-v11-116: PD/MDRDY 为计数, 以十进制输出 */
+			MTWF_PRINT("PD count = %u\n", pAd->OneSecMibBucket.PdCount);
+			MTWF_PRINT("MDRDY Count = %u\n", pAd->OneSecMibBucket.MdrdyCount);
 		}
 
 		MTWF_PRINT("Rx Cck Mdry Time = %u\n", pAd->OneSecMibBucket.RxCckMdrdyTime);
@@ -22935,9 +22956,9 @@ INT Show_MibBucket_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				"EDCCA Time = %u\n", pAd->OneSecMibBucket.EDCCAtime);
 		if (!IS_MT7915(pAd)) {
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
-					"PD count = %x\n", pAd->OneSecMibBucket.PdCount);
+					"PD count = %u\n", pAd->OneSecMibBucket.PdCount);
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
-					"MDRDY Count = %x\n", pAd->OneSecMibBucket.MdrdyCount);
+					"MDRDY Count = %u\n", pAd->OneSecMibBucket.MdrdyCount);
 		}
 	}
 #endif
@@ -23031,11 +23052,42 @@ UINT16 RTMP_UDP_Checksum(IN PNDIS_PACKET pSkb)
 #endif /* DHCP_UC_SUPPORT */
 
 #ifdef ERR_RECOVERY
+#if defined(HWIFI_SUPPORT)
+/* ECR-v11-116: 将 SER 状态枚举映射为名称, 与十六进制状态码对照输出 */
+static const char *ser_state_name(UINT8 state)
+{
+	switch (state) {
+	case SER_LV_1_0_STATE_STOP_IDLE:
+		return "STOP_IDLE";
+	case SER_LV_1_0_STATE_STOP_PDMA0:
+		return "STOP_PDMA0";
+	case SER_LV_1_0_STATE_RESET_PDMA0:
+		return "RESET_PDMA0";
+	case SER_LV_1_0_STATE_STOP_IDLE_DONE:
+		return "STOP_IDLE_DONE";
+	case SER_LV_1_0_STATE_WAIT_N9_NORMAL:
+		return "WAIT_N9_NORMAL";
+	case SER_LV_1_0_STATE_EVENT_REENTRY:
+		return "EVENT_REENTRY";
+#ifdef MTK_FE_RESET_RECOVER
+	case SER_LV_1_0_STATE_STOP_PDMA0_PRE:
+		return "STOP_PDMA0_PRE";
+#endif
+	case SER_LV_1_0_STATE_STOP_PDMA0_P2:
+		return "STOP_PDMA0_P2";
+	default:
+		return "UNKNOWN";
+	}
+}
+#endif /* HWIFI_SUPPORT */
+
 INT32 ShowSerProc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 #ifdef HWIFI_SUPPORT
-	MTWF_PRINT("%s,::E R , stat=0x%08X\n",
-			 __func__, ser_get_curr_state(pAd));
+	UINT8 ser_state = ser_get_curr_state(pAd);
+
+	MTWF_PRINT("%s,::E R , stat=0x%08X (%s)\n",
+			 __func__, ser_state, ser_state_name(ser_state));
 	/* Dump SER related CRs */
 	ser_dump_ser_stat(pAd, TRUE);
 	/* print out ser log timing */

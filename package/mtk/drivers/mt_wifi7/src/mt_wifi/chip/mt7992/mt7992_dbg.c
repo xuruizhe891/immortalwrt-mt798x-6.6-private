@@ -21,6 +21,8 @@
  *   drrinfo 无芯片实现时提示不支持
  * - ECR-v11-114: chip_dump_mib_info 按参数选择 band; chip_show_bcn_info 移除空参调用
  *   Show_Mib_Info_Proc 产生的用法错误输出
+ * - ECR-v11-116: 调试输出统计量改十进制, 修正 MU 段字段标签与 PSE LMAC2/PLE1 下标,
+ *   AMPDU MPDU PER 与 DMA 环队列计数边界, 环表归属列名, show bcninfo 不再打印 tpinfo 帮助
  */
 
 #ifdef MT7992
@@ -592,22 +594,22 @@ static INT32 chip_dump_mib_info(
 	ampdu_cnt[2] &= BN0_WF_MIB_TOP_TSCR4_AMPDU_ACKED_COUNT_MASK;
 
 	MTWF_PRINT("===Phy/Timing Related Counters===\n");
-	MTWF_PRINT("\tChannelIdleCnt=0x%x\n",
+	MTWF_PRINT("\tChannelIdleCnt=%u\n",
 		msdr6 & BN0_WF_MIB_TOP_M0SDR6_CHANNEL_IDLE_COUNT_MASK);
-	MTWF_PRINT("\tCCA_NAV_Tx_Time=0x%x\n",
+	MTWF_PRINT("\tCCA_NAV_Tx_Time=%u\n",
 		msdr9 & BN0_WF_MIB_TOP_M0SDR9_CCA_NAV_TX_TIME_MASK);
-	MTWF_PRINT("\tRx_MDRDY_CNT=0x%x\n",
+	MTWF_PRINT("\tRx_MDRDY_CNT=%u\n",
 		rscr26 & BN0_WF_MIB_TOP_RSCR26_RX_MDRDY_COUNT_MASK);
-	MTWF_PRINT("\tCCK_MDRDY_TIME=0x%x, OFDM_MDRDY_TIME=0x%x",
+	MTWF_PRINT("\tCCK_MDRDY_TIME=%u, OFDM_MDRDY_TIME=%u",
 		msr0 & BN0_WF_MIB_TOP_MSR0_CCK_MDRDY_TIME_MASK,
 		msr1 & BN0_WF_MIB_TOP_MSR1_OFDM_LG_MIXED_VHT_MDRDY_TIME_MASK);
-	MTWF_PRINT(", OFDM_GREEN_MDRDY_TIME=0x%x\n",
+	MTWF_PRINT(", OFDM_GREEN_MDRDY_TIME=%u\n",
 		msr2 & BN0_WF_MIB_TOP_MSR2_OFDM_GREEN_MDRDY_TIME_MASK);
-	MTWF_PRINT("\tPrim CCA Time=0x%x\n",
+	MTWF_PRINT("\tPrim CCA Time=%u\n",
 		mctr5 & BN0_WF_MIB_TOP_MCTR5_P_CCA_TIME_MASK);
-	MTWF_PRINT("\tSec CCA Time=0x%x\n",
+	MTWF_PRINT("\tSec CCA Time=%u\n",
 		mctr6 & BN0_WF_MIB_TOP_MCTR6_S_CCA_TIME_MASK);
-	MTWF_PRINT("\tPrim ED Time=0x%x\n",
+	MTWF_PRINT("\tPrim ED Time=%u\n",
 		msdr18 & BN0_WF_MIB_TOP_M0SDR18_P_ED_TIME_MASK);
 
 	MTWF_PRINT("===Tx Related Counters(Generic)===\n");
@@ -616,32 +618,35 @@ static INT32 chip_dump_mib_info(
 #ifdef CONFIG_AP_SUPPORT
 	pBcnCheckInfo->totalbcncnt +=
 		(mac_val & BN0_WF_MIB_TOP_TSCR18_BEACONTXCOUNT_MASK);
-	MTWF_PRINT("\tBeaconTxCnt=0x%x\n", pBcnCheckInfo->totalbcncnt);
+	MTWF_PRINT("\tBeaconTxCnt=%u\n", pBcnCheckInfo->totalbcncnt);
 	pBcnCheckInfo->totalbcncnt = 0;
 #else
-	MTWF_PRINT("\tBeaconTxCnt=0x%x\n", mac_val);
+	MTWF_PRINT("\tBeaconTxCnt=%u\n", mac_val);
 #endif
 	RTMP_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_TBCR0_ADDR + band_offset, &tbcr0);
-	MTWF_PRINT("\tTx 20MHz Cnt=0x%x\n",
+	MTWF_PRINT("\tTx 20MHz Cnt=%u\n",
 		tbcr0 & BN0_WF_MIB_TOP_TBCR0_TX_20MHZ_CNT_MASK);
 	RTMP_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_TBCR1_ADDR + band_offset, &tbcr1);
-	MTWF_PRINT("\tTx 40MHz Cnt=0x%x\n",
+	MTWF_PRINT("\tTx 40MHz Cnt=%u\n",
 		tbcr1 & BN0_WF_MIB_TOP_TBCR1_TX_40MHZ_CNT_MASK);
 	RTMP_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_TBCR2_ADDR + band_offset, &tbcr2);
-	MTWF_PRINT("\tTx 80MHz Cnt=0x%x\n",
+	MTWF_PRINT("\tTx 80MHz Cnt=%u\n",
 		tbcr2 & BN0_WF_MIB_TOP_TBCR2_TX_80MHZ_CNT_MASK);
 	RTMP_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_TBCR3_ADDR + band_offset, &tbcr3);
-	MTWF_PRINT("\tTx 160MHz Cnt=0x%x\n",
+	MTWF_PRINT("\tTx 160MHz Cnt=%u\n",
 		tbcr3 & BN0_WF_MIB_TOP_TBCR3_TX_160MHZ_CNT_MASK);
-	MTWF_PRINT("\tAMPDU Cnt=0x%x\n", ampdu_cnt[0]);
-	MTWF_PRINT("\tAMPDU MPDU Cnt=0x%x\n", ampdu_cnt[1]);
-	MTWF_PRINT("\tAMPDU MPDU Ack Cnt=0x%x\n", ampdu_cnt[2]);
-	per = (ampdu_cnt[2] == 0 ?
-		0 : 1000 * (ampdu_cnt[1] - ampdu_cnt[2]) / ampdu_cnt[1]);
+	MTWF_PRINT("\tAMPDU Cnt=%u\n", ampdu_cnt[0]);
+	MTWF_PRINT("\tAMPDU MPDU Cnt=%u\n", ampdu_cnt[1]);
+	MTWF_PRINT("\tAMPDU MPDU Ack Cnt=%u\n", ampdu_cnt[2]);
+	/* ECR-v11-116: 先判分母与 Ack 大于 MPDU 的异常; Ack 为 0 且 MPDU 非 0 时
+	 * 按 100.0% 计算, 乘法使用 64 位避免计数较大时 32 位溢出
+	 */
+	per = ((ampdu_cnt[1] == 0) || (ampdu_cnt[2] > ampdu_cnt[1]) ? 0 :
+	       (ULONG)((UINT64)1000 * (ampdu_cnt[1] - ampdu_cnt[2]) / ampdu_cnt[1]));
 	MTWF_PRINT("\tAMPDU MPDU PER=%ld.%1ld%%\n", per / 10, per % 10);
 
 	MTWF_PRINT("===MU Related Counters===\n");
@@ -656,41 +661,41 @@ static INT32 chip_dump_mib_info(
 	MAC_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_TSCR7_ADDR + band_offset, &mu_cnt[4]);
 
-	MTWF_PRINT("\tMUBF_TX_COUNT=0x%x\n",
+	MTWF_PRINT("\tMUBF_TX_COUNT=%u\n",
 		mu_cnt[0] & BN0_WF_MIB_TOP_BSCR2_MUBF_TX_COUNT_MASK);
-	MTWF_PRINT("\tMU_TX_MPDU_COUNT(Ok+Fail)=0x%x\n", mu_cnt[1]);
-	MTWF_PRINT("\tMU_TX_OK_MPDU_COUNT=0x%x\n", mu_cnt[2]);
-	MTWF_PRINT("\tMU_TO_MU_FAIL_PPDU_COUNT=0x%x\n", mu_cnt[3]);
-	MTWF_PRINT("\tSU_TX_OK_MPDU_COUNT=0x%x\n", mu_cnt[4]);
+	MTWF_PRINT("\tMU_TX_COUNT(Ok+Fail)=%u\n", mu_cnt[1]);
+	MTWF_PRINT("\tMU_TX_OK_COUNT=%u\n", mu_cnt[2]);
+	MTWF_PRINT("\tSU_TX_COUNT=%u\n", mu_cnt[3]);
+	MTWF_PRINT("\tSU_TX_OK_COUNT=%u\n", mu_cnt[4]);
 
 	MTWF_PRINT("===Rx Related Counters(Generic)===\n");
-	MTWF_PRINT("\tVector Mismacth Cnt=0x%x\n",
+	MTWF_PRINT("\tVector Mismatch Cnt=%u\n",
 		rvsr0 & BN0_WF_MIB_TOP_RVSR0_VEC_MISS_COUNT_MASK);
-	MTWF_PRINT("\tDelimiter Fail Cnt=0x%x\n",
+	MTWF_PRINT("\tDelimiter Fail Cnt=%u\n",
 		rscr35 & BN0_WF_MIB_TOP_RSCR35_DELIMITER_FAIL_COUNT_MASK);
 
 	RTMP_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_RSCR1_ADDR + band_offset, &mac_val);
-	MTWF_PRINT("\tRxFCSErrCnt=0x%x\n",
+	MTWF_PRINT("\tRxFCSErrCnt=%u\n",
 		(mac_val & BN0_WF_MIB_TOP_RSCR1_RX_FCS_ERROR_COUNT_MASK));
 	RTMP_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_RSCR33_ADDR + band_offset, &mac_val);
-	MTWF_PRINT("\tRxFifoFullCnt=0x%x\n",
+	MTWF_PRINT("\tRxFifoFullCnt=%u\n",
 		(mac_val & BN0_WF_MIB_TOP_RSCR33_RX_FIFO_FULL_COUNT_MASK));
 	RTMP_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_RSCR36_ADDR + band_offset, &mac_val);
-	MTWF_PRINT("\tRxLenMismatch=0x%x\n",
+	MTWF_PRINT("\tRxLenMismatch=%u\n",
 		(mac_val & BN0_WF_MIB_TOP_RSCR36_RX_LEN_MISMATCH_MASK));
 	RTMP_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_RSCR31_ADDR + band_offset, &mac_val);
-	MTWF_PRINT("\tRxMPDUCnt=0x%x\n",
+	MTWF_PRINT("\tRxMPDUCnt=%u\n",
 		(mac_val & BN0_WF_MIB_TOP_RSCR31_RX_MPDU_COUNT_MASK));
 	RTMP_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_RSCR27_ADDR + band_offset, &mac_val);
-	MTWF_PRINT("\tRx AMPDU Cnt=0x%x\n", mac_val);
+	MTWF_PRINT("\tRx AMPDU Cnt=%u\n", mac_val);
 	RTMP_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_RSCR28_ADDR + band_offset, &mac_val);
-	MTWF_PRINT("\tRx Total ByteCnt=0x%x\n", mac_val);
+	MTWF_PRINT("\tRx Total ByteCnt=%u\n", mac_val);
 
 
 	/* Per-BSS T/RX Counters */
@@ -717,7 +722,7 @@ static INT32 chip_dump_mib_info(
 			, WF_UMIB_TOP_B0BRBCR_ADDR + band_offset_umib + idx * 4
 			, &brbcr);
 
-		MTWF_PRINT("%d\t 0x%x/0x%x\t 0x%x \t 0x%x/0x%x \t 0x%x\n",
+		MTWF_PRINT("%d\t %u/%u\t %u \t %u/%u \t %u\n",
 			idx, btcr, btdcr, btbcr, brocr, brdcr, brbcr);
 	}
 
@@ -748,7 +753,7 @@ static INT32 chip_dump_mib_info(
 			, BN0_WF_MIB_TOP_BTSCR4_ADDR + band_offset + idx * 4
 			, &btscr[6]);
 
-		MTWF_PRINT("%d:\t0x%x/0x%x  0x%x \t 0x%x \t  0x%x/0x%x/0x%x\n",
+		MTWF_PRINT("%d:\t%u/%u  %u \t %u \t  %u/%u/%u\n",
 			idx, (btscr[0] & BN0_WF_MIB_TOP_BTSCR5_RTSTXCOUNTn_MASK),
 			(btscr[1] & BN0_WF_MIB_TOP_BTSCR6_RTSRETRYCOUNTn_MASK),
 			(btscr[2] & BN0_WF_MIB_TOP_BTSCR0_BAMISSCOUNTn_MASK),
@@ -799,7 +804,7 @@ static INT32 chip_dump_mib_info(
 	}
 
 	for (idx = 0; idx < 16; idx++) {
-		MTWF_PRINT("%d\t 0x%x\t 0x%x \t 0x%x \t 0x%x\n",
+		MTWF_PRINT("%d\t %u\t %u \t %u \t %u\n",
 			idx, mbtocr[idx], mbtbcr[idx], mbrocr[idx], mbrbcr[idx]);
 	}
 #ifdef TRACELOG_TCP_PKT
@@ -862,9 +867,9 @@ static INT32 chip_show_pse_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	MTWF_PRINT("PSE Page Flow Control:\n");
 	MTWF_PRINT("\tFree page counter: 0x%08x\n", pg_flow_ctrl[0]);
 	fpg_cnt = (pg_flow_ctrl[0] & WF_PSE_TOP_FREEPG_CNT_FREEPG_CNT_MASK) >> WF_PSE_TOP_FREEPG_CNT_FREEPG_CNT_SHFT;
-	MTWF_PRINT("\t\tThe toal page number of free=0x%03x\n", fpg_cnt);
+	MTWF_PRINT("\t\tThe total page number of free=%u\n", fpg_cnt);
 	ffa_cnt = (pg_flow_ctrl[0] & WF_PSE_TOP_FREEPG_CNT_FFA_CNT_MASK) >> WF_PSE_TOP_FREEPG_CNT_FFA_CNT_SHFT;
-	MTWF_PRINT("\t\tThe free page numbers of free for all=0x%03x\n", ffa_cnt);
+	MTWF_PRINT("\t\tThe free page numbers of free for all=%u\n", ffa_cnt);
 	MTWF_PRINT("\tFree page head and tail: 0x%08x\n", pg_flow_ctrl[1]);
 	fpg_head = (pg_flow_ctrl[1] & WF_PSE_TOP_FREEPG_HEAD_TAIL_FREEPG_HEAD_MASK) >> WF_PSE_TOP_FREEPG_HEAD_TAIL_FREEPG_HEAD_SHFT;
 	fpg_tail = (pg_flow_ctrl[1] & WF_PSE_TOP_FREEPG_HEAD_TAIL_FREEPG_TAIL_MASK) >> WF_PSE_TOP_FREEPG_HEAD_TAIL_FREEPG_TAIL_SHFT;
@@ -873,102 +878,104 @@ static INT32 chip_show_pse_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	MTWF_PRINT("\tHIF0 group page status: 0x%08x\n", pg_flow_ctrl[3]);
 	min_q = (pg_flow_ctrl[2] & WF_PSE_TOP_PG_HIF0_GROUP_HIF0_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_HIF0_GROUP_HIF0_MIN_QUOTA_SHFT;
 	max_q = (pg_flow_ctrl[2] & WF_PSE_TOP_PG_HIF0_GROUP_HIF0_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_HIF0_GROUP_HIF0_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of HIF0 group=0x%03x/0x%03x\n", max_q, min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of HIF0 group=%u/%u\n", max_q, min_q);
 	rsv_pg = (pg_flow_ctrl[3] & WF_PSE_TOP_HIF0_PG_INFO_HIF0_RSV_CNT_MASK) >> WF_PSE_TOP_HIF0_PG_INFO_HIF0_RSV_CNT_SHFT;
 	used_pg = (pg_flow_ctrl[3] & WF_PSE_TOP_HIF0_PG_INFO_HIF0_SRC_CNT_MASK) >> WF_PSE_TOP_HIF0_PG_INFO_HIF0_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of HIF0 group=0x%03x/0x%03x\n", used_pg, rsv_pg);
+	MTWF_PRINT("\t\tThe used/reserved pages of HIF0 group=%u/%u\n", used_pg, rsv_pg);
 	MTWF_PRINT("\tReserved page counter of HIF1 group: 0x%08x\n", pg_flow_ctrl[4]);
 	MTWF_PRINT("\tHIF1 group page status: 0x%08x\n", pg_flow_ctrl[5]);
 	min_q = (pg_flow_ctrl[4] & WF_PSE_TOP_PG_HIF1_GROUP_HIF1_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_HIF1_GROUP_HIF1_MIN_QUOTA_SHFT;
 	max_q = (pg_flow_ctrl[4] & WF_PSE_TOP_PG_HIF1_GROUP_HIF1_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_HIF1_GROUP_HIF1_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of HIF1 group=0x%03x/0x%03x\n", max_q, min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of HIF1 group=%u/%u\n", max_q, min_q);
 	rsv_pg = (pg_flow_ctrl[5] & WF_PSE_TOP_HIF1_PG_INFO_HIF1_RSV_CNT_MASK) >> WF_PSE_TOP_HIF1_PG_INFO_HIF1_RSV_CNT_SHFT;
 	used_pg = (pg_flow_ctrl[5] & WF_PSE_TOP_HIF1_PG_INFO_HIF1_SRC_CNT_MASK) >> WF_PSE_TOP_HIF1_PG_INFO_HIF1_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of HIF1 group=0x%03x/0x%03x\n", used_pg, rsv_pg);
+	MTWF_PRINT("\t\tThe used/reserved pages of HIF1 group=%u/%u\n", used_pg, rsv_pg);
 	MTWF_PRINT("\tReserved page counter of HIF2 group: 0x%08x\n", pg_flow_ctrl[26]);
 	MTWF_PRINT("\tHIF2 group page status: 0x%08x\n", pg_flow_ctrl[27]);
 	min_q = (pg_flow_ctrl[26] & WF_PSE_TOP_PG_HIF2_GROUP_HIF2_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_HIF2_GROUP_HIF2_MIN_QUOTA_SHFT;
 	max_q = (pg_flow_ctrl[26] & WF_PSE_TOP_PG_HIF2_GROUP_HIF2_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_HIF2_GROUP_HIF2_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of HIF2 group=0x%03x/0x%03x\n", max_q, min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of HIF2 group=%u/%u\n", max_q, min_q);
 	rsv_pg = (pg_flow_ctrl[27] & WF_PSE_TOP_HIF2_PG_INFO_HIF2_RSV_CNT_MASK) >> WF_PSE_TOP_HIF2_PG_INFO_HIF2_RSV_CNT_SHFT;
 	used_pg = (pg_flow_ctrl[27] & WF_PSE_TOP_HIF2_PG_INFO_HIF2_SRC_CNT_MASK) >> WF_PSE_TOP_HIF2_PG_INFO_HIF2_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of HIF2 group=0x%03x/0x%03x\n", used_pg, rsv_pg);
+	MTWF_PRINT("\t\tThe used/reserved pages of HIF2 group=%u/%u\n", used_pg, rsv_pg);
 	MTWF_PRINT("\tReserved page counter of CPU group: 0x%08x\n", pg_flow_ctrl[6]);
 	MTWF_PRINT("\tCPU group page status: 0x%08x\n", pg_flow_ctrl[7]);
 	min_q = (pg_flow_ctrl[6] & WF_PSE_TOP_PG_CPU_GROUP_CPU_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_CPU_GROUP_CPU_MIN_QUOTA_SHFT;
 	max_q = (pg_flow_ctrl[6] & WF_PSE_TOP_PG_CPU_GROUP_CPU_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_CPU_GROUP_CPU_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of CPU group=0x%03x/0x%03x\n", max_q, min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of CPU group=%u/%u\n", max_q, min_q);
 	rsv_pg = (pg_flow_ctrl[7] & WF_PSE_TOP_CPU_PG_INFO_CPU_RSV_CNT_MASK) >> WF_PSE_TOP_CPU_PG_INFO_CPU_RSV_CNT_SHFT;
 	used_pg = (pg_flow_ctrl[7] & WF_PSE_TOP_CPU_PG_INFO_CPU_SRC_CNT_MASK) >> WF_PSE_TOP_CPU_PG_INFO_CPU_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of CPU group=0x%03x/0x%03x\n", used_pg, rsv_pg);
+	MTWF_PRINT("\t\tThe used/reserved pages of CPU group=%u/%u\n", used_pg, rsv_pg);
 	MTWF_PRINT("\tReserved page counter of LMAC0 group: 0x%08x\n", pg_flow_ctrl[8]);
 	MTWF_PRINT("\tLMAC0 group page status: 0x%08x\n", pg_flow_ctrl[9]);
 	min_q = (pg_flow_ctrl[8] & WF_PSE_TOP_PG_LMAC0_GROUP_LMAC0_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_LMAC0_GROUP_LMAC0_MIN_QUOTA_SHFT;
 	max_q = (pg_flow_ctrl[8] & WF_PSE_TOP_PG_LMAC0_GROUP_LMAC0_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_LMAC0_GROUP_LMAC0_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of LMAC0 group=0x%03x/0x%03x\n", max_q, min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of LMAC0 group=%u/%u\n", max_q, min_q);
 	rsv_pg = (pg_flow_ctrl[9] & WF_PSE_TOP_LMAC0_PG_INFO_LMAC0_RSV_CNT_MASK) >> WF_PSE_TOP_LMAC0_PG_INFO_LMAC0_RSV_CNT_SHFT;
 	used_pg = (pg_flow_ctrl[9] & WF_PSE_TOP_LMAC0_PG_INFO_LMAC0_SRC_CNT_MASK) >> WF_PSE_TOP_LMAC0_PG_INFO_LMAC0_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of LMAC0 group=0x%03x/0x%03x\n", used_pg, rsv_pg);
+	MTWF_PRINT("\t\tThe used/reserved pages of LMAC0 group=%u/%u\n", used_pg, rsv_pg);
 	MTWF_PRINT("\tReserved page counter of LMAC1 group: 0x%08x\n", pg_flow_ctrl[10]);
 	MTWF_PRINT("\tLMAC1 group page status: 0x%08x\n", pg_flow_ctrl[11]);
 	min_q = (pg_flow_ctrl[10] & WF_PSE_TOP_PG_LMAC1_GROUP_LMAC1_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_LMAC1_GROUP_LMAC1_MIN_QUOTA_SHFT;
 	max_q = (pg_flow_ctrl[10] & WF_PSE_TOP_PG_LMAC1_GROUP_LMAC1_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_LMAC1_GROUP_LMAC1_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of LMAC1 group=0x%03x/0x%03x\n", max_q, min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of LMAC1 group=%u/%u\n", max_q, min_q);
 	rsv_pg = (pg_flow_ctrl[11] & WF_PSE_TOP_LMAC1_PG_INFO_LMAC1_RSV_CNT_MASK) >> WF_PSE_TOP_LMAC1_PG_INFO_LMAC1_RSV_CNT_SHFT;
 	used_pg = (pg_flow_ctrl[11] & WF_PSE_TOP_LMAC1_PG_INFO_LMAC1_SRC_CNT_MASK) >> WF_PSE_TOP_LMAC1_PG_INFO_LMAC1_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of LMAC1 group=0x%03x/0x%03x\n", used_pg, rsv_pg);
-	MTWF_PRINT("\tReserved page counter of LMAC2 group: 0x%08x\n", pg_flow_ctrl[11]);
-	MTWF_PRINT("\tLMAC2 group page status: 0x%08x\n", pg_flow_ctrl[12]);
+	MTWF_PRINT("\t\tThe used/reserved pages of LMAC1 group=%u/%u\n", used_pg, rsv_pg);
+	/* ECR-v11-116: LMAC2 的组配额与状态寄存器分别为 pg_flow_ctrl[12] 与 [13] */
+	MTWF_PRINT("\tReserved page counter of LMAC2 group: 0x%08x\n", pg_flow_ctrl[12]);
+	MTWF_PRINT("\tLMAC2 group page status: 0x%08x\n", pg_flow_ctrl[13]);
 	min_q = (pg_flow_ctrl[12] & WF_PSE_TOP_PG_LMAC2_GROUP_LMAC2_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_LMAC2_GROUP_LMAC2_MIN_QUOTA_SHFT;
 	max_q = (pg_flow_ctrl[12] & WF_PSE_TOP_PG_LMAC2_GROUP_LMAC2_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_LMAC2_GROUP_LMAC2_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of LMAC2 group=0x%03x/0x%03x\n", max_q, min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of LMAC2 group=%u/%u\n", max_q, min_q);
 	rsv_pg = (pg_flow_ctrl[13] & WF_PSE_TOP_LMAC2_PG_INFO_LMAC2_RSV_CNT_MASK) >> WF_PSE_TOP_LMAC2_PG_INFO_LMAC2_RSV_CNT_SHFT;
 	used_pg = (pg_flow_ctrl[13] & WF_PSE_TOP_LMAC2_PG_INFO_LMAC2_SRC_CNT_MASK) >> WF_PSE_TOP_LMAC2_PG_INFO_LMAC2_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of LMAC2 group=0x%03x/0x%03x\n", used_pg, rsv_pg);
+	MTWF_PRINT("\t\tThe used/reserved pages of LMAC2 group=%u/%u\n", used_pg, rsv_pg);
 
 	MTWF_PRINT("\tReserved page counter of LMAC3 group: 0x%08x\n", pg_flow_ctrl[16]);
 	MTWF_PRINT("\tLMAC3 group page status: 0x%08x\n", pg_flow_ctrl[17]);
 	min_q = (pg_flow_ctrl[16] & WF_PSE_TOP_PG_LMAC3_GROUP_LMAC3_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_LMAC3_GROUP_LMAC3_MIN_QUOTA_SHFT;
 	max_q = (pg_flow_ctrl[16] & WF_PSE_TOP_PG_LMAC3_GROUP_LMAC3_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_LMAC3_GROUP_LMAC3_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of LMAC3 group=0x%03x/0x%03x\n", max_q, min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of LMAC3 group=%u/%u\n", max_q, min_q);
 	rsv_pg = (pg_flow_ctrl[17] & WF_PSE_TOP_LMAC3_PG_INFO_LMAC3_RSV_CNT_MASK) >> WF_PSE_TOP_LMAC3_PG_INFO_LMAC3_RSV_CNT_SHFT;
 	used_pg = (pg_flow_ctrl[17] & WF_PSE_TOP_LMAC3_PG_INFO_LMAC3_SRC_CNT_MASK) >> WF_PSE_TOP_LMAC3_PG_INFO_LMAC3_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of LMAC3 group=0x%03x/0x%03x\n", used_pg, rsv_pg);
+	MTWF_PRINT("\t\tThe used/reserved pages of LMAC3 group=%u/%u\n", used_pg, rsv_pg);
 
 	MTWF_PRINT("\tReserved page counter of PLE group: 0x%08x\n", pg_flow_ctrl[14]);
 	MTWF_PRINT("\tPLE group page status: 0x%08x\n", pg_flow_ctrl[15]);
 	min_q = (pg_flow_ctrl[14] & WF_PSE_TOP_PG_PLE_GROUP_PLE_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_PLE_GROUP_PLE_MIN_QUOTA_SHFT;
 	max_q = (pg_flow_ctrl[14] & WF_PSE_TOP_PG_PLE_GROUP_PLE_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_PLE_GROUP_PLE_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of PLE group=0x%03x/0x%03x\n", max_q, min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of PLE group=%u/%u\n", max_q, min_q);
 	rsv_pg = (pg_flow_ctrl[15] & WF_PSE_TOP_PLE_PG_INFO_PLE_RSV_CNT_MASK) >> WF_PSE_TOP_PLE_PG_INFO_PLE_RSV_CNT_SHFT;
 	used_pg = (pg_flow_ctrl[15] & WF_PSE_TOP_PLE_PG_INFO_PLE_SRC_CNT_MASK) >> WF_PSE_TOP_PLE_PG_INFO_PLE_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of PLE group=0x%03x/0x%03x\n", used_pg, rsv_pg);
+	MTWF_PRINT("\t\tThe used/reserved pages of PLE group=%u/%u\n", used_pg, rsv_pg);
 
-	MTWF_PRINT("\tReserved page counter of PLE1 group: 0x%08x\n", pg_flow_ctrl[14]);
-	MTWF_PRINT("\tPLE1 group page status: 0x%08x\n", pg_flow_ctrl[15]);
-	min_q = (pg_flow_ctrl[20] & WF_PSE_TOP_PG_PLE_GROUP_PLE_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_PLE_GROUP_PLE_MIN_QUOTA_SHFT;
-	max_q = (pg_flow_ctrl[20] & WF_PSE_TOP_PG_PLE_GROUP_PLE_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_PLE_GROUP_PLE_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of PLE1 group=0x%03x/0x%03x\n", max_q, min_q);
-	rsv_pg = (pg_flow_ctrl[21] & WF_PSE_TOP_PLE_PG_INFO_PLE_RSV_CNT_MASK) >> WF_PSE_TOP_PLE_PG_INFO_PLE_RSV_CNT_SHFT;
-	used_pg = (pg_flow_ctrl[21] & WF_PSE_TOP_PLE_PG_INFO_PLE_SRC_CNT_MASK) >> WF_PSE_TOP_PLE_PG_INFO_PLE_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of PLE1 group=0x%03x/0x%03x\n", used_pg, rsv_pg);
+	/* ECR-v11-116: PLE1 的组配额与状态寄存器为 pg_flow_ctrl[20] 与 [21], 字段掩码使用 PLE1 专用定义 */
+	MTWF_PRINT("\tReserved page counter of PLE1 group: 0x%08x\n", pg_flow_ctrl[20]);
+	MTWF_PRINT("\tPLE1 group page status: 0x%08x\n", pg_flow_ctrl[21]);
+	min_q = (pg_flow_ctrl[20] & WF_PSE_TOP_PG_PLE1_GROUP_PLE_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_PLE1_GROUP_PLE_MIN_QUOTA_SHFT;
+	max_q = (pg_flow_ctrl[20] & WF_PSE_TOP_PG_PLE1_GROUP_PLE_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_PLE1_GROUP_PLE_MAX_QUOTA_SHFT;
+	MTWF_PRINT("\t\tThe max/min quota pages of PLE1 group=%u/%u\n", max_q, min_q);
+	rsv_pg = (pg_flow_ctrl[21] & WF_PSE_TOP_PLE1_PG_INFO_PLE_RSV_CNT_MASK) >> WF_PSE_TOP_PLE1_PG_INFO_PLE_RSV_CNT_SHFT;
+	used_pg = (pg_flow_ctrl[21] & WF_PSE_TOP_PLE1_PG_INFO_PLE_SRC_CNT_MASK) >> WF_PSE_TOP_PLE1_PG_INFO_PLE_SRC_CNT_SHFT;
+	MTWF_PRINT("\t\tThe used/reserved pages of PLE1 group=%u/%u\n", used_pg, rsv_pg);
 
 	MTWF_PRINT("\tReserved page counter of MDP group: 0x%08x\n", pg_flow_ctrl[18]);
 	MTWF_PRINT("\tMDP group page status: 0x%08x\n", pg_flow_ctrl[19]);
 	min_q = (pg_flow_ctrl[18] & WF_PSE_TOP_PG_MDP_GROUP_MDP_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_MDP_GROUP_MDP_MIN_QUOTA_SHFT;
 	max_q = (pg_flow_ctrl[18] & WF_PSE_TOP_PG_MDP_GROUP_MDP_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_MDP_GROUP_MDP_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of MDP group=0x%03x/0x%03x\n", max_q, min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of MDP group=%u/%u\n", max_q, min_q);
 	rsv_pg = (pg_flow_ctrl[19] & WF_PSE_TOP_MDP_PG_INFO_MDP_RSV_CNT_MASK) >> WF_PSE_TOP_MDP_PG_INFO_MDP_RSV_CNT_SHFT;
 	used_pg = (pg_flow_ctrl[19] & WF_PSE_TOP_MDP_PG_INFO_MDP_SRC_CNT_MASK) >> WF_PSE_TOP_MDP_PG_INFO_MDP_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of MDP group=0x%03x/0x%03x\n", used_pg, rsv_pg);
+	MTWF_PRINT("\t\tThe used/reserved pages of MDP group=%u/%u\n", used_pg, rsv_pg);
 	MTWF_PRINT("\tReserved page counter of MDP2 group: 0x%08x\n", pg_flow_ctrl[22]);
 	MTWF_PRINT("\tMDP2 group page status: 0x%08x\n", pg_flow_ctrl[23]);
 	min_q = (pg_flow_ctrl[22] & WF_PSE_TOP_PG_MDP2_GROUP_MDP2_MIN_QUOTA_MASK) >> WF_PSE_TOP_PG_MDP2_GROUP_MDP2_MIN_QUOTA_SHFT;
 	max_q = (pg_flow_ctrl[22] & WF_PSE_TOP_PG_MDP2_GROUP_MDP2_MAX_QUOTA_MASK) >> WF_PSE_TOP_PG_MDP2_GROUP_MDP2_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of MDP2 group=0x%03x/0x%03x\n", max_q, min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of MDP2 group=%u/%u\n", max_q, min_q);
 	rsv_pg = (pg_flow_ctrl[23] & WF_PSE_TOP_MDP2_PG_INFO_MDP2_RSV_CNT_MASK) >> WF_PSE_TOP_MDP2_PG_INFO_MDP2_RSV_CNT_SHFT;
 	used_pg = (pg_flow_ctrl[23] & WF_PSE_TOP_MDP2_PG_INFO_MDP2_SRC_CNT_MASK) >> WF_PSE_TOP_MDP2_PG_INFO_MDP2_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of MDP2 group=0x%03x/0x%03x\n", used_pg, rsv_pg);
+	MTWF_PRINT("\t\tThe used/reserved pages of MDP2 group=%u/%u\n", used_pg, rsv_pg);
 
 	/* Queue Empty Status */
 	MTWF_PRINT("PSE Queue Empty Status:\n");
@@ -1044,7 +1051,7 @@ static INT32 chip_show_pse_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 			hfid = (fl_que_ctrl[1] & WF_PSE_TOP_FL_QUE_CTRL_2_QUEUE_HEAD_FID_MASK) >> WF_PSE_TOP_FL_QUE_CTRL_2_QUEUE_HEAD_FID_SHFT;
 			tfid = (fl_que_ctrl[1] & WF_PSE_TOP_FL_QUE_CTRL_2_QUEUE_TAIL_FID_MASK) >> WF_PSE_TOP_FL_QUE_CTRL_2_QUEUE_TAIL_FID_SHFT;
 			pktcnt = (fl_que_ctrl[2] & WF_PSE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_MASK) >> WF_PSE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_SHFT;
-			MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = 0x%03x\n",
+			MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = %u\n",
 					  tfid, hfid, pktcnt);
 		}
 	}
@@ -1068,7 +1075,7 @@ static INT32 chip_show_pse_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 			hfid = (fl_que_ctrl[1] & WF_PSE_TOP_FL_QUE_CTRL_2_QUEUE_HEAD_FID_MASK) >> WF_PSE_TOP_FL_QUE_CTRL_2_QUEUE_HEAD_FID_SHFT;
 			tfid = (fl_que_ctrl[1] & WF_PSE_TOP_FL_QUE_CTRL_2_QUEUE_TAIL_FID_MASK) >> WF_PSE_TOP_FL_QUE_CTRL_2_QUEUE_TAIL_FID_SHFT;
 			pktcnt = (fl_que_ctrl[2] & WF_PSE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_MASK) >> WF_PSE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_SHFT;
-			MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = 0x%03x\n",
+			MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = %u\n",
 					  tfid, hfid, pktcnt);
 		}
 	}
@@ -1416,9 +1423,7 @@ static VOID chip_show_bcn_info(struct hdev_ctrl *ctrl, UCHAR bandidx)
 	ShowPseInfo(pAd, NULL);
 	MTWF_PRINT("\n");
 
-	show_tpinfo_proc(pAd, "0");
-	MTWF_PRINT("\n");
-
+	/* ECR-v11-116: show bcninfo 不再固定输出 Host tpinfo 帮助菜单 */
 	Show_MibBucket_Proc(pAd, "");
 	MTWF_PRINT("\n");
 
@@ -1466,7 +1471,7 @@ static UINT32 chip_show_sta_acq_info(RTMP_ADAPTER *pAd, UINT32 *ple_stat,
 					WF_PLE_TOP_FL_QUE_CTRL_2_QUEUE_TAIL_FID_SHFT;
 				pktcnt = (fl_que_ctrl[2] & WF_PLE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_MASK) >>
 					WF_PLE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_SHFT;
-				MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = 0x%03x",
+				MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = %u",
 						  tfid, hfid, pktcnt);
 
 				if (((sta_pause[j % DRR_MAX_DW_PER_AC(pAd)] & 0x1 << i) >> i) == 1)
@@ -1527,7 +1532,7 @@ static UINT32 chip_show_sta_acq_info_new(RTMP_ADAPTER *pAd, UINT32 *ple_stat,
 					WF_PLE_TOP_FL_QUE_CTRL_2_QUEUE_TAIL_FID_SHFT;
 				pktcnt = (fl_que_ctrl[2] & WF_PLE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_MASK) >>
 					WF_PLE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_SHFT;
-				MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = 0x%03x",
+				MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = %u",
 						  tfid, hfid, pktcnt);
 
 				MTWF_PRINT(" BN%d", band_idx);
@@ -1592,7 +1597,7 @@ static VOID chip_show_nonempty_txcmdq_info(RTMP_ADAPTER *pAd,
 				WF_PLE_TOP_FL_QUE_CTRL_2_QUEUE_TAIL_FID_SHFT;
 			pktcnt = (fl_que_ctrl[2] & WF_PLE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_MASK) >>
 				WF_PLE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_SHFT;
-			MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = 0x%03x\n",
+			MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = %u\n",
 					  tfid, hfid, pktcnt);
 			if (pktcnt > 0 && dumptxd > 0)
 				ShowTXDInfo(pAd, hfid);
@@ -1857,9 +1862,9 @@ static INT32 chip_show_ple_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	MTWF_PRINT("PLE Page Flow Control:\n");
 	MTWF_PRINT("\tFree page counter: 0x%08x\n", pg_flow_ctrl[0]);
 	fpg_cnt = (pg_flow_ctrl[0] & WF_PLE_TOP_FREEPG_CNT_FREEPG_CNT_MASK) >> WF_PLE_TOP_FREEPG_CNT_FREEPG_CNT_SHFT;
-	MTWF_PRINT("\t\tThe toal page number of free=0x%03x\n", fpg_cnt);
+	MTWF_PRINT("\t\tThe total page number of free=%u\n", fpg_cnt);
 	ffa_cnt = (pg_flow_ctrl[0] & WF_PLE_TOP_FREEPG_CNT_FFA_CNT_MASK) >> WF_PLE_TOP_FREEPG_CNT_FFA_CNT_SHFT;
-	MTWF_PRINT("\t\tThe free page numbers of free for all=0x%03x\n", ffa_cnt);
+	MTWF_PRINT("\t\tThe free page numbers of free for all=%u\n", ffa_cnt);
 	MTWF_PRINT("\tFree page head and tail: 0x%08x\n", pg_flow_ctrl[1]);
 	fpg_head = (pg_flow_ctrl[1] & WF_PLE_TOP_FREEPG_HEAD_TAIL_FREEPG_HEAD_MASK) >> WF_PLE_TOP_FREEPG_HEAD_TAIL_FREEPG_HEAD_SHFT;
 	fpg_tail = (pg_flow_ctrl[1] & WF_PLE_TOP_FREEPG_HEAD_TAIL_FREEPG_TAIL_MASK) >> WF_PLE_TOP_FREEPG_HEAD_TAIL_FREEPG_TAIL_SHFT;
@@ -1868,37 +1873,37 @@ static INT32 chip_show_ple_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	MTWF_PRINT("\tHIF group page status: 0x%08x\n", pg_flow_ctrl[3]);
 	hif_min_q = (pg_flow_ctrl[2] & WF_PLE_TOP_PG_HIF_GROUP_HIF_MIN_QUOTA_MASK) >> WF_PLE_TOP_PG_HIF_GROUP_HIF_MIN_QUOTA_SHFT;
 	hif_max_q = (pg_flow_ctrl[2] & WF_PLE_TOP_PG_HIF_GROUP_HIF_MAX_QUOTA_MASK) >> WF_PLE_TOP_PG_HIF_GROUP_HIF_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of HIF group=0x%03x/0x%03x\n", hif_max_q, hif_min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of HIF group=%u/%u\n", hif_max_q, hif_min_q);
 	rpg_hif = (pg_flow_ctrl[3] & WF_PLE_TOP_HIF_PG_INFO_HIF_RSV_CNT_MASK) >> WF_PLE_TOP_HIF_PG_INFO_HIF_RSV_CNT_SHFT;
 	upg_hif = (pg_flow_ctrl[3] & WF_PLE_TOP_HIF_PG_INFO_HIF_SRC_CNT_MASK) >> WF_PLE_TOP_HIF_PG_INFO_HIF_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of HIF group=0x%03x/0x%03x\n", upg_hif, rpg_hif);
+	MTWF_PRINT("\t\tThe used/reserved pages of HIF group=%u/%u\n", upg_hif, rpg_hif);
 
 	MTWF_PRINT("\tReserved page counter of WMTXD group: 0x%08x\n", pg_flow_ctrl[8]);
 	MTWF_PRINT("\tWMTXD group page status: 0x%08x\n", pg_flow_ctrl[9]);
 	cpu_min_q = (pg_flow_ctrl[8] & WF_PLE_TOP_PG_HIF_WMTXD_GROUP_HIF_WMTXD_MIN_QUOTA_MASK) >> WF_PLE_TOP_PG_HIF_WMTXD_GROUP_HIF_WMTXD_MIN_QUOTA_SHFT;
 	cpu_max_q = (pg_flow_ctrl[8] & WF_PLE_TOP_PG_HIF_WMTXD_GROUP_HIF_WMTXD_MAX_QUOTA_MASK) >> WF_PLE_TOP_PG_HIF_WMTXD_GROUP_HIF_WMTXD_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of WMTXD group=0x%03x/0x%03x\n", cpu_max_q, cpu_min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of WMTXD group=%u/%u\n", cpu_max_q, cpu_min_q);
 	rpg_cpu = (pg_flow_ctrl[9] & WF_PLE_TOP_HIF_WMTXD_PG_INFO_HIF_WMTXD_RSV_CNT_MASK) >> WF_PLE_TOP_HIF_WMTXD_PG_INFO_HIF_WMTXD_RSV_CNT_SHFT;
 	upg_cpu = (pg_flow_ctrl[9] & WF_PLE_TOP_HIF_WMTXD_PG_INFO_HIF_WMTXD_SRC_CNT_MASK) >> WF_PLE_TOP_HIF_WMTXD_PG_INFO_HIF_WMTXD_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of WMTXD group=0x%03x/0x%03x\n", upg_cpu, rpg_cpu);
+	MTWF_PRINT("\t\tThe used/reserved pages of WMTXD group=%u/%u\n", upg_cpu, rpg_cpu);
 
 	MTWF_PRINT("\tReserved page counter of HIF_TXCMD group: 0x%08x\n", pg_flow_ctrl[6]);
 	MTWF_PRINT("\tHIF_TXCMD group page status: 0x%08x\n", pg_flow_ctrl[7]);
 	cpu_min_q = (pg_flow_ctrl[6] & WF_PLE_TOP_PG_HIF_TXCMD_GROUP_HIF_TXCMD_MIN_QUOTA_MASK) >> WF_PLE_TOP_PG_HIF_TXCMD_GROUP_HIF_TXCMD_MIN_QUOTA_SHFT;
 	cpu_max_q = (pg_flow_ctrl[6] & WF_PLE_TOP_PG_HIF_TXCMD_GROUP_HIF_TXCMD_MAX_QUOTA_MASK) >> WF_PLE_TOP_PG_HIF_TXCMD_GROUP_HIF_TXCMD_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of HIF_TXCMD group=0x%03x/0x%03x\n", cpu_max_q, cpu_min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of HIF_TXCMD group=%u/%u\n", cpu_max_q, cpu_min_q);
 	rpg_cpu = (pg_flow_ctrl[7] & WF_PLE_TOP_HIF_TXCMD_PG_INFO_HIF_TXCMD_RSV_CNT_MASK) >> WF_PLE_TOP_HIF_TXCMD_PG_INFO_HIF_TXCMD_RSV_CNT_SHFT;
 	upg_cpu = (pg_flow_ctrl[7] & WF_PLE_TOP_HIF_TXCMD_PG_INFO_HIF_TXCMD_SRC_CNT_MASK) >> WF_PLE_TOP_HIF_TXCMD_PG_INFO_HIF_TXCMD_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of HIF_TXCMD group=0x%03x/0x%03x\n", upg_cpu, rpg_cpu);
+	MTWF_PRINT("\t\tThe used/reserved pages of HIF_TXCMD group=%u/%u\n", upg_cpu, rpg_cpu);
 
 	MTWF_PRINT("\tReserved page counter of CPU group(0x820c0150): 0x%08x\n", pg_flow_ctrl[4]);
 	MTWF_PRINT("\tCPU group page status(0x820c0154): 0x%08x\n", pg_flow_ctrl[5]);
 	cpu_min_q = (pg_flow_ctrl[4] & WF_PLE_TOP_PG_CPU_GROUP_CPU_MIN_QUOTA_MASK) >> WF_PLE_TOP_PG_CPU_GROUP_CPU_MIN_QUOTA_SHFT;
 	cpu_max_q = (pg_flow_ctrl[4] & WF_PLE_TOP_PG_CPU_GROUP_CPU_MAX_QUOTA_MASK) >> WF_PLE_TOP_PG_CPU_GROUP_CPU_MAX_QUOTA_SHFT;
-	MTWF_PRINT("\t\tThe max/min quota pages of CPU group=0x%03x/0x%03x\n", cpu_max_q, cpu_min_q);
+	MTWF_PRINT("\t\tThe max/min quota pages of CPU group=%u/%u\n", cpu_max_q, cpu_min_q);
 	rpg_cpu = (pg_flow_ctrl[5] & WF_PLE_TOP_CPU_PG_INFO_CPU_RSV_CNT_MASK) >> WF_PLE_TOP_CPU_PG_INFO_CPU_RSV_CNT_SHFT;
 	upg_cpu = (pg_flow_ctrl[5] & WF_PLE_TOP_CPU_PG_INFO_CPU_SRC_CNT_MASK) >> WF_PLE_TOP_CPU_PG_INFO_CPU_SRC_CNT_SHFT;
-	MTWF_PRINT("\t\tThe used/reserved pages of CPU group=0x%03x/0x%03x\n", upg_cpu, rpg_cpu);
+	MTWF_PRINT("\t\tThe used/reserved pages of CPU group=%u/%u\n", upg_cpu, rpg_cpu);
 
 	if ((ple_stat[0] & WF_PLE_TOP_QUEUE_EMPTY_ALL_AC_EMPTY_MASK) == 0) {
 		for (j = 0; j < DRR_MAX_DW_ALL_AC(pAd); j++) {
@@ -1937,7 +1942,7 @@ static INT32 chip_show_ple_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 			hfid = (fl_que_ctrl[1] & WF_PLE_TOP_FL_QUE_CTRL_2_QUEUE_HEAD_FID_MASK) >> WF_PLE_TOP_FL_QUE_CTRL_2_QUEUE_HEAD_FID_SHFT;
 			tfid = (fl_que_ctrl[1] & WF_PLE_TOP_FL_QUE_CTRL_2_QUEUE_TAIL_FID_MASK) >> WF_PLE_TOP_FL_QUE_CTRL_2_QUEUE_TAIL_FID_SHFT;
 			pktcnt = (fl_que_ctrl[2] & WF_PLE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_MASK) >> WF_PLE_TOP_FL_QUE_CTRL_3_QUEUE_PKT_NUM_SHFT;
-			MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = 0x%03x\n",
+			MTWF_PRINT("tail/head fid = 0x%03x/0x%03x, pkt cnt = %u\n",
 					  tfid, hfid, pktcnt);
 
 			if (pktcnt > 0 && dumptxd > 0)
@@ -3657,19 +3662,24 @@ static VOID chip_set_header_translation(RTMP_ADAPTER *pAd, UINT32 wcid, uint8_t 
 static VOID dump_dma_tx_ring_info(struct hdev_ctrl *ctrl, char *s1,
 				  char *s2, UINT32 ring_base)
 {
-	UINT32 base = 0, cnt = 0, cidx = 0, didx = 0, queue_cnt = 0;
+	UINT32 base = 0, ctrl1 = 0, max_cnt = 0, cidx = 0, didx = 0, queue_cnt = 0;
 
 	/* use RTMP_IO because addr need to be lookup */
 	RTMP_IO_READ32(ctrl, ring_base, &base);
-	RTMP_IO_READ32(ctrl, ring_base + 4, &cnt);
+	RTMP_IO_READ32(ctrl, ring_base + 4, &ctrl1);
 	RTMP_IO_READ32(ctrl, ring_base + 12, &didx);
 	RTMP_IO_READ32(ctrl, ring_base + 8, &cidx);
+	/* ECR-v11-116: CTRL1 的 MAX_CNT 在低 12 位, 原始值保留十六进制, 计数以十进制输出 */
+	max_cnt = ctrl1 & 0xFFF;
+	cidx &= 0xFFF;
+	didx &= 0xFFF;
 
-	if (base)
-		queue_cnt = (cidx >= didx) ? (cidx - didx) : (cidx - didx + cnt);
+	/* ECR-v11-116: MAX_CNT 为 0 时不做回绕计算, 避免无符号下溢 */
+	if (base && max_cnt)
+		queue_cnt = (cidx >= didx) ? (cidx - didx) : (cidx - didx + max_cnt);
 
-	MTWF_PRINT("%20s %6s %10x %15x %10x %10x %10x\n",
-		s1, s2, base, cnt, cidx, didx, queue_cnt);
+	MTWF_PRINT("%20s %6s %10x %10x(%3u) %10x %10x %10u\n",
+		s1, s2, base, ctrl1, max_cnt, cidx, didx, queue_cnt);
 
 }
 
@@ -3683,14 +3693,16 @@ static VOID dump_dma_rx_ring_info(struct hdev_ctrl *ctrl, char *s1,
 	RTMP_IO_READ32(ctrl, ring_base + 4, &ctrl1);
 	RTMP_IO_READ32(ctrl, ring_base + 8, &cidx);
 	RTMP_IO_READ32(ctrl, ring_base + 12, &didx);
+	/* ECR-v11-116: CTRL1 原始值保留十六进制, 括号内 MAX_CNT 与队列计数以十进制输出 */
 	cnt = ctrl1 & 0xFFF;
 	cidx &= 0xFFF;
 	didx &= 0xFFF;
 
-	if (base)
+	/* ECR-v11-116: MAX_CNT 为 0 时不做回绕计算, 避免无符号下溢 */
+	if (base && cnt)
 		queue_cnt = (didx > cidx) ? (didx - cidx - 1) : (didx - cidx + cnt - 1);
 
-	MTWF_PRINT("%20s %6s %10x %10x(%3x) %10x %10x %10x\n",
+	MTWF_PRINT("%20s %6s %10x %10x(%3u) %10x %10x %10u\n",
 		s1, s2, base, ctrl1, cnt, cidx, didx, queue_cnt);
 }
 
@@ -3742,9 +3754,10 @@ static VOID chip_show_dma_info(struct hdev_ctrl *ctrl)
 			(sys_ctrl[2] & WF_WFDMA_HOST_DMA0_PCIE1_WPDMA_GLO_CFG_RX_DMA_BUSY_MASK)
 				>> WF_WFDMA_HOST_DMA0_PCIE1_WPDMA_GLO_CFG_RX_DMA_BUSY_SHFT);
 
+		/* ECR-v11-116: 第二列为 ring 归属 Both/AP, 列名由 Used 改 Owner */
 		MTWF_PRINT("HOST_DMA0 Ring Configuration\n");
-		MTWF_PRINT("%20s %6s %10s %15s %10s %10s %10s\n",
-			"Name", "Used", "Base", "Ctrl1(Cnt)", "CIDX", "DIDX", "QCnt");
+		MTWF_PRINT("%20s %6s %10s %16s %10s %10s %10s\n",
+			"Name", "Owner", "Base", "Ctrl1(Cnt)", "CIDX", "DIDX", "QCnt");
 		dump_dma_tx_ring_info(ctrl, "T16:FWDL", "Both",
 			WF_WFDMA_HOST_DMA0_WPDMA_TX_RING16_CTRL0_ADDR);
 		dump_dma_tx_ring_info(ctrl, "T17:Cmd(H2WM)", "Both",
@@ -3803,8 +3816,8 @@ static VOID chip_show_dma_info(struct hdev_ctrl *ctrl)
 		}
 
 		MTWF_PRINT("HOST_DMA0 PCIe1 Ring Configuration\n");
-		MTWF_PRINT("%20s %6s %10s %15s %10s %10s %10s\n",
-			"Name", "Used", "Base", "Cnt", "CIDX", "DIDX", "QCnt");
+		MTWF_PRINT("%20s %6s %10s %16s %10s %10s %10s\n",
+			"Name", "Owner", "Base", "Ctrl1(Cnt)", "CIDX", "DIDX", "QCnt");
 		dump_dma_tx_ring_info(ctrl, "T21:TXD1(H2WA)", "AP",
 			WF_WFDMA_HOST_DMA0_PCIE1_WPDMA_TX_RING21_CTRL0_ADDR);
 		dump_dma_tx_ring_info(ctrl, "T22:TXD?(H2WA)", "AP",
@@ -3841,8 +3854,8 @@ static VOID chip_show_dma_info(struct hdev_ctrl *ctrl)
 				>> WF_WFDMA_MCU_DMA0_WPDMA_GLO_CFG_RX_DMA_BUSY_SHFT);
 
 		MTWF_PRINT("MCU_DMA0 Ring Configuration\n");
-		MTWF_PRINT("%20s %6s %10s %15s %10s %10s %10s\n",
-			"Name", "Used", "Base", "Cnt", "CIDX", "DIDX", "QCnt");
+		MTWF_PRINT("%20s %6s %10s %16s %10s %10s %10s\n",
+			"Name", "Owner", "Base", "Ctrl1(Cnt)", "CIDX", "DIDX", "QCnt");
 		dump_dma_tx_ring_info(ctrl, "T0:Event(WM2H)", "Both",
 			WF_WFDMA_MCU_DMA0_WPDMA_TX_RING0_CTRL0_ADDR);
 		dump_dma_tx_ring_info(ctrl, "T1:Event(WA2H)", "AP",
@@ -3901,8 +3914,8 @@ static VOID chip_show_dma_info(struct hdev_ctrl *ctrl)
 				>> WF_WFDMA_MEM_DMA_WPDMA_GLO_CFG_RX_DMA_BUSY_SHFT);
 
 		MTWF_PRINT("MEM_DMA Ring Configuration\n");
-		MTWF_PRINT("%20s %6s %10s %15s %10s %10s %10s\n",
-			"Name", "Used", "Base", "Cnt", "CIDX", "DIDX", "QCnt");
+		MTWF_PRINT("%20s %6s %10s %16s %10s %10s %10s\n",
+			"Name", "Owner", "Base", "Ctrl1(Cnt)", "CIDX", "DIDX", "QCnt");
 		dump_dma_tx_ring_info(ctrl, "T0:CmdEvent(WM2WA)", "AP",
 			WF_WFDMA_MEM_DMA_WPDMA_TX_RING0_CTRL0_ADDR);
 		dump_dma_tx_ring_info(ctrl, "T1:CmdEvent(WA2WM)", "AP",
