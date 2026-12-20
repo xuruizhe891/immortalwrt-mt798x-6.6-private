@@ -13,6 +13,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-063: AsicUpdateBASession 补 wcid 判界
+ * - ECR-v11-115: LINK_TEST_SUPPORT 编译修复, MacTab.Size 改为 MacTab->Size
  */
 /*
  ***************************************************************************
@@ -3068,7 +3069,8 @@ VOID LinkTestTxCsdCtrl(RTMP_ADAPTER *pAd, BOOLEAN fgCmwLinkStatus, UINT8 u1BandI
 		return;
 
 	/* check MAC Table size to determine enabled/disabled status of Tx CSD config */
-	if ((pAd->MacTab.Size == 0) || ((pAd->MacTab.Size == 1) && (fgCmwLinkStatus)))
+	/* ECR-v11-115: MacTab 为指针, 取 Size 成员使用 -> */
+	if ((pAd->MacTab->Size == 0) || ((pAd->MacTab->Size == 1) && (fgCmwLinkStatus)))
 		fgZeroCsd = TRUE;
 
 	MTWF_DBG(NULL, DBG_CAT_CMW, CATCMW_LINK, DBG_LVL_DEBUG,
@@ -3150,7 +3152,8 @@ VOID LinkTestTxPowerCtrl(RTMP_ADAPTER *pAd, BOOLEAN fgCmwLinkStatus, UINT8 u1Ban
 		return;
 
 	/* check MAC Table size to determine enabled/disabled status of Tx Power up config */
-	if ((pAd->MacTab.Size == 1) && (fgCmwLinkStatus))
+	/* ECR-v11-115: MacTab 为指针, 取 Size 成员使用 -> */
+	if ((pAd->MacTab->Size == 1) && (fgCmwLinkStatus))
 		fgPowerBoost = TRUE;
 
 	MTWF_DBG(NULL, DBG_CAT_CMW, CATCMW_LINK, DBG_LVL_DEBUG,

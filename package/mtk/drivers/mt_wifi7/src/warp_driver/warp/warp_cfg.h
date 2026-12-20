@@ -14,6 +14,11 @@
 	warp_cfg.h
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-115: CFG_WED_MEM_LEAK_DBG 设为 1, 编入 WED 与 warp 内存分配链表跟踪
+ */
+
 /*configuration*/
 /*Label 0*/
 #define CFG_INTER_AGENT_SUPPORT 	1
@@ -87,7 +92,8 @@
 /*define TXBM size*/
 #define MAX_TX_PKT_NUM 16384
 
-#define CFG_WED_MEM_LEAK_DBG 0
+/* ECR-v11-115: 开启 WED 与 warp 内存分配的链表跟踪, 查询入口 echo 21 > wed */
+#define CFG_WED_MEM_LEAK_DBG 1
 
 /*workaround*/
 #if CFG_WORK_AROUND_128_ALIGN

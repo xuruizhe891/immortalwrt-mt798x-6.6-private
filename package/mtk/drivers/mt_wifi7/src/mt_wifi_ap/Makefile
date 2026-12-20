@@ -151,7 +151,8 @@ ifeq ($(CONFIG_RTMP_TEMPERATURE_TX_ALC),y)
     ccflags-y += -DRTMP_TEMPERATURE_TX_ALC
 endif
 
-ifeq ($(CONFIG_WIFI_SYSDVT),y)
+# ECR-v11-115: SYSDVT 配置变量名与 Kconfig 展开名 CONFIG_SYSDVT 对齐
+ifeq ($(CONFIG_SYSDVT),y)
 ccflags-y += -DVERIFICATION_MODE
 endif
 

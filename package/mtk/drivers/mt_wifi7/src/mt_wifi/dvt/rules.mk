@@ -4,7 +4,8 @@ DVT_OBJ_PATH := $(PARENT_DIR)/dvt
 obj_dvt += \
         $(DVT_OBJ_PATH)/mdvt.o
 
-ifeq ($(CONFIG_WIFI_SYSDVT), y)
+# ECR-v11-115: SYSDVT 配置变量名与 Kconfig 展开名 CONFIG_SYSDVT 对齐
+ifeq ($(CONFIG_SYSDVT), y)
 obj_dvt += \
         $(DVT_OBJ_PATH)/framework_dvt.o\
         $(DVT_OBJ_PATH)/wrap_dvt.o\

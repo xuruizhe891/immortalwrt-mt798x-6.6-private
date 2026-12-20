@@ -4,6 +4,7 @@
 # See /LICENSE for more information.
 
 # ECR 变更索引:
+# - ECR-v11-115: SYSDVT 配置键由 WIFI_SYSDVT 改为 SYSDVT, 与 Kconfig 符号及源码消费变量对齐
 # - ECR-v11-119: Build/Compile 的四条 Kbuild 调用加 + 前缀, 使嵌套 make 继承 jobserver 并行度
 
 include $(TOPDIR)/rules.mk
@@ -40,6 +41,8 @@ PKG_BUILD_DIR:=$(KERNEL_BUILD_DIR)/$(PKG_NAME)
 # 变更编号: ECR-v11-054 (wlan_hwifi 与 warp 编译迁入本包, mt_wifi_cmn 与 mt_hwifi、warp 两个旧包退出包扫描)
 # ==============================================================================
 
+# ECR-v11-115: SYSDVT 对应 Kconfig 键 CONFIG_MTK_WIFI7_SYSDVT, 展开为 CONFIG_SYSDVT;
+# 源码消费变量已同步由 CONFIG_WIFI_SYSDVT 改为 CONFIG_SYSDVT.
 PKG_KCONFIG:= \
 	AP_SUPPORT \
 	RT_FIRST_CARD \
@@ -275,7 +278,7 @@ PKG_KCONFIG:= \
 	SINGLE_SKU \
 	SNIFFER_SUPPORT \
 	SNIFFER_RADIOTAP_SUPPORT \
-	WIFI_SYSDVT \
+	SYSDVT \
 	WARP_V2 \
 	OCE_SUPPORT \
 	WIFI_FW_BIN_LOAD \

@@ -13,12 +13,17 @@
 	Module Name: wifi_offload
 	wed.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-115: 引入 warp_meminfo_list.h, 支持 WED_MEM_LEAK_DBG 下记录与查询 WED 内存分配
+ */
 #include <linux/pci.h>
 #include "wed.h"
 #include "warp.h"
 #include "warp_bm.h"
 #include "warp_hw.h"
 #include "warp_utility.h"
+#include "warp_meminfo_list.h" /* ECR-v11-115: WED_MEM_LEAK_DBG 使用 MemInfoList 与 MIList* 接口 */
 
 /*
 *define local function

@@ -13,6 +13,10 @@
 	Module Name:
     meminfo_list.h
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-115: 声明 warp_utility.c 定义的 MemInfoList 与 PktInfoList
+ */
 #ifndef __MEMINFO_LIST_H__
 #define __MEMINFO_LIST_H__
 
@@ -72,6 +76,10 @@ typedef struct _MEM_INFO_LIST {
 	u32 MaxAlcSize;
 	FREE_LIST_POOL *pFreeEntrylist;
 } MEM_INFO_LIST;
+
+/* ECR-v11-115: 定义在 warp_utility.c, 供 wed.c 等其他翻译单元引用 */
+extern MEM_INFO_LIST MemInfoList;
+extern MEM_INFO_LIST PktInfoList;
 
 enum {
 	SHOW_PCALLER_INFO,
