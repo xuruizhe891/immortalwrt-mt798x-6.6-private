@@ -27,6 +27,7 @@
  * - ECR-v11-056: _MacTableDeleteEntry 入口补零地址早退, 防重复删除已清零表项
  * - ECR-v11-057: ie_list 释放补 HOSTAPD 宏条件编译保护
  * - ECR-v11-110: mld_entry_dump 哈希表为空时打印明确提示
+ * - ECR-v11-121: TRTableEntryDump 的 sta_rec_valid/EntryType/CurrTxRate 加 0x 前缀并注明 CurrTxRate 为速率索引; aid_dump 补位序与 AID 对应说明; stainfo 子参数表头补 RSSI/Rate/BSS/NoRxData 说明
  */
 
 #include <rt_config.h>
@@ -79,6 +80,8 @@ static void aid_dump(struct _aid_info *aid_info)
 		return;
 	}
 
+	/* ECR-v11-121: 说明位序方向与 AID 对应关系 */
+	MTWF_PRINT("Note: bit 0 is printed first; bit N corresponds to AID N\n");
 	for (i = 0; i <= aid_info->max_aid; i++) {
 		if (aid_info->aid_bitmap[i/32] > 0) {
 			if (i % 32 == 0) {
@@ -128,8 +131,9 @@ VOID TRTableEntryDump(RTMP_ADAPTER *pAd, INT tr_idx, const RTMP_STRING *caller, 
 	MTWF_PRINT("\tbSwMainSta=%d\n", IS_SW_MAIN_STA(tr_entry));
 	MTWF_PRINT("\thw_wcid=%u\n", tr_entry->HwWcid);
 #endif /* SW_CONNECT_SUPPORT */
-	MTWF_PRINT("\tsta_rec_valid=%x\n", pEntry->sta_rec_valid);
-	MTWF_PRINT("\tEntryType=%x\n", tr_entry->EntryType);
+	/* ECR-v11-121: 状态与枚举值加 0x 前缀, 避免被当作十进制 */
+	MTWF_PRINT("\tsta_rec_valid=0x%x\n", pEntry->sta_rec_valid);
+	MTWF_PRINT("\tEntryType=0x%x\n", tr_entry->EntryType);
 	MTWF_PRINT("\twdev=%p\n", tr_entry->wdev);
 	MTWF_PRINT("\twcid=%d\n", tr_entry->wcid);
 	MTWF_PRINT("\tfunc_tb_idx=%d\n", tr_entry->func_tb_idx);
@@ -161,7 +165,8 @@ VOID TRTableEntryDump(RTMP_ADAPTER *pAd, INT tr_idx, const RTMP_STRING *caller, 
 				 seq_ctrl->RxSeq[0], seq_ctrl->RxSeq[1], seq_ctrl->RxSeq[2], seq_ctrl->RxSeq[3]);
 #endif /* SW_CONNECT_SUPPORT */
 	}
-	MTWF_PRINT("\tCurrTxRate=%x\n", tr_entry->CurrTxRate);
+	/* ECR-v11-121: CurrTxRate 为速率索引, 加 0x 前缀并注明含义 */
+	MTWF_PRINT("\tCurrTxRate=0x%x (rate index)\n", tr_entry->CurrTxRate);
 	MTWF_PRINT("\tQueuing Info\n");
 	MTWF_PRINT("\t\tenq_cap=%d, deq_cap=%d\n", tr_entry->enq_cap, tr_entry->deq_cap);
 	MTWF_PRINT("\t\tQueuedPkt: TxQ[0]=%u, TxQ[1]=%u, TxQ[2]=%u, TxQ[3]=%u, PSQ=%u, DELAYQ=%u\n",
@@ -2708,6 +2713,8 @@ UINT32 traversal_func_dump_entry_associated_to_bss(struct _MAC_TABLE_ENTRY *entr
 			"RSSI0/1/2/3", "PhMd(T/R)", "BW(T/R)", "MCS(T/R)", "SGI(T/R)",
 			"STBC(T/R)", "Rate(T/R)");
 #endif /* CONFIG_HOTSPOT_R2 */
+		/* ECR-v11-121: 说明子参数表头单位与 BSS/MCS 口径 */
+		MTWF_PRINT("Note: RSSI values are in dBm; Rate is in Mbps; BSS = func_tb_idx; MCS shows NSS-MCS for VHT/HE/EHT\n");
 		check_bss->need_print_field_name = 0;
 	}
 
@@ -2976,6 +2983,8 @@ UINT32 traversal_func_dump_entry_psm_by_aid(struct _MAC_TABLE_ENTRY *entry, void
 		MTWF_PRINT("dump PSM info for AID:%d\n", entry->Aid);
 		MTWF_PRINT("\n%-19s\t%s\t%s\t%s\t%-9s\t%s\n",
 			"MAC", "WCID", "BSS", "PSM", "NoRxData", "SLEEP TIME(msec)");
+		/* ECR-v11-121: 说明 NoRxData 单位与 BSS 口径 */
+		MTWF_PRINT("Note: NoRxData is NoDataIdleCount in seconds; BSS = func_tb_idx\n");
 
 		MTWF_PRINT(MACSTR, MAC2STR(entry->Addr));
 		MTWF_PRINT("\t%d", (int)entry->wcid);
@@ -3025,6 +3034,8 @@ UINT32 traversal_func_dump_entry_rate_by_aid(struct _MAC_TABLE_ENTRY *entry, voi
 			"STBC(T/R)", "Rate(T/R)");
 #endif /* CONFIG_HOTSPOT_R2 */
 
+		/* ECR-v11-121: 说明子参数表头单位与 BSS/MCS 口径 */
+		MTWF_PRINT("Note: RSSI values are in dBm; Rate is in Mbps; BSS = func_tb_idx; MCS shows NSS-MCS for VHT/HE/EHT\n");
 		DataRate = 0;
 		getRate(entry->HTPhyMode, &DataRate);
 		MTWF_PRINT(MACSTR, MAC2STR(entry->Addr));

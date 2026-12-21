@@ -41,6 +41,7 @@
  * - ECR-v11-116: show tpinfo 帮助补齐 DBG_LVL 级别并按实际分支列 Host option;
  *   show trinfo 跳过 HWIFI_SUPPORT 下的空 TxRing/RxRing 表、按侧分配 TX/RX 缓冲并把计数改十进制;
  *   Show_MibBucket_Proc 的 PD/MDRDY 计数改十进制; ShowSerProc 状态码附状态名
+ * - ECR-v11-121: wtbl/wtbl_mlo_omac/dumpmem 空参数用法提示, devinfo 输出设备 MAC, stainfo 表头补 RSSI/SNR/Idle/Rate 单位与方向并说明附加行; psedata/tpinfo/mlmeinfo/descinfo 用法示例改用当前接口名; hwcfg_info 能力缺失提示; MibBucket 与 CloneMac 的 adjust 拼写修正; eht_config 标题 EHT 拼写修正; txdinfo/txqinfo/peerinfo 空参数用法提示; connStatus 非 APCLI 接口提示; freqlist 改 MTWF_PRINT; RTMPShowCfgValue 补输入命令名日志; crit_upd 帮助提示的 $(inf_name) 占位改当前接口名; twtsupportinfo 补 twt_support 取值说明; pauseinfo 补位图字节序与 WCID 映射说明; stainfo 附加行 Note 补全字段与尾部 Debug 字段说明, 每项重置 band_idx
  */
 /****************************************************************************
  ****************************************************************************
@@ -5029,21 +5030,21 @@ INT Set_Debug_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 format_error:
 	MTWF_PRINT("Format error! correct format:\n");
-	MTWF_PRINT("iwpriv ra0 set Debug=[DebugLevel]:[DebugCat]:[DebugSubCat]\n");
+	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("iwpriv %s set Debug=[DebugLevel]:[DebugCat]:[DebugSubCat]\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\t[DebugLevel]:0~6 or ?\n");
 	MTWF_PRINT("\t[DebugCat]:0~31 or ?, optional\n");
 	MTWF_PRINT("\t[DebugSubCat]:0~31 or ?, optional\n");
-	MTWF_PRINT("EX: 1.iwpriv ra0 set Debug=2\n");
+	MTWF_PRINT("EX: 1.iwpriv %s set Debug=2\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\t DebugSubCategory[0~2][0~31] = 0xffffffff, DebugSubCategory[3~6][0~31] = 0\n");
-	MTWF_PRINT("    2.iwpriv ra0 set Debug=4:5\n");
+	MTWF_PRINT("    2.iwpriv %s set Debug=4:5\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\t DebugSubCategory[0~4][5] = 0xffffffff, DebugSubCategory[5~6][5] = 0\n");
-	MTWF_PRINT("    3.iwpriv ra0 set Debug=3:10:7\n");
+	MTWF_PRINT("    3.iwpriv %s set Debug=3:10:7\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\t DebugSubCategory[0~3][10] |= (0x1 << 7), DebugSubCategory[4~6][10] &= ~(0x1 << 7)\n");
-	MTWF_PRINT("    4.iwpriv ra0 set Debug=?\n");
+	MTWF_PRINT("    4.iwpriv %s set Debug=?\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\t query category list and current debuglevel value for each category\n");
-	MTWF_PRINT("    5.iwpriv ra0 set Debug=3:?\n");
+	MTWF_PRINT("    5.iwpriv %s set Debug=3:?\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\t query category list and current subcategory bitmap value for each category at DebugLevel 3\n");
-	MTWF_PRINT("    6.iwpriv ra0 set Debug=2:8:?\n");
+	MTWF_PRINT("    6.iwpriv %s set Debug=2:8:?\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\t query subcategory list and current subcategory on/off state for category 8 at DebugLevel 2\n");
 
 	return FALSE;
@@ -5241,16 +5242,16 @@ INT Set_DebugOption_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 usage:
 	MTWF_PRINT("Format error! correct format:\n");
-	MTWF_PRINT("iwpriv ra0 set DebugOption=<CatLvl>:<Intf>:<ThreadId>:<FuncLine>\n");
+	MTWF_PRINT("iwpriv %s set DebugOption=<CatLvl>:<Intf>:<ThreadId>:<FuncLine>\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("Enable (1) or disable (0) to print these in debug log:\n");
 	MTWF_PRINT("  CatLvl: print the debug category and level\n");
 	MTWF_PRINT("  Intf: print the Wi-Fi interface name\n");
 	MTWF_PRINT("  ThreadId: print current thread ID\n");
 	MTWF_PRINT("  FuncLine: print function name and line number\n");
 	MTWF_PRINT("For example:\n");
-	MTWF_PRINT("Enable all options : iwpriv ra0 set DebugOption=1:1:1:1\n");
-	MTWF_PRINT("Disable all options: iwpriv ra0 set DebugOption=0:0:0:0\n");
-	MTWF_PRINT("Enable Intf only   : iwpriv ra0 set DebugOption=0:1:0:0\n");
+	MTWF_PRINT("Enable all options : iwpriv %s set DebugOption=1:1:1:1\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT("Disable all options: iwpriv %s set DebugOption=0:0:0:0\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT("Enable Intf only   : iwpriv %s set DebugOption=0:1:0:0\n", RTMP_OS_NETDEV_NAME(pAd));
 
 	return FALSE;
 }
@@ -5752,8 +5753,11 @@ INT Show_DescInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 
 err:
-	MTWF_PRINT ("Usage:   iwpriv $(inf_name) show descinfo=$(tx/rx):$(resource_idx)\n");
-	MTWF_PRINT ("Example: iwpriv ra0 show descinfo=tx:0\n");
+	/* ECR-v11-121: 用法示例改用当前 netdev 名, 不再输出 shell 变量占位 $(inf_name) 与 $(tx/rx) */
+	MTWF_PRINT("Usage:   iwpriv %s show descinfo=tx:<resource_idx> or descinfo=rx:<resource_idx>\n",
+		RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT("Example: iwpriv %s show descinfo=tx:0\n",
+		RTMP_OS_NETDEV_NAME(pAd));
 #endif /* RTMP_MAC_PCI */
 	return FALSE;
 }
@@ -8407,7 +8411,7 @@ INT Set_DynamicAGG_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 Error:
 	MTWF_PRINT("error input parameter!\n");
 
-	MTWF_PRINT("iwpriv ra0 set DynamicAGG=[aggEn]-[dn_th]-[up_th]-[kp_idx]\n");
+	MTWF_PRINT("iwpriv %s set DynamicAGG=[aggEn]-[dn_th]-[up_th]-[kp_idx]\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("[aggEn]: Force Manual Adjust STA AGG\n");
 	MTWF_PRINT("[dn_th]: STA PER Down Threshold	(per>dn_th,agg--)\n");
 	MTWF_PRINT("[up_th]: STA PER UP Threshold	(per<up_th,agg++)\n");
@@ -9755,7 +9759,7 @@ format_error:
 	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 		"Format error! correct format:\n");
 	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
-		"iwpriv ra0 set twt=[para_id]:[value]\n");
+		"iwpriv %s set twt=[para_id]:[value]\n", RTMP_OS_NETDEV_NAME(ad));
 	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
 		"\t 1. Dump twt parameters, para_id=0\n");
 	MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_TWT, DBG_LVL_INFO,
@@ -11535,7 +11539,8 @@ done:
 		pAd->EthConvert.CloneMacVaild = TRUE;
 	}
 
-	MTWF_PRINT("After ajust, CloneMac = "MACSTR"\n", MAC2STR(pAd->EthConvert.EthCloneMac));
+	/* ECR-v11-121: 修正 ajust 拼写 */
+	MTWF_PRINT("After adjust, CloneMac = "MACSTR"\n", MAC2STR(pAd->EthConvert.EthCloneMac));
 	return TRUE;
 fail:
 	MTWF_PRINT("wrong Mac Address format or length!\n");
@@ -12975,22 +12980,26 @@ static INT dump_mac_table(RTMP_ADAPTER *pAd, UINT32 ent_type, BOOLEAN bReptCli)
 		rssi[i] = -127;
 
 	MTWF_PRINT("\n");
+	/* ECR-v11-121: 表头补 RSSI/SNR/Idle/Rate 单位与 TX/RX 方向 */
 #ifdef CONFIG_HOTSPOT_R2
 	MTWF_PRINT(
-			"\n%-18s%-6s%-5s%-7s%-9s%-4s%-4s%-7s%-20s%-20s%-14s%-10s%-15s%-13s%-10s%-7s%-12s%-7s\n",
+			"\n%-18s%-6s%-5s%-7s%-9s%-4s%-4s%-7s%-20s%-20s%-14s%-10s%-15s%-13s%-10s%-7s%-14s%-7s\n",
 		   "MAC", "MODE", "AID", "WCID", "BSS/BN", "PSM",
-		   "WMM", "MIMOPS", "RSSI0/1/2/3", "SNR0/1/2/3", "PhMd", "BW", "MCS", "SGI",
-		   "STBC",      "Idle", "Rate",     "QosMap");
+		   "WMM", "MIMOPS", "RSSI0/1/2/3(dBm)", "SNR0/1/2/3(dB)", "PhMd", "BW", "MCS", "SGI",
+		   "STBC",      "Idle(s)", "Rate(T/R,Mbps)",     "QosMap");
 #else
 	MTWF_PRINT(
-			"\n%-18s%-6s%-5s%-7s%-9s%-4s%-4s%-7s%-20s%-20s%-12s%-9s%-14s%-13s%-10s%-7s%-10s\n",
+			"\n%-18s%-6s%-5s%-7s%-9s%-4s%-4s%-7s%-20s%-20s%-12s%-9s%-14s%-13s%-10s%-7s%-14s\n",
 		   "MAC", "MODE", "AID", "WCID", "BSS/BN", "PSM",
-		   "WMM", "MIMOPS", "RSSI0/1/2/3", "SNR0/1/2/3", "PhMd(T/R)", "BW(T/R)", "MCS(T/R)", "SGI(T/R)",
-		   "STBC(T/R)", "Idle", "Rate(T/R)");
+		   "WMM", "MIMOPS", "RSSI0/1/2/3(dBm)", "SNR0/1/2/3(dB)", "PhMd(T/R)", "BW(T/R)", "MCS(T/R)", "SGI(T/R)",
+		   "STBC(T/R)", "Idle(s)", "Rate(T/R,Mbps)");
 #endif /* CONFIG_HOTSPOT_R2 */
 #ifdef MWDS
 	MTWF_PRINT("%-8s\n", "MWDSCap");
 #endif /* MWDS */
+	/* ECR-v11-121: 说明每个 STA 行后的附加行字段含义、BSS/BN 与尾部字段 */
+	MTWF_PRINT("Note: additional per-STA lines after each STA row show MaxCap, sta-max-cap, HT Operating Mode, wdev, HTC_ICVErr, HTC_AAD_OM_Force, i/btwt, Time(hh:mm:ss), M2uPackets/M2UBytes and MLR CAPs\n");
+	MTWF_PRINT("Note: BSS/BN = func_tb_idx/band_idx; MCS(T/R) shows NSS-MCS for VHT/HE/EHT; trailing fields after Rate/QosMap are DebugFIFOCount,DebugTxCount,ratio%%; sta_cnt=total (per-band counts)\n");
 
 
 	/* Get connected station rx rate info, use multi sta get by group*/
@@ -13002,6 +13011,9 @@ static INT dump_mac_table(RTMP_ADAPTER *pAd, UINT32 ent_type, BOOLEAN bReptCli)
 		union _HTTRANSMIT_SETTING PhyMode = pEntry->MaxHTPhyMode;
 		struct _RTMP_ADAPTER *ad = NULL;
 		int rssi_len;
+
+		/* ECR-v11-121: 每项重置 band_idx, 避免非 STA 或 wdev 为空的条目沿用前一个 STA 的 band */
+		band_idx = 0;
 
 		if ((ent_type == ENTRY_NONE)) {
 			/* dump all MacTable entries */
@@ -13353,7 +13365,7 @@ static INT dump_mac_table(RTMP_ADAPTER *pAd, UINT32 ent_type, BOOLEAN bReptCli)
 		if (os_snprintf_error(temp_str_len, ret)) {
 			MTWF_PRINT("%s: final_name snprintf error!\n", __func__);
 		}
-		MTWF_PRINT("%-12s", tmp_str);
+		MTWF_PRINT("%-14s", tmp_str);
 #ifdef CONFIG_HOTSPOT_R2
 		MTWF_PRINT("%-7d", (int)pEntry->QosMapSupport);
 #endif
@@ -13926,8 +13938,14 @@ INT show_wtbl_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	asic_dump_wtbl_base_info(pAd);
 
-	if (arg == NULL || strlen(arg) == 0)
+	if (arg == NULL || strlen(arg) == 0) {
+		UINT32 max_wcid = WTBL_MAX_NUM(pAd);
+
+		/* ECR-v11-121: 空参数打印用法提示, 避免只有基础标题 */
+		MTWF_PRINT("usage: show wtbl=<wcid> (0-%u)\n",
+			max_wcid ? max_wcid - 1 : 0);
 		return TRUE;
+	}
 
 	MTWF_PRINT("%s(): arg=%s\n", __func__, (arg == NULL ? "" : arg));
 
@@ -13964,8 +13982,14 @@ INT show_wtbl_mlo_omac_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	struct _RTMP_CHIP_DBG *chip_dbg = hc_get_chip_dbg(ctrl);
 	INT idx = -1;
 
-	if (arg == NULL || strlen(arg) == 0)
+	if (arg == NULL || strlen(arg) == 0) {
+		UINT32 max_wcid = WTBL_MAX_NUM(pAd);
+
+		/* ECR-v11-121: 空参数打印用法提示, 避免无输出 */
+		MTWF_PRINT("usage: show wtbl_mlo_omac=<wcid> (0-%u)\n",
+			max_wcid ? max_wcid - 1 : 0);
 		return TRUE;
+	}
 
 	MTWF_PRINT("%s(): arg=%s\n", __func__, (arg == NULL ? "" : arg));
 
@@ -14027,7 +14051,7 @@ INT show_wtbltlv_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 error:
 	MTWF_PRINT("%s: param = %s not correct\n", __func__, arg);
-	MTWF_PRINT("%s: iwpriv ra0 show wtbltlv=Wcid,CmdId,Action\n", __func__);
+	MTWF_PRINT("%s: iwpriv %s show wtbltlv=Wcid,CmdId,Action\n", __func__, RTMP_OS_NETDEV_NAME(pAd));
 	return 0;
 }
 
@@ -14104,16 +14128,15 @@ INT32 ShowFreqList(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	CHANNEL_CTRL *pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 
 	if (pChCtrl == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "pChCtrl is NULL\n");
+		MTWF_PRINT("pChCtrl is NULL\n");
 		return FALSE;
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
-			"FreqListNum = %d\n", pChCtrl->FreqListNum);
+	/* ECR-v11-121: 改用 MTWF_PRINT, 避免 NOTICE 调试等级过滤导致 show freqlist 无输出 */
+	MTWF_PRINT("FreqListNum = %d\n", pChCtrl->FreqListNum);
 
 	for (i = 0; (i < pChCtrl->FreqListNum) && (pChCtrl->FreqListNum <= MAX_NUM_OF_CHANNELS); i++) {
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_NOTICE,
-			"Freq = %d, channel = %d\n", pChCtrl->FreqList[i],
+		MTWF_PRINT("Freq = %d, channel = %d\n", pChCtrl->FreqList[i],
 			frequency_to_channel(pChCtrl->FreqList[i]));
 	}
 
@@ -14171,6 +14194,8 @@ INT32 show_twt_support_cap_proc(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	}
 #endif /* CONFIG_AP_SUPPORT */
 
+	/* ECR-v11-121: 说明 twt_support 取值含义, 取自 TWT_PROFILE_SUPPORT_* 定义 */
+	MTWF_PRINT("Note: twt_support 0=disable, 1=ITWT, 2=BTWT, 3=BTWT+ITWT\n");
 	return TRUE;
 }
 #endif /* WIFI_TWT_SUPPORT */
@@ -14350,8 +14375,10 @@ INT32 ShowPseData(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 error:
 	/* ECR-v11-100: 参数不足时只打印用法, 按成功返回; 用户看到用法提示即已达成目的 */
-	MTWF_PRINT("param = %s not correct\n", arg);
-	MTWF_PRINT("iwpriv ra0 show psedata=startfid,framenums\n");
+	/* ECR-v11-121: 空参数加引号避免双空格; 示例接口名改用当前 netdev 名 */
+	MTWF_PRINT("param = \"%s\" not correct\n", arg ? arg : "");
+	MTWF_PRINT("usage: iwpriv %s show psedata=startfid,framenums\n",
+		RTMP_OS_NETDEV_NAME(pAd));
 	return TRUE;
 }
 
@@ -14395,6 +14422,8 @@ INT show_pause_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		}
 	}
 
+	/* ECR-v11-121: 说明 DW 字节序与 WCID 位映射, 避免原始字节无法解读 */
+	MTWF_PRINT("Note: each DW is printed MSB-first; bit i of DW d in each AC/TWT bitmap maps to WCID i + d*32\n");
 	for (i = 0; i < band_num; i++) {
 		pu8Raw = (UINT8 *)ppause_bitmap->pause[i];
 		ac_idx = 0;
@@ -14442,11 +14471,11 @@ INT show_TXD_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UINT fid;
 
-	if (arg == NULL)
+	if (arg == NULL || strlen(arg) == 0) {
+		/* ECR-v11-121: 空参数打印用法, 避免只有 Invalid argument */
+		MTWF_PRINT("usage: show txdinfo=<hex_fid>\n");
 		return FALSE;
-
-	if (strlen(arg) == 0)
-		return FALSE;
+	}
 
 	fid = simple_strtol(arg, 0, 16);
 	return ShowTXDInfo(pAd, fid);
@@ -14523,11 +14552,19 @@ INT ShowTXDInfo(RTMP_ADAPTER *pAd, UINT fid)
 INT show_mem_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT i = 0;
+	UINT Addr;
 #ifdef WIFI_UNIFIED_COMMAND
 	RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	INT32 Ret = NDIS_STATUS_SUCCESS;
 #endif /* WIFI_UNIFIED_COMMAND */
-	UINT Addr = os_str_tol(arg, 0, 16);
+
+	if (arg == NULL || *arg == '\0') {
+		/* ECR-v11-121: 空参数打印用法提示, 避免按地址 0 读取 16 行零值 */
+		MTWF_PRINT("usage: show dumpmem=<hex_addr>\n");
+		return TRUE;
+	}
+
+	Addr = os_str_tol(arg, 0, 16);
 
 #ifdef WIFI_UNIFIED_COMMAND
 	if (cap->uni_cmd_support) {
@@ -14630,8 +14667,11 @@ INT show_stainfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	MTWF_PRINT("%s(): i= %d\n", __func__, i);
 
-	if (i != 6)
+	if (i != 6) {
+		/* ECR-v11-121: 参数不足时打印用法 */
+		MTWF_PRINT("usage: show peerinfo=<xx:xx:xx:xx:xx:xx>\n");
 		return FALSE;
+	}
 
 	MTWF_PRINT("\nAddr "MACSTR"\n", MAC2STR(mac_addr));
 #ifdef CONFIG_AP_SUPPORT
@@ -14762,7 +14802,8 @@ INT show_devinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UCHAR *pstr;
 
-	MTWF_PRINT("Device MAC\n");
+	/* ECR-v11-121: 输出实际适配器 MAC, 不再只打印空标题 */
+	MTWF_PRINT("Device MAC: "MACSTR"\n", MAC2STR(pAd->CurrentAddress));
 
 	if (pAd->OpMode == OPMODE_AP)
 		pstr = "AP";
@@ -15797,8 +15838,10 @@ INT show_tpinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	return TRUE;
 err:
+	/* ECR-v11-121: 用法示例改用当前 netdev 名, 不再输出 shell 变量占位 $(inf_name) */
 	MTWF_PRINT
-		("\tiwpriv $(inf_name) show tpinfo=[cpu]-[option]-[param0]-[param1]\n");
+		("\tusage: iwpriv %s show tpinfo=[cpu]-[option]-[param0]-[param1]\n",
+		 RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT
 		("\t[cpu] 0: host, 1: wacpu, 2: wocpu\n");
 	MTWF_PRINT
@@ -15862,7 +15905,9 @@ INT show_mlmeinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 
 err:
-	MTWF_PRINT("\tiwpriv $(inf_name) show mlmeinfo=[que_idx]\n");
+	/* ECR-v11-121: 用法示例改用当前 netdev 名, 不再输出 shell 变量占位 $(inf_name) */
+	MTWF_PRINT("\tusage: iwpriv %s show mlmeinfo=[que_idx]\n",
+		RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\t[que_idx] 0: NormalQue, 1: HighQue, 2: LowQue\n");
 #endif /* LINUX */
 	return TRUE;
@@ -16062,7 +16107,8 @@ INT show_txqinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 
 error:
-
+	/* ECR-v11-121: 空参数或参数不足时打印用法 */
+	MTWF_PRINT("usage: show txqinfo=<wcid>:<pkt_type>:<q_idx>\n");
 	return 0;
 }
 
@@ -16235,8 +16281,11 @@ INT RTMPIoctlConnStatus(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	pObj = (POS_COOKIE) pAd->OS_Cookie;
 	MTWF_DBG(NULL, DBG_CAT_CLIENT, CATCLIENT_APCLI, DBG_LVL_INFO, "==>\n");
 
-	if (pObj->ioctl_if_type != INT_APCLI)
+	if (pObj->ioctl_if_type != INT_APCLI) {
+		/* ECR-v11-121: 说明接口类型限制, 避免只返回 Invalid argument */
+		MTWF_PRINT("connStatus is only supported on APCLI interface\n");
 		return FALSE;
+	}
 
 	ifIndex = pObj->ioctl_if;
 	wdev = &pAd->StaCfg[ifIndex].wdev;
@@ -17177,7 +17226,7 @@ INT Set_RxFilterDropCtrlFrame(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 error:
 	MTWF_PRINT ("Wrong Cmd Format. Plz input:\n");
-	MTWF_PRINT ("iwpriv ra0 set rx_filter_ctrl=[0]-[1]-[2]\n");
+	MTWF_PRINT ("iwpriv %s set rx_filter_ctrl=[0]-[1]-[2]\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT ("  [0]=0: Don't Drop RTS CTRL Frame\n");
 	MTWF_PRINT ("	   1: Drop RTS CTRL Frame)\n");
 	MTWF_PRINT ("  [1]=0: Don't Drop CTS CTRL Frame\n");
@@ -17597,46 +17646,46 @@ INT Set_TxBfProfileTag_Help(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT (
 				 "========================================================================================================================\n"
 				 "TxBfProfile Tag1 setting example :\n"
-				 "iwpriv ra0 set TxBfProfileTagPfmuIdx  =xx\n"
-				 "iwpriv ra0 set TxBfProfileTagBfType   =xx (0: iBF; 1: eBF)\n"
-				 "iwpriv ra0 set TxBfProfileTagBw       =xx (0/1/2/3 : BW20/40/80/160NC)\n"
-				 "iwpriv ra0 set TxBfProfileTagSuMu     =xx (0:SU, 1:MU)\n"
-				 "iwpriv ra0 set TxBfProfileTagInvalid  =xx (0: valid, 1: invalid)\n"
-				 "iwpriv ra0 set TxBfProfileTagMemAlloc =xx:xx:xx:xx:xx:xx:xx:xx (mem_row, mem_col), ..\n"
-				 "iwpriv ra0 set TxBfProfileTagMatrix   =nrow:nol:ng:LM\n"
-				 "iwpriv ra0 set TxBfProfileTagSnr      =SNR_STS0:SNR_STS1:SNR_STS2:SNR_STS3\n"
+				 "iwpriv %s set TxBfProfileTagPfmuIdx  =xx\n"
+				 "iwpriv %s set TxBfProfileTagBfType   =xx (0: iBF; 1: eBF)\n"
+				 "iwpriv %s set TxBfProfileTagBw       =xx (0/1/2/3 : BW20/40/80/160NC)\n"
+				 "iwpriv %s set TxBfProfileTagSuMu     =xx (0:SU, 1:MU)\n"
+				 "iwpriv %s set TxBfProfileTagInvalid  =xx (0: valid, 1: invalid)\n"
+				 "iwpriv %s set TxBfProfileTagMemAlloc =xx:xx:xx:xx:xx:xx:xx:xx (mem_row, mem_col), ..\n"
+				 "iwpriv %s set TxBfProfileTagMatrix   =nrow:nol:ng:LM\n"
+				 "iwpriv %s set TxBfProfileTagSnr      =SNR_STS0:SNR_STS1:SNR_STS2:SNR_STS3\n"
 				 "\n\n"
 				 "TxBfProfile Tag2 setting example :\n"
-				 "iwpriv ra0 set TxBfProfileTagSmtAnt   =xx (11:0)\n"
-				 "iwpriv ra0 set TxBfProfileTagSeIdx    =xx\n"
-				 "iwpriv ra0 set TxBfProfileTagRmsdThrd =xx\n"
-				 "iwpriv ra0 set TxBfProfileTagMcsThrd  =xx:xx:xx:xx:xx:xx (MCS TH L1SS:S1SS:L2SS:....)\n"
-				 "iwpriv ra0 set TxBfProfileTagTimeOut  =xx\n"
-				 "iwpriv ra0 set TxBfProfileTagDesiredBw=xx (0/1/2/3 : BW20/40/80/160NC)\n"
-				 "iwpriv ra0 set TxBfProfileTagDesiredNc=xx\n"
-				 "iwpriv ra0 set TxBfProfileTagDesiredNr=xx\n"
+				 "iwpriv %s set TxBfProfileTagSmtAnt   =xx (11:0)\n"
+				 "iwpriv %s set TxBfProfileTagSeIdx    =xx\n"
+				 "iwpriv %s set TxBfProfileTagRmsdThrd =xx\n"
+				 "iwpriv %s set TxBfProfileTagMcsThrd  =xx:xx:xx:xx:xx:xx (MCS TH L1SS:S1SS:L2SS:....)\n"
+				 "iwpriv %s set TxBfProfileTagTimeOut  =xx\n"
+				 "iwpriv %s set TxBfProfileTagDesiredBw=xx (0/1/2/3 : BW20/40/80/160NC)\n"
+				 "iwpriv %s set TxBfProfileTagDesiredNc=xx\n"
+				 "iwpriv %s set TxBfProfileTagDesiredNr=xx\n"
 				 "\n\n"
 				 "Read TxBf profile Tag :\n"
-				 "iwpriv ra0 set TxBfProfileTagRead     =xx (PFMU ID)\n"
+				 "iwpriv %s set TxBfProfileTagRead     =xx (PFMU ID)\n"
 				 "\n"
 				 "Write TxBf profile Tag :\n"
-				 "iwpriv ra0 set TxBfProfileTagWrite    =xx (PFMU ID)\n"
+				 "iwpriv %s set TxBfProfileTagWrite    =xx (PFMU ID)\n"
 				 "When you use one of relative CMD to update one of tag parameters, you should call TxBfProfileTagWrite to update Tag\n"
 				 "\n\n"
 				 "Read TxBf profile Data	:\n"
-				 "iwpriv ra0 set TxBfProfileDataRead    =xx (PFMU ID)\n"
+				 "iwpriv %s set TxBfProfileDataRead    =xx (PFMU ID)\n"
 				 "\n"
 				 "Write TxBf profile Data :\n"
-				 "iwpriv ra0 set TxBfProfileDataWrite   =BW :subcarrier:phi11:psi2l:Phi21:Psi31:Phi31:Psi41:Phi22:Psi32:Phi32:Psi42:Phi33:Psi43\n"
-				 "iwpriv ra0 set TxBfProfileDataWriteAll=Profile ID : BW (BW       : 0x00 (20M) , 0x01 (40M), 0x02 (80M), 0x3 (160M)\n"
+				 "iwpriv %s set TxBfProfileDataWrite   =BW :subcarrier:phi11:psi2l:Phi21:Psi31:Phi31:Psi41:Phi22:Psi32:Phi32:Psi42:Phi33:Psi43\n"
+				 "iwpriv %s set TxBfProfileDataWriteAll=Profile ID : BW (BW       : 0x00 (20M) , 0x01 (40M), 0x02 (80M), 0x3 (160M)\n"
 				 "When you use CMD TxBfProfileDataWrite to update profile data per subcarrier, you should call TxBfProfileDataWriteAll to update all of\n"
 				 "subcarrier's profile data.\n\n"
 				 "Read TxBf profile PN	:\n"
-				 "iwpriv ra0 set TxBfProfilePnRead      =xx (PFMU ID)\n"
+				 "iwpriv %s set TxBfProfilePnRead      =xx (PFMU ID)\n"
 				 "\n"
 				 "Write TxBf profile PN :\n"
-				 "iwpriv ra0 set TxBfProfilePnWrite     =Profile ID:BW:1STS_Tx0:1STS_Tx1:1STS_Tx2:1STS_Tx3:2STS_Tx0:2STS_Tx1:2STS_Tx2:2STS_Tx3:3STS_Tx1:3STS_Tx2:3STS_Tx3\n"
-				 "========================================================================================================================\n");
+				 "iwpriv %s set TxBfProfilePnWrite     =Profile ID:BW:1STS_Tx0:1STS_Tx1:1STS_Tx2:1STS_Tx3:2STS_Tx0:2STS_Tx1:2STS_Tx2:2STS_Tx3:3STS_Tx1:3STS_Tx2:3STS_Tx3\n"
+				 "========================================================================================================================\n", RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd));
 	return TRUE;
 }
 
@@ -18878,9 +18927,9 @@ INT Set_TxBfSndCnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 error:
 	MTWF_PRINT ("Read Info:\n");
-	MTWF_PRINT ("  iwpriv ra0 set TxBfSndCnt=0\n");
+	MTWF_PRINT ("  iwpriv %s set TxBfSndCnt=0\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT ("Set Snd Cnt Limit Manully:\n");
-	MTWF_PRINT ("  iwpriv ra0 set TxBfSndCnt=1-[1]\n");
+	MTWF_PRINT ("  iwpriv %s set TxBfSndCnt=1-[1]\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT ("                              [1]: Cnt Limit (0: reset default, 1-65535: Cnt Limit)\n");
 
 	return TRUE;
@@ -19253,7 +19302,7 @@ INT set_mec_ctrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 error:
 	MTWF_PRINT ("Wrong Cmd Format. Plz input:\n");
-	MTWF_PRINT ("iwpriv ra0 set mec_ctrl=[0]-[1]-[2]-[3]-[4]\n");
+	MTWF_PRINT ("iwpriv %s set mec_ctrl=[0]-[1]-[2]-[3]-[4]\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT ("  [0]=0: Read Info: =0-[1]\n");
 	MTWF_PRINT ("                 , [1]: Read Type (Optional, 0 for all, BIT(1) for Algo En, BIT(2) for Algo Thr)\n");
 	MTWF_PRINT ("  [0]=1: Set AMSDU Algo Enable: =1-[1]-[2] \n");
@@ -19819,7 +19868,7 @@ INT set_ant_tx_rx_ant_mode(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (arg == NULL || strlen(arg) == 0) {
 		MTWF_PRINT("Format error! no arg input!\n");
-		MTWF_PRINT("Usage: iwpriv ra0 set ant_mode=[band_idx]-[tx_ant]-[rx_ant]\n");
+		MTWF_PRINT("Usage: iwpriv %s set ant_mode=[band_idx]-[tx_ant]-[rx_ant]\n", RTMP_OS_NETDEV_NAME(pAd));
 		return  FALSE;
 	}
 
@@ -19834,7 +19883,7 @@ INT set_ant_tx_rx_ant_mode(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		}
 	} else {
 		MTWF_PRINT("Format error! no arg input!\n");
-		MTWF_PRINT("Usage: iwpriv ra0 set ant_mode=[band_idx]-[tx_ant]-[rx_ant]\n");
+		MTWF_PRINT("Usage: iwpriv %s set ant_mode=[band_idx]-[tx_ant]-[rx_ant]\n", RTMP_OS_NETDEV_NAME(pAd));
 		return  FALSE;
 	}
 
@@ -19849,7 +19898,7 @@ INT set_ant_tx_rx_ant_mode(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		}
 	} else {
 		MTWF_PRINT("Format error! only 1 arg input!\n");
-		MTWF_PRINT("Usage: iwpriv ra0 set ant_mode=[band_idx]-[tx_ant]-[rx_ant]\n");
+		MTWF_PRINT("Usage: iwpriv %s set ant_mode=[band_idx]-[tx_ant]-[rx_ant]\n", RTMP_OS_NETDEV_NAME(pAd));
 		return  FALSE;
 	}
 
@@ -19864,7 +19913,7 @@ INT set_ant_tx_rx_ant_mode(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		}
 	} else {
 		MTWF_PRINT("Format error! only 2 args input!\n");
-		MTWF_PRINT("Usage: iwpriv ra0 set ant_mode=[band_idx]-[tx_ant]-[rx_ant]\n");
+		MTWF_PRINT("Usage: iwpriv %s set ant_mode=[band_idx]-[tx_ant]-[rx_ant]\n", RTMP_OS_NETDEV_NAME(pAd));
 		return  FALSE;
 	}
 
@@ -20022,6 +20071,10 @@ INT RTMPShowCfgValue(
 	INT	Status = 0;
 	int ret, left_buf_size;
 
+	/* ECR-v11-121: 配置项 show 补输入命令名日志 */
+	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+		"show %s\n", pName ? pName : "");
+
 	for (PRTMP_PRIVATE_STA_SHOW_CFG_VALUE_PROC = RTMP_PRIVATE_STA_SHOW_CFG_VALUE_PROC;
 		 PRTMP_PRIVATE_STA_SHOW_CFG_VALUE_PROC->name; PRTMP_PRIVATE_STA_SHOW_CFG_VALUE_PROC++) {
 		if (!strcmp(pName, PRTMP_PRIVATE_STA_SHOW_CFG_VALUE_PROC->name)) {
@@ -20128,7 +20181,7 @@ INT set_background_scan_cfg(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (Recv != 1) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR, "Format Error!\n");
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
-				 "iwpriv ra0 set bgndscancfg=[IPI_TH]\n");
+				 "iwpriv %s set bgndscancfg=[IPI_TH]\n", RTMP_OS_NETDEV_NAME(pAd));
 	} else {
 		pAd->BgndScanCtrl.ipi_th = ipith;
 		MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_INFO, "ipith = %d\n", ipith);
@@ -20155,7 +20208,7 @@ INT set_background_scan_cfg(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (Recv != 7) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR, "Format Error!\n");
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCAN, DBG_LVL_ERROR,
-				 "iwpriv ra0 set bgndscancfg=[Scan_Duration]-[Partial_Scan_Interval]-[Noisy_TH]-[BusyTime_TH]-[IPI_TH]-[Driver_trigger_Support]-[BGND_Support]\n");
+				 "iwpriv %s set bgndscancfg=[Scan_Duration]-[Partial_Scan_Interval]-[Noisy_TH]-[BusyTime_TH]-[IPI_TH]-[Driver_trigger_Support]-[BGND_Support]\n", RTMP_OS_NETDEV_NAME(pAd));
 	} else {
 		pAd->BgndScanCtrl.ScanDuration = bgndscanduration;
 		pAd->BgndScanCtrl.PartialScanInterval = bgndscaninterval;
@@ -21486,7 +21539,7 @@ err3:
 err2:
 	MTWF_PRINT(" -no wdev_idx: 0x%x [ERROR 2]\n", wdev_idx);
 err1:
-	MTWF_PRINT("Usage:\niwpriv ra0 set protect=[wdev_idx]-[mode]+...\n");
+	MTWF_PRINT("Usage:\niwpriv %s set protect=[wdev_idx]-[mode]+...\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("       mode: [erp|no|non_member|ht20|non_ht_mixmode|longnav|gf|rifs|rdg|force_rts]\n");
 end:
 	return TRUE;
@@ -22927,12 +22980,13 @@ INT Show_MibBucket_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("Rx Ofdm Green Mdry Time = %u\n", pAd->OneSecMibBucket.RxOfdmGreenMdrdyTime);
 		MTWF_PRINT("My MAC2PHY Tx Time = %u\n", pAd->OneSecMibBucket.MyMac2phyTxTime);
 
-		MTWF_PRINT("after ajust, my tx airtime = %u\n", pAd->OneSecMibBucket.MyAjustTxAirTime);
-		MTWF_PRINT("after ajust, my rx airtime = %u\n", pAd->OneSecMibBucket.MyAjustRxAirTime);
-		MTWF_PRINT("after ajust, obss airtime = %u\n", pAd->OneSecMibBucket.AjustObssAirTime);
+		/* ECR-v11-121: 修正 ajust 拼写 */
+		MTWF_PRINT("after adjust, my tx airtime = %u\n", pAd->OneSecMibBucket.MyAjustTxAirTime);
+		MTWF_PRINT("after adjust, my rx airtime = %u\n", pAd->OneSecMibBucket.MyAjustRxAirTime);
+		MTWF_PRINT("after adjust, obss airtime = %u\n", pAd->OneSecMibBucket.AjustObssAirTime);
 
-		MTWF_PRINT("after ajust, MibBss0CtrlFrameCntTime = %u\n", pAd->OneSecMibBucket.MibBss0CtrlFrameCntTime);
-		MTWF_PRINT("after ajust, MibCntAmpduTime = %u\n", pAd->OneSecMibBucket.MibCntAmpduTime);
+		MTWF_PRINT("after adjust, MibBss0CtrlFrameCntTime = %u\n", pAd->OneSecMibBucket.MibBss0CtrlFrameCntTime);
+		MTWF_PRINT("after adjust, MibCntAmpduTime = %u\n", pAd->OneSecMibBucket.MibCntAmpduTime);
 
 		MTWF_PRINT("My Tx Data Air Time = %u\n", pAd->OneSecMibBucket.TxDataAirtime);
 		MTWF_PRINT("My Rx Data Air Time = %u\n", pAd->OneSecMibBucket.RxDataAirtime);
@@ -23426,8 +23480,10 @@ INT32 show_hwcfg_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (ops->show_hwcfg_info)
 		ops->show_hwcfg_info(pAd);
-	else
-		return FALSE;
+	else {
+		/* ECR-v11-121: 回调未实现时打印能力缺失提示, 避免只返回 Invalid argument */
+		MTWF_PRINT("show_hwcfg_info is not supported on this chip\n");
+	}
 
 	return TRUE;
 }
@@ -24332,7 +24388,7 @@ INT Set_MloAgcTx_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("Format Error! ArgNum = %d != %d\n",
 			u4Recv, MLO_CMD_SET_MLOAGCTX_ARG_NUM);
 
-		MTWF_PRINT("iwpriv ra0 set mloagctx= [MldRecIdx]:[Link]:[Ac]:[DispPol]:[MGF]:[Ratio]:[Order]\n");
+		MTWF_PRINT("iwpriv %s set mloagctx= [MldRecIdx]:[Link]:[Ac]:[DispPol]:[MGF]:[Ratio]:[Order]\n", RTMP_OS_NETDEV_NAME(pAd));
 		Status = NDIS_STATUS_FAILURE;
 	}
 	if (u4MldRecIdx >= MAX_MLO_MGMT_SUPPORT_MLD_NUM) {
@@ -24383,7 +24439,7 @@ INT Set_MloAgcTrig_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("Format Error! ArgNum = %d != %d\n",
 			u4Recv, MLO_CMD_SET_MLOAGCTRIG_ARG_NUM);
 
-		MTWF_PRINT("iwpriv ra0 set mloagctx= [MldRecIdx]:[Link]:[Ac]:[DispPol]:[MGF]:[Ratio]\n");
+		MTWF_PRINT("iwpriv %s set mloagctx= [MldRecIdx]:[Link]:[Ac]:[DispPol]:[MGF]:[Ratio]\n", RTMP_OS_NETDEV_NAME(pAd));
 		Status = NDIS_STATUS_FAILURE;
 	}
 	if (u4MldRecIdx >= MAX_MLO_MGMT_SUPPORT_MLD_NUM) {
@@ -24430,7 +24486,7 @@ INT Set_MloOptionCtrl_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("Format Error! ArgNum = %d != %d\n",
 			u4Recv, MLO_CMD_SET_MLOOPTIONCTRL_ARG_NUM);
 
-		MTWF_PRINT("iwpriv ra0 set mlooption= [OptionType]:[Value]\n");
+		MTWF_PRINT("iwpriv %s set mlooption= [OptionType]:[Value]\n", RTMP_OS_NETDEV_NAME(pAd));
 		Status = NDIS_STATUS_FAILURE;
 	}
 
@@ -24461,7 +24517,8 @@ INT show_eht_config(
 		MTWF_PRINT("No wpf_cfg for this wdev?!\n");
 			return FALSE;
 	}
-	MTWF_PRINT("Show ETH Config:\n");
+	/* ECR-v11-121: 修正 EHT 拼写 */
+	MTWF_PRINT("Show EHT Config:\n");
 	MTWF_PRINT("\tnsep_priority_access_enable: %d\n",
 		wlan_config_get_nsep_priority_access(wdev));
 	MTWF_PRINT("\tnsep_unsolicited_epcs_response: %d\n",
@@ -25210,7 +25267,7 @@ err:
 		RTMPFreeNdisPacket(pAd, MgmtPkt);
 
 	MTWF_PRINT
-		("\tiwpriv $(inf_name) set crit_upd=[bss]-[scope]-[debug]\n");
+		("\tiwpriv %s set crit_upd=[bss]-[scope]-[debug]\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT
 		("\t[bss] bss index (0~BssidNum-1)\n");
 	MTWF_PRINT
@@ -25300,7 +25357,7 @@ INT set_tx_null_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	}
 	return TRUE;
 err:
-	MTWF_PRINT("iwpriv ra0 set tx_null=<AP|APC (0|1)>:<wcid(<255)>\n");
+	MTWF_PRINT("iwpriv %s set tx_null=<AP|APC (0|1)>:<wcid(<255)>\n", RTMP_OS_NETDEV_NAME(pAd));
 	return FALSE;
 }
 

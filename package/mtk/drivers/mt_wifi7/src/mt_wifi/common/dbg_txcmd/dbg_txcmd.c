@@ -14,6 +14,10 @@
  ***************************************************************************
 
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ */
 #include "rt_config.h"
 #include "dbg_txcmd.h"
 #include "dbg_txcmd_framework.h"
@@ -64,7 +68,7 @@ static INT txcmdsu_dbg_manual_mode_tx(struct _RTMP_ADAPTER *ad, struct wifi_dev 
 
 	if (recv != 9) {
 	DBG_TXCMD_LOG("Invalid input! input:%d", recv);
-	DBG_TXCMD_LOG("iwpriv ra0 set dbg_txcmd=txcmdsu-1-[Type]-[TxMode]-[BW]-[RATE]-[Nss]-[GI]-[HeLTF]-[ECC]-[STBC]");
+	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ DBG_TXCMD_LOG("iwpriv %s set dbg_txcmd=txcmdsu-1-[Type]-[TxMode]-[BW]-[RATE]-[Nss]-[GI]-[HeLTF]-[ECC]-[STBC]", RTMP_OS_NETDEV_NAME(ad));
 	DBG_TXCMD_LOG("[Type]0=TXDATA, 1=Protect, 2=Trigger");
 	DBG_TXCMD_LOG("[TxMode]CCK=0, OFDM=1, HT=2, GF=3, VHT=4, HE_SU=8, HE_EXT_SU=9, HE_TRIG=10");
 	DBG_TXCMD_LOG("[BW]BW20=0, BW40=1, BW80=2,BW160=3");
@@ -114,7 +118,7 @@ static INT txcmdsu_dbg_configure(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev
 
 	if (recv != 3) {
 		DBG_TXCMD_LOG("Invalid cmd input! input: %d", recv);
-		DBG_TXCMD_LOG("iwpriv ra0 set dvt=txcmdsu-2-[Type][ValType][Val]");
+		DBG_TXCMD_LOG("iwpriv %s set dvt=txcmdsu-2-[Type][ValType][Val]", RTMP_OS_NETDEV_NAME(ad));
 		DBG_TXCMD_LOG("[Type]0: TXDATA, 1: Protect, 2: Trigger");
 		DBG_TXCMD_LOG("[ValType]");
 		DBG_TXCMD_LOG("\t%d:TXCMD_SU_VAL_PROTECT_EN (Type: TRIG/TXDATA)", TXCMD_SU_VAL_PROTECT_EN);
@@ -339,7 +343,7 @@ static INT txcmdsu_dbg_txctrl_get(struct _RTMP_ADAPTER *ad, struct wifi_dev *wde
 
 	if (recv < 1) {
 		DBG_TXCMD_LOG("Invalid cmd input! input: %d", recv);
-		DBG_TXCMD_LOG("iwpriv ra0 set dbg_txcmd=txcmdsu-4-[Type]");
+		DBG_TXCMD_LOG("iwpriv %s set dbg_txcmd=txcmdsu-4-[Type]", RTMP_OS_NETDEV_NAME(ad));
 		DBG_TXCMD_LOG("[Type]0: TXDATA, 1: Protect, 2: Trigger");
 	}
 

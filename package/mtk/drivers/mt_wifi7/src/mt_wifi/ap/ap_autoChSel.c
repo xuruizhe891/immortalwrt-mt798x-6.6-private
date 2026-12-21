@@ -21,6 +21,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-100: show 默认设置输出改按剩余长度判截断, 越界前退出
+ * - ECR-v11-121: show AcsInfo 修正 Dynamic info 拼写; The latest ACS 时间标签注明为 uptime; Time 行补 MIB 桶与 ChUtilRatio 说明
  */
 
 #include "rt_config.h"
@@ -7110,7 +7111,8 @@ INT show_acs_debug_proc(
 	MTWF_PRINT("ACSSwChThr=%d %%\n", pAd->ApCfg.AcsCfg.ACSSwChThr);
 	MTWF_PRINT("ObssWeight=%d\n", pAutoChSelCtrl->ObssWeight);
 
-	MTWF_PRINT("\nDaynamic info:\n");
+	/* ECR-v11-121: 修正 Dynamic info 拼写 */
+	MTWF_PRINT("\nDynamic info:\n");
 	MTWF_PRINT("-----------\n");
 	MTWF_PRINT("ACSCheckCount=%d\n", pAutoChSelCtrl->ACSCheckCount);
 	MTWF_PRINT("ChListNum=%d\n", pAutoChSelCtrl->ChListNum);
@@ -7120,7 +7122,8 @@ INT show_acs_debug_proc(
 	MTWF_PRINT("AutoNormTriggerCount=%d\n", pAutoChSelCtrl->AutoNormTriggerCount);
 	MTWF_PRINT("AutoEmergTriggerCount=%d\n", pAutoChSelCtrl->AutoEmergTriggerCount);
 	MTWF_PRINT("CmdTriggerCount=%d\n", pAutoChSelCtrl->CmdTriggerCount);
-	MTWF_PRINT("The latest ACS:%u ms, type:%s, channel = %d\n",
+	/* ECR-v11-121: LatestACSTimeNode 存的是 jiffies 时间点, 标签注明 uptime 避免误读为耗时 */
+	MTWF_PRINT("The latest ACS at uptime:%u ms, type:%s, channel = %d\n",
 		jiffies_to_msecs(pAutoChSelCtrl->LatestACSTimeNode),
 		(pAutoChSelCtrl->LatestACSType == ACS_EXECUTE_TYPE_NORMAL_MODE)
 			? "NORMAL_MODE"
@@ -7159,6 +7162,8 @@ INT show_acs_debug_proc(
 			pAd->OneSecMibBucket.MyTxAirtime,
 			pAd->OneSecMibBucket.MyRxAirtime,
 			ChUtilRatio);
+		/* ECR-v11-121: 说明时间计数来源与 ChUtilRatio 的计算口径 */
+		MTWF_PRINT("Note: OBSS/NonWifi(EDCCA)/Busy/MyTx/MRx are raw one-second MIB bucket counters; ChUtilRatio = (OBSS+NonWifi)/10000 (percent)\n");
 	}
 
 	show_acs_default_settings(arg);

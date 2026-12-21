@@ -46,6 +46,7 @@
  *   统计命令在统一命令路径改用固件一秒统计字段(OneSecRxBytes 与
  *   one_sec_rx_pkts), 删除无更新点的发送侧 AMPDU 与 TxAMSDU 打印, 并注明字节与包来源
  * - ECR-v11-112: Show_Sat_Proc 的 BSS 段头改用实际 netdev 名, 无 if_dev 时回退原格式
+ * - ECR-v11-121: iwpriv show 输出显示修正: 统计字节回退、速率换算与字段/表头/单位/空参数提示修正; scan_table 表头单次打印、rate_report 补 Success/Fail 格式与 STBC/GI 原始计数说明及 TX/RX 相同提示、stacountinfo 增 BSS/Band 列、stat/stat_reset 的 TransmittedFrameCount 取 TransmittedFragmentCount、mbss 表头列对齐、一秒字节来源与平均速率说明、txbfinfo 的 320MHz 与反馈标签拼写修正、sta_keepalive 标注 seconds; Get_Pkt_Cnt_Per_Sta 的 WCID 上界改 >=; PktPwr 越界日志补 %d 参数; mgmtrate/highprirate/mcastrate 的 Transmit 原始字说明; mcastrate 改用局部副本避免修改运行配置
  */
 
 #include "rt_config.h"
@@ -2716,19 +2717,17 @@ INT Show_ScanTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return TRUE;
 	}
 	MTWF_PRINT("Total=%-4d\n", ScanTab->BssNr);
+	/* ECR-v11-121: 表头只打印一次, 避免每个表项重复两行 */
+	MTWF_PRINT("%-4s%-4s%-20s%-33s", "NO", "CH", "BSSID", "SSID");
+#ifdef FTM_SUPPORT
+	MTWF_PRINT("%-8s%-8s", "FTM-R", "FTM-I");
+#endif /* FTM_SUPPORT */
+	MTWF_PRINT("%-23s\n", "Security");
 	for (i = 0; i < ScanTab->BssNr; i++) {
 		pBss = &ScanTab->BssEntry[i];
 
 		if (pBss->Channel == 0)
 			break;
-
-		/* Title log */
-		MTWF_PRINT("%-4s%-4s%-20s%-33s", "NO", "CH", "BSSID", "SSID");
-#ifdef FTM_SUPPORT
-		MTWF_PRINT("%-8s%-8s", "FTM-R", "FTM-I");
-#endif /* FTM_SUPPORT */
-		MTWF_PRINT("%-23s\n", "Security");
-		/* Title log end */
 
 		/* NO, CH, BSSID, SSID */
 		MTWF_PRINT("%-4d%-4d%02x:%02x:%02x:%02x:%02x:%02x   %-33s",
@@ -3328,7 +3327,7 @@ INT mtk_send_offchannel_action_frame(PRTMP_ADAPTER pAd, struct wifi_dev *wdev, s
 #define IWPRIV_HELP_MSG_LINE_SIZE 100
 
 
-UINT16 iwprivPhyStatHelp(char *src, UINT16 limitLen)
+UINT16 iwprivPhyStatHelp(RTMP_ADAPTER *pAd, char *src, UINT16 limitLen)
 {
 	UINT16 totalLen = 0, tmpLen = 0;
 	char line[IWPRIV_HELP_MSG_LINE_SIZE] = {0};
@@ -3352,11 +3351,11 @@ UINT16 iwprivPhyStatHelp(char *src, UINT16 limitLen)
 			return 0;
 		}
 	}
-	MTWF_PRINT("%s iwpriv ra0 phystate read(write)=Idx \n", __func__);
+	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("%s iwpriv %s phystate read(write)=Idx \n", __func__, RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("%s\n", src);
 	return totalLen;
 }
-void showPhyStatHelpMsg(RTMP_IOCTL_INPUT_STRUCT *pIoctlCmdStr, UINT16 (*handler)(char *, UINT16))
+void showPhyStatHelpMsg(RTMP_ADAPTER *pAd, RTMP_IOCTL_INPUT_STRUCT *pIoctlCmdStr, UINT16 (*handler)(RTMP_ADAPTER *, char *, UINT16))
 {
 	char msg[IWPRIV_HELP_MSG_LINE_SIZE * 4];
 	UINT16 len = 0;
@@ -3364,7 +3363,7 @@ void showPhyStatHelpMsg(RTMP_IOCTL_INPUT_STRUCT *pIoctlCmdStr, UINT16 (*handler)
 
 	/* ECR-v11-100: 帮助文本先写内核缓冲, 再用 copy_to_user 复制, 不在内核直接写用户指针. */
 	os_zero_mem(msg, sizeof(msg));
-	len = handler(msg, sizeof(msg));
+	len = handler(pAd, msg, sizeof(msg));
 	if (len == 0)
 		return;
 
@@ -11477,7 +11476,7 @@ INT RTMPPhyState(
 		if (copy_from_user(&first_char, pIoctlCmdStr->u.data.pointer, 1))
 			return -EFAULT;
 		if (first_char == '\0') {
-			showPhyStatHelpMsg(pIoctlCmdStr, iwprivPhyStatHelp);
+			showPhyStatHelpMsg(pAd, pIoctlCmdStr, iwprivPhyStatHelp);
 			return Status;
 		}
 	}
@@ -13032,7 +13031,7 @@ INT Set_AP_PKT_PWR(
 		pAd->ApCfg.MBSSID[apidx].TxPwrAdj = input;
 	else
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
-			"AP[%d]->PktPwr: Out of Range\n");
+			"AP[%d]->PktPwr: Out of Range\n", apidx);
 
 	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_INFO, "AP[%d]->PktPwr: %d\n", apidx,
 			 pAd->ApCfg.MBSSID[apidx].TxPwrAdj);
@@ -15054,7 +15053,9 @@ INT Show_Radio_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			if (pSta && IS_ENTRY_CLIENT(pSta) && pSta->Sst == SST_ASSOC &&
 				((struct _RTMP_ADAPTER *)pSta->pAd) == pAd) {
 				tx_pkts_sum += pSta->mpdu_attempts.QuadPart;
-				tx_bytes_sum += (INT64)pSta->TxBytes;
+				tx_bytes_sum += (INT64)(pSta->TxBytes ? pSta->TxBytes : pSta->TxDataPacketByte.QuadPart);
+				/* ECR-v11-121: 一秒字节取固件 ADM 事件字段; 主机一秒差分 Update_LastSec_TXRX_Stats
+				 * 在 HWIFI_SUPPORT 下不调用, 主机一秒字段恒 0, 不能作为回退来源 */
 				tx_1s_bytes_sum += (INT64)pSta->OneSecTxBytes;
 				rx_1s_bytes_sum += (INT64)pSta->OneSecRxBytes;
 			}
@@ -15087,16 +15088,17 @@ INT Show_Radio_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		+ ctrl->rdev.pRadioCtrl->RxMICErrorCount.QuadPart
 		+ ctrl->rdev.pRadioCtrl->RxCRCErrorCount.QuadPart));
 	MTWF_PRINT("ThroughPut(TX Kbps)	= %lld\n",
-		(tx_1s_bytes_sum >> 7));
+		(tx_1s_bytes_sum * 8 / 1000));
 	/* ECR-v11-110: 统一命令路径的 1 秒 RX 字节取固件 ADM 事件的 OneSecRxBytes 汇总 */
 	MTWF_PRINT("ThroughPut(RX Kbps)	= %lld\n",
-		((uni_cmd ? rx_1s_bytes_sum : ctrl->rdev.pRadioCtrl->LastSecRxByte.QuadPart) >> 7));
-	MTWF_PRINT("Note: TxDataPacketCnt=MPDU attempts sum; TxDataPacketByte=ADM TxBytes sum; TxUnicastCnt=WlanCounters MSDU count\n");
+		((uni_cmd ? rx_1s_bytes_sum : ctrl->rdev.pRadioCtrl->LastSecRxByte.QuadPart) * 8 / 1000));
+	MTWF_PRINT("Note: TxDataPacketCnt=MPDU attempts sum; TxDataPacketByte=ADM TxBytes sum (host TxDataPacketByte fallback when 0); TxUnicastCnt=WlanCounters MSDU count; RxDataByte=WlanCounters RX event sum, RxDataPacketByte=host RX counters; uc/mc/bc Tx counters may stay 0 on unified command path\n");
+	MTWF_PRINT("Note: ThroughPut(TX/RX Kbps) uses firmware 1-second byte counters (OneSecTxBytes/OneSecRxBytes); 0 means no traffic reported in the last second\n");
 	MTWF_PRINT("PER(pct from start)	= %u\n", ctrl->rdev.pRadioCtrl->TotalPER);
 	MTWF_PRINT("Total PER(Last Sec)	= %u\n", ctrl->rdev.pRadioCtrl->Last1SecPER);
 	MTWF_PRINT("Data				BK		BE		VI		VO\n");
 	if (uni_cmd) {
-		MTWF_PRINT("Packets Sent	:	firmware reports totals only on unified command path\n");
+		MTWF_PRINT("Packets Sent	:	N/A (unified command reports total only)\n");
 	} else {
 		MTWF_PRINT("Packets Sent	:	%10lld	%10lld	%10lld	%10lld\n",
 			ctrl->rdev.pRadioCtrl->TxDataPacketCountPerAC[QID_AC_BK].QuadPart,
@@ -15223,6 +15225,8 @@ static INT Show_Rate_Report_2G(RTMP_ADAPTER *pAd)
 	for (DirIndex = 0; DirIndex < ENUM_DIR_MAX; DirIndex++) {
 		Report2G = &pAd->TxRxRateReport.Report2G[DirIndex];
 		MTWF_PRINT("Report2G: [%s]\n", (DirIndex == ENUM_DIR_TX) ? "TX" : "RX");
+		/* ECR-v11-121: 标明每 MCS 斜杠前后为 Success/Fail 计数 */
+		MTWF_PRINT("Format: [MCS]Success/Fail\n");
 		MTWF_PRINT("CCK\n");
 		MTWF_PRINT("\t1SS ");
 		for (McsIndex = 0; McsIndex < CCK_RATE_MAX; McsIndex++) {
@@ -15279,6 +15283,8 @@ static INT Show_Rate_Report_5G(RTMP_ADAPTER *pAd)
 	for (DirIndex = 0; DirIndex < ENUM_DIR_MAX; DirIndex++) {
 		Report5G = &pAd->TxRxRateReport.Report5G[DirIndex];
 		MTWF_PRINT("Report5G: [%s]\n", (DirIndex == ENUM_DIR_TX) ? "TX" : "RX");
+		/* ECR-v11-121: 标明每 MCS 斜杠前后为 Success/Fail 计数 */
+		MTWF_PRINT("Format: [MCS]Success/Fail\n");
 
 		MTWF_PRINT("OFDM\n");
 		MTWF_PRINT("\t1SS ");
@@ -15339,6 +15345,8 @@ static INT Show_Rate_Report_6G(RTMP_ADAPTER *pAd)
 	for (DirIndex = 0; DirIndex < ENUM_DIR_MAX; DirIndex++) {
 		Report6G = &pAd->TxRxRateReport.Report6G[DirIndex];
 		MTWF_PRINT("Report6G: [%s]\n", (DirIndex == ENUM_DIR_TX) ? "TX" : "RX");
+		/* ECR-v11-121: 标明每 MCS 斜杠前后为 Success/Fail 计数 */
+		MTWF_PRINT("Format: [MCS]Success/Fail\n");
 		MTWF_PRINT("HE\n");
 		for (NssIndex = 0; NssIndex < RA_NSS_MAX; NssIndex++) {
 			MTWF_PRINT("\t%uSS ", NssIndex + 1);
@@ -15367,6 +15375,7 @@ static INT Show_Stbc_Gi_Report(RTMP_ADAPTER *pAd)
 	UINT8 ucBandIdx = hc_get_hw_band_idx(pAd);
 	UINT32 DirIndex;
 
+	MTWF_PRINT("STBC/GI counters are raw 32-bit counts\n");
 	for (DirIndex = 0; DirIndex < ENUM_DIR_MAX; DirIndex++)
 		MTWF_PRINT("STBC BAND:%u, [%s]=%u\n", ucBandIdx, (DirIndex == ENUM_DIR_TX) ? "TX" : "RX", pAd->TxRxRateReport.STBCCnt[ucBandIdx][DirIndex]);
 
@@ -15388,12 +15397,26 @@ static INT Show_Rate_Report_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	asic_get_stbc_cnts(pAd, hc_get_hw_band_idx(pAd));
 	asic_get_gi_cnts(pAd, hc_get_hw_band_idx(pAd));
 
-	if (WMODE_CAP_6G(PhyMode))
+	/* ECR-v11-121: 各频段 TX/RX 计数相同时给出提示, 避免把重复输出当成两个方向的数据 */
+	if (WMODE_CAP_6G(PhyMode)) {
 		Show_Rate_Report_6G(pAd);
-	else if (WMODE_CAP_2G(PhyMode))
+		if (memcmp(&pAd->TxRxRateReport.Report6G[ENUM_DIR_TX],
+			   &pAd->TxRxRateReport.Report6G[ENUM_DIR_RX],
+			   sizeof(pAd->TxRxRateReport.Report6G[0])) == 0)
+			MTWF_PRINT("Note: TX and RX rate counters are identical (both may be zero when no traffic)\n");
+	} else if (WMODE_CAP_2G(PhyMode)) {
 		Show_Rate_Report_2G(pAd);
-	else if (WMODE_CAP_5G(PhyMode))
+		if (memcmp(&pAd->TxRxRateReport.Report2G[ENUM_DIR_TX],
+			   &pAd->TxRxRateReport.Report2G[ENUM_DIR_RX],
+			   sizeof(pAd->TxRxRateReport.Report2G[0])) == 0)
+			MTWF_PRINT("Note: TX and RX rate counters are identical (both may be zero when no traffic)\n");
+	} else if (WMODE_CAP_5G(PhyMode)) {
 		Show_Rate_Report_5G(pAd);
+		if (memcmp(&pAd->TxRxRateReport.Report5G[ENUM_DIR_TX],
+			   &pAd->TxRxRateReport.Report5G[ENUM_DIR_RX],
+			   sizeof(pAd->TxRxRateReport.Report5G[0])) == 0)
+			MTWF_PRINT("Note: TX and RX rate counters are identical (both may be zero when no traffic)\n");
+	}
 
 	Show_Stbc_Gi_Report(pAd);
 
@@ -15433,7 +15456,8 @@ INT Show_Bss_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				if (pSta && IS_ENTRY_CLIENT(pSta) && pSta->Sst == SST_ASSOC &&
 					pSta->pMbss == (void *)pMbss) {
 					bss_tx_pkts += pSta->mpdu_attempts.QuadPart;
-					bss_tx_bytes += (INT64)pSta->TxBytes;
+					bss_tx_bytes += (INT64)(pSta->TxBytes ? pSta->TxBytes : pSta->TxDataPacketByte.QuadPart);
+					/* ECR-v11-121: 一秒字节取固件 ADM 事件字段; 主机一秒差分在 HWIFI_SUPPORT 下不更新 */
 					bss_tx_1s_bytes += (INT64)pSta->OneSecTxBytes;
 					bss_rx_1s_bytes += (INT64)pSta->OneSecRxBytes;
 				}
@@ -15460,11 +15484,12 @@ INT Show_Bss_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("bcPktsTx            = %lld\n", pMbss->stat_bss.TxBroadcastDataPacket.QuadPart);
 		MTWF_PRINT("TxDroppedPacketCnt  = %lld\n", pMbss->stat_bss.TxPacketDroppedCount.QuadPart);
 		MTWF_PRINT("RxDroppedPacketCnt  = %lld\n", pMbss->stat_bss.RxPacketDroppedCount.QuadPart);
-		MTWF_PRINT("AverageTXRate(Kbps) = %lld\n", (bss_tx_1s_bytes >> 7));
+		MTWF_PRINT("AverageTXRate(Kbps) = %lld\n", (bss_tx_1s_bytes * 8 / 1000));
 		/* ECR-v11-110: 统一命令路径的 1 秒 RX 字节取固件 OneSecRxBytes 汇总 */
 		MTWF_PRINT("AverageRXRate(Kbps) = %lld\n",
-			((uni_cmd ? bss_rx_1s_bytes : pMbss->stat_bss.LastSecRxBytes.QuadPart) >> 7));
-		MTWF_PRINT("Note: TxDataPacketCnt=MPDU attempts sum; TxDataPacketByte=ADM TxBytes sum\n");
+			((uni_cmd ? bss_rx_1s_bytes : pMbss->stat_bss.LastSecRxBytes.QuadPart) * 8 / 1000));
+		MTWF_PRINT("Note: TxDataPacketCnt=MPDU attempts sum; TxDataPacketByte=ADM TxBytes sum (host TxDataPacketByte fallback when 0); TxDataPayloadByte/TxRetriedPktCnt/uc/mc/bc Tx counters may stay 0 on unified command path\n");
+		MTWF_PRINT("Note: AverageTXRate/AverageRXRate use firmware 1-second byte counters (OneSecTxBytes/OneSecRxBytes); 0 means no traffic reported in the last second\n");
 		MTWF_PRINT("PER (pcnt)          = %d\n", pMbss->stat_bss.Last1SecPER);
 		MTWF_PRINT("TxRetriedPktCnt     = %lld\n", pMbss->stat_bss.TxRetriedPacketCount.QuadPart);
 		MTWF_PRINT("RxMICErrorCount     = %lld\n", pMbss->stat_bss.RxMICErrorCount.QuadPart);
@@ -15485,7 +15510,7 @@ INT Show_Bss_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				else
 					LastMbssTxPktRate.field.MCS = rTxStatResult.rEntryTxRate.MCS;
 				getRate(LastMbssTxPktRate, &DataRate_Tx);
-				MTWF_PRINT("MbssLastTxPktRate   = %lu\n", DataRate_Tx);
+				MTWF_PRINT("MbssLastTxPktRate(Mbps) = %lu\n", DataRate_Tx);
 				MTWF_PRINT("MbssLastTxPktMCS    = %d\n", LastMbssTxPktRate.field.MCS);
 			}
 		}
@@ -15497,11 +15522,11 @@ INT Show_Bss_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			Multicast_Tx_MCS =  FirstMbss->stat_bss.LastMulticastTxRate.field.MCS;
 			getRate(FirstMbss->stat_bss.LastMulticastTxRate, &Multicast_Tx_Rate);
 		}
-		MTWF_PRINT("MulitcastLastTxRate  = %lu\n", Multicast_Tx_Rate);
-		MTWF_PRINT("MulitcastLastTxMCS   = %d\n", Multicast_Tx_MCS);
+		MTWF_PRINT("MulticastLastTxRate(Mbps) = %lu\n", Multicast_Tx_Rate);
+		MTWF_PRINT("MulticastLastTxMCS   = %d\n", Multicast_Tx_MCS);
 		MTWF_PRINT("Data				BK		BE		VI		VO\n");
 		if (uni_cmd) {
-			MTWF_PRINT("Packets Sent	:	firmware reports totals only on unified command path\n");
+			MTWF_PRINT("Packets Sent	:	N/A (unified command reports total only)\n");
 		} else {
 			MTWF_PRINT("Packets Sent	:	%10lld	%10lld	%10lld	%10lld\n",
 				pMbss->stat_bss.TxDataPacketCountPerAC[QID_AC_BK].QuadPart,
@@ -15557,10 +15582,14 @@ INT Show_Sta_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 			if (tx_from_uni_cmd) {
 				tx_pkts = pEntry->mpdu_attempts.QuadPart;
+				/* ECR-v11-121: 固件 ADM 字节为 0 时回退主机统计, 避免字节计数恒零 */
 				tx_bytes = (INT64)pEntry->TxBytes;
+				if (tx_bytes == 0)
+					tx_bytes = (INT64)pEntry->TxDataPacketByte.QuadPart;
 				tx_succ = (pEntry->mpdu_attempts.QuadPart > pEntry->mpdu_retries.QuadPart) ?
 					(pEntry->mpdu_attempts.QuadPart - pEntry->mpdu_retries.QuadPart) : 0;
 				tx_1s_pkts = (INT64)pEntry->one_sec_tx_mpdu_pkts;
+				/* ECR-v11-121: 一秒字节取固件 ADM 事件字段; 主机一秒差分在 HWIFI_SUPPORT 下不更新 */
 				tx_1s_bytes = (INT64)pEntry->OneSecTxBytes;
 				/* ECR-v11-110: 1 秒 RX 统计取固件事件更新的字段, 避免恒零 */
 				rx_1s_pkts = (INT64)pEntry->one_sec_rx_pkts;
@@ -15700,7 +15729,7 @@ INT Show_Sta_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			MTWF_PRINT("Data				BK		BE		VI		VO\n");
 			if (tx_from_uni_cmd) {
 				/* ECR-v11-100: 统一命令事件只上报每 STA 总计数, 不提供按 AC 的包数 */
-				MTWF_PRINT("Packets Sent	:	firmware reports totals only on unified command path\n");
+				MTWF_PRINT("Packets Sent	:	N/A (unified command reports total only)\n");
 			} else {
 				MTWF_PRINT("Packets Sent	:	%10lld	%10lld	%10lld	%10lld\n",
 					pEntry->TxDataPacketCountPerAC[QID_AC_BK].QuadPart,
@@ -15719,9 +15748,10 @@ INT Show_Sta_Stat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			MTWF_PRINT("LastSecRxPackets    = %lld\n", rx_1s_pkts);
 			MTWF_PRINT("LastSecTxBytes      = %lld\n", tx_1s_bytes);
 			MTWF_PRINT("LastSecRxBytes      = %lld\n", rx_1s_bytes);
-			MTWF_PRINT("AverageTXRate(Kbps) = %lld\n", (tx_1s_bytes >> 7));
-			MTWF_PRINT("AverageRXRate(Kbps) = %lld\n", (rx_1s_bytes >> 7));
-			MTWF_PRINT("Note: TxDataPacketCnt=mpdu_attempts; TxDataPacketByte=ADM TxBytes; RxDataPacketCnt/Byte=host RX counters\n");
+			MTWF_PRINT("AverageTXRate(Kbps) = %lld\n", (tx_1s_bytes * 8 / 1000));
+			MTWF_PRINT("AverageRXRate(Kbps) = %lld\n", (rx_1s_bytes * 8 / 1000));
+			MTWF_PRINT("Note: TxDataPacketCnt=mpdu_attempts; TxDataPacketByte=ADM TxBytes (host TxDataPacketByte fallback when 0); RxDataPacketCnt/Byte=host RX counters\n");
+			MTWF_PRINT("Note: AverageTXRate/AverageRXRate use firmware 1-second byte counters (OneSecTxBytes/OneSecRxBytes); 0 means no traffic reported in the last second\n");
 			MTWF_PRINT("Bandwidth(TX/RX)    = %s / %s\n", get_bw_str_stainfo(bw, BW_FROM_TXRX_INFO), get_bw_str_stainfo(bw_r, BW_FROM_TXRX_INFO));
 			MTWF_PRINT("STBC(TX/RX)         = %d / %d\n", stbc, stbc_r);
 			MTWF_PRINT("LastTXDataRate(Mbps)= %lu\n", DataRate_Tx);
@@ -15959,7 +15989,8 @@ VOID Get_Pkt_Cnt_Per_Sta(RTMP_ADAPTER *pAd, UINT16 wcid, ULONG *PerStaTxRetryCou
 	struct sta_msdu_pkt_cnt perStaPktCnt;
 #endif
 
-	if (wcid > WTBL_MAX_NUM(pAd))
+	/* ECR-v11-121: WCID 合法范围为 0..WTBL_MAX_NUM-1, 等号同样越界 */
+	if (wcid >= WTBL_MAX_NUM(pAd))
 		return;
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -15984,15 +16015,17 @@ INT Show_StaCount_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (addht)
 		MTWF_PRINT("\nHT Operating Mode : %d\n", addht->AddHtInfo2.OperaionMode);
 #ifdef IGMP_SNOOP_SUPPORT
-MTWF_PRINT("\n\n%-19s%-4s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s\n",
-		"MAC", "AID", "TxPackets", "RxPackets", "TXFail", "RXFail", "TXMpduRetry",
+	MTWF_PRINT("\n\n%-19s%-4s%-4s%-5s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s\n",
+		"MAC", "AID", "BSS", "Band", "TxPackets", "RxPackets", "TXFail", "RXFail", "TXMpduRetry",
 		"TXMsduRetry", "TxMsduDrop", "TxBytes", "RxBytes",
 		"M2U-TxPkts", "M2U-TxBytes", "TP(Tx)", "TP(Rx)");
 #else
-	MTWF_PRINT("\n\n%-19s%-4s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s\n",
-		"MAC", "AID", "TxPackets", "RxPackets", "TXFail", "RXFail", "TXMpduRetry",
+	MTWF_PRINT("\n\n%-19s%-4s%-4s%-5s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s\n",
+		"MAC", "AID", "BSS", "Band", "TxPackets", "RxPackets", "TXFail", "RXFail", "TXMpduRetry",
 		"TXMsduRetry", "TxMsduDrop", "TxBytes", "RxBytes", "TP(Tx)", "TP(Rx)");
 #endif
+	/* ECR-v11-121: 增加 BSS/Band 列区分重复 AID, 并说明字节回退来源与 TP 依赖的一秒字段 */
+	MTWF_PRINT("Note: BSS is func_tb_idx (AP MBSS index); TxBytes/RxBytes use firmware counters and fall back to host TxDataPacketByte/RxDataPacketByte when 0; TP(Tx/Rx) uses AvgTxBytes/AvgRxBytes >> 17 and depends on firmware OneSecTxBytes/OneSecRxBytes\n");
 	for (i = 0, max_sta_num = GET_MAX_UCAST_NUM(pAd); i < max_sta_num && (i < WTBL_MAX_NUM(pAd)); i++) {
 		PMAC_TABLE_ENTRY pEntry = entry_get(pAd, i);
 
@@ -16000,24 +16033,38 @@ MTWF_PRINT("\n\n%-19s%-4s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s%-12s
 			&& (pEntry->Sst == SST_ASSOC)) || IS_ENTRY_WDS(pEntry)) {
 			Get_Pkt_Cnt_Per_Sta(pAd, pEntry->wcid, &pEntry->txMsduRetryCnt, &pEntry->txMsduDropCnt);
 
-			MTWF_PRINT(MACSTR"  ", MAC2STR(pEntry->Addr));
-			MTWF_PRINT("%-4d", (int)pEntry->Aid);
-			MTWF_PRINT("%-12lu", (ULONG)pEntry->TxPackets.QuadPart);
-			MTWF_PRINT("%-12lu", (ULONG)pEntry->RxPackets.QuadPart);
-			MTWF_PRINT("%-12lu", (ULONG)pEntry->TxFailCount);
-			MTWF_PRINT("%-12lu", (ULONG)pEntry->RxFailCount);
-			MTWF_PRINT("%-12lu", pEntry->TxRetriedPktCount);
-			MTWF_PRINT("%-12lu", pEntry->txMsduRetryCnt);
-			MTWF_PRINT("%-12lu", pEntry->txMsduDropCnt);
-			MTWF_PRINT("%-12lu", (ULONG)pEntry->TxBytes);
-			MTWF_PRINT("%-12lu", (ULONG)pEntry->RxBytes);
+			{
+				ULONG tx_bytes = (ULONG)pEntry->TxBytes;
+				ULONG rx_bytes = (ULONG)pEntry->RxBytes;
+				UCHAR band_idx = 0;
+
+				if (!tx_bytes)
+					tx_bytes = (ULONG)pEntry->TxDataPacketByte.QuadPart;
+				if (!rx_bytes)
+					rx_bytes = (ULONG)pEntry->RxDataPacketByte.QuadPart;
+				if (pEntry->wdev)
+					band_idx = HcGetBandByWdev(pEntry->wdev);
+				MTWF_PRINT(MACSTR"  ", MAC2STR(pEntry->Addr));
+				MTWF_PRINT("%-4d", (int)pEntry->Aid);
+				MTWF_PRINT("%-4d", (int)pEntry->func_tb_idx);
+				MTWF_PRINT("%-5d", (int)band_idx);
+				MTWF_PRINT("%-12lu", (ULONG)pEntry->TxPackets.QuadPart);
+				MTWF_PRINT("%-12lu", (ULONG)pEntry->RxPackets.QuadPart);
+				MTWF_PRINT("%-12lu", (ULONG)pEntry->TxFailCount);
+				MTWF_PRINT("%-12lu", (ULONG)pEntry->RxFailCount);
+				MTWF_PRINT("%-12lu", pEntry->TxRetriedPktCount);
+				MTWF_PRINT("%-12lu", pEntry->txMsduRetryCnt);
+				MTWF_PRINT("%-12lu", pEntry->txMsduDropCnt);
+				MTWF_PRINT("%-12lu", tx_bytes);
+				MTWF_PRINT("%-12lu", rx_bytes);
 #ifdef IGMP_SNOOP_SUPPORT
-			MTWF_PRINT("%-12lld", pEntry->M2U_TxPackets);
-			MTWF_PRINT("%-12lld", pEntry->M2U_TxBytes);
+				MTWF_PRINT("%-12lld", pEntry->M2U_TxPackets);
+				MTWF_PRINT("%-12lld", pEntry->M2U_TxBytes);
 #endif /*IGMP_SNOOP_SUPPORT*/
-			MTWF_PRINT("%lu %-12s", (pEntry->AvgTxBytes >> 17), "Mbps"); /* (n Bytes x 8) / (1024*1024) = (n >> 17) */
-			MTWF_PRINT("%lu %-12s", (pEntry->AvgRxBytes >> 17), "Mbps");/* (n Bytes x 8) / (1024*1024) = (n >> 17) */
-			MTWF_PRINT("\n");
+				MTWF_PRINT("%lu %-12s", (pEntry->AvgTxBytes >> 17), "Mbps"); /* (n Bytes x 8) / (1024*1024) = (n >> 17) */
+				MTWF_PRINT("%lu %-12s", (pEntry->AvgRxBytes >> 17), "Mbps");/* (n Bytes x 8) / (1024*1024) = (n >> 17) */
+				MTWF_PRINT("\n");
+			}
 		}
 	}
 
@@ -16142,13 +16189,14 @@ INT Show_TxBfInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				MTWF_PRINT("Beamformee STS for 320MHz:%d\n", pEntry->cap.eht_bf.bfee_ss_bw320);
 				MTWF_PRINT("Number of Sounding Dimension <= 80 MHz:%d\n", pEntry->cap.eht_bf.snd_dim_le_eq_bw80);
 				MTWF_PRINT("Number of Sounding Dimension for 160MHz:%d\n", pEntry->cap.eht_bf.snd_dim_bw160);
-				MTWF_PRINT("Number of Sounding Dimension for 160MHz:%d\n", pEntry->cap.eht_bf.snd_dim_bw320);
+				/* ECR-v11-121: snd_dim_bw320 的标签原复制为 160MHz */
+				MTWF_PRINT("Number of Sounding Dimension for 320MHz:%d\n", pEntry->cap.eht_bf.snd_dim_bw320);
 				MTWF_PRINT("Ng = 16 SU Feedback:%d\n", (pEntry->cap.eht_bf.bf_cap & EHT_BFEE_NG16_SU_FEEDBACK)?1:0);
 				MTWF_PRINT("Ng = 16 MU Feedback :%d\n", (pEntry->cap.eht_bf.bf_cap & EHT_BFEE_NG16_MU_FEEDBACK)?1:0);
 				MTWF_PRINT("Codebook Size {4,2} SU Feedback:%d\n", (pEntry->cap.eht_bf.bf_cap & EHT_BFEE_CODEBOOK_4_2_SU_FEEDBACK)?1:0);
 				MTWF_PRINT("Codebook Size {7,5} SU Feedback:%d\n", (pEntry->cap.eht_bf.bf_cap & EHT_BFEE_CODEBOOK_7_5_SU_FEEDBACK)?1:0);
 				MTWF_PRINT("Triggered SU Beamforming Feedback:%d\n", (pEntry->cap.eht_bf.bf_cap & EHT_TRIGED_SU_BF_FEEDBACK)?1:0);
-				MTWF_PRINT("Triggered MU Beamforing Partial BW Feedback:%d\n", (pEntry->cap.eht_bf.bf_cap & EHT_TRIGED_MU_BF_PATIAL_BW_FEEDBACK)?1:0);
+				MTWF_PRINT("Triggered MU Beamforming Partial BW Feedback:%d\n", (pEntry->cap.eht_bf.bf_cap & EHT_TRIGED_MU_BF_PATIAL_BW_FEEDBACK)?1:0);
 				MTWF_PRINT("Triggered CQI Feedback:%d\n", (pEntry->cap.eht_bf.bf_cap & EHT_TRIGED_CQI_FEEDBACK)?1:0);
 				MTWF_PRINT("Non-Triggered CQI Feedback:%d\n", (pEntry->cap.eht_bf.bf_cap & EHT_NON_TRIGED_CQI_FEEDBACK)?1:0);
 				MTWF_PRINT("Max Nc :%d\n", pEntry->cap.eht_bf.bfee_max_nc);
@@ -16181,7 +16229,7 @@ INT Show_TxBfInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				MTWF_PRINT("Codebook Size {4,2} SU Feedback:%d\n", (pEntry->cap.he_bf.bf_cap & HE_BFEE_CODEBOOK_SU_FEEDBACK)?1:0);
 				MTWF_PRINT("Codebook Size {7,5} MU Feedback:%d\n", (pEntry->cap.he_bf.bf_cap & HE_BFEE_CODEBOOK_MU_FEEDBACK)?1:0);
 				MTWF_PRINT("Triggered SU Beamforming Feedback:%d\n", (pEntry->cap.he_bf.bf_cap & HE_TRIG_SU_BFEE_FEEDBACK)?1:0);
-				MTWF_PRINT("Triggered MU Beamforing Partial BW Feedback:%d\n", (pEntry->cap.he_bf.bf_cap & HE_TRIG_MU_BFEE_FEEDBACK)?1:0);
+				MTWF_PRINT("Triggered MU Beamforming Partial BW Feedback:%d\n", (pEntry->cap.he_bf.bf_cap & HE_TRIG_MU_BFEE_FEEDBACK)?1:0);
 				MTWF_PRINT("Triggered CQI Feedback:%d\n", (pEntry->cap.he_phy_cap & HE_TRIG_CQI_FEEDBACK)?1:0);
 				MTWF_PRINT("Max Nc :%d\n", pEntry->cap.he_bf.bfee_max_nc);
 
@@ -16385,8 +16433,8 @@ INT Show_TxBfInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				MTWF_PRINT("  Codebook Size = {7,5} MU Feedback:%d\n", (eht_bf_struct.bf_cap & EHT_BFEE_CODEBOOK_7_5_SU_FEEDBACK)?1:0);
 				MTWF_PRINT("  Triggered SU Beamforming Feedback:%d\n", (eht_bf_struct.bf_cap & EHT_TRIGED_SU_BF_FEEDBACK)?1:0);
 				MTWF_PRINT("  Triggered MU Beamforming Partial Feedback:%d\n", (eht_bf_struct.bf_cap & EHT_TRIGED_MU_BF_PATIAL_BW_FEEDBACK)?1:0);
-				MTWF_PRINT("  Triggered Trigger CQI Feedback:%d\n", (eht_bf_struct.bf_cap & EHT_TRIGED_CQI_FEEDBACK)?1:0);
-				MTWF_PRINT("  Triggered Non-Trigger CQI Feedback:%d\n", (eht_bf_struct.bf_cap & EHT_NON_TRIGED_CQI_FEEDBACK)?1:0);
+				MTWF_PRINT("  Triggered CQI Feedback:%d\n", (eht_bf_struct.bf_cap & EHT_TRIGED_CQI_FEEDBACK)?1:0);
+				MTWF_PRINT("  Non-Triggered CQI Feedback:%d\n", (eht_bf_struct.bf_cap & EHT_NON_TRIGED_CQI_FEEDBACK)?1:0);
 				MTWF_PRINT("  Max Nc:%d\n", eht_bf_struct.bfee_max_nc);
 				MTWF_PRINT("  Max EHT LTF:%x\n", eht_bf_struct.max_eht_ltf_num);
 			} else {
@@ -16653,6 +16701,8 @@ INT Show_Sat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("FCSErrorCount = %d\n", pAd->WlanCounters.FCSErrorCount.u.LowPart);
 	MTWF_PRINT("FrameDuplicateCount.LowPart = %d\n", pAd->WlanCounters.FrameDuplicateCount.u.LowPart / 100);
 #endif
+	/* ECR-v11-121: TransmittedFrameCount 为 OID 统计名, 驱动以 TransmittedFragmentCount 维护
+	 * (见 RTMPIoctlStatistics 映射); WlanCounters.TransmittedFrameCount 无写入点 */
 	MTWF_PRINT("TransmittedFrameCount = %d\n", pAd->WlanCounters.TransmittedFragmentCount.u.LowPart);
 	MTWF_PRINT("WEPUndecryptableCount = %d\n", pAd->WlanCounters.WEPUndecryptableCount.u.LowPart);
 #ifdef DOT11_N_SUPPORT
@@ -16735,6 +16785,8 @@ INT Show_Sat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		int i;
 		PMAC_TABLE_ENTRY pEntry;
 
+		/* ECR-v11-121: 补 STA 列表表头 */
+		MTWF_PRINT("\nSTA list (MAC - AID):\n");
 		for (i = 0; VALID_UCAST_ENTRY_WCID(pAd, i) && (i < WTBL_MAX_NUM(pAd)); i++) {
 			pEntry = entry_get(pAd, i);
 
@@ -16989,7 +17041,8 @@ INT Show_Sat_Reset_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("FCSErrorCount = %d\n", pAd->WlanCounters.FCSErrorCount.u.LowPart);
 	MTWF_PRINT("FrameDuplicateCount.LowPart = %d\n", pAd->WlanCounters.FrameDuplicateCount.u.LowPart / 100);
 #endif
-	MTWF_PRINT("TransmittedFrameCount = %d\n", pAd->WlanCounters.TransmittedFrameCount.u.LowPart);
+	/* ECR-v11-121: 同 Show_Sat_Proc, TransmittedFrameCount 取 TransmittedFragmentCount (OID 映射) */
+	MTWF_PRINT("TransmittedFrameCount = %d\n", pAd->WlanCounters.TransmittedFragmentCount.u.LowPart);
 	MTWF_PRINT("WEPUndecryptableCount = %d\n", pAd->WlanCounters.WEPUndecryptableCount.u.LowPart);
 	pAd->WlanCounters.TransmittedFragmentCount.u.LowPart = 0;
 	pAd->WlanCounters.MulticastTransmittedFrameCount.u.LowPart = 0;
@@ -22717,7 +22770,7 @@ INT set_mgmt_rate_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 Error:
 	MTWF_PRINT("error input parameter!\n");
-	MTWF_PRINT("iwpriv ra0 set mgmtrate=[ratetype]-[phymode]-[mcs]\n");
+	MTWF_PRINT("iwpriv %s set mgmtrate=[ratetype]-[phymode]-[mcs]\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("[ratetype]: 0-BCN, 1-MGMT, 2-PROBE, 3-AUTH, 4-ASSOC, 5-ACTION\n");
 	MTWF_PRINT("[phymode] : 0-Disable	[mcs]:ignore\n");
 	MTWF_PRINT("[phymode] : 1-CCK	[mcs]:0~3\n");
@@ -22746,6 +22799,8 @@ INT show_mgmtrate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		ratetype = os_str_tol(arg, 0, 10);
 
 	MTWF_PRINT("Mgmt Rate Enable = %x, ratetype = %x\n\n", wdev->eap.eap_mgmrate_en, ratetype);
+	/* ECR-v11-121: 说明 Transmit 为原始 HTTRANSMIT_SETTING 字, 避免误读为 Mbps */
+	MTWF_PRINT("Note: Transmit is the raw HTTRANSMIT_SETTING word, not Mbps; PhyMode = MODE + 1\n");
 
 	for (i = BCN_TYPE; i < MGMT_MAX_TYPE; i++) {
 
@@ -23078,7 +23133,7 @@ Error:
 		MTWF_PRINT("[band_mlo]: 0-follow cmd apidx, 1-mlo, Set one band or mlo group\n");
 	} else {
 		MTWF_PRINT("error input parameter!\n");
-		MTWF_PRINT("iwpriv ra0 set highprirate=[ratetype]-[phymode]-[mcs]-[autorate]\n");
+		MTWF_PRINT("iwpriv %s set highprirate=[ratetype]-[phymode]-[mcs]-[autorate]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT("[ratetype]: 0-ARP, 1-DHCP, 2-PING, 3-EAPOL\n");
 		MTWF_PRINT("[phymode] : 0-Disable	[mcs]:ignore\n");
 		MTWF_PRINT("[phymode] : 1-CCK	[mcs]:0~3\n");
@@ -23205,6 +23260,8 @@ INT show_high_pri_rate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			MTWF_PRINT("error mgmt rate type!\n");
 			return FALSE;
 		}
+		/* ECR-v11-121: 非 SDO 分支输出 Transmit 原始字, 补单位与编码说明 */
+		MTWF_PRINT("Note: Transmit is the raw HTTRANSMIT_SETTING word, not Mbps; PhyMode = MODE + 1\n");
 		for (i = HIGHPRI_ARP; i < HIGHPRI_MAX_TYPE; i++) {
 			if (ratetype != 0xFF && i != ratetype)
 				continue;
@@ -23440,7 +23497,7 @@ INT set_vhtsuprateset_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 }
 
 #ifdef DOT11_HE_AX
-static BOOLEAN check_hesuprateset(RTMP_STRING * arg)
+static BOOLEAN check_hesuprateset(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UINT comma = 0;
 	PUCHAR c;
@@ -23473,7 +23530,7 @@ HELP:
 	MTWF_PRINT("  ...\n");
 	MTWF_PRINT("  bit 31-30: max MCS for TX/8SS\n");
 	MTWF_PRINT("If the [BW* MCS] is omitted, the 0xffffff is set to.\n");
-	MTWF_PRINT("eg: iwpriv ra0 set hesuprateset=0xfffdfff0\n");
+	MTWF_PRINT("eg: iwpriv %s set hesuprateset=0xfffdfff0\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("This command set the supported MCS(BW <= 80, RX, SS1&SS2) to 0 ");
 	MTWF_PRINT("and MCS(BW <= 80, RX, SS1) to 1, the rest of MCS are 3.\n");
 
@@ -23492,7 +23549,7 @@ INT set_hesuprateset_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 	if (!wdev)
 		return FALSE;
 
-	if (!check_hesuprateset(arg))
+	if (!check_hesuprateset(pAd, arg))
 		return FALSE;
 
 	if (!WMODE_CAP_AX(wdev->PhyMode)) {
@@ -23544,7 +23601,7 @@ INT set_hesuprateset_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 #endif /* DOT11_HE_AX */
 
 #ifdef DOT11_EHT_BE
-static BOOLEAN check_ehtsuprateset(RTMP_STRING *arg)
+static BOOLEAN check_ehtsuprateset(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UINT comma = 0;
 	PUCHAR c;
@@ -23582,7 +23639,7 @@ HELP:
 	MTWF_PRINT("  1-8      : 1-8 Max NSS\n");
 	MTWF_PRINT("  9-15     : Reserved\n");
 	MTWF_PRINT("If the [BW* NSS] is omitted, the 0x000000 is set to.\n");
-	MTWF_PRINT("eg: iwpriv ra0 set ehtsuprateset=0x000088\n");
+	MTWF_PRINT("eg: iwpriv %s set ehtsuprateset=0x000088\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("For an AP, this command sets the Rx and Tx max NSS that supports EHT-MCS 0-9 ");
 	MTWF_PRINT("for BW <= 80 to 8,");
 	MTWF_PRINT("the rest of the max NSS are 0.\n");
@@ -23605,7 +23662,7 @@ INT set_ehtsuprateset_proc(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 	if (!wdev)
 		return FALSE;
 
-	if (!check_ehtsuprateset(arg))
+	if (!check_ehtsuprateset(pAd, arg))
 		return FALSE;
 
 	tx_nss = wlan_config_get_tx_stream(wdev);
@@ -23828,7 +23885,7 @@ INT Set_McastRate(
 
 Error:
 	MTWF_PRINT("error input parameter!\n");
-	MTWF_PRINT("iwpriv ra0 set McastRate=[phymode]-[mcs]\n");
+	MTWF_PRINT("iwpriv %s set McastRate=[phymode]-[mcs]\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("[phymode]:0-Disable [mcs]:ignore\n");
 	MTWF_PRINT("[phymode]:1-CCK     [mcs]:0~3\n");
 	MTWF_PRINT("[phymode]:2-OFDM    [mcs]:0~7\n");
@@ -23841,6 +23898,7 @@ INT Show_McastRate(
 	IN RTMP_STRING *arg)
 {
 	union _HTTRANSMIT_SETTING *transmit;
+	union _HTTRANSMIT_SETTING transmit_view;
 	struct wifi_dev *wdev = NULL;
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	UCHAR apidx = pObj->ioctl_if;
@@ -23864,15 +23922,18 @@ INT Show_McastRate(
 	transmit = &wdev->rate.mcastphymode;
 #endif
 
-	if (transmit->field.MODE == MODE_CCK) {
+	/* ECR-v11-121: CCK 掩码只在局部副本上处理, 不改运行配置; 补 Transmit 原始字说明 */
+	transmit_view = *transmit;
+	if (transmit_view.field.MODE == MODE_CCK) {
 		MTWF_PRINT("Enable %s Preamble\n",
-				(transmit->field.MCS & 0x4) ? "Short" : "Long");
-		transmit->field.MCS &= 0x3;
+				(transmit_view.field.MCS & 0x4) ? "Short" : "Long");
+		transmit_view.field.MCS &= 0x3;
 	}
-	MTWF_PRINT("Mcast PhyMode = %d\n", transmit->field.MODE + 1);
-	MTWF_PRINT("Mcast Mcs = %d\n", transmit->field.MCS);
-	MTWF_PRINT("Mcast BW = %d\n", transmit->field.BW);
-	MTWF_PRINT("Mcast Transmit = %x\n", transmit->word);
+	MTWF_PRINT("Mcast PhyMode = %d\n", transmit_view.field.MODE + 1);
+	MTWF_PRINT("Mcast Mcs = %d\n", transmit_view.field.MCS);
+	MTWF_PRINT("Mcast BW = %d\n", transmit_view.field.BW);
+	MTWF_PRINT("Mcast Transmit = %x\n", transmit_view.word);
+	MTWF_PRINT("Note: Mcast Transmit is the raw HTTRANSMIT_SETTING word, not Mbps; PhyMode = MODE + 1\n");
 
 	return TRUE;
 }
@@ -24153,7 +24214,6 @@ INT	Show_MbssInfo_Display_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #ifdef CONFIG_APSTA_MIXED_SUPPORT
 	INT i;
 #endif /* CONFIG_APSTA_MIXED_SUPPORT */
-	CHAR type[16] = "";
 	UINT8 bss_start_idx = 0;
 
 	if (arg != NULL)
@@ -24165,7 +24225,8 @@ INT	Show_MbssInfo_Display_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	/* dump mbss info*/
 	MTWF_PRINT("\n\tBssidNum=%d\n",	pAd->ApCfg.BssidNum);
-	MTWF_PRINT("\n\tBSS Idx\t\tPhy Mode\tIF_addr\t\t\tgrp [max:%d]\t\tMulticast Count\n", pAd->max_bssgroup_num);
+	/* ECR-v11-121: 表头与数据列对齐, 补 IF Name 列, 去掉空 type 列与不匹配的 max_bssgroup_num */
+	MTWF_PRINT("\n\tBSS Idx\t\tPhy Mode\tIF_addr\t\t\tIF Name\t\tmbss_idx\t\tMulticast Count\n");
 	for (IdBss = 0; IdBss < pAd->ApCfg.BssidNum; IdBss++) {
 
 		/* start bss index to dump */
@@ -24181,10 +24242,10 @@ INT	Show_MbssInfo_Display_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			continue;
 #endif /* DOT11V_MBSSID_SUPPORT */
 		mod_str = wmode_2_str(wdev->PhyMode);
-		MTWF_PRINT("\t%d\t%16s\t%02x:%02x:%02x:%02x:%02x:%02x\t%d\t(%s)\t%s\t\t%-12lld\n",
+		MTWF_PRINT("\t%d\t%16s\t%02x:%02x:%02x:%02x:%02x:%02x\t%s\t\t%d\t\t%-12lld\n",
 				IdBss, mod_str, PRINT_MAC(wdev->if_addr),
-				mbss->mbss_idx,
-				RTMP_OS_NETDEV_GET_DEVNAME(wdev->if_dev), type, wdev->multicast_cnt);
+				RTMP_OS_NETDEV_GET_DEVNAME(wdev->if_dev),
+				mbss->mbss_idx, wdev->multicast_cnt);
 
 		/* dump mbss advanced info */
 		if (dump_lvl > 0) {
@@ -24213,14 +24274,14 @@ INT	Show_MbssInfo_Display_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #ifdef CONFIG_APSTA_MIXED_SUPPORT
 	/* dump apcli info*/
 	MTWF_PRINT("\n\tStaNum=%d\n", pAd->MSTANum);
-	MTWF_PRINT("\n\tSTA Idx\t\tPhy Mode\tIF_addr\t\t\tBand\n");
+	MTWF_PRINT("\n\tSTA Idx\t\tPhy Mode\tIF_addr\t\t\tBand\tIF Name\n");
 
 	for (i = 0; i < pAd->MSTANum; i++) {
 		wdev = &pAd->StaCfg[i].wdev;
 		mod_str = wmode_2_str(wdev->PhyMode);
 		DbdcIdx = HcGetBandByWdev(wdev);
 
-		MTWF_PRINT("\t%d\t%16s\t"MACSTR"\t%d\t(%s)\n",
+		MTWF_PRINT("\t%d\t%16s\t"MACSTR"\t%d\t%s\n",
 			 i, mod_str, MAC2STR(wdev->if_addr), DbdcIdx,
 			 RTMP_OS_NETDEV_GET_DEVNAME(wdev->if_dev));
 
@@ -28756,7 +28817,7 @@ INT set_6g_ap_iob_discovery_proc(
 	}
 
 	if (fgStatus == FALSE) {
-		MTWF_PRINT("iwpriv ra0 set 6giob=[Type]-[Interval]-[TxMode]\n");
+		MTWF_PRINT("iwpriv %s set 6giob=[Type]-[Interval]-[TxMode]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT("[Type]     0:Off, 1:BC.Probe.Rsp, 2:FILS.Discovery\n");
 		MTWF_PRINT("[Interval] unit in TUs\n");
 		MTWF_PRINT("[TxMode]   0:RATE_NON_HT, 1:RATE_NON_HT_DUP, 2:RATE_HE_SU\n");
@@ -28786,7 +28847,7 @@ INT set_6g_ap_qos_injector_proc(
 	}
 
 	if (fgStatus == FALSE) {
-		MTWF_PRINT("iwpriv ra0 set 6gqos=[Interval]-[State]\n");
+		MTWF_PRINT("iwpriv %s set 6gqos=[Interval]-[State]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT("[Interval] unit in TUs\n");
 		MTWF_PRINT("[State]   0:Disable, 1:Enable\n");
 	}
@@ -28812,7 +28873,7 @@ INT set_6g_ap_oob_discovery_proc(
 	}
 
 	if (fgStatus == FALSE) {
-		MTWF_PRINT("iwpriv ra0 set 6goob=[RNR6G]\n");
+		MTWF_PRINT("iwpriv %s set 6goob=[RNR6G]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT("[RNR6G] 0:Off, 1:All 6G BSSs\n");
 	}
 
@@ -29500,7 +29561,8 @@ INT Show_StationKeepAlive(
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	UINT apidx = pObj->ioctl_if;
 
-	MTWF_PRINT("StationKeepAliveTime = %u!\n\n",
+	/* ECR-v11-121: StationKeepAliveTime 单位为秒 (rtmp.h 注释) */
+	MTWF_PRINT("StationKeepAliveTime = %u seconds!\n\n",
 		pAd->ApCfg.MBSSID[apidx].StationKeepAliveTime);
 
 	return TRUE;

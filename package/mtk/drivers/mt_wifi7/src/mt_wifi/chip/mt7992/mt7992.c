@@ -17,6 +17,8 @@
  * - ECR-v11-065: 频段校准表频率值修正, iBF 相位缓冲分配尺寸与组号上界, CCK 速率统计分支的判据落档
  * - ECR-v11-066: SKU 识别策略固化为本板型号; show_pwr_info 按当前接口所属频段查询真实功率
  * - ECR-v11-110: show_mumimo_algorithm_monitor 空参数或未知参数打印用法
+ * - ECR-v11-121: show_muru_txc_tx_stats 表格按 total/tx_mode/sub_mode/stacnt 固定列宽输出,
+ *   响应载荷不足完整结构体时打印长度并返回; MURU local/tx/shared/mancfg 查询无子项时补用法提示
  */
 
 #ifdef MT7992
@@ -7098,6 +7100,11 @@ static VOID show_muru_local_data(
 		addr = base + offset;
 		MTWF_PRINT("|-(0x%08X) fgMumUl = %d\n", addr, muru_io_r_u8(pAd, addr));
 	}
+
+	if (!muruparam && !qleninfo && !bsrpctrl && !txcmdctrl) {
+		/* ECR-v11-121: 无子项参数时补可用子项提示 */
+		MTWF_PRINT("usage: show get_muru_local_data[=all|muruparam|qleninfo|bsrpctrl|txcmdctrl]\n");
+	}
 }
 
 static VOID show_muru_txinfo_global_data(
@@ -7966,6 +7973,11 @@ static VOID show_muru_tx_info(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (SxnTrigData == TRUE)
 		show_muru_txinfo_tx_trig_data(pAd, pAd->CommonCfg.rGloInfo.rMuruTxInfoSxnTrigData.u4Addr);
+
+	if (!Globaldata && !ProtectData && !SxnTxData && !SxnTrigData) {
+		/* ECR-v11-121: 无子项参数时补可用子项提示 */
+		MTWF_PRINT("usage: show get_muru_tx_info[=all|Globaldata|ProtectData|SxnTxData|SxnTrigData]\n");
+	}
 }
 
 static VOID show_ShareData_Share_Data(struct _RTMP_ADAPTER *pAd, UINT32 base)
@@ -9212,6 +9224,11 @@ static VOID show_muru_shared_data(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (StaRuRecord == TRUE)
 		show_ShareData_StaRu_Record(pAd, pAd->CommonCfg.rGloInfo.rShareDataStaRuRecord.u4Addr, ArrayIdx);
+
+	if (!ShareData && !RuAllocData && !UserInfo && !StaRuRecord) {
+		/* ECR-v11-121: 无子项参数时补可用子项提示 */
+		MTWF_PRINT("usage: show get_muru_shared_data[=ShareData|RuAllocData|UserInfo[-idx]|StaRuRecord[-idx]]\n");
+	}
 }
 
 static VOID show_muru_mancfg_ctrl(struct _RTMP_ADAPTER *pAd)
@@ -9648,6 +9665,10 @@ static VOID show_muru_mancfg_data(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("_rMuru_ManCfg_Data\n");
 	if (ManCfg == TRUE)
 		show_muru_mancfg_ctrl(pAd);
+	else {
+		/* ECR-v11-121: 无子项参数时补可用子项提示 */
+		MTWF_PRINT("usage: show get_muru_mancfg_data[=all]\n");
+	}
 }
 
 static VOID show_muru_stacap_info(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -10252,7 +10273,8 @@ static VOID show_mumimo_algorithm_monitor(struct _RTMP_ADAPTER *pAd, RTMP_STRING
 
 	default:
 			/* ECR-v11-110: 空参数或未知参数打印用法, 不再静默成功 */
-			MTWF_PRINT("usage: iwpriv ra0 show mura_algorithm_monitor=1|4\n");
+			/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
+			MTWF_PRINT("usage: iwpriv %s show mura_algorithm_monitor=1|4\n", RTMP_OS_NETDEV_NAME(pAd));
 			break;
 	}
 }
@@ -10275,6 +10297,15 @@ static VOID show_muru_txc_tx_stats(struct _RTMP_ADAPTER *pAd, VOID *pData, UINT1
 	uint16_t u2StaOfdm2Ru, u2StaOfdm3Ru, u2StaOfdm4Ru, u2StaOfdm5to8Ru, u2StaOfdm9to16Ru, u2StaOfdmGtr16Ru;
 	uint16_t u2TrigOfdmSu, u2TrigOfdm2Ru, u2TrigOfdm3Ru, u2TrigOfdm4Ru, u2TrigOfdm5to8Ru, u2TrigOfdm9to16Ru, u2TrigOfdmGtr16Ru;
 	uint16_t u2Trig2MuCnt, u2Trig3MuCnt, u2Trig4MuCnt, u2HeTrigCount, u2HeTrigMuCnt, u2HeTrigOfdmCnt;
+
+	/* ECR-v11-121: 响应载荷不足完整结构体时打印长度并返回, 避免按完整结构体越界读取 */
+	if (!pData || rsp_payload_len < sizeof(EVENT_MURU_TXCMD_TX_STATS)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			"MURU TXC TX stats payload len %u < %u\n",
+			(UINT32)rsp_payload_len,
+			(UINT32)sizeof(EVENT_MURU_TXCMD_TX_STATS));
+		return;
+	}
 
 	pDlTxStats = (P_MURU_TXCMD_DL_TX_STATS)(&(pTxCTxStats->EventTxDlStats));
 	pTxTrigUlStats = (P_MURU_TXCMD_UL_TX_TRIG_STATS)(&(pTxCTxStats->EventTxTrigUlStats));
@@ -10401,54 +10432,55 @@ static VOID show_muru_txc_tx_stats(struct _RTMP_ADAPTER *pAd, VOID *pData, UINT1
 		u2HeTrigMuCnt = 0;
 	}
 
-	MTWF_PRINT("Downlink:\ttotal\t\ttx_mode\t\tsub_mode\tstacnt\n");
-	MTWF_PRINT("         \tcount\t\tratio  \t\tratio   \tratio\n");
+	/* ECR-v11-121: 按 total/tx_mode/sub_mode/stacnt 固定列宽输出, 比例值落在所属层级列 */
+	MTWF_PRINT("%-13s%13s%13s%13s%13s\n", "Downlink:", "total", "tx_mode", "sub_mode", "stacnt");
+	MTWF_PRINT("%-13s%13s%13s%13s%13s\n", "", "count", "ratio", "ratio", "ratio");
 	MTWF_PRINT("=====================================================================\n");
 
-	MTWF_PRINT("CCK:        \t%u   \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeCckCnt, u2TxModeCck);
-	MTWF_PRINT("OFDM:       \t%u   \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeOfdmCnt, u2TxModeOfdm);
-	MTWF_PRINT("HT_MIX:     \t%u   \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHtMmCnt, u2TxModeHtMix);
-	MTWF_PRINT("HT_GF:      \t%u   \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHtGfCnt, u2TxModeHeGf);
-	MTWF_PRINT("VHT:        \t%u   \t\t%u%%\n", u4TotalVhtCount, u2TxModeVht);
-	MTWF_PRINT("  SU:       \t%u   \t         \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeVhtSuCnt, u2SubModeVhtSuCnt);
-	MTWF_PRINT("  MUMIMO:   \t%u   \t         \t\t%u%%\n", u4TotalVhtMuCount, u2SubModeVhtMuMimoCnt);
-	MTWF_PRINT("	   2MU:   \t%u \t         \t\t        \t%u%%\n", pDlTxStats->u4TxCmdTxModeVht2MuCnt, u2StaVht2Mu);
-	MTWF_PRINT("	   3MU:      \t%u\t        \t\t        \t%u%%\n", pDlTxStats->u4TxCmdTxModeVht3MuCnt, u2StaVht3Mu);
-	MTWF_PRINT("	   4MU:        \t%u        \t\t        \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeVht4MuCnt, u2StaVht4Mu);
-	MTWF_PRINT("HE_SU:      \t%u   \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHeSuCnt, u2TxModeHeSu);
-	MTWF_PRINT("HE_EXT:     \t%u   \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHeExtSuCnt, u2TxModeHeExt);
-	MTWF_PRINT("HE_MU:      \t%u   \t\t%u%%\n", u4TotalDlHeMuCount, u2TxModeHeMu);
-	MTWF_PRINT("  OFDMA:    \t%u   \t         \t\t%u%%\n", u4TotalHeDlOfdmCount, u2SubModeHeOfdmCnt);
-	MTWF_PRINT("      2RU:  \t%u   \t         \t\t       \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHeMu2RuCnt, u2StaOfdm2Ru);
-	MTWF_PRINT("      3RU:  \t%u   \t         \t\t       \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHeMu3RuCnt, u2StaOfdm3Ru);
-	MTWF_PRINT("      4RU:  \t%u   \t         \t\t       \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHeMu4RuCnt, u2StaOfdm4Ru);
-	MTWF_PRINT("    5-8RU:  \t%u   \t         \t\t       \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHeMu5to8RuCnt, u2StaOfdm5to8Ru);
-	MTWF_PRINT("   9-16RU:  \t%u   \t         \t\t       \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHeMu9to16RuCnt, u2StaOfdm9to16Ru);
-	MTWF_PRINT("    >16RU:  \t%u   \t         \t\t       \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHeMuGtr16RuCnt, u2StaOfdmGtr16Ru);
-	MTWF_PRINT(" MUMIMO:    \t%u   \t         \t\t%u%%\n", u4TotalHeMuCount, u2SubModeHeMumimoCnt);
-	MTWF_PRINT("	   2MU:   \t%u \t         \t\t       \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHeMu2MuCnt, u2StaHe2Mu);
-	MTWF_PRINT("	   3MU:   \t%u \t         \t\t       \t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHeMu3MuCnt, u2StaHe3Mu);
-	MTWF_PRINT("	   4MU:        \t%u \t     \t\t       \t\t\t%u%%\n", pDlTxStats->u4TxCmdTxModeHeMu4MuCnt, u2StaHe4Mu);
+	MTWF_PRINT("%-13s%13u%12u%%\n", "CCK:", pDlTxStats->u4TxCmdTxModeCckCnt, u2TxModeCck);
+	MTWF_PRINT("%-13s%13u%12u%%\n", "OFDM:", pDlTxStats->u4TxCmdTxModeOfdmCnt, u2TxModeOfdm);
+	MTWF_PRINT("%-13s%13u%12u%%\n", "HT_MIX:", pDlTxStats->u4TxCmdTxModeHtMmCnt, u2TxModeHtMix);
+	MTWF_PRINT("%-13s%13u%12u%%\n", "HT_GF:", pDlTxStats->u4TxCmdTxModeHtGfCnt, u2TxModeHeGf);
+	MTWF_PRINT("%-13s%13u%12u%%\n", "VHT:", u4TotalVhtCount, u2TxModeVht);
+	MTWF_PRINT("%-13s%13u%13s%12u%%\n", "  SU:", pDlTxStats->u4TxCmdTxModeVhtSuCnt, "", u2SubModeVhtSuCnt);
+	MTWF_PRINT("%-13s%13u%13s%12u%%\n", "  MUMIMO:", u4TotalVhtMuCount, "", u2SubModeVhtMuMimoCnt);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      2MU:", pDlTxStats->u4TxCmdTxModeVht2MuCnt, "", "", u2StaVht2Mu);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      3MU:", pDlTxStats->u4TxCmdTxModeVht3MuCnt, "", "", u2StaVht3Mu);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      4MU:", pDlTxStats->u4TxCmdTxModeVht4MuCnt, "", "", u2StaVht4Mu);
+	MTWF_PRINT("%-13s%13u%12u%%\n", "HE_SU:", pDlTxStats->u4TxCmdTxModeHeSuCnt, u2TxModeHeSu);
+	MTWF_PRINT("%-13s%13u%12u%%\n", "HE_EXT:", pDlTxStats->u4TxCmdTxModeHeExtSuCnt, u2TxModeHeExt);
+	MTWF_PRINT("%-13s%13u%12u%%\n", "HE_MU:", u4TotalDlHeMuCount, u2TxModeHeMu);
+	MTWF_PRINT("%-13s%13u%13s%12u%%\n", "  OFDMA:", u4TotalHeDlOfdmCount, "", u2SubModeHeOfdmCnt);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      2RU:", pDlTxStats->u4TxCmdTxModeHeMu2RuCnt, "", "", u2StaOfdm2Ru);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      3RU:", pDlTxStats->u4TxCmdTxModeHeMu3RuCnt, "", "", u2StaOfdm3Ru);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      4RU:", pDlTxStats->u4TxCmdTxModeHeMu4RuCnt, "", "", u2StaOfdm4Ru);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "    5-8RU:", pDlTxStats->u4TxCmdTxModeHeMu5to8RuCnt, "", "", u2StaOfdm5to8Ru);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "   9-16RU:", pDlTxStats->u4TxCmdTxModeHeMu9to16RuCnt, "", "", u2StaOfdm9to16Ru);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "    >16RU:", pDlTxStats->u4TxCmdTxModeHeMuGtr16RuCnt, "", "", u2StaOfdmGtr16Ru);
+	MTWF_PRINT("%-13s%13u%13s%12u%%\n", "  MUMIMO:", u4TotalHeMuCount, "", u2SubModeHeMumimoCnt);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      2MU:", pDlTxStats->u4TxCmdTxModeHeMu2MuCnt, "", "", u2StaHe2Mu);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      3MU:", pDlTxStats->u4TxCmdTxModeHeMu3MuCnt, "", "", u2StaHe3Mu);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      4MU:", pDlTxStats->u4TxCmdTxModeHeMu4MuCnt, "", "", u2StaHe4Mu);
 
 	MTWF_PRINT("\n");
 
 
-	MTWF_PRINT("Uplink:  \ttotal\t\ttx_mode\t\tsub_mode\tstacnt\n");
-	MTWF_PRINT("         \tcount\t\tratio  \t\tratio   \tratio\n");
+	MTWF_PRINT("%-13s%13s%13s%13s%13s\n", "Uplink:", "total", "tx_mode", "sub_mode", "stacnt");
+	MTWF_PRINT("%-13s%13s%13s%13s%13s\n", "", "count", "ratio", "ratio", "ratio");
 	MTWF_PRINT("=====================================================================\n");
-	MTWF_PRINT("HE_TRIG     \t%u   \t\t%u%%\n", u4TotalHeTrigCount, u2HeTrigCount);
-	MTWF_PRINT("  OFDMA:    \t%u   \t         \t\t%u%%\n", u4TotalHeUlOfdmCount, u2HeTrigOfdmCnt);
-	MTWF_PRINT("       SU:  \t%u   \t         \t\t        \t%u%%\n", pTxTrigUlStats->u4TxCmdTxModeHeTrigSuCnt, u2TrigOfdmSu);
-	MTWF_PRINT("      2RU:  \t%u   \t         \t\t        \t%u%%\n", pTxTrigUlStats->u4TxCmdTxModeHeTrig2RuCnt, u2TrigOfdm2Ru);
-	MTWF_PRINT("      3RU:  \t%u   \t         \t\t        \t%u%%\n", pTxTrigUlStats->u4TxCmdTxModeHeTrig3RuCnt, u2TrigOfdm3Ru);
-	MTWF_PRINT("      4RU:  \t%u   \t         \t\t        \t%u%%\n", pTxTrigUlStats->u4TxCmdTxModeHeTrig4RuCnt, u2TrigOfdm4Ru);
-	MTWF_PRINT("    5-8RU:  \t%u   \t         \t\t        \t%u%%\n", pTxTrigUlStats->u4TxCmdTxModeHeTrig5to8RuCnt, u2TrigOfdm5to8Ru);
-	MTWF_PRINT("   9-16RU:  \t%u   \t         \t\t        \t%u%%\n", pTxTrigUlStats->u4TxCmdTxModeHeTrig9to16RuCnt, u2TrigOfdm9to16Ru);
-	MTWF_PRINT("    >16RU:  \t%u   \t         \t\t        \t%u%%\n", pTxTrigUlStats->u4TxCmdTxModeHeTrigGtr16RuCnt, u2TrigOfdmGtr16Ru);
-	MTWF_PRINT(" MUMIMO:    \t%u   \t         \t\t%u%%\n", u4TotalHeMuTrigCount, u2HeTrigMuCnt);
-	MTWF_PRINT("	   2MU:   \t%u \t         \t\t        \t%u%%\n", pTxTrigUlStats->u4TxCmdTxModeHeTrig2MuCnt, u2Trig2MuCnt);
-	MTWF_PRINT("	   3MU:      \t%u \t       \t\t        \t\t%u%%\n", pTxTrigUlStats->u4TxCmdTxModeHeTrig3MuCnt, u2Trig3MuCnt);
-	MTWF_PRINT("	   4MU:        \t%u \t     \t\t        \t\t%u%%\n", pTxTrigUlStats->u4TxCmdTxModeHeTrig4MuCnt, u2Trig4MuCnt);
+	MTWF_PRINT("%-13s%13u%12u%%\n", "HE_TRIG:", u4TotalHeTrigCount, u2HeTrigCount);
+	MTWF_PRINT("%-13s%13u%13s%12u%%\n", "  OFDMA:", u4TotalHeUlOfdmCount, "", u2HeTrigOfdmCnt);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "       SU:", pTxTrigUlStats->u4TxCmdTxModeHeTrigSuCnt, "", "", u2TrigOfdmSu);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      2RU:", pTxTrigUlStats->u4TxCmdTxModeHeTrig2RuCnt, "", "", u2TrigOfdm2Ru);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      3RU:", pTxTrigUlStats->u4TxCmdTxModeHeTrig3RuCnt, "", "", u2TrigOfdm3Ru);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      4RU:", pTxTrigUlStats->u4TxCmdTxModeHeTrig4RuCnt, "", "", u2TrigOfdm4Ru);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "    5-8RU:", pTxTrigUlStats->u4TxCmdTxModeHeTrig5to8RuCnt, "", "", u2TrigOfdm5to8Ru);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "   9-16RU:", pTxTrigUlStats->u4TxCmdTxModeHeTrig9to16RuCnt, "", "", u2TrigOfdm9to16Ru);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "    >16RU:", pTxTrigUlStats->u4TxCmdTxModeHeTrigGtr16RuCnt, "", "", u2TrigOfdmGtr16Ru);
+	MTWF_PRINT("%-13s%13u%13s%12u%%\n", "  MUMIMO:", u4TotalHeMuTrigCount, "", u2HeTrigMuCnt);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      2MU:", pTxTrigUlStats->u4TxCmdTxModeHeTrig2MuCnt, "", "", u2Trig2MuCnt);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      3MU:", pTxTrigUlStats->u4TxCmdTxModeHeTrig3MuCnt, "", "", u2Trig3MuCnt);
+	MTWF_PRINT("%-13s%13u%13s%13s%12u%%\n", "      4MU:", pTxTrigUlStats->u4TxCmdTxModeHeTrig4MuCnt, "", "", u2Trig4MuCnt);
 }
 
 static VOID check_muru_glo(struct _RTMP_ADAPTER *pAd, VOID *pData)

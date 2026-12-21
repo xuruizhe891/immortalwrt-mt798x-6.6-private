@@ -17,6 +17,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-063: mode 字符串表扩项, 越界返回值钳到末项
+ * - ECR-v11-121: show phy_stat_dbg 缺参数补用法提示
  */
 
 /*******************************************************************************
@@ -927,8 +928,11 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				"Band Index:%d Channel:%d!!\n", BandIdx, wdev->channel);
 
 	if (arg == NULL) {
+		/* ECR-v11-121: 缺参数时补用法提示 */
 		MTWF_DBG(pAd, DBG_CAT_FW, CATHW_PHY, DBG_LVL_ERROR,
 				"Invalid parameters\n");
+		MTWF_DBG(pAd, DBG_CAT_FW, CATHW_PHY, DBG_LVL_ERROR,
+				"usage: show phy_stat_dbg=<PhyStateCat>:<CmdType>[:<wcid>]\n");
 		return FALSE;
 	}
 
@@ -939,6 +943,8 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	else {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 				"No parameters for PhyStateCat!!\n");
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+				"usage: show phy_stat_dbg=<PhyStateCat>:<CmdType>[:<wcid>]\n");
 		return FALSE;
 	}
 
@@ -949,6 +955,8 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	else {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATHW_PHY, DBG_LVL_ERROR,
 				"No parameters for CmdType!!\n");
+		MTWF_DBG(pAd, DBG_CAT_FW, CATHW_PHY, DBG_LVL_ERROR,
+				"usage: show phy_stat_dbg=<PhyStateCat>:<CmdType>[:<wcid>]\n");
 		return FALSE;
 	}
 

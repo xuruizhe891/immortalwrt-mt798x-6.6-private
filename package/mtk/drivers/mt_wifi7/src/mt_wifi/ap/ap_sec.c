@@ -23,6 +23,10 @@
     Who         When            What
     --------    ----------      ----------------------------------------------
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: show_bcn_prot_dbg_info 初始化局部 bss, 未启用时打印状态后返回 TRUE, 避免有效状态被映射为 Invalid argument
+ */
 #include "rt_config.h"
 #ifndef RT_CFG80211_SUPPORT
 BUILD_TIMER_FUNCTION(GroupRekeyExec);
@@ -66,6 +70,8 @@ INT show_bcn_prot_dbg_info(
 	struct _RTMP_CHIP_CAP *chipCap;
 	POS_COOKIE obj;
 	UINT if_idx, if_type;
+
+	os_zero_mem(&bss, sizeof(bss));
 
 	if (!pAd)
 		goto err;
@@ -120,9 +126,11 @@ INT show_bcn_prot_dbg_info(
 		bss.bcn_prot_cfg.show_bcn_prot_info = 1;
 		AsicBssInfoUpdate(pAd, &bss);
 	} else {
+		/* ECR-v11-121: 禁用是有效查询结果, 打印后返回成功而非 Invalid argument */
 		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_ERROR,
 			"beacon protection is disabled\n");
-		goto err;
+		bss.bcn_prot_cfg.show_bcn_prot_info = 0;
+		return TRUE;
 	}
 
 	bss.bcn_prot_cfg.show_bcn_prot_info = 0;

@@ -21,6 +21,7 @@
  * - ECR-v11-117: EEPROM 与 EFUSE 统一命令的请求长度校验, EFUSE 各命令注册
  *   独立响应入口并携带目标缓冲与容量
  * - ECR-v11-110: UniCmdGetRuRaInfo 与 UniCmdGetMuRaInfo 参数不足时返回失败并打印用法
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -20540,7 +20541,7 @@ static INT32 UniCmdMuruSetUlOnOff(
 		pCmdMuruUlCtrl->u2UlBsrpOnOff = os_str_tol(pch, 0, 10);
 	else {
 		Ret = 0;
-		MTWF_PRINT("invalid format, iwpriv ra0 set set_muru_ul_off=[bsrp]-[data]\n");
+		/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("invalid format, iwpriv %s set set_muru_ul_off=[bsrp]-[data]\n", RTMP_OS_NETDEV_NAME(pAd));
 		goto error;
 	}
 
@@ -20550,7 +20551,7 @@ static INT32 UniCmdMuruSetUlOnOff(
 		pCmdMuruUlCtrl->u2UlDataOnOff = os_str_tol(pch, 0, 10);
 	else {
 		Ret = 0;
-		MTWF_PRINT("invalid format, iwpriv ra0 set set_muru_ul_off=[bsrp]-[data]\n");
+		/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("invalid format, iwpriv %s set set_muru_ul_off=[bsrp]-[data]\n", RTMP_OS_NETDEV_NAME(pAd));
 		goto error;
 	}
 	MTWF_PRINT("%s: bsrp=%d data=%d\n", __func__,

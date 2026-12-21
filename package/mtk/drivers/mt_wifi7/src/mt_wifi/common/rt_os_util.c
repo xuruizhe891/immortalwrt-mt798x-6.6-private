@@ -22,6 +22,7 @@
  *   结果写入入参缓冲而不打印的子命令, 并要求调用者具备 CAP_NET_ADMIN
  * - ECR-v11-112: os_ioctl 增加适配器级互斥锁, 串行化 ioctl 处理并保护共享的
  *   ioctl_if/ioctl_if_type/pSecConfig 上下文; os_free_mac_ad 销毁该锁
+ * - ECR-v11-121: show 分发在调用处理函数前打印子命令名与参数, 参数限 128 字节避免日志缓冲截断报错; 新增 RtmpOsGetCurrentNetDevName 取当前 ioctl 接口 netdev 名, 回退主 netdev 与 ra0
  */
 
 #include "rt_config.h"
@@ -205,6 +206,29 @@ BOOLEAN RtmpOsCmdDisplayLenCheck(
 char *RtmpOsGetNetDevName(VOID *pDev)
 {
 	return mt_os_net_dev_get_name(pDev);
+}
+
+/* ECR-v11-121: 用法提示取当前 ioctl 接口 netdev 名; 无当前接口时回退主 netdev, 再回退 ra0 */
+char *RtmpOsGetCurrentNetDevName(VOID *pAdSrc)
+{
+	RTMP_ADAPTER *pAd = (RTMP_ADAPTER *)pAdSrc;
+	POS_COOKIE pObj;
+	struct wifi_dev *wdev;
+
+	if (!pAd)
+		return "ra0";
+
+	pObj = (POS_COOKIE)pAd->OS_Cookie;
+	if (pObj) {
+		wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
+		if (wdev && wdev->if_dev)
+			return RtmpOsGetNetDevName(wdev->if_dev);
+	}
+
+	if (pAd->net_dev)
+		return RtmpOsGetNetDevName(pAd->net_dev);
+
+	return "ra0";
 }
 
 UINT32 RtmpOsGetNetIfIndex(IN VOID *pDev)
@@ -1230,6 +1254,9 @@ static int os_priv_ioctl_sShow(
 						arg_len = MTK_NL80211_VENDOR_SUBCMD_VENDOR_SHOW_BUFFER_SIZE - 1;
 					os_move_mem(show_arg, value, arg_len);
 				}
+				/* ECR-v11-121: 打印即将执行的 show 子命令与参数, 限 128 字节避免日志缓冲截断报错 */
+				MTWF_DBG(mac_ad, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+					 "show %s arg=%.128s\n", pShowProc->name, show_arg);
 				if (!pShowProc->set_proc(mac_ad, show_arg))
 					Status = -EINVAL;
 

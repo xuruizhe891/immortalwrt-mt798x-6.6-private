@@ -23,6 +23,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: show_1rpd_info_band 在不支持 1RPD 能力时打印明确提示
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 
 #ifdef LP_SUPPORT
@@ -305,23 +306,23 @@ int set_lp_option(RTMP_ADAPTER *ad, RTMP_STRING *arg)
 			return TRUE;
 	} else {
 		MTWF_DBG(ad, DBG_CAT_AP, CATAP_APLP_CMM, DBG_LVL_NOTICE,
-			"Please follow iwpriv ra0 set LPOption=seclect:vlaue1[:value2][:value3]\n");
+			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "Please follow iwpriv %s set LPOption=seclect:vlaue1[:value2][:value3]\n", RTMP_OS_NETDEV_NAME(ad));
 		MTWF_DBG(ad, DBG_CAT_AP, CATAP_APLP_CMM, DBG_LVL_NOTICE,
 			"seclect:0~2,value1:0~1,value2:0~1,value3:feature defined parameters\n");
 
 		/* For All SubFeatures ON /OFF */
 		MTWF_DBG(ad, DBG_CAT_AP, CATAP_APLP_CMM, DBG_LVL_NOTICE,
-			"seclect=2 for ALL FEATURE OFF: iwpriv ra0 set LPOption=2:0\n");
+			"seclect=2 for ALL FEATURE OFF: iwpriv %s set LPOption=2:0\n", RTMP_OS_NETDEV_NAME(ad));
 		MTWF_DBG(ad, DBG_CAT_AP, CATAP_APLP_CMM, DBG_LVL_NOTICE,
-			"seclect=2 for ALL FEATURE ON: iwpriv ra0 set LPOption=2:1\n");
+			"seclect=2 for ALL FEATURE ON: iwpriv %s set LPOption=2:1\n", RTMP_OS_NETDEV_NAME(ad));
 
 		MTWF_DBG(ad, DBG_CAT_AP, CATAP_APLP_CMM, DBG_LVL_NOTICE,
-			"seclect=1 for Per Feature: iwpriv ra0 set LPOption=1:vlaue1:value2:value3\n");
+			"seclect=1 for Per Feature: iwpriv %s set LPOption=1:vlaue1:value2:value3\n", RTMP_OS_NETDEV_NAME(ad));
 
 		MTWF_DBG(ad, DBG_CAT_AP, CATAP_APLP_CMM, DBG_LVL_NOTICE,
-			"seclect=0 for Engine: iwpriv ra0 set LPOption=0:0\n");
+			"seclect=0 for Engine: iwpriv %s set LPOption=0:0\n", RTMP_OS_NETDEV_NAME(ad));
 		MTWF_DBG(ad, DBG_CAT_AP, CATAP_APLP_CMM, DBG_LVL_NOTICE,
-			"seclect=0 for Engine: iwpriv ra0 set LPOption=0:1\n");
+			"seclect=0 for Engine: iwpriv %s set LPOption=0:1\n", RTMP_OS_NETDEV_NAME(ad));
 
 		return FALSE;
 	}

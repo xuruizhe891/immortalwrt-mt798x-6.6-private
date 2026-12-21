@@ -1,6 +1,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-064: dev_send_frame_qos_null 的 wcid 校验前置到内存分配之前, 并补分配失败判据
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 #include "rt_config.h"
 
@@ -582,7 +583,7 @@ VOID dev_send_frame_om_qos_null(VOID *ad, VOID *arg)
 		}
 	} else {
 		MTWF_DBG(ad, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_ERROR,
-			"iwpriv ra0 set dev_send_frame=om_qos_null-para:value:para:value....\n");
+			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "iwpriv %s set dev_send_frame=om_qos_null-para:value:para:value....\n", RTMP_OS_NETDEV_NAME((RTMP_ADAPTER *)ad));
 		MTWF_DBG(ad, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_ERROR,
 			"para = wcid/he/eht/uph\n");
 		MTWF_DBG(ad, DBG_CAT_TEST, CATTEST_RFEATURE, DBG_LVL_ERROR,

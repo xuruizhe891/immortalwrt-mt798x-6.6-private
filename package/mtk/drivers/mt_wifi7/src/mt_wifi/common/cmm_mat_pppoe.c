@@ -27,6 +27,10 @@
 	--------	----------		----------------------------------------------
 	Shiang      02/26/07      Init version
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: dumpSesMacTb 与 dumpUidMacTb 的未初始化提示改用 MTWF_PRINT
+ */
 
 #ifdef MAT_SUPPORT
 
@@ -171,7 +175,8 @@ NDIS_STATUS dumpSesMacTb(
 	pSesMacTable = (SesMacMappingTable *)pMatCfg->MatTableSet.SesMacTable;
 
 	if ((!pSesMacTable) || (!pSesMacTable->valid)) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAT, DBG_LVL_ERROR, "SesMacTable not init yet, so cannot do dump!\n");
+		/* ECR-v11-121: 未初始化提示改用 MTWF_PRINT, 避免被调试等级过滤 */
+		MTWF_PRINT("SesMacTable not init yet, so cannot do dump!\n");
 		return FALSE;
 	}
 
@@ -212,7 +217,8 @@ NDIS_STATUS dumpUidMacTb(MAT_STRUCT *pMatCfg, int hashIdx)
 	pUidMacTable = (UidMacMappingTable *)pMatCfg->MatTableSet.UidMacTable;
 
 	if ((!pUidMacTable) || (!pUidMacTable->valid)) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAT, DBG_LVL_ERROR, "UidMacTable not init yet, so cannot do dump!\n");
+		/* ECR-v11-121: 未初始化提示改用 MTWF_PRINT, 避免被调试等级过滤 */
+		MTWF_PRINT("UidMacTable not init yet, so cannot do dump!\n");
 		return FALSE;
 	}
 

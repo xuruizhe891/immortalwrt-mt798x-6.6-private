@@ -29,6 +29,10 @@
 *                    E X T E R N A L   R E F E R E N C E S
 ********************************************************************************
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ */
 #ifdef WIFI_MODULE_DVT
 #include "rt_config.h"
 
@@ -434,7 +438,7 @@ INT SetMdvtModuleParameterProc(
 	return TRUE;
 
 show:
-	MTWF_PRINT("iwpriv ra0 set mdvt=(module)-(value)-(capId)\n");
+	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("iwpriv %s set mdvt=(module)-(value)-(capId)\n", RTMP_OS_NETDEV_NAME(pAd));
 
 	for (i = 0 ; i < u4MdvtModuleUpdateTableSize; i++) {
 		MTWF_PRINT("Module Name %s\n", arMdvtModuleUpdateTable[i].pucParserStr);

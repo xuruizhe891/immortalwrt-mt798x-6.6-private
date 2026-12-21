@@ -17,6 +17,10 @@
 	Module Name:
 	cmm_rvr_dbg.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ */
 #include "rt_config.h"
 
 #define MSG_LEN 2048
@@ -212,7 +216,7 @@ INT rd_view(RTMP_ADAPTER *pAd, RTMP_STRING *arg, RTMP_IOCTL_INPUT_STRUCT *wrq)
 		}
 		left_buf_size = MSG_LEN - strlen(msg);
 		ret = snprintf(msg + strlen(msg), left_buf_size,
-			"ex: iwpriv ra0 rd view=FF(bit8)\n");
+			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "ex: iwpriv %s rd view=FF(bit8)\n", RTMP_OS_NETDEV_NAME(pAd));
 		if (os_snprintf_error(left_buf_size, ret)) {
 			MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_RVR, DBG_LVL_ERROR,
 				"final_name snprintf error!\n");
@@ -338,7 +342,7 @@ INT rd_view_plus(RTMP_ADAPTER *pAd, RTMP_STRING *arg, RTMP_IOCTL_INPUT_STRUCT *w
 				"final_name snprintf error!\n");
 		}
 		left_buf_size = MSG_LEN - strlen(msg);
-		ret = snprintf(msg + strlen(msg), left_buf_size, "ex: iwpriv ra0 rd view+=rate\n");
+		ret = snprintf(msg + strlen(msg), left_buf_size, "ex: iwpriv %s rd view+=rate\n", RTMP_OS_NETDEV_NAME(pAd));
 		if (os_snprintf_error(left_buf_size, ret)) {
 			MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_RVR, DBG_LVL_ERROR,
 				"final_name snprintf error!\n");
@@ -453,7 +457,7 @@ INT rd_view_minus(RTMP_ADAPTER *pAd, RTMP_STRING *arg, RTMP_IOCTL_INPUT_STRUCT *
 				"final_name snprintf error!\n");
 		}
 		left_buf_size = MSG_LEN - strlen(msg);
-		ret = snprintf(msg + strlen(msg), left_buf_size, "ex: iwpriv ra0 rd view-=rate\n");
+		ret = snprintf(msg + strlen(msg), left_buf_size, "ex: iwpriv %s rd view-=rate\n", RTMP_OS_NETDEV_NAME(pAd));
 		if (os_snprintf_error(left_buf_size, ret)) {
 			MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_RVR, DBG_LVL_ERROR,
 				"final_name snprintf error!\n");
@@ -526,14 +530,14 @@ INT rd_wcid(RTMP_ADAPTER *pAd, RTMP_STRING *arg, RTMP_IOCTL_INPUT_STRUCT *wrq)
 		}
 		left_buf_size = MSG_LEN - strlen(msg);
 		ret = snprintf(msg + strlen(msg), left_buf_size,
-			"ex: iwpriv ra0 rd sta=1~%d\n", hc_get_chip_wtbl_max_num(pAd));
+			"ex: iwpriv %s rd sta=1~%d\n", RTMP_OS_NETDEV_NAME(pAd), hc_get_chip_wtbl_max_num(pAd));
 		if (os_snprintf_error(left_buf_size, ret)) {
 			MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_RVR, DBG_LVL_ERROR,
 				"final_name snprintf error!\n");
 		}
 		left_buf_size = MSG_LEN - strlen(msg);
 		ret = snprintf(msg + strlen(msg), left_buf_size,
-			"or  iwpriv ra0 rd sta=0 for auto search first sta\n");
+			"or  iwpriv %s rd sta=0 for auto search first sta\n", RTMP_OS_NETDEV_NAME(pAd));
 		if (os_snprintf_error(left_buf_size, ret)) {
 			MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_RVR, DBG_LVL_ERROR,
 				"final_name snprintf error!\n");

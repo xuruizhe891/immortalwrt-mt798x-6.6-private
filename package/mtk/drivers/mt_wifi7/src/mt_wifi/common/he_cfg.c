@@ -52,6 +52,7 @@
  * - ECR-v11-110: send_cmd_msg 记录实际 AndesSendCmdMsg 结果; txcmd set/show
  *   处理函数按分发约定返回 TRUE/FALSE, 不再把 STATUS_SUCCESS(0) 当失败或把
  *   STATUS_UNSUCCESSFUL(1) 当成功
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 #include "rt_config.h"
 
@@ -1222,12 +1223,12 @@ end:
 	return (ret == STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
-void set_dw_usage(int mode)
+void set_dw_usage(RTMP_ADAPTER *pAd, int mode)
 {
 	MTWF_PRINT("usage:\n\n");
 
 	if (mode == 0) {
-		MTWF_PRINT("\tiwpriv ra0 set txcmd_sxn_dw=%s%s%s%s%s%s\n",
+		/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("\tiwpriv %s set txcmd_sxn_dw=%s%s%s%s%s%s\n", RTMP_OS_NETDEV_NAME(pAd),
 			 "[SXN#]-",
 			 "[DW#]-",
 			 "[START_BIT]-",
@@ -1235,7 +1236,7 @@ void set_dw_usage(int mode)
 			 "[VALUE]-",
 			 "[DL_UL_IDX]");
 	} else {
-		MTWF_PRINT("\tiwpriv ra0 set txcmd_sxn_user_dw=%s%s%s%s%s%s%s\n",
+		MTWF_PRINT("\tiwpriv %s set txcmd_sxn_user_dw=%s%s%s%s%s%s%s\n", RTMP_OS_NETDEV_NAME(pAd),
 			 "[SXN#]-",
 			 "[USER_INDEX]-",
 			 "[DW#]-",
@@ -1260,7 +1261,7 @@ INT set_txcmd_sxn_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* read parameter: [sxn#] */
 	pch = strsep(&arg, "-");
 	if ((pch == NULL) || (strlen(pch) == 0)) {
-		set_dw_usage(0);
+		set_dw_usage(pAd, 0);
 		ret = STATUS_UNSUCCESSFUL;
 		goto end;
 	}
@@ -1268,7 +1269,7 @@ INT set_txcmd_sxn_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* read parameter: [DW#] */
 	pch = strsep(&arg, "-");
 	if ((pch == NULL) || (strlen(pch) == 0)) {
-		set_dw_usage(0);
+		set_dw_usage(pAd, 0);
 		ret = STATUS_UNSUCCESSFUL;
 		goto end;
 	}
@@ -1276,7 +1277,7 @@ INT set_txcmd_sxn_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* read parameter: [start bit] */
 	pch = strsep(&arg, "-");
 	if ((pch == NULL) || (strlen(pch) == 0)) {
-		set_dw_usage(0);
+		set_dw_usage(pAd, 0);
 		ret = STATUS_UNSUCCESSFUL;
 		goto end;
 	}
@@ -1284,7 +1285,7 @@ INT set_txcmd_sxn_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* read parameter: [bit number] */
 	pch = strsep(&arg, "-");
 	if ((pch == NULL) || (strlen(pch) == 0)) {
-		set_dw_usage(0);
+		set_dw_usage(pAd, 0);
 		ret = STATUS_UNSUCCESSFUL;
 		goto end;
 	}
@@ -1292,7 +1293,7 @@ INT set_txcmd_sxn_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* read parameter: [value] */
 	pch = strsep(&arg, "-");
 	if ((pch == NULL) || (strlen(pch) == 0)) {
-		set_dw_usage(0);
+		set_dw_usage(pAd, 0);
 		ret = STATUS_UNSUCCESSFUL;
 		goto end;
 	}
@@ -1394,7 +1395,7 @@ INT set_txcmd_sxn_user_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* read parameter: [sxn#] */
 	pch = strsep(&arg, "-");
 	if ((pch == NULL) || (strlen(pch) == 0)) {
-		set_dw_usage(1);
+		set_dw_usage(pAd, 1);
 		ret = STATUS_UNSUCCESSFUL;
 		goto end;
 	}
@@ -1402,7 +1403,7 @@ INT set_txcmd_sxn_user_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* read parameter: [user_idx] */
 	pch = strsep(&arg, "-");
 	if ((pch == NULL) || (strlen(pch) == 0)) {
-		set_dw_usage(1);
+		set_dw_usage(pAd, 1);
 		ret = STATUS_UNSUCCESSFUL;
 		goto end;
 	}
@@ -1410,7 +1411,7 @@ INT set_txcmd_sxn_user_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* read parameter: [DW#] */
 	pch = strsep(&arg, "-");
 	if ((pch == NULL) || (strlen(pch) == 0)) {
-		set_dw_usage(1);
+		set_dw_usage(pAd, 1);
 		ret = STATUS_UNSUCCESSFUL;
 		goto end;
 	}
@@ -1418,7 +1419,7 @@ INT set_txcmd_sxn_user_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* read parameter: [start bit] */
 	pch = strsep(&arg, "-");
 	if ((pch == NULL) || (strlen(pch) == 0)) {
-		set_dw_usage(1);
+		set_dw_usage(pAd, 1);
 		ret = STATUS_UNSUCCESSFUL;
 		goto end;
 	}
@@ -1426,7 +1427,7 @@ INT set_txcmd_sxn_user_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* read parameter: [bit number] */
 	pch = strsep(&arg, "-");
 	if ((pch == NULL) || (strlen(pch) == 0)) {
-		set_dw_usage(1);
+		set_dw_usage(pAd, 1);
 		ret = STATUS_UNSUCCESSFUL;
 		goto end;
 	}
@@ -1434,7 +1435,7 @@ INT set_txcmd_sxn_user_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* read parameter: [value] */
 	pch = strsep(&arg, "-");
 	if ((pch == NULL) || (strlen(pch) == 0)) {
-		set_dw_usage(1);
+		set_dw_usage(pAd, 1);
 		ret = STATUS_UNSUCCESSFUL;
 		goto end;
 	}

@@ -1,3 +1,7 @@
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: igmpfwwl 标题下补固件 CR4 日志来源说明
+ */
 #ifdef IGMP_SNOOP_SUPPORT
 
 #include "rt_config.h"
@@ -1303,7 +1307,7 @@ INT Set_IgmpSn_BlackList_Proc(IN RTMP_ADAPTER *pAd, IN RTMP_STRING *arg)
 	if (bPrintCmdUsages == TRUE) {
 		/* CR4 FW already has 224.0.0.x and FF02:0:0:0:0:0:0:FB exempted */
 		MTWF_PRINT("\nCommand usages:\n"
-				"	iwpriv ra0 set IgmpSnExemptIP=<Operation>-<IP Addr>/<PrefixLength>\n"
+				"	iwpriv %s set IgmpSnExemptIP=<Operation>-<IP Addr>/<PrefixLength>\n"
 				"		<Operation>     :	1 for ADD and 0 for DELETE\n"
 				"		<IP Addr>       :	IPv4 or IPv6 address to exempt from being snooped\n"
 				"		<PrefixLength>  :	Prefix Length, Value between 1 to 32 or 128 for IPv4 or IPv6\n"
@@ -1313,10 +1317,10 @@ INT Set_IgmpSn_BlackList_Proc(IN RTMP_ADAPTER *pAd, IN RTMP_STRING *arg)
 				"		IPv6 address format = No short notation.Only expanded format is accepted, with or without Prefix\n"
 				"			Example = FF:0:0:0:0:0:0:0 or FF00:0000:0000:0000:0000:0000:0000:0000\n"
 				"\n"
-				"	Example : iwpriv ra0 set IgmpSnExemptIP=1-FF01:0:0:0:0:0:0:1\n"
-				"		or  : iwpriv ra0 set IgmpSnExemptIP=1-FF01:0:0:0:0:0:0:1/60\n"
-				"		or  : iwpriv ra0 set IgmpSnExemptIP=0-225.1.2.3/16\n"
-				"		or  : iwpriv ra0 set IgmpSnExemptIP=0-225.1.2.3\n\n");
+				"	Example : iwpriv %s set IgmpSnExemptIP=1-FF01:0:0:0:0:0:0:1\n"
+				"		or  : iwpriv %s set IgmpSnExemptIP=1-FF01:0:0:0:0:0:0:1/60\n"
+				"		or  : iwpriv %s set IgmpSnExemptIP=0-225.1.2.3/16\n"
+				"		or  : iwpriv %s set IgmpSnExemptIP=0-225.1.2.3\n\n", RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd));
 
 	}
 
@@ -3296,6 +3300,7 @@ VOID MultiCastWLTableReset(RTMP_ADAPTER *pAd,
 	*ppMulticastWLTable = NULL;
 }
 
+/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */
 INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	RTMP_STRING IPString[25] = {'\0'};
@@ -3586,7 +3591,7 @@ INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (bPrintCmdUsages == TRUE) {
 		MTWF_PRINT("\nCommand usages:\n"
-			"	iwpriv ra0 set IgmpFloodingCIDR=<Operation>-<IP Addr>/<PrefixLength>\n"
+			"	iwpriv %s set IgmpFloodingCIDR=<Operation>-<IP Addr>/<PrefixLength>\n"
 			"		<Operation>     :	1 for ADD and 0 for DELETE\n"
 			"		<IP Addr>       :	IPv4 address which is allowed to receive pkts\n"
 			"		<PrefixLength>  :	Prefix Length, Value between 1 to 32 for IPv4\n"
@@ -3594,11 +3599,11 @@ INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			"		IPv4 address format :\n"
 			"			Example = 224.0.0.1/24\n"
 			"\n"
-			"	Example : iwpriv ra0 set IgmpFloodingCIDR=1-224.0.0.1/24\n"
-			"		or  : iwpriv ra0 set IgmpFloodingCIDR=0-224.0.0.1/24\n"
-			"	iwpriv ra0 set IgmpFloodingCIDR=<Operation>-<IPV6 Mac Addr>\n"
+			"	Example : iwpriv %s set IgmpFloodingCIDR=1-224.0.0.1/24\n"
+			"		or  : iwpriv %s set IgmpFloodingCIDR=0-224.0.0.1/24\n"
+			"	iwpriv %s set IgmpFloodingCIDR=<Operation>-<IPV6 Mac Addr>\n"
 			"		<Operation>     :	1 for ADD and 0 for DELETE\n"
-			"		<IPv6 Mac Addr> :	IPv6 Mac address which is allowed to receive pkts\n");
+			"		<IPv6 Mac Addr> :	IPv6 Mac address which is allowed to receive pkts\n", RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd), RTMP_OS_NETDEV_NAME(pAd));
 
 
 		}
@@ -3647,7 +3652,9 @@ INT Set_Igmp_Show_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 INT Set_Igmp_Show_FW_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	RTMP_STRING FWIn[4] = {"1-8"};
-	MTWF_PRINT("=================  Dump FW Table  =================\n\n");
+	MTWF_PRINT("=================  Dump FW Table  =================\n");
+	/* ECR-v11-121: 说明输出为固件 CR4 日志, 接口名与无关模块日志来自固件侧 */
+	MTWF_PRINT("Note: following lines are CR4 firmware logs forwarded by tpinfo 1-8; interface name and unrelated logs come from firmware\n\n");
 	show_tpinfo_proc(pAd, FWIn);
 	return TRUE;
 }

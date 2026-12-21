@@ -19,6 +19,7 @@
  * ECR 变更索引:
  * - ECR-v11-110: 检查 AndesSendCmdMsg 返回状态, show 与 set 处理函数失败时不再返回成功
  *   get_mum 参数校验与 get_muedca 无参数只读打印
+ * - ECR-v11-121: MURU 返回日志改为 success/fail, ulru 统一命令路径与 last_spl 补发送提示
  */
 #include "rt_config.h"
 #ifdef CFG_SUPPORT_FALCON_MURU
@@ -160,7 +161,7 @@ INT SetMuruHeSndCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -278,7 +279,7 @@ INT SetMuruBsrpCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -399,7 +400,7 @@ INT SetMuruGlobalProtSecCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -464,7 +465,7 @@ INT SetMuruTxDataSecCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -535,7 +536,7 @@ INT SetMuruTrigDataSecCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -569,7 +570,7 @@ INT SetMuruArbOpMode(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	}
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -640,7 +641,7 @@ INT SetMuruAlgoDbgCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -804,9 +805,9 @@ INT SetMuruQoSCfg(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 error:
 	if (ret == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-			"iwpriv ra0 set set_muru_qos=1-[wlanid]-[AC]-[DlyBound]-[DlyReq]-[DlyWeight]-[Rate]-[BWReq]-[DIR]-[DropTh]\n");
+			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "iwpriv %s set set_muru_qos=1-[wlanid]-[AC]-[DlyBound]-[DlyReq]-[DlyWeight]-[Rate]-[BWReq]-[DIR]-[DropTh]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-			"iwpriv ra0 set set_muru_qos=0-[enable/disable]\n");
+			"iwpriv %s set set_muru_qos=0-[enable/disable]\n", RTMP_OS_NETDEV_NAME(pAd));
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":ret = %d\n", ret);
@@ -864,7 +865,7 @@ INT SetMuruSuTx(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -915,7 +916,7 @@ INT SetMuruTxcTxStats(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -969,7 +970,7 @@ INT SetMuru20MDynAlgo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1027,7 +1028,7 @@ INT SetMuruProtFrameThr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1068,7 +1069,7 @@ INT SetMuruPlatformTypeProc(RTMP_ADAPTER *pAd)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1155,7 +1156,7 @@ INT SetMuruStatisticConfig(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1210,7 +1211,7 @@ INT SetMuruTxopOnOff(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1237,7 +1238,7 @@ INT SetMuruUlOnOff(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	else {
 		Ret = 0;
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-			"invalid format, iwpriv ra0 set set_muru_ul_off=[bsrp]-[data]\n");
+			"invalid format, iwpriv %s set set_muru_ul_off=[bsrp]-[data]\n", RTMP_OS_NETDEV_NAME(pAd));
 		goto error;
 	}
 
@@ -1248,7 +1249,7 @@ INT SetMuruUlOnOff(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	else {
 		Ret = 0;
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-			"invalid format, iwpriv ra0 set set_muru_ul_off=[bsrp]-[data]\n");
+			"invalid format, iwpriv %s set set_muru_ul_off=[bsrp]-[data]\n", RTMP_OS_NETDEV_NAME(pAd));
 		goto error;
 	}
     MTWF_PRINT("bsrp=%d data=%d\n", rRuUl.u2UlBsrpOnOff, rRuUl.u2UlDataOnOff);
@@ -1278,7 +1279,7 @@ INT SetMuruUlOnOff(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1327,7 +1328,7 @@ INT SetMuruTypeSelect(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1406,7 +1407,7 @@ INT32 set_muru_ignore_nav(RTMP_ADAPTER *ad, UINT8 ignore)
 	AndesAppendCmdMsg(msg, (char *)&ignore, sizeof(ignore));
 	AndesSendCmdMsg(ad, msg);
 error:
-	MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, (ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret = %d\n", ret);
+	MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, (ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", ret ? "success" : "fail");
 	return ret;
 }
 
@@ -1461,7 +1462,7 @@ INT32 set_muru_cert_send_frame_ctrl(RTMP_ADAPTER *ad,
 	AndesAppendCmdMsg(msg, (char *)&rSetParam, sizeof(rSetParam));
 	AndesSendCmdMsg(ad, msg);
 error:
-	MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, (ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret = %d\n", ret);
+	MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, (ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", ret ? "success" : "fail");
 	return ret;
 }
 
@@ -1507,7 +1508,7 @@ INT SetMuruDbdcEnCtrlWorkaround(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 
 	return Ret;
 }
@@ -1562,7 +1563,8 @@ INT ShowMuruHeSndCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	/* ECR-v11-121: 返回日志改为 success/fail, 避免把布尔 0/1 当作错误码 */
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1618,7 +1620,7 @@ INT ShowMuruBsrpCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1671,7 +1673,7 @@ INT ShowMuruGlobalProtSecCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1723,7 +1725,7 @@ INT ShowMuruTxDataSecCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1776,7 +1778,7 @@ INT ShowMuruTxcTxStats(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1828,7 +1830,7 @@ INT ShowMuruTrigDataSecCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1857,13 +1859,13 @@ INT ShowMuruMumCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif /* WIFI_UNIFIED_COMMAND */
 
 	if (arg == NULL || strlen(arg) == 0) {
-		MTWF_PRINT("usage: iwpriv ra0 show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n");
+		MTWF_PRINT("usage: iwpriv %s show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n", RTMP_OS_NETDEV_NAME(pAd));
 		return FALSE;
 	}
 
 	subType = strsep((char **)&cur, "-");
 	if (!subType || strlen(subType) == 0) {
-		MTWF_PRINT("usage: iwpriv ra0 show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n");
+		MTWF_PRINT("usage: iwpriv %s show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n", RTMP_OS_NETDEV_NAME(pAd));
 		Ret = 0;
 		goto error;
 	}
@@ -1878,13 +1880,13 @@ INT ShowMuruMumCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	} else if (strncmp(subType, "ultid", strlen(subType)) == 0) {
 		cmd = MU_MIMO_GET_UL_TID_TABLE;
 	} else {
-		MTWF_PRINT("usage: iwpriv ra0 show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n");
+		MTWF_PRINT("usage: iwpriv %s show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n", RTMP_OS_NETDEV_NAME(pAd));
 		Ret = 0;
 		goto error;
 	}
 	idxStr = strsep((char **)&cur, "-");
 	if (idxStr == NULL) {
-		MTWF_PRINT("usage: iwpriv ra0 show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n");
+		MTWF_PRINT("usage: iwpriv %s show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n", RTMP_OS_NETDEV_NAME(pAd));
 		Ret = 0;
 		goto error;
 	}
@@ -1925,7 +1927,7 @@ INT ShowMuruMumCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1968,7 +1970,7 @@ INT ShowMuruSplCnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 error:
 	if (presult)
 		os_free_mem(presult);
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -2007,7 +2009,7 @@ INT ShowMuruGloAddr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -2021,8 +2023,15 @@ INT ShowMuruUlRuStatus(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #ifdef WIFI_UNIFIED_COMMAND
 	RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
 
-	if (cap->uni_cmd_support)
-		return UniCmdMuruParameterSet(pAd, arg, UNI_CMD_MURU_GET_UL_RU_STATUS);
+	if (cap->uni_cmd_support) {
+		/* ECR-v11-121: 统一命令路径只发送命令, 补结果提示避免静默无输出 */
+		Ret = UniCmdMuruParameterSet(pAd, arg, UNI_CMD_MURU_GET_UL_RU_STATUS);
+		if (Ret == TRUE)
+			MTWF_PRINT("%s: command sent; firmware response data is not printed on unified command path\n", __func__);
+		else
+			MTWF_PRINT("%s: command failed\n", __func__);
+		return Ret;
+	}
 #endif /* WIFI_UNIFIED_COMMAND */
 	os_alloc_mem(pAd, (UCHAR **)&presult, sizeof(EVENT_MURU_GET_SPL_CNT));
 
@@ -2052,7 +2061,7 @@ INT ShowMuruUlRuStatus(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 error:
 	if (presult)
 		os_free_mem(presult);
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -4485,7 +4494,7 @@ INT32 hqa_muru_set_dl_tx_muru_config(PRTMP_ADAPTER pAd, RTMP_STRING *arg)
 
 error:
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR),
-		": cmd sub-group = %s, Ret = %d\n", param_type, Ret);
+		": cmd sub-group = %s, cmd %s\n", param_type, Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -4583,7 +4592,7 @@ INT32 hqa_muru_set_ul_tx_muru_config(PRTMP_ADAPTER pAd, RTMP_STRING *arg)
 
 error:
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR),
-		": cmd sub-group = %s, Ret = %d\n", param_type, Ret);
+		": cmd sub-group = %s, cmd %s\n", param_type, Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -4721,7 +4730,7 @@ INT32 hqa_muru_get_ul_tx_cnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -4767,7 +4776,7 @@ INT32 hqa_muru_set_mu_tx_pkt_cnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	value = strsep(&arg, ":");
 	if (!value) {
 		Ret = 0;
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, ": Ret = %d\n", Ret);
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, ": cmd %s\n", Ret ? "success" : "fail");
 		return Ret;
 	}
 	rSetMuTxPktCnt.u1BandIdx = simple_strtol(value, 0, 10);
@@ -4775,7 +4784,7 @@ INT32 hqa_muru_set_mu_tx_pkt_cnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	value = strsep(&arg, "");
 	if (!value) {
 		Ret = 0;
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, ": Ret = %d\n", Ret);
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, ": cmd %s\n", Ret ? "success" : "fail");
 		return Ret;
 	}
 	rSetMuTxPktCnt.u4MuTxPktCnt = simple_strtol(value, 0, 10);
@@ -4824,7 +4833,7 @@ INT32 set_muru_mu_tx_pkt_en(
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -4871,7 +4880,7 @@ INT32 set_muru_mu_tx_pkt_cnt(
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -4911,7 +4920,7 @@ INT32 set_muru_mudl_ack_policy(RTMP_ADAPTER *ad, UINT8 policy_num)
 	AndesAppendCmdMsg(msg, (char *)&ack_policy, sizeof(ack_policy));
 	AndesSendCmdMsg(ad, msg);
 error:
-	MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, (ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret = %d\n", ret);
+	MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, (ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", ret ? "success" : "fail");
 	return ret;
 }
 
@@ -4951,7 +4960,7 @@ INT32 set_muru_trig_type(RTMP_ADAPTER *ad, UINT8 type)
 	AndesAppendCmdMsg(msg, (char *)&trig_type, sizeof(trig_type));
 	AndesSendCmdMsg(ad, msg);
 error:
-	MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, (ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret = %d\n", ret);
+	MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, (ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", ret ? "success" : "fail");
 	return ret;
 }
 
@@ -5007,7 +5016,7 @@ INT32 set_muru_cert_muedca_override(RTMP_ADAPTER *ad, UINT8 capi_override)
 	AndesAppendCmdMsg(msg, (char *)&override, sizeof(override));
 	AndesSendCmdMsg(ad, msg);
 error:
-	MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, (ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret = %d\n", ret);
+	MTWF_DBG(ad, DBG_CAT_HW, CATHW_PHY, (ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", ret ? "success" : "fail");
 	return ret;
 }
 
@@ -5128,7 +5137,7 @@ INT32 set_muru_manual_config(PRTMP_ADAPTER pAd, RTMP_STRING *arg)
 
 error:
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR),
-		": cmd sub-group = %s, Ret = %d\n", param_type, Ret);
+		": cmd sub-group = %s, cmd %s\n", param_type, Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -5256,7 +5265,7 @@ INT32 set_muru_debug_info(PRTMP_ADAPTER pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	}
 	return Ret;
 }
@@ -5297,7 +5306,7 @@ INT32 set_disable_contention_tx(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -5408,8 +5417,8 @@ INT32 set_test_mode_tbrx_config(PRTMP_ADAPTER pAd, RTMP_STRING *arg)
 	}
 
 error:
-	MTWF_PRINT("%s: cmd sub-group = %s, Ret = %d\n",
-			__func__, param_type, Ret);
+	MTWF_PRINT("%s: cmd sub-group = %s, cmd %s\n",
+			__func__, param_type, Ret ? "success" : "fail");
 	return Ret;
 }
 #endif
@@ -5529,7 +5538,7 @@ INT32 wifi_test_muru_set_manual_config(
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 
 	return Ret;
 }
@@ -5583,7 +5592,7 @@ INT32 wifi_test_muru_ul_tx_trigger(
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret=%d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 
 	return Ret;
 }
@@ -5632,7 +5641,7 @@ INT32 wifi_test_muru_set_arb_op_mode(
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 
 	return Ret;
 }
@@ -5649,7 +5658,7 @@ VOID muru_tam_arb_op_mode(PRTMP_ADAPTER pAd)
 		}
 	}
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 }
 
 VOID muru_update_he_cfg(PRTMP_ADAPTER pAd)
@@ -5714,7 +5723,7 @@ VOID muru_update_he_cfg(PRTMP_ADAPTER pAd)
 		}
 	}
 error:
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 }
 
 INT32 muru_cfg_dlul_limits(
@@ -5766,7 +5775,7 @@ INT32 muru_cfg_dlul_limits(
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 
 	return Ret;
 }
@@ -5832,7 +5841,7 @@ INT MtCmdSetMuruCfgDlUlVal(
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 
 	return Ret;
 }
@@ -5916,7 +5925,7 @@ INT SetMuruCfgDlUlVal(
 	Ret = MtCmdSetMuruCfgDlUlVal(pAd, BandBssSelect, Index, DlUlUpdList, DlUlVal);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 
 	return Ret;
 }
@@ -6151,7 +6160,7 @@ INT set_muru_debug_flow_info(
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -6281,7 +6290,7 @@ INT32 wifi_test_agg_policy(
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret=%d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 
 	return Ret;
 }
@@ -6348,8 +6357,12 @@ INT32 ShowMuruLastSplByQid(
 	AndesAppendCmdMsg(msg, (char *)&u1Qid, sizeof(u1Qid));
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
+	else {
+		/* ECR-v11-121: 补发送提示, 说明固件响应数据未处理 */
+		MTWF_PRINT("%s: command sent; firmware response data is not handled\n", __func__);
+	}
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -6396,7 +6409,7 @@ INT32 wifi_muru_get_fw_black_list_ctrl(
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -6441,7 +6454,7 @@ INT32 wifi_muru_set_drv_black_list_ctrl(
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -6466,7 +6479,7 @@ INT get_muru_fw_black_list_ctrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	Ret = wifi_muru_get_fw_black_list_ctrl(pAd, u2Wcid);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -6510,7 +6523,7 @@ INT set_muru_drv_black_list_ctrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	Ret = wifi_muru_set_drv_black_list_ctrl(pAd, &rMuruDrvBlackCtrl);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ":Ret = %d\n", Ret);
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 #endif/* WIFI_UNIFIED_COMMAND */
 	return Ret;
 }

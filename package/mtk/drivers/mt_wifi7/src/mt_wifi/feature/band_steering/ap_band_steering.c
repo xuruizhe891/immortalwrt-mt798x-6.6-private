@@ -18,6 +18,11 @@
 	ap_band_steering.c
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: Show_BndStrg_List 表未初始化时打印提示并返回成功, 避免有效禁用状态被映射为 Invalid argument
+ */
+
 #ifdef BAND_STEERING
 #include "rt_config.h"
 
@@ -333,8 +338,9 @@ INT Show_BndStrg_List(
 	table = &pAd->ApCfg.BndStrgTable;
 
 	if (!table->bInitialized) {
+		/* ECR-v11-121: 表未初始化是有效状态, 打印提示后返回成功而非 Invalid argument */
 		MTWF_PRINT("Table is not initialized.\n");
-		return FALSE;
+		return TRUE;
 	}
 
 	if (arg == NULL)

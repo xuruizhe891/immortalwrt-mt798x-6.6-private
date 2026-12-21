@@ -19,6 +19,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-050: 补 RtmpOsPktNatMagicTagInvalid 声明, WHNAT 硬件路径下非 RX_PPE_VALID 的包据此把 MAGIC_TAG_PROTECT 位域置 0
+ * - ECR-v11-121: 新增 RTMP_OS_NETDEV_NAME 宏, 用法提示中的接口名优先取当前 ioctl 接口 netdev 名, 回退适配器主接口与 ra0
  */
 
 #ifndef __RT_OS_UTIL_H__
@@ -206,6 +207,9 @@ VOID RtmpOsSetPktNetDev(VOID *pPkt, VOID *pDev);
 PNET_DEV RtmpOsPktNetDevGet(VOID *pPkt);
 
 char *RtmpOsGetNetDevName(VOID *pDev);
+/* ECR-v11-121: 提示中的接口名优先取当前 ioctl 接口 netdev 名, 回退适配器主接口与 ra0 */
+char *RtmpOsGetCurrentNetDevName(VOID *pAd);
+#define RTMP_OS_NETDEV_NAME(_pAd) RtmpOsGetCurrentNetDevName((_pAd))
 
 UINT32 RtmpOsGetNetIfIndex(IN VOID *pDev);
 void RtmpOSNetDevFree(VOID *pNetDev);

@@ -28,6 +28,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: STA 侧站点调查分发传回 RTMPIoctlGetSiteSurvey 的返回状态
+ * - ECR-v11-121: STA 模式 show 分发在调用处理函数前打印子命令名与参数, 参数限 128 字节避免日志缓冲截断报错; RTMPIoctlShow 与 RTMPShowCfgValue 分发补输入命令名日志; copy_from_user 失败时释放缓冲并返回
  */
 
 #include	"rt_config.h"
@@ -529,6 +530,10 @@ INT RTMPSTAPrivIoctlShow(
 	for (PRTMP_PRIVATE_SHOW_PROC = RTMP_PRIVATE_SHOW_SUPPORT_PROC; PRTMP_PRIVATE_SHOW_PROC->name;
 		 PRTMP_PRIVATE_SHOW_PROC++) {
 		if (rtstrcasecmp(SetProcName, PRTMP_PRIVATE_SHOW_PROC->name) == TRUE) {
+			/* ECR-v11-121: 打印即将执行的 show 子命令与参数, 限 128 字节避免日志缓冲截断报错 */
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+				 "show %s arg=%.128s\n", PRTMP_PRIVATE_SHOW_PROC->name,
+				 (ProcArg == NULL ? "" : ProcArg));
 			if (!PRTMP_PRIVATE_SHOW_PROC->set_proc(pAd, ProcArg)) {
 				/*FALSE:Set private failed then return Invalid argument */
 				return NDIS_STATUS_FAILURE;
@@ -4712,6 +4717,103 @@ loop_end:
 #endif /* DOT11_N_SUPPORT */
 
 
+/* ECR-v11-121: RTMPIoctlShow 的 subcmd 名称, 用于输出当前输入的命令 */
+static const char *show_subcmd_name(UINT32 subcmd)
+{
+	switch (subcmd) {
+#ifdef MAT_SUPPORT
+	case SHOW_IPV4_MAT_INFO:
+		return "ipv4_matinfo";
+	case SHOW_IPV6_MAT_INFO:
+		return "ipv6_matinfo";
+	case SHOW_ETH_CLONE_MAC:
+		return "cloneMAC";
+#endif /* MAT_SUPPORT */
+	case SHOW_CONN_STATUS:
+		return "connStatus";
+	case SHOW_DRVIER_VERION:
+		return "driverVer";
+	case SHOW_BA_INFO:
+		return "bainfo";
+	case SHOW_DESC_INFO:
+		return "descinfo";
+	case RAIO_OFF:
+		return "radio_off";
+	case RAIO_ON:
+		return "radio_on";
+	case SHOW_CFG_VALUE:
+		return "show";
+	case SHOW_ADHOC_ENTRY_INFO:
+		return "adhocEntry";
+	case SHOW_DEV_INFO:
+		return "devinfo";
+	case SHOW_STA_INFO:
+		return "stainfo";
+	case SHOW_TR_INFO:
+		return "trinfo";
+	case SHOW_SYS_INFO:
+		return "sysinfo";
+	case SHOW_PWR_INFO:
+		return "pwrinfo";
+	case SHOW_DIAGNOSE_INFO:
+		return "diaginfo";
+#ifdef MT_MAC
+	case SHOW_WTBL_INFO:
+		return "wtbl";
+	case SHOW_MIB_INFO:
+		return "mibinfo";
+	case SHOW_PS_INFO:
+		return "psinfo";
+	case SHOW_TMAC_INFO:
+		return "tmacinfo";
+	case SHOW_AGG_INFO:
+		return "agginfo";
+	case SHOW_PSE_INFO:
+		return "pseinfo";
+	case SHOW_PSE_DATA:
+		return "psedata";
+	case SHOW_DSCH_INFO:
+		return "dschinfo";
+#ifdef CUT_THROUGH
+	case SHOW_CT_INFO:
+		return "ctinfo";
+#endif /* CUT_THROUGH */
+	case SHOW_WTBLTLV_INFO:
+		return "wtbltlv";
+#endif /* MT_MAC */
+#ifdef MEM_ALLOC_INFO_SUPPORT
+	case SHOW_MEM_INFO:
+		return "meminfo";
+	case SHOW_PKTMEM_INFO:
+		return "pktmeminfo";
+#endif /* MEM_ALLOC_INFO_SUPPORT */
+	case SHOW_WIFI_INT_CNT:
+		return "wfintcnt";
+	case SHOW_EFUSE_INFO:
+		return "efuseinfo";
+	case SHOW_PLE_INFO:
+		return "pleinfo";
+#ifdef REDUCE_TCP_ACK_SUPPORT
+	case SHOW_TCP_RACK_INFO:
+		return "tcprackinfo";
+#endif /* REDUCE_TCP_ACK_SUPPORT */
+	case SHOW_TXOP_INFO:
+		return "txopinfo";
+	case SHOW_TXD_INFO:
+		return "txdinfo";
+	case DUMP_MEM_INFO:
+		return "dumpmem";
+	case SHOW_E2P_INFO:
+		return "e2pinfo";
+	case SHOW_TP_INFO:
+		return "tpinfo";
+	case SHOW_CHCTRL_INFO:
+		return "channelinfo";
+	default:
+		return "unknown";
+	}
+}
+
 VOID RTMPIoctlShow(
 	IN	PRTMP_ADAPTER			pAd,
 	IN	RTMP_IOCTL_INPUT_STRUCT	*wrq,
@@ -4736,9 +4838,17 @@ VOID RTMPIoctlShow(
 		return;
 	}
 
-	if (copy_from_user(this_char, wrq->u.data.pointer, wrq->u.data.length))
+	if (copy_from_user(this_char, wrq->u.data.pointer, wrq->u.data.length)) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR, "Copy from user failed\n");
+		goto err;
+	}
 	this_char[wrq->u.data.length] = '\0';
+
+	/* ECR-v11-121: SHOW_CFG_VALUE 由 RTMPShowCfgValue 打印配置名, 其余子命令在此打印命令名与参数 */
+	if (subcmd != SHOW_CFG_VALUE)
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_CMD, DBG_LVL_ERROR,
+			"show %s arg=%.128s\n", show_subcmd_name(subcmd),
+			this_char ? this_char : "");
 
 	switch (subcmd) {
 #ifdef ETH_CONVERT_SUPPORT

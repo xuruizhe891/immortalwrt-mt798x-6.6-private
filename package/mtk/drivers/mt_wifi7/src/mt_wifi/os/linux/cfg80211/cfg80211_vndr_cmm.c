@@ -12,6 +12,10 @@
  * or in part, shall be strictly prohibited.
  ***************************************************************************/
 #endif /* MTK_LICENSE */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: cfg80211 vendor show 分发在调用处理函数前打印子命令名与参数, 参数限 128 字节避免日志缓冲截断报错; monitor target 日志的 PRINT_MAC 参数展开修正 (当前构建未编入)
+ */
 /****************************************************************************
 
 	Abstract:
@@ -3028,7 +3032,7 @@ static INT mtk_cfg80211_set_monitor_target(
 {
 	NdisCopyMemory(pAd->curMntAddr, mac_addr, MAC_ADDR_LEN);
 	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_MNT, DBG_LVL_NOTICE,
-		"MntTarget=%02x:%02x:%02x:%02x:%02x:%02x\n", PRINT_MAC(MAC2STR(pAd->curMntAddr)));
+		"MntTarget=%02x:%02x:%02x:%02x:%02x:%02x\n", PRINT_MAC(pAd->curMntAddr));
 	return 0;
 }
 
@@ -3423,6 +3427,10 @@ static int cfg80211_drv_vndr_show_handler(
 					free_len -= ret;
 				}
 
+				/* ECR-v11-121: 打印即将执行的 show 子命令与参数, 限 128 字节避免日志缓冲截断报错 */
+				MTWF_DBG(mac_ad, DBG_CAT_CFG80211, CATCFG80211_VNDR, DBG_LVL_ERROR,
+					 "show %s arg=%.128s\n", PRTMP_PRIVATE_AP_SHOW_PROC->name,
+					 (value == NULL ? "" : value));
 				if (!PRTMP_PRIVATE_AP_SHOW_PROC->set_proc(mac_ad, msg)) {
 					/*FALSE:Set private failed then return Invalid argument */
 					status = -RTMP_IO_EINVAL;

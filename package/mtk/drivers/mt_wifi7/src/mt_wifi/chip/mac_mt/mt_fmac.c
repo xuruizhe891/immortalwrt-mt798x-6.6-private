@@ -17,6 +17,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-065: CCK 速率统计分支补索引取值范围注释(判据订正落档, 无逻辑改动)
+ * - ECR-v11-121: 功率查询输出补 0.5 dBm 单位说明与 Bound 十六进制按字节显示, 5G/6G 不再打印 CCK 档位
  */
 
 #include "rt_config.h"
@@ -2871,20 +2872,25 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 		MTWF_PRINT("  Band Index: %d,  Channel Band: %d:%s ePAGain:%d\n",
 			pAllPow->u1BandIdx, pAllPow->u1ChBand, pAllPow->u1ChBand ?
 			((pAllPow->u1ChBand == 1) ? "5G" : "6G") : ("2G"), pAllPow->u1EpaFeGain);
+		/* ECR-v11-121: 功率值为 0.5 dBm 单位 (rtmp_get_macPower 以 /= 2 换算 dBm) */
+		MTWF_PRINT("  Power values are in 0.5 dBm units (dBm = value / 2)\n");
 		MTWF_PRINT("-------------------------------------------------------------------\n");
 	}
 	/* CCK */
-	for (u1TxPwrIdx = TXPOWER_RATE_CCK_OFFSET; u1TxPwrIdx < TXPOWER_RATE_OFDM_OFFSET; u1TxPwrIdx++) {
-		if (flg_data_pwr_ctrl == 0)
-			MTWF_PRINT("  [CCK_%02dM]: 0x%02x (%d)\n",
-			u1TxPwrCckRate[u1TxPwrIdx - TXPOWER_RATE_CCK_OFFSET],
-			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
-			pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
+	/* ECR-v11-121: 5G/6G 不使用 CCK, 仅在 2G (BAND0) 打印 CCK 档位 */
+	if (pAllPow->u1BandIdx == BAND0) {
+		for (u1TxPwrIdx = TXPOWER_RATE_CCK_OFFSET; u1TxPwrIdx < TXPOWER_RATE_OFDM_OFFSET; u1TxPwrIdx++) {
+			if (flg_data_pwr_ctrl == 0)
+				MTWF_PRINT("  [CCK_%02dM]: 0x%02x (%d)\n",
+				u1TxPwrCckRate[u1TxPwrIdx - TXPOWER_RATE_CCK_OFFSET],
+				pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm,
+				pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm);
 #ifdef DATA_TXPWR_CTRL
-		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
-			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
+			if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
+				u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
 #endif
 
+		}
 	}
 
 	/* OFDM */
@@ -3243,12 +3249,13 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 			RTMP_OS_COMPLETE(&pAd->ApCfg.get_tx_pwr_aync_done);
 #endif
 	if (flg_data_pwr_ctrl == 0) {
+		/* ECR-v11-121: Bound 为 CHAR, 按 (UINT8) 输出避免负值符号扩展成 0xffffff80 */
 		MTWF_PRINT("-------------------------------------------------------------------\n");
 		MTWF_PRINT("  [MAX][Bound]: 0x%02x (%03d)\n",
-			pAllPow->i1PwrMaxBnd,
+			(UINT8)pAllPow->i1PwrMaxBnd,
 			pAllPow->i1PwrMaxBnd);
 		MTWF_PRINT("  [MIN][Bound]: 0x%02x (%03d)\n",
-			pAllPow->i1PwrMinBnd,
+			(UINT8)pAllPow->i1PwrMinBnd,
 			pAllPow->i1PwrMinBnd);
 		MTWF_PRINT("===================================================================\n");
 	}

@@ -14,6 +14,10 @@
 	Module Name:
 	ate_agent.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: ShowATECfgOnOffProc 与 ShowATERxSwCount 按 SERV_STATUS_SUCCESS 转换返回值, 成功时打印查询结果, 失败时不打印未填充计数并给出失败提示; ShowATERUInfo/ShowATETxDoneInfo 返回 FALSE 并补 ATE 服务失败提示
+ */
 
 #include "rt_config.h"
 
@@ -1399,22 +1403,40 @@ INT32 SetATEShow(RTMP_ADAPTER *ad, RTMP_STRING *Arg)
 
 INT32 ShowATERUInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
+	INT32 ret;
+
 	if (VIRTUAL_IF_NUM(pAd) == 0) {
 		MTWF_PRINT("%s: No intf up in band\n", __func__);
-		return -ENETDOWN;
+		/* ECR-v11-121: show 分发以非 0 为成功, 错误需返回 FALSE */
+		return FALSE;
 	}
 
-	return (mt_agent_cli_show("ATERUINFO", &pAd->serv) == SERV_STATUS_SUCCESS) ? TRUE : FALSE;
+	ret = mt_agent_cli_show("ATERUINFO", &pAd->serv);
+	if (ret != SERV_STATUS_SUCCESS) {
+		/* ECR-v11-121: ATE 服务查询失败时补提示 */
+		MTWF_PRINT("%s: ATE service query failed (ret = %d)\n", __func__, ret);
+		return FALSE;
+	}
+	return TRUE;
 }
 
 INT32 ShowATETxDoneInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
+	INT32 ret;
+
 	if (VIRTUAL_IF_NUM(pAd) == 0) {
 		MTWF_PRINT("%s: No intf up in band\n", __func__);
-		return -ENETDOWN;
+		/* ECR-v11-121: show 分发以非 0 为成功, 错误需返回 FALSE */
+		return FALSE;
 	}
 
-	return (mt_agent_cli_show("ATETXDONE", &pAd->serv) == SERV_STATUS_SUCCESS) ? TRUE : FALSE;
+	ret = mt_agent_cli_show("ATETXDONE", &pAd->serv);
+	if (ret != SERV_STATUS_SUCCESS) {
+		/* ECR-v11-121: ATE 服务查询失败时补提示 */
+		MTWF_PRINT("%s: ATE service query failed (ret = %d)\n", __func__, ret);
+		return FALSE;
+	}
+	return TRUE;
 }
 
 INT32 set_ate_pkt_tx_time(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
@@ -1477,7 +1499,8 @@ INT32 ShowATECfgOnOffProc(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	if (band_idx >= TEST_BAND_NUM) {
 		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
 		"band_idx=%u, error!!\n", band_idx);
-		return SERV_STATUS_AGENT_INVALID_BANDIDX;
+		/* ECR-v11-121: show 分发以非 0 为成功, 错误码需统一转换为 FALSE */
+		return FALSE;
 	}
 
 	type = os_str_tol(Arg, 0, 10);
@@ -1490,12 +1513,16 @@ INT32 ShowATECfgOnOffProc(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	if (pAd != NULL) {
 		serv_test = net_ad_wrap_service(pAd);
 		ret = mt_serv_get_cfg_on_off(serv_test, band_idx, type, &enable);
-		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_NOTICE,
-			"Type=%u, Enable=%u\n", type, enable);
+		/* ECR-v11-121: 查询结果改用户可见打印, 失败时不打印未填充的 enable */
+		if (ret == SERV_STATUS_SUCCESS)
+			MTWF_PRINT("Type=%u, Enable=%u\n", type, enable);
+		else
+			MTWF_PRINT("get cfg on off failed (ret = %d)\n", ret);
 	} else
 		ret = SERV_STATUS_SERV_TEST_INVALID_NULL_POINTER;
 
-	return ret;
+	/* ECR-v11-121: show 分发以 0 为失败, SERV_STATUS_SUCCESS(0) 需转换为 TRUE */
+	return (ret == SERV_STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 INT32 ShowATERxStat(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
@@ -1636,17 +1663,23 @@ INT32 ShowATERxSwCount(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	if (band_idx >= TEST_BAND_NUM) {
 		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
 		"band_idx=%u, error!!\n", band_idx);
-		return SERV_STATUS_AGENT_INVALID_BANDIDX;
+		/* ECR-v11-121: show 分发以非 0 为成功, 错误码需统一转换为 FALSE */
+		return FALSE;
 	}
 
 	if (pAd != NULL) {
 		serv_test = net_ad_wrap_service(pAd);
 		ret = mt_serv_get_rx_sw_count(serv_test, band_idx, &rxed_slt_pkt_cnt);
-		MTWF_PRINT("rxed_slt_pkt_cnt=%u\n", rxed_slt_pkt_cnt);
+		/* ECR-v11-121: 仅成功时打印计数, 避免失败时输出未填充值 */
+		if (ret == SERV_STATUS_SUCCESS)
+			MTWF_PRINT("rxed_slt_pkt_cnt=%u\n", rxed_slt_pkt_cnt);
+		else
+			MTWF_PRINT("get rx sw count failed (ret = %d)\n", ret);
 	} else
 		ret = SERV_STATUS_SERV_TEST_INVALID_NULL_POINTER;
 
-	return ret;
+	/* ECR-v11-121: show 分发以 0 为失败, SERV_STATUS_SUCCESS(0) 需转换为 TRUE */
+	return (ret == SERV_STATUS_SUCCESS) ? TRUE : FALSE;
 }
 
 
@@ -2477,8 +2510,8 @@ INT SetATEAssocProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 err_dump_usage:
 	MTWF_PRINT("Parameter Usage:\n");
-	MTWF_PRINT("\tiwpriv ra0 set assoc=[mac:hh:hh:hh:hh:hh:hh]-[wtbl:dd] \
-				-[ownmac:dd]-[type:xx]-[mode:mmm]-[bw:dd]-[nss:ss]-[maxrate:kkk_dd]\n");
+	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("\tiwpriv %s set assoc=[mac:hh:hh:hh:hh:hh:hh]-[wtbl:dd] \
+				-[ownmac:dd]-[type:xx]-[mode:mmm]-[bw:dd]-[nss:ss]-[maxrate:kkk_dd]\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\t\tmac: peer's mac address in hex format\n");
 	MTWF_PRINT("\t\t\tExample=> mac:00:0c:43:12:34:56\n");
 	MTWF_PRINT("\t\twtbl: the WTBL entry index peer will occupied, in range 1~127\n");
@@ -4781,67 +4814,67 @@ INT32 SetATEEBFCEHelp(
 	MTWF_PRINT("=============================================================================================\n");
 	MTWF_PRINT("For HT20 mode\n");
 	MTWF_PRINT("\n");
-	MTWF_PRINT(" 1)  iwpriv ra0 set ATEEBFCE=1\n");
-	MTWF_PRINT(" 2)  iwpriv ra0 set ATEConTxETxBfGdProc=02:00:00:036:112:1 (Use in Golden Device)\n");
-	MTWF_PRINT(" 3)  iwpriv ra0 set ATEConTxETxBfInitProc=02:00:00:01:04:18:036:112:1:04000\n");
-	MTWF_PRINT(" 4)  iwpriv ra0 set ATETXEBF=1 (Tx packet apply BF On)\n");
-	MTWF_PRINT(" 5)  iwpriv ra0 set ATE=TXFRAME\n");
-	MTWF_PRINT(" 6)  iwpriv ra0 mac 820fa09c (check [15:0] eBF counter, if apply then nonzero)\n");
+	MTWF_PRINT(" 1)  iwpriv %s set ATEEBFCE=1\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 2)  iwpriv %s set ATEConTxETxBfGdProc=02:00:00:036:112:1 (Use in Golden Device)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 3)  iwpriv %s set ATEConTxETxBfInitProc=02:00:00:01:04:18:036:112:1:04000\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 4)  iwpriv %s set ATETXEBF=1 (Tx packet apply BF On)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 5)  iwpriv %s set ATE=TXFRAME\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 6)  iwpriv %s mac 820fa09c (check [15:0] eBF counter, if apply then nonzero)\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT(" 7)  check IQxel waveform\n");
-	MTWF_PRINT(" 8)  iwpriv ra0 set ATETXEBF=0 (Tx packet apply BF Off)\n");
-	MTWF_PRINT(" 9)  iwpriv ra0 mac 820fa09c (check [15:0] eBF counter, if not apply then zero)\n");
+	MTWF_PRINT(" 8)  iwpriv %s set ATETXEBF=0 (Tx packet apply BF Off)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 9)  iwpriv %s mac 820fa09c (check [15:0] eBF counter, if not apply then zero)\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("10)  check Iqxel waveformn");
 	MTWF_PRINT("---------------------------------------------------------------------------------------------\n");
 	MTWF_PRINT("For HT40 mode\n");
 	MTWF_PRINT("\n");
-	MTWF_PRINT(" 1)  iwpriv ra0 set ATEEBFCE=1\n");
-	MTWF_PRINT(" 2)  iwpriv ra0 set ATEConTxETxBfGdProc=02:00:01:036:112:1 (Use in Golden Device)\n");
-	MTWF_PRINT(" 3)  iwpriv ra0 set ATEConTxETxBfInitProc=02:00:01:01:04:18:036:112:1:04000\n");
-	MTWF_PRINT(" 4)  iwpriv ra0 set ATETXEBF=1 (Tx packet apply BF On)\n");
-	MTWF_PRINT(" 5)  iwpriv ra0 set ATE=TXFRAMESKB\n");
-	MTWF_PRINT(" 6)  iwpriv ra0 mac 820fa09c (check [15:0] eBF counter, if apply then nonzero)\n");
+	MTWF_PRINT(" 1)  iwpriv %s set ATEEBFCE=1\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 2)  iwpriv %s set ATEConTxETxBfGdProc=02:00:01:036:112:1 (Use in Golden Device)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 3)  iwpriv %s set ATEConTxETxBfInitProc=02:00:01:01:04:18:036:112:1:04000\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 4)  iwpriv %s set ATETXEBF=1 (Tx packet apply BF On)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 5)  iwpriv %s set ATE=TXFRAMESKB\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 6)  iwpriv %s mac 820fa09c (check [15:0] eBF counter, if apply then nonzero)\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT(" 7)  check IQxel waveform\n");
-	MTWF_PRINT(" 8)  iwpriv ra0 set ATETXEBF=0 (Tx packet apply BF Off)\n");
-	MTWF_PRINT(" 9)  iwpriv ra0 mac 820fa09c (check [15:0] eBF counter, if not apply then zero)\n");
+	MTWF_PRINT(" 8)  iwpriv %s set ATETXEBF=0 (Tx packet apply BF Off)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 9)  iwpriv %s mac 820fa09c (check [15:0] eBF counter, if not apply then zero)\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("10)  check Iqxel waveform\n");
 	MTWF_PRINT("---------------------------------------------------------------------------------------------\n");
 	MTWF_PRINT("For VHT80 mode\n");
 	MTWF_PRINT("\n");
-	MTWF_PRINT(" 1)  iwpriv ra0 set ATEEBFCE=1\n");
-	MTWF_PRINT(" 2)  iwpriv ra0 set ATEConTxETxBfGdProc=04:00:02:036:112:1 (Use in Golden Device)\n");
-	MTWF_PRINT(" 3)  iwpriv ra0 set ATEConTxETxBfInitProc=04:00:02:01:04:18:036:112:1:16000\n");
-	MTWF_PRINT(" 4)  iwpriv ra0 set ATETXEBF=1 (Tx packet apply BF On)\n");
-	MTWF_PRINT(" 5)  iwpriv ra0 set ATE=TXFRAMESKB\n");
-	MTWF_PRINT(" 6)  iwpriv ra0 mac 820fa09c (check [15:0] eBF counter, if apply then nonzero)\n");
+	MTWF_PRINT(" 1)  iwpriv %s set ATEEBFCE=1\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 2)  iwpriv %s set ATEConTxETxBfGdProc=04:00:02:036:112:1 (Use in Golden Device)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 3)  iwpriv %s set ATEConTxETxBfInitProc=04:00:02:01:04:18:036:112:1:16000\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 4)  iwpriv %s set ATETXEBF=1 (Tx packet apply BF On)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 5)  iwpriv %s set ATE=TXFRAMESKB\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 6)  iwpriv %s mac 820fa09c (check [15:0] eBF counter, if apply then nonzero)\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT(" 7)  check IQxel waveform\n");
-	MTWF_PRINT(" 8)  iwpriv ra0 set ATETXEBF=0 (Tx packet apply BF Off)\n");
-	MTWF_PRINT(" 9)  iwpriv ra0 mac 820fa09c (check [15:0] eBF counter, if not apply then zero)\n");
+	MTWF_PRINT(" 8)  iwpriv %s set ATETXEBF=0 (Tx packet apply BF Off)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 9)  iwpriv %s mac 820fa09c (check [15:0] eBF counter, if not apply then zero)\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("10)  check Iqxel waveform\n");
 	MTWF_PRINT("---------------------------------------------------------------------------------------------\n");
 	MTWF_PRINT("For VHT160C mode\n");
 	MTWF_PRINT("\n");
-	MTWF_PRINT(" 1)  iwpriv ra0 set ATEEBFCE=1\n");
-	MTWF_PRINT(" 2)  iwpriv ra0 set ATEConTxETxBfGdProc=04:00:06:036:112:1 (Use in Golden Device)\n");
-	MTWF_PRINT(" 3)  iwpriv ra0 set ATEConTxETxBfInitProc=04:00:03:01:04:18:036:112:1:16000\n");
-	MTWF_PRINT(" 4)  iwpriv ra0 set ATETXEBF=1 (Tx packet apply BF On)\n");
-	MTWF_PRINT(" 5)  iwpriv ra0 set ATE=TXFRAMESKB\n");
-	MTWF_PRINT(" 6)  iwpriv ra0 mac 820fa09c (check [15:0] eBF counter, if apply then nonzero)\n");
+	MTWF_PRINT(" 1)  iwpriv %s set ATEEBFCE=1\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 2)  iwpriv %s set ATEConTxETxBfGdProc=04:00:06:036:112:1 (Use in Golden Device)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 3)  iwpriv %s set ATEConTxETxBfInitProc=04:00:03:01:04:18:036:112:1:16000\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 4)  iwpriv %s set ATETXEBF=1 (Tx packet apply BF On)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 5)  iwpriv %s set ATE=TXFRAMESKB\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 6)  iwpriv %s mac 820fa09c (check [15:0] eBF counter, if apply then nonzero)\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT(" 7)  check IQxel waveform\n");
-	MTWF_PRINT(" 8)  iwpriv ra0 set ATETXEBF=0 (Tx packet apply BF Off)\n");
-	MTWF_PRINT(" 9)  iwpriv ra0 mac 820fa09c (check [15:0] eBF counter, if not apply then zero)\n");
+	MTWF_PRINT(" 8)  iwpriv %s set ATETXEBF=0 (Tx packet apply BF Off)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 9)  iwpriv %s mac 820fa09c (check [15:0] eBF counter, if not apply then zero)\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("10)  check Iqxel waveform\n");
 	MTWF_PRINT("---------------------------------------------------------------------------------------------\n");
 	MTWF_PRINT("For VHT160NC mode\n");
 	MTWF_PRINT("\n");
-	MTWF_PRINT(" 1)  iwpriv ra0 set ATEEBFCE=1\n");
-	MTWF_PRINT(" 2)  iwpriv ra0 set ATEConTxETxBfGdProc=04:00:06:036:112:1 (Use in Golden Device)\n");
-	MTWF_PRINT(" 3)  iwpriv ra0 set ATEConTxETxBfInitProc=04:00:06:01:04:18:036:112:1:16000\n");
-	MTWF_PRINT(" 4)  iwpriv ra0 set ATETXEBF=1 (Tx packet apply BF On)\n");
-	MTWF_PRINT(" 5)  iwpriv ra0 set ATE=TXFRAMESKB\n");
-	MTWF_PRINT(" 6)  iwpriv ra0 mac 820fa09c (check [15:0] eBF counter, if apply then nonzero)\n");
+	MTWF_PRINT(" 1)  iwpriv %s set ATEEBFCE=1\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 2)  iwpriv %s set ATEConTxETxBfGdProc=04:00:06:036:112:1 (Use in Golden Device)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 3)  iwpriv %s set ATEConTxETxBfInitProc=04:00:06:01:04:18:036:112:1:16000\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 4)  iwpriv %s set ATETXEBF=1 (Tx packet apply BF On)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 5)  iwpriv %s set ATE=TXFRAMESKB\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 6)  iwpriv %s mac 820fa09c (check [15:0] eBF counter, if apply then nonzero)\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT(" 7)  check IQxel waveform\n");
-	MTWF_PRINT(" 8)  iwpriv ra0 set ATETXEBF=0 (Tx packet apply BF Off)\n");
-	MTWF_PRINT(" 9)  iwpriv ra0 mac 820fa09c (check [15:0] eBF counter, if not apply then zero)\n");
+	MTWF_PRINT(" 8)  iwpriv %s set ATETXEBF=0 (Tx packet apply BF Off)\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 9)  iwpriv %s mac 820fa09c (check [15:0] eBF counter, if not apply then zero)\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("10)  check Iqxel waveform\n");
 	MTWF_PRINT("---------------------------------------------------------------------------------------------\n");
 	MTWF_PRINT("For DBDC Band1 HT20 mode\n");
@@ -4861,8 +4894,8 @@ INT32 SetATEEBFCEHelp(
 	MTWF_PRINT("                           Method for Dynamical Control Tx Power\n");
 	MTWF_PRINT("=============================================================================================\n");
 	MTWF_PRINT(" 1)  Follow ETxBF Certification Procedure to enable TxBf packet at first\n");
-	MTWF_PRINT(" 2)  Use command \"iwpriv ra0 set ATE=TXSTOP\" to stop Tx\n");
-	MTWF_PRINT(" 3)  Use command \"iwpriv ra0 set ATETXPOW0=XX\" to configure Tx Power DAC value for OFDM 54M\n");
+	MTWF_PRINT(" 2)  Use command \"iwpriv %s set ATE=TXSTOP\" to stop Tx\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT(" 3)  Use command \"iwpriv %s set ATETXPOW0=XX\" to configure Tx Power DAC value for OFDM 54M\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT(" 4)  USe command \"ra0 set ATE=TXFRAMESKB\" to start continuous packet Tx\n");
 	MTWF_PRINT("=============================================================================================\n");
 

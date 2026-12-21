@@ -16,6 +16,7 @@
  * ECR 变更索引:
  * - ECR-v11-050: 新增 RtmpOsPktNatMagicTagInvalid 定义, 并给 RtmpOsPktNatMagicTag 补 headroom 守卫
  * - ECR-v11-078: CSI 自动上报的回覆目标改为 struct CSI_REPLY_DEST, 同步路径在栈上构造
+ * - ECR-v11-121: os_system_tx_queue_dump 的 overlimits 字段补空格, 与 drops/requeues 格式一致
  */
 
 #include "rtmp_comm.h"
@@ -1107,7 +1108,8 @@ void os_system_tx_queue_dump(PNET_DEV dev)
 			skb = skb->next;
 		}
 		MTWF_PRINT("qlen: %d, backlog: %d\n", q->qstats.qlen, q->qstats.backlog);
-		MTWF_PRINT("drops: %d, requeues: %d, overlimits:%d\n",
+		/* ECR-v11-121: overlimits 字段补空格, 与 drops/requeues 格式一致 */
+		MTWF_PRINT("drops: %d, requeues: %d, overlimits: %d\n",
 			q->qstats.drops, q->qstats.requeues, q->qstats.overlimits);
 	}
 }

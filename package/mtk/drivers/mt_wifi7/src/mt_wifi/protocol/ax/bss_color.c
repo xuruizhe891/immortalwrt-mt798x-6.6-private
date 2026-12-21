@@ -17,6 +17,11 @@
 
 #ifdef DOT11_HE_AX
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: show colorinfo 表头只打印一次
+ */
+
 #include "rt_config.h"
 
 
@@ -863,6 +868,7 @@ void show_bss_color_info(struct _RTMP_ADAPTER *ad)
 	UINT8 band_idx = 0;
 #endif
 	BOOLEAN ignore = FALSE;
+	BOOLEAN header_printed = FALSE;
 
 	if (!ad) {
 		MTWF_DBG(ad, DBG_CAT_PROTO, CATPROTO_COLOR, DBG_LVL_ERROR, "ad is NULL!!!\n");
@@ -898,11 +904,15 @@ void show_bss_color_info(struct _RTMP_ADAPTER *ad)
 #endif
 
 			get_bss_color_bitmap(wdev, bitmap);
-			MTWF_PRINT("wdev_idx type dis color ignore next ");
-			MTWF_PRINT("collision running bitmap\n");
+			/* ECR-v11-121: 表头只打印一次, 避免每个 wdev 重复 */
+			if (!header_printed) {
+				MTWF_PRINT("wdev_idx type dis color ignore next ");
+				MTWF_PRINT("collision running bitmap\n");
 
-			MTWF_PRINT("-------- ---- --- ----- ------ ---- ");
-			MTWF_PRINT("--------- ------- ------------------\n");
+				MTWF_PRINT("-------- ---- --- ----- ------ ---- ");
+				MTWF_PRINT("--------- ------- ------------------\n");
+				header_printed = TRUE;
+			}
 
 			MTWF_PRINT("%8d %4d %3d 0x%02x %6d %4d ",
 					 idx, wdev->wdev_type,

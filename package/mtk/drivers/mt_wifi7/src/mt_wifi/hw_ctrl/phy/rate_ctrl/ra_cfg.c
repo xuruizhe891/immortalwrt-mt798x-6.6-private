@@ -36,6 +36,10 @@
  */
 
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ */
 #ifndef COMPOS_WIN
 
 #include "rt_config.h"
@@ -238,7 +242,7 @@ INT Set_Fixed_Rate_Proc(
 	}
 
 	if (fgStatus == FALSE) {
-		MTWF_PRINT("iwpriv ra0 set FixedRate=[WCID]-[Mode]-[BW]-[MCS]-[VhtNss]-[SGI]-[Preamble]-[STBC]-[LDPC]-[SPE_EN]\n");
+		/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("iwpriv %s set FixedRate=[WCID]-[Mode]-[BW]-[MCS]-[VhtNss]-[SGI]-[Preamble]-[STBC]-[LDPC]-[SPE_EN]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT("[WCID]Wireless Client ID\n");
 		MTWF_PRINT("[Mode]CCK=0, OFDM=1, HT=2, GF=3, VHT=4, HE_SU=8, HE_EXT_SU=9, HE_TRIG_MODE=10\n");
 		MTWF_PRINT("[BW]BW20=0, BW40=1, BW80=2,BW160=3\n");
@@ -583,7 +587,7 @@ INT Set_Fixed_Rate_With_FallBack_Proc(
 	}
 
 	if (fgStatus == FALSE) {
-		MTWF_PRINT("iwpriv ra0 set FixedRateFallback=[WCID]-[Mode]-[BW]-[MCS]-[VhtNss]-[SGI]-[Preamble]-[STBC]-[LDPC]-[SPE_EN]-[is5G]\n");
+		MTWF_PRINT("iwpriv %s set FixedRateFallback=[WCID]-[Mode]-[BW]-[MCS]-[VhtNss]-[SGI]-[Preamble]-[STBC]-[LDPC]-[SPE_EN]-[is5G]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT("[WCID]Wireless Client ID\n");
 		MTWF_PRINT("[Mode]CCK=0, OFDM=1, HT=2, GF=3, VHT=4\n");
 		MTWF_PRINT("[BW]BW20=0, BW40=1, BW80=2,BW160=3\n");
@@ -742,7 +746,7 @@ INT Set_Fixed_Rate_PerBSS_Proc(
 	return TRUE;
 
 Error:
-	MTWF_PRINT("iwpriv ra0 set FixedRatePerBss=");
+	MTWF_PRINT("iwpriv %s set FixedRatePerBss=", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("[Mode]-[BW]-[MCS]-[VhtNss]-[SGI]-[Preamble]-[STBC]-[LDPC]-[SPE_EN]-[HE_LTF]\n");
 	MTWF_PRINT("[Mode]CCK=0, OFDM=1, HT=2, GF=3, VHT=4, HE_SU=8, HE_EXT_SU=9, EHT_SU=15\n");
 	MTWF_PRINT("[BW]BW20=0, BW40=1, BW80=2, BW160=3, BW320=4\n");
@@ -933,7 +937,7 @@ INT Set_Fixed_Rate_Per_AC_Reg_Proc(
 	return TRUE;
 
 Error:
-	MTWF_PRINT("\niwpriv ra0 set FixedRatePerAcReg=");
+	MTWF_PRINT("\niwpriv %s set FixedRatePerAcReg=", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("[WICD]-[Mode]-[BW]-[MCS]-[VhtNss]-[SGI]");
 	MTWF_PRINT("[Preamble]-[STBC]-[LDPC]-[SPE_EN]-[HE_LTF]-[AC]\n");
 	MTWF_PRINT("[WCID] Wireless Client ID\n");
@@ -1000,7 +1004,7 @@ INT Set_Fixed_Rate_Per_AC_UnReg_Proc(
 	return TRUE;
 
 Error:
-	MTWF_PRINT("iwpriv ra0 set FixedRatePerAcUnReg=[WCID]");
+	MTWF_PRINT("iwpriv %s set FixedRatePerAcUnReg=[WCID]", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("[WCID] Wireless Client ID\n");
 	return FALSE;
 }
@@ -1096,7 +1100,7 @@ INT Set_Fixed_Rate_WO_STA_Proc(
 
 	if (fgStatus == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_ERROR,
-			"iwpriv ra0 set FixedRate=[WCID]-[Mode]-[BW]-[MCS]-[VhtNss]-[SGI]-[Preamble]-[STBC]-[LDPC]-[SPE_EN]\n");
+			"iwpriv %s set FixedRate=[WCID]-[Mode]-[BW]-[MCS]-[VhtNss]-[SGI]-[Preamble]-[STBC]-[LDPC]-[SPE_EN]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_ERROR,
 			"[WCID]Wireless Client ID\n");
 		MTWF_DBG(pAd, DBG_CAT_RA, CATRA_CFG, DBG_LVL_ERROR,
@@ -2258,7 +2262,7 @@ INT Set_AutoRate_PerBss_Update(
 	return TRUE;
 
 Error:
-	MTWF_PRINT("iwpriv ra0 set AutoRatePerBss=[AutoRateEn]-[Mode]\n");
+	MTWF_PRINT("iwpriv %s set AutoRatePerBss=[AutoRateEn]-[Mode]\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("[AutoRateEn]Disable=0, Enable=1\n");
 	MTWF_PRINT("[Mode]CCK=0, OFDM=1, HT=2, GF=3, VHT=4, HE_SU=8, HE_EXT_SU=9, EHT_SU=15\n");
 

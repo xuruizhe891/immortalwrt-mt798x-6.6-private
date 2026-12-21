@@ -17,6 +17,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: Show_available_BwCh_Proc 与 DfsProvideAvailableChList 输出改为用户可见打印
+ * - ECR-v11-121: ZeroWait_DFS_Next_Target_Show 与 Show_DfsNonOccupancy_Proc 去掉 ANSI 颜色转义; DFS 静默模式日志补 __func__ 参数; show_dfs_debug_proc 有脉冲数据时补表头
  */
 
 #ifdef MT_DFS_SUPPORT
@@ -3186,18 +3187,15 @@ INT Show_DfsNonOccupancy_Proc(
 #ifdef MT_DFS2_SUPPORT
 		if (pAd->CommonCfg.DfsParameter.bDfsPpEnable == TRUE) {
 
+			/* ECR-v11-121: 去掉 ANSI 颜色转义, 避免纯文本日志出现控制字符 */
 			MTWF_PRINT(
-				"\n\t%sBw80Valid is %d, Bw80Bitmap is 0x%x, %s",
-				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid == TRUE ? "\x1b[1;33m" : "",
+				"\n\tBw80Valid is %d, Bw80Bitmap is 0x%x",
 				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid,
-				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80Bitmap,
-				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80BitmapValid == TRUE ? "\x1b[m" : "");
+				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw80Bitmap);
 			MTWF_PRINT(
-				"%sBw160Valid is %d, Bw160Bitmap is 0x%x %s",
-				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid == TRUE ? "\x1b[1;33m" : "",
+				", Bw160Valid is %d, Bw160Bitmap is 0x%x",
 				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid,
-				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160Bitmap,
-				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160BitmapValid == TRUE ? "\x1b[m" : "");
+				pChCtrl->ChList[ch_idx].Sub20PPBitmap.Bw160Bitmap);
 		}
 #endif /* MT_DFS2_SUPPORT */
 
@@ -4340,6 +4338,8 @@ INT show_dfs_debug_proc(
 				continue;
 			}
 
+			/* ECR-v11-121: 有脉冲数据时补四列表头, 原始值不标未验证单位 */
+			MTWF_PRINT("idx\tstart_time\twidth\tpower\n");
 			for (pls_idx = 0; pls_idx < g_radar_info[rdd_idx].lng_pls_num; pls_idx++) {
 				MTWF_PRINT("%d\t", pls_idx);
 				MTWF_PRINT("%u\t", g_radar_info[rdd_idx].lng_pls_buff[pls_idx].lng_strt_time);
@@ -9364,6 +9364,7 @@ W56APDOWN:
 			pDfsParam->RadarDetected[1] = FALSE;
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 					"\x1b[1;33m [%s]Silence Mode. Update Uniform Ch=%d, BW=%d \x1b[m\n",
+					 __func__,
 					 NextCh,
 					 NextBw);
 			SetChInfo |= NextCh;
@@ -11314,7 +11315,8 @@ VOID ZeroWait_DFS_Next_Target_Show(
 	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
 
 	if (mode != 0)
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN, "\x1b[1;33m[RDM] Target Channel: %d, Target Bw: %d, Target CAC value:%d \x1b[m \n",
+		/* ECR-v11-121: 去掉 ANSI 颜色转义, 避免纯文本日志出现控制字符 */
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN, "[RDM] Target Channel: %d, Target Bw: %d, Target CAC value:%d \n",
 		pDfsParam->targetCh, pDfsParam->targetBw, pDfsParam->targetCacValue);
 
 }

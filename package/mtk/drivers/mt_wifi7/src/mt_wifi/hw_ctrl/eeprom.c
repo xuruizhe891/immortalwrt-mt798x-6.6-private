@@ -24,6 +24,10 @@
 	--------	----------		----------------------------------------------
 	Name		Date			Modification logs
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: bandinfo 改用 MTWF_PRINT 输出, 加 0x 前缀并附 BAND_SELECT 枚举名; e2pinfo 去掉 ical data 后的双空格
+ */
 #include "rt_config.h"
 
 struct chip_map {
@@ -194,10 +198,42 @@ INT rtmp_read_txpwr_from_eeprom(RTMP_ADAPTER *pAd)
 INT show_bandinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UINT16 BandSel = 0;
+	const char *sel_str = "unknown";
 
 	RTMP_GET_BAND_SELECT(pAd, &BandSel);
 
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "BAND_SELECT_BAND = %x\n", BandSel);
+	/* ECR-v11-121: 附 BAND_SELECT 枚举名, 避免读者对照枚举表 */
+	switch (BandSel) {
+	case BAND_SELECT_NA:
+		sel_str = "NA";
+		break;
+	case BAND_SELECT_2G:
+		sel_str = "2G";
+		break;
+	case BAND_SELECT_5G:
+		sel_str = "5G";
+		break;
+	case BAND_SELECT_6G:
+		sel_str = "6G";
+		break;
+	case BAND_SELECT_5GLOW:
+		sel_str = "5GLOW";
+		break;
+	case BAND_SELECT_5GHIGH:
+		sel_str = "5GHIGH";
+		break;
+	case BAND_SELECT_6GLOW:
+		sel_str = "6GLOW";
+		break;
+	case BAND_SELECT_6GHIGH:
+		sel_str = "6GHIGH";
+		break;
+	default:
+		break;
+	}
+
+	/* ECR-v11-121: 改用 MTWF_PRINT 并加 0x 前缀, 避免 INFO 级被过滤 */
+	MTWF_PRINT("BAND_SELECT_BAND = 0x%x (%s)\n", BandSel, sel_str);
 	return TRUE;
 }
 
@@ -1659,7 +1695,7 @@ static PCHAR e2p_src[] = {[E2P_SRC_FROM_EFUSE] = "Efuse",
 						  [E2P_SRC_FROM_FLASH] = "Flash",
 						  [E2P_SRC_FROM_EEPROM] = "Eeprom",
 						  [E2P_SRC_FROM_BIN] = "Bin",
-						  [E2P_SRC_FROM_FLASH_AND_EFUSE] = "Flash + ical data  from efuse(merge mode)",
+						  [E2P_SRC_FROM_FLASH_AND_EFUSE] = "Flash + ical data from efuse(merge mode)",
 						  [E2P_SRC_FROM_BIN_AND_EFUSE] = "Bin + ical data from efuse(merge mode)"
 						 };
 INT show_e2pinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
