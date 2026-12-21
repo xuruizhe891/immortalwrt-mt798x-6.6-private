@@ -14,6 +14,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-064: AndesSendCmdMsg 的钩子缺失分支补命令消息释放
+ * - ECR-v11-121: channelinfo 输出去掉 ANSI 颜色转义
  */
 #include "rt_config.h"
 #include "hdev/hdev.h"
@@ -1070,15 +1071,16 @@ VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		BandIdx = hc_get_hw_band_idx(pAd);
 		pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 		if (pChCtrl->ChListNum == 0) {
+			/* ECR-v11-121: 去掉 ANSI 颜色转义, 日志中不再出现控制字符 */
 			ret = snprintf(pos, end-pos,
-				"\x1b[1;33mBandIdx = %d\x1b[m, ChannelListNum = %d\n ",
+				"BandIdx = %d, ChannelListNum = %d\n ",
 				BandIdx, pChCtrl->ChListNum);
 			if (os_snprintf_error(end-pos, ret))
 				return;
 			pos += ret;
 		} else {
 			ret = snprintf(pos, end-pos,
-				"\x1b[1;33mBandIdx = %d\x1b[m\n"
+				"BandIdx = %d\n"
 				"UnifiedCountryConfig = %d\n"
 				"CountryCode = %s\n"
 				"%s = %d\n"

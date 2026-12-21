@@ -26,6 +26,10 @@
 	--------	----------		----------------------------------------------
 	Shiang      06/03/07      Init version
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: dumpIPv6MacTb 的未初始化提示改用 MTWF_PRINT
+ */
 #ifdef MAT_SUPPORT
 
 #include "rt_config.h"
@@ -142,7 +146,8 @@ NDIS_STATUS  dumpIPv6MacTb(
 	pIPv6MacTable = (IPv6MacMappingTable *)pMatCfg->MatTableSet.IPv6MacTable;
 
 	if ((!pIPv6MacTable) || (!pIPv6MacTable->valid)) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAT, DBG_LVL_ERROR, "IPv6MacTable not init yet, so cannot do dump!\n");
+		/* ECR-v11-121: 未初始化提示改用 MTWF_PRINT, 避免被调试等级过滤 */
+		MTWF_PRINT("IPv6MacTable not init yet, so cannot do dump!\n");
 		return FALSE;
 	}
 

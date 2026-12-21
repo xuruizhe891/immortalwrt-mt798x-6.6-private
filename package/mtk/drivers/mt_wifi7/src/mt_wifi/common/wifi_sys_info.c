@@ -16,6 +16,10 @@
 	Module Name:
 	wifi_sys_info.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: BSS 段头改 BssIndex, McTransmit 取自身 BW/MCS, 特征字段加 0x 前缀; wifi_sys_dump 补 StaRec 实际打印条数
+ */
 #include	"rt_config.h"
 #ifdef VOW_SUPPORT
 #include <ap_vow.h>
@@ -123,7 +127,8 @@ static VOID dump_devinfo(struct _WIFI_INFO_CLASS *class)
 		MTWF_PRINT("#####WdevIdx (%d)#####\n", wdev->wdev_idx);
 		MTWF_PRINT("Active: %d\n", devinfo->WdevActive);
 		MTWF_PRINT("BandIdx: %d\n", devinfo->BandIdx);
-		MTWF_PRINT("EnableFeature: %d\n", devinfo->EnableFeature);
+		/* ECR-v11-121: 特征字段加 0x 前缀 */
+		MTWF_PRINT("EnableFeature: 0x%x\n", devinfo->EnableFeature);
 		MTWF_PRINT("OwnMacIdx: %d\n", devinfo->OwnMacIdx);
 		MTWF_PRINT("OwnMacAddr: "MACSTR"\n", MAC2STR(devinfo->OwnMacAddr));
 	}
@@ -140,15 +145,16 @@ static VOID dump_bssinfo(struct _WIFI_INFO_CLASS *class)
 
 	DlListForEach(bss, &class->Head, BSS_INFO_ARGUMENT_T, list) {
 		wdev = (struct wifi_dev *)bss->priv;
-		MTWF_PRINT("#####WdevIdx (%d)#####\n", wdev->wdev_idx);
+		/* ECR-v11-121: 段头改用 BssIndex, McTransmit 取自身 BW/MCS, 特征值加 0x 前缀 */
+		MTWF_PRINT("#####BssIndex (%d)#####\n", bss->ucBssIndex);
 		MTWF_PRINT("State: %d\n", bss->bss_state);
 		MTWF_PRINT("Bssid: "MACSTR"\n", MAC2STR(bss->Bssid));
 		MTWF_PRINT("CipherSuit: %d\n", bss->CipherSuit);
 		get_network_type_str(bss->NetworkType, str);
 		MTWF_PRINT("NetworkType: %s\n", str);
 		MTWF_PRINT("OwnMacIdx: %d\n", bss->OwnMacIdx);
-		MTWF_PRINT("BssInfoFeature: %llx\n", bss->u8BssInfoFeature);
-		MTWF_PRINT("ConnectionType: %d\n", bss->u4ConnectionType);
+		MTWF_PRINT("BssInfoFeature: 0x%llx\n", bss->u8BssInfoFeature);
+		MTWF_PRINT("ConnectionType: 0x%x\n", bss->u4ConnectionType);
 		MTWF_PRINT("BcMcWlanIdx: %d\n", bss->bmc_wlan_idx);
 		MTWF_PRINT("BssIndex: %d\n", bss->ucBssIndex);
 		MTWF_PRINT("PeerWlanIdx: %d\n", bss->peer_wlan_idx);
@@ -156,17 +162,18 @@ static VOID dump_bssinfo(struct _WIFI_INFO_CLASS *class)
 		MTWF_PRINT("BcTransmit: (Mode/BW/MCS) %d/%d/%d\n", bss->BcTransmit.field.MODE,
 			   bss->BcTransmit.field.BW, bss->BcTransmit.field.MCS);
 		MTWF_PRINT("McTransmit: (Mode/BW/MCS) %d/%d/%d\n", bss->McTransmit.field.MODE,
-			   bss->BcTransmit.field.BW, bss->BcTransmit.field.MCS);
+			   bss->McTransmit.field.BW, bss->McTransmit.field.MCS);
 	}
 }
 
 /*
 *
 */
-static VOID dump_starec(struct _WIFI_INFO_CLASS *class)
+static INT dump_starec(struct _WIFI_INFO_CLASS *class)
 {
 	struct _STA_REC_CTRL_T *starec = NULL;
 	struct _STA_TR_ENTRY *tr_entry = NULL;
+	INT cnt = 0;
 
 	DlListForEach(starec, &class->Head, STA_REC_CTRL_T, list) {
 		tr_entry = (STA_TR_ENTRY *)starec->priv;
@@ -175,9 +182,12 @@ static VOID dump_starec(struct _WIFI_INFO_CLASS *class)
 		MTWF_PRINT("WlanIdx: %d\n", starec->WlanIdx);
 		MTWF_PRINT("BssIndex: %d\n", starec->BssIndex);
 		MTWF_PRINT("ConnectionState: %d\n", starec->ConnectionState);
-		MTWF_PRINT("ConnectionType: %d\n", starec->ConnectionType);
-		MTWF_PRINT("EnableFeature: %llx\n", starec->EnableFeature);
+		/* ECR-v11-121: ConnectionType 与 EnableFeature 加 0x 前缀 */
+		MTWF_PRINT("ConnectionType: 0x%x\n", starec->ConnectionType);
+		MTWF_PRINT("EnableFeature: 0x%llx\n", starec->EnableFeature);
+		cnt++;
 	}
+	return cnt;
 }
 
 /*
@@ -518,6 +528,7 @@ VOID wifi_sys_init(struct _WIFI_SYS_INFO *wsys)
 VOID wifi_sys_dump(struct _RTMP_ADAPTER *ad)
 {
 	struct _WIFI_SYS_INFO *wsys = ad->WifiSysInfo;
+	INT printed;
 
 	MTWF_PRINT("===============================\n");
 	MTWF_PRINT("Current DevInfo Num: %d\n", wsys->DevInfo.Num);
@@ -530,7 +541,9 @@ VOID wifi_sys_dump(struct _RTMP_ADAPTER *ad)
 	MTWF_PRINT("===============================\n");
 	MTWF_PRINT("Current StaRec Num: %d\n", wsys->StaRec.Num);
 	MTWF_PRINT("===============================\n");
-	dump_starec(&wsys->StaRec);
+	/* ECR-v11-121: 打印实际遍历条数, 计数与链表不一致时可直接看出 */
+	printed = dump_starec(&wsys->StaRec);
+	MTWF_PRINT("Printed StaRec entries: %d\n", printed);
 }
 
 /*

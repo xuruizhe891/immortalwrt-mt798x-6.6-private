@@ -24,6 +24,10 @@
 
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0; 帮助提示的 $(inf_name) 占位改当前接口名; ACS 日志补 __func__ 参数
+ */
 #include "rt_config.h"
 #include "bss_mngr.h"
 #define VLAN_HDR_LEN	4
@@ -265,7 +269,7 @@ BOOLEAN ApAutoChannelSkipListBuild(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 					}
 
 					MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_ACS, DBG_LVL_INFO,
-						"[%s] W56_80\n");
+						"[%s] W56_80\n", __func__);
 					AutoChannelSkipChannels(pAd, V10_W52_SIZE, GROUP1_LOWER);
 					AutoChannelSkipChannels(pAd, V10_W53_SIZE, GROUP2_LOWER);
 					if (pAd->CommonCfg.bCh144Enabled == FALSE) {
@@ -8932,7 +8936,7 @@ INT set_ap_mld_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 err:
 	MTWF_PRINT
-		("\n\tUsage: iwpriv $(inf_name) set apmld=");
+		("\n\tUsage: iwpriv %s set apmld=", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT
 		("operation:param1=value1,[param2=value2,]...\n");
 	MTWF_PRINT
@@ -9323,7 +9327,7 @@ INT set_ap_mld_link_recomm_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 err:
 	MTWF_PRINT("\n\tRegister Link Recommendation Scheduling\n");
-	MTWF_PRINT("\n\tUsage: iwpriv $(inf_name) set link_recomm=");
+	MTWF_PRINT("\n\tUsage: iwpriv %s set link_recomm=", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("enable-Recommended_BSSID[-num_dtim][-tx_times]\n");
 	MTWF_PRINT("\t\tinf_name: AP that tranmits LR frames\n");
 	MTWF_PRINT("\t\tenable: enable/disable schedule Link Recommendataion Frames\n");
@@ -9332,11 +9336,11 @@ err:
 	MTWF_PRINT("\t\ttx_times: number of LR frame events\n\n");
 	MTWF_PRINT("\tExample:\n");
 	MTWF_PRINT("\tTrigger 1 time tx LR frames\n");
-	MTWF_PRINT("\t\tiwpriv ra0 set link_recomm=1-00:01:23:45:67:89-1-1\n");
+	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("\t\tiwpriv %s set link_recomm=1-00:01:23:45:67:89-1-1\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\tTrigger 60 times tx LR frames every 5 DTIMs\n");
-	MTWF_PRINT("\t\tiwpriv ra0 set link_recomm=1-00:01:23:45:67:89-5-60\n");
+	MTWF_PRINT("\t\tiwpriv %s set link_recomm=1-00:01:23:45:67:89-5-60\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\tDisable LR frame scheduling\n");
-	MTWF_PRINT("\t\tiwpriv ra0 set link_recomm=0\n");
+	MTWF_PRINT("\t\tiwpriv %s set link_recomm=0\n", RTMP_OS_NETDEV_NAME(pAd));
 
 	MTWF_PRINT("\nScheduling Info:\n");
 	MTWF_PRINT("cnt = %d\n", pAd->ApCfg.link_recom.cnt);
@@ -9809,7 +9813,7 @@ INT set_ap_nt2lm_proc(RTMP_ADAPTER *ad, RTMP_STRING *arg)
 	return TRUE;
 err:
 	MTWF_PRINT
-		("\n\tUsage: iwpriv $(inf_name) set nt2lm=");
+		("\n\tUsage: iwpriv %s set nt2lm=", RTMP_OS_NETDEV_NAME(ad));
 	MTWF_PRINT
 		("op:param1=value1,[param2=value2,]...\n");
 	MTWF_PRINT

@@ -24,6 +24,9 @@
 
 /* ECR 变更索引:
  * - ECR-v11-093: SetCCKTxStream 的上界判据改按流数取值
+ * - ECR-v11-121: BSSEdca/APEdca 表头注明 CWmin/CWmax 指数与 TXOP 32us 单位, MU Edca 表头注明 CWmin/CWmax 指数;
+ *   show_radio_info_proc 的 Channel Up time 改 64 位换算并注明系统 uptime 与 MeasurementDur/CurChannelUpTime 无更新点;
+ *   data_frame_pwr 用法提示补全括号并列出 config_value 取值含义; fwcmdtoinfo 的 PrintCnt 标签改 PrintLimit 并注明 0 为 unlimited
  */
 
 #include "rt_config.h"
@@ -3198,8 +3201,8 @@ error:
 	MTWF_PRINT("\tdebug module index:\n");
 	MTWF_PRINT("\t\t If not specified, means all modules.\n");
 	MTWF_PRINT("Example:\n");
-	MTWF_PRINT("\t iwpriv ra0 set fw_dbg=3 (turn on ERROR and WARN for all modules\n");
-	MTWF_PRINT("\t iwpriv ra0 set fw_dbg=1:0 (turn on ERROR for module 0\n");
+	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("\t iwpriv %s set fw_dbg=3 (turn on ERROR and WARN for all modules\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT("\t iwpriv %s set fw_dbg=1:0 (turn on ERROR for module 0\n", RTMP_OS_NETDEV_NAME(pAd));
 
 	return FALSE;
 }
@@ -3416,7 +3419,7 @@ INT set_time_sync_trigger(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	ret = sscanf(arg, "%u-%u", &second, &usecond);
 
 	if (ret != 2) {
-		MTWF_PRINT("Format: iwpriv ra0 set time_sync=[second]-[usecond]\n");
+		MTWF_PRINT("Format: iwpriv %s set time_sync=[second]-[usecond]\n", RTMP_OS_NETDEV_NAME(pAd));
 
 #if (KERNEL_VERSION(5, 0, 0) <= LINUX_VERSION_CODE)
 		mt_os_get_time64(&time);
@@ -3848,7 +3851,7 @@ error:
 
 	MTWF_PRINT("	ucType:	  (1-bit format) Thermal Protect Type (0: TxStream, 1: Duty Cycle)\n");
 
-	MTWF_PRINT(KGRN "Ex: iwpriv ra0 set tpc=1:1:1:080:070:110:0060:1\n" KNRM);
+	MTWF_PRINT(KGRN "Ex: iwpriv %s set tpc=1:1:1:080:070:110:0060:1\n" KNRM, RTMP_OS_NETDEV_NAME(pAd));
 
 	return FALSE;
 }
@@ -3947,7 +3950,7 @@ error0:
 
 	MTWF_PRINT("	Lv3Duty: (3-bit format) Level 3 Protect Duty cycle\n");
 
-	MTWF_PRINT(KGRN "Ex: iwpriv ra0 set tpc_duty=100:080:050:030\n" KNRM);
+	MTWF_PRINT(KGRN "Ex: iwpriv %s set tpc_duty=100:080:050:030\n" KNRM, RTMP_OS_NETDEV_NAME(pAd));
 
 	return FALSE;
 
@@ -4500,7 +4503,7 @@ INT set_manual_rdg(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (ret != 5) {
 		MTWF_PRINT("Format Error!! should be:");
-		MTWF_PRINT(" iwpriv ra0 set manual_rdg=[init]-[resp]-[txop]-[wcid]-[band]\n");
+		MTWF_PRINT(" iwpriv %s set manual_rdg=[init]-[resp]-[txop]-[wcid]-[band]\n", RTMP_OS_NETDEV_NAME(pAd));
 	} else {
 		MTWF_PRINT("\n>> Initiator=%x, Responder=%x, Txop=0x%x, Wcid=%u, BandIdx=%x\n",
 			  init, resp, txop, wcid, band);
@@ -4582,7 +4585,7 @@ INT UNI_Set_SCSPdThrRange_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCS, DBG_LVL_ERROR,
 			"Format Error or Out of range\n");
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCS, DBG_LVL_ERROR,
-			"iwpriv ra0 set SCSCfg=[CckPdThrMax]-[CckPdThrMin]-[OfdmPdThrMax]-[OfdmPdThrMin]\n");
+			"iwpriv %s set SCSCfg=[CckPdThrMax]-[CckPdThrMin]-[OfdmPdThrMax]-[OfdmPdThrMin]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCS, DBG_LVL_ERROR,
 			"CckPdBlkTh  Range: 30~110 dBm (Represents a negative number)\n");
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_SCS, DBG_LVL_ERROR,
@@ -5965,7 +5968,8 @@ INT show_BSSEdca_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("   EdcaUpdateCount: %d\n", pBssEdca->EdcaUpdateCount);
 
 	/* WMM */
-	MTWF_PRINT("   BSSEdca:     AIFSN    CWmin   CWmax    TXOP(us)  ACM\n");
+	/* ECR-v11-121: 表头注明 CWmin/CWmax 为指数、TXOP 单位为 32us */
+	MTWF_PRINT("   BSSEdca:     AIFSN    CWmin(exp) CWmax(exp) TXOP(32us)  ACM\n");
 	MTWF_PRINT("	   AC_BE	  %2d	  %2d	  %2d	   %4d	   %d\n",
 							 pBssEdca->Aifsn[0],
 							 pBssEdca->Cwmin[0],
@@ -5999,7 +6003,8 @@ INT show_BSSEdca_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	}
 
 	/* MU EDCA */
-	MTWF_PRINT("   MU Edca:     AIFSN    CWmin   CWmax    Timer(us)  ACM\n");
+	/* ECR-v11-121: 表头注明 CWmin/CWmax 为指数 */
+	MTWF_PRINT("   MU Edca:     AIFSN    CWmin(exp) CWmax(exp) Timer(us)  ACM\n");
 	MTWF_PRINT("	   AC_BE	  %2d	  %2d	  %2d	   %4d	    %d\n",
 							mu_edca->mu_ac_rec[0].aifsn,
 							mu_edca->mu_ac_rec[0].ecw_min,
@@ -6045,7 +6050,8 @@ INT show_APEdca_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("wdev is NULL\n");
 		return FALSE;
 	}
-	MTWF_PRINT("   APEdca:     AIFSN     CWmin   CWmax    TXOP(us)  ACM\n");
+	/* ECR-v11-121: 表头注明 CWmin/CWmax 为指数、TXOP 单位为 32us */
+	MTWF_PRINT("   APEdca:     AIFSN     CWmin(exp) CWmax(exp) TXOP(32us)  ACM\n");
 	MTWF_PRINT("	   AC_BE	%2d	  %2d	  %2d	   %4d	     %d\n",
 							 pAd->CommonCfg.APEdcaParm[wdev->EdcaIdx].Aifsn[0],
 							 pAd->CommonCfg.APEdcaParm[wdev->EdcaIdx].Cwmin[0],
@@ -8055,16 +8061,22 @@ INT show_data_frame_power(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	BandIdx = HcGetBandByWdev(wdev);
 
 	/* sanity check for input parameter format */
-	if (!arg) {
-		MTWF_PRINT("No parameters!!\n");
+	/* ECR-v11-121: 统一无参/格式错误提示, 补全括号并列出 config_value 取值含义 */
+	if (!arg || *arg == '\0') {
+		MTWF_PRINT("usage: show data_frame_pwr=<config_value>-<wcid>\n"
+				"  config_value 0: query band Max/Min Base Pwr\n"
+				"  config_value 1: list stations with data frame power offset\n"
+				"  config_value 2: query PowerOffset of wcid\n");
 		return TRUE;
 	}
 
 	u4recv = sscanf(arg, "%u-%u", &(u4value), &(u4Wcid));
 
 	if (u4recv != 2) {
-		MTWF_PRINT("Format Error! Please enter in the following format\n"
-				"<config_value> - <wcid>)\n");
+		MTWF_PRINT("Format Error! usage: show data_frame_pwr=<config_value>-<wcid>\n"
+				"  config_value 0: query band Max/Min Base Pwr\n"
+				"  config_value 1: list stations with data frame power offset\n"
+				"  config_value 2: query PowerOffset of wcid\n");
 		return TRUE;
 	}
 
@@ -8247,7 +8259,7 @@ err1:
 	"    (2-digit) 0: HE26, 1: HE52, 2: HE106, 3:HE242, 4:HE484, 5:HE996, 6:HE996X2\n" KNRM);
 	MTWF_PRINT("TxPower:\n" KNRM);
 	MTWF_PRINT("    (2-digit) absolute Tx power (unit: 0.5dB)\n" KNRM);
-	MTWF_PRINT("Ex: iwpriv ra0 set TxPwrManualSet=02:00:00:16\n" KNRM);
+	MTWF_PRINT("Ex: iwpriv %s set TxPwrManualSet=02:00:00:16\n" KNRM, RTMP_OS_NETDEV_NAME(pAd));
 	return FALSE;
 }
 
@@ -9572,7 +9584,7 @@ INT show_radio_info_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #ifdef TR181_SUPPORT
 	struct hdev_ctrl *ctrl = (struct hdev_ctrl *)pAd->hdev_ctrl;
 	ULONG TNow;
-	UINT32	Time, TimeDelta;
+	UINT64	Time, TimeDelta;
 #endif /*TR181_SUPPORT*/
 
 	MTWF_PRINT("==========BBP radio information==========\n");
@@ -9586,9 +9598,11 @@ INT show_radio_info_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 						pAd->Ch_BusyTime, pAd->ChannelStats.MeasurementDuration);
 #endif
 	NdisGetSystemUpTime(&TNow);
-	Time = jiffies_to_usecs(TNow);
-	TimeDelta = Time - ctrl->rdev.pRadioCtrl->CurChannelUpTime;
-	MTWF_PRINT("Channel:%d Channel Up time:%u usec\n", HcGetRadioChannel(pAd), TimeDelta);
+	/* ECR-v11-121: jiffies_to_usecs 返回 32 位微秒会回绕, 改用 64 位换算; 注明字段无更新点 */
+	Time = div_u64((UINT64)TNow * USEC_PER_SEC, HZ);
+	TimeDelta = Time - (UINT64)ctrl->rdev.pRadioCtrl->CurChannelUpTime;
+	MTWF_PRINT("Channel:%d Channel Up time(system uptime):%llu usec\n", HcGetRadioChannel(pAd), TimeDelta);
+	MTWF_PRINT("Note: MeasurementDur has no update point in the driver (always 0); CurChannelUpTime is not updated (always 0), so Channel Up time shows system uptime\n");
 
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 		"TotalChannelChangeCount:%d\n",
@@ -10161,8 +10175,11 @@ INT show_fwcmd_timeout_info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	print_cnt = (pAd->FwCmdTimeoutCnt < FW_CMD_TO_RECORD_CNT) ?
 				 pAd->FwCmdTimeoutCnt : FW_CMD_TO_RECORD_CNT;
 
-	MTWF_PRINT("\t- TimeoutCnt(%d), PrintCnt(%d), RecordCnt(%d)\n",
-			 pAd->FwCmdTimeoutCnt, pAd->FwCmdTimeoutPrintCnt, FW_CMD_TO_RECORD_CNT);
+	/* ECR-v11-121: PrintCnt 是打印阈值而非记录条数, 标签改 PrintLimit 并注明 0 为 unlimited */
+	MTWF_PRINT("\t- TimeoutCnt(%d), PrintLimit(%d%s), RecordCnt(%d)\n",
+			 pAd->FwCmdTimeoutCnt, pAd->FwCmdTimeoutPrintCnt,
+			 (pAd->FwCmdTimeoutPrintCnt == 0) ? ", unlimited" : "",
+			 FW_CMD_TO_RECORD_CNT);
 
 	if (print_cnt) {
 		start_idx = (pAd->FwCmdTimeoutCnt - 1) % FW_CMD_TO_RECORD_CNT ;

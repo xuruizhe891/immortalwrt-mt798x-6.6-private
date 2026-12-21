@@ -14,6 +14,10 @@
  ***************************************************************************
 
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: fp_dump_all_sw_queue 的 tx flow control 输出注明 1 表示使能
+ */
 #include "rt_config.h"
 
 static INT32 fp_tx_flow_ctl_init(RTMP_ADAPTER *pAd)
@@ -1405,7 +1409,8 @@ static INT32 fp_dump_all_sw_queue(RTMP_ADAPTER *pAd,  RTMP_STRING *arg)
 	if (arg && strlen(arg))
 		value = (UCHAR)os_str_tol(arg, 0, 10);
 
-	MTWF_PRINT("tx flow control:%d\n", test_bit(0, &flow_ctl->flag));
+	/* ECR-v11-121: bit0 在初始化时置位, 表示流控使能, 输出注明取值含义 */
+	MTWF_PRINT("tx flow control:%d (1=enable)\n", test_bit(0, &flow_ctl->flag));
 
 	que_idx = hc_get_hw_band_idx(pAd);
 

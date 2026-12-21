@@ -14,6 +14,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: show_mumimo_algorithm_monitor 空参数或未知参数打印用法
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 
 #ifdef MT7993
@@ -10096,7 +10097,7 @@ static VOID show_mumimo_algorithm_monitor(struct _RTMP_ADAPTER *pAd, RTMP_STRING
 
 	default:
 			/* ECR-v11-110: 空参数或未知参数打印用法, 不再静默成功 */
-			MTWF_PRINT("usage: iwpriv ra0 show mura_algorithm_monitor=1|4\n");
+			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("usage: iwpriv %s show mura_algorithm_monitor=1|4\n", RTMP_OS_NETDEV_NAME(pAd));
 			break;
 	}
 }

@@ -18,6 +18,7 @@
  *   收到枚举最后一项
  * - ECR-v11-110: show_vow_all_sta_conf 仅输出已关联客户端 STA, 避免对未使用
  *   表项逐项打印导致命令超时
+ * - ECR-v11-121: show_vow_sta_conf/show_vow_bss_conf/vow_show_sta_dtoken/vow_show_bss_dtoken/vow_show_bss_atoken/vow_show_bss_ltoken 缺参数或索引无效时打印用法提示; show_vow_rx_time 标注 band0/band1
  */
 /*
  ***************************************************************************
@@ -4920,10 +4921,19 @@ INT vow_show_bss_atoken(
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 				"Group%d airtime token: max 0x%08X, min 0x%08X.\n",
 				group, val2, val1);
-		} else
+		} else {
+			/* ECR-v11-121: 缺参数或 group 越界时打印用法提示 */
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+				"usage: show vow_show_bss_atoken=<group> (0-%u)\n",
+				VOW_MAX_GROUP_NUM - 1);
 			return FALSE;
-	} else
+		}
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+			"usage: show vow_show_bss_atoken=<group> (0-%u)\n",
+			VOW_MAX_GROUP_NUM - 1);
 		return FALSE;
+	}
 
 	return TRUE;
 }
@@ -4956,10 +4966,19 @@ INT vow_show_bss_ltoken(
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 				"Group%d length token: max 0x%08X, min 0x%08X\n",
 				group, val4, val3);
-		} else
+		} else {
+			/* ECR-v11-121: 缺参数或 group 越界时打印用法提示 */
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+				"usage: show vow_show_bss_ltoken=<group> (0-%u)\n",
+				VOW_MAX_GROUP_NUM - 1);
 			return FALSE;
-	} else
+		}
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+			"usage: show vow_show_bss_ltoken=<group> (0-%u)\n",
+			VOW_MAX_GROUP_NUM - 1);
 		return FALSE;
+	}
 
 	return TRUE;
 }
@@ -5001,10 +5020,19 @@ INT vow_show_bss_dtoken(
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 				"Group%d airtime token: max %d(0x%08X), min %d(0x%08X)\n",
 				group, val1_sign_ext, val1_ori, val2_sign_ext, val2_ori);
-		} else
+		} else {
+			/* ECR-v11-121: 缺参数或 group 越界时打印用法提示 */
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+				"usage: show vow_show_bss_dtoken=<group> (0-%u)\n",
+				VOW_MAX_GROUP_NUM - 1);
 			return FALSE;
-	} else
+		}
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+			"usage: show vow_show_bss_dtoken=<group> (0-%u)\n",
+			VOW_MAX_GROUP_NUM - 1);
 		return FALSE;
+	}
 
 	return TRUE;
 }
@@ -5064,10 +5092,17 @@ INT vow_show_sta_dtoken(
 			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
 				", ac2 %d(0x%08X), ac3 %d(0x%08X)\n",
 				val3_sign_ext, val3, val4_sign_ext, val4);
-		} else
+		} else {
+			/* ECR-v11-121: 缺参数或 wlanidx 无效时打印用法提示 */
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+				"usage: show vow_show_sta_dtoken=<wlanidx>\n");
 			return FALSE;
-	} else
+		}
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+			"usage: show vow_show_sta_dtoken=<wlanidx>\n");
 		return FALSE;
+	}
 
 	return TRUE;
 }
@@ -5094,8 +5129,10 @@ INT show_vow_rx_time(
 		counter[2] = vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME, 0);
 		counter[3] = vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME, 1);
 	}
+	/* ECR-v11-121: 显式标注两组计数依次对应 band0/band1 */
 	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-		"nonwifi %u/%u, obss %u/%u.\n", counter[0], counter[1], counter[2], counter[3]);
+		"nonwifi band0/band1 %u/%u, obss band0/band1 %u/%u.\n",
+		counter[0], counter[1], counter[2], counter[3]);
 	return TRUE;
 }
 
@@ -5146,10 +5183,17 @@ INT show_vow_sta_conf(
 				"Ac3 --> %uus(%u)\n",
 				(q < VOW_MAX_STA_DWRR_NUM) ?
 				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8) : 0, q);
-		} else
+		} else {
+			/* ECR-v11-121: 缺参数或 WCID 无效时打印用法提示 */
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+				"usage: show vow_sta_conf=<wlanidx>\n");
 			return FALSE;
-	} else
+		}
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+			"usage: show vow_sta_conf=<wlanidx>\n");
 		return FALSE;
+	}
 
 	return TRUE;
 }
@@ -5244,10 +5288,19 @@ INT show_vow_bss_conf(
 				"Airtime bucket --> %u us/%u us\n",
 				pAd->vow_bss_cfg[bss].max_airtimebucket_size << 10,
 				pAd->vow_bss_cfg[bss].min_airtimebucket_size << 10);
-		} else
+		} else {
+			/* ECR-v11-121: 缺参数或 group 越界时打印用法提示 */
+			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+				"usage: show vow_bss_conf=<group> (0-%u)\n",
+				VOW_MAX_GROUP_NUM - 1);
 			return FALSE;
-	} else
+		}
+	} else {
+		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+			"usage: show vow_bss_conf=<group> (0-%u)\n",
+			VOW_MAX_GROUP_NUM - 1);
 		return FALSE;
+	}
 
 	return TRUE;
 }

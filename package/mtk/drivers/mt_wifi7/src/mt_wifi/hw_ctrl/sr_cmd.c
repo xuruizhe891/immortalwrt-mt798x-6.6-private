@@ -20,6 +20,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: ShowSrMeshTopoLock 与 ShowSrMeshStaModeRptLock 改用用户可见打印
+ * - ECR-v11-121: SR/CSR 提示命令名与拼写修正, 去掉 show 后多余空格; ShowSrSelfSrgInfo 初始化 ArgNum 并补用法提示; CSRInfo/CSRFixNofiyPwr/CSRFixRate 参数错误补用法示例并修正 CSRFixNofiyPwr 查询失败提示拼写; 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0; 超过 DBG_PRINT_BUF_SIZE 的提示与 PrintSrCap/PrintSrCond 输出拆成多条; set 提示命令名与参数格式修正; CSR set 命令 sscanf 参数个数校验改 != 并初始化目标索引; ShowSrTxCount 格式错误期望值改 SR_CMD_GET_DEFAULT_ARG_NUM; ShowSrMeshstaTh 去掉复制粘贴的旧命令回退
  */
 #include "rt_config.h"
 /*For HWITS00021718*/
@@ -44,6 +45,12 @@
 #define IS_SR_V2(_pAd) (IS_MT7986(_pAd) || IS_BELLWETHER(_pAd) || \
 						IS_MT7990(_pAd) || IS_MT7992(_pAd) || \
 						IS_MT7993(_pAd) || IS_BLACKHAWK(_pAd))
+
+/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0 */
+static const char *sr_cmd_ifname(PRTMP_ADAPTER pAd)
+{
+	return RtmpOsGetCurrentNetDevName(pAd);
+}
 
 /*******************************************************************************
  *    DEFINITIONS
@@ -1053,7 +1060,7 @@ NDIS_STATUS SetSrCapSrEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srcapsren=[SrEn]\n");
+				 "iwpriv %s set srcapsren=[SrEn]\n", sr_cmd_ifname(pAd));
 		}
 	} else if (IS_SR_V2(pAd)) {
 #ifdef WIFI_UNIFIED_COMMAND
@@ -1121,7 +1128,7 @@ NDIS_STATUS SetSrCapSrEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srcapsren=[SrEn]\n");
+				 "iwpriv %s set srcapsren=[SrEn]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -1265,8 +1272,8 @@ INT SetSrCapAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srcap=[SrEn]-[SrgEn]-[NonSrgEn]-[SingleMdpuRtsctsEn]-[HdrDurEn]-[TxopDurEn]-[NonSrgInterPpduPresv]-[SrgInterPpduPresv]-[SrRemTimeEn]-[ProtInSrWinDis]-[TxCmdDlRateSelEn]-[AmpduTxCntEn]\n"
-				 );
+				 "iwpriv %s set srcap=[SrEn]-[SrgEn]-[NonSrgEn]-[SingleMdpuRtsctsEn]-[HdrDurEn]-[TxopDurEn]-[NonSrgInterPpduPresv]-[SrgInterPpduPresv]-[SrRemTimeEn]-[ProtInSrWinDis]-[TxCmdDlRateSelEn]-[AmpduTxCntEn]\n",
+				 sr_cmd_ifname(pAd));
 		}
 
 	} else if (IS_SR_V2(pAd)) {
@@ -1440,7 +1447,9 @@ INT SetSrCapAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srcap=[SrEn]-[SrgEn]-[NonSrgEn]-[SingleMdpuRtsctsEn]-[HdrDurEn]-[TxopDurEn]\n"
+				 "iwpriv %s set srcap=[SrEn]-[SrgEn]-[NonSrgEn]-[SingleMdpuRtsctsEn]-[HdrDurEn]-[TxopDurEn]\n", sr_cmd_ifname(pAd));
+			/* ECR-v11-121: 提示总长超过 DBG_PRINT_BUF_SIZE, 拆成两条输出 */
+			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
 				 "-[NonSrgInterPpduPresv]-[SrgInterPpduPresv]-[SMpduNoTrigEn]-[SrgBssidOrder]-[CtsAfterRts]\n"
 				 "-[SrpOldRxvEn]-[SrpNewRxvEn]-[SrpDataOnlyEn]-[FixedRateSrREn]-[WtblSrREn]\n"
 				 "-[SrRemTimeEn]-[ProtInSrWinDis]-[TxCmdDlRateSelEn]-[AmpduTxCntEn]\n");
@@ -1620,7 +1629,7 @@ INT SetSrParaAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == NDIS_STATUS_FAILURE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srpara=[NonSrgPdThr]-[SrgPdThr]-[PeriodOfst]-[RcpiSourceSel]-[ObssPdMin]-[ObssPdMinSrg]-[RespTxPwrMode]-[TxPwrRestricMode]-[ObssTxPwrRef]\n");
+			 "iwpriv %s set srpara=[NonSrgPdThr]-[SrgPdThr]-[PeriodOfst]-[RcpiSourceSel]-[ObssPdMin]-[ObssPdMinSrg]-[RespTxPwrMode]-[TxPwrRestricMode]-[ObssTxPwrRef]\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -1754,7 +1763,7 @@ INT SetSrDropTa(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == NDIS_STATUS_FAILURE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 " iwpriv ra0 set srdropta=[u4DropTaIdx]-[u4Address2]\n");
+			 " iwpriv %s set srdropta=[u4DropTaIdx]-[u4Address2]\n", sr_cmd_ifname(pAd));
 	}
 
 	if (prSrCmdSrGlobalVarSingleDropTa)
@@ -1883,7 +1892,7 @@ INT SetSrSta(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == NDIS_STATUS_FAILURE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srsta=[u4DropTaIdx]-[u4StaIdx]-[u4WlanId]-[u4SrRateOffset]\n");
+			 "iwpriv %s set srsta=[u4DropTaIdx]-[u4StaIdx]-[u4WlanId]-[u4SrRateOffset]\n", sr_cmd_ifname(pAd));
 	}
 
 	if (prSrCmdSrGlobalVarSingleDropTa)
@@ -1990,7 +1999,7 @@ INT SetSrStaInit(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == NDIS_STATUS_FAILURE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srstainit=[u4DropTaIdx]-[u4StaIdx]\n");
+			 "iwpriv %s set srstainit=[u4DropTaIdx]-[u4StaIdx]\n", sr_cmd_ifname(pAd));
 	}
 
 	if (prSrCmdSrGlobalVarSingleDropTa)
@@ -2125,7 +2134,7 @@ INT SetSrCondAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srcond=[SrRcpiCckRateEn]-[SrMacRcpiRateEn]-[SrRxvRcpiRateEn]-[SrRcpiHeRateEn]-[u4SrRcpiVhtRateEn]-[SrRcpiHtRateEn]-[SrRcpiLgRateEn]-[SrRxvEntry]-[SrPeriodLimitEn]-[SrPeriodLimit]\n");
+				 "iwpriv %s set srcond=[SrRcpiCckRateEn]-[SrMacRcpiRateEn]-[SrRxvRcpiRateEn]-[SrRcpiHeRateEn]-[u4SrRcpiVhtRateEn]-[SrRcpiHtRateEn]-[SrRcpiLgRateEn]-[SrRxvEntry]-[SrPeriodLimitEn]-[SrPeriodLimit]\n", sr_cmd_ifname(pAd));
 		}
 	} else if (IS_SR_V2(pAd)) {
 #ifdef WIFI_UNIFIED_COMMAND
@@ -2259,7 +2268,7 @@ INT SetSrCondAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srcond=[SrRcpiSel]-[SrRcpiCckRateEn]-[SrMacRcpiRateEn]-[SrRxvRcpiRateEn]-[SrRcpiHeRateEn]-[u4SrRcpiVhtRateEn]-[SrRcpiHtRateEn]-[SrRcpiLgRateEn]-[SrRxvEntry]-[SrPeriodLimitEn]-[SrPeriodLimit]\n");
+				 "iwpriv %s set srcond=[SrRcpiSel]-[SrRcpiCckRateEn]-[SrMacRcpiRateEn]-[SrRxvRcpiRateEn]-[SrRcpiHeRateEn]-[u4SrRcpiVhtRateEn]-[SrRcpiHtRateEn]-[SrRcpiLgRateEn]-[SrRxvEntry]-[SrPeriodLimitEn]-[SrPeriodLimit]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -2377,7 +2386,7 @@ INT SetSrRcpiTblAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == NDIS_STATUS_FAILURE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srrcpitbl=[RcpiTblMcs[0]]-...-[RcpiTblMcs[11]]\n");
+			 "iwpriv %s set srrcpitbl=[RcpiTblMcs[0]]-...-[RcpiTblMcs[11]]\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -2509,7 +2518,7 @@ INT SetSrRcpiTblOfstAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srrcpitblofst=[RxBwRcpiOfst]-[StbcRcpiOfst]-[NumAntRcpiOfst]-[LdpcRcpiOfst]-[DcmRcpiOfst]-[MacRcpiOfst]-[SigRcpiOfst]\n");
+				 "iwpriv %s set srrcpitblofst=[RxBwRcpiOfst]-[StbcRcpiOfst]-[NumAntRcpiOfst]-[LdpcRcpiOfst]-[DcmRcpiOfst]-[MacRcpiOfst]-[SigRcpiOfst]\n", sr_cmd_ifname(pAd));
 		}
 
 	} else if (IS_SR_V2(pAd)) {
@@ -2645,7 +2654,7 @@ INT SetSrRcpiTblOfstAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srrcpitblofst=[RxBwRcpiOfst]-[StbcRcpiOfst]-[NumAntRcpiOfst]-[LdpcRcpiOfst]-[DcmRcpiOfst]-[MacRcpiOfst]-[SigRcpiOfst]-[BfRcpiOfst]\n");
+				 "iwpriv %s set srrcpitblofst=[RxBwRcpiOfst]-[StbcRcpiOfst]-[NumAntRcpiOfst]-[LdpcRcpiOfst]-[DcmRcpiOfst]-[MacRcpiOfst]-[SigRcpiOfst]-[BfRcpiOfst]\n", sr_cmd_ifname(pAd));
 		}
 
 	} else {
@@ -2752,7 +2761,7 @@ INT SetSrQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 " iwpriv ra0 set srqctrl=[SrRxRptEn]-[SrCw]-[SrSuspend]-[SrBackOffMask]\n");
+				 " iwpriv %s set srqctrl=[SrRxRptEn]-[SrCw]-[SrSuspend]-[SrBackOffMask]\n", sr_cmd_ifname(pAd));
 		}
 	} else if (IS_SR_V2(pAd)) {
 #ifdef WIFI_UNIFIED_COMMAND
@@ -2862,7 +2871,7 @@ INT SetSrQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srqctrl=[SrRxRptEn]-[SrCw]-[SrSuspend]-[SrDisSwAifsDis]-[SrBackOffMask]-[u4SrBackOffEnable]\n");
+				 "iwpriv %s set srqctrl=[SrRxRptEn]-[SrCw]-[SrSuspend]-[SrDisSwAifsDis]-[SrBackOffMask]-[u4SrBackOffEnable]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -2991,7 +3000,7 @@ INT SetSrIBPDAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == NDIS_STATUS_FAILURE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 " iwpriv ra0 set sribpd=[InterBssByHdrBssid]-[InterBssByMu]-[InterBssByPbssColor]-[InterBssByPaid]-[InterBssByBssColor]\n");
+			 " iwpriv %s set sribpd=[InterBssByHdrBssid]-[InterBssByMu]-[InterBssByPbssColor]-[InterBssByPaid]-[InterBssByBssColor]\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3082,7 +3091,7 @@ INT SetSrNRTAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srnrt=[TableIdx]-[NRTValue]\n");
+				 "iwpriv %s set srnrt=[TableIdx]-[NRTValue]\n", sr_cmd_ifname(pAd));
 		}
 	} else if (IS_SR_V2(pAd)) {
 #ifdef WIFI_UNIFIED_COMMAND
@@ -3180,7 +3189,7 @@ INT SetSrNRTAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srnrt=[TableIdx]-[RaTaSel]-[SwProtect]-[NRTValue]\n");
+				 "iwpriv %s set srnrt=[TableIdx]-[RaTaSel]-[SwProtect]-[NRTValue]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -3204,7 +3213,7 @@ INT SetSrNRTResetAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srnrtreset=0\n");
+			 "iwpriv %s set srnrtreset=0\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3322,7 +3331,7 @@ INT SetSrNRTCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srnrtctrl=[SrtEn]-[SrtSrpEn]-[SrtAddrOrderEn]-[SrtInRcpiTh]-[SrtOutRcpiTh]-[SrtUsedCntTh]\n");
+				 "iwpriv %s set srnrtctrl=[SrtEn]-[SrtSrpEn]-[SrtAddrOrderEn]-[SrtInRcpiTh]-[SrtOutRcpiTh]-[SrtUsedCntTh]\n", sr_cmd_ifname(pAd));
 		}
 	} else if (IS_SR_V2(pAd)) {
 #ifdef WIFI_UNIFIED_COMMAND
@@ -3440,7 +3449,7 @@ INT SetSrNRTCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srnrtctrl=[SrtEn]-[SrtSrpEn]-[SrtAddrOrderEn]-[SrtByPassCtsAck]-[SrtInRcpiTh]-[SrtOutRcpiTh]-[SrtUsedCntTh]\n");
+				 "iwpriv %s set srnrtctrl=[SrtEn]-[SrtSrpEn]-[SrtAddrOrderEn]-[SrtByPassCtsAck]-[SrtInRcpiTh]-[SrtOutRcpiTh]-[SrtUsedCntTh]\n", sr_cmd_ifname(pAd));
 		}
 
 	} else {
@@ -3576,7 +3585,7 @@ INT SetSrFNQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srfnqctrl=[SrpCondDis]-[PeriodOfst]-[HdrDurEn]-[TxopDurEn]-[SrpCfendRst]-[SrpNavToutRst]\n");
+				 "iwpriv %s set srfnqctrl=[SrpCondDis]-[PeriodOfst]-[HdrDurEn]-[TxopDurEn]-[SrpCfendRst]-[SrpNavToutRst]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -3671,7 +3680,7 @@ INT SetSrFrmFiltAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srfrmfilt=[SrFrmFilt]\n");
+				 "iwpriv %s set srfrmfilt=[SrFrmFilt]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -3807,7 +3816,7 @@ INT SetSrInterPsCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srinterpsctrl=[u4CondDis]-[DurAdj]-[DurLmt]-[EntryEn]-[DurLmtEn]-[InterpsEn]\n");
+				 "iwpriv %s set srinterpsctrl=[u4CondDis]-[DurAdj]-[DurLmt]-[EntryEn]-[DurLmtEn]-[InterpsEn]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -3830,7 +3839,7 @@ INT SetSrCfgSrEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsren=1\n");
+			 "iwpriv %s set srcfgsren=1\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3848,7 +3857,7 @@ INT SetSrCfgESrEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set sresren=1\n");
+			 "iwpriv %s set sresren=1\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3869,7 +3878,7 @@ INT SetSrCfgSrSdEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrsden=1\n");
+			 "iwpriv %s set srcfgsrsden=1\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3891,7 +3900,7 @@ INT SetSrCfgSrBf(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrbf=1\n");
+			 "iwpriv %s set srcfgsrbf=1\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3913,7 +3922,7 @@ INT SetSrCfgSrAtf(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsratf=1\n");
+			 "iwpriv %s set srcfgsratf=1\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3934,7 +3943,7 @@ INT SetSrCfgSrMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrmode=1\n");
+			 "iwpriv %s set srcfgsrmode=1\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3954,7 +3963,7 @@ INT SetSrCfgDISRTEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgdisrten=1\n");
+			 "iwpriv %s set srcfgdisrten=1\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3975,7 +3984,7 @@ INT SetSrCfgDISRTMinRssi(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgdisrtmin=62 (Range:0 ~ 110)\n");
+			 "iwpriv %s set srcfgdisrtmin=62 (Range:0 ~ 110)\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3996,7 +4005,7 @@ INT SetSrCfgTxcQueue(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgtxcq=1\n");
+			 "iwpriv %s set srcfgtxcq=1\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4017,7 +4026,7 @@ INT SetSrCfgTxcQid(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgtxcqid=86\n");
+			 "iwpriv %s set srcfgtxcqid=86\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4037,7 +4046,7 @@ INT SetSrCfgTxcPath(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgtxcpath=1\n");
+			 "iwpriv %s set srcfgtxcpath=1\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4058,7 +4067,7 @@ INT SetSrCfgAcMethod(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgac=0\n");
+			 "iwpriv %s set srcfgac=0\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4079,7 +4088,7 @@ INT SetSrCfgSrPeriodThr(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrperiodthr=480\n");
+			 "iwpriv %s set srcfgsrperiodthr=480\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4100,7 +4109,7 @@ INT SetSrCfgQueryTxDMethod(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrquerytxd=1\n");
+			 "iwpriv %s set srcfgsrquerytxd=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4120,7 +4129,7 @@ INT SetSrCfgSrSdCgRatio(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrsdcg=800\n");
+			 "iwpriv %s set srcfgsrsdcg=800\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4140,7 +4149,7 @@ INT SetSrCfgSrSdObssRatio(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrsdobss=500\n");
+			 "iwpriv %s set srcfgsrsdobss=500\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4160,11 +4169,11 @@ INT SetSrCfgProfile(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrprofile=3\n"
+			 "iwpriv %s set srcfgsrprofile=3\n"
 			 "SR_PROFILE_QUERY_TXD_TIME           BIT(0)\n"
 			 "SR_PROFILE_SHOW_Q_LEN               BIT(1)\n"
 			 "SR_PROFILE_RPT_HANDLE_TIME          BIT(2)\n"
-			 "SR_PROFILE_GEN_TXC_TIME             BIT(3)\n");
+			 "SR_PROFILE_GEN_TXC_TIME             BIT(3)\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4185,7 +4194,7 @@ INT SetSrCfgFnqEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srcfgfnqen=1\n");
+				 "iwpriv %s set srcfgfnqen=1\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -4208,7 +4217,7 @@ INT SetSrCfgDPDEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgdpden=1\n");
+			 "iwpriv %s set srcfgdpden=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4228,7 +4237,7 @@ INT SetSrCfgSrTxEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrtxen=1\n");
+			 "iwpriv %s set srcfgsrtxen=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4248,7 +4257,7 @@ INT SetSrCfgObssMonitorEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgomen=1\n");
+			 "iwpriv %s set srcfgomen=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4268,7 +4277,7 @@ INT SetSrCfgSrTxAlignEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrtxalignen=1\n");
+			 "iwpriv %s set srcfgsrtxalignen=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4288,7 +4297,7 @@ INT SetSrCfgSrTxAlignRssiThr(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrtxalignrssi=40\n");
+			 "iwpriv %s set srcfgsrtxalignrssi=40\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4308,7 +4317,7 @@ INT SetSrCfgDabsMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgdabsmode=1\n");
+			 "iwpriv %s set srcfgdabsmode=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4325,7 +4334,7 @@ INT SetSrCfgSrRateOffset(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srcfgsrrateoffset\n");
+			 "iwpriv %s set srcfgsrrateoffset\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4449,7 +4458,7 @@ INT SetSrSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == NDIS_STATUS_FAILURE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n");
+			 "iwpriv %s set srsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4470,7 +4479,7 @@ NDIS_STATUS SetSrSrgBitmapRefresh(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srsrgbmrefresh=0\n");
+			 "iwpriv %s set srsrgbmrefresh=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4597,7 +4606,7 @@ INT SetSrMeshSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srmeshsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n");
+			 "iwpriv %s set srmeshsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -4701,7 +4710,7 @@ INT SetSrSiga(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srsrgbm=[BssIDindx][SRSiga Flag]\n");
+			 "iwpriv %s set srsiga=<SigaFlag>\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -4885,7 +4894,7 @@ INT SetSrSigaAuto(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 " iwpriv ra0 set srsigaauto=[SRSigaAuto_Flag]\n");
+			 " iwpriv %s set srsigaauto=[SRSigaAuto_Flag]\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -4985,7 +4994,7 @@ INT SetSrSelfSrgInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 " iwpriv ra0 set srselfsrginfo=[Mode]-[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n");
+			 " iwpriv %s set srselfsrginfo=[Mode]-[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n", sr_cmd_ifname(pAd));
 	}
 
 	if (prSrgBitmap != NULL) {
@@ -5105,7 +5114,7 @@ INT SetSrMeshRemoteFhRssi(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			" iwpriv ra0 set srmeshremotefhrssi=[Rssi]\n");
+			" iwpriv %s set srmeshremotefhrssi=[Rssi]\n", sr_cmd_ifname(pAd));
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_INFO,
@@ -5310,7 +5319,7 @@ INT SetSrMeshStaThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			" iwpriv ra0 set srmeshremotefhrssi=[Rssi]\n");
+			" iwpriv %s set srmeshstath=<wlanid>:<rssi>\n", sr_cmd_ifname(pAd));
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_INFO,
@@ -5454,7 +5463,7 @@ INT SetSrMeshFHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srmeshsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n");
+			 "iwpriv %s set srmeshfhsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -5596,7 +5605,7 @@ INT SetSrMeshBHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set srmeshsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n");
+			 "iwpriv %s set srmeshbhsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -5612,7 +5621,7 @@ INT SetSrMeshBHDownThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srcfgsren=1\n");
+				 "iwpriv %s set srmeshbhdlobsspdth=<value>\n", sr_cmd_ifname(pAd));
 		}
 
 		if (Status == NDIS_STATUS_SUCCESS)
@@ -5633,7 +5642,7 @@ INT SetSrMeshFHDownThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srcfgsren=1\n");
+				 "iwpriv %s set srmeshfhdlobsspdth=<value>\n", sr_cmd_ifname(pAd));
 		}
 
 		if (Status == NDIS_STATUS_SUCCESS)
@@ -5652,7 +5661,7 @@ INT SetSrMeshBHDownLinkForbidSR(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srcfgsren=1\n");
+				 "iwpriv %s set srmeshforbitsr=<value>\n", sr_cmd_ifname(pAd));
 		}
 
 		if (Status == NDIS_STATUS_SUCCESS)
@@ -5672,7 +5681,7 @@ INT SetSrMeshResetBhDLForbidSR(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 		if (Status != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srcfgsren=1\n");
+				 "iwpriv %s set srmeshflushforbitsr=<value>\n", sr_cmd_ifname(pAd));
 		}
 
 		if (Status == NDIS_STATUS_SUCCESS)
@@ -5759,7 +5768,7 @@ INT SetSrMeshRemoteBhInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			" iwpriv ra0 set srmeshremotebhinfo=[BhType]-[Wcid]\n");
+			" iwpriv %s set srmeshremotebhinfo=[BhType]-[Wcid]\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -5827,7 +5836,7 @@ INT SetSrMeshMapBalance(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			" iwpriv ra0 set srmapbalance=[Map_Balance]\n");
+			" iwpriv %s set srmapbalance=[Map_Balance]\n", sr_cmd_ifname(pAd));
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
@@ -5915,7 +5924,7 @@ INT SetSrMeshTopo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status == FALSE) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			" iwpriv ra0 set srmeshtopo=[MapDevCount]-[MapMtkMeshSrOnly]-[SelfRole]\n");
+			" iwpriv %s set srmeshtopo=[MapDevCount]-[MapMtkMeshSrOnly]-[SelfRole]\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -6076,7 +6085,7 @@ INT SetSrMeshUlMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 	}
 
 	if (Status == FALSE)
-		MTWF_PRINT(" iwpriv ra0 set srmeshulmode=[u1UlMode]\n");
+		MTWF_PRINT(" iwpriv %s set srmeshulmode=[u1UlMode]\n", sr_cmd_ifname(pAd));
 
 	return Status;
 }
@@ -6457,7 +6466,7 @@ INT ShowSrCap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srcap=0\n");
+			"iwpriv %s show srcap=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6474,7 +6483,7 @@ INT ShowSrCapEsrEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show sresren=0\n");
+			"iwpriv %s show sresren=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6490,7 +6499,7 @@ INT ShowSrCapNonSrgEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srnonsrgen=0\n");
+			"iwpriv %s show srnonsrgen=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6506,7 +6515,7 @@ INT ShowSrApCliMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srapclimode=0\n");
+			"iwpriv %s show srapclimode=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6567,7 +6576,7 @@ INT ShowSrTxCount(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			if (u1ArgNum != SR_CMD_GET_DEFAULT_ARG_NUM) {
 				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
 						"Format Error! ArgNum = %d != %d\n",
-						u1ArgNum, SR_CMD_GET_SR_GLO_VAR_SINGLE_DROP_TA_INFO_ARG_NUM);
+						u1ArgNum, SR_CMD_GET_DEFAULT_ARG_NUM);
 				Status = NDIS_STATUS_FAILURE;
 				break;
 			}
@@ -6582,7 +6591,7 @@ INT ShowSrTxCount(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show sr_txcount=wlandid\n");
+			"iwpriv %s show srtxcount=wlanid\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6603,7 +6612,7 @@ INT ShowSrPara(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srpara=0\n");
+			"iwpriv %s show srpara=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6622,7 +6631,7 @@ INT ShowSrInd(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srind=0\n");
+			"iwpriv %s show srind=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6729,7 +6738,7 @@ INT ShowSrInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srinfo=0-0\n");
+			"iwpriv %s show srinfo=0-0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6749,7 +6758,7 @@ INT ShowSrCond(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srcond=0\n");
+			"iwpriv %s show srcond=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6769,7 +6778,7 @@ INT ShowSrRcpiTbl(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srrcpitbl=0\n");
+			"iwpriv %s show srrcpitbl=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6789,7 +6798,7 @@ INT ShowSrRcpiTblOfst(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srrcpitblofst=0\n");
+			"iwpriv %s show srrcpitblofst=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6809,7 +6818,7 @@ INT ShowSrQCtrl(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srqctrl=0\n");
+			"iwpriv %s show srqctrl=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6829,7 +6838,7 @@ INT ShowSrIBPD(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show sribpd=0\n");
+			"iwpriv %s show sribpd=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6849,7 +6858,7 @@ INT ShowSrNRT(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srnrt=0\n");
+			"iwpriv %s show srnrt=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6869,7 +6878,7 @@ INT ShowSrNRTCtrl(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srnrtctrl=0\n");
+			"iwpriv %s show srnrtctrl=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6890,7 +6899,7 @@ INT ShowSrFNQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				"iwpriv ra0 show srfnqctrl=0\n");
+				"iwpriv %s show srfnqctrl=0\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -6914,7 +6923,7 @@ INT ShowSrFrmFiltAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				"iwpriv ra0 show srfrmfilt=0\n");
+				"iwpriv %s show srfrmfilt=0\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -6938,7 +6947,7 @@ INT ShowSrInterPsCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				"iwpriv ra0 show srinterpsctrl=0\n");
+				"iwpriv %s show srinterpsctrl=0\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -6962,7 +6971,7 @@ INT ShowSrInterPsDbgAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				"iwpriv ra0 show srinterpsdbg=0\n");
+				"iwpriv %s show srinterpsdbg=0\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -6985,7 +6994,7 @@ INT ShowSrCfgSrEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srcfgsren=0\n");
+			"iwpriv %s show srcfgsren=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7005,7 +7014,7 @@ INT ShowSrCfgSrSdEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgsrsden=0\n");
+			 "iwpriv %s show srcfgsrsden=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7024,7 +7033,7 @@ INT ShowSrCfgSrBf(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgsrbf=0\n");
+			 "iwpriv %s show srcfgsrbf=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7043,7 +7052,7 @@ INT ShowSrCfgSrAtf(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgsratf=0\n");
+			 "iwpriv %s show srcfgsratf=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7062,7 +7071,7 @@ INT ShowSrCfgSrMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgsrmode=0\n");
+			 "iwpriv %s show srcfgsrmode=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7081,7 +7090,7 @@ INT ShowSrCfgDISRTEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgdisrten=0\n");
+			 "iwpriv %s show srcfgdisrten=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7100,7 +7109,7 @@ INT ShowSrCfgDISRTMinRssi(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgdisrtmin=0\n");
+			 "iwpriv %s show srcfgdisrtmin=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7120,7 +7129,7 @@ INT ShowSrCfgTxcQueue(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgtxcq=0\n");
+			 "iwpriv %s show srcfgtxcq=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7140,7 +7149,7 @@ INT ShowSrCfgTxcQid(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgtxcqid=0\n");
+			 "iwpriv %s show srcfgtxcqid=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7159,7 +7168,7 @@ INT ShowSrCfgTxcPath(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgtxcpath=0\n");
+			 "iwpriv %s show srcfgtxcpath=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7179,7 +7188,7 @@ INT ShowSrCfgAcMethod(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgac=0\n");
+			 "iwpriv %s show srcfgac=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7199,7 +7208,7 @@ INT ShowSrCfgSrPeriodThr(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgsrperiodthr=0\n");
+			 "iwpriv %s show srcfgsrperiodthr=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7219,7 +7228,7 @@ INT ShowSrCfgQueryTxDMethod(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgsrquerytxd=0\n");
+			 "iwpriv %s show srcfgsrquerytxd=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7239,7 +7248,7 @@ INT ShowSrCfgSrSdCgRatio(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgsrsdcg=0\n");
+			 "iwpriv %s show srcfgsrsdcg=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7258,7 +7267,7 @@ INT ShowSrCfgSrSdObssRatio(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgsrsdobss=0\n");
+			 "iwpriv %s show srcfgsrsdobss=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7278,7 +7287,7 @@ INT ShowSrCfgProfile(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srcfgsrprofile=0\n");
+			 "iwpriv %s show srcfgsrprofile=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7299,7 +7308,7 @@ INT ShowSrCfgFnqEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 show srcfgfnqen=0\n");
+				 "iwpriv %s show srcfgfnqen=0\n", sr_cmd_ifname(pAd));
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
@@ -7322,7 +7331,7 @@ INT ShowSrCfgDPDEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srcfgdpden=0\n");
+			"iwpriv %s show srcfgdpden=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7342,7 +7351,7 @@ INT ShowSrCfgSrTxEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srcfgsrtxen=0\n");
+			"iwpriv %s show srcfgsrtxen=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7362,7 +7371,7 @@ INT ShowSrCfgObssMonitorEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srcfgomen=0\n");
+			"iwpriv %s show srcfgomen=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7382,7 +7391,7 @@ INT ShowSrCfgSrTxAlignEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srcfgsrtxalignen=0\n");
+			"iwpriv %s show srcfgsrtxalignen=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7402,7 +7411,7 @@ INT ShowSrCfgSrTxAlignRssiThr(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show  srcfgsrtxalignrssi=0\n");
+			 "iwpriv %s show srcfgsrtxalignrssi=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7422,7 +7431,7 @@ INT ShowSrCfgDabsMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srcfgdabsmode=0\n");
+			"iwpriv %s show srcfgdabsmode=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7442,7 +7451,7 @@ INT ShowSrCnt(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srcnt=0\n");
+			"iwpriv %s show srcnt=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7462,7 +7471,7 @@ INT ShowSrSd(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show  srsd=0\n");
+			 "iwpriv %s show srsd=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7482,7 +7491,7 @@ INT ShowSrSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srsrgbm=0\n");
+			"iwpriv %s show srsrgbm=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7503,7 +7512,7 @@ INT ShowSrMeshSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srmeshsrgbm=0\n");
+			"iwpriv %s show srmeshsrgbm=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7522,7 +7531,7 @@ INT ShowSrSiga(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srsiga=0\n");
+			 "iwpriv %s show srsiga=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7541,7 +7550,7 @@ INT ShowSrSigaAuto(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srsigaauto=0\n");
+			"iwpriv %s show srsigaauto=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7552,7 +7561,7 @@ INT ShowSrSelfSrgInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
 	INT Status = TRUE;
 	CHAR *value;
-	UINT_8 u1ArgNum, u1Mode = 0;
+	UINT_8 u1ArgNum = 0, u1Mode = 0;
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev =
 		get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
@@ -7607,6 +7616,13 @@ INT ShowSrSelfSrgInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		Status = FALSE;
 	}
 
+	/* ECR-v11-121: 参数不足时补用法提示 */
+	if (Status == FALSE) {
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			"iwpriv %s show srselfsrginfo=0\n", sr_cmd_ifname(pAd));
+		return FALSE;
+	}
+
 	if (prSrgBitmap != NULL) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_INFO,
 			"BandIdx:%u, Mode:%u BSS_Color_BM:[63:32][0x%x]-[31:0][0x%x], Par_Bssid_BM:[63:32][0x%x]-[31:0][0x%x]\n",
@@ -7651,26 +7667,25 @@ INT ShowSrMeshRemoteFhRssi(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srmeshremotefhrssi=0\n");
+			"iwpriv %s show srmeshremotefhrssi=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
 }
 
-/** SR_CMD_GET_REMOTE_FH_RSSI **/
+/** UNI_CMD_SR_DOWNLINK_STA_THRESHOLD **/
 INT ShowSrMeshstaTh(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
 	INT Status = TRUE;
 
 #ifdef WIFI_UNIFIED_COMMAND
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_SR_DOWNLINK_STA_THRESHOLD, SR_CMD_GET_DEFAULT_ARG_NUM, FALSE) != NDIS_STATUS_SUCCESS)
-#else
-	if (SrCmdShow(pAd, arg, SR_CMD_GET_REMOTE_FH_RSSI, SR_CMD_GET_DEFAULT_ARG_NUM) != NDIS_STATUS_SUCCESS)
 #endif
 	{
 		Status = FALSE;
+		/* ECR-v11-121: 修正 SR show 提示命令名与拼写, 去掉 show 后多余空格 */
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srmeshremotefhrssi=0\n");
+			"iwpriv %s show srmeshstath=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7687,7 +7702,7 @@ INT ShowSrMeshFHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srmeshremotefhrssi=0\n");
+			"iwpriv %s show srmeshfhsrgbm=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7704,7 +7719,7 @@ INT ShowSrMeshBHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srmeshremotefhrssi=0\n");
+			"iwpriv %s show srmeshbhsrgbm=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7722,7 +7737,7 @@ INT ShowSrMeshBHDownThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srmeshremotefhrssi=0\n");
+			"iwpriv %s show srmeshbhdlobsspdth=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7739,7 +7754,7 @@ INT ShowSrMeshFHDownThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srmeshremotefhrssi=0\n");
+			"iwpriv %s show srmeshfhdlobsspdth=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7756,7 +7771,7 @@ INT ShowSrMeshBHDownLinkForbidSR(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srmeshremotefhrssi=0\n");
+			"iwpriv %s show srmeshforbitsr=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7775,7 +7790,7 @@ INT ShowSrMeshRemoteBhInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srmeshremotebhinfo=0\n");
+			"iwpriv %s show srmeshremotebhinfo=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7794,7 +7809,7 @@ INT ShowSrMeshTopo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show  srmeshtopo=0\n");
+			"iwpriv %s show srmeshtopo=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7854,7 +7869,7 @@ INT ShowSrMeshUplinkEvent(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srmeshuplinkevent=0\n");
+			 "iwpriv %s show srmeshuplinkevent=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7873,7 +7888,7 @@ INT ShowSrMeshPhase(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srmeshphase=0\n");
+			 "iwpriv %s show srmeshphase=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7924,7 +7939,7 @@ INT ShowSrMeshRemoteStaHe(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srmeshallremotestahe=0\n");
+			 "iwpriv %s show srmeshallremotestahe=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -7939,7 +7954,7 @@ INT ShowSrCfgSrSupportMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = UniSrCmdShow(pAd, arg, UNI_CMD_SR_CFG_SR_SUPPORT_MODE, SR_CMD_SET_DEFAULT_ARG_NUM, FALSE);
 	if (Status != NDIS_STATUS_SUCCESS) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 show srcfgsrsupportmode=0\n");
+			"iwpriv %s show srcfgsrsupportmode=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -9286,7 +9301,7 @@ NDIS_STATUS UniCmdSRUpdateGloVarStaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * a
 
 		if (Status == NDIS_STATUS_FAILURE) {
 			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv ra0 set srsta=[u4DropTaIdx]-[u4StaIdx]-[u4WlanId]-[u4SrRateOffset]\n");
+				 "iwpriv %s set srsta=[u4DropTaIdx]-[u4StaIdx]-[u4WlanId]-[u4SrRateOffset]\n", sr_cmd_ifname(pAd));
 		}
 
 		if (prSrCmdSrGlobalVarStaInfo)
@@ -10789,7 +10804,7 @@ INT SetCsrEnable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_CSR_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM, TRUE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set cosrenable=1\n");
+			 "iwpriv %s set CSREnable=1\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -10799,13 +10814,13 @@ INT SetCsrCoordAPInfoRst(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT32 csrCoordApInfoRst;
 	UINT32 u4Recv = 0;
 	INT Status = NDIS_STATUS_SUCCESS;
-	UINT32 u4TargetIndex;
+	UINT32 u4TargetIndex = 0;
 
 	csrCoordApInfoRst = os_str_tol(arg, 0, 10);
 
 	u4Recv = sscanf(arg, "%d-%d", &csrCoordApInfoRst, &u4TargetIndex);
 
-	if (u4Recv > 2) {
+	if (u4Recv != 2) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
 			"wrong number of arguments\n");
 		return FALSE;
@@ -10845,7 +10860,7 @@ INT SetCsrFixNofiyPwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	INT Status = TRUE;
 
 	u4Recv = sscanf(arg, "%d-%d-%d-%d", &staId, &apId, &mode, &fixedTxPwr);
-	if (u4Recv > 4) {
+	if (u4Recv != 4) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
 			"wrong number of arguments\n");
 		return FALSE;
@@ -10857,7 +10872,7 @@ INT SetCsrFixNofiyPwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniCmdCsrFixedPwr(pAd, rCsrFixedTxPwr) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 set CoSRFixNofiyPwr=staId-apId-mode-FixedTxPower\n");
+			"iwpriv %s set CSRFixNofiyPwr=staId-apId-mode-FixedTxPower\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
 }
@@ -10871,7 +10886,7 @@ INT SetCsrFixRate(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	INT Status = TRUE;
 
 	u4Recv = sscanf(arg, "%d-%d-%d-%d", &staId, &apId, &mode, &fixedRate);
-	if (u4Recv > 4) {
+	if (u4Recv != 4) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
 			"wrong number of arguments\n");
 		return FALSE;
@@ -10883,7 +10898,7 @@ INT SetCsrFixRate(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniCmdCsrFixedRate(pAd, rCsrFixedRate) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 set CoSRFixRate=staId-apId-mode-mcs\n");
+			"iwpriv %s set CSRFixRate=staId-apId-mode-mcs\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
 }
@@ -10962,7 +10977,7 @@ INT SetCsrCoordAPInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniCsrCmdSetCoordAPInfo(pAd, csrCoordApinfo) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 set CSRCoordAPInfo=0\n");
+			 "iwpriv %s set CSRCoordAPInfo=0\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
 }
@@ -10986,7 +11001,7 @@ INT SetCsrStaInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (u4Recv != 8) {
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv ra0 set CSRStaInfo=wcid-mldid-pldiff_0-pldiff_1-pldiff_2-11kSupport-Status\n");
+			"iwpriv %s set CSRStaInfo=wcid-mldid-pldiff_0-pldiff_1-pldiff_2-11kSupport-Status\n", sr_cmd_ifname(pAd));
 		return FALSE;
 	}
 	rCsrStaInfo.u1Candstaid = candStaId;
@@ -11011,8 +11026,9 @@ INT ShowCsrEnable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_CSR_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM, FALSE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
+		/* ECR-v11-121: 修正 CSR show 提示命令名与拼写 */
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show cosrenable=1\n");
+			 "iwpriv %s show CSREnable=1\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -11041,7 +11057,7 @@ INT ShowCsrCoordApInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_CSR_COORDAP_INFO, SR_CMD_GET_DEFAULT_ARG_NUM, FALSE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show CSRCoordAPInfo=0\n");
+			 "iwpriv %s show CSRCoordAPInfo=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -11056,8 +11072,11 @@ INT ShowCsrInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	u4Recv = sscanf(arg, "%d-%d", &staId, &apId);
 	if (u4Recv != 2) {
+		/* ECR-v11-121: 参数错误补用法示例 */
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
 			"wrong number of argument\n");
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			"iwpriv %s show CSRInfo=staId-apId\n", sr_cmd_ifname(pAd));
 		return FALSE;
 	}
 
@@ -11069,7 +11088,7 @@ INT ShowCsrInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniCmdCsrInfo(pAd, rCsrInfo) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show cosrinfo=staId-apId\n");
+			 "iwpriv %s show CSRInfo=staId-apId\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
 }
@@ -11081,7 +11100,7 @@ INT ShowCsrEventCnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_CSR_EVENT_CNT, SR_CMD_GET_DEFAULT_ARG_NUM, FALSE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show cosreventcnt=0\n");
+			 "iwpriv %s show CSREventCnt=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -11110,7 +11129,7 @@ INT ShowCsrStaInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_CSR_STA_INFO, SR_CMD_GET_DEFAULT_ARG_NUM, FALSE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show CSRStaInfo=0\n");
+			 "iwpriv %s show CSRStaInfo=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -11123,7 +11142,7 @@ INT ShowSrRateOffset(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_SR_CFG_SR_SR_RATE_OFFSET, SR_CMD_GET_DEFAULT_ARG_NUM, FALSE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show srrateoffset=0\n");
+			 "iwpriv %s show srcfgsrrateoffset=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
@@ -11138,8 +11157,11 @@ INT ShowCsrFixNofiyPwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	u4Recv = sscanf(arg, "%d-%d", &staId, &apId);
 	if (u4Recv != 2) {
+		/* ECR-v11-121: 参数错误补用法示例 */
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
 			"wrong number of arguments\n");
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			"iwpriv %s show CSRFixNofiyPwr=staId-apId\n", sr_cmd_ifname(pAd));
 		return FALSE;
 	}
 	rCsrFixPwr.u2Tag = UNI_CMD_CSR_FIX_PWR;
@@ -11150,7 +11172,7 @@ INT ShowCsrFixNofiyPwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniCmdCsrInfo(pAd, rCsrFixPwr) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show CoSRFixNofiyPwr=staId-apId\n");
+			 "iwpriv %s show CSRFixNofiyPwr=staId-apId\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
 }
@@ -11164,8 +11186,11 @@ INT ShowCsrFixRate(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	u4Recv = sscanf(arg, "%d-%d", &staId, &apId);
 	if (u4Recv != 2) {
+		/* ECR-v11-121: 参数错误补用法示例 */
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
 			"wrong number of arguments\n");
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			"iwpriv %s show CSRFixRate=staId-apId\n", sr_cmd_ifname(pAd));
 		return FALSE;
 	}
 	rCsrFixRate.u2Tag = UNI_CMD_CSR_FIX_RATE;
@@ -11176,7 +11201,7 @@ INT ShowCsrFixRate(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniCmdCsrInfo(pAd, rCsrFixRate) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv ra0 show cosrinfo=staId-apId\n");
+			 "iwpriv %s show CSRFixRate=staId-apId\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
 }
@@ -11344,13 +11369,15 @@ VOID PrintSrCap(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCap)
 	if (IS_SR_V1(pAd)) {
 		struct WH_SR_CAP_T_SR_V1 *prSrCap = (struct WH_SR_CAP_T_SR_V1 *)_prSrCap;
 
+		/* ECR-v11-121: 原单条输出超过 DBG_PRINT_BUF_SIZE, 按字段组拆分 */
 		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
 		  "fgSrEn                 = %x, fgSrgEn              = %x, fgNonSrgEn              = %x\n"
-		  "fgSingleMdpuRtsctsEn   = %x, fgHdrDurEn           = %x, fgTxopDurEn             = %x\n"
+		  "fgSingleMdpuRtsctsEn   = %x, fgHdrDurEn           = %x, fgTxopDurEn             = %x\n",
+		  prSrCap->fgSrEn, prSrCap->fgSrgEn, prSrCap->fgNonSrgEn,
+		  prSrCap->fgSingleMdpuRtsctsEn, prSrCap->fgHdrDurEn, prSrCap->fgTxopDurEn);
+		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
 		  "fgNonSrgInterPpduPresv = %x, fgSrgInterPpduPresv  = %x, fgSrRemTimeEn           = %x\n"
 		  "fgProtInSrWinDis       = %x, fgTxCmdDlRateSelEn   = %x, fgAmpduTxCntEn          = %x\n",
-		  prSrCap->fgSrEn, prSrCap->fgSrgEn, prSrCap->fgNonSrgEn,
-		  prSrCap->fgSingleMdpuRtsctsEn, prSrCap->fgHdrDurEn, prSrCap->fgTxopDurEn,
 		  prSrCap->fgNonSrgInterPpduPresv, prSrCap->fgSrgInterPpduPresv,
 		  prSrCap->fgSrRemTimeEn, prSrCap->fgProtInSrWinDis, prSrCap->fgTxCmdDlRateSelEn,
 		  prSrCap->fgAmpduTxCntEn);
@@ -11472,13 +11499,15 @@ VOID PrintSrCond(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCond)
 	if (IS_SR_V1(pAd)) {
 		struct SR_COND_T_SR_V1 *prSrCond = (struct SR_COND_T_SR_V1 *)_prSrCond;
 
+		/* ECR-v11-121: 原单条输出超过 DBG_PRINT_BUF_SIZE, 按字段组拆分 */
 		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
 			  "fgSrRcpiCckRateEn = %x, fgSrMacRcpiRateEn = %x, fgSrRxvRcpiRateEn = %x\n"
-			  "fgSrRcpiHeRateEn  = %x, fgSrRcpiVhtRateEn = %x, fgSrRcpiHtRateEn  = %x\n"
+			  "fgSrRcpiHeRateEn  = %x, fgSrRcpiVhtRateEn = %x, fgSrRcpiHtRateEn  = %x\n",
+			  prSrCond->fgSrRcpiCckRateEn, prSrCond->fgSrMacRcpiRateEn, prSrCond->fgSrRxvRcpiRateEn,
+			  prSrCond->fgSrRcpiHeRateEn, prSrCond->fgSrRcpiVhtRateEn, prSrCond->fgSrRcpiHtRateEn);
+		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
 			  "fgSrRcpiLgRateEn  = %x, fgSrRxvEntry 	 = %x, fgSrPeriodLimitEn = %x\n"
 			  "u1SrPeriodLimit	 = %x\n",
-			  prSrCond->fgSrRcpiCckRateEn, prSrCond->fgSrMacRcpiRateEn, prSrCond->fgSrRxvRcpiRateEn,
-			  prSrCond->fgSrRcpiHeRateEn, prSrCond->fgSrRcpiVhtRateEn, prSrCond->fgSrRcpiHtRateEn,
 			  prSrCond->fgSrRcpiLgRateEn, prSrCond->fgSrRxvEntry, prSrCond->fgSrPeriodLimitEn,
 			  prSrCond->u1SrPeriodLimit);
 	}

@@ -16,6 +16,10 @@
 
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: show wmm_info 补 AC 顺序与 CWmin/CWmax 指数、TXOP 32us 单位说明
+ */
 #include "rt_config.h"
 #include "hdev/hdev.h"
 
@@ -99,6 +103,7 @@ VOID wmm_ctrl_show_entry(struct wmm_ctrl *ctrl)
 	INT i;
 	struct _EDCA_PARM *edca = NULL;
 	struct wmm_entry *entry;
+	BOOLEAN note_printed = FALSE;
 
 	for (i = 0; i < ctrl->num; i++) {
 		entry = &ctrl->entries[i];
@@ -115,6 +120,11 @@ VOID wmm_ctrl_show_entry(struct wmm_ctrl *ctrl)
 					 edca->Cwmin[0], edca->Cwmin[1], edca->Cwmin[2], edca->Cwmin[3]);
 			MTWF_PRINT("\tCwmax: %d/%d/%d/%d\n",
 					 edca->Cwmax[0], edca->Cwmax[1], edca->Cwmax[2], edca->Cwmax[3]);
+			if (!note_printed) {
+				/* ECR-v11-121: 标明 AC 顺序与字段单位, 与 BSSEdca/APEdca 表头口径一致 */
+				MTWF_PRINT("\tNote: values are in AC order BE/BK/VI/VO; CWmin/CWmax are exponents (2^n-1); TXop unit is 32us\n");
+				note_printed = TRUE;
+			}
 		}
 	}
 }

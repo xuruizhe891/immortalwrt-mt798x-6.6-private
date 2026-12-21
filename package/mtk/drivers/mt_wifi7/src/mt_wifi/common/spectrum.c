@@ -25,6 +25,10 @@
 	Fonchi Wu    2008		   created for 802.11h
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ */
 #include "rt_config.h"
 #include "action.h"
 
@@ -2381,11 +2385,11 @@ INT Set_TpcCtrl_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("usage format is [band:power:channel], power unit is 0.5 dBm\n\n");
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG, "e.g.\n\n");
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-			"iwpriv ra0 set TpcCtrl=0:62:6\n");
+			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "iwpriv %s set TpcCtrl=0:62:6\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
 			"means (band 0), (31 dBm), (channel 6)\n\n");
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
-			"iwpriv ra0 set TpcCtrl=1:10:100\n");
+			"iwpriv %s set TpcCtrl=1:10:100\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_DEBUG,
 			"means (band 1), (5 dBm), (channel 100)\n\n");
 		os_free_mem(cmd_pos);

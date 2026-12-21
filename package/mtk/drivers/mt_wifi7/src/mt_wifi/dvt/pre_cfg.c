@@ -25,6 +25,10 @@
     Who          When          What
     ---------    ----------    ----------------------------------------------
  */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0; 帮助提示的 $(inf_name) 占位改当前接口名
+ */
 #ifdef PRE_CFG_SUPPORT
 #include "rt_config.h"
 
@@ -4018,7 +4022,7 @@ INT	_Set_PreCfg_Peer_Proc(
 	return TRUE;
 }
 
-VOID _Show_PreCfg_Help_Proc(VOID)
+VOID _Show_PreCfg_Help_Proc(RTMP_ADAPTER *pAd)
 {
 	MTWF_PRINT
 		("\tPlease follow correct input as below:\n");
@@ -4027,82 +4031,82 @@ VOID _Show_PreCfg_Help_Proc(VOID)
 		MTWF_PRINT
 			("\t\tAdd Fake MLD Link for Peer:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv $(inf_name) set precfg_peer=ap-mld_link_add-");
+			("\t\t\tiwpriv %s set precfg_peer=ap-mld_link_add-", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
 			("[MAC]-[MLD Link ID]-[Active Status]\n");
 		MTWF_PRINT
 			("\t\tAdd Peer:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv $(inf_name) set precfg_peer=ap-add-");
+			("\t\t\tiwpriv %s set precfg_peer=ap-add-", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
 			("[Peer's MAC]-[MLD Index]-[Configure Set ID 0],[Configure Set ID 1]...\n");
 		MTWF_PRINT
 			("\t\tDelete Peer:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv $(inf_name) set precfg_peer=ap-del-");
+			("\t\t\tiwpriv %s set precfg_peer=ap-del-", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
 			("[Peer's MAC]-[MLD Index]\n");
 		MTWF_PRINT
 			("\t\tConnect to Peer:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv $(inf_name) set precfg_peer=ap-connect-[Peer's MAC]\n");
+			("\t\t\tiwpriv %s set precfg_peer=ap-connect-[Peer's MAC]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
 			("\t\tDisconnect to Peer:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv $(inf_name) set precfg_peer=ap-disconnect-[Peer's MAC]\n");
+			("\t\t\tiwpriv %s set precfg_peer=ap-disconnect-[Peer's MAC]\n", RTMP_OS_NETDEV_NAME(pAd));
 
 		MTWF_PRINT
 			("\t\tExample:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv ra0 set precfg_peer=ap-add-06:0C:43:26:60:28-0xffff-0,1\n");
+			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ ("\t\t\tiwpriv %s set precfg_peer=ap-add-06:0C:43:26:60:28-0xffff-0,1\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
-			("\t\t\tiwpriv ra0 set precfg_peer=ap-connect-06:0C:43:26:60:28\n");
+			("\t\t\tiwpriv %s set precfg_peer=ap-connect-06:0C:43:26:60:28\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
-			("\t\t\tiwpriv ra0 set precfg_peer=ap-disconnect-06:0C:43:26:60:28\n");
+			("\t\t\tiwpriv %s set precfg_peer=ap-disconnect-06:0C:43:26:60:28\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
-			("\t\t\tiwpriv ra0 set precfg_peer=ap-del-06:0C:43:26:60:28\n");
+			("\t\t\tiwpriv %s set precfg_peer=ap-del-06:0C:43:26:60:28\n", RTMP_OS_NETDEV_NAME(pAd));
 
 		MTWF_PRINT
 			("\t\tMLO Example:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv ra0 set precfg_peer=ap-mld_link_add-");
+			("\t\t\tiwpriv %s set precfg_peer=ap-mld_link_add-", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
 			("06:0C:43:26:60:08-0-1\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv ra0 set precfg_peer=ap-mld_link_add-");
+			("\t\t\tiwpriv %s set precfg_peer=ap-mld_link_add-", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
 			("06:0C:43:26:50:10-1-1\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv ra0 set precfg_peer=ap-add-06:0C:43:26:60:08-0-0,1\n");
+			("\t\t\tiwpriv %s set precfg_peer=ap-add-06:0C:43:26:60:08-0-0,1\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
-			("\t\t\tiwpriv ra0 set precfg_peer=ap-connect-06:0C:43:26:60:08\n");
+			("\t\t\tiwpriv %s set precfg_peer=ap-connect-06:0C:43:26:60:08\n", RTMP_OS_NETDEV_NAME(pAd));
 
 	MTWF_PRINT
 		("\tIf Peer is AP:\n");
 		MTWF_PRINT
 			("\t\tAdd Fake MLD Link for Peer:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv $(inf_name) set precfg_peer=sta-mld_link_add-");
+			("\t\t\tiwpriv %s set precfg_peer=sta-mld_link_add-", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
 			("[MAC]-[MLD Link ID]-[Active Status]\n");
 		MTWF_PRINT
 			("\t\tAdd Peer:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv $(inf_name) set precfg_peer=sta-add-");
+			("\t\t\tiwpriv %s set precfg_peer=sta-add-", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
 			("[Peer's MAC]-[MLD Index]-[Configure Set ID 0],[Configure Set ID 1]...\n");
 		MTWF_PRINT
 			("\t\tDelete Peer:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv $(inf_name) set precfg_peer=sta-del\n");
+			("\t\t\tiwpriv %s set precfg_peer=sta-del\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
 			("\t\tConnect to Peer:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv $(inf_name) set precfg_peer=sta-connect\n");
+			("\t\t\tiwpriv %s set precfg_peer=sta-connect\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT
 			("\t\tDisconnect to Peer:\n");
 		MTWF_PRINT
-			("\t\t\tiwpriv $(inf_name) set precfg_peer=sta-disconnect\n");
+			("\t\t\tiwpriv %s set precfg_peer=sta-disconnect\n", RTMP_OS_NETDEV_NAME(pAd));
 
 		MTWF_PRINT
 			("\t\tExample:\n");
@@ -4144,7 +4148,7 @@ INT	Set_PreCfg_Peer_Proc(
 	return ret;
 
 err:
-	_Show_PreCfg_Help_Proc();
+	_Show_PreCfg_Help_Proc(pAd);
 	return TRUE;
 }
 

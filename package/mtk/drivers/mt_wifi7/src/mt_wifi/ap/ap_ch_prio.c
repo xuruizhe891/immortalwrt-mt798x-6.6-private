@@ -27,6 +27,10 @@
 */
 
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: ShowChPrioInfo 去掉 ANSI 颜色转义与无列表内容的悬空标题
+ */
 #include "rt_config.h"
 
 #ifdef TR181_SUPPORT
@@ -372,14 +376,15 @@ INT32 ShowChPrioInfo(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		NdisAcquireSpinLock(&pChCtrl->ChPrioOpLock);
 
 		if (pChCtrl->ChListNum == 0) {
-			MTWF_PRINT("\x1b[1;33mBandIdx = %d\x1b[m, ChannelListNum = %d\n ",
+			/* ECR-v11-121: 去掉 ANSI 颜色转义, 避免纯文本日志出现控制字符 */
+			MTWF_PRINT("BandIdx = %d, ChannelListNum = %d\n",
 				BandIdx,
 				pChCtrl->ChListNum);
 		} else {
-			MTWF_PRINT("\x1b[1;33mBandIdx = %d\x1b[m\n", BandIdx);
+			/* ECR-v11-121: 删除无列表内容的悬空标题, 只保留字段输出 */
+			MTWF_PRINT("BandIdx = %d\n", BandIdx);
 			MTWF_PRINT("ChannelListNum = %d\n", pChCtrl->ChListNum);
-			MTWF_PRINT("ChGrpABandEn = %d\n Channel list information:\n",
-				pChCtrl->ChGrpABandEn);
+			MTWF_PRINT("ChGrpABandEn = %d\n", pChCtrl->ChGrpABandEn);
 			MTWF_PRINT("CurChPrioOpOwner = %d\n", pChCtrl->CurChPrioOpOwner);
 			MTWF_PRINT("CurMaxChPrio = %d\n", pChCtrl->MaxChPrio);
 		}

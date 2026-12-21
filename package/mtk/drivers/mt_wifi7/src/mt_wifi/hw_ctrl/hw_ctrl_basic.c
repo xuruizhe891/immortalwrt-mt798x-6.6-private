@@ -17,6 +17,10 @@
 	Module Name:
 	hw_ctrl_basic.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: show hwctrl 的 Totaol 拼写修正, Handler 改 %pS 输出符号名
+ */
 #include "rt_config.h"
 #include "hw_ctrl_basic.h"
 
@@ -765,7 +769,8 @@ INT Show_HwCtrlStatistic_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return FALSE;
 	}
 
-	MTWF_PRINT("\tHwCtrlTask Totaol Ref. Cnt: %d\n", pHwCtrl->TotalCnt);
+	/* ECR-v11-121: 修正 Totaol 拼写, Handler 改 %pS 输出符号名 */
+	MTWF_PRINT("\tHwCtrlTask Total Ref. Cnt: %d\n", pHwCtrl->TotalCnt);
 	MTWF_PRINT("\tHwCtrlTask CMD Statistic:\n");
 	pHwCmdTable = HwCmdTable[i];
 
@@ -773,7 +778,7 @@ INT Show_HwCtrlStatistic_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		j = 0;
 
 		while (pHwCmdTable[j].CmdID != HWCMD_ID_END) {
-			MTWF_PRINT("\tCMDID: %d, Handler: %p, RfCnt: %d\n",
+			MTWF_PRINT("\tCMDID: %d, Handler: %pS, RfCnt: %d\n",
 					 pHwCmdTable[j].CmdID, pHwCmdTable[j].CmdHdlr, pHwCmdTable[j].RfCnt);
 			j++;
 		}

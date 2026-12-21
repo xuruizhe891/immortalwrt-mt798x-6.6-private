@@ -1,4 +1,8 @@
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ */
 #ifdef CONFIG_MAP_SUPPORT
 
 #include "rt_config.h"
@@ -2740,9 +2744,9 @@ int mtk_nl80211_easymesh_set_bcn_req(
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				 "invalid args (%d).\n", ArgIdx);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-				 "eg: iwpriv ra0 set BcnReq=<Aid>-<Duration>-<RegulatoryClass>-<BSSID>-<SSID>-<MeasureCh>-<MeasureMode>-<ChRegClass>-<ChReptList>\n");
+				 /* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "eg: iwpriv %s set BcnReq=<Aid>-<Duration>-<RegulatoryClass>-<BSSID>-<SSID>-<MeasureCh>-<MeasureMode>-<ChRegClass>-<ChReptList>\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-				 "eg: iwpriv ra0 set BcnReq=1!50!12!FF:FF:FF:FF:FF:FF!WiFi1!255!1!32+1!1#6#36#48\n");
+				 "eg: iwpriv %s set BcnReq=1!50!12!FF:FF:FF:FF:FF:FF!WiFi1!255!1!32+1!1#6#36#48\n", RTMP_OS_NETDEV_NAME(pAd));
 		return 0;
 	}
 

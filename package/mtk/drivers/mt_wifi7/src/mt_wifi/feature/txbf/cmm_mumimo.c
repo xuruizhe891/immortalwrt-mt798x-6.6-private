@@ -49,6 +49,7 @@
  * ECR 变更索引:
  * - ECR-v11-110: MU-MIMO 调试命令检查 AndesSendCmdMsg 返回状态,
  *   处理函数失败时不再返回成功; HQA 辅助函数返回实际发送状态
+ * - ECR-v11-121: MU set/辅助函数返回日志改为 success/fail 并补实际返回码括号
  */
 
 #include "rt_config.h"
@@ -186,8 +187,9 @@ INT SetMuStaParamProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
+	/* ECR-v11-121: 返回日志改为 success/fail, 避免把布尔 0/1 当作错误码 */
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d_\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -241,8 +243,9 @@ hqa_wifi_test_mu_set_sta_gid_and_up(
 	AndesAppendCmdMsg(msg, (char *)&param, sizeof(param));
 	Ret = AndesSendCmdMsg(pAd, msg);
 error:
+	/* ECR-v11-121: 实际返回码补右括号并去掉尾随下划线 */
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, ((Ret == 0) ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d_\n", Ret);
+			 "(Ret = %d)\n", Ret);
 	return Ret;
 }
 

@@ -28,6 +28,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-100: WscPin 入口对 AP 与 APCLI 接口索引做范围校验, 越界时返回错误
+ * - ECR-v11-121: WscPeerList 空表打印空表提示, 有表项输出 BSS 头并修正 Receive Time 拼写
  */
 
 #include    "rt_config.h"
@@ -12103,13 +12104,15 @@ INT WscApShowPeerList(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		pWscEnList = &pWscControl->WscPeerList;
 
 		if (pWscEnList->size != 0) {
+			/* ECR-v11-121: 输出 BSS 头并修正 Receive Time 拼写 */
+			MTWF_PRINT("BSS[%d]:\n", ApIdx);
 			WscMaintainPeerList(pAd, pWscControl);
 			OS_SEM_LOCK(&pWscControl->WscPeerListSemLock);
 			pListEntry = pWscEnList->pHead;
 			pPeerEntry = (PWSC_PEER_ENTRY)pListEntry;
 
 			while (pPeerEntry != NULL) {
-				MTWF_PRINT("MAC:"MACSTR"\tReveive Time:%lu\n",
+				MTWF_PRINT("MAC:"MACSTR"\tReceive Time:%lu\n",
 						  MAC2STR(pPeerEntry->mac_addr),
 						  pPeerEntry->receive_time);
 				pListEntry = pListEntry->pNext;
@@ -12117,6 +12120,9 @@ INT WscApShowPeerList(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			}
 
 			OS_SEM_UNLOCK(&pWscControl->WscPeerListSemLock);
+		} else {
+			/* ECR-v11-121: 空表打印明确提示, 不再只输出空行 */
+			MTWF_PRINT("BSS[%d]: WSC peer list is empty\n", ApIdx);
 		}
 
 		MTWF_PRINT("\n");

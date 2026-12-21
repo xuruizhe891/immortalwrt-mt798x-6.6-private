@@ -23,6 +23,7 @@
  *   Show_Mib_Info_Proc 产生的用法错误输出
  * - ECR-v11-116: 调试输出统计量改十进制, 修正 MU 段字段标签与 PSE LMAC2/PLE1 下标,
  *   AMPDU MPDU PER 与 DMA 环队列计数边界, 环表归属列名, show bcninfo 不再打印 tpinfo 帮助
+ * - ECR-v11-121: MIB 的 TSCR0/RSCR28 标签注明寄存器原值, AGG 的 MDPU 拼写改 MPDU; tmacinfo 原始寄存器说明精确到 TMAC_ICR_BAND_0/1 与 agginfo 百分比四舍五入; dschinfo 组级明细改 MTWF_PRINT; protectinfo 拼写修正; amsduinfo 百分比改 64 位并四舍五入; fw_dbg_info 去 ANSI 颜色转义; core_dump 状态值注明 2 表示转储完成
  */
 
 #ifdef MT7992
@@ -250,6 +251,9 @@ static INT32 chip_show_tmac_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	MTWF_PRINT("SLOT Time, Band1 (unit: 1us) = %d\n", GET_ICR_SLOT_TIME(Value));
 	RTMP_IO_READ32(pAd->hdev_ctrl, TMAC_ATCR, &Value);
 	MTWF_PRINT("Aggregation Timeout (unit: 50ns) = 0x%x\n", GET_AGG_TOUT(Value));
+	/* ECR-v11-121: 说明原始寄存器字段与硬件 TXQ 命名 */
+	MTWF_PRINT("Note: SIFS/EIFS/RIFS/SLOT are raw TMAC_ICR_BAND_0/1 register fields; 0 is the raw register reading\n");
+	MTWF_PRINT("Note: AC10..AC13 are hardware TXQ register names used by the driver\n");
 	/* ECR-v11-100: 本函数已完成寄存器读取与打印, 返回 0 会被 show 分发判为失败 */
 	return TRUE;
 }
@@ -449,8 +453,9 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 				for (col_idx = 0; col_idx < 4; col_idx++) {
 					UINT64 count = (UINT64) burst_cnt[idx + col_idx] * 100;
 
+					/* ECR-v11-121: 百分比四舍五入, 避免整数截断导致合计不足 100% */
 					ret = snprintf(partial_str, sizeof(partial_str), "(%llu%%)",
-						div64_u64(count, total_burst));
+						div64_u64(count + total_burst / 2, total_burst));
 					if (os_snprintf_error(sizeof(partial_str), ret)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
 						return FALSE;
@@ -466,8 +471,9 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 				MTWF_PRINT("%s\n", full_str);
 
 				if (row_idx == 0) {
+					/* ECR-v11-121: 修正 MDPU 拼写为 MPDU */
 					ret = snprintf(full_str, sizeof(full_str), "%13s ",
-						"MDPU ratio:");
+						"MPDU ratio:");
 					if (os_snprintf_error(sizeof(full_str), ret)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
 						return FALSE;
@@ -483,8 +489,9 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 				for (col_idx = 0; col_idx < 4; col_idx++) {
 					UINT64 count = ampdu_cnt[idx + col_idx] * 100;
 
+					/* ECR-v11-121: 百分比四舍五入, 避免整数截断导致合计不足 100% */
 					ret = snprintf(partial_str, sizeof(partial_str), "(%llu%%)",
-						div64_u64(count, total_ampdu));
+						div64_u64(count + total_ampdu / 2, total_ampdu));
 					if (os_snprintf_error(sizeof(partial_str), ret)) {
 						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR, "snprintf error!\n");
 						return FALSE;
@@ -639,7 +646,8 @@ static INT32 chip_dump_mib_info(
 		BN0_WF_MIB_TOP_TBCR3_ADDR + band_offset, &tbcr3);
 	MTWF_PRINT("\tTx 160MHz Cnt=%u\n",
 		tbcr3 & BN0_WF_MIB_TOP_TBCR3_TX_160MHZ_CNT_MASK);
-	MTWF_PRINT("\tAMPDU Cnt=%u\n", ampdu_cnt[0]);
+	/* ECR-v11-121: TSCR0/RSCR28 为寄存器原值, 标签注明寄存器名并加说明 */
+	MTWF_PRINT("\tAMPDU Cnt(TSCR0 raw)=%u\n", ampdu_cnt[0]);
 	MTWF_PRINT("\tAMPDU MPDU Cnt=%u\n", ampdu_cnt[1]);
 	MTWF_PRINT("\tAMPDU MPDU Ack Cnt=%u\n", ampdu_cnt[2]);
 	/* ECR-v11-116: 先判分母与 Ack 大于 MPDU 的异常; Ack 为 0 且 MPDU 非 0 时
@@ -695,7 +703,8 @@ static INT32 chip_dump_mib_info(
 	MTWF_PRINT("\tRx AMPDU Cnt=%u\n", mac_val);
 	RTMP_IO_READ32(pAd->hdev_ctrl,
 		BN0_WF_MIB_TOP_RSCR28_ADDR + band_offset, &mac_val);
-	MTWF_PRINT("\tRx Total ByteCnt=%u\n", mac_val);
+	MTWF_PRINT("\tRx Total ByteCnt(RSCR28 raw)=%u\n", mac_val);
+	MTWF_PRINT("\tNote: TSCR0/RSCR28 are raw hardware counters; on MT7992 they may not match AMPDU/byte traffic\n");
 
 
 	/* Per-BSS T/RX Counters */
@@ -1088,7 +1097,8 @@ static INT32 chip_show_protect_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	UINT32 val = 0;
 	RTMP_ADAPTER *pAd = ctrl->priv;
 
-	MTWF_PRINT(" -Proetction\n");
+	/* ECR-v11-121: 修正拼写 Proetction */
+	MTWF_PRINT(" -Protection\n");
 	RTMP_IO_READ32(pAd->hdev_ctrl, AGG_PCR, &val);
 	MTWF_PRINT("  > AGG_PCR 0x%08x\n", val);
 	MTWF_PRINT(" -RTS Threshold\n");
@@ -1259,26 +1269,24 @@ static INT32 chip_show_dmasch_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 
 	for (groupidx = 0; groupidx < 16; groupidx++) {
 		idx = 0;
-		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_INFO, "Group %d info:", groupidx);
+		/* ECR-v11-121: 组级明细改用 MTWF_PRINT, 避免 INFO 级过滤导致 show dschinfo 缺失明细 */
+		MTWF_PRINT("Group %d info:\n", groupidx);
 		HW_IO_READ32(pAd->hdev_ctrl, status_addr, &value);
 		rsv_cnt = (value & WF_HIF_DMASHDL_TOP_STATUS_RD_GP0_G0_RSV_CNT_MASK)
 				>> WF_HIF_DMASHDL_TOP_STATUS_RD_GP0_G0_RSV_CNT_SHFT;
 		src_cnt = (value & WF_HIF_DMASHDL_TOP_STATUS_RD_GP0_G0_SRC_CNT_MASK)
 				>> WF_HIF_DMASHDL_TOP_STATUS_RD_GP0_G0_SRC_CNT_SHFT;
-		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_INFO,
-			"\tDMASHDL Status_RD_GP%d(0x%08x): 0x%08x\n", groupidx, status_addr, value);
+		MTWF_PRINT("\tDMASHDL Status_RD_GP%d(0x%08x): 0x%08x\n", groupidx, status_addr, value);
 		HW_IO_READ32(pAd->hdev_ctrl, quota_addr, &value);
 		max_quota = (value & WF_HIF_DMASHDL_TOP_GROUP0_CONTROL_GROUP0_MAX_QUOTA_MASK)
 				>> WF_HIF_DMASHDL_TOP_GROUP0_CONTROL_GROUP0_MAX_QUOTA_SHFT;
 		min_quota = (value & WF_HIF_DMASHDL_TOP_GROUP0_CONTROL_GROUP0_MIN_QUOTA_MASK)
 				>> WF_HIF_DMASHDL_TOP_GROUP0_CONTROL_GROUP0_MIN_QUOTA_SHFT;
-		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_INFO,
-			"\tDMASHDL Group%d control(0x%08x): 0x%08x\n", groupidx, quota_addr, value);
+		MTWF_PRINT("\tDMASHDL Group%d control(0x%08x): 0x%08x\n", groupidx, quota_addr, value);
 
 		if ((groupidx & 0x1) == 0) {
 			HW_IO_READ32(pAd->hdev_ctrl, pkt_cnt_addr, &value);
-			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_INFO,
-				"\tDMASHDL RD_group_pkt_cnt_%d(0x%08x): 0x%08x\n", groupidx / 2, pkt_cnt_addr, value);
+			MTWF_PRINT("\tDMASHDL RD_group_pkt_cnt_%d(0x%08x): 0x%08x\n", groupidx / 2, pkt_cnt_addr, value);
 			odd_group_pktin_cnt = (value & WF_HIF_DMASHDL_TOP_RD_GROUP_PKT_CNT0_GP1_PKTIN_CNT_MASK)
 					>> WF_HIF_DMASHDL_TOP_RD_GROUP_PKT_CNT0_GP1_PKTIN_CNT_SHFT;
 			odd_group_ask_cnt = (value & WF_HIF_DMASHDL_TOP_RD_GROUP_PKT_CNT0_GP1_ASK_CNT_MASK)
@@ -1963,7 +1971,8 @@ end:
 static INT32 chip_show_amsdu_info(struct hdev_ctrl *ctrl)
 {
 	RTMP_ADAPTER *pAd = ctrl->priv;
-	UINT32 ple_stat[8] = {0}, total_amsdu = 0;
+	UINT32 ple_stat[8] = {0};
+	UINT64 total_amsdu = 0;
 	UCHAR i;
 
 	HW_IO_READ32(pAd->hdev_ctrl, WF_PLE_TOP_AMSDU_PACK_1_MSDU_CNT_ADDR, &ple_stat[0]);
@@ -1982,9 +1991,11 @@ static INT32 chip_show_amsdu_info(struct hdev_ctrl *ctrl)
 
 	for (i = 0; i < 8; i++) {
 		MTWF_PRINT("AMSDU pack count of %d MSDU in TXD: 0x%x ", i+1, ple_stat[i]);
-		if (total_amsdu != 0)
-			MTWF_PRINT("(%d%%)\n", ple_stat[i] * 100 / total_amsdu);
-		else
+		if (total_amsdu != 0) {
+			/* ECR-v11-121: 用 64 位计算并四舍五入, 避免 32 位乘法溢出与合计不足 100% */
+			MTWF_PRINT("(%llu%%)\n",
+				((UINT64)ple_stat[i] * 100 + total_amsdu / 2) / total_amsdu);
+		} else
 			MTWF_PRINT("\n");
 	}
 
@@ -4751,7 +4762,8 @@ VOID ShowPcLpHistory(RTMP_ADAPTER *pAd, uint8_t fgIsExp, UINT mcu_type, UINT cou
 	else
 		macVal = WM_LOG_OUTPUT;
 
-	MTWF_PRINT("\x1b[32m%s log output\x1b[0m\n", (mcu_type == WA_LOG_OUTPUT) ? "WA" : "WM");
+	/* ECR-v11-121: 去掉 ANSI 颜色转义, 避免纯文本日志出现控制字符 */
+	MTWF_PRINT("%s log output\n", (mcu_type == WA_LOG_OUTPUT) ? "WA" : "WM");
 
 	/* ECR-v11-110: 写调试选择寄存器前保存原值, 读取结束后恢复 */
 	HW_IO_READ32(pAd->hdev_ctrl,
@@ -4973,7 +4985,8 @@ static INT32 chip_show_coredump_proc(struct _RTMP_ADAPTER *pAd, UINT mcu_type)
 		RTMP_IO_READ32(pAd->hdev_ctrl, 0x7C056480, &ctrl_info_ram_addr);
 		RTMP_IO_READ32(pAd->hdev_ctrl, ctrl_info_ram_addr + 4, &coredump_occur);
 		if (coredump_occur != EXP_DUMP_PUTTING_DONE) {
-			MTWF_PRINT("WA EXP_DUMP_STATE=%d\n", coredump_occur);
+			/* ECR-v11-121: 注明 EXP_DUMP_PUTTING_DONE 对应值, 避免把非完成态误读为完成 */
+			MTWF_PRINT("WA EXP_DUMP_STATE=%d (2=dump done)\n", coredump_occur);
 			return TRUE;
 		}
 		coredump_array = WA_COREDUMP_INFO;
@@ -4981,7 +4994,8 @@ static INT32 chip_show_coredump_proc(struct _RTMP_ADAPTER *pAd, UINT mcu_type)
 		RTMP_IO_READ32(pAd->hdev_ctrl, 0x7C0564A8, &ctrl_info_ram_addr);
 		RTMP_IO_READ32(pAd->hdev_ctrl, ctrl_info_ram_addr + 4, &coredump_occur);
 		if (coredump_occur != EXP_DUMP_PUTTING_DONE) {
-			MTWF_PRINT("WM EXP_DUMP_STATE=%d\n", coredump_occur);
+			/* ECR-v11-121: 注明 EXP_DUMP_PUTTING_DONE 对应值, 避免把非完成态误读为完成 */
+			MTWF_PRINT("WM EXP_DUMP_STATE=%d (2=dump done)\n", coredump_occur);
 			return TRUE;
 		}
 		coredump_array = WM_COREDUMP_INFO;

@@ -20,6 +20,10 @@
 	One physical device generic portion variable/functions
 
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: timer_list 的 pObj 与 timer_lock 改用 %p 散列地址, TimerValue 标注 ms
+ */
 #include	"rt_config.h"
 
 /*******************************************************************************
@@ -1412,12 +1416,14 @@ void physical_device_show_timer_list(void *ph_dev_obj)
 		pTimer = (RALINK_TIMER_STRUCT *)pObj->pRscObj;
 		pObj = pObj->pNext;
 		MTWF_PRINT("Valid:%d\n", pTimer->Valid);
-		MTWF_PRINT("pObj:%lx\n", (ULONG)pTimer);
+		/* ECR-v11-121: pObj 与 timer_lock 指针改用 %p 散列输出, 不打印裸内核地址 */
+		MTWF_PRINT("pObj:%p\n", pTimer);
 		MTWF_PRINT("PeriodicType:%d\n", pTimer->PeriodicType);
 		MTWF_PRINT("Repeat:%d\n", pTimer->Repeat);
 		MTWF_PRINT("State:%d\n", pTimer->State);
-		MTWF_PRINT("TimerValue:%ld\n", pTimer->TimerValue);
-		MTWF_PRINT("timer_lock:%lx\n", (ULONG)pTimer->timer_lock);
+		/* ECR-v11-121: TimerValue 单位为毫秒 (rtmp_timer.h 注释) */
+		MTWF_PRINT("TimerValue(ms):%ld\n", pTimer->TimerValue);
+		MTWF_PRINT("timer_lock:%p\n", pTimer->timer_lock);
 		MTWF_PRINT("pCaller:%pS\n", pTimer->pCaller);
 		MTWF_PRINT("=====================================\n");
 	}

@@ -25,6 +25,10 @@
 
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ */
 #ifdef FTM_SUPPORT
 #include "rt_config.h"
 
@@ -3176,7 +3180,7 @@ INT Set_FtmLciValue_Proc(
 	if (strlen(arg) != (sizeof(LCI_FIELD) * 2)) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_ERROR, "(X) illegal size: LCI should be %lu hex bytes\n", sizeof(LCI_FIELD));
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG, "example:\n");
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG, "iwpriv ra0 set FtmLciValue=52834d12efd2b08b9b4bf1cc2c000041\n");
+		/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FTM, DBG_LVL_DEBUG, "iwpriv %s set FtmLciValue=52834d12efd2b08b9b4bf1cc2c000041\n", RTMP_OS_NETDEV_NAME(pAd));
 		return TRUE;
 	}
 

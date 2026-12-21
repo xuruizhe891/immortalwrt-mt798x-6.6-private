@@ -34,6 +34,10 @@
  * Software") have been modified by MediaTek Inc. All revisions are subject to
  * any receiver's applicable license agreements with MediaTek Inc.
  */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: Show_QoS_MapIE_Proc 缓冲为空时不打印空行
+ */
 
 
 #include "rt_config.h"
@@ -507,7 +511,9 @@ INT Show_QoS_MapIE_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			"dscp to priority mapping not enabled.\n");
 	}
 #endif
-	MTWF_PRINT("%s\n", buf);
+	/* ECR-v11-121: 两项均未启用时缓冲为空, 不再额外打印空行 */
+	if (buf[0] != '\0')
+		MTWF_PRINT("%s\n", buf);
 error:
 	os_free_mem(buf);
 	return TRUE;

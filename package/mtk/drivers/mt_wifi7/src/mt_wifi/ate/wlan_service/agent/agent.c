@@ -13,6 +13,10 @@
 	Module Name:
 	agent.c
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: ATETXDONE 与 ATERUINFO 的服务查询结果改用 MTWF_PRINT, 避免 TEST 类别调试等级过滤后 show 无输出; 补充字段空格; ATERUINFO 的 spetial 拼写改 spatial
+ */
 #include "agent.h"
 #include "rt_config.h"
 
@@ -9924,8 +9928,8 @@ s_int32 mt_agent_show_TxDone(struct service_test *serv_test)
 		if (mt_serv_get_serv_test_by_band(&serv, i) == SERV_STATUS_SUCCESS)
 			tx_cnt =  CONFIG_GET_PARAM(serv, tx_stat.tx_done_cnt);
 
-		MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_ERROR,
-			"tx_cnt = %u, band_idx = %d, band_num = %d\n",
+		/* ECR-v11-121: show 查询结果改用用户可见打印, 不依赖 TEST 调试类别开关 */
+		MTWF_PRINT("tx_cnt = %u, band_idx = %d, band_num = %d\n",
 			tx_cnt, i, band_num);
 	}
 
@@ -9943,10 +9947,10 @@ s_int32 mt_agent_show_ru_info(struct service_test *serv_test)
 
 	for (sta_idx = 0 ; sta_idx < MAX_MULTI_TX_STA ; sta_idx++) {
 		if (ru_sta[sta_idx].valid) {
-			MTWF_DBG(NULL, DBG_CAT_TEST, CATTEST_ATE, DBG_LVL_OFF,
-				"list index[%u] RU index[%u] in Segment[%u]: Allocation[%u]"
+			/* ECR-v11-121: ATERUINFO 查询结果改用用户可见打印, 原 DBG_LVL_OFF 永不输出 */
+			MTWF_PRINT("list index[%u] RU index[%u] in Segment[%u]: Allocation[%u] "
 				"aid[%u](0: N/A) TX mcs[%u],nss[%u], ldpc[%u], "
-				"start spetial stream:%u, mpdu length:%u, alpha:%d\n",
+				"start spatial stream:%u, mpdu length:%u, alpha:%d\n",
 				sta_idx, ru_sta[sta_idx].ru_index,
 				(ru_sta[sta_idx].ps160 << 1) | ru_sta[sta_idx].b0, ru_sta[sta_idx].allocation,
 				ru_sta[sta_idx].aid, ru_sta[sta_idx].rate, ru_sta[sta_idx].nss,

@@ -13,6 +13,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-067: MAX_TRANSMIT_POWER 定义移出本文件(移入 rt_channel.c 与唯一引用点同文件)
+ * - ECR-v11-121: bcnbpcc_dbg 用法提示的 $(inf_name) 占位改当前接口名
  */
 /****************************************************************************
 ****************************************************************************
@@ -2301,7 +2302,7 @@ INT bcn_bpcc_dbg(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 err:
 	MTWF_PRINT
-		("\n\tUsage: iwpriv $(inf_name) set bcnbpcc_dbg=");
+		("\n\tUsage: iwpriv %s set bcnbpcc_dbg=", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT
 		("operation:param1=value1,[param2=value2,]...\n");
 	MTWF_PRINT

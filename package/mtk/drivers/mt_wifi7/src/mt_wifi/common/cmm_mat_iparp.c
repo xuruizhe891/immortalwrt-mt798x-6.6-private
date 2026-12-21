@@ -26,6 +26,10 @@
 	--------	----------		----------------------------------------------
 	Shiang      02/26/07      Init version
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: dumpIPMacTb 的 NULL 与未初始化提示改用 MTWF_PRINT, 条目与结束行改用 MTWF_PRINT 并输出函数名
+ */
 #ifdef MAT_SUPPORT
 
 #include "rt_config.h"
@@ -83,11 +87,14 @@ VOID dumpIPMacTb(
 	int startIdx, endIdx;
 	pIPMacTable = (IPMacMappingTable *)pMatCfg->MatTableSet.IPMacTable;
 
-	if (!pIPMacTable)
+	/* ECR-v11-121: NULL 与未初始化提示改用 MTWF_PRINT, 避免被调试等级过滤 */
+	if (!pIPMacTable) {
+		MTWF_PRINT("IPMacTable is NULL, so cannot do dump!\n");
 		return;
+	}
 
 	if (!pIPMacTable->valid) {
-		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAT, DBG_LVL_ERROR, "IPMacTable not init yet, so cannot do dump!\n");
+		MTWF_PRINT("IPMacTable not init yet, so cannot do dump!\n");
 		return;
 	}
 
@@ -100,18 +107,21 @@ VOID dumpIPMacTb(
 		startIdx = endIdx = index;
 	}
 
+	/* ECR-v11-121: 表项与结束行改用 MTWF_PRINT, 调试等级过滤时仍能看到表内容 */
+	MTWF_PRINT("%s():\n", __func__);
+
 	for (; startIdx < endIdx; startIdx++) {
 		IPMacMappingEntry *pEntry;
 		RTMP_HLIST_NODE *pTmp;
 
 		RtmpHashListForEachSafe(pEntry, pTmp, &pIPMacTable->hash[startIdx], list) {
-			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAT, DBG_LVL_INFO, "IPMac[%d]:\n", startIdx);
-			MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAT, DBG_LVL_INFO, "\t:IP=0x%x,Mac="MACSTR", lastTime=0x%lx\n",
+			MTWF_PRINT("IPMac[%d]:\n", startIdx);
+			MTWF_PRINT("\t:IP=0x%x,Mac="MACSTR", lastTime=0x%lx\n",
 					 pEntry->ipAddr, MAC2STR(pEntry->macAddr), pEntry->lastTime);
 		}
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_MAT, DBG_LVL_INFO, "\t----EndOfDump!\n");
+	MTWF_PRINT("\t----EndOfDump!\n");
 }
 
 

@@ -56,6 +56,8 @@
  * ECR 变更索引:
  * - ECR-v11-110: MU-MIMO 与 HQA 调试命令检查 AndesSendCmdMsg 返回状态,
  *   show 与 set 处理函数失败时不再返回成功; HQA 辅助函数返回实际发送状态
+ * - ECR-v11-121: MU/HQA set/show 返回日志改为 success/fail, HQA 计数补右括号并改无符号输出,
+ *   hqa_mu_get_init_mcs 辅助打印去掉内核指针哈希输出
  */
 #include "rt_config.h"
 #ifdef CFG_SUPPORT_MU_MIMO
@@ -147,8 +149,9 @@ INT SetMuProfileProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
+	/* ECR-v11-121: 返回日志改为 success/fail, 避免把布尔 0/1 当作错误码 */
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT ShowMuProfileProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -199,7 +202,7 @@ INT ShowMuProfileProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /* | ucNumUser | ucBW | ucNS0 | ucNS1 | ucNS2 | ucNS3 |
@@ -508,7 +511,7 @@ INT SetGroupTblEntryProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT ShowGroupTblEntryProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -561,7 +564,7 @@ INT ShowGroupTblEntryProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*<-------------------------------------------------------------------------->*/
@@ -703,7 +706,7 @@ INT SetClusterTblEntryProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, DBG_LVL_DEBUG, "msg is sent\n");
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT ShowClusterTblEntryProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -757,7 +760,7 @@ INT ShowClusterTblEntryProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -807,7 +810,7 @@ INT SetMuEnableProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT ShowMuEnableProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -843,7 +846,7 @@ INT ShowMuEnableProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT SetGroupUserThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -916,7 +919,7 @@ INT SetGroupUserThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT ShowGroupUserThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -952,7 +955,7 @@ INT ShowGroupUserThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT SetCalculateInitMCSProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1001,7 +1004,7 @@ INT SetCalculateInitMCSProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	Ret = (AndesSendCmdMsg(pAd, msg) == NDIS_STATUS_SUCCESS) ? TRUE : FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -1075,7 +1078,7 @@ INT SetGroupNssThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT ShowGroupNssThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1110,7 +1113,7 @@ INT ShowGroupNssThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -1160,7 +1163,7 @@ INT SetTxReqMinTimeProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT ShowTxReqMinTimeProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1196,7 +1199,7 @@ INT ShowTxReqMinTimeProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -1255,7 +1258,7 @@ INT ShowCalcInitMCSProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -1307,7 +1310,7 @@ INT SetSuNssCheckProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -1350,7 +1353,7 @@ INT ShowSuNssCheckProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -1433,7 +1436,7 @@ INT SetTriggerGIDMgmtFrameProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT SetTriggerSndProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1470,7 +1473,7 @@ INT SetTriggerSndProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1519,7 +1522,7 @@ INT SetMuNdpDeltaTxPwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -1566,7 +1569,7 @@ INT SetTriggerBbpProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT SetTriggerGroupProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1612,7 +1615,7 @@ INT SetTriggerGroupProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, DBG_LVL_DEBUG,
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT SetTriggerDegroupProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1652,7 +1655,7 @@ INT SetTriggerDegroupProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT SetTriggerMuTxProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -1780,7 +1783,7 @@ INT SetTriggerMuTxProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -1828,7 +1831,7 @@ INT SetTxopDefaultProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /* @Jeffrey: In the function SetTxopDefault
@@ -1870,7 +1873,7 @@ INT ShowTxopDefaultProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -1918,7 +1921,7 @@ INT SetSuLossThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /* @Jeffrey: In the function SetTxopDefault
@@ -1960,7 +1963,7 @@ INT ShowSuLossThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -2008,7 +2011,7 @@ INT SetMuGainThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /* @Jeffrey: In the function SetTxopDefault
@@ -2050,7 +2053,7 @@ INT ShowMuGainThresholdProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -2098,7 +2101,7 @@ INT SetSecondaryAcPolicyProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /* @Jeffrey: In the function SetTxopDefault
@@ -2140,7 +2143,7 @@ INT ShowSecondaryAcPolicyProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -2188,7 +2191,7 @@ INT SetGroupTblDmcsMaskProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /* @Jeffrey: In the function SetTxopDefault
@@ -2230,7 +2233,7 @@ INT ShowGroupTblDmcsMaskProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /*
@@ -2278,7 +2281,7 @@ INT SetMaxGroupSearchCntProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 /* @Jeffrey: In the function SetTxopDefault
@@ -2320,7 +2323,7 @@ INT ShowMaxGroupSearchCntProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 INT ShowMuProfileTxStsCntProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
@@ -2372,7 +2375,7 @@ INT ShowMuProfileTxStsCntProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = FALSE;
 error:
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
-			 "(Ret = %d\n", Ret);
+			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
 
@@ -2380,8 +2383,9 @@ INT ShowHqaMURxPktCnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT32 Ret = TRUE;
 
+	/* ECR-v11-121: 补右括号并改无符号计数输出 */
 	if (pAd) {
-		MTWF_PRINT("%s:(MuRxCnt=%d\n", __func__, pAd->u4RxMuPktCount);
+		MTWF_PRINT("%s:(MuRxCnt=%u)\n", __func__, pAd->u4RxMuPktCount);
 	}
 
 	return Ret;
@@ -2400,7 +2404,7 @@ INT ShowHqaMUTxPktCnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 		pAd->u4TxMuPktCount += u4MuCnt;
 
-		MTWF_PRINT("%s:(MuTxCnt=%d\n", __func__, pAd->u4TxMuPktCount);
+		MTWF_PRINT("%s:(MuTxCnt=%u)\n", __func__, pAd->u4TxMuPktCount);
 	}
 
 	return Ret;
@@ -2766,8 +2770,9 @@ hqa_wifi_test_mu_get_init_mcs(
 
 	param.groupIndex = cpu2le32(groupIndex);
 
-	MTWF_PRINT("%s: GroupIndex:%u poutput:%p param.groupIndex:%u\n",
-		__func__, groupIndex, poutput, param.groupIndex);
+	/* ECR-v11-121: 去掉 poutput 指针哈希输出, 仅保留组索引回显 */
+	MTWF_PRINT("%s: GroupIndex:%u param.groupIndex:%u\n",
+		__func__, groupIndex, param.groupIndex);
 
 	msg = AndesAllocCmdMsg(pAd, sizeof(cmd) + sizeof(param));
 	if (!msg) {

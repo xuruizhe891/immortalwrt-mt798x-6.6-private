@@ -24,6 +24,10 @@
 
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ */
 #include "rt_config.h"
 
 #define DOT_3_PACKET(_veri_type)	(_veri_type == VERI_PKT_DOT_3_TYPE)
@@ -33,10 +37,10 @@
 							  (_veri_subtype == SUBTYPE_PS_POLL) || \
 							  (_veri_subtype == SUBTYPE_RTS)))
 
-static VOID show_set_pkt_head_format(VOID)
+static VOID show_set_pkt_head_format(struct _RTMP_ADAPTER *ad)
 {
 	MTWF_PRINT("Step 1:\n");
-	MTWF_PRINT("iwpriv ra0 set veri_pkt_head='type'-'subtype'-'addr1'-'addr2'-'addr3'\n");
+	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("iwpriv %s set veri_pkt_head='type'-'subtype'-'addr1'-'addr2'-'addr3'\n", RTMP_OS_NETDEV_NAME(ad));
 	MTWF_PRINT("\nDescription:\n");
 	MTWF_PRINT("\tType: 0: MGMT, acceptable subtype: any subtype EXCEPT beacon of 802.11 mgmt pkt\n");
 	MTWF_PRINT("\tType: 1: CTRL, acceptable subtype: 8:BAR, PS-Poll:10, RTS:11\n");
@@ -48,20 +52,20 @@ static VOID show_set_pkt_head_format(VOID)
 	MTWF_PRINT("\t\t- addr3 is a must for 802.11 data and mgmt packet\n");
 }
 
-static VOID show_set_pkt_ctnt_format(VOID)
+static VOID show_set_pkt_ctnt_format(struct _RTMP_ADAPTER *ad)
 {
 	MTWF_PRINT("Step 2:\n");
-	MTWF_PRINT("iwpriv ra0 set veri_pkt_ctnt=len:'len'-ctnt:'ctnt'\n");
+	MTWF_PRINT("iwpriv %s set veri_pkt_ctnt=len:'len'-ctnt:'ctnt'\n", RTMP_OS_NETDEV_NAME(ad));
 	MTWF_PRINT("\t- len: it will auto repeat the content to the length\n");
 	MTWF_PRINT("\t\tif you don't assign length or it small than content, it will honor the len of ctnt\n");
 	MTWF_PRINT("\t- ctnt: in hex format, such as, aabbcc\n");
 }
 
-static VOID show_set_pkt_ctrl_en_format(VOID)
+static VOID show_set_pkt_ctrl_en_format(struct _RTMP_ADAPTER *ad)
 {
 	MTWF_PRINT("(Optional) Step 3: you can just type to enable some of them.\n");
-	MTWF_PRINT("for example, iwpriv ra0 set veri_pkt_ctrl_en=du:1-na:1, to just control duration and no_ack.\n\n");
-	MTWF_PRINT("\tiwpriv ra0 set veri_pkt_ctrl_en=du:'x'-na:'x'-tm:'x'");
+	MTWF_PRINT("for example, iwpriv %s set veri_pkt_ctrl_en=du:1-na:1, to just control duration and no_ack.\n\n", RTMP_OS_NETDEV_NAME(ad));
+	MTWF_PRINT("\tiwpriv %s set veri_pkt_ctrl_en=du:'x'-na:'x'-tm:'x'", RTMP_OS_NETDEV_NAME(ad));
 	MTWF_PRINT("-sn:'x'-txs2m:'x'-txs2h:'x'-pm:'x'-life:'x'\n");
 	MTWF_PRINT("\t\t- DU: 1:enable the duration is controlled by SW. need to assign dur in wifi hdr\n");
 	MTWF_PRINT("\t\t- NA: 1:enable NO ACK packet in this packet\n");
@@ -73,11 +77,11 @@ static VOID show_set_pkt_ctrl_en_format(VOID)
 	MTWF_PRINT("\t\t- life: 1:enable pkt lifetime is filled by SW. need to assign lifetime\n\n");
 }
 
-static VOID show_set_pkt_ctrl_assign_format(VOID)
+static VOID show_set_pkt_ctrl_assign_format(struct _RTMP_ADAPTER *ad)
 {
 	MTWF_PRINT("(Optional) Step 4: you can only assign the value that you already want to controlled\n");
-	MTWF_PRINT("\tfor example, iwpriv ra0 set veri_pkt_ctrl_en=sn:100, to set seq to 100 while you enabled seq\n");
-	MTWF_PRINT("\tiwpriv ra0 set veri_pkt_ctrl_assign=du:'x'-sn:'x'-pm:'x'-pid:'x'-life:'x'\n");
+	MTWF_PRINT("\tfor example, iwpriv %s set veri_pkt_ctrl_en=sn:100, to set seq to 100 while you enabled seq\n", RTMP_OS_NETDEV_NAME(ad));
+	MTWF_PRINT("\tiwpriv %s set veri_pkt_ctrl_assign=du:'x'-sn:'x'-pm:'x'-pid:'x'-life:'x'\n", RTMP_OS_NETDEV_NAME(ad));
 	MTWF_PRINT("\t\t- DU: the duration in wifi_hdr\n");
 	MTWF_PRINT("\t\t- SN: the SEQ in wifi_hdr, it cannot exceed 4095\n");
 	MTWF_PRINT("\t\t- PM: the PM in wifi_hdr, it follows the WIFI spec\n");
@@ -85,19 +89,19 @@ static VOID show_set_pkt_ctrl_assign_format(VOID)
 	MTWF_PRINT("\t\t- life: the lifetime assigned, it cannot exceed 255\n\n");
 }
 
-static VOID show_set_pkt_ctrl_send_format(VOID)
+static VOID show_set_pkt_ctrl_send_format(struct _RTMP_ADAPTER *ad)
 {
 	MTWF_PRINT("Step 5:\n");
-	MTWF_PRINT("\tiwpriv ra0 set send_veri_pkt=1\n");
+	MTWF_PRINT("\tiwpriv %s set send_veri_pkt=1\n", RTMP_OS_NETDEV_NAME(ad));
 }
 
-static VOID show_cmd_format(VOID)
+static VOID show_cmd_format(struct _RTMP_ADAPTER *ad)
 {
-	show_set_pkt_head_format();
-	show_set_pkt_ctnt_format();
-	show_set_pkt_ctrl_en_format();
-	show_set_pkt_ctrl_assign_format();
-	show_set_pkt_ctrl_send_format();
+	show_set_pkt_head_format(ad);
+	show_set_pkt_ctnt_format(ad);
+	show_set_pkt_ctrl_en_format(ad);
+	show_set_pkt_ctrl_assign_format(ad);
+	show_set_pkt_ctrl_send_format(ad);
 }
 
 INT set_dump_rx_debug(struct _RTMP_ADAPTER *ad, char *arg)
@@ -392,7 +396,7 @@ INT set_veri_pkt_ctnt(struct _RTMP_ADAPTER *ad, char *arg)
 
 		ctnt_length = strlen(ctnt_str) / 2;
 		if (ctnt_length_sanity_check(ctnt_str, ctnt_length, padding_to_length) == FALSE) {
-			show_set_pkt_ctnt_format();
+			show_set_pkt_ctnt_format(ad);
 			ret = NDIS_STATUS_FAILURE;
 			goto done;
 		}
@@ -716,7 +720,7 @@ INT set_veri_pkt_head(struct _RTMP_ADAPTER *ad, RTMP_STRING *arg)
 	}
 
 print_format:
-	show_cmd_format();
+	show_cmd_format(ad);
 #undef MAC_INPUT_FORMAT_LEN
 	return ret;
 }

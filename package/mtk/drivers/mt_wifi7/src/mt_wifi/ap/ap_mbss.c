@@ -41,6 +41,10 @@
 ***************************************************************************/
 #ifdef MBSS_SUPPORT
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: MBSS_Reconfig_flow_info 去掉 ANSI 颜色转义与回车符
+ */
 
 #include "rt_config.h"
 
@@ -687,11 +691,12 @@ INT MBSS_Reconfig_flow_info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	pMbss = &pAd->ApCfg.MBSSID[obj->ioctl_if];
 
 	if (!pMbss || !pMbss->reconfig_state_init) {
-		MTWF_PRINT("\x1b[41m pMbss is null\x1b[m\n\r");
+		/* ECR-v11-121: 去掉 ANSI 颜色转义与回车符, 避免纯文本日志出现控制字符 */
+		MTWF_PRINT(" pMbss is null\n");
 		goto err;
 	}
 	OS_SEM_LOCK(&pMbss->reconfig_state_lock);
-	MTWF_PRINT("\x1b[42m pMbss->reconfig_state = %d\x1b[m\n\r", pMbss->reconfig_state);
+	MTWF_PRINT(" pMbss->reconfig_state = %d\n", pMbss->reconfig_state);
 	OS_SEM_UNLOCK(&pMbss->reconfig_state_lock);
 
 	return TRUE;

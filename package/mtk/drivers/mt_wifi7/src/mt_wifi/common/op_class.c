@@ -1,6 +1,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: DFS_CAC_R2 未启用时 opclass_ch_info 提示不支持
+ * - ECR-v11-121: opclass_info 的 phy_mode 输出加 0x 前缀, 按当前 ioctl 接口选择 wdev 并说明 op class 为 0 的匹配条件; 未启用 DFS_CAC_R2 时通用 op class 生成与可用性检查函数移出条件编译并复用, 修复 num_of_op_class 恒为 0; channelset 空参数补 type/channel/phymode_idx 取值说明
  */
 #ifdef DOT11_N_SUPPORT
 #include "rt_config.h"
@@ -1175,6 +1176,7 @@ int get_cac_mode (IN PRTMP_ADAPTER pAd, IN PDFS_PARAM pDfsParam, struct wifi_dev
 	}
 	return DISABLE_CAC;
 }
+#endif /* DFS_CAC_R2 */
 
 static bool get_global_opclass_channel_range(
 	UINT16 opclass,
@@ -1425,6 +1427,7 @@ bool check_global_opclass_channel_available(
 	return FALSE;
 }
 
+#ifdef DFS_CAC_R2
 UCHAR get_global_opclass_channel_priority(
 	IN PRTMP_ADAPTER pAd,
 	struct wifi_dev *wdev,
@@ -2332,13 +2335,16 @@ INT Show_ChannelSet_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	POS_COOKIE	pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
 
-	arg0_type = strsep(&arg, ":"); /*0: find op class by channel, 1: show channel set */
+	arg0_type = strsep(&arg, ":"); /*0: show channel set, 1: find op class by channel */
 	arg1_channel = strsep(&arg, ":");
 	arg2_phymode_idx = strsep(&arg, ":"); /* 0: AN, 1: AC, 2: AX, 3: BE */
 
 	if (arg0_type == NULL || arg1_channel == NULL || arg2_phymode_idx == NULL) {
+		/* ECR-v11-121: 补参数取值说明, type 含义按 Type == 0 列信道集、非 0 查 op class 的实现 */
 		MTWF_PRINT("Invalid parameters\n");
-		MTWF_PRINT("TYPE:CHANNEL:ISAC\n");
+		MTWF_PRINT("usage: show channelset=<type>:<channel>:<phymode_idx>\n");
+		MTWF_PRINT("  type 0: show channel set, 1: find op class by channel\n");
+		MTWF_PRINT("  phymode_idx 0: AN, 1: AC, 2: AX, 3: BE\n");
 		return FALSE;
 	}
 
@@ -2766,9 +2772,7 @@ UCHAR map_set_op_class_info(
 	USHORT PhyMode = wdev->PhyMode;
 	PREG_CLASS reg_class = NULL;
 	PREG_CLASS_VHT reg_class_vht = NULL;
-#ifdef DFS_CAC_R2
 	UCHAR chValid;
-#endif /* DFS_CAC_R2 */
 	UCHAR chk_ch = 0;
 	UCHAR chk_global_class = 0;
 	UCHAR chk_nonglobal_class = 0;
@@ -2853,14 +2857,12 @@ UCHAR map_set_op_class_info(
 		if (ht_bw != HT_BW_40 && IS_40M(chk_global_class))
 			continue;
 
-#ifdef DFS_CAC_R2
 		if (!is_global_opclass_for_wdev(wdev, chk_global_class)) {
 			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
 				"chk_nonglobal_class=%d chk_global_class=%d is not match current band\n",
 				chk_nonglobal_class, chk_global_class);
 			continue;
 		}
-#endif /* DFS_CAC_R2 */
 
 		chnNum = 0;
 		op_class->opClassInfo[op_index].op_class = chk_global_class;
@@ -2885,14 +2887,13 @@ UCHAR map_set_op_class_info(
 
 			if (chk_ch == 0)
 				break;
-#ifdef DFS_CAC_R2
 			chValid = (UCHAR)check_global_opclass_channel_available(
 							pAd, wdev, chk_global_class, chk_ch);
-			if (chValid) {
+			if (chValid &&
+				chnNum < sizeof(op_class->opClassInfo[op_index].ch_list)) {
 				op_class->opClassInfo[op_index].ch_list[chnNum] = chk_ch;
 				chnNum++;
 			}
-#endif /* DFS_CAC_R2 */
 		}
 		if (chnNum) {
 			MTWF_DBG(NULL, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_INFO,
@@ -2993,11 +2994,21 @@ INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UCHAR vht_bw = 0;
 	UCHAR ht_bw = 0;
 	UCHAR eht_bw = 0;
+	POS_COOKIE pObj = NULL;
 
-	for (i = 0; i < WDEV_NUM_MAX; i++) {
-		if (pAd->wdev_list[i] && HcIsRadioAcq(pAd->wdev_list[i])) {
-			wdev = pAd->wdev_list[i];
-			break;
+	if (!pAd)
+		return FALSE;
+	pObj = (POS_COOKIE)pAd->OS_Cookie;
+
+	/* ECR-v11-121: 优先按当前 ioctl 接口选择 wdev, 避免总是取第一个 RadioAcq 接口 */
+	if (pObj)
+		wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
+	if (wdev == NULL) {
+		for (i = 0; i < WDEV_NUM_MAX; i++) {
+			if (pAd->wdev_list[i] && HcIsRadioAcq(pAd->wdev_list[i])) {
+				wdev = pAd->wdev_list[i];
+				break;
+			}
 		}
 	}
 
@@ -3027,11 +3038,15 @@ INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		wlan_config_get_ch_band(wdev) == CMD_CH_BAND_6G)
 		info->num_of_op_class = map_set_op_class_info(pAd, wdev, info);
 
-	MTWF_PRINT("phy_mode=%x ht_bw=%d vht_bw=%d eht_bw=%d\n",
+	/* ECR-v11-121: 十六进制模式值加 0x 前缀 */
+	MTWF_PRINT("phy_mode=0x%x ht_bw=%d vht_bw=%d eht_bw=%d\n",
 				wdev->PhyMode, ht_bw, vht_bw, eht_bw);
 	MTWF_PRINT("num_of_op_class=%d, is_40M_bw_disable=%d\n",
 				info->num_of_op_class,
 				info->is_40M_bw_disable);
+	/* ECR-v11-121: op class 为 0 时说明匹配条件 */
+	if (info->num_of_op_class == 0)
+		MTWF_PRINT("Note: no op class matched current wdev country/band/phy mode/bw\n");
 	for (i = 0; i < info->num_of_op_class; i++) {
 		MTWF_PRINT("  op_class=%d, num_of_ch=%d\n",
 				info->opClassInfoExt[i].op_class,
@@ -3090,11 +3105,21 @@ INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UCHAR vht_bw = 0;
 	UCHAR ht_bw = 0;
 	UCHAR eht_bw = 0;
+	POS_COOKIE pObj = NULL;
 
-	for (i = 0; i < WDEV_NUM_MAX; i++) {
-		if (pAd->wdev_list[i] && HcIsRadioAcq(pAd->wdev_list[i])) {
-			wdev = pAd->wdev_list[i];
-			break;
+	if (!pAd)
+		return FALSE;
+	pObj = (POS_COOKIE)pAd->OS_Cookie;
+
+	/* ECR-v11-121: 优先按当前 ioctl 接口选择 wdev, 避免总是取第一个 RadioAcq 接口 */
+	if (pObj)
+		wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
+	if (wdev == NULL) {
+		for (i = 0; i < WDEV_NUM_MAX; i++) {
+			if (pAd->wdev_list[i] && HcIsRadioAcq(pAd->wdev_list[i])) {
+				wdev = pAd->wdev_list[i];
+				break;
+			}
 		}
 	}
 
@@ -3108,6 +3133,15 @@ INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	os_alloc_mem(NULL, (UCHAR **)&tmp_str, 1000);
 	os_alloc_mem(NULL, (UCHAR **)&info, sizeof(wdev_op_class_info));
 
+	if (tmp_str == NULL || info == NULL) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "Memory allocation failed\n");
+		if (tmp_str != NULL)
+			os_free_mem(tmp_str);
+		if (info != NULL)
+			os_free_mem(info);
+		return FALSE;
+	}
+
 	memset(info, 0, sizeof(wdev_op_class_info));
 
 	if (wlan_config_get_ch_band(wdev) == CMD_CH_BAND_24G ||
@@ -3115,9 +3149,13 @@ INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		info->num_of_op_class = map_set_op_class_info(pAd, wdev, info);
 
 
-	MTWF_PRINT("phy_mode=%x ht_bw=%d vht_bw=%d eht_bw=%d\n",
+	/* ECR-v11-121: 十六进制模式值加 0x 前缀 */
+	MTWF_PRINT("phy_mode=0x%x ht_bw=%d vht_bw=%d eht_bw=%d\n",
 				wdev->PhyMode, ht_bw, vht_bw, eht_bw);
 	MTWF_PRINT("num_of_op_class=%d\n", info->num_of_op_class);
+	/* ECR-v11-121: op class 为 0 时说明匹配条件 */
+	if (info->num_of_op_class == 0)
+		MTWF_PRINT("Note: no op class matched current wdev country/band/phy mode/bw\n");
 	for (i = 0; i < info->num_of_op_class; i++) {
 		MTWF_PRINT("  op_class=%d, num_of_ch=%d\n",
 				info->opClassInfo[i].op_class,

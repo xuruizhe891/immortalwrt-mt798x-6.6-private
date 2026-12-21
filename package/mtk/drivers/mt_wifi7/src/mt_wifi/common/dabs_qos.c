@@ -19,6 +19,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: Show_qos_dabs_table_Proc 输出改为用户可见打印并在空表时提示
+ * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 
 #include "rt_config.h"
@@ -804,17 +805,17 @@ error:
 
 	if (ret == 0) {
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_ERROR,
-			"iwpriv ra0 set dabs_qos=0-[idx]-[ip_src]-[ip_dest]-[proto]-[sport]-[dport] (set ip by idx)\n");
+			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "iwpriv %s set dabs_qos=0-[idx]-[ip_src]-[ip_dest]-[proto]-[sport]-[dport] (set ip by idx)\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_ERROR,
-			"iwpriv ra0 set dabs_qos=1-[idx]-[wlanid]-[AC]-[DlyBound]-[DlyReq]-[DlyWt]-[Rate]-[BWReq]-[Dir]-[DropTh]-[app]-[ForceAC] (set qos by idx)\n");
+			"iwpriv %s set dabs_qos=1-[idx]-[wlanid]-[AC]-[DlyBound]-[DlyReq]-[DlyWt]-[Rate]-[BWReq]-[Dir]-[DropTh]-[app]-[ForceAC] (set qos by idx)\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_ERROR,
-			"iwpriv ra0 set dabs_qos=4 (dump table)\n");
+			"iwpriv %s set dabs_qos=4 (dump table)\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_ERROR,
-			"iwpriv ra0 set dabs_qos=5-[dabs_qos_op(bit2:] (set dabs operation)\n");
+			"iwpriv %s set dabs_qos=5-[dabs_qos_op(bit2:] (set dabs operation)\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_ERROR,
-			"iwpriv ra0 set dabs_qos=6 (clean up table)\n");
+			"iwpriv %s set dabs_qos=6 (clean up table)\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_ERROR,
-			"iwpriv ra0 set dabs_qos=7 (dump host delay)\n");
+			"iwpriv %s set dabs_qos=7 (dump host delay)\n", RTMP_OS_NETDEV_NAME(pAd));
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_ERROR, "\n");
