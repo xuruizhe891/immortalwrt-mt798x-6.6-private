@@ -51,21 +51,22 @@
  * ECR 变更索引:
  * - ECR-v11-110: send_cmd_msg 记录实际 AndesSendCmdMsg 结果; txcmd set/show
  *   处理函数按分发约定返回 TRUE/FALSE, 不再把 STATUS_SUCCESS(0) 当失败或把
- *   STATUS_UNSUCCESSFUL(1) 当成功
+ *   STATUS_UNSUCCESSFUL(1) 当成功; send_cmd_msg 仅在响应缓冲非空时释放;
+ *   移除 txcmd 查询回调对框架响应缓冲的释放, 并按 rsp_payload_len 限长读取响应数据体;
+ *   txcmd_sxn_dw/user_dw 校验 DW 下标与起始位边界; show_txcmd_dbg_status 清零控制头
  * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 #include "rt_config.h"
 
 #ifdef CFG_SUPPORT_FALCON_TXCMD_DBG
 
-VOID display_sxn_all(struct EXT_CMD_TXCMD_DBG_CTRL *rsp_cmd)
+VOID display_sxn_all(struct EXT_CMD_TXCMD_DBG_CTRL *rsp_cmd, UINT16 data_len)
 {
 	UINT16 i;
 	UINT32 *data;
 
 	data = (UINT32 *) (rsp_cmd + 1);
-	rsp_cmd->data_len /= 4;
-	for (i = 0; i < rsp_cmd->data_len; i++) {
+	for (i = 0; i < data_len / 4; i++) {
 		MTWF_PRINT("DW%02d: 0x%08X\n", i, *(data + i));
 	}
 }
@@ -123,52 +124,73 @@ VOID eventExtCmdTxcmdShow(struct cmd_msg *msg, PCHAR rsp_payload,
 		UINT16 rsp_payload_len)
 {
 	struct EXT_CMD_TXCMD_DBG_CTRL *get_data;
+	UINT16 data_len, avail_len;
+
+	/* ECR-v11-110: rsp_payload 是框架接收缓冲, 未接收部分未清零; data_len 超出 rsp_payload_len 的部分不可读 */
+	if (rsp_payload_len < (UINT16)sizeof(*get_data)) {
+		MTWF_PRINT("%s: rsp_payload_len=%u shorter than header\n",
+				__func__, rsp_payload_len);
+		return;
+	}
 
 	get_data = (struct EXT_CMD_TXCMD_DBG_CTRL *) rsp_payload;
+	avail_len = rsp_payload_len - (UINT16)sizeof(*get_data);
+	data_len = get_data->data_len;
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"%s: cmdid=%x, rsp_len=%d\n", __func__,
 			 get_data->cmd_id, rsp_payload_len);
 
+	if (data_len > avail_len) {
+		MTWF_PRINT("%s: data_len=%u exceeds payload bytes %u, truncate\n",
+				__func__, data_len, avail_len);
+		data_len = avail_len;
+	}
+
 	switch (get_data->cmd_id) {
 	case GET_TXCMD_DBG_SXN_GLOBAL:
 		MTWF_PRINT("Sxn Global(%d): \n", get_data->data_len);
-		display_sxn_all(get_data);
+		display_sxn_all(get_data, data_len);
 		break;
 	case GET_TXCMD_DBG_SXN_PROTECT:
 		MTWF_PRINT("Sxn Proctect(%d): \n", get_data->data_len);
-		display_sxn_all(get_data);
+		display_sxn_all(get_data, data_len);
 		break;
 	case GET_TXCMD_DBG_SXN_TXDATA:
 		MTWF_PRINT("Sxn TXDATA(%d): \n", get_data->data_len);
-		display_sxn_all(get_data);
+		display_sxn_all(get_data, data_len);
 		break;
 	case GET_TXCMD_DBG_SXN_TRIGDATA:
 		MTWF_PRINT("Sxn TrigDATA(%d): \n", get_data->data_len);
-		display_sxn_all(get_data);
+		display_sxn_all(get_data, data_len);
 		break;
 	case GET_TXCMD_DBG_SXN_SW_FID:
 		MTWF_PRINT("Sxn SW FID(%d): \n", get_data->data_len);
-		display_sxn_all(get_data);
+		display_sxn_all(get_data, data_len);
 		break;
 	case GET_TXCMD_DBG_SW_FID_TXD:
 		MTWF_PRINT("Sxn TF TXD(%d): \n", get_data->data_len);
-		display_sxn_all(get_data);
+		display_sxn_all(get_data, data_len);
 		break;
 	case GET_TXCMD_DBG_TF_TXD:
 		MTWF_PRINT("Sxn TF TXD(%d): \n", get_data->data_len);
-		display_sxn_all(get_data);
+		display_sxn_all(get_data, data_len);
 		break;
 	case GET_TXCMD_DBG_TF_BASIC:
 		MTWF_PRINT("Sxn TF Basic(%d): \n", get_data->data_len);
-		display_sxn_all(get_data);
+		display_sxn_all(get_data, data_len);
 		break;
 	case GET_TXCMD_DBG_STATUS:
 	default:
+		if (avail_len < (UINT16)sizeof(struct TXCMD_DBG_CMD_STATUS)) {
+			MTWF_PRINT("%s: status payload too short(%u)\n",
+					__func__, avail_len);
+			break;
+		}
 		display_dbg_status(get_data);
 		break;
 	}
 
-	os_free_mem(get_data);
+	/* ECR-v11-110: 回调入参指向发送框架内部接收缓冲而非调用方缓冲, 回调返回后由框架统一释放, 此处释放会导致双重释放 */
 }
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -288,7 +310,9 @@ INT send_cmd_msg(RTMP_ADAPTER *pAd, UINT8 *cmd_data, UINT8 *rsp_payload)
 	/* ECR-v11-110: 记录实际发送结果, 由调用处理函数转换成 TRUE/FALSE 返回 */
 	ret = AndesSendCmdMsg(pAd, msg);
 end:
-	os_free_mem(rsp_payload);
+	/* ECR-v11-110: SET 命令的 rsp_payload 为 NULL, 仅在调用方分配响应缓冲时释放 */
+	if (rsp_payload)
+		os_free_mem(rsp_payload);
 	MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_INFO,
 			"Ret = %d\n", ret);
 	return ret;
@@ -1313,6 +1337,13 @@ INT set_txcmd_sxn_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		}
 	}
 
+	if (s_bit >= 32) {
+		/* ECR-v11-110: 起始位超出 32 位 DW 范围, 拒绝移位与写入 */
+		set_dw_usage(pAd, 0);
+		ret = STATUS_UNSUCCESSFUL;
+		goto end;
+	}
+
 	switch (sxn_idx) {
 	case TF_BASIC_ID:
 		val_len = sizeof(*section.tf_basic);
@@ -1349,8 +1380,17 @@ INT set_txcmd_sxn_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		cmd_id = SET_TXCMD_DBG_SXN_GLOBAL;
 		break;
 	default:
-		val_len = 0;
-		cmd_id = 0x3f;
+		/* ECR-v11-110: 未知 SXN 段没有可写数据, 拒绝下发 */
+		set_dw_usage(pAd, 0);
+		ret = STATUS_UNSUCCESSFUL;
+		goto end;
+	}
+
+	if (dw_idx >= val_len / sizeof(UINT32)) {
+		/* ECR-v11-110: DW 下标必须落在本段缓冲区范围内, 避免越界写 */
+		set_dw_usage(pAd, 0);
+		ret = STATUS_UNSUCCESSFUL;
+		goto end;
 	}
 
 	cmd_len = sizeof(*cmd_ctrl);
@@ -1371,7 +1411,7 @@ INT set_txcmd_sxn_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (bit_num >= 32)
 		(*mask_ptr) = 0xffffffff;
 	else
-		(*mask_ptr) |= ((1<<bit_num) - 1)<<s_bit;
+		(*mask_ptr) |= (((UINT32)1 << bit_num) - 1) << s_bit;
 
 	ret = send_cmd_msg(pAd, ptr, NULL);
 	os_free_mem(ptr);
@@ -1455,6 +1495,13 @@ INT set_txcmd_sxn_user_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		}
 	}
 
+	if (s_bit >= 32) {
+		/* ECR-v11-110: 起始位超出 32 位 DW 范围, 拒绝移位与写入 */
+		set_dw_usage(pAd, 1);
+		ret = STATUS_UNSUCCESSFUL;
+		goto end;
+	}
+
 	switch (sxn_idx) {
 	case TF_BASIC_ID:
 		val_len = sizeof(*section.tf_basic_user);
@@ -1532,6 +1579,13 @@ INT set_txcmd_sxn_user_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		goto end;
 	}
 
+	if (dw_idx >= val_len / sizeof(UINT32)) {
+		/* ECR-v11-110: DW 下标必须落在本段缓冲区范围内, 避免越界写 */
+		set_dw_usage(pAd, 1);
+		ret = STATUS_UNSUCCESSFUL;
+		goto end;
+	}
+
 	cmd_len = sizeof(*cmd_ctrl);
 	ret = os_alloc_mem(pAd, &ptr, cmd_len + val_len * 2);
 	if (ret == STATUS_UNSUCCESSFUL)
@@ -1551,7 +1605,7 @@ INT set_txcmd_sxn_user_dw(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (bit_num >= 32)
 		(*mask_ptr) = 0xffffffff;
 	else
-		(*mask_ptr) |= ((1<<bit_num) - 1)<<s_bit;
+		(*mask_ptr) |= (((UINT32)1 << bit_num) - 1) << s_bit;
 
 	ret = send_cmd_msg(pAd, ptr, NULL);
 	os_free_mem(ptr);
@@ -1569,6 +1623,8 @@ INT show_txcmd_dbg_status(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT8 *qurry_data;
 	UINT16 qurry_data_len;
 
+	/* ECR-v11-110: 清零控制头, 避免未赋值的 index/txcmd_entry_idx 位域进入命令 */
+	os_zero_mem(&cmd_ctrl, sizeof(cmd_ctrl));
 	cmd_ctrl.cmd_id = GET_TXCMD_DBG_STATUS;
 	cmd_ctrl.data_len = 0;
 	qurry_data_len = sizeof(struct EXT_CMD_TXCMD_DBG_CTRL);

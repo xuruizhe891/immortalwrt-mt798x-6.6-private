@@ -25,6 +25,7 @@
  *   TAG_LEN 覆盖头部且不超过剩余长度, 并仅按声明长度交给处理函数; 固件响应
  *   TAG_LEN 为 0(未填)时按剩余长度处理
  * - ECR-v11-114: 固件日志 TLV 长度校验与文本/二进制区分打印, 避免无界 %s 输出乱码
+ * - ECR-v11-110: MURU 统一事件与响应分发入口校验载荷长度与空指针, 避免 TLV 长度下溢
  */
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -3545,16 +3546,20 @@ void UniEventSpectrumHandler(
 #ifdef DOT11_HE_AX
 VOID muruUniEventDispatcher(struct cmd_msg *msg, char *Data, UINT16 Len)
 {
-	struct _UNI_EVENT_ID_MURU_T *event = (struct _UNI_EVENT_ID_MURU_T *)Data;
-	struct _UNI_EVENT_MURU_TLV_T *tlv = (struct _UNI_EVENT_MURU_TLV_T *) &(event->au1TlvBuffer[0]);
+	struct _UNI_EVENT_ID_MURU_T *event = NULL;
+	struct _UNI_EVENT_MURU_TLV_T *tlv = NULL;
 	UINT16 fixed_len = sizeof(*event) + sizeof(*tlv);
 
-	if (Len < fixed_len) {
+	/* ECR-v11-110: 入口先校验空指针与载荷长度, 再计算 TLV 指针 */
+	if (Data == NULL || Len < fixed_len) {
 		MTWF_DBG(NULL, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_ERROR,
 			"invalid length = %d\n",
 			Len);
 		return;
 	}
+
+	event = (struct _UNI_EVENT_ID_MURU_T *)Data;
+	tlv = (struct _UNI_EVENT_MURU_TLV_T *)&(event->au1TlvBuffer[0]);
 
 	MTWF_PRINT("%s: u2Tag = %u, len = %u\n", __func__, tlv->u2Tag, Len);
 
@@ -3595,7 +3600,8 @@ VOID UniEventMuruUnsolicitHandler(
 	UINT32 fixed_len = sizeof(struct _UNI_EVENT_ID_MURU_T);
 	UINT32 tlv_len = sizeof(struct _UNI_EVENT_MURU_TLV_T);
 
-	if (Length < fixed_len) {
+	/* ECR-v11-110: TLV 头与载荷总长不足时拒绝, 避免 tags_len - tlv_len 下溢 */
+	if (pData == NULL || Length < fixed_len + tlv_len) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_HE, DBG_LVL_ERROR,
 			"invalid length = %d\n",
 			Length);

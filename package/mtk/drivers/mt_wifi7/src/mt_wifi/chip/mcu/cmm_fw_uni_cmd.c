@@ -20,7 +20,8 @@
  * - ECR-v11-064: 命令与报文路径的资源所有权, notify chain 分支释放 net_pkt
  * - ECR-v11-117: EEPROM 与 EFUSE 统一命令的请求长度校验, EFUSE 各命令注册
  *   独立响应入口并携带目标缓冲与容量
- * - ECR-v11-110: UniCmdGetRuRaInfo 与 UniCmdGetMuRaInfo 参数不足时返回失败并打印用法
+ * - ECR-v11-110: UniCmdGetRuRaInfo 与 UniCmdGetMuRaInfo 参数不足时返回失败并打印用法;
+ *   UniCmdMuruGetRspSize 按 feature 返回对应响应结构体大小
  * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 
@@ -21189,10 +21190,23 @@ UINT16 UniCmdMuruGetRspSize(UINT64 u8EnableFeature)
 {
 	UINT16 ret_size = 0;
 
-	if (UNI_CMD_MURU_GET_GROUP_TBL_ENTRY)
+	/* ECR-v11-110: 按命令 feature 返回对应响应结构体大小, 原常量条件恒真 */
+	switch (u8EnableFeature) {
+	case UNI_CMD_MURU_GET_GROUP_TBL_ENTRY:
 		ret_size = (UINT16)sizeof(MUCOP_GROUP_TBL_ENTRY_T);
-	else if (UNI_CMD_MURU_GET_ULTX_CNT)
+		break;
+	case UNI_CMD_MURU_GET_ULTX_CNT:
 		ret_size = (UINT16)sizeof(EVENT_MURU_GET_UL_TX_CNT);
+		break;
+	case UNI_CMD_MURU_GET_TXC_TX_STATS:
+		ret_size = (UINT16)sizeof(EVENT_MURU_TXCMD_TX_STATS);
+		break;
+	case UNI_CMD_MURU_GET_FW_BLACKLIST_CTRL:
+		ret_size = (UINT16)sizeof(EVENT_GET_MURU_FW_BLACKLIST_CTRL);
+		break;
+	default:
+		break;
+	}
 
 	return ret_size;
 }

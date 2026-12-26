@@ -28,6 +28,8 @@
  *   show_i2ce2pinfo_proc 检测固件回传的 00-ff 循环测试数据,
  *   发现即打印无有效数据提示并返回失败, 不再输出 1536 行伪数据
  *   ShowWifiInterruptCntProc 检查固件查询结果, 失败时返回失败且不打印伪 0
+ *   tpinfo counter info 省略 param0 时提示参数必填, 避免误开 RX profiling;
+ *   txqinfo 在队列实现无 sta_dump_queue 时提示不支持并保持成功返回
  * - ECR-v11-117: show e2p 参数的 dump 长度限制在本地缓冲容量内
  * - ECR-v11-114: ShowSerProc2 检查 SER 查询命令返回值, 查询失败时返回失败;
  *   ShowBcnProc 空参数按当前接口所属 band 选择
@@ -15639,6 +15641,11 @@ VOID show_tpinfo_host(RTMP_ADAPTER *pAd, UINT32 option, UINT32 param0, UINT32 pa
 		show_debug_info(pAd, param0, param1);
 		break;
 	case COUNTER_INFO:
+		if (param0 == 0xFFFFFFFF) {
+			/* ECR-v11-110: param0 缺省值为 0xFFFFFFFF, 直接传入会被判定为非零而误开 RX profiling */
+			MTWF_PRINT("%s: param0 shall be set for counter info.\n", __func__);
+			break;
+		}
 		show_counter_info(pAd, param0);
 		break;
 	case RX_PPS:
@@ -16102,6 +16109,9 @@ INT show_txqinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			  __func__, wcid, pkt_type, q_idx);
 
 		qm_ops->sta_dump_queue(pAd, wcid, pkt_type, q_idx);
+	} else {
+		/* ECR-v11-110: 当前队列实现未提供按站点队列转储, 提示不支持并按约定保持成功返回 */
+		MTWF_PRINT("%s: sta_dump_queue is not supported by current queue ops\n", __func__);
 	}
 
 	return TRUE;
