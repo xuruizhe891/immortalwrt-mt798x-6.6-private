@@ -36,7 +36,8 @@
  */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: Show_QoS_MapIE_Proc 缓冲为空时不打印空行
+ * - ECR-v11-121: Show_QoS_MapIE_Proc 缓冲为空时不打印空行, 入口校验接口索引上界并限制异常表读取项数;
+ *   QoS_MapIE_Config 校验 IE 长度与 bssidx 范围并截断异常表到 DscpException 数组容量, 范围表重新定位到 IE 末尾 16 字节; Show_QoS_MapIE_Proc 的参数错误与未启用提示使用 MTWF_PRINT
  */
 
 
@@ -113,10 +114,17 @@ void QoS_MapIE_Config(PRTMP_ADAPTER pAd, UINT8 bssidx, char *IE, UINT32 IELen)
 {
 	char *pos = NULL;
 	UINT8 i = 0, dscp = 0, up = 0, l = 0, h = 0, count = 0;
-	BSS_STRUCT *pmbss = &pAd->ApCfg.MBSSID[bssidx];
+	BSS_STRUCT *pmbss = NULL;/*ECR-v11-121*/
+	UINT32 exc_len = 0;/*ECR-v11-121*/
 #ifdef DSCP_PRI_SUPPORT
 	UINT8 j = 0;
 #endif
+
+	/*ECR-v11-121*/
+	if ((IE == NULL) || (bssidx >= MAX_BEACON_NUM))
+		return;
+
+	pmbss = &pAd->ApCfg.MBSSID[bssidx];
 
 	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_WARN, "-->\n");
 
@@ -124,14 +132,18 @@ void QoS_MapIE_Config(PRTMP_ADAPTER pAd, UINT8 bssidx, char *IE, UINT32 IELen)
 	pmbss->DscpExceptionCount = 0;
 	memset(pmbss->DscpRange, 0xFF, sizeof(pmbss->DscpRange));
 	memset(pmbss->DscpException, 0xFF, sizeof(pmbss->DscpException));
-	/*check ielen*/
-	if (*(IE + 1) == 0 || IELen == 0)
+	/* ECR-v11-121: IE 至少覆盖 2 字节头与 16 字节范围表, 异常表字节数截断到数组容量 */
+	if ((IELen < 18) || (*(IE + 1) == 0))
 		return;
 
 	pos = (char *)(IE + 2);
 	pmbss->QosMapSupport = 1;
-	pmbss->DscpExceptionCount = (IELen - 16 - 2);
-	count = pmbss->DscpExceptionCount/2;
+	/*ECR-v11-121*/
+	exc_len = IELen - 18;
+	if ((exc_len / 2) > ARRAY_SIZE(pmbss->DscpException))
+		exc_len = ARRAY_SIZE(pmbss->DscpException) * 2;
+	pmbss->DscpExceptionCount = (UINT8)exc_len;
+	count = pmbss->DscpExceptionCount / 2;
 
 	for (i = 0; i < count; i++) {
 		dscp = *pos & 0xFF;
@@ -147,6 +159,8 @@ void QoS_MapIE_Config(PRTMP_ADAPTER pAd, UINT8 bssidx, char *IE, UINT32 IELen)
 			"mbss->DscpException[%d]:0x%x\n", i, pmbss->DscpException[i]);
 	}
 
+	/* ECR-v11-121: 范围表固定位于 IE 末尾 16 字节, 异常表截断后重新定位 */
+	pos = (char *)(IE + IELen - 16);
 	for (i = 0; i < 8; i++) {
 		l = *pos & 0xFF;
 		h = (*(pos + 1) & 0xFF);
@@ -376,7 +390,8 @@ INT Reset_Dscp2Up_TBL_Proc(PRTMP_ADAPTER pAd, char *arg)
 
 INT Show_QoS_MapIE_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	UCHAR i = 0, IfIdx = 0, count = 0;
+	UCHAR i = 0, count = 0;/*ECR-v11-121*/
+	UINT IfIdx = 0;/*ECR-v11-121*/
 	POS_COOKIE pObj = (POS_COOKIE)pAd->OS_Cookie;
 	BSS_STRUCT *pmbss = NULL;
 	char *buf = NULL;
@@ -388,29 +403,34 @@ INT Show_QoS_MapIE_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* only do this for AP MBSS, ignore other inf type */
 	if ((pObj->ioctl_if_type == INT_MBSSID) || (pObj->ioctl_if_type == INT_MAIN)) {
 		IfIdx = pObj->ioctl_if;
+		/* ECR-v11-121: 校验接口索引上界, 避免越界访问 MBSSID */
+		if ((IfIdx >= pAd->ApCfg.BssidNum) || (IfIdx >= MAX_BEACON_NUM)) {
+			MTWF_PRINT("invalid if index %u\n", IfIdx);
+			return FALSE;
+		}
 		pmbss = &pAd->ApCfg.MBSSID[IfIdx];
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
-			"only support on bss interface.\n");
+		MTWF_PRINT("only support on bss interface.\n");/*ECR-v11-121*/
 		return -1;
 	}
 
 	if (!pmbss) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
-			"no mbss was found, please check command.\n");
+		MTWF_PRINT("no mbss was found, please check command.\n");/*ECR-v11-121*/
 		return -1;
 	}
 
 	os_alloc_mem(NULL, (UCHAR **)&buf, bufsize);
 	if (buf == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
-			"Alloc memory failed\n");
+		MTWF_PRINT("Alloc memory failed\n");/*ECR-v11-121*/
 		return -1;
 	}
 
 	memset(buf, 0, bufsize);
 
 	count = pmbss->DscpExceptionCount/2;
+	/* ECR-v11-121: 异常表读数不超过 DscpException 数组容量 */
+	if (count > ARRAY_SIZE(pmbss->DscpException))
+		count = ARRAY_SIZE(pmbss->DscpException);
 	if (pmbss->QoSMapIsUP) {
 		tmp_buf_left = bufsize-strlen(buf);
 		ret = snprintf(buf, tmp_buf_left, "[QoSR1]: DSCP Exception, Count:%d.\n", count);
@@ -463,7 +483,7 @@ INT Show_QoS_MapIE_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			}
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATPROTO_QOS_MAP, DBG_LVL_ERROR, "Qosmap is not up.\n");
+		MTWF_PRINT("Qosmap is not up.\n");/*ECR-v11-121*/
 	}
 
 #ifdef DSCP_PRI_SUPPORT
@@ -507,11 +527,10 @@ INT Show_QoS_MapIE_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			}
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_QOS_MAP, DBG_LVL_ERROR,
-			"dscp to priority mapping not enabled.\n");
+		MTWF_PRINT("dscp to priority mapping not enabled.\n");/*ECR-v11-121*/
 	}
 #endif
-	/* ECR-v11-121: 两项均未启用时缓冲为空, 不再额外打印空行 */
+	/* ECR-v11-121: 两项均未启用时缓冲为空, 不额外打印空行 */
 	if (buf[0] != '\0')
 		MTWF_PRINT("%s\n", buf);
 error:

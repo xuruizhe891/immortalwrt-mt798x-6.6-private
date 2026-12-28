@@ -26,7 +26,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 #include "rt_config.h"
 
@@ -40,7 +40,7 @@
 static VOID show_set_pkt_head_format(struct _RTMP_ADAPTER *ad)
 {
 	MTWF_PRINT("Step 1:\n");
-	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("iwpriv %s set veri_pkt_head='type'-'subtype'-'addr1'-'addr2'-'addr3'\n", RTMP_OS_NETDEV_NAME(ad));
+	MTWF_PRINT("iwpriv %s set veri_pkt_head='type'-'subtype'-'addr1'-'addr2'-'addr3'\n", RTMP_OS_NETDEV_NAME(ad));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 	MTWF_PRINT("\nDescription:\n");
 	MTWF_PRINT("\tType: 0: MGMT, acceptable subtype: any subtype EXCEPT beacon of 802.11 mgmt pkt\n");
 	MTWF_PRINT("\tType: 1: CTRL, acceptable subtype: 8:BAR, PS-Poll:10, RTS:11\n");

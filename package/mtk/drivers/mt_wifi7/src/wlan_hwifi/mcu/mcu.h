@@ -31,6 +31,8 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-118: MCU 响应长度与响应缓冲容量判界
+ * - ECR-v11-121: 固件信息查询移除无消费者的 fw_ver_long 参数;
+ *   停用随 fw_ver_long 查找失去调用方的 mtk_mcu_mem_find, 原声明以注释保留
  */
 
 #ifndef __MTK_MCU_H
@@ -322,7 +324,7 @@ struct mtk_mcu_ops {
 	int (*rx_prepare)(struct mtk_hw_dev *dev, struct mtk_mcu_entry *mcu_entry, struct sk_buff *skb,
 		struct mtk_mcu_resp *resp);
 	void (*get_fw_info)(struct mtk_hw_dev *dev, struct mtk_mcu_entry *mcu_entry, char *fw_ver,
-		char *build_date, char *fw_ver_long);
+		char *build_date);/*ECR-v11-121*/
 	void (*set_fw_mode)(struct mtk_hw_dev *dev, struct mtk_mcu_entry *mcu_entry, u8 fw_mode);
 };
 
@@ -488,8 +490,11 @@ mtk_mcu_dest_2_s2d(u8 dest);
  *
  * Return: the location which we find the target, NULL if we can not find the target
  */
+/* ECR-v11-121: 随 fw_ver_long 查找移除后无调用方, 保留原声明, 当前整体注释停用 */
+/*
 const char *
 mtk_mcu_mem_find(const char *src, size_t src_len, const char *target, size_t target_len);
+*/
 
 /**
  * mtk_mcu_get_fw_info - Get fw version info
@@ -500,13 +505,11 @@ mtk_mcu_mem_find(const char *src, size_t src_len, const char *target, size_t tar
  * @mcu_type: type of mcu, ex: wa, wm, wo....
  * @fw_ver: fw version
  * @build_date: fw build date
- * @fw_ver_long: fw version built by server, ex:t-neptune.......
  *
  * Return: No need to return
  */
 void
-mtk_mcu_get_fw_info(struct mtk_hw_dev *dev, int mcu_type, char *fw_ver, char *build_date,
-			char *fw_ver_long);
+mtk_mcu_get_fw_info(struct mtk_hw_dev *dev, int mcu_type, char *fw_ver, char *build_date);/*ECR-v11-121*/
 
 /**
  * mtk_mcu_set_fw_mode - Set fw mode

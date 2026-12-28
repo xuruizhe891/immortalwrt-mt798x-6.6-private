@@ -43,7 +43,40 @@
  * - ECR-v11-116: show tpinfo 帮助补齐 DBG_LVL 级别并按实际分支列 Host option;
  *   show trinfo 跳过 HWIFI_SUPPORT 下的空 TxRing/RxRing 表、按侧分配 TX/RX 缓冲并把计数改十进制;
  *   Show_MibBucket_Proc 的 PD/MDRDY 计数改十进制; ShowSerProc 状态码附状态名
- * - ECR-v11-121: wtbl/wtbl_mlo_omac/dumpmem 空参数用法提示, devinfo 输出设备 MAC, stainfo 表头补 RSSI/SNR/Idle/Rate 单位与方向并说明附加行; psedata/tpinfo/mlmeinfo/descinfo 用法示例改用当前接口名; hwcfg_info 能力缺失提示; MibBucket 与 CloneMac 的 adjust 拼写修正; eht_config 标题 EHT 拼写修正; txdinfo/txqinfo/peerinfo 空参数用法提示; connStatus 非 APCLI 接口提示; freqlist 改 MTWF_PRINT; RTMPShowCfgValue 补输入命令名日志; crit_upd 帮助提示的 $(inf_name) 占位改当前接口名; twtsupportinfo 补 twt_support 取值说明; pauseinfo 补位图字节序与 WCID 映射说明; stainfo 附加行 Note 补全字段与尾部 Debug 字段说明, 每项重置 band_idx
+ * - ECR-v11-121: wtbl/wtbl_mlo_omac/dumpmem 空参数用法提示, devinfo 输出设备 MAC, stainfo 表头补 RSSI/SNR/Idle/Rate 单位与方向并说明附加行;
+ *   psedata/tpinfo/mlmeinfo/descinfo 用法示例使用当前接口名; hwcfg_info 入口判空与能力缺失提示; MibBucket 与 CloneMac 的 adjust 拼写修正;
+ *   eht_config 标题 EHT 拼写修正; txdinfo/txqinfo/peerinfo 空参数用法提示; connStatus 非 APCLI 接口提示; freqlist 使用 MTWF_PRINT;
+ *   txdinfo 参数改 kstrtoul 严格校验并检查 UINT 范围, TXD 读取失败返回失败, 地址常量使用无符号移位;
+ *   dumpmem 地址改 kstrtoul 严格校验, 读取失败输出错误并返回失败;
+ *   RTMPShowCfgValue 补输入命令名日志; crit_upd 帮助提示的 $(inf_name) 占位替换为当前接口名; twtsupportinfo 补 twt_support 取值说明;
+ *   pauseinfo 补位图字节序与 WCID 映射说明; stainfo 附加行 Note 补全字段与尾部 Debug 字段说明, 每项重置 band_idx;
+ *   stainfo=bss 的遍历返回按已打印成功处理, 子参数表头 MAC 列宽与数据对齐, dump_mac_table 数据行列宽随表头配置;
+ *   ShowChCtrl 由 HcShowChCtrlInfo(pAd) 直接逐行输出; dump_mac_table 补表头缩写说明; show_background_scan_info 补单位、百分比及 Current state/Scan type 名称;
+ *   Show_MibBucket_Proc 补时间单位与两个 Channel Busy Time 口径说明; show_eht_config 的 bw 附 EHT 带宽名称并检查 wdev 非空; show_mld_info 的 AP 分支检查 func_dev 非空; show_mac_cap_Proc 入口检查 ad 与 hdev_ctrl 非空并提示不支持;
+ *   wdev_type2str 包含 WDEV_TYPE_APCLI 类型名;
+ *   txopinfo 补 bitmap 位与优先级对应及 TXOP level 单位说明; partial_mib_info 说明计数为硬件 MIB 原始值;
+ *   partial_mib_info 参数只接受 0 或 1, 其他输入打印用法并返回失败;
+ *   wtbl/wtbl_mlo_omac 的 wcid 参数改用 kstrtol 严格校验, 非法值不再按 0 处理或回绕通过;
+ *   psedata 参数改用 sscanf 严格解析两个 0 至 255 的十进制数, 不再依赖全局 rstrtok 游标;
+ *   pauseinfo 检查适配器与物理设备指针, 打印前检查 pause/twt_pause 位图指针并判断 QueryCR 回调是否存在;
+ *   peerinfo 改用局部 strsep 解析 MAC, 分隔符不再缺 NUL 终止且拒绝多余段, 取 TR 表项前校验 wcid;
+ *   descinfo 参数改 kstrtol 严格解析并拒绝负索引, 避免 UINT8 下标越界;
+ *   driverinfo 固件信息查询移除无消费者的 fw_ver_long 参数, 每次查询前清空
+ *   版本与构建时间缓冲, 固件尾字段按字段长度读取;
+ *   sysinfo 打印 wdev 名称前判断 if_dev 为空, 避免空指针解引用;
+ *   tpinfo 参数改用局部 strsep 严格校验并拒绝非法值或多余段;
+ *   tpinfo 的 B 条计数按实际 band 输出, RX rate 统计遍历包含 160MHz 槽位;
+ *   mlmeinfo 参数严格校验, 输出前判断队列元素的 wdev 是否为空;
+ *   txqinfo 三段参数改用局部 strsep 严格解析并校验 wcid/pkt_type/q_idx 范围,
+ *   队列操作表为空时按不支持提示;
+ *   i2ce2pinfo 检查每块 EEPROM 读取返回状态, 读取失败时停止输出;
+ *   bainfo 参数改用局部逐段解析并严格校验十进制, 不再依赖全局 rstrtok,
+ *   修正多个 second_index 时末尾额外 Dump 0 的问题;
+ *   connStatus 校验 APCLI 接口索引上界并按 SsidLen 限长输出 SSID;
+ *   ShowBcnProc 与 ShowWifiInterruptCntProc 按实际频段数遍历; ShowSerProc2 入口检查 pAd 与 hdev_ctrl;
+ *   Show_MibBucket_Proc 非 idle 分支使用 MTWF_PRINT 用户可见输出;
+ *   Show_mldRec_Proc 的 MldRecIdx 按十进制严格解析, 空参数按 0 查询;
+ *   Show_PSTable_Proc 参数回显、Show_Mib_Info_Proc 运行错误提示与 Show_MacTable_Proc 子参数解析失败提示使用 MTWF_PRINT
  */
 /****************************************************************************
  ****************************************************************************
@@ -486,7 +519,6 @@ INT show_driverinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #ifdef HWIFI_SUPPORT
 	char fw_ver[16] = {0};
 	char build_date[16] = {0};
-	char fw_ver_long[128] = {0};
 #endif
 
 #ifdef CONFIG_AP_SUPPORT
@@ -505,11 +537,11 @@ INT show_driverinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	show_patch_info(pAd);
 	show_fw_info(pAd);
 #else
-	hwifi_get_fw_info(pAd, WM_CPU, fw_ver, build_date, fw_ver_long);
+	hwifi_get_fw_info(pAd, WM_CPU, fw_ver, build_date);/*ECR-v11-121*/
 	MTWF_PRINT("WM - FW ver: %s, build date: %s\n", fw_ver, build_date);
-	hwifi_get_fw_info(pAd, WA_CPU, fw_ver, build_date, fw_ver_long);
+	hwifi_get_fw_info(pAd, WA_CPU, fw_ver, build_date);/*ECR-v11-121*/
 	MTWF_PRINT("WA - FW ver: %s, build date: %s\n", fw_ver, build_date);
-	hwifi_get_fw_info(pAd, DSP_CPU, fw_ver, build_date, fw_ver_long);
+	hwifi_get_fw_info(pAd, DSP_CPU, fw_ver, build_date);/*ECR-v11-121*/
 	MTWF_PRINT("DSP- FW ver: %s, build date: %s\n", fw_ver, build_date);
 #endif /* !HWIFI_SUPPORT */
 
@@ -5032,7 +5064,7 @@ INT Set_Debug_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 format_error:
 	MTWF_PRINT("Format error! correct format:\n");
-	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("iwpriv %s set Debug=[DebugLevel]:[DebugCat]:[DebugSubCat]\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT("iwpriv %s set Debug=[DebugLevel]:[DebugCat]:[DebugSubCat]\n", RTMP_OS_NETDEV_NAME(pAd));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 	MTWF_PRINT("\t[DebugLevel]:0~6 or ?\n");
 	MTWF_PRINT("\t[DebugCat]:0~31 or ?, optional\n");
 	MTWF_PRINT("\t[DebugSubCat]:0~31 or ?, optional\n");
@@ -5654,7 +5686,8 @@ INT	Show_WifiSysInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 INT Show_DescInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 #ifdef RTMP_MAC_PCI
-	INT32 i, resource_idx;
+	INT32 i;/*ECR-v11-121*/
+	long resource_idx = -1;/*ECR-v11-121*/
 	RXD_STRUC *pRxD;
 	TXD_STRUC *pTxD;
 #ifdef CFG_BIG_ENDIAN
@@ -5674,17 +5707,20 @@ INT Show_DescInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	}
 
 	if (arg != NULL && strlen(arg)) {
-		resource_idx = os_str_tol(arg, 0, 10);
+		/* ECR-v11-121: 严格解析十进制资源索引 */
+		if (kstrtol(arg, 10, &resource_idx) != 0)
+			goto err;
 	} else {
 		goto err;
 	}
 
+	/*ECR-v11-121*/
 	if (rtstrcasecmp(dir, "tx")) {
-		if (resource_idx < hif->tx_res_num) {
+		if (resource_idx >= 0 && resource_idx < hif->tx_res_num) {
 			UINT16 tx_ring_size;
-			tx_ring = pci_get_tx_ring_by_ridx(hif, resource_idx);
+			tx_ring = pci_get_tx_ring_by_ridx(hif, (UINT8)resource_idx);
 			tx_ring_size = tx_ring->ring_size;
-			MTWF_PRINT("Tx Ring %d ---------------------------------\n", resource_idx);
+			MTWF_PRINT("Tx Ring %d ---------------------------------\n", (int)resource_idx);
 
 			for (i = 0; i < tx_ring->ring_size; i++) {
 				pDMAHeaderBufVA = (UCHAR *)tx_ring->Cell[i].DmaBuf.AllocVa;
@@ -5720,14 +5756,15 @@ INT Show_DescInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 					MTWF_PRINT("pkt is null\n");
 			}
 		} else {
-			MTWF_PRINT("Tx resource_idx %d out of range\n", resource_idx);
+			MTWF_PRINT("Tx resource_idx %ld out of range\n", resource_idx);/*ECR-v11-121*/
 		}
 	} else if (rtstrcasecmp(dir, "rx")) {
-		if (resource_idx < hif->rx_res_num) {
+		/*ECR-v11-121*/
+		if (resource_idx >= 0 && resource_idx < hif->rx_res_num) {
 			UINT16 RxRingSize;
-			rx_ring = pci_get_rx_ring_by_ridx(hif, resource_idx);
+			rx_ring = pci_get_rx_ring_by_ridx(hif, (UINT8)resource_idx);
 			RxRingSize = rx_ring->ring_size;
-			MTWF_PRINT("Rx Ring %d ---------------------------------\n", resource_idx);
+			MTWF_PRINT("Rx Ring %d ---------------------------------\n", (int)resource_idx);
 
 			for (i = 0; i < RxRingSize; i++) {
 #ifdef CFG_BIG_ENDIAN
@@ -5747,7 +5784,7 @@ INT Show_DescInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 					MTWF_PRINT("RXD null!!\n");
 			}
 		} else {
-			MTWF_PRINT("Rx resource_idx %d out of range\n", resource_idx);
+			MTWF_PRINT("Rx resource_idx %ld out of range\n", resource_idx);/*ECR-v11-121*/
 		}
 	} else {
 		goto err;
@@ -5755,7 +5792,7 @@ INT Show_DescInfo_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 
 err:
-	/* ECR-v11-121: 用法示例改用当前 netdev 名, 不再输出 shell 变量占位 $(inf_name) 与 $(tx/rx) */
+	/* ECR-v11-121: 用法示例使用当前 netdev 名, 不输出 shell 变量占位 $(inf_name) 与 $(tx/rx) */
 	MTWF_PRINT("Usage:   iwpriv %s show descinfo=tx:<resource_idx> or descinfo=rx:<resource_idx>\n",
 		RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("Example: iwpriv %s show descinfo=tx:0\n",
@@ -13002,6 +13039,8 @@ static INT dump_mac_table(RTMP_ADAPTER *pAd, UINT32 ent_type, BOOLEAN bReptCli)
 	/* ECR-v11-121: 说明每个 STA 行后的附加行字段含义、BSS/BN 与尾部字段 */
 	MTWF_PRINT("Note: additional per-STA lines after each STA row show MaxCap, sta-max-cap, HT Operating Mode, wdev, HTC_ICVErr, HTC_AAD_OM_Force, i/btwt, Time(hh:mm:ss), M2uPackets/M2UBytes and MLR CAPs\n");
 	MTWF_PRINT("Note: BSS/BN = func_tb_idx/band_idx; MCS(T/R) shows NSS-MCS for VHT/HE/EHT; trailing fields after Rate/QosMap are DebugFIFOCount,DebugTxCount,ratio%%; sta_cnt=total (per-band counts)\n");
+	/* ECR-v11-121: 补表头缩写说明 */
+	MTWF_PRINT("Note: PhMd=PHY mode, BW=bandwidth, SGI=short guard interval, STBC=space-time block coding, T/R=TX/RX, PSM=power save mode, WMM=Wi-Fi Multimedia, MIMOPS=MIMO power save\n");
 
 
 	/* Get connected station rx rate info, use multi sta get by group*/
@@ -13178,12 +13217,22 @@ static INT dump_mac_table(RTMP_ADAPTER *pAd, UINT32 ent_type, BOOLEAN bReptCli)
 			if (os_snprintf_error(temp_str_len, ret)) {
 				MTWF_PRINT("%s: final_name snprintf error!\n", __func__);
 			}
+			/*ECR-v11-121*/
+#ifdef CONFIG_HOTSPOT_R2
 			MTWF_PRINT("%-14s", tmp_str);
+#else
+			MTWF_PRINT("%-12s", tmp_str);
+#endif /* CONFIG_HOTSPOT_R2 */
 			ret = snprintf(tmp_str, temp_str_len, "%s/%s", get_bw_str_stainfo(bw, BW_FROM_TXRX_INFO), get_bw_str_stainfo(bw_r, BW_FROM_TXRX_INFO));
 			if (os_snprintf_error(temp_str_len, ret)) {
 				MTWF_PRINT("%s: final_name snprintf error!\n", __func__);
 			}
+			/*ECR-v11-121*/
+#ifdef CONFIG_HOTSPOT_R2
 			MTWF_PRINT("%-10s", tmp_str);
+#else
+			MTWF_PRINT("%-9s", tmp_str);
+#endif /* CONFIG_HOTSPOT_R2 */
 #ifdef DOT11_VHT_AC
 
 			if (phy_mode >= MODE_VHT) {
@@ -13282,7 +13331,12 @@ static INT dump_mac_table(RTMP_ADAPTER *pAd, UINT32 ent_type, BOOLEAN bReptCli)
 				}
 			}
 
+			/*ECR-v11-121*/
+#ifdef CONFIG_HOTSPOT_R2
 			MTWF_PRINT("%-15s", tmp_str);
+#else
+			MTWF_PRINT("%-14s", tmp_str);
+#endif /* CONFIG_HOTSPOT_R2 */
 			ret = snprintf(tmp_str, temp_str_len, "%s/%s",
 				 get_gi_str(phy_mode, sgi),
 				 get_gi_str(phy_mode_r, sgi_r));
@@ -13328,8 +13382,14 @@ static INT dump_mac_table(RTMP_ADAPTER *pAd, UINT32 ent_type, BOOLEAN bReptCli)
 		} else
 #endif /* RACTRL_FW_OFFLOAD_SUPPORT */
 		{
+			/*ECR-v11-121*/
+#ifdef CONFIG_HOTSPOT_R2
+			MTWF_PRINT("%-14s", get_phymode_str(pEntry->HTPhyMode.field.MODE));
+			MTWF_PRINT("%-10s", get_bw_str(pEntry->HTPhyMode.field.BW, BW_FROM_OID));
+#else
 			MTWF_PRINT("%-12s", get_phymode_str(pEntry->HTPhyMode.field.MODE));
 			MTWF_PRINT("%-9s", get_bw_str(pEntry->HTPhyMode.field.BW, BW_FROM_OID));
+#endif /* CONFIG_HOTSPOT_R2 */
 #ifdef DOT11_VHT_AC
 
 			if (pEntry->HTPhyMode.field.MODE >= MODE_VHT) {
@@ -13348,7 +13408,12 @@ static INT dump_mac_table(RTMP_ADAPTER *pAd, UINT32 ent_type, BOOLEAN bReptCli)
 				}
 			}
 
+			/*ECR-v11-121*/
+#ifdef CONFIG_HOTSPOT_R2
+			MTWF_PRINT("%-15s", tmp_str);
+#else
 			MTWF_PRINT("%-14s", tmp_str);
+#endif /* CONFIG_HOTSPOT_R2 */
 			MTWF_PRINT("%-13d", pEntry->HTPhyMode.field.ShortGI);
 			MTWF_PRINT("%-10d", pEntry->HTPhyMode.field.STBC);
 		}
@@ -13549,8 +13614,7 @@ INT Show_MacTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				if (check_aid)
 					ret = entrytb_traversal(pAd, traversal_func_dump_entry_rate_by_aid, (void *)&check_aid);
 			} else {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-					"rate_str parse fail\n");
+				MTWF_PRINT("rate_str parse fail\n");/*ECR-v11-121*/
 			}
 			return ret;
 		}
@@ -13567,8 +13631,7 @@ INT Show_MacTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 					ret = entrytb_traversal(pAd, traversal_func_dump_entry_psm_by_aid, (void *)&check_aid);
 				return ret;
 			} else {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-					"psm_str parse fail\n");
+				MTWF_PRINT("psm_str parse fail\n");/*ECR-v11-121*/
 				return ret;
 			}
 		}
@@ -13583,8 +13646,7 @@ INT Show_MacTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			if (pch)
 				check_bssidx = (UINT32)os_str_tol(pch + 1, 0, 10);
 			else {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-					"bss_str parse fail\n");
+				MTWF_PRINT("bss_str parse fail\n");/*ECR-v11-121*/
 				return ret;
 			}
 
@@ -13592,9 +13654,14 @@ INT Show_MacTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			bss_search.need_print_field_name = 1;
 
 			MTWF_PRINT("%s check_bssidx:%d associated entries\n", __func__, check_bssidx);
-			ret = entrytb_traversal(pAd, traversal_func_dump_entry_associated_to_bss, (void *)&bss_search);
+			/*
+			 * ECR-v11-121: traversal_func_dump_entry_associated_to_bss 始终返回 FALSE,
+			 * 使 entrytb_traversal 遍历全部表项; 该返回值不是打印成功判据,
+			 * 此处直接返回 TRUE, 避免 show 分发把已打印结果误判为 -EINVAL
+			 */
+			entrytb_traversal(pAd, traversal_func_dump_entry_associated_to_bss, (void *)&bss_search);
 
-			return ret;
+			return TRUE;/*ECR-v11-121*/
 		}
 	}
 
@@ -13684,13 +13751,13 @@ INT Show_Mib_Info_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		pObj = (POS_COOKIE) pAd->OS_Cookie;
 
 		if (pObj == NULL) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-				"pObj is NULL\n");
+			MTWF_PRINT("pObj is NULL\n");/*ECR-v11-121*/
 			return FALSE;
 		}
 
-		if (arg != NULL && strlen(arg)) {
-			pAd->partial_mib_show_en = os_str_tol(arg, 0, 10);
+		/* ECR-v11-121: 参数只接受 0 或 1, 避免非法值写入 partial_mib_show_en 并改变芯片侧计数分支 */
+		if (arg != NULL && (strcmp(arg, "0") == 0 || strcmp(arg, "1") == 0)) {
+			pAd->partial_mib_show_en = (arg[0] == '1') ? 1 : 0;
 		} else {
 			goto err;
 		}
@@ -13700,13 +13767,14 @@ INT Show_Mib_Info_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			if (VALID_MBSS(pAd, apidx))
 				wdev = &pAd->ApCfg.MBSSID[apidx].wdev;
 			else {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-					"Invalid apidx: %d!\n", apidx);
+				MTWF_PRINT("Invalid apidx: %d!\n", apidx);/*ECR-v11-121*/
 				goto err;
 			}
 
 			BandIdx = HcGetBandByWdev(wdev);
 
+			/* ECR-v11-121: 说明计数为硬件 MIB 原始值, 时间类字段未换算显示单位 */
+			MTWF_PRINT("Note: counters are raw hardware MIB values; time-domain counters are not converted to a display unit\n");
 			MTWF_PRINT("%s RX FCS Error Count         = %d\n", __func__,
 				pAd->WlanCounters.RxFcsErrorCount.u.LowPart);
 			MTWF_PRINT("%s RX FIFO Overflow Count     = %d\n", __func__,
@@ -13787,8 +13855,7 @@ INT Show_PSTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT32 ent_type = ENTRY_CLIENT;
 	struct _RTMP_CHIP_DBG *chip_dbg = hc_get_chip_dbg(pAd->hdev_ctrl);
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
-		"arg=%s\n", (arg == NULL ? "" : arg));
+	MTWF_PRINT("arg=%s\n", (arg == NULL ? "" : arg));/*ECR-v11-121*/
 
 	if (arg && strlen(arg)) {
 		if (rtstrcasecmp(arg, "sta") == TRUE)
@@ -13810,48 +13877,71 @@ INT Show_PSTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT Show_BaTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	CHAR *tok;
-	ULONG first_index, second_index;
+	/*ECR-v11-121*/
+	const CHAR *p;
+	CHAR token[32];
+	ULONG first_index = 0, second_index = 0;
+	unsigned long parsed = 0;
+	int field = 0;
 
-	tok = rstrtok(arg, ":");
-
-	if (tok) {
-		first_index = os_str_toul(tok, NULL, 10);
-
-		switch (first_index) {
-		case 0:
-			while (tok) {
-				tok = rstrtok(NULL, ":");
-				if (tok) {
-					second_index = os_str_toul(tok, NULL, 10);
-					ba_resource_dump_all(pAd, second_index);
-				} else {
-					ba_resource_dump_all(pAd, 0);
-				}
-			}
-			break;
-		case 1:
-			ba_reordering_resource_dump_all(pAd);
-			break;
-		case 2:
-			while (tok) {
-				tok = rstrtok(NULL, ":");
-				if (tok) {
-					second_index = os_str_toul(tok, NULL, 10);
-					ba_reodering_resource_dump(pAd, second_index);
-				}
-			}
-			break;
-		case 3:
-			ba_resource_raw_dump(pAd);
-			break;
-		}
-	} else {
+	if (arg == NULL || strlen(arg) == 0) {
 		ba_resource_dump_all(pAd, 0);
+		MTWF_PRINT("Dump BaTable info arg = %s\n", arg ? arg : "");
+		return TRUE;
 	}
+
+	/* ECR-v11-121: 局部逐段解析, 不修改 arg 且不依赖全局 rstrtok */
+	p = arg;
+	while (1) {
+		const CHAR *colon = strchr(p, ':');
+		size_t len = colon ? (size_t)(colon - p) : strlen(p);
+
+		if (len == 0 || len >= sizeof(token)) {
+			MTWF_PRINT("usage: show bainfo[=<first_index>[:<second_index>...]]\n");
+			MTWF_PRINT("Dump BaTable info arg = %s\n", arg);
+			return FALSE;
+		}
+		memcpy(token, p, len);
+		token[len] = '\0';
+		if (token[0] == '-' || kstrtoul(token, 10, &parsed) != 0 ||
+		    parsed > 0xffffffffUL) {
+			MTWF_PRINT("usage: show bainfo[=<first_index>[:<second_index>...]]\n");
+			MTWF_PRINT("Dump BaTable info arg = %s\n", arg);
+			return FALSE;
+		}
+
+		if (field == 0) {
+			first_index = (ULONG)parsed;
+			if (first_index == 1)
+				ba_reordering_resource_dump_all(pAd);
+			else if (first_index == 3)
+				ba_resource_raw_dump(pAd);
+		} else {
+			second_index = (ULONG)parsed;
+			if (first_index == 0) {
+				ba_resource_dump_all(pAd, second_index);
+			} else if (first_index == 2) {
+				if (second_index > 0xffff)
+					goto usage_error;
+				ba_reodering_resource_dump(pAd, (UINT16)second_index);
+			}
+		}
+		field++;
+		if (!colon)
+			break;
+		p = colon + 1;
+	}
+
+	if (field == 1 && first_index == 0)
+		ba_resource_dump_all(pAd, 0);
 
 	MTWF_PRINT("Dump BaTable info arg = %s\n", arg);
 	return TRUE;
+
+usage_error:/*ECR-v11-121*/
+	MTWF_PRINT("usage: show bainfo[=<first_index>[:<second_index>...]]\n");
+	MTWF_PRINT("Dump BaTable info arg = %s\n", arg);
+	return FALSE;
 }
 
 #ifdef DFS_VENDOR10_CUSTOM_FEATURE
@@ -13952,12 +14042,16 @@ INT show_wtbl_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("%s(): arg=%s\n", __func__, (arg == NULL ? "" : arg));
 
 	if (strlen(arg)) {
-		idx = os_str_toul(arg, NULL, 10);
-		if (idx < 0 || idx >= WTBL_MAX_NUM(pAd)) {
-			MTWF_PRINT("invalid wcid %d, range 0-%u\n", idx,
-				(unsigned int)(WTBL_MAX_NUM(pAd) - 1));
+		/*ECR-v11-121*/
+		long parsed = 0;
+
+		if (kstrtol(arg, 10, &parsed) != 0 || parsed < 0 ||
+		    parsed >= (long)WTBL_MAX_NUM(pAd)) {
+			MTWF_PRINT("invalid wcid %s, range 0-%u\n", arg,
+				(unsigned int)(WTBL_MAX_NUM(pAd) ? WTBL_MAX_NUM(pAd) - 1 : 0));
 			return FALSE;
 		}
+		idx = (int)parsed;/*ECR-v11-121*/
 		start = end = idx;
 	} else {
 		start = 0;
@@ -13996,12 +14090,16 @@ INT show_wtbl_mlo_omac_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("%s(): arg=%s\n", __func__, (arg == NULL ? "" : arg));
 
 	if (strlen(arg)) {
-		idx = os_str_toul(arg, NULL, 10);
-		if (idx < 0 || idx >= WTBL_MAX_NUM(pAd)) {
-			MTWF_PRINT("invalid wcid %d, range 0-%u\n", idx,
-				(unsigned int)(WTBL_MAX_NUM(pAd) - 1));
+		/*ECR-v11-121*/
+		long parsed = 0;
+
+		if (kstrtol(arg, 10, &parsed) != 0 || parsed < 0 ||
+		    parsed >= (long)WTBL_MAX_NUM(pAd)) {
+			MTWF_PRINT("invalid wcid %s, range 0-%u\n", arg,
+				(unsigned int)(WTBL_MAX_NUM(pAd) ? WTBL_MAX_NUM(pAd) - 1 : 0));
 			return FALSE;
 		}
+		idx = (int)parsed;/*ECR-v11-121*/
 	}
 
 	MTWF_PRINT("Dump WTBL entries info idx=%d\n", idx);
@@ -14117,10 +14215,8 @@ INT show_mib_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT32 ShowChCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	HcShowChCtrlInfo(pAd, arg);
-	/* ECR-v11-100: 底层把信道信息写入入参缓冲, 不回显则 show 路径无输出 */
-	if (arg)
-		MTWF_PRINT("%s", arg);
+	/* ECR-v11-121: 信道信息由 HcShowChCtrlInfo 直接逐行输出, 不写入入参缓冲回显 */
+	HcShowChCtrlInfo(pAd);
 	return TRUE;
 }
 
@@ -14134,7 +14230,7 @@ INT32 ShowFreqList(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return FALSE;
 	}
 
-	/* ECR-v11-121: 改用 MTWF_PRINT, 避免 NOTICE 调试等级过滤导致 show freqlist 无输出 */
+	/* ECR-v11-121: 使用 MTWF_PRINT, 避免 NOTICE 调试等级过滤导致 show freqlist 无输出 */
 	MTWF_PRINT("FreqListNum = %d\n", pChCtrl->FreqListNum);
 
 	for (i = 0; (i < pChCtrl->FreqListNum) && (pChCtrl->FreqListNum <= MAX_NUM_OF_CHANNELS); i++) {
@@ -14233,6 +14329,9 @@ static void dump_tx_burst_info(struct _RTMP_ADAPTER *pAd)
 	UCHAR bss_idx = 0xff;
 
 	MTWF_PRINT("[%s]\n", __func__);
+	/* ECR-v11-121: 说明 bitmap 位与 prio 编号的对应关系及 TXOP level 单位 */
+	MTWF_PRINT("Note: bitmap bit n corresponds to prio n (0=DEFAULT, 1=NEAR_FAR, 2=2G_INFRA, 3=MULTI_CLIENT, 4=PEAK_TP, 5=WMM, 6=UL)\n");
+	MTWF_PRINT("Note: prio level is the raw TXOP level (unit 32us); the value in parentheses is converted ms\n");
 
 	do {
 		if (wdev[idx] == NULL)
@@ -14350,23 +14449,18 @@ INT32 ShowPseInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT32 ShowPseData(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	CHAR *Param;
-	UINT8 StartFID, FrameNums;
+	UINT8 StartFID = 0, FrameNums = 0;/*ECR-v11-121*/
+	unsigned int start = 0, frames = 0;/*ECR-v11-121*/
+	char extra = 0;/*ECR-v11-121*/
 	struct _RTMP_CHIP_DBG *chip_dbg = hc_get_chip_dbg(pAd->hdev_ctrl);
 
-	Param = rstrtok(arg, ",");
-
-	if (Param != NULL)
-		StartFID = os_str_tol(Param, 0, 10);
-	else
+	/* ECR-v11-121: 严格解析 startfid,framenums 两段 0-255 十进制数, 不修改入参且不依赖全局 rstrtok 游标 */
+	if (arg == NULL || sscanf(arg, "%u,%u%c", &start, &frames, &extra) != 2 ||
+	    start > 0xff || frames > 0xff)
 		goto error;
 
-	Param = rstrtok(NULL, ",");
-
-	if (Param != NULL)
-		FrameNums = os_str_tol(Param, 0, 10);
-	else
-		goto error;
+	StartFID = (UINT8)start;/*ECR-v11-121*/
+	FrameNums = (UINT8)frames;/*ECR-v11-121*/
 
 	if (chip_dbg->show_pse_data)
 		return chip_dbg->show_pse_data(pAd->hdev_ctrl, StartFID, FrameNums);
@@ -14377,7 +14471,7 @@ INT32 ShowPseData(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 error:
 	/* ECR-v11-100: 参数不足时只打印用法, 按成功返回; 用户看到用法提示即已达成目的 */
-	/* ECR-v11-121: 空参数加引号避免双空格; 示例接口名改用当前 netdev 名 */
+	/* ECR-v11-121: 空参数加引号避免双空格; 示例接口名使用当前 netdev 名 */
 	MTWF_PRINT("param = \"%s\" not correct\n", arg ? arg : "");
 	MTWF_PRINT("usage: iwpriv %s show psedata=startfid,framenums\n",
 		RTMP_OS_NETDEV_NAME(pAd));
@@ -14399,29 +14493,49 @@ INT ShowPLEInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 INT show_pause_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UINT16 i, x, ac_idx;
-	UINT8  band_num = PD_GET_BAND_NUM(pAd->physical_dev);
+	UINT8  band_num;/*ECR-v11-121*/
 	UINT8 *pu8Raw = NULL;
-	struct _RTMP_CHIP_DBG *chip_dbg = hc_get_chip_dbg(pAd->hdev_ctrl);
+	struct _RTMP_CHIP_DBG *chip_dbg;/*ECR-v11-121*/
 	UINT32 QueryCR = 0;
-	struct pause_bitmap_ *ppause_bitmap = &(pAd->physical_dev->pause_bitmap);
+	struct pause_bitmap_ *ppause_bitmap = NULL;/*ECR-v11-121*/
+
+	/* ECR-v11-121: 适配器与物理设备未就绪时直接返回, 避免空指针解引用 */
+	if (!pAd || !pAd->physical_dev || !pAd->hdev_ctrl) {
+		MTWF_PRINT("%s: adapter not ready\n", __func__);
+		return FALSE;
+	}
+	band_num = PD_GET_BAND_NUM(pAd->physical_dev);
+	chip_dbg = hc_get_chip_dbg(pAd->hdev_ctrl);
+	ppause_bitmap = &(pAd->physical_dev->pause_bitmap);
 
 	/* iwpriv ra0 show pauseinfo=[QueryCR] */
 	if (arg != NULL)
 		QueryCR = os_str_toul(arg, 0, 10);
 
 	if (QueryCR) {
-		if (chip_dbg->get_pause_by_band)
+	/*ECR-v11-121*/
+		if (chip_dbg->get_pause_by_band) {
 			for (i = 0; i < band_num; i++) {
 				if (chip_dbg->get_pause_by_band(pAd->hdev_ctrl, arg, i) != TRUE) {
 					MTWF_PRINT("BandIdx = %d can't show_pause_proc() by CR!\n", i);
-				return FALSE;
+					return FALSE;
+				}
 			}
+		} else {
+			MTWF_PRINT("show_pause_proc by CR is not supported on this chip\n");
+			return FALSE;
 		}
 	} else {
 		if (get_sta_pause_by_cmd(pAd) != TRUE) {
 			MTWF_PRINT("can't show_pause_proc() by CMD!\n");
 			return FALSE;
 		}
+	}
+
+	/* ECR-v11-121: 位图数组未分配时避免解引用空指针 */
+	if (!ppause_bitmap->pause || !ppause_bitmap->twt_pause) {
+		MTWF_PRINT("pause bitmap is not allocated\n");
+		return FALSE;
 	}
 
 	/* ECR-v11-121: 说明 DW 字节序与 WCID 位映射, 避免原始字节无法解读 */
@@ -14471,7 +14585,7 @@ INT show_drr_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT show_TXD_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	UINT fid;
+	unsigned long fid = 0;/*ECR-v11-121*/
 
 	if (arg == NULL || strlen(arg) == 0) {
 		/* ECR-v11-121: 空参数打印用法, 避免只有 Invalid argument */
@@ -14479,8 +14593,13 @@ INT show_TXD_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return FALSE;
 	}
 
-	fid = simple_strtol(arg, 0, 16);
-	return ShowTXDInfo(pAd, fid);
+	/* ECR-v11-121: 严格解析十六进制 FID, 非法输入不再按 0 读取 */
+	if (kstrtoul(arg, 16, &fid) != 0 || fid > 0xffffffffUL) {
+		MTWF_PRINT("invalid fid %s, usage: show txdinfo=<hex_fid>\n", arg);
+		return FALSE;
+	}
+
+	return ShowTXDInfo(pAd, (UINT)fid);/*ECR-v11-121*/
 }
 
 INT32 get_sta_pause_by_cmd(RTMP_ADAPTER *pAd)
@@ -14514,7 +14633,7 @@ INT ShowTXDInfo(RTMP_ADAPTER *pAd, UINT fid)
 		return FALSE;
 
 	os_zero_mem(data, DUMP_MEM_SIZE);
-	Addr = 0xa << 28 | fid << cap->fid_shift; /* TXD addr: 0x{a}{fid}{0000}*/
+	Addr = (0xaU << 28) | ((UINT)fid << cap->fid_shift); /* TXD addr: 0x{a}{fid}{0000}*//*ECR-v11-121*/
 
 #ifdef WIFI_UNIFIED_COMMAND
 	if (cap->uni_cmd_support) {
@@ -14537,6 +14656,10 @@ INT ShowTXDInfo(RTMP_ADAPTER *pAd, UINT fid)
 						data[i + 3], data[i + 2], data[i + 1], data[i]);
 				pNextRegPair++;
 			}
+		} else {
+			/* ECR-v11-121: 读取失败不输出零值 DW 与 TMAC 解析 */
+			MTWF_PRINT("%s: read TXD failed (ret=%d)\n", __func__, Ret);
+			return FALSE;
 		}
 	} else
 #endif /* WIFI_UNIFIED_COMMAND */
@@ -14555,6 +14678,7 @@ INT show_mem_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT i = 0;
 	UINT Addr;
+	unsigned long addr = 0;/*ECR-v11-121*/
 #ifdef WIFI_UNIFIED_COMMAND
 	RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
 	INT32 Ret = NDIS_STATUS_SUCCESS;
@@ -14566,7 +14690,13 @@ INT show_mem_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return TRUE;
 	}
 
-	Addr = os_str_tol(arg, 0, 16);
+	/* ECR-v11-121: 严格解析十六进制地址, 非法输入不再按地址 0 读取 */
+	if (kstrtoul(arg, 16, &addr) != 0 || addr > 0xffffffffUL) {
+		MTWF_PRINT("invalid addr %s\n", arg);
+		MTWF_PRINT("usage: show dumpmem=<hex_addr>\n");
+		return FALSE;
+	}
+	Addr = (UINT)addr;/*ECR-v11-121*/
 
 #ifdef WIFI_UNIFIED_COMMAND
 	if (cap->uni_cmd_support) {
@@ -14587,6 +14717,10 @@ INT show_mem_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				pNextRegPair = &RegPair[i];
 				MTWF_PRINT("addr 0x%08x: 0x%08x\n", pNextRegPair->Register, pNextRegPair->Value);
 			}
+		/*ECR-v11-121*/
+		} else {
+			MTWF_PRINT("%s: read memory failed (ret=%d)\n", __func__, Ret);
+			return FALSE;
 		}
 	} else
 #endif /* WIFI_UNIFIED_COMMAND */
@@ -14647,17 +14781,23 @@ INT show_stainfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	INT i;
 	ULONG DataRate = 0, irqflags;
 	UCHAR mac_addr[MAC_ADDR_LEN];
+	RTMP_STRING *cursor = arg;/*ECR-v11-121*/
 	RTMP_STRING *token;
-	CHAR sep[1] = {':'};
 	MAC_TABLE_ENTRY *pEntry = NULL;
 	STA_TR_ENTRY *tr_entry;
 	struct seq_ctrl_t *seq_ctrl = NULL;
 
+	/*ECR-v11-121*/
+	if (arg == NULL) {
+		MTWF_PRINT("usage: show peerinfo=<xx:xx:xx:xx:xx:xx>\n");
+		return FALSE;
+	}
+
 	MTWF_PRINT("%s(): Input string=%s\n",
 			 __func__, arg);
 
-	for (i = 0, token = rstrtok(arg, &sep[0]); token && (i < MAC_ADDR_LEN);
-			token = rstrtok(NULL, &sep[0]), i++) {
+	/* ECR-v11-121: 使用局部游标 strsep, 分隔符使用字符串常量, 不再依赖全局 rstrtok 与缺 NUL 的数组 */
+	for (i = 0; cursor && *cursor && (i < MAC_ADDR_LEN) && (token = strsep(&cursor, ":")) != NULL; i++) {
 		MTWF_PRINT("%s(): token(len=%zu) =%s\n",
 				 __func__, strlen(token), token);
 
@@ -14669,8 +14809,8 @@ INT show_stainfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	MTWF_PRINT("%s(): i= %d\n", __func__, i);
 
-	if (i != 6) {
-		/* ECR-v11-121: 参数不足时打印用法 */
+	if ((i != MAC_ADDR_LEN) || (cursor != NULL)) {
+		/* ECR-v11-121: 参数不足或存在多余段时打印用法 */
 		MTWF_PRINT("usage: show peerinfo=<xx:xx:xx:xx:xx:xx>\n");
 		return FALSE;
 	}
@@ -14751,7 +14891,11 @@ INT show_stainfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("%-10d, %d, %d%%\n", pEntry->DebugFIFOCount, pEntry->DebugTxCount,
 		   (pEntry->DebugTxCount) ? ((pEntry->DebugTxCount - pEntry->DebugFIFOCount) * 100 / pEntry->DebugTxCount) : 0);
 	MTWF_PRINT("\n");
-	ASSERT(pEntry->wcid <= GET_MAX_UCAST_NUM(pAd));
+    /*ECR-v11-121*/
+	if (!IS_WCID_VALID(pAd, pEntry->wcid)) {
+		MTWF_PRINT("invalid wcid %d\n", pEntry->wcid);
+		return FALSE;
+	}
 	tr_entry = tr_entry_get(pAd, pEntry->wcid);
 	MTWF_PRINT("Entry TxRx Info\n");
 	MTWF_PRINT("\tEntryType : %d\n", tr_entry->EntryType);
@@ -14804,7 +14948,7 @@ INT show_devinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UCHAR *pstr;
 
-	/* ECR-v11-121: 输出实际适配器 MAC, 不再只打印空标题 */
+	/* ECR-v11-121: 输出实际适配器 MAC */
 	MTWF_PRINT("Device MAC: "MACSTR"\n", MAC2STR(pAd->CurrentAddress));
 
 	if (pAd->OpMode == OPMODE_AP)
@@ -14878,8 +15022,11 @@ RTMP_STRING *wdev_type2str(int type)
 	case WDEV_TYPE_GC:
 		return wdev_type_str[6];
 
-	/*case WDEV_TYPE_APCLI:
-		return wdev_type_str[7];*/
+	/* ECR-v11-121: 恢复 APCLI 类型名, 与 greenapinfo 的 128=APCLI 说明一致 */
+#ifdef TXRX_STAT_SUPPORT
+	case WDEV_TYPE_APCLI:
+		return wdev_type_str[7];
+#endif /* TXRX_STAT_SUPPORT */
 
 	case WDEV_TYPE_REPEATER:
 		return wdev_type_str[8];
@@ -14934,7 +15081,7 @@ INT show_sysinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 			wdev = pAd->wdev_list[idx];
 			MTWF_PRINT("\n\t\tName/Type:%s/%s\n",
-					 RTMP_OS_NETDEV_GET_DEVNAME(wdev->if_dev),
+					 wdev->if_dev ? RTMP_OS_NETDEV_GET_DEVNAME(wdev->if_dev) : "N/A",/*ECR-v11-121*/
 					 wdev_type2str(wdev->wdev_type));
 			MTWF_PRINT("\t\tWdev(list) Idx:%d\n", wdev->wdev_idx);
 			MTWF_PRINT("\t\tMacAddr:"MACSTR"\n", MAC2STR(wdev->if_addr));
@@ -15298,9 +15445,9 @@ static VOID show_counter_info(RTMP_ADAPTER *pAd, UINT32 en_rx_profiling)
 #ifdef CONFIG_CSO_SUPPORT
 	MTWF_PRINT ("\trx_cso_err_drop = %d\n", tr_cnt->rx_cso_err_drop);
 #endif
-	MTWF_PRINT ("\tB%u:RMAC_ppdu_drop = %u\n", i,
+	MTWF_PRINT ("\tB%u:RMAC_ppdu_drop = %u\n", hc_get_hw_band_idx(pAd),/*ECR-v11-121*/
 		pAd->mcli_ctl.RxPPDUDropCnt);
-	MTWF_PRINT ("\tB%u:RMAC_RXFIFO_NOT_ENOUGH = %u\n", i,
+	MTWF_PRINT ("\tB%u:RMAC_RXFIFO_NOT_ENOUGH = %u\n", hc_get_hw_band_idx(pAd),/*ECR-v11-121*/
 		pAd->mcli_ctl.RxFIFONotEnoughCnt);
 	pAd->mcli_ctl.RxPPDUDropCnt = pAd->mcli_ctl.RxFIFONotEnoughCnt = 0;
 
@@ -15345,7 +15492,7 @@ static VOID show_counter_info(RTMP_ADAPTER *pAd, UINT32 en_rx_profiling)
 				struct _rx_mod_cnt *retry_cnt = NULL;
 
 				rx_rate_data = FALSE;
-				for (bw_idx = 0 ; bw_idx < BW_160 ; bw_idx++) {
+				for (bw_idx = 0 ; bw_idx < ARRAY_SIZE(rx_rate_rc->mpdu_cnt) ; bw_idx++) {/*ECR-v11-121*/
 					mpdu_cnt = &pAd->tr_ctl.tr_cnt.rx_rate_rc.mpdu_cnt[bw_idx];
 					retry_cnt = &pAd->tr_ctl.tr_cnt.rx_rate_rc.retry_cnt[bw_idx];
 
@@ -15810,29 +15957,42 @@ INT show_tpinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UINT32 cpu = 0, option = 0;
 	UINT32 param0 = 0xFFFFFFFF, param1 = 0xFFFFFFFF;
-	CHAR *param;
+	RTMP_STRING *cursor = NULL, *param = NULL;/*ECR-v11-121*/
+	unsigned long parsed = 0;/*ECR-v11-121*/
+	int field = 0;/*ECR-v11-121*/
 
 	if (arg == NULL || strlen(arg) == 0)
 		goto err;
 
-	param = rstrtok(arg, "-");
+	/* ECR-v11-121: 使用局部游标解析四段十进制参数, 不再依赖全局 rstrtok 并拒绝非法值或多余段 */
+	cursor = arg;
+	while ((param = strsep(&cursor, "-")) != NULL) {
+		if (param[0] == '\0' ||
+		    kstrtoul(param, 10, &parsed) != 0 || parsed > 0xffffffffUL)
+			goto err;
 
-	if (param) {
-		cpu = os_str_tol(param, 0, 10);
-		param = rstrtok(NULL, "-");
-
-		if (param) {
-			option = os_str_toul(param, 0, 10);
-			param = rstrtok(NULL, "-");
-
-			if (param) {
-				param0 = os_str_tol(param, 0, 10);
-				param = rstrtok(NULL, "-");
-				if (param)
-					param1 = os_str_tol(param, 0, 10);
-			}
+		switch (field) {
+		case 0:
+			cpu = (UINT32)parsed;
+			break;
+		case 1:
+			option = (UINT32)parsed;
+			break;
+		case 2:
+			param0 = (UINT32)parsed;
+			break;
+		case 3:
+			param1 = (UINT32)parsed;
+			break;
+		default:
+			goto err;
 		}
+		field++;
 	}
+
+	/*ECR-v11-121*/
+	if (field == 0)
+		goto err;
 
 	if (cpu == 0)
 		show_tpinfo_host(pAd, option, param0, param1);
@@ -15845,7 +16005,7 @@ INT show_tpinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	return TRUE;
 err:
-	/* ECR-v11-121: 用法示例改用当前 netdev 名, 不再输出 shell 变量占位 $(inf_name) */
+	/* ECR-v11-121: 用法示例使用当前 netdev 名, 不输出 shell 变量占位 $(inf_name) */
 	MTWF_PRINT
 		("\tusage: iwpriv %s show tpinfo=[cpu]-[option]-[param0]-[param1]\n",
 		 RTMP_OS_NETDEV_NAME(pAd));
@@ -15865,7 +16025,8 @@ err:
 INT show_mlmeinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 #ifdef LINUX
-	UCHAR que_idx = 0;
+	INT que_idx = 0;/*ECR-v11-121*/
+	unsigned long parsed = 0;/*ECR-v11-121*/
 	ULONG tmp_idx;
 	MLME_QUEUE *pQueue = NULL;
 	MLME_QUEUE_ELEM *tmpElem = NULL;
@@ -15873,7 +16034,12 @@ INT show_mlmeinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (arg == NULL || strlen(arg) == 0)
 		goto err;
 
-	que_idx = (UCHAR)os_str_tol(arg, 0, 10);
+	/* ECR-v11-121: 参数严格解析, 拒绝负值、非法文本与超出队列编号的值 */
+	if (arg[0] == '-' || kstrtoul(arg, 10, &parsed) != 0 || parsed > 2) {
+		MTWF_PRINT("No mlme queue matched!, que_idx = %s\n", arg);
+		goto err;
+	}
+	que_idx = (INT)parsed;/*ECR-v11-121*/
 
 	switch (que_idx) {
 	case 0:
@@ -15903,8 +16069,10 @@ INT show_mlmeinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 	tmp_idx = 0;
 	list_for_each_entry(tmpElem, &pQueue->EntryInuseHead, list) {
+		/* ECR-v11-121: MlmeEnqueue 路径入队的元素 wdev 为 NULL, 不能直接解引用 */
 		MTWF_PRINT("IDX(%ld): Machine/MsgType = %ld/%ld, Wdev/Wcid(%d/%d)\n",
-			tmp_idx, tmpElem->Machine, tmpElem->MsgType, tmpElem->wdev->wdev_idx, tmpElem->Wcid);
+			tmp_idx, tmpElem->Machine, tmpElem->MsgType,
+			tmpElem->wdev ? tmpElem->wdev->wdev_idx : -1, tmpElem->Wcid);
 		tmp_idx++;
 	}
 	NdisReleaseSpinLock(&(pQueue->Lock));
@@ -15912,7 +16080,7 @@ INT show_mlmeinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 
 err:
-	/* ECR-v11-121: 用法示例改用当前 netdev 名, 不再输出 shell 变量占位 $(inf_name) */
+	/* ECR-v11-121: 用法示例使用当前 netdev 名, 不输出 shell 变量占位 $(inf_name) */
 	MTWF_PRINT("\tusage: iwpriv %s show mlmeinfo=[que_idx]\n",
 		RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\t[que_idx] 0: NormalQue, 1: HighQue, 2: LowQue\n");
@@ -16071,39 +16239,54 @@ INT show_swqinfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 INT show_txqinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	struct qm_ops *qm_ops = PD_GET_QM_OPS(pAd->physical_dev);
-	CHAR *param;
+	RTMP_STRING *cursor = NULL, *param = NULL;/*ECR-v11-121*/
+	unsigned long parsed = 0;/*ECR-v11-121*/
+	UINT32 wcid_val = 0, pkt_type_val = 0, q_idx_val = 0;/*ECR-v11-121*/
 	UINT16 wcid = 0;
 	UCHAR q_idx = 0;
 	enum PACKET_TYPE pkt_type = 0;
+	int field = 0;/*ECR-v11-121*/
 
 	MTWF_PRINT
-			 ("%s::param = %s\n", __func__, arg);
+			 ("%s::param = %s\n", __func__, arg ? arg : "");/*ECR-v11-121*/
 
-	if (arg == NULL)
+	if (arg == NULL || strlen(arg) == 0)/*ECR-v11-121*/
 		goto error;
 
-	param = rstrtok(arg, ":");
+	/* ECR-v11-121: 使用局部游标解析三段十进制参数, 非法字符、缺段、多余段或越界均拒绝 */
+	cursor = arg;
+	while ((param = strsep(&cursor, ":")) != NULL) {
+		if (param[0] == '\0' || param[0] == '-' ||
+		    kstrtoul(param, 10, &parsed) != 0 || parsed > 0xffffffffUL)
+			goto error;
 
-	if (param != NULL)
-		wcid = os_str_tol(param, 0, 10);
-	else
+		switch (field) {
+		case 0:
+			wcid_val = (UINT32)parsed;
+			break;
+		case 1:
+			pkt_type_val = (UINT32)parsed;
+			break;
+		case 2:
+			q_idx_val = (UINT32)parsed;
+			break;
+		default:
+			goto error;
+		}
+		field++;
+	}
+
+	/*ECR-v11-121*/
+	if (field != 3 || !IS_WCID_VALID(pAd, wcid_val) ||
+	    pkt_type_val >= PACKET_TYPE_NUM || q_idx_val > 0xff)
 		goto error;
 
-	param = rstrtok(NULL, ":");
+    /*ECR-v11-121*/
+	wcid = (UINT16)wcid_val;
+	pkt_type = (enum PACKET_TYPE)pkt_type_val;
+	q_idx = (UCHAR)q_idx_val;
 
-	if (param != NULL)
-		pkt_type = os_str_tol(param, 0, 10);
-	else
-		goto error;
-
-	param = rstrtok(NULL, ":");
-
-	if (param != NULL)
-		q_idx = os_str_tol(param, 0, 10);
-	else
-		goto error;
-
-	if (qm_ops->sta_dump_queue) {
+	if (qm_ops && qm_ops->sta_dump_queue) {
 		MTWF_PRINT
 			 ("%s::wcid = %d, pkt_type = %d, q_idx = %d\n",
 			  __func__, wcid, pkt_type, q_idx);
@@ -16280,7 +16463,8 @@ INT RTMPIoctlConnStatus(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT i = 0;
 	POS_COOKIE pObj;
-	UCHAR ifIndex;
+	UINT ifIndex;/*ECR-v11-121*/
+	UINT ssid_len;/*ECR-v11-121*/
 	BOOLEAN bConnect = FALSE;
 	struct wifi_dev *wdev = NULL;
 #ifdef MAC_REPEATER_SUPPORT
@@ -16298,9 +16482,17 @@ INT RTMPIoctlConnStatus(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	}
 
 	ifIndex = pObj->ioctl_if;
+	/* ECR-v11-121: ioctl_if 为 UINT, 先校验 APCLI 数量与 StaCfg 数组上界再索引 */
+	if ((ifIndex >= MAX_APCLI_NUM) || (ifIndex >= ARRAY_SIZE(pAd->StaCfg))) {
+		MTWF_PRINT("Invalid APCLI interface index (%u)\n", ifIndex);
+		return FALSE;
+	}
 	wdev = &pAd->StaCfg[ifIndex].wdev;
 	if (!wdev)
 		return FALSE;
+	ssid_len = pAd->StaCfg[ifIndex].SsidLen;/*ECR-v11-121*/
+	if (ssid_len > MAX_LEN_OF_SSID)/*ECR-v11-121*/
+		ssid_len = MAX_LEN_OF_SSID;/*ECR-v11-121*/
 	MTWF_PRINT ("=============================================================\n");
 
 	if (((GetAssociatedAPByWdev(pAd, wdev)) != NULL) && (pAd->StaCfg[ifIndex].SsidLen != 0)) {
@@ -16313,8 +16505,10 @@ INT RTMPIoctlConnStatus(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				&& (tr_entry->PortSecured == WPA_802_1X_PORT_SECURED)) {
 				if (pEntry->wdev == &pAd->StaCfg[ifIndex].wdev) {
 					MTWF_PRINT
-							 ("ApCli%d         Connected AP : "MACSTR"   SSID:%s\n",
-							  ifIndex, MAC2STR(pEntry->Addr), pAd->StaCfg[ifIndex].Ssid);
+					/*ECR-v11-121*/
+							 ("ApCli%u         Connected AP : "MACSTR"   SSID:%.*s\n",
+							  ifIndex, MAC2STR(pEntry->Addr), (int)ssid_len,
+							  pAd->StaCfg[ifIndex].Ssid);
 					bConnect = TRUE;
 #ifdef MWDS
 
@@ -16333,8 +16527,10 @@ INT RTMPIoctlConnStatus(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 					 && (tr_entry->PortSecured == WPA_802_1X_PORT_SECURED)) {
 				if (pEntry->wdev == &pAd->StaCfg[ifIndex].wdev) {
 					MTWF_PRINT
-							 ("Rept[wcid=%-3d] Connected AP : "MACSTR"   SSID:%s\n",
-							  i, MAC2STR(pEntry->Addr), pAd->StaCfg[ifIndex].Ssid);
+					/*ECR-v11-121*/
+							 ("Rept[wcid=%-3d] Connected AP : "MACSTR"   SSID:%.*s\n",
+							  i, MAC2STR(pEntry->Addr), (int)ssid_len,
+							  pAd->StaCfg[ifIndex].Ssid);
 					bConnect = TRUE;
 				}
 			}
@@ -16343,12 +16539,12 @@ INT RTMPIoctlConnStatus(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		}
 
 		if (!bConnect)
-			MTWF_PRINT ("ApCli%d Connected AP : Disconnect\n", ifIndex);
+			MTWF_PRINT ("ApCli%u Connected AP : Disconnect\n", ifIndex);/*ECR-v11-121*/
 	} else
-		MTWF_PRINT ("ApCli%d Connected AP : Disconnect\n", ifIndex);
+		MTWF_PRINT ("ApCli%u Connected AP : Disconnect\n", ifIndex);/*ECR-v11-121*/
 
 #ifdef MAC_REPEATER_SUPPORT
-	MTWF_PRINT ("ApCli%d CliLinkMap ra:", ifIndex);
+	MTWF_PRINT ("ApCli%u CliLinkMap ra:", ifIndex);/*ECR-v11-121*/
 
 	for (MbssIdx = 0; MbssIdx < pAd->ApCfg.BssidNum; MbssIdx++) {
 		pMbssToCliLinkMap = &pAd->ApCfg.MbssToCliLinkMap[MbssIdx];
@@ -19732,6 +19928,7 @@ INT show_i2ce2pinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	UINT isVaild = 0;
 	UCHAR preview[EFUSE_BLOCK_SIZE * 16];
 	UINT preview_len = 0;
+	INT32 read_ret;/*ECR-v11-121*/
 
 	UNUSED(Arg);
 
@@ -19742,7 +19939,13 @@ INT show_i2ce2pinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 
 		for (offset = 0; offset < sizeof(preview); offset += EFUSE_BLOCK_SIZE) {
 			os_fill_mem(value, EFUSE_BLOCK_SIZE, 0);
-			UniCmdEepromAccessRead(pAd, offset, value, &isVaild, EFUSE_BLOCK_SIZE);
+			/*ECR-v11-121*/
+			isVaild = 0;
+			read_ret = UniCmdEepromAccessRead(pAd, offset, value, &isVaild, EFUSE_BLOCK_SIZE);
+			if (read_ret != 0) {
+				MTWF_PRINT("read eeprom offset 0x%04x failed (ret=%d)\n", offset, read_ret);
+				return FALSE;
+			}
 			if (isVaild <= 0)
 				os_fill_mem(value, EFUSE_BLOCK_SIZE, 0xff);
 			os_move_mem(&preview[offset], value, EFUSE_BLOCK_SIZE);
@@ -19772,7 +19975,13 @@ INT show_i2ce2pinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	for (offset = preview_len; offset < length; offset += EFUSE_BLOCK_SIZE) {
 		MTWF_PRINT("offset 0x%04x: ", offset);
 		os_fill_mem(value, EFUSE_BLOCK_SIZE, 0);
-		UniCmdEepromAccessRead(pAd, offset, value, &isVaild, EFUSE_BLOCK_SIZE);
+		/*ECR-v11-121*/
+		isVaild = 0;
+		read_ret = UniCmdEepromAccessRead(pAd, offset, value, &isVaild, EFUSE_BLOCK_SIZE);
+		if (read_ret != 0) {
+			MTWF_PRINT("\nread eeprom offset 0x%04x failed (ret=%d)\n", offset, read_ret);
+			return FALSE;
+		}
 
 		if (isVaild <= 0)
 			os_fill_mem(value, EFUSE_BLOCK_SIZE, 0xff);
@@ -20119,7 +20328,7 @@ INT RTMPShowCfgValue(
 	return Status;
 }
 
-#define WIFI_INTERRUPT_NUM_MAX  1
+/* #define WIFI_INTERRUPT_NUM_MAX  1 *//*ECR-v11-121*/
 
 INT32 ShowWifiInterruptCntProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
@@ -20129,10 +20338,21 @@ INT32 ShowWifiInterruptCntProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT32 WifiIntMask = 0xF;
 	UCHAR BandIdx;
 	UINT32 WifiIntIdx;
+	UINT32 band_num;/*ECR-v11-121*/
 	INT32 ret;
 	INT32 status = TRUE;
 
-	for (BandIdx = 0; BandIdx < CFG_WIFI_RAM_BAND_NUM; BandIdx++) {
+	/*ECR-v11-121*/
+	if (!pAd || !pAd->physical_dev) {
+		MTWF_PRINT("device not ready\n");
+		return FALSE;
+	}
+	/* ECR-v11-121: 按实际频段数查询, 避免 MT7992 上对不存在的 band 2 发查询 */
+	band_num = PD_GET_BAND_NUM(pAd->physical_dev);
+	if ((band_num == 0) || (band_num > CFG_WIFI_RAM_BAND_NUM))
+		band_num = CFG_WIFI_RAM_BAND_NUM;
+
+	for (BandIdx = 0; BandIdx < band_num; BandIdx++) {/*ECR-v11-121*/
 		os_zero_mem(WifiIntCnt, sizeof(WifiIntCnt));
 		ret = MtCmdGetWifiInterruptCnt(pAd, BandIdx, WifiIntMaxNum, WifiIntMask, WifiIntCnt);
 		/* ECR-v11-110: 固件命令超时时 WifiIntCnt 保持零值, 不能当作有效计数打印 */
@@ -20315,25 +20535,35 @@ INT set_background_scan_notify(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT show_background_scan_info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
+	/* ECR-v11-121: 状态与扫描类型名称与 bgnd_scan_cmm.h 的状态宏与 TYPE_BGND_* 对应, 名称表保持静态 */
+	static const char * const bgnd_state[5] = {"IDLE", "LISTEN", "RDD_DETEC", "CS_ANN", "WAIT"};
+	static const char * const bgnd_type[4] = {"disable", "partial", "continuous", "continuous_switch_ch"};
+	ULONG state = pAd->BgndScanCtrl.BgndScanStatMachine.CurrState;
+	UINT32 scan_type = pAd->BgndScanCtrl.ScanType & BGND_SCAN_TYPE_MASK;
+
 	MTWF_PRINT(" Background scan support = %d\n", pAd->BgndScanCtrl.BgndScanSupport);
 
+	/* ECR-v11-121: OneSecMibBucket 字段单位为 us, Noisy 为百分比, Current state 与 Scan type 补名称说明 */
 	if (pAd->BgndScanCtrl.BgndScanSupport == TRUE) {
 		MTWF_PRINT("===== Configuration =====\n");
-		MTWF_PRINT(" Channel busy time Threshold = %d\n", pAd->BgndScanCtrl.ChBusyTimeTH);
-		MTWF_PRINT(" Noisy Threshold = %d\n", pAd->BgndScanCtrl.NoisyTH);
+		MTWF_PRINT(" Channel busy time Threshold = %d us\n", pAd->BgndScanCtrl.ChBusyTimeTH);/*ECR-v11-121*/
+		MTWF_PRINT(" Noisy Threshold = %d %%\n", pAd->BgndScanCtrl.NoisyTH);/*ECR-v11-121*/
 		MTWF_PRINT(" IPI Idle Threshold (*8us) = %d\n", pAd->BgndScanCtrl.IPIIdleTimeTH);
 		MTWF_PRINT(" Scan Duration = %d ms\n", pAd->BgndScanCtrl.ScanDuration);
 		MTWF_PRINT(" Partial Scan Interval = %d second\n", pAd->BgndScanCtrl.PartialScanInterval);
 		MTWF_PRINT(" DriverTrigger support= %d\n", pAd->BgndScanCtrl.DriverTrigger);
 		MTWF_PRINT("===== Status / Statistic =====\n");
-		MTWF_PRINT(" One sec channel busy time = %d\n", pAd->OneSecMibBucket.ChannelBusyTimeCcaNavTx);
-		MTWF_PRINT(" One sec primary channel busy time = %d\n", pAd->OneSecMibBucket.ChannelBusyTime);
-		MTWF_PRINT(" One sec My Tx Airtime = %d\n", pAd->OneSecMibBucket.MyTxAirtime);
-		MTWF_PRINT(" One sec My Rx Airtime = %d\n", pAd->OneSecMibBucket.MyRxAirtime);
-		MTWF_PRINT(" IPI Idle time = %d\n", pAd->BgndScanCtrl.IPIIdleTime);
-		MTWF_PRINT(" Noisy = %d\n", pAd->BgndScanCtrl.Noisy);
-		MTWF_PRINT(" Current state = %ld\n", pAd->BgndScanCtrl.BgndScanStatMachine.CurrState);
-		MTWF_PRINT(" Scan type = %d\n", pAd->BgndScanCtrl.ScanType);
+		MTWF_PRINT(" One sec channel busy time = %d us\n", pAd->OneSecMibBucket.ChannelBusyTimeCcaNavTx);/*ECR-v11-121*/
+		MTWF_PRINT(" One sec primary channel busy time = %d us\n", pAd->OneSecMibBucket.ChannelBusyTime);/*ECR-v11-121*/
+		MTWF_PRINT(" One sec My Tx Airtime = %d us\n", pAd->OneSecMibBucket.MyTxAirtime);/*ECR-v11-121*/
+		MTWF_PRINT(" One sec My Rx Airtime = %d us\n", pAd->OneSecMibBucket.MyRxAirtime);/*ECR-v11-121*/
+		MTWF_PRINT(" IPI Idle time = %d (*8us)\n", pAd->BgndScanCtrl.IPIIdleTime);/*ECR-v11-121*/
+		MTWF_PRINT(" Noisy = %d %%\n", pAd->BgndScanCtrl.Noisy);/*ECR-v11-121*/
+		MTWF_PRINT(" Current state = %ld (%s)\n", pAd->BgndScanCtrl.BgndScanStatMachine.CurrState,
+			(state < ARRAY_SIZE(bgnd_state)) ? bgnd_state[state] : "Unknown");/*ECR-v11-121*/
+		MTWF_PRINT(" Scan type = 0x%x (bit[7:4]=band idx, bit[3:0]=type: %s)\n",
+			pAd->BgndScanCtrl.ScanType,
+			(scan_type < ARRAY_SIZE(bgnd_type)) ? bgnd_type[scan_type] : "Unknown");/*ECR-v11-121*/
 		/* MTWF_PRINT (" Interval count = %d\n", pAd->BgndScanCtrl.BgndScanIntervalCount); */
 		/* MTWF_PRINT (" Interval = %d\n", pAd->BgndScanCtrl.BgndScanInterval); */
 	}
@@ -22973,6 +23203,8 @@ INT Show_MibBucket_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 		MTWF_PRINT("====Band%d Enable = %d====\n", band_idx, pAd->OneSecMibBucket.Enabled);
 		MTWF_PRINT("====Band%d MsMibBucket Enabled = %d====\n", band_idx, pAd->MsMibBucket.Enabled);
+		/* ECR-v11-121: 补时间字段单位与两个 Channel Busy Time 口径说明 */
+		MTWF_PRINT("Note: time fields are in us; Channel Busy Time includes CCA NAV TX time, Primary Channel Busy Time covers primary channel only\n");
 		MTWF_PRINT("Channel Busy Time = %u\n", pAd->OneSecMibBucket.ChannelBusyTimeCcaNavTx);
 		MTWF_PRINT("Primary Channel Busy Time = %u\n", pAd->OneSecMibBucket.ChannelBusyTime);
 		MTWF_PRINT("OBSS Air Time = %u\n", pAd->OneSecMibBucket.OBSSAirtime);
@@ -22990,7 +23222,7 @@ INT Show_MibBucket_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("Rx Ofdm Green Mdry Time = %u\n", pAd->OneSecMibBucket.RxOfdmGreenMdrdyTime);
 		MTWF_PRINT("My MAC2PHY Tx Time = %u\n", pAd->OneSecMibBucket.MyMac2phyTxTime);
 
-		/* ECR-v11-121: 修正 ajust 拼写 */
+		/* ECR-v11-121: 修正 adjust 拼写 */
 		MTWF_PRINT("after adjust, my tx airtime = %u\n", pAd->OneSecMibBucket.MyAjustTxAirTime);
 		MTWF_PRINT("after adjust, my rx airtime = %u\n", pAd->OneSecMibBucket.MyAjustRxAirTime);
 		MTWF_PRINT("after adjust, obss airtime = %u\n", pAd->OneSecMibBucket.AjustObssAirTime);
@@ -23004,24 +23236,25 @@ INT Show_MibBucket_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 #ifdef ERR_RECOVERY
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+		/* ECR-v11-121: 非 idle 状态下 MibBucket 字段改用用户可见打印 */
+		MTWF_PRINT(
 				"====Band%d Enable = %d====\n", band_idx, pAd->OneSecMibBucket.Enabled);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+		MTWF_PRINT(
 				"Channel Busy Time = %u\n", pAd->OneSecMibBucket.ChannelBusyTimeCcaNavTx);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+		MTWF_PRINT(
 				"Primary Channel Busy Time = %u\n", pAd->OneSecMibBucket.ChannelBusyTime);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+		MTWF_PRINT(
 				"OBSS Air Time = %u\n", pAd->OneSecMibBucket.OBSSAirtime);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+		MTWF_PRINT(
 				"My Tx Air Time = %u\n", pAd->OneSecMibBucket.MyTxAirtime);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+		MTWF_PRINT(
 				"My Rx Air Time = %u\n", pAd->OneSecMibBucket.MyRxAirtime);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+		MTWF_PRINT(
 				"EDCCA Time = %u\n", pAd->OneSecMibBucket.EDCCAtime);
 		if (!IS_MT7915(pAd)) {
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+			MTWF_PRINT(
 					"PD count = %u\n", pAd->OneSecMibBucket.PdCount);
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+			MTWF_PRINT(
 					"MDRDY Count = %u\n", pAd->OneSecMibBucket.MdrdyCount);
 		}
 	}
@@ -23167,7 +23400,16 @@ INT32 ShowSerProc2(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	INT32 ret;
 	INT32 status = TRUE;
 #ifdef WIFI_UNIFIED_COMMAND
-	RTMP_CHIP_CAP *cap = hc_get_chip_cap(pAd->hdev_ctrl);
+	RTMP_CHIP_CAP *cap = NULL;/*ECR-v11-121*/
+#endif /* WIFI_UNIFIED_COMMAND */
+
+	/* ECR-v11-121: 入口检查适配器与 hdev_ctrl, 避免空指针读取 chip_cap 与 SER 状态 */
+	if (!pAd || !pAd->hdev_ctrl) {
+		MTWF_PRINT("%s: adapter not ready\n", __func__);
+		return FALSE;
+	}
+#ifdef WIFI_UNIFIED_COMMAND
+	cap = hc_get_chip_cap(pAd->hdev_ctrl);/*ECR-v11-121*/
 #endif /* WIFI_UNIFIED_COMMAND */
 
 	ShowSerProc(pAd, arg);
@@ -23218,10 +23460,26 @@ INT32 ShowBcnProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 #ifdef CONFIG_AP_SUPPORT
 	UINT32 band_idx = 0;
-	UINT32 cur_band = hc_get_hw_band_idx(pAd);
-	struct _RTMP_CHIP_DBG *chip_dbg = hc_get_chip_dbg(pAd->hdev_ctrl);
+	UINT32 band_num = 0;/*ECR-v11-121*/
+	UINT32 cur_band;/*ECR-v11-121*/
+	/*ECR-v11-121*/
+	struct _RTMP_CHIP_DBG *chip_dbg;
 
-	for (band_idx = 0; band_idx < CFG_WIFI_RAM_BAND_NUM; band_idx++) {
+	if (!pAd || !pAd->hdev_ctrl)
+		return FALSE;
+
+	cur_band = hc_get_hw_band_idx(pAd);
+	chip_dbg = hc_get_chip_dbg(pAd->hdev_ctrl);
+	/* ECR-v11-121: 按实际频段数遍历, 避免 两频段版本芯片时接受 band 2（第三频段） 并传入不存在的频段 */
+	if (pAd->physical_dev && PD_GET_BAND_NUM(pAd->physical_dev))
+		band_num = PD_GET_BAND_NUM(pAd->physical_dev);
+	else
+		band_num = CFG_WIFI_RAM_BAND_NUM;
+	/* ECR-v11-121: 频段数不超过硬件频段编号上限, 与 ShowWifiInterruptCntProc 的遍历上界一致 */
+	if (band_num > CFG_WIFI_RAM_BAND_NUM)
+		band_num = CFG_WIFI_RAM_BAND_NUM;
+
+	for (band_idx = 0; band_idx < band_num; band_idx++) {
 		/* ECR-v11-114: 空串按当前接口所属 band 选择, 不再把空串解析为 band 0 */
 		if (arg != NULL && strlen(arg) > 0) {
 			if (band_idx != os_str_toul(arg, 0, 10))
@@ -23486,9 +23744,16 @@ INT32 show_e2p_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT32 show_hwcfg_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
+	/*ECR-v11-121*/
+	struct _RTMP_CHIP_OP *ops = NULL;
 
-	if (ops->show_hwcfg_info)
+	/* ECR-v11-121: 入口检查适配器与 hdev_ctrl 非空 */
+	if (!pAd || !pAd->hdev_ctrl) {
+		MTWF_PRINT("%s: adapter not ready\n", __func__);
+		return FALSE;
+	}
+	ops = hc_get_chip_ops(pAd->hdev_ctrl);
+	if (ops && ops->show_hwcfg_info)/*ECR-v11-121*/
 		ops->show_hwcfg_info(pAd);
 	else {
 		/* ECR-v11-121: 回调未实现时打印能力缺失提示, 避免只返回 Invalid argument */
@@ -24361,10 +24626,19 @@ INT Set_ixia_round_reset_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #ifdef WIFI_UNIFIED_COMMAND
 INT Show_mldRec_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	UINT32 MldRecIdx;
+	UINT32 MldRecIdx = 0;/*ECR-v11-121*/
+	unsigned long parsed = 0;/*ECR-v11-121*/
 	INT Status = NDIS_STATUS_SUCCESS;
 
-	MldRecIdx = os_str_tol(arg, 0, 10);
+	/* ECR-v11-121: 空参数按 0 查询; 非空参数按十进制严格解析并拒绝负号、非数字与多余字符 */
+	if (arg != NULL && arg[0] != '\0') {
+		if ((arg[0] == '-') || (kstrtoul(arg, 10, &parsed) != 0) ||
+		    (parsed > 0xffffffffUL)) {
+			MTWF_PRINT("invalid MldRecIdx\n");
+			return FALSE;
+		}
+		MldRecIdx = (UINT32)parsed;
+	}
 
 	if (MldRecIdx >= MAX_MLO_MGMT_SUPPORT_MLD_NUM) {
 		MTWF_PRINT("MldRecIdx should be less than %d\n",
@@ -24521,14 +24795,23 @@ INT show_eht_config(
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(
 			pAd, pObj->ioctl_if, pObj->ioctl_if_type);
-	struct wlan_config *cfg = (struct wlan_config *)wdev->wpf_cfg;
+	/*ECR-v11-121*/
+	struct wlan_config *cfg = NULL;
+	/* ECR-v11-121: EHT_BW_* 枚举名称 (0=20MHz, 1=20/40MHz, 2=80MHz, 3=160MHz, 4=320MHz) */
+	static const char * const eht_bw_str[] = {"20MHz", "20/40MHz", "80MHz", "160MHz", "320MHz"};
+	UCHAR eht_bw;
 
+	/* ECR-v11-121: wdev 为空时不访问 wpf_cfg */
+	if (!wdev) {
+		MTWF_PRINT("wdev not found\n");
+		return FALSE;
+	}
+	cfg = (struct wlan_config *)wdev->wpf_cfg;
 	if (!cfg) {
 		MTWF_PRINT("No wpf_cfg for this wdev?!\n");
 			return FALSE;
 	}
-	/* ECR-v11-121: 修正 EHT 拼写 */
-	MTWF_PRINT("Show EHT Config:\n");
+	MTWF_PRINT("Show EHT Config:\n");/* ECR-v11-121: 修正 EHT 拼写 */
 	MTWF_PRINT("\tnsep_priority_access_enable: %d\n",
 		wlan_config_get_nsep_priority_access(wdev));
 	MTWF_PRINT("\tnsep_unsolicited_epcs_response: %d\n",
@@ -24539,8 +24822,10 @@ INT show_eht_config(
 		wlan_config_get_txop_sharing_trigger(wdev));
 	MTWF_PRINT("\temlsr_mr: %d\n",
 		wlan_config_get_emlsr_mr(wdev));
-	MTWF_PRINT("\tbw: %d\n",
-		wlan_config_get_eht_bw(wdev));
+	/* ECR-v11-121: bw 字段附 EHT 带宽名称 */
+	eht_bw = wlan_config_get_eht_bw(wdev);
+	MTWF_PRINT("\tbw: %d (%s)\n", eht_bw,
+		(eht_bw < ARRAY_SIZE(eht_bw_str)) ? eht_bw_str[eht_bw] : "Unknown");
 	MTWF_PRINT("\ttx_nss: %d\n",
 		wlan_config_get_eht_tx_nss(wdev));
 	MTWF_PRINT("\trx_nss: %d\n",
@@ -24678,7 +24963,11 @@ INT show_mld_info(PRTMP_ADAPTER pAd, char *arg)
 #ifdef CONFIG_AP_SUPPORT
 	if (wdev->wdev_type == WDEV_TYPE_AP) {
 		pMbss = wdev->func_dev;
-		MTWF_PRINT("\tGrpIdx: %d\n", pMbss->mld_grp_idx);
+		/* ECR-v11-121: func_dev 为空时不访问 mld_grp_idx */
+		if (pMbss)
+			MTWF_PRINT("\tGrpIdx: %d\n", pMbss->mld_grp_idx);
+		else
+			MTWF_PRINT("\tGrpIdx: N/A\n");
 	}
 #endif
 
@@ -25375,12 +25664,18 @@ err:
 INT show_mac_cap_Proc(
 	struct _RTMP_ADAPTER *ad, RTMP_STRING *arg)
 {
-	struct _RTMP_CHIP_DBG *chip_dbg = hc_get_chip_dbg(ad->hdev_ctrl);
+	/*ECR-v11-121*/
+	struct _RTMP_CHIP_DBG *chip_dbg = NULL;
+
+	/* ECR-v11-121: 入口检查适配器与 hdev_ctrl 非空 */
+	if (!ad || !ad->hdev_ctrl)
+		return FALSE;
+	chip_dbg = hc_get_chip_dbg(ad->hdev_ctrl);/*ECR-v11-121*/
 
 	if (chip_dbg->show_mac_cap)
 		chip_dbg->show_mac_cap(ad);
 	else
-		MTWF_PRINT("chip_dbg->show_mac_cap is NULL.\n");
+		MTWF_PRINT("mac_cap is not supported on this chip(chip_dbg->show_mac_cap is NULL.)\n");/* ECR-v11-121: 面向用户提示不支持, 括号内保留 show_mac_cap 为空的回调字段信息便于定位 */
 
 	return TRUE;
 }

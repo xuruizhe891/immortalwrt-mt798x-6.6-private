@@ -14,7 +14,8 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-064: AndesSendCmdMsg 的钩子缺失分支补命令消息释放
- * - ECR-v11-121: channelinfo 输出去掉 ANSI 颜色转义
+ * - ECR-v11-121: channelinfo 输出使用纯文本, 直接逐行输出, 避免整段回显被单条 printk 记录截断;
+ *   入口校验设备指针与通道列表长度上界
  */
 #include "rt_config.h"
 #include "hdev/hdev.h"
@@ -1054,33 +1055,38 @@ BOOLEAN HcUpdateCsaCnt(RTMP_ADAPTER *pAd, struct wifi_dev *wdev)
 	return FALSE;
 }
 
-VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
+VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd)/*ECR-v11-121*/
 {
 	UCHAR BandIdx, ChIdx;
 	CHANNEL_CTRL *pChCtrl = NULL;
-	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
-	struct wifi_dev *wdev =
-		get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
-	char *pos = arg;
-	char *end = pos + 4096;
-	int ret;
+	POS_COOKIE pObj;
+	struct wifi_dev *wdev;
 
+	/* ECR-v11-121: 设备未就绪时直接返回, 避免解引用空指针 */
+	if (!pAd || !pAd->OS_Cookie || !pAd->hdev_ctrl || !pAd->physical_dev) {
+		MTWF_PRINT("Device not ready\n");
+		return;
+	}
+
+	pObj = (POS_COOKIE) pAd->OS_Cookie;
+	wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
 	if (wdev == NULL)
 		MTWF_PRINT("Get Wdev Fail!");
 	else {
 		BandIdx = hc_get_hw_band_idx(pAd);
 		pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+		/* ECR-v11-121: 超过 ChList 数组容量时拒绝遍历, 避免越界读取 */
+		if (pChCtrl->ChListNum > MAX_NUM_OF_CHANNELS) {
+			MTWF_PRINT("ChListNum is overrange.\n");
+			return;
+		}
 		if (pChCtrl->ChListNum == 0) {
-			/* ECR-v11-121: 去掉 ANSI 颜色转义, 日志中不再出现控制字符 */
-			ret = snprintf(pos, end-pos,
-				"BandIdx = %d, ChannelListNum = %d\n ",
+			/* ECR-v11-121: 输出纯文本, 不含 ANSI 颜色转义控制字符 */
+			MTWF_PRINT("BandIdx = %d, ChannelListNum = %d\n ",
 				BandIdx, pChCtrl->ChListNum);
-			if (os_snprintf_error(end-pos, ret))
-				return;
-			pos += ret;
 		} else {
-			ret = snprintf(pos, end-pos,
-				"BandIdx = %d\n"
+			/* ECR-v11-121: 逐行输出, 单条 printk 记录有长度上限, 整段回显会被内核截断 */
+			MTWF_PRINT("BandIdx = %d\n"
 				"UnifiedCountryConfig = %d\n"
 				"CountryCode = %s\n"
 				"%s = %d\n"
@@ -1096,36 +1102,20 @@ VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				WMODE_CAP_2G(wdev->PhyMode) ?
 				pAd->CommonCfg.CountryRegion : pAd->CommonCfg.CountryRegionForABand,
 				pChCtrl->ChListNum, pChCtrl->ChGrpABandEn, pChCtrl->ch_cfg.bw40_forbid);
-			if (os_snprintf_error(end-pos, ret))
-				return;
-			pos += ret;
 
 #ifdef CONFIG_6G_SUPPORT
 			if (WMODE_CAP_6G(wdev->PhyMode)) {
-				ret = snprintf(pos, end-pos,
-				"Channel   Pwr0/1   Flags   DFSEnable PSC   ChPri   CacDoneTimestamp\n");
-				if (os_snprintf_error(end-pos, ret))
-					return;
-				pos += ret;
+				MTWF_PRINT("Channel   Pwr0/1   Flags   DFSEnable PSC   ChPri   CacDoneTimestamp\n");/*ECR-v11-121*/
 			} else {
-				ret = snprintf(pos, end-pos,
-				"Channel   Pwr0/1   Flags   DFSEnable   ChPri   CacDoneTimestamp\n");
-				if (os_snprintf_error(end-pos, ret))
-					return;
-				pos += ret;
+				MTWF_PRINT("Channel   Pwr0/1   Flags   DFSEnable   ChPri   CacDoneTimestamp\n");/*ECR-v11-121*/
 			}
 #else
-			ret = snprintf(pos, end-pos,
-			"Channel   Pwr0/1   Flags   DFSEnable   ChPri   CacDoneTimestamp\n");
-			if (os_snprintf_error(end-pos, ret))
-				return;
-			pos += ret;
+			MTWF_PRINT("Channel   Pwr0/1   Flags   DFSEnable   ChPri   CacDoneTimestamp\n");/*ECR-v11-121*/
 #endif
 			for (ChIdx = 0; ChIdx < pChCtrl->ChListNum; ChIdx++) {
 #ifdef CONFIG_6G_SUPPORT
 				if (WMODE_CAP_6G(wdev->PhyMode)) {
-					ret = snprintf(pos, end-pos,
-					"#%-7d%4d/%d%8x%6d%10d%10u%20lu\n",
+					MTWF_PRINT("#%-7d%4d/%d%8x%6d%10d%10u%20lu\n",/*ECR-v11-121*/
 					pChCtrl->ChList[ChIdx].Channel,
 					pChCtrl->ChList[ChIdx].Power,
 					pChCtrl->ChList[ChIdx].Power2,
@@ -1134,13 +1124,8 @@ VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 					pChCtrl->ChList[ChIdx].PSC_Ch,
 					pChCtrl->ChList[ChIdx].Priority,
 					pChCtrl->ChList[ChIdx].cac_done_timestamp);
-
-					if (os_snprintf_error(end-pos, ret))
-						return;
-					pos += ret;
 				} else {
-					ret = snprintf(pos, end-pos,
-					"#%-7d%4d/%d%8x%6d%16u%20lu\n",
+					MTWF_PRINT("#%-7d%4d/%d%8x%6d%16u%20lu\n",/*ECR-v11-121*/
 					pChCtrl->ChList[ChIdx].Channel,
 					pChCtrl->ChList[ChIdx].Power,
 					pChCtrl->ChList[ChIdx].Power2,
@@ -1148,14 +1133,9 @@ VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 					pChCtrl->ChList[ChIdx].DfsReq,
 					pChCtrl->ChList[ChIdx].Priority,
 					pChCtrl->ChList[ChIdx].cac_done_timestamp);
-					if (os_snprintf_error(end-pos, ret))
-						return;
-					pos += ret;
-
 				}
 #else
-				ret = snprintf(pos, end-pos,
-				"#%-7d%4d/%d%8x%6d%16u%20lu\n",
+				MTWF_PRINT("#%-7d%4d/%d%8x%6d%16u%20lu\n",/*ECR-v11-121*/
 				pChCtrl->ChList[ChIdx].Channel,
 				pChCtrl->ChList[ChIdx].Power,
 				pChCtrl->ChList[ChIdx].Power2,
@@ -1163,9 +1143,6 @@ VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 				pChCtrl->ChList[ChIdx].DfsReq,
 				pChCtrl->ChList[ChIdx].Priority,
 				pChCtrl->ChList[ChIdx].cac_done_timestamp);
-				if (os_snprintf_error(end-pos, ret))
-					return;
-				pos += ret;
 #endif
 			}
 		}

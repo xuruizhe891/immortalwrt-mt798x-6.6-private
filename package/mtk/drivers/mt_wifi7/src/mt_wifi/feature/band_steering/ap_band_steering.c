@@ -338,9 +338,8 @@ INT Show_BndStrg_List(
 	table = &pAd->ApCfg.BndStrgTable;
 
 	if (!table->bInitialized) {
-		/* ECR-v11-121: 表未初始化是有效状态, 打印提示后返回成功而非 Invalid argument */
 		MTWF_PRINT("Table is not initialized.\n");
-		return TRUE;
+		return TRUE;/* ECR-v11-121: 表未初始化属于有效状态, 打印提示后按成功返回 */
 	}
 
 	if (arg == NULL)

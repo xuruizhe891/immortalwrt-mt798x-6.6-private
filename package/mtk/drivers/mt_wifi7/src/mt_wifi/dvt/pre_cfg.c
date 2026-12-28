@@ -27,7 +27,7 @@
  */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0; 帮助提示的 $(inf_name) 占位改当前接口名
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0; 帮助提示的 $(inf_name) 占位使用当前接口名
  */
 #ifdef PRE_CFG_SUPPORT
 #include "rt_config.h"
@@ -4058,7 +4058,7 @@ VOID _Show_PreCfg_Help_Proc(RTMP_ADAPTER *pAd)
 		MTWF_PRINT
 			("\t\tExample:\n");
 		MTWF_PRINT
-			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ ("\t\t\tiwpriv %s set precfg_peer=ap-add-06:0C:43:26:60:28-0xffff-0,1\n", RTMP_OS_NETDEV_NAME(pAd));
+			("\t\t\tiwpriv %s set precfg_peer=ap-add-06:0C:43:26:60:28-0xffff-0,1\n", RTMP_OS_NETDEV_NAME(pAd));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 		MTWF_PRINT
 			("\t\t\tiwpriv %s set precfg_peer=ap-connect-06:0C:43:26:60:28\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_PRINT

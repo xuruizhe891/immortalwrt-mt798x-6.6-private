@@ -1,7 +1,10 @@
 /*
  * ECR 变更索引:
- * - ECR-v11-110: DFS_CAC_R2 未启用时 opclass_ch_info 提示不支持
- * - ECR-v11-121: opclass_info 的 phy_mode 输出加 0x 前缀, 按当前 ioctl 接口选择 wdev 并说明 op class 为 0 的匹配条件; 未启用 DFS_CAC_R2 时通用 op class 生成与可用性检查函数移出条件编译并复用, 修复 num_of_op_class 恒为 0; channelset 空参数补 type/channel/phymode_idx 取值说明
+ * - ECR-v11-121: ShowGlobalOpCLassChInfo 在 DFS_CAC_R2 未启用时提示 opclass_ch_info 不支持;
+ *   opclass_info 的 phy_mode 输出加 0x 前缀, 按当前 ioctl 接口选择 wdev 并说明 op class 为 0 的匹配条件及 ht_bw/vht_bw/eht_bw 枚举取值;
+ *   channelset 空参数补 type/channel/phymode_idx 取值说明, 表头与数据列间补空格并说明 spacing 编码，参数改用局部游标严格解析并限制范围, 拒绝多余段, 查询前检查 wdev 为空;
+ *   map_set_op_class_info 写入 opClassInfo/opClassInfoExt 前检查 MAX_OP_CLASS 上界并校验 ch_list 容量;
+ *   在未启用 DFS_CAC_R2 时通用 op class 生成与可用性检查函数移出条件编译并复用, 修复 num_of_op_class 恒为 0
  */
 #ifdef DOT11_N_SUPPORT
 #include "rt_config.h"
@@ -2334,26 +2337,36 @@ INT Show_ChannelSet_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	RTMP_STRING *arg0_type = NULL, *arg1_channel = NULL, *arg2_phymode_idx = NULL;
 	POS_COOKIE	pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev = get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
+	RTMP_STRING *cursor = arg;
+	unsigned long parsed = 0;
 
-	arg0_type = strsep(&arg, ":"); /*0: show channel set, 1: find op class by channel */
-	arg1_channel = strsep(&arg, ":");
-	arg2_phymode_idx = strsep(&arg, ":"); /* 0: AN, 1: AC, 2: AX, 3: BE */
-
-	if (arg0_type == NULL || arg1_channel == NULL || arg2_phymode_idx == NULL) {
-		/* ECR-v11-121: 补参数取值说明, type 含义按 Type == 0 列信道集、非 0 查 op class 的实现 */
-		MTWF_PRINT("Invalid parameters\n");
-		MTWF_PRINT("usage: show channelset=<type>:<channel>:<phymode_idx>\n");
-		MTWF_PRINT("  type 0: show channel set, 1: find op class by channel\n");
-		MTWF_PRINT("  phymode_idx 0: AN, 1: AC, 2: AX, 3: BE\n");
-		return FALSE;
-	}
-
-	Type = os_str_tol(arg0_type, 0, 10);
-	Channel = os_str_tol(arg1_channel, 0, 10);
-	phymode_idx = os_str_tol(arg2_phymode_idx, 0, 10);
+	/* ECR-v11-121: 局部游标严格解析三段参数, 拒绝缺段、非法字符、越界与多余段 */
+	if (arg == NULL || strlen(arg) == 0)
+		goto invalid;
+	arg0_type = strsep(&cursor, ":"); /* 0: show channel set, 1: find op class by channel */
+	arg1_channel = strsep(&cursor, ":");
+	arg2_phymode_idx = strsep(&cursor, ":"); /* 0: AN, 1: AC, 2: AX, 3: BE */
+	if (arg0_type == NULL || arg1_channel == NULL || arg2_phymode_idx == NULL ||
+	    cursor != NULL || arg0_type[0] == '\0' || arg1_channel[0] == '\0' ||
+	    arg2_phymode_idx[0] == '\0')
+		goto invalid;
+	if (arg0_type[0] == '-' || arg1_channel[0] == '-' || arg2_phymode_idx[0] == '-' ||
+	    kstrtoul(arg0_type, 10, &parsed) != 0 || parsed > 0x7fffffffUL)
+		goto invalid;
+	Type = (int)parsed;
+	if (kstrtoul(arg1_channel, 10, &parsed) != 0 || parsed > 0xff)
+		goto invalid;
+	Channel = (int)parsed;
+	if (kstrtoul(arg2_phymode_idx, 10, &parsed) != 0 || parsed > 3)
+		goto invalid;
+	phymode_idx = (int)parsed;
 	MTWF_PRINT("Type = %d Channel = %d phymode_idx = %d\n", Type, Channel, phymode_idx);
 
 	if (Type != 0) {
+		if (wdev == NULL) {
+			MTWF_PRINT("wdev is NULL\n");
+			return FALSE;
+		}
 
 		switch (phymode_idx) {
 		case 0:
@@ -2385,7 +2398,9 @@ INT Show_ChannelSet_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 		return TRUE;
 	} else {
-		MTWF_PRINT("\n%-8s%-8s%-16s\n", "Regclass", "Spacing", "Channelset/CenterFreq");
+		/* ECR-v11-121: 表头列间补空格并说明 spacing 编码, 避免 Regclass 与 Spacing 相邻拼接 */
+		MTWF_PRINT("\n%-8s %-8s %-16s\n", "Regclass", "Spacing", "Channelset/CenterFreq");
+		MTWF_PRINT("Note: spacing uses BW_* values: 0=20MHz, 1=40MHz, 2=80MHz, 3=160MHz, 4=10MHz, 5=5MHz, 6=80+80MHz, 9=25MHz, 10=320MHz\n");
 
 		switch (phymode_idx) {
 		case 0: {
@@ -2394,7 +2409,7 @@ INT Show_ChannelSet_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			do {
 				int chset_idx = 0;
 
-				MTWF_PRINT("%-8d%-8d", reg_class[class_idx].reg_class, reg_class[class_idx].spacing);
+				MTWF_PRINT("%-8d %-8d", reg_class[class_idx].reg_class, reg_class[class_idx].spacing);/*ECR-v11-121*/
 
 				while (reg_class[class_idx].channel_set[chset_idx] != 0) {
 					MTWF_PRINT("%-2d,", reg_class[class_idx].channel_set[chset_idx]);
@@ -2415,7 +2430,7 @@ INT Show_ChannelSet_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			do {
 				int chset_idx = 0, cntr_freq_idx = 0;
 
-				MTWF_PRINT("%-8d%-8d", reg_class_vht[class_idx].reg_class, reg_class_vht[class_idx].spacing);
+				MTWF_PRINT("%-8d %-8d", reg_class_vht[class_idx].reg_class, reg_class_vht[class_idx].spacing);/*ECR-v11-121*/
 
 				while (reg_class_vht[class_idx].channel_set[chset_idx] != 0) {
 					MTWF_PRINT("%-2d,", reg_class_vht[class_idx].channel_set[chset_idx]);
@@ -2443,7 +2458,7 @@ INT Show_ChannelSet_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			do {
 				int chset_idx = 0, cntr_freq_idx = 0;
 
-				MTWF_PRINT("%-8d%-8d", reg_class_he[class_idx].reg_class, reg_class_he[class_idx].spacing);
+				MTWF_PRINT("%-8d %-8d", reg_class_he[class_idx].reg_class, reg_class_he[class_idx].spacing);/*ECR-v11-121*/
 
 				while (reg_class_he[class_idx].channel_set[chset_idx] != 0) {
 					MTWF_PRINT("%-2d,", reg_class_he[class_idx].channel_set[chset_idx]);
@@ -2470,7 +2485,7 @@ INT Show_ChannelSet_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			do {
 				int chset_idx = 0, cntr_freq_idx = 0;
 
-				MTWF_PRINT("%-8d%-8d", reg_class_eht[class_idx].reg_class, reg_class_eht[class_idx].spacing);
+				MTWF_PRINT("%-8d %-8d", reg_class_eht[class_idx].reg_class, reg_class_eht[class_idx].spacing);/*ECR-v11-121*/
 
 				while (reg_class_eht[class_idx].channel_set[chset_idx] != 0) {
 					MTWF_PRINT("%-2d,", reg_class_eht[class_idx].channel_set[chset_idx]);
@@ -2496,7 +2511,7 @@ INT Show_ChannelSet_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			do {
 				int chset_idx = 0;
 
-				MTWF_PRINT("%-8d%-8d", reg_class[class_idx].reg_class, reg_class[class_idx].spacing);
+				MTWF_PRINT("%-8d %-8d", reg_class[class_idx].reg_class, reg_class[class_idx].spacing);/*ECR-v11-121*/
 
 				while (reg_class[class_idx].channel_set[chset_idx] != 0) {
 					MTWF_PRINT("%-2d,", reg_class[class_idx].channel_set[chset_idx]);
@@ -2514,6 +2529,13 @@ INT Show_ChannelSet_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	}
 
 	return TRUE;
+
+invalid:/* ECR-v11-121: 补参数取值说明, type 含义按 Type == 0 列信道集、非 0 查 op class 的实现 */
+	MTWF_PRINT("Invalid parameters\n");
+	MTWF_PRINT("usage: show channelset=<type>:<channel>:<phymode_idx>\n");
+	MTWF_PRINT("  type 0: show channel set, 1: find op class by channel\n");
+	MTWF_PRINT("  phymode_idx 0: AN, 1: AC, 2: AX, 3: BE\n");
+	return FALSE;
 }
 
 INT Set_Reg_Domain_Proc(
@@ -2704,6 +2726,9 @@ UCHAR map_set_op_class_info(
 			continue;
 		}
 
+		/* ECR-v11-121: opClassInfoExt 最多 MAX_OP_CLASS 项, 满后停止写入 */
+		if (op_index >= MAX_OP_CLASS)
+			break;
 		chnNum = 0;
 		op_class->opClassInfoExt[op_index].op_class = chk_global_class;
 
@@ -2864,6 +2889,9 @@ UCHAR map_set_op_class_info(
 			continue;
 		}
 
+		/* ECR-v11-121: opClassInfo 最多 MAX_OP_CLASS 项, 满后停止写入 */
+		if (op_index >= MAX_OP_CLASS)
+			break;
 		chnNum = 0;
 		op_class->opClassInfo[op_index].op_class = chk_global_class;
 
@@ -2889,6 +2917,7 @@ UCHAR map_set_op_class_info(
 				break;
 			chValid = (UCHAR)check_global_opclass_channel_available(
 							pAd, wdev, chk_global_class, chk_ch);
+			/* ECR-v11-121: 校验 ch_list 容量后再写入信道 */
 			if (chValid &&
 				chnNum < sizeof(op_class->opClassInfo[op_index].ch_list)) {
 				op_class->opClassInfo[op_index].ch_list[chnNum] = chk_ch;
@@ -2975,7 +3004,7 @@ INT ShowGlobalOpCLassChInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("\n");
 	} while (reg_class_global[class_idx].global_class != 0);
 #else
-	/* ECR-v11-110: 本构建未启用 DFS_CAC_R2, 明确提示不支持 */
+	/* ECR-v11-121: 当DFS_CAC_R2 未启用时明确提示不支持 */
 	MTWF_PRINT("%s: opclass_ch_info is not supported on this chip\n", __func__);
 #endif /* DFS_CAC_R2 */
 
@@ -2994,6 +3023,7 @@ INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UCHAR vht_bw = 0;
 	UCHAR ht_bw = 0;
 	UCHAR eht_bw = 0;
+	/* ECR-v11-121: 预置 pObj 为空 */
 	POS_COOKIE pObj = NULL;
 
 	if (!pAd)
@@ -3041,6 +3071,8 @@ INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* ECR-v11-121: 十六进制模式值加 0x 前缀 */
 	MTWF_PRINT("phy_mode=0x%x ht_bw=%d vht_bw=%d eht_bw=%d\n",
 				wdev->PhyMode, ht_bw, vht_bw, eht_bw);
+	/* ECR-v11-121: 说明 ht_bw/vht_bw/eht_bw 枚举取值 */
+	MTWF_PRINT("Note: ht_bw 0=20MHz,1=40MHz; vht_bw 0=20/40MHz,1=80MHz,2=160MHz,3=80+80MHz,4=320MHz; eht_bw 0=20MHz,1=20/40MHz,2=80MHz,3=160MHz,4=320MHz\n");
 	MTWF_PRINT("num_of_op_class=%d, is_40M_bw_disable=%d\n",
 				info->num_of_op_class,
 				info->is_40M_bw_disable);
@@ -3105,6 +3137,7 @@ INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UCHAR vht_bw = 0;
 	UCHAR ht_bw = 0;
 	UCHAR eht_bw = 0;
+	/* ECR-v11-121: 预置 pObj 为空 */
 	POS_COOKIE pObj = NULL;
 
 	if (!pAd)
@@ -3133,6 +3166,7 @@ INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	os_alloc_mem(NULL, (UCHAR **)&tmp_str, 1000);
 	os_alloc_mem(NULL, (UCHAR **)&info, sizeof(wdev_op_class_info));
 
+	/* ECR-v11-121: 校验分配结果, 失败时释放已分配缓冲并返回失败 */
 	if (tmp_str == NULL || info == NULL) {
 		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_CHN, DBG_LVL_ERROR, "Memory allocation failed\n");
 		if (tmp_str != NULL)
@@ -3152,6 +3186,8 @@ INT ShowOpClassInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	/* ECR-v11-121: 十六进制模式值加 0x 前缀 */
 	MTWF_PRINT("phy_mode=0x%x ht_bw=%d vht_bw=%d eht_bw=%d\n",
 				wdev->PhyMode, ht_bw, vht_bw, eht_bw);
+	/* ECR-v11-121: 说明 ht_bw/vht_bw/eht_bw 枚举取值 */
+	MTWF_PRINT("Note: ht_bw 0=20MHz,1=40MHz; vht_bw 0=20/40MHz,1=80MHz,2=160MHz,3=80+80MHz,4=320MHz; eht_bw 0=20MHz,1=20/40MHz,2=80MHz,3=160MHz,4=320MHz\n");
 	MTWF_PRINT("num_of_op_class=%d\n", info->num_of_op_class);
 	/* ECR-v11-121: op class 为 0 时说明匹配条件 */
 	if (info->num_of_op_class == 0)

@@ -18,7 +18,9 @@
  * - ECR-v11-110: ShowPcLpHistory 写调试选择寄存器前保存原值并在读取结束后恢复;
  *   show wfdma_dump 打开文件补 O_TRUNC 与 filp_close
  * - ECR-v11-114: chip_dump_mib_info 按参数选择 band; chip_show_bcn_info 移除空参调用
- *   Show_Mib_Info_Proc 产生的用法错误输出
+ *   Show_Mib_Info_Proc 产生的用法错误输出;
+ * - ECR-v11-121: fw_dbg_info 说明 PC/LR 为固件地址及可对照的符号范围; txcmd queue empty 位图附位段说明;
+ *   wtbl 的 LWTBL DW3/DW9 字段表每个位域只列一项, keyloc 改用 13 位字段全 1 无效值判定并保留旧 11 位无效值检查, clear_keyloc 按字段掩码写入全 1
  */
 
 #ifdef MT7993
@@ -1611,7 +1613,8 @@ static VOID chip_show_txcmdq_info(RTMP_ADAPTER *pAd,
 		HW_IO_READ32(pAd->hdev_ctrl, TXCMD_STAT_ADDR, &ple_txcmd_stat);
 		HW_IO_READ32(pAd->hdev_ctrl, NATIVE_TXCMD_STAT_ADDR, &ple_native_txcmd_stat);
 
-		MTWF_PRINT("BN%d non-native/native txcmd queue empty = %x/%x\n",
+		/* ECR-v11-121: 注明队列空位图位段含义 */
+		MTWF_PRINT("BN%d non-native/native txcmd queue empty = %x/%x (1 = empty; bit0-15 = AC00-AC33 TXCMD, bit16-20 = ALT/TF/TWT_TSF_TF/TWT_DL/TWT_UL)\n",
 				band_idx, ple_txcmd_stat,
 				ple_native_txcmd_stat);
 
@@ -2143,6 +2146,7 @@ static VOID parse_fmac_lwtbl_DW2(RTMP_ADAPTER *pAd, uint8_t *lwtbl)
 	}
 }
 
+/* ECR-v11-121: DW3 字段表每项对应唯一掩码, 避免同一位域重复打印 */
 static struct {
 	RTMP_STRING *name;
 	UINT32 mask;
@@ -2158,7 +2162,6 @@ static struct {
 	{"ULPF_IDX",        WF_LWTBL_ULPF_IDX_MASK,             WF_LWTBL_ULPF_IDX_SHIFT,	FALSE},
 	{"RIBF",            WF_LWTBL_RIBF_MASK,                 NO_SHIFT_DEFINE,	FALSE},
 	{"BYPASS_TXSMM",    WF_LWTBL_BYPASS_TXSMM_MASK,         NO_SHIFT_DEFINE,	TRUE},
-	{"TBF_HT",          WF_LWTBL_TBF_HT_MASK,               NO_SHIFT_DEFINE,	FALSE},
 	{"TBF_HT",          WF_LWTBL_TBF_HT_MASK,               NO_SHIFT_DEFINE,	FALSE},
 	{"TBF_VHT",         WF_LWTBL_TBF_VHT_MASK,              NO_SHIFT_DEFINE,	FALSE},
 	{"TBF_HE",          WF_LWTBL_TBF_HE_MASK,               NO_SHIFT_DEFINE,	FALSE},
@@ -2383,6 +2386,7 @@ static VOID parse_fmac_lwtbl_DW8(RTMP_ADAPTER *pAd, uint8_t *lwtbl)
 	}
 }
 
+/* ECR-v11-121: DW9 字段表每项对应唯一掩码, 避免同一位域重复打印 */
 static struct {
 	RTMP_STRING *name;
 	UINT32 mask;
@@ -2390,7 +2394,6 @@ static struct {
 	UCHAR new_line;
 } WTBL_LMAC_DW9[] = {
 	{"RX_AVG_MPDU_SIZE",    WF_LWTBL_RX_AVG_MPDU_SIZE_MASK,    WF_LWTBL_RX_AVG_MPDU_SIZE_SHIFT,	FALSE},
-	{"PRITX_SW_MODE",       WF_LWTBL_PRITX_SW_MODE_MASK,       NO_SHIFT_DEFINE,	FALSE},
 	{"PRITX_SW_MODE",       WF_LWTBL_PRITX_SW_MODE_MASK,       NO_SHIFT_DEFINE,	FALSE},
 	{"PRITX_ERSU",	        WF_LWTBL_PRITX_ERSU_MASK,	   NO_SHIFT_DEFINE,	FALSE},
 	{"PRITX_PLR",           WF_LWTBL_PRITX_PLR_MASK,           NO_SHIFT_DEFINE,	TRUE},
@@ -3249,6 +3252,12 @@ static VOID parse_fmac_uwtbl_pn_sn(RTMP_ADAPTER *pAd, UINT8 *uwtbl, UINT8 *lwtbl
 		parse_fmac_uwtbl_sn(pAd, uwtbl);
 }
 
+/* ECR-v11-121: UWTBL keyloc 字段为 13 位, 全 1 表示未配置槽位;
+ * 旧 INVALID_KEY_ENTRY 为 11 位布局的 0x7FF, 不能拦截 13 位全 1 值, 会误读 key 表 */
+#define INVALID_KEY_LOC0_VALUE (WF_UWTBL_KEY_LOC0_MASK >> WF_UWTBL_KEY_LOC0_SHIFT)
+#define INVALID_KEY_LOC1_VALUE (WF_UWTBL_KEY_LOC1_MASK >> WF_UWTBL_KEY_LOC1_SHIFT)
+#define INVALID_KEY_LOC2_VALUE (WF_UWTBL_KEY_LOC2_MASK >> WF_UWTBL_KEY_LOC2_SHIFT)
+
 static VOID dump_key_table(
 	RTMP_ADAPTER *pAd,
 	UINT_16 keyloc0,
@@ -3261,7 +3270,7 @@ static VOID dump_key_table(
 
 	MTWF_PRINT("\t\n");
 	MTWF_PRINT("\t%s:%d\n", "keyloc0", keyloc0);
-	if (keyloc0 != INVALID_KEY_ENTRY) {
+	if ((keyloc0 != INVALID_KEY_ENTRY) && (keyloc0 != INVALID_KEY_LOC0_VALUE)) {/*ECR-v11-121*/
 
 		/* Don't swap below two lines, halWtblReadRaw will
 		* write new value WF_WTBLON_TOP_WDUCR_ADDR
@@ -3283,7 +3292,7 @@ static VOID dump_key_table(
 	}
 
 	MTWF_PRINT("\t%s:%d\n", "keyloc1", keyloc1);
-	if (keyloc1 != INVALID_KEY_ENTRY) {
+	if ((keyloc1 != INVALID_KEY_ENTRY) && (keyloc1 != INVALID_KEY_LOC1_VALUE)) {/*ECR-v11-121*/
 		/* Don't swap below two lines, halWtblReadRaw will
 		* write new value WF_WTBLON_TOP_WDUCR_ADDR
 		*/
@@ -3304,7 +3313,7 @@ static VOID dump_key_table(
 	}
 
 	MTWF_PRINT("\t%s:%d\n", "keyloc2", keyloc2);
-	if (keyloc2 != INVALID_KEY_ENTRY) {
+	if ((keyloc2 != INVALID_KEY_ENTRY) && (keyloc2 != INVALID_KEY_LOC2_VALUE)) {/*ECR-v11-121*/
 		/* Don't swap below two lines, halWtblReadRaw will
 		* write new value WF_WTBLON_TOP_WDUCR_ADDR
 		*/
@@ -3329,9 +3338,9 @@ static VOID parse_fmac_uwtbl_key_info(RTMP_ADAPTER *pAd, uint8_t *uwtbl, uint8_t
 {
 	UINT_32 *addr = 0;
 	UINT_32 dw_value = 0;
-	uint16_t keyloc0 = INVALID_KEY_ENTRY;
-	uint16_t keyloc1 = INVALID_KEY_ENTRY;
-	uint16_t keyloc2 = INVALID_KEY_ENTRY;
+	uint16_t keyloc0 = INVALID_KEY_LOC0_VALUE;/*ECR-v11-121*/
+	uint16_t keyloc1 = INVALID_KEY_LOC1_VALUE;/*ECR-v11-121*/
+	uint16_t keyloc2 = INVALID_KEY_LOC2_VALUE;/*ECR-v11-121*/
 
 	/* UMAC WTBL DW 7 */
 	MTWF_PRINT("\t\n");
@@ -3589,17 +3598,18 @@ static INT32 chip_clear_keyloc(RTMP_ADAPTER *pAd, UINT16 wtbl_idx, UINT32 key_lo
 {
 	UINT32 wtblDW = 0;
 
+	/* ECR-v11-121: 将 keyloc 字段写为全 1 无效值; 字段掩码已位于目标位, 不再二次左移 */
 	if (key_loc == 0) {
 		halWtblReadRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC0_DW, 1, &wtblDW);
-		wtblDW =  ((wtblDW & ~WF_UWTBL_KEY_LOC0_MASK)  | (WF_UWTBL_KEY_LOC0_MASK << WF_UWTBL_KEY_LOC0_SHIFT));
+		wtblDW = (wtblDW & ~WF_UWTBL_KEY_LOC0_MASK) | WF_UWTBL_KEY_LOC0_MASK;
 		halWtblWriteRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC0_DW, wtblDW);
 	} else if (key_loc == 1) {
 		halWtblReadRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC1_DW, 1, &wtblDW);
-		wtblDW =  ((wtblDW & ~WF_UWTBL_KEY_LOC1_MASK)  | (WF_UWTBL_KEY_LOC1_MASK << WF_UWTBL_KEY_LOC1_SHIFT));
+		wtblDW = (wtblDW & ~WF_UWTBL_KEY_LOC1_MASK) | WF_UWTBL_KEY_LOC1_MASK;
 		halWtblWriteRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC1_DW, wtblDW);
 	} else if (key_loc == 2) {
 		halWtblReadRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC2_DW, 1, &wtblDW);
-		wtblDW =  ((wtblDW & ~WF_UWTBL_KEY_LOC2_MASK)  | (WF_UWTBL_KEY_LOC2_MASK << WF_UWTBL_KEY_LOC2_SHIFT));
+		wtblDW = (wtblDW & ~WF_UWTBL_KEY_LOC2_MASK) | WF_UWTBL_KEY_LOC2_MASK;
 		halWtblWriteRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC2_DW, wtblDW);
 	}
 
@@ -4727,6 +4737,8 @@ static INT32 chip_show_fw_debg_info(struct _RTMP_ADAPTER *pAd, UINT cpu_type)
 	UINT8 fgIsExp = FALSE;
 
 	MTWF_PRINT("======[ShowPcLpHistory]======\n");
+	/* ECR-v11-121: PC/LR 为固件地址; WM ROM/patch 地址域可参考 wf_rom.axd 符号, WM region 2 与 WA 需对应固件反汇编或地址映射 */
+	MTWF_PRINT("Note: PC/LR values are firmware (WM/WA MCU) hex addresses; WM ROM/patch-domain addresses may match wf_rom.axd symbols, while WM region 2 and WA addresses require the matching firmware disassembly or address map\n");
 	ShowPcLpHistory(pAd, fgIsExp, cpu_type, CURRENT_PC_DUMP_COUNT);
 	MTWF_PRINT("======[End ShowPcLpHistory]==\n");
 

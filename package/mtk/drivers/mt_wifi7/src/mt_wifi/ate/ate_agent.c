@@ -1513,7 +1513,7 @@ INT32 ShowATECfgOnOffProc(RTMP_ADAPTER *pAd, RTMP_STRING *Arg)
 	if (pAd != NULL) {
 		serv_test = net_ad_wrap_service(pAd);
 		ret = mt_serv_get_cfg_on_off(serv_test, band_idx, type, &enable);
-		/* ECR-v11-121: 查询结果改用户可见打印, 失败时不打印未填充的 enable */
+		/* ECR-v11-121: 查询结果使用户可见打印, 失败时不打印未填充的 enable */
 		if (ret == SERV_STATUS_SUCCESS)
 			MTWF_PRINT("Type=%u, Enable=%u\n", type, enable);
 		else
@@ -2510,7 +2510,7 @@ INT SetATEAssocProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	return TRUE;
 err_dump_usage:
 	MTWF_PRINT("Parameter Usage:\n");
-	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("\tiwpriv %s set assoc=[mac:hh:hh:hh:hh:hh:hh]-[wtbl:dd] \
+	/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */ MTWF_PRINT("\tiwpriv %s set assoc=[mac:hh:hh:hh:hh:hh:hh]-[wtbl:dd] \
 				-[ownmac:dd]-[type:xx]-[mode:mmm]-[bw:dd]-[nss:ss]-[maxrate:kkk_dd]\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\t\tmac: peer's mac address in hex format\n");
 	MTWF_PRINT("\t\t\tExample=> mac:00:0c:43:12:34:56\n");

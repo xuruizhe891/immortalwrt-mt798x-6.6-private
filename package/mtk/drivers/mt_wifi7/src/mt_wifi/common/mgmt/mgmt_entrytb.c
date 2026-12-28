@@ -27,7 +27,7 @@
  * - ECR-v11-056: _MacTableDeleteEntry 入口补零地址早退, 防重复删除已清零表项
  * - ECR-v11-057: ie_list 释放补 HOSTAPD 宏条件编译保护
  * - ECR-v11-110: mld_entry_dump 哈希表为空时打印明确提示
- * - ECR-v11-121: TRTableEntryDump 的 sta_rec_valid/EntryType/CurrTxRate 加 0x 前缀并注明 CurrTxRate 为速率索引; aid_dump 补位序与 AID 对应说明; stainfo 子参数表头补 RSSI/Rate/BSS/NoRxData 说明
+ * - ECR-v11-121: TRTableEntryDump 的 sta_rec_valid/EntryType/CurrTxRate 加 0x 前缀并注明 CurrTxRate 为速率索引, 说明该字段为表项建立时快照且 deq_cnt/deq_bytes 无更新路径; aid_dump 补位序与 AID 对应说明并在跳过空 32 位块时对齐下一块首位, show_aid_info 严格解析 AID 参数; mld_entry_dump 在 wdev 为空时跳过硬件 MLD 索引查询; stainfo 子参数表头补 RSSI/Rate/BSS/NoRxData 说明, 表头 MAC 列宽与数据列宽对齐; TRTableEntryDump 队列转储前判 qm_ops 非空
  */
 
 #include <rt_config.h>
@@ -92,7 +92,7 @@ static void aid_dump(struct _aid_info *aid_info)
 			if (i % 32 == 31)
 				MTWF_PRINT("\n");
 		} else
-			i += 32;
+			i += 31;/* ECR-v11-121: 跳过空 32 位块时回退 1 位, 由 for 自增对齐下一块首位 */
 	}
 	MTWF_PRINT("\n");
 }
@@ -165,18 +165,18 @@ VOID TRTableEntryDump(RTMP_ADAPTER *pAd, INT tr_idx, const RTMP_STRING *caller, 
 				 seq_ctrl->RxSeq[0], seq_ctrl->RxSeq[1], seq_ctrl->RxSeq[2], seq_ctrl->RxSeq[3]);
 #endif /* SW_CONNECT_SUPPORT */
 	}
-	/* ECR-v11-121: CurrTxRate 为速率索引, 加 0x 前缀并注明含义 */
-	MTWF_PRINT("\tCurrTxRate=0x%x (rate index)\n", tr_entry->CurrTxRate);
+	MTWF_PRINT("\tCurrTxRate=0x%x (rate index copied at table insertion)\n", tr_entry->CurrTxRate);/* ECR-v11-121: CurrTxRate 为表项建立时复制的速率索引, 运行期不更新 */
 	MTWF_PRINT("\tQueuing Info\n");
 	MTWF_PRINT("\t\tenq_cap=%d, deq_cap=%d\n", tr_entry->enq_cap, tr_entry->deq_cap);
 	MTWF_PRINT("\t\tQueuedPkt: TxQ[0]=%u, TxQ[1]=%u, TxQ[2]=%u, TxQ[3]=%u, PSQ=%u, DELAYQ=%u\n",
 			 tr_entry->tx_queue[0].Number, tr_entry->tx_queue[1].Number,
 			 tr_entry->tx_queue[2].Number, tr_entry->tx_queue[3].Number,
 			 tr_entry->ps_queue.Number, tr_entry->delay_queue.Number);
-	MTWF_PRINT("\t\tdeq_cnt=%d, deq_bytes=%d\n", tr_entry->deq_cnt, tr_entry->deq_bytes);
+	MTWF_PRINT("\t\tdeq_cnt=%d, deq_bytes=%d (no update path, always 0)\n", tr_entry->deq_cnt, tr_entry->deq_bytes);/* ECR-v11-121: deq_cnt 与 deq_bytes 仅在建表时清零, 源码中没有递增写入路径 */
 
 	for (qidx = 0; qidx < 4; qidx++) {
-		if (qm_ops->sta_dump_queue)
+		/* ECR-v11-121: qm_ops 为空时跳过队列转储 */
+		if (qm_ops && qm_ops->sta_dump_queue)
 			qm_ops->sta_dump_queue(pAd, tr_entry->wcid, TX_DATA, qidx);
 
 		if (cap->qm == GENERIC_QM)
@@ -2652,11 +2652,12 @@ uint16_t entrytb_aid_aquire(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, ui
 INT show_aid_info(struct _RTMP_ADAPTER *ad, RTMP_STRING *arg)
 {
 	struct _aid_info *aid_info = &ad->aid_info;
-	UINT32 aid;
+	unsigned long parsed = 0;/*ECR-v11-121*/
 
 	if (arg && strlen(arg)) {
-		aid = simple_strtol(arg, NULL, 10);
-		if ((aid == 0) || (aid >= INVALID_AID)) {
+		/* ECR-v11-121: AID 参数按十进制严格解析, 拒绝负号、非数字与越界值 */
+		if ((arg[0] == '-') || (kstrtoul(arg, 10, &parsed) != 0) ||
+		    (parsed == 0) || (parsed >= INVALID_AID)) {
 			MTWF_DBG(ad, DBG_CAT_MLME, CATMLME_WTBL, DBG_LVL_ERROR,
 				"wrong AID input\n");
 			return FALSE;
@@ -2703,12 +2704,12 @@ UINT32 traversal_func_dump_entry_associated_to_bss(struct _MAC_TABLE_ENTRY *entr
 	if (check_bss->need_print_field_name) {
 		MTWF_PRINT("Dump the entries associated to BssIDX:%d\n", check_bss->bss_idx);
 #ifdef CONFIG_HOTSPOT_R2
-		MTWF_PRINT("\n%-19s%-7s%-4s%-4s%-20s%-12s%-9s%-12s%-9s%-10s%-10s\n",
+		MTWF_PRINT("\n%-17s%-7s%-4s%-4s%-20s%-12s%-9s%-12s%-9s%-10s%-10s\n",/*ECR-v11-121*/
 			"MAC", "WCID", "BSS", "PSM",
 			"RSSI0/1/2/3", "PhMd", "BW", "MCS", "SGI",
 			"STBC", "Rate");
 #else
-		MTWF_PRINT("\n%-19s%-7s%-4s%-4s%-20s%-12s%-9s%-12s%-9s%-10s%-10s\n",
+		MTWF_PRINT("\n%-17s%-7s%-4s%-4s%-20s%-12s%-9s%-12s%-9s%-10s%-10s\n",/*ECR-v11-121*/
 			"MAC", "WCID", "BSS", "PSM",
 			"RSSI0/1/2/3", "PhMd(T/R)", "BW(T/R)", "MCS(T/R)", "SGI(T/R)",
 			"STBC(T/R)", "Rate(T/R)");
@@ -2981,7 +2982,7 @@ UINT32 traversal_func_dump_entry_psm_by_aid(struct _MAC_TABLE_ENTRY *entry, void
 
 	if (*aid == entry->Aid) {
 		MTWF_PRINT("dump PSM info for AID:%d\n", entry->Aid);
-		MTWF_PRINT("\n%-19s\t%s\t%s\t%s\t%-9s\t%s\n",
+		MTWF_PRINT("\n%-17s\t%s\t%s\t%s\t%-9s\t%s\n",/*ECR-v11-121*/
 			"MAC", "WCID", "BSS", "PSM", "NoRxData", "SLEEP TIME(msec)");
 		/* ECR-v11-121: 说明 NoRxData 单位与 BSS 口径 */
 		MTWF_PRINT("Note: NoRxData is NoDataIdleCount in seconds; BSS = func_tb_idx\n");
@@ -3023,12 +3024,12 @@ UINT32 traversal_func_dump_entry_rate_by_aid(struct _MAC_TABLE_ENTRY *entry, voi
 	if (*aid == entry->Aid) {
 		MTWF_PRINT("dump rate info for AID:%d\n", entry->Aid);
 #ifdef CONFIG_HOTSPOT_R2
-		MTWF_PRINT("\n%-19s%-7s%-4s%-4s%-20s%-12s%-9s%-12s%-9s%-10s%-10s\n",
+		MTWF_PRINT("\n%-17s%-7s%-4s%-4s%-20s%-12s%-9s%-12s%-9s%-10s%-10s\n",/*ECR-v11-121*/
 			"MAC", "WCID", "BSS", "PSM",
 			"RSSI0/1/2/3", "PhMd", "BW", "MCS", "SGI",
 			"STBC", "Rate");
 #else
-		MTWF_PRINT("\n%-19s%-7s%-4s%-4s%-20s%-12s%-9s%-12s%-9s%-10s%-10s\n",
+		MTWF_PRINT("\n%-17s%-7s%-4s%-4s%-20s%-12s%-9s%-12s%-9s%-10s%-10s\n",/*ECR-v11-121*/
 			"MAC", "WCID", "BSS", "PSM",
 			"RSSI0/1/2/3", "PhMd(T/R)", "BW(T/R)", "MCS(T/R)", "SGI(T/R)",
 			"STBC(T/R)", "Rate(T/R)");
@@ -4104,7 +4105,9 @@ static int _mld_entry_dump(struct mld_entry_t *mld_entry)
 			i, entry->Addr, mld_entry->str_map[i], entry, entry->wcid);
 	}
 
-	if (any_entry) {
+	/* ECR-v11-121: wdev 为空时不查询硬件 MLD 索引 */
+	if (any_entry && any_entry->wdev) {
+
 		if (!hc_get_peer_mld(any_entry->wdev->sys_handle,
 			any_entry->wcid, &peer_mld_hw_info)) {
 			pri = peer_mld_hw_info.mld_primary_idx;

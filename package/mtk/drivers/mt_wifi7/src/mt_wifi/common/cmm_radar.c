@@ -24,6 +24,12 @@
     Who       When            What
     --------  ----------      ----------------------------------------------
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: radar_threshold_param 输出补 dBm/us 单位与雷达字段缩写说明;
+ *   ChannelSwitchTime 输出说明记录值为绝对时间戳且 after AsicSetBW 无更新点;
+ *   PerSTATxStop 表头列宽与数据对齐, 时间列标明 ms, 挂起未恢复时 Diff 输出 0
+ */
 #include "rt_config.h"
 #include "config_internal.h"
 
@@ -1392,6 +1398,7 @@ INT Show_ChannelSwitchTime_Proc(RTMP_ADAPTER	*pAd, RTMP_STRING *arg)
 	MTWF_PRINT("after null frame send to sta request to fw :%lu msec\n", pAd->chan_switch_time[14]);
 	MTWF_PRINT("after first sta null ack event/VHT action :%lu msec\n", pAd->chan_switch_time[15]);
 	MTWF_PRINT("after sta null ack wait timeout :%lu msec\n", pAd->chan_switch_time[16]);
+	MTWF_PRINT("Note: values are jiffies_to_msecs(jiffies) timestamps, not stage durations; after AsicSetBW has no update path and stays 0\n");/* ECR-v11-121: 说明记录值为绝对时间戳, after AsicSetBW 在全树无写入点恒为 0 */
 	for (i = 0; i < 17; i++)
 		pAd->chan_switch_time[i] = 0;
 	return TRUE;
@@ -1404,15 +1411,19 @@ INT Show_PerSTA_StopTx_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	MTWF_PRINT("ZeroLossStaCount:%d\n", pAd->ZeroLossStaCount);
 
 	MTWF_PRINT("\n%-25s%-20s%-20s%-20s%-20s\n",
-				"MAC", "WCID", "Suspend-Time", "Resume-Time", "Diff(ms)");
+				"MAC", "WCID", "Suspend-Time(ms)", "Resume-Time(ms)", "Diff(ms)");/*ECR-v11-121*/
 
 	for (i = 0; i < 3; i++) {
-		MTWF_PRINT("%02X:%02X:%02X:%02X:%02X:%02X          ",
+		ULONG diff = 0;/*ECR-v11-121*/
+
+		if (pAd->ZeroLossSta[i].resume_time >= pAd->ZeroLossSta[i].suspend_time)/*ECR-v11-121*/
+			diff = pAd->ZeroLossSta[i].resume_time - pAd->ZeroLossSta[i].suspend_time;/*ECR-v11-121*/
+		MTWF_PRINT("%02X:%02X:%02X:%02X:%02X:%02X        ",
 					PRINT_MAC(pAd->ZeroLossSta[i].StaAddr));
 		MTWF_PRINT("%-20d", pAd->ZeroLossSta[i].wcid);
 		MTWF_PRINT("%-20lu", pAd->ZeroLossSta[i].suspend_time);
 		MTWF_PRINT("%-20lu", pAd->ZeroLossSta[i].resume_time);
-		MTWF_PRINT("%-20lu\n", (pAd->ZeroLossSta[i].resume_time - pAd->ZeroLossSta[i].suspend_time));
+		MTWF_PRINT("%-20lu\n", diff);/*ECR-v11-121*/
 	}
 	return TRUE;
 }
@@ -1959,13 +1970,16 @@ INT show_radar_threshold_param_proc(
 					pAd->CommonCfg.DfsParameter.sw_rdd_log_cond);
 	MTWF_PRINT("-------------------------------Pulse Threshold Parameters-----------------------------------\n");
 	MTWF_PRINT("FCC5_LPN = %d\n", pAd->CommonCfg.DfsParameter.fcc_lpn_min);
-	MTWF_PRINT("PLS_POWER_MIN = %d\n", pls_thrshld_param->pls_pwr_min);
-	MTWF_PRINT("PLS_POWER_MAX = %d\n", pls_thrshld_param->pls_pwr_max);
-	MTWF_PRINT("SP_PW_MAX = %d\n", pls_thrshld_param->pls_width_max);
-	MTWF_PRINT("PRI_MIN_STGR = %d\n", pls_thrshld_param->pri_min_stgr);
-	MTWF_PRINT("PRI_MAX_STGR = %d\n", pls_thrshld_param->pri_max_stgr);
-	MTWF_PRINT("PRI_MIN_CR = %d\n", pls_thrshld_param->pri_min_cr);
-	MTWF_PRINT("PRI_MAX_CR = %d\n", pls_thrshld_param->pri_max_cr);
+	/* ECR-v11-121: 按 DFS_PULSE_THRESHOLD_PARAM 注释补单位 */
+	MTWF_PRINT("PLS_POWER_MIN = %d dBm\n", pls_thrshld_param->pls_pwr_min);
+	MTWF_PRINT("PLS_POWER_MAX = %d dBm\n", pls_thrshld_param->pls_pwr_max);
+	MTWF_PRINT("SP_PW_MAX = %d us\n", pls_thrshld_param->pls_width_max);
+	MTWF_PRINT("PRI_MIN_STGR = %d us\n", pls_thrshld_param->pri_min_stgr);
+	MTWF_PRINT("PRI_MAX_STGR = %d us\n", pls_thrshld_param->pri_max_stgr);
+	MTWF_PRINT("PRI_MIN_CR = %d us\n", pls_thrshld_param->pri_min_cr);
+	MTWF_PRINT("PRI_MAX_CR = %d us\n", pls_thrshld_param->pri_max_cr);
+	/* ECR-v11-121: 说明 SW_RADAR_TYPE_T 字段缩写 */
+	MTWF_PRINT("Note: CRPN=constant-PRF pulse number; CRPR=pulse ratio (RT_CRPR_MIN/32*100%% of short pulses periodic); PW=pulse width; PRI=pulse repetition interval; CRBN=burst number; STGPN=staggered pulse number; STGPR=staggered pulse ratio; RT_STGPRID_MIN=min PRI difference between 1st and 2nd pulses; PW/PRI values in RT rows are raw hardware values\n");
 
 	MTWF_PRINT("---------------------------------RADAR Threshold Info---------------------------------------\n");
 	switch(current_rddregion)

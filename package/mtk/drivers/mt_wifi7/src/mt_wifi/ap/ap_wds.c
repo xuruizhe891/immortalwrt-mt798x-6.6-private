@@ -24,6 +24,11 @@
     ------    ----------      ----------------------------------------------
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: wdsinfo 的 MaxCap HE 分支改查 MaxHTPhyMode, 避免沿用当前速率字段
+ */
+
 #ifdef WDS_SUPPORT
 
 #include "rt_config.h"
@@ -1291,9 +1296,10 @@ INT Show_WdsTable_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			} else
 #endif /* DOT11_VHT_AC */
 #ifdef DOT11_HE_AX
-			if (pEntry->HTPhyMode.field.MODE == MODE_HE) {
+			/* ECR-v11-121: MaxCap 段取 MaxHTPhyMode, 不再误用 HTPhyMode 字段 */
+			if (pEntry->MaxHTPhyMode.field.MODE == MODE_HE) {
 				MTWF_PRINT("%dS-M%-2d",
-						 ((pEntry->HTPhyMode.field.MCS>>4) + 1), (pEntry->HTPhyMode.field.MCS & 0xf));
+						 ((pEntry->MaxHTPhyMode.field.MCS>>4) + 1), (pEntry->MaxHTPhyMode.field.MCS & 0xf));
 			} else
 #endif	/* DOT11_HE_AX */
 				MTWF_PRINT("%-6d", pEntry->MaxHTPhyMode.field.MCS);

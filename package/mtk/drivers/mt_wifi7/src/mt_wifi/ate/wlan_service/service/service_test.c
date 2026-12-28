@@ -1411,7 +1411,14 @@ s_int32 mt_serv_get_cfg_on_off(
 	u_char ctrl_band_idx = band_idx;
 	struct test_operation *ops;
 
+	/* ECR-v11-121: 服务句柄或结果指针为空时直接返回错误, 不解引用调用者传入的空指针 */
+	if (!serv_test || !result)
+		return SERV_STATUS_SERV_TEST_INVALID_NULL_POINTER;
+
 	ops = serv_test->test_op;
+	/*ECR-v11-121*/
+	if (!ops || !ops->op_get_cfg_on_off)
+		return SERV_STATUS_SERV_TEST_INVALID_NULL_POINTER;
 	ret = ops->op_get_cfg_on_off(
 			serv_test->test_winfo,
 			ctrl_band_idx,
@@ -4327,7 +4334,14 @@ s_int32 mt_serv_get_rx_sw_count(
 	s_int32 ret = SERV_STATUS_SUCCESS;
 	struct test_operation *ops;
 
+	/* ECR-v11-121: 服务句柄或结果指针为空时直接返回错误, 不解引用调用者传入的空指针 */
+	if (!serv_test || !rxed_slt_pkt_cnt)
+		return SERV_STATUS_SERV_TEST_INVALID_NULL_POINTER;
+
 	ops = serv_test->test_op;
+	/*ECR-v11-121*/
+	if (!ops || !ops->op_get_rx_sw_count)
+		return SERV_STATUS_SERV_TEST_INVALID_NULL_POINTER;
 
 	ret = ops->op_get_rx_sw_count(
 			serv_test->test_winfo,

@@ -15,6 +15,10 @@
 * 02   05/30/2014  yangyang		   Modified to control ralink driver
 *
 ******************************************************************************/
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: _ioctlSetSsid 清零全部 33 字节 Ssid 缓冲, 满长时保留 NUL
+ */
 #include "rt_config.h"
 #include "rtmp_comm.h"
 #include "wlanif/wlan_headers.h"
@@ -388,7 +392,7 @@ static STATUS _ioctlSetSsid(RTMP_ADAPTER *pAd, UINT32 unit, UINT8 *ssid, UINT32 
 	if (IS_APVAP_UNIT(unit))
 	{
 		pAd->ApCfg.MBSSID[GET_VAP_IDX(unit)].SsidLen = len;
-		NdisZeroMemory(pAd->ApCfg.MBSSID[GET_VAP_IDX(unit)].Ssid, MAX_LEN_OF_SSID);
+		NdisZeroMemory(pAd->ApCfg.MBSSID[GET_VAP_IDX(unit)].Ssid, MAX_LEN_OF_SSID + 1);/* ECR-v11-121: 清零全部 Ssid 缓冲, 满长 32 字节时末尾仍保留 NUL */
 		NdisMoveMemory(pAd->ApCfg.MBSSID[GET_VAP_IDX(unit)].Ssid, ssid, len);
 	}
 #ifdef APCLI_SUPPORT 

@@ -1,6 +1,6 @@
 /*
  * ECR 变更索引:
- * - ECR-v11-121: igmpfwwl 标题下补固件 CR4 日志来源说明
+ * - ECR-v11-121: igmpinfo 与 igmpfwwl 标题下补充固件 CR4 日志来源说明
  */
 #ifdef IGMP_SNOOP_SUPPORT
 
@@ -3261,6 +3261,7 @@ INT Set_IgmpSn_TabDisplay_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #ifndef IGMP_SNOOPING_NON_OFFLOAD
 	if (IS_ASIC_CAP(pAd, fASIC_CAP_MCU_OFFLOAD)) {
 		RTMP_STRING IgmpIn[4] = {"1-8"};
+		MTWF_PRINT("Note: following lines are CR4 firmware logs forwarded by tpinfo 1-8; interface name and unrelated logs come from firmware\n");/* ECR-v11-121: 说明输出为固件 CR4 日志, 接口名与无关模块日志来自固件侧 */
 		show_tpinfo_proc(pAd, IgmpIn);
 	}
 	else
@@ -3300,7 +3301,7 @@ VOID MultiCastWLTableReset(RTMP_ADAPTER *pAd,
 	*ppMulticastWLTable = NULL;
 }
 
-/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */
+/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 INT Set_Igmp_Flooding_CIDR_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	RTMP_STRING IPString[25] = {'\0'};

@@ -15,6 +15,11 @@
  ***************************************************************************
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: mtk_mac_mcu_fw_info 移除无消费者的 fw_ver_long 字段
+ */
+
 #ifndef __HWIFI_INFO_H__
 #define __HWIFI_INFO_H__
 
@@ -47,13 +52,11 @@ enum mtk_mac_mcu_info_type {
  * @mcu_type: Indicate which MCU need to query
  * @fw_ver: The FW version
  * @build_date: The FW build date
- * @fw_ver_long: The FW version
  */
 struct mtk_mac_mcu_fw_info {
 	int mcu_type;
 	char *fw_ver;
 	char *build_date;
-	char *fw_ver_long;
 };
 
 /*

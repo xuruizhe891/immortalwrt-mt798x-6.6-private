@@ -28,6 +28,12 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: show driverinfo 固件信息查询移除无消费者的 fw_ver_long 参数,
+ *   固件尾字段按字段长度读取; load_ram 校验头部长度后再计算尾部指针
+ */
+
 #include <linux/kernel.h>
 #include <linux/firmware.h>
 #include "mcu.h"
@@ -554,7 +560,9 @@ mcu_wm_load_ram(struct mtk_hw_dev *dev, struct mtk_mcu_entry *mcu_entry)
 		data_ptr = fw->data;
 	} else {
 		data_ptr = mcu_entry->fw_ram[mcu_entry->fw_mode];
-		if (!data_ptr) {
+		/* ECR-v11-121: 头部长度不足时拒绝计算尾指针, 避免指针下溢 */
+		if (!data_ptr ||
+		    mcu_entry->fw_ram_hdr_len[mcu_entry->fw_mode] < sizeof(*hdr)) {
 			dev_err(dev->dev, "Invalid firmware\n");
 			ret = -EINVAL;
 			goto out;
@@ -852,61 +860,52 @@ mcu_wm_exit(struct mtk_hw_dev *dev, struct mtk_mcu_entry *mcu_entry)
 
 static void
 mcu_wm_get_fw_info(struct mtk_hw_dev *dev, struct mtk_mcu_entry *mcu_entry, char *fw_ver,
-			char *build_date, char *fw_ver_long)
+		char *build_date)/*ECR-v11-121*/
 {
 	const struct firmware *fw;
 	const struct mcu_fw_trailer *hdr;
 	int ret = 0;
-	char tmpbuf[640] = {0};
-	char *key = "t-neptune";
-	const char *ram_ver;
-	const char *data_ptr = NULL;
-	u32 data_size;
 
 	if (mcu_entry->applied_method == BIN_METHOD) {
 		ret = request_firmware(&fw, mcu_entry->fw_ram[mcu_entry->fw_mode], dev->dev);
-		if (ret)
+		/*ECR-v11-121*/
+		if (ret) {
+			dev_err(dev->dev, "%s(): request firmware failed, ret=%d\n",
+				__func__, ret);
 			return;
+		}
 
 		if (!fw || !fw->data || fw->size < sizeof(*hdr)) {
 			dev_err(dev->dev, "Invalid firmware\n");
-			release_firmware(fw);
+			if (fw)
+				release_firmware(fw);
 			return;
 		}
 		hdr = (const struct mcu_fw_trailer *)(fw->data + fw->size - sizeof(*hdr));
-		data_ptr = fw->data;
-		data_size = fw->size;
 	} else {
-		data_ptr = mcu_entry->fw_ram[mcu_entry->fw_mode];
-		if (!data_ptr) {
+		/*ECR-v11-121*/
+		const char *data_ptr = mcu_entry->fw_ram[mcu_entry->fw_mode];
+
+		if (!data_ptr ||
+		    mcu_entry->fw_ram_hdr_len[mcu_entry->fw_mode] < sizeof(*hdr)) {
 			dev_err(dev->dev, "Invalid firmware\n");
-			ret = -EINVAL;
 			return;
 		}
 		hdr = (const struct mcu_fw_trailer *)
 			(data_ptr + mcu_entry->fw_ram_hdr_len[mcu_entry->fw_mode] - sizeof(*hdr));
-		data_size = mcu_entry->fw_ram_hdr_len[mcu_entry->fw_mode];
 	}
 
-	ret = snprintf(fw_ver, 10, "%s", hdr->fw_ver);
+	ret = snprintf(fw_ver, sizeof(hdr->fw_ver) + 1, "%.*s",
+			(int)sizeof(hdr->fw_ver), hdr->fw_ver);/*ECR-v11-121*/
 	if (ret < 0) {
 		dev_err(dev->dev, "%s(): fw_ver parse error\n", __func__);
 		fw_ver[0] = '\0';
 	}
-	ret = snprintf(build_date, 15, "%s", hdr->build_date);
+	ret = snprintf(build_date, sizeof(hdr->build_date) + 1, "%.*s",
+			(int)sizeof(hdr->build_date), hdr->build_date);/*ECR-v11-121*/
 	if (ret < 0) {
 		dev_err(dev->dev, "%s(): build_date parse error\n", __func__);
 		build_date[0] = '\0';
-	}
-
-	memcpy(tmpbuf, data_ptr + data_size - sizeof(tmpbuf), sizeof(tmpbuf));
-	ram_ver = mtk_mcu_mem_find(tmpbuf, sizeof(tmpbuf), key, strlen(key));
-	if (ram_ver) {
-		ret = snprintf(fw_ver_long, strlen(ram_ver), "%s", ram_ver);
-		if (ret < 0) {
-			dev_err(dev->dev, "%s(): fw_ver_long parse error\n", __func__);
-			fw_ver_long[0] = '\0';
-		}
 	}
 
 	if (mcu_entry->applied_method == BIN_METHOD)

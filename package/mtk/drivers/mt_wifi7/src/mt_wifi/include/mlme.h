@@ -1052,7 +1052,8 @@ typedef struct _EDCA_PARM {
 	BOOLEAN     bAPSDCapable;
 	/*  BOOLEAN     bMoreDataAck; */
 	UCHAR       EdcaUpdateCount;
-	UCHAR       Aifsn[WMM_NUM_OF_AC];       /* 0:AC_BK, 1:AC_BE, 2:AC_VI, 3:AC_VO */
+	/* ECR-v11-121: 数组下标顺序按驱动实际使用为 0:AC_BE, 1:AC_BK, 2:AC_VI, 3:AC_VO */
+	UCHAR       Aifsn[WMM_NUM_OF_AC];       /* 0:AC_BE, 1:AC_BK, 2:AC_VI, 3:AC_VO */
 	UCHAR       Cwmin[WMM_NUM_OF_AC];
 	UCHAR       Cwmax[WMM_NUM_OF_AC];
 	USHORT      Txop[WMM_NUM_OF_AC];      /* in unit of 32-us */

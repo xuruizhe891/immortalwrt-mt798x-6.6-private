@@ -26,7 +26,8 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: bandinfo 改用 MTWF_PRINT 输出, 加 0x 前缀并附 BAND_SELECT 枚举名; e2pinfo 去掉 ical data 后的双空格
+ * - ECR-v11-121: bandinfo 使用 MTWF_PRINT 输出, 加 0x 前缀并附 BAND_SELECT 枚举名; e2pinfo 去掉 ical data 后的双空格;
+ *   e2pinfo 对模式与来源字符串数组做下标判界, 非法值输出 Unknown
  */
 #include "rt_config.h"
 
@@ -232,7 +233,7 @@ INT show_bandinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		break;
 	}
 
-	/* ECR-v11-121: 改用 MTWF_PRINT 并加 0x 前缀, 避免 INFO 级被过滤 */
+	/* ECR-v11-121: 使用 MTWF_PRINT 并加 0x 前缀, 避免 INFO 级被过滤 */
 	MTWF_PRINT("BAND_SELECT_BAND = 0x%x (%s)\n", BandSel, sel_str);
 	return TRUE;
 }
@@ -1701,14 +1702,25 @@ static PCHAR e2p_src[] = {[E2P_SRC_FROM_EFUSE] = "Efuse",
 INT show_e2pinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	EEPROM_CONTROL *pE2pCtrl = PD_GET_E2P_CTRL_PTR(pAd->physical_dev);
+	/* ECR-v11-121: 模式与来源字符串按数组边界取值, 位图组合未定义时输出 Unknown */
+	UINT default_mode = PD_GET_E2P_ACCESS_MODE(pAd->physical_dev);
+	const char *mode_str = "Unknown";
+	const char *cur_mode_str = "Unknown";
+	const char *src_str = "Unknown";
 #ifdef CAL_FREE_IC_SUPPORT
 	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
 #endif /* CAL_FREE_IC_SUPPORT */
 
-	MTWF_PRINT("Default eeprom mode from profile: %s\n",
-		e2p_mode[PD_GET_E2P_ACCESS_MODE(pAd->physical_dev)]);
-	MTWF_PRINT("Current mode: %s\n", e2p_mode[pE2pCtrl->e2pCurMode]);
-	MTWF_PRINT("E2p source: %s\n", e2p_src[pE2pCtrl->e2pSource]);
+	if (default_mode < ARRAY_SIZE(e2p_mode))
+		mode_str = e2p_mode[default_mode];
+	if (pE2pCtrl->e2pCurMode < ARRAY_SIZE(e2p_mode))
+		cur_mode_str = e2p_mode[pE2pCtrl->e2pCurMode];
+	if (pE2pCtrl->e2pSource < ARRAY_SIZE(e2p_src) && e2p_src[pE2pCtrl->e2pSource])
+		src_str = e2p_src[pE2pCtrl->e2pSource];
+
+	MTWF_PRINT("Default eeprom mode from profile: %s\n", mode_str);
+	MTWF_PRINT("Current mode: %s\n", cur_mode_str);
+	MTWF_PRINT("E2p source: %s\n", src_str);
 #ifdef CAL_FREE_IC_SUPPORT
 
 	if (!(pE2pCtrl->e2pSource & E2P_SRC_FROM_EFUSE)

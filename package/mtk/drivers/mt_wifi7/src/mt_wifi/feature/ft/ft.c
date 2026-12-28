@@ -26,8 +26,10 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-110: Show_FTConfig_Proc 在接口索引越界时返回 FALSE,
- *   使 show 分发按失败处理
+ * - ECR-v11-110: Show_FTConfig_Proc 在接口索引越界时返回 FALSE, 使 show 分发按失败处理
+ * - ECR-v11-121: Show_FTConfig_Proc 的 now 与 RefreshTime 标注 jiffies 单位; R1KH_HARD_RETRY 日志的 jiffies 毫秒换算按无符号长整型输出;
+ *   Show_FTConfig_Proc 按 FtR0khIdLen/R0khIdLen 限长输出, Set_FT_* 接口索引校验改为 >= BssidNum,
+ *   Set_FT_R0khid 清零 R0KHID 缓冲避免短串残留字节
  */
 
 #ifdef DOT11R_FT_SUPPORT
@@ -1870,7 +1872,7 @@ UINT16	FT_AuthReqRsnValidation(
 	ULONG temp_len = 0;
 
 #ifdef R1KH_HARD_RETRY
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_INFO, "(%ld)=>\n", (jiffies * 1000) / OS_HZ);
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_INFO, "(%lu)=>\n", (jiffies * 1000) / OS_HZ);/*ECR-v11-121*/
 #endif /* R1KH_HARD_RETRY */
 
 	wdev = &pAd->ApCfg.MBSSID[pEntry->func_tb_idx].wdev;
@@ -1959,10 +1961,10 @@ R1KH_QUERY:
 /*
 	spec defines auth rsp should happen within 30 ms
 */
-				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_INFO, "@(%ld)snd iapp!\n", (jiffies * 1000) / OS_HZ);
+				MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_INFO, "@(%lu)snd iapp!\n", (jiffies * 1000) / OS_HZ);/*ECR-v11-121*/
 				/* msleep(20); */
 				if (!RTMP_OS_WAIT_FOR_COMPLETION_TIMEOUT(&pEntry->ack_r1kh, RTMPMsecsToJiffies(30))) {
-					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_ERROR, "@(%ld)snd timeout!\n", (jiffies * 1000) / OS_HZ);
+					MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_ERROR, "@(%lu)snd timeout!\n", (jiffies * 1000) / OS_HZ);/*ECR-v11-121*/
 				}
 
 				/* only hard retry one time! */
@@ -2171,7 +2173,7 @@ R1KH_QUERY:
 	pFtInfo_out->RSNIE_Len = (UCHAR)temp_len;
 
 #ifdef R1KH_HARD_RETRY
-	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_INFO, "<=(%ld)\n", (jiffies * 1000) / OS_HZ);
+	MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_INFO, "<=(%lu)\n", (jiffies * 1000) / OS_HZ);/*ECR-v11-121*/
 #endif /* R1KH_HARD_RETRY */
 
 	return MLME_SUCCESS;
@@ -3362,7 +3364,7 @@ INT Set_FT_Enable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	Value = (UINT) os_str_tol(arg, 0, 10);
 
-	if (apidx > pAd->ApCfg.BssidNum || apidx < 0) {
+	if (apidx >= pAd->ApCfg.BssidNum || apidx < 0) {/*ECR-v11-121*/
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_ERROR, "Invalid interface number (%d).\n",
 				apidx);
 		return TRUE;
@@ -3380,7 +3382,7 @@ INT Set_FT_Mdid(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	PFT_CFG pFtCfg;
 	RTMP_STRING	 *value, *mode = NULL;
 
-	if (apidx > pAd->ApCfg.BssidNum || apidx < 0) {
+	if (apidx >= pAd->ApCfg.BssidNum || apidx < 0) {/*ECR-v11-121*/
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_ERROR, "Invalid interface number (%d).\n",
 				apidx);
 		return TRUE;
@@ -3416,23 +3418,32 @@ INT Set_FT_R0khid(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	POS_COOKIE pObj = (POS_COOKIE)pAd->OS_Cookie;
 	INT apidx = pObj->ioctl_if;
 	PFT_CFG pFtCfg;
+	UINT32 len;/*ECR-v11-121*/
 
-	if (apidx > pAd->ApCfg.BssidNum || apidx < 0) {
+	if (apidx >= pAd->ApCfg.BssidNum || apidx < 0) {/*ECR-v11-121*/
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_ERROR, "Invalid interface number (%d).\n",
 				apidx);
 		return TRUE;
 	}
 
-	if (strlen(arg) > FT_ROKH_ID_LEN) {
+	/*ECR-v11-121*/
+	if (arg == NULL)
+		return TRUE;
+
+	len = strlen(arg);
+	/*ECR-v11-121*/
+	if (len > FT_ROKH_ID_LEN) {
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_ERROR, "Invalid R0KHID Length (%d).\n",
-				(INT)strlen(arg));
+				(INT)len);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_ERROR, "The length shall be in range from 1 to 48 octects.\n");
 		return TRUE;
 	}
 
 	pFtCfg = &pAd->ApCfg.MBSSID[apidx].wdev.FtCfg;
-	NdisMoveMemory(pFtCfg->FtR0khId, arg, strlen(arg));
-	pFtCfg->FtR0khIdLen = strlen(arg);
+	/* ECR-v11-121: 清零后再写入, 保证短串更新后不存在旧字节残留 */
+	NdisZeroMemory(pFtCfg->FtR0khId, sizeof(pFtCfg->FtR0khId));
+	NdisMoveMemory(pFtCfg->FtR0khId, arg, len);
+	pFtCfg->FtR0khIdLen = (UINT8)len;
 	return TRUE;
 }
 
@@ -3445,7 +3456,7 @@ INT Set_FT_RIC(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	Value = (UINT) os_str_tol(arg, 0, 10);
 
-	if (apidx > pAd->ApCfg.BssidNum || apidx < 0) {
+	if (apidx >= pAd->ApCfg.BssidNum || apidx < 0) {/*ECR-v11-121*/
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_ERROR, "Invalid interface number (%d).\n",
 				apidx);
 		return TRUE;
@@ -3465,7 +3476,7 @@ INT Set_FT_OTD(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	Value = (UINT) os_str_tol(arg, 0, 10);
 
-	if (apidx > pAd->ApCfg.BssidNum || apidx < 0) {
+	if (apidx >= pAd->ApCfg.BssidNum || apidx < 0) {/*ECR-v11-121*/
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_FT, DBG_LVL_ERROR, "Invalid interface number (%d).\n",
 				apidx);
 		return TRUE;
@@ -3484,6 +3495,8 @@ INT	Show_FTConfig_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	INT i, j;
 	ULONG Now;
 	PFT_R1HK_ENTRY pEntry;
+	INT r0khIdLen;/*ECR-v11-121*/
+	UINT8 entryR0khIdLen;/*ECR-v11-121*/
 
 	if (apidx >= pAd->ApCfg.BssidNum || apidx < 0) {
 		/* ECR-v11-110: show 分发以零/非零判成败, 越界须返回 FALSE */
@@ -3491,19 +3504,24 @@ INT	Show_FTConfig_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	}
 
 	pFtCfg = &pAd->ApCfg.MBSSID[apidx].wdev.FtCfg;
+	/* ECR-v11-121: FtR0khId 无 NUL 保证且 FtR0khIdLen 来自配置写入, 按容量与 Len 双重限长 */
+	r0khIdLen = pFtCfg->FtR0khIdLen;
+	if (r0khIdLen > FT_ROKH_ID_LEN)
+		r0khIdLen = FT_ROKH_ID_LEN;
 	MTWF_PRINT("MDID=%c%c\n", pFtCfg->FtMdId[0], pFtCfg->FtMdId[1]);
-	MTWF_PRINT("R0KHID=%s, Len=%d\n", pFtCfg->FtR0khId, pFtCfg->FtR0khIdLen);
+	MTWF_PRINT("R0KHID=%.*s, Len=%d\n", r0khIdLen, (char *)pFtCfg->FtR0khId,
+		pFtCfg->FtR0khIdLen);
 	MTWF_PRINT("FT Enable=%d\n", pFtCfg->FtCapFlag.Dot11rFtEnable);
 	MTWF_PRINT("FT RIC=%d\n", pFtCfg->FtCapFlag.RsrReqCap);
 	MTWF_PRINT("FT OTD=%d\n", pFtCfg->FtCapFlag.FtOverDs);
 
 	NdisGetSystemUpTime(&Now);
-	MTWF_PRINT("\nPMKID Cache INFO: (now: %ld)\n", Now);
+	MTWF_PRINT("\nPMKID Cache INFO: (now: %lu jiffies)\n", Now);/* ECR-v11-121: NdisGetSystemUpTime 返回 jiffies, now 与 RefreshTime 以无符号长整型标注 jiffies 单位 */
 	for (i = 0; i < MAX_PMKID_COUNT; i++) {
 		PAP_BSSID_INFO pBssInfo = &PD_GET_PMKID_PTR(pAd->physical_dev)->BSSIDInfo[i];
 
 		if ((pBssInfo->Valid) && (MAC_ADDR_EQUAL(&pBssInfo->own_mac, pAd->ApCfg.MBSSID[apidx].wdev.bssid))) {
-			MTWF_PRINT("IDX: %d, "MACSTR", %ld\n",
+			MTWF_PRINT("IDX: %d, "MACSTR", RefreshTime:%lu jiffies\n",
 				i, MAC2STR(pBssInfo->peer_mac), pBssInfo->RefreshTime);
 			MTWF_PRINT("PMKID:");
 			for (j = 0; j < 16 ; j++)
@@ -3527,7 +3545,11 @@ INT	Show_FTConfig_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			hex_dump("R1KHTab-PairwiseCipher", pEntry->PairwisChipher, 4);
 			hex_dump("R1KHTab-AKM", pEntry->AkmSuite, 4);
 
-			hex_dump("R1KHTab-R0KHID", pEntry->R0khId, pEntry->R0khIdLen);
+			/*ECR-v11-121*/
+			entryR0khIdLen = pEntry->R0khIdLen;
+			if (entryR0khIdLen > FT_ROKH_ID_LEN)
+				entryR0khIdLen = FT_ROKH_ID_LEN;
+			hex_dump("R1KHTab-R0KHID", pEntry->R0khId, entryR0khIdLen);
 
 			hex_dump("R1KHTab-PMKR0Name", pEntry->PmkR0Name, 16);
 			hex_dump("R1KHTab-PMKR1Name", pEntry->PmkR1Name, 16);
@@ -3540,7 +3562,7 @@ INT	Show_FTConfig_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	OS_SEM_UNLOCK(&(pAd->ApCfg.FtTab.FT_R1khEntryTabLock));
 
 	MTWF_PRINT("R0KHID(bin)=\n");
-	for (i = 0; i < pFtCfg->FtR0khIdLen; i++) {
+	for (i = 0; i < r0khIdLen; i++) {/*ECR-v11-121*/
 		MTWF_PRINT("%02x:", pFtCfg->FtR0khId[i]);
 	}
 	MTWF_PRINT("\n");

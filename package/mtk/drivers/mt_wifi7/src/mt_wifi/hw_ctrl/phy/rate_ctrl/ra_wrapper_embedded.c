@@ -42,7 +42,7 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 #include "rt_config.h"
 #include "hdev/hdev.h"
@@ -173,7 +173,7 @@ INT Set_Hera_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 error:
 	MTWF_PRINT("Wrong Cmd Format. Plz input:\n");
-	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("iwpriv %s set hera=[0]-[1]-[2]-[3]\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT("iwpriv %s set hera=[0]-[1]-[2]-[3]\n", RTMP_OS_NETDEV_NAME(pAd));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 	MTWF_PRINT("[0]=0: STBC Priority Configuration:\n");
 	MTWF_PRINT("	hera=0-[1]-[2]-[3]\n");
 	MTWF_PRINT("	[1]: Band Index (0, 1)\n");

@@ -24,6 +24,10 @@
 	--------    ----------    ----------------------------------------------
 
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: Show_OceStat_Proc 补充 OceCapIndication 位定义说明; OceScanOceAPList 按数组容量截断并校验 BssNr, SSID 按 SsidLen 限长输出; Show_OceStat_Proc 每个 wdev 重置 ScanTab
+ */
 
 #ifdef OCE_SUPPORT
 
@@ -701,27 +705,46 @@ INT OceApAutoChSelection2G(
 	return ChListNum;
 }
 
+/* ECR-v11-121: BssNr 超出表容量时按数组上限截断, SSID 按 SsidLen 限长输出 */
 VOID OceScanOceAPList(BSS_TABLE *Tab)
 {
 	UINT i;
 
 	MTWF_PRINT("\nOCE AP List:\n");
-	for (i = 0; i < Tab->BssNr  && Tab->BssNr <= MAX_LEN_OF_BSS_TABLE; i++) {
-		if (Tab->BssEntry[i].is_oce_ap)
-			MTWF_PRINT(MACSTR", SSID:%s\n",
-				MAC2STR(Tab->BssEntry[i].Bssid), Tab->BssEntry[i].Ssid);
+	for (i = 0; (i < Tab->BssNr) && (i < MAX_LEN_OF_BSS_TABLE); i++) {
+		if (Tab->BssEntry[i].is_oce_ap) {
+			UINT ssid_len = Tab->BssEntry[i].SsidLen;
+
+			if (ssid_len > sizeof(Tab->BssEntry[i].Ssid))
+				ssid_len = sizeof(Tab->BssEntry[i].Ssid);
+			MTWF_PRINT(MACSTR", SSID:%.*s\n",
+				MAC2STR(Tab->BssEntry[i].Bssid),
+				(int)ssid_len, Tab->BssEntry[i].Ssid);
+		}
 	}
 	MTWF_PRINT("\n11b-only AP List:\n");
-	for (i = 0; i < Tab->BssNr  && Tab->BssNr <= MAX_LEN_OF_BSS_TABLE; i++) {
-		if (Tab->BssEntry[i].is_11bonly_ap)
-			MTWF_PRINT(MACSTR", SSID:%s\n",
-				MAC2STR(Tab->BssEntry[i].Bssid), Tab->BssEntry[i].Ssid);
+	for (i = 0; (i < Tab->BssNr) && (i < MAX_LEN_OF_BSS_TABLE); i++) {
+		if (Tab->BssEntry[i].is_11bonly_ap) {
+			UINT ssid_len = Tab->BssEntry[i].SsidLen;
+
+			if (ssid_len > sizeof(Tab->BssEntry[i].Ssid))
+				ssid_len = sizeof(Tab->BssEntry[i].Ssid);
+			MTWF_PRINT(MACSTR", SSID:%.*s\n",
+				MAC2STR(Tab->BssEntry[i].Bssid),
+				(int)ssid_len, Tab->BssEntry[i].Ssid);
+		}
 	}
 	MTWF_PRINT("\nNon-OCE AP List:\n");
-	for (i = 0; i < Tab->BssNr  && Tab->BssNr <= MAX_LEN_OF_BSS_TABLE; i++) {
-		if (!Tab->BssEntry[i].is_oce_ap)
-			MTWF_PRINT(MACSTR", SSID:%s\n",
-				MAC2STR(Tab->BssEntry[i].Bssid), Tab->BssEntry[i].Ssid);
+	for (i = 0; (i < Tab->BssNr) && (i < MAX_LEN_OF_BSS_TABLE); i++) {
+		if (!Tab->BssEntry[i].is_oce_ap) {
+			UINT ssid_len = Tab->BssEntry[i].SsidLen;
+
+			if (ssid_len > sizeof(Tab->BssEntry[i].Ssid))
+				ssid_len = sizeof(Tab->BssEntry[i].Ssid);
+			MTWF_PRINT(MACSTR", SSID:%.*s\n",
+				MAC2STR(Tab->BssEntry[i].Bssid),
+				(int)ssid_len, Tab->BssEntry[i].Ssid);
+		}
 	}
 }
 
@@ -1016,8 +1039,10 @@ INT32 Show_OceStat_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			pOceCtrl->bOceFilsHlpEnable);
 		MTWF_PRINT("OceCapIndication \t\t 0x%x\n",
 			pOceCtrl->OceCapIndication);
+		MTWF_PRINT("Note: OceCapIndication bits: [2:0]=OCE release, bit3=STA CFON, bit4=11b-only present, bit5=HLP enabled, bit6=non-OCE present\n");/* ECR-v11-121: 说明 OceCapIndication 位定义, 宏定义见 include/oce.h */
 		MTWF_PRINT("ShortSSIDEnabled \t\t %d\n",
 			pOceCtrl->ShortSSIDEnabled);
+		ScanTab = NULL;/* ECR-v11-121: 每个 wdev 重新查询扫描表, 避免沿用上一个 wdev 的 ScanTab */
 		if (pAd->ApCfg.MBSSID[loop].wdev.pHObj)
 			ScanTab = get_scan_tab_by_wdev(pAd, &pAd->ApCfg.MBSSID[loop].wdev);
 		if (ScanTab)

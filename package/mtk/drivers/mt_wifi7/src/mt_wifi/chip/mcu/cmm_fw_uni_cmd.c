@@ -22,7 +22,7 @@
  *   独立响应入口并携带目标缓冲与容量
  * - ECR-v11-110: UniCmdGetRuRaInfo 与 UniCmdGetMuRaInfo 参数不足时返回失败并打印用法;
  *   UniCmdMuruGetRspSize 按 feature 返回对应响应结构体大小
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0; UniCmdRATab 各 handler 参数不足或解析失败返回错误并打印提示, 不下发未填充 TLV; uni_cmd_vow_get_rx_time_counter 增加计数器输出参数并返回查询状态; UniCmdGetRuRaInfo/UniCmdGetMuRaInfo/UniCmdGetHeraRelatedInfo 四段参数严格解析并拒绝越界或多余分段
  */
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -14697,45 +14697,55 @@ INT32 UniCmdGetRuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	PCHAR pRuIdx = NULL;
 	PCHAR pDirection = NULL;
 	PCHAR pDumpGroup = NULL;
+	UINT16 parsed_wlan_idx = 0, parsed_ru_idx = 0;/*ECR-v11-121*/
+	UINT16 parsed_direction = 0, parsed_dump_group = 0;/*ECR-v11-121*/
+	unsigned long parsed = 0;/*ECR-v11-121*/
 
 	if (!arg) {
 		MTWF_PRINT("usage: iwpriv <if> show RuRainfo=<wlanIdx>-<ruIdx>-<direction>-<dumpGroup>\n");
 		return NDIS_STATUS_INVALID_DATA;
 	}
 
+	/* ECR-v11-121: 四段参数严格按十进制解析, 拒绝空段、负号、非数字、超过 16 位与多余分段 */
 	pch = strsep(&arg, "-");
-	if (pch != NULL)
-		pWlanIdx = pch;
-	else {
-		Ret = NDIS_STATUS_INVALID_DATA;
-		goto error;
-	}
+	if (pch == NULL || pch[0] == '\0')
+		goto invalid_arg;
+	pWlanIdx = pch;
 
 	pch = strsep(&arg, "-");
-	if  (pch != NULL)
-		pRuIdx = pch;
-	else {
-		Ret = NDIS_STATUS_INVALID_DATA;
-		goto error;
-	}
+	if (pch == NULL || pch[0] == '\0')
+		goto invalid_arg;
+	pRuIdx = pch;
 
 	pch = strsep(&arg, "-");
-	if (pch != NULL)
-		pDirection = pch;
-	else {
-		Ret = NDIS_STATUS_INVALID_DATA;
-		goto error;
-	}
+	if (pch == NULL || pch[0] == '\0')
+		goto invalid_arg;
+	pDirection = pch;
 
-	pch = strsep(&arg, "");
-	if (pch != NULL)
-		pDumpGroup = pch;
-	else {
-		Ret = NDIS_STATUS_INVALID_DATA;
-		goto error;
-	}
+	pch = strsep(&arg, "-");
+	if (pch == NULL || pch[0] == '\0' || arg != NULL)
+		goto invalid_arg;
+	pDumpGroup = pch;
 
+	if (pWlanIdx[0] == '-' || kstrtoul(pWlanIdx, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_wlan_idx = (UINT16)parsed;
+	if (pRuIdx[0] == '-' || kstrtoul(pRuIdx, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_ru_idx = (UINT16)parsed;
+	if (pDirection[0] == '-' || kstrtoul(pDirection, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_direction = (UINT16)parsed;
+	if (pDumpGroup[0] == '-' || kstrtoul(pDumpGroup, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_dump_group = (UINT16)parsed;
+	goto parse_done;
 
+invalid_arg:/*ECR-v11-121*/
+	Ret = NDIS_STATUS_INVALID_DATA;
+	goto error;
+
+parse_done:/*ECR-v11-121*/
 
 	/* Step 1: Count maximum buffer size from per TLV */
 	u4ComCmdSize = sizeof(struct UNI_CMD_RA);
@@ -14758,10 +14768,10 @@ INT32 UniCmdGetRuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	prRaRuInfo->u2Tag = cpu2le16(UNI_CMD_RA_GET_RU_RA_INFO);
 	prRaRuInfo->u2Length = cpu2le16(sizeof(struct UNI_CMD_RA_GET_RU_RA_INFO_T));
 
-	prRaRuInfo->u2WlanIdx = (UINT16)os_str_tol(pWlanIdx, 0, 10);
-	prRaRuInfo->u2RuIdx = (UINT16)os_str_tol(pRuIdx, 0, 10);
-	prRaRuInfo->u2Direction = (UINT16)os_str_tol(pDirection, 0, 10);
-	prRaRuInfo->u2DumpGroup = (UINT16)os_str_tol(pDumpGroup, 0, 10);
+	prRaRuInfo->u2WlanIdx = parsed_wlan_idx;/*ECR-v11-121*/
+	prRaRuInfo->u2RuIdx = parsed_ru_idx;/*ECR-v11-121*/
+	prRaRuInfo->u2Direction = parsed_direction;/*ECR-v11-121*/
+	prRaRuInfo->u2DumpGroup = parsed_dump_group;/*ECR-v11-121*/
 
 #ifdef CFG_BIG_ENDIAN
 	prRaRuInfo->u2WlanIdx = cpu2le16(prRaRuInfo->u2WlanIdx);
@@ -14821,52 +14831,64 @@ static INT32 UniCmdGetHeraRelatedInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg
 	PCHAR pPara2 = NULL;
 	PCHAR pPara3 = NULL;
 	PCHAR pPara4 = NULL;
+	UINT16 parsed_para1 = 0, parsed_para2 = 0;/*ECR-v11-121*/
+	UINT16 parsed_para3 = 0, parsed_para4 = 0;/*ECR-v11-121*/
+	unsigned long parsed = 0;/*ECR-v11-121*/
 
+	/* ECR-v11-121: 参数为空时打印用法并返回错误 */
 	if (!arg) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "Null Parameters\n");
-		return FALSE;
+		MTWF_PRINT("usage: iwpriv <if> show HeraRelatedinfo=<wlanIdx>-<ruIdx>-<direction>-<dumpGroup>\n");
+		return NDIS_STATUS_INVALID_DATA;
 	}
+
+	/* ECR-v11-121: 四段参数严格按十进制解析, 拒绝空段、负号、非数字、超过 16 位与多余分段 */
+	pch = strsep(&arg, "-");
+	if (pch == NULL || pch[0] == '\0')
+		goto invalid_arg;
+	pPara1 = pch;
 
 	pch = strsep(&arg, "-");
-	if (pch != NULL)
-		pPara1 = pch;
-	else {
-		Ret = 0;
-		goto error;
-	}
+	if (pch == NULL || pch[0] == '\0')
+		goto invalid_arg;
+	pPara2 = pch;
 
 	pch = strsep(&arg, "-");
-	if  (pch != NULL)
-		pPara2 = pch;
-	else {
-		Ret = 0;
-		goto error;
-	}
+	if (pch == NULL || pch[0] == '\0')
+		goto invalid_arg;
+	pPara3 = pch;
 
 	pch = strsep(&arg, "-");
-	if (pch != NULL)
-		pPara3 = pch;
-	else {
-		Ret = 0;
-		goto error;
-	}
+	if (pch == NULL || pch[0] == '\0' || arg != NULL)
+		goto invalid_arg;
+	pPara4 = pch;
 
-	pch = strsep(&arg, "");
-	if (pch != NULL)
-		pPara4 = pch;
-	else {
-		Ret = 0;
-		goto error;
-	}
+	if (pPara1[0] == '-' || kstrtoul(pPara1, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_para1 = (UINT16)parsed;
+	if (pPara2[0] == '-' || kstrtoul(pPara2, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_para2 = (UINT16)parsed;
+	if (pPara3[0] == '-' || kstrtoul(pPara3, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_para3 = (UINT16)parsed;
+	if (pPara4[0] == '-' || kstrtoul(pPara4, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_para4 = (UINT16)parsed;
+	goto parse_done;
 
+invalid_arg:/*ECR-v11-121*/
+	Ret = NDIS_STATUS_INVALID_DATA;/*ECR-v11-121*/
+	goto error;
+
+parse_done:/*ECR-v11-121*/
 	/* Fill TLV format */
 	prHeraInfo->u2Tag = cpu2le16(UNI_CMD_RA_GET_HERA_RELATED_INFO);
 	prHeraInfo->u2Length = cpu2le16(sizeof(struct UNI_CMD_RA_GET_HERA_RELATED_INFO_T));
 
-	prHeraInfo->u2Para1 = (UINT16)os_str_tol(pPara1, 0, 10);
-	prHeraInfo->u2Para2 = (UINT16)os_str_tol(pPara2, 0, 10);
-	prHeraInfo->u2Para3 = (UINT16)os_str_tol(pPara3, 0, 10);
-	prHeraInfo->u2Para4 = (UINT16)os_str_tol(pPara4, 0, 10);
+	prHeraInfo->u2Para1 = parsed_para1;/*ECR-v11-121*/
+	prHeraInfo->u2Para2 = parsed_para2;/*ECR-v11-121*/
+	prHeraInfo->u2Para3 = parsed_para3;/*ECR-v11-121*/
+	prHeraInfo->u2Para4 = parsed_para4;/*ECR-v11-121*/
 
 #ifdef CFG_BIG_ENDIAN
 	prHeraInfo->u2Para1 = cpu2le16(prHeraInfo->u2Para1);
@@ -14879,6 +14901,9 @@ static INT32 UniCmdGetHeraRelatedInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg
 				"Para1: %d Para2: %d Para3: %d Para4: %d\n",
 				prHeraInfo->u2Para1, prHeraInfo->u2Para2, prHeraInfo->u2Para3, prHeraInfo->u2Para4);
 error:
+	/* ECR-v11-121: 参数不足返回 NDIS_STATUS_INVALID_DATA 并打印用法, 未填充 TLV 不下发固件 */
+	if (Ret == NDIS_STATUS_INVALID_DATA)
+		MTWF_PRINT("usage: iwpriv <if> show HeraRelatedinfo=<wlanIdx>-<ruIdx>-<direction>-<dumpGroup>\n");
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_DEBUG,
 			"Ret = %d\n", Ret);
 
@@ -14893,8 +14918,9 @@ static INT32 UniCmdSetHeraStbcPriorityCtrl(IN PRTMP_ADAPTER pAd, IN RTMP_STRING 
 	P_CMD_HERA_STBC_PRIORITY_T prHeraStbcPriority;
 
 	if (!arg) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "Null Parameters\n");
-		return FALSE;
+		/* ECR-v11-121: 参数不足返回错误, 避免 UniCmdRAParameterSet 下发未填充 TLV */
+		MTWF_PRINT("invalid parameters for %s\n", __func__);
+		return NDIS_STATUS_INVALID_DATA;
 	}
 
 	prHeraStbcPriority = (P_CMD_HERA_STBC_PRIORITY_T)arg;
@@ -14964,20 +14990,21 @@ static INT32 UniCmdSetHeraMuInitRateIntervalCtrl(IN PRTMP_ADAPTER pAd, IN RTMP_S
 	PCHAR pch = NULL;
 	struct UNI_CMD_RA_CFG_MU_INIT_RATE_INTV_T *prParam = (struct UNI_CMD_RA_CFG_MU_INIT_RATE_INTV_T *)pHandle;
 
+	/* ECR-v11-121: 参数不足或解析失败返回错误, 避免 UniCmdRAParameterSet 下发未填充 TLV */
 	if (!arg) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "Null Parameters\n");
-		return FALSE;
+		MTWF_PRINT("invalid parameters for %s\n", __func__);
+		return NDIS_STATUS_INVALID_DATA;
 	}
 
 	os_zero_mem(prParam, sizeof(struct UNI_CMD_RA_CFG_MU_INIT_RATE_INTV_T));
 
 	pch = strsep(&arg, "");
-	if (pch != NULL) {
+	if (pch != NULL && pch[0] != '\0') {/*ECR-v11-121*/
 		prParam->u1IntvInUnit50Ms = os_str_toul(pch, 0, 10);
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 				"Empty u1IntvInUnit50Ms !!\n");
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;/*ECR-v11-121*/
 		goto error;
 	}
 
@@ -15003,8 +15030,9 @@ static INT32 UniCmdHeraSetMaxPhyRate(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg,
 	struct UNI_CMD_RA_SET_MAX_PHY_RATE_T *prParam = (struct UNI_CMD_RA_SET_MAX_PHY_RATE_T *)pHandle;
 
 	if (!arg) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "Null Parameters\n");
-		return FALSE;
+		/* ECR-v11-121: 参数不足返回错误, 避免 UniCmdRAParameterSet 下发未填充 TLV */
+		MTWF_PRINT("invalid parameters for %s\n", __func__);
+		return NDIS_STATUS_INVALID_DATA;
 	}
 
 	pu2MaxPhyRate = (PUINT16)arg;
@@ -15031,15 +15059,18 @@ static INT32 UniCmdSetRAOption(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg, VOID 
 	struct UNI_CMD_RA_RA_OPTION_CTRL_T *prParam = (struct UNI_CMD_RA_RA_OPTION_CTRL_T *)pHandle;
 
 	if (!arg) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "Null Parameters\n");
-		return FALSE;
+		/* ECR-v11-121: 参数不足或格式错误返回错误, 避免 UniCmdRAParameterSet 下发未填充 TLV */
+		MTWF_PRINT("invalid parameters for %s\n", __func__);
+		return NDIS_STATUS_INVALID_DATA;
 	}
 	pChOption = strsep(&arg, ":");
 	pChValue = strsep(&arg, ":");
-	if ((pChOption == NULL) || (pChValue == NULL)) {
+	/*ECR-v11-121*/
+	if ((pChOption == NULL) || (pChValue == NULL) ||
+	    (pChOption[0] == '\0') || (pChValue[0] == '\0')) {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
 			"Parameter format: [Option]:[Value]\n");
-		return FALSE;
+		return NDIS_STATUS_INVALID_DATA;
 	}
 	/* Fill TLV format */
 	prParam->u2Tag = cpu2le16(UNI_CMD_RA_OPTION_CTRL);
@@ -15303,8 +15334,9 @@ static INT32 UniCmdHeraGetAllStaStats(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg
 	PUINT8 pu1EventType;
 
 	if (!arg) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "Null Parameters\n");
-		return FALSE;
+		/* ECR-v11-121: 参数不足返回错误, 避免 UniCmdRAParameterSet 下发未填充 TLV */
+		MTWF_PRINT("invalid parameters for %s\n", __func__);
+		return NDIS_STATUS_INVALID_DATA;
 	}
 
 	pu1EventType = (PUINT8)arg;
@@ -15326,37 +15358,38 @@ static INT32 UniCmdHeraProtectionPerPpduDis(IN PRTMP_ADAPTER pAd, IN RTMP_STRING
 	struct UNI_CMD_RA_CFG_PTEC_PER_PPDU_T *prParam = (struct UNI_CMD_RA_CFG_PTEC_PER_PPDU_T *)pHandle;
 
 	if (!arg) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "Null Parameters\n");
-		return FALSE;
+		/* ECR-v11-121: 参数不足或解析失败返回错误, 避免 UniCmdRAParameterSet 下发未填充 TLV */
+		MTWF_PRINT("invalid parameters for %s\n", __func__);
+		return NDIS_STATUS_INVALID_DATA;
 	}
 
 	os_zero_mem(prParam, sizeof(struct UNI_CMD_RA_CFG_PTEC_PER_PPDU_T));
 
 	pch = strsep(&arg, ":");
 
-	if (pch != NULL) {
+	if (pch != NULL && pch[0] != '\0') {/*ECR-v11-121*/
 		prParam->u1BandIdx = os_str_toul(pch, 0, 10);
 		/* sanity check for Band index */
 		if (prParam->u1BandIdx >= CFG_WIFI_RAM_BAND_NUM) {
 			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 					"Invalid Band Index !!\n");
-			Ret = 0;
+			Ret = NDIS_STATUS_INVALID_DATA;/*ECR-v11-121*/
 			goto error;
 		}
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 				"Invalid Band Index !!\n");
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;/*ECR-v11-121*/
 		goto error;
 	}
 
 	pch = strsep(&arg, "");
-	if (pch != NULL) {
+	if (pch != NULL && pch[0] != '\0') {
 		prParam->fgPtecPerPpduDis = os_str_toul(pch, 0, 10) ? 1 : 0;
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 				"Empty ProtectionPerPpduDis !!\n");
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;/*ECR-v11-121*/
 		goto error;
 	}
 
@@ -15382,19 +15415,20 @@ static INT32 UniCmdSetHeraMuDisableSwitchSu(IN PRTMP_ADAPTER pAd, IN RTMP_STRING
 	struct UNI_CMD_RA_CFG_MU_DIS_SWITCH_SU_T *prParam = (struct UNI_CMD_RA_CFG_MU_DIS_SWITCH_SU_T *)pHandle;
 
 	if (!arg) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "Null Parameters\n");
-		return FALSE;
+		/* ECR-v11-121: 参数不足或解析失败返回错误, 避免 UniCmdRAParameterSet 下发未填充 TLV */
+		MTWF_PRINT("invalid parameters for %s\n", __func__);
+		return NDIS_STATUS_INVALID_DATA;
 	}
 
 	os_zero_mem(prParam, sizeof(struct UNI_CMD_RA_CFG_MU_DIS_SWITCH_SU_T));
 
 	pch = strsep(&arg, "");
-	if (pch != NULL) {
+	if (pch != NULL && pch[0] != '\0') {/*ECR-v11-121*/
 		prParam->fgDisSwitchSU = os_str_toul(pch, 0, 10) ? 1 : 0;
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 				"Empty fgDisSwitchSU !!\n");
-		Ret = 0;
+		Ret = NDIS_STATUS_INVALID_DATA;/*ECR-v11-121*/
 		goto error;
 	}
 
@@ -15428,45 +15462,55 @@ INT32 UniCmdGetMuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	PCHAR pUserIdx = NULL;
 	PCHAR pDirection = NULL;
 	PCHAR pDumpGroup = NULL;
+	UINT16 parsed_mu_group_idx = 0, parsed_user_idx = 0;/*ECR-v11-121*/
+	UINT16 parsed_direction = 0, parsed_dump_group = 0;/*ECR-v11-121*/
+	unsigned long parsed = 0;/*ECR-v11-121*/
 
 	if (!arg) {
 		MTWF_PRINT("usage: iwpriv <if> show MuRainfo=<muGroupIdx>-<userIdx>-<direction>-<dumpGroup>\n");
 		return NDIS_STATUS_INVALID_DATA;
 	}
 
+	/* ECR-v11-121: 四段参数严格按十进制解析, 拒绝空段、负号、非数字、超过 16 位与多余分段 */
 	pch = strsep(&arg, "-");
-	if (pch != NULL)
-		pMuGroupIdx = pch;
-	else {
-		Ret = NDIS_STATUS_INVALID_DATA;
-		goto error;
-	}
+	if (pch == NULL || pch[0] == '\0')
+		goto invalid_arg;
+	pMuGroupIdx = pch;
 
 	pch = strsep(&arg, "-");
-	if  (pch != NULL)
-		pUserIdx = pch;
-	else {
-		Ret = NDIS_STATUS_INVALID_DATA;
-		goto error;
-	}
+	if (pch == NULL || pch[0] == '\0')
+		goto invalid_arg;
+	pUserIdx = pch;
 
 	pch = strsep(&arg, "-");
-	if (pch != NULL)
-		pDirection = pch;
-	else {
-		Ret = NDIS_STATUS_INVALID_DATA;
-		goto error;
-	}
+	if (pch == NULL || pch[0] == '\0')
+		goto invalid_arg;
+	pDirection = pch;
 
-	pch = strsep(&arg, "");
-	if (pch != NULL)
-		pDumpGroup = pch;
-	else {
-		Ret = NDIS_STATUS_INVALID_DATA;
-		goto error;
-	}
+	pch = strsep(&arg, "-");
+	if (pch == NULL || pch[0] == '\0' || arg != NULL)
+		goto invalid_arg;
+	pDumpGroup = pch;
 
+	if (pMuGroupIdx[0] == '-' || kstrtoul(pMuGroupIdx, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_mu_group_idx = (UINT16)parsed;
+	if (pUserIdx[0] == '-' || kstrtoul(pUserIdx, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_user_idx = (UINT16)parsed;
+	if (pDirection[0] == '-' || kstrtoul(pDirection, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_direction = (UINT16)parsed;
+	if (pDumpGroup[0] == '-' || kstrtoul(pDumpGroup, 10, &parsed) != 0 || parsed > 0xffff)
+		goto invalid_arg;
+	parsed_dump_group = (UINT16)parsed;
+	goto parse_done;
 
+invalid_arg:/*ECR-v11-121*/
+	Ret = NDIS_STATUS_INVALID_DATA;/*ECR-v11-121*/
+	goto error;
+
+parse_done:/*ECR-v11-121*/
 	/* Step 1: Count maximum buffer size from per TLV */
 	u4ComCmdSize = sizeof(struct UNI_CMD_RA);
 	u4CmdNeedMaxBufSize = u4ComCmdSize + sizeof(struct UNI_CMD_RA_GET_MU_RA_INFO_T);
@@ -15488,10 +15532,10 @@ INT32 UniCmdGetMuRaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	prRaMuInfo->u2Tag = cpu2le16(UNI_CMD_RA_GET_MU_RA_INFO);
 	prRaMuInfo->u2Length = cpu2le16(sizeof(struct UNI_CMD_RA_GET_MU_RA_INFO_T));
 
-	prRaMuInfo->u2MuGroupIdx = (UINT16)os_str_tol(pMuGroupIdx, 0, 10);
-	prRaMuInfo->u2UserIdx = (UINT16)os_str_tol(pUserIdx, 0, 10);
-	prRaMuInfo->u2Direction = (UINT16)os_str_tol(pDirection, 0, 10);
-	prRaMuInfo->u2DumpGroup = (UINT16)os_str_tol(pDumpGroup, 0, 10);
+	prRaMuInfo->u2MuGroupIdx = parsed_mu_group_idx;/*ECR-v11-121*/
+	prRaMuInfo->u2UserIdx = parsed_user_idx;/*ECR-v11-121*/
+	prRaMuInfo->u2Direction = parsed_direction;/*ECR-v11-121*/
+	prRaMuInfo->u2DumpGroup = parsed_dump_group;/*ECR-v11-121*/
 
 #ifdef CFG_BIG_ENDIAN
 	prRaMuInfo->u2MuGroupIdx = cpu2le16(prRaMuInfo->u2MuGroupIdx);
@@ -16047,6 +16091,7 @@ INT32 UniCmdRAParameterSet(struct _RTMP_ADAPTER *pAd, IN RTMP_STRING * arg, UINT
 	/* Step 4: Fill params of  supported feature */
 	if (UniCmdRATab[i].pfHandler != NULL) {
 		Ret = ((PFN_RA_HANDLE)(UniCmdRATab[i].pfHandler))(pAd, arg, pNextHeadBuf);
+		/* ECR-v11-121: handler 参数不足或解析失败返回错误时不下发未填充 TLV */
 		if (Ret == NDIS_STATUS_SUCCESS) {
 			pNextHeadBuf += UniCmdRATab[i].u4StructSize;
 			ucTLVNumber++;
@@ -20542,7 +20587,7 @@ static INT32 UniCmdMuruSetUlOnOff(
 		pCmdMuruUlCtrl->u2UlBsrpOnOff = os_str_tol(pch, 0, 10);
 	else {
 		Ret = 0;
-		/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("invalid format, iwpriv %s set set_muru_ul_off=[bsrp]-[data]\n", RTMP_OS_NETDEV_NAME(pAd));
+		MTWF_PRINT("invalid format, iwpriv %s set set_muru_ul_off=[bsrp]-[data]\n", RTMP_OS_NETDEV_NAME(pAd));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 		goto error;
 	}
 
@@ -20552,7 +20597,7 @@ static INT32 UniCmdMuruSetUlOnOff(
 		pCmdMuruUlCtrl->u2UlDataOnOff = os_str_tol(pch, 0, 10);
 	else {
 		Ret = 0;
-		/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("invalid format, iwpriv %s set set_muru_ul_off=[bsrp]-[data]\n", RTMP_OS_NETDEV_NAME(pAd));
+		MTWF_PRINT("invalid format, iwpriv %s set set_muru_ul_off=[bsrp]-[data]\n", RTMP_OS_NETDEV_NAME(pAd));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 		goto error;
 	}
 	MTWF_PRINT("%s: bsrp=%d data=%d\n", __func__,
@@ -31706,7 +31751,7 @@ INT uni_cmd_vow_set_backoff_time(PRTMP_ADAPTER pad, UINT8 target)
 }
 
 /* TAG 14, 15: set backoff time for RX*/
-INT uni_cmd_vow_get_rx_time_counter(PRTMP_ADAPTER pad, UINT8 target, UINT8 band_idx)
+INT32 uni_cmd_vow_get_rx_time_counter(PRTMP_ADAPTER pad, UINT8 target, UINT8 band_idx, UINT32 *value)/*ECR-v11-121*/
 {
 	UNI_CMD_VOW_PARAM_T VOWParam;
 	UNI_EVENT_VOW_PARAM_T VOWResult;
@@ -31715,6 +31760,9 @@ INT uni_cmd_vow_get_rx_time_counter(PRTMP_ADAPTER pad, UINT8 target, UINT8 band_
 	P_UNI_EVENT_VOW_RX_AT_REPORT_RX_NONWIFI_TIME_T pEventVowRxAtReportRxNonwifiTime = &(VOWResult.EventVowRxAtReportRxNonwifiTime); /* Event TAG 14 */
 	P_UNI_EVENT_VOW_RX_AT_REPORT_RX_OBSS_TIME_T pEventVowRxAtReportRxObssTime = &(VOWResult.EventVowRxAtReportRxObssTime); /* Event TAG 15 */
 	INT32 ret;
+
+	if (!pad || !value)/*ECR-v11-121*/
+		return NDIS_STATUS_FAILURE;/*ECR-v11-121*/
 
 	/* init structure to zero */
 	NdisZeroMemory(&VOWParam, sizeof(UNI_CMD_VOW_PARAM_T));
@@ -31741,21 +31789,28 @@ INT uni_cmd_vow_get_rx_time_counter(PRTMP_ADAPTER pad, UINT8 target, UINT8 band_
 	case ENUM_RX_AT_REPORT_SUB_TYPE_MIB_OBSS_TIME:
 		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
 				"(Not implemented yet = 0x%x)\n", target);
-		break;
+		return NDIS_STATUS_FAILURE;/*ECR-v11-121*/
 
 	default:
 		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
 				"(No such command = 0x%x)\n", target);
+		return NDIS_STATUS_FAILURE;/*ECR-v11-121*/
 	}
 
 	ret = UniCmdVOWUpdate(pad, &VOWParam, FALSE, HOST2N9, &VOWResult);
+	/* ECR-v11-121: 查询失败时返回错误, 避免把默认零值当作有效计数 */
+	if (ret != NDIS_STATUS_SUCCESS) {
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+			"query rx time counter failed (target = 0x%x, band_idx = 0x%x, ret = %d)\n",
+			target, band_idx, ret);
+		return ret;
+	}
 
 	if (target == ENUM_RX_AT_REPORT_SUB_TYPE_RX_NONWIFI_TIME)
-		return pEventVowRxAtReportRxNonwifiTime->u4RxNonWiFiBandTimer;
-	else if (target == ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME)
-		return pEventVowRxAtReportRxObssTime->u4RxObssBandTimer;
+		*value = pEventVowRxAtReportRxNonwifiTime->u4RxNonWiFiBandTimer;/*ECR-v11-121*/
 	else
-		return -1;
+		*value = pEventVowRxAtReportRxObssTime->u4RxObssBandTimer;/*ECR-v11-121*/
+	return NDIS_STATUS_SUCCESS;/*ECR-v11-121*/
 }
 
 /*

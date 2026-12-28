@@ -28,9 +28,12 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: greenapinfo 输出改用 MTWF_PRINT, 默认调试级别下可见
+ * - ECR-v11-121: greenapinfo 的 wdev type 附类型名, 并说明 greenap_suspend 位含义与修正字段拼写
  */
 
 #include "rt_config.h"
+
+RTMP_STRING *wdev_type2str(int type);/*ECR-v11-121*/
 
 #ifdef GREENAP_SUPPORT
 /*
@@ -781,17 +784,19 @@ VOID greenap_show(RTMP_ADAPTER *ad)
 		if (!wdev)
 			continue;
 
+		/* ECR-v11-121: 输出 wdev 类型与类型名 */
 		MTWF_PRINT(
-				 "\tband(%d), wdev[%d], type(0x%x), up(%d)\n",
+				 "\tband(%d), wdev[%d], type(0x%x/%s), up(%d)\n",
 				  HcGetBandByWdev(wdev),
 				  i,
 				  wdev->wdev_type,
+				  wdev_type2str((int)wdev->wdev_type),
 				  wdev->if_up_down_state);
 	}
 
 	RTMP_SPIN_LOCK(&greenap->lock);
 	MTWF_PRINT(
-			 "\tGREENAP::greenap_cap(%d), greenap_allow(%d), greeap_suspend(%x), dbdc_mode(%d)\n",
+			 "\tGREENAP::greenap_cap(%d), greenap_allow(%d), greenap_suspend(%x), dbdc_mode(%d)\n",/*ECR-v11-121*/
 			  greenap_get_capability(ad),
 			  greenap_get_allow_status(ad),
 			  greenap->suspend,
@@ -802,6 +807,7 @@ VOID greenap_show(RTMP_ADAPTER *ad)
 			 "\tGREENAP::band_idx(%d), greenap_active(%d)\n",
 			  band_idx,
 			  IsHcGreenAPActive(ad));
+	MTWF_PRINT("Note: type is WDEV_TYPE_* bit value (1=AP, 2=STA, 4=ADHOC, 8=WDS, 16=MESH, 32=GO, 64=GC, 128=APCLI, 256=REPEATER); greenap_suspend bit mask: bit0=AP_BACKGROUND_SCAN, bit1=AP_OVERLAPPING_SCAN, bit2=ACQUIRE_RADIO_FOR_WDEV, bit3=STA_ACTIVE_SCAN\n");/* ECR-v11-121: 说明 wdev type 与 greenap_suspend 位定义 */
 }
 
 VOID EnableAPMIMOPSv2(RTMP_ADAPTER *ad, struct greenap_on_off_ctrl *greenap_on_off)

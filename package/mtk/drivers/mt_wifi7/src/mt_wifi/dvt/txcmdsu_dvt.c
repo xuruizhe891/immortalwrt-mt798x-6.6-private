@@ -16,7 +16,7 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 #include "rt_config.h"
 #include "txcmdsu_dvt.h"
@@ -68,7 +68,7 @@ static INT txcmdsu_dvt_rate(struct _RTMP_ADAPTER *ad, struct wifi_dev *wdev, RTM
 
 	if (recv != 8) {
 		DVT_LOG("Invalid input! input:%d", recv);
-		/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ DVT_LOG("iwpriv %s set dvt=txcmdsu-1-[Type]-[TxMode]-[BW]-[RATE]-[Nss]-[GI]-[HeLTF]-[ECC]-[STBC]", RTMP_OS_NETDEV_NAME(ad));
+		DVT_LOG("iwpriv %s set dvt=txcmdsu-1-[Type]-[TxMode]-[BW]-[RATE]-[Nss]-[GI]-[HeLTF]-[ECC]-[STBC]", RTMP_OS_NETDEV_NAME(ad));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 		DVT_LOG("[Type]0=TXDATA, 1=Protect, 2=Trigger");
 		DVT_LOG("[TxMode]CCK=0, OFDM=1, HT=2, GF=3, VHT=4, HE_SU=8, HE_EXT_SU=9, HE_TRIG=10");
 		DVT_LOG("[BW]BW20=0, BW40=1, BW80=2,BW160=3");

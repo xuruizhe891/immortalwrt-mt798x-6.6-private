@@ -1,7 +1,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0; mtk_nl80211_easymesh_set_ssid 清零全部 33 字节 Ssid 缓冲, 满长时保留 NUL
  */
 #ifdef CONFIG_MAP_SUPPORT
 
@@ -1421,7 +1421,7 @@ int mtk_nl80211_easymesh_set_ssid(
 		}
 		pMbss = &pAd->ApCfg.MBSSID[ifIndex];
 		wdev = &pMbss->wdev;
-		NdisZeroMemory(pMbss->Ssid, MAX_LEN_OF_SSID);
+		NdisZeroMemory(pMbss->Ssid, MAX_LEN_OF_SSID + 1);/* ECR-v11-121: 清零全部 Ssid 缓冲, 满长 32 字节时末尾仍保留 NUL */
 		memcpy(pMbss->Ssid, cmd, cmd_len);
 		pMbss->SsidLen = cmd_len;
 
@@ -2744,7 +2744,7 @@ int mtk_nl80211_easymesh_set_bcn_req(
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				 "invalid args (%d).\n", ArgIdx);
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
-				 /* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "eg: iwpriv %s set BcnReq=<Aid>-<Duration>-<RegulatoryClass>-<BSSID>-<SSID>-<MeasureCh>-<MeasureMode>-<ChRegClass>-<ChReptList>\n", RTMP_OS_NETDEV_NAME(pAd));
+				 "eg: iwpriv %s set BcnReq=<Aid>-<Duration>-<RegulatoryClass>-<BSSID>-<SSID>-<MeasureCh>-<MeasureMode>-<ChRegClass>-<ChReptList>\n", RTMP_OS_NETDEV_NAME(pAd));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_MAP, DBG_LVL_ERROR,
 				 "eg: iwpriv %s set BcnReq=1!50!12!FF:FF:FF:FF:FF:FF!WiFi1!255!1!32+1!1#6#36#48\n", RTMP_OS_NETDEV_NAME(pAd));
 		return 0;

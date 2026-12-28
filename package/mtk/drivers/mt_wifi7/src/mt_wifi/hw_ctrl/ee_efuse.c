@@ -27,6 +27,7 @@
  * - ECR-v11-117: 按固件 u4Valid 非 0 表示有效修正读取结果日志的条件, 返回值语义不变
  * - ECR-v11-110: show_efuseinfo_proc 按 16 字节块单次读取后展开 8 个 16 位值,
  *   消除同一块内逐字重复读取
+ * - ECR-v11-121: show_efuseinfo_proc 检查读取返回状态, 失败时停止并返回失败
  */
 
 #ifdef RTMP_EFUSE_SUPPORT
@@ -1325,7 +1326,12 @@ INT show_efuseinfo_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		/* ECR-v11-110: 每块只读取一次, 块内 8 个 16 位值从同一响应展开 */
 		NdisZeroMemory(block, sizeof(block));
 		isVaild = 0;
-		MtCmdEfuseAccessRead(pAd, offset, &block[0], &isVaild);
+		/* ECR-v11-121: 读取命令失败时不输出 ff 无效数据 */
+		if (MtCmdEfuseAccessRead(pAd, offset, &block[0], &isVaild) != 0) {
+			MTWF_PRINT("\n");
+			MTWF_PRINT("read efuse offset 0x%04x failed\n", offset);
+			return FALSE;
+		}
 
 		for (index = 0; index < EFUSE_BLOCK_SIZE; index += 2) {
 			value = (block[index] | (block[index + 1] << 8));

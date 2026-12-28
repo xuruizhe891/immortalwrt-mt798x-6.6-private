@@ -14,7 +14,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: show_mumimo_algorithm_monitor 空参数或未知参数打印用法
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0; MURU local/tx/shared 输出基址附来源说明, 无子项参数时补可用子项提示
  */
 
 #ifdef MT7990
@@ -6154,6 +6154,8 @@ static VOID show_muru_local_data(
 	SyncMuruSramCheckAddr(pAd, base);
 
 	MTWF_PRINT("_rMuru_Local_Data (0x%08X)\n", base);
+	/* ECR-v11-121: 基址来源说明 */
+	MTWF_PRINT("Note: base address is the MURU SRAM address reported by firmware (rGloInfo.rLocalData.u4Addr); field addresses are base + offset\n");
 
 	err = pAd->CommonCfg.rGloInfo.rLocalDataMuruPara.fgError;
 
@@ -6191,6 +6193,11 @@ static VOID show_muru_local_data(
 		offset = OFFSET_OF(MURU_LOCAL_DATA_T, fgMumUl);
 		addr = base + offset;
 		MTWF_PRINT("|-(0x%08X) fgMumUl = %d\n", addr, muru_io_r_u8(pAd, addr));
+	}
+
+	if (!muruparam && !qleninfo && !bsrpctrl && !txcmdctrl) {
+		/* ECR-v11-121: 无子项参数时补可用子项提示 */
+		MTWF_PRINT("usage: show get_muru_local_data[=all|muruparam|qleninfo|bsrpctrl|txcmdctrl]\n");
 	}
 }
 
@@ -7047,6 +7054,8 @@ static VOID show_muru_tx_info(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	SyncMuruSramCheckAddr(pAd, base);
 
 	MTWF_PRINT("_rMuru_Tx_Info; (0x%08X)\n", base);
+	/* ECR-v11-121: 基址来源说明 */
+	MTWF_PRINT("Note: base address is the MURU SRAM address reported by firmware (rGloInfo.rMuruTxInfo.u4Addr); field addresses are base + offset\n");
 
 	if (Globaldata == TRUE)
 		show_muru_txinfo_global_data(pAd, pAd->CommonCfg.rGloInfo.rMuruTxInfoGlobalData.u4Addr);
@@ -7059,6 +7068,11 @@ static VOID show_muru_tx_info(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (SxnTrigData == TRUE)
 		show_muru_txinfo_tx_trig_data(pAd, pAd->CommonCfg.rGloInfo.rMuruTxInfoSxnTrigData.u4Addr);
+
+	if (!Globaldata && !ProtectData && !SxnTxData && !SxnTrigData) {
+		/* ECR-v11-121: 无子项参数时补可用子项提示 */
+		MTWF_PRINT("usage: show get_muru_tx_info[=all|Globaldata|ProtectData|SxnTxData|SxnTrigData]\n");
+	}
 }
 
 static VOID show_ShareData_Share_Data(struct _RTMP_ADAPTER *pAd, UINT32 base)
@@ -8291,6 +8305,8 @@ static VOID show_muru_shared_data(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	SyncMuruSramCheckAddr(pAd, base);
 
 	MTWF_PRINT("_rMuru_Shared_Data; (0x%08X)\n", base);
+	/* ECR-v11-121: 基址来源说明 */
+	MTWF_PRINT("Note: base address is the MURU SRAM address reported by firmware (rGloInfo.rShareData.u4Addr); field addresses are base + offset\n");
 
 	if (ShareData == TRUE)
 		show_ShareData_Share_Data(pAd, pAd->CommonCfg.rGloInfo.rShareData.u4Addr);
@@ -8303,6 +8319,11 @@ static VOID show_muru_shared_data(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (StaRuRecord == TRUE)
 		show_ShareData_StaRu_Record(pAd, pAd->CommonCfg.rGloInfo.rShareDataStaRuRecord.u4Addr, ArrayIdx);
+
+	if (!ShareData && !RuAllocData && !UserInfo && !StaRuRecord) {
+		/* ECR-v11-121: 无子项参数时补可用子项提示 */
+		MTWF_PRINT("usage: show get_muru_shared_data[=ShareData|RuAllocData|UserInfo[-idx]|StaRuRecord[-idx]]\n");
+	}
 }
 
 static VOID show_muru_mancfg_ctrl(struct _RTMP_ADAPTER *pAd)
@@ -9339,7 +9360,7 @@ static VOID show_mumimo_algorithm_monitor(struct _RTMP_ADAPTER *pAd, RTMP_STRING
 
 	default:
 			/* ECR-v11-110: 空参数或未知参数打印用法, 不再静默成功 */
-			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("usage: iwpriv %s show mura_algorithm_monitor=1|4\n", RTMP_OS_NETDEV_NAME(pAd));
+			/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */ MTWF_PRINT("usage: iwpriv %s show mura_algorithm_monitor=1|4\n", RTMP_OS_NETDEV_NAME(pAd));
 			break;
 	}
 }

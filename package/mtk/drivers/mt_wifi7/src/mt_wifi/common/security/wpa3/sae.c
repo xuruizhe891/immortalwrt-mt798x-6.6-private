@@ -1,6 +1,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: show_sae_info_proc 在 pwd_id_ptr 为空时不再解引用并打印 null
+ * - ECR-v11-121: show_sae_info_proc 入口检查 pAd/physical_dev 非空, 遍历上限同时受 WTBL_MAX_NUM 与 sae_ins 数组容量限制
  */
 
 #ifndef RT_CFG80211_SUPPORT
@@ -61,19 +62,31 @@ UCHAR fixed_group_id = 19;
 /********************************/
 INT show_sae_info_proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	UINT32 i;
-	SAE_CFG *pSaeCfg = PD_GET_SAE_CFG_PTR(pAd->physical_dev);
-	SAE_INSTANCE *pSaeIns = NULL;
+	UINT32 i, max_ins = 0;/*ECR-v11-121*/
+	SAE_CFG *pSaeCfg = NULL;/*ECR-v11-121*/
+	SAE_INSTANCE *pSaeIns = NULL;/*ECR-v11-121*/
 	UINT32 input = 0;
+
+	/* ECR-v11-121: 入口检查 pAd 与 physical_dev 非空 */
+	if (!pAd || !pAd->physical_dev) {
+		MTWF_PRINT("%s: adapter not ready\n", __func__);
+		return FALSE;
+	}
+	pSaeCfg = PD_GET_SAE_CFG_PTR(pAd->physical_dev);
 
 	if (arg != NULL)
 		input = os_str_toul(arg, 0, 10);
+
+	/* ECR-v11-121: 遍历上限同时受硬件 WTBL 数与实例数组容量限制 */
+	max_ins = WTBL_MAX_NUM(pAd);
+	if (max_ins > ARRAY_SIZE(pSaeCfg->sae_ins))
+		max_ins = ARRAY_SIZE(pSaeCfg->sae_ins);
 
 	MTWF_PRINT("k iter varieble: %d, anti clogging th: %d, wpa3_test_ctrl: %d/%d\n",
 							pSaeCfg->k_iteration_var, pSaeCfg->sae_anti_clogging_threshold, wpa3_test_ctrl, wpa3_test_ctrl2);
 	MTWF_PRINT("total ins: %d\n", pSaeCfg->total_ins);
 
-	for (i = 0; i < WTBL_MAX_NUM(pAd); i++) {
+	for (i = 0; i < max_ins; i++) {/*ECR-v11-121*/
 		if (pSaeCfg->sae_ins[i].valid == FALSE && input != 1)
 			continue;
 

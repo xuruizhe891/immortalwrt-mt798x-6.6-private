@@ -127,14 +127,24 @@ static VOID dump_time_log(
 {
 	UINT8 i = all_tl_idx;
 	UINT8 j = 0;
+	UINT8 scanned = 0;/*ECR-v11-121*/
 	UINT8 bound = (ALL_TL_SIZE > dump_cnt) ? dump_cnt : ALL_TL_SIZE;
 	MTWF_PRINT("misc time log:\n");
 
-	do {
+	/*ECR-v11-121*/
+	if (bound == 0)
+		return;
+
+	/* ECR-v11-121: 最多扫描 ALL_TL_SIZE 项, 避免过滤标签无匹配时无限循环, 并跳过未写入槽位 */
+	while ((scanned < ALL_TL_SIZE) && (j < bound)) {
 		if (i == 0)
 			i = ALL_TL_SIZE;
 
 		i--;
+		scanned++;
+
+		if (!all_tl[i].name)
+			continue;
 
 		if (tag != LOG_TIME_MISC && all_tl[i].tag != tag)
 			continue;
@@ -142,7 +152,7 @@ static VOID dump_time_log(
 		j++;
 		MTWF_PRINT("%d:", j);
 		print_time_log(&all_tl[i]);
-	} while ((j < bound) && (i != all_tl_idx));
+	}
 }
 
 static VOID sae_dump_time_log(
@@ -152,6 +162,10 @@ static VOID sae_dump_time_log(
 	UINT8 j = 0;
 	UINT8 bound = (SAE_TL_SIZE > dump_cnt) ? dump_cnt : SAE_TL_SIZE;
 	MTWF_PRINT("sae time log:\n");
+
+	/*ECR-v11-121*/
+	if (bound == 0)
+		return;
 
 	do {
 		if (i == 0)

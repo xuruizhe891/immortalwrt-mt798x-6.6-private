@@ -28,7 +28,10 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-100: WscPin 入口对 AP 与 APCLI 接口索引做范围校验, 越界时返回错误
- * - ECR-v11-121: WscPeerList 空表打印空表提示, 有表项输出 BSS 头并修正 Receive Time 拼写
+ * - ECR-v11-121: WscPeerList 空表打印空表提示, 有表项输出 BSS 头并修正 Receive Time 拼写; receive_time 标注 jiffies;
+ *   WscApShowPeerList 先清理再在锁内判空与遍历, 消除清理前 size 判断与加锁遍历的竞态;
+ *   WscApShowPin 接口索引改 UINT 避免 UINT 到 UCHAR 截断后再做上界校验;
+ *   WSC 设置 AP SSID 时清零全部 33 字节 Ssid 缓冲, 满长时保留 NUL
  */
 
 #include    "rt_config.h"
@@ -7290,7 +7293,7 @@ void WscWriteConfToPortCfg(
 			if (ARRAY_SIZE(pCredential->SSID.Ssid) < len)
 				len = ARRAY_SIZE(pCredential->SSID.Ssid);
 
-			NdisZeroMemory(pAd->ApCfg.MBSSID[CurApIdx].Ssid, MAX_LEN_OF_SSID);
+			NdisZeroMemory(pAd->ApCfg.MBSSID[CurApIdx].Ssid, MAX_LEN_OF_SSID + 1);/* ECR-v11-121: 清零全部 Ssid 缓冲, 满长 32 字节时末尾仍保留 NUL */
 			NdisMoveMemory(pAd->ApCfg.MBSSID[CurApIdx].Ssid, pCredential->SSID.Ssid, len);
 			pAd->ApCfg.MBSSID[CurApIdx].SsidLen = len;
 		}
@@ -12103,28 +12106,29 @@ INT WscApShowPeerList(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		pWscControl = &pAd->ApCfg.MBSSID[ApIdx].wdev.WscControl;
 		pWscEnList = &pWscControl->WscPeerList;
 
+		/* ECR-v11-121: 先在函数内完成 30 秒超时清理, 再在锁内判空与遍历, 避免清理前后列表状态不一致 */
+		WscMaintainPeerList(pAd, pWscControl);
+		OS_SEM_LOCK(&pWscControl->WscPeerListSemLock);
+
 		if (pWscEnList->size != 0) {
 			/* ECR-v11-121: 输出 BSS 头并修正 Receive Time 拼写 */
 			MTWF_PRINT("BSS[%d]:\n", ApIdx);
-			WscMaintainPeerList(pAd, pWscControl);
-			OS_SEM_LOCK(&pWscControl->WscPeerListSemLock);
 			pListEntry = pWscEnList->pHead;
 			pPeerEntry = (PWSC_PEER_ENTRY)pListEntry;
 
 			while (pPeerEntry != NULL) {
-				MTWF_PRINT("MAC:"MACSTR"\tReceive Time:%lu\n",
+				MTWF_PRINT("MAC:"MACSTR"\tReceive Time:%lu jiffies\n",/* ECR-v11-121: receive_time 由 NdisGetSystemUpTime 写入, 单位为 jiffies */
 						  MAC2STR(pPeerEntry->mac_addr),
 						  pPeerEntry->receive_time);
 				pListEntry = pListEntry->pNext;
 				pPeerEntry = (PWSC_PEER_ENTRY)pListEntry;
 			}
-
-			OS_SEM_UNLOCK(&pWscControl->WscPeerListSemLock);
 		} else {
-			/* ECR-v11-121: 空表打印明确提示, 不再只输出空行 */
+			/* ECR-v11-121: 空表打印明确提示 */
 			MTWF_PRINT("BSS[%d]: WSC peer list is empty\n", ApIdx);
 		}
 
+		OS_SEM_UNLOCK(&pWscControl->WscPeerListSemLock);/*ECR-v11-121*/
 		MTWF_PRINT("\n");
 	}
 
@@ -12134,7 +12138,7 @@ INT WscApShowPeerList(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 INT WscApShowPin(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	POS_COOKIE  pObj = (POS_COOKIE) pAd->OS_Cookie;
-	UCHAR inf_idx = pObj->ioctl_if;
+	UINT inf_idx = pObj->ioctl_if;/*ECR-v11-121*/
 	BOOLEAN bFromApCli;
 #ifdef APCLI_SUPPORT
 

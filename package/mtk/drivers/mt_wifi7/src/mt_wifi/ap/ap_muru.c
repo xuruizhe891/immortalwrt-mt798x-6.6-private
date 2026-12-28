@@ -20,7 +20,9 @@
  * - ECR-v11-110: 检查 AndesSendCmdMsg 返回状态, show 与 set 处理函数失败时不再返回成功
  *   get_mum 参数校验与 get_muedca 无参数只读打印; 响应与事件处理函数按载荷长度判界后
  *   读取结构体, 统计事件按可用长度限制元素遍历
- * - ECR-v11-121: MURU 返回日志改为 success/fail, ulru 统一命令路径与 last_spl 补发送提示
+ * - ECR-v11-121: MURU 返回日志使用 success/fail, ulru 统一命令路径与 last_spl 补发送提示;
+ *   ShowMuruMumCtrl 子类型改精确匹配, index 改 kstrtol 严格解析并限制 0..0xffff、拒绝多余段;
+ *   muruEventDispatcher 以字节复制读取事件 ID, 避免未对齐 UINT32 读取
  */
 #include "rt_config.h"
 #ifdef CFG_SUPPORT_FALCON_MURU
@@ -805,8 +807,9 @@ INT SetMuruQoSCfg(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		ret = FALSE;
 error:
 	if (ret == FALSE) {
+		/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "iwpriv %s set set_muru_qos=1-[wlanid]-[AC]-[DlyBound]-[DlyReq]-[DlyWeight]-[Rate]-[BWReq]-[DIR]-[DropTh]\n", RTMP_OS_NETDEV_NAME(pAd));
+			 "iwpriv %s set set_muru_qos=1-[wlanid]-[AC]-[DlyBound]-[DlyReq]-[DlyWeight]-[Rate]-[BWReq]-[DIR]-[DropTh]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 			"iwpriv %s set set_muru_qos=0-[enable/disable]\n", RTMP_OS_NETDEV_NAME(pAd));
 	}
@@ -1564,7 +1567,7 @@ INT ShowMuruHeSndCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	/* ECR-v11-121: 返回日志改为 success/fail, 避免把布尔 0/1 当作错误码 */
+	/* ECR-v11-121: 返回日志使用 success/fail, 避免把布尔 0/1 当作错误码 */
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
@@ -1852,7 +1855,8 @@ INT ShowMuruMumCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	char *idxStr;
 	UINT32 cmd;
 	UINT16 index;
-	MUCOP_TABLE_DISPLAY result;
+	long parsed = 0;/*ECR-v11-121*/
+	MUCOP_TABLE_DISPLAY result = {0};/*ECR-v11-121*/
 	struct _CMD_ATTRIBUTE attr = {0};
 	struct cmd_msg *msg = NULL;
 #ifdef WIFI_UNIFIED_COMMAND
@@ -1870,15 +1874,15 @@ INT ShowMuruMumCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = 0;
 		goto error;
 	}
-	if (strncmp(subType, "grouptbl", strlen(subType)) == 0) {
+	if (strcmp(subType, "grouptbl") == 0) {/*ECR-v11-121*/
 		cmd = MU_MIMO_GET_GROUP_TBL_ENTRY;
-	} else if (strncmp(subType, "profile", strlen(subType)) == 0) {
+	} else if (strcmp(subType, "profile") == 0) {/*ECR-v11-121*/
 		cmd = MU_MIMO_GET_PROFILE_ENTRY;
-	} else if (strncmp(subType, "clustertbl", strlen(subType)) == 0) {
+	} else if (strcmp(subType, "clustertbl") == 0) {/*ECR-v11-121*/
 		cmd = MU_MIMO_GET_CLUSTER_TBL_ENTRY;
-	} else if (strncmp(subType, "dlac", strlen(subType)) == 0) {
+	} else if (strcmp(subType, "dlac") == 0) {/*ECR-v11-121*/
 		cmd = MU_MIMO_GET_DL_AC_TABLE;
-	} else if (strncmp(subType, "ultid", strlen(subType)) == 0) {
+	} else if (strcmp(subType, "ultid") == 0) {/*ECR-v11-121*/
 		cmd = MU_MIMO_GET_UL_TID_TABLE;
 	} else {
 		MTWF_PRINT("usage: iwpriv %s show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n", RTMP_OS_NETDEV_NAME(pAd));
@@ -1886,12 +1890,14 @@ INT ShowMuruMumCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		goto error;
 	}
 	idxStr = strsep((char **)&cur, "-");
-	if (idxStr == NULL) {
+	/*ECR-v11-121*/
+	if (idxStr == NULL || idxStr[0] == '\0' || cur != NULL ||
+	    kstrtol(idxStr, 10, &parsed) != 0 || parsed < 0 || parsed > 0xffff) {
 		MTWF_PRINT("usage: iwpriv %s show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n", RTMP_OS_NETDEV_NAME(pAd));
 		Ret = 0;
 		goto error;
 	}
-	index = simple_strtol(idxStr, NULL, 10);
+	index = (UINT16)parsed;/*ECR-v11-121*/
 #ifdef CFG_BIG_ENDIAN
 	index = cpu2le16(index);
 #endif
@@ -3008,7 +3014,8 @@ static VOID muruEventDispatcher(struct cmd_msg *msg, char *rsp_payload,
 		return;
 	}
 
-	u4EventId = (*(UINT32 *)rsp_payload);
+	/* ECR-v11-121: 用字节复制读取事件 ID, 避免对回调载荷做未对齐的 UINT32 读取 */
+	NdisMoveMemory(&u4EventId, rsp_payload, sizeof(u4EventId));
 
 	MTWF_PRINT("%s: u4EventId = %u, len = %u\n", __func__, u4EventId, len);
 #ifdef CFG_BIG_ENDIAN

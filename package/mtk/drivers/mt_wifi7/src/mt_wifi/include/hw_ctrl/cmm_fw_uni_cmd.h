@@ -9922,7 +9922,7 @@ INT uni_cmd_vow_set_mbss2wmm_map(PRTMP_ADAPTER pad, UINT8 bss_idx);
 
 INT uni_cmd_vow_set_backoff_time(PRTMP_ADAPTER pad, UINT8 target);
 
-INT uni_cmd_vow_get_rx_time_counter(PRTMP_ADAPTER pad, UINT8 target, UINT8 band_idx);
+INT32 uni_cmd_vow_get_rx_time_counter(PRTMP_ADAPTER pad, UINT8 target, UINT8 band_idx, UINT32 *value);/* ECR-v11-121: 增加计数器输出参数并返回查询状态 */
 
 INT32 UniCmdSetRedEnable(RTMP_ADAPTER *pAd, UINT8 McuDest, UINT32 en);
 

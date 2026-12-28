@@ -18,7 +18,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-121: show wmm_info 补 AC 顺序与 CWmin/CWmax 指数、TXOP 32us 单位说明
+ * - ECR-v11-121: show wmm_info 补 AC 顺序与 CWmin/CWmax 指数、TXOP 32us 单位说明; TXMODE 补枚举名、RfCnt 标明 reference count
  */
 #include "rt_config.h"
 #include "hdev/hdev.h"
@@ -104,14 +104,21 @@ VOID wmm_ctrl_show_entry(struct wmm_ctrl *ctrl)
 	struct _EDCA_PARM *edca = NULL;
 	struct wmm_entry *entry;
 	BOOLEAN note_printed = FALSE;
+	const char *tx_mode_name = "unknown";/*ECR-v11-121*/
 
 	for (i = 0; i < ctrl->num; i++) {
 		entry = &ctrl->entries[i];
 		edca = &entry->edca;
 
+		/* ECR-v11-121: 输出 TXMODE 名称与 EDCA 参数 */
 		if (edca->bValid) {
-			MTWF_PRINT("\tEdcaIdx: %d,BandIdx: %d, RfCnt: %d, TXMODE: %d\n",
-				entry->wmm_set, entry->dbdc_idx, entry->ref_cnt, entry->tx_mode);
+			tx_mode_name = "unknown";
+			if (entry->tx_mode == HOBJ_TX_MODE_TXD)
+				tx_mode_name = "TXD";
+			else if (entry->tx_mode == HOBJ_TX_MODE_TXCMD)
+				tx_mode_name = "TXCMD";
+			MTWF_PRINT("\tEdcaIdx: %d,BandIdx: %d, RfCnt: %d (reference count), TXMODE: %d (%s)\n",
+				entry->wmm_set, entry->dbdc_idx, entry->ref_cnt, entry->tx_mode, tx_mode_name);
 			MTWF_PRINT("\tAifs: %d/%d/%d/%d\n",
 					 edca->Aifsn[0], edca->Aifsn[1], edca->Aifsn[2], edca->Aifsn[3]);
 			MTWF_PRINT("\tTxop: %d/%d/%d/%d\n",
@@ -122,7 +129,7 @@ VOID wmm_ctrl_show_entry(struct wmm_ctrl *ctrl)
 					 edca->Cwmax[0], edca->Cwmax[1], edca->Cwmax[2], edca->Cwmax[3]);
 			if (!note_printed) {
 				/* ECR-v11-121: 标明 AC 顺序与字段单位, 与 BSSEdca/APEdca 表头口径一致 */
-				MTWF_PRINT("\tNote: values are in AC order BE/BK/VI/VO; CWmin/CWmax are exponents (2^n-1); TXop unit is 32us\n");
+				MTWF_PRINT("\tNote: values are in AC order BE/BK/VI/VO; CWmin/CWmax are exponents (2^n-1); TXop unit is 32us; TXMODE 0=TXD/1=TXCMD; RfCnt is reference count\n");
 				note_printed = TRUE;
 			}
 		}

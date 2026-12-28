@@ -26,7 +26,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0; 帮助提示的 $(inf_name) 占位改当前接口名; ACS 日志补 __func__ 参数
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0; 帮助提示的 $(inf_name) 占位使用当前接口名; ACS 日志补 __func__ 参数; 默认 SSID 生成后补 NUL, 避免沿用旧缓冲残留
  */
 #include "rt_config.h"
 #include "bss_mngr.h"
@@ -1088,6 +1088,8 @@ VOID APStartUpForMbss(RTMP_ADAPTER *pAd, BSS_STRUCT *pMbss)
 	if ((pMbss->SsidLen <= 0) || (pMbss->SsidLen > MAX_LEN_OF_SSID)) {
 		NdisMoveMemory(pMbss->Ssid, "HT_AP", 5);
 		pMbss->Ssid[5] = '0' + pMbss->mbss_idx;
+		/* ECR-v11-121: 默认 SSID 末尾补 NUL, 避免沿用旧缓冲残留 */
+		pMbss->Ssid[6] = '\0';
 		pMbss->SsidLen = 6;
 	}
 
@@ -9336,7 +9338,7 @@ err:
 	MTWF_PRINT("\t\ttx_times: number of LR frame events\n\n");
 	MTWF_PRINT("\tExample:\n");
 	MTWF_PRINT("\tTrigger 1 time tx LR frames\n");
-	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("\t\tiwpriv %s set link_recomm=1-00:01:23:45:67:89-1-1\n", RTMP_OS_NETDEV_NAME(pAd));
+	/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */ MTWF_PRINT("\t\tiwpriv %s set link_recomm=1-00:01:23:45:67:89-1-1\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\tTrigger 60 times tx LR frames every 5 DTIMs\n");
 	MTWF_PRINT("\t\tiwpriv %s set link_recomm=1-00:01:23:45:67:89-5-60\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\tDisable LR frame scheduling\n");

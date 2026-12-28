@@ -23,7 +23,9 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: show_1rpd_info_band 在不支持 1RPD 能力时打印明确提示
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0;
+ *   show_lp_info_nic 的 Last TptOption 补 option_type 枚举名;
+ *   芯片未注册 A-Die Slice PA 回调时打印不支持, 不再把未取值的 0 当实测值输出
  */
 
 #ifdef LP_SUPPORT
@@ -306,7 +308,7 @@ int set_lp_option(RTMP_ADAPTER *ad, RTMP_STRING *arg)
 			return TRUE;
 	} else {
 		MTWF_DBG(ad, DBG_CAT_AP, CATAP_APLP_CMM, DBG_LVL_NOTICE,
-			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "Please follow iwpriv %s set LPOption=seclect:vlaue1[:value2][:value3]\n", RTMP_OS_NETDEV_NAME(ad));
+			"Please follow iwpriv %s set LPOption=seclect:vlaue1[:value2][:value3]\n", RTMP_OS_NETDEV_NAME(ad));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 		MTWF_DBG(ad, DBG_CAT_AP, CATAP_APLP_CMM, DBG_LVL_NOTICE,
 			"seclect:0~2,value1:0~1,value2:0~1,value3:feature defined parameters\n");
 
@@ -537,6 +539,8 @@ int set_tpt_option(RTMP_ADAPTER *ad, RTMP_STRING *arg)
 int show_lp_info_nic(RTMP_ADAPTER *ad, RTMP_STRING *arg)
 {
 	u8 adie_slide_pa = 0;
+	const char *tpo_type_name = "unknown";/*ECR-v11-121*/
+	struct _RTMP_CHIP_OP *ops;/*ECR-v11-121*/
 	/* AP Low Power Settings */
 	/* Per NIC */
 	/* L1ss */
@@ -559,9 +563,27 @@ int show_lp_info_nic(RTMP_ADAPTER *ad, RTMP_STRING *arg)
 	if (IS_LP_CAP(ad, WF_TPO_CAP)) {
 		/* TPO */
 		MTWF_PRINT("TpoEn: %x\n", ad->physical_dev->tpt_option_ctrl.tpo_enable);
-		MTWF_PRINT("Last TptOption: (%x,%x)\n",
+		/* ECR-v11-121: Last TptOption 的 option_type 补枚举名 */
+		switch (ad->physical_dev->tpt_option_ctrl.option_type) {
+		case TPO_GLOBAL:
+			tpo_type_name = "TPO_GLOBAL";
+			break;
+		case PB_TPO:
+			tpo_type_name = "PB_TPO";
+			break;
+		case LP_TPO:
+			tpo_type_name = "LP_TPO";
+			break;
+		case MinTx_TPO:
+			tpo_type_name = "MinTx_TPO";
+			break;
+		default:
+			break;
+		}
+		MTWF_PRINT("Last TptOption: (%x,%x) option_type: %s\n",
 			ad->physical_dev->tpt_option_ctrl.option_type,
-			ad->physical_dev->tpt_option_ctrl.value);
+			ad->physical_dev->tpt_option_ctrl.value,
+			tpo_type_name);/*ECR-v11-121*/
 		/* Pb/Lp TPO Per Band */
 		MTWF_PRINT("\tPbTpo: %x\n", ad->pb_tpo_enable);
 		MTWF_PRINT("\tLpTpo: %x\n", ad->lp_tpo_enable);
@@ -588,8 +610,14 @@ int show_lp_info_nic(RTMP_ADAPTER *ad, RTMP_STRING *arg)
 	}
 
 	/* A-Die Slice PA of E2P Setting */
-	RTMP_CHIP_ASIC_ADIE_SLICE_PA_GET(ad, ad->band_idx, &adie_slide_pa);
-	MTWF_PRINT("A-Die Slice PA: band[%u] : %u\n", ad->band_idx, adie_slide_pa);
+	/* ECR-v11-121: 未注册回调的芯片没有读数来源, 不以 0 冒充测量值 */
+	ops = hc_get_chip_ops(ad->hdev_ctrl);
+	if (ops && ops->get_adie_slice_pa) {
+		RTMP_CHIP_ASIC_ADIE_SLICE_PA_GET(ad, ad->band_idx, &adie_slide_pa);
+		MTWF_PRINT("A-Die Slice PA: band[%u] : %u\n", ad->band_idx, adie_slide_pa);
+	} else {
+		MTWF_PRINT("A-Die Slice PA: not supported\n");
+	}
 
 	return TRUE;
 }

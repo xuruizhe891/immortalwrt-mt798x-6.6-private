@@ -13,6 +13,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-069: tr_counter 补 ba_err_tid_invalid 计数字段
+ * - ECR-v11-121: RX rate 统计数组增加 160MHz 槽位
  */
 /***************************************************************************
  ***************************************************************************
@@ -368,8 +369,9 @@ struct _rx_mod_cnt {
 struct _rx_profiling {
 	UINT32 total_mpdu_cnt;
 	UINT32 total_retry_cnt;
-	struct _rx_mod_cnt mpdu_cnt[BW_160];
-	struct _rx_mod_cnt retry_cnt[BW_160];
+	/* ECR-v11-121: RX RXD 的 dbw 0/1/2/3 对应 20/40/80/160MHz, 数组需含 160MHz 槽位 */
+	struct _rx_mod_cnt mpdu_cnt[BW_160 + 1];
+	struct _rx_mod_cnt retry_cnt[BW_160 + 1];
 };
 
 /**

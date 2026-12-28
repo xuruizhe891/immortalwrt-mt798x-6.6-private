@@ -26,6 +26,7 @@
  *   TAG_LEN 为 0(未填)时按剩余长度处理
  * - ECR-v11-114: 固件日志 TLV 长度校验与文本/二进制区分打印, 避免无界 %s 输出乱码
  * - ECR-v11-110: MURU 统一事件与响应分发入口校验载荷长度与空指针, 避免 TLV 长度下溢
+ * - ECR-v11-121: MuRainfo 的 User Idx 按用户可见方式打印; RA 事件入口与回调按 TLV 长度判界, 短包先判 TLV 头, TAG_LEN 为 0 按实际载荷处理, 声明超长按实际载荷判界; TestEngine 事件校验 TLV 标识与长度并按 aucEvent 复制数据, 声明超长按实际载荷判界; TestCtrl 与 ListModel 事件入口及下游回调按载荷长度判界; EDCCA 阈值按有符号 8 位输出并标注带宽顺序, EDCCA 使能注明 0/1 含义; SER 查询事件按 TLV 长度校验 CMM/BAND/WFDMA 结构体大小; BandConfig 事件入口校验固定头并校验各 TLV 结构体长度与 DUMP_STA_PAUSE 字节计数; VOW 时间事件入口判空并按 TLV 长度校验三个计数结构体; MLO MLD record 事件校验物理设备、固定头、TLV 头与 UNI_EVENT_MLO_MLD_REC_T 结构体长度, 查询回显使用 MTWF_PRINT
  */
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -1637,6 +1638,8 @@ VOID UniEventSERHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_SER_T);
 
+	if (!payload)/*ECR-v11-121*/
+		return;/*ECR-v11-121*/
 	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
@@ -1647,14 +1650,32 @@ VOID UniEventSERHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 
 		switch (TAG_ID(tag)) {
 		case UNI_EVENT_SER_QUERY_CMM:
+			/* ECR-v11-121: TLV 长度不足完整结构体时不读取后续计数字段 */
+			if (TAG_LEN(tag) < sizeof(UNI_EVENT_SER_QUERY_CMM_T)) {
+				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+					"invalid SER CMM tag len = %u\n", TAG_LEN(tag));
+				break;
+			}
 			UniEventSerQueryCmmProc((void *)tag);
 			break;
 
 		case UNI_EVENT_SER_QUERY_BAND:
+			/* ECR-v11-121: TLV 长度不足完整结构体时不读取后续计数字段 */
+			if (TAG_LEN(tag) < sizeof(UNI_EVENT_SER_QUERY_BAND_T)) {
+				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+					"invalid SER BAND tag len = %u\n", TAG_LEN(tag));
+				break;
+			}
 			UniEventSerQueryBandProc((void *)tag);
 			break;
 
 		case UNI_EVENT_SER_QUERY_WFDMA:
+			/* ECR-v11-121: TLV 长度不足完整结构体时不读取后续计数字段 */
+			if (TAG_LEN(tag) < sizeof(UNI_EVENT_SER_QUERY_WFDMA_T)) {
+				MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+					"invalid SER WFDMA tag len = %u\n", TAG_LEN(tag));
+				break;
+			}
 			UniEventSerQueryWFDMAProc((void *)tag);
 			break;
 
@@ -1752,17 +1773,19 @@ VOID UniEventTxCmdDbgHandler(struct cmd_msg *msg, char *payload, UINT16 payload_
 static VOID UniEventEDCCAEnableProc(
 	P_UNI_EVENT_EDCCA_ENABLE_T TlvData)
 {
-	MTWF_PRINT("%s: FW Status => fgEDCCAEnable = %d\n",
+	/* ECR-v11-121: 补 0/1 取值说明, 与 SetEDCCAEnable 的 FALSE/TRUE 校验一致 */
+	MTWF_PRINT("%s: FW Status => fgEDCCAEnable = %d (0=disable, 1=enable)\n",
 				__func__, TlvData->fgEDCCAEnable);
 }
 
 static VOID UniEventEDCCAThresholdProc(
 	P_UNI_EVENT_EDCCA_THRESHOLD_T TlvData)
 {
-	MTWF_PRINT("%s: fginit = %d, EDCCA Threshold=%d, %d, %d, %d\n",
-			__func__, TlvData->fginit, TlvData->u1EDCCAThreshold[0],
-			TlvData->u1EDCCAThreshold[1], TlvData->u1EDCCAThreshold[2],
-			TlvData->u1EDCCAThreshold[3]);
+	/* ECR-v11-121: 阈值按有符号 8 位补码存储, 按 BW20/40/80/160 顺序输出 */
+	MTWF_PRINT("%s: fginit = %d, EDCCA Threshold(BW20/40/80/160)=%d, %d, %d, %d\n",
+			__func__, TlvData->fginit, (INT8)TlvData->u1EDCCAThreshold[0],
+			(INT8)TlvData->u1EDCCAThreshold[1], (INT8)TlvData->u1EDCCAThreshold[2],
+			(INT8)TlvData->u1EDCCAThreshold[3]);
 }
 
 static VOID UniEventACKCTSTimeoutProc(
@@ -1810,6 +1833,16 @@ static VOID UniEventDumpStaPauseProc(
 				return;
 			}
 
+			/* ECR-v11-121: 校验字节计数字段不超过 TLV 可用内容, 避免无符号减法下溢与越界读取 */
+			if ((u2StaPauseTotBytes >
+			     (u2Length - sizeof(struct _UNI_EVENT_DUMP_STA_PAUSE_T))) ||
+			    (u2StaAcBytes > u2StaPauseTotBytes) ||
+			    (u2StaTwtMapBytes > u2StaPauseTotBytes)) {
+				MTWF_PRINT("%s: invalid byte counts (u2Length=%u, tot=%u, ac=%u, twt=%u)\n",
+					__func__, u2Length, u2StaPauseTotBytes,
+					u2StaAcBytes, u2StaTwtMapBytes);
+				return;
+			}
 			u2PadLen = u2Length - u2StaPauseTotBytes - sizeof(struct _UNI_EVENT_DUMP_STA_PAUSE_T);
 			real_dw_size = (u2StaPauseTotBytes >> 2);
 			ac_dw_size = (u2StaAcBytes >> 2);
@@ -1905,7 +1938,11 @@ VOID UniEventBandConfigHandler(struct cmd_msg *msg, char *payload, UINT16 payloa
 	UINT32 event_fail_loop_cnt = 0;
 	UINT8 band_idx = 0;
 
-	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
+	/* ECR-v11-121: 载荷不足以覆盖固定头时直接返回, 避免读取 payload 外字段 */
+	if (!payload || payload_len < fixed_len)
+		return;
+
+	tags_len = (payload_len > fixed_len) ? (payload_len - fixed_len) : 0;/*ECR-v11-121*/
 	tag = payload + fixed_len;
 	band_idx = ((struct UNI_EVENT_BAND_CONFIG_T *)(payload))->ucBand;
 
@@ -1916,22 +1953,52 @@ VOID UniEventBandConfigHandler(struct cmd_msg *msg, char *payload, UINT16 payloa
 
 		switch (TAG_ID(tag)) {
 		case UNI_EVENT_BAND_CONFIG_EDCCA_ENABLE:
+			/*ECR-v11-121*/
+			if (TAG_LEN(tag) < sizeof(UNI_EVENT_EDCCA_ENABLE_T)) {
+				MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+					"invalid EDCCA enable tag len = %u\n", TAG_LEN(tag));
+				break;
+			}
 			UniEventEDCCAEnableProc((void *)tag);
 			break;
 
 		case UNI_EVENT_BAND_CONFIG_EDCCA_THRESHOLD:
+			/*ECR-v11-121*/
+			if (TAG_LEN(tag) < sizeof(UNI_EVENT_EDCCA_THRESHOLD_T)) {
+				MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+					"invalid EDCCA threshold tag len = %u\n", TAG_LEN(tag));
+				break;
+			}
 			UniEventEDCCAThresholdProc((void *)tag);
 			break;
 
 		case UNI_EVENT_BAND_CONFIG_ACK_CTS_TIMEOUT:
+			/*ECR-v11-121*/
+			if (TAG_LEN(tag) < sizeof(struct UNI_EVENT_ACK_CTS_TIMEOUT_T)) {
+				MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+					"invalid ACK CTS timeout tag len = %u\n", TAG_LEN(tag));
+				break;
+			}
 			UniEventACKCTSTimeoutProc(msg, (void *)tag);
 			break;
 
 		case UNI_EVENT_BAND_CONFIG_DUMP_STA_PAUSE:
+			/*ECR-v11-121*/
+			if (TAG_LEN(tag) < sizeof(struct _UNI_EVENT_DUMP_STA_PAUSE_T)) {
+				MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+					"invalid dump sta pause tag len = %u\n", TAG_LEN(tag));
+				break;
+			}
 			UniEventDumpStaPauseProc(msg, (void *)tag, band_idx);
 			break;
 
 		case UNI_EVENT_BAND_CONFIG_STA_IN_PS_CNT:
+			/*ECR-v11-121*/
+			if (TAG_LEN(tag) < sizeof(struct UNI_EVENT_BAND_CONFIG_STA_IN_PS_CNT_T)) {
+				MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_DBGLOG, DBG_LVL_ERROR,
+					"invalid sta in ps cnt tag len = %u\n", TAG_LEN(tag));
+				break;
+			}
 			UniEventStaInPsCntProc(msg, (void *)tag);
 			break;
 
@@ -4245,7 +4312,8 @@ static VOID UniEventGBand256QamProbeResult(RTMP_ADAPTER *pAd,
 	MAC_TABLE_ENTRY *pEntry = NULL;
 	UINT16 u2WlanIdx = WCID_INVALID;
 
-	if (Data != NULL) {
+	/* ECR-v11-121: 校验事件数据非空与结构体长度, 避免短包读取字段 */
+	if (Data != NULL && Length >= sizeof(struct UNI_EVENT_RA_G_BAND_256QAM_PROBE_RESULT_T)) {
 		pResult = (struct UNI_EVENT_RA_G_BAND_256QAM_PROBE_RESULT_T *)(Data);
 		u2WlanIdx = WCID_GET_H_L(pResult->u1WlanIdxHnVer, pResult->u1WlanIdxL);
 
@@ -4268,7 +4336,7 @@ static VOID UniEventGBand256QamProbeResult(RTMP_ADAPTER *pAd,
 				 "Gband256QAMSupport = %d\n", pResult->ucResult);
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-				 " Data is NULL\n");
+				 " Data is NULL or invalid length = %u\n", Length);	/*ECR-v11-121*/
 	}
 }
 #define PHY_MODE_CCK                        0
@@ -4409,6 +4477,12 @@ static VOID UniEventGetRuRaInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	CHAR * tone[5] = {"996-tone", "484-tone", "242-tone", "<106-tone", "UnKnown"};
 	PMAC_TABLE_ENTRY pEntry;
 
+	/* ECR-v11-121: 校验事件数据非空与 RU RA 结构体长度, 避免短包读取字段 */
+	if (Data == NULL || Length < sizeof(struct UNI_EVENT_RA_RU_RA_INFO_T)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+			"invalid length = %u\n", Length);
+		return;
+	}
 
 	u2WlanIdx   = CmdRuRaInfo->u2WlanIdx;
 	u2RuIdx	    = CmdRuRaInfo->u2RuIdx;
@@ -4524,13 +4598,21 @@ static VOID UniEventGetMuRaInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	UINT16 u2DumpGroup;
 	UINT32 u4Per = 0;
 
+	/* ECR-v11-121: 校验事件数据非空与 MU RA 结构体长度, 避免短包读取字段 */
+	if (Data == NULL || Length < sizeof(struct UNI_EVENT_RA_MU_RA_INFO_T)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+			"invalid length = %u\n", Length);
+		return;
+	}
+
 	u2MuGroupIdx = CmdMuRaInfo->u2MuGroupIdx;
 	u2UserIdx    = CmdMuRaInfo->u2UserIdx;
 	u2Direction  = CmdMuRaInfo->u2Direction;
 	u2DumpGroup  = CmdMuRaInfo->u2DumpGroup;
 
 	MTWF_PRINT("\nMU Group ID : %d\n", u2MuGroupIdx);
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_INFO, "User Idx : %d", u2UserIdx);
+	/* ECR-v11-121: User Idx 使用用户可见打印, 避免 INFO 调试等级过滤 */
+	MTWF_PRINT("User Idx : %d", u2UserIdx);
 
 	if (u2Direction == 0)
 		MTWF_PRINT(" Downlink\n");
@@ -4617,6 +4699,13 @@ static VOID UniEventGetFixedRatePerAcInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32
 	struct _UNI_EVENT_FIXED_RATE_PER_AC_INFO_T *CmdFixedRatePerAcInfo
 		= (struct _UNI_EVENT_FIXED_RATE_PER_AC_INFO_T *)Data;
 
+	/* ECR-v11-121: 校验事件数据非空与固定速率表结构体长度, 避免短包读取字段 */
+	if (Data == NULL || Length < sizeof(struct _UNI_EVENT_FIXED_RATE_PER_AC_INFO_T)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+			"invalid length = %u\n", Length);
+		return;
+	}
+
 	MTWF_PRINT("Per AC Fixed Rate Entry Array:\n");
 	for (i = 0; i < 8; i++) {
 		MTWF_PRINT("\tWcid(%d)",
@@ -4632,34 +4721,67 @@ void UniEventRAHandler(
 	EVENT_RXD *event_rxd)
 {
 	UINT32 tags_len;
+	UINT32 tag_len;/*ECR-v11-121*/
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_RA);
-	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
+	struct _RTMP_ADAPTER *pAd;/*ECR-v11-121*/
 
-	if (Length < fixed_len) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+	/* ECR-v11-121: 事件入口判空并按 TLV 声明长度校验, 避免短包越界读取 */
+	if (physical_dev == NULL || pData == NULL || Length <= fixed_len) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
 			"invalid length = %d\n", Length);
+		return;
+	}
+
+	/* ECR-v11-121: 获取首个 mac adapter 并判空 */
+	pAd = physical_device_get_first_mac_adapter(physical_dev);
+	if (pAd == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_MAC, DBG_LVL_ERROR,
+			"Cannot find mac adapter\n");
 		return;
 	}
 
 	tags_len = Length - fixed_len;
 	tag = (UINT8 *)pData + fixed_len;
+	/* ECR-v11-121: 先判 TLV 头是否完整, 再读 TAG_LEN, 避免短包越界读取 */
+	if (tags_len < (UINT32)sizeof(struct TAG_HDR)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+			"invalid tag length, total = %u\n", tags_len);
+		return;
+	}
+	tag_len = TAG_LEN(tag);
+	if (tag_len == 0) {
+		/* ECR-v11-121: 固件未填 TLV 长度时按实际载荷处理, 与 ECR-v11-117 的 TLV 长度处理一致 */
+		tag_len = tags_len;
+	} else if (tag_len < (UINT32)sizeof(struct TAG_HDR)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+			"invalid tag length = %u, total = %u\n",
+			(UINT32)tag_len, tags_len);
+		return;
+	} else if (tag_len > tags_len) {
+		/* ECR-v11-121: 固件 TLV 声明长度大于实际载荷时按实际载荷判界, 回调仍按结构体大小检查 */
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_WARN,
+			"tag length = %u exceeds total = %u, use total\n",
+			(UINT32)tag_len, tags_len);
+		tag_len = tags_len;
+	}
 
-	switch (*tag) {
+	/* ECR-v11-121: 按 16 位 TLV 标签 ID 分派 */
+	switch (TAG_ID(tag)) {
 	case UNI_EVENT_RA_G_BAND_256QAM_PROBE_RESULT:
-		UniEventGBand256QamProbeResult(pAd, tag, tags_len);
+		UniEventGBand256QamProbeResult(pAd, tag, tag_len);/*ECR-v11-121*/
 		break;
 
 	case UNI_EVENT_RA_RU_RA_INFO:
-		UniEventGetRuRaInfo(pAd, tag, tags_len);
+		UniEventGetRuRaInfo(pAd, tag, tag_len);/*ECR-v11-121*/
 		break;
 
 	case UNI_EVENT_RA_MU_RA_INFO:
-		UniEventGetMuRaInfo(pAd, tag, tags_len);
+		UniEventGetMuRaInfo(pAd, tag, tag_len);/*ECR-v11-121*/
 		break;
 
 	case UNI_EVENT_RA_FIXED_RATE_PER_AC_INFO:
-		UniEventGetFixedRatePerAcInfo(pAd, tag, tags_len);
+		UniEventGetFixedRatePerAcInfo(pAd, tag, tag_len);/*ECR-v11-121*/
 		break;
 
 	default:
@@ -6835,21 +6957,32 @@ VOID UniEventMloMldRec(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 	struct UNI_EVENT_MLO_MLD_REC_T *prEventMloMldRec = (struct UNI_EVENT_MLO_MLD_REC_T *)Data;
 	UINT8 linkIdx = 0, acIdx = 0;
 
-	MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+	/* ECR-v11-121: 先校验事件载荷覆盖完整 MLO MLD record 结构, 避免短包越界读取 */
+	if ((Data == NULL) || (Length < sizeof(struct UNI_EVENT_MLO_MLD_REC_T))) {
+		MTWF_PRINT(
+			"invalid MLO MLD record length = %u, need %u\n",
+			Length, (UINT32)sizeof(struct UNI_EVENT_MLO_MLD_REC_T));
+		return;
+	}
+
+	/*ECR-v11-121*/
+	MTWF_PRINT(
 		"MldRecState = %d, MldRecIdx = %d, MldIdx = %d\n"
 		"PrimaryMldId = %d, u2SecondMldId = %d\n",
 		prEventMloMldRec->rMldRec.u1MldRecState, prEventMloMldRec->rMldRec.u1MldRecIdx, prEventMloMldRec->rMldRec.u2StaRecMldIdx,
 		prEventMloMldRec->rMldRec.u2PrimaryMldId, prEventMloMldRec->rMldRec.u2SecondMldId
 		);
 
-	MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+	/*ECR-v11-121*/
+	MTWF_PRINT(
 		"StrBmp = %d, EmlsrBmp = %d, ActiveLinkBmp = %d\n"
 		"fgIsStr = %d, ActiveLinkNum = %d, SuspendLinkNum = %d\n",
 		prEventMloMldRec->rMldRec.u1StrBmp, prEventMloMldRec->rMldRec.u1EmlsrBmp, prEventMloMldRec->rMldRec.u1ActiveLinkBmp,
 		prEventMloMldRec->rMldRec.fgIsStr, prEventMloMldRec->rMldRec.u1ActiveLinkNum, prEventMloMldRec->rMldRec.u1SuspendLinkNum
 		);
 
-	MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+		/*ECR-v11-121*/
+	MTWF_PRINT(
 		"fgAgcAggressiveMode[0] = %d, fgAgcAggressiveMode[1] = %d, u1DesireSuspendBmp = %d,  u1PauseAllLinkCnt = %d\n",
 		prEventMloMldRec->rMldRec.fgAgcAggressiveMode[0],
 		prEventMloMldRec->rMldRec.fgAgcAggressiveMode[1],
@@ -6858,58 +6991,70 @@ VOID UniEventMloMldRec(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 		);
 
 	for (linkIdx = 0; linkIdx < CFG_WIFI_RAM_BAND_NUM; linkIdx++) {
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+		/*ECR-v11-121*/
+		MTWF_PRINT(
 		"\n================== Link_%d ==================\n", linkIdx);
 
 		mldRecLink = &(prEventMloMldRec->rMldRec.arMldRecLink[linkIdx]);
 
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+		/*ECR-v11-121*/
+		MTWF_PRINT(
 			"fgActive = %d, fgSuspend = %d, fgSuspendEmlsr = %d, fgTxLimit = %d, fgShareDispRatio = %d\n"
 			"ParentMldRecIdx = %d, Band = %d, u1CmdRptTxFailCnt = %d, WlanIdx = %d, SuspendTs= %x\n",
 			mldRecLink->fgActive, mldRecLink->fgSuspend, mldRecLink->fgSuspendEmlsr, mldRecLink->fgTxLimit, mldRecLink->fgShareDispRatio,
 			mldRecLink->u1ParentMldRecIdx, mldRecLink->u1Band, mldRecLink->u1CmdRptTxFailCnt, mldRecLink->u2WlanIdx, mldRecLink->u4SuspendTs);
 
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+		/*ECR-v11-121*/
+		MTWF_PRINT(
 			"\n================== AgcDispParamTx ==================\n");
 
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+		/*ECR-v11-121*/
+		MTWF_PRINT(
 			"AgcStateTx = %d, DispRatioTx = %d\n"
 			"DispOrderTx = %d, DispMgfTx = %d\n",
 			mldRecLink->rAgcDispParamTx.u1AgcStateTx, mldRecLink->rAgcDispParamTx.u1DispRatioTx,
 			mldRecLink->rAgcDispParamTx.u1DispOrderTx, mldRecLink->rAgcDispParamTx.u2DispMgfTx);
 
 		for (acIdx = 0; acIdx < CONFIG_WIFI_RAM_MAX_MLO_MGMT_SUPPORT_AC_NUM; acIdx++) {
-			MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+			/*ECR-v11-121*/
+			MTWF_PRINT(
 				"Pol Tx[%d] = %d\n",
 				acIdx, mldRecLink->rAgcDispParamTx.u1DispPolTx[acIdx]);
 		}
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+		/*ECR-v11-121*/
+		MTWF_PRINT(
 			"\n");
 		for (acIdx = 0; acIdx < CONFIG_WIFI_RAM_MAX_MLO_MGMT_SUPPORT_AC_NUM; acIdx++) {
-			MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+			/*ECR-v11-121*/
+			MTWF_PRINT(
 				"AC = %d : Corr1 = %d, Corr0 = %d, InCorr1 = %d u2InCorr0 = %d\n",
 				acIdx, mldRecLink->arOvlpRptCntTx[acIdx].u2Corr1, mldRecLink->arOvlpRptCntTx[acIdx].u2Corr0,
 				mldRecLink->arOvlpRptCntTx[acIdx].u2InCorr1, mldRecLink->arOvlpRptCntTx[acIdx].u2InCorr0);
 		}
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+		/*ECR-v11-121*/
+		MTWF_PRINT(
 			"\n================== AgcDispParamTrig ==================\n");
 
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+		/*ECR-v11-121*/
+		MTWF_PRINT(
 			"AgcStateTrig = %d, DispRatioTrig = %d\n"
 			"DispMuLenTrig = %d, DispMgfTrig = %d\n",
 			mldRecLink->rAgcDispParamTrig.u1AgcStateTrig, mldRecLink->rAgcDispParamTrig.u1DispRatioTrig,
 			mldRecLink->rAgcDispParamTrig.u1DispMuLenTrig, mldRecLink->rAgcDispParamTrig.u2DispMgfTrig);
 
 		for (acIdx = 0; acIdx < CONFIG_WIFI_RAM_MAX_MLO_MGMT_SUPPORT_AC_NUM; acIdx++) {
-			MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+			/*ECR-v11-121*/
+			MTWF_PRINT(
 				"Pol Trig[%d] = %d\n",
 				acIdx, mldRecLink->rAgcDispParamTrig.u1DispPolTrig[acIdx]);
 		}
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+		/*ECR-v11-121*/
+		MTWF_PRINT(
 			"\n");
 
 		for (acIdx = 0; acIdx < CONFIG_WIFI_RAM_MAX_MLO_MGMT_SUPPORT_AC_NUM; acIdx++) {
-			MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_ERROR,
+			/*ECR-v11-121*/
+			MTWF_PRINT(
 				"AC = %d : Corr1 = %d, Corr0 = %d, InCorr1 = %d u2InCorr0 = %d\n",
 				acIdx, mldRecLink->arOvlpRptCntTrig[acIdx].u2Corr1, mldRecLink->arOvlpRptCntTrig[acIdx].u2Corr0,
 				mldRecLink->arOvlpRptCntTrig[acIdx].u2InCorr1, mldRecLink->arOvlpRptCntTrig[acIdx].u2InCorr0);
@@ -6927,18 +7072,21 @@ VOID UniEventMloMldAlgoHandler(
 	UINT32 tags_len;
 	UINT8  *tag;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_RA);
-	struct _RTMP_ADAPTER *pAd = physical_device_get_first_mac_adapter(physical_dev);
+	struct _RTMP_ADAPTER *pAd = NULL;/*ECR-v11-121*/
 
-	if (Length < fixed_len) {
-		MTWF_DBG(pAd, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_WARN,
+	/* ECR-v11-121: 事件入口检查物理设备、载荷与 TLV 头完整性 */
+	if ((physical_dev == NULL) || (pData == NULL) ||
+	    (Length < fixed_len + sizeof(struct TAG_HDR))) {
+		MTWF_DBG(NULL, DBG_CAT_MLO, CATMLO_CFG, DBG_LVL_WARN,
 			"invalid length = %d\n", Length);
 		return;
 	}
+	pAd = physical_device_get_first_mac_adapter(physical_dev);/*ECR-v11-121*/
 
 	tags_len = Length - fixed_len;
 	tag = (UINT8 *)pData + fixed_len;
 
-	switch (*tag) {
+	switch (TAG_ID(tag)) {/*ECR-v11-121*/
 
 	case UNI_EVENT_MLO_MLD_REC:
 		UniEventMloMldRec(pAd, tag, tags_len);
@@ -9693,6 +9841,9 @@ VOID UniEventVowHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 	UINT16 offset = 0;
 	UINT32 fixed_len = sizeof(UNI_EVENT_VOW_T);
 
+	if (!msg || !payload)/*ECR-v11-121*/
+		return;/*ECR-v11-121*/
+
 	tags_len = ((payload_len > fixed_len) && (payload_len <= USHRT_MAX)) ? (payload_len - fixed_len) : 0;
 	tag = payload + fixed_len;
 
@@ -9703,12 +9854,30 @@ VOID UniEventVowHandler(struct cmd_msg *msg, char *payload, UINT16 payload_len)
 
 		switch (TAG_ID(tag)) {
 		case UNI_EVENT_VOW_RX_AT_REPORT_RX_NONWIFI_TIME:
+			/* ECR-v11-121: TLV 长度不足完整结构体时不进入回调读取计数 */
+			if (TAG_LEN(tag) < sizeof(UNI_EVENT_VOW_RX_AT_REPORT_RX_NONWIFI_TIME_T)) {
+				MTWF_DBG(NULL, DBG_CAT_RX, CATRX_VOW, DBG_LVL_ERROR,
+					"invalid VOW nonwifi time tag len = %u\n", TAG_LEN(tag));
+				break;
+			}
 			UniEventVowRxAtReportRxNonwifiTime(msg, (void *)tag);
 			break;
 		case UNI_EVENT_VOW_RX_AT_REPORT_RX_OBSS_TIME:
+			/* ECR-v11-121: TLV 长度不足完整结构体时不进入回调读取计数 */
+			if (TAG_LEN(tag) < sizeof(UNI_EVENT_VOW_RX_AT_REPORT_RX_OBSS_TIME_T)) {
+				MTWF_DBG(NULL, DBG_CAT_RX, CATRX_VOW, DBG_LVL_ERROR,
+					"invalid VOW obss time tag len = %u\n", TAG_LEN(tag));
+				break;
+			}
 			UniEventVowRxAtReportRxObssTime(msg, (void *)tag);
 			break;
 		case UNI_EVENT_VOW_RX_AT_REPORT_MIB_OBSS_TIME:
+			/* ECR-v11-121: TLV 长度不足完整结构体时不进入回调读取计数 */
+			if (TAG_LEN(tag) < sizeof(UNI_EVENT_VOW_RX_AT_REPORT_MIB_OBSS_TIME_T)) {
+				MTWF_DBG(NULL, DBG_CAT_RX, CATRX_VOW, DBG_LVL_ERROR,
+					"invalid VOW mib obss time tag len = %u\n", TAG_LEN(tag));
+				break;
+			}
 			UniEventVowRxAtReportMibObssTime(msg, (void *)tag);
 			break;
 
@@ -9795,9 +9964,23 @@ VOID UniEventRfTestSolicitICapStatusCb(
 	IN char *pData,
 	IN uint16_t Length)
 {
-	struct _UNI_EVENT_RBIST_CAP_STATUS_T *pEventdata = (struct _UNI_EVENT_RBIST_CAP_STATUS_T *)(pData + sizeof(struct _UNI_EVENT_RF_TEST_TLV_T));
+	/*ECR-v11-121*/
+	struct _UNI_EVENT_RBIST_CAP_STATUS_T *pEventdata;
+	UINT32 *pCapDone = NULL;
 
-	UINT32 *pCapDone = (UINT32 *)msg->attr.rsp.wb_buf_in_calbk;
+	/* ECR-v11-121: 载荷长度不足或目标缓冲为空时不读取事件字段 */
+	if (msg == NULL || pData == NULL ||
+	    Length < (uint16_t)(sizeof(struct _UNI_EVENT_RF_TEST_TLV_T) +
+				sizeof(struct _UNI_EVENT_RBIST_CAP_STATUS_T)) ||
+	    msg->attr.rsp.wb_buf_in_calbk == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+			"invalid length = %d\n", Length);
+		return;
+	}
+
+	/*ECR-v11-121*/
+	pEventdata = (struct _UNI_EVENT_RBIST_CAP_STATUS_T *)(pData + sizeof(struct _UNI_EVENT_RF_TEST_TLV_T));
+	pCapDone = (UINT32 *)msg->attr.rsp.wb_buf_in_calbk;
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
 			"----------------->\n");
@@ -9816,8 +9999,25 @@ VOID UniEventRfTestSolicitICapIQDataCb(
 	IN char *pData,
 	IN uint16_t Length)
 {
-	EXT_EVENT_RBIST_DUMP_DATA_T *pEventdata = (EXT_EVENT_RBIST_DUMP_DATA_T *)(pData + sizeof(struct _UNI_EVENT_RF_TEST_TLV_T));
-	EXT_EVENT_RBIST_DUMP_DATA_T *pICapEvent = (EXT_EVENT_RBIST_DUMP_DATA_T *)msg->attr.rsp.wb_buf_in_calbk;
+	/*ECR-v11-121*/
+	EXT_EVENT_RBIST_DUMP_DATA_T *pEventdata;
+	EXT_EVENT_RBIST_DUMP_DATA_T *pICapEvent;
+
+	/* ECR-v11-121: 载荷与目标缓冲容量判界后再复制事件数据 */
+	if (msg == NULL || pData == NULL ||
+	    Length < (uint16_t)(sizeof(struct _UNI_EVENT_RF_TEST_TLV_T) +
+				sizeof(EXT_EVENT_RBIST_DUMP_DATA_T)) ||
+	    msg->attr.rsp.wb_buf_in_calbk == NULL ||
+	    (msg->attr.ctrl.expect_size != 0 &&
+	     msg->attr.ctrl.expect_size < sizeof(EXT_EVENT_RBIST_DUMP_DATA_T))) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+			"invalid length = %d\n", Length);
+		return;
+	}
+
+	/*ECR-v11-121*/
+	pEventdata = (EXT_EVENT_RBIST_DUMP_DATA_T *)(pData + sizeof(struct _UNI_EVENT_RF_TEST_TLV_T));
+	pICapEvent = (EXT_EVENT_RBIST_DUMP_DATA_T *)msg->attr.rsp.wb_buf_in_calbk;
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
 		"----------------->\n");
@@ -9830,7 +10030,21 @@ VOID UniEventRfTestSolicitICapIQDataCb(
 }
 static VOID UniEventRfTestTxToneCb(struct cmd_msg *pMsg, char *pData, uint16_t u2Len)
 {
-	struct _UNI_EVENT_RF_TEST_RESULT_T *prEvent = (struct _UNI_EVENT_RF_TEST_RESULT_T *)(pData + sizeof(struct _UNI_EVENT_RF_TEST_TLV_T));
+	/*ECR-v11-121*/
+	struct _UNI_EVENT_RF_TEST_RESULT_T *prEvent;
+
+	/* ECR-v11-121: 载荷长度不足或目标缓冲为空时不读取事件字段 */
+	if (pMsg == NULL || pData == NULL ||
+	    u2Len < (uint16_t)(sizeof(struct _UNI_EVENT_RF_TEST_TLV_T) +
+			       sizeof(struct _UNI_EVENT_RF_TEST_RESULT_T) +
+			       sizeof(prEvent->aucEvent[0])) ||
+	    pMsg->attr.rsp.wb_buf_in_calbk == NULL) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+			"invalid length = %d\n", u2Len);
+		return;
+	}
+
+	prEvent = (struct _UNI_EVENT_RF_TEST_RESULT_T *)(pData + sizeof(struct _UNI_EVENT_RF_TEST_TLV_T));/*ECR-v11-121*/
 	*pMsg->attr.rsp.wb_buf_in_calbk = 0;
 
 	switch (prEvent->u4FuncIndex) {
@@ -9845,7 +10059,19 @@ static VOID UniEventRfTestTxToneCb(struct cmd_msg *pMsg, char *pData, uint16_t u
 
 static VOID UniEventATERFTestResp(struct cmd_msg *msg, char *data, uint16_t len)
 {
-	struct _UNI_EVENT_RF_TEST_RESULT_T *result = (struct _UNI_EVENT_RF_TEST_RESULT_T *)(data + sizeof(struct _UNI_EVENT_RF_TEST_TLV_T));
+	/*ECR-v11-121*/
+	struct _UNI_EVENT_RF_TEST_RESULT_T *result;
+
+	/* ECR-v11-121: 载荷长度需覆盖 TLV 与结果头, 并判空 */
+	if (msg == NULL || data == NULL ||
+	    len < (uint16_t)(sizeof(struct _UNI_EVENT_RF_TEST_TLV_T) +
+			     sizeof(struct _UNI_EVENT_RF_TEST_RESULT_T))) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+			"invalid length = %d\n", len);
+		return;
+	}
+
+	result = (struct _UNI_EVENT_RF_TEST_RESULT_T *)(data + sizeof(struct _UNI_EVENT_RF_TEST_TLV_T));/*ECR-v11-121*/
 
 	switch (le2cpu32(result->u4FuncIndex)) {
 	case RDD_TEST_MODE:
@@ -9874,12 +10100,14 @@ void UniEventTestCtrlHandleEvent(
 	uint16_t payload_len)
 {
 	UINT32 tags_len;
+	UINT32 tag_len;/*ECR-v11-121*/
 	uint8_t *tag;
 	uint16_t offset = 0;
 	UINT32 fixed_len = sizeof(struct _UNI_EVENT_TESTMODE_CTRL_T);
 	uint32_t event_fail_loop_cnt = 0;
 
-	if (payload_len < fixed_len) {
+	/* ECR-v11-121: 入口判空并按 TLV 头与 TLV 声明长度判界 */
+	if (msg == NULL || payload == NULL || payload_len < fixed_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
 			"invalid length = %d\n",
 			payload_len);
@@ -9889,10 +10117,20 @@ void UniEventTestCtrlHandleEvent(
 	tags_len = payload_len - fixed_len;
 	tag = (uint8_t *)payload + fixed_len;
 
-	if ((TAG_LEN(tag) == 0) || (TAG_LEN(tag) > payload_len)) {
+	/*ECR-v11-121*/
+	if (tags_len < (UINT32)sizeof(struct TAG_HDR)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+				"invalid tag length, total = %u\n",
+				tags_len);
+		return;
+	}
+
+	/*ECR-v11-121*/
+	tag_len = TAG_LEN(tag);
+	if (tag_len < (UINT32)sizeof(struct TAG_HDR) || tag_len > tags_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
-				"invalid tag length = %d\n",
-				TAG_LEN(tag));
+				"invalid tag length = %u, total = %u\n",
+				tag_len, tags_len);
 		return;
 	}
 
@@ -9967,12 +10205,17 @@ void UniEventTestEngineHandleEvent(
 	uint16_t payload_len)
 {
 	UINT32 tags_len;
+	UINT32 tag_len;/*ECR-v11-121*/
 	uint8_t *tag;
 	UINT32 fixed_len = sizeof(struct _UNI_EVENT_TESTMODE_CTRL_T);
+	/* ECR-v11-121: 计算测试结果 TLV 与结果结构的最小长度要求 */
+	UINT32 result_len = sizeof(struct _UNI_EVENT_RF_TEST_TLV_T) +
+		sizeof(struct _UNI_EVENT_RF_TEST_RESULT_T);
 	struct _UNI_EVENT_RF_TEST_RESULT_T *result;
 
-
-	if (payload_len < fixed_len) {
+	/* ECR-v11-121: 入口校验 payload/msg 非空与固定头加结果长度 */
+	if (payload == NULL || msg == NULL ||
+	    payload_len < fixed_len + result_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
 			"invalid length = %d\n",
 			payload_len);
@@ -9981,11 +10224,37 @@ void UniEventTestEngineHandleEvent(
 
 	tags_len = payload_len - fixed_len;
 	tag = (uint8_t *)payload + fixed_len;
+	/* ECR-v11-121: 校验 TLV 标识与声明长度, 后续数据复制以 TLV 长度为准 */
+	if (TAG_ID(tag) != UNI_EVENT_RF_TEST_RESULT ||
+	    (UINT32)TAG_LEN(tag) < result_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+			"invalid tag = %d, length = %d, total = %u\n",
+			TAG_ID(tag), TAG_LEN(tag), tags_len);
+		return;
+	}
+	/* ECR-v11-121: 固件 TLV 声明长度大于实际载荷时按实际载荷判界 */
+	tag_len = TAG_LEN(tag);
+	if (tag_len > tags_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+			"tag length = %u exceeds total = %u, use total\n",
+			tag_len, tags_len);
+		tag_len = tags_len;
+	}
 
 	result = (struct _UNI_EVENT_RF_TEST_RESULT_T *)(tag + sizeof(struct _UNI_EVENT_RF_TEST_TLV_T));
 
-	if (msg->attr.rsp.wb_buf_in_calbk)
-		*(msg->attr.rsp.wb_buf_in_calbk) = result->u4PayloadLength;
+	/* ECR-v11-121: 校验事件长度后按 TLV 可用长度复制 aucEvent, 不写入长度字段或读取短包外数据 */
+	if (msg->attr.rsp.wb_buf_in_calbk) {
+		UINT32 avail_len = tag_len - result_len;
+		UINT32 copy_len = le2cpu32(result->u4PayloadLength);
+		UINT32 expect_len = msg->attr.ctrl.expect_size;
+
+		if (copy_len > avail_len)
+			copy_len = avail_len;
+		if (expect_len != 0 && copy_len > expect_len)
+			copy_len = expect_len;
+		os_move_mem(msg->attr.rsp.wb_buf_in_calbk, result->aucEvent, copy_len);
+	}
 }
 
 void UniEventListModelHandleEvent(
@@ -9998,21 +10267,35 @@ void UniEventListModelHandleEvent(
 	UINT32 fixed_len = sizeof(struct _UNI_EVENT_TESTMODE_CTRL_T);
 	struct _UNI_EVENT_LISTMODE *result = NULL;
 
-	hex_dump_with_lvl("UniEventListModelHandleEvent", payload, payload_len, DBG_LVL_ERROR);
-
-	if (payload_len < fixed_len) {
+	/* ECR-v11-121: 入口判空, 载荷不足时不读取 TLV 与事件字段 */
+	if (msg == NULL || payload == NULL || payload_len < fixed_len) {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
 			"invalid length = %d\n",
 			payload_len);
 		return;
 	}
 
+	hex_dump_with_lvl("UniEventListModelHandleEvent", payload, payload_len, DBG_LVL_ERROR);/*ECR-v11-121*/
+
 	tags_len = payload_len - fixed_len;
 	tag = (uint8_t *)payload + fixed_len;
+	/*ECR-v11-121*/
+	if (tags_len < 1) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+			"invalid tag length, total = %u\n", tags_len);
+		return;
+	}
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
 		"tag = %d, payload_len = %d\n", *tag, payload_len);
 
 	result = (struct _UNI_EVENT_LISTMODE *)payload;
+	/*ECR-v11-121*/
+	if (payload_len < (UINT32)(offsetof(struct _UNI_EVENT_LISTMODE, u4SegNumRead) +
+				   sizeof(result->u4SegNumRead))) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+			"invalid length = %d\n", payload_len);
+		return;
+	}
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
 		" u2Status = %u, ext id: tag = %u, SegNumTotal: %d, u4SegNumRead: %d\n",
@@ -10021,8 +10304,20 @@ void UniEventListModelHandleEvent(
 #ifdef CONFIG_WLAN_SERVICE
 	if ((*tag >= LM_EXT_ID_TX_SEGMENT && *tag <= LM_EXT_ID_SWITCH_SEGMENT)
 		&& (*tag != LM_EXT_ID_RESERVED)) {
-		if (msg->attr.rsp.wb_buf_in_calbk)
-			memcpy(msg->attr.rsp.wb_buf_in_calbk, (char *)payload, sizeof(struct _UNI_EVENT_LISTMODE));
+		UINT32 copy_len = sizeof(struct _UNI_EVENT_LISTMODE);/*ECR-v11-121*/
+
+		/* ECR-v11-121: 复制前按载荷长度与目标缓冲容量判界 */
+		if (msg->attr.rsp.wb_buf_in_calbk &&
+		    msg->attr.ctrl.expect_size != 0 &&
+		    msg->attr.ctrl.expect_size < copy_len)
+			copy_len = msg->attr.ctrl.expect_size;
+		if (msg->attr.rsp.wb_buf_in_calbk == NULL ||
+		    payload_len < copy_len) {
+			MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_WARN,
+				"invalid length = %d, need %u\n", payload_len, copy_len);
+			return;
+		}
+		memcpy(msg->attr.rsp.wb_buf_in_calbk, (char *)payload, copy_len);/*ECR-v11-121*/
 	} else {
 		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
 			"invalid tag = %d\n", *tag);

@@ -25,7 +25,7 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: show_bcn_prot_dbg_info 初始化局部 bss, 未启用时打印状态后返回 TRUE, 避免有效状态被映射为 Invalid argument
+ * - ECR-v11-121: show_bcn_prot_dbg_info 初始化局部 bss, 未启用时打印状态后返回 TRUE, 避免有效状态被映射为 Invalid argument, 入口检查 hdev_ctrl 与 OS_Cookie 非空, BIGTK 密钥索引限制为 6 或 7; 提示与状态行使用 MTWF_PRINT
  */
 #include "rt_config.h"
 #ifndef RT_CFG80211_SUPPORT
@@ -73,7 +73,7 @@ INT show_bcn_prot_dbg_info(
 
 	os_zero_mem(&bss, sizeof(bss));
 
-	if (!pAd)
+	if (!pAd || !pAd->hdev_ctrl || !pAd->OS_Cookie)/*ECR-v11-121*/
 		goto err;
 
 	obj = (POS_COOKIE) pAd->OS_Cookie;
@@ -85,40 +85,42 @@ INT show_bcn_prot_dbg_info(
 		if (if_idx < MAX_BEACON_NUM)
 			wdev = &pAd->ApCfg.MBSSID[if_idx].wdev;
 		else
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_ERROR,
-				"invalid MBSS index %d\n", if_idx);
+			MTWF_PRINT("invalid MBSS index %d\n", if_idx);/*ECR-v11-121*/
 	} else if (if_type == INT_APCLI) {
 #ifdef CONFIG_STA_SUPPORT
 		if (if_idx < MAX_MULTI_STA)
 			wdev = &pAd->StaCfg[if_idx].wdev;
 		else
 #endif /* CONFIG_STA_SUPPORT */
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_ERROR,
-				"invalid APCLI index %d\n", if_idx);
+			MTWF_PRINT("invalid APCLI index %d\n", if_idx);/*ECR-v11-121*/
 	} else if (if_type == INT_WDS) {
 #ifdef WDS_SUPPORT
 		if (if_idx < MAX_WDS_ENTRY)
 			wdev = &pAd->WdsTab.WdsEntry[if_idx].wdev;
 		else
-			MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_ERROR,
-				"invalid WDS index %d\n", if_idx);
+			MTWF_PRINT("invalid WDS index %d\n", if_idx);/*ECR-v11-121*/
 #endif
 	} else
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_ERROR, "Unexpected if_type\n");
+		MTWF_PRINT("Unexpected if_type\n");/*ECR-v11-121*/
 
 	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_ERROR,
-			"wdev not found\n");
+		MTWF_PRINT("wdev not found\n");/*ECR-v11-121*/
 		goto err;
 	}
 	memcpy(&bss, &wdev->bss_info_argument, sizeof(bss));
 	secConfig = &wdev->SecConfig;
 	if (bss.bcn_prot_cfg.bcn_prot_en) {
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_NOTICE,
-			"BCN PROT mode = %d (1 - SW mode, 2 - HW mode)\n", chipCap->bcn_prot_sup);
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_NOTICE,
-			"BIGTK Cipher = 0x%x (%s)\n", secConfig->bcn_prot_cfg.bigtk_cipher,
+		MTWF_PRINT("BCN PROT mode = %d (1 - SW mode, 2 - HW mode)\n", chipCap->bcn_prot_sup);/*ECR-v11-121*/
+		MTWF_PRINT("BIGTK Cipher = 0x%x (%s)\n", secConfig->bcn_prot_cfg.bigtk_cipher,/*ECR-v11-121*/
 			GetEncryModeStr(GET_INTEGRITY_GROUP_CIPHER(secConfig)));
+		/* ECR-v11-121: BIGTK 密钥索引应为 6 或 7, 越界时拒绝索引 bigtk[2] */
+		if ((secConfig->bcn_prot_cfg.bigtk_key_idx < 6) ||
+		    (secConfig->bcn_prot_cfg.bigtk_key_idx > 7)) {
+			MTWF_PRINT("invalid BIGTK key idx = %u\n",
+				secConfig->bcn_prot_cfg.bigtk_key_idx);
+			bss.bcn_prot_cfg.show_bcn_prot_info = 0;
+			return FALSE;
+		}
 		hex_dump_with_lvl("BIGTK in bcn_prot_cfg of wdev",
 			(UCHAR *)wdev->SecConfig.bcn_prot_cfg.bigtk[wdev->SecConfig.bcn_prot_cfg.bigtk_key_idx - 6],
 			LEN_MAX_BIGTK, DBG_LVL_NOTICE);
@@ -127,8 +129,7 @@ INT show_bcn_prot_dbg_info(
 		AsicBssInfoUpdate(pAd, &bss);
 	} else {
 		/* ECR-v11-121: 禁用是有效查询结果, 打印后返回成功而非 Invalid argument */
-		MTWF_DBG(pAd, DBG_CAT_SEC, CATSEC_BCNPROT, DBG_LVL_ERROR,
-			"beacon protection is disabled\n");
+		MTWF_PRINT("beacon protection is disabled\n");/*ECR-v11-121*/
 		bss.bcn_prot_cfg.show_bcn_prot_info = 0;
 		return TRUE;
 	}

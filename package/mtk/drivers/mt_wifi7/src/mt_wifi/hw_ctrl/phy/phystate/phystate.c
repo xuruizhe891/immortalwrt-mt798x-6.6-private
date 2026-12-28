@@ -17,7 +17,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-063: mode 字符串表扩项, 越界返回值钳到末项
- * - ECR-v11-121: show phy_stat_dbg 缺参数补用法提示
+ * - ECR-v11-121: show phy_stat_dbg 缺参数补用法提示; phy_stat_dbg 参数字段按十进制严格解析, 拒绝负号、非数字、越界与尾随字符; show 查询结果与参数提示使用 MTWF_PRINT
  */
 
 /*******************************************************************************
@@ -153,12 +153,14 @@ INT PhyStatGetRssi(
 	return 0;
 
 error0:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY,
+		DBG_LVL_ERROR,
 		"null pointer for content buffer.\n");
 	return 1;
 
 error1:
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY,
+		DBG_LVL_ERROR,
 		"invalid band index(%d).\n", band_idx);
 	return 1;
 
@@ -892,6 +894,20 @@ INT32 MtCmdGetGiInfo(RTMP_ADAPTER *pAd, UINT8 ucBandIdx)
 
 #endif /* TXRX_STAT_SUPPORT */
 
+/* ECR-v11-121: phy_stat_dbg 参数字段按十进制严格解析, 拒绝负号、非数字、越界与尾随字符 */
+static BOOLEAN phy_state_parse_u32(RTMP_STRING *str, UINT32 *out)
+{
+	unsigned long parsed = 0;
+
+	if (str == NULL || str[0] == '\0')
+		return FALSE;
+	if ((str[0] == '-') || (kstrtoul(str, 10, &parsed) != 0) ||
+	    (parsed > 0xffffffffUL))
+		return FALSE;
+	*out = (UINT32)parsed;
+	return TRUE;
+}
+
 INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UINT8 BandIdx = 0, CmdType = 0, tx_per = 0;
@@ -901,7 +917,7 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	RSSI_PAIR RssiPair[MAX_RSSI_LEN];
 	UINT8 u1Snr[MAX_RSSI_LEN] = {0};
-	UINT32 Num, Value = 0, Index;
+	UINT32 Num, Value = 0, Index, parsed_value = 0;/*ECR-v11-121*/
 	EXT_EVENT_TX_STATISTIC_RESULT_T rTxStatResult;
 	TX_STATISTIC_RESULT_PAIR TxStatResultPair[2] = {0};
 	TX_STAT_STRUC p_buff[2] = {0};
@@ -913,54 +929,62 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (wdev)
 		BandIdx = HcGetBandByWdev(wdev);
 	else {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-				"Invalid wdev!!\n");
+		MTWF_PRINT("Invalid wdev!!\n");
 		return FALSE;
 	}
 	/* sanity check for Band index */
 	if (BandIdx >= CFG_WIFI_RAM_BAND_NUM) {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATHW_PHY, DBG_LVL_ERROR,
-				"Invalid Band Index!!\n");
+		MTWF_PRINT("Invalid Band Index!!\n");
 		return FALSE;
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-				"Band Index:%d Channel:%d!!\n", BandIdx, wdev->channel);
+	MTWF_PRINT("Band Index:%d Channel:%d!!\n", BandIdx, wdev->channel);
 
 	if (arg == NULL) {
 		/* ECR-v11-121: 缺参数时补用法提示 */
-		MTWF_DBG(pAd, DBG_CAT_FW, CATHW_PHY, DBG_LVL_ERROR,
-				"Invalid parameters\n");
-		MTWF_DBG(pAd, DBG_CAT_FW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT("Invalid parameters\n");
+		MTWF_PRINT("usage: show phy_stat_dbg=<PhyStateCat>:<CmdType>[:<wcid>]\n");
+		return FALSE;
+	}
+
+	pch = strsep(&arg, ":");
+
+	/*ECR-v11-121*/
+	if (pch != NULL) {
+		if (pch[0] != '\0') {
+			if (!phy_state_parse_u32(pch, &parsed_value) || parsed_value > 0xff) {
+				MTWF_PRINT("Invalid PhyStateCat!!\n");
+				MTWF_PRINT("usage: show phy_stat_dbg=<PhyStateCat>:<CmdType>[:<wcid>]\n");
+				return FALSE;
+			}
+			PhyStateCat = (UINT16)parsed_value;
+		}
+	} else {
+		MTWF_PRINT("No parameters for PhyStateCat!!\n");
+		MTWF_PRINT(
 				"usage: show phy_stat_dbg=<PhyStateCat>:<CmdType>[:<wcid>]\n");
 		return FALSE;
 	}
 
 	pch = strsep(&arg, ":");
 
-	if (pch != NULL)
-		PhyStateCat = (UINT8) os_str_toul(pch, 0, 10);
-	else {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-				"No parameters for PhyStateCat!!\n");
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-				"usage: show phy_stat_dbg=<PhyStateCat>:<CmdType>[:<wcid>]\n");
+	/*ECR-v11-121*/
+	if (pch != NULL) {
+		if (pch[0] != '\0') {
+			if (!phy_state_parse_u32(pch, &parsed_value) || parsed_value > 0xff) {
+				MTWF_PRINT("Invalid CmdType!!\n");
+				MTWF_PRINT("usage: show phy_stat_dbg=<PhyStateCat>:<CmdType>[:<wcid>]\n");
+				return FALSE;
+			}
+			CmdType = (UINT8)parsed_value;
+		}
+	} else {
+		MTWF_PRINT("No parameters for CmdType!!\n");
+		MTWF_PRINT("usage: show phy_stat_dbg=<PhyStateCat>:<CmdType>[:<wcid>]\n");
 		return FALSE;
 	}
 
-	pch = strsep(&arg, ":");
-
-	if (pch != NULL)
-		CmdType = (UINT8) os_str_toul(pch, 0, 10);
-	else {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATHW_PHY, DBG_LVL_ERROR,
-				"No parameters for CmdType!!\n");
-		MTWF_DBG(pAd, DBG_CAT_FW, CATHW_PHY, DBG_LVL_ERROR,
-				"usage: show phy_stat_dbg=<PhyStateCat>:<CmdType>[:<wcid>]\n");
-		return FALSE;
-	}
-
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+	MTWF_PRINT(
 					"PhyStateCat:%d CmdType:%d!!\n", PhyStateCat, CmdType);
 
 	switch (PhyStateCat) {
@@ -983,9 +1007,16 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		break;
 
 	case 2:
+		/*ECR-v11-121*/
 		pch = arg;
-		if (pch != NULL)
-			wcid = (UINT16) os_str_toul(pch, 0, 10);
+		if (pch != NULL && pch[0] != '\0') {
+			if (!phy_state_parse_u32(pch, &parsed_value) || parsed_value > 0xffff) {
+				MTWF_PRINT(
+						"Invalid wcid:%s!!\n", pch);
+				return FALSE;
+			}
+			wcid = (UINT16)parsed_value;
+		}
 
 		NdisZeroMemory(&rssi_rpt, sizeof(rssi_rpt));
 
@@ -996,15 +1027,22 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		else
 #endif
 			MtCmdGetRssi(pAd, wcid, (UINT32 *)&rssi_rpt);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"%s(): wcid: %d, rssi: %d, %d, %d, %d\n", __func__, wcid,
 				rssi_rpt.rssi[0], rssi_rpt.rssi[1], rssi_rpt.rssi[2], rssi_rpt.rssi[3]);
 		break;
 
 	case 3:
+		/*ECR-v11-121*/
 		pch = arg;
-		if (pch != NULL)
-			wcid = (UINT16) os_str_toul(pch, 0, 10);
+		if (pch != NULL && pch[0] != '\0') {
+			if (!phy_state_parse_u32(pch, &parsed_value) || parsed_value > 0xffff) {
+				MTWF_PRINT(
+						"Invalid wcid:%s!!\n", pch);
+				return FALSE;
+			}
+			wcid = (UINT16)parsed_value;
+		}
 
 		NdisZeroMemory(&rRxStatResult, sizeof(rRxStatResult));
 
@@ -1015,12 +1053,12 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 			MtCmdPhyGetRxRate(pAd, PhyStateCat, BandIdx, wcid, (UINT32 *)&rRxStatResult);
 
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR, "contention-based:\n");
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT( "contention-based:\n");
+		MTWF_PRINT(
 			"%s: Wcid:%u Rate::%u Mode:%u Nsts:%u\n",
 			__func__, wcid, rRxStatResult.u1RxRate,
 			rRxStatResult.u1RxMode, rRxStatResult.u1RxNsts);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"%s: GI:%u BW::%u STBC:%u Coding:%u\n",
 			__func__, rRxStatResult.u1Gi, rRxStatResult.u1BW,
 			rRxStatResult.u1Stbc, rRxStatResult.u1Coding);
@@ -1033,7 +1071,7 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		else
 #endif
 			MtCmdGetCnInfo(pAd, BandIdx, &CnInfo);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR, "%s: CnInfo:%u\n",
+		MTWF_PRINT( "%s: CnInfo:%u\n",
 						__func__, CnInfo);
 		break;
 
@@ -1047,20 +1085,27 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 				MtCmdSetTxTdCck(pAd, TRUE);
 		} else
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			MTWF_PRINT(
 					"%s: Channel should be >= 1 and <= 14\n", __func__);
 #else
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR, "%s: Unsupported\n",
+		MTWF_PRINT( "%s: Unsupported\n",
 						__func__);
 #endif
 		break;
 
 	case 6:
 		pch = arg;
-		if (pch != NULL)
-			wcid = (UINT16) os_str_toul(pch, 0, 10);
+		/*ECR-v11-121*/
+		if (pch != NULL && pch[0] != '\0') {
+			if (!phy_state_parse_u32(pch, &parsed_value) || parsed_value > 0xffff) {
+				MTWF_PRINT(
+						"Invalid wcid:%s!!\n", pch);
+				return FALSE;
+			}
+			wcid = (UINT16)parsed_value;
+		}
 
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 					"wcid:%d!!\n", wcid);
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -1069,16 +1114,23 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		else
 #endif
 			MtCmdGetPER(pAd, wcid, &tx_per);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"%s: wcid(%d) tx per(%d)!\n", __func__, wcid, tx_per);
 		break;
 
 	case 7:
 		pch = arg;
-		if (pch != NULL)
-			wcid = (UINT16) os_str_toul(pch, 0, 10);
+		/*ECR-v11-121*/
+		if (pch != NULL && pch[0] != '\0') {
+			if (!phy_state_parse_u32(pch, &parsed_value) || parsed_value > 0xffff) {
+				MTWF_PRINT(
+						"Invalid wcid:%s!!\n", pch);
+				return FALSE;
+			}
+			wcid = (UINT16)parsed_value;
+		}
 
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 					"wcid:%d!!\n", wcid);
 
 #ifdef WIFI_UNIFIED_COMMAND
@@ -1086,10 +1138,10 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			UniCmdPerStaGetSNR(pAd, wcid, u1Snr);
 		else
 #endif
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			MTWF_PRINT(
 					"Not supported in Ext Cmd!!\n");
 
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"%s: wcid(%d) SNR(%d:%d:%d:%d)!\n", __func__, wcid, u1Snr[0], u1Snr[1], u1Snr[2], u1Snr[3]);
 		break;
 
@@ -1108,49 +1160,63 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 #endif
 			MtCmdMultiRssi(pAd, RssiPair, Num);
 
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"%s: wcid(%d) RSSI(%d:%d:%d:%d)!\n", __func__, RssiPair[0].u2WlanIdx,
 			RssiPair[0].rssi[0], RssiPair[0].rssi[1], RssiPair[0].rssi[2], RssiPair[0].rssi[3]);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"%s: wcid(%d) RSSI(%d:%d:%d:%d)!\n", __func__, RssiPair[1].u2WlanIdx,
 			RssiPair[1].rssi[0], RssiPair[1].rssi[1], RssiPair[1].rssi[2], RssiPair[1].rssi[3]);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"%s: wcid(%d) RSSI(%d:%d:%d:%d)!\n", __func__, RssiPair[2].u2WlanIdx,
 			RssiPair[2].rssi[0], RssiPair[2].rssi[1], RssiPair[2].rssi[2], RssiPair[2].rssi[3]);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"%s: wcid(%d) RSSI(%d:%d:%d:%d)!\n", __func__, RssiPair[3].u2WlanIdx,
 			RssiPair[3].rssi[0], RssiPair[3].rssi[1], RssiPair[3].rssi[2], RssiPair[3].rssi[3]);
 		break;
 
 	case 9:
 		pch = strsep(&arg, ":");
-		if (pch != NULL)
-			Value = (UINT32) os_str_toul(pch, 0, 10);
+		/* ECR-v11-121: ucField 为 8 位字段, 拒绝空段、非数字与高位截断 */
+		if ((pch == NULL) || (pch[0] == '\0') ||
+		    !phy_state_parse_u32(pch, &parsed_value) ||
+		    parsed_value > 0xff) {
+			MTWF_PRINT(
+					"Invalid Value!!\n");
+			return FALSE;
+		}
+		Value = parsed_value;
 
-		pch = arg;
-		if (pch != NULL)
-			wcid = (UINT16) os_str_toul(pch, 0, 10);
+		if (arg != NULL) {
+			pch = strsep(&arg, ":");
+			if ((pch == NULL) || (pch[0] == '\0') || (arg != NULL) ||
+			    !phy_state_parse_u32(pch, &parsed_value) || parsed_value > 0xffff) {
+				MTWF_PRINT(
+						"Invalid wcid!!\n");
+				return FALSE;
+			}
+			wcid = (UINT16)parsed_value;
+		}
 
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 					"Value:0x%x wcid:%u!!\n", Value, wcid);
 		NdisZeroMemory(&rTxStatResult, sizeof(rTxStatResult));
 
 		MtCmdGetTxStatistic(pAd, Value, 0/*Don't Care*/, wcid, &rTxStatResult);
 
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"[%s] Field:0x%x Wlan:%u:%u Band:%u!\n",
 			__func__, rTxStatResult.ucField, rTxStatResult.ucWlanIdxHnVer, rTxStatResult.ucWlanIdxL, rTxStatResult.ucBandIdx);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"TotalTx:%u-%u CurBwTx:%u-%u OBwTx:%u-%u EntryTx:%u-%u-%u!\n",
 			rTxStatResult.u4TotalTxCount, rTxStatResult.u4TotalTxFailCount, rTxStatResult.u4CurrBwTxCnt,
 			rTxStatResult.u4CurrBwTxFailCnt, rTxStatResult.u4OtherBwTxCnt, rTxStatResult.u4OtherBwTxFailCnt,
 			rTxStatResult.u4EntryTxCount, rTxStatResult.u4EntryTxFailCount, rTxStatResult.ucEntryTxPer);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"LastTxRate:M:%u Flag:%x STBC:%u GI:%u BW:%u cod:%u mcs:%u nss:%u ltf:%u!\n",
 			rTxStatResult.rLastTxRate.MODE, rTxStatResult.rLastTxRate.Flags, rTxStatResult.rLastTxRate.STBC,
 			rTxStatResult.rLastTxRate.ShortGI, rTxStatResult.rLastTxRate.BW, rTxStatResult.rLastTxRate.ldpc,
 			rTxStatResult.rLastTxRate.MCS, rTxStatResult.rLastTxRate.VhtNss, rTxStatResult.rLastTxRate.he_ltf);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"EntryTxRate:M:%u Flag:%x STBC:%u GI:%u BW:%u cod:%u mcs:%u nss:%u ltf:%u!\n",
 			rTxStatResult.rEntryTxRate.MODE, rTxStatResult.rEntryTxRate.Flags, rTxStatResult.rEntryTxRate.STBC,
 			rTxStatResult.rEntryTxRate.ShortGI, rTxStatResult.rEntryTxRate.BW, rTxStatResult.rEntryTxRate.ldpc,
@@ -1159,10 +1225,17 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	case 10:
 		pch = arg;
-		if (pch != NULL)
-			Value = (UINT32) os_str_toul(pch, 0, 10);
+		/* ECR-v11-121: ucField 为 8 位字段, 拒绝高位截断 */
+		if (pch != NULL && pch[0] != '\0') {
+			if (!phy_state_parse_u32(pch, &parsed_value) || parsed_value > 0xff) {
+				MTWF_PRINT(
+						"Invalid Value:%s!!\n", pch);
+				return FALSE;
+			}
+			Value = parsed_value;
+		}
 
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 					"Value:0x%x!!\n", Value);
 
 		Num = 2;
@@ -1178,24 +1251,24 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MtCmdGetMutiTxStatistic(pAd, &TxStatResultPair[0], Num);
 
 		for (Index = 0; Index < Num; Index++) {
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"[%s] Index:%u u2WlanIdx:%u ucBand:%u ucField:0x%x!\n",
 				__func__, Index, TxStatResultPair[Index].u2WlanIdx, TxStatResultPair[Index].ucBand, TxStatResultPair[Index].ucField);
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"Field:0x%x Wlan:%u:%u Band:%u!\n",
 				TxStatResultPair[Index].txStatisticRes.ucField, TxStatResultPair[Index].txStatisticRes.ucWlanIdxHnVer,
 				TxStatResultPair[Index].txStatisticRes.ucWlanIdxL, TxStatResultPair[Index].txStatisticRes.ucBandIdx);
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"TotalTx:%u-%u CurBwTx:%u-%u OBwTx:%u-%u EntryTx:%u-%u-%u!\n",
 				TxStatResultPair[Index].txStatisticRes.u4TotalTxCount, TxStatResultPair[Index].txStatisticRes.u4TotalTxFailCount, TxStatResultPair[Index].txStatisticRes.u4CurrBwTxCnt,
 				TxStatResultPair[Index].txStatisticRes.u4CurrBwTxFailCnt, TxStatResultPair[Index].txStatisticRes.u4OtherBwTxCnt, TxStatResultPair[Index].txStatisticRes.u4OtherBwTxFailCnt,
 				TxStatResultPair[Index].txStatisticRes.u4EntryTxCount, TxStatResultPair[Index].txStatisticRes.u4EntryTxFailCount, TxStatResultPair[Index].txStatisticRes.ucEntryTxPer);
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"LastTxRate:M:%u Flag:%x STBC:%u GI:%u BW:%u cod:%u mcs:%u nss:%u ltf:%u!\n",
 				TxStatResultPair[Index].txStatisticRes.rLastTxRate.MODE, TxStatResultPair[Index].txStatisticRes.rLastTxRate.Flags, TxStatResultPair[Index].txStatisticRes.rLastTxRate.STBC,
 				TxStatResultPair[Index].txStatisticRes.rLastTxRate.ShortGI, TxStatResultPair[Index].txStatisticRes.rLastTxRate.BW, TxStatResultPair[Index].txStatisticRes.rLastTxRate.ldpc,
 				TxStatResultPair[Index].txStatisticRes.rLastTxRate.MCS, TxStatResultPair[Index].txStatisticRes.rLastTxRate.VhtNss, TxStatResultPair[Index].txStatisticRes.rLastTxRate.he_ltf);
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"EntryTxRate:M:%u Flag:%x STBC:%u GI:%u BW:%u cod:%u mcs:%u nss:%u ltf:%u!\n",
 				TxStatResultPair[Index].txStatisticRes.rEntryTxRate.MODE, TxStatResultPair[Index].txStatisticRes.rEntryTxRate.Flags, TxStatResultPair[Index].txStatisticRes.rEntryTxRate.STBC,
 				TxStatResultPair[Index].txStatisticRes.rEntryTxRate.ShortGI, TxStatResultPair[Index].txStatisticRes.rEntryTxRate.BW, TxStatResultPair[Index].txStatisticRes.rEntryTxRate.ldpc,
@@ -1206,10 +1279,17 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	case 11:
 		pch = arg;
-		if (pch != NULL)
-			Value = (UINT32) os_str_toul(pch, 0, 10);
+		/* ECR-v11-121: ucField 为 8 位字段, 拒绝高位截断 */
+		if (pch != NULL && pch[0] != '\0') {
+			if (!phy_state_parse_u32(pch, &parsed_value) || parsed_value > 0xff) {
+				MTWF_PRINT(
+						"Invalid Value:%s!!\n", pch);
+				return FALSE;
+			}
+			Value = parsed_value;
+		}
 
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 					"Value:0x%x!!\n", Value);
 
 		Num = 2;
@@ -1227,10 +1307,17 @@ INT Show_Phy_State_Dbg_Info(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	case 12:
 		pch = arg;
-		if (pch != NULL)
-			event_subtype = (UINT16) os_str_toul(pch, 0, 10);
+		/*ECR-v11-121*/
+		if (pch != NULL && pch[0] != '\0') {
+			if (!phy_state_parse_u32(pch, &parsed_value) || parsed_value > 0xffff) {
+				MTWF_PRINT(
+						"Invalid event_subtype:%s!!\n", pch);
+				return FALSE;
+			}
+			event_subtype = (UINT16)parsed_value;
+		}
 
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+		MTWF_PRINT(
 					"event_subtype:%u!!\n", event_subtype);
 
 #ifdef WIFI_UNIFIED_COMMAND

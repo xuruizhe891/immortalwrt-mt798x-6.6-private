@@ -19,7 +19,7 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-110: show_wifi_cap_list 的能力位图改用用户可见打印, 并输出 adv_feature_cap_list
+ * - ECR-v11-121: show_wifi_cap_list 三行能力位图使用用户可见打印并输出 adv_feature_cap_list; 按 oid_struct.h 位定义解码 chip_cap、sec_cap 与 adv_feature_cap 各字段
  */
 
 #include "rt_config.h"
@@ -152,7 +152,22 @@ static void print_wifi_chip_cap(struct _RTMP_ADAPTER *ad)
 	struct wifi_feature_support_list_query *wifi_cap = &ad->wifi_cap_list;
 	UINT32	*chip_cap_list = &wifi_cap->chip_cap_list;
 
-	MTWF_PRINT("chip_cap:0x%08x\n", *chip_cap_list);
+	/* ECR-v11-121: 按 oid_struct.h 位定义解码 chip_cap 字段 */
+	UINT32 cap = *chip_cap_list;
+
+	MTWF_PRINT("chip_cap:0x%08x\n", cap);
+	MTWF_PRINT("  HT=%d VHT=%d HE=%d DBDC=%u CH=%u ADV_SEC=%d BF=%d MU_MIMO=%d MBSS=%u TX_NSS=%u RX_NSS=%u\n",
+		!!(cap & WIFI_CAP_HT_MODE_MASK),
+		!!(cap & WIFI_CAP_VHT_MODE_MASK),
+		!!(cap & WIFI_CAP_HE_MODE_MASK),
+		(cap & WIFI_CAP_DBDC_SUP_MODE_MASK) >> WIFI_CAP_DBDC_SUP_MODE_BITS,
+		(cap & WIFI_CAP_CH_SUP_MODE_MASK) >> WIFI_CAP_CH_SUP_MODE_BITS,
+		!!(cap & WIFI_CAP_ADV_SEC_SUP_MASK),
+		!!(cap & WIFI_CAP_BF_SUP_MASK),
+		!!(cap & WIFI_CAP_MU_MIMO_SUP_MASK),
+		(cap & WIFI_CAP_MBSS_NUM_MASK) >> WIFI_CAP_MBSS_NUM_BITS,
+		(cap & WIFI_CAP_TX_STR_NUM_MASK) >> WIFI_CAP_TX_STR_NUM_BITS,
+		(cap & WIFI_CAP_RX_STR_NUM_MASK) >> WIFI_CAP_RX_STR_NUM_BITS);
 }
 
 static void print_wifi_sec_cap(struct _RTMP_ADAPTER *ad)
@@ -160,14 +175,46 @@ static void print_wifi_sec_cap(struct _RTMP_ADAPTER *ad)
 	struct wifi_feature_support_list_query *wifi_cap = &ad->wifi_cap_list;
 	UINT32	*sec_cap_list = &wifi_cap->sec_cap_list;
 
-	MTWF_PRINT("sec_cap:0x%08x\n", *sec_cap_list);
+	/* ECR-v11-121: 按 oid_struct.h 位定义解码 sec_cap 字段 */
+	UINT32 cap = *sec_cap_list;
+
+	MTWF_PRINT("sec_cap:0x%08x\n", cap);
+	MTWF_PRINT("  WEP=%d WAPI=%d PMF=%d WPA1=%d WPA1PSK=%d WPA2=%d WPA2PSK=%d WPA3=%d WPA3PSK=%d WPA3SUITEB192=%d OWE=%d\n",
+		!!(cap & WIFI_SEC_WEP_SUP_MASK),
+		!!(cap & WIFI_SEC_WAPI_SUP_MASK),
+		!!(cap & WIFI_SEC_PMF_SUP_MASK),
+		!!(cap & WIFI_SEC_WPA1_SUP_MASK),
+		!!(cap & WIFI_SEC_WPA1PSK_SUP_MASK),
+		!!(cap & WIFI_SEC_WPA2_SUP_MASK),
+		!!(cap & WIFI_SEC_WPA2PSK_SUP_MASK),
+		!!(cap & WIFI_SEC_WPA3_SUP_MASK),
+		!!(cap & WIFI_SEC_WPA3PSK_SUP_MASK),
+		!!(cap & WIFI_SEC_WPA3SUITEB192_SUP_MASK),
+		!!(cap & WIFI_SEC_ENHANCE_OPEN_SUP_MASK));
 }
 
 static void print_wifi_feature_cap(struct _RTMP_ADAPTER *ad)
 {
 	struct wifi_feature_support_list_query *wifi_cap = &ad->wifi_cap_list;
 
-	MTWF_PRINT("adv_feature_cap:0x%08x\n", wifi_cap->adv_feature_cap_list);
+	/* ECR-v11-121: 按 oid_struct.h 位定义解码 (wifi_feature_list_register 为空实现) */
+	UINT32 cap = wifi_cap->adv_feature_cap_list;
+
+	MTWF_PRINT("adv_feature_cap:0x%08x\n", cap);
+	MTWF_PRINT("  AP=%d STA=%d REPT=%d WDS=%d WPS=%d DFS=%d VOW=%d PASSPOINT=%d 11R=%d 11K=%d 11V=%d MBO=%d MAP=%d\n",
+		!!(cap & WIFI_FEATURE_AP_SUP_MASK),
+		!!(cap & WIFI_FEATURE_STA_SUP_MASK),
+		!!(cap & WIFI_FEATURE_REPT_SUP_MASK),
+		!!(cap & WIFI_FEATURE_WDS_SUP_MASK),
+		!!(cap & WIFI_FEATURE_WPS_SUP_MASK),
+		!!(cap & WIFI_FEATURE_DFS_SUP_MASK),
+		!!(cap & WIFI_FEATURE_VOW_SUP_MASK),
+		!!(cap & WIFI_FEATURE_PASSPOINT_SUP_MASK),
+		!!(cap & WIFI_FEATURE_11R_SUP_MASK),
+		!!(cap & WIFI_FEATURE_11K_SUP_MASK),
+		!!(cap & WIFI_FEATURE_11V_SUP_MASK),
+		!!(cap & WIFI_FEATURE_MBO_SUP_MASK),
+		!!(cap & WIFI_FEATURE_MAP_SUP_MASK));
 }
 
 INT show_wifi_cap_list(struct _RTMP_ADAPTER *ad, char *arg)

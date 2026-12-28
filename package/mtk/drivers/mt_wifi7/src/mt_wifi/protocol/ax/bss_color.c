@@ -19,7 +19,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-121: show colorinfo 表头只打印一次
+ * - ECR-v11-121: show colorinfo 表头只打印一次, 并说明列含义与 color 位图位序
  */
 
 #include "rt_config.h"
@@ -911,6 +911,8 @@ void show_bss_color_info(struct _RTMP_ADAPTER *ad)
 
 				MTWF_PRINT("-------- ---- --- ----- ------ ---- ");
 				MTWF_PRINT("--------- ------- ------------------\n");
+				/* ECR-v11-121: 说明列含义与 color 位图位序 */
+				MTWF_PRINT("Note: type = WDEV_TYPE (1=AP, 2=STA); dis = disabled; ignore = collision_ignore; next = next_color; collision = collision_detected; running = trigger/notify timer; bitmap = byte b bit k means color 8*b+k occupied (colors 1-63), printed byte7..byte0\n");
 				header_printed = TRUE;
 			}
 

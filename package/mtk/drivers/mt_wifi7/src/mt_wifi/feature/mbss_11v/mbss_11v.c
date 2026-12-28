@@ -21,6 +21,11 @@
 
 ***************************************************************************/
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: mbss_11v_group_information 检查 t_bss/role_bss 与 if_dev, 避免显示路径空指针
+ */
+
 #ifdef DOT11V_MBSSID_SUPPORT
 
 #include "rt_config.h"
@@ -330,6 +335,7 @@ void mbss_11v_group_information(struct _RTMP_ADAPTER *ad, u8 dump_level)
 
 		if ((mbss_11v_ctrl->mbss_11v_enable == MBSS_11V_T)
 			&& (mbss_11v_ctrl->mbss_11v_nt_bss_num < MAX_BEACON_NUM)
+			&& mbss_11v_ctrl->mbss_11v_t_bss/*ECR-v11-121*/
 			&& wdev->if_dev) {
 			struct _BSS_STRUCT *t_bss = mbss_11v_ctrl->mbss_11v_t_bss;
 
@@ -362,6 +368,11 @@ void mbss_11v_group_information(struct _RTMP_ADAPTER *ad, u8 dump_level)
 			while (bss_node) {
 				struct mbss_11v_ctrl *role_11v_ctrl = NULL;
 				role_bss = bss_node->role_bss;
+				/*ECR-v11-121*/
+				if (!role_bss) {
+					bss_node = (struct mbss_11v_member_node *)bss_node->pNext;
+					continue;
+				}
 				wdev = &role_bss->wdev;
 				role_11v_ctrl = &role_bss->mbss_11v;
 				mod_str = wmode_2_str(wdev->PhyMode);
@@ -379,7 +390,8 @@ void mbss_11v_group_information(struct _RTMP_ADAPTER *ad, u8 dump_level)
 					role_11v_ctrl->mbss_11v_t_bss_idx, mod_str, PRINT_MAC(wdev->if_addr),
 					role_bss->mbss_idx,
 					role_11v_ctrl->mbss_11v_nt_idx,
-					RTMP_OS_NETDEV_GET_DEVNAME(wdev->if_dev), type);
+					wdev->if_dev ? RTMP_OS_NETDEV_GET_DEVNAME(wdev->if_dev) : "N/A",
+					type);/*ECR-v11-121*/
 				/* dump mbss advanced info */
 				if (dump_level > 0)
 					mbss_11v_show_bss_information(wdev, role_bss, band_idx);

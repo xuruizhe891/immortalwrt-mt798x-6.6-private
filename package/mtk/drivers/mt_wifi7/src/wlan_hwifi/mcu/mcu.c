@@ -31,6 +31,8 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-118: MCU 响应长度与响应缓冲容量判界, 事件帧长度与结果头校验
+ * - ECR-v11-121: 固件信息查询移除无消费者的 fw_ver_long 参数, 查询前清空输出缓冲;
+ *   停用随 fw_ver_long 查找失去调用方的 mtk_mcu_mem_find, 原定义以注释保留
  */
 
 #include <linux/kernel.h>
@@ -609,6 +611,8 @@ mtk_mcu_dest_2_s2d(u8 dest)
 	return s2d_index;
 }
 
+/* ECR-v11-121: 随 fw_ver_long 查找移除后无调用方, 保留原定义, 当前整体注释停用 */
+/*
 const char *
 mtk_mcu_mem_find(const char *src, size_t src_len, const char *target, size_t target_len)
 {
@@ -633,18 +637,29 @@ mtk_mcu_mem_find(const char *src, size_t src_len, const char *target, size_t tar
 
 	return NULL;
 }
+*/
 
 void
-mtk_mcu_get_fw_info(struct mtk_hw_dev *dev, int mcu_type, char *fw_ver, char *build_date,
-			char *fw_ver_long)
+/*ECR-v11-121*/
+mtk_mcu_get_fw_info(struct mtk_hw_dev *dev, int mcu_type, char *fw_ver, char *build_date)
 {
 	struct mtk_mcu_ctrl *mcu_ctrl = &dev->mcu_ctrl;
-	struct mtk_mcu_entry *mcu_entry = &mcu_ctrl->entries[mcu_type];
+	struct mtk_mcu_entry *mcu_entry;
 
+	if (!fw_ver || !build_date)
+		return;
+
+	fw_ver[0] = '\0';
+	build_date[0] = '\0';
+
+	if (mcu_type < 0 || mcu_type >= MCU_MAX)
+		return;
+
+	mcu_entry = &mcu_ctrl->entries[mcu_type];
 	if (!mcu_entry->ops || !mcu_entry->ops->get_fw_info)
 		return;
 
-	mcu_entry->ops->get_fw_info(dev, mcu_entry, fw_ver, build_date, fw_ver_long);
+	mcu_entry->ops->get_fw_info(dev, mcu_entry, fw_ver, build_date);
 }
 
 void

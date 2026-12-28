@@ -28,7 +28,7 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: dumpIPMacTb 的 NULL 与未初始化提示改用 MTWF_PRINT, 条目与结束行改用 MTWF_PRINT 并输出函数名
+ * - ECR-v11-121: dumpIPMacTb 的 NULL 与未初始化提示、条目与结束行使用 MTWF_PRINT 并输出函数名; IP 地址改点分十进制输出
  */
 #ifdef MAT_SUPPORT
 
@@ -87,7 +87,7 @@ VOID dumpIPMacTb(
 	int startIdx, endIdx;
 	pIPMacTable = (IPMacMappingTable *)pMatCfg->MatTableSet.IPMacTable;
 
-	/* ECR-v11-121: NULL 与未初始化提示改用 MTWF_PRINT, 避免被调试等级过滤 */
+	/* ECR-v11-121: NULL 与未初始化提示使用 MTWF_PRINT, 避免被调试等级过滤 */
 	if (!pIPMacTable) {
 		MTWF_PRINT("IPMacTable is NULL, so cannot do dump!\n");
 		return;
@@ -107,7 +107,7 @@ VOID dumpIPMacTb(
 		startIdx = endIdx = index;
 	}
 
-	/* ECR-v11-121: 表项与结束行改用 MTWF_PRINT, 调试等级过滤时仍能看到表内容 */
+	/* ECR-v11-121: 表项与结束行使用 MTWF_PRINT, 调试等级过滤时仍能看到表内容 */
 	MTWF_PRINT("%s():\n", __func__);
 
 	for (; startIdx < endIdx; startIdx++) {
@@ -116,8 +116,13 @@ VOID dumpIPMacTb(
 
 		RtmpHashListForEachSafe(pEntry, pTmp, &pIPMacTable->hash[startIdx], list) {
 			MTWF_PRINT("IPMac[%d]:\n", startIdx);
-			MTWF_PRINT("\t:IP=0x%x,Mac="MACSTR", lastTime=0x%lx\n",
-					 pEntry->ipAddr, MAC2STR(pEntry->macAddr), pEntry->lastTime);
+			/* ECR-v11-121: ipAddr 按网络序存放, 按四段点分十进制输出 */
+			MTWF_PRINT("\t:IP=%u.%u.%u.%u,Mac="MACSTR", lastTime=0x%lx\n",
+					 ((UINT8 *)&pEntry->ipAddr)[0],
+					 ((UINT8 *)&pEntry->ipAddr)[1],
+					 ((UINT8 *)&pEntry->ipAddr)[2],
+					 ((UINT8 *)&pEntry->ipAddr)[3],
+					 MAC2STR(pEntry->macAddr), pEntry->lastTime);
 		}
 	}
 

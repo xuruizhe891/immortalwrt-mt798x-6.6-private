@@ -54,11 +54,12 @@
  */
 /*
  * ECR 变更索引:
- * - ECR-v11-110: MU-MIMO 与 HQA 调试命令检查 AndesSendCmdMsg 返回状态,
- *   show 与 set 处理函数失败时不再返回成功; HQA 辅助函数返回实际发送状态;
- *   响应分发入口与各 show 回调按载荷长度判界后读取结构体
- * - ECR-v11-121: MU/HQA set/show 返回日志改为 success/fail, HQA 计数补右括号并改无符号输出,
- *   hqa_mu_get_init_mcs 辅助打印去掉内核指针哈希输出
+ * - ECR-v11-110: MU-MIMO 与 HQA 调试命令检查 AndesSendCmdMsg 返回状态, show 与 set 处理函数失败时不再返回成功;
+ *   HQA 辅助函数返回实际发送状态; 响应分发入口与各 show 回调按载荷长度判界后读取结构体
+ * - ECR-v11-121: MU/HQA set/show 返回日志使用 success/fail 标识, HQA 计数补右括号、按无符号输出并加 packets 单位;
+ *   hqa_mu_get_init_mcs 辅助打印去掉内核指针哈希输出;
+ *   hqa_mu_get_init_mcs 与 hqa_mu_get_qd 参数改用严格十进制解析并检查取值范围;
+ *   eventDispatcher 以字节复制读取事件 ID, 避免未对齐 UINT32 读取
  */
 #include "rt_config.h"
 #ifdef CFG_SUPPORT_MU_MIMO
@@ -150,7 +151,7 @@ INT SetMuProfileProc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	/* ECR-v11-121: 返回日志改为 success/fail, 避免把布尔 0/1 当作错误码 */
+	/* ECR-v11-121: 返回日志使用 success/fail, 避免把布尔 0/1 当作错误码 */
 	MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, (Ret ? DBG_LVL_DEBUG : DBG_LVL_ERROR),
 			 "cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
@@ -2384,9 +2385,8 @@ INT ShowHqaMURxPktCnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT32 Ret = TRUE;
 
-	/* ECR-v11-121: 补右括号并改无符号计数输出 */
 	if (pAd) {
-		MTWF_PRINT("%s:(MuRxCnt=%u)\n", __func__, pAd->u4RxMuPktCount);
+		MTWF_PRINT("%s:(MuRxCnt=%u packets)\n", __func__, pAd->u4RxMuPktCount);/* ECR-v11-121: 补右括号与 packets 单位, 改无符号计数输出 */
 	}
 
 	return Ret;
@@ -2405,7 +2405,7 @@ INT ShowHqaMUTxPktCnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 		pAd->u4TxMuPktCount += u4MuCnt;
 
-		MTWF_PRINT("%s:(MuTxCnt=%u)\n", __func__, pAd->u4TxMuPktCount);
+		MTWF_PRINT("%s:(MuTxCnt=%u packets)\n", __func__, pAd->u4TxMuPktCount);/* ECR-v11-121: 补 packets 单位, 与 ShowHqaMURxPktCnt 一致 */
 	}
 
 	return Ret;
@@ -3999,7 +3999,7 @@ static VOID eventDispatcher(struct cmd_msg *msg, char *rsp_payload,
 		return;
 	}
 
-	u4EventId = (*(UINT32 *)rsp_payload);
+	NdisMoveMemory(&u4EventId, rsp_payload, sizeof(u4EventId));/* ECR-v11-121: 用字节复制读取事件 ID, 避免对回调载荷做未对齐的 UINT32 读取 */
 
 	MTWF_DBG(NULL, DBG_CAT_BF, CATBF_CFG, DBG_LVL_INFO,
 		"u4EventId = %u, len = %u\n", u4EventId, len);
@@ -4150,10 +4150,18 @@ INT32 hqa_mu_get_init_mcs(PRTMP_ADAPTER pAd, RTMP_STRING *arg)
 	INT32 Ret = TRUE;
 	UINT32 gid = 0;
 	MU_STRUCT_MU_GROUP_INIT_MCS init_mcs;
+	unsigned long parsed = 0;/*ECR-v11-121*/
 
-	if (arg != NULL)
-		gid = os_str_toul(arg, 0, 10);
-	else {
+	/* ECR-v11-121: 空参数按 gid 0 处理, 非空参数严格解析并限制 UINT32 范围 */
+	if (arg != NULL) {
+		if (strlen(arg) > 0) {
+			if (arg[0] == '-' || kstrtoul(arg, 10, &parsed) != 0 || parsed > 0xffffffffUL) {
+				Ret = FALSE;
+				goto error;
+			}
+			gid = (UINT32)parsed;
+		}
+	} else {
 		MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, DBG_LVL_ERROR,
 			"Argument is NULL\n");
 		Ret = FALSE;
@@ -5141,10 +5149,18 @@ INT32 hqa_mu_get_qd(PRTMP_ADAPTER pAd, RTMP_STRING *arg)
 	INT32 Ret = TRUE;
 	INT32 subcarrier_idx = 0;
 	MU_STRUCT_MU_QD qd;
+	long parsed = 0;/*ECR-v11-121*/
 
-	if (arg != NULL)
-		subcarrier_idx = os_str_toul(arg, 0, 10);
-	else {
+	/* ECR-v11-121: 空参数按 0 处理, 非空参数严格解析并限制在 INT8 范围, 与辅助函数形参一致 */
+	if (arg != NULL) {
+		if (strlen(arg) > 0) {
+			if (kstrtol(arg, 10, &parsed) != 0 || parsed < -128 || parsed > 127) {
+				Ret = FALSE;
+				goto error;
+			}
+			subcarrier_idx = (INT32)parsed;
+		}
+	} else {
 		MTWF_DBG(pAd, DBG_CAT_BF, CATBF_CFG, DBG_LVL_ERROR,
 			"Argument is NULL\n");
 		Ret = FALSE;
