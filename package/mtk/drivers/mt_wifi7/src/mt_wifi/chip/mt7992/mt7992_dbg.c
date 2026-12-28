@@ -31,6 +31,7 @@
  *   pleinfo 空参调用不触碰全局 rstrtok 游标, 队列空位图按无符号移位, 分配失败补提示;
  *   ccainfo 的 Band 选择位改用无符号移位; dschinfo 的队列映射位图使用无符号移位;
  *   wtbl 的 LWTBL DW3/DW9 字段表每个位域只列一项, keyloc 改用 13 位字段全 1 无效值判定并保留旧 11 位无效值检查, clear_keyloc 按字段掩码写入全 1
+ * - ECR-v11-123: chip_show_asic_rx_stat 的调试显示日志改为默认可见级别
  */
 
 #ifdef MT7992
@@ -4389,9 +4390,10 @@ static UINT32 chip_show_asic_rx_stat(RTMP_ADAPTER *ad, UINT type)
 {
 	UINT32 value = 0;
 
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+	/* ECR-v11-123: 调试显示回显改为默认可见级别 */
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 		"mt7992: Type(%d)\n", type);
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 		"Type(%d):%x\n", type, value);
 	return value;
 }

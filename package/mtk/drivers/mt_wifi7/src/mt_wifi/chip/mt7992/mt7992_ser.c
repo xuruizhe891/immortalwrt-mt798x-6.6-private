@@ -16,6 +16,11 @@
  ***************************************************************************
 
 */
+
+/*
+ * ECR 变更索引:
+ * - ECR-v11-123: SER 恢复流程日志改为默认可见级别
+ */
 #ifdef MT7992
 
 #include "rt_config.h"
@@ -40,7 +45,8 @@ void mt7992_ser_1_0_v1(struct ser_cb_t *ser_cb)
 	int i, pAd_num;
 	INT8 ret = 0;
 
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+	/* ECR-v11-123: SER 状态机入口提示改为默认可见级别 */
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_NOTICE,
 		"chip_id=0x%x,hw_id=%d,level=%d,state=%d,event=0x%x\n",
 		chip_id, hw_id, level, state, event);
 
@@ -64,7 +70,8 @@ void mt7992_ser_1_0_v1(struct ser_cb_t *ser_cb)
 	pErrRecoveryCtrl = &device->ErrRecoveryCtl;
 	pErrRecoveryCtrl->errRecovStage = state;
 	pSerTimes = &ser_cb->ser_times[0];
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO, "state=0x%08X\n", state);
+	/* ECR-v11-123: SER 状态提示改为默认可见级别 */
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_NOTICE, "state=0x%08X\n", state);
 
 	switch (state) {
 	case SER_LV_1_0_STATE_STOP_IDLE:
@@ -76,7 +83,8 @@ void mt7992_ser_1_0_v1(struct ser_cb_t *ser_cb)
 			os_zero_mem(pSerTimes, (sizeof(pSerTimes[SER_TIME_ID_T0]) * SER_TIME_ID_END));
 			pSerTimes[SER_TIME_ID_T0] = ser_get_time();
 
-			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO, "SER TIMEOUT check\n");
+			/* ECR-v11-123: SER 超时检查提示改为默认可见级别 */
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_NOTICE, "SER TIMEOUT check\n");
 			RTMPInitTimer(main_pAd,
 						  &ser_cb->ser_timer,
 						  GET_TIMER_FUNCTION(ser_l1_timeout),
@@ -130,7 +138,8 @@ void mt7992_ser_1_0_v1(struct ser_cb_t *ser_cb)
 			mt7992_ser_1_0_v1(ser_cb);
 			pSerTimes[SER_TIME_ID_T1] = ser_get_time();
 		} else {
-			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+			/* ECR-v11-123: SER 状态不匹配提示改为默认可见级别 */
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_WARN,
 				"!!! SER CurStat=%u Event=0x%x !!!\n",
 				ser_get_curr_state(main_pAd), event);
 		}
@@ -161,10 +170,12 @@ void mt7992_ser_1_0_v1(struct ser_cb_t *ser_cb)
 			if (atomic_read(&pErrRecoveryCtrl->notify_from_fe)) {
 				struct _RTMP_ADAPTER *pAd2;
 
-				MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+				/* ECR-v11-123: FE 忽略 DMA_TK 复位失败提示改为默认可见级别 */
+				MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_WARN,
 					"notify_from_fe ignore DMA_TK reset fail, ret=%d\n", ret);
 
-				MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+				/* ECR-v11-123: FE 复位完成确认提示改为默认可见级别 */
+				MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_NOTICE,
 					"ack FE WIFI_RESET_DONE!!!\n");
 				ser_ack_event(ser_cb, FE_WIFI_RESET_DONE);
 				pAd2 = ser_get_fe_pAd_by_mainpAd(main_pAd);
@@ -178,7 +189,8 @@ void mt7992_ser_1_0_v1(struct ser_cb_t *ser_cb)
 				/* consys reset fail (case3 reset) notify to FE */
 				atomic_set(&pErrRecoveryCtrl->notify_to_fe, 1);
 				ser_cb->need_reset = TRUE;
-				MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+				/* ECR-v11-123: DMA_TK 复位失败需 case3 复位提示改为默认可见级别 */
+				MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_ERROR,
 					"DMA_TK reset fail need case3 reset!!\n");
 			}
 #endif
@@ -225,7 +237,8 @@ void mt7992_ser_1_0_v1(struct ser_cb_t *ser_cb)
 
 			pSerTimes[SER_TIME_ID_T3] = ser_get_time();
 		} else {
-			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+			/* ECR-v11-123: SER 状态不匹配提示改为默认可见级别 */
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_WARN,
 				"!!! SER CurStat=%u Event=0x%x !!!\n",
 				ser_get_curr_state(main_pAd), event);
 		}
@@ -240,7 +253,8 @@ void mt7992_ser_1_0_v1(struct ser_cb_t *ser_cb)
 			ser_ack_event(ser_cb, SER_LV_1_0_INT_PDMA0_RECV_DONE);
 			pSerTimes[SER_TIME_ID_T5] = ser_get_time();
 		} else {
-			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+			/* ECR-v11-123: SER 状态不匹配提示改为默认可见级别 */
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_WARN,
 				"!!! SER CurStat=%u Event=0x%x !!!\n",
 				ser_get_curr_state(main_pAd), event);
 		}
@@ -299,11 +313,13 @@ void mt7992_ser_1_0_v1(struct ser_cb_t *ser_cb)
 				}
 			}
 
-			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+			/* ECR-v11-123: 释放 SER 超时定时器提示改为默认可见级别 */
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_NOTICE,
 					 "RELEASE SER TIMEOUT TIMER\n");
 			RTMPReleaseTimer(&ser_cb->ser_timer, &Cancelled);
 		} else {
-			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+			/* ECR-v11-123: SER 状态不匹配提示改为默认可见级别 */
+			MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_WARN,
 				"!!! SER CurStat=%u Event=0x%x !!!\n",
 				ser_get_curr_state(main_pAd), event);
 		}
@@ -312,7 +328,8 @@ void mt7992_ser_1_0_v1(struct ser_cb_t *ser_cb)
 		asic_ser_handler(main_pAd, SER_ACTION_L1_START_END, 0);
 
 #ifdef MTK_FE_RESET_RECOVER
-		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+		/* ECR-v11-123: L1 复位完成确认提示改为默认可见级别 */
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_NOTICE,
 					"ack FE WIFI L1 RESET_DONE!!!\n");
 		ser_ack_event(ser_cb, FE_WIFI_L1SER_DONE);
 
@@ -328,7 +345,8 @@ void mt7992_ser_1_0_v1(struct ser_cb_t *ser_cb)
 		break;
 
 	default:
-		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+		/* ECR-v11-123: SER 未匹配状态提示改为默认可见级别 */
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_WARN,
 			"!!! SER CurStat=%u Event=0x%x !!!\n",
 			ser_get_curr_state(main_pAd), event);
 		break;
@@ -557,7 +575,8 @@ void mt7992_fe_wdma_reset(struct ser_cb_t *ser_cb)
 		return;
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,
+	/* ECR-v11-123: FE_WDMA 触发 L1 复位提示改为默认可见级别 */
+	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_NOTICE,
 			 "FE_WDMA trigger L1reset\n");
 	if (event == SER_FE_STOP)
 		UniCmdSER(pAd, UNI_SER_ACTION_SET_TRIGGER, SER_SET_ETH_HANDLER_RECOVER, DBDC_BAND0);

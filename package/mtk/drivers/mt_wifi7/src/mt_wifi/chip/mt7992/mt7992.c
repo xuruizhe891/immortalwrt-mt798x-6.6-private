@@ -23,6 +23,8 @@
  *   MURU BSRP/共享数据/SCS 字段显示按实际类型选择读取宽度与有符号转换;
  *   MURU local/tx/shared/mancfg/stacap 子项解析改用 strsep 与局部参数游标, 不再依赖全局 rstrtok 游标;
  *   show_mumimo_group_entry_tbl 的 GroupIdx 改 kstrtoul 严格解析并在转换前校验小于 512
+ * - ECR-v11-123: 切信道/扫描的预校准提示、EEPROM 初始化、BF 能力、WAPP 设置与调试显示路径的 INFO 日志
+ *   调为默认可见级别; 数据帧/RXV 解析与 RX 速率统计异常路径保留 INFO
  */
 
 #ifdef MT7992
@@ -606,7 +608,8 @@ void mt7992_apply_dpd_flatness_data(
 
 	chip_ops->eeread(pAd, PRECAL_INDICATION_BYTE, &doCal1);
 	chip_ops->eeread(pAd, PRECAL_EXT_INDICATION, &doCal_ext);
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+	/* ECR-v11-123: 切信道/扫描的预校准状态提示, 改为默认可见级别 */
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 		"---------------------DoCAL(%x) Band(%x)---------------------\n",
 		doCal1, pAd->BandSel);
 
@@ -616,7 +619,8 @@ void mt7992_apply_dpd_flatness_data(
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 			"DPD Pre-Cal finished, load DPD Pre-Cal data\n");
 		if (SwChCfg.CentralChannel == 14) {
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+			/* ECR-v11-123: 信道 14 提示改为默认可见级别 */
+			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 					 "CH 14 don't need DPD , return!!!\n");
 			return;
 		} else if ((SwChCfg.CentralChannel < 14) && (SwChCfg.Channel_Band == 0)) {
@@ -644,7 +648,8 @@ void mt7992_apply_dpd_flatness_data(
 				Freqofst = 5000; /* 5G */
 			else
 				Freqofst = 5950; /* 6G */
-			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+			/* ECR-v11-123: 频偏提示改为默认可见级别 */
+			MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 				"--------------Freqofst  %d-----------\n", Freqofst);
 
 			if (SwChCfg.Bw == BW_20) {
@@ -658,7 +663,8 @@ void mt7992_apply_dpd_flatness_data(
 				UINT32 CentralMinus10M = (SwChCfg.CentralChannel - 2) * 5 + Freqofst;
 
 				if (ChannelFreqToGroup(Central) != ChannelFreqToGroup(CentralMinus10M)) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+					/* ECR-v11-123: 频率分组不一致提示改为默认可见级别 */
+					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_WARN,
 						"==== Different Group Central %d @ group %d Central-10 @ group %d !!\n",
 						Central, ChannelFreqToGroup(Central), ChannelFreqToGroup(CentralMinus10M));
 					CentralFreq = (SwChCfg.CentralChannel + 2) * 5 + Freqofst;
@@ -667,7 +673,8 @@ void mt7992_apply_dpd_flatness_data(
 			}
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+		/* ECR-v11-123: 未预校准提示恢复为默认可见的错误级 */
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 			"eeprom 0x%2x bit 0 is 0, do runtime cal DOCAL%x BANDSELECT%x\n",
 			PRECAL_INDICATION_BYTE, doCal1, pAd->BandSel);
 		return;
@@ -682,7 +689,8 @@ void mt7992_apply_dpd_flatness_data(
 				perk_g_freq = MT7992_PER_CH_G_BW20_FREQ_ALL_CH;
 
 			if (perk_g_freq[i] == CentralFreq) {
-				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+				/* ECR-v11-123: 表项命中提示改为默认可见级别 */
+				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 					"%d is in DPD-Flatness cal table, index = %d\n",
 					CentralFreq, i);
 				break;
@@ -695,7 +703,8 @@ void mt7992_apply_dpd_flatness_data(
 			eeprom_ofst = cap->prek_ee_info.dpd_flash_offset_a5_begin;
 			for (i = 0; i < upper_bound; i++) {
 				if (MT7992_PER_CH_A5_BW20_BW80_BW160_FREQ[i] == CentralFreq) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+					/* ECR-v11-123: 表项命中提示改为默认可见级别 */
+					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 						"%d is in DPD-Flatness cal table, index = %d\n",
 						CentralFreq, i);
 					break;
@@ -706,7 +715,8 @@ void mt7992_apply_dpd_flatness_data(
 			eeprom_ofst = cap->prek_ee_info.dpd_flash_offset_a6_begin;
 			for (i = 0; i < upper_bound; i++) {
 				if (MT7992_PER_CH_A6_BW20_BW80_BW160_FREQ[i] == CentralFreq) {
-					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+					/* ECR-v11-123: 表项命中提示改为默认可见级别 */
+					MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE,
 						"%d is in DPD-Flatness cal table, index = %d\n",
 						CentralFreq, i);
 					break;
@@ -717,7 +727,8 @@ void mt7992_apply_dpd_flatness_data(
 
 	/* upper bound check */
 	if (i == upper_bound) {
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+		/* ECR-v11-123: 频率未命中提示改为默认可见的错误级 */
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 			"Unexpected freq (%d)\n", CentralFreq);
 		return;
 	}
@@ -909,7 +920,8 @@ BOOLEAN mt7992_write_efuse_field_valide(RTMP_ADAPTER *pAd, UINT32 ee_offset)
 			if (ee_offset >= ptr[i] && ee_offset <= ptr[i+1])
 				return TRUE;
 		}
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO,
+		/* ECR-v11-123: 非法 efuse 偏移提示改为默认可见的错误级 */
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_ERROR,
 			"invalid Ddie ee_offset: 0x%x\n", ee_offset);
 		return FALSE;
 	}
@@ -1145,7 +1157,8 @@ static VOID cal_free_data_get(RTMP_ADAPTER *ad)
 	//struct physical_device *ph_dev = ad->physical_dev;
 	uint32_t sku = 0, adie_cnt = 0, adie_idx = 0, adie_offset = 0;
 
-	MTWF_DBG(ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_INFO, "%s\n", __func__);
+	/* ECR-v11-123: 启动读取校准数据入口提示改为默认可见级别 */
+	MTWF_DBG(ad, DBG_CAT_HW, CATHW_EEPROM, DBG_LVL_NOTICE, "%s\n", __func__);
 
 	/* A-Die merge */
 	sku = mt7992_get_sku_decision(ad);
@@ -1276,7 +1289,8 @@ static void antenna_default_reset(
 
 	if (wdev != NULL) {
 		band_idx = HcGetBandByWdev(wdev);
-		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO, "band idx=%u\n", band_idx);
+		/* ECR-v11-123: 天线默认复位入口提示改为默认可见级别 */
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_NOTICE, "band idx=%u\n", band_idx);
 	} else {
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR, "wdev is null\n");
 		return;
@@ -1337,7 +1351,8 @@ static void antenna_default_reset(
 		break;
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_INFO,
+	/* ECR-v11-123: 天线路径读取结果恢复为默认可见的错误级 */
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 		"value = 0x%x, TxPath = %d, RxPath = %d\n",
 		value, pAntenna->field.TxPath, pAntenna->field.RxPath);
 #endif /* TXBF_SUPPORT */
@@ -3267,7 +3282,8 @@ static VOID mt7992_set_mgmt_pkt_txpwr_prctg(RTMP_ADAPTER *pAd,	struct wifi_dev *
 		return;
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_INFO,
+	/* ECR-v11-123: WAPP 设置管理帧发射功率的偏移提示改为默认可见级别 */
+	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_MAC, DBG_LVL_NOTICE,
 			"%s: [TxdPwrOffset]: %d\n", __func__, wdev->mgmt_txd_txpwr_offset);
 
 
@@ -3326,7 +3342,8 @@ void mt7992_prek_preinit(struct _RTMP_ADAPTER *ad)
 	ph_dev->PreCalImageInfo = ph_dev->EEPROMImage + CAL_PRE_CAL_SIZE_OFFSET;
 	ph_dev->PreCalImage	= ph_dev->EEPROMImage + CAL_FLASH_OFFSET;
 	ph_dev->TxDPDImage = ph_dev->EEPROMImage + chip_cap->prek_ee_info.dpd_flash_offset;
-	MTWF_DBG(ad, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_INFO,
+	/* ECR-v11-123: 启动预校准地址信息改为默认可见级别 */
+	MTWF_DBG(ad, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_NOTICE,
 		"\x1b[42m[EEPROMImage - PreCalImageInfo - PreCalImage - TxDPDImage]\x1b[m\n"
 		"\x1b[42m[0x%p - 0x%p - 0x%p - 0x%p]\x1b[m\n",
 		ph_dev->EEPROMImage, ph_dev->PreCalImageInfo, ph_dev->PreCalImage, ph_dev->TxDPDImage);
@@ -3335,7 +3352,8 @@ void mt7992_prek_preinit(struct _RTMP_ADAPTER *ad)
 	ph_dev->TssiCal5G = ph_dev->EEPROMImage + TSSI_CAL_5G_EEPROM_OFST;
 	ph_dev->TxDnlCal  = ph_dev->EEPROMImage + TX_DNL_CAL_EEPROM_OFST;
 	ph_dev->RXGainCal = ph_dev->EEPROMImage + RX_GAIN_CAL_EEPROM_OFST;
-	MTWF_DBG(ad, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_INFO,
+	/* ECR-v11-123: 启动预校准地址信息改为默认可见级别 */
+	MTWF_DBG(ad, DBG_CAT_INIT, CATINIT_EEPROM, DBG_LVL_NOTICE,
 				"\x1b[42m[EEPROMImage - RXGainCal]\x1b[m\n"
 				"\x1b[42m[0x%p - 0x%p]\x1b[m\n", ph_dev->EEPROMImage, ph_dev->RXGainCal);
 
@@ -5277,7 +5295,8 @@ static void setVHTETxBFCap(
 	UINT8 max_bfee_ss = MT7992_MAX_BFEE_SS;
 
 	if (max_bfee_ss > pAd->CommonCfg.MaxBfeeSS) {
-		MTWF_DBG(NULL, DBG_CAT_BF, CATBF_CFG, DBG_LVL_INFO,
+		/* ECR-v11-123: profile 限制 bfee 流数提示改为默认可见级别 */
+		MTWF_DBG(NULL, DBG_CAT_BF, CATBF_CFG, DBG_LVL_NOTICE,
 				"Set max bfee ss from profile: %u\n", pAd->CommonCfg.MaxBfeeSS);
 		max_bfee_ss = pAd->CommonCfg.MaxBfeeSS;
 	}
@@ -5442,7 +5461,8 @@ void get_he_etxbf_cap(
 	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
 
 	if (max_bfee_ss > pAd->CommonCfg.MaxBfeeSS) {
-		MTWF_DBG(NULL, DBG_CAT_BF, CATBF_CFG, DBG_LVL_INFO,
+		/* ECR-v11-123: profile 限制 bfee 流数提示改为默认可见级别 */
+		MTWF_DBG(NULL, DBG_CAT_BF, CATBF_CFG, DBG_LVL_NOTICE,
 				"Set max bfee ss from profile: %u\n", pAd->CommonCfg.MaxBfeeSS);
 		max_bfee_ss = pAd->CommonCfg.MaxBfeeSS;
 	}
@@ -5553,7 +5573,8 @@ void get_eht_etxbf_cap(
 	struct _RTMP_ADAPTER *pAd = (struct _RTMP_ADAPTER *)wdev->sys_handle;
 
 	if (max_bfee_ss > pAd->CommonCfg.MaxBfeeSS) {
-		MTWF_DBG(NULL, DBG_CAT_BF, CATBF_CFG, DBG_LVL_INFO,
+		/* ECR-v11-123: profile 限制 bfee 流数提示改为默认可见级别 */
+		MTWF_DBG(NULL, DBG_CAT_BF, CATBF_CFG, DBG_LVL_NOTICE,
 				"Set max bfee ss from profile: %u\n", pAd->CommonCfg.MaxBfeeSS);
 		max_bfee_ss = pAd->CommonCfg.MaxBfeeSS;
 	}
