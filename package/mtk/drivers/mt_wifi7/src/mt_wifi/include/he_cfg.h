@@ -126,8 +126,8 @@ struct TXCMD_SXN_PROTECT {
 			sxnDDwCnt		: 8;
 	UINT_32 rsv3			: 17,	 /* DW1 */
 			doppler 		: 1,
+			coding			: 1,/* ECR-v11-121: 大端分支补 coding 位并删除重复的 txMode 位域, 与 little-endian 分支位宽对称 */
 			nsts			: 3,
-			txMode			: 4,
 			txMode			: 4,
 			rate			: 6;
 #else

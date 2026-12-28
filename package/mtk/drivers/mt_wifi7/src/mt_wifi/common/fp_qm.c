@@ -16,7 +16,8 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: fp_dump_all_sw_queue 的 tx flow control 输出注明 1 表示使能
+ * - ECR-v11-121: fp_dump_all_sw_queue 的 tx flow control 输出注明 1 表示使能;
+ *   swqinfo 参数不再截断为 UINT8, 非零大值同样触发读后清零
  */
 #include "rt_config.h"
 
@@ -1401,13 +1402,13 @@ static INT fp_sta_clean_queue(struct _RTMP_ADAPTER *ad, UINT16 wcid)
 static INT32 fp_dump_all_sw_queue(RTMP_ADAPTER *pAd,  RTMP_STRING *arg)
 {
 	UINT8 que_idx;
-	UINT8 value = 0;
+	long value = 0;/*ECR-v11-121*/
 	struct fp_tx_flow_control *flow_ctl = PD_GET_QM_FP_TX_FLOW_CTL(pAd->physical_dev);
 	struct _RTMP_CHIP_CAP *cap = PD_GET_CHIP_CAP_PTR(pAd->physical_dev);
 	struct fp_qm *qm_parm = (struct fp_qm *)PD_GET_QM_PARM(pAd->physical_dev);
 
 	if (arg && strlen(arg))
-		value = (UCHAR)os_str_tol(arg, 0, 10);
+		value = os_str_tol(arg, 0, 10);/*ECR-v11-121*/
 
 	/* ECR-v11-121: bit0 在初始化时置位, 表示流控使能, 输出注明取值含义 */
 	MTWF_PRINT("tx flow control:%d (1=enable)\n", test_bit(0, &flow_ctl->flag));

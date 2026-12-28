@@ -28,6 +28,12 @@
  * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: show driverinfo 固件信息查询移除无消费者的 fw_ver_long 参数,
+ *   固件尾字段按字段长度读取
+ */
+
 #include <linux/kernel.h>
 #include <os/hwifi_mac.h>
 #include <wlan_tr.h>
@@ -315,7 +321,7 @@ mtk_ge_get_mcu_fw_info(struct mtk_hw_dev *dev, struct mtk_mac_mcu_info *info)
 	struct mtk_mac_mcu_fw_info *fw_info = &info->fw_info;
 
 	mtk_mcu_get_fw_info(dev, fw_info->mcu_type, fw_info->fw_ver,
-			fw_info->build_date, fw_info->fw_ver_long);
+			fw_info->build_date);/*ECR-v11-121*/
 	return 0;
 }
 

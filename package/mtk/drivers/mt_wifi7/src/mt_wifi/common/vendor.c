@@ -1,6 +1,6 @@
 /*
  * ECR 变更索引:
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 #include "rt_config.h"
 
@@ -15,7 +15,7 @@ static VOID show_format(RTMP_ADAPTER *pAd)
 	MTWF_PRINT("\nctnt: in hex format, such as aabbcc\n");
 
 	MTWF_PRINT("\nCase 1: Add or Update\n");
-	/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("\tiwpriv %s set vie_op=1-frm_map:1-oui:00aabb-length:4-ctnt:cc\n", RTMP_OS_NETDEV_NAME(pAd));
+	MTWF_PRINT("\tiwpriv %s set vie_op=1-frm_map:1-oui:00aabb-length:4-ctnt:cc\n", RTMP_OS_NETDEV_NAME(pAd));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 	MTWF_PRINT("\nCase 2: Remove\n");
 	MTWF_PRINT("\tiwpriv %s set vie_op=3-frm_map:1-oui:00aabb-length:4-ctnt:cc\n", RTMP_OS_NETDEV_NAME(pAd));
 	MTWF_PRINT("\nCase 3: Show\n");

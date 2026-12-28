@@ -18,8 +18,11 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: 检查 AndesSendCmdMsg 返回状态, show 与 set 处理函数失败时不再返回成功
- *   get_mum 参数校验与 get_muedca 无参数只读打印
- * - ECR-v11-121: MURU 返回日志改为 success/fail, ulru 统一命令路径与 last_spl 补发送提示
+ *   get_mum 参数校验与 get_muedca 无参数只读打印; 响应与事件处理函数按载荷长度判界后
+ *   读取结构体, 统计事件按可用长度限制元素遍历
+ * - ECR-v11-121: MURU 返回日志使用 success/fail, ulru 统一命令路径与 last_spl 补发送提示;
+ *   ShowMuruMumCtrl 子类型改精确匹配, index 改 kstrtol 严格解析并限制 0..0xffff、拒绝多余段;
+ *   muruEventDispatcher 以字节复制读取事件 ID, 避免未对齐 UINT32 读取
  */
 #include "rt_config.h"
 #ifdef CFG_SUPPORT_FALCON_MURU
@@ -804,8 +807,9 @@ INT SetMuruQoSCfg(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		ret = FALSE;
 error:
 	if (ret == FALSE) {
+		/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
-			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "iwpriv %s set set_muru_qos=1-[wlanid]-[AC]-[DlyBound]-[DlyReq]-[DlyWeight]-[Rate]-[BWReq]-[DIR]-[DropTh]\n", RTMP_OS_NETDEV_NAME(pAd));
+			 "iwpriv %s set set_muru_qos=1-[wlanid]-[AC]-[DlyBound]-[DlyReq]-[DlyWeight]-[Rate]-[BWReq]-[DIR]-[DropTh]\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
 			"iwpriv %s set set_muru_qos=0-[enable/disable]\n", RTMP_OS_NETDEV_NAME(pAd));
 	}
@@ -1563,7 +1567,7 @@ INT ShowMuruHeSndCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (AndesSendCmdMsg(pAd, msg) != NDIS_STATUS_SUCCESS)
 		Ret = FALSE;
 error:
-	/* ECR-v11-121: 返回日志改为 success/fail, 避免把布尔 0/1 当作错误码 */
+	/* ECR-v11-121: 返回日志使用 success/fail, 避免把布尔 0/1 当作错误码 */
 	MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, (Ret ? DBG_LVL_INFO : DBG_LVL_ERROR), ": cmd %s\n", Ret ? "success" : "fail");
 	return Ret;
 }
@@ -1851,7 +1855,8 @@ INT ShowMuruMumCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	char *idxStr;
 	UINT32 cmd;
 	UINT16 index;
-	MUCOP_TABLE_DISPLAY result;
+	long parsed = 0;/*ECR-v11-121*/
+	MUCOP_TABLE_DISPLAY result = {0};/*ECR-v11-121*/
 	struct _CMD_ATTRIBUTE attr = {0};
 	struct cmd_msg *msg = NULL;
 #ifdef WIFI_UNIFIED_COMMAND
@@ -1869,15 +1874,15 @@ INT ShowMuruMumCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		Ret = 0;
 		goto error;
 	}
-	if (strncmp(subType, "grouptbl", strlen(subType)) == 0) {
+	if (strcmp(subType, "grouptbl") == 0) {/*ECR-v11-121*/
 		cmd = MU_MIMO_GET_GROUP_TBL_ENTRY;
-	} else if (strncmp(subType, "profile", strlen(subType)) == 0) {
+	} else if (strcmp(subType, "profile") == 0) {/*ECR-v11-121*/
 		cmd = MU_MIMO_GET_PROFILE_ENTRY;
-	} else if (strncmp(subType, "clustertbl", strlen(subType)) == 0) {
+	} else if (strcmp(subType, "clustertbl") == 0) {/*ECR-v11-121*/
 		cmd = MU_MIMO_GET_CLUSTER_TBL_ENTRY;
-	} else if (strncmp(subType, "dlac", strlen(subType)) == 0) {
+	} else if (strcmp(subType, "dlac") == 0) {/*ECR-v11-121*/
 		cmd = MU_MIMO_GET_DL_AC_TABLE;
-	} else if (strncmp(subType, "ultid", strlen(subType)) == 0) {
+	} else if (strcmp(subType, "ultid") == 0) {/*ECR-v11-121*/
 		cmd = MU_MIMO_GET_UL_TID_TABLE;
 	} else {
 		MTWF_PRINT("usage: iwpriv %s show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n", RTMP_OS_NETDEV_NAME(pAd));
@@ -1885,12 +1890,14 @@ INT ShowMuruMumCtrl(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		goto error;
 	}
 	idxStr = strsep((char **)&cur, "-");
-	if (idxStr == NULL) {
+	/*ECR-v11-121*/
+	if (idxStr == NULL || idxStr[0] == '\0' || cur != NULL ||
+	    kstrtol(idxStr, 10, &parsed) != 0 || parsed < 0 || parsed > 0xffff) {
 		MTWF_PRINT("usage: iwpriv %s show get_mum=<grouptbl|profile|clustertbl|dlac|ultid>-<index>\n", RTMP_OS_NETDEV_NAME(pAd));
 		Ret = 0;
 		goto error;
 	}
-	index = simple_strtol(idxStr, NULL, 10);
+	index = (UINT16)parsed;/*ECR-v11-121*/
 #ifdef CFG_BIG_ENDIAN
 	index = cpu2le16(index);
 #endif
@@ -2166,6 +2173,15 @@ VOID muru_get_fw_blacklist_ctrl_handler(struct cmd_msg *msg,
 		return;
 	}
 
+	/* ECR-v11-110: 读取完整响应结构体前校验实际载荷长度 */
+	if ((UINT32)rsp_payload_len < (UINT32)sizeof(EVENT_GET_MURU_FW_BLACKLIST_CTRL)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u, need %u\n",
+			 (UINT32)rsp_payload_len,
+			 (UINT32)sizeof(EVENT_GET_MURU_FW_BLACKLIST_CTRL));
+		return;
+	}
+
 	pEntry = (P_EVENT_GET_MURU_FW_BLACKLIST_CTRL)rsp_payload;
 
 	MTWF_PRINT(":EVENT_GET_MURU_FW_BLACKLIST_CTRL\n");
@@ -2190,6 +2206,13 @@ VOID muru_get_txc_tx_stats_handler(struct cmd_msg *msg,
 		return;
 	}
 
+	/* ECR-v11-110: 至少校验事件头长度, 完整统计结构长度由 show_muru_txc_tx_stats 校验 */
+	if ((UINT32)rsp_payload_len < (UINT32)sizeof(UINT32)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u\n", (UINT32)rsp_payload_len);
+		return;
+	}
+
 	MTWF_PRINT("%s:MURU_EVENT_GET_TXC_TX_STATS len:%d\n", __func__, rsp_payload_len);
 
 	if (ops->show_muru_txc_tx_stats)
@@ -2204,6 +2227,15 @@ static VOID muru_get_hesnd_ctrl_handler(struct cmd_msg *msg,
 
 	if (rsp_payload == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR, ": rsp_payload is null!!\n");
+		return;
+	}
+
+	/* ECR-v11-110: 读取完整响应结构体前校验实际载荷长度 */
+	if ((UINT32)rsp_payload_len < (UINT32)sizeof(EVENT_MURU_GET_HESND_CTRL)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u, need %u\n",
+			 (UINT32)rsp_payload_len,
+			 (UINT32)sizeof(EVENT_MURU_GET_HESND_CTRL));
 		return;
 	}
 
@@ -2242,6 +2274,15 @@ static VOID muru_get_bsrp_ctrl_handler(struct cmd_msg *msg,
 		return;
 	}
 
+	/* ECR-v11-110: 读取完整响应结构体前校验实际载荷长度 */
+	if ((UINT32)rsp_payload_len < (UINT32)sizeof(EVENT_MURU_GET_BSRP_CTRL)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u, need %u\n",
+			 (UINT32)rsp_payload_len,
+			 (UINT32)sizeof(EVENT_MURU_GET_BSRP_CTRL));
+		return;
+	}
+
 	pEntry = (P_EVENT_MURU_GET_BSRP_CTRL)rsp_payload;
 
 	if (msg == NULL) {
@@ -2272,6 +2313,15 @@ static VOID muru_get_global_prot_sec_ctrl_handler(struct cmd_msg *msg,
 
 	if (rsp_payload == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR, ": rsp_payload is null!!\n");
+		return;
+	}
+
+	/* ECR-v11-110: 读取完整响应结构体前校验实际载荷长度 */
+	if ((UINT32)rsp_payload_len < (UINT32)sizeof(EVENT_MURU_GET_GLOBAL_PROT_SEC_CTRL)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u, need %u\n",
+			 (UINT32)rsp_payload_len,
+			 (UINT32)sizeof(EVENT_MURU_GET_GLOBAL_PROT_SEC_CTRL));
 		return;
 	}
 
@@ -2311,6 +2361,15 @@ static VOID muru_get_tx_data_sec_ctrl_handler(struct cmd_msg *msg,
 		return;
 	}
 
+	/* ECR-v11-110: 读取完整响应结构体前校验实际载荷长度 */
+	if ((UINT32)rsp_payload_len < (UINT32)sizeof(EVENT_MURU_GET_TX_DATA_SEC_CTRL)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u, need %u\n",
+			 (UINT32)rsp_payload_len,
+			 (UINT32)sizeof(EVENT_MURU_GET_TX_DATA_SEC_CTRL));
+		return;
+	}
+
 	pEntry = (P_EVENT_MURU_GET_TX_DATA_SEC_CTRL)rsp_payload;
 
 	if (msg == NULL) {
@@ -2341,6 +2400,15 @@ static VOID muru_get_trig_data_sec_ctrl_handler(struct cmd_msg *msg,
 		return;
 	}
 
+	/* ECR-v11-110: 读取完整响应结构体前校验实际载荷长度 */
+	if ((UINT32)rsp_payload_len < (UINT32)sizeof(EVENT_MURU_GET_TRIG_DATA_SEC_CTRL)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u, need %u\n",
+			 (UINT32)rsp_payload_len,
+			 (UINT32)sizeof(EVENT_MURU_GET_TRIG_DATA_SEC_CTRL));
+		return;
+	}
+
 	pEntry = (P_EVENT_MURU_GET_TRIG_DATA_SEC_CTRL)rsp_payload;
 
 	if (msg == NULL) {
@@ -2367,6 +2435,16 @@ VOID muru_get_ul_tx_cnt_handler(struct cmd_msg *msg,
 	P_EVENT_MURU_GET_UL_TX_CNT pEntry = NULL;
 	INT32 idx = 0;
 
+	/* ECR-v11-110: 无空指针与长度校验时直接按结构体读取, 响应短于结构体会越界 */
+	if (rsp_payload == NULL ||
+	    (UINT32)rsp_payload_len < (UINT32)sizeof(EVENT_MURU_GET_UL_TX_CNT)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u, need %u\n",
+			 (UINT32)rsp_payload_len,
+			 (UINT32)sizeof(EVENT_MURU_GET_UL_TX_CNT));
+		return;
+	}
+
 	pEntry = (P_EVENT_MURU_GET_UL_TX_CNT)rsp_payload;
 
 	MTWF_PRINT("%s:MURU_EVENT_GET_ULTX_CNT\n", __func__);
@@ -2386,11 +2464,22 @@ VOID muru_get_ul_tx_cnt_handler(struct cmd_msg *msg,
 static VOID muru_get_glo_addr_handler(struct cmd_msg *msg,
 	char *rsp_payload, UINT16 rsp_payload_len)
 {
-	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)msg->priv;
+	PRTMP_ADAPTER pAd = NULL;
 	P_EVENT_GET_MURU_GLO_ADDR pEntry = NULL;
 	P_EVENT_MURU_GLO pFwGlo = NULL;
-	struct _RTMP_CHIP_OP *ops = hc_get_chip_ops(pAd->hdev_ctrl);
+	struct _RTMP_CHIP_OP *ops = NULL;
 
+	if (msg == NULL || msg->priv == NULL || rsp_payload == NULL ||
+	    (UINT32)rsp_payload_len < (UINT32)sizeof(EVENT_GET_MURU_GLO_ADDR)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u, need %u\n",
+			 (UINT32)rsp_payload_len,
+			 (UINT32)sizeof(EVENT_GET_MURU_GLO_ADDR));
+		return;
+	}
+
+	pAd = (PRTMP_ADAPTER)msg->priv;
+	ops = hc_get_chip_ops(pAd->hdev_ctrl);
 	pEntry = (P_EVENT_GET_MURU_GLO_ADDR)rsp_payload;
 	pFwGlo = &pEntry->rGloInfo;
 
@@ -2408,6 +2497,13 @@ static VOID muru_get_mum_handler(struct cmd_msg *msg,
 
 	if (rsp_payload == NULL) {
 		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR, ": rsp_payload is null!!\n");
+		return;
+	}
+
+	/* ECR-v11-110: 本函数只读取 u1SubType, 按事件头加子类型长度判界 */
+	if ((UINT32)rsp_payload_len < (UINT32)(sizeof(UINT32) + sizeof(UINT8))) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u\n", (UINT32)rsp_payload_len);
 		return;
 	}
 
@@ -2443,17 +2539,29 @@ static VOID muru_get_mum_handler(struct cmd_msg *msg,
 static VOID muru_get_spl_cnt_handler(struct cmd_msg *msg,
 	char *rsp_payload, UINT16 rsp_payload_len)
 {
-	PRTMP_ADAPTER pAd = (PRTMP_ADAPTER)msg->priv;
+	PRTMP_ADAPTER pAd = NULL;
 	P_EVENT_MURU_GET_SPL_CNT pEntry = NULL;
 	INT32 idx = 0;
-	UINT16 wtbl_max_num = hc_get_chip_wtbl_max_num(pAd);
+	UINT16 wtbl_max_num = 0;
 
+	if (msg == NULL || msg->priv == NULL || rsp_payload == NULL ||
+	    (UINT32)rsp_payload_len < (UINT32)sizeof(EVENT_MURU_GET_SPL_CNT)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u, need %u\n",
+			 (UINT32)rsp_payload_len,
+			 (UINT32)sizeof(EVENT_MURU_GET_SPL_CNT));
+		return;
+	}
+
+	pAd = (PRTMP_ADAPTER)msg->priv;
+	wtbl_max_num = hc_get_chip_wtbl_max_num(pAd);
 	pEntry = (P_EVENT_MURU_GET_SPL_CNT)rsp_payload;
 
 	MTWF_PRINT("%s:MURU_EVENT_GET_SPL_CNT\n", __func__);
 	MTWF_PRINT("eventId %u\n", pEntry->u4EventId);
 
-	for (idx = 0; idx < wtbl_max_num; idx++) {
+	for (idx = 0; idx < (INT32)wtbl_max_num &&
+	     idx < (INT32)ARRAY_SIZE(pEntry->u2SplCnt); idx++) {
 		if (pEntry->u2SplCnt[idx]) {
 			MTWF_PRINT("WCID: %u, SPL Count: %u\n",
 				idx, pEntry->u2SplCnt[idx]);
@@ -2471,6 +2579,16 @@ VOID muru_tune_ap_muedca_handler(PRTMP_ADAPTER pAd,
 	P_EVENT_MURU_TUNE_AP_MUEDCA pEvent = NULL;
 	/*RTMP_CHIP_CAP *chip_cap = hc_get_chip_cap(pAd->hdev_ctrl);*/
 	PRTMP_ADAPTER mac_ad = NULL;
+
+	/* ECR-v11-110: 读取结构体前校验空指针与实际载荷长度 */
+	if (pAd == NULL || rsp_payload == NULL ||
+	    (UINT32)rsp_payload_len < (UINT32)sizeof(EVENT_MURU_TUNE_AP_MUEDCA)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u, need %u\n",
+			 (UINT32)rsp_payload_len,
+			 (UINT32)sizeof(EVENT_MURU_TUNE_AP_MUEDCA));
+		return;
+	}
 
 	pEvent = (P_EVENT_MURU_TUNE_AP_MUEDCA)rsp_payload;
 
@@ -2608,14 +2726,26 @@ VOID ShowRateStatToString(
 VOID muru_statistic_handler(PRTMP_ADAPTER pAd,
 	char *rsp_payload, UINT16 rsp_payload_len)
 {
-	UINT8 idx;
+	UINT32 idx;
+	UINT32 max_idx;
 	P_EVENT_MURU_STAT_MODE_A pEvent = NULL;
 
     MTWF_PRINT("%s\n", __func__);
 
-	pEvent = (P_EVENT_MURU_STAT_MODE_A)rsp_payload;
+	/* ECR-v11-110: 按实际载荷长度限制可遍历的完整站点记录数 */
+	if (rsp_payload == NULL || (UINT32)rsp_payload_len < (UINT32)sizeof(UINT32)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u\n", (UINT32)rsp_payload_len);
+		return;
+	}
 
-    for (idx = 0; idx < MURU_MAX_STA_CNT_PER_EVENT; idx++) {
+	pEvent = (P_EVENT_MURU_STAT_MODE_A)rsp_payload;
+	max_idx = ((UINT32)rsp_payload_len - (UINT32)sizeof(UINT32)) /
+		  (UINT32)sizeof(EVENT_MURU_STAT_PER_WCID);
+	if (max_idx > MURU_MAX_STA_CNT_PER_EVENT)
+		max_idx = MURU_MAX_STA_CNT_PER_EVENT;
+
+    for (idx = 0; idx < max_idx; idx++) {
 
 		P_EVENT_MURU_STAT_PER_WCID prEvt = &pEvent->arRuStatPerWcid[idx];
 		P_MURU_STAT_PER_WCID_RECORD prRecord = &prEvt->rRuStat;
@@ -2692,6 +2822,12 @@ VOID muru_mimo_stat_handler(PRTMP_ADAPTER pAd,
 
     MTWF_PRINT("%s\n", __func__);
 
+	if (rsp_payload == NULL || (UINT32)rsp_payload_len < (UINT32)sizeof(UINT32)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u\n", (UINT32)rsp_payload_len);
+		return;
+	}
+
 	pEvent = (P_EVENT_MURU_STAT_MODE_B)rsp_payload;
 
    /* TBD */
@@ -2704,15 +2840,26 @@ VOID muru_dbg_stat_handler(PRTMP_ADAPTER pAd,
 	P_EVENT_MURU_STAT_MODE_C pEvent = NULL;
 	P_MURU_STAT_CH_BUSY_PERCENTAGE prChBusyPercent = NULL;
 	P_MURU_STAT_TXBW_PERCENTAGE prMuRuStatTxBW = NULL;
-	UINT8 idx;
+	UINT32 idx;
+	UINT32 max_idx;
 
     MTWF_PRINT("%s\n", __func__);
+
+	if (rsp_payload == NULL || (UINT32)rsp_payload_len < (UINT32)sizeof(UINT32)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u\n", (UINT32)rsp_payload_len);
+		return;
+	}
 
 	pEvent = (P_EVENT_MURU_STAT_MODE_C)rsp_payload;
 	prChBusyPercent = &pEvent->rMuRuDbgRecord.rChBusyPercent;
 	prMuRuStatTxBW = &pEvent->rMuRuDbgRecord.rMuRuStatTxBW;
+	max_idx = ((UINT32)rsp_payload_len - (UINT32)sizeof(UINT32)) /
+		  (UINT32)sizeof(EVENT_MURU_STAT_PER_WCID);
+	if (max_idx > MURU_MAX_STA_CNT_PER_EVENT)
+		max_idx = MURU_MAX_STA_CNT_PER_EVENT;
 
-	for (idx = 0; idx < MURU_MAX_STA_CNT_PER_EVENT; idx++) {
+	for (idx = 0; idx < max_idx; idx++) {
 		P_EVENT_MURU_STAT_PER_WCID prEvt = &pEvent->rMuRuDbgRecord.arRuStatPerWcid[idx];
 		P_MURU_STAT_PER_WCID_RECORD prRecord = &prEvt->rRuStat;
 
@@ -2781,6 +2928,10 @@ VOID muru_dbg_stat_handler(PRTMP_ADAPTER pAd,
 					prRecord->u1LastRuIdx, prRecord->i1UlPwrHeadroom_dB, prRecord->i2LastPerUserRssi_dBm);
 	}
 
+	/* ECR-v11-110: 尾部字段位于站点数组之后, 仅在载荷覆盖完整结构体时读取 */
+	if ((UINT32)rsp_payload_len < (UINT32)sizeof(EVENT_MURU_STAT_MODE_C))
+		return;
+
 	MTWF_PRINT("ChBusyPercent[Bit1-Bit8]:: %u-%u-%u-%u-%u-%u-%u-%u\n",
 				prChBusyPercent->u1Tx1stChBusyPCT,
 				prChBusyPercent->u1Tx2ndChBusyPCT,
@@ -2804,6 +2955,16 @@ VOID muru_show_group_tbl_entry(struct cmd_msg *msg,
 	char *rsp_payload, UINT16 rsp_payload_len)
 {
 	P_MUCOP_GROUP_TBL_ENTRY_T pEvent = NULL;
+
+	/* ECR-v11-110: 读取完整响应结构体前校验实际载荷长度 */
+	if (rsp_payload == NULL ||
+	    (UINT32)rsp_payload_len < (UINT32)sizeof(MUCOP_GROUP_TBL_ENTRY_T)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u, need %u\n",
+			 (UINT32)rsp_payload_len,
+			 (UINT32)sizeof(MUCOP_GROUP_TBL_ENTRY_T));
+		return;
+	}
 
 	pEvent = (P_MUCOP_GROUP_TBL_ENTRY_T)rsp_payload;
 
@@ -2842,9 +3003,19 @@ VOID muru_show_group_tbl_entry(struct cmd_msg *msg,
 static VOID muruEventDispatcher(struct cmd_msg *msg, char *rsp_payload,
 							UINT16 rsp_payload_len)
 {
-	UINT32 u4EventId = (*(UINT32 *)rsp_payload);
+	UINT32 u4EventId;
 	char *pData = (rsp_payload);
 	UINT16 len = (rsp_payload_len);
+
+	/* ECR-v11-110: 分发入口先校验载荷至少包含事件 ID */
+	if (rsp_payload == NULL || (UINT32)rsp_payload_len < (UINT32)sizeof(UINT32)) {
+		MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 ": invalid rsp payload len %u\n", (UINT32)rsp_payload_len);
+		return;
+	}
+
+	/* ECR-v11-121: 用字节复制读取事件 ID, 避免对回调载荷做未对齐的 UINT32 读取 */
+	NdisMoveMemory(&u4EventId, rsp_payload, sizeof(u4EventId));
 
 	MTWF_PRINT("%s: u4EventId = %u, len = %u\n", __func__, u4EventId, len);
 #ifdef CFG_BIG_ENDIAN
@@ -4683,7 +4854,8 @@ INT32 hqa_muru_get_ul_tx_cnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	PCHAR pch = NULL;
 	PCHAR pIndex = NULL;
 	UINT32 index = 0;
-	EVENT_SHOW_MURU_TRIG_DATA_SEC_CTRL result = {0};
+	/* ECR-v11-110: 响应结构体与 muru_get_ul_tx_cnt_handler 读取的结构一致 */
+	EVENT_MURU_GET_UL_TX_CNT result = {0};
 	UINT32 cmd = MURU_GET_ULTX_CNT;
 	struct _CMD_ATTRIBUTE attr = {0};
 #ifdef WIFI_UNIFIED_COMMAND

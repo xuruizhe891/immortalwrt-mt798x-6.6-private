@@ -20,8 +20,8 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-100: show 默认设置输出改按剩余长度判截断, 越界前退出
- * - ECR-v11-121: show AcsInfo 修正 Dynamic info 拼写; The latest ACS 时间标签注明为 uptime; Time 行补 MIB 桶与 ChUtilRatio 说明
+ * - ECR-v11-121: show AcsInfo 修正 Dynamic info 拼写; The latest ACS 时间标签注明为 uptime; Time 行补 MIB 桶与 ChUtilRatio 说明;
+ *   show_acs_default_settings 改为直接打印, 不再写入入参缓冲; show_acs_debug_proc 增加 hdev_ctrl 与 ChListNum 校验
  */
 
 #include "rt_config.h"
@@ -7003,64 +7003,22 @@ VOID ACSNormalEmergCheck(RTMP_ADAPTER *pAd)
 	}
 }
 
-static VOID show_acs_default_settings(RTMP_STRING *arg)
+/*ECR-v11-121*/
+static VOID show_acs_default_settings(VOID)
 {
-	int ret = 0, len = MAX_LEN_OF_SNPRINT_STRING;
-	char *p = arg;
-
-	ret = snprintf(p, len, "==================================\n");
-	if (os_snprintf_error(len, ret))
-		return;
-	p += ret;
-	len -= ret;
-
-	ret = snprintf(p, len, "default settings for acs:\n");
-	if (os_snprintf_error(len, ret))
-		return;
-	p += ret;
-	len -= ret;
-
-	ret = snprintf(p, len, "ACSCheckTime: %d, ChUtilThr: %d, StaNumThr: %d\n",
+	MTWF_PRINT("==================================\n");
+	MTWF_PRINT("default settings for acs:\n");
+	MTWF_PRINT("ACSCheckTime: %d, ChUtilThr: %d, StaNumThr: %d\n",
 		PERIODIC_ACS_CH_CHK_TIME, PERIODIC_ACS_CH_UTIL_RATIO_THR, PERIODIC_ACS_CH_STA_NUM_THR);
-	if (os_snprintf_error(len, ret))
-		return;
-	p += ret;
-	len -= ret;
-
-	ret = snprintf(p, len, "ACSChStat: %d, RestoreDwell: %d, ScanningDwell: %d\n",
+	MTWF_PRINT("ACSChStat: %d, RestoreDwell: %d, ScanningDwell: %d\n",
 		DEFAULT_ACS_CH_STAT, DEFAULT_ACS_RESTORE_DWELL, DEFAULT_ACS_SCANNING_DWELL);
-	if (os_snprintf_error(len, ret))
-		return;
-	p += ret;
-	len -= ret;
-
-	ret = snprintf(p, len, "AutoChannelAlg: %d, ACSMaxACSTimes: %d, ACSSwChThr: %d\n",
+	MTWF_PRINT("AutoChannelAlg: %d, ACSMaxACSTimes: %d, ACSSwChThr: %d\n",
 		DEFAULT_ACS_AUTO_CHANNEL_ALG, DEFAULT_ACS_MAX_ACS_TIMES, DEFAULT_ACS_SW_CH_THR);
-	if (os_snprintf_error(len, ret))
-		return;
-	p += ret;
-	len -= ret;
-
-	ret = snprintf(p, len, "PSC_ACS: %d, AutoChannelSkipListNum: %d, Channel_priority: %d\n",
+	MTWF_PRINT("PSC_ACS: %d, AutoChannelSkipListNum: %d, Channel_priority: %d\n",
 		DEFAULT_ACS_PSC_ACS, DEFAULT_ACS_SKIP_LIST_NUM, CHAN_PRIO_UNSPECIFIED);
-	if (os_snprintf_error(len, ret))
-		return;
-	p += ret;
-	len -= ret;
-
-	ret = snprintf(p, len, "TXPowerCons: %d, DataRateWeight: %d, PrioWeight: %d\n",
+	MTWF_PRINT("TXPowerCons: %d, DataRateWeight: %d, PrioWeight: %d\n",
 		DEFAULT_ACS_TX_POWER_CONS, DEFAULT_ACS_DATA_RATE_WEIGHT, DEFAULT_ACS_PRIO_WEIGHT);
-	if (os_snprintf_error(len, ret))
-		return;
-	p += ret;
-	len -= ret;
-
-	ret = snprintf(p, len, "==================================\n");
-	if (os_snprintf_error(len, ret))
-		return;
-	p += ret;
-	len -= ret;
-
+	MTWF_PRINT("==================================\n");
 }
 
 INT show_acs_debug_proc(
@@ -7068,10 +7026,17 @@ INT show_acs_debug_proc(
 	RTMP_STRING *arg)
 {
 	UCHAR ChannelIdx = 0;
-	AUTO_CH_CTRL *pAutoChCtrl = HcGetAutoChCtrl(pAd);
-	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = NULL;
-	PCHANNELINFO pChannelInfo = NULL;
+	AUTO_CH_CTRL *pAutoChCtrl = NULL;/*ECR-v11-121*/
+	struct _AUTOCH_SEL_CTRL *pAutoChSelCtrl = NULL;/*ECR-v11-121*/
+	PCHANNELINFO pChannelInfo = NULL;/*ECR-v11-121*/
 
+	/*ECR-v11-121*/
+	if (!pAd || !pAd->hdev_ctrl) {
+		MTWF_PRINT("Device not ready\n");
+		return FALSE;
+	}
+
+	pAutoChCtrl = HcGetAutoChCtrl(pAd);/*ECR-v11-121*/
 	if (pAutoChCtrl == NULL) {
 		MTWF_PRINT("pAutoChCtrl is null!\n");
 		return FALSE;
@@ -7084,6 +7049,11 @@ INT show_acs_debug_proc(
 	}
 	if (pChannelInfo == NULL) {
 		MTWF_PRINT("pChannelInfo is null!\n");
+		return FALSE;
+	}
+	/* ECR-v11-121: ChListNum 超过 MAX_NUM_OF_CHANNELS 时遍历 AutoChSelChList/ApCnt 越界 */
+	if (pAutoChSelCtrl->ChListNum > MAX_NUM_OF_CHANNELS) {
+		MTWF_PRINT("ChListNum is overrange.\n");
 		return FALSE;
 	}
 
@@ -7166,10 +7136,7 @@ INT show_acs_debug_proc(
 		MTWF_PRINT("Note: OBSS/NonWifi(EDCCA)/Busy/MyTx/MRx are raw one-second MIB bucket counters; ChUtilRatio = (OBSS+NonWifi)/10000 (percent)\n");
 	}
 
-	show_acs_default_settings(arg);
-	/* ECR-v11-100: 该函数把默认设置写入入参缓冲, 不回显则用户看不到 */
-	if (arg)
-		MTWF_PRINT("%s", arg);
+	show_acs_default_settings();/*ECR-v11-121*/
 
 	return TRUE;
 }

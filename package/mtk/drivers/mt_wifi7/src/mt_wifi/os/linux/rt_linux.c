@@ -16,7 +16,7 @@
  * ECR 变更索引:
  * - ECR-v11-050: 新增 RtmpOsPktNatMagicTagInvalid 定义, 并给 RtmpOsPktNatMagicTag 补 headroom 守卫
  * - ECR-v11-078: CSI 自动上报的回覆目标改为 struct CSI_REPLY_DEST, 同步路径在栈上构造
- * - ECR-v11-121: os_system_tx_queue_dump 的 overlimits 字段补空格, 与 drops/requeues 格式一致
+ * - ECR-v11-121: os_system_tx_queue_dump 的 overlimits 字段补空格, 与 drops/requeues 格式一致; qdisc/peek/skb/skb->dev 判空后再读取队列与 skb 字段
  */
 
 #include "rtmp_comm.h"
@@ -1080,32 +1080,45 @@ void os_system_tx_queue_dump(PNET_DEV dev)
 	size_t page_size;
 	int len;
 
+	/*ECR-v11-121*/
+	if (!dev)
+		return;
+
 	for (i = 0; i < dev->num_tx_queues; i++) {
 		txq = netdev_get_tx_queue(dev, i);
 		q = mt_os_lockless_access_pointer(os_lockless_ctx_get(), txq->qdisc);
+		/*ECR-v11-121*/
+		if (!q) {
+			/* ECR-v11-121: qdisc 指针为空时跳过该发送队列 */
+			MTWF_PRINT("tx queue %d: qdisc is NULL\n", i);
+			continue;
+		}
 		len = qdisc_qlen(q);
 		MTWF_PRINT("devname:%s, q=%p, qlen=%d, page size:%lu\n",
 			dev->name, q, len, PAGE_SIZE);
-		skb = q->ops->peek(q);
-		/* If we run with a TX queue, check if the queue is too long*/
-		for (j = 0; j < len; j++) {
-			MTWF_PRINT("skb=%p,len:%d, skb->head: %p, %p, dev:%s\n",
-				skb, skb->len, skb->data, skb->data, skb->dev->name);
-			if (skb->head) {
-				p = virt_to_head_page(skb->head);
-				page_size = PAGE_SIZE << compound_order(p);
-				MTWF_PRINT("index:%d, page:%p ,rfcnt:%d, page size:%zu",
-					k++, p, OS_PAGE_REF(p), page_size);
+		/* ECR-v11-121: peek 结果与 skb->next 均判空, 避免队列非空或短链时解引用空指针 */
+		if (q->ops && q->ops->peek) {
+			skb = q->ops->peek(q);
+			for (j = 0; (j < len) && skb; j++) {
+				MTWF_PRINT("skb=%p,len:%d, skb->head: %p, %p, dev:%s\n",
+					skb, skb->len, skb->data, skb->data,
+					skb->dev ? skb->dev->name : "N/A");
+				if (skb->head) {
+					p = virt_to_head_page(skb->head);
+					page_size = PAGE_SIZE << compound_order(p);
+					MTWF_PRINT("index:%d, page:%p ,rfcnt:%d, page size:%zu",
+						k++, p, OS_PAGE_REF(p), page_size);
 #if (KERNEL_VERSION(6, 3, 0) <= LINUX_VERSION_CODE)
-				MTWF_PRINT("order:%u, dtor:%u\n",
-					(unsigned int) compound_order(p), 0);
+					MTWF_PRINT("order:%u, dtor:%u\n",
+						(unsigned int) compound_order(p), 0);
 #else
-				MTWF_PRINT("order:%u, dtor:%u\n",
-					(unsigned int) compound_order(p),
-					(unsigned int) p->compound_dtor);
+					MTWF_PRINT("order:%u, dtor:%u\n",
+						(unsigned int) compound_order(p),
+						(unsigned int) p->compound_dtor);
 #endif
+				}
+				skb = skb->next;
 			}
-			skb = skb->next;
 		}
 		MTWF_PRINT("qlen: %d, backlog: %d\n", q->qstats.qlen, q->qstats.backlog);
 		/* ECR-v11-121: overlimits 字段补空格, 与 drops/requeues 格式一致 */

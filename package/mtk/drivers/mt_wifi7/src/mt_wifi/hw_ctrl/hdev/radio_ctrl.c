@@ -16,6 +16,11 @@
 
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: radio_info/show_devinfo 的 rfic 与 cur_rfic 附位定义说明
+ */
+
 #include "rt_config.h"
 #include "hdev/hdev.h"
 
@@ -177,6 +182,7 @@ struct radio_dev *rc_init(struct hdev_ctrl *ctrl)
 */
 VOID RcRadioShow(HD_RESOURCE_CFG *pHwResourceCfg)
 {
-	MTWF_PRINT("rfic: %d, cur_rfic: %d\n",
+	/* ECR-v11-121: rfic 为 rf_band_cap 位图 (1=2.4G,2=5G,4=6G), cur_rfic 为当前频段 */
+	MTWF_PRINT("rfic: %d (bit0=2.4G, bit1=5G, bit2=6G), cur_rfic: %d (1=2.4G, 2=5G, 4=6G)\n",
 	pHwResourceCfg->PhyCtrl.rf_band_cap, pHwResourceCfg->PhyCtrl.RadioCtrl.cur_rfic_type);
 }

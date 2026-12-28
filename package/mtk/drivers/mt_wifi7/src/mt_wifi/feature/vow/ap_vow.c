@@ -18,7 +18,7 @@
  *   收到枚举最后一项
  * - ECR-v11-110: show_vow_all_sta_conf 仅输出已关联客户端 STA, 避免对未使用
  *   表项逐项打印导致命令超时
- * - ECR-v11-121: show_vow_sta_conf/show_vow_bss_conf/vow_show_sta_dtoken/vow_show_bss_dtoken/vow_show_bss_atoken/vow_show_bss_ltoken 缺参数或索引无效时打印用法提示; show_vow_rx_time 标注 band0/band1
+ * - ECR-v11-121: show_vow_sta_conf/show_vow_bss_conf/vow_show_sta_dtoken/vow_show_bss_dtoken/vow_show_bss_atoken/vow_show_bss_ltoken 缺参数或索引无效时打印用法提示; show_vow_rx_time 标注 band0/band1 并检查适配器就绪、查询失败返回 FALSE; show_vow_sta_conf 改 kstrtoul 严格解析 WCID; show_vow_rx_time 与 show_vow_sta_conf 的查询输出与提示使用 MTWF_PRINT
  */
 /*
  ***************************************************************************
@@ -977,10 +977,15 @@ INT vow_set_backoff_time(PRTMP_ADAPTER pad, UINT8 target)
 }
 
 /* set backoff time for RX*/
-INT vow_get_rx_time_counter(PRTMP_ADAPTER pad, UINT8 target, UINT8 band_idx)
+INT vow_get_rx_time_counter(PRTMP_ADAPTER pad, UINT8 target, UINT8 band_idx, UINT32 *value)/*ECR-v11-121*/
 {
 	EXT_CMD_RX_AT_CTRL_T                rx_at_ctrl;
 	INT32 ret;
+
+	/*ECR-v11-121*/
+	if (!pad || !value)
+		return STATUS_UNSUCCESSFUL;
+
 	/* init structure to zero */
 	NdisZeroMemory(&rx_at_ctrl, sizeof(rx_at_ctrl));
 	/* assign cmd and subcmd */
@@ -1010,20 +1015,27 @@ INT vow_get_rx_time_counter(PRTMP_ADAPTER pad, UINT8 target, UINT8 band_idx)
 	default:
 		MTWF_DBG(NULL, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
 			"(No such command = 0x%x)\n", target);
+		return STATUS_UNSUCCESSFUL;
 	}
 
 	ret = MtCmdGetVoWRxAirtimeCtrl(pad, &rx_at_ctrl);
 	MTWF_DBG(NULL, DBG_CAT_AP, CATAP_VOW, DBG_LVL_INFO,
 		"(ret = %d), sizeof %zu\n", ret, sizeof(EXT_CMD_RX_AT_CTRL_T));
+	/* ECR-v11-121: 查询失败时不再返回未填充缓冲中的零值 */
+	if (ret != STATUS_SUCCESS) {
+		MTWF_DBG(pad, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
+			"query rx time counter failed (target = 0x%x, band_idx = %u, ret = %d)\n",
+			target, band_idx, ret);
+		return ret;
+	}
 
 	if (target == ENUM_RX_AT_REPORT_SUB_TYPE_RX_NONWIFI_TIME)
-		return rx_at_ctrl.rRxAtGeneralCtrl.rRxAtReportSubCtrl.u4RxNonWiFiBandTimer;
+		*value = rx_at_ctrl.rRxAtGeneralCtrl.rRxAtReportSubCtrl.u4RxNonWiFiBandTimer;
 	else if (target == ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME)
-		return rx_at_ctrl.rRxAtGeneralCtrl.rRxAtReportSubCtrl.u4RxObssBandTimer;
-	else if (target == ENUM_RX_AT_REPORT_SUB_TYPE_MIB_OBSS_TIME)
-		return rx_at_ctrl.rRxAtGeneralCtrl.rRxAtReportSubCtrl.u4RxMibObssBandTimer;
+		*value = rx_at_ctrl.rRxAtGeneralCtrl.rRxAtReportSubCtrl.u4RxObssBandTimer;
 	else
-		return -1;
+		*value = rx_at_ctrl.rRxAtGeneralCtrl.rRxAtReportSubCtrl.u4RxMibObssBandTimer;
+	return STATUS_SUCCESS;
 }
 /***********************************************************/
 /*      EXT_CMD_ID_AT_PROC_MODULE = 0x4b                   */
@@ -5112,86 +5124,110 @@ INT show_vow_rx_time(
 	IN  RTMP_ADAPTER * pAd,
 	IN  RTMP_STRING * arg)
 {
-	UINT32 counter[4];
+	UINT32 counter[4] = {0};
+	INT32 ret = STATUS_SUCCESS;
 #ifdef WIFI_UNIFIED_COMMAND
-	RTMP_CHIP_CAP *pChipCap = hc_get_chip_cap(pAd->hdev_ctrl);
+	RTMP_CHIP_CAP *pChipCap = NULL;
+#endif
+
+	/* ECR-v11-121: 适配器或 hdev_ctrl 未就绪时返回失败 */
+	if (!pAd || !pAd->hdev_ctrl) {
+		MTWF_PRINT("adapter not ready\n");
+		return FALSE;
+	}
+#ifdef WIFI_UNIFIED_COMMAND
+	pChipCap = hc_get_chip_cap(pAd->hdev_ctrl);
 
 	if (pChipCap->uni_cmd_support) {
-		counter[0] = uni_cmd_vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_NONWIFI_TIME, 0);
-		counter[1] = uni_cmd_vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_NONWIFI_TIME, 1);
-		counter[2] = uni_cmd_vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME, 0);
-		counter[3] = uni_cmd_vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME, 1);
+		ret = uni_cmd_vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_NONWIFI_TIME, 0, &counter[0]);
+		if (ret != NDIS_STATUS_SUCCESS)
+			goto err_out;
+		ret = uni_cmd_vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_NONWIFI_TIME, 1, &counter[1]);
+		if (ret != NDIS_STATUS_SUCCESS)
+			goto err_out;
+		ret = uni_cmd_vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME, 0, &counter[2]);
+		if (ret != NDIS_STATUS_SUCCESS)
+			goto err_out;
+		ret = uni_cmd_vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME, 1, &counter[3]);
+		if (ret != NDIS_STATUS_SUCCESS)
+			goto err_out;
 	} else
 #endif /* WIFI_UNIFIED_COMMAND */
 	{
-		counter[0] = vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_NONWIFI_TIME, 0);
-		counter[1] = vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_NONWIFI_TIME, 1);
-		counter[2] = vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME, 0);
-		counter[3] = vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME, 1);
+		/*ECR-v11-121*/
+		ret = vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_NONWIFI_TIME, 0, &counter[0]);
+		if (ret != STATUS_SUCCESS)
+			goto err_out;
+		ret = vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_NONWIFI_TIME, 1, &counter[1]);
+		if (ret != STATUS_SUCCESS)
+			goto err_out;
+		ret = vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME, 0, &counter[2]);
+		if (ret != STATUS_SUCCESS)
+			goto err_out;
+		ret = vow_get_rx_time_counter(pAd, ENUM_RX_AT_REPORT_SUB_TYPE_RX_OBSS_TIME, 1, &counter[3]);
+		if (ret != STATUS_SUCCESS)
+			goto err_out;
 	}
 	/* ECR-v11-121: 显式标注两组计数依次对应 band0/band1 */
-	MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-		"nonwifi band0/band1 %u/%u, obss band0/band1 %u/%u.\n",
+	MTWF_PRINT("nonwifi band0/band1 %u/%u, obss band0/band1 %u/%u.\n",
 		counter[0], counter[1], counter[2], counter[3]);
 	return TRUE;
+
+/* ECR-v11-121: 任一查询失败时返回失败, 避免把默认零值当作有效计数 */
+err_out:
+	MTWF_PRINT("query vow rx time counter failed (ret = %d)\n", ret);
+	return FALSE;
 }
 
 INT show_vow_sta_conf(
 	IN  PRTMP_ADAPTER pAd,
 	IN  RTMP_STRING * arg)
 {
-	UINT32 sta, rv;
+	UINT32 sta;
+	unsigned long parsed = 0;/*ECR-v11-121*/
 
-	if (arg) {
-		rv = sscanf(arg, "%d", &sta);
-
-		if ((rv > 0) && (IS_WCID_VALID(pAd, sta))) {
+	/* ECR-v11-121: WCID 按十进制严格解析并校验数组范围与 WCID 有效性 */
+	if (arg && strlen(arg) > 0) {
+		if ((arg[0] != '-') && (kstrtoul(arg, 10, &parsed) == 0) &&
+		    (parsed < ARRAY_SIZE(pAd->vow_sta_cfg)) &&
+		    IS_WCID_VALID(pAd, (UINT32)parsed)) {
 			UINT32 pri, q;
 			CHAR * pri_str[] = {"No change.", "To BE.", "To BK."};
 
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"************ sta%d ***********\n", sta);
+			sta = (UINT32)parsed;
+			MTWF_PRINT("************ sta%d ***********\n", sta);
 			/* group */
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"Group --> %u\n", pAd->vow_sta_cfg[sta].group);
+			MTWF_PRINT("Group --> %u\n", pAd->vow_sta_cfg[sta].group);
 			/* priority */
 			pri = pAd->vow_sta_cfg[sta].ac_change_rule;
 			if (pri < ARRAY_SIZE(pri_str))
-				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-					"Priority --> %s(%u)\n", pri_str[pri], pri);
+				MTWF_PRINT("Priority --> %s(%u)\n", pri_str[pri], pri);
 			else
-				MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-					"Priority --> Unknown(%u)\n", pri);
+				MTWF_PRINT("Priority --> Unknown(%u)\n", pri);
 			/* airtime quantum for AC */
 			q = pAd->vow_sta_cfg[sta].dwrr_quantum[WMM_AC_BK];
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"Ac0 --> %uus(%u)\n",
+			MTWF_PRINT("Ac0 --> %uus(%u)\n",
 				(q < VOW_MAX_STA_DWRR_NUM) ?
 				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8) : 0, q);
 			q = pAd->vow_sta_cfg[sta].dwrr_quantum[WMM_AC_BE];
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"Ac1 --> %uus(%u)\n",
+			MTWF_PRINT("Ac1 --> %uus(%u)\n",
 				(q < VOW_MAX_STA_DWRR_NUM) ?
 				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8) : 0, q);
 			q = pAd->vow_sta_cfg[sta].dwrr_quantum[WMM_AC_VI];
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"Ac2 --> %uus(%u)\n",
+			MTWF_PRINT("Ac2 --> %uus(%u)\n",
 				(q < VOW_MAX_STA_DWRR_NUM) ?
 				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8) : 0, q);
 			q = pAd->vow_sta_cfg[sta].dwrr_quantum[WMM_AC_VO];
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"Ac3 --> %uus(%u)\n",
+			MTWF_PRINT("Ac3 --> %uus(%u)\n",
 				(q < VOW_MAX_STA_DWRR_NUM) ?
 				(pAd->vow_cfg.vow_sta_dwrr_quantum[q] << 8) : 0, q);
 		} else {
 			/* ECR-v11-121: 缺参数或 WCID 无效时打印用法提示 */
-			MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-				"usage: show vow_sta_conf=<wlanidx>\n");
+			MTWF_PRINT("usage: show vow_sta_conf=<wlanidx>\n");
 			return FALSE;
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_AP, CATAP_VOW, DBG_LVL_ERROR,
-			"usage: show vow_sta_conf=<wlanidx>\n");
+		MTWF_PRINT("usage: show vow_sta_conf=<wlanidx>\n");
 		return FALSE;
 	}
 

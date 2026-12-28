@@ -11,6 +11,10 @@
  * or in part, shall be strictly prohibited.
 */
 /*
+ * ECR 变更索引:
+ * - ECR-v11-121: HcShowChCtrlInfo 仅接收 pAd, 由函数直接逐行输出
+ */
+/*
  ***************************************************************************
  ***************************************************************************
 
@@ -159,7 +163,7 @@ UINT16 HcReleaseUcastWcid(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, UINT
 VOID HcWtblRecDump(struct _RTMP_ADAPTER *pAd);
 UINT16 HcChangeSetupLink(RTMP_ADAPTER *pAd, UINT16 wcid);
 UINT16 HcSetPatchCondition(RTMP_ADAPTER *pAd, BOOLEAN is_A4, UINT16 mld_sta_idx);
-VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg);
+VOID HcShowChCtrlInfo(struct _RTMP_ADAPTER *pAd);/* ECR-v11-121: 仅接收 pAd, 由函数直接逐行输出 */
 #ifdef GREENAP_SUPPORT
 VOID HcShowGreenAPInfo(RTMP_ADAPTER *pAd);
 #endif /* GREENAP_SUPPORT */

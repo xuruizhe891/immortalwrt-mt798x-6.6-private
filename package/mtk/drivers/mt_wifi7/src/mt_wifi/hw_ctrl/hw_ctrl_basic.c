@@ -19,7 +19,7 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: show hwctrl 的 Totaol 拼写修正, Handler 改 %pS 输出符号名
+ * - ECR-v11-121: show hwctrl 的统计标题拼写修正, Handler 改 %pS 输出符号名; 说明 CMDID 枚举来源、Handler 共享符号偏移与 RfCnt 为 reference count
  */
 #include "rt_config.h"
 #include "hw_ctrl_basic.h"
@@ -769,9 +769,9 @@ INT Show_HwCtrlStatistic_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return FALSE;
 	}
 
-	/* ECR-v11-121: 修正 Totaol 拼写, Handler 改 %pS 输出符号名 */
-	MTWF_PRINT("\tHwCtrlTask Total Ref. Cnt: %d\n", pHwCtrl->TotalCnt);
+	MTWF_PRINT("\tHwCtrlTask Total Ref. Cnt: %d\n", pHwCtrl->TotalCnt);/* ECR-v11-121: 修正统计标题拼写, Handler 改 %pS 输出符号名 */
 	MTWF_PRINT("\tHwCtrlTask CMD Statistic:\n");
+	MTWF_PRINT("\tNote: CMDID is HWCMD_ID_* enum value (include/hw_ctrl.h); Handler is printed via %%pS and may resolve to a shared wrapper symbol plus offset; RfCnt is reference count\n");/* ECR-v11-121: 说明 CMDID 与 Handler 输出含义 */
 	pHwCmdTable = HwCmdTable[i];
 
 	while (pHwCmdTable != NULL) {

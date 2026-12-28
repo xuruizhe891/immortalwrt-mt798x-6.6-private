@@ -23,7 +23,14 @@
  *   Show_Mib_Info_Proc 产生的用法错误输出
  * - ECR-v11-116: 调试输出统计量改十进制, 修正 MU 段字段标签与 PSE LMAC2/PLE1 下标,
  *   AMPDU MPDU PER 与 DMA 环队列计数边界, 环表归属列名, show bcninfo 不再打印 tpinfo 帮助
- * - ECR-v11-121: MIB 的 TSCR0/RSCR28 标签注明寄存器原值, AGG 的 MDPU 拼写改 MPDU; tmacinfo 原始寄存器说明精确到 TMAC_ICR_BAND_0/1 与 agginfo 百分比四舍五入; dschinfo 组级明细改 MTWF_PRINT; protectinfo 拼写修正; amsduinfo 百分比改 64 位并四舍五入; fw_dbg_info 去 ANSI 颜色转义; core_dump 状态值注明 2 表示转储完成
+ * - ECR-v11-121: MIB 的 TSCR0/RSCR28 标签注明寄存器原值, AGG 的 MDPU 拼写订正为 MPDU; tmacinfo 原始寄存器说明精确到 TMAC_ICR_BAND_0/1, agginfo 百分比四舍五入并显式使用 64 位乘法;
+ *   dschinfo 组级明细使用 MTWF_PRINT; protectinfo 拼写修正并按 wf_agg.h 位定义解码 AGG_PCR/AGG_PCR1, 标注 RTS 阈值单位;
+ *   txcmdq 位图注明 1=empty 与 AC/ALT/TF/TWT 位段; amsduinfo 百分比使用 div64_u64 并四舍五入, 补计数十六进制与百分比说明;
+ *   fw_dbg_info 去掉 ANSI 颜色转义并订正 PC/LR 地址说明; core_dump 状态值注明 2 表示转储完成, 打开转储文件补 O_TRUNC 并在 f_op 为空时关闭文件;
+ *   chip_dump_mib_info 的 band 参数改严格校验, 清零 totalbcncnt 时同步清零 radio_stat 基线, Range 计数改 %u, PER 计算改用 div64_u64;
+ *   pleinfo 空参调用不触碰全局 rstrtok 游标, 队列空位图按无符号移位, 分配失败补提示;
+ *   ccainfo 的 Band 选择位改用无符号移位; dschinfo 的队列映射位图使用无符号移位;
+ *   wtbl 的 LWTBL DW3/DW9 字段表每个位域只列一项, keyloc 改用 13 位字段全 1 无效值判定并保留旧 11 位无效值检查, clear_keyloc 按字段掩码写入全 1
  */
 
 #ifdef MT7992
@@ -487,7 +494,7 @@ static INT32 chip_show_agg_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 				}
 
 				for (col_idx = 0; col_idx < 4; col_idx++) {
-					UINT64 count = ampdu_cnt[idx + col_idx] * 100;
+					UINT64 count = (UINT64) ampdu_cnt[idx + col_idx] * 100;
 
 					/* ECR-v11-121: 百分比四舍五入, 避免整数截断导致合计不足 100% */
 					ret = snprintf(partial_str, sizeof(partial_str), "(%llu%%)",
@@ -545,8 +552,16 @@ static INT32 chip_dump_mib_info(
 
 	/* ECR-v11-114: 参数指定 band 时按参数选择, 空串保持当前适配器 band */
 	band_idx = hc_get_hw_band_idx(pAd);
-	if (arg != NULL && strlen(arg) > 0)
-		band_idx = os_str_toul(arg, 0, 10);
+	if (arg != NULL && strlen(arg) > 0) {
+		long parsed = 0;
+
+		/* ECR-v11-121: 严格校验 band 参数, 非法输入提示并返回失败, 不再静默成功 */
+		if (kstrtol(arg, 10, &parsed) != 0 || (parsed != 0 && parsed != 1)) {
+			MTWF_PRINT("invalid band %s, use 0 or 1\n", arg);
+			return FALSE;
+		}
+		band_idx = (UINT32)parsed;
+	}
 #ifdef CONFIG_AP_SUPPORT
 	pBcnCheckInfo = &pAd->BcnCheckInfo;
 #endif /* CONFIG_AP_SUPPORT */
@@ -626,7 +641,10 @@ static INT32 chip_dump_mib_info(
 	pBcnCheckInfo->totalbcncnt +=
 		(mac_val & BN0_WF_MIB_TOP_TSCR18_BEACONTXCOUNT_MASK);
 	MTWF_PRINT("\tBeaconTxCnt=%u\n", pBcnCheckInfo->totalbcncnt);
+	/* ECR-v11-121: radio_stat 以 totalbcncnt 减 TxBeaconPacketCount 基线, 清零 total 时同步清零基线 */
 	pBcnCheckInfo->totalbcncnt = 0;
+	if (ctrl->rdev.pRadioCtrl)
+		ctrl->rdev.pRadioCtrl->TxBeaconPacketCount.QuadPart = 0;
 #else
 	MTWF_PRINT("\tBeaconTxCnt=%u\n", mac_val);
 #endif
@@ -652,10 +670,12 @@ static INT32 chip_dump_mib_info(
 	MTWF_PRINT("\tAMPDU MPDU Ack Cnt=%u\n", ampdu_cnt[2]);
 	/* ECR-v11-116: 先判分母与 Ack 大于 MPDU 的异常; Ack 为 0 且 MPDU 非 0 时
 	 * 按 100.0% 计算, 乘法使用 64 位避免计数较大时 32 位溢出
+	 * ECR-v11-121: 除法改用 div64_u64, 避免 32 位构建引用 64 位除法辅助符号
 	 */
 	per = ((ampdu_cnt[1] == 0) || (ampdu_cnt[2] > ampdu_cnt[1]) ? 0 :
-	       (ULONG)((UINT64)1000 * (ampdu_cnt[1] - ampdu_cnt[2]) / ampdu_cnt[1]));
-	MTWF_PRINT("\tAMPDU MPDU PER=%ld.%1ld%%\n", per / 10, per % 10);
+	       (ULONG)div64_u64((UINT64)1000 * (ampdu_cnt[1] - ampdu_cnt[2]), ampdu_cnt[1]));
+	/* ECR-v11-121: per 为无符号长整型, 输出使用无符号格式 */
+	MTWF_PRINT("\tAMPDU MPDU PER=%lu.%1lu%%\n", per / 10, per % 10);
 
 	MTWF_PRINT("===MU Related Counters===\n");
 	MAC_IO_READ32(pAd->hdev_ctrl,
@@ -785,7 +805,7 @@ static INT32 chip_dump_mib_info(
 	RTMP_IO_READ32(pAd->hdev_ctrl
 		, BN0_WF_MIB_TOP_TDRCR4_ADDR + band_offset, &tdrcr[4]);
 
-	MTWF_PRINT("Range0 = %d\t Range1 = %d\t Range2 = %d\t Range3 = %d\t Range4 = %d\n",
+	MTWF_PRINT("Range0 = %u\t Range1 = %u\t Range2 = %u\t Range3 = %u\t Range4 = %u\n",
 		tdrcr[0],
 		tdrcr[1],
 		tdrcr[2],
@@ -1100,10 +1120,24 @@ static INT32 chip_show_protect_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	/* ECR-v11-121: 修正拼写 Proetction */
 	MTWF_PRINT(" -Protection\n");
 	RTMP_IO_READ32(pAd->hdev_ctrl, AGG_PCR, &val);
-	MTWF_PRINT("  > AGG_PCR 0x%08x\n", val);
+	/* ECR-v11-121: 按 wf_agg.h 位定义解码 AGG_PCR */
+	MTWF_PRINT("  > AGG_PCR 0x%08x (MM_PROTECTION=%d, GF_PROTECTION=%d, PROTECTION_MODE=%d, BW40_PROTECTION=%d, RIFS_PROTECTION=%d, BW80_PROTECTION=%d, BW160_PROTECTION=%d, ERP_PROTECTION=0x%x)\n",
+		val,
+		GET_MM_PROTECTION(val),
+		GET_GF_PROTECTION(val),
+		GET_PROTECTION_MODE(val),
+		GET_BW40_PROTECTION(val),
+		GET_RIFS_PROTECTION(val),
+		GET_BW80_PROTECTION(val),
+		GET_BW160_PROTECTION(val),
+		GET_ERP_PROTECTION(val));
 	MTWF_PRINT(" -RTS Threshold\n");
 	RTMP_IO_READ32(pAd->hdev_ctrl, AGG_PCR1, &val);
-	MTWF_PRINT("  > AGG_PCR1 0x%08x\n", val);
+	/* ECR-v11-121: 按 wf_agg.h 位定义解码 AGG_PCR1, 阈值单位见 rtmp_comm.h */
+	MTWF_PRINT("  > AGG_PCR1 0x%08x (RTS_THRESHOLD=%u bytes, RTS_PKT_NUM_THRESHOLD=%u packets)\n",
+		val,
+		GET_RTS_THRESHOLD(val),
+		GET_RTS_PKT_NUM_THRESHOLD(val));
 	return TRUE;
 }
 
@@ -1114,8 +1148,9 @@ static INT32 chip_show_cca_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	UINT32 orig_wf_off_2c = 0, orig_wf_14 = 0, orig_wf_18 = 0, orig_wf_4c = 0;
 	RTMP_ADAPTER *pAd = ctrl->priv;
 
+	/* ECR-v11-121: 位 31 使用无符号移位, 避免有符号移位未定义行为 */
 	MAC_IO_READ32(pAd->hdev_ctrl, RMAC_DEBUG_CR, &orig_debug_cr);
-	val = orig_debug_cr | (1 << 31); /* For Band0 */
+	val = orig_debug_cr | (1U << 31); /* For Band0 */
 	MAC_IO_WRITE32(pAd->hdev_ctrl, RMAC_DEBUG_CR, val);
 	/* Debug CR */
 	MAC_IO_READ32(pAd->hdev_ctrl, (WF_CFG_OFF_BASE + 0x2c), &orig_wf_off_2c);
@@ -1132,7 +1167,7 @@ static INT32 chip_show_cca_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 			  ((val & (1 << 14)) >> 14), ((val & (1 << 6)) >> 6),
 			  ((val & (1 << 5)) >> 5));
 	MAC_IO_READ32(pAd->hdev_ctrl, RMAC_DEBUG_CR, &val);
-	val &= ~(1 << 31); /* For Band1 */
+	val &= ~(1U << 31); /* For Band1 */
 	MAC_IO_WRITE32(pAd->hdev_ctrl, RMAC_DEBUG_CR, val);
 	MAC_IO_READ32(pAd->hdev_ctrl, (WF_CFG_BASE + 0x24), &val);
 	MTWF_PRINT("CCA for BAND1 info:\n");
@@ -1233,7 +1268,8 @@ static INT32 chip_show_dmasch_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 
 		HW_IO_READ32(pAd->hdev_ctrl, qmapping_addr, &value);
 		mapping_group = (value & mapping_mask) >> mapping_offset;
-		Group_Mapping_Q[mapping_group] |= 1 << mapping_qidx;
+		/* ECR-v11-121: mapping_qidx 可达 31, 使用无符号移位 */
+		Group_Mapping_Q[mapping_group] |= 1U << mapping_qidx;
 	}
 
 	MTWF_PRINT("Dma scheduler info:\n");
@@ -1269,7 +1305,7 @@ static INT32 chip_show_dmasch_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 
 	for (groupidx = 0; groupidx < 16; groupidx++) {
 		idx = 0;
-		/* ECR-v11-121: 组级明细改用 MTWF_PRINT, 避免 INFO 级过滤导致 show dschinfo 缺失明细 */
+		/* ECR-v11-121: 组级明细使用 MTWF_PRINT, 避免 INFO 级过滤导致 show dschinfo 缺失明细 */
 		MTWF_PRINT("Group %d info:\n", groupidx);
 		HW_IO_READ32(pAd->hdev_ctrl, status_addr, &value);
 		rsv_cnt = (value & WF_HIF_DMASHDL_TOP_STATUS_RD_GP0_G0_RSV_CNT_MASK)
@@ -1638,7 +1674,8 @@ static VOID chip_show_txcmdq_info(RTMP_ADAPTER *pAd,
 		HW_IO_READ32(pAd->hdev_ctrl, TXCMD_STAT_ADDR, &ple_txcmd_stat);
 		HW_IO_READ32(pAd->hdev_ctrl, NATIVE_TXCMD_STAT_ADDR, &ple_native_txcmd_stat);
 
-		MTWF_PRINT("BN%d non-native/native txcmd queue empty = %x/%x\n",
+		/* ECR-v11-121: 说明位图位含义: 1 表示空, bit0-15 为 AC00-AC33 TXCMD 队列, bit16-20 为 ALT/TF/TWT 队列 */
+		MTWF_PRINT("BN%d non-native/native txcmd queue empty = %x/%x (1 = empty; bit0-15 = AC00-AC33 TXCMD, bit16-20 = ALT/TF/TWT_TSF_TF/TWT_DL/TWT_UL)\n",
 				band_idx, ple_txcmd_stat,
 				ple_native_txcmd_stat);
 
@@ -1816,20 +1853,25 @@ static INT32 chip_show_ple_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 
 	/* iwpriv ra0 show pleinfo=[dumptxd]-[QueryCR] */
 
-	param = rstrtok(arg, "-");
+	/* ECR-v11-121: 空参调用不得进入 rstrtok 全局游标路径 */
+	if (arg != NULL) {
+		param = rstrtok(arg, "-");
 
-	if (param) {
-		dumptxd = os_str_toul(arg, 0, 16);
-		param = rstrtok(NULL, "-");
+		if (param) {
+			dumptxd = os_str_toul(arg, 0, 16);
+			param = rstrtok(NULL, "-");
 
-		if (param)
-			QueryCR = os_str_toul(param, 0, 10);
-	} else if (arg != NULL)
-		dumptxd = os_str_toul(arg, 0, 16);
+			if (param)
+				QueryCR = os_str_toul(param, 0, 10);
+		} else
+			dumptxd = os_str_toul(arg, 0, 16);
+	}
 
 	os_alloc_mem(NULL, (UCHAR **)&ple_stat, ((DRR_MAX_DW_ALL_AC(pAd) + 1) * 4));
-	if (!ple_stat)
+	if (!ple_stat) {
+		MTWF_PRINT("%s: os_alloc_mem fail\n", __func__);
 		goto end;
+	}
 	os_zero_mem(ple_stat, ((DRR_MAX_DW_ALL_AC(pAd) + 1) * 4));
 
 	HW_IO_READ32(pAd->hdev_ctrl, WF_PLE_TOP_PBUF_CTRL_ADDR, &ple_buf_ctrl);
@@ -1920,7 +1962,7 @@ static INT32 chip_show_ple_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 			}
 
 			for (i = 0; i < 32; i++) {
-				if (((ple_stat[j + 1] & (0x1 << i)) >> i) == 0) {
+				if (((ple_stat[j + 1] & (1U << i)) >> i) == 0) {
 					MTWF_PRINT("%d ", i + (j % DRR_MAX_DW_PER_AC(pAd)) * 32);
 				}
 			}
@@ -1932,7 +1974,7 @@ static INT32 chip_show_ple_info(struct hdev_ctrl *ctrl, RTMP_STRING *arg)
 	MTWF_PRINT("Nonempty Q info:\n");
 
 	for (i = 0; i < 32; i++) {
-		if (((ple_stat[0] & (0x1 << i)) >> i) == 0) {
+		if (((ple_stat[0] & (1U << i)) >> i) == 0) {
 			UINT32 hfid, tfid, pktcnt, fl_que_ctrl[3] = {0};
 
 			if (ple_queue_empty_info[i].QueueName != NULL) {
@@ -1985,6 +2027,8 @@ static INT32 chip_show_amsdu_info(struct hdev_ctrl *ctrl)
 	HW_IO_READ32(pAd->hdev_ctrl, WF_PLE_TOP_AMSDU_PACK_8_MSDU_CNT_ADDR, &ple_stat[7]);
 
 	MTWF_PRINT("TXD counter status of MSDU:\n");
+	/* ECR-v11-121: 计数为原始十六进制值, 百分比为四舍五入值 */
+	MTWF_PRINT("Note: counts are raw hexadecimal counters; percentages are rounded and may not sum to 100%%\n");
 
 	for (i = 0; i < 8; i++)
 		total_amsdu += ple_stat[i];
@@ -1992,9 +2036,9 @@ static INT32 chip_show_amsdu_info(struct hdev_ctrl *ctrl)
 	for (i = 0; i < 8; i++) {
 		MTWF_PRINT("AMSDU pack count of %d MSDU in TXD: 0x%x ", i+1, ple_stat[i]);
 		if (total_amsdu != 0) {
-			/* ECR-v11-121: 用 64 位计算并四舍五入, 避免 32 位乘法溢出与合计不足 100% */
+			/* ECR-v11-121: 使用 div64_u64 计算 64 位百分比并四舍五入, 避免 32 位乘法溢出与整数截断 */
 			MTWF_PRINT("(%llu%%)\n",
-				((UINT64)ple_stat[i] * 100 + total_amsdu / 2) / total_amsdu);
+				div64_u64((UINT64)ple_stat[i] * 100 + total_amsdu / 2, total_amsdu));
 		} else
 			MTWF_PRINT("\n");
 	}
@@ -2175,6 +2219,7 @@ static VOID parse_fmac_lwtbl_DW2(RTMP_ADAPTER *pAd, uint8_t *lwtbl)
 	}
 }
 
+/* ECR-v11-121: DW3 字段表每项对应唯一掩码, 避免同一位域重复打印 */
 static struct {
 	RTMP_STRING *name;
 	UINT32 mask;
@@ -2190,7 +2235,6 @@ static struct {
 	{"ULPF_IDX",        WF_LWTBL_ULPF_IDX_MASK,             WF_LWTBL_ULPF_IDX_SHIFT,	FALSE},
 	{"RIBF",            WF_LWTBL_RIBF_MASK,                 NO_SHIFT_DEFINE,	FALSE},
 	{"BYPASS_TXSMM",    WF_LWTBL_BYPASS_TXSMM_MASK,         NO_SHIFT_DEFINE,	TRUE},
-	{"TBF_HT",          WF_LWTBL_TBF_HT_MASK,               NO_SHIFT_DEFINE,	FALSE},
 	{"TBF_HT",          WF_LWTBL_TBF_HT_MASK,               NO_SHIFT_DEFINE,	FALSE},
 	{"TBF_VHT",         WF_LWTBL_TBF_VHT_MASK,              NO_SHIFT_DEFINE,	FALSE},
 	{"TBF_HE",          WF_LWTBL_TBF_HE_MASK,               NO_SHIFT_DEFINE,	FALSE},
@@ -2415,6 +2459,7 @@ static VOID parse_fmac_lwtbl_DW8(RTMP_ADAPTER *pAd, uint8_t *lwtbl)
 	}
 }
 
+/* ECR-v11-121: DW9 字段表每项对应唯一掩码, 避免同一位域重复打印 */
 static struct {
 	RTMP_STRING *name;
 	UINT32 mask;
@@ -2422,7 +2467,6 @@ static struct {
 	UCHAR new_line;
 } WTBL_LMAC_DW9[] = {
 	{"RX_AVG_MPDU_SIZE",    WF_LWTBL_RX_AVG_MPDU_SIZE_MASK,    WF_LWTBL_RX_AVG_MPDU_SIZE_SHIFT,	FALSE},
-	{"PRITX_SW_MODE",       WF_LWTBL_PRITX_SW_MODE_MASK,       NO_SHIFT_DEFINE,	FALSE},
 	{"PRITX_SW_MODE",       WF_LWTBL_PRITX_SW_MODE_MASK,       NO_SHIFT_DEFINE,	FALSE},
 	{"PRITX_ERSU",	        WF_LWTBL_PRITX_ERSU_MASK,	   NO_SHIFT_DEFINE,	FALSE},
 	{"PRITX_PLR",           WF_LWTBL_PRITX_PLR_MASK,           NO_SHIFT_DEFINE,	TRUE},
@@ -3281,6 +3325,12 @@ static VOID parse_fmac_uwtbl_pn_sn(RTMP_ADAPTER *pAd, UINT8 *uwtbl, UINT8 *lwtbl
 		parse_fmac_uwtbl_sn(pAd, uwtbl);
 }
 
+/* ECR-v11-121: UWTBL keyloc 字段为 13 位, 全 1 表示未配置槽位;
+ * 旧 INVALID_KEY_ENTRY 为 11 位布局的 0x7FF, 不能拦截 13 位全 1 值, 会误读 key 表 */
+#define INVALID_KEY_LOC0_VALUE (WF_UWTBL_KEY_LOC0_MASK >> WF_UWTBL_KEY_LOC0_SHIFT)
+#define INVALID_KEY_LOC1_VALUE (WF_UWTBL_KEY_LOC1_MASK >> WF_UWTBL_KEY_LOC1_SHIFT)
+#define INVALID_KEY_LOC2_VALUE (WF_UWTBL_KEY_LOC2_MASK >> WF_UWTBL_KEY_LOC2_SHIFT)
+
 static VOID dump_key_table(
 	RTMP_ADAPTER *pAd,
 	UINT_16 keyloc0,
@@ -3293,7 +3343,7 @@ static VOID dump_key_table(
 
 	MTWF_PRINT("\t\n");
 	MTWF_PRINT("\t%s:%d\n", "keyloc0", keyloc0);
-	if (keyloc0 != INVALID_KEY_ENTRY) {
+	if ((keyloc0 != INVALID_KEY_ENTRY) && (keyloc0 != INVALID_KEY_LOC0_VALUE)) {/*ECR-v11-121*/
 
 		/* Don't swap below two lines, halWtblReadRaw will
 		* write new value WF_WTBLON_TOP_WDUCR_ADDR
@@ -3315,7 +3365,7 @@ static VOID dump_key_table(
 	}
 
 	MTWF_PRINT("\t%s:%d\n", "keyloc1", keyloc1);
-	if (keyloc1 != INVALID_KEY_ENTRY) {
+	if ((keyloc1 != INVALID_KEY_ENTRY) && (keyloc1 != INVALID_KEY_LOC1_VALUE)) {/*ECR-v11-121*/
 		/* Don't swap below two lines, halWtblReadRaw will
 		* write new value WF_WTBLON_TOP_WDUCR_ADDR
 		*/
@@ -3336,7 +3386,7 @@ static VOID dump_key_table(
 	}
 
 	MTWF_PRINT("\t%s:%d\n", "keyloc2", keyloc2);
-	if (keyloc2 != INVALID_KEY_ENTRY) {
+	if ((keyloc2 != INVALID_KEY_ENTRY) && (keyloc2 != INVALID_KEY_LOC2_VALUE)) {/*ECR-v11-121*/
 		/* Don't swap below two lines, halWtblReadRaw will
 		* write new value WF_WTBLON_TOP_WDUCR_ADDR
 		*/
@@ -3361,9 +3411,9 @@ static VOID parse_fmac_uwtbl_key_info(RTMP_ADAPTER *pAd, uint8_t *uwtbl, uint8_t
 {
 	UINT_32 *addr = 0;
 	UINT_32 dw_value = 0;
-	uint16_t keyloc0 = INVALID_KEY_ENTRY;
-	uint16_t keyloc1 = INVALID_KEY_ENTRY;
-	uint16_t keyloc2 = INVALID_KEY_ENTRY;
+	uint16_t keyloc0 = INVALID_KEY_LOC0_VALUE;/*ECR-v11-121*/
+	uint16_t keyloc1 = INVALID_KEY_LOC1_VALUE;/*ECR-v11-121*/
+	uint16_t keyloc2 = INVALID_KEY_LOC2_VALUE;/*ECR-v11-121*/
 
 	/* UMAC WTBL DW 7 */
 	MTWF_PRINT("\t\n");
@@ -3621,17 +3671,18 @@ static INT32 chip_clear_keyloc(RTMP_ADAPTER *pAd, UINT16 wtbl_idx, UINT32 key_lo
 {
 	UINT32 wtblDW = 0;
 
+	/* ECR-v11-121: 将 keyloc 字段写为全 1 无效值; 字段掩码已位于目标位, 不再二次左移 */
 	if (key_loc == 0) {
 		halWtblReadRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC0_DW, 1, &wtblDW);
-		wtblDW =  ((wtblDW & ~WF_UWTBL_KEY_LOC0_MASK)  | (WF_UWTBL_KEY_LOC0_MASK << WF_UWTBL_KEY_LOC0_SHIFT));
+		wtblDW = (wtblDW & ~WF_UWTBL_KEY_LOC0_MASK) | WF_UWTBL_KEY_LOC0_MASK;
 		halWtblWriteRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC0_DW, wtblDW);
 	} else if (key_loc == 1) {
 		halWtblReadRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC1_DW, 1, &wtblDW);
-		wtblDW =  ((wtblDW & ~WF_UWTBL_KEY_LOC1_MASK)  | (WF_UWTBL_KEY_LOC1_MASK << WF_UWTBL_KEY_LOC1_SHIFT));
+		wtblDW = (wtblDW & ~WF_UWTBL_KEY_LOC1_MASK) | WF_UWTBL_KEY_LOC1_MASK;
 		halWtblWriteRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC1_DW, wtblDW);
 	} else if (key_loc == 2) {
 		halWtblReadRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC2_DW, 1, &wtblDW);
-		wtblDW =  ((wtblDW & ~WF_UWTBL_KEY_LOC2_MASK)  | (WF_UWTBL_KEY_LOC2_MASK << WF_UWTBL_KEY_LOC2_SHIFT));
+		wtblDW = (wtblDW & ~WF_UWTBL_KEY_LOC2_MASK) | WF_UWTBL_KEY_LOC2_MASK;
 		halWtblWriteRaw(pAd, wtbl_idx, WTBL_TYPE_UMAC, WF_UWTBL_KEY_LOC2_DW, wtblDW);
 	}
 
@@ -4832,6 +4883,8 @@ static INT32 chip_show_fw_debg_info(struct _RTMP_ADAPTER *pAd, UINT cpu_type)
 	UINT8 fgIsExp = FALSE;
 
 	MTWF_PRINT("======[ShowPcLpHistory]======\n");
+	/* ECR-v11-121: PC/LR 为固件地址; WM ROM/patch 地址域可参考 wf_rom.axd 符号, WM region 2 与 WA 需对应固件反汇编或地址映射 */
+	MTWF_PRINT("Note: PC/LR values are firmware (WM/WA MCU) hex addresses; WM ROM/patch-domain addresses may match wf_rom.axd symbols, while WM region 2 and WA addresses require the matching firmware disassembly or address map\n");
 	ShowPcLpHistory(pAd, fgIsExp, cpu_type, CURRENT_PC_DUMP_COUNT);
 	MTWF_PRINT("======[End ShowPcLpHistory]==\n");
 
@@ -5021,8 +5074,8 @@ static INT32 chip_show_coredump_proc(struct _RTMP_ADAPTER *pAd, UINT mcu_type)
 			break;
 		}
 
-		/* open file */
-		file_w = filp_open(fileName, O_WRONLY | O_CREAT, 0);
+		/* ECR-v11-121: 打开转储文件补 O_TRUNC, 避免旧内容残留; f_op 为空时关闭文件再退出 */
+		file_w = filp_open(fileName, O_WRONLY | O_CREAT | O_TRUNC, 0);
 
 		if (IS_ERR(file_w)) {
 			MTWF_PRINT("-->2) %s: Error %ld opening %s\n", __func__,
@@ -5030,8 +5083,10 @@ static INT32 chip_show_coredump_proc(struct _RTMP_ADAPTER *pAd, UINT mcu_type)
 		} else {
 			if (file_w->f_op)
 				file_w->f_pos = 0;
-			else
+			else {
+				filp_close(file_w, NULL);
 				goto  done;
+			}
 
 			addr = coredump_array[i].StartAddr;
 			end_addr = addr + coredump_array[i].DumpSize - 1;

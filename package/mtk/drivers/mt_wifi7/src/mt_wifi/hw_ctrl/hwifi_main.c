@@ -14,6 +14,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-118: 为等待响应的统一命令传入响应缓冲容量
+ * - ECR-v11-121: hwifi_get_fw_info 移除无消费者的 fw_ver_long 参数
  */
 
 #include "rt_config.h"
@@ -1819,17 +1820,18 @@ hwifi_get_rro_sp_page_num(struct _RTMP_ADAPTER *ad, u32 *page_num)
 }
 
 void
-hwifi_get_fw_info(struct _RTMP_ADAPTER *pAd, int mcu_type, char *fw_ver, char *build_date, char *fw_ver_long)
+hwifi_get_fw_info(struct _RTMP_ADAPTER *pAd, int mcu_type, char *fw_ver, char *build_date)/*ECR-v11-121*/
 {
 	struct mtk_mac_dev *mac_dev = pad_to_mac_dev(pAd);
 	struct mtk_mac_mcu_info info = {};
 
-	if (!fw_ver || !build_date || !fw_ver_long) {
+	/*ECR-v11-121*/
+	if (!fw_ver || !build_date) {
 		MTWF_DBG(NULL, DBG_CAT_HIF, CATHIF_HWIFI, DBG_LVL_ERROR,
-			"fw_ver is %s, build_date is %s, fw_ver_long is %s",
+			"fw_ver is %s, build_date is %s",
 			fw_ver ? "not null" : "NULL",
-			build_date ? "not null" : "NULL",
-			fw_ver_long ? "not null" : "NULL");
+			/*fw_ver_long ? "not null" : "NULL")*/
+			build_date ? "not null" : "NULL");
 		return;
 	}
 
@@ -1837,7 +1839,7 @@ hwifi_get_fw_info(struct _RTMP_ADAPTER *pAd, int mcu_type, char *fw_ver, char *b
 	info.fw_info.mcu_type = mcu_type;
 	info.fw_info.fw_ver = fw_ver;
 	info.fw_info.build_date = build_date;
-	info.fw_info.fw_ver_long = fw_ver_long;
+	/*info.fw_info.fw_ver_long = fw_ver_long;*/
 
 	if (mac_dev->ops->get_info)
 		mac_dev->ops->get_info(&mac_dev->hw, MAC_INFO_MCU, &info);

@@ -22,7 +22,8 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: timer_list 的 pObj 与 timer_lock 改用 %p 散列地址, TimerValue 标注 ms
+ * - ECR-v11-121: timer_list 的 pObj 与 timer_lock 使用 %p 散列地址, TimerValue 标注 ms 并按无符号长整型输出; 锁内复制字段、锁外打印, 避免长持锁;
+ *   快照分配使用可睡眠接口, 列表变化或容量不足时打印提示
  */
 #include	"rt_config.h"
 
@@ -1387,6 +1388,18 @@ void physical_device_timer_list_release(
 	}
 }
 
+/* ECR-v11-121: 锁外打印使用的定时器字段快照 */
+struct timer_list_snapshot {
+	BOOLEAN Valid;
+	BOOLEAN PeriodicType;
+	BOOLEAN Repeat;
+	BOOLEAN State;
+	ULONG TimerValue;
+	void *pTimer;
+	NDIS_SPIN_LOCK *timer_lock;
+	VOID *pCaller;
+};
+
 /**
  * @brief Show the timer list of a physical device.
  *
@@ -1401,33 +1414,77 @@ void physical_device_show_timer_list(void *ph_dev_obj)
 	LIST_RESOURCE_OBJ_ENTRY *pObj;
 	RALINK_TIMER_STRUCT *pTimer;
 	unsigned long flags = 0;
+	/* ECR-v11-121: 快照数组与容量计数 */
+	struct timer_list_snapshot *snap = NULL;
+	UINT32 alloc_cnt = 0, snap_cnt = 0, list_size = 0, i;
+	BOOLEAN truncated = FALSE;
 
-	RTMP_SPIN_LOCK_IRQSAVE(&ph_dev->TimerSemLock, &flags);
 	pRscList = &ph_dev->RscTimerCreateList;
-	/* try to find old entry */
-	pObj = (LIST_RESOURCE_OBJ_ENTRY *)(pRscList->pHead);
-	MTWF_PRINT("Timer List Size:%d\n", pRscList->size);
+
+	/* ECR-v11-121: 锁内读取当前定时器列表长度 */
+	RTMP_SPIN_LOCK_IRQSAVE(&ph_dev->TimerSemLock, &flags);
+	alloc_cnt = pRscList->size;
+	RTMP_SPIN_UNLOCK_IRQRESTORE(&ph_dev->TimerSemLock, &flags);
+
+	/* ECR-v11-121: show 路径在进程上下文, 使用可睡眠分配避免大块 GFP_ATOMIC 分配失败 */
+	if (alloc_cnt > 0 &&
+	    os_alloc_mem_suspend(NULL, (UCHAR **)&snap, sizeof(*snap) * alloc_cnt) == NDIS_STATUS_SUCCESS) {
+		RTMP_SPIN_LOCK_IRQSAVE(&ph_dev->TimerSemLock, &flags);
+		pObj = (LIST_RESOURCE_OBJ_ENTRY *)(pRscList->pHead);
+		list_size = pRscList->size;
+		while (pObj && snap_cnt < alloc_cnt) {
+			pTimer = (RALINK_TIMER_STRUCT *)pObj->pRscObj;
+			if (pTimer) {
+				snap[snap_cnt].Valid = pTimer->Valid;
+				snap[snap_cnt].PeriodicType = pTimer->PeriodicType;
+				snap[snap_cnt].Repeat = pTimer->Repeat;
+				snap[snap_cnt].State = pTimer->State;
+				snap[snap_cnt].TimerValue = pTimer->TimerValue;
+				snap[snap_cnt].pTimer = pTimer;
+				snap[snap_cnt].timer_lock = pTimer->timer_lock;
+				snap[snap_cnt].pCaller = pTimer->pCaller;
+				snap_cnt++;
+			}
+			pObj = pObj->pNext;
+		}
+		if (pObj || list_size > alloc_cnt)
+			truncated = TRUE;
+		RTMP_SPIN_UNLOCK_IRQRESTORE(&ph_dev->TimerSemLock, &flags);
+	} else {
+		RTMP_SPIN_LOCK_IRQSAVE(&ph_dev->TimerSemLock, &flags);
+		list_size = pRscList->size;
+		RTMP_SPIN_UNLOCK_IRQRESTORE(&ph_dev->TimerSemLock, &flags);
+	}
+
+	/* ECR-v11-121: 锁内仅复制定时器字段, 锁外打印, 避免长日志在自旋锁与关中断下输出 */
+	MTWF_PRINT("Timer List Size:%u\n", list_size);
 	MTWF_PRINT("=====================================\n");
-
-	while (1) {
-		if (pObj == NULL)
-			break;
-
-		pTimer = (RALINK_TIMER_STRUCT *)pObj->pRscObj;
-		pObj = pObj->pNext;
-		MTWF_PRINT("Valid:%d\n", pTimer->Valid);
-		/* ECR-v11-121: pObj 与 timer_lock 指针改用 %p 散列输出, 不打印裸内核地址 */
-		MTWF_PRINT("pObj:%p\n", pTimer);
-		MTWF_PRINT("PeriodicType:%d\n", pTimer->PeriodicType);
-		MTWF_PRINT("Repeat:%d\n", pTimer->Repeat);
-		MTWF_PRINT("State:%d\n", pTimer->State);
-		/* ECR-v11-121: TimerValue 单位为毫秒 (rtmp_timer.h 注释) */
-		MTWF_PRINT("TimerValue(ms):%ld\n", pTimer->TimerValue);
-		MTWF_PRINT("timer_lock:%p\n", pTimer->timer_lock);
-		MTWF_PRINT("pCaller:%pS\n", pTimer->pCaller);
+	if (!snap) {
+		if (list_size > 0) {
+			if (alloc_cnt > 0)
+				MTWF_PRINT("timer list snapshot allocation failed\n");
+			else
+				MTWF_PRINT("timer list changed during snapshot\n");
+		}
+		return;
+	}
+	/* ECR-v11-121: pObj 与 timer_lock 指针使用 %p 散列输出, 不打印裸内核地址 */
+	for (i = 0; i < snap_cnt; i++) {
+		MTWF_PRINT("Valid:%d\n", snap[i].Valid);
+		MTWF_PRINT("pObj:%p\n", snap[i].pTimer);
+		MTWF_PRINT("PeriodicType:%d\n", snap[i].PeriodicType);
+		MTWF_PRINT("Repeat:%d\n", snap[i].Repeat);
+		MTWF_PRINT("State:%d\n", snap[i].State);
+		/* ECR-v11-121: TimerValue 单位为毫秒 (rtmp_timer.h 注释), 按无符号长整型输出 */
+		MTWF_PRINT("TimerValue(ms):%lu\n", snap[i].TimerValue);
+		MTWF_PRINT("timer_lock:%p\n", snap[i].timer_lock);
+		MTWF_PRINT("pCaller:%pS\n", snap[i].pCaller);
 		MTWF_PRINT("=====================================\n");
 	}
-	RTMP_SPIN_UNLOCK_IRQRESTORE(&ph_dev->TimerSemLock, &flags);
+	/* ECR-v11-121: 快照容量不足时提示输出记录可能不完整 */
+	if (truncated)
+		MTWF_PRINT("timer list truncated, snapshot capacity %u\n", alloc_cnt);
+	os_free_mem(snap);
 }
 
 /**

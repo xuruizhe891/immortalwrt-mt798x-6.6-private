@@ -18,6 +18,13 @@
 	mt_cmd.c
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: MtCmdGetTestEngine 使用对齐的 UINT32 响应缓冲, 命令成功时读取结果, 失败返回 0;
+ *   MtCmdGetWifiInterruptCntRsp 校验响应长度并按 WIFI_INTERRUPT_NUM_MAX 与剩余长度限制响应项数;
+ *   eapEventDispatcher 入口校验载荷非空与事件 ID 长度, 以字节复制读取事件 ID
+ */
+
 #ifdef COMPOS_WIN
 #include "MtConfig.h"
 #if defined(EVENT_TRACING)
@@ -671,17 +678,21 @@ INT32 MtCmdGetTestEngine(RTMP_ADAPTER *pAd,
 #else
 	struct _UNI_CMD_TEST_CTRL_T TestCtrl;
 #endif
-	unsigned char payload[4];
+	UINT32 payload = 0;/*ECR-v11-121*/
 
 	os_zero_mem(&TestCtrl, sizeof(TestCtrl));
 	TestCtrl.ucAction = ACTION_GET_ENGINE;
 	TestCtrl.u.rRfATInfo.u4FuncIndex = id;
 	TestCtrl.u.rRfATInfo.Data.u4FuncData = data;
 
-	ret = MtCmdRfTest(pAd, TestCtrl, payload, 4);
+	ret = MtCmdRfTest(pAd, TestCtrl, (char *)&payload, sizeof(payload));/*ECR-v11-121*/
 
+	/* ECR-v11-121: 响应缓冲使用对齐的 UINT32 payload; 仅在命令成功且回调写入结果后读取, 失败时返回 0 */
 	if (ret_data) {
-		*ret_data = le2cpu32(*(UINT32 *) payload);
+		if (ret == NDIS_STATUS_SUCCESS)
+			*ret_data = le2cpu32(payload);
+		else
+			*ret_data = 0;
 		MTWF_DBG(pAd, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
 				"ret Data: 0x%x\n", *ret_data);
 	} else {
@@ -10281,16 +10292,34 @@ error:
 static VOID MtCmdGetWifiInterruptCntRsp(struct cmd_msg *msg,
 										char *Data, UINT16 Len)
 {
-	INT32 i;
+	UINT32 i;/*ECR-v11-121*/
+	UINT16 fixed_len = offsetof(EXT_EVENT_MAC_INFO_T,
+		aucMacInfoResult.WifiIntCntResult.u4WifiInterruptCounter);/*ECR-v11-121*/
 	EXT_EVENT_MAC_INFO_T *pWifiInterruptCntCmdResult =
 		(EXT_EVENT_MAC_INFO_T *)Data;
 	UINT32 *pWifiInterruptCnt = (UINT32 *)msg->attr.rsp.wb_buf_in_calbk;
-	UINT32 *pResultWifiInterruptCounter =
-		pWifiInterruptCntCmdResult->aucMacInfoResult.WifiIntCntResult.u4WifiInterruptCounter;
+	UINT32 *pResultWifiInterruptCounter = NULL;/*ECR-v11-121*/
+	UINT8 num;/*ECR-v11-121*/
 
+	/* ECR-v11-121: 短响应或目标缓冲为空直接返回; 项数受请求上限与响应剩余长度限制 */
+	if (!Data || !pWifiInterruptCnt || Len < fixed_len) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+				 "Get Wifi Interrupt Counter invalid payload (len=%u)\n", Len);
+		return;
+	}
+
+	/*ECR-v11-121*/
 	if (pWifiInterruptCntCmdResult->u2MacInfoId ==
 		cpu2le16(MAC_INFO_TYPE_WIFI_INT_CNT)) {
-		for (i = 0; i < pWifiInterruptCntCmdResult->aucMacInfoResult.WifiIntCntResult.ucWifiInterruptNum; i++) {
+		pResultWifiInterruptCounter =
+			pWifiInterruptCntCmdResult->aucMacInfoResult.WifiIntCntResult.u4WifiInterruptCounter;
+		num = pWifiInterruptCntCmdResult->aucMacInfoResult.WifiIntCntResult.ucWifiInterruptNum;
+		if (num > WIFI_INTERRUPT_NUM_MAX)
+			num = WIFI_INTERRUPT_NUM_MAX;
+		if (num > (Len - fixed_len) / sizeof(UINT32))
+			num = (Len - fixed_len) / sizeof(UINT32);
+
+		for (i = 0; i < num; i++) {
 			*pWifiInterruptCnt = le2cpu32(*pResultWifiInterruptCounter);
 			pWifiInterruptCnt++;
 			pResultWifiInterruptCounter++;
@@ -14123,9 +14152,17 @@ static VOID ShowEapIPIValueCallback(char *rsp_payload, UINT16 rsp_payload_len)
 VOID eapEventDispatcher(struct cmd_msg *msg, char *rsp_payload,
 							UINT16 rsp_payload_len)
 {
-	UINT32 u4EventId = (*(UINT32 *)rsp_payload);
+	UINT32 u4EventId = 0;/*ECR-v11-121*/
 	char *pData = (rsp_payload);
 	UINT16 len = (rsp_payload_len);
+
+	/* ECR-v11-121: 分发入口校验载荷非空与事件 ID 长度, 用字节复制避免未对齐读取 */
+	if (rsp_payload == NULL || rsp_payload_len < (UINT16)sizeof(u4EventId)) {
+		MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_ERROR,
+			 "invalid rsp payload len %u\n", (UINT32)rsp_payload_len);
+		return;
+	}
+	NdisMoveMemory(&u4EventId, rsp_payload, sizeof(u4EventId));/*ECR-v11-121*/
 
 	MTWF_DBG(NULL, DBG_CAT_FW, CATFW_DBGINFO, DBG_LVL_INFO,
 			 "u4EventId = %u, len = %u\n", u4EventId, len);

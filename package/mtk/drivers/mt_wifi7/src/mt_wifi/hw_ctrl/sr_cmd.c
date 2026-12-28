@@ -19,8 +19,25 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-110: ShowSrMeshTopoLock 与 ShowSrMeshStaModeRptLock 改用用户可见打印
- * - ECR-v11-121: SR/CSR 提示命令名与拼写修正, 去掉 show 后多余空格; ShowSrSelfSrgInfo 初始化 ArgNum 并补用法提示; CSRInfo/CSRFixNofiyPwr/CSRFixRate 参数错误补用法示例并修正 CSRFixNofiyPwr 查询失败提示拼写; 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0; 超过 DBG_PRINT_BUF_SIZE 的提示与 PrintSrCap/PrintSrCond 输出拆成多条; set 提示命令名与参数格式修正; CSR set 命令 sscanf 参数个数校验改 != 并初始化目标索引; ShowSrTxCount 格式错误期望值改 SR_CMD_GET_DEFAULT_ARG_NUM; ShowSrMeshstaTh 去掉复制粘贴的旧命令回退
+ * - ECR-v11-121: SR/CSR 提示命令名与拼写修正, 去掉 show 后多余空格; ShowSrSelfSrgInfo 初始化 ArgNum 并补用法提示;
+ *   ShowCsrInfo/ShowCsrFixNofiyPwr/ShowCsrFixRate 改用局部 strsep 与 kstrtoul 严格解析 staId-apId 并限制 8 位;
+ *   CSRInfo/CSRFixNofiyPwr/CSRFixRate 参数错误补用法示例并修正 CSRFixNofiyPwr 查询失败提示拼写;
+ *   用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0; 超过 DBG_PRINT_BUF_SIZE 的提示与 PrintSrCap/PrintSrCond 输出拆成多条;
+ *   set 提示命令名与参数格式修正; CSR set 命令 sscanf 参数个数校验改 != 并初始化目标索引;
+ *   ShowSrTxCount 格式错误期望值改 SR_CMD_GET_DEFAULT_ARG_NUM; ShowSrMeshstaTh 去掉复制粘贴的旧命令回退;
+ *   UniSrCmdShow 空串占位参数按 0 下发并初始化 u4Value, 大端分支对解析后的 u4Value 做字节序转换; 改用局部游标 strsep 与 kstrtoul 严格解析单段数值并拒绝越界或多余分段;
+ *   ShowSrInfo/ShowSrSelfSrgInfo/ShowSrTxCount 支持空参默认值, ShowSrTxCount 补 wlanid 上界; ShowSrInfo/ShowSrSelfSrgInfo/ShowSrTxCount 改局部 strsep 严格解析并拒绝越界或多余分段;
+ *   ShowSrMeshTopoUpdateParams 的 FH SSID 按 ssid_len 与 MAX_LEN_OF_SSID 限长输出;
+ *   SR/CSR 命令与事件回显统一使用 MTWF_PRINT 用户可见打印, 不受调试类别与等级过滤; PrintSrCond 补 fgSrRcpiEhtRateEn;
+ *   PrintSrStaInfo 字段索引判界并修正 Invalid 拼写; PrintSrDropTaInfo 拒绝超过 SR_STA_NUM 的 STA 索引; PrintSrCnt 补十六进制提示、修正 Invalid 拼写并按完整 32 位 PPDU 类型判界; PrintSrSd 规则与状态名称索引判界并回退 Unknown; PrintSrSiga 旧命令打印路径检查 wdev 非空; SetSrMeshStaThreshold 的 WdevIdx 按 wdev_list 容量判界, RSSI 按 INT8 范围严格解析;
+ *   UniEventSRHandler 判空并按 TLV 声明长度判界, TAG_LEN 为 0 按实际载荷、超长按实际载荷, 按 TAG_ID 分派;
+ *   各 SR/CSR 事件回调按结构体大小判界, UniCsrEventFixPwr/FixRate 补 u1Mode 越界检查; PrintSharedStaRaInfo/PrintSharingStaRaInfo 与 PrintSrEvent 的名称表按数组容量判界, PrintSrSrgBitmap/PrintSrCnt/PrintSrSd 按 RAM_BAND_NUM 判界 dbdc 索引;
+ *   UniPrintSrEvent 的 u4Value 输出附事件名称;
+ *   修复 set 命令参数校验变量错配、RCPI 表全部分段解析、BIT 上界含端点导致的截断与窄化解析;
+ *   BSSID 索引按 SR_BSSID_OMAC_OFFSET 换算并在越界时拒绝; set 参数校验补空参数、空指针与调试日志判空，BHMesh SRG 位图发送前清零;
+ *   修正 UniCmdSRUpdateGloVarStaInfo 分配大小、CSR 复位 TLV 长度与清零、CSR set 参数校验与失败不发送、set 返回值与位图移位;
+ *   PrintSrStaInfo/PrintSharedStaRaInfo/PrintSharingStaRaInfo 的 PER 下溢保护与名称表 char 类型，UniSrSrgBitmap 的 dbdc 索引判界;
+ *   旧 EventSrHandler 按事件结构体大小判界
  */
 #include "rt_config.h"
 /*For HWITS00021718*/
@@ -220,7 +237,7 @@ NDIS_STATUS SrSwitchToApCliMode(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev, 
 	if (wdev != NULL) {
 		u1DbdcIdx = HcGetBandByWdev(wdev);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		"wdev == NULL\n");
 		return NDIS_STATUS_FAILURE;
 	}
@@ -247,9 +264,11 @@ NDIS_STATUS SrSwitchToApCliMode(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev, 
 		Status = UniSrCmd(pAd, UNI_CMD_SR_CFG_SR_SR_APCLI_MODE, u1DbdcIdx, TRUE, TRUE);
 
 		/*Update fgSrApCliMode*/
-		pAd->CommonCfg.fgSrApCliMode = TRUE;
+		/* ECR-v11-121: 命令失败时不更新本地标志并返回实际结果 */
+		if (Status == NDIS_STATUS_SUCCESS)
+			pAd->CommonCfg.fgSrApCliMode = TRUE;
 	}
-	return NDIS_STATUS_SUCCESS;
+	return Status;
 }
 
 
@@ -262,7 +281,7 @@ NDIS_STATUS SrDisSrBfrConnected(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev, 
 	if (wdev != NULL) {
 		u1DbdcIdx = HcGetBandByWdev(wdev);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		"wdev == NULL\n");
 		return NDIS_STATUS_FAILURE;
 	}
@@ -299,7 +318,7 @@ NDIS_STATUS SrDisSrBfrConnected(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev, 
 		Status = SrCmd(pAd, &rSrCmd);
 #endif
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 			 "Set SRSDEnable[%d]=%d Fail!\n", u1DbdcIdx, FALSE);
 			return NDIS_STATUS_FAILURE;
 		}
@@ -316,7 +335,7 @@ NDIS_STATUS SrDisSrBfrConnected(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev, 
 		Status = SrCmd(pAd, &rSrCmd);
 #endif
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 			 "Set SREnable[%d]=%d Fail!\n", u1DbdcIdx, FALSE);
 			return NDIS_STATUS_FAILURE;
 		}
@@ -337,7 +356,7 @@ NDIS_STATUS SrDisSrBfrConnected(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev, 
 #endif
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 			 "Set SREnable[%d]=%d Fail!\n",  u1DbdcIdx,
 			  pAd->CommonCfg.SREnable);
 			return NDIS_STATUS_FAILURE;
@@ -361,7 +380,7 @@ NDIS_STATUS SrDisSrBfrConnected(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev, 
 
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 			 "Set SRSDEnable[%d]=%d Fail!\n", u1DbdcIdx,
 			  pAd->CommonCfg.SRSDEnable);
 			return NDIS_STATUS_FAILURE;
@@ -471,7 +490,7 @@ NDIS_STATUS SrMbssInit(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev)
 #endif
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		 "Set SREnable[%d]=%d Fail!\n",  u1DbdcIdx,
 		  pAd->CommonCfg.SREnable);
 	}
@@ -490,7 +509,7 @@ NDIS_STATUS SrMbssInit(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev)
 #endif
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		 "Set SRMode[%d]=%d Fail!\n", u1DbdcIdx,
 		  pAd->CommonCfg.SRMode);
 	}
@@ -509,7 +528,7 @@ NDIS_STATUS SrMbssInit(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev)
 #endif
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		 "Set SRSDEnable[%d]=%d Fail!\n", u1DbdcIdx,
 		  pAd->CommonCfg.SRSDEnable);
 	}
@@ -528,7 +547,7 @@ NDIS_STATUS SrMbssInit(IN PRTMP_ADAPTER pAd, IN struct wifi_dev *wdev)
 #endif
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		 "Set SRDPDEnable[%d]=%d Fail!\n", u1DbdcIdx,
 		  pAd->CommonCfg.SRDPDEnable);
 	}
@@ -589,7 +608,7 @@ NDIS_STATUS SrMeshSrEnable(IN PRTMP_ADAPTER pAd, IN UINT8 band_idx, IN UINT_8 Sr
 	Status = SrCmd(pAd, &rSrCmd);
 #endif
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "SrMode:%u\n", SrEnable);
+	MTWF_PRINT( "SrMode:%u\n", SrEnable);
 
 	return Status;
 }
@@ -608,6 +627,9 @@ NDIS_STATUS SrBHMeshSrgBitmap(IN PRTMP_ADAPTER pAd, IN UINT8 band_idx,
 
 	if (u1DbdcIdx >= MAX_NUM_BAND)
 		return NDIS_STATUS_FAILURE;
+
+	/* ECR-v11-121: 清零未使用 band 的字段，避免栈上残留数据进入命令载荷 */
+	os_zero_mem(&rSrCmdSrMeshSrgBitmap, sizeof(rSrCmdSrMeshSrgBitmap));
 
 #ifdef WIFI_UNIFIED_COMMAND
 	rSrCmdSrMeshSrgBitmap.u2Tag = UNI_CMD_SR_BH_MESH_SR_BITMAP;
@@ -713,10 +735,10 @@ NDIS_STATUS SrFindBHWcid(PRTMP_ADAPTER pAd, UINT_8 u1DbdcIdx, PUINT_8 pBHMac)
 	UINT_16 wcid = 0;
 	struct wifi_dev *wdev = NULL;
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_DEBUG,
-		"BH MAC: %02X:%02X:%02X:%02X:%02X:%02X\n", PRINT_MAC(pBHMac));
-
 	if (pBHMac) {
+		/* ECR-v11-121: 空指针检查后再打印 MAC，避免解引用空指针 */
+		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_DEBUG,
+			"BH MAC: %02X:%02X:%02X:%02X:%02X:%02X\n", PRINT_MAC(pBHMac));
 		if (!MAC_ADDR_EQUAL(pBHMac, BROADCAST_ADDR) && !MAC_ADDR_EQUAL(pBHMac, ZERO_MAC_ADDR)) {
 			pEntry = MacTableLookup(pAd, pBHMac);
 
@@ -882,7 +904,7 @@ VOID SrMeshTopologyUpdatePerBand(struct _RTMP_ADAPTER *pAd, UINT_8 u1DbdcIdx)
 	Status = SrSetRemoteFHRssi(pAd, u1DbdcIdx, Rssi, u1RemoteFhStat);
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"SrSetRemoteFHRssi Failed for band:%u!\n",
 			u1DbdcIdx);
 		goto error;
@@ -892,7 +914,7 @@ VOID SrMeshTopologyUpdatePerBand(struct _RTMP_ADAPTER *pAd, UINT_8 u1DbdcIdx)
 		prParams->topo_params.map_remote_bh_mac);
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"SrFindBHWcid Failed for band:%u!\n",
 			u1DbdcIdx);
 		goto error;
@@ -901,7 +923,7 @@ VOID SrMeshTopologyUpdatePerBand(struct _RTMP_ADAPTER *pAd, UINT_8 u1DbdcIdx)
 	Status = IsInRange(prParams->topo_params.map_dev_sr_support_mode, 0, 0, 2);
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Band:%u MapDevSrSupportMode:%u should be [0,2]!\n",
 			u1DbdcIdx, prParams->topo_params.map_dev_sr_support_mode);
 		goto error;
@@ -913,7 +935,7 @@ VOID SrMeshTopologyUpdatePerBand(struct _RTMP_ADAPTER *pAd, UINT_8 u1DbdcIdx)
 		prParams->topo_params.self_role);
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"SrSetMAPTopo Failed for band:%u MapDevCnt:%u MapDevSrSupportMode:%u SelfRole:%u!\n",
 			u1DbdcIdx, prParams->topo_params.map_dev_count,
 			prParams->topo_params.map_dev_sr_support_mode,
@@ -924,7 +946,7 @@ VOID SrMeshTopologyUpdatePerBand(struct _RTMP_ADAPTER *pAd, UINT_8 u1DbdcIdx)
 	Status = SrSetSrgBitmapRefresh(pAd, u1DbdcIdx);
 
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"SrSetSrgBitmapRefresh Failed for band:%u!\n",
 			u1DbdcIdx);
 		goto error;
@@ -1025,8 +1047,7 @@ NDIS_STATUS SetSrCapSrEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 						Status = IsFlag(u4SrEn, u1ArgNum);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -1041,7 +1062,7 @@ NDIS_STATUS SetSrCapSrEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 					break;
 
 				if (u1ArgNum != rSrCmdSrCap.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrCap.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -1052,14 +1073,15 @@ NDIS_STATUS SetSrCapSrEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 				}
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			/* ECR-v11-121: set 提示命令名与参数格式修正 */
+			MTWF_PRINT(
 				 "iwpriv %s set srcapsren=[SrEn]\n", sr_cmd_ifname(pAd));
 		}
 	} else if (IS_SR_V2(pAd)) {
@@ -1087,8 +1109,7 @@ NDIS_STATUS SetSrCapSrEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 						Status = IsFlag(u4SrEn, u1ArgNum);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -1100,7 +1121,7 @@ NDIS_STATUS SetSrCapSrEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 					break;
 #ifdef WIFI_UNIFIED_COMMAND
 				if (u1ArgNum != SR_CMD_SET_SR_CAP_SREN_CTRL_ARG_NUM) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, SR_CMD_SET_SR_CAP_SREN_CTRL_ARG_NUM);
 					Status = NDIS_STATUS_FAILURE;
@@ -1109,7 +1130,7 @@ NDIS_STATUS SetSrCapSrEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 				Status = UniSrCmd(pAd, UNI_CMD_SR_HW_CAP_SREN, u1DbdcIdx, u4SrEn, isSet);
 #else
 				if (u1ArgNum != rSrCmdSrCap.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrCap.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -1120,18 +1141,19 @@ NDIS_STATUS SetSrCapSrEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 #endif
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			/* ECR-v11-121: set 提示命令名与参数格式修正 */
+			MTWF_PRINT(
 				 "iwpriv %s set srcapsren=[SrEn]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 
 	return Status;
@@ -1229,8 +1251,7 @@ INT SetSrCapAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						Status = IsFlag(u4AmpduTxCntEn, u1ArgNum);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -1242,7 +1263,7 @@ INT SetSrCapAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 
 				if (u1ArgNum != rSrCmdSrCap.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrCap.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -1265,13 +1286,13 @@ INT SetSrCapAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srcap=[SrEn]-[SrgEn]-[NonSrgEn]-[SingleMdpuRtsctsEn]-[HdrDurEn]-[TxopDurEn]-[NonSrgInterPpduPresv]-[SrgInterPpduPresv]-[SrRemTimeEn]-[ProtInSrWinDis]-[TxCmdDlRateSelEn]-[AmpduTxCntEn]\n",
 				 sr_cmd_ifname(pAd));
 		}
@@ -1385,8 +1406,7 @@ INT SetSrCapAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						Status = IsFlag(u4AmpduTxCntEn, u1ArgNum);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -1398,7 +1418,7 @@ INT SetSrCapAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 #ifdef WIFI_UNIFIED_COMMAND
 				if (u1ArgNum != SR_CMD_SET_SR_CAP_ALL_CTRL_ARG_NUM_SR_V2) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, SR_CMD_SET_SR_CAP_ALL_CTRL_ARG_NUM_SR_V2);
 					Status = NDIS_STATUS_FAILURE;
@@ -1406,7 +1426,7 @@ INT SetSrCapAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 #else
 				if (u1ArgNum != rSrCmdSrCap.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						" Format Error! ArgNum = %d != %d\n",
 						u1ArgNum, rSrCmdSrCap.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -1440,23 +1460,23 @@ INT SetSrCapAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srcap=[SrEn]-[SrgEn]-[NonSrgEn]-[SingleMdpuRtsctsEn]-[HdrDurEn]-[TxopDurEn]\n", sr_cmd_ifname(pAd));
 			/* ECR-v11-121: 提示总长超过 DBG_PRINT_BUF_SIZE, 拆成两条输出 */
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "-[NonSrgInterPpduPresv]-[SrgInterPpduPresv]-[SMpduNoTrigEn]-[SrgBssidOrder]-[CtsAfterRts]\n"
 				 "-[SrpOldRxvEn]-[SrpNewRxvEn]-[SrpDataOnlyEn]-[FixedRateSrREn]-[WtblSrREn]\n"
 				 "-[SrRemTimeEn]-[ProtInSrWinDis]-[TxCmdDlRateSelEn]-[AmpduTxCntEn]\n");
 		}
 
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -1577,8 +1597,7 @@ INT SetSrParaAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						      SR_PARA_OBSS_TXPWR_REF_MAX);
 					break;
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG,
-							CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							"set wrong parameters\n");
 						Status = NDIS_STATUS_FAILURE;
 						break;
@@ -1590,7 +1609,7 @@ INT SetSrParaAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 #ifdef WIFI_UNIFIED_COMMAND
 			if (u1ArgNum != SR_CMD_SET_SR_PARA_ALL_CTRL_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					" Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_SR_PARA_ALL_CTRL_ARG_NUM);
 				Status = NDIS_STATUS_FAILURE;
@@ -1598,7 +1617,7 @@ INT SetSrParaAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 #else
 			if (u1ArgNum != rSrCmdSrPara.rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, rSrCmdSrPara.rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -1622,13 +1641,13 @@ INT SetSrParaAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srpara=[NonSrgPdThr]-[SrgPdThr]-[PeriodOfst]-[RcpiSourceSel]-[ObssPdMin]-[ObssPdMinSrg]-[RespTxPwrMode]-[TxPwrRestricMode]-[ObssTxPwrRef]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -1702,7 +1721,7 @@ INT SetSrDropTa(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					u4Address2 = simple_strtol(value, 0, 16);
 					break;
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = NDIS_STATUS_FAILURE;
 						break;
@@ -1715,7 +1734,7 @@ INT SetSrDropTa(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 #ifdef WIFI_UNIFIED_COMMAND
 			if (u1ArgNum != SR_CMD_SET_SR_GLO_VAR_DROP_TA_CTRL_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, SR_CMD_SET_SR_GLO_VAR_DROP_TA_CTRL_ARG_NUM);
 				Status = NDIS_STATUS_FAILURE;
@@ -1734,7 +1753,7 @@ INT SetSrDropTa(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						u1DbdcIdx);
 #else
 			if (u1ArgNum != prSrCmdSrGlobalVarSingleDropTa->rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, prSrCmdSrGlobalVarSingleDropTa->rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -1756,13 +1775,13 @@ INT SetSrDropTa(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif//WIFI_UNIFIED_COMMAND
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 " iwpriv %s set srdropta=[u4DropTaIdx]-[u4Address2]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -1843,7 +1862,7 @@ INT SetSrSta(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						IsInRange(u4SrRateOffset, u1ArgNum, 0, 11);
 					break;
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = NDIS_STATUS_FAILURE;
 						break;
@@ -1855,7 +1874,7 @@ INT SetSrSta(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 
 			if (u1ArgNum != prSrCmdSrGlobalVarSingleDropTa->rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, prSrCmdSrGlobalVarSingleDropTa->rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -1885,13 +1904,13 @@ INT SetSrSta(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srsta=[u4DropTaIdx]-[u4StaIdx]-[u4WlanId]-[u4SrRateOffset]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -1963,7 +1982,7 @@ INT SetSrStaInit(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					    IsInRange(u4StaIdx, u1ArgNum, 0, SR_STA_NUM);
 					break;
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = NDIS_STATUS_FAILURE;
 						break;
@@ -1975,7 +1994,7 @@ INT SetSrStaInit(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 
 			if (u1ArgNum != prSrCmdSrGlobalVarSingleDropTa->rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, prSrCmdSrGlobalVarSingleDropTa->rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -1992,13 +2011,13 @@ INT SetSrStaInit(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srstainit=[u4DropTaIdx]-[u4StaIdx]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -2093,8 +2112,7 @@ INT SetSrCondAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 							      SR_COND_PERIOD_LIMIT_MAX);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -2106,7 +2124,7 @@ INT SetSrCondAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 
 				if (u1ArgNum != rSrCmdSrCond.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrCond.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -2127,13 +2145,13 @@ INT SetSrCondAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srcond=[SrRcpiCckRateEn]-[SrMacRcpiRateEn]-[SrRxvRcpiRateEn]-[SrRcpiHeRateEn]-[u4SrRcpiVhtRateEn]-[SrRcpiHtRateEn]-[SrRcpiLgRateEn]-[SrRxvEntry]-[SrPeriodLimitEn]-[SrPeriodLimit]\n", sr_cmd_ifname(pAd));
 		}
 	} else if (IS_SR_V2(pAd)) {
@@ -2198,7 +2216,7 @@ INT SetSrCondAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						break;
 					case 8:
 						u4SrRcpiEhtRateEn = os_str_tol(value, 0, 10);
-						Status = IsFlag(u4SrRxvEntry, u1ArgNum);
+						Status = IsFlag(u4SrRcpiEhtRateEn, u1ArgNum);/*ECR-v11-121*/
 						break;
 					case 9:
 						u4SrRxvEntry = os_str_tol(value, 0, 10);
@@ -2214,8 +2232,7 @@ INT SetSrCondAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 							      SR_COND_PERIOD_LIMIT_MAX);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -2227,7 +2244,7 @@ INT SetSrCondAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 #ifdef WIFI_UNIFIED_COMMAND
 				if (u1ArgNum != SR_CMD_SET_SR_COND_ALL_CTRL_ARG_NUM_SR_V2) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						" Format Error! ArgNum = %d != %d\n",
 						u1ArgNum, SR_CMD_SET_SR_COND_ALL_CTRL_ARG_NUM_SR_V2);
 					Status = NDIS_STATUS_FAILURE;
@@ -2235,7 +2252,7 @@ INT SetSrCondAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 #else
 				if (u1ArgNum != rSrCmdSrCond.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrCond.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -2261,17 +2278,18 @@ INT SetSrCondAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-				 "iwpriv %s set srcond=[SrRcpiSel]-[SrRcpiCckRateEn]-[SrMacRcpiRateEn]-[SrRxvRcpiRateEn]-[SrRcpiHeRateEn]-[u4SrRcpiVhtRateEn]-[SrRcpiHtRateEn]-[SrRcpiLgRateEn]-[SrRxvEntry]-[SrPeriodLimitEn]-[SrPeriodLimit]\n", sr_cmd_ifname(pAd));
+			/*ECR-v11-121*/
+			MTWF_PRINT(
+				 "iwpriv %s set srcond=[SrRcpiSel]-[SrRcpiCckRateEn]-[SrMacRcpiRateEn]-[SrRxvRcpiRateEn]-[SrRcpiHeRateEn]-[SrRcpiVhtRateEn]-[SrRcpiHtRateEn]-[SrRcpiLgRateEn]-[SrRcpiEhtRateEn]-[SrRxvEntry]-[SrPeriodLimitEn]-[SrPeriodLimit]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -2320,7 +2338,9 @@ INT SetSrRcpiTblAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		do {
 
 			/* parameter parsing */
-			for (u1ArgNum = 0, value = rstrtok(arg, "-"); value && (u1ArgNum < 12);
+			/* ECR-v11-121: 解析上限覆盖 RCPI 表的全部分段参数 */
+			for (u1ArgNum = 0, value = rstrtok(arg, "-");
+			     value && (u1ArgNum < SR_CMD_SET_SR_RCPI_TBL_ALL_CTRL_ARG_NUM);
 			     value = rstrtok(NULL, "-"), u1ArgNum++) {
 			    if (Status == NDIS_STATUS_FAILURE)
 					break;
@@ -2337,12 +2357,15 @@ INT SetSrRcpiTblAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				case 9:
 				case 10:
 				case 11:
+				/* ECR-v11-121: 补全 RCPI 表其余分段参数解析 */
+				case 12:
+				case 13:
 					i4RcpiTblMcs[u1ArgNum] = simple_strtol(value, 0, 10);
 					i4RcpiTblMcs[u1ArgNum] = i4RcpiTblMcs[u1ArgNum] * (-1);
 					Status = IsInRange(i4RcpiTblMcs[u1ArgNum], u1ArgNum, SR_RCPI_MIN, SR_RCPI_MAX);
 					break;
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = NDIS_STATUS_FAILURE;
 						break;
@@ -2354,7 +2377,7 @@ INT SetSrRcpiTblAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 #ifdef WIFI_UNIFIED_COMMAND
 		if (u1ArgNum != SR_CMD_SET_SR_RCPI_TBL_ALL_CTRL_ARG_NUM) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				" Format Error! ArgNum = %d != %d\n",
 				u1ArgNum, SR_CMD_SET_SR_RCPI_TBL_ALL_CTRL_ARG_NUM);
 			Status = NDIS_STATUS_FAILURE;
@@ -2362,7 +2385,7 @@ INT SetSrRcpiTblAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		}
 #else
 			if (u1ArgNum != rSrCmdSrRcpiTbl.rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, rSrCmdSrRcpiTbl.rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -2379,14 +2402,15 @@ INT SetSrRcpiTblAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			 "iwpriv %s set srrcpitbl=[RcpiTblMcs[0]]-...-[RcpiTblMcs[11]]\n", sr_cmd_ifname(pAd));
+		/*ECR-v11-121*/
+		MTWF_PRINT(
+			 "iwpriv %s set srrcpitbl=[RcpiTblMcs[0]]-...-[RcpiTblMcs[13]]\n", sr_cmd_ifname(pAd));
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -2454,19 +2478,18 @@ INT SetSrRcpiTblOfstAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						break;
 					case 4:
 						u4DcmRcpiOfst = simple_strtol(value, 0, 10);
-						Status = IsInRange(u4LdpcRcpiOfst, u1ArgNum, 0, BIT8);
+						Status = IsInRange(u4DcmRcpiOfst, u1ArgNum, 0, BIT8);/*ECR-v11-121*/
 						break;
 					case 5:
 						u4MacRcpiOfst = simple_strtol(value, 0, 10);
-						Status = IsInRange(u4LdpcRcpiOfst, u1ArgNum, 0, BIT8);
+						Status = IsInRange(u4MacRcpiOfst, u1ArgNum, 0, BIT8);/*ECR-v11-121*/
 						break;
 					case 6:
 						u4SigRcpiOfst = simple_strtol(value, 0, 10);
-						Status = IsInRange(u4LdpcRcpiOfst, u1ArgNum, 0, BIT8);
+						Status = IsInRange(u4SigRcpiOfst, u1ArgNum, 0, BIT8);/*ECR-v11-121*/
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -2478,7 +2501,7 @@ INT SetSrRcpiTblOfstAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 
 				if (u1ArgNum != rSrCmdSrRcpiTblOfst.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrRcpiTblOfst.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -2511,13 +2534,13 @@ INT SetSrRcpiTblOfstAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srrcpitblofst=[RxBwRcpiOfst]-[StbcRcpiOfst]-[NumAntRcpiOfst]-[LdpcRcpiOfst]-[DcmRcpiOfst]-[MacRcpiOfst]-[SigRcpiOfst]\n", sr_cmd_ifname(pAd));
 		}
 
@@ -2583,8 +2606,7 @@ INT SetSrRcpiTblOfstAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						Status = IsInRange(u4BfRcpiOfst, u1ArgNum, 0, BIT4);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -2597,7 +2619,7 @@ INT SetSrRcpiTblOfstAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 #ifdef WIFI_UNIFIED_COMMAND
 				if (u1ArgNum != SR_CMD_SET_SR_RCPI_TBL_OFST_ALL_CTRL_ARG_NUM_SR_V2) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						" Format Error! ArgNum = %d != %d\n",
 						u1ArgNum, SR_CMD_SET_SR_RCPI_TBL_OFST_ALL_CTRL_ARG_NUM_SR_V2);
 					Status = NDIS_STATUS_FAILURE;
@@ -2605,7 +2627,7 @@ INT SetSrRcpiTblOfstAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 #else
 				if (u1ArgNum != rSrCmdSrRcpiTblOfst.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrRcpiTblOfst.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -2647,18 +2669,18 @@ INT SetSrRcpiTblOfstAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srrcpitblofst=[RxBwRcpiOfst]-[StbcRcpiOfst]-[NumAntRcpiOfst]-[LdpcRcpiOfst]-[DcmRcpiOfst]-[MacRcpiOfst]-[SigRcpiOfst]-[BfRcpiOfst]\n", sr_cmd_ifname(pAd));
 		}
 
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -2723,8 +2745,7 @@ INT SetSrQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						u4SrBackOffMask = simple_strtol(value, 0, 10);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -2736,7 +2757,7 @@ INT SetSrQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 
 				if (u1ArgNum != rSrCmdSrQCtrl.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrQCtrl.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -2754,13 +2775,13 @@ INT SetSrQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 " iwpriv %s set srqctrl=[SrRxRptEn]-[SrCw]-[SrSuspend]-[SrBackOffMask]\n", sr_cmd_ifname(pAd));
 		}
 	} else if (IS_SR_V2(pAd)) {
@@ -2815,8 +2836,7 @@ INT SetSrQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						u4SrBackOffEnable = simple_strtol(value, 0, 16);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -2828,7 +2848,7 @@ INT SetSrQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 #ifdef WIFI_UNIFIED_COMMAND
 				if (u1ArgNum != SR_CMD_SET_SR_Q_CTRL_ALL_CTRL_ARG_NUM_SR_V2) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 					" Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_SR_Q_CTRL_ALL_CTRL_ARG_NUM_SR_V2);
 				Status = NDIS_STATUS_FAILURE;
@@ -2836,7 +2856,7 @@ INT SetSrQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 #else
 				if (u1ArgNum != rSrCmdSrQCtrl.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						" Format Error! ArgNum = %d != %d\n",
 						u1ArgNum, rSrCmdSrQCtrl.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -2864,17 +2884,17 @@ INT SetSrQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srqctrl=[SrRxRptEn]-[SrCw]-[SrSuspend]-[SrDisSwAifsDis]-[SrBackOffMask]-[u4SrBackOffEnable]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -2934,26 +2954,26 @@ INT SetSrIBPDAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				switch (u1ArgNum) {
 				case 0:
 					u4InterBssByHdrBssid = simple_strtol(value, 0, 16);
-					Status = IsInRange(u4InterBssByHdrBssid, u1ArgNum, 0, BIT8);
+					Status = IsInRange(u4InterBssByHdrBssid, u1ArgNum, 0, BIT8 - 1);/*ECR-v11-121*/
 					break;
 				case 1:
 					u4InterBssByMu = simple_strtol(value, 0, 16);
-					Status = IsInRange(u4InterBssByMu, u1ArgNum, 0, BIT8);
+					Status = IsInRange(u4InterBssByMu, u1ArgNum, 0, BIT8 - 1);/*ECR-v11-121*/
 					break;
 				case 2:
 					u4InterBssByPbssColor = simple_strtol(value, 0, 16);
-					Status = IsInRange(u4InterBssByPbssColor, u1ArgNum, 0, BIT8);
+					Status = IsInRange(u4InterBssByPbssColor, u1ArgNum, 0, BIT8 - 1);/*ECR-v11-121*/
 					break;
 				case 3:
 					u4InterBssByPaid = simple_strtol(value, 0, 16);
-					Status = IsInRange(u4InterBssByPaid, u1ArgNum, 0, BIT8);
+					Status = IsInRange(u4InterBssByPaid, u1ArgNum, 0, BIT8 - 1);/*ECR-v11-121*/
 					break;
 				case 4:
 					u4InterBssByBssColor = simple_strtol(value, 0, 16);
-					Status = IsInRange(u4InterBssByBssColor, u1ArgNum, 0, BIT8);
+					Status = IsInRange(u4InterBssByBssColor, u1ArgNum, 0, BIT8 - 1);/*ECR-v11-121*/
 					break;
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = NDIS_STATUS_FAILURE;
 						break;
@@ -2965,7 +2985,7 @@ INT SetSrIBPDAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 #ifdef WIFI_UNIFIED_COMMAND
 			if (u1ArgNum != SR_CMD_SET_SR_IBPD_ALL_CTRL_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					" Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_SR_IBPD_ALL_CTRL_ARG_NUM);
 				Status = NDIS_STATUS_FAILURE;
@@ -2973,7 +2993,7 @@ INT SetSrIBPDAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 #else
 			if (u1ArgNum != rSrCmdSrIBPD.rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, rSrCmdSrIBPD.rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -2993,13 +3013,13 @@ INT SetSrIBPDAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 " iwpriv %s set sribpd=[InterBssByHdrBssid]-[InterBssByMu]-[InterBssByPbssColor]-[InterBssByPaid]-[InterBssByBssColor]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -3049,14 +3069,13 @@ INT SetSrNRTAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					switch (u1ArgNum) {
 					case 0:
 						u4TableIdx = simple_strtol(value, 0, 10);
-						Status = IsInRange(u4TableIdx, u1ArgNum, 0, SR_NRT_ROW_NUM);
+						Status = IsInRange(u4TableIdx, u1ArgNum, 0, SR_NRT_ROW_NUM - 1);/*ECR-v11-121*/
 						break;
 					case 1:
 						u4NRTValue = simple_strtol(value, 0, 10);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -3068,7 +3087,7 @@ INT SetSrNRTAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 
 				if (u1ArgNum != rSrCmdSrNRT.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrNRT.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -3084,13 +3103,13 @@ INT SetSrNRTAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srnrt=[TableIdx]-[NRTValue]\n", sr_cmd_ifname(pAd));
 		}
 	} else if (IS_SR_V2(pAd)) {
@@ -3124,7 +3143,7 @@ INT SetSrNRTAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					switch (u1ArgNum) {
 					case 0:
 						u4TableIdx = simple_strtol(value, 0, 10);
-						Status = IsInRange(u4TableIdx, u1ArgNum, 0, SR_NRT_ROW_NUM);
+						Status = IsInRange(u4TableIdx, u1ArgNum, 0, SR_NRT_ROW_NUM - 1);/*ECR-v11-121*/
 						break;
 					case 1:
 						u4RaTaSel = simple_strtol(value, 0, 10);
@@ -3138,8 +3157,7 @@ INT SetSrNRTAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						u4NRTValue = simple_strtol(value, 0, 16);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -3151,7 +3169,7 @@ INT SetSrNRTAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 #ifdef WIFI_UNIFIED_COMMAND
 				if (u1ArgNum != SR_CMD_SET_SR_NRT_ALL_CTRL_ARG_NUM_SR_V2) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						" Format Error! ArgNum = %d != %d\n",
 						u1ArgNum, SR_CMD_SET_SR_NRT_ALL_CTRL_ARG_NUM_SR_V2);
 					Status = NDIS_STATUS_FAILURE;
@@ -3159,7 +3177,7 @@ INT SetSrNRTAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 #else
 				if (u1ArgNum != rSrCmdSrNRT.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrNRT.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -3182,17 +3200,17 @@ INT SetSrNRTAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srnrt=[TableIdx]-[RaTaSel]-[SwProtect]-[NRTValue]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3212,7 +3230,7 @@ INT SetSrNRTResetAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_NRT_RESET_CTRL, SR_CMD_SET_SR_NRT_RESET_CTRL_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srnrtreset=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -3276,19 +3294,18 @@ INT SetSrNRTCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						break;
 					case 3:
 						u4SrtInRcpiTh = simple_strtol(value, 0, 10);
-						Status = IsInRange(u4SrtInRcpiTh, u1ArgNum, 0, BIT16);
+						Status = IsInRange(u4SrtInRcpiTh, u1ArgNum, 0, BIT16 - 1);/*ECR-v11-121*/
 						break;
 					case 4:
 						u4SrtOutRcpiTh = simple_strtol(value, 0, 10);
-						Status = IsInRange(u4SrtOutRcpiTh, u1ArgNum, 0, BIT16);
+						Status = IsInRange(u4SrtOutRcpiTh, u1ArgNum, 0, BIT16 - 1);/*ECR-v11-121*/
 						break;
 					case 5:
 						u4SrtUsedCntTh = simple_strtol(value, 0, 10);
-						Status = IsInRange(u4SrtUsedCntTh, u1ArgNum, 0, BIT16);
+						Status = IsInRange(u4SrtUsedCntTh, u1ArgNum, 0, BIT16 - 1);/*ECR-v11-121*/
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -3300,7 +3317,7 @@ INT SetSrNRTCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 
 				if (u1ArgNum != rSrCmdSrNRTCtrl.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrNRTCtrl.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -3324,13 +3341,13 @@ INT SetSrNRTCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srnrtctrl=[SrtEn]-[SrtSrpEn]-[SrtAddrOrderEn]-[SrtInRcpiTh]-[SrtOutRcpiTh]-[SrtUsedCntTh]\n", sr_cmd_ifname(pAd));
 		}
 	} else if (IS_SR_V2(pAd)) {
@@ -3380,19 +3397,18 @@ INT SetSrNRTCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						break;
 					case 4:
 						u4SrtInRcpiTh = simple_strtol(value, 0, 16);
-						Status = IsInRange(u4SrtInRcpiTh, u1ArgNum, 0, BIT16);
+						Status = IsInRange(u4SrtInRcpiTh, u1ArgNum, 0, BIT16 - 1);/*ECR-v11-121*/
 						break;
 					case 5:
 						u4SrtOutRcpiTh = simple_strtol(value, 0, 16);
-						Status = IsInRange(u4SrtOutRcpiTh, u1ArgNum, 0, BIT16);
+						Status = IsInRange(u4SrtOutRcpiTh, u1ArgNum, 0, BIT16 - 1);/*ECR-v11-121*/
 						break;
 					case 6:
 						u4SrtUsedCntTh = simple_strtol(value, 0, 16);
-						Status = IsInRange(u4SrtUsedCntTh, u1ArgNum, 0, BIT16);
+						Status = IsInRange(u4SrtUsedCntTh, u1ArgNum, 0, BIT16 - 1);/*ECR-v11-121*/
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -3404,7 +3420,7 @@ INT SetSrNRTCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 #ifdef WIFI_UNIFIED_COMMAND
 				if (u1ArgNum != SR_CMD_SET_SR_NRT_CTRL_ALL_CTRL_ARG_NUM_SR_V2) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, SR_CMD_SET_SR_NRT_CTRL_ALL_CTRL_ARG_NUM_SR_V2);
 					Status = NDIS_STATUS_FAILURE;
@@ -3412,7 +3428,7 @@ INT SetSrNRTCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				}
 #else
 				if (u1ArgNum != rSrCmdSrNRTCtrl.rSrCmd.u1ArgNum) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 " Format Error! ArgNum = %d != %d\n",
 						  u1ArgNum, rSrCmdSrNRTCtrl.rSrCmd.u1ArgNum);
 					Status = NDIS_STATUS_FAILURE;
@@ -3442,18 +3458,18 @@ INT SetSrNRTCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srnrtctrl=[SrtEn]-[SrtSrpEn]-[SrtAddrOrderEn]-[SrtByPassCtsAck]-[SrtInRcpiTh]-[SrtOutRcpiTh]-[SrtUsedCntTh]\n", sr_cmd_ifname(pAd));
 		}
 
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3513,11 +3529,11 @@ INT SetSrFNQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					switch (u1ArgNum) {
 					case 0:
 						u4SrpCondDis = simple_strtol(value, 0, 16);
-						Status = IsInRange(u4SrpCondDis, u1ArgNum, 0, BIT16);
+						Status = IsInRange(u4SrpCondDis, u1ArgNum, 0, BIT16 - 1);/*ECR-v11-121*/
 						break;
 					case 1:
 						u4PeriodOfst = simple_strtol(value, 0, 16);
-						Status = IsInRange(u4PeriodOfst, u1ArgNum, 0, BIT8);
+						Status = IsInRange(u4PeriodOfst, u1ArgNum, 0, BIT8 - 1);/*ECR-v11-121*/
 						break;
 					case 2:
 						u4HdrDurEn = simple_strtol(value, 0, 10);
@@ -3536,8 +3552,7 @@ INT SetSrFNQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						Status = IsFlag(u4SrpNavToutRst, u1ArgNum);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -3549,7 +3564,7 @@ INT SetSrFNQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 #ifdef WIFI_UNIFIED_COMMAND
 			if (u1ArgNum != SR_CMD_SET_SR_FNQ_CTRL_ALL_CTRL_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					" Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_SR_FNQ_CTRL_ALL_CTRL_ARG_NUM);
 				Status = NDIS_STATUS_FAILURE;
@@ -3557,7 +3572,7 @@ INT SetSrFNQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 #else
 			if (u1ArgNum != rSrCmdSrFNQCtrl.rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, rSrCmdSrFNQCtrl.rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -3578,17 +3593,17 @@ INT SetSrFNQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srfnqctrl=[SrpCondDis]-[PeriodOfst]-[HdrDurEn]-[TxopDurEn]-[SrpCfendRst]-[SrpNavToutRst]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3640,8 +3655,7 @@ INT SetSrFrmFiltAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						u4SrFrmFilt = simple_strtol(value, 0, 16);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -3653,7 +3667,7 @@ INT SetSrFrmFiltAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 #ifdef WIFI_UNIFIED_COMMAND
 			if (u1ArgNum != SR_CMD_SET_SR_FRM_FILT_ALL_CTRL_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					" Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_SR_FRM_FILT_ALL_CTRL_ARG_NUM);
 				Status = NDIS_STATUS_FAILURE;
@@ -3662,7 +3676,7 @@ INT SetSrFrmFiltAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			Status = UniSrCmd(pAd, UNI_CMD_SR_HW_FRMFILT, u1DbdcIdx, u4SrFrmFilt, isSet);
 #else
 			if (u1ArgNum != rSrCmdSrFrmFilt.rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, rSrCmdSrFrmFilt.rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -3673,17 +3687,17 @@ INT SetSrFrmFiltAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srfrmfilt=[SrFrmFilt]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3742,19 +3756,19 @@ INT SetSrInterPsCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					switch (u1ArgNum) {
 					case 0:
 						u4CondDis = simple_strtol(value, 0, 16);
-						Status = IsInRange(u4CondDis, u1ArgNum, 0, BIT8);
+						Status = IsInRange(u4CondDis, u1ArgNum, 0, BIT8 - 1);/*ECR-v11-121*/
 						break;
 					case 1:
 						u4DurAdj = simple_strtol(value, 0, 16);
-						Status = IsInRange(u4DurAdj, u1ArgNum, 0, BIT8);
+						Status = IsInRange(u4DurAdj, u1ArgNum, 0, BIT8 - 1);/*ECR-v11-121*/
 						break;
 					case 2:
 						u4DurLmt = simple_strtol(value, 0, 16);
-						Status = IsInRange(u4DurLmt, u1ArgNum, 0, BIT8);
+						Status = IsInRange(u4DurLmt, u1ArgNum, 0, BIT8 - 1);/*ECR-v11-121*/
 						break;
 					case 3:
 						u4EntryEn = simple_strtol(value, 0, 16);
-						Status = IsInRange(u4EntryEn, u1ArgNum, 0, BIT8);
+						Status = IsInRange(u4EntryEn, u1ArgNum, 0, BIT8 - 1);/*ECR-v11-121*/
 						break;
 					case 4:
 						u4DurLmtEn = simple_strtol(value, 0, 10);
@@ -3765,8 +3779,7 @@ INT SetSrInterPsCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 						Status = IsFlag(u4InterpsEn, u1ArgNum);
 						break;
 					default:{
-							MTWF_DBG(pAd, DBG_CAT_CFG,
-								CATCFG_SR, DBG_LVL_ERROR,
+							MTWF_PRINT(
 								"set wrong parameters\n");
 							Status = NDIS_STATUS_FAILURE;
 							break;
@@ -3779,7 +3792,7 @@ INT SetSrInterPsCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 #ifdef WIFI_UNIFIED_COMMAND
 			if (u1ArgNum != SR_CMD_SET_SR_INTERPS_CTRL_ALL_CTRL_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					" Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_SR_INTERPS_CTRL_ALL_CTRL_ARG_NUM);
 				Status = NDIS_STATUS_FAILURE;
@@ -3787,7 +3800,7 @@ INT SetSrInterPsCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 #else
 			if (u1ArgNum != rSrCmdSrInterPsCtrl.rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, rSrCmdSrInterPsCtrl.rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -3809,17 +3822,17 @@ INT SetSrInterPsCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srinterpsctrl=[u4CondDis]-[DurAdj]-[DurLmt]-[EntryEn]-[DurLmtEn]-[InterpsEn]\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -3838,7 +3851,7 @@ INT SetSrCfgSrEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsren=1\n", sr_cmd_ifname(pAd));
 	}
 
@@ -3856,7 +3869,7 @@ INT SetSrCfgESrEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = UniSrCmdShow(pAd, arg, UNI_CMD_SR_HW_ENHANCE_SR_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM, TRUE);
 
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set sresren=1\n", sr_cmd_ifname(pAd));
 	}
 
@@ -3877,7 +3890,7 @@ INT SetSrCfgSrSdEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_SD_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrsden=1\n", sr_cmd_ifname(pAd));
 	}
 
@@ -3899,7 +3912,7 @@ INT SetSrCfgSrBf(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_BF, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrbf=1\n", sr_cmd_ifname(pAd));
 	}
 
@@ -3921,7 +3934,7 @@ INT SetSrCfgSrAtf(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_ATF, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsratf=1\n", sr_cmd_ifname(pAd));
 	}
 
@@ -3942,7 +3955,7 @@ INT SetSrCfgSrMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_MODE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrmode=1\n", sr_cmd_ifname(pAd));
 	}
 
@@ -3962,7 +3975,7 @@ INT SetSrCfgDISRTEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_DISRT_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgdisrten=1\n", sr_cmd_ifname(pAd));
 	}
 
@@ -3983,7 +3996,7 @@ INT SetSrCfgDISRTMinRssi(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_DISRT_MIN_RSSI, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgdisrtmin=62 (Range:0 ~ 110)\n", sr_cmd_ifname(pAd));
 	}
 
@@ -4004,7 +4017,7 @@ INT SetSrCfgTxcQueue(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_TXC_QUEUE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgtxcq=1\n", sr_cmd_ifname(pAd));
 	}
 
@@ -4025,7 +4038,7 @@ INT SetSrCfgTxcQid(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_TXC_QID, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgtxcqid=86\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4045,7 +4058,7 @@ INT SetSrCfgTxcPath(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_TXC_PATH, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgtxcpath=1\n", sr_cmd_ifname(pAd));
 	}
 
@@ -4066,7 +4079,7 @@ INT SetSrCfgAcMethod(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_AC_METHOD, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgac=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -4087,7 +4100,7 @@ INT SetSrCfgSrPeriodThr(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_PERIOD_THR, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrperiodthr=480\n", sr_cmd_ifname(pAd));
 	}
 
@@ -4108,7 +4121,7 @@ INT SetSrCfgQueryTxDMethod(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_QUERY_TXD_METHOD, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrquerytxd=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4128,7 +4141,7 @@ INT SetSrCfgSrSdCgRatio(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_SD_CG_RATIO, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrsdcg=800\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4148,7 +4161,7 @@ INT SetSrCfgSrSdObssRatio(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_SD_OBSS_RATIO, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrsdobss=500\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4168,7 +4181,7 @@ INT SetSrCfgProfile(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_PROFILE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrprofile=3\n"
 			 "SR_PROFILE_QUERY_TXD_TIME           BIT(0)\n"
 			 "SR_PROFILE_SHOW_Q_LEN               BIT(1)\n"
@@ -4193,11 +4206,11 @@ INT SetSrCfgFnqEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_FNQ_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srcfgfnqen=1\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -4216,7 +4229,7 @@ INT SetSrCfgDPDEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_DPD_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgdpden=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4236,7 +4249,7 @@ INT SetSrCfgSrTxEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_TX_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrtxen=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4256,7 +4269,7 @@ INT SetSrCfgObssMonitorEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_SD_OM_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgomen=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4276,7 +4289,7 @@ INT SetSrCfgSrTxAlignEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_TX_ALIGN_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrtxalignen=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4296,7 +4309,7 @@ INT SetSrCfgSrTxAlignRssiThr(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_TX_ALIGN_RSSI_THR, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrtxalignrssi=40\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4316,7 +4329,7 @@ INT SetSrCfgDabsMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_CFG_SR_DABS_MODE, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgdabsmode=1\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4333,7 +4346,7 @@ INT SetSrCfgSrRateOffset(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = UniSrCmdShow(pAd, arg, UNI_CMD_SR_CFG_SR_SR_RATE_OFFSET, SR_CMD_SET_DEFAULT_ARG_NUM, TRUE);
 
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srcfgsrrateoffset\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4411,7 +4424,7 @@ INT SetSrSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					u4pBssid_63_32 = simple_strtol(value, 0, 16);
 					break;
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = NDIS_STATUS_FAILURE;
 						break;
@@ -4423,7 +4436,7 @@ INT SetSrSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 #ifndef WIFI_UNIFIED_COMMAND
 			if (u1ArgNum != rSrCmdSrSrgBitmap.rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, rSrCmdSrSrgBitmap.rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -4431,7 +4444,7 @@ INT SetSrSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 #else
 			if (u1ArgNum != SR_CMD_SET_SR_SRG_BITMAP_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, SR_CMD_SET_SR_SRG_BITMAP_ARG_NUM);
 				Status = NDIS_STATUS_FAILURE;
@@ -4451,13 +4464,13 @@ INT SetSrSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
 
 	if (Status == NDIS_STATUS_FAILURE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4478,7 +4491,7 @@ NDIS_STATUS SetSrSrgBitmapRefresh(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_SET_SR_SRG_BITMAP_REFRESH, SR_CMD_SET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srsrgbmrefresh=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -4557,7 +4570,7 @@ INT SetSrMeshSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 								"set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -4569,18 +4582,18 @@ INT SetSrMeshSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 #ifndef WIFI_UNIFIED_COMMAND
 			if (u1ArgNum != rSrCmdSrMeshSrgBitmap.rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, rSrCmdSrMeshSrgBitmap.rSrCmd.u1ArgNum);
-				Status = NDIS_STATUS_FAILURE;
+				Status = FALSE;/*ECR-v11-121*/
 				break;
 			}
 #else
 			if (u1ArgNum != SR_CMD_SET_SR_SRG_BITMAP_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, SR_CMD_SET_SR_SRG_BITMAP_ARG_NUM);
-				Status = NDIS_STATUS_FAILURE;
+				Status = FALSE;/*ECR-v11-121*/
 				break;
 			}
 #endif
@@ -4599,13 +4612,13 @@ INT SetSrMeshSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"Arg is Null\n");
 		Status = FALSE;
 	}
 
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srmeshsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -4631,9 +4644,14 @@ INT SetSrSiga(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	struct SR_CMD_SR_SIGA_FLAG_T rSrCmdSrSigaFlag;
 #endif
 
+	/* ECR-v11-121: 将 OwnMacIdx 换算为 BSSID 索引并拒绝越界值 */
 	if (wdev != NULL) {
 		u1DbdcIdx = HcGetBandByWdev(wdev);
-		u1Bssid = (UINT_8)(wdev->DevInfo.OwnMacIdx > 3 ? wdev->DevInfo.OwnMacIdx - SR_BSSID_OMAC_OFFSET : wdev->DevInfo.OwnMacIdx);
+		u1Bssid = (UINT_8)(wdev->DevInfo.OwnMacIdx >= SR_BSSID_OMAC_OFFSET ? wdev->DevInfo.OwnMacIdx - SR_BSSID_OMAC_OFFSET : wdev->DevInfo.OwnMacIdx);
+		if (u1Bssid >= SR_BSSID_NUM) {
+			MTWF_PRINT("invalid bssid index = %u\n", (UINT32)u1Bssid);
+			return FALSE;
+		}
 	} else
 		return FALSE;
 #ifdef WIFI_UNIFIED_COMMAND
@@ -4666,7 +4684,7 @@ INT SetSrSiga(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -4678,7 +4696,7 @@ INT SetSrSiga(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 #ifdef WIFI_UNIFIED_COMMAND
 			if (u1ArgNum != SR_CMD_SET_DEFAULT_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					"Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_DEFAULT_ARG_NUM);
 				Status = FALSE;
@@ -4690,7 +4708,7 @@ INT SetSrSiga(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 #else
 			if (u1ArgNum != rSrCmdSrSigaFlag.rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					"Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, rSrCmdSrSigaFlag.rSrCmd.u1ArgNum);
 				Status = FALSE;
@@ -4703,13 +4721,13 @@ INT SetSrSiga(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"Arg is Null\n");
 		Status = FALSE;
 	}
 
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srsiga=<SigaFlag>\n", sr_cmd_ifname(pAd));
 	}
 
@@ -4755,7 +4773,7 @@ NDIS_STATUS SetMeshMac(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 	UINT_8 u1ArgNum = 0;
 	struct sr_mesh_topology_params *prSrMeshTopologyParams = &g_rTopologyUpdate;
 
-	if (strlen(arg) != SR_SCENE_DETECTION_MAC_LENGTH)
+	if (arg == NULL || strlen(arg) != SR_SCENE_DETECTION_MAC_LENGTH)/*ECR-v11-121*/
 		return FALSE;
 
 
@@ -4852,7 +4870,7 @@ INT SetSrSigaAuto(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					rSrCmdSrSigaAutoFlag.rSrSigaAutoFlag.u1SrSigaAutoFlag = u4readvalue;
 					break;
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -4866,7 +4884,7 @@ INT SetSrSigaAuto(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 #ifdef WIFI_UNIFIED_COMMAND
 			if (u1ArgNum != SR_CMD_SET_DEFAULT_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					"Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_DEFAULT_ARG_NUM);
 				Status = FALSE;
@@ -4876,7 +4894,7 @@ INT SetSrSigaAuto(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 #else
 			if (u1ArgNum != rSrCmdSrSigaAutoFlag.rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 "Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, rSrCmdSrSigaAutoFlag.rSrCmd.u1ArgNum);
 				Status = FALSE;
@@ -4887,13 +4905,13 @@ INT SetSrSigaAuto(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = FALSE;
 	}
 
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 " iwpriv %s set srsigaauto=[SRSigaAuto_Flag]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -4904,7 +4922,9 @@ INT SetSrSigaAuto(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 INT SetSrSelfSrgInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
 	INT Status = TRUE;
-	UINT_8 u1ArgNum = 0, u1Mode = 0;
+	UINT_8 u1ArgNum = 0;/*ECR-v11-121*/
+	UINT_32 u1Mode = 0;/*ECR-v11-121*/
+	long parsedValue = 0;/*ECR-v11-121*/
 	CHAR *value;
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev =
@@ -4931,10 +4951,12 @@ INT SetSrSelfSrgInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				switch (u1ArgNum) {
 
 				case 0:
-					u1Mode = simple_strtol(value, 0, 10);
-
-					if (IsInRange(u1Mode, u1ArgNum, 0, 1) != NDIS_STATUS_SUCCESS)
+					/*ECR-v11-121*/
+					if (kstrtol(value, 10, &parsedValue) != 0 ||
+					    parsedValue < 0 || parsedValue > 1)
 						Status = FALSE;
+					else
+						u1Mode = (UINT_32)parsedValue;
 					break;
 
 				case 1:
@@ -4954,7 +4976,7 @@ INT SetSrSelfSrgInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 					break;
 
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -4966,7 +4988,7 @@ INT SetSrSelfSrgInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 
 			if (u1ArgNum != SR_CMD_SET_SR_SELF_SRG_INFO_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 "Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, SR_CMD_SET_SR_SELF_SRG_INFO_ARG_NUM);
 				Status = FALSE;
@@ -4987,13 +5009,13 @@ INT SetSrSelfSrgInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				pAd->SrSelfSrgBMMode = ENUM_SR_SELF_BM_AUTO;
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = FALSE;
 	}
 
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 " iwpriv %s set srselfsrginfo=[Mode]-[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -5012,7 +5034,9 @@ INT SetSrMeshTopoLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
 	INT Status = TRUE;
 	CHAR *value;
-	UINT8 u1ArgNum = 0, u1TopoLock = 0;
+	UINT8 u1ArgNum = 0;/*ECR-v11-121*/
+	UINT32 u1TopoLock = 0;/*ECR-v11-121*/
+	long parsedValue = 0;/*ECR-v11-121*/
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev =
 		get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
@@ -5030,12 +5054,15 @@ INT SetSrMeshTopoLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				 value = rstrtok(NULL, "-"), u1ArgNum++) {
 				switch (u1ArgNum) {
 				case 0:
-					u1TopoLock = simple_strtol(value, 0, 10);
-					if (IsInRange(u1TopoLock, u1ArgNum, 0, 1) != NDIS_STATUS_SUCCESS)
+					/*ECR-v11-121*/
+					if (kstrtol(value, 10, &parsedValue) != 0 ||
+					    parsedValue < 0 || parsedValue > 1)
 						Status = FALSE;
+					else
+						u1TopoLock = (UINT32)parsedValue;
 					break;
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -5047,7 +5074,7 @@ INT SetSrMeshTopoLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 
 			if (u1ArgNum != SR_CMD_SET_DEFAULT_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 "Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, SR_CMD_SET_DEFAULT_ARG_NUM);
 				Status = FALSE;
@@ -5056,7 +5083,7 @@ INT SetSrMeshTopoLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = FALSE;
 	}
@@ -5076,9 +5103,8 @@ INT SetSrMeshRemoteFhRssi(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	struct wifi_dev *wdev =
 		get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
 	UINT_8 u1DbdcIdx = BAND0;
-	INT value;
-	INT_8 Rssi;
-	UINT32 rv;
+	long value = 0;/*ECR-v11-121*/
+	INT_8 Rssi = 0;/*ECR-v11-121*/
 
 	if (wdev != NULL)
 		u1DbdcIdx = HcGetBandByWdev(wdev);
@@ -5086,34 +5112,34 @@ INT SetSrMeshRemoteFhRssi(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		return FALSE;
 
 	if (pAd->SrMeshTopoLock == ENUM_SR_TOPO_LOCK_AUTO) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"SrMeshTopoLock:%d Auto for band:%d\n",
 				pAd->SrMeshTopoLock, u1DbdcIdx);
 		return FALSE;
 	}
 
 	if (arg) {
-		rv = sscanf(arg, "%d", &value);
-
-		if (rv > 0) {
+		/*ECR-v11-121*/
+		if (kstrtol(arg, 10, &value) == 0 &&
+		    value >= -128 && value <= 127) {
 			Rssi = (INT_8)value;
 			if (SrSetRemoteFHRssi(pAd, u1DbdcIdx, Rssi, ENUM_RMT_FH_SCAN_SUCCESS) != NDIS_STATUS_SUCCESS)
 				Status = FALSE;
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"set %d\n", Rssi);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"set wrong parameters\n");
 			Status = FALSE;
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Arg is Null\n");
 		Status = FALSE;
 	}
 
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			" iwpriv %s set srmeshremotefhrssi=[Rssi]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -5167,7 +5193,7 @@ NDIS_STATUS SrSetMeshStaThresholdToFw(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_ME
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -5245,8 +5271,9 @@ INT SetSrMeshStaThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	UINT_8 u1ArgNum = 0;
 	UINT_8 u1DbdcIdx = BAND0;
 	CHAR *value;
-	u_long i1Rssi;
+	long parsed = 0;
 	u_long u2Wlanid = 0;
+	INT_8 i1Rssi = 0;
 	struct wifi_dev *wdev = NULL;
 	UINT_8 u1Bssid = 0;
 
@@ -5264,33 +5291,44 @@ INT SetSrMeshStaThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 				case 0:
 
-					if (kstrtol(value, 10, (long *)&u2Wlanid)) {
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					/* ECR-v11-121: WdevIdx 按十进制严格解析并按 wdev_list 容量判界, 避免越界索引 */
+					if (kstrtol(value, 10, &parsed) != 0 || parsed < 0 ||
+					    parsed >= (long)ARRAY_SIZE(pAd->wdev_list)) {
+						MTWF_PRINT(
 							"set wrong parameters\n");
 						return FALSE;
 					}
+					u2Wlanid = (u_long)parsed;
 					wdev = pAd->wdev_list[u2Wlanid];
 					if (wdev == NULL) {
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-							"Wdev is Null, WdevIdx	= %ld\n", u2Wlanid);
+						MTWF_PRINT(
+							"Wdev is Null, WdevIdx	= %lu\n", u2Wlanid);
 						return FALSE;
 					}
 					u1DbdcIdx = HcGetBandByWdev(wdev);
-					u1Bssid = (UINT_8)(wdev->DevInfo.OwnMacIdx > SR_MESH_P2PGC ? wdev->DevInfo.OwnMacIdx - SR_BSSID_OMAC_OFFSET : wdev->DevInfo.OwnMacIdx);
+					/* ECR-v11-121: 将 OwnMacIdx 换算为 BSSID 索引并拒绝越界值 */
+					u1Bssid = (UINT_8)(wdev->DevInfo.OwnMacIdx >= SR_BSSID_OMAC_OFFSET ? wdev->DevInfo.OwnMacIdx - SR_BSSID_OMAC_OFFSET : wdev->DevInfo.OwnMacIdx);
+					if (u1Bssid >= SR_BSSID_NUM) {
+						MTWF_PRINT("invalid bssid index = %u\n", (UINT32)u1Bssid);
+						return FALSE;
+					}
 
 					break;
 
 				case 1:
-					if (kstrtol(value, 10, (long *)&i1Rssi)) {
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					/* ECR-v11-121: RSSI 阈值按十进制严格解析并限制在 INT8 范围 */
+					if (kstrtol(value, 10, &parsed) != 0 ||
+					    parsed < -128 || parsed > 127) {
+						MTWF_PRINT(
 							"set wrong parameters\n");
 						return FALSE;
 					}
-					MTWF_PRINT("BandIdx = %d, Bssid = %d, Rssi = %ld\n", u1DbdcIdx, u1Bssid,  i1Rssi);
+					i1Rssi = (INT_8)parsed;
+					MTWF_PRINT("BandIdx = %d, Bssid = %d, Rssi = %d\n", u1DbdcIdx, u1Bssid, (int)i1Rssi);
 					break;
 
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							"set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -5302,7 +5340,7 @@ INT SetSrMeshStaThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 
 			if (u1ArgNum != SR_CMD_SET_SR_REMOTE_BH_INFO_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					"Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_SR_REMOTE_BH_INFO_ARG_NUM);
 				Status = FALSE;
@@ -5312,13 +5350,13 @@ INT SetSrMeshStaThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Arg is Null\n");
 		Status = FALSE;
 	}
 
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			" iwpriv %s set srmeshstath=<wlanid>:<rssi>\n", sr_cmd_ifname(pAd));
 	}
 
@@ -5383,7 +5421,7 @@ INT SetSrMeshFHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 			case 0:
 				if (kstrtol(value, 16, (long *)&u4Color_31_0)) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						"set wrong parameters\n");
 					return FALSE;
 				}
@@ -5391,7 +5429,7 @@ INT SetSrMeshFHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 			case 1:
 				if (kstrtol(value, 16, (long *)&u4Color_63_32)) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						"set wrong parameters\n");
 					return FALSE;
 				}
@@ -5399,7 +5437,7 @@ INT SetSrMeshFHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 			case 2:
 				if (kstrtol(value, 16, (long *)&u4pBssid_31_0)) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						"set wrong parameters\n");
 					return FALSE;
 				}
@@ -5407,14 +5445,14 @@ INT SetSrMeshFHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 			case 3:
 				if (kstrtol(value, 16, (long *)&u4pBssid_63_32)) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						"set wrong parameters\n");
 					return FALSE;
 				}
 				break;
 
 			default:{
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 							"set wrong parameters\n");
 					Status = FALSE;
 					break;
@@ -5426,18 +5464,18 @@ INT SetSrMeshFHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			break;
 #ifndef WIFI_UNIFIED_COMMAND
 		if (u1ArgNum != rSrCmdSrMeshSrgBitmap.rSrCmd.u1ArgNum) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 " Format Error! ArgNum = %d != %d\n",
 				  u1ArgNum, rSrCmdSrMeshSrgBitmap.rSrCmd.u1ArgNum);
-			Status = NDIS_STATUS_FAILURE;
+			Status = FALSE;/*ECR-v11-121*/
 			break;
 		}
 #else
 		if (u1ArgNum != SR_CMD_SET_SR_SRG_BITMAP_ARG_NUM) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 " Format Error! ArgNum = %d != %d\n",
 				  u1ArgNum, SR_CMD_SET_SR_SRG_BITMAP_ARG_NUM);
-			Status = NDIS_STATUS_FAILURE;
+			Status = FALSE;/*ECR-v11-121*/
 			break;
 		}
 #endif
@@ -5456,13 +5494,13 @@ INT SetSrMeshFHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"Arg is Null\n");
 		Status = FALSE;
 	}
 
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srmeshfhsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -5524,7 +5562,7 @@ INT SetSrMeshBHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 			case 0:
 				if (kstrtol(value, 16, (long *)&u4Color_31_0)) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						"set wrong parameters\n");
 					return FALSE;
 				}
@@ -5532,7 +5570,7 @@ INT SetSrMeshBHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 			case 1:
 				if (kstrtol(value, 16, (long *)&u4Color_63_32)) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						"set wrong parameters\n");
 					return FALSE;
 				}
@@ -5540,7 +5578,7 @@ INT SetSrMeshBHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 			case 2:
 				if (kstrtol(value, 16, (long *)&u4pBssid_31_0)) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						"set wrong parameters\n");
 					return FALSE;
 				}
@@ -5548,14 +5586,14 @@ INT SetSrMeshBHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 			case 3:
 				if (kstrtol(value, 16, (long *)&u4pBssid_63_32)) {
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						"set wrong parameters\n");
 					return FALSE;
 				}
 				break;
 
 			default:{
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 							"set wrong parameters\n");
 					Status = FALSE;
 					break;
@@ -5568,18 +5606,18 @@ INT SetSrMeshBHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			break;
 #ifndef WIFI_UNIFIED_COMMAND
 		if (u1ArgNum != rSrCmdSrMeshSrgBitmap.rSrCmd.u1ArgNum) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 " Format Error! ArgNum = %d != %d\n",
 				  u1ArgNum, rSrCmdSrMeshSrgBitmap.rSrCmd.u1ArgNum);
-			Status = NDIS_STATUS_FAILURE;
+			Status = FALSE;/*ECR-v11-121*/
 			break;
 		}
 #else
 		if (u1ArgNum != SR_CMD_SET_SR_SRG_BITMAP_ARG_NUM) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 " Format Error! ArgNum = %d != %d\n",
 				  u1ArgNum, SR_CMD_SET_SR_SRG_BITMAP_ARG_NUM);
-			Status = NDIS_STATUS_FAILURE;
+			Status = FALSE;/*ECR-v11-121*/
 			break;
 		}
 #endif
@@ -5598,13 +5636,13 @@ INT SetSrMeshBHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"Arg is Null\n");
 		Status = FALSE;
 	}
 
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set srmeshbhsrgbm=[Color_31_0]-[Color_63_32]-[pBssid_31_0]-[pBssid_63_32]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -5620,7 +5658,7 @@ INT SetSrMeshBHDownThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		Status = UniSrCmdShow(pAd, arg, UNI_CMD_SR_BH_DOWNLINK_MESH_SR_THRESHOLD, SR_CMD_SET_DEFAULT_ARG_NUM, TRUE);
 
 		if (Status != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srmeshbhdlobsspdth=<value>\n", sr_cmd_ifname(pAd));
 		}
 
@@ -5641,7 +5679,7 @@ INT SetSrMeshFHDownThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		Status = UniSrCmdShow(pAd, arg, UNI_CMD_SR_FH_DOWNLINK_MESH_SR_THRESHOLD, SR_CMD_SET_DEFAULT_ARG_NUM, TRUE);
 
 		if (Status != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srmeshfhdlobsspdth=<value>\n", sr_cmd_ifname(pAd));
 		}
 
@@ -5660,7 +5698,7 @@ INT SetSrMeshBHDownLinkForbidSR(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		Status = UniSrCmdShow(pAd, arg, UNI_CMD_SR_SET_FORBIT_MESH_SR, SR_CMD_SET_DEFAULT_ARG_NUM, TRUE);
 
 		if (Status != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srmeshforbitsr=<value>\n", sr_cmd_ifname(pAd));
 		}
 
@@ -5680,7 +5718,7 @@ INT SetSrMeshResetBhDLForbidSR(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		Status = UniSrCmdShow(pAd, arg, UNI_CMD_SR_FORHIB_MESH_SR_RESET, SR_CMD_SET_DEFAULT_ARG_NUM, TRUE);
 
 		if (Status != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srmeshflushforbitsr=<value>\n", sr_cmd_ifname(pAd));
 		}
 
@@ -5701,8 +5739,9 @@ INT SetSrMeshRemoteBhInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	struct wifi_dev *wdev =
 	    get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
 	UINT_8 u1DbdcIdx = BAND0;
-	UINT_8 BhType;
-	UINT_16 Wcid;
+	UINT32 BhType = 0;/*ECR-v11-121*/
+	UINT32 Wcid = 0;/*ECR-v11-121*/
+	long parsedValue = 0;/*ECR-v11-121*/
 
 	if (wdev != NULL)
 		u1DbdcIdx = HcGetBandByWdev(wdev);
@@ -5710,7 +5749,7 @@ INT SetSrMeshRemoteBhInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		return FALSE;
 
 	if (pAd->SrMeshTopoLock == ENUM_SR_TOPO_LOCK_AUTO) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"SrMeshTopoLock:%d Auto for band:%d\n",
 				pAd->SrMeshTopoLock, u1DbdcIdx);
 		return FALSE;
@@ -5728,18 +5767,26 @@ INT SetSrMeshRemoteBhInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				switch (u1ArgNum) {
 
 				case 0:
-					BhType = simple_strtol(value, 0, 10);
-					if (IsInRange(BhType, u1ArgNum, ENUM_BH_TYPE_NO_WIFI,
-						ENUM_BH_TYPE_WIFI) != NDIS_STATUS_SUCCESS)
+					/*ECR-v11-121*/
+					if (kstrtol(value, 10, &parsedValue) != 0 ||
+					    parsedValue < ENUM_BH_TYPE_NO_WIFI ||
+					    parsedValue > ENUM_BH_TYPE_WIFI)
 						Status = FALSE;
+					else
+						BhType = (UINT32)parsedValue;
 					break;
 
 				case 1:
-					Wcid = simple_strtol(value, 0, 10);
+					/*ECR-v11-121*/
+					if (kstrtol(value, 10, &parsedValue) != 0 ||
+					    parsedValue < 0 || parsedValue > 0xffff)
+						Status = FALSE;
+					else
+						Wcid = (UINT32)parsedValue;
 					break;
 
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							"set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -5751,7 +5798,7 @@ INT SetSrMeshRemoteBhInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 
 			if (u1ArgNum != SR_CMD_SET_SR_REMOTE_BH_INFO_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					"Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_SR_REMOTE_BH_INFO_ARG_NUM);
 				Status = FALSE;
@@ -5761,13 +5808,13 @@ INT SetSrMeshRemoteBhInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Arg is Null\n");
 		Status = FALSE;
 	}
 
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			" iwpriv %s set srmeshremotebhinfo=[BhType]-[Wcid]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -5811,35 +5858,37 @@ INT SetSrMeshMapBalance(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
 	INT Status = TRUE;
 	UINT_8 u1DbdcIdx = BAND0;
-	UINT8 u1MapBalance;
-	u_long input = 0;
+	UINT8 u1MapBalance = 0;/*ECR-v11-121*/
+	long input = 0;/*ECR-v11-121*/
 
 	u1DbdcIdx = hc_get_hw_band_idx(pAd);
 
 	if (arg) {
-		if (kstrtol(arg, 10, (long *)&input)) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		/*ECR-v11-121*/
+		if (kstrtol(arg, 10, &input) != 0 ||
+		    input < 0 || input > 0xff) {
+			MTWF_PRINT(
 				"set wrong parameters\n");
 			Status = FALSE;
 		} else {
 			u1MapBalance = (UINT8)input;
 			if (SrSetMapBalance(pAd, u1DbdcIdx, u1MapBalance) != NDIS_STATUS_SUCCESS)
 				Status = FALSE;
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"set %d\n", u1MapBalance);
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Arg is Null\n");
 		Status = FALSE;
 	}
 
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			" iwpriv %s set srmapbalance=[Map_Balance]\n", sr_cmd_ifname(pAd));
 	}
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"Status:%d\n", Status);
 
 	return Status;
@@ -5855,7 +5904,8 @@ INT SetSrMeshTopo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	struct wifi_dev *wdev =
 	    get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
 	UINT_8 u1DbdcIdx = BAND0;
-	UINT_8 MapDevCount = 0, MapDevSrSupportMode = 0, SelfRole = 0;
+	UINT32 MapDevCount = 0, MapDevSrSupportMode = 0, SelfRole = 0;/*ECR-v11-121*/
+	long parsedValue = 0;/*ECR-v11-121*/
 
 	if (wdev != NULL)
 		u1DbdcIdx = HcGetBandByWdev(wdev);
@@ -5863,7 +5913,7 @@ INT SetSrMeshTopo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		return FALSE;
 
 	if (pAd->SrMeshTopoLock == ENUM_SR_TOPO_LOCK_AUTO) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"SrMeshTopoLock:%u Auto for band:%u\n",
 			pAd->SrMeshTopoLock, u1DbdcIdx);
 		return FALSE;
@@ -5881,21 +5931,33 @@ INT SetSrMeshTopo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				switch (u1ArgNum) {
 
 				case 0:
-					MapDevCount = simple_strtol(value, 0, 10);
+					/*ECR-v11-121*/
+					if (kstrtol(value, 10, &parsedValue) != 0 ||
+						parsedValue < 0 || parsedValue > 0xff)
+						Status = FALSE;
+					else
+						MapDevCount = (UINT32)parsedValue;
 					break;
 
 				case 1:
-					MapDevSrSupportMode = simple_strtol(value, 0, 10);
-					if (IsInRange(MapDevSrSupportMode, u1ArgNum, 0, 2) != NDIS_STATUS_SUCCESS)
+					/*ECR-v11-121*/
+					if (kstrtol(value, 10, &parsedValue) != 0 || parsedValue < 0 || parsedValue > 2)
 						Status = FALSE;
+					else
+						MapDevSrSupportMode = (UINT32)parsedValue;
 					break;
 
 				case 2:
-					SelfRole = simple_strtol(value, 0, 10);
+					/*ECR-v11-121*/
+					if (kstrtol(value, 10, &parsedValue) != 0 ||
+					    parsedValue < 0 || parsedValue > 0xff)
+						Status = FALSE;
+					else
+						SelfRole = (UINT32)parsedValue;
 					break;
 
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							"set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -5907,7 +5969,7 @@ INT SetSrMeshTopo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 
 			if (u1ArgNum != SR_CMD_SET_SR_MAP_TOPOLOGY_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					"Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_SR_MAP_TOPOLOGY_ARG_NUM);
 				Status = FALSE;
@@ -5917,13 +5979,13 @@ INT SetSrMeshTopo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Arg is Null\n");
 		Status = FALSE;
 	}
 
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			" iwpriv %s set srmeshtopo=[MapDevCount]-[MapMtkMeshSrOnly]-[SelfRole]\n", sr_cmd_ifname(pAd));
 	}
 
@@ -5970,7 +6032,9 @@ INT SetSrMeshUplinkEvent(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
 	INT Status = TRUE;
 	CHAR *value;
-	UINT8 u1ArgNum = 0, u1UlStatus = 0;
+	UINT8 u1ArgNum = 0;/*ECR-v11-121*/
+	UINT32 u1UlStatus = 0;/*ECR-v11-121*/
+	long parsedValue = 0;/*ECR-v11-121*/
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev =
 		get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
@@ -5990,13 +6054,16 @@ INT SetSrMeshUplinkEvent(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				switch (u1ArgNum) {
 
 				case 0:
-					u1UlStatus = simple_strtol(value, 0, 10);
-					if (IsInRange(u1UlStatus, u1ArgNum, 0, 1) != NDIS_STATUS_SUCCESS)
+					/*ECR-v11-121*/
+					if (kstrtol(value, 10, &parsedValue) != 0 ||
+					    parsedValue < 0 || parsedValue > 1)
 						Status = FALSE;
+					else
+						u1UlStatus = (UINT32)parsedValue;
 					break;
 
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							"set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -6008,7 +6075,7 @@ INT SetSrMeshUplinkEvent(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 
 			if (u1ArgNum != SR_CMD_SET_DEFAULT_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					"Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_DEFAULT_ARG_NUM);
 				Status = FALSE;
@@ -6018,7 +6085,7 @@ INT SetSrMeshUplinkEvent(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Arg is Null\n");
 		Status = FALSE;
 	}
@@ -6031,7 +6098,9 @@ INT SetSrMeshUlMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 {
 	INT Status = TRUE;
 	CHAR *value;
-	UINT8 u1ArgNum = 0, u1UlMode = 0;
+	UINT8 u1ArgNum = 0;/*ECR-v11-121*/
+	UINT32 u1UlMode = 0;/*ECR-v11-121*/
+	long parsedValue = 0;/*ECR-v11-121*/
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev =
 		get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
@@ -6051,13 +6120,16 @@ INT SetSrMeshUlMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 				switch (u1ArgNum) {
 
 				case 0:
-					u1UlMode = (UCHAR) os_str_tol(value, 0, 10);
-					if (IsInRange(u1UlMode, u1ArgNum, 0, 1) != NDIS_STATUS_SUCCESS)
+					/*ECR-v11-121*/
+					if (kstrtol(value, 10, &parsedValue) != 0 ||
+						parsedValue < 0 || parsedValue > 1)
 						Status = FALSE;
+					else
+						u1UlMode = (UINT32)parsedValue;
 					break;
 
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							"set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -6069,7 +6141,7 @@ INT SetSrMeshUlMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 				break;
 
 			if (u1ArgNum != SR_CMD_SET_DEFAULT_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					"Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_DEFAULT_ARG_NUM);
 				Status = FALSE;
@@ -6079,7 +6151,7 @@ INT SetSrMeshUlMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Arg is Null\n");
 		Status = FALSE;
 	}
@@ -6314,7 +6386,9 @@ INT SetSrMeshStaModeRptLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
 	INT Status = TRUE;
 	CHAR *value;
-	UINT8 u1ArgNum = 0, u1RptLock = 0;
+	UINT8 u1ArgNum = 0;/*ECR-v11-121*/
+	UINT32 u1RptLock = 0;/*ECR-v11-121*/
+	long parsedValue = 0;/*ECR-v11-121*/
 	UINT8 u1DbdcIdx = hc_get_hw_band_idx(pAd);
 
 	if (arg) {
@@ -6324,12 +6398,15 @@ INT SetSrMeshStaModeRptLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				 value = rstrtok(NULL, "-"), u1ArgNum++) {
 				switch (u1ArgNum) {
 				case 0:
-					u1RptLock = (UINT8) os_str_tol(value, 0, 10);
-					if (IsInRange(u1RptLock, u1ArgNum, 0, 1) != NDIS_STATUS_SUCCESS)
+					/*ECR-v11-121*/
+					if (kstrtol(value, 10, &parsedValue) != 0 ||
+					    parsedValue < 0 || parsedValue > 1)
 						Status = FALSE;
+					else
+						u1RptLock = (UINT32)parsedValue;
 					break;
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -6341,7 +6418,7 @@ INT SetSrMeshStaModeRptLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 
 			if (u1ArgNum != SR_CMD_SET_DEFAULT_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 "Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, SR_CMD_SET_DEFAULT_ARG_NUM);
 				Status = FALSE;
@@ -6351,7 +6428,7 @@ INT SetSrMeshStaModeRptLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = FALSE;
 	}
@@ -6380,7 +6457,9 @@ INT SetSrMeshRemoteStaHe(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
 	INT Status = TRUE;
 	CHAR *value;
-	UINT8 u1ArgNum = 0, u1StaAllHe = 0;
+	UINT8 u1ArgNum = 0;/*ECR-v11-121*/
+	UINT32 u1StaAllHe = 0;/*ECR-v11-121*/
+	long parsedValue = 0;/*ECR-v11-121*/
 	UINT8 u1DbdcIdx = hc_get_hw_band_idx(pAd);
 
 	if (arg) {
@@ -6392,13 +6471,16 @@ INT SetSrMeshRemoteStaHe(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				switch (u1ArgNum) {
 
 				case 0:
-					u1StaAllHe =  (UINT8) os_str_tol(value, 0, 10);
-					if (IsInRange(u1StaAllHe, u1ArgNum, 0, 1) != NDIS_STATUS_SUCCESS)
+					/*ECR-v11-121*/
+					if (kstrtol(value, 10, &parsedValue) != 0 ||
+					    parsedValue < 0 || parsedValue > 1)
 						Status = FALSE;
+					else
+						u1StaAllHe = (UINT32)parsedValue;
 					break;
 
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							"set wrong parameters\n");
 						Status = FALSE;
 						break;
@@ -6410,7 +6492,7 @@ INT SetSrMeshRemoteStaHe(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				break;
 
 			if (u1ArgNum != SR_CMD_SET_DEFAULT_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					"Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_SET_DEFAULT_ARG_NUM);
 				Status = FALSE;
@@ -6420,7 +6502,7 @@ INT SetSrMeshRemoteStaHe(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Arg is Null\n");
 		Status = FALSE;
 	}
@@ -6465,7 +6547,7 @@ INT ShowSrCap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srcap=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6482,7 +6564,7 @@ INT ShowSrCapEsrEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = UniSrCmdShow(pAd, arg, UNI_CMD_SR_HW_ENHANCE_SR_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM, FALSE);
 
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show sresren=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6498,7 +6580,7 @@ INT ShowSrCapNonSrgEn(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = UniSrCmdShow(pAd, arg, UNI_CMD_SR_HW_NONSRG_SR_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM, FALSE);
 
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srnonsrgen=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6514,7 +6596,7 @@ INT ShowSrApCliMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = UniSrCmdShow(pAd, arg, UNI_CMD_SR_CFG_SR_SR_APCLI_MODE, SR_CMD_SET_DEFAULT_ARG_NUM, FALSE);
 
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srapclimode=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6527,7 +6609,8 @@ INT ShowSrTxCount(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
 	NDIS_STATUS Status = NDIS_STATUS_SUCCESS;
 	UINT_8 u1ArgNum = 0;
-	CHAR *value;
+	RTMP_STRING *value = NULL;/*ECR-v11-121*/
+	RTMP_STRING *cursor = NULL;/*ECR-v11-121*/
 
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev =
@@ -6551,30 +6634,43 @@ INT ShowSrTxCount(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	if (arg) {
 		do {
-			/* parameter parsing */
-			for (u1ArgNum = 0, value = rstrtok(arg, "-"); value && (u1ArgNum < 1);
-			     value = rstrtok(NULL, "-"), u1ArgNum++) {
-				switch (u1ArgNum) {
-				case 0:
-					if (kstrtou16(arg, 10, &u2Wlanid)) {
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-							"set wrong parameters\n");
-						return FALSE;
-					}
+			/* parameter parsing *//* ECR-v11-121: show 查询无参时按 wlanid=0 查询; 有参时严格解析单段十进制并拒绝多余分段 */
+			if (arg[0] == '\0') {
+				u1ArgNum = SR_CMD_GET_DEFAULT_ARG_NUM;
+				u2Wlanid = 0;
+			} else {
+				cursor = arg;
+				value = strsep(&cursor, "-");
+				if ((value == NULL) || (value[0] == '\0') || (cursor != NULL)) {
+					/* ECR-v11-121: 格式错误计数与 SR_CMD_GET_DEFAULT_ARG_NUM 比较并拒绝 */
+					MTWF_PRINT(
+						"Format Error! ArgNum = %d != %d\n",
+						(value != NULL) ? 2 : 0, SR_CMD_GET_DEFAULT_ARG_NUM);
+					Status = NDIS_STATUS_FAILURE;
 					break;
-				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-							 "set wrong parameters\n");
-						Status = NDIS_STATUS_FAILURE;
-						break;
-					}
 				}
+				/*ECR-v11-121*/
+				if ((value[0] == '-') || kstrtou16(value, 10, &u2Wlanid)) {
+					MTWF_PRINT(
+						"Format Error! invalid wlanid\n");
+					Status = NDIS_STATUS_FAILURE;
+					break;
+				}
+				u1ArgNum = SR_CMD_GET_DEFAULT_ARG_NUM;/*ECR-v11-121*/
 			}
 
 			if (Status == NDIS_STATUS_FAILURE)
 				break;
+			/* ECR-v11-121: wlanid 按 SR_STA_NUM 判界, 避免越界索引下发固件 */
+			if (u2Wlanid >= SR_STA_NUM) {
+				MTWF_PRINT(
+					"wlanid %u out of range (0-%u)\n",
+					u2Wlanid, (UINT32)(SR_STA_NUM - 1));
+				Status = NDIS_STATUS_FAILURE;
+				break;
+			}
 			if (u1ArgNum != SR_CMD_GET_DEFAULT_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 						"Format Error! ArgNum = %d != %d\n",
 						u1ArgNum, SR_CMD_GET_DEFAULT_ARG_NUM);
 				Status = NDIS_STATUS_FAILURE;
@@ -6584,13 +6680,13 @@ INT ShowSrTxCount(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			Status = UniCmdShowSwSrTxCount(pAd, srCmdSrGlobalVarShowSrTxCount, u1DbdcIdx);
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
 
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srtxcount=wlanid\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6611,7 +6707,7 @@ INT ShowSrPara(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srpara=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6630,7 +6726,7 @@ INT ShowSrInd(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_IND_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srind=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6644,7 +6740,9 @@ INT ShowSrInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
 	NDIS_STATUS Status = NDIS_STATUS_SUCCESS;
 	UINT_8 u1ArgNum = 0;
-	CHAR *value;
+	RTMP_STRING *value = NULL;/*ECR-v11-121*/
+	RTMP_STRING *cursor = NULL;/*ECR-v11-121*/
+	unsigned long parsed = 0;/*ECR-v11-121*/
 
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev =
@@ -6678,35 +6776,36 @@ INT ShowSrInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	if (arg) {
 		do {
 
-			/* parameter parsing */
-			for (u1ArgNum = 0, value = rstrtok(arg, "-"); value && (u1ArgNum < 2);
-			     value = rstrtok(NULL, "-"), u1ArgNum++) {
-			    if (Status == NDIS_STATUS_FAILURE)
+			/* parameter parsing *//* ECR-v11-121: show 查询无参时按默认 0-0 下发, 不报参数段数错误 */
+			if (arg[0] == '\0') {
+				u1ArgNum = SR_CMD_GET_SR_GLO_VAR_SINGLE_DROP_TA_INFO_ARG_NUM;
+			} else {
+				/* ECR-v11-121: 两段参数严格解析, 拒绝空段、负号、非数字、越界与多余分段 */
+				cursor = arg;
+				value = strsep(&cursor, "-");
+				if ((value == NULL) || (value[0] == '\0') ||
+				    (value[0] == '-') || (kstrtoul(value, 10, &parsed) != 0) ||
+				    (parsed >= SR_DROP_TA_NUM)) {
+					Status = NDIS_STATUS_FAILURE;
 					break;
-				switch (u1ArgNum) {
-				case 0:
-					u1DropTaIdx = simple_strtol(value, 0, 10);
-					Status =
-					    IsInRange(u1DropTaIdx, u1ArgNum, 0, SR_DROP_TA_NUM - 1);
-					break;
-				case 1:
-					u1StaIdx = simple_strtol(value, 0, 10);
-					Status = IsInRange(u1StaIdx, u1ArgNum, 0, SR_STA_NUM);
-					break;
-				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-							 "set wrong parameters\n");
-						Status = NDIS_STATUS_FAILURE;
-						break;
-					}
 				}
+				u1DropTaIdx = (UINT8)parsed;
+				value = strsep(&cursor, "-");
+				if ((value == NULL) || (value[0] == '\0') || (cursor != NULL) ||
+				    (value[0] == '-') || (kstrtoul(value, 10, &parsed) != 0) ||
+				    (parsed > SR_STA_NUM)) {
+					Status = NDIS_STATUS_FAILURE;
+					break;
+				}
+				u1StaIdx = (UINT8)parsed;/*ECR-v11-121*/
+				u1ArgNum = SR_CMD_GET_SR_GLO_VAR_SINGLE_DROP_TA_INFO_ARG_NUM;/*ECR-v11-121*/
 			}
 
 			if (Status == NDIS_STATUS_FAILURE)
 				break;
 #ifdef WIFI_UNIFIED_COMMAND
 			if (u1ArgNum != SR_CMD_GET_SR_GLO_VAR_SINGLE_DROP_TA_INFO_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 						"Format Error! ArgNum = %d != %d\n",
 						u1ArgNum, SR_CMD_GET_SR_GLO_VAR_SINGLE_DROP_TA_INFO_ARG_NUM);
 				Status = NDIS_STATUS_FAILURE;
@@ -6717,7 +6816,7 @@ INT ShowSrInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 			Status = UniCmdShowGloVarSingleDropTa(pAd, srCmdSrGlobalVarSingleDropTa, u1DbdcIdx);
 #else
 			if (u1ArgNum != rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 "Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -6731,13 +6830,13 @@ INT ShowSrInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
 
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srinfo=0-0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6757,7 +6856,7 @@ INT ShowSrCond(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_COND_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srcond=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6777,7 +6876,7 @@ INT ShowSrRcpiTbl(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_RCPI_TBL_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srrcpitbl=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6797,7 +6896,7 @@ INT ShowSrRcpiTblOfst(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_RCPI_TBL_OFST_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srrcpitblofst=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6817,7 +6916,7 @@ INT ShowSrQCtrl(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_Q_CTRL_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srqctrl=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6837,7 +6936,7 @@ INT ShowSrIBPD(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_IBPD_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show sribpd=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6857,7 +6956,7 @@ INT ShowSrNRT(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_NRT_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srnrt=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6877,7 +6976,7 @@ INT ShowSrNRTCtrl(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_NRT_CTRL_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srnrtctrl=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -6898,11 +6997,11 @@ INT ShowSrFNQCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_FNQ_CTRL_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"iwpriv %s show srfnqctrl=0\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6922,11 +7021,11 @@ INT ShowSrFrmFiltAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_FRM_FILT_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"iwpriv %s show srfrmfilt=0\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6946,11 +7045,11 @@ INT ShowSrInterPsCtrlAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_INTERPS_CTRL_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"iwpriv %s show srinterpsctrl=0\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6970,11 +7069,11 @@ INT ShowSrInterPsDbgAll(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_INTERPS_DBG_ALL_INFO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				"iwpriv %s show srinterpsdbg=0\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -6993,7 +7092,7 @@ INT ShowSrCfgSrEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_ENABLE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srcfgsren=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7013,7 +7112,7 @@ INT ShowSrCfgSrSdEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_SD_ENABLE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgsrsden=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7032,7 +7131,7 @@ INT ShowSrCfgSrBf(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_BF, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgsrbf=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7051,7 +7150,7 @@ INT ShowSrCfgSrAtf(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_ATF, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgsratf=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7070,7 +7169,7 @@ INT ShowSrCfgSrMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_MODE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgsrmode=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7089,7 +7188,7 @@ INT ShowSrCfgDISRTEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_DISRT_ENABLE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgdisrten=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7108,7 +7207,7 @@ INT ShowSrCfgDISRTMinRssi(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_DISRT_MIN_RSSI, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgdisrtmin=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7128,7 +7227,7 @@ INT ShowSrCfgTxcQueue(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_TXC_QUEUE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgtxcq=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7148,7 +7247,7 @@ INT ShowSrCfgTxcQid(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_TXC_QID, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgtxcqid=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7167,7 +7266,7 @@ INT ShowSrCfgTxcPath(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_TXC_PATH, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgtxcpath=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7187,7 +7286,7 @@ INT ShowSrCfgAcMethod(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_AC_METHOD, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgac=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7207,7 +7306,7 @@ INT ShowSrCfgSrPeriodThr(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_PERIOD_THR, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgsrperiodthr=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7227,7 +7326,7 @@ INT ShowSrCfgQueryTxDMethod(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_QUERY_TXD_METHOD, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgsrquerytxd=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7247,7 +7346,7 @@ INT ShowSrCfgSrSdCgRatio(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_SD_CG_RATIO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgsrsdcg=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7266,7 +7365,7 @@ INT ShowSrCfgSrSdObssRatio(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_SD_OBSS_RATIO, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgsrsdobss=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7286,7 +7385,7 @@ INT ShowSrCfgProfile(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_PROFILE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgsrprofile=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7307,11 +7406,11 @@ INT ShowSrCfgFnqEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 		Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_FNQ_ENABLE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 		if (Status != NDIS_STATUS_SUCCESS) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s show srcfgfnqen=0\n", sr_cmd_ifname(pAd));
 		}
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Command not supported\n");
+		MTWF_PRINT( "Command not supported\n");
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
 		return TRUE;
@@ -7330,7 +7429,7 @@ INT ShowSrCfgDPDEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_DPD_ENABLE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srcfgdpden=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7350,7 +7449,7 @@ INT ShowSrCfgSrTxEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_TX_ENABLE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srcfgsrtxen=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7370,7 +7469,7 @@ INT ShowSrCfgObssMonitorEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_SD_OM_ENABLE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srcfgomen=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7390,7 +7489,7 @@ INT ShowSrCfgSrTxAlignEnable(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_TX_ALIGN_ENABLE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srcfgsrtxalignen=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7410,7 +7509,7 @@ INT ShowSrCfgSrTxAlignRssiThr(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_TX_ALIGN_RSSI_THR, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgsrtxalignrssi=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7430,7 +7529,7 @@ INT ShowSrCfgDabsMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CFG_SR_DABS_MODE, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srcfgdabsmode=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7450,7 +7549,7 @@ INT ShowSrCnt(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_CNT_ALL, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srcnt=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7470,7 +7569,7 @@ INT ShowSrSd(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_SD_ALL, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srsd=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7490,7 +7589,7 @@ INT ShowSrSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	Status = SrCmdShow(pAd, arg, SR_CMD_GET_SR_SRG_BITMAP, SR_CMD_GET_DEFAULT_ARG_NUM);
 #endif
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srsrgbm=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7511,7 +7610,7 @@ INT ShowSrMeshSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srmeshsrgbm=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7530,7 +7629,7 @@ INT ShowSrSiga(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srsiga=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7549,7 +7648,7 @@ INT ShowSrSigaAuto(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srsigaauto=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7560,7 +7659,9 @@ INT ShowSrSigaAuto(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 INT ShowSrSelfSrgInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 {
 	INT Status = TRUE;
-	CHAR *value;
+	RTMP_STRING *value = NULL;/*ECR-v11-121*/
+	RTMP_STRING *cursor = NULL;/*ECR-v11-121*/
+	unsigned long parsed = 0;/*ECR-v11-121*/
 	UINT_8 u1ArgNum = 0, u1Mode = 0;
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev =
@@ -7576,29 +7677,30 @@ INT ShowSrSelfSrgInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	if (arg) {
 		do {
 
-			/* parameter parsing */
-			for (u1ArgNum = 0, value = rstrtok(arg, "-"); value && (u1ArgNum < 1);
-				 value = rstrtok(NULL, "-"), u1ArgNum++) {
-				switch (u1ArgNum) {
-				case 0:
-					u1Mode = simple_strtol(value, 0, 10);
-					if (IsInRange(u1Mode, u1ArgNum, 0, 1) != NDIS_STATUS_SUCCESS)
-						Status = FALSE;
-					break;
-				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-							"set wrong parameters\n");
-						Status = FALSE;
-						break;
-					}
-				}
+			/* parameter parsing *//* ECR-v11-121: show 查询无参时按默认模式 0 查询 */
+			if (arg[0] == '\0') {
+				u1Mode = 0;
+				prSrgBitmap = &pAd->SrSelfSrgBM;
+				break;
 			}
+
+			/* ECR-v11-121: 单段参数严格解析, 拒绝空段、负号、非数字、越界与多余分段 */
+			cursor = arg;
+			value = strsep(&cursor, "-");
+			if ((value == NULL) || (value[0] == '\0') || (cursor != NULL) ||
+			    (value[0] == '-') || (kstrtoul(value, 10, &parsed) != 0) ||
+			    (parsed > 1)) {
+				Status = FALSE;
+				break;
+			}
+			u1Mode = (UINT8)parsed;/*ECR-v11-121*/
+			u1ArgNum = SR_CMD_GET_DEFAULT_ARG_NUM;/*ECR-v11-121*/
 
 			if (Status == FALSE)
 				break;
 
 			if (u1ArgNum != SR_CMD_GET_DEFAULT_ARG_NUM) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					"Format Error! ArgNum = %d != %d\n",
 					u1ArgNum, SR_CMD_GET_DEFAULT_ARG_NUM);
 				Status = FALSE;
@@ -7611,21 +7713,20 @@ INT ShowSrSelfSrgInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 				prSrgBitmap = &pAd->SrSelfSrgBM;
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Arg is Null\n");
 		Status = FALSE;
 	}
 
 	/* ECR-v11-121: 参数不足时补用法提示 */
 	if (Status == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srselfsrginfo=0\n", sr_cmd_ifname(pAd));
 		return FALSE;
 	}
 
 	if (prSrgBitmap != NULL) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_INFO,
-			"BandIdx:%u, Mode:%u BSS_Color_BM:[63:32][0x%x]-[31:0][0x%x], Par_Bssid_BM:[63:32][0x%x]-[31:0][0x%x]\n",
+		MTWF_PRINT("BandIdx:%u, Mode:%u BSS_Color_BM:[63:32][0x%x]-[31:0][0x%x], Par_Bssid_BM:[63:32][0x%x]-[31:0][0x%x]\n",/* ECR-v11-121: 位图使用用户可见打印, 避免 INFO 调试等级过滤导致 show 无数据 */
 			u1BandIdx, u1Mode, prSrgBitmap->u4Color_63_32,
 			prSrgBitmap->u4Color_31_0, prSrgBitmap->u4pBssid_63_32,
 			prSrgBitmap->u4pBssid_31_0);
@@ -7648,6 +7749,7 @@ INT ShowSrMeshTopoLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	else
 		return FALSE;
 
+	/* ECR-v11-121: 查询结果使用用户可见打印 */
 	MTWF_PRINT("BandIdx:%u, SrMeshTopoLock=%u\n",
 		u1BandIdx, pAd->SrMeshTopoLock);
 
@@ -7666,7 +7768,7 @@ INT ShowSrMeshRemoteFhRssi(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srmeshremotefhrssi=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7684,7 +7786,7 @@ INT ShowSrMeshstaTh(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	{
 		Status = FALSE;
 		/* ECR-v11-121: 修正 SR show 提示命令名与拼写, 去掉 show 后多余空格 */
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srmeshstath=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7701,7 +7803,7 @@ INT ShowSrMeshFHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srmeshfhsrgbm=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7718,7 +7820,7 @@ INT ShowSrMeshBHSrgBitmap(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srmeshbhsrgbm=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7736,7 +7838,7 @@ INT ShowSrMeshBHDownThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srmeshbhdlobsspdth=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7753,7 +7855,7 @@ INT ShowSrMeshFHDownThreshold(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srmeshfhdlobsspdth=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7770,7 +7872,7 @@ INT ShowSrMeshBHDownLinkForbidSR(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srmeshforbitsr=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7789,7 +7891,7 @@ INT ShowSrMeshRemoteBhInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srmeshremotebhinfo=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7808,7 +7910,7 @@ INT ShowSrMeshTopo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srmeshtopo=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7832,24 +7934,32 @@ INT ShowSrMeshTopoUpdateParams(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 
 	prParams = &pAd->SrMeshTopologyUpdateParams;
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"BandIdx:%u, map_dev_count=%u map_dev_sr_support_mode:%u self_role:%u\n",
 		u1BandIdx, prParams->topo_params.map_dev_count,
 		prParams->topo_params.map_dev_sr_support_mode, prParams->topo_params.self_role);
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"AL MAC: %02X:%02X:%02X:%02X:%02X:%02X\n",
 		PRINT_MAC(prParams->topo_params.map_remote_al_mac));
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"FH BSSID: %02X:%02X:%02X:%02X:%02X:%02X\n",
 		PRINT_MAC(prParams->topo_params.map_remote_fh_bssid));
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-		"FH SSID:%s SSIDLen:%u\n",
-		prParams->topo_params.ssid, prParams->topo_params.ssid_len);
+	/* ECR-v11-121: FH SSID 按 ssid_len 限长输出, 避免非 NUL 结尾时越过数组读取 */
+	{
+		UINT ssid_len = prParams->topo_params.ssid_len;
 
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		if (ssid_len > MAX_LEN_OF_SSID)
+			ssid_len = MAX_LEN_OF_SSID;
+		MTWF_PRINT(
+			"FH SSID:%.*s SSIDLen:%u\n",
+			(int)ssid_len, prParams->topo_params.ssid,
+			prParams->topo_params.ssid_len);
+	}
+
+	MTWF_PRINT(
 		"BH MAC: %02X:%02X:%02X:%02X:%02X:%02X\n",
 		PRINT_MAC(prParams->topo_params.map_remote_bh_mac));
 
@@ -7868,7 +7978,7 @@ INT ShowSrMeshUplinkEvent(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srmeshuplinkevent=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7887,7 +7997,7 @@ INT ShowSrMeshPhase(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srmeshphase=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7920,6 +8030,7 @@ INT ShowSrMeshStaModeRptLock(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	INT Status = TRUE;
 	UINT_8 u1BandIdx = hc_get_hw_band_idx(pAd);
 
+	/* ECR-v11-121: 查询结果使用用户可见打印 */
 	MTWF_PRINT("BandIdx:%u, StaModeRptUnLock=%u\n",
 		u1BandIdx, pAd->StaModeRptUnLock);
 
@@ -7938,7 +8049,8 @@ INT ShowSrMeshRemoteStaHe(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #endif
 	{
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		/* ECR-v11-121: 修正 show 提示命令名并取当前接口名 */
+		MTWF_PRINT(
 			 "iwpriv %s show srmeshallremotestahe=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -7953,7 +8065,7 @@ INT ShowSrCfgSrSupportMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 #ifdef WIFI_UNIFIED_COMMAND
 	Status = UniSrCmdShow(pAd, arg, UNI_CMD_SR_CFG_SR_SUPPORT_MODE, SR_CMD_SET_DEFAULT_ARG_NUM, FALSE);
 	if (Status != NDIS_STATUS_SUCCESS) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show srcfgsrsupportmode=0\n", sr_cmd_ifname(pAd));
 	}
 	if (Status == NDIS_STATUS_SUCCESS)
@@ -7961,7 +8073,7 @@ INT ShowSrCfgSrSupportMode(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg)
 	else
 		return FALSE;
 #else
-	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"not support Show SR supportmode cmd\n");
 	return FALSE;
 #endif
@@ -8023,7 +8135,7 @@ NDIS_STATUS SrCmdSRUpdateCap(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCmdSrCap)
 	}
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8063,7 +8175,7 @@ NDIS_STATUS SrCmdSRUpdatePara(IN PRTMP_ADAPTER pAd, IN struct SR_CMD_SR_PARA_T *
 	ret = AndesSendCmdMsg(pAd, msg);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8108,7 +8220,7 @@ SrCmdSRUpdateGloVarSingleDropTa(IN PRTMP_ADAPTER pAd,
 	ret = AndesSendCmdMsg(pAd, msg);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8167,7 +8279,7 @@ NDIS_STATUS SrCmdSRUpdateCond(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCmdSrCond)
 	}
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8207,7 +8319,7 @@ NDIS_STATUS SrCmdSRUpdateRcpiTbl(IN PRTMP_ADAPTER pAd, IN struct SR_CMD_SR_RCPIT
 	ret = AndesSendCmdMsg(pAd, msg);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8266,7 +8378,7 @@ NDIS_STATUS SrCmdSRUpdateRcpiTblOfst(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCmdSrRc
 	}
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8324,7 +8436,7 @@ NDIS_STATUS SrCmdSRUpdateQCtrl(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCmdSrQCtrl)
 	}
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8364,7 +8476,7 @@ NDIS_STATUS SrCmdSRUpdateIBPD(IN PRTMP_ADAPTER pAd, IN struct SR_CMD_SR_IBPD_T *
 	ret = AndesSendCmdMsg(pAd, msg);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8422,7 +8534,7 @@ NDIS_STATUS SrCmdSRUpdateNRT(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCmdSrNRT)
 	}
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8480,7 +8592,7 @@ NDIS_STATUS SrCmdSRUpdateNRTCtrl(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCmdSrNRTCtr
 	}
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8520,7 +8632,7 @@ NDIS_STATUS SrCmdSRUpdateFNQCtrl(IN PRTMP_ADAPTER pAd, IN struct SR_CMD_SR_FNQ_C
 	ret = AndesSendCmdMsg(pAd, msg);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8560,7 +8672,7 @@ NDIS_STATUS SrCmdSRUpdateFrmFilt(IN PRTMP_ADAPTER pAd, IN struct SR_CMD_SR_FRM_F
 	ret = AndesSendCmdMsg(pAd, msg);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8600,7 +8712,7 @@ NDIS_STATUS SrCmdSRUpdateInterPsCtrl(IN PRTMP_ADAPTER pAd, IN struct SR_CMD_SR_I
 	ret = AndesSendCmdMsg(pAd, msg);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8640,7 +8752,7 @@ NDIS_STATUS SrCmdSRUpdateSrgBitmap(IN PRTMP_ADAPTER pAd, IN struct SR_CMD_SR_SRG
 	ret = AndesSendCmdMsg(pAd, msg);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8680,7 +8792,7 @@ NDIS_STATUS SrCmdSRUpdateSiga(IN PRTMP_ADAPTER pAd, IN struct SR_CMD_SR_SIGA_FLA
 	ret = AndesSendCmdMsg(pAd, msg);
 
 error:
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "(ret = %d)\n", ret);
+	MTWF_PRINT( "(ret = %d)\n", ret);
 	return ret;
 }
 
@@ -8804,7 +8916,7 @@ NDIS_STATUS SrCmdShow(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg, IN UINT_8 u1Cmd
 #endif
 					break;
 				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+						MTWF_PRINT(
 							 "set wrong parameters\n");
 						Status = NDIS_STATUS_FAILURE;
 						break;
@@ -8816,7 +8928,7 @@ NDIS_STATUS SrCmdShow(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg, IN UINT_8 u1Cmd
 				break;
 
 			if (u1ArgNum != rSrCmd.u1ArgNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					" Format Error! ArgNum = %d != %d\n",
 					 u1ArgNum, rSrCmd.u1ArgNum);
 				Status = NDIS_STATUS_FAILURE;
@@ -8827,7 +8939,7 @@ NDIS_STATUS SrCmdShow(IN PRTMP_ADAPTER pAd, IN RTMP_STRING *arg, IN UINT_8 u1Cmd
 			}
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
@@ -8882,15 +8994,17 @@ error:
 NDIS_STATUS UniSrCmdShow(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg, IN UINT_8 u1CmdSubId, IN UINT_8 u1ArgNum, UINT_8 isSet)
 {
 	NDIS_STATUS Status = NDIS_STATUS_SUCCESS;
-	CHAR *value;
+	RTMP_STRING *value = NULL;/*ECR-v11-121*/
+	RTMP_STRING *cursor = NULL;/*ECR-v11-121*/
+	unsigned long parsed = 0;/*ECR-v11-121*/
 
 	POS_COOKIE pObj = (POS_COOKIE) pAd->OS_Cookie;
 	struct wifi_dev *wdev =
 	    get_wdev_by_ioctl_idx_and_iftype(pAd, pObj->ioctl_if, pObj->ioctl_if_type);
 	UINT_8 u1DbdcIdx = BAND0;
 	UINT_8 argNum = u1ArgNum;
-
-	UINT_32 u4Value;
+	/* ECR-v11-121: 初始化 u4Value, 避免无参查询使用未初始化值 */
+	UINT_32 u4Value = 0;/*ECR-v11-121*/
 
 	if (wdev != NULL)
 		u1DbdcIdx = HcGetBandByWdev(wdev);
@@ -8900,40 +9014,44 @@ NDIS_STATUS UniSrCmdShow(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * arg, IN UINT_8 u
 	if (arg) {
 		do {
 
-			/* parameter parsing */
-			for (u1ArgNum = 0, value = rstrtok(arg, "-"); value && (u1ArgNum < 1);
-				value = rstrtok(NULL, "-"), u1ArgNum++) {
-				switch (u1ArgNum) {
-				case 0:
-					u4Value = os_str_tol(value, 0, 10);
-#ifdef CFG_BIG_ENDIAN
-					u4Value = cpu2le32(rSrCmd.u4Value);
-#endif
-					break;
-				default:{
-						MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-							 "set wrong parameters\n");
-						Status = NDIS_STATUS_FAILURE;
-						break;
-					}
-				}
+			/* parameter parsing *//* ECR-v11-121: show 查询的占位参数可省略, 空串按 0 下发; set 路径保持原参数校验 */
+			if (!isSet && argNum == 1 && arg[0] == '\0') {
+				Status = UniSrCmd(pAd, u1CmdSubId, u1DbdcIdx, u4Value, isSet);
+				break;
 			}
 
-			if (Status == NDIS_STATUS_FAILURE)
-				break;
-
-			if (u1ArgNum != argNum) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			/* ECR-v11-121: 参数按单段十进制无符号数严格解析，拒绝空段、负号、非数字、超出 32 位与多余分段 */
+			cursor = arg;
+			value = strsep(&cursor, "-");
+			if ((value == NULL) || (value[0] == '\0')) {
+				MTWF_PRINT(
 					" Format Error! ArgNum = %d != %d\n",
-					 u1ArgNum, argNum);
+					 0, argNum);
 				Status = NDIS_STATUS_FAILURE;
 				break;
 			}
-
+			if (cursor != NULL) {
+				MTWF_PRINT(
+					" Format Error! Too many arguments\n");
+				Status = NDIS_STATUS_FAILURE;
+				break;
+			}
+			/*ECR-v11-121*/
+			if ((value[0] == '-') || (kstrtoul(value, 10, &parsed) != 0) ||
+			    (parsed > 0xffffffffUL)) {
+				MTWF_PRINT(
+					" Format Error! invalid value\n");
+				Status = NDIS_STATUS_FAILURE;
+				break;
+			}
+			u4Value = (UINT32)parsed;/*ECR-v11-121*/
+#ifdef CFG_BIG_ENDIAN
+			u4Value = cpu2le32(u4Value);/*ECR-v11-121: 大端分支对解析后的 u4Value 做字节序转换 */
+#endif /* CFG_BIG_ENDIAN */
 			Status = UniSrCmd(pAd, u1CmdSubId, u1DbdcIdx, u4Value, isSet);
 		} while (0);
 	} else {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "Arg is Null\n");
 		Status = NDIS_STATUS_FAILURE;
 	}
@@ -8955,7 +9073,7 @@ UniSrCmd(IN PRTMP_ADAPTER pAd, UINT_8 u1CmdSubId, UINT_8 u1DbdcIdx, UINT_32 u4Va
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9029,7 +9147,7 @@ NDIS_STATUS UniCmdSRUpdateSrgBitmap(IN PRTMP_ADAPTER pAd, IN struct UNI_CMD_SR_S
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9089,7 +9207,7 @@ NDIS_STATUS UniCmdSRUpdateGloVarSingleDropTa(IN PRTMP_ADAPTER pAd, IN struct UNI
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9148,7 +9266,7 @@ NDIS_STATUS UniCmdSRStaInfo(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_SW_GLOVAR_ST
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9212,7 +9330,8 @@ NDIS_STATUS UniCmdSRUpdateGloVarStaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * a
 
 	struct UNI_CMD_SR_SW_GLOVAR_STA_INFO_T *prSrCmdSrGlobalVarStaInfo;
 
-	os_alloc_mem(pAd, (UCHAR **)&prSrCmdSrGlobalVarStaInfo, sizeof(struct SR_CMD_SR_GLOBAL_VAR_SINGLE_DROP_TA_T));
+	/* ECR-v11-121: 按实际写入的 UNI_CMD_SR_SW_GLOVAR_STA_INFO_T 大小分配，避免越界写 */
+	os_alloc_mem(pAd, (UCHAR **)&prSrCmdSrGlobalVarStaInfo, sizeof(struct UNI_CMD_SR_SW_GLOVAR_STA_INFO_T));
 	if (!prSrCmdSrGlobalVarStaInfo)
 		return NDIS_STATUS_FAILURE;
 
@@ -9260,7 +9379,7 @@ NDIS_STATUS UniCmdSRUpdateGloVarStaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * a
 						IsInRange(u4SrRateOffset, u1ArgNum, 0, 11);
 					break;
 				default:{
-					MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+					MTWF_PRINT(
 						 "set wrong parameters\n");
 					Status = NDIS_STATUS_FAILURE;
 					break;
@@ -9272,7 +9391,7 @@ NDIS_STATUS UniCmdSRUpdateGloVarStaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * a
 				break;
 
 			if (u1ArgNum != u1ArgTotal) {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					 " Format Error! ArgNum = %d != %d\n",
 					  u1ArgNum, u1ArgTotal);
 				Status = NDIS_STATUS_FAILURE;
@@ -9294,13 +9413,13 @@ NDIS_STATUS UniCmdSRUpdateGloVarStaInfo(IN PRTMP_ADAPTER pAd, IN RTMP_STRING * a
 							u1DbdcIdx);
 			} while (0);
 		} else {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "Arg is Null\n");
 			Status = NDIS_STATUS_FAILURE;
 		}
 
 		if (Status == NDIS_STATUS_FAILURE) {
-			MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "iwpriv %s set srsta=[u4DropTaIdx]-[u4StaIdx]-[u4WlanId]-[u4SrRateOffset]\n", sr_cmd_ifname(pAd));
 		}
 
@@ -9321,7 +9440,7 @@ NDIS_STATUS UniCmdShowGloVarSingleDropTa(IN PRTMP_ADAPTER pAd, IN struct UNI_CMD
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9380,7 +9499,7 @@ NDIS_STATUS UniCmdShowSwSrTxCount(IN PRTMP_ADAPTER pAd, IN struct UNI_CMD_SR_SW_
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9440,7 +9559,7 @@ NDIS_STATUS UniCmdSRUpdateCap(IN PRTMP_ADAPTER pAd, IN struct UNI_CMD_SR_HW_CAP_
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9498,7 +9617,7 @@ NDIS_STATUS UniCmdSRUpdatePara(IN PRTMP_ADAPTER pAd, struct UNI_SR_CMD_SR_PARA_T
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9557,7 +9676,7 @@ NDIS_STATUS UniCmdSRUpdateCondV2(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_COND_T_
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9615,7 +9734,7 @@ NDIS_STATUS UniCmdSRUpdateRcpiTbl(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_RCPITB
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9673,7 +9792,7 @@ NDIS_STATUS UniCmdSRUpdateRcpiTblOfstV2(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9731,7 +9850,7 @@ NDIS_STATUS UniCmdSRUpdateQCtrl(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_Q_CTRL_T
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9789,7 +9908,7 @@ NDIS_STATUS UniCmdSRUpdateIBPD(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_IBPD_T *p
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9847,7 +9966,7 @@ NDIS_STATUS UniCmdSRUpdateNRT(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_NRT_T_SR_V
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9905,7 +10024,7 @@ NDIS_STATUS UniCmdSRUpdateNRTCtrl(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_NRT_CT
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -9963,7 +10082,7 @@ NDIS_STATUS UniCmdSRUpdateFNQCtrl(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_FNQ_CT
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10021,7 +10140,7 @@ NDIS_STATUS UniCmdSRUpdateInterPsCtrl(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_IN
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10079,7 +10198,7 @@ NDIS_STATUS UniCmdSRUpdateSiga(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_SIGA_FLAG
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10137,7 +10256,7 @@ NDIS_STATUS UniCmdSRUpdateSigaAuto(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_SIGA_
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10195,7 +10314,7 @@ NDIS_STATUS UniCmdMeshTopologyUpd(IN PRTMP_ADAPTER pAd, struct UNI_CMD_MESH_TOPO
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10253,7 +10372,7 @@ NDIS_STATUS UniCmdMeshUplinkStatusSet(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SR_UL
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10312,7 +10431,7 @@ NDIS_STATUS UniCmdMeshMapBalance(IN PRTMP_ADAPTER pAd, struct UNI_CMD_SET_MAP_BA
 	INT32 ret = NDIS_STATUS_SUCCESS;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10384,14 +10503,15 @@ NDIS_STATUS UniCmdCsrRst(
 		return NDIS_STATUS_FAILURE;
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
 	}
 
+	os_zero_mem(&rCmdCsrRst, sizeof(rCmdCsrRst));/* ECR-v11-121: 清零复位载荷并按实际结构大小设置 TLV 长度 */
 	rCmdCsrRst.u2Tag = UNI_CMD_CSR_COORDAP_RESET;
-	rCmdCsrRst.u2Length = sizeof(struct UNI_CMD_SR_CMD_T);
+	rCmdCsrRst.u2Length = sizeof(struct UNI_CMD_CSR_RESET_AP_STA_INFO_T);/*ECR-v11-121*/
 	rCmdCsrRst.u1ResetTarget = csrCoordApInfoRst;
 	if (csrCoordApInfoRst == ENUM_COSR_RESET_TYPE_AP)
 		rCmdCsrRst.u1ResetApIndex = u4TargetIndex;
@@ -10461,7 +10581,7 @@ NDIS_STATUS UniCsrCmdSetCoordAPInfo(
 
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10533,7 +10653,7 @@ NDIS_STATUS UniCmdSetCsrStaInfo(
 
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10605,7 +10725,7 @@ NDIS_STATUS UniCmdCsrInfo(
 
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10674,7 +10794,7 @@ NDIS_STATUS UniCmdCsrFixedPwr(
 
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10746,7 +10866,7 @@ NDIS_STATUS UniCmdCsrFixedRate(
 
 
 	if (UniCmdCheckInitReady(pAd) == FALSE) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 				"System isn't ready for in-band command now!!!\n");
 		ret = NDIS_STATUS_FAILURE;
 		goto error;
@@ -10803,7 +10923,7 @@ INT SetCsrEnable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_CSR_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM, TRUE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set CSREnable=1\n", sr_cmd_ifname(pAd));
 	}
 
@@ -10811,17 +10931,23 @@ INT SetCsrEnable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 }
 INT SetCsrCoordAPInfoRst(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	UINT32 csrCoordApInfoRst;
+	UINT32 csrCoordApInfoRst = 0;/*ECR-v11-121*/
 	UINT32 u4Recv = 0;
 	INT Status = NDIS_STATUS_SUCCESS;
-	UINT32 u4TargetIndex = 0;
+	UINT32 u4TargetIndex = 0;/*ECR-v11-121*/
+	CHAR trailing = 0;/*ECR-v11-121*/
 
-	csrCoordApInfoRst = os_str_tol(arg, 0, 10);
+	/* ECR-v11-121: 空参数直接拒绝并初始化解析目标 */
+	if (arg == NULL)
+		return FALSE;
 
-	u4Recv = sscanf(arg, "%d-%d", &csrCoordApInfoRst, &u4TargetIndex);
+	u4Recv = sscanf(arg, "%u-%u%c", &csrCoordApInfoRst, &u4TargetIndex, &trailing);
 
-	if (u4Recv != 2) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	/* ECR-v11-121: 拒绝参数段数不足或多余字符, 并限制复位目标枚举与 8 位索引范围 */
+	if (u4Recv != 2 ||
+	    csrCoordApInfoRst >= ENUM_COSR_RESET_TYPE_NUM ||
+	    u4TargetIndex > 0xff) {
+		MTWF_PRINT(
 			"wrong number of arguments\n");
 		return FALSE;
 	}
@@ -10836,17 +10962,18 @@ INT SetCsrCoordAPInfoRst(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT SetCsrCoordAPUpdateMode(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	UINT32 csrCoordApUpdateMode;
-	INT Status = NDIS_STATUS_SUCCESS;
+	/* ECR-v11-121: 返回布尔结果，并按十进制严格解析 0 或 1 */
+	unsigned long parsed = 0;
+	INT Status = TRUE;
 
-	csrCoordApUpdateMode = os_str_tol(arg, 0, 10);
-	if (csrCoordApUpdateMode > 1) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	/*ECR-v11-121*/
+	if (arg == NULL || kstrtoul(arg, 10, &parsed) != 0 || parsed > 1) {
+		MTWF_PRINT(
 			"csrCoordApUpdateMode Auto Mode = 0, Manual Mode = 1\n"
 			);
 		return FALSE;
 	}
-	g_u1CSRCoordAPMode = csrCoordApUpdateMode;
+	g_u1CSRCoordAPMode = (UINT8)parsed;/*ECR-v11-121*/
 
 	return Status;
 }
@@ -10857,11 +10984,15 @@ INT SetCsrFixNofiyPwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT32 u4Recv = 0;
 	UINT32 staId = 0, apId = 0;
 	UINT32 mode = 0, fixedTxPwr = 0;
+	CHAR trailing = 0;/*ECR-v11-121*/
 	INT Status = TRUE;
 
-	u4Recv = sscanf(arg, "%d-%d-%d-%d", &staId, &apId, &mode, &fixedTxPwr);
-	if (u4Recv != 4) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	/* ECR-v11-121: 拒绝空参数，严格解析四段并校验字段宽度与 mode 范围 */
+	if (arg == NULL)
+		return FALSE;
+	u4Recv = sscanf(arg, "%u-%u-%u-%u%c", &staId, &apId, &mode, &fixedTxPwr, &trailing);
+	if (u4Recv != 4 || staId > 0xff || apId > 0xff || mode > 1 || fixedTxPwr > 0xff) {
+		MTWF_PRINT(
 			"wrong number of arguments\n");
 		return FALSE;
 	}
@@ -10871,7 +11002,7 @@ INT SetCsrFixNofiyPwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	rCsrFixedTxPwr.u1FixedTXpower = fixedTxPwr;
 	if (UniCmdCsrFixedPwr(pAd, rCsrFixedTxPwr) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s set CSRFixNofiyPwr=staId-apId-mode-FixedTxPower\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
@@ -10883,11 +11014,16 @@ INT SetCsrFixRate(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT32 u4Recv = 0;
 	UINT32 staId = 0, apId = 0;
 	UINT32 mode = 0, fixedRate = 0;
+	CHAR trailing = 0;/*ECR-v11-121*/
 	INT Status = TRUE;
 
-	u4Recv = sscanf(arg, "%d-%d-%d-%d", &staId, &apId, &mode, &fixedRate);
-	if (u4Recv != 4) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	/* ECR-v11-121: 拒绝空参数，严格解析四段并校验字段宽度与 mode 范围 */
+	if (arg == NULL)
+		return FALSE;
+	/*ECR-v11-121*/
+	u4Recv = sscanf(arg, "%u-%u-%u-%u%c", &staId, &apId, &mode, &fixedRate, &trailing);
+	if (u4Recv != 4 || staId > 0xff || apId > 0xff || mode > 1 || fixedRate > 0xff) {
+		MTWF_PRINT(
 			"wrong number of arguments\n");
 		return FALSE;
 	}
@@ -10897,7 +11033,7 @@ INT SetCsrFixRate(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	rCsrFixedRate.u1MCS = fixedRate;
 	if (UniCmdCsrFixedRate(pAd, rCsrFixedRate) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s set CSRFixRate=staId-apId-mode-mcs\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
@@ -10905,17 +11041,18 @@ INT SetCsrFixRate(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 INT SetCsrStaUpdateMode(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	UINT32 csrStaUpdateMode;
-	INT Status = NDIS_STATUS_SUCCESS;
+	/* ECR-v11-121: 返回布尔结果，并按十进制严格解析 0 或 1 */
+	unsigned long parsed = 0;
+	INT Status = TRUE;
 
-	csrStaUpdateMode = os_str_tol(arg, 0, 10);
-	if (csrStaUpdateMode > 1) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	/*ECR-v11-121*/
+	if (arg == NULL || kstrtoul(arg, 10, &parsed) != 0 || parsed > 1) {
+		MTWF_PRINT(
 			"csrStaUpdateMode Auto Mode = 0, Manual Mode = 1\n"
 			);
 		return FALSE;
 	}
-	g_u1CSRStaUpdMode = csrStaUpdateMode;
+	g_u1CSRStaUpdMode = (UINT8)parsed;/*ECR-v11-121*/
 
 	return Status;
 }
@@ -10928,12 +11065,17 @@ INT SetCsrCoordAPInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	struct UNI_CMD_CSR_APINFO csrCoordApinfo;
 
 	if (g_u1CSRCoordAPMode != 1) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"CSR coordAPMode is not set as Manual mode\n");
 		return FALSE;
 	}
 	os_zero_mem(&csrCoordApinfo, sizeof(struct UNI_CMD_CSR_APINFO));
 	while ((thisChar = strsep((char **)&arg, "-")) != NULL) {
+		/* ECR-v11-121: 拒绝空参数段 */
+		if (thisChar[0] == '\0') {
+			Status = FALSE;
+			break;
+		}
 		switch (ArgIdx) {
 		case 0: /* AP_ID. */
 			csrCoordApinfo.apId = (UINT8) os_str_tol(thisChar, 0, 10);
@@ -10956,8 +11098,14 @@ INT SetCsrCoordAPInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 						break;
 					token = rstrtok(NULL, ":");
 				}
+				/* ECR-v11-121: 分段数不足时判定 MAC 非法 */
+				if (i != MAC_ADDR_LEN) {
+					MTWF_PRINT(
+						"wrong input xx:xx:xx:xx:xx:xx\n");
+					Status = FALSE;
+				}
 			} else {
-				MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+				MTWF_PRINT(
 					"wrong input xx:xx:xx:xx:xx:xx\n");
 				Status = FALSE;
 			}
@@ -10969,14 +11117,18 @@ INT SetCsrCoordAPInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		}
 		ArgIdx++;
 	}
-	if (ArgIdx > 4) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+	/* ECR-v11-121: 参数段数必须恰为四段 */
+	if (ArgIdx != 4) {
+		MTWF_PRINT(
 		"wrong Number of arguments\n");
 		Status = FALSE;
 	}
+	/* ECR-v11-121: 参数校验失败时不发送命令 */
+	if (Status == FALSE)
+		return FALSE;
 	if (UniCsrCmdSetCoordAPInfo(pAd, csrCoordApinfo) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s set CSRCoordAPInfo=0\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
@@ -10989,19 +11141,26 @@ INT SetCsrStaInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	UINT_32 support_11k = 0, wcid = 0, mldid = 0;
 	UINT_32 plDiff_0 = 0, plDiff_1 = 0, plDiff_2 = 0;
 	UINT_32 u1status = 0, candStaId = 0;
+	CHAR trailing = 0;/*ECR-v11-121*/
 
 	if (g_u1CSRStaUpdMode != 1) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"CSR StaUpdMode is not set to Manual mode\n");
 		return FALSE;
 	}
+	/* ECR-v11-121: 拒绝空参数，严格解析八段并按字段宽度校验 */
+	if (arg == NULL)
+		return FALSE;
 	os_zero_mem(&rCsrStaInfo, sizeof(struct UNI_CMD_CSR_STAINFO));
-	u4Recv = sscanf(arg, "%d-%d-%d-%d-%d-%d-%d-%d", &candStaId, &wcid, &mldid, &plDiff_0,
-		&plDiff_1, &plDiff_2, &support_11k, &u1status);
+	u4Recv = sscanf(arg, "%u-%u-%u-%u-%u-%u-%u-%u%c", &candStaId, &wcid, &mldid, &plDiff_0,
+		&plDiff_1, &plDiff_2, &support_11k, &u1status, &trailing);
 
-	if (u4Recv != 8) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
-			"iwpriv %s set CSRStaInfo=wcid-mldid-pldiff_0-pldiff_1-pldiff_2-11kSupport-Status\n", sr_cmd_ifname(pAd));
+	/*ECR-v11-121*/
+	if (u4Recv != 8 || candStaId > 0xff || wcid > 0xffff || mldid > 0xff ||
+	    plDiff_0 > 0xff || plDiff_1 > 0xff || plDiff_2 > 0xff ||
+	    support_11k > 0xff || u1status > 0xff) {
+		MTWF_PRINT(
+			"iwpriv %s set CSRStaInfo=candStaId-wcid-mldid-pldiff_0-pldiff_1-pldiff_2-11kSupport-Status\n", sr_cmd_ifname(pAd));/*ECR-v11-121*/
 		return FALSE;
 	}
 	rCsrStaInfo.u1Candstaid = candStaId;
@@ -11027,7 +11186,7 @@ INT ShowCsrEnable(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_CSR_ENABLE, SR_CMD_SET_DEFAULT_ARG_NUM, FALSE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
 		/* ECR-v11-121: 修正 CSR show 提示命令名与拼写 */
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show CSREnable=1\n", sr_cmd_ifname(pAd));
 	}
 
@@ -11039,11 +11198,11 @@ INT ShowCsrCoordApUpdMode(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	INT Status = TRUE;
 
 	if (g_u1CSRCoordAPMode == 0) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"csrCoordApUpdateMode = Auto Mode\n"
 			);
 	} else if (g_u1CSRCoordAPMode == 1) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"csrCoordApUpdateMode = Manual Mode\n"
 			);
 	}
@@ -11056,26 +11215,50 @@ INT ShowCsrCoordApInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_CSR_COORDAP_INFO, SR_CMD_GET_DEFAULT_ARG_NUM, FALSE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show CSRCoordAPInfo=0\n", sr_cmd_ifname(pAd));
 	}
 
 	return Status;
 }
 
+/* ECR-v11-121: staId、apId 按十进制严格解析并限制在 8 位范围内, 拒绝空段、负号、非数字与多余分段 */
+static BOOLEAN parse_csr_sta_ap_id(RTMP_STRING *arg, UINT8 *sta_id, UINT8 *ap_id)
+{
+	RTMP_STRING *cursor = arg;
+	RTMP_STRING *pch = NULL;
+	unsigned long parsed = 0;
+	UINT8 sta = 0, ap = 0;
+
+	if (!arg || !sta_id || !ap_id)
+		return FALSE;
+	pch = strsep(&cursor, "-");
+	if (!pch || pch[0] == '\0' || pch[0] == '-' ||
+	    kstrtoul(pch, 10, &parsed) != 0 || parsed > 0xff)
+		return FALSE;
+	sta = (UINT8)parsed;
+	pch = strsep(&cursor, "-");
+	if (!pch || pch[0] == '\0' || cursor != NULL ||
+	    pch[0] == '-' || kstrtoul(pch, 10, &parsed) != 0 || parsed > 0xff)
+		return FALSE;
+	ap = (UINT8)parsed;
+	*sta_id = sta;
+	*ap_id = ap;
+	return TRUE;
+}
+
 INT ShowCsrInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT Status = TRUE;
-	UINT_32 u4Recv = 0;
-	UINT_32 staId = 0, apId;
+	UINT8 staId = 0, apId = 0;/*ECR-v11-121*/
 	struct UNI_CMD_CSR_INFO_T rCsrInfo = {0};
 
-	u4Recv = sscanf(arg, "%d-%d", &staId, &apId);
-	if (u4Recv != 2) {
+	/*ECR-v11-121*/
+	if (!parse_csr_sta_ap_id(arg, &staId, &apId)) {
 		/* ECR-v11-121: 参数错误补用法示例 */
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"wrong number of argument\n");
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show CSRInfo=staId-apId\n", sr_cmd_ifname(pAd));
 		return FALSE;
 	}
@@ -11087,7 +11270,7 @@ INT ShowCsrInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	rCsrInfo.u1APid = apId;
 	if (UniCmdCsrInfo(pAd, rCsrInfo) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show CSRInfo=staId-apId\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
@@ -11099,7 +11282,7 @@ INT ShowCsrEventCnt(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_CSR_EVENT_CNT, SR_CMD_GET_DEFAULT_ARG_NUM, FALSE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show CSREventCnt=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -11111,11 +11294,11 @@ INT ShowCsrStaUpdMode(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	INT Status = TRUE;
 
 	if (g_u1CSRStaUpdMode == 0) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"CSRStaUpdMode = Auto Mode\n"
 			);
 	} else if (g_u1CSRStaUpdMode == 1) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"CSRStaUpdMode = Manual Mode\n"
 			);
 	}
@@ -11128,7 +11311,7 @@ INT ShowCsrStaInfo(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_CSR_STA_INFO, SR_CMD_GET_DEFAULT_ARG_NUM, FALSE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show CSRStaInfo=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -11141,7 +11324,7 @@ INT ShowSrRateOffset(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	if (UniSrCmdShow(pAd, arg, UNI_CMD_SR_CFG_SR_SR_RATE_OFFSET, SR_CMD_GET_DEFAULT_ARG_NUM, FALSE) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show srcfgsrrateoffset=0\n", sr_cmd_ifname(pAd));
 	}
 
@@ -11151,16 +11334,15 @@ INT ShowSrRateOffset(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 INT ShowCsrFixNofiyPwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT Status = TRUE;
-	UINT_32 u4Recv = 0;
-	UINT_32 staId = 0, apId;
+	UINT8 staId = 0, apId = 0;/*ECR-v11-121*/
 	struct UNI_CMD_CSR_INFO_T rCsrFixPwr = {0};
 
-	u4Recv = sscanf(arg, "%d-%d", &staId, &apId);
-	if (u4Recv != 2) {
+	/*ECR-v11-121*/
+	if (!parse_csr_sta_ap_id(arg, &staId, &apId)) {
 		/* ECR-v11-121: 参数错误补用法示例 */
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"wrong number of arguments\n");
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show CSRFixNofiyPwr=staId-apId\n", sr_cmd_ifname(pAd));
 		return FALSE;
 	}
@@ -11171,7 +11353,7 @@ INT ShowCsrFixNofiyPwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	rCsrFixPwr.u1APid = apId;
 	if (UniCmdCsrInfo(pAd, rCsrFixPwr) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show CSRFixNofiyPwr=staId-apId\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
@@ -11180,16 +11362,15 @@ INT ShowCsrFixNofiyPwr(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 INT ShowCsrFixRate(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	INT Status = TRUE;
-	UINT_32 u4Recv = 0;
-	UINT_32 staId = 0, apId;
+	UINT8 staId = 0, apId = 0;/*ECR-v11-121*/
 	struct UNI_CMD_CSR_INFO_T rCsrFixRate = {0};
 
-	u4Recv = sscanf(arg, "%d-%d", &staId, &apId);
-	if (u4Recv != 2) {
+	/*ECR-v11-121*/
+	if (!parse_csr_sta_ap_id(arg, &staId, &apId)) {
 		/* ECR-v11-121: 参数错误补用法示例 */
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"wrong number of arguments\n");
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"iwpriv %s show CSRFixRate=staId-apId\n", sr_cmd_ifname(pAd));
 		return FALSE;
 	}
@@ -11200,7 +11381,7 @@ INT ShowCsrFixRate(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	rCsrFixRate.u1APid = apId;
 	if (UniCmdCsrInfo(pAd, rCsrFixRate) != NDIS_STATUS_SUCCESS) {
 		Status = FALSE;
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "iwpriv %s show CSRFixRate=staId-apId\n", sr_cmd_ifname(pAd));
 	}
 	return Status;
@@ -11208,13 +11389,139 @@ INT ShowCsrFixRate(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 #endif/* WIFI_UNIFIED_COMMAND */
 
+/* ECR-v11-121: 旧 SR 事件按事件类型对应的 SR_EVENT_* 结构体大小判界 */
+static UINT32 sr_event_expected_len(PRTMP_ADAPTER pAd, UINT8 u1EventSubId)
+{
+	switch (u1EventSubId) {
+	case SR_EVENT_GET_SR_CFG_SR_ENABLE:
+	case SR_EVENT_GET_SR_CFG_SR_SD_ENABLE:
+	case SR_EVENT_GET_SR_CFG_SR_MODE:
+	case SR_EVENT_GET_SR_CFG_DISRT_ENABLE:
+	case SR_EVENT_GET_SR_CFG_DISRT_MIN_RSSI:
+	case SR_EVENT_GET_SR_CFG_SR_BF:
+	case SR_EVENT_GET_SR_CFG_SR_ATF:
+	case SR_EVENT_GET_SR_CFG_TXC_QUEUE:
+	case SR_EVENT_GET_SR_CFG_TXC_QID:
+	case SR_EVENT_GET_SR_CFG_TXC_PATH:
+	case SR_EVENT_GET_SR_CFG_AC_METHOD:
+	case SR_EVENT_GET_SR_CFG_SR_PERIOD_THR:
+	case SR_EVENT_GET_SR_CFG_QUERY_TXD_METHOD:
+	case SR_EVENT_GET_SR_CFG_SR_SD_CG_RATIO:
+	case SR_EVENT_GET_SR_CFG_SR_SD_OBSS_RATIO:
+	case SR_EVENT_GET_SR_CFG_PROFILE:
+	case SR_EVENT_GET_SR_CFG_FNQ_ENABLE:
+	case SR_EVENT_GET_SR_CFG_DPD_ENABLE:
+	case SR_EVENT_GET_SR_CFG_SR_TX_ENABLE:
+	case SR_EVENT_GET_SR_CFG_SR_SD_OM_ENABLE:
+	case SR_EVENT_GET_SR_CFG_SR_TX_ALIGN_ENABLE:
+	case SR_EVENT_GET_SR_CFG_SR_TX_ALIGN_RSSI_THR:
+	case SR_EVENT_GET_SR_CFG_SR_DABS_MODE:
+		return sizeof(struct SR_EVENT_T);
+	case SR_EVENT_GET_SR_SRG_BITMAP:
+	case SR_EVENT_GET_SR_MESH_SRG_BITMAP:
+		return sizeof(struct SR_EVENT_SR_SRG_BITMAP_T);
+	case SR_EVENT_GET_SR_CNT_ALL:
+		return sizeof(struct SR_EVENT_SR_CNT_T);
+	case SR_EVENT_GET_SR_SD_ALL:
+		return sizeof(struct SR_EVENT_SR_SD_T);
+	case SR_EVENT_GET_SR_GLO_VAR_SINGLE_DROP_TA_INFO:
+		return sizeof(struct SR_EVENT_SR_GLOBAL_VAR_SINGLE_DROP_TA_T);
+	case SR_EVENT_GET_SR_CAP_ALL_INFO:
+		if (IS_SR_V1(pAd))
+			return sizeof(struct SR_EVENT_SR_CAP_T_SR_V1);
+		if (IS_SR_V2(pAd))
+			return sizeof(struct SR_EVENT_SR_CAP_T_SR_V2);
+		return 0;
+	case SR_EVENT_GET_SR_PARA_ALL_INFO:
+		return sizeof(struct SR_EVENT_SR_PARA_T);
+	case SR_EVENT_GET_SR_COND_ALL_INFO:
+		if (IS_SR_V1(pAd))
+			return sizeof(struct SR_EVENT_SR_COND_T_SR_V1);
+		if (IS_SR_V2(pAd))
+			return sizeof(struct SR_EVENT_SR_COND_T_SR_V2);
+		return 0;
+	case SR_EVENT_GET_SR_RCPI_TBL_ALL_INFO:
+		return sizeof(struct SR_EVENT_SR_RCPITBL_T);
+	case SR_EVENT_GET_SR_RCPI_TBL_OFST_ALL_INFO:
+		if (IS_SR_V1(pAd))
+			return sizeof(struct SR_EVENT_SR_RCPITBL_OFST_T_SR_V1);
+		if (IS_SR_V2(pAd))
+			return sizeof(struct SR_EVENT_SR_RCPITBL_OFST_T_SR_V2);
+		return 0;
+	case SR_EVENT_GET_SR_Q_CTRL_ALL_INFO:
+		if (IS_SR_V1(pAd))
+			return sizeof(struct SR_EVENT_SR_Q_CTRL_T_SR_V1);
+		if (IS_SR_V2(pAd))
+			return sizeof(struct SR_EVENT_SR_Q_CTRL_T_SR_V2);
+		return 0;
+	case SR_EVENT_GET_SR_IBPD_ALL_INFO:
+		return sizeof(struct SR_EVENT_SR_IBPD_T);
+	case SR_EVENT_GET_SR_NRT_ALL_INFO:
+		if (IS_SR_V1(pAd))
+			return sizeof(struct SR_EVENT_SR_NRT_T_SR_V1);
+		if (IS_SR_V2(pAd))
+			return sizeof(struct SR_EVENT_SR_NRT_T_SR_V2);
+		return 0;
+	case SR_EVENT_GET_SR_NRT_CTRL_ALL_INFO:
+		if (IS_SR_V1(pAd))
+			return sizeof(struct SR_EVENT_SR_NRT_CTRL_T_SR_V1);
+		if (IS_SR_V2(pAd))
+			return sizeof(struct SR_EVENT_SR_NRT_CTRL_T_SR_V2);
+		return 0;
+	case SR_EVENT_GET_SR_IND_ALL_INFO:
+		return sizeof(struct SR_EVENT_SR_IND_T);
+	case SR_EVENT_GET_SR_FNQ_CTRL_ALL_INFO:
+		return sizeof(struct SR_EVENT_SR_FNQ_CTRL_T);
+	case SR_EVENT_GET_SR_FRM_FILT_ALL_INFO:
+		return sizeof(struct SR_EVENT_SR_FRM_FILT_T);
+	case SR_EVENT_GET_SR_INTERPS_CTRL_ALL_INFO:
+		return sizeof(struct SR_EVENT_SR_INTERPS_CTRL_T);
+	case SR_EVENT_GET_SR_INTERPS_DBG_ALL_INFO:
+		return sizeof(struct SR_EVENT_SR_INTERPS_DBG_T);
+	case SR_EVENT_GET_SR_SIGA_FLAG_ALL_INFO:
+		return sizeof(struct SR_EVENT_SR_SIGA_T);
+	case SR_EVENT_GET_SR_SIGA_AUTO_FLAG_ALL_INFO:
+		return sizeof(struct _SR_EVENT_SR_SIGA_AUTO_T);
+	case SR_EVENT_GET_REMOTE_FH_RSSI:
+	case SR_EVENT_GET_REMOTE_BH_INFO:
+	case SR_EVENT_GET_MAP_TOPO:
+		return sizeof(struct _SR_EVENT_MESH_TOPOLOGY_T);
+	case SR_EVENT_GET_MAP_TRAFFIC_STATUS:
+	case SR_EVENT_SEND_MESH_UPLINK_TRAFFIC:
+		return sizeof(struct _SR_EVENT_SR_UL_TRAFFIC_STATUS_T);
+	case SR_EVENT_GET_MESH_PHASE:
+		return sizeof(struct _SR_EVENT_SR_MESH_PHASE_T);
+	case SR_EVENT_GET_SR_CFG_MESH_REMOTE_STA_MODE:
+		return sizeof(struct _SR_EVENT_SR_REMOTE_AP_STA_ALL_HE_T);
+	default:
+		return 0;
+	}
+}
+
 VOID EventSrHandler(PRTMP_ADAPTER pAd, UINT8 *Data, UINT_32 Length)
 {
 	/* Event ID */
 	UINT8 u1EventSubId;
+	UINT_32 expected_len;/*ECR-v11-121*/
+
+	/* ECR-v11-121: 旧事件入口先判空与长度, 避免空指针或短包读取首字节 */
+	if (!Data || !Length) {
+		MTWF_PRINT(
+			"EventSrHandler invalid data/length = %u\n", Length);
+		return;
+	}
 
 	/* Get Event Category ID */
 	u1EventSubId = *Data;
+
+	/* ECR-v11-121: 按事件类型对应的结构体大小校验载荷, 短包不进入回调 */
+	expected_len = sr_event_expected_len(pAd, u1EventSubId);
+	if (expected_len != 0 && Length < expected_len) {
+		MTWF_PRINT(
+			"EventSrHandler invalid length = %u, need %u, event = 0x%x\n",
+			Length, expected_len, u1EventSubId);
+		return;
+	}
 
 	/**Prevent legitimate but wrong ID **/
 	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_DEBUG,
@@ -11336,7 +11643,7 @@ VOID EventSrHandler(PRTMP_ADAPTER pAd, UINT8 *Data, UINT_32 Length)
 NDIS_STATUS IsFlag(IN INT32 u4ArgVal, IN UINT_8 u1ArgNum)
 {
 	if (u4ArgVal != 0 && u4ArgVal != 1) {
-		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "ArgNum[%d] = %d is invalid Value! (ArgVal !=0 && ArgVal !=1)\n",
 			  u1ArgNum, u4ArgVal);
 		return NDIS_STATUS_FAILURE;
@@ -11347,7 +11654,7 @@ NDIS_STATUS IsFlag(IN INT32 u4ArgVal, IN UINT_8 u1ArgNum)
 NDIS_STATUS IsInRange(IN INT32 u4ArgVal, IN UINT_8 u1ArgNum, IN INT32 u4Valfrom, IN INT32 u4Valto)
 {
 	if (u4ArgVal < u4Valfrom || u4ArgVal > u4Valto) {
-		MTWF_DBG(NULL, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "ArgNum[%d] = %d is invalid Value! (ArgVal < %d or ArgVal > %d)\n",
 			  u1ArgNum, u4ArgVal, u4Valfrom, u4Valto);
 		return NDIS_STATUS_FAILURE;
@@ -11355,9 +11662,10 @@ NDIS_STATUS IsInRange(IN INT32 u4ArgVal, IN UINT_8 u1ArgNum, IN INT32 u4Valfrom,
 	return NDIS_STATUS_SUCCESS;
 }
 
+/* ECR-v11-121: SR/CSR 命令与事件回显统一使用 MTWF_PRINT, 避免调试类别与等级过滤查询输出 */
 VOID PrintSrCmd(IN struct SR_CMD_T *prSrCmd)
 {
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		  "u1CmdSubId = %x, u1ArgNum = %d, u1DbdcIdx = %d, u1Status = %d\n"
 		  "u1DropTaIdx = %d, u1StaIdx = %d, u4Value = %d\n",
 		  prSrCmd->u1CmdSubId, prSrCmd->u1ArgNum, prSrCmd->u1DbdcIdx,
@@ -11370,12 +11678,12 @@ VOID PrintSrCap(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCap)
 		struct WH_SR_CAP_T_SR_V1 *prSrCap = (struct WH_SR_CAP_T_SR_V1 *)_prSrCap;
 
 		/* ECR-v11-121: 原单条输出超过 DBG_PRINT_BUF_SIZE, 按字段组拆分 */
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		  "fgSrEn                 = %x, fgSrgEn              = %x, fgNonSrgEn              = %x\n"
 		  "fgSingleMdpuRtsctsEn   = %x, fgHdrDurEn           = %x, fgTxopDurEn             = %x\n",
 		  prSrCap->fgSrEn, prSrCap->fgSrgEn, prSrCap->fgNonSrgEn,
 		  prSrCap->fgSingleMdpuRtsctsEn, prSrCap->fgHdrDurEn, prSrCap->fgTxopDurEn);
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		  "fgNonSrgInterPpduPresv = %x, fgSrgInterPpduPresv  = %x, fgSrRemTimeEn           = %x\n"
 		  "fgProtInSrWinDis       = %x, fgTxCmdDlRateSelEn   = %x, fgAmpduTxCntEn          = %x\n",
 		  prSrCap->fgNonSrgInterPpduPresv, prSrCap->fgSrgInterPpduPresv,
@@ -11386,23 +11694,23 @@ VOID PrintSrCap(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCap)
 	if (IS_SR_V2(pAd)) {
 		struct WH_SR_CAP_T_SR_V2 *prSrCap = (struct WH_SR_CAP_T_SR_V2 *)_prSrCap;
 
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"fgSrEn = %x, fgSrgEn = %x, fgNonSrgEn = %x, fgSingleMdpuRtsctsEn = %x\n",
 			prSrCap->fgSrEn, prSrCap->fgSrgEn, prSrCap->fgNonSrgEn,
 			prSrCap->fgSingleMdpuRtsctsEn);
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"fgHdrDurEn = %x, fgTxopDurEn = %x, fgNonSrgInterPpduPresv = %x, fgSrgInterPpduPresv = %x\n",
 			prSrCap->fgHdrDurEn, prSrCap->fgTxopDurEn,
 			prSrCap->fgNonSrgInterPpduPresv, prSrCap->fgSrgInterPpduPresv);
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"fgSMpduNoTrigEn = %x, fgSrgBssidOrder = %x, fgCtsAfterRts = %x, fgSrpOldRxvEn = %x\n",
 			prSrCap->fgSMpduNoTrigEn, prSrCap->fgSrgBssidOrder,
 			prSrCap->fgCtsAfterRts, prSrCap->fgSrpOldRxvEn);
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"fgSrpNewRxvEn = %x, fgSrpDataOnlyEn = %x, fgFixedRateSrREn = %x, fgWtblSrREn = %x\n",
 			prSrCap->fgSrpNewRxvEn, prSrCap->fgSrpDataOnlyEn,
 			prSrCap->fgFixedRateSrREn, prSrCap->fgWtblSrREn);
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"fgSrRemTimeEn = %x, fgProtInSrWinDis = %x, fgTxCmdDlRateSelEn = %x, fgAmpduTxCntEn = %x\n",
 			prSrCap->fgSrRemTimeEn, prSrCap->fgProtInSrWinDis,
 			prSrCap->fgTxCmdDlRateSelEn, prSrCap->fgAmpduTxCntEn);
@@ -11411,15 +11719,15 @@ VOID PrintSrCap(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCap)
 
 VOID PrintSrPara(IN struct WH_SR_PARA_T *prSrPara)
 {
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"u1NonSrgPdThr = %x, u1SrgPdThr = %x, u1PeriodOfst = %x\n",
 		prSrPara->u1NonSrgPdThr, prSrPara->u1SrgPdThr,
 		prSrPara->u1PeriodOfst);
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"u1RcpiSourceSel = %x, u2ObssPdMin = %x, u2ObssPdMinSrg = %x\n",
 		prSrPara->u1RcpiSourceSel, prSrPara->u2ObssPdMin,
 		prSrPara->u2ObssPdMinSrg);
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"eRespTxPwrMode = %x, eTxPwrRestricMode = %x, u1ObssTxPwrRef = %x\n",
 		prSrPara->eRespTxPwrMode, prSrPara->eTxPwrRestricMode,
 		prSrPara->u1ObssTxPwrRef);
@@ -11427,12 +11735,12 @@ VOID PrintSrPara(IN struct WH_SR_PARA_T *prSrPara)
 
 VOID PrintSrInd(IN struct WH_SR_IND_T *prSrInd)
 {
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"u2NonSrgVldCnt = %x, u2SrgVldCnt = %x\n"
 		"u2IntraBssPpduCnt = %x, u2InterBssPpduCnt = %x\n",
 		prSrInd->u2NonSrgVldCnt, prSrInd->u2SrgVldCnt,
 		prSrInd->u2IntraBssPpduCnt, prSrInd->u2InterBssPpduCnt);
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"u2NonSrgPpduVldCnt = %x, u2SrgPpduVldCnt = %x\n"
 		"u4SrAmpduMpduCnt = %x, u4SrAmpduMpduAckedCnt = %x\n",
 		prSrInd->u2NonSrgPpduVldCnt, prSrInd->u2SrgPpduVldCnt,
@@ -11442,7 +11750,7 @@ VOID PrintSrInd(IN struct WH_SR_IND_T *prSrInd)
 VOID PrintSrGloVarSingleDropTa(IN struct SR_GLOBAL_VAR_SINGLE_DROP_TA_T *prSrGlobalVarSingleDropTa,
 			       IN UINT_8 u1DropTaIdx, IN UINT_8 u1StaIdx)
 {
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		 "SR Info - u1CurSrDropTaIdx = %d, u2SrTtlTxCntThr=%d\n",
 		  prSrGlobalVarSingleDropTa->u1CurSrDropTaIdx,
 		  prSrGlobalVarSingleDropTa->u2SrTtlTxCntThr);
@@ -11454,9 +11762,16 @@ VOID PrintSrGloVarSingleDropTa(IN struct SR_GLOBAL_VAR_SINGLE_DROP_TA_T *prSrGlo
 VOID PrintSrDropTaInfo(IN struct SR_DROP_TA_INFO_T *prSrDropTaInfo, IN UINT_8 u1DropTaIdx,
 		       IN UINT_8 u1StaIdx)
 {
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		 "    DropTa %2d - Address : %x\n",
 		  u1DropTaIdx, prSrDropTaInfo->u4Address2);
+
+	/* ECR-v11-121: 命令参数与事件字段均可能传入越界的 STA 索引, 超过 SR_STA_NUM 时拒绝索引 */
+	if (u1StaIdx > SR_STA_NUM) {
+		MTWF_PRINT(
+			 "invalid sta idx = %d, max = %d\n", u1StaIdx, SR_STA_NUM);
+		return;
+	}
 
 	if (u1StaIdx == SR_STA_NUM) {
 		for (u1StaIdx = 0; u1StaIdx < SR_STA_NUM; u1StaIdx++) {
@@ -11470,25 +11785,33 @@ VOID PrintSrDropTaInfo(IN struct SR_DROP_TA_INFO_T *prSrDropTaInfo, IN UINT_8 u1
 
 VOID PrintSrStaInfo(IN struct SR_STA_INFO_T *prSrStaInfo, IN UINT_8 u1StaIdx)
 {
-	UINT_32 per = prSrStaInfo->u2SrTtlTxCnt == 0 ? 0 : 1000 * (prSrStaInfo->u2SrTtlTxCnt - prSrStaInfo->u2SrSucCnt) / prSrStaInfo->u2SrTtlTxCnt;
-	CHAR *mode[2] = {"AUTO", "FIXED"};
-	CHAR *state[5] = {"Invailid", "Not Stable", "Good", "Bad", "Timeout"};
-	CHAR *rastate[2] = {"Stable", "Active"};
+	/* ECR-v11-121: 成功计数大于总计数时归零，避免无符号下溢 */
+	UINT_32 per = (prSrStaInfo->u2SrTtlTxCnt == 0 || prSrStaInfo->u2SrSucCnt > prSrStaInfo->u2SrTtlTxCnt) ? 0 : 1000 * (prSrStaInfo->u2SrTtlTxCnt - prSrStaInfo->u2SrSucCnt) / prSrStaInfo->u2SrTtlTxCnt;
+	/* ECR-v11-121: 字段由固件给, 数组末项 Unknown 承接越界值; Invalid 拼写修正 */
+	char *mode[3] = {"AUTO", "FIXED", "Unknown"};
+	char *state[6] = {"Invalid", "Not Stable", "Good", "Bad", "Timeout", "Unknown"};
+	char *rastate[3] = {"Stable", "Active", "Unknown"};
+	char *mode_str = (prSrStaInfo->u1Mode < (ARRAY_SIZE(mode) - 1)) ?
+		mode[prSrStaInfo->u1Mode] : mode[ARRAY_SIZE(mode) - 1];
+	char *state_str = (prSrStaInfo->u1State < (ARRAY_SIZE(state) - 1)) ?
+		state[prSrStaInfo->u1State] : state[ARRAY_SIZE(state) - 1];
+	char *rastate_str = (prSrStaInfo->u1SrRaState < (ARRAY_SIZE(rastate) - 1)) ?
+		rastate[prSrStaInfo->u1SrRaState] : rastate[ARRAY_SIZE(rastate) - 1];
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		 "        STA %2d\n"
 		  "        u2WlanId       = %d, u1Mode       = %s,  u1State = %s\n",
-		  u1StaIdx, prSrStaInfo->u2WlanId, mode[prSrStaInfo->u1Mode], state[prSrStaInfo->u1State]);
+		  u1StaIdx, prSrStaInfo->u2WlanId, mode_str, state_str);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		 "        u1SrRateOffset = %d, u1SrRaTryCnt = %x, u1SrRaRound = %x, u1SrRaState = %s\n",
-		  prSrStaInfo->u1SrRateOffset, prSrStaInfo->u1SrRaTryCnt, prSrStaInfo->u1SrRaRound, rastate[prSrStaInfo->u1SrRaState]);
+		  prSrStaInfo->u1SrRateOffset, prSrStaInfo->u1SrRaTryCnt, prSrStaInfo->u1SrRaRound, rastate_str);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		 "        u2SrSucCnt  = %x, u2SrTtlTxCnt = %x, PER = %d.%1d%%\n",
 		  prSrStaInfo->u2SrSucCnt, prSrStaInfo->u2SrTtlTxCnt, per / 10, per % 10);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"        u4Score = %x, u2BadQuota = %d, u1BadLevel = %d, u1SrRate = %x\n",
 		  prSrStaInfo->u4Score, prSrStaInfo->u2BadQuota, prSrStaInfo->u1BadLevel, prSrStaInfo->u1SrRate);
 
@@ -11500,12 +11823,12 @@ VOID PrintSrCond(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCond)
 		struct SR_COND_T_SR_V1 *prSrCond = (struct SR_COND_T_SR_V1 *)_prSrCond;
 
 		/* ECR-v11-121: 原单条输出超过 DBG_PRINT_BUF_SIZE, 按字段组拆分 */
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			  "fgSrRcpiCckRateEn = %x, fgSrMacRcpiRateEn = %x, fgSrRxvRcpiRateEn = %x\n"
 			  "fgSrRcpiHeRateEn  = %x, fgSrRcpiVhtRateEn = %x, fgSrRcpiHtRateEn  = %x\n",
 			  prSrCond->fgSrRcpiCckRateEn, prSrCond->fgSrMacRcpiRateEn, prSrCond->fgSrRxvRcpiRateEn,
 			  prSrCond->fgSrRcpiHeRateEn, prSrCond->fgSrRcpiVhtRateEn, prSrCond->fgSrRcpiHtRateEn);
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			  "fgSrRcpiLgRateEn  = %x, fgSrRxvEntry 	 = %x, fgSrPeriodLimitEn = %x\n"
 			  "u1SrPeriodLimit	 = %x\n",
 			  prSrCond->fgSrRcpiLgRateEn, prSrCond->fgSrRxvEntry, prSrCond->fgSrPeriodLimitEn,
@@ -11515,20 +11838,22 @@ VOID PrintSrCond(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCond)
 	if (IS_SR_V2(pAd)) {
 		struct WH_SR_COND_T_SR_V2 *prSrCond = (struct WH_SR_COND_T_SR_V2 *)_prSrCond;
 
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"fgSrRcpiSel = %x, fgSrRcpiCckRateEn = %x\n"
 			"fgSrMacRcpiRateEn = %x, fgSrRxvRcpiRateEn = %x\n",
 			prSrCond->fgSrRcpiSel, prSrCond->fgSrRcpiCckRateEn,
 			prSrCond->fgSrMacRcpiRateEn, prSrCond->fgSrRxvRcpiRateEn);
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"fgSrRcpiHeRateEn = %x, fgSrRcpiVhtRateEn = %x\n"
 			"fgSrRcpiHtRateEn = %x, fgSrRcpiLgRateEn = %x\n",
 			prSrCond->fgSrRcpiHeRateEn, prSrCond->fgSrRcpiVhtRateEn,
 			prSrCond->fgSrRcpiHtRateEn, prSrCond->fgSrRcpiLgRateEn);
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
-			"fgSrRxvEntry = %x, fgSrPeriodLimitEn = %x, u1SrPeriodLimit = %x\n",
-			prSrCond->fgSrRxvEntry, prSrCond->fgSrPeriodLimitEn,
-			prSrCond->u1SrPeriodLimit);
+		/* ECR-v11-121: 补 fgSrRcpiEhtRateEn 字段 */
+		MTWF_PRINT(
+			"fgSrRcpiEhtRateEn = %x, fgSrRxvEntry = %x, fgSrPeriodLimitEn = %x\n"
+			"u1SrPeriodLimit = %x\n",
+			prSrCond->fgSrRcpiEhtRateEn, prSrCond->fgSrRxvEntry,
+			prSrCond->fgSrPeriodLimitEn, prSrCond->u1SrPeriodLimit);
 	}
 }
 
@@ -11536,9 +11861,9 @@ VOID PrintSrRcpiTbl(IN struct WH_SR_RCPITBL_T *prSrRcpiTbl)
 {
 	UINT_8 u1Index;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "\n");
+	MTWF_PRINT( "\n");
 	for (u1Index = 0; u1Index < SR_RCPITBL_MCS_NUM; u1Index++)
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "u1RcpiTblMcs[%d] = %x (%d dBm)\n", u1Index, prSrRcpiTbl->u1RcpiTblMcs[u1Index], SRDbmConv(prSrRcpiTbl->u1RcpiTblMcs[u1Index]));
+		MTWF_PRINT( "u1RcpiTblMcs[%d] = %x (%d dBm)\n", u1Index, prSrRcpiTbl->u1RcpiTblMcs[u1Index], SRDbmConv(prSrRcpiTbl->u1RcpiTblMcs[u1Index]));
 }
 
 VOID PrintSrRcpiTblOfst(IN PRTMP_ADAPTER pAd, IN VOID *_prSrRcpiTblOfst)
@@ -11546,7 +11871,7 @@ VOID PrintSrRcpiTblOfst(IN PRTMP_ADAPTER pAd, IN VOID *_prSrRcpiTblOfst)
 	if (IS_SR_V1(pAd)) {
 		struct SR_RCPITBL_OFST_T_SR_V1 *prSrRcpiTblOfst = (struct SR_RCPITBL_OFST_T_SR_V1 *)_prSrRcpiTblOfst;
 
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_INFO,
+		MTWF_PRINT(
 			  "u2RxBwRcpiOfst = %x, u2StbcRcpiOfst = %x, u2NumAntRcpiOfst = %x\n"
 			  "u2LdpcRcpiOfst = %x, u2DcmRcpiOfst  = %x, u2MacRcpiOfst	  = %x\n"
 			  "u2SigRcpiOfst  = %x\n",
@@ -11558,15 +11883,15 @@ VOID PrintSrRcpiTblOfst(IN PRTMP_ADAPTER pAd, IN VOID *_prSrRcpiTblOfst)
 	if (IS_SR_V2(pAd)) {
 		struct WH_SR_RCPITBL_OFST_T_SR_V2 *prSrRcpiTblOfst = (struct WH_SR_RCPITBL_OFST_T_SR_V2 *)_prSrRcpiTblOfst;
 
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"u2RxBwRcpiOfst = %x, u2StbcRcpiOfst = %x, u4NumAntRcpiOfst = %x\n",
 			prSrRcpiTblOfst->u2RxBwRcpiOfst, prSrRcpiTblOfst->u2StbcRcpiOfst,
 			prSrRcpiTblOfst->u4NumAntRcpiOfst);
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"u2LdpcRcpiOfst = %x, u2DcmRcpiOfst = %x, u2MacRcpiOfst = %x\n",
 			prSrRcpiTblOfst->u2LdpcRcpiOfst, prSrRcpiTblOfst->u2DcmRcpiOfst,
 			prSrRcpiTblOfst->u2MacRcpiOfst);
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"u2SigRcpiOfst = %x, u2BfRcpiOfst = %x\n",
 			prSrRcpiTblOfst->u2SigRcpiOfst, prSrRcpiTblOfst->u2BfRcpiOfst);
 	}
@@ -11577,7 +11902,7 @@ VOID PrintSrQCtrl(IN PRTMP_ADAPTER pAd, IN VOID *_prSrQCtrl)
 	if (IS_SR_V1(pAd)) {
 		struct WH_SR_QUEUE_CTRL_T_SR_V1 *prSrQCtrl = (struct WH_SR_QUEUE_CTRL_T_SR_V1 *)_prSrQCtrl;
 
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		  "fgSrRxRptEn = %x, fgSrCw = %x, fgSrSuspend = %x, u4SrBackOffMask = %x\n",
 		  prSrQCtrl->fgSrRxRptEn, prSrQCtrl->fgSrCw, prSrQCtrl->fgSrSuspend, prSrQCtrl->u4SrBackOffMask);
 	}
@@ -11585,7 +11910,7 @@ VOID PrintSrQCtrl(IN PRTMP_ADAPTER pAd, IN VOID *_prSrQCtrl)
 	if (IS_SR_V2(pAd)) {
 		struct WH_SR_QUEUE_CTRL_T_SR_V2 *prSrQCtrl = (struct WH_SR_QUEUE_CTRL_T_SR_V2 *)_prSrQCtrl;
 
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			  "fgSrRxRptEn = %x, fgSrCw = %x, fgSrSuspend = %x, fgSrDisSwAifsDis = %x\n"
 			  "u4SrBackOffMask = %x, u4SrBackOffEnable = %x\n",
 			  prSrQCtrl->fgSrRxRptEn, prSrQCtrl->fgSrCw, prSrQCtrl->fgSrSuspend,
@@ -11596,7 +11921,7 @@ VOID PrintSrQCtrl(IN PRTMP_ADAPTER pAd, IN VOID *_prSrQCtrl)
 
 VOID PrintSrIBPD(IN struct WH_SR_IBPD_T *prSrIBPD)
 {
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		  "u1InterBssByHdrBssid = %x, u1InterBssByMu = %x, u1InterBssByPbssColor = %x\n"
 		  "u1InterBssByPaid = %x, u1InterBssByBssColor = %x\n",
 		  prSrIBPD->u1InterBssByHdrBssid, prSrIBPD->u1InterBssByMu,
@@ -11609,7 +11934,7 @@ VOID PrintSrNRT(IN PRTMP_ADAPTER pAd, IN VOID *_prSrNRT)
 	if (IS_SR_V1(pAd)) {
 		struct SR_NRT_T_SR_V1 *prSrNRT = (struct SR_NRT_T_SR_V1 *)_prSrNRT;
 
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		 "u1TableIdx = %x, u4NRTValue = %x\n",
 		  prSrNRT->u1TableIdx, prSrNRT->u4NRTValue);
 	}
@@ -11617,7 +11942,7 @@ VOID PrintSrNRT(IN PRTMP_ADAPTER pAd, IN VOID *_prSrNRT)
 	if (IS_SR_V2(pAd)) {
 		struct WH_SR_NRT_T_SR_V2 *prSrNRT = (struct WH_SR_NRT_T_SR_V2 *)_prSrNRT;
 
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			 "u1TableIdx = %d, u1RaTaSel = %x, fgSwProtect = %x, u4NRTValue = %x\n",
 			  prSrNRT->u1TableIdx, prSrNRT->u1RaTaSel, prSrNRT->fgSwProtect, prSrNRT->u4NRTValue);
 	}
@@ -11628,7 +11953,7 @@ VOID PrintSrNRTCtrl(IN PRTMP_ADAPTER pAd, IN VOID *_prSrNRTCtrl)
 	if (IS_SR_V1(pAd)) {
 		struct SR_NRT_CTRL_T_SR_V1 *prSrNRTCtrl = (struct SR_NRT_CTRL_T_SR_V1 *)_prSrNRTCtrl;
 
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			  "fgSrtEn       = %x, fgSrtSrpEn     = %x, fgSrtAddrOrderEn = %x\n"
 			  "u2SrtInRcpiTh = %x, u2SrtOutRcpiTh = %x, u2SrtUsedCntTh   = %x\n",
 			  prSrNRTCtrl->fgSrtEn, prSrNRTCtrl->fgSrtSrpEn, prSrNRTCtrl->fgSrtAddrOrderEn,
@@ -11638,11 +11963,11 @@ VOID PrintSrNRTCtrl(IN PRTMP_ADAPTER pAd, IN VOID *_prSrNRTCtrl)
 	if (IS_SR_V2(pAd)) {
 		struct WH_SR_NRT_CTRL_T_SR_V2 *prSrNRTCtrl = (struct WH_SR_NRT_CTRL_T_SR_V2 *)_prSrNRTCtrl;
 
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"fgSrtEn = %x, fgSrtSrpEn = %x, fgSrtAddrOrderEn = %x, fgSrtByPassCtsAck = %x\n",
 			prSrNRTCtrl->fgSrtEn, prSrNRTCtrl->fgSrtSrpEn, prSrNRTCtrl->fgSrtAddrOrderEn,
 			prSrNRTCtrl->fgSrtByPassCtsAck);
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"u2SrtInRcpiTh = %x, u2SrtOutRcpiTh = %x, u2SrtUsedCntTh   = %x\n",
 			prSrNRTCtrl->u2SrtInRcpiTh, prSrNRTCtrl->u2SrtOutRcpiTh,
 			prSrNRTCtrl->u2SrtUsedCntTh);
@@ -11651,11 +11976,11 @@ VOID PrintSrNRTCtrl(IN PRTMP_ADAPTER pAd, IN VOID *_prSrNRTCtrl)
 
 VOID PrintSrFNQCtrl(IN struct WH_SR_FNQ_CTRL_T *prSrFNQCtrl)
 {
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"u2SrpCondDis = %x, u1PeriodOfst  = %x, fgHdrDurEn      = %x\n",
 		prSrFNQCtrl->u2SrpCondDis, prSrFNQCtrl->u1PeriodOfst,
 		prSrFNQCtrl->fgHdrDurEn);
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"fgTxopDurEn  = %x, fgSrpCfendRst = %x, fgSrpNavToutRst = %x\n",
 		prSrFNQCtrl->fgTxopDurEn, prSrFNQCtrl->fgSrpCfendRst,
 		prSrFNQCtrl->fgSrpNavToutRst);
@@ -11663,13 +11988,13 @@ VOID PrintSrFNQCtrl(IN struct WH_SR_FNQ_CTRL_T *prSrFNQCtrl)
 
 VOID PrintSrFrmFilt(IN UINT_32 *pu4SrFrmFilt)
 {
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		 "u4SrFrmFilt = %x\n", *pu4SrFrmFilt);
 }
 
 VOID PrintSrInterPsCtrl(IN struct WH_SR_INTERPS_CTRL_T *prSrInterPsCtrl)
 {
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		  "u1CondDis = %x, u1DurAdj   = %x, u1DurLmt    = %x\n"
 		  "u1EntryEn = %x, fgDurLmtEn = %x, fgInterpsEn = %x\n",
 		  prSrInterPsCtrl->u1CondDis, prSrInterPsCtrl->u1DurAdj, prSrInterPsCtrl->u1DurLmt,
@@ -11678,7 +12003,7 @@ VOID PrintSrInterPsCtrl(IN struct WH_SR_INTERPS_CTRL_T *prSrInterPsCtrl)
 
 VOID PrintSrInterPsDbg(IN struct WH_SR_INTERPS_DBG_T *prSrInterPsDbg)
 {
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		  "u1Entry0Cnt = %x, u1Entry1Cnt   = %x, u1Entry2Cnt    = %x\n"
 		  "u1EntryLat  = %x\n",
 		  prSrInterPsDbg->u1Entry0Cnt, prSrInterPsDbg->u1Entry1Cnt, prSrInterPsDbg->u1Entry2Cnt,
@@ -11691,11 +12016,16 @@ VOID PrintSrSrgBitmap(IN UINT_8 u1DbdcIdx, IN struct SR_SRG_BITMAP_T *prSrSrgBit
 	CHAR *enable[2] = {" ", "V"};
 	/*UINT_32 u4Color = 0, u4pBssid = 0;*/
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	/* ECR-v11-121: dbdc 索引按 RAM_BAND_NUM 判界，越界时不读取数组 */
+	if (u1DbdcIdx >= RAM_BAND_NUM) {
+		MTWF_PRINT("invalid dbdc idx = %u\n", (UINT32)u1DbdcIdx);
+		return;
+	}
+	MTWF_PRINT(
 		"Color - 31_0:%x, 63_32:%x pBssid - 31_0:%x, 63_32:%x\n",
 		(prSrSrgBitmap + u1DbdcIdx)->u4Color_31_0, (prSrSrgBitmap + u1DbdcIdx)->u4Color_63_32,
 		(prSrSrgBitmap + u1DbdcIdx)->u4pBssid_31_0, (prSrSrgBitmap + u1DbdcIdx)->u4pBssid_63_32);
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "BIT  Color  pBssid\n");
+	MTWF_PRINT( "BIT  Color  pBssid\n");
 
 
 	for (u1BitmapIdx = 0; u1BitmapIdx < 64; u1BitmapIdx++) {
@@ -11707,7 +12037,7 @@ VOID PrintSrSrgBitmap(IN UINT_8 u1DbdcIdx, IN struct SR_SRG_BITMAP_T *prSrSrgBit
 			u1pBssidEn = ((prSrSrgBitmap + u1DbdcIdx)->u4pBssid_63_32 & BIT(u1BitmapIdx - 32)) >> (u1BitmapIdx - 32);
 		}
 
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		"%2d     %s      %s   \n",
 		u1BitmapIdx, enable[u1ColorEn], enable[u1pBssidEn]);
 	}
@@ -11718,7 +12048,7 @@ VOID PrintMeshDlStaTh(IN PRTMP_ADAPTER pAD, IN UINT_8 u1DbdcIdx, IN struct SR_ME
 	RTMP_STRING *flaginfo = "Reserved";
 
 	if (fgread) {
-		MTWF_DBG(pAD, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"u1BSSID = %2d, irssi = %2d (%s)\n",
 			  prSrMeshDlStaTh->u1BSSID,
 			 prSrMeshDlStaTh->irssi, flaginfo);
@@ -11758,8 +12088,8 @@ VOID PrintSrSiga(IN PRTMP_ADAPTER pAD, IN UINT_8 u1DbdcIdx, IN struct SR_SIGA_FL
 							}
 						}
 					}
-					MTWF_DBG(pAD, DBG_CAT_FW, CATCFG_SR, DBG_LVL_INFO,
-					"Interface = %s  omac_indx = %2d, Flag = %2d (%s)\n",
+					/* ECR-v11-121: Flag 行使用用户可见打印, 避免 INFO 调试等级过滤 */
+					MTWF_PRINT("Interface = %s  omac_indx = %2d, Flag = %2d (%s)\n",
 					RtmpOsGetNetDevName(counterdev->if_dev),
 					counterdev->DevInfo.OwnMacIdx,
 					prSrSigaflag->u1SigaFlag[u1Bssid], flaginfo);
@@ -11767,6 +12097,12 @@ VOID PrintSrSiga(IN PRTMP_ADAPTER pAD, IN UINT_8 u1DbdcIdx, IN struct SR_SIGA_FL
 			}
 		}
 	} else {
+		/* ECR-v11-121: 旧命令打印路径在 wdev 未就绪时跳过, 避免空指针访问 */
+		if (wdev == NULL) {
+			MTWF_PRINT(
+				 "wdev is NULL\n");
+			return;
+		}
 		if (wdev->DevInfo.OwnMacIdx >= SR_BSSID_OMAC_OFFSET)
 			u1Bssid = wdev->DevInfo.OwnMacIdx - SR_BSSID_OMAC_OFFSET;
 		else
@@ -11781,8 +12117,8 @@ VOID PrintSrSiga(IN PRTMP_ADAPTER pAD, IN UINT_8 u1DbdcIdx, IN struct SR_SIGA_FL
 					}
 				}
 			}
-			MTWF_DBG(pAD, DBG_CAT_FW, CATCFG_SR, DBG_LVL_INFO,
-				"Interface = %s  omac_indx = %2d, Flag = %2d (%s)\n",
+			/* ECR-v11-121: Flag 行使用用户可见打印, 避免 INFO 调试等级过滤 */
+			MTWF_PRINT("Interface = %s  omac_indx = %2d, Flag = %2d (%s)\n",
 				RtmpOsGetNetDevName(wdev->if_dev),
 				wdev->DevInfo.OwnMacIdx, prSrSigaflag->u1SigaFlag[u1Bssid], flaginfo);
 		}
@@ -11794,17 +12130,17 @@ VOID PrintSrMeshTopo(IN UINT_8 u1SubId, IN union _SR_MESH_TOPOLOGY_T *prSrMeshTo
 	UINT_8 cmd_u1SubId = u1SubId;
 	UINT_8 event_u1SubId = u1SubId;
 	if (cmd_u1SubId == SR_CMD_SET_REMOTE_FH_RSSI || event_u1SubId == SR_EVENT_GET_REMOTE_FH_RSSI)
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"%s: u1CmdSubId:%u i1Rssi:%d FHStat:%u\n",
 			__func__, u1SubId, prSrMeshTopo->rRemoteFhParams.i1Rssi,
 			prSrMeshTopo->rRemoteFhParams.u1RemoteFhStat);
 	else if (cmd_u1SubId == SR_CMD_SET_REMOTE_BH_INFO || event_u1SubId == SR_EVENT_GET_REMOTE_BH_INFO)
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"%s: u1CmdSubId:%u u2RemoteBhWcid:%u u1RemoteBhType:%u\n",
 			__func__, u1SubId, prSrMeshTopo->rRemoteBhParams.u2RemoteBhWcid,
 			prSrMeshTopo->rRemoteBhParams.u1RemoteBhType);
 	else if (cmd_u1SubId == SR_CMD_SET_MAP_TOPO || event_u1SubId == SR_EVENT_GET_MAP_TOPO)
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"%s: u1CmdSubId:%u u1MapDevCount:%u u1MapDevSrSupportMode:%u u1SelfRole:%u\n",
 			__func__, u1SubId, prSrMeshTopo->rMapTopoParams.u1MapDevCount,
 			prSrMeshTopo->rMapTopoParams.u1MapDevSrSupportMode,
@@ -11813,10 +12149,12 @@ VOID PrintSrMeshTopo(IN UINT_8 u1SubId, IN union _SR_MESH_TOPOLOGY_T *prSrMeshTo
 		return;
 }
 
-VOID PrintSrCnt(IN UINT_8 u1DbdcIdx, IN struct SR_CNT_T *prSrCnt, IN UINT8 u1PpduType)
+/* ECR-v11-121: PPDU 类型按完整 32 位 u4Value 判断, 避免固件值截断为 8 位后误入合法分支 */
+VOID PrintSrCnt(IN UINT_8 u1DbdcIdx, IN struct SR_CNT_T *prSrCnt, IN UINT_32 u4PpduType)
 {
 	UINT_8  u1SrRxrptSrc = ENUM_SR_RXRPT_SRC_RXRPT;
 	UINT_8  u1SrEntry = ENUM_SR_ENTRY_NEWRXV;
+	UINT_8  u1PpduType;/*ECR-v11-121*/
 	CHAR *srrxrptsrc[2] = {"RXRPT", "CMDRPT-TX"};
 
 	UINT_16 au2RxrptTtl[ENUM_SR_RXRPT_SRC_NUM]     = {0};
@@ -11824,20 +12162,33 @@ VOID PrintSrCnt(IN UINT_8 u1DbdcIdx, IN struct SR_CNT_T *prSrCnt, IN UINT8 u1Ppd
 	UINT_16 au2GenTxcSucTtl[ENUM_SR_RXRPT_SRC_NUM] = {0}, au2GenTxcFailTtl[ENUM_SR_RXRPT_SRC_NUM]  = {0};
 	UINT_16 au2SrTxSucTtl[ENUM_SR_RXRPT_SRC_NUM]   = {0}, au2SrTxFailTtl[ENUM_SR_RXRPT_SRC_NUM]    = {0};
 
-	if (u1PpduType == ENUM_SR_NONSRG_OBSS_OR_NONHE) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
-			"%s: Band%d Reuse NonSgr:OBSS Packets\n", __func__, u1DbdcIdx);
-	} else if (u1PpduType == ENUM_SR_NONSRG_MESH_HE_INTERNAL_NO_SR) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
-			"%s: Band%d Reuse NonSgr:Mesh HE Internal No SR Packets\n", __func__, u1DbdcIdx);
-	} else if (u1PpduType == ENUM_SR_NONSRG_MESH_HE) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
-			"%s: Band%d Reuse NonSgr:Mesh HE Packets\n", __func__, u1DbdcIdx);
-	} else {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
-			"%s: Arg. is Invaild! 0:OBSS 1:Mesh HE RESTR 2:Mesh HE\n", __func__);
+	/* ECR-v11-121: dbdc 索引按 RAM_BAND_NUM 判界，越界时不读取数组 */
+	if (u1DbdcIdx >= RAM_BAND_NUM) {
+		MTWF_PRINT("invalid dbdc idx = %u\n", (UINT32)u1DbdcIdx);
 		return;
 	}
+	/*ECR-v11-121*/
+	if (u4PpduType == ENUM_SR_NONSRG_OBSS_OR_NONHE) {
+		MTWF_PRINT(
+			"%s: Band%d Reuse NonSgr:OBSS Packets\n", __func__, u1DbdcIdx);
+	} else if (u4PpduType == ENUM_SR_NONSRG_MESH_HE_INTERNAL_NO_SR) {
+		MTWF_PRINT(
+			"%s: Band%d Reuse NonSgr:Mesh HE Internal No SR Packets\n", __func__, u1DbdcIdx);
+	} else if (u4PpduType == ENUM_SR_NONSRG_MESH_HE) {
+		MTWF_PRINT(
+			"%s: Band%d Reuse NonSgr:Mesh HE Packets\n", __func__, u1DbdcIdx);
+	} else {
+		/* ECR-v11-121: 修正非法类型提示拼写 */
+		MTWF_PRINT(
+			"%s: Arg. is Invalid! 0:OBSS 1:Mesh HE RESTR 2:Mesh HE\n", __func__);
+		return;
+	}
+
+	u1PpduType = (UINT_8)u4PpduType;/*ECR-v11-121*/
+
+	/* ECR-v11-121: 提示后续计数均为十六进制 */
+	MTWF_PRINT(
+		"Note: all counters below are hexadecimal\n");
 
 	for (u1SrRxrptSrc = ENUM_SR_RXRPT_SRC_RXRPT; u1SrRxrptSrc < ENUM_SR_RXRPT_SRC_NUM; u1SrRxrptSrc++) {
 
@@ -11856,9 +12207,9 @@ VOID PrintSrCnt(IN UINT_8 u1DbdcIdx, IN struct SR_CNT_T *prSrCnt, IN UINT8 u1Ppd
 			au2RxrptTtl[ENUM_SR_RXRPT_SRC_RXRPT] += (prSrCnt + u1DbdcIdx)->u2EntryFailTtl;
 		}
 
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"-------------------------------------------------------------------\n");
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"SR Rxrpt Source : %s\n"
 			"Total Rxrpt  = %4x,\n"
 			"NewRxv = %4x, OriRxvVht = %4x, OriRxvHe = %4x,\n"
@@ -11872,30 +12223,30 @@ VOID PrintSrCnt(IN UINT_8 u1DbdcIdx, IN struct SR_CNT_T *prSrCnt, IN UINT8 u1Ppd
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIMAC][u1PpduType].u2EntryTtl);
 
 		if (u1SrRxrptSrc == ENUM_SR_RXRPT_SRC_RXRPT) {
-			MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "NoSr = %4x, Fail = %4x,\n"
 				  "-------------------------------------------------------------------\n",
 				  (prSrCnt + u1DbdcIdx)->u2EntryNoSrTtl,
 				  (prSrCnt + u1DbdcIdx)->u2EntryFailTtl);
 		} else {
-			MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+			MTWF_PRINT(
 				 "-------------------------------------------------------------------\n");
 		}
 
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Total Period Succ = %4x, Fail = %4x,\n"
 			"NewRxv Succ = %4x, Fail = %4x,\n",
 			au2PeriodSucTtl[u1SrRxrptSrc], au2PeriodFailTtl[u1SrRxrptSrc],
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_NEWRXV][u1PpduType].u2PeriodSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_NEWRXV][u1PpduType].u2EntryTtl - (prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_NEWRXV][u1PpduType].u2PeriodSuc);
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"OriRxvVht Succ = %4x, Fail = %4x,\n"
 			"OriRxvHe Succ = %4x, Fail = %4x,\n",
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVVHT][u1PpduType].u2PeriodSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVVHT][u1PpduType].u2EntryTtl - (prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVVHT][u1PpduType].u2PeriodSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVHE][u1PpduType].u2PeriodSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVHE][u1PpduType].u2EntryTtl - (prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVHE][u1PpduType].u2PeriodSuc);
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"NewMac Succ = %4x, Fail = %4x,\n"
 			"OriMac Succ = %4x, Fail = %4x,\n"
 			"-------------------------------------------------------------------\n",
@@ -11904,20 +12255,20 @@ VOID PrintSrCnt(IN UINT_8 u1DbdcIdx, IN struct SR_CNT_T *prSrCnt, IN UINT8 u1Ppd
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIMAC][u1PpduType].u2PeriodSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIMAC][u1PpduType].u2EntryTtl - (prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIMAC][u1PpduType].u2PeriodSuc);
 
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Total Gen Txc Succ = %4x, Fail = %4x,\n"
 			"NewRxv Succ = %4x, Fail = %4x,\n",
 			au2GenTxcSucTtl[u1SrRxrptSrc], au2GenTxcFailTtl[u1SrRxrptSrc],
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_NEWRXV][u1PpduType].u2GenTxcSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_NEWRXV][u1PpduType].u2PeriodSuc - (prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_NEWRXV][u1PpduType].u2GenTxcSuc);
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"OriRxvVht Succ = %4x, Fail = %4x,\n"
 			"OriRxvHe Succ = %4x, Fail = %4x,\n",
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVVHT][u1PpduType].u2GenTxcSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVVHT][u1PpduType].u2PeriodSuc - (prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVVHT][u1PpduType].u2GenTxcSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVHE][u1PpduType].u2GenTxcSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVHE][u1PpduType].u2PeriodSuc - (prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVHE][u1PpduType].u2GenTxcSuc);
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"NewMac Succ = %4x, Fail = %4x,\n"
 			"OriMac Succ = %4x, Fail = %4x,\n"
 			"-------------------------------------------------------------------\n",
@@ -11927,20 +12278,20 @@ VOID PrintSrCnt(IN UINT_8 u1DbdcIdx, IN struct SR_CNT_T *prSrCnt, IN UINT8 u1Ppd
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIMAC][u1PpduType].u2PeriodSuc - (prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIMAC][u1PpduType].u2GenTxcSuc);
 
 
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Total SR Tx Succ = %4x, Fail = %4x,\n"
 			"NewRxv Succ = %4x, Fail = %4x,\n",
 			au2SrTxSucTtl[u1SrRxrptSrc], au2SrTxFailTtl[u1SrRxrptSrc],
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_NEWRXV][u1PpduType].u2SrTxSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_NEWRXV][u1PpduType].u2GenTxcSuc - (prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_NEWRXV][u1PpduType].u2SrTxSuc);
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"OriRxvVht Succ = %4x, Fail = %4x,\n"
 			"OriRxvHe Succ = %4x, Fail = %4x,\n",
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVVHT][u1PpduType].u2SrTxSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVVHT][u1PpduType].u2GenTxcSuc - (prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVVHT][u1PpduType].u2SrTxSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVHE][u1PpduType].u2SrTxSuc,
 			(prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVHE][u1PpduType].u2GenTxcSuc - (prSrCnt + u1DbdcIdx)->rSrCntEntry[u1SrRxrptSrc][ENUM_SR_ENTRY_ORIRXVHE][u1PpduType].u2SrTxSuc);
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"NewMac Succ = %4x, Fail = %4x,\n"
 			"OriMac Succ = %4x, Fail = %4x,\n"
 			"-------------------------------------------------------------------\n",
@@ -11954,27 +12305,39 @@ VOID PrintSrCnt(IN UINT_8 u1DbdcIdx, IN struct SR_CNT_T *prSrCnt, IN UINT8 u1Ppd
 VOID PrintSrSd(IN UINT_8 u1DbdcIdx, IN struct SR_SD_T *prSrSd)
 {
 	UINT_8 u1McsIdx = 0;
-	CHAR *srsdrules[4] = {"1 - NO CONNECTED", "2 - NO CONGESTION", "3 - NO INTERFERENCE", "4 - SR ON"};
-	CHAR *srtxstate[9] = {"1 - ON OM INIT", "2 - OFF SRSD FAIL", "3 - ON SRSD PASS", "4 - ON LOW TPUT", "5 - ON OM START", "6 - ON CONT WEAK", "7 - ON CONT NORM", "8 - ON LONG PKT CHK", "9 - OFF ENV DETECTED"};
+	/* ECR-v11-121: 固件字段越界时回退末项 Unknown, 避免名称表越界访问 */
+	CHAR *srsdrules[5] = {"1 - NO CONNECTED", "2 - NO CONGESTION", "3 - NO INTERFERENCE", "4 - SR ON", "Unknown"};
+	CHAR *srtxstate[10] = {"1 - ON OM INIT", "2 - OFF SRSD FAIL", "3 - ON SRSD PASS", "4 - ON LOW TPUT", "5 - ON OM START", "6 - ON CONT WEAK", "7 - ON CONT NORM", "8 - ON LONG PKT CHK", "9 - OFF ENV DETECTED", "Unknown"};
+	CHAR *rule_str = NULL, *txstate_str = NULL;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "Band%d\n", u1DbdcIdx);
+	/* ECR-v11-121: dbdc 索引按 RAM_BAND_NUM 判界，越界时不读取数组 */
+	if (u1DbdcIdx >= RAM_BAND_NUM) {
+		MTWF_PRINT("invalid dbdc idx = %u\n", (UINT32)u1DbdcIdx);
+		return;
+	}
+	rule_str = ((prSrSd + u1DbdcIdx)->u1Rule < (ARRAY_SIZE(srsdrules) - 1)) ?
+		srsdrules[(prSrSd + u1DbdcIdx)->u1Rule] : srsdrules[ARRAY_SIZE(srsdrules) - 1];
+	txstate_str = ((prSrSd + u1DbdcIdx)->u1SrTxState < (ARRAY_SIZE(srtxstate) - 1)) ?
+		srtxstate[(prSrSd + u1DbdcIdx)->u1SrTxState] : srtxstate[ARRAY_SIZE(srtxstate) - 1];
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT( "Band%d\n", u1DbdcIdx);
+
+	MTWF_PRINT(
 		"-------------------------------------------------------------------\n");
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		  "Hit Rule = %s\n"
 		  "Rxrpt Count = %d\n"
 		  "RXV = %d\n"
 		  "MAC = %d\n",
-		  srsdrules[(prSrSd + u1DbdcIdx)->u1Rule],
+		  rule_str,
 		  (prSrSd + u1DbdcIdx)->u2RxrptRxvCnt + (prSrSd + u1DbdcIdx)->u2RxrptMacCnt,
 		  (prSrSd + u1DbdcIdx)->u2RxrptRxvCnt,
 		  (prSrSd + u1DbdcIdx)->u2RxrptMacCnt);
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"-------------------------------------------------------------------\n");
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		  "Timer Period = %d(us)\n"
 		  "HwSR Period Ratio = %d.%1d%%\n"
 		  "SwSR Period Ratio = %d.%1d%%\n"
@@ -11986,10 +12349,10 @@ VOID PrintSrSd(IN UINT_8 u1DbdcIdx, IN struct SR_SD_T *prSrSd)
 		  (prSrSd + u1DbdcIdx)->u4SWSrPeriodRatio % 10,
 		  (prSrSd + u1DbdcIdx)->u4TtlAirTimeRatio / 10,
 		  (prSrSd + u1DbdcIdx)->u4TtlAirTimeRatio % 10);
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"-------------------------------------------------------------------\n");
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		  "Total Airtime = %d(us)\n"
 		  "ChBusy = %d\n"
 		  "SrTx = %d\n"
@@ -12007,23 +12370,23 @@ VOID PrintSrSd(IN UINT_8 u1DbdcIdx, IN struct SR_SD_T *prSrSd)
 		  (prSrSd + u1DbdcIdx)->u4MyRxAirtime,
 		  (prSrSd + u1DbdcIdx)->u4OBSSAirTimeRatio / 10,
 		  (prSrSd + u1DbdcIdx)->u4OBSSAirTimeRatio % 10);
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"-------------------------------------------------------------------\n");
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"OBSS Monitor\n"
 		"Tx State = %s\n"
 		"Tx Byte Sum = %d\n"
 		"TxD PG Cnt = %d\n"
 		"Low Tput Cnt = %d\n"
 		"Contention Point = %d\n",
-		srtxstate[(prSrSd + u1DbdcIdx)->u1SrTxState],
+		txstate_str,
 		(prSrSd + u1DbdcIdx)->u4TxByteSum,
 		(prSrSd + u1DbdcIdx)->u4TxdPgCnt,
 		(prSrSd + u1DbdcIdx)->u1LowTrafficCnt,
 		(prSrSd + u1DbdcIdx)->u1ContWeakChkPnt);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"Long Pkt Point = %d\n"
 		"Pkt Len Short = %d\n"
 		"Pkt Len Middle = %d\n"
@@ -12036,11 +12399,11 @@ VOID PrintSrSd(IN UINT_8 u1DbdcIdx, IN struct SR_SD_T *prSrSd)
 		(prSrSd + u1DbdcIdx)->u2ObssLongPkt[2],
 		(prSrSd + u1DbdcIdx)->u4SrTxCnt,
 		(prSrSd + u1DbdcIdx)->u1ModeMcsIdx);
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"-------------------------------------------------------------------\n"
 		"OBSS Rate Distribution\n");
 	for (u1McsIdx = 0; u1McsIdx < SR_RCPITBL_MCS_NUM; u1McsIdx++)
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "MCS[%2d] = %x\n", u1McsIdx, (prSrSd + u1DbdcIdx)->u2RxrptMcs[u1McsIdx]);
+		MTWF_PRINT( "MCS[%2d] = %x\n", u1McsIdx, (prSrSd + u1DbdcIdx)->u2RxrptMcs[u1McsIdx]);
 
 }
 
@@ -12207,7 +12570,7 @@ VOID PrintSrCmdSrSiga(IN PRTMP_ADAPTER pAD, IN struct SR_CMD_SR_SIGA_FLAG_T *prS
 VOID PrintSrCmdSrSigaAuto(IN PRTMP_ADAPTER pAd, IN struct _SR_CMD_SR_SIGA_AUTO_FLAG_T *prSrCmdSrSigaAutoFlag)
 {
 	PrintSrCmd(&(prSrCmdSrSigaAutoFlag->rSrCmd));
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"SrSigaAutoFlag = %d\n",
 		prSrCmdSrSigaAutoFlag->rSrSigaAutoFlag.u1SrSigaAutoFlag);
 }
@@ -12220,7 +12583,7 @@ VOID PrintSrCmdMeshTopo(IN struct _SR_CMD_MESH_TOPOLOGY_T *prSrCmdMeshTopo)
 
 VOID PrintSrCmdSrUlStatus(IN PRTMP_ADAPTER pAd, IN struct _SR_CMD_SR_UL_TRAFFIC_STATUS_T *prSrCmdSrUlStatus)
 {
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_INFO,
+	MTWF_PRINT(
 		"u1UlStatus = %d DbdcIdx:%u CmdSubId:%u\n",
 		prSrCmdSrUlStatus->rSrUlStatus.u1UlStatus, prSrCmdSrUlStatus->rSrCmd.u1DbdcIdx, prSrCmdSrUlStatus->rSrCmd.u1CmdSubId);
 }
@@ -12228,19 +12591,20 @@ VOID PrintSrCmdSrUlStatus(IN PRTMP_ADAPTER pAd, IN struct _SR_CMD_SR_UL_TRAFFIC_
 VOID PrintSrCmdSrMapBalance(IN PRTMP_ADAPTER pAd, IN struct _SR_CMD_SET_MAP_BALANCE_T *prSrCmdMapBalance)
 {
 	PrintSrCmd(&(prSrCmdMapBalance->rSrCmd));
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"MapBalance = %u\n",
 		prSrCmdMapBalance->rSrMapBalance.u1MapBalance);
 }
 
+/* ECR-v11-121: u1Status 按名称表容量判界，越界回退 UNKNOWN */
 VOID PrintSrEvent(IN struct SR_EVENT_T *prSrEvent)
 {
 	CHAR *status[5] = {"SUCCESS", "SANITY_FAIL", "CALL_MIDDLE_FAIL", "SW_HW_VAL_NOT_SYNC", "UNKNOWN"};
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 			"u1EventSubId = %x, u1ArgNum = %d, u1DbdcIdx = %d, u1Status = %s\n"
 			"u1DropTaIdx = %d, u1StaIdx = %d, u4Value = %d\n",
-			prSrEvent->u1EventSubId, prSrEvent->u1ArgNum, prSrEvent->u1DbdcIdx, status[prSrEvent->u1Status],
+			prSrEvent->u1EventSubId, prSrEvent->u1ArgNum, prSrEvent->u1DbdcIdx, (prSrEvent->u1Status < ARRAY_SIZE(status) ? status[prSrEvent->u1Status] : status[ARRAY_SIZE(status) - 1]),
 			prSrEvent->u1DropTaIdx, prSrEvent->u1StaIdx, prSrEvent->u4Value);
 }
 
@@ -12438,7 +12802,7 @@ VOID PrintSrEventSrSiga(IN PRTMP_ADAPTER pAD, IN struct SR_EVENT_SR_SIGA_T *prSr
 VOID PrintSrEventSrSigaAuto(IN PRTMP_ADAPTER pAd, IN struct _SR_EVENT_SR_SIGA_AUTO_T *prSrEventSrSigaAutoFlag)
 {
 	PrintSrEvent(&(prSrEventSrSigaAutoFlag->rSrEvent));
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"SrSigaAuto = %d\n",
 		prSrEventSrSigaAutoFlag->rSrEvent.u4Value);
 }
@@ -12452,7 +12816,7 @@ VOID PrintSrEventMeshTopo(IN PRTMP_ADAPTER pAd, IN struct _SR_EVENT_MESH_TOPOLOG
 VOID PrintSrEventSrUlStatus(IN PRTMP_ADAPTER pAd, IN struct _SR_EVENT_SR_UL_TRAFFIC_STATUS_T *prSrEventSrUlStatus)
 {
 	PrintSrEvent(&(prSrEventSrUlStatus->rSrEvent));
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"u1UlStatus = %d\n",
 		prSrEventSrUlStatus->rSrUlStatus.u1UlStatus);
 }
@@ -12460,7 +12824,7 @@ VOID PrintSrEventSrUlStatus(IN PRTMP_ADAPTER pAd, IN struct _SR_EVENT_SR_UL_TRAF
 VOID PrintSrEventSrMeshPhase(IN PRTMP_ADAPTER pAd, IN struct _SR_EVENT_SR_MESH_PHASE_T *prSrEventSrMeshPhase)
 {
 	PrintSrEvent(&(prSrEventSrMeshPhase->rSrEvent));
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"SrMeshPhase = %d\n",
 		prSrEventSrMeshPhase->rSrEvent.u4Value);
 }
@@ -12468,56 +12832,62 @@ VOID PrintSrEventSrMeshPhase(IN PRTMP_ADAPTER pAd, IN struct _SR_EVENT_SR_MESH_P
 VOID PrintSrEventSrRemoteAPStaAllHe(IN PRTMP_ADAPTER pAd, IN struct _SR_EVENT_SR_REMOTE_AP_STA_ALL_HE_T *prSrEventSrRemoteAPStaAllHe)
 {
 	PrintSrEvent(&(prSrEventSrRemoteAPStaAllHe->rSrEvent));
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"SrMeshRemoteAPStaAllHe = %u\n",
 		prSrEventSrRemoteAPStaAllHe->rSrEvent.u4Value);
 }
 
+/* ECR-v11-121: 固件字段按名称表容量判界，越界回退 Unknown */
 void PrintSharedStaRaInfo(IN PRTMP_ADAPTER pAd, IN struct SHARED_STA_RA_T *prCsrSharedInfo)
 {
-	UINT_32 per = prCsrSharedInfo->u2CoSrTtlTxCnt == 0 ? 0 : 1000 * (prCsrSharedInfo->u2CoSrTtlTxCnt - prCsrSharedInfo->u2CoSrSucCnt) / prCsrSharedInfo->u2CoSrTtlTxCnt;
-	CHAR *mode[2] = {"AUTO", "FIXED"};
-	CHAR *state[5] = {"Invalid", "Not Stable", "Good", "Bad", "Timeout"};
-	CHAR *rastate[2] = {"Stable", "Active"};
+	/* ECR-v11-121: 成功计数大于总计数时归零，避免无符号下溢 */
+	UINT_32 per = (prCsrSharedInfo->u2CoSrTtlTxCnt == 0 || prCsrSharedInfo->u2CoSrSucCnt > prCsrSharedInfo->u2CoSrTtlTxCnt) ? 0 : 1000 * (prCsrSharedInfo->u2CoSrTtlTxCnt - prCsrSharedInfo->u2CoSrSucCnt) / prCsrSharedInfo->u2CoSrTtlTxCnt;
+	/* ECR-v11-121: 名称表使用 char *，与字符串字面量条件表达式类型一致 */
+	char *mode[2] = {"AUTO", "FIXED"};
+	char *state[5] = {"Invalid", "Not Stable", "Good", "Bad", "Timeout"};
+	char *rastate[2] = {"Stable", "Active"};
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		  "u1Mode = %s, u1State = %s\n",
-		  mode[prCsrSharedInfo->u1Mode], state[prCsrSharedInfo->u1State]);
+		  (prCsrSharedInfo->u1Mode < ARRAY_SIZE(mode) ? mode[prCsrSharedInfo->u1Mode] : "Unknown"), (prCsrSharedInfo->u1State < ARRAY_SIZE(state) ? state[prCsrSharedInfo->u1State] : "Unknown"));
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		 "CoSrRateOffset = %d, CoSrRaTryCnt = %x, CoSrRaRound = %x, CoSrRaState = %s\n",
-		  prCsrSharedInfo->i1CoSrRateOffset, prCsrSharedInfo->u1CoSrRaTryCnt, prCsrSharedInfo->u1CoSrRaRound, rastate[prCsrSharedInfo->u1CoSrRaState]);
+		  prCsrSharedInfo->i1CoSrRateOffset, prCsrSharedInfo->u1CoSrRaTryCnt, prCsrSharedInfo->u1CoSrRaRound, (prCsrSharedInfo->u1CoSrRaState < ARRAY_SIZE(rastate) ? rastate[prCsrSharedInfo->u1CoSrRaState] : "Unknown"));
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		 "CoSrSucCnt = %x, CoSrTtlTxCnt = %x, PER = %d.%1d%%\n",
 		  prCsrSharedInfo->u2CoSrSucCnt, prCsrSharedInfo->u2CoSrTtlTxCnt, per / 10, per % 10);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"Score = %x, BadQuota = %d, BadLevel = %d, SrRate = %x,  FixCoSrRate = %x\n",
 		  prCsrSharedInfo->u4Score, prCsrSharedInfo->u2BadQuota, prCsrSharedInfo->u1BadLevel, prCsrSharedInfo->u1CoSrRate, prCsrSharedInfo->u1FixCoSrRate);
 
 }
 
+/* ECR-v11-121: 固件字段按名称表容量判界，越界回退 Unknown */
 void PrintSharingStaRaInfo(IN PRTMP_ADAPTER pAd, IN struct SHARING_STA_RA_T *prCsrSharingInfo)
 {
-	UINT_32 per = prCsrSharingInfo->u2CoSrTtlTxCnt == 0 ? 0 : 1000 * (prCsrSharingInfo->u2CoSrTtlTxCnt - prCsrSharingInfo->u2CoSrSucCnt) / prCsrSharingInfo->u2CoSrTtlTxCnt;
-	CHAR *mode[2] = {"AUTO", "FIXED"};
-	CHAR *state[5] = {"Invalid", "Not Stable", "Good", "Bad", "Timeout"};
-	CHAR *rastate[2] = {"Stable", "Active"};
+	/* ECR-v11-121: 成功计数大于总计数时归零，避免无符号下溢 */
+	UINT_32 per = (prCsrSharingInfo->u2CoSrTtlTxCnt == 0 || prCsrSharingInfo->u2CoSrSucCnt > prCsrSharingInfo->u2CoSrTtlTxCnt) ? 0 : 1000 * (prCsrSharingInfo->u2CoSrTtlTxCnt - prCsrSharingInfo->u2CoSrSucCnt) / prCsrSharingInfo->u2CoSrTtlTxCnt;
+	/* ECR-v11-121: 名称表使用 char *，与字符串字面量条件表达式类型一致 */
+	char *mode[2] = {"AUTO", "FIXED"};
+	char *state[5] = {"Invalid", "Not Stable", "Good", "Bad", "Timeout"};
+	char *rastate[2] = {"Stable", "Active"};
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		  "u1Mode = %s, u1State = %s\n",
-		  mode[prCsrSharingInfo->u1Mode], state[prCsrSharingInfo->u1State]);
+		  (prCsrSharingInfo->u1Mode < ARRAY_SIZE(mode) ? mode[prCsrSharingInfo->u1Mode] : "Unknown"), (prCsrSharingInfo->u1State < ARRAY_SIZE(state) ? state[prCsrSharingInfo->u1State] : "Unknown"));
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		 "TxPowerOffset = %d, CoSrRaTryCnt = %x, CoSrRaRound = %x, CoSrRaState = %s\n",
-		  prCsrSharingInfo->u1TxPowerOffset, prCsrSharingInfo->u1CoSrPwrTryCnt, prCsrSharingInfo->u1CoSrPwrRound, rastate[prCsrSharingInfo->u1CoSrPwrState]);
+		  prCsrSharingInfo->u1TxPowerOffset, prCsrSharingInfo->u1CoSrPwrTryCnt, prCsrSharingInfo->u1CoSrPwrRound, (prCsrSharingInfo->u1CoSrPwrState < ARRAY_SIZE(rastate) ? rastate[prCsrSharingInfo->u1CoSrPwrState] : "Unknown"));
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		 "CoSrSucCnt = %x, CoSrTtlTxCnt = %x, PER = %d.%1d%%\n",
 		  prCsrSharingInfo->u2CoSrSucCnt, prCsrSharingInfo->u2CoSrTtlTxCnt, per / 10, per % 10);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"BadQuota = %d, BadLevel = %d, SrRate = %x,  FixCoSRPwr = %x\n",
 		prCsrSharingInfo->u2BadQuota, prCsrSharingInfo->u1BadLevel, prCsrSharingInfo->i1CoSrPwr, prCsrSharingInfo->i1FixCoSRPwr);
 
@@ -12555,8 +12925,9 @@ VOID SrMeshSelfBssColorChangeEvent(struct _RTMP_ADAPTER *pAd, struct wifi_dev *w
 
 	bss_color_for_all_wdev(wdev, bitmap);
 
-	prSrgBitmap->u4Color_31_0 = (bitmap[3] << 24) | (bitmap[2] << 16) | (bitmap[1] << 8) | bitmap[0];
-	prSrgBitmap->u4Color_63_32 = (bitmap[7] << 24) | (bitmap[6] << 16) | (bitmap[5] << 8) | bitmap[4];
+	/* ECR-v11-121: 移位前按 32 位无符号提升，避免高位字节移位溢出 */
+	prSrgBitmap->u4Color_31_0 = ((UINT_32)bitmap[3] << 24) | ((UINT_32)bitmap[2] << 16) | ((UINT_32)bitmap[1] << 8) | bitmap[0];
+	prSrgBitmap->u4Color_63_32 = ((UINT_32)bitmap[7] << 24) | ((UINT_32)bitmap[6] << 16) | ((UINT_32)bitmap[5] << 8) | bitmap[4];
 
 	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_DEBUG,
 		"Color:[63_32][%x]-[31_0][%x]\n",
@@ -12585,10 +12956,11 @@ VOID SrMeshSelfPBssidChangeEvent(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wde
 
 		par_bssid = (temp_wdev->bssid[4] >> 7) | ((temp_wdev->bssid[5] & 0x1F) << 1);
 
+		/* ECR-v11-121: 使用无符号位掩码，避免第 31 位移位成符号位 */
 		if (par_bssid < 32)
-			prSrgBitmap->u4pBssid_31_0 |= (1 << par_bssid);
+			prSrgBitmap->u4pBssid_31_0 |= (1U << par_bssid);
 		else
-			prSrgBitmap->u4pBssid_63_32 |= (1 << (par_bssid - 32));
+			prSrgBitmap->u4pBssid_63_32 |= (1U << (par_bssid - 32));
 	}
 
 	MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_DEBUG,
@@ -12605,7 +12977,7 @@ VOID SrMeshSelfSrgInfoEvent(struct _RTMP_ADAPTER *pAd, UINT8 u1BandIdx)
 	struct wifi_dev *wdev = wdev_search_by_band_omac_idx(pAd, u1BandIdx, HW_BSSID_0);
 
 	if (wdev == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"%s: wdev is NULL", __func__);
 		return;
 	}
@@ -12639,7 +13011,7 @@ VOID ExtEventMeshUplinkTraffic(IN PRTMP_ADAPTER pAd, IN struct _SR_EVENT_SR_UL_T
 	wdev = wdev_search_by_band_omac_idx(pAd, prSrEventSrUlStatus->rSrEvent.u1DbdcIdx, HW_BSSID_0);
 
 	if (wdev == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"wdev is NULL\n");
 		return;
 	}
@@ -12702,7 +13074,7 @@ VOID SrMeshSrReportSTAMode(IN PRTMP_ADAPTER pAd, UINT8 u1BandIdx, UINT8 u1StaAll
 	wdev = wdev_search_by_band_omac_idx(pAd, u1BandIdx, HW_BSSID_0);
 
 	if (!wdev) {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"wdev is NULL\n");
 		return;
 	}
@@ -12727,10 +13099,10 @@ UINT_8 SRRcpiConv(IN INT_8 i1Dbm)
 	*/
 
 	if (i1Dbm < SR_RCPI_MIN) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, " Err. i1Dbm:%d\n", i1Dbm);
+		MTWF_PRINT( " Err. i1Dbm:%d\n", i1Dbm);
 		return (UINT_8)((SR_RCPI_MIN + 110) << 1);
 	} else if (i1Dbm > SR_RCPI_MAX) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, " Err. i1Dbm:%d\n", i1Dbm);
+		MTWF_PRINT( " Err. i1Dbm:%d\n", i1Dbm);
 		return (UINT_8)((SR_RCPI_MAX + 110) << 1);
 	} else {
 		return (UINT_8)((i1Dbm + 110) << 1);
@@ -12748,15 +13120,29 @@ INT_8 SRDbmConv(IN UINT_8 u1Rcpi)
 }
 
 #ifdef WIFI_UNIFIED_COMMAND
+/* ECR-v11-121: SR/CSR 统一事件按各自结构体大小判界, 短载荷不读取字段也不打印异常值 */
+#define UNI_SR_EVENT_LEN_CHECK(_length, _type) \
+	do { \
+		if ((_length) < sizeof(_type)) { \
+			MTWF_PRINT( \
+				"invalid length = %u, need %u\n", \
+				(UINT32)(_length), (UINT32)sizeof(_type)); \
+			return; \
+		} \
+	} while (0)
+
+/* ECR-v11-121: 按结构体大小校验事件载荷后再处理 Mesh 上行流量状态 */
 VOID UniEventMeshUplinkTraffic(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_UL_TRAFFIC_STATUS_T *prSrEventSrUlStatus = (struct UNI_EVENT_SR_UL_TRAFFIC_STATUS_T *)Data;
 	struct wifi_dev *wdev;
 
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_UL_TRAFFIC_STATUS_T);
+
 	wdev = wdev_search_by_band_omac_idx(pAd, u1DbdcIdx, HW_BSSID_0);
 
 	if (wdev == NULL) {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"wdev is NULL\n");
 		return;
 	}
@@ -12771,34 +13157,40 @@ VOID UniEventMeshUplinkTraffic(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UI
 #endif /* defined(CONFIG_MAP_SUPPORT) && defined(MAP_R3) && defined(WAPP_SUPPORT) */
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR 上行状态 */
 VOID UniSrEventSrUlStatus(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_UL_TRAFFIC_STATUS_T *prSrEventSrUlStatus = (struct UNI_EVENT_SR_UL_TRAFFIC_STATUS_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_UL_TRAFFIC_STATUS_T);/*ECR-v11-121*/
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
-	MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	MTWF_PRINT(
 		"u1UlStatus = %d\n",
 		prSrEventSrUlStatus->rSrUlStatus.u1UlStatus);
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 Mesh 拓扑信息 */
 VOID UniSrMeshTopo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 
 	struct UNI_EVENT_MESH_TOPOLOGY_T *prSrMeshTopo = (struct UNI_EVENT_MESH_TOPOLOGY_T *)Data;
 
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_MESH_TOPOLOGY_T);
+
 	if (prSrMeshTopo->u2Tag == UNI_EVENT_SR_HW_REMOTE_FH_RSSI)
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"u1CmdSubId:%u i1Rssi:%d FHStat:%u\n",
 			prSrMeshTopo->u2Tag, prSrMeshTopo->rSrCmdMeshTopo.rRemoteFhParams.i1Rssi,
 			prSrMeshTopo->rSrCmdMeshTopo.rRemoteFhParams.u1RemoteFhStat);
 	else if (prSrMeshTopo->u2Tag == UNI_EVENT_SR_HW_REMOTE_BH_INFO)
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"u1CmdSubId:%u u2RemoteBhWcid:%u u1RemoteBhType:%u\n",
 			prSrMeshTopo->u2Tag, prSrMeshTopo->rSrCmdMeshTopo.rRemoteBhParams.u2RemoteBhWcid,
 			prSrMeshTopo->rSrCmdMeshTopo.rRemoteBhParams.u1RemoteBhType);
 	else if (prSrMeshTopo->u2Tag == UNI_EVENT_SR_HW_MAP_TOPO)
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"u1CmdSubId:%u u1MapDevCount:%u u1MapDevSrSupportMode:%u u1SelfRole:%u\n",
 			prSrMeshTopo->u2Tag, prSrMeshTopo->rSrCmdMeshTopo.rMapTopoParams.u1MapDevCount,
 			prSrMeshTopo->rSrCmdMeshTopo.rMapTopoParams.u1MapDevSrSupportMode,
@@ -12808,184 +13200,238 @@ VOID UniSrMeshTopo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcId
 }
 
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 Mesh 下行 STA 阈值 */
 VOID UniSrEventMeshStaThreshold(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_MESH_DL_STA_THRESHOLD_T *prSrEventMeshDlStaTh = (struct UNI_EVENT_SR_MESH_DL_STA_THRESHOLD_T  *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_MESH_DL_STA_THRESHOLD_T);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintMeshDlStaTh(pAd, u1DbdcIdx, &(prSrEventMeshDlStaTh->rSrMeshSrDLStaThreshold), TRUE);
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SIGA 标志 */
 VOID UniSrEventSrSiga(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_SIGA_T *prSrEventSrSigaFlag = (struct UNI_EVENT_SR_SIGA_T  *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_SIGA_T);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrSiga(pAd, u1DbdcIdx, &(prSrEventSrSigaFlag->rSrSigaFlag), TRUE);
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR 收发计数 */
 VOID UniPrintSrTxCount(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 
 	struct UNI_EVENT_SR_SW_SR_TX_COUNTER_T *prSrTxCount = (struct UNI_EVENT_SR_SW_SR_TX_COUNTER_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_SW_SR_TX_COUNTER_T);
+
+	MTWF_PRINT(
 			"SRTxCount = %d, SRTxSucCount = %d\n", prSrTxCount->u4SrTotalTxCount, prSrTxCount->u4SrTotalSucTxCount);
 
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR InterPS 调试信息 */
 VOID UniSrEventSrInterPsDbg(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_INTERPS_DBG_T *prSrEventSrInterPsDbg = (struct UNI_EVENT_SR_INTERPS_DBG_T  *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_INTERPS_DBG_T);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrInterPsDbg(&(prSrEventSrInterPsDbg->rSrInterPsDbg));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR InterPS 控制参数 */
 VOID UniSrEventSrInterPsCtrl(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_INTERPS_CTRL_T *prSrEventSrInterPsCtrl = (struct UNI_EVENT_SR_INTERPS_CTRL_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_INTERPS_CTRL_T);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrInterPsCtrl(&(prSrEventSrInterPsCtrl->rSrInterPsCtrl));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR 帧过滤配置 */
 VOID UniSrEventSrFrmFilt(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_FRM_FILT_T *prSrEventSrFrmFilt = (struct UNI_EVENT_SR_FRM_FILT_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_FRM_FILT_T);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 	PrintSrFrmFilt(&(prSrEventSrFrmFilt->u4SrFrmFilt));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR FNQ 控制参数 */
 VOID UniSrEventSrFNQCtrl(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_FNQ_CTRL_T *prSrEventSrFNQCtrl = (struct UNI_EVENT_SR_FNQ_CTRL_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_FNQ_CTRL_T);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrFNQCtrl(&(prSrEventSrFNQCtrl->rSrFNQCtrl));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR 指示信息 */
 VOID UniSrEventSrInd(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_IND_T *prSrEventSrInd = (struct UNI_EVENT_SR_IND_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_IND_T);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrInd(&(prSrEventSrInd->rSrInd));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR NRT 控制参数 */
 VOID UniSrEventSrNRTCtrl(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 
 	struct UNI_EVENT_SR_NRT_CTRL_T_SR_V2 *prSrEventSrNRTCtrl = (struct UNI_EVENT_SR_NRT_CTRL_T_SR_V2 *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_NRT_CTRL_T_SR_V2);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrNRTCtrl(pAd, &(prSrEventSrNRTCtrl->rSrNRTCtrl));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后逐行输出 SR NRT 表项 */
 VOID UniSrEventSrNRT(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	UINT_8 u1Index;
 
 	struct UNI_EVENT_SR_NRT_T_SR_V2 *prSrEventSrNRT = (struct UNI_EVENT_SR_NRT_T_SR_V2 *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_NRT_T_SR_V2);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	for (u1Index = 0; u1Index < SR_NRT_ROW_NUM; u1Index++)
 		PrintSrNRT(pAd, &(prSrEventSrNRT->rSrNRT[u1Index]));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR IBPD 参数 */
 VOID UniSrCmdSrIBPD(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_IBPD_T *prSrCmdSrIBPD = (struct UNI_EVENT_SR_IBPD_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_IBPD_T);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrIBPD(&(prSrCmdSrIBPD->rSrIBPD));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR QCtrl 参数 */
 VOID UniSrCmdSrQCtrl(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 
 	struct UNI_EVENT_SR_Q_CTRL_T_SR_V2 *prSrCmdSrQCtrl = (struct UNI_EVENT_SR_Q_CTRL_T_SR_V2 *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_Q_CTRL_T_SR_V2);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrQCtrl(pAd, &(prSrCmdSrQCtrl->rSrQCtrl));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR RCPI 偏移参数 */
 VOID UniSrEventSrRcpiTblOfst(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_RCPITBL_OFST_T_SR_V2 *prSrEventSrRcpiTblOfst = (struct UNI_EVENT_SR_RCPITBL_OFST_T_SR_V2 *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_RCPITBL_OFST_T_SR_V2);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrRcpiTblOfst(pAd, &(prSrEventSrRcpiTblOfst->rSrRcpiTblOfst));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR RCPI 表 */
 VOID UniSrEventSrRcpiTbl(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_RCPITBL_T *prSrEventSrRcpiTbl = (struct UNI_EVENT_SR_RCPITBL_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_RCPITBL_T);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrRcpiTbl(&(prSrEventSrRcpiTbl->rSrRcpiTbl));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR 条件参数 */
 VOID UniSrEventSrCond(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_COND_T_SR_V2 *prSrEventSrCond = (struct UNI_EVENT_SR_COND_T_SR_V2 *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_COND_T_SR_V2);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrCond(pAd, &(prSrEventSrCond->rSrCond));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR 参数 */
 VOID UniSrEventSrPara(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_PARA_T *prSrEventSrPara = (struct UNI_EVENT_SR_PARA_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_PARA_T);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrPara(&(prSrEventSrPara->rSrPara));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR 能力参数 */
 void UniSrEventSrCap(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_HW_CAP_T *prSrEventSrCap = (struct UNI_EVENT_SR_HW_CAP_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_HW_CAP_T);
+
+	MTWF_PRINT(
 			"u1DbdcIdx = %d\n", u1DbdcIdx);
 
 	PrintSrCap(pAd, &(prSrEventSrCap->rSrCap));
 }
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出全局丢弃与逐 STA 信息 */
 void UniSrEventGloverDrop(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_GLOBAL_VAR_SINGLE_DROP_TA_T *prSrEventGloverDrop = (struct UNI_EVENT_SR_GLOBAL_VAR_SINGLE_DROP_TA_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_GLOBAL_VAR_SINGLE_DROP_TA_T);
+
+	MTWF_PRINT(
 		 "SR Info - u1CurSrDropTaIdx = %d, u2SrTtlTxCntThr=%d\n",
 		  prSrEventGloverDrop->u1CurSrDropTaIdx,
 		  prSrEventGloverDrop->u2SrTtlTxCntThr);
@@ -12998,7 +13444,16 @@ void UniCsrEventFixPwr(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1Db
 	struct UNI_EVENT_CSR_FIXED_TXPOWER *prCsrFixedPwr = (struct UNI_EVENT_CSR_FIXED_TXPOWER *)Data;
 	CHAR *mode[2] = {"AUTO", "FIXED"};
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	/* ECR-v11-121: 载荷长度与 u1Mode 上界校验, 避免 mode[] 越界访问 */
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_CSR_FIXED_TXPOWER);
+
+	if (prCsrFixedPwr->u1Mode >= ARRAY_SIZE(mode)) {
+		MTWF_PRINT(
+			"invalid mode = %u\n", (UINT32)prCsrFixedPwr->u1Mode);
+		return;
+	}
+
+	MTWF_PRINT(
 		"Mode = %s\n"
 		"Fixed Power = %d\n",
 		mode[prCsrFixedPwr->u1Mode],
@@ -13011,7 +13466,16 @@ void UniCsrEventFixRate(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1D
 	struct UNI_EVENT_CSR_FIXED_RATE *prCsrFixedRate = (struct UNI_EVENT_CSR_FIXED_RATE *)Data;
 	CHAR *mode[2] = {"AUTO", "FIXED"};
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	/* ECR-v11-121: 载荷长度与 u1Mode 上界校验, 避免 mode[] 越界访问 */
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_CSR_FIXED_RATE);
+
+	if (prCsrFixedRate->u1Mode >= ARRAY_SIZE(mode)) {
+		MTWF_PRINT(
+			"invalid mode = %u\n", (UINT32)prCsrFixedRate->u1Mode);
+		return;
+	}
+
+	MTWF_PRINT(
 		"Mode = %s\n"
 		"Fixed Rate = %d\n",
 		mode[prCsrFixedRate->u1Mode],
@@ -13019,125 +13483,134 @@ void UniCsrEventFixRate(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1D
 
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 CSR STA 信息 */
 void UniCsrEventStaInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_CSR_STA_INFO_T *prCsrStaInfo = (struct UNI_EVENT_CSR_STA_INFO_T *)Data;
 	UINT_8 i = 0;
 
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_CSR_STA_INFO_T);
+
 	for (i = 0; i < 8; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"STA Info\nWCID = %d\n"
 			"MLD_ID = %d\n",
 			prCsrStaInfo->wcid[i],
 			prCsrStaInfo->mldId[i]);
 
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"PL_Diff_0 = %d, PL_Diff_1 = %d, PL_Diff_2 = %d\n",
 			prCsrStaInfo->plDiff[i][0], prCsrStaInfo->plDiff[i][1], prCsrStaInfo->plDiff[i][2]);
 
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"11k_Support = %u, Status = %u\n",
 			(UINT_32)prCsrStaInfo->support_11k[i], (UINT_32)prCsrStaInfo->u1Status[i]);
 	}
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 COSR 事件计数 */
 void UniCsrEventCnt(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_COSR_EVENT_REC_CNT_T *prCsrEventCnt = (struct UNI_EVENT_COSR_EVENT_REC_CNT_T *)Data;
 	INT i = 0;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_COSR_EVENT_REC_CNT_T);
+
+	MTWF_PRINT(
 		"Share to\n");
 	for (i = 0; i < COSR_COOR_AP_NUM; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+		MTWF_PRINT(
 			"CAP_%d : %d, ",
 			i, prCsrEventCnt->SharingEventCnt[i]);
 	}
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"\nSharing Tx Success\n");
 	for (i = 0; i < COSR_COOR_AP_NUM; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+		MTWF_PRINT(
 			"CAP_%d : %d, ",
 			i, prCsrEventCnt->SharingAPTxSuccCnt[i]);
 	}
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"\nShare from\n");
 	for (i = 0; i < COSR_COOR_AP_NUM; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+		MTWF_PRINT(
 			"CAP_%d : %d, ",
 			i, prCsrEventCnt->SharedEventCnt[i]);
 	}
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"\nShared Tx STA Search Fail from\n");
 	for (i = 0; i < COSR_COOR_AP_NUM; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+		MTWF_PRINT(
 			"CAP_%d : %d, ",
 			i, prCsrEventCnt->SharedAPTxSTASrchFaiCnt[i]);
 	}
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"\nShared Tx Fail TxQ Empty\n");
 	for (i = 0; i < COSR_COOR_AP_NUM; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+		MTWF_PRINT(
 			"CAP_%d : %d, ",
 			i, prCsrEventCnt->SharedAPTxQEmptyCnt[i]);
 	}
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"\nShared Tx insufficient Tx Time\n");
 	for (i = 0; i < COSR_COOR_AP_NUM; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+		MTWF_PRINT(
 			"CAP_%d : %d, ",
 			i, prCsrEventCnt->SharedAPInsufTimeCnt[i]);
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"\nShared Tx Fail Txc Enqueue Abort\n");
 	for (i = 0; i < COSR_COOR_AP_NUM; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+		MTWF_PRINT(
 			"CAP_%d : %d, ",
 			i, prCsrEventCnt->SharedAPTxCEnqAbortCnt[i]);
 	}
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"\nShared Tx TxC Enqueue Success\n");
 	for (i = 0; i < COSR_COOR_AP_NUM; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+		MTWF_PRINT(
 			"CAP_%d : %d, ",
 			i, prCsrEventCnt->SharedAPTxCEnqCnt[i]);
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"\nShared Tx Success\n");
 	for (i = 0; i < COSR_COOR_AP_NUM; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+		MTWF_PRINT(
 			"CAP_%d : %d, ",
 			i, prCsrEventCnt->SharedAPTxSuccCnt[i]);
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"\nShared Tx Acked\n");
 	for (i = 0; i < COSR_COOR_AP_NUM; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+		MTWF_PRINT(
 			"CAP_%d : %d, ",
 			i, prCsrEventCnt->SharedAPTxAcked[i]);
 	}
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"\nSharing Boost\n");
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"CAP : %d, ",
 		prCsrEventCnt->u2SharingBoostEventCnt);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"\nSharing Boost Tx Success\n");
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE,
+	MTWF_PRINT(
 		"CAP : %d, ",
 		prCsrEventCnt->u2SharingBoostTxSuccCnt);
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_NOTICE, "\n");
+	MTWF_PRINT( "\n");
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 Shared STA 与 Sharing STA 的 RA 信息 */
 void UniCsrEventCoSrInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_CSR_INFO_T *prCsrInfo = (struct UNI_EVENT_CSR_INFO_T *)Data;
+
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_CSR_INFO_T);
 
 	PrintSharedStaRaInfo(pAd, &prCsrInfo->rSharedStaRAInfo);
 	PrintSharingStaRaInfo(pAd, &prCsrInfo->rSharingStaRAInfo);
@@ -13145,31 +13618,37 @@ void UniCsrEventCoSrInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1
 
 
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出协同 AP 信息 */
 void UniCsrEventCoordApInfo(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_CSR_COORDAP_INFO_T *prCsrCoordApInfo = (struct UNI_EVENT_CSR_COORDAP_INFO_T *)Data;
 	UINT_8 i = 0;
 
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_CSR_COORDAP_INFO_T);
+
 	for (i = 0; i < 3; i++) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"CoordAp Info\nAPID = %d\n"
 			"CoorAPStatus = %d\n",
 			prCsrCoordApInfo->apId[i],
 			prCsrCoordApInfo->CoorAPStatus[i]);
 
-		MTWF_DBG(pAd, DBG_CAT_CFG, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"CoorAPBSSID: %02X:%02X:%02X:%02X:%02X:%02X\n",
 			PRINT_MAC(prCsrCoordApInfo->aCoorAPBSSID[i]));
 
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"u1Rssi = %d\n",
 			prCsrCoordApInfo->u1Rssi[i]);
 	}
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出场景检测信息 */
 VOID UniSrEventSrSd(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_SD_T *prSrEventSrSd = (struct UNI_EVENT_SR_SD_T *)Data;
+
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_SD_T);
 
 	PrintSrSd(u1DbdcIdx, prSrEventSrSd->rSrSd);
 }
@@ -13177,6 +13656,8 @@ VOID UniSrEventSrSd(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcI
 void UniPrintSrCnt(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcIdx)
 {
 	struct UNI_EVENT_SR_CNT_T *prSrEventSrCnt = (struct UNI_EVENT_SR_CNT_T *)Data;
+
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_CNT_T);
 
 	PrintSrCnt(u1DbdcIdx, prSrEventSrCnt->rSrCnt, prSrEventSrCnt->u4Value);
 }
@@ -13188,11 +13669,19 @@ void UniSrSrgBitmap(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcI
 	CHAR *enable[2] = {" ", "V"};
 	/*UINT_32 u4Color = 0, u4pBssid = 0;*/
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_SW_SRG_BITMAP_T);
+
+	/* ECR-v11-121: dbdc 索引按 RAM_BAND_NUM 判界，越界时不读取数组 */
+	if (u1DbdcIdx >= RAM_BAND_NUM) {
+		MTWF_PRINT("invalid dbdc idx = %u\n", (UINT32)u1DbdcIdx);
+		return;
+	}
+
+	MTWF_PRINT(
 		"Color - 31_0:%x, 63_32:%x pBssid - 31_0:%x, 63_32:%x\n",
 		prSrEventSrgBitmap->rSrSrgBitmap[u1DbdcIdx].u4Color_31_0, prSrEventSrgBitmap->rSrSrgBitmap[u1DbdcIdx].u4Color_63_32,
 		prSrEventSrgBitmap->rSrSrgBitmap[u1DbdcIdx].u4pBssid_31_0, prSrEventSrgBitmap->rSrSrgBitmap[u1DbdcIdx].u4pBssid_63_32);
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR, "BIT  Color  pBssid\n");
+	MTWF_PRINT( "BIT  Color  pBssid\n");
 
 
 	for (u1BitmapIdx = 0; u1BitmapIdx < 64; u1BitmapIdx++) {
@@ -13204,25 +13693,111 @@ void UniSrSrgBitmap(RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length, UINT8 u1DbdcI
 			u1pBssidEn = (prSrEventSrgBitmap->rSrSrgBitmap[u1DbdcIdx].u4pBssid_63_32 & BIT(u1BitmapIdx - 32)) >> (u1BitmapIdx - 32);
 		}
 
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 		"%2d     %s      %s\n",
 		u1BitmapIdx, enable[u1ColorEn], enable[u1pBssidEn]);
 	}
 }
+/* ECR-v11-121: 为 UniPrintSrEvent 的 u4Value 附事件名称 */
+static const char *sr_event_value_name(UINT16 tag_id)
+{
+	switch (tag_id) {
+	case UNI_EVENT_SR_CFG_SR_ENABLE:
+		return "SR_ENABLE";
+	case UNI_EVENT_SR_CFG_SR_SD_ENABLE:
+		return "SR_SD_ENABLE";
+	case UNI_EVENT_SR_CFG_SR_MODE:
+		return "SR_MODE";
+	case UNI_EVENT_SR_CFG_DISRT_ENABLE:
+		return "DISRT_ENABLE";
+	case UNI_EVENT_SR_CFG_DISRT_MIN_RSSI:
+		return "DISRT_MIN_RSSI";
+	case UNI_EVENT_SR_CFG_SR_BF:
+		return "SR_BF";
+	case UNI_EVENT_SR_CFG_SR_ATF:
+		return "SR_ATF";
+	case UNI_EVENT_SR_CFG_TXC_QUEUE:
+		return "TXC_QUEUE";
+	case UNI_EVENT_SR_CFG_TXC_QID:
+		return "TXC_QID";
+	case UNI_EVENT_SR_CFG_TXC_PATH:
+		return "TXC_PATH";
+	case UNI_EVENT_SR_CFG_AC_METHOD:
+		return "AC_METHOD";
+	case UNI_EVENT_SR_CFG_SR_PERIOD_THR:
+		return "SR_PERIOD_THR";
+	case UNI_EVENT_SR_CFG_QUERY_TXD_METHOD:
+		return "QUERY_TXD_METHOD";
+	case UNI_EVENT_SR_CFG_SR_SD_CG_RATIO:
+		return "SR_SD_CG_RATIO";
+	case UNI_EVENT_SR_CFG_SR_SD_OBSS_RATIO:
+		return "SR_SD_OBSS_RATIO";
+	case UNI_EVENT_SR_CFG_PROFILE:
+		return "PROFILE";
+	case UNI_EVENT_SR_CFG_FNQ_ENABLE:
+		return "FNQ_ENABLE";
+	case UNI_EVENT_SR_CFG_DPD_ENABLE:
+		return "DPD_ENABLE";
+	case UNI_EVENT_SR_CFG_SR_TX_ENABLE:
+		return "SR_TX_ENABLE";
+	case UNI_EVENT_SR_CFG_SR_SD_OM_ENABLE:
+		return "SR_SD_OM_ENABLE";
+	case UNI_EVENT_SR_CFG_SR_TX_ALIGN_ENABLE:
+		return "SR_TX_ALIGN_ENABLE";
+	case UNI_EVENT_SR_CFG_SR_TX_ALIGN_RSSI_THR:
+		return "SR_TX_ALIGN_RSSI_THR";
+	case UNI_EVENT_SR_CFG_SR_DABS_MODE:
+		return "SR_DABS_MODE";
+	case UNI_EVENT_CSR_CFG_ENABLE:
+		return "CSR_ENABLE";
+	case UNI_EVENT_SR_HW_NONSRG_SR_ENABLE:
+		return "NONSRG_SR_ENABLE";
+	case UNI_EVENT_SR_HW_ESR_ENABLE:
+		return "ESR_ENABLE";
+	case UNI_EVENT_SR_SW_SR_APCLI_MODE:
+		return "SR_SR_APCLI_MODE";
+	case UNI_EVENT_SR_SW_SR_RATE_OFFSET:
+		return "SR_SR_RATE_OFFSET";
+	case UNI_EVENT_SR_HW_SIGA_AUTO_FLAG:
+		return "SIGA_AUTO_FLAG";
+	case UNI_EVENT_SR_HW_MAP_PHASE:
+		return "MAP_PHASE";
+	case UNI_EVENT_SR_HW_REMOTE_STA_MODE:
+		return "REMOTE_STA_MODE";
+	case UNI_EVENT_SR_SW_BH_DL_MESH_SR_RSSI_TH:
+		return "BH_DL_MESH_SR_RSSI_TH";
+	case UNI_EVENT_SR_SW_FH_DL_MESH_SR_RSSI_TH:
+		return "FH_DL_MESH_SR_RSSI_TH";
+	case UNI_EVENT_SR_SW_BH_FORBID_BITMAP:
+		return "BH_FORBID_BITMAP";
+	default:
+		return "unknown";
+	}
+}
+
 void UniPrintSrEvent(RTMP_ADAPTER *pAd,
 		UINT8 *Data, UINT32 Length)
 {
 	struct UNI_EVENT_SR_EVENT_T *prSrEvent = (struct UNI_EVENT_SR_EVENT_T *)Data;
 
-	MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
-			" u4Value = %d\n", prSrEvent->u4Value);
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_EVENT_T);
+
+	/* ECR-v11-121: 输出 u4Value 时附事件名称 */
+	MTWF_PRINT(
+			" u4Value = %d (%s)\n", prSrEvent->u4Value,
+			sr_event_value_name(TAG_ID(Data)));
 }
 
+/* ECR-v11-121: 按结构体大小校验事件载荷后再输出 SR 支持模式 */
 void UniPrintSrSupportmodeEvent(RTMP_ADAPTER *pAd,
 		UINT8 *Data, UINT32 Length)
 {
 	struct UNI_EVENT_SR_EVENT_T *prSrEvent = (struct UNI_EVENT_SR_EVENT_T *)Data;
 
+	UNI_SR_EVENT_LEN_CHECK(Length, struct UNI_EVENT_SR_EVENT_T);
+
+	/* ECR-v11-121: 输出本地日志并转发 WAPP, 避免 show 无可见结果 */
+	MTWF_PRINT("SrSupportMode = %d\n", prSrEvent->u4Value);
 	wapp_send_sr_support_mode_query_rsp(pAd, prSrEvent->u4Value);
 }
 
@@ -13233,31 +13808,61 @@ void UniEventSRHandler(
 	EVENT_RXD *event_rxd)
 {
 	UINT32 tags_len;
+	UINT32 tag_len;/*ECR-v11-121*/
 	UINT8  *tag;
 	UINT8 u1DbdcIdx;
 	struct UNI_EVENT_SR_T *prEventSrTlv;
 	UINT32 fixed_len = sizeof(struct UNI_EVENT_SR_T);
 	struct _RTMP_ADAPTER *pAd = NULL;
 
-	if (Length < fixed_len) {
-		MTWF_DBG(pAd, DBG_CAT_FW, CATCFG_SR, DBG_LVL_WARN,
+	/* ECR-v11-121: 事件入口判空并校验 TLV 声明长度与 dbdc 索引, 避免短包越界读取 */
+	if (physical_dev == NULL || pData == NULL || Length <= fixed_len) {
+		MTWF_PRINT(
 			"invalid length = %d\n", Length);
 		return;
 	}
 
 	prEventSrTlv = (struct UNI_EVENT_SR_T *)pData;
 	u1DbdcIdx = prEventSrTlv->u1DbdcIdx;
+	/* ECR-v11-121: 校验 dbdc 索引小于 RAM_BAND_NUM */
+	if (u1DbdcIdx >= RAM_BAND_NUM) {
+		MTWF_PRINT(
+			"invalid dbdc idx = %u\n", (UINT32)u1DbdcIdx);
+		return;
+	}
 	tags_len = Length - fixed_len;
 	tag = (UINT8 *)pData + fixed_len;
+	/* ECR-v11-121: 先判 TLV 头是否完整, 再读 TAG_LEN, 避免短包越界读取 */
+	if (tags_len < (UINT32)sizeof(struct TAG_HDR)) {
+		MTWF_PRINT(
+			"invalid tag length, total = %u\n", (UINT32)tags_len);
+		return;
+	}
+	tag_len = TAG_LEN(tag);
+	if (tag_len == 0) {
+		/* ECR-v11-121: 固件未填 TLV 长度时按实际载荷处理, 与 ECR-v11-117 的 TLV 长度处理一致 */
+		tag_len = tags_len;
+	} else if (tag_len < (UINT32)sizeof(struct TAG_HDR)) {
+		MTWF_PRINT(
+			"invalid tag length = %u, total = %u\n",
+			(UINT32)tag_len, (UINT32)tags_len);
+		return;
+	} else if (tag_len > tags_len) {
+		/* ECR-v11-121: 固件 TLV 声明长度大于实际载荷时按实际载荷判界, 回调仍按结构体大小检查 */
+		MTWF_PRINT(
+			"tag length = %u exceeds total = %u, use total\n",
+			(UINT32)tag_len, (UINT32)tags_len);
+		tag_len = tags_len;
+	}
 
 	pAd = physical_device_get_mac_adapter_by_band(physical_dev, prEventSrTlv->u1DbdcIdx);
 	if (pAd == NULL) {
-		MTWF_DBG(NULL, DBG_CAT_FW, CATCFG_SR, DBG_LVL_ERROR,
+		MTWF_PRINT(
 			"Cannot find corresponding pAd(Band%d)\n", prEventSrTlv->u1DbdcIdx);
 		return;
 	}
 
-	switch (*tag) {
+	switch (TAG_ID(tag)) { /* ECR-v11-121: 以 TAG_ID 取事件编号, 与长度字段分离 */
 	case UNI_EVENT_SR_CFG_SR_ENABLE:
 	case UNI_EVENT_SR_CFG_SR_SD_ENABLE:
 	case UNI_EVENT_SR_CFG_SR_MODE:
@@ -13286,129 +13891,130 @@ void UniEventSRHandler(
 	case UNI_EVENT_SR_HW_ESR_ENABLE:
 	case UNI_EVENT_SR_SW_SR_APCLI_MODE:
 	case UNI_EVENT_SR_SW_SR_RATE_OFFSET:
-		UniPrintSrEvent(pAd, tag, tags_len);
+	/* ECR-v11-121: 通用 SR/CSR 事件由 UniPrintSrEvent 输出 u4Value 与事件名称 */
+		UniPrintSrEvent(pAd, tag, tag_len);
 		break;
 	case UNI_EVENT_CSR_FIX_PWR:
-		UniCsrEventFixPwr(pAd, tag, tags_len, u1DbdcIdx);
+		UniCsrEventFixPwr(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_CSR_FIX_RATE:
-		UniCsrEventFixRate(pAd, tag, tags_len, u1DbdcIdx);
+		UniCsrEventFixRate(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_SW_SRG_BITMAP:
-		UniSrSrgBitmap(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrSrgBitmap(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_SW_MESH_SRG_BITMAP:
-		UniSrSrgBitmap(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrSrgBitmap(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_SW_CNT:
-		UniPrintSrCnt(pAd, tag, tags_len, u1DbdcIdx);
+		UniPrintSrCnt(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_SW_SD:
-		UniSrEventSrSd(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrSd(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_GLOVAR_SINGLE_DROP_TA_INFO:
-		UniSrEventGloverDrop(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventGloverDrop(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_CSR_COORDAP_INFO:
-		UniCsrEventCoordApInfo(pAd, tag, tags_len, u1DbdcIdx);
+		UniCsrEventCoordApInfo(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_CSR_STA_INFO:
-		UniCsrEventStaInfo(pAd, tag, tags_len, u1DbdcIdx);
+		UniCsrEventStaInfo(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_CSR_EVENT_CNT:
-		UniCsrEventCnt(pAd, tag, tags_len, u1DbdcIdx);
+		UniCsrEventCnt(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_CSR_INFO:
-		UniCsrEventCoSrInfo(pAd, tag, tags_len, u1DbdcIdx);
+		UniCsrEventCoSrInfo(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_CAP:
-		UniSrEventSrCap(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrCap(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_PARA:
-		UniSrEventSrPara(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrPara(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_COND:
-		UniSrEventSrCond(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrCond(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_RCPI_TBL:
-		UniSrEventSrRcpiTbl(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrRcpiTbl(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_RCPI_TBL_OFST:
-		UniSrEventSrRcpiTblOfst(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrRcpiTblOfst(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_Q_CTRL:
-		UniSrCmdSrQCtrl(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrCmdSrQCtrl(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_IBPD:
-		UniSrCmdSrIBPD(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrCmdSrIBPD(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_NRT:
-		UniSrEventSrNRT(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrNRT(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_NRT_CTRL:
-		UniSrEventSrNRTCtrl(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrNRTCtrl(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_IND:
-		UniSrEventSrInd(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrInd(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_FNQ:
-		UniSrEventSrFNQCtrl(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrFNQCtrl(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_FRMFILT:
-		UniSrEventSrFrmFilt(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrFrmFilt(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_INTERPS_CTRL:
-		UniSrEventSrInterPsCtrl(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrInterPsCtrl(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_INTERPS_DBG:
-		UniSrEventSrInterPsDbg(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrInterPsDbg(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_SIGA_FLAG:
-		UniSrEventSrSiga(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrSiga(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_SIGA_AUTO_FLAG:
-		UniPrintSrEvent(pAd, tag, tags_len);
+		UniPrintSrEvent(pAd, tag, tag_len);
 		break;
 	case UNI_EVENT_SR_HW_REMOTE_FH_RSSI:
 	case UNI_EVENT_SR_HW_REMOTE_BH_INFO:
 	case UNI_EVENT_SR_HW_MAP_TOPO:
-		UniSrMeshTopo(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrMeshTopo(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_UPLINK_STATUS:
-		UniSrEventSrUlStatus(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventSrUlStatus(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SEND_MESH_UPLINK_TRAFFIC:
-		UniEventMeshUplinkTraffic(pAd, tag, tags_len, u1DbdcIdx);
+		UniEventMeshUplinkTraffic(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_HW_MAP_PHASE:
-		UniPrintSrEvent(pAd, tag, tags_len);
+		UniPrintSrEvent(pAd, tag, tag_len);
 		break;
 	case UNI_EVENT_SR_HW_REMOTE_STA_MODE:
-		UniPrintSrEvent(pAd, tag, tags_len);
+		UniPrintSrEvent(pAd, tag, tag_len);
 		break;
 	case UNI_EVENT_SR_SW_SR_TX_COUNTER:
-		UniPrintSrTxCount(pAd, tag, tags_len, u1DbdcIdx);
+		UniPrintSrTxCount(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_SW_MESH_STA_RSSI_TH:
-		UniSrEventMeshStaThreshold(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrEventMeshStaThreshold(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_SW_BH_MESH_SRG_BITMAP:
-		UniSrSrgBitmap(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrSrgBitmap(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_SW_FH_MESH_SRG_BITMAP:
-		UniSrSrgBitmap(pAd, tag, tags_len, u1DbdcIdx);
+		UniSrSrgBitmap(pAd, tag, tag_len, u1DbdcIdx);
 		break;
 	case UNI_EVENT_SR_SW_BH_DL_MESH_SR_RSSI_TH:
-		UniPrintSrEvent(pAd, tag, tags_len);
+		UniPrintSrEvent(pAd, tag, tag_len);
 		break;
 	case UNI_EVENT_SR_SW_FH_DL_MESH_SR_RSSI_TH:
-		UniPrintSrEvent(pAd, tag, tags_len);
+		UniPrintSrEvent(pAd, tag, tag_len);
 		break;
 	case UNI_EVENT_SR_SW_BH_FORBID_BITMAP:
-		UniPrintSrEvent(pAd, tag, tags_len);
+		UniPrintSrEvent(pAd, tag, tag_len);
 		break;
 	case UNI_EVENT_SR_SW_SR_SUPOORT_MODE:
-		UniPrintSrSupportmodeEvent(pAd, tag, tags_len);
+		UniPrintSrSupportmodeEvent(pAd, tag, tag_len);
 		break;
 	}
 

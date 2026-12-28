@@ -27,6 +27,7 @@
  * ECR 变更索引:
  * - ECR-v11-085: l1profile 属性表里映射到 l1set_profile_path 的那一项以 init_path 为名,
  *   使 init_path 与 profile_path 各自归属其消费方
+ * - ECR-v11-121: ShowL1profile 跳过 main_ifname 的空前缀项并输出全部非空前缀; EEPROM_offset 与 EEPROM_size 标注 bytes
  */
 
 #include "rt_config.h"
@@ -675,7 +676,12 @@ INT ResetL1profile(INT idx)
 
 int ShowL1profile(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
-	INT i;
+	/*ECR-v11-121*/
+	INT i, j;
+	char ifname[CFG_WIFI_RAM_BAND_NUM * IFNAMSIZ + 2];
+	size_t len;
+	int ret;
+	const char *prefix;
 
 	MTWF_PRINT("===== L1 profile settings =====\n");
 	for (i = 0; i < MAX_MULTI_CARD_NUM; i++) {
@@ -684,14 +690,27 @@ int ShowL1profile(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		MTWF_PRINT("profile %d:\n", i);
 		MTWF_PRINT("%s = %s\n",
 			l1profile_attributes[0].name, l1profile[i].profile_path);
-		MTWF_PRINT("%s = 0x%x\n",
+		/* ECR-v11-121: offset 与 size 均以字节为单位 (wifi_e2p.init 按字节读取 offset+size) */
+		MTWF_PRINT("%s = 0x%x (bytes)\n",
 			l1profile_attributes[2].name, l1profile[i].ee_info.offset);
-		MTWF_PRINT("%s = 0x%x\n",
+		MTWF_PRINT("%s = 0x%x (bytes)\n",
 			l1profile_attributes[3].name, l1profile[i].ee_info.size);
 		MTWF_PRINT("%s = %s\n",
 			l1profile_attributes[4].name, l1profile[i].ee_info.eeprom_default_bin_path);
-		MTWF_PRINT("%s = %s\n",
-			l1profile_attributes[5].name, l1profile[i].dev_name_map[0].prefix[0]);
+		/* ECR-v11-121: main_ifname 为按频段排列的接口名前缀列表, 跳过空项后拼接全部非空前缀 */
+		ifname[0] = '\0';
+		len = 0;
+		for (j = 0; j < CFG_WIFI_RAM_BAND_NUM; j++) {
+			prefix = l1profile[i].dev_name_map[0].prefix[j];
+			if (prefix[0] == '\0')
+				continue;
+			ret = snprintf(ifname + len, sizeof(ifname) - len,
+				"%s%s", (len > 0) ? ";" : "", prefix);
+			if (ret < 0 || (size_t)ret >= sizeof(ifname) - len)
+				break;
+			len += (size_t)ret;
+		}
+		MTWF_PRINT("%s = %s\n", l1profile_attributes[5].name, ifname);
 	}
 
 	return TRUE;

@@ -17,7 +17,8 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-065: CCK 速率统计分支补索引取值范围注释(判据订正落档, 无逻辑改动)
- * - ECR-v11-121: 功率查询输出补 0.5 dBm 单位说明与 Bound 十六进制按字节显示, 5G/6G 不再打印 CCK 档位
+ * - ECR-v11-121: 功率查询输出补 0.5 dBm 单位说明与 Bound 十六进制按字节显示, 5G/6G 不打印 CCK 档位;
+ *   功率事件回调校验载荷长度与 band 下标, VHT40 最大值比较改用 u1TxPwrMax
  */
 
 #include "rt_config.h"
@@ -2766,6 +2767,14 @@ VOID mtf_txpower_show_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length
 {
 	P_EXT_EVENT_TXPOWER_INFO_V1_T prEventTxPowerInfo;
 
+	/* ECR-v11-121: 固件事件长度不足时不访问载荷字段 */
+	if (!Data || Length < sizeof(EXT_EVENT_TXPOWER_INFO_V1_T)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			"invalid txpower info len %u, need %zu\n",
+			Length, sizeof(EXT_EVENT_TXPOWER_INFO_V1_T));
+		return;
+	}
+
 	/* get event info buffer contents */
 	prEventTxPowerInfo = (P_EXT_EVENT_TXPOWER_INFO_V1_T)Data;
 
@@ -2828,8 +2837,22 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 	UINT8 u1McsIdx;
 #endif
 
+	/* ECR-v11-121: 固件事件长度不足或 band 越界时不访问载荷字段 */
+	if (!Data || Length < sizeof(EXT_EVENT_TXPOWER_ALL_RATE_POWER_INFO_T)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			"invalid txpower event len %u, need %zu\n",
+			Length, sizeof(EXT_EVENT_TXPOWER_ALL_RATE_POWER_INFO_T));
+		return;
+	}
+
 	/* get event info buffer contents */
 	pAllPow = (P_EXT_EVENT_TXPOWER_ALL_RATE_POWER_INFO_T)Data;
+	/*ECR-v11-121*/
+	if (pAllPow->u1BandIdx >= CFG_WIFI_RAM_BAND_NUM) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			"invalid band idx %u\n", pAllPow->u1BandIdx);
+		return;
+	}
 	pFPow = &pAllPow->rRatePowerInfo;
 
 #ifdef MGMT_TXPWR_CTRL
@@ -2955,7 +2978,7 @@ VOID mtf_txpower_all_rate_info(struct _RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Le
 #ifdef DATA_TXPWR_CTRL
 		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;
-		if (u1TxPwrIdx < pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_VHT20_NUM][pAllPow->u1BandIdx].i1FramePowerDbm)
+		if (u1TxPwrMax < pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_VHT20_NUM][pAllPow->u1BandIdx].i1FramePowerDbm)/*ECR-v11-121*/
 			u1TxPwrMax = pFPow->ai1FramePowerConfig[u1TxPwrIdx + MODULATION_SYSTEM_VHT20_NUM][pAllPow->u1BandIdx].i1FramePowerDbm;
 		if (g_u1MinPwrlimitperRate[pAllPow->u1BandIdx][0][u1TxPwrIdx - TXPOWER_RATE_VHT20_OFFSET] > pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm)
 			g_u1MinPwrlimitperRate[pAllPow->u1BandIdx][0][u1TxPwrIdx - TXPOWER_RATE_VHT20_OFFSET] = pFPow->ai1FramePowerConfig[u1TxPwrIdx][pAllPow->u1BandIdx].i1FramePowerDbm;

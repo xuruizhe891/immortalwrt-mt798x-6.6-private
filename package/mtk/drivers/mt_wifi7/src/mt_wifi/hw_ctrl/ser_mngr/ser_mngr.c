@@ -19,6 +19,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-114: 未找到 SER 时间日志记录时改为信息级日志, 不再输出错误级 ser_cb not found
+ * - ECR-v11-121: ser_dump_timelog 在锁内查找目标 ser_cb 并转储时间日志, 避免链表遍历与表项释放并发
  */
 #include "rt_config.h"
 #include "ser_mngr.h"
@@ -701,6 +702,8 @@ void ser_dump_timelog(
 		return;
 	}
 
+	/* ECR-v11-121: 查找与转储处于同一自旋锁区间, 避免链表遍历与表项释放并发 */
+	RTMP_SPIN_LOCK_IRQSAVE(lock, &flags);
 	DlListForEach(ser_cb, &_ser_ctrl->ser_cb_list, struct ser_cb_t, list) {
 		if ((ser_cb->chip_id == chip_id) &&
 			(ser_cb->hw_id == hw_id) &&
@@ -712,11 +715,11 @@ void ser_dump_timelog(
 	}
 
 	if (found) {
-		RTMP_SPIN_LOCK_IRQSAVE(lock, &flags);
 		_ser_dump_timelog(_ser_cb);
 		RTMP_SPIN_UNLOCK_IRQRESTORE(lock, &flags);
 		return;
 	}
+	RTMP_SPIN_UNLOCK_IRQRESTORE(lock, &flags);/*ECR-v11-121*/
 
 	/* ECR-v11-114: 未发生 SER 时没有 ser_cb 属正常状态, 改为信息级日志 */
 	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_SER, DBG_LVL_INFO,

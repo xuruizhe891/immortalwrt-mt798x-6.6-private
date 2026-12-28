@@ -17,6 +17,10 @@
 	Module Name:
 	sr_cmd.h
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: PrintSrCnt 的 PPDU 类型参数按完整 32 位 u4Value 判界
+ */
 
 #ifndef __CMM_SR_CMD_H__
 #define __CMM_SR_CMD_H__
@@ -1847,7 +1851,7 @@ VOID PrintSrInterPsDbg(IN struct WH_SR_INTERPS_DBG_T *prSrInterPsDbg);
 VOID PrintSrSrgBitmap(IN UINT_8 u1DbdcIdx, IN struct SR_SRG_BITMAP_T *prSrSrgBitmap);
 VOID PrintSrSiga(IN PRTMP_ADAPTER pAD, IN UINT_8 u1DbdcIdx, IN struct SR_SIGA_FLAG_T *prSrSigaflag, IN BOOLEAN fgread);
 VOID PrintSrMeshTopo(IN UINT_8 u1SubId, IN union _SR_MESH_TOPOLOGY_T *prSrMeshTopo);
-VOID PrintSrCnt(IN UINT8 u1DbdcIdx, IN struct SR_CNT_T *prSrCnt, IN UINT8 u1PpduType);
+VOID PrintSrCnt(IN UINT8 u1DbdcIdx, IN struct SR_CNT_T *prSrCnt, IN UINT_32 u4PpduType);/*ECR-v11-121*/
 VOID PrintSrSd(IN UINT8 u1DbdcIdx, IN struct SR_SD_T *prSrSd);
 
 VOID PrintSrCmdSrCap(IN PRTMP_ADAPTER pAd, IN VOID *_prSrCmdSrCap);

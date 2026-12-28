@@ -25,6 +25,11 @@
     Carter          2014-1120       created
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: TmrCtrlInit 分配 TMR_CTRL_STRUCT 后清零, 避免 TmrCalResult 等字段未初始化即被 show TmrCal 读取
+ */
+
 #ifdef MT_MAC
 
 #include "rt_config.h"
@@ -198,6 +203,7 @@ INT TmrCtrlInit(RTMP_ADAPTER *pAd, UCHAR TmrType, UCHAR Ver)
 		}
 
 		pAd->pTmrCtrlStruct = TmrCtrlStructMem;
+		NdisZeroMemory(pAd->pTmrCtrlStruct, sizeof(TMR_CTRL_STRUCT));/* ECR-v11-121: 结构由 os_alloc_mem 分配未清零, 先清零避免未初始化字段被读取 */
 		pAd->pTmrCtrlStruct->TmrThroughold = ERROR_DEFAULT_DBM;
 		pAd->pTmrCtrlStruct->TmrIter = TOAE_FSM_ITERATION;
 	}

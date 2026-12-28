@@ -1,6 +1,11 @@
 #ifndef __HWIFI_MAIN_H__
 #define __HWIFI_MAIN_H__
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: show driverinfo 的固件信息接口移除无消费者的 fw_ver_long 参数
+ */
+
 #include "os/hwifi_mac.h"
 
 struct hdev_ctrl;
@@ -36,7 +41,7 @@ void hwifi_update_edca(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev, struct 
 u16 hwifi_get_inf_num(struct _RTMP_ADAPTER *ad);
 void hwifi_get_tx_token_num(struct _RTMP_ADAPTER *ad, u16 tx_token_num[], u8 max_src_num);
 void hwifi_get_rro_sp_page_num(struct _RTMP_ADAPTER *ad, u32 *page_num);
-void hwifi_get_fw_info(struct _RTMP_ADAPTER *pAd, int mcu_type, char *fw_ver, char *build_date, char *fw_ver_long);
+void hwifi_get_fw_info(struct _RTMP_ADAPTER *pAd, int mcu_type, char *fw_ver, char *build_date);
 void hwifi_show_info(void);
 void hwifi_update_hw_cap(void *ph_dev_obj, unsigned long hw_flags, void *mac_cap_info);
 BOOLEAN hwifi_get_wdma_related_tx_bus_info(u32 wdma_idx);

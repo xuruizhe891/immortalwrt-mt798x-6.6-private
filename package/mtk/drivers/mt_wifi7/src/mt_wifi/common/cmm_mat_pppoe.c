@@ -29,7 +29,7 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: dumpSesMacTb 与 dumpUidMacTb 的未初始化提示改用 MTWF_PRINT
+ * - ECR-v11-121: dumpSesMacTb 与 dumpUidMacTb 的未初始化提示使用 MTWF_PRINT; PPPoE 长度字段改用字节复制写入, 避免未对齐 UINT16 写
  */
 
 #ifdef MAT_SUPPORT
@@ -175,7 +175,7 @@ NDIS_STATUS dumpSesMacTb(
 	pSesMacTable = (SesMacMappingTable *)pMatCfg->MatTableSet.SesMacTable;
 
 	if ((!pSesMacTable) || (!pSesMacTable->valid)) {
-		/* ECR-v11-121: 未初始化提示改用 MTWF_PRINT, 避免被调试等级过滤 */
+		/* ECR-v11-121: 未初始化提示使用 MTWF_PRINT, 避免被调试等级过滤 */
 		MTWF_PRINT("SesMacTable not init yet, so cannot do dump!\n");
 		return FALSE;
 	}
@@ -217,7 +217,7 @@ NDIS_STATUS dumpUidMacTb(MAT_STRUCT *pMatCfg, int hashIdx)
 	pUidMacTable = (UidMacMappingTable *)pMatCfg->MatTableSet.UidMacTable;
 
 	if ((!pUidMacTable) || (!pUidMacTable->valid)) {
-		/* ECR-v11-121: 未初始化提示改用 MTWF_PRINT, 避免被调试等级过滤 */
+		/* ECR-v11-121: 未初始化提示使用 MTWF_PRINT, 避免被调试等级过滤 */
 		MTWF_PRINT("UidMacTable not init yet, so cannot do dump!\n");
 		return FALSE;
 	}
@@ -848,7 +848,13 @@ static PUCHAR MATProto_PPPoEDis_Tx(
 				NdisMoveMemory(tailHead, pEntry->uIDStr, PPPOE_DIS_UID_LEN);
 			}
 
-			*(UINT16 *)pPayloadLen = OS_HTONS(payloadLen + 4 + PPPOE_DIS_UID_LEN);
+			{
+				/*ECR-v11-121*/
+				UINT16 pppoe_len = OS_HTONS(payloadLen + 4 + PPPOE_DIS_UID_LEN);
+
+				/* ECR-v11-121: 以字节复制写入 PPPoE 长度字段, 避免对 skb 数据做未对齐的 UINT16 写 */
+				NdisMoveMemory(pPayloadLen, &pppoe_len, sizeof(pppoe_len));
+			}
 		}
 	}
 

@@ -25,6 +25,11 @@
 
 */
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: mld_ap_tid_map_show 经 mld_sta_tid_map_dump 查询硬件 MLD 索引前检查 pEntry->wdev 非空
+ */
+
 #include "rt_config.h"
 
 #ifndef offsetof
@@ -511,7 +516,9 @@ int mld_sta_tid_map_dump(
 			}
 			mt_os_lockless_exit(os_lockless_ctx_get());
 
-			if (!hc_get_peer_mld(pEntry->wdev->sys_handle,
+			/* ECR-v11-121: wdev 为空时不查询硬件 MLD 索引 */
+			if (pEntry->wdev &&
+			    !hc_get_peer_mld(pEntry->wdev->sys_handle,
 				pEntry->wcid, &peer_mld_hw_info)) {
 				pri = peer_mld_hw_info.mld_primary_idx;
 				sec = peer_mld_hw_info.mld_secondary_idx;

@@ -590,7 +590,7 @@ struct os_cookie {
 	UINT						ioctl_if_type;
 	UINT					ioctl_if;
 	struct _SECURITY_CONFIG *pSecConfig;
-	/* ECR-v11-112: 串行化 os_ioctl 处理, 保护上述共享接口上下文 */
+	/* ECR-v11-112: 串行化 os_ioctl 处理, 保护 ioctl_if/ioctl_if_type/pSecConfig 共享接口上下文 */
 	struct mutex			ioctl_lock;
 #ifdef FW_DUMP_SUPPORT
 	struct proc_dir_entry *proc_fwdump_dir;

@@ -17,7 +17,13 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: Show_available_BwCh_Proc 与 DfsProvideAvailableChList 输出改为用户可见打印
- * - ECR-v11-121: ZeroWait_DFS_Next_Target_Show 与 Show_DfsNonOccupancy_Proc 去掉 ANSI 颜色转义; DFS 静默模式日志补 __func__ 参数; show_dfs_debug_proc 有脉冲数据时补表头
+ * - ECR-v11-121: ZeroWait_DFS_Next_Target_Show 与 Show_DfsNonOccupancy_Proc 去掉 ANSI 颜色转义;
+ *   DFS 静默模式日志补 __func__ 参数; show_dfs_debug_proc 有脉冲数据时补表头;
+ *   Show_DfsNonOccupancy_Proc 补 SupportBwBitMap 位定义说明与 Priority 255 含义; ZeroWait_DFS_Next_Target_Show 补 Target Bw 名称与 Target CAC 秒单位并使用 MTWF_PRINT 输出;
+ *   DfsProvideAvailableChList 的输出附带宽名称
+ * - ECR-v11-121: Show_available_BwCh_Proc 按 band 获取对应适配器; DfsProvideAvailableChList 从 BW_160 起始查询;
+ *   DfsBwChQueryAllList 校验 Bw 与 ChListNum, 候选列表达到容量后停止收集; Show_DfsNonOccupancy_Proc 校验 ChListNum;
+ *   show_dfs_debug_proc 参数严格解析, 统一事件构建下显示与清除 uni_g_radar_info, 脉冲循环按数组容量限长
  */
 
 #ifdef MT_DFS_SUPPORT
@@ -3162,9 +3168,25 @@ INT Show_DfsNonOccupancy_Proc(
 	IN RTMP_STRING *arg)
 {
 	UINT_8 ch_idx;
-	PCHANNEL_CTRL pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	PCHANNEL_CTRL pChCtrl = NULL;/*ECR-v11-121*/
+
+	/*ECR-v11-121*/
+	if (!pAd || !pAd->hdev_ctrl) {
+		MTWF_PRINT("Device not ready\n");
+		return FALSE;
+	}
+
+	/*ECR-v11-121*/
+	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
+	/* ECR-v11-121: ChListNum 超过 MAX_NUM_OF_CHANNELS 时 ChList 遍历越界 */
+	if (pChCtrl->ChListNum > MAX_NUM_OF_CHANNELS) {
+		MTWF_PRINT("Incorrect ChListNum(%d)\n", pChCtrl->ChListNum);
+		return FALSE;
+	}
 
 	MTWF_PRINT("[%s][RDM]:\n", __func__);
+	MTWF_PRINT("Note: SupportBwBitMap: bit0=20MHz, bit1=40MHz, bit2=80MHz, bit3=160MHz\n");/* ECR-v11-121: SupportBwBitMap 位定义: bit0=20MHz, bit1=40MHz, bit2=80MHz, bit3=160MHz */
+	MTWF_PRINT("Note: Priority 255 (0xff) means CHAN_PRIO_UNSPECIFIED (channel priority not configured)\n");/* ECR-v11-121: Priority 取 CHAN_PRIO_UNSPECIFIED 时表示未配置信道优先级 */
 
 	for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
 		MTWF_PRINT("DfsChannelList[%d].Channel = %d, NonOccupancy = %d, ",
@@ -4318,18 +4340,56 @@ INT show_dfs_debug_proc(
 	PRTMP_ADAPTER pAd,
 	RTMP_STRING *arg)
 {
-	INT16 value = 0;
+	long value = 0;/*ECR-v11-121*/
 	UCHAR pls_idx = 0, rdd_idx = 0;
+	/*ECR-v11-121*/
+	int ret;
 
-	value = (INT16)simple_strtol(arg, 0, 10);
+	/*ECR-v11-121*/
+	if (arg != NULL && strlen(arg) > 0) {
+		ret = kstrtol(arg, 10, &value);
+		if (ret != 0) {
+			MTWF_PRINT("Invalid argument: %s\n", arg);
+			return FALSE;
+		}
+	}
 
 	if (value == 1) {
 		os_zero_mem(&g_radar_info, sizeof(EXT_EVENT_RDD_REPORT_T) * HW_RDD_NUM);
+#ifdef WIFI_UNIFIED_COMMAND
+		/* ECR-v11-121: 统一事件路径更新 uni_g_radar_info, 清除时一并清零 */
+		os_zero_mem(&uni_g_radar_info, sizeof(UNI_EVENT_RDD_SEND_PULSE_T) * HW_RDD_NUM);
+#endif /* WIFI_UNIFIED_COMMAND */
 		MTWF_PRINT("Info clear\n");
 	} else if (value == 0) {
 		MTWF_PRINT("Debug info Start\n");
 		for (rdd_idx = HW_RDD0; rdd_idx < HW_RDD_NUM; rdd_idx++) {
 			MTWF_PRINT("RDD%d INFO\n", rdd_idx);
+
+#ifdef WIFI_UNIFIED_COMMAND
+			/* ECR-v11-121: 统一事件构建中 UniEventRDDReportProc 写 uni_g_radar_info, 优先显示该缓存 */
+			if (uni_g_radar_info[rdd_idx].lng_pls_detected ||
+				uni_g_radar_info[rdd_idx].cr_pls_detected ||
+				uni_g_radar_info[rdd_idx].stgr_pls_detected) {
+				MTWF_PRINT("idx\tstart_time\twidth\tpower\n");
+				for (pls_idx = 0; pls_idx < uni_g_radar_info[rdd_idx].lng_pls_num &&
+					pls_idx < LPB_SIZE; pls_idx++) {
+					MTWF_PRINT("%d\t", pls_idx);
+					MTWF_PRINT("%u\t", uni_g_radar_info[rdd_idx].lng_pls_buff[pls_idx].lng_strt_time);
+					MTWF_PRINT("%u\t", uni_g_radar_info[rdd_idx].lng_pls_buff[pls_idx].lng_pls_wdth);
+					MTWF_PRINT("%d\n", uni_g_radar_info[rdd_idx].lng_pls_buff[pls_idx].lng_pls_pwr);
+				}
+
+				for (pls_idx = 0; pls_idx < uni_g_radar_info[rdd_idx].prd_pls_num &&
+					pls_idx < PPB_SIZE; pls_idx++) {
+					MTWF_PRINT("%d\t", pls_idx);
+					MTWF_PRINT("%u\t", uni_g_radar_info[rdd_idx].prd_pls_buff[pls_idx].prd_strt_time);
+					MTWF_PRINT("%u\t", uni_g_radar_info[rdd_idx].prd_pls_buff[pls_idx].prd_pls_wdth);
+					MTWF_PRINT("%d\n", uni_g_radar_info[rdd_idx].prd_pls_buff[pls_idx].prd_pls_pwr);
+				}
+				continue;
+			}
+#endif /* WIFI_UNIFIED_COMMAND */
 
 			if (!(g_radar_info[rdd_idx].lng_pls_detected ||
 				g_radar_info[rdd_idx].cr_pls_detected ||
@@ -4340,14 +4400,18 @@ INT show_dfs_debug_proc(
 
 			/* ECR-v11-121: 有脉冲数据时补四列表头, 原始值不标未验证单位 */
 			MTWF_PRINT("idx\tstart_time\twidth\tpower\n");
-			for (pls_idx = 0; pls_idx < g_radar_info[rdd_idx].lng_pls_num; pls_idx++) {
+			/*ECR-v11-121*/
+			for (pls_idx = 0; pls_idx < g_radar_info[rdd_idx].lng_pls_num &&
+				pls_idx < LPB_SIZE; pls_idx++) {
 				MTWF_PRINT("%d\t", pls_idx);
 				MTWF_PRINT("%u\t", g_radar_info[rdd_idx].lng_pls_buff[pls_idx].lng_strt_time);
 				MTWF_PRINT("%u\t", g_radar_info[rdd_idx].lng_pls_buff[pls_idx].lng_pls_wdth);
 				MTWF_PRINT("%d\n", g_radar_info[rdd_idx].lng_pls_buff[pls_idx].lng_pls_pwr);
 			}
 
-			for (pls_idx = 0; pls_idx < g_radar_info[rdd_idx].prd_pls_num; pls_idx++) {
+			/*ECR-v11-121*/
+			for (pls_idx = 0; pls_idx < g_radar_info[rdd_idx].prd_pls_num &&
+				pls_idx < PPB_SIZE; pls_idx++) {
 				MTWF_PRINT("%d\t", pls_idx);
 				MTWF_PRINT("%u\t", g_radar_info[rdd_idx].prd_pls_buff[pls_idx].prd_strt_time);
 				MTWF_PRINT("%u\t", g_radar_info[rdd_idx].prd_pls_buff[pls_idx].prd_pls_wdth);
@@ -9364,7 +9428,7 @@ W56APDOWN:
 			pDfsParam->RadarDetected[1] = FALSE;
 			MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN,
 					"\x1b[1;33m [%s]Silence Mode. Update Uniform Ch=%d, BW=%d \x1b[m\n",
-					 __func__,
+					 __func__, /* ECR-v11-121: 补齐日志函数名参数 */
 					 NextCh,
 					 NextBw);
 			SetChInfo |= NextCh;
@@ -9604,13 +9668,28 @@ VOID DfsBwChQueryAllList(/*Query current All available BW & Channel list*/
 	PCHANNEL_CTRL pChCtrl = NULL;
 	USHORT PhyMode = 0;
 
+	/* ECR-v11-121: Bw 用于索引 AvailableBwChIdx, 超出带宽档位时直接返回 */
+	if (Bw >= DFS_AVAILABLE_LIST_BW_NUM) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+			"Invalid Bw(%d)\n", Bw);
+		return;
+	}
+
 	if (pDfsParam->bIEEE80211H == FALSE)
 		return ;
 
 	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 	PhyMode = HcGetRadioPhyModeByBandIdx(pAd);
 
-	for (ch_idx = 0; ch_idx < pChCtrl->ChListNum; ch_idx++) {
+	/* ECR-v11-121: ChListNum 超过 MAX_NUM_OF_CHANNELS 时 ChList 与遍历越界 */
+	if ((pChCtrl->ChListNum == 0) || (pChCtrl->ChListNum > MAX_NUM_OF_CHANNELS)) {
+		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_ERROR,
+			"Incorrect ChListNum(%d)\n", pChCtrl->ChListNum);
+		return;
+	}
+
+	/* ECR-v11-121: 候选列表容量为 DFS_AVAILABLE_LIST_CH_NUM, 满后停止收集 */
+	for (ch_idx = 0; (ch_idx < pChCtrl->ChListNum) && (AvailableChCnt < DFS_AVAILABLE_LIST_CH_NUM); ch_idx++) {
 #ifdef CONFIG_AP_SUPPORT
 		if (AutoChannelSkipListCheck(pAd, pChCtrl->ChList[ch_idx].Channel) == TRUE)
 			continue;
@@ -11010,11 +11089,28 @@ INT Set_ModifyChannelList_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 INT Show_available_BwCh_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 {
 	UCHAR band_idx;
+	RTMP_ADAPTER *band_ad = NULL;/*ECR-v11-121*/
+
+	/*ECR-v11-121*/
+	if (!pAd || !pAd->physical_dev) {
+		MTWF_PRINT("Physical device not found\n");
+		return FALSE;
+	}
 
 	for (band_idx = 0; band_idx < CFG_WIFI_RAM_BAND_NUM; band_idx++) {
+		/* ECR-v11-121: 按 band_idx 获取对应适配器, 避免重复输出发起 ioctl 的适配器数据 */
+		band_ad = physical_device_get_mac_adapter_by_band(pAd->physical_dev, band_idx);
+		if (!band_ad) {
+			MTWF_PRINT("Band %d: not present\n", band_idx);
+			continue;
+		}
+		if (!band_ad->hdev_ctrl) {
+			MTWF_PRINT("Band %d: not ready\n", band_idx);
+			continue;
+		}
 		/* ECR-v11-110: 原输出为 DBG_LVL_INFO 被默认等级过滤, 改为用户可见打印 */
 		MTWF_PRINT("Band %d:\n", band_idx);
-		DfsProvideAvailableChList(pAd, band_idx);
+		DfsProvideAvailableChList(band_ad, band_idx);/*ECR-v11-121*/
 	}
 
 	return TRUE;
@@ -11174,9 +11270,15 @@ VOID DfsProvideAvailableChList(
 	IN PRTMP_ADAPTER pAd, IN UCHAR band_idx)
 {
 	UINT_8 bw_idx, ch_idx, idx;
-	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
+	/*ECR-v11-121*/
+	static const char * const bw_name_tab[] = {"20MHz", "40MHz", "80MHz", "160MHz"};
+	PDFS_PARAM pDfsParam = NULL;
 	PCHANNEL_CTRL pChCtrl = NULL;
 
+	if (!pAd || !pAd->hdev_ctrl)
+		return;
+
+	pDfsParam = &pAd->CommonCfg.DfsParameter;
 	pChCtrl = hc_get_channel_ctrl(pAd->hdev_ctrl);
 
 	for (bw_idx = 0; bw_idx < DFS_AVAILABLE_LIST_BW_NUM; bw_idx++) {
@@ -11190,11 +11292,14 @@ VOID DfsProvideAvailableChList(
 		return;
 	}
 
-	DfsBwChQueryAllList(pAd, BW_80, pDfsParam, TRUE, band_idx);
+	/* ECR-v11-121: 输出包含 160MHz 档, 从 BW_160 起查询以填充 AvailableBwChIdx[BW_160] */
+	DfsBwChQueryAllList(pAd, BW_160, pDfsParam, TRUE, band_idx);
 
 	for (bw_idx = 0; bw_idx < DFS_AVAILABLE_LIST_BW_NUM; bw_idx++) {
 
-		MTWF_PRINT("Bw: %d\n", bw_idx);
+		/* ECR-v11-121: 输出带宽名称 */
+		MTWF_PRINT("Bw: %d (%s)\n", bw_idx,
+			bw_idx < ARRAY_SIZE(bw_name_tab) ? bw_name_tab[bw_idx] : "unknown");
 
 		for (ch_idx = 0; ch_idx < DFS_AVAILABLE_LIST_CH_NUM; ch_idx++) {
 			if (pDfsParam->dfs_ch_grp.AvailableBwChIdx[bw_idx][ch_idx] != 0xff) {
@@ -11313,12 +11418,18 @@ VOID ZeroWait_DFS_Next_Target_Show(
 	IN PRTMP_ADAPTER pAd, IN UCHAR mode)
 {
 	PDFS_PARAM pDfsParam = &pAd->CommonCfg.DfsParameter;
+	/* ECR-v11-121: 去除 ANSI 颜色转义, 避免纯文本日志出现控制字符; 补 Target Bw 名称与 Target CAC 秒单位, 名称表按 BAND_WIDTH_* 枚举顺序并保持静态 */
+	static const char * const bw_name_tab[] = {"20MHz", "40MHz", "80MHz", "160MHz",
+		"10MHz", "5MHz", "80+80MHz", "320MHz", "both", "25MHz", "20MHz_242tone"};
+	const char *bw_name;
 
-	if (mode != 0)
-		/* ECR-v11-121: 去掉 ANSI 颜色转义, 避免纯文本日志出现控制字符 */
-		MTWF_DBG(pAd, DBG_CAT_CHN, CATCHN_DFS, DBG_LVL_WARN, "[RDM] Target Channel: %d, Target Bw: %d, Target CAC value:%d \n",
-		pDfsParam->targetCh, pDfsParam->targetBw, pDfsParam->targetCacValue);
-
+	if (mode != 0) {
+		bw_name = (pDfsParam->targetBw < ARRAY_SIZE(bw_name_tab)) ?
+			bw_name_tab[pDfsParam->targetBw] : "unknown";
+		MTWF_PRINT(
+			"[RDM] Target Channel: %d, Target Bw: %d (%s), Target CAC value:%d seconds \n",
+			pDfsParam->targetCh, pDfsParam->targetBw, bw_name, pDfsParam->targetCacValue);
+	}
 }
 
 VOID ZeroWait_DFS_collision_report(

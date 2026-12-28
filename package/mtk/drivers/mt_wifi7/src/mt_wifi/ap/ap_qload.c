@@ -26,6 +26,11 @@
 
 ***************************************************************************/
 
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: Show_QoSLoad_Proc 说明 Primary 与 Secondary 忙时间直方图的累加条件差异
+ */
+
 #include "rt_config.h"
 
 #ifdef AP_QLOAD_SUPPORT
@@ -939,6 +944,8 @@ INT Show_QoSLoad_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	QLOAD_CTRL *pQloadCtrl = HcGetQloadCtrl(pAd);
 
 	Time = pAd->CommonCfg.BeaconPeriod / QLOAD_BUSY_INTERVALS;
+	/* ECR-v11-121: Primary 每次更新均累加, Secondary 仅在扩展信道且带宽大于 20MHz 时累加 */
+	MTWF_PRINT("\tNote: Primary accumulates on every update; Secondary accumulates only when extended channel and bandwidth > 20MHz are active; counts can differ\n");
 	MTWF_PRINT("\n\tPrimary Busy Time\tTimes\n");
 
 	for (BusyTimeId = 0; ((BusyTimeId < QLOAD_BUSY_INTERVALS) && (BusyTimeId < ARRAY_SIZE(pQloadCtrl->QloadBusyCountPri)));

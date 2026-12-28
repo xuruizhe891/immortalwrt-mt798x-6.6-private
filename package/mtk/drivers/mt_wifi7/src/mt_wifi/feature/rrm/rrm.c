@@ -21,7 +21,8 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0;
+ *   RRM_InfoDisplay_Proc 的 Power Constraint 标注 dB, TxPowerPercentage 标注百分比
  */
 #ifdef DOT11K_RRM_SUPPORT
 
@@ -579,9 +580,10 @@ INT RRM_InfoDisplay_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 
 	MTWF_PRINT("Country Code=%s\n",
 			 pAd->CommonCfg.CountryCode);
-	MTWF_PRINT("Power Constraint=%d\n",
+	/* ECR-v11-121: Power Constraint 为 dB, TxPowerPercentage 为百分比 */
+	MTWF_PRINT("Power Constraint=%d dB\n",
 			 pAd->CommonCfg.PwrConstraint);
-	MTWF_PRINT("Regulator TxPowerPercentage=%d\n",
+	MTWF_PRINT("Regulator TxPowerPercentage=%d %%\n",
 			 pAd->CommonCfg.ucTxPowerPercentage);
 	return TRUE;
 }

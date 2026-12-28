@@ -29,7 +29,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-121: ShowChPrioInfo 去掉 ANSI 颜色转义与无列表内容的悬空标题
+ * - ECR-v11-121: ShowChPrioInfo 去掉 ANSI 颜色转义与无列表内容的悬空标题, 说明 CurChPrioOpOwner 与 CurMaxChPrio 取值
  */
 #include "rt_config.h"
 
@@ -387,6 +387,9 @@ INT32 ShowChPrioInfo(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 			MTWF_PRINT("ChGrpABandEn = %d\n", pChCtrl->ChGrpABandEn);
 			MTWF_PRINT("CurChPrioOpOwner = %d\n", pChCtrl->CurChPrioOpOwner);
 			MTWF_PRINT("CurMaxChPrio = %d\n", pChCtrl->MaxChPrio);
+			/* ECR-v11-121: 说明两项字段的枚举取值与未配置优先级时的默认值 */
+			MTWF_PRINT("Note: CurChPrioOpOwner: 0=none, 1=unsafe channel, 2=static config, 3=runtime config\n");
+			MTWF_PRINT("Note: CurMaxChPrio 255 (0xff) means CHAN_PRIO_UNSPECIFIED (channel priority not configured)\n");
 		}
 
 		/*unlock channel priority operation lock*/

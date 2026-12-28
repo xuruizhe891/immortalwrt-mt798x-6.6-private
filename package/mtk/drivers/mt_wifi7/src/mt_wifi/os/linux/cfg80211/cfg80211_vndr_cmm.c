@@ -14,7 +14,7 @@
 #endif /* MTK_LICENSE */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: cfg80211 vendor show 分发在调用处理函数前打印子命令名与参数, 参数限 128 字节避免日志缓冲截断报错; monitor target 日志的 PRINT_MAC 参数展开修正 (当前构建未编入)
+ * - ECR-v11-121: cfg80211 vendor show 分发在调用处理函数前打印子命令名与参数, 参数限 128 字节避免日志缓冲截断报错; monitor target 日志的 PRINT_MAC 参数展开修正; channel last change 取时减去 INITIAL_JIFFIES 初值后按 64 位换算, 入口检查 hdev_ctrl 与 pRadioCtrl 非空
  */
 /****************************************************************************
 
@@ -2513,8 +2513,8 @@ static int mtk_cfg80211_reply_channel_last_change(
 	struct _RTMP_ADAPTER *mac_ad,
 	struct mt_cfg80211_vndr_ctrl *ctrl_data)
 {
-	UINT32 Time, *ChannelLastChange;
-	ULONG TNow;
+	UINT64 Time;/*ECR-v11-121*/
+	UINT32 *ChannelLastChange;/*ECR-v11-121*/
 	struct hdev_ctrl *ctrl = NULL;
 
 	if (ctrl_data->rsp_data_len < sizeof(UINT32))
@@ -2526,12 +2526,16 @@ static int mtk_cfg80211_reply_channel_last_change(
 			"hdev_ctrl is invalid.\n");
 		return -EINVAL;
 	}
+	/* ECR-v11-121: pRadioCtrl 未就绪时返回错误 */
+	if (!ctrl->rdev.pRadioCtrl)
+		return -EINVAL;
 	ctrl_data->rsp_data_len = sizeof(UINT32);
 	ChannelLastChange = ctrl_data->rsp_data;
 
-	NdisGetSystemUpTime(&TNow);
-	Time = jiffies_to_usecs(TNow);
-	*ChannelLastChange = Time - ctrl->rdev.pRadioCtrl->CurChannelUpTime;
+	/* ECR-v11-121: jiffies 初值为 INITIAL_JIFFIES, 需减去初值才是开机时长;
+	 * 按 64 位换算微秒, 与 CurChannelUpTime 同基准 */
+	Time = div_u64((UINT64)(jiffies - INITIAL_JIFFIES) * USEC_PER_SEC, HZ);
+	*ChannelLastChange = (UINT32)(Time - (UINT64)ctrl->rdev.pRadioCtrl->CurChannelUpTime);
 
 	return 0;
 }

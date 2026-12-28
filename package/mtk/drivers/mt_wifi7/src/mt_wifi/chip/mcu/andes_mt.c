@@ -15,6 +15,8 @@
  * - ECR-v11-063: 事件载荷长度判界与固件字段下标判界(thermal 族按结构体解引用前
  *   校验载荷长度, Spectrum 与 PhyIcs 的 u4DataLen 截断, getTxBw 返回值判界与 bw
  *   表扩项, u2StaNum 与 band 数按数组项数截断)
+ * - ECR-v11-110: MURU 扩展事件入口校验事件 ID 长度与空指针
+ * - ECR-v11-121: MURU 扩展事件与 HeRaEventDispatcher 以字节复制读取事件 ID, 避免未对齐 UINT32 读取; HeRaEventDispatcher 入口校验载荷非空与长度
  */
 /*
  ***************************************************************************
@@ -2387,8 +2389,17 @@ static VOID ExtEventMuruHandler(
 	RTMP_ADAPTER *pAd, UINT8 *Data, UINT32 Length)
 {
 #if defined(CFG_SUPPORT_FALCON_MURU) && defined(CONFIG_AP_SUPPORT)
+	UINT32 u4EventId;
 
-	UINT32 u4EventId = (*(UINT32 *)Data);
+	/* ECR-v11-110: 事件入口先校验空指针与事件 ID 长度 */
+	if (Data == NULL || Length < sizeof(UINT32)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 "invalid event data len %u\n", Length);
+		return;
+	}
+
+	/* ECR-v11-121: 以字节复制读取事件 ID, 避免对事件载荷做未对齐的 UINT32 读取 */
+	NdisMoveMemory(&u4EventId, Data, sizeof(u4EventId));
 
 	MTWF_DBG(NULL, DBG_CAT_HW, CATHW_PHY, DBG_LVL_DEBUG,
 			 "u4EventId = %u, len = %u\n", u4EventId, Length);
@@ -3290,9 +3301,17 @@ static VOID HeRaEventDispatcher(
 	char *rsp_payload,
 	UINT16 rsp_payload_len)
 {
-	UINT32 u4EventId = (*(UINT32 *) rsp_payload);
+	UINT32 u4EventId = 0;/*ECR-v11-121*/
 	char *pData = (rsp_payload);
 	UINT16 len = (rsp_payload_len);
+
+	/* ECR-v11-121: 分发入口校验载荷非空与事件 ID 长度, 用字节复制避免未对齐读取 */
+	if (rsp_payload == NULL || rsp_payload_len < (UINT16)sizeof(u4EventId)) {
+		MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+			 "invalid rsp payload len %u\n", (UINT32)rsp_payload_len);
+		return;
+	}
+	NdisMoveMemory(&u4EventId, rsp_payload, sizeof(u4EventId));/*ECR-v11-121*/
 #ifdef CFG_BIG_ENDIAN
 	u4EventId = cpu2le32(u4EventId);
 #endif

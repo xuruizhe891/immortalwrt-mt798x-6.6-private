@@ -7265,6 +7265,8 @@ typedef struct GNU_PACKED _CMD_EDCA_SET_T {
 } CMD_EDCA_SET_T, CMD_EDCA_CTRL_T, *P_CMD_EDCA_CTRL_T, MT_EDCA_CTRL_T;
 
 /* MacInfo ID: 0x05 Get wifi interrupt counter */
+
+#define WIFI_INTERRUPT_NUM_MAX 1/* ECR-v11-121: 主机当前只请求 1 项中断计数, 响应回调按此上限防止越界写入调用方数组 */
 typedef struct _GET_WF_INTERRUPT_CNT_T {
 	UINT8 ucWifiInterruptNum;
 	UINT8 aucReserved[3];

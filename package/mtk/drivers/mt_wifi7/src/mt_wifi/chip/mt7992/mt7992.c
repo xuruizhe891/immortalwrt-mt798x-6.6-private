@@ -18,7 +18,11 @@
  * - ECR-v11-066: SKU 识别策略固化为本板型号; show_pwr_info 按当前接口所属频段查询真实功率
  * - ECR-v11-110: show_mumimo_algorithm_monitor 空参数或未知参数打印用法
  * - ECR-v11-121: show_muru_txc_tx_stats 表格按 total/tx_mode/sub_mode/stacnt 固定列宽输出,
- *   响应载荷不足完整结构体时打印长度并返回; MURU local/tx/shared/mancfg 查询无子项时补用法提示
+ *   响应载荷不足完整结构体时打印长度并返回; MURU local/tx/shared/mancfg 查询无子项时补用法提示; MURU local/tx/shared 输出基址附来源说明;
+ *   show_muru_txinfo_global_data 移除错用 MURU_PARA_T 的 fgSRState 输出;
+ *   MURU BSRP/共享数据/SCS 字段显示按实际类型选择读取宽度与有符号转换;
+ *   MURU local/tx/shared/mancfg/stacap 子项解析改用 strsep 与局部参数游标, 不再依赖全局 rstrtok 游标;
+ *   show_mumimo_group_entry_tbl 的 GroupIdx 改 kstrtoul 严格解析并在转换前校验小于 512
  */
 
 #ifdef MT7992
@@ -6702,8 +6706,8 @@ VOID set_muru_data(PRTMP_ADAPTER pAd, RTMP_STRING *arg)
 		return;
 	}
 
-	for (i = 0, macptr = rstrtok(arg, "-");
-		macptr && i < 2; macptr = rstrtok(NULL, "-"), i++) {
+	for (i = 0, macptr = strsep(&arg, "-");
+		macptr && i < 2; macptr = strsep(&arg, "-"), i++) {
 
 		if (i == 0)
 			Addr = (UINT_32)os_str_tol(macptr, 0, 16);
@@ -6960,10 +6964,11 @@ static VOID show_muru_local_bsrp_ctrl(
 		MTWF_PRINT("| |-(0x%08X) u1TriggerFlow = %d\n",
 			addr, muru_io_r_u8(pAd, addr));
 
+		/* ECR-v11-121: u2BsrpInterval 为 UINT_16, 按 16 位读取 */
 		offset = OFFSET_OF(CMD_MURU_BSRP_CTRL, u2BsrpInterval);
 		addr = subbase + offset;
 		MTWF_PRINT("| |-(0x%08X) u2BsrpInterval = %d\n",
-			addr, muru_io_r_u8(pAd, addr));
+			addr, muru_io_r_u16(pAd, addr));
 
 		offset = OFFSET_OF(CMD_MURU_BSRP_CTRL, u2BsrpRuAlloc);
 		addr = subbase + offset;
@@ -7029,8 +7034,8 @@ static VOID show_muru_local_data(
 		return;
 	}
 
-	for (i = 0, macptr = rstrtok(arg, "-");
-			macptr && i < 3; macptr = rstrtok(NULL, "-"), i++) {
+	for (i = 0, macptr = strsep(&arg, "-");
+			macptr && i < 3; macptr = strsep(&arg, "-"), i++) {
 		if (strlen(macptr) <= 25)
 			NdisMoveMemory(InputStr[i], macptr, strlen(macptr));
 		else {
@@ -7062,6 +7067,8 @@ static VOID show_muru_local_data(
 	SyncMuruSramCheckAddr(pAd, base);
 
 	MTWF_PRINT("_rMuru_Local_Data (0x%08X)\n", base);
+	/* ECR-v11-121: 基址来源说明 */
+	MTWF_PRINT("Note: base address is the MURU SRAM address reported by firmware (rGloInfo.rLocalData.u4Addr); field addresses are base + offset\n");
 
 	err = pAd->CommonCfg.rGloInfo.rLocalDataMuruPara.fgError;
 
@@ -7179,11 +7186,7 @@ static VOID show_muru_txinfo_global_data(
 		MTWF_PRINT("| |-(0x%08X) fgSmartAnt = %d\n",
 			addr, muru_io_r_u8(pAd, addr));
 
-		offset = OFFSET_OF(MURU_PARA_T, fgSRState);
-		addr = subbase + offset;
-		MTWF_PRINT("| |-(0x%08X) fgSRState = %d\n",
-			addr, muru_io_r_u8(pAd, addr));
-
+		/* ECR-v11-121: fgSRState 属于 MURU_PARA_T, 不在 MURU_GLOBAL_INFO_T 内, 此处不读取 */
 		offset = OFFSET_OF(MURU_GLOBAL_INFO_T, u1AggPolicy);
 		addr = subbase + offset;
 		MTWF_PRINT("| |-(0x%08X) u1AggPolicy = %d\n",
@@ -7933,7 +7936,7 @@ static VOID show_muru_tx_info(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return;
 	}
 
-	for (i = 0, macptr = rstrtok(arg, "-"); macptr && i < 3; macptr = rstrtok(NULL, "-"), i++) {
+	for (i = 0, macptr = strsep(&arg, "-"); macptr && i < 3; macptr = strsep(&arg, "-"), i++) {
 		if (strlen(macptr) <= 25)
 			NdisMoveMemory(InputStr[i], macptr, strlen(macptr));
 		else {
@@ -7961,6 +7964,8 @@ static VOID show_muru_tx_info(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	SyncMuruSramCheckAddr(pAd, base);
 
 	MTWF_PRINT("_rMuru_Tx_Info; (0x%08X)\n", base);
+	/* ECR-v11-121: 基址来源说明 */
+	MTWF_PRINT("Note: base address is the MURU SRAM address reported by firmware (rGloInfo.rMuruTxInfo.u4Addr); field addresses are base + offset\n");
 
 	if (Globaldata == TRUE)
 		show_muru_txinfo_global_data(pAd, pAd->CommonCfg.rGloInfo.rMuruTxInfoGlobalData.u4Addr);
@@ -8191,9 +8196,10 @@ static VOID show_ShareData_Share_Data(struct _RTMP_ADAPTER *pAd, UINT32 base)
 		addr = subbase + offset;
 		MTWF_PRINT("| |-(0x%08X) u1TypeB_SwPdaPolicy = %d\n", addr, muru_io_r_u8(pAd, addr));
 
+		/* ECR-v11-121: u2MpduByte 为 UINT_16, 按 16 位读取 */
 		offset = OFFSET_OF(MURU_SHARE_DATA_T, u2MpduByte);
 		addr = subbase + offset;
-		MTWF_PRINT("| |-(0x%08X) u2MpduByte = %d\n", addr, muru_io_r_u8(pAd, addr));
+		MTWF_PRINT("| |-(0x%08X) u2MpduByte = %d\n", addr, muru_io_r_u16(pAd, addr));
 
 		offset = OFFSET_OF(MURU_SHARE_DATA_T, u2QidNeedsDlSplTrigger);
 		addr = subbase + offset;
@@ -9181,7 +9187,7 @@ static VOID show_muru_shared_data(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return;
 	}
 
-	for (i = 0, macptr = rstrtok(arg, "-"); macptr && i < 3; macptr = rstrtok(NULL, "-"), i++) {
+	for (i = 0, macptr = strsep(&arg, "-"); macptr && i < 3; macptr = strsep(&arg, "-"), i++) {
 
 		if (i == 0) {
 			if (strlen(macptr) <= sizeof(InputStr))
@@ -9212,6 +9218,8 @@ static VOID show_muru_shared_data(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	SyncMuruSramCheckAddr(pAd, base);
 
 	MTWF_PRINT("_rMuru_Shared_Data; (0x%08X)\n", base);
+	/* ECR-v11-121: 基址来源说明 */
+	MTWF_PRINT("Note: base address is the MURU SRAM address reported by firmware (rGloInfo.rShareData.u4Addr); field addresses are base + offset\n");
 
 	if (ShareData == TRUE)
 		show_ShareData_Share_Data(pAd, pAd->CommonCfg.rGloInfo.rShareData.u4Addr);
@@ -9649,7 +9657,7 @@ static VOID show_muru_mancfg_data(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return;
 	}
 
-	for (i = 0, macptr = rstrtok(arg, "-"); macptr && i < 2; macptr = rstrtok(NULL, "-"), i++) {
+	for (i = 0, macptr = strsep(&arg, "-"); macptr && i < 2; macptr = strsep(&arg, "-"), i++) {
 		if (strlen(macptr) <= sizeof(InputStr))
 			NdisMoveMemory(InputStr, macptr, strlen(macptr));
 		else {
@@ -9689,7 +9697,7 @@ static VOID show_muru_stacap_info(struct _RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 		return;
 	}
 
-	for (i = 0, macptr = rstrtok(arg, "-"); macptr && i < 2; macptr = rstrtok(NULL, "-"), i++) {
+	for (i = 0, macptr = strsep(&arg, "-"); macptr && i < 2; macptr = strsep(&arg, "-"), i++) {
 		if (strlen(macptr) <= 25)
 			NdisMoveMemory(InputStr, macptr, strlen(macptr));
 		else {
@@ -9791,6 +9799,7 @@ static VOID show_mumimo_group_entry_tbl(struct _RTMP_ADAPTER *pAd, RTMP_STRING *
 	CHAR InputStr[25] = {0};
 	UINT_8  numofparam = 0;
 	UINT_16 GroupIdx = 0;
+	unsigned long parsed = 0;
 
 	if (arg == NULL)
 		return;
@@ -9802,7 +9811,7 @@ static VOID show_mumimo_group_entry_tbl(struct _RTMP_ADAPTER *pAd, RTMP_STRING *
 		return;
 	}
 
-	for (i = 0, macptr = rstrtok(arg, "-"); macptr && i < 2; macptr = rstrtok(NULL, "-"), i++) {
+	for (i = 0, macptr = strsep(&arg, "-"); macptr && i < 2; macptr = strsep(&arg, "-"), i++) {
 		if (strlen(macptr) <= sizeof(InputStr))
 			NdisMoveMemory(InputStr, macptr, strlen(macptr));
 		else {
@@ -9811,7 +9820,15 @@ static VOID show_mumimo_group_entry_tbl(struct _RTMP_ADAPTER *pAd, RTMP_STRING *
 			return;
 		}
 
-		GroupIdx = (uint16_t)os_str_tol(macptr, 0, 10);
+		if (strlen(macptr) > 0) {
+			/* ECR-v11-121: GroupIdx 严格解析并先校验 < 512, 避免 UINT16 截断后绕过范围检查 */
+			if (macptr[0] == '-' || kstrtoul(macptr, 10, &parsed) != 0 || parsed >= 512) {
+				MTWF_DBG(pAd, DBG_CAT_HW, CATHW_PHY, DBG_LVL_ERROR,
+					"Group Entry Idx is Wrong\n");
+				return;
+			}
+			GroupIdx = (UINT16)parsed;
+		}
 	}
 
 	if (GroupIdx >= 512) {
@@ -11226,10 +11243,11 @@ static VOID show_scs_info(struct _RTMP_ADAPTER *pAd)
 		MTWF_PRINT("********** Band %d  Information *********\n", j);
 		MTWF_PRINT("|-rscsband%d (0x%08X)\n", j, base);
 
+		/* ECR-v11-121: u1SCSMinRssi 为 INT_8, 按有符号 8 位输出 */
 		offset = OFFSET_OF(SMART_CARRIER_SENSE_CTRL_GEN2_T, u1SCSMinRssi);
 		addr = base + offset;
-		MTWF_PRINT("| |-(0x%08X) i1SCSMinRssi = %d\n",
-                addr, muru_io_r_u8(pAd, addr));
+		MTWF_PRINT("| |-(0x%08X) u1SCSMinRssi = %d\n",
+			addr, (INT_8)muru_io_r_u8(pAd, addr));
 
 		offset = OFFSET_OF(SMART_CARRIER_SENSE_CTRL_GEN2_T, u4OneSecTxByteCount);
 		addr = base + offset;

@@ -15,22 +15,33 @@
 * 02   07/25/2014  yangyang        Copy from TPWD, and adjust for MTK driver
 *
 ******************************************************************************/
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: _checksum 改以字节复制读取 16 位字与尾字节, 避免未对齐 UINT16 读取
+ */
 #include "wlanif/wlan_headers.h"
 #include "rt_config.h"
 
 static UINT16 _checksum(UINT16 *buf, UINT32 len) 
 { 
     UINT32 cksum = 0; 
+    UINT16 word;/*ECR-v11-121*/
+    UINT8 tail;/*ECR-v11-121*/
  
     while (len > 1) 
     { 
-        cksum += *buf++; 
-        len -= sizeof(UINT16); 
+        /* ECR-v11-121: 用字节复制读取 16 位字, 避免对未对齐的字节缓冲做 UINT16 读取 */
+        NdisMoveMemory(&word, buf, sizeof(word));
+        cksum += word;
+        buf++;
+        len -= sizeof(UINT16);
     }
 
-    if (len) 
-    { 
-        cksum += LE16_TO_CPU(*(UINT8*)buf); 
+	/*ECR-v11-121*/
+	if (len)
+    {
+        NdisMoveMemory(&tail, buf, sizeof(tail));
+        cksum += LE16_TO_CPU(tail);
     }
 
     cksum = (cksum >> 16) + (cksum & 0xffff); 

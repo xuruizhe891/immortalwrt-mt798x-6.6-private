@@ -16,6 +16,10 @@
  ***************************************************************************
 
 */
+/*
+ * ECR 变更索引:
+ * - ECR-v11-121: bss_mngr_con_info_show 按 ssid_len 限长输出 SSID, 不依赖数组末尾 NUL
+ */
 #include "rt_config.h"
 #include "bss_mngr.h"
 #include "mlo_mgr.h"
@@ -3808,9 +3812,12 @@ static int bss_mngr_con_info_show(u8 type)
 			reg_info->max_bssid_indicator,
 			reg_info->bcn_interval,
 			reg_info->hw_bss_index);
-		MTWF_PRINT("\t\tSSID:%s (%08x)\t(%pM)\n",
+		/* ECR-v11-121: 按 ssid_len 限长输出, 不依赖数组末尾 NUL */
+		MTWF_PRINT("\t\tSSID:%.*s (%08x)\t(%pM)\n",
+			(reg_info->ssid_len > MAX_LEN_OF_SSID) ? MAX_LEN_OF_SSID : (int)reg_info->ssid_len,
 			reg_info->ssid,
-			(u32)Crcbitbybitfast(reg_info->ssid, reg_info->ssid_len),
+			(u32)Crcbitbybitfast(reg_info->ssid,
+				(reg_info->ssid_len > MAX_LEN_OF_SSID) ? MAX_LEN_OF_SSID : reg_info->ssid_len),
 			reg_info->bssid);
 
 		str = wmode_2_str(reg_info->phy_mode);

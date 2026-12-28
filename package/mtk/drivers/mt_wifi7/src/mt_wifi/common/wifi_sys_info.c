@@ -18,7 +18,8 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: BSS 段头改 BssIndex, McTransmit 取自身 BW/MCS, 特征字段加 0x 前缀; wifi_sys_dump 补 StaRec 实际打印条数
+ * - ECR-v11-121: BSS 段头改 BssIndex, McTransmit 取自身 BW/MCS, 特征字段加 0x 前缀; wifi_sys_dump 补 StaRec 实际打印条数;
+ *   wifi_sys_dump 遍历前持有 wsys->lock, 避免与链表增删并发
  */
 #include	"rt_config.h"
 #ifdef VOW_SUPPORT
@@ -145,7 +146,7 @@ static VOID dump_bssinfo(struct _WIFI_INFO_CLASS *class)
 
 	DlListForEach(bss, &class->Head, BSS_INFO_ARGUMENT_T, list) {
 		wdev = (struct wifi_dev *)bss->priv;
-		/* ECR-v11-121: 段头改用 BssIndex, McTransmit 取自身 BW/MCS, 特征值加 0x 前缀 */
+		/* ECR-v11-121: 段头使用 BssIndex, McTransmit 取自身 BW/MCS, 特征值加 0x 前缀 */
 		MTWF_PRINT("#####BssIndex (%d)#####\n", bss->ucBssIndex);
 		MTWF_PRINT("State: %d\n", bss->bss_state);
 		MTWF_PRINT("Bssid: "MACSTR"\n", MAC2STR(bss->Bssid));
@@ -530,6 +531,8 @@ VOID wifi_sys_dump(struct _RTMP_ADAPTER *ad)
 	struct _WIFI_SYS_INFO *wsys = ad->WifiSysInfo;
 	INT printed;
 
+	/* ECR-v11-121: 与 add/del 路径使用同一锁, 避免并发修改链表时遍历到失效节点 */
+	OS_SEM_LOCK(&wsys->lock);
 	MTWF_PRINT("===============================\n");
 	MTWF_PRINT("Current DevInfo Num: %d\n", wsys->DevInfo.Num);
 	MTWF_PRINT("===============================\n");
@@ -544,6 +547,7 @@ VOID wifi_sys_dump(struct _RTMP_ADAPTER *ad)
 	/* ECR-v11-121: 打印实际遍历条数, 计数与链表不一致时可直接看出 */
 	printed = dump_starec(&wsys->StaRec);
 	MTWF_PRINT("Printed StaRec entries: %d\n", printed);
+	OS_SEM_UNLOCK(&wsys->lock);
 }
 
 /*

@@ -19,7 +19,7 @@
 /*
  * ECR 变更索引:
  * - ECR-v11-110: Show_qos_dabs_table_Proc 输出改为用户可见打印并在空表时提示
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0; Show_qos_dabs_table_Proc 在表项启用时先校验 WCID 再取表项
  */
 
 #include "rt_config.h"
@@ -805,7 +805,7 @@ error:
 
 	if (ret == 0) {
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_ERROR,
-			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "iwpriv %s set dabs_qos=0-[idx]-[ip_src]-[ip_dest]-[proto]-[sport]-[dport] (set ip by idx)\n", RTMP_OS_NETDEV_NAME(pAd));
+			"iwpriv %s set dabs_qos=0-[idx]-[ip_src]-[ip_dest]-[proto]-[sport]-[dport] (set ip by idx)\n", RTMP_OS_NETDEV_NAME(pAd));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_ERROR,
 			"iwpriv %s set dabs_qos=1-[idx]-[wlanid]-[AC]-[DlyBound]-[DlyReq]-[DlyWt]-[Rate]-[BWReq]-[Dir]-[DropTh]-[app]-[ForceAC] (set qos by idx)\n", RTMP_OS_NETDEV_NAME(pAd));
 		MTWF_DBG(pAd, DBG_CAT_TX, CATTX_DABS_QOS, DBG_LVL_ERROR,
@@ -1439,12 +1439,19 @@ INT Show_qos_dabs_table_Proc(RTMP_ADAPTER *pAd, RTMP_STRING *arg)
 	for (i = 0; i < MAX_QOS_PARAM_TBL; i++) {
 		OS_SPIN_LOCK_BH(&qos_param_table_lock);
 		pqos_param = &qos_param_table[i];
-		pEntry = entry_get(pAd, pqos_param->wlan_idx);
 		if (pqos_param->in_use) {
+			/* ECR-v11-121: 表项启用时先校验 WCID 再取表项, 无效时不索引表项 */
+			UCHAR mac[MAC_ADDR_LEN] = {0};
+
+			if (IS_WCID_VALID(pAd, pqos_param->wlan_idx)) {
+				pEntry = entry_get(pAd, pqos_param->wlan_idx);
+				if (pEntry)
+					NdisMoveMemory(mac, pEntry->Addr, MAC_ADDR_LEN);
+			}
 			memcpy(ip_dest, &pqos_param->ip_dest, 4);
 			memcpy(ip_src, &pqos_param->ip_src, 4);
 			MTWF_PRINT("[%d]sta_mac:" MACSTR "\ndescip: %d.%d.%d.%d, sourceip: %d.%d.%d.%d\n",
-				i, MAC2STR(pEntry->Addr), ip_dest[0], ip_dest[1], ip_dest[2], ip_dest[3],
+				i, MAC2STR(mac), ip_dest[0], ip_dest[1], ip_dest[2], ip_dest[3],/*ECR-v11-121*/
 				ip_src[0], ip_src[1], ip_src[2], ip_src[3]);
 			MTWF_PRINT("descport:%d, srcport:%d, UP=%d, delay_req=%d\n",
 					pqos_param->dport, pqos_param->sport,

@@ -64,7 +64,9 @@ static u32 physical_device_thread_show_bcn_info_hdlr(
 {
 	u8 band_idx;
 
-	if (ad && data) {
+	/* ECR-v11-121: 校验载荷长度与频段号, 避免 data 短读或传入不存在的 band */
+	if (ad && ad->hdev_ctrl && ad->physical_dev && data &&
+	    data_len >= 1 && data[0] < PD_GET_BAND_NUM(ad->physical_dev)) {
 		struct _RTMP_CHIP_DBG *chip_dbg = hc_get_chip_dbg(ad->hdev_ctrl);
 
 		band_idx = data[0];

@@ -15,7 +15,7 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-120: proc 写接口长度、参数边界与错误返回校验; conf 在非 V2 版本拒绝写入; 文案修正; proc 初始化失败返回与名称长度校验
+ * - ECR-v11-120: proc 写接口长度、参数边界与错误返回校验; conf 在非 V2 版本拒绝写入; 文案修正; proc 初始化失败返回与名称长度校验; wo_aee 异常日志按 log_size 限长输出
  */
 #include <linux/ctype.h>
 #include <linux/uaccess.h>
@@ -1044,10 +1044,11 @@ wo_ee_proc_show(struct seq_file *seq, void *v)
 		return 0;
 	}
 
-	size = strlen(wo_dump->log);
+	/* ECR-v11-120: 异常日志由固件写入, 可能不含 NUL, 按缓冲区长度限长计算并输出 */
+	size = (wo_dump->log_size > 0) ? (int)strnlen(wo_dump->log, (size_t)wo_dump->log_size) : 0;
 	if (size > 0) {
 		seq_printf(seq, "=== wo log dump size= %d ====\n", size);
-		seq_printf(seq, "%s", (u8*) wo_dump->log);
+		seq_printf(seq, "%.*s", size, (char *)wo_dump->log);
 		seq_puts(seq, "\n=== log end===\n");
 	}
 	return 0;

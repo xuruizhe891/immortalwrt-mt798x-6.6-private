@@ -19,7 +19,7 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 #include "rt_config.h"
 
@@ -216,7 +216,7 @@ INT rd_view(RTMP_ADAPTER *pAd, RTMP_STRING *arg, RTMP_IOCTL_INPUT_STRUCT *wrq)
 		}
 		left_buf_size = MSG_LEN - strlen(msg);
 		ret = snprintf(msg + strlen(msg), left_buf_size,
-			/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ "ex: iwpriv %s rd view=FF(bit8)\n", RTMP_OS_NETDEV_NAME(pAd));
+			"ex: iwpriv %s rd view=FF(bit8)\n", RTMP_OS_NETDEV_NAME(pAd));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 		if (os_snprintf_error(left_buf_size, ret)) {
 			MTWF_DBG(pAd, DBG_CAT_TEST, CATTEST_RVR, DBG_LVL_ERROR,
 				"final_name snprintf error!\n");

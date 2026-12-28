@@ -15,7 +15,7 @@
 */
 /*
  * ECR 变更索引:
- * - ECR-v11-121: ATETXDONE 与 ATERUINFO 的服务查询结果改用 MTWF_PRINT, 避免 TEST 类别调试等级过滤后 show 无输出; 补充字段空格; ATERUINFO 的 spetial 拼写改 spatial
+ * - ECR-v11-121: ATETXDONE 与 ATERUINFO 的服务查询结果使用 MTWF_PRINT, 避免 TEST 类别调试等级过滤后 show 无输出; 补充字段空格; ATERUINFO 的 spetial 拼写改 spatial
  */
 #include "agent.h"
 #include "rt_config.h"
@@ -9947,7 +9947,7 @@ s_int32 mt_agent_show_ru_info(struct service_test *serv_test)
 
 	for (sta_idx = 0 ; sta_idx < MAX_MULTI_TX_STA ; sta_idx++) {
 		if (ru_sta[sta_idx].valid) {
-			/* ECR-v11-121: ATERUINFO 查询结果改用用户可见打印, 原 DBG_LVL_OFF 永不输出 */
+			/* ECR-v11-121: ATERUINFO 查询结果使用用户可见打印, 原 DBG_LVL_OFF 永不输出 */
 			MTWF_PRINT("list index[%u] RU index[%u] in Segment[%u]: Allocation[%u] "
 				"aid[%u](0: N/A) TX mcs[%u],nss[%u], ldpc[%u], "
 				"start spatial stream:%u, mpdu length:%u, alpha:%d\n",

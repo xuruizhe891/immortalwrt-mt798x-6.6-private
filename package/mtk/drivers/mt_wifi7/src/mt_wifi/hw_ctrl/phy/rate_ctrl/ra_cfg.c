@@ -38,7 +38,7 @@
 
 /*
  * ECR 变更索引:
- * - ECR-v11-121: 用法提示中的接口名改取当前 netdev 名, 无 net_dev 时回退 ra0
+ * - ECR-v11-121: 用法提示中的接口名取当前 netdev 名, 无 net_dev 时回退 ra0
  */
 #ifndef COMPOS_WIN
 
@@ -242,7 +242,7 @@ INT Set_Fixed_Rate_Proc(
 	}
 
 	if (fgStatus == FALSE) {
-		/* ECR-v11-121: 用法提示中的接口名改取当前 netdev 名 */ MTWF_PRINT("iwpriv %s set FixedRate=[WCID]-[Mode]-[BW]-[MCS]-[VhtNss]-[SGI]-[Preamble]-[STBC]-[LDPC]-[SPE_EN]\n", RTMP_OS_NETDEV_NAME(pAd));
+		MTWF_PRINT("iwpriv %s set FixedRate=[WCID]-[Mode]-[BW]-[MCS]-[VhtNss]-[SGI]-[Preamble]-[STBC]-[LDPC]-[SPE_EN]\n", RTMP_OS_NETDEV_NAME(pAd));/* ECR-v11-121: 用法提示中的接口名取当前 netdev 名 */
 		MTWF_PRINT("[WCID]Wireless Client ID\n");
 		MTWF_PRINT("[Mode]CCK=0, OFDM=1, HT=2, GF=3, VHT=4, HE_SU=8, HE_EXT_SU=9, HE_TRIG_MODE=10\n");
 		MTWF_PRINT("[BW]BW20=0, BW40=1, BW80=2,BW160=3\n");
